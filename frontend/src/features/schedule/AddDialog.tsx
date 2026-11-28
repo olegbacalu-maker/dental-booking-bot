@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Icon } from '../../components/Icon'
 import { hideDialog, showDialog } from '../patients/card/dialog'
 import { day, svcLabel, type DayForm, type NewAppt } from './day'
@@ -6,7 +6,7 @@ import { DurSelect, useDurPick } from './DurPick'
 import { HourSelect, MinPick } from './MinPick'
 import { AsControl, RoomSelect } from './RoomPick'
 import { busyInfo, CONTROL, CONTROL_DUR, type BusyInfo } from './move'
-import { PatientName, PhoneHit, personRow, usePatientPick } from './PatientPick'
+import { PatientName, PhoneHit, personRow, usePatientPick, type PickRow } from './PatientPick'
 import { SmsCheck, useSmsBox } from './SmsBox'
 import { whenLine } from './when'
 
@@ -77,8 +77,13 @@ interface Props {
    *  журнала и окна шапки (`NewApptHost`). */
   onAdd: (body: NewAppt & { pid?: number }, fail: (text: string, code?: string, data?: unknown) => void) => Promise<boolean>
   preset?: AddPreset | undefined
-  /** Строка над формой: откуда запись (событие календаря) — только текстом. */
-  note?: string | undefined
+  /** Заголовок окна вместо «Programare nouă» — когда запись продолжает другую. */
+  title?: string | undefined
+  /** Строка над формой: откуда запись (событие календаря, прошлый визит). */
+  note?: ReactNode | undefined
+  /** Пациент известен заранее (следующий визит): окно открывается с выбранной
+   *  фишей, без списка `people`; «Alt pacient» по-прежнему снимает выбор. */
+  person?: PickRow | undefined
   /** Фиши, похожие на пациента записи: выбранная получает запись по номеру
    *  фиши, имя и телефон окна тогда не читаются. */
   people?: AddPerson[] | undefined
@@ -109,7 +114,7 @@ interface Got {
 }
 
 export function AddDialog({
-  open, form, date, of, busy, onClose, onAdd, preset, note, people, askDoctor, here,
+  open, form, date, of, busy, onClose, onAdd, preset, title, note, person: known, people, askDoctor, here,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const [at, setAt] = useState(preset?.date ?? date)
@@ -128,7 +133,7 @@ export function AddDialog({
   const [failCode, setFailCode] = useState('')
   const [busyAt, setBusyAt] = useState<BusyInfo | null>(null)
   const seed = people?.find((x) => x.id === preset?.pid)
-  const pick = usePatientPick(phone, noPhone, seed ? personRow(seed) : null, preset?.name ?? '')
+  const pick = usePatientPick(phone, noPhone, known ?? (seed ? personRow(seed) : null), preset?.name ?? '')
   const person = pick.picked
   const pid = person?.id ?? null
   const sms = useSmsBox(form.sms, person ? person.phone : phone, person ? !person.phone : noPhone)
@@ -215,7 +220,7 @@ export function AddDialog({
   return (
     <dialog ref={ref} onClose={onClose} className="dp-adddlg">
       <div className="dlg-head">
-        <span><Icon name="plus" /> {T.title}</span>
+        <span><Icon name="plus" /> {title ?? T.title}</span>
         <button type="button" onClick={onClose} aria-label={T.close}><Icon name="close" /></button>
       </div>
       <p className="dp-when" data-empty={hour ? undefined : ''}>

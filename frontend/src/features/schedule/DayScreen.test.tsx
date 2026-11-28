@@ -1770,3 +1770,99 @@ describe('права врача: подсказка учётки без врач
     expect(document.querySelector('.banner.warn')).toBeNull()
   })
 })
+
+/* Выпуск А (28.11, выбор Олега — вариант A): окно визита после «Finalizat» не
+   закрывается и предлагает следующий визит; у будущей записи — чип
+   «Copiază pentru WhatsApp». Данные блока, место и текст окно спрашивает само. */
+describe('окно визита: остаётся после «Finalizat», следующий визит, WhatsApp', () => {
+  const REOPEN = { to: 'confirmed', cls: 'b-reopen', label: 'Redeschide', confirm: '' }
+  const DONE_DAY: DayModel = {
+    ...MODEL,
+    cards: { ...MODEL.cards, 1: { ...MODEL.cards[1]!, status: 'done', callable: false, service_edit: false } },
+    actions: { ...MODEL.actions, done: [REOPEN] },
+  }
+  const NEXT = {
+    doctor: { dk: 'd2', name: 'Dr. Activ Doi' }, dur: 60, service: 'consult',
+    person: { id: 7, name: 'Ion Popa', phone: '069000000', year: '1985', file_no: '', last: '23.09.2026' },
+    targets: [{ weeks: 1, date: '2026-09-30', label: 'mi 30.09' }, { weeks: 2, date: '2026-10-07', label: 'mi 07.10' },
+      { weeks: 4, date: '2026-10-21', label: 'mi 21.10' }],
+    booked: null, blocked: null,
+  }
+  const PLACE = { date: '2026-09-30', time: '10:00', found: true, shifted: false,
+    note: [{ t: 'Următoarea vizită, peste o săptămână după cea din 23.09.2026. ', b: false },
+      { t: 'miercuri, 30 septembrie', b: true }, { t: ' — primul loc liber la Dr. Activ Doi: ', b: false },
+      { t: '10:00', b: true }, { t: '.', b: false }] }
+  const WA = { text: 'Bună ziua! Vă așteptăm la Clinica Test miercuri, 23 septembrie, la ora 09:00.', lang: 'ro', warn: null }
+  const quiet = <T,>(data: T): ApiResult<T> => ({ data, code: '', text: '', tone: 'ok' })
+  const net = () => get.mockImplementation((url: string) => {
+    if (url.includes('/next/place')) return Promise.resolve(quiet(PLACE))
+    if (url.endsWith('/next')) return Promise.resolve(quiet(NEXT))
+    if (url.endsWith('/wa')) return Promise.resolve(quiet(WA))
+    return dayOfUrl(url)
+  })
+  const inCard = (word: string) => Array.from(document.querySelectorAll('dialog button'))
+    .find((b) => b.textContent?.trim().startsWith(word)) as HTMLButtonElement
+
+  it('⭐ «Finalizat» в окне: окно остаётся с зелёной строкой и блоком; кнопка недели открывает окно записи с пациентом', async () => {
+    net()
+    post.mockImplementation((url: string) => Promise.resolve(
+      url.includes('/status') ? quiet(DONE_DAY) : ok(DONE_DAY)))
+    await show({ date: '2026-09-23' })
+    fireEvent.click(blk(1))
+    await waitFor(() => expect(inCard('Finalizat')).toBeTruthy())
+    fireEvent.click(inCard('Finalizat'))
+    await waitFor(() => expect(post).toHaveBeenCalledWith(
+      '/schedule/appointments/1/status?date=2026-09-23', { to: 'done' }))
+    await waitFor(() => expect(document.querySelector('dialog .dp-card-done')?.textContent?.trim())
+      .toBe('Vizită finalizată.'))
+    expect(document.querySelector('dialog[open] .dlg-head span')?.textContent).toBe('09:00 — Ion Popa')
+    await waitFor(() => expect(inCard('1 săptămână')).toBeTruthy())
+    expect(Array.from(document.querySelectorAll('dialog .dp-card-foot button')).map((b) => b.textContent?.trim()))
+      .toEqual(['Redeschide'])
+
+    fireEvent.click(inCard('1 săptămână'))
+    await waitFor(() => expect(document.querySelector('dialog.dp-adddlg')).not.toBeNull())
+    /* окно визита закрыто, на экране одно окно — записи */
+    expect(document.querySelector('dialog .dp-card-foot')).toBeNull()
+    expect(document.querySelector('dialog.dp-adddlg .dlg-head span')?.textContent?.trim()).toBe('Următoarea programare')
+    expect((document.querySelector('dialog.dp-adddlg input[type="date"]') as HTMLInputElement).value).toBe('2026-09-30')
+    expect(document.querySelector('dialog.dp-adddlg .dp-addnote')?.textContent).toContain('miercuri, 30 septembrie')
+    fireEvent.submit(document.querySelector('dialog.dp-adddlg form') as HTMLFormElement)
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments?date=2026-09-23',
+      expect.objectContaining({ date: '2026-09-30', time: '10:00', doctor: 'd2', service: 'consult', pid: 7 })))
+    await waitFor(() => expect(document.querySelector('dialog.dp-adddlg')).toBeNull())
+    /* запись легла на другой день — плашка ведёт туда */
+    expect(document.querySelector('.toastbox a')?.getAttribute('href')).toBe('/admin/all?date=2026-09-30')
+  })
+
+  it('прочий исход («A venit») окно закрывает, как раньше', async () => {
+    net()
+    post.mockResolvedValue(quiet(MODEL))
+    await show({ date: '2026-09-23' })
+    fireEvent.click(blk(1))
+    await waitFor(() => expect(inCard('A venit')).toBeTruthy())
+    fireEvent.click(inCard('A venit'))
+    await waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
+    expect(post).toHaveBeenCalledWith('/schedule/appointments/1/status?date=2026-09-23', { to: 'waiting' })
+  })
+
+  it('будущая запись с пациентом: чип «Copiază pentru WhatsApp» рядом с «Mută», текст спрошен при открытии', async () => {
+    net()
+    await show({ date: '2026-09-23' })
+    fireEvent.click(blk(1))
+    await waitFor(() => expect((document.querySelector('dialog .dp-card-wa') as HTMLButtonElement)?.disabled).toBe(false))
+    expect(get).toHaveBeenCalledWith('/schedule/appointments/1/wa', expect.anything())
+    expect(Array.from(document.querySelectorAll('dialog .dp-card-links > *')).map((x) => x.className.split(' ').pop()))
+      .toEqual(['dp-card-chip', 'dp-card-chip', 'dp-card-move', 'dp-card-wa'])
+    /* у закрытой записи (`callable` снят) чипа нет и текст не спрашивается */
+    fireEvent.click(document.querySelector('dialog[open] .dlg-head button') as HTMLElement)
+    get.mockClear()
+    net()
+    const row = Array.from(document.querySelectorAll('.dp-dl tbody tr, table.list tbody tr'))
+      .find((r) => r.textContent?.includes('Maria Rusu'))
+    fireEvent.click(row?.querySelector('.plink') as HTMLElement)
+    await waitFor(() => expect(document.querySelector('dialog[open] .dlg-head span')?.textContent).toContain('Maria Rusu'))
+    expect(document.querySelector('dialog .dp-card-wa')).toBeNull()
+    expect(get.mock.calls.some(([u]) => String(u).endsWith('/wa'))).toBe(false)
+  })
+})
