@@ -590,6 +590,30 @@ def suite_sidecar(res: Result) -> None:
            "движок говорил бы слово в пустоту")
     res.ok("незнакомое слово оболочка пропускает (поэтому версия контракта прежняя)",
            re.search(r"_ => return None,\s*\}\)\s*\}", engine_rs) is not None, "")
+    # Состояние Windows оболочка сообщает движку КОДАМИ (контракт § 4), слова —
+    # у движка. Код, которого движок не знает, он честно читает как «не знаем» —
+    # то есть разошедшиеся словари дали бы вечное «necunoscut» без ошибки.
+    from app.core import notices
+    notices_rs = (shell_src / "notices.rs").read_text(encoding="utf-8")
+    res.ok("оболочка шлёт состояние той же дверью, которую держит движок",
+           '"/shell/notices/state"' in notices_rs
+           and '@router.post("/shell/notices/state")' in
+           (BOT / "app" / "modules" / "settings" / "api.py").read_text(encoding="utf-8"), "")
+    pairs = set(re.findall(r'h\("([a-z_]+)", "([a-z_]*)"\)', notices_rs))
+    res.ok("пары «состояние, причина» оболочки нашлись", len(pairs) >= 8, repr(sorted(pairs)))
+    res.check("каждую пару оболочки движок знает (иначе — вечное «не знаем»)",
+              sorted(p for p in pairs if notices._pair(*p) != p), [])
+    want = {(s, w) for s, ws in notices.WHY.items() for w in ws} | {("on", ""), ("unknown", "")}
+    res.check("и каждую пару движка оболочка умеет назвать", sorted(want - pairs), [])
+    results = set(re.findall(r'"(banner|quiet|off|failed|lost)"', notices_rs))
+    res.check("исходы показа: слова оболочки = слова движка", sorted(results), sorted(notices.RESULTS))
+    res.ok("поле «напомнить» оболочка читает тем же именем, каким его пишет движок",
+           'it["again"]' in notices_rs and '"again": True' in
+           (BOT / "app" / "core" / "notices.py").read_text(encoding="utf-8"), "")
+    res.ok("команду «Параметры Windows» страницы оболочка знает",
+           '"notifications" => crate::notices::open_settings()' in (shell_src / "win.rs").read_text(encoding="utf-8")
+           and "'win/notifications'" in (BOT.parent / "frontend" / "src" / "features" / "settings"
+                                         / "SystemSettingsScreen.tsx").read_text(encoding="utf-8"), "")
     main_py = (BOT / "app" / "main.py").read_text(encoding="utf-8")
     watch, check = main_py.find("notices.watch_async()"), main_py.find("_watch_releases()")
     res.ok("сторож набора заведён до первой проверки версии: её конец — первый повод для слова",

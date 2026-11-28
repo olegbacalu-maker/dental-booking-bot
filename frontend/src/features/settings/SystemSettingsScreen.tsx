@@ -50,6 +50,11 @@ const T = t('system', {
   autostart: 'Pornește DentPilot odată cu Windows',
   autostartNote: 'Pentru acest cont Windows: după pornirea calculatorului programul '
     + 'așteaptă lângă ceas, fără fereastră.',
+  /* Уведомления Windows: состояние и ответ кнопки — слова сервера; здесь
+     только подписи строки и кнопок */
+  notices: 'Notificări Windows',
+  noticeTest: 'Trimite o notificare de test',
+  noticeSettings: 'Deschide setările Windows',
   offline: 'Programul nu răspunde. Reîncercați.',
 } as const)
 
@@ -57,16 +62,28 @@ interface Props {
   navigate?: (url: string) => void
   /** Период дозора за записью установщика после «Corectează»; в проверках — 0. */
   pollMs?: number
+  /** Через сколько после возврата окна перечитать строку уведомлений. */
+  returnMs?: number
 }
 
 /* Сколько раз перечитать состояние, пока человек подтверждает окно UAC:
    40 × 1,5 с = минута. Дальше кнопка возвращается — нажать можно снова. */
 const UNINSTALL_POLLS = 40
 
+/* Сколько раз перечитать состояние, пока Windows не сказала, чем кончилось
+   пробное уведомление: баннер висит ~7 секунд, за чужими уведомлениями ждёт
+   дольше. 80 × 1,5 с = две минуты; сервер перестаёт ждать раньше. */
+const NOTICE_POLLS = 80
+
+/* Тон — класс цвета смысла (теме не отдаётся); «не знаем» и «ждём» — без цвета. */
+function toneClass(tone: string): string | undefined {
+  return tone === 'ok' ? 'dp-tone-green' : tone === 'warn' ? 'dp-tone-amber' : undefined
+}
+
 /** Данные экрана грузит роутер (B2.2), App.tsx › LOADS. */
 export const loadSystemSettings: RouteLoad<SystemData> = (signal) => settings.system(signal)
 
-export function SystemSettingsScreen({ navigate = defaultNavigate, pollMs = 1500 }: Props) {
+export function SystemSettingsScreen({ navigate = defaultNavigate, pollMs = 1500, returnMs = 1200 }: Props) {
   const { state, retry, replace, leaveIfSignedOut } = useRouteLoad<SystemData>(navigate)
   const [toast, setToast] = useState<ToastState | null>(null)
   const [busy, setBusy] = useState(false)
@@ -104,6 +121,79 @@ export function SystemSettingsScreen({ navigate = defaultNavigate, pollMs = 1500
     timer = window.setTimeout(tick, pollMs)
     return () => { ctl.abort(); window.clearTimeout(timer) }
   }, [watch, pollMs, replace])
+
+  /* ⭐ «Баннер показан» честно только по событию Windows, а оно приходит через
+     секунды после нажатия: ответ кнопки несёт «ещё ждём», и экран перечитывает
+     состояние, пока сервер не назовёт исход. */
+  const noticePending = state.status === 'ready' && !!state.data.notices?.test?.pending
+  useEffect(() => {
+    if (!noticePending) return
+    const ctl = new AbortController()
+    let tries = 0
+    let timer = 0
+    const tick = async () => {
+      if (ctl.signal.aborted) return
+      try {
+        const r = await settings.system(ctl.signal)
+        if (ctl.signal.aborted) return
+        replace(r.data)
+        /* исход назван: следующий круг не заводить — отрисовка, которая снимет
+           этот дозор, придёт позже таймера */
+        if (!r.data.notices?.test?.pending) return
+      } catch {
+        /* сеть моргнула — следующий круг */
+      }
+      if (++tries < NOTICE_POLLS) timer = window.setTimeout(tick, pollMs)
+    }
+    timer = window.setTimeout(tick, pollMs)
+    return () => { ctl.abort(); window.clearTimeout(timer) }
+  }, [noticePending, pollMs, replace])
+
+  /* Строка уведомлений — про эту минуту: «окно во весь экран» верно, пока окно
+     во весь экран. Вернулись в окно или сменили его размер (вышли из F11) —
+     состояние перечитывается; пауза — чтобы Windows успела заметить перемену. */
+  const noticeRow = state.status === 'ready' && state.data.notices !== null
+  useEffect(() => {
+    if (!noticeRow) return
+    const ctl = new AbortController()
+    let timer = 0
+    const reread = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(async () => {
+        try {
+          const r = await settings.system(ctl.signal)
+          if (!ctl.signal.aborted) replace(r.data)
+        } catch {
+          /* строка останется прежней до следующего возврата */
+        }
+      }, returnMs)
+    }
+    const shown = () => { if (document.visibilityState === 'visible') reread() }
+    window.addEventListener('focus', reread)
+    window.addEventListener('resize', reread)
+    document.addEventListener('visibilitychange', shown)
+    return () => {
+      ctl.abort()
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', reread)
+      window.removeEventListener('resize', reread)
+      document.removeEventListener('visibilitychange', shown)
+    }
+  }, [noticeRow, returnMs, replace])
+
+  async function testNotice() {
+    setBusy(true)
+    try {
+      const r = await settings.noticesTest()
+      replace(r.data)
+    } catch (e) {
+      const err = asApiError(e)
+      if (leaveIfSignedOut(err)) return
+      setToast({ tone: 'err', text: err.text || T.offline })
+    } finally {
+      setBusy(false)
+    }
+  }
 
   /* «Verifică acum» у старой страницы была формой с редиректом на себя же:
      проверка синхронная, и человек видел результат на перезагруженной
@@ -178,6 +268,10 @@ export function SystemSettingsScreen({ navigate = defaultNavigate, pollMs = 1500
 
   const data = state.status === 'ready' ? state.data : null
   const up = data?.update
+  const nt = data?.notices ?? null
+  const ntTest = nt?.test ?? null
+  /* «Параметры» Windows открывает окно программы; в браузере второго ПК его нет */
+  const shell = typeof window !== 'undefined' ? window.dpShell : undefined
   return (
     <section className="dp-react-root" aria-busy={data === null}>
       {head}
@@ -283,6 +377,47 @@ export function SystemSettingsScreen({ navigate = defaultNavigate, pollMs = 1500
                     )}
                     {data.autostart.hint && (
                       <><br /><span className="dp-tone-amber"><Icon name="excl" /> {data.autostart.hint}</span></>
+                    )}
+                  </td>
+                </tr>
+              )}
+              {nt && (
+                <tr>
+                  <th>{T.notices}</th>
+                  <td>
+                    {/* «включены» — зелёная только галочка; беда — вся строка янтарём */}
+                    <span className={nt.tone === 'warn' ? 'dp-tone-amber' : undefined}>
+                      {nt.icon && (
+                        <><span className={nt.tone === 'ok' ? 'dp-tone-green' : undefined}>
+                          <Icon name={iconName(nt.icon)} /></span>{' '}</>
+                      )}
+                      {nt.text}
+                    </span>
+                    <br />
+                    <span className="dp-hs-sub">{nt.sub}</span>
+                    <div className="dp-notice-acts">
+                      <button type="button" className="dp-check-btn" onClick={() => void testNotice()}
+                        disabled={busy || !!ntTest?.pending}>
+                        <Icon name="bell" /> {T.noticeTest}
+                      </button>
+                      {nt.settings && shell && (
+                        <button type="button" className="dp-check-btn"
+                          onClick={() => shell.send('win/notifications')}>
+                          <Icon name="set" /> {T.noticeSettings}
+                        </button>
+                      )}
+                    </div>
+                    {ntTest && (
+                      /* удача — вся строка зелёным; отказ — янтарём только начало,
+                         объяснение читается обычным текстом */
+                      <div role="status" className={ntTest.tone === 'ok' ? 'dp-notice-test dp-tone-green'
+                        : ntTest.tone === 'mute' ? 'dp-notice-test dp-hs-sub' : 'dp-notice-test'}>
+                        <span className={ntTest.tone === 'warn' ? toneClass(ntTest.tone) : undefined}>
+                          {ntTest.icon && <><Icon name={iconName(ntTest.icon)} /> </>}
+                          <b>{ntTest.lead}</b>
+                        </span>
+                        {ntTest.text && <> {ntTest.text}</>}
+                      </div>
                     )}
                   </td>
                 </tr>
