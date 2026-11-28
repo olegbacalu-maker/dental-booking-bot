@@ -1755,3 +1755,134 @@ describe('клавиши главной: T, ← / →, N, «/»', () => {
     expect(router.state.location.search).toBe(`?date=${TODAY}`)
   })
 })
+
+/* Выпуск А (28.11, выбор Олега — вариант A): окно визита после «Finalizat» не
+   закрывается и предлагает следующий визит; у будущей записи — чип
+   «Copiază pentru WhatsApp». Данные блока, место и текст окно спрашивает
+   своими запросами: в конверте живого канала их нет. */
+describe('окно визита: остаётся после «Finalizat», следующий визит, WhatsApp', () => {
+  const ACTIONS = {
+    confirmed: [{ to: 'waiting', cls: 'b-waiting', label: 'A venit', confirm: '' },
+      { to: 'done', cls: 'b-done', label: 'Finalizat', confirm: '' }],
+    done: [{ to: 'confirmed', cls: 'b-reopen', label: 'Redeschide', confirm: '' }],
+  }
+  const NEXT = {
+    doctor: { dk: 'd2', name: 'Dr. Ion' }, dur: 60, service: 'consult',
+    person: { id: 17, name: 'Ion Popa', phone: '069000000', year: '1985', file_no: '', last: '19.09.2026' },
+    targets: [{ weeks: 1, date: '2026-09-26', label: 'sâ 26.09' }, { weeks: 2, date: '2026-10-03', label: 'sâ 03.10' },
+      { weeks: 4, date: '2026-10-17', label: 'sâ 17.10' }],
+    booked: null, blocked: null,
+  }
+  const PLACE = { date: '2026-10-03', time: '09:00', found: true, shifted: false,
+    note: [{ t: 'Următoarea vizită, peste 2 săptămâni după cea din 19.09.2026. ', b: false },
+      { t: 'sâmbătă, 3 octombrie', b: true }, { t: ' — primul loc liber la Dr. Ion: ', b: false },
+      { t: '09:00', b: true }, { t: '.', b: false }] }
+  const FORM = {
+    doctors: [{ id: 'd2', name: 'Dr. Ion', spec: '' }], times: { d2: ['09:00', '10:00'] }, hours: ['09:00', '10:00'],
+    services: [{ id: 'consult', label: 'Consultație', dur: 60 }], durations: [30, 60], dur_step: 5, dur_max: 240,
+    step: 5, doctor: 'd2', time: '', birth_max: TODAY,
+  }
+  const WA = { text: 'Bună ziua! Vă așteptăm la Clinica Test sâmbătă, 19 septembrie, la ora 09:00.', lang: 'ro' }
+  const inCard = (word: string) => Array.from(document.querySelectorAll('dialog button'))
+    .find((b) => b.textContent?.trim().startsWith(word)) as HTMLButtonElement
+
+  /** Сервер стенда: статус «finalizată» меняет следующий конверт канала. */
+  function server() {
+    let done = false
+    const day = (): DashModel => {
+      const m = model({ actions: ACTIONS })
+      if (done) {
+        const b = m.canvas.columns[0]!.blocks[0] as DashAppt
+        m.canvas.columns[0]!.blocks[0] = { ...b, status: 'done', status_label: 'finalizată', callable: false }
+        m.agenda.items[0] = { ...m.agenda.items[0]!, status: 'done' }
+      }
+      return m
+    }
+    const f = vi.fn(async (url: string, init?: RequestInit) => {
+      const u = String(url)
+      if (u.includes('/status')) { done = true; return cmdReply('', '') }
+      if (u.includes('/next/place')) return reply(200, PLACE)
+      if (u.endsWith('/next')) return reply(200, NEXT)
+      if (u.endsWith('/wa')) return reply(200, WA)
+      if (u.includes('/schedule/day')) return reply(200, { date: '2026-10-03', form: FORM })
+      if (u.includes('/schedule/appointments?') && init?.method === 'POST') return cmdReply('ok', 'Programare adăugată')
+      return reply(200, day(), { 'X-DP-Hash': done ? 'h2' : 'h1' })
+    })
+    vi.stubGlobal('fetch', f as unknown as typeof fetch)
+    return f
+  }
+  const called = (f: ReturnType<typeof server>, part: string) => f.mock.calls.filter((c) => String(c[0]).includes(part))
+
+  it('⭐ «Finalizat» в окне: окно остаётся; канал принёс «finalizată» — зелёная строка и блок; кнопка недели открывает окно записи', async () => {
+    const f = server()
+    await show()
+    fireEvent.click(document.querySelector('.gappt[data-appt="1"]') as HTMLElement)
+    await waitFor(() => expect(inCard('Finalizat')).toBeTruthy())
+    /* блок не спрошен, пока запись не завершена */
+    expect(called(f, '/next')).toHaveLength(0)
+    fireEvent.click(inCard('Finalizat'))
+    await waitFor(() => expect(called(f, '/status')).toHaveLength(1))
+    expect(String(called(f, '/status')[0]![0])).toBe(`/api/schedule/appointments/1/status?screen=panel&date=${TODAY}`)
+    await waitFor(() => expect(document.querySelector('dialog .dp-card-done')?.textContent?.trim())
+      .toBe('Vizită finalizată.'))
+    expect(document.querySelector('dialog[open] .dlg-head span')?.textContent).toBe('09:00 — Ion Popa')
+    await waitFor(() => expect(inCard('2 săptămâni')).toBeTruthy())
+    expect(document.querySelector('dialog .dp-card-nx')?.classList.contains('plain')).toBe(false)
+    expect(Array.from(document.querySelectorAll('dialog .dp-card-foot button')).map((b) => b.textContent?.trim()))
+      .toEqual(['Redeschide'])
+
+    fireEvent.click(inCard('2 săptămâni'))
+    await waitFor(() => expect(document.querySelector('dialog.dp-adddlg')).not.toBeNull())
+    expect(String(called(f, '/next/place')[0]![0])).toBe('/api/schedule/appointments/1/next/place?weeks=2')
+    /* форма спрошена на день записи: у главной формы дня нет */
+    expect(String(called(f, '/schedule/day')[0]![0])).toContain('date=2026-10-03')
+    expect(document.querySelector('dialog .dp-card-foot')).toBeNull()
+    expect(document.querySelector('dialog.dp-adddlg .dlg-head span')?.textContent?.trim()).toBe('Următoarea programare')
+    expect(document.querySelector('dialog.dp-adddlg')?.textContent).toContain('Ion Popa')
+    fireEvent.submit(document.querySelector('dialog.dp-adddlg form') as HTMLFormElement)
+    await waitFor(() => expect(called(f, '/schedule/appointments?')).toHaveLength(1))
+    const add = called(f, '/schedule/appointments?')[0]!
+    expect(String(add[0])).toBe(`/api/schedule/appointments?screen=panel&date=${TODAY}`)
+    expect(bodyOf(add)).toMatchObject({ date: '2026-10-03', time: '09:00', doctor: 'd2', service: 'consult', pid: 17 })
+    expect(bodyOf(add)).not.toHaveProperty('duration')
+    await waitFor(() => expect(document.querySelector('dialog.dp-adddlg')).toBeNull())
+    /* запись легла на другой день — плашка ведёт туда */
+    await waitFor(() => expect(document.querySelector('.toastbox a')?.getAttribute('href')).toBe('/admin?date=2026-10-03'))
+  })
+
+  it('завершённый визит, открытый позже из журнала: тот же блок без зелёной строки', async () => {
+    const f = server()
+    await show()
+    fireEvent.click(document.querySelector('.gappt[data-appt="1"]') as HTMLElement)
+    await waitFor(() => expect(inCard('Finalizat')).toBeTruthy())
+    fireEvent.click(inCard('Finalizat'))
+    await waitFor(() => expect(inCard('2 săptămâni')).toBeTruthy())
+    fireEvent.click(document.querySelector('dialog[open] .dlg-head button') as HTMLElement)
+    await waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
+    fireEvent.click(document.querySelector('.gappt[data-appt="1"]') as HTMLElement)
+    await waitFor(() => expect(inCard('2 săptămâni')).toBeTruthy())
+    expect(document.querySelector('dialog .dp-card-done')).toBeNull()
+    expect(document.querySelector('dialog .dp-card-nx')?.classList.contains('plain')).toBe(true)
+    expect(called(f, '/status')).toHaveLength(1)
+  })
+
+  it('прочий исход («A venit») окно закрывает, как раньше', async () => {
+    const f = server()
+    await show()
+    fireEvent.click(document.querySelector('.gappt[data-appt="1"]') as HTMLElement)
+    await waitFor(() => expect(inCard('A venit')).toBeTruthy())
+    fireEvent.click(inCard('A venit'))
+    await waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
+    expect(bodyOf(called(f, '/status')[0]!)).toEqual({ to: 'waiting' })
+  })
+
+  it('будущая запись с пациентом: чип «Copiază pentru WhatsApp» — текст спрошен при открытии окна, не каналом', async () => {
+    const f = server()
+    await show()
+    fireEvent.click(document.querySelector('.gappt[data-appt="1"]') as HTMLElement)
+    await waitFor(() => expect((document.querySelector('dialog .dp-card-wa') as HTMLButtonElement)?.disabled).toBe(false))
+    expect(String(called(f, '/wa')[0]![0])).toBe('/api/schedule/appointments/1/wa')
+    expect(document.querySelector('dialog .dp-card-wa span[aria-hidden="false"]')?.textContent?.trim())
+      .toBe('Copiază pentru WhatsApp')
+  })
+})

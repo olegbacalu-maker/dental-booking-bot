@@ -885,6 +885,60 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .dp-card-foot button:focus-visible { outline: none; box-shadow: var(--ring); }
 .dp-react-root .dp-card-foot button:disabled { opacity: .5; cursor: default; }
 .dp-react-root .dp-card-neg { display: flex; justify-content: flex-end; gap: 2px; padding: 0 12px 12px; margin-top: -8px; }
+/* окно визита после «Finalizat»: строка итога (цвет смысла — зелёный, теме не отдаётся) и блок
+   следующего визита. Блок держит высоту с первого кадра: его данные приходят кадром позже окна,
+   и без запаса он подращивал бы окно под рукой. `.plain` — тот же блок у визита, открытого уже
+   завершённым: без заливки, тихо. */
+.dp-react-root .dp-card-done { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: var(--r-ctl);
+  background: var(--green-soft); color: var(--green-t); font-size: var(--fs-m); font-weight: 600; }
+.dp-react-root .dp-card-done svg { flex: none; }
+.dp-react-root .dp-card-nx { display: flex; flex-direction: column; justify-content: center; gap: 9px; min-height: 106px;
+  padding: 12px; border: 1px solid var(--teal-line); border-radius: var(--r-ctl); background: var(--teal-soft); }
+.dp-react-root .dp-card-nx.plain { background: none; border-color: var(--line2); }
+.dp-react-root .dp-card-nx-h { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: var(--fs-body);
+  font-weight: 600; color: var(--text); }
+.dp-react-root .dp-card-nx-h svg, .dp-react-root .dp-card-nx-has > svg { color: var(--teal-d); flex: none; }
+.dp-react-root .dp-card-nx-h small { font-size: var(--fs-s); font-weight: 500; color: var(--text2); }
+.dp-react-root .dp-card-wks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+/* кнопка недели задаёт вид целиком: `.dlg-form button` красит любую кнопку окна фирменной заливкой */
+.dp-react-root .dlg-form .dp-card-wk, .dp-react-root .dlg-form .dp-card-wk:hover {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: auto; height: auto;
+  min-height: 46px; padding: 5px 6px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel);
+  color: var(--text); font: inherit; box-shadow: none; transform: none; cursor: pointer;
+}
+.dp-react-root .dlg-form .dp-card-wk:hover { border-color: var(--teal); }
+.dp-react-root .dlg-form .dp-card-wk:focus-visible { outline: none; box-shadow: var(--ring); }
+.dp-react-root .dlg-form .dp-card-wk:disabled { opacity: .5; cursor: default; }
+.dp-react-root .dp-card-wk b { font-size: var(--fs-m); font-weight: 600; white-space: nowrap; }
+.dp-react-root .dp-card-wk small { font-size: var(--fs-xs, 11px); color: var(--text3); font-variant-numeric: tabular-nums; }
+.dp-react-root .dp-card-wk.other b { color: var(--text2); }
+.dp-react-root .dp-card-nx-has { display: flex; align-items: flex-start; gap: 6px 10px; font-size: var(--fs-body); color: var(--text); }
+.dp-react-root .dp-card-nx-has > svg { margin-top: 3px; }
+.dp-react-root .dp-card-nx-b { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.dp-react-root .dp-card-nx-off { display: flex; align-items: flex-start; gap: 8px; font-size: var(--fs-s); color: var(--text); }
+.dp-react-root .dp-card-nx-off svg { flex: none; margin-top: 1px; color: var(--amber-t); }
+.dp-react-root .dp-card-nx .banner { margin: 0; }
+/* «Copiază pentru WhatsApp»: три подписи чипа лежат в одной ячейке, видна одна — ширина чипа от
+   подтверждения не меняется, ряд ссылок не переносится, окно не двигается */
+.dp-react-root .dlg-form .dp-card-chip.dp-card-wa, .dp-react-root .dlg-form .dp-card-chip.dp-card-wa:hover { display: inline-grid; }
+.dp-react-root .dp-card-wa > span { grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.dp-react-root .dp-card-wa > span[aria-hidden="true"] { visibility: hidden; }
+.dp-react-root .dlg-form .dp-card-chip.dp-card-wa.bad, .dp-react-root .dlg-form .dp-card-chip.dp-card-wa.bad:hover {
+  border-color: var(--amber); color: var(--amber-t); background: var(--amber-soft); }
+.dp-react-root .dp-card-warn { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: var(--r-ctl);
+  background: var(--amber-soft); color: var(--amber-t); font-size: var(--fs-s); }
+.dp-react-root .dp-card-warn svg { flex: none; margin-top: 1px; }
+.dp-react-root .dp-card-warn span { color: var(--text); }
+.dp-react-root .dp-card-warn b { font-weight: 600; }
+/* буфер не дался — текст на виду; один щелчок выделяет его целиком */
+.dp-react-root .dp-card-wa-txt { display: flex; flex-direction: column; gap: 6px; }
+.dp-react-root .dp-card-wa-txt p { margin: 0; padding: 8px 10px; border: 1px solid var(--line2); border-radius: var(--r-ctl);
+  background: var(--fill); color: var(--text); font-size: var(--fs-s); line-height: 1.5; white-space: pre-wrap;
+  -webkit-user-select: all; user-select: all; }
+/* строка «откуда запись» над формой окна следующего визита — без `.dp-react-root`, как `.dp-addnote` */
+.dp-nx-note { display: flex; align-items: flex-start; gap: 8px; }
+.dp-nx-note svg { flex: none; margin-top: 2px; color: var(--teal-d); }
+.dp-nx-note b { font-weight: 600; color: var(--text); }
 /* меню правой кнопки — тот же порядок: следующий шаг жирно, исключения приглушённо под чертой */
 .dp-cmenu-i.dp-cmenu-next { font-weight: 700; color: var(--teal-d); }
 .dp-cmenu-i.dp-cmenu-neg { color: var(--text3); }

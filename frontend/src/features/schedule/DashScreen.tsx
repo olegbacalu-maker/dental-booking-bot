@@ -17,6 +17,8 @@ import { queryParam, useRouteLoad, type RouteLoad } from '../../hooks/useRouteLo
 import { DashCanvas } from './DashCanvas'
 import { DashRail } from './DashRail'
 import { MoveDialog } from './MoveDialog'
+import type { NextAsk } from './next'
+import { NextVisit } from './NextVisit'
 import { NoteDialog } from './NoteDialog'
 import { Reschedule } from './Reschedule'
 import { SlotDialog } from './SlotDialog'
@@ -175,6 +177,8 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
   const [move, setMove] = useState<{ drag: Drag; target: Target } | null>(null)
   /* «Mută» окна визита: запись, снятая с канвы в момент нажатия */
   const [resched, setResched] = useState<Drag | null>(null)
+  /* следующий визит: что окно завершённого визита отдало по кнопке блока */
+  const [nextAsk, setNextAsk] = useState<NextAsk | null>(null)
   const [toast, setToast] = useState<ToastState | null>(null)
   const [busy, setBusy] = useState(false)
   /* ⛔ Признак «команда в полёте» ставится СИНХРОННО, рефом, и предикат
@@ -236,6 +240,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
       setSlot(null)
       setMove(null)
       setResched(null)
+      setNextAsk(null)
     }
   }
   /* Плашка ответа про визит другого дня (завтра): адрес уже сменён, окно открывается, когда
@@ -356,6 +361,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
   const slotL = useLingering(slot)
   const moveL = useLingering(move)
   const reschedL = useLingering(resched)
+  const nextL = useLingering(nextAsk)
   /* ⛔ Смотрит на ЖИВОЕ состояние (`card`, а не `cardL.shown`): закрытое окно
      гаснет со снимком открытия. Иначе запись, отменённая самим этим окном,
      приехала бы каналом за ступень затухания — и уходящее окно успело бы
@@ -570,11 +576,21 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
           back={`/admin?date=${d.date}`} busy={busy}
           onClose={() => setCard(null)}
           onComment={(text) => act(() => dash.comment(d.date, cardL.shown!.id, text))}
-          onStatus={async (to) => {
-            const ok = await act(() => dash.status(d.date, cardL.shown!.id, to))
-            if (ok) setCard(null)
-            return ok
-          }}
+          /* закрывает ли исход окно, решает оно само: после «Finalizat» остаётся */
+          onStatus={(to) => act(() => dash.status(d.date, cardL.shown!.id, to))}
+          wa={!gone}
+          {...(gone ? {} : {
+            onNext: (ask: NextAsk) => { setCard(null); setNextAsk(ask) },
+            /* будущая запись пациента: на этом дне — её окно сразу, на другом — переход,
+               окно откроется, когда канал принесёт тот день (`want`) */
+            onJournal: (b: { id: number; date: string }) => {
+              const at = findAppt(d, b.id)
+              if (b.date === d.date && at) { setCard({ id: b.id, at }); return }
+              setCard(null)
+              setWant({ id: b.id, date: b.date })
+              navigate(`/admin?date=${b.date}`)
+            },
+          })}
           onCall={(result) => act(() => dash.call(d.date, cardL.shown!.id, result))}
           /* ⛔ Смена процедуры — команда без состояния, как статус: новая
              подпись и длительность приезжают КАНАЛОМ (`refresh()` в `act`),
@@ -655,6 +671,21 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
             /* запись ушла с этого дня: плашка ведёт туда, где она теперь */
             if (ok && body.date !== d.date) {
               setToast((t) => t && { ...t, link: { href: `/admin?date=${body.date}`, label: T.see } })
+            }
+            return ok
+          }} />
+      )}
+      {nextL.shown && (
+        /* ключ — визит и место: окно записи читает подставленное при монтировании */
+        <NextVisit key={`${nextL.shown.id}|${nextL.shown.place.date}|${nextL.shown.place.time}`}
+          open={!nextL.leaving} ask={nextL.shown} of="" busy={busy}
+          onClose={() => setNextAsk(null)}
+          onFail={(text) => setToast({ tone: 'err', text })}
+          onAdd={async (b, fail) => {
+            const ok = await act(() => dash.add(d.date, b), fail)
+            /* запись легла на другой день: плашка ведёт туда */
+            if (ok && b.date !== d.date) {
+              setToast((t) => t && { ...t, link: { href: `/admin?date=${b.date}`, label: T.see } })
             }
             return ok
           }} />

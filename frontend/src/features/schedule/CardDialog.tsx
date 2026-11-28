@@ -2,11 +2,13 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { AppLink } from '../../components/AppLink'
 import { when } from '../../components/confirm'
 import { Icon } from '../../components/Icon'
+import { asApiError } from '../../services/api'
 import { useDialogFromOrigin } from '../patients/card/dialog'
 import { day, svcLabel, type ServiceOption, type StatusAction, type VisitCardView } from './day'
 import { CALL_WORDS, type CallResult } from './desk'
 import type { Room } from './move'
 import { DurField, durOk, durRule, type DurRule } from './DurPick'
+import { copyText, next, type NextAsk, type NextBooked, type NextModel, type WaHint, type WaText } from './next'
 
 /* Карточка визита по клику (C25.5b): что это за визит, комментарий стойки и
    кнопки исхода.
@@ -67,7 +69,27 @@ const T = {
   move: 'Mută',
   moveHint: 'Mută programarea: altă zi, oră, medic sau cabinet',
   close: 'Închide',
+  done: 'Vizită finalizată.',
+  nextHead: 'Următoarea vizită peste',
+  nextWeeks: (n: number) => (n === 1 ? '1 săptămână' : `${n} săptămâni`),
+  nextOther: 'altă dată…',
+  nextOtherHint: 'alegeți ziua',
+  nextBooked: 'Următoarea vizită:',
+  nextJournal: 'Deschide în jurnal',
+  nextMore: 'Încă o programare',
+  wa: 'Copiază pentru WhatsApp',
+  waHint: 'Copiază mesajul cu ziua, ora și adresa clinicii — îl lipiți în conversația cu pacientul',
+  waDone: 'Copiat — lipiți în WhatsApp',
+  waFail: 'Nu s-a copiat',
+  waManual: 'Copierea automată nu a reușit. Selectați textul de mai jos și copiați-l (Ctrl+C):',
+  offline: 'Programul nu răspunde. Reîncercați.',
 } as const
+
+/* Исход, после которого окно остаётся открытым: у завершённого визита оно
+   предлагает следующий. Остальные исходы окно закрывают, как раньше. */
+const DONE = 'done'
+/* Сколько чип держит «Copiat» — и «Nu s-a copiat». */
+const WA_SAY_MS = 3000
 
 /** Исключения ряда исходов — по классу кнопки сервера; всё остальное — ступени. */
 const NEG_CLS = ['b-noshow', 'b-cancel']
@@ -84,7 +106,7 @@ export function splitActions(actions: StatusAction[]): {
 interface Props {
   open: boolean
   id: number
-  card: VisitCardView
+  card: VisitCardView & WaHint
   actions: StatusAction[]
   /** Плашка над карточкой: непусто — запись исчезла, действовать не над чем
    *  (надгробие, C26.5.3-b). Кнопок в этом случае не приходит вовсе. */
@@ -120,13 +142,23 @@ interface Props {
   /** «Mută» — окно переноса на другой день, час, врача или кабинет. Экран даёт
    *  его только записи, которую можно и перетащить: закрытая остаётся без кнопки. */
   onMove?: () => void
+  /** Следующий визит: у завершённой записи с пациентом окно показывает кнопки
+   *  «через 1, 2, 4 недели». Данные блока и место окно спрашивает само
+   *  (`next.model`, `next.place`); экран по нажатию открывает окно записи. */
+  onNext?: (ask: NextAsk) => void
+  /** «Deschide în jurnal» у будущей записи пациента — экран уходит на её день. */
+  onJournal?: (booked: NextBooked) => void
+  /** Чип «Copiază pentru WhatsApp» у будущей записи с пациентом (то же
+   *  `callable` сервера, что у отметки звонка). Текст окно получает при
+   *  открытии и по щелчку копирует готовую строку. */
+  wa?: boolean
 }
 
 const NO_ROOMS: readonly Room[] = []
 
 export function CardDialog({ open, id, card, actions, note = '', back, busy,
   onClose, onComment, onStatus, onCall, onService, onDuration, rooms = NO_ROOMS, onRoom, onControl,
-  onMove }: Props) {
+  onMove, onNext, onJournal, wa = false }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   /* Черновик и то, чем его засеяли, — ОДНИМ состоянием: «тронут ли» решается
      сравнением этих двух, и оба нужны на рендере (кнопка сохранения), где
@@ -162,6 +194,21 @@ export function CardDialog({ open, id, card, actions, note = '', back, busy,
   const roomEdit = roomShown && !!onRoom && !note && card.service_edit
   const svcAsk = (!!onService || !!onDuration) && !note && card.service_edit
   const canMove = !!onMove && !note
+  /* «Finalizat» нажали в ЭТОМ окне: зелёная строка — местное состояние, сервер
+     её не шлёт. У визита, открытого завершённым, блок тот же, строки нет. */
+  const [justDone, setJustDone] = useState(false)
+  const nextAsk = !!onNext && !note && card.status === DONE && !!card.pid
+  /* блок следующего визита: `null` — ответ в пути (место под блок уже занято),
+     `m: null` — блока не будет (сервер отказал или не ответил) */
+  const [nx, setNx] = useState<{ m: NextModel | null } | null>(null)
+  const [nxMore, setNxMore] = useState(false)
+  const [nxBusy, setNxBusy] = useState(false)
+  const [nxFail, setNxFail] = useState('')
+  const waAsk = wa && !note && card.callable && !!card.pid
+  /* текст для WhatsApp: `null` — в пути (чип стоит выключенным), `false` — не пришёл */
+  const [waText, setWaText] = useState<WaText | null | false>(null)
+  const [waSay, setWaSay] = useState<'' | 'ok' | 'fail'>('')
+  const [waManual, setWaManual] = useState(false)
   /* ⭐ Черновик держит СЕБЯ, а не экран (C26.5.3-b). Пока его не трогали —
      приехавшее значение пересевает поле, и правка со второго рабочего места
      видна сразу. Тронули — поле остаётся, а канва под диалогом продолжает
@@ -199,6 +246,37 @@ export function CardDialog({ open, id, card, actions, note = '', back, busy,
     )
     return () => ctl.abort()
   }, [svcAsk, id])
+
+  /* Блок следующего визита — тем же приёмом, что список услуг: один вопрос на
+     окно, когда запись завершена (в том числе только что, этим же окном). */
+  useEffect(() => {
+    if (!nextAsk) return
+    const ctl = new AbortController()
+    next.model(id, ctl.signal).then(
+      (r) => { if (!ctl.signal.aborted) setNx({ m: r.data?.person ? r.data : null }) },
+      () => { if (!ctl.signal.aborted) setNx({ m: null }) },
+    )
+    return () => ctl.abort()
+  }, [nextAsk, id])
+
+  /* Текст для WhatsApp — заранее: по щелчку копируется готовая строка, а не
+     ответ сети (запись в буфер после ожидания браузер может не пустить). Час
+     в зависимостях: запись перенесли со второго рабочего места — текст новый. */
+  useEffect(() => {
+    if (!waAsk) return
+    const ctl = new AbortController()
+    next.wa(id, ctl.signal).then(
+      (r) => { if (!ctl.signal.aborted) setWaText(r.data?.text ? r.data : false) },
+      () => { if (!ctl.signal.aborted) setWaText(false) },
+    )
+    return () => ctl.abort()
+  }, [waAsk, id, card.time])
+
+  useEffect(() => {
+    if (!waSay) return
+    const t = setTimeout(() => setWaSay(''), WA_SAY_MS)
+    return () => clearTimeout(t)
+  }, [waSay])
 
   useEffect(() => {
     setSvc((cur) => {
@@ -273,9 +351,63 @@ export function CardDialog({ open, id, card, actions, note = '', back, busy,
     if (await onComment(text)) onClose()
   }
 
+  async function copyWa() {
+    if (!waText) return
+    const ok = await copyText(waText.text, ref.current ?? document.body)
+    setWaSay(ok ? 'ok' : 'fail')
+    /* не вышло — текст на виду, чтобы скопировать руками: молчащая кнопка хуже отказа */
+    setWaManual(!ok)
+  }
+
+  async function pickNext(m: NextModel, weeks: number) {
+    if (!onNext) return
+    setNxFail('')
+    setNxBusy(true)
+    try {
+      const r = await next.place(id, weeks)
+      onNext({ id, model: m, place: r.data })
+    } catch (e) {
+      setNxFail(asApiError(e).text || T.offline)
+    } finally {
+      setNxBusy(false)
+    }
+  }
+
   const { steps, neg, reopen } = splitActions(actions)
-  const [next, ...rest] = steps
-  const run = (a: StatusAction) => { void when(a.confirm, () => { void onStatus(a.to) }) }
+  const [first, ...rest] = steps
+  /* Исход закрывает окно, кроме «Finalizat»: после него окно остаётся и
+     предлагает следующий визит. Отказ оставляет окно как было. */
+  const run = (a: StatusAction) => {
+    void when(a.confirm, () => {
+      void onStatus(a.to).then((ok) => {
+        if (!ok) return
+        if (a.to === DONE) setJustDone(true)
+        else onClose()
+      })
+    })
+  }
+  const nxModel = nextAsk ? nx?.m : null
+  const nxOff = nxBusy || busy
+  /* Фирменная заливка блока — приглашение записать сразу после «Finalizat». У пациента
+     с будущей записью звать не к чему: блок тихий, пока не попросили «Încă o programare». */
+  const nxLoud = justDone && !(nxModel?.booked && !nxMore)
+  const weekButtons = (m: NextModel) => (
+    <div className="dp-card-wks">
+      {m.targets.map((t) => (
+        <button key={t.weeks} type="button" className="dp-card-wk" disabled={nxOff}
+                onClick={() => { void pickNext(m, t.weeks) }}>
+          <b>{T.nextWeeks(t.weeks)}</b><small>{t.label}</small>
+        </button>
+      ))}
+      <button type="button" className="dp-card-wk other" disabled={nxOff}
+              onClick={() => { void pickNext(m, 0) }}>
+        <b>{T.nextOther}</b><small>{T.nextOtherHint}</small>
+      </button>
+    </div>
+  )
+  /* строка «без адреса» — из карточки, с первого кадра; с чипом она и уходит */
+  const waWarn = waAsk && waText !== false ? card.wa_warn ?? '' : ''
+  const [waLead, ...waRest] = waWarn.split(' — ')
 
   return (
     <dialog ref={ref} onClose={onClose}>
@@ -399,6 +531,29 @@ export function CardDialog({ open, id, card, actions, note = '', back, busy,
                 <Icon name="cal" /> {T.move}
               </button>
             ) : null}
+            {/* Три подписи лежат одна на другой, видна одна: ширина чипа — по самой
+                длинной с первого кадра, и «Copiat» не переносит ряд и не двигает окно. */}
+            {waAsk && waText !== false ? (
+              <button type="button" title={T.waHint} disabled={busy || !waText}
+                      className={`dp-card-chip dp-card-wa${waSay === 'ok' ? ' strong' : ''}${waSay === 'fail' ? ' bad' : ''}`}
+                      onClick={() => { void copyWa() }}>
+                <span aria-hidden={waSay !== ''}><Icon name="clipboard" /> {T.wa}</span>
+                <span aria-hidden={waSay !== 'ok'}><Icon name="check" /> {T.waDone}</span>
+                <span aria-hidden={waSay !== 'fail'}><Icon name="excl" /> {T.waFail}</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {waWarn ? (
+          <div className="dp-card-warn" role="note">
+            <Icon name="excl" />
+            <span><b>{waLead}</b>{waRest.length ? ` — ${waRest.join(' — ')}` : ''}</span>
+          </div>
+        ) : null}
+        {waAsk && waText && waManual ? (
+          <div className="dp-card-wa-txt" role="alert">
+            <small className="hint">{T.waManual}</small>
+            <p tabIndex={0}>{waText.text}</p>
           </div>
         ) : null}
         {card.callable && onCall && !note && (
@@ -444,12 +599,56 @@ export function CardDialog({ open, id, card, actions, note = '', back, busy,
             </div>
           )}
         </form>
+        {justDone && card.status === DONE && !note ? (
+          <div className="dp-card-done" role="status"><Icon name="check" /> {T.done}</div>
+        ) : null}
+        {/* Место под блок занято, пока ответ в пути: блок приходит кадром позже окна
+            и иначе подращивал бы его под рукой. */}
+        {nextAsk && nx?.m !== null ? (
+          <div className={`dp-card-nx${nxLoud ? '' : ' plain'}`} aria-busy={nxModel ? undefined : true}>
+            {nxModel?.booked ? (
+              <>
+                <div className="dp-card-nx-has">
+                  <Icon name="cal" />
+                  <span>{T.nextBooked} <b>{nxModel.booked.when}</b> · {nxModel.booked.doctor}</span>
+                </div>
+                <div className="dp-card-nx-b">
+                  {onJournal && nxModel.booked.mine ? (
+                    <button type="button" className="dp-card-chip" disabled={nxOff}
+                            onClick={() => onJournal(nxModel.booked!)}>
+                      <Icon name="cal" /> {T.nextJournal}
+                    </button>
+                  ) : null}
+                  {nxModel.targets.length && !nxMore ? (
+                    <button type="button" className="dp-card-quiet" disabled={nxOff}
+                            onClick={() => setNxMore(true)}>
+                      <Icon name="plus" /> {T.nextMore}
+                    </button>
+                  ) : null}
+                </div>
+              </>
+            ) : null}
+            {nxModel && nxModel.targets.length && (!nxModel.booked || nxMore) ? (
+              <>
+                <div className="dp-card-nx-h">
+                  <Icon name="cal" /><span>{T.nextHead}</span>
+                  <small>· {nxModel.doctor.name}, {nxModel.dur} min</small>
+                </div>
+                {weekButtons(nxModel)}
+              </>
+            ) : null}
+            {nxModel?.blocked ? (
+              <div className="dp-card-nx-off"><Icon name="excl" /><span>{nxModel.blocked.text}</span></div>
+            ) : null}
+            {nxFail ? <div className="banner err" role="alert">{nxFail}</div> : null}
+          </div>
+        ) : null}
       </div>
-      {(next || reopen) && (
+      {(first || reopen) && (
         <div className="dlg-status dp-card-foot">
-          {next && (
-            <button type="button" className="dp-card-next" disabled={busy} onClick={() => run(next)}>
-              {next.label}
+          {first && (
+            <button type="button" className="dp-card-next" disabled={busy} onClick={() => run(first)}>
+              {first.label}
             </button>
           )}
           {rest.map((a) => (

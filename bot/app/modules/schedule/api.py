@@ -34,12 +34,13 @@ from ... import engine as eng
 from ...core.api import (api_body, api_guard, api_own_appt, api_own_doctor, api_require,
                          live_envelope, live_reply)
 from ...core.auth import PERM_SMS, remote_notice
-from ...core.layout import msg_json
+from ...core.layout import msg_json, msg_view
 from ...core.messages import busy_doctor_text
 from ...core.visits import (_collect_cards, _parse_date, all_status_actions, mine, my_scope,
-                            of_doctor, service_options)
+                            of_doctor, service_options, wa_message)
 from . import chair as pchair
 from . import day as pday
+from . import next_visit as pnext
 from . import panel as ppanel
 from .routes import (_AG_CLS, _add_appt, _book_pick, _add_note, _canvas_model, _chair_doctor,
                      _day_model, _move_appt, _notice, _panel_live, _set_comment,
@@ -528,6 +529,76 @@ async def api_room(request: Request, appt_id: int,
         return msg_json(False, "bad", field="room", status=422)
     return await _done(await _set_room(appt_id, _s(body, "room")),
                        _screen(date_q), doctor, field="room", f=f, screen=screen)
+
+
+@router.get("/api/schedule/appointments/{appt_id}/next")
+async def api_next(request: Request, appt_id: int):
+    """Блок «Următoarea vizită» окна завершённого визита: врач, длительность и
+    услуга визита, три дня-цели, фиша пациента для окна записи, ближайшая
+    будущая запись пациента (`booked`) и почему быстрых кнопок нет (`blocked`).
+
+    ⛔ Подсказка окна, как список услуг: спрашивается при открытии, в конверт
+    живого канала не кладётся — дни-цели считаются от «сегодня».
+    """
+    if (deny := api_guard(request)) is not None:
+        return deny
+    if (deny := await api_own_appt(appt_id)) is not None:
+        return deny
+    cur = await db.appointment_brief(appt_id)
+    if cur is None:
+        return msg_json(False, "mv_gone", status=409)
+    # обезличенной фише следующий визит не предлагают: `pick_rows` её не отдаёт
+    people = await db.pick_rows([cur["patient_id"]]) if pnext.offered(cur) else []
+    if not people:
+        return msg_json(False, "next_closed", status=409)
+    data = await pnext.model(cur, datetime.now(eng.TZ), my_scope())
+    return msg_json(True, data={**data, "person": _pick_view(people[0]),
+                                "blocked": msg_view(data["blocked"]) if data["blocked"] else None})
+
+
+@router.get("/api/schedule/appointments/{appt_id}/next/place")
+async def api_next_place(request: Request, appt_id: int, weeks: str = Query("")):
+    """Место для следующего визита по кнопке блока: `?weeks=` 1, 2 или 4 —
+    первый свободный старт врача визита в день-цель или первый следующий;
+    0 — «altă dată…», места не ищем. Ответ — день, час и строка над формой
+    окна записи. Только читает: записывает обычный `POST …/appointments`.
+    """
+    if (deny := api_guard(request)) is not None:
+        return deny
+    if (deny := await api_own_appt(appt_id)) is not None:
+        return deny
+    cur = await db.appointment_brief(appt_id)
+    if cur is None:
+        return msg_json(False, "mv_gone", status=409)
+    if not pnext.offered(cur):
+        return msg_json(False, "next_closed", status=409)
+    if (code := pnext.refusal(cur, my_scope())):
+        return msg_json(False, code, status=409)
+    if weeks not in {"0", *map(str, pnext.WEEKS)}:
+        return msg_json(False, "bad", status=422, field="weeks")
+    return msg_json(True, data=await pnext.place(cur, int(weeks), datetime.now(eng.TZ)))
+
+
+@router.get("/api/schedule/appointments/{appt_id}/wa")
+async def api_wa(request: Request, appt_id: int):
+    """Текст напоминания для WhatsApp: {text, lang, warn}. Окно визита
+    спрашивает его при открытии, чтобы по щелчку копировать готовую строку:
+    запись в буфер после ожидания сети браузер может не пустить.
+    Что у клиники нет адреса, окно знает раньше, из карточки визита
+    (`call_fields` › `wa_warn`): слово, пришедшее отсюда, двигало бы окно.
+    """
+    if (deny := api_guard(request)) is not None:
+        return deny
+    if (deny := await api_own_appt(appt_id)) is not None:
+        return deny
+    cur = await db.appointment_brief(appt_id)
+    if cur is None:
+        return msg_json(False, "mv_gone", status=409)
+    p = await db.get_patient(cur["patient_id"]) if cur["patient_id"] else None
+    msg = wa_message(cur, p["lang"] if p else "")
+    if msg is None:
+        return msg_json(False, "wa_closed", status=409)
+    return msg_json(True, data={"text": msg["text"], "lang": msg["lang"]})
 
 
 @router.get("/api/chair")

@@ -19,6 +19,8 @@ import { DashCanvas } from './DashCanvas'
 import { DayList } from './DayList'
 import { CalButton } from './MiniCal'
 import { MoveDialog } from './MoveDialog'
+import type { NextAsk } from './next'
+import { NextVisit } from './NextVisit'
 import { NoteDialog } from './NoteDialog'
 import { Reschedule } from './Reschedule'
 import { SlotDialog } from './SlotDialog'
@@ -140,6 +142,8 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   const [move, setMove] = useState<{ drag: Drag; target: Target } | null>(null)
   /* «Mută» окна визита: запись, снятая с канвы в момент нажатия */
   const [resched, setResched] = useState<Drag | null>(null)
+  /* следующий визит: что окно завершённого визита отдало по кнопке блока */
+  const [nextAsk, setNextAsk] = useState<NextAsk | null>(null)
   const closeToast = useCallback(() => setToast(null), [])
   /* Рельса у этого экрана нет: сетка тянется по окну (`useFitGrid`). */
   const noRail = useRef<HTMLDivElement | null>(null)
@@ -199,6 +203,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   const slotL = useLingering(slot)
   const moveL = useLingering(move)
   const reschedL = useLingering(resched)
+  const nextL = useLingering(nextAsk)
   const addL = useLingering(loc.hash === ADD_HASH && state.status === 'ready' && state.data.form ? true : null)
   /* уходящее окно и меню гаснут с тем, что было при открытии: ответ команды
      несёт новый день раньше, чем окно закроется, и кнопки сменились бы на глазах */
@@ -379,10 +384,16 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                       back={`${base}?date=${m.date}`} busy={busy}
                       onClose={() => setCard(null)}
                       onComment={(text) => act(() => day.comment(at, doctor, tile, cardL.shown!, text))}
-                      onStatus={async (to) => {
-                        const ok = await act(() => day.status(at, doctor, tile, cardL.shown!, to))
-                        if (ok) setCard(null)
-                        return ok
+                      /* закрывает ли исход окно, решает оно само: после «Finalizat» остаётся */
+                      onStatus={(to) => act(() => day.status(at, doctor, tile, cardL.shown!, to))}
+                      wa
+                      onNext={(ask) => { setCard(null); setNextAsk(ask) }}
+                      /* будущая запись пациента: на этом дне — её окно сразу, иначе общий
+                         журнал её дня (на дне одного врача записи другого не видно) */
+                      onJournal={(b) => {
+                        if (b.date === m.date && m.cards[String(b.id)]) { setCard(b.id); return }
+                        setCard(null)
+                        void to(`/admin/all?date=${b.date}`)
                       }}
                       onCall={(result) => act(() => day.call(at, doctor, tile, cardL.shown!, result))}
                       onService={(sid, fail) =>
@@ -439,6 +450,22 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                         }
                         return ok
                       }} />
+        : null}
+
+      {nextL.shown
+        /* ключ — визит и место: окно записи читает подставленное при монтировании */
+        ? <NextVisit key={`${nextL.shown.id}|${nextL.shown.place.date}|${nextL.shown.place.time}`}
+                     open={!nextL.leaving} ask={nextL.shown} of={doctor} busy={busy}
+                     onClose={() => setNextAsk(null)}
+                     onFail={(text) => setToast({ tone: 'err', text })}
+                     onAdd={async (b, fail) => {
+                       const ok = await act(() => day.add(at, doctor, tile, b), fail)
+                       /* запись легла на другой день: плашка ведёт туда */
+                       if (ok && b.date !== m.date) {
+                         setToast((t) => t && { ...t, link: { href: `${base}?date=${b.date}`, label: T.see } })
+                       }
+                       return ok
+                     }} />
         : null}
     </section>
   )
