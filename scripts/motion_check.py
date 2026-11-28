@@ -118,8 +118,9 @@
   wa      чип «Copiază pentru WhatsApp»: стоит в ряду с первого кадра окна (выключенный, пока текст в
           пути) и включается, не двигая соседей; щелчок — «Copiat» и обратно через три секунды, ширина
           чипа, места чипов ряда, место и высота окна одни на всех кадрах;
-  wa-noaddr клиника без адреса: жёлтая строка «без адреса» приходит, а окно визита одной высоты и на
-          одном месте от открытия до конца;
+  wa-noaddr клиника без адреса: жёлтая строка «без адреса» стоит с первого кадра окна (слово едет в
+          карточке визита, `visits.call_fields` › `wa_warn`), окно одной высоты и на одном месте от
+          открытия до прихода текста и ещё секунду; щелчок по чипу — высота и места чипов те же;
   notices-row «Setări › Stare sistem», строка «Notificări Windows» (сервер с токеном оболочки, состояние и
           исход — дверью оболочки `POST /shell/notices/state`, как их шлёт окно программы):
           «Trimite o notificare de test» → «Se așteaptă răspunsul Windows…» → исход (баннер, затем
@@ -221,6 +222,8 @@
             приходят кнопки;
   wa      · скрытые подписи чипа сняты из потока (`display:none`) → чип меняет ширину на «Copiat»,
             сосед сдвигается;
+  wa-noaddr · строки «без адреса» нет в карточке визита (`wa_warn` снят в копии `bot/`) → на первом
+            кадре окна строки нет;
   notices-row · у ответа проверки снято место под две строки (`.dp-notice-test{min-height:0}`) → в окне
             960 исход «fără banner» переносится, строки ниже съезжают.
   picker  · у подсказки прайса в окне с зуба нет места → окно растёт при выборе;
@@ -2095,8 +2098,9 @@ class Run:
         time.sleep(0.6)
 
     def wa_noaddr(self) -> None:
-        """Клиника без адреса: жёлтая строка «без адреса» приходит с текстом, окно визита одной высоты и на одном
-        месте от открытия до конца. Адрес снимается путём клиники (Setări › Clinica) и возвращается."""
+        """Клиника без адреса: жёлтая строка «без адреса» стоит с первого кадра окна (слово едет в карточке визита),
+        окно одной высоты и на одном месте от открытия до прихода текста и ещё секунду; щелчок по чипу ничего не
+        двигает. Адрес снимается путём клиники (Setări › Clinica) и возвращается."""
         r = self.client.get("/api/settings/clinic")
         cfg = json.loads(r.body)["data"]
         keep = {k: cfg[k] for k in ("name", "phone", "address", "legal_name", "idno")}
@@ -2106,13 +2110,32 @@ class Run:
         try:
             aid = self.own_appt(NOADDR_OWN, "wa-noaddr")
             smp = ("() => { const d = document.querySelector('dialog[open]'); if (!d) return null;"
-                   " return [d.offsetTop, d.offsetHeight, !!d.querySelector('.dp-card-warn')]; }")
-            d = self.tap(TILE.format(id=aid), 1.8, smp)
+                   " const w = d.querySelector('.dp-card-wa');"
+                   " const row = w ? Array.from(w.parentElement.children).map((c) => [c.offsetLeft, c.offsetTop, c.offsetWidth]) : null;"
+                   " return [d.offsetTop, d.offsetHeight, !!d.querySelector('.dp-card-warn'), JSON.stringify(row),"
+                   " !!w && !w.disabled]; }")
+            chip = "document.querySelector('dialog[open] .dp-card-wa')"
+            self.js(f"__mc.sample = {smp}; 1")
+            d = self.tap(TILE.format(id=aid), 0.4, smp)
             seen = [s for s in d["samples"] if s]
-            self.ok(bool(seen) and seen[-1][2], "WhatsApp без адреса: жёлтая строка «без адреса» пришла")
+            self.js(f"__mc.sample = {smp}; __mc.reset(); 1")
+            for _ in range(40):
+                self.cdp.drain(0.1)
+                if self.js(f"(() => {{ const w = {chip}; return !!w && !w.disabled; }})()"):
+                    break
+            self.cdp.drain(1.0)
+            seen += [s for s in self.take()["samples"] if s]
+            self.ok(bool(seen) and seen[0][2] and all(s[2] for s in seen),
+                    f"WhatsApp без адреса: жёлтая строка с первого кадра окна (кадров без неё {sum(1 for s in seen if not s[2])})")
+            self.ok(bool(seen) and seen[-1][4], "WhatsApp без адреса: чип включился, когда пришёл текст")
             self.ok(bool(seen) and len({(s[0], s[1]) for s in seen}) == 1,
-                    "WhatsApp без адреса: окно одной высоты и на одном месте от открытия до конца"
+                    "WhatsApp без адреса: окно одной высоты и на одном месте от открытия до текста и ещё секунду"
                     f" ({sorted({(s[0], s[1]) for s in seen})[:4]})")
+            base = seen[-1] if seen else None
+            d = self.tap(chip, 1.0, smp, scroll=False)
+            got = [s for s in d["samples"] if s]
+            self.ok(bool(got) and base is not None and {(s[0], s[1], s[3]) for s in got} == {(base[0], base[1], base[3])},
+                    f"WhatsApp без адреса: щелчок по чипу — высота окна и места чипов те же (видов {len({(s[0], s[1], s[3]) for s in got})})")
             self.esc()
             time.sleep(0.6)
         finally:
@@ -2480,6 +2503,8 @@ PAIRS = [
     ("nextvisit", "блок следующего визита без места под ответ", {"css": ".dp-react-root .dp-card-nx{min-height:0 !important}"}),
     ("wa", "скрытые подписи чипа сняты из потока",
      {"css": ".dp-react-root .dp-card-wa > span[aria-hidden=\"true\"]{display:none !important}"}),
+    ("wa-noaddr", "строки «без адреса» нет в карточке визита", {"patch": (
+        "app/core/visits.py", 'out["wa_warn"] = msg_text("wa_no_address")', 'pass')}),
     ("notices-row", "у ответа проверки нет места под две строки", {"css": ".dp-notice-test{min-height:0 !important}"}),
 ]
 
