@@ -46,7 +46,7 @@ import html
 
 from ... import engine as eng
 from ...core.layout import FEEDBACK_EMAIL, SECTION_TITLE, _ic, data_folder, msg_text
-from ...core import auth, autobackup, backup_loop, bitlocker, recall, sms_plan, theme
+from ...core import auth, autobackup, backup_loop, bitlocker, notices, recall, sms_plan, theme
 from ...core import backup as bkp
 from ...core import license as lic
 from .system import bitlocker_state
@@ -553,6 +553,31 @@ def entries() -> list[dict]:
            f"{p}Ca programul să pornească singur dimineața, odată cu calculatorul, "
            f"bifați <b>Pornește DentPilot odată cu Windows</b> în <b>Setări › "
            f"Stare sistem</b>.{end}"),
+
+        # Уведомления у часов: что Windows делает с ними, знает строка
+        # «Notificări Windows» (`core/notices.windows_row`), час напоминания о
+        # версии — `notices.UPDATE_HOUR`, «не чаще раза в час» — `AGAIN_AFTER`
+        # оболочки (`shell/src/notices.rs`).
+        _q("bell", "Nu văd notificările DentPilot lângă ceas — ce verific?",
+           f"{p}Deschideți <b>Setări › Stare sistem</b>, rândul <b>Notificări "
+           f"Windows</b>: acolo scrie ce face Windows cu notificările DentPilot chiar "
+           f"acum. Apăsați <b>Trimite o notificare de test</b> — în câteva secunde "
+           f"programul spune dacă notificarea a apărut pe ecran.{end}"
+           f"{p}Cele mai dese cauze:{end}"
+           f"<ul style='margin:0 0 8px 18px;padding:0'>"
+           f"<li><b>fereastra programului este pe tot ecranul</b> (F11) sau în Windows "
+           f"este pornit <b>„Nu deranjați”</b> — notificarea ajunge doar în centrul de "
+           f"notificări Windows (clopoțelul de lângă ceas), fără banner pe ecran;</li>"
+           f"<li>notificările sau bannerele DentPilot sunt <b>oprite în setările "
+           f"Windows</b> (Sistem › Notificări › DentPilot) — din fereastra programului "
+           f"le deschide butonul <b>Deschide setările Windows</b>;</li>"
+           f"<li>programul este <b>închis de tot</b> (Ieșire din DentPilot) — atunci nu "
+           f"anunță nimic. Ascuns lângă ceas cu ×, anunță ca de obicei.</li></ul>"
+           f"{p}Despre o versiune nouă programul anunță o dată pe zi, după ora "
+           f"{notices.UPDATE_HOUR}:00. Dacă notificarea despre versiune sau despre "
+           f"licență nu a apărut pe ecran, programul o arată din nou după ce ieșiți din "
+           f"ecranul complet sau opriți „Nu deranjați”, dar nu mai des de o dată pe "
+           f"oră.{end}"),
 
         _q("refresh", "Cum funcționează «Rechemări»?",
            f"{p}«Rechemări» este lista recepției cu pacienții cărora le-a venit "

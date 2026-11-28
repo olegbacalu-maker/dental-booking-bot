@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import pathlib
@@ -285,6 +286,40 @@ async def shell_notices(request: Request):
     if not notices.shell_request_ok(request):
         raise HTTPException(status_code=404)
     return JSONResponse(notices.items(), headers={"Cache-Control": "no-store"})
+
+
+@router.post("/shell/notices/state")
+async def shell_notices_state(request: Request):
+    """Оболочка говорит, что Windows сделает с уведомлением и чем кончились
+    последние показы (контракт § 4). Та же дверь, что у `/shell/notices`;
+    тело — только коды, без единого слова для экрана."""
+    if not notices.shell_request_ok(request):
+        raise HTTPException(status_code=404)
+    raw = await request.body()
+    try:
+        body = json.loads(raw) if len(raw) <= notices.BODY_MAX else None
+    except ValueError:
+        body = None
+    if not notices.state_in(body):
+        raise HTTPException(status_code=422)
+    # исход пробного уведомления снимает его из набора — пересчитать без ожидания
+    notices.poke()
+    return JSONResponse({"v": notices.V}, headers={"Cache-Control": "no-store"})
+
+
+@router.post("/api/settings/notices/test")
+async def api_notices_test(request: Request):
+    """Кнопка «Trimite o notificare de test» экрана Stare sistem. Ответ —
+    свежая модель с «ещё ждём»: был ли баннер, Windows скажет через несколько
+    секунд, и экран перечитывает состояние сам. Строки нет (оболочки нет) —
+    маршрута тоже нет."""
+    if (deny := api_require(request, PERM_SETTINGS)) is not None:
+        return deny
+    if not notices.shell_expected():
+        return msg_json(False, status=404)
+    notices.test_start()
+    notices.announce()
+    return msg_json(True, data=system.data())
 
 
 # ---------- шифрование картотеки ----------
