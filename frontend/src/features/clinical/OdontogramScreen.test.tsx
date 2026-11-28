@@ -170,8 +170,14 @@ describe('OdontogramScreen', () => {
   })
 
   it('лист печати: шапка с именем и датой, заголовок документа на время печати — имя (08.11)', async () => {
+    /* Слушатели печати ставит ПАССИВНЫЙ эффект стола: зубы уже в DOM, а эффект под нагрузкой ещё в
+       планировщике — «beforeprint» раньше него никто не слышит, и на листе остаётся дата отрисовки.
+       Ждём сам слушатель, а не время: «afterprint» — его ставит только печать, а «beforeprint» на окно
+       вешает ещё и `flip.hookPrint`. */
+    const listen = vi.spyOn(window, 'addEventListener')
     open()
     await waitFor(() => expect(btn(16)).toBeTruthy())
+    await waitFor(() => expect(listen).toHaveBeenCalledWith('afterprint', expect.any(Function)))
     const sheet = document.querySelector('.dp-odo-print') as HTMLElement
     expect(sheet.querySelector('b')?.textContent).toBe('Odonto Pin')
     document.title = 'Clinica mea — registru'
