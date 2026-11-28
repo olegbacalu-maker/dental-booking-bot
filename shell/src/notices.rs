@@ -2,9 +2,9 @@
 // кончается, SMS осталось мало — про пациентов ничего).
 //
 // ЧТО сказать — решает движок (`GET /shell/notices` с токеном оболочки);
-// оболочка спрашивает после `ready` и раз в 30 минут, показывает новое и
-// помнит показанное в shell.json (сервер не помнит). Клик — окно на экран и
-// экран программы (`go:<open>`).
+// оболочка спрашивает после `ready`, по слову движка `notices` и раз в
+// 30 минут, показывает новое по одному и помнит показанное в shell.json
+// (сервер не помнит). Клик — окно на экран и экран программы (`go:<open>`).
 //
 // ⚠️ Windows показывает уведомление только программе, которую знает по
 // паспорту (AppUserModelID `md.dentpilot.app`) — по ЯРЛЫКУ в «Пуске» с этим
@@ -14,25 +14,45 @@
 // в историю без баннера — даже с записью паспорта в
 // `HKCU\Software\Classes\AppUserModelId` (её поэтому и нет). Значит, в
 // разработке и с флешки уведомлений нет: подсказка «я у часов» — окном.
+//
+// ⚠️ «Windows приняла» не значит «человек увидел»: при окне во весь экран и
+// в режиме «Не беспокоить» `Show` отвечает успехом, а баннера нет. Что было на
+// самом деле, говорят только события уведомления — они пишутся в журнал.
 
+use std::collections::VecDeque;
 use std::sync::atomic::Ordering;
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use tauri::AppHandle;
 use windows::core::HSTRING;
 use windows::Data::Xml::Dom::XmlDocument;
 use windows::Foundation::TypedEventHandler;
-use windows::UI::Notifications::{NotificationSetting, ToastNotification, ToastNotificationManager};
+use windows::UI::Notifications::{
+    NotificationSetting, ToastDismissalReason, ToastDismissedEventArgs, ToastFailedEventArgs,
+    ToastNotification, ToastNotificationManager,
+};
 
 use crate::paths::log;
 use crate::{menus, shell, win, AUMID};
 
 const EVERY: Duration = Duration::from_secs(30 * 60);
+const STEP: Duration = Duration::from_secs(1);
+/// Два слова движка подряд — один опрос: между опросами по слову не меньше.
+const POKE_GAP: Duration = Duration::from_secs(2);
+/// Сколько ждать события о показанном, прежде чем отдать Windows следующее:
+/// баннер висит ~7 с, а за чужими уведомлениями ждёт своей очереди и 20 с.
+const OUTCOME_WAIT: Duration = Duration::from_secs(60);
+/// Группа всех уведомлений программы в центре уведомлений Windows.
+const GROUP: &str = "dentpilot";
 
 /// Живые уведомления: без ссылки на объект Windows не донесёт клик до нас.
 static ALIVE: Mutex<Vec<ToastNotification>> = Mutex::new(Vec::new());
+/// Будильник потока опроса: слово движка `notices`.
+static POKES: Mutex<Option<Sender<()>>> = Mutex::new(None);
+static LINE: Mutex<Line> = Mutex::new(Line::new());
 
 /// Паспорт процесса — тот же, что у ярлыка: панель задач собирает окно под
 /// ярлык, Windows узнаёт отправителя уведомлений.
@@ -44,6 +64,70 @@ pub fn set_process_aumid() {
 
 fn xml_escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+/// Метка Windows: уведомление с той же меткой ЗАМЕНЯЕТ прежнее в центре
+/// уведомлений. Метка — часть `id` до первого двоеточия: завтрашнее
+/// напоминание об обновлении встаёт на место вчерашнего, а не копится рядом.
+/// Смысла этой части оболочка не знает. 16 знаков — предел старых Windows 10.
+fn tag_of(id: &str) -> String {
+    let head = id.split(':').next().unwrap_or("");
+    let tag: String = head.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(16).collect();
+    if tag.is_empty() { "notice".into() } else { tag }
+}
+
+/// Очередь показа. Windows и сама показывает баннеры по одному, но отданные
+/// ей пачкой уведомления уже не отличить: какое повисело, а какое ушло в
+/// центр уведомлений молча. Поэтому следующее отдаётся, когда о прежнем
+/// пришло событие (или вышло время ждать).
+struct Line {
+    waiting: VecDeque<Notice>,
+    /// номер показа и `id` того, что сейчас у Windows
+    showing: Option<(u64, String)>,
+    serial: u64,
+}
+
+impl Line {
+    const fn new() -> Line {
+        Line { waiting: VecDeque::new(), showing: None, serial: 0 }
+    }
+
+    /// Поставить в очередь то, чего нет ни в показанных, ни в самой очереди:
+    /// опрос по слову движка приходит, пока прежний ответ ещё показывается.
+    fn add(&mut self, items: Vec<Notice>, seen: impl Fn(&str) -> bool) {
+        for n in items {
+            let here = self.showing.as_ref().is_some_and(|(_, id)| *id == n.id)
+                || self.waiting.iter().any(|w| w.id == n.id);
+            if !here && !seen(&n.id) {
+                self.waiting.push_back(n);
+            }
+        }
+    }
+
+    /// Следующее к показу — только когда прежнее отпущено.
+    fn next(&mut self) -> Option<(u64, Notice)> {
+        if self.showing.is_some() {
+            return None;
+        }
+        let n = self.waiting.pop_front()?;
+        self.serial += 1;
+        self.showing = Some((self.serial, n.id.clone()));
+        Some((self.serial, n))
+    }
+
+    /// Отпустить показ с этим номером. Событие о давнем уведомлении (клик из
+    /// центра уведомлений через час) нынешний показ не отпускает.
+    fn done(&mut self, serial: u64) -> bool {
+        let mine = self.showing.as_ref().is_some_and(|(s, _)| *s == serial);
+        if mine {
+            self.showing = None;
+        }
+        mine
+    }
+}
+
+fn release(serial: u64) -> bool {
+    LINE.lock().map(|mut l| l.done(serial)).unwrap_or(false)
 }
 
 /// Чем кончился показ уведомления.
@@ -59,9 +143,33 @@ enum Shown {
     Failed,
 }
 
+fn reason_word(r: ToastDismissalReason) -> String {
+    match r {
+        ToastDismissalReason::UserCanceled => "UserCanceled".into(),
+        ToastDismissalReason::ApplicationHidden => "ApplicationHidden".into(),
+        ToastDismissalReason::TimedOut => "TimedOut".into(),
+        other => format!("reason {}", other.0),
+    }
+}
+
+/// Событие Windows о показанном уведомлении: строка в журнал и, если это
+/// уведомление из очереди, — место следующему. Зовётся из потока Windows.
+fn outcome(app: &AppHandle, label: &str, serial: Option<u64>, what: &str) {
+    log(&format!("notice {label}: {what}"));
+    if let Some(serial) = serial {
+        let h = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if release(serial) {
+                pump(&h);
+            }
+        });
+    }
+}
+
 /// Показать уведомление (главный поток: WinRT нужен готовый апартамент).
-/// Клик — окно на экран и экран `open` программы.
-fn toast(app: &AppHandle, title: &str, body: &str, open: Option<String>) -> Shown {
+/// Клик — окно на экран и экран `open` программы. `label` — как назвать его в
+/// журнале и откуда взять метку; `serial` — номер показа в очереди.
+fn toast(app: &AppHandle, title: &str, body: &str, open: Option<String>, label: &str, serial: Option<u64>) -> Shown {
     let xml = format!(
         "<toast><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual></toast>",
         xml_escape(title),
@@ -83,16 +191,37 @@ fn toast(app: &AppHandle, title: &str, body: &str, open: Option<String>) -> Show
         let doc = XmlDocument::new()?;
         doc.LoadXml(&HSTRING::from(xml.as_str()))?;
         let t = ToastNotification::CreateToastNotification(&doc)?;
-        let app = app.clone();
+        t.SetTag(&HSTRING::from(tag_of(label)))?;
+        t.SetGroup(&HSTRING::from(GROUP))?;
+        let (a, l) = (app.clone(), label.to_string());
         t.Activated(&TypedEventHandler::new(move |_, _| {
             let open = open.clone();
-            let h = app.clone();
-            let _ = app.run_on_main_thread(move || {
+            let h = a.clone();
+            let _ = a.run_on_main_thread(move || {
                 win::show_main(&h);
                 if let Some(path) = open {
                     menus::run_page(&h, &format!("go:{path}"));
                 }
             });
+            outcome(&a, &l, serial, "activated");
+            Ok(())
+        }))?;
+        let (a, l) = (app.clone(), label.to_string());
+        t.Dismissed(&TypedEventHandler::<ToastNotification, ToastDismissedEventArgs>::new(move |_, args| {
+            let why = match args.as_ref().map(|x| x.Reason()) {
+                Some(Ok(r)) => reason_word(r),
+                _ => "reason unknown".into(),
+            };
+            outcome(&a, &l, serial, &format!("dismissed {why}"));
+            Ok(())
+        }))?;
+        let (a, l) = (app.clone(), label.to_string());
+        t.Failed(&TypedEventHandler::<ToastNotification, ToastFailedEventArgs>::new(move |_, args| {
+            let code = match args.as_ref().map(|x| x.ErrorCode()) {
+                Some(Ok(c)) => format!("0x{:08X}", c.0 as u32),
+                _ => "code unknown".into(),
+            };
+            outcome(&a, &l, serial, &format!("failed {code}"));
             Ok(())
         }))?;
         notifier.Show(&t)?;
@@ -115,15 +244,30 @@ pub fn tray_hint(app: &AppHandle) {
     let title = "DentPilot lucrează în continuare";
     let body = "Programul e lângă ceas. Clic pe pictograma DentPilot îl deschide; \
                 ieșirea completă — clic dreapta pe pictogramă, «Ieșire din DentPilot».";
-    if toast(app, title, body, None) != Shown::Yes {
+    if toast(app, title, body, None, "hint", None) != Shown::Yes {
         let text = format!("{title}.\n\n{body}");
         std::thread::spawn(move || win::message(&text, win::INFO));
     }
 }
 
-/// Опрос движка: после `ready` и раз в 30 минут, пока программа работает.
+/// Слово движка `notices`: спросить сейчас. До `ready` опроса ещё нет — и
+/// будить некого: первый опрос оболочка сделает сама.
+pub fn poke() {
+    if let Ok(tx) = POKES.lock() {
+        if let Some(tx) = tx.as_ref() {
+            let _ = tx.send(());
+        }
+    }
+}
+
+/// Опрос движка: после `ready`, по слову `notices` и раз в 30 минут, пока
+/// программа работает.
 pub fn start(app: &AppHandle) {
     let app = app.clone();
+    let (tx, rx) = mpsc::channel::<()>();
+    if let Ok(mut pokes) = POKES.lock() {
+        *pokes = Some(tx);
+    }
     std::thread::spawn(move || loop {
         let st = shell(&app);
         if st.quitting.load(Ordering::SeqCst) {
@@ -133,17 +277,26 @@ pub fn start(app: &AppHandle) {
         let Some(port) = port else { return };
         let token = st.token.clone();
         drop(st);
+        let asked = Instant::now();
         if let Some(items) = fetch(port, &token) {
             let h = app.clone();
             let _ = app.run_on_main_thread(move || show_new(&h, items));
         }
         let mut slept = Duration::ZERO;
-        while slept < EVERY {
-            std::thread::sleep(Duration::from_secs(5));
-            slept += Duration::from_secs(5);
+        let mut poked = false;
+        while slept < EVERY && !poked {
+            match rx.recv_timeout(STEP) {
+                Ok(()) => poked = true,
+                Err(RecvTimeoutError::Timeout) => slept += STEP,
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
             if shell(&app).quitting.load(Ordering::SeqCst) {
                 return;
             }
+        }
+        if poked {
+            std::thread::sleep(POKE_GAP.saturating_sub(asked.elapsed()));
+            while rx.try_recv().is_ok() {}
         }
     });
 }
@@ -189,29 +342,54 @@ pub fn parse(body: &str) -> Option<Vec<Notice>> {
 
 fn show_new(app: &AppHandle, items: Vec<Notice>) {
     let st = shell(app);
-    let mut changed = false;
-    for n in items {
-        if st.store.notice_seen(&n.id) {
-            continue;
-        }
-        let shown = toast(app, &n.title, &n.body, n.open.clone());
+    if let Ok(mut line) = LINE.lock() {
+        line.add(items, |id| st.store.notice_seen(id));
+    }
+    pump(app);
+}
+
+/// Отдать Windows следующее из очереди, если прежнее отпущено (главный поток).
+fn pump(app: &AppHandle) {
+    loop {
+        let next = LINE.lock().ok().and_then(|mut l| l.next());
+        let Some((serial, n)) = next else { return };
+        let shown = toast(app, &n.title, &n.body, n.open.clone(), &n.id, Some(serial));
         log(&format!("notice {}: {shown:?}", n.id));
         // ⚠️ Выключенные человеком — тоже «показано»: это его выбор, а не повод
         // повторять каждые полчаса; без паспорта показать нечем и позже (то же
         // скажет баннер внутри программы). Сбой Windows — нет: спросим снова.
         if shown != Shown::Failed {
+            let st = shell(app);
             st.store.mark_notice(&n.id);
-            changed = true;
+            st.store.save();
         }
-    }
-    if changed {
-        st.store.save();
+        if shown != Shown::Yes {
+            release(serial);
+            continue;
+        }
+        // Windows бывает молчит о показанном вовсе — очередь из-за этого не встаёт
+        let (h, id) = (app.clone(), n.id);
+        std::thread::spawn(move || {
+            std::thread::sleep(OUTCOME_WAIT);
+            let a = h.clone();
+            let _ = h.run_on_main_thread(move || {
+                if release(serial) {
+                    log(&format!("notice {id}: no outcome in {} s", OUTCOME_WAIT.as_secs()));
+                    pump(&a);
+                }
+            });
+        });
+        return;
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn notice(id: &str) -> Notice {
+        Notice { id: id.into(), title: "t".into(), body: String::new(), open: None }
+    }
 
     #[test]
     fn notices_are_checked() {
@@ -231,5 +409,60 @@ mod tests {
     #[test]
     fn xml_is_escaped() {
         assert_eq!(xml_escape(r#"<a & "b">"#), "&lt;a &amp; &quot;b&quot;&gt;");
+    }
+
+    #[test]
+    fn tag_is_the_kind_of_the_notice() {
+        // завтрашнее напоминание — та же метка: заменит вчерашнее
+        assert_eq!(tag_of("update:2.27.0:20261128"), "update");
+        assert_eq!(tag_of("update:2.27.0:20261129"), "update");
+        assert_eq!(tag_of("sms:30:20261128T101500Z"), "sms");
+        assert_eq!(tag_of("plink:no:17"), "plink");
+        assert_eq!(tag_of("hint"), "hint");
+        // метка Windows — короткая и без чужих знаков
+        assert_eq!(tag_of("a-very-long-kind-of-notice:1"), "a-very-long-kind");
+        assert_eq!(tag_of("<x>&\"y\":1"), "xy");
+        assert_eq!(tag_of(":1"), "notice");
+        assert_eq!(tag_of(""), "notice");
+    }
+
+    #[test]
+    fn notices_are_shown_one_at_a_time() {
+        let mut line = Line::new();
+        line.add(vec![notice("update:9"), notice("sms:30:e1")], |_| false);
+        let (first, n) = line.next().expect("первое");
+        assert_eq!(n.id, "update:9");
+        // пока о первом нет события, второе ждёт
+        assert!(line.next().is_none());
+        // чужой номер (клик по давнему уведомлению) показ не отпускает
+        assert!(!line.done(first + 7));
+        assert!(line.next().is_none());
+        assert!(line.done(first));
+        let (second, n) = line.next().expect("второе");
+        assert_eq!(n.id, "sms:30:e1");
+        assert!(second != first);
+        // событие о первом пришло ещё раз — второе на месте
+        assert!(!line.done(first));
+        assert!(line.done(second));
+        assert!(line.next().is_none());
+    }
+
+    #[test]
+    fn a_repeated_answer_does_not_queue_twice() {
+        let mut line = Line::new();
+        line.add(vec![notice("update:9"), notice("sms:30:e1")], |_| false);
+        let (serial, _) = line.next().unwrap();
+        // опрос по слову движка принёс то же самое и одно новое, одно уже показанное
+        line.add(
+            vec![notice("update:9"), notice("sms:30:e1"), notice("plink:no:2"), notice("license:x:7")],
+            |id| id == "license:x:7",
+        );
+        assert!(line.done(serial));
+        let mut rest = Vec::new();
+        while let Some((s, n)) = line.next() {
+            rest.push(n.id);
+            assert!(line.done(s));
+        }
+        assert_eq!(rest, ["sms:30:e1", "plink:no:2"]);
     }
 }

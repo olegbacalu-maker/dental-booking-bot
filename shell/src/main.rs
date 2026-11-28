@@ -232,6 +232,7 @@ fn on_engine(app: &AppHandle, ev: Event) {
             st.boot.lock().unwrap().fail = Some((text, path));
             fail_screen(app);
         }
+        Event::Notices => notices::poke(),
         Event::Quit { reason } => {
             log(&format!("engine asks to close: {reason}"));
             st.quitting.store(true, Ordering::SeqCst);

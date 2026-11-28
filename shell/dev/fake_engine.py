@@ -9,7 +9,9 @@
 Режим — `DP_FAKE`:
   demo    (по умолчанию) свой маленький сервер: страница с выгрузками
           (attachment), печатью, `beforeunload`, `dpMenu/dpRun/dpCtx` как у
-          слоя команд, кука входа, `/shell/notices` с токеном оболочки
+          слоя команд, кука входа, `/shell/notices` с токеном оболочки; через
+          12 с после `ready` в наборе появляется третье уведомление, и движок
+          говорит слово `notices` — оболочка обязана спросить сразу
   bridge  НАСТОЯЩИЙ движок программы ребёнком: `bot/desktop.py` в режиме
           `DENTART_SHELL=tauri`; его строки DP1 — оболочке как есть (и в свой
           журнал), слово оболочки — ему (экраны React, вход, «Exportă», копия
@@ -24,6 +26,13 @@
 папка данных — `DENTART_DATA_DIR`; `DP_FAKE_SESSION` = keep|clear,
 `DP_FAKE_LAN` = 1, `DP_FAKE_COLOR` = #RRGGBB, `DP_FAKE_WARN` = текст слова `warn`. Свой журнал —
 `<данные>\\fake-engine.log`.
+
+Уведомления (demo, quit, crash, hang) — `DP_FAKE_NOTICES`: файл JSON
+`{"now": [уведомления сразу], "later": [{"after": секунд от ready,
+"add": [уведомления], "word": true}]}`. Шаг `later` дописывает уведомления в
+ответ `/shell/notices` и говорит слово `notices`; `"word": false` — молча
+(оболочка узнает только своим опросом раз в 30 минут). Без переменной — набор
+ниже (`NOTICES`).
 """
 from __future__ import annotations
 
@@ -62,6 +71,40 @@ def say(event: str, **kw) -> None:
 
 
 stopping = threading.Event()
+
+NOTICES = {
+    "now": [
+        {"id": "update:9.9.9:20260101", "title": "DentPilot 9.9.9 este gata",
+         "body": "Actualizați în Setări › Sistem.", "open": "/admin?from=update"},
+        {"id": "sms:30:ep1", "title": "Au rămas 30 de SMS",
+         "body": "Cumpărați un pachet nou în Setări › SMS.", "open": "/admin?from=sms"},
+    ],
+    "later": [
+        {"after": 12, "add": [
+            {"id": "license:20270101T000000Z:7", "title": "Abonamentul se termină",
+             "body": "Abonamentul DentPilot expiră la 01.01.2027 — prelungiți-l în Setări › Licența.",
+             "open": "/admin?from=license"}]},
+    ],
+}
+if os.environ.get("DP_FAKE_NOTICES"):
+    NOTICES = json.loads(pathlib.Path(os.environ["DP_FAKE_NOTICES"]).read_text("utf-8"))
+SERVED = list(NOTICES.get("now", []))             # что `/shell/notices` отдаёт сейчас
+SERVED_LOCK = threading.Lock()
+
+
+def later_notices(since_ready: float, done: int) -> int:
+    """Шаги `later`, чей срок вышел: дописать уведомления и сказать слово.
+    Возвращает, сколько шагов уже сделано."""
+    steps = NOTICES.get("later", [])
+    while done < len(steps) and since_ready >= float(steps[done].get("after", 0)):
+        step = steps[done]
+        with SERVED_LOCK:
+            SERVED.extend(step.get("add", []))
+        log(f"notices step {done}: +{[i['id'] for i in step.get('add', [])]} word={step.get('word', True)}")
+        if step.get("word", True):
+            say("notices")
+        done += 1
+    return done
 
 
 def watch_stdin() -> None:
@@ -148,13 +191,9 @@ class Demo(http.server.BaseHTTPRequestHandler):
             if not TOKEN or got != TOKEN:
                 log(f"notices refused (token {'ok' if got == TOKEN else 'wrong'})")
                 return self._send(404, b"not found", "text/plain")
-            items = [
-                {"id": "update:9.9.9", "title": "DentPilot 9.9.9 este gata",
-                 "body": "Actualizați în Setări › Sistem.", "open": "/admin?from=update"},
-                {"id": "sms:30:ep1", "title": "Au rămas 30 de SMS",
-                 "body": "Cumpărați un pachet nou în Setări › SMS.", "open": "/admin?from=sms"},
-            ]
-            log("notices served")
+            with SERVED_LOCK:
+                items = list(SERVED)
+            log(f"notices served: {[i['id'] for i in items]}")
             return self._send(200, json.dumps({"v": 1, "items": items}).encode(), "application/json")
         if p.startswith("/files/"):
             name = p.rsplit("/", 1)[1]
@@ -209,8 +248,11 @@ def main() -> int:
     stages()
     srv = serve()
     ready()
-    deadline = time.monotonic() + AFTER
+    ready_at = time.monotonic()
+    deadline = ready_at + AFTER
+    steps_done = 0
     while not stopping.wait(0.2):
+        steps_done = later_notices(time.monotonic() - ready_at, steps_done)
         if MODE in ("quit", "crash") and time.monotonic() > deadline:
             if MODE == "quit":
                 say("quit", reason="update")

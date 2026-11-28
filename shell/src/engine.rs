@@ -95,6 +95,8 @@ pub enum Event {
     Warn { text: String },
     Fatal { text: String, log: String },
     Quit { reason: String },
+    /// набор уведомлений пополнился — спросить `/shell/notices` сейчас
+    Notices,
     Exited(Option<u32>),
 }
 
@@ -329,6 +331,7 @@ pub fn parse(line: &str) -> Option<Event> {
         "warn" => Event::Warn { text: s("text") },
         "fatal" => Event::Fatal { text: s("text"), log: s("log") },
         "quit" => Event::Quit { reason: s("reason") },
+        "notices" => Event::Notices,
         _ => return None,
     })
 }
@@ -410,6 +413,10 @@ mod tests {
         assert!(parse("INFO: uvicorn running").is_none());
         assert!(parse(r#"DP1 {"v":1,"event":"ready","url":"x","port":70000}"#).is_none());
         assert!(matches!(parse(r#"DP1 {"v":1,"event":"quit","reason":"update"}"#), Some(Event::Quit { .. })));
+        assert!(matches!(parse(r#"DP1 {"v":1,"event":"notices"}"#), Some(Event::Notices)));
+        // слово, которого эта оболочка не знает, — мимо: так же старая
+        // оболочка пропускала `notices`, пока его не было
+        assert!(parse(r#"DP1 {"v":1,"event":"tomorrow","x":1}"#).is_none());
     }
 
     #[test]
