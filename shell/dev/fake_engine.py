@@ -11,7 +11,9 @@
           (attachment), печатью, `beforeunload`, `dpMenu/dpRun/dpCtx` как у
           слоя команд, кука входа, `/shell/notices` с токеном оболочки; через
           12 с после `ready` в наборе появляется третье уведомление, и движок
-          говорит слово `notices` — оболочка обязана спросить сразу
+          говорит слово `notices` — оболочка обязана спросить сразу; страница
+          показывает, что оболочка сообщила в `POST /shell/notices/state`, и
+          умеет попросить пробное уведомление (`/test-notice`)
   bridge  НАСТОЯЩИЙ движок программы ребёнком: `bot/desktop.py` в режиме
           `DENTART_SHELL=tauri`; его строки DP1 — оболочке как есть (и в свой
           журнал), слово оболочки — ему (экраны React, вход, «Exportă», копия
@@ -90,6 +92,20 @@ if os.environ.get("DP_FAKE_NOTICES"):
     NOTICES = json.loads(pathlib.Path(os.environ["DP_FAKE_NOTICES"]).read_text("utf-8"))
 SERVED = list(NOTICES.get("now", []))             # что `/shell/notices` отдаёт сейчас
 SERVED_LOCK = threading.Lock()
+STATE = {"got": None, "at": ""}                   # последнее `POST /shell/notices/state`
+TESTS = [0]
+
+
+def test_notice() -> str:
+    """Пробное уведомление, как у кнопки Stare sistem: пункт `test:<n>` и слово."""
+    TESTS[0] += 1
+    item = {"id": f"test:{time.strftime('%Y%m%dT%H%M%S')}-{TESTS[0]}", "title": "Notificare de test DentPilot",
+            "body": "Dacă vedeți acest mesaj lângă ceas, notificările DentPilot funcționează.",
+            "open": "/admin?from=test"}
+    with SERVED_LOCK:
+        SERVED[:] = [i for i in SERVED if not i["id"].startswith("test:")] + [item]
+    say("notices")
+    return item["id"]
 
 
 def later_notices(since_ready: float, done: int) -> int:
@@ -137,8 +153,14 @@ a,button{margin:4px 6px 4px 0}code{background:#eef}</style></head><body>
 <a href="http://127.0.0.1:%(other)d/">alt port 127.0.0.1</a></p>
 <p><label><input id="dirty" type="checkbox"> formular nesalvat (beforeunload)</label>
 <input placeholder="câmp pentru clic dreapta"></p>
+<p><button onclick="fetch('/test-notice')">Trimite o notificare de test</button>
+<button onclick="dpShell.send('win/notifications')">Deschide setările Windows</button>
+<button onclick="dpShell.send('win/fullscreen')">Ecran complet</button></p>
+<p>Starea spusă de fereastră: <code id="st">(încă nimic)</code></p>
 <p id="log"></p>
 <script>
+setInterval(function(){fetch('/state.json').then(function(r){return r.json()}).then(function(j){
+  document.getElementById('st').textContent=j.at+' '+JSON.stringify(j.got)})},1000);
 document.getElementById('ck').textContent=document.cookie||'(nimic)';
 document.getElementById('sh').textContent=window.dpShell?JSON.stringify(window.dpShell):'nu';
 window.addEventListener('beforeunload',function(e){
@@ -175,6 +197,21 @@ class Demo(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):  # noqa: N802
+        if self.path == "/shell/notices/state":
+            raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            if not TOKEN or self.headers.get("X-DentPilot-Shell", "") != TOKEN:
+                log("state refused (token)")
+                return self._send(404, b"not found", "text/plain")
+            try:
+                STATE.update(got=json.loads(raw), at=time.strftime("%H:%M:%S"))
+            except ValueError:
+                return self._send(422, b"bad json", "text/plain")
+            log(f"state: {raw.decode('utf-8', 'replace')}")
+            # исход пробного уведомления пришёл — из набора оно уходит, как у движка
+            done = {o.get("id") for o in STATE["got"].get("shown", [])}
+            with SERVED_LOCK:
+                SERVED[:] = [i for i in SERVED if not (i["id"].startswith("test:") and i["id"] in done)]
+            return self._send(200, b'{"v":1}', "application/json")
         log(f"POST {self.path}")
         self._send(204, b"", "text/plain")
 
@@ -186,6 +223,10 @@ class Demo(http.server.BaseHTTPRequestHandler):
         if p.startswith("/ran"):
             log(f"page ran {p}")
             return self._send(204, b"", "text/plain")
+        if p == "/state.json":
+            return self._send(200, json.dumps(STATE).encode(), "application/json")
+        if p == "/test-notice":
+            return self._send(200, test_notice().encode(), "text/plain")
         if p == "/shell/notices":
             got = self.headers.get("X-DentPilot-Shell", "")
             if not TOKEN or got != TOKEN:

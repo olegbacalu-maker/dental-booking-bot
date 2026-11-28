@@ -556,6 +556,8 @@ fn main() {
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                 win::layout(window.app_handle());
                 state::track(window);
+                // окно вошло в полный экран или вышло: Windows иначе обходится с уведомлениями
+                notices::nudge();
             }
             WindowEvent::Moved(_) => state::track(window),
             _ => {}
