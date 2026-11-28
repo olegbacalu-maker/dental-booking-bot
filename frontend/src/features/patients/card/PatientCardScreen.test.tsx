@@ -1040,6 +1040,9 @@ describe('PatientCardScreen', () => {
       serve()
       open()
       await settled()
+      /* наблюдателя заводит ПАССИВНЫЙ эффект шапки: шапка уже в DOM, а эффект под нагрузкой ещё в
+         планировщике — кадр, посланный раньше него, уходит в никуда. Ждём сам наблюдатель, не время. */
+      await waitFor(() => expect(seen).not.toBeNull())
       expect(screen.queryByRole('region', { name: 'Pacientul fișei' })).toBeNull()
       fire(false, -240)
       const bar = within(await screen.findByRole('region', { name: 'Pacientul fișei' }))
