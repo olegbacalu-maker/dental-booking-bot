@@ -123,7 +123,10 @@
   notices-row «Setări › Stare sistem», строка «Notificări Windows» (сервер с токеном оболочки, состояние и
           исход — дверью оболочки `POST /shell/notices/state`, как их шлёт окно программы):
           «Trimite o notificare de test» → «Se așteaptă răspunsul Windows…» → исход (баннер, затем
-          «fără banner») — строки таблицы ниже не сдвигаются ни на одном кадре между ожиданием и исходом.
+          «fără banner») — строки таблицы ниже не сдвигаются ни на одном кадре между ожиданием и исходом;
+          на 1366 и в самом узком окне программы 960 (`shell/src/main.rs` › `min_inner_size`), где
+          длинный исход переносится. Состояние строки ставится ДО нажатия и в круге не меняется:
+          смена состояния законно меняет строку, меряется только ответ.
   picker  поле поиска услуги (ServicePicker) в форме плана фиши, в «Editează procedura»,
           в «Adaugă în plan · dintele 36» с одонтограммы и в строке шаблона плана:
           щелчок, ↓, набор (список меняет высоту), Esc, набор и Enter — поле и окно не
@@ -218,8 +221,8 @@
             приходят кнопки;
   wa      · скрытые подписи чипа сняты из потока (`display:none`) → чип меняет ширину на «Copiat»,
             сосед сдвигается;
-  notices-row · начало ответа проверки своей строкой (`.dp-notice-test b{display:block}`) → у исхода
-            объяснение уходит на следующую строку, строки ниже съезжают.
+  notices-row · у ответа проверки снято место под две строки (`.dp-notice-test{min-height:0}`) → в окне
+            960 исход «fără banner» переносится, строки ниже съезжают.
   picker  · у подсказки прайса в окне с зуба нет места → окно растёт при выборе;
           · список услуг в потоке окна → окно растёт с открытием списка;
           · список не в верхнем слое (движок без `showPopover`) → в окне Sticlă он
@@ -2122,21 +2125,27 @@ class Run:
         body = {"v": 1, "state": "on", "why": "", "centre": True, "shown": []}
         if door.post_json("/shell/notices/state", body, headers=SHELL_HDR).status != 200:
             raise SystemExit("стенд: дверь оболочки не приняла состояние — сценарий notices-row не прогнан")
-        self.page.go("/admin/settings/system")
-        for _ in range(40):
-            if self.js(f"!!({NROW})"):
-                break
-            time.sleep(0.2)
-        if not self.js(f"!!({NROW})"):
-            raise SystemExit("стенд: на «Stare sistem» нет строки «Notificări Windows» — сценарий notices-row не прогнан")
-        time.sleep(0.6)
         smp = ("() => { const th = " + NROW + "; if (!th) return null; const tr = th.parentElement; const below = [];"
                " for (let n = tr.nextElementSibling; n; n = n.nextElementSibling) below.push(n.offsetTop);"
                " const st = tr.querySelector('.dp-notice-test');"
                " return [tr.offsetHeight, JSON.stringify(below), st ? st.textContent.trim() : '']; }")
         btn = ("Array.from(document.querySelectorAll('button.dp-check-btn'))"
                ".find((b) => b.textContent.includes('Trimite o notificare de test'))")
-        for result, why, word in (("banner", "", "Windows a afișat"), ("quiet", "fullscreen", "fără banner")):
+        rounds = [(w, result, why, word) for w in (SIZE[0], 960)
+                  for result, why, word in (("banner", "", "Windows a afișat"), ("quiet", "fullscreen", "fără banner"))]
+        for width, result, why, word in rounds:
+            # состояние — до нажатия и на весь круг: окно во весь экран длится, пока ждут ответа
+            now = {**body, "state": "quiet" if why else "on", "why": why}
+            door.post_json("/shell/notices/state", now, headers=SHELL_HDR)
+            self.page.size(width, SIZE[1] if width == SIZE[0] else 640)
+            self.page.go("/admin/settings/system")
+            for _ in range(40):
+                if self.js(f"!!({NROW})"):
+                    break
+                time.sleep(0.2)
+            if not self.js(f"!!({NROW})"):
+                raise SystemExit("стенд: на «Stare sistem» нет строки «Notificări Windows» — сценарий notices-row не прогнан")
+            time.sleep(0.6)
             for _ in range(30):
                 if self.js(f"(() => {{ const b = {btn}; return !!b && !b.disabled; }})()"):
                     break
@@ -2149,8 +2158,7 @@ class Run:
                 raise SystemExit(f"стенд: проверка не встала в ожидание ({tid!r}, {wait[-1][2][:40] if wait else ''})"
                                  " — сценарий notices-row не прогнан")
             self.js(f"__mc.sample = {smp}; __mc.reset(); 1")
-            door.post_json("/shell/notices/state", {**body, "state": "quiet" if why else "on", "why": why,
-                                                     "shown": [{"id": tid, "result": result, "why": why}]},
+            door.post_json("/shell/notices/state", {**now, "shown": [{"id": tid, "result": result, "why": why}]},
                            headers=SHELL_HDR)
             for _ in range(40):
                 self.cdp.drain(0.25)
@@ -2161,11 +2169,12 @@ class Run:
             done = [s for s in self.take()["samples"] if s]
             frames = wait[-1:] + done
             said = done[-1][2] if done else ""
-            self.ok(word in said, f"строка уведомлений: исход «{result}» назван словами («{said[:60]}»)")
+            self.ok(word in said, f"строка уведомлений, {width}: исход «{result}» назван словами («{said[:60]}»)")
             self.ok(len({(s[0], s[1]) for s in frames}) == 1,
-                    f"строка уведомлений: «Se așteaptă…» → «{result}» — строки ниже на месте"
+                    f"строка уведомлений, {width}: «Se așteaptă…» → «{result}» — строки ниже на месте"
                     f" (высота строки {sorted({s[0] for s in frames})})")
         door.post_json("/shell/notices/state", body, headers=SHELL_HDR)
+        self.page.size(*SIZE)
 
     def patient(self) -> None:
         """Выбор фиши в окнах записи: «Recenți», поиск, ↓, Esc, Enter, «Alt pacient», совпавший
@@ -2471,7 +2480,7 @@ PAIRS = [
     ("nextvisit", "блок следующего визита без места под ответ", {"css": ".dp-react-root .dp-card-nx{min-height:0 !important}"}),
     ("wa", "скрытые подписи чипа сняты из потока",
      {"css": ".dp-react-root .dp-card-wa > span[aria-hidden=\"true\"]{display:none !important}"}),
-    ("notices-row", "начало ответа проверки своей строкой", {"css": ".dp-notice-test b{display:block !important}"}),
+    ("notices-row", "у ответа проверки нет места под две строки", {"css": ".dp-notice-test{min-height:0 !important}"}),
 ]
 
 
