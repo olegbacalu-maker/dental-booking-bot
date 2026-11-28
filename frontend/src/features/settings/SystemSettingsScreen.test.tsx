@@ -360,7 +360,8 @@ describe('SystemSettingsScreen: строка «Notificări Windows»', () => {
     const { container } = open(vi.fn(), 0)
     fireEvent.click(await screen.findByRole('button', { name: TEST_BTN }))
     await vi.waitFor(() => expect(post).toHaveBeenCalledWith('/settings/notices/test', {}))
-    expect((await screen.findByRole('status')).textContent).toContain(WAIT.lead)
+    const box = await screen.findByRole('status')
+    expect(box.textContent).toContain(WAIT.lead)
     /* пока ждём — второй раз не нажать */
     expect((screen.getByRole('button', { name: TEST_BTN }) as HTMLButtonElement).disabled).toBe(true)
     await vi.waitFor(() => expect(systemGets()).toBe(3))
@@ -368,6 +369,9 @@ describe('SystemSettingsScreen: строка «Notificări Windows»', () => {
     await vi.waitFor(() => expect(screen.getByRole('status').textContent).toContain(T_OK.lead))
     expect(container.textContent).toContain('lângă ceas — la 15:04.')
     expect(screen.getByRole('status').className).toContain('dp-tone-green')
+    /* исход встал в тот же узел, что «ещё ждём»: место под ответ (`.dp-notice-test`, две строки)
+       занято с первого кадра ожидания, и строки таблицы ниже не съезжают */
+    expect(screen.getByRole('status')).toBe(box)
     /* исход назван — дозор остановился, кнопка снова живая */
     expect((screen.getByRole('button', { name: TEST_BTN }) as HTMLButtonElement).disabled).toBe(false)
     await new Promise((r) => setTimeout(r, 30))
