@@ -310,6 +310,33 @@ export interface SystemUpdate {
   url: string
 }
 
+/** Ответ под кнопкой «Trimite o notificare de test». `pending` — Windows ещё
+ *  не сказала, чем кончилось: экран перечитывает состояние сам. */
+export interface SystemNoticeTest {
+  state: string
+  tone: string
+  icon: string
+  /** начало фразы — жирным */
+  lead: string
+  text: string
+  pending: boolean
+}
+
+/** Строка «Notificări Windows»: что Windows сделает с уведомлением у часов.
+ *  Знает это окно программы и сообщает серверу кодами; слова — сервера. */
+export interface SystemNotices {
+  state: string
+  why: string
+  centre: boolean
+  icon: string
+  tone: string
+  text: string
+  sub: string
+  /** показать «Deschide setările Windows» (в окне программы; в браузере второго ПК её нет) */
+  settings: boolean
+  test: SystemNoticeTest | null
+}
+
 export interface SystemData {
   version: string
   db: string
@@ -341,6 +368,8 @@ export interface SystemData {
    * подсказка включить на ПК с «Acces din rețea».
    */
   autostart: { on: boolean; other: string; hint: string } | null
+  /** null — программа запущена не окном Tauri (сервер, исходники): строки нет. */
+  notices: SystemNotices | null
 }
 
 /* ---- копии картотеки (17.10): core/backup_loop, core/restore ---- */
@@ -640,6 +669,10 @@ export const settings = {
   /** «Pornește odată cu Windows»: ответ — свежая модель, галочка из реестра. */
   autostart: (on: boolean): Promise<ApiResult<SystemData>> =>
     api.post<SystemData>('/settings/autostart', { on }),
+  /** Пробное уведомление у часов. Ответ — модель с «ещё ждём», а не исход:
+      был ли баннер, Windows говорит через несколько секунд. */
+  noticesTest: (): Promise<ApiResult<SystemData>> =>
+    api.post<SystemData>('/settings/notices/test', {}),
   crypt: (signal?: AbortSignal): Promise<ApiResult<CryptData>> =>
     api.get<CryptData>('/settings/crypt', signal ? { signal } : {}),
   cryptPrepare: (): Promise<ApiResult<CryptPrepared>> =>

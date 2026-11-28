@@ -2,7 +2,7 @@ import { cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../../services/api'
 import { ApiError } from '../../types/api'
-import type { SystemData } from './settings'
+import type { SystemData, SystemNotices } from './settings'
 import { openScreen } from '../../test/openScreen'
 import { loadSystemSettings, SystemSettingsScreen } from './SystemSettingsScreen'
 
@@ -27,7 +27,41 @@ const FRESH: SystemData = {
   backup: { tone: 'ok', daily: 'pornită', local: '17.10.2026 09:00', external: 'nealeasă (Setări › Copie de rezervă)',
     alert: '', href: '/admin/settings/backup' },
   autostart: null,
+  notices: null,
 }
+
+/* Слова строки «Notificări Windows» приходят с сервера — здесь образцы четырёх
+   состояний, как их отдаёт `core/notices`. */
+const N_ON: SystemNotices = {
+  state: 'on', why: '', centre: true, icon: 'check', tone: 'ok', settings: false, test: null,
+  text: 'pornite — notificările apar lângă ceas',
+  sub: 'Lângă ceas programul anunță: o versiune nouă, licența care expiră.',
+}
+const N_OFF: SystemNotices = {
+  ...N_ON, state: 'off', why: 'app', icon: 'excl', tone: 'warn', settings: true,
+  text: 'oprite pentru DentPilot în setările Windows',
+  sub: 'Programul nu poate anunța nimic lângă ceas. Porniți-le în Setări Windows › Sistem › Notificări › DentPilot.',
+}
+const N_QUIET: SystemNotices = {
+  ...N_ON, state: 'quiet', why: 'fullscreen', icon: 'excl', tone: 'warn',
+  text: 'acum fără banner — fereastra programului este pe tot ecranul',
+  sub: 'Notificările ajung doar în centrul de notificări Windows.',
+}
+const N_UNKNOWN: SystemNotices = {
+  ...N_ON, state: 'unknown', icon: 'info', tone: 'mute',
+  text: 'necunoscut — Windows nu a răspuns',
+  sub: 'Programul nu a putut afla dacă notificările sunt pornite.',
+}
+const WAIT = { state: 'wait', tone: 'mute', icon: 'clock', lead: 'Se așteaptă răspunsul Windows…', text: '', pending: true }
+const T_OK = { state: 'banner', tone: 'ok', icon: 'check', lead: 'Windows a afișat notificarea',
+  text: 'lângă ceas — la 15:04.', pending: false }
+const T_QUIET = { state: 'quiet', tone: 'warn', icon: 'excl', lead: 'Trimisă la 15:04, dar fără banner',
+  text: '— fereastra programului este pe tot ecranul. O găsiți în centrul de notificări Windows.', pending: false }
+const T_OFF = { state: 'off', tone: 'warn', icon: 'excl', lead: 'Windows nu a primit notificarea',
+  text: '— notificările DentPilot sunt oprite. Porniți-le și încercați din nou.', pending: false }
+const TEST_BTN = /Trimite o notificare de test/
+const WIN_BTN = /Deschide setările Windows/
+const systemGets = () => get.mock.calls.filter((c) => c[0] === '/settings/system').length
 
 const AUTO_LABEL = 'Pornește DentPilot odată cu Windows'
 const LAN_HINT = 'Accesul din rețea este pornit: fără această bifă, după repornirea calculatorului '
@@ -35,15 +69,17 @@ const LAN_HINT = 'Accesul din rețea este pornit: fără această bifă, după r
 
 const ok = <T,>(data: T, code = '', text = ''): ApiResult<T> => ({ data, code, text, tone: 'ok' })
 
-const open = (navigate?: (url: string) => void, pollMs = 1500) => openScreen(
+const open = (navigate?: (url: string) => void, pollMs = 1500, returnMs = 1200) => openScreen(
   '/admin/settings/system', '/admin/settings/system',
-  <SystemSettingsScreen pollMs={pollMs} {...(navigate ? { navigate } : {})} />, loadSystemSettings, navigate)
+  <SystemSettingsScreen pollMs={pollMs} returnMs={returnMs} {...(navigate ? { navigate } : {})} />,
+  loadSystemSettings, navigate)
 
 afterEach(() => {
   cleanup()
   get.mockReset()
   post.mockReset()
   vi.restoreAllMocks()
+  delete window.dpShell
 })
 
 describe('SystemSettingsScreen', () => {
@@ -255,5 +291,149 @@ describe('SystemSettingsScreen', () => {
       expect(screen.queryByRole('button', { name: /Corectează/ })).toBeNull())
     expect(container.textContent).not.toContain('Se așteaptă')
     expect(get.mock.calls.filter((c) => c[0] === '/settings/system').length).toBe(3)
+  })
+})
+
+describe('SystemSettingsScreen: строка «Notificări Windows»', () => {
+  it('без окна программы строки нет вовсе (сервер, исходники)', async () => {
+    get.mockResolvedValueOnce(ok(FRESH))
+    open(vi.fn())
+    await screen.findByText('v1.28.0')
+    expect(screen.queryByText('Notificări Windows')).toBeNull()
+    expect(screen.queryByRole('button', { name: TEST_BTN })).toBeNull()
+  })
+
+  it('четыре состояния: слова и подстрочник — сервера, кнопка проверки есть в каждом', async () => {
+    for (const n of [N_ON, N_OFF, N_QUIET, N_UNKNOWN]) {
+      get.mockResolvedValueOnce(ok({ ...FRESH, notices: n }))
+      const { container } = open(vi.fn())
+      expect(await screen.findByText('Notificări Windows')).toBeTruthy()
+      expect(container.textContent).toContain(n.text)
+      expect(container.textContent).toContain(n.sub)
+      expect((screen.getByRole('button', { name: TEST_BTN }) as HTMLButtonElement).disabled).toBe(false)
+      /* ответа проверки нет, пока её не нажимали */
+      expect(screen.queryByRole('status')).toBeNull()
+      cleanup()
+    }
+  })
+
+  it('беда — янтарём всей строкой, «включены» — без янтаря', async () => {
+    get.mockResolvedValueOnce(ok({ ...FRESH, notices: N_OFF }))
+    open(vi.fn())
+    expect((await screen.findByText(N_OFF.text)).className).toContain('dp-tone-amber')
+    cleanup()
+    get.mockResolvedValueOnce(ok({ ...FRESH, notices: N_ON }))
+    open(vi.fn())
+    expect((await screen.findByText(N_ON.text)).className).not.toContain('dp-tone-amber')
+  })
+
+  it('«Deschide setările Windows» — только где сервер велел и только в окне программы', async () => {
+    const send = vi.fn()
+    /* браузер второго ПК: окна программы нет — кнопки нет, хотя уведомления выключены */
+    get.mockResolvedValueOnce(ok({ ...FRESH, notices: N_OFF }))
+    open(vi.fn())
+    await screen.findByText(N_OFF.text)
+    expect(screen.queryByRole('button', { name: WIN_BTN })).toBeNull()
+    cleanup()
+    window.dpShell = { v: 1, version: '2.27.0', send }
+    /* в окне программы, но чинить в «Параметрах» нечего (окно во весь экран) */
+    get.mockResolvedValueOnce(ok({ ...FRESH, notices: N_QUIET }))
+    open(vi.fn())
+    await screen.findByText(N_QUIET.text)
+    expect(screen.queryByRole('button', { name: WIN_BTN })).toBeNull()
+    cleanup()
+    get.mockResolvedValueOnce(ok({ ...FRESH, notices: N_OFF }))
+    open(vi.fn())
+    fireEvent.click(await screen.findByRole('button', { name: WIN_BTN }))
+    /* команда окну, а не ссылка: `ms-settings:` страница открыть не может */
+    expect(send).toHaveBeenCalledWith('win/notifications')
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it('проверка: «ещё ждём», экран перечитывает сам — и говорит «показан» словами сервера', async () => {
+    let release: (v: ApiResult<SystemData>) => void = () => {}
+    get.mockResolvedValueOnce(ok({ ...FRESH, notices: N_ON }))
+    post.mockResolvedValueOnce(ok({ ...FRESH, notices: { ...N_ON, test: WAIT } }))
+    /* первый круг — Windows ещё молчит; второй висит, пока баннер на экране */
+    get.mockResolvedValueOnce(ok({ ...FRESH, notices: { ...N_ON, test: WAIT } }))
+    get.mockReturnValueOnce(new Promise<ApiResult<SystemData>>((r) => { release = r }))
+    const { container } = open(vi.fn(), 0)
+    fireEvent.click(await screen.findByRole('button', { name: TEST_BTN }))
+    await vi.waitFor(() => expect(post).toHaveBeenCalledWith('/settings/notices/test', {}))
+    expect((await screen.findByRole('status')).textContent).toContain(WAIT.lead)
+    /* пока ждём — второй раз не нажать */
+    expect((screen.getByRole('button', { name: TEST_BTN }) as HTMLButtonElement).disabled).toBe(true)
+    await vi.waitFor(() => expect(systemGets()).toBe(3))
+    release(ok({ ...FRESH, notices: { ...N_ON, test: T_OK } }))
+    await vi.waitFor(() => expect(screen.getByRole('status').textContent).toContain(T_OK.lead))
+    expect(container.textContent).toContain('lângă ceas — la 15:04.')
+    expect(screen.getByRole('status').className).toContain('dp-tone-green')
+    /* исход назван — дозор остановился, кнопка снова живая */
+    expect((screen.getByRole('button', { name: TEST_BTN }) as HTMLButtonElement).disabled).toBe(false)
+    await new Promise((r) => setTimeout(r, 30))
+    expect(systemGets()).toBe(3)
+  })
+
+  it('проверка: баннера не было — причина словами сервера, янтарём только начало', async () => {
+    get.mockResolvedValueOnce(ok({ ...FRESH, notices: N_QUIET }))
+    post.mockResolvedValueOnce(ok({ ...FRESH, notices: { ...N_QUIET, test: WAIT } }))
+    get.mockResolvedValueOnce(ok({ ...FRESH, notices: { ...N_QUIET, test: T_QUIET } }))
+    open(vi.fn(), 0)
+    fireEvent.click(await screen.findByRole('button', { name: TEST_BTN }))
+    await vi.waitFor(() => expect(screen.getByRole('status').textContent).toContain(T_QUIET.lead))
+    const line = screen.getByRole('status')
+    expect(line.textContent).toContain('O găsiți în centrul de notificări Windows.')
+    expect(line.className).not.toContain('dp-tone-green')
+    expect(screen.getByText(T_QUIET.lead).closest('span')?.className).toContain('dp-tone-amber')
+  })
+
+  it('проверка: Windows не приняла — исход приходит сразу, без ожидания', async () => {
+    get.mockResolvedValueOnce(ok({ ...FRESH, notices: N_OFF }))
+    post.mockResolvedValueOnce(ok({ ...FRESH, notices: { ...N_OFF, test: T_OFF } }))
+    open(vi.fn(), 0)
+    fireEvent.click(await screen.findByRole('button', { name: TEST_BTN }))
+    await vi.waitFor(() => expect(screen.getByRole('status').textContent).toContain(T_OFF.lead))
+    expect(screen.getByRole('status').textContent).toContain('notificările DentPilot sunt oprite')
+    /* исход уже назван — перечитывать нечего */
+    await new Promise((r) => setTimeout(r, 30))
+    expect(systemGets()).toBe(1)
+  })
+
+  it('отказ сервера на проверку — плашкой, строка на месте', async () => {
+    get.mockResolvedValueOnce(ok({ ...FRESH, notices: N_ON }))
+    post.mockRejectedValueOnce(new ApiError({ kind: 'server', status: 500, code: '', text: '' }, 's500'))
+    open(vi.fn(), 0)
+    fireEvent.click(await screen.findByRole('button', { name: TEST_BTN }))
+    expect(await screen.findByText('Programul nu răspunde. Reîncercați.')).toBeTruthy()
+    expect(screen.getByText(N_ON.text)).toBeTruthy()
+  })
+
+  it('вышли из полного экрана (окно сменило размер) — строка перечитана и сменилась', async () => {
+    get.mockResolvedValueOnce(ok({ ...FRESH, notices: N_QUIET }))
+    get.mockResolvedValueOnce(ok({ ...FRESH, notices: N_ON }))
+    open(vi.fn(), 0, 0)
+    await screen.findByText(N_QUIET.text)
+    expect(systemGets()).toBe(1)
+    fireEvent(window, new Event('resize'))
+    expect(await screen.findByText(N_ON.text)).toBeTruthy()
+    expect(screen.queryByText(N_QUIET.text)).toBeNull()
+  })
+
+  it('вернулись в окно программы (фокус) — состояние перечитано; без строки экран не перечитывает', async () => {
+    get.mockResolvedValueOnce(ok({ ...FRESH, notices: N_ON }))
+    get.mockResolvedValueOnce(ok({ ...FRESH, notices: N_OFF }))
+    open(vi.fn(), 0, 0)
+    await screen.findByText(N_ON.text)
+    fireEvent(window, new Event('focus'))
+    expect(await screen.findByText(N_OFF.text)).toBeTruthy()
+    cleanup()
+    get.mockReset()
+    get.mockResolvedValueOnce(ok(FRESH))
+    open(vi.fn(), 0, 0)
+    await screen.findByText('v1.28.0')
+    fireEvent(window, new Event('focus'))
+    fireEvent(window, new Event('resize'))
+    await new Promise((r) => setTimeout(r, 30))
+    expect(systemGets()).toBe(1)
   })
 })

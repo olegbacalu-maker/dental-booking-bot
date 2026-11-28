@@ -8,6 +8,11 @@
     событие надо показать снова (версия, срок и порог, эпизод «мало SMS»);
   - обновление напоминает раз в сутки: день клиники в `id`, до 10:00 — ни
     слова, после установки (версия не новее) — тоже;
+  - слово оболочке `DP1 notices`: один раз на новый `id`, без оболочки —
+    молчание; конец проверки версии будит сторожа набора сразу;
+  - строка «Notificări Windows»: состояние приходит от оболочки кодами
+    (`POST /shell/notices/state`, та же дверь), слова — сервера; кнопка
+    проверки и пять её исходов; вне оболочки строки нет;
   - пороги на границах: лицензия 8/7 дней и 1 день, SMS 31/30 и 11/10;
   - «мало SMS» — ОДНО правило: подсказка меню, баннер экрана SMS и
     уведомление говорят одно и то же одними словами;
@@ -23,7 +28,7 @@ import types
 from datetime import datetime, timedelta, timezone
 
 from harness import (BOT, Client, Clock, Result, Server, TZ, _rmtree_settled,
-                     shell_model)
+                     clinic_now, shell_model)
 import test_license_renew as lr
 import test_sms as ts
 
@@ -112,6 +117,33 @@ def suite_rules(res: Result) -> None:
         res.check("обновление новее, 09:59 — молчит", notices.update_item(at(9, 59)), None)
         upd.STATE.update(latest="v" + notices.eng.APP_VERSION)
         res.check("поставлено (версия не новее) — молчит и после 10:00", notices.update_item(at(12)), None)
+        # «Не показано баннером — напомнить» (поле `again`) — только поводы, которые
+        # движок пометил сам: версия и лицензия. Ответ пациента и остаток SMS видны в
+        # программе и без часов; пробное уведомление повторять незачем.
+        upd.STATE.update(latest="v9.9.9")
+        from app.core import plink_loop
+        keep_cant, keep_allowed = dict(plink_loop._cant), plink_loop.allowed
+        keep_test = dict(notices._test)
+        try:
+            plink_loop._cant["seq"], plink_loop.allowed = 7, (lambda: True)
+            cant = plink_loop.cant_item() or {}
+            notices.test_start(at(12))
+            probe = notices.test_item(at(12)) or {}
+            res.ok("поводы «Nu pot veni» и пробный нашлись (иначе проверять нечего)",
+                   cant.get("id") == "plink:no:7" and probe.get("id", "").startswith("test:"), repr((cant, probe)))
+            res.check("«напомнить» несёт версия; «Nu pot veni» и пробное — нет",
+                      ((notices.update_item(at(12)) or {}).get("again"), "again" in cant, "again" in probe),
+                      (True, False, False))
+            res.ok("пробное уведомление — текст-константа: ни клиники, ни версии, ни времени в словах",
+                   (probe.get("title"), probe.get("body")) == (notices.TEST_TITLE, notices.TEST_BODY)
+                   and not (notices.eng.CLINIC_NAME and notices.eng.CLINIC_NAME in notices.TEST_TITLE + notices.TEST_BODY),
+                   repr(probe))
+        finally:
+            plink_loop._cant.clear()
+            plink_loop._cant.update(keep_cant)
+            plink_loop.allowed = keep_allowed
+            notices._test.clear()
+            notices._test.update(keep_test)
     finally:
         upd.STATE.clear()
         upd.STATE.update(keep_state)
@@ -190,6 +222,317 @@ def suite_route(res: Result) -> None:
                   Client(s.url).get("/shell/notices", headers=HDR).status, 404)
 
 
+# ---------- слово оболочке ----------
+
+
+def _said(out) -> list[dict]:
+    return [json.loads(ln[4:]) for ln in out.getvalue().splitlines()]
+
+
+def suite_word(res: Result) -> None:
+    """Слово `DP1 notices` (контракт § 2): уходит, когда в наборе появился
+    новый `id`, и только тогда; без оболочки движок молчит; конец проверки
+    версии будит сторожа сразу, не дожидаясь его минуты."""
+    import asyncio
+    import io
+    import os
+    import threading
+
+    from app import sidecar
+
+    word = [{"v": 1, "event": "notices"}]
+    fake = {"item": None}
+    keep = {"link": sidecar._LINK, "state": dict(upd.STATE), "told": notices._told,
+            "hooks": list(upd._AFTER_CHECK), "sms_item": notices.sms_item,
+            "watch": (notices._task, notices._loop, notices._wake),
+            "from_server": upd._from_server, "schedule": upd._schedule, "channel": upd.channel,
+            "env": os.environ.get("DENTART_FAKE_UPDATE_URL")}
+    t0 = datetime(2026, 11, 10, 9, 59, tzinfo=TZ)
+    try:
+        notices.sms_item = lambda: fake["item"]
+        with Clock(t0) as clock:
+            upd.STATE.update(latest="v9.9.9", setup_url="http://127.0.0.1:9/DentPilot-Setup-9.9.9.zip")
+            clock.set(t0.replace(hour=10, minute=0))
+            sidecar._LINK, notices._told = None, frozenset()
+            res.ok("в 10:00 в наборе есть обновление (иначе проверять нечего)",
+                   _ids(notices.items(clinic_now()), "update") == ["update:9.9.9:20261110"],
+                   repr(notices.items(clinic_now())))
+            res.check("без оболочки (сервер, прогон): набор пополнился — молчит и не падает",
+                      notices.announce(clinic_now()), False)
+
+            out = io.StringIO()
+            sidecar._LINK, notices._told = sidecar.Link(out), frozenset()
+            clock.set(t0)
+            res.ok("09:59, набор пуст — молчит", notices.announce(clinic_now()) is False and _said(out) == [],
+                   out.getvalue())
+            clock.set(t0.replace(hour=10, minute=0))
+            res.ok("10:00, появилось обновление — слово ушло",
+                   notices.announce(clinic_now()) is True and _said(out) == word, out.getvalue())
+            res.ok("слово без полей: содержание отдаёт только маршрут под токеном",
+                   out.getvalue() == 'DP1 {"v":1,"event":"notices"}\n', repr(out.getvalue()))
+            res.ok("следующий проход, набор тот же — молчит: слово ушло один раз",
+                   notices.announce(clinic_now()) is False and _said(out) == word, out.getvalue())
+            clock.set(t0.replace(hour=23, minute=50))
+            res.ok("в 23:50 того же дня — молчит", notices.announce(clinic_now()) is False and len(_said(out)) == 1,
+                   out.getvalue())
+            clock.set(t0 + timedelta(days=1))
+            res.ok("назавтра в 09:59 id пропал — не повод для слова",
+                   notices.announce(clinic_now()) is False and len(_said(out)) == 1, out.getvalue())
+            fake["item"] = {"id": "sms:30:e1", "title": "SMS", "body": "", "open": "/admin/settings/sms"}
+            clock.set(t0 + timedelta(days=1, minutes=1))
+            res.ok("назавтра в 10:00 новый id, и заодно «мало SMS»: два повода — одно слово",
+                   notices.announce(clinic_now()) is True and _said(out) == word * 2, out.getvalue())
+            upd.STATE.update(latest="v" + notices.eng.APP_VERSION)
+            fake["item"] = None
+            res.ok("обновили и пополнили (набор опустел) — молчит",
+                   notices.announce(clinic_now()) is False and len(_said(out)) == 2, out.getvalue())
+
+        # Сторож в цикле событий: тик и крючок проверки версии из чужого потока.
+        async def wait_words(out, n: int, budget: float = 3.0) -> int:
+            for _ in range(int(budget / 0.02)):
+                if len(_said(out)) >= n:
+                    break
+                await asyncio.sleep(0.02)
+            return len(_said(out))
+
+        async def stop_watch() -> None:
+            task = notices._task
+            if task is not None:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+            notices._task = None
+
+        async def run() -> None:
+            sidecar._LINK, notices._told, notices._task = None, frozenset(), None
+            before = list(upd._AFTER_CHECK)
+            notices.watch_async(every=0.05)
+            res.ok("без оболочки сторож не заводится и на проверку версии не подписан",
+                   notices._task is None and upd._AFTER_CHECK == before, repr(upd._AFTER_CHECK))
+
+            out = io.StringIO()
+            sidecar._LINK, notices._told = sidecar.Link(out), frozenset()
+            fake["item"] = None
+            notices.watch_async(every=0.05)
+            await asyncio.sleep(0.3)
+            res.check("сторож идёт, набор пуст — за шесть проходов ни слова", _said(out), [])
+            fake["item"] = {"id": "sms:30:e2", "title": "SMS", "body": "", "open": "/admin/settings/sms"}
+            res.check("появился id — слово приносит ближайший проход", await wait_words(out, 1), 1)
+            await asyncio.sleep(0.3)
+            res.check("ещё шесть проходов с тем же набором — слово одно", len(_said(out)), 1)
+            await stop_watch()
+
+            # тик далеко (час): слово может прийти только по крючку проверки версии
+            out = io.StringIO()
+            sidecar._LINK, notices._told = sidecar.Link(out), frozenset()
+            fake["item"] = None
+            notices.watch_async(every=3600)
+            await asyncio.sleep(0.1)
+            res.ok("сторож подписан на конец проверки версии", notices.poke in upd._AFTER_CHECK,
+                   repr(upd._AFTER_CHECK))
+            fake["item"] = {"id": "sms:30:e3", "title": "SMS", "body": "", "open": "/admin/settings/sms"}
+            os.environ["DENTART_FAKE_UPDATE_URL"] = "http://127.0.0.1:9/DentPilot-Setup-9.9.9.zip"
+            threading.Thread(target=upd._check, daemon=True).start()
+            res.check("проверка версии закончилась (подставная) — слово сразу, без ожидания тика",
+                      await wait_words(out, 1), 1)
+            os.environ.pop("DENTART_FAKE_UPDATE_URL", None)
+            upd._from_server = lambda ch: {"tag": "v" + notices.eng.APP_VERSION, "url": "", "prerelease": False,
+                                           "setup_url": "", "setup_size": 0, "setup_digest": ""}
+            upd._schedule = lambda delay: None
+            upd.channel = lambda: "stable"
+            fake["item"] = {"id": "sms:30:e4", "title": "SMS", "body": "", "open": "/admin/settings/sms"}
+            threading.Thread(target=upd._check, daemon=True).start()
+            res.check("проверка версии закончилась (ответил сервер) — слово сразу",
+                      await wait_words(out, 2), 2)
+            threading.Thread(target=upd._check, daemon=True).start()
+            await asyncio.sleep(0.3)
+            res.check("ещё одна проверка, набор тот же — молчит", len(_said(out)), 2)
+            await stop_watch()
+
+        asyncio.run(run())
+        res.ok("крючок после остановки цикла программу не роняет", notices.poke() is None, "")
+    finally:
+        sidecar._LINK, notices._told, notices.sms_item = keep["link"], keep["told"], keep["sms_item"]
+        notices._task, notices._loop, notices._wake = keep["watch"]
+        upd._AFTER_CHECK[:] = keep["hooks"]
+        upd._from_server, upd._schedule, upd.channel = keep["from_server"], keep["schedule"], keep["channel"]
+        upd.STATE.clear()
+        upd.STATE.update(keep["state"])
+        if keep["env"] is None:
+            os.environ.pop("DENTART_FAKE_UPDATE_URL", None)
+        else:
+            os.environ["DENTART_FAKE_UPDATE_URL"] = keep["env"]
+
+
+# ---------- строка «Notificări Windows» ----------
+
+
+def _state(s: Server, body, headers: dict | None = HDR):
+    return Client(s.url).post_json("/shell/notices/state", body, headers=headers)
+
+
+def suite_windows(res: Result) -> None:
+    """Оболочка сообщает коды — экран Stare sistem получает слова. Кнопка
+    «Trimite o notificare de test»: пункт в `/shell/notices`, «ещё ждём», исход
+    словами и временем сервера. Вне оболочки строки нет; режим чтения кнопку
+    не закрывает."""
+    t0 = datetime(2026, 11, 28, 15, 4, tzinfo=TZ)
+    with Clock(t0) as clock, Server(env={**SHELL, "DENTART_FAKE_UPDATE_URL": "http://127.0.0.1:9/x.zip"}) as s:
+        c = Client(s.url).login()
+        row = lambda: ts._j(c.get("/api/settings/system"))["data"]["notices"]  # noqa: E731
+
+        nope = Client(s.url).post_json("/shell/nope", {})
+        for label, headers in (("без заголовка", None), ("с чужим токеном", {notices.HEADER: secrets.token_hex(16)})):
+            r = _state(s, {"v": 1, "state": "off", "why": "app"}, headers)
+            res.ok(f"состояние {label} — 404 тем же телом, что у несуществующего адреса",
+                   r.status == 404 and r.body == nope.body, f"{r.status} {r.body[:80]}")
+        got = row()
+        res.ok("оболочка ещё ничего не сказала (и чужой её не подменил) — «necunoscut», серым, с советом проверить",
+               got["state"] == "unknown" and got["tone"] == "mute" and got["icon"] == "info"
+               and got["text"] == "necunoscut — Windows nu a răspuns" and "notificare de test" in got["sub"]
+               and got["settings"] is False and got["test"] is None, repr(got))
+        r = Client(s.url).post("/shell/notices/state", headers=HDR)
+        res.check("не JSON — 422, состояние прежнее", (r.status, row()["state"]), (422, "unknown"))
+        res.check("чужая версия конверта — 422", _state(s, {"v": 2, "state": "on"}).status, 422)
+
+        r = _state(s, {"v": 1, "state": "on", "why": "", "centre": True, "shown": []})
+        res.ok("состояние принято: 200, конверт v1, без кэша",
+               r.status == 200 and json.loads(r.body) == {"v": 1} and "no-store" in r.header("cache-control"),
+               f"{r.status} {r.body[:80]}")
+        got = row()
+        res.ok("включены: зелёная галочка, «pornite — notificările apar lângă ceas», поводы одной фразой",
+               got["state"] == "on" and got["tone"] == "ok" and got["icon"] == "check"
+               and got["text"] == "pornite — notificările apar lângă ceas" and "o versiune nouă" in got["sub"]
+               and "„Nu pot veni”" in got["sub"] and got["settings"] is False, repr(got))
+
+        want = (("off", "app", "oprite pentru DentPilot în setările Windows",
+                 "Setări Windows › Sistem › Notificări › DentPilot", True),
+                ("off", "system", "oprite în Windows pentru toate programele", "Setări Windows › Sistem › Notificări", True),
+                ("off", "policy", "oprite de administratorul calculatorului", "regulă a calculatorului", False),
+                ("off", "no_passport", "indisponibile — lipsește scurtătura DentPilot din meniul Start",
+                 "Reinstalați DentPilot", False),
+                ("quiet", "fullscreen", "acum fără banner — fereastra programului este pe tot ecranul",
+                 "centrul de notificări Windows", False),
+                ("quiet", "dnd", "acum fără banner — în Windows este pornit „Nu deranjați”", "Opriți „Nu deranjați”", True),
+                ("quiet", "banners", "fără banner — bannerele DentPilot sunt oprite în setările Windows",
+                 "Porniți bannerele", True))
+        for state, why, text, sub, button in want:
+            _state(s, {"v": 1, "state": state, "why": why, "centre": True})
+            got = row()
+            res.ok(f"{state}/{why}: «{text}», жёлтым, кнопка «Deschide setările Windows» — {button}",
+                   (got["state"], got["why"], got["text"], got["tone"], got["icon"], got["settings"])
+                   == (state, why, text, "warn", "excl", button) and sub in got["sub"], repr(got))
+        _state(s, {"v": 1, "state": "quiet", "why": "banners", "centre": False})
+        got = row()
+        res.ok("сняты обе галочки — сказано, что уведомлений не видно нигде",
+               got["text"].startswith("nu se văd — bannerele și centrul de notificări")
+               and "nici pe ecran, nici în centrul de notificări" in got["sub"] and got["settings"], repr(got))
+        for label, body in (("незнакомое состояние", {"v": 1, "state": "sleeping"}),
+                            ("незнакомая причина", {"v": 1, "state": "quiet", "why": "moon"}),
+                            ("причина без состояния", {"v": 1, "state": "off"})):
+            res.ok(f"{label} — принято (200) и честно «не знаем»",
+                   _state(s, body).status == 200 and row()["state"] == "unknown", repr(row()))
+
+        # ---- кнопка проверки ----
+        res.check("проверка без входа — 401", Client(s.url).post_json("/api/settings/notices/test", {}).status, 401)
+        _state(s, {"v": 1, "state": "on", "why": "", "centre": True})
+        clock.set(t0)
+        r = c.post_json("/api/settings/notices/test", {})
+        t = ts._j(r)["data"]["notices"]["test"]
+        res.ok("нажали: ответ — свежая модель, «ещё ждём»",
+               r.status == 200 and t == {"state": "wait", "tone": "mute", "icon": "clock", "pending": True,
+                                         "lead": "Se așteaptă răspunsul Windows…", "text": ""}, repr(t))
+        items = _notices(s)["items"]
+        it = _item(_notices(s), "test")
+        res.ok("пробное уведомление — пункт для оболочки: id test:<время>, текст-константа без клиники и пациентов",
+               it.get("id") == "test:20261128T150400-1" and it.get("title") == notices.TEST_TITLE
+               and it.get("body") == notices.TEST_BODY and "again" not in it, repr(items))
+        res.check("повторный опрос — тот же пункт (один показ)", _ids(_notices(s), "test"), [it.get("id")])
+        clock.set(t0 + timedelta(seconds=40))
+        res.check("40 с без ответа — всё ещё ждём", row()["test"]["state"], "wait")
+        clock.set(t0 + timedelta(seconds=9))
+        _state(s, {"v": 1, "state": "on", "why": "", "centre": True,
+                   "shown": [{"id": "update:9.9.9:20261128", "result": "banner", "why": ""},
+                             {"id": it.get("id"), "result": "banner", "why": ""}]})
+        t = row()["test"]
+        res.ok("оболочка сказала «баннер был» — «Windows a afișat notificarea lângă ceas — la 15:04», зелёным",
+               (t["state"], t["tone"], t["icon"], t["pending"]) == ("banner", "ok", "check", False)
+               and t["lead"] == "Windows a afișat notificarea" and t["text"] == "lângă ceas — la 15:04.", repr(t))
+        res.check("исход назван — пробного пункта в ответе оболочке больше нет", _ids(_notices(s), "test"), [])
+
+        def tried(result: str, why: str = "", state: dict | None = None) -> dict:
+            """Новая проверка в 15:10 и её исход от оболочки."""
+            clock.set(t0.replace(minute=10))
+            c.post_json("/api/settings/notices/test", {})
+            tid = _item(_notices(s), "test").get("id")
+            _state(s, {"v": 1, "state": "on", "why": "", "centre": True, **(state or {}),
+                       "shown": [{"id": tid, "result": result, "why": why}]})
+            return row()["test"]
+
+        t = tried("quiet", "fullscreen", {"state": "quiet", "why": "fullscreen"})
+        res.ok("баннера не было (окно во весь экран): «Trimisă la 15:10, dar fără banner» и причина",
+               (t["state"], t["tone"], t["pending"]) == ("quiet", "warn", False)
+               and t["lead"] == "Trimisă la 15:10, dar fără banner"
+               and t["text"] == "— fereastra programului este pe tot ecranul. O găsiți în centrul de notificări Windows.",
+               repr(t))
+        t = tried("quiet", "dnd")
+        res.ok("баннера не было («Nu deranjați») — своя причина", "„Nu deranjați”" in t["text"], repr(t))
+        t = tried("quiet", "")
+        res.check("баннера не было, причина неизвестна — без выдуманной причины",
+                  t["text"], "O găsiți în centrul de notificări Windows.")
+        t = tried("quiet", "banners", {"state": "quiet", "why": "banners", "centre": False})
+        res.ok("сняты обе галочки — «nu a afișat-o nicăieri», в центр не отсылаем",
+               "nicăieri" in t["lead"] and "centrul de notificări Windows." not in t["text"], repr(t))
+        t = tried("off", "app", {"state": "off", "why": "app"})
+        res.ok("Windows не приняла: «Windows nu a primit notificarea — notificările DentPilot sunt oprite…»",
+               (t["state"], t["tone"]) == ("off", "warn") and t["lead"] == "Windows nu a primit notificarea"
+               and t["text"] == "— notificările DentPilot sunt oprite. Porniți-le și încercați din nou.", repr(t))
+        t = tried("failed")
+        res.ok("сбой Windows — сказан сбой, а не «выключены»",
+               t["state"] == "failed" and t["lead"] == "Notificarea nu a putut fi afișată", repr(t))
+        t = tried("lost")
+        res.check("Windows молчит минуту — «nu a confirmat afișarea»", t["lead"], "Windows nu a confirmat afișarea")
+        t = tried("teleported")
+        res.check("незнакомый исход пропущен — ждём дальше", t["state"], "wait")
+        clock.set(t0.replace(minute=10) + timedelta(seconds=91))
+        t = row()["test"]
+        res.ok("ответа нет полторы минуты — «не подтвердила», и пункт оболочке снят",
+               t["state"] == "lost" and not t["pending"] and _ids(_notices(s), "test") == [], repr(t))
+        clock.set(t0.replace(minute=10) + timedelta(minutes=10, seconds=1))
+        res.check("через десять минут ответ проверки с экрана уходит", row()["test"], None)
+
+        clock.set(t0)
+        c.post_json("/api/settings/system/check", {})
+        got = _notices(s)
+        res.ok("версия просит «напомнить, если баннера не было», пробное уведомление — нет",
+               _item(got, "update").get("again") is True and _ids(got, "test") and "again" not in _item(got, "test"),
+               repr(got))
+
+    with Server() as s:
+        c = Client(s.url).login()
+        res.check("без оболочки: строки нет", ts._j(c.get("/api/settings/system"))["data"]["notices"], None)
+        res.check("без оболочки: дверь состояния — 404 и с заголовком",
+                  _state(s, {"v": 1, "state": "on"}).status, 404)
+        res.check("без оболочки: кнопки проверки нет — 404",
+                  c.post_json("/api/settings/notices/test", {}).status, 404)
+
+    # Режим чтения: о конце абонемента программа говорит и у часов — проверить,
+    # дойдёт ли это, директор вправе и с просроченным файлом.
+    fix = pathlib.Path(lr.__file__).resolve().parent / "fixtures" / "license"
+    d = pathlib.Path(tempfile.mkdtemp(prefix="dp_notice_ro_"))
+    try:
+        (d / "license.json").write_bytes((fix / "expired.json").read_bytes())
+        with Server(dir_=d, env={"DENTART_LICENSE_KEYS": str(fix / "test-key.json"), **SHELL}) as s:
+            c = Client(s.url).login()
+            res.check("режим чтения стоит: запись отказывает 423", c.post_json("/api/patients", {}).status, 423)
+            r = c.post_json("/api/settings/notices/test", {})
+            res.ok("режим чтения: кнопка проверки работает — 200 и «ещё ждём»",
+                   r.status == 200 and ts._j(r)["data"]["notices"]["test"]["pending"] is True, f"{r.status} {r.body[:160]}")
+            res.check("режим чтения: оболочка сообщает состояние — 200",
+                      _state(s, {"v": 1, "state": "on", "why": "", "centre": True}).status, 200)
+    finally:
+        _rmtree_settled(d)
+
+
 # ---------- лицензия ----------
 
 
@@ -209,6 +552,7 @@ def suite_license(res: Result) -> None:
                 clock.set(until - timedelta(days=7))
                 it = _item(_notices(s), "license")
                 res.check("ровно 7 дней — порог 7", it.get("id"), f"license:{stamp}:7")
+                res.check("лицензия просит напомнить, если баннера не было", it.get("again"), True)
                 res.ok("текст: дата конца и куда идти, клик — Licența",
                        it.get("title") == "Abonamentul se termină" and day in it.get("body", "")
                        and "Setări › Licența" in it.get("body", "") and it.get("open") == "/admin/license",
@@ -284,6 +628,7 @@ def suite_sms(res: Result) -> None:
                        and it.get("open") == "/admin/settings/sms", repr((alert, it)))
                 first = it.get("id", "")
                 res.ok("id — порог и эпизод", first.startswith("sms:30:") and len(first) > len("sms:30:"), first)
+                res.ok("«мало SMS» напомнить не просит: его держит треугольник в меню", "again" not in it, repr(it))
                 res.check("повторный опрос — тот же id", _item(_notices(s), "sms").get("id"), first)
                 clock.set(t0 + timedelta(hours=1))
                 _balance(c, stand, 29)

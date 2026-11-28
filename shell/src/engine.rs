@@ -95,6 +95,8 @@ pub enum Event {
     Warn { text: String },
     Fatal { text: String, log: String },
     Quit { reason: String },
+    /// набор уведомлений пополнился — спросить `/shell/notices` сейчас
+    Notices,
     Exited(Option<u32>),
 }
 
@@ -329,6 +331,7 @@ pub fn parse(line: &str) -> Option<Event> {
         "warn" => Event::Warn { text: s("text") },
         "fatal" => Event::Fatal { text: s("text"), log: s("log") },
         "quit" => Event::Quit { reason: s("reason") },
+        "notices" => Event::Notices,
         _ => return None,
     })
 }
@@ -391,6 +394,27 @@ pub fn http_get(port: u16, path: &str, headers: &[(&str, &str)]) -> Option<(u16,
     Some((code, body.to_string()))
 }
 
+/// POST JSON движку по 127.0.0.1. Возвращает код ответа; тело оболочке не нужно.
+pub fn http_post(port: u16, path: &str, headers: &[(&str, &str)], body: &str) -> Option<u16> {
+    let addr = format!("127.0.0.1:{port}");
+    let mut s = TcpStream::connect_timeout(&addr.parse().ok()?, Duration::from_millis(800)).ok()?;
+    let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
+    let mut req = format!(
+        "POST {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n",
+        body.len()
+    );
+    for (k, v) in headers {
+        req.push_str(&format!("{k}: {v}\r\n"));
+    }
+    req.push_str("\r\n");
+    req.push_str(body);
+    s.write_all(req.as_bytes()).ok()?;
+    let mut raw = Vec::new();
+    let _ = s.read_to_end(&mut raw);
+    let text = String::from_utf8_lossy(&raw);
+    text.split_whitespace().nth(1)?.parse().ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -410,6 +434,10 @@ mod tests {
         assert!(parse("INFO: uvicorn running").is_none());
         assert!(parse(r#"DP1 {"v":1,"event":"ready","url":"x","port":70000}"#).is_none());
         assert!(matches!(parse(r#"DP1 {"v":1,"event":"quit","reason":"update"}"#), Some(Event::Quit { .. })));
+        assert!(matches!(parse(r#"DP1 {"v":1,"event":"notices"}"#), Some(Event::Notices)));
+        // слово, которого эта оболочка не знает, — мимо: так же старая
+        // оболочка пропускала `notices`, пока его не было
+        assert!(parse(r#"DP1 {"v":1,"event":"tomorrow","x":1}"#).is_none());
     }
 
     #[test]

@@ -212,6 +212,7 @@ pub fn window_command(app: &AppHandle, cmd: &str) {
             }
         }
         "mail" => open_external("mailto:contact@dentpilot.md?subject=DentPilot"),
+        "notifications" => crate::notices::open_settings(),
         _ => log(&format!("unknown window command: {cmd}")),
     }
 }

@@ -258,6 +258,8 @@ SUITES = [
     ("SMS: галочка «SMS reminder» окна записи — пакет, право, sms_off", test_sms.suite_box),
     ("Tauri: пороги уведомлений и дверь /shell/notices", test_notices.suite_rules),
     ("Tauri: /shell/notices — 404 без токена, обновление", test_notices.suite_route),
+    ("Tauri: слово оболочке «notices» — один раз на новый id", test_notices.suite_word),
+    ("Tauri: строка «Notificări Windows» — состояние от оболочки, кнопка проверки", test_notices.suite_windows),
     ("Tauri: уведомление «лицензия кончается» — 7 и 1 день", test_notices.suite_license),
     ("Tauri: «мало SMS» по штукам — меню, экран и часы одним правилом", test_notices.suite_sms),
     ("Tauri: запуск вместе с Windows — галочка из реестра", test_notices.suite_autostart),

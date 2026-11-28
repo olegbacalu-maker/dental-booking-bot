@@ -23,7 +23,9 @@ SMS» (после пополнения). Обновление — `update:<ве�
 """
 from __future__ import annotations
 
+import asyncio
 import hmac
+import logging
 import os
 from datetime import datetime, timedelta
 
@@ -34,6 +36,8 @@ from . import license as lic
 from . import plink_loop
 from . import sms_loop
 from .auth import client_is_local
+
+log = logging.getLogger("notices")
 
 V = 1                                     # версия контракта (`v` ответа)
 LICENSE_DAYS = (7, 1)                     # за сколько дней до конца (Олег 18.10)
@@ -74,7 +78,7 @@ def update_item(now: datetime | None = None) -> dict | None:
     ver = upd.STATE["latest"].lstrip("vV")
     return {"id": f"update:{ver}:{day}", "title": "Versiune nouă DentPilot",
             "body": f"DentPilot {ver} este gata — actualizați în Setări › Stare sistem.",
-            "open": OPEN_UPDATE}
+            "open": OPEN_UPDATE, "again": True}
 
 
 def license_step(left: timedelta) -> int:
@@ -104,7 +108,7 @@ def license_item() -> dict | None:
                        f"Abonamentul DentPilot expiră la {day} — prelungiți-l în "
                        f"Setări › Licența.")
     return {"id": f"license:{_stamp(s.valid_until)}:{step}", "title": title, "body": body,
-            "open": OPEN_LICENSE}
+            "open": OPEN_LICENSE, "again": True}
 
 
 def sms_item() -> dict | None:
@@ -118,10 +122,254 @@ def sms_item() -> dict | None:
             "open": OPEN_SMS}
 
 
-def items() -> dict:
-    """Ответ `GET /shell/notices`."""
-    found = (update_item(), license_item(), sms_item(), plink_loop.cant_item())
+def items(now: datetime | None = None) -> dict:
+    """Ответ `GET /shell/notices`. `now` — для прогона, как у `update_item`."""
+    found = (update_item(now), license_item(), sms_item(), plink_loop.cant_item(), test_item(now))
     return {"v": V, "items": [it for it in found if it is not None]}
+
+
+# ---------- слово оболочке ----------
+# Оболочка спрашивает сама раз в полчаса, и первый её опрос приходит раньше,
+# чем движок сходил за версией: без слова уведомление о версии опаздывало бы на
+# полчаса после каждого запуска. Сторож сравнивает набор `id` и говорит слово
+# `notices` (контракт § 2), когда в наборе появился новый.
+
+WATCH_EVERY_S = 60.0                      # набор меняют и часы: 10:00, порог лицензии
+
+_told: frozenset = frozenset()            # набор `id`, о котором оболочка уже слышала
+_task: asyncio.Task | None = None
+_loop: asyncio.AbstractEventLoop | None = None
+_wake: asyncio.Event | None = None
+
+
+def announce(now: datetime | None = None) -> bool:
+    """Сказать оболочке слово, если в наборе есть `id`, которого не было при
+    прошлом вызове. True — слово ушло. Пропавший `id` (обновили, пополнили) —
+    не повод: показывать по нему нечего. Набор запоминается и без оболочки —
+    серверный запуск просто молчит."""
+    global _told
+    ids = frozenset(it["id"] for it in items(now)["items"])
+    fresh = ids - _told
+    _told = ids
+    return bool(fresh) and sidecar.say_notices()
+
+
+async def _watch(every: float) -> None:
+    while True:
+        # снять флаг и посчитать набор — без `await` между ними: крючок проверки
+        # версии, пришедший позже, останется взведённым до следующего круга
+        _wake.clear()
+        try:
+            announce()
+        except Exception as e:  # noqa: BLE001 — сторож уведомлений программу не роняет
+            log.warning("уведомления у часов: набор не посчитан: %r", e)
+        try:
+            await asyncio.wait_for(_wake.wait(), every)
+        except asyncio.TimeoutError:
+            pass
+
+
+def poke() -> None:
+    """Пересчитать набор сейчас, не дожидаясь минуты. Зовётся из ЛЮБОГО потока:
+    проверка версии живёт в своём (`update.after_check`), а состояние поводов
+    читается только в цикле событий — там же, где его читает маршрут."""
+    loop, wake = _loop, _wake
+    if loop is None or wake is None:
+        return
+    try:
+        loop.call_soon_threadsafe(wake.set)
+    except RuntimeError:
+        pass                              # цикл уже закрыт: программа останавливается
+
+
+def watch_async(every: float = WATCH_EVERY_S) -> None:
+    """Из хука старта main.py, ДО первой проверки версии: её конец — первый
+    повод для слова. Без оболочки (сервер, прогон, демо) сторожа нет: слово
+    сказать некому."""
+    global _task, _loop, _wake
+    if _task is not None or not sidecar.linked():
+        return
+    _loop = asyncio.get_running_loop()
+    _wake = asyncio.Event()
+    upd.after_check(poke)
+    _task = _loop.create_task(_watch(every))
+
+
+# ---------- что Windows делает с уведомлением ----------
+# Знает это только оболочка: она сообщает коды (`POST /shell/notices/state`,
+# контракт § 4), слова для экрана Stare sistem — здесь. «Windows приняла» не
+# значит «человек увидел»: при окне во весь экран и в режиме «Nu deranjați»
+# баннера нет, и без этой строки программа молчала бы об этом.
+
+STATES = ("on", "off", "quiet", "unknown")
+WHY = {"off": ("app", "system", "policy", "no_passport"), "quiet": ("fullscreen", "dnd", "banners")}
+RESULTS = ("banner", "quiet", "off", "failed", "lost")
+SHOWN_KEPT = 16                           # исходов показа в памяти: оболочка шлёт последние восемь
+BODY_MAX = 8192
+TEST_WAIT = timedelta(seconds=90)         # дольше Windows с ответом не тянет: показ ~7 с и очередь
+TEST_KEPT = timedelta(minutes=10)         # потом ответ кнопки с экрана уходит
+TEST_TITLE = "Notificare de test DentPilot"
+TEST_BODY = "Dacă vedeți acest mesaj lângă ceas, notificările DentPilot funcționează."
+
+_win: dict = {"state": "unknown", "why": "", "centre": True, "at": None}
+_shown: dict = {}                         # id -> {"result", "why", "at"}
+_test: dict = {"id": "", "at": None, "n": 0}
+
+_CENTRE = ("Notificările ajung doar în centrul de notificări Windows (clopoțelul de lângă ceas), "
+           "fără banner pe ecran.")
+_NOTHING = "Programul nu poate anunța nimic lângă ceas."
+_WIN_PATH = "Setări Windows › Sistem › Notificări"
+_QUIET_WHY = {"fullscreen": "fereastra programului este pe tot ecranul",
+              "dnd": "în Windows este pornit „Nu deranjați”",
+              "banners": "bannerele DentPilot sunt oprite în setările Windows"}
+# состояние, причина -> (значок, тон, строка, подстрочник, кнопка «Deschide setările Windows»)
+_ROWS = {
+    ("on", ""): ("check", "ok", "pornite — notificările apar lângă ceas",
+                 "Lângă ceas programul anunță: o versiune nouă, licența care expiră, SMS-urile pe "
+                 "terminate și răspunsul „Nu pot veni” al pacientului.", False),
+    ("off", "app"): ("excl", "warn", "oprite pentru DentPilot în setările Windows",
+                     f"{_NOTHING} Porniți-le în {_WIN_PATH} › DentPilot.", True),
+    ("off", "system"): ("excl", "warn", "oprite în Windows pentru toate programele",
+                        f"{_NOTHING} Porniți-le în {_WIN_PATH}.", True),
+    ("off", "policy"): ("excl", "warn", "oprite de administratorul calculatorului",
+                        f"{_NOTHING} Notificările sunt oprite printr-o regulă a calculatorului; "
+                        "programul nu le poate porni.", False),
+    ("off", "no_passport"): ("excl", "warn", "indisponibile — lipsește scurtătura DentPilot din meniul Start",
+                             "Windows arată notificări doar programelor instalate. Reinstalați DentPilot "
+                             "cu programul de instalare.", False),
+    ("quiet", "fullscreen"): ("excl", "warn", f"acum fără banner — {_QUIET_WHY['fullscreen']}",
+                              f"{_CENTRE} La fel se întâmplă când în Windows este pornit „Nu deranjați” "
+                              "sau sunt oprite bannerele pentru DentPilot.", False),
+    ("quiet", "dnd"): ("excl", "warn", f"acum fără banner — {_QUIET_WHY['dnd']}",
+                       f"{_CENTRE} Opriți „Nu deranjați” din același clopoțel.", True),
+    ("quiet", "banners"): ("excl", "warn", f"fără banner — {_QUIET_WHY['banners']}",
+                           f"{_CENTRE} Porniți bannerele în {_WIN_PATH} › DentPilot.", True),
+    ("unknown", ""): ("info", "mute", "necunoscut — Windows nu a răspuns",
+                      "Programul nu a putut afla dacă notificările sunt pornite. Trimiteți o notificare "
+                      "de test și vedeți dacă apare lângă ceas.", False),
+}
+# обе галочки DentPilot сняты: записи не будет и в центре уведомлений
+_ROW_NOWHERE = ("excl", "warn", "nu se văd — bannerele și centrul de notificări sunt oprite pentru DentPilot",
+                f"Notificările nu apar nici pe ecran, nici în centrul de notificări. Porniți-le în "
+                f"{_WIN_PATH} › DentPilot.", True)
+_OFF_WHY = {"app": "notificările DentPilot sunt oprite", "system": "notificările Windows sunt oprite",
+            "policy": "notificările sunt oprite de administratorul calculatorului",
+            "no_passport": "lipsește scurtătura DentPilot din meniul Start"}
+
+
+def _clock(now: datetime | None) -> datetime:
+    return now or datetime.now(eng.TZ)
+
+
+def shell_expected() -> bool:
+    """Есть ли оболочка, которая может сообщить состояние: тот же признак, что
+    открывает ей дверь `/shell/…`, — токен запуска. Без него (сервер, демо,
+    браузерный запуск) строки «Notificări Windows» нет вовсе."""
+    return len(os.environ.get(TOKEN_ENV, "").strip()) >= TOKEN_MIN
+
+
+def _pair(state, why) -> tuple[str, str]:
+    """Состояние и причина — только из известных; чужое слово — «не знаем»."""
+    if state not in STATES:
+        return "unknown", ""
+    if state in WHY:
+        return (state, why) if why in WHY[state] else ("unknown", "")
+    return state, ""
+
+
+def state_in(body, now: datetime | None = None) -> bool:
+    """Принять сообщение оболочки (`POST /shell/notices/state`). False — не тот
+    формат. Незнакомые коды не роняют: состояние становится «не знаем», исход
+    с чужим словом пропускается."""
+    if not isinstance(body, dict) or body.get("v") != V:
+        return False
+    at = _clock(now)
+    state, why = _pair(body.get("state"), body.get("why"))
+    _win.update(state=state, why=why, centre=body.get("centre") is not False, at=at)
+    shown = body.get("shown")
+    for it in (shown if isinstance(shown, list) else [])[-SHOWN_KEPT:]:
+        if not isinstance(it, dict):
+            continue
+        sid, result = it.get("id"), it.get("result")
+        if not isinstance(sid, str) or not 0 < len(sid) <= 200 or result not in RESULTS:
+            continue
+        w = it.get("why") if isinstance(it.get("why"), str) else ""
+        old = _shown.get(sid)
+        if old is None or old["result"] != result or old["why"] != w:
+            _shown[sid] = {"result": result, "why": w, "at": at}
+    for sid in list(_shown)[:-SHOWN_KEPT]:
+        del _shown[sid]
+    return True
+
+
+def test_start(now: datetime | None = None) -> str:
+    """Кнопка «Trimite o notificare de test»: пункт `test:<время>` встаёт в
+    ответ `/shell/notices`, исход оболочка вернёт в `shown`. Возвращает `id`."""
+    at = _clock(now)
+    # номер — чтобы вторая проверка в ту же секунду не унаследовала исход первой
+    n = _test["n"] + 1
+    _test.update(id=f"test:{at.astimezone(eng.TZ).strftime('%Y%m%dT%H%M%S')}-{n}", at=at, n=n)
+    return _test["id"]
+
+
+def test_item(now: datetime | None = None) -> dict | None:
+    """Пробное уведомление — пока оболочка не сказала, чем кончилось, и не
+    дольше `TEST_WAIT`. Текст — константа: ни клиники, ни пациентов."""
+    if not _test["id"] or _test["id"] in _shown or _clock(now) - _test["at"] >= TEST_WAIT:
+        return None
+    return {"id": _test["id"], "title": TEST_TITLE, "body": TEST_BODY, "open": OPEN_UPDATE}
+
+
+def _hm(at: datetime) -> str:
+    return at.astimezone(eng.TZ).strftime("%H:%M")
+
+
+def _test_view(now: datetime) -> dict | None:
+    """Ответ под кнопкой проверки: исход из пяти и «ещё ждём»."""
+    sent = _test["at"]
+    if not _test["id"] or now - sent >= TEST_KEPT:
+        return None
+
+    def view(state, tone, icon, lead, text, pending=False):
+        return {"state": state, "tone": tone, "icon": icon, "lead": lead, "text": text, "pending": pending}
+
+    got = _shown.get(_test["id"])
+    if got is None:
+        if now - sent < TEST_WAIT:
+            return view("wait", "mute", "clock", "Se așteaptă răspunsul Windows…", "", True)
+        got = {"result": "lost", "why": "", "at": now}
+    result, why = got["result"], got["why"]
+    if result == "banner":
+        return view(result, "ok", "check", "Windows a afișat notificarea", f"lângă ceas — la {_hm(got['at'])}.")
+    if result == "quiet":
+        if not _win["centre"]:
+            return view(result, "warn", "excl", f"Trimisă la {_hm(sent)}, dar Windows nu a afișat-o nicăieri",
+                        "— bannerele și centrul de notificări sunt oprite pentru DentPilot.")
+        reason = f"— {_QUIET_WHY[why]}. " if why in _QUIET_WHY else ""
+        return view(result, "warn", "excl", f"Trimisă la {_hm(sent)}, dar fără banner",
+                    f"{reason}O găsiți în centrul de notificări Windows.")
+    if result == "off":
+        if why == "no_passport":
+            return view(result, "warn", "excl", "Windows nu a primit notificarea", f"— {_OFF_WHY[why]}.")
+        return view(result, "warn", "excl", "Windows nu a primit notificarea",
+                    f"— {_OFF_WHY.get(why, _OFF_WHY['app'])}. Porniți-le și încercați din nou.")
+    if result == "failed":
+        return view(result, "warn", "excl", "Notificarea nu a putut fi afișată",
+                    "— Windows a răspuns cu o eroare. Încercați din nou.")
+    return view("lost", "warn", "excl", "Windows nu a confirmat afișarea",
+                "— verificați centrul de notificări Windows și încercați din nou.")
+
+
+def windows_row(now: datetime | None = None) -> dict | None:
+    """Строка «Notificări Windows» экрана Stare sistem. None — оболочки нет."""
+    if not shell_expected():
+        return None
+    at = _clock(now)
+    state, why = (_win["state"], _win["why"]) if _win["at"] is not None else ("unknown", "")
+    nowhere = state == "quiet" and why == "banners" and not _win["centre"]
+    icon, tone, text, sub, settings = _ROW_NOWHERE if nowhere else _ROWS[(state, why)]
+    return {"state": state, "why": why, "centre": _win["centre"], "icon": icon, "tone": tone,
+            "text": text, "sub": sub, "settings": settings, "test": _test_view(at)}
 
 
 # ---------- кто спрашивает ----------

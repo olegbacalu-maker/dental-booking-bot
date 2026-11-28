@@ -232,6 +232,7 @@ fn on_engine(app: &AppHandle, ev: Event) {
             st.boot.lock().unwrap().fail = Some((text, path));
             fail_screen(app);
         }
+        Event::Notices => notices::poke(),
         Event::Quit { reason } => {
             log(&format!("engine asks to close: {reason}"));
             st.quitting.store(true, Ordering::SeqCst);
@@ -555,6 +556,8 @@ fn main() {
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                 win::layout(window.app_handle());
                 state::track(window);
+                // окно вошло в полный экран или вышло: Windows иначе обходится с уведомлениями
+                notices::nudge();
             }
             WindowEvent::Moved(_) => state::track(window),
             _ => {}

@@ -17,7 +17,9 @@ use tauri::{AppHandle, Manager, Window};
 use crate::paths::log;
 
 /// Сколько id показанных уведомлений держать (старые события не вернутся:
-/// id меняется вместе с событием — `update:<версия>` и т. п.).
+/// id меняется вместе с событием — `update:<версия>:<день>` и т. п.).
+/// «Показано» здесь — «Windows приняла»: видел ли баннер человек, знает только
+/// журнал (`notices.rs`, строки `dismissed` / `activated`).
 const NOTICES_KEPT: usize = 200;
 
 #[derive(Serialize, Deserialize, Default, Clone)]

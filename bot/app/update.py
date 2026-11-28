@@ -387,6 +387,28 @@ def _schedule(delay: float) -> None:
         _TIMER.start()
 
 
+# Кому сказать, что проверка закончилась и `STATE` свежий. Подписка функцией,
+# а не импортом: уведомления у часов (`core/notices`) сами импортируют этот
+# модуль, и обратный импорт замкнул бы круг.
+_AFTER_CHECK: list = []
+
+
+def after_check(fn) -> None:
+    """Звать `fn()` после каждой проверки — и удачной, и нет. Зовётся из
+    потока проверки (таймер, `check_async`, запрос «Verifică acum»), не из
+    цикла событий: подписчик сам переходит туда, куда ему надо."""
+    if fn not in _AFTER_CHECK:
+        _AFTER_CHECK.append(fn)
+
+
+def _checked() -> None:
+    for fn in list(_AFTER_CHECK):
+        try:
+            fn()
+        except Exception as e:  # noqa: BLE001 — подписчик проверку не роняет
+            log.warning("после проверки обновлений: %r", e)
+
+
 def _check() -> None:
     fake = os.environ.get("DENTART_FAKE_UPDATE_URL", "").strip()
     # ⛔ Тест-хук живёт только у исходников (17.10). В собранной программе его
@@ -399,6 +421,7 @@ def _check() -> None:
         STATE.update(latest="v9.9.9", setup_url=fake, setup_size=0, setup_digest="",
                      url=f"https://github.com/{REPO}/releases", checked=True, error="",
                      channel=channel(), draft=False, prerelease=False)
+        _checked()
         return
     try:
         ch = channel()
@@ -498,6 +521,7 @@ def _check() -> None:
         # заливается, 40 МБ) — перепроверяем через 5 минут, а не через 6 часов, иначе
         # клиника полдня видит «новая версия», которую нельзя поставить.
         _schedule(300 if asset_pending() else 6 * 3600)
+        _checked()
 
 
 def check_now() -> None:

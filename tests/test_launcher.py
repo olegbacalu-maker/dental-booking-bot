@@ -16,6 +16,7 @@ import codecs
 import ctypes
 import os
 import pathlib
+import re
 import sqlite3
 import sys
 import tempfile
@@ -562,6 +563,61 @@ def suite_sidecar(res: Result) -> None:
     except ValueError:
         raised = True
     res.ok("quit знает только update и restart", raised, "чужая причина ушла бы оболочке")
+
+    # notices (§ 2): «спроси /shell/notices сейчас» — слово без полей
+    res.check("notices без оболочки — False, движок молчит", sidecar.say_notices(), False)
+    keep = sidecar._LINK
+    out = io.StringIO()
+    try:
+        sidecar._LINK = sidecar.Link(out)
+        sent = sidecar.say_notices()
+    finally:
+        sidecar._LINK = keep
+    res.ok("notices с оболочкой — одна строка DP1, только версия и событие",
+           sent is True and out.getvalue() == 'DP1 {"v":1,"event":"notices"}\n', repr(out.getvalue()))
+    # Слово живёт в двух программах на двух языках. Разойдутся — ошибки не
+    # будет: оболочка пропустит незнакомое и останется на опросе раз в полчаса.
+    shell_src = BOT.parent / "shell" / "src"
+    engine_rs = (shell_src / "engine.rs").read_text(encoding="utf-8")
+    main_rs = (shell_src / "main.rs").read_text(encoding="utf-8")
+    known = set(re.findall(r'^\s*"([a-z]+)" => Event::', engine_rs, flags=re.M))
+    res.ok("слова оболочки нашлись в engine.rs", {"hello", "ready", "quit"} <= known, repr(sorted(known)))
+    doc = sidecar.__doc__ or ""
+    listed = set(re.findall(r"`([a-z]+)`", doc[doc.find("строки `DP1 <json>`"):doc.find("НИЧЕГО")]))
+    res.check("оболочка разбирает ровно те слова, что называет движок", sorted(known), sorted(listed))
+    res.ok("слово notices оболочка опознаёт и по нему будит опрос",
+           '"notices" => Event::Notices' in engine_rs and "Event::Notices => notices::poke()" in main_rs,
+           "движок говорил бы слово в пустоту")
+    res.ok("незнакомое слово оболочка пропускает (поэтому версия контракта прежняя)",
+           re.search(r"_ => return None,\s*\}\)\s*\}", engine_rs) is not None, "")
+    # Состояние Windows оболочка сообщает движку КОДАМИ (контракт § 4), слова —
+    # у движка. Код, которого движок не знает, он честно читает как «не знаем» —
+    # то есть разошедшиеся словари дали бы вечное «necunoscut» без ошибки.
+    from app.core import notices
+    notices_rs = (shell_src / "notices.rs").read_text(encoding="utf-8")
+    res.ok("оболочка шлёт состояние той же дверью, которую держит движок",
+           '"/shell/notices/state"' in notices_rs
+           and '@router.post("/shell/notices/state")' in
+           (BOT / "app" / "modules" / "settings" / "api.py").read_text(encoding="utf-8"), "")
+    pairs = set(re.findall(r'h\("([a-z_]+)", "([a-z_]*)"\)', notices_rs))
+    res.ok("пары «состояние, причина» оболочки нашлись", len(pairs) >= 8, repr(sorted(pairs)))
+    res.check("каждую пару оболочки движок знает (иначе — вечное «не знаем»)",
+              sorted(p for p in pairs if notices._pair(*p) != p), [])
+    want = {(s, w) for s, ws in notices.WHY.items() for w in ws} | {("on", ""), ("unknown", "")}
+    res.check("и каждую пару движка оболочка умеет назвать", sorted(want - pairs), [])
+    results = set(re.findall(r'"(banner|quiet|off|failed|lost)"', notices_rs))
+    res.check("исходы показа: слова оболочки = слова движка", sorted(results), sorted(notices.RESULTS))
+    res.ok("поле «напомнить» оболочка читает тем же именем, каким его пишет движок",
+           'it["again"]' in notices_rs and '"again": True' in
+           (BOT / "app" / "core" / "notices.py").read_text(encoding="utf-8"), "")
+    res.ok("команду «Параметры Windows» страницы оболочка знает",
+           '"notifications" => crate::notices::open_settings()' in (shell_src / "win.rs").read_text(encoding="utf-8")
+           and "'win/notifications'" in (BOT.parent / "frontend" / "src" / "features" / "settings"
+                                         / "SystemSettingsScreen.tsx").read_text(encoding="utf-8"), "")
+    main_py = (BOT / "app" / "main.py").read_text(encoding="utf-8")
+    watch, check = main_py.find("notices.watch_async()"), main_py.find("_watch_releases()")
+    res.ok("сторож набора заведён до первой проверки версии: её конец — первый повод для слова",
+           0 < watch < check, f"{watch} {check}")
     res.ok("режим решает только DENTART_SHELL=tauri",
            sidecar.active({"DENTART_SHELL": "tauri"}) and not sidecar.active({})
            and not sidecar.active({"DENTART_SHELL": "1"}), "")

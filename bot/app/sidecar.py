@@ -6,7 +6,7 @@
 
 Оболочка запускает движок с `DENTART_SHELL=tauri` и трубами на stdin/stdout:
 - движок → оболочка: строки `DP1 <json>` (`hello`, `stage`, `ready`, `busy`,
-  `warn`, `fatal`, `quit`) — и больше в эту трубу НИЧЕГО;
+  `warn`, `fatal`, `quit`, `notices`) — и больше в эту трубу НИЧЕГО;
 - оболочка → движок: строка `{"v":1,"cmd":"stop"}` или закрытый stdin —
   честно остановиться (это же и «оболочка исчезла»).
 
@@ -174,6 +174,15 @@ def request_quit(reason: str) -> bool:
         raise ValueError(f"quit: {reason!r}")
     link = _LINK
     return link.send("quit", reason=reason) if link is not None else False
+
+
+def say_notices() -> bool:
+    """Сказать оболочке, что набор уведомлений у часов пополнился (§ 2,
+    `notices`): она спросит `/shell/notices` сейчас, а не через свои полчаса.
+    Слово без полей: что показать, отвечает маршрут — с токеном и проверкой
+    пира, которых у трубы нет. Оболочки нет — False, и звавший молчит."""
+    link = _LINK
+    return link.send("notices") if link is not None else False
 
 
 def linked() -> bool:

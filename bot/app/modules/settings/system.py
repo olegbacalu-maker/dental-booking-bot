@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from ... import engine as eng
 from ... import update as upd
-from ...core import backup_loop, bitlocker
+from ...core import backup_loop, bitlocker, notices
 from ...core.auth import ADMIN_KEY, _pin_rec
 from ...core.layout import FEEDBACK_EMAIL, data_folder
 from . import autostart
@@ -163,4 +163,8 @@ def data() -> dict:
         # Запуск вместе с Windows (Tauri, Т8): ФАКТ из реестра учётки; None —
         # строки нет (не режим движка: серверный запуск, исходники)
         "autostart": autostart.state(),
+        # Что Windows сделает с уведомлением у часов и чем кончилась проверка
+        # кнопкой: знает оболочка и сообщает кодами, слова — в `core/notices`.
+        # None — оболочки нет, и строки нет.
+        "notices": notices.windows_row(),
     }

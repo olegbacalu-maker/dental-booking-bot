@@ -248,6 +248,8 @@ READONLY_ALLOW = (
     "/api/settings/crypt/prepare", "/api/settings/crypt/off",
     "/api/settings/system/check", "/api/settings/system/uninstall-sync",
     "/api/settings/lan", "/api/settings/lan/firewall", "/api/settings/autostart",
+    # проверка уведомлений Windows: о конце абонемента программа говорит и у часов
+    "/api/settings/notices/test",
     "/api/patients/{pid}/archive", "/api/patients/{pid}/erase",
     "/api/documents/{doc_id}/open",
     # отключить аккаунт Google клиника вправе всегда: это её доступ к её календарю

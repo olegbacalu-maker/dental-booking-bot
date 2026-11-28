@@ -216,6 +216,13 @@ def suite_system(res: Result) -> None:
                and "работает локально" in d["privacy"], d["privacy"][:80])
         # Бот удалён 03.11.2026: строки канала нет и поля в модели тоже
         res.ok("строки канала Telegram нет", "telegram" not in d, "поле telegram вернулось")
+        # Строка «Notificări Windows» — только под оболочкой: ключ в модели есть
+        # всегда (рядом с autostart), вне оболочки он пуст. Состояния и кнопку
+        # проверки держит test_notices.suite_windows.
+        res.ok("без оболочки строки уведомлений Windows нет: ключ есть и пуст",
+               "notices" in d and d["notices"] is None and d["autostart"] is None, repr(d.get("notices")))
+        res.check("и кнопки проверки нет — 404",
+                  c.post_json("/api/settings/notices/test", {}).status, 404)
 
         r = c.post_json("/api/settings/system/check", {})
         res.check("проверка обновлений — 200", r.status, 200)

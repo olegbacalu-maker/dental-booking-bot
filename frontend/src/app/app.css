@@ -117,6 +117,28 @@
   color: var(--red-t);
 }
 
+.dp-tone-green {
+  color: var(--green-t);
+}
+
+/* Строка «Notificări Windows» в «Stare sistem»: кнопки под состоянием, под
+   ними — ответ проверки. */
+.dp-notice-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.dp-notice-acts .dp-check-btn {
+  margin-left: 0;
+}
+
+.dp-notice-test {
+  margin-top: 8px;
+  font-size: var(--fs-s);
+}
+
 /* Кнопки страницы «Acces din rețea» (старая: инлайновые стили на формах). */
 .dp-fw-btn {
   margin: 0 0 12px;
