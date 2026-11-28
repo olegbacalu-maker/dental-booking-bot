@@ -18,6 +18,7 @@ from datetime import date, datetime
 
 from .. import db
 from .. import engine as eng
+from . import wa_text
 from .auth import request_user, schedule_scope
 from .layout import _age, status_view
 from .storage import _data_dir
@@ -210,6 +211,17 @@ def call_fields(r) -> dict:
             "call_at": at.astimezone(eng.TZ).strftime("%d.%m, %H:%M") if hasattr(at, "astimezone") else "",
             "callable": (r["status"] == "confirmed" and bool(r.get("patient_id"))
                          and st.date() >= datetime.now(eng.TZ).date())}
+
+
+def wa_message(r, lang) -> dict | None:
+    """Сообщение о визите для WhatsApp (`wa_text.message`) на языке фиши `lang`;
+    None — визиту кнопка не положена. Кому она положена — то же `callable`, что
+    у отметки звонка: «programată», с пациентом, сегодня или позже. Завершённому,
+    отменённому и прошедшему визиту напоминать не о чем."""
+    if not call_fields(r)["callable"]:
+        return None
+    return wa_text.message(lang, eng.CLINIC_NAME, (eng.CONFIG or {}).get("address"),
+                           eng.CLINIC_PHONE, r["starts_at"].astimezone(eng.TZ))
 
 
 def _visit_refusal(r) -> str:

@@ -898,6 +898,24 @@ MUTATIONS = [
     ("белый список SMS без врача", "app/core/sms_plan.py",
      ('PLACEHOLDERS = ("clinica", "ziua", "data", "ora", "telefon")',
       'PLACEHOLDERS = ("clinica", "ziua", "data", "ora", "telefon", "medic")')),
+    # Врач в тексте для WhatsApp — данные о здоровье мимо белого списка.
+    ("подстановки текста WhatsApp — белый список", "app/core/wa_text.py",
+     ('"ro": "Bună ziua! Vă așteptăm la {clinica} {ziua}, {data}, la ora {ora}."',
+      '"ro": "Bună ziua! {medic} vă așteaptă la {clinica} {ziua}, {data}, la ora {ora}."')),
+    # Услуга строкой рядом с адресом — тот же белый список, второй словарь.
+    ("подстановки текста WhatsApp — белый список", "app/core/wa_text.py",
+     ('"ro": "\\nAdresa: {adresa}"', '"ro": "\\nAdresa: {adresa}\\nProcedura: {serviciu}"')),
+    # ЯКОРЬ: словарь переименовали — правило перестало бы его читать.
+    ("подстановки текста WhatsApp — белый список", "app/core/wa_text.py",
+     ("\nTEXTS = {", "\nTEXTS_ = {")),
+    # Список расширили именем пациента — первое правило довольно, второе краснеет.
+    ("белый список WhatsApp без врача", "app/core/wa_text.py",
+     ('PLACEHOLDERS = ("clinica", "ziua", "data", "ora", "adresa", "telefon")',
+      'PLACEHOLDERS = ("clinica", "ziua", "data", "ora", "adresa", "telefon", "nume")')),
+    # Врач дописан строкой мимо словаря: сборке пришлось бы его принять.
+    ("сборка текста WhatsApp знает о визите только время", "app/core/wa_text.py",
+     ("def message(lang, clinic: str, address, phone: str, start: datetime) -> dict:",
+      "def message(lang, clinic: str, address, phone: str, start: datetime, doctor: str = \"\") -> dict:")),
     # Подсказка меню решает «мало SMS» сама, своим порогом — ровно то, что
     # было до 18.10 (дни расхода у меню, штуки у часов).
     ("«мало SMS» — одно правило", test_structure._LAY_BANNERS,

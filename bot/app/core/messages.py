@@ -749,6 +749,14 @@ MSG_BANNER = {
     "stock_tc_unit": ("err", "Materialele au unități diferite — înlocuirea ar schimba cantitățile"),
     "stock_tc_done": ("err", "Materialele acestei poziții sunt deja scoase din stoc"),
     "stock_tc_open": ("err", "Poziția nu este finalizată — materialele se confirmă după „Finalizează”"),
+    # Окно визита: следующий визит после завершённого и текст для WhatsApp
+    # (schedule/next_visit.py, core/wa_text.py)
+    "next_off": ("warn", "Medicul acestei vizite nu mai primește programări — pentru vizita următoare "
+                         "folosiți „Programare nouă” și alegeți alt medic."),
+    "next_closed": ("err", "Vizita următoare se propune doar după o vizită finalizată, cu pacient"),
+    "wa_no_address": ("warn", "Mesajul pleacă fără adresa clinicii — nu este completată. "
+                              "Directorul o adaugă în Setări › Clinica."),
+    "wa_closed": ("err", "Mesajul se copiază doar pentru o programare viitoare, cu pacient"),
 }
 
 

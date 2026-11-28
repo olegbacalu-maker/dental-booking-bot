@@ -3021,6 +3021,48 @@ def suite(res: Result) -> None:
     res.ok("белый список SMS без врача, услуги и имени", bool(allowed) and not hit,
            "PLACEHOLDERS легализует данные о здоровье: " + ", ".join(hit))
 
+    # ---- подстановки текста WhatsApp — белый список ----
+    # Сообщение стойка вставляет в WhatsApp, его читают с экрана блокировки и
+    # пересылают: в нём только клиника, день, час, адрес и телефон клиники.
+    # Словарь свой (`core/wa_text.py`: диакритика, адрес), список PLACEHOLDERS
+    # включающий — отсюда те же две проверки, что у SMS, и третья: сборка
+    # сообщения не принимает ничего о визите, кроме его времени, иначе врача
+    # дописали бы строкой мимо словаря.
+    bad, allowed, holes, found = [], set(), [], set()
+    wa_tree = by_path.get("app/core/wa_text.py")
+    wa_dicts = {"TEXTS", "ADDRESS_LINE", "PHONE_LINE"}
+    for n in _walk(wa_tree) if wa_tree else ():
+        if not isinstance(n, ast.Assign):
+            continue
+        names = {t.id for t in n.targets if isinstance(t, ast.Name)}
+        names |= {t.value.id for t in n.targets if isinstance(t, ast.Subscript)
+                  and isinstance(t.value, ast.Name)}
+        if "PLACEHOLDERS" in names:
+            allowed = _texts_of(n.value)
+        if names & wa_dicts:
+            found |= names & wa_dicts
+            holes += [(n.lineno, h) for text in _texts_of(n.value)
+                      for h in re.findall(r"\{([a-z_]+)\}", text)]
+    bad += [f"app/core/wa_text.py:{line} {{{h}}}" for line, h in holes if h not in allowed]
+    if not wa_tree:
+        bad.append("app/core/wa_text.py не найден")
+    if not allowed:
+        bad.append("core/wa_text.py: списка PLACEHOLDERS не найдено — якорь правила пропал")
+    if not {h for _l, h in holes} & allowed:
+        bad.append("в текстах WhatsApp нет ни одной подстановки — якорь правила пропал")
+    bad += [f"core/wa_text.py: словаря {name} не найдено — текст ушёл из-под правила"
+            for name in sorted(wa_dicts - found)]
+    res.ok("подстановки текста WhatsApp — белый список", not bad,
+           "в тексте для WhatsApp появились данные, которых в нём быть не может: " + "; ".join(bad))
+    hit = sorted(allowed & forbidden)
+    res.ok("белый список WhatsApp без врача, услуги и имени", bool(allowed) and not hit,
+           "PLACEHOLDERS текста WhatsApp легализует данные о здоровье: " + ", ".join(hit))
+    wa_args = {"lang", "clinic", "address", "phone", "start"}
+    build = [n for n in _walk(wa_tree) if isinstance(n, ast.FunctionDef) and n.name == "message"] if wa_tree else []
+    extra = sorted({a.arg for f in build for a in f.args.args + f.args.kwonlyargs} - wa_args)
+    res.ok("сборка текста WhatsApp знает о визите только время", bool(build) and not extra,
+           "wa_text.message не найдена или принимает лишнее о визите: " + ", ".join(extra))
+
     # ---- «мало SMS» — одно правило по штукам (Tauri, Т8, 18.10) ----
     # Олег 18.10: SMS мало — 30 у платного остатка, 10 в пробном; одно правило
     # для подсказки у пункта меню, баннера экрана SMS и уведомления у часов.
