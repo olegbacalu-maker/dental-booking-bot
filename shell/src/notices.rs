@@ -787,6 +787,11 @@ mod tests {
         assert_eq!(n[2].open, None);
         // «напомнить» — только настоящее true; без поля — как раньше
         assert_eq!([n[0].again, n[1].again, n[2].again], [true, false, false]);
+        // поле, которого оболочка не знает, разбору не мешает: так же оболочка
+        // старше поля `again` читает ответ нового движка
+        let known = parse(r#"{"v":1,"items":[{"id":"update:9","title":"t","body":"b","open":"/admin"}]}"#).unwrap();
+        let newer = parse(r#"{"v":1,"later":1,"items":[{"id":"update:9","title":"t","body":"b","open":"/admin","tomorrow":{"x":[1]}}]}"#).unwrap();
+        assert_eq!(known, newer);
         assert!(parse(r#"{"v":2,"items":[]}"#).is_none());
     }
 

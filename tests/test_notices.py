@@ -117,6 +117,33 @@ def suite_rules(res: Result) -> None:
         res.check("обновление новее, 09:59 — молчит", notices.update_item(at(9, 59)), None)
         upd.STATE.update(latest="v" + notices.eng.APP_VERSION)
         res.check("поставлено (версия не новее) — молчит и после 10:00", notices.update_item(at(12)), None)
+        # «Не показано баннером — напомнить» (поле `again`) — только поводы, которые
+        # движок пометил сам: версия и лицензия. Ответ пациента и остаток SMS видны в
+        # программе и без часов; пробное уведомление повторять незачем.
+        upd.STATE.update(latest="v9.9.9")
+        from app.core import plink_loop
+        keep_cant, keep_allowed = dict(plink_loop._cant), plink_loop.allowed
+        keep_test = dict(notices._test)
+        try:
+            plink_loop._cant["seq"], plink_loop.allowed = 7, (lambda: True)
+            cant = plink_loop.cant_item() or {}
+            notices.test_start(at(12))
+            probe = notices.test_item(at(12)) or {}
+            res.ok("поводы «Nu pot veni» и пробный нашлись (иначе проверять нечего)",
+                   cant.get("id") == "plink:no:7" and probe.get("id", "").startswith("test:"), repr((cant, probe)))
+            res.check("«напомнить» несёт версия; «Nu pot veni» и пробное — нет",
+                      ((notices.update_item(at(12)) or {}).get("again"), "again" in cant, "again" in probe),
+                      (True, False, False))
+            res.ok("пробное уведомление — текст-константа: ни клиники, ни версии, ни времени в словах",
+                   (probe.get("title"), probe.get("body")) == (notices.TEST_TITLE, notices.TEST_BODY)
+                   and not (notices.eng.CLINIC_NAME and notices.eng.CLINIC_NAME in notices.TEST_TITLE + notices.TEST_BODY),
+                   repr(probe))
+        finally:
+            plink_loop._cant.clear()
+            plink_loop._cant.update(keep_cant)
+            plink_loop.allowed = keep_allowed
+            notices._test.clear()
+            notices._test.update(keep_test)
     finally:
         upd.STATE.clear()
         upd.STATE.update(keep_state)
@@ -525,6 +552,7 @@ def suite_license(res: Result) -> None:
                 clock.set(until - timedelta(days=7))
                 it = _item(_notices(s), "license")
                 res.check("ровно 7 дней — порог 7", it.get("id"), f"license:{stamp}:7")
+                res.check("лицензия просит напомнить, если баннера не было", it.get("again"), True)
                 res.ok("текст: дата конца и куда идти, клик — Licența",
                        it.get("title") == "Abonamentul se termină" and day in it.get("body", "")
                        and "Setări › Licența" in it.get("body", "") and it.get("open") == "/admin/license",
@@ -600,6 +628,7 @@ def suite_sms(res: Result) -> None:
                        and it.get("open") == "/admin/settings/sms", repr((alert, it)))
                 first = it.get("id", "")
                 res.ok("id — порог и эпизод", first.startswith("sms:30:") and len(first) > len("sms:30:"), first)
+                res.ok("«мало SMS» напомнить не просит: его держит треугольник в меню", "again" not in it, repr(it))
                 res.check("повторный опрос — тот же id", _item(_notices(s), "sms").get("id"), first)
                 clock.set(t0 + timedelta(hours=1))
                 _balance(c, stand, 29)
