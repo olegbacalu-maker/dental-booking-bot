@@ -111,10 +111,19 @@
   nextvisit «Finalizat» в окне визита: окно остаётся, зелёная строка и блок следующего визита приходят
           вместе, а блок, получив ответ сервера, окно не подращивает (место занято, пока ответ в пути);
           «2 săptămâni» открывает окно записи с выбранной фишей — строка «откуда запись» над формой
-          стоит с первого кадра, окно и форма на одном месте;
+          стоит с первого кадра, окно и форма на одном месте; тот же визит, открытый из журнала
+          завершённым, — одна высота окна от открытия, без зелёной строки;
+  nextvisit-busy у пациента уже есть будущая запись: после «Finalizat» блок тихий и называет её;
+          «Încă o programare» раскрывает кнопки ВНИЗ — верх окна на месте;
   wa      чип «Copiază pentru WhatsApp»: стоит в ряду с первого кадра окна (выключенный, пока текст в
           пути) и включается, не двигая соседей; щелчок — «Copiat» и обратно через три секунды, ширина
-          чипа, места чипов ряда, место и высота окна одни на всех кадрах.
+          чипа, места чипов ряда, место и высота окна одни на всех кадрах;
+  wa-noaddr клиника без адреса: жёлтая строка «без адреса» приходит, а окно визита одной высоты и на
+          одном месте от открытия до конца;
+  notices-row «Setări › Stare sistem», строка «Notificări Windows» (сервер с токеном оболочки, состояние и
+          исход — дверью оболочки `POST /shell/notices/state`, как их шлёт окно программы):
+          «Trimite o notificare de test» → «Se așteaptă răspunsul Windows…» → исход (баннер, затем
+          «fără banner») — строки таблицы ниже не сдвигаются ни на одном кадре между ожиданием и исходом.
   picker  поле поиска услуги (ServicePicker) в форме плана фиши, в «Editează procedura»,
           в «Adaugă în plan · dintele 36» с одонтограммы и в строке шаблона плана:
           щелчок, ↓, набор (список меняет высоту), Esc, набор и Enter — поле и окно не
@@ -208,7 +217,9 @@
   nextvisit · у блока следующего визита снято место под ответ (`min-height`) → окно растёт, когда
             приходят кнопки;
   wa      · скрытые подписи чипа сняты из потока (`display:none`) → чип меняет ширину на «Copiat»,
-            сосед сдвигается.
+            сосед сдвигается;
+  notices-row · начало ответа проверки своей строкой (`.dp-notice-test b{display:block}`) → у исхода
+            объяснение уходит на следующую строку, строки ниже съезжают.
   picker  · у подсказки прайса в окне с зуба нет места → окно растёт при выборе;
           · список услуг в потоке окна → окно растёт с открытием списка;
           · список не в верхнем слое (движок без `showPopover`) → в окне Sticlă он
@@ -245,7 +256,7 @@ PORT = 9348
 SIZE = (1366, 768)
 LIVE_S = 12            # период опроса живого канала (services/live.ts › LIVE_MS)
 SCENARIOS = ("idle", "dialog", "status", "menu", "toast", "reduce", "leave", "close", "move", "stats", "print", "plan",
-             "tile", "event", "agenda", "focus", "tarife", "picker", "pimport", "patient", "answer", "nextvisit", "wa")
+             "tile", "event", "agenda", "focus", "tarife", "picker", "pimport", "patient", "answer", "nextvisit", "nextvisit-busy", "wa", "wa-noaddr", "notices-row")
 STYLE_SCENARIOS = ("dialog", "status", "menu", "toast", "close", "reduce")
 
 # Замеры в странице: кадры, изменения узлов, сеть, сдвиги раскладки, запуски
@@ -353,6 +364,12 @@ ANSWER_NAMES = ("Raspunsescu Vin", "Raspunsescu Refuz", "Raspunsescu Tarziu")
 # свои записи сценариев nextvisit и wa: имя и телефон фиши
 NEXT_OWN = ("Urmatorescu Vizita", "069775301")
 WA_OWN = ("Mesajescu Copie", "069775401")
+BUSY_OWN = ("Ocupatescu Viitor", "069775501")
+NOADDR_OWN = ("Faradresescu Mesaj", "069775601")
+# сценарий notices-row: сервер с токеном оболочки — строка «Notificări Windows» есть только при нём
+SHELL_TOKEN = "motioncheck" + "0" * 24
+SHELL_HDR = {"X-DentPilot-Shell": SHELL_TOKEN}
+NROW = "Array.from(document.querySelectorAll('table.set th')).find((x) => x.textContent.trim() === 'Notificări Windows')"
 # Шаблоны засева: с зубом и без, короткий и длиннее окна — высота окна от них не зависит.
 PLAN_TPLS = [
     {"name": "Proba canal", "note": "pentru molari", "rows": [
@@ -1968,6 +1985,69 @@ class Run:
                 f" ({sorted({tuple(s) for s in seen})[:3]})")
         self.esc()
         time.sleep(0.6)
+        # тот же визит из журнала, уже завершённый: блок приходит ответом после открытия окна
+        self.home()
+        d = self.tap(TILE.format(id=aid), 1.6, smp)
+        seen = [s for s in d["samples"] if s]
+        tail = seen[-1] if seen else [0, 0, True, 0, 0]
+        self.ok(bool(seen) and not any(s[2] for s in seen) and tail[3] == 2 and tail[4] == 4,
+                f"следующий визит: завершённый из журнала — блок с кнопками, без зелёной строки ({tail[2:]})")
+        self.ok(bool(seen) and len({(s[0], s[1]) for s in seen}) == 1,
+                f"следующий визит: завершённый из журнала — одна высота окна от открытия ({sorted({(s[0], s[1]) for s in seen})[:4]})")
+        self.esc()
+        time.sleep(0.6)
+
+    def pid_of(self, name: str) -> int:
+        r = self.client.get("/api/patients?q=" + name.split()[0].lower())
+        rows = json.loads(r.body).get("data", {}).get("rows", []) if r.status == 200 else []
+        pid = next((x["id"] for x in rows if x.get("name") == name), 0)
+        if not pid:
+            raise SystemExit(f"стенд: фиша «{name}» не найдена поиском ({r.status})")
+        return pid
+
+    def nextvisit_busy(self) -> None:
+        """У пациента есть будущая запись: блок после «Finalizat» тихий и называет её; «Încă o programare»
+        раскрывает кнопки вниз, верх окна не двигается. Записи свои (`BUSY_OWN`): сегодня и через несколько дней."""
+        aid = self.own_appt(BUSY_OWN, "nextvisit-busy")
+        pid = self.pid_of(BUSY_OWN[0])
+        dk = self.js(f"{TILE.format(id=aid)}.closest('.gcol').dataset.dk")
+        base = datetime.fromisoformat(self.day)
+        later = ""
+        for k in range(3, 15):
+            day = (base + timedelta(days=k)).date().isoformat()
+            for hh in ("10:00", "12:00", "14:00", "09:00", "16:00"):
+                r = self.client.post_json("/api/schedule/appointments", {
+                    "date": day, "time": hh, "doctor": dk, "service": "pain", "pid": pid})
+                if r.status == 200:
+                    later = day
+                    break
+            if later:
+                break
+        if not later:
+            raise SystemExit("стенд: будущая запись сценария nextvisit-busy не легла ни в один из 12 дней")
+        self.tap(TILE.format(id=aid), 0.9)
+        fin = "Array.from(document.querySelectorAll('dialog[open] button')).find((b) => b.textContent.trim() === 'Finalizat')"
+        if not self.js(f"!!({fin})"):
+            raise SystemExit("стенд: в окне своей записи нет кнопки «Finalizat» — сценарий nextvisit-busy не прогнан")
+        self.tap(fin, 2.2)
+        more = "Array.from(document.querySelectorAll('dialog[open] button')).find((b) => b.textContent.includes('Încă o programare'))"
+        quiet = self.js("(() => { const n = document.querySelector('dialog[open] .dp-card-nx');"
+                        " return !!n && n.classList.contains('plain') && !!n.querySelector('.dp-card-nx-has')"
+                        " && !n.querySelector('.dp-card-wk'); })()")
+        self.ok(quiet and self.js(f"!!({more})"),
+                "следующий визит, есть запись: блок тихий, называет будущую запись, кнопок недель нет, есть «Încă o programare»")
+        smp = ("() => { const d = document.querySelector('dialog[open]'); if (!d) return null;"
+               " const b = d.getBoundingClientRect(); return [Math.round(b.top), d.offsetHeight,"
+               " d.querySelectorAll('.dp-card-wk').length]; }")
+        d = self.tap(more, 0.9, smp, scroll=False)
+        seen = [s for s in d["samples"] if s]
+        tops = sorted({s[0] for s in seen})
+        self.ok(bool(seen) and seen[-1][2] == 4, f"следующий визит, есть запись: «Încă o programare» раскрыло четыре кнопки ({seen[-1][2] if seen else 0})")
+        self.ok(len(tops) == 1,
+                f"следующий визит, есть запись: кнопки раскрылись вниз — верх окна на месте (верх {tops[:4]},"
+                f" высота {sorted({s[1] for s in seen})[:4]})")
+        self.esc()
+        time.sleep(0.6)
 
     def wa(self) -> None:
         """Чип «Copiază pentru WhatsApp»: с первого кадра окна в ряду, «Copiat» и обратно — ни чип, ни соседи,
@@ -2010,6 +2090,82 @@ class Run:
                 f" (видов {len({(s[0], s[1], s[2]) for s in seen})})")
         self.esc()
         time.sleep(0.6)
+
+    def wa_noaddr(self) -> None:
+        """Клиника без адреса: жёлтая строка «без адреса» приходит с текстом, окно визита одной высоты и на одном
+        месте от открытия до конца. Адрес снимается путём клиники (Setări › Clinica) и возвращается."""
+        r = self.client.get("/api/settings/clinic")
+        cfg = json.loads(r.body)["data"]
+        keep = {k: cfg[k] for k in ("name", "phone", "address", "legal_name", "idno")}
+        r = self.client.post_json("/api/settings/clinic", {**keep, "address": {"ro": "", "ru": ""}})
+        if r.msg != "ok_set":
+            raise SystemExit(f"стенд: адрес клиники не снят ({r.status} {r.msg}) — сценарий wa-noaddr не прогнан")
+        try:
+            aid = self.own_appt(NOADDR_OWN, "wa-noaddr")
+            smp = ("() => { const d = document.querySelector('dialog[open]'); if (!d) return null;"
+                   " return [d.offsetTop, d.offsetHeight, !!d.querySelector('.dp-card-warn')]; }")
+            d = self.tap(TILE.format(id=aid), 1.8, smp)
+            seen = [s for s in d["samples"] if s]
+            self.ok(bool(seen) and seen[-1][2], "WhatsApp без адреса: жёлтая строка «без адреса» пришла")
+            self.ok(bool(seen) and len({(s[0], s[1]) for s in seen}) == 1,
+                    "WhatsApp без адреса: окно одной высоты и на одном месте от открытия до конца"
+                    f" ({sorted({(s[0], s[1]) for s in seen})[:4]})")
+            self.esc()
+            time.sleep(0.6)
+        finally:
+            self.client.post_json("/api/settings/clinic", keep)
+
+    def notices_row(self) -> None:
+        """Stare sistem: «Trimite o notificare de test» → «Se așteaptă…» → исход — строки ниже на месте.
+        Состояние и исход шлёт стенд дверью оболочки (токен — `SHELL_TOKEN` сервера), как окно программы."""
+        door = Client(self.url)
+        body = {"v": 1, "state": "on", "why": "", "centre": True, "shown": []}
+        if door.post_json("/shell/notices/state", body, headers=SHELL_HDR).status != 200:
+            raise SystemExit("стенд: дверь оболочки не приняла состояние — сценарий notices-row не прогнан")
+        self.page.go("/admin/settings/system")
+        for _ in range(40):
+            if self.js(f"!!({NROW})"):
+                break
+            time.sleep(0.2)
+        if not self.js(f"!!({NROW})"):
+            raise SystemExit("стенд: на «Stare sistem» нет строки «Notificări Windows» — сценарий notices-row не прогнан")
+        time.sleep(0.6)
+        smp = ("() => { const th = " + NROW + "; if (!th) return null; const tr = th.parentElement; const below = [];"
+               " for (let n = tr.nextElementSibling; n; n = n.nextElementSibling) below.push(n.offsetTop);"
+               " const st = tr.querySelector('.dp-notice-test');"
+               " return [tr.offsetHeight, JSON.stringify(below), st ? st.textContent.trim() : '']; }")
+        btn = ("Array.from(document.querySelectorAll('button.dp-check-btn'))"
+               ".find((b) => b.textContent.includes('Trimite o notificare de test'))")
+        for result, why, word in (("banner", "", "Windows a afișat"), ("quiet", "fullscreen", "fără banner")):
+            for _ in range(30):
+                if self.js(f"(() => {{ const b = {btn}; return !!b && !b.disabled; }})()"):
+                    break
+                time.sleep(0.2)
+            d = self.tap(btn, 1.2, smp)
+            wait = [s for s in d["samples"] if s]
+            items = json.loads(door.get("/shell/notices", headers=SHELL_HDR).body)["items"]
+            tid = next((i["id"] for i in items if i["id"].startswith("test:")), "")
+            if not tid or not wait or not wait[-1][2].startswith("Se așteaptă"):
+                raise SystemExit(f"стенд: проверка не встала в ожидание ({tid!r}, {wait[-1][2][:40] if wait else ''})"
+                                 " — сценарий notices-row не прогнан")
+            self.js(f"__mc.sample = {smp}; __mc.reset(); 1")
+            door.post_json("/shell/notices/state", {**body, "state": "quiet" if why else "on", "why": why,
+                                                     "shown": [{"id": tid, "result": result, "why": why}]},
+                           headers=SHELL_HDR)
+            for _ in range(40):
+                self.cdp.drain(0.25)
+                if self.js(f"(() => {{ const th = {NROW}; const s = th && th.parentElement.querySelector('.dp-notice-test');"
+                           f" return !!s && s.textContent.includes({json.dumps(word)}); }})()"):
+                    break
+            self.cdp.drain(0.8)
+            done = [s for s in self.take()["samples"] if s]
+            frames = wait[-1:] + done
+            said = done[-1][2] if done else ""
+            self.ok(word in said, f"строка уведомлений: исход «{result}» назван словами («{said[:60]}»)")
+            self.ok(len({(s[0], s[1]) for s in frames}) == 1,
+                    f"строка уведомлений: «Se așteaptă…» → «{result}» — строки ниже на месте"
+                    f" (высота строки {sorted({s[0] for s in frames})})")
+        door.post_json("/shell/notices/state", body, headers=SHELL_HDR)
 
     def patient(self) -> None:
         """Выбор фиши в окнах записи: «Recenți», поиск, ↓, Esc, Enter, «Alt pacient», совпавший
@@ -2072,7 +2228,7 @@ class Run:
     def scenario(self, name: str, polls: int) -> None:
         print(f"[{self.label}] {name}")
         self.home()
-        self.idle(polls) if name == "idle" else getattr(self, name)()
+        self.idle(polls) if name == "idle" else getattr(self, name.replace("-", "_"))()
 
 
 def seed_start(now: datetime, day: list[int] | None, hours: int) -> int:
@@ -2315,6 +2471,7 @@ PAIRS = [
     ("nextvisit", "блок следующего визита без места под ответ", {"css": ".dp-react-root .dp-card-nx{min-height:0 !important}"}),
     ("wa", "скрытые подписи чипа сняты из потока",
      {"css": ".dp-react-root .dp-card-wa > span[aria-hidden=\"true\"]{display:none !important}"}),
+    ("notices-row", "начало ответа проверки своей строкой", {"css": ".dp-notice-test b{display:block !important}"}),
 ]
 
 
@@ -2322,7 +2479,8 @@ def run_tree(cdp: CDP, bot: pathlib.Path | None, label: str, names, polls: int, 
     """js — скрипт, который ломает КЛИЕНТ на каждой новой странице этого прогона (пара
     без копии дерева); снимается по выходе — сессия CDP одна на все прогоны."""
     answer = "answer" in names
-    s1 = Server(keep_dir=True, **({"bot": bot} if bot else {}), **({"env": dict(KEY_ENV)} if answer else {}))
+    env = {**(dict(KEY_ENV) if answer else {}), **({"DENTART_SHELL_TOKEN": SHELL_TOKEN} if "notices-row" in names else {})}
+    s1 = Server(keep_dir=True, **({"bot": bot} if bot else {}), **({"env": env} if env else {}))
     if answer:
         seed_link(s1)
     hook = None
