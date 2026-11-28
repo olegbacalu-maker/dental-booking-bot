@@ -369,6 +369,25 @@ struct Track {
     at: Instant,
 }
 
+/// Что делать с поводом «напомнить» после исхода показа.
+#[derive(Debug, PartialEq)]
+enum Next {
+    /// считать показанным
+    Seen,
+    /// напомнить позже
+    Later,
+}
+
+/// Напоминается только то, о чём Windows сказала ясно: уведомление снято без
+/// баннера или не показано из-за сбоя. Молчание Windows («lost») — не повод:
+/// на машине, где события не приходят вовсе, повод повторялся бы каждый час.
+fn after_outcome(result: &str) -> Next {
+    match result {
+        "quiet" | "failed" => Next::Later,
+        _ => Next::Seen,
+    }
+}
+
 /// Напоминать ли повод сейчас: не раньше срока и не пока Windows молчит.
 fn again_blocked(list: &[(String, Instant)], id: &str, now: Instant, silent: bool) -> bool {
     list.iter().any(|(i, until)| i == id && (silent || now < *until))
@@ -384,15 +403,15 @@ fn remember(out: Outcome) {
     nudge();
 }
 
-/// Исход показа известен (главный поток): движку — исход; повод «напомнить»
-/// считается показанным, только когда баннер повисел.
+/// Исход показа известен (главный поток): движку — исход; повод «напомнить»,
+/// снятый Windows без баннера, показанным не считается.
 fn settle(app: &AppHandle, t: &Track, result: &'static str) {
     remember(Outcome { id: t.id.clone(), result, why: if result == "quiet" { t.why } else { "" } });
     if !t.again {
         return;
     }
     let Ok(mut again) = AGAIN.lock() else { return };
-    if result == "banner" {
+    if after_outcome(result) == Next::Seen {
         again.retain(|(id, _)| *id != t.id);
         let st = shell(app);
         st.store.mark_notice(&t.id);
@@ -883,6 +902,17 @@ mod tests {
         assert!(!again_blocked(&list, "update:9:d1", now + Duration::from_secs(3601), false));
         // чужой id отсрочка не держит
         assert!(!again_blocked(&list, "license:x:7", now, true));
+    }
+
+    #[test]
+    fn only_a_clear_miss_is_repeated() {
+        // баннер повисел, нажали — показано
+        assert_eq!(after_outcome("banner"), Next::Seen);
+        // Windows сняла без баннера или не смогла показать — напомнить
+        assert_eq!(after_outcome("quiet"), Next::Later);
+        assert_eq!(after_outcome("failed"), Next::Later);
+        // Windows молчит: не знаем — и не повторяем каждый час
+        assert_eq!(after_outcome("lost"), Next::Seen);
     }
 
     #[test]
