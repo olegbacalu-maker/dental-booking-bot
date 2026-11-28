@@ -23,6 +23,7 @@ from . import update as upd
 from .core import dbkey, demo, orders, pdf
 from .core import license as lic
 from .core import backup_loop
+from .core import notices
 from .core import plink_loop
 from .core import sms_loop as sms
 from .core.auth import current_user, host_allowed, request_user, set_request_user
@@ -300,6 +301,9 @@ async def startup() -> None:
     await _backfill_ids()
     if paths.is_frozen():
         _sweep_watch_copy()
+    # Уведомления у часов: сторож набора говорит оболочке «спроси сейчас». Раньше
+    # проверки версии ниже — её конец и есть первый повод; без оболочки — no-op.
+    notices.watch_async()
     # Демо (core/demo.py) живёт в контейнере без GitHub и без реестра: ни
     # сверки версии, ни запроса релизов — обновление не его дело.
     if not demo.on():

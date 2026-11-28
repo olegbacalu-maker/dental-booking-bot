@@ -8,6 +8,8 @@
     событие надо показать снова (версия, срок и порог, эпизод «мало SMS»);
   - обновление напоминает раз в сутки: день клиники в `id`, до 10:00 — ни
     слова, после установки (версия не новее) — тоже;
+  - слово оболочке `DP1 notices`: один раз на новый `id`, без оболочки —
+    молчание; конец проверки версии будит сторожа набора сразу;
   - пороги на границах: лицензия 8/7 дней и 1 день, SMS 31/30 и 11/10;
   - «мало SMS» — ОДНО правило: подсказка меню, баннер экрана SMS и
     уведомление говорят одно и то же одними словами;
@@ -23,7 +25,7 @@ import types
 from datetime import datetime, timedelta, timezone
 
 from harness import (BOT, Client, Clock, Result, Server, TZ, _rmtree_settled,
-                     shell_model)
+                     clinic_now, shell_model)
 import test_license_renew as lr
 import test_sms as ts
 
@@ -188,6 +190,147 @@ def suite_route(res: Result) -> None:
     with Server() as s:
         res.check("без токена запуска (сервер, браузер) — 404 и с заголовком",
                   Client(s.url).get("/shell/notices", headers=HDR).status, 404)
+
+
+# ---------- слово оболочке ----------
+
+
+def _said(out) -> list[dict]:
+    return [json.loads(ln[4:]) for ln in out.getvalue().splitlines()]
+
+
+def suite_word(res: Result) -> None:
+    """Слово `DP1 notices` (контракт § 2): уходит, когда в наборе появился
+    новый `id`, и только тогда; без оболочки движок молчит; конец проверки
+    версии будит сторожа сразу, не дожидаясь его минуты."""
+    import asyncio
+    import io
+    import os
+    import threading
+
+    from app import sidecar
+
+    word = [{"v": 1, "event": "notices"}]
+    fake = {"item": None}
+    keep = {"link": sidecar._LINK, "state": dict(upd.STATE), "told": notices._told,
+            "hooks": list(upd._AFTER_CHECK), "sms_item": notices.sms_item,
+            "watch": (notices._task, notices._loop, notices._wake),
+            "from_server": upd._from_server, "schedule": upd._schedule, "channel": upd.channel,
+            "env": os.environ.get("DENTART_FAKE_UPDATE_URL")}
+    t0 = datetime(2026, 11, 10, 9, 59, tzinfo=TZ)
+    try:
+        notices.sms_item = lambda: fake["item"]
+        with Clock(t0) as clock:
+            upd.STATE.update(latest="v9.9.9", setup_url="http://127.0.0.1:9/DentPilot-Setup-9.9.9.zip")
+            clock.set(t0.replace(hour=10, minute=0))
+            sidecar._LINK, notices._told = None, frozenset()
+            res.ok("в 10:00 в наборе есть обновление (иначе проверять нечего)",
+                   _ids(notices.items(clinic_now()), "update") == ["update:9.9.9:20261110"],
+                   repr(notices.items(clinic_now())))
+            res.check("без оболочки (сервер, прогон): набор пополнился — молчит и не падает",
+                      notices.announce(clinic_now()), False)
+
+            out = io.StringIO()
+            sidecar._LINK, notices._told = sidecar.Link(out), frozenset()
+            clock.set(t0)
+            res.ok("09:59, набор пуст — молчит", notices.announce(clinic_now()) is False and _said(out) == [],
+                   out.getvalue())
+            clock.set(t0.replace(hour=10, minute=0))
+            res.ok("10:00, появилось обновление — слово ушло",
+                   notices.announce(clinic_now()) is True and _said(out) == word, out.getvalue())
+            res.ok("слово без полей: содержание отдаёт только маршрут под токеном",
+                   out.getvalue() == 'DP1 {"v":1,"event":"notices"}\n', repr(out.getvalue()))
+            res.ok("следующий проход, набор тот же — молчит: слово ушло один раз",
+                   notices.announce(clinic_now()) is False and _said(out) == word, out.getvalue())
+            clock.set(t0.replace(hour=23, minute=50))
+            res.ok("в 23:50 того же дня — молчит", notices.announce(clinic_now()) is False and len(_said(out)) == 1,
+                   out.getvalue())
+            clock.set(t0 + timedelta(days=1))
+            res.ok("назавтра в 09:59 id пропал — не повод для слова",
+                   notices.announce(clinic_now()) is False and len(_said(out)) == 1, out.getvalue())
+            fake["item"] = {"id": "sms:30:e1", "title": "SMS", "body": "", "open": "/admin/settings/sms"}
+            clock.set(t0 + timedelta(days=1, minutes=1))
+            res.ok("назавтра в 10:00 новый id, и заодно «мало SMS»: два повода — одно слово",
+                   notices.announce(clinic_now()) is True and _said(out) == word * 2, out.getvalue())
+            upd.STATE.update(latest="v" + notices.eng.APP_VERSION)
+            fake["item"] = None
+            res.ok("обновили и пополнили (набор опустел) — молчит",
+                   notices.announce(clinic_now()) is False and len(_said(out)) == 2, out.getvalue())
+
+        # Сторож в цикле событий: тик и крючок проверки версии из чужого потока.
+        async def wait_words(out, n: int, budget: float = 3.0) -> int:
+            for _ in range(int(budget / 0.02)):
+                if len(_said(out)) >= n:
+                    break
+                await asyncio.sleep(0.02)
+            return len(_said(out))
+
+        async def stop_watch() -> None:
+            task = notices._task
+            if task is not None:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+            notices._task = None
+
+        async def run() -> None:
+            sidecar._LINK, notices._told, notices._task = None, frozenset(), None
+            before = list(upd._AFTER_CHECK)
+            notices.watch_async(every=0.05)
+            res.ok("без оболочки сторож не заводится и на проверку версии не подписан",
+                   notices._task is None and upd._AFTER_CHECK == before, repr(upd._AFTER_CHECK))
+
+            out = io.StringIO()
+            sidecar._LINK, notices._told = sidecar.Link(out), frozenset()
+            fake["item"] = None
+            notices.watch_async(every=0.05)
+            await asyncio.sleep(0.3)
+            res.check("сторож идёт, набор пуст — за шесть проходов ни слова", _said(out), [])
+            fake["item"] = {"id": "sms:30:e2", "title": "SMS", "body": "", "open": "/admin/settings/sms"}
+            res.check("появился id — слово приносит ближайший проход", await wait_words(out, 1), 1)
+            await asyncio.sleep(0.3)
+            res.check("ещё шесть проходов с тем же набором — слово одно", len(_said(out)), 1)
+            await stop_watch()
+
+            # тик далеко (час): слово может прийти только по крючку проверки версии
+            out = io.StringIO()
+            sidecar._LINK, notices._told = sidecar.Link(out), frozenset()
+            fake["item"] = None
+            notices.watch_async(every=3600)
+            await asyncio.sleep(0.1)
+            res.ok("сторож подписан на конец проверки версии", notices.poke in upd._AFTER_CHECK,
+                   repr(upd._AFTER_CHECK))
+            fake["item"] = {"id": "sms:30:e3", "title": "SMS", "body": "", "open": "/admin/settings/sms"}
+            os.environ["DENTART_FAKE_UPDATE_URL"] = "http://127.0.0.1:9/DentPilot-Setup-9.9.9.zip"
+            threading.Thread(target=upd._check, daemon=True).start()
+            res.check("проверка версии закончилась (подставная) — слово сразу, без ожидания тика",
+                      await wait_words(out, 1), 1)
+            os.environ.pop("DENTART_FAKE_UPDATE_URL", None)
+            upd._from_server = lambda ch: {"tag": "v" + notices.eng.APP_VERSION, "url": "", "prerelease": False,
+                                           "setup_url": "", "setup_size": 0, "setup_digest": ""}
+            upd._schedule = lambda delay: None
+            upd.channel = lambda: "stable"
+            fake["item"] = {"id": "sms:30:e4", "title": "SMS", "body": "", "open": "/admin/settings/sms"}
+            threading.Thread(target=upd._check, daemon=True).start()
+            res.check("проверка версии закончилась (ответил сервер) — слово сразу",
+                      await wait_words(out, 2), 2)
+            threading.Thread(target=upd._check, daemon=True).start()
+            await asyncio.sleep(0.3)
+            res.check("ещё одна проверка, набор тот же — молчит", len(_said(out)), 2)
+            await stop_watch()
+
+        asyncio.run(run())
+        res.ok("крючок после остановки цикла программу не роняет", notices.poke() is None, "")
+    finally:
+        sidecar._LINK, notices._told, notices.sms_item = keep["link"], keep["told"], keep["sms_item"]
+        notices._task, notices._loop, notices._wake = keep["watch"]
+        upd._AFTER_CHECK[:] = keep["hooks"]
+        upd._from_server, upd._schedule, upd.channel = keep["from_server"], keep["schedule"], keep["channel"]
+        upd.STATE.clear()
+        upd.STATE.update(keep["state"])
+        if keep["env"] is None:
+            os.environ.pop("DENTART_FAKE_UPDATE_URL", None)
+        else:
+            os.environ["DENTART_FAKE_UPDATE_URL"] = keep["env"]
 
 
 # ---------- лицензия ----------

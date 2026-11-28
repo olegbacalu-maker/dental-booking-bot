@@ -23,7 +23,9 @@ SMS» (после пополнения). Обновление — `update:<ве�
 """
 from __future__ import annotations
 
+import asyncio
 import hmac
+import logging
 import os
 from datetime import datetime, timedelta
 
@@ -34,6 +36,8 @@ from . import license as lic
 from . import plink_loop
 from . import sms_loop
 from .auth import client_is_local
+
+log = logging.getLogger("notices")
 
 V = 1                                     # версия контракта (`v` ответа)
 LICENSE_DAYS = (7, 1)                     # за сколько дней до конца (Олег 18.10)
@@ -118,10 +122,77 @@ def sms_item() -> dict | None:
             "open": OPEN_SMS}
 
 
-def items() -> dict:
-    """Ответ `GET /shell/notices`."""
-    found = (update_item(), license_item(), sms_item(), plink_loop.cant_item())
+def items(now: datetime | None = None) -> dict:
+    """Ответ `GET /shell/notices`. `now` — для прогона, как у `update_item`."""
+    found = (update_item(now), license_item(), sms_item(), plink_loop.cant_item())
     return {"v": V, "items": [it for it in found if it is not None]}
+
+
+# ---------- слово оболочке ----------
+# Оболочка спрашивает сама раз в полчаса, и первый её опрос приходит раньше,
+# чем движок сходил за версией: без слова уведомление о версии опаздывало бы на
+# полчаса после каждого запуска. Сторож сравнивает набор `id` и говорит слово
+# `notices` (контракт § 2), когда в наборе появился новый.
+
+WATCH_EVERY_S = 60.0                      # набор меняют и часы: 10:00, порог лицензии
+
+_told: frozenset = frozenset()            # набор `id`, о котором оболочка уже слышала
+_task: asyncio.Task | None = None
+_loop: asyncio.AbstractEventLoop | None = None
+_wake: asyncio.Event | None = None
+
+
+def announce(now: datetime | None = None) -> bool:
+    """Сказать оболочке слово, если в наборе есть `id`, которого не было при
+    прошлом вызове. True — слово ушло. Пропавший `id` (обновили, пополнили) —
+    не повод: показывать по нему нечего. Набор запоминается и без оболочки —
+    серверный запуск просто молчит."""
+    global _told
+    ids = frozenset(it["id"] for it in items(now)["items"])
+    fresh = ids - _told
+    _told = ids
+    return bool(fresh) and sidecar.say_notices()
+
+
+async def _watch(every: float) -> None:
+    while True:
+        # снять флаг и посчитать набор — без `await` между ними: крючок проверки
+        # версии, пришедший позже, останется взведённым до следующего круга
+        _wake.clear()
+        try:
+            announce()
+        except Exception as e:  # noqa: BLE001 — сторож уведомлений программу не роняет
+            log.warning("уведомления у часов: набор не посчитан: %r", e)
+        try:
+            await asyncio.wait_for(_wake.wait(), every)
+        except asyncio.TimeoutError:
+            pass
+
+
+def poke() -> None:
+    """Пересчитать набор сейчас, не дожидаясь минуты. Зовётся из ЛЮБОГО потока:
+    проверка версии живёт в своём (`update.after_check`), а состояние поводов
+    читается только в цикле событий — там же, где его читает маршрут."""
+    loop, wake = _loop, _wake
+    if loop is None or wake is None:
+        return
+    try:
+        loop.call_soon_threadsafe(wake.set)
+    except RuntimeError:
+        pass                              # цикл уже закрыт: программа останавливается
+
+
+def watch_async(every: float = WATCH_EVERY_S) -> None:
+    """Из хука старта main.py, ДО первой проверки версии: её конец — первый
+    повод для слова. Без оболочки (сервер, прогон, демо) сторожа нет: слово
+    сказать некому."""
+    global _task, _loop, _wake
+    if _task is not None or not sidecar.linked():
+        return
+    _loop = asyncio.get_running_loop()
+    _wake = asyncio.Event()
+    upd.after_check(poke)
+    _task = _loop.create_task(_watch(every))
 
 
 # ---------- кто спрашивает ----------
