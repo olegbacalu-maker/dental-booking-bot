@@ -8,7 +8,7 @@ import { day, svcLabel, type ServiceOption, type StatusAction, type VisitCardVie
 import { CALL_WORDS, type CallResult } from './desk'
 import type { Room } from './move'
 import { DurField, durOk, durRule, type DurRule } from './DurPick'
-import { copyText, next, type NextAsk, type NextBooked, type NextModel, type WaText } from './next'
+import { copyText, next, type NextAsk, type NextBooked, type NextModel, type WaHint, type WaText } from './next'
 
 /* Карточка визита по клику (C25.5b): что это за визит, комментарий стойки и
    кнопки исхода.
@@ -106,7 +106,7 @@ export function splitActions(actions: StatusAction[]): {
 interface Props {
   open: boolean
   id: number
-  card: VisitCardView
+  card: VisitCardView & WaHint
   actions: StatusAction[]
   /** Плашка над карточкой: непусто — запись исчезла, действовать не над чем
    *  (надгробие, C26.5.3-b). Кнопок в этом случае не приходит вовсе. */
@@ -405,7 +405,9 @@ export function CardDialog({ open, id, card, actions, note = '', back, busy,
       </button>
     </div>
   )
-  const [waLead, ...waRest] = (waText && waText.warn ? waText.warn.text : '').split(' — ')
+  /* строка «без адреса» — из карточки, с первого кадра; с чипом она и уходит */
+  const waWarn = waAsk && waText !== false ? card.wa_warn ?? '' : ''
+  const [waLead, ...waRest] = waWarn.split(' — ')
 
   return (
     <dialog ref={ref} onClose={onClose}>
@@ -542,7 +544,7 @@ export function CardDialog({ open, id, card, actions, note = '', back, busy,
             ) : null}
           </div>
         ) : null}
-        {waAsk && waText && waText.warn ? (
+        {waWarn ? (
           <div className="dp-card-warn" role="note">
             <Icon name="excl" />
             <span><b>{waLead}</b>{waRest.length ? ` — ${waRest.join(' — ')}` : ''}</span>

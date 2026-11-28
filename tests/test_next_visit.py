@@ -246,6 +246,18 @@ def _wa(c: Client, aid: int):
     return c.get(f"/api/schedule/appointments/{aid}/wa")
 
 
+def _warns(c: Client, day: str, aid: int) -> list:
+    """Строка «без адреса» у записи там, откуда окно визита берёт её при открытии: карточка дня,
+    блок канвы дня и блок канвы живого канала панели. None — ключа нет."""
+    data = _j(c.get(f"/api/schedule/day?date={day}"))["data"]
+    live = _j(c.get(f"/api/schedule/live?screen=panel&date={day}"))["data"]
+
+    def block(canvas):
+        return next(b for col in canvas["columns"] for b in col["blocks"] if b["id"] == aid)
+    return [data["cards"][str(aid)].get("wa_warn"), block(data["canvas"]).get("wa_warn"),
+            block(live["canvas"]).get("wa_warn")]
+
+
 def _clinic(c: Client, **over) -> str:
     body = {"name": "Clinica Test", "phone": "+373 60 000 000",
             "address": {"ro": "str. Test 1, Cahul", "ru": "ул. Тест 1, Кахул"}, **over}
@@ -287,7 +299,9 @@ def suite_wa(res: Result) -> None:
         d = _j(r)["data"]
         res.check("будущая запись с пациентом: текст готов, румынский", (r.status, d["lang"]), (200, "ro"))
         res.check("RO: клиника без удвоения слова, день недели, дата словом, час, адрес, телефон", d["text"], RO)
-        res.check("адрес заполнен — предупреждения нет", d["warn"], None)
+        res.ok("в ответе о тексте предупреждения нет: его несёт карточка визита", "warn" not in d, str(sorted(d)))
+        res.check("адрес заполнен — у записи ключа `wa_warn` нет ни в карточке, ни в блоках канвы",
+                  _warns(boss, "2026-12-03", aid), [None, None, None])
         res.ok("в тексте нет ни врача, ни услуги, ни имени пациента",
                not any(w in d["text"] for w in ("Dr.", "Activ", "Consulta", "Petru", "Lungu")), d["text"])
 
@@ -298,16 +312,29 @@ def suite_wa(res: Result) -> None:
         res.check("русский адрес стёрт", _clinic(boss, address={"ro": "str. Test 1, Cahul", "ru": ""}), "ok_set")
         d = _j(_wa(boss, aid))["data"]
         res.ok("RU без русского адреса — румынский адрес, предупреждения нет",
-               "\nАдрес: str. Test 1, Cahul\n" in d["text"] and d["warn"] is None, d["text"])
+               "\nАдрес: str. Test 1, Cahul\n" in d["text"]
+               and _warns(boss, "2026-12-03", aid) == [None, None, None], d["text"])
+        _sql(s, "UPDATE patients SET lang = 'ro' WHERE id = ?", pid)
+        res.check("румынский адрес стёрт, русский есть", _clinic(boss, address={"ro": "", "ru": "ул. Тест 1, Кахул"}),
+                  "ok_set")
+        d = _j(_wa(boss, aid))["data"]
+        res.ok("RO без румынского адреса — русский адрес, предупреждения нет: «адреса нет» не зависит от языка",
+               "\nAdresa: ул. Тест 1, Кахул\n" in d["text"]
+               and _warns(boss, "2026-12-03", aid) == [None, None, None], d["text"])
+        _sql(s, "UPDATE patients SET lang = 'ru' WHERE id = ?", pid)
 
         res.check("оба адреса стёрты", _clinic(boss, address={"ro": "", "ru": ""}), "ok_set")
         d = _j(_wa(boss, aid))["data"]
         res.check("без адреса: строки «Адрес» нет, телефон остаётся",
                   d["text"], "Здравствуйте! Clinica Test ждёт вас в четверг, 3 декабря, в 14:30.\n"
                              "Телефон: +373 60 000 000")
-        res.check("без адреса: предупреждение экрану — жёлтое, словами",
-                  (d["warn"]["code"], d["warn"]["tone"], d["warn"]["text"].startswith("Mesajul pleacă fără adresa")),
-                  ("wa_no_address", "warn", True))
+        warns = _warns(boss, "2026-12-03", aid)
+        res.ok("без адреса: слово предупреждения — уже в карточке визита и в блоках канвы (дня и панели), "
+               "окно знает его в момент открытия",
+               len(set(warns)) == 1 and str(warns[0]).startswith("Mesajul pleacă fără adresa clinicii"), str(warns))
+        tag = boss.get("/api/schedule/live?screen=panel&date=2026-12-03").header("X-DP-Hash")
+        res.check("живой канал с предупреждением неподвижен: второй опрос — 204",
+                  boss.get("/api/schedule/live?screen=panel&date=2026-12-03", {"X-DP-Hash": tag}).status, 204)
         _sql(s, "UPDATE patients SET lang = 'ro' WHERE id = ?", pid)
         res.check("клиника без слова в названии", _clinic(boss, name="Zâmbet Dent"), "ok_set")
         d = _j(_wa(boss, aid))["data"]
@@ -325,7 +352,11 @@ def suite_wa(res: Result) -> None:
 
         now_v = _visit(boss, today, "18:00", pid)
         res.check("запись сегодня позже — текст есть", _wa(boss, now_v).status, 200)
+        res.check("клиника снова без адреса", _clinic(boss, name="Zâmbet Dent", address={"ro": "", "ru": ""}), "ok_set")
+        res.ok("у записи с кнопкой предупреждение есть", bool(_warns(boss, today, now_v)[0]))
         _status(boss, now_v, "waiting")
+        res.check("пациент пришёл — кнопки нет, и предупреждения у записи нет: высоту окна оно не занимает",
+                  _warns(boss, today, now_v), [None, None, None])
         r = _wa(boss, now_v)
         res.check("пациент уже пришёл — кнопки нет: `wa_closed` словами",
                   (r.status, _j(r)["code"], bool(_j(r)["text"])), (409, "wa_closed", True))

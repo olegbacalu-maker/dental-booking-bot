@@ -59,8 +59,13 @@ export interface NextAsk {
 export interface WaText {
   text: string
   lang: string
-  /** у клиники нет адреса: сообщение уйдёт без него */
-  warn: Word | null
+}
+
+/** «Сообщение уйдёт без адреса клиники» — слово сервера В КАРТОЧКЕ визита (`visits.call_fields`), а не в
+ *  ответе о тексте: окно знает его в момент открытия и рисует строку с первого кадра. Придя кадром
+ *  позже, строка подращивала окно под рукой. Ключа нет — адрес есть или кнопки у записи нет. */
+export interface WaHint {
+  wa_warn?: string
 }
 
 const sig = (signal?: AbortSignal) => (signal ? { signal } : {})

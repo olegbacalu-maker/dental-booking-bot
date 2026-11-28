@@ -1782,7 +1782,7 @@ describe('окно визита: остаётся после «Finalizat», сл
     services: [{ id: 'consult', label: 'Consultație', dur: 60 }], durations: [30, 60], dur_step: 5, dur_max: 240,
     step: 5, doctor: 'd2', time: '', birth_max: TODAY,
   }
-  const WA = { text: 'Bună ziua! Vă așteptăm la Clinica Test sâmbătă, 19 septembrie, la ora 09:00.', lang: 'ro', warn: null }
+  const WA = { text: 'Bună ziua! Vă așteptăm la Clinica Test sâmbătă, 19 septembrie, la ora 09:00.', lang: 'ro' }
   const inCard = (word: string) => Array.from(document.querySelectorAll('dialog button'))
     .find((b) => b.textContent?.trim().startsWith(word)) as HTMLButtonElement
 

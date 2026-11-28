@@ -52,9 +52,16 @@ def day_long(lang: str, start: datetime) -> str:
 
 
 def address_of(address, lang: str) -> str:
-    """Адрес клиники на языке сообщения; пустой русский заменяется румынским."""
+    """Адрес клиники на языке сообщения; пустой заменяется адресом на другом
+    языке. Поэтому «адреса нет» не зависит от языка пациента: окно визита
+    узнаёт об этом из карточки, где языка фиши нет (`has_address`)."""
     a = address if isinstance(address, dict) else {}
-    return " ".join(str(a.get(lang) or a.get("ro") or "").split())
+    return " ".join(str(a.get(lang) or a.get("ro") or a.get("ru") or "").split())
+
+
+def has_address(address) -> bool:
+    """Заполнен ли у клиники адрес хоть на одном языке."""
+    return bool(address_of(address, "ro"))
 
 
 def message(lang, clinic: str, address, phone: str, start: datetime) -> dict:

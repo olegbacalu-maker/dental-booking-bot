@@ -1792,7 +1792,7 @@ describe('окно визита: остаётся после «Finalizat», сл
     note: [{ t: 'Următoarea vizită, peste o săptămână după cea din 23.09.2026. ', b: false },
       { t: 'miercuri, 30 septembrie', b: true }, { t: ' — primul loc liber la Dr. Activ Doi: ', b: false },
       { t: '10:00', b: true }, { t: '.', b: false }] }
-  const WA = { text: 'Bună ziua! Vă așteptăm la Clinica Test miercuri, 23 septembrie, la ora 09:00.', lang: 'ro', warn: null }
+  const WA = { text: 'Bună ziua! Vă așteptăm la Clinica Test miercuri, 23 septembrie, la ora 09:00.', lang: 'ro' }
   const quiet = <T,>(data: T): ApiResult<T> => ({ data, code: '', text: '', tone: 'ok' })
   const net = () => get.mockImplementation((url: string) => {
     if (url.includes('/next/place')) return Promise.resolve(quiet(PLACE))

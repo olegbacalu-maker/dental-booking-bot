@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../types/api'
 import { CardDialog } from './CardDialog'
 import type { DayForm, StatusAction, VisitCardView } from './day'
-import { copyText, type NextAsk, type NextBooked, type NextModel, type NextPlace, type WaText } from './next'
+import { copyText, type NextAsk, type NextBooked, type NextModel, type NextPlace, type WaHint, type WaText } from './next'
 import { NextVisit } from './NextVisit'
 
 /* Окно визита: блок следующего визита у завершённой записи и чип «Copiază
@@ -41,7 +41,7 @@ const PLACE: NextPlace = {
 }
 const WA: WaText = {
   text: 'Bună ziua! Vă așteptăm la Clinica Zâmbet Dent joi, 10 decembrie, la ora 14:30.\nAdresa: str. Ștefan cel Mare 12\nTelefon: +373 79 123 456',
-  lang: 'ro', warn: null,
+  lang: 'ro',
 }
 
 const reply = <T,>(data: T) => ({ data, code: '', text: '', tone: 'ok' as const })
@@ -58,7 +58,9 @@ function net(map: Record<string, unknown>) {
 }
 const asked = (tail: string) => get.mock.calls.filter(([p]) => String(p).endsWith(tail)).length
 
-function card(over: Partial<VisitCardView> = {}): VisitCardView {
+type Card = VisitCardView & WaHint
+
+function card(over: Partial<Card> = {}): Card {
   return {
     time: '14:00', name: 'Ana Popescu', service: 'Consultație', doctor: 'Dr. Elena Rusu',
     phone: '069112233', age: 34, comment: '', status: 'done', pid: 7, rec: false,
@@ -80,7 +82,7 @@ interface Opts {
   busy?: boolean
 }
 
-function node(c: VisitCardView, o: Opts = {}) {
+function node(c: Card, o: Opts = {}) {
   return (
     <CardDialog open id={1} card={c} actions={o.actions ?? [REOPEN]} note={o.note ?? ''}
       back="/admin/all" busy={o.busy ?? false} onClose={onClose} onComment={yes}
@@ -88,7 +90,7 @@ function node(c: VisitCardView, o: Opts = {}) {
       {...(o.next === false ? {} : { onNext, onJournal })} />
   )
 }
-const show = (c: VisitCardView, o: Opts = {}) => render(node(c, o))
+const show = (c: Card, o: Opts = {}) => render(node(c, o))
 
 const q = (sel: string) => document.querySelector(sel)
 const texts = (sel: string) => Array.from(document.querySelectorAll(sel)).map((b) => b.textContent?.trim())
@@ -305,15 +307,39 @@ describe('окно визита: «Copiază pentru WhatsApp»', () => {
     expect(q('dialog .dp-card-wa-txt')?.getAttribute('role')).toBe('alert')
   })
 
-  it('у клиники нет адреса: жёлтая строка сервера видна до нажатия, чип работает', async () => {
-    net({ '/wa': { ...WA, warn: { code: 'wa_no_address', tone: 'warn',
-      text: 'Mesajul pleacă fără adresa clinicii — nu este completată. Directorul o adaugă în Setări › Clinica.' } } })
-    show(live(), { actions: LIVE, wa: true })
-    await waitFor(() => expect(q('dialog .dp-card-warn')).not.toBeNull())
+  const NO_ADDR = 'Mesajul pleacă fără adresa clinicii — nu este completată. Directorul o adaugă în Setări › Clinica.'
+
+  it('⭐ у клиники нет адреса: жёлтая строка — из карточки визита, с ПЕРВОГО кадра, раньше текста; окно не подрастает', async () => {
+    show({ ...live(), wa_warn: NO_ADDR }, { actions: LIVE, wa: true })
+    /* текст ещё в пути (чип выключен), а строка уже стоит целиком */
+    expect(chip()?.disabled).toBe(true)
     expect(q('dialog .dp-card-warn b')?.textContent).toBe('Mesajul pleacă fără adresa clinicii')
-    expect(q('dialog .dp-card-warn')?.textContent)
-      .toBe('Mesajul pleacă fără adresa clinicii — nu este completată. Directorul o adaugă în Setări › Clinica.')
-    expect(chip()?.disabled).toBe(false)
+    expect(q('dialog .dp-card-warn')?.textContent).toBe(NO_ADDR)
+    const before = q('dialog .dlg-form')?.children.length
+    await waitFor(() => expect(chip()?.disabled).toBe(false))
+    /* пришёл текст — ни одного нового узла в окне: состав тот же, что на первом кадре */
+    expect(q('dialog .dlg-form')?.children.length).toBe(before)
+    expect(q('dialog .dp-card-warn')?.textContent).toBe(NO_ADDR)
+  })
+
+  it('строки нет: адрес есть (ключа в карточке нет) — и после ответа о тексте она не появляется', async () => {
+    show(live(), { actions: LIVE, wa: true })
+    expect(q('dialog .dp-card-warn')).toBeNull()
+    await waitFor(() => expect(chip()?.disabled).toBe(false))
+    expect(q('dialog .dp-card-warn')).toBeNull()
+  })
+
+  it('строки нет без чипа: экран не дал кнопку, надгробие, текст не пришёл — даже если ключ в карточке есть', async () => {
+    show({ ...live(), wa_warn: NO_ADDR }, { actions: LIVE })
+    expect(q('dialog .dp-card-warn')).toBeNull()
+    cleanup()
+    show({ ...live(), wa_warn: NO_ADDR }, { wa: true, note: 'Programarea nu mai există — reîmprospătați pagina' })
+    expect(q('dialog .dp-card-warn')).toBeNull()
+    cleanup()
+    net({})
+    show({ ...live(), wa_warn: NO_ADDR }, { actions: LIVE, wa: true })
+    await waitFor(() => expect(chip()).toBeNull())
+    expect(q('dialog .dp-card-warn')).toBeNull()
   })
 
   it('чипа нет: сервер снял `callable` (завершён, отменён, прошёл), без пациента, экран не дал, надгробие', async () => {

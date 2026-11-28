@@ -584,7 +584,8 @@ async def api_wa(request: Request, appt_id: int):
     """Текст напоминания для WhatsApp: {text, lang, warn}. Окно визита
     спрашивает его при открытии, чтобы по щелчку копировать готовую строку:
     запись в буфер после ожидания сети браузер может не пустить.
-    `warn` — у клиники не заполнен адрес, сообщение уйдёт без него.
+    Что у клиники нет адреса, окно знает раньше, из карточки визита
+    (`call_fields` › `wa_warn`): слово, пришедшее отсюда, двигало бы окно.
     """
     if (deny := api_guard(request)) is not None:
         return deny
@@ -597,8 +598,7 @@ async def api_wa(request: Request, appt_id: int):
     msg = wa_message(cur, p["lang"] if p else "")
     if msg is None:
         return msg_json(False, "wa_closed", status=409)
-    return msg_json(True, data={"text": msg["text"], "lang": msg["lang"],
-                                "warn": msg_view("wa_no_address") if msg["no_address"] else None})
+    return msg_json(True, data={"text": msg["text"], "lang": msg["lang"]})
 
 
 @router.get("/api/chair")

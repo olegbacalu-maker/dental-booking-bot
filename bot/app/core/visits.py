@@ -20,7 +20,7 @@ from .. import db
 from .. import engine as eng
 from . import wa_text
 from .auth import request_user, schedule_scope
-from .layout import _age, status_view
+from .layout import _age, msg_text, status_view
 from .storage import _data_dir
 
 
@@ -203,14 +203,23 @@ def call_fields(r) -> dict:
     call = r.get("call_result") or ""
     via = (r.get("call_via") or "") if call else ""
     at = r.get("call_at") if via else None
-    return {"call": call,
-            # Premium: отметку поставил пациент ссылкой из SMS — канал и когда нажал
-            # («pacientul a apăsat „Vin” în link · дд.мм, чч:мм»). Только из
-            # сохранённого: ни одного «сейчас», живое тело неподвижно
-            "call_via": via,
-            "call_at": at.astimezone(eng.TZ).strftime("%d.%m, %H:%M") if hasattr(at, "astimezone") else "",
-            "callable": (r["status"] == "confirmed" and bool(r.get("patient_id"))
-                         and st.date() >= datetime.now(eng.TZ).date())}
+    can = (r["status"] == "confirmed" and bool(r.get("patient_id"))
+           and st.date() >= datetime.now(eng.TZ).date())
+    out = {"call": call,
+           # Premium: отметку поставил пациент ссылкой из SMS — канал и когда нажал
+           # («pacientul a apăsat „Vin” în link · дд.мм, чч:мм»). Только из
+           # сохранённого: ни одного «сейчас», живое тело неподвижно
+           "call_via": via,
+           "call_at": at.astimezone(eng.TZ).strftime("%d.%m, %H:%M") if hasattr(at, "astimezone") else "",
+           "callable": can}
+    # «Сообщение для WhatsApp уйдёт без адреса» окно визита обязано знать В МОМЕНТ
+    # открытия: придя вместе с текстом, кадром позже, строка подращивала окно под
+    # рукой. Слово едет здесь, а не признаком: высота строки тогда известна сразу
+    # при любой ширине окна. Только у записи с кнопкой и только у клиники без
+    # адреса — остальным ключа нет вовсе; от профиля клиники, не от «сейчас».
+    if can and not wa_text.has_address((eng.CONFIG or {}).get("address")):
+        out["wa_warn"] = msg_text("wa_no_address")
+    return out
 
 
 def wa_message(r, lang) -> dict | None:
