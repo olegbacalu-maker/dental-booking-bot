@@ -669,7 +669,7 @@ export const settings = {
   /** «Pornește odată cu Windows»: ответ — свежая модель, галочка из реестра. */
   autostart: (on: boolean): Promise<ApiResult<SystemData>> =>
     api.post<SystemData>('/settings/autostart', { on }),
-  /** Пробное уведомление у часов. ⚠️ Ответ — модель с «ещё ждём», а не исход:
+  /** Пробное уведомление у часов. Ответ — модель с «ещё ждём», а не исход:
       был ли баннер, Windows говорит через несколько секунд. */
   noticesTest: (): Promise<ApiResult<SystemData>> =>
     api.post<SystemData>('/settings/notices/test', {}),

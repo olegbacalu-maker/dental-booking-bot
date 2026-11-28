@@ -122,7 +122,7 @@ export function SystemSettingsScreen({ navigate = defaultNavigate, pollMs = 1500
     return () => { ctl.abort(); window.clearTimeout(timer) }
   }, [watch, pollMs, replace])
 
-  /* ⭐ «Баннер показан» честно только по событию Windows, а оно приходит через
+  /* «Баннер показан» честно только по событию Windows, а оно приходит через
      секунды после нажатия: ответ кнопки несёт «ещё ждём», и экран перечитывает
      состояние, пока сервер не назовёт исход. */
   const noticePending = state.status === 'ready' && !!state.data.notices?.test?.pending
