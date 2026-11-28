@@ -299,6 +299,22 @@ const block = () => document.querySelector('.gd') as HTMLElement | null
 const withG = (g: GdocView | null) => ok({ ...CARD, google: g })
 const buttons = () => [...(block()?.querySelectorAll('button') ?? [])].map((b) => b.textContent?.trim())
 
+/* Интервал опроса и слушатель «focus» ставит один ПАССИВНЫЙ эффект: текст ожидания уже в DOM, а эффект
+   под нагрузкой ещё в планировщике — событие раньше него никто не слышит, а сдвинутые раньше него часы
+   интервал не застанут. Ждём сам слушатель, а не время, и без таймеров: при поддельном setInterval опрос
+   RTL waitFor стоит, а vi.waitFor на каждой попытке сам двигает поддельные часы. */
+function focusListened(): Promise<void> {
+  const add = window.addEventListener
+  let heard: () => void = () => {}
+  const once = new Promise<void>((r) => { heard = r })
+  const spy = vi.spyOn(window, 'addEventListener').mockImplementation(
+    function (this: Window, ...a: Parameters<Window['addEventListener']>) {
+      if (a[0] === 'focus') heard()
+      add.apply(this, a)
+    })
+  return once.finally(() => spy.mockRestore())
+}
+
 describe('DoctorCardScreen › Google', () => {
   it('блока нет, если сервер его не прислал', async () => {
     get.mockResolvedValueOnce(withG(null))
@@ -331,9 +347,11 @@ describe('DoctorCardScreen › Google', () => {
     /* поддельный только интервал и до монтажа: экран заводит его при первой отрисовке, а ожидание
        проверок (setTimeout) остаётся настоящим */
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const listening = focusListened()
     try {
       open('d2')
       await screen.findByText('Așteptăm răspunsul Google…')
+      await listening
       expect(get).toHaveBeenCalledTimes(1)
       vi.advanceTimersByTime(2999)
       expect(get).toHaveBeenCalledTimes(1)
@@ -355,8 +373,10 @@ describe('DoctorCardScreen › Google', () => {
     let late: (v: unknown) => void = () => {}
     get.mockReturnValueOnce(new Promise((r) => { late = r }))
     post.mockResolvedValueOnce(ok({ view: OFF }, 'gd_cancel', 'Conectarea a fost oprită'))
+    const listening = focusListened()
     open('d2')
     await screen.findByText('Așteptăm răspunsul Google…')
+    await listening
     fireEvent.focus(window)
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2))
     fireEvent.click(screen.getByRole('button', { name: 'Renunță' }))
