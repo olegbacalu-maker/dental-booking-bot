@@ -388,6 +388,9 @@ export function CardDialog({ open, id, card, actions, note = '', back, busy,
   }
   const nxModel = nextAsk ? nx?.m : null
   const nxOff = nxBusy || busy
+  /* Фирменная заливка блока — приглашение записать сразу после «Finalizat». У пациента
+     с будущей записью звать не к чему: блок тихий, пока не попросили «Încă o programare». */
+  const nxLoud = justDone && !(nxModel?.booked && !nxMore)
   const weekButtons = (m: NextModel) => (
     <div className="dp-card-wks">
       {m.targets.map((t) => (
@@ -600,7 +603,7 @@ export function CardDialog({ open, id, card, actions, note = '', back, busy,
         {/* Место под блок занято, пока ответ в пути: блок приходит кадром позже окна
             и иначе подращивал бы его под рукой. */}
         {nextAsk && nx?.m !== null ? (
-          <div className={`dp-card-nx${justDone ? '' : ' plain'}`} aria-busy={nxModel ? undefined : true}>
+          <div className={`dp-card-nx${nxLoud ? '' : ' plain'}`} aria-busy={nxModel ? undefined : true}>
             {nxModel?.booked ? (
               <>
                 <div className="dp-card-nx-has">

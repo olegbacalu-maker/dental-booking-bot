@@ -190,6 +190,18 @@ describe('окно визита: следующий визит (блок у за
     expect(btn('Încă o programare')).toBeUndefined()
   })
 
+  it('только что завершили, а запись у пациента уже есть: блок тихий; «Încă o programare» возвращает приглашение', async () => {
+    net({ '/next': { ...MODEL, booked: BOOKED } })
+    const { rerender } = show(card({ status: 'confirmed' }), { actions: LIVE })
+    await act(async () => { fireEvent.click(btn('Finalizat')!) })
+    rerender(node(card(), { actions: [REOPEN] }))
+    await waitFor(() => expect(q('dialog .dp-card-nx-has')).not.toBeNull())
+    expect(q('dialog .dp-card-done')).not.toBeNull()
+    expect(block()?.classList.contains('plain')).toBe(true)
+    fireEvent.click(btn('Încă o programare')!)
+    expect(block()?.classList.contains('plain')).toBe(false)
+  })
+
   it('будущая запись не из журнала вошедшего (врач, чужая): названа, но открыть её негде', async () => {
     net({ '/next': { ...MODEL, booked: { ...BOOKED, mine: false } } })
     show(card())
