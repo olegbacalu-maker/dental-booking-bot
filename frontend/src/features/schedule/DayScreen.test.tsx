@@ -575,7 +575,10 @@ describe('окно записи «Programare nouă»', () => {
     fireEvent.submit(addForm() as HTMLFormElement)
     await waitFor(() => expect(addForm()).toBeNull())
     expect(document.querySelector('table.list')?.textContent).toContain('Vasile Lupu')
-    expect(get).toHaveBeenCalledTimes(1)
+    /* считаем GET дня: набор имени открывает список «Pacienți», и его поиск по картотеке
+       (`/patients?q=`, через 150 мс) под нагрузкой уходит раньше, чем закроется окно, — это не
+       перечитывание дня */
+    expect(get.mock.calls.filter(([url]) => String(url).startsWith('/schedule/day'))).toHaveLength(1)
   })
 
   /* ⛔ Правило — только про ЯКОРЬ. Тот же адрес без окна («Zi» на том же дне)
