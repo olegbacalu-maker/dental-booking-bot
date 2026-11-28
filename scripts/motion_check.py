@@ -106,6 +106,15 @@
           «Nu pot veni» — плашка висит, слово на блоке, «De confirmat» — этот визит наверху и раздел
           цветом предупреждения; щелчок по плашке — окно визита проявляется, высота окна с жёлтой
           полосой не меняется по кадрам; без движения — плашка и галочка встают без анимации.
+  Окно визита после «Finalizat» и текст для WhatsApp (28.11.2026; у каждого сценария своя запись
+  «programată» со своим именем на свободном часе сетки — общий засев съеден соседями):
+  nextvisit «Finalizat» в окне визита: окно остаётся, зелёная строка и блок следующего визита приходят
+          вместе, а блок, получив ответ сервера, окно не подращивает (место занято, пока ответ в пути);
+          «2 săptămâni» открывает окно записи с выбранной фишей — строка «откуда запись» над формой
+          стоит с первого кадра, окно и форма на одном месте;
+  wa      чип «Copiază pentru WhatsApp»: стоит в ряду с первого кадра окна (выключенный, пока текст в
+          пути) и включается, не двигая соседей; щелчок — «Copiat» и обратно через три секунды, ширина
+          чипа, места чипов ряда, место и высота окна одни на всех кадрах.
   picker  поле поиска услуги (ServicePicker) в форме плана фиши, в «Editează procedura»,
           в «Adaugă în plan · dintele 36» с одонтограммы и в строке шаблона плана:
           щелчок, ↓, набор (список меняет высоту), Esc, набор и Enter — поле и окно не
@@ -196,6 +205,10 @@
           · переход полосы без охраны reduced-motion → движение без движения.
   answer  · `.gappt.vin .gvin{animation:none !important}` → галочка «Vin» без движения;
           · плашка ответа без затухания (`.dp-ans-w{transition:none !important}`) → «Vin» уходит рывком.
+  nextvisit · у блока следующего визита снято место под ответ (`min-height`) → окно растёт, когда
+            приходят кнопки;
+  wa      · скрытые подписи чипа сняты из потока (`display:none`) → чип меняет ширину на «Copiat»,
+            сосед сдвигается.
   picker  · у подсказки прайса в окне с зуба нет места → окно растёт при выборе;
           · список услуг в потоке окна → окно растёт с открытием списка;
           · список не в верхнем слое (движок без `showPopover`) → в окне Sticlă он
@@ -232,7 +245,7 @@ PORT = 9348
 SIZE = (1366, 768)
 LIVE_S = 12            # период опроса живого канала (services/live.ts › LIVE_MS)
 SCENARIOS = ("idle", "dialog", "status", "menu", "toast", "reduce", "leave", "close", "move", "stats", "print", "plan",
-             "tile", "event", "agenda", "focus", "tarife", "picker", "pimport", "patient", "answer")
+             "tile", "event", "agenda", "focus", "tarife", "picker", "pimport", "patient", "answer", "nextvisit", "wa")
 STYLE_SCENARIOS = ("dialog", "status", "menu", "toast", "close", "reduce")
 
 # Замеры в странице: кадры, изменения узлов, сеть, сдвиги раскладки, запуски
@@ -337,6 +350,9 @@ BY_TEXT = "Array.from(document.querySelectorAll('{sel}')).find((b) => b.textCont
 PICK_NAMES = ("Alegerescu Fisa 1", "Alegerescu Fisa 2", "Alegerescu Fisa 3")
 PICK_PHONE = "069775101"            # телефон первой из PICK_NAMES
 ANSWER_NAMES = ("Raspunsescu Vin", "Raspunsescu Refuz", "Raspunsescu Tarziu")
+# свои записи сценариев nextvisit и wa: имя и телефон фиши
+NEXT_OWN = ("Urmatorescu Vizita", "069775301")
+WA_OWN = ("Mesajescu Copie", "069775401")
 # Шаблоны засева: с зубом и без, короткий и длиннее окна — высота окна от них не зависит.
 PLAN_TPLS = [
     {"name": "Proba canal", "note": "pentru molari", "rows": [
@@ -1881,6 +1897,120 @@ class Run:
             finally:
                 self.client.post_json("/api/settings/theme", {"style": was or "clar", **theme})
 
+    def own_appt(self, own: tuple[str, str], what: str) -> str:
+        """Своя запись «programată» сценария `what` (имя и телефон — `own`) на целиком свободный час сетки,
+        не ближе двух часов от «сейчас», как у `answer_seed`; возвращает её номер — по имени в `title` блока.
+        Общий засев к очереди сценария съеден соседями (статусы, уход, закрытие), и что от него осталось,
+        зависит от их порядка и числа."""
+        name, phone = own
+        t = datetime.now(TZ)
+        t = t.hour + t.minute / 60
+        cells = json.loads(self.js(
+            "JSON.stringify(Array.from(document.querySelectorAll('.gcol[data-dk] .gcell[data-free=\"all\"]:not([disabled])'))"
+            ".map((c) => [c.closest('.gcol').dataset.dk, Number(c.dataset.h)]))"))
+        cells = [(dk, h) for dk, h in cells if abs(h - t) >= 2]
+        if not cells:
+            raise SystemExit(f"стенд: на сетке нет свободного часа не ближе двух от «сейчас» — сценарий {what} не прогнан")
+        dk, h = cells[0]
+        r = self.client.post_json("/api/schedule/appointments", {
+            "date": self.day, "time": f"{h:02d}:00", "doctor": dk, "service": "pain", "name": name, "phone": phone})
+        if r.status != 200:
+            raise SystemExit(f"засев {what} не удался ({h:02d}:00 {dk}): {r.status} {r.body[:120]}")
+        self.home()
+        found = json.loads(self.js("JSON.stringify(Array.from(document.querySelectorAll('.gappt[data-st=\"confirmed\"]'))"
+                                   ".map((a) => [a.dataset.appt, a.title || '']))"))
+        aid = next((a for a, title in found if name in title), "")
+        if not aid:
+            raise SystemExit(f"стенд: своя запись сценария {what} («{name}») не «programată» на экране — сценарий не прогнан")
+        return aid
+
+    def nextvisit(self) -> None:
+        """«Finalizat» в окне визита: окно остаётся, блок следующего визита его не подращивает; «2 săptămâni»
+        открывает окно записи со строкой «откуда запись» на месте с первого кадра. Запись своя (`NEXT_OWN`)."""
+        aid = self.own_appt(NEXT_OWN, "nextvisit")
+        self.tap(TILE.format(id=aid), 0.9)
+        fin = "Array.from(document.querySelectorAll('dialog[open] button')).find((b) => b.textContent.trim() === 'Finalizat')"
+        if not self.js(f"!!({fin})"):
+            raise SystemExit("стенд: в окне своей записи нет кнопки «Finalizat» — сценарий nextvisit не прогнан")
+        smp = ("() => { const d = document.querySelector('dialog[open]'); if (!d) return null;"
+               " const nx = d.querySelector('.dp-card-nx');"
+               " return [d.offsetTop, d.offsetHeight, !!d.querySelector('.dp-card-done'),"
+               " nx ? (nx.getAttribute('aria-busy') ? 1 : 2) : 0, d.querySelectorAll('.dp-card-wk').length]; }")
+        d = self.tap(fin, 2.2, smp)
+        seen = [s for s in d["samples"] if s]
+        after = [s for s in seen if s[2] or s[3]]
+        last = seen[-1] if seen else [0, 0, False, 0, 0]
+        self.ok(bool(after) and last[2] and last[3] == 2 and last[4] == 4,
+                f"следующий визит: после «Finalizat» окно осталось — зелёная строка, блок и четыре кнопки ({last[2:]})")
+        self.ok(bool(after) and all(s[2] and s[3] for s in after),
+                "следующий визит: зелёная строка и место блока приходят одним кадром"
+                f" (кадров с одним без другого: {sum(1 for s in after if not (s[2] and s[3]))})")
+        places = sorted({(s[0], s[1]) for s in after})
+        self.ok(len(places) == 1,
+                f"следующий визит: блок, получив ответ, окно не двигает и не подращивает ({places[:4]};"
+                f" кадров «ответ в пути» {sum(1 for s in after if s[3] == 1)})")
+        wk = "Array.from(document.querySelectorAll('dialog[open] .dp-card-wk')).find((b) => b.textContent.includes('2 săptămâni'))"
+        add = ("() => { const d = document.querySelector('dialog.dp-adddlg[open]'); if (!d) return null;"
+               " const n = d.querySelector('.dp-addnote'); const f = d.querySelector('form');"
+               " return [d.offsetTop, d.offsetHeight, n ? n.offsetTop : null, n ? n.offsetHeight : null,"
+               " f ? f.offsetTop : null]; }")
+        d = self.tap(wk, 2.5, add)
+        seen = [s for s in d["samples"] if s]
+        chip = self.js("(() => { const c = document.querySelector('dialog.dp-adddlg[open] .dp-pick-chip');"
+                       " return c ? c.getAttribute('aria-label') || '' : ''; })()")
+        head = self.js("(() => { const h = document.querySelector('dialog.dp-adddlg[open] .dlg-head span');"
+                       " return h ? h.textContent.trim() : ''; })()")
+        self.ok(bool(seen) and head == "Următoarea programare" and chip.startswith(NEXT_OWN[0])
+                and self.js("document.querySelectorAll('dialog[open]').length") == 1,
+                f"следующий визит: «2 săptămâni» открыло окно записи с выбранной фишей («{head}», «{chip}»), окно визита закрыто")
+        self.ok(bool(seen) and all(s[2] is not None for s in seen) and len({tuple(s) for s in seen}) == 1,
+                "следующий визит: строка над формой стоит с первого кадра, окно и форма на одном месте"
+                f" ({sorted({tuple(s) for s in seen})[:3]})")
+        self.esc()
+        time.sleep(0.6)
+
+    def wa(self) -> None:
+        """Чип «Copiază pentru WhatsApp»: с первого кадра окна в ряду, «Copiat» и обратно — ни чип, ни соседи,
+        ни окно не двигаются. Запись своя (`WA_OWN`): кнопка положена только «programată» с пациентом."""
+        aid = self.own_appt(WA_OWN, "wa")
+        try:
+            # буфер headless-Edge без разрешения отказывает, и чип ушёл бы на запасной путь
+            self.cdp.cmd("Browser.grantPermissions", origin=self.url,
+                         permissions=["clipboardReadWrite", "clipboardSanitizedWrite"])
+        except Exception as e:  # noqa: BLE001 — без разрешения остаётся запасной путь, итог тот же
+            print(f"  … разрешение буфера не выдано ({str(e)[:80]}) — чип пойдёт запасным путём")
+        smp = ("() => { const d = document.querySelector('dialog[open]'); if (!d) return null;"
+               " const w = d.querySelector('.dp-card-wa');"
+               " const row = w ? Array.from(w.parentElement.children).map((c) => [c.offsetLeft, c.offsetTop, c.offsetWidth]) : null;"
+               " return [d.offsetTop, d.offsetHeight, JSON.stringify(row),"
+               " w ? (w.classList.contains('strong') ? 'ok' : w.classList.contains('bad') ? 'fail' : w.disabled ? 'off' : 'on') : '',"
+               " !!d.querySelector('.dp-card-wa-txt')]; }")
+        chip = "document.querySelector('dialog[open] .dp-card-wa')"
+        d = self.tap(TILE.format(id=aid), 1.5, smp)
+        seen = [s for s in d["samples"] if s]
+        for _ in range(20):
+            if self.js(f"(() => {{ const w = {chip}; return !!w && !w.disabled; }})()"):
+                break
+            time.sleep(0.15)
+        ready = self.js(f"(() => {{ const w = {chip}; return !!w && !w.disabled; }})()")
+        self.ok(bool(seen) and all(s[3] for s in seen) and ready,
+                f"WhatsApp: чип в ряду с первого кадра окна и включился, когда пришёл текст ({sorted({s[3] for s in seen})})")
+        self.ok(bool(seen) and len({(s[0], s[1], s[2]) for s in seen}) == 1,
+                "WhatsApp: пока текст в пути и когда пришёл — окно и чипы ряда на одном месте"
+                f" ({sorted({(s[0], s[1]) for s in seen})[:3]})")
+        base = seen[-1] if seen else None
+        d = self.tap(chip, 3.8, smp, scroll=False)
+        seen = [s for s in d["samples"] if s]
+        said = [s[3] for s in seen]
+        self.ok("ok" in said and "fail" not in said and bool(said) and said[-1] == "on" and not any(s[4] for s in seen),
+                f"WhatsApp: щелчок — «Copiat», через три секунды подпись вернулась ({sorted(set(said))},"
+                f" в конце «{said[-1] if said else ''}»)")
+        self.ok(bool(seen) and base is not None and {(s[0], s[1], s[2]) for s in seen} == {(base[0], base[1], base[2])},
+                "WhatsApp: «Copiază» ↔ «Copiat» — ширина чипа, места чипов ряда, место и высота окна те же"
+                f" (видов {len({(s[0], s[1], s[2]) for s in seen})})")
+        self.esc()
+        time.sleep(0.6)
+
     def patient(self) -> None:
         """Выбор фиши в окнах записи: «Recenți», поиск, ↓, Esc, Enter, «Alt pacient», совпавший
         номер — окно не двигается и не меняет высоту ни в одном состоянии, список стоит под полем
@@ -2182,6 +2312,9 @@ PAIRS = [
     ("patient", "плашка выбранной фиши выше поля", {"css": ".dp-pick-chip{height:auto !important;padding:10px !important}"}),
     ("patient", "дата рождения при выбранной фише снята без места", {"css": ".dp-pick-off{display:none !important}"}),
     ("patient", "список фиш не в верхнем слое", {"js": "delete HTMLElement.prototype.showPopover;"}),
+    ("nextvisit", "блок следующего визита без места под ответ", {"css": ".dp-react-root .dp-card-nx{min-height:0 !important}"}),
+    ("wa", "скрытые подписи чипа сняты из потока",
+     {"css": ".dp-react-root .dp-card-wa > span[aria-hidden=\"true\"]{display:none !important}"}),
 ]
 
 
