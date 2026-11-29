@@ -86,7 +86,7 @@ describe('колокольчик: панель', () => {
     expect(bell().getAttribute('aria-expanded')).toBe('true')
   })
 
-  it('⛔ новая строка при открытом списке не встаёт сама: полоса «1 notificare nouă — arată», по щелчку — наверх', async () => {
+  it('новая строка при открытом списке не встаёт сама: полоса «1 notificare nouă — arată», по щелчку — наверх', async () => {
     poll.mockResolvedValueOnce(fresh(list([row('a'), row('b')])))
     mount()
     await flush()

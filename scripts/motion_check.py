@@ -128,8 +128,9 @@
           на 1366 и в самом узком окне программы 960 (`shell/src/main.rs` › `min_inner_size`), где
           длинный исход переносится. Состояние строки ставится ДО нажатия и в круге не меняется:
           смена состояния законно меняет строку, меряется только ответ.
-  bell    колокольчик в шапке (засев — версия подставным адресом проверки и ответы
-          «Nu pot veni» строками `appt_calls` каналом `sms`, у каждого стиля свои; часы не нужны):
+  bell    колокольчик в шапке (свой засев: 12 визитов `Clopotelescu N` в ближайший рабочий
+          день клиники, версия — подставным адресом проверки, ответы «Nu pot veni» — строками `appt_calls`
+          каналом `sms`, у каждого стиля свои; сетку сегодня и час запуска засев не трогает):
           число 3, «9+» и после «Marchează toate» — «Programare nouă», колокольчик, человек и поиск
           на тех же пикселях; панель в верхнем слое, экран под ней (`.content`, прокрутка, высота
           документа) тот же; новая строка при открытом списке — строка под курсором на месте, полоса
@@ -395,6 +396,7 @@ BELL_RECTS = ("(() => { const q = (s) => { const e = document.querySelector(s); 
               " return JSON.stringify([q('.top .newbtn'), q('.top .dp-bell'), q('.top .who'), q('.top form.searchf')]); })()")
 BELL_N = "(() => { const n = document.querySelector('.top .dp-bell .dp-bell-n'); return n ? n.textContent : ''; })()"
 BELL_POLL = "window.dispatchEvent(new Event('focus')); 1"
+BELL_NAMES = tuple(f"Clopotelescu {n}" for n in range(1, 13))
 # Шаблоны засева: с зубом и без, короткий и длиннее окна — высота окна от них не зависит.
 PLAN_TPLS = [
     {"name": "Proba canal", "note": "pentru molari", "rows": [
@@ -485,6 +487,8 @@ class Run:
         self.price_dir: pathlib.Path | None = None     # куда класть файл импорта (сценарий tarife)
         self.round = 0          # проход сценария tarife: имена файла и категории свои у каждого стиля
         self.data_dir: pathlib.Path | None = None      # папка данных сервера (сценарий answer пишет ответ в базу)
+        self.bell_ids: list[int] = []                   # свои визиты сценария bell (`bell_seed`)
+        self.clinic: pathlib.Path | None = None         # clinic.json сервера (часы клиники)
 
     def ok(self, cond: bool, text: str) -> None:
         self.n += 1
@@ -2290,6 +2294,38 @@ class Run:
         con.commit()
         con.close()
 
+    def bell_seed(self) -> list[int]:
+        """Свои визиты сценария (`BELL_NAMES`) — в первый рабочий день клиники после сегодняшнего: сетку дня,
+        которую меряют соседние сценарии, засев не трогает, и час запуска ему не важен. Ответы пациентов
+        колокольчик берёт по визиту, где бы он ни стоял. Один раз на сервер."""
+        if self.bell_ids:
+            return self.bell_ids
+        week = json.loads(self.clinic.read_text(encoding="utf-8"))["hours"] if self.clinic else {}
+        keys = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+        today = datetime.now(TZ).date()
+        day, hours = None, None
+        for k in range(1, 15):
+            d = today + timedelta(days=k)
+            hours = week.get(keys[d.weekday()])
+            if hours and hours[1] - hours[0] >= 4:
+                day = d
+                break
+        if day is None:
+            raise SystemExit("стенд: за две недели нет рабочего дня в четыре часа — сценарий bell не прогнан")
+        for n, name in enumerate(BELL_NAMES):
+            dk, h = ("d2", "d3", "d4")[n % 3], hours[0] + n // 3
+            r = self.client.post_json("/api/schedule/appointments", {
+                "date": day.isoformat(), "time": f"{h:02d}:00", "doctor": dk, "service": "consult",
+                "name": name, "phone": f"0697753{n + 10:02d}"})
+            if r.status != 200:
+                raise SystemExit(f"засев bell не удался ({day} {h:02d}:00 {dk}): {r.status} {r.body[:120]}")
+        rows = json.loads(self.client.get(f"/api/schedule/day?date={day.isoformat()}").body)["data"]["list"]
+        by = {r["name"]: int(r["id"]) for r in rows if not r["is_note"]}
+        self.bell_ids = [by[n] for n in BELL_NAMES if n in by]
+        if len(self.bell_ids) != len(BELL_NAMES):
+            raise SystemExit(f"стенд: своих визитов bell {len(self.bell_ids)} из {len(BELL_NAMES)} — сценарий не прогнан")
+        return self.bell_ids
+
     def bell_wait(self, cond: str, what: str, tries: int = 30) -> None:
         for _ in range(tries):
             self.js(BELL_POLL)
@@ -2303,11 +2339,7 @@ class Run:
         курсором, «прочитано» не меняет высоту строки, опрос 204 тих, печать и без движения."""
         if self.data_dir is None:
             raise SystemExit("стенд: папка данных сервера не известна — сценарий bell не прогнан")
-        con = sqlite3.connect(self.data_dir / "dental.db")
-        ids = [r[0] for r in con.execute("SELECT id FROM appointments WHERE patient_id IS NOT NULL ORDER BY id")]
-        con.close()
-        if len(ids) < 9:
-            raise SystemExit(f"стенд: визитов {len(ids)} из 9 — сценарий bell не прогнан")
+        ids = self.bell_seed()
         self.client.post_json("/api/settings/system/check", {})
         pop = "document.querySelector('.dp-bell-pop')"
         rows = ("() => { const l = document.querySelector('.dp-bell-pop'); if (!l) return null;"
@@ -2331,8 +2363,8 @@ class Run:
                 self.home()
                 self.bell_wait(f"{BELL_N} !== ''", "число на колокольчике не встало")
                 few = (self.js(BELL_N), self.js(BELL_RECTS))
-                self.bell_answer(ids[3:9], back + 600)
-                self.bell_wait(f"['9', '9+'].includes({BELL_N})", "число не выросло до 9")
+                self.bell_answer(ids[3:], back + 600)
+                self.bell_wait(f"{BELL_N} === '9+'", "число не выросло до «9+»")
                 many = (self.js(BELL_N), self.js(BELL_RECTS))
                 self.ok(few[1] == many[1], f"колокольчик · {style}: число {few[0]} → {many[0]} — «Programare nouă»,"
                         f" колокольчик, человек и поиск на месте ({few[1]} / {many[1]})")
@@ -2684,6 +2716,7 @@ def run_tree(cdp: CDP, bot: pathlib.Path | None, label: str, names, polls: int, 
             seed(c, s1.clinic, 6 if styles else 3)
             run = Run(cdp, s1.url, label, c, datetime.now(TZ).date().isoformat())
             run.data_dir = s1.dir
+            run.clinic = s1.clinic
             if "plan" in names or "picker" in names:
                 run.pid, run.listed = seed_plan(c)
             if "tarife" in names or "picker" in names:

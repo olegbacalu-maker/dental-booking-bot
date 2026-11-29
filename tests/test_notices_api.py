@@ -13,7 +13,7 @@
   - число непрочитанных — полем `notices_unread` модели оболочки, НЕ в `signals`;
     ссылки «versiune nouă» в шапке нет ни у кого.
 
-⚠️ Ветка PIN-файла (`ADMIN_KEY` пустой), как `test_doctor_rights`: остальные наборы
+Ветка PIN-файла (`ADMIN_KEY` пустой), как `test_doctor_rights`: остальные наборы
 входят по `ADMIN_KEY`, роль у него одна — директор, и ролей не видят.
 """
 import json
