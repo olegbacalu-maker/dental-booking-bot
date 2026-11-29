@@ -3,6 +3,7 @@
 Всё, что занимает слот, берёт `slots._slot_lock`."""
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
 
 from .. import db
@@ -18,6 +19,7 @@ from .patients import (
 )
 from .sms import _SMS_REMINDED_SQL
 from .plans import PLAN_ACTIVE
+from .waitlist import EARLIER_EVENT
 
 
 async def backfill_ids(doc_map: dict, svc_map: dict) -> None:
@@ -333,7 +335,7 @@ async def day_appointments(day_start: datetime, day_end: datetime) -> list:
         """SELECT a.id, a.patient_id, a.service, a.doctor, a.doctor_id, a.service_id,
                   a.starts_at, a.duration_min, a.status, a.source,
                   a.reminded_day, a.comment, a.waiting_at, a.arrived_at,
-                  a.room_id, a.room,
+                  a.room_id, a.room, a.earlier_at, a.earlier_by, a.earlier_gone,
                   p.name, p.phone, p.birth_year,
                   (vr.id IS NOT NULL) AS has_rec, ac.result AS call_result,
                   ac.via AS call_via, ac.at AS call_at,
@@ -491,7 +493,7 @@ async def move_appointment(appt_id: int, doctor_id: str, doctor: str,
     async with _slot_lock():
         rows = await _fetch(
             """SELECT patient_id, duration_min, status, service, starts_at,
-                      doctor_id, room_id
+                      doctor_id, room_id, earlier_at
                FROM appointments WHERE id = ?""", appt_id)
         if not rows:
             return "gone"
@@ -527,6 +529,14 @@ async def move_appointment(appt_id: int, doctor_id: str, doctor: str,
         # `keep_sms_skip` — перенос вслед за Google Calendar: это не решение регистратора о часе.
         if (moved or r["doctor_id"] != doctor_id) and not keep_sms_skip:
             rem_lite += ", sms_skip = 0"
+        # Перенос РАНЬШЕ исполняет просьбу «Vrea mai devreme» — любой дверью: галочка
+        # снимается сама, а окно визита говорит словом, с какого начала и кто перенёс.
+        # Позже или к другому врачу в тот же час — пациент по-прежнему хочет раньше
+        gone = None
+        if r["earlier_at"] is not None and starts_at < r["starts_at"]:
+            gone = json.dumps({"from": _iso(r["starts_at"]), "by": _actor_now(),
+                               "at": _utcnow_iso()}, ensure_ascii=False)
+            rem_lite += ", earlier_at = NULL, earlier_gone = ?"
         room_lite, room_args = "", ()
         if rooms is not None:
             room_lite = ", room_id = ?, room = ?"
@@ -535,7 +545,7 @@ async def move_appointment(appt_id: int, doctor_id: str, doctor: str,
             await _execute(
                 f"""UPDATE appointments SET doctor = ?, doctor_id = ?,
                    starts_at = ?{rem_lite}{room_lite} WHERE id = ?""",
-                doctor, doctor_id, _iso(starts_at), *room_args, appt_id,
+                doctor, doctor_id, _iso(starts_at), *((gone,) if gone else ()), *room_args, appt_id,
             )
         except Exception as e:  # noqa: BLE001 — uq_doctor_slot/uq_patient_slot
             if "uq_" in str(e) or "unique" in str(e).lower():
@@ -545,6 +555,8 @@ async def move_appointment(appt_id: int, doctor_id: str, doctor: str,
         if r["patient_id"]:
             await log_event(r["patient_id"], "appt_move",
                             f"Vizită mutată: {when} · {doctor} — {r['service']}")
+            if gone:
+                await log_event(r["patient_id"], "earlier", EARLIER_EVENT["gone"])
         return ""
 
 

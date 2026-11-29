@@ -12,6 +12,7 @@
 """
 from __future__ import annotations
 
+import json
 import pathlib
 import urllib.parse
 from datetime import date, datetime
@@ -21,6 +22,7 @@ from .. import engine as eng
 from . import wa_text
 from .auth import request_user, schedule_scope
 from .layout import _age, msg_text, status_view
+from .messages import earlier_moved_text
 from .storage import _data_dir
 
 
@@ -222,6 +224,59 @@ def call_fields(r) -> dict:
     return out
 
 
+_WD_FULL = ("luni", "marți", "miercuri", "joi", "vineri", "sâmbătă", "duminică")
+
+
+def when_words(v) -> str:
+    """Начало словами в поясе клиники — «marți 08.12, 10:00»: строки мест и переносов,
+    слово окна визита. День недели и дата, не «azi»: тело живого канала не меняется в
+    полночь из-за слова."""
+    t = v.astimezone(eng.TZ)
+    return f"{_WD_FULL[t.weekday()]} {t.strftime('%d.%m, %H:%M')}"
+
+
+def earlier_able(r) -> bool:
+    """Кому ставится «Vrea mai devreme» — тем же правилом, что отметка звонка: запись
+    «programată» с пациентом, сегодня или позже. Одно правило на окно и на сервер."""
+    return (r["status"] == "confirmed" and bool(r.get("patient_id")) and r.get("source") != "note"
+            and r["starts_at"].astimezone(eng.TZ).date() >= datetime.now(eng.TZ).date())
+
+
+_EARLIER_PAUSED = {"done": "earlier_done", "noshow": "earlier_noshow",
+                   "cancelled": "earlier_cancelled"}
+
+
+def earlier_fields(r) -> dict:
+    """Галочка «Vrea mai devreme» на карточке визита и на блоке канвы.
+
+    `earlier` — `{on, since, by}` у записи, которой галочка положена (`earlier_able`),
+    иначе None: окно рисует строку под «Confirmare telefonică» только при ней. `since` —
+    день постановки, `by` — кто поставил. `earlier_gone` — слово сервера, если галочка
+    больше не действует: перенесли раньше (снялась сама, с какого начала и кто), визит
+    закрыт или отменён (в паузе до «Redeschide»). Только из сохранённого: ни одного
+    «сейчас», кроме дня, как у `callable`."""
+    on = r.get("earlier_at") is not None
+    able = earlier_able(r)
+    out: dict = {"earlier": None, "earlier_gone": None}
+    if able:
+        at = r.get("earlier_at")
+        out["earlier"] = {"on": on,
+                          "since": at.astimezone(eng.TZ).strftime("%d.%m") if on and hasattr(at, "astimezone") else "",
+                          "by": (r.get("earlier_by") or "") if on else ""}
+    if able and not on and r.get("earlier_gone"):
+        try:
+            g = json.loads(r["earlier_gone"])
+            out["earlier_gone"] = {"kind": "moved", "text": earlier_moved_text(
+                when_words(datetime.fromisoformat(g["from"])), g.get("by") or "",
+                datetime.fromisoformat(g["at"]).astimezone(eng.TZ).strftime("%d.%m, %H:%M"))}
+        except (ValueError, KeyError, TypeError):
+            pass
+    elif on and r["status"] in _EARLIER_PAUSED:
+        out["earlier_gone"] = {"kind": "cancelled" if r["status"] == "cancelled" else "done",
+                               "text": msg_text(_EARLIER_PAUSED[r["status"]])}
+    return out
+
+
 def wa_message(r, lang) -> dict | None:
     """Сообщение о визите для WhatsApp (`wa_text.message`) на языке фиши `lang`;
     None — визиту кнопка не положена. Кому она положена — то же `callable`, что
@@ -348,6 +403,8 @@ def _collect_cards(rows: list) -> dict:
             # .get: не всякий вызывающий тянет флаг дневника из day_appointments
             "rec": bool(r.get("has_rec")),
             **call_fields(r),
+            # «Vrea mai devreme» — строкой под «Confirmare telefonică» окна визита
+            **earlier_fields(r),
             # процедура и на что её можно сменить (22.10) — тем же правилом,
             # что у блока канвы панели
             **service_fields(r),

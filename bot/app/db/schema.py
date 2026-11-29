@@ -17,6 +17,7 @@ from .patients import _digits, _fold, phone_key
 from .pimport import IMPORT_DDL
 from .plink import PLINK_DDL
 from .notices import NOTICE_DDL
+from .waitlist import WAITLIST_DDL
 from .schedule import seed
 from .teeth import TEETH_HIST_SINCE
 
@@ -875,6 +876,13 @@ SQLITE_EXTRA_COLS = [
     ("patient_imports", "visits_past INTEGER NOT NULL DEFAULT 0"),
     ("patient_imports", "visits_skipped INTEGER NOT NULL DEFAULT 0"),
     ("patient_imports", "visits_removed INTEGER NOT NULL DEFAULT 0"),
+    # «Vrea mai devreme»: когда поставили (по нему очередь на место; NULL — не стоит) и кто;
+    # `earlier_gone` — как галочка снялась сама при переносе раньше (JSON: с какого начала,
+    # кто и когда), чтобы окно визита сказало это словом. Отмена и завершение галочку не
+    # стирают: «Redeschide» возвращает её в силу
+    ("appointments", "earlier_at TEXT"),
+    ("appointments", "earlier_by TEXT NOT NULL DEFAULT ''"),
+    ("appointments", "earlier_gone TEXT NOT NULL DEFAULT ''"),
 ]
 
 # Перенос из Google Calendar пачкой и автоматом: как перенесено, ключ мутации, фиша, заведённая
@@ -1131,6 +1139,7 @@ async def init(seed_rows: list | None = None) -> None:
     await db._CONN.executescript(IMPORT_DDL)
     await db._CONN.executescript(PLINK_DDL)
     await db._CONN.executescript(NOTICE_DDL)
+    await db._CONN.executescript(WAITLIST_DDL)
     for table, coldef in SQLITE_EXTRA_COLS:
         try:
             await db._CONN.execute(f"ALTER TABLE {table} ADD COLUMN {coldef}")

@@ -16,6 +16,7 @@
 """
 from __future__ import annotations
 
+import logging
 import re
 from datetime import date, datetime, timedelta
 
@@ -28,20 +29,23 @@ from ...core.auth import _guard, local_only, request_user
 from ...core import book
 from ...core import lab as clab
 from ...core import stock as cstock
+from ...core import waitlist as cwait
 from ...core import xlsx
 from ...core.layout import msg_view, react_shell, shell_model
 from ...core.risks import denied_since, merge as merge_risks
 from ...core.visits import (SVC_PALETTE, _collect_cards, _parse_date,
-                            all_status_actions, duration_refusal, mine, my_scope,
+                            all_status_actions, duration_refusal, earlier_able, mine, my_scope,
                             of_doctor, service_refusal, status_actions)
 from . import canvas as pcanvas
 from . import chair as pchair
 from . import day as pday
 from . import desk as pdesk
 from . import panel as ppanel
+from . import waitlist as pwait
 from . import week as pweek
 
 router = APIRouter()
+log = logging.getLogger("waitlist")
 
 
 _SVC_CAT = [
@@ -429,7 +433,10 @@ async def _panel_live(d: date, now: datetime, scope: str | None = None) -> dict:
         # ⭐ Про СЕГОДНЯ (`now`), а не про день, на который смотрят: звонки на
         # завтра и касса не зависят от листания календаря. В конверте — чтобы
         # отметка звонка со второго места доехала живым каналом, как запись.
-        "desk": await pdesk.desk_model(now, scope),
+        "desk": {**await pdesk.desk_model(now, scope),
+                 # «Locuri eliberate» (Олег 29.11: раздел под мини-календарём) — места с
+                 # желающими и переносы на них сегодня; тем же конвертом и тем же `scope`
+                 "earlier": await pwait.desk(now, scope)},
         # заказы в лабораторию (просрочено, gata de ridicat, визит без работы) —
         # про СЕГОДНЯ и только по дню, как desk; цен в плашке нет
         "lab": await clab.dash_model(request_user(), now.date(), scope),
@@ -452,6 +459,15 @@ async def _canvas_model(d: date, scope: str | None = None) -> dict:
     двух маршрутов между собой.
     """
     return (await _panel_live(d, datetime.now(eng.TZ), scope))["canvas"]
+
+
+@router.get("/admin/locuri", response_class=HTMLResponse)
+async def admin_places(request: Request):
+    """Экран «Locuri eliberate» (Олег 29.11: свой экран для всех тарифов, ссылкой из раздела
+    главной и с экрана «SMS pacienți», не пунктом меню). Данные — `GET /api/schedule/places`."""
+    if (deny := _guard(request)) is not None:
+        return deny
+    return react_shell("schedule_places", request.url.path, shell_model("dash", ""))
 
 
 @router.get("/admin/all", response_class=HTMLResponse)
@@ -521,7 +537,8 @@ async def _book_appt(adate: str, atime: str, adoctor: str, aservice: str,
                      aname: str, aphone: str = "", anophone: str = "",
                      abirth: str = "", asms: bool | None = None,
                      adone: bool = False, adur: str = "",
-                     aroom: str = "", origin: str = "appt") -> tuple[str, int | None]:
+                     aroom: str = "", origin: str = "appt",
+                     aearly: bool = False) -> tuple[str, int | None]:
     """Ручная запись (окно «Programare nouă»): код ответа — из `MSG_BANNER`.
 
     `adur` — длительность, выбранная в окне РУКАМИ (10.11): пусто — окно её не
@@ -534,6 +551,8 @@ async def _book_appt(adate: str, atime: str, adoctor: str, aservice: str,
 
     `asms` — галочка «SMS reminder»: True/False — что сказал пациент, None —
     галочки в окне не было (разбор у `_apply_sms`).
+    `aearly` — галочка «Vrea mai devreme»: только True что-то значит (новая запись без неё
+    и так без просьбы); безтелефонному звонить о месте некому — не читается.
     `adone` — галочка «Vizita a avut loc» (29.10, «Rechemări», В3 = А):
     история с бумаги одним шагом — запись на ПРОШЕДШИЙ день ложится сразу
     «finalizată» и заводит часы отзыва. На день не в прошлом галочка
@@ -609,6 +628,8 @@ async def _book_appt(adate: str, atime: str, adoctor: str, aservice: str,
     msg = "ok" if isinstance(r, int) else ("dup" if r == "dup" else "conflict")
     if isinstance(r, int) and not anophone:
         await _apply_sms(r, asms)
+        if aearly:
+            await _set_earlier(r, True)
     # ⛔ Визит лёг в ЧУЖУЮ карточку — по номеру нашёлся пациент с другим именем
     # (08-10). Чаще всего это ребёнок на телефоне родителя, и это норма; но
     # молча приклеивать к родителю нельзя: дальше туда пойдут одонтограмма,
@@ -643,16 +664,16 @@ async def _add_appt(adate: str, atime: str, adoctor: str, aservice: str,
                     aname: str, aphone: str = "", anophone: str = "",
                     abirth: str = "", asms: bool | None = None,
                     adone: bool = False, adur: str = "",
-                    aroom: str = "") -> str:
+                    aroom: str = "", aearly: bool = False) -> str:
     """Ручная запись: только код ответа — то, что нужно маршруту журнала."""
     return (await _book_appt(adate, atime, adoctor, aservice, aname, aphone, anophone,
-                             abirth, asms, adone, adur, aroom))[0]
+                             abirth, asms, adone, adur, aroom, aearly=aearly))[0]
 
 
 
 async def _book_pick(pid, adate: str, atime: str, adoctor: str, aservice: str,
                      asms: bool | None = None, adone: bool = False, adur: str = "",
-                     aroom: str = "") -> str:
+                     aroom: str = "", aearly: bool = False) -> str:
     """Запись окна журнала в ВЫБРАННУЮ фишу: повторного пациента не вписывают заново и не плодят
     двойника. Фиша известна по номеру — визит ставит `book.book_visit`, как перенос из Google;
     имя и телефон окна не читаются, и фиша не переписывается. Номер из тела — догадке не верим:
@@ -673,7 +694,24 @@ async def _book_pick(pid, adate: str, atime: str, adoctor: str, aservice: str,
     b = await book.book_visit(pid, adoctor, start, aservice, minutes=minutes, room=aroom, done=adone)
     if b.ok:
         await _apply_sms(b.appt_id, asms)
+        if aearly:
+            await _set_earlier(b.appt_id, True)
     return b.code
+
+
+async def _set_earlier(appt_id: int, on: bool) -> str:
+    """Галочка «Vrea mai devreme» (окно записи и окно визита): «» — сделано или уже так,
+    `wl_not` — записи она не положена (не «programată», без пациента, в прошлом: визит
+    задним числом раньше не станет). Строка летописи — только на перемене: это запись
+    просьбы пациента словом вошедшего."""
+    r = await db.earlier_appt(appt_id)
+    if r is None:
+        return "mv_gone"
+    if not earlier_able(r):
+        return "wl_not"
+    if await db.earlier_set(appt_id, on):
+        await db.log_event(r["patient_id"], "earlier", db.EARLIER_EVENT[on])
+    return ""
 
 async def _apply_sms(appt_id: int, want: bool | None) -> None:
     """Галочка «SMS reminder» окна записи → `patients.sms_off` того, кому
@@ -753,7 +791,7 @@ async def _set_comment(appt_id: int, comment: str) -> str:
 
 async def _move_appt(appt_id: int, mdate: str, mtime: str, mdoctor: str,
                      mroom: str = "", keep_sms_skip: bool = False,
-                     warn_past: bool = False) -> str:
+                     warn_past: bool = False, chain: int | None = None) -> str:
     """Перенос визита: другой день, час, врач или кабинет (перетаскивание и окно «Mută»).
 
     ⚠️ Проверки те же, что у ручной записи, и по той же причине: перетащить —
@@ -767,6 +805,9 @@ async def _move_appt(appt_id: int, mdate: str, mtime: str, mdoctor: str,
     день проходит, но отвечает `ok_move_past` (чаще всего это опечатка в дате, а
     запись после неё уходит с экрана). Граница дневная, как у `_book_appt`; перенос
     внутри того же прошедшего дня молчит — его видят на экране.
+    Прежнее место удачного переноса — освободившееся время врача (`cwait.freed`, причина
+    `move`); `chain` — номер места, на которое переносит «Mută»: тогда прежнее место
+    перенесённого — звено цепочки (`chain`).
     """
     try:
         d = date.fromisoformat(mdate)
@@ -791,6 +832,9 @@ async def _move_appt(appt_id: int, mdate: str, mtime: str, mdoctor: str,
                                      when=dt.strftime("%d.%m.%Y %H:%M" if other_day else "%H:%M"),
                                      rooms=plan, room=mroom or None,
                                      keep_sms_skip=keep_sms_skip)
+    if not code and cur is not None and cur["source"] != "note" and (
+            cur["starts_at"] != dt or cur["doctor_id"] != mdoctor):
+        await _freed(cur, "chain" if chain else "move", chain)
     # предупреждение о прошедшем дне важнее занятого кабинета — как у записи
     if not code and warn_past and other_day and eng.is_past_day(d):
         return "ok_move_past"
@@ -798,6 +842,17 @@ async def _move_appt(appt_id: int, mdate: str, mtime: str, mdoctor: str,
         return "room_busy"
     return {"": "ok_move", "gone": "mv_gone",
             "closed": "mv_closed"}.get(code, code)
+
+
+async def _freed(cur: dict, cause: str, chain: int | None = None) -> None:
+    """Время визита `cur` освободилось — место для желающих того же врача. Правку журнала,
+    которая уже сделана, сбой списка мест не отменяет: ошибка — в лог."""
+    try:
+        await cwait.freed(cur.get("doctor_id"), cur.get("doctor") or "", cur["starts_at"],
+                          int(cur.get("duration_min") or 60), cur.get("room_id"), cause,
+                          appt_id=cur.get("id"), parent_id=chain)
+    except Exception:                                    # noqa: BLE001
+        log.exception("waitlist: freed failed for appt %s", cur.get("id"))
 
 
 async def _set_room(appt_id: int, room: str) -> str:
@@ -925,6 +980,9 @@ async def _set_status(appt_id: int, to: str) -> str:
     # знать, ЧТО именно занято (см. db.set_status)
     code = await db.set_status(appt_id, to, rooms=eng.room_plan(cur["doctor_id"]))
     if not code:
+        # отмена живого визита освобождает его время; «не пришёл» — нет (место в прошлом)
+        if to == "cancelled" and cur["status"] in db.ACTIVE_STATUSES and cur["source"] != "note":
+            await _freed(cur, "cancel")
         return ""
     return code if code in {"conflict", "dup"} else "conflict"
 

@@ -45,6 +45,7 @@ import test_demo  # noqa: E402
 import test_desk  # noqa: E402
 import test_dev  # noqa: E402
 import test_doctor_rights  # noqa: E402
+import test_waitlist  # noqa: E402
 import test_doctors  # noqa: E402
 import test_doctor_windows  # noqa: E402
 import test_day_actions  # noqa: E402
@@ -334,6 +335,12 @@ SUITES = [
     ("Права врача: правило schedule_scope", test_doctor_rights.suite_rule),
     ("Права врача: журнал только своих визитов", test_doctor_rights.suite_journal),
     ("Права врача: учётка без привязки к врачу", test_doctor_rights.suite_unlinked),
+    ("Vrea mai devreme: галочка, место, «Mută», «Mutări»", test_waitlist.suite_flow),
+    ("Vrea mai devreme: гонки, не влезает, другая запись, Control", test_waitlist.suite_races),
+    ("Vrea mai devreme: время места, вечер, хранение 90 дней", test_waitlist.suite_time),
+    ("Vrea mai devreme: выгрузка и стирание пациента", test_waitlist.suite_privacy),
+    ("Vrea mai devreme: таблицы и колонки переживают повтор старта", test_waitlist.suite_migrate),
+    ("Vrea mai devreme: права трёх ролей под PIN", test_waitlist.suite_rights),
     ("Права врача: SMS закрыт, фиша вся, запись к себе", test_doctor_rights.suite_sms_and_card),
     ("PIN: битый auth.json", test_pin.suite_broken),
     ("PIN: не короче 6 при включённой сети", test_pin.suite_lan_pin),

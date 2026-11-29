@@ -142,6 +142,14 @@ _PLINK_WRITER = "app/modules/schedule/plink.py"
 # Колокольчик: поводы у часов — закрытый список функций `core/notices.py`.
 _NOTICES = "app/core/notices.py"
 _CLOCK_OK = frozenset({"update_item", "license_item", "sms_item", "cant_item", "test_item"})
+# «Vrea mai devreme»: двери «место освободилось», модуль переноса по месту и запрещённое ему у db
+_WL_ROUTES = "app/modules/schedule/routes.py"
+_WL_MODULE = "app/modules/schedule/waitlist.py"
+_WL_CORE = "app/core/waitlist.py"
+_WL_DB = "app/db/waitlist.py"
+_WL_FREED_DOORS = ("_set_status", "_move_appt")
+_WL_FORBIDDEN_DB = frozenset({"move_appointment", "set_status", "admin_add", "add_visit_for_patient",
+                              "set_appt_room", "set_appt_duration", "set_appt_service"})
 _PLINK_FILES = ("app/core/plink.py", "app/core/plink_loop.py", "app/db/plink.py", _PLINK_WRITER)
 # что писатель журнала из ответа пациента вправе звать у db: прочитать визит и отметку,
 # поставить отметку и строку летописи, слова состояний кода
@@ -3719,3 +3727,61 @@ def suite(res: Result) -> None:
         bad.append("у события появилась дверь к часам (Event.clock)")
     res.ok("у часов — только поводы из закрытого списка, без базы", not bad,
            "имя пациента или время визита ушли бы к часам: " + "; ".join(bad))
+    # ---- «Vrea mai devreme» (выпуск Б): места, которые освободились ----
+    # Место освобождают ровно две двери журнала — отмена и перенос: `cwait.freed` зовёт только
+    # `routes._freed`, а его — только `_set_status` и `_move_appt`. Список включающий: при нём
+    # якорь «обе функции есть и зовут». Третья дверь (импорт, стирание) — решение, а не правка.
+    bad = []
+    rt = by_path.get(_WL_ROUTES)
+    fns = {n.name: n for n in _walk(rt) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))} if rt else {}
+    for name in _WL_FREED_DOORS:
+        if name not in fns:
+            bad.append(f"{_WL_ROUTES}: нет {name} — якорь правила пропал")
+        elif "_freed" not in _calls(fns[name]):
+            bad.append(f"{_WL_ROUTES}: {name} не зовёт _freed — место не запишется")
+    for rel, tree in src:
+        for f in _walk(tree):
+            if not isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            calls = _calls(f)
+            if "_freed" in calls and not (rel == _WL_ROUTES and f.name in _WL_FREED_DOORS):
+                bad.append(f"{rel}: {f.name} зовёт _freed")
+            if "freed" in calls and rel != _WL_CORE and not (rel == _WL_ROUTES and f.name == "_freed"):
+                bad.append(f"{rel}: {f.name} зовёт freed мимо routes._freed")
+    res.ok("место освобождают только отмена и перенос", not bad, "; ".join(bad))
+
+    # Перенос по месту — только общим швом `_move_appt`, и ровно один раз — в `move`: та же
+    # проверка часов, кабинета и пациента, та же летопись, что у перетаскивания. Прямая
+    # правка журнала из модуля мест обошла бы `_slot_lock`-проверки переноса.
+    bad = []
+    wt = by_path.get(_WL_MODULE)
+    if wt is None:
+        bad.append(f"{_WL_MODULE} не найден — якорь правила пропал")
+    else:
+        used = {n.attr for n in _walk(wt) if isinstance(n, ast.Attribute)
+                and isinstance(n.value, ast.Name) and n.value.id == "db"}
+        bad += [f"{_WL_MODULE}: db.{x}" for x in sorted(used & _WL_FORBIDDEN_DB)]
+        movers = [(f.name, sum(1 for c in _walk(f) if isinstance(c, ast.Call)
+                               and isinstance(c.func, (ast.Attribute, ast.Name))
+                               and (c.func.attr if isinstance(c.func, ast.Attribute) else c.func.id) == "_move_appt"))
+                  for f in _walk(wt) if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))]
+        total = sum(n for _, n in movers)
+        if dict(movers).get("move") != 1 or total != 1:
+            bad.append(f"_move_appt зовётся не ровно один раз в move: {[m for m in movers if m[1]]}")
+    res.ok("перенос по месту — только общим швом _move_appt", not bad, "; ".join(bad))
+
+    # Кандидат на место — запись «programată» ПЕРЕЧИСЛЕНИЕМ (`status = 'confirmed'`), не «всё,
+    # кроме отменённых»: новый статус иначе молча стал бы желающим.
+    bad = []
+    dt = by_path.get(_WL_DB)
+    sqls = [c.value for f in (_walk(dt) if dt else ()) if isinstance(f, ast.AsyncFunctionDef)
+            and f.name in ("earlier_rows", "earlier_count") for c in _walk(f)
+            if isinstance(c, ast.Constant) and isinstance(c.value, str) and "SELECT" in c.value]
+    if len(sqls) < 2:
+        bad.append(f"{_WL_DB}: нет выборок earlier_rows/earlier_count — якорь правила пропал")
+    for q in sqls:
+        if "status = 'confirmed'" not in q:
+            bad.append("выборка желающих без status = 'confirmed'")
+        if re.search(r"status\s*(<>|!=|NOT\s+IN)", q, re.I):
+            bad.append("выборка желающих — «всё, кроме»")
+    res.ok("кандидат на место — статус перечислением", not bad, "; ".join(bad))

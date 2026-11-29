@@ -58,6 +58,7 @@ _DOCDIR = "documente"
 # слова те же, что пишет в летопись маршрут отметки (`api_desk_call`)
 _CALL_WORD = {"ok": "confirmat", "noanswer": "nu răspunde", "cant": "nu poate veni"}
 # ответ ссылкой из SMS (Premium): что нажал пациент — словами его копии
+_SLOT_WORD = {"won": "mutată pe locul eliberat", "lost": "locul a fost dat altui pacient"}
 _LINK_WORD = {"open": "fără răspuns", "yes": "Vin", "no": "Nu pot veni",
               "closed": "link închis (programarea s-a schimbat)"}
 
@@ -145,6 +146,9 @@ async def collect(pid: int) -> dict | None:
         # ответы ссылкой из SMS-напоминания (Premium): код, визит, что нажал и когда —
         # та же таблица, что стирает удаление
         "raspunsuri_link": await db.plink_patient_rows(pid),
+        # «Vrea mai devreme»: pe ce loc eliberat a fost mutat și de cine — та же таблица, что
+        # стирает удаление
+        "locuri_eliberate": await db.waitlist_patient_rows(pid),
         # заказы в лабораторию — те же таблицы, что стирает удаление; цены
         # лаборатории — расчёт клиники с лабораторией, не данные пациента
         "laborator": await clab.export_rows(pid),
@@ -253,6 +257,12 @@ def render_html(data: dict) -> str:
         [[_dt(m["starts_key"]), _esc(_LINK_WORD.get(m["state"], m["state"])), _dt(m["created_at"]),
           _dt(m["answer_at"])]
          for m in data.get("raspunsuri_link", [])])
+    locuri = _table(
+        ["Programarea de pe", "Locul eliberat", "Medic", "Rezultat", "Mutată de", "Când"],
+        [[_dt(m["moved_from"] or m["starts_key"]), _dt(m["slot_at"]), _esc(m["doctor"]) or "—",
+          _esc(_SLOT_WORD.get(m["state"], m["state"])), _esc(m["moved_by"]) or "—",
+          _dt(m["settled_at"])]
+         for m in data.get("locuri_eliberate", [])])
     programari = _table(
         ["Data", "Serviciu", "Medic", "Stare", "Sursa", "Comentariu"],
         [[_dt(v["starts_at"]), _esc(v["service"]), _esc(v["doctor"]),
@@ -472,6 +482,7 @@ def render_html(data: dict) -> str:
 <h2>Confirmări telefonice ({len(data.get('confirmari_telefonice', []))})</h2>{confirmari}
 <h2>Rechemări ({len(data.get('rechemari', []))})</h2>{rechemari}
 <h2>Răspunsuri prin link din SMS ({len(data.get('raspunsuri_link', []))})</h2>{raspunsuri}
+<h2>Mutări pe locuri eliberate ({len(data.get('locuri_eliberate', []))})</h2>{locuri}
 <h2>Atenționări medicale ({len(data['atentionari'])})</h2>{atentionari}
 <h2>Anamneză</h2>{anamneza}
 <h2>Ocluzia</h2>{ocluzie}

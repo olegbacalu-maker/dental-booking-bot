@@ -99,6 +99,13 @@ from .plink import (
 from .notices import (
     NOTICE_DDL, _READS, notice_reads_load, notice_reads, notice_read_mark, notice_cant_answers,
 )
+from .waitlist import (
+    WAITLIST_DDL, OFFER_OPEN, OFFER_FILLED, OFFER_TAKEN, OFFER_PASSED, OFFER_DROPPED, OFFER_STATES,
+    OFFER_CAUSES, INVITE_WON, INVITE_LOST, MOVED_DESK, MOVED_AUTO, WAITLIST_KEEP_DAYS, _OFFER_COLS,
+    offer_add, offer_get, offers_open, offer_close, invite_add, invites_won_since, offers_since,
+    waitlist_prune, waitlist_patient_rows, waitlist_forget, earlier_set, earlier_rows,
+    earlier_count, earlier_appt, EARLIER_EVENT,
+)
 from .recall import (
     recall_done_last, recall_future, recall_marks, recall_contacts_since,
     recall_bookings_since, add_recall_mark, recall_auto_sent,
