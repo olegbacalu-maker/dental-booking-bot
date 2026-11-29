@@ -87,7 +87,6 @@ def suite_matcher(res: Result) -> None:
     res.ok("белый список — только под /admin и /api/",
            all(t.startswith(("/admin", "/api/")) for t in lst.READONLY_ALLOW))
     outside = sorted(t for _, t in write if not t.startswith(("/admin", "/api/")))
-    # до 03.11.2026 здесь жил канал самозаписи `/chat` — ушёл вместе с ботом.
     # `/shell/notices/state` — дверь оболочки этого ПК под токеном запуска, не
     # человека: кладёт в память процесса, что Windows делает с уведомлением, и
     # картотеки не касается — замку лицензии там держать нечего. Поимённо, а

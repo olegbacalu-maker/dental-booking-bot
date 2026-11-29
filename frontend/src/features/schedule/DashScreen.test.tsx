@@ -1756,7 +1756,7 @@ describe('клавиши главной: T, ← / →, N, «/»', () => {
   })
 })
 
-/* Выпуск А (28.11, выбор Олега — вариант A): окно визита после «Finalizat» не
+/* Окно визита после «Finalizat» не
    закрывается и предлагает следующий визит; у будущей записи — чип
    «Copiază pentru WhatsApp». Данные блока, место и текст окно спрашивает
    своими запросами: в конверте живого канала их нет. */
@@ -1813,7 +1813,7 @@ describe('окно визита: остаётся после «Finalizat», сл
   }
   const called = (f: ReturnType<typeof server>, part: string) => f.mock.calls.filter((c) => String(c[0]).includes(part))
 
-  it('⭐ «Finalizat» в окне: окно остаётся; канал принёс «finalizată» — зелёная строка и блок; кнопка недели открывает окно записи', async () => {
+  it('«Finalizat» в окне: окно остаётся; канал принёс «finalizată» — зелёная строка и блок; кнопка недели открывает окно записи', async () => {
     const f = server()
     await show()
     fireEvent.click(document.querySelector('.gappt[data-appt="1"]') as HTMLElement)

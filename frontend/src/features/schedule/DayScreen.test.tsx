@@ -1787,7 +1787,7 @@ describe('права врача: подсказка учётки без врач
   })
 })
 
-/* Выпуск А (28.11, выбор Олега — вариант A): окно визита после «Finalizat» не
+/* Окно визита после «Finalizat» не
    закрывается и предлагает следующий визит; у будущей записи — чип
    «Copiază pentru WhatsApp». Данные блока, место и текст окно спрашивает само. */
 describe('окно визита: остаётся после «Finalizat», следующий визит, WhatsApp', () => {
@@ -1819,7 +1819,7 @@ describe('окно визита: остаётся после «Finalizat», сл
   const inCard = (word: string) => Array.from(document.querySelectorAll('dialog button'))
     .find((b) => b.textContent?.trim().startsWith(word)) as HTMLButtonElement
 
-  it('⭐ «Finalizat» в окне: окно остаётся с зелёной строкой и блоком; кнопка недели открывает окно записи с пациентом', async () => {
+  it('«Finalizat» в окне: окно остаётся с зелёной строкой и блоком; кнопка недели открывает окно записи с пациентом', async () => {
     net()
     post.mockImplementation((url: string) => Promise.resolve(
       url.includes('/status') ? quiet(DONE_DAY) : ok(DONE_DAY)))

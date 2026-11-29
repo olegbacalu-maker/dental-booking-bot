@@ -87,7 +87,7 @@ export const next = {
  *  `navigator.clipboard` есть только на `127.0.0.1` и https. Второй компьютер
  *  клиники открывает программу по адресу сети (`http://192.168…`), и там его
  *  нет вовсе — отсюда запасной путь: скрытое поле и `execCommand('copy')`.
- *  ⚠️ Поле ставится ВНУТРЬ `host`: под открытым модальным окном всё, что вне
+ *  Поле ставится ВНУТРЬ `host`: под открытым модальным окном всё, что вне
  *  него, инертно — поле в `body` не получило бы фокус, и копировалась бы пустота. */
 export async function copyText(text: string, host: HTMLElement = document.body): Promise<boolean> {
   if (navigator.clipboard) {

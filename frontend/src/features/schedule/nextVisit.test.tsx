@@ -7,8 +7,8 @@ import { copyText, type NextAsk, type NextBooked, type NextModel, type NextPlace
 import { NextVisit } from './NextVisit'
 
 /* Окно визита: блок следующего визита у завершённой записи и чип «Copiază
-   pentru WhatsApp» у будущей (выпуск А, выбор Олега 28.11 — вариант A).
-   ⛔ Кому блок и кнопка, дни-цели, место и текст решает СЕРВЕР: окно спрашивает
+   pentru WhatsApp» у будущей.
+   Кому блок и кнопка, дни-цели, место и текст решает СЕРВЕР: окно спрашивает
    их при открытии (`…/next`, `…/next/place`, `…/wa`) и только раскладывает. */
 
 /* Подмена слоя сети — ТОЛЬКО в этих проверках (§26). */
@@ -125,7 +125,7 @@ describe('окно визита: следующий визит (блок у за
     expect(block()?.getAttribute('aria-busy')).toBeNull()
   })
 
-  it('⭐ «Finalizat» в окне: окно НЕ закрывается — зелёная строка и блок; прочий исход закрывает, отказ — нет', async () => {
+  it('«Finalizat» в окне: окно НЕ закрывается — зелёная строка и блок; прочий исход закрывает, отказ — нет', async () => {
     const onStatus = vi.fn(yes)
     const { rerender } = show(card({ status: 'confirmed' }), { actions: LIVE, onStatus })
     expect(block()).toBeNull()
@@ -222,7 +222,7 @@ describe('окно визита: следующий визит (блок у за
     expect(q('dialog .dp-card-nx-h')).toBeNull()
   })
 
-  it('⛔ не спрашивает и не рисует: экран не дал, запись не завершена, без пациента, надгробие', async () => {
+  it('не спрашивает и не рисует: экран не дал, запись не завершена, без пациента, надгробие', async () => {
     show(card(), { next: false })
     expect(block()).toBeNull()
     cleanup()
@@ -272,7 +272,7 @@ describe('окно визита: «Copiază pentru WhatsApp»', () => {
     expect(asked('/wa')).toBe(1)
   })
 
-  it('⭐ второй ПК по сети: `navigator.clipboard` нет — запасной путь, поле ВНУТРИ окна', async () => {
+  it('второй ПК по сети: `navigator.clipboard` нет — запасной путь, поле ВНУТРИ окна', async () => {
     let host: Element | null = null
     let copied = ''
     Object.defineProperty(document, 'execCommand', {
@@ -294,7 +294,7 @@ describe('окно визита: «Copiază pentru WhatsApp»', () => {
     expect(document.querySelectorAll('dialog textarea')).toHaveLength(1)
   })
 
-  it('⛔ буфер не дался ни одним путём: честное «Nu s-a copiat» и текст на виду, чтобы скопировать руками', async () => {
+  it('буфер не дался ни одним путём: честное «Nu s-a copiat» и текст на виду, чтобы скопировать руками', async () => {
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText: vi.fn(async () => { throw new Error('denied') }) }, configurable: true })
     Object.defineProperty(document, 'execCommand', { configurable: true, value: vi.fn(() => false) })
@@ -309,7 +309,7 @@ describe('окно визита: «Copiază pentru WhatsApp»', () => {
 
   const NO_ADDR = 'Mesajul pleacă fără adresa clinicii — nu este completată. Directorul o adaugă în Setări › Clinica.'
 
-  it('⭐ у клиники нет адреса: жёлтая строка — из карточки визита, с ПЕРВОГО кадра, раньше текста; окно не подрастает', async () => {
+  it('у клиники нет адреса: жёлтая строка — из карточки визита, с ПЕРВОГО кадра, раньше текста; окно не подрастает', async () => {
     show({ ...live(), wa_warn: NO_ADDR }, { actions: LIVE, wa: true })
     /* текст ещё в пути (чип выключен), а строка уже стоит целиком */
     expect(chip()?.disabled).toBe(true)
@@ -436,7 +436,7 @@ describe('окно записи следующего визита (`NextVisit`)'
     expect(get).toHaveBeenCalledTimes(1)
   })
 
-  it('⭐ длина визита не равна длине услуги (45 против 60) — уходит как заданная руками; запись — в фишу по номеру', async () => {
+  it('длина визита не равна длине услуги (45 против 60) — уходит как заданная руками; запись — в фишу по номеру', async () => {
     open()
     await waitFor(() => expect(q('dialog.dp-adddlg form')).not.toBeNull())
     await act(async () => { fireEvent.submit(q('dialog.dp-adddlg form')!) })
