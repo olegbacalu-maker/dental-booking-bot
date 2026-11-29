@@ -839,6 +839,10 @@ def _give_up(result: pathlib.Path, new: pathlib.Path) -> None:
         pass
 
 
+def _mb(n: int) -> str:
+    return f"{n / 1_048_576:.1f} МБ"
+
+
 def _update_by_setup() -> str | None:
     """Шаг 2 (03.10): новая версия — подписанным установщиком за UAC.
     None = пошло (программа закроется сама), str = человеку; программа жива.
@@ -855,35 +859,62 @@ def _update_by_setup() -> str | None:
     zpath = work / "DentPilot-Setup.zip"
     new = work / privileged.SETUP_NEW
     result = work / privileged.RESULT_NAME
+    # Шаги до окна UAC — в журнал с временем: у клиники они идут десятки секунд «ничего не
+    # происходит», и без строк не понять, что ждали — сеть, проверку или подпись.
+    # Адреса скачивания в строках нет: у черновика в нём может быть токен.
+    ver = STATE["latest"]
+    t0 = time.perf_counter()
+    log.warning("обновление %s: скачиваю архив установщика (%s)", ver, _mb(STATE["setup_size"] or 0))
     try:
         req = urllib.request.Request(STATE["setup_url"], headers={"User-Agent": "dentpilot-desktop"})
         with urllib.request.urlopen(req, timeout=180) as r, open(zpath, "wb") as f:
             shutil.copyfileobj(r, f)
     except Exception as e:  # noqa: BLE001
         zpath.unlink(missing_ok=True)
+        log.warning("обновление %s: скачать не удалось за %.1f с: %s", ver, time.perf_counter() - t0, _scrub(str(e)))
         return f"descărcarea a eșuat: {e}"
+    took = time.perf_counter() - t0
+    got = zpath.stat().st_size
+    log.warning("обновление %s: скачано %s за %.1f с (%.2f МБ/с)", ver, _mb(got), took,
+                got / 1_048_576 / took if took > 0 else 0.0)
     try:
-        if err := _verify_file(zpath, STATE["setup_size"], STATE["setup_digest"]):
+        t1 = time.perf_counter()
+        err = _verify_file(zpath, STATE["setup_size"], STATE["setup_digest"])
+        log.warning("обновление %s: размер и sha256 архива — %s, %.1f с", ver, err or "сошлись",
+                    time.perf_counter() - t1)
+        if err:
             return err
-        want = f"DentPilot-Setup-{STATE['latest'].lstrip('vV')}.exe"
+        want = f"DentPilot-Setup-{ver.lstrip('vV')}.exe"
+        t1 = time.perf_counter()
         with zipfile.ZipFile(zpath) as z:
             exes = [i for i in z.infolist() if i.filename.lower().endswith(".exe")]
             if [i.filename for i in exes] != [want] or not 5_000_000 <= exes[0].file_size <= _ZIP_MAX:
+                log.warning("обновление %s: в архиве не тот установщик (%d exe)", ver, len(exes))
                 return "arhiva de actualizare nu conține programul de instalare așteptat"
             with z.open(exes[0]) as src, open(new, "wb") as dst:
                 shutil.copyfileobj(src, dst)
+        log.warning("обновление %s: установщик распакован, %s за %.1f с", ver, _mb(new.stat().st_size),
+                    time.perf_counter() - t1)
     except (zipfile.BadZipFile, OSError) as e:
         new.unlink(missing_ok=True)
+        log.warning("обновление %s: архив не открылся: %s", ver, _scrub(str(e)))
         return f"arhiva de actualizare nu se deschide: {e}"
     finally:
         zpath.unlink(missing_ok=True)
-    if authenticode.signer_thumbprint(new) not in privileged.SIGNERS:
+    t1 = time.perf_counter()
+    signed = authenticode.signer_thumbprint(new) in privileged.SIGNERS
+    log.warning("обновление %s: подпись установщика — %s, %.1f с", ver, "наша" if signed else "НЕ наша",
+                time.perf_counter() - t1)
+    if not signed:
         new.unlink(missing_ok=True)
         return "programul de instalare nu este semnat de DentPilot — actualizarea nu a fost pornită"
     result.unlink(missing_ok=True)
+    t1 = time.perf_counter()
     (work / privileged.REQUEST_NAME).write_text(
         json.dumps({"size": new.stat().st_size, "sha256": _sha256(new),
                     "version": STATE["latest"]}), encoding="utf-8")
+    log.warning("обновление %s: запрос для проверки за UAC записан за %.1f с; до окна UAC — %.1f с от начала",
+                ver, time.perf_counter() - t1, time.perf_counter() - t0)
     if err := _arm_restart_watch(result):
         _give_up(result, new)
         return err

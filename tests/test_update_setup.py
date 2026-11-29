@@ -25,6 +25,13 @@ for k in ("DENTART_UPDATE_VIA", "DENTART_FAKE_UPDATE_URL", "DENTART_UPDATE_TOKEN
     os.environ.pop(k, None)
 from app import update as upd
 from app import privileged, sidecar
+import logging
+
+class _Keep(logging.Handler):
+    def emit(self, rec):
+        lines.append(rec.getMessage())
+lines = []
+upd.log.addHandler(_Keep())
 
 os.environ["DENTART_CHANNEL"] = ""              # клиника (stable): с 1.37.3 тоже установщиком
 tmp = pathlib.Path(os.environ["DP_TEST_DIR"])
@@ -59,7 +66,7 @@ def attempt(name, entries, *, digest=None, size=None):
     url, sz, dg = zipped(entries)
     upd.STATE.update(latest="v99.0.0", setup_url=url,
                      setup_size=sz if size is None else size, setup_digest=dg if digest is None else digest)
-    del watch[:], asked[:], exits[:]
+    del watch[:], asked[:], exits[:], lines[:]
     result.unlink(missing_ok=True)
     # удача оставляет замок одного запуска взятым (программа закрывается
     # сама, 17.10); здесь она не закрывается — следующий заход начинает заново
@@ -71,7 +78,7 @@ def attempt(name, entries, *, digest=None, size=None):
                  "result": result.read_text(encoding="utf-8") if result.exists() else "",
                  "new": (work / privileged.SETUP_NEW).exists(),
                  "request": json.loads(req.read_text(encoding="utf-8")) if req.exists() else None,
-                 "zip_left": (work / "DentPilot-Setup.zip").exists()}
+                 "zip_left": (work / "DentPilot-Setup.zip").exists(), "log": list(lines), "url": url}
 
 # --- когда путь установщика вообще выбирается ---
 upd.STATE.update(latest="v99.0.0", setup_url="https://x/DentPilot-Setup-99.0.0.zip")
@@ -155,6 +162,19 @@ def suite_flow(res: Result) -> None:
                r["err"] and want in r["err"] and r["asked"] == [] and r["watch"] == [] and r["exits"] == 0
                and not r["zip_left"] and not r["new"], repr(r))
 
+    steps = o["unsigned"]["log"]
+    res.ok("журнал шагов до окна UAC: скачивание (начало, конец — МБ, секунды, скорость), sha256, распаковка,"
+           " подпись с секундами",
+           len(steps) == 5 and "скачиваю архив" in steps[0]
+           and all(w in steps[1] for w in ("скачано", " МБ за ", " с (", " МБ/с)"))
+           and "sha256 архива — сошлись" in steps[2] and "распакован" in steps[3]
+           and "подпись установщика — НЕ наша" in steps[4] and steps[4].endswith(" с"), repr(steps))
+    res.ok("журнал: отказ проверки назван своей строкой, распаковки после неё нет",
+           len(o["sha"]["log"]) == 3 and "corupt" in o["sha"]["log"][2], repr(o["sha"]["log"]))
+    res.ok("журнал: адреса скачивания в строках нет",
+           not any(o[k]["url"] in line or "src.zip" in line for k in ("sha", "short", "two", "name", "unsigned")
+                   for line in o[k]["log"]), repr(o["unsigned"]["log"]))
+
     if not o["signed"]:
         res.ok("подписанного установщика на машине нет (dist\\, releases\\) — путь до «started» пропущен",
                True, "")
@@ -166,6 +186,10 @@ def suite_flow(res: Result) -> None:
            len(ok["watch"]) == 1 and ok["watch"][0]["name"] == "DentPilotUpdate"
            and ok["watch"][0]["result"] == o["result_path"] and ok["watch"][0]["copy"] is True
            and ok["watch"][0]["label"].endswith("› 99.0.0"), repr(ok["watch"]))
+    res.ok("журнал: подпись наша и запись запроса — с временем до окна UAC от начала",
+           any("подпись установщика — наша" in x for x in ok["log"])
+           and any("запрос для проверки за UAC записан" in x and "до окна UAC" in x for x in ok["log"]),
+           repr(ok["log"]))
     res.ok("описание для перепроверки за UAC — размер и sha256 самого установщика, архив убран",
            ok["request"] == {"size": o["ok_size"], "sha256": o["ok_sha"], "version": "v99.0.0"}
            and ok["new"] and not ok["zip_left"], repr(ok["request"]))
