@@ -249,7 +249,7 @@ def suite_word(res: Result) -> None:
             "env": os.environ.get("DENTART_FAKE_UPDATE_URL")}
     t0 = datetime(2026, 11, 10, 9, 59, tzinfo=TZ)
     try:
-        notices.sms_item = lambda: fake["item"]
+        notices.sms_item = lambda now=None: fake["item"]
         with Clock(t0) as clock:
             upd.STATE.update(latest="v9.9.9", setup_url="http://127.0.0.1:9/DentPilot-Setup-9.9.9.zip")
             clock.set(t0.replace(hour=10, minute=0))

@@ -27,15 +27,19 @@ import asyncio
 import hmac
 import logging
 import os
-from datetime import datetime, timedelta
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 
+from .. import db
 from .. import engine as eng
 from .. import sidecar
 from .. import update as upd
+from . import backup_loop, demo
 from . import license as lic
 from . import plink_loop
 from . import sms_loop
-from .auth import client_is_local
+from .auth import PERM_SCHEDULE_ALL, PERM_SETTINGS, PERM_SMS, can, client_is_local, schedule_scope
 
 log = logging.getLogger("notices")
 
@@ -86,7 +90,7 @@ def license_step(left: timedelta) -> int:
     return min((d for d in LICENSE_DAYS if left <= timedelta(days=d)), default=0)
 
 
-def license_item() -> dict | None:
+def license_item(now: datetime | None = None) -> dict | None:
     """Лицензия кончается: за 7 и за 1 день до `valid_until`. Продлилась сама
     (новый файл, срок дальше) — порога нет, и уведомление молчит. После конца
     говорит баннер программы (`layout._license_banner`), не часы."""
@@ -111,7 +115,7 @@ def license_item() -> dict | None:
             "open": OPEN_LICENSE, "again": True}
 
 
-def sms_item() -> dict | None:
+def sms_item(now: datetime | None = None) -> dict | None:
     """SMS мало — ТО ЖЕ правило, что у пункта меню и экрана SMS (`sms_loop.low`).
     Ключ эпизода пишет цикл SMS; пока его нет (первая минута после смены
     порога), молчим: без ключа уведомление показалось бы дважды."""
@@ -122,9 +126,16 @@ def sms_item() -> dict | None:
             "open": OPEN_SMS}
 
 
+def cant_item(now: datetime | None = None) -> dict | None:
+    """«Nu pot veni» у часов — без имени и времени визита (`plink_loop.cant_item`)."""
+    return plink_loop.cant_item()
+
+
 def items(now: datetime | None = None) -> dict:
-    """Ответ `GET /shell/notices`. `now` — для прогона, как у `update_item`."""
-    found = (update_item(now), license_item(), sms_item(), plink_loop.cant_item(), test_item(now))
+    """Ответ `GET /shell/notices` — только поводы реестра с `clock`, в порядке
+    реестра. `now` — для прогона, как у `update_item`."""
+    # по имени, а не ссылкой: прогон подменяет функцию модуля, и подмена должна дойти
+    found = (globals()[c.clock](now) for c in CAUSES if c.clock)
     return {"v": V, "items": [it for it in found if it is not None]}
 
 
@@ -391,3 +402,285 @@ def shell_request_ok(request) -> bool:
     if len(want) < TOKEN_MIN or not client_is_local(request):
         return False
     return hmac.compare_digest(got.encode("utf-8"), want.encode("utf-8"))
+
+
+# ---------- колокольчик: реестр поводов ----------
+# Один реестр на две двери (разведка уведомлений, вариант Б): `/shell/notices`
+# берёт у повода `clock` (у часов, без входа, без базы), колокольчик в шапке
+# (`GET /api/notices`) — `bell`, по правам вошедшего. Слова поводов живут только
+# здесь: экран и трей печатают их, своих словарей не заводят.
+#
+# Состояние («копия не делалась», «вышла версия») верно, пока его не исправили, и
+# уходит из списка само. Событие (пациент ответил «Nu pot veni») случилось в
+# момент и хранится в базе: его читает функция уровня `db` (`Event.fetch`).
+# ⛔ В ответе колокольчика нет «сейчас»: `at` — записанное время «с какого» (у
+# события — когда случилось). «azi / ieri» клиент считает сам — иначе отпечаток
+# ответа менялся бы на каждом опросе.
+
+STATE, EVENT = "state", "event"
+WARN, BRAND = "warn", "brand"
+EVENT_DAYS = timedelta(days=7)            # события держатся неделю, прочитаны они или нет
+READ_KEPT = timedelta(days=120)           # отметка «прочитано» старше — стирается при старте
+OPEN_BACKUP = "/admin/settings/backup"
+OPEN_GCAL = "/admin/google"
+TELL = "Spuneți directorului"
+FOOT_CLOCK = ("Lângă ceas apar doar versiunea, licența, SMS-urile pe terminate și „Nu pot veni” — "
+              "fără nume de pacienți.")
+FOOT_READ = "«Citit» este al fiecărui om: colegii își văd lista lor."
+
+
+@dataclass(frozen=True)
+class Cause:
+    """Повод-состояние. `bell(now)` — строка колокольчика (`id`, `title`, `text`,
+    `open`, `act`, `at`) или None; `clock` — ИМЯ функции этого модуля для
+    `/shell/notices` (пусто — у часов повода нет). `perm` — право из `PERMS`, без
+    которого строки нет; None — любой вошедший. `what` — как повод назван в
+    подсказке пустого списка."""
+    key: str
+    icon: str
+    tone: str
+    perm: str | None
+    what: str
+    bell: Callable[[datetime], dict | None] | None = None
+    clock: str = ""
+
+
+@dataclass(frozen=True)
+class Event:
+    """Повод-событие. `fetch(since)` — функция уровня `db`: строки после `since`,
+    у каждой `id` (свой в пределах повода) и `at` (UTC). `scoped` — строка режется
+    журналом вошедшего (`visits.mine`: врачу — свои визиты), тогда в строке нужны
+    `doctor_id` и `doctor`. `words(r)` -> (заголовок, текст), `open(r)` -> путь.
+    ⛔ У часов события не бывает: в нём имя пациента и время визита."""
+    key: str
+    icon: str
+    tone: str
+    perm: str | None
+    what: str
+    fetch: Callable[[datetime], Awaitable[list]]
+    words: Callable[[dict], tuple[str, str]]
+    open: Callable[[dict], str]
+    act: str
+    scoped: bool = False
+
+
+_seen: dict = {}                          # id состояния -> когда программа его впервые увидела
+_events: dict = {}                        # ключ события -> строки последнего `refresh`
+_gcal: dict = {"view": None}              # крючок вкладки Google (`attach`): core модулей не знает
+_gcal_state: dict = {"state": "", "at": None}
+
+
+def _utc(at: datetime) -> str:
+    return at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _since(nid: str, now: datetime) -> datetime:
+    """Записанное «с какого» для состояния без своего времени: когда программа
+    увидела его впервые. Не «сейчас»: следующий опрос отдаёт то же время."""
+    return _seen.setdefault(nid, now)
+
+
+def _update_bell(now: datetime) -> dict | None:
+    """Версия — сразу, без правила 10:00 (оно для часов, где ночью некому
+    смотреть). Только когда её можно поставить, как у часов."""
+    if not upd.newer_available() or (upd.asset_pending() and upd.is_desktop()):
+        return None
+    ver = upd.STATE["latest"].lstrip("vV")
+    nid = f"update:{ver}"
+    return {"id": nid, "title": f"Versiune nouă DentPilot {ver}",
+            "text": "Gata de instalat. Programul se închide aproximativ 20 de secunde.",
+            "open": OPEN_UPDATE, "act": "Actualizați în Stare sistem", "at": _since(nid, now)}
+
+
+def _license_bell(now: datetime) -> dict | None:
+    """Те же пороги и слова, что у часов; «с какого» — сам порог (7 или 1 день до
+    конца срока из файла лицензии)."""
+    it = license_item(now)
+    if it is None:
+        return None
+    step = int(it["id"].rsplit(":", 1)[1])
+    return {"id": it["id"], "title": f"{it['title']} peste {step} {'zi' if step == 1 else 'zile'}",
+            "text": it["body"], "open": OPEN_LICENSE, "act": "Licența",
+            "at": lic.current().valid_until - timedelta(days=step)}
+
+
+def _sms_bell(now: datetime) -> dict | None:
+    """«Мало SMS» — то же правило и слова, что у часов; «с какого» — начало эпизода."""
+    it = sms_item(now)
+    if it is None:
+        return None
+    try:
+        at = datetime.strptime(sms_loop.low()["since"], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        at = _since(it["id"], now)
+    return {"id": it["id"], "title": it["title"], "text": it["body"], "open": OPEN_SMS,
+            "act": "SMS pacienți", "at": at}
+
+
+def _backup_bell(now: datetime) -> dict | None:
+    """Копия: те же условия и слова, что у полосы директору (`backup_loop.alert`).
+    Эпизод — вид аварии, у старой копии — дата последней удачной."""
+    txt = backup_loop.alert()
+    if not txt or demo.on():
+        return None
+    s = backup_loop._s
+    if s["local_err"]:
+        nid, title, at = "backup:local", "Copia de rezervă zilnică nu s-a făcut", None
+    elif s["ext_err"]:
+        nid, title, at = "backup:ext", "Copia de rezervă externă nu s-a făcut", None
+    else:
+        ok = s["ext_ok_at"]
+        nid = f"backup:old:{_stamp(ok) if ok else 'none'}"
+        title = f"Copia de rezervă externă nu s-a mai făcut de {backup_loop.STALE_DAYS} zile"
+        at = ok + timedelta(days=backup_loop.STALE_DAYS) if ok else None
+    return {"id": nid, "title": title, "text": f"{txt}.", "open": OPEN_BACKUP,
+            "act": "Copie de rezervă", "at": at or _since(nid, now)}
+
+
+def _gcal_bell(now: datetime) -> dict | None:
+    """Связь с Google нужно подключить заново — состояние вкладки Google, прочитанное
+    последним `refresh`."""
+    if _gcal_state["state"] != "reconnect":
+        return None
+    return {"id": "gcal:reconnect", "title": "Google Calendar s-a deconectat",
+            "text": "Programările nu mai trec în calendarul Google. Reconectați contul.",
+            "open": OPEN_GCAL, "act": "Google Calendar", "at": _gcal_state["at"] or _since("gcal:reconnect", now)}
+
+
+_WD = ("luni", "marți", "miercuri", "joi", "vineri", "sâmbătă", "duminică")
+
+
+def _cant_words(r: dict) -> tuple[str, str]:
+    at = r["starts_at"].astimezone(eng.TZ)
+    who = f" · {r['doctor']}" if r.get("doctor") else ""
+    return (f"{r.get('name') or 'Pacientul'} nu poate veni",
+            f"Vizita de {_WD[at.weekday()]} {at:%d.%m}, {at:%H:%M}{who} — a răspuns prin SMS.")
+
+
+def _cant_open(r: dict) -> str:
+    return f"/admin/all?date={r['starts_at'].astimezone(eng.TZ):%Y-%m-%d}#vizita-{r['id']}"
+
+
+# ⭐ Порядок — порядок ответа `/shell/notices` (как до реестра). Новое состояние —
+# строка здесь; новое событие — строка в `EVENTS` с функцией уровня `db`.
+CAUSES = (
+    Cause("update", "refresh", BRAND, None, "versiunile noi", _update_bell, "update_item"),
+    Cause("license", "key", WARN, PERM_SETTINGS, "licența", _license_bell, "license_item"),
+    Cause("sms", "chat", WARN, PERM_SMS, "SMS-urile pe terminate", _sms_bell, "sms_item"),
+    Cause("plink", "phone-off", WARN, None, "", None, "cant_item"),
+    Cause("test", "check", "", None, "", None, "test_item"),
+    Cause("backup", "save", WARN, PERM_SETTINGS, "copiile de rezervă", _backup_bell),
+    Cause("gcal", "cal", WARN, PERM_SCHEDULE_ALL, "Google Calendar", _gcal_bell),
+)
+
+EVENTS = (
+    Event("cant", "phone-off", WARN, None, "răspunsurile pacienților", db.notice_cant_answers,
+          _cant_words, _cant_open, "Deschide vizita", scoped=True),
+)
+
+
+def attach(*, gcal=None) -> None:
+    """Крючок из `main.py`: состояние вкладки Google (`gcal_link.view`) — core модуль
+    журнала не импортирует."""
+    _gcal["view"] = gcal
+
+
+class _Here:
+    """Вкладка Google спрашивает, с этого ли ПК открыт экран: колокольчику нужна
+    связь, а не кнопки."""
+    client = type("Peer", (), {"host": "127.0.0.1"})()
+    headers: dict = {}
+
+
+async def refresh(now: datetime | None = None) -> None:
+    """Перечитать то, что живёт не в памяти: события из базы и связь с Google.
+    Зовут опрос колокольчика и старт; число в модели оболочки берёт последний
+    прочитанный набор (`bell` синхронна — модель оболочки собирается без `await`)."""
+    at = _clock(now)
+    for ev in EVENTS:
+        try:
+            _events[ev.key] = await ev.fetch(at - EVENT_DAYS)
+        except Exception as e:  # noqa: BLE001 — колокольчик программу не роняет
+            log.warning("колокольчик: %s не прочитан: %r", ev.key, e)
+    view, state = _gcal["view"], _gcal_state["state"]
+    if view is not None:
+        try:
+            state = (view(_Here()) or {}).get("state") or ""
+        except Exception as e:  # noqa: BLE001
+            log.warning("колокольчик: состояние Google не прочитано: %r", e)
+    if state != _gcal_state["state"]:
+        _gcal_state.update(state=state, at=at if state else None)
+
+
+async def startup(now: datetime | None = None) -> None:
+    await db.notice_reads_load(_clock(now) - READ_KEPT)
+    await refresh(now)
+
+
+def _row(kind: str, icon: str, tone: str, it: dict, read: frozenset) -> dict:
+    return {"id": it["id"], "kind": kind, "icon": icon, "tone": tone, "title": it["title"],
+            "text": it["text"], "at": _utc(it["at"]), "open": it["open"], "act": it["act"],
+            "tell": it.get("tell"), "unread": it["id"] not in read}
+
+
+def _join(words: list) -> str:
+    return words[0] if len(words) < 2 else ", ".join(words[:-1]) + " și " + words[-1]
+
+
+def bell(me: dict | None, now: datetime | None = None) -> dict:
+    """Список колокольчика вошедшего: поводы реестра по его правам, «прочитано» —
+    его (`uid`). Непрочитанные сверху, внутри — новее выше."""
+    at = _clock(now)
+    found = [(c, c.bell(at)) for c in CAUSES if c.bell is not None]
+    # исправленное состояние забывается: вернётся — с новым «с какого»
+    live = {it["id"] for _, it in found if it is not None}
+    for nid in [k for k in _seen if k not in live]:
+        del _seen[nid]
+    if me is None:
+        return {"items": [], "unread": 0, "empty": "", "foot": ""}
+    read = db.notice_reads(str(me.get("id") or ""))
+    rows, what = [], []
+    for c, it in found:
+        if c.perm is not None and not can(me, c.perm):
+            continue
+        what.append(c.what)
+        if it is None:
+            continue
+        if c.key == "update" and not can(me, PERM_SETTINGS):
+            # обновляет программу тот, у кого право настроек; остальным экран закрыт
+            it = {**it, "open": "", "act": None, "tell": TELL}
+        rows.append(_row(STATE, c.icon, c.tone, it, read))
+    for ev in EVENTS:
+        if ev.perm is not None and not can(me, ev.perm):
+            continue
+        what.append(ev.what)
+        scope = None
+        if ev.scoped:
+            from .visits import mine        # отложенный: visits импортирует layout
+            scope = schedule_scope(me, eng.DOCTORS)
+        for r in _events.get(ev.key, ()):
+            if r["at"] <= at - EVENT_DAYS or (ev.scoped and not mine(r, scope)):
+                continue
+            title, text = ev.words(r)
+            rows.append(_row(EVENT, ev.icon, ev.tone,
+                             {"id": f"{ev.key}:{r['id']}:{_stamp(r['at'])}", "title": title, "text": text,
+                              "open": ev.open(r), "act": ev.act, "at": r["at"]}, read))
+    rows.sort(key=lambda x: x["id"])
+    rows.sort(key=lambda x: x["at"], reverse=True)
+    rows.sort(key=lambda x: not x["unread"])
+    foot = f"{FOOT_CLOCK} {FOOT_READ}" if can(me, PERM_SETTINGS) else FOOT_READ
+    return {"items": rows, "unread": sum(1 for x in rows if x["unread"]),
+            "empty": f"Aici apar {_join([w for w in what if w])}.", "foot": foot}
+
+
+def unread(me: dict | None) -> int | None:
+    """Число на колокольчик в модели оболочки — с первого кадра страницы. None —
+    никто не вошёл."""
+    return None if me is None else bell(me)["unread"]
+
+
+async def mark_read(me: dict, ids, now: datetime | None = None) -> int:
+    """«Прочитано» по нажатию: только поводы, которые этот человек сейчас видит
+    (чужой `id` из запроса не пишется)."""
+    shown = {x["id"] for x in bell(me, now)["items"]}
+    return await db.notice_read_mark(str(me.get("id") or ""), [i for i in ids if i in shown], _clock(now))

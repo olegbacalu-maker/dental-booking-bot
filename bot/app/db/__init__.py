@@ -96,6 +96,9 @@ from .plink import (
     plink_mark_closed, plink_unshut, plink_shut, plink_patient_rows, _plink_forget_sql, plink_codes_of,
     plink_forget,
 )
+from .notices import (
+    NOTICE_DDL, _READS, notice_reads_load, notice_reads, notice_read_mark, notice_cant_answers,
+)
 from .recall import (
     recall_done_last, recall_future, recall_marks, recall_contacts_since,
     recall_bookings_since, add_recall_mark, recall_auto_sent,

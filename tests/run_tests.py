@@ -112,6 +112,7 @@ import test_cont_link  # noqa: E402
 import test_schedule_api  # noqa: E402
 import test_settings_api  # noqa: E402
 import test_notices  # noqa: E402
+import test_notices_api  # noqa: E402
 import test_plink  # noqa: E402
 import test_sms  # noqa: E402
 import test_sms_rule  # noqa: E402
@@ -264,6 +265,8 @@ SUITES = [
     ("Tauri: уведомление «лицензия кончается» — 7 и 1 день", test_notices.suite_license),
     ("Tauri: «мало SMS» по штукам — меню, экран и часы одним правилом", test_notices.suite_sms),
     ("Tauri: запуск вместе с Windows — галочка из реестра", test_notices.suite_autostart),
+    ("Колокольчик: реестр поводов и две двери", test_notices_api.suite_registry),
+    ("Колокольчик: три роли, «прочитано» у каждого, 7 дней, 204", test_notices_api.suite_roles),
     # Сервера нет, доли секунды: фикстуры лицензии держатся схемы (L1).
     ("Лицензия: формат файла и фикстуры", test_license_format.suite),
     ("Лицензия: подпись RSA через pow", test_license_verify.suite_math),

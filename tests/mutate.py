@@ -1089,6 +1089,15 @@ MUTATIONS = [
      ('_LINK_RE = re.compile(r"^https://', '_LINK_RE = re.compile(r"^(https://)?')),
     ("адрес ответа в SMS — со схемой https", "app/core/plink_loop.py",
      ('return f"https://{DEFAULT_HOST}/{SAMPLE_CODE}"', 'return f"{DEFAULT_HOST}/{SAMPLE_CODE}"')),
+    # Колокольчик (29.11): копия пошла к часам мимо закрытого списка.
+    ("у часов — только поводы из закрытого списка", "app/core/notices.py",
+     ('"copiile de rezervă", _backup_bell),', '"copiile de rezervă", _backup_bell, "_backup_bell"),')),
+    # повод у часов полез в базу
+    ("у часов — только поводы из закрытого списка", "app/core/notices.py",
+     ("    lo = sms_loop.low()\n", "    lo = sms_loop.low() or db.notice_reads('x')\n")),
+    # дверь часов собрана из событий
+    ("у часов — только поводы из закрытого списка", "app/core/notices.py",
+     ("for c in CAUSES if c.clock)", "for c in CAUSES + EVENTS if c.clock)")),
 ]
 
 # Правки ЗАКОННЫЕ: нарушения в них нет, и правило обязано остаться

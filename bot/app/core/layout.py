@@ -18,7 +18,7 @@ from datetime import datetime
 
 from .. import brand, db, paths
 from .. import engine as eng
-from . import sms_loop
+from . import notices, sms_loop
 from . import theme
 from .auth import (HUB_PERMS, PERM_DOCTORS, PERM_LABS, PERM_MONEY, PERM_STOCK, PERM_RECALL, PERM_SCHEDULE_ALL,
                    PERM_PRICES, PERM_SETTINGS, PERM_SMS, PERM_TEMPLATES,
@@ -31,7 +31,7 @@ from .labels import (_age, _doc_hours_text, _DOC_STATE_RO, _DOW_FULL, _DOW_ORDER
 from .pages import _asset, _asset_ver, fonts_css, pwa_head, standalone, STATIC
 from .banners import (_backup_banner, _demo_banner, _license_banner, _license_until, _mail_banner,
                       _setup_hint, _slot_banner, _sms_alert, _split_banner, _tamper_banner, _terms_banner,
-                      _update_banner, SETUP_HINT)
+                      SETUP_HINT)
 from .license_pages import license_cont_page, license_page, license_pay_page
 
 
@@ -336,10 +336,12 @@ def shell_model(active: str, sub: str, rail: bool = False,
                     "tamper": _sig(_tamper_banner()), "split": _sig(_split_banner()),
                     "slot": _sig(_slot_banner()), "setup": _sig(_setup_hint()),
                     "demo": _sig(_demo_banner()), "backup": _sig(_backup_banner())},
+        # Число непрочитанных на колокольчике шапки — с первого кадра, до опроса
+        # `/api/notices`. ⛔ Не в `signals`: там только полосы, и клиент рисует их все.
+        "notices_unread": notices.unread(me),
         # `title` — страница с собственным именем (фиша: имя пациента, 09.10 по
         # разбору: H1 «Pacienți» дублировал крошку); пустой — имя раздела
         "frame": {"title": title or section_title(active), "sub": sub, "rail": rail,
-                  "update": _update_banner().removeprefix(" · "),
                   "msg": msg_banner(msg) if msg else "",
                   # ⭐ Навигация раздела (сегодня её печатает `_sec_page`, одну
                   # и ту же на всех 22 вызовах). СТРУКТУРОЙ, а не разметкой:

@@ -16,6 +16,7 @@ from .slots import (
 from .patients import _digits, _fold, phone_key
 from .pimport import IMPORT_DDL
 from .plink import PLINK_DDL
+from .notices import NOTICE_DDL
 from .schedule import seed
 from .teeth import TEETH_HIST_SINCE
 
@@ -1129,6 +1130,7 @@ async def init(seed_rows: list | None = None) -> None:
     await db._CONN.executescript(SQLITE_CARD_SCHEMA)
     await db._CONN.executescript(IMPORT_DDL)
     await db._CONN.executescript(PLINK_DDL)
+    await db._CONN.executescript(NOTICE_DDL)
     for table, coldef in SQLITE_EXTRA_COLS:
         try:
             await db._CONN.execute(f"ALTER TABLE {table} ADD COLUMN {coldef}")

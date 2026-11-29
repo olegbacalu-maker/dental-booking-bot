@@ -55,6 +55,7 @@ from .modules.settings import routes as settings
 from .modules.stats import api as stats_api
 from .modules.stats import routes as stats
 from .modules.recall import api as recall_api
+from .modules.notices import api as notices_api
 from .modules.recall import routes as recall
 from .modules.registre import api as registre_api
 from .modules.registre import routes as registre
@@ -90,6 +91,7 @@ app.include_router(stats.router)
 app.include_router(stats_api.router)      # JSON API раздела (DentPilot 2.0)
 app.include_router(recall.router)         # «Rechemări» (29.10): экран списка отзыва
 app.include_router(recall_api.router)     # JSON API раздела
+app.include_router(notices_api.router)    # колокольчик в шапке: список уведомлений и «прочитано»
 app.include_router(registre.router)       # «Registre» (10.11): санитарные регистры 257/e, 502/e, 501/e
 app.include_router(registre_api.router)   # JSON API раздела и каталога
 app.include_router(lab.router)            # заказы в лабораторию: лист наряда
@@ -301,6 +303,10 @@ async def startup() -> None:
     await _backfill_ids()
     if paths.is_frozen():
         _sweep_watch_copy()
+    # Колокольчик в шапке: отметки «прочитано» и события из базы — до первой страницы,
+    # чтобы число стояло с первого кадра. Состояние Google — крючком вкладки Google.
+    notices.attach(gcal=schedule_gcal_link.view)
+    await notices.startup()
     # Уведомления у часов: сторож набора говорит оболочке «спроси сейчас». Раньше
     # проверки версии ниже — её конец и есть первый повод; без оболочки — no-op.
     notices.watch_async()

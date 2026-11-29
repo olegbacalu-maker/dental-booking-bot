@@ -139,6 +139,9 @@ _GDOC_SYNC = "app/modules/doctors/gcal_sync.py"
 _GSYNC = "app/modules/doctors/gcal_sync.py"
 # Ответ пациента ссылкой из SMS (Premium): провод, цикл, выборки и писатель журнала
 _PLINK_WRITER = "app/modules/schedule/plink.py"
+# Колокольчик (29.11): поводы у часов — закрытый список функций `core/notices.py`.
+_NOTICES = "app/core/notices.py"
+_CLOCK_OK = frozenset({"update_item", "license_item", "sms_item", "cant_item", "test_item"})
 _PLINK_FILES = ("app/core/plink.py", "app/core/plink_loop.py", "app/db/plink.py", _PLINK_WRITER)
 # что писатель журнала из ответа пациента вправе звать у db: прочитать визит и отметку,
 # поставить отметку и строку летописи, слова состояний кода
@@ -2440,7 +2443,7 @@ def suite(res: Result) -> None:
     # блоке «Sticlă» panel.css); новый селектор с размытием — в список осознанно.
     live = {".top", "dialog", "dialog::backdrop", ".pp-veil", ".side", ".gridcard>.gridhead",
             ".ppanel", ".toastbox .banner", ".dp-cmenu", ".dp-svc-list", ".dp-qf", ".dp-qf-back", ".dp-lock-card",
-            ".dp-react-root .odop[data-sel] .odop-side"}
+            ".dp-react-root .odop[data-sel] .odop-side", ".dp-bell-pop"}
     blurred = {(name, s.strip()) for name, sel, body in rules
                if "backdrop-filter" in body for s in sel.split(",")}
     bad = [f"{name}: {s}" for name, s in sorted(blurred) if s not in live]
@@ -3663,3 +3666,56 @@ def suite(res: Result) -> None:
     elif not str(pat).startswith("^https://"):
         bad.append("sms_plan._LINK_RE пропускает адрес без схемы")
     res.ok("адрес ответа в SMS — со схемой https", not bad, "; ".join(bad))
+
+    # ---- у часов — только поводы из закрытого списка, без базы (колокольчик, 29.11) ----
+    # Уведомление у часов видно с экрана любому, без входа: про пациента там нельзя ни
+    # имени, ни времени визита (разведка уведомлений, § 5, правило 1). Один реестр
+    # `notices.CAUSES` кормит две двери; к часам идут только поводы с `clock` — ИМЕНЕМ
+    # функции из закрытого списка ниже, и функция эта (и то, куда она передаёт) базу не
+    # трогает: состояние — из памяти процесса. События (`EVENTS`) двери к часам не имеют.
+    bad = []
+    nt = by_path.get(_NOTICES)
+    causes = next((n.value for n in (nt.body if nt else []) if isinstance(n, ast.Assign)
+                   and any(isinstance(t, ast.Name) and t.id == "CAUSES" for t in n.targets)), None)
+    clock = []
+    for call in (causes.elts if isinstance(causes, ast.Tuple) else []):
+        if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "Cause"):
+            bad.append(f"{_NOTICES}:{call.lineno} в CAUSES не Cause(...)")
+            continue
+        arg = next((k.value for k in call.keywords if k.arg == "clock"), call.args[6] if len(call.args) > 6 else None)
+        if arg is None or (isinstance(arg, ast.Constant) and arg.value == ""):
+            continue
+        if not (isinstance(arg, ast.Constant) and isinstance(arg.value, str)):
+            bad.append(f"{_NOTICES}:{call.lineno} clock не строкой-именем")
+            continue
+        clock.append(arg.value)
+    if not clock:
+        bad.append(f"{_NOTICES}: в CAUSES нет поводов у часов — якорь правила пропал")
+    bad += [f"{name} — не из закрытого списка поводов у часов" for name in clock if name not in _CLOCK_OK]
+    defs = {n.name: n for n in (nt.body if nt else []) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    pl = by_path.get("app/core/plink_loop.py")
+    pl_defs = {n.name: n for n in (pl.body if pl else []) if isinstance(n, ast.FunctionDef)}
+    for name in clock:
+        fn = defs.get(name)
+        if fn is None or isinstance(fn, ast.AsyncFunctionDef):
+            bad.append(f"{_NOTICES}: {name} — не обычная функция модуля")
+            continue
+        seen = [fn] + [pl_defs[c.func.attr] for c in _walk(fn) if isinstance(c, ast.Call)
+                       and isinstance(c.func, ast.Attribute) and isinstance(c.func.value, ast.Name)
+                       and c.func.value.id == "plink_loop" and c.func.attr in pl_defs]
+        for f in seen:
+            if any(isinstance(x, ast.Name) and x.id == "db" for x in _walk(f)):
+                bad.append(f"{name}: {f.name}() трогает базу")
+    items_fn = defs.get("items")
+    used = {x.id for x in _walk(items_fn) if isinstance(x, ast.Name)} if items_fn else set()
+    if "CAUSES" not in used:
+        bad.append(f"{_NOTICES}: items() не берёт поводы из CAUSES")
+    bad += [f"{_NOTICES}: items() читает {n}" for n in sorted(used & {"EVENTS", "bell", "_events"})]
+    ev = next((n for n in (nt.body if nt else []) if isinstance(n, ast.ClassDef) and n.name == "Event"), None)
+    if ev is None:
+        bad.append(f"{_NOTICES}: нет класса Event — якорь правила пропал")
+    elif any(isinstance(x, ast.AnnAssign) and isinstance(x.target, ast.Name) and x.target.id == "clock"
+             for x in ev.body):
+        bad.append("у события появилась дверь к часам (Event.clock)")
+    res.ok("у часов — только поводы из закрытого списка, без базы", not bad,
+           "имя пациента или время визита ушли бы к часам: " + "; ".join(bad))
