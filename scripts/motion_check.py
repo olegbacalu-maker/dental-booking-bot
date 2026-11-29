@@ -22,7 +22,7 @@
      проход сценария — `with self.own("<имя>") as seed:`, по выходу его записи уходят из базы.
      Засев, общий на все стили сервера, — без `with`, один раз (как `bell_seed`).
   4. Не брать: «Proba Miscare» (общий засев), первый блок сетки, первую строку поиска или списка
-     фиш, жёсткий час сегодня.
+     фиш, жёсткий час сегодня. Стенд проверяет это при старте (`check_seeds`) и отказывает словами.
   5. Пара в PAIRS (поломка, которую сценарий обязан увидеть) и прогон
      `--only <имя>`, `--only <имя> --clock 22:30`, `--only <имя> --pair`.
 
@@ -271,6 +271,7 @@
 from __future__ import annotations
 
 import argparse
+import inspect
 import json
 import os
 import pathlib
@@ -278,6 +279,7 @@ import shutil
 import sys
 import sqlite3
 import tempfile
+import re
 import time
 from datetime import date, datetime, timedelta, timezone
 from typing import NamedTuple
@@ -467,6 +469,64 @@ SLOT_TAKEN = ("conflict", "outside", "outside_doc")
 
 def family(name: str) -> str:
     return next((f for f, members in FAMILIES.items() if name in members), name)
+
+
+# Чем сценарий берёт чужое вместо своего: (образец в исходнике, что это значит).
+BORROWED = (
+    (re.escape(COMMON.prefix + " Miscare"), "берёт общий засев («Proba Miscare N», `seed`)"),
+    (r"querySelector\(\s*['\"]\.gappt(\[data-st=[^\]]*\])?['\"]\s*\)", "берёт первый блок сетки, а не свою запись"),
+    (r"querySelectorAll\(\s*['\"]\.gappt[^'\"]*['\"]\s*\)\s*\[\s*0\s*\]", "берёт первый блок сетки, а не свою запись"),
+    (r"\[\s*['\"]rows['\"]\s*\]\s*\[\s*0\s*\]|\brows\s*\[\s*0\s*\]", "берёт первую строку поиска, а не свою фишу"),
+    (r"\.dp-pick-[a-z]+['\"]\s*\)\s*(\[\s*0\s*\])?\s*\.click|querySelectorAll\([^)]*dp-pick[^)]*\)\s*\[\s*0\s*\]",
+     "берёт первую строку списка фиш, а не свою"),
+)
+SEEDING = re.compile(r"/api/schedule/appointments['\"]|/api/patients['\"]|new_patient\(")
+
+
+def scenario_code(name: str) -> dict[str, str]:
+    """Исходники сценария: его метод и методы его семьи и его имени (`bell_*`, `wl_*`, `answer_*`)."""
+    meth = name.replace("-", "_")
+    heads = {meth + "_", family(name).replace("-", "_") + "_"}
+    out = {}
+    for attr, fn in vars(Run).items():
+        if callable(fn) and (attr == meth or any(attr.startswith(h) for h in heads)):
+            out[attr] = inspect.getsource(fn)
+    return out
+
+
+def check_seeds() -> list[str]:
+    """Правило засева, проверенное до Edge и до серверов: что нарушено — словами; пусто — всё в порядке.
+
+    У каждого нового сценария свой засев (`OWN`, помощник `Seed`) или нет засева вовсе (`SEEDLESS`):
+    общий засев к его очереди съеден соседями, а «первая строка» зависит от их порядка и от часа — так
+    сценарии краснели не своей виной и чинились заново в каждой сессии."""
+    bad = []
+    for name in SCENARIOS:
+        if name in LEGACY:
+            continue
+        fam = family(name)
+        if name not in SEEDLESS and fam not in OWN:
+            bad.append(f"сценарий {name}: нет своего засева — строка в OWN (или в SEEDLESS, если он ничего не сеет)")
+        if not scenario_code(name):
+            bad.append(f"сценарий {name}: в Run нет метода {name.replace('-', '_')}")
+        for attr, code in scenario_code(name).items():
+            for pat, what in BORROWED:
+                if re.search(pat, code):
+                    bad.append(f"сценарий {name} ({attr}): {what}")
+            if name in SEEDLESS and SEEDING.search(code):
+                bad.append(f"сценарий {name} ({attr}): в SEEDLESS, а заводит записи или фиши — нужна строка в OWN")
+    owns = [COMMON] + [o for os_ in OWN.values() for o in os_]
+    for key, label in ((lambda o: o.prefix.lower(), "фамилия"), (lambda o: o.phones, "начало телефона")):
+        seen: dict[str, int] = {}
+        for o in owns:
+            seen[key(o)] = seen.get(key(o), 0) + 1
+        bad += [f"засев: {label} {k!r} у двух засевов" for k, n in seen.items() if n > 1]
+    bad += [f"засев {o.prefix}: начало телефона {o.phones!r} — не семь цифр «0697…»" for o in owns
+            if not (len(o.phones) == 7 and o.phones.isdigit() and o.phones.startswith("0697"))]
+    bad += [f"засев {o.prefix}: фамилия — одно слово с заглавной" for o in owns
+            if not re.fullmatch(r"[A-Z][a-z]+", o.prefix)]
+    bad += [f"LEGACY: {n} — не сценарий стенда" for n in LEGACY if n not in SCENARIOS]
+    return bad
 
 
 # Блок визита по номеру записи и раскладка всех блоков (место, размер, ступень сжатия) —
@@ -3328,6 +3388,10 @@ def main(argv: list[str]) -> int:
 
 
 def run_all(a: argparse.Namespace, clock_js: str) -> int:
+    broken = check_seeds()
+    if broken:
+        raise SystemExit("стенд не запущен — правило засева нарушено:\n  " + "\n  ".join(broken)
+                         + "\n  (как завести свой засев — «Новый сценарий за 10 минут» в начале файла)")
     names = [n for n in SCENARIOS if not a.only or n in a.only.split(",")]
     styles = [s for s in a.styles.split(",") if s]
     # профиль свой у процесса: два запуска с одним профилем делят один Edge, как и с одним портом
