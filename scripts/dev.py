@@ -10,6 +10,8 @@ r"""Рутина разработки одной командой. Звать ч
                           карточка визита
     .\dev vitest [арг]    vitest клиента, --maxWorkers=4; без фильтра — под замком
     .\dev motion [арг]    motion_check с аргументами стенда; --clock ЧЧ:ММ — поддельный час
+    .\dev comments [осн]  комментарии добавленных строк с основания (origin/main):
+                          знаки, имена, даты, коды этапов; код 1 — есть находки
     .\dev memory          сколько памяти грузится в КАЖДУЮ сессию и не пора ли резать
     .\dev ci-mutate [база] (для CI) гнать ли мутацию: тронуты ли сторожа с базы
 
@@ -1204,6 +1206,15 @@ def cmd_check(argv: list) -> int:
                    f"в содержании выпуска ({areas}) с {base} изменено файлов: {len(stat)}")
             + skipped)
 
+    # Комментарии того, что войдёт в выпуск: с последнего тега, вместе с рабочим деревом.
+    if base:
+        hits = comment_findings(base)
+        if hits:
+            ok &= say(False, f"комментарии с {base}: находок {len(hits)} (знаки, имена, даты, "
+                             f"коды этапов) — `.\\dev comments {base}`")
+        elif hits is not None:
+            say(True, f"комментарии с {base} — только «почему»")
+
     print()
     if not ok:
         print("Сначала закрыть отмеченное [!!] — иначе лестница сломается "
@@ -1220,6 +1231,287 @@ def cmd_check(argv: list) -> int:
         print("Можно собирать:  powershell -File Build-Installer.ps1")
         print("Прогон перед этим:  .\\dev test")
     return 0 if ok else 1
+
+
+# ---------- comments ----------
+#
+# Правило комментариев (только «почему»: без знаков, имён, дат и кодов этапов)
+# в новом коде нарушалось, а проверка была ручным grep по всей строке, и он
+# путал дату в данных теста с датой истории. Здесь смотрится
+# только то, что читают как прозу: комментарии, docstring'и и имена тестов.
+
+COMMENT_DIRS = ("bot", "shell/src", "frontend/src", "scripts", "tests")
+COMMENT_BASE = "origin/main"
+
+_COMMENT_RULES = (
+    ("знак", re.compile("⛔|⚠|⭐")),
+    ("имя", re.compile(r"Олег|\bOleg\b|координатор", re.IGNORECASE)),
+    ("дата", re.compile(r"(?<![\w.])(?:0?[1-9]|[12]\d|3[01])\.(?:0[1-9]|1[0-2])"
+                        r"(?:\.(?:20)?\d\d)?(?![\w]|\.\d)"
+                        r"|\(20\d\d\)|(?<![\w.])20\d\d-[01]\d-[0-3]\d(?!\d)")),
+    ("код этапа", re.compile(r"(?:[Вв]ыпуск\w*|[Вв]олн\w*|[Лл]ини[яиюей]\w*)\s+"
+                             r"(?:[А-Я]|[A-Z]\d?|\d+[а-яa-z]?)(?![\w.])")),
+)
+
+# Дата образцом вывода («marți 08.12, 10:00») или днём засева («суббота 28.11.2026»)
+# — данные, а не история: в кавычках или после дня недели она не находка.
+_QUOTED = re.compile(r"«[^»\n]*»|`[^`\n]*`|\"[^\"\n]*\"|'[^'\n]*'")
+_WEEKDAY_DATE = re.compile(
+    r"(?:понедельник|вторник|сред[аеу]|четверг|пятниц[аеу]|суббот[аеу]|воскресенье"
+    r"|luni|marți|miercuri|joi|vineri|sâmbătă|duminică|\b(?:lu|ma|mi|jo|vi|sâ|du)\b)"
+    r",?\s+\d{1,2}\.\d{2}(?:\.\d{2,4})?", re.IGNORECASE)
+
+
+def _rule_hits(seg: str) -> list[str]:
+    out = []
+    for name, rule in _COMMENT_RULES:
+        probe = _WEEKDAY_DATE.sub("", _QUOTED.sub("", seg)) if name == "дата" else seg
+        if rule.search(probe):
+            out.append(name)
+    return out
+
+
+_C_LIKE = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".rs", ".css"}
+_HASH = {".ps1", ".psm1", ".yml", ".yaml", ".toml", ".sh", ".cfg", ".ini"}
+_JS_TEST = re.compile(r"\b(?:it|test|describe)(?:\.\w+)*\s*\(\s*(['\"`])((?:\\.|(?!\1).)*)\1")
+
+
+def _prose_py(text: str) -> dict:
+    """Строка → куски прозы: комментарии, docstring'и, метки `res.ok/check`, имена в `SUITES`."""
+    import ast
+    import io as _io
+    import tokenize
+    out: dict = {}
+    lines = text.splitlines()
+
+    def add(ln: int, seg: str) -> None:
+        out.setdefault(ln, []).append(seg)
+
+    try:
+        for tok in tokenize.generate_tokens(_io.StringIO(text).readline):
+            if tok.type == tokenize.COMMENT:
+                add(tok.start[0], tok.string)
+    except (tokenize.TokenError, SyntaxError):
+        return {i: [l] for i, l in enumerate(lines, 1)}
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return out
+
+    def add_node(node) -> None:
+        # сам литерал, а не строка целиком: рядом с меткой проверки стоят её данные;
+        # и без своих кавычек — иначе он весь читался бы цитатой
+        if isinstance(node, ast.Constant):
+            body = node.value
+        else:
+            body = ast.get_source_segment(text, node) or ""
+            body = re.sub(r"^[A-Za-z]*(\"\"\"|'''|\"|')|(\"\"\"|'''|\"|')$", "", body)
+        for k, part in enumerate(body.split("\n")):
+            add(node.lineno + k, part)
+
+    def is_text(node) -> bool:
+        return isinstance(node, ast.JoinedStr) or (
+            isinstance(node, ast.Constant) and isinstance(node.value, str))
+
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            first = node.body[0] if node.body else None
+            if isinstance(first, ast.Expr) and is_text(first.value):
+                add_node(first)
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+              and node.func.attr in ("ok", "check") and node.args and is_text(node.args[0])):
+            add_node(node.args[0])
+        elif (isinstance(node, ast.Tuple) and len(node.elts) == 2 and is_text(node.elts[0])
+              and isinstance(node.elts[1], (ast.Attribute, ast.Name))
+              and (getattr(node.elts[1], "attr", None) or getattr(node.elts[1], "id", ""))
+              .startswith("suite")):
+            add_node(node.elts[0])
+    return out
+
+
+def _prose_c(text: str, ext: str) -> dict:
+    """Комментарии `//` и `/* */` мимо строк (и шаблонных строк JS), плюс имена
+    `it/test/describe('…')`. Регулярное выражение JS узнаётся по тому, что
+    стоит перед `/` — иначе `/\\/\\//` читалось бы комментарием."""
+    out: dict = {}
+    n, i, line = len(text), 0, 1
+    rust, css = ext == ".rs", ext == ".css"
+    js = not rust and not css
+    prev = ""
+
+    def add(ln: int, seg: str) -> None:
+        out.setdefault(ln, []).append(seg)
+
+    while i < n:
+        c = text[i]
+        if c == "\n":
+            line += 1
+            i += 1
+            continue
+        two = text[i:i + 2]
+        if two == "//" and not css:
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            add(line, text[i:j])
+            i = j
+            continue
+        if two == "/*":
+            j = text.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            for k, part in enumerate(text[i:j].split("\n")):
+                add(line + k, part)
+            line += text[i:j].count("\n")
+            i = j
+            continue
+        if rust and c == "'":
+            m = re.match(r"'(?:\\.[^']*|[^\\'\n])'", text[i:i + 12])
+            i += len(m.group(0)) if m else 1
+            prev = "'"
+            continue
+        if c in "\"'`":
+            j = i + 1
+            while j < n and text[j] != c:
+                if text[j] == "\\":
+                    j += 1
+                elif text[j] == "\n" and c != "`":
+                    break
+                j += 1
+            line += text[i:j].count("\n")
+            i = j + 1 if j < n and text[j] == c else j      # оборванная строка: перевод строки — дальше
+            prev = c
+            continue
+        if js and c == "/" and (not prev or prev in "(,=:[!&|?{};+-*%<>~^"):
+            j, in_class = i + 1, False
+            while j < n and text[j] != "\n":
+                if text[j] == "\\":
+                    j += 1
+                elif text[j] == "[":
+                    in_class = True
+                elif text[j] == "]":
+                    in_class = False
+                elif text[j] == "/" and not in_class:
+                    break
+                j += 1
+            i = j + 1 if j < n and text[j] == "/" else j
+            prev = "/"
+            continue
+        if not c.isspace():
+            prev = c
+        i += 1
+    if js:
+        for ln, src in enumerate(text.splitlines(), 1):
+            for m in _JS_TEST.finditer(src):
+                add(ln, m.group(2))
+    return out
+
+
+def _prose_hash(text: str, ext: str) -> dict:
+    out: dict = {}
+    block = False
+    for ln, src in enumerate(text.splitlines(), 1):
+        if ext in (".ps1", ".psm1"):
+            if block:
+                out.setdefault(ln, []).append(src)
+                block = "#>" not in src
+                continue
+            if "<#" in src:
+                out.setdefault(ln, []).append(src)
+                block = "#>" not in src.split("<#", 1)[1]
+                continue
+        quote = None
+        for k, ch in enumerate(src):
+            if quote:
+                if ch == quote:
+                    quote = None
+            elif ch in "\"'":
+                quote = ch
+            elif ch == "#":
+                out.setdefault(ln, []).append(src[k:])
+                break
+    return out
+
+
+def prose_lines(path: str, text: str) -> dict | None:
+    """Номер строки → куски прозы в ней; None — тип файла не смотрим (данные)."""
+    ext = pathlib.Path(path).suffix.lower()
+    if ext == ".py":
+        return _prose_py(text)
+    if ext in _C_LIKE:
+        return _prose_c(text, ext)
+    if ext in _HASH:
+        return _prose_hash(text, ext)
+    if ext in (".html", ".htm"):
+        return _prose_c(re.sub(r"<!--|-->", lambda m: "/*" if m.group() == "<!--" else "*/",
+                               text), ".css")
+    return None
+
+
+def _added_lines(base: str) -> dict | None:
+    """Путь → номера добавленных строк с `base` (рабочее дерево, вместе с
+    неотслеживаемыми файлами); None — основания нет."""
+    if git_run("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").returncode != 0:
+        return None
+    r = git_run("-c", "core.quotepath=false", "diff", base, "-U0", "--no-color", "--no-ext-diff",
+                "--diff-filter=AMR", "--", *COMMENT_DIRS, ":(exclude,glob)**/*.md")
+    added: dict = {}
+    path, ln = None, 0
+    for row in (r.stdout or "").splitlines():
+        if row.startswith("+++ "):
+            path = row[6:] if row.startswith("+++ b/") else None
+            continue
+        if row.startswith("@@"):
+            m = re.match(r"@@ -\S+ \+(\d+)", row)
+            ln = int(m.group(1)) if m else 0
+            continue
+        if path and row.startswith("+"):
+            added.setdefault(path, []).append(ln)
+            ln += 1
+    others = git("-c", "core.quotepath=false", "ls-files", "--others", "--exclude-standard",
+                 "--", *COMMENT_DIRS)
+    for p in others.splitlines():
+        if p and not p.lower().endswith(".md"):
+            added[p] = None                  # новый файл: все строки добавлены
+    return added
+
+
+def comment_findings(base: str) -> list | None:
+    """[(путь, строка, текст, что нашлось)] в добавленных строках; None — основания нет."""
+    added = _added_lines(base)
+    if added is None:
+        return None
+    hits = []
+    for path, nums in sorted(added.items()):
+        try:
+            text = (ROOT / path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        prose = prose_lines(path, text)
+        if prose is None:
+            continue
+        src = text.splitlines()
+        for ln in (nums if nums is not None else range(1, len(src) + 1)):
+            what = list(dict.fromkeys(w for seg in prose.get(ln, ()) for w in _rule_hits(seg)))
+            if what and ln <= len(src):
+                hits.append((path, ln, src[ln - 1].strip(), ", ".join(what)))
+    return hits
+
+
+def cmd_comments(argv: list) -> int:
+    """Комментарии добавленных строк с основания (по умолчанию origin/main): знаки,
+    имена, даты, коды этапов. Код 1 — есть находки, 2 — основания нет."""
+    base = argv[0] if argv else COMMENT_BASE
+    hits = comment_findings(base)
+    if hits is None:
+        print(f"Основания {base!r} нет.")
+        return 2
+    for path, ln, text, what in hits:
+        print(f"{path}:{ln}: {text}   [{what}]")
+    if hits:
+        print(f"\nНаходок: {len(hits)}. Комментарий — только «почему»: история — в сообщение "
+              f"коммита, решение о модуле — в его правило карты.")
+        return 1
+    print(f"Комментарии добавленных строк с {base} чистые.")
+    return 0
 
 
 # ---------- memory ----------
@@ -1576,7 +1868,8 @@ def cmd_motion(argv: list) -> int:
 
 COMMANDS = {"test": cmd_test, "mutate": cmd_mutate, "up": cmd_up,
             "check": cmd_check, "memory": cmd_memory, "bench": cmd_bench,
-            "vitest": cmd_vitest, "motion": cmd_motion, "ci-mutate": cmd_ci_mutate}
+            "vitest": cmd_vitest, "motion": cmd_motion, "comments": cmd_comments,
+            "ci-mutate": cmd_ci_mutate}
 
 
 def main(argv: list) -> int:

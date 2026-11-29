@@ -971,3 +971,124 @@ def suite_heavy_who(res: Result) -> None:
         finally:
             for n, v in saved.items():
                 setattr(dev, n, v)
+
+
+@contextlib.contextmanager
+def _git_repo(dev):
+    """Временный репозиторий без глобального конфига git, и `dev.ROOT` смотрит в него."""
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = pathlib.Path(tmp) / "repo"
+        repo.mkdir()
+        empty = pathlib.Path(tmp) / "empty.gitconfig"
+        empty.write_text("", encoding="utf-8")
+        genv = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": str(empty),
+                "GIT_AUTHOR_NAME": "dp", "GIT_AUTHOR_EMAIL": "dp@example.invalid",
+                "GIT_COMMITTER_NAME": "dp", "GIT_COMMITTER_EMAIL": "dp@example.invalid"}
+        was = {k: os.environ.get(k) for k in genv}
+        os.environ.update(genv)
+        real = dev.ROOT
+
+        def git(*args: str, cwd: pathlib.Path = repo) -> str:
+            return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True,
+                                  text=True, encoding="utf-8").stdout.strip()
+
+        def write(files: dict, cwd: pathlib.Path = repo) -> None:
+            for rel, text in files.items():
+                (cwd / rel).parent.mkdir(parents=True, exist_ok=True)
+                (cwd / rel).write_bytes(text.encode("utf-8"))
+
+        def commit(files: dict, cwd: pathlib.Path = repo) -> str:
+            write(files, cwd)
+            git("add", "-A", cwd=cwd)
+            git("commit", "-q", "-m", "x", cwd=cwd)
+            return git("rev-parse", "HEAD", cwd=cwd)
+
+        git("init", "-q", "-b", "main")
+        dev.ROOT = repo
+        try:
+            yield pathlib.Path(tmp), repo, git, write, commit
+        finally:
+            dev.ROOT = real
+            for k, v in was.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+
+_OLD_PY = "# \u26d4 старое правило\nx = 1\n"
+_NEW_PY = _OLD_PY + (
+    'y = "28.11.2026"          # данные засева\n'
+    "# \u26d4 новое правило\n"
+    "def f():\n"
+    '    """Почему так: решили 28.11."""\n'
+    '    return "\u26d4 строка-данные"\n')
+_TEST_PY = (
+    "def suite_x(res):\n"
+    '    res.ok("сегодня 28.11 открыто", True)\n'
+    '    res.check("ответ", reply, ["vineri 04.12, 09:00"])\n'
+    '    clock = "суббота 28.11.2026"\n'
+    "    # суббота 28.11.2026 — день засева\n"
+    'SUITES = [("Набор волна 2б", suite_x)]\n')
+_TSX = (
+    "const last = '28.11.2026' // засев\n"
+    'const url = "http://x \u26d4"\n'
+    "const re = /\\/\\/ \u26d4/\n"
+    "// Олег просил\n"
+    "it('\u2b50 имя теста', () => {})\n"
+    "describe(`версия 2.10.2 и 1.20.0`, () => {})\n"
+    "const t = `многострочная\n"
+    "\u26d4 строка`\n"
+    "/* 28.11 — блок */\n")
+_RS = ("let c = '\"'; // \u26a0\ufe0f почему\n"
+       'let s = "// \u26d4";\n'
+       "fn a<'a>(x: &'a str) {} // выпуск Б\n")
+_CSS = '.a { content: "\u26d4"; }\n.b { color: red; } /* \u26a0 */\n'
+_PS1 = '$a = "# \u26d4"  # координатор\n<#\n \u2b50 блок\n#>\n$b = 1\n'
+
+
+def suite_comments(res: Result) -> None:
+    """`dev comments` — знаки, имена, даты и коды этапов в комментариях добавленных строк.
+
+    Ручной grep по всей строке путал тестовые данные с историей; здесь
+    смотрятся только комментарии, docstring'и и имена тестов, а дата в данных,
+    образце вывода или после дня недели находкой не считается.
+    """
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+    with _git_repo(dev) as (_tmp, repo, git, write, commit):
+        base = commit({"bot/old.py": _OLD_PY, "bot/notes.md": "x\n"})
+        commit({"tests/test_x.py": _TEST_PY, "shell/src/main.rs": _RS})
+        write({"bot/old.py": _NEW_PY, "bot/notes.md": "\u26d4 заметка\n",
+               "frontend/src/a.test.tsx": _TSX, "frontend/src/s.css": _CSS,
+               "scripts/x.ps1": _PS1, "docs/out.py": "# \u26d4 вне папок\n"})
+        hits = dev.comment_findings(base)
+        got = {(p, ln) for p, ln, _t, _w in hits}
+        want = {("bot/old.py", 4), ("bot/old.py", 6),
+                ("tests/test_x.py", 2), ("tests/test_x.py", 6),
+                ("frontend/src/a.test.tsx", 4), ("frontend/src/a.test.tsx", 5),
+                ("frontend/src/a.test.tsx", 9),
+                ("shell/src/main.rs", 1), ("shell/src/main.rs", 3),
+                ("frontend/src/s.css", 2),
+                ("scripts/x.ps1", 1), ("scripts/x.ps1", 3)}
+        res.ok("исходники нашлись: находки есть", bool(hits))
+        for p, ln in sorted(want):
+            res.ok(f"находка: {p}:{ln}", (p, ln) in got, repr(sorted(got)))
+        res.check("лишних находок нет (данные, образцы, старые строки, .md, чужие папки)",
+                  sorted(got - want), [])
+        kinds = {(p, ln): w for p, ln, _t, w in hits}
+        res.check("что нашлось — названо", [kinds.get(("tests/test_x.py", 6)),
+                                            kinds.get(("frontend/src/a.test.tsx", 4)),
+                                            kinds.get(("bot/old.py", 6))],
+                  ["код этапа", "имя", "дата"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = dev.cmd_comments([base])
+        res.check("есть находки — код 1", code, 1)
+        res.ok("печать — файл:строка: текст",
+               "bot/old.py:4: # \u26d4 новое правило" in out.getvalue(), out.getvalue())
+        git("add", "-A")
+        git("commit", "-q", "-m", "y")
+        with contextlib.redirect_stdout(io.StringIO()):
+            res.check("с основанием HEAD при чистом дереве — код 0", dev.cmd_comments(["HEAD"]), 0)
+            res.check("основания нет — код 2", dev.cmd_comments(["no-such-ref"]), 2)
