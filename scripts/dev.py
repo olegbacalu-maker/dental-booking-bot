@@ -12,6 +12,10 @@ r"""Рутина разработки одной командой. Звать ч
     .\dev motion [арг]    motion_check с аргументами стенда; --clock ЧЧ:ММ — поддельный час
     .\dev comments [осн]  комментарии добавленных строк с основания (origin/main):
                           знаки, имена, даты, коды этапов; код 1 — есть находки
+    .\dev port [имя]      свободный порт песочницы (8100–8199) за этим именем; --edge —
+                          порт отладки Edge (9400–9499); --free <порт|имя>; --list
+    .\dev wt add <имя> <ветка> [от] | rm <имя> | ls
+                          worktree sandbox\<имя>\wt с junction'ами окружений
     .\dev memory          сколько памяти грузится в КАЖДУЮ сессию и не пора ли резать
     .\dev ci-mutate [база] (для CI) гнать ли мутацию: тронуты ли сторожа с базы
 
@@ -42,6 +46,7 @@ import sys
 import time
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
+sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]      # …\app
 BOT = ROOT / "bot"
@@ -1058,6 +1063,305 @@ def cmd_up(argv: list) -> int:
                cwd=BOT, env=env)
 
 
+# ---------- port ----------
+#
+# Порты песочниц раздавались руками, и две сессии получали один: второй bind на
+# Windows проходит, запросы уходят старому процессу. Реестр помнит, за кем порт,
+# даже пока сервер не поднят; живость проверяется слушателем, а не записью.
+
+PORT_RANGE = (8100, 8199)       # песочницы сессий
+EDGE_RANGE = (9400, 9499)       # порты отладки Edge для стендов без своей брони
+DEV_UP_PORT = 8099              # `up` по умолчанию
+PORT_TTL = 24 * 3600            # запись без слушателя старше суток — протухла
+
+
+def _ports_file() -> pathlib.Path:
+    return locks_dir() / "ports.json"
+
+
+def _bind_free(port: int) -> bool:
+    import socket
+    s = socket.socket()
+    try:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        s.bind(("127.0.0.1", port))
+        return True
+    except OSError:
+        return False
+    finally:
+        s.close()
+
+
+def _port_busy(port: int) -> bool:
+    return bool(_listener_pids(port)) or not _bind_free(port)
+
+
+def _ports_edit(fn):
+    """`fn(реестр) -> ответ` под мьютексом реестра; реестр пишется целиком заново."""
+    import json
+    m = _Mutex("Ports")
+    if not m.acquire(15):
+        m.close()
+        raise OSError("реестр портов занят дольше 15 с")
+    try:
+        try:
+            reg = json.loads(_ports_file().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            reg = {}
+        out = fn(reg)
+        tmp = _ports_file().with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(reg, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, _ports_file())
+        return out
+    finally:
+        m.release()
+        m.close()
+
+
+def _drop_stale(reg: dict, now: float) -> list[str]:
+    gone = [p for p, e in reg.items()
+            if now - float(e.get("t") or 0) > PORT_TTL and not _listener_pids(int(p))]
+    for p in gone:
+        del reg[p]
+    return gone
+
+
+def take_port(name: str, edge: bool = False, rng: tuple | None = None) -> tuple[int | None, str]:
+    """(порт, пояснение). Тот же `name` того же вида получает свой прежний порт;
+    новому — первый, которого нет в реестре и который никто не слушает. None — свободных нет."""
+    kind = "edge" if edge else "sandbox"
+    lo, hi = rng or (EDGE_RANGE if edge else PORT_RANGE)
+
+    def pick(reg: dict):
+        now = time.time()
+        gone = _drop_stale(reg, now)
+        note = f"; протухшие сняты: {', '.join(gone)}" if gone else ""
+        for p, e in reg.items():
+            if e.get("name") == name and e.get("kind") == kind:
+                e["t"] = now
+                return int(p), f"порт {p} уже за «{name}»{note}"
+        for port in range(lo, hi + 1):
+            if str(port) in reg or port in (INSTALLED_PORT, DEV_UP_PORT) or _port_busy(port):
+                continue
+            reg[str(port)] = {"name": name, "kind": kind, "who": _who(), "cwd": str(ROOT),
+                              "since": time.strftime("%H:%M %d.%m"), "t": now}
+            return port, f"порт {port} теперь за «{name}»{note}"
+        return None, f"свободного порта в {lo}–{hi} нет{note}"
+
+    return _ports_edit(pick)
+
+
+def free_port_entry(key: str) -> list[str]:
+    """Снять записи по номеру порта или по имени; что снято."""
+    def drop(reg: dict):
+        gone = [p for p, e in reg.items() if key in (p, e.get("name"))]
+        for p in gone:
+            del reg[p]
+        return gone
+    return _ports_edit(drop)
+
+
+def cmd_port(argv: list) -> int:
+    """`port [имя]` — свободный порт песочницы (номер — в stdout, пояснение — в stderr);
+    `--edge` — порт отладки Edge; `--free <порт|имя>` — вернуть; `--list` — реестр."""
+    edge, argv = _pop_flag(argv, "--edge")
+    listing, argv = _pop_flag(argv, "--list")
+    key, argv = _pop_opt(argv, "--free")
+    if key:
+        gone = free_port_entry(key)
+        print(f"сняты: {', '.join(gone)}" if gone else f"записей «{key}» нет")
+        return 0 if gone else 1
+    if listing:
+        reg = _ports_edit(lambda r: (_drop_stale(r, time.time()), dict(r))[1])
+        for p, e in sorted(reg.items()):
+            live = "слушается" if _listener_pids(int(p)) else "не слушается"
+            print(f"{p}  {e.get('kind'):<7} {e.get('name'):<20} {e.get('who')}  с {e.get('since')}  {live}")
+        if not reg:
+            print("реестр пуст")
+        return 0
+    name = argv[0] if argv else _who()
+    port, why = take_port(name, edge)
+    print(why, file=sys.stderr)
+    if port is None:
+        return 1
+    print(port)
+    return 0
+
+
+# ---------- wt ----------
+#
+# Worktree сессии: `sandbox\<имя>\wt` с junction'ами на окружения главного дерева
+# (ставить их в каждую копию — гигабайты и минуты) и своей папкой временного.
+# Снимать junction'ы надо ДО `git worktree remove`: иначе удаление идёт сквозь
+# них и стирает окружение главного дерева.
+
+JUNCTIONS = (".venv-desktop", "frontend/node_modules")
+
+
+def main_repo() -> pathlib.Path:
+    common = git("rev-parse", "--path-format=absolute", "--git-common-dir")
+    return pathlib.Path(common).parent if common else ROOT
+
+
+def wt_path(name: str) -> pathlib.Path:
+    return _main_parent() / "sandbox" / name / "wt"
+
+
+def _make_junction(target: pathlib.Path, link: pathlib.Path) -> bool:
+    link.parent.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "win32":
+        r = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)],
+                           capture_output=True)
+        return r.returncode == 0
+    os.symlink(target, link, target_is_directory=True)
+    return True
+
+
+def _drop_junction(link: pathlib.Path) -> bool:
+    """Снять сам junction, не трогая, куда он ведёт: `rmdir` без `/s`."""
+    if sys.platform == "win32":
+        subprocess.run(["cmd", "/c", "rmdir", str(link)], capture_output=True)
+    else:
+        link.unlink()
+    return not os.path.lexists(link)
+
+
+def _links_in(root: pathlib.Path) -> list[pathlib.Path]:
+    """Junction'ы и ссылки на папки внутри дерева, без захода в них."""
+    found, stack = [], [root]
+    while stack:
+        d = stack.pop()
+        try:
+            entries = list(os.scandir(d))
+        except OSError:
+            continue
+        for e in entries:
+            if e.name == ".git":
+                continue
+            if e.is_symlink() or (hasattr(e, "is_junction") and e.is_junction()):
+                found.append(pathlib.Path(e.path))
+            elif e.is_dir(follow_symlinks=False):
+                stack.append(pathlib.Path(e.path))
+    return found
+
+
+def wt_add(name: str, branch: str, start: str | None = None) -> int:
+    if not re.fullmatch(r"[\w.-]+", name):
+        print(f"Имя {name!r}: только буквы, цифры, точка, дефис, подчёркивание.")
+        return 2
+    path = wt_path(name)
+    if path.exists():
+        print(f"{path} уже есть — `.\\dev wt ls`.")
+        return 2
+    exists = git_run("rev-parse", "--verify", "--quiet", f"refs/heads/{branch}").returncode == 0
+    if exists and start:
+        print(f"Ветка {branch} уже есть — «от чего» ей не нужно.")
+        return 2
+    args = (["worktree", "add", str(path), branch] if exists else
+            ["worktree", "add", "-b", branch, str(path), start or "main"])
+    r = git_run(*args)
+    if r.returncode != 0:
+        print((r.stderr or r.stdout).strip())
+        return 1
+    main = main_repo()
+    for rel in JUNCTIONS:
+        target, link = main / rel, path / rel
+        if not target.is_dir():
+            print(f"  нет {target} — junction {rel} не заведён")
+        elif os.path.lexists(link):
+            print(f"  {rel} в дереве уже есть — junction не заведён")
+        elif _make_junction(target, link):
+            print(f"  junction {rel} → {target}")
+        else:
+            print(f"  junction {rel} не завёлся")
+    tmp = path.parent / "temp"
+    tmp.mkdir(parents=True, exist_ok=True)
+    print(f"Worktree {path}, ветка {branch}" + ("" if exists else f" от {start or 'main'}") + ".")
+    print(f"Временное этой сессии: {tmp}  ($env:DP_TEMP = \"{tmp}\"; $env:TEMP = \"{tmp}\")")
+    print(f"Снять: .\\dev wt rm {name}")
+    return 0
+
+
+def _worktrees() -> list[dict]:
+    out, cur = [], {}
+    for row in git("worktree", "list", "--porcelain").splitlines() + [""]:
+        if not row:
+            if cur:
+                out.append(cur)
+            cur = {}
+        elif row.startswith("worktree "):
+            cur["path"] = pathlib.Path(row[9:])
+        elif row.startswith("branch "):
+            cur["branch"] = row[7:].removeprefix("refs/heads/")
+        elif row == "detached":
+            cur["branch"] = "(без ветки)"
+        elif row.startswith("prunable"):
+            cur["prunable"] = True
+    return out
+
+
+def _same(a: pathlib.Path, b: pathlib.Path) -> bool:
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
+def wt_rm(name: str) -> int:
+    path = wt_path(name)
+    if not path.is_dir():
+        print(f"{path} нет.")
+        return 2
+    if not any(_same(w["path"], path) for w in _worktrees()):
+        print(f"{path} — не worktree этого репозитория; не трогаю.")
+        return 2
+    st = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"], cwd=str(path),
+                        capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if st.returncode != 0 or st.stdout.strip():
+        print(f"В {path} незакоммиченное — не снимаю:")
+        print("\n".join("  " + l for l in (st.stdout or st.stderr).splitlines()[:20]))
+        return 1
+    links = _links_in(path)
+    known = [path / rel for rel in JUNCTIONS]
+    odd = [l for l in links if not any(_same(l, k) for k in known)]
+    if odd:
+        print("В дереве ссылки, которых `wt add` не заводил, — не снимаю (удаление пошло бы сквозь них):")
+        print("\n".join(f"  {l}" for l in odd))
+        return 1
+    for link in links:
+        if not _drop_junction(link):
+            print(f"junction {link} не снялся — не снимаю дерево.")
+            return 1
+    r = git_run("worktree", "remove", str(path))
+    if r.returncode != 0:
+        print((r.stderr or r.stdout).strip())
+        return 1
+    print(f"Снят {path}. Ветка осталась; папка {path.parent} (временное, заметки) — не тронута.")
+    return 0
+
+
+def cmd_wt(argv: list) -> int:
+    """`wt add <имя> <ветка> [от]` · `wt rm <имя>` · `wt ls`."""
+    sub, rest = (argv[0], argv[1:]) if argv else ("ls", [])
+    if sub == "add" and len(rest) in (2, 3):
+        return wt_add(*rest)
+    if sub == "rm" and len(rest) == 1:
+        return wt_rm(rest[0])
+    if sub == "ls" and not rest:
+        for w in _worktrees():
+            p = w["path"]
+            if w.get("prunable") or not p.is_dir():
+                state = "папки нет (git worktree prune)"
+            else:
+                st = subprocess.run(["git", "status", "--porcelain"], cwd=str(p),
+                                    capture_output=True, text=True, encoding="utf-8",
+                                    errors="replace")
+                n = len(st.stdout.splitlines())
+                state = "чисто" if st.returncode == 0 and not n else f"правок {n}"
+            print(f"{str(p):<45} {w.get('branch', '?'):<32} {state}")
+        return 0
+    print(cmd_wt.__doc__)
+    return 2
+
+
 # ---------- check ----------
 
 # Что едет в exe. Клиент тоже: frontend/src собирается сборкой в
@@ -1869,7 +2173,7 @@ def cmd_motion(argv: list) -> int:
 COMMANDS = {"test": cmd_test, "mutate": cmd_mutate, "up": cmd_up,
             "check": cmd_check, "memory": cmd_memory, "bench": cmd_bench,
             "vitest": cmd_vitest, "motion": cmd_motion, "comments": cmd_comments,
-            "ci-mutate": cmd_ci_mutate}
+            "port": cmd_port, "wt": cmd_wt, "ci-mutate": cmd_ci_mutate}
 
 
 def main(argv: list) -> int:

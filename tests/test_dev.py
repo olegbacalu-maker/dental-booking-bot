@@ -1092,3 +1092,123 @@ def suite_comments(res: Result) -> None:
         with contextlib.redirect_stdout(io.StringIO()):
             res.check("с основанием HEAD при чистом дереве — код 0", dev.cmd_comments(["HEAD"]), 0)
             res.check("основания нет — код 2", dev.cmd_comments(["no-such-ref"]), 2)
+
+
+def suite_ports(res: Result) -> None:
+    """`dev port` — порт песочницы за именем сессии; занятый не выдаётся, протухшая запись снимается.
+
+    Порты раздавались руками, и две сессии получали один: второй bind на
+    Windows проходит, и запросы уходят старому процессу.
+    """
+    import json
+    import socket
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+    with _own_locks():
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+        rng = (port, port)
+        try:
+            s.listen()
+            res.check("слушаемый порт не выдаётся", dev.take_port("a", rng=rng)[0], None)
+        finally:
+            s.close()
+        res.check("свободный — выдаётся", dev.take_port("a", rng=rng)[0], port)
+        res.check("тому же имени — тот же порт", dev.take_port("a", rng=rng)[0], port)
+        res.check("порт за другим именем не выдаётся, хоть сервер и не поднят",
+                  dev.take_port("b", rng=rng)[0], None)
+        res.check("порт Edge — свой вид записи: имя «a» его не получает",
+                  dev.take_port("a", edge=True, rng=rng)[0], None)
+        reg_file = dev._ports_file()
+        reg = json.loads(reg_file.read_text(encoding="utf-8"))
+        reg[str(port)]["t"] -= 2 * dev.PORT_TTL
+        reg_file.write_text(json.dumps(reg), encoding="utf-8")
+        got, why = dev.take_port("b", rng=rng)
+        res.check("протухшая запись без слушателя снимается — порт достаётся другому", got, port)
+        res.ok("…и это сказано", "протухшие сняты" in why, why)
+        reg = json.loads(reg_file.read_text(encoding="utf-8"))
+        reg[str(port)]["t"] -= 2 * dev.PORT_TTL
+        reg_file.write_text(json.dumps(reg), encoding="utf-8")
+        s = socket.socket()
+        s.bind(("127.0.0.1", port))
+        try:
+            s.listen()
+            res.check("старая запись, но порт слушается — не снимается", dev.take_port("c", rng=rng)[0],
+                      None)
+        finally:
+            s.close()
+        res.check("--free по имени снимает запись", dev.free_port_entry("b"), [str(port)])
+        res.check("после --free порт свободен", dev.take_port("c", rng=rng)[0], port)
+        lo, hi = dev.PORT_RANGE
+        res.ok("диапазон песочниц не задевает 8088 и порт `up` по умолчанию",
+               not (lo <= dev.INSTALLED_PORT <= hi) and not (lo <= dev.DEV_UP_PORT <= hi),
+               f"{lo}–{hi}")
+        res.ok("диапазоны песочниц и Edge не пересекаются",
+               dev.PORT_RANGE[1] < dev.EDGE_RANGE[0] or dev.EDGE_RANGE[1] < dev.PORT_RANGE[0])
+
+
+def suite_worktrees(res: Result) -> None:
+    """`dev wt` — worktree сессии с junction'ами окружений; снятие не трогает их цель.
+
+    Junction'ы `.venv-desktop` и `frontend\node_modules` надо снимать ДО
+    `git worktree remove`, иначе удаление идёт сквозь них в главное дерево.
+    Дерево с незакоммиченным не снимается.
+    """
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+    with _git_repo(dev) as (tmp, repo, git, write, commit):
+        commit({".gitignore": ".venv-desktop/\nfrontend/node_modules/\n", "frontend/a.ts": "x\n"})
+        write({".venv-desktop/marker.txt": "venv\n", "frontend/node_modules/m/index.js": "m\n"})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = dev.wt_add("s1", "feat/x")
+        path = tmp / "sandbox" / "s1" / "wt"
+        res.check("wt add — код 0", code, 0)
+        res.ok("дерево — sandbox/<имя>/wt", path.is_dir(), out.getvalue())
+        venv, mods = path / ".venv-desktop", path / "frontend" / "node_modules"
+        res.ok("junction'ы заведены", os.path.isjunction(venv) and os.path.isjunction(mods)
+               if sys.platform == "win32" else venv.is_symlink() and mods.is_symlink())
+        res.ok("junction ведёт в главное дерево", (venv / "marker.txt").is_file())
+        res.ok("своя папка временного рядом", (tmp / "sandbox" / "s1" / "temp").is_dir())
+        st = subprocess.run(["git", "status", "--porcelain"], cwd=path, capture_output=True,
+                            text=True).stdout.strip()
+        res.check("junction'ы не делают дерево грязным", st, "")
+        with contextlib.redirect_stdout(io.StringIO()):
+            res.check("то же имя второй раз — отказ", dev.wt_add("s1", "feat/y"), 2)
+            res.check("есть ветка и «от чего» — отказ", dev.wt_add("s2", "feat/x", "main"), 2)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            dev.cmd_wt(["ls"])
+        res.ok("wt ls называет дерево, ветку и чистоту",
+               "feat/x" in out.getvalue() and "чисто" in out.getvalue(), out.getvalue())
+
+        write({"new.txt": "черновик\n"}, cwd=path)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = dev.wt_rm("s1")
+        res.check("незакоммиченное — отказ", code, 1)
+        res.ok("…дерево и junction'ы на месте", path.is_dir() and os.path.lexists(venv)
+               and (path / "new.txt").is_file(), out.getvalue())
+        (path / "new.txt").unlink()
+
+        extra = path / "frontend" / "extra"
+        dev._make_junction(repo / "frontend", extra)
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = dev.wt_rm("s1")
+        res.check("чужая ссылка в дереве — отказ", code, 1)
+        res.ok("…и цель чужой ссылки цела", (repo / "frontend" / "a.ts").is_file())
+        dev._drop_junction(extra)
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = dev.wt_rm("s1")
+        res.check("чистое дерево снимается", code, 0)
+        res.ok("дерева нет", not path.exists(), out.getvalue())
+        res.ok("окружения главного дерева целы",
+               (repo / ".venv-desktop" / "marker.txt").is_file()
+               and (repo / "frontend" / "node_modules" / "m" / "index.js").is_file())
+        res.ok("ветка осталась", bool(git("branch", "--list", "feat/x")))
+        res.ok("папка сессии осталась", (tmp / "sandbox" / "s1" / "temp").is_dir())
+        with contextlib.redirect_stdout(io.StringIO()):
+            res.check("снять несуществующее — отказ", dev.wt_rm("s1"), 2)
