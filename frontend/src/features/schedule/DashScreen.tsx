@@ -33,7 +33,7 @@ import { freshOf, movedOf, readSeen, vinOf, writeSeen, FRESH_MS, MOVED_MS, VIN_M
 import { answerDay, answerKeys, newAnswers, stackAnswers, type AnswerPlate } from './answers'
 import { AnswerToasts } from './AnswerToasts'
 import type { DeskAnswer } from './desk'
-import { useLingering, useOpening } from '../../utils/motion'
+import { useLastShown, useLingering, useOpening } from '../../utils/motion'
 import { hhmm, sameSlot, type Drag, type Target } from './move'
 
 /**
@@ -369,7 +369,9 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
      приехала бы каналом за ступень затухания — и уходящее окно успело бы
      сказать «Programarea nu mai există». */
   const found = card === null ? null : findAppt(state.data, card.id)
-  const openCard = found ?? cardL.shown?.at ?? null
+  /* уходит — с тем, что было в последнем открытом кадре (после «Finalizat» это уже
+     «finalizată» с блоком), а не со снимком щелчка */
+  const openCard = useLastShown(cardL.shown?.id ?? null, found, cardL.leaving) ?? cardL.shown?.at ?? null
   const gone = card !== null && found === null
   const menuLive = menuL.shown === null ? null : findAppt(state.data, menuL.shown.id)
   const menuAt = useOpening(menuL.shown, menuLive)

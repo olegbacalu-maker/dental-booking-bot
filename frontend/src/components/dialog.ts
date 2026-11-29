@@ -66,14 +66,17 @@ function ontoOrigin(d: HTMLDialogElement, el: Element): string {
  * общий переход окна из panel.css. Так закрытие гаснет правилом печати в том
  * же кадре, и хозяин, ждущий конца перехода окна, ждёт и сворачивание.
  * Без движения — открыть и закрыть, как прежде.
+ * `stay` — закрыться на месте, не сворачиваясь в источник: окно передаёт дело другому окну, и
+ * два окна, разлетающиеся в разные стороны, читаются как прыжок. Читается в момент закрытия.
  */
-export function useDialogFromOrigin(ref: RefObject<HTMLDialogElement | null>, open: boolean): void {
+export function useDialogFromOrigin(ref: RefObject<HTMLDialogElement | null>, open: boolean,
+  stay?: RefObject<boolean>): void {
   const from = useRef<Element | null>(null)
   useEffect(() => {
     const d = ref.current
     if (!d) return
     if (!open) {
-      const el = from.current
+      const el = stay?.current ? null : from.current
       from.current = null
       /* по Esc окно закрыл сам браузер, раньше этого эффекта: оно ещё стоит на месте и гаснет */
       const to = el && el.isConnected && d.offsetWidth > 0 && motionOk() ? ontoOrigin(d, el) : ''
@@ -98,7 +101,7 @@ export function useDialogFromOrigin(ref: RefObject<HTMLDialogElement | null>, op
     d.animate(
       [{ transformOrigin: '0 0', transform: ontoOrigin(d, o.el) }, { transformOrigin: '0 0', transform: 'none' }],
       { duration: GROW_MS, easing: 'cubic-bezier(.2,.8,.2,1)' })
-  }, [ref, open])
+  }, [ref, open, stay])
 }
 
 /**

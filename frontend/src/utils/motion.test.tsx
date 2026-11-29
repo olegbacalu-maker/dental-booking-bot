@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { allowMotion } from '../test/motion'
-import { motionOk, stepMs, useLingering, useOpening } from './motion'
+import { motionOk, stepMs, useLastShown, useLingering, useOpening } from './motion'
 
 /* Уход за ступень (07.11, вторая волна): значение держится одну ступень после
    того, как ушло, — и только когда система разрешила движение. В jsdom
@@ -83,6 +83,45 @@ describe('useLingering', () => {
     expect(result.current).toEqual({ shown: 'b', leaving: false })
     act(() => { vi.advanceTimersByTime(500) })
     expect(result.current).toEqual({ shown: 'b', leaving: false })
+  })
+})
+
+describe('useLastShown', () => {
+  type P = { k: number; v: string | null; leaving: boolean }
+  const run = (initial: P) => renderHook(({ k, v, leaving }: P) => useLastShown(k, v, leaving), { initialProps: initial })
+
+  it('пока открыто — живое значение, в том числе сменившееся (статус поменялся при открытом окне)', () => {
+    const { result, rerender } = run({ k: 1, v: 'arrived', leaving: false })
+    expect(result.current).toBe('arrived')
+    rerender({ k: 1, v: 'done', leaving: false })
+    expect(result.current).toBe('done')
+  })
+
+  it('уходит — последний открытый кадр, а не значение открытия и не то, что приехало во время ухода', () => {
+    const { result, rerender } = run({ k: 1, v: 'arrived', leaving: false })
+    rerender({ k: 1, v: 'done', leaving: false })
+    rerender({ k: 1, v: null, leaving: true })
+    expect(result.current).toBe('done')
+    rerender({ k: 1, v: 'confirmed', leaving: true })
+    expect(result.current).toBe('done')
+  })
+
+  it('пустой ключ между открытым кадром и уходом (первый проход закрытия) удержание не сбрасывает', () => {
+    const { result, rerender } = renderHook(({ k, v, leaving }: { k: number | null; v: string | null; leaving: boolean }) =>
+      useLastShown(k, v, leaving), { initialProps: { k: 1 as number | null, v: 'arrived' as string | null, leaving: false } })
+    rerender({ k: 1, v: 'done', leaving: false })
+    rerender({ k: null, v: null, leaving: false })
+    expect(result.current).toBe(null)
+    rerender({ k: 1, v: null, leaving: true })
+    expect(result.current).toBe('done')
+  })
+
+  it('запись пропала при открытом окне — последнее, что о ней знали; новый ключ — новое значение', () => {
+    const { result, rerender } = run({ k: 1, v: 'done', leaving: false })
+    rerender({ k: 1, v: null, leaving: false })
+    expect(result.current).toBe('done')
+    rerender({ k: 2, v: 'waiting', leaving: false })
+    expect(result.current).toBe('waiting')
   })
 })
 

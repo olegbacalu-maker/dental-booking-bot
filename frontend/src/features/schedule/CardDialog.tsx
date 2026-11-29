@@ -224,7 +224,9 @@ export function CardDialog({ open, id, card, actions, note = '', back, busy,
      грязным навсегда. По той же чистоте решается, показывать ли кнопку
      сохранения (23.10): нетронутому полю сохранять нечего. */
 
-  useDialogFromOrigin(ref, open)
+  /* передача окну записи: окно визита гаснет на месте, а не сворачивается в плитку */
+  const handOff = useRef(false)
+  useDialogFromOrigin(ref, open, handOff)
 
   /* Пересев — НА РЕНДЕРЕ по смене пришедшего значения (приём React «состояние
      от прошлого рендера»), а не эффектом: эффект сработал бы кадром позже, и
@@ -369,6 +371,7 @@ export function CardDialog({ open, id, card, actions, note = '', back, busy,
     setNxBusy(true)
     try {
       const r = await next.place(id, weeks)
+      handOff.current = true
       onNext({ id, model: m, place: r.data })
     } catch (e) {
       setNxFail(asApiError(e).text || T.offline)
@@ -396,7 +399,7 @@ export function CardDialog({ open, id, card, actions, note = '', back, busy,
      с будущей записью звать не к чему: блок тихий, пока не попросили «Încă o programare». */
   const nxLoud = justDone && !(nxModel?.booked && !nxMore)
   const weekButtons = (m: NextModel) => (
-    <div className="dp-card-wks">
+    <div className={`dp-card-wks${nxBusy ? ' asking' : ''}`}>
       {m.targets.map((t) => (
         <button key={t.weeks} type="button" className="dp-card-wk" disabled={nxOff}
                 onClick={() => { void pickNext(m, t.weeks) }}>

@@ -122,9 +122,11 @@ describe('useDialogLeave', () => {
 /* Окно, открытое из блока сетки или строки повестки, растёт из него и
    сворачивается в него. jsdom не знает ни раскладки, ни Web Animations: место
    окна и источника подставляются, `animate` — подмена. */
-function Card({ open }: { open: boolean }) {
+function Card({ open, stay = false }: { open: boolean; stay?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useDialogFromOrigin(ref, open)
+  const still = useRef(false)
+  useEffect(() => { still.current = stay })
+  useDialogFromOrigin(ref, open, still)
   return <dialog ref={ref} aria-label="vizita" />
 }
 
@@ -190,6 +192,20 @@ describe('useDialogFromOrigin', () => {
     expect(animate).toHaveBeenCalledTimes(1)
     rerender(<Card open={false} />)
     expect(d.hasAttribute('data-grow')).toBe(false)
+  })
+
+  it('окно передаёт дело другому окну (`stay`) — гаснет на месте, в источник не сворачивается', () => {
+    allowMotion()
+    place()
+    noteOrigin(tile())
+    const { rerender } = render(<Card open />)
+    const d = win()!
+    expect(animate).toHaveBeenCalledTimes(1)
+    rerender(<Card open stay />)
+    rerender(<Card open={false} stay />)
+    expect(d.open).toBe(false)
+    expect(d.hasAttribute('data-grow')).toBe(false)
+    expect(d.style.getPropertyValue('--grow-to')).toBe('')
   })
 
   it('источник одноразовый и недолгий: окно, открытое позже или вторым, ведёт себя как обычно', () => {

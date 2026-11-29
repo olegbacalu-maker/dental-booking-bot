@@ -6,6 +6,7 @@ import { screenRoute } from '../../hooks/useRouteLoad'
 import { shift } from '../../utils/date'
 import { DashScreen, loadDash } from './DashScreen'
 import { clinicNow } from './dashFx'
+import { allowMotion } from '../../test/motion'
 import type { DashAppt, DashModel } from './dash'
 
 /* Панель дня целиком: ОДИН конверт кормит пять блоков, и экран живой.
@@ -1884,5 +1885,56 @@ describe('окно визита: остаётся после «Finalizat», сл
     expect(String(called(f, '/wa')[0]![0])).toBe('/api/schedule/appointments/1/wa')
     expect(document.querySelector('dialog .dp-card-wa span[aria-hidden="false"]')?.textContent?.trim())
       .toBe('Copiază pentru WhatsApp')
+  })
+  /** Окно визита по кадрам DOM от этой минуты до ухода из дерева: есть ли блок следующего визита и
+   *  кнопка «Finalizat», открыто ли. Уход с движением: окно держится ещё ступень закрытым. */
+  function watchCard(): () => { nx: boolean; fin: boolean; open: boolean }[] {
+    const d = Array.from(document.querySelectorAll('dialog')).find((x) => !x.classList.contains('dp-adddlg'))!
+    const seen: { nx: boolean; fin: boolean; open: boolean }[] = []
+    const look = () => seen.push({
+      nx: !!d.querySelector('.dp-card-nx'),
+      fin: Array.from(d.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Finalizat'),
+      open: d.hasAttribute('open'),
+    })
+    const mo = new MutationObserver(look)
+    mo.observe(d, { subtree: true, childList: true, attributes: true, characterData: true })
+    look()
+    return () => { mo.disconnect(); return seen }
+  }
+
+  /* Уходящее окно рисовалось снимком щелчка по плитке («în cabinet»): после «Finalizat» оно жило дальше,
+     и при закрытии за кадр до затухания теряло блок, получало «Finalizat» и садилось по высоте. */
+  it('с движением: «2 săptămâni» — уходящее окно визита до конца с блоком, без «Finalizat»', async () => {
+    allowMotion()
+    server()
+    await show()
+    fireEvent.click(document.querySelector('.gappt[data-appt="1"]') as HTMLElement)
+    await waitFor(() => expect(inCard('Finalizat')).toBeTruthy())
+    fireEvent.click(inCard('Finalizat'))
+    await waitFor(() => expect(inCard('2 săptămâni')).toBeTruthy())
+    const seen = watchCard()
+    fireEvent.click(inCard('2 săptămâni'))
+    await waitFor(() => expect(document.querySelector('dialog.dp-adddlg')).not.toBeNull())
+    await waitFor(() => expect(Array.from(document.querySelectorAll('dialog'))
+      .filter((x) => !x.classList.contains('dp-adddlg'))).toHaveLength(0))
+    const frames = seen()
+    expect(frames.some((f) => !f.open)).toBe(true)
+    expect(frames.filter((f) => !f.nx || f.fin)).toEqual([])
+  })
+
+  it('с движением: «Finalizat», потом крестик — уходящее окно с блоком, без «Finalizat»', async () => {
+    allowMotion()
+    server()
+    await show()
+    fireEvent.click(document.querySelector('.gappt[data-appt="1"]') as HTMLElement)
+    await waitFor(() => expect(inCard('Finalizat')).toBeTruthy())
+    fireEvent.click(inCard('Finalizat'))
+    await waitFor(() => expect(inCard('2 săptămâni')).toBeTruthy())
+    const seen = watchCard()
+    fireEvent.click(document.querySelector('dialog[open] .dlg-head button') as HTMLElement)
+    await waitFor(() => expect(document.querySelectorAll('dialog')).toHaveLength(0))
+    const frames = seen()
+    expect(frames.some((f) => !f.open)).toBe(true)
+    expect(frames.filter((f) => !f.nx || f.fin)).toEqual([])
   })
 })

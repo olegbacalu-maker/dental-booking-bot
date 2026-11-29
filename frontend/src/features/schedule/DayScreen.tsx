@@ -27,7 +27,7 @@ import { SlotDialog } from './SlotDialog'
 import { canvasBlocks, canvasColName, canvasDrag, canvasNote, canvasOpenHours, canvasOthers, canvasRooms,
   canvasRoomsOf, controlSlot, type DashNote } from './dash'
 import { useClockTick } from './dashFx'
-import { useLingering, useOpening } from '../../utils/motion'
+import { useLastShown, useLingering, useOpening } from '../../utils/motion'
 import { day, type DayModel } from './day'
 import type { Slot } from './slot'
 import { hhmm, sameSlot, type Drag, type Target } from './move'
@@ -218,7 +218,9 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   /* уходящее окно и меню гаснут с тем, что было при открытии: ответ команды
      несёт новый день раньше, чем окно закроется, и кнопки сменились бы на глазах */
   const cards = state.status === 'ready' ? state.data.cards : null
-  const cardAt = useOpening(cardL.shown, cardL.shown !== null ? cards?.[String(cardL.shown)] : undefined)
+  /* окно визита уходит с последним открытым кадром: после «Finalizat» оно жило дальше */
+  const cardAt = useLastShown(cardL.shown, cardL.shown !== null ? cards?.[String(cardL.shown)] : undefined,
+    cardL.leaving)
   const menuAt = useOpening(menuL.shown, menuL.shown !== null ? cards?.[String(menuL.shown.id)] : undefined)
 
   if (state.status === 'leaving') return null
@@ -258,7 +260,9 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
      (`loadDay` › `hashChangeKeepsData`). Своего флага у экрана нет: адрес и
      есть состояние. */
   const closeAdd = () => { void to(`${loc.pathname}${loc.search}`, { replace: true }) }
-  const openCard = cardL.leaving ? cardAt : cardL.shown !== null ? m.cards[String(cardL.shown)] : undefined
+  /* открыто — живая карточка (запись пропала — окна нет, как было); уходит — последний открытый кадр */
+  const openCard = cardL.leaving ? cardAt ?? undefined
+    : cardL.shown !== null ? m.cards[String(cardL.shown)] : undefined
   const menuCard = menuL.leaving ? menuAt : menuL.shown !== null ? m.cards[String(menuL.shown.id)] : undefined
   const openMenu = (id: number, x: number, y: number) => setMenu({ id, x, y })
   const openNote = (id: number) => {

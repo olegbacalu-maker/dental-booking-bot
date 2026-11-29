@@ -51,6 +51,30 @@ export function useOpening<T>(key: unknown, live: T): T {
   return held.value
 }
 
+/**
+ * Значение последнего ОТКРЫТОГО кадра: пока окно открыто, идёт живое значение; когда уходит
+ * (`leaving`) — то, что было в нём на последнем открытом кадре; запись пропала (`live` пуст) —
+ * последнее, что о ней знали.
+ * Окно визита живёт, пока у записи меняется статус («Finalizat» его не закрывает), поэтому
+ * снимок с открытия (`useOpening`) у него устарел бы: уходя, окно перерисовалось бы старым
+ * статусом — другие кнопки, другая высота — за кадр до затухания.
+ */
+export function useLastShown<T>(key: unknown, live: T | null | undefined, leaving: boolean): T | null {
+  const [held, setHeld] = useState<{ key: unknown; value: T | null }>({ key, value: live ?? null })
+  /* Пустой ключ удержание не сбрасывает: `useLingering` в первом проходе закрытия отдаёт «ничего»,
+     и только повторным проходом — уходящее окно с прежним ключом. */
+  if (key == null) return null
+  if (held.key !== key) {
+    setHeld({ key, value: live ?? null })
+    return live ?? null
+  }
+  if (!leaving && live != null && live !== held.value) {
+    setHeld({ key, value: live })
+    return live
+  }
+  return held.value
+}
+
 /** Идущие переходы ухода: гаснущее окно и узел с признаком «уходит» (меню, плашка). */
 function leavingNow(): Animation[] {
   if (typeof document.getAnimations !== 'function') return []

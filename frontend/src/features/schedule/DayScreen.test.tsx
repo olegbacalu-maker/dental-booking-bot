@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../../services/api'
+import { allowMotion } from '../../test/motion'
 import { openScreen } from '../../test/openScreen'
 import { ApiError } from '../../types/api'
 import { AddDialog } from './AddDialog'
@@ -1880,5 +1881,68 @@ describe('окно визита: остаётся после «Finalizat», сл
     await waitFor(() => expect(document.querySelector('dialog[open] .dlg-head span')?.textContent).toContain('Maria Rusu'))
     expect(document.querySelector('dialog .dp-card-wa')).toBeNull()
     expect(get.mock.calls.some(([u]) => String(u).endsWith('/wa'))).toBe(false)
+  })
+  /** Окно визита по кадрам DOM от этой минуты до ухода из дерева: есть ли блок следующего визита и
+   *  кнопка «Finalizat», открыто ли. Уход с движением: окно держится ещё ступень закрытым. */
+  function watchCard(): () => { nx: boolean; fin: boolean; open: boolean }[] {
+    const d = Array.from(document.querySelectorAll('dialog')).find((x) => !x.classList.contains('dp-adddlg'))!
+    const seen: { nx: boolean; fin: boolean; open: boolean }[] = []
+    const look = () => seen.push({
+      nx: !!d.querySelector('.dp-card-nx'),
+      fin: Array.from(d.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Finalizat'),
+      open: d.hasAttribute('open'),
+    })
+    const mo = new MutationObserver(look)
+    mo.observe(d, { subtree: true, childList: true, attributes: true, characterData: true })
+    look()
+    return () => { mo.disconnect(); return seen }
+  }
+
+  /* Уходящее окно рисовалось снимком открытия: после «Finalizat» оно жило дальше, и при закрытии
+     за кадр до затухания теряло блок, получало «Finalizat» и садилось по высоте. */
+  it('с движением: «1 săptămână» — уходящее окно визита до конца с блоком, без «Finalizat»', async () => {
+    allowMotion()
+    try {
+      net()
+      post.mockImplementation((url: string) => Promise.resolve(
+        url.includes('/status') ? quiet(DONE_DAY) : ok(DONE_DAY)))
+      await show({ date: '2026-09-23' })
+      fireEvent.click(blk(1))
+      await waitFor(() => expect(inCard('Finalizat')).toBeTruthy())
+      fireEvent.click(inCard('Finalizat'))
+      await waitFor(() => expect(inCard('1 săptămână')).toBeTruthy())
+      const seen = watchCard()
+      fireEvent.click(inCard('1 săptămână'))
+      await waitFor(() => expect(document.querySelector('dialog.dp-adddlg')).not.toBeNull())
+      await waitFor(() => expect(Array.from(document.querySelectorAll('dialog'))
+        .filter((x) => !x.classList.contains('dp-adddlg'))).toHaveLength(0))
+      const frames = seen()
+      expect(frames.some((f) => !f.open)).toBe(true)
+      expect(frames.filter((f) => !f.nx || f.fin)).toEqual([])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('с движением: «Finalizat», потом крестик — уходящее окно с блоком, без «Finalizat»', async () => {
+    allowMotion()
+    try {
+      net()
+      post.mockImplementation((url: string) => Promise.resolve(
+        url.includes('/status') ? quiet(DONE_DAY) : ok(DONE_DAY)))
+      await show({ date: '2026-09-23' })
+      fireEvent.click(blk(1))
+      await waitFor(() => expect(inCard('Finalizat')).toBeTruthy())
+      fireEvent.click(inCard('Finalizat'))
+      await waitFor(() => expect(inCard('1 săptămână')).toBeTruthy())
+      const seen = watchCard()
+      fireEvent.click(document.querySelector('dialog[open] .dlg-head button') as HTMLElement)
+      await waitFor(() => expect(document.querySelectorAll('dialog')).toHaveLength(0))
+      const frames = seen()
+      expect(frames.some((f) => !f.open)).toBe(true)
+      expect(frames.filter((f) => !f.nx || f.fin)).toEqual([])
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
