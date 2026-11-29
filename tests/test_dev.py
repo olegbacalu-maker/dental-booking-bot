@@ -1212,3 +1212,83 @@ def suite_worktrees(res: Result) -> None:
         res.ok("папка сессии осталась", (tmp / "sandbox" / "s1" / "temp").is_dir())
         with contextlib.redirect_stdout(io.StringIO()):
             res.check("снять несуществующее — отказ", dev.wt_rm("s1"), 2)
+
+
+def suite_land(res: Result) -> None:
+    """`dev land` — ветки сводятся --no-ff, ворота идут по порядку, красный шаг — стоп.
+
+    Посадку проходили руками одной и той же цепочкой, с пропусками и отчётом
+    словами. Здесь на шаг — строка таблицы с журналом; main не переводится.
+    Ворота в наборе подставные: настоящие гоняет сама посадка.
+    """
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+    ran: list = []
+
+    def gate(key: str, ok):
+        def fn(log: pathlib.Path):
+            ran.append(key)
+            log.parent.mkdir(parents=True, exist_ok=True)
+            log.write_text(f"{key}: журнал\n", encoding="utf-8")
+            return ok, f"{key} итог"
+        return key, fn
+
+    def land(*args, **kw) -> tuple[int, str]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = dev.land(*args, **kw)
+        return code, out.getvalue()
+
+    with _own_locks(), _git_repo(dev) as (tmp, repo, git, write, commit):
+        base = commit({"a.txt": "1\n", "b.txt": "1\n"})
+        for br, files in (("feat/a", {"a.txt": "2\n"}), ("feat/b", {"b.txt": "2\n"}),
+                          ("feat/c", {"a.txt": "3\n"})):
+            git("checkout", "-q", "-b", br, "main")
+            commit(files)
+        git("checkout", "-q", "main")
+        report = tmp / "sandbox" / "land" / "report.md"
+        wt = tmp / "sandbox" / "land" / "wt"
+
+        code, out = land(["feat/a", "feat/b"], "ab",
+                         gates=[gate("g1", True), gate("g0", None), gate("g2", False),
+                                gate("g3", True)])
+        rep = report.read_text(encoding="utf-8")
+        res.check("красный шаг — код 1", code, 1)
+        res.check("после красного шаги не идут", ran, ["g1", "g0", "g2"])
+        for row in ("| сведение feat/a | ок", "| сведение feat/b | ок", "| g1 | ок",
+                    "| g0 | —", "| g2 | КРАСНОЕ"):
+            res.ok(f"строка в таблице: {row}", row in rep, rep)
+        res.ok("красное — с путём к журналу", "03-g2.log" in rep and "03-g2.log" in out, rep)
+        res.ok("шага после красного в таблице нет", "| g3 |" not in rep, rep)
+        res.check("ветки слиты --no-ff — два слияния",
+                  git("rev-list", "--merges", "--count", f"{base}..land/ab"), "2")
+        res.check("main не переведён", git("rev-parse", "main"), base)
+
+        code, _ = land(["feat/a"], "ab", gates=[])
+        res.check("ветка посадки уже есть, без --again — отказ", code, 1)
+
+        ran.clear()
+        code, out = land(["feat/a", "feat/b"], "ab", again=True, gates=[gate("g1", True)])
+        res.check("--again и всё зелёное — код 0", code, 0)
+        res.ok("в конце — команда ff", "git merge --ff-only land/ab" in out, out)
+        res.check("main по-прежнему не переведён", git("rev-parse", "main"), base)
+
+        ran.clear()
+        code, _ = land([], "", resume=True, start="g2", gates=[gate("g1", True), gate("g2", True)])
+        res.check("--resume --from g2 — шаги до g2 пропущены", (code, ran), (0, ["g2"]))
+        ran.clear()
+        code, _ = land([], "", resume=True, skip={"g1"}, gates=[gate("g1", True), gate("g2", True)])
+        res.check("--skip g1 — g1 не идёт", (code, ran), (0, ["g2"]))
+
+        ran.clear()
+        code, _ = land(["feat/a", "feat/c"], "ac", gates=[gate("g1", True)])
+        rep = report.read_text(encoding="utf-8")
+        res.check("конфликт — стоп до ворот", (code, ran), (1, []))
+        res.ok("конфликт назван файлом", "конфликт в a.txt" in rep, rep)
+        st = subprocess.run(["git", "status", "--porcelain"], cwd=wt, capture_output=True,
+                            text=True).stdout.strip()
+        res.check("слияние отменено — дерево посадки чистое", st, "")
+        with contextlib.redirect_stdout(io.StringIO()):
+            res.check("неизвестный шаг в --skip — отказ", dev.cmd_land(["--skip", "nope", "feat/a"]), 2)
+        res.check("шаги по умолчанию — те, что знает --skip",
+                  [k for k, _ in dev._land_gates(wt, base, "22:30")], list(dev.LAND_STEPS))
