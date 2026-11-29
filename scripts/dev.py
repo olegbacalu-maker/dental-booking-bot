@@ -1410,7 +1410,7 @@ class _LandReport:
 
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 _VERDICT = re.compile(r"прошло|зелёные|краснеют|красных|passed|failed|Tests|error|All checks"
-                      r"|test result|Found \d+", re.IGNORECASE)
+                      r"|test result|Found \d+|\d+/\d+", re.IGNORECASE)
 
 
 def _log_verdict(log: pathlib.Path) -> str:
@@ -1456,8 +1456,11 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str) -> list:
     def sh(cmd: list, cwd: pathlib.Path = wt, env: dict | None = None):
         def gate(log: pathlib.Path):
             code = _run_logged(cmd, cwd, log, env)
-            return code == 0, (_log_verdict(log) if code == 0 else
-                               f"код {code}: {_log_verdict(log)}")
+            said = _log_verdict(log)
+            if code == 0:
+                # tsc и eslint на чистом коде молчат: последней строкой была бы команда npm
+                return True, said if _VERDICT.search(said) else "чисто"
+            return False, f"код {code}: {said}"
         return gate
 
     def comments(log: pathlib.Path):
@@ -1535,6 +1538,15 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str) -> list:
             return sh([python, wt / "scripts" / "motion_check.py", *args])(log)
         return gate
 
+    def bench(log: pathlib.Path):
+        # motion_check уже прошёл своими воротами; dev.py сводимого кода без `--skip`
+        # (старше этой команды) гонит стенды целиком
+        try:
+            knows = "--skip" in devpy.read_text(encoding="utf-8")
+        except OSError:
+            knows = False
+        return sh([py, devpy, "bench", *(["--skip", "motion_check"] if knows else [])])(log)
+
     return [
         ("comments", comments),
         ("mutate", mutate),
@@ -1547,7 +1559,7 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str) -> list:
         ("motion-day", motion()),
         ("motion-evening", motion(clock=evening)),
         ("motion-styles", motion("--styles", "clar,sticla")),
-        ("bench", sh([py, devpy, "bench", "--skip", "motion_check"])),
+        ("bench", bench),
     ]
 
 
