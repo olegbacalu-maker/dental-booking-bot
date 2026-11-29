@@ -1,6 +1,6 @@
-"""«Vrea mai devreme» (выпуск Б, часть 1 волны 2б): галочка, освободившиеся места, «Mută», «Mutări».
+"""«Vrea mai devreme»: галочка, освободившиеся места, «Mută», «Mutări».
 
-Что стережётся (таблица случаев разведки `w2b-logic` § 5, режим «стойка», без SMS): место
+Что стережётся (перенос делает стойка, без SMS): место
 записывают ровно отмена и перенос визита и только при желающих («нет желающих — нет строки»);
 кандидат — тот же врач, запись позже места, визит влезает, у пациента нет другой записи в это
 время, очередь — кто раньше попросил; «Mută» — проба и перенос общим швом `_move_appt` с
@@ -8,15 +8,18 @@
 прежнее место перенесённого — новое место (цепочка); живой канал неподвижен; стирание
 пациента уносит его приглашения, место остаётся; права — по журналу вошедшего.
 
-Часы подменены: вторник 01.12.2026, 10:00; клиника прогона открыта каждый день 07–21.
+Часы подменены: вторник, 10:00; клиника прогона открыта каждый день 07–21.
 """
 import io
 import json
+import os
 import sqlite3
+import subprocess
+import sys
 import zipfile
 from datetime import date, datetime, timedelta
 
-from harness import Client, Clock, Result, Server, TZ, add_appt, appt_id, day_model
+from harness import BOT, PYTHON, Client, Clock, Result, Server, TZ, add_appt, appt_id, day_model
 
 T0 = datetime(2026, 12, 1, 10, 0, tzinfo=TZ)
 NO_KEY = {"ADMIN_KEY": ""}
@@ -370,3 +373,71 @@ def suite_rights(res: Result) -> None:
         res.check("без входа — 401", Client(s.url).get("/api/schedule/places").status, 401)
         res.check("экран «Locuri eliberate» открывается всем трём",
                   [cl.get("/admin/locuri").status for cl in (boss, rec, med)], [200, 200, 200])
+
+
+_BELL_CODE = """
+import asyncio, json, sys
+from datetime import datetime
+sys.path.insert(0, %r)
+from app import db
+from app.core import waitlist
+
+
+async def main():
+    await db.init()
+    rows = await db.notice_places(datetime.fromisoformat(%r))
+    words = [list(waitlist.place_words(r)) + [waitlist.place_open(r)] for r in rows]
+    print(json.dumps({"rows": [{**r, "at": r["at"].isoformat(), "starts_at": r["starts_at"].isoformat()}
+                               for r in rows], "words": words}))
+    await db.close()
+
+asyncio.run(main())
+"""
+
+
+def _bell(s: Server, clock: Clock, since: datetime, words: bool = False):
+    """`db.notice_places` в своём процессе на базе сервера — так её зовёт колокольчик."""
+    env = {**os.environ, "DATABASE_URL": f"sqlite:///{s.dir / 'dental.db'}", "CLINIC_CONFIG": str(s.clinic),
+           **clock.env()}
+    p = subprocess.run([str(PYTHON), "-c", _BELL_CODE % (str(BOT), since.isoformat())], cwd=str(BOT),
+                       text=True, capture_output=True, env=env, encoding="utf-8")
+    if p.returncode:
+        raise AssertionError(p.stderr[-400:])
+    got = json.loads(p.stdout.strip().splitlines()[-1])
+    return got["words"] if words else got["rows"]
+
+
+def suite_bell(res: Result) -> None:
+    """Функция колокольчика: открытые места с желающими после `since`, новые сверху; `at` — записанное
+    время освобождения; место без желающих не попадает, закрытое уходит."""
+    with Clock(T0) as clock, Server() as s:
+        c = Client(s.url).login()
+        _book(c, _d(8), "10:00", "Vrea Clopotel", "069350001", earlier=True)
+        _book(c, _d(8), "11:00", "Vrea Si El", "069350002", earlier=True)
+        x = _book(c, _d(2), "14:00", "Primul Loc", "069350003", dur=45)
+        y = _book(c, _d(3), "09:00", "Al Doilea Loc", "069350004")
+        z = _book(c, _d(3), "09:00", "Fara Doritori", "069350005", doctor="d4")
+        res.check("мест нет — повода нет", _bell(s, clock, T0 - timedelta(days=1)), [])
+        _status(c, x, "cancelled")
+        clock.set(T0 + timedelta(minutes=7))
+        _status(c, y, "cancelled")
+        _status(c, z, "cancelled")
+        rows = _bell(s, clock, T0 - timedelta(days=1))
+        res.check("два места с желающими, новые сверху, начало в UTC; место без желающих не попало",
+                  [(r["doctor_id"], r["starts_at"][:16], r["minutes"], r["n"]) for r in rows],
+                  [("d2", "2026-12-04T07:00", 30, 2), ("d2", "2026-12-03T12:00", 45, 2)])
+        res.ok("поля повода: id места, at, врач", all({"id", "at", "doctor_id", "doctor"} <= set(r) for r in rows),
+               f"{rows}")
+        stored = dict(_rows(s, "SELECT id, created_at FROM slot_offers"))
+        res.check("`at` — записанное время освобождения, а не «сейчас»",
+                  [datetime.fromisoformat(r["at"]) for r in rows],
+                  [datetime.fromisoformat(stored[r["id"]]) for r in rows])
+        clock.set(T0 + timedelta(minutes=30))
+        res.check("повтор позже — тот же ответ (неподвижен)", _bell(s, clock, T0 - timedelta(days=1)), rows)
+        res.check("`since` отсекает старое", [r["id"] for r in _bell(s, clock, T0 + timedelta(minutes=3))],
+                  [rows[0]["id"]])
+        c.post_json(f"/api/schedule/places/{rows[0]['id']}/drop", {})
+        res.check("закрытое место уходит", [r["id"] for r in _bell(s, clock, T0 - timedelta(days=1))], [rows[1]["id"]])
+        res.check("слова и путь повода", _bell(s, clock, T0 - timedelta(days=1), words=True),
+                  [["A apărut un loc liber joi 03.12, 14:00", "2 pacienți vor mai devreme · Dr. Activ Doi, 45 min.",
+                    "/admin#locuri-eliberate"]])

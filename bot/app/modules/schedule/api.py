@@ -695,7 +695,7 @@ async def api_move(request: Request, appt_id: int,
     return await _done(code, _screen(date_q), doctor, f=f, screen=screen)
 
 
-# ---- «Vrea mai devreme» и места, которые освободились (выпуск Б) ----
+# ---- «Vrea mai devreme» и места, которые освободились ----
 
 @router.post("/api/schedule/appointments/{appt_id}/earlier")
 async def api_earlier(request: Request, appt_id: int,

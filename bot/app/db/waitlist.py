@@ -72,7 +72,7 @@ MOVED_DESK, MOVED_AUTO = "desk", "auto"
 # летопись пациента: просьба «прийти раньше» — запись слов пациента, именем вошедшего
 EARLIER_EVENT = {True: "Vrea mai devreme: da", False: "Vrea mai devreme: nu",
                  "gone": "Vrea mai devreme: nu — vizita a fost mutată mai devreme"}
-# сколько дней после дня места хранятся места и приглашения (Олег 28.11: 90)
+# сколько дней после дня места хранятся места и приглашения
 WAITLIST_KEEP_DAYS = 90
 
 _OFFER_COLS = ("id, doctor_id, doctor, room_id, slot_at, slot_min, cause, appt_id, parent_id, depth, "
@@ -228,6 +228,15 @@ async def earlier_count(after: datetime, doctor_id: str | None = None) -> int:
     if doctor_id is None:
         return int(await _fetchval(sql, _iso(after)) or 0)
     return int(await _fetchval(sql + " AND a.doctor_id = ?", _iso(after), doctor_id) or 0)
+
+
+async def notice_places(since: datetime) -> list:
+    """Повод колокольчика «освободилось место»: открытые места после `since` с желающими —
+    `id` места, `at` (когда освободилось, UTC), `doctor_id`, `doctor`, `starts_at`, `minutes`, `n`.
+    Правило «кому место подходит» зовёт engine (часы клиники, кабинеты врача) — поэтому оно в
+    ядре, а сюда приходит отложенным импортом, как слово статуса у `set_status`."""
+    from ..core import waitlist as cw
+    return await cw.notice_rows(since)
 
 
 async def earlier_waiting(after: datetime, limit: int, doctor_id: str | None = None) -> list:

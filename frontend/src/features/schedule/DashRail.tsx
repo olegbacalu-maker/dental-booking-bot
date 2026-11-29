@@ -94,11 +94,13 @@ interface Props {
   onStatus?: ((id: number, to: string) => void) | undefined
   /** После «Mută» и крестика раздела «Locuri eliberate» — спросить канал. */
   onPlaces?: (() => void) | undefined
+  /** Якорь адреса: `#locuri-eliberate` раскрывает раздел мест. */
+  placesHash?: string | undefined
 }
 
 export function DashRail(
   { minical, agenda, canvas, desk, date, waitTick, busy, onCard, onCardMenu, onCall, fresh,
-    moved = NO_MARKS, onFlow, actions, onSlot, onStatus, onPlaces }: Props,
+    moved = NO_MARKS, onFlow, actions, onSlot, onStatus, onPlaces, placesHash = '' }: Props,
 ) {
   // поток — только у СЕГОДНЯ: в чужом дне «опаздывает» и «ждёт» не значат ничего
   const flow = agenda.today ? flowOf(agenda.items, waitTick) : null
@@ -106,9 +108,8 @@ export function DashRail(
   return (
     <>
       <MiniCal cal={minical} />
-      {/* «Locuri eliberate» (Олег 29.11): ПОД календарём, сворачиваемым разделом, как
-          остальные; календарь регистратуре нужнее, поэтому не карточка над ним */}
-      <PlacesSection earlier={desk.earlier} busy={busy} onDone={() => onPlaces?.()} />
+      {/* под календарём, а не над ним: календарь регистратуре нужнее */}
+      <PlacesSection earlier={desk.earlier} busy={busy} onDone={() => onPlaces?.()} hash={placesHash} />
       <Agenda agenda={agenda} date={date} waitTick={waitTick} onCard={onCard}
         onCardMenu={onCardMenu} fresh={fresh} moved={moved} flow={flow} labels={labels}
         busy={busy} onFlow={onFlow} />

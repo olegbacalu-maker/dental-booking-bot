@@ -341,6 +341,7 @@ SUITES = [
     ("Vrea mai devreme: выгрузка и стирание пациента", test_waitlist.suite_privacy),
     ("Vrea mai devreme: таблицы и колонки переживают повтор старта", test_waitlist.suite_migrate),
     ("Vrea mai devreme: права трёх ролей под PIN", test_waitlist.suite_rights),
+    ("Vrea mai devreme: повод колокольчика «освободилось место»", test_waitlist.suite_bell),
     ("Права врача: SMS закрыт, фиша вся, запись к себе", test_doctor_rights.suite_sms_and_card),
     ("PIN: битый auth.json", test_pin.suite_broken),
     ("PIN: не короче 6 при включённой сети", test_pin.suite_lan_pin),

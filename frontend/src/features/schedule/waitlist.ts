@@ -1,6 +1,6 @@
 import { api } from '../../services/api'
 
-/* «Vrea mai devreme» (выпуск Б): формы ответов сервера — `core/visits.earlier_fields`
+/* «Vrea mai devreme»: формы ответов сервера — `core/visits.earlier_fields`
    (окно визита), `modules/schedule/waitlist.py` (раздел главной и экран «Locuri
    eliberate»). Правило «кому место подходит» считает сервер; здесь — только раскладка
    и команды. */

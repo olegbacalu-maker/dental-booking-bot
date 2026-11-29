@@ -7,8 +7,8 @@ import { EarlierRow, PlacesSection } from './Earlier'
 import { SlotDialog, type Fail } from './SlotDialog'
 import type { DeskEarlier, Place } from './waitlist'
 
-/* «Vrea mai devreme» (выпуск Б): галочка окна часа, строка окна визита, раздел главной.
-   ⛔ Кому место подходит и чем кончилась команда — решает сервер: здесь только то, что
+/* «Vrea mai devreme»: галочка окна часа, строка окна визита, раздел главной.
+   Кому место подходит и чем кончилась команда — решает сервер: здесь только то, что
    рисует и шлёт экран. «Mută» — два нажатия: проба, потом перенос; отказ — словом
    сервера на месте строки «acum». */
 
@@ -164,6 +164,17 @@ describe('раздел «Locuri eliberate»', () => {
     expect(det.open).toBe(false)
     expect(det.querySelector('summary')?.textContent).toContain('Locuri eliberate')
     expect(det.querySelector('.dk-cnt')?.textContent).toBe('1 loc')
+  })
+
+  it('якорь повода колокольчика раскрывает свёрнутый раздел и запоминает это', async () => {
+    localStorage.setItem('dp_fold:places', '0')
+    Element.prototype.scrollIntoView = vi.fn()
+    await act(async () => {
+      render(<PlacesSection earlier={desk()} busy={false} onDone={() => {}} hash="#locuri-eliberate" />)
+    })
+    expect((document.querySelector('.dp-places details') as HTMLDetailsElement).open).toBe(true)
+    expect(localStorage.getItem('dp_fold:places')).toBe('1')
+    expect(document.getElementById('locuri-eliberate')).not.toBeNull()
   })
 
   it('мест нет, желающие есть — раздел стоит: «0 locuri» и кто ждёт', () => {

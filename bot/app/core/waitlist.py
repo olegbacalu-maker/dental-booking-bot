@@ -3,9 +3,9 @@
 
 Место освобождают ровно две двери журнала — отмена (`routes._set_status`) и перенос
 (`routes._move_appt`); обе зовут `freed`. «Не пришёл», укороченный визит, снятая заметка,
-стирание пациента и отмены импорта местом не считаются (решение Олега 28.11): шов —
-тот же `freed`, любая дверь может позвать его позже.
-⭐ Нет желающих — нет строки: перетаскивание на 15 минут и отмена у врача без листа
+стирание пациента и отмены импорта местом не считаются: шов — тот же `freed`, любая
+дверь может позвать его позже.
+Нет желающих — нет строки: перетаскивание на 15 минут и отмена у врача без листа
 ожидания проходят без следа в таблице мест.
 
 Кандидат (`fits`): запись «programată» (перечислением) с пациентом и галочкой, тот же врач,
@@ -123,21 +123,35 @@ async def open_places(now: datetime, scope: str | None = None) -> list:
     return out
 
 
-async def bell_places(now: datetime | None = None, scope: str | None = None) -> list[dict]:
-    """Повод колокольчика «A apărut un loc liber … — N pacienți vor mai devreme»: открытые
-    места с желающими. Детерминирована при неизменных данных: место — номер из таблицы,
-    начало и «когда освободилось» — сохранённые. Без имён пациентов: у часов их не бывает.
-
-    [{id, doctor_id, doctor, starts_at (ISO, пояс клиники), when («joi 03.12, 14:00»),
-      minutes, n (желающих), freed_at (ISO UTC)}]"""
-    from .visits import when_words
+async def notice_rows(since: datetime, now: datetime | None = None) -> list[dict]:
+    """Места для колокольчика: освободились после `since`, ещё впереди, свободны и кому-то
+    подходят. Новые сверху. `at` — когда место записано (не «сейчас»): повод неподвижен при
+    неизменных данных. Имён пациентов нет."""
     out = []
-    for o, people in await open_places(now or datetime.now(eng.TZ), scope):
-        out.append({"id": o["id"], "doctor_id": o["doctor_id"], "doctor": o["doctor"],
-                    "starts_at": o["slot_at"].astimezone(eng.TZ).isoformat(),
-                    "when": when_words(o["slot_at"]), "minutes": int(o["slot_min"]),
-                    "n": len(people), "freed_at": o["created_at"].isoformat()})
+    for o, people in await open_places(now or datetime.now(eng.TZ)):
+        if o["created_at"] > since:
+            out.append({"id": o["id"], "at": o["created_at"], "doctor_id": o["doctor_id"],
+                        "doctor": o["doctor"], "starts_at": o["slot_at"], "minutes": int(o["slot_min"]),
+                        "n": len(people)})
+    out.sort(key=lambda r: (r["at"], r["id"]), reverse=True)
     return out
+
+
+def place_words(r: dict) -> tuple[str, str]:
+    """Заголовок и строка повода колокольчика о месте."""
+    from .visits import when_words
+    n = r["n"]
+    who = "1 pacient vrea" if n == 1 else f"{n} pacienți vor" if n < 20 else f"{n} de pacienți vor"
+    return (f"A apărut un loc liber {when_words(r['starts_at'])}",
+            f"{who} mai devreme · {r['doctor']}, {r['minutes']} min.")
+
+
+def place_open(r: dict) -> str:
+    """Куда ведёт повод: раздел «Locuri eliberate» главной, раскрытым."""
+    return PLACES_OPEN
+
+
+PLACES_OPEN = "/admin#locuri-eliberate"
 
 
 def day_start(now: datetime) -> datetime:

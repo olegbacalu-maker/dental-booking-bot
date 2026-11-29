@@ -595,7 +595,7 @@ export function SmsSettingsScreen({ navigate = defaultNavigate }: Props) {
           ) : <p className="hint">{T.directorOnly}</p>}
         </>
       )}
-      {/* «Locuri eliberate» — свой экран всем тарифам (Олег 29.11); здесь только дверь к нему */}
+      {/* список мест — свой экран всех тарифов; здесь только дверь к нему */}
       <h3>{T.placesTitle}</h3>
       <p className="hint">{T.placesHint} <AppLink className="dk-lnk" href="/admin/locuri">{T.placesGo} ›</AppLink></p>
       {toast && <Toast tone={toast.tone} text={toast.text} onClose={closeToast} />}

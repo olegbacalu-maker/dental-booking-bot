@@ -6,8 +6,8 @@ import { queryParam, useRouteLoad, type RouteLoad } from '../../hooks/useRouteLo
 import { roCount } from '../../utils/plural'
 import { earlierApi, type PlacesKind, type PlacesList, type PlacesRow } from './waitlist'
 
-/* «Locuri eliberate» (Олег 29.11: свой экран для всех тарифов, не пунктом меню —
-   ссылкой из раздела главной и с экрана «SMS pacienți»). Места за период с исходами и
+/* «Locuri eliberate» — свой экран для всех тарифов (у Basic модуля SMS нет, врачу экран SMS
+   закрыт), не пунктом меню: ссылкой из раздела главной и с экрана «SMS pacienți». Места за период с исходами и
    переносы на них — «Mutări». Директор и регистратура видят всё, врач — свои места
    (режет сервер). Отбор — адресом: F5 и «Înapoi» возвращают тот же вид; загрузчик
    маршрута перечитывает список. Экран не живой поверхности: исходы и так меняются

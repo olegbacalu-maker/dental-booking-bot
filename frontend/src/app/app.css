@@ -4962,7 +4962,7 @@ dialog.st-cons .st-tc .rg-chip { white-space: nowrap; }
 .dp-bell-f { flex: none; padding: 10px 18px 12px; border-top: 1px solid var(--line2, var(--line)); font-size: var(--fs-xs); line-height: 1.45;
   color: var(--text3); }
 @media print { .dp-bell, .dp-bell-pop { display: none !important; } }
-/* ---- «Vrea mai devreme» (выпуск Б): строка окна визита, раздел «Locuri eliberate», экран ----
+/* ---- «Vrea mai devreme»: строка окна визита, раздел «Locuri eliberate», экран ----
    Строка окна визита — тот же вид, что отметка звонка (слово слева, сегмент справа);
    подстрочник ОДНОЙ строкой в обоих состояниях: щелчок «Bifează» ↔ «Da» высоты не меняет.
    Слово «снялась сама» и «в паузе» приходят с карточкой — их высота известна с первого кадра. */
@@ -5025,7 +5025,7 @@ dialog.st-cons .st-tc .rg-chip { white-space: nowrap; }
 .dp-pl-m { padding: 4px 0; }
 .dp-pl-foot { display: flex; justify-content: space-between; gap: 8px; padding: 4px 6px 2px; font-size: var(--fs-s); color: var(--text3); }
 
-/* Экран «Locuri eliberate» (кадр mutari-basic-A-ecran): сводка плашками, вкладки, отбор, таблица */
+/* Экран «Locuri eliberate»: сводка плашками, вкладки, отбор, таблица */
 .dp-places-scr .dp-pls-sum { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .dp-places-scr .dp-pls-chip {
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-s); padding: 7px 12px;
@@ -5059,3 +5059,6 @@ dialog.st-cons .st-tc .rg-chip { white-space: nowrap; }
   height: 32px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface);
   color: var(--text); font: inherit; font-size: var(--fs-s); padding: 0 8px;
 }
+/* Раскрытый раздел мест — одной высоты при любом числе мест и людей (прокрутка внутри):
+   место, пришедшее каналом со второго ПК, не сдвигает повестку под разделом. */
+.dp-places .dp-pl-list { height: 250px; max-height: none; }

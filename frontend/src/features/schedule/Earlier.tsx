@@ -7,13 +7,13 @@ import { earlierApi, EARLIER_WORDS as W, type DeskEarlier, type EarlierGone, typ
   type Place, type PlacePerson } from './waitlist'
 import { Fold } from './Fold'
 
-/* «Vrea mai devreme» (выпуск Б, кадры design/ideas-b/wait, выбор Олега 29.11).
+/* «Vrea mai devreme»: галочка в окнах записи и визита, раздел «Locuri eliberate» главной.
 
    Окна записи — третья галочка в ряду «fără telefon» / «SMS reminder»: высота окна та
    же (правило окон записи). Окно визита — строка под «Confirmare telefonică» с днём и
    автором; подстрочник одной строкой в обоих состояниях — щелчок высоты не меняет.
-   Главная — сворачиваемый раздел правой колонки ПОД мини-календарём (Олег:
-   «регистратуре нужнее календарь»), свёрнут по умолчанию, в заголовке число мест —
+   Главная — сворачиваемый раздел правой колонки под мини-календарём (календарь
+   регистратуре нужнее), свёрнут по умолчанию, в заголовке число мест —
    заголовок одной высоты при любом числе. Раздел стоит, пока у кого-то стоит галочка:
    появляется он только от действия человека (первая галочка), а не каналом.
    «Mută» — два нажатия: проба сервером, потом «Confirmă: joi 14:00». Отказ — словом
@@ -105,13 +105,30 @@ function useGhosts(places: Place[], ms = 4000): Place[] {
 }
 
 /** Раздел «Locuri eliberate» правой колонки главной. */
-export function PlacesSection({ earlier, busy, onDone }: {
+export const PLACES_ANCHOR = 'locuri-eliberate'
+
+export function PlacesSection({ earlier, busy, onDone, hash = '' }: {
   earlier: DeskEarlier | undefined
   busy: boolean
   /** После команды — спросить живой канал. */
   onDone: () => void
+  /** Якорь адреса; `#locuri-eliberate` (повод колокольчика) раскрывает раздел. */
+  hash?: string
 }) {
   const [step, setStep] = useState<Step | null>(null)
+  /* раскрыть по якорю — это выбор человека, запомненный как щелчок по заголовку; новый ключ
+     пересоздаёт секцию с открытым состоянием */
+  const asked = hash === `#${PLACES_ANCHOR}`
+  const [opened, setOpened] = useState(0)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!asked) return
+    try { localStorage.setItem('dp_fold:places', '1') } catch { /* без памяти */ }
+    setOpened((n) => n + 1)
+  }, [asked])
+  useEffect(() => {
+    if (opened) box.current?.scrollIntoView({ block: 'nearest' })
+  }, [opened])
   const [refused, setRefused] = useState<Record<string, string>>({})
   const places = earlier?.places ?? []
   const ghosts = useGhosts(places)
@@ -154,8 +171,8 @@ export function PlacesSection({ earlier, busy, onDone }: {
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time) || a.id - b.id)
   const gone = new Set(ghosts.map((g) => g.id))
   return (
-    <div className="desk dp-places">
-      <Fold id="places" className="dk-sec" defaultOpen={false} head={
+    <div className="desk dp-places" id={PLACES_ANCHOR} ref={box}>
+      <Fold key={opened} id="places" className="dk-sec" defaultOpen={false} head={
         <>
           <span className="dk-ico teal"><Icon name="alarm" /></span>
           <span className="dk-st">{T.title}<small>{T.hint}</small></span>

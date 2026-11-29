@@ -434,8 +434,8 @@ async def _panel_live(d: date, now: datetime, scope: str | None = None) -> dict:
         # завтра и касса не зависят от листания календаря. В конверте — чтобы
         # отметка звонка со второго места доехала живым каналом, как запись.
         "desk": {**await pdesk.desk_model(now, scope),
-                 # «Locuri eliberate» (Олег 29.11: раздел под мини-календарём) — места с
-                 # желающими и переносы на них сегодня; тем же конвертом и тем же `scope`
+                 # места с желающими и переносы на них сегодня — тем же конвертом и тем же
+                 # `scope`: место со второго ПК доезжает каналом, как запись
                  "earlier": await pwait.desk(now, scope)},
         # заказы в лабораторию (просрочено, gata de ridicat, визит без работы) —
         # про СЕГОДНЯ и только по дню, как desk; цен в плашке нет
@@ -463,8 +463,8 @@ async def _canvas_model(d: date, scope: str | None = None) -> dict:
 
 @router.get("/admin/locuri", response_class=HTMLResponse)
 async def admin_places(request: Request):
-    """Экран «Locuri eliberate» (Олег 29.11: свой экран для всех тарифов, ссылкой из раздела
-    главной и с экрана «SMS pacienți», не пунктом меню). Данные — `GET /api/schedule/places`."""
+    """Экран «Locuri eliberate»: свой, а не блок экрана SMS — у Basic модуля SMS нет, а врачу
+    экран SMS закрыт. Данные — `GET /api/schedule/places`."""
     if (deny := _guard(request)) is not None:
         return deny
     return react_shell("schedule_places", request.url.path,

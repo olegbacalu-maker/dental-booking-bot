@@ -1,7 +1,7 @@
 import { DashLab } from '../lab/DashLab'
 import { DashStock } from '../stock/DashStock'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { AppLink } from '../../components/AppLink'
 import { Icon } from '../../components/Icon'
 import { Notice } from '../../components/Notice'
@@ -203,6 +203,8 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
     dragging.current = d !== null
     setDrag(d)
   }, [])
+  /* повод колокольчика «loc liber» ведёт сюда якорем: раздел мест раскрывается сам */
+  const { hash } = useLocation()
   const { state, retry, refresh } = useLive<DashModel>(
     livePath(at), version,
     { hold: () => flying.current || dragging.current, seed })
@@ -554,7 +556,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
             actions={d.actions}
             onSlot={(dk, name, hour) => setSlot({ dk, name, hour })}
             onStatus={(id, to) => { void act(() => dash.status(d.date, id, to)) }}
-            onPlaces={refresh} />
+            onPlaces={refresh} placesHash={hash} />
         </div>
       </div>
 
