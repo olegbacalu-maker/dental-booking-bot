@@ -913,7 +913,7 @@ def suite_heavy_who(res: Result) -> None:
     dev = importlib.import_module("dev")
     seen: list = []
     names = ("run", "run_parts", "run_mutate_parts", "_bench_body", "system_python",
-             "test_mutation_needed", "tree_paths")
+             "test_mutation_needed", "tree_paths", "bundle_state")
     saved = {n: getattr(dev, n) for n in names}
 
     def mark(*a, **k):
@@ -932,6 +932,7 @@ def suite_heavy_who(res: Result) -> None:
         try:
             dev.run = dev.run_parts = dev.run_mutate_parts = dev._bench_body = mark
             dev.system_python = lambda: "python"
+            dev.bundle_state = lambda *a: (True, "бандл свежий")
             for label, fn, argv, heavy in (
                     ("test без фильтра", dev.cmd_test, ["-j", "2"], [True]),
                     ("test с фильтром, сторожа не тронуты", dev.cmd_test, ["-j", "2", "Рутина"],
@@ -968,6 +969,12 @@ def suite_heavy_who(res: Result) -> None:
             os.environ["DP_MUTATION_DONE"] = "0" * 40
             call(dev.cmd_test, ["-j", "2"], mutation=True)
             res.check("отметка о мутации другого коммита не в счёт", seen, [True, True])
+            dev.bundle_state = lambda *a: (False, "нет бандла")
+            for label, fn in (("motion", dev.cmd_motion), ("bench", dev.cmd_bench)):
+                code, out = call(fn, [])
+                res.check(f"{label} без собранного клиента — отказ, стенд не идёт", (code, seen),
+                          (2, []))
+                res.ok(f"…{label} говорит, что собрать", "нет бандла" in out, out)
         finally:
             for n, v in saved.items():
                 setattr(dev, n, v)
@@ -1349,6 +1356,17 @@ def suite_land(res: Result) -> None:
             res.check("неизвестный шаг в --skip — отказ", dev.cmd_land(["--skip", "nope", "feat/a"]), 2)
             res.check("уборка посадки — своим `wt rm`", dev.wt_rm("land-ab"), 0)
         res.ok("…ветка посадки осталась", bool(git("branch", "--list", "land/ab")))
+        steps = list(dev.LAND_STEPS)
+        res.ok("сборка клиента — до стендов", steps.index("build") < steps.index("motion-day"))
+        bundle = repo / "bot" / "app" / "static" / "js" / "bundle.js"
+        write({"frontend/src/x.ts": "x\n"})
+        res.check("бандла нет — False", dev.bundle_state(repo)[0], False)
+        write({"bot/app/static/js/bundle.js": "b\n"})
+        old = time.time() - 3600
+        os.utime(bundle, (old, old))
+        res.check("бандл старше исходников — None", dev.bundle_state(repo)[0], None)
+        os.utime(bundle, None)
+        res.check("бандл свежее исходников — True", dev.bundle_state(repo)[0], True)
         res.check("шаги по умолчанию — те, что знает --skip",
                   [k for k, _ in dev._land_gates(wt, base, "22:30", home)], list(dev.LAND_STEPS))
     res.check("версия ruff — из workflow CI", dev.ci_ruff(ROOT),

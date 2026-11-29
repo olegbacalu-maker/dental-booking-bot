@@ -1428,8 +1428,8 @@ def cmd_wt(argv: list) -> int:
 # идут по порядку под замком тяжёлых прогонов, каждый шаг — строка таблицы с
 # журналом, красный шаг — стоп. Main не переводится: это решение человека.
 
-LAND_STEPS = ("comments", "mutate", "test", "vitest", "typecheck", "lint", "cargo", "ruff",
-              "motion-day", "motion-evening", "motion-styles", "bench")
+LAND_STEPS = ("comments", "mutate", "test", "vitest", "typecheck", "lint", "build", "cargo",
+              "ruff", "motion-day", "motion-evening", "motion-styles", "bench")
 LAND_EVENING = "22:30"
 
 
@@ -1497,8 +1497,8 @@ class _LandReport:
 
 
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
-_VERDICT = re.compile(r"прошло|зелёные|краснеют|красных|passed|failed|Tests|error|All checks"
-                      r"|test result|Found \d+|\d+/\d+", re.IGNORECASE)
+_VERDICT = re.compile(r"прошло|зелёные|краснеют|красных|passed|failed|Tests\s+\d+|error"
+                      r"|All checks|test result|Found \d+|\d+/\d+|built in", re.IGNORECASE)
 
 
 def _log_verdict(log: pathlib.Path) -> str:
@@ -1618,6 +1618,15 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path) -
             return sh([npm, "run", script], cwd=front)(log)
         return gate
 
+    def build(log: pathlib.Path):
+        # стенды ниже гоняют собранный клиент, а в свежем дереве посадки его нет
+        ok, why = npm_run("build")(log)
+        if ok:
+            fresh, said = bundle_state(wt)
+            if not fresh:
+                return False, f"сборка прошла, но {said}"
+        return ok, why
+
     def vitest(log: pathlib.Path):
         entry = front / "node_modules" / "vitest" / "vitest.mjs"
         if not node or not entry.is_file():
@@ -1649,6 +1658,7 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path) -
         ("vitest", vitest),
         ("typecheck", npm_run("typecheck")),
         ("lint", npm_run("lint")),
+        ("build", build),
         ("cargo", cargo),
         ("ruff", ruff),
         ("motion-day", motion()),
@@ -2685,10 +2695,36 @@ def cmd_bench(argv: list) -> int:
         print(f"Нет стенда по фильтру {only!r}. Есть: {', '.join(n for n, _ in BENCHES)}")
         return 2
     python = system_python()
-    if not python:
+    if not python or not _need_bundle():
         return 2
     return heavy_run(" ".join(["bench", *map(str, argv)]), not nowait,
                      lambda: _bench_body(python, todo))
+
+
+def bundle_state(root: pathlib.Path | None = None) -> tuple[bool | None, str]:
+    """(True — бандл клиента свежий, None — старше исходников, False — его нет; пояснение).
+
+    Бандл (`bot/app/static/js/bundle.js`) в git не лежит: в свежем worktree его нет, и
+    стенды гоняли страницы без клиента — красное, которого в коде нет."""
+    root = root or ROOT
+    bundle = root / "bot" / "app" / "static" / "js" / "bundle.js"
+    if not bundle.is_file():
+        return False, f"нет {bundle} — собрать: cd {root / 'frontend'}; npm run build"
+    src = root / "frontend" / "src"
+    newest = max((f.stat().st_mtime for f in src.rglob("*") if f.is_file()), default=0)
+    if newest > bundle.stat().st_mtime:
+        return None, "бандл старше исходников frontend/src — стенд проверит старый клиент: npm run build"
+    return True, "бандл свежий"
+
+
+def _need_bundle() -> bool:
+    ok, why = bundle_state()
+    if ok is False:
+        print(f"Стенду нужен собранный клиент: {why}")
+        return False
+    if ok is None:
+        print(f"Внимание: {why}")
+    return True
 
 
 def system_python() -> str | None:
@@ -2763,7 +2799,7 @@ def cmd_motion(argv: list) -> int:
     nowait, argv = _pop_flag(argv, "--no-wait")
     clock, argv = _pop_opt(argv, "--clock")
     python = system_python()
-    if not python:
+    if not python or not _need_bundle():
         return 2
     if clock:
         wrap = mc_clock_path()
