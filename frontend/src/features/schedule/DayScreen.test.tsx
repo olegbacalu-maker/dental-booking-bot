@@ -981,6 +981,19 @@ describe('карточка визита', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/desk/call/1?date=2026-09-23', { result: '' }))
   })
 
+  it('#vizita-<id> (строка колокольчика «Deschide vizita») открывает окно визита; закрытие снимает якорь', async () => {
+    const { router } = await open('/admin/all?date=2026-09-23#vizita-1')
+    await waitFor(() => expect(document.querySelector('dialog[open] .dp-card-call')).toBeTruthy())
+    fireEvent.click(document.querySelector('dialog[open] button[aria-label="Închide"]') as HTMLElement)
+    await waitFor(() => expect(router.state.location.hash).toBe(''))
+    expect(addr(router)).toBe('/admin/all?date=2026-09-23')
+  })
+
+  it('#vizita-<id> чужого или прошедшего визита (его нет в дне) — окна нет, день на месте', async () => {
+    await open('/admin/all?date=2026-09-23#vizita-999')
+    expect(document.querySelector('dialog[open] .dp-card-call')).toBeNull()
+  })
+
   it('12.10: у закрытой записи (callable false) строки звонка в карточке нет', async () => {
     await show()
     fireEvent.click(blk(2))

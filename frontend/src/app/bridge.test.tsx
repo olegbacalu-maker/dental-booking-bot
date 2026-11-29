@@ -57,7 +57,7 @@ const SHELL: ShellModel = {
     backup: { shown: false, html: '' },
   },
   frame: {
-    title: 'Setări', sub: '', crumbs: [], rail: false, update: '', msg: '',
+    title: 'Setări', sub: '', crumbs: [], rail: false, msg: '',
     site: { href: 'https://dentpilot.md', mark: '' },
     feedback: { email: 'x@y.md', href: 'mailto:x@y.md' }, today: '2026-10-18',
   },

@@ -91,6 +91,9 @@ const WAIT_MS = 60_000
 const NO_FRESH: ReadonlySet<number> = new Set()
 /** Якорь «Programare nouă»: с ним сюда ведёт кнопка шапки программы. */
 const ADD_HASH = '#addform'
+/* Окно визита по адресу: `#vizita-<id>` — сюда ведёт строка колокольчика «Deschide vizita»
+   (ответ пациента «Nu pot veni»). Окно — то же, что по щелчку; закрытие снимает якорь. */
+const VISIT_HASH = /^#vizita-(\d+)$/
 
 interface Props {
   /** Врач из ПУТИ (`/admin/doctor/:dk`): пусто — все. */
@@ -131,6 +134,11 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   const [toast, setToast] = useState<ToastState | null>(null)
   const [slot, setSlot] = useState<Slot | null>(null)
   const [card, setCard] = useState<number | null>(null)
+  /* закрыть окно визита — и снять якорь `#vizita-…`, если окно открыл он */
+  const shutCard = () => {
+    setCard(null)
+    if (VISIT_HASH.test(loc.hash)) void to(`${loc.pathname}${loc.search}`, { replace: true })
+  }
   /* Заметка — со СНИМКОМ, как у панели: после действия день приезжает
      свежим, и убранная заметка остаётся в окне тем, что человек открывал. */
   const [note, setNote] = useState<{ id: number; at: DashNote } | null>(null)
@@ -197,7 +205,9 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   /* Уход (07.11, вторая волна): закрытое окно и меню стоят ещё ступень и
      гаснут по CSS — `open={false}` / `leaving`. Без движения — как было.
      ⚠️ Хуки — ДО ранних возвратов ниже. */
-  const cardL = useLingering(card)
+  const asked = VISIT_HASH.exec(loc.hash)?.[1] ?? ''
+  const hashCard = asked && state.status === 'ready' && state.data.cards[asked] ? Number(asked) : null
+  const cardL = useLingering(card ?? hashCard)
   const menuL = useLingering(menu)
   const noteL = useLingering(note)
   const slotL = useLingering(slot)
@@ -382,17 +392,17 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
         ? <CardDialog key={cardL.shown} open={!cardL.leaving} id={cardL.shown} card={openCard}
                       actions={m.actions[openCard.status] ?? []}
                       back={`${base}?date=${m.date}`} busy={busy}
-                      onClose={() => setCard(null)}
+                      onClose={() => shutCard()}
                       onComment={(text) => act(() => day.comment(at, doctor, tile, cardL.shown!, text))}
                       /* закрывает ли исход окно, решает оно само: после «Finalizat» остаётся */
                       onStatus={(to) => act(() => day.status(at, doctor, tile, cardL.shown!, to))}
                       wa
-                      onNext={(ask) => { setCard(null); setNextAsk(ask) }}
+                      onNext={(ask) => { shutCard(); setNextAsk(ask) }}
                       /* будущая запись пациента: на этом дне — её окно сразу, иначе общий
                          журнал её дня (на дне одного врача записи другого не видно) */
                       onJournal={(b) => {
                         if (b.date === m.date && m.cards[String(b.id)]) { setCard(b.id); return }
-                        setCard(null)
+                        shutCard()
                         void to(`/admin/all?date=${b.date}`)
                       }}
                       onCall={(result) => act(() => day.call(at, doctor, tile, cardL.shown!, result))}
@@ -401,11 +411,11 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                       onDuration={(min, fail) =>
                         act(() => day.duration(at, doctor, tile, cardL.shown!, min), fail)}
                       rooms={canvasRoomsOf(m.canvas, cardL.shown)}
-                      {...((qc) => (qc ? { onControl: () => { setCard(null); setSlot(qc) } } : {}))(
+                      {...((qc) => (qc ? { onControl: () => { shutCard(); setSlot(qc) } } : {}))(
                         controlSlot(m.canvas, cardL.shown, openCard.time))}
                       onRoom={(room, fail) =>
                         act(() => day.room(at, doctor, tile, cardL.shown!, room), fail)}
-                      {...((d) => (d ? { onMove: () => { setCard(null); setResched(d) } } : {}))(
+                      {...((d) => (d ? { onMove: () => { shutCard(); setResched(d) } } : {}))(
                         canvasDrag(m.canvas, cardL.shown))} />
         : null}
 

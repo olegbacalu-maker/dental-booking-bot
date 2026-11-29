@@ -4885,3 +4885,80 @@ dialog.st-dlg .st-tc .st-act-c .st-qrow { flex-wrap: nowrap; gap: 2px; }
 .dp-react-root .pact .st-undo-btn:hover { border-color: var(--amber); color: var(--amber-t); }
 .dp-react-root .pact .st-undo-btn svg { width: 14px; height: 14px; }
 dialog.st-cons .st-tc .rg-chip { white-space: nowrap; }
+
+/* ---- колокольчик в шапке (выпуск Б, 29.11; кадры design\ideas-b\bell, вариант A) ----
+   ⛔ Без прыжков: число — кружком поверх угла (в ряду места не занимает), панель — в верхнем
+   слое (`popover`), строка непрочитанная отличается точкой и цветом, не толщиной шрифта:
+   жирный заголовок менял бы перенос, и строки под ним поднимались бы на «прочитано». */
+.dp-bell { position: relative; flex: none; width: var(--h-ctl); height: var(--h-ctl); padding: 0; display: inline-flex;
+  align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel);
+  color: var(--text2); cursor: pointer; transition: border-color var(--dur) ease, color var(--dur) ease, background-color var(--dur) ease; }
+.dp-bell svg { width: 20px; height: 20px; }
+.dp-bell:hover { border-color: var(--teal); color: var(--teal-d); }
+.dp-bell.open { border-color: var(--teal); color: var(--teal-d); background: var(--teal-soft); }
+.dp-bell-n { position: absolute; top: -7px; right: -7px; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box;
+  border-radius: 999px; background: var(--teal); color: var(--on-teal); font-size: var(--fs-xs); font-weight: 700; line-height: 1;
+  display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--panel); font-variant-numeric: tabular-nums;
+  pointer-events: none; }
+.dp-bell-host { display: contents; }
+.dp-bell-pop { position: fixed; z-index: 70; inset: auto; margin: 0; padding: 0; width: min(432px, calc(100vw - 24px));
+  display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; color: var(--text); font-size: var(--fs-body);
+  text-align: left; background: var(--surface-live); border: 1px solid var(--glass-edge); border-radius: var(--r-card);
+  box-shadow: 0 4px 8px rgba(16, 24, 40, .10), 0 24px 56px rgba(16, 24, 40, .24);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.dp-bell-pop[hidden] { display: none; }
+.dp-bell-pop[popover]:not(:popover-open) { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .dp-bell-pop[popover] { transition: opacity var(--dur-fast) ease, transform var(--dur-fast) ease,
+    overlay var(--dur-fast) allow-discrete, display var(--dur-fast) allow-discrete; }
+  .dp-bell-pop[popover]:not(:popover-open) { opacity: 0; transform: translateY(-4px); }
+  .dp-bell-pop[popover]:popover-open { opacity: 1; transform: none; }
+  @starting-style { .dp-bell-pop[popover]:popover-open { opacity: 0; transform: translateY(-4px); } }
+}
+.dp-bell-h { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px 18px; }
+.dp-bell-h b { flex: 1; font-size: var(--fs-l); font-weight: 600; }
+.dp-bell-h b small { margin-left: 8px; font-size: var(--fs-s); font-weight: 500; color: var(--text3); }
+.dp-bell-all { border: none; background: none; padding: 4px 6px; font: inherit; font-size: var(--fs-s); font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 5px; color: var(--teal-d); border-radius: var(--r-ctl); }
+.dp-bell-all svg { width: 14px; height: 14px; }
+.dp-bell-all[disabled] { color: var(--text3); cursor: default; }
+.dp-bell-body { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.dp-bell-list { list-style: none; margin: 0; padding: 0 8px 8px; overflow: auto; overscroll-behavior: contain; }
+.dp-bell-row { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 0 12px; padding: 11px 8px 11px 16px; }
+/* черта между строками — тенью, не рамкой: строка, ставшая первой (порядок меняет «прочитано»),
+   иначе теряла бы пиксель высоты */
+.dp-bell-row + .dp-bell-row { box-shadow: inset 0 1px 0 var(--line2, var(--line)); }
+.dp-bell-row.new { cursor: pointer; }
+.dp-bell-row::before { content: ""; position: absolute; left: 3px; top: 25px; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--teal); opacity: 0; }
+.dp-bell-row.new::before { opacity: 1; }
+.dp-bell-ico { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none;
+  background: var(--fill); color: var(--text2); }
+.dp-bell-ico svg { width: 18px; height: 18px; }
+.dp-bell-ico.warn { background: var(--amber-soft); color: var(--amber-t); }
+.dp-bell-ico.brand { background: var(--teal-soft); color: var(--teal-d); }
+.dp-bell-t { display: flex; align-items: baseline; gap: 10px; }
+.dp-bell-t b { flex: 1; min-width: 0; font-size: var(--fs-body); font-weight: 600; line-height: 1.35; color: var(--text2); }
+.dp-bell-row.new .dp-bell-t b { color: var(--text); }
+.dp-bell-t time { flex: none; font-size: var(--fs-xs); color: var(--text3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dp-bell-s { margin: 2px 0 0; font-size: var(--fs-s); line-height: 1.45; color: var(--text2); }
+.dp-bell-a { display: inline-flex; align-items: center; gap: 2px; margin-top: 6px; font-size: var(--fs-s); font-weight: 600; color: var(--teal-d);
+  text-decoration: none; }
+.dp-bell-a:hover { text-decoration: underline; }
+.dp-bell-a svg { width: 14px; height: 14px; }
+.dp-bell-tell { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 3px 9px 3px 7px; border-radius: 999px;
+  background: var(--fill); font-size: var(--fs-s); font-weight: 600; color: var(--text2); }
+.dp-bell-tell svg { width: 14px; height: 14px; }
+.dp-bell-empty { padding: 30px 28px 34px; text-align: center; }
+.dp-bell-empty .dp-bell-ico { margin: 0 auto 12px; width: 48px; height: 48px; }
+.dp-bell-empty .dp-bell-ico svg { width: 22px; height: 22px; }
+.dp-bell-empty b { display: block; font-size: var(--fs-body); font-weight: 600; }
+.dp-bell-empty p { margin: 6px auto 0; max-width: 300px; font-size: var(--fs-s); line-height: 1.5; color: var(--text2); }
+/* новая строка при открытом списке: полоса ложится поверх верха списка, а не в поток */
+.dp-bell-more { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); z-index: 2; display: inline-flex; align-items: center;
+  gap: 6px; height: 30px; padding: 0 14px; border: none; border-radius: 999px; background: var(--teal); color: var(--on-teal); font: inherit;
+  font-size: var(--fs-s); font-weight: 600; box-shadow: 0 4px 14px rgba(23, 36, 44, .22); cursor: pointer; white-space: nowrap; }
+.dp-bell-more svg { width: 14px; height: 14px; }
+.dp-bell-f { flex: none; padding: 10px 18px 12px; border-top: 1px solid var(--line2, var(--line)); font-size: var(--fs-xs); line-height: 1.45;
+  color: var(--text3); }
+@media print { .dp-bell, .dp-bell-pop { display: none !important; } }
