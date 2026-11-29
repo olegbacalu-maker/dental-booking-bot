@@ -1,7 +1,7 @@
 r"""Рутина разработки одной командой. Звать через `dev.ps1` из корня `app`.
 
     .\dev test [-j N] [фильтр]  прогон частями разом (-j 1 — по очереди; фильтр —
-                          кусок имени набора)
+                          кусок имени набора); --retry-failed — один повтор упавших
     .\dev mutate [-j N]   проверка сторожей test_structure на слом, частями разом
                           (-j 1 — по очереди)
     .\dev up [порт]       песочница из исходников на своей базе (по умолчанию 8099)
@@ -16,9 +16,11 @@ r"""Рутина разработки одной командой. Звать ч
                           порт отладки Edge (9400–9499); --free <порт|имя>; --list
     .\dev wt add <имя> <ветка> [от] | rm <имя> | ls
                           worktree sandbox\<имя>\wt с junction'ами окружений
-    .\dev land <ветка>…   свести ветки в land/<имя> (sandbox\land\wt) и прогнать ворота
-                          по порядку под замком; таблица — sandbox\land\report.md;
+    .\dev land <ветка>…   свести ветки в land/<имя> (sandbox\land-<имя>\wt) и прогнать
+                          ворота по порядку под замком; таблица — там же, report.md;
                           --resume [--from шаг], --again, --skip a,b, --name N
+    .\dev ci [коммит]     прогоны CI коммита (по умолчанию origin/main) и итог, без перезапуска
+    .\dev heavy <команда> любая команда под замком тяжёлых прогонов (пробник, свой стенд)
     .\dev memory          сколько памяти грузится в КАЖДУЮ сессию и не пора ли резать
     .\dev ci-mutate [база] (для CI) гнать ли мутацию: тронуты ли сторожа с базы
 
@@ -501,6 +503,7 @@ def cmd_test(argv: list) -> int:
     мутации не идёт."""
     nowait, argv = _pop_flag(argv, "--no-wait")
     skip_mut, argv = _pop_flag(argv, "--no-mutate")
+    retry, argv = _pop_flag(argv, "--retry-failed")
     what = " ".join(["test", *map(str, argv)])
     try:
         jobs, argv = _parse_jobs(argv)
@@ -531,8 +534,8 @@ def cmd_test(argv: list) -> int:
     if need:
         print(MUTATION_BANNER)
     if filtered and not need:
-        return _test_body(jobs, argv, need)
-    return heavy_run(what, not nowait, lambda: _test_body(jobs, argv, need))
+        return _test_body(jobs, argv, need, retry)
+    return heavy_run(what, not nowait, lambda: _test_body(jobs, argv, need, retry))
 
 
 # Строка ДО старта: сессии запускали полную мутацию, сами того не желая, — правкой
@@ -547,7 +550,7 @@ MUTATION_BANNER = """\
 """
 
 
-def _test_body(jobs: int, argv: list, need: bool) -> int:
+def _test_body(jobs: int, argv: list, need: bool, retry: bool = False) -> int:
     if need:
         # теми же частями, что и прогон: `-j 1` — и мутация по очереди
         if cmd_mutate(["-j", str(jobs)]) != 0:
@@ -556,8 +559,10 @@ def _test_body(jobs: int, argv: list, need: bool) -> int:
             return 1
         print()
     if jobs == 1:
+        if retry:
+            print("--retry-failed — только частями (-j больше 1); прогон по очереди без повтора.")
         return run([PYTHON, TESTS / "run_tests.py", *argv])
-    return run_parts(jobs, argv)
+    return run_parts(jobs, argv, retry=retry) if retry else run_parts(jobs, argv)
 
 
 # ---------- test: части разом ----------
@@ -697,10 +702,19 @@ def _wait(parts: list) -> None:
         time.sleep(0.5)
 
 
-def run_parts(jobs: int, argv: list) -> int:
+# Сколько упавших наборов повторять при `--retry-failed`. Больше — это уже поломка,
+# а не шаткость под нагрузкой, и повтор только спрятал бы её за временем.
+RETRY_MAX = 5
+
+
+def run_parts(jobs: int, argv: list, retry: bool = False) -> int:
     """Прогон частями разом. Красный, если красна любая часть, упала без
     отчёта или если в отчётах не оказалось хоть одного набора, который
-    обязан был пройти (сверка по `run_tests.py --list`)."""
+    обязан был пройти (сверка по `run_tests.py --list`).
+
+    `retry` — упавшие наборы (не больше RETRY_MAX) повторяются по одному, на
+    свободной машине: шаткие под нагрузкой (таймауты подписи PDF) зеленеют, а в
+    итоге всё равно сказано, сколько упало и сколько прошло повтором."""
     par = _list_suites(argv, "--no-serial")
     ser = _list_suites(argv, "--serial")
     if par is None or ser is None:
@@ -721,16 +735,50 @@ def run_parts(jobs: int, argv: list) -> int:
             alone = _Part("по одному", ["--serial", *argv], run_dir, "serial")
             parts.append(alone)
             _wait([alone])
+        retried = _retry_failed(parts, run_dir) if retry else {}
     except KeyboardInterrupt:
         for p in parts:
             p.kill()
         print("\nПрервано.")
         return 130
     wall = time.monotonic() - t0
-    return _summary(parts, par + ser, wall)
+    return _summary(parts, par + ser, wall, retried)
 
 
-def _summary(parts: list, expected: list[str], wall: float) -> int:
+def _red_suites(parts: list) -> list[str]:
+    out: list[str] = []
+    for p in parts:
+        r = p.result()
+        for s in (r or {}).get("suites", []):
+            if s.get("red") and s["name"] not in out:
+                out.append(s["name"])
+    return out
+
+
+def _retry_failed(parts: list, run_dir: pathlib.Path) -> dict:
+    """{набор: зелёный ли повтор}. Пусто — повторять нечего или упало слишком много."""
+    reds = _red_suites(parts)
+    if not reds:
+        return {}
+    if len(reds) > RETRY_MAX:
+        print(f"\nУпало наборов {len(reds)} — больше {RETRY_MAX}, это не шаткость: без повтора.")
+        return {}
+    print(f"\nУпало наборов {len(reds)} — один повтор каждого по одному:")
+    done: dict = {}
+    for k, name in enumerate(reds, 1):
+        rp = _Part(f"повтор {k}/{len(reds)} «{name}»", [name], run_dir, f"retry{k}")
+        _wait([rp])
+        r = rp.result()
+        done[name] = bool(r) and rp.proc.returncode == 0 and not r["failed"] and any(
+            s["name"] == name for s in r["suites"])
+    return done
+
+
+def _summary(parts: list, expected: list[str], wall: float, retried: dict | None = None) -> int:
+    """Итог частей. Часть, все красные наборы которой зеленеют повтором, итог не
+    красит, но её находки печатаются, а в последней строке — сколько упало и
+    сколько прошло повтором."""
+    retried = retried or {}
     print("\n" + "=" * 60)
     passed = total = 0
     seen: list[str] = []
@@ -748,8 +796,11 @@ def _summary(parts: list, expected: list[str], wall: float) -> int:
         seen += [s["name"] for s in r["suites"]]
         rows += r["suites"]
         if r["failed"]:
-            bad += 1
-            print(f"  ✗ {p.label} — лог {p.log}:")
+            reds = [s["name"] for s in r["suites"] if s.get("red")]
+            healed = bool(reds) and all(retried.get(n) for n in reds)
+            bad += not healed
+            print(f"  {'~' if healed else '✗'} {p.label} — лог {p.log}"
+                  + (" (упавшие прошли повтором):" if healed else ":"))
             for label, why in r["failed"]:
                 print(f"      ✗ {label}: {why}")
     lost = sorted(set(expected) - set(seen))
@@ -766,8 +817,10 @@ def _summary(parts: list, expected: list[str], wall: float) -> int:
         for s in slow:
             print(f"  {s['secs']:>6.1f} с  {s['name']}")
     work = sum(s["secs"] for s in rows)
+    again = (f"; упало наборов {len(retried)}, повтор {sum(retried.values())}/{len(retried)}"
+             if retried else "")
     print(f"\n{passed}/{total} прошло, наборов {len(seen)} из {len(expected)}; "
-          f"за {wall:.0f} с (по очереди было бы около {work:.0f} с)")
+          f"за {wall:.0f} с (по очереди было бы около {work:.0f} с){again}")
     return 1 if bad else 0
 
 
@@ -1378,18 +1431,53 @@ def cmd_wt(argv: list) -> int:
 LAND_STEPS = ("comments", "mutate", "test", "vitest", "typecheck", "lint", "cargo", "ruff",
               "motion-day", "motion-evening", "motion-styles", "bench")
 LAND_EVENING = "22:30"
-RUFF = "ruff@0.17.3"            # как в CI: локальный ruff старее и правил видит меньше
 
 
-def land_dir() -> pathlib.Path:
-    return _main_parent() / "sandbox" / "land"
+def land_home(name: str) -> pathlib.Path:
+    """Папка посадки: дерево `wt`, таблица `report.md`, журналы `logs\\`."""
+    return _main_parent() / "sandbox" / f"land-{name}"
+
+
+def ci_ruff(root: pathlib.Path) -> str | None:
+    """Версия ruff, которую ставит CI: локальный ruff старее и правил видит меньше,
+    а своя зашитая версия разошлась бы с CI при первом же подъёме."""
+    for wf in sorted((root / ".github" / "workflows").glob("*.yml")):
+        m = re.search(r"ruff==(\d+(?:\.\d+)+)", wf.read_text(encoding="utf-8", errors="replace"))
+        if m:
+            return m.group(1)
+    return None
+
+
+def land_precheck() -> str | None:
+    """Почему посадку не начинать (None — можно): main должен совпадать с origin/main,
+    иначе посадка ляжет не на то, что увидит CI, а в главном дереве не должно быть
+    правок отслеживаемых файлов, иначе перевод main не пройдёт."""
+    main = git("rev-parse", "--verify", "--quiet", "main")
+    origin = git("rev-parse", "--verify", "--quiet", "origin/main")
+    if not main:
+        return "ветки main нет"
+    if not origin:
+        return "origin/main нет — сравнить main не с чем"
+    if main != origin:
+        ahead = git("rev-list", "--count", "origin/main..main")
+        behind = git("rev-list", "--count", "main..origin/main")
+        return (f"main {main[:8]} не равен origin/main {origin[:8]} (впереди {ahead}, позади "
+                f"{behind}) — сначала запушить или подтянуть main")
+    repo = main_repo()
+    br = _git_in(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    if br != "main":
+        return f"в {repo} стоит {br}, а не main — перевести main там было бы нельзя"
+    dirty = _git_in(repo, "status", "--porcelain", "--untracked-files=no").stdout.strip()
+    if dirty:
+        return f"в {repo} правки отслеживаемых файлов: {' '.join(dirty.split())[:120]}"
+    return None
 
 
 class _LandReport:
-    """`sandbox\\land\\report.md`: шапка и строка на каждый шаг, переписывается после каждого."""
+    """`report.md` посадки: шапка и строка на шаг, переписывается после каждого шага."""
 
-    def __init__(self, title: str, head: str):
-        self.path = land_dir() / "report.md"
+    def __init__(self, home: pathlib.Path, title: str, head: str):
+        self.path = home / "report.md"
         self.title, self.head, self.rows = title, head, []
 
     def add(self, step: str, mark: str, summary: str, secs: float, log: pathlib.Path | None) -> None:
@@ -1440,7 +1528,7 @@ def _run_logged(cmd: list, cwd: pathlib.Path, log: pathlib.Path, env: dict | Non
             return 127
 
 
-def _land_gates(wt: pathlib.Path, base: str, evening: str) -> list:
+def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path) -> list:
     """Ворота посадки: (ключ, функция(log) -> (ок | None — пропуск, итог))."""
     py = wt / ".venv-desktop" / "Scripts" / "python.exe"
     if not py.is_file():
@@ -1450,8 +1538,14 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str) -> list:
     front = wt / "frontend"
 
     def wtgit(*args: str) -> str:
-        return subprocess.run(["git", *args], cwd=str(wt), capture_output=True, text=True,
-                              encoding="utf-8", errors="replace").stdout.strip()
+        return _git_in(wt, *args).stdout.strip()
+
+    def knows(flag: str) -> bool:
+        # dev.py сводимого кода может быть старше этих ключей
+        try:
+            return flag in devpy.read_text(encoding="utf-8")
+        except OSError:
+            return False
 
     def sh(cmd: list, cwd: pathlib.Path = wt, env: dict | None = None):
         def gate(log: pathlib.Path):
@@ -1484,12 +1578,14 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str) -> list:
         return ok, why
 
     def test(log: pathlib.Path):
-        # мутацию этого коммита прогон второй раз не гонит, только если она прошла здесь же
+        # мутацию этого коммита прогон второй раз не гонит, только если она прошла здесь же;
+        # упавшие наборы повторяются один раз, и итог говорит, сколько и как
         env = dict(os.environ)
         env.pop("DP_MUTATION_DONE", None)
         if mutated.get("at") == head():
             env["DP_MUTATION_DONE"] = mutated["at"]
-        return sh([py, devpy, "test"], env=env)(log)
+        retry = ["--retry-failed"] if knows("--retry-failed") else []
+        return sh([py, devpy, "test", *retry], env=env)(log)
 
     def cargo(log: pathlib.Path):
         if not wtgit("diff", "--name-only", f"{base}..HEAD", "--", "shell/"):
@@ -1497,7 +1593,7 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str) -> list:
         cargo_exe = shutil.which("cargo")
         if not cargo_exe:
             return False, "cargo не найден"
-        env = {**os.environ, "CARGO_TARGET_DIR": str(land_dir() / "cargo-target")}
+        env = {**os.environ, "CARGO_TARGET_DIR": str(home / "cargo-target")}
         return sh([cargo_exe, "test"], cwd=wt / "shell", env=env)(log)
 
     def ruff(log: pathlib.Path):
@@ -1505,12 +1601,15 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str) -> list:
                                   "--", "*.py").splitlines() if f]
         if not files:
             return None, "правленых .py нет"
+        ver = ci_ruff(wt)
+        if not ver:
+            return False, "версия ruff в .github/workflows не найдена"
         uvx = shutil.which("uvx")
         if not uvx:
             return False, "uvx не найден"
         env = {**os.environ, "UV_CACHE_DIR": str(_main_parent() / "sandbox" / "uv-cache")}
-        ok, why = sh([uvx, RUFF, "check", *files], env=env)(log)
-        return ok, f"{len(files)} файлов: {why}"
+        ok, why = sh([uvx, f"ruff@{ver}", "check", *files], env=env)(log)
+        return ok, f"ruff {ver}, {len(files)} файлов: {why}"
 
     def npm_run(script: str):
         def gate(log: pathlib.Path):
@@ -1539,13 +1638,9 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str) -> list:
         return gate
 
     def bench(log: pathlib.Path):
-        # motion_check уже прошёл своими воротами; dev.py сводимого кода без `--skip`
-        # (старше этой команды) гонит стенды целиком
-        try:
-            knows = "--skip" in devpy.read_text(encoding="utf-8")
-        except OSError:
-            knows = False
-        return sh([py, devpy, "bench", *(["--skip", "motion_check"] if knows else [])])(log)
+        # motion_check уже прошёл своими воротами
+        skip = ["--skip", "motion_check"] if knows("--skip") else []
+        return sh([py, devpy, "bench", *skip])(log)
 
     return [
         ("comments", comments),
@@ -1576,8 +1671,8 @@ def _ensure_junctions(wt: pathlib.Path) -> None:
 
 
 def _land_prepare(branches: list, name: str, again: bool, report_rows: list) -> tuple:
-    """Дерево посадки и сведение. (дерево, основание | None — стоп, строки шагов)."""
-    wt = wt_path("land")
+    """Дерево посадки и сведение. (дерево, основание | None — стоп)."""
+    wt = land_home(name) / "wt"
     target = f"land/{name}"
     exists = git_run("rev-parse", "--verify", "--quiet", f"refs/heads/{target}").returncode == 0
     if exists and not again:
@@ -1585,7 +1680,7 @@ def _land_prepare(branches: list, name: str, again: bool, report_rows: list) -> 
         return wt, None
     if not wt.is_dir():
         with contextlib.redirect_stdout(io.StringIO()) as out:
-            code = wt_add("land", target, None if exists else "main")
+            code = wt_add(f"land-{name}", target, None if exists else "main")
         if code != 0:
             print(out.getvalue())
             return wt, None
@@ -1617,12 +1712,12 @@ def _land_prepare(branches: list, name: str, again: bool, report_rows: list) -> 
     return wt, base
 
 
-def _land_screen_map(wt: pathlib.Path, branches: list) -> tuple:
+def _land_screen_map(wt: pathlib.Path, branches: list, home: pathlib.Path) -> tuple:
     """Пересборка карты экранов; изменения одних концов строк возвращаются."""
     script = wt / "scripts" / "screen_map.py"
     if not script.is_file():
         return None, "scripts/screen_map.py нет"
-    log = land_dir() / "logs" / "screen-map.log"
+    log = home / "logs" / "screen-map.log"
     code = _run_logged([sys.executable, script], wt, log)
     if code != 0:
         return False, f"код {code}: {_log_verdict(log)}"
@@ -1636,7 +1731,7 @@ def _land_screen_map(wt: pathlib.Path, branches: list) -> tuple:
         _git_in(wt, "checkout", "-q", "--", f)
     if real:
         _git_in(wt, "add", "--", *sorted(real))
-        msg = land_dir() / "screen-map-msg.txt"
+        msg = home / "screen-map-msg.txt"
         msg.write_text(f"chore(map): rebuild the screen test map after merging "
                        f"{', '.join(branches)}\n", encoding="utf-8")
         r = _git_in(wt, "commit", "-q", "-F", str(msg))
@@ -1650,23 +1745,31 @@ def _land_screen_map(wt: pathlib.Path, branches: list) -> tuple:
         "" if chk == 0 else " — но --check красный")
 
 
+def _land_names() -> list[str]:
+    box = _main_parent() / "sandbox"
+    return sorted(p.parent.name.removeprefix("land-") for p in box.glob("land-*/wt") if p.is_dir())
+
+
 def land(branches: list, name: str, *, again: bool = False, resume: bool = False,
          skip: set | None = None, start: str | None = None, evening: str = LAND_EVENING,
          wait: bool = True, gates: list | None = None) -> int:
     skip = skip or set()
     t_start = time.strftime("%H:%M %d.%m")
     rows: list = []
+    home = land_home(name)
     if resume:
-        wt = wt_path("land")
+        wt = home / "wt"
         if not wt.is_dir():
             print(f"{wt} нет — нечего продолжать.")
             return 2
         base = _git_in(wt, "merge-base", "HEAD", "main").stdout.strip()
-        name = _git_in(wt, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip().removeprefix("land/")
     else:
+        why = land_precheck()
+        if why:
+            print(f"Посадка не начнётся: {why}.")
+            return 2
         wt, base = _land_prepare(branches, name, again, rows)
-    head = _git_in(wt, "rev-parse", "--short", "HEAD").stdout.strip() if wt.is_dir() else "?"
-    rep = _LandReport(f"Посадка land/{name}",
+    rep = _LandReport(home, f"Посадка land/{name}",
                       f"Ветки: {', '.join(branches) or '(продолжение)'} · основание main "
                       f"{(base or '?')[:8]} · начато {t_start} · дерево {wt}")
     for step, ok, why, secs in rows:
@@ -1677,7 +1780,7 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
         return 1
     if not resume:
         t0 = time.monotonic()
-        ok, why = _land_screen_map(wt, branches)
+        ok, why = _land_screen_map(wt, branches, home)
         rep.add("карта экранов", "—" if ok is None else "ок" if ok else "КРАСНОЕ", why,
                 time.monotonic() - t0, None)
         if ok is False:
@@ -1685,12 +1788,12 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
             return 1
     head = _git_in(wt, "rev-parse", "HEAD").stdout.strip()
     rep.head += f" · вершина {head[:8]}"
-    gates = gates if gates is not None else _land_gates(wt, base, evening)
+    gates = gates if gates is not None else _land_gates(wt, base, evening, home)
     keys = [k for k, _ in gates]
     if start and start not in keys:
         print(f"--from {start}: нет такого шага. Есть: {', '.join(keys)}")
         return 2
-    logs = land_dir() / "logs" / time.strftime("%Y%m%d-%H%M%S")
+    logs = home / "logs" / time.strftime("%Y%m%d-%H%M%S")
     lock = take_heavy(f"land {name}", wait)
     if lock is None:
         rep.write("Стоп: замок тяжёлых прогонов занят (--no-wait).")
@@ -1704,7 +1807,7 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
                         0, None)
                 continue
             log = logs / f"{n:02d}-{key}.log"
-            print(f"▸ {key} …", flush=True)
+            print(f"> {key} …", flush=True)
             t0 = time.monotonic()
             try:
                 ok, why = fn(log)
@@ -1714,7 +1817,7 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
                     time.monotonic() - t0, log if log.exists() else None)
             if ok is False:
                 rep.write(f"Стоп на «{key}». Журнал: {log}. После починки: "
-                          f"`.\\dev land --resume --from {key}`.")
+                          f"`.\\dev land --resume --name {name} --from {key}`.")
                 print(f"\nКРАСНОЕ на «{key}». Журнал: {log}\nОтчёт: {rep.path}")
                 return 1
     except KeyboardInterrupt:
@@ -1724,22 +1827,41 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
     finally:
         lock.release()
     main_now = git("rev-parse", "main")
+    summary = _land_summary(name, head, base, branches, rep.rows)
     if main_now != base:
         tail = (f"Ворота зелёные, но main ушёл вперёд с {base[:8]} на {main_now[:8]} — "
                 f"свести заново: `.\\dev land --again {' '.join(branches)}`.")
     else:
-        tail = (f"Ворота зелёные. Перевести main (решение человека), из {main_repo()}:\n\n"
-                f"    git merge --ff-only land/{name}")
-    rep.write(tail)
-    print(f"\n{tail}\nОтчёт: {rep.path}")
+        # Перевод main и пуш — отдельными строками и руками: их решает человек, а режим
+        # прав сессии режет их — обходить его изнутри посадки нельзя.
+        tail = "\n".join([
+            "Ворота зелёные. Дальше — руками, по строке (main и пуш решает человек):", "",
+            f"    cd {main_repo()}",
+            f"    git merge --ff-only land/{name}",
+            "    git push origin main",
+            f"    .\\dev ci {head[:8]}",
+            f"    .\\dev wt rm land-{name}"])
+    rep.write(tail + "\n\n" + summary)
+    print(f"\n{tail}\n\n{summary}\nОтчёт: {rep.path}")
     return 0
 
 
+def _land_summary(name: str, head: str, base: str, branches: list, rows: list) -> str:
+    """Готовый текст для отчёта: хеш, числа шагов, что с CI."""
+    lines = ["Сводка для отчёта:",
+             f"- land/{name} = `{head[:8]}` от main `{base[:8]}`; ветки: {', '.join(branches) or '—'}"]
+    for step, mark, what, secs, _log in rows:
+        lines.append(f"- {step}: {mark}, {what} ({secs})")
+    lines.append(f"- CI: после пуша — `.\\dev ci {head[:8]}` (номер прогона и итог; перезапуск — "
+                 f"только после разбора журнала)")
+    return "\n".join(lines)
+
+
 def cmd_land(argv: list) -> int:
-    """`land <ветка> [ветка…]` — свести в `land/<имя>` от main и прогнать ворота.
-    `--name N` (по умолчанию — хвост первой ветки), `--again` — пересвести
-    существующую, `--resume [--from шаг]` — ворота на том, что уже сведено,
-    `--skip a,b`, `--evening ЧЧ:ММ` (вечерний час motion_check), `--no-wait`."""
+    """`land <ветка> [ветка…]` — свести в `land/<имя>` от main (дерево `sandbox\\land-<имя>\\wt`)
+    и прогнать ворота. `--name N` (по умолчанию — хвост первой ветки), `--again` —
+    пересвести существующую, `--resume [--from шаг]` — ворота на том, что уже сведено
+    (`--name`, если посадок несколько), `--skip a,b`, `--evening ЧЧ:ММ`, `--no-wait`."""
     nowait, argv = _pop_flag(argv, "--no-wait")
     again, argv = _pop_flag(argv, "--again")
     resume, argv = _pop_flag(argv, "--resume")
@@ -1760,12 +1882,91 @@ def cmd_land(argv: list) -> int:
     if resume and argv:
         print("--resume не сводит ветки — их не нужно называть.")
         return 2
-    name = name or (argv[0].rsplit("/", 1)[-1] if argv else "")
-    if not resume and not re.fullmatch(r"[\w.-]+", name):
+    if resume and not name:
+        have = _land_names()
+        if len(have) != 1:
+            print(f"--resume: какую посадку? --name {' | '.join(have) or '(посадок нет)'}")
+            return 2
+        name = have[0]
+    name = name or argv[0].rsplit("/", 1)[-1]
+    if not re.fullmatch(r"[\w.-]+", name):
         print(f"Имя посадки {name!r} не годится — задай --name.")
         return 2
     return land(argv, name, again=again, resume=resume, skip=skip_set, start=start,
                 evening=evening or LAND_EVENING, wait=not nowait)
+
+
+# ---------- ci ----------
+#
+# После пуша: номер прогона CI этого коммита и его итог. Перезапуска здесь нет
+# намеренно: красное, перезапущенное вслепую, зеленеет случайно и прячет поломку.
+
+def _gh(*args: str) -> subprocess.CompletedProcess:
+    gh = shutil.which("gh")
+    if not gh:
+        return subprocess.CompletedProcess(["gh"], 127, "", "gh не найден")
+    return subprocess.run([gh, *args], cwd=str(ROOT), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+
+
+CI_GREEN = ("success", "skipped", "neutral")
+
+
+def cmd_ci(argv: list) -> int:
+    """`ci [коммит]` (по умолчанию origin/main) — прогоны CI этого коммита и их итог.
+    Код 0 — зелёные, 1 — есть красный, 4 — ещё идут, 2 — сказать нечего."""
+    import json
+    ref = argv[0] if argv else "origin/main"
+    sha = git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}") or ref
+    r = _gh("run", "list", "--commit", sha, "--limit", "30",
+            "--json", "databaseId,workflowName,status,conclusion,url,event")
+    if r.returncode != 0:
+        print(f"gh run list не ответил: {(r.stderr or r.stdout).strip()[:200]}")
+        return 2
+    runs = json.loads(r.stdout or "[]")
+    if not runs:
+        print(f"Прогонов CI для {sha[:8]} нет — пуш дошёл до GitHub?")
+        return 2
+    red = going = 0
+    for run in runs:
+        rid, st, c = run["databaseId"], run.get("status"), run.get("conclusion") or ""
+        mark = "идёт" if st != "completed" else "зелёный" if c in CI_GREEN else f"КРАСНЫЙ ({c})"
+        print(f"#{rid} {run.get('workflowName')}: {mark} — {run.get('url')}")
+        if st != "completed":
+            going += 1
+        elif c not in CI_GREEN:
+            red += 1
+            v = _gh("run", "view", str(rid), "--json", "jobs")
+            try:
+                jobs = json.loads(v.stdout or "{}").get("jobs", [])
+            except ValueError:
+                jobs = []
+            for j in jobs:
+                if (j.get("conclusion") or "") not in (*CI_GREEN, ""):
+                    print(f"    ✗ {j.get('name')}: {j.get('conclusion')}")
+            print(f"    журнал упавшего: gh run view {rid} --log-failed")
+    if red:
+        print("\nКрасный CI: сперва журнал и причина; перезапуск вслепую не чинит.")
+        return 1
+    if going:
+        print(f"\nЕщё идут: {going}. Итог — тем же `.\\dev ci {sha[:8]}` позже.")
+        return 4
+    print(f"\nCI {sha[:8]}: все прогоны зелёные.")
+    return 0
+
+
+# ---------- heavy ----------
+
+def cmd_heavy(argv: list) -> int:
+    """`heavy [--no-wait] <команда…>` — любая команда под замком тяжёлых прогонов
+    (пробник нагрузки, свой стенд headless-Edge), в текущей папке."""
+    nowait = bool(argv) and argv[0] == "--no-wait"
+    argv = argv[1:] if nowait else argv
+    if not argv:
+        print(cmd_heavy.__doc__)
+        return 2
+    return heavy_run(" ".join(["heavy", *map(str, argv)]), not nowait,
+                     lambda: run(list(argv), cwd=pathlib.Path.cwd()))
 
 
 # ---------- check ----------
@@ -2582,7 +2783,7 @@ COMMANDS = {"test": cmd_test, "mutate": cmd_mutate, "up": cmd_up,
             "check": cmd_check, "memory": cmd_memory, "bench": cmd_bench,
             "vitest": cmd_vitest, "motion": cmd_motion, "comments": cmd_comments,
             "port": cmd_port, "wt": cmd_wt, "land": cmd_land,
-            "ci-mutate": cmd_ci_mutate}
+            "ci": cmd_ci, "heavy": cmd_heavy, "ci-mutate": cmd_ci_mutate}
 
 
 def main(argv: list) -> int:

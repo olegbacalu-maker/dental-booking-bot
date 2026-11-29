@@ -1257,14 +1257,33 @@ def suite_land(res: Result) -> None:
             git("checkout", "-q", "-b", br, "main")
             commit(files)
         git("checkout", "-q", "main")
-        report = tmp / "sandbox" / "land" / "report.md"
-        wt = tmp / "sandbox" / "land" / "wt"
 
+        code, out = land(["feat/a"], "ab", gates=[])
+        res.ok("origin/main нет — посадка не начинается", code == 2 and "origin/main" in out, out)
+        git("update-ref", "refs/remotes/origin/main", base)
+        write({"a.txt": "грязно\n"})
+        code, out = land(["feat/a"], "ab", gates=[])
+        res.ok("правка отслеживаемого в главном дереве — не начинается",
+               code == 2 and "отслеживаемых" in out, out)
+        git("checkout", "-q", "--", "a.txt")
+        write({"untracked.txt": "можно\n"})
+        git("checkout", "-q", "-b", "ahead", "main")
+        ahead = commit({"z.txt": "1\n"})
+        git("checkout", "-q", "main")
+        git("update-ref", "refs/remotes/origin/main", ahead)
+        code, out = land(["feat/a"], "ab", gates=[])
+        res.ok("main не равен origin/main — не начинается, сказано насколько",
+               code == 2 and "позади 1" in out, out)
+        git("update-ref", "refs/remotes/origin/main", base)
+
+        home = tmp / "sandbox" / "land-ab"
+        report, wt = home / "report.md", home / "wt"
         code, out = land(["feat/a", "feat/b"], "ab",
                          gates=[gate("g1", True), gate("g0", None), gate("g2", False),
                                 gate("g3", True)])
         rep = report.read_text(encoding="utf-8")
-        res.check("красный шаг — код 1", code, 1)
+        res.check("неотслеживаемое в главном дереве не мешает; красный шаг — код 1", code, 1)
+        res.ok("дерево посадки — sandbox/land-<имя>/wt", wt.is_dir())
         res.check("после красного шаги не идут", ran, ["g1", "g0", "g2"])
         for row in ("| сведение feat/a | ок", "| сведение feat/b | ок", "| g1 | ок",
                     "| g0 | —", "| g2 | КРАСНОЕ"):
@@ -1281,24 +1300,34 @@ def suite_land(res: Result) -> None:
         ran.clear()
         code, out = land(["feat/a", "feat/b"], "ab", again=True, gates=[gate("g1", True)])
         res.check("--again и всё зелёное — код 0", code, 0)
-        res.ok("в конце — команда ff", "git merge --ff-only land/ab" in out, out)
-        res.check("main по-прежнему не переведён", git("rev-parse", "main"), base)
+        lines = [ln.strip() for ln in out.splitlines()]
+        for cmd in ("git merge --ff-only land/ab", "git push origin main", ".\\dev wt rm land-ab"):
+            res.ok(f"в конце отдельной строкой: {cmd}", cmd in lines, out)
+        res.ok("в конце — команда CI с хешем вершины",
+               any(ln.startswith(".\\dev ci ") for ln in lines), out)
+        res.ok("сводка для отчёта — с хешем и шагами",
+               "Сводка для отчёта:" in out and "- g1: ок" in out, out)
+        res.check("main по-прежнему не переведён и не запушен",
+                  (git("rev-parse", "main"), git("rev-parse", "origin/main")), (base, base))
 
         ran.clear()
-        code, _ = land([], "", resume=True, start="g2", gates=[gate("g1", True), gate("g2", True)])
+        code, _ = land([], "ab", resume=True, start="g2", gates=[gate("g1", True), gate("g2", True)])
         res.check("--resume --from g2 — шаги до g2 пропущены", (code, ran), (0, ["g2"]))
         ran.clear()
-        code, _ = land([], "", resume=True, skip={"g1"}, gates=[gate("g1", True), gate("g2", True)])
+        code, _ = land([], "ab", resume=True, skip={"g1"}, gates=[gate("g1", True), gate("g2", True)])
         res.check("--skip g1 — g1 не идёт", (code, ran), (0, ["g2"]))
 
         ran.clear()
         code, _ = land(["feat/a", "feat/c"], "ac", gates=[gate("g1", True)])
-        rep = report.read_text(encoding="utf-8")
+        rep = (tmp / "sandbox" / "land-ac" / "report.md").read_text(encoding="utf-8")
         res.check("конфликт — стоп до ворот", (code, ran), (1, []))
         res.ok("конфликт назван файлом", "конфликт в a.txt" in rep, rep)
-        st = subprocess.run(["git", "status", "--porcelain"], cwd=wt, capture_output=True,
-                            text=True).stdout.strip()
+        st = subprocess.run(["git", "status", "--porcelain"], cwd=tmp / "sandbox" / "land-ac" / "wt",
+                            capture_output=True, text=True).stdout.strip()
         res.check("слияние отменено — дерево посадки чистое", st, "")
+        with contextlib.redirect_stdout(io.StringIO()):
+            res.check("--resume без имени при двух посадках — отказ", dev.cmd_land(["--resume"]), 2)
+
         # карта экранов: правка одних концов строк возвращается, настоящая — коммитом
         git("config", "core.autocrlf", "true")
         git("checkout", "-q", "-b", "feat/map", "main")
@@ -1306,10 +1335,11 @@ def suite_land(res: Result) -> None:
                 "scripts/screen_map.py": _FAKE_MAP})
         git("checkout", "-q", "main")
         code, out = land(["feat/map"], "map", gates=[])
-        rep = report.read_text(encoding="utf-8")
+        mwt = tmp / "sandbox" / "land-map" / "wt"
+        rep = (tmp / "sandbox" / "land-map" / "report.md").read_text(encoding="utf-8")
         res.check("посадка с пересборкой карты — код 0", code, 0)
         res.ok("карта пересобрана и названа", "пересобрана: docs/map.md" in rep, rep)
-        st = subprocess.run(["git", "status", "--porcelain"], cwd=wt, capture_output=True,
+        st = subprocess.run(["git", "status", "--porcelain"], cwd=mwt, capture_output=True,
                             text=True).stdout.strip()
         res.check("после карты дерево чистое (концы строк возвращены)", st, "")
         res.check("коммит карты — только настоящая правка",
@@ -1317,5 +1347,131 @@ def suite_land(res: Result) -> None:
 
         with contextlib.redirect_stdout(io.StringIO()):
             res.check("неизвестный шаг в --skip — отказ", dev.cmd_land(["--skip", "nope", "feat/a"]), 2)
+            res.check("уборка посадки — своим `wt rm`", dev.wt_rm("land-ab"), 0)
+        res.ok("…ветка посадки осталась", bool(git("branch", "--list", "land/ab")))
         res.check("шаги по умолчанию — те, что знает --skip",
-                  [k for k, _ in dev._land_gates(wt, base, "22:30")], list(dev.LAND_STEPS))
+                  [k for k, _ in dev._land_gates(wt, base, "22:30", home)], list(dev.LAND_STEPS))
+    res.check("версия ruff — из workflow CI", dev.ci_ruff(ROOT),
+              re.search(r"ruff==(\d+(?:\.\d+)+)", (ROOT / ".github" / "workflows" / "tests.yml")
+                        .read_text(encoding="utf-8")).group(1))
+
+
+def suite_retry_ci_heavy(res: Result) -> None:
+    """Повтор упавших наборов честен, `dev ci` не перезапускает, `dev heavy` — под замком.
+
+    Шаткий под нагрузкой набор (таймауты подписи PDF) повторяется один раз, но
+    итог говорит, сколько упало и сколько прошло повтором. Красный CI после пуша
+    называется с номером прогона и упавшими работами — без слепого перезапуска.
+    """
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+
+    class _Proc:
+        def __init__(self, code):
+            self.returncode = code
+
+    class _Fake:
+        def __init__(self, label, code, rep):
+            self.label, self.proc, self._rep, self.log = label, _Proc(code), rep, "log"
+
+        def result(self):
+            return self._rep
+
+    def rep(*suites, red=()):
+        return {"passed": 1, "total": 2 if red else 1,
+                "failed": [("x", "таймаут")] if red else [],
+                "suites": [{"name": n, "checks": 1, "secs": 1.0, "red": int(n in red)}
+                           for n in suites]}
+
+    def code(parts, retried):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            got = dev._summary(parts, ["A", "B"], 1.0, retried)
+        return got, out.getvalue()
+
+    parts = [_Fake("часть 1/2", 1, rep("A", red=("A",))), _Fake("часть 2/2", 0, rep("B"))]
+    got, out = code(parts, {"A": True})
+    res.check("упавший прошёл повтором — итог зелёный", got, 0)
+    res.ok("…но сказано: упало 1, повтор 1/1", "упало наборов 1, повтор 1/1" in out, out)
+    res.ok("…и находки первого прогона напечатаны", "таймаут" in out, out)
+    res.check("повтор тоже красный — итог красный", code(parts, {"A": False})[0], 1)
+    res.check("без повтора — красный, как раньше", code(parts, {})[0], 1)
+    res.check("красное без набора-виновника повтором не лечится",
+              code([_Fake("часть 1/2", 1, {**rep("A"), "failed": [("x", "y")]}),
+                    _Fake("часть 2/2", 0, rep("B"))], {"A": True})[0], 1)
+    class _Again:
+        def __init__(self, label, args, run_dir, tag):
+            self.label, self.args, self.proc = label, list(args), _Proc(0)
+
+        def done(self):
+            return True
+
+        def line(self):
+            return self.label
+
+        def result(self):
+            return rep(self.args[0])
+
+    saved_part, again = dev._Part, []
+    dev._Part = lambda *a: again.append(_Again(*a)) or again[-1]
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            got = dev._retry_failed([_Fake("ч", 1, rep("A", "B", red=("A",)))], None)
+    finally:
+        dev._Part = saved_part
+    res.check("повторяется только упавший набор, по имени", [a.args for a in again], [["A"]])
+    res.check("…и его повтор засчитан", got, {"A": True})
+    many = [_Fake("ч", 1, rep(*"CDEFGH", red=tuple("CDEFGH")))]
+    with contextlib.redirect_stdout(io.StringIO()):
+        res.check(f"упало больше {dev.RETRY_MAX} — повтора нет", dev._retry_failed(many, None), {})
+
+    import json
+    calls: list = []
+    answers = {
+        "list": json.dumps([
+            {"databaseId": 11, "workflowName": "tests", "status": "completed",
+             "conclusion": "failure", "url": "u11", "event": "push"},
+            {"databaseId": 12, "workflowName": "pages", "status": "completed",
+             "conclusion": "success", "url": "u12", "event": "push"}]),
+        "view": json.dumps({"jobs": [{"name": "Движок 2/6", "conclusion": "failure"},
+                                     {"name": "lint", "conclusion": "success"}]}),
+    }
+    saved = dev._gh
+
+    def fake_gh(*args):
+        calls.append(args)
+        return subprocess.CompletedProcess(["gh"], 0, answers[args[1]], "")
+
+    dev._gh = fake_gh
+    try:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            got = dev.cmd_ci(["HEAD"])
+        text = out.getvalue()
+        res.check("красный CI — код 1", got, 1)
+        res.ok("номер прогона и упавшая работа названы",
+               "#11" in text and "Движок 2/6" in text and "--log-failed" in text, text)
+        res.ok("зелёная работа красной не названа", "✗ lint" not in text, text)
+        res.ok("перезапуска нет", not any("rerun" in a for a in calls), repr(calls))
+        answers["list"] = json.dumps([{"databaseId": 13, "workflowName": "tests",
+                                       "status": "in_progress", "conclusion": "", "url": "u",
+                                       "event": "push"}])
+        with contextlib.redirect_stdout(io.StringIO()):
+            res.check("прогон ещё идёт — код 4", dev.cmd_ci(["HEAD"]), 4)
+        answers["list"] = "[]"
+        with contextlib.redirect_stdout(io.StringIO()):
+            res.check("прогонов нет — код 2", dev.cmd_ci(["HEAD"]), 2)
+    finally:
+        dev._gh = saved
+
+    seen: list = []
+    real_run = dev.run
+    with _own_locks():
+        dev.run = lambda cmd, *a, **k: seen.append((list(cmd), dev._HELD is not None)) or 0
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                dev.cmd_heavy(["--no-wait", "python", "probe.py", "--x"])
+                res.check("heavy без команды — отказ", dev.cmd_heavy([]), 2)
+        finally:
+            dev.run = real_run
+    res.check("heavy: команда как есть, под замком", seen, [(["python", "probe.py", "--x"], True)])
