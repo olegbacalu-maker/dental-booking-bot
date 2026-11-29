@@ -8,7 +8,8 @@
                                                    окно, статус, меню и ответ — в каждом стиле
     python scripts\\motion_check.py --styles clar,sticla --only tile,event
                                                    названные сценарии — в каждом стиле
-    ключи: --polls N (сколько опросов ждать в покое, по умолчанию 3), --only idle,dialog
+    ключи: --polls N (сколько опросов ждать в покое, по умолчанию 3), --only idle,dialog,
+           --debug-port N (порт отладки Edge; занят — отказ; без ключа — любой свободный)
 
 ⛔ Не в CI и не в `.\\dev test`: нужны Edge и websocket-client в системном Python
 (в `.venv-desktop` ничего не ставить).
@@ -277,9 +278,6 @@ from test_plink import _license as plink_license  # noqa: E402
 from test_sms import KEY_ENV  # noqa: E402
 from odo_shots import CDP, Page, login_cookie, start_edge  # noqa: E402
 
-# ⛔ Свой порт отладки: 9337–9347, 9349, 9352/9353, 9355, 9360/9361 заняты
-# соседними стендами, и запуск на занятом МОЛЧА подключается к чужому браузеру.
-PORT = 9348
 SIZE = (1366, 768)
 LIVE_S = 12            # период опроса живого канала (services/live.ts › LIVE_MS)
 SCENARIOS = ("idle", "dialog", "status", "menu", "toast", "reduce", "leave", "close", "move", "stats", "print", "plan",
@@ -3133,12 +3131,15 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--styles", default="")
     ap.add_argument("--polls", type=int, default=3)
     ap.add_argument("--only", default="")
+    # порт отладки Edge: названный — только он (занят — отказ словами), без ключа — любой свободный
+    ap.add_argument("--debug-port", type=int, default=None, metavar="N")
     a = ap.parse_args(argv)
     names = [n for n in SCENARIOS if not a.only or n in a.only.split(",")]
     styles = [s for s in a.styles.split(",") if s]
     profile = os.path.join(os.environ.get("TEMP", tempfile.gettempdir()), "dp-edge-motion-check")
     shutil.rmtree(profile, ignore_errors=True)
-    proc, ws = start_edge(profile, port=PORT)
+    proc, ws = start_edge(profile, port=a.debug_port, strict=a.debug_port is not None)
+    print(f"  порт отладки Edge: {ws.split('://', 1)[1].split('/', 1)[0].rsplit(':', 1)[1]}", flush=True)
     blind: list[str] = []
     ran = 0
     try:
