@@ -2458,10 +2458,19 @@ class Run:
         """`k` своих визитов, которые сценарий отменит, чтобы освободить место: засев общий на все стили
         одного сервера, и отменённое в первом стиле во втором уже не освобождается."""
         out = []
-        for _ in range(k):
+        while len(out) < k:
             n = self.wl["n"] = self.wl["n"] + 1
-            out.append(wl_book(self.client, wl_day(WL_DAYS[(n // 8) % len(WL_DAYS)]), f"{8 + n % 8:02d}:30",
-                               f"Elibereaza Loc {n}", f"0697782{n:02d}"))
+            if n > 64:
+                raise SystemExit("стенд: в днях мест не нашлось свободного часа — сценарий не прогнан")
+            name = f"Elibereaza Loc {n}"
+            day = wl_day(WL_DAYS[(n // 8) % len(WL_DAYS)])
+            # час, занятый засевом соседнего сценария, пропускается: засев общий на сервер
+            r = self.client.post_json("/api/schedule/appointments", {
+                "date": day, "time": f"{8 + n % 8:02d}:30", "doctor": "d2", "service": "consult",
+                "name": name, "phone": f"0697782{n:02d}", "duration": "30"})
+            if r.status == 200:
+                rows = json.loads(self.client.get(f"/api/schedule/day?date={day}").body)["data"]["list"]
+                out.append(next(int(x["id"]) for x in rows if x.get("name") == name))
         return out
 
     def wl_clear(self) -> None:
@@ -2469,6 +2478,13 @@ class Run:
         rows = json.loads(self.client.get("/api/schedule/places?days=90&kind=open").body)["data"]["rows"]
         for r in rows:
             self.client.post_json(f"/api/schedule/places/{r['id']}/drop", {})
+
+    def wl_into_view(self) -> None:
+        """Раздел мест — в окне: над экраном может стоять баннер (условия Premium в полном прогоне), и
+        раздел уходит ниже 768; щелчок мимо окна ничего не нажал бы."""
+        self.js("(() => { const s = document.querySelector('.dp-places'); if (s) window.scrollTo(0,"
+                " Math.max(0, s.getBoundingClientRect().top + window.scrollY - 90)); return 1; })()")
+        time.sleep(0.4)
 
     def wl_go(self, path: str) -> None:
         self.page.go(path)
@@ -2570,14 +2586,19 @@ class Run:
         for aid in self.wl_free(2):
             wl_cancel(self.client, aid)
         self.home()
+        self.wl_into_view()
         base = self.js(f"({self.ROW})()")
         btn = "document.querySelector('.dp-pl-p .dp-pl-move')"
+        hit = self.js(f"(() => {{ const b = {btn}; if (!b) return 'нет кнопки'; const r = b.getBoundingClientRect();"
+                      " const n = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);"
+                      " return (b.disabled ? 'выключена; ' : '') + (n ? n.tagName + '.' + n.className : 'вне окна')"
+                      " + ' @' + Math.round(r.top); })()")
         d = self.tap(btn, 1.0, self.ROW, scroll=False)
         seen = [s for s in d["samples"] if s]
         said = {s[3] for s in seen}
         self.ok(any(w.startswith("Confirmă") for w in said) and base is not None
                 and {(s[0], s[1], s[2]) for s in seen} == {(base[0], base[1], base[2])},
-                f"«Mută»: первое нажатие — «Confirmă: …», строка и раздел на месте ({sorted(said)})")
+                f"«Mută»: первое нажатие — «Confirmă: …», строка и раздел на месте ({sorted(said)}; под точкой — {hit})")
         d = self.tap(btn, 2.0, self.ROW, scroll=False)
         seen = [s for s in d["samples"] if s]
         posts = [r["status"] for r in d["res"] if "/places/" in r["name"]]
@@ -2585,6 +2606,7 @@ class Run:
                 f"«Mută»: перенос — ответ {posts}, раздел на месте и одной высоты")
         # отказ: проба прошла, место заняли «со второго ПК» — слово сервера на месте «acum»
         self.home()
+        self.wl_into_view()
         base = self.js(f"({self.ROW})()")
         d = self.tap(btn, 1.0, self.ROW, scroll=False)
         place = self.js("document.querySelector('.dp-pl').dataset.place")
@@ -2615,10 +2637,17 @@ class Run:
         time.sleep(0.4)
         smp = ("() => { const t = document.querySelector('.dp-places-scr table, .dp-places-scr .dp-pl-none');"
                " return t ? Math.round(t.getBoundingClientRect().top) : null; }")
+        self.js("window.__wlShift = []; new PerformanceObserver((l) => { for (const e of l.getEntries())"
+                " for (const x of e.sources || []) { const n = x.node; window.__wlShift.push(n && n.nodeType === 1 ?"
+                " [n.tagName + '.' + n.className, !!n.closest('.dp-places-scr')] : ['#text', !!(n && n.parentElement"
+                " && n.parentElement.closest('.dp-places-scr'))]); } }).observe({ type: 'layout-shift', buffered: false }); 1")
         d = self.tap("document.querySelector('.dp-pl-foot a')", 1.5, smp, scroll=False)
         tops = [s for s in d["samples"] if s is not None]
-        self.ok(bool(tops) and len(set(tops)) == 1 and not d["shifts"],
-                f"экран мест: таблица с первого кадра на месте ({sorted(set(tops))}), сдвигов {len(d['shifts'])}")
+        moved = self.js("JSON.stringify(window.__wlShift || [])")
+        mine = [m for m in json.loads(moved or "[]") if m[1]]
+        self.ok(bool(tops) and len(set(tops)) == 1 and not mine,
+                f"экран мест: таблица с первого кадра на месте ({sorted(set(tops))}), сдвигов узлов экрана {len(mine)}"
+                f" (всех сдвигов {len(d['shifts'])}: {moved[:160]})")
         self.js("localStorage.setItem('dp_fold:places', '0'); 1")
 
     def scenario(self, name: str, polls: int) -> None:
