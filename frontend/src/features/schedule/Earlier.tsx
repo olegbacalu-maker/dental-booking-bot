@@ -78,7 +78,9 @@ export function EarlierRow({ mark, gone, busy, onSet }: {
           {mark.on ? <><Icon name="check" /> {W.on}</> : W.set}
         </button>
       </span>
-      <small className="dp-card-early-s">
+      {/* одна строка в любом состоянии — длинное слово «снялась сама» целиком в подсказке:
+          иначе «Bifează» после него поменял бы высоту окна */}
+      <small className="dp-card-early-s" title={!mark.on && gone?.kind === 'moved' ? gone.text : undefined}>
         {mark.on ? W.since.replace('{since}', mark.since).replace('{by}', mark.by) : gone?.kind === 'moved' ? gone.text : W.hint}
       </small>
     </div>
