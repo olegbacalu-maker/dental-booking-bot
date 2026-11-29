@@ -80,7 +80,7 @@ export interface ShellModel {
    *  внешняя не удалась или старше трёх дней; только директору. */
   signals: { license: Signal; tamper: Signal; split: Signal; slot: Signal; setup: Signal; demo: Signal; backup: Signal }
   /** Непрочитанные в колокольчике шапки — число с первого кадра, до опроса `/api/notices`.
-   *  ⛔ Не в `signals`: там только полосы. Не прислано или null — никто не вошёл. */
+   *  Не в `signals`: там только полосы. Не прислано или null — никто не вошёл. */
   notices_unread?: number | null
   frame: {
     /** Заголовок страницы — имя РАЗДЕЛА (B5, шаг 10): «Pacienți», «Setări».

@@ -4886,8 +4886,8 @@ dialog.st-dlg .st-tc .st-act-c .st-qrow { flex-wrap: nowrap; gap: 2px; }
 .dp-react-root .pact .st-undo-btn svg { width: 14px; height: 14px; }
 dialog.st-cons .st-tc .rg-chip { white-space: nowrap; }
 
-/* ---- колокольчик в шапке (выпуск Б, 29.11; кадры design\ideas-b\bell, вариант A) ----
-   ⛔ Без прыжков: число — кружком поверх угла (в ряду места не занимает), панель — в верхнем
+/* ---- колокольчик в шапке ----
+   Без прыжков: число — кружком поверх угла (в ряду места не занимает), панель — в верхнем
    слое (`popover`), строка непрочитанная отличается точкой и цветом, не толщиной шрифта:
    жирный заголовок менял бы перенос, и строки под ним поднимались бы на «прочитано». */
 .dp-bell { position: relative; flex: none; width: var(--h-ctl); height: var(--h-ctl); padding: 0; display: inline-flex;

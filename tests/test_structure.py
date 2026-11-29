@@ -139,7 +139,7 @@ _GDOC_SYNC = "app/modules/doctors/gcal_sync.py"
 _GSYNC = "app/modules/doctors/gcal_sync.py"
 # Ответ пациента ссылкой из SMS (Premium): провод, цикл, выборки и писатель журнала
 _PLINK_WRITER = "app/modules/schedule/plink.py"
-# Колокольчик (29.11): поводы у часов — закрытый список функций `core/notices.py`.
+# Колокольчик: поводы у часов — закрытый список функций `core/notices.py`.
 _NOTICES = "app/core/notices.py"
 _CLOCK_OK = frozenset({"update_item", "license_item", "sms_item", "cant_item", "test_item"})
 _PLINK_FILES = ("app/core/plink.py", "app/core/plink_loop.py", "app/db/plink.py", _PLINK_WRITER)
@@ -3667,7 +3667,7 @@ def suite(res: Result) -> None:
         bad.append("sms_plan._LINK_RE пропускает адрес без схемы")
     res.ok("адрес ответа в SMS — со схемой https", not bad, "; ".join(bad))
 
-    # ---- у часов — только поводы из закрытого списка, без базы (колокольчик, 29.11) ----
+    # ---- у часов — только поводы из закрытого списка, без базы (колокольчик) ----
     # Уведомление у часов видно с экрана любому, без входа: про пациента там нельзя ни
     # имени, ни времени визита (разведка уведомлений, § 5, правило 1). Один реестр
     # `notices.CAUSES` кормит две двери; к часам идут только поводы с `clock` — ИМЕНЕМ

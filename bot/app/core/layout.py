@@ -337,7 +337,7 @@ def shell_model(active: str, sub: str, rail: bool = False,
                     "slot": _sig(_slot_banner()), "setup": _sig(_setup_hint()),
                     "demo": _sig(_demo_banner()), "backup": _sig(_backup_banner())},
         # Число непрочитанных на колокольчике шапки — с первого кадра, до опроса
-        # `/api/notices`. ⛔ Не в `signals`: там только полосы, и клиент рисует их все.
+        # `/api/notices`. Не в `signals`: там только полосы, и клиент рисует их все.
         "notices_unread": notices.unread(me),
         # `title` — страница с собственным именем (фиша: имя пациента, 09.10 по
         # разбору: H1 «Pacienți» дублировал крошку); пустой — имя раздела
