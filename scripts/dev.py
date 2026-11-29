@@ -1497,7 +1497,7 @@ class _LandReport:
 
 
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
-_VERDICT = re.compile(r"прошло|зелёные|краснеют|красных|passed|failed|Tests\s+\d+|error"
+_VERDICT = re.compile(r"прошло|зелёные|краснеют|красных|passed|failed|(?-i:Tests\s+\d+)|error"
                       r"|All checks|test result|Found \d+|\d+/\d+|built in", re.IGNORECASE)
 
 

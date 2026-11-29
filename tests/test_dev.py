@@ -1493,3 +1493,10 @@ def suite_retry_ci_heavy(res: Result) -> None:
         finally:
             dev.run = real_run
     res.check("heavy: команда как есть, под замком", seen, [(["python", "probe.py", "--x"], True)])
+
+    with tempfile.TemporaryDirectory() as tmp:
+        log = pathlib.Path(tmp) / "vitest.log"
+        log.write_text(" Test Files  117 passed (117)\n      Tests  1832 passed (1832)\n"
+                       "   Duration  111.01s (environment 50%, tests 36%)\n", encoding="utf-8")
+        res.check("итог шага vitest — строка проверок, не время", dev._log_verdict(log),
+                  "Tests  1832 passed (1832)")
