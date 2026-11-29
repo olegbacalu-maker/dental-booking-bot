@@ -53,7 +53,7 @@ const SHELL: ShellModel = {
     backup: { shown: false, html: '' },
   },
   frame: {
-    title: 'Setări', sub: 'setări', crumbs: [], rail: false, update: '', msg: '',
+    title: 'Setări', sub: 'setări', crumbs: [], rail: false, msg: '',
     site: { href: 'https://dentpilot.md', mark: '<svg class="bcmark"></svg>' },
     feedback: { email: 'x@y.md', href: 'mailto:x@y.md' }, today: '2026-09-24',
   },
@@ -309,8 +309,12 @@ describe('B4.2: оболочка — сайдбар, крошки, шапка, �
         { key: 'set', href: '/admin/settings', icon: 'chev-l', label: 'Setări' },
         { key: 'home', href: '/admin', icon: 'home', label: 'Panou' },
       ],
-      update: "<a href='/admin/settings/system'>versiune nouă 9.9.10</a>",
       msg: "<div class='banner ok'>Salvat. <a href='/admin/export.xlsx'>Excel</a></div>",
+    },
+    /* ссылка в серверной прозе полосы — ссылки «versiune nouă» в шапке больше нет (колокольчик) */
+    signals: {
+      ...SHELL.signals,
+      backup: { shown: true, html: "<div class='banner warn'><a href='/admin/settings/system'>Stare sistem 9.9.10</a></div>" },
     },
   }
   const CLINIC_URL = '/admin/settings/clinic'
@@ -400,7 +404,7 @@ describe('B4.2: оболочка — сайдбар, крошки, шапка, �
     await expectTransition(router, '/admin/search?q=Ion+Popescu')
   })
 
-  it('ссылка в серверной прозе (строка обновления) — переход; выгрузка в плашке — документ', async () => {
+  it('ссылка в серверной прозе (полоса) — переход; выгрузка в плашке — документ', async () => {
     const { router } = openClinic()
     /* Сначала плашка: после перехода оболочка уже от другого документа, и
        плашки ответа в ней нет. */
@@ -409,7 +413,7 @@ describe('B4.2: оболочка — сайдбар, крошки, шапка, �
     expect(native).toBe(true)
     expect(fetchDoc).not.toHaveBeenCalled()
     native = true
-    await act(async () => { native = nativeClick(screen.getByText('versiune nouă 9.9.10')) })
+    await act(async () => { native = nativeClick(screen.getByText('Stare sistem 9.9.10')) })
     expect(native).toBe(false)
     await expectTransition(router, '/admin/settings/system')
   })

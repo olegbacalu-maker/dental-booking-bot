@@ -8,30 +8,12 @@ import html
 
 from .. import db, relocate
 from .. import engine as eng
-from .. import update as upd
 from . import demo
 from . import license as lic
 from . import backup_loop, sms_loop
 from .auth import PERM_SETTINGS, can, request_user, tamper_alert
 from .icons import _ic
 from .messages import MSG_BANNER
-
-
-def _update_banner() -> str:
-    if upd.can_self_update():
-        # в desktop-версии баннер ведёт к кнопке «Actualizează acum», не на GitHub
-        return (f" · <a href='/admin/settings/system' "
-                f"style='color:#e8710a;font-weight:600'>{_ic('refresh')} versiune nouă "
-                f"{html.escape(upd.STATE['latest'])} — click pentru actualizare</a>")
-    if upd.asset_pending() and upd.is_desktop():
-        # релиз есть, установщика в нём ещё нет — честно говорим и НЕ шлём на GitHub
-        return (f" · <span style='color:var(--text3)'>{_ic('refresh')} {html.escape(upd.STATE['latest'])} "
-                f"se pregătește…</span>")
-    if upd.newer_available():
-        return (f" · <a href='{html.escape(upd.STATE['url'])}' target='_blank' "
-                f"style='color:#e8710a;font-weight:600'>{_ic('refresh')} versiune nouă "
-                f"{html.escape(upd.STATE['latest'])}</a>")
-    return ""
 
 
 def _sms_alert() -> str:

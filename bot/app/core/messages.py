@@ -757,6 +757,23 @@ MSG_BANNER = {
     "wa_no_address": ("warn", "Mesajul pleacă fără adresa clinicii — nu este completată. "
                               "Directorul o adaugă în Setări › Clinica."),
     "wa_closed": ("err", "Mesajul se copiază doar pentru o programare viitoare, cu pacient"),
+    # «Vrea mai devreme» и места, которые освободились (core/waitlist.py,
+    # modules/schedule/waitlist.py). Отказы «Mută» встают в строку человека на место
+    # «acum: …» — поэтому короткие, до 32 знаков
+    "wl_not": ("err", "Bifa se pune doar la o programare viitoare, cu pacient"),
+    "wl_closed": ("err", "Locul nu mai este liber"),
+    "wl_past": ("err", "Ora locului a trecut"),
+    "wl_taken": ("err", "Locul a fost ocupat"),
+    "wl_fit": ("err", "Vizita nu încape în loc"),
+    "wl_dup": ("err", "Are altă programare atunci"),
+    "wl_gone": ("err", "Programarea s-a schimbat"),
+    "wl_ok": ("ok", "Locul este liber"),
+    "ok_wl_move": ("ok", "Programarea a fost mutată pe locul eliberat"),
+    "ok_wl_drop": ("ok", "Locul nu mai apare la recepție"),
+    # слово окна визита, когда галочка больше не действует
+    "earlier_done": ("warn", "Vrea mai devreme: nu mai este valabil — vizita s-a încheiat."),
+    "earlier_noshow": ("warn", "Vrea mai devreme: nu mai este valabil — pacientul nu a venit."),
+    "earlier_cancelled": ("warn", "Vrea mai devreme: în pauză cât vizita este anulată — revine dacă o redeschideți."),
 }
 
 
@@ -871,3 +888,11 @@ def par_busy_text(n: int) -> str:
 def busy_doctor_text(who: str, start: str, end: str) -> str:
     """Отказ «врач занят» с тем, кто занимает (врач с колонкой Control)."""
     return f"Medicul are deja o programare {start}–{end}" + (f" ({who})" if who else "")
+
+
+def earlier_moved_text(was: str, by: str, at: str) -> str:
+    """Галочка «Vrea mai devreme» снялась сама: визит перенесли раньше. `was` — прежнее
+    начало («luni 14.12, 09:30»), `by` и `at` — кто перенёс и когда («29.11, 11:42»): дата,
+    а не «azi», — слово едет в живом канале и обязано не меняться в полночь."""
+    return (f"Mutată mai devreme, de pe {was}. Bifa „Vrea mai devreme” s-a scos singură"
+            f" — {by}, {at}.")

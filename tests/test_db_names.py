@@ -130,6 +130,14 @@ SNAPSHOT = frozenset((
     "_CODE", "_STARTS_SQL", "plink_codes_for", "plink_add", "plink_get", "plink_answer", "plink_live_count",
     "plink_last_no", "plink_stale", "plink_mark_closed", "plink_unshut", "plink_shut", "plink_patient_rows",
     "_plink_forget_sql", "plink_codes_of", "plink_forget",
+    # колокольчик в шапке: отметки «прочитано» и ответы пациентов
+    "NOTICE_DDL", "_READS", "notice_reads_load", "notice_reads", "notice_read_mark", "notice_cant_answers",
+    # «Vrea mai devreme»: места, которые освободились, и переносы на них
+    "WAITLIST_DDL", "OFFER_OPEN", "OFFER_FILLED", "OFFER_TAKEN", "OFFER_PASSED", "OFFER_DROPPED", "OFFER_STATES",
+    "OFFER_CAUSES", "INVITE_WON", "INVITE_LOST", "MOVED_DESK", "MOVED_AUTO", "WAITLIST_KEEP_DAYS", "_OFFER_COLS",
+    "EARLIER_EVENT", "offer_add", "offer_get", "offers_open", "offer_close", "invite_add", "invites_won_since",
+    "offers_since", "waitlist_prune", "waitlist_patient_rows", "waitlist_forget", "earlier_set", "earlier_rows",
+    "earlier_count", "earlier_appt", "earlier_waiting", "notice_places",
     "sms_overdue", "sms_pending", "sms_queue", "SMS_QUEUED", "_SMS_REMINDED_SQL",
     "sms_rows", "SMS_SENT", "sms_set", "SMS_STATES", "sms_states_by_kind",
     "SMS_UNDELIVERED", "sms_visits_month", "_SQ", "SQLITE_CARD_SCHEMA",

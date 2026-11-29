@@ -6,6 +6,7 @@ import { useLock } from '../app/lock'
 import { AppLink, isPlainClick, useProseLinks } from '../components/AppLink'
 import { Icon, iconName } from '../components/Icon'
 import { ServerToast } from '../components/ServerToast'
+import { Bell } from '../features/notices/Bell'
 import { NewApptHost } from '../features/schedule/NewApptHost'
 import { defaultNavigate } from '../hooks/useLoad'
 import { asApiError } from '../services/api'
@@ -208,12 +209,11 @@ function LeaveButton({ m }: { m: ShellModel }) {
 
 interface TopbarProps {
   m: ShellModel
-  prose: (e: React.MouseEvent<HTMLElement>) => void
   /** Открыть окно записи оболочки (вне дня журнала). */
   onNew: () => void
 }
 
-function Topbar({ m, prose, onNew }: TopbarProps) {
+function Topbar({ m, onNew }: TopbarProps) {
   const { identity, clinic, frame } = m
   const loc = useLocation()
   const to = useNavigate()
@@ -252,12 +252,14 @@ function Topbar({ m, prose, onNew }: TopbarProps) {
         <AppLink className="tb-logo" href="/admin"><img src={clinic.logo_topbar} alt="" /></AppLink>
       )}
       <div style={{ flex: 1 }} />
-      <span className="dp-upd" onClick={prose} dangerouslySetInnerHTML={{ __html: frame.update }} />
       {canAdd && (
         <AppLink className="newbtn" href={addHref} onClick={click}>
           <span className="plus">+</span><span className="nb-t">{T.newAppt}</span>
         </AppLink>
       )}
+      {/* колокольчик — между «Programare nouă» и человеком; новая версия — его строка, не ссылка
+          в шапке (та сама сдвигала соседей) */}
+      {identity && <Bell initial={m.notices_unread} tz={m.runtime.tz} />}
       {identity && (
         <div className="who" title={`${identity.name} · ${identity.role_label}`}>
           <span className="who-av">{identity.initials}</span>
@@ -279,7 +281,7 @@ function Topbar({ m, prose, onNew }: TopbarProps) {
  */
 export function AppShell({ m, children }: { m: ShellModel; children: React.ReactNode }) {
   const sig = m.signals
-  /* Ссылки в серверной прозе (баннеры, плашка, строка обновления) — тем же
+  /* Ссылки в серверной прозе (баннеры, плашка) — тем же
      переходом, что и `AppLink`: обработчик на контейнере прозы. */
   const prose = useProseLinks()
   /* Окно «Programare nouă» вне дня журнала — СОСТОЯНИЕ оболочки, не адрес
@@ -291,7 +293,7 @@ export function AppShell({ m, children }: { m: ShellModel; children: React.React
     <>
       <Sidebar m={m} />
       <div className="main">
-        <Topbar m={m} prose={prose} onNew={openAdd} />
+        <Topbar m={m} onNew={openAdd} />
         <div className="content">
           {/* заголовок — имя раздела из модели (B5): текст меняется, узел тот же */}
           <h1>{m.frame.title}</h1>

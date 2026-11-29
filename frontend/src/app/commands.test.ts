@@ -33,7 +33,7 @@ function model(over: Partial<ShellModel> = {}): ShellModel {
       backup: { shown: false, html: '' },
     },
     frame: {
-      title: '', sub: '', crumbs: [], rail: false, update: '', msg: '',
+      title: '', sub: '', crumbs: [], rail: false, msg: '',
       site: { href: 'https://dentpilot.md', mark: '' },
       feedback: { email: 'x@y.md', href: 'mailto:x@y.md' }, today: '2026-10-18',
     },

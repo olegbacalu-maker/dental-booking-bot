@@ -10,6 +10,7 @@ import { AsControl, RoomSelect, sharedWarn } from './RoomPick'
 import { hourMinutes, slotTimes, takenMinutes, type Slot, type SlotFormView } from './slot'
 import { PatientName, PhoneHit, usePatientPick } from './PatientPick'
 import { SmsCheck, useSmsBox } from './SmsBox'
+import { EarlierCheck } from './Earlier'
 import { whenLine } from './when'
 
 /* Диалог свободной ячейки «+» (C25.5b): записать пациента ИЛИ заблокировать
@@ -116,6 +117,7 @@ export function SlotDialog({ open, slot, date, form, noteEnds, taken, rooms = NO
   if (!aimed && !none && off.has(minute)) setMinute(firstFree)
   const [phone, setPhone] = useState('')
   const [noPhone, setNoPhone] = useState(false)
+  const [early, setEarly] = useState(false)
   const [birth, setBirth] = useState('')
   const pp = usePatientPick(phone, noPhone)
   const person = pp.picked
@@ -143,7 +145,8 @@ export function SlotDialog({ open, slot, date, form, noteEnds, taken, rooms = NO
     const lane = asControl ? CONTROL : roomPick
     /* «ca control» с нетронутой длительностью — короткая, как в полосе */
     const durField = asControl && !dur.field.duration ? { duration: CONTROL_DUR } : dur.field
-    const ok = await onAdd({ date, time: atime, doctor: slot.dk, service, ...who, birth, ...sms.field, ...durField,
+    const earlyField = early && !who.nophone ? { earlier: true } : {}
+    const ok = await onAdd({ date, time: atime, doctor: slot.dk, service, ...who, birth, ...sms.field, ...earlyField, ...durField,
       ...(lane ? { room: lane } : {}) }, failWith)
     if (ok) onClose()
   }
@@ -206,6 +209,7 @@ export function SlotDialog({ open, slot, date, form, noteEnds, taken, rooms = NO
                      onChange={(e) => setNoPhone(e.target.checked)} /> {T.noPhone}
             </label>
             <SmsCheck box={sms} />
+            <EarlierCheck checked={early} disabled={person ? !person.phone : noPhone} onChange={setEarly} />
           </div>
           {/* дата рождения уже в выбранной фише: поле прячется, но место держит — окно не прыгает */}
           <label className={`dlab${person ? ' dp-pick-off' : ''}`} aria-hidden={person ? true : undefined}>{T.birth}

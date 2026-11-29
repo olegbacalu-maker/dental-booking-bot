@@ -79,6 +79,9 @@ export interface ShellModel {
   /** `backup` — копии картотеки не в порядке (17.10): локальная не удалась,
    *  внешняя не удалась или старше трёх дней; только директору. */
   signals: { license: Signal; tamper: Signal; split: Signal; slot: Signal; setup: Signal; demo: Signal; backup: Signal }
+  /** Непрочитанные в колокольчике шапки — число с первого кадра, до опроса `/api/notices`.
+   *  Не в `signals`: там только полосы. Не прислано или null — никто не вошёл. */
+  notices_unread?: number | null
   frame: {
     /** Заголовок страницы — имя РАЗДЕЛА (B5, шаг 10): «Pacienți», «Setări».
      *  Считает сервер по активному пункту меню; до 26.09 здесь стояло
@@ -94,8 +97,6 @@ export interface ShellModel {
      */
     crumbs: NavItem[]
     rail: boolean
-    /** Строка обновления в шапке, HTML сервера; пусто, когда обновляться нечем. */
-    update: string
     /** Плашка ответа после 303 с `?msg=`. */
     msg: string
     /** Уголок: знак со словом «DentPilot» — ссылка на сайт (06.10). `mark` —

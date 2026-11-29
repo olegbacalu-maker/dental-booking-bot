@@ -4885,3 +4885,180 @@ dialog.st-dlg .st-tc .st-act-c .st-qrow { flex-wrap: nowrap; gap: 2px; }
 .dp-react-root .pact .st-undo-btn:hover { border-color: var(--amber); color: var(--amber-t); }
 .dp-react-root .pact .st-undo-btn svg { width: 14px; height: 14px; }
 dialog.st-cons .st-tc .rg-chip { white-space: nowrap; }
+
+/* ---- колокольчик в шапке ----
+   Без прыжков: число — кружком поверх угла (в ряду места не занимает), панель — в верхнем
+   слое (`popover`), строка непрочитанная отличается точкой и цветом, не толщиной шрифта:
+   жирный заголовок менял бы перенос, и строки под ним поднимались бы на «прочитано». */
+.dp-bell { position: relative; flex: none; width: var(--h-ctl); height: var(--h-ctl); padding: 0; display: inline-flex;
+  align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel);
+  color: var(--text2); cursor: pointer; transition: border-color var(--dur) ease, color var(--dur) ease, background-color var(--dur) ease; }
+.dp-bell svg { width: 20px; height: 20px; }
+.dp-bell:hover { border-color: var(--teal); color: var(--teal-d); }
+.dp-bell.open { border-color: var(--teal); color: var(--teal-d); background: var(--teal-soft); }
+.dp-bell-n { position: absolute; top: -7px; right: -7px; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box;
+  border-radius: 999px; background: var(--teal); color: var(--on-teal); font-size: var(--fs-xs); font-weight: 700; line-height: 1;
+  display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--panel); font-variant-numeric: tabular-nums;
+  pointer-events: none; }
+.dp-bell-host { display: contents; }
+.dp-bell-pop { position: fixed; z-index: 70; inset: auto; margin: 0; padding: 0; width: min(432px, calc(100vw - 24px));
+  display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; color: var(--text); font-size: var(--fs-body);
+  text-align: left; background: var(--surface-live); border: 1px solid var(--glass-edge); border-radius: var(--r-card);
+  box-shadow: 0 4px 8px rgba(16, 24, 40, .10), 0 24px 56px rgba(16, 24, 40, .24);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.dp-bell-pop[hidden] { display: none; }
+.dp-bell-pop[popover]:not(:popover-open) { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .dp-bell-pop[popover] { transition: opacity var(--dur-fast) ease, transform var(--dur-fast) ease,
+    overlay var(--dur-fast) allow-discrete, display var(--dur-fast) allow-discrete; }
+  .dp-bell-pop[popover]:not(:popover-open) { opacity: 0; transform: translateY(-4px); }
+  .dp-bell-pop[popover]:popover-open { opacity: 1; transform: none; }
+  @starting-style { .dp-bell-pop[popover]:popover-open { opacity: 0; transform: translateY(-4px); } }
+}
+.dp-bell-h { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px 18px; }
+.dp-bell-h b { flex: 1; font-size: var(--fs-l); font-weight: 600; }
+.dp-bell-h b small { margin-left: 8px; font-size: var(--fs-s); font-weight: 500; color: var(--text3); }
+.dp-bell-all { border: none; background: none; padding: 4px 6px; font: inherit; font-size: var(--fs-s); font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 5px; color: var(--teal-d); border-radius: var(--r-ctl); }
+.dp-bell-all svg { width: 14px; height: 14px; }
+.dp-bell-all[disabled] { color: var(--text3); cursor: default; }
+.dp-bell-body { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.dp-bell-list { list-style: none; margin: 0; padding: 0 8px 8px; overflow: auto; overscroll-behavior: contain; }
+.dp-bell-row { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 0 12px; padding: 11px 8px 11px 16px; }
+/* черта между строками — тенью, не рамкой: строка, ставшая первой (порядок меняет «прочитано»),
+   иначе теряла бы пиксель высоты */
+.dp-bell-row + .dp-bell-row { box-shadow: inset 0 1px 0 var(--line2, var(--line)); }
+.dp-bell-row.new { cursor: pointer; }
+.dp-bell-row::before { content: ""; position: absolute; left: 3px; top: 25px; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--teal); opacity: 0; }
+.dp-bell-row.new::before { opacity: 1; }
+.dp-bell-ico { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none;
+  background: var(--fill); color: var(--text2); }
+.dp-bell-ico svg { width: 18px; height: 18px; }
+.dp-bell-ico.warn { background: var(--amber-soft); color: var(--amber-t); }
+.dp-bell-ico.brand { background: var(--teal-soft); color: var(--teal-d); }
+.dp-bell-t { display: flex; align-items: baseline; gap: 10px; }
+.dp-bell-t b { flex: 1; min-width: 0; font-size: var(--fs-body); font-weight: 600; line-height: 1.35; color: var(--text2); }
+.dp-bell-row.new .dp-bell-t b { color: var(--text); }
+.dp-bell-t time { flex: none; font-size: var(--fs-xs); color: var(--text3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dp-bell-s { margin: 2px 0 0; font-size: var(--fs-s); line-height: 1.45; color: var(--text2); }
+.dp-bell-a { display: inline-flex; align-items: center; gap: 2px; margin-top: 6px; font-size: var(--fs-s); font-weight: 600; color: var(--teal-d);
+  text-decoration: none; }
+.dp-bell-a:hover { text-decoration: underline; }
+.dp-bell-a svg { width: 14px; height: 14px; }
+.dp-bell-tell { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 3px 9px 3px 7px; border-radius: 999px;
+  background: var(--fill); font-size: var(--fs-s); font-weight: 600; color: var(--text2); }
+.dp-bell-tell svg { width: 14px; height: 14px; }
+.dp-bell-empty { padding: 30px 28px 34px; text-align: center; }
+.dp-bell-empty .dp-bell-ico { margin: 0 auto 12px; width: 48px; height: 48px; }
+.dp-bell-empty .dp-bell-ico svg { width: 22px; height: 22px; }
+.dp-bell-empty b { display: block; font-size: var(--fs-body); font-weight: 600; }
+.dp-bell-empty p { margin: 6px auto 0; max-width: 300px; font-size: var(--fs-s); line-height: 1.5; color: var(--text2); }
+/* новая строка при открытом списке: полоса ложится поверх верха списка, а не в поток */
+.dp-bell-more { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); z-index: 2; display: inline-flex; align-items: center;
+  gap: 6px; height: 30px; padding: 0 14px; border: none; border-radius: 999px; background: var(--teal); color: var(--on-teal); font: inherit;
+  font-size: var(--fs-s); font-weight: 600; box-shadow: 0 4px 14px rgba(23, 36, 44, .22); cursor: pointer; white-space: nowrap; }
+.dp-bell-more svg { width: 14px; height: 14px; }
+.dp-bell-f { flex: none; padding: 10px 18px 12px; border-top: 1px solid var(--line2, var(--line)); font-size: var(--fs-xs); line-height: 1.45;
+  color: var(--text3); }
+@media print { .dp-bell, .dp-bell-pop { display: none !important; } }
+/* ---- «Vrea mai devreme»: строка окна визита, раздел «Locuri eliberate», экран ----
+   Строка окна визита — тот же вид, что отметка звонка (слово слева, сегмент справа);
+   подстрочник ОДНОЙ строкой в обоих состояниях: щелчок «Bifează» ↔ «Da» высоты не меняет.
+   Слово «снялась сама» и «в паузе» приходят с карточкой — их высота известна с первого кадра. */
+.dp-react-root .dp-card-early {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px;
+  font-size: var(--fs-m); padding: 2px 0;
+}
+.dp-react-root .dp-card-early .dp-card-call-l { margin-right: 0; }
+.dp-react-root .dp-card-early-s {
+  grid-column: 1 / -1; font-size: var(--fs-xs); color: var(--text3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.4em;
+}
+.dp-react-root .dp-card-early.off {
+  display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-s); color: var(--text3);
+  padding: 6px 8px; background: var(--line2); border-radius: var(--r-s);
+}
+.dp-react-root .dp-card-early svg { width: 14px; height: 14px; flex: 0 0 14px; }
+.dp-react-root .dp-card-early.off svg { margin-top: 2px; }
+/* будильник у имени на плитке журнала: размер плитки не меняется */
+.g-early { display: inline-flex; vertical-align: -1px; color: var(--teal-d); }
+.g-early svg { width: 12px; height: 12px; }
+
+/* Раздел главной — карточка рецепта `.desk` с одной сворачиваемой секцией: заголовок
+   той же высоты, что у соседних; число мест меняется на месте. */
+.dk-cnt.muted { background: var(--line2); color: var(--text3); }
+.dp-pl-list { gap: 6px; }
+.dp-pl { border-radius: var(--r-s); background: var(--teal-soft); padding: 6px 8px; display: flex; flex-direction: column; }
+.dp-pl.gone { background: var(--line2); opacity: .7; }
+.dp-pl.gone .dp-pl-t { text-decoration: line-through; }
+.dp-pl-h { display: flex; align-items: center; gap: 6px; min-height: 26px; }
+.dp-pl-t { flex: 1; min-width: 0; font-size: var(--fs-m); font-weight: 600; }
+.dp-pl-t b { color: var(--teal-d); }
+.dp-pl-x { width: 24px; height: 24px; }
+.dp-pl-s { font-size: var(--fs-xs); color: var(--text3); }
+.dp-pl-p { background: var(--surface); margin-top: 4px; }
+.dp-pl-p:hover { background: var(--surface); }
+.dp-pl-q { width: 18px; flex: 0 0 18px; }
+.dp-pl-tel { font-size: var(--fs-xs); color: var(--teal-d) !important; white-space: nowrap; }
+.dp-pl-tel svg { width: 12px; height: 12px; vertical-align: -2px; }
+.dp-pl-no { color: var(--red-t) !important; font-weight: 600; }
+.dp-pl-move {
+  height: 30px; border-radius: var(--r-s); border: 1px solid var(--line); background: var(--panel);
+  color: var(--teal-d); font: inherit; font-size: var(--fs-s); font-weight: 600; padding: 0 9px;
+  display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap;
+}
+.dp-pl-move svg { width: 14px; height: 14px; }
+.dp-pl-move.strong { background: var(--teal); color: var(--on-teal); border-color: transparent; }
+.dp-pl-cancel {
+  border: 0; background: none; color: var(--text2); padding: 0; height: auto; font: inherit;
+  font-size: var(--fs-xs); font-weight: 600; text-decoration: underline; cursor: pointer;
+}
+.dp-pl-move:disabled { opacity: .5; cursor: default; }
+.dp-pl-none { display: flex; flex-direction: column; gap: 2px; padding: 4px 6px; font-size: var(--fs-s); color: var(--text2); }
+.dp-pl-none p { margin: 0 0 4px; }
+.dp-pl-none svg { width: 14px; height: 14px; vertical-align: -2px; color: var(--text3); }
+.dp-pl-none small { font-size: var(--fs-xs); color: var(--text3); }
+.dp-pl-none a { color: inherit; text-decoration: none; }
+.dp-pl-moved { display: flex; flex-direction: column; padding: 6px 6px 0; border-top: 1px solid var(--line2); font-size: var(--fs-s); }
+.dp-pl-moved > b { font-weight: 600; color: var(--text2); }
+.dp-pl-m { padding: 4px 0; }
+.dp-pl-foot { display: flex; justify-content: space-between; gap: 8px; padding: 4px 6px 2px; font-size: var(--fs-s); color: var(--text3); }
+
+/* Экран «Locuri eliberate»: сводка плашками, вкладки, отбор, таблица */
+.dp-places-scr .dp-pls-sum { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.dp-places-scr .dp-pls-chip {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-s); padding: 7px 12px;
+  font-size: var(--fs-s); color: var(--text2);
+}
+.dp-places-scr .dp-pls-chip b { font-size: var(--fs-l); color: var(--text); margin-right: 4px; }
+.dp-places-scr .dp-pls-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.dp-places-scr .dp-pls-tabs { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-ctl); overflow: hidden; background: var(--surface); }
+.dp-places-scr .dp-pls-tabs a {
+  padding: 6px 12px; font-size: var(--fs-s); font-weight: 600; color: var(--text2); text-decoration: none;
+}
+.dp-places-scr .dp-pls-tabs a + a { border-left: 1px solid var(--line); }
+.dp-places-scr .dp-pls-tabs a.on { background: var(--teal-soft); color: var(--teal-d); }
+.dp-places-scr .dp-pls-tab { padding: 0; overflow: hidden; }
+.dp-places-scr table { width: 100%; border-collapse: collapse; font-size: var(--fs-s); }
+.dp-places-scr th { text-align: left; font-weight: 600; font-size: var(--fs-xs); color: var(--text3); padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.dp-places-scr td { padding: 10px 12px; border-bottom: 1px solid var(--line2); vertical-align: top; }
+.dp-places-scr tr:last-child td { border-bottom: 0; }
+.dp-places-scr td b { font-weight: 600; }
+.dp-places-scr td small { display: block; color: var(--text3); font-size: var(--fs-xs); margin-top: 2px; }
+.dp-places-scr td a { color: inherit; text-decoration: none; }
+.dp-places-scr td .dk-lnk { color: var(--teal-d); white-space: nowrap; }
+.dp-places-scr td .dk-lnk svg { width: 13px; height: 13px; vertical-align: -2px; }
+.dp-places-scr .dp-pls-what { color: var(--text2); }
+.dp-places-scr .dp-pls-st { display: inline-block; font-size: var(--fs-xs); font-weight: 600; padding: 1px 8px; border-radius: var(--r-tab); background: var(--line2); color: var(--text2); }
+.dp-places-scr .dp-pls-st.st-filled, .dp-places-scr .dp-pls-st.st-open { background: var(--teal-soft); color: var(--teal-d); }
+.dp-places-scr .dp-pls-st.st-taken { background: var(--blue-soft); color: var(--blue); }
+.dp-places-scr > .hint { margin-top: 10px; }
+.dp-places-scr .dp-pls-sum { margin-top: 4px; }
+.dp-places-scr .dp-pls-bar select {
+  height: 32px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface);
+  color: var(--text); font: inherit; font-size: var(--fs-s); padding: 0 8px;
+}
+/* Раскрытый раздел мест — одной высоты при любом числе мест и людей (прокрутка внутри):
+   место, пришедшее каналом со второго ПК, не сдвигает повестку под разделом. */
+.dp-places .dp-pl-list { height: 250px; max-height: none; }

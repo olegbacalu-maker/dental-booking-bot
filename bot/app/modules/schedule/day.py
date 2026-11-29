@@ -16,7 +16,7 @@ from ... import engine as eng
 from ...core import sms_loop
 from ...core.auth import PERM_SMS, can, request_user
 from ...core.layout import _DOW_FULL, _DOW_ORDER, STATUS_LABEL
-from ...core.visits import (_age, all_status_actions, call_fields, list_rows,
+from ...core.visits import (_age, all_status_actions, call_fields, earlier_fields, list_rows,
                             room_fields, service_fields)
 
 
@@ -261,6 +261,8 @@ def appt_view(r, dk: str, cards: dict | None, colors) -> dict:
         # отметка звонка и «можно ли её ставить» — тем же правилом, что у
         # карточки дня (`core.visits.call_fields`, 12.10)
         **call_fields(r),
+        # «Vrea mai devreme»: будильник у имени на плитке, строка окна визита
+        **earlier_fields(r),
         # процедура и на что её сменить (22.10) — тем же правилом, что у
         # карточки дня: окно визита у панели и дня одно
         **service_fields(r),

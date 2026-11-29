@@ -1,0 +1,262 @@
+"""Список «Vrea mai devreme»: освободившиеся места и переносы на них.
+
+Место (`slot_offers`) — время врача, которое освободила отмена или перенос визита, пока у
+этого врача есть желающие прийти раньше; о пациентах в нём ничего. Приглашение
+(`slot_invites`) — человек и место: кто, с какого начала на какое, кем перенесён, чем
+кончилось. Из приглашений `won` строится список «Mutări».
+
+Таблицы без шага схемы (`WAITLIST_DDL`, как `PLINK_DDL`): `CREATE TABLE IF NOT EXISTS` в
+`schema.init`, повтор безвреден, откат на прежнюю версию их не замечает. Колонки, которые
+понадобятся SMS о месте (волна, код ссылки, номер нажатия), добавятся строками
+`SQLITE_EXTRA_COLS`: таблицы создаются раньше, чем исполняется этот список.
+Без `REFERENCES`: приглашение пациента убирает стирание по `patient_id`
+(`_PATIENT_CHILD_TABLES`), место переживает стирание — счёт «место заполнено» остаётся.
+
+Состояния перечислены: места `open` → `filled` (перенесли сюда желающего), `taken` (место
+заняли иначе), `passed` (время прошло), `dropped` (стойка закрыла крестиком); приглашения
+— `won` (перенесён на место) и `lost` (место ушло другому или запись изменилась).
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+from .. import db
+from .conn import _execute, _fetch, _fetchval, _iso, _utcnow_iso
+from .events import _actor_now
+
+WAITLIST_DDL = """
+CREATE TABLE IF NOT EXISTS slot_offers(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  doctor_id TEXT NOT NULL,
+  doctor TEXT NOT NULL,
+  room_id TEXT,
+  slot_at TEXT NOT NULL,
+  slot_min INTEGER NOT NULL,
+  cause TEXT NOT NULL,
+  appt_id INTEGER,
+  parent_id INTEGER,
+  depth INTEGER NOT NULL DEFAULT 0,
+  state TEXT NOT NULL DEFAULT 'open',
+  closed_by TEXT NOT NULL DEFAULT '',
+  n_want INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  state_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_slot_offers_state ON slot_offers(state, slot_at);
+CREATE TABLE IF NOT EXISTS slot_invites(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  offer_id INTEGER NOT NULL,
+  appt_id INTEGER NOT NULL,
+  patient_id INTEGER NOT NULL,
+  starts_key TEXT NOT NULL,
+  state TEXT NOT NULL,
+  moved_how TEXT NOT NULL DEFAULT '',
+  moved_by TEXT NOT NULL DEFAULT '',
+  moved_from TEXT,
+  settled_at TEXT,
+  lost_why TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_slot_invites_offer ON slot_invites(offer_id);
+CREATE INDEX IF NOT EXISTS ix_slot_invites_patient ON slot_invites(patient_id);
+"""
+
+OFFER_OPEN, OFFER_FILLED, OFFER_TAKEN, OFFER_PASSED, OFFER_DROPPED = (
+    "open", "filled", "taken", "passed", "dropped")
+OFFER_STATES = (OFFER_OPEN, OFFER_FILLED, OFFER_TAKEN, OFFER_PASSED, OFFER_DROPPED)
+# откуда место: отмена, перенос, прежнее место перенесённого на место (цепочка)
+OFFER_CAUSES = ("cancel", "move", "chain")
+INVITE_WON, INVITE_LOST = "won", "lost"
+# как перенесён: стойкой кнопкой «Mută»; `auto` оставлен режиму «программа переносит сама»
+MOVED_DESK, MOVED_AUTO = "desk", "auto"
+# летопись пациента: просьба «прийти раньше» — запись слов пациента, именем вошедшего
+EARLIER_EVENT = {True: "Vrea mai devreme: da", False: "Vrea mai devreme: nu",
+                 "gone": "Vrea mai devreme: nu — vizita a fost mutată mai devreme"}
+# сколько дней после дня места хранятся места и приглашения
+WAITLIST_KEEP_DAYS = 90
+
+_OFFER_COLS = ("id, doctor_id, doctor, room_id, slot_at, slot_min, cause, appt_id, parent_id, depth, "
+               "state, closed_by, n_want, created_at, state_at")
+
+
+async def offer_add(doctor_id: str, doctor: str, room_id: str | None, slot_at: datetime,
+                    minutes: int, cause: str, appt_id: int | None = None,
+                    parent_id: int | None = None) -> int:
+    """Новое открытое место; открытое место того же врача на то же начало не дублируется:
+    отмена, «Redeschide» и снова отмена — одно место, а не два одинаковых."""
+    same = await _fetchval(
+        "SELECT id FROM slot_offers WHERE doctor_id = ? AND slot_at = ? AND state = ? ORDER BY id LIMIT 1",
+        doctor_id, _iso(slot_at), OFFER_OPEN)
+    if same is not None:
+        return int(same)
+    depth = 0
+    if parent_id is not None:
+        depth = int(await _fetchval("SELECT depth FROM slot_offers WHERE id = ?", parent_id) or 0) + 1
+    now = _utcnow_iso()
+    cur = await db._CONN.execute(
+        """INSERT INTO slot_offers(doctor_id, doctor, room_id, slot_at, slot_min, cause, appt_id,
+                                   parent_id, depth, state, created_at, state_at)
+           VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (doctor_id, doctor, room_id or None, _iso(slot_at), int(minutes), cause, appt_id,
+         parent_id, depth, OFFER_OPEN, now, now))
+    await db._CONN.commit()
+    return int(cur.lastrowid)
+
+
+async def offer_get(offer_id: int) -> dict | None:
+    rows = await _fetch(f"SELECT {_OFFER_COLS} FROM slot_offers WHERE id = ?", offer_id)
+    return rows[0] if rows else None
+
+
+async def offers_open() -> list:
+    """Открытые места по времени — порядок постоянный: тело живого канала неподвижно."""
+    return await _fetch(
+        f"SELECT {_OFFER_COLS} FROM slot_offers WHERE state = ? ORDER BY slot_at, id", OFFER_OPEN)
+
+
+async def offer_close(offer_id: int, state: str, by: str = "", n_want: int = 0) -> bool:
+    """Закрыть открытое место; False — оно уже не открыто (закрыл кто-то раньше)."""
+    if state not in OFFER_STATES or state == OFFER_OPEN:
+        raise ValueError(state)
+    return await _execute(
+        """UPDATE slot_offers SET state = ?, closed_by = ?, n_want = ?, state_at = ?
+           WHERE id = ? AND state = ?""",
+        state, by, int(n_want), _utcnow_iso(), offer_id, OFFER_OPEN) > 0
+
+
+async def invite_add(offer_id: int, appt_id: int, patient_id: int, starts_at: datetime,
+                     state: str, *, moved_how: str = "", moved_by: str = "",
+                     moved_from: datetime | None = None, lost_why: str = "") -> int:
+    """Строка «человек и место». `starts_key` — начало записи в момент приглашения, той же
+    строкой, что ключ повтора SMS: перенесли запись иначе — приглашение мёртво."""
+    if state not in (INVITE_WON, INVITE_LOST):
+        raise ValueError(state)
+    now = _utcnow_iso()
+    cur = await db._CONN.execute(
+        """INSERT INTO slot_invites(offer_id, appt_id, patient_id, starts_key, state, moved_how,
+                                    moved_by, moved_from, settled_at, lost_why, created_at)
+           VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (offer_id, appt_id, patient_id,
+         starts_at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), state, moved_how,
+         moved_by, _iso(moved_from) if moved_from else None, now, lost_why, now))
+    await db._CONN.commit()
+    return int(cur.lastrowid)
+
+
+async def invites_won_since(since: datetime) -> list:
+    """Переносы на места с момента `since` — строки «Mutări azi»: место, пациент, откуда, кто.
+    Порядок — время переноса, затем номер: тело канала неподвижно при неизменных данных."""
+    return await _fetch(
+        """SELECT i.id, i.offer_id, i.appt_id, i.patient_id, i.moved_how, i.moved_by, i.moved_from,
+                  i.settled_at, o.doctor_id, o.doctor, o.slot_at, o.slot_min, p.name
+             FROM slot_invites i JOIN slot_offers o ON o.id = i.offer_id
+                  LEFT JOIN patients p ON p.id = i.patient_id
+            WHERE i.state = ? AND i.settled_at >= ?
+            ORDER BY i.settled_at, i.id""", INVITE_WON, _iso(since))
+
+
+async def offers_since(since: datetime) -> list:
+    """Места с днём места не раньше `since` — экран «Locuri eliberate»: место и его исход,
+    у заполненного — кто перенесён и откуда. Свежие сверху."""
+    return await _fetch(
+        f"""SELECT o.{_OFFER_COLS.replace(', ', ', o.')},
+                   i.id AS invite_id, i.patient_id, i.appt_id AS won_appt, i.moved_how, i.moved_by,
+                   i.moved_from, i.settled_at, p.name
+              FROM slot_offers o
+                   LEFT JOIN slot_invites i ON i.offer_id = o.id AND i.state = ?
+                   LEFT JOIN patients p ON p.id = i.patient_id
+             WHERE o.slot_at >= ?
+             ORDER BY o.slot_at DESC, o.id DESC""", INVITE_WON, _iso(since))
+
+
+async def waitlist_prune(now: datetime) -> None:
+    """Места и приглашения старше `WAITLIST_KEEP_DAYS` после дня места — прочь. Строка
+    «Vizită mutată…» в летописи пациента остаётся навсегда: это его история, а не список."""
+    cut = _iso(now - timedelta(days=WAITLIST_KEEP_DAYS))
+    await _execute("DELETE FROM slot_invites WHERE offer_id IN "
+                   "(SELECT id FROM slot_offers WHERE slot_at < ?)", cut)
+    await _execute("DELETE FROM slot_offers WHERE slot_at < ?", cut)
+
+
+async def waitlist_patient_rows(pid: int) -> list:
+    """Приглашения пациента для выгрузки по 195-му: место, исход, откуда перенесён и кем."""
+    return await _fetch(
+        """SELECT id, offer_id, appt_id, starts_key, state, moved_how, moved_by, moved_from,
+                  settled_at, lost_why, created_at,
+                  (SELECT o.slot_at FROM slot_offers o WHERE o.id = offer_id) AS slot_at,
+                  (SELECT o.doctor FROM slot_offers o WHERE o.id = offer_id) AS doctor
+             FROM slot_invites WHERE patient_id = ? ORDER BY id""", pid)
+
+
+async def waitlist_forget(pid: int) -> None:
+    """Обезличивание: приглашения человека уходят, место остаётся остальным."""
+    await _execute("DELETE FROM slot_invites WHERE patient_id = ?", pid)
+
+
+async def earlier_set(appt_id: int, on: bool) -> bool:
+    """Галочка «Vrea mai devreme» у записи; False — ничего не поменялось (повтор того же).
+    Время постановки — очередь: кто раньше попросил, тот первый. Снятая руками — без слова
+    «снялась сама» (`earlier_gone` чистится и при постановке)."""
+    if on:
+        n = await _execute(
+            """UPDATE appointments SET earlier_at = ?, earlier_by = ?, earlier_gone = ''
+               WHERE id = ? AND earlier_at IS NULL""", _utcnow_iso(), _actor_now(), appt_id)
+    else:
+        n = await _execute(
+            """UPDATE appointments SET earlier_at = NULL, earlier_gone = ''
+               WHERE id = ? AND earlier_at IS NOT NULL""", appt_id)
+    return n > 0
+
+
+async def earlier_rows(doctor_id: str, after: datetime) -> list:
+    """Желающие врача `doctor_id` с записью ПОЗЖЕ `after`: «programată» (перечислением), с
+    пациентом, не заметка, галочка стоит. Очередь — кто раньше попросил, затем номер записи."""
+    return await _fetch(
+        """SELECT a.id, a.patient_id, a.doctor_id, a.doctor, a.starts_at, a.duration_min,
+                  a.status, a.source, a.room_id, a.earlier_at, p.name, p.phone
+             FROM appointments a JOIN patients p ON p.id = a.patient_id
+            WHERE a.doctor_id = ? AND a.status = 'confirmed' AND a.source <> 'note'
+              AND a.earlier_at IS NOT NULL AND a.starts_at > ?
+            ORDER BY a.earlier_at, a.id""", doctor_id, _iso(after))
+
+
+async def earlier_count(after: datetime, doctor_id: str | None = None) -> int:
+    """Сколько записей с галочкой ещё впереди — раздел главной стоит, пока они есть."""
+    sql = """SELECT COUNT(*) FROM appointments a
+              WHERE a.status = 'confirmed' AND a.source <> 'note' AND a.patient_id IS NOT NULL
+                AND a.earlier_at IS NOT NULL AND a.starts_at > ?"""
+    if doctor_id is None:
+        return int(await _fetchval(sql, _iso(after)) or 0)
+    return int(await _fetchval(sql + " AND a.doctor_id = ?", _iso(after), doctor_id) or 0)
+
+
+async def notice_places(since: datetime) -> list:
+    """Повод колокольчика «освободилось место»: открытые места после `since` с желающими —
+    `id` места, `at` (когда освободилось, UTC), `doctor_id`, `doctor`, `starts_at`, `minutes`, `n`.
+    Правило «кому место подходит» зовёт engine (часы клиники, кабинеты врача) — поэтому оно в
+    ядре, а сюда приходит отложенным импортом, как слово статуса у `set_status`."""
+    from ..core import waitlist as cw
+    return await cw.notice_rows(since)
+
+
+async def earlier_waiting(after: datetime, limit: int, doctor_id: str | None = None) -> list:
+    """Первые желающие клиники (или врача) — кто ждёт места, когда мест нет: имя и врач,
+    в очереди «кто раньше попросил»."""
+    sql = """SELECT a.id, a.patient_id, a.doctor, p.name FROM appointments a
+               JOIN patients p ON p.id = a.patient_id
+              WHERE a.status = 'confirmed' AND a.source <> 'note' AND a.earlier_at IS NOT NULL
+                AND a.starts_at > ?"""
+    args: tuple = (_iso(after),)
+    if doctor_id is not None:
+        sql += " AND a.doctor_id = ?"
+        args += (doctor_id,)
+    return await _fetch(sql + " ORDER BY a.earlier_at, a.id LIMIT ?", *args, int(limit))
+
+
+async def earlier_appt(appt_id: int) -> dict | None:
+    """Запись с галочкой и её снятием — для правила переноса и окна визита."""
+    rows = await _fetch(
+        """SELECT a.id, a.patient_id, a.doctor_id, a.doctor, a.starts_at, a.duration_min,
+                  a.status, a.source, a.room_id, a.earlier_at, a.earlier_by, a.earlier_gone
+             FROM appointments a WHERE a.id = ?""", appt_id)
+    return rows[0] if rows else None

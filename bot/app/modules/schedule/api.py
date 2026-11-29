@@ -42,8 +42,9 @@ from . import chair as pchair
 from . import day as pday
 from . import next_visit as pnext
 from . import panel as ppanel
+from . import waitlist as pwait
 from .routes import (_AG_CLS, _add_appt, _book_pick, _add_note, _canvas_model, _chair_doctor,
-                     _day_model, _move_appt, _notice, _panel_live, _set_comment,
+                     _day_model, _move_appt, _notice, _panel_live, _set_comment, _set_earlier,
                      _set_duration, _set_room, _set_service, _set_status,
                      _svc_colors, _week_model)
 
@@ -55,7 +56,8 @@ router = APIRouter()
 _OK = {"", "ok", "ok_note", "part_note", "ok_move", "ok_move_past", "ok_comment", "ok_past",
        "ok_past_done", "ok_other", "ok_svc", "ok_dur", "ok_room", "room_busy"}
 _CONFLICT = {"conflict", "dup", "bad_off", "mv_gone", "mv_closed", "past", "bad_step",
-             "svc_closed", "svc_doc", "dur_closed", "room_closed", "pick_gone"}
+             "svc_closed", "svc_doc", "dur_closed", "room_closed", "pick_gone",
+             "wl_not", "wl_closed", "wl_past", "wl_taken", "wl_fit", "wl_dup", "wl_gone"}
 # какое поле формы подсветить при 422; отказ без поля оставляет его пустым
 _FIELD = {"bad": "time", "bad_time": "time", "outside": "time",
           "outside_doc": "time", "bad_name": "name", "bad_phone": "phone",
@@ -257,7 +259,10 @@ async def api_canvas(request: Request, date_q: str = Query("", alias="date")):
 async def api_add(request: Request, date_q: str = Query("", alias="date"),
                   doctor: str = Query(""), f: str = Query(""),
                   screen: str = Query("")):
-    """Ручная запись: {date, time, doctor, service, name, phone, nophone, birth, sms?, duration?, room?, pid?}.
+    """Ручная запись: {date, time, doctor, service, name, phone, nophone, birth, sms?, duration?, room?, pid?,
+    earlier?}.
+
+    `earlier` — галочка «Vrea mai devreme»: только `true` ставит просьбу; нет ключа — без неё.
 
     `pid` — фиша, выбранная в окне: визит ей по номеру (`_book_pick`), имя и телефон не читаются.
 
@@ -287,14 +292,15 @@ async def api_add(request: Request, date_q: str = Query("", alias="date"),
     if body.get("pid") is not None:
         code = await _book_pick(body["pid"], _s(body, "date"), _s(body, "time"), _s(body, "doctor"),
                                 _s(body, "service"), sms if isinstance(sms, bool) else None,
-                                body.get("done") is True, _s(body, "duration"), _s(body, "room"))
+                                body.get("done") is True, _s(body, "duration"), _s(body, "room"),
+                                aearly=body.get("earlier") is True)
     else:
         code = await _add_appt(_s(body, "date"), _s(body, "time"), _s(body, "doctor"),
                                _s(body, "service"), _s(body, "name"), _s(body, "phone"),
                                "1" if body.get("nophone") else "", _s(body, "birth"),
                                sms if isinstance(sms, bool) else None,
                                body.get("done") is True, _s(body, "duration"),
-                               aroom=_s(body, "room"))
+                               aroom=_s(body, "room"), aearly=body.get("earlier") is True)
     if code == "conflict" and eng.doctor_parallel(_s(body, "doctor")):
         # врач с колонкой Control: отказ называет, кто занимает, и ближайшее
         # свободное время основной колонки — окно предлагает «ca control» или его
@@ -687,3 +693,99 @@ async def api_move(request: Request, appt_id: int,
     code = await _move_appt(appt_id, _s(body, "date"), _s(body, "time"),
                             _s(body, "doctor"), _s(body, "room"), warn_past=True)
     return await _done(code, _screen(date_q), doctor, f=f, screen=screen)
+
+
+# ---- «Vrea mai devreme» и места, которые освободились ----
+
+@router.post("/api/schedule/appointments/{appt_id}/earlier")
+async def api_earlier(request: Request, appt_id: int,
+                      date_q: str = Query("", alias="date"),
+                      doctor: str = Query(""), f: str = Query(""),
+                      screen: str = Query("")):
+    """Галочка «Vrea mai devreme» окна визита: {on: true | false}. Панели — без состояния
+    (экран спрашивает канал), дню журнала — свежий день, как после отметки звонка."""
+    if (deny := api_guard(request)) is not None:
+        return deny
+    if (deny := await api_own_appt(appt_id)) is not None:
+        return deny
+    body = await api_body(request)
+    if body is None or not isinstance(body.get("on"), bool):
+        return msg_json(False, "bad", status=422)
+    return await _done(await _set_earlier(appt_id, body["on"]), _screen(date_q), doctor,
+                       field="", f=f, screen=screen)
+
+
+async def _own_place(offer_id: int):
+    """Место из журнала вошедшего: врачу — только своего врача. None — можно или места нет
+    (тогда «нет такого» скажет правило)."""
+    o = await db.offer_get(offer_id)
+    if o is not None and not pwait.own_offer(o, my_scope()):
+        return msg_json(False, "other_doctor", status=403)
+    return None
+
+
+async def _place_cmd(request: Request, offer_id: int):
+    """Общая охрана команд места после входа: своё место, тело {appt} и своя запись."""
+    if (deny := await _own_place(offer_id)) is not None:
+        return deny, None
+    body = await api_body(request)
+    appt = (body or {}).get("appt")
+    if not isinstance(appt, int) or isinstance(appt, bool):
+        return msg_json(False, "bad", status=422), None
+    if (deny := await api_own_appt(appt)) is not None:
+        return deny, None
+    return None, appt
+
+
+@router.post("/api/schedule/places/{offer_id}/probe")
+async def api_place_probe(request: Request, offer_id: int):
+    """Первое нажатие «Mută»: можно ли перенести запись {appt} на место сейчас. Ничего не
+    пишет; удача — `wl_ok`, и строка просит второе нажатие «Confirmă: …»."""
+    if (deny := api_guard(request)) is not None:
+        return deny
+    deny, appt = await _place_cmd(request, offer_id)
+    if deny is not None:
+        return deny
+    code = await pwait.probe(offer_id, appt)
+    return msg_json(True, "wl_ok") if not code else msg_json(False, code, status=409)
+
+
+@router.post("/api/schedule/places/{offer_id}/move")
+async def api_place_move(request: Request, offer_id: int):
+    """Второе нажатие «Mută»: перенос записи {appt} на место — общим швом `_move_appt`.
+    Состояния не возвращает: экран спрашивает живой канал."""
+    if (deny := api_guard(request)) is not None:
+        return deny
+    deny, appt = await _place_cmd(request, offer_id)
+    if deny is not None:
+        return deny
+    code = await pwait.move(offer_id, appt)
+    return msg_json(True, code) if code == "ok_wl_move" else msg_json(False, code, status=409)
+
+
+@router.post("/api/schedule/places/{offer_id}/drop")
+async def api_place_drop(request: Request, offer_id: int):
+    """Крестик «Nu mai arăta acest loc»: место уходит с главной, на экране — «închis de recepție»."""
+    if (deny := api_guard(request)) is not None:
+        return deny
+    if (deny := await _own_place(offer_id)) is not None:
+        return deny
+    code = await pwait.drop(offer_id)
+    return msg_json(True, code) if code == "ok_wl_drop" else msg_json(False, code, status=409)
+
+
+@router.get("/api/schedule/places")
+async def api_places(request: Request, days: str = Query("30"), doctor: str = Query(""),
+                     kind: str = Query("all")):
+    """Экран «Locuri eliberate» (все тарифы): места за 7/30/90 дней с исходами и переносы.
+    Директор и регистратура — всё, врач — только свои места (`scope` журнала). Чужой врач в
+    отборе у врача — 403, как у дня журнала."""
+    if (deny := api_guard(request)) is not None:
+        return deny
+    scope = my_scope()
+    if doctor and scope is not None and doctor != scope:
+        return msg_json(False, "other_doctor", status=403)
+    if kind not in pwait.LIST_KINDS:
+        return msg_json(False, "bad", field="kind", status=422)
+    return msg_json(True, data=await pwait.places_list(datetime.now(eng.TZ), pwait.parse_days(days),
+                                                        doctor, kind, scope))

@@ -45,6 +45,7 @@ import test_demo  # noqa: E402
 import test_desk  # noqa: E402
 import test_dev  # noqa: E402
 import test_doctor_rights  # noqa: E402
+import test_waitlist  # noqa: E402
 import test_doctors  # noqa: E402
 import test_doctor_windows  # noqa: E402
 import test_day_actions  # noqa: E402
@@ -112,6 +113,7 @@ import test_cont_link  # noqa: E402
 import test_schedule_api  # noqa: E402
 import test_settings_api  # noqa: E402
 import test_notices  # noqa: E402
+import test_notices_api  # noqa: E402
 import test_plink  # noqa: E402
 import test_sms  # noqa: E402
 import test_sms_rule  # noqa: E402
@@ -264,6 +266,8 @@ SUITES = [
     ("Tauri: уведомление «лицензия кончается» — 7 и 1 день", test_notices.suite_license),
     ("Tauri: «мало SMS» по штукам — меню, экран и часы одним правилом", test_notices.suite_sms),
     ("Tauri: запуск вместе с Windows — галочка из реестра", test_notices.suite_autostart),
+    ("Колокольчик: реестр поводов и две двери", test_notices_api.suite_registry),
+    ("Колокольчик: три роли, «прочитано» у каждого, 7 дней, 204", test_notices_api.suite_roles),
     # Сервера нет, доли секунды: фикстуры лицензии держатся схемы (L1).
     ("Лицензия: формат файла и фикстуры", test_license_format.suite),
     ("Лицензия: подпись RSA через pow", test_license_verify.suite_math),
@@ -331,6 +335,14 @@ SUITES = [
     ("Права врача: правило schedule_scope", test_doctor_rights.suite_rule),
     ("Права врача: журнал только своих визитов", test_doctor_rights.suite_journal),
     ("Права врача: учётка без привязки к врачу", test_doctor_rights.suite_unlinked),
+    ("Vrea mai devreme: галочка, место, «Mută», «Mutări»", test_waitlist.suite_flow),
+    ("Vrea mai devreme: гонки, не влезает, другая запись, Control", test_waitlist.suite_races),
+    ("Vrea mai devreme: время места, вечер, хранение 90 дней", test_waitlist.suite_time),
+    ("Vrea mai devreme: выгрузка и стирание пациента", test_waitlist.suite_privacy),
+    ("Vrea mai devreme: таблицы и колонки переживают повтор старта", test_waitlist.suite_migrate),
+    ("Vrea mai devreme: права трёх ролей под PIN", test_waitlist.suite_rights),
+    ("Vrea mai devreme: повод колокольчика «освободилось место»", test_waitlist.suite_bell),
+    ("Vrea mai devreme: место в колокольчике по правам журнала", test_waitlist.suite_bell_place),
     ("Права врача: SMS закрыт, фиша вся, запись к себе", test_doctor_rights.suite_sms_and_card),
     ("PIN: битый auth.json", test_pin.suite_broken),
     ("PIN: не короче 6 при включённой сети", test_pin.suite_lan_pin),

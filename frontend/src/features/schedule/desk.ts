@@ -1,4 +1,5 @@
 import type { RecallRow } from '../recall/recall'
+import type { DeskEarlier } from './waitlist'
 
 /* «La recepție» (01.10): рабочие списки регистратуры — форма куска `desk`
    живого конверта панели (`bot/app/modules/schedule/desk.py`). Своего GET у
@@ -107,6 +108,8 @@ export interface Desk {
   /** Ответы пациентов ссылкой сегодня и на следующий рабочий день (Premium); `null` или нет поля —
    *  плашек нет (нет права, ссылки или галочки «Anunță pe ecran»). Врачу — только его визиты. */
   answers?: DeskAnswer[] | null
+  /** «Locuri eliberate» — места с желающими и переносы на них сегодня; нет поля — раздела нет. */
+  earlier?: DeskEarlier
 }
 
 export type CallResult = '' | 'ok' | 'noanswer'

@@ -24,6 +24,9 @@ import {
    со своим названием; число сегментов считает сервер. Каждое изменение
    сохраняется сразу — ответ приносит свежие данные и предпросмотры. */
 const T = {
+  placesTitle: 'Locuri eliberate',
+  placesHint: 'Cine a fost mutat pe un loc eliberat și ce s-a întâmplat cu fiecare loc — lista este a tuturor tarifelor.',
+  placesGo: 'Deschide lista',
   title: 'SMS pentru pacienți',
   sub: 'memento-uri despre vizita programată, trimise în numele clinicii',
   offline: 'Programul nu răspunde. Reîncercați.',
@@ -592,6 +595,9 @@ export function SmsSettingsScreen({ navigate = defaultNavigate }: Props) {
           ) : <p className="hint">{T.directorOnly}</p>}
         </>
       )}
+      {/* список мест — свой экран всех тарифов; здесь только дверь к нему */}
+      <h3>{T.placesTitle}</h3>
+      <p className="hint">{T.placesHint} <AppLink className="dk-lnk" href="/admin/locuri">{T.placesGo} ›</AppLink></p>
       {toast && <Toast tone={toast.tone} text={toast.text} onClose={closeToast} />}
     </section>
   )

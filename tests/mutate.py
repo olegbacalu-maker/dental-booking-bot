@@ -311,7 +311,7 @@ MUTATIONS = [
      ("  appt_id INTEGER NOT NULL,\n  event_id TEXT NOT NULL,",
       "  appt_id INTEGER NOT NULL REFERENCES appointments(id),\n  event_id TEXT NOT NULL,")),
     ("отправленное в календари врачей переживает запись пациента", "app/db/erasure.py",
-     ('"sms_links",\n                         "appointments")', '"sms_links", "gdoc_sent", "appointments")')),
+     ('"slot_invites", "appointments")', '"slot_invites", "gdoc_sent", "appointments")')),
     ("отправленное в календари врачей переживает запись пациента", "app/db/erasure.py",
      ('("stock_plan_marks", "plan_item_id", "plan_items"))',
       '("stock_plan_marks", "plan_item_id", "plan_items"),\n                           '
@@ -1089,6 +1089,38 @@ MUTATIONS = [
      ('_LINK_RE = re.compile(r"^https://', '_LINK_RE = re.compile(r"^(https://)?')),
     ("адрес ответа в SMS — со схемой https", "app/core/plink_loop.py",
      ('return f"https://{DEFAULT_HOST}/{SAMPLE_CODE}"', 'return f"{DEFAULT_HOST}/{SAMPLE_CODE}"')),
+    # Колокольчик: копия пошла к часам мимо закрытого списка.
+    ("у часов — только поводы из закрытого списка", "app/core/notices.py",
+     ('"copiile de rezervă", _backup_bell),', '"copiile de rezervă", _backup_bell, "_backup_bell"),')),
+    # повод у часов полез в базу
+    ("у часов — только поводы из закрытого списка", "app/core/notices.py",
+     ("    lo = sms_loop.low()\n", "    lo = sms_loop.low() or db.notice_reads('x')\n")),
+    # дверь часов собрана из событий
+    ("у часов — только поводы из закрытого списка", "app/core/notices.py",
+     ("for c in CAUSES if c.clock)", "for c in CAUSES + EVENTS if c.clock)")),
+    # «Vrea mai devreme»: перенос перестал освобождать место — желающие его не увидят.
+    ("место освобождают только отмена и перенос", "app/modules/schedule/routes.py",
+     ('        await _freed(cur, "chain" if chain else "move", chain)\n', '        pass\n')),
+    # Третья дверь мимо двух швов — место от «не пришёл».
+    ("место освобождают только отмена и перенос", "app/modules/schedule/routes.py",
+     "\nasync def _noshow_freed(cur):\n    await _freed(cur, 'noshow')\n"),
+    ("место освобождают только отмена и перенос", "app/modules/schedule/desk.py",
+     "\nasync def _wl(cur):\n    from ...core import waitlist\n    await waitlist.freed('d', '', None, 30, None, 'x')\n"),
+    # Перенос по месту прямой правкой журнала — мимо проверок `_move_appt`.
+    ("перенос по месту — только общим швом _move_appt", "app/modules/schedule/waitlist.py",
+     "\nasync def _shift(aid, when):\n    await db.move_appointment(aid, '', '', when)\n"),
+    # Второй перенос — в обход `move`.
+    ("перенос по месту — только общим швом _move_appt", "app/modules/schedule/waitlist.py",
+     "\nasync def _auto(aid):\n    from . import routes\n    await routes._move_appt(aid, '', '', '')\n"),
+    # «Всё, кроме отменённых» — «nu a venit» и «finalizată» стали бы желающими.
+    ("кандидат на место — статус перечислением", "app/db/waitlist.py",
+     ("WHERE a.doctor_id = ? AND a.status = 'confirmed' AND", "WHERE a.doctor_id = ? AND a.status <> 'cancelled' AND")),
+    # Приглашения ушли из стирания — перенос стёртого пациента пережил бы его.
+    ("таблица пациента без внешнего ключа — в стирании и выгрузке", "app/db/erasure.py",
+     ('"slot_invites", "appointments")', '"appointments")')),
+    # … и из выгрузки по 195-му.
+    ("таблица пациента без внешнего ключа — в стирании и выгрузке", "app/modules/patients/export.py",
+     ('        "locuri_eliberate": await db.waitlist_patient_rows(pid),\n', '')),
 ]
 
 # Правки ЗАКОННЫЕ: нарушения в них нет, и правило обязано остаться

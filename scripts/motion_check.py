@@ -121,6 +121,14 @@
   wa-noaddr клиника без адреса: жёлтая строка «без адреса» стоит с первого кадра окна (слово едет в
           карточке визита, `visits.call_fields` › `wa_warn`), окно одной высоты и на одном месте от
           открытия до прихода текста и ещё секунду; щелчок по чипу — высота и места чипов те же;
+  wl-tick «Vrea mai devreme» в трёх окнах: окно записи шапки и окно часа — третья галочка в ряду, высота и
+          место окна одни до и после галочки и «fără telefon»; окно визита — «Bifează» ↔ «Da» и тик канала
+          с новой отметкой, высота окна одна;
+  wl-section раздел «Locuri eliberate» под мини-календарём: заголовок одной высоты при 0, 1 и 3 местах,
+          раскрытие — вниз (верх раздела и календаря на месте), раскрытый раздел одной высоты, и место,
+          пришедшее каналом, не сдвигает повестку под ним;
+  wl-muta «Mută» → «Confirmă: …» → перенос и отказ: строка человека одной высоты, раздел на месте;
+  wl-screen экран «Locuri eliberate» — переход ссылкой раздела: таблица встаёт с первого кадра, без сдвигов;
   notices-row «Setări › Stare sistem», строка «Notificări Windows» (сервер с токеном оболочки, состояние и
           исход — дверью оболочки `POST /shell/notices/state`, как их шлёт окно программы):
           «Trimite o notificare de test» → «Se așteaptă răspunsul Windows…» → исход (баннер, затем
@@ -128,6 +136,15 @@
           на 1366 и в самом узком окне программы 960 (`shell/src/main.rs` › `min_inner_size`), где
           длинный исход переносится. Состояние строки ставится ДО нажатия и в круге не меняется:
           смена состояния законно меняет строку, меряется только ответ.
+  bell    колокольчик в шапке (свой засев: 12 визитов `Clopotelescu N` в ближайший рабочий
+          день клиники, версия — подставным адресом проверки, ответы «Nu pot veni» — строками `appt_calls`
+          каналом `sms`, у каждого стиля свои; сетку сегодня и час запуска засев не трогает):
+          число 3, «9+» и после «Marchează toate» — «Programare nouă», колокольчик, человек и поиск
+          на тех же пикселях; панель в верхнем слое, экран под ней (`.content`, прокрутка, высота
+          документа) тот же; новая строка при открытом списке — строка под курсором на месте, полоса
+          «N notificare nouă», высота панели та же; «прочитано» не меняет высоту ни одной строки;
+          опрос без изменений — 204 и ни одного изменившегося узла панели; Esc закрывает; на листе
+          ни кнопки, ни панели; без движения — панель стоит без перехода. Clar и Sticlă.
   picker  поле поиска услуги (ServicePicker) в форме плана фиши, в «Editează procedura»,
           в «Adaugă în plan · dintele 36» с одонтограммы и в строке шаблона плана:
           щелчок, ↓, набор (список меняет высоту), Esc, набор и Enter — поле и окно не
@@ -226,6 +243,10 @@
             кадре окна строки нет;
   notices-row · у ответа проверки снято место под две строки (`.dp-notice-test{min-height:0}`) → в окне
             960 исход «fără banner» переносится, строки ниже съезжают.
+  bell    · число в ряду и кнопка по содержимому → «Programare nouă» сдвигается при 3, «9+» и 0;
+          · панель не в верхнем слое (`showPopover` снят) → `:popover-open` ложь;
+          · полоса новой строки в потоке списка → строка под курсором едет вниз;
+          · непрочитанная строка выше прочитанной (`padding`) → «Marchează toate» меняет высоту строк.
   picker  · у подсказки прайса в окне с зуба нет места → окно растёт при выборе;
           · список услуг в потоке окна → окно растёт с открытием списка;
           · список не в верхнем слое (движок без `showPopover`) → в окне Sticlă он
@@ -262,7 +283,8 @@ PORT = 9348
 SIZE = (1366, 768)
 LIVE_S = 12            # период опроса живого канала (services/live.ts › LIVE_MS)
 SCENARIOS = ("idle", "dialog", "status", "menu", "toast", "reduce", "leave", "close", "move", "stats", "print", "plan",
-             "tile", "event", "agenda", "focus", "tarife", "picker", "pimport", "patient", "answer", "nextvisit", "nextvisit-busy", "wa", "wa-noaddr", "notices-row")
+             "tile", "event", "agenda", "focus", "tarife", "picker", "pimport", "patient", "answer", "nextvisit", "nextvisit-busy", "wa", "wa-noaddr", "notices-row", "bell",
+             "wl-tick", "wl-section", "wl-muta", "wl-screen")
 STYLE_SCENARIOS = ("dialog", "status", "menu", "toast", "close", "reduce")
 
 # Замеры в странице: кадры, изменения узлов, сеть, сдвиги раскладки, запуски
@@ -376,6 +398,14 @@ NOADDR_OWN = ("Faradresescu Mesaj", "069775601")
 SHELL_TOKEN = "motioncheck" + "0" * 24
 SHELL_HDR = {"X-DentPilot-Shell": SHELL_TOKEN}
 NROW = "Array.from(document.querySelectorAll('table.set th')).find((x) => x.textContent.trim() === 'Notificări Windows')"
+# сценарий bell: версия — подставной адрес проверки (`update._check`), ответы — строками базы
+BELL_UPD = {"DENTART_FAKE_UPDATE_URL": "http://127.0.0.1:9/DentPilot-Setup-9.9.9.zip"}
+BELL_RECTS = ("(() => { const q = (s) => { const e = document.querySelector(s); if (!e) return null;"
+              " const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); };"
+              " return JSON.stringify([q('.top .newbtn'), q('.top .dp-bell'), q('.top .who'), q('.top form.searchf')]); })()")
+BELL_N = "(() => { const n = document.querySelector('.top .dp-bell .dp-bell-n'); return n ? n.textContent : ''; })()"
+BELL_POLL = "window.dispatchEvent(new Event('focus')); 1"
+BELL_NAMES = tuple(f"Clopotelescu {n}" for n in range(1, 13))
 # Шаблоны засева: с зубом и без, короткий и длиннее окна — высота окна от них не зависит.
 PLAN_TPLS = [
     {"name": "Proba canal", "note": "pentru molari", "rows": [
@@ -466,6 +496,9 @@ class Run:
         self.price_dir: pathlib.Path | None = None     # куда класть файл импорта (сценарий tarife)
         self.round = 0          # проход сценария tarife: имена файла и категории свои у каждого стиля
         self.data_dir: pathlib.Path | None = None      # папка данных сервера (сценарий answer пишет ответ в базу)
+        self.bell_ids: list[int] = []                   # свои визиты сценария bell (`bell_seed`)
+        self.clinic: pathlib.Path | None = None         # clinic.json сервера (часы клиники)
+        self.wl: dict = {}      # засев «Vrea mai devreme» (seed_wait)
 
     def ok(self, cond: bool, text: str) -> None:
         self.n += 1
@@ -2257,6 +2290,366 @@ class Run:
             if was != "sticla":
                 self.client.post_json("/api/settings/theme", {"style": was, **theme})
 
+    def bell_answer(self, ids: list[int], back_s: int) -> None:
+        """Пациенты ответили «Nu pot veni» ссылкой — строки `appt_calls`, как их пишет `schedule/plink.apply`.
+        Своё время у каждого вызова: id строки колокольчика несёт его, и строка снова непрочитана."""
+        if self.data_dir is None:
+            raise SystemExit("стенд: папка данных сервера не известна — сценарий bell не прогнан")
+        con = sqlite3.connect(self.data_dir / "dental.db")
+        at = datetime.now(timezone.utc).replace(microsecond=0)
+        for i, aid in enumerate(ids):
+            when = (at - timedelta(seconds=back_s + 60 * i)).isoformat(timespec="seconds")
+            con.execute("INSERT INTO appt_calls(appointment_id, result, actor, at, via) VALUES(?, 'cant', 'pacient', ?, 'sms')"
+                        " ON CONFLICT(appointment_id) DO UPDATE SET result = 'cant', at = excluded.at, via = 'sms'", (aid, when))
+        con.commit()
+        con.close()
+
+    def bell_seed(self) -> list[int]:
+        """Свои визиты сценария (`BELL_NAMES`) — в первый рабочий день клиники после сегодняшнего: сетку дня,
+        которую меряют соседние сценарии, засев не трогает, и час запуска ему не важен. Ответы пациентов
+        колокольчик берёт по визиту, где бы он ни стоял. Один раз на сервер."""
+        if self.bell_ids:
+            return self.bell_ids
+        week = json.loads(self.clinic.read_text(encoding="utf-8"))["hours"] if self.clinic else {}
+        keys = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+        today = datetime.now(TZ).date()
+        day, hours = None, None
+        for k in range(1, 15):
+            d = today + timedelta(days=k)
+            hours = week.get(keys[d.weekday()])
+            if hours and hours[1] - hours[0] >= 4:
+                day = d
+                break
+        if day is None:
+            raise SystemExit("стенд: за две недели нет рабочего дня в четыре часа — сценарий bell не прогнан")
+        for n, name in enumerate(BELL_NAMES):
+            dk, h = ("d2", "d3", "d4")[n % 3], hours[0] + n // 3
+            r = self.client.post_json("/api/schedule/appointments", {
+                "date": day.isoformat(), "time": f"{h:02d}:00", "doctor": dk, "service": "consult",
+                "name": name, "phone": f"0697753{n + 10:02d}"})
+            if r.status != 200:
+                raise SystemExit(f"засев bell не удался ({day} {h:02d}:00 {dk}): {r.status} {r.body[:120]}")
+        rows = json.loads(self.client.get(f"/api/schedule/day?date={day.isoformat()}").body)["data"]["list"]
+        by = {r["name"]: int(r["id"]) for r in rows if not r["is_note"]}
+        self.bell_ids = [by[n] for n in BELL_NAMES if n in by]
+        if len(self.bell_ids) != len(BELL_NAMES):
+            raise SystemExit(f"стенд: своих визитов bell {len(self.bell_ids)} из {len(BELL_NAMES)} — сценарий не прогнан")
+        return self.bell_ids
+
+    def bell_wait(self, cond: str, what: str, tries: int = 30) -> None:
+        for _ in range(tries):
+            self.js(BELL_POLL)
+            self.cdp.drain(0.3)
+            if self.js(cond):
+                return
+        raise SystemExit(f"стенд: {what} — сценарий bell не прогнан")
+
+    def bell(self) -> None:
+        """Колокольчик: число без сдвига соседей, панель поверх, новая строка не толкает строку под
+        курсором, «прочитано» не меняет высоту строки, опрос 204 тих, печать и без движения."""
+        if self.data_dir is None:
+            raise SystemExit("стенд: папка данных сервера не известна — сценарий bell не прогнан")
+        ids = self.bell_seed()
+        self.client.post_json("/api/settings/system/check", {})
+        pop = "document.querySelector('.dp-bell-pop')"
+        rows = ("() => { const l = document.querySelector('.dp-bell-pop'); if (!l) return null;"
+                " const lis = Array.from(l.querySelectorAll('.dp-bell-row'));"
+                " return [l.offsetHeight, JSON.stringify(lis.map((x) => [x.dataset.id,"
+                " Math.round(x.getBoundingClientRect().height * 10) / 10])),"
+                " lis[1] ? Math.round(lis[1].getBoundingClientRect().top) : null,"
+                " !!l.querySelector('.dp-bell-more'), l.matches(':popover-open')]; }")
+        screen = ("() => { const c = document.querySelector('.content').getBoundingClientRect();"
+                  " return JSON.stringify([Math.round(c.left), Math.round(c.top), Math.round(c.width), Math.round(c.height),"
+                  " Math.round(document.scrollingElement.scrollTop), document.scrollingElement.scrollHeight]); }")
+        was = self.js("document.documentElement.dataset.style") or "clar"
+        theme = {"primary": "#0E9F8A", "custom": "", "menu": "soft"}
+        try:
+            for k, style in enumerate(dict.fromkeys((was, "sticla"))):
+                if style != was:
+                    r = self.client.post_json("/api/settings/theme", {"style": style, **theme})
+                    self.ok(r.msg == "ok_theme", f"колокольчик: стиль {style} включён ({r.msg})")
+                back = 3600 * (k + 1)
+                self.bell_answer(ids[:3], back)
+                self.home()
+                self.bell_wait(f"{BELL_N} !== ''", "число на колокольчике не встало")
+                few = (self.js(BELL_N), self.js(BELL_RECTS))
+                self.bell_answer(ids[3:], back + 600)
+                self.bell_wait(f"{BELL_N} === '9+'", "число не выросло до «9+»")
+                many = (self.js(BELL_N), self.js(BELL_RECTS))
+                self.ok(few[1] == many[1], f"колокольчик · {style}: число {few[0]} → {many[0]} — «Programare nouă»,"
+                        f" колокольчик, человек и поиск на месте ({few[1]} / {many[1]})")
+                before = self.js(f"({screen})()")
+                d = self.tap("document.querySelector('.top .dp-bell')", 0.8, rows, scroll=False)
+                seen = [x for x in d["samples"] if x]
+                after = self.js(f"({screen})()")
+                self.ok(bool(seen) and seen[-1][4], f"колокольчик · {style}: панель в верхнем слое ({seen[-1][4] if seen else None})")
+                self.ok(before == after, f"колокольчик · {style}: экран под панелью не сдвинулся ({before} / {after})")
+                inside = self.js(f"(() => {{ const r = {pop}.getBoundingClientRect(); return r.top > 40 && r.right <= innerWidth"
+                                 " && r.bottom <= innerHeight + 1 && r.left >= 0; })()")
+                self.ok(inside, f"колокольчик · {style}: панель целиком в окне, под колокольчиком")
+                # новая строка при открытом списке: курсор над второй строкой, строка на месте
+                x, y = self.page.center("document.querySelectorAll('.dp-bell-row')[1]")
+                self.move_to(x, y)
+                time.sleep(0.3)
+                base = json.loads(self.js(f"JSON.stringify(({rows})())"))
+                self.js(f"__mc.sample = {rows}; __mc.reset(); 1")
+                self.bell_answer(ids[:1], 30 + k)
+                for _ in range(20):
+                    self.js(BELL_POLL)
+                    self.cdp.drain(0.3)
+                    if self.js(f"!!{pop}.querySelector('.dp-bell-more')"):
+                        break
+                self.cdp.drain(0.5)
+                got = [x for x in self.take()["samples"] if x]
+                self.ok(bool(got) and got[-1][3], f"колокольчик · {style}: пришла новая строка — полоса «notificare nouă»")
+                self.ok(bool(got) and {(g[0], g[2]) for g in got} == {(base[0], base[2])},
+                        f"колокольчик · {style}: строка под курсором и высота панели на месте"
+                        f" ({sorted({(g[0], g[2]) for g in got})[:3]} / {(base[0], base[2])})")
+                # «прочитано» — высота каждой строки та же
+                heights = dict(json.loads(base[1]))
+                d = self.tap(f"{pop}.querySelector('.dp-bell-all')", 1.2, rows, scroll=False)
+                done = [x for x in d["samples"] if x]
+                after_h = dict(json.loads(done[-1][1])) if done else {}
+                # строка повторно ответившего визита сменила id (новый ответ) — сравниваются общие
+                same = {i: (heights[i], after_h[i]) for i in heights if i in after_h and abs(after_h[i] - heights[i]) > 0.05}
+                self.ok(bool(done) and len(set(heights) & set(after_h)) >= 3 and not same,
+                        f"колокольчик · {style}: «Marchează toate» — высота строк та же (общих {len(set(heights) & set(after_h))}, иначе: {same})")
+                self.ok(self.js(BELL_N) == "" and self.js(BELL_RECTS) == few[1],
+                        f"колокольчик · {style}: после «прочитано» числа нет, соседи на месте ({self.js(BELL_RECTS)})")
+                # опрос без изменений — 204, узлы панели не меняются
+                self.js("__mc.sample = null; __mc.reset(); 1")
+                self.js(BELL_POLL)
+                self.cdp.drain(1.5)
+                q = self.take()
+                st = [r["status"] for r in q["res"] if "/api/notices" in r["name"]]
+                noise = [m for m in q["muts"] if "dp-bell" in m]
+                self.ok(bool(st) and all(x == 204 for x in st) and not noise,
+                        f"колокольчик · {style}: опрос без изменений — {st}, узлов панели изменилось {len(noise)}")
+                self.esc()
+                time.sleep(0.4)
+                self.ok(not self.js(f"{pop}.matches(':popover-open')"), f"колокольчик · {style}: Esc закрыл панель")
+                # лист: ни кнопки, ни панели
+                self.tap("document.querySelector('.top .dp-bell')", 0.5, scroll=False)
+                self.cdp.cmd("Emulation.setEmulatedMedia", media="print")
+                shown = self.js(f"[getComputedStyle(document.querySelector('.top .dp-bell')).display,"
+                                f" getComputedStyle({pop}).display].join(',')")
+                self.cdp.cmd("Emulation.setEmulatedMedia", media="")
+                self.ok(shown == "none,none", f"колокольчик · {style}: на листе ни кнопки, ни панели ({shown})")
+                self.esc()
+                time.sleep(0.4)
+                # без движения: панель встаёт без перехода
+                self.cdp.cmd("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
+                try:
+                    d = self.tap("document.querySelector('.top .dp-bell')", 0.5, scroll=False)
+                    moving = [r for r in d["runs"] if "dp-bell-pop" in r["target"]]
+                    self.ok(not moving, f"колокольчик · {style}: без движения панель без перехода ({moving[:2]})")
+                    self.esc()
+                    time.sleep(0.3)
+                finally:
+                    self.cdp.cmd("Emulation.setEmulatedMedia", features=[])
+        finally:
+            if was != "sticla":
+                self.client.post_json("/api/settings/theme", {"style": was, **theme})
+    # ---------- «Vrea mai devreme» ----------
+
+    WL_DLG = ("() => { const d = document.querySelector('dialog[open]'); return d ? [d.offsetTop, d.offsetHeight] : null; }")
+
+    def wl_free(self, k: int) -> list[int]:
+        """`k` своих визитов, которые сценарий отменит, чтобы освободить место: засев общий на все стили
+        одного сервера, и отменённое в первом стиле во втором уже не освобождается."""
+        out = []
+        while len(out) < k:
+            n = self.wl["n"] = self.wl["n"] + 1
+            if n > 64:
+                raise SystemExit("стенд: в днях мест не нашлось свободного часа — сценарий не прогнан")
+            name = f"Elibereaza Loc {n}"
+            day = wl_day(WL_DAYS[(n // 8) % len(WL_DAYS)])
+            # час, занятый засевом соседнего сценария, пропускается: засев общий на сервер
+            r = self.client.post_json("/api/schedule/appointments", {
+                "date": day, "time": f"{8 + n % 8:02d}:30", "doctor": "d2", "service": "consult",
+                "name": name, "phone": f"0697782{n:02d}", "duration": "30"})
+            if r.status == 200:
+                rows = json.loads(self.client.get(f"/api/schedule/day?date={day}").body)["data"]["list"]
+                out.append(next(int(x["id"]) for x in rows if x.get("name") == name))
+        return out
+
+    def wl_clear(self) -> None:
+        """Открытые места прежних сценариев и стилей — закрыть крестиком: сценарий начинает с нуля мест."""
+        rows = json.loads(self.client.get("/api/schedule/places?days=90&kind=open").body)["data"]["rows"]
+        for r in rows:
+            self.client.post_json(f"/api/schedule/places/{r['id']}/drop", {})
+
+    def wl_into_view(self) -> None:
+        """Раздел мест — в окне: над экраном может стоять баннер (условия Premium в полном прогоне), и
+        раздел уходит ниже 768; щелчок мимо окна ничего не нажал бы."""
+        self.js("(() => { const s = document.querySelector('.dp-places'); if (s) window.scrollTo(0,"
+                " Math.max(0, s.getBoundingClientRect().top + window.scrollY - 90)); return 1; })()")
+        time.sleep(0.4)
+
+    def wl_go(self, path: str) -> None:
+        self.page.go(path)
+        time.sleep(1.2)
+
+    def wl_tick(self) -> None:
+        """Галочка «vrea mai devreme»: окна записи (шапка и час) — высота и место одни до и после щелчка
+        галочки и «fără telefon»; окно визита — «Bifează» ↔ «Da» и тик канала, высота одна."""
+        label = ("Array.from(document.querySelectorAll('dialog[open] label.nophone'))"
+                 ".find((l) => l.textContent.includes('{t}')).querySelector('input')")
+        for what, opener in (("окно записи", "document.querySelector('a.newbtn')"),
+                             ("окно часа", "document.querySelector('.gcol[data-dk=\"d2\"] .gcell[data-free=\"all\"]:not([disabled])')")):
+            if what == "окно часа":
+                self.wl_go(f"/admin?date={wl_day(9)}")
+            d = self.tap(opener, 1.0, self.WL_DLG)
+            base = next((s for s in reversed(d["samples"]) if s), None)
+            if base is None:
+                self.ok(False, f"«Vrea mai devreme»: {what} не открылось")
+                continue
+            seen = []
+            for t in ("vrea mai devreme", "fără telefon", "fără telefon", "vrea mai devreme"):
+                d = self.tap(label.format(t=t), 0.5, self.WL_DLG, scroll=False)
+                seen += [tuple(s) for s in d["samples"] if s]
+            self.ok(bool(seen) and set(seen) == {tuple(base)},
+                    f"«Vrea mai devreme»: {what} — галочка и «fără telefon» не меняют высоту и место окна"
+                    f" ({sorted(set(seen) | {tuple(base)})[:3]})")
+            self.js(label.format(t="fără telefon") + ".click()")
+            self.ok(bool(self.js(label.format(t="vrea mai devreme") + ".disabled")),
+                    f"«Vrea mai devreme»: {what} — при «fără telefon» галочка выключена")
+            self.esc()
+            time.sleep(0.6)
+        self.wl_go(f"/admin?date={wl_day(7)}")
+        d = self.tap(TILE.format(id=self.wl["card"]), 1.2, self.WL_DLG)
+        base = next((s for s in reversed(d["samples"]) if s), None)
+        btn = "document.querySelector('dialog[open] .dp-card-early .dp-card-seg-b')"
+        seen = []
+        for _ in range(2):
+            d = self.tap(btn, 1.5, self.WL_DLG, scroll=False)
+            seen += [tuple(s) for s in d["samples"] if s]
+        self.js(f"__mc.sample = {self.WL_DLG}; __mc.reset(); 1")
+        self.cdp.drain(LIVE_S + 1.5)
+        seen += [tuple(s) for s in self.take()["samples"] if s]
+        self.ok(base is not None and bool(seen) and set(seen) == {tuple(base)},
+                "«Vrea mai devreme»: окно визита — «Bifează» ↔ «Da» и тик канала, высота и место окна одни"
+                f" ({sorted(set(seen) | ({tuple(base)} if base else set()))[:3]})")
+        self.esc()
+        time.sleep(0.6)
+
+    SEC = ("() => { const s = document.querySelector('.dp-places'); if (!s) return null;"
+           " const h = s.querySelector('summary'); const cal = s.previousElementSibling;"
+           " const ag = s.nextElementSibling;"
+           " return [Math.round(s.getBoundingClientRect().top), Math.round(h.getBoundingClientRect().height),"
+           " s.offsetHeight, cal ? Math.round(cal.getBoundingClientRect().top) : -1,"
+           " ag ? Math.round(ag.getBoundingClientRect().top) : -1]; }")
+
+    def wl_section(self) -> None:
+        """Раздел под мини-календарём: заголовок одной высоты при 0, 1 и 3 местах; раскрытие вниз; раскрытый
+        раздел одной высоты; место, пришедшее каналом, не сдвигает повестку под ним."""
+        self.js("localStorage.setItem('dp_fold:places', '0'); 1")
+        self.wl_clear()
+        frees = self.wl_free(4)
+        # 0 мест (желающие есть), потом 1, потом 3: отменяются визиты засева
+        got = []
+        for k, upto in enumerate((0, 1, 3)):
+            for aid in frees[(0, 0, 1)[k]:upto]:
+                wl_cancel(self.client, aid)
+            self.home()
+            got.append(self.js(f"({self.SEC})()"))
+        cnts = self.js("document.querySelector('.dp-places .dk-cnt').textContent")
+        self.ok(all(got) and len({g[1] for g in got}) == 1 and len({g[0] for g in got}) == 1,
+                f"раздел мест: заголовок одной высоты и на месте при 0, 1 и 3 местах ({[g and g[:2] for g in got]}, «{cnts}»)")
+        before = got[-1]
+        d = self.tap("document.querySelector('.dp-places summary')", 0.8, self.SEC, scroll=False)
+        seen = [s for s in d["samples"] if s]
+        self.ok(bool(seen) and before is not None and {(s[0], s[3]) for s in seen} == {(before[0], before[3])},
+                f"раздел мест: раскрытие вниз — верх раздела и календаря на месте ({sorted({(s[0], s[3]) for s in seen})[:3]})")
+        opened = seen[-1] if seen else None
+        # место приходит каналом (отмена со «второго ПК») — раскрытый раздел и повестка под ним на месте
+        self.js(f"__mc.sample = {self.SEC}; __mc.reset(); 1")
+        wl_cancel(self.client, frees[3])
+        self.cdp.drain(LIVE_S + 1.5)
+        d = self.take()
+        seen = [s for s in d["samples"] if s]
+        live = [r["status"] for r in d["res"] if "/schedule/live" in r["name"]]
+        self.ok(200 in live and opened is not None and {(s[2], s[4]) for s in seen} == {(opened[2], opened[4])},
+                f"раздел мест: место пришло каналом ({live}) — высота раздела и верх повестки те же"
+                f" ({sorted({(s[2], s[4]) for s in seen})[:3]})")
+        self.js("localStorage.setItem('dp_fold:places', '0'); 1")
+
+    ROW = ("() => { const r = document.querySelector('.dp-pl-p'); const s = document.querySelector('.dp-places');"
+           " return r && s ? [r.offsetHeight, Math.round(s.getBoundingClientRect().top), s.offsetHeight,"
+           " r.querySelector('.dp-pl-move').textContent.trim()] : null; }")
+
+    def wl_muta(self) -> None:
+        """«Mută» → «Confirmă: …» → перенос; и отказ, когда место заняли между нажатиями: строка человека одной
+        высоты, раздел на месте и одной высоты."""
+        self.js("localStorage.setItem('dp_fold:places', '1'); 1")
+        self.wl_clear()
+        for aid in self.wl_free(2):
+            wl_cancel(self.client, aid)
+        self.home()
+        self.wl_into_view()
+        base = self.js(f"({self.ROW})()")
+        btn = "document.querySelector('.dp-pl-p .dp-pl-move')"
+        hit = self.js(f"(() => {{ const b = {btn}; if (!b) return 'нет кнопки'; const r = b.getBoundingClientRect();"
+                      " const n = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);"
+                      " return (b.disabled ? 'выключена; ' : '') + (n ? n.tagName + '.' + n.className : 'вне окна')"
+                      " + ' @' + Math.round(r.top); })()")
+        d = self.tap(btn, 1.0, self.ROW, scroll=False)
+        seen = [s for s in d["samples"] if s]
+        said = {s[3] for s in seen}
+        self.ok(any(w.startswith("Confirmă") for w in said) and base is not None
+                and {(s[0], s[1], s[2]) for s in seen} == {(base[0], base[1], base[2])},
+                f"«Mută»: первое нажатие — «Confirmă: …», строка и раздел на месте ({sorted(said)}; под точкой — {hit})")
+        d = self.tap(btn, 2.0, self.ROW, scroll=False)
+        seen = [s for s in d["samples"] if s]
+        posts = [r["status"] for r in d["res"] if "/places/" in r["name"]]
+        self.ok(posts == [200] and bool(seen) and {(s[1], s[2]) for s in seen} == {(base[1], base[2])},
+                f"«Mută»: перенос — ответ {posts}, раздел на месте и одной высоты")
+        # отказ: проба прошла, место заняли «со второго ПК» — слово сервера на месте «acum»
+        self.home()
+        self.wl_into_view()
+        base = self.js(f"({self.ROW})()")
+        d = self.tap(btn, 1.0, self.ROW, scroll=False)
+        place = self.js("document.querySelector('.dp-pl').dataset.place")
+        day = self.js("(() => { const t = document.querySelector('.dp-pl .dp-pl-t b').textContent;"
+                      " return t; })()")
+        body = json.loads(self.client.get("/api/schedule/places?days=90").body)["data"]["rows"]
+        row = next((r for r in body if str(r["id"]) == str(place)), None)
+        if row:
+            self.client.post_json("/api/schedule/appointments", {
+                "date": row["date"], "time": row["when"].split(", ")[-1], "doctor": row["doctor_id"],
+                "service": "consult", "name": "Ocupat De Mana", "phone": "069778401", "duration": "30"})
+        d = self.tap(btn, 1.5, self.ROW, scroll=False)
+        seen = [s for s in d["samples"] if s]
+        no = self.js("(() => { const n = document.querySelector('.dp-pl-p .dp-pl-no'); return n ? n.textContent.trim() : ''; })()")
+        self.ok(bool(no) and base is not None and bool(seen) and {s[0] for s in seen} == {base[0]}
+                and {(s[1], s[2]) for s in seen} == {(base[1], base[2])},
+                f"«Mută»: отказ «{no}» ({day}) — на месте строки «acum», высота строки и раздел те же")
+        self.js("localStorage.setItem('dp_fold:places', '0'); 1")
+
+    def wl_screen(self) -> None:
+        """Экран «Locuri eliberate» ссылкой из раздела: таблица на месте с первого кадра, без сдвигов."""
+        self.js("localStorage.setItem('dp_fold:places', '1'); 1")
+        self.wl_clear()
+        wl_cancel(self.client, self.wl_free(1)[0])
+        self.home()
+        # ссылка «lista ›» — внизу прокручиваемого списка раздела: довести её до глаз до замера
+        self.js("document.querySelector('.dp-pl-foot a').scrollIntoView({block: 'center'}); 1")
+        time.sleep(0.4)
+        smp = ("() => { const t = document.querySelector('.dp-places-scr table, .dp-places-scr .dp-pl-none');"
+               " return t ? Math.round(t.getBoundingClientRect().top) : null; }")
+        self.js("window.__wlShift = []; new PerformanceObserver((l) => { for (const e of l.getEntries())"
+                " for (const x of e.sources || []) { const n = x.node; window.__wlShift.push(n && n.nodeType === 1 ?"
+                " [n.tagName + '.' + n.className, !!n.closest('.dp-places-scr')] : ['#text', !!(n && n.parentElement"
+                " && n.parentElement.closest('.dp-places-scr'))]); } }).observe({ type: 'layout-shift', buffered: false }); 1")
+        d = self.tap("document.querySelector('.dp-pl-foot a')", 1.5, smp, scroll=False)
+        tops = [s for s in d["samples"] if s is not None]
+        moved = self.js("JSON.stringify(window.__wlShift || [])")
+        mine = [m for m in json.loads(moved or "[]") if m[1]]
+        self.ok(bool(tops) and len(set(tops)) == 1 and not mine,
+                f"экран мест: таблица с первого кадра на месте ({sorted(set(tops))}), сдвигов узлов экрана {len(mine)}"
+                f" (всех сдвигов {len(d['shifts'])}: {moved[:160]})")
+        self.js("localStorage.setItem('dp_fold:places', '0'); 1")
+
     def scenario(self, name: str, polls: int) -> None:
         print(f"[{self.label}] {name}")
         self.home()
@@ -2301,6 +2694,38 @@ def seed(c: Client, clinic: pathlib.Path, hours: int = 3) -> None:
                 "name": f"Proba Miscare {n}", "phone": f"06977{n:04d}"})
             if r.status != 200:
                 raise SystemExit(f"засев не удался ({h0 + dh:02d}:00 {dk}): {r.status} {r.body[:120]}")
+
+
+WL_DAYS = (3, 4, 5, 6)      # дни мест «Vrea mai devreme» от сегодня; желающие — позже, с 8-го
+
+
+def wl_day(n: int) -> str:
+    return (datetime.now(TZ).date() + timedelta(days=n)).isoformat()
+
+
+def wl_book(c: Client, day: str, time_: str, name: str, phone: str, doctor: str = "d2", **kw) -> int:
+    r = c.post_json("/api/schedule/appointments", {"date": day, "time": time_, "doctor": doctor,
+                                                   "service": "consult", "name": name, "phone": phone,
+                                                   "duration": "30", **kw})
+    if r.status != 200:
+        raise SystemExit(f"засев «Vrea mai devreme» не удался ({name}): {r.status} {r.body[:120]}")
+    rows = json.loads(c.get(f"/api/schedule/day?date={day}").body)["data"]["list"]
+    return next(int(x["id"]) for x in rows if x.get("name") == name)
+
+
+def wl_cancel(c: Client, aid: int) -> None:
+    c.post_json(f"/api/schedule/appointments/{aid}/status?screen=panel", {"to": "cancelled"})
+
+
+def seed_wait(c: Client) -> dict:
+    """Желающие у d2 и визиты, которые сценарии отменяют, чтобы освободить место. Своё у каждого сценария:
+    мест сначала нет — сценарий освобождает их сам."""
+    out: dict = {"want": []}
+    for i, name in enumerate(("Doritorescu Ana", "Doritorescu Ion", "Doritorescu Vlad")):
+        out["want"].append(wl_book(c, wl_day(8 + i), "10:00", name, f"06977810{i}", earlier=True))
+    out["card"] = wl_book(c, wl_day(7), "11:00", "Fereastra Vizita", "069778300")
+    out["n"] = 0
+    return out
 
 
 def seed_link(s1: Server) -> None:
@@ -2506,6 +2931,23 @@ PAIRS = [
     ("wa-noaddr", "строки «без адреса» нет в карточке визита", {"patch": (
         "app/core/visits.py", 'out["wa_warn"] = msg_text("wa_no_address")', 'pass')}),
     ("notices-row", "у ответа проверки нет места под две строки", {"css": ".dp-notice-test{min-height:0 !important}"}),
+    ("bell", "число на колокольчике в ряду, кнопка по содержимому", {"css": ".dp-bell{width:auto !important;padding:0 8px !important}"
+                                                                       ".dp-bell-n{position:static !important}"}),
+    ("bell", "панель колокольчика не в верхнем слое", {"js": "delete HTMLElement.prototype.showPopover;"}),
+    ("bell", "полоса новой строки в потоке списка", {"css": ".dp-bell-more{position:static !important;transform:none !important}"}),
+    ("bell", "непрочитанная строка выше прочитанной", {"css": ".dp-bell-row.new{padding-bottom:19px !important}"}),
+    ("wl-tick", "подстрочник галочки окна визита есть только у стоящей",
+     {"css": ".dp-react-root .dp-card-early:has(.dp-card-seg-b:not(.on)) .dp-card-early-s{display:none !important}"}),
+    ("wl-tick", "ряд галочек окна записи ломается от галочки",
+     {"css": ".dp-addrow:has(input:checked){flex-direction:column !important}"}),
+    ("wl-section", "раскрытый раздел мест растёт со списком",
+     {"css": ".dp-places .dp-pl-list{height:auto !important;max-height:none !important}"}),
+    ("wl-section", "счётчик пустого раздела выше прочих",
+     {"css": ".dp-places .dk-cnt.muted{padding:16px 10px !important}"}),
+    ("wl-muta", "у строки «Confirmă» нет третьей строки",
+     {"css": ".dp-pl-p:has(.dp-pl-cancel) .dk-b > small:last-child{display:none !important}"}),
+    ("wl-screen", "таблица экрана мест въезжает",
+     {"css": "@keyframes mc-in{from{margin-top:60px}}.dp-places-scr .dp-pls-tab{animation:mc-in .6s ease both}"}),
 ]
 
 
@@ -2513,7 +2955,8 @@ def run_tree(cdp: CDP, bot: pathlib.Path | None, label: str, names, polls: int, 
     """js — скрипт, который ломает КЛИЕНТ на каждой новой странице этого прогона (пара
     без копии дерева); снимается по выходе — сессия CDP одна на все прогоны."""
     answer = "answer" in names
-    env = {**(dict(KEY_ENV) if answer else {}), **({"DENTART_SHELL_TOKEN": SHELL_TOKEN} if "notices-row" in names else {})}
+    env = {**(dict(KEY_ENV) if answer else {}), **({"DENTART_SHELL_TOKEN": SHELL_TOKEN} if "notices-row" in names else {}),
+           **(BELL_UPD if "bell" in names else {})}
     s1 = Server(keep_dir=True, **({"bot": bot} if bot else {}), **({"env": env} if env else {}))
     if answer:
         seed_link(s1)
@@ -2526,12 +2969,15 @@ def run_tree(cdp: CDP, bot: pathlib.Path | None, label: str, names, polls: int, 
             seed(c, s1.clinic, 6 if styles else 3)
             run = Run(cdp, s1.url, label, c, datetime.now(TZ).date().isoformat())
             run.data_dir = s1.dir
+            run.clinic = s1.clinic
             if "plan" in names or "picker" in names:
                 run.pid, run.listed = seed_plan(c)
             if "tarife" in names or "picker" in names:
                 seed_tarife(c)
             if "patient" in names:
                 seed_pick(c)
+            if any(n.startswith("wl-") for n in names):
+                run.wl = seed_wait(c)
             if "tarife" in names or "picker" in names or "pimport" in names:
                 run.price_dir = pathlib.Path(tempfile.mkdtemp(prefix="dp_motion_csv_"))
             cdp.cmd("Page.addScriptToEvaluateOnNewDocument", source=OPEN_AGENDA)
