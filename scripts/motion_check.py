@@ -3003,6 +3003,130 @@ def run_tree(cdp: CDP, bot: pathlib.Path | None, label: str, names, polls: int, 
         s1.drop()
 
 
+# ---------- уход окна визита после «Finalizat»: передача окну записи и крестик ----------
+# Окно визита живёт после «Finalizat», и уходящее окно обязано гаснуть с тем, что было на его
+# последнем открытом кадре, а не со снимком щелчка по плитке. Сценарий `nextvisit` этого не видел:
+# он меряет только `dialog[open]` и раскладкой (`offsetTop/Height`), а прыжок — у ЗАКРЫТОГО окна,
+# которое ещё стоит на экране, и сворачивание в плитку идёт transform-ом. Здесь выборка — все
+# `dialog` с прямоугольником, место — по `getBoundingClientRect`.
+
+LEAVE_OWN = ("Plecatescu Fereastra", "069775701")
+CROSS_OWN = ("Crucescu Inchidere", "069775801")
+# сдвиг центра уходящего окна, который ещё «на месте»: свой уход окна — translateY(8px) scale(.985)
+LEAVE_DRIFT = 20
+
+LEAVE_SAMPLE = ("() => { const all = Array.from(document.querySelectorAll('dialog')).filter((d) => d.getClientRects().length);"
+                " const v = all.find((d) => !d.classList.contains('dp-adddlg'));"
+                " const a = all.find((d) => d.classList.contains('dp-adddlg'));"
+                " if (!v) return ['gone', !!(a && a.open)];"
+                " const r = v.getBoundingClientRect();"
+                " return ['v', v.open, v.offsetHeight, Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2),"
+                " !!v.querySelector('.dp-card-nx'),"
+                " Array.from(v.querySelectorAll('button')).some((b) => b.textContent.trim() === 'Finalizat'),"
+                " v.hasAttribute('data-grow'), !!(a && a.open)]; }")
+LEAVE_FIN = "Array.from(document.querySelectorAll('dialog[open] button')).find((b) => b.textContent.trim() === 'Finalizat')"
+LEAVE_WEEK = ("Array.from(document.querySelectorAll('dialog[open] .dp-card-wk:not(:disabled)'))"
+              ".find((b) => b.textContent.includes('2 săptămâni'))")
+
+
+def _leave_open(run, own: tuple[str, str], what: str) -> None:
+    """Своя запись, окно визита щелчком по плитке, «Finalizat» в окне — до четырёх кнопок недель."""
+    aid = run.own_appt(own, what)
+    run.tap(TILE.format(id=aid), 0.9)
+    if not run.js(f"!!({LEAVE_FIN})"):
+        raise SystemExit(f"стенд: в окне своей записи нет кнопки «Finalizat» — сценарий {what} не прогнан")
+    run.tap(LEAVE_FIN, 2.2)
+    for _ in range(30):
+        if run.js(f"!!({LEAVE_WEEK})"):
+            return
+        time.sleep(0.1)
+    raise SystemExit(f"стенд: после «Finalizat» нет кнопок недель — сценарий {what} не прогнан")
+
+
+LEAVE_NOW = LEAVE_SAMPLE.replace("() => {", "(() => {", 1) + ")()"
+
+
+def _leave_frames(before: list | None, samples: list) -> tuple[list, list]:
+    """Последний открытый кадр окна визита и кадры его ухода (закрыто, но ещё на экране). Опора —
+    последний открытый кадр выборки, а без него — кадр до щелчка: крестик закрывает окно тем же
+    щелчком, и выборка открытого окна не застаёт."""
+    vis = [s for s in samples if s and s[0] == "v"]
+    opened = [s for s in vis if s[1]]
+    last = opened[-1:] or ([before] if before and before[0] == "v" else [])
+    after = vis[vis.index(opened[-1]) + 1:] if opened else vis
+    return last, [s for s in after if not s[1]]
+
+
+def _nextvisit_leave(self) -> None:
+    """«2 săptămâni» после «Finalizat»: уходящее окно визита до конца с блоком, без «Finalizat», той же
+    высоты, и гаснет на месте — в плитку не сворачивается, окно записи открыто."""
+    _leave_open(self, LEAVE_OWN, "nextvisit-leave")
+    before = self.js(LEAVE_NOW)
+    d = self.tap(LEAVE_WEEK, 1.4, LEAVE_SAMPLE, scroll=False)
+    last, going = _leave_frames(before, d["samples"])
+    booked = any(s and s[0] == "v" and s[8] or s and s[0] == "gone" and s[1] for s in d["samples"])
+    self.ok(bool(last) and bool(going) and booked,
+            f"уход окна визита: «2 săptămâni» — окно визита гасло {len(going)} кадров, окно записи открылось ({booked})")
+    h = last[0][2] if last else 0
+    self.ok(bool(going) and all(s[2] == h and s[5] and not s[6] for s in going),
+            "уход окна визита: до конца с блоком, без «Finalizat», той же высоты"
+            f" ({h} → {sorted({s[2] for s in going})[:4]}; без блока {sum(1 for s in going if not s[5])},"
+            f" с «Finalizat» {sum(1 for s in going if s[6])})")
+    cx, cy = (last[0][3], last[0][4]) if last else (0, 0)
+    far = max((max(abs(s[3] - cx), abs(s[4] - cy)) for s in going), default=0)
+    self.ok(bool(going) and far <= LEAVE_DRIFT and not any(s[7] for s in going),
+            f"уход окна визита: передача окну записи — гаснет на месте, не сворачивается в плитку"
+            f" (центр ушёл на {far} px, предел {LEAVE_DRIFT}; сворачивание {any(s[7] for s in going)})")
+    self.esc()
+    time.sleep(0.6)
+
+
+def _nextvisit_cross(self) -> None:
+    """«Finalizat», потом крестик: уходящее окно визита до конца с блоком, без «Finalizat», той же высоты
+    (сворачивание в плитку при крестике законно — место не меряется)."""
+    _leave_open(self, CROSS_OWN, "nextvisit-cross")
+    before = self.js(LEAVE_NOW)
+    d = self.tap("document.querySelector('dialog[open] .dlg-head button')", 1.0, LEAVE_SAMPLE, scroll=False)
+    last, going = _leave_frames(before, d["samples"])
+    h = last[0][2] if last else 0
+    self.ok(bool(going) and all(s[2] == h and s[5] and not s[6] for s in going),
+            f"уход окна визита: крестик после «Finalizat» — с блоком, без «Finalizat», той же высоты"
+            f" (кадров ухода {len(going)}; {h} → {sorted({s[2] for s in going})[:4]})")
+    time.sleep(0.4)
+
+
+Run.nextvisit_leave = _nextvisit_leave
+Run.nextvisit_cross = _nextvisit_cross
+SCENARIOS = SCENARIOS + ("nextvisit-leave", "nextvisit-cross")
+
+
+def _bundle_swap(pattern: str, repl) -> tuple[str, str, str]:
+    """Пара на собранном клиенте: имена в бандле — от сборки, поэтому «было» ищется выражением по
+    нынешнему бандлу. Не нашлось — пара скажет «стенд устарел» сама (`broken_tree`)."""
+    import re
+    path = "app/static/js/bundle.js"
+    try:
+        text = (BOT / path).read_text(encoding="utf-8")
+    except OSError:
+        return (path, "\0нет бандла", "")
+    m = list(re.finditer(pattern, text))
+    if len(m) != 1:
+        return (path, f"\0в бандле {len(m)} мест «{pattern}»", "")
+    return (path, m[0].group(0), repl(m[0]))
+
+
+# окно визита уходит снимком щелчка (как до починки): «последний открытый кадр» заменён снимком
+_SNAP = _bundle_swap(r"[\w$]+\(([\w$]+)\.shown\?\.id\?\?null,([\w$]+),[\w$]+\.leaving\)\?\?[\w$]+\.shown\?\.at\?\?null",
+                     lambda m: f"{m.group(2)}??{m.group(1)}.shown?.at??null")
+# окно, передающее дело окну записи, снова сворачивается в источник
+_STAY = _bundle_swap(r"([\w$]+)\?\.current\?null:([\w$]+)\.current", lambda m: f"{m.group(2)}.current")
+PAIRS += [
+    ("nextvisit-leave", "окно визита уходит снимком щелчка по плитке", {"patch": _SNAP}),
+    ("nextvisit-cross", "окно визита уходит снимком щелчка по плитке", {"patch": _SNAP}),
+    ("nextvisit-leave", "передача окну записи сворачивает окно визита в плитку", {"patch": _STAY}),
+]
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--pair", action="store_true")
