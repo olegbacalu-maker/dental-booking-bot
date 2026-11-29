@@ -1214,6 +1214,17 @@ def suite_worktrees(res: Result) -> None:
             res.check("снять несуществующее — отказ", dev.wt_rm("s1"), 2)
 
 
+# Подставная пересборка карты: таблицу клиента пишет теми же строками с другими
+# концами, саму карту — с настоящей правкой.
+_FAKE_MAP = (
+    "import pathlib, sys\n"
+    "root = pathlib.Path(__file__).resolve().parents[1]\n"
+    "if '--check' not in sys.argv:\n"
+    "    (root / 'frontend/src/app/routes.ts').write_bytes(b'a\\nb\\n')\n"
+    "    p = root / 'docs/map.md'\n"
+    "    p.write_text(p.read_text() + 'new\\n')\n")
+
+
 def suite_land(res: Result) -> None:
     """`dev land` — ветки сводятся --no-ff, ворота идут по порядку, красный шаг — стоп.
 
@@ -1288,6 +1299,22 @@ def suite_land(res: Result) -> None:
         st = subprocess.run(["git", "status", "--porcelain"], cwd=wt, capture_output=True,
                             text=True).stdout.strip()
         res.check("слияние отменено — дерево посадки чистое", st, "")
+        # карта экранов: правка одних концов строк возвращается, настоящая — коммитом
+        git("config", "core.autocrlf", "true")
+        git("checkout", "-q", "-b", "feat/map", "main")
+        commit({"frontend/src/app/routes.ts": "a\nb\n", "docs/map.md": "map\n",
+                "scripts/screen_map.py": _FAKE_MAP})
+        git("checkout", "-q", "main")
+        code, out = land(["feat/map"], "map", gates=[])
+        rep = report.read_text(encoding="utf-8")
+        res.check("посадка с пересборкой карты — код 0", code, 0)
+        res.ok("карта пересобрана и названа", "пересобрана: docs/map.md" in rep, rep)
+        st = subprocess.run(["git", "status", "--porcelain"], cwd=wt, capture_output=True,
+                            text=True).stdout.strip()
+        res.check("после карты дерево чистое (концы строк возвращены)", st, "")
+        res.check("коммит карты — только настоящая правка",
+                  git("show", "--name-only", "--format=", "land/map"), "docs/map.md")
+
         with contextlib.redirect_stdout(io.StringIO()):
             res.check("неизвестный шаг в --skip — отказ", dev.cmd_land(["--skip", "nope", "feat/a"]), 2)
         res.check("шаги по умолчанию — те, что знает --skip",

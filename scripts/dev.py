@@ -1626,7 +1626,11 @@ def _land_screen_map(wt: pathlib.Path, branches: list) -> tuple:
     code = _run_logged([sys.executable, script], wt, log)
     if code != 0:
         return False, f"код {code}: {_log_verdict(log)}"
-    changed = set(_git_in(wt, "diff", "--name-only").stdout.split())
+    # Изменённые — по status, не по diff: при core.autocrlf файл с одними другими
+    # концами строк diff не показывает, а status держит грязным, и следующая
+    # посадка отказала бы на «незакоммиченном».
+    status = _git_in(wt, "status", "--porcelain", "-z").stdout.split("\0")
+    changed = {e[3:] for e in status if len(e) > 3 and e[:2] != "??"}
     real = set(_git_in(wt, "diff", "--ignore-cr-at-eol", "--name-only").stdout.split())
     for f in sorted(changed - real):
         _git_in(wt, "checkout", "-q", "--", f)
@@ -1638,6 +1642,9 @@ def _land_screen_map(wt: pathlib.Path, branches: list) -> tuple:
         r = _git_in(wt, "commit", "-q", "-F", str(msg))
         if r.returncode != 0:
             return False, (r.stderr or r.stdout).strip()[:140]
+    left = _git_in(wt, "status", "--porcelain").stdout.strip()
+    if left:
+        return False, f"после пересборки дерево грязное: {' '.join(left.split())[:120]}"
     chk = _run_logged([sys.executable, script, "--check"], wt, log.with_name("screen-map-check.log"))
     return chk == 0, (f"пересобрана: {', '.join(sorted(real))}" if real else "карта свежая") + (
         "" if chk == 0 else " — но --check красный")
