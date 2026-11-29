@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
@@ -761,6 +762,8 @@ def suite_mutate_parts(res: Result) -> None:
     # кто куда зовёт: -j 1 — по-старому, -j N — частями, `dev test` — теми же частями
     calls: list = []
     saved = dev.run, dev.run_mutate_parts, dev.cmd_mutate, dev.test_mutation_needed
+    locks = _own_locks()
+    locks.__enter__()
     try:
         dev.run = lambda cmd, *a, **k: calls.append(("run", [str(c) for c in cmd])) or 0
         dev.run_mutate_parts = lambda jobs: calls.append(("parts", jobs)) or 0
@@ -784,3 +787,187 @@ def suite_mutate_parts(res: Result) -> None:
         res.check("красная мутация останавливает прогон", stop, [1, 1])
     finally:
         dev.run, dev.run_mutate_parts, dev.cmd_mutate, dev.test_mutation_needed = saved
+        locks.__exit__(None, None, None)
+
+
+@contextlib.contextmanager
+def _own_locks():
+    """Своя папка замков на время набора: живой прогон соседа (или тот `dev test`,
+    что гонит этот набор) держит настоящий замок машины, и набор ждал бы его.
+    Подписи держателя-родителя и «мутация уже прошла» из окружения тоже убираются."""
+    keys = ("DP_LOCKS", "DP_HEAVY_HELD", "DP_MUTATION_DONE", "DP_SESSION")
+    was = {k: os.environ.pop(k, None) for k in keys}
+    with tempfile.TemporaryDirectory() as tmp:
+        os.environ["DP_LOCKS"] = str(pathlib.Path(tmp) / "locks")
+        try:
+            yield pathlib.Path(tmp)
+        finally:
+            for k in keys:
+                os.environ.pop(k, None)
+            for k, v in was.items():
+                if v is not None:
+                    os.environ[k] = v
+
+
+_HOLDER = ("import sys, time; sys.path.insert(0, sys.argv[1]); import dev; "
+           "lock = dev.take_heavy('test -j 10'); print('held', flush=True); time.sleep(120)")
+# Настоящий интерпретатор, а не обёртка venv: у обёртки свой процесс, и её смерть
+# держателя не убивает — замок жил бы дальше у ребёнка.
+_PY = getattr(sys, "_base_executable", None) or sys.executable
+_PROBE = ("import sys; sys.path.insert(0, sys.argv[1]); import dev; "
+          "print(type(dev.take_heavy('probe', wait=False)).__name__)")
+
+
+def suite_heavy_lock(res: Result) -> None:
+    """Тяжёлые прогоны машины ждут друг друга через один замок.
+
+    Два тяжёлых прогона разом давали ложное красное (таймауты подписи PDF,
+    vitest, замеры движения), а «можно» раздавалось руками. Замок — мьютекс
+    Windows: держатель умер — следующий берёт его сам, без уборки файла.
+    """
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+    scripts = str(ROOT / "scripts")
+    with _own_locks():
+        p = subprocess.Popen([_PY, "-c", _HOLDER, scripts],
+                             env={**os.environ, "DP_SESSION": "сосед"},
+                             stdout=subprocess.PIPE, text=True, encoding="utf-8")
+        mine = None
+        try:
+            res.check("держатель взял замок", p.stdout.readline().strip(), "held")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                got = dev.take_heavy("mutate", wait=False)
+            res.ok("--no-wait при чужом замке — отказ", got is None)
+            res.ok("отказ называет держателя: сессию, команду, PID",
+                   all(s in out.getvalue() for s in ("сосед", "test -j 10", str(p.pid))),
+                   out.getvalue())
+            saved = dev.run_mutate_parts
+            dev.run_mutate_parts = lambda jobs: 0
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    code = dev.cmd_mutate(["--no-wait", "-j", "2"])
+            finally:
+                dev.run_mutate_parts = saved
+            res.check("dev mutate --no-wait при чужом замке — код занятости", code, dev.BUSY)
+            out = io.StringIO()
+            t0 = time.monotonic()
+            with contextlib.redirect_stdout(out):
+                got = dev.take_heavy("mutate", wait=True, tick=1, patience=4.5)
+            waited = time.monotonic() - t0
+            res.ok("второй ждёт, пока держатель жив", got is None and waited >= 4,
+                   f"{waited:.1f} с")
+            res.ok("ждущий раз в тик пишет, кого ждёт",
+                   out.getvalue().count("Жду замок") >= 2 and "сосед" in out.getvalue(),
+                   out.getvalue())
+
+            p.kill()                       # смерть без release: так умирает упавшая сессия
+            p.wait(10)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                mine = dev.take_heavy("mutate", wait=False)
+            res.ok("держатель умер — замок снят сам, без уборки", mine is not None, out.getvalue())
+            if sys.platform == "win32":
+                res.ok("…и сказано, что прошлый умер", "умер" in out.getvalue(), out.getvalue())
+            info = dev.heavy_holder() or {}
+            res.check("подпись — у нового держателя", info.get("pid"), os.getpid())
+            res.check("подпись называет команду", info.get("what"), "mutate")
+
+            inner = dev.take_heavy("inner", wait=False)
+            res.ok("вложенный вызов того же процесса замок не ждёт",
+                   inner is not None and inner is not mine)
+            inner.release()
+            res.ok("…и, отпуская, не снимает внешний", dev._HELD is mine)
+
+            def probe(env: dict, want: str) -> bool:
+                return subprocess.run([_PY, "-c", _PROBE, scripts], env=env,
+                                      capture_output=True, text=True, encoding="utf-8",
+                                      timeout=60).stdout.strip().splitlines()[-1:] == [want]
+
+            res.ok("ребёнок держателя второй раз не ждёт", probe(dict(os.environ), "_Nested"))
+            stranger = {k: v for k, v in os.environ.items() if k != "DP_HEAVY_HELD"}
+            res.ok("чужой процесс при живом держателе — занято", probe(stranger, "NoneType"))
+            forged = {**stranger, "DP_HEAVY_HELD": "4"}
+            res.ok("чужой с выдуманным DP_HEAVY_HELD — занято", probe(forged, "NoneType"))
+            mine.release()
+            mine = None
+            res.ok("отпущенный замок — подписи нет", dev.heavy_holder() is None)
+            res.ok("DP_HEAVY_HELD снят", "DP_HEAVY_HELD" not in os.environ)
+            res.ok("после отпускания замок берёт следующий", probe(stranger, "_Heavy"))
+        finally:
+            if p.poll() is None:
+                p.kill()
+                p.wait(10)
+            if dev._HELD is not None:
+                dev._HELD.release()
+
+
+def suite_heavy_who(res: Result) -> None:
+    """Кто берёт замок: весь прогон, мутация, bench, vitest целиком, motion_check.
+
+    Точечный `dev test <фильтр>` без мутации и vitest одного файла — лёгкие:
+    замок на них остановил бы сессию, чинящую свой набор, на весь чужой прогон.
+    Мутация, которую `test` зовёт сам, предупреждается строкой ДО старта.
+    """
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+    seen: list = []
+    names = ("run", "run_parts", "run_mutate_parts", "_bench_body", "system_python",
+             "test_mutation_needed", "tree_paths")
+    saved = {n: getattr(dev, n) for n in names}
+
+    def mark(*a, **k):
+        seen.append(dev._HELD is not None)
+        return 0
+
+    def call(fn, argv, mutation=False) -> tuple[int, str]:
+        seen.clear()
+        dev.test_mutation_needed = lambda *a, **k: (mutation, ["тронуты" if mutation else "нет"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = fn(argv)
+        return code, out.getvalue()
+
+    with _own_locks():
+        try:
+            dev.run = dev.run_parts = dev.run_mutate_parts = dev._bench_body = mark
+            dev.system_python = lambda: "python"
+            for label, fn, argv, heavy in (
+                    ("test без фильтра", dev.cmd_test, ["-j", "2"], [True]),
+                    ("test с фильтром, сторожа не тронуты", dev.cmd_test, ["-j", "2", "Рутина"],
+                     [False]),
+                    ("mutate", dev.cmd_mutate, ["-j", "2"], [True]),
+                    ("bench", dev.cmd_bench, [], [True]),
+                    ("motion", dev.cmd_motion, ["--only", "menu"], [True])):
+                call(fn, argv)
+                res.check(f"{label}: {'под замком' if heavy[0] else 'без замка'}", seen, heavy)
+            if (dev.FRONTEND / "node_modules" / "vitest" / "vitest.mjs").is_file():
+                call(dev.cmd_vitest, [])
+                res.check("vitest целиком — под замком", seen, [True])
+                call(dev.cmd_vitest, ["src/x.test.ts"])
+                res.check("vitest одним файлом — без замка", seen, [False])
+            else:
+                res.ok("vitest: нет node_modules — пропуск", True)
+
+            code, out = call(dev.cmd_test, ["-j", "2", "Рутина"], mutation=True)
+            res.check("фильтр, но сторожа тронуты: мутация и прогон — под замком", seen,
+                      [True, True])
+            res.ok("предупреждение о полной мутации — до старта, с подсказкой --no-mutate",
+                   "ПОЛНАЯ мутация" in out and "--no-mutate" in out, out)
+            code, out = call(dev.cmd_test, ["-j", "2", "Рутина", "--no-mutate"], mutation=True)
+            res.check("--no-mutate с фильтром: без мутации и без замка", seen, [False])
+            res.ok("…и громко сказано, что мутация пропущена", "ПРОПУЩЕНА" in out, out)
+            code, out = call(dev.cmd_test, ["-j", "2", "--no-mutate"], mutation=True)
+            res.check("--no-mutate без фильтра — отказ", (code, seen), (2, []))
+
+            dev.tree_paths = lambda: []
+            os.environ["DP_MUTATION_DONE"] = dev.git("rev-parse", "HEAD")
+            code, out = call(dev.cmd_test, ["-j", "2"], mutation=True)
+            res.check("мутация уже прошла на этом коммите — второй раз не гонится", seen, [True])
+            res.ok("…и это сказано строкой", "уже прошла" in out, out)
+            os.environ["DP_MUTATION_DONE"] = "0" * 40
+            call(dev.cmd_test, ["-j", "2"], mutation=True)
+            res.check("отметка о мутации другого коммита не в счёт", seen, [True, True])
+        finally:
+            for n, v in saved.items():
+                setattr(dev, n, v)

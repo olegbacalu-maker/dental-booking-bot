@@ -8,8 +8,14 @@ r"""Рутина разработки одной командой. Звать ч
     .\dev check           готов ли к релизу: дерево, пуш, версия, тег
     .\dev bench [фильтр]  стенды в живом Edge: переходы, сдвиги, ожидание, F5, монтаж, права,
                           карточка визита
+    .\dev vitest [арг]    vitest клиента, --maxWorkers=4; без фильтра — под замком
+    .\dev motion [арг]    motion_check с аргументами стенда; --clock ЧЧ:ММ — поддельный час
     .\dev memory          сколько памяти грузится в КАЖДУЮ сессию и не пора ли резать
     .\dev ci-mutate [база] (для CI) гнать ли мутацию: тронуты ли сторожа с базы
+
+Тяжёлые (test без фильтра или с мутацией, mutate, bench, vitest целиком, motion)
+ждут друг друга через замок машины и раз в минуту пишут, кого ждут; --no-wait —
+не ждать, а отказать кодом 3. test <фильтр> --no-mutate — свой набор без мутации.
 
 Зачем скрипт, если команды и так известны. Инструкция «в такой ситуации запусти
 это, в такой другое» — спецификация программы, а не документ для человека:
@@ -136,6 +142,263 @@ def run(cmd: list, cwd: pathlib.Path = ROOT, env: dict | None = None) -> int:
                           env=child_env(env)).returncode
 
 
+def _pop_flag(argv: list, flag: str) -> tuple[bool, list]:
+    """(был ли флаг, аргументы без него)."""
+    rest = [a for a in argv if str(a) != flag]
+    return len(rest) != len(argv), rest
+
+
+def _pop_opt(argv: list, opt: str) -> tuple[str | None, list]:
+    """Значение `opt X` / `opt=X` и аргументы без него."""
+    rest, val, i = [], None, 0
+    while i < len(argv):
+        a = str(argv[i])
+        if a == opt and i + 1 < len(argv):
+            val, i = str(argv[i + 1]), i + 2
+            continue
+        if a.startswith(opt + "="):
+            val = a.split("=", 1)[1]
+        else:
+            rest.append(a)
+        i += 1
+    return val, rest
+
+
+# ---------- замок тяжёлых прогонов ----------
+#
+# Полный прогон, мутация, vitest целиком и стенды в Edge занимают все ядра, и два
+# таких разом дают ложное красное: таймауты подписи PDF, 5 с vitest в тяжёлых
+# 3D-сценах, сбитые замеры движения. Сессии одной машины ждут друг друга сами.
+# Замок — именованный мьютекс Windows: умер держатель — мьютекс отдаётся
+# следующему (WAIT_ABANDONED), и убирать руками нечего. Файл `heavy.json` рядом —
+# только подпись «кто держит» для ждущих: замком он не служит, и протухший файл
+# ничего не держит.
+
+LOCK_TICK = 60       # раз в столько секунд ждущий говорит, кого ждёт
+BUSY = 3             # код `--no-wait`: занято, а не сломано
+
+
+def locks_dir() -> pathlib.Path:
+    """Папка замков и реестра портов — одна на все worktree машины. `DP_LOCKS`
+    перевешивает: наборы прогона берут свою, иначе ждали бы живой прогон соседа.
+    Имя мьютекса выводится из этой папки, так что своя папка — и свой замок."""
+    if os.environ.get("DP_LOCKS"):
+        return pathlib.Path(os.environ["DP_LOCKS"])
+    return _main_parent() / "sandbox" / "locks"
+
+
+class _Mutex:
+    """Именованный мьютекс на машину; не на Windows — flock файла (там dev.py
+    зовёт только CI, и соседей у него нет)."""
+
+    def __init__(self, kind: str):
+        import hashlib
+        d = locks_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        key = hashlib.sha1(str(d.resolve()).lower().encode("utf-8")).hexdigest()[:12]
+        self.name = f"Local\\DentPilot{kind}-{key}"
+        self._h = self._fd = None
+        if sys.platform == "win32":
+            import ctypes
+            from ctypes import wintypes
+            k = ctypes.WinDLL("kernel32", use_last_error=True)
+            k.CreateMutexW.restype = wintypes.HANDLE
+            k.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+            k.WaitForSingleObject.restype = wintypes.DWORD
+            k.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+            k.ReleaseMutex.argtypes = [wintypes.HANDLE]
+            k.CloseHandle.argtypes = [wintypes.HANDLE]
+            self._k = k
+            self._h = k.CreateMutexW(None, False, self.name)
+            if not self._h:
+                raise OSError(ctypes.get_last_error(), f"мьютекс {self.name} не завёлся")
+        else:
+            self._path = d / f"{kind}.flock"
+
+    def acquire(self, timeout: float) -> str | None:
+        """'ok', 'abandoned' (прошлый держатель умер, не отпустив) или None — занято."""
+        if self._h is not None:
+            rc = self._k.WaitForSingleObject(self._h, int(timeout * 1000))
+            if rc == 0xFFFFFFFF:
+                raise OSError(f"ожидание мьютекса {self.name} не удалось")
+            return {0: "ok", 0x80: "abandoned"}.get(rc)
+        import fcntl
+        if self._fd is None:
+            self._fd = open(self._path, "a")
+        end = time.monotonic() + timeout
+        while True:
+            try:
+                fcntl.flock(self._fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return "ok"
+            except OSError:
+                if time.monotonic() >= end:
+                    return None
+                time.sleep(0.2)
+
+    def release(self) -> None:
+        if self._h is not None:
+            self._k.ReleaseMutex(self._h)
+        elif self._fd is not None:
+            import fcntl
+            fcntl.flock(self._fd, fcntl.LOCK_UN)
+
+    def close(self) -> None:
+        if self._h is not None:
+            self._k.CloseHandle(self._h)
+            self._h = None
+        if self._fd is not None:
+            self._fd.close()
+            self._fd = None
+
+
+def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if sys.platform != "win32":
+        try:
+            os.kill(pid, 0)
+            return True
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.OpenProcess.restype = wintypes.HANDLE
+    k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k.WaitForSingleObject.restype = wintypes.DWORD
+    k.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    h = k.OpenProcess(0x00100000 | 0x1000, False, pid)   # SYNCHRONIZE | QUERY_LIMITED_INFORMATION
+    if not h:
+        return ctypes.get_last_error() == 5                # ERROR_ACCESS_DENIED: жив, но чужой
+    try:
+        return k.WaitForSingleObject(h, 0) == 0x102        # WAIT_TIMEOUT: ещё не завершился
+    finally:
+        k.CloseHandle(h)
+
+
+def _who() -> str:
+    """Как держателя узнает соседняя сессия: имя папки `sandbox\\<имя>\\wt`, иначе путь.
+    `DP_SESSION` перевешивает."""
+    if os.environ.get("DP_SESSION"):
+        return os.environ["DP_SESSION"]
+    p = ROOT.resolve()
+    if p.name == "wt" and p.parent.parent.name == "sandbox":
+        return p.parent.name
+    return str(p)
+
+
+def _heavy_file() -> pathlib.Path:
+    return locks_dir() / "heavy.json"
+
+
+def heavy_holder() -> dict | None:
+    import json
+    try:
+        return json.loads(_heavy_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def holder_text(info: dict | None) -> str:
+    if not info:
+        return "держатель не подписался"
+    pid = int(info.get("pid") or 0)
+    dead = "" if _pid_alive(pid) else " — процесс уже умер, замок снимется сам"
+    return (f"{info.get('who')} ({info.get('cwd')}) — `.\\dev {info.get('what')}` "
+            f"с {info.get('since')}, PID {pid}{dead}")
+
+
+class _Heavy:
+    def __init__(self, mutex: "_Mutex", prev_env: str | None):
+        self._m = mutex
+        self._prev = prev_env
+
+    def release(self) -> None:
+        global _HELD
+        info = heavy_holder()
+        if info and info.get("pid") == os.getpid():
+            try:
+                _heavy_file().unlink()
+            except OSError:
+                pass
+        self._m.release()
+        self._m.close()
+        _HELD = None
+        if self._prev is None:
+            os.environ.pop("DP_HEAVY_HELD", None)
+        else:
+            os.environ["DP_HEAVY_HELD"] = self._prev
+
+
+class _Nested:
+    """Замок уже у этого процесса или у родителя: `test` зовёт мутацию, `land` — ворота."""
+
+    def release(self) -> None:
+        pass
+
+
+_HELD: _Heavy | None = None
+
+
+def take_heavy(what: str, wait: bool = True, tick: float = LOCK_TICK,
+               patience: float | None = None):
+    """Взять замок тяжёлых прогонов: держатель (у него `release()`) или None — занято
+    (`wait=False` или кончилось `patience` секунд). Ждущий раз в `tick` секунд
+    печатает, кто держит. Ребёнок держателя узнаёт его по `DP_HEAVY_HELD` и
+    подписи замка и второй раз не ждёт — иначе ждал бы сам себя."""
+    global _HELD
+    if _HELD is not None:
+        return _Nested()
+    held, info = os.environ.get("DP_HEAVY_HELD"), heavy_holder()
+    if held and held.isdigit() and info and str(info.get("pid")) == held and _pid_alive(int(held)):
+        return _Nested()
+    m = _Mutex("Heavy")
+    t0, said = time.monotonic(), None
+    while True:
+        got = m.acquire(1.0 if wait else 0)
+        if got:
+            break
+        waited = time.monotonic() - t0
+        if not wait or (patience is not None and waited >= patience):
+            print(f"Тяжёлый прогон уже идёт: {holder_text(heavy_holder())}."
+                  + (" С --no-wait не жду." if not wait else ""), flush=True)
+            m.close()
+            return None
+        if said is None or time.monotonic() - said >= tick:
+            print(f"Жду замок тяжёлых прогонов ({int(waited // 60)} мин): "
+                  f"{holder_text(heavy_holder())}", flush=True)
+            said = time.monotonic()
+    # Мьютекс без единого открытого описателя Windows уничтожает, и тогда смерть
+    # держателя видна не по WAIT_ABANDONED, а только по его оставшейся подписи.
+    old = heavy_holder()
+    if got == "abandoned" or (old and old.get("pid") != os.getpid()
+                              and not _pid_alive(int(old.get("pid") or 0))):
+        print("Прошлый держатель замка умер, не отпустив его, — замок снят сам.")
+    import json
+    stamp = {"pid": os.getpid(), "who": _who(), "cwd": str(ROOT), "what": what,
+             "since": time.strftime("%H:%M %d.%m"), "t": time.time()}
+    tmp = _heavy_file().with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(stamp, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, _heavy_file())
+    _HELD = _Heavy(m, os.environ.get("DP_HEAVY_HELD"))
+    os.environ["DP_HEAVY_HELD"] = str(os.getpid())
+    return _HELD
+
+
+def heavy_run(what: str, wait: bool, fn) -> int:
+    """`fn()` под замком тяжёлых прогонов; занято при `--no-wait` — код BUSY."""
+    lock = take_heavy(what, wait)
+    if lock is None:
+        return BUSY
+    try:
+        return fn()
+    finally:
+        lock.release()
+
+
 # ---------- test ----------
 
 # Сторожа: тронут любой из них — мутация обязательна. Правило ОДНО на две
@@ -217,16 +480,62 @@ def cmd_test(argv: list) -> int:
     помнит правило из инструкции, а тот, кто правит код.
 
     `-j N` — сколько частей гнать разом (по умолчанию `default_jobs()`);
-    `-j 1` — по-старому, одним процессом и живым выводом."""
+    `-j 1` — по-старому, одним процессом и живым выводом.
+
+    Весь прогон и прогон с мутацией идут под замком тяжёлых прогонов;
+    `--no-wait` — не ждать соседа, а отказать кодом BUSY. Точечный прогон
+    (фильтр) без мутации лёгкий и замка не берёт. `--no-mutate` — только с
+    фильтром: свой набор без мутации, пока сторожа тронуты; полный прогон без
+    мутации не идёт."""
+    nowait, argv = _pop_flag(argv, "--no-wait")
+    skip_mut, argv = _pop_flag(argv, "--no-mutate")
+    what = " ".join(["test", *map(str, argv)])
     try:
         jobs, argv = _parse_jobs(argv)
     except ValueError as e:
         print(e)
         return 2
     jobs = default_jobs() if jobs is None else jobs
+    filtered = any(not str(a).startswith("-") for a in argv)
     need, why = test_mutation_needed()
-    print("Тронуты сторожа — сперва мутация:" if need else "Мутация не нужна:")
+    done = os.environ.get("DP_MUTATION_DONE", "")
+    if need and done and done == git("rev-parse", "HEAD") and not tree_paths():
+        # `land` гонит мутацию отдельным воротом прямо перед прогоном того же коммита
+        need = False
+        why.append(f"мутация уже прошла на этом коммите ({done[:8]}) — второй раз не гоню")
+    skipped = False
+    if need and skip_mut:
+        if not filtered:
+            print("--no-mutate — только с фильтром: полный прогон без мутации сторожей не идёт.")
+            return 2
+        need, skipped = False, True
+    print("Тронуты сторожа — сперва мутация:" if need else
+          "Тронуты сторожа, но мутация пропущена (--no-mutate):" if skipped else
+          "Мутация не нужна:")
     print("\n".join(f"  {w}" for w in why) + "\n")
+    if skipped:
+        print("  Мутация ПРОПУЩЕНА: зелёный точечный прогон не говорит, что сторожа ловят "
+              "нарушения. Перед посадкой — полный `.\\dev test`.\n")
+    if need:
+        print(MUTATION_BANNER)
+    if filtered and not need:
+        return _test_body(jobs, argv, need)
+    return heavy_run(what, not nowait, lambda: _test_body(jobs, argv, need))
+
+
+# Строка ДО старта: сессии запускали полную мутацию, сами того не желая, — правкой
+# test_structure.py ради одного своего правила.
+MUTATION_BANNER = """\
+  ========================================================================
+  Сейчас пойдёт ПОЛНАЯ мутация сторожей (минуты при -j 10, около 16 мин
+  по очереди) и только потом прогон: тронуты test_structure.py / mutate.py
+  (почему — строки выше). Тяжёлый прогон: замок машины занят до конца.
+  Нужен только свой набор?  .\\dev test <фильтр> --no-mutate
+  ========================================================================
+"""
+
+
+def _test_body(jobs: int, argv: list, need: bool) -> int:
     if need:
         # теми же частями, что и прогон: `-j 1` — и мутация по очереди
         if cmd_mutate(["-j", str(jobs)]) != 0:
@@ -453,7 +762,10 @@ def _summary(parts: list, expected: list[str], wall: float) -> int:
 def cmd_mutate(argv: list) -> int:
     """Мутация сторожей. `-j N` — сколько частей гнать разом (по умолчанию
     `default_jobs()`); `-j 1` — по-старому, одним процессом и живым выводом.
-    Прочие аргументы (`--part k/N`) уходят в mutate.py как есть, одним процессом."""
+    Прочие аргументы (`--part k/N`) уходят в mutate.py как есть, одним процессом.
+    Всегда под замком тяжёлых прогонов (`--no-wait` — не ждать)."""
+    nowait, argv = _pop_flag(argv, "--no-wait")
+    what = " ".join(["mutate", *map(str, argv)])
     try:
         jobs, argv = _parse_jobs(argv)
     except ValueError as e:
@@ -461,8 +773,8 @@ def cmd_mutate(argv: list) -> int:
         return 2
     jobs = default_jobs() if jobs is None else jobs
     if jobs == 1 or argv:
-        return run([PYTHON, TESTS / "mutate.py", *argv])
-    return run_mutate_parts(jobs)
+        return heavy_run(what, not nowait, lambda: run([PYTHON, TESTS / "mutate.py", *argv]))
+    return heavy_run(what, not nowait, lambda: run_mutate_parts(jobs))
 
 
 # ---------- mutate: части разом ----------
@@ -1151,17 +1463,39 @@ def cmd_bench(argv: list) -> int:
 
     ⭐ Зачем одной командой: 25.09 четыре выпуска за день, и перед каждым
     стенды гонялись руками по одному — забыть один из шести проще простого,
-    а забытый стенд зелен ровно так же, как не запущенный."""
+    а забытый стенд зелен ровно так же, как не запущенный.
+
+    `--skip a,b` — без этих стендов (`land` гоняет motion_check своими воротами);
+    всё — под замком тяжёлых прогонов, `--no-wait` — не ждать."""
+    nowait, argv = _pop_flag(argv, "--no-wait")
+    skip, argv = _pop_opt(argv, "--skip")
+    skip_set = {s.strip() for s in (skip or "").split(",") if s.strip()}
+    unknown = skip_set - {n for n, _ in BENCHES}
+    if unknown:
+        print(f"--skip: нет стендов {', '.join(sorted(unknown))}")
+        return 2
     only = argv[0] if argv else ""
-    todo = [(n, d) for n, d in BENCHES if only in n]
+    todo = [(n, d) for n, d in BENCHES if only in n and n not in skip_set]
     if not todo:
         print(f"Нет стенда по фильтру {only!r}. Есть: {', '.join(n for n, _ in BENCHES)}")
         return 2
+    python = system_python()
+    if not python:
+        return 2
+    return heavy_run(" ".join(["bench", *map(str, argv)]), not nowait,
+                     lambda: _bench_body(python, todo))
+
+
+def system_python() -> str | None:
+    """Python для стендов: системный, не `.venv-desktop`."""
     python = shutil.which("python") or shutil.which("py")
     if not python:
         print("Системный Python не найден: стенды зовут Edge через websocket-client, "
               "которого в .venv-desktop нет намеренно.")
-        return 2
+    return python
+
+
+def _bench_body(python: str, todo: list) -> int:
     bad = 0
     for name, what in todo:
         t0 = time.time()
@@ -1183,11 +1517,66 @@ def cmd_bench(argv: list) -> int:
     return 1 if bad else 0
 
 
+# ---------- vitest, motion ----------
+
+FRONTEND = ROOT / "frontend"
+# Потоков у полного vitest: со всеми ядрами тяжёлые 3D-сцены `features/clinical`
+# не укладываются в 5 с, а четыре проходят и рядом с другой работой машины.
+VITEST_WORKERS = 4
+
+
+def cmd_vitest(argv: list) -> int:
+    """vitest клиента: `vitest run --maxWorkers=4` и аргументы как есть. Без
+    фильтра (весь набор) — под замком тяжёлых прогонов; с файлом или `-t` — лёгкий."""
+    nowait, argv = _pop_flag(argv, "--no-wait")
+    if not any(str(a).startswith("--maxWorkers") for a in argv):
+        argv = [f"--maxWorkers={VITEST_WORKERS}", *argv]
+    node = shutil.which("node")
+    entry = FRONTEND / "node_modules" / "vitest" / "vitest.mjs"
+    if not node or not entry.is_file():
+        print(f"Нет node или {entry} — `npm ci` в frontend (в worktree — junction node_modules).")
+        return 2
+    cmd = [node, entry, "run", *argv]
+    if any(not str(a).startswith("-") for a in argv):
+        return run(cmd, cwd=FRONTEND)
+    return heavy_run(" ".join(["vitest", *map(str, argv)]), not nowait,
+                     lambda: run(cmd, cwd=FRONTEND))
+
+
+def mc_clock_path() -> pathlib.Path:
+    """Обёртка поддельного часа для motion_check — пока она живёт вне репозитория.
+    `DP_MC_CLOCK` перевешивает."""
+    if os.environ.get("DP_MC_CLOCK"):
+        return pathlib.Path(os.environ["DP_MC_CLOCK"])
+    return _main_parent() / "sandbox" / "fix-mc-stand" / "mc_clock.py"
+
+
+def cmd_motion(argv: list) -> int:
+    """motion_check с аргументами стенда (`--styles`, `--only`, `--pair`…) под
+    замком тяжёлых прогонов: стенд меряет время, и чужая нагрузка красит его зря.
+    `--clock ЧЧ:ММ` — под поддельным часом сегодня (`mc_clock_path()`)."""
+    nowait, argv = _pop_flag(argv, "--no-wait")
+    clock, argv = _pop_opt(argv, "--clock")
+    python = system_python()
+    if not python:
+        return 2
+    if clock:
+        wrap = mc_clock_path()
+        if not wrap.is_file():
+            print(f"Нет обёртки часа {wrap} — задай DP_MC_CLOCK или гони без --clock.")
+            return 2
+        cmd = [python, wrap, ROOT, clock, *argv]
+    else:
+        cmd = [python, ROOT / "scripts" / "motion_check.py", *argv]
+    what = " ".join(["motion", *([f"--clock {clock}"] if clock else []), *map(str, argv)])
+    return heavy_run(what, not nowait, lambda: run(cmd))
+
+
 # ---------- точка входа ----------
 
 COMMANDS = {"test": cmd_test, "mutate": cmd_mutate, "up": cmd_up,
             "check": cmd_check, "memory": cmd_memory, "bench": cmd_bench,
-            "ci-mutate": cmd_ci_mutate}
+            "vitest": cmd_vitest, "motion": cmd_motion, "ci-mutate": cmd_ci_mutate}
 
 
 def main(argv: list) -> int:
