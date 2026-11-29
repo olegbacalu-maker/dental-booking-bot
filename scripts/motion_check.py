@@ -9,7 +9,8 @@
     python scripts\\motion_check.py --styles clar,sticla --only tile,event
                                                    названные сценарии — в каждом стиле
     ключи: --polls N (сколько опросов ждать в покое, по умолчанию 3), --only idle,dialog,
-           --debug-port N (порт отладки Edge; занят — отказ; без ключа — любой свободный)
+           --debug-port N (порт отладки Edge; занят — отказ; без ключа — любой свободный),
+           --clock ЧЧ:ММ (сервер, стенд и Edge живут с этого часа сегодня: «вечер» — --clock 22:30)
 
 ⛔ Не в CI и не в `.\\dev test`: нужны Edge и websocket-client в системном Python
 (в `.venv-desktop` ничего не ставить).
@@ -273,6 +274,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import harness  # noqa: E402
 from harness import BOT, TZ, Client, Server, new_patient  # noqa: E402
 from test_plink import _license as plink_license  # noqa: E402
 from test_sms import KEY_ENV  # noqa: E402
@@ -3125,7 +3127,32 @@ PAIRS += [
 ]
 
 
+# Подмена `Date` в каждой странице: тот же сдвиг, что у сервера и у стенда (`clock_at`).
+CLOCK_JS = ("(() => { const D = Date, off = %d;"
+            " function F(...a) { if (!new.target) return new D(D.now() + off).toString();"
+            " return a.length ? new D(...a) : new D(D.now() + off); }"
+            " F.prototype = D.prototype; F.now = () => D.now() + off; F.parse = D.parse; F.UTC = D.UTC;"
+            " Object.setPrototypeOf(F, D); window.Date = F; })()")
+
+
+def clock_at(hhmm: str) -> datetime:
+    """Назначенный час СЕГОДНЯ в поясе клиники: «ЧЧ:ММ» — или отказ словами."""
+    try:
+        hh, mm = (int(x) for x in hhmm.split(":"))
+        return datetime.now(TZ).replace(hour=hh, minute=mm, second=0, microsecond=0)
+    except ValueError:
+        raise SystemExit(f"--clock: нужен час вида 22:30, а не {hhmm!r}") from None
+
+
 def main(argv: list[str]) -> int:
+    """Разбор ключей; с `--clock` весь прогон — под поддельными часами.
+
+    Часы одни у трёх сторон, иначе они разойдутся и проверка увидит не тот час: серверы —
+    `harness.Clock` (каждый `Server`, стартовавший внутри блока, читает сдвиг из файла),
+    стенд — своё имя `datetime` модуля (граница получаса, «сейчас» засева, день записи),
+    Edge — подмена `Date` на каждой новой странице (минуты потока, линия «сейчас»).
+    Сдвиг от настоящих часов постоянный: часы идут, начавшись с назначенного часа."""
+    global datetime
     ap = argparse.ArgumentParser()
     ap.add_argument("--pair", action="store_true")
     ap.add_argument("--styles", default="")
@@ -3133,10 +3160,31 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--only", default="")
     # порт отладки Edge: названный — только он (занят — отказ словами), без ключа — любой свободный
     ap.add_argument("--debug-port", type=int, default=None, metavar="N")
+    ap.add_argument("--clock", default="", metavar="HH:MM")
     a = ap.parse_args(argv)
+    if not a.clock:
+        return run_all(a, "")
+    real = datetime
+    with harness.Clock(clock_at(a.clock)) as clock:
+        class ClockDT(real):
+            @classmethod
+            def now(cls, tz=None):
+                return clock.now(tz) if tz is not None else clock.now(TZ).replace(tzinfo=None)
+
+        datetime = ClockDT
+        try:
+            shift = clock.now(TZ) - real.now(TZ)
+            print(f"  часы: {clock.now(TZ):%d.%m %H:%M} (сдвиг {shift.total_seconds() / 3600:+.2f} ч)", flush=True)
+            return run_all(a, CLOCK_JS % int(shift.total_seconds() * 1000))
+        finally:
+            datetime = real
+
+
+def run_all(a: argparse.Namespace, clock_js: str) -> int:
     names = [n for n in SCENARIOS if not a.only or n in a.only.split(",")]
     styles = [s for s in a.styles.split(",") if s]
-    profile = os.path.join(os.environ.get("TEMP", tempfile.gettempdir()), "dp-edge-motion-check")
+    # профиль свой у процесса: два запуска с одним профилем делят один Edge, как и с одним портом
+    profile = os.path.join(os.environ.get("TEMP", tempfile.gettempdir()), f"dp-edge-motion-check-{os.getpid()}")
     shutil.rmtree(profile, ignore_errors=True)
     proc, ws = start_edge(profile, port=a.debug_port, strict=a.debug_port is not None)
     print(f"  порт отладки Edge: {ws.split('://', 1)[1].split('/', 1)[0].rsplit(':', 1)[1]}", flush=True)
@@ -3146,6 +3194,8 @@ def main(argv: list[str]) -> int:
         cdp = CDP(ws)
         for dom in ("Page", "Runtime", "Network"):
             cdp.cmd(f"{dom}.enable")
+        if clock_js:
+            cdp.cmd("Page.addScriptToEvaluateOnNewDocument", source=clock_js)
         cdp.cmd("Network.setCacheDisabled", cacheDisabled=True)
         total, bad = run_tree(cdp, None, "дерево", names, a.polls, styles)
         print(f"\n{'OK ' if not bad else 'RED'} дерево: {total - len(bad)}/{total}" + ("" if not bad else " — " + "; ".join(bad[:6])))
