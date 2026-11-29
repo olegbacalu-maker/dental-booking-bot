@@ -39,6 +39,7 @@ from . import backup_loop, demo
 from . import license as lic
 from . import plink_loop
 from . import sms_loop
+from . import waitlist as cwait
 from .auth import PERM_SCHEDULE_ALL, PERM_SETTINGS, PERM_SMS, can, client_is_local, schedule_scope
 
 log = logging.getLogger("notices")
@@ -576,6 +577,8 @@ CAUSES = (
 EVENTS = (
     Event("cant", "phone-off", WARN, None, "răspunsurile pacienților", db.notice_cant_answers,
           _cant_words, _cant_open, "Deschide vizita", scoped=True),
+    Event("place", "alarm", BRAND, None, "locurile eliberate", db.notice_places,
+          cwait.place_words, cwait.place_open, "Deschide locurile", scoped=True),
 )
 
 

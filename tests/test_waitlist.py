@@ -17,7 +17,7 @@ import sqlite3
 import subprocess
 import sys
 import zipfile
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from harness import BOT, PYTHON, Client, Clock, Result, Server, TZ, add_appt, appt_id, day_model
 
@@ -441,3 +441,45 @@ def suite_bell(res: Result) -> None:
         res.check("слова и путь повода", _bell(s, clock, T0 - timedelta(days=1), words=True),
                   [["A apărut un loc liber joi 03.12, 14:00", "2 pacienți vor mai devreme · Dr. Activ Doi, 45 min.",
                     "/admin#locuri-eliberate"]])
+
+
+def suite_bell_place(res: Result) -> None:
+    """Повод «A apărut un loc liber» в колокольчике: директору и регистратуре — места всех врачей, врачу —
+    только свои; у часов повода нет; путь раскрывает раздел мест главной; закрытое место уходит."""
+    from test_notices_api import SHELL, TOKEN, _bell, _kinds
+    from app.core import notices
+    with Clock(T0), Server(env={**NO_KEY, **SHELL}) as s:
+        boss = Client(s.url)
+        boss.post("/admin/setup", pin1="1111", pin2="1111")
+        for body in ({"uid": "d2", "name": "Dr. Activ Doi", "role": "medic", "doctor_id": "d2", "pin": "2222"},
+                     {"uid": "ana", "name": "Ana R", "role": "receptie", "pin": "4444"}):
+            boss.post_json("/api/settings/users", body)
+        _book(boss, _d(8), "10:00", "Clopot Doi", "069360001", earlier=True)
+        _book(boss, _d(8), "10:00", "Clopot Trei", "069360002", doctor="d3", earlier=True)
+        x2 = _book(boss, _d(2), "14:00", "Loc Doi", "069360003", dur=45)
+        x3 = _book(boss, _d(3), "09:00", "Loc Trei", "069360004", doctor="d3")
+        _status(boss, x2, "cancelled")
+        _status(boss, x3, "cancelled")
+        med, ana = _login(s.url, "2222"), _login(s.url, "4444")
+        places = lambda d: [x for x in (d or {}).get("items", []) if x["id"].startswith("place:")]  # noqa: E731
+        b = places(_bell(boss)[1])
+        res.check("директор: два места в колокольчике", len(b), 2)
+        p2 = next((x for x in b if "Dr. Activ Doi" in x["text"]), {})
+        res.ok("строка места: день и час, сколько хотят, врач, путь к разделу, «Deschide locurile»",
+               p2.get("title") == "A apărut un loc liber joi 03.12, 14:00"
+               and p2.get("text") == "1 pacient vrea mai devreme · Dr. Activ Doi, 45 min."
+               and p2.get("open") == "/admin#locuri-eliberate" and p2.get("act") == "Deschide locurile"
+               and p2.get("kind") == "event", repr(p2))
+        stored = {str(r[0]): r[1] for r in _rows(s, "SELECT id, created_at FROM slot_offers")}
+        oid = (p2.get("id", "") + "::").split(":")[1]
+        res.check("время повода — когда место освободилось (записанное)",
+                  p2.get("at"), datetime.fromisoformat(stored.get(oid, "1970-01-01T00:00:00+00:00"))
+                  .astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        res.check("регистратура: места всех врачей", len(places(_bell(ana)[1])), 2)
+        m = places(_bell(med)[1])
+        res.check("врач: только своё место", [("Dr. Activ Doi" in x["text"]) for x in m], [True])
+        tray = json.loads(Client(s.url).get("/shell/notices", {notices.HEADER: TOKEN}).body)
+        res.check("у часов повода о месте нет", [i["id"] for i in tray["items"] if "place" in i["id"]], [])
+        boss.post_json(f"/api/schedule/places/{oid}/drop", {})
+        res.check("закрытое место ушло из колокольчика", [x["id"] for x in places(_bell(boss)[1])].count(p2.get("id")), 0)
+        res.ok("виды поводов директора", "place" in _kinds(_bell(boss)[1]), repr(_kinds(_bell(boss)[1])))
