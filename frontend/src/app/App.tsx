@@ -27,6 +27,7 @@ import { loadSmsSettings, SmsSettingsScreen } from '../features/settings/SmsSett
 import { loadThemeSettings, ThemeSettingsScreen } from '../features/settings/ThemeSettingsScreen'
 import { loadStats, StatsScreen } from '../features/stats/StatsScreen'
 import { loadRecall, RecallScreen } from '../features/recall/RecallScreen'
+import { loadPlaces, PlacesScreen } from '../features/schedule/PlacesScreen'
 import { GcalScreen, loadGcal } from '../features/gcal/GcalScreen'
 import { ImportScreen, loadPimport } from '../features/patients/ImportScreen'
 import { LabListScreen, loadLabList } from '../features/lab/LabListScreen'
@@ -90,6 +91,7 @@ export const SCREENS: Record<ScreenName, Draw> = {
   settings_sms: () => <SmsSettingsScreen />,
   stats: () => <StatsScreen />,
   recall: () => <RecallScreen />,
+  schedule_places: () => <PlacesScreen />,
   gcal: () => <GcalScreen />,
   // месяц истории — адрес (`?m=`), вкладки «Azi/Istoric» — состояние экрана
   registre: () => <RegistreScreen />,
@@ -149,6 +151,7 @@ const LOADS: Record<ScreenName, ScreenData> = {
   schedule_doctor: loadDay,
   stats: loadStats,
   recall: loadRecall,
+  schedule_places: loadPlaces,
   gcal: loadGcal,
   perio: loadPerio,
   patient_card: loadPatientCard,

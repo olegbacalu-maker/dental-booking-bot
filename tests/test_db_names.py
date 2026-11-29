@@ -137,7 +137,7 @@ SNAPSHOT = frozenset((
     "OFFER_CAUSES", "INVITE_WON", "INVITE_LOST", "MOVED_DESK", "MOVED_AUTO", "WAITLIST_KEEP_DAYS", "_OFFER_COLS",
     "EARLIER_EVENT", "offer_add", "offer_get", "offers_open", "offer_close", "invite_add", "invites_won_since",
     "offers_since", "waitlist_prune", "waitlist_patient_rows", "waitlist_forget", "earlier_set", "earlier_rows",
-    "earlier_count", "earlier_appt",
+    "earlier_count", "earlier_appt", "earlier_waiting",
     "sms_overdue", "sms_pending", "sms_queue", "SMS_QUEUED", "_SMS_REMINDED_SQL",
     "sms_rows", "SMS_SENT", "sms_set", "SMS_STATES", "sms_states_by_kind",
     "SMS_UNDELIVERED", "sms_visits_month", "_SQ", "SQLITE_CARD_SCHEMA",

@@ -4962,3 +4962,100 @@ dialog.st-cons .st-tc .rg-chip { white-space: nowrap; }
 .dp-bell-f { flex: none; padding: 10px 18px 12px; border-top: 1px solid var(--line2, var(--line)); font-size: var(--fs-xs); line-height: 1.45;
   color: var(--text3); }
 @media print { .dp-bell, .dp-bell-pop { display: none !important; } }
+/* ---- «Vrea mai devreme» (выпуск Б): строка окна визита, раздел «Locuri eliberate», экран ----
+   Строка окна визита — тот же вид, что отметка звонка (слово слева, сегмент справа);
+   подстрочник ОДНОЙ строкой в обоих состояниях: щелчок «Bifează» ↔ «Da» высоты не меняет.
+   Слово «снялась сама» и «в паузе» приходят с карточкой — их высота известна с первого кадра. */
+.dp-react-root .dp-card-early {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px;
+  font-size: var(--fs-m); padding: 2px 0;
+}
+.dp-react-root .dp-card-early .dp-card-call-l { margin-right: 0; }
+.dp-react-root .dp-card-early-s {
+  grid-column: 1 / -1; font-size: var(--fs-xs); color: var(--text3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.4em;
+}
+.dp-react-root .dp-card-early.off {
+  display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-s); color: var(--text3);
+  padding: 6px 8px; background: var(--line2); border-radius: var(--r-s);
+}
+.dp-react-root .dp-card-early svg { width: 14px; height: 14px; flex: 0 0 14px; }
+.dp-react-root .dp-card-early.off svg { margin-top: 2px; }
+/* будильник у имени на плитке журнала: размер плитки не меняется */
+.g-early { display: inline-flex; vertical-align: -1px; color: var(--teal-d); }
+.g-early svg { width: 12px; height: 12px; }
+
+/* Раздел главной — карточка рецепта `.desk` с одной сворачиваемой секцией: заголовок
+   той же высоты, что у соседних; число мест меняется на месте. */
+.dk-cnt.muted { background: var(--line2); color: var(--text3); }
+.dp-pl-list { gap: 6px; }
+.dp-pl { border-radius: var(--r-s); background: var(--teal-soft); padding: 6px 8px; display: flex; flex-direction: column; }
+.dp-pl.gone { background: var(--line2); opacity: .7; }
+.dp-pl.gone .dp-pl-t { text-decoration: line-through; }
+.dp-pl-h { display: flex; align-items: center; gap: 6px; min-height: 26px; }
+.dp-pl-t { flex: 1; min-width: 0; font-size: var(--fs-m); font-weight: 600; }
+.dp-pl-t b { color: var(--teal-d); }
+.dp-pl-x { width: 24px; height: 24px; }
+.dp-pl-s { font-size: var(--fs-xs); color: var(--text3); }
+.dp-pl-p { background: var(--surface); margin-top: 4px; }
+.dp-pl-p:hover { background: var(--surface); }
+.dp-pl-q { width: 18px; flex: 0 0 18px; }
+.dp-pl-tel { font-size: var(--fs-xs); color: var(--teal-d) !important; white-space: nowrap; }
+.dp-pl-tel svg { width: 12px; height: 12px; vertical-align: -2px; }
+.dp-pl-no { color: var(--red-t) !important; font-weight: 600; }
+.dp-pl-move {
+  height: 30px; border-radius: var(--r-s); border: 1px solid var(--line); background: var(--panel);
+  color: var(--teal-d); font: inherit; font-size: var(--fs-s); font-weight: 600; padding: 0 9px;
+  display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap;
+}
+.dp-pl-move svg { width: 14px; height: 14px; }
+.dp-pl-move.strong { background: var(--teal); color: var(--on-teal); border-color: transparent; }
+.dp-pl-cancel {
+  border: 0; background: none; color: var(--text2); padding: 0; height: auto; font: inherit;
+  font-size: var(--fs-xs); font-weight: 600; text-decoration: underline; cursor: pointer;
+}
+.dp-pl-move:disabled { opacity: .5; cursor: default; }
+.dp-pl-none { display: flex; flex-direction: column; gap: 2px; padding: 4px 6px; font-size: var(--fs-s); color: var(--text2); }
+.dp-pl-none p { margin: 0 0 4px; }
+.dp-pl-none svg { width: 14px; height: 14px; vertical-align: -2px; color: var(--text3); }
+.dp-pl-none small { font-size: var(--fs-xs); color: var(--text3); }
+.dp-pl-none a { color: inherit; text-decoration: none; }
+.dp-pl-moved { display: flex; flex-direction: column; padding: 6px 6px 0; border-top: 1px solid var(--line2); font-size: var(--fs-s); }
+.dp-pl-moved > b { font-weight: 600; color: var(--text2); }
+.dp-pl-m { padding: 4px 0; }
+.dp-pl-foot { display: flex; justify-content: space-between; gap: 8px; padding: 4px 6px 2px; font-size: var(--fs-s); color: var(--text3); }
+
+/* Экран «Locuri eliberate» (кадр mutari-basic-A-ecran): сводка плашками, вкладки, отбор, таблица */
+.dp-places-scr .dp-pls-sum { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.dp-places-scr .dp-pls-chip {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-s); padding: 7px 12px;
+  font-size: var(--fs-s); color: var(--text2);
+}
+.dp-places-scr .dp-pls-chip b { font-size: var(--fs-l); color: var(--text); margin-right: 4px; }
+.dp-places-scr .dp-pls-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.dp-places-scr .dp-pls-tabs { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-ctl); overflow: hidden; background: var(--surface); }
+.dp-places-scr .dp-pls-tabs a {
+  padding: 6px 12px; font-size: var(--fs-s); font-weight: 600; color: var(--text2); text-decoration: none;
+}
+.dp-places-scr .dp-pls-tabs a + a { border-left: 1px solid var(--line); }
+.dp-places-scr .dp-pls-tabs a.on { background: var(--teal-soft); color: var(--teal-d); }
+.dp-places-scr .dp-pls-tab { padding: 0; overflow: hidden; }
+.dp-places-scr table { width: 100%; border-collapse: collapse; font-size: var(--fs-s); }
+.dp-places-scr th { text-align: left; font-weight: 600; font-size: var(--fs-xs); color: var(--text3); padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.dp-places-scr td { padding: 10px 12px; border-bottom: 1px solid var(--line2); vertical-align: top; }
+.dp-places-scr tr:last-child td { border-bottom: 0; }
+.dp-places-scr td b { font-weight: 600; }
+.dp-places-scr td small { display: block; color: var(--text3); font-size: var(--fs-xs); margin-top: 2px; }
+.dp-places-scr td a { color: inherit; text-decoration: none; }
+.dp-places-scr td .dk-lnk { color: var(--teal-d); white-space: nowrap; }
+.dp-places-scr td .dk-lnk svg { width: 13px; height: 13px; vertical-align: -2px; }
+.dp-places-scr .dp-pls-what { color: var(--text2); }
+.dp-places-scr .dp-pls-st { display: inline-block; font-size: var(--fs-xs); font-weight: 600; padding: 1px 8px; border-radius: var(--r-tab); background: var(--line2); color: var(--text2); }
+.dp-places-scr .dp-pls-st.st-filled, .dp-places-scr .dp-pls-st.st-open { background: var(--teal-soft); color: var(--teal-d); }
+.dp-places-scr .dp-pls-st.st-taken { background: var(--blue-soft); color: var(--blue); }
+.dp-places-scr > .hint { margin-top: 10px; }
+.dp-places-scr .dp-pls-sum { margin-top: 4px; }
+.dp-places-scr .dp-pls-bar select {
+  height: 32px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface);
+  color: var(--text); font: inherit; font-size: var(--fs-s); padding: 0 8px;
+}

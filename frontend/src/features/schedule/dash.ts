@@ -13,6 +13,7 @@
  * Обе живут в `dashFx.ts`.
  */
 
+import type { EarlierMark } from './waitlist'
 import type { DashData as StockDash } from '../stock/stock'
 import type { DashData } from '../lab/lab'
 import type { ServerNotice } from '../../components/Notice'
@@ -92,6 +93,8 @@ export interface DashAppt extends BlockBase {
   service_edit: boolean
   room_id?: string
   room?: string
+  /** «Vrea mai devreme» (`core.visits.earlier_fields`): будильник у имени на плитке. */
+  earlier?: EarlierMark | null
   clickable: boolean
   bg: string
   bar: string
@@ -430,6 +433,9 @@ export const dash = {
      команда без состояния, экран спрашивает канал */
   call: (date: string, id: number, result: CallResult) =>
     api.post<void>(`/schedule/desk/call/${id}${cmdQuery(date)}`, { result }),
+  /* «Vrea mai devreme» окна визита — как отметка звонка: команда, состояние едет каналом */
+  earlier: (date: string, id: number, on: boolean) =>
+    api.post<void>(`/schedule/appointments/${id}/earlier${cmdQuery(date)}`, { on }),
 }
 
 function cmdQuery(date: string): string {

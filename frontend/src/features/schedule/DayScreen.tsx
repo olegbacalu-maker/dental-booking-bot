@@ -406,6 +406,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                         void to(`/admin/all?date=${b.date}`)
                       }}
                       onCall={(result) => act(() => day.call(at, doctor, tile, cardL.shown!, result))}
+                      onEarlier={(on) => act(() => day.earlier(at, doctor, tile, cardL.shown!, on))}
                       onService={(sid, fail) =>
                         act(() => day.service(at, doctor, tile, cardL.shown!, sid), fail)}
                       onDuration={(min, fail) =>

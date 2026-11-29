@@ -6,6 +6,7 @@ import { asApiError } from '../../services/api'
 import { useDialogFromOrigin } from '../patients/card/dialog'
 import { day, svcLabel, type ServiceOption, type StatusAction, type VisitCardView } from './day'
 import { CALL_WORDS, type CallResult } from './desk'
+import { EarlierRow } from './Earlier'
 import type { Room } from './move'
 import { DurField, durOk, durRule, type DurRule } from './DurPick'
 import { copyText, next, type NextAsk, type NextBooked, type NextModel, type WaHint, type WaText } from './next'
@@ -122,6 +123,9 @@ interface Props {
    *  хочу подтвердить сегодня»). Сегмент виден, только когда сервер сказал
    *  `callable`; диалог остаётся открытым — отметка приезжает с каналом. */
   onCall?: (result: CallResult) => Promise<boolean>
+  /** Галочка «Vrea mai devreme» — строкой под отметкой звонка, когда сервер её положил
+   *  (`card.earlier`); окно остаётся открытым — отметка приезжает с каналом. */
+  onEarlier?: (on: boolean) => Promise<boolean>
   /** Смена процедуры (22.10, Олег: только смена, вторая услуга — нет).
    *  Список услуг окно спрашивает само (`day.serviceOptions`), когда сервер
    *  сказал `service_edit`: в блоке живого канала списка нет.
@@ -157,7 +161,7 @@ interface Props {
 const NO_ROOMS: readonly Room[] = []
 
 export function CardDialog({ open, id, card, actions, note = '', back, busy,
-  onClose, onComment, onStatus, onCall, onService, onDuration, rooms = NO_ROOMS, onRoom, onControl,
+  onClose, onComment, onStatus, onCall, onEarlier, onService, onDuration, rooms = NO_ROOMS, onRoom, onControl,
   onMove, onNext, onJournal, wa = false }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   /* Черновик и то, чем его засеяли, — ОДНИМ состоянием: «тронут ли» решается
@@ -589,6 +593,10 @@ export function CardDialog({ open, id, card, actions, note = '', back, busy,
               </div>
             ) : null}
           </div>
+        )}
+        {!note && (
+          <EarlierRow mark={card.earlier} gone={card.earlier_gone} busy={busy}
+            onSet={onEarlier ? (on) => { void onEarlier(on) } : undefined} />
         )}
         <form onSubmit={save} className="dp-card-cmt">
           <textarea value={text} rows={2} maxLength={300} placeholder={T.comment}

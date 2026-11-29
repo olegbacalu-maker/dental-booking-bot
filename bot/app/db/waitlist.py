@@ -230,6 +230,20 @@ async def earlier_count(after: datetime, doctor_id: str | None = None) -> int:
     return int(await _fetchval(sql + " AND a.doctor_id = ?", _iso(after), doctor_id) or 0)
 
 
+async def earlier_waiting(after: datetime, limit: int, doctor_id: str | None = None) -> list:
+    """Первые желающие клиники (или врача) — кто ждёт места, когда мест нет: имя и врач,
+    в очереди «кто раньше попросил»."""
+    sql = """SELECT a.id, a.patient_id, a.doctor, p.name FROM appointments a
+               JOIN patients p ON p.id = a.patient_id
+              WHERE a.status = 'confirmed' AND a.source <> 'note' AND a.earlier_at IS NOT NULL
+                AND a.starts_at > ?"""
+    args: tuple = (_iso(after),)
+    if doctor_id is not None:
+        sql += " AND a.doctor_id = ?"
+        args += (doctor_id,)
+    return await _fetch(sql + " ORDER BY a.earlier_at, a.id LIMIT ?", *args, int(limit))
+
+
 async def earlier_appt(appt_id: int) -> dict | None:
     """Запись с галочкой и её снятием — для правила переноса и окна визита."""
     rows = await _fetch(

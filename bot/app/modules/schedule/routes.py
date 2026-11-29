@@ -467,7 +467,8 @@ async def admin_places(request: Request):
     главной и с экрана «SMS pacienți», не пунктом меню). Данные — `GET /api/schedule/places`."""
     if (deny := _guard(request)) is not None:
         return deny
-    return react_shell("schedule_places", request.url.path, shell_model("dash", ""))
+    return react_shell("schedule_places", request.url.path,
+                       shell_model("dash", "", title="Locuri eliberate"))
 
 
 @router.get("/admin/all", response_class=HTMLResponse)

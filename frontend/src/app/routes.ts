@@ -8,6 +8,7 @@ export const ROUTES = [
   { path: "/admin/cabinet", screen: "chair" },
   { path: "/admin/google", screen: "gcal" },
   { path: "/admin/lab", screen: "lab" },
+  { path: "/admin/locuri", screen: "schedule_places" },
   { path: "/admin/medici", screen: "doctors_list" },
   { path: "/admin/rechemari", screen: "recall" },
   { path: "/admin/registre", screen: "registre" },

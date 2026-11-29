@@ -1,3 +1,4 @@
+import type { EarlierGone, EarlierMark } from './waitlist'
 import type { ServerNotice } from '../../components/Notice'
 import { api } from '../../services/api'
 import type { DashCanvasModel, DashMiniCal } from './dash'
@@ -133,6 +134,10 @@ export interface VisitCardView {
   /** Кабинет, который запись занимает сейчас; окно показывает его у врача с несколькими. */
   room_id?: string
   room?: string
+  /** «Vrea mai devreme» (`core.visits.earlier_fields`): `null` — записи не положена. */
+  earlier?: EarlierMark | null
+  /** Слово сервера: галочка больше не действует. */
+  earlier_gone?: EarlierGone | null
 }
 
 /**
@@ -398,6 +403,8 @@ export interface NewAppt {
   room?: string
   /** Фиша, выбранная в окне: визит ей по номеру, имя и телефон сервер не читает. */
   pid?: number
+  /** Галочка «Vrea mai devreme» — только поставленная; нет поля — без просьбы. */
+  earlier?: boolean
 }
 
 export interface NewNote {
@@ -471,4 +478,6 @@ export const day = {
    *  что у «De confirmat» панели; дню журнала он отвечает свежим днём. */
   call: (at: string, doctor: string, f: string, id: number, result: CallResult) =>
     api.post<DayModel>(`/schedule/desk/call/${id}${screen(at, doctor, f)}`, { result }),
+  earlier: (at: string, doctor: string, f: string, id: number, on: boolean) =>
+    api.post<DayModel>(`/schedule/appointments/${id}/earlier${screen(at, doctor, f)}`, { on }),
 }

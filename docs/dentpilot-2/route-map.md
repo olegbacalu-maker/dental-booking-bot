@@ -14,7 +14,7 @@
 ради роутера.
 
 
-Поверхностей **36**.
+Поверхностей **37**.
 
 
 | адрес FastAPI | маршрут React | экран | параметры узла | загрузчик |
@@ -24,6 +24,7 @@
 | `/admin/cabinet` | `/admin/cabinet` | `chair` | doctor? | GET /api/chair |
 | `/admin/google` | `/admin/google` | `gcal` | — | GET /api/gcal |
 | `/admin/lab` | `/admin/lab` | `lab` | f?, q?, lab? | GET /api/lab |
+| `/admin/locuri` | `/admin/locuri` | `schedule_places` | days?, doctor?, kind? | GET /api/schedule/places |
 | `/admin/medici` | `/admin/medici` | `doctors_list` | — | GET /api/doctors |
 | `/admin/rechemari` | `/admin/rechemari` | `recall` | — | GET /api/recall |
 | `/admin/registre` | `/admin/registre` | `registre` | v?, r?, m? | GET /api/registre |
@@ -62,6 +63,7 @@
 - `/admin/all` — экран DayScreen, общий с днём врача
 - `/admin/cabinet` — экран «у кресла»: врач — из адреса или привязки учётки; опрос того же маршрута раз в 15 с (POLL_MS)
 - `/admin/lab` — фильтр, поиск и лаборатория — из адреса
+- `/admin/locuri` — отбор периода, врача и исхода — из адреса
 - `/admin/registre` — «Azi» и «Istoric» (v=istoric) — один экран; месяц истории — из адреса
 - `/admin/search` — ДВА запроса разом (Promise.all) — loader обязан ждать оба
 - `/admin/stoc` — раздел, фильтр, категория, поиск и документ — из адреса

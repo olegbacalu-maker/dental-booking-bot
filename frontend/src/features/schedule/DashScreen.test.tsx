@@ -895,7 +895,7 @@ describe('C26.5.3-c: диалог пустого часа', () => {
   it('«SMS reminder»: нет `slotform.sms` — галочки нет', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => reply(200, model())))
     await openSlot()
-    expect(document.querySelectorAll('dialog label.nophone').length).toBe(1)
+    expect(document.querySelectorAll('dialog label.nophone').length).toBe(2)
   })
 
   it('«SMS reminder»: по `slotform.sms`, стоит у нового номера, снятая уходит `sms: false`', async () => {

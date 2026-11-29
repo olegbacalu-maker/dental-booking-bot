@@ -90,7 +90,7 @@ BACKUP_LINE_SCREENS = ("settings_system", "settings_backup")
 # ушли шагом 6 (13.10).
 # Имена остаются здесь как список реализованных поверхностей (карта экранов,
 # `parity_audit`, стенд монтажа `mount_sweep`).
-REACT_SCREENS = frozenset({"recall", "settings_clinic", "doctors_list", "doctor_card",
+REACT_SCREENS = frozenset({"recall", "schedule_places", "settings_clinic", "doctors_list", "doctor_card",
                            "settings_hub", "settings_lan", "settings_faq",
                            "settings_hours", "settings_services", "settings_templates",
                            "settings_theme",

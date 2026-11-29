@@ -8,6 +8,7 @@ import { AsControl, RoomSelect } from './RoomPick'
 import { busyInfo, CONTROL, CONTROL_DUR, type BusyInfo } from './move'
 import { PatientName, PhoneHit, personRow, usePatientPick, type PickRow } from './PatientPick'
 import { SmsCheck, useSmsBox } from './SmsBox'
+import { EarlierCheck } from './Earlier'
 import { whenLine } from './when'
 
 /* «Programare nouă» окном (06.10, Олег: форма внизу страницы — старый облик,
@@ -128,6 +129,7 @@ export function AddDialog({
     form.services.find((x) => x.id === preset?.service)?.id ?? form.services[0]?.id ?? '')
   const [phone, setPhone] = useState(preset?.phone ?? '')
   const [noPhone, setNoPhone] = useState(false)
+  const [early, setEarly] = useState(false)
   const [birth, setBirth] = useState('')
   const [fail, setFail] = useState('')
   const [failCode, setFailCode] = useState('')
@@ -194,7 +196,8 @@ export function AddDialog({
     const lane = asControl ? CONTROL : room
     /* «ca control» с нетронутой длительностью — короткая, как в полосе */
     const durField = asControl && !dur.field.duration ? { duration: CONTROL_DUR } : dur.field
-    const ok = await onAdd({ date: at, time, doctor, service, ...who, birth, ...sms.field,
+    const earlyField = early && !who.nophone ? { earlier: true } : {}
+    const ok = await onAdd({ date: at, time, doctor, service, ...who, birth, ...sms.field, ...earlyField,
       ...durField, ...(lane ? { room: lane } : {}), ...(past ? { done: happened } : {}) },
     (text, code, data) => { setFail(text); setFailCode(code ?? ''); setBusyAt(busyInfo(data)) })
     if (ok) onClose()
@@ -282,6 +285,7 @@ export function AddDialog({
                    onChange={(e) => setNoPhone(e.target.checked)} /> {T.noPhone}
           </label>
           <SmsCheck box={sms} />
+          <EarlierCheck checked={early} disabled={person ? !person.phone : noPhone} onChange={setEarly} />
         </div>
         {/* дата рождения уже в выбранной фише: поле прячется, но место держит — окно не прыгает */}
         <label className={`dlab${person ? ' dp-pick-off' : ''}`} aria-hidden={person ? true : undefined}>{T.birth}

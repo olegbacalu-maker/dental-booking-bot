@@ -37,6 +37,7 @@ import { cellAtY, CONTROL, dragOf, dropMinute, endOf, hasControl, hhmm, laneEdge
    украшение; названо в отчёте Олегу. */
 
 const T = {
+  early: 'Vrea mai devreme',
   empty: 'Zi liberă — clinica este închisă',
   closed: 'Închis',
   outside: 'în afara listei',
@@ -685,7 +686,7 @@ function ApptBlock(
       {ico && <span className="stt"><Icon name={iconName(ico)} /></span>}
       {/* значок «есть комментарий» (03.10, просьба Олега): текст — в подсказке
           блока и в карточке по нажатию */}
-      <b data-t={block.time}>{fx.includes(' gctl') && <span className="groom gctl-tag" title={T.control}>C</span>}{room && <span className="groom" title={`${T.room} ${room}`}>{roomTag(room)}</span>}{block.name}{block.source === 'bot' && <> <Icon name="bot" /></>}
+      <b data-t={block.time}>{fx.includes(' gctl') && <span className="groom gctl-tag" title={T.control}>C</span>}{room && <span className="groom" title={`${T.room} ${room}`}>{roomTag(room)}</span>}{block.name}{block.earlier?.on && <> <span className="g-early" title={T.early}><Icon name="alarm" /></span></>}{block.source === 'bot' && <> <Icon name="bot" /></>}
         {block.comment && <> <Icon name="chat" /></>}</b>
       <small><span className="gt">{block.time} · {block.dur}′ · </span>{block.service}</small>
       {/* колонки фактов — только у дня врача (`facts`); стоят абсолютно в

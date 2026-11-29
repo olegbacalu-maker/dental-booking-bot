@@ -3775,9 +3775,9 @@ def suite(res: Result) -> None:
     bad = []
     dt = by_path.get(_WL_DB)
     sqls = [c.value for f in (_walk(dt) if dt else ()) if isinstance(f, ast.AsyncFunctionDef)
-            and f.name in ("earlier_rows", "earlier_count") for c in _walk(f)
+            and f.name in ("earlier_rows", "earlier_count", "earlier_waiting") for c in _walk(f)
             if isinstance(c, ast.Constant) and isinstance(c.value, str) and "SELECT" in c.value]
-    if len(sqls) < 2:
+    if len(sqls) < 3:
         bad.append(f"{_WL_DB}: нет выборок earlier_rows/earlier_count — якорь правила пропал")
     for q in sqls:
         if "status = 'confirmed'" not in q:

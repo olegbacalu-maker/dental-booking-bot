@@ -29,7 +29,8 @@ LIST_KINDS = ("all", "won", "open")
 # исход места словом — одно имя на экран и раздел; `open` — «ещё свободно»
 OUTCOME = {db.OFFER_OPEN: "deschis", db.OFFER_FILLED: "mutat", db.OFFER_TAKEN: "ocupat manual",
            db.OFFER_PASSED: "a trecut", db.OFFER_DROPPED: "închis de recepție"}
-CAUSE = {"cancel": "anulare", "move": "mutare", "chain": "loc eliberat de o mutare"}
+CAUSE = {"cancel": "eliberat prin anulare", "move": "eliberat prin mutare",
+         "chain": "eliberat de o mutare pe un loc"}
 
 
 def _who(how: str, by: str) -> str:
@@ -62,16 +63,19 @@ async def desk(now: datetime, scope: str | None = None) -> dict:
 
     `n` — мест с желающими (число в заголовке); `n_wait` — записей с галочкой с сегодняшнего
     дня (раздел стоит, пока они есть, и при нуле мест); `places` — места и первые желающие;
-    `moved` — переносы на места сегодня («Mutări azi»). Врачу — только его места и его
+    `moved` — переносы на места сегодня («Mutări azi»); `waiting` — первые желающие (кто
+    ждёт, когда мест нет). Врачу — только его места и его
     желающие, учётке без врача — ничего."""
     if scope == "":
-        return {"n": 0, "n_wait": 0, "places": [], "moved": []}
+        return {"n": 0, "n_wait": 0, "places": [], "moved": [], "waiting": []}
     places = [_place(o, people) for o, people in await cw.open_places(now, scope)]
     since = cw.day_start(now)
     moved = [_moved_row(r) for r in await db.invites_won_since(since)
              if scope is None or r["doctor_id"] == scope]
+    waiting = [{"appt": r["id"], "pid": r["patient_id"], "name": r["name"] or "—", "doctor": r["doctor"]}
+               for r in await db.earlier_waiting(since, cw.PEOPLE, scope)]
     return {"n": len(places), "n_wait": await db.earlier_count(since, scope), "places": places,
-            "moved": moved}
+            "moved": moved, "waiting": waiting}
 
 
 async def probe(offer_id: int, appt_id: int) -> str:

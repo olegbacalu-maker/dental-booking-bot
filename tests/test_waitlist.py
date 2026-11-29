@@ -112,6 +112,10 @@ def suite_flow(res: Result) -> None:
         w = _wl(c)
         res.check("раздел до освобождения: мест 0, желающих 3, переносов нет",
                   (w["n"], w["n_wait"], w["places"], w["moved"]), (0, 3, [], []))
+        res.check("кто ждёт — по очереди просьбы, с врачом",
+                  [(x["name"], x["doctor"]) for x in w["waiting"]],
+                  [("Popescu Ana", "Dr. Activ Doi"), ("Ionescu Maria", "Dr. Activ Doi"),
+                   ("Rotaru Mihai", "Dr. Activ Trei")])
 
         # А1: отмена у врача без желающих — строки нет; у d2 — место с двумя желающими
         res.check("отмена у d4 без желающих — 200", _status(c, nb, "cancelled").status, 200)

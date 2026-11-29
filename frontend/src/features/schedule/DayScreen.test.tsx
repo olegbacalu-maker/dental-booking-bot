@@ -700,10 +700,10 @@ describe('окно записи «Programare nouă»', () => {
     const withSms = (on: boolean) => get.mockResolvedValue(ok({ ...MODEL,
       form: { ...(MODEL.form as DayForm), sms: on } }))
 
-    it('сервер не сказал `sms` — галочки нет, рядом одна «fără telefon»', async () => {
+    it('сервер не сказал `sms` — галочки нет, рядом «fără telefon» и «vrea mai devreme»', async () => {
       withSms(false)
       await openAdd()
-      expect(addForm()?.querySelectorAll('label.nophone').length).toBe(1)
+      expect(addForm()?.querySelectorAll('label.nophone').length).toBe(2)
       expect(box()).toBeNull()
     })
 

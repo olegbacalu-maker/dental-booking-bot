@@ -553,7 +553,8 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
             onFlow={(id, to) => { void act(() => dash.status(d.date, id, to)) }}
             actions={d.actions}
             onSlot={(dk, name, hour) => setSlot({ dk, name, hour })}
-            onStatus={(id, to) => { void act(() => dash.status(d.date, id, to)) }} />
+            onStatus={(id, to) => { void act(() => dash.status(d.date, id, to)) }}
+            onPlaces={refresh} />
         </div>
       </div>
 
@@ -592,6 +593,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
             },
           })}
           onCall={(result) => act(() => dash.call(d.date, cardL.shown!.id, result))}
+          onEarlier={(on) => act(() => dash.earlier(d.date, cardL.shown!.id, on))}
           /* ⛔ Смена процедуры — команда без состояния, как статус: новая
              подпись и длительность приезжают КАНАЛОМ (`refresh()` в `act`),
              а не из ответа. */
