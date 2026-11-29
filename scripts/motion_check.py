@@ -3369,6 +3369,9 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--debug-port", type=int, default=None, metavar="N")
     ap.add_argument("--clock", default="", metavar="HH:MM")
     a = ap.parse_args(argv)
+    # порт 0 система принимает как «любой», и Edge поднимался без отладки: стенд падал «Edge не поднял страницу»
+    if a.debug_port is not None and not 1024 <= a.debug_port <= 65535:
+        raise SystemExit(f"--debug-port: нужен порт 1024–65535, а не {a.debug_port}")
     if not a.clock:
         return run_all(a, "")
     real = datetime
