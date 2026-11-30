@@ -580,6 +580,8 @@ def _sources() -> list[tuple[str, ast.Module]]:
     out = []
     for p in sorted(BOT.rglob("*.py")):
         rel = p.relative_to(BOT).as_posix()
+        if rel.startswith("_build/"):
+            continue                    # копия файлов сборки в мутации (там dev.py) — не модуль программы
         out.append((rel, ast.parse(p.read_text(encoding="utf-8"), filename=rel)))
     return out
 
@@ -3790,8 +3792,8 @@ def suite(res: Result) -> None:
             bad.append("выборка желающих — «всё, кроме»")
     res.ok("кандидат на место — статус перечислением", not bad, "; ".join(bad))
 
-    # Пути `STAND_SEEN` есть в репозитории, и список читает код посадки: отказ `--no-stands` сверяет
-    # правку ветки с ним, а не со своей копией путей.
+    # Пути `STAND_SEEN` есть в репозитории, и `git diff` посадки берёт пути из него: отказ `--no-stands`
+    # сверяет правку ветки со списком, а не со своей копией путей. Подсказка, печатающая список, — не сверка.
     bad = []
     dev_py = BUILD / _DEV_SCRIPT
     tree = ast.parse(dev_py.read_text(encoding="utf-8")) if dev_py.is_file() else None
@@ -3806,7 +3808,10 @@ def suite(res: Result) -> None:
         else:
             bad += [f"STAND_SEEN: «{e.value}» не совпадает ни с одним путём репозитория — правка экрана "
                     "прошла бы мимо стендов" for e in lists[0].elts if not any(ROOT.glob(e.value.rstrip("/")))]
-        if not any(isinstance(n, ast.Name) and n.id == "STAND_SEEN" and isinstance(n.ctx, ast.Load)
-                   for n in _walk(tree)):
-            bad.append("STAND_SEEN не читает никто — посадка сверяет правку не с ним")
+        if not any(isinstance(c, ast.Call)
+                   and any(isinstance(a, ast.Constant) and a.value == "diff" for a in c.args)
+                   and any(isinstance(a, ast.Starred) and isinstance(a.value, ast.Name)
+                           and a.value.id == "STAND_SEEN" for a in c.args)
+                   for c in _walk(tree)):
+            bad.append('нет git "diff" с путями *STAND_SEEN — посадка сверяет правку не со списком')
     res.ok("стенды экрана: один список путей, каждый есть в репозитории", not bad, "; ".join(bad))
