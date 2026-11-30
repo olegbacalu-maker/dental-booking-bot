@@ -8,7 +8,23 @@
                                                    окно, статус, меню и ответ — в каждом стиле
     python scripts\\motion_check.py --styles clar,sticla --only tile,event
                                                    названные сценарии — в каждом стиле
-    ключи: --polls N (сколько опросов ждать в покое, по умолчанию 3), --only idle,dialog
+    ключи: --polls N (сколько опросов ждать в покое, по умолчанию 3), --only idle,dialog,
+           --debug-port N (порт отладки Edge; занят — отказ; без ключа — любой свободный),
+           --clock ЧЧ:ММ (сервер, стенд и Edge живут с этого часа сегодня: «вечер» — --clock 22:30)
+
+Новый сценарий за 10 минут:
+  1. Имя — в SCENARIOS, метод `Run.<имя>` (дефис — подчёркиванием), строка в описании ниже.
+  2. Свой засев — строка в OWN: фамилия, которой нет ни у кого (одно слово, «Probescu»), и семь
+     первых цифр телефона, которых нет ни у кого («0697761»). Ничего не сеет — имя в SEEDLESS.
+  3. В методе: `seed = self.own("<имя>")`; запись — `aid = seed.book(seed.workday())` (свой день,
+     первый свободный старт) или `seed.book(self.day)` (сетка сегодня, не ближе двух часов от
+     «сейчас»), фиша — `seed.patient()`; блок своей записи — `TILE.format(id=aid)`. Засев на один
+     проход сценария — `with self.own("<имя>") as seed:`, по выходу его записи уходят из базы.
+     Засев, общий на все стили сервера, — без `with`, один раз (как `bell_seed`).
+  4. Не брать: «Proba Miscare» (общий засев), первый блок сетки, первую строку поиска или списка
+     фиш, жёсткий час сегодня. Стенд проверяет это при старте (`check_seeds`) и отказывает словами.
+  5. Пара в PAIRS (поломка, которую сценарий обязан увидеть) и прогон
+     `--only <имя>`, `--only <имя> --clock 22:30`, `--only <имя> --pair`.
 
 ⛔ Не в CI и не в `.\\dev test`: нужны Edge и websocket-client в системном Python
 (в `.venv-desktop` ничего не ставить).
@@ -255,6 +271,7 @@
 from __future__ import annotations
 
 import argparse
+import inspect
 import json
 import os
 import pathlib
@@ -262,8 +279,10 @@ import shutil
 import sys
 import sqlite3
 import tempfile
+import re
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from typing import NamedTuple
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.stderr.reconfigure(encoding="utf-8", errors="replace")
@@ -272,14 +291,12 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import harness  # noqa: E402
 from harness import BOT, TZ, Client, Server, new_patient  # noqa: E402
 from test_plink import _license as plink_license  # noqa: E402
 from test_sms import KEY_ENV  # noqa: E402
 from odo_shots import CDP, Page, login_cookie, start_edge  # noqa: E402
 
-# ⛔ Свой порт отладки: 9337–9347, 9349, 9352/9353, 9355, 9360/9361 заняты
-# соседними стендами, и запуск на занятом МОЛЧА подключается к чужому браузеру.
-PORT = 9348
 SIZE = (1366, 768)
 LIVE_S = 12            # период опроса живого канала (services/live.ts › LIVE_MS)
 SCENARIOS = ("idle", "dialog", "status", "menu", "toast", "reduce", "leave", "close", "move", "stats", "print", "plan",
@@ -405,7 +422,7 @@ BELL_RECTS = ("(() => { const q = (s) => { const e = document.querySelector(s); 
               " return JSON.stringify([q('.top .newbtn'), q('.top .dp-bell'), q('.top .who'), q('.top form.searchf')]); })()")
 BELL_N = "(() => { const n = document.querySelector('.top .dp-bell .dp-bell-n'); return n ? n.textContent : ''; })()"
 BELL_POLL = "window.dispatchEvent(new Event('focus')); 1"
-BELL_NAMES = tuple(f"Clopotelescu {n}" for n in range(1, 13))
+BELL_N_SEED = 12                    # своих визитов сценария bell
 # Шаблоны засева: с зубом и без, короткий и длиннее окна — высота окна от них не зависит.
 PLAN_TPLS = [
     {"name": "Proba canal", "note": "pentru molari", "rows": [
@@ -417,6 +434,103 @@ PLAN_TPLS = [
     {"name": "Proba lungă", "rows": [{"procedure": f"Procedură de probă {i}", "tooth": True, "price": 100 * i}
                                       for i in range(1, 15)]},
 ]
+
+
+class Own(NamedTuple):
+    """Свой засев: фамилия — первое слово имени каждой фиши и записи, семь цифр — начало каждого
+    телефона (ещё две цифры — номер по порядку, до 99)."""
+    prefix: str
+    phones: str
+
+
+# Общий засев `seed` («Proba Miscare N»): его берут только сценарии LEGACY.
+COMMON = Own("Proba", "0697700")
+# Сценарии, написанные до правила «у каждого свой засев»: меряют блоки общего засева. Список не
+# растёт — новый сценарий заводит свой засев (OWN) или не сеет ничего (SEEDLESS).
+LEGACY = ("idle", "dialog", "status", "menu", "toast", "reduce", "leave", "close", "move", "stats", "print", "plan",
+          "tile", "event", "agenda", "focus", "tarife", "picker", "pimport")
+SEEDLESS = ("notices-row",)
+# Семья сценариев делит один засев на сервер (места «Vrea mai devreme» — одни на все четыре).
+FAMILIES = {"wl": ("wl-tick", "wl-section", "wl-muta", "wl-screen")}
+# Свои засевы по семьям (сценарий без семьи — сам себе семья); первый — тот, что даёт `Run.own(семья)`.
+OWN: dict[str, tuple[Own, ...]] = {
+    "patient": (Own("Alegerescu", "0697751"),),
+    "answer": (Own("Raspunsescu", "0697752"),),
+    "nextvisit": (Own("Urmatorescu", "0697753"),),
+    "wa": (Own("Mesajescu", "0697754"),),
+    "nextvisit-busy": (Own("Ocupatescu", "0697755"),),
+    "wa-noaddr": (Own("Faradresescu", "0697756"),),
+    # свои записи руками через `own_appt` (LEAVE_OWN, CROSS_OWN в их блоке): своя фамилия и свой диапазон
+    "nextvisit-leave": (Own("Plecatescu", "0697757"),),
+    "nextvisit-cross": (Own("Crucescu", "0697758"),),
+    "bell": (Own("Clopotelescu", "0697790"),),
+    "wl": (Own("Elibereaza", "0697782"), Own("Doritorescu", "0697781"), Own("Fereastra", "0697783")),
+}
+# Отказ записи, после которого помощник засева пробует следующий старт: место занято или вне часов.
+SLOT_TAKEN = ("conflict", "outside", "outside_doc")
+
+
+def family(name: str) -> str:
+    return next((f for f, members in FAMILIES.items() if name in members), name)
+
+
+# Чем сценарий берёт чужое вместо своего: (образец в исходнике, что это значит).
+BORROWED = (
+    (re.escape(COMMON.prefix + " Miscare"), "берёт общий засев («Proba Miscare N», `seed`)"),
+    (r"querySelector\(\s*['\"]\.gappt(\[data-st=[^\]]*\])?['\"]\s*\)", "берёт первый блок сетки, а не свою запись"),
+    (r"querySelectorAll\(\s*['\"]\.gappt[^'\"]*['\"]\s*\)\s*\[\s*0\s*\]", "берёт первый блок сетки, а не свою запись"),
+    (r"\[\s*['\"]rows['\"]\s*\]\s*\[\s*0\s*\]|\brows\s*\[\s*0\s*\]", "берёт первую строку поиска, а не свою фишу"),
+    (r"\.dp-pick-[a-z]+['\"]\s*\)\s*(\[\s*0\s*\])?\s*\.click|querySelectorAll\([^)]*dp-pick[^)]*\)\s*\[\s*0\s*\]",
+     "берёт первую строку списка фиш, а не свою"),
+)
+SEEDING = re.compile(r"/api/schedule/appointments['\"]|/api/patients['\"]|new_patient\(")
+
+
+def scenario_code(name: str) -> dict[str, str]:
+    """Исходники сценария: его метод и методы его семьи и его имени (`bell_*`, `wl_*`, `answer_*`)."""
+    meth = name.replace("-", "_")
+    heads = {meth + "_", family(name).replace("-", "_") + "_"}
+    out = {}
+    for attr, fn in vars(Run).items():
+        if callable(fn) and (attr == meth or any(attr.startswith(h) for h in heads)):
+            out[attr] = inspect.getsource(fn)
+    return out
+
+
+def check_seeds() -> list[str]:
+    """Правило засева, проверенное до Edge и до серверов: что нарушено — словами; пусто — всё в порядке.
+
+    У каждого нового сценария свой засев (`OWN`, помощник `Seed`) или нет засева вовсе (`SEEDLESS`):
+    общий засев к его очереди съеден соседями, а «первая строка» зависит от их порядка и от часа — так
+    сценарии краснели не своей виной и чинились заново в каждой сессии."""
+    bad = []
+    for name in SCENARIOS:
+        if name in LEGACY:
+            continue
+        fam = family(name)
+        if name not in SEEDLESS and fam not in OWN:
+            bad.append(f"сценарий {name}: нет своего засева — строка в OWN (или в SEEDLESS, если он ничего не сеет)")
+        if not scenario_code(name):
+            bad.append(f"сценарий {name}: в Run нет метода {name.replace('-', '_')}")
+        for attr, code in scenario_code(name).items():
+            for pat, what in BORROWED:
+                if re.search(pat, code):
+                    bad.append(f"сценарий {name} ({attr}): {what}")
+            if name in SEEDLESS and SEEDING.search(code):
+                bad.append(f"сценарий {name} ({attr}): в SEEDLESS, а заводит записи или фиши — нужна строка в OWN")
+    owns = [COMMON] + [o for os_ in OWN.values() for o in os_]
+    for key, label in ((lambda o: o.prefix.lower(), "фамилия"), (lambda o: o.phones, "начало телефона")):
+        seen: dict[str, int] = {}
+        for o in owns:
+            seen[key(o)] = seen.get(key(o), 0) + 1
+        bad += [f"засев: {label} {k!r} у двух засевов" for k, n in seen.items() if n > 1]
+    bad += [f"засев {o.prefix}: начало телефона {o.phones!r} — не семь цифр «0697…»" for o in owns
+            if not (len(o.phones) == 7 and o.phones.isdigit() and o.phones.startswith("0697"))]
+    bad += [f"засев {o.prefix}: фамилия — одно слово с заглавной" for o in owns
+            if not re.fullmatch(r"[A-Z][a-z]+", o.prefix)]
+    bad += [f"LEGACY: {n} — не сценарий стенда" for n in LEGACY if n not in SCENARIOS]
+    return bad
+
 
 # Блок визита по номеру записи и раскладка всех блоков (место, размер, ступень сжатия) —
 # то, что движение блока менять не вправе: высоту читает перемер ступеней.
@@ -499,6 +613,21 @@ class Run:
         self.bell_ids: list[int] = []                   # свои визиты сценария bell (`bell_seed`)
         self.clinic: pathlib.Path | None = None         # clinic.json сервера (часы клиники)
         self.wl: dict = {}      # засев «Vrea mai devreme» (seed_wait)
+        self.seeds: dict[tuple[str, str], Seed] = {}   # свои засевы сценариев на этом сервере (`own`)
+
+    def own(self, fam: str, prefix: str = "") -> "Seed":
+        """Свой засев семьи сценариев `fam` на этом сервере (один на сервер: живёт через все стили);
+        `prefix` — второй и следующие засевы семьи из OWN."""
+        owns = OWN.get(fam)
+        if not owns:
+            raise SystemExit(f"стенд: у семьи сценариев {fam!r} нет своего засева в OWN")
+        own = next((o for o in owns if o.prefix == prefix), None) if prefix else owns[0]
+        if own is None:
+            raise SystemExit(f"стенд: у семьи {fam!r} нет засева {prefix!r} в OWN")
+        key = (fam, own.prefix)
+        if key not in self.seeds:
+            self.seeds[key] = Seed(self, fam, own)
+        return self.seeds[key]
 
     def ok(self, cond: bool, text: str) -> None:
         self.n += 1
@@ -2305,35 +2434,14 @@ class Run:
         con.close()
 
     def bell_seed(self) -> list[int]:
-        """Свои визиты сценария (`BELL_NAMES`) — в первый рабочий день клиники после сегодняшнего: сетку дня,
+        """Свои визиты сценария (`OWN["bell"]`) — в первый рабочий день клиники после сегодняшнего: сетку дня,
         которую меряют соседние сценарии, засев не трогает, и час запуска ему не важен. Ответы пациентов
         колокольчик берёт по визиту, где бы он ни стоял. Один раз на сервер."""
         if self.bell_ids:
             return self.bell_ids
-        week = json.loads(self.clinic.read_text(encoding="utf-8"))["hours"] if self.clinic else {}
-        keys = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-        today = datetime.now(TZ).date()
-        day, hours = None, None
-        for k in range(1, 15):
-            d = today + timedelta(days=k)
-            hours = week.get(keys[d.weekday()])
-            if hours and hours[1] - hours[0] >= 4:
-                day = d
-                break
-        if day is None:
-            raise SystemExit("стенд: за две недели нет рабочего дня в четыре часа — сценарий bell не прогнан")
-        for n, name in enumerate(BELL_NAMES):
-            dk, h = ("d2", "d3", "d4")[n % 3], hours[0] + n // 3
-            r = self.client.post_json("/api/schedule/appointments", {
-                "date": day.isoformat(), "time": f"{h:02d}:00", "doctor": dk, "service": "consult",
-                "name": name, "phone": f"0697753{n + 10:02d}"})
-            if r.status != 200:
-                raise SystemExit(f"засев bell не удался ({day} {h:02d}:00 {dk}): {r.status} {r.body[:120]}")
-        rows = json.loads(self.client.get(f"/api/schedule/day?date={day.isoformat()}").body)["data"]["list"]
-        by = {r["name"]: int(r["id"]) for r in rows if not r["is_note"]}
-        self.bell_ids = [by[n] for n in BELL_NAMES if n in by]
-        if len(self.bell_ids) != len(BELL_NAMES):
-            raise SystemExit(f"стенд: своих визитов bell {len(self.bell_ids)} из {len(BELL_NAMES)} — сценарий не прогнан")
+        seed = self.own("bell")
+        day = seed.workday(after=1, hours=4)
+        self.bell_ids = [seed.book(day, service="consult") for _ in range(BELL_N_SEED)]
         return self.bell_ids
 
     def bell_wait(self, cond: str, what: str, tries: int = 30) -> None:
@@ -2456,21 +2564,24 @@ class Run:
 
     def wl_free(self, k: int) -> list[int]:
         """`k` своих визитов, которые сценарий отменит, чтобы освободить место: засев общий на все стили
-        одного сервера, и отменённое в первом стиле во втором уже не освобождается."""
-        out = []
-        while len(out) < k:
-            n = self.wl["n"] = self.wl["n"] + 1
-            if n > 64:
-                raise SystemExit("стенд: в днях мест не нашлось свободного часа — сценарий не прогнан")
-            name = f"Elibereaza Loc {n}"
-            day = wl_day(WL_DAYS[(n // 8) % len(WL_DAYS)])
-            # час, занятый засевом соседнего сценария, пропускается: засев общий на сервер
-            r = self.client.post_json("/api/schedule/appointments", {
-                "date": day, "time": f"{8 + n % 8:02d}:30", "doctor": "d2", "service": "consult",
-                "name": name, "phone": f"0697782{n:02d}", "duration": "30"})
-            if r.status == 200:
-                rows = json.loads(self.client.get(f"/api/schedule/day?date={day}").body)["data"]["list"]
-                out.append(next(int(x["id"]) for x in rows if x.get("name") == name))
+        одного сервера, и отменённое в первом стиле во втором уже не освобождается — старт, уже взятый
+        засевом, он больше не берёт."""
+        seed = self.own("wl")
+        days = [wl_day(d) for d in WL_DAYS]
+        return [seed.book(days, doctors=("d2",), minutes=30, minute=30, service="consult", tag="Loc {n}")
+                for _ in range(k)]
+
+    def wl_seed(self) -> dict:
+        """Желающие у d2 и визит, у которого стоит галочка: свои засевы семьи `wl` (`OWN`). Места
+        сначала нет — сценарий освобождает его сам (`wl_free`). Один раз на сервер."""
+        if self.wl:
+            return self.wl
+        want = self.own("wl", "Doritorescu")
+        out: dict = {"want": [want.book(wl_day(8 + i), doctors=("d2",), minutes=30, at="10:00", service="consult",
+                                        tag=t, earlier=True) for i, t in enumerate(("Ana", "Ion", "Vlad"))]}
+        out["card"] = self.own("wl", "Fereastra").book(wl_day(7), doctors=("d2",), minutes=30, at="11:00",
+                                                       service="consult", tag="Vizita")
+        self.wl = out
         return out
 
     def wl_clear(self) -> None:
@@ -2696,6 +2807,126 @@ def seed(c: Client, clinic: pathlib.Path, hours: int = 3) -> None:
                 raise SystemExit(f"засев не удался ({h0 + dh:02d}:00 {dk}): {r.status} {r.body[:120]}")
 
 
+class Seed:
+    """Свой засев сценария (семьи сценариев) на одном сервере — заготовка нового сценария.
+
+    Имена — фамилия семьи и номер или слово (`person`), телефоны — из её диапазона: ни поиск, ни
+    «первая строка», ни сосед по прогону не подсунут чужую фишу. Запись — на первый СВОБОДНЫЙ старт
+    рабочего дня клиники (`book`), а не на жёсткий час: занятое соседом место (`SLOT_TAKEN`)
+    пропускается, сегодня — не ближе `away` часов от «сейчас» (у таких записей нет минутных порогов),
+    старт, уже взятый этим засевом, второй раз не берётся. Уборка — `drop`: строки своих записей
+    уходят из базы целиком, без отмены — отмена освобождает место «Vrea mai devreme» и зажигает
+    колокольчик у соседей."""
+
+    def __init__(self, run: "Run", fam: str, own: Own):
+        self.run, self.fam, self.own = run, fam, own
+        self.n = 0
+        self.ids: list[int] = []
+        self.used: set[tuple[str, str, str]] = set()
+
+    def person(self, tag: str = "") -> tuple[str, str]:
+        """Новые имя и телефон: «Фамилия tag» (`{n}` в tag — номер по порядку; без tag — номер)."""
+        self.n += 1
+        if self.n > 99:
+            raise SystemExit(f"стенд: у засева {self.own.prefix} кончились телефоны — сценарий {self.fam} не прогнан")
+        name = f"{self.own.prefix} {tag.format(n=self.n) if tag else self.n}"
+        return name, f"{self.own.phones}{self.n:02d}"
+
+    def week(self) -> dict:
+        if self.run.clinic is None:
+            raise SystemExit(f"стенд: clinic.json сервера не известен — сценарий {self.fam} не прогнан")
+        return json.loads(self.run.clinic.read_text(encoding="utf-8"))["hours"]
+
+    def workday(self, after: int = 1, hours: int = 4, within: int = 14) -> date:
+        """Первый рабочий день клиники не раньше `after` дней от сегодня, открытый не меньше `hours` часов."""
+        week, today = self.week(), datetime.now(TZ).date()
+        for k in range(after, after + within):
+            d = today + timedelta(days=k)
+            h = week.get(DAYS[d.weekday()])
+            if h and h[1] - h[0] >= hours:
+                return d
+        raise SystemExit(f"стенд: за {within} дней нет рабочего дня в {hours} ч — сценарий {self.fam} не прогнан")
+
+    def starts(self, day: date, minutes: int, minute: int, step: int, at: str, away: float) -> list[str]:
+        h = self.week().get(DAYS[day.weekday()])
+        if not h:
+            return []
+        out = [at] if at else []
+        t = h[0] * 60 + minute
+        while t + minutes <= h[1] * 60:
+            out.append(f"{t // 60:02d}:{t % 60:02d}")
+            t += step
+        now = datetime.now(TZ)
+        if day == now.date():
+            t_now = now.hour * 60 + now.minute
+            out = [x for x in out if abs(int(x[:2]) * 60 + int(x[3:]) - t_now) >= away * 60]
+        return list(dict.fromkeys(out))
+
+    def book(self, days, *, doctors=("d2", "d3", "d4"), minutes: int | None = None, service: str = "pain",
+             at: str = "", minute: int = 0, step: int = 60, away: float = 2, tag: str = "", **extra) -> int:
+        """Своя запись на первый свободный старт: дни `days` по порядку (день или список; строка ISO
+        или date), в дне — `at`, если дан, затем от открытия клиники шагом `step` минут с `minute`
+        минут часа, на каждом старте — врачи `doctors` по порядку. `minutes` — длительность, выбранная
+        руками (нет — длительность услуги; поиск тогда считает час). Номер записи — по своему имени."""
+        days = [days] if isinstance(days, (str, date)) else list(days)
+        name, phone = self.person(tag)
+        body = {"service": service, "name": name, "phone": phone, **extra}
+        if minutes:
+            body["duration"] = str(minutes)
+        for d in days:
+            d = date.fromisoformat(d) if isinstance(d, str) else d
+            for t in self.starts(d, minutes or 60, minute, step, at, away):
+                for dk in doctors:
+                    if (d.isoformat(), t, dk) in self.used:
+                        continue
+                    r = self.run.client.post_json("/api/schedule/appointments",
+                                                  {**body, "date": d.isoformat(), "time": t, "doctor": dk})
+                    if r.status != 200 and r.msg in SLOT_TAKEN:
+                        continue
+                    if r.status != 200:
+                        raise SystemExit(f"засев {self.fam} не удался ({d} {t} {dk}, {name}): {r.status} {r.body[:120]}")
+                    self.used.add((d.isoformat(), t, dk))
+                    rows = json.loads(self.run.client.get(f"/api/schedule/day?date={d.isoformat()}").body)["data"]["list"]
+                    aid = next((int(x["id"]) for x in rows if x.get("name") == name and not x.get("is_note")), 0)
+                    if not aid:
+                        raise SystemExit(f"стенд: запись засева {self.fam} «{name}» не нашлась в дне {d} — сценарий не прогнан")
+                    self.ids.append(aid)
+                    return aid
+        raise SystemExit(f"стенд: свободного старта для засева {self.fam} нет ни в одном из дней {[str(x) for x in days]}"
+                         " — сценарий не прогнан")
+
+    def patient(self, tag: str = "") -> int:
+        """Своя фиша без визитов — путём клиники; номер фиши."""
+        name, phone = self.person(tag)
+        return new_patient(self.run.client, name, phone)
+
+    def drop(self) -> None:
+        """Убрать свои записи: строки визитов и всё, что на них ссылается, — из базы сервера. Фиши
+        остаются: их имена свои и чужому поиску не попадутся."""
+        if not self.ids or self.run.data_dir is None:
+            return
+        con = sqlite3.connect(str(self.run.data_dir / "dental.db"), timeout=5)
+        try:
+            ids = ",".join(str(int(i)) for i in self.ids)
+            for (table,) in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall():
+                cols = {r[1] for r in con.execute(f'PRAGMA table_info("{table}")')}
+                refs = {r[3] for r in con.execute(f'PRAGMA foreign_key_list("{table}")') if r[2] == "appointments"}
+                for col in (refs | (cols & {"appointment_id", "appt_id"})) if table != "appointments" else ():
+                    con.execute(f'DELETE FROM "{table}" WHERE "{col}" IN ({ids})')
+            con.execute(f"DELETE FROM appointments WHERE id IN ({ids})")
+            con.commit()
+        finally:
+            con.close()
+        self.ids.clear()
+
+    def __enter__(self) -> "Seed":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.drop()
+
+
+DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 WL_DAYS = (3, 4, 5, 6)      # дни мест «Vrea mai devreme» от сегодня; желающие — позже, с 8-го
 
 
@@ -2703,29 +2934,8 @@ def wl_day(n: int) -> str:
     return (datetime.now(TZ).date() + timedelta(days=n)).isoformat()
 
 
-def wl_book(c: Client, day: str, time_: str, name: str, phone: str, doctor: str = "d2", **kw) -> int:
-    r = c.post_json("/api/schedule/appointments", {"date": day, "time": time_, "doctor": doctor,
-                                                   "service": "consult", "name": name, "phone": phone,
-                                                   "duration": "30", **kw})
-    if r.status != 200:
-        raise SystemExit(f"засев «Vrea mai devreme» не удался ({name}): {r.status} {r.body[:120]}")
-    rows = json.loads(c.get(f"/api/schedule/day?date={day}").body)["data"]["list"]
-    return next(int(x["id"]) for x in rows if x.get("name") == name)
-
-
 def wl_cancel(c: Client, aid: int) -> None:
     c.post_json(f"/api/schedule/appointments/{aid}/status?screen=panel", {"to": "cancelled"})
-
-
-def seed_wait(c: Client) -> dict:
-    """Желающие у d2 и визиты, которые сценарии отменяют, чтобы освободить место. Своё у каждого сценария:
-    мест сначала нет — сценарий освобождает их сам."""
-    out: dict = {"want": []}
-    for i, name in enumerate(("Doritorescu Ana", "Doritorescu Ion", "Doritorescu Vlad")):
-        out["want"].append(wl_book(c, wl_day(8 + i), "10:00", name, f"06977810{i}", earlier=True))
-    out["card"] = wl_book(c, wl_day(7), "11:00", "Fereastra Vizita", "069778300")
-    out["n"] = 0
-    return out
 
 
 def seed_link(s1: Server) -> None:
@@ -2976,8 +3186,8 @@ def run_tree(cdp: CDP, bot: pathlib.Path | None, label: str, names, polls: int, 
                 seed_tarife(c)
             if "patient" in names:
                 seed_pick(c)
-            if any(n.startswith("wl-") for n in names):
-                run.wl = seed_wait(c)
+            if any(family(n) == "wl" for n in names):
+                run.wl_seed()
             if "tarife" in names or "picker" in names or "pimport" in names:
                 run.price_dir = pathlib.Path(tempfile.mkdtemp(prefix="dp_motion_csv_"))
             cdp.cmd("Page.addScriptToEvaluateOnNewDocument", source=OPEN_AGENDA)
@@ -3127,24 +3337,82 @@ PAIRS += [
 ]
 
 
+# Подмена `Date` в каждой странице: тот же сдвиг, что у сервера и у стенда (`clock_at`).
+CLOCK_JS = ("(() => { const D = Date, off = %d;"
+            " function F(...a) { if (!new.target) return new D(D.now() + off).toString();"
+            " return a.length ? new D(...a) : new D(D.now() + off); }"
+            " F.prototype = D.prototype; F.now = () => D.now() + off; F.parse = D.parse; F.UTC = D.UTC;"
+            " Object.setPrototypeOf(F, D); window.Date = F; })()")
+
+
+def clock_at(hhmm: str) -> datetime:
+    """Назначенный час СЕГОДНЯ в поясе клиники: «ЧЧ:ММ» — или отказ словами."""
+    try:
+        hh, mm = (int(x) for x in hhmm.split(":"))
+        return datetime.now(TZ).replace(hour=hh, minute=mm, second=0, microsecond=0)
+    except ValueError:
+        raise SystemExit(f"--clock: нужен час вида 22:30, а не {hhmm!r}") from None
+
+
 def main(argv: list[str]) -> int:
+    """Разбор ключей; с `--clock` весь прогон — под поддельными часами.
+
+    Часы одни у трёх сторон, иначе они разойдутся и проверка увидит не тот час: серверы —
+    `harness.Clock` (каждый `Server`, стартовавший внутри блока, читает сдвиг из файла),
+    стенд — своё имя `datetime` модуля (граница получаса, «сейчас» засева, день записи),
+    Edge — подмена `Date` на каждой новой странице (минуты потока, линия «сейчас»).
+    Сдвиг от настоящих часов постоянный: часы идут, начавшись с назначенного часа."""
+    global datetime
     ap = argparse.ArgumentParser()
     ap.add_argument("--pair", action="store_true")
     ap.add_argument("--styles", default="")
     ap.add_argument("--polls", type=int, default=3)
     ap.add_argument("--only", default="")
+    # порт отладки Edge: названный — только он (занят — отказ словами), без ключа — любой свободный
+    ap.add_argument("--debug-port", type=int, default=None, metavar="N")
+    ap.add_argument("--clock", default="", metavar="HH:MM")
     a = ap.parse_args(argv)
+    # порт 0 система принимает как «любой», и Edge поднимался без отладки: стенд падал «Edge не поднял страницу»
+    if a.debug_port is not None and not 1024 <= a.debug_port <= 65535:
+        raise SystemExit(f"--debug-port: нужен порт 1024–65535, а не {a.debug_port}")
+    if not a.clock:
+        return run_all(a, "")
+    real = datetime
+    with harness.Clock(clock_at(a.clock)) as clock:
+        class ClockDT(real):
+            @classmethod
+            def now(cls, tz=None):
+                return clock.now(tz) if tz is not None else clock.now(TZ).replace(tzinfo=None)
+
+        datetime = ClockDT
+        try:
+            shift = clock.now(TZ) - real.now(TZ)
+            print(f"  часы: {clock.now(TZ):%d.%m %H:%M} (сдвиг {shift.total_seconds() / 3600:+.2f} ч)", flush=True)
+            return run_all(a, CLOCK_JS % int(shift.total_seconds() * 1000))
+        finally:
+            datetime = real
+
+
+def run_all(a: argparse.Namespace, clock_js: str) -> int:
+    broken = check_seeds()
+    if broken:
+        raise SystemExit("стенд не запущен — правило засева нарушено:\n  " + "\n  ".join(broken)
+                         + "\n  (как завести свой засев — «Новый сценарий за 10 минут» в начале файла)")
     names = [n for n in SCENARIOS if not a.only or n in a.only.split(",")]
     styles = [s for s in a.styles.split(",") if s]
-    profile = os.path.join(os.environ.get("TEMP", tempfile.gettempdir()), "dp-edge-motion-check")
+    # профиль свой у процесса: два запуска с одним профилем делят один Edge, как и с одним портом
+    profile = os.path.join(os.environ.get("TEMP", tempfile.gettempdir()), f"dp-edge-motion-check-{os.getpid()}")
     shutil.rmtree(profile, ignore_errors=True)
-    proc, ws = start_edge(profile, port=PORT)
+    proc, ws = start_edge(profile, port=a.debug_port, strict=a.debug_port is not None)
+    print(f"  порт отладки Edge: {ws.split('://', 1)[1].split('/', 1)[0].rsplit(':', 1)[1]}", flush=True)
     blind: list[str] = []
     ran = 0
     try:
         cdp = CDP(ws)
         for dom in ("Page", "Runtime", "Network"):
             cdp.cmd(f"{dom}.enable")
+        if clock_js:
+            cdp.cmd("Page.addScriptToEvaluateOnNewDocument", source=clock_js)
         cdp.cmd("Network.setCacheDisabled", cacheDisabled=True)
         total, bad = run_tree(cdp, None, "дерево", names, a.polls, styles)
         print(f"\n{'OK ' if not bad else 'RED'} дерево: {total - len(bad)}/{total}" + ("" if not bad else " — " + "; ".join(bad[:6])))

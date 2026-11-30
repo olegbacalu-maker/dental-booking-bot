@@ -276,29 +276,62 @@ def login_cookie(origin):
 _EDGE_LEASES: list = []     # брони портов отладки: держит процесс стенда, пока жив
 
 
-def debug_port(preferred: int) -> int:
-    """Порт отладки Edge для этого запуска: названный стендом, если он свободен на
-    всей машине, иначе любой свободный.
+def _port_busy(port: int) -> str:
+    """Почему порт не годится Edge этого запуска; пусто — годится.
+
+    Три проверки, потому что каждая слепа к своему: бронь видит только запуски с бронью,
+    исключительная проба на этой машине пропускает порт, который слушают без неё, а
+    слушателя без брони (Edge, переживший свой стенд, или стенд, поднявший Edge мимо
+    `start_edge`) видит только таблица слушателей ядра — классом LISTENER, не netstat."""
+    pids = harness._listener_pids(port)
+    if pids:
+        return f"его слушает PID {', '.join(str(p) for p in sorted(pids))}"
+    if not harness._bind_free(port):
+        return "занят на 127.0.0.1"
+    return ""
+
+
+def debug_port(preferred: int | None, strict: bool = False) -> int:
+    """Порт отладки Edge для этого запуска.
 
     На занятом порту второй Edge отладку не поднимает, и стенд подключался к странице
     соседнего запуска: два стенда вели одну страницу, оба краснели без причины в коде.
     Бронь — та же, что у портов серверов прогона (`harness.free_port`): именованный
-    мьютекс на машину плюс исключительная проба, поэтому расходятся и два запуска
-    одного стенда из разных сессий, и запуск рядом с Edge, пережившим свой стенд."""
-    lease = harness._lease(preferred)
-    if lease is not None and harness._bind_free(preferred):
-        _EDGE_LEASES.append(lease)
-        return preferred
-    port = harness.free_port()
-    print(f"  порт отладки Edge {preferred} занят другим запуском — этот идёт на {port}", flush=True)
+    мьютекс на машину плюс проверки `_port_busy`, поэтому расходятся и два запуска
+    одного стенда из разных сессий, и запуск рядом с Edge, пережившим свой стенд.
+
+    `preferred` None — любой свободный. Названный порт берётся, если свободен; занят —
+    `strict` отказывает словами (порт назвал человек или вызывающая программа, и
+    молча уйти на другой значит обмануть её), иначе запуск уходит на свободный."""
+    if preferred is not None:
+        lease = harness._lease(preferred)
+        why = "забронирован другим запуском стенда" if lease is None else _port_busy(preferred)
+        if not why:
+            _EDGE_LEASES.append(lease)
+            return preferred
+        if lease is not None:
+            harness._PORT_LEASES[preferred] = lease      # снять бронь тем же путём, что у прогона
+            harness.release_port(preferred)
+        if strict:
+            raise SystemExit(f"порт отладки Edge {preferred} не свободен: {why} — стенд не запущен")
+    for _ in range(50):
+        port = harness.free_port()
+        if not _port_busy(port):
+            break
+    else:
+        raise SystemExit("нет свободного порта отладки Edge — стенд не запущен")
+    if preferred is not None:
+        print(f"  порт отладки Edge {preferred} не свободен ({why}) — этот запуск идёт на {port}", flush=True)
     return port
 
 
-def start_edge(profile, port=DEBUG_PORT):
+def start_edge(profile, port=DEBUG_PORT, *, strict=False):
+    """`port` — желаемый порт отладки (None — любой свободный), `strict` — только он.
+    Порт, на котором Edge поднят, — в адресе websocket, который возвращается вторым."""
     edge = next((p for p in EDGE_CANDIDATES if os.path.exists(p)), None)
     if not edge:
         raise SystemExit("msedge.exe не найден")
-    port = debug_port(port)
+    port = debug_port(port, strict)
     proc = subprocess.Popen([
         edge, "--headless=new", f"--remote-debugging-port={port}", "--remote-allow-origins=*",
         f"--user-data-dir={profile}", "--no-first-run", "--disable-gpu", "--hide-scrollbars",
