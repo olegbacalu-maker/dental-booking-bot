@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
@@ -761,6 +762,8 @@ def suite_mutate_parts(res: Result) -> None:
     # кто куда зовёт: -j 1 — по-старому, -j N — частями, `dev test` — теми же частями
     calls: list = []
     saved = dev.run, dev.run_mutate_parts, dev.cmd_mutate, dev.test_mutation_needed
+    locks = _own_locks()
+    locks.__enter__()
     try:
         dev.run = lambda cmd, *a, **k: calls.append(("run", [str(c) for c in cmd])) or 0
         dev.run_mutate_parts = lambda jobs: calls.append(("parts", jobs)) or 0
@@ -784,3 +787,736 @@ def suite_mutate_parts(res: Result) -> None:
         res.check("красная мутация останавливает прогон", stop, [1, 1])
     finally:
         dev.run, dev.run_mutate_parts, dev.cmd_mutate, dev.test_mutation_needed = saved
+        locks.__exit__(None, None, None)
+
+
+@contextlib.contextmanager
+def _own_locks():
+    """Своя папка замков на время набора: живой прогон соседа (или тот `dev test`,
+    что гонит этот набор) держит настоящий замок машины, и набор ждал бы его.
+    Подписи держателя-родителя и «мутация уже прошла» из окружения тоже убираются."""
+    keys = ("DP_LOCKS", "DP_HEAVY_HELD", "DP_MUTATION_DONE", "DP_SESSION")
+    was = {k: os.environ.pop(k, None) for k in keys}
+    with tempfile.TemporaryDirectory() as tmp:
+        os.environ["DP_LOCKS"] = str(pathlib.Path(tmp) / "locks")
+        try:
+            yield pathlib.Path(tmp)
+        finally:
+            for k in keys:
+                os.environ.pop(k, None)
+            for k, v in was.items():
+                if v is not None:
+                    os.environ[k] = v
+
+
+_HOLDER = ("import sys, time; sys.path.insert(0, sys.argv[1]); import dev; "
+           "lock = dev.take_heavy('test -j 10'); print('held', flush=True); time.sleep(120)")
+# Настоящий интерпретатор, а не обёртка venv: у обёртки свой процесс, и её смерть
+# держателя не убивает — замок жил бы дальше у ребёнка.
+_PY = getattr(sys, "_base_executable", None) or sys.executable
+_PROBE = ("import sys; sys.path.insert(0, sys.argv[1]); import dev; "
+          "print(type(dev.take_heavy('probe', wait=False)).__name__)")
+
+
+def suite_heavy_lock(res: Result) -> None:
+    """Тяжёлые прогоны машины ждут друг друга через один замок.
+
+    Два тяжёлых прогона разом давали ложное красное (таймауты подписи PDF,
+    vitest, замеры движения), а «можно» раздавалось руками. Замок — мьютекс
+    Windows: держатель умер — следующий берёт его сам, без уборки файла.
+    """
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+    scripts = str(ROOT / "scripts")
+    with _own_locks():
+        p = subprocess.Popen([_PY, "-c", _HOLDER, scripts],
+                             env={**os.environ, "DP_SESSION": "сосед"},
+                             stdout=subprocess.PIPE, text=True, encoding="utf-8")
+        mine = None
+        try:
+            res.check("держатель взял замок", p.stdout.readline().strip(), "held")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                got = dev.take_heavy("mutate", wait=False)
+            res.ok("--no-wait при чужом замке — отказ", got is None)
+            res.ok("отказ называет держателя: сессию, команду, PID",
+                   all(s in out.getvalue() for s in ("сосед", "test -j 10", str(p.pid))),
+                   out.getvalue())
+            saved = dev.run_mutate_parts
+            dev.run_mutate_parts = lambda jobs: 0
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    code = dev.cmd_mutate(["--no-wait", "-j", "2"])
+            finally:
+                dev.run_mutate_parts = saved
+            res.check("dev mutate --no-wait при чужом замке — код занятости", code, dev.BUSY)
+            out = io.StringIO()
+            t0 = time.monotonic()
+            with contextlib.redirect_stdout(out):
+                got = dev.take_heavy("mutate", wait=True, tick=1, patience=4.5)
+            waited = time.monotonic() - t0
+            res.ok("второй ждёт, пока держатель жив", got is None and waited >= 4,
+                   f"{waited:.1f} с")
+            res.ok("ждущий раз в тик пишет, кого ждёт",
+                   out.getvalue().count("Жду замок") >= 2 and "сосед" in out.getvalue(),
+                   out.getvalue())
+
+            p.kill()                       # смерть без release: так умирает упавшая сессия
+            p.wait(10)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                mine = dev.take_heavy("mutate", wait=False)
+            res.ok("держатель умер — замок снят сам, без уборки", mine is not None, out.getvalue())
+            if sys.platform == "win32":
+                res.ok("…и сказано, что прошлый умер", "умер" in out.getvalue(), out.getvalue())
+            info = dev.heavy_holder() or {}
+            res.check("подпись — у нового держателя", info.get("pid"), os.getpid())
+            res.check("подпись называет команду", info.get("what"), "mutate")
+
+            inner = dev.take_heavy("inner", wait=False)
+            res.ok("вложенный вызов того же процесса замок не ждёт",
+                   inner is not None and inner is not mine)
+            inner.release()
+            res.ok("…и, отпуская, не снимает внешний", dev._HELD is mine)
+
+            def probe(env: dict, want: str) -> bool:
+                return subprocess.run([_PY, "-c", _PROBE, scripts], env=env,
+                                      capture_output=True, text=True, encoding="utf-8",
+                                      timeout=60).stdout.strip().splitlines()[-1:] == [want]
+
+            res.ok("ребёнок держателя второй раз не ждёт", probe(dict(os.environ), "_Nested"))
+            stranger = {k: v for k, v in os.environ.items() if k != "DP_HEAVY_HELD"}
+            res.ok("чужой процесс при живом держателе — занято", probe(stranger, "NoneType"))
+            forged = {**stranger, "DP_HEAVY_HELD": "4"}
+            res.ok("чужой с выдуманным DP_HEAVY_HELD — занято", probe(forged, "NoneType"))
+            mine.release()
+            mine = None
+            res.ok("отпущенный замок — подписи нет", dev.heavy_holder() is None)
+            res.ok("DP_HEAVY_HELD снят", "DP_HEAVY_HELD" not in os.environ)
+            res.ok("после отпускания замок берёт следующий", probe(stranger, "_Heavy"))
+        finally:
+            if p.poll() is None:
+                p.kill()
+                p.wait(10)
+            if dev._HELD is not None:
+                dev._HELD.release()
+
+
+def suite_heavy_who(res: Result) -> None:
+    """Кто берёт замок: весь прогон, мутация, bench, vitest целиком, motion_check.
+
+    Точечный `dev test <фильтр>` без мутации и vitest одного файла — лёгкие:
+    замок на них остановил бы сессию, чинящую свой набор, на весь чужой прогон.
+    Мутация, которую `test` зовёт сам, предупреждается строкой ДО старта.
+    """
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+    seen: list = []
+    names = ("run", "run_parts", "run_mutate_parts", "_bench_body", "system_python",
+             "test_mutation_needed", "tree_paths", "bundle_state")
+    saved = {n: getattr(dev, n) for n in names}
+
+    def mark(*a, **k):
+        seen.append(dev._HELD is not None)
+        return 0
+
+    def call(fn, argv, mutation=False) -> tuple[int, str]:
+        seen.clear()
+        dev.test_mutation_needed = lambda *a, **k: (mutation, ["тронуты" if mutation else "нет"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = fn(argv)
+        return code, out.getvalue()
+
+    with _own_locks():
+        try:
+            dev.run = dev.run_parts = dev.run_mutate_parts = dev._bench_body = mark
+            dev.system_python = lambda: "python"
+            dev.bundle_state = lambda *a: (True, "бандл свежий")
+            for label, fn, argv, heavy in (
+                    ("test без фильтра", dev.cmd_test, ["-j", "2"], [True]),
+                    ("test с фильтром, сторожа не тронуты", dev.cmd_test, ["-j", "2", "Рутина"],
+                     [False]),
+                    ("mutate", dev.cmd_mutate, ["-j", "2"], [True]),
+                    ("bench", dev.cmd_bench, [], [True]),
+                    ("motion", dev.cmd_motion, ["--only", "menu"], [True])):
+                call(fn, argv)
+                res.check(f"{label}: {'под замком' if heavy[0] else 'без замка'}", seen, heavy)
+            if (dev.FRONTEND / "node_modules" / "vitest" / "vitest.mjs").is_file():
+                call(dev.cmd_vitest, [])
+                res.check("vitest целиком — под замком", seen, [True])
+                call(dev.cmd_vitest, ["src/x.test.ts"])
+                res.check("vitest одним файлом — без замка", seen, [False])
+            else:
+                res.ok("vitest: нет node_modules — пропуск", True)
+
+            code, out = call(dev.cmd_test, ["-j", "2", "Рутина"], mutation=True)
+            res.check("фильтр, но сторожа тронуты: мутация и прогон — под замком", seen,
+                      [True, True])
+            res.ok("предупреждение о полной мутации — до старта, с подсказкой --no-mutate",
+                   "ПОЛНАЯ мутация" in out and "--no-mutate" in out, out)
+            code, out = call(dev.cmd_test, ["-j", "2", "Рутина", "--no-mutate"], mutation=True)
+            res.check("--no-mutate с фильтром: без мутации и без замка", seen, [False])
+            res.ok("…и громко сказано, что мутация пропущена", "ПРОПУЩЕНА" in out, out)
+            code, out = call(dev.cmd_test, ["-j", "2", "--no-mutate"], mutation=True)
+            res.check("--no-mutate без фильтра — отказ", (code, seen), (2, []))
+
+            dev.tree_paths = lambda: []
+            os.environ["DP_MUTATION_DONE"] = dev.git("rev-parse", "HEAD")
+            code, out = call(dev.cmd_test, ["-j", "2"], mutation=True)
+            res.check("мутация уже прошла на этом коммите — второй раз не гонится", seen, [True])
+            res.ok("…и это сказано строкой", "уже прошла" in out, out)
+            os.environ["DP_MUTATION_DONE"] = "0" * 40
+            call(dev.cmd_test, ["-j", "2"], mutation=True)
+            res.check("отметка о мутации другого коммита не в счёт", seen, [True, True])
+            dev.bundle_state = lambda *a: (False, "нет бандла")
+            for label, fn in (("motion", dev.cmd_motion), ("bench", dev.cmd_bench)):
+                code, out = call(fn, [])
+                res.check(f"{label} без собранного клиента — отказ, стенд не идёт", (code, seen),
+                          (2, []))
+                res.ok(f"…{label} говорит, что собрать", "нет бандла" in out, out)
+        finally:
+            for n, v in saved.items():
+                setattr(dev, n, v)
+
+
+@contextlib.contextmanager
+def _git_repo(dev):
+    """Временный репозиторий без глобального конфига git, и `dev.ROOT` смотрит в него."""
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = pathlib.Path(tmp) / "repo"
+        repo.mkdir()
+        empty = pathlib.Path(tmp) / "empty.gitconfig"
+        empty.write_text("", encoding="utf-8")
+        genv = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": str(empty),
+                "GIT_AUTHOR_NAME": "dp", "GIT_AUTHOR_EMAIL": "dp@example.invalid",
+                "GIT_COMMITTER_NAME": "dp", "GIT_COMMITTER_EMAIL": "dp@example.invalid"}
+        was = {k: os.environ.get(k) for k in genv}
+        os.environ.update(genv)
+        real = dev.ROOT
+
+        def git(*args: str, cwd: pathlib.Path = repo) -> str:
+            return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True,
+                                  text=True, encoding="utf-8").stdout.strip()
+
+        def write(files: dict, cwd: pathlib.Path = repo) -> None:
+            for rel, text in files.items():
+                (cwd / rel).parent.mkdir(parents=True, exist_ok=True)
+                (cwd / rel).write_bytes(text.encode("utf-8"))
+
+        def commit(files: dict, cwd: pathlib.Path = repo) -> str:
+            write(files, cwd)
+            git("add", "-A", cwd=cwd)
+            git("commit", "-q", "-m", "x", cwd=cwd)
+            return git("rev-parse", "HEAD", cwd=cwd)
+
+        git("init", "-q", "-b", "main")
+        dev.ROOT = repo
+        try:
+            yield pathlib.Path(tmp), repo, git, write, commit
+        finally:
+            dev.ROOT = real
+            for k, v in was.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+
+_OLD_PY = "# \u26d4 старое правило\nx = 1\n"
+_NEW_PY = _OLD_PY + (
+    'y = "28.11.2026"          # данные засева\n'
+    "# \u26d4 новое правило\n"
+    "def f():\n"
+    '    """Почему так: решили 28.11."""\n'
+    '    return "\u26d4 строка-данные"\n')
+_TEST_PY = (
+    "def suite_x(res):\n"
+    '    res.ok("сегодня 28.11 открыто", True)\n'
+    '    res.check("ответ", reply, ["vineri 04.12, 09:00"])\n'
+    '    clock = "суббота 28.11.2026"\n'
+    "    # суббота 28.11.2026 — день засева\n"
+    'SUITES = [("Набор волна 2б", suite_x)]\n')
+_TSX = (
+    "const last = '28.11.2026' // засев\n"
+    'const url = "http://x \u26d4"\n'
+    "const re = /\\/\\/ \u26d4/\n"
+    "// Олег просил\n"
+    "it('\u2b50 имя теста', () => {})\n"
+    "describe(`версия 2.10.2 и 1.20.0`, () => {})\n"
+    "const t = `многострочная\n"
+    "\u26d4 строка`\n"
+    "/* 28.11 — блок */\n")
+_RS = ("let c = '\"'; // \u26a0\ufe0f почему\n"
+       'let s = "// \u26d4";\n'
+       "fn a<'a>(x: &'a str) {} // выпуск Б\n")
+_CSS = '.a { content: "\u26d4"; }\n.b { color: red; } /* \u26a0 */\n'
+_PS1 = '$a = "# \u26d4"  # координатор\n<#\n \u2b50 блок\n#>\n$b = 1\n'
+
+
+def suite_comments(res: Result) -> None:
+    """`dev comments` — знаки, имена, даты и коды этапов в комментариях добавленных строк.
+
+    Ручной grep по всей строке путал тестовые данные с историей; здесь
+    смотрятся только комментарии, docstring'и и имена тестов, а дата в данных,
+    образце вывода или после дня недели находкой не считается.
+    """
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+    with _git_repo(dev) as (_tmp, repo, git, write, commit):
+        base = commit({"bot/old.py": _OLD_PY, "bot/notes.md": "x\n"})
+        commit({"tests/test_x.py": _TEST_PY, "shell/src/main.rs": _RS})
+        write({"bot/old.py": _NEW_PY, "bot/notes.md": "\u26d4 заметка\n",
+               "frontend/src/a.test.tsx": _TSX, "frontend/src/s.css": _CSS,
+               "scripts/x.ps1": _PS1, "docs/out.py": "# \u26d4 вне папок\n"})
+        hits = dev.comment_findings(base)
+        got = {(p, ln) for p, ln, _t, _w in hits}
+        want = {("bot/old.py", 4), ("bot/old.py", 6),
+                ("tests/test_x.py", 2), ("tests/test_x.py", 6),
+                ("frontend/src/a.test.tsx", 4), ("frontend/src/a.test.tsx", 5),
+                ("frontend/src/a.test.tsx", 9),
+                ("shell/src/main.rs", 1), ("shell/src/main.rs", 3),
+                ("frontend/src/s.css", 2),
+                ("scripts/x.ps1", 1), ("scripts/x.ps1", 3)}
+        res.ok("исходники нашлись: находки есть", bool(hits))
+        for p, ln in sorted(want):
+            res.ok(f"находка: {p}:{ln}", (p, ln) in got, repr(sorted(got)))
+        res.check("лишних находок нет (данные, образцы, старые строки, .md, чужие папки)",
+                  sorted(got - want), [])
+        kinds = {(p, ln): w for p, ln, _t, w in hits}
+        res.check("что нашлось — названо", [kinds.get(("tests/test_x.py", 6)),
+                                            kinds.get(("frontend/src/a.test.tsx", 4)),
+                                            kinds.get(("bot/old.py", 6))],
+                  ["код этапа", "имя", "дата"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = dev.cmd_comments([base])
+        res.check("есть находки — код 1", code, 1)
+        res.ok("печать — файл:строка: текст",
+               "bot/old.py:4: # \u26d4 новое правило" in out.getvalue(), out.getvalue())
+        git("add", "-A")
+        git("commit", "-q", "-m", "y")
+        with contextlib.redirect_stdout(io.StringIO()):
+            res.check("с основанием HEAD при чистом дереве — код 0", dev.cmd_comments(["HEAD"]), 0)
+            res.check("основания нет — код 2", dev.cmd_comments(["no-such-ref"]), 2)
+
+
+def suite_ports(res: Result) -> None:
+    """`dev port` — порт песочницы за именем сессии; занятый не выдаётся, протухшая запись снимается.
+
+    Порты раздавались руками, и две сессии получали один: второй bind на
+    Windows проходит, и запросы уходят старому процессу.
+    """
+    import json
+    import socket
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+    with _own_locks():
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+        rng = (port, port)
+        try:
+            s.listen()
+            res.check("слушаемый порт не выдаётся", dev.take_port("a", rng=rng)[0], None)
+        finally:
+            s.close()
+        res.check("свободный — выдаётся", dev.take_port("a", rng=rng)[0], port)
+        res.check("тому же имени — тот же порт", dev.take_port("a", rng=rng)[0], port)
+        res.check("порт за другим именем не выдаётся, хоть сервер и не поднят",
+                  dev.take_port("b", rng=rng)[0], None)
+        res.check("порт Edge — свой вид записи: имя «a» его не получает",
+                  dev.take_port("a", edge=True, rng=rng)[0], None)
+        reg_file = dev._ports_file()
+        reg = json.loads(reg_file.read_text(encoding="utf-8"))
+        reg[str(port)]["t"] -= 2 * dev.PORT_TTL
+        reg_file.write_text(json.dumps(reg), encoding="utf-8")
+        got, why = dev.take_port("b", rng=rng)
+        res.check("протухшая запись без слушателя снимается — порт достаётся другому", got, port)
+        res.ok("…и это сказано", "протухшие сняты" in why, why)
+        reg = json.loads(reg_file.read_text(encoding="utf-8"))
+        reg[str(port)]["t"] -= 2 * dev.PORT_TTL
+        reg_file.write_text(json.dumps(reg), encoding="utf-8")
+        s = socket.socket()
+        s.bind(("127.0.0.1", port))
+        try:
+            s.listen()
+            res.check("старая запись, но порт слушается — не снимается", dev.take_port("c", rng=rng)[0],
+                      None)
+        finally:
+            s.close()
+        res.check("--free по имени снимает запись", dev.free_port_entry("b"), [str(port)])
+        res.check("после --free порт свободен", dev.take_port("c", rng=rng)[0], port)
+        lo, hi = dev.PORT_RANGE
+        res.ok("диапазон песочниц не задевает 8088 и порт `up` по умолчанию",
+               not (lo <= dev.INSTALLED_PORT <= hi) and not (lo <= dev.DEV_UP_PORT <= hi),
+               f"{lo}–{hi}")
+        res.ok("диапазоны песочниц и Edge не пересекаются",
+               dev.PORT_RANGE[1] < dev.EDGE_RANGE[0] or dev.EDGE_RANGE[1] < dev.PORT_RANGE[0])
+
+
+def suite_worktrees(res: Result) -> None:
+    """`dev wt` — worktree сессии с junction'ами окружений; снятие не трогает их цель.
+
+    Junction'ы `.venv-desktop` и `frontend\node_modules` надо снимать ДО
+    `git worktree remove`, иначе удаление идёт сквозь них в главное дерево.
+    Дерево с незакоммиченным не снимается.
+    """
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+    with _git_repo(dev) as (tmp, repo, git, write, commit):
+        commit({".gitignore": ".venv-desktop/\nfrontend/node_modules/\n", "frontend/a.ts": "x\n"})
+        write({".venv-desktop/marker.txt": "venv\n", "frontend/node_modules/m/index.js": "m\n"})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = dev.wt_add("s1", "feat/x")
+        path = tmp / "sandbox" / "s1" / "wt"
+        res.check("wt add — код 0", code, 0)
+        res.ok("дерево — sandbox/<имя>/wt", path.is_dir(), out.getvalue())
+        venv, mods = path / ".venv-desktop", path / "frontend" / "node_modules"
+        res.ok("junction'ы заведены", os.path.isjunction(venv) and os.path.isjunction(mods)
+               if sys.platform == "win32" else venv.is_symlink() and mods.is_symlink())
+        res.ok("junction ведёт в главное дерево", (venv / "marker.txt").is_file())
+        res.ok("своя папка временного рядом", (tmp / "sandbox" / "s1" / "temp").is_dir())
+        st = subprocess.run(["git", "status", "--porcelain"], cwd=path, capture_output=True,
+                            text=True).stdout.strip()
+        res.check("junction'ы не делают дерево грязным", st, "")
+        with contextlib.redirect_stdout(io.StringIO()):
+            res.check("то же имя второй раз — отказ", dev.wt_add("s1", "feat/y"), 2)
+            res.check("есть ветка и «от чего» — отказ", dev.wt_add("s2", "feat/x", "main"), 2)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            dev.cmd_wt(["ls"])
+        res.ok("wt ls называет дерево, ветку и чистоту",
+               "feat/x" in out.getvalue() and "чисто" in out.getvalue(), out.getvalue())
+
+        write({"new.txt": "черновик\n"}, cwd=path)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = dev.wt_rm("s1")
+        res.check("незакоммиченное — отказ", code, 1)
+        res.ok("…дерево и junction'ы на месте", path.is_dir() and os.path.lexists(venv)
+               and (path / "new.txt").is_file(), out.getvalue())
+        (path / "new.txt").unlink()
+
+        extra = path / "frontend" / "extra"
+        dev._make_junction(repo / "frontend", extra)
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = dev.wt_rm("s1")
+        res.check("чужая ссылка в дереве — отказ", code, 1)
+        res.ok("…и цель чужой ссылки цела", (repo / "frontend" / "a.ts").is_file())
+        dev._drop_junction(extra)
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = dev.wt_rm("s1")
+        res.check("чистое дерево снимается", code, 0)
+        res.ok("дерева нет", not path.exists(), out.getvalue())
+        res.ok("окружения главного дерева целы",
+               (repo / ".venv-desktop" / "marker.txt").is_file()
+               and (repo / "frontend" / "node_modules" / "m" / "index.js").is_file())
+        res.ok("ветка осталась", bool(git("branch", "--list", "feat/x")))
+        res.ok("папка сессии осталась", (tmp / "sandbox" / "s1" / "temp").is_dir())
+        with contextlib.redirect_stdout(io.StringIO()):
+            res.check("снять несуществующее — отказ", dev.wt_rm("s1"), 2)
+
+
+# Подставная пересборка карты: таблицу клиента пишет теми же строками с другими
+# концами, саму карту — с настоящей правкой.
+_FAKE_MAP = (
+    "import pathlib, sys\n"
+    "root = pathlib.Path(__file__).resolve().parents[1]\n"
+    "if '--check' not in sys.argv:\n"
+    "    (root / 'frontend/src/app/routes.ts').write_bytes(b'a\\nb\\n')\n"
+    "    p = root / 'docs/map.md'\n"
+    "    p.write_text(p.read_text() + 'new\\n')\n")
+
+
+def suite_land(res: Result) -> None:
+    """`dev land` — ветки сводятся --no-ff, ворота идут по порядку, красный шаг — стоп.
+
+    Посадку проходили руками одной и той же цепочкой, с пропусками и отчётом
+    словами. Здесь на шаг — строка таблицы с журналом; main не переводится.
+    Ворота в наборе подставные: настоящие гоняет сама посадка.
+    """
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+    ran: list = []
+
+    def gate(key: str, ok):
+        def fn(log: pathlib.Path):
+            ran.append(key)
+            log.parent.mkdir(parents=True, exist_ok=True)
+            log.write_text(f"{key}: журнал\n", encoding="utf-8")
+            return ok, f"{key} итог"
+        return key, fn
+
+    def land(*args, **kw) -> tuple[int, str]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = dev.land(*args, **kw)
+        return code, out.getvalue()
+
+    with _own_locks(), _git_repo(dev) as (tmp, repo, git, write, commit):
+        base = commit({"a.txt": "1\n", "b.txt": "1\n"})
+        for br, files in (("feat/a", {"a.txt": "2\n"}), ("feat/b", {"b.txt": "2\n"}),
+                          ("feat/c", {"a.txt": "3\n"})):
+            git("checkout", "-q", "-b", br, "main")
+            commit(files)
+        git("checkout", "-q", "main")
+
+        code, out = land(["feat/a"], "ab", gates=[])
+        res.ok("origin/main нет — посадка не начинается", code == 2 and "origin/main" in out, out)
+        git("update-ref", "refs/remotes/origin/main", base)
+        write({"a.txt": "грязно\n"})
+        code, out = land(["feat/a"], "ab", gates=[])
+        res.ok("правка отслеживаемого в главном дереве — не начинается",
+               code == 2 and "отслеживаемых" in out, out)
+        git("checkout", "-q", "--", "a.txt")
+        write({"untracked.txt": "можно\n"})
+        git("checkout", "-q", "-b", "ahead", "main")
+        ahead = commit({"z.txt": "1\n"})
+        git("checkout", "-q", "main")
+        git("update-ref", "refs/remotes/origin/main", ahead)
+        code, out = land(["feat/a"], "ab", gates=[])
+        res.ok("main не равен origin/main — не начинается, сказано насколько",
+               code == 2 and "позади 1" in out, out)
+        git("update-ref", "refs/remotes/origin/main", base)
+
+        home = tmp / "sandbox" / "land-ab"
+        report, wt = home / "report.md", home / "wt"
+        code, out = land(["feat/a", "feat/b"], "ab",
+                         gates=[gate("g1", True), gate("g0", None), gate("g2", False),
+                                gate("g3", True)])
+        rep = report.read_text(encoding="utf-8")
+        res.check("неотслеживаемое в главном дереве не мешает; красный шаг — код 1", code, 1)
+        res.ok("дерево посадки — sandbox/land-<имя>/wt", wt.is_dir())
+        res.check("после красного шаги не идут", ran, ["g1", "g0", "g2"])
+        for row in ("| сведение feat/a | ок", "| сведение feat/b | ок", "| g1 | ок",
+                    "| g0 | —", "| g2 | КРАСНОЕ"):
+            res.ok(f"строка в таблице: {row}", row in rep, rep)
+        res.ok("красное — с путём к журналу", "03-g2.log" in rep and "03-g2.log" in out, rep)
+        res.ok("шага после красного в таблице нет", "| g3 |" not in rep, rep)
+        res.check("ветки слиты --no-ff — два слияния",
+                  git("rev-list", "--merges", "--count", f"{base}..land/ab"), "2")
+        res.check("main не переведён", git("rev-parse", "main"), base)
+
+        code, _ = land(["feat/a"], "ab", gates=[])
+        res.check("ветка посадки уже есть, без --again — отказ", code, 1)
+
+        ran.clear()
+        code, out = land(["feat/a", "feat/b"], "ab", again=True, gates=[gate("g1", True)])
+        res.check("--again и всё зелёное — код 0", code, 0)
+        lines = [ln.strip() for ln in out.splitlines()]
+        for cmd in ("git merge --ff-only land/ab", "git push origin main", ".\\dev wt rm land-ab"):
+            res.ok(f"в конце отдельной строкой: {cmd}", cmd in lines, out)
+        res.ok("в конце — команда CI с хешем вершины",
+               any(ln.startswith(".\\dev ci ") for ln in lines), out)
+        res.ok("сводка для отчёта — с хешем и шагами",
+               "Сводка для отчёта:" in out and "- g1: ок" in out, out)
+        res.check("main по-прежнему не переведён и не запушен",
+                  (git("rev-parse", "main"), git("rev-parse", "origin/main")), (base, base))
+
+        ran.clear()
+        code, _ = land([], "ab", resume=True, start="g2", gates=[gate("g1", True), gate("g2", True)])
+        res.check("--resume --from g2 — шаги до g2 пропущены", (code, ran), (0, ["g2"]))
+        ran.clear()
+        code, _ = land([], "ab", resume=True, skip={"g1"}, gates=[gate("g1", True), gate("g2", True)])
+        res.check("--skip g1 — g1 не идёт", (code, ran), (0, ["g2"]))
+
+        ran.clear()
+        three = [gate("g1", True), gate("g2", True), gate("g3", True)]
+        code, out = land(["feat/a", "feat/b"], "ab", again=True, gates=three, stop_before="g2")
+        res.check("--stop-before g2 — пауза, код паузы, g2 не идёт", (code, ran),
+                  (dev.LAND_PAUSED, ["g1"]))
+        res.ok("…и сказано, как продолжить", "--resume --name ab --from g2" in out, out)
+        ran.clear()
+        code, out = land([], "ab", resume=True, start="g2", gates=three)
+        rep = (tmp / "sandbox" / "land-ab" / "report.md").read_text(encoding="utf-8")
+        res.check("продолжение с g2 — идут g2 и g3", (code, ran), (0, ["g2", "g3"]))
+        res.ok("таблица продолжения хранит строки прошлого запуска",
+               "| сведение feat/a | ок" in rep and "| g1 | ок" in rep and "| g3 | ок" in rep, rep)
+        res.ok("…и сводка — целиком", "- g1: ок" in out and "- g3: ок" in out, out)
+        res.ok("строка «пропущено (--from)» не затирает прошлый итог",
+               "| g1 | — |" not in rep, rep)
+
+        ran.clear()
+        code, _ = land(["feat/a", "feat/c"], "ac", gates=[gate("g1", True)])
+        rep = (tmp / "sandbox" / "land-ac" / "report.md").read_text(encoding="utf-8")
+        res.check("конфликт — стоп до ворот", (code, ran), (1, []))
+        res.ok("конфликт назван файлом", "конфликт в a.txt" in rep, rep)
+        st = subprocess.run(["git", "status", "--porcelain"], cwd=tmp / "sandbox" / "land-ac" / "wt",
+                            capture_output=True, text=True).stdout.strip()
+        res.check("слияние отменено — дерево посадки чистое", st, "")
+        with contextlib.redirect_stdout(io.StringIO()):
+            res.check("--resume без имени при двух посадках — отказ", dev.cmd_land(["--resume"]), 2)
+
+        # карта экранов: правка одних концов строк возвращается, настоящая — коммитом
+        git("config", "core.autocrlf", "true")
+        git("checkout", "-q", "-b", "feat/map", "main")
+        commit({"frontend/src/app/routes.ts": "a\nb\n", "docs/map.md": "map\n",
+                "scripts/screen_map.py": _FAKE_MAP})
+        git("checkout", "-q", "main")
+        code, out = land(["feat/map"], "map", gates=[])
+        mwt = tmp / "sandbox" / "land-map" / "wt"
+        rep = (tmp / "sandbox" / "land-map" / "report.md").read_text(encoding="utf-8")
+        res.check("посадка с пересборкой карты — код 0", code, 0)
+        res.ok("карта пересобрана и названа", "пересобрана: docs/map.md" in rep, rep)
+        st = subprocess.run(["git", "status", "--porcelain"], cwd=mwt, capture_output=True,
+                            text=True).stdout.strip()
+        res.check("после карты дерево чистое (концы строк возвращены)", st, "")
+        res.check("коммит карты — только настоящая правка",
+                  git("show", "--name-only", "--format=", "land/map"), "docs/map.md")
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            res.check("неизвестный шаг в --skip — отказ", dev.cmd_land(["--skip", "nope", "feat/a"]), 2)
+            res.check("уборка посадки — своим `wt rm`", dev.wt_rm("land-ab"), 0)
+        res.ok("…ветка посадки осталась", bool(git("branch", "--list", "land/ab")))
+        write({"scripts/motion_check.py": "ap.add_argument('--only')\n"})
+        res.check("стенд без своего --clock — обёртка", dev.mc_knows_clock(repo), False)
+        write({"scripts/motion_check.py": 'ap.add_argument("--clock", default="")\n'})
+        res.check("стенд со своим --clock — ключом стенда", dev.mc_knows_clock(repo), True)
+        steps = list(dev.LAND_STEPS)
+        res.ok("сборка клиента — до стендов", steps.index("build") < steps.index("motion-day"))
+        bundle = repo / "bot" / "app" / "static" / "js" / "bundle.js"
+        write({"frontend/src/x.ts": "x\n"})
+        res.check("бандла нет — False", dev.bundle_state(repo)[0], False)
+        write({"bot/app/static/js/bundle.js": "b\n"})
+        old = time.time() - 3600
+        os.utime(bundle, (old, old))
+        res.check("бандл старше исходников — None", dev.bundle_state(repo)[0], None)
+        os.utime(bundle, None)
+        res.check("бандл свежее исходников — True", dev.bundle_state(repo)[0], True)
+        res.check("шаги по умолчанию — те, что знает --skip",
+                  [k for k, _ in dev._land_gates(wt, base, "22:30", home)], list(dev.LAND_STEPS))
+    res.check("версия ruff — из workflow CI", dev.ci_ruff(ROOT),
+              re.search(r"ruff==(\d+(?:\.\d+)+)", (ROOT / ".github" / "workflows" / "tests.yml")
+                        .read_text(encoding="utf-8")).group(1))
+
+
+def suite_retry_ci_heavy(res: Result) -> None:
+    """Повтор упавших наборов честен, `dev ci` не перезапускает, `dev heavy` — под замком.
+
+    Шаткий под нагрузкой набор (таймауты подписи PDF) повторяется один раз, но
+    итог говорит, сколько упало и сколько прошло повтором. Красный CI после пуша
+    называется с номером прогона и упавшими работами — без слепого перезапуска.
+    """
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+
+    class _Proc:
+        def __init__(self, code):
+            self.returncode = code
+
+    class _Fake:
+        def __init__(self, label, code, rep):
+            self.label, self.proc, self._rep, self.log = label, _Proc(code), rep, "log"
+
+        def result(self):
+            return self._rep
+
+    def rep(*suites, red=()):
+        return {"passed": 1, "total": 2 if red else 1,
+                "failed": [("x", "таймаут")] if red else [],
+                "suites": [{"name": n, "checks": 1, "secs": 1.0, "red": int(n in red)}
+                           for n in suites]}
+
+    def code(parts, retried):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            got = dev._summary(parts, ["A", "B"], 1.0, retried)
+        return got, out.getvalue()
+
+    parts = [_Fake("часть 1/2", 1, rep("A", red=("A",))), _Fake("часть 2/2", 0, rep("B"))]
+    got, out = code(parts, {"A": True})
+    res.check("упавший прошёл повтором — итог зелёный", got, 0)
+    res.ok("…но сказано: упало 1, повтор 1/1", "упало наборов 1, повтор 1/1" in out, out)
+    res.ok("…и находки первого прогона напечатаны", "таймаут" in out, out)
+    res.check("повтор тоже красный — итог красный", code(parts, {"A": False})[0], 1)
+    res.check("без повтора — красный, как раньше", code(parts, {})[0], 1)
+    res.check("красное без набора-виновника повтором не лечится",
+              code([_Fake("часть 1/2", 1, {**rep("A"), "failed": [("x", "y")]}),
+                    _Fake("часть 2/2", 0, rep("B"))], {"A": True})[0], 1)
+    class _Again:
+        def __init__(self, label, args, run_dir, tag):
+            self.label, self.args, self.proc = label, list(args), _Proc(0)
+
+        def done(self):
+            return True
+
+        def line(self):
+            return self.label
+
+        def result(self):
+            return rep(self.args[0])
+
+    saved_part, again = dev._Part, []
+    dev._Part = lambda *a: again.append(_Again(*a)) or again[-1]
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            got = dev._retry_failed([_Fake("ч", 1, rep("A", "B", red=("A",)))], None)
+    finally:
+        dev._Part = saved_part
+    res.check("повторяется только упавший набор, по имени", [a.args for a in again], [["A"]])
+    res.check("…и его повтор засчитан", got, {"A": True})
+    many = [_Fake("ч", 1, rep(*"CDEFGH", red=tuple("CDEFGH")))]
+    with contextlib.redirect_stdout(io.StringIO()):
+        res.check(f"упало больше {dev.RETRY_MAX} — повтора нет", dev._retry_failed(many, None), {})
+
+    import json
+    calls: list = []
+    answers = {
+        "list": json.dumps([
+            {"databaseId": 11, "workflowName": "tests", "status": "completed",
+             "conclusion": "failure", "url": "u11", "event": "push"},
+            {"databaseId": 12, "workflowName": "pages", "status": "completed",
+             "conclusion": "success", "url": "u12", "event": "push"}]),
+        "view": json.dumps({"jobs": [{"name": "Движок 2/6", "conclusion": "failure"},
+                                     {"name": "lint", "conclusion": "success"}]}),
+    }
+    saved = dev._gh
+
+    def fake_gh(*args):
+        calls.append(args)
+        return subprocess.CompletedProcess(["gh"], 0, answers[args[1]], "")
+
+    dev._gh = fake_gh
+    try:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            got = dev.cmd_ci(["HEAD"])
+        text = out.getvalue()
+        res.check("красный CI — код 1", got, 1)
+        res.ok("номер прогона и упавшая работа названы",
+               "#11" in text and "Движок 2/6" in text and "--log-failed" in text, text)
+        res.ok("зелёная работа красной не названа", "✗ lint" not in text, text)
+        res.ok("перезапуска нет", not any("rerun" in a for a in calls), repr(calls))
+        answers["list"] = json.dumps([{"databaseId": 13, "workflowName": "tests",
+                                       "status": "in_progress", "conclusion": "", "url": "u",
+                                       "event": "push"}])
+        with contextlib.redirect_stdout(io.StringIO()):
+            res.check("прогон ещё идёт — код 4", dev.cmd_ci(["HEAD"]), 4)
+        answers["list"] = "[]"
+        with contextlib.redirect_stdout(io.StringIO()):
+            res.check("прогонов нет — код 2", dev.cmd_ci(["HEAD"]), 2)
+    finally:
+        dev._gh = saved
+
+    seen: list = []
+    real_run = dev.run
+    with _own_locks():
+        dev.run = lambda cmd, *a, **k: seen.append((list(cmd), dev._HELD is not None)) or 0
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                dev.cmd_heavy(["--no-wait", "python", "probe.py", "--x"])
+                res.check("heavy без команды — отказ", dev.cmd_heavy([]), 2)
+        finally:
+            dev.run = real_run
+    res.check("heavy: команда как есть, под замком", seen, [(["python", "probe.py", "--x"], True)])
+
+    with tempfile.TemporaryDirectory() as tmp:
+        log = pathlib.Path(tmp) / "vitest.log"
+        log.write_text(" Test Files  117 passed (117)\n      Tests  1832 passed (1832)\n"
+                       "   Duration  111.01s (environment 50%, tests 36%)\n", encoding="utf-8")
+        res.check("итог шага vitest — строка проверок, не время", dev._log_verdict(log),
+                  "Tests  1832 passed (1832)")

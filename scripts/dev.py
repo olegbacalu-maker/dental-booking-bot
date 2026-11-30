@@ -1,15 +1,32 @@
 r"""Рутина разработки одной командой. Звать через `dev.ps1` из корня `app`.
 
     .\dev test [-j N] [фильтр]  прогон частями разом (-j 1 — по очереди; фильтр —
-                          кусок имени набора)
+                          кусок имени набора); --retry-failed — один повтор упавших
     .\dev mutate [-j N]   проверка сторожей test_structure на слом, частями разом
                           (-j 1 — по очереди)
     .\dev up [порт]       песочница из исходников на своей базе (по умолчанию 8099)
     .\dev check           готов ли к релизу: дерево, пуш, версия, тег
     .\dev bench [фильтр]  стенды в живом Edge: переходы, сдвиги, ожидание, F5, монтаж, права,
                           карточка визита
+    .\dev vitest [арг]    vitest клиента, --maxWorkers=4; без фильтра — под замком
+    .\dev motion [арг]    motion_check с аргументами стенда; --clock ЧЧ:ММ — поддельный час
+    .\dev comments [осн]  комментарии добавленных строк с основания (origin/main):
+                          знаки, имена, даты, коды этапов; код 1 — есть находки
+    .\dev port [имя]      свободный порт песочницы (8100–8199) за этим именем; --edge —
+                          порт отладки Edge (9400–9499); --free <порт|имя>; --list
+    .\dev wt add <имя> <ветка> [от] | rm <имя> | ls
+                          worktree sandbox\<имя>\wt с junction'ами окружений
+    .\dev land <ветка>…   свести ветки в land/<имя> (sandbox\land-<имя>\wt) и прогнать
+                          ворота по порядку под замком; таблица — там же, report.md;
+                          --resume [--from шаг], --again, --skip a,b, --name N
+    .\dev ci [коммит]     прогоны CI коммита (по умолчанию origin/main) и итог, без перезапуска
+    .\dev heavy <команда> любая команда под замком тяжёлых прогонов (пробник, свой стенд)
     .\dev memory          сколько памяти грузится в КАЖДУЮ сессию и не пора ли резать
     .\dev ci-mutate [база] (для CI) гнать ли мутацию: тронуты ли сторожа с базы
+
+Тяжёлые (test без фильтра или с мутацией, mutate, bench, vitest целиком, motion)
+ждут друг друга через замок машины и раз в минуту пишут, кого ждут; --no-wait —
+не ждать, а отказать кодом 3. test <фильтр> --no-mutate — свой набор без мутации.
 
 Зачем скрипт, если команды и так известны. Инструкция «в такой ситуации запусти
 это, в такой другое» — спецификация программы, а не документ для человека:
@@ -24,7 +41,9 @@ r"""Рутина разработки одной командой. Звать ч
 
 Только стандартная библиотека — как и тесты.
 """
+import contextlib
 import errno
+import io
 import os
 import pathlib
 import re
@@ -34,6 +53,7 @@ import sys
 import time
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
+sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]      # …\app
 BOT = ROOT / "bot"
@@ -67,9 +87,9 @@ def git(*args: str) -> str:
     return (git_run(*args).stdout or "").rstrip("\n")
 
 
-def git_run(*args: str) -> subprocess.CompletedProcess:
+def git_run(*args: str, cwd: pathlib.Path | None = None) -> subprocess.CompletedProcess:
     """git с кодом возврата — там, где отказ git значит другое, чем пустой ответ."""
-    return subprocess.run(["git", *args], cwd=str(ROOT), capture_output=True,
+    return subprocess.run(["git", *args], cwd=str(cwd or ROOT), capture_output=True,
                           text=True, encoding="utf-8", errors="replace")
 
 
@@ -134,6 +154,263 @@ def run(cmd: list, cwd: pathlib.Path = ROOT, env: dict | None = None) -> int:
     print(f"$ {' '.join(str(c) for c in cmd)}\n")
     return subprocess.run([str(c) for c in cmd], cwd=str(cwd),
                           env=child_env(env)).returncode
+
+
+def _pop_flag(argv: list, flag: str) -> tuple[bool, list]:
+    """(был ли флаг, аргументы без него)."""
+    rest = [a for a in argv if str(a) != flag]
+    return len(rest) != len(argv), rest
+
+
+def _pop_opt(argv: list, opt: str) -> tuple[str | None, list]:
+    """Значение `opt X` / `opt=X` и аргументы без него."""
+    rest, val, i = [], None, 0
+    while i < len(argv):
+        a = str(argv[i])
+        if a == opt and i + 1 < len(argv):
+            val, i = str(argv[i + 1]), i + 2
+            continue
+        if a.startswith(opt + "="):
+            val = a.split("=", 1)[1]
+        else:
+            rest.append(a)
+        i += 1
+    return val, rest
+
+
+# ---------- замок тяжёлых прогонов ----------
+#
+# Полный прогон, мутация, vitest целиком и стенды в Edge занимают все ядра, и два
+# таких разом дают ложное красное: таймауты подписи PDF, 5 с vitest в тяжёлых
+# 3D-сценах, сбитые замеры движения. Сессии одной машины ждут друг друга сами.
+# Замок — именованный мьютекс Windows: умер держатель — мьютекс отдаётся
+# следующему (WAIT_ABANDONED), и убирать руками нечего. Файл `heavy.json` рядом —
+# только подпись «кто держит» для ждущих: замком он не служит, и протухший файл
+# ничего не держит.
+
+LOCK_TICK = 60       # раз в столько секунд ждущий говорит, кого ждёт
+BUSY = 3             # код `--no-wait`: занято, а не сломано
+
+
+def locks_dir() -> pathlib.Path:
+    """Папка замков и реестра портов — одна на все worktree машины. `DP_LOCKS`
+    перевешивает: наборы прогона берут свою, иначе ждали бы живой прогон соседа.
+    Имя мьютекса выводится из этой папки, так что своя папка — и свой замок."""
+    if os.environ.get("DP_LOCKS"):
+        return pathlib.Path(os.environ["DP_LOCKS"])
+    return _main_parent() / "sandbox" / "locks"
+
+
+class _Mutex:
+    """Именованный мьютекс на машину; не на Windows — flock файла (там dev.py
+    зовёт только CI, и соседей у него нет)."""
+
+    def __init__(self, kind: str):
+        import hashlib
+        d = locks_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        key = hashlib.sha1(str(d.resolve()).lower().encode("utf-8")).hexdigest()[:12]
+        self.name = f"Local\\DentPilot{kind}-{key}"
+        self._h = self._fd = None
+        if sys.platform == "win32":
+            import ctypes
+            from ctypes import wintypes
+            k = ctypes.WinDLL("kernel32", use_last_error=True)
+            k.CreateMutexW.restype = wintypes.HANDLE
+            k.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+            k.WaitForSingleObject.restype = wintypes.DWORD
+            k.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+            k.ReleaseMutex.argtypes = [wintypes.HANDLE]
+            k.CloseHandle.argtypes = [wintypes.HANDLE]
+            self._k = k
+            self._h = k.CreateMutexW(None, False, self.name)
+            if not self._h:
+                raise OSError(ctypes.get_last_error(), f"мьютекс {self.name} не завёлся")
+        else:
+            self._path = d / f"{kind}.flock"
+
+    def acquire(self, timeout: float) -> str | None:
+        """'ok', 'abandoned' (прошлый держатель умер, не отпустив) или None — занято."""
+        if self._h is not None:
+            rc = self._k.WaitForSingleObject(self._h, int(timeout * 1000))
+            if rc == 0xFFFFFFFF:
+                raise OSError(f"ожидание мьютекса {self.name} не удалось")
+            return {0: "ok", 0x80: "abandoned"}.get(rc)
+        import fcntl
+        if self._fd is None:
+            self._fd = open(self._path, "a")
+        end = time.monotonic() + timeout
+        while True:
+            try:
+                fcntl.flock(self._fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return "ok"
+            except OSError:
+                if time.monotonic() >= end:
+                    return None
+                time.sleep(0.2)
+
+    def release(self) -> None:
+        if self._h is not None:
+            self._k.ReleaseMutex(self._h)
+        elif self._fd is not None:
+            import fcntl
+            fcntl.flock(self._fd, fcntl.LOCK_UN)
+
+    def close(self) -> None:
+        if self._h is not None:
+            self._k.CloseHandle(self._h)
+            self._h = None
+        if self._fd is not None:
+            self._fd.close()
+            self._fd = None
+
+
+def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if sys.platform != "win32":
+        try:
+            os.kill(pid, 0)
+            return True
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.OpenProcess.restype = wintypes.HANDLE
+    k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k.WaitForSingleObject.restype = wintypes.DWORD
+    k.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    h = k.OpenProcess(0x00100000 | 0x1000, False, pid)   # SYNCHRONIZE | QUERY_LIMITED_INFORMATION
+    if not h:
+        return ctypes.get_last_error() == 5                # ERROR_ACCESS_DENIED: жив, но чужой
+    try:
+        return k.WaitForSingleObject(h, 0) == 0x102        # WAIT_TIMEOUT: ещё не завершился
+    finally:
+        k.CloseHandle(h)
+
+
+def _who() -> str:
+    """Как держателя узнает соседняя сессия: имя папки `sandbox\\<имя>\\wt`, иначе путь.
+    `DP_SESSION` перевешивает."""
+    if os.environ.get("DP_SESSION"):
+        return os.environ["DP_SESSION"]
+    p = ROOT.resolve()
+    if p.name == "wt" and p.parent.parent.name == "sandbox":
+        return p.parent.name
+    return str(p)
+
+
+def _heavy_file() -> pathlib.Path:
+    return locks_dir() / "heavy.json"
+
+
+def heavy_holder() -> dict | None:
+    import json
+    try:
+        return json.loads(_heavy_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def holder_text(info: dict | None) -> str:
+    if not info:
+        return "держатель не подписался"
+    pid = int(info.get("pid") or 0)
+    dead = "" if _pid_alive(pid) else " — процесс уже умер, замок снимется сам"
+    return (f"{info.get('who')} ({info.get('cwd')}) — `.\\dev {info.get('what')}` "
+            f"с {info.get('since')}, PID {pid}{dead}")
+
+
+class _Heavy:
+    def __init__(self, mutex: "_Mutex", prev_env: str | None):
+        self._m = mutex
+        self._prev = prev_env
+
+    def release(self) -> None:
+        global _HELD
+        info = heavy_holder()
+        if info and info.get("pid") == os.getpid():
+            try:
+                _heavy_file().unlink()
+            except OSError:
+                pass
+        self._m.release()
+        self._m.close()
+        _HELD = None
+        if self._prev is None:
+            os.environ.pop("DP_HEAVY_HELD", None)
+        else:
+            os.environ["DP_HEAVY_HELD"] = self._prev
+
+
+class _Nested:
+    """Замок уже у этого процесса или у родителя: `test` зовёт мутацию, `land` — ворота."""
+
+    def release(self) -> None:
+        pass
+
+
+_HELD: _Heavy | None = None
+
+
+def take_heavy(what: str, wait: bool = True, tick: float = LOCK_TICK,
+               patience: float | None = None):
+    """Взять замок тяжёлых прогонов: держатель (у него `release()`) или None — занято
+    (`wait=False` или кончилось `patience` секунд). Ждущий раз в `tick` секунд
+    печатает, кто держит. Ребёнок держателя узнаёт его по `DP_HEAVY_HELD` и
+    подписи замка и второй раз не ждёт — иначе ждал бы сам себя."""
+    global _HELD
+    if _HELD is not None:
+        return _Nested()
+    held, info = os.environ.get("DP_HEAVY_HELD"), heavy_holder()
+    if held and held.isdigit() and info and str(info.get("pid")) == held and _pid_alive(int(held)):
+        return _Nested()
+    m = _Mutex("Heavy")
+    t0, said = time.monotonic(), None
+    while True:
+        got = m.acquire(1.0 if wait else 0)
+        if got:
+            break
+        waited = time.monotonic() - t0
+        if not wait or (patience is not None and waited >= patience):
+            print(f"Тяжёлый прогон уже идёт: {holder_text(heavy_holder())}."
+                  + (" С --no-wait не жду." if not wait else ""), flush=True)
+            m.close()
+            return None
+        if said is None or time.monotonic() - said >= tick:
+            print(f"Жду замок тяжёлых прогонов ({int(waited // 60)} мин): "
+                  f"{holder_text(heavy_holder())}", flush=True)
+            said = time.monotonic()
+    # Мьютекс без единого открытого описателя Windows уничтожает, и тогда смерть
+    # держателя видна не по WAIT_ABANDONED, а только по его оставшейся подписи.
+    old = heavy_holder()
+    if got == "abandoned" or (old and old.get("pid") != os.getpid()
+                              and not _pid_alive(int(old.get("pid") or 0))):
+        print("Прошлый держатель замка умер, не отпустив его, — замок снят сам.")
+    import json
+    stamp = {"pid": os.getpid(), "who": _who(), "cwd": str(ROOT), "what": what,
+             "since": time.strftime("%H:%M %d.%m"), "t": time.time()}
+    tmp = _heavy_file().with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(stamp, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, _heavy_file())
+    _HELD = _Heavy(m, os.environ.get("DP_HEAVY_HELD"))
+    os.environ["DP_HEAVY_HELD"] = str(os.getpid())
+    return _HELD
+
+
+def heavy_run(what: str, wait: bool, fn) -> int:
+    """`fn()` под замком тяжёлых прогонов; занято при `--no-wait` — код BUSY."""
+    lock = take_heavy(what, wait)
+    if lock is None:
+        return BUSY
+    try:
+        return fn()
+    finally:
+        lock.release()
 
 
 # ---------- test ----------
@@ -217,16 +494,63 @@ def cmd_test(argv: list) -> int:
     помнит правило из инструкции, а тот, кто правит код.
 
     `-j N` — сколько частей гнать разом (по умолчанию `default_jobs()`);
-    `-j 1` — по-старому, одним процессом и живым выводом."""
+    `-j 1` — по-старому, одним процессом и живым выводом.
+
+    Весь прогон и прогон с мутацией идут под замком тяжёлых прогонов;
+    `--no-wait` — не ждать соседа, а отказать кодом BUSY. Точечный прогон
+    (фильтр) без мутации лёгкий и замка не берёт. `--no-mutate` — только с
+    фильтром: свой набор без мутации, пока сторожа тронуты; полный прогон без
+    мутации не идёт."""
+    nowait, argv = _pop_flag(argv, "--no-wait")
+    skip_mut, argv = _pop_flag(argv, "--no-mutate")
+    retry, argv = _pop_flag(argv, "--retry-failed")
+    what = " ".join(["test", *map(str, argv)])
     try:
         jobs, argv = _parse_jobs(argv)
     except ValueError as e:
         print(e)
         return 2
     jobs = default_jobs() if jobs is None else jobs
+    filtered = any(not str(a).startswith("-") for a in argv)
     need, why = test_mutation_needed()
-    print("Тронуты сторожа — сперва мутация:" if need else "Мутация не нужна:")
+    done = os.environ.get("DP_MUTATION_DONE", "")
+    if need and done and done == git("rev-parse", "HEAD") and not tree_paths():
+        # `land` гонит мутацию отдельным воротом прямо перед прогоном того же коммита
+        need = False
+        why.append(f"мутация уже прошла на этом коммите ({done[:8]}) — второй раз не гоню")
+    skipped = False
+    if need and skip_mut:
+        if not filtered:
+            print("--no-mutate — только с фильтром: полный прогон без мутации сторожей не идёт.")
+            return 2
+        need, skipped = False, True
+    print("Тронуты сторожа — сперва мутация:" if need else
+          "Тронуты сторожа, но мутация пропущена (--no-mutate):" if skipped else
+          "Мутация не нужна:")
     print("\n".join(f"  {w}" for w in why) + "\n")
+    if skipped:
+        print("  Мутация ПРОПУЩЕНА: зелёный точечный прогон не говорит, что сторожа ловят "
+              "нарушения. Перед посадкой — полный `.\\dev test`.\n")
+    if need:
+        print(MUTATION_BANNER)
+    if filtered and not need:
+        return _test_body(jobs, argv, need, retry)
+    return heavy_run(what, not nowait, lambda: _test_body(jobs, argv, need, retry))
+
+
+# Строка ДО старта: сессии запускали полную мутацию, сами того не желая, — правкой
+# test_structure.py ради одного своего правила.
+MUTATION_BANNER = """\
+  ========================================================================
+  Сейчас пойдёт ПОЛНАЯ мутация сторожей (минуты при -j 10, около 16 мин
+  по очереди) и только потом прогон: тронуты test_structure.py / mutate.py
+  (почему — строки выше). Тяжёлый прогон: замок машины занят до конца.
+  Нужен только свой набор?  .\\dev test <фильтр> --no-mutate
+  ========================================================================
+"""
+
+
+def _test_body(jobs: int, argv: list, need: bool, retry: bool = False) -> int:
     if need:
         # теми же частями, что и прогон: `-j 1` — и мутация по очереди
         if cmd_mutate(["-j", str(jobs)]) != 0:
@@ -235,8 +559,10 @@ def cmd_test(argv: list) -> int:
             return 1
         print()
     if jobs == 1:
+        if retry:
+            print("--retry-failed — только частями (-j больше 1); прогон по очереди без повтора.")
         return run([PYTHON, TESTS / "run_tests.py", *argv])
-    return run_parts(jobs, argv)
+    return run_parts(jobs, argv, retry=retry) if retry else run_parts(jobs, argv)
 
 
 # ---------- test: части разом ----------
@@ -376,10 +702,19 @@ def _wait(parts: list) -> None:
         time.sleep(0.5)
 
 
-def run_parts(jobs: int, argv: list) -> int:
+# Сколько упавших наборов повторять при `--retry-failed`. Больше — это уже поломка,
+# а не шаткость под нагрузкой, и повтор только спрятал бы её за временем.
+RETRY_MAX = 5
+
+
+def run_parts(jobs: int, argv: list, retry: bool = False) -> int:
     """Прогон частями разом. Красный, если красна любая часть, упала без
     отчёта или если в отчётах не оказалось хоть одного набора, который
-    обязан был пройти (сверка по `run_tests.py --list`)."""
+    обязан был пройти (сверка по `run_tests.py --list`).
+
+    `retry` — упавшие наборы (не больше RETRY_MAX) повторяются по одному, на
+    свободной машине: шаткие под нагрузкой (таймауты подписи PDF) зеленеют, а в
+    итоге всё равно сказано, сколько упало и сколько прошло повтором."""
     par = _list_suites(argv, "--no-serial")
     ser = _list_suites(argv, "--serial")
     if par is None or ser is None:
@@ -400,16 +735,50 @@ def run_parts(jobs: int, argv: list) -> int:
             alone = _Part("по одному", ["--serial", *argv], run_dir, "serial")
             parts.append(alone)
             _wait([alone])
+        retried = _retry_failed(parts, run_dir) if retry else {}
     except KeyboardInterrupt:
         for p in parts:
             p.kill()
         print("\nПрервано.")
         return 130
     wall = time.monotonic() - t0
-    return _summary(parts, par + ser, wall)
+    return _summary(parts, par + ser, wall, retried)
 
 
-def _summary(parts: list, expected: list[str], wall: float) -> int:
+def _red_suites(parts: list) -> list[str]:
+    out: list[str] = []
+    for p in parts:
+        r = p.result()
+        for s in (r or {}).get("suites", []):
+            if s.get("red") and s["name"] not in out:
+                out.append(s["name"])
+    return out
+
+
+def _retry_failed(parts: list, run_dir: pathlib.Path) -> dict:
+    """{набор: зелёный ли повтор}. Пусто — повторять нечего или упало слишком много."""
+    reds = _red_suites(parts)
+    if not reds:
+        return {}
+    if len(reds) > RETRY_MAX:
+        print(f"\nУпало наборов {len(reds)} — больше {RETRY_MAX}, это не шаткость: без повтора.")
+        return {}
+    print(f"\nУпало наборов {len(reds)} — один повтор каждого по одному:")
+    done: dict = {}
+    for k, name in enumerate(reds, 1):
+        rp = _Part(f"повтор {k}/{len(reds)} «{name}»", [name], run_dir, f"retry{k}")
+        _wait([rp])
+        r = rp.result()
+        done[name] = bool(r) and rp.proc.returncode == 0 and not r["failed"] and any(
+            s["name"] == name for s in r["suites"])
+    return done
+
+
+def _summary(parts: list, expected: list[str], wall: float, retried: dict | None = None) -> int:
+    """Итог частей. Часть, все красные наборы которой зеленеют повтором, итог не
+    красит, но её находки печатаются, а в последней строке — сколько упало и
+    сколько прошло повтором."""
+    retried = retried or {}
     print("\n" + "=" * 60)
     passed = total = 0
     seen: list[str] = []
@@ -427,8 +796,11 @@ def _summary(parts: list, expected: list[str], wall: float) -> int:
         seen += [s["name"] for s in r["suites"]]
         rows += r["suites"]
         if r["failed"]:
-            bad += 1
-            print(f"  ✗ {p.label} — лог {p.log}:")
+            reds = [s["name"] for s in r["suites"] if s.get("red")]
+            healed = bool(reds) and all(retried.get(n) for n in reds)
+            bad += not healed
+            print(f"  {'~' if healed else '✗'} {p.label} — лог {p.log}"
+                  + (" (упавшие прошли повтором):" if healed else ":"))
             for label, why in r["failed"]:
                 print(f"      ✗ {label}: {why}")
     lost = sorted(set(expected) - set(seen))
@@ -445,15 +817,20 @@ def _summary(parts: list, expected: list[str], wall: float) -> int:
         for s in slow:
             print(f"  {s['secs']:>6.1f} с  {s['name']}")
     work = sum(s["secs"] for s in rows)
+    again = (f"; упало наборов {len(retried)}, повтор {sum(retried.values())}/{len(retried)}"
+             if retried else "")
     print(f"\n{passed}/{total} прошло, наборов {len(seen)} из {len(expected)}; "
-          f"за {wall:.0f} с (по очереди было бы около {work:.0f} с)")
+          f"за {wall:.0f} с (по очереди было бы около {work:.0f} с){again}")
     return 1 if bad else 0
 
 
 def cmd_mutate(argv: list) -> int:
     """Мутация сторожей. `-j N` — сколько частей гнать разом (по умолчанию
     `default_jobs()`); `-j 1` — по-старому, одним процессом и живым выводом.
-    Прочие аргументы (`--part k/N`) уходят в mutate.py как есть, одним процессом."""
+    Прочие аргументы (`--part k/N`) уходят в mutate.py как есть, одним процессом.
+    Всегда под замком тяжёлых прогонов (`--no-wait` — не ждать)."""
+    nowait, argv = _pop_flag(argv, "--no-wait")
+    what = " ".join(["mutate", *map(str, argv)])
     try:
         jobs, argv = _parse_jobs(argv)
     except ValueError as e:
@@ -461,8 +838,8 @@ def cmd_mutate(argv: list) -> int:
         return 2
     jobs = default_jobs() if jobs is None else jobs
     if jobs == 1 or argv:
-        return run([PYTHON, TESTS / "mutate.py", *argv])
-    return run_mutate_parts(jobs)
+        return heavy_run(what, not nowait, lambda: run([PYTHON, TESTS / "mutate.py", *argv]))
+    return heavy_run(what, not nowait, lambda: run_mutate_parts(jobs))
 
 
 # ---------- mutate: части разом ----------
@@ -744,6 +1121,903 @@ def cmd_up(argv: list) -> int:
                cwd=BOT, env=env)
 
 
+# ---------- port ----------
+#
+# Порты песочниц раздавались руками, и две сессии получали один: второй bind на
+# Windows проходит, запросы уходят старому процессу. Реестр помнит, за кем порт,
+# даже пока сервер не поднят; живость проверяется слушателем, а не записью.
+
+PORT_RANGE = (8100, 8199)       # песочницы сессий
+EDGE_RANGE = (9400, 9499)       # порты отладки Edge для стендов без своей брони
+DEV_UP_PORT = 8099              # `up` по умолчанию
+PORT_TTL = 24 * 3600            # запись без слушателя старше суток — протухла
+
+
+def _ports_file() -> pathlib.Path:
+    return locks_dir() / "ports.json"
+
+
+def _bind_free(port: int) -> bool:
+    import socket
+    s = socket.socket()
+    try:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        s.bind(("127.0.0.1", port))
+        return True
+    except OSError:
+        return False
+    finally:
+        s.close()
+
+
+def _port_busy(port: int) -> bool:
+    return bool(_listener_pids(port)) or not _bind_free(port)
+
+
+def _ports_edit(fn):
+    """`fn(реестр) -> ответ` под мьютексом реестра; реестр пишется целиком заново."""
+    import json
+    m = _Mutex("Ports")
+    if not m.acquire(15):
+        m.close()
+        raise OSError("реестр портов занят дольше 15 с")
+    try:
+        try:
+            reg = json.loads(_ports_file().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            reg = {}
+        out = fn(reg)
+        tmp = _ports_file().with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(reg, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, _ports_file())
+        return out
+    finally:
+        m.release()
+        m.close()
+
+
+def _drop_stale(reg: dict, now: float) -> list[str]:
+    gone = [p for p, e in reg.items()
+            if now - float(e.get("t") or 0) > PORT_TTL and not _listener_pids(int(p))]
+    for p in gone:
+        del reg[p]
+    return gone
+
+
+def take_port(name: str, edge: bool = False, rng: tuple | None = None) -> tuple[int | None, str]:
+    """(порт, пояснение). Тот же `name` того же вида получает свой прежний порт;
+    новому — первый, которого нет в реестре и который никто не слушает. None — свободных нет."""
+    kind = "edge" if edge else "sandbox"
+    lo, hi = rng or (EDGE_RANGE if edge else PORT_RANGE)
+
+    def pick(reg: dict):
+        now = time.time()
+        gone = _drop_stale(reg, now)
+        note = f"; протухшие сняты: {', '.join(gone)}" if gone else ""
+        for p, e in reg.items():
+            if e.get("name") == name and e.get("kind") == kind:
+                e["t"] = now
+                return int(p), f"порт {p} уже за «{name}»{note}"
+        for port in range(lo, hi + 1):
+            if str(port) in reg or port in (INSTALLED_PORT, DEV_UP_PORT) or _port_busy(port):
+                continue
+            reg[str(port)] = {"name": name, "kind": kind, "who": _who(), "cwd": str(ROOT),
+                              "since": time.strftime("%H:%M %d.%m"), "t": now}
+            return port, f"порт {port} теперь за «{name}»{note}"
+        return None, f"свободного порта в {lo}–{hi} нет{note}"
+
+    return _ports_edit(pick)
+
+
+def free_port_entry(key: str) -> list[str]:
+    """Снять записи по номеру порта или по имени; что снято."""
+    def drop(reg: dict):
+        gone = [p for p, e in reg.items() if key in (p, e.get("name"))]
+        for p in gone:
+            del reg[p]
+        return gone
+    return _ports_edit(drop)
+
+
+def cmd_port(argv: list) -> int:
+    """`port [имя]` — свободный порт песочницы (номер — в stdout, пояснение — в stderr);
+    `--edge` — порт отладки Edge; `--free <порт|имя>` — вернуть; `--list` — реестр."""
+    edge, argv = _pop_flag(argv, "--edge")
+    listing, argv = _pop_flag(argv, "--list")
+    key, argv = _pop_opt(argv, "--free")
+    if key:
+        gone = free_port_entry(key)
+        print(f"сняты: {', '.join(gone)}" if gone else f"записей «{key}» нет")
+        return 0 if gone else 1
+    if listing:
+        reg = _ports_edit(lambda r: (_drop_stale(r, time.time()), dict(r))[1])
+        for p, e in sorted(reg.items()):
+            live = "слушается" if _listener_pids(int(p)) else "не слушается"
+            print(f"{p}  {e.get('kind'):<7} {e.get('name'):<20} {e.get('who')}  с {e.get('since')}  {live}")
+        if not reg:
+            print("реестр пуст")
+        return 0
+    name = argv[0] if argv else _who()
+    port, why = take_port(name, edge)
+    print(why, file=sys.stderr)
+    if port is None:
+        return 1
+    print(port)
+    return 0
+
+
+# ---------- wt ----------
+#
+# Worktree сессии: `sandbox\<имя>\wt` с junction'ами на окружения главного дерева
+# (ставить их в каждую копию — гигабайты и минуты) и своей папкой временного.
+# Снимать junction'ы надо ДО `git worktree remove`: иначе удаление идёт сквозь
+# них и стирает окружение главного дерева.
+
+JUNCTIONS = (".venv-desktop", "frontend/node_modules")
+
+
+def main_repo() -> pathlib.Path:
+    common = git("rev-parse", "--path-format=absolute", "--git-common-dir")
+    return pathlib.Path(common).parent if common else ROOT
+
+
+def wt_path(name: str) -> pathlib.Path:
+    return _main_parent() / "sandbox" / name / "wt"
+
+
+def _make_junction(target: pathlib.Path, link: pathlib.Path) -> bool:
+    link.parent.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "win32":
+        r = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)],
+                           capture_output=True)
+        return r.returncode == 0
+    os.symlink(target, link, target_is_directory=True)
+    return True
+
+
+def _drop_junction(link: pathlib.Path) -> bool:
+    """Снять сам junction, не трогая, куда он ведёт: `rmdir` без `/s`."""
+    if sys.platform == "win32":
+        subprocess.run(["cmd", "/c", "rmdir", str(link)], capture_output=True)
+    else:
+        link.unlink()
+    return not os.path.lexists(link)
+
+
+def _links_in(root: pathlib.Path) -> list[pathlib.Path]:
+    """Junction'ы и ссылки на папки внутри дерева, без захода в них."""
+    found, stack = [], [root]
+    while stack:
+        d = stack.pop()
+        try:
+            entries = list(os.scandir(d))
+        except OSError:
+            continue
+        for e in entries:
+            if e.name == ".git":
+                continue
+            if e.is_symlink() or (hasattr(e, "is_junction") and e.is_junction()):
+                found.append(pathlib.Path(e.path))
+            elif e.is_dir(follow_symlinks=False):
+                stack.append(pathlib.Path(e.path))
+    return found
+
+
+def wt_add(name: str, branch: str, start: str | None = None) -> int:
+    if not re.fullmatch(r"[\w.-]+", name):
+        print(f"Имя {name!r}: только буквы, цифры, точка, дефис, подчёркивание.")
+        return 2
+    path = wt_path(name)
+    if path.exists():
+        print(f"{path} уже есть — `.\\dev wt ls`.")
+        return 2
+    exists = git_run("rev-parse", "--verify", "--quiet", f"refs/heads/{branch}").returncode == 0
+    if exists and start:
+        print(f"Ветка {branch} уже есть — «от чего» ей не нужно.")
+        return 2
+    args = (["worktree", "add", str(path), branch] if exists else
+            ["worktree", "add", "-b", branch, str(path), start or "main"])
+    r = git_run(*args)
+    if r.returncode != 0:
+        print((r.stderr or r.stdout).strip())
+        return 1
+    main = main_repo()
+    for rel in JUNCTIONS:
+        target, link = main / rel, path / rel
+        if not target.is_dir():
+            print(f"  нет {target} — junction {rel} не заведён")
+        elif os.path.lexists(link):
+            print(f"  {rel} в дереве уже есть — junction не заведён")
+        elif _make_junction(target, link):
+            print(f"  junction {rel} → {target}")
+        else:
+            print(f"  junction {rel} не завёлся")
+    tmp = path.parent / "temp"
+    tmp.mkdir(parents=True, exist_ok=True)
+    print(f"Worktree {path}, ветка {branch}" + ("" if exists else f" от {start or 'main'}") + ".")
+    print(f"Временное этой сессии: {tmp}  ($env:DP_TEMP = \"{tmp}\"; $env:TEMP = \"{tmp}\")")
+    print(f"Снять: .\\dev wt rm {name}")
+    return 0
+
+
+def _worktrees() -> list[dict]:
+    out, cur = [], {}
+    for row in git("worktree", "list", "--porcelain").splitlines() + [""]:
+        if not row:
+            if cur:
+                out.append(cur)
+            cur = {}
+        elif row.startswith("worktree "):
+            cur["path"] = pathlib.Path(row[9:])
+        elif row.startswith("branch "):
+            cur["branch"] = row[7:].removeprefix("refs/heads/")
+        elif row == "detached":
+            cur["branch"] = "(без ветки)"
+        elif row.startswith("prunable"):
+            cur["prunable"] = True
+    return out
+
+
+def _same(a: pathlib.Path, b: pathlib.Path) -> bool:
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
+def wt_rm(name: str) -> int:
+    path = wt_path(name)
+    if not path.is_dir():
+        print(f"{path} нет.")
+        return 2
+    if not any(_same(w["path"], path) for w in _worktrees()):
+        print(f"{path} — не worktree этого репозитория; не трогаю.")
+        return 2
+    st = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"], cwd=str(path),
+                        capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if st.returncode != 0 or st.stdout.strip():
+        print(f"В {path} незакоммиченное — не снимаю:")
+        print("\n".join("  " + l for l in (st.stdout or st.stderr).splitlines()[:20]))
+        return 1
+    links = _links_in(path)
+    known = [path / rel for rel in JUNCTIONS]
+    odd = [l for l in links if not any(_same(l, k) for k in known)]
+    if odd:
+        print("В дереве ссылки, которых `wt add` не заводил, — не снимаю (удаление пошло бы сквозь них):")
+        print("\n".join(f"  {l}" for l in odd))
+        return 1
+    for link in links:
+        if not _drop_junction(link):
+            print(f"junction {link} не снялся — не снимаю дерево.")
+            return 1
+    r = git_run("worktree", "remove", str(path))
+    if r.returncode != 0:
+        print((r.stderr or r.stdout).strip())
+        return 1
+    print(f"Снят {path}. Ветка осталась; папка {path.parent} (временное, заметки) — не тронута.")
+    return 0
+
+
+def cmd_wt(argv: list) -> int:
+    """`wt add <имя> <ветка> [от]` · `wt rm <имя>` · `wt ls`."""
+    sub, rest = (argv[0], argv[1:]) if argv else ("ls", [])
+    if sub == "add" and len(rest) in (2, 3):
+        return wt_add(*rest)
+    if sub == "rm" and len(rest) == 1:
+        return wt_rm(rest[0])
+    if sub == "ls" and not rest:
+        for w in _worktrees():
+            p = w["path"]
+            if w.get("prunable") or not p.is_dir():
+                state = "папки нет (git worktree prune)"
+            else:
+                st = subprocess.run(["git", "status", "--porcelain"], cwd=str(p),
+                                    capture_output=True, text=True, encoding="utf-8",
+                                    errors="replace")
+                n = len(st.stdout.splitlines())
+                state = "чисто" if st.returncode == 0 and not n else f"правок {n}"
+            print(f"{str(p):<45} {w.get('branch', '?'):<32} {state}")
+        return 0
+    print(cmd_wt.__doc__)
+    return 2
+
+
+# ---------- land ----------
+#
+# Посадка — одна и та же цепочка каждый раз: свести ветки, пересобрать карту
+# экранов, прогнать ворота по одному на свободной машине и сверить числа. Руками
+# её проходили по разу на выпуск, с пропусками и с отчётом словами. Здесь ворота
+# идут по порядку под замком тяжёлых прогонов, каждый шаг — строка таблицы с
+# журналом, красный шаг — стоп. Main не переводится: это решение человека.
+
+LAND_STEPS = ("comments", "mutate", "test", "vitest", "typecheck", "lint", "build", "cargo",
+              "ruff", "motion-day", "motion-evening", "motion-styles", "bench")
+LAND_EVENING = "22:30"
+
+
+def land_home(name: str) -> pathlib.Path:
+    """Папка посадки: дерево `wt`, таблица `report.md`, журналы `logs\\`."""
+    return _main_parent() / "sandbox" / f"land-{name}"
+
+
+def ci_ruff(root: pathlib.Path) -> str | None:
+    """Версия ruff, которую ставит CI: локальный ruff старее и правил видит меньше,
+    а своя зашитая версия разошлась бы с CI при первом же подъёме."""
+    for wf in sorted((root / ".github" / "workflows").glob("*.yml")):
+        m = re.search(r"ruff==(\d+(?:\.\d+)+)", wf.read_text(encoding="utf-8", errors="replace"))
+        if m:
+            return m.group(1)
+    return None
+
+
+def land_precheck() -> str | None:
+    """Почему посадку не начинать (None — можно): main должен совпадать с origin/main,
+    иначе посадка ляжет не на то, что увидит CI, а в главном дереве не должно быть
+    правок отслеживаемых файлов, иначе перевод main не пройдёт."""
+    main = git("rev-parse", "--verify", "--quiet", "main")
+    origin = git("rev-parse", "--verify", "--quiet", "origin/main")
+    if not main:
+        return "ветки main нет"
+    if not origin:
+        return "origin/main нет — сравнить main не с чем"
+    if main != origin:
+        ahead = git("rev-list", "--count", "origin/main..main")
+        behind = git("rev-list", "--count", "main..origin/main")
+        return (f"main {main[:8]} не равен origin/main {origin[:8]} (впереди {ahead}, позади "
+                f"{behind}) — сначала запушить или подтянуть main")
+    repo = main_repo()
+    br = _git_in(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    if br != "main":
+        return f"в {repo} стоит {br}, а не main — перевести main там было бы нельзя"
+    dirty = _git_in(repo, "status", "--porcelain", "--untracked-files=no").stdout.strip()
+    if dirty:
+        return f"в {repo} правки отслеживаемых файлов: {' '.join(dirty.split())[:120]}"
+    return None
+
+
+class _LandReport:
+    """`report.md` посадки: шапка и строка на шаг, переписывается после каждого шага."""
+
+    def __init__(self, home: pathlib.Path, title: str, head: str):
+        self.path = home / "report.md"
+        self.title, self.head, self.rows = title, head, []
+
+    def add(self, step: str, mark: str, summary: str, secs: float, log: pathlib.Path | None) -> None:
+        self.rows.append((step, mark, summary.replace("|", "/"), f"{secs:.0f} с",
+                          str(log) if log else ""))
+        print(f"  {mark:<8} {step:<22} {secs:>5.0f} с  {summary}")
+        self.write()
+
+    def write(self, tail: str = "") -> None:
+        lines = [f"# {self.title}", "", self.head, "",
+                 "| Шаг | Итог | Что | Время | Журнал |", "|---|---|---|---|---|"]
+        lines += [f"| {s} | {m} | {w} | {t} | {lg} |" for s, m, w, t, lg in self.rows]
+        if tail:
+            lines += ["", tail]
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        import json
+        self.path.with_suffix(".json").write_text(
+            json.dumps({"head": self.head, "rows": self.rows}, ensure_ascii=False),
+            encoding="utf-8")
+
+    def carry(self, keep) -> None:
+        """Строки прошлого запуска, которые `keep(шаг)` оставляет: продолжение посадки
+        дописывает таблицу, а не начинает её заново."""
+        import json
+        try:
+            old = json.loads(self.path.with_suffix(".json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        self.head = old.get("head") or self.head
+        self.rows = [tuple(r) for r in old.get("rows", []) if keep(r[0])]
+
+
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+_VERDICT = re.compile(r"прошло|зелёные|краснеют|красных|passed|failed|(?-i:Tests\s+\d+)|error"
+                      r"|All checks|test result|Found \d+|\d+/\d+|built in", re.IGNORECASE)
+
+
+def _log_verdict(log: pathlib.Path) -> str:
+    """Строка итога из журнала: последняя похожая на итог, иначе последняя."""
+    try:
+        rows = [_ANSI.sub("", r).strip() for r in
+                log.read_text(encoding="utf-8", errors="replace").splitlines()]
+    except OSError:
+        return "журнала нет"
+    rows = [r for r in rows if r]
+    hit = [r for r in rows if _VERDICT.search(r)]
+    return ((hit or rows or ["(пусто)"])[-1])[:140]
+
+
+def _run_logged(cmd: list, cwd: pathlib.Path, log: pathlib.Path, env: dict | None = None) -> int:
+    log.parent.mkdir(parents=True, exist_ok=True)
+    e = child_env(env)
+    e.update({"NO_COLOR": "1", "FORCE_COLOR": "0", "PYTHONIOENCODING": "utf-8"})
+    with log.open("wb") as out:
+        out.write(f"$ {' '.join(str(c) for c in cmd)}\n(в {cwd})\n\n".encode("utf-8"))
+        out.flush()
+        try:
+            return subprocess.run([str(c) for c in cmd], cwd=str(cwd), env=e, stdout=out,
+                                  stderr=subprocess.STDOUT).returncode
+        except OSError as err:
+            out.write(f"не запустилось: {err}\n".encode("utf-8"))
+            return 127
+
+
+def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path) -> list:
+    """Ворота посадки: (ключ, функция(log) -> (ок | None — пропуск, итог))."""
+    py = wt / ".venv-desktop" / "Scripts" / "python.exe"
+    if not py.is_file():
+        py = pathlib.Path(sys.executable)
+    devpy = wt / "scripts" / "dev.py"
+    node, npm = shutil.which("node"), shutil.which("npm")
+    front = wt / "frontend"
+
+    def wtgit(*args: str) -> str:
+        return _git_in(wt, *args).stdout.strip()
+
+    def knows(flag: str) -> bool:
+        # dev.py сводимого кода может быть старше этих ключей
+        try:
+            return flag in devpy.read_text(encoding="utf-8")
+        except OSError:
+            return False
+
+    def sh(cmd: list, cwd: pathlib.Path = wt, env: dict | None = None):
+        def gate(log: pathlib.Path):
+            code = _run_logged(cmd, cwd, log, env)
+            said = _log_verdict(log)
+            if code == 0:
+                # tsc и eslint на чистом коде молчат: последней строкой была бы команда npm
+                return True, said if _VERDICT.search(said) else "чисто"
+            return False, f"код {code}: {said}"
+        return gate
+
+    def comments(log: pathlib.Path):
+        hits = comment_findings(base, wt)
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text("\n".join(f"{p}:{ln}: {t}   [{w}]" for p, ln, t, w in hits or [])
+                       + "\n", encoding="utf-8")
+        if hits is None:
+            return False, f"основания {base[:8]} нет"
+        return not hits, f"находок {len(hits)}" if hits else "комментарии — только «почему»"
+
+    def head() -> str:
+        return wtgit("rev-parse", "HEAD")
+
+    mutated: dict = {}
+
+    def mutate(log: pathlib.Path):
+        ok, why = sh([py, devpy, "mutate"])(log)
+        if ok:
+            mutated["at"] = head()
+        return ok, why
+
+    def test(log: pathlib.Path):
+        # мутацию этого коммита прогон второй раз не гонит, только если она прошла здесь же;
+        # упавшие наборы повторяются один раз, и итог говорит, сколько и как
+        env = dict(os.environ)
+        env.pop("DP_MUTATION_DONE", None)
+        if mutated.get("at") == head():
+            env["DP_MUTATION_DONE"] = mutated["at"]
+        retry = ["--retry-failed"] if knows("--retry-failed") else []
+        return sh([py, devpy, "test", *retry], env=env)(log)
+
+    def cargo(log: pathlib.Path):
+        if not wtgit("diff", "--name-only", f"{base}..HEAD", "--", "shell/"):
+            return None, "shell/ не тронут"
+        cargo_exe = shutil.which("cargo")
+        if not cargo_exe:
+            return False, "cargo не найден"
+        env = {**os.environ, "CARGO_TARGET_DIR": str(home / "cargo-target")}
+        return sh([cargo_exe, "test"], cwd=wt / "shell", env=env)(log)
+
+    def ruff(log: pathlib.Path):
+        files = [f for f in wtgit("diff", "--name-only", "--diff-filter=d", f"{base}..HEAD",
+                                  "--", "*.py").splitlines() if f]
+        if not files:
+            return None, "правленых .py нет"
+        ver = ci_ruff(wt)
+        if not ver:
+            return False, "версия ruff в .github/workflows не найдена"
+        uvx = shutil.which("uvx")
+        if not uvx:
+            return False, "uvx не найден"
+        env = {**os.environ, "UV_CACHE_DIR": str(_main_parent() / "sandbox" / "uv-cache")}
+        ok, why = sh([uvx, f"ruff@{ver}", "check", *files], env=env)(log)
+        return ok, f"ruff {ver}, {len(files)} файлов: {why}"
+
+    def npm_run(script: str):
+        def gate(log: pathlib.Path):
+            if not npm:
+                return False, "npm не найден"
+            return sh([npm, "run", script], cwd=front)(log)
+        return gate
+
+    def build(log: pathlib.Path):
+        # стенды ниже гоняют собранный клиент, а в свежем дереве посадки его нет
+        ok, why = npm_run("build")(log)
+        if ok:
+            fresh, said = bundle_state(wt)
+            if not fresh:
+                return False, f"сборка прошла, но {said}"
+        return ok, why
+
+    def vitest(log: pathlib.Path):
+        entry = front / "node_modules" / "vitest" / "vitest.mjs"
+        if not node or not entry.is_file():
+            return False, f"нет node или {entry}"
+        return sh([node, entry, "run", f"--maxWorkers={VITEST_WORKERS}"], cwd=front)(log)
+
+    def motion(*args: str, clock: str | None = None):
+        def gate(log: pathlib.Path):
+            python = shutil.which("python") or shutil.which("py")
+            if not python:
+                return False, "системный Python не найден"
+            stand = wt / "scripts" / "motion_check.py"
+            if clock and mc_knows_clock(wt):
+                return sh([python, stand, "--clock", clock, *args])(log)
+            if clock:
+                wrap = mc_clock_path()
+                if not wrap.is_file():
+                    return None, f"нет обёртки часа {wrap}"
+                return sh([python, wrap, wt, clock, *args])(log)
+            return sh([python, stand, *args])(log)
+        return gate
+
+    def bench(log: pathlib.Path):
+        # motion_check уже прошёл своими воротами
+        skip = ["--skip", "motion_check"] if knows("--skip") else []
+        return sh([py, devpy, "bench", *skip])(log)
+
+    return [
+        ("comments", comments),
+        ("mutate", mutate),
+        ("test", test),
+        ("vitest", vitest),
+        ("typecheck", npm_run("typecheck")),
+        ("lint", npm_run("lint")),
+        ("build", build),
+        ("cargo", cargo),
+        ("ruff", ruff),
+        ("motion-day", motion()),
+        ("motion-evening", motion(clock=evening)),
+        ("motion-styles", motion("--styles", "clar,sticla")),
+        ("bench", bench),
+    ]
+
+
+def _git_in(wt: pathlib.Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=str(wt), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+
+
+def _ensure_junctions(wt: pathlib.Path) -> None:
+    main = main_repo()
+    for rel in JUNCTIONS:
+        if (main / rel).is_dir() and not os.path.lexists(wt / rel):
+            _make_junction(main / rel, wt / rel)
+
+
+def _land_prepare(branches: list, name: str, again: bool, report_rows: list) -> tuple:
+    """Дерево посадки и сведение. (дерево, основание | None — стоп)."""
+    wt = land_home(name) / "wt"
+    target = f"land/{name}"
+    exists = git_run("rev-parse", "--verify", "--quiet", f"refs/heads/{target}").returncode == 0
+    if exists and not again:
+        print(f"Ветка {target} уже есть: --again — заново от main, --resume — ворота на ней.")
+        return wt, None
+    if not wt.is_dir():
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = wt_add(f"land-{name}", target, None if exists else "main")
+        if code != 0:
+            print(out.getvalue())
+            return wt, None
+    else:
+        st = _git_in(wt, "status", "--porcelain")
+        if st.stdout.strip():
+            print(f"В {wt} незакоммиченное — посадка не начнётся:\n{st.stdout}")
+            return wt, None
+        _ensure_junctions(wt)
+    r = _git_in(wt, "checkout", "-q", "-B", target, "main")
+    if r.returncode != 0:
+        print((r.stderr or r.stdout).strip())
+        return wt, None
+    base = _git_in(wt, "rev-parse", "HEAD").stdout.strip()
+    for b in branches:
+        t0 = time.monotonic()
+        r = _git_in(wt, "merge", "--no-ff", "--no-edit", b)
+        if r.returncode != 0:
+            clash = _git_in(wt, "diff", "--name-only", "--diff-filter=U").stdout.split()
+            _git_in(wt, "merge", "--abort")
+            why = (f"конфликт в {', '.join(clash)}" if clash else
+                   ((r.stderr or r.stdout).strip().splitlines() or ["не слилось"])[-1])
+            report_rows.append((f"сведение {b}", False, why + " — слияние отменено",
+                                time.monotonic() - t0))
+            return wt, None
+        report_rows.append((f"сведение {b}", True,
+                            _git_in(wt, "rev-parse", "--short", "HEAD").stdout.strip(),
+                            time.monotonic() - t0))
+    return wt, base
+
+
+def _land_screen_map(wt: pathlib.Path, branches: list, home: pathlib.Path) -> tuple:
+    """Пересборка карты экранов; изменения одних концов строк возвращаются."""
+    script = wt / "scripts" / "screen_map.py"
+    if not script.is_file():
+        return None, "scripts/screen_map.py нет"
+    log = home / "logs" / "screen-map.log"
+    code = _run_logged([sys.executable, script], wt, log)
+    if code != 0:
+        return False, f"код {code}: {_log_verdict(log)}"
+    # Изменённые — по status, не по diff: при core.autocrlf файл с одними другими
+    # концами строк diff не показывает, а status держит грязным, и следующая
+    # посадка отказала бы на «незакоммиченном».
+    status = _git_in(wt, "status", "--porcelain", "-z").stdout.split("\0")
+    changed = {e[3:] for e in status if len(e) > 3 and e[:2] != "??"}
+    real = set(_git_in(wt, "diff", "--ignore-cr-at-eol", "--name-only").stdout.split())
+    for f in sorted(changed - real):
+        _git_in(wt, "checkout", "-q", "--", f)
+    if real:
+        _git_in(wt, "add", "--", *sorted(real))
+        msg = home / "screen-map-msg.txt"
+        msg.write_text(f"chore(map): rebuild the screen test map after merging "
+                       f"{', '.join(branches)}\n", encoding="utf-8")
+        r = _git_in(wt, "commit", "-q", "-F", str(msg))
+        if r.returncode != 0:
+            return False, (r.stderr or r.stdout).strip()[:140]
+    left = _git_in(wt, "status", "--porcelain").stdout.strip()
+    if left:
+        return False, f"после пересборки дерево грязное: {' '.join(left.split())[:120]}"
+    chk = _run_logged([sys.executable, script, "--check"], wt, log.with_name("screen-map-check.log"))
+    return chk == 0, (f"пересобрана: {', '.join(sorted(real))}" if real else "карта свежая") + (
+        "" if chk == 0 else " — но --check красный")
+
+
+def _land_names() -> list[str]:
+    box = _main_parent() / "sandbox"
+    return sorted(p.parent.name.removeprefix("land-") for p in box.glob("land-*/wt") if p.is_dir())
+
+
+LAND_PAUSED = 5        # код паузы `--stop-before`: не зелёное и не красное
+
+
+def land(branches: list, name: str, *, again: bool = False, resume: bool = False,
+         skip: set | None = None, start: str | None = None, evening: str = LAND_EVENING,
+         wait: bool = True, gates: list | None = None, stop_before: str | None = None) -> int:
+    skip = skip or set()
+    t_start = time.strftime("%H:%M %d.%m")
+    rows: list = []
+    home = land_home(name)
+    if resume:
+        wt = home / "wt"
+        if not wt.is_dir():
+            print(f"{wt} нет — нечего продолжать.")
+            return 2
+        base = _git_in(wt, "merge-base", "HEAD", "main").stdout.strip()
+    else:
+        why = land_precheck()
+        if why:
+            print(f"Посадка не начнётся: {why}.")
+            return 2
+        wt, base = _land_prepare(branches, name, again, rows)
+    rep = _LandReport(home, f"Посадка land/{name}",
+                      f"Ветки: {', '.join(branches) or '(продолжение)'} · основание main "
+                      f"{(base or '?')[:8]} · начато {t_start} · дерево {wt}")
+    for step, ok, why, secs in rows:
+        rep.add(step, "ок" if ok else "КРАСНОЕ", why, secs, None)
+    if base is None:
+        rep.write("Стоп до ворот.")
+        print(f"\nСтоп до ворот. Отчёт: {rep.path}")
+        return 1
+    if not resume:
+        t0 = time.monotonic()
+        ok, why = _land_screen_map(wt, branches, home)
+        rep.add("карта экранов", "—" if ok is None else "ок" if ok else "КРАСНОЕ", why,
+                time.monotonic() - t0, None)
+        if ok is False:
+            rep.write("Стоп: карта экранов.")
+            return 1
+    head = _git_in(wt, "rev-parse", "HEAD").stdout.strip()
+    gates = gates if gates is not None else _land_gates(wt, base, evening, home)
+    keys = [k for k, _ in gates]
+    for opt, key in (("--from", start), ("--stop-before", stop_before)):
+        if key and key not in keys:
+            print(f"{opt} {key}: нет такого шага. Есть: {', '.join(keys)}")
+            return 2
+    if resume:
+        rerun = set(keys[keys.index(start):]) if start else set(keys)
+        rep.carry(lambda step: step not in rerun)
+    else:
+        rep.head += f" · вершина {head[:8]}"
+    logs = home / "logs" / time.strftime("%Y%m%d-%H%M%S")
+    lock = take_heavy(f"land {name}", wait)
+    if lock is None:
+        rep.write("Стоп: замок тяжёлых прогонов занят (--no-wait).")
+        return BUSY
+    try:
+        started = start is None
+        for n, (key, fn) in enumerate(gates, 1):
+            started = started or key == start
+            if key == stop_before and started:
+                tail = (f"Пауза перед «{key}» (--stop-before). Продолжить: "
+                        f"`.\\dev land --resume --name {name} --from {key}`.")
+                rep.write(tail)
+                print(f"\n{tail}\nОтчёт: {rep.path}")
+                return LAND_PAUSED
+            if not started and any(r[0] == key for r in rep.rows):
+                continue                                # итог прошлого запуска уже в таблице
+            if not started or key in skip:
+                rep.add(key, "—", "пропущено (--from)" if not started else "пропущено (--skip)",
+                        0, None)
+                continue
+            log = logs / f"{n:02d}-{key}.log"
+            print(f"> {key} …", flush=True)
+            t0 = time.monotonic()
+            try:
+                ok, why = fn(log)
+            except Exception as e:                      # шаг упал сам — тоже красное
+                ok, why = False, f"шаг упал: {e!r}"[:140]
+            rep.add(key, "—" if ok is None else "ок" if ok else "КРАСНОЕ", why,
+                    time.monotonic() - t0, log if log.exists() else None)
+            if ok is False:
+                rep.write(f"Стоп на «{key}». Журнал: {log}. После починки: "
+                          f"`.\\dev land --resume --name {name} --from {key}`.")
+                print(f"\nКРАСНОЕ на «{key}». Журнал: {log}\nОтчёт: {rep.path}")
+                return 1
+    except KeyboardInterrupt:
+        rep.write("Прервано.")
+        print("\nПрервано.")
+        return 130
+    finally:
+        lock.release()
+    main_now = git("rev-parse", "main")
+    summary = _land_summary(name, head, base, branches, rep.rows)
+    if main_now != base:
+        tail = (f"Ворота зелёные, но main ушёл вперёд с {base[:8]} на {main_now[:8]} — "
+                f"свести заново: `.\\dev land --again {' '.join(branches)}`.")
+    else:
+        # Перевод main и пуш — отдельными строками и руками: их решает человек, а режим
+        # прав сессии режет их — обходить его изнутри посадки нельзя.
+        tail = "\n".join([
+            "Ворота зелёные. Дальше — руками, по строке (main и пуш решает человек):", "",
+            f"    cd {main_repo()}",
+            f"    git merge --ff-only land/{name}",
+            "    git push origin main",
+            f"    .\\dev ci {head[:8]}",
+            f"    .\\dev wt rm land-{name}"])
+    rep.write(tail + "\n\n" + summary)
+    print(f"\n{tail}\n\n{summary}\nОтчёт: {rep.path}")
+    return 0
+
+
+def _land_summary(name: str, head: str, base: str, branches: list, rows: list) -> str:
+    """Готовый текст для отчёта: хеш, числа шагов, что с CI."""
+    lines = ["Сводка для отчёта:",
+             f"- land/{name} = `{head[:8]}` от main `{base[:8]}`; ветки: {', '.join(branches) or '—'}"]
+    for step, mark, what, secs, _log in rows:
+        lines.append(f"- {step}: {mark}, {what} ({secs})")
+    lines.append(f"- CI: после пуша — `.\\dev ci {head[:8]}` (номер прогона и итог; перезапуск — "
+                 f"только после разбора журнала)")
+    return "\n".join(lines)
+
+
+def cmd_land(argv: list) -> int:
+    """`land <ветка> [ветка…]` — свести в `land/<имя>` от main (дерево `sandbox\\land-<имя>\\wt`)
+    и прогнать ворота. `--name N` (по умолчанию — хвост первой ветки), `--again` —
+    пересвести существующую, `--resume [--from шаг]` — ворота на том, что уже сведено
+    (`--name`, если посадок несколько), `--skip a,b`,
+    `--stop-before шаг` (пауза: код 5), `--evening ЧЧ:ММ`, `--no-wait`."""
+    nowait, argv = _pop_flag(argv, "--no-wait")
+    again, argv = _pop_flag(argv, "--again")
+    resume, argv = _pop_flag(argv, "--resume")
+    name, argv = _pop_opt(argv, "--name")
+    skip, argv = _pop_opt(argv, "--skip")
+    start, argv = _pop_opt(argv, "--from")
+    evening, argv = _pop_opt(argv, "--evening")
+    stop_before, argv = _pop_opt(argv, "--stop-before")
+    skip_set = {s.strip() for s in (skip or "").split(",") if s.strip()}
+    bad = skip_set - set(LAND_STEPS)
+    if bad:
+        print(f"--skip: нет шагов {', '.join(sorted(bad))}. Есть: {', '.join(LAND_STEPS)}")
+        return 2
+    if start and not resume:
+        resume = True
+    if not argv and not resume:
+        print(cmd_land.__doc__)
+        return 2
+    if resume and argv:
+        print("--resume не сводит ветки — их не нужно называть.")
+        return 2
+    if resume and not name:
+        have = _land_names()
+        if len(have) != 1:
+            print(f"--resume: какую посадку? --name {' | '.join(have) or '(посадок нет)'}")
+            return 2
+        name = have[0]
+    name = name or argv[0].rsplit("/", 1)[-1]
+    if not re.fullmatch(r"[\w.-]+", name):
+        print(f"Имя посадки {name!r} не годится — задай --name.")
+        return 2
+    if stop_before and stop_before not in LAND_STEPS:
+        print(f"--stop-before: нет шага {stop_before}. Есть: {', '.join(LAND_STEPS)}")
+        return 2
+    return land(argv, name, again=again, resume=resume, skip=skip_set, start=start,
+                evening=evening or LAND_EVENING, wait=not nowait, stop_before=stop_before)
+
+
+# ---------- ci ----------
+#
+# После пуша: номер прогона CI этого коммита и его итог. Перезапуска здесь нет
+# намеренно: красное, перезапущенное вслепую, зеленеет случайно и прячет поломку.
+
+def _gh(*args: str) -> subprocess.CompletedProcess:
+    gh = shutil.which("gh")
+    if not gh:
+        return subprocess.CompletedProcess(["gh"], 127, "", "gh не найден")
+    return subprocess.run([gh, *args], cwd=str(ROOT), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+
+
+CI_GREEN = ("success", "skipped", "neutral")
+
+
+def cmd_ci(argv: list) -> int:
+    """`ci [коммит]` (по умолчанию origin/main) — прогоны CI этого коммита и их итог.
+    Код 0 — зелёные, 1 — есть красный, 4 — ещё идут, 2 — сказать нечего."""
+    import json
+    ref = argv[0] if argv else "origin/main"
+    sha = git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}") or ref
+    r = _gh("run", "list", "--commit", sha, "--limit", "30",
+            "--json", "databaseId,workflowName,status,conclusion,url,event")
+    if r.returncode != 0:
+        print(f"gh run list не ответил: {(r.stderr or r.stdout).strip()[:200]}")
+        return 2
+    runs = json.loads(r.stdout or "[]")
+    if not runs:
+        print(f"Прогонов CI для {sha[:8]} нет — пуш дошёл до GitHub?")
+        return 2
+    red = going = 0
+    for run in runs:
+        rid, st, c = run["databaseId"], run.get("status"), run.get("conclusion") or ""
+        mark = "идёт" if st != "completed" else "зелёный" if c in CI_GREEN else f"КРАСНЫЙ ({c})"
+        print(f"#{rid} {run.get('workflowName')}: {mark} — {run.get('url')}")
+        if st != "completed":
+            going += 1
+        elif c not in CI_GREEN:
+            red += 1
+            v = _gh("run", "view", str(rid), "--json", "jobs")
+            try:
+                jobs = json.loads(v.stdout or "{}").get("jobs", [])
+            except ValueError:
+                jobs = []
+            for j in jobs:
+                if (j.get("conclusion") or "") not in (*CI_GREEN, ""):
+                    print(f"    ✗ {j.get('name')}: {j.get('conclusion')}")
+            print(f"    журнал упавшего: gh run view {rid} --log-failed")
+    if red:
+        print("\nКрасный CI: сперва журнал и причина; перезапуск вслепую не чинит.")
+        return 1
+    if going:
+        print(f"\nЕщё идут: {going}. Итог — тем же `.\\dev ci {sha[:8]}` позже.")
+        return 4
+    print(f"\nCI {sha[:8]}: все прогоны зелёные.")
+    return 0
+
+
+# ---------- heavy ----------
+
+def cmd_heavy(argv: list) -> int:
+    """`heavy [--no-wait] <команда…>` — любая команда под замком тяжёлых прогонов
+    (пробник нагрузки, свой стенд headless-Edge), в текущей папке."""
+    nowait = bool(argv) and argv[0] == "--no-wait"
+    argv = argv[1:] if nowait else argv
+    if not argv:
+        print(cmd_heavy.__doc__)
+        return 2
+    return heavy_run(" ".join(["heavy", *map(str, argv)]), not nowait,
+                     lambda: run(list(argv), cwd=pathlib.Path.cwd()))
+
+
 # ---------- check ----------
 
 # Что едет в exe. Клиент тоже: frontend/src собирается сборкой в
@@ -892,6 +2166,15 @@ def cmd_check(argv: list) -> int:
                    f"в содержании выпуска ({areas}) с {base} изменено файлов: {len(stat)}")
             + skipped)
 
+    # Комментарии того, что войдёт в выпуск: с последнего тега, вместе с рабочим деревом.
+    if base:
+        hits = comment_findings(base)
+        if hits:
+            ok &= say(False, f"комментарии с {base}: находок {len(hits)} (знаки, имена, даты, "
+                             f"коды этапов) — `.\\dev comments {base}`")
+        elif hits is not None:
+            say(True, f"комментарии с {base} — только «почему»")
+
     print()
     if not ok:
         print("Сначала закрыть отмеченное [!!] — иначе лестница сломается "
@@ -908,6 +2191,289 @@ def cmd_check(argv: list) -> int:
         print("Можно собирать:  powershell -File Build-Installer.ps1")
         print("Прогон перед этим:  .\\dev test")
     return 0 if ok else 1
+
+
+# ---------- comments ----------
+#
+# Правило комментариев (только «почему»: без знаков, имён, дат и кодов этапов)
+# в новом коде нарушалось, а проверка была ручным grep по всей строке, и он
+# путал дату в данных теста с датой истории. Здесь смотрится
+# только то, что читают как прозу: комментарии, docstring'и и имена тестов.
+
+COMMENT_DIRS = ("bot", "shell/src", "frontend/src", "scripts", "tests")
+COMMENT_BASE = "origin/main"
+
+_COMMENT_RULES = (
+    ("знак", re.compile("⛔|⚠|⭐")),
+    ("имя", re.compile(r"Олег|\bOleg\b|координатор", re.IGNORECASE)),
+    ("дата", re.compile(r"(?<![\w.])(?:0?[1-9]|[12]\d|3[01])\.(?:0[1-9]|1[0-2])"
+                        r"(?:\.(?:20)?\d\d)?(?![\w]|\.\d)"
+                        r"|\(20\d\d\)|(?<![\w.])20\d\d-[01]\d-[0-3]\d(?!\d)")),
+    ("код этапа", re.compile(r"(?:[Вв]ыпуск\w*|[Вв]олн\w*|[Лл]ини[яиюей]\w*)\s+"
+                             r"(?:[А-Я]|[A-Z]\d?|\d+[а-яa-z]?)(?![\w.])")),
+)
+
+# Дата образцом вывода («marți 08.12, 10:00») или днём засева («суббота 28.11.2026»)
+# — данные, а не история: в кавычках или после дня недели она не находка.
+_QUOTED = re.compile(r"«[^»\n]*»|`[^`\n]*`|\"[^\"\n]*\"|'[^'\n]*'")
+_WEEKDAY_DATE = re.compile(
+    r"(?:понедельник|вторник|сред[аеу]|четверг|пятниц[аеу]|суббот[аеу]|воскресенье"
+    r"|luni|marți|miercuri|joi|vineri|sâmbătă|duminică|\b(?:lu|ma|mi|jo|vi|sâ|du)\b)"
+    r",?\s+\d{1,2}\.\d{2}(?:\.\d{2,4})?", re.IGNORECASE)
+
+
+def _rule_hits(seg: str) -> list[str]:
+    out = []
+    for name, rule in _COMMENT_RULES:
+        probe = _WEEKDAY_DATE.sub("", _QUOTED.sub("", seg)) if name == "дата" else seg
+        if rule.search(probe):
+            out.append(name)
+    return out
+
+
+_C_LIKE = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".rs", ".css"}
+_HASH = {".ps1", ".psm1", ".yml", ".yaml", ".toml", ".sh", ".cfg", ".ini"}
+_JS_TEST = re.compile(r"\b(?:it|test|describe)(?:\.\w+)*\s*\(\s*(['\"`])((?:\\.|(?!\1).)*)\1")
+
+
+def _prose_py(text: str) -> dict:
+    """Строка → куски прозы: комментарии, docstring'и, метки `res.ok/check`, имена в `SUITES`."""
+    import ast
+    import io as _io
+    import tokenize
+    out: dict = {}
+    lines = text.splitlines()
+
+    def add(ln: int, seg: str) -> None:
+        out.setdefault(ln, []).append(seg)
+
+    try:
+        for tok in tokenize.generate_tokens(_io.StringIO(text).readline):
+            if tok.type == tokenize.COMMENT:
+                add(tok.start[0], tok.string)
+    except (tokenize.TokenError, SyntaxError):
+        return {i: [l] for i, l in enumerate(lines, 1)}
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return out
+
+    def add_node(node) -> None:
+        # сам литерал, а не строка целиком: рядом с меткой проверки стоят её данные;
+        # и без своих кавычек — иначе он весь читался бы цитатой
+        if isinstance(node, ast.Constant):
+            body = node.value
+        else:
+            body = ast.get_source_segment(text, node) or ""
+            body = re.sub(r"^[A-Za-z]*(\"\"\"|'''|\"|')|(\"\"\"|'''|\"|')$", "", body)
+        for k, part in enumerate(body.split("\n")):
+            add(node.lineno + k, part)
+
+    def is_text(node) -> bool:
+        return isinstance(node, ast.JoinedStr) or (
+            isinstance(node, ast.Constant) and isinstance(node.value, str))
+
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            first = node.body[0] if node.body else None
+            if isinstance(first, ast.Expr) and is_text(first.value):
+                add_node(first)
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+              and node.func.attr in ("ok", "check") and node.args and is_text(node.args[0])):
+            add_node(node.args[0])
+        elif (isinstance(node, ast.Tuple) and len(node.elts) == 2 and is_text(node.elts[0])
+              and isinstance(node.elts[1], (ast.Attribute, ast.Name))
+              and (getattr(node.elts[1], "attr", None) or getattr(node.elts[1], "id", ""))
+              .startswith("suite")):
+            add_node(node.elts[0])
+    return out
+
+
+def _prose_c(text: str, ext: str) -> dict:
+    """Комментарии `//` и `/* */` мимо строк (и шаблонных строк JS), плюс имена
+    `it/test/describe('…')`. Регулярное выражение JS узнаётся по тому, что
+    стоит перед `/` — иначе `/\\/\\//` читалось бы комментарием."""
+    out: dict = {}
+    n, i, line = len(text), 0, 1
+    rust, css = ext == ".rs", ext == ".css"
+    js = not rust and not css
+    prev = ""
+
+    def add(ln: int, seg: str) -> None:
+        out.setdefault(ln, []).append(seg)
+
+    while i < n:
+        c = text[i]
+        if c == "\n":
+            line += 1
+            i += 1
+            continue
+        two = text[i:i + 2]
+        if two == "//" and not css:
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            add(line, text[i:j])
+            i = j
+            continue
+        if two == "/*":
+            j = text.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            for k, part in enumerate(text[i:j].split("\n")):
+                add(line + k, part)
+            line += text[i:j].count("\n")
+            i = j
+            continue
+        if rust and c == "'":
+            m = re.match(r"'(?:\\.[^']*|[^\\'\n])'", text[i:i + 12])
+            i += len(m.group(0)) if m else 1
+            prev = "'"
+            continue
+        if c in "\"'`":
+            j = i + 1
+            while j < n and text[j] != c:
+                if text[j] == "\\":
+                    j += 1
+                elif text[j] == "\n" and c != "`":
+                    break
+                j += 1
+            line += text[i:j].count("\n")
+            i = j + 1 if j < n and text[j] == c else j      # оборванная строка: перевод строки — дальше
+            prev = c
+            continue
+        if js and c == "/" and (not prev or prev in "(,=:[!&|?{};+-*%<>~^"):
+            j, in_class = i + 1, False
+            while j < n and text[j] != "\n":
+                if text[j] == "\\":
+                    j += 1
+                elif text[j] == "[":
+                    in_class = True
+                elif text[j] == "]":
+                    in_class = False
+                elif text[j] == "/" and not in_class:
+                    break
+                j += 1
+            i = j + 1 if j < n and text[j] == "/" else j
+            prev = "/"
+            continue
+        if not c.isspace():
+            prev = c
+        i += 1
+    if js:
+        for ln, src in enumerate(text.splitlines(), 1):
+            for m in _JS_TEST.finditer(src):
+                add(ln, m.group(2))
+    return out
+
+
+def _prose_hash(text: str, ext: str) -> dict:
+    out: dict = {}
+    block = False
+    for ln, src in enumerate(text.splitlines(), 1):
+        if ext in (".ps1", ".psm1"):
+            if block:
+                out.setdefault(ln, []).append(src)
+                block = "#>" not in src
+                continue
+            if "<#" in src:
+                out.setdefault(ln, []).append(src)
+                block = "#>" not in src.split("<#", 1)[1]
+                continue
+        quote = None
+        for k, ch in enumerate(src):
+            if quote:
+                if ch == quote:
+                    quote = None
+            elif ch in "\"'":
+                quote = ch
+            elif ch == "#":
+                out.setdefault(ln, []).append(src[k:])
+                break
+    return out
+
+
+def prose_lines(path: str, text: str) -> dict | None:
+    """Номер строки → куски прозы в ней; None — тип файла не смотрим (данные)."""
+    ext = pathlib.Path(path).suffix.lower()
+    if ext == ".py":
+        return _prose_py(text)
+    if ext in _C_LIKE:
+        return _prose_c(text, ext)
+    if ext in _HASH:
+        return _prose_hash(text, ext)
+    if ext in (".html", ".htm"):
+        return _prose_c(re.sub(r"<!--|-->", lambda m: "/*" if m.group() == "<!--" else "*/",
+                               text), ".css")
+    return None
+
+
+def _added_lines(base: str, root: pathlib.Path) -> dict | None:
+    """Путь → номера добавленных строк с `base` (рабочее дерево, вместе с
+    неотслеживаемыми файлами); None — основания нет."""
+    if git_run("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}", cwd=root).returncode != 0:
+        return None
+    r = git_run("-c", "core.quotepath=false", "diff", base, "-U0", "--no-color", "--no-ext-diff",
+                "--diff-filter=AMR", "--", *COMMENT_DIRS, ":(exclude,glob)**/*.md", cwd=root)
+    added: dict = {}
+    path, ln = None, 0
+    for row in (r.stdout or "").splitlines():
+        if row.startswith("+++ "):
+            path = row[6:] if row.startswith("+++ b/") else None
+            continue
+        if row.startswith("@@"):
+            m = re.match(r"@@ -\S+ \+(\d+)", row)
+            ln = int(m.group(1)) if m else 0
+            continue
+        if path and row.startswith("+"):
+            added.setdefault(path, []).append(ln)
+            ln += 1
+    others = git_run("-c", "core.quotepath=false", "ls-files", "--others", "--exclude-standard",
+                     "--", *COMMENT_DIRS, cwd=root).stdout or ""
+    for p in others.splitlines():
+        if p and not p.lower().endswith(".md"):
+            added[p] = None                  # новый файл: все строки добавлены
+    return added
+
+
+def comment_findings(base: str, root: pathlib.Path | None = None) -> list | None:
+    """[(путь, строка, текст, что нашлось)] в добавленных строках дерева `root`
+    (по умолчанию своего); None — основания нет."""
+    root = root or ROOT
+    added = _added_lines(base, root)
+    if added is None:
+        return None
+    hits = []
+    for path, nums in sorted(added.items()):
+        try:
+            text = (root / path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        prose = prose_lines(path, text)
+        if prose is None:
+            continue
+        src = text.splitlines()
+        for ln in (nums if nums is not None else range(1, len(src) + 1)):
+            what = list(dict.fromkeys(w for seg in prose.get(ln, ()) for w in _rule_hits(seg)))
+            if what and ln <= len(src):
+                hits.append((path, ln, src[ln - 1].strip(), ", ".join(what)))
+    return hits
+
+
+def cmd_comments(argv: list) -> int:
+    """Комментарии добавленных строк с основания (по умолчанию origin/main): знаки,
+    имена, даты, коды этапов. Код 1 — есть находки, 2 — основания нет."""
+    base = argv[0] if argv else COMMENT_BASE
+    hits = comment_findings(base)
+    if hits is None:
+        print(f"Основания {base!r} нет.")
+        return 2
+    for path, ln, text, what in hits:
+        print(f"{path}:{ln}: {text}   [{what}]")
+    if hits:
+        print(f"\nНаходок: {len(hits)}. Комментарий — только «почему»: история — в сообщение "
+              f"коммита, решение о модуле — в его правило карты.")
+        return 1
+    print(f"Комментарии добавленных строк с {base} чистые.")
+    return 0
 
 
 # ---------- memory ----------
@@ -1151,17 +2717,65 @@ def cmd_bench(argv: list) -> int:
 
     ⭐ Зачем одной командой: 25.09 четыре выпуска за день, и перед каждым
     стенды гонялись руками по одному — забыть один из шести проще простого,
-    а забытый стенд зелен ровно так же, как не запущенный."""
+    а забытый стенд зелен ровно так же, как не запущенный.
+
+    `--skip a,b` — без этих стендов (`land` гоняет motion_check своими воротами);
+    всё — под замком тяжёлых прогонов, `--no-wait` — не ждать."""
+    nowait, argv = _pop_flag(argv, "--no-wait")
+    skip, argv = _pop_opt(argv, "--skip")
+    skip_set = {s.strip() for s in (skip or "").split(",") if s.strip()}
+    unknown = skip_set - {n for n, _ in BENCHES}
+    if unknown:
+        print(f"--skip: нет стендов {', '.join(sorted(unknown))}")
+        return 2
     only = argv[0] if argv else ""
-    todo = [(n, d) for n, d in BENCHES if only in n]
+    todo = [(n, d) for n, d in BENCHES if only in n and n not in skip_set]
     if not todo:
         print(f"Нет стенда по фильтру {only!r}. Есть: {', '.join(n for n, _ in BENCHES)}")
         return 2
+    python = system_python()
+    if not python or not _need_bundle():
+        return 2
+    return heavy_run(" ".join(["bench", *map(str, argv)]), not nowait,
+                     lambda: _bench_body(python, todo))
+
+
+def bundle_state(root: pathlib.Path | None = None) -> tuple[bool | None, str]:
+    """(True — бандл клиента свежий, None — старше исходников, False — его нет; пояснение).
+
+    Бандл (`bot/app/static/js/bundle.js`) в git не лежит: в свежем worktree его нет, и
+    стенды гоняли страницы без клиента — красное, которого в коде нет."""
+    root = root or ROOT
+    bundle = root / "bot" / "app" / "static" / "js" / "bundle.js"
+    if not bundle.is_file():
+        return False, f"нет {bundle} — собрать: cd {root / 'frontend'}; npm run build"
+    src = root / "frontend" / "src"
+    newest = max((f.stat().st_mtime for f in src.rglob("*") if f.is_file()), default=0)
+    if newest > bundle.stat().st_mtime:
+        return None, "бандл старше исходников frontend/src — стенд проверит старый клиент: npm run build"
+    return True, "бандл свежий"
+
+
+def _need_bundle() -> bool:
+    ok, why = bundle_state()
+    if ok is False:
+        print(f"Стенду нужен собранный клиент: {why}")
+        return False
+    if ok is None:
+        print(f"Внимание: {why}")
+    return True
+
+
+def system_python() -> str | None:
+    """Python для стендов: системный, не `.venv-desktop`."""
     python = shutil.which("python") or shutil.which("py")
     if not python:
         print("Системный Python не найден: стенды зовут Edge через websocket-client, "
               "которого в .venv-desktop нет намеренно.")
-        return 2
+    return python
+
+
+def _bench_body(python: str, todo: list) -> int:
     bad = 0
     for name, what in todo:
         t0 = time.time()
@@ -1183,11 +2797,80 @@ def cmd_bench(argv: list) -> int:
     return 1 if bad else 0
 
 
+# ---------- vitest, motion ----------
+
+FRONTEND = ROOT / "frontend"
+# Потоков у полного vitest: со всеми ядрами тяжёлые 3D-сцены `features/clinical`
+# не укладываются в 5 с, а четыре проходят и рядом с другой работой машины.
+VITEST_WORKERS = 4
+
+
+def cmd_vitest(argv: list) -> int:
+    """vitest клиента: `vitest run --maxWorkers=4` и аргументы как есть. Без
+    фильтра (весь набор) — под замком тяжёлых прогонов; с файлом или `-t` — лёгкий."""
+    nowait, argv = _pop_flag(argv, "--no-wait")
+    if not any(str(a).startswith("--maxWorkers") for a in argv):
+        argv = [f"--maxWorkers={VITEST_WORKERS}", *argv]
+    node = shutil.which("node")
+    entry = FRONTEND / "node_modules" / "vitest" / "vitest.mjs"
+    if not node or not entry.is_file():
+        print(f"Нет node или {entry} — `npm ci` в frontend (в worktree — junction node_modules).")
+        return 2
+    cmd = [node, entry, "run", *argv]
+    if any(not str(a).startswith("-") for a in argv):
+        return run(cmd, cwd=FRONTEND)
+    return heavy_run(" ".join(["vitest", *map(str, argv)]), not nowait,
+                     lambda: run(cmd, cwd=FRONTEND))
+
+
+def mc_knows_clock(root: pathlib.Path) -> bool:
+    """Знает ли motion_check этого дерева свой `--clock` (тогда обёртка не нужна)."""
+    try:
+        text = (root / "scripts" / "motion_check.py").read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return 'add_argument("--clock"' in text
+
+
+def mc_clock_path() -> pathlib.Path:
+    """Обёртка поддельного часа для motion_check — пока она живёт вне репозитория.
+    `DP_MC_CLOCK` перевешивает."""
+    if os.environ.get("DP_MC_CLOCK"):
+        return pathlib.Path(os.environ["DP_MC_CLOCK"])
+    return _main_parent() / "sandbox" / "fix-mc-stand" / "mc_clock.py"
+
+
+def cmd_motion(argv: list) -> int:
+    """motion_check с аргументами стенда (`--styles`, `--only`, `--pair`…) под
+    замком тяжёлых прогонов: стенд меряет время, и чужая нагрузка красит его зря.
+    `--clock ЧЧ:ММ` — под поддельным часом сегодня: ключом самого стенда, а у стенда
+    без него — обёрткой `mc_clock_path()`."""
+    nowait, argv = _pop_flag(argv, "--no-wait")
+    clock, argv = _pop_opt(argv, "--clock")
+    python = system_python()
+    if not python or not _need_bundle():
+        return 2
+    if clock and mc_knows_clock(ROOT):
+        cmd = [python, ROOT / "scripts" / "motion_check.py", "--clock", clock, *argv]
+    elif clock:
+        wrap = mc_clock_path()
+        if not wrap.is_file():
+            print(f"Нет обёртки часа {wrap} — задай DP_MC_CLOCK или гони без --clock.")
+            return 2
+        cmd = [python, wrap, ROOT, clock, *argv]
+    else:
+        cmd = [python, ROOT / "scripts" / "motion_check.py", *argv]
+    what = " ".join(["motion", *([f"--clock {clock}"] if clock else []), *map(str, argv)])
+    return heavy_run(what, not nowait, lambda: run(cmd))
+
+
 # ---------- точка входа ----------
 
 COMMANDS = {"test": cmd_test, "mutate": cmd_mutate, "up": cmd_up,
             "check": cmd_check, "memory": cmd_memory, "bench": cmd_bench,
-            "ci-mutate": cmd_ci_mutate}
+            "vitest": cmd_vitest, "motion": cmd_motion, "comments": cmd_comments,
+            "port": cmd_port, "wt": cmd_wt, "land": cmd_land,
+            "ci": cmd_ci, "heavy": cmd_heavy, "ci-mutate": cmd_ci_mutate}
 
 
 def main(argv: list) -> int:
