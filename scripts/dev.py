@@ -1494,6 +1494,21 @@ class _LandReport:
             lines += ["", tail]
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        import json
+        self.path.with_suffix(".json").write_text(
+            json.dumps({"head": self.head, "rows": self.rows}, ensure_ascii=False),
+            encoding="utf-8")
+
+    def carry(self, keep) -> None:
+        """Строки прошлого запуска, которые `keep(шаг)` оставляет: продолжение посадки
+        дописывает таблицу, а не начинает её заново."""
+        import json
+        try:
+            old = json.loads(self.path.with_suffix(".json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        self.head = old.get("head") or self.head
+        self.rows = [tuple(r) for r in old.get("rows", []) if keep(r[0])]
 
 
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
@@ -1638,12 +1653,15 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path) -
             python = shutil.which("python") or shutil.which("py")
             if not python:
                 return False, "системный Python не найден"
+            stand = wt / "scripts" / "motion_check.py"
+            if clock and mc_knows_clock(wt):
+                return sh([python, stand, "--clock", clock, *args])(log)
             if clock:
                 wrap = mc_clock_path()
                 if not wrap.is_file():
                     return None, f"нет обёртки часа {wrap}"
                 return sh([python, wrap, wt, clock, *args])(log)
-            return sh([python, wt / "scripts" / "motion_check.py", *args])(log)
+            return sh([python, stand, *args])(log)
         return gate
 
     def bench(log: pathlib.Path):
@@ -1760,9 +1778,12 @@ def _land_names() -> list[str]:
     return sorted(p.parent.name.removeprefix("land-") for p in box.glob("land-*/wt") if p.is_dir())
 
 
+LAND_PAUSED = 5        # код паузы `--stop-before`: не зелёное и не красное
+
+
 def land(branches: list, name: str, *, again: bool = False, resume: bool = False,
          skip: set | None = None, start: str | None = None, evening: str = LAND_EVENING,
-         wait: bool = True, gates: list | None = None) -> int:
+         wait: bool = True, gates: list | None = None, stop_before: str | None = None) -> int:
     skip = skip or set()
     t_start = time.strftime("%H:%M %d.%m")
     rows: list = []
@@ -1797,12 +1818,17 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
             rep.write("Стоп: карта экранов.")
             return 1
     head = _git_in(wt, "rev-parse", "HEAD").stdout.strip()
-    rep.head += f" · вершина {head[:8]}"
     gates = gates if gates is not None else _land_gates(wt, base, evening, home)
     keys = [k for k, _ in gates]
-    if start and start not in keys:
-        print(f"--from {start}: нет такого шага. Есть: {', '.join(keys)}")
-        return 2
+    for opt, key in (("--from", start), ("--stop-before", stop_before)):
+        if key and key not in keys:
+            print(f"{opt} {key}: нет такого шага. Есть: {', '.join(keys)}")
+            return 2
+    if resume:
+        rerun = set(keys[keys.index(start):]) if start else set(keys)
+        rep.carry(lambda step: step not in rerun)
+    else:
+        rep.head += f" · вершина {head[:8]}"
     logs = home / "logs" / time.strftime("%Y%m%d-%H%M%S")
     lock = take_heavy(f"land {name}", wait)
     if lock is None:
@@ -1812,6 +1838,14 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
         started = start is None
         for n, (key, fn) in enumerate(gates, 1):
             started = started or key == start
+            if key == stop_before and started:
+                tail = (f"Пауза перед «{key}» (--stop-before). Продолжить: "
+                        f"`.\\dev land --resume --name {name} --from {key}`.")
+                rep.write(tail)
+                print(f"\n{tail}\nОтчёт: {rep.path}")
+                return LAND_PAUSED
+            if not started and any(r[0] == key for r in rep.rows):
+                continue                                # итог прошлого запуска уже в таблице
             if not started or key in skip:
                 rep.add(key, "—", "пропущено (--from)" if not started else "пропущено (--skip)",
                         0, None)
@@ -1871,7 +1905,8 @@ def cmd_land(argv: list) -> int:
     """`land <ветка> [ветка…]` — свести в `land/<имя>` от main (дерево `sandbox\\land-<имя>\\wt`)
     и прогнать ворота. `--name N` (по умолчанию — хвост первой ветки), `--again` —
     пересвести существующую, `--resume [--from шаг]` — ворота на том, что уже сведено
-    (`--name`, если посадок несколько), `--skip a,b`, `--evening ЧЧ:ММ`, `--no-wait`."""
+    (`--name`, если посадок несколько), `--skip a,b`,
+    `--stop-before шаг` (пауза: код 5), `--evening ЧЧ:ММ`, `--no-wait`."""
     nowait, argv = _pop_flag(argv, "--no-wait")
     again, argv = _pop_flag(argv, "--again")
     resume, argv = _pop_flag(argv, "--resume")
@@ -1879,6 +1914,7 @@ def cmd_land(argv: list) -> int:
     skip, argv = _pop_opt(argv, "--skip")
     start, argv = _pop_opt(argv, "--from")
     evening, argv = _pop_opt(argv, "--evening")
+    stop_before, argv = _pop_opt(argv, "--stop-before")
     skip_set = {s.strip() for s in (skip or "").split(",") if s.strip()}
     bad = skip_set - set(LAND_STEPS)
     if bad:
@@ -1902,8 +1938,11 @@ def cmd_land(argv: list) -> int:
     if not re.fullmatch(r"[\w.-]+", name):
         print(f"Имя посадки {name!r} не годится — задай --name.")
         return 2
+    if stop_before and stop_before not in LAND_STEPS:
+        print(f"--stop-before: нет шага {stop_before}. Есть: {', '.join(LAND_STEPS)}")
+        return 2
     return land(argv, name, again=again, resume=resume, skip=skip_set, start=start,
-                evening=evening or LAND_EVENING, wait=not nowait)
+                evening=evening or LAND_EVENING, wait=not nowait, stop_before=stop_before)
 
 
 # ---------- ci ----------
@@ -2784,6 +2823,15 @@ def cmd_vitest(argv: list) -> int:
                      lambda: run(cmd, cwd=FRONTEND))
 
 
+def mc_knows_clock(root: pathlib.Path) -> bool:
+    """Знает ли motion_check этого дерева свой `--clock` (тогда обёртка не нужна)."""
+    try:
+        text = (root / "scripts" / "motion_check.py").read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return 'add_argument("--clock"' in text
+
+
 def mc_clock_path() -> pathlib.Path:
     """Обёртка поддельного часа для motion_check — пока она живёт вне репозитория.
     `DP_MC_CLOCK` перевешивает."""
@@ -2795,13 +2843,16 @@ def mc_clock_path() -> pathlib.Path:
 def cmd_motion(argv: list) -> int:
     """motion_check с аргументами стенда (`--styles`, `--only`, `--pair`…) под
     замком тяжёлых прогонов: стенд меряет время, и чужая нагрузка красит его зря.
-    `--clock ЧЧ:ММ` — под поддельным часом сегодня (`mc_clock_path()`)."""
+    `--clock ЧЧ:ММ` — под поддельным часом сегодня: ключом самого стенда, а у стенда
+    без него — обёрткой `mc_clock_path()`."""
     nowait, argv = _pop_flag(argv, "--no-wait")
     clock, argv = _pop_opt(argv, "--clock")
     python = system_python()
     if not python or not _need_bundle():
         return 2
-    if clock:
+    if clock and mc_knows_clock(ROOT):
+        cmd = [python, ROOT / "scripts" / "motion_check.py", "--clock", clock, *argv]
+    elif clock:
         wrap = mc_clock_path()
         if not wrap.is_file():
             print(f"Нет обёртки часа {wrap} — задай DP_MC_CLOCK или гони без --clock.")

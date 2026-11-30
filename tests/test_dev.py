@@ -1325,6 +1325,22 @@ def suite_land(res: Result) -> None:
         res.check("--skip g1 — g1 не идёт", (code, ran), (0, ["g2"]))
 
         ran.clear()
+        three = [gate("g1", True), gate("g2", True), gate("g3", True)]
+        code, out = land(["feat/a", "feat/b"], "ab", again=True, gates=three, stop_before="g2")
+        res.check("--stop-before g2 — пауза, код паузы, g2 не идёт", (code, ran),
+                  (dev.LAND_PAUSED, ["g1"]))
+        res.ok("…и сказано, как продолжить", "--resume --name ab --from g2" in out, out)
+        ran.clear()
+        code, out = land([], "ab", resume=True, start="g2", gates=three)
+        rep = (tmp / "sandbox" / "land-ab" / "report.md").read_text(encoding="utf-8")
+        res.check("продолжение с g2 — идут g2 и g3", (code, ran), (0, ["g2", "g3"]))
+        res.ok("таблица продолжения хранит строки прошлого запуска",
+               "| сведение feat/a | ок" in rep and "| g1 | ок" in rep and "| g3 | ок" in rep, rep)
+        res.ok("…и сводка — целиком", "- g1: ок" in out and "- g3: ок" in out, out)
+        res.ok("строка «пропущено (--from)» не затирает прошлый итог",
+               "| g1 | — |" not in rep, rep)
+
+        ran.clear()
         code, _ = land(["feat/a", "feat/c"], "ac", gates=[gate("g1", True)])
         rep = (tmp / "sandbox" / "land-ac" / "report.md").read_text(encoding="utf-8")
         res.check("конфликт — стоп до ворот", (code, ran), (1, []))
@@ -1356,6 +1372,10 @@ def suite_land(res: Result) -> None:
             res.check("неизвестный шаг в --skip — отказ", dev.cmd_land(["--skip", "nope", "feat/a"]), 2)
             res.check("уборка посадки — своим `wt rm`", dev.wt_rm("land-ab"), 0)
         res.ok("…ветка посадки осталась", bool(git("branch", "--list", "land/ab")))
+        write({"scripts/motion_check.py": "ap.add_argument('--only')\n"})
+        res.check("стенд без своего --clock — обёртка", dev.mc_knows_clock(repo), False)
+        write({"scripts/motion_check.py": 'ap.add_argument("--clock", default="")\n'})
+        res.check("стенд со своим --clock — ключом стенда", dev.mc_knows_clock(repo), True)
         steps = list(dev.LAND_STEPS)
         res.ok("сборка клиента — до стендов", steps.index("build") < steps.index("motion-day"))
         bundle = repo / "bot" / "app" / "static" / "js" / "bundle.js"
