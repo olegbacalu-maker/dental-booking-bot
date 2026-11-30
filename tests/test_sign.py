@@ -81,17 +81,46 @@ def _boxes(pdf: bytes) -> list[tuple[float, float]]:
             re.findall(rb"/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]", pdf)]
 
 
+def _signer(s: Server) -> Client:
+    """Клиент, который подписывает: ждёт ответа дольше худшего пути печати сервера
+    (потолок Edge, выход пускача, уборка). Иначе под нагрузкой сокет рвётся
+    раньше, чем сервер честно ответит удачей или отказом."""
+    from app.core import pdf
+    return Client(s.url, timeout=pdf.TIMEOUT_S + 30).login()
+
+
 def _left(s: Server) -> list[str]:
     """Что осталось в папке печати (`core/pdf._room`): после подписи — ничего."""
     room = s.dir / "tmp" / "pdf"
     return sorted(p.name for p in room.iterdir()) if room.exists() else []
 
 
+def _sheets(s: Server) -> list[str]:
+    """Сам лист в папке печати (`sheet.html`, `sheet.pdf`): к ответу его нет."""
+    room = s.dir / "tmp" / "pdf"
+    return sorted(str(p.relative_to(room)) for p in room.rglob("sheet.*")) if room.exists() else []
+
+
+def _settled(left, budget: float) -> list[str]:
+    """`left()`, когда опустеет, но не дольше `budget` секунд: профиль Edge под
+    нагрузкой отпускается десятки секунд и дольше после ответа, его добирает
+    `pdf._reap`; на свободной машине ответ сразу."""
+    end = time.monotonic() + budget
+    while (now := left()) and time.monotonic() < end:
+        time.sleep(0.25)
+    return now
+
+
+def _left_settled(s: Server) -> list[str]:
+    from app.core import pdf
+    return _settled(lambda: _left(s), pdf._REAP_S + 10)
+
+
 def suite_sign(res: Result) -> None:
     """Три бланка подписаны на экране: PDF A4 в категории бланка, «semnat»,
     `stale` от подписанного PDF, отпечаток в летописи, временное убрано."""
     with Server() as s:
-        c = Client(s.url).login()
+        c = _signer(s)
         pid = _patient(c, "069555101")
         forms = _forms(_card(c, pid))
         res.check("«Semnează» у четырёх бланков, у 043/e нет",
@@ -140,7 +169,8 @@ def suite_sign(res: Result) -> None:
                len(feed) == 1 and feed[0]["text"] ==
                f"Semnat pe ecran: Informare și acord (Legea 195) · pacientul · SHA-256 {sha}"
                and feed[0]["icon"] == "pen", str(feed))
-        res.check("временное печати убрано (папка данных)", _left(s), [])
+        res.check("лист печати снят до ответа (sheet.html, sheet.pdf)", _sheets(s), [])
+        res.check("временное печати убрано (папка данных), без перезапуска и sweep", _left_settled(s), [])
 
         # 2. Acord informat — пациент и врач; новая позиция ПОСЛЕ подписи → stale
         r = c.post_json(f"/api/patients/{pid}/forms/acord_plan/sign",
@@ -186,7 +216,8 @@ def suite_sign(res: Result) -> None:
         res.ok("летопись называет представителя", "· reprezentant Ana Mama · SHA-256 " in last["text"],
                last["text"])
         res.check("четыре подписанных документа — четыре файла", len(j["data"]["documents"]), 4)
-        res.check("и после четырёх подписей временного нет", _left(s), [])
+        res.check("и после четырёх подписей листа нет сразу", _sheets(s), [])
+        res.check("и после четырёх подписей временного нет", _left_settled(s), [])
 
 
 def suite_sign_start_sweep(res: Result) -> None:
@@ -294,6 +325,13 @@ _FAKE_PDF = b"%PDF-1.4\n" + b"x" * 40000 + b"\n%%EOF\n"
 _FAKE_EDGE = r'''
 import os, subprocess, sys, time
 PDF = b"%PDF-1.4\n" + b"x" * 40000 + b"\n%%EOF\n"
+if sys.argv[1] == "hold":
+    os.makedirs(sys.argv[2], exist_ok=True)
+    with open(os.path.join(sys.argv[2], "History"), "w", encoding="utf-8") as f:
+        f.write("Semn Test")
+        f.flush()
+        time.sleep(float(os.environ.get("FAKE_HOLD", "30")))
+    sys.exit(0)
 if sys.argv[1] == "write":
     out, mode = sys.argv[2], sys.argv[3]
     time.sleep(0.5)
@@ -315,6 +353,17 @@ elif mode == "linger":
     subprocess.Popen([sys.executable, "-c", "import time; time.sleep(12)"],
                      stdin=subprocess.DEVNULL, stdout=1, stderr=2,
                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+elif mode == "holds":
+    # лист готов, а фоновый процесс держит открытым файл профиля с именем
+    # пациента — как браузер Edge, который закрывается секундами после листа
+    prof = next(a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--user-data-dir="))
+    subprocess.Popen([sys.executable, __file__, "hold", prof],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    end = time.time() + 20
+    while not os.path.exists(os.path.join(prof, "History")) and time.time() < end:
+        time.sleep(0.05)
+    open(out, "wb").write(PDF)
 elif mode == "hang":
     time.sleep(8)                       # пускач завис и листа не пишет
 elif mode != "never":
@@ -340,8 +389,15 @@ def suite_sign_late_pdf(res: Result) -> None:
         edge.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{script}" "$@"\n', encoding="ascii")
         edge.chmod(0o755)
     room = tmp / "room"
-    keep = (pdf._room, pdf.TIMEOUT_S, os.environ.get("DENTART_EDGE"), os.environ.get("FAKE_EDGE"))
+    keep = (pdf._room, pdf.TIMEOUT_S, os.environ.get("DENTART_EDGE"), os.environ.get("FAKE_EDGE"), pdf._Job)
     pdf._room = lambda: room
+
+    class _NoJob:
+        """Задание не завелось: процессы Edge живут сами по себе."""
+        h = None
+
+        def close(self) -> None:
+            pass
     os.environ["DENTART_EDGE"] = str(edge)
 
     said: list[str] = []
@@ -392,16 +448,37 @@ def suite_sign_late_pdf(res: Result) -> None:
         got, took = run("linger", 6)
         res.ok("фоновый процесс держит трубы — лист отдан сразу, не по потолку",
                got == _FAKE_PDF and took < 4, f"{took:.1f} с, {repr(got)[:40]}")
+        # браузер Edge после готового листа держит профиль (в History — имя
+        # пациента) секунды, под нагрузкой десятки: папка жила до sweep.
+        # Держатель живёт 30 с сам — папка, снятая за 15 с, значит «погашен»
+        got, took = run("holds", 15)
+        left = _settled(pdf.leftovers, 15)
+        res.ok("фоновый процесс держит профиль — лист отдан, процесс погашен заданием, папка снята",
+               got == _FAKE_PDF and left == [], f"{took:.1f} с, осталось {left}, {repr(got)[:40]}")
+        # задание не завелось: ответ не ждёт держателя, а папку добирает фоновая
+        # уборка, как только он выйдет, — не sweep через десять минут
+        pdf._Job, os.environ["FAKE_HOLD"] = _NoJob, "8"
+        try:
+            got, took = run("holds", 15)
+            now = pdf.leftovers()
+            left = _settled(pdf.leftovers, 40)
+        finally:
+            pdf._Job = keep[4]
+            os.environ.pop("FAKE_HOLD", None)
+        res.ok("без задания: лист отдан, не дожидаясь держателя профиля",
+               got == _FAKE_PDF and now != [], f"{took:.1f} с, сразу после ответа {now}")
+        res.ok("без задания: папку сняла фоновая уборка, когда держатель вышел", left == [],
+               f"осталось {left}")
         got, took = run("hang", 2)
         res.check("пускач завис без листа — отказ", got, "pdf_err")
         res.ok("отказ к потолку, пускач снят, а не ждали его выхода", 1.5 < took < 5,
                f"{took:.1f} с")
         res.ok("зависший пускач — так и названо в журнале",
                len(said) == 1 and "пускач Edge не вышел" in said[0], repr(said))
-        res.check("временное печати убрано при любом исходе", pdf.leftovers(), [])
+        res.check("временное печати убрано при любом исходе", _settled(pdf.leftovers, 30), [])
     finally:
         pdf.log.removeHandler(catch)
-        pdf._room, pdf.TIMEOUT_S = keep[0], keep[1]
+        pdf._room, pdf.TIMEOUT_S, pdf._Job = keep[0], keep[1], keep[4]
         for key, old in (("DENTART_EDGE", keep[2]), ("FAKE_EDGE", keep[3])):
             if old is None:
                 os.environ.pop(key, None)
