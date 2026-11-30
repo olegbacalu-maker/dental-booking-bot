@@ -1176,8 +1176,9 @@ class Client:
     это и есть проверяемое поведение журнала. Небольшой запрос уходит одной
     записью (`_OneWrite`) — иначе ранний отказ сервера обрывался 10053."""
 
-    def __init__(self, base: str):
+    def __init__(self, base: str, timeout: float = 30):
         self.base = base
+        self.timeout = timeout
         self.jar = http.cookiejar.CookieJar()
 
         class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -1192,7 +1193,7 @@ class Client:
         req = urllib.request.Request(self.base + path, data=data,
                                      headers=headers or {})
         try:
-            with self.opener.open(req, timeout=30) as r:
+            with self.opener.open(req, timeout=self.timeout) as r:
                 data = r.read()
                 return Reply(r.status, r.headers.get("Location", ""),
                              data.decode("utf-8", "replace"), dict(r.headers), data)

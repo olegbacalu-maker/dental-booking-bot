@@ -18,7 +18,7 @@ import json
 import zipfile
 
 from harness import Client, Result, Server, clinic_today, new_patient
-from test_sign import SIG, _card, _j, _patient
+from test_sign import SIG, _card, _j, _left_settled, _patient, _signer
 
 
 def _mkt(c: Client, pid: int) -> dict:
@@ -94,10 +94,12 @@ def suite_mkt_sign(res: Result) -> None:
         if key == "acord_plan":
             body["sig_doctor"] = SIG
         r = c.post_json(f"/api/patients/{pid}/forms/{key}/sign", body)
+        if r.msg != "ok_sign":
+            raise AssertionError(f"подпись {key}: {r.status} {r.msg}")
         return {"code": r.msg, **(_j(r).get("data") or {})}
 
     with Server() as s:
-        c = Client(s.url).login()
+        c = _signer(s)
         pid = _patient(c, "069555203")
         d = sign(c, pid, mkt=True, photo=False)
         res.check("195 с DA — ok_sign, DA, сегодня, ecran",
@@ -134,3 +136,4 @@ def suite_mkt_sign(res: Result) -> None:
                         {"signer": "pacient", "sig_patient": "data:image/png;base64,AAAA",
                          "consents": {"mkt": True}})
         res.check("кривая подпись — отказ, отметки нет", (r.status, _mkt(c, p2)["ok"]), (422, None))
+        res.check("после семи подписей временного печати нет", _left_settled(s), [])
