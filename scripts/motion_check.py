@@ -15,7 +15,7 @@
 Новый сценарий за 10 минут:
   1. Имя — в SCENARIOS, метод `Run.<имя>` (дефис — подчёркиванием), строка в описании ниже.
   2. Свой засев — строка в OWN: фамилия, которой нет ни у кого (одно слово, «Probescu»), и семь
-     первых цифр телефона, которых нет ни у кого («0697757»). Ничего не сеет — имя в SEEDLESS.
+     первых цифр телефона, которых нет ни у кого («0697761»). Ничего не сеет — имя в SEEDLESS.
   3. В методе: `seed = self.own("<имя>")`; запись — `aid = seed.book(seed.workday())` (свой день,
      первый свободный старт) или `seed.book(self.day)` (сетка сегодня, не ближе двух часов от
      «сейчас»), фиша — `seed.patient()`; блок своей записи — `TILE.format(id=aid)`. Засев на один
@@ -460,6 +460,9 @@ OWN: dict[str, tuple[Own, ...]] = {
     "wa": (Own("Mesajescu", "0697754"),),
     "nextvisit-busy": (Own("Ocupatescu", "0697755"),),
     "wa-noaddr": (Own("Faradresescu", "0697756"),),
+    # свои записи руками через `own_appt` (LEAVE_OWN, CROSS_OWN в их блоке): своя фамилия и свой диапазон
+    "nextvisit-leave": (Own("Plecatescu", "0697757"),),
+    "nextvisit-cross": (Own("Crucescu", "0697758"),),
     "bell": (Own("Clopotelescu", "0697790"),),
     "wl": (Own("Elibereaza", "0697782"), Own("Doritorescu", "0697781"), Own("Fereastra", "0697783")),
 }
