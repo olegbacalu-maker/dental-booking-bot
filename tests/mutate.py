@@ -1123,7 +1123,9 @@ MUTATIONS = [
      ('        "locuri_eliberate": await db.waitlist_patient_rows(pid),\n', '')),
     # Путь стендов экрана переехал — правка там прошла бы посадку с `--no-stands`.
     ("стенды экрана: один список путей", "_build/scripts/dev.py",
-     ('"bot/app/static/", "bot/app/core/layout*")', '"bot/app/statik/", "bot/app/core/layout*")')),
+     ('"bot/app/static/", "bot/app/core/layout*", ', '"bot/app/statik/", "bot/app/core/layout*", ')),
+    ("стенды экрана: один список путей", "_build/scripts/dev.py",
+     ('"bot/app/core/theme.py",', '"bot/app/core/theme_old.py",')),
     # Список переименован — правило сверяло бы пустоту.
     ("стенды экрана: один список путей", "_build/scripts/dev.py", ("STAND_SEEN = (", "STAND_PATHS = (")),
     # Посадка сверяет правку со своей копией путей, а не со списком.

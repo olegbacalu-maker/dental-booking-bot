@@ -1436,7 +1436,8 @@ def suite_land_no_stands(res: Result) -> None:
               list(dev.LAND_STEPS[-len(dev.LAND_STANDS):]), list(dev.LAND_STANDS))
 
     screen = {"feat/front": "frontend/src/a.ts", "feat/shell": "shell/src/main.rs",
-              "feat/static": "bot/app/static/css/x.css", "feat/layout": "bot/app/core/layout.py"}
+              "feat/static": "bot/app/static/css/x.css", "feat/layout": "bot/app/core/layout.py",
+              "feat/theme": "bot/app/core/theme.py"}
     with _own_locks(), _git_repo(dev) as (tmp, repo, git, write, commit):
         base = commit({"bot/app/core/pdf.py": "1\n", **{f: "1\n" for f in screen.values()}})
         git("update-ref", "refs/remotes/origin/main", base)

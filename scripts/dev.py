@@ -2106,10 +2106,14 @@ CLIENT_TESTS = ("frontend/src/**/*.test.*", "frontend/src/test/**")
 # исходников, стенд сторожа; cargo их не собирает, в выпуск они не едут.
 SHELL_STANDS = ("shell/dev/**",)
 
-# Что видят стенды экрана: клиент, его статика, голова каркаса React (`layout.react_shell`) и
-# оболочка — окно, в котором клиника видит экраны, ближе стендов к нему проверки нет. Посадка
-# пропускает стенды (`--no-stands`) только у правки мимо этих путей. Шаблоны — pathspec git.
-STAND_SEEN = ("frontend/", "shell/", "bot/app/static/", "bot/app/core/layout*")
+# Что видят стенды экрана: клиент, его статика, голова каркаса React (`layout.react_shell`) с соседями,
+# которые доезжают до экрана (тема, шрифты и голова страницы, баннеры, значки, тексты, подписи), и
+# оболочка — окно, в котором клиника видит экраны, ближе стендов к нему проверки нет. Лишний прогон
+# стендов дешевле пропущенного прыжка экрана. Посадка пропускает стенды (`--no-stands`) только у правки
+# мимо этих путей. Шаблоны — pathspec git.
+STAND_SEEN = ("frontend/", "shell/", "bot/app/static/", "bot/app/core/layout*", "bot/app/core/theme.py",
+              "bot/app/core/pages.py", "bot/app/core/banners.py", "bot/app/core/icons.py",
+              "bot/app/core/messages.py", "bot/app/core/labels.py")
 
 
 def stand_files(ranges: list[str], cwd: pathlib.Path | None = None) -> tuple[list[str], str]:
