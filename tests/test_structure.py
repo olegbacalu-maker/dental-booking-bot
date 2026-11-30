@@ -30,6 +30,10 @@ _VITE_CONFIG = "frontend/vite.config.ts"
 _DEMO_IMAGE = "demo/Dockerfile"
 _IGNORES = (".gitignore", ".dockerignore")
 BUILD_FILES = (_VITE_CONFIG, _DEMO_IMAGE, *_IGNORES)
+# Посадка без стендов экрана (`.\dev land --no-stands`): что видят стенды, знает один список `STAND_SEEN`
+# в dev.py рядом с `SHIPPED`. Список включающий: путь, переставший совпадать с файлами репозитория, молча
+# пустил бы правку экрана мимо стендов. Путь от корня репозитория — мутация копирует его к файлам сборки.
+_DEV_SCRIPT = "scripts/dev.py"
 
 # Где ссылка между экранами обязана быть `AppLink` (B4): всё, что рисуется
 # внутри дерева роутера. `app/` (корень и таблица маршрутов), `hooks/`,
@@ -3785,3 +3789,24 @@ def suite(res: Result) -> None:
         if re.search(r"status\s*(<>|!=|NOT\s+IN)", q, re.I):
             bad.append("выборка желающих — «всё, кроме»")
     res.ok("кандидат на место — статус перечислением", not bad, "; ".join(bad))
+
+    # Пути `STAND_SEEN` есть в репозитории, и список читает код посадки: отказ `--no-stands` сверяет
+    # правку ветки с ним, а не со своей копией путей.
+    bad = []
+    dev_py = BUILD / _DEV_SCRIPT
+    tree = ast.parse(dev_py.read_text(encoding="utf-8")) if dev_py.is_file() else None
+    if tree is None:
+        bad.append(f"{_DEV_SCRIPT} не найден — якорь правила пропал")
+    else:
+        lists = [n.value for n in tree.body if isinstance(n, ast.Assign)
+                 and any(isinstance(t, ast.Name) and t.id == "STAND_SEEN" for t in n.targets)]
+        if (len(lists) != 1 or not isinstance(lists[0], ast.Tuple) or not lists[0].elts
+                or not all(isinstance(e, ast.Constant) and isinstance(e.value, str) for e in lists[0].elts)):
+            bad.append(f'{_DEV_SCRIPT}: нет одного STAND_SEEN = ("путь", …) — якорь правила пропал')
+        else:
+            bad += [f"STAND_SEEN: «{e.value}» не совпадает ни с одним путём репозитория — правка экрана "
+                    "прошла бы мимо стендов" for e in lists[0].elts if not any(ROOT.glob(e.value.rstrip("/")))]
+        if not any(isinstance(n, ast.Name) and n.id == "STAND_SEEN" and isinstance(n.ctx, ast.Load)
+                   for n in _walk(tree)):
+            bad.append("STAND_SEEN не читает никто — посадка сверяет правку не с ним")
+    res.ok("стенды экрана: один список путей, каждый есть в репозитории", not bad, "; ".join(bad))

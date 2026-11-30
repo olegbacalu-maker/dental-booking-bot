@@ -1394,6 +1394,111 @@ def suite_land(res: Result) -> None:
                         .read_text(encoding="utf-8")).group(1))
 
 
+def suite_land_no_stands(res: Result) -> None:
+    """`dev land --no-stands "<причина>"` — без стендов экрана, только у правки мимо них.
+
+    Посадка серверной починки шла больше часа, из них большую часть — стенды экрана,
+    которые такую правку не проверяют. Ключ их пропускает, но с причиной, строкой
+    отчёта «пропущено: <причина>», а не «ок», и только если ветки не трогают того,
+    что стенды видят (`dev.STAND_SEEN`). Без ключа у такой правки — подсказка.
+    """
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+    ran: list = []
+    why = "серверная правка печати"
+
+    def gate(key: str, ok=True):
+        def fn(log: pathlib.Path):
+            ran.append(key)
+            log.parent.mkdir(parents=True, exist_ok=True)
+            log.write_text(f"{key}: журнал\n", encoding="utf-8")
+            return ok, f"{key} итог"
+        return key, fn
+
+    gates = [gate("test"), *(gate(k) for k in dev.LAND_STANDS)]
+
+    def land(*args, **kw) -> tuple[int, str]:
+        ran.clear()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = dev.land(*args, **kw)
+        return code, out.getvalue()
+
+    def cmd(argv: list) -> tuple[int, str]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = dev.cmd_land(argv)
+        return code, out.getvalue()
+
+    res.ok("стенды экрана — шаги посадки", set(dev.LAND_STANDS) <= set(dev.LAND_STEPS),
+           f"{dev.LAND_STANDS} против {dev.LAND_STEPS}")
+    res.check("стенды — последние шаги посадки",
+              list(dev.LAND_STEPS[-len(dev.LAND_STANDS):]), list(dev.LAND_STANDS))
+
+    screen = {"feat/front": "frontend/src/a.ts", "feat/shell": "shell/src/main.rs",
+              "feat/static": "bot/app/static/css/x.css", "feat/layout": "bot/app/core/layout.py"}
+    with _own_locks(), _git_repo(dev) as (tmp, repo, git, write, commit):
+        base = commit({"bot/app/core/pdf.py": "1\n", **{f: "1\n" for f in screen.values()}})
+        git("update-ref", "refs/remotes/origin/main", base)
+        for br, rel in (("feat/srv", "bot/app/core/pdf.py"), *screen.items()):
+            git("checkout", "-q", "-b", br, "main")
+            commit({rel: "2\n"})
+        git("checkout", "-q", "main")
+
+        code, out = cmd(["feat/srv", "--no-stands"])
+        res.ok("--no-stands без причины — отказ словами", code == 2 and "причин" in out, out)
+        code, out = cmd(["--no-stands", "feat/srv"])
+        res.ok("ветка вместо причины — отказ", code == 2 and "это ветка" in out, out)
+        for bad in ("--no-stands=", "--no-stands=  "):
+            code, out = cmd(["feat/srv", bad])
+            res.ok(f"пустая причина ({bad!r}) — отказ", code == 2 and "причин" in out, out)
+        code, out = cmd(["feat/srv", "--no-stands", "--no-wait"])
+        res.ok("ключ вместо причины — отказ", code == 2 and "причин" in out, out)
+        res.ok("отказы — до посадки: ветки land/ нет", not git("branch", "--list", "land/*"))
+
+        for br, rel in screen.items():
+            code, out = land([br], "x", gates=gates, no_stands=why)
+            res.ok(f"правка {rel} с --no-stands — отказ, файл назван",
+                   code == 2 and rel in out and not ran, out)
+        code, out = land(["feat/srv", "feat/front"], "x", gates=gates, no_stands=why)
+        res.ok("две ветки, одна трогает экран — отказ", code == 2 and "frontend/src/a.ts" in out, out)
+        res.ok("отказ — до сведения: ветки land/x нет", not git("branch", "--list", "land/x"))
+
+        code, out = land(["feat/srv"], "srv", gates=gates, no_stands=why)
+        rep = (tmp / "sandbox" / "land-srv" / "report.md").read_text(encoding="utf-8")
+        res.check("серверная правка с --no-stands — зелёная, стенды не шли", (code, ran), (0, ["test"]))
+        for key in dev.LAND_STANDS:
+            res.ok(f"в отчёте: {key} — «пропущено: <причина>»", f"| {key} | — | пропущено: {why} |" in rep,
+                   rep)
+            res.ok(f"…{key} не «ок»", f"| {key} | ок |" not in rep, rep)
+        res.ok("итог говорит, что стенды пропущены", f"без стендов экрана (--no-stands: {why})" in out, out)
+        res.ok("подсказки при ключе нет", "можно пропустить" not in out, out)
+
+        code, out = land(["feat/srv"], "srv", again=True, gates=gates)
+        res.check("без ключа — полный набор", (code, ran), (0, ["test", *dev.LAND_STANDS]))
+        res.ok("…и подсказка про --no-stands в начале",
+               out.lstrip().startswith("Правка не трогает") and "--no-stands" in out, out)
+        code, out = land(["feat/front"], "front", gates=gates)
+        res.check("правка экрана без ключа — полный набор", (code, ran), (0, ["test", *dev.LAND_STANDS]))
+        res.ok("…и без подсказки", "--no-stands" not in out, out)
+
+        code, out = land([], "front", resume=True, gates=gates, no_stands=why)
+        res.ok("продолжение посадки экрана с --no-stands — отказ", code == 2 and not ran, out)
+        code, out = land(["feat/srv"], "srv", again=True, gates=gates, no_stands=why,
+                         stop_before="bench")
+        res.ok("пауза помнит ключ в команде продолжения",
+               code == dev.LAND_PAUSED and f'--from bench --no-stands "{why}"' in out, out)
+        code, out = land([], "srv", resume=True, start="bench", gates=gates, no_stands=why)
+        rep = (tmp / "sandbox" / "land-srv" / "report.md").read_text(encoding="utf-8")
+        res.ok("продолжение с ключом — bench «пропущено: <причина>»",
+               code == 0 and not ran and f"| bench | — | пропущено: {why} |" in rep, rep)
+
+        files, err = dev.stand_files(["main...feat/nope"])
+        res.ok("неизвестная ветка — ошибка git, не «экран не тронут»", bool(err) and not files, err)
+        code, out = land(["feat/nope"], "nope", gates=gates, no_stands=why)
+        res.ok("…и с --no-stands — отказ", code == 2 and "не сравнить" in out, out)
+
+
 def suite_retry_ci_heavy(res: Result) -> None:
     """Повтор упавших наборов честен, `dev ci` не перезапускает, `dev heavy` — под замком.
 
