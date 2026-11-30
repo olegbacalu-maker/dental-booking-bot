@@ -327,10 +327,12 @@ import os, subprocess, sys, time
 PDF = b"%PDF-1.4\n" + b"x" * 40000 + b"\n%%EOF\n"
 if sys.argv[1] == "hold":
     os.makedirs(sys.argv[2], exist_ok=True)
+    scratch = open(os.path.join(os.environ["TEMP"], "fake-edge-hold.tmp"), "w")
     with open(os.path.join(sys.argv[2], "History"), "w", encoding="utf-8") as f:
         f.write("Semn Test")
         f.flush()
         time.sleep(float(os.environ.get("FAKE_HOLD", "30")))
+    scratch.close()
     sys.exit(0)
 if sys.argv[1] == "write":
     out, mode = sys.argv[2], sys.argv[3]
@@ -455,6 +457,8 @@ def suite_sign_late_pdf(res: Result) -> None:
         left = _settled(pdf.leftovers, 15)
         res.ok("фоновый процесс держит профиль — лист отдан, процесс погашен заданием, папка снята",
                got == _FAKE_PDF and left == [], f"{took:.1f} с, осталось {left}, {repr(got)[:40]}")
+        stray = pathlib.Path(tempfile.gettempdir()) / "fake-edge-hold.tmp"
+        res.ok("временное Edge — в папке печати, а не в %TEMP% движка", not stray.exists(), str(stray))
         # задание не завелось: ответ не ждёт держателя, а папку добирает фоновая
         # уборка, как только он выйдет, — не sweep через десять минут
         pdf._Job, os.environ["FAKE_HOLD"] = _NoJob, "8"

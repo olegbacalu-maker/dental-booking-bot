@@ -267,6 +267,11 @@ def html_to_pdf(page: str) -> bytes:
                 f"--user-data-dir={work / 'profile'}",
                 f"--print-to-pdf={out}", src.as_uri()]
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | (_CREATE_SUSPENDED if job.h else 0)
+        # своё временное Edge (под нагрузкой — занятые файлы *.tmp) — тоже в
+        # папке печати, а не в %TEMP% движка: его снимает та же уборка
+        tmp = work / "tmp"
+        tmp.mkdir()
+        env = {**os.environ, "TEMP": str(tmp), "TMP": str(tmp)}
         t0 = time.monotonic()
         deadline = t0 + TIMEOUT_S
         # ⛔ Без труб: трубы stdout/stderr наследует фоновый Edge, и ожидание
@@ -275,7 +280,7 @@ def html_to_pdf(page: str) -> bytes:
         # подпись отвечала `pdf_err` по потолку.
         try:
             p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                 stderr=subprocess.DEVNULL, creationflags=flags)
+                                 stderr=subprocess.DEVNULL, creationflags=flags, env=env)
         except OSError as e:
             _say_failed(f"Edge не запустился: {e!r}", t0, out, None)
             raise PdfError("pdf_err") from None
