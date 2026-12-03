@@ -1,23 +1,33 @@
-"""Ответ пациента ссылкой из SMS (Premium волна 2а): коды ссылок, ответы, забор ответов программой.
+"""Ответ пациента ссылкой из SMS (Premium): коды ссылок, ответы, забор ответов программой. Два вида кода.
 
-Программа клиники Premium перед напоминанием «Cu o zi înainte» берёт у сервера коды (`/v1/link/new`) и кладёт в
-SMS строку `v.dentpilot.md/КОД`; пациент открывает страницу (plink_page.py) и нажимает «Vin» или «Nu pot veni»;
-программа забирает ответы (`/v1/link/inbox`) и кладёт их в окно визита; перенос, отмена, архив — `/v1/link/close`.
+`confirm` — подтверждение визита. Программа клиники перед напоминанием «Cu o zi înainte» берёт у сервера коды
+(`/v1/link/new`) и кладёт в SMS строку `v.dentpilot.md/КОД`; пациент открывает страницу (plink_page.py) и нажимает
+«Vin» или «Nu pot veni»; программа забирает ответы (`/v1/link/inbox`) и кладёт их в окно визита; перенос, отмена,
+архив — `/v1/link/close`.
 
-⛔ Через сервер идут только коды, ответы и время ответа, подпись и телефон КЛИНИКИ — ни телефона, ни имени
-пациента, ни времени визита (`until` — граница ответа, начало визита; сервер её не печатает). Код ↔ визит знает
-только программа. Состав колонок держит test_plink.suite_schema.
+`offer` — «освободилось место»: одна волна одного места (обычно три кода), `slot` — начало места, оно же граница
+ответа. Пациент отвечает «Vreau acest loc» (want) или «Nu» (no) и может их менять; после «Nu» — «Nu mai doresc
+oferte» (stop), последний ответ пациента. Кто получил место, решает программа по номеру нажатия `seq`; её итог —
+`/v1/link/result` (moved — перенесли этого, taken — место ушло), страница его печатает.
+
+Через сервер идут только коды, ответы и время ответа, подпись и телефон КЛИНИКИ, у `offer` — ещё начало
+свободного места (расписание клиники, без имён), — ни телефона, ни имени пациента, ни времени его визита (`until`
+у `confirm` — граница ответа, начало визита; сервер её не печатает). Код ↔ визит знает только программа. Состав
+колонок держит test_plink.suite_schema.
 
 ⛔ Открыть ссылку ≠ ответить: Google Messages и мессенджеры открывают её сами ради карточки превью. Ответ — только
 POST формы с подписью (`form_mark`), GET ничего не пишет (держит test_plink.suite_page разбором `ast`).
 
 Код выдаёт сервер (`secrets.choice`, алфавит без I O 0 1, 6 знаков: 32⁶ ≈ 1,07 млрд), уникален среди всех строк
-таблицы. Состояния: open → yes | no (сменить можно до `until`) → closed (программа закрыла: визит перенесён или
-отменён). Строка стирается через `config.LINK_KEEP_DAYS` после `until` (jobs.daily → `purge`).
+таблицы. Состояния `confirm`: open → yes | no (сменить можно до `until`) → closed (программа закрыла: визит
+перенесён или отменён). Состояния `offer`: open → want ↔ no → stop (пациент); moved | taken (итог программы,
+первый окончательный); closed (программа закрыла). `stop` окончателен: ни итог, ни закрытие его не меняют —
+иначе пациент, отказавшийся от предложений, прочёл бы «rămâneți pe listă» или «Oferta nu mai este valabilă».
+Строка стирается через `config.LINK_KEEP_DAYS` после `until` (jobs.daily → `purge`).
 
 Право — `features.sms_link` файла лицензии (tiers.link_until, Premium); сервер отвечает тем же правилом:
-`link_plan` без права, `link_off` при выключенном модуле SMS (sms.blocked). `kind` — шов волны 2б
-(«освободилось место»), сегодня только `confirm`.
+`link_plan` без права, `link_off` при выключенном модуле SMS (sms.blocked), у `offer` — ещё `link_stop` при
+стоп-кране поставщика «SMS despre locuri» (offerstop.py).
 """
 from __future__ import annotations
 
@@ -26,33 +36,43 @@ import secrets
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
-from . import config, db, license, sms, tiers
+from . import config, db, license, offerstop, sms, tiers
 
 UTC = timezone.utc
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 CODE_LEN = 6
 CODE_RE = re.compile(r"^[A-HJ-NP-Z2-9]{6}$")    # двойник в программе: bot/app/core/plink.py (test_plink.suite_wire_twin)
-CONFIRM = "confirm"
-KINDS = (CONFIRM,)
+CONFIRM, OFFER = "confirm", "offer"
+KINDS = (CONFIRM, OFFER)
 OPEN, YES, NO, CLOSED = "open", "yes", "no", "closed"
-STATES = (OPEN, YES, NO, CLOSED)
+WANT, STOP, MOVED, TAKEN = "want", "stop", "moved", "taken"
+STATES = (OPEN, YES, NO, WANT, STOP, MOVED, TAKEN, CLOSED)
 ANSWERS = (YES, NO)
+OFFER_ANSWERS = (WANT, NO, STOP)    # двойник в программе: bot/app/core/plink.py (test_plink.suite_wire_twin)
+OFFER_RESULTS = (MOVED, TAKEN)      # то же
+REPLIES = {CONFIRM: ANSWERS, OFFER: OFFER_ANSWERS}
+# после этих состояний пациент ответить не может; страница печатает итог
+SHUT = {CONFIRM: (CLOSED,), OFFER: (STOP, MOVED, TAKEN, CLOSED)}
+# что программа забирает в inbox: только ответы пациента — итоги и закрытие она ставит сама
+INBOX_STATES = (YES, NO, WANT, STOP)
 LANGS = ("ro", "ru")
 BATCH_MAX = 200          # кодов в одном /v1/link/new
 CLOSE_MAX = 200          # кодов в одном /v1/link/close
+RESULT_MAX = 200         # итогов в одном /v1/link/result
 INBOX_MAX = 500          # перемен в одном ответе /v1/link/inbox (дальше — `more`)
 UNTIL_MAX = timedelta(days=45)   # граница ответа не дальше: напоминание уходит накануне, не за месяцы
 LABEL_MAX = 60
 PHONE_MAX = 32
 _PHONE_RE = re.compile(r"^[0-9+()\- ]*$")
 CLINIC_COLUMNS = ("clinic_id", "label", "phone", "seq", "updated_at")
-LINK_COLUMNS = ("code", "clinic_id", "kind", "lang", "state", "seq", "until", "created_at", "answered_at")
+LINK_COLUMNS = ("code", "clinic_id", "kind", "lang", "state", "seq", "until", "created_at", "answered_at", "slot_at")
 
 CODES = {
     "link_plan": (423, "Răspunsul pacientului prin link face parte din DentPilot Premium."),
     "link_off": (423, "Modulul SMS este oprit — linkurile de răspuns nu se emit."),
     "link_limit": (429, "Prea multe linkuri de răspuns azi — încercăm din nou mai târziu."),
     "link_bad": (400, "Cererea de linkuri nu este completă — actualizați programul."),
+    "link_stop": (423, "SMS-urile despre locuri sunt oprite temporar de DentPilot."),
     "bad_json": (400, "Cererea nu a putut fi citită — actualizați programul."),
 }
 
@@ -82,13 +102,16 @@ def right(con: sqlite3.Connection, clinic_id: str, now: datetime) -> datetime | 
     return tiers.link_until(sub, valid + timedelta(days=sub["grace_days"] or 0), now)
 
 
-def refused(con: sqlite3.Connection, clinic_id: str, now: datetime) -> str:
+def refused(con: sqlite3.Connection, clinic_id: str, now: datetime, kind: str = CONFIRM) -> str:
     """Почему новых кодов нет ('' — можно): без права — link_plan; модуль SMS выключен (тумблер, отзыв, токена
-    sms.md нет, пакет не предложен) — link_off: SMS со ссылкой всё равно не ушла бы."""
+    sms.md нет, пакет не предложен) — link_off: SMS со ссылкой всё равно не ушла бы; код о месте при стоп-кране
+    «SMS despre locuri» — link_stop (подтверждения визитов кран не трогает)."""
     if right(con, clinic_id, now) is None:
         return "link_plan"
     if sms.blocked(con, clinic_id, sms.account(con, clinic_id), now) in sms.CLOSED:
         return "link_off"
+    if kind == OFFER and not offerstop.works(con, clinic_id)[offerstop.SMS]:
+        return "link_stop"
     return ""
 
 
@@ -99,22 +122,37 @@ def _label(raw) -> str:
     return " ".join(raw.split())[:LABEL_MAX] if isinstance(raw, str) else ""
 
 
-def clean_new(body: dict, now: datetime) -> dict | None:
-    """Поля `/v1/link/new` → {kind, until, langs, label, phone} или None (link_bad). `until` — UTC с «Z», в
-    будущем и не дальше UNTIL_MAX; языки — только ro/ru, от 1 до BATCH_MAX; подпись — 1..LABEL_MAX знаков;
-    телефон клиники — цифры, пробел, «+», скобки, дефис."""
+def _ts(raw) -> datetime | None:
+    return db.parse_ts(raw) if isinstance(raw, str) else None
+
+
+def kind_of(body: dict) -> str:
+    """Вид кода из запроса: нет поля — `confirm`; чужое слово — как есть, clean_new ответит link_bad."""
     kind = body.get("kind", CONFIRM)
-    until = db.parse_ts(body.get("until")) if isinstance(body.get("until"), str) else None
+    return kind if isinstance(kind, str) else ""
+
+
+def clean_new(body: dict, now: datetime) -> dict | None:
+    """Поля `/v1/link/new` → {kind, until, slot, langs, label, phone} или None (link_bad). `until` — UTC с «Z», в
+    будущем и не дальше UNTIL_MAX; у `offer` ещё `slot` — начало места, не раньше `until` и не дальше UNTIL_MAX
+    (у `confirm` поле не читается); языки — только ro/ru, от 1 до BATCH_MAX; подпись — 1..LABEL_MAX знаков;
+    телефон клиники — цифры, пробел, «+», скобки, дефис. Прочие поля запроса не читаются и не хранятся."""
+    kind = kind_of(body)
+    until = _ts(body.get("until"))
+    slot = _ts(body.get("slot")) if kind == OFFER else None
     langs = body.get("langs")
     label = _label(body.get("label"))
     phone = body.get("phone", "")
     if kind not in KINDS or until is None or not now < until <= now + UNTIL_MAX:
         return None
+    if kind == OFFER and (slot is None or not until <= slot <= now + UNTIL_MAX):
+        return None
     if not isinstance(langs, list) or not 1 <= len(langs) <= BATCH_MAX or any(x not in LANGS for x in langs):
         return None
     if not label or not isinstance(phone, str) or len(phone.strip()) > PHONE_MAX or not _PHONE_RE.match(phone):
         return None
-    return {"kind": kind, "until": until, "langs": langs, "label": label, "phone": " ".join(phone.split())}
+    return {"kind": kind, "until": until, "slot": slot, "langs": langs, "label": label,
+            "phone": " ".join(phone.split())}
 
 
 def _fresh(con: sqlite3.Connection) -> str:
@@ -139,8 +177,9 @@ def issue(con: sqlite3.Connection, clinic_id: str, f: dict, now: datetime) -> tu
     codes = []
     for lang in f["langs"]:
         code = _fresh(con)
-        con.execute("INSERT INTO links(code, clinic_id, kind, lang, until, created_at) VALUES(?,?,?,?,?,?)",
-                    (code, clinic_id, f["kind"], lang, f["until"].strftime(db.TS), at))
+        con.execute("INSERT INTO links(code, clinic_id, kind, lang, until, created_at, slot_at) VALUES(?,?,?,?,?,?,?)",
+                    (code, clinic_id, f["kind"], lang, f["until"].strftime(db.TS), at,
+                     f["slot"].strftime(db.TS) if f["slot"] is not None else None))
         codes.append(code)
     return "", codes
 
@@ -149,12 +188,15 @@ def issue(con: sqlite3.Connection, clinic_id: str, f: dict, now: datetime) -> tu
 
 
 def inbox(con: sqlite3.Connection, clinic_id: str, after: int) -> dict:
-    """Перемены клиники после `after`: последний ответ каждого кода (yes / no) с номером перемены и временем.
+    """Перемены клиники после `after`: последний ответ пациента каждого кода (yes / no у `confirm`, want / no /
+    stop у `offer`) с номером перемены и временем; итоги и закрытие программа ставит сама — их здесь нет.
     `seq` — до какого номера программа может считать себя дочитавшей; `more` — есть ещё (взять с `after=seq`).
-    Повторная доставка безвредна: ответ кода — состояние, не событие."""
-    rows = con.execute("SELECT code, seq, state, answered_at FROM links WHERE clinic_id=? AND seq>? "
-                       "AND state IN (?, ?) ORDER BY seq LIMIT ?",
-                       (clinic_id, max(0, after), YES, NO, INBOX_MAX + 1)).fetchall()
+    Повторная доставка безвредна: ответ кода — состояние, не событие. `offer` — стоп-кран поставщика у этой
+    клиники: программа переносит сама только при `auto: true`."""
+    marks = ",".join("?" * len(INBOX_STATES))
+    rows = con.execute(f"SELECT code, seq, state, answered_at FROM links WHERE clinic_id=? AND seq>? "
+                       f"AND state IN ({marks}) ORDER BY seq LIMIT ?",
+                       (clinic_id, max(0, after), *INBOX_STATES, INBOX_MAX + 1)).fetchall()
     more = len(rows) > INBOX_MAX
     rows = rows[:INBOX_MAX]
     if more:
@@ -163,7 +205,8 @@ def inbox(con: sqlite3.Connection, clinic_id: str, after: int) -> dict:
         lc = con.execute("SELECT seq FROM link_clinics WHERE clinic_id=?", (clinic_id,)).fetchone()
         top = max(after, lc["seq"] if lc is not None else 0)
     return {"ok": True, "seq": top, "more": more,
-            "items": [{"code": r["code"], "seq": r["seq"], "state": r["state"], "at": r["answered_at"]} for r in rows]}
+            "items": [{"code": r["code"], "seq": r["seq"], "state": r["state"], "at": r["answered_at"]} for r in rows],
+            "offer": offerstop.works(con, clinic_id)}
 
 
 def clean_codes(raw) -> list[str] | None:
@@ -174,13 +217,41 @@ def clean_codes(raw) -> list[str] | None:
 
 
 def close(con: sqlite3.Connection, clinic_id: str, codes: list[str]) -> int:
-    """Программа закрыла коды (перенос, отмена, «Fără SMS», стирание пациента): страница скажет «изменено».
-    Только свои коды; уже закрытые не считаются."""
+    """Программа закрыла коды (перенос, отмена, «Fără SMS», стирание пациента; у места — запись изменилась, право
+    кончилось, место закрыто стойкой): страница скажет «изменено» / «Oferta nu mai este valabilă». Только свои
+    коды; уже закрытые и `stop` не считаются."""
     if not codes:
         return 0
     marks = ",".join("?" * len(codes))
-    return con.execute(f"UPDATE links SET state=? WHERE clinic_id=? AND state<>? AND code IN ({marks})",
-                       (CLOSED, clinic_id, CLOSED, *codes)).rowcount
+    return con.execute(f"UPDATE links SET state=? WHERE clinic_id=? AND state NOT IN (?, ?) AND code IN ({marks})",
+                       (CLOSED, clinic_id, CLOSED, STOP, *codes)).rowcount
+
+
+def clean_results(raw) -> list[tuple[str, str]] | None:
+    """Тело `/v1/link/result` → [(код, moved | taken)] по порядку или None (link_bad)."""
+    if not isinstance(raw, list) or len(raw) > RESULT_MAX:
+        return None
+    out = []
+    for item in raw:
+        if not isinstance(item, dict):
+            return None
+        code, state = norm(item.get("code")), item.get("state")
+        if not CODE_RE.match(code) or state not in OFFER_RESULTS:
+            return None
+        out.append((code, state))
+    return out
+
+
+def result(con: sqlite3.Connection, clinic_id: str, items: list[tuple[str, str]]) -> int:
+    """Итог программы по кодам места (в транзакции immediate вызывающего). Ставится своему коду `offer` в open /
+    want / no; чужой, другого вида, уже с итогом, закрытый, в `stop` или стёртый — молча мимо. Первый итог
+    окончательный (в том числе внутри одного запроса); перемены `seq` нет — это не ответ пациента. → сколько
+    поставлено."""
+    done = 0
+    for code, state in items:
+        done += con.execute("UPDATE links SET state=? WHERE clinic_id=? AND kind=? AND code=? AND state IN (?, ?, ?)",
+                            (state, clinic_id, OFFER, code, OPEN, WANT, NO)).rowcount
+    return done
 
 
 # ---------- страница пациента ----------
@@ -201,13 +272,21 @@ def alive(row: sqlite3.Row | None, now: datetime) -> bool:
     return until is not None and now < until
 
 
+def accepts(row: sqlite3.Row, what: str) -> bool:
+    """Примет ли код этот ответ: слово своего вида, код не в итоге; `stop` — только после «Nu» (страница
+    показывает его там); тот же ответ ещё раз — не перемена."""
+    kind, state = row["kind"], row["state"]
+    if what not in REPLIES.get(kind, ()) or state in SHUT.get(kind, (CLOSED,)) or state == what:
+        return False
+    return not (what == STOP and state != NO)
+
+
 def respond(con: sqlite3.Connection, code: str, what: str, now: datetime) -> tuple[sqlite3.Row | None, bool]:
     """Ответ пациента (в транзакции immediate вызывающего): (строка после ответа, сменился ли ответ). Тот же
-    ответ ещё раз — тихий успех без новой перемены; закрытый или прошедший код ответа не принимает."""
+    ответ ещё раз — тихий успех без новой перемены; закрытый, с итогом, прошедший код и чужое слово (`want` коду
+    подтверждения, `yes` коду места) ответа не принимают."""
     row = lookup(con, code)
-    if what not in ANSWERS or not alive(row, now) or row["state"] == CLOSED:
-        return row, False
-    if row["state"] == what:
+    if not alive(row, now) or not accepts(row, what):
         return row, False
     con.execute("INSERT INTO link_clinics(clinic_id, label, phone, updated_at) VALUES(?, ?, '', ?) "
                 "ON CONFLICT(clinic_id) DO NOTHING", (row["clinic_id"], row["label"], now.strftime(db.TS)))

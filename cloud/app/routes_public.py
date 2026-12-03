@@ -135,8 +135,10 @@ def link_page(request: Request, code: str, l: str = "") -> Response:  # noqa: E7
 
 @router.post(plink_page.PATH + "/{code}", response_class=HTMLResponse)
 def link_answer(request: Request, code: str, a: str = Form(""), t: str = Form(""), l: str = Form("")) -> Response:  # noqa: E741
-    """Нажатие «Vin» / «Nu pot veni» (и смена ответа строкой ниже). Чужой Origin — 403 без записи; подпись формы
-    не та (слепой POST, страница старше суток) — 403 и та же страница с новой подписью, ответ не записан."""
+    """Нажатие кнопки страницы: «Vin» / «Nu pot veni» у подтверждения, «Vreau» / «Nu» / «Nu mai doresc oferte» у
+    кода места (и смена ответа строкой ниже). Какое слово какой код принимает — `plink.accepts`. Чужой Origin — 403
+    без записи; подпись формы не та (слепой POST, страница старше суток) — 403 и та же страница с новой подписью,
+    ответ не записан."""
     if not auth.same_origin_post(request):
         return Response(status_code=403)
     if plink_page.post_limited(web.ip(request)):

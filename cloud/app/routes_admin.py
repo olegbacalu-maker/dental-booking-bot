@@ -10,8 +10,8 @@ from datetime import date, datetime, timedelta, timezone
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import (account, archive, auth, cabinet, config, contracts, db, fleet, jobs, license, payments, revoke, sms, sms_paper,
-               sms_rule, smsmd, smsreport, terms, trial, views, web)
+from . import (account, archive, auth, cabinet, config, contracts, db, fleet, jobs, license, offerstop, payments, revoke, sms,
+               sms_paper, sms_rule, smsmd, smsreport, terms, trial, views, web)
 
 log = logging.getLogger("cloud")
 router = APIRouter()
@@ -341,6 +341,24 @@ def sms_sync(request: Request) -> Response:
     return RedirectResponse("/admin/sms?msg=sms_synced", status_code=303)
 
 
+_OFFER_ACTION = re.compile(r"^offer_(sms|auto)_(on|off)$")
+
+
+@router.post("/admin/sms/offer")
+def sms_offer_stop(request: Request, action: str = Form("")) -> Response:
+    """Стоп-кран Premium для всех клиник (две строки: SMS о местах, Mutare automată) — строка в журнале."""
+    if (deny := web.guard(request)) is not None:
+        return deny
+    if not auth.same_origin_post(request):
+        return Response(status_code=403)
+    m = _OFFER_ACTION.match(action)
+    if m is None:
+        return RedirectResponse("/admin/sms?msg=sms_action", status_code=303)
+    with db.connect(immediate=True) as con:
+        offerstop.set_common(con, m.group(1), m.group(2) == "on", auth.current_user(request))
+    return RedirectResponse("/admin/sms?msg=sms_saved", status_code=303)
+
+
 @router.post("/admin/sms/test")
 def sms_test(request: Request, to: str = Form("")) -> Response:
     """Тестовая SMS себе от общего имени, мимо пакетов клиник. Номер — только в
@@ -370,7 +388,7 @@ def sms_test(request: Request, to: str = Form("")) -> Response:
 def clinic_sms_action(request: Request, cid: str, action: str = Form(""), value: str = Form(""),
                       reason: str = Form(""), note: str = Form(""), name: str = Form(""),
                       custom_ro: str = Form(""), custom_ru: str = Form(""), custom_on: str = Form("")) -> Response:
-    """Кнопки карточки › SMS: вкл/выкл, пилот, потолок, начисление с причиной, имя
+    """Кнопки карточки › SMS: вкл/выкл, пилот, стоп-кран Premium этой клиники, потолок, начисление с причиной, имя
     (заявка; заявление получено → подано → отказ). Каждое — строка в журнале."""
     if (deny := web.guard(request)) is not None:
         return deny
@@ -404,6 +422,9 @@ def clinic_sms_action(request: Request, cid: str, action: str = Form(""), value:
             code = sms.request_sender(con, cid, name, who) or code
         elif action == "custom":
             code = sms.set_custom(con, cid, custom_ro, custom_ru, custom_on == "1", who) or code
+        elif (m := _OFFER_ACTION.match(action)) is not None:
+            sms.ensure(con, cid)
+            offerstop.set_own(con, cid, m.group(1), m.group(2) == "on", who)
         else:
             code = "sms_action"
     return RedirectResponse(f"{back}?msg={code}", status_code=303)

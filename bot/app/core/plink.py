@@ -36,6 +36,9 @@ MAX_BODY = 64 * 1024
 PATH = "/v1/link/"
 NEW_MAX = 200                   # кодов за один запрос (и закрытий)
 CONFIRM = "confirm"
+OFFER = "offer"
+OFFER_ANSWERS = ("want", "no", "stop")
+OFFER_RESULTS = ("moved", "taken")
 STATES = ("yes", "no", "closed")  # что сервер сообщает о коде подтверждения в волне 2а
 
 # Двойник правила облака (`cloud/app/plink.py::CODE_RE`): 32 знака без I O 0 1, длина 6.

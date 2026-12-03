@@ -38,7 +38,7 @@ import re
 import sqlite3
 from datetime import date, datetime, time, timedelta, timezone
 
-from . import cabinet, config, db, license, mail, revoke, sms_rule, smsmd, tiers
+from . import cabinet, config, db, license, mail, offerstop, revoke, sms_rule, smsmd, tiers
 
 log = logging.getLogger("cloud.sms")
 UTC = timezone.utc
@@ -125,7 +125,11 @@ FIND_BACK = timedelta(minutes=2)    # поиск у sms.md — с запасом
 # reamintirea controlului periodic из списка «Rechemări»: кнопка в программе,
 # одна SMS на цикл услуги (ключ `recall:<pid>:<sid>:<cycle>`); сервер
 # различает его только здесь — правило ключа, остатка и потолка общее.
-KINDS = ("day_before", "same_day", "booked", "changed", "recall", "test")
+# `offer` — SMS «освободилось место» со ссылкой (Premium, ключ `offer:<место>:<запись>`): его одного
+# останавливает стоп-кран поставщика «SMS despre locuri» (offerstop.py, отказ sms_stop); SMS «mutată»
+# перенесённому пациенту — вид `changed`, кран его не трогает.
+KINDS = ("day_before", "same_day", "booked", "changed", "recall", "offer", "test")
+OFFER = "offer"
 IDEM_RE = re.compile(r"^[A-Za-z0-9:._+\-]{1,120}$")
 MAX_SEGMENTS = 3
 IDS_MAX = 200
@@ -171,6 +175,7 @@ CODES = {
     "sms_phone": (400, "Numărul nu este un mobil din Moldova."),
     "sms_text": (400, "Textul este gol sau mai lung de 3 SMS."),
     "sms_kind": (400, "Tip de mesaj necunoscut."),
+    "sms_stop": (423, "SMS-urile despre locuri sunt oprite temporar de DentPilot."),
     "sms_idem": (400, "Cheia mesajului lipsește sau nu este validă."),
     "sms_retry": (503, "Operatorul SMS nu a răspuns — încercăm din nou."),
     "sms_refused": (502, "Operatorul SMS a refuzat mesajul."),
@@ -560,6 +565,8 @@ def submit(clinic_id: str, to_raw, text, kind, idem, now: datetime | None = None
             why = blocked(con, clinic_id, acc, now)
             if why:
                 return answer(why)
+            if kind == OFFER and not offerstop.works(con, clinic_id)[offerstop.SMS]:
+                return answer("sms_stop")
             if quiet(now):
                 return answer("sms_quiet")
             have = balance(con, clinic_id)

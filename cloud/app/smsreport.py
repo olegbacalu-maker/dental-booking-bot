@@ -13,7 +13,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
 
-from . import config, db, license, sms, smsmd, xlsx
+from . import config, db, license, offerstop, sms, smsmd, xlsx
 
 UTC = timezone.utc
 PERIODS = ("today", "week", "month", "custom")
@@ -142,7 +142,7 @@ def report(con: sqlite3.Connection, kind: str = "month", frm: date | None = None
             "smsmd_balance": balance, "smsmd_error": error,
             "queue": queue, "idle": idle, "failures": _failures(con, start, end),
             "configured": smsmd.enabled(), "offered_all": config.SMS_OFFERED,
-            "packs": sms.packs(), "name_price": config.SMS_NAME_PRICE,
+            "packs": sms.packs(), "name_price": config.SMS_NAME_PRICE, "offer_stop": offerstop.common(con),
             "counts": {"clinics": len(items), "queue": len(queue), "enabled": sum(i["enabled"] for i in items)}}
 
 
@@ -175,7 +175,9 @@ def clinic_detail(con: sqlite3.Connection, cid: str, now: datetime | None = None
     return {**item, "month": first.isoformat()[:7], "by_day": sorted(days.values(), key=lambda x: x["day"]),
             "ledger": ledger, "suggest": sms.suggest(a["name"]),
             # личный текст клиники (S6) — форма карточки
-            "custom_ro": a["custom_ro"], "custom_ru": a["custom_ru"], "custom_on": bool(a["custom_on"])}
+            "custom_ro": a["custom_ro"], "custom_ru": a["custom_ru"], "custom_on": bool(a["custom_on"]),
+            # стоп-кран Premium: свой и общий — карточка показывает, откуда остановка
+            "offer_own": offerstop.own(con, cid), "offer_common": offerstop.common(con)}
 
 
 EXPORT_HEADER = ["Clinica", "IDNO", "Nume expeditor", "SMS trimise", "Livrate", "Nelivrate", "Refuzate",

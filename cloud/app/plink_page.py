@@ -1,15 +1,19 @@
-"""Страница пациента `v.dentpilot.md/КОД` (Premium волна 2а): «Vin» / «Nu pot veni» по ссылке из SMS.
+"""Страница пациента `v.dentpilot.md/КОД` (Premium): ответ по ссылке из SMS, два вида кода.
 
-Кадры и слова — `design\\premium-w2\\patient\\` (сессия w2-look, Олег 27.11 «Да, A и умолчания»): семь состояний,
-RO и RU, без JavaScript и без cookie; галочка «Vin» рисуется чистым CSS и стоит готовой при «уменьшить движение».
-Политика страницы — `default-src 'none'`: внешних шрифтов, картинок и скриптов нет, значки — встроенный SVG.
+`confirm` — «Vin» / «Nu pot veni»: кадры и слова — `design\\premium-w2\\patient\\`; галочка «Vin» рисуется чистым
+CSS и стоит готовой при «уменьшить движение». `offer` — «освободилось место»: вопрос с днём недели, датой и часом
+места по Кишинёву, «Vreau acest loc» / «Nu, rămân la programarea mea», после «Nu» — «Nu mai doresc oferte» одним
+нажатием; итог программы (mutată / ocupat) и закрытие — без кнопок, с телефоном клиники. Кадры —
+`design\\premium-w2b\\patient\\`, слова — `review\\w2b-texts-2026-12-03.md` § 3. RO и RU, без JavaScript и без
+cookie. Политика страницы — `default-src 'none'`: внешних шрифтов, картинок и скриптов нет, значки — встроенный SVG.
 
 ⛔ GET ничего не пишет: превью Google Messages и мессенджеров открывает ссылку раньше человека. Ответ — POST формы с
 подписью `t` (код + сутки, auth.form_mark), которую отдаёт только GET, и `auth.same_origin_post`.
 
-⛔ Мета-теги (`<title>`, описание, og:*) одни на ВСЕ состояния живого кода и без названия клиники, времени, имени:
-карточка превью видна в переписке, и разные теги выдали бы, ответил ли человек. Код, которого нет, стёрт или чей
-визит прошёл, — одна безликая страница 404 без og:* («нет такого» и «был, да сплыл» не различаются).
+Мета-теги (`<title>`, описание, og:*) одни на ВСЕ состояния живого кода своего вида и без названия клиники,
+времени, имени: карточка превью видна в переписке, и разные теги выдали бы, ответил ли человек. Вид кода теги
+различают (у места свои слова), картинка одна. Код, которого нет, стёрт или чья граница прошла, — одна безликая
+страница 404 без og:* для обоих видов («нет такого» и «был, да сплыл» не различаются; страница не знает вида).
 
 Перебор кодов (в памяти процесса, как trial.limited): с адреса (IPv6 — сеть /64) не больше MISS_PER_HOUR промахов
 в час — дальше промахи получают 429 (та же безликая страница), а живой код с того же адреса отвечает как обычно.
@@ -140,6 +144,9 @@ SVG = {
     "info": "<circle cx='12' cy='12' r='9'/><path d='M12 11v5.5'/><path d='M12 7.8h.01'/>",
     "clinic": ("<path d='M4 20.5V9l8-5 8 5v11.5'/><path d='M3 20.5h18'/><path d='M12 8.5v4M10 10.5h4'/>"
                "<path d='M9.5 20.5v-4.5h5v4.5'/>"),
+    "clock": "<circle cx='12' cy='12' r='9'/><path d='M12 7v5.3l3.4 2'/>",
+    "ban": "<circle cx='12' cy='12' r='8.5'/><path d='m6 6 12 12'/>",
+    "cal": "<rect x='3.5' y='5' width='17' height='16' rx='2.5'/><path d='M3.5 10h17M8.5 3v4M15.5 3v4'/>",
 }
 
 
@@ -211,6 +218,15 @@ footer{margin-top:auto;padding-top:22px;color:var(--text3);font-size:12px;text-a
 @keyframes draw{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.anim *{animation:none!important}}
+.plq{display:flex;gap:10px;align-items:flex-start;text-align:left;margin:16px 0 0;padding:12px 14px;
+ border-radius:12px;background:var(--warn-soft);color:var(--warn-t);font-size:15px;line-height:1.4}
+.plq svg{width:20px;height:20px;flex:none;margin-top:1px}
+.slot{display:inline-block;margin:8px 0 10px;padding:8px 14px;border-radius:12px;background:var(--brand-soft);
+ color:var(--text);font-size:18px;font-weight:700}
+.st.pend{background:var(--brand-soft);color:var(--brand)}
+.st.pend svg{width:40px;height:40px}
+.change .more{margin-top:10px}
+.hint{margin-top:18px;color:var(--text2);font-size:15px}
 """
 
 W = {
@@ -226,7 +242,7 @@ W = {
         dn_h="Ați anunțat că nu puteți veni", dn_sub="Clinica vă va suna.",
         c_h="Linkul nu mai este valabil", c_sub="Programarea a fost modificată sau anulată de clinică. "
         "Pentru întrebări, sunați la clinică.",
-        x_h="Linkul nu mai este valabil", x_sub="Programarea a trecut sau linkul nu este complet. "
+        x_h="Linkul nu mai este valabil", x_sub="Linkul a expirat sau nu este complet. "
         "Pentru întrebări, sunați la clinica dvs.",
         lim_sub="Prea multe încercări. Încercați din nou peste o oră.",
         og_title="Confirmați programarea", og_desc="Apăsați pentru a răspunde: Vin sau Nu pot veni",
@@ -244,11 +260,60 @@ W = {
         dn_h="Вы сообщили, что не придёте", dn_sub="Клиника вам перезвонит.",
         c_h="Ссылка больше не действует", c_sub="Клиника изменила или отменила запись. "
         "Если есть вопросы, позвоните в клинику.",
-        x_h="Ссылка больше не действует", x_sub="Приём уже прошёл или ссылка неполная. "
+        x_h="Ссылка больше не действует", x_sub="Срок ссылки истёк или ссылка неполная. "
         "Если есть вопросы, позвоните в свою клинику.",
         lim_sub="Слишком много попыток. Попробуйте через час.",
         og_title="Подтвердите запись", og_desc="Нажмите, чтобы ответить: приду или не смогу прийти",
         og_locale="ru_RU",
+    ),
+}
+# Код места: свои слова поверх W (телефон, подпись «prin DentPilot», переключатель языка — общие)
+WO = {
+    "ro": dict(
+        top="Loc liber", og_title="Un loc mai devreme",
+        og_desc="Apăsați pentru a răspunde: vreți locul sau rămâneți la programarea dvs.",
+        q="Vreți locul de {slot}?", qsub="Dacă îl primiți, programarea dvs. se mută pe această oră.",
+        plq="Locul este oferit mai multor pacienți — are prioritate cine răspunde primul.",
+        want="Vreau acest loc", no="Nu, rămân la programarea mea", qnote="Răspunsul ajunge la clinică.",
+        w_h="Am transmis clinicii", w_sub="Dacă locul devine al dvs., clinica vă anunță prin SMS sau telefonic. "
+        "Altfel, programarea dvs. rămâne neschimbată.",
+        w_change="Ați apăsat din greșeală?", w_change_b="Nu mai vreau acest loc",
+        n_h="Am înțeles", n_sub="Programarea dvs. rămâne neschimbată.",
+        n_change="Ați apăsat din greșeală?", n_change_b="Vreau acest loc",
+        n_more="Nu mai doriți oferte de locuri mai devreme?", n_more_b="Nu mai doresc oferte",
+        s_h="Am anunțat clinica", s_sub="Nu veți mai primi SMS-uri despre locuri eliberate pentru această "
+        "programare. Programarea dvs. rămâne neschimbată.", s_hint="V-ați răzgândit? Sunați la clinică.",
+        m_h="Programarea dvs. a fost mutată", m_sub="Vă așteptăm la noua oră. Ora nu vă convine? Sunați la clinică.",
+        t_h="Locul a fost ocupat", t_sub="Programarea dvs. rămâne neschimbată. Rămâneți pe lista de așteptare: "
+        "dacă se eliberează alt loc, clinica vă poate anunța din nou.",
+        c_h="Oferta nu mai este valabilă", c_sub="Locul nu mai poate fi cerut prin acest link. Pentru întrebări "
+        "despre programarea dvs., sunați la clinică.",
+        said={"want": "Vreau acest loc", "no": "Nu", "stop": "Nu mai doresc oferte"},
+        days=("luni", "marți", "miercuri", "joi", "vineri", "sâmbătă", "duminică"), at="ora",
+    ),
+    "ru": dict(
+        top="Свободное место", og_title="Место раньше",
+        og_desc="Нажмите, чтобы ответить: хотите это место или остаётесь на своей записи",
+        q="Хотите место {slot}?", qsub="Если место достанется вам, ваша запись переносится на это время.",
+        plq="Место предложено нескольким пациентам — преимущество у того, кто ответит первым.",
+        want="Хочу это место", no="Нет, оставляю свою запись", qnote="Ответ получит клиника.",
+        w_h="Мы передали клинике", w_sub="Если место достанется вам, клиника сообщит по SMS или по телефону. "
+        "Иначе ваша запись остаётся без изменений.",
+        w_change="Нажали по ошибке?", w_change_b="Больше не хочу это место",
+        n_h="Ответ принят", n_sub="Ваша запись остаётся без изменений.",
+        n_change="Нажали по ошибке?", n_change_b="Хочу это место",
+        n_more="Больше не хотите предложений о свободных местах?", n_more_b="Больше не присылать",
+        s_h="Мы сообщили клинике", s_sub="Вы больше не будете получать SMS о свободных местах по этой записи. "
+        "Ваша запись остаётся без изменений.", s_hint="Передумали? Позвоните в клинику.",
+        m_h="Ваша запись перенесена", m_sub="Ждём вас в новое время. Время не подходит? Позвоните в клинику.",
+        t_h="Место уже занято", t_sub="Ваша запись остаётся без изменений. Вы остаётесь в списке ожидания: "
+        "если освободится другое место, клиника может сообщить вам снова.",
+        c_h="Предложение больше не действует", c_sub="Это место больше нельзя запросить по ссылке. Если есть "
+        "вопросы о вашей записи, позвоните в клинику.",
+        said={"want": "Хочу это место", "no": "Нет", "stop": "Больше не присылать"},
+        # день недели с предлогом: «Хотите место в четверг…», «перенесена: во вторник…»
+        days=("в понедельник", "во вторник", "в среду", "в четверг", "в пятницу", "в субботу", "в воскресенье"),
+        at="в",
     ),
 }
 E = html.escape
@@ -265,9 +330,9 @@ def og_url() -> str:
     return f"https://{config.LINK_HOST}{OG_PATH}"
 
 
-def meta(meta_lang: str) -> str:
-    """Мета-теги живого кода: одни на все состояния, язык — кода, без клиники, времени и самого кода."""
-    w = W[meta_lang]
+def meta(meta_lang: str, kind: str = plink.CONFIRM) -> str:
+    """Мета-теги живого кода: одни на все состояния его вида, язык — кода, без клиники, времени и самого кода."""
+    w = {**W[meta_lang], **WO[meta_lang]} if kind == plink.OFFER else W[meta_lang]
     return (f"<title>{w['og_title']}</title>"
             f"<meta name='description' content='{w['og_desc']}'>"
             "<meta property='og:type' content='website'>"
@@ -280,7 +345,7 @@ def meta(meta_lang: str) -> str:
             "<meta name='twitter:card' content='summary_large_image'>")
 
 
-def _page(lang: str, body: str, *, head: str, clinic: str = "", anim: bool = False) -> str:
+def _page(lang: str, body: str, *, head: str, clinic: str = "", anim: bool = False, top: str = "") -> str:
     w = W[lang]
     other = "ru" if lang == "ro" else "ro"
     sw = (f"<b>{lang.upper()}</b><a href='?l={other}'>{other.upper()}</a>" if lang == "ro"
@@ -290,7 +355,7 @@ def _page(lang: str, body: str, *, head: str, clinic: str = "", anim: bool = Fal
     return (f"<!doctype html><html lang='{lang}'><head><meta charset='utf-8'>"
             "<meta name='viewport' content='width=device-width,initial-scale=1'>"
             f"<meta name='robots' content='noindex, nofollow'>{head}<style>{CSS}</style></head>"
-            f"<body class='{'anim' if anim else ''}'><div class='top'><span>{w['top']}</span>"
+            f"<body class='{'anim' if anim else ''}'><div class='top'><span>{top or w['top']}</span>"
             f"<nav class='lang' aria-label='{w['lang_label']}'>{sw}</nav></div>"
             f"<main>{cl}{body}</main><footer>{w['by']}</footer></body></html>")
 
@@ -315,9 +380,70 @@ def _when(lang: str, row) -> str:
     return f"<span class='when'>{w['when'].format(a=w['yes'] if row['state'] == plink.YES else w['no'], t=f'{at:%d.%m, %H:%M}')}</span>"
 
 
+def slot_words(lang: str, row) -> tuple[str, str]:
+    """День недели и дата / час места по Кишинёву словами страницы: («joi,», «04.12, ora 14:00»). Свои дни недели
+    с диакритикой: в SMS их нет (GSM-7), здесь страница. Без «azi/mâine»: ссылку открывают и назавтра."""
+    at = sms.local(db.parse_ts(row["slot_at"]) or db.parse_ts(row["until"]))
+    w = WO[lang]
+    return f"{w['days'][at.weekday()]},", f"{at:%d.%m}, {w['at']} {at:%H:%M}"
+
+
+def _slot(lang: str, row) -> str:
+    day, rest = slot_words(lang, row)
+    return f"<span class='nw'>{day}</span> <span class='nw'>{rest}</span>"
+
+
+def _offer_when(lang: str, row) -> str:
+    at = db.parse_ts(row["answered_at"])
+    if at is None or row["state"] not in WO[lang]["said"]:
+        return ""
+    at = sms.local(at)
+    return (f"<span class='when'>{W[lang]['when'].format(a=WO[lang]['said'][row['state']], t=f'{at:%d.%m, %H:%M}')}"
+            "</span>")
+
+
+def _offer(row, lang: str, now: datetime, just: bool) -> str:
+    """Тело страницы кода места по состоянию: вопрос (open), «Vreau» (want), «Nu» (no, с «Nu mai doresc oferte»),
+    отказ от предложений (stop), итог программы (moved, taken), закрытие (closed). Время ответа — при повторном
+    открытии; сразу после нажатия его нет (человек только что нажал)."""
+    w, code, phone, st = WO[lang], row["code"], row["phone"], row["state"]
+    when = "" if just else _offer_when(lang, row)
+    if st == plink.OPEN:
+        return (f"<h1>{w['q'].format(slot=_slot(lang, row))}</h1><p class='sub'>{w['qsub']}</p>"
+                f"<div class='plq'>{_ic('info')}<span>{w['plq']}</span></div><div class='acts'>"
+                + _form(code, lang, plink.WANT, f"<button class='btn yes'>{_ic('check')}{w['want']}</button>", now)
+                + _form(code, lang, plink.NO, f"<button class='btn no'>{w['no']}</button>", now)
+                + f"</div><p class='note'>{w['qnote']}</p>")
+    if st == plink.WANT:
+        return (f"<div class='st pend'>{_ic('clock')}</div><h1>{w['w_h']}</h1><p class='sub'>{w['w_sub']}</p>{when}"
+                f"<div class='change'>{w['w_change']} "
+                + _form(code, lang, plink.NO, f"<button class='link'>{w['w_change_b']}</button>", now, "inl") + "</div>")
+    if st == plink.NO:
+        return (f"<div class='st inf'>{_ic('check')}</div><h1>{w['n_h']}</h1><p class='sub'>{w['n_sub']}</p>{when}"
+                f"<div class='change'><div>{w['n_change']} "
+                + _form(code, lang, plink.WANT, f"<button class='link'>{w['n_change_b']}</button>", now, "inl")
+                + f"</div><div class='more'>{w['n_more']} "
+                + _form(code, lang, plink.STOP, f"<button class='link'>{w['n_more_b']}</button>", now, "inl")
+                + "</div></div>")
+    if st == plink.STOP:
+        return (f"<div class='st inf'>{_ic('ban')}</div><h1>{w['s_h']}</h1><p class='sub'>{w['s_sub']}</p>{when}"
+                f"<p class='hint'>{w['s_hint']}</p>{_tel(lang, phone)}")
+    if st == plink.MOVED:
+        day, rest = slot_words(lang, row)
+        return (f"<div class='st ok'>{_ic('check')}</div><h1>{w['m_h']}</h1><div class='slot'>{day} {rest}</div>"
+                f"<p class='sub'>{w['m_sub']}</p>{_tel(lang, phone)}")
+    if st == plink.TAKEN:
+        return f"<div class='st inf'>{_ic('cal')}</div><h1>{w['t_h']}</h1><p class='sub'>{w['t_sub']}</p>{_tel(lang, phone)}"
+    return f"<div class='st inf'>{_ic('info')}</div><h1>{w['c_h']}</h1><p class='sub'>{w['c_sub']}</p>{_tel(lang, phone)}"
+
+
 def render(row, lang: str, now: datetime, just: bool = False) -> str:
     """Страница живого кода: вопрос (open), «Vin» (yes; сразу после нажатия — с анимацией), «Nu pot veni» (no),
-    «изменено» (closed). `just` — ответ только что дан этим POST."""
+    «изменено» (closed); код места — своими состояниями (`_offer`). `just` — ответ только что дан этим POST."""
+    meta_lang = row["lang"] if row["lang"] in W else "ro"
+    if row["kind"] == plink.OFFER:
+        return _page(lang, _offer(row, lang, now, just), head=meta(meta_lang, plink.OFFER), clinic=row["label"],
+                     top=WO[lang]["top"])
     w, code, phone = W[lang], row["code"], row["phone"]
     st = row["state"]
     if st == plink.OPEN:
@@ -341,7 +467,6 @@ def render(row, lang: str, now: datetime, just: bool = False) -> str:
                 + _form(code, lang, plink.YES, f"<button class='link'>{w['n_change_b']}</button>", now, "inl") + "</div>")
     else:
         body = f"<div class='st inf'>{_ic('info')}</div><h1>{w['c_h']}</h1><p class='sub'>{w['c_sub']}</p>{_tel(lang, phone)}"
-    meta_lang = row["lang"] if row["lang"] in W else "ro"
     return _page(lang, body, head=meta(meta_lang), clinic=row["label"], anim=st == plink.YES and just)
 
 
