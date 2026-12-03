@@ -730,13 +730,15 @@ def suite_sms(res: Result) -> None:
             stand.answer(codes[who["Sms Unu"]]["code"], "want", T0.replace(minute=13))
             res.ok("«Vreau» при автопереносе: запись на месте",
                    ts._wait(lambda: _time_of(c, _d(1), who["Sms Unu"]) == "14:00"))
-            res.check("«Mutări azi»: переносит программа", [(m["name"], m["by"]) for m in _wl(c)["moved"]],
-                      [("Sms Unu", "automat")])
-            res.check("отметка «Confirmat · SMS» от пациента",
-                      ts._rows(d, "SELECT result, via, actor FROM appt_calls WHERE appointment_id = ?", who["Sms Unu"]),
-                      [{"result": "ok", "via": "sms", "actor": "pacient"}])
-            res.ok("летопись: «cerut de pacient prin SMS»", "Loc eliberat: cerut de pacient prin SMS (02.12 14:00)"
-                   in _feed(c, _pid(c, "069310001")), repr(_feed(c, _pid(c, "069310001"))))
+            # запись сдвигается раньше, чем приглашение становится `won` и ставится отметка: ждём каждое
+            res.ok("«Mutări azi»: переносит программа", ts._wait(
+                lambda: [(m["name"], m["by"]) for m in _wl(c)["moved"]] == [("Sms Unu", "automat")]), repr(_wl(c)["moved"]))
+            calls = lambda: ts._rows(d, "SELECT result, via, actor FROM appt_calls WHERE appointment_id = ?",  # noqa: E731
+                                     who["Sms Unu"])
+            res.ok("отметка «Confirmat · SMS» от пациента",
+                   ts._wait(lambda: calls() == [{"result": "ok", "via": "sms", "actor": "pacient"}]), repr(calls()))
+            res.ok("летопись: «cerut de pacient prin SMS»", ts._wait(lambda: "Loc eliberat: cerut de pacient prin SMS "
+                   "(02.12 14:00)" in _feed(c, _pid(c, "069310001"))), repr(_feed(c, _pid(c, "069310001"))))
             inv = ts._rows(d, "SELECT id FROM slot_invites WHERE appt_id = ? AND state = 'won'", who["Sms Unu"])
             res.ok("SMS «mutată» победителю", ts._wait(lambda: _moved_sends(stand)), repr(stand.sends))
             res.ok("«Mutări azi»: у переноса — что стало с SMS «mutată»",
