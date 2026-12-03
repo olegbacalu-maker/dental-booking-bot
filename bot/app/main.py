@@ -47,6 +47,7 @@ from .modules.schedule import api as schedule_api
 from .modules.schedule import gcal as schedule_gcal
 from .modules.schedule import gcal_api as schedule_gcal_api
 from .modules.schedule import gcal_link as schedule_gcal_link
+from .modules.schedule import offer as schedule_offer
 from .modules.schedule import plink as schedule_plink
 from .modules.schedule import routes as schedule
 from .modules.settings import api as settings_api
@@ -285,9 +286,11 @@ async def startup() -> None:
     sms.sms_async()
     # Ответ пациента ссылкой из SMS (Premium): забор ответов и закрытие кодов — тот же
     # приём; отметку в журнале ставит крючок модуля журнала (core его не импортирует).
-    plink_loop.attach(apply=schedule_plink.apply)
+    plink_loop.attach(apply=schedule_plink.apply, offer=schedule_offer.answer)
     await plink_loop.startup()
     plink_loop.start_async()
+    # Свободное место SMS-ом (Premium): свой таймер волн; без права и галочки проход пуст.
+    schedule_offer.start_async()
     # Копии картотеки по расписанию (17.10): локальная и внешняя раз в сутки,
     # пока программа запущена, — тот же приём; отчёт лаунчера о выполненном
     # восстановлении уходит в ленту здесь, при старте.

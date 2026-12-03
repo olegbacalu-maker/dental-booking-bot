@@ -82,7 +82,7 @@ _LOST_BY_CLOSE = {"filled": "taken", "taken": "taken", "passed": "late", "droppe
 # почему SMS по месту не идёт: мало времени до места, не часы клиники, потолок дня, пакет
 # кончился, сервер молчит, стоп-кран поставщика, цепочка длиннее настройки, обе волны ушли,
 # никому из желающих SMS о месте не положена
-OFFER_HOLDS = ("", "lead", "quiet", "cap", "balance", "offline", "stop", "chain", "done", "none")
+OFFER_HOLDS = ("", "lead", "quiet", "cap", "balance", "offline", "stop", "chain", "done", "none", "refused")
 # как перенесён: стойкой кнопкой «Mută»; `auto` оставлен режиму «программа переносит сама»
 MOVED_DESK, MOVED_AUTO = "desk", "auto"
 # летопись пациента: просьба «прийти раньше» — запись слов пациента, именем вошедшего
@@ -258,6 +258,20 @@ async def offer_sms_since(since: datetime) -> int:
     """SMS о месте с момента `since` — потолок клиники в день."""
     return int(await _fetchval(
         "SELECT COUNT(*) FROM slot_invites WHERE wave > 0 AND created_at >= ?", _iso(since)) or 0)
+
+
+async def invites_moved_unsent(since: datetime, prefix: str) -> list:
+    """Приглашения с SMS о месте (`wave > 0`), выигравшие место после `since`, которым SMS
+    «mutată» ещё не ушла (ключ `<prefix><приглашение>` в `sms_log`): с нынешней записью,
+    местом и номером пациента — отправителю решать, уходит ли она."""
+    return await _fetch(
+        """SELECT i.id, i.offer_id, i.appt_id, i.patient_id, a.starts_at, a.status, o.slot_at,
+                  p.phone, p.lang, COALESCE(p.sms_off, 0) AS sms_off, COALESCE(p.archived, 0) AS archived
+             FROM slot_invites i JOIN slot_offers o ON o.id = i.offer_id
+             JOIN appointments a ON a.id = i.appt_id JOIN patients p ON p.id = i.patient_id
+            WHERE i.state = 'won' AND i.wave > 0 AND i.settled_at >= ?
+              AND NOT EXISTS (SELECT 1 FROM sms_log s WHERE s.idem = ? || i.id)
+            ORDER BY i.settled_at, i.id""", _iso(since), prefix)
 
 
 async def invited_since(patient_id: int, since: datetime) -> int:

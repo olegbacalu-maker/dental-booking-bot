@@ -15,6 +15,10 @@ SMS и ручная запись на место закрывают место �
 места (`cw.candidates`) по очереди «кто раньше попросил», кому SMS положена (`person_why`).
 Следующая волна — через `WAVE_WAIT` или сразу, когда все в волне ответили «Nu». Почему SMS
 нет — словом `hold` у места; когда уйдёт — `send_at`: живой канал читает их сохранёнными.
+Отказ сервера или тишина — повтор не раньше `RETRY`: стоп-кран поставщика не долбят раз в минуту.
+
+SMS «mutată» тому, кто получил место по SMS, уходит тем же таймером (`_send_moved`), а не в
+момент переноса: нажатие бывает ночью, а сервер — недоступен.
 """
 from __future__ import annotations
 
@@ -42,6 +46,9 @@ WAVE_WAIT = timedelta(minutes=60)
 WAVES = 2
 PER_APPT = 3                         # предложений на одну запись за всё время
 SEND_DAYS = 14                       # дальше открытие клиники не ищем: отпуск
+RETRY = timedelta(minutes=15)        # после отказа сервера или тишины
+RETRY_HOLDS = ("offline", "stop", "balance", "refused")
+MOVED_WINDOW = timedelta(days=1)     # «mutată», не ушедшая за сутки, уже не новость
 TICK = 60.0
 TICK_ENV = "DENTART_OFFER_TICK_S"    # стенд: секунды вместо минуты
 
@@ -74,11 +81,13 @@ HOLD_WORDS = {
     "chain": "prea multe mutări în lanț — sunați",
     "done": "SMS-urile au plecat la toți",
     "none": "nimeni nu poate primi SMS — sunați",
+    "refused": "serverul a refuzat SMS-ul — sunați",
 }
 
 _task: asyncio.Task | None = None
 _wake: asyncio.Event | None = None
 _lock: asyncio.Lock | None = None
+_moved_failed: set = set()           # «mutată», которую сервер отверг навсегда: не повторять до перезапуска
 
 
 def settings() -> dict:
@@ -163,6 +172,8 @@ async def step(o, now: datetime, s: dict) -> int:
         return await _hold(o, "lead")
     if int(o["depth"]) > s[splan.LINK_KEY]["offer_chain"]:
         return await _hold(o, "chain")
+    if o["hold"] in RETRY_HOLDS and o["send_at"] is not None and now < o["send_at"]:
+        return 0
     due = o["send_at"]
     if wave == 0 and due is None:
         due = o["created_at"] + PAUSE
@@ -194,7 +205,8 @@ async def _send_wave(o, wave: int, picks: list, now: datetime) -> int:
     """Коды одной волны одним запросом, затем SMS каждому; приглашение — только при SMS."""
     outcome, urls = await plink_loop.offer_codes(o, picks)
     if outcome != plink_loop.LINKS:
-        return await _hold(o, "stop" if outcome == plink_loop.STOP else "offline")
+        word = {plink_loop.STOP: "stop", plink_loop.REFUSED: "refused"}.get(outcome, "offline")
+        return await _hold(o, word, now + RETRY)
     sent, hold, unused = 0, "", []
     for a in picks:
         code, url = urls[a["id"]]
@@ -208,13 +220,13 @@ async def _send_wave(o, wave: int, picks: list, now: datetime) -> int:
             sent += 1
             continue
         unused.append(code)
-        if got in ("stop", "balance", "offline"):
+        if got in RETRY_HOLDS:
             hold = got
     await db.plink_mark_closed(unused)
     if sent:
         await db.offer_mark(o["id"], wave=wave, wave_at=now, hold=hold)
     else:
-        await _hold(o, hold or "offline")
+        await _hold(o, hold or "refused", now + RETRY)
     log.info("offer: place=%s wave=%d sent=%d", o["id"], wave, sent)
     return sent
 
@@ -227,6 +239,7 @@ async def tick(now: datetime | None = None) -> int:
     now = now or datetime.now(eng.TZ)
     async with _lock:
         s = settings()
+        await _send_moved(now)
         if not on(s):
             return 0
         await cw.sweep(now)
@@ -234,6 +247,26 @@ async def tick(now: datetime | None = None) -> int:
         for o in await db.offers_open():
             sent += await step(o, now, s)
         return sent
+
+
+async def _send_moved(now: datetime) -> int:
+    """SMS «mutată» тем, кто получил место по SMS: в часы бодрствования, пока пакет пускает.
+    Запись снова сдвинули, отменили, пациент отказался от SMS — не уходит вовсе."""
+    if not sms_loop.enabled() or not splan.awake(now.astimezone(eng.TZ)):
+        return 0
+    sent = 0
+    for r in await db.invites_moved_unsent(now - MOVED_WINDOW, splan.MOVED_PREFIX):
+        if (r["id"] in _moved_failed or r["status"] != "confirmed" or r["starts_at"] != r["slot_at"]
+                or r["sms_off"] or r["archived"]):
+            continue
+        got = await sms_loop.send_moved(r)
+        if got == sms_loop.OFFER_SENT:
+            sent += 1
+        elif got == "fail":
+            _moved_failed.add(r["id"])
+        else:
+            break                        # уровень клиники или тишина сервера — следующий тик
+    return sent
 
 
 async def send_now(offer_id: int) -> str:
@@ -311,17 +344,22 @@ async def _auto_move(o, inv, at: datetime) -> str:
 
 
 async def after_move(o, inv, at: datetime | None = None) -> None:
-    """Запись, получившая место по SMS, перенесена (сама или «Mută» стойки после нажатия):
-    отметка «Confirmat · SMS», если пациент нажимал, строка летописи и SMS «mutată»."""
+    """Запись, получившая место по SMS, перенесена (сама или «Mută» стойки): отметка «Confirmat ·
+    SMS» и строка летописи, если пациент нажимал «Vreau»; SMS «mutată» — таймером."""
     a = await db.appointment_brief(inv["appt_id"])
     if a is None:
         return
     when = o["slot_at"].astimezone(eng.TZ).strftime("%d.%m %H:%M")
     if at is not None:
-        await db.set_appt_call(inv["appt_id"], "ok", via=VIA, actor=PATIENT["name"], at=at)
-        await db.log_event(a["patient_id"], "earlier", f"Loc eliberat: cerut de pacient prin SMS ({when})",
-                           actor=PATIENT["name"])
-    await sms_loop.send_moved(inv, a)
+        prev = request_user()
+        set_request_user(PATIENT)
+        try:
+            await db.set_appt_call(inv["appt_id"], "ok", via=VIA, actor=PATIENT["name"], at=at)
+            await db.log_event(a["patient_id"], "earlier", f"Loc eliberat: cerut de pacient prin SMS ({when})",
+                               actor=PATIENT["name"])
+        finally:
+            set_request_user(prev)
+    wake()
 
 
 # ---------- таймер ----------

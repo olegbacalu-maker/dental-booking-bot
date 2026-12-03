@@ -111,7 +111,7 @@ EVENT = {db.SMS_SENT: ("sms", "SMS trimis"), db.SMS_DELIVERED: ("sms_ok", "SMS l
 CLOUD_FINAL = {"delivered": db.SMS_DELIVERED, "undelivered": db.SMS_UNDELIVERED,
                "failed": db.SMS_FAILED, "rejected": db.SMS_FAILED, "refused": db.SMS_FAILED}
 KIND_LABEL = {plan.DAY_BEFORE: "cu o zi înainte", plan.SAME_DAY: "în ziua vizitei",
-              plan.RECALL: "rechemare"}
+              plan.RECALL: "rechemare", plan.OFFER_KIND: "loc liber", plan.MOVED_KIND: "programare mutată"}
 
 _task: asyncio.Task | None = None
 _wake: asyncio.Event | None = None
@@ -778,6 +778,70 @@ async def send_recall(patient_id: int, service_id: str, cycle_appt_id: int, phon
         return wire.DENIED, {"code": code, "text": str(body.get("text") or "")}
     _last["error"] = outcome
     return outcome, {}
+
+
+# ---------- места (Premium): SMS о свободном месте и «mutată» ----------
+
+OFFER_SENT = "sent"
+# отказ сервера по SMS места → слово места (`db.OFFER_HOLDS`); прочие уровня клиники — `refused`
+OFFER_HOLD = {"sms_stop": "stop", "sms_balance": "balance"}
+
+
+async def _send_one(patient_id: int, kind: str, phone_raw: str, text: str, key: str, label: str) -> str:
+    """Одна SMS места — мимо очереди, с записью `sms_log` и летописью, как «Rechemări»: её
+    время решает таймер мест, а не окно визита. → `OFFER_SENT`; `fail` — эта SMS не уйдёт
+    никогда (номер, текст, повтор ключа); иначе слово места: `offline`, `stop`, `balance`,
+    `refused`."""
+    t = target()
+    if t is None:
+        return "offline"
+    number, why = rule.phone(phone_raw)
+    if why or await db.sms_by_idem(key) is not None:
+        return "fail"
+    segs = rule.parts(text)[2]
+    outcome, body = await asyncio.to_thread(wire.send, t[0], t[1], number, text, kind, key,
+                                            wire.TIMEOUT, _agent(), lic.identity())
+    if outcome == wire.OK:
+        row_id = await db.sms_log_sent(patient_id, kind, number, text, int(body.get("segments") or segs), key,
+                                       int(body.get("id") or 0) or None)
+        if row_id is None:
+            return "fail"
+        if _account is not None and isinstance(body.get("balance"), int):
+            _account["balance"] = body["balance"]
+            await _save_low()
+        await _log({"patient_id": patient_id, "kind": kind}, db.SMS_SENT, label=label)
+        log.info("sms: %s sent row=%s cloud=%s", kind, row_id, body.get("id"))
+        return OFFER_SENT
+    if outcome == wire.DENIED:
+        code = str(body.get("code") or "sms_refused")
+        _last["error"] = code
+        if code in RECHECK:
+            await refresh_account(force=True)
+        log.warning("sms: %s refused: %s", kind, code)
+        return "fail" if code in ROW_FINAL else OFFER_HOLD.get(code, "refused")
+    _last["error"] = outcome
+    return "offline"
+
+
+async def send_offer(o: dict, a: dict, url: str) -> str:
+    """SMS о свободном месте `o` желающему `a` (строка `db.earlier_rows`) со ссылкой ответа."""
+    slot = o["slot_at"].astimezone(eng.TZ)
+    text = plan.offer_text(a.get("lang") or "ro", clinic=eng.CLINIC_NAME, slot=slot,
+                           on_day=datetime.now(eng.TZ).date(), link=url)
+    label = f"{KIND_LABEL[plan.OFFER_KIND]} {slot.strftime('%d.%m %H:%M')}"
+    return await _send_one(a["patient_id"], plan.OFFER_KIND, a.get("phone") or "", text,
+                           plan.offer_idem(o["id"], a["id"]), label)
+
+
+async def send_moved(r: dict) -> str:
+    """SMS «programarea a fost mutată» тому, кого перенесли на место (строка
+    `db.invites_moved_unsent`): новое начало записи и телефон клиники в теле."""
+    starts = r["starts_at"].astimezone(eng.TZ)
+    text = plan.moved_text(r.get("lang") or "ro", clinic=eng.CLINIC_NAME, phone=eng.CLINIC_PHONE,
+                           starts=starts, on_day=datetime.now(eng.TZ).date())
+    label = f"{KIND_LABEL[plan.MOVED_KIND]} {starts.strftime('%d.%m %H:%M')}"
+    return await _send_one(r["patient_id"], plan.MOVED_KIND, r.get("phone") or "", text,
+                           plan.moved_idem(r["id"]), label)
 
 
 async def _send_recall_auto(now: datetime) -> int:

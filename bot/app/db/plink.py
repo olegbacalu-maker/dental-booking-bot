@@ -95,6 +95,17 @@ async def plink_answer(code: str, state: str, seq: int, at: datetime) -> bool:
     return n > 0
 
 
+async def plink_stop(code: str, seq: int, at: datetime) -> bool:
+    """«Nu mai doresc oferte» по коду места: слово пациента окончательно и действует из любого
+    состояния, кроме самого `stop`, — и после итога `taken` или закрытия: место ушло другому,
+    пока пациент отказывался от предложений, а отказ потерялся бы. True — состояние сменилось."""
+    n = await _execute(
+        """UPDATE sms_links SET state = 'stop', seq = ?, answer_at = ?
+            WHERE code = ? AND kind = 'offer' AND state <> 'stop' AND seq < ?""",
+        int(seq), _iso(at), code, int(seq))
+    return n > 0
+
+
 async def plink_live_count(now: datetime) -> int:
     """Сколько кодов ещё ждут ответа или могут его сменить (срок не прошёл)."""
     return int(await _fetchval(

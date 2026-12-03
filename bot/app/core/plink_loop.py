@@ -18,6 +18,10 @@ https://v.dentpilot.md/K7Q2MX` и на странице нашего серве�
    `attach(apply=…)` — `modules/schedule/plink.py`: core журнал не импортирует.
 3. Закрытие — тем же проходом: перенос, отмена, «Fără SMS», архив
    (`db.plink_stale`) и стирание (`schema_meta › plink_close`).
+4. Коды предложения места (`offer_codes`) — для таймера мест (`modules/schedule/offer.py`):
+   одна волна одного места одним запросом. Ответ на них разбирает второй крючок
+   (`attach(offer=…)`), итог программы (`moved` / `taken`) уходит тем же проходом, что
+   закрытие. «Nu mai doresc oferte» окончателен и применяется из любого состояния кода.
 
 Право спрашивает фон сам (`allowed()`): ворота 423 стоят только на запросах.
 Закрывать коды можно и без права — убрать ссылку пациента можно всегда.
@@ -54,13 +58,21 @@ PULL_ROUNDS = 5                             # `more: true` — забрать е
 LINKS = "links"                             # коды есть: текст со ссылкой
 PLAIN = "plain"                             # ссылки не будет: обычный текст
 WAIT = "wait"                               # сервер молчит: строку не ставить, ждать тика
+# и для таймера мест
+STOP = "stop"                               # стоп-кран поставщика `link_stop`: SMS о месте нет
+REFUSED = "refused"                         # прочий отказ сервера: в эту волну SMS о месте нет
 
-_hook: dict = {"apply": None}
+_hook: dict = {"apply": None, "offer": None}
+# стоп-краны поставщика из последнего забора; автоперенос — только по явному `auto: true`
+_offer: dict = {"sms": True, "auto": False}
 _task: asyncio.Task | None = None
 _wake: asyncio.Event | None = None
 _lock: asyncio.Lock | None = None
 _last: dict = {"at": None, "outcome": "", "error": "", "applied": 0}
 _cant: dict = {"seq": 0}                    # последний «Nu pot veni» за CANT_WINDOW — уведомлению у часов
+# после итога или закрытия — один забор и без живых кодов: «Nu mai doresc oferte», нажатый до
+# того, как итог дошёл до сервера, остаётся у него последним словом и иначе не был бы забран
+_owed: dict = {"pull": False}
 
 
 def _now() -> datetime:
@@ -71,10 +83,17 @@ def _agent() -> str:
     return f"DentPilot/{eng.APP_VERSION}"
 
 
-def attach(*, apply) -> None:
-    """Крючок журнала при старте: корутина `apply(link, state, at) -> bool` ставит отметку
-    визита по ответу пациента. Повторный вызов заменяет; None — ответы только копятся."""
+def attach(*, apply, offer=None) -> None:
+    """Крючки журнала при старте: корутина `apply(link, state, at) -> bool` ставит отметку
+    визита по ответу на подтверждение; `offer(link, state, at, seq, cloud_auto=…) -> bool` —
+    ответ на предложение места. Повторный вызов заменяет; None — ответы только копятся."""
     _hook["apply"] = apply
+    _hook["offer"] = offer
+
+
+def offer_flags() -> dict:
+    """Стоп-краны поставщика для мест из последнего забора: `sms`, `auto`."""
+    return dict(_offer)
 
 
 # ---------- куда, можно ли ----------
@@ -189,6 +208,45 @@ async def links(rows: list[dict]) -> tuple[str, dict]:
     return LINKS, out
 
 
+# ---------- коды предложения места ----------
+
+
+async def offer_codes(o: dict, picks: list[dict]) -> tuple[str, dict]:
+    """Коды одной волны места `o` для записей `picks`: (LINKS, {appt_id: (code, адрес)}) |
+    (STOP | REFUSED | WAIT, {}). Срок кода и `slot` — начало места; `starts_key` — начало
+    ЗАПИСИ: перенесли её иначе — уборка устаревших закроет код, как у подтверждения."""
+    t = target()
+    if t is None or not allowed():
+        return REFUSED, {}
+    picks = picks[:wire.NEW_MAX]
+    slot = starts_key(o["slot_at"])
+    langs = [(a.get("lang") if a.get("lang") in plan.LANGS else "ro") for a in picks]
+    outcome, body = await asyncio.to_thread(
+        wire.new, t[0], t[1], slot, langs, wire.page_label(_label()), wire.page_phone(eng.CLINIC_PHONE),
+        wire.TIMEOUT, _agent(), lic.identity(), kind=wire.OFFER, slot=slot)
+    if outcome == wire.DENIED:
+        why = str(body.get("code") or "")
+        _last["error"] = why
+        log.warning("plink: offer codes refused: %s", why)
+        return (STOP if why == "link_stop" else REFUSED), {}
+    if outcome != wire.OK:
+        _last["error"] = outcome
+        log.warning("plink: offer codes not issued: %s", outcome)
+        return WAIT, {}
+    host = body["host"]
+    await db.set_meta(META_HOST, host)
+    out = {}
+    for a, code in zip(picks, body["codes"]):
+        await db.plink_add(code, wire.OFFER, a["id"], a["patient_id"], starts_key(a["starts_at"]), o["slot_at"])
+        out[a["id"]] = (code, wire.url(host, code))
+    if not all(plan.link_ok(u) for _, u in out.values()):
+        await db.plink_mark_closed([c for c, _ in out.values()])
+        log.warning("plink: offer link address too long or malformed")
+        return REFUSED, {}
+    wake()                                  # забор ответов начинается с этих кодов
+    return LINKS, out
+
+
 # ---------- забор ответов и закрытие ----------
 
 
@@ -221,6 +279,22 @@ async def _close(base: str, token: str) -> int:
     return len(send)
 
 
+async def _results(base: str, token: str) -> int:
+    """Итог программы по кодам места (`moved` / `taken`) — серверу, пока он его не примет."""
+    items = await db.plink_results_unsent(wire.NEW_MAX)
+    if not items:
+        return 0
+    outcome, body = await asyncio.to_thread(wire.result, base, token, items, wire.TIMEOUT, _agent(),
+                                            lic.identity())
+    if outcome not in (wire.OK, wire.DENIED):
+        return 0
+    if outcome == wire.DENIED:
+        why = str(body.get("code") or "")
+        log.warning("plink: result refused: %s", why)
+    await db.plink_results_shut([c for c, _ in items])
+    return len(items)
+
+
 def _parse_at(raw: str) -> datetime | None:
     try:
         at = datetime.fromisoformat(raw.replace("Z", "+00:00"))
@@ -230,27 +304,44 @@ def _parse_at(raw: str) -> datetime | None:
 
 
 async def _apply(it: dict) -> bool:
-    """Одна перемена сервера → строка кода и (через крючок) отметка журнала."""
+    """Одна перемена сервера → строка кода и (через крючок) отметка журнала. Ответ чужого
+    вида (`want` у подтверждения, `yes` у места) не применяется."""
     row = await db.plink_get(it["code"])
     if row is None:
         return False                        # код стёртого пациента или чужой
     at = _parse_at(it["at"])
     if at is None:
         return False
-    if it["state"] == db.LINK_CLOSED:
+    state = it["state"]
+    if state == db.LINK_CLOSED:
         await db.plink_mark_closed([row["code"]])
         await db.plink_shut([row["code"]])
         return False
-    if not await db.plink_answer(row["code"], it["state"], it["seq"], at):
+    if row["kind"] == wire.OFFER:
+        if state not in wire.OFFER_ANSWERS:
+            return False
+        if state == db.LINK_STOP:
+            changed = await db.plink_stop(row["code"], it["seq"], at)
+        else:
+            changed = await db.plink_answer(row["code"], state, it["seq"], at)
+        fn = _hook["offer"]
+        if not changed or fn is None:
+            return False
+        return bool(await fn(row, state, at, it["seq"], cloud_auto=_offer["auto"]))
+    if state not in wire.CONFIRM_ANSWERS:
+        return False
+    if not await db.plink_answer(row["code"], state, it["seq"], at):
         return False
     fn = _hook["apply"]
-    if fn is None:
+    if fn is None or not await fn(row, state, at):
         return False
-    return bool(await fn(row, it["state"], at))
+    if state == db.LINK_NO:
+        _cant["seq"] = max(_cant["seq"], it["seq"])
+    return True
 
 
 async def _pull(base: str, token: str, now: datetime) -> int:
-    if await db.plink_live_count(now - LATE) == 0:
+    if not _owed["pull"] and await db.plink_live_count(now - LATE) == 0:
         return 0
     n = 0
     for _ in range(PULL_ROUNDS):
@@ -260,13 +351,13 @@ async def _pull(base: str, token: str, now: datetime) -> int:
         if outcome != wire.OK:
             _last["error"] = str(body.get("code") or outcome) if outcome == wire.DENIED else outcome
             return n
+        _offer.update(body["offer"])
+        _owed["pull"] = False
         for it in body["items"]:
             if it["seq"] <= after:
                 continue
             if await _apply(it):
                 n += 1
-                if it["state"] == db.LINK_NO:
-                    _cant["seq"] = max(_cant["seq"], it["seq"])
         if body["seq"] > after:
             await db.set_meta(META_SEQ, str(body["seq"]))
         if not body["more"] or body["seq"] <= after:
@@ -285,7 +376,9 @@ async def tick() -> str:
     if _lock is None:
         _lock = asyncio.Lock()
     async with _lock:
-        closed = await _close(*t)
+        closed = await _close(*t) + await _results(*t)
+        if closed:
+            _owed["pull"] = True
         applied = 0
         if allowed():
             _last["error"] = ""

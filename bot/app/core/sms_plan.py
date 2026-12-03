@@ -47,6 +47,10 @@ PHONE_LINE_KEY = "phone_line"
 # `sms_log`.
 RECALL = "recall"
 RECALL_AUTO_DAILY = 20
+# виды SMS мест у сервера: о свободном месте со ссылкой; «programarea a fost mutată» — общий
+# вид `changed` (стоп-кран мест его не трогает: перенесённому сообщить нужно всегда)
+OFFER_KIND, MOVED_KIND = "offer", "changed"
+MOVED_PREFIX = "moved:"
 
 # ---------- настройки клиники: clinic.json › sms ----------
 
@@ -458,7 +462,7 @@ def offer_idem(offer_id: int, appt_id: int) -> str:
 
 def moved_idem(invite_id: int) -> str:
     """Ключ повтора SMS «mutata»: одна на приглашение, выигравшее место."""
-    return f"moved:{int(invite_id)}"
+    return f"{MOVED_PREFIX}{int(invite_id)}"
 
 
 def recall_idem(patient_id: int, service_id: str, cycle_appt_id: int) -> str:

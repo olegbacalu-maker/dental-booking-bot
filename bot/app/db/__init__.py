@@ -96,7 +96,7 @@ from .plink import (
     plink_mark_closed, plink_unshut, plink_shut, plink_patient_rows, _plink_forget_sql, plink_codes_of,
     plink_forget,
     LINK_WANT, LINK_STOP, LINK_MOVED, LINK_TAKEN, LINK_MOVING, LINK_CONFIRM, LINK_OFFER, LINK_RESULTS,
-    plink_hold, plink_unhold, plink_result, plink_results_unsent, plink_results_shut,
+    plink_hold, plink_unhold, plink_result, plink_results_unsent, plink_results_shut, plink_stop,
 )
 from .notices import (
     NOTICE_DDL, _READS, notice_reads_load, notice_reads, notice_read_mark, notice_cant_answers,
@@ -111,6 +111,7 @@ from .waitlist import (
     INVITE_SENT, INVITE_WANT, INVITE_NO, INVITE_STATES, INVITE_LIVE, _INVITE_LIVE_SQL, LOST_WHY,
     _LOST_BY_CLOSE, OFFER_HOLDS, _INVITE_COLS, offer_mark, _invites_lose, invite_get, invite_by_code,
     invite_live, invites_of, invite_answer, invite_won, invites_lose_appt, offer_sms_since, invited_since,
+    invites_moved_unsent, _lab_waiting_of,
     invites_of_appt, invite_live_elsewhere,
 )
 from .recall import (
