@@ -160,6 +160,7 @@ async def move(offer_id: int, appt_id: int, how: str = db.MOVED_DESK) -> str:
         await db.plink_result([link], db.LINK_MOVED)
     await db.offer_close(offer_id, db.OFFER_FILLED, by=by, n_want=n_want)
     await db.plink_mark_closed(await db.invites_lose_appt(appt_id, "gone"))
+    plink_loop.wake()
     await cw.sweep(datetime.now(eng.TZ))
     if link and how == db.MOVED_DESK:
         # пациенту ушла SMS о месте — о переносе стойкой он узнаёт тем же каналом
