@@ -87,14 +87,14 @@ from .sms import (
     SMS_QUEUED, SMS_SENT, SMS_DELIVERED, SMS_UNDELIVERED, SMS_FAILED, SMS_EXPIRED,
     SMS_STATES, _SMS_REMINDED_SQL, sms_candidates, sms_known_idems, sms_enqueue, sms_queue,
     sms_set, sms_delete, sms_drop_kind, sms_overdue, sms_pending, sms_rows, sms_by_idem,
-    sms_log_sent, sms_states_by_kind, sms_counts, sms_visits_month,
+    sms_log_sent, sms_states_of, sms_states_by_kind, sms_counts, sms_visits_month,
     SMS_OFF_EVENT, set_sms_off, manual_patient_sms_off,
 )
 from .plink import (
     PLINK_DDL, LINK_OPEN, LINK_YES, LINK_NO, LINK_CLOSED, LINK_LIVE, _LIVE_SQL, PLINK_CLOSE_META, _CODE,
     _STARTS_SQL, plink_codes_for, plink_add, plink_get, plink_answer, plink_live_count, plink_last_no, plink_stale,
     plink_mark_closed, plink_unshut, plink_shut, plink_patient_rows, _plink_forget_sql, plink_codes_of,
-    plink_forget,
+    plink_forget, plink_last_want,
     LINK_WANT, LINK_STOP, LINK_MOVED, LINK_TAKEN, LINK_MOVING, LINK_CONFIRM, LINK_OFFER, LINK_RESULTS,
     plink_hold, plink_unhold, plink_result, plink_results_unsent, plink_results_shut, plink_stop,
 )
@@ -112,7 +112,7 @@ from .waitlist import (
     _LOST_BY_CLOSE, OFFER_HOLDS, _INVITE_COLS, offer_mark, _invites_lose, invite_get, invite_by_code,
     invite_live, invites_of, invite_answer, invite_won, invites_lose_appt, offer_sms_since, invited_since,
     invites_moved_unsent, _lab_waiting_of,
-    invites_of_appt, invite_live_elsewhere,
+    invites_of_appt, invite_live_elsewhere, invites_of_offers, offers_on_hold, offer_ack_stats,
 )
 from .recall import (
     recall_done_last, recall_future, recall_marks, recall_contacts_since,

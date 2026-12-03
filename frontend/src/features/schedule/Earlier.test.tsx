@@ -5,7 +5,7 @@ import { CardDialog } from './CardDialog'
 import type { VisitCardView } from './day'
 import { EarlierRow, PlacesSection } from './Earlier'
 import { SlotDialog, type Fail } from './SlotDialog'
-import type { DeskEarlier, Place } from './waitlist'
+import type { DeskEarlier, Place, PlacePerson, PlaceSms } from './waitlist'
 
 /* «Vrea mai devreme»: галочка окна часа, строка окна визита, раздел главной.
    Кому место подходит и чем кончилась команда — решает сервер: здесь только то, что
@@ -255,6 +255,103 @@ describe('раздел «Locuri eliberate»', () => {
     expect(document.querySelector('.dp-pl-moved b')?.textContent).toBe('Mutări azi: 1')
     expect(document.querySelector('.dp-pl-m')?.textContent).toContain('joi 03.12, 14:00 · de pe marți 08.12, 10:00 · Maria')
     expect(document.querySelector('.dp-pl-foot a')?.getAttribute('href')).toBe('/admin/locuri')
+  })
+})
+
+/* ---------- SMS о месте (Premium): строка места и слово человека ---------- */
+const SMS0: PlaceSms = { wave: 0, hold: '', hold_text: '', send_at: 'joi 03.12, 10:10', send_day: '2099-12-03',
+  send_hm: '10:10', sent: 0, asked: 0 }
+const smsPlace = (over: Partial<PlaceSms>, people: PlacePerson[] = PLACE.people): Place =>
+  ({ ...PLACE, people, sms: { ...SMS0, ...over } })
+const P = (appt: number, name: string, sms: PlacePerson['sms']): PlacePerson =>
+  ({ appt, pid: appt, q: appt, name, phone: '069000000', now: 'marți 08.12, 10:00', ...(sms ? { sms } : {}) })
+
+describe('раздел «Locuri eliberate»: SMS о месте', () => {
+  it('пауза — когда уйдёт первая SMS и «Trimite acum»; нажатие снимает паузу и спрашивает канал', async () => {
+    post.mockResolvedValue(okRes)
+    const onDone = vi.fn()
+    section(desk({ places: [smsPlace({})] }), onDone)
+    const line = document.querySelector('.dp-pl-sms') as HTMLElement
+    expect(line.textContent).toBe('SMS pleacă joi 03.12 la 10:10 Trimite acum')
+    expect(line.querySelector('svg')).toBeTruthy()
+    await act(async () => { fireEvent.click(line.querySelector('.dp-pl-send') as HTMLButtonElement) })
+    expect(post).toHaveBeenLastCalledWith('/schedule/places/7/send', {})
+    expect(onDone).toHaveBeenCalled()
+  })
+
+  it('без права мест (врач) — строка часа без «Trimite acum»', () => {
+    section(desk({ places: [smsPlace({})], send: false }))
+    const line = document.querySelector('.dp-pl-sms') as HTMLElement
+    expect(line.textContent).toBe('SMS pleacă joi 03.12 la 10:10')
+    expect(line.querySelector('.dp-pl-send')).toBeNull()
+  })
+
+  it('часы клиники закрыты — та же строка без кнопки, причина подсказкой', () => {
+    section(desk({ places: [smsPlace({ hold: 'quiet', hold_text: 'Clinica este închisă — SMS-ul pleacă la deschidere' })] }))
+    const line = document.querySelector('.dp-pl-sms') as HTMLElement
+    expect(line.querySelector('.dp-pl-send')).toBeNull()
+    expect(line.getAttribute('title')).toBe('Clinica este închisă — SMS-ul pleacă la deschidere')
+  })
+
+  it('после волны — «SMS: 3 trimise · 1 a cerut»; без SMS — слово сервера, стоп-кран янтарём', () => {
+    section(desk({ places: [smsPlace({ wave: 1, send_hm: '', send_day: '', send_at: '', sent: 3, asked: 1 })] }))
+    expect(document.querySelector('.dp-pl-sms')?.textContent).toBe('SMS: 3 trimise · 1 a cerut')
+    cleanup()
+    section(desk({ places: [smsPlace({ send_hm: '', hold: 'cap', hold_text: 'Limita de 12 SMS despre locuri pe zi este atinsă' })] }))
+    expect(document.querySelector('.dp-pl-sms')?.textContent).toBe('Limita de 12 SMS despre locuri pe zi este atinsă')
+    expect(document.querySelector('.dp-pl-sms')?.classList.contains('stop')).toBe(false)
+    cleanup()
+    section(desk({ places: [smsPlace({ send_hm: '', hold: 'stop', hold_text: 'SMS-urile despre locuri sunt oprite temporar de DentPilot' })] }))
+    expect(document.querySelector('.dp-pl-sms')?.classList.contains('stop')).toBe(true)
+  })
+
+  it('слово человека во всю строку: четыре слова, причина и доставка — подсказкой; ожидание — невидимое место', () => {
+    const people = [
+      P(1, 'Unu', { state: 'sent', at: '14:10', day: 'joi 03.12, 14:10', dlr: 'livrat', why: '', why_text: '' }),
+      P(2, 'Doi', { state: 'want', at: '14:32', why: '', why_text: '' }),
+      P(3, 'Trei', { state: 'no', at: '14:20', why: '', why_text: '' }),
+      P(4, 'Patru', { state: 'call', at: '', why: 'lab', why_text: 'Lucrarea de laborator pentru această programare nu este primită' }),
+      P(5, 'Cinci', { state: 'wait', at: '', why: '', why_text: '' }),
+    ]
+    section(desk({ places: [smsPlace({ wave: 1, send_hm: '', sent: 3, asked: 1 }, people)] }))
+    const words = [...document.querySelectorAll('.dp-pl-wl')]
+    expect(words.map((w) => w.textContent)).toEqual(['SMS trimis · 14:10', 'Vrea locul · 14:32', 'A refuzat', 'Sunați', ''])
+    const spans = words.map((w) => w.querySelector('.dp-pl-w') as HTMLElement)
+    expect(spans.map((x) => x.getAttribute('title'))).toEqual([
+      'SMS trimis joi 03.12, 14:10 · livrat', null, 'A apăsat „Nu” · 14:20',
+      'Lucrarea de laborator pentru această programare nu este primită', null])
+    expect(words[4]!.getAttribute('aria-hidden')).toBe('true')
+    expect(spans.every((x) => x.querySelector('svg'))).toBe(true)
+    // кто просит место — строка выделена, «Mută» — главной кнопкой
+    const rows = [...document.querySelectorAll('.dp-pl-p')]
+    expect(rows[1]!.classList.contains('want')).toBe(true)
+    expect(rows[0]!.classList.contains('want')).toBe(false)
+  })
+
+  it('пока кто-то просит место — заголовок «1 cerere» вместо числа мест', () => {
+    render(<PlacesSection busy={false} onDone={() => {}} earlier={desk({ places: [smsPlace({ wave: 1, send_hm: '', sent: 3, asked: 1 },
+      [P(2, 'Doi', { state: 'want', at: '14:32', why: '', why_text: '' })])] })} />)
+    const cnt = document.querySelector('.dp-places summary .dk-cnt') as HTMLElement
+    expect(cnt.textContent).toBe(' 1 cerere')
+    expect(cnt.classList.contains('amber')).toBe(true)
+    expect(cnt.querySelector('svg')).toBeTruthy()
+  })
+
+  it('«Mutări azi»: «automat» меткой, судьба SMS «mutată» словом сервера; недоставленная — красным', () => {
+    section(desk({ moved: [
+      { id: 1, pid: 1, appt: 11, name: 'Popescu Ana', doctor: 'Dr. Elena Rusu', to: 'joi 03.12, 14:00', date: '2026-12-03',
+        from: 'marți 08.12, 10:00', by: 'automat', sms: 'undelivered', sms_text: 'SMS nelivrat — sunați pacientul' },
+      { id: 2, pid: 2, appt: 12, name: 'Ionescu Maria', doctor: 'Dr. Elena Rusu', to: 'joi 03.12, 15:00', date: '2026-12-03',
+        from: 'joi 10.12, 11:30', by: 'Maria', sms: 'delivered', sms_text: 'SMS trimis · livrat' },
+    ] }))
+    const rows = [...document.querySelectorAll('.dp-pl-m')]
+    expect(rows[0]!.querySelector('.dp-pl-w.auto')?.textContent).toBe('automat')
+    expect(rows[0]!.querySelector('small')?.textContent).toBe('joi 03.12, 14:00 · de pe marți 08.12, 10:00')
+    expect(rows[0]!.querySelector('.dp-pl-ms')?.textContent).toBe('SMS nelivrat — sunați pacientul')
+    expect(rows[0]!.querySelector('.dp-pl-ms')?.classList.contains('bad')).toBe(true)
+    expect(rows[1]!.querySelector('.dp-pl-w.auto')).toBeNull()
+    expect(rows[1]!.querySelector('small')?.textContent).toContain('· Maria')
+    expect(rows[1]!.querySelector('.dp-pl-ms')?.classList.contains('ok')).toBe(true)
   })
 })
 

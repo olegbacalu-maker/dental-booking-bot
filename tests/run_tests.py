@@ -362,6 +362,7 @@ SUITES = [
     ("Vrea mai devreme: повод колокольчика «освободилось место»", test_waitlist.suite_bell),
     ("Vrea mai devreme: место в колокольчике по правам журнала", test_waitlist.suite_bell_place),
     ("Vrea mai devreme: SMS о месте — волны, ответы, автоперенос, стоп-кран", test_waitlist.suite_sms),
+    ("Vrea mai devreme: SMS о месте ночью — «quiet» без «Trimite acum», волна с открытием", test_waitlist.suite_sms_night),
     ("Права врача: SMS закрыт, фиша вся, запись к себе", test_doctor_rights.suite_sms_and_card),
     ("PIN: битый auth.json", test_pin.suite_broken),
     ("PIN: не короче 6 при включённой сети", test_pin.suite_lan_pin),

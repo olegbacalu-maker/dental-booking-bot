@@ -145,6 +145,13 @@
           пришедшее каналом, не сдвигает повестку под ним;
   wl-muta «Mută» → «Confirmă: …» → перенос и отказ: строка человека одной высоты, раздел на месте;
   wl-screen экран «Locuri eliberate» — переход ссылкой раздела: таблица встаёт с первого кадра, без сдвигов;
+  wl-sms  SMS о месте (Premium, свой сервер с подставным облаком SMS и ссылок): строка «SMS pleacă la ora …»
+          с «Trimite acum» → волна → «SMS: 3 trimise» и слова людей («SMS trimis · ЧЧ:ММ») — место, строки
+          людей и раздел той же высоты на каждом кадре; вечером (клиника закрыта) кнопки нет, строка и раздел
+          неподвижны на опросе канала;
+  sms-accept «Setări › SMS», «Mută automat»: окно «Am citit și accept» (широкое, с пунктами, числами и
+          галочкой) — высота и место окна одни до и после галочки согласия, «Pornește» выключена без неё;
+          «Renunță» — галочка «Mută automat» снята, записи нет; согласие — запись и галочка стоит;
   notices-row «Setări › Stare sistem», строка «Notificări Windows» (сервер с токеном оболочки, состояние и
           исход — дверью оболочки `POST /shell/notices/state`, как их шлёт окно программы):
           «Trimite o notificare de test» → «Se așteaptă răspunsul Windows…» → исход (баннер, затем
@@ -259,6 +266,9 @@
             кадре окна строки нет;
   notices-row · у ответа проверки снято место под две строки (`.dp-notice-test{min-height:0}`) → в окне
             960 исход «fără banner» переносится, строки ниже съезжают.
+  wl-sms  · слово человека без места заранее (`.dp-pl-wl[aria-hidden]{display:none}`) → с волной строки
+            людей растут, место выше;
+  sms-accept · галочка согласия меняет высоту окна (`padding` у отмеченной) → окно прыгает под курсором.
   bell    · число в ряду и кнопка по содержимому → «Programare nouă» сдвигается при 3, «9+» и 0;
           · панель не в верхнем слое (`showPopover` снят) → `:popover-open` ложь;
           · полоса новой строки в потоке списка → строка под курсором едет вниз;
@@ -271,6 +281,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import inspect
 import json
 import os
@@ -294,14 +305,14 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import harness  # noqa: E402
 from harness import BOT, TZ, Client, Server, new_patient  # noqa: E402
 from test_plink import _license as plink_license  # noqa: E402
-from test_sms import KEY_ENV  # noqa: E402
+from test_sms import KEY_ENV, TICK as SMS_TICK, TOKEN as SMS_TOKEN  # noqa: E402
 from odo_shots import CDP, Page, login_cookie, start_edge  # noqa: E402
 
 SIZE = (1366, 768)
 LIVE_S = 12            # период опроса живого канала (services/live.ts › LIVE_MS)
 SCENARIOS = ("idle", "dialog", "status", "menu", "toast", "reduce", "leave", "close", "move", "stats", "print", "plan",
              "tile", "event", "agenda", "focus", "tarife", "picker", "pimport", "patient", "answer", "nextvisit", "nextvisit-busy", "wa", "wa-noaddr", "notices-row", "bell",
-             "wl-tick", "wl-section", "wl-muta", "wl-screen")
+             "wl-tick", "wl-section", "wl-muta", "wl-screen", "wl-sms", "sms-accept")
 STYLE_SCENARIOS = ("dialog", "status", "menu", "toast", "close", "reduce")
 
 # Замеры в странице: кадры, изменения узлов, сеть, сдвиги раскладки, запуски
@@ -449,7 +460,7 @@ COMMON = Own("Proba", "0697700")
 # растёт — новый сценарий заводит свой засев (OWN) или не сеет ничего (SEEDLESS).
 LEGACY = ("idle", "dialog", "status", "menu", "toast", "reduce", "leave", "close", "move", "stats", "print", "plan",
           "tile", "event", "agenda", "focus", "tarife", "picker", "pimport")
-SEEDLESS = ("notices-row",)
+SEEDLESS = ("notices-row", "sms-accept")
 # Семья сценариев делит один засев на сервер (места «Vrea mai devreme» — одни на все четыре).
 FAMILIES = {"wl": ("wl-tick", "wl-section", "wl-muta", "wl-screen")}
 # Свои засевы по семьям (сценарий без семьи — сам себе семья); первый — тот, что даёт `Run.own(семья)`.
@@ -465,6 +476,7 @@ OWN: dict[str, tuple[Own, ...]] = {
     "nextvisit-cross": (Own("Crucescu", "0697758"),),
     "bell": (Own("Clopotelescu", "0697790"),),
     "wl": (Own("Elibereaza", "0697782"), Own("Doritorescu", "0697781"), Own("Fereastra", "0697783")),
+    "wl-sms": (Own("Locsmsescu", "0697786"),),
 }
 # Отказ записи, после которого помощник засева пробует следующий старт: место занято или вне часов.
 SLOT_TAKEN = ("conflict", "outside", "outside_doc")
@@ -614,6 +626,8 @@ class Run:
         self.clinic: pathlib.Path | None = None         # clinic.json сервера (часы клиники)
         self.wl: dict = {}      # засев «Vrea mai devreme» (seed_wait)
         self.seeds: dict[tuple[str, str], Seed] = {}   # свои засевы сценариев на этом сервере (`own`)
+        self.bot: pathlib.Path | None = None            # дерево сервера (у пары — копия со сломанным правилом)
+        self.style = ""                                  # стиль прохода (`--styles`); пусто — как сохранён
 
     def own(self, fam: str, prefix: str = "") -> "Seed":
         """Свой засев семьи сценариев `fam` на этом сервере (один на сервер: живёт через все стили);
@@ -2761,6 +2775,142 @@ class Run:
                 f" (всех сдвигов {len(d['shifts'])}: {moved[:160]})")
         self.js("localStorage.setItem('dp_fold:places', '0'); 1")
 
+    # ---------- SMS о месте и окно согласия (Premium): свой сервер ----------
+
+    @contextlib.contextmanager
+    def offer_server(self):
+        """Свой сервер Premium на время сценария: право `sms_link`, счёт SMS и ссылки — у подставного облака
+        (как у набора `test_waitlist.suite_sms`), SMS о месте включены, автоперенос и напоминания выключены.
+        Общий сервер стенда их не включает: строки SMS легли бы в разделы мест семьи `wl`, а живое облако
+        ссылок — под плашки `answer`. Страница, клиент, папка данных и засевы на время блока — его."""
+        from test_waitlist import OfferStand
+        stand = OfferStand()
+        env = {**KEY_ENV, **SMS_TICK, "DENTART_PLINK_TICK_S": "600", "DENTART_OFFER_TICK_S": "0.3"}
+        s = Server(keep_dir=True, env=env, **({"bot": self.bot} if self.bot else {}))
+        cfg = json.loads(s.clinic.read_text(encoding="utf-8"))
+        cfg["sms"] = {**(cfg.get("sms") or {}),
+                      "day_before": {"on": False, "hour": 10, "variant": "standard"},
+                      "same_day": {"on": False, "hours": 2, "variant": "standard"},
+                      "link": {"confirm": False, "notify": True, "offer": True, "offer_auto": False,
+                               "offer_chain": 1, "offer_daily": 50}}
+        s.clinic.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+        plink_license(s.dir, {"url": stand.url, "token": SMS_TOKEN}, {"sms_link": 400})
+        was = (self.url, self.client, self.page, self.data_dir, self.clinic, self.seeds)
+        try:
+            with s:
+                c = Client(s.url).login()
+                if self.style:
+                    r = c.post_json("/api/settings/theme", {"style": self.style, "primary": "#0E9F8A", "custom": "",
+                                                            "menu": "soft"})
+                    if r.msg != "ok_theme":
+                        raise SystemExit(f"стиль {self.style} не сохранился на сервере Premium: {r.msg}")
+                self.url, self.client, self.page = s.url, c, Page(self.cdp, s.url)
+                self.data_dir, self.clinic, self.seeds = s.dir, s.clinic, {}
+                try:
+                    yield stand
+                finally:
+                    # страница уходит с сервера до его остановки: опрос канала не стучится в закрытый порт
+                    self.cdp.cmd("Page.navigate", url="about:blank")
+                    self.cdp.drain(0.5)
+        finally:
+            self.url, self.client, self.page, self.data_dir, self.clinic, self.seeds = was
+            s.drop()
+            stand.close()
+
+    PLACE_SMS = ("() => { const s = document.querySelector('.dp-places'); const p = s && s.querySelector('.dp-pl');"
+                 " if (!p) return null; const l = p.querySelector('.dp-pl-sms');"
+                 " return [Math.round(s.getBoundingClientRect().top), s.offsetHeight, p.offsetHeight,"
+                 " l ? l.offsetHeight : -1, Array.from(p.querySelectorAll('.dp-pl-p')).map((r) => r.offsetHeight).join(','),"
+                 " l ? l.textContent.trim() : '',"
+                 " Array.from(p.querySelectorAll('.dp-pl-w')).filter((w) => w.textContent.trim()).length,"
+                 " !!p.querySelector('.dp-pl-send')]; }")
+
+    def wl_sms(self) -> None:
+        """SMS о месте на своём сервере Premium: строка паузы «SMS pleacă la ora …» с «Trimite acum» → волна →
+        «SMS: N trimise» и слова людей; место, строки людей и раздел одной высоты на каждом кадре. Клиника
+        закрыта (вечер) — кнопки нет, строка и раздел неподвижны на опросе канала."""
+        with self.offer_server() as stand:
+            seed = self.own("wl-sms")
+            for i, t in enumerate(("Ana", "Ion", "Vlad")):
+                seed.book(wl_day(8 + i), doctors=("d2",), minutes=30, at="10:00", service="consult", tag=t,
+                          earlier=True)
+            wl_cancel(self.client, seed.book([wl_day(d) for d in WL_DAYS], doctors=("d2",), minutes=30, minute=30,
+                                             service="consult", tag="Loc"))
+            time.sleep(2.0)             # час первой SMS решает таймер мест (доли секунды)
+            self.home()
+            self.js("localStorage.setItem('dp_fold:places', '1'); 1")
+            self.home()
+            self.wl_into_view()
+            base = self.js(f"({self.PLACE_SMS})()")
+            if base is None:
+                self.ok(False, "SMS о месте: места в разделе нет")
+                return
+            if base[7]:
+                d = self.tap("document.querySelector('.dp-places .dp-pl .dp-pl-send')", LIVE_S + 3, self.PLACE_SMS,
+                             scroll=False)
+            else:
+                self.js(f"__mc.sample = {self.PLACE_SMS}; __mc.reset(); 1")
+                self.cdp.drain(LIVE_S + 1.5)
+                d = self.take()
+            seen = [s for s in d["samples"] if s]
+            last = seen[-1] if seen else base
+            geo = sorted({tuple(s[:5]) for s in seen} | {tuple(base[:5])})
+            self.ok(base[5].startswith("SMS pleacă"), f"SMS о месте: строка паузы «{base[5]}»"
+                    f" ({'с «Trimite acum»' if base[7] else 'без кнопки: клиника закрыта'})")
+            if base[7]:
+                posts = [r["status"] for r in d["res"] if r["name"].endswith("/send")]
+                sent = sum(1 for x in stand.sends if x["json"].get("kind") == "offer")
+                self.ok(posts == [200] and last[5].startswith("SMS:") and last[6] >= 1 and sent >= 1 and len(geo) == 1,
+                        f"SMS о месте: «Trimite acum» ({posts}) → «{last[5]}», слов людей {last[6]}, SMS ушло {sent} —"
+                        f" место, строки людей и раздел одной высоты ({geo[:3]})")
+            else:
+                self.ok(len(geo) == 1 and last[5] == base[5],
+                        f"SMS о месте: опрос канала — строка «{last[5]}», место и раздел неподвижны ({geo[:3]})")
+            self.js("localStorage.setItem('dp_fold:places', '0'); 1")
+
+    ACK = ("() => { const d = document.querySelector('dialog.dp-ask[open]'); if (!d) return null;"
+           " const ok = d.querySelector('.dp-ask-btns .savebtn'); const b = document.querySelector('.dp-sms-pl');"
+           " return [d.offsetTop, d.offsetHeight, d.offsetWidth, b ? Math.round(b.getBoundingClientRect().top) : -1,"
+           " ok ? ok.disabled : null]; }")
+    AUTO = "document.querySelector('.dp-sms-pl .dp-sms-sub input[type=checkbox]')"
+
+    def sms_accept(self) -> None:
+        """«Mută automat» на экране SMS (сервер Premium): окно «Am citit și accept» — высота, ширина и место
+        одни до и после галочки согласия, «Pornește» выключена без неё; «Renunță» — галочка снята и записи
+        нет; согласие — запись, галочка стоит, окно ушло."""
+        with self.offer_server():
+            self.home()
+            self.page.go("/admin/settings/sms")
+            time.sleep(1.0)
+            if not self.js(f"(() => {{ const a = {self.AUTO}; return !!a && !a.disabled && !a.checked; }})()"):
+                self.ok(False, "окно согласия: галочки «Mută automat» нет, она выключена или уже стоит")
+                return
+            agree = "document.querySelector('dialog.dp-ask[open] .dp-ask-agree input')"
+            for keep in (False, True):
+                d = self.tap(self.AUTO, 1.0, self.ACK)
+                opened = [s for s in d["samples"] if s]
+                if not opened:
+                    self.ok(False, "окно согласия: «Mută automat» не открыло окна")
+                    return
+                base = opened[-1]
+                d = self.tap(agree, 0.6, self.ACK, scroll=False)
+                seen = [s for s in d["samples"] if s]
+                geo = sorted({tuple(s[:4]) for s in seen} | {tuple(base[:4])})
+                self.ok(base[4] is True and bool(seen) and seen[-1][4] is False and len(geo) == 1,
+                        f"окно согласия: галочка «Am citit și accept» включает «Pornește»"
+                        f" ({base[4]} → {seen[-1][4] if seen else None}), окно и блок на месте ({geo[:3]})")
+                btn = ".dp-ask-btns .savebtn" if keep else ".dp-ask-btns .pl-btn"
+                d = self.tap(f"document.querySelector('dialog.dp-ask[open] {btn}')", 1.5, scroll=False)
+                saves = [r["status"] for r in d["res"] if r["name"] == "/api/settings/sms"]
+                on = self.js(f"{self.AUTO}.checked")
+                gone = self.js("!document.querySelector('dialog.dp-ask[open]')")
+                if keep:
+                    self.ok(200 in saves and on is True and gone,
+                            f"окно согласия: «Pornește» — запись {saves}, галочка стоит ({on}), окно ушло ({gone})")
+                else:
+                    self.ok(not saves and on is False and gone,
+                            f"окно согласия: «Renunță» — записи нет {saves}, галочка снята ({on}), окно ушло ({gone})")
+
     def scenario(self, name: str, polls: int) -> None:
         print(f"[{self.label}] {name}")
         self.home()
@@ -3158,6 +3308,9 @@ PAIRS = [
      {"css": ".dp-pl-p:has(.dp-pl-cancel) .dk-b > small:last-child{display:none !important}"}),
     ("wl-screen", "таблица экрана мест въезжает",
      {"css": "@keyframes mc-in{from{margin-top:60px}}.dp-places-scr .dp-pls-tab{animation:mc-in .6s ease both}"}),
+    ("wl-sms", "слово человека без места заранее", {"css": ".dp-pl-wl[aria-hidden]{display:none !important}"}),
+    ("sms-accept", "галочка согласия меняет высоту окна",
+     {"css": ".dp-ask-agree:has(input:checked){padding-bottom:20px !important}"}),
 ]
 
 
@@ -3180,6 +3333,7 @@ def run_tree(cdp: CDP, bot: pathlib.Path | None, label: str, names, polls: int, 
             run = Run(cdp, s1.url, label, c, datetime.now(TZ).date().isoformat())
             run.data_dir = s1.dir
             run.clinic = s1.clinic
+            run.bot = bot
             if "plan" in names or "picker" in names:
                 run.pid, run.listed = seed_plan(c)
             if "tarife" in names or "picker" in names:
@@ -3198,6 +3352,7 @@ def run_tree(cdp: CDP, bot: pathlib.Path | None, label: str, names, polls: int, 
                     if r.msg != "ok_theme":
                         raise SystemExit(f"стиль {style} не сохранился: {r.msg}")
                     run.label = f"{label} · {style}"
+                    run.style = style
                     # названные ключом --only сценарии — в каждом стиле; без него — набор стилей
                     for name in (names if len(names) < len(SCENARIOS) else STYLE_SCENARIOS):
                         run.scenario(name, polls)

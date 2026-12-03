@@ -906,6 +906,15 @@ def _previews(s: dict) -> dict:
                          phone_line=s[plan.PHONE_LINE_KEY], starts=starts, on_day=now.date(),
                          link=plink_loop.preview_url())
         out[plan.LINK_KEY][lang] = {"text": text, "segments": rule.parts(text)[2]}
+    # места SMS-ом (Premium): SMS о месте и «mutată» на завтра 14:00, адрес — образец
+    slot = (now + timedelta(days=1)).replace(hour=14, minute=0, second=0, microsecond=0)
+    out[plan.OFFER_KIND], out[plan.MOVED_KIND] = {}, {}
+    for lang in plan.LANGS:
+        for kind, text in ((plan.OFFER_KIND, plan.offer_text(lang, clinic=eng.CLINIC_NAME, slot=slot, on_day=now.date(),
+                                                              link=plink_loop.preview_url())),
+                           (plan.MOVED_KIND, plan.moved_text(lang, clinic=eng.CLINIC_NAME, phone=eng.CLINIC_PHONE,
+                                                             starts=slot, on_day=now.date()))):
+            out[kind][lang] = {"text": text, "segments": rule.parts(text)[2]}
     # «Rechemări»: вариант → язык, без события и часа
     out[plan.RECALL] = {}
     for v in plan.RECALL_VARIANTS:
@@ -951,7 +960,9 @@ def screen() -> dict:
                     + ([{"key": plan.CUSTOM, "label": plan.VARIANT_LABEL[plan.CUSTOM], "parts": None}]
                        if custom else []),
                     "recall_variants": [{"key": v, "label": plan.VARIANT_LABEL[v]} for v in plan.RECALL_VARIANTS],
-                    "recall_auto_daily": plan.RECALL_AUTO_DAILY},
+                    "recall_auto_daily": plan.RECALL_AUTO_DAILY,
+                    "offer_daily": [plan.OFFER_DAILY.start, plan.OFFER_DAILY.stop - 1],
+                    "offer_chain": plan.OFFER_CHAIN.stop - 1},
         "previews": _previews(s) if available() else {},
         "forecast": {**fc, "days_left": (int(int((acc or {}).get("balance") or 0) // daily)
                                          if acc and daily > 0 else None)},

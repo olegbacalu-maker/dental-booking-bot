@@ -30,7 +30,9 @@ import {
 } from './dash'
 import type { Slot } from './slot'
 import { freshOf, movedOf, readSeen, vinOf, writeSeen, FRESH_MS, MOVED_MS, VIN_MS } from './fresh'
-import { answerDay, answerKeys, newAnswers, stackAnswers, type AnswerPlate } from './answers'
+import {
+  answerDay, answerKeys, newAnswers, newPlaces, placeKeys, stackAnswers, stackPlaces, type Plate, type PlacePlate,
+} from './answers'
 import { AnswerToasts } from './AnswerToasts'
 import type { DeskAnswer } from './desk'
 import { useLastShown, useLingering, useOpening } from '../../utils/motion'
@@ -161,7 +163,9 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
      конвертов, как `moved`. */
   const [vin, setVin] = useState<ReadonlySet<number>>(NO_FRESH)
   /* Плашки «пациент ответил» (Premium, вид A): стопка внизу справа, новое — из разницы конвертов. */
-  const [plates, setPlates] = useState<AnswerPlate[]>([])
+  const [plates, setPlates] = useState<Plate[]>([])
+  /* «Deschide locurile» плашки: каждый щелчок раскрывает раздел мест заново, даже при том же якоре. */
+  const [placesAsk, setPlacesAsk] = useState(0)
   /* Окно визита другого дня, заказанное плашкой: откроется, когда канал принесёт тот день. */
   const [want, setWant] = useState<{ id: number; date: string } | null>(null)
   /* ⚠️ Со снимком, как у карточки, и по той же причине: заметку могли убрать
@@ -285,6 +289,8 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
   /* Ключи ответов прошлого конверта (`desk.answers`). ⛔ Только в памяти экрана: первый показ —
      `null`, и ночные ответы не всплывают. `desk` — про сегодня, не про день листания: день не важен. */
   const answered = useRef<Set<string> | null>(null)
+  /* Ключи новостей о местах прошлого конверта (`desk.earlier`) — по тем же правилам. */
+  const placed = useRef<Set<string> | null>(null)
   useEffect(() => {
     const d = state.data
     if (!d || shown.current === d) return
@@ -318,7 +324,12 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
     const fresher = newAnswers(answered.current, list)
     answered.current = answerKeys(list)
     if (fresher.length) setPlates((p) => stackAnswers(p, fresher))
-    else if (list == null) setPlates((p) => (p.length ? [] : p))
+    /* плашки о местах — включены вместе с плашками ответа: та же галочка «Anunță pe ecran» */
+    const on = list != null
+    const gotPlaces = newPlaces(placed.current, d.desk.earlier)
+    placed.current = placeKeys(d.desk.earlier, on)
+    if (gotPlaces.length && on) setPlates((p) => stackPlaces(p, gotPlaces))
+    if (!on) setPlates((p) => (p.length ? [] : p))
   }, [state.data])
 
   /* ⛔ Пометку снимает ТАЙМЕР, а не `animationend`: под
@@ -425,6 +436,15 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
     if (day === null || day === d.date) { openById(d, a.id); return }
     setWant({ id: a.id, date: day })
     navigate(`/admin?date=${day}`)
+  }
+
+  const openPlace = (x: PlacePlate) => {
+    const d = state.data
+    if (!d) return
+    if (x.p.kind === 'want' || x.p.appt === undefined) { setPlacesAsk((n) => n + 1); return }
+    if (x.p.date === d.date) { openById(d, x.p.appt); return }
+    setWant({ id: x.p.appt, date: x.p.date })
+    navigate(`/admin?date=${x.p.date}`)
   }
 
   const openNoteById = (m: DashModel, id: number) => {
@@ -558,7 +578,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
             actions={d.actions}
             onSlot={(dk, name, hour) => setSlot({ dk, name, hour })}
             onStatus={(id, to) => { void act(() => dash.status(d.date, id, to)) }}
-            onPlaces={refresh} placesHash={hash} />
+            onPlaces={refresh} placesHash={hash} placesAsk={placesAsk} />
         </div>
       </div>
 
@@ -698,7 +718,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
       )}
       {toast && <Toast {...toast} onClose={() => setToast(null)} />}
       {/* после плашки действия: стопка ответов встаёт над ней (`.toastbox ~ .dp-ans`) */}
-      <AnswerToasts plates={plates} onOpen={openAnswer} onGone={dropPlate} />
+      <AnswerToasts plates={plates} onOpen={openAnswer} onPlace={openPlace} onGone={dropPlate} />
     </section>
   )
 }

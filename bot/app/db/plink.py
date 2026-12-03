@@ -120,6 +120,14 @@ async def plink_last_no(since: datetime) -> int:
         _iso(since)) or 0)
 
 
+async def plink_last_want(since: datetime) -> int:
+    """Номер последней перемены «Vreau» на предложение места после `since`, которое ещё ждёт
+    стойку (0 — нет): уведомлению у часов. Перенесённое — уже `moved`, не «ждёт»."""
+    return int(await _fetchval(
+        "SELECT COALESCE(MAX(seq), 0) FROM sms_links WHERE kind = 'offer' AND state = 'want' AND answer_at > ?",
+        _iso(since)) or 0)
+
+
 async def plink_stale() -> list[str]:
     """Живые коды, чей визит перенесён, отменён, удалён, у пациента «Fără SMS» или он в
     архиве: их надо закрыть, иначе пациент ответил бы на то, чего больше нет."""

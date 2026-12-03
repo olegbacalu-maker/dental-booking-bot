@@ -148,6 +148,15 @@ async def sms_log_sent(patient_id: int, kind: str, phone: str, text: str, segmen
     return int(rows[0]["id"]) if rows else None
 
 
+async def sms_states_of(idems: list[str]) -> dict:
+    """Состояние SMS по ключам повтора: {ключ: состояние}; ключа нет — SMS не было."""
+    keys = [str(k) for k in idems]
+    if not keys:
+        return {}
+    rows = await _fetch(f"SELECT idem, state FROM sms_log WHERE idem IN ({','.join('?' * len(keys))})", *keys)
+    return {r["idem"]: r["state"] for r in rows}
+
+
 async def sms_states_by_kind(kind: str, patient_id: int | None = None) -> list:
     """Ключ, состояние и момент состояния всех SMS вида — `core/recall` сводит
     их со строками списка по ключу (одна выборка на картотеку)."""

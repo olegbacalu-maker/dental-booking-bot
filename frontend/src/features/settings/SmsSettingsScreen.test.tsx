@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../../services/api'
 import { openScreen } from '../../test/openScreen'
@@ -460,7 +460,8 @@ describe('SmsSettingsScreen — Premium волна 2а', () => {
     const link = screen.getByLabelText(/Pacientul răspunde prin link/) as HTMLInputElement
     expect(link.disabled).toBe(true)
     expect(link.checked).toBe(false)
-    const chip = screen.getByText('Disponibil în Premium').closest('.chip') as HTMLElement
+    const mem = document.querySelector('[data-block="mem"]') as HTMLElement
+    const chip = within(mem).getByText('Disponibil în Premium').closest('.chip') as HTMLElement
     expect(chip.querySelector('svg')).toBeTruthy()          // замок — наш SVG, не знак Windows
     expect(screen.getByText(/fără să sune la clinică/)).toBeTruthy()
     expect(screen.queryByText(/Atenție: SMS-ul cu link/)).toBeNull()
@@ -516,5 +517,161 @@ describe('SmsSettingsScreen — Premium волна 2а', () => {
     expect(screen.queryByLabelText(/Pacientul răspunde prin link/)).toBeNull()
     expect(document.querySelector('.dp-sms-fc')).toBeNull()
     expect((screen.getByLabelText('Cu o zi înainte — textul') as HTMLSelectElement).selectedOptions[0]!.textContent).toBe('Standard')
+  })
+})
+
+/* Блок «Locuri eliberate» (Premium): SMS о месте, «Mută automat» через окно согласия,
+   «Avansat» (цепочка и потолок в день), стоп-краны DentPilot, права, Plus и Basic. */
+const OFFER_PV = {
+  ro: { text: 'Clinica Test: loc liber mai devreme - joi, 10.12, ora 14:00. Va mutam programarea? Raspundeti: https://v.dentpilot.md/K7Q2MX', segments: 1 },
+  ru: { text: 'Клиника Test: место раньше — в четверг, 10.12, в 14:00. Перенести запись? https://v.dentpilot.md/K7Q2MX', segments: 2 },
+}
+const MOVED_PV = {
+  ro: { text: 'Clinica Test: am mutat programarea dvs. pe joi, 10.12, ora 14:00. Daca nu va convine, sunati: +373 60 000 000', segments: 1 },
+  ru: { text: 'Клиника Test: запись перенесена — в четверг, 10.12, в 14:00. Не подходит — звоните +373 60 000 000', segments: 2 },
+}
+const W3: SmsData = {
+  ...W2,
+  settings: { ...W2.settings, link: { confirm: true, notify: true, offer: true, offer_auto: false, offer_daily: 12,
+    offer_chain: 1, offer_ack: null } },
+  options: { ...W2.options, offer_daily: [1, 50], offer_chain: 3 },
+  previews: { ...W2.previews, offer: OFFER_PV as never, changed: MOVED_PV as never },
+  can_places: true, can_auto: true, offer_edition: 1, offer_stop: { sms: false, auto: false },
+  offer_stats: 'În ultimele 30 de zile: 6 pacienți au cerut un loc prin SMS; recepția a mutat 5 dintre ei, în medie la 40 min după cerere.',
+}
+const placesCard = () => document.querySelector('[data-block="places"]') as HTMLElement
+const offerBox = () => within(placesCard()).getByLabelText(/SMS când se eliberează un loc/) as HTMLInputElement
+const autoBox = () => within(placesCard()).getByLabelText('Mută automat') as HTMLInputElement
+const lastLink = () => (post.mock.lastCall![1] as { link: Record<string, unknown> }).link
+
+describe('SmsSettingsScreen — «Locuri eliberate» (Premium)', () => {
+  it('директор: SMS о месте с меткой, предпросмотры RO/RU обоих SMS, «Avansat» свёрнут, ссылка на список', async () => {
+    get.mockResolvedValueOnce(ok(W3))
+    open()
+    await screen.findByText('42')
+    const card = placesCard()
+    expect(offerBox().checked).toBe(true)
+    expect(offerBox().disabled).toBe(false)
+    expect(offerBox().closest('label')!.querySelector('.dp-sms-tag')!.textContent).toBe('Premium')
+    expect(autoBox().checked).toBe(false)
+    expect(autoBox().disabled).toBe(false)
+    expect(within(card).getByText(/loc liber mai devreme - joi, 10.12/)).toBeTruthy()
+    expect(within(card).getByText(/am mutat programarea dvs\. pe joi/)).toBeTruthy()
+    expect(within(card).getByText('SMS despre loc · русский · 2 SMS')).toBeTruthy()
+    expect(within(card).getByText('Programare mutată · română · 1 SMS')).toBeTruthy()
+    const adv = card.querySelector('details.dp-sms-adv') as HTMLDetailsElement
+    expect(adv.open).toBe(false)
+    expect(adv.querySelector('summary')!.textContent).toBe('Avansat: lanț 1 · max 12 SMS/zi')
+    expect(within(card).getByText('Locuri eliberate și Mutări ›').getAttribute('href')).toBe('/admin/locuri')
+    expect(within(card).queryByText('Doar directorul poate porni mutarea automată.')).toBeNull()
+    expect(card.querySelector('.dp-sms-stop')).toBeNull()
+    // прогноз расхода мест не считает — одна строка без числа
+    expect(screen.getByText('Estimarea este fără SMS despre locuri eliberate.')).toBeTruthy()
+  })
+
+  it('«Mută automat»: без согласия ничего не уходит; с согласием — галочка и номер редакции', async () => {
+    get.mockResolvedValueOnce(ok(W3))
+    open()
+    await screen.findByText('42')
+    // экран смонтирован без хоста окна — вопрос задаёт запасной путь `ask`
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false)
+    fireEvent.click(autoBox())
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
+    expect(confirm.mock.calls[0]![0]).toMatch(/programul mută singur programarea pacientului/)
+    expect(post).not.toHaveBeenCalled()
+    confirm.mockReturnValueOnce(true)
+    post.mockResolvedValueOnce(ok(W3))
+    fireEvent.click(autoBox())
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    expect(post.mock.lastCall![1]).toMatchObject({ offer_accept: 1 })
+    expect(lastLink()).toMatchObject({ offer: true, offer_auto: true })
+  })
+
+  it('выключить: SMS о месте снимает и автоперенос; «Mută automat» снимается без окна', async () => {
+    const auto: SmsData = { ...W3, settings: { ...W3.settings, link: { ...W3.settings.link!, offer_auto: true } } }
+    get.mockResolvedValueOnce(ok(auto))
+    open()
+    await screen.findByText('42')
+    const confirm = vi.spyOn(window, 'confirm')
+    post.mockResolvedValue(ok(W3))
+    fireEvent.click(autoBox())
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    expect(confirm).not.toHaveBeenCalled()
+    expect(post.mock.lastCall![1]).not.toHaveProperty('offer_accept')
+    expect(lastLink()).toMatchObject({ offer: true, offer_auto: false })
+    await waitFor(() => expect(offerBox().disabled).toBe(false))
+    fireEvent.click(offerBox())
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
+    expect(lastLink()).toMatchObject({ offer: false, offer_auto: false })
+  })
+
+  it('«Avansat»: цепочка кнопкой, потолок — числом при уходе из поля; кривое число не уходит', async () => {
+    get.mockResolvedValueOnce(ok(W3))
+    post.mockResolvedValue(ok(W3))
+    open()
+    await screen.findByText('42')
+    const seg = within(placesCard()).getByRole('group', { name: /locul eliberat de pacientul mutat/ })
+    expect([...seg.querySelectorAll('button')].map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([
+      ['Nu', 'false'], ['O dată', 'true'], ['De 2 ori', 'false'], ['De 3 ori', 'false']])
+    fireEvent.click(within(seg).getByText('De 2 ori'))
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    expect(lastLink()).toMatchObject({ offer_chain: 2 })
+    await waitFor(() => expect(offerBox().disabled).toBe(false))
+    const daily = within(placesCard()).getByLabelText('Maximum SMS despre locuri pe zi:') as HTMLInputElement
+    fireEvent.change(daily, { target: { value: '0' } })
+    fireEvent.blur(daily)
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(daily.value).toBe('12')
+    fireEvent.change(daily, { target: { value: '20' } })
+    fireEvent.blur(daily)
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
+    expect(lastLink()).toMatchObject({ offer_daily: 20 })
+  })
+
+  it('регистратура: SMS о месте можно, автоперенос — только директор', async () => {
+    get.mockResolvedValueOnce(ok({ ...W3, can_order: false, can_auto: false }))
+    open()
+    await screen.findByText('42')
+    expect(offerBox().disabled).toBe(false)
+    expect(autoBox().disabled).toBe(true)
+    expect(within(placesCard()).getByText('Doar directorul poate porni mutarea automată.')).toBeTruthy()
+  })
+
+  it('стоп-краны DentPilot: строка у SMS о месте и у автопереноса', async () => {
+    get.mockResolvedValueOnce(ok({ ...W3, settings: { ...W3.settings, link: { ...W3.settings.link!, offer_auto: true } },
+      offer_stop: { sms: true, auto: true } }))
+    open()
+    await screen.findByText('42')
+    const stops = [...placesCard().querySelectorAll('.dp-sms-stop')].map((x) => x.textContent)
+    expect(stops).toEqual([
+      'SMS-urile despre locuri sunt oprite temporar de DentPilot. Locurile apar la recepție, ca până acum.',
+      'Mutarea automată este oprită temporar de DentPilot. Cererile pacienților ajung la recepție, ca fără bifă.',
+    ])
+    expect(placesCard().querySelectorAll('.dp-sms-stop svg').length).toBe(2)
+  })
+
+  it('Plus: «Disponibil în Premium» с замком, галочки неактивны, без «Avansat» и предпросмотров; список — есть', async () => {
+    get.mockResolvedValueOnce(ok({ ...PLUS, settings: { ...PLUS.settings, link: { confirm: false, notify: true, offer: true } },
+      can_places: true, can_auto: true }))
+    open()
+    await screen.findByText('42')
+    const card = placesCard()
+    expect(within(card).getByText('Disponibil în Premium').closest('.chip')!.querySelector('svg')).toBeTruthy()
+    expect(offerBox().disabled).toBe(true)
+    expect(offerBox().checked).toBe(false)
+    expect(autoBox().disabled).toBe(true)
+    expect(card.querySelector('details.dp-sms-adv')).toBeNull()
+    expect(card.querySelector('.dp-sms-preview')).toBeNull()
+    expect(within(card).getByText('Locuri eliberate și Mutări ›')).toBeTruthy()
+    expect(screen.queryByText('Estimarea este fără SMS despre locuri eliberate.')).toBeNull()
+  })
+
+  it('Basic: прежняя строка-дверь в список, без галочек мест', async () => {
+    get.mockResolvedValueOnce(ok({ ...W3, enabled: false, active: false, blocked: 'sms_basic' }))
+    open()
+    await screen.findByText(/Modulul SMS este oprit/)
+    const card = placesCard()
+    expect(within(card).getByText('Deschide lista ›').getAttribute('href')).toBe('/admin/locuri')
+    expect(within(card).queryByLabelText(/SMS când se eliberează un loc/)).toBeNull()
   })
 })

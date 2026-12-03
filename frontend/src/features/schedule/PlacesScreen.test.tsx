@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../../services/api'
+import { ApiError } from '../../types/api'
 import { openScreen } from '../../test/openScreen'
 import { loadPlaces, PlacesScreen } from './PlacesScreen'
 import type { PlacesList, PlacesRow } from './waitlist'
@@ -90,5 +91,74 @@ describe('PlacesScreen', () => {
     await waitFor(() => expect(document.querySelector('.dp-pl-none')).not.toBeNull())
     expect(document.querySelector('.dp-pl-none')?.textContent).toContain('Niciun loc eliberat')
     expect(document.querySelector('.dp-places-scr > .hint')?.textContent).toContain('90 de zile')
+  })
+
+  it('отказ в праве при загрузке — уход на главную словом кода; экран не монтируется', async () => {
+    get.mockRejectedValueOnce(new ApiError({ kind: 'forbidden', code: 'no_access', text: 'Nu aveți acces' }, 'f'))
+    const navigate = vi.fn()
+    open('/admin/locuri', navigate)
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/admin?msg=no_access'))
+    expect(document.querySelector('.dp-places-scr')).toBeNull()
+  })
+
+  it('движок не ответил — «Reîncearcă» спрашивает заново', async () => {
+    get.mockRejectedValueOnce(new ApiError({ kind: 'network', detail: 'x' }, 'x'))
+    get.mockResolvedValueOnce(ok(DATA))
+    open()
+    fireEvent.click(await screen.findByRole('button', { name: /Reîncearcă/ }))
+    await waitFor(() => expect(rows().length).toBe(4))
+  })
+})
+
+/* SMS о месте (Premium): плашка «N SMS despre locuri», колонка «SMS», «automat», судьба SMS «mutată». */
+describe('PlacesScreen — SMS о месте', () => {
+  const SMS: PlacesList = {
+    ...DATA,
+    sms: { on: true, n: 7 },
+    rows: [
+      row({ sms: { sent: 3, asked: 1, hold: '', hold_text: '' },
+        moved: { pid: 5, appt: 11, name: 'Popescu Ana', from: 'marți 08.12, 10:00', by: 'automat', at: '29.11, 11:42',
+          sms: 'undelivered', sms_text: 'SMS nelivrat — sunați pacientul' } }),
+      row({ id: 2, state: 'open', outcome: 'deschis', moved: null, by: '', closed_at: '',
+        sms: { sent: 0, asked: 0, hold: 'lead', hold_text: 'Mai puțin de 3 ore până la loc — prea târziu pentru SMS' } }),
+      row({ id: 3, state: 'filled', moved: { pid: 6, name: 'Ionescu Maria', from: 'joi 10.12, 11:30', by: 'Maria',
+        at: '29.11, 12:00', sms: 'delivered', sms_text: 'SMS trimis · livrat' }, sms: { sent: 2, asked: 2, hold: '', hold_text: '' } }),
+    ],
+  }
+
+  it('плашка и колонка: «3 trimise · 1 a cerut»; без SMS — прочерк и причина словом сервера', async () => {
+    get.mockResolvedValueOnce(ok(SMS))
+    open()
+    await waitFor(() => expect(rows().length).toBe(3))
+    const chip = document.querySelector('.dp-pls-chip.sms') as HTMLElement
+    expect(chip.textContent).toBe(' 7 SMS despre locuri')
+    expect(chip.querySelector('svg')).toBeTruthy()
+    expect([...document.querySelectorAll('thead th')].map((t) => t.textContent)).toContain('SMS')
+    const cells = rows().map((r) => r.querySelector('td.dp-pls-sms')?.textContent)
+    expect(cells).toEqual(['3 trimise · 1 a cerut', '—Mai puțin de 3 ore până la loc — prea târziu pentru SMS', '2 trimise · 2 au cerut'])
+  })
+
+  it('перенос: «automat» меткой вместо имени, SMS «mutată» — значком и словом; недоставленная — красным', async () => {
+    get.mockResolvedValueOnce(ok(SMS))
+    open()
+    await waitFor(() => expect(rows().length).toBe(3))
+    const [auto, , desk] = rows()
+    expect(auto?.querySelector('.dp-pls-auto')?.textContent).toBe(' automat')
+    const ms = auto?.querySelector('small.dp-pls-ms') as HTMLElement
+    expect(ms.textContent).toBe(' SMS nelivrat — sunați pacientul')
+    expect(ms.classList.contains('bad')).toBe(true)
+    expect(ms.querySelector('svg')).toBeTruthy()
+    expect(desk?.querySelector('.dp-pls-auto')).toBeNull()
+    expect(desk?.textContent).toContain('Maria')
+    expect(desk?.querySelector('small.dp-pls-ms')?.classList.contains('ok')).toBe(true)
+  })
+
+  it('без Premium и без SMS за период — ни плашки, ни колонки', async () => {
+    get.mockResolvedValueOnce(ok({ ...DATA, sms: { on: false, n: 0 } }))
+    open()
+    await waitFor(() => expect(rows().length).toBe(4))
+    expect(document.querySelector('.dp-pls-chip.sms')).toBeNull()
+    expect(document.querySelector('td.dp-pls-sms')).toBeNull()
+    expect([...document.querySelectorAll('thead th')].map((t) => t.textContent)).not.toContain('SMS')
   })
 })

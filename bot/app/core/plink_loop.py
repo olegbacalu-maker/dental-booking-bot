@@ -63,13 +63,15 @@ STOP = "stop"                               # стоп-кран поставщи
 REFUSED = "refused"                         # прочий отказ сервера: в эту волну SMS о месте нет
 
 _hook: dict = {"apply": None, "offer": None}
-# стоп-краны поставщика из последнего забора; автоперенос — только по явному `auto: true`
-_offer: dict = {"sms": True, "auto": False}
+# стоп-краны поставщика из последнего забора; автоперенос — только по явному `auto: true`;
+# `known` — забор был: до него «auto: false» значит «не спрашивали», а не стоп-кран
+_offer: dict = {"sms": True, "auto": False, "known": False}
 _task: asyncio.Task | None = None
 _wake: asyncio.Event | None = None
 _lock: asyncio.Lock | None = None
 _last: dict = {"at": None, "outcome": "", "error": "", "applied": 0}
 _cant: dict = {"seq": 0}                    # последний «Nu pot veni» за CANT_WINDOW — уведомлению у часов
+_want: dict = {"seq": 0}                    # последний «Vreau» на место, оставленный стойке, — тоже к часам
 # после итога или закрытия — один забор и без живых кодов: «Nu mai doresc oferte», нажатый до
 # того, как итог дошёл до сервера, остаётся у него последним словом и иначе не был бы забран
 _owed: dict = {"pull": False}
@@ -351,7 +353,7 @@ async def _pull(base: str, token: str, now: datetime) -> int:
         if outcome != wire.OK:
             _last["error"] = str(body.get("code") or outcome) if outcome == wire.DENIED else outcome
             return n
-        _offer.update(body["offer"])
+        _offer.update(body["offer"], known=True)
         _owed["pull"] = False
         for it in body["items"]:
             if it["seq"] <= after:
@@ -391,8 +393,14 @@ async def tick() -> str:
 
 
 async def startup() -> None:
-    """Последний «Nu pot veni» за CANT_WINDOW — уведомлению у часов после перезапуска."""
+    """Последние «Nu pot veni» и «Vreau» за CANT_WINDOW — уведомлениям у часов после перезапуска."""
     _cant["seq"] = await db.plink_last_no(_now() - CANT_WINDOW)
+    _want["seq"] = await db.plink_last_want(_now() - CANT_WINDOW)
+
+
+def wanted(seq: int) -> None:
+    """«Vreau» на место ждёт стойку (программа сама не перенесла) — уведомление у часов."""
+    _want["seq"] = max(_want["seq"], int(seq))
 
 
 def _tick_seconds() -> float:
@@ -445,6 +453,19 @@ def cant_item() -> dict | None:
     if not _cant["seq"] or not allowed():
         return None
     return {"id": f"plink:no:{_cant['seq']}", "title": CANT_TITLE, "body": CANT_TEXT, "open": "/admin"}
+
+
+WANT_TITLE = "Un pacient vrea un loc eliberat"
+WANT_TEXT = "Deschideți „Locuri eliberate”."
+
+
+def want_item() -> dict | None:
+    """Уведомление у часов на «Vreau» по месту: без имени, места и врача — как `cant_item`. Своё
+    начало `id`: по нему оболочка делает метку Windows, с «plink» запись заменила бы «Nu pot veni»."""
+    if not _want["seq"] or not allowed():
+        return None
+    from .waitlist import PLACES_OPEN
+    return {"id": f"loc:{_want['seq']}", "title": WANT_TITLE, "body": WANT_TEXT, "open": PLACES_OPEN}
 
 
 def preview_url() -> str:

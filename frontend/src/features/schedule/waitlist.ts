@@ -20,6 +20,20 @@ export interface EarlierGone {
   text: string
 }
 
+/** SMS о месте у человека (Premium): `sent` — ушла, `want` / `no` — ответил ссылкой, `call` —
+ *  SMS ему не уйдёт (причина словом сервера), `wait` — ещё уйдёт (пауза, волна, часы клиники). */
+export interface PersonSms {
+  state: 'sent' | 'want' | 'no' | 'call' | 'wait'
+  /** Час SMS или нажатия «14:10» — только час: день меняется в полночь, тело канала нет. */
+  at: string
+  /** День и час SMS словами для подсказки; у `call` / `wait` нет. */
+  day?: string
+  /** Доставка словом сервера («livrat», «nelivrat»); пусто — оператор ещё не ответил. */
+  dlr?: string
+  why: string
+  why_text: string
+}
+
 export interface PlacePerson {
   appt: number
   pid: number
@@ -29,6 +43,24 @@ export interface PlacePerson {
   phone: string
   /** Нынешняя запись словами: «marți 08.12, 10:00». */
   now: string
+  /** Работа лаборатории к записи не принята — «Mută» можно, стойка решает сама. */
+  lab?: boolean
+  sms?: PersonSms
+}
+
+/** SMS о месте у места (Premium): волна, когда уйдёт первая SMS, почему не уходит. */
+export interface PlaceSms {
+  wave: number
+  hold: string
+  /** Почему SMS о месте нет — слово сервера; пусто — уходят. */
+  hold_text: string
+  /** Когда уйдёт первая SMS: словами, днём ISO и часом; пусто — волна ушла или SMS не будет. */
+  send_at: string
+  send_day: string
+  send_hm: string
+  /** Сколько SMS о месте ушло и сколько из них попросили место. */
+  sent: number
+  asked: number
 }
 
 export interface Place {
@@ -44,17 +76,26 @@ export interface Place {
   /** Всего желающих, кому место подходит; строками — первые. */
   n: number
   people: PlacePerson[]
+  sms?: PlaceSms
 }
+
+/** Состояние SMS «mutată» у переноса; «» — перенос без SMS о месте, SMS не ждут. */
+export type MovedSms = '' | 'sent' | 'delivered' | 'undelivered' | 'wait' | 'none'
 
 export interface PlaceMoved {
   id: number
   pid: number
+  /** Запись, перенесённая на место, — «Deschide vizita». */
+  appt?: number
   name: string
   doctor: string
   to: string
   date: string
   from: string
+  /** «automat» — перенесла программа по нажатию пациента; иначе кто нажал «Mută». */
   by: string
+  sms?: MovedSms
+  sms_text?: string
 }
 
 /** Кусок `desk.earlier` живого конверта. */
@@ -67,6 +108,8 @@ export interface DeskEarlier {
   moved: PlaceMoved[]
   /** Первые желающие — кто ждёт места, когда мест нет. */
   waiting: { appt: number; pid: number; name: string; doctor: string }[]
+  /** Можно ли «Trimite acum» (право мест); `false` — кнопки нет, строка часа остаётся. */
+  send?: boolean
 }
 
 export interface PlacesRow {
@@ -83,7 +126,12 @@ export interface PlacesRow {
   n: number
   by: string
   closed_at: string
-  moved: { pid: number; name: string; from: string; by: string; at: string } | null
+  moved: {
+    pid: number; appt?: number; name: string; from: string; by: string; at: string
+    sms?: MovedSms; sms_text?: string
+  } | null
+  /** SMS о месте: сколько ушло и сколько попросили; у места без SMS — причина словом. */
+  sms?: { sent: number; asked: number; hold: string; hold_text: string }
 }
 
 export interface PlacesList {
@@ -95,6 +143,8 @@ export interface PlacesList {
   sums: Record<PlacesRow['state'], number>
   doctors: { id: string; name: string }[]
   keep_days: number
+  /** SMS о месте: работают ли сейчас и сколько ушло за период — плашка и колонка «SMS». */
+  sms?: { on: boolean; n: number }
 }
 
 export type PlacesKind = 'all' | 'won' | 'open'
@@ -120,6 +170,9 @@ export const earlierApi = {
     api.post<void>(`/schedule/places/${place}/move`, { appt }),
   drop: (place: number) =>
     api.post<void>(`/schedule/places/${place}/drop`, {}),
+  /** «Trimite acum»: пауза места снимается, SMS уходят следующим тиком. */
+  send: (place: number) =>
+    api.post<void>(`/schedule/places/${place}/send`, {}),
   list: (days: number, doctor: string, kind: PlacesKind, signal?: AbortSignal) => {
     const q = new URLSearchParams({ days: String(days), kind })
     if (doctor) q.set('doctor', doctor)
