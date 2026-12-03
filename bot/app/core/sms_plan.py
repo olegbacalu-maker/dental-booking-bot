@@ -71,6 +71,17 @@ VARIANT_PARTS = {STANDARD: 1, SCURT: 1, OFICIAL: 1, CALD: 1, DETALIAT: 2}
 LINK_KEY = "link"
 LINK_EVENT = DAY_BEFORE
 
+# Свободное место SMS-ом (Premium, выпуск В) — те же `link`: `offer` — SMS о месте желающим,
+# `offer_auto` — нажатие «Vreau» переносит само (иначе просьба стойке), `offer_daily` —
+# потолок SMS о месте в день, `offer_chain` — до какой глубины цепочки место предлагается
+# SMS-ом (0 — только первое место; глубже — строкой стойке). `offer_ack` пишет только
+# сервер: директор прочёл окно «Am citit și accept» этой редакции — без него `offer_auto`
+# не действует, а новая редакция окна просит прочесть заново.
+OFFER_DAILY = range(1, 51)
+OFFER_CHAIN = range(0, 4)
+OFFER_ACK_EDITION = 1
+OFFER_PLACE_KEYS = ("offer", "offer_daily", "offer_chain")
+
 # Умолчания — решения Олега 16.10: накануне в 10:00 включено, в день визита
 # за 2 часа выключено, строки телефона нет.
 DEFAULTS = {DAY_BEFORE: {"on": True, "hour": 10, "variant": STANDARD},
@@ -80,7 +91,8 @@ DEFAULTS = {DAY_BEFORE: {"on": True, "hour": 10, "variant": STANDARD},
             # автоматическая отправка — выключена
             RECALL: {"on": True, "variant": STANDARD, "auto": False},
             # notify — плашка «пациент ответил» на главной у стойки и директора (врачу — его визиты)
-            LINK_KEY: {"confirm": False, "notify": True}}
+            LINK_KEY: {"confirm": False, "notify": True, "offer": False, "offer_auto": False,
+                       "offer_daily": 12, "offer_chain": 1, "offer_ack": None}}
 
 
 def _int_in(value, allowed, default: int) -> int:
@@ -114,9 +126,26 @@ def settings(raw) -> dict:
                    "auto": bool(rc.get("auto", DEFAULTS[RECALL]["auto"]))}
     lk = raw.get(LINK_KEY) if isinstance(raw.get(LINK_KEY), dict) else {}
     notify = lk.get("notify")
+    base = DEFAULTS[LINK_KEY]
     out[LINK_KEY] = {"confirm": lk.get("confirm") is True,
-                     "notify": notify if isinstance(notify, bool) else DEFAULTS[LINK_KEY]["notify"]}
+                     "notify": notify if isinstance(notify, bool) else base["notify"],
+                     "offer": lk.get("offer") is True,
+                     "offer_auto": lk.get("offer_auto") is True,
+                     "offer_daily": _int_in(lk.get("offer_daily"), OFFER_DAILY, base["offer_daily"]),
+                     "offer_chain": _int_in(lk.get("offer_chain"), OFFER_CHAIN, base["offer_chain"]),
+                     "offer_ack": _ack(lk.get("offer_ack"))}
     return out
+
+
+def _ack(raw) -> dict | None:
+    """Отметка «Am citit și accept»: {ed, by, at} — редакция окна, кто и когда (ISO UTC)."""
+    if not isinstance(raw, dict):
+        return None
+    ed, by, at = raw.get("ed"), raw.get("by"), raw.get("at")
+    if not (isinstance(ed, int) and not isinstance(ed, bool) and ed > 0
+            and isinstance(by, str) and by.strip() and isinstance(at, str) and at):
+        return None
+    return {"ed": ed, "by": by.strip()[:80], "at": at[:40]}
 
 
 def any_on(s: dict) -> bool:
@@ -137,6 +166,22 @@ def link_confirm(s: dict) -> bool:
 def link_notify(s: dict) -> bool:
     """Галочка «Anunță pe ecran răspunsurile pacienților» — вложена в галочку ссылки."""
     return link_confirm(s) and bool(s.get(LINK_KEY, {}).get("notify"))
+
+
+def offer_on(s: dict) -> bool:
+    """Галочка «SMS despre locuri eliberate» — действует только вместе с правом `sms_link`."""
+    return bool(s.get(LINK_KEY, {}).get("offer"))
+
+
+def offer_ack_ok(s: dict) -> bool:
+    """Директор прочёл окно «Am citit și accept» нынешней редакции."""
+    ack = s.get(LINK_KEY, {}).get("offer_ack")
+    return isinstance(ack, dict) and ack.get("ed") == OFFER_ACK_EDITION
+
+
+def offer_auto(s: dict) -> bool:
+    """Нажатие пациента переносит само: SMS о месте включены, галочка стоит, окно прочитано."""
+    return offer_on(s) and bool(s.get(LINK_KEY, {}).get("offer_auto")) and offer_ack_ok(s)
 
 
 def recall_auto(s: dict) -> bool:

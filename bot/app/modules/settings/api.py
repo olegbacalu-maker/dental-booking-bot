@@ -40,7 +40,7 @@ from ...core import prices
 from ...core import tarife as ctarife
 from ...core import visit_tpl as vtpl
 from ...core.api import api_body, api_guard, api_require
-from ...core.auth import (HUB_PERMS, PERM_SETTINGS, PERM_SMS, PERM_TEMPLATES, PERM_USERS, PIN_MAX,
+from ...core.auth import (HUB_PERMS, PERM_PLACES, PERM_SETTINGS, PERM_SMS, PERM_TEMPLATES, PERM_USERS, PIN_MAX,
                           PIN_MIN_LAN, ROLE_LABEL, _pin_rec, _set_auth_cookie, all_users, can, change_pin,
                           client_peer, current_user, local_only, pin_min, remote_notice,
                           pin_readiness, request_user)
@@ -1042,7 +1042,50 @@ _SMS_OUTCOME = {sms_loop.wire.OFFLINE: ("sms_offline", 503), sms_loop.wire.REFUS
 def _sms_data() -> dict:
     me = request_user()
     return {**sms_loop.screen(), "can_order": me is None or can(me, PERM_SETTINGS),
+            "can_places": me is None or can(me, PERM_PLACES), "can_auto": me is None or can(me, PERM_SETTINGS),
+            "offer_edition": splan.OFFER_ACK_EDITION,
             "support": {"phone": SUPPORT_PHONE, "email": FEEDBACK_EMAIL}}
+
+
+# летопись клиники о местах SMS-ом: ключ → слова «включено» / «выключено»
+_OFFER_EVENT = {"offer": ("SMS despre locurile eliberate: pornite", "SMS despre locurile eliberate: oprite"),
+                "offer_auto": ("Mutare automată la apăsarea pacientului: pornită",
+                               "Mutare automată la apăsarea pacientului: oprită")}
+
+
+def _offer_link(body: dict, new: dict, was: dict) -> tuple[dict | None, list[str], str]:
+    """Ключи мест в `link` после прав: (link, строки летописи, код отказа). Форма уходит
+    целиком, поэтому чего вошедший не вправе менять, остаётся сохранённым, а не отказом.
+    `offer_ack` пишет только сервер — по `offer_accept` директора, номером нынешней редакции."""
+    me = request_user()
+    lk = dict(new)
+    if not (me is None or can(me, PERM_PLACES)):
+        lk.update({k: was[k] for k in splan.OFFER_PLACE_KEYS})
+    boss = me is None or can(me, PERM_SETTINGS)
+    if not boss:
+        lk["offer_auto"] = was["offer_auto"]
+    lk["offer_ack"] = was["offer_ack"]
+    # без права Premium места SMS-ом не включаются (выключить можно всегда) — как ссылка
+    if not plink_loop.allowed():
+        lk["offer"] = lk["offer"] and was["offer"]
+        lk["offer_auto"] = lk["offer_auto"] and was["offer_auto"]
+    who = db._actor_now()
+    lines = []
+    accept = body.get("offer_accept")
+    if accept is not None:
+        if not boss:
+            return None, [], "no_access"
+        if accept != splan.OFFER_ACK_EDITION:
+            return None, [], "offer_ack"
+        lk["offer_ack"] = {"ed": splan.OFFER_ACK_EDITION, "by": who,
+                           "at": db._utcnow_iso()}
+        lines.append(f"Mutare automată: „Am citit și accept” (ediția {splan.OFFER_ACK_EDITION})")
+    if lk["offer_auto"] and not was["offer_auto"] and not splan.offer_ack_ok({splan.LINK_KEY: lk}):
+        return None, [], "offer_ack"
+    for key, (on, off) in _OFFER_EVENT.items():
+        if lk[key] != was[key]:
+            lines.append(on if lk[key] else off)
+    return lk, lines, ""
 
 
 def _sms_fail(outcome: str, body: dict, *, field: str = ""):
@@ -1074,16 +1117,23 @@ async def api_sms_save(request: Request):
         return msg_json(False, "bad_sms", status=422)
     try:
         new = splan.settings(body)
+        old = sms_loop.settings()
         # ответ ссылкой без права Premium не включается (выключить можно всегда):
         # иначе галочка, поставленная на Plus, заработала бы сама при переходе на
         # Premium — без предупреждения «2 SMS» перед глазами директора
-        if not plink_loop.allowed() and not splan.link_confirm(sms_loop.settings()):
+        if not plink_loop.allowed() and not splan.link_confirm(old):
             new[splan.LINK_KEY] = {**new[splan.LINK_KEY], "confirm": False}
+        lk, lines, refusal = _offer_link(body, new[splan.LINK_KEY], old[splan.LINK_KEY])
+        if refusal:
+            return msg_json(False, refusal, status=403 if refusal == "no_access" else 409, data=_sms_data())
+        new[splan.LINK_KEY] = lk
         cfg = _finish_cfg(sms=new)
     except (ValueError, KeyError, TypeError):
         return msg_json(False, "bad_sms", status=422)
     if eng.save_config(cfg) is not None:
         return msg_json(False, "save_err", status=500)
+    for line in lines:
+        await db.log_clinic_event("offer", line, db._actor_now())
     sms_loop.wake()
     return msg_json(True, "ok_sms", data=_sms_data())
 

@@ -169,13 +169,13 @@ def suite_plan(res: Result) -> None:
         plan.settings({"day_before": {"on": False}})))
     # ключ, которого нет в settings(), экран SMS сотрёт при сохранении (прайор recall)
     res.check("settings() отдаёт каждый ключ умолчаний", set(plan.settings(None)), set(plan.DEFAULTS))
-    res.check("ответ ссылкой: по умолчанию выключен, плашка ответов — включена", plan.settings(None)["link"],
-              {"confirm": False, "notify": True})
+    res.check("ответ ссылкой: по умолчанию выключен, плашка ответов — включена",
+              {k: plan.settings(None)["link"][k] for k in ("confirm", "notify")}, {"confirm": False, "notify": True})
     res.check("ответ ссылкой: галочки переживают нормализацию дважды",
               plan.settings(plan.settings({"link": {"confirm": True, "notify": False}}))["link"],
-              {"confirm": True, "notify": False})
+              {**plan.DEFAULTS["link"], "confirm": True, "notify": False})
     res.check("ответ ссылкой: не bool — умолчание", plan.settings({"link": {"confirm": "1", "notify": 0}})["link"],
-              {"confirm": False, "notify": True})
+              plan.DEFAULTS["link"])
     res.ok("плашка ответов — только вместе со ссылкой",
            not plan.link_notify(plan.settings({"link": {"confirm": False, "notify": True}}))
            and plan.link_notify(plan.settings({"link": {"confirm": True}})))
@@ -910,6 +910,152 @@ def suite_tail(res: Result) -> None:
             _rmtree_settled(d)
 
 
+def _license_link(d: pathlib.Path, renew: dict) -> None:
+    """Подписанный файл с `renew` и правом Premium `sms_link` на 400 дней."""
+    now = datetime.now(TZ).replace(microsecond=0)
+    day = timedelta(days=1)
+    claim = dict(lr.gen.CLAIMS["valid"], seq=5, issued_at=(now - 40 * day).strftime(lr.TS),
+                 valid_until=(now + 400 * day).strftime(lr.TS), grace_until=(now + 414 * day).strftime(lr.TS),
+                 renew=renew, features={"sms_link": (now + 400 * day).strftime(lr.TS)})
+    payload = lr.gen.claim_bytes(claim)
+    (d / "license.json").write_text(lr.gen.envelope(payload, lr.gen.sign(payload, lr.gen.load_key())),
+                                    encoding="utf-8")
+
+
+def _pin(url: str, pin: str) -> Client:
+    c = Client(url)
+    c.post("/admin/login", password=pin, next="/admin")
+    return c
+
+
+def suite_offer_settings(res: Result) -> None:
+    """Места SMS-ом в Setări › SMS: ключи переживают сохранение и кривые значения; SMS о месте,
+    потолок и цепочку сохраняет стойка (`places`), автоперенос и «Am citit și accept» — только
+    директор, отметку окна пишет сервер; без права Premium места не включаются."""
+    stand = Stand()
+    renew = {"url": stand.url, "token": TOKEN}
+    dirs = []
+    env = {**KEY_ENV, **TICK, "ADMIN_KEY": ""}
+
+    def link(c: Client) -> dict:
+        return _j(c.get("/api/settings/sms"))["data"]["settings"]["link"]
+
+    def save(c: Client, data: dict, **link_kw):
+        body = {**data, "link": {**data["link"], **link_kw}}
+        return c.post_json("/api/settings/sms", body)
+
+    def events(d: pathlib.Path) -> list[tuple]:
+        return [(r["actor"], r["text"]) for r in _rows(d, "SELECT actor, text FROM activity WHERE kind = 'offer' "
+                                                          "AND patient_id IS NULL ORDER BY id")]
+
+    try:
+        d = pathlib.Path(tempfile.mkdtemp(prefix="dp_sms_offer_"))
+        dirs.append(d)
+        _clinic_weekdays(d)
+        _license_link(d, renew)
+        with Clock(_at(2026, 11, 6, 9, 0)):
+            with Server(dir_=d, env=env) as s:
+                boss = Client(s.url)
+                boss.post("/admin/setup", pin1="1111", pin2="1111")
+                for body in ({"uid": "ana", "name": "Ana R", "role": "receptie", "pin": "4444"},
+                             {"uid": "d2", "name": "Dr. Activ Doi", "role": "medic", "doctor_id": "d2", "pin": "2222"}):
+                    boss.post_json("/api/settings/users", body)
+                rec, med = _pin(s.url, "4444"), _pin(s.url, "2222")
+                data = _j(boss.get("/api/settings/sms"))["data"]
+                res.check("умолчания мест: всё выключено, потолок 12, цепочка 1, окна не читали",
+                          {k: data["settings"]["link"][k] for k in ("offer", "offer_auto", "offer_daily",
+                                                                    "offer_chain", "offer_ack")},
+                          {"offer": False, "offer_auto": False, "offer_daily": 12, "offer_chain": 1, "offer_ack": None})
+                res.check("директор: права мест и автопереноса, редакция окна",
+                          (data["can_places"], data["can_auto"], data["offer_edition"]), (True, True, plan.OFFER_ACK_EDITION))
+                rdata = _j(rec.get("/api/settings/sms"))["data"]
+                res.check("регистратура: места — да, автоперенос — нет", (rdata["can_places"], rdata["can_auto"]),
+                          (True, False))
+                res.check("врачу экран SMS закрыт", med.get("/api/settings/sms").status, 403)
+
+                r = save(rec, rdata["settings"], offer=True, offer_daily=20, offer_chain=0, offer_auto=True,
+                         offer_ack={"ed": plan.OFFER_ACK_EDITION, "by": "Ana R", "at": "2026-11-06T07:00:00Z"})
+                got = _j(r)["data"]["settings"]["link"] if r.status == 200 else {}
+                res.check("стойка включила SMS о месте, потолок 20, цепочка 0; автоперенос и отметку окна — нет",
+                          (r.msg, {k: got.get(k) for k in ("offer", "offer_daily", "offer_chain", "offer_auto",
+                                                            "offer_ack")}),
+                          ("ok_sms", {"offer": True, "offer_daily": 20, "offer_chain": 0, "offer_auto": False,
+                                      "offer_ack": None}))
+                r = rec.post_json("/api/settings/sms", {**_j(r)["data"]["settings"],
+                                                        "offer_accept": plan.OFFER_ACK_EDITION})
+                res.check("стойке «Am citit și accept» — 403", (r.status, r.msg), (403, "no_access"))
+                cur = _j(boss.get("/api/settings/sms"))["data"]["settings"]
+                r = save(boss, cur, offer_auto=True)
+                res.check("директор: автоперенос без окна — отказ offer_ack", (r.status, r.msg), (409, "offer_ack"))
+                r = boss.post_json("/api/settings/sms", {**cur, "link": {**cur["link"], "offer_auto": True},
+                                                         "offer_accept": plan.OFFER_ACK_EDITION + 1})
+                res.check("директор: чужая редакция окна — отказ offer_ack", r.msg, "offer_ack")
+                res.check("отказы ничего не сохранили", link(boss)["offer_auto"], False)
+                r = boss.post_json("/api/settings/sms", {**cur, "link": {**cur["link"], "offer_auto": True},
+                                                         "offer_accept": plan.OFFER_ACK_EDITION})
+                got = link(boss)
+                res.ok("директор прочёл окно — автоперенос включён, отметка: редакция, кто, когда",
+                       r.msg == "ok_sms" and got["offer_auto"] is True and got["offer_ack"]
+                       and got["offer_ack"]["ed"] == plan.OFFER_ACK_EDITION and got["offer_ack"]["by"] == "Director"
+                       and got["offer_ack"]["at"], repr((r.msg, got)))
+                ack = got["offer_ack"]
+                cfg = json.loads((d / "clinic.json").read_text(encoding="utf-8"))
+                res.check("clinic.json › sms › link хранит места и отметку", {k: cfg["sms"]["link"].get(k) for k in
+                                                                              ("offer", "offer_auto", "offer_ack")},
+                          {"offer": True, "offer_auto": True, "offer_ack": ack})
+                cur = _j(rec.get("/api/settings/sms"))["data"]["settings"]
+                r = save(rec, cur, offer_auto=False, offer_ack={"ed": 9, "by": "x", "at": "y"})
+                res.check("стойка не выключает автоперенос и не подменяет отметку",
+                          (r.msg, link(boss)["offer_auto"], link(boss)["offer_ack"]), ("ok_sms", True, ack))
+                r = save(boss, _j(boss.get("/api/settings/sms"))["data"]["settings"], offer_auto=False)
+                res.check("директор выключил автоперенос; отметка окна осталась",
+                          (r.msg, link(boss)["offer_auto"], link(boss)["offer_ack"]), ("ok_sms", False, ack))
+                r = save(boss, _j(boss.get("/api/settings/sms"))["data"]["settings"], offer_auto=True)
+                res.check("снова включить — без окна: эту редакцию уже прочли", (r.msg, link(boss)["offer_auto"]),
+                          ("ok_sms", True))
+                r = save(boss, _j(boss.get("/api/settings/sms"))["data"]["settings"], offer_daily=0, offer_chain=7)
+                res.check("кривые потолок и цепочка — умолчания", (link(boss)["offer_daily"], link(boss)["offer_chain"]),
+                          (12, 1))
+                r = save(boss, _j(boss.get("/api/settings/sms"))["data"]["settings"], offer_daily="30")
+                res.check("потолок строкой — умолчание, не 30", link(boss)["offer_daily"], 12)
+                r = boss.post_json("/api/settings/sms", {**_j(boss.get("/api/settings/sms"))["data"]["settings"],
+                                                         "day_before": {"on": True, "hour": 11, "variant": "cald"}})
+                res.check("сохранение других переключателей места не стирает",
+                          {k: link(boss)[k] for k in ("offer", "offer_auto", "offer_ack")},
+                          {"offer": True, "offer_auto": True, "offer_ack": ack})
+                res.check("летопись клиники: кто и что", events(d),
+                          [("Ana R", "SMS despre locurile eliberate: pornite"),
+                           ("Director", f"Mutare automată: „Am citit și accept” (ediția {plan.OFFER_ACK_EDITION})"),
+                           ("Director", "Mutare automată la apăsarea pacientului: pornită"),
+                           ("Director", "Mutare automată la apăsarea pacientului: oprită"),
+                           ("Director", "Mutare automată la apăsarea pacientului: pornită")])
+
+        # без права Premium: включить нельзя, выключить — можно
+        d = pathlib.Path(tempfile.mkdtemp(prefix="dp_sms_offer_"))
+        dirs.append(d)
+        _clinic_weekdays(d, {"link": {"offer": True, "offer_auto": True,
+                                      "offer_ack": {"ed": plan.OFFER_ACK_EDITION, "by": "Director",
+                                                    "at": "2026-11-01T08:00:00Z"}}})
+        (d / "license.json").write_text(lr._file(5, renew), encoding="utf-8")
+        with Clock(_at(2026, 11, 6, 9, 0)):
+            with Server(dir_=d, env={**KEY_ENV, **TICK}) as s:
+                c = Client(s.url).login()
+                cur = _j(c.get("/api/settings/sms"))["data"]["settings"]
+                save(c, cur, offer=False, offer_auto=False)
+                res.check("без Premium: выключить места и автоперенос можно",
+                          (link(c)["offer"], link(c)["offer_auto"]), (False, False))
+                save(c, _j(c.get("/api/settings/sms"))["data"]["settings"], offer=True)
+                c.post_json("/api/settings/sms", {**_j(c.get("/api/settings/sms"))["data"]["settings"],
+                                                  "link": {**link(c), "offer": True, "offer_auto": True},
+                                                  "offer_accept": plan.OFFER_ACK_EDITION})
+                res.check("без Premium: снова не включить — ни места, ни автоперенос",
+                          (link(c)["offer"], link(c)["offer_auto"]), (False, False))
+    finally:
+        stand.close()
+        for d in dirs:
+            _rmtree_settled(d)
+
+
 def suite_not_offered(res: Result) -> None:
     """Сервер не предлагает пакет (503 sms_not_offered): ни очереди, ни отправок,
     ни строки в летописи; без файла с renew — цикл спит."""
@@ -997,7 +1143,7 @@ def suite_screen(res: Result) -> None:
                           {"day_before": {"on": True, "hour": 10, "variant": "standard"},
                            "same_day": {"on": False, "hours": 2, "variant": "standard"}, "phone_line": False,
                            "recall": {"on": True, "variant": "standard", "auto": False},
-                           "link": {"confirm": False, "notify": True}})
+                           "link": plan.DEFAULTS["link"]})
                 res.check("блок ответа ссылкой: без права Premium — недоступен и выключен",
                           {k: data["link"][k] for k in ("allowed", "confirm", "on", "notify", "notify_on", "parts",
                                                          "variant", "event")},
@@ -1042,13 +1188,13 @@ def suite_screen(res: Result) -> None:
                           {"day_before": {"on": True, "hour": 11, "variant": "cald"},
                            "same_day": {"on": True, "hours": 3, "variant": "scurt"}, "phone_line": True,
                            "recall": {"on": True, "variant": "standard", "auto": False},
-                           "link": {"confirm": False, "notify": True}})
+                           "link": plan.DEFAULTS["link"]})
                 r = c.post_json("/api/settings/sms", {**_j(r)["data"]["settings"], "link": {"confirm": True}})
                 res.check("без права Premium галочку ответа ссылкой не поставить",
-                          (r.msg, _j(r)["data"]["settings"]["link"]), ("ok_sms", {"confirm": False, "notify": True}))
+                          (r.msg, _j(r)["data"]["settings"]["link"]), ("ok_sms", plan.DEFAULTS["link"]))
                 r = c.post_json("/api/settings/sms", {**_j(r)["data"]["settings"], "link": {"confirm": True, "notify": False}})
                 res.check("без права: плашку ответов выключить можно — запрет только на ссылку",
-                          _j(r)["data"]["settings"]["link"], {"confirm": False, "notify": False})
+                          _j(r)["data"]["settings"]["link"], {**plan.DEFAULTS["link"], "notify": False})
                 data = _j(c.get("/api/settings/sms"))["data"]
                 res.ok("предпросмотр со строкой телефона клиники",
                        data["previews"]["day_before"]["cald"]["ro"]["text"].endswith("\nAnulare: +373 60 000 000"))

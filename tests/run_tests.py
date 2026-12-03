@@ -265,6 +265,7 @@ SUITES = [
     ("SMS: живой цикл — накануне, в день визита, кому нет, без дубля", test_sms.suite_live),
     ("SMS: перенос на другой день — новое напоминание, прежнее не уходит", test_sms.suite_move_day),
     ("SMS: окно накануне, пропущенное вечером, — следующим утром", test_sms.suite_tail),
+    ("SMS: места SMS-ом — настройки, права, «Am citit și accept»", test_sms.suite_offer_settings),
     ("Ответ ссылкой из SMS: провод к серверу", test_plink.suite_wire),
     ("Ответ ссылкой из SMS: код накануне, ответы в журнал, перенос, стирание", test_plink.suite_live),
     ("Ответ ссылкой из SMS: без права Premium — текст без ссылки", test_plink.suite_rights),
