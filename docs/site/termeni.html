@@ -331,9 +331,11 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     controlului periodic (lista Rechemări, punctul 5). El funcționează în perioada de probă, în
     DentPilot™ Plus și în DentPilot™ Premium (secțiunile 3 și 4); în DentPilot™ Basic este oprit.
     Memento-urile se reglează direct din program (Setări › SMS). Cât timp
-    modulul este pornit, programul citește soldul de SMS al clinicii de pe
-    serverul furnizorului la fiecare 10 minute și, după fiecare memento
-    trimis, starea livrării lui; aceste cereri conțin doar datele tehnice ale
+    programul rulează cu licența clinicii, în orice variantă (și în DentPilot™
+    Basic), el citește soldul de SMS al clinicii de pe serverul furnizorului la
+    fiecare 10 minute; răspunsul conține soldul, numele expeditorului și dacă
+    modulul este oprit. Starea livrării o citește numai cât modulul este pornit,
+    după fiecare SMS trimis. Aceste cereri conțin doar datele tehnice ale
     calculatorului (secțiunea 9) și identificatorii mesajelor.</li>
     <li>SMS-urile se cumpără separat de abonament, în pachete plătite în
     avans: pachetul se comandă din program (Setări › SMS) sau pe altă cale

@@ -38,6 +38,22 @@ SKIP = shutil.ignore_patterns(".venv", "__pycache__", "*.pyc", ".pytest_cache")
 
 # (что ломается, файл в cloud/, было, стало, наборы, кусок названия проверки, которая обязана покраснеть)
 MUTATIONS = [
+    # --- счёт SMS читается у всех клиник с лицензией, и у Basic (test_contract) ---
+    ("выпуск В: счёт SMS — декларация снова «только у клиник с модулем»",
+     "../docs/site/declaratie-195.html",
+     "minute, la toate clinicile (și în DentPilot™ Basic), și, numai cât",
+     "minute, la clinicile cu Modulul SMS, și, numai cât",
+     ["test_contract.suite"], "счёт SMS — у всех клиник"),
+    ("выпуск В: счёт SMS — Anexa 2 снова «пока модуль включён»",
+     "../docs/dentpilot-2/contract/anexa-2.html",
+     "  <td>la fiecare 10 minute cât programul rulează cu licența clinicii, în\n",
+     "  <td>la fiecare 10 minute cât modulul este pornit, în\n",
+     ["test_contract.suite"], "счёт SMS — у всех клиник"),
+    ("выпуск В: счёт SMS — «Descarcă» RU снова «пока включён модуль — за остатком»",
+     "../docs/site/descarca-ru.html",
+     "в браузере одноразовую ссылку; за остатком SMS — у всех клиник (и в",
+     "в браузере одноразовую ссылку; а пока включён SMS-модуль — за остатком SMS (и в",
+     ["test_contract.suite"], "счёт SMS — у всех клиник"),
     # --- документы выпуска В: SMS о свободном месте со ссылкой и автоперенос (test_contract) ---
     ("выпуск В: договор без кл. 5.10 о местах",
      "../docs/dentpilot-2/contract/contract.html",
