@@ -8,6 +8,7 @@
     python -m app.tools verify-backup /srv/data/backups/cloud-20260924-060500.db
     python -m app.tools drill /srv/data/backups/cloud-20260924-060500.db   # учение по восстановлению
     python -m app.tools reissue [--apply]             # файлы, чьи права (features) устарели: список / выдать
+    python -m app.tools vapid [--force]               # ключ уведомлений на телефон: строка DP_VAPID_PRIVATE
 
 `reissue` — после выкатки, меняющей правило прав в файле (`features`, license.features):
 клиникам с живым файлом, чей последний файл несёт иные права, чем дала бы выдача сейчас, —
@@ -19,6 +20,10 @@ KEYS в bot/app/core/rsa_verify.py — единственное, что уезж
 `pubkey` печатает ту же строку по ключу из DP_LICENSE_KEY — если ключ сделан
 раньше, а строка не сохранилась; приватная часть файл не покидает.
 ⛔ Приватный ключ в репозиторий, в образ и в письмо не попадает никогда.
+
+`vapid` печатает новую строку `DP_VAPID_PRIVATE=…` и открытый ключ. Ключ уже задан — отказ:
+новая пара молча гасит подписки всех телефонов (им придётся подписаться заново, каждому
+своим нажатием на iPhone). `--force` делает пару и при живом ключе — с тем же словом.
 
 `backup` снимает согласованную копию живой базы (sqlite3 backup API, WAL не
 мешает), проверяет её целостность и оставляет `--keep` последних.
@@ -51,7 +56,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-from . import account, auth, config, contracts, db, keys, license, mail, maib, payments, pdf, revoke, smsmd, tiers, trial
+from . import account, auth, config, contracts, db, keys, license, mail, maib, payments, pdf, push, revoke, smsmd, tiers, trial
 
 OK, WARN, BAD = "ok", "⚠", "✗"
 PULL_MAX_DAYS = 3        # отметка вывоза копий старше — предупреждение (ПК выключен)
@@ -306,6 +311,7 @@ def check() -> list[tuple[str, str]]:
             out.append((OK, "пакеты SMS: " + ", ".join(f"{u} за {p} MDL" for u, p in config.SMS_PACKS.items())))
     else:
         out.append((WARN, "DP_SMSMD_TOKEN пуст: SMS-пакет выключен, программы получают sms_unconfigured"))
+    out.extend(push_lines(config.VAPID_PRIVATE, config.PUSH_STAND, config.BASE_URL))
     # оба режима — законный выбор (боевой с 26.09 — auto): предупреждать не о чем
     out.append((OK,
                 f"форма пробного {config.BASE_URL.rstrip('/')}/proba: режим {trial.mode()} "
@@ -382,6 +388,40 @@ def maib_pairing(maib_url: str, base_url: str) -> str:
     return (f"maib: песочница {maib_url} при боевом DP_BASE_URL={base_url} — тестовой картой можно получить "
             "настоящую лицензию; адрес и ключи меняются только вместе: DP_MAIB_BASE_URL=https://api.maibmerchants.md "
             "и боевые DP_MAIB_CLIENT_ID / DP_MAIB_CLIENT_SECRET / DP_MAIB_SIGNATURE_KEY")
+
+
+def push_lines(raw: str, stand: str, base_url: str) -> list[tuple[str, str]]:
+    """Строки check про уведомления на телефон. Пустой ключ — не ошибка: кабинет просто не
+    предлагает уведомлений. Стенд при боевом адресе пропускал бы подписки на свой адрес мимо списка служб."""
+    out: list[tuple[str, str]] = []
+    if not raw:
+        out.append((WARN, "DP_VAPID_PRIVATE пуст: push выключен, кабинет уведомлений не предлагает "
+                          "(python -m app.tools vapid)"))
+    else:
+        try:
+            public = push.public_of(push.load_key(raw))
+            out.append((OK, f"push: ключ VAPID есть, открытый {public[:8]}…"))
+        except ValueError as e:
+            out.append((BAD, f"DP_VAPID_PRIVATE не читается ({e}): push не уйдёт ни одному телефону"))
+    if stand and _host(base_url) == LIVE_HOST:
+        out.append((WARN, f"DP_PUSH_STAND={stand} при боевом DP_BASE_URL={base_url}: стенд push только для "
+                          "тестов — подписка на его адрес прошла бы мимо списка служб; строка должна быть пустой"))
+    return out
+
+
+def vapid_new(current: str, force: bool) -> tuple[int, list[str]]:
+    """(код выхода, строки) команды `vapid`: при живом ключе без --force — отказ, пары нет."""
+    warn = ("новая пара ключей молча гасит подписки всех телефонов: каждому придётся включить "
+            "уведомления заново")
+    if current and not force:
+        return 1, [f"DP_VAPID_PRIVATE уже задан — новой пары нет: {warn}.",
+                   "Если ключ потерян или раскрыт: python -m app.tools vapid --force"]
+    private, public = push.generate()
+    lines = [f"Внимание: {warn}."] if current else []
+    lines += ["строка для cloud.env (закрытый ключ, в репозиторий и письма не попадает):",
+              f"DP_VAPID_PRIVATE={private}",
+              f"открытый ключ (его видят браузеры): {public}"]
+    return 0, lines
 
 
 def _integrity(dbp: pathlib.Path) -> str:
@@ -462,6 +502,8 @@ def main(argv=None) -> int:
     d.add_argument("file")
     r = sub.add_parser("reissue", help="файлы с устаревшими правами (features): список, с --apply — выдать")
     r.add_argument("--apply", action="store_true", help="выдать новые файлы (без него — только список)")
+    w = sub.add_parser("vapid", help="ключ уведомлений на телефон: строка DP_VAPID_PRIVATE для cloud.env")
+    w.add_argument("--force", action="store_true", help="новая пара и при живом ключе (гасит все подписки)")
     a = ap.parse_args(argv)
 
     if a.cmd == "hash-password":
@@ -519,6 +561,11 @@ def main(argv=None) -> int:
             print(line)
         print("учение: OK" if ok else "учение: ПРОВАЛ")
         return 0 if ok else 1
+    if a.cmd == "vapid":
+        code, lines = vapid_new(config.VAPID_PRIVATE, a.force)
+        for line in lines:
+            print(line)
+        return code
     if a.cmd == "reissue":
         if a.apply and license.key() is None:
             print("DP_LICENSE_KEY пуст: подписать нечем")

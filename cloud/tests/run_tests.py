@@ -35,6 +35,7 @@ import test_plink  # noqa: E402
 import test_paylink  # noqa: E402
 import test_update  # noqa: E402
 import test_pure  # noqa: E402
+import test_push  # noqa: E402
 import test_receipts  # noqa: E402
 import test_renew  # noqa: E402
 import test_robots  # noqa: E402
@@ -62,6 +63,12 @@ SUITES = [
     ("Оплата картой: settle только под замком записи (immediate)", test_tx.suite_settle_lock),
     ("Оплата картой: письма об оплате — после commit", test_tx.suite_mail_after_commit),
     ("Оплата картой: сеть maib — вне транзакции", test_tx.suite_net_outside_tx),
+    ("Push: сеть службы — вне транзакции", test_tx.suite_push_outside_tx),
+    ("Push: шифрование aes128gcm — пример RFC 8291 байт в байт, телефон расшифровывает", test_push.suite_rfc8291),
+    ("Push: VAPID — подпись, aud, exp 12 ч, sub https, JWT не чаще часа, ключ из окружения", test_push.suite_vapid),
+    ("Push: список служб — три хоста, https:443, стенд переменной, редирект не исполняется", test_push.suite_allow),
+    ("Push: стенд службы — заголовки, TTL > 0, ответы службы, таймаут, отказ без запроса", test_push.suite_stand),
+    ("Push: tools vapid — пара один раз, при живом ключе отказ; строки check о ключе и стенде", test_push.suite_tools),
     ("Транзакции: та, что пишет, — под замком записи с начала (immediate)", test_tx.suite_write_lock),    ("SMS: сегменты и номер — общий вектор с программой", test_sms_rule.suite_vectors),
     ("SMS: копия сервера и копия программы отвечают одинаково", test_sms_rule.suite_twins),
     ("SMS: белый список личного текста — копия сервера против sms_plan программы", test_sms_rule.suite_custom_twins),

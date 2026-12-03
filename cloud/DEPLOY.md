@@ -107,6 +107,7 @@ exe лицензию не проверяет вовсе (`license.applies()`). �
 cp cloud.env.example cloud.env && chmod 600 cloud.env
 docker run --rm -it dentpilot-cloud python -m app.tools hash-password   # → DP_ADMIN_HASH
 openssl rand -hex 32                                                     # → DP_SECRET
+docker run --rm --env-file cloud.env dentpilot-cloud python -m app.tools vapid   # → DP_VAPID_PRIVATE (один раз)
 ```
 
 Заполнить в `cloud.env`: хеш, секрет, `DP_SMTP_PASS`, `DP_BANK_*`.
@@ -145,6 +146,15 @@ openssl rand -hex 32                                                     # → D
 подписан HMAC в заголовках `X-Signature` / `X-Signature-Timestamp`: метка
 дальше 10 минут от часов сервера отклоняется — часы сервера должны идти верно
 (NTP). Документация — docs.maibmerchants.md/checkout.
+
+Уведомления на телефон (приложение кабинета): ключ VAPID создаётся ОДИН раз —
+`python -m app.tools vapid` печатает строку `DP_VAPID_PRIVATE=…` и открытый ключ; строку —
+в `cloud.env`, она уезжает на ПК вместе с ним (`pull-backups.ps1`). Новая пара молча гасит
+подписки всех телефонов, поэтому при заданном ключе команда отказывает (`--force` — только
+если ключ потерян или раскрыт). Команда читает ключ из окружения: `--env-file cloud.env`
+выше даёт ей увидеть уже заданный. Пусто — push выключен, и это не ошибка: `check` говорит
+«push выключен», кабинет уведомлений не предлагает. `DP_PUSH_STAND` на боевом сервере
+пуст — это адрес стенда тестов, `check` предупреждает о нём при боевом `DP_BASE_URL`.
 
 ### Кабинет клиники (шаг 3, 01.10): OAuth-клиент Google
 
