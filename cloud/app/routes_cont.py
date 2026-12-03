@@ -11,7 +11,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from . import (account, auth, cabinet, config, contlink, contracts, db, download, emailconf, fleet, jobs, maib, mail,
+from . import (account, ads, auth, cabinet, config, contlink, contracts, db, download, emailconf, fleet, jobs, maib, mail,
                modele, payments, paylink, receipts, revoke, sms, sms_guide, sms_paper, terms, tiers, trial, views, web)
 from . import login as elogin  # ⚠️ не `login`: так зовётся маршрут входа админки (routes_admin)
 
@@ -371,8 +371,32 @@ def cont_register_submit(request: Request, name: str = Form(""), idno: str = For
     if outcome == trial.REQUESTED:
         trial.acknowledge(clinic)
     issued = outcome in (trial.ISSUED, trial.ISSUED_UNMAILED)
-    return RedirectResponse(f"/cont?msg={'registered_issued' if issued else 'registered_requested'}",
-                            status_code=303)
+    msg = "registered_issued" if issued else "registered_requested"
+    if not ads.granted(request):
+        return RedirectResponse(f"/cont?msg={msg}", status_code=303)
+    resp = RedirectResponse(ads.PATH, status_code=303)
+    resp.set_cookie(ads.CONV_COOKIE, auth.conv_cookie(acc["id"], msg, ads.CONV_TTL), max_age=ads.CONV_TTL,
+                    path=ads.PATH, **_cookie_args())
+    return resp
+
+
+@router.get("/cont/bun-venit", response_class=HTMLResponse)     # = ads.PATH; литерал — его читает test_contlink.ROUTES
+def cont_welcome(request: Request) -> Response:
+    """Страница конверсии Google Ads после регистрации (ads.py): один раз на регистрацию — кука гаснет
+    здесь же, повтор и чужой вход уходят в кабинет без события."""
+    with db.connect() as con:
+        acc = _current_account(con, request)
+    got = auth.read_conv(request.cookies.get(ads.CONV_COOKIE, ""))
+    if acc is None:
+        resp = _cont_login_redirect()
+    elif got is None or got[0] != acc["id"] or got[1] not in ads.MSGS:
+        resp = RedirectResponse("/cont", status_code=303)
+    elif not ads.granted(request):
+        resp = RedirectResponse(f"/cont?msg={got[1]}", status_code=303)
+    else:
+        resp = HTMLResponse(views.cont_welcome_page(got[1]))
+    resp.delete_cookie(ads.CONV_COOKIE, path=ads.PATH)
+    return resp
 
 
 @router.post("/cont/inregistrare/cod", response_class=HTMLResponse)

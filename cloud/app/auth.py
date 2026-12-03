@@ -139,6 +139,19 @@ def current_clinic_id(request: Request) -> str | None:
     return _read("clinic", request.cookies.get(ACCOUNT_COOKIE, ""))
 
 
+def conv_cookie(aid: str, msg: str, ttl: int) -> str:
+    """Одноразовая кука страницы конверсии (ads.py): чья регистрация и её исход."""
+    return _token("conv", f"{aid}|{msg}", ttl)
+
+
+def read_conv(raw: str) -> tuple[str, str] | None:
+    body = _read("conv", raw)
+    if body is None or "|" not in body:
+        return None
+    aid, msg = body.split("|", 1)
+    return aid, msg
+
+
 def oauth_cookie(body: str) -> str:
     return _token("oauth", body, OAUTH_TTL)
 

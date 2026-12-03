@@ -9,7 +9,7 @@ from __future__ import annotations
 import html
 from datetime import datetime, timedelta, timezone
 
-from . import config, contracts, license, maib, mail, modele, sms, sms_guide, tiers, trial
+from . import ads, config, contracts, license, maib, mail, modele, sms, sms_guide, tiers, trial
 from . import emailconf  # подтверждение ящика (27.10)
 from . import payments as pay  # ⚠️ не `payments`: так зовётся параметр карточки клиники (список строк)
 
@@ -2381,9 +2381,20 @@ def cont_register_page(acc, msg: str = "", values: dict | None = None) -> str:
     aside = (f"<div class='card'>{_chead('shield', 'Ce urmează')}{_perks(['Perioada de probă de ' + mail.zile(license.TRIAL_DAYS) + ' se activează imediat; confirmarea vine pe e-mail', 'Descărcați programul din cont; la prima pornire introduceți aceleași date și codul primit pe e-mail', 'IDNO și adresa le completați oricând — sunt necesare doar pentru abonament'])}"
              f"<p class='muted' style='margin-bottom:0'>Aveți deja DentPilot pe un calculator al clinicii? "
              f"Completați aceleași date: trimitem un cod pe e-mailul clinicii și contul se conectează.</p></div>")
-    return _cont_shell("Înregistrarea clinicii", f"<div class='split'>{form}{aside}</div>", acc, msg,
+    return _cont_shell("Înregistrarea clinicii",
+                       f"<div class='split'>{form}{aside}</div>{ads.consent_bar(site + '/privacy.html')}", acc, msg,
                        lead=f"Completați datele clinicii: primiți perioada de probă DentPilot de "
                             f"{mail.zile(license.TRIAL_DAYS)}, fără plată și fără obligații.")
+
+
+def cont_welcome_page(msg: str) -> str:
+    """Между регистрацией и кабинетом (ads.py): единственная страница кабинета с тегом Google — без
+    реквизитов, нот и форм. Сообщение о регистрации кабинет покажет сам, `msg` едет в адресе."""
+    nxt = f"/cont?msg={msg}"
+    inner = (f"<div class='card narrow'>{_chead('building', 'Clinica a fost înregistrată', 'se deschide contul clinicii')}"
+             f"<p>Contul clinicii se deschide în câteva secunde. Nu se deschide? "
+             f"<a href='{esc(nxt)}'>Deschideți contul clinicii</a>.</p></div>{ads.conversion_script(nxt)}")
+    return _cont_shell("Clinica a fost înregistrată", inner, eyebrow="Contul clinicii")
 
 
 def cont_code_page(acc, vid: str, msg: str = "") -> str:

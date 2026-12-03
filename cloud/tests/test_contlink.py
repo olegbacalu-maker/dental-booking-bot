@@ -40,6 +40,8 @@ ROUTES = {
     ("POST", "/cont/login/cod"): "login", ("POST", "/cont/iesire"): "login",
     ("GET", "/cont/inregistrare"): "none", ("POST", "/cont/inregistrare"): "none",
     ("POST", "/cont/inregistrare/cod"): "none",
+    # страница конверсии после регистрации (ads.py): без своей куки регистрации — в кабинет
+    ("GET", "/cont/bun-venit"): "none",
     ("POST", "/cont/date"): "own", ("POST", "/cont/nota"): "own", ("GET", "/cont/plati/{number}.pdf"): "own",
     ("POST", "/cont/sms/nume"): "own", ("POST", "/cont/sms/cerere.pdf"): "own", ("POST", "/cont/sms/cerere"): "own",
     ("POST", "/cont/cod"): "own",
