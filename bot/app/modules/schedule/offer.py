@@ -49,8 +49,32 @@ SYSTEM = {"id": "sistem", "role": "", "name": "sistem", "doctor_id": ""}
 PATIENT = {"id": "pacient", "role": "", "name": "pacient", "doctor_id": ""}
 VIA = "sms"
 
-# почему человеку SMS о месте не положена — коды подсказки строки «Sunați»
-WHY_SMS = ("sms_off", "sms_phone", "archived", "sms_skip", "live", "today", "per_appt")
+# почему человеку SMS о месте не положена — подсказка строки «Sunați»; `lab` — звонок нужен
+# и без пакета: спросить, готов ли он прийти раньше, чем придёт работа
+WHY_SMS = {
+    "lab": "lucrarea de laborator nu a sosit",
+    "sms_off": "nu dorește SMS",
+    "sms_phone": "telefon nepotrivit pentru SMS",
+    "archived": "fișă arhivată",
+    "sms_skip": "fără SMS la această programare",
+    "live": "are deja o ofertă la alt loc",
+    "today": "a primit azi o ofertă",
+    "per_appt": "a primit deja 3 oferte",
+}
+
+# почему SMS по месту не идёт (`db.OFFER_HOLDS`) — строка места у стойки
+HOLD_WORDS = {
+    "": "",
+    "lead": "mai puțin de 3 ore până la loc — sunați",
+    "quiet": "SMS pleacă în orele clinicii",
+    "cap": "limita zilnică de SMS pentru locuri a fost atinsă",
+    "balance": "pachetul SMS s-a terminat",
+    "offline": "serverul nu a răspuns",
+    "stop": "SMS-urile pentru locuri sunt oprite temporar",
+    "chain": "prea multe mutări în lanț — sunați",
+    "done": "SMS-urile au plecat la toți",
+    "none": "nimeni nu poate primi SMS — sunați",
+}
 
 _task: asyncio.Task | None = None
 _wake: asyncio.Event | None = None
@@ -92,6 +116,8 @@ def send_from(at: datetime) -> datetime | None:
 
 async def person_why(o, a, since: datetime) -> str:
     """Положена ли желающему `a` SMS о месте `o`: «» — да, иначе код `WHY_SMS`."""
+    if a.get("lab"):
+        return "lab"
     if a.get("sms_off"):
         return "sms_off"
     if a.get("archived"):
@@ -142,6 +168,9 @@ async def step(o, now: datetime, s: dict) -> int:
         due = o["created_at"] + PAUSE
         await db.offer_mark(o["id"], send_at=due)
     when = send_from(max(now, due or now))
+    # час на стойке не обещает SMS, которой к тому часу уже не положено уйти
+    if when is not None and o["slot_at"] - when < LEAD_SMS:
+        return await _hold(o, "lead")
     if when is None or when > now:
         return await _hold(o, "quiet" if due is None or due <= now else "", when)
     since = cw.day_start(now)
@@ -241,8 +270,10 @@ async def answer(link: dict, state: str, at: datetime, seq: int, cloud_auto: boo
         wake()
         return True
     o = await db.offer_get(inv["offer_id"])
+    # работа лаборатории, заказанная уже после SMS, тоже оставляет решение стойке
     if (o is not None and o["state"] == db.OFFER_OPEN and auto_on(cloud_auto=cloud_auto)
-            and o["slot_at"] - datetime.now(eng.TZ) >= LEAD_AUTO):
+            and o["slot_at"] - datetime.now(eng.TZ) >= LEAD_AUTO
+            and not await db.lab_waiting(inv["appt_id"])):
         await _auto_move(o, inv, at)
     return True
 

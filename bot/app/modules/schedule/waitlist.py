@@ -40,7 +40,7 @@ def _who(how: str, by: str) -> str:
 
 def _person(a, q: int) -> dict:
     return {"appt": a["id"], "pid": a["patient_id"], "q": q, "name": a["name"] or "—",
-            "phone": a["phone"] or "", "now": when_words(a["starts_at"])}
+            "phone": a["phone"] or "", "now": when_words(a["starts_at"]), "lab": bool(a.get("lab"))}
 
 
 def _place(o, people: list) -> dict:
@@ -67,15 +67,17 @@ async def _sms_view(row: dict, o, people: list, now: datetime) -> dict:
     invs = {}
     for i in await db.invites_of(o["id"]):
         invs[i["appt_id"]] = i
-    row["sms"] = {"wave": int(o["wave"]), "hold": o["hold"],
+    row["sms"] = {"wave": int(o["wave"]), "hold": o["hold"], "hold_text": offer.HOLD_WORDS.get(o["hold"], ""),
                   "send_at": when_words(o["send_at"]) if o["send_at"] and int(o["wave"]) == 0 else ""}
     for person, a in zip(row["people"], people):
         i = invs.get(a["id"])
         if i is not None and i["state"] in db.INVITE_LIVE:
-            person["sms"] = {"state": i["state"], "at": _hhmm(i["pressed_at"] or i["created_at"]), "why": ""}
+            person["sms"] = {"state": i["state"], "at": _hhmm(i["pressed_at"] or i["created_at"]),
+                             "why": "", "why_text": ""}
         else:
             why = await offer.person_why(o, a, since)
-            person["sms"] = {"state": "call" if why else "wait", "at": "", "why": why}
+            person["sms"] = {"state": "call" if why else "wait", "at": "", "why": why,
+                             "why_text": offer.WHY_SMS.get(why, "")}
     return row
 
 

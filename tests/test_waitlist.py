@@ -255,8 +255,8 @@ def _pid(c: Client, phone: str) -> int:
 
 def suite_order_lab(res: Result) -> None:
     """Порядок лечения и лаборатория: место не предлагается раньше другого визита того же пациента
-    (любого врача) и раньше, чем пришла работа из лаборатории к этой записи; одно правило — список,
-    проба и перенос."""
+    (любого врача) — одно правило на список, пробу и перенос. Неполученная работа лаборатории
+    кандидата не снимает: строка с флагом `lab` (стойка звонит, «Mută» можно)."""
     with Clock(T0), Server() as s:
         c = Client(s.url).login()
         # Doi Vizite: первый визит четверг 10:00 у d3, второй (с галочкой) — понедельник у d2
@@ -273,21 +273,19 @@ def suite_order_lab(res: Result) -> None:
         x = _book(c, _d(1), "14:00", "Elibereaza Miercuri", "069370004", dur=60)
         _status(c, x, "cancelled")
         p = _wl(c)["places"][0]
-        res.check("среда 14:00: в строке только тот, у кого нет визита раньше и работа не ждёт",
-                  [q["name"] for q in p["people"]], ["Fara Piedici"])
+
+        def labs() -> dict:
+            return {q["name"]: q["lab"] for q in _wl(c)["places"][0]["people"]}
+        res.check("среда 14:00: в строке нет того, у кого визит раньше; неполученная работа — флаг lab",
+                  labs(), {"Cu Lucrare": True, "Fara Piedici": False})
         res.check("проба второго визита при первом между — «are altă vizită înainte»",
                   (_probe(c, p["id"], second).status, _probe(c, p["id"], second).msg), (409, "wl_before"))
-        res.check("проба записи с неполученной работой — «lucrarea de laborator nu a sosit»",
-                  _probe(c, p["id"], lab).msg, "wl_lab")
-        r = _move(c, p["id"], lab)
-        res.check("перенос отказывает тем же словом, запись прежняя",
-                  (r.msg, _start(c, _d(6), lab)), ("wl_lab", "12:00"))
+        res.check("проба записи с неполученной работой проходит — решает стойка звонком",
+                  _probe(c, p["id"], lab).msg, "wl_ok")
         c.post_json(f"/api/lab/order/{order}/step", {"to": "gata"})
-        res.check("работа готова в лаборатории, но не получена — по-прежнему нет",
-                  _probe(c, p["id"], lab).msg, "wl_lab")
+        res.check("работа готова в лаборатории, но не получена — флаг стоит", labs()["Cu Lucrare"], True)
         c.post_json(f"/api/lab/order/{order}/step", {"to": "primit"})
-        res.check("работа получена — кандидат",
-                  [q["name"] for q in _wl(c)["places"][0]["people"]], ["Cu Lucrare", "Fara Piedici"])
+        res.check("работа получена — флаг снят", labs()["Cu Lucrare"], False)
         # место ПОСЛЕ первого визита: порядок лечения не ломается — кандидат
         y = _book(c, _d(3), "10:00", "Elibereaza Vineri", "069370005", dur=60)
         _status(c, y, "cancelled")
@@ -300,10 +298,13 @@ def suite_order_lab(res: Result) -> None:
                   _probe(c, p["id"], second).msg, "wl_ok")
         r = c.post_json("/api/lab/order", {"pid": _pid(c, "069370003"), "lab_id": lid, "doctor_id": "d2",
                                            "appointment_id": plain, "items": [{"work": "Punte", "teeth": [36]}]})
-        res.check("новый заказ к записи — не кандидат", _probe(c, p["id"], plain).msg, "wl_lab")
-        res.check("заказ отменён — запись снова кандидат",
+        res.check("новый заказ к записи — флаг lab, проба проходит",
+                  (labs()["Fara Piedici"], _probe(c, p["id"], plain).msg), (True, "wl_ok"))
+        res.check("заказ отменён — флаг снят",
                   (c.post_json(f"/api/lab/order/{_j(r)['data']['id']}/cancel", {"why": "Pacientul a renunțat"}).msg,
-                   _probe(c, p["id"], plain).msg), ("ok_lab_cancel", "wl_ok"))
+                   labs()["Fara Piedici"]), ("ok_lab_cancel", False))
+        r = _move(c, p["id"], lab)
+        res.check("«Mută» записи, к которой работа была, — переносит", r.msg, "ok_wl_move")
 
 
 def suite_time(res: Result) -> None:
