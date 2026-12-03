@@ -190,8 +190,19 @@ def suite_plan(res: Result) -> None:
     res.check("накануне: визит в понедельник 08:00 — пятница с 10:00 до 21:00", w, (at(fri, 10), at(fri, 21)))
     w = plan.window(plan.DAY_BEFORE, at(mon, 12), at(fri, 15), hour=10, is_open=open_)
     res.check("накануне: записан в пятницу в 15:00 — сразу, до 21:00", w, (at(fri, 15), at(fri, 21)))
-    res.check("накануне: записан в пятницу в 21:30 — окна нет",
-              plan.window(plan.DAY_BEFORE, at(mon, 12), at(fri, 21, 30), hour=10, is_open=open_), None)
+    sat, sun = date(2026, 11, 7), date(2026, 11, 8)
+    res.check("накануне: записан в пятницу в 21:30 — субботним утром 08:00–21:00",
+              plan.window(plan.DAY_BEFORE, at(mon, 12), at(fri, 21, 30), hour=10, is_open=open_),
+              (at(sat, 8), at(sat, 21)))
+    res.check("накануне: клиника с субботой, записан в субботу в 21:30 — воскресным утром",
+              plan.window(plan.DAY_BEFORE, at(mon, 12), at(sat, 21, 30), hour=10, is_open=lambda d: d.weekday() < 6),
+              (at(sun, 8), at(sun, 21)))
+    res.check("накануне: визит «завтра», записан в 21:30 — утром дня визита «maine» нет",
+              plan.window(plan.DAY_BEFORE, at(date(2026, 11, 10), 12), at(mon, 21, 30), hour=10, is_open=open_), None)
+    res.check("накануне: записан до 08:00 — окно с записи до 21:00, как прежде",
+              plan.window(plan.DAY_BEFORE, at(mon, 12), at(sat, 6), hour=10, is_open=open_), (at(sat, 6), at(sat, 21)))
+    res.check("слово дня — от дня отправки: суббота → «luni», воскресенье → «maine»",
+              (plan.day_word("ro", mon, sat), plan.day_word("ro", mon, sun)), ("luni", "maine"))
     res.check("накануне: записан в день визита — окна нет",
               plan.window(plan.DAY_BEFORE, at(mon, 12), at(mon, 8), hour=10, is_open=open_), None)
     res.check("накануне: клиника без выходных — предыдущий день",
@@ -837,6 +848,66 @@ def suite_move_day(res: Result) -> None:
     finally:
         stand.close()
         _rmtree_settled(d)
+
+
+def suite_tail(res: Result) -> None:
+    """Окно «накануне», пропущенное вечером последнего рабочего дня: визит в понедельник,
+    записанный после 21:00, получает напоминание следующим утром — словом дня отправки;
+    визит «завтра», записанный после 21:00, утром дня визита напоминания не получает."""
+    stand = Stand()
+    renew = {"url": stand.url, "token": TOKEN}
+    fri, sat, sun, mon, tue = (2026, 11, 6), (2026, 11, 7), (2026, 11, 8), (2026, 11, 9), (2026, 11, 10)
+    dirs = []
+
+    def text_of(name_key: str) -> str:
+        return next((x["json"]["text"] for x in stand.sends if x["json"].get("idem") == name_key), "")
+
+    try:
+        d = pathlib.Path(tempfile.mkdtemp(prefix="dp_sms_tail_"))
+        dirs.append(d)
+        _clinic_weekdays(d)
+        (d / "license.json").write_text(lr._file(5, renew), encoding="utf-8")
+        with Clock(_at(*fri, 21, 30)) as clock:
+            with Server(dir_=d, env={**KEY_ENV, **TICK}) as s:
+                c = Client(s.url).login()
+                add_appt(c, "2026-11-09", "12:00", "Tail Alfa", "069000111")
+                a_key = f"appt:{appt_id(c, '2026-11-09', 'Tail Alfa')}:day_before:2026-11-09T10:00:00Z"
+                time.sleep(1.5)
+                res.ok("клиника без субботы, пятница 21:30: вечером ничего не ушло", stand.sends == [],
+                       repr(stand.sends))
+                clock.set(_at(*sat, 8, 0, 30))
+                res.ok("субботним утром ушло «Cu o zi înainte»", _wait(lambda: text_of(a_key)), repr(stand.sends))
+                res.ok("слово дня — «luni, 09.11», не «maine»", "luni, 09.11" in text_of(a_key), text_of(a_key))
+                clock.set(_at(*mon, 21, 30))
+                add_appt(c, "2026-11-10", "12:00", "Tail Beta", "069000222")
+                b_key = f"appt:{appt_id(c, '2026-11-10', 'Tail Beta')}:day_before:2026-11-10T10:00:00Z"
+                clock.set(_at(*tue, 8, 0, 30))
+                time.sleep(1.5)
+                res.ok("визит «завтра», записан в 21:30: утром дня визита напоминания нет",
+                       not text_of(b_key) and not any(r["idem"] == b_key for r in _sms_log(d)), repr(_sms_log(d)))
+        stand.sends.clear()
+        d = pathlib.Path(tempfile.mkdtemp(prefix="dp_sms_tail_"))
+        dirs.append(d)
+        cfg = json.loads((FIXTURES / "clinic_test.json").read_text(encoding="utf-8"))
+        cfg["hours"]["sun"] = None
+        (d / "clinic.json").write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
+        (d / "license.json").write_text(lr._file(5, renew), encoding="utf-8")
+        with Clock(_at(*sat, 21, 30)) as clock:
+            with Server(dir_=d, env={**KEY_ENV, **TICK}) as s:
+                c = Client(s.url).login()
+                add_appt(c, "2026-11-09", "12:00", "Tail Gamma", "069000333")
+                g_key = f"appt:{appt_id(c, '2026-11-09', 'Tail Gamma')}:day_before:2026-11-09T10:00:00Z"
+                time.sleep(1.5)
+                res.ok("клиника с субботой, суббота 21:30: вечером ничего не ушло", stand.sends == [],
+                       repr(stand.sends))
+                clock.set(_at(*sun, 8, 0, 30))
+                res.ok("воскресным утром ушло «Cu o zi înainte»", _wait(lambda: text_of(g_key)), repr(stand.sends))
+                res.ok("слово дня от воскресенья — «maine, 09.11»", "maine, 09.11" in text_of(g_key),
+                       text_of(g_key))
+    finally:
+        stand.close()
+        for d in dirs:
+            _rmtree_settled(d)
 
 
 def suite_not_offered(res: Result) -> None:

@@ -410,9 +410,11 @@ def window(event: str, starts: datetime, created: datetime, *, hour: int = 10,
     клиники (aware). Тихие часы внутри окна ждёт цикл (`awake`).
 
     Накануне: в последний рабочий день перед визитом, с часа X. Запись сделана
-    позже — сразу при записи, если до 21:00 того же дня; записан в день визита
-    — накануне не бывает. Окно кончается в 21:00: утром следующего дня «maine»
-    было бы уже неправдой.
+    позже — сразу при записи, если до 21:00 того же дня; позже 21:00 — следующим
+    утром 08:00–21:00, если это ещё не день визита (визит в понедельник, записанный
+    в пятницу вечером, получает «luni» в субботу); записан в день визита — накануне
+    не бывает. Окно кончается в 21:00, а слово дня — от дня отправки: утром дня
+    перед визитом это «maine», и только визит «завтра» после 21:00 остаётся без SMS.
 
     В день визита: за N часов. Попадает до 08:00 — в 08:00, если до визита ещё
     ≥ 1 ч, иначе не слать; запись меньше чем за N часов до визита — не слать;
@@ -423,10 +425,13 @@ def window(event: str, starts: datetime, created: datetime, *, hour: int = 10,
         start = datetime.combine(send_day(visit_day, is_open), time(hour), tzinfo=tz)
         if created > start:
             start = created
+        end = datetime.combine(start.date(), time(QUIET_START), tzinfo=tz)
+        if start >= end:
+            start = datetime.combine(start.date() + timedelta(days=1), time(QUIET_END), tzinfo=tz)
+            end = datetime.combine(start.date(), time(QUIET_START), tzinfo=tz)
         if start.date() >= visit_day:
             return None
-        end = datetime.combine(start.date(), time(QUIET_START), tzinfo=tz)
-        return (start, end) if start < end else None
+        return start, end
     if event == SAME_DAY:
         due = starts - timedelta(hours=hours)
         if created > due:
