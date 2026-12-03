@@ -3,12 +3,13 @@ import { useCommand } from '../../app/bridge'
 import { AppLink } from '../../components/AppLink'
 import { Icon, iconName } from '../../components/Icon'
 import { LoadFailed } from '../../components/LoadFailed'
+import { NoticeInline, type ServerNotice } from '../../components/Notice'
 import { Toast, type ToastState } from '../../components/Toast'
 import { defaultNavigate } from '../../hooks/useLoad'
 import { useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
 import { asApiError } from '../../services/api'
 import { t } from '../../utils/i18n'
-import { settings, type SystemData } from './settings'
+import { settings, type SystemData, type SystemModel, type SystemUpdate } from './settings'
 
 /* Подписи строк таблицы. Всё, что несёт ЗНАЧЕНИЕ (версия, состояние
    обновления, путь к папке, строка BitLocker, проза о приватности), приходит
@@ -32,6 +33,8 @@ const T = t('system', {
   backupExt: 'ultima în afara calculatorului:',
   backupSet: 'Setări › Copie de rezervă',
   run: 'Actualizează acum',
+  /* выбор директора; варианты и строка под ними — слова сервера */
+  updaters: 'Cine actualizează programul',
   /* кнопка после клика: маршрут до ответа качает ~40 МБ и проверяет
      подпись — 20–60 секунд, в которые на экране иначе «ничего не происходит»
      (Олег, канарейка 1.44.0) */
@@ -81,10 +84,49 @@ function toneClass(tone: string): string | undefined {
 }
 
 /** Данные экрана грузит роутер (B2.2), App.tsx › LOADS. */
-export const loadSystemSettings: RouteLoad<SystemData> = (signal) => settings.system(signal)
+export const loadSystemSettings: RouteLoad<SystemModel> = (signal) => settings.system(signal)
+
+/* Строка обновления: состояние словами сервера и кнопка запуска. Одна на оба вида
+   экрана — директора и регистратуры, которой директор дал обновлять. */
+function UpdateCell({ up, remote, starting, onStart }: {
+  up: SystemUpdate; remote: ServerNotice | null; starting: boolean; onStart: () => void
+}) {
+  return (
+    <>
+      {up.icon && <><Icon name={iconName(up.icon)} /> </>}
+      {up.url ? (
+        <AppLink href={up.url} target="_blank" rel="noreferrer">{up.text}</AppLink>
+      ) : (
+        up.text
+      )}
+      {up.state === 'self' && (remote ? (
+        /* маршрут обновления — только с ПК программы: из сети кнопка заведомо упала бы */
+        <> <NoticeInline n={remote} /></>
+      ) : (
+        /* Запуск обновления остаётся ФОРМОЙ на старый маршрут:
+           он подменяет сам exe и отвечает целой страницей «se
+           actualizează…», которая обязана работать, когда
+           программа уже заменена под ногами. Через fetch её
+           пришлось бы переписать в React — то есть завести
+           второй экран ровно для той минуты, когда бандла может
+           не быть. */
+        <form method="post" action="/admin/update/run" className="dp-inline-form"
+          onSubmit={onStart}>
+          {/* после клика кнопка занята и говорит, что идёт: второй
+              клик сервер и так отбивает (update.BUSY), но клинике
+              нужно видеть, что первый принят */}
+          <button className="dp-upd-btn" disabled={starting}>
+            <Icon name={starting ? 'refresh' : 'upload'} /> {starting ? T.running : T.run}
+          </button>
+        </form>
+      ))}
+      {starting && <p className="hint">{T.runningHint}</p>}
+    </>
+  )
+}
 
 export function SystemSettingsScreen({ navigate = defaultNavigate, pollMs = 1500, returnMs = 1200 }: Props) {
-  const { state, retry, replace, leaveIfSignedOut } = useRouteLoad<SystemData>(navigate)
+  const { state, retry, replace, leaveIfSignedOut } = useRouteLoad<SystemModel>(navigate)
   const [toast, setToast] = useState<ToastState | null>(null)
   const [busy, setBusy] = useState(false)
   const [starting, setStarting] = useState(false)   // форма обновления отправлена
@@ -107,7 +149,7 @@ export function SystemSettingsScreen({ navigate = defaultNavigate, pollMs = 1500
       try {
         const r = await settings.system(ctl.signal)
         if (ctl.signal.aborted) return
-        if (!r.data.uninstall.stale) {
+        if (r.data.scope !== 'full' || !r.data.uninstall.stale) {
           replace(r.data)
           setWatch(0)
           return
@@ -125,7 +167,8 @@ export function SystemSettingsScreen({ navigate = defaultNavigate, pollMs = 1500
   /* «Баннер показан» честно только по событию Windows, а оно приходит через
      секунды после нажатия: ответ кнопки несёт «ещё ждём», и экран перечитывает
      состояние, пока сервер не назовёт исход. */
-  const noticePending = state.status === 'ready' && !!state.data.notices?.test?.pending
+  const noticePending = state.status === 'ready' && state.data.scope === 'full'
+    && !!state.data.notices?.test?.pending
   useEffect(() => {
     if (!noticePending) return
     const ctl = new AbortController()
@@ -139,7 +182,7 @@ export function SystemSettingsScreen({ navigate = defaultNavigate, pollMs = 1500
         replace(r.data)
         /* исход назван: следующий круг не заводить — отрисовка, которая снимет
            этот дозор, придёт позже таймера */
-        if (!r.data.notices?.test?.pending) return
+        if (r.data.scope !== 'full' || !r.data.notices?.test?.pending) return
       } catch {
         /* сеть моргнула — следующий круг */
       }
@@ -152,7 +195,7 @@ export function SystemSettingsScreen({ navigate = defaultNavigate, pollMs = 1500
   /* Строка уведомлений — про эту минуту: «окно во весь экран» верно, пока окно
      во весь экран. Вернулись в окно или сменили его размер (вышли из F11) —
      состояние перечитывается; пауза — чтобы Windows успела заметить перемену. */
-  const noticeRow = state.status === 'ready' && state.data.notices !== null
+  const noticeRow = state.status === 'ready' && state.data.scope === 'full' && state.data.notices !== null
   useEffect(() => {
     if (!noticeRow) return
     const ctl = new AbortController()
@@ -185,6 +228,22 @@ export function SystemSettingsScreen({ navigate = defaultNavigate, pollMs = 1500
     setBusy(true)
     try {
       const r = await settings.noticesTest()
+      replace(r.data)
+    } catch (e) {
+      const err = asApiError(e)
+      if (leaveIfSignedOut(err)) return
+      setToast({ tone: 'err', text: err.text || T.offline })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /* Ответ — свежая МОДЕЛЬ: отмечен тот вариант, который записан в файле, а не
+     тот, по которому щёлкнули; отказ оставляет прежний. */
+  async function chooseUpdaters(value: string) {
+    setBusy(true)
+    try {
+      const r = await settings.updaters(value)
       replace(r.data)
     } catch (e) {
       const err = asApiError(e)
@@ -252,7 +311,8 @@ export function SystemSettingsScreen({ navigate = defaultNavigate, pollMs = 1500
   }
 
   /* «Verifică actualizări» меню окна Tauri — кнопка «Verifică acum» ниже */
-  useCommand('act:checkUpdate', state.status === 'ready' && !busy && (() => { void check() }))
+  useCommand('act:checkUpdate', state.status === 'ready' && state.data.scope === 'full' && !busy
+    && (() => { void check() }))
 
   if (state.status === 'leaving') return null
   const head = <h2><Icon name="info" /> {T.title}</h2>
@@ -266,8 +326,31 @@ export function SystemSettingsScreen({ navigate = defaultNavigate, pollMs = 1500
     )
   }
 
-  const data = state.status === 'ready' ? state.data : null
+  const start = () => setStarting(true)
+  if (state.status === 'ready' && state.data.scope === 'update') {
+    /* Регистратура, которой директор дал обновлять: версия и кнопка — остального
+       сервер ей не отдаёт, и экран не рисует пустых строк. */
+    const lim = state.data
+    return (
+      <section className="dp-react-root">
+        {head}
+        <table className="set">
+          <tbody>
+            <tr><th className="dp-set-th">{T.version}</th><td>v{lim.version}</td></tr>
+            <tr>
+              <th>{T.updates}</th>
+              <td><UpdateCell up={lim.update} remote={lim.remote} starting={starting} onStart={start} /></td>
+            </tr>
+          </tbody>
+        </table>
+        {toast && <Toast tone={toast.tone} text={toast.text} onClose={closeToast} />}
+      </section>
+    )
+  }
+
+  const data: SystemData | null = state.status === 'ready' && state.data.scope === 'full' ? state.data : null
   const up = data?.update
+  const who = data?.updaters ?? null
   const nt = data?.notices ?? null
   const ntTest = nt?.test ?? null
   /* «Параметры» Windows открывает окно программы; в браузере второго ПК его нет */
@@ -322,36 +405,33 @@ export function SystemSettingsScreen({ navigate = defaultNavigate, pollMs = 1500
               <tr>
                 <th>{T.updates}</th>
                 <td>
-                  {up.icon && <><Icon name={iconName(up.icon)} /> </>}
-                  {up.url ? (
-                    <AppLink href={up.url} target="_blank" rel="noreferrer">{up.text}</AppLink>
-                  ) : (
-                    up.text
-                  )}
-                  {up.state === 'self' && (
-                    /* ⛔ Запуск обновления остаётся ФОРМОЙ на старый маршрут:
-                       он подменяет сам exe и отвечает целой страницей «se
-                       actualizează…», которая обязана работать, когда
-                       программа уже заменена под ногами. Через fetch её
-                       пришлось бы переписать в React — то есть завести
-                       второй экран ровно для той минуты, когда бандла может
-                       не быть. */
-                    <form method="post" action="/admin/update/run" className="dp-inline-form"
-                      onSubmit={() => setStarting(true)}>
-                      {/* после клика кнопка занята и говорит, что идёт: второй
-                          клик сервер и так отбивает (update.BUSY), но клинике
-                          нужно видеть, что первый принят */}
-                      <button className="dp-upd-btn" disabled={starting}>
-                        <Icon name={starting ? 'refresh' : 'upload'} /> {starting ? T.running : T.run}
-                      </button>
-                    </form>
-                  )}
-                  {starting && <p className="hint">{T.runningHint}</p>}
+                  <UpdateCell up={up} remote={data.remote} starting={starting} onStart={start} />
                   <button type="button" className="dp-check-btn" onClick={check} disabled={busy}>
                     <Icon name="refresh" /> {T.check}
                   </button>
                 </td>
               </tr>
+              {who && (
+                <tr>
+                  <th>{T.updaters}</th>
+                  <td>
+                    {/* Варианты — с сервера: третий («cu aprobarea directorului») появится
+                        строкой в его таблице, экран при этом не меняется */}
+                    <div className="dp-upd-who" role="radiogroup" aria-label={T.updaters}>
+                      {who.options.map((o) => (
+                        <label key={o.value}>
+                          <input type="radio" name="dp-upd-who" value={o.value} checked={who.value === o.value}
+                            disabled={busy || !!who.remote}
+                            onChange={() => { if (who.value !== o.value) void chooseUpdaters(o.value) }} />
+                          {' '}{o.label}
+                        </label>
+                      ))}
+                    </div>
+                    <span className="dp-hs-sub">{who.note}</span>
+                    {who.remote && <><br /><NoticeInline n={who.remote} /></>}
+                  </td>
+                </tr>
+              )}
               {data.channel && (
                 <tr>
                   <th>{T.channel}</th>

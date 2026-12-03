@@ -87,6 +87,8 @@ LOCAL_WORDS = (
     (("/api/gcal/batch/", "/api/gcal/moves/", "/api/gcal/auto", "/api/gcal/sms"),
      "mutarea evenimentelor din Google în jurnal deodată și automat"),
     (("/api/gdoc/",), "conectarea calendarelor medicilor în Google și ce arată evenimentele lor"),
+    (("/admin/update/run", "/api/settings/system/updaters"),
+     "actualizarea programului și alegerea cine o face"),
 )
 
 
@@ -616,7 +618,9 @@ def entries() -> list[dict]:
            f"bifa este oprită.{end}"),
 
         # С переезда в Program Files обновление ставит подписанный установщик
-        # за UAC (`update._update_by_setup`) и перезапускается само.
+        # за UAC (`update._update_by_setup`) и перезапускается само. Кто вправе
+        # нажать — выбор директора `auth.update_by`, подписи вариантов — `UPD_LABEL`;
+        # строку отказа Windows справка цитирует с экрана (`upd_win`).
         _q("refresh", "Actualizarea programului șterge datele?",
            f"{p}<b>Nu.</b> Actualizarea înlocuiește doar fișierele "
            f"programului; baza de date, documentele și setările rămân "
@@ -627,6 +631,14 @@ def entries() -> list[dict]:
            f"singur cu versiunea nouă; pe al doilea calculator și pe telefoane "
            f"reîncărcați pagina. Alegeți un moment în care nu se lucrează în "
            f"registru.{end}"
+           f"{p}Implicit actualizează doar directorul. În <b>Setări › Stare sistem › Cine "
+           f"actualizează programul</b> directorul poate alege "
+           f"«{auth.UPD_LABEL[auth.UPD_RECEPTIE]}»: recepția vede atunci butonul "
+           f"<b>Actualizează acum</b> în notificări și în Stare sistem, doar pe calculatorul "
+           f"programului. Pentru ca recepția să actualizeze programul, contul ei Windows "
+           f"trebuie să fie administrator. Medicul nu actualizează programul.{end}"
+           f"{p}Dacă Windows nu dă drepturile, programul nu ocolește nimic și spune: "
+           f"«{_said('upd_win')}»{end}"
            f"{p}Nu e nevoie de o copie de rezervă specială înainte de "
            f"actualizare — dar o copie recentă e oricum o idee bună.{end}"),
 
@@ -809,7 +821,8 @@ def entries() -> list[dict]:
            f"<li><b>{role[auth.ROLE_RECEPTIE]}</b> — programările tuturor "
            f"medicilor, pacienții și plățile, fișele medicilor (concedii, ore, "
            f"servicii), <b>{sec['rec']}</b> și <b>{sms}</b>; fără "
-           f"{sec['stat']} și fără {sec['set']}.</li>"
+           f"{sec['stat']} și fără {sec['set']}. Actualizează programul doar dacă "
+           f"directorul a ales «{auth.UPD_LABEL[auth.UPD_RECEPTIE]}» în Stare sistem.</li>"
            f"<li><b>{role[auth.ROLE_MEDIC]}</b> — în registru doar programările "
            f"lui (nu le vede, nu le mută și nu le anulează pe ale altora), iar "
            f"fișele pacienților — pe toate; fără {sms}, {sec['rec']}, "

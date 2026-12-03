@@ -256,7 +256,7 @@ _LAY_BELOW = (_LAY_ICONS, _LAY_MSG, "app/core/labels.py", "app/core/pages.py",
 # verify_pin здесь не по недосмотру: при входе он молча мигрирует файл v1→v2.
 # Забытый рядом remember_auth_file() = ложный «взлом» при следующем старте, а
 # это хуже настоящего — клиника перестанет верить баннеру.
-_AUTH_WRITERS = {"save_user", "delete_user", "_write_pin", "verify_pin"}
+_AUTH_WRITERS = {"save_user", "delete_user", "_write_pin", "verify_pin", "set_update_by"}
 
 # Кто зовёт `eng.save_config`, то есть переписывает `clinic.json` ЦЕЛИКОМ.
 # Раздел профиля, который писатель не трогает, обязан пережить его запись
@@ -752,6 +752,44 @@ def suite(res: Result) -> None:
            f"_ROLES={sorted(_ROLES)}, ключи PERMS="
            f"{sorted(map(str, perms_keys)) if perms_keys is not None else None}"
            f" — правило ловит сравнение по месту только для перечисленных имён")
+
+    # ---- право обновлять программу — никогда не у врача ----
+    # Обновление закрывает программу всей клинике посреди приёма; права врача решены
+    # (журнал свой, ни денег, ни настроек). Регистратуре его даёт выбор директора, и
+    # выбор хранится РЕЖИМОМ (`UPD_ROLES`), а не списком ролей в auth.json: вписать туда
+    # врача руками нельзя, если врача нет ни в одном режиме. Правило: в `PERMS` врача нет
+    # `PERM_UPDATE`, ни один режим `UPD_ROLES` не называет врача. Якорь — оба имени есть:
+    # переименованная таблица иначе выключила бы правило молча.
+    bad = []
+    perm_upd = medic_set = upd_roles = None
+    for n in _walk(auth_mod):
+        if not (isinstance(n, ast.Assign) and len(n.targets) == 1
+                and isinstance(n.targets[0], ast.Name)):
+            continue
+        name = n.targets[0].id
+        if name == "PERM_UPDATE" and isinstance(n.value, ast.Constant):
+            perm_upd = n.value.value
+        elif name == "PERMS" and isinstance(n.value, ast.Dict):
+            for k, v in zip(n.value.keys, n.value.values):
+                key = (k.value if isinstance(k, ast.Constant)
+                       else role_const.get(k.id) if isinstance(k, ast.Name) else None)
+                if key == "medic":
+                    medic_set = v
+        elif name == "UPD_ROLES" and isinstance(n.value, ast.Dict):
+            upd_roles = n.value
+    if perm_upd is None or upd_roles is None or medic_set is None:
+        bad.append(f"{_AUTH_MODULE}: нет PERM_UPDATE, UPD_ROLES или строки врача в PERMS — "
+                   f"якорь правила пропал")
+    else:
+        if any((isinstance(x, ast.Name) and x.id == "PERM_UPDATE")
+               or (isinstance(x, ast.Constant) and x.value == perm_upd) for x in _walk(medic_set)):
+            bad.append("PERMS[ROLE_MEDIC] содержит PERM_UPDATE")
+        for k, v in zip(upd_roles.keys, upd_roles.values):
+            if any((isinstance(x, ast.Name) and x.id == "ROLE_MEDIC")
+                   or (isinstance(x, ast.Constant) and x.value == "medic") for x in _walk(v)):
+                bad.append(f"UPD_ROLES[{ast.unparse(k)}] называет врача")
+    res.ok("право обновлять — никогда не у врача", not bad,
+           "врач получил бы обновление программы: " + "; ".join(bad))
 
     # Полярность правила ниже опасная: `_AUTH_WRITERS` — список имён, которые
     # ВКЛЮЧАЮТ требование. Переименуют `save_user` — правило станет искать

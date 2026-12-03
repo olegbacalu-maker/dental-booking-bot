@@ -22,7 +22,7 @@ const { badge, when } = await import('./notices')
 const row = (id: string, over: Partial<NoticeItem> = {}): NoticeItem => ({
   id, kind: 'event', icon: 'phone-off', tone: 'warn', title: `Pacient ${id} nu poate veni`,
   text: 'Vizita de joi 03.12, 11:00 · Dr. Activ Doi — a răspuns prin SMS.', at: '2026-12-02T06:00:00Z',
-  open: '/admin/all?date=2026-12-03#vizita-1', act: 'Deschide vizita', tell: null, unread: true, ...over,
+  open: '/admin/all?date=2026-12-03#vizita-1', act: 'Deschide vizita', tell: null, run: null, unread: true, ...over,
 })
 const list = (items: NoticeItem[]): NoticeList => ({
   items, unread: items.filter((x) => x.unread).length, empty: 'Aici apar versiunile noi.', foot: '«Citit» este al fiecărui om.',
@@ -157,6 +157,26 @@ describe('колокольчик: панель', () => {
     const go = screen.getByText('Deschide locurile').closest('a') as HTMLAnchorElement
     expect(go.getAttribute('href')).toBe('/admin#locuri-eliberate')
     expect(document.querySelector('.dp-bell-row svg')).toBeTruthy()
+  })
+
+  it('регистратура «fără aprobare»: «Actualizează acum» — ФОРМОЙ на маршрут сервера; щелчок не читает строку', async () => {
+    poll.mockResolvedValue(fresh(list([row('update:2.27.1:2026-12-03', { kind: 'state', icon: 'upload', tone: 'brand',
+      title: 'Versiune nouă DentPilot 2.27.1', open: '', act: null,
+      run: { label: 'Actualizează acum', action: '/admin/update/run' } })])))
+    mount()
+    await flush()
+    fireEvent.click(bell())
+    const btn = screen.getByRole('button', { name: /Actualizează acum/ })
+    /* Не fetch: маршрут подменяет exe и отвечает целой страницей, как и у «Stare sistem» */
+    const form = btn.closest('form') as HTMLFormElement
+    expect(form.getAttribute('action')).toBe('/admin/update/run')
+    expect(form.getAttribute('method')).toBe('post')
+    expect(screen.queryByText('Spuneți directorului')).toBeNull()
+    fireEvent.submit(form)
+    const busy = screen.getByRole('button', { name: /Se pregătește actualizarea/ }) as HTMLButtonElement
+    expect(busy.disabled).toBe(true)
+    fireEvent.click(busy)
+    expect(mark).not.toHaveBeenCalled()
   })
 
   it('пусто — честное слово сервера', async () => {

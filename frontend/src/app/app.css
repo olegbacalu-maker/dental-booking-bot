@@ -1133,6 +1133,30 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
   margin-left: 8px;
 }
 
+/* «Cine actualizează programul»: варианты столбиком — подписи длинные, а третий
+   вариант добавит строку, не сдвинув первые два. */
+.dp-upd-who {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.dp-upd-who label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  cursor: pointer;
+}
+
+.dp-upd-who input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--teal);
+}
+
 /* «Verifică acum» — второстепенное действие рядом с состоянием, поэтому
    контурная, а не заливкой (как на старой странице). */
 .dp-check-btn {
@@ -4966,6 +4990,12 @@ dialog.st-cons .st-tc .rg-chip { white-space: nowrap; }
 .dp-bell-tell { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 3px 9px 3px 7px; border-radius: 999px;
   background: var(--fill); font-size: var(--fs-s); font-weight: 600; color: var(--text2); }
 .dp-bell-tell svg { width: 14px; height: 14px; }
+/* кнопка обновления в строке версии: тот же цвет внимания, что в Stare sistem, мельче */
+.dp-bell-run { margin: 8px 0 0; }
+.dp-bell-run .dp-upd-btn { margin: 0; display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px;
+  font: inherit; font-size: var(--fs-s); font-weight: 600; }
+.dp-bell-run .dp-upd-btn svg { width: 14px; height: 14px; }
+.dp-bell-run .dp-upd-btn[disabled] { opacity: .75; cursor: default; }
 .dp-bell-empty { padding: 30px 28px 34px; text-align: center; }
 .dp-bell-empty .dp-bell-ico { margin: 0 auto 12px; width: 48px; height: 48px; }
 .dp-bell-empty .dp-bell-ico svg { width: 22px; height: 22px; }

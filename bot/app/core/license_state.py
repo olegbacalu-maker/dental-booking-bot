@@ -247,6 +247,8 @@ READONLY_ALLOW = (
     "/api/settings/pin", "/api/settings/users", "/api/settings/users/{uid}/delete",
     "/api/settings/crypt/prepare", "/api/settings/crypt/off",
     "/api/settings/system/check", "/api/settings/system/uninstall-sync",
+    # кто ставит новую версию — обслуживание программы, как учётки выше
+    "/api/settings/system/updaters",
     "/api/settings/lan", "/api/settings/lan/firewall", "/api/settings/autostart",
     # проверка уведомлений Windows: о конце абонемента программа говорит и у часов
     "/api/settings/notices/test",

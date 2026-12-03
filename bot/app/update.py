@@ -925,8 +925,7 @@ def _update_by_setup() -> str | None:
         return f"actualizarea nu a pornit: {e}"
     if not shown:
         _give_up(result, new)
-        return ("Windows nu a afișat cererea de drepturi de administrator — "
-                "actualizarea nu a fost instalată")
+        return NO_ADMIN
     # ⚠️ Ждём «started», а не окно: человек может думать над UAC сколько угодно
     deadline = time.time() + 300
     while time.time() < deadline:
@@ -957,6 +956,15 @@ def _update_by_setup() -> str | None:
 # и до перезапуска никакого второго обновления быть не должно.
 _RUN_LOCK = threading.Lock()
 BUSY = "actualizarea este deja în curs"
+# Windows не дал прав: окно UAC отклонили, у учётки нет прав администратора или окно не
+# показано вовсе. `ShellExecuteW` на все три отвечает одинаково (код ≤ 32), и
+# `privileged.request` их не различает — поэтому слово одно и не утверждает, было ли окно.
+NO_ADMIN = "Windows nu a permis instalarea: este nevoie de drepturi de administrator Windows"
+
+
+def running() -> bool:
+    """Идёт ли обновление: замок взят и не отпущен (качает или уже закрывает программу)."""
+    return _RUN_LOCK.locked()
 
 
 def self_update() -> str | None:

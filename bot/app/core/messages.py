@@ -195,6 +195,10 @@ MSG_BANNER = {
     "bad_logo": ("err", "Logo neacceptat — doar PNG sau JPEG, cel mult 2 MB. "
                         "SVG nu se acceptă din motive de securitate."),
     "upd_err": ("err", "Actualizarea a eșuat — vezi detalii în pagina de setări / log"),
+    # Windows не дал прав на установку: окно отклонили или учётка без прав администратора.
+    # Программа ничего не обходит и остаётся на стоящей версии — её номер, а не вчерашний.
+    "upd_win": ("err", f"Windows nu a permis instalarea: este nevoie de drepturi de "
+                       f"administrator Windows. Programul rămâne la versiunea {eng.APP_VERSION}."),
     # второй клик по «Actualizează acum», пока первый ещё качает (17.10)
     "upd_busy": ("warn", "Actualizarea este deja în curs — așteptați: programul se "
                          "închide și repornește singur"),

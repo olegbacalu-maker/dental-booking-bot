@@ -367,6 +367,7 @@ SUITES = [
     ("PIN: битый auth.json", test_pin.suite_broken),
     ("PIN: не короче 6 при включённой сети", test_pin.suite_lan_pin),
     ("PIN: из сети опасное только с этого ПК, вход с выбором", test_pin.suite_lan_guard),
+    ("PIN: кто обновляет программу — выбор директора", test_pin.suite_update_rights),
     ("PIN: срок и отзыв сессии", test_pin.suite_session),
     ("PIN: новый первый PIN поверх исчезнувшего auth.json — за UAC",
      test_pin.suite_reset_gate),

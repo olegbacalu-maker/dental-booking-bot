@@ -14,10 +14,12 @@
 """
 from __future__ import annotations
 
+from fastapi import Request
+
 from ... import engine as eng
 from ... import update as upd
-from ...core import backup_loop, bitlocker, notices
-from ...core.auth import ADMIN_KEY, _pin_rec
+from ...core import auth, backup_loop, bitlocker, notices
+from ...core.auth import ADMIN_KEY, PERM_SETTINGS, PERM_USERS, _pin_rec, can, remote_notice, request_user
 from ...core.layout import FEEDBACK_EMAIL, data_folder
 from . import autostart
 
@@ -28,6 +30,12 @@ FOLDER_HINT = ("aici stau evidența, documentele și copiile de rezervă — nu 
                "folderul în care este instalat programul")
 
 CHANNEL_WARN = "acest calculator vede versiunile ÎNAINTE de clinici"
+
+# Под выбором «Cine actualizează programul»: где регистратура нажимает и какое условие
+# Windows. Окно прав Windows — забота клиники: программа его не обходит.
+UPDATERS_NOTE = ("Recepția apasă «Actualizează acum» în notificări sau aici, doar pe acest "
+                 "calculator. Contul ei Windows trebuie să fie administrator. Medicul nu "
+                 "actualizează programul.")
 
 
 def bitlocker_state() -> dict:
@@ -87,6 +95,19 @@ def channel_state() -> dict | None:
             "warn": CHANNEL_WARN, "note": note}
 
 
+def updaters_state(request: Request) -> dict | None:
+    """Выбор директора «Cine actualizează programul». Варианты и подписи — из
+    `auth.UPD_ROLES`/`UPD_LABEL`: следующий режим появится на экране без правки клиента.
+    None — строки нет: людей нет (облако, `ADMIN_KEY`) или выбирать не вправе."""
+    me = request_user()
+    if not _pin_rec() or me is None or not can(me, PERM_USERS):
+        return None
+    return {"value": auth.update_by(),
+            "options": [{"value": k, "label": auth.UPD_LABEL[k]} for k in auth.UPD_ROLES],
+            "note": UPDATERS_NOTE,
+            "remote": remote_notice(request)}
+
+
 def access_state() -> dict:
     if _pin_rec():
         return {"icon": "lock", "text": "PIN setat"}
@@ -143,9 +164,19 @@ def privacy_html() -> str:
         "уходит туда только зашифрованной, с паролем клиники.</p>")
 
 
-def data() -> dict:
-    """Модель экрана."""
+def data(request: Request) -> dict:
+    """Модель экрана. Кому открыто только обновление (регистратура по выбору
+    директора) — версия и строка обновления, остальное не отдаётся вовсе.
+    `remote` — запрос не с ПК программы: кнопку обновления и выбор экран заменяет
+    словами (маршруты в `auth.LOCAL_ONLY`)."""
+    me = request_user()
+    if me is not None and not can(me, PERM_SETTINGS):
+        return {"scope": "update", "version": eng.APP_VERSION, "update": update_state(),
+                "remote": remote_notice(request)}
     return {
+        "scope": "full",
+        "remote": remote_notice(request),
+        "updaters": updaters_state(request),
         "version": eng.APP_VERSION,
         "db": db_label(),
         "folder": {"path": data_folder() or "", "hint": FOLDER_HINT},
