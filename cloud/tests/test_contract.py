@@ -265,6 +265,20 @@ def suite(res: Result) -> None:
     res.ok("условия § 16: счёт SMS читается с сервера; идентификатор — amprentă без пациента и визита",
            "soldul de SMS al clinicii de pe serverul furnizorului" in s16 and "amprentă tehnică" in s16
            and "nu se pot afla pacientul, numărul de telefon sau vizita" in s16)
+    # Программа читает счёт SMS у любой клиники с принятой лицензией, и у Basic, и при выключенном модуле
+    # (sms_loop.tick зовёт refresh_account без проверки варианта); к модулю привязан только опрос доставки.
+    # Документ, говорящий «пока модуль включён» о счёте, обещает тишину, которой нет.
+    acc = {"условия § 16": s16, "политика": flat_privacy, "декларация": decl, "Anexa 2": flows}
+    desc = {name: " ".join((SITE / name).read_text(encoding="utf-8").split()) if (SITE / name).exists() else ""
+            for name in ("descarca.html", "descarca-ru.html")}
+    old_acc = re.compile(r"modulul este pornit, programul citește soldul|la clinicile cu Modulul SMS, citirea "
+                         r"soldului|la fiecare 10 minute cât modulul este pornit|cât timp modulul SMS este pornit — "
+                         r"pentru soldul|пока включён SMS-модуль — за остатком SMS")
+    res.ok("счёт SMS — у всех клиник с лицензией, и у Basic; к модулю привязан только опрос доставки",
+           all("(și în DentPilot™ Basic)" in x for x in acc.values()) and all(desc.values())
+           and not any(old_acc.search(x) for x in (*acc.values(), *desc.values())),
+           repr([k for k, x in {**acc, **desc}.items()
+                 if old_acc.search(x) or (k in acc and "(și în DentPilot™ Basic)" not in x)]))
     # Оплата картой на боевых ключах (05.11): где и чем платят, названо ОДНОЙ фразой —
     # mail.CARD_WAYS (письмо с нотой и подсказка под кнопкой страницы оплаты); те же способы
     # называют условия § 4.3, политика § 5 и ответ FAQ программы. Сверка в обе стороны: способ,
