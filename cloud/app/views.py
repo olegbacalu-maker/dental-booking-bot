@@ -1003,7 +1003,7 @@ def sms_page(rep: dict, user: str, msg: str = "", pending: int = 0) -> str:
     note = (f"<p class='muted' style='margin:0'>Счетов {c['clinics']}, включено {c['enabled']}; пакет предложен {esc(offered)}. "
             f"Номеров пациентов и текстов SMS на сервере нет — видно, сколько, а не кому. "
             f"JSON того же: <a href='/admin/api/sms?period={esc(p['kind'])}&from={esc(p['from'])}&to={esc(p['to'])}'>/admin/api/sms</a>.</p>")
-    summary = _period_links(rep) + tiles + table + note
+    summary = _period_links(rep) + tiles + offer_stop_card(rep["offer_stop"]) + table + note
     if rep["queue"]:
         qrows = "".join(
             f"<tr><td><a href='/admin/clinics/{esc(i['clinic_id'])}'>{esc(i['clinic'])}</a></td>"
@@ -1106,6 +1106,48 @@ def _sender_card(c, det: dict) -> str:
             f"{flow}<div class='acts' style='margin:0'>{nxt}{pdf}{refuse}{other}</div></div>")
 
 
+# Стоп-кран Premium (offerstop.py): подсказка кнопки «Остановить» — что сделает программа
+OFFER_ROWS = (("sms", "SMS о местах", "Premium · «освободилось место»"),
+              ("auto", "Mutare automată", "Premium · перенос по нажатию пациента"))
+OFFER_TIP = {
+    "sms": "Новых SMS о месте нет (link_stop / sms_stop); живые ссылки доживают до своих итогов; места идут стойке "
+           "строкой. Программа узнаёт за ≤ 20 с, выпуска не нужно",
+    "auto": "Нажатие «Vreau acest loc» не переносит само — просьба идёт стойке строкой «Mută», как без галочки. "
+            "Программа узнаёт за ≤ 20 с",
+}
+
+
+def _offer_rows(stops: dict, act: str, common: dict | None = None) -> str:
+    """Строки стоп-крана: `stops` — время остановки по строке (None — работает); `common` — общий кран, если
+    строки рисуются в карточке клиники (видно, откуда остановка, и своё состояние)."""
+    out = []
+    for key, label, sub in OFFER_ROWS:
+        at = stops.get(key)
+        if common is not None and common.get(key):
+            state = ("<span class='tag bad'>остановлено для всех клиник</span> <a href='/admin/sms'>SMS › Сводка</a> "
+                     f"<span class='muted'>· своё: {'остановлено' if at else 'работает'}</span>")
+        elif at:
+            since = sms.local(datetime.strptime(at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc))
+            state = f"<span class='tag bad'>остановлено</span> <span class='muted'>с {since:%d.%m, %H:%M}</span>"
+        else:
+            state = "работает"
+        btn = (f"<form method='post' action='{act}'><input type='hidden' name='action' "
+               f"value='offer_{key}_{'on' if at else 'off'}'><button title='{esc('Снять остановку' if at else OFFER_TIP[key])}'>"
+               f"{'Включить' if at else 'Остановить'}</button></form>")
+        out.append(f"<tr data-offer='{key}'><td>{label}<div class='muted' style='font-weight:400;font-size:12.5px;"
+                   f"white-space:normal'>{esc(sub)}</div></td><td><div class='actions'>{state}{btn}</div></td></tr>")
+    return "".join(out)
+
+
+def offer_stop_card(stops: dict) -> str:
+    """«SMS › Сводка»: стоп-кран Premium на все клиники; остановлено — рамка тревоги."""
+    alert = any(stops.get(k) for k, _, _ in OFFER_ROWS)
+    return (f"<div class='card{' alert' if alert else ''}'>"
+            + _chead("message", "Стоп-кран Premium — все клиники", "для одной клиники — её карточка › SMS › «Настройки "
+                     "пакета»; клиника видит «oprite temporar de DentPilot»")
+            + f"<table class='set'>{_offer_rows(stops, '/admin/sms/offer')}</table></div>")
+
+
 def sms_block(c, det: dict | None, module: str = "") -> str:
     """Карточка клиники › SMS (S4, разложено 17.10): плитки, имя отправителя шагами, настройки
     с подписями; свой текст, расход по дням и журнал — свёрнуты. `module` — что с модулем
@@ -1141,6 +1183,7 @@ def sms_block(c, det: dict | None, module: str = "") -> str:
         f"<form method='post' action='{act}'><input type='hidden' name='action' value='{'off' if on else 'on'}'>"
         f"<button title='{'Исключение: программа покажет «Modulul SMS este oprit» и наши контакты (код sms_off). Вариант Basic гасит модуль сам (sms_basic) — тумблер для этого не нужен' if on else 'Снять исключение: отправка возобновится, если вариант это позволяет'}'>"
         f"{'Выключить' if on else 'Включить'}</button></form></div></td></tr>"
+        f"{_offer_rows(det['offer_own'], act, det['offer_common'])}"
         f"<tr><td>Пилот</td><td><div class='actions'>"
         f"{'пакет предложен этой клинике' if det['pilot'] else ('предложен всем клиникам' if det['offered'] else 'программе не предложено')}"
         f"<form method='post' action='{act}'><input type='hidden' name='action' value='{'pilot_off' if det['pilot'] else 'pilot_on'}'>"
@@ -1276,6 +1319,7 @@ AUDIT_RU = {
     "sms_sender": ("имя SMS", "sms"), "sms_toggle": ("SMS вкл./выкл.", "sms"), "sms_cap": ("потолок SMS", "sms"),
     "sms_credit": ("SMS начислены", "sms"), "sms_custom": ("свой текст SMS", "sms"), "sms_pack": ("пакет SMS", "sms"),
     "sms_name": ("год имени SMS", "sms"), "sms_test": ("тестовая SMS", "sms"), "sms_export": ("выгрузка SMS", "sms"),
+    "offer_stop": ("стоп-кран Premium: остановлено", "sms"), "offer_start": ("стоп-кран Premium: включено", "sms"),
     "mail": ("письмо", "mail"), "mail_failed": ("письмо не ушло", "mail"),
     "renew": ("программа забрала файл", "prog"), "code_sent": ("код активации отправлен", "prog"),
     "code_ok": ("код активации принят", "prog"), "code_bad": ("код активации неверный", "prog"),

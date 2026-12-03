@@ -798,12 +798,13 @@ TIMEOUT без `card_failed` и без второго вопроса, нота S
 **Что это.** В напоминании «Cu o zi înainte» у клиники Premium (галочка на экране «SMS pacienți», выключена по
 умолчанию) одна ссылка `v.dentpilot.md/КОД`; на странице — «Vin» / «Nu pot veni», ответ ложится в окно визита
 («Confirmat · SMS» / «Nu poate veni · SMS»), программа сама ничего не отменяет. Выбора другого времени нет;
-«освободилось место» — волна 2б (шов — колонка `links.kind`).
+«освободилось место» — код вида `offer` (раздел ниже).
 
 **Через сервер — только коды, ответы, время ответа, подпись и телефон клиники.** Ни телефона, ни имени пациента, ни
 времени визита: `until` — граница ответа (начало визита), сервер её не печатает. Код ↔ визит знает только
 программа. Таблицы шага 25: `links(code, clinic_id, kind, lang, state, seq, until, created_at, answered_at)` и
-`link_clinics(clinic_id, label, phone, seq, updated_at)`; состав держит `test_plink.suite_schema`.
+`link_clinics(clinic_id, label, phone, seq, updated_at)`; шаг 26 добавил `links.slot_at` (начало свободного места,
+только у `offer`); состав держит `test_plink.suite_schema`.
 
 **Право** — `features.sms_link` файла (`tiers.LINK_TIERS = {premium}`, `tiers.link_until`): Premium — до конца файла;
 ушедшая с Premium — до `gdoc_until` подписки (тот же остаток, что у календарей врачей); пробный (он Plus) — нет.
@@ -816,7 +817,8 @@ POST /v1/link/new    {kind:"confirm", until:"2026-11-28T07:00:00Z", langs:["ro",
                       phone:"022 123 456"}
       → 200 {ok:true, host:"v.dentpilot.md", codes:["K7Q2MX","…"]}          # коды по порядку langs
 GET  /v1/link/inbox?after=0
-      → 200 {ok:true, seq:7, more:false, items:[{code, seq, state:"yes"|"no", at:"…Z"}]}
+      → 200 {ok:true, seq:7, more:false, items:[{code, seq, state:"yes"|"no", at:"…Z"}],
+             offer:{sms:true, auto:true}}                                # offer — стоп-кран, раздел ниже
 POST /v1/link/close  {codes:[…до 200]}  → 200 {ok:true, closed:N}
 ```
 
@@ -829,7 +831,7 @@ POST /v1/link/close  {codes:[…до 200]}  → 200 {ok:true, closed:N}
   нём не появляются; права не спрашивает (ответы, данные до ухода с Premium, доезжают); `more` — взять ещё с
   `after=seq`. Применение у программы обязано быть идемпотентным: ответ — состояние, не событие.
 - `close` — перенос, отмена, «Fără SMS», стирание пациента: код `closed`, страница говорит «изменено» с телефоном
-  клиники. Только свои коды; закрытые повторно не считаются.
+  клиники. Только свои коды; закрытые повторно не считаются; код места в `stop` не трогает (отказ окончателен).
 - Строка стирается ежедневной задачей через `config.LINK_KEEP_DAYS` (3) дня после `until`; удаление клиники
   стирает обе таблицы (`archive.CLEARED`).
 
@@ -869,6 +871,51 @@ veni» с кнопкой `tel:` клиники, «изменено» (`closed`),
 
 Проверяется `cloud/tests/test_plink.py` (схема, правило, страница, перебор, уборка, Caddy, подарки) и пары в
 `cloud/tests/mutate.py`.
+
+#### Premium: SMS «освободилось место» — код вида `offer` (03.12.2026)
+
+**Что это.** Освободилось место раньше записи пациента — программа шлёт ему SMS со ссылкой того же вида
+`v.dentpilot.md/КОД`; на странице — день и час места, «Vreau acest loc» / «Nu, rămân la programarea mea». Место
+предлагается нескольким пациентам, кто ответит первым — решает программа; серверу — только коды, ответы и итог.
+
+**Через сервер — то же, что у подтверждения, плюс начало МЕСТА** (`links.slot_at`, шаг 26). ⛔ Ни имени, ни телефона
+пациента, ни времени его нынешней записи: какая запись переедет, знает только программа (договор § 0).
+
+```
+POST /v1/link/new    {kind:"offer", until:"…Z", slot:"2026-12-04T12:00:00Z", langs:["ro"], label, phone}
+      → 200 {ok:true, host, codes:[…]}
+POST /v1/link/result {items:[{code:"K7Q2MX", state:"moved"|"taken"}, …до 200]}  → 200 {ok:true, done:N}
+GET  /v1/link/inbox?after=0
+      → 200 {ok:true, seq, more, items:[{code, seq, state:"want"|"no"|"stop", at}], offer:{sms:bool, auto:bool}}
+```
+
+- `slot` — начало места (UTC с «Z»): `сейчас < until ≤ slot ≤ сейчас + 45 дней`; `until` — граница ответа. У
+  `confirm` поле не читается.
+- **Состояния:** `open → want ↔ no → stop` (ответы пациента; `stop` — «Nu mai doresc oferte», только после «Nu»).
+  ⛔ `stop` окончателен: ни `result`, ни `close` его не меняют (молча мимо, `ok:true`). `moved` / `taken` — итог
+  программы (`/v1/link/result`, Bearer как у `/v1/sms/*`): ставится своему коду `offer` в `open/want/no`, первый итог
+  окончательный (и внутри одного запроса), `seq` не меняет — это не ответ пациента; чужой код, подтверждение,
+  несуществующий — мимо; кривое тело — `link_bad`. `closed` — `/v1/link/close`.
+- Код подтверждения принимает только `yes/no`, код места — только `want/no/stop`: чужое слово — та же страница,
+  ничего не записано (`plink.accepts`).
+- `inbox` для кода места отдаёт только ответы пациента `want/no/stop`; `moved/taken/closed` — нет (их ставит сама
+  программа). Двойник `OFFER`, `OFFER_ANSWERS`, `OFFER_RESULTS` — `bot/app/core/plink.py` (`suite_wire_twin`).
+- **Стоп-кран поставщика** (`offerstop.py`): две строки — «SMS о местах» и «Mutare automată», каждая общая (админка
+  «SMS › Сводка», таблица `offer_stops`) и у клиники (карточка клиники, `sms_accounts.offer_sms_off` /
+  `offer_auto_off`). Пусто — работает (по умолчанию всё включено), остановка — время, с какого стоит; журнал —
+  `offer_stop` / `offer_start`. «SMS о местах» → `/v1/link/new` вида `offer` — `link_stop` 423, `/v1/sms/send` вида
+  `offer` (ключ `offer:<место>:<запись>`) — `sms_stop` 423, `inbox` — `offer.sms:false`; «Mutare automată» →
+  `offer.auto:false` (нажатие «Vreau» идёт просьбой стойке). Подтверждение визита и SMS «mutată» (вид `changed`)
+  кран не трогает; живые коды доживают. Программа узнаёт при следующем `inbox` — выпуска не нужно.
+- **Страница** (кадры — `design\premium-w2b\`, листы 1–2): семь состояний — вопрос с днём и часом места по Кишинёву
+  и плашкой «are prioritate cine răspunde primul» (`open`), «Am transmis clinicii» (`want`), «Am înțeles» с «Nu mai
+  doresc oferte» (`no`), отказ от предложений (`stop`), «Programarea dvs. a fost mutată» с днём и часом (`moved`),
+  «Locul a fost ocupat» (`taken`), «Oferta nu mai este valabilă» (`closed`). Мета-теги одни на все состояния вида
+  («Un loc mai devreme»), картинка та же `/og/confirm.png` (галочка без слов) — Caddy не менялся. Безликая 404 —
+  общая фраза обоих видов («Linkul a expirat sau nu este complet…»).
+- **Выкатка:** облако раньше программы — программа с `offer` на старом облаке получит `link_bad`, а `result` — 404.
+
+Проверяется `test_plink.suite_offer_rules`, `suite_offer`, `suite_offer_stop`, `suite_schema` и пары `mutate.py`.
 
 ## Напоминания
 

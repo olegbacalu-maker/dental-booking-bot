@@ -1,10 +1,12 @@
-"""Ответ пациента ссылкой из SMS (Premium волна 2а): коды, страница, забор ответов, право sms_link, подарки Premium.
+"""Ответ пациента ссылкой из SMS (Premium): коды, страница, забор ответов, право sms_link, подарки Premium; код
+свободного места `offer` и стоп-кран поставщика.
 
-Без сервера: шаг схемы 25 (состав колонок — ни телефона, ни имени пациента, ни времени визита; повтор шага), алфавит
-кода, поля /v1/link/new, право sms_link от множества Premium, мета-теги страницы (одни на все состояния, без клиники),
-GET страницы ничего не пишет (разбор `ast`). Через живой сервер: /v1/link/new · inbox · close с отказами, страница
-семи состояний RO/RU с подписью формы и Origin, перебор с адреса и роботы превью, уборка задачей, 80 SMS один раз
-при первой оплате Premium, имя отправителя без оплаты года только при Premium на год.
+Без сервера: шаги схемы 25–26 (состав колонок — ни телефона, ни имени пациента, ни времени его визита; повтор шагов),
+алфавит кода, поля /v1/link/new, право sms_link от множества Premium, мета-теги страницы (одни на все состояния вида,
+без клиники), кто какой ответ принимает, день недели места словами, GET страницы ничего не пишет (разбор `ast`).
+Через живой сервер: /v1/link/new · inbox · close · result с отказами, страница обоих видов RO/RU с подписью формы и
+Origin, `stop` окончателен, перебор с адреса и роботы превью, уборка задачей, стоп-кран (общий и клиники) — только
+код и SMS места, 80 SMS один раз при первой оплате Premium, имя отправителя без оплаты года только при Premium на год.
 """
 import ast
 import json
@@ -21,6 +23,7 @@ sys.path.insert(0, str(CLOUD))
 from app import config, db, license, logmask, mail, plink, plink_page, sms, tiers  # noqa: E402
 from test_account import BANK_ENV, _letters, _sql  # noqa: E402
 from test_paylink import HDR, _link, _token  # noqa: E402
+from test_sms import FakeSmsMd, Program  # noqa: E402
 
 UTC = timezone.utc
 P, PR = tiers.PLUS, tiers.PREMIUM
@@ -30,6 +33,9 @@ BOT = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
 HUMAN = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36"
 # слова, которых не должно быть в названиях колонок таблиц ссылок: данные пациента и визита
 PATIENT_WORDS = ("phone", "tel", "name", "text", "patient", "appt", "visit", "doctor", "start", "slot", "idnp")
+# одно названное исключение: начало СВОБОДНОГО места (расписание клиники, без имён), не время записи пациента;
+# второе слово из списка краснеет
+SLOT_COLUMN = "slot_at"
 
 
 def _now() -> datetime:
@@ -41,9 +47,10 @@ def _sub(tier: str = PR, plan: str = "standard", gdoc_until: datetime | None = N
             "gdoc_until": gdoc_until.strftime(db.TS) if gdoc_until else None}
 
 
-def _row(state: str = plink.OPEN, lang: str = "ro", answered: str | None = None) -> dict:
+def _row(state: str = plink.OPEN, lang: str = "ro", answered: str | None = None, kind: str = plink.CONFIRM,
+         slot: str | None = None) -> dict:
     return {"code": "K7Q2MX", "lang": lang, "state": state, "label": "Clinica Zâmbet Dent", "phone": "+373 79 123 456",
-            "answered_at": answered, "until": "2099-01-01T08:00:00Z"}
+            "answered_at": answered, "until": slot or "2099-01-01T08:00:00Z", "kind": kind, "slot_at": slot}
 
 
 def _head(page: str) -> str:
@@ -64,13 +71,25 @@ def suite_schema(res: Result) -> None:
         except sqlite3.OperationalError as e:
             again = str(e)
         res.ok("шаг 25: повтор шага без ошибки", db.SCHEMA_VERSION >= 25 and not again, again)
+        try:
+            db.apply_step(con, 26)
+            again26 = ""
+        except sqlite3.OperationalError as e:
+            again26 = str(e)
+        res.ok("шаг 26: повтор шага без ошибки", db.SCHEMA_VERSION >= 26 and not again26, again26)
+        accs = {r[1] for r in con.execute("PRAGMA table_info(sms_accounts)")}
+        stops = [r[1] for r in con.execute("PRAGMA table_info(offer_stops)")]
+        res.ok("стоп-кран: две колонки у счёта SMS клиники, общий — своя таблица (что и с какого времени)",
+               {"offer_sms_off", "offer_auto_off"} <= accs and stops == ["which", "at"], (sorted(accs), stops))
         links = [r[1] for r in con.execute("PRAGMA table_info(links)")]
         clinics = [r[1] for r in con.execute("PRAGMA table_info(link_clinics)")]
         res.check("links: состав колонок перечислен — код, клиника, вид, язык, ответ, перемена, граница, время",
                   links, list(plink.LINK_COLUMNS))
         res.check("link_clinics: подпись и телефон клиники, счётчик перемен — и только", clinics, list(plink.CLINIC_COLUMNS))
-        bad = [c for c in links if any(w in c for w in PATIENT_WORDS)]
+        bad = [c for c in links if c != SLOT_COLUMN and any(w in c for w in PATIENT_WORDS)]
         res.check("links: ни телефона, ни имени, ни текста, ни времени визита", bad, [])
+        res.ok("links: начало свободного места — одной колонкой slot_at, в составе перечислен",
+               SLOT_COLUMN in links and SLOT_COLUMN in plink.LINK_COLUMNS)
         res.ok("subscriptions.name_free_until — конец годового Premium (подарок имени)",
                "name_free_until" in {r[1] for r in con.execute("PRAGMA table_info(subscriptions)")})
         fks = {t: {r[2] for r in con.execute(f"PRAGMA foreign_key_list({t})")} for t in ("links", "link_clinics")}
@@ -103,11 +122,11 @@ def suite_rules(res: Result) -> None:
     f = plink.clean_new(ok, now)
     res.ok("поля /v1/link/new: годные — подпись без лишних пробелов, языки по порядку",
            f is not None and f["label"] == "Clinica Zambet" and f["langs"] == ["ro", "ru"], repr(f))
-    bad = [{**ok, "kind": "offer"}, {**ok, "until": now.strftime(db.TS)}, {**ok, "until": "2026-11-28 07:00"},
+    bad = [{**ok, "kind": "visit"}, {**ok, "until": now.strftime(db.TS)}, {**ok, "until": "2026-11-28 07:00"},
            {**ok, "until": (now + plink.UNTIL_MAX + timedelta(hours=1)).strftime(db.TS)}, {**ok, "langs": []},
            {**ok, "langs": ["de"]}, {**ok, "langs": ["ro"] * (plink.BATCH_MAX + 1)}, {**ok, "label": "  "},
            {**ok, "phone": "<script>"}, {**ok, "phone": 22}]
-    res.check("поля /v1/link/new: вид не confirm, граница в прошлом или далеко, языки, подпись, телефон — link_bad",
+    res.check("поля /v1/link/new: чужой вид, граница в прошлом или далеко, языки, подпись, телефон — link_bad",
               [plink.clean_new(b, now) for b in bad], [None] * len(bad))
     res.check("закрытие: только список кодов алфавита, не больше CLOSE_MAX",
               [plink.clean_codes(["k7q2mx"]), plink.clean_codes(["K7Q2M0"]), plink.clean_codes("K7Q2MX"),
@@ -130,6 +149,10 @@ def suite_rules(res: Result) -> None:
     dead = plink_page.dead("ro")
     res.ok("безликая страница: без og:*, без клиники", "og:" not in dead and "Zâmbet" not in dead
            and "Linkul nu mai este valabil" in dead and "<title>Programare</title>" in dead)
+    res.ok("безликая страница — общая фраза обоих видов кода: «истёк или неполная», без «визит прошёл»",
+           "Linkul a expirat sau nu este complet. Pentru întrebări, sunați la clinica dvs." in dead
+           and "Срок ссылки истёк или ссылка неполная. Если есть вопросы, позвоните в свою клинику." in plink_page.dead("ru")
+           and "Programarea a trecut" not in dead and "Приём уже прошёл" not in plink_page.dead("ru"))
     yes = plink_page.render(_row(plink.YES, answered="2026-11-27T08:04:00Z"), "ro", now, just=True)
     res.ok("«Vin»: анимация CSS, при «уменьшить движение» — готовой; без JavaScript",
            "class='anim'" in yes and "prefers-reduced-motion:reduce" in yes and "<script" not in yes.lower()
@@ -163,6 +186,110 @@ def suite_rules(res: Result) -> None:
            and all("Numele expeditorului (până la 11 caractere)" in b or "numele expeditorului (până la 11 caractere)" in b
                    for b in (b1, b2))
            and "Setări › SMS" in b1 and "Setări › SMS" in b2, b1 + b2)
+
+
+# дни недели места словами — свой список прогона, не страницы: сторож видит подмену дня
+DAYS_RO = ("luni", "marți", "miercuri", "joi", "vineri", "sâmbătă", "duminică")
+
+
+def _slot_ro(slot: str) -> str:
+    at = sms.local(db.parse_ts(slot))
+    return f"{DAYS_RO[at.weekday()]}, {at:%d.%m}, ora {at:%H:%M}"
+
+
+def suite_offer_rules(res: Result) -> None:
+    """Код места без сервера: поля /v1/link/new, кто какой ответ принимает, день и час места словами, мета-теги
+    одни на все семь состояний вида, слова состояний RO/RU."""
+    now = _now()
+    slot = (now + timedelta(hours=5)).replace(second=0).strftime(db.TS)
+    early = (now + timedelta(hours=4)).replace(second=0).strftime(db.TS)
+    ok = {"kind": "offer", "until": slot, "slot": slot, "langs": ["ro", "ro", "ru"], "label": "Clinica Zambet",
+          "phone": "022 123 456"}
+    f = plink.clean_new(ok, now)
+    res.ok("поля кода места: вид offer, начало места, граница ответа, языки по порядку",
+           f is not None and f["kind"] == plink.OFFER and f["slot"] == db.parse_ts(slot) and f["until"] == f["slot"]
+           and f["langs"] == ["ro", "ro", "ru"], repr(f))
+    res.ok("граница ответа раньше места — можно (until ≤ slot)", plink.clean_new({**ok, "until": early}, now) is not None)
+    no_slot = {k: v for k, v in ok.items() if k != "slot"}
+    bad = [no_slot, {**ok, "until": slot, "slot": early}, {**ok, "slot": "mâine"}, {**ok, "slot": 5},
+           {**ok, "slot": "2026-12-04 12:00"}, {**ok, "until": now.strftime(db.TS), "slot": now.strftime(db.TS)},
+           {**ok, "until": early, "slot": (now + plink.UNTIL_MAX + timedelta(hours=1)).strftime(db.TS)},
+           {**ok, "kind": ["offer"]}]
+    res.check("код места: без начала, место раньше границы ответа, кривое, в прошлом, дальше UNTIL_MAX — link_bad",
+              [plink.clean_new(b, now) for b in bad], [None] * len(bad))
+    conf = plink.clean_new({**ok, "kind": "confirm", "slot": "mâine"}, now)
+    res.ok("у подтверждения поле slot не читается", conf is not None and conf["slot"] is None, repr(conf))
+    res.check("вид кода: нет поля — confirm", plink.kind_of({}), plink.CONFIRM)
+    C, O = plink.CONFIRM, plink.OFFER
+    cases = [(C, "open", "yes"), (C, "open", "no"), (C, "open", "want"), (C, "open", "stop"), (C, "yes", "no"),
+             (C, "closed", "yes"), (O, "open", "want"), (O, "open", "no"), (O, "open", "yes"), (O, "open", "stop"),
+             (O, "want", "no"), (O, "want", "stop"), (O, "want", "want"), (O, "no", "want"), (O, "no", "stop"),
+             (O, "stop", "want"), (O, "stop", "no"), (O, "moved", "want"), (O, "taken", "no"), (O, "closed", "want")]
+    res.check("кто какой ответ принимает: подтверждение — yes/no; место — want/no, stop только после no; "
+              "после stop, итога и закрытия — ничего",
+              [plink.accepts({"kind": k, "state": st}, a) for k, st, a in cases],
+              [True, True, False, False, True, False, True, True, False, False,
+               True, False, False, True, True, False, False, False, False, False])
+    words = [plink_page.slot_words(lang, {"slot_at": t, "until": t}) for t, lang in (
+        ("2026-12-04T12:00:00Z", "ro"), ("2026-12-05T08:30:00Z", "ro"), ("2026-12-08T12:00:00Z", "ru"),
+        ("2026-12-06T10:00:00Z", "ru"), ("2027-06-01T09:00:00Z", "ro"), ("2026-12-03T22:30:00Z", "ro"))]
+    res.check("день и час места по Кишинёву: свои дни недели с диакритикой, предлог по-русски, летнее время, полночь",
+              words, [("vineri,", "04.12, ora 14:00"), ("sâmbătă,", "05.12, ora 10:30"), ("во вторник,", "08.12, в 14:00"),
+                      ("в воскресенье,", "06.12, в 12:00"), ("marți,", "01.06, ora 12:00"), ("vineri,", "04.12, ora 00:30")])
+    slot = "2026-12-04T12:00:00Z"
+    ans = "2026-12-03T12:32:00Z"
+    rows = {st: _row(st, kind=O, slot=slot, answered=None if st == "open" else ans)
+            for st in ("open", "want", "no", "stop", "moved", "taken", "closed")}
+    heads = {_head(plink_page.render(r, lang, now, just)) for r in rows.values() for lang in ("ro", "ru")
+             for just in (False, True)}
+    res.check("код места: мета-теги одни на все семь состояний, оба языка страницы и сразу после нажатия", len(heads), 1)
+    head = heads.pop()
+    res.ok("мета места: свои слова вида, та же картинка, без клиники, времени и кода",
+           "<title>Un loc mai devreme</title>" in head
+           and "content='Apăsați pentru a răspunde: vreți locul sau rămâneți la programarea dvs.'" in head
+           and f"content='https://{config.LINK_HOST}/og/confirm.png'" in head and "ro_RO" in head
+           and all(x not in head for x in ("Zâmbet", "K7Q2MX", "14:00", "04.12", "vineri", "123")), head)
+    res.ok("мета места не та, что у подтверждения визита", head != _head(plink_page.render(_row(), "ro", now)))
+    ru = _head(plink_page.render(_row(kind=O, slot=slot, lang="ru"), "ro", now))
+    res.ok("код места русского пациента: «Место раньше», ru_RU", "<title>Место раньше</title>" in ru and "ru_RU" in ru
+           and "хотите это место или остаётесь на своей записи" in ru, ru)
+    page = {st: plink_page.render(r, "ro", now) for st, r in rows.items()}
+    just = {st: plink_page.render(r, "ro", now, just=True) for st, r in rows.items()}
+    res.ok("open: «Loc liber», вопрос днём и часом места (неразрывно), плашка «are prioritate», «Vreau» / «Nu, rămân»",
+           "<span>Loc liber</span>" in page["open"]
+           and "Vreți locul de <span class='nw'>vineri,</span> <span class='nw'>04.12, ora 14:00</span>?" in page["open"]
+           and "are prioritate cine răspunde primul" in page["open"] and "value='want'" in page["open"]
+           and "value='no'" in page["open"] and "value='stop'" not in page["open"] and "Vreau acest loc" in page["open"]
+           and "Nu, rămân la programarea mea" in page["open"] and "Răspunsul ajunge la clinică." in page["open"],
+           page["open"][-1500:])
+    res.ok("want: «Am transmis clinicii»; сразу после нажатия без метки времени, при повторном — «Vreau acest loc · 03.12, 14:32»",
+           "Am transmis clinicii" in just["want"] and "Răspunsul dvs." not in just["want"]
+           and "Răspunsul dvs.: Vreau acest loc · 03.12, 14:32" in page["want"] and "Nu mai vreau acest loc" in page["want"]
+           and "value='no'" in page["want"] and "value='stop'" not in page["want"])
+    res.ok("no: «Am înțeles», «Vreau acest loc» и под чертой «Nu mai doresc oferte» одним нажатием",
+           "Am înțeles" in page["no"] and "Răspunsul dvs.: Nu · 03.12, 14:32" in page["no"]
+           and "value='want'" in page["no"] and "value='stop'" in page["no"] and "Nu mai doresc oferte" in page["no"])
+    res.ok("stop: «Am anunțat clinica», без кнопок, «V-ați răzgândit? Sunați la clinică.» и звонок",
+           "Am anunțat clinica" in page["stop"] and "<form" not in page["stop"]
+           and "Răspunsul dvs.: Nu mai doresc oferte · 03.12, 14:32" in page["stop"]
+           and "V-ați răzgândit? Sunați la clinică." in page["stop"] and "href='tel:+37379123456'" in page["stop"])
+    res.ok("moved: «Programarea dvs. a fost mutată», день и час места, звонок, без кнопок",
+           "Programarea dvs. a fost mutată" in page["moved"] and "<div class='slot'>vineri, 04.12, ora 14:00</div>" in page["moved"]
+           and "tel:" in page["moved"] and "<form" not in page["moved"])
+    res.ok("taken: «Locul a fost ocupat», честно «vă poate anunța», без кнопок",
+           "Locul a fost ocupat" in page["taken"] and "clinica vă poate anunța din nou" in page["taken"]
+           and "<form" not in page["taken"])
+    res.ok("closed: «Oferta nu mai este valabilă» без «neschimbată» — запись могла изменить клиника",
+           "Oferta nu mai este valabilă" in page["closed"] and "neschimbată" not in page["closed"]
+           and "<form" not in page["closed"] and "tel:" in page["closed"])
+    ru_open = plink_page.render(rows["open"], "ru", now)
+    ru_stop = plink_page.render(rows["stop"], "ru", now)
+    res.ok("RU: «Свободное место», «Хотите место в пятницу, 04.12, в 14:00?», преимущество первому; stop — «Больше не присылать»",
+           "<span>Свободное место</span>" in ru_open
+           and "Хотите место <span class='nw'>в пятницу,</span> <span class='nw'>04.12, в 14:00</span>?" in ru_open
+           and "преимущество у того, кто ответит первым" in ru_open and "Хочу это место" in ru_open
+           and "Ваш ответ: Больше не присылать · 03.12, 14:32" in ru_stop and "Передумали? Позвоните в клинику." in ru_stop)
+    res.ok("страница места без JavaScript", all("<script" not in x.lower() for x in page.values()))
 
 
 def _defs(path) -> dict:
@@ -337,7 +464,7 @@ def suite_api(res: Result) -> None:
         gone, nope = anon.get(f"/r/{codes[2]}"), anon.get("/r/ZZZZZZ")
         res.ok("визит начался: 404, безликая страница без клиники и og:*; «нет такого» — то же самое",
                gone.status == 404 and nope.status == 404 and gone.body == nope.body and "Zâmbet" not in gone.body
-               and "og:" not in gone.body and "Programarea a trecut" in gone.body)
+               and "og:" not in gone.body and "Linkul a expirat sau nu este complet" in gone.body)
         res.check("прошедшему коду ответ не принимается", anon.post(f"/r/{codes[2]}", a="yes", t=t_yes).status, 404)
         og = anon.get("/og/confirm.png")
         res.ok("картинка превью: PNG, кэш на сутки, без cookie", og.status == 200
@@ -374,6 +501,244 @@ def suite_api(res: Result) -> None:
         st, data = _api(anon, "POST", "/v1/link/new", tok2, {**new, "langs": ["ro", "ro"]})
         res.check("потолок кодов за сутки — 429 link_limit, ни одного кода сверх", (st, data.get("code")), (429, "link_limit"))
         res.check("до потолка — выдаётся", _api(anon, "POST", "/v1/link/new", tok2, {**new, "langs": ["ro"]})[0], 200)
+
+
+def _slot(hours: int = 5) -> str:
+    return (_now() + timedelta(hours=hours)).replace(second=0).strftime(db.TS)
+
+
+def _offer_new(c: Client, tok: str, until: str, langs=("ro",), **extra):
+    """Коды места; начало места по умолчанию = граница ответа, `slot=` в `extra` — своё."""
+    return _api(c, "POST", "/v1/link/new", tok, {"kind": "offer", "until": until, "slot": until, "langs": list(langs),
+                                                   "label": "Clinica Loc", "phone": "+373 79 123 456", **extra})
+
+
+def _press(c: Client, code: str, a: str, origin: str = ""):
+    """Нажатие кнопки `a` на странице кода: подпись формы — со страницы (одна на код и сутки)."""
+    page = c.get(f"/r/{code}").body
+    t = _t(page, a) or next((x for x in re.findall(r"name='t' value='([0-9a-f]+)'", page)), "")
+    return c.post(f"/r/{code}", headers={"Origin": origin} if origin else None, a=a, t=t)
+
+
+def _inbox(c: Client, tok: str, after: int = 0) -> dict:
+    return _api(c, "GET", f"/v1/link/inbox?after={after}", tok)[1]
+
+
+def _dump(s: Server) -> str:
+    con = sqlite3.connect(s.dir / "cloud.db")
+    try:
+        return "\n".join(con.iterdump())
+    finally:
+        con.close()
+
+
+def suite_offer(res: Result) -> None:
+    """Код свободного места через живой сервер: выдача со временем места, ответы want ↔ no → stop, чужой ответ не
+    пишется, итог программы (первый окончательный), ⛔ stop окончателен, inbox без итогов, страница итогов, 404."""
+    with Server(env={**BANK_ENV, **SMS_ENV}) as s:
+        admin = Client(s.url).login()
+        cid, tok = _premium(s, admin, "Clinica Loc", "7777777777798")
+        anon = Client(s.url)
+        slot = _slot()
+        visit = "2031-02-03T04:05:06Z"           # время нынешней записи пациента — серверу не нужно
+        st, data = _offer_new(anon, tok, slot, ["ro", "ro", "ru"], patient="Popescu Ana", patient_phone="069111222",
+                              start=visit, appt_start=visit, doctor="Dr. Rusu Elena")
+        codes = data.get("codes") or []
+        res.ok("/v1/link/new offer: три кода алфавита, хост облака", st == 200 and len(set(codes)) == 3
+               and all(plink.CODE_RE.match(x) for x in codes) and data.get("host") == "v.test.md", (st, data))
+        if len(codes) != 3:
+            return
+        res.check("коды места: вид offer, начало места = граница ответа, языки по порядку",
+                  [tuple(_sql(s, "SELECT kind, lang, slot_at, until FROM links WHERE code=?", x)[0]) for x in codes],
+                  [("offer", "ro", slot, slot), ("offer", "ro", slot, slot), ("offer", "ru", slot, slot)])
+        dump = _dump(s)
+        res.ok("⛔ на сервере нет ни имени, ни телефона, ни врача, ни времени нынешней записи пациента",
+               all(x not in dump for x in ("Popescu", "069111222", "69111222", "Rusu", visit[:16])),
+               [x for x in ("Popescu", "069111222", "Rusu", visit[:16]) if x in dump])
+        st, data = _offer_new(anon, tok, slot, slot=_slot(4))
+        res.check("место раньше границы ответа — 400 link_bad", (st, data.get("code")), (400, "link_bad"))
+        st, data = _api(anon, "POST", "/v1/link/new", tok, {"kind": "offer", "until": slot, "langs": ["ro"],
+                                                             "label": "Clinica Loc", "phone": ""})
+        res.check("код места без начала места — 400 link_bad", (st, data.get("code")), (400, "link_bad"))
+        c0, c1, c2 = codes
+        before = _sql(s, "SELECT * FROM links ORDER BY code")
+        r = anon.get(f"/r/{c0}", headers={"User-Agent": BOT})
+        t0 = _t(r.body, "want")
+        res.ok("страница места: клиника, вопрос днём и часом места, плашка, «Vreau» / «Nu», мета вида",
+               r.status == 200 and "Clinica Loc" in r.body and _slot_ro(slot).split(", ", 1)[1] in r.body
+               and "are prioritate cine răspunde primul" in r.body and "value='want'" in r.body
+               and "<title>Un loc mai devreme</title>" in r.body, r.body[-1200:])
+        anon.get(f"/r/{c0.lower()}?l=ru")
+        res.check("⛔ GET кода места ничего не записал", _sql(s, "SELECT * FROM links ORDER BY code"), before)
+        r = _press(anon, c0, "yes")
+        res.check("⛔ чужой ответ (yes) коду места не пишется: та же страница с вопросом",
+                  (r.status, _state(s, c0), "Vreți locul" in r.body), (200, ("open", 0), True))
+        _press(anon, c0, "stop")
+        res.check("«Nu mai doresc oferte» до «Nu» не принимается", _state(s, c0), ("open", 0))
+        r = _press(anon, c0, "want", origin=s.url)
+        res.ok("«Vreau acest loc»: «Am transmis clinicii», перемена 1, без метки времени сразу после нажатия",
+               r.status == 200 and "Am transmis clinicii" in r.body and "Răspunsul dvs." not in r.body
+               and _state(s, c0) == ("want", 1), (r.status, _state(s, c0)))
+        _press(anon, c0, "want")
+        res.check("то же нажатие ещё раз — тихий успех без новой перемены", _state(s, c0), ("want", 1))
+        _press(anon, c0, "stop")
+        res.check("«Nu mai doresc oferte» из «Vreau» не принимается", _state(s, c0), ("want", 1))
+        r = anon.get(f"/r/{c0}")
+        res.ok("открыл снова: время ответа, «Nu mai vreau acest loc»", "Răspunsul dvs.: Vreau acest loc · " in r.body
+               and "Nu mai vreau acest loc" in r.body)
+        r = _press(anon, c0, "no")
+        res.ok("передумал → «Nu»: «Am înțeles», «Nu mai doresc oferte»; перемена 2", "Am înțeles" in r.body
+               and "Nu mai doresc oferte" in r.body and _state(s, c0) == ("no", 2), _state(s, c0))
+        r = _press(anon, c0, "stop")
+        res.ok("«Nu mai doresc oferte»: «Am anunțat clinica», без кнопок, звонок; перемена 3",
+               "Am anunțat clinica" in r.body and "<form" not in r.body and "tel:+37379123456" in r.body
+               and _state(s, c0) == ("stop", 3), _state(s, c0))
+        res.check("⛔ после stop ответ не принимается (страницы с кнопкой нет — слепой POST с подписью тоже мимо)",
+                  (anon.post(f"/r/{c0}", a="want", t=t0).status, _state(s, c0)), (200, ("stop", 3)))
+        _press(anon, c1, "want")
+        _press(anon, c2, "no")
+        conf = _api(anon, "POST", "/v1/link/new", tok, {"kind": "confirm", "until": _until(), "langs": ["ro"],
+                                                         "label": "Clinica Loc", "phone": "+373 79 123 456"})[1]["codes"][0]
+        _press(anon, conf, "want")
+        res.check("⛔ чужой ответ (want) коду подтверждения не пишется", _state(s, conf), ("open", 0))
+        data = _inbox(anon, tok)
+        res.check("inbox: последние ответы пациентов — stop, want, no по номерам перемен",
+                  [(i["code"], i["state"], i["seq"]) for i in data.get("items", [])],
+                  [(c0, "stop", 3), (c1, "want", 4), (c2, "no", 5)])
+        res.check("inbox: стоп-кран по умолчанию открыт — offer {sms, auto}", data.get("offer"), {"sms": True, "auto": True})
+        bads = [{"items": "x"}, {"items": [{"code": c1, "state": "won"}]}, {"items": [{"code": "X", "state": "moved"}]},
+                {"items": [{"code": c1, "state": "moved"}] * (plink.RESULT_MAX + 1)}, {"items": [c1]}, {}]
+        res.check("result: кривое тело — 400 link_bad",
+                  [_api(anon, "POST", "/v1/link/result", tok, b)[1].get("code") for b in bads], ["link_bad"] * len(bads))
+        st, data = _api(anon, "POST", "/v1/link/result", tok, {"items": [
+            {"code": c1.lower(), "state": "moved"}, {"code": c1, "state": "taken"}, {"code": c0, "state": "moved"},
+            {"code": conf, "state": "moved"}, {"code": "ZZZZZZ", "state": "taken"}]})
+        res.check("result: свой код места — да; второй итог того же кода, stop, подтверждение, несуществующий — мимо",
+                  (st, data.get("ok"), data.get("done")), (200, True, 1))
+        res.check("после итога: moved без новой перемены; ⛔ stop не тронут итогом; подтверждение — open",
+                  [_state(s, c1), _state(s, c0), _state(s, conf)], [("moved", 4), ("stop", 3), ("open", 0)])
+        res.check("первый итог окончательный: taken после moved — 0",
+                  (_api(anon, "POST", "/v1/link/result", tok, {"items": [{"code": c1, "state": "taken"}]})[1].get("done"),
+                   _state(s, c1)), (0, ("moved", 4)))
+        _, tok2 = _premium(s, admin, "Clinica Vecina", "7777777777799")
+        res.check("чужая клиника: result и close по чужим кодам — 0",
+                  (_api(anon, "POST", "/v1/link/result", tok2, {"items": [{"code": c2, "state": "taken"}]})[1].get("done"),
+                   _api(anon, "POST", "/v1/link/close", tok2, {"codes": [c2]})[1].get("closed")), (0, 0))
+        res.check("⛔ close не меняет stop: закрыто 0, состояние stop",
+                  (_api(anon, "POST", "/v1/link/close", tok, {"codes": [c0]})[1].get("closed"), _state(s, c0)),
+                  (0, ("stop", 3)))
+        res.check("taken на код с ответом «Nu» — 1", _api(anon, "POST", "/v1/link/result", tok,
+                                                       {"items": [{"code": c2, "state": "taken"}]})[1].get("done"), 1)
+        data = _inbox(anon, tok)
+        res.check("⛔ inbox не отдаёт итогов и закрытия: после moved / taken остался только ответ пациента stop",
+                  [(i["code"], i["state"]) for i in data.get("items", [])], [(c0, "stop")])
+        r = anon.get(f"/r/{c1}")
+        res.ok("moved: «Programarea dvs. a fost mutată», день и час места, звонок, без кнопок",
+               "Programarea dvs. a fost mutată" in r.body and f"<div class='slot'>{_slot_ro(slot)}</div>" in r.body
+               and "tel:+37379123456" in r.body and "<form" not in r.body, r.body[-900:])
+        _press(anon, c1, "want")
+        res.check("после итога ответ не принимается", _state(s, c1), ("moved", 4))
+        r = anon.get(f"/r/{c2}")
+        res.ok("taken по-русски (язык кода): «Место уже занято», «может сообщить вам снова»",
+               "Место уже занято" in r.body and "клиника может сообщить вам снова" in r.body and "<form" not in r.body)
+        c3 = _offer_new(anon, tok, slot)[1]["codes"][0]
+        res.check("close открытого кода места — 1", _api(anon, "POST", "/v1/link/close", tok, {"codes": [c3]})[1].get("closed"), 1)
+        r = anon.get(f"/r/{c3}")
+        res.ok("closed: «Oferta nu mai este valabilă», без «neschimbată», звонок", "Oferta nu mai este valabilă" in r.body
+               and "neschimbată" not in r.body and "tel:" in r.body and "<form" not in r.body)
+        _sql(s, "UPDATE links SET until=?, slot_at=? WHERE code=?", (_now() - timedelta(minutes=1)).strftime(db.TS),
+             (_now() - timedelta(minutes=1)).strftime(db.TS), c1)
+        gone, nope = anon.get(f"/r/{c1}"), anon.get("/r/ZZZZZY")
+        res.ok("место прошло: 404, безликая страница — та же, что «нет такого», общая фраза обоих видов",
+               gone.status == 404 and nope.status == 404 and gone.body == nope.body and "Loc liber" not in gone.body
+               and "Clinica Loc" not in gone.body and "og:" not in gone.body
+               and "Linkul a expirat sau nu este complet" in gone.body)
+
+
+def suite_offer_stop(res: Result) -> None:
+    """Стоп-кран Premium: две строки × общий и у клиники. По умолчанию всё работает; «SMS о местах» отказывает только
+    коду и SMS места (link_stop, sms_stop) — подтверждение и «mutată» (changed) идут; «Mutare automată» — inbox
+    offer.auto:false; живые коды доживают; админка показывает, откуда остановка; журнал словами."""
+    fake = FakeSmsMd()
+    try:
+        with Server(env=fake.env(DP_LINK_HOST="v.test.md")) as s:
+            admin = Client(s.url).login()
+            cid, tok = _premium(s, admin, "Clinica Kran", "7777777777781")
+            cid2, tok2 = _premium(s, admin, "Clinica Vecina", "7777777777782")
+            anon = Client(s.url)
+            prog = Program(s.url, tok)
+            prog.get("/v1/sms/account")
+            Program(s.url, tok2).get("/v1/sms/account")
+            _sql(s, "INSERT INTO sms_ledger(clinic_id, delta, reason, at, who) VALUES(?, 50, 'bonus', "
+                    "'2026-10-01T00:00:00Z', 't')", cid)
+            res.check("по умолчанию всё включено: inbox offer {sms, auto} — true",
+                      (_inbox(anon, tok).get("offer"), _inbox(anon, tok2).get("offer")),
+                      ({"sms": True, "auto": True}, {"sms": True, "auto": True}))
+            slot = _slot()
+            live = _offer_new(anon, tok, slot)[1]["codes"][0]
+            st, data = prog.send("offer:12:34", kind="offer")
+            res.ok("SMS вида offer принят, ключ offer:<место>:<запись> проходит правило ключа",
+                   st == 200 and data.get("ok") is True, (st, data))
+            r = admin.post("/admin/sms/offer", action="offer_sms_off")
+            res.ok("общий кран «SMS о местах» остановлен: 303 «Сохранено», строка журнала offer_stop",
+                   r.status == 303 and "msg=sms_saved" in (r.location or "")
+                   and _sql(s, "SELECT what, clinic_id, detail FROM audit WHERE what LIKE 'offer_%'")
+                   == [("offer_stop", None, "SMS о местах · все клиники")], r.location)
+            st, data = _offer_new(anon, tok, slot)
+            res.check("код места при общем кране — 423 link_stop с текстом",
+                      (st, data.get("code"), data.get("text")), (423, "link_stop", plink.CODES["link_stop"][1]))
+            res.check("⛔ подтверждение визита кран не трогает — 200",
+                      _api(anon, "POST", "/v1/link/new", tok, {"kind": "confirm", "until": _until(), "langs": ["ro"],
+                                                               "label": "Clinica Kran", "phone": ""})[0], 200)
+            st, data = prog.send("offer:12:35", kind="offer")
+            res.check("SMS вида offer при кране — 423 sms_stop, без списания", (st, data.get("code")), (423, "sms_stop"))
+            st, data = prog.send("moved:77", kind="changed")
+            res.ok("⛔ SMS «mutată» (changed) кран не трогает — уходит", st == 200 and data.get("ok") is True, (st, data))
+            res.check("inbox: offer.sms false у обеих клиник, auto — true",
+                      (_inbox(anon, tok).get("offer"), _inbox(anon, tok2).get("offer")),
+                      ({"sms": False, "auto": True}, {"sms": False, "auto": True}))
+            _press(anon, live, "want")
+            res.check("живой код при кране доживает: ответ записан, итог ставится",
+                      (_state(s, live)[0], _api(anon, "POST", "/v1/link/result", tok,
+                                                {"items": [{"code": live, "state": "moved"}]})[1].get("done")), ("want", 1))
+            page = admin.get("/admin/sms").body
+            card = page.split("Стоп-кран Premium — все клиники", 1)[-1].split("</table>", 1)[0]
+            res.ok("«SMS › Сводка»: карточка стоп-крана с рамкой, «SMS о местах» остановлено с …, «Mutare automată» работает",
+                   "Стоп-кран Premium — все клиники" in page and "<div class='card alert'><div class='chead'>" in page
+                   and "остановлено</span> <span class='muted'>с " in card and "value='offer_sms_on'" in card
+                   and "value='offer_auto_off'" in card, card[:1500])
+            card = admin.get(f"/admin/clinics/{cid}").body
+            res.ok("карточка клиники: строки под «Отправка SMS», «остановлено для всех клиник» со ссылкой на Сводку",
+                   card.index("Отправка SMS") < card.index("SMS о местах") < card.index("Mutare automată") < card.index("Пилот")
+                   and "остановлено для всех клиник</span> <a href='/admin/sms'>" in card and "· своё: работает" in card)
+            admin.post("/admin/sms/offer", action="offer_sms_on")
+            admin.post(f"/admin/clinics/{cid}/sms", action="offer_auto_off")
+            res.check("кран клиники «Mutare automată»: auto false только у неё",
+                      (_inbox(anon, tok).get("offer"), _inbox(anon, tok2).get("offer")),
+                      ({"sms": True, "auto": False}, {"sms": True, "auto": True}))
+            admin.post(f"/admin/clinics/{cid}/sms", action="offer_sms_off")
+            res.check("кран клиники «SMS о местах»: link_stop только у неё",
+                      (_offer_new(anon, tok, slot)[1].get("code"), _offer_new(anon, tok2, slot)[0]), ("link_stop", 200))
+            card = admin.get(f"/admin/clinics/{cid}").body
+            res.ok("карточка клиники: свои строки «остановлено с …» и «Включить»",
+                   card.count("остановлено</span> <span class='muted'>с ") == 2 and "value='offer_sms_on'" in card
+                   and "value='offer_auto_on'" in card)
+            admin.post(f"/admin/clinics/{cid}/sms", action="offer_sms_on")
+            admin.post(f"/admin/clinics/{cid}/sms", action="offer_auto_on")
+            admin.post("/admin/sms/offer", action="offer_auto_off")
+            res.check("общий «Mutare automată»: auto false у обеих; клиники свои краны сняли",
+                      (_inbox(anon, tok).get("offer"), _inbox(anon, tok2).get("offer")),
+                      ({"sms": True, "auto": False}, {"sms": True, "auto": False}))
+            admin.post("/admin/sms/offer", action="offer_auto_on")
+            res.check("всё снова включено", _inbox(anon, tok).get("offer"), {"sms": True, "auto": True})
+            r = admin.post("/admin/sms/offer", action="offer_all_off")
+            res.ok("чужое действие крана — «Неизвестное действие», ничего не записано",
+                   "msg=sms_action" in (r.location or "") and _sql(s, "SELECT count(*) FROM offer_stops")[0][0] == 0)
+            log = admin.get("/admin/audit").body
+            res.ok("журнал словами: «стоп-кран Premium: остановлено / включено»",
+                   "стоп-кран Premium: остановлено" in log and "стоп-кран Premium: включено" in log)
+    finally:
+        fake.close()
 
 
 def suite_limit(res: Result) -> None:
@@ -564,6 +929,9 @@ def suite_wire_twin(res: Result) -> None:
     res.ok("подпись и телефон, которые шлёт программа, проходят правило облака",
            plink.LABEL_MAX == wire.LABEL_MAX and plink.PHONE_MAX == wire.PHONE_MAX,
            (plink.LABEL_MAX, wire.LABEL_MAX, plink.PHONE_MAX, wire.PHONE_MAX))
+    res.check("двойник вида места: слово вида, ответы пациента и итоги — программа = облако",
+              tuple(getattr(wire, n, None) for n in ("OFFER", "OFFER_ANSWERS", "OFFER_RESULTS")),
+              (plink.OFFER, plink.OFFER_ANSWERS, plink.OFFER_RESULTS))
 
 
 def suite_wire_live(res: Result) -> None:
@@ -611,10 +979,14 @@ def suite_wire_live(res: Result) -> None:
 
 
 SUITES = [
-    ("Ссылки ответа: шаг 25 — в таблицах ни телефона, ни имени, ни времени визита; повтор шага", suite_schema),
+    ("Ссылки ответа: шаги 25–26 — в таблицах ни телефона, ни имени, ни времени визита; повтор шагов", suite_schema),
     ("Ссылки ответа: код, поля, право sms_link, мета-теги страницы, подарки Premium — без сервера", suite_rules),
+    ("Код места: поля, кто какой ответ принимает, день и час места, мета и слова семи состояний", suite_offer_rules),
     ("Ссылки ответа: GET страницы ничего не пишет (разбор ast)", suite_get_readonly),
     ("Ссылки ответа: /v1/link/new · inbox · close, страница RO/RU, подпись формы и Origin, право, потолок", suite_api),
+    ("Код места: выдача, want ↔ no → stop, чужой ответ, итог, stop окончателен, inbox без итогов, страницы", suite_offer),
+    ("Стоп-кран Premium: общий и у клиники — только код и SMS места, автоперенос в inbox, админка, журнал",
+     suite_offer_stop),
     ("Ссылки ответа: перебор с адреса — 429, живой код отвечает, робот превью не копит промахов", suite_limit),
     ("Ссылки ответа: уборка ежедневной задачей", suite_jobs),
     ("Ссылки ответа: код — мимо журнала доступа, IP промахов — только в памяти", suite_log),

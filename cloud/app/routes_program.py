@@ -284,10 +284,11 @@ async def smsmd_dlr(request: Request, secret: str, tasks: BackgroundTasks) -> Re
     return JSONResponse({"ok": True})
 
 
-# ---------- ответ пациента ссылкой из SMS (Premium волна 2а, plink.py) ----------
+# ---------- ответ пациента ссылкой из SMS (Premium, plink.py): подтверждение визита и свободное место ----------
 #
 # Тот же Bearer, что у /v1/sms/*. Отказы — {ok:false, code, text} с кодами plink.CODES. В запросах и ответах ни
-# телефона, ни имени пациента, ни времени визита: `until` — граница ответа (начало визита), сервер её не печатает.
+# телефона, ни имени пациента, ни времени его визита: `until` — граница ответа (у подтверждения — начало визита,
+# сервер её не печатает); `slot` кода места — начало свободного места, страница его печатает.
 
 
 def _link_answer(code: str, **extra) -> Response:
@@ -298,7 +299,7 @@ def _link_answer(code: str, **extra) -> Response:
 def _link_new(cid: str, body: dict) -> Response:
     now = datetime.now(timezone.utc).replace(microsecond=0)
     with db.connect(immediate=True) as con:
-        why = plink.refused(con, cid, now)
+        why = plink.refused(con, cid, now, plink.kind_of(body))
         if why:
             return _link_answer(why)
         f = plink.clean_new(body, now)
@@ -312,8 +313,9 @@ def _link_new(cid: str, body: dict) -> Response:
 
 @router.post("/v1/link/new")
 async def link_new(request: Request) -> Response:
-    """{kind:"confirm", until, langs:[…], label, phone} → {host, codes} — коды по порядку языков. Подпись и
-    телефон — КЛИНИКИ (страница называет клинику теми же словами, что SMS, и даёт кнопку звонка)."""
+    """{kind:"confirm"|"offer", until, slot (только offer), langs:[…], label, phone} → {host, codes} — коды по
+    порядку языков. Подпись и телефон — КЛИНИКИ (страница называет клинику теми же словами, что SMS, и даёт кнопку
+    звонка). Код места при стоп-кране «SMS despre locuri» — 423 link_stop."""
     c, deny = await run_in_threadpool(_sms_clinic, request)
     if deny is not None:
         return deny
@@ -330,8 +332,8 @@ def _link_inbox(cid: str, after: int) -> dict:
 
 @router.get("/v1/link/inbox")
 async def link_inbox(request: Request, after: int = 0) -> Response:
-    """Ответы пациентов после перемены `after`: {seq, more, items:[{code, seq, state: yes|no, at}]}. Права не
-    спрашивает: ответы, данные до ухода с Premium, программа получает."""
+    """Ответы пациентов после перемены `after`: {seq, more, items:[{code, seq, state: yes|no|want|stop, at}],
+    offer:{sms, auto}}. Права не спрашивает: ответы, данные до ухода с Premium, программа получает."""
     c, deny = await run_in_threadpool(_sms_clinic, request)
     if deny is not None:
         return deny
@@ -356,6 +358,27 @@ async def link_close(request: Request) -> Response:
     if codes is None:
         return _link_answer("link_bad")
     return JSONResponse(await run_in_threadpool(_link_close, c["id"], codes))
+
+
+def _link_result(cid: str, items: list) -> dict:
+    with db.connect(immediate=True) as con:
+        return {"ok": True, "done": plink.result(con, cid, items)}
+
+
+@router.post("/v1/link/result")
+async def link_result(request: Request) -> Response:
+    """{items:[{code, state: moved|taken} … до 200]} — итог места: этого пациента перенесли / место ушло. Права не
+    спрашивает (как close): итог доезжает и после ухода с Premium. Повтор безвреден — первый итог окончательный."""
+    c, deny = await run_in_threadpool(_sms_clinic, request)
+    if deny is not None:
+        return deny
+    body = await _sms_body(request)
+    if body is None:
+        return _link_answer("bad_json")
+    items = plink.clean_results(body.get("items"))
+    if items is None:
+        return _link_answer("link_bad")
+    return JSONResponse(await run_in_threadpool(_link_result, c["id"], items))
 
 
 # ---------- заявка на пробный из программы (26.09): активация без файла ----------

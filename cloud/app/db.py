@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 
 from . import config
 
-SCHEMA_VERSION = 25
+SCHEMA_VERSION = 26
 TS = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -71,6 +71,18 @@ def _add_name_free(con: sqlite3.Connection) -> None:
     отправителя без оплаты года). Функцией, как шаги 21–24: переживает повтор."""
     if "name_free_until" not in {r[1] for r in con.execute("PRAGMA table_info(subscriptions)")}:
         con.execute("ALTER TABLE subscriptions ADD COLUMN name_free_until TEXT")
+
+
+def _add_offer(con: sqlite3.Connection) -> None:
+    """Шаг 26: `links.slot_at` — начало свободного места у кода `offer`; `sms_accounts.offer_sms_off` /
+    `offer_auto_off` — стоп-кран поставщика у клиники (время остановки, пусто — работает). Функцией, как шаги
+    21–25: переживает повтор."""
+    if "slot_at" not in {r[1] for r in con.execute("PRAGMA table_info(links)")}:
+        con.execute("ALTER TABLE links ADD COLUMN slot_at TEXT")
+    have = {r[1] for r in con.execute("PRAGMA table_info(sms_accounts)")}
+    for col in ("offer_sms_off", "offer_auto_off"):
+        if col not in have:
+            con.execute(f"ALTER TABLE sms_accounts ADD COLUMN {col} TEXT")
 
 
 MIGRATIONS = {
@@ -414,6 +426,13 @@ MIGRATIONS = {
             clinic_id TEXT PRIMARY KEY REFERENCES clinics(id), label TEXT NOT NULL,
             phone TEXT NOT NULL DEFAULT '', seq INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)""",
         _add_name_free,
+    ],
+    # Premium, SMS «освободилось место» (plink.py, вид кода `offer`). `links.slot_at` — начало места
+    # (расписание клиники, без имён; время НЫНЕШНЕЙ записи пациента сервер не получает). Стоп-кран поставщика
+    # (offerstop.py): по клинике — две колонки её счёта SMS, общий — строка `offer_stops`; пусто — работает.
+    26: [
+        _add_offer,
+        "CREATE TABLE IF NOT EXISTS offer_stops(which TEXT PRIMARY KEY, at TEXT NOT NULL)",
     ],
 }
 
