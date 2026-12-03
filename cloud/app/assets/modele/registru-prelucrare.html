@@ -24,6 +24,7 @@
  body.gcal .no-gcal{display:none}
  body:not(.link) .link-only{display:none}
  body.link .no-link{display:none}
+ body:not(.offer) .offer-only{display:none}
  @media print{.noprint{display:none}
    .fill{background:none;padding:0}
    .fill.empty{background:#FFF3B0}}
@@ -50,6 +51,10 @@ serviciu») — registrul numește și această transmitere</label>
 <label class="smstoggle noprint"><input type="checkbox" id="link-toggle">
 Clinica folosește <b>răspunsul pacientului prin link</b> din memento-ul SMS
 (DentPilot Premium) — în Activitatea 2 apar și codurile și răspunsurile</label>
+
+<label class="smstoggle noprint"><input type="checkbox" id="offer-toggle">
+Clinica trimite <b>SMS despre locurile eliberate</b> (DentPilot Premium) — în
+Activitatea 2 apar și ofertele de locuri și răspunsurile la ele</label>
 
 <div class="note noprint">
 <b>Cum se folosește:</b> acesta este registrul activităților de prelucrare —
@@ -111,9 +116,14 @@ câmpurile galbene o singură dată și actualizați-l când se schimbă ceva
     pentru a reduce absențele; reamintirea controlului periodic, trimisă din
     lista «Rechemări» de recepție sau automat, după setarea clinicii (un SMS
     pentru fiecare termen, un număr limitat pe zi), pentru continuitatea
-    tratamentului</td></tr>
+    tratamentului<span class="offer-only">; oferta prin SMS a unui loc
+    eliberat pacienților care au cerut un loc mai devreme, cu mutarea
+    programării la cererea lor (de recepție sau, dacă directorul a pornit
+    mutarea automată, de program)</span></td></tr>
 <tr><th>Categorii de persoane</th><td>pacienții cu o vizită programată sau cu
-    termen de control periodic, care nu au refuzat memento-urile</td></tr>
+    termen de control periodic, care nu au refuzat memento-urile<span
+    class="offer-only">; pentru oferte — pacienții marcați «Vrea mai
+    devreme»</span></td></tr>
 <tr><th>Categorii de date</th><td>numărul de telefon mobil; textul
     memento-ului: denumirea clinicii, ziua, data și ora vizitei, opțional
     telefonul clinicii; la reamintirea controlului periodic — doar denumirea
@@ -122,16 +132,25 @@ câmpurile galbene o singură dată și actualizați-l când se schimbă ceva
     cod aleatoriu, limba paginii, momentul până la care linkul este valabil
     (începutul vizitei), răspunsul („vin” sau „nu pot veni”) și momentul lui;
     în jurnalul tehnic al serverului furnizorului — adresa IP și tipul
-    browserului telefonului</span></td></tr>
+    browserului telefonului</span><span class="offer-only">; oferta unui loc
+    eliberat: textul SMS-ului (denumirea clinicii, ziua, data și ora locului,
+    linkul), un cod aleatoriu, limba paginii, ziua și ora locului, răspunsul
+    („vreau locul”, „nu” sau „nu mai doresc oferte”) și momentul lui,
+    rezultatul («mutat» sau «ocupat»); SMS-ul despre mutare: denumirea
+    clinicii, ziua, data și ora noii programări, telefonul clinicii</span></td></tr>
 <tr><th>Temei</th><td>interesul legitim al clinicii (reducerea absențelor)</td></tr>
 <tr><th>Informarea persoanei</th><td>informarea afișată la recepție și
     formularul personal tipărit din program</td></tr>
 <tr><th>Opoziție</th><td>la recepție, oricând: bifa «Fără remindere SMS» în
-    fișa pacientului</td></tr>
+    fișa pacientului<span class="offer-only">; pentru oferte — „Nu mai doresc
+    oferte” pe pagina din link sau la recepție</span></td></tr>
 <tr><th>Destinatari (persoane împuternicite)</th><td>furnizorul programului
     DentPilot — serverul lui transmite mesajul și nu păstrează numărul și
     textul<span class="link-only">, iar pentru răspunsul prin link păstrează
-    codul și răspunsul, fără nume și fără numărul de telefon</span> (Acordul
+    codul și răspunsul, fără nume și fără numărul de telefon</span><span
+    class="offer-only">, iar pentru ofertele de locuri — codul, ziua și ora
+    locului și răspunsurile, fără nume, fără numărul de telefon și fără ora la
+    care pacientul este programat acum</span> (Acordul
     privind prelucrarea datelor — Anexa 3 la Contractul de licență); operatorul SMS Rock Soft
     S.R.L. (SMS.MD), IDNO 1021600014623; operatorii de telefonie mobilă</td></tr>
 <tr><th>Transfer în străinătate</th><td>mesajele pleacă doar spre numere din
@@ -139,12 +158,17 @@ câmpurile galbene o singură dată și actualizați-l când se schimbă ceva
     furnizorului (tranzit, fără păstrare) — la Contabo GmbH, centru de date în
     Uniunea Europeană<span class="link-only">; codurile și răspunsurile de la
     răspunsul prin link se păstrează pe același server, în Uniunea Europeană,
-    până la 3 zile după vizită</span></td></tr>
+    până la 3 zile după vizită</span><span class="offer-only">; datele
+    ofertelor de locuri — pe același server, până la 3 zile după ora
+    locului</span></td></tr>
 <tr><th>Termen de păstrare</th><td>la furnizor — nu se păstrează<span
     class="link-only"> (codul și răspunsul de la răspunsul prin link — până la
-    3 zile după începutul vizitei)</span>; la SMS.MD — 3 luni; în program —
+    3 zile după începutul vizitei)</span><span class="offer-only"> (datele
+    ofertei unui loc — până la 3 zile după ora locului)</span>; la SMS.MD — 3 luni; în program —
     starea memento-ului în fișă<span class="link-only"> și răspunsul în
-    fereastra vizitei</span>, ca la Activitatea 1</td></tr>
+    fereastra vizitei</span><span class="offer-only">, ofertele și mutările
+    în lista «Mutări» (90 de zile) și în jurnalul programului</span>, ca la
+    Activitatea 1</td></tr>
 <tr><th>Măsuri de securitate</th><td>transmitere criptată (HTTPS); cheie de
     acces separată a clinicii; textul fără date despre sănătate; limită zilnică
     de mesaje</td></tr>
@@ -164,7 +188,7 @@ contabilitate, site…»</span></h2>
 Responsabil: ______________________ ·
 Actualizat ultima dată: <span class="fill">«zz.ll.aaaa»</span></p>
 
-<p class="model">Model DentPilot · redacția din 27.11.2026 · contul clinicii, secțiunea „Documente”</p>
+<p class="model">Model DentPilot · redacția din 03.12.2026 · contul clinicii, secțiunea „Documente”</p>
 
 <script>
 (function () {
@@ -227,6 +251,18 @@ Actualizat ultima dată: <span class="fill">«zz.ll.aaaa»</span></p>
   function apply() {
     if (t.checked) { document.body.classList.add('link'); }
     else { document.body.classList.remove('link'); }
+  }
+  t.addEventListener('change', apply);
+  apply();
+})();
+</script>
+<script>
+(function () {
+  var t = document.getElementById('offer-toggle');
+  if (!t) return;
+  function apply() {
+    if (t.checked) { document.body.classList.add('offer'); }
+    else { document.body.classList.remove('offer'); }
   }
   t.addEventListener('change', apply);
   apply();

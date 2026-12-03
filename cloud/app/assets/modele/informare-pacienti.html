@@ -24,6 +24,7 @@
  body.gcal .no-gcal{display:none}
  body:not(.link) .link-only{display:none}
  body.link .no-link{display:none}
+ body:not(.offer) .offer-only{display:none}
  @media print{.noprint{display:none}
    .fill{background:none;padding:0}
    .fill.empty{background:#FFF3B0}}
@@ -51,6 +52,11 @@ serviciu») — informarea spune și ce ajunge la Google</label>
 Clinica folosește <b>răspunsul pacientului prin link</b> din memento-ul SMS
 (DentPilot Premium) — informarea spune și ce primește furnizorul programului
 când pacientul răspunde</label>
+
+<label class="smstoggle noprint"><input type="checkbox" id="offer-toggle">
+Clinica trimite <b>SMS despre locurile eliberate</b> pacienților care au cerut
+un loc mai devreme (DentPilot Premium) — informarea spune și ce primește
+furnizorul programului când pacientul cere locul</label>
 
 <div class="note noprint">
 <b>Cum se folosește:</b> completați câmpurile galbene, tipăriți și afișați la
@@ -81,6 +87,9 @@ ora vizitei programate; la reamintirea controlului periodic — doar denumirea
 și telefonul clinicii.</li>
 <li class="sms-only link-only"><b>răspunsul la memento prin link:</b>
 răspunsul dvs. („vin” sau „nu pot veni”) și momentul lui.</li>
+<li class="sms-only offer-only"><b>oferta unui loc eliberat:</b> ziua și ora
+locului oferit, răspunsul dvs. („vreau locul”, „nu” sau „nu mai doresc
+oferte”) și momentul lui.</li>
 </ul>
 
 <h2>3. În ce scop și în ce temei</h2>
@@ -92,6 +101,10 @@ instituției medicale;</li>
 <li>transmiterea reminderelor despre vizita programată și reamintirea controlului
 periodic (telefon<span class="no-sms"> sau e-mail</span><span class="sms-only">, e-mail sau SMS</span>) — interesul legitim al clinicii de a reduce absențele
 și de a asigura continuitatea tratamentului; puteți renunța oricând.</li>
+<li class="sms-only offer-only">oferta prin SMS a unui loc mai devreme, dacă ați
+cerut-o la clinică — interesul legitim al clinicii de a folosi locurile
+eliberate și interesul dvs. de a veni mai devreme; puteți renunța oricând
+(„Nu mai doresc oferte”).</li>
 </ul>
 
 <h2>4. Unde se păstrează datele</h2>
@@ -114,7 +127,15 @@ telefon, medicul sau serviciul — și le șterge la 3 zile după vizită; ca la
 orice pagină web, adresa IP și tipul browserului telefonului apar în
 jurnalele tehnice ale serverului. Legătura dintre cod și programare există
 numai la clinică. Răspunsul nu anulează programarea: dacă nu puteți veni, vă
-sunăm.</span> Accesul la program este
+sunăm.</span><span class="sms-only offer-only"> Dacă ați cerut un loc mai
+devreme, vă putem trimite un SMS cu un link spre o pagină a dezvoltatorului
+programului, pe care puteți cere locul eliberat sau renunța la oferte. Pentru
+aceasta serverul dezvoltatorului păstrează un cod aleatoriu, care nu vă
+numește, ziua și ora locului, răspunsurile dvs. și momentul lor — fără nume,
+număr de telefon, medic, serviciu și fără ora la care sunteți programat acum —
+și le șterge la 3 zile după ora locului. Programarea se mută pe locul eliberat
+numai dacă cereți locul prin link: o mută recepția sau, dacă clinica a pornit
+mutarea automată, programul, care vă anunță prin SMS.</span> Accesul la program este
 protejat prin cod PIN; purtătorul de date este protejat prin criptare la
 nivelul sistemului de operare.</p>
 
@@ -128,6 +149,10 @@ SMS.MD, care le prelucrează doar în numele clinicii.</span>
 dezvoltatorul programului DentPilot, care le prelucrează doar în numele
 clinicii, pe un server găzduit de Contabo GmbH într-un centru de date din
 Uniunea Europeană.</span>
+<span class="sms-only offer-only">Codul, ziua și ora locului și răspunsurile
+date prin linkul din oferta unui loc eliberat ajung la dezvoltatorul
+programului DentPilot, care le prelucrează doar în numele clinicii, pe același
+server.</span>
 <span class="gcal-only">Pentru ca medicul să își vadă programările în telefon,
 clinica trimite în contul lui Google (Google Calendar) data și ora vizitei,
 cabinetul și <span class="fill">«inițialele și numărul fișei / numele și serviciul»</span> —
@@ -159,7 +184,7 @@ o lună de la primirea cererii.</p>
 <span>Administrator: ______________________</span>
 </div>
 
-<p class="model">Model DentPilot · redacția din 27.11.2026 · contul clinicii, secțiunea „Documente”</p>
+<p class="model">Model DentPilot · redacția din 03.12.2026 · contul clinicii, secțiunea „Documente”</p>
 
 <script>
 (function () {
@@ -222,6 +247,18 @@ o lună de la primirea cererii.</p>
   function apply() {
     if (t.checked) { document.body.classList.add('link'); }
     else { document.body.classList.remove('link'); }
+  }
+  t.addEventListener('change', apply);
+  apply();
+})();
+</script>
+<script>
+(function () {
+  var t = document.getElementById('offer-toggle');
+  if (!t) return;
+  function apply() {
+    if (t.checked) { document.body.classList.add('offer'); }
+    else { document.body.classList.remove('offer'); }
   }
   t.addEventListener('change', apply);
   apply();

@@ -8,7 +8,7 @@
   Anexa 2 к договору (29.10.2026): фактические потоки данных, сведённые из
   кода 29.10 (bot/app: license.py, license_renew.py, update.py, sms_loop.py,
   sms.py; cloud/app: trial.py, fleet.py, sms.py, maib.py). Документ для
-  клиники: без ссылок на код. Интервалы — числа программы (6 ч обновления,
+  клиники: без ссылок на код. Интервалы — числа программы (час — обновления,
   10 мин счёт SMS, 5 мин статус до 30 ч, сутки лицензия, минута заявка/2 ч
   после «Plătește acum»); их держит tests/test_structure.py. Меняется канал
   в коде — меняется строка здесь, политика § 5 и декларация п. 3.
@@ -52,7 +52,7 @@ td.c{white-space:nowrap}
 
 <h1>ANEXA 2 — FLUXURILE DE DATE ALE PROGRAMULUI DENTPILOT</h1>
 <p class="sub">la Contractul de licență și utilizare a programului DentPilot ·
-versiunea din 27.11.2026 · document comun pentru toate clinicile, semnat de
+versiunea din 03.12.2026 · document comun pentru toate clinicile, semnat de
 furnizor</p>
 
 <p>Această anexă descrie, pentru versiunea curentă a programului (2.9 și
@@ -71,7 +71,8 @@ flux se schimbă.</p>
   jurnalul (cine ce a făcut), jurnalul local al memento-urilor SMS trimise
   (cu numărul și textul — doar pe calculatorul clinicii), legătura dintre
   vizite și codurile linkurilor de răspuns, împreună cu răspunsurile
-  pacienților (punctul 3), și evenimentele
+  pacienților, ofertele locurilor eliberate, cu răspunsurile și mutările lor
+  (lista „Mutări”), (punctul 3), și evenimentele
   preluate din Google Calendar al clinicii, din fișierul exportat de clinică
   sau, dacă clinica și-a conectat contul Google, citite direct de la Google
   (punctul 3).</li>
@@ -204,7 +205,11 @@ cea a serverului furnizorului.</p>
   telefonul clinicii; la reamintirea controlului periodic — doar denumirea
   și telefonul clinicii; dacă clinica a pornit răspunsul pacientului prin
   link, memento-ul trimis cu o zi înainte conține și linkul), tipul
-  memento-ului și identificatorul tehnic al mesajului</td>
+  memento-ului și identificatorul tehnic al mesajului. La fel pleacă
+  SMS-ul despre un loc eliberat (denumirea clinicii, ziua, data și ora
+  locului, linkul) și SMS-ul despre mutare (denumirea clinicii, ziua, data
+  și ora noii programări, telefonul clinicii) — rândurile „Locurile
+  eliberate”</td>
   <td><b>nu păstrează numărul și textul</b>; rămân doar identificatorul
   mesajului, numărul de segmente și starea livrării, plus numele
   expeditorului</td>
@@ -279,8 +284,65 @@ cea a serverului furnizorului.</p>
   <td>nimic nou: serverul trimite programului răspunsurile noi (codul,
   răspunsul, momentul)</td>
   <td>nimeni. Programul leagă codul de vizită și arată răspunsul în
-  fereastra vizitei („Confirmat · SMS” sau „Nu poate veni · SMS”); nu
-  anulează și nu mută singur nicio programare</td>
+  fereastra vizitei („Confirmat · SMS” sau „Nu poate veni · SMS”).
+  Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit „Mută automat” și pacientul a cerut locul prin link.</td>
+</tr>
+<tr>
+  <td><b>Locurile eliberate: codul</b> (numai în DentPilot Premium, numai
+  dacă clinica pornește în Setări › SMS „SMS când se eliberează un loc (Vrea
+  mai devreme)”)</td>
+  <td>când se eliberează un loc mai devreme la un medic, înainte de SMS-ul
+  despre loc trimis pacienților acestui medic marcați „Vrea mai devreme”
+  (Anexa 1, secțiunea 20); după ce locul este dat — rezultatul; când
+  programarea pacientului se schimbă sau locul nu mai este liber —
+  închiderea codului</td>
+  <td>numărul de coduri cerute, pentru fiecare cod — limba paginii (română
+  sau rusă); ziua și ora locului, care sunt și momentul până la care linkul
+  este valabil; denumirea clinicii, așa cum apare în SMS, și telefonul
+  clinicii; la rezultat — codul și rezultatul („mutat” sau „ocupat”); la
+  închidere — codurile închise; identitatea tehnică. Cererea nu conține
+  numele pacientului, numărul lui de telefon, medicul, serviciul, durata
+  locului sau ora la care pacientul este programat acum</td>
+  <td>codul aleatoriu (6 caractere), limba, ziua și ora locului, starea
+  codului (deschis, răspuns, mutat, ocupat, închis), denumirea și telefonul
+  clinicii; codul nu este legat pe server de numărul de telefon, iar
+  legătura dintre cod și pacient există numai în programul clinicii. Codul
+  și datele lui se șterg la 3 zile după ora locului</td>
+  <td>nimeni</td>
+</tr>
+<tr>
+  <td><b>Locurile eliberate: pagina pacientului</b> (v.dentpilot.md)</td>
+  <td>când pacientul deschide linkul din SMS-ul despre loc și apasă „Vreau
+  acest loc” sau „Nu, rămân la programarea mea”; după acest răspuns pagina arată și „Nu mai doresc
+  oferte”.
+  Cât locul nu a fost dat și până la ora lui, pacientul își poate schimba
+  răspunsul între „Vreau acest loc” și „Nu”</td>
+  <td>nimic din program: pagina o deschide telefonul pacientului. Ea arată
+  denumirea și telefonul clinicii și ziua și ora locului, fără numele
+  pacientului și fără ora la care el este programat acum; deschiderea
+  paginii nu înregistrează niciun răspuns — doar apăsarea unui buton. Pagina
+  nu folosește cookie-uri</td>
+  <td>răspunsul („vreau locul”, „nu” sau „nu mai doresc oferte”) și
+  momentul lui, lângă cod; în jurnalul tehnic al serverului — adresa IP și
+  tipul browserului telefonului, ca la răspunsul pacientului prin link.
+  Răspunsul se șterge odată cu codul, la 3 zile după ora locului</td>
+  <td>Contabo GmbH, care găzduiește serverul. SMS.MD are deja textul SMS cu
+  linkul (rândul „Modulul SMS: memento-ul”)</td>
+</tr>
+<tr>
+  <td><b>Locurile eliberate: răspunsurile și mutarea</b></td>
+  <td>odată cu preluarea răspunsurilor prin link, cât există coduri
+  valabile</td>
+  <td>numărul ultimului răspuns preluat; identitatea tehnică</td>
+  <td>nimic nou: serverul trimite programului răspunsurile noi (codul,
+  răspunsul, momentul) și dacă furnizorul a oprit temporar, pentru clinică,
+  SMS-urile despre locuri sau mutarea automată</td>
+  <td>nimeni. Programul hotărăște cine primește locul (are prioritate cine a
+  răspuns primul). Programarea pacientului o mută recepția, cu butonul
+  „Mută”, sau, dacă directorul clinicii a pornit „Mută automat”, programul,
+  care îl anunță pe pacient prin SMS. „Nu mai doresc oferte” scoate bifa
+  „Vrea mai devreme” numai la programarea pentru care a venit SMS-ul.
+  Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit „Mută automat” și pacientul a cerut locul prin link.</td>
 </tr>
 <tr>
   <td><b>Google Calendar: conectarea contului Google al clinicii</b>
@@ -386,7 +448,7 @@ cea a serverului furnizorului.</p>
 </tr>
 <tr>
   <td><b>Actualizările: serverul furnizorului</b></td>
-  <td>la pornire și apoi la fiecare 6 ore; imediat, la „Verifică acum” în
+  <td>la pornire și apoi la fiecare oră; imediat, la „Verifică acum” în
   Setări › Stare sistem</td>
   <td>versiunea programului și canalul; identitatea tehnică</td>
   <td>nimic în baza de date (doar jurnalul tehnic al serverului); serverul
@@ -415,8 +477,9 @@ cea a serverului furnizorului.</p>
 <ul>
   <li>Programul nu încarcă baza de date, copiile de rezervă, documentele
   pacienților sau exporturile pe niciun server.</li>
-  <li>În afara memento-urilor SMS, a răspunsului pacientului prin link și a
-  calendarelor medicilor în Google (punctul 3), nicio cerere nu conține date
+  <li>În afara memento-urilor SMS, a răspunsului pacientului prin link, a
+  SMS-urilor despre locurile eliberate și a calendarelor medicilor în Google
+  (punctul 3), nicio cerere nu conține date
   ale pacienților, programări sau tratamente; fișierul de licență conține doar denumirea clinicii, IDNO,
   tipul și termenul abonamentului.</li>
   <li>Cu contul Google al clinicii datele circulă într-un singur sens — de
@@ -436,7 +499,9 @@ cea a serverului furnizorului.</p>
   <li>Programul nu are bot Telegram și nici programare online făcută de
   pacienți: programările le introduce personalul clinicii; la cererea
   clinicii, programul le mută și singur din calendarul ei Google (Anexa 1,
-  secțiunea 17).</li>
+  secțiunea 17). Prin linkul din SMS-ul despre un loc eliberat pacientul
+  poate doar cere locul pentru programarea pe care o are deja (Anexa 1,
+  secțiunea 20).</li>
 </ul>
 
 <h2>5. Serverul furnizorului: ce păstrează și cine îl deservește</h2>
@@ -453,7 +518,10 @@ expeditorului, cererea semnată pentru numele propriu și evidența mesajelor
 fără număr și text; pentru răspunsul pacientului prin link — codurile, limba,
 momentul de valabilitate, răspunsurile și momentul lor, până la 3 zile după
 începutul vizitei, precum și denumirea și telefonul clinicii arătate pe
-pagină; jurnalul operațiilor cu adresa IP la cererea de probă,
+pagină; pentru locurile eliberate — codurile, limba, ziua și ora locului,
+răspunsurile și momentul lor și rezultatul („mutat” sau „ocupat”), până la 3
+zile după ora locului, și indicația dacă furnizorul a oprit temporar
+SMS-urile despre locuri sau mutarea automată; jurnalul operațiilor cu adresa IP la cererea de probă,
 la coduri, la schimbarea adresei de e-mail, la intrarea în cont din program
 (cu browserul) și la descărcarea programului; jurnalul e-mailurilor trimise
 clinicii. Copii de rezervă ale bazei serverului se fac zilnic pe un
@@ -462,11 +530,11 @@ durata contractului, documentele de plată — pe termenul cerut de legislația
 contabilă; la cererea clinicii, după încetarea contractului, celelalte date
 ale contului se șterg.</p>
 <p>Terții: Contabo GmbH (infrastructura serverului, inclusiv codurile și răspunsurile
-de la răspunsul pacientului prin link) · Google, serviciul
+de la răspunsul pacientului prin link și de la locurile eliberate) · Google, serviciul
 Gmail (e-mailurile către clinică și notificările interne ale furnizorului;
 Google OAuth numai la intrarea în cont din browser cu un cont Google) ·
 Rock Soft S.R.L. / SMS.MD (numărul și textul memento-urilor, cu linkul, dacă
-există; cererea pentru
+există, al SMS-urilor despre locurile eliberate și despre mutare; cererea pentru
 numele expeditorului) · maib (suma, descrierea plății cu denumirea
 clinicii, e-mailul, adresa IP a browserului — numai la plata online, pe
 pagina băncii) ·
@@ -489,7 +557,7 @@ exemplu numărul cererilor și al erorilor), fără conținutul calendarelor.</p
     <p>Semnătura (electronică calificată)</p>
   </div>
   <div>
-    <p>Versiunea documentului: 27.11.2026</p>
+    <p>Versiunea documentului: 03.12.2026</p>
     <p>Clinica: identificată în actul de acceptare din contul clinicii;
     semnătura ei este opțională (contractul, clauza 11.2).</p>
   </div>

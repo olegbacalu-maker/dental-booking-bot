@@ -45,9 +45,11 @@ BASIC, PLUS, PREMIUM = "basic", "plus", "premium"
 TIERS = (BASIC, PLUS, PREMIUM)
 NAME = {BASIC: "DentPilot Basic", PLUS: "DentPilot Plus", PREMIUM: "DentPilot Premium"}
 WHAT = {BASIC: "fără modulul SMS", PLUS: "cu modulul SMS",                       # как в условиях § 4.1
-        PREMIUM: "cu modulul SMS, calendarele medicilor în Google și răspunsul pacientului prin link"}
+        PREMIUM: "cu modulul SMS, calendarele medicilor în Google, răspunsul pacientului prin link, "
+                 "SMS despre locurile eliberate și mutarea automată"}
 WHAT_RU = {BASIC: "без модуля SMS", PLUS: "с модулем SMS",                       # админка
-           PREMIUM: "с модулем SMS, календарями врачей в Google и ответом пациента по ссылке"}
+           PREMIUM: "с модулем SMS, календарями врачей в Google, ответом пациента по ссылке, "
+                    "SMS о свободных местах и автопереносом"}
 SMS_TIERS = frozenset({PLUS, PREMIUM})       # модуль SMS
 GCAL_TIERS = frozenset({PLUS, PREMIUM})      # связь с аккаунтом Google клиники (право gcal)
 GDOC_TIERS = frozenset({PREMIUM})            # календари врачей в Google (право gcal_doctor)
