@@ -353,18 +353,17 @@ async def earlier_rows(doctor_id: str, after: datetime) -> list:
     """Желающие врача `doctor_id` с записью ПОЗЖЕ `after`: «programată» (перечислением), с
     пациентом, не заметка, галочка стоит. Очередь — кто раньше попросил, затем номер записи.
     `lab` — работа из лаборатории к записи не получена (то же условие, что `lab_waiting`)."""
-    marks = ",".join("?" for _ in db.LAB_OPEN)
-    return await _fetch(
-        f"""SELECT a.id, a.patient_id, a.doctor_id, a.doctor, a.starts_at, a.duration_min,
+    rows = await _fetch(
+        """SELECT a.id, a.patient_id, a.doctor_id, a.doctor, a.starts_at, a.duration_min,
                   a.status, a.source, a.room_id, a.earlier_at, p.name, p.phone, p.lang,
                   COALESCE(p.sms_off, 0) AS sms_off, COALESCE(p.archived, 0) AS archived,
-                  COALESCE(a.sms_skip, 0) AS sms_skip,
-                  EXISTS (SELECT 1 FROM lab_orders l WHERE l.appointment_id = a.id
-                            AND l.status IN ({marks}) AND l.received_on IS NULL) AS lab
+                  COALESCE(a.sms_skip, 0) AS sms_skip
              FROM appointments a JOIN patients p ON p.id = a.patient_id
             WHERE a.doctor_id = ? AND a.status = 'confirmed' AND a.source <> 'note'
               AND a.earlier_at IS NOT NULL AND a.starts_at > ?
-            ORDER BY a.earlier_at, a.id""", *db.LAB_OPEN, doctor_id, _iso(after))
+            ORDER BY a.earlier_at, a.id""", doctor_id, _iso(after))
+    waiting = await _lab_waiting_of([r["id"] for r in rows])
+    return [{**r, "lab": r["id"] in waiting} for r in rows]
 
 
 async def earlier_count(after: datetime, doctor_id: str | None = None) -> int:
@@ -411,14 +410,22 @@ async def earlier_between(patient_id: int, appt_id: int, after: datetime, before
         patient_id, appt_id, *db.ACTIVE_STATUSES, _iso(after), _iso(before)) is not None
 
 
+async def _lab_waiting_of(appt_ids: list[int]) -> set[int]:
+    if not appt_ids:
+        return set()
+    ids = ",".join("?" for _ in appt_ids)
+    marks = ",".join("?" for _ in db.LAB_OPEN)
+    rows = await _fetch(
+        f"""SELECT DISTINCT appointment_id FROM lab_orders
+             WHERE appointment_id IN ({ids}) AND status IN ({marks}) AND received_on IS NULL""",
+        *appt_ids, *db.LAB_OPEN)
+    return {r["appointment_id"] for r in rows}
+
+
 async def lab_waiting(appt_id: int) -> bool:
     """К записи привязан заказ в лабораторию, работа ещё не получена: звать пациента раньше
     рано — открытый статус перечислением, `received_on` пуст (отправка и переделка его чистят)."""
-    marks = ",".join("?" for _ in db.LAB_OPEN)
-    return await _fetchval(
-        f"""SELECT 1 FROM lab_orders
-             WHERE appointment_id = ? AND status IN ({marks}) AND received_on IS NULL LIMIT 1""",
-        appt_id, *db.LAB_OPEN) is not None
+    return appt_id in await _lab_waiting_of([appt_id])
 
 
 async def earlier_appt(appt_id: int) -> dict | None:
