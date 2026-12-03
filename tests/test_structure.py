@@ -2620,28 +2620,45 @@ def suite(res: Result) -> None:
     # в app/update.py, счёт SMS — ACCOUNT_EVERY в app/core/sms_loop.py. Текст,
     # разошедшийся с кодом, — обещание, которого программа не держит, и
     # подписанный PDF с ним хуже, чем никакой (декларация подписывается КЭП).
-    # ⚠️ Берётся НАИБОЛЬШИЙ множитель 3600 среди вызовов _schedule: короткие
-    # повторы (ожидание ассета) считаются секундами, не часами. С 29.10 те же
-    # интервалы называют и условия (§ 8, § 16) — дата условий = TERMS_VERSION.
+    # ⚠️ Берётся НАИБОЛЬШЕЕ число часов среди вызовов _schedule (`N * 3600` или целые
+    # часы секундами, `3600`): короткие повторы (ожидание ассета) — секунды, не часы.
+    # С 29.10 те же интервалы называют и условия (§ 8, § 16) — дата условий =
+    # TERMS_VERSION. Период обновлений называют ещё договор (кл. 6.1) и обе страницы
+    # «Descarcă» — им правило про счёт SMS не к месту, у них свой словарь. Один час —
+    # «la fiecare oră» / «каждый час»: «la fiecare 1 ore» не по-румынски.
     texts = {"privacy.html": pol, "termeni.html": page}
     for rel in ("docs/site/declaratie-195.html", "docs/dentpilot-2/contract/anexa-2.html"):
         path = ROOT / rel
         texts[rel] = " ".join(path.read_text(encoding="utf-8").split()) if path.exists() else ""
         if not texts[rel]:
             bad.append(f"{rel} не найден — потоки данных описывать негде")
+    upd_texts, upd_ru = dict(texts), {}
+    for rel in ("docs/dentpilot-2/contract/contract.html", "docs/site/descarca.html", "docs/site/descarca-ru.html"):
+        path = ROOT / rel
+        text = " ".join(path.read_text(encoding="utf-8").split()) if path.exists() else ""
+        if not text:
+            bad.append(f"{rel} не найден — период обновлений назвать негде")
+        (upd_ru if rel.endswith("-ru.html") else upd_texts)[rel] = text
     empty = ast.Module(body=[], type_ignores=[])
-    hours = [b.left.value for n in _walk(by_path.get("app/update.py") or empty)
+    hours = [h for n in _walk(by_path.get("app/update.py") or empty)
              if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "_schedule"
              for b in _walk(n)
-             if isinstance(b, ast.BinOp) and isinstance(b.op, ast.Mult)
-             and isinstance(b.left, ast.Constant) and isinstance(b.right, ast.Constant)
-             and b.right.value == 3600]
+             for h in ([b.left.value] if isinstance(b, ast.BinOp) and isinstance(b.op, ast.Mult)
+                       and isinstance(b.left, ast.Constant) and isinstance(b.right, ast.Constant)
+                       and b.right.value == 3600
+                       else [b.value // 3600] if isinstance(b, ast.Constant) and type(b.value) is int
+                       and b.value >= 3600 and b.value % 3600 == 0 else [])]
     if not hours:
         bad.append("app/update.py: нет _schedule(… N * 3600) — якорь периода обновлений пропал")
     else:
-        want = f"la fiecare {max(hours)} ore"
-        bad += [f"{name} не говорит «{want}»: программа проверяет обновления раз в {max(hours)} ч"
-                for name, text in texts.items() if want not in text]
+        h = max(hours)
+        want = "la fiecare oră" if h == 1 else f"la fiecare {h} ore"
+        few = h % 10 in (2, 3, 4) and h % 100 not in (12, 13, 14)
+        want_ru = "каждый час" if h == 1 else f"каждые {h} час{'а' if few else 'ов'}"
+        bad += [f"{name} не говорит «{want}»: программа проверяет обновления раз в {h} ч"
+                for name, text in upd_texts.items() if want not in text]
+        bad += [f"{name} не говорит «{want_ru}»: программа проверяет обновления раз в {h} ч"
+                for name, text in upd_ru.items() if want_ru not in text]
     every = [kw.value.value for n in _walk(by_path.get("app/core/sms_loop.py") or empty)
              if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call)
              and any(isinstance(t, ast.Name) and t.id == "ACCOUNT_EVERY" for t in n.targets)
