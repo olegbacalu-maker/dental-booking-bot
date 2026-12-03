@@ -337,7 +337,24 @@ export interface SystemNotices {
   test: SystemNoticeTest | null
 }
 
+/** «Cine actualizează programul» — выбор директора. Варианты и подписи — сервера:
+ *  следующий режим появится в списке без правки экрана. */
+export interface SystemUpdaters {
+  value: string
+  options: { value: string; label: string }[]
+  /** Где регистратура нажимает и какое условие Windows — одной строкой. */
+  note: string
+  /** Не с ПК программы: выбор показан словами, переключатель выключен. */
+  remote: ServerNotice | null
+}
+
 export interface SystemData {
+  /** Весь экран — у директора. */
+  scope: 'full'
+  /** Не с ПК программы: кнопку обновления экран заменяет словами. */
+  remote: ServerNotice | null
+  /** null — строки нет: людей нет (облако) или выбирать не вправе. */
+  updaters: SystemUpdaters | null
   version: string
   db: string
   /** Путь и объяснение, что в нём лежит. Пустой путь — строки нет вовсе. */
@@ -371,6 +388,17 @@ export interface SystemData {
   /** null — программа запущена не окном Tauri (сервер, исходники): строки нет. */
   notices: SystemNotices | null
 }
+
+/** Регистратура, которой директор дал обновлять: версия и кнопка, остального
+ *  сервер не отдаёт. */
+export interface SystemUpdateOnly {
+  scope: 'update'
+  version: string
+  update: SystemUpdate
+  remote: ServerNotice | null
+}
+
+export type SystemModel = SystemData | SystemUpdateOnly
 
 /* ---- копии картотеки (17.10): core/backup_loop, core/restore ---- */
 
@@ -687,8 +715,11 @@ export const settings = {
     api.post<LanSaved>('/settings/lan', { mode }),
   lanFirewall: (): Promise<ApiResult<{ asked: boolean }>> =>
     api.post<{ asked: boolean }>('/settings/lan/firewall', {}),
-  system: (signal?: AbortSignal): Promise<ApiResult<SystemData>> =>
-    api.get<SystemData>('/settings/system', signal ? { signal } : {}),
+  system: (signal?: AbortSignal): Promise<ApiResult<SystemModel>> =>
+    api.get<SystemModel>('/settings/system', signal ? { signal } : {}),
+  /** «Cine actualizează programul»: ответ — свежая модель экрана. */
+  updaters: (value: string): Promise<ApiResult<SystemData>> =>
+    api.post<SystemData>('/settings/system/updaters', { value }),
   systemCheck: (): Promise<ApiResult<SystemData>> =>
     api.post<SystemData>('/settings/system/check', {}),
   /** Попросить Windows поправить запись установщика: показывает окно UAC.

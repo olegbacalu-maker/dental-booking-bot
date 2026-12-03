@@ -2,7 +2,7 @@ import { cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../../services/api'
 import { ApiError } from '../../types/api'
-import type { SystemData, SystemNotices } from './settings'
+import type { SystemData, SystemNotices, SystemUpdate, SystemUpdateOnly, SystemUpdaters } from './settings'
 import { openScreen } from '../../test/openScreen'
 import { loadSystemSettings, SystemSettingsScreen } from './SystemSettingsScreen'
 
@@ -14,6 +14,9 @@ vi.mock('../../services/api', async (importOriginal) => {
 })
 
 const FRESH: SystemData = {
+  scope: 'full',
+  remote: null,
+  updaters: null,
   version: '1.28.0',
   db: 'SQLite (local, data/dental.db)',
   folder: { path: 'C:\\ProgramData\\DentPilot', hint: 'aici stau evidența, documentele și copiile de rezervă' },
@@ -439,5 +442,107 @@ describe('SystemSettingsScreen: строка «Notificări Windows»', () => {
     fireEvent(window, new Event('resize'))
     await new Promise((r) => setTimeout(r, 30))
     expect(systemGets()).toBe(1)
+  })
+})
+
+/* Выбор директора «Cine actualizează programul» и вид регистратуры, которой он дал
+   обновлять. Варианты, подписи и строка под ними — слова сервера (`auth.UPD_LABEL`). */
+const SELF: SystemUpdate = { state: 'self', icon: 'refresh', text: 'disponibilă 1.29.0', latest: '1.29.0', url: '' }
+const REMOTE = { code: 'only_local', tone: 'warn', text: 'Doar de pe calculatorul programului.' }
+const WHO: SystemUpdaters = {
+  value: 'director',
+  options: [{ value: 'director', label: 'Doar directorul' },
+    { value: 'receptie', label: 'Recepția, fără aprobare' }],
+  note: 'Contul ei Windows trebuie să fie administrator.',
+  remote: null,
+}
+const LIMITED: SystemUpdateOnly = { scope: 'update', version: '1.28.0', update: SELF, remote: null }
+
+describe('SystemSettingsScreen: кто обновляет программу', () => {
+  it('директор: строка с двумя вариантами сервера, отмечен записанный', async () => {
+    get.mockResolvedValueOnce(ok({ ...FRESH, updaters: WHO }))
+    open(vi.fn())
+    const group = await screen.findByRole('radiogroup', { name: 'Cine actualizează programul' })
+    const radios = group.querySelectorAll('input[type=radio]')
+    expect(radios.length).toBe(2)
+    expect((screen.getByLabelText('Doar directorul') as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByLabelText('Recepția, fără aprobare') as HTMLInputElement).checked).toBe(false)
+    expect(screen.getByText(WHO.note)).toBeTruthy()
+  })
+
+  it('без права выбирать (или без людей) строки нет вовсе', async () => {
+    get.mockResolvedValueOnce(ok(FRESH))
+    open(vi.fn())
+    await screen.findByText('v1.28.0')
+    expect(screen.queryByRole('radiogroup')).toBeNull()
+    expect(screen.queryByText('Cine actualizează programul')).toBeNull()
+  })
+
+  it('выбор уходит на сервер; отмечено то, что вернула СВЕЖАЯ модель', async () => {
+    get.mockResolvedValueOnce(ok({ ...FRESH, updaters: WHO }))
+    post.mockResolvedValueOnce(ok({ ...FRESH, updaters: { ...WHO, value: 'receptie' } }, 'ok_set'))
+    open(vi.fn())
+    fireEvent.click(await screen.findByLabelText('Recepția, fără aprobare'))
+    expect(post).toHaveBeenCalledWith('/settings/system/updaters', { value: 'receptie' })
+    await vi.waitFor(() =>
+      expect((screen.getByLabelText('Recepția, fără aprobare') as HTMLInputElement).checked).toBe(true))
+    expect((screen.getByLabelText('Doar directorul') as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('отказ сервера — плашкой, отмечен прежний вариант', async () => {
+    get.mockResolvedValueOnce(ok({ ...FRESH, updaters: WHO }))
+    post.mockRejectedValueOnce(new ApiError({ kind: 'forbidden', code: 'only_local',
+      text: REMOTE.text }, 'f403'))
+    open(vi.fn())
+    fireEvent.click(await screen.findByLabelText('Recepția, fără aprobare'))
+    expect(await screen.findByText(REMOTE.text)).toBeTruthy()
+    expect((screen.getByLabelText('Doar directorul') as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('из сети: выбор выключен и сказано почему; кнопки обновления нет — слова сервера', async () => {
+    get.mockResolvedValueOnce(ok({ ...FRESH, update: SELF, remote: REMOTE, updaters: { ...WHO, remote: REMOTE } }))
+    open(vi.fn())
+    const one = await screen.findByLabelText('Recepția, fără aprobare') as HTMLInputElement
+    expect(one.disabled).toBe(true)
+    expect(screen.queryByRole('button', { name: /Actualizează acum/ })).toBeNull()
+    expect(screen.getAllByRole('note').map((n) => n.textContent)).toEqual([REMOTE.text, REMOTE.text])
+  })
+
+  it('регистратура «fără aprobare»: только версия и кнопка — ФОРМОЙ на тот же маршрут', async () => {
+    get.mockResolvedValueOnce(ok(LIMITED))
+    const { container } = open(vi.fn())
+    const btn = await screen.findByRole('button', { name: /Actualizează acum/ })
+    expect(btn.closest('form')?.getAttribute('action')).toBe('/admin/update/run')
+    expect(btn.closest('form')?.getAttribute('method')).toBe('post')
+    expect(screen.getByText('v1.28.0')).toBeTruthy()
+    expect(container.querySelectorAll('tbody tr').length).toBe(2)
+    /* остального сервер ей не отдаёт — и экран не рисует ни строк, ни прозы */
+    for (const gone of ['Folderul cu date', 'Bază de date', 'Confidențialitate', 'Verifică acum',
+      'Cine actualizează programul']) {
+      expect(container.textContent).not.toContain(gone)
+    }
+  })
+
+  it('регистратура: после клика кнопка занята — второй клик невозможен', async () => {
+    get.mockResolvedValueOnce(ok(LIMITED))
+    open(vi.fn())
+    const btn = await screen.findByRole('button', { name: /Actualizează acum/ })
+    fireEvent.submit(btn.closest('form')!)
+    const busy = await screen.findByRole('button', { name: /Se pregătește actualizarea/ })
+    expect((busy as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('регистратура со второго ПК: вместо кнопки — слова сервера', async () => {
+    get.mockResolvedValueOnce(ok({ ...LIMITED, remote: REMOTE }))
+    open(vi.fn())
+    expect(await screen.findByText(REMOTE.text)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Actualizează acum/ })).toBeNull()
+  })
+
+  it('регистратура: версия «la zi» — строка без кнопки', async () => {
+    get.mockResolvedValueOnce(ok({ ...LIMITED, update: FRESH.update }))
+    open(vi.fn())
+    expect(await screen.findByText('la zi')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Actualizează acum/ })).toBeNull()
   })
 })

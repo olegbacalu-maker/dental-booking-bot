@@ -26,6 +26,8 @@ const T = {
   label: 'Notificări',
   all: 'Marchează toate ca citite',
   none: 'Nicio notificare',
+  /* кнопка обновления после клика: маршрут до ответа качает и проверяет подпись */
+  running: 'Se pregătește actualizarea…',
   more: { one: '{n} notificare nouă — arată', few: '{n} notificări noi — arată', many: '{n} de notificări noi — arată' },
   unread: { one: '{n} necitită', few: '{n} necitite', many: '{n} de necitite' },
 } as const
@@ -201,9 +203,10 @@ export function Bell({ initial, tz }: Props) {
 function Row({ it, tz, onGo, onRead }: {
   it: NoticeItem; tz: string; onGo: (it: NoticeItem) => void; onRead: (it: NoticeItem) => void
 }) {
+  const [starting, setStarting] = useState(false)
   return (
     <li className={`dp-bell-row${it.unread ? ' new' : ''}`} data-id={it.id}
-      onClick={(e) => { if (it.unread && !(e.target as HTMLElement).closest('a')) onRead(it) }}>
+      onClick={(e) => { if (it.unread && !(e.target as HTMLElement).closest('a, form')) onRead(it) }}>
       <span className={`dp-bell-ico${it.tone ? ` ${it.tone}` : ''}`}><Icon name={iconName(it.icon)} /></span>
       <div>
         <div className="dp-bell-t"><b>{it.title}</b><time dateTime={it.at}>{when(it, tz)}</time></div>
@@ -214,6 +217,15 @@ function Row({ it, tz, onGo, onRead }: {
           </AppLink>
         ) : null}
         {it.tell ? <span className="dp-bell-tell"><Icon name="user" /> {it.tell}</span> : null}
+        {it.run ? (
+          /* Формой, как в Stare sistem: маршрут подменяет программу и отвечает целой
+             страницей. После клика кнопка занята — второй клик сервер и так отбивает. */
+          <form method="post" action={it.run.action} className="dp-bell-run" onSubmit={() => setStarting(true)}>
+            <button className="dp-upd-btn" disabled={starting}>
+              <Icon name={starting ? 'refresh' : 'upload'} /> {starting ? T.running : it.run.label}
+            </button>
+          </form>
+        ) : null}
       </div>
     </li>
   )

@@ -24,6 +24,9 @@ export interface NoticeItem {
   open: string
   act: string | null
   tell: string | null
+  /** Кнопка действия прямо в строке — формой на серверный маршрут (обновление у того,
+   *  кому директор дал право, но не весь экран Stare sistem); null — кнопки нет. */
+  run: { label: string; action: string } | null
   unread: boolean
 }
 
