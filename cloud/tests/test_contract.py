@@ -130,8 +130,8 @@ def suite(res: Result) -> None:
            and config.SMS_NAME_DAYS == 365 and "se plătește pe un an" in s16)
     res.ok("§ 16: в режиме чтения не уходят — SMS_READONLY",
            not config.SMS_READONLY and "În regim de citire (secțiunea 6) memento-urile nu se trimit" in s16)
-    keep = "rămân doar identificatorul mesajului, numărul de segmente și starea livrării"
-    res.ok("§ 16 и декларация: на сервере остаются id, сегменты и статус — одними словами",
+    keep = "rămân doar identificatorul mesajului, numărul de segmente, starea livrării și tipul mesajului"
+    res.ok("§ 16 и декларация: на сервере остаются id, сегменты, статус и вид — одними словами",
            keep in s16 and keep in decl)
     res.ok("§ 16, политика и декларация называют субобработчика одинаково",
            all("Rock Soft S.R.L. (SMS.MD" in x for x in (s16, flat_privacy, decl)))
@@ -178,6 +178,24 @@ def suite(res: Result) -> None:
     c, dpa, flows = docs["contract.html"], docs["dpa.html"], docs["anexa-2.html"]
     readme = (folder / "README.md").read_text(encoding="utf-8") if (folder / "README.md").exists() else ""
     res.ok("договор: папка на месте — три документа и README", all(docs.values()) and bool(readme))
+    # Облако хранит вид каждого SMS (`sms_messages.kind`): условия § 16, политика § 5, декларация, DPA 3.2 и
+    # Anexa 2 называют его среди того, что остаётся на сервере, словом на каждый вид из sms.KINDS. Новый вид
+    # без слова — красное; колонки не стало — документы не обещают того, чего сервер не хранит.
+    kind_words = {"day_before": "memento", "same_day": "memento", "recall": "reamintirea controlului periodic",
+                  "offer": "loc eliberat", "changed": "mutare", "test": "mesaj de probă",
+                  "booked": None}   # вид зарезервирован сервером с S3, программа его не шлёт
+    kind_list = "memento, reamintirea controlului periodic, loc eliberat, mutare sau mesaj de probă"
+    ddl = re.search(r"CREATE TABLE IF NOT EXISTS sms_messages\((.*?)\)\"\"\"",
+                    (CLOUD / "app" / "db.py").read_text(encoding="utf-8"), re.S)
+    kept = bool(ddl and re.search(r"\bkind TEXT\b", ddl.group(1)))
+    kind_docs = {"условия § 16": s16, "политика": flat_privacy, "декларация": decl, "DPA": dpa, "Anexa 2": flows}
+    res.ok("SMS: вид сообщения на сервере — назван в пяти документах, пока его хранит sms_messages",
+           set(kind_words) == set(sms.KINDS)
+           and all(w in kind_list for w in kind_words.values() if w)
+           and all((f"tipul mesajului: {kind_list}" in x or f"tipul mesajului ({kind_list})" in x) == kept
+                   for x in kind_docs.values()),
+           repr((kept, sorted(set(sms.KINDS) ^ set(kind_words)),
+                 [k for k, x in kind_docs.items() if (kind_list in x) != kept])))
     res.ok("договор: документы общие — ни одного плейсхолдера {{…}}", not any("{{" in t for t in docs.values()))
     versions = {(m.group(1) if (m := re.search(r"Versiunea documentului: (\d\d\.\d\d\.\d{4})", t)) else None)
                 for t in docs.values()}
