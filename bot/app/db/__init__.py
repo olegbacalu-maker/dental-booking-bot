@@ -106,7 +106,7 @@ from .waitlist import (
     OFFER_CAUSES, INVITE_WON, INVITE_LOST, MOVED_DESK, MOVED_AUTO, WAITLIST_KEEP_DAYS, _OFFER_COLS,
     offer_add, offer_get, offers_open, offer_close, invite_add, invites_won_since, offers_since,
     waitlist_prune, waitlist_patient_rows, waitlist_forget, earlier_set, earlier_rows,
-    earlier_count, earlier_appt, EARLIER_EVENT, earlier_waiting, notice_places, earlier_between,
+    earlier_count, earlier_appt, EARLIER_EVENT, earlier_waiting, notice_places, notice_wants, earlier_between,
     lab_waiting,
     INVITE_SENT, INVITE_WANT, INVITE_NO, INVITE_STATES, INVITE_LIVE, _INVITE_LIVE_SQL, LOST_WHY,
     _LOST_BY_CLOSE, OFFER_HOLDS, _INVITE_COLS, offer_mark, _invites_lose, invite_get, invite_by_code,

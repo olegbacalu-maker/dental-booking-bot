@@ -294,30 +294,34 @@ async def invite_live_elsewhere(appt_id: int, offer_id: int) -> bool:
              LIMIT 1""", appt_id, offer_id) is not None
 
 
-async def invites_won_since(since: datetime) -> list:
-    """Переносы на места с момента `since` — строки «Mutări azi»: место, пациент, откуда, кто.
+async def invites_won_since(since: datetime, prefix: str) -> list:
+    """Переносы на места с момента `since` — строки «Mutări azi»: место, пациент, откуда, кто,
+    волна SMS о месте и состояние SMS «mutată» (`sms_log` по ключу `<prefix><приглашение>`).
     Порядок — время переноса, затем номер: тело канала неподвижно при неизменных данных."""
     return await _fetch(
         """SELECT i.id, i.offer_id, i.appt_id, i.patient_id, i.moved_how, i.moved_by, i.moved_from,
-                  i.settled_at, o.doctor_id, o.doctor, o.slot_at, o.slot_min, p.name
+                  i.settled_at, i.wave AS won_wave, o.doctor_id, o.doctor, o.slot_at, o.slot_min, p.name,
+                  (SELECT s.state FROM sms_log s WHERE s.idem = ? || i.id) AS moved_sms
              FROM slot_invites i JOIN slot_offers o ON o.id = i.offer_id
                   LEFT JOIN patients p ON p.id = i.patient_id
             WHERE i.state = ? AND i.settled_at >= ?
-            ORDER BY i.settled_at, i.id""", INVITE_WON, _iso(since))
+            ORDER BY i.settled_at, i.id""", prefix, INVITE_WON, _iso(since))
 
 
-async def offers_since(since: datetime) -> list:
+async def offers_since(since: datetime, prefix: str) -> list:
     """Места с днём места не раньше `since` — экран «Locuri eliberate»: место и его исход,
-    у заполненного — кто перенесён и откуда. Свежие сверху."""
+    у заполненного — кто перенесён и откуда, волна и состояние SMS «mutată» (как
+    `invites_won_since`). Свежие сверху."""
     return await _fetch(
         f"""SELECT o.{_OFFER_COLS.replace(', ', ', o.')},
                    i.id AS invite_id, i.patient_id, i.appt_id AS won_appt, i.moved_how, i.moved_by,
-                   i.moved_from, i.settled_at, p.name
+                   i.moved_from, i.settled_at, i.wave AS won_wave, p.name,
+                   (SELECT s.state FROM sms_log s WHERE s.idem = ? || i.id) AS moved_sms
               FROM slot_offers o
                    LEFT JOIN slot_invites i ON i.offer_id = o.id AND i.state = ?
                    LEFT JOIN patients p ON p.id = i.patient_id
              WHERE o.slot_at >= ?
-             ORDER BY o.slot_at DESC, o.id DESC""", INVITE_WON, _iso(since))
+             ORDER BY o.slot_at DESC, o.id DESC""", prefix, INVITE_WON, _iso(since))
 
 
 async def waitlist_prune(now: datetime) -> None:
@@ -397,6 +401,18 @@ async def notice_places(since: datetime) -> list:
     ядре, а сюда приходит отложенным импортом, как слово статуса у `set_status`."""
     from ..core import waitlist as cw
     return await cw.notice_rows(since)
+
+
+async def notice_wants(since: datetime) -> list:
+    """Повод колокольчика «пациент хочет место»: «Vreau» после `since`, которого ещё не
+    перенесли, на открытом месте — `id` приглашения, `at` (нажатие, UTC), врач и начало места,
+    имя пациента. Перенос (стойкой или сам) снимает строку: приглашение уже `won`."""
+    return await _fetch(
+        """SELECT i.id, i.pressed_at AS at, o.doctor_id, o.doctor, o.slot_at AS starts_at, p.name
+             FROM slot_invites i JOIN slot_offers o ON o.id = i.offer_id
+                  LEFT JOIN patients p ON p.id = i.patient_id
+            WHERE i.state = ? AND o.state = ? AND i.pressed_at > ?
+            ORDER BY i.pressed_at DESC, i.id DESC""", INVITE_WANT, OFFER_OPEN, _iso(since))
 
 
 async def earlier_waiting(after: datetime, limit: int, doctor_id: str | None = None) -> list:

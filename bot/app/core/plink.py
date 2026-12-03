@@ -44,16 +44,16 @@ PATH = "/v1/link/"
 NEW_MAX = 200                   # кодов за один запрос (и закрытий)
 CONFIRM = "confirm"
 OFFER = "offer"
-CONFIRM_ANSWERS = ("yes", "no")
 OFFER_ANSWERS = ("want", "no", "stop")
 OFFER_RESULTS = ("moved", "taken")
-# что сервер сообщает о коде в заборе: ответы обоих видов и закрытие
-STATES = ("yes", "no", "closed", "want", "stop")
+STATES = ("yes", "no", "closed")  # что сервер сообщает о коде подтверждения в волне 2а
 
 # Двойник правила облака (`cloud/app/plink.py::CODE_RE`): 32 знака без I O 0 1, длина 6.
 # Держит прогон облака: он грузит этот файл по пути и сравнивает строки.
 CODE_RE = re.compile(r"^[A-HJ-NP-Z2-9]{6}$")
 HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
+CONFIRM_ANSWERS = ("yes", "no")
+INBOX_STATES = STATES + ("want", "stop")  # забор отдаёт и ответы о месте
 
 OK = "ok"
 DENIED = "denied"
@@ -181,7 +181,7 @@ def inbox(base: str, token: str, after: int, timeout: float = TIMEOUT, agent: st
         if not isinstance(it, dict):
             continue
         s = it.get("seq")
-        if (not code_ok(it.get("code")) or it.get("state") not in STATES or not isinstance(s, int)
+        if (not code_ok(it.get("code")) or it.get("state") not in INBOX_STATES or not isinstance(s, int)
                 or isinstance(s, bool) or not isinstance(it.get("at"), str) or len(it["at"]) > 40):
             continue
         items.append({"code": it["code"], "seq": s, "state": it["state"], "at": it["at"]})

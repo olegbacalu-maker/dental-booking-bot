@@ -74,7 +74,7 @@ HOLD_WORDS = {
     "": "",
     "lead": "mai puțin de 3 ore până la loc — sunați",
     "quiet": "SMS pleacă în orele clinicii",
-    "cap": "limita zilnică de SMS pentru locuri a fost atinsă",
+    "cap": "limita zilnică de SMS pentru locuri a fost atinsă — sunați",
     "balance": "pachetul SMS s-a terminat",
     "offline": "serverul nu a răspuns",
     "stop": "SMS-urile pentru locuri sunt oprite temporar",
@@ -83,6 +83,18 @@ HOLD_WORDS = {
     "none": "nimeni nu poate primi SMS — sunați",
     "refused": "serverul a refuzat SMS-ul — sunați",
 }
+
+# судьба SMS «mutată» в строке переноса; «» — места без SMS о месте («Mută» стойки) она не ждёт
+MOVED_SMS_WORDS = {
+    "": "",
+    "sent": "SMS-ul despre mutare a plecat",
+    "delivered": "SMS-ul despre mutare a fost livrat",
+    "undelivered": "SMS-ul despre mutare nu a fost livrat",
+    "wait": "SMS-ul despre mutare pleacă în orele clinicii",
+    "none": "SMS-ul despre mutare nu a plecat",
+}
+_MOVED_STATE = {db.SMS_QUEUED: "sent", db.SMS_SENT: "sent", db.SMS_DELIVERED: "delivered",
+                db.SMS_UNDELIVERED: "undelivered", db.SMS_FAILED: "undelivered", db.SMS_EXPIRED: "undelivered"}
 
 _task: asyncio.Task | None = None
 _wake: asyncio.Event | None = None
@@ -179,15 +191,18 @@ async def step(o, now: datetime, s: dict) -> int:
         due = o["created_at"] + PAUSE
         await db.offer_mark(o["id"], send_at=due)
     when = send_from(max(now, due or now))
-    # час на стойке не обещает SMS, которой к тому часу уже не положено уйти
+    # час на стойке не обещает SMS, которой к тому часу уже не положено уйти: ни по сроку до
+    # места, ни по потолку того дня
     if when is not None and o["slot_at"] - when < LEAD_SMS:
         return await _hold(o, "lead")
+    room = 0
+    if when is not None:
+        room = s[splan.LINK_KEY]["offer_daily"] - await db.offer_sms_since(cw.day_start(when))
+        if room <= 0:
+            return await _hold(o, "cap")
     if when is None or when > now:
         return await _hold(o, "quiet" if due is None or due <= now else "", when)
     since = cw.day_start(now)
-    room = s[splan.LINK_KEY]["offer_daily"] - await db.offer_sms_since(since)
-    if room <= 0:
-        return await _hold(o, "cap")
     asked = {i["appt_id"] for i in await db.invites_of(o["id"])}
     picks = []
     for a in await cw.candidates(o):
@@ -242,6 +257,10 @@ async def tick(now: datetime | None = None) -> int:
         await _send_moved(now)
         if not on(s):
             return 0
+        # ответы до волны: «Nu» открывает вторую сразу, «stop» снимает человека, первый «Vreau»
+        # занимает место раньше, чем SMS уйдёт следующим
+        if await db.offers_open():
+            await plink_loop.tick()
         await cw.sweep(now)
         sent = 0
         for o in await db.offers_open():
@@ -267,6 +286,18 @@ async def _send_moved(now: datetime) -> int:
         else:
             break                        # уровень клиники или тишина сервера — следующий тик
     return sent
+
+
+def moved_sms(state: str | None, wave: int, invite_id: int, settled_at: datetime, now: datetime) -> str:
+    """Состояние SMS «mutată» переноса по месту (ключ `MOVED_SMS_WORDS`): по строке `sms_log`,
+    без неё — ждёт таймера, пока не прошли сутки, потом «не ушла»."""
+    if not int(wave or 0):
+        return ""
+    if state:
+        return _MOVED_STATE.get(state, "sent")
+    if invite_id in _moved_failed or now - settled_at >= MOVED_WINDOW:
+        return "none"
+    return "wait"
 
 
 async def send_now(offer_id: int) -> str:

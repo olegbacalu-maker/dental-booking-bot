@@ -187,6 +187,9 @@ def suite_flow(res: Result) -> None:
                    ("joi 03.12, 14:00", "mutat", "Popescu Ana")])
         res.check("заполненное место помнит, сколько было желающих", lst["rows"][1]["n"], 2)
         res.check("отбор «Mutate»", [x["outcome"] for x in _places(c, "kind=won")["rows"]], ["mutat"])
+        res.check("перенос без SMS о месте: «mutată» не ждут ни в «Mutări azi», ни на экране",
+                  (w["moved"][0]["sms"], w["moved"][0]["sms_text"], (lst["rows"][1]["moved"] or {}).get("sms")),
+                  ("", "", ""))
 
         # А5: отменили по ошибке и вернули — место ушло само
         y = _book(c, _d(3), "09:00", "Greseala Vasile", "069300006")
@@ -610,7 +613,7 @@ class OfferStand(tp.LinkStand):
 
 OFFER_SMS = {"day_before": {"on": False, "hour": 10, "variant": "standard"},
              "same_day": {"on": False, "hours": 2, "variant": "standard"},
-             "link": {"offer": True, "offer_auto": True, "offer_chain": 0,
+             "link": {"offer": True, "offer_auto": True, "offer_chain": 0, "offer_daily": 4,
                       "offer_ack": {"ed": 1, "by": "Director", "at": "2026-11-30T08:00:00Z"}}}
 
 
@@ -656,9 +659,11 @@ def suite_sms(res: Result) -> None:
     """SMS о месте (Premium): пауза и первая волна, кому положена, текст и код, ответы, автоперенос с
     итогами и «mutată», «Nu mai doresc oferte» после «ocupat», цепочка по настройке; старое облако —
     «Vreau» стойке и «Mută»; «Trimite acum», стоп-кран с повтором, вторая волна, галочка и крестик."""
+    from test_notices_api import _bell as _nbell
     stand = OfferStand()
     d = pathlib.Path(tempfile.mkdtemp(prefix="dp_offer_"))
-    env = {**ts.KEY_ENV, **ts.TICK, "DENTART_PLINK_TICK_S": "0.3", "DENTART_OFFER_TICK_S": "0.3",
+    # цикл ссылок спит: ответы, итоги и закрытия до сервера доводит таймер мест перед волной
+    env = {**ts.KEY_ENV, **ts.TICK, "DENTART_PLINK_TICK_S": "600", "DENTART_OFFER_TICK_S": "0.3",
            "DENTART_SHELL_TOKEN": tp.SHELL_TOKEN}
     try:
         _offer_clinic(d)
@@ -734,6 +739,13 @@ def suite_sms(res: Result) -> None:
                    in _feed(c, _pid(c, "069310001")), repr(_feed(c, _pid(c, "069310001"))))
             inv = ts._rows(d, "SELECT id FROM slot_invites WHERE appt_id = ? AND state = 'won'", who["Sms Unu"])
             res.ok("SMS «mutată» победителю", ts._wait(lambda: _moved_sends(stand)), repr(stand.sends))
+            res.ok("«Mutări azi»: у переноса — что стало с SMS «mutată»",
+                   ts._wait(lambda: [(m["sms"], m["sms_text"]) for m in _wl(c)["moved"]]
+                            in ([("sent", "SMS-ul despre mutare a plecat")],
+                                [("delivered", "SMS-ul despre mutare a fost livrat")])), repr(_wl(c)["moved"]))
+            won = [x["moved"] for x in _places(c, "kind=won")["rows"]]
+            res.ok("экран «Locuri eliberate»: то же состояние у заполненного места",
+                   [(m["name"], m["sms"] in ("sent", "delivered")) for m in won] == [("Sms Unu", True)], repr(won))
             res.check("«mutată»: ключ приглашения, новое начало и телефон клиники", _moved_sends(stand)[:1],
                       [(f"moved:{inv[0]['id'] if inv else 0}",
                         "Clinica Test: am mutat programarea dvs. pe maine, 02.12, ora 14:00. "
@@ -779,11 +791,18 @@ def suite_sms(res: Result) -> None:
             stand.answer(codes2[who["Sms Patru"]]["code"], "want", T0 + timedelta(days=1, hours=-1, minutes=2))
             res.ok("«Vreau» — строка стойке", ts._wait(lambda: _sms_of(c, thu)[1].get("Sms Patru", {}).get("state")
                                                      == "want"))
+            wants = lambda: [x for x in _nbell(c)[1]["items"] if x["id"].startswith("want:")]  # noqa: E731
+            res.check("колокольчик: «Vreau» ждёт стойку — кто, какое место, путь к разделу",
+                      [(x["title"], x["text"], x["open"], x["act"]) for x in wants()],
+                      [("Sms Patru vrea locul liber joi 03.12, 15:00",
+                        "A răspuns „Vreau” prin SMS · Dr. Activ Doi. Mutați programarea din Locuri eliberate.",
+                        "/admin#locuri-eliberate", "Deschide locurile")])
             time.sleep(1.0)
             res.check("старое облако (нет поля offer) — само не переносит", _time_of(c, _d(7), who["Sms Patru"]),
                       "10:00")
             r = _move(c, oid2, who["Sms Patru"])
             res.check("«Mută» стойки после нажатия", r.msg, "ok_wl_move")
+            res.check("после переноса «Vreau» уходит из колокольчика", wants(), [])
             res.check("отметка «Confirmat · SMS» — время нажатия, от пациента",
                       ts._rows(d, "SELECT result, via, actor FROM appt_calls WHERE appointment_id = ?",
                                who["Sms Patru"]), [{"result": "ok", "via": "sms", "actor": "pacient"}])
@@ -833,6 +852,10 @@ def suite_sms(res: Result) -> None:
             res.ok("новое место в тот же день", ts._wait(lambda: _sms_of(c, sat)[1]), repr(_wl(c)))
             res.check("кому сегодня SMS уже ушла — «Sunați»: одна в день",
                       (_sms_of(c, sat)[1]["Sms Doi"]["state"], _sms_of(c, sat)[1]["Sms Doi"]["why"]), ("call", "today"))
+            res.ok("потолок дня (4) исчерпан к часу отправки — «Sunați», часа SMS у места нет",
+                   ts._wait(lambda: _sms_of(c, sat)[0].get("hold") == "cap"), repr(_sms_of(c, sat)[0]))
+            res.check("слово потолка и пустой час", (_sms_of(c, sat)[0]["hold_text"], _sms_of(c, sat)[0]["send_at"]),
+                      ("limita zilnică de SMS pentru locuri a fost atinsă — sunați", ""))
     finally:
         stand.close()
         _rmtree_settled(d)

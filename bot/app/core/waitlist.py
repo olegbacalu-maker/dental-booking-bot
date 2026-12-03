@@ -151,6 +151,13 @@ def place_words(r: dict) -> tuple[str, str]:
             f"{who} mai devreme · {r['doctor']}, {r['minutes']} min.")
 
 
+def want_words(r: dict) -> tuple[str, str]:
+    """Заголовок и строка повода «Vreau»: место ждёт «Mută» стойки."""
+    from .visits import when_words
+    return (f"{r.get('name') or 'Pacientul'} vrea locul liber {when_words(r['starts_at'])}",
+            f"A răspuns „Vreau” prin SMS · {r['doctor']}. Mutați programarea din Locuri eliberate.")
+
+
 def place_open(r: dict) -> str:
     """Куда ведёт повод: раздел «Locuri eliberate» главной, раскрытым."""
     return PLACES_OPEN

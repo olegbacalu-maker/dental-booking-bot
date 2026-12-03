@@ -240,7 +240,7 @@ LINK_NOW = LINK_LONG                                  # как уходит: х�
 def _suite_offer_texts(res: Result, starts: datetime, on_day: date) -> None:
     """SMS о свободном месте и «mutata»: части на пределах названия, ссылка хвостом, ключи повтора."""
     # среда — самое длинное слово дня у RO, понедельник — у RU
-    cases = [(lang, name, want, st) for lang, name, want in (("ro", RO_NAME, 1), ("ru", RU_NAME, 2))
+    cases = [(lang, name, want, st) for lang, name, want in (("ro", RO_NAME, plan.OFFER_PARTS), ("ru", RU_NAME, 2))
              for st in (starts, starts + timedelta(days=5))]
     for lang, name, want, st in cases:
         t = plan.offer_text(lang, clinic=name, slot=st, on_day=on_day, link=LINK_LONG)
