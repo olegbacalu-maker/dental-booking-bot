@@ -788,8 +788,8 @@ MUTATIONS = [
      ["test_contract.suite"], "политика § 5: приложение на телефоне"),
     ("приложение кабинета: политика § 5 молчит, что видят службы push",
      "../docs/site/privacy.html",
-     "serviciul nu îl poate citi; el vede\n    adresa abonării, ora și mărimea mesajului, tipul",
-     "serviciul nu îl poate citi; el vede\n    tipul",
+     "serviciul nu îl poate citi; el vede\n    adresa abonării, ora și mărimea mesajului, cheia",
+     "serviciul nu îl poate citi; el vede\n    cheia",
      ["test_contract.suite"], "политика § 5: приложение на телефоне"),
 ]
 
