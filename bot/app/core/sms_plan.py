@@ -287,14 +287,14 @@ OFFER_LINE = "\n"
 OFFER_PARTS = 1
 # SMS «programarea a fost mutata» тому, кого перенесли на место: всё, что есть в напоминании,
 # и телефон клиники в теле — нажавшему по ошибке без него нечего сделать. Без телефона
-# клиники — тело без последней фразы.
+# клиники — та же фраза со словом «клиника» вместо номера.
 MOVED_TEXTS = {
     "ro": "{clinica}: am mutat programarea dvs. pe {ziua}, {data}, ora {ora}. Daca nu va convine, sunati: {telefon}",
     "ru": "{clinica}: запись перенесена — {ziua}, {data}, в {ora}. Не подходит — звоните {telefon}",
 }
 MOVED_NO_PHONE = {
-    "ro": "{clinica}: am mutat programarea dvs. pe {ziua}, {data}, ora {ora}.",
-    "ru": "{clinica}: запись перенесена — {ziua}, {data}, в {ora}.",
+    "ro": "{clinica}: am mutat programarea dvs. pe {ziua}, {data}, ora {ora}. Daca nu va convine, sunati la clinica.",
+    "ru": "{clinica}: запись перенесена — {ziua}, {data}, в {ora}. Не подходит — звоните в клинику.",
 }
 
 TODAY = {"ro": "astazi", "ru": "сегодня"}

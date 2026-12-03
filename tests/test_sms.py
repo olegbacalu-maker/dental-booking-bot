@@ -254,8 +254,8 @@ def _suite_offer_texts(res: Result, starts: datetime, on_day: date) -> None:
         res.ok(f"{lang} mutata {st:%d.%m}: {want} сегм. с телефоном клиники в теле",
                segs == want and PHONE in t and "12:30" in t, f"{enc} {units} ед.: {t!r}")
         t = plan.moved_text(lang, clinic=name, phone=" ", starts=st, on_day=on_day)
-        res.ok(f"{lang} mutata {st:%d.%m} без телефона: тело без последней фразы",
-               t.endswith(f"{st:%H:%M}.") and "unati" not in t and "звоните" not in t, repr(t))
+        res.ok(f"{lang} mutata {st:%d.%m} без телефона: звонить в клинику, {want} сегм.",
+               t.endswith(("sunati la clinica.", "звоните в клинику.")) and rule.parts(t)[2] == want, repr(t))
     t = plan.offer_text("ro", clinic="Zâmbet — „Dent”", slot=starts, on_day=on_day, link=LINK_LONG)
     res.ok("место: диакритика названия сворачивается — GSM-7", rule.parts(t)[0] == rule.GSM7, t)
     res.ok("место: в тексте нет «Anulare» — отменять нечего", "Anulare" not in t and "Confirmare" not in t, t)

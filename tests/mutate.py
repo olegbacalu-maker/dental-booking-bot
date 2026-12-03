@@ -1077,8 +1077,8 @@ MUTATIONS = [
       '    "ru": "{clinica}: место раньше — {ziua}, {data}, в {ora}, {serviciu}. Перенести запись?",')),
     # Текст «mutata» с врачом.
     ("подстановки SMS — белый список", "app/core/sms_plan.py",
-     ('    "ru": "{clinica}: запись перенесена — {ziua}, {data}, в {ora}.",',
-      '    "ru": "{clinica}: запись перенесена — {ziua}, {data}, в {ora}, {medic}.",')),
+     ('    "ru": "{clinica}: запись перенесена — {ziua}, {data}, в {ora}. Не подходит — звоните {telefon}",',
+      '    "ru": "{clinica}: запись перенесена — {ziua}, {data}, в {ora}, {medic}. Не подходит — звоните {telefon}",')),
     # ЯКОРЬ: словарь текста о месте переименовали.
     ("подстановки SMS — белый список", "app/core/sms_plan.py",
      ("OFFER_TEXTS = {", "OFFER_TEXTS_ = {")),
