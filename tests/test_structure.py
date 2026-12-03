@@ -30,6 +30,10 @@ _VITE_CONFIG = "frontend/vite.config.ts"
 _DEMO_IMAGE = "demo/Dockerfile"
 _IGNORES = (".gitignore", ".dockerignore")
 BUILD_FILES = (_VITE_CONFIG, _DEMO_IMAGE, *_IGNORES)
+# Посадка без стендов экрана (`.\dev land --no-stands`): что видят стенды, знает один список `STAND_SEEN`
+# в dev.py рядом с `SHIPPED`. Список включающий: путь, переставший совпадать с файлами репозитория, молча
+# пустил бы правку экрана мимо стендов. Путь от корня репозитория — мутация копирует его к файлам сборки.
+_DEV_SCRIPT = "scripts/dev.py"
 
 # Где ссылка между экранами обязана быть `AppLink` (B4): всё, что рисуется
 # внутри дерева роутера. `app/` (корень и таблица маршрутов), `hooks/`,
@@ -576,6 +580,8 @@ def _sources() -> list[tuple[str, ast.Module]]:
     out = []
     for p in sorted(BOT.rglob("*.py")):
         rel = p.relative_to(BOT).as_posix()
+        if rel.startswith("_build/"):
+            continue                    # копия файлов сборки в мутации (там dev.py) — не модуль программы
         out.append((rel, ast.parse(p.read_text(encoding="utf-8"), filename=rel)))
     return out
 
@@ -3785,3 +3791,27 @@ def suite(res: Result) -> None:
         if re.search(r"status\s*(<>|!=|NOT\s+IN)", q, re.I):
             bad.append("выборка желающих — «всё, кроме»")
     res.ok("кандидат на место — статус перечислением", not bad, "; ".join(bad))
+
+    # Пути `STAND_SEEN` есть в репозитории, и `git diff` посадки берёт пути из него: отказ `--no-stands`
+    # сверяет правку ветки со списком, а не со своей копией путей. Подсказка, печатающая список, — не сверка.
+    bad = []
+    dev_py = BUILD / _DEV_SCRIPT
+    tree = ast.parse(dev_py.read_text(encoding="utf-8")) if dev_py.is_file() else None
+    if tree is None:
+        bad.append(f"{_DEV_SCRIPT} не найден — якорь правила пропал")
+    else:
+        lists = [n.value for n in tree.body if isinstance(n, ast.Assign)
+                 and any(isinstance(t, ast.Name) and t.id == "STAND_SEEN" for t in n.targets)]
+        if (len(lists) != 1 or not isinstance(lists[0], ast.Tuple) or not lists[0].elts
+                or not all(isinstance(e, ast.Constant) and isinstance(e.value, str) for e in lists[0].elts)):
+            bad.append(f'{_DEV_SCRIPT}: нет одного STAND_SEEN = ("путь", …) — якорь правила пропал')
+        else:
+            bad += [f"STAND_SEEN: «{e.value}» не совпадает ни с одним путём репозитория — правка экрана "
+                    "прошла бы мимо стендов" for e in lists[0].elts if not any(ROOT.glob(e.value.rstrip("/")))]
+        if not any(isinstance(c, ast.Call)
+                   and any(isinstance(a, ast.Constant) and a.value == "diff" for a in c.args)
+                   and any(isinstance(a, ast.Starred) and isinstance(a.value, ast.Name)
+                           and a.value.id == "STAND_SEEN" for a in c.args)
+                   for c in _walk(tree)):
+            bad.append('нет git "diff" с путями *STAND_SEEN — посадка сверяет правку не со списком')
+    res.ok("стенды экрана: один список путей, каждый есть в репозитории", not bad, "; ".join(bad))

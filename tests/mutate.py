@@ -1121,6 +1121,16 @@ MUTATIONS = [
     # … и из выгрузки по 195-му.
     ("таблица пациента без внешнего ключа — в стирании и выгрузке", "app/modules/patients/export.py",
      ('        "locuri_eliberate": await db.waitlist_patient_rows(pid),\n', '')),
+    # Путь стендов экрана переехал — правка там прошла бы посадку с `--no-stands`.
+    ("стенды экрана: один список путей", "_build/scripts/dev.py",
+     ('"bot/app/static/", "bot/app/core/layout*", ', '"bot/app/statik/", "bot/app/core/layout*", ')),
+    ("стенды экрана: один список путей", "_build/scripts/dev.py",
+     ('"bot/app/core/theme.py",', '"bot/app/core/theme_old.py",')),
+    # Список переименован — правило сверяло бы пустоту.
+    ("стенды экрана: один список путей", "_build/scripts/dev.py", ("STAND_SEEN = (", "STAND_PATHS = (")),
+    # Посадка сверяет правку со своей копией путей, а не со списком.
+    ("стенды экрана: один список путей", "_build/scripts/dev.py",
+     ('"--", *STAND_SEEN, cwd=cwd)', '"--", "frontend/", "shell/", cwd=cwd)')),
 ]
 
 # Правки ЗАКОННЫЕ: нарушения в них нет, и правило обязано остаться
@@ -1316,6 +1326,11 @@ LEGAL = [
      "    lo = sms_loop.low()\n"
      "    left = int((sms_loop.account() or {}).get(\"balance\") or 0)\n"
      "    return f\"{left} SMS\" if lo else \"\"\n"),
+    # Законно: ещё один путь, который в репозитории есть, и второй читатель списка.
+    ("стенды экрана: один список путей", "_build/scripts/dev.py",
+     ('STAND_SEEN = ("frontend/", ', 'STAND_SEEN = ("frontend/", "frontend/models/", ')),
+    ("стенды экрана: один список путей", "_build/scripts/dev.py",
+     "\ndef _mut_seen():\n    return ', '.join(STAND_SEEN)\n"),
 ]
 
 
@@ -1355,7 +1370,8 @@ def _copy(dst: pathlib.Path) -> pathlib.Path:
     # (`_build/demo/Dockerfile`): правило про статику клиента сверяет конфиг
     # vite с образом демо и обоими игнорами. Копируются ровно они, не корень.
     # Туда же — документы для клиники, которые правило о календарях врачей сверяет с программой.
-    for rel in (*test_structure.BUILD_FILES, *test_structure._GDOC_DOCS):
+    # И dev.py: правило о стендах экрана сверяет его список путей с репозиторием.
+    for rel in (*test_structure.BUILD_FILES, *test_structure._GDOC_DOCS, test_structure._DEV_SCRIPT):
         (dst / "_build" / rel).parent.mkdir(parents=True, exist_ok=True)
         link_or_copy(ROOT / rel, dst / "_build" / rel)
     return dst

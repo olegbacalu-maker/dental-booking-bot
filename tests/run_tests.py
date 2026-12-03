@@ -190,6 +190,8 @@ SUITES = [
      test_dev.suite_worktrees),
     ("Рутина: dev land — main = origin/main, ветки --no-ff, строка на шаг, красный шаг — стоп",
      test_dev.suite_land),
+    ("Рутина: dev land --no-stands — причина обязательна, правка экрана — отказ, стенды — «пропущено»",
+     test_dev.suite_land_no_stands),
     ("Рутина: повтор упавших наборов честен, dev ci без перезапуска, dev heavy под замком",
      test_dev.suite_retry_ci_heavy),
     # Сервера нет, секунды: CI делит движок на части и гонит мутацию по правилу

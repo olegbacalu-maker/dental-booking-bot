@@ -18,7 +18,8 @@ r"""Рутина разработки одной командой. Звать ч
                           worktree sandbox\<имя>\wt с junction'ами окружений
     .\dev land <ветка>…   свести ветки в land/<имя> (sandbox\land-<имя>\wt) и прогнать
                           ворота по порядку под замком; таблица — там же, report.md;
-                          --resume [--from шаг], --again, --skip a,b, --name N
+                          --resume [--from шаг], --again, --skip a,b, --name N;
+                          --no-stands "причина" — без стендов экрана, если правка их не задевает
     .\dev ci [коммит]     прогоны CI коммита (по умолчанию origin/main) и итог, без перезапуска
     .\dev heavy <команда> любая команда под замком тяжёлых прогонов (пробник, свой стенд)
     .\dev memory          сколько памяти грузится в КАЖДУЮ сессию и не пора ли резать
@@ -1430,7 +1431,46 @@ def cmd_wt(argv: list) -> int:
 
 LAND_STEPS = ("comments", "mutate", "test", "vitest", "typecheck", "lint", "build", "cargo",
               "ruff", "motion-day", "motion-evening", "motion-styles", "bench")
+# Стенды экрана — больше половины времени посадки, а правку сервера мимо экрана они не
+# проверяют. `--no-stands "<причина>"` пропускает их строкой отчёта, а не зелёным «ок».
+LAND_STANDS = ("motion-day", "motion-evening", "motion-styles", "bench")
 LAND_EVENING = "22:30"
+
+
+def _land_stands(ranges: list[str], cwd: pathlib.Path | None, no_stands: str | None) -> bool:
+    """Идти ли посадке. С `--no-stands` — нет, если правка задевает то, что видят стенды
+    (или сравнить не с чем); без ключа — да, и подсказка, если не задевает."""
+    files, err = stand_files(ranges, cwd)
+    if no_stands is None:
+        if not files and not err:
+            print(f"Правка не трогает того, что видят стенды экрана ({', '.join(STAND_SEEN)}): "
+                  f"шаги {', '.join(LAND_STANDS)} можно пропустить — "
+                  f"`--no-stands \"<причина>\"`. Идёт полный набор.\n")
+        return True
+    if err:
+        print(f"--no-stands: не сравнить с main ({err}) — без стендов посадка не начнётся.")
+        return False
+    if files:
+        more = f" и ещё {len(files) - 5}" if len(files) > 5 else ""
+        print(f"--no-stands: правка трогает то, что видят стенды экрана: "
+              f"{', '.join(files[:5])}{more}. Посадка — только полным набором, без ключа.")
+        return False
+    return True
+
+
+def land_no_stands_reason(reason: str | None, argv: list) -> str | None:
+    """Почему причина `--no-stands` не годится (None — годится или ключа нет). Голый ключ
+    `_pop_opt` оставляет в аргументах, а ключ перед веткой взял бы её имя за причину."""
+    if "--no-stands" in argv:
+        return "--no-stands без причины: нужна причина словами — --no-stands \"<причина>\""
+    if reason is None:
+        return None
+    if not reason.strip() or reason.startswith("-"):
+        return f"--no-stands {reason!r}: нужна причина словами — --no-stands \"<причина>\""
+    if git_run("rev-parse", "--verify", "--quiet", reason).returncode == 0:
+        return (f"--no-stands {reason}: это ветка, а не причина — "
+                f"--no-stands \"<причина>\" и ветки отдельно")
+    return None
 
 
 def land_home(name: str) -> pathlib.Path:
@@ -1783,7 +1823,8 @@ LAND_PAUSED = 5        # код паузы `--stop-before`: не зелёное 
 
 def land(branches: list, name: str, *, again: bool = False, resume: bool = False,
          skip: set | None = None, start: str | None = None, evening: str = LAND_EVENING,
-         wait: bool = True, gates: list | None = None, stop_before: str | None = None) -> int:
+         wait: bool = True, gates: list | None = None, stop_before: str | None = None,
+         no_stands: str | None = None) -> int:
     skip = skip or set()
     t_start = time.strftime("%H:%M %d.%m")
     rows: list = []
@@ -1794,12 +1835,22 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
             print(f"{wt} нет — нечего продолжать.")
             return 2
         base = _git_in(wt, "merge-base", "HEAD", "main").stdout.strip()
+        if not _land_stands([f"{base}..HEAD"], wt, no_stands):
+            return 2
     else:
         why = land_precheck()
         if why:
             print(f"Посадка не начнётся: {why}.")
             return 2
+        if not _land_stands([f"main...{b}" for b in branches], None, no_stands):
+            return 2
         wt, base = _land_prepare(branches, name, again, rows)
+
+    def again_cmd(key: str) -> str:
+        # продолжение без того же ключа погнало бы стенды, которых посадка не просила
+        return (f".\\dev land --resume --name {name} --from {key}"
+                + (f' --no-stands "{no_stands}"' if no_stands else ""))
+
     rep = _LandReport(home, f"Посадка land/{name}",
                       f"Ветки: {', '.join(branches) or '(продолжение)'} · основание main "
                       f"{(base or '?')[:8]} · начато {t_start} · дерево {wt}")
@@ -1839,8 +1890,7 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
         for n, (key, fn) in enumerate(gates, 1):
             started = started or key == start
             if key == stop_before and started:
-                tail = (f"Пауза перед «{key}» (--stop-before). Продолжить: "
-                        f"`.\\dev land --resume --name {name} --from {key}`.")
+                tail = f"Пауза перед «{key}» (--stop-before). Продолжить: `{again_cmd(key)}`."
                 rep.write(tail)
                 print(f"\n{tail}\nОтчёт: {rep.path}")
                 return LAND_PAUSED
@@ -1849,6 +1899,9 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
             if not started or key in skip:
                 rep.add(key, "—", "пропущено (--from)" if not started else "пропущено (--skip)",
                         0, None)
+                continue
+            if no_stands is not None and key in LAND_STANDS:
+                rep.add(key, "—", f"пропущено: {no_stands}", 0, None)
                 continue
             log = logs / f"{n:02d}-{key}.log"
             print(f"> {key} …", flush=True)
@@ -1860,8 +1913,7 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
             rep.add(key, "—" if ok is None else "ок" if ok else "КРАСНОЕ", why,
                     time.monotonic() - t0, log if log.exists() else None)
             if ok is False:
-                rep.write(f"Стоп на «{key}». Журнал: {log}. После починки: "
-                          f"`.\\dev land --resume --name {name} --from {key}`.")
+                rep.write(f"Стоп на «{key}». Журнал: {log}. После починки: `{again_cmd(key)}`.")
                 print(f"\nКРАСНОЕ на «{key}». Журнал: {log}\nОтчёт: {rep.path}")
                 return 1
     except KeyboardInterrupt:
@@ -1878,8 +1930,10 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
     else:
         # Перевод main и пуш — отдельными строками и руками: их решает человек, а режим
         # прав сессии режет их — обходить его изнутри посадки нельзя.
+        green = ("Ворота зелёные" if no_stands is None else
+                 f"Ворота зелёные без стендов экрана (--no-stands: {no_stands})")
         tail = "\n".join([
-            "Ворота зелёные. Дальше — руками, по строке (main и пуш решает человек):", "",
+            f"{green}. Дальше — руками, по строке (main и пуш решает человек):", "",
             f"    cd {main_repo()}",
             f"    git merge --ff-only land/{name}",
             "    git push origin main",
@@ -1906,7 +1960,15 @@ def cmd_land(argv: list) -> int:
     и прогнать ворота. `--name N` (по умолчанию — хвост первой ветки), `--again` —
     пересвести существующую, `--resume [--from шаг]` — ворота на том, что уже сведено
     (`--name`, если посадок несколько), `--skip a,b`,
-    `--stop-before шаг` (пауза: код 5), `--evening ЧЧ:ММ`, `--no-wait`."""
+    `--stop-before шаг` (пауза: код 5), `--evening ЧЧ:ММ`, `--no-wait`,
+    `--no-stands "<причина>"` — без стендов экрана, если правка не трогает того, что они видят
+    (`STAND_SEEN`); иначе отказ."""
+    no_stands, argv = _pop_opt(argv, "--no-stands")
+    bad_reason = land_no_stands_reason(no_stands, argv)
+    if bad_reason:
+        print(bad_reason)
+        return 2
+    no_stands = no_stands.strip() if no_stands is not None else None
     nowait, argv = _pop_flag(argv, "--no-wait")
     again, argv = _pop_flag(argv, "--again")
     resume, argv = _pop_flag(argv, "--resume")
@@ -1942,7 +2004,8 @@ def cmd_land(argv: list) -> int:
         print(f"--stop-before: нет шага {stop_before}. Есть: {', '.join(LAND_STEPS)}")
         return 2
     return land(argv, name, again=again, resume=resume, skip=skip_set, start=start,
-                evening=evening or LAND_EVENING, wait=not nowait, stop_before=stop_before)
+                evening=evening or LAND_EVENING, wait=not nowait, stop_before=stop_before,
+                no_stands=no_stands)
 
 
 # ---------- ci ----------
@@ -2042,6 +2105,26 @@ CLIENT_TESTS = ("frontend/src/**/*.test.*", "frontend/src/test/**")
 # …и кроме стендов оболочки: shell/dev/ — подставной движок, запуск из
 # исходников, стенд сторожа; cargo их не собирает, в выпуск они не едут.
 SHELL_STANDS = ("shell/dev/**",)
+
+# Что видят стенды экрана: клиент, его статика, голова каркаса React (`layout.react_shell`) с соседями,
+# которые доезжают до экрана (тема, шрифты и голова страницы, баннеры, значки, тексты, подписи), и
+# оболочка — окно, в котором клиника видит экраны, ближе стендов к нему проверки нет. Лишний прогон
+# стендов дешевле пропущенного прыжка экрана. Посадка пропускает стенды (`--no-stands`) только у правки
+# мимо этих путей. Шаблоны — pathspec git.
+STAND_SEEN = ("frontend/", "shell/", "bot/app/static/", "bot/app/core/layout*", "bot/app/core/theme.py",
+              "bot/app/core/pages.py", "bot/app/core/banners.py", "bot/app/core/icons.py",
+              "bot/app/core/messages.py", "bot/app/core/labels.py")
+
+
+def stand_files(ranges: list[str], cwd: pathlib.Path | None = None) -> tuple[list[str], str]:
+    """Файлы диапазонов git, которые видят стенды экрана, и ошибка git ("" — её нет)."""
+    seen: list[str] = []
+    for rng in ranges:
+        r = git_run("diff", "--name-only", rng, "--", *STAND_SEEN, cwd=cwd)
+        if r.returncode != 0:
+            return seen, f"{rng}: {(r.stderr or r.stdout).strip()[:140]}"
+        seen += [f for f in r.stdout.splitlines() if f and f not in seen]
+    return seen, ""
 
 
 def shipped_areas() -> str:
