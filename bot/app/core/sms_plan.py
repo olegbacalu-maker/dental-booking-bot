@@ -71,7 +71,7 @@ VARIANT_PARTS = {STANDARD: 1, SCURT: 1, OFICIAL: 1, CALD: 1, DETALIAT: 2}
 LINK_KEY = "link"
 LINK_EVENT = DAY_BEFORE
 
-# Свободное место SMS-ом (Premium, выпуск В) — те же `link`: `offer` — SMS о месте желающим,
+# Свободное место SMS-ом (Premium) — те же `link`: `offer` — SMS о месте желающим,
 # `offer_auto` — нажатие «Vreau» переносит само (иначе просьба стойке), `offer_daily` —
 # потолок SMS о месте в день, `offer_chain` — до какой глубины цепочки место предлагается
 # SMS-ом (0 — только первое место; глубже — строкой стойке). `offer_ack` пишет только
@@ -272,6 +272,27 @@ RECALL_TEXTS = {
     },
 }
 
+# SMS о свободном месте (Premium): одно тело на язык, без выбора варианта у клиники; ссылка —
+# хвост своей строкой, как у подтверждения. Строки «Anulare» нет: отменять нечего. Румынский
+# держит одну часть на пределах `NAME_MAX` (test_sms.suite_plan), русский — две.
+OFFER_TEXTS = {
+    "ro": "{clinica}: loc liber mai devreme - {ziua}, {data}, ora {ora}. Va mutam programarea? Raspundeti:",
+    "ru": "{clinica}: место раньше — {ziua}, {data}, в {ora}. Перенести запись?",
+}
+OFFER_LINE = "\n"
+OFFER_PARTS = 1
+# SMS «programarea a fost mutata» тому, кого перенесли на место: всё, что есть в напоминании,
+# и телефон клиники в теле — нажавшему по ошибке без него нечего сделать. Без телефона
+# клиники — тело без последней фразы.
+MOVED_TEXTS = {
+    "ro": "{clinica}: am mutat programarea dvs. pe {ziua}, {data}, ora {ora}. Daca nu va convine, sunati: {telefon}",
+    "ru": "{clinica}: запись перенесена — {ziua}, {data}, в {ora}. Не подходит — звоните {telefon}",
+}
+MOVED_NO_PHONE = {
+    "ro": "{clinica}: am mutat programarea dvs. pe {ziua}, {data}, ora {ora}.",
+    "ru": "{clinica}: запись перенесена — {ziua}, {data}, в {ora}.",
+}
+
 TODAY = {"ro": "astazi", "ru": "сегодня"}
 TOMORROW = {"ro": "maine", "ru": "завтра"}
 # ⚠️ Свой формат дня, а не `eng.day_label`: тот даёт «Sâ» с диакритикой
@@ -404,6 +425,40 @@ def recall_text(lang: str, variant: str, *, clinic: str, phone: str) -> str:
     if lang == "ro":
         name, tel = fold(name), fold(tel)
     return render(tpl, {"clinica": name, "telefon": tel})
+
+
+def _values(lang: str, clinic: str, phone: str, starts: datetime, on_day: date) -> dict:
+    name, tel = clinic_label(clinic, lang), (phone or "").strip()
+    if lang == "ro":
+        name, tel = fold(name), fold(tel)
+    return {"clinica": name, "ziua": day_word(lang, starts.date(), on_day),
+            "data": starts.strftime("%d.%m"), "ora": starts.strftime("%H:%M"), "telefon": tel}
+
+
+def offer_text(lang: str, *, clinic: str, slot: datetime, on_day: date, link: str) -> str:
+    """SMS о свободном месте: начало МЕСТА (часы клиники) и ссылка ответа хвостом. Негодный
+    адрес — ошибка вызывающего, как у подтверждения."""
+    lang = lang if lang in LANGS else "ro"
+    if not link_ok(link):
+        raise ValueError("link")
+    return render(OFFER_TEXTS[lang], _values(lang, clinic, "", slot, on_day)) + OFFER_LINE + link
+
+
+def moved_text(lang: str, *, clinic: str, phone: str, starts: datetime, on_day: date) -> str:
+    """SMS «programarea a fost mutata»: новое начало записи, телефон клиники в теле."""
+    lang = lang if lang in LANGS else "ro"
+    tpl = MOVED_TEXTS[lang] if (phone or "").strip() else MOVED_NO_PHONE[lang]
+    return render(tpl, _values(lang, clinic, phone, starts, on_day))
+
+
+def offer_idem(offer_id: int, appt_id: int) -> str:
+    """Ключ повтора SMS о месте: одна SMS записи на место (`offer:<место>:<запись>`)."""
+    return f"offer:{int(offer_id)}:{int(appt_id)}"
+
+
+def moved_idem(invite_id: int) -> str:
+    """Ключ повтора SMS «mutata»: одна на приглашение, выигравшее место."""
+    return f"moved:{int(invite_id)}"
 
 
 def recall_idem(patient_id: int, service_id: str, cycle_appt_id: int) -> str:

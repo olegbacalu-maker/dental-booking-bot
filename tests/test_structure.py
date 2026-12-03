@@ -3008,7 +3008,8 @@ def suite(res: Result) -> None:
                   and isinstance(t.value, ast.Subscript) and isinstance(t.value.value, ast.Name)}
         if "PLACEHOLDERS" in names:
             allowed = _texts_of(n.value)
-        if names & {"TEXTS", "PHONE_LINE", "RECALL_TEXTS", "LINK_TEXTS", "LINK_LINE"}:
+        if names & {"TEXTS", "PHONE_LINE", "RECALL_TEXTS", "LINK_TEXTS", "LINK_LINE", "OFFER_TEXTS", "MOVED_TEXTS",
+                     "MOVED_NO_PHONE"}:
             for text in _texts_of(n.value):
                 for hole in re.findall(r"\{([a-z_]+)\}", text):
                     seen.add(hole)
@@ -3027,6 +3028,11 @@ def suite(res: Result) -> None:
     if plan_tree and not any(isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "LINK_TEXTS"
                                                                for t in n.targets) for n in _walk(plan_tree)):
         bad.append("core/sms_plan.py: словаря LINK_TEXTS не найдено — текст со ссылкой ушёл из-под правила")
+    # SMS о свободном месте и «mutata»: тот же белый список, свои словари
+    for dict_name in ("OFFER_TEXTS", "MOVED_TEXTS", "MOVED_NO_PHONE"):
+        if plan_tree and not any(isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == dict_name
+                                                                   for t in n.targets) for n in _walk(plan_tree)):
+            bad.append(f"core/sms_plan.py: словаря {dict_name} не найдено — текст ушёл из-под правила")
     res.ok("подстановки SMS — белый список", not bad,
            "в тексте SMS появились данные, которых в нём быть не может: " + "; ".join(bad))
     forbidden = {"medic", "doctor", "serviciu", "service", "nume", "name", "pacient",

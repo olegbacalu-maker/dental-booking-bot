@@ -1071,6 +1071,17 @@ MUTATIONS = [
     # ЯКОРЬ: словарь текста со ссылкой переименовали.
     ("подстановки SMS — белый список", "app/core/sms_plan.py",
      ("LINK_TEXTS = {", "LINK_TEXTS_ = {")),
+    # Текст о свободном месте с услугой — тот же белый список.
+    ("подстановки SMS — белый список", "app/core/sms_plan.py",
+     ('    "ru": "{clinica}: место раньше — {ziua}, {data}, в {ora}. Перенести запись?",',
+      '    "ru": "{clinica}: место раньше — {ziua}, {data}, в {ora}, {serviciu}. Перенести запись?",')),
+    # Текст «mutata» с врачом.
+    ("подстановки SMS — белый список", "app/core/sms_plan.py",
+     ('    "ru": "{clinica}: запись перенесена — {ziua}, {data}, в {ora}.",',
+      '    "ru": "{clinica}: запись перенесена — {ziua}, {data}, в {ora}, {medic}.",')),
+    # ЯКОРЬ: словарь текста о месте переименовали.
+    ("подстановки SMS — белый список", "app/core/sms_plan.py",
+     ("OFFER_TEXTS = {", "OFFER_TEXTS_ = {")),
     # Час отказа от ссылки — числом в цикле: сдвинь окно — запасной текст поедет мимо.
     ("последний час окна — Detaliat без ссылки, час константой", "app/core/sms_loop.py",
      ("if local_now < win[1] - plan.LINK_LAST_HOUR:", "if local_now < win[1] - timedelta(hours=1):")),

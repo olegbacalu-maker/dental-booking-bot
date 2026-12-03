@@ -111,6 +111,7 @@ def suite_plan(res: Result) -> None:
         res.ok(f"RU «{v}»: клиника, день, дата и час на месте",
                RU_NAME in t and "в среду" in t and "11.11" in t and "12:30" in t, t)
     _suite_detaliat_link(res)
+    _suite_offer_texts(res, starts, on_day)
     # данные о здоровье в текст не попадают: подстановки — только белый список
     holes = set()
     for lang in plan.LANGS:
@@ -234,6 +235,43 @@ def suite_plan(res: Result) -> None:
 RU_MON = datetime(2026, 11, 9, 12, 30, tzinfo=TZ)     # понедельник — самое длинное слово дня по-русски
 LINK_LONG = "https://v.dentpilot.md/K7Q2MX"           # LINK_MAX: настоящий адрес со схемой
 LINK_NOW = LINK_LONG                                  # как уходит: хост задаёт сервер, короче не бывает
+
+
+def _suite_offer_texts(res: Result, starts: datetime, on_day: date) -> None:
+    """SMS о свободном месте и «mutata»: части на пределах названия, ссылка хвостом, ключи повтора."""
+    # среда — самое длинное слово дня у RO, понедельник — у RU
+    cases = [(lang, name, want, st) for lang, name, want in (("ro", RO_NAME, 1), ("ru", RU_NAME, 2))
+             for st in (starts, starts + timedelta(days=5))]
+    for lang, name, want, st in cases:
+        t = plan.offer_text(lang, clinic=name, slot=st, on_day=on_day, link=LINK_LONG)
+        enc, units, segs = rule.parts(t)
+        res.ok(f"{lang} место {st:%d.%m}: {want} сегм. с названием на пределе и ссылкой",
+               segs == want and enc == (rule.GSM7 if lang == "ro" else rule.UCS2), f"{enc} {units} ед.: {t!r}")
+        res.ok(f"{lang} место {st:%d.%m}: ссылка — последней строкой, час и дата места на месте",
+               t.endswith(plan.OFFER_LINE + LINK_LONG) and f"{st:%d.%m}" in t and "12:30" in t, repr(t))
+        t = plan.moved_text(lang, clinic=name, phone=PHONE, starts=st, on_day=on_day)
+        enc, units, segs = rule.parts(t)
+        res.ok(f"{lang} mutata {st:%d.%m}: {want} сегм. с телефоном клиники в теле",
+               segs == want and PHONE in t and "12:30" in t, f"{enc} {units} ед.: {t!r}")
+        t = plan.moved_text(lang, clinic=name, phone=" ", starts=st, on_day=on_day)
+        res.ok(f"{lang} mutata {st:%d.%m} без телефона: тело без последней фразы",
+               t.endswith(f"{st:%H:%M}.") and "unati" not in t and "звоните" not in t, repr(t))
+    t = plan.offer_text("ro", clinic="Zâmbet — „Dent”", slot=starts, on_day=on_day, link=LINK_LONG)
+    res.ok("место: диакритика названия сворачивается — GSM-7", rule.parts(t)[0] == rule.GSM7, t)
+    res.ok("место: в тексте нет «Anulare» — отменять нечего", "Anulare" not in t and "Confirmare" not in t, t)
+    try:
+        plan.offer_text("ro", clinic="D", slot=starts, on_day=on_day, link="http://v.dentpilot.md/K7Q2MX")
+        res.ok("место: кривой адрес — ошибка вызывающего", False)
+    except ValueError:
+        res.ok("место: кривой адрес — ошибка вызывающего", True)
+    res.check("ключи повтора: одна SMS записи на место, одна «mutata» на приглашение",
+              (plan.offer_idem(7, 41), plan.offer_idem("7", "41"), plan.moved_idem(9)),
+              ("offer:7:41", "offer:7:41", "moved:9"))
+    holes = set()
+    for d in (plan.OFFER_TEXTS, plan.MOVED_TEXTS, plan.MOVED_NO_PHONE):
+        for tpl in d.values():
+            holes |= plan.placeholders(tpl)
+    res.ok("место и mutata: подстановки — белый список", holes <= set(plan.PLACEHOLDERS), sorted(holes))
 
 
 def _suite_detaliat_link(res: Result) -> None:
