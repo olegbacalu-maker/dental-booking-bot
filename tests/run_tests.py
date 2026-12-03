@@ -350,6 +350,7 @@ SUITES = [
     ("Права врача: учётка без привязки к врачу", test_doctor_rights.suite_unlinked),
     ("Vrea mai devreme: галочка, место, «Mută», «Mutări»", test_waitlist.suite_flow),
     ("Vrea mai devreme: гонки, не влезает, другая запись, Control", test_waitlist.suite_races),
+    ("Vrea mai devreme: порядок лечения и лаборатория", test_waitlist.suite_order_lab),
     ("Vrea mai devreme: время места, вечер, хранение 90 дней", test_waitlist.suite_time),
     ("Vrea mai devreme: выгрузка и стирание пациента", test_waitlist.suite_privacy),
     ("Vrea mai devreme: таблицы и колонки переживают повтор старта", test_waitlist.suite_migrate),

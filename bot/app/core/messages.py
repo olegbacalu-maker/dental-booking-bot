@@ -767,6 +767,8 @@ MSG_BANNER = {
     "wl_fit": ("err", "Vizita nu încape în loc"),
     "wl_dup": ("err", "Are altă programare atunci"),
     "wl_gone": ("err", "Programarea s-a schimbat"),
+    "wl_order": ("err", "Are altă vizită înainte de aceasta"),
+    "wl_lab": ("err", "Lucrarea de laborator nu a sosit"),
     "wl_ok": ("ok", "Locul este liber"),
     "ok_wl_move": ("ok", "Programarea a fost mutată pe locul eliberat"),
     "ok_wl_drop": ("ok", "Locul nu mai apare la recepție"),

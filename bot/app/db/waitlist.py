@@ -253,6 +253,27 @@ async def earlier_waiting(after: datetime, limit: int, doctor_id: str | None = N
     return await _fetch(sql + " ORDER BY a.earlier_at, a.id LIMIT ?", *args, int(limit))
 
 
+async def earlier_between(patient_id: int, appt_id: int, after: datetime, before: datetime) -> bool:
+    """Есть ли у пациента другой активный визит с началом в [`after`, `before`): место раньше
+    него поменяло бы порядок лечения (второй визит встал бы перед первым)."""
+    marks = ",".join("?" for _ in db.ACTIVE_STATUSES)
+    return await _fetchval(
+        f"""SELECT 1 FROM appointments
+             WHERE patient_id = ? AND id <> ? AND status IN ({marks}) AND source <> 'note'
+               AND starts_at >= ? AND starts_at < ? LIMIT 1""",
+        patient_id, appt_id, *db.ACTIVE_STATUSES, _iso(after), _iso(before)) is not None
+
+
+async def lab_waiting(appt_id: int) -> bool:
+    """К записи привязан заказ в лабораторию, работа ещё не получена: звать пациента раньше
+    рано — открытый статус перечислением, `received_on` пуст (отправка и переделка его чистят)."""
+    marks = ",".join("?" for _ in db.LAB_OPEN)
+    return await _fetchval(
+        f"""SELECT 1 FROM lab_orders
+             WHERE appointment_id = ? AND status IN ({marks}) AND received_on IS NULL LIMIT 1""",
+        appt_id, *db.LAB_OPEN) is not None
+
+
 async def earlier_appt(appt_id: int) -> dict | None:
     """Запись с галочкой и её снятием — для правила переноса и окна визита."""
     rows = await _fetch(

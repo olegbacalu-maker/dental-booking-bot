@@ -249,6 +249,63 @@ def suite_races(res: Result) -> None:
         res.check("проба записи из Control — отказ", _probe(c, fri["id"], ctl2).msg, "wl_gone")
 
 
+def _pid(c: Client, phone: str) -> int:
+    return _j(c.get(f"/api/patients?q={phone}"))["data"]["rows"][0]["id"]
+
+
+def suite_order_lab(res: Result) -> None:
+    """Порядок лечения и лаборатория: место не предлагается раньше другого визита того же пациента
+    (любого врача) и раньше, чем пришла работа из лаборатории к этой записи; одно правило — список,
+    проба и перенос."""
+    with Clock(T0), Server() as s:
+        c = Client(s.url).login()
+        # Doi Vizite: первый визит четверг 10:00 у d3, второй (с галочкой) — понедельник у d2
+        _book(c, _d(2), "10:00", "Doi Vizite", "069370001", doctor="d3")
+        second = _book(c, _d(6), "10:00", "Doi Vizite", "069370001", earlier=True)
+        lab = _book(c, _d(6), "12:00", "Cu Lucrare", "069370002", earlier=True)
+        plain = _book(c, _d(7), "09:00", "Fara Piedici", "069370003", earlier=True)
+        lid = _j(c.post_json("/api/settings/lab/item", {"name": "Lab Test"}))["data"]["id"]
+        r = c.post_json("/api/lab/order", {"pid": _pid(c, "069370002"), "lab_id": lid, "doctor_id": "d2",
+                                           "appointment_id": lab,
+                                           "items": [{"work": "Coroană", "teeth": [26]}]})
+        res.check("заказ в лабораторию к записи заведён", r.msg, "ok_lab_new")
+        order = _j(r)["data"]["id"]
+        x = _book(c, _d(1), "14:00", "Elibereaza Miercuri", "069370004", dur=60)
+        _status(c, x, "cancelled")
+        p = _wl(c)["places"][0]
+        res.check("среда 14:00: в строке только тот, у кого нет визита раньше и работа не ждёт",
+                  [q["name"] for q in p["people"]], ["Fara Piedici"])
+        res.check("проба второго визита при первом между — «are altă vizită înainte»",
+                  (_probe(c, p["id"], second).status, _probe(c, p["id"], second).msg), (409, "wl_order"))
+        res.check("проба записи с неполученной работой — «lucrarea de laborator nu a sosit»",
+                  _probe(c, p["id"], lab).msg, "wl_lab")
+        r = _move(c, p["id"], lab)
+        res.check("перенос отказывает тем же словом, запись прежняя",
+                  (r.msg, _start(c, _d(6), lab)), ("wl_lab", "12:00"))
+        c.post_json(f"/api/lab/order/{order}/step", {"to": "gata"})
+        res.check("работа готова в лаборатории, но не получена — по-прежнему нет",
+                  _probe(c, p["id"], lab).msg, "wl_lab")
+        c.post_json(f"/api/lab/order/{order}/step", {"to": "primit"})
+        res.check("работа получена — кандидат",
+                  [q["name"] for q in _wl(c)["places"][0]["people"]], ["Cu Lucrare", "Fara Piedici"])
+        # место ПОСЛЕ первого визита: порядок лечения не ломается — кандидат
+        y = _book(c, _d(3), "10:00", "Elibereaza Vineri", "069370005", dur=60)
+        _status(c, y, "cancelled")
+        fri = next(q for q in _wl(c)["places"] if q["when"] == "vineri 04.12, 10:00")
+        res.check("место после первого визита — второй визит кандидат",
+                  [q["name"] for q in fri["people"]][:1], ["Doi Vizite"])
+        first = appt_id(c, _d(2), "Doi Vizite")
+        _status(c, first, "cancelled")
+        res.check("первый визит отменён — проба на среду проходит",
+                  _probe(c, p["id"], second).msg, "wl_ok")
+        r = c.post_json("/api/lab/order", {"pid": _pid(c, "069370003"), "lab_id": lid, "doctor_id": "d2",
+                                           "appointment_id": plain, "items": [{"work": "Punte", "teeth": [36]}]})
+        res.check("новый заказ к записи — не кандидат", _probe(c, p["id"], plain).msg, "wl_lab")
+        res.check("заказ отменён — запись снова кандидат",
+                  (c.post_json(f"/api/lab/order/{_j(r)['data']['id']}/cancel", {"why": "Pacientul a renunțat"}).msg,
+                   _probe(c, p["id"], plain).msg), ("ok_lab_cancel", "wl_ok"))
+
+
 def suite_time(res: Result) -> None:
     """Случаи В13, В15 и «место в прошлом»: время места решает, есть ли строка."""
     with Clock(T0) as clock, Server() as s:
