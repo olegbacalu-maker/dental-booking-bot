@@ -96,11 +96,13 @@ interface Props {
   onPlaces?: (() => void) | undefined
   /** Якорь адреса: `#locuri-eliberate` раскрывает раздел мест. */
   placesHash?: string | undefined
+  /** Счётчик «Deschide locurile» плашки: каждый щелчок раскрывает раздел мест. */
+  placesAsk?: number | undefined
 }
 
 export function DashRail(
   { minical, agenda, canvas, desk, date, waitTick, busy, onCard, onCardMenu, onCall, fresh,
-    moved = NO_MARKS, onFlow, actions, onSlot, onStatus, onPlaces, placesHash = '' }: Props,
+    moved = NO_MARKS, onFlow, actions, onSlot, onStatus, onPlaces, placesHash = '', placesAsk = 0 }: Props,
 ) {
   // поток — только у СЕГОДНЯ: в чужом дне «опаздывает» и «ждёт» не значат ничего
   const flow = agenda.today ? flowOf(agenda.items, waitTick) : null
@@ -109,7 +111,7 @@ export function DashRail(
     <>
       <MiniCal cal={minical} />
       {/* под календарём, а не над ним: календарь регистратуре нужнее */}
-      <PlacesSection earlier={desk.earlier} busy={busy} onDone={() => onPlaces?.()} hash={placesHash} />
+      <PlacesSection earlier={desk.earlier} busy={busy} onDone={() => onPlaces?.()} hash={placesHash} ask={placesAsk} />
       <Agenda agenda={agenda} date={date} waitTick={waitTick} onCard={onCard}
         onCardMenu={onCardMenu} fresh={fresh} moved={moved} flow={flow} labels={labels}
         busy={busy} onFlow={onFlow} />

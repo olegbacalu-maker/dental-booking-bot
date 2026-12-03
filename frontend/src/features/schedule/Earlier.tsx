@@ -3,8 +3,9 @@ import { AppLink } from '../../components/AppLink'
 import { Icon } from '../../components/Icon'
 import { asApiError } from '../../services/api'
 import { roCount } from '../../utils/plural'
+import { clinicNow, clinicTz } from './dashFx'
 import { earlierApi, EARLIER_WORDS as W, type DeskEarlier, type EarlierGone, type EarlierMark,
-  type Place, type PlacePerson } from './waitlist'
+  type Place, type PlaceMoved, type PlacePerson } from './waitlist'
 import { Fold } from './Fold'
 
 /* «Vrea mai devreme»: галочка в окнах записи и визита, раздел «Locuri eliberate» главной.
@@ -17,7 +18,13 @@ import { Fold } from './Fold'
    заголовок одной высоты при любом числе. Раздел стоит, пока у кого-то стоит галочка:
    появляется он только от действия человека (первая галочка), а не каналом.
    «Mută» — два нажатия: проба сервером, потом «Confirmă: joi 14:00». Отказ — словом
-   сервера на месте строки «acum: …», высота строки та же. */
+   сервера на месте строки «acum: …», высота строки та же.
+
+   SMS о месте (Premium, у места есть `sms`): под местом строка SMS — когда уйдёт первая
+   («Trimite acum» снимает паузу), сколько ушло и сколько попросили, или почему SMS нет;
+   у человека — слово отдельной строкой во всю ширину строки. Место под строку и под слово
+   занято всегда, пустое — невидимым: ушедшая SMS высоту строки не меняет. Пока кто-то
+   просит место, заголовок говорит «N cereri» вместо числа мест. Слова причин — сервера. */
 
 const T = {
   title: 'Locuri eliberate',
@@ -43,7 +50,24 @@ const T = {
   movedFrom: 'de pe',
   gone: 'Locul nu mai este liber — rândul pleacă singur.',
   min: 'min',
+  cereri: { one: '{n} cerere', few: '{n} cereri', many: '{n} de cereri' },
+  smsAt: 'SMS pleacă',
+  smsAtHour: 'la',
+  send: 'Trimite acum',
+  sendHint: 'Trimite SMS-urile acum, fără să mai așteptați 10 minute',
+  sms: 'SMS:',
+  sent: { one: '{n} trimis', few: '{n} trimise', many: '{n} trimise' },
+  asked: { one: '{n} a cerut', few: '{n} au cerut', many: '{n} au cerut' },
+  wSent: 'SMS trimis',
+  wWant: 'Vrea locul',
+  wNo: 'A refuzat',
+  wNoHint: 'A apăsat „Nu”',
+  wCall: 'Sunați',
+  auto: 'automat',
 } as const
+
+/** Значок и слово человека по состоянию SMS о месте; `wait` — невидимое место под слово. */
+const WORD_ICON = { sent: 'chat', want: 'alarm', no: 'close', call: 'phone', wait: 'chat' } as const
 
 /** Галочка окна записи. Тронутое уходит в тело записи (`earlier: true`); без телефона
  *  звонить о месте некому — галочка выключена. */
@@ -109,13 +133,15 @@ function useGhosts(places: Place[], ms = 4000): Place[] {
 /** Раздел «Locuri eliberate» правой колонки главной. */
 export const PLACES_ANCHOR = 'locuri-eliberate'
 
-export function PlacesSection({ earlier, busy, onDone, hash = '' }: {
+export function PlacesSection({ earlier, busy, onDone, hash = '', ask = 0 }: {
   earlier: DeskEarlier | undefined
   busy: boolean
   /** После команды — спросить живой канал. */
   onDone: () => void
   /** Якорь адреса; `#locuri-eliberate` (повод колокольчика) раскрывает раздел. */
   hash?: string
+  /** Счётчик щелчков «Deschide locurile» плашки на главной: каждый раскрывает раздел. */
+  ask?: number
 }) {
   const [step, setStep] = useState<Step | null>(null)
   /* раскрыть по якорю — это выбор человека, запомненный как щелчок по заголовку; новый ключ
@@ -124,18 +150,32 @@ export function PlacesSection({ earlier, busy, onDone, hash = '' }: {
   const [opened, setOpened] = useState(0)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (!asked) return
+    if (!asked && !ask) return
     try { localStorage.setItem('dp_fold:places', '1') } catch { /* без памяти */ }
     setOpened((n) => n + 1)
-  }, [asked])
+  }, [asked, ask])
   useEffect(() => {
     if (opened) box.current?.scrollIntoView({ block: 'nearest' })
   }, [opened])
   const [refused, setRefused] = useState<Record<string, string>>({})
+  const [sendNo, setSendNo] = useState<Record<number, string>>({})
   const places = earlier?.places ?? []
   const ghosts = useGhosts(places)
   if (!earlier || (earlier.n_wait === 0 && !places.length && !earlier.moved.length && !ghosts.length)) return null
   const key = (p: number, a: number) => `${p}:${a}`
+  const asks = places.reduce((n, p) => n + p.people.filter((x) => x.sms?.state === 'want').length, 0)
+  const today = clinicNow(clinicTz(), new Date()).day
+
+  async function sendNow(p: Place): Promise<void> {
+    try {
+      await earlierApi.send(p.id)
+      setSendNo((r) => Object.fromEntries(Object.entries(r).filter(([k]) => Number(k) !== p.id)))
+    } catch (e) {
+      setSendNo((r) => ({ ...r, [p.id]: textOf(e) }))
+    } finally {
+      onDone()
+    }
+  }
 
   async function press(p: Place, x: PlacePerson): Promise<void> {
     const k = key(p.id, x.appt)
@@ -178,7 +218,9 @@ export function PlacesSection({ earlier, busy, onDone, hash = '' }: {
         <>
           <span className="dk-ico teal"><Icon name="alarm" /></span>
           <span className="dk-st">{T.title}<small>{T.hint}</small></span>
-          <span className={`dk-cnt ${earlier.n ? 'teal' : 'muted'}`}>{roCount(earlier.n, T.places)}</span>
+          {asks
+            ? <span className="dk-cnt amber"><Icon name="alarm" /> {roCount(asks, T.cereri)}</span>
+            : <span className={`dk-cnt ${earlier.n ? 'teal' : 'muted'}`}>{roCount(earlier.n, T.places)}</span>}
         </>
       }>
         <div className="dk-list dp-pl-list">
@@ -204,12 +246,18 @@ export function PlacesSection({ earlier, busy, onDone, hash = '' }: {
               {gone.has(p.id)
                 ? <small className="dp-pl-s">{T.gone}</small>
                 : <small className="dp-pl-s">{roCount(p.n, T.want)}</small>}
+              {!gone.has(p.id) && p.sms && (
+                <PlaceSmsLine p={p} today={today} no={sendNo[p.id]} busy={busy}
+                  onSend={earlier.send === false ? undefined : () => { void sendNow(p) }} />
+              )}
               {!gone.has(p.id) && p.people.map((x) => {
                 const k = key(p.id, x.appt)
                 const st = step && step.place === p.id && step.appt === x.appt ? step.stage : null
                 const no = refused[k]
+                const want = x.sms?.state === 'want'
                 return (
-                  <div key={x.appt} className={`dk-row dp-pl-p${st === 'confirm' ? ' ask' : ''}`} data-appt={x.appt}>
+                  <div key={x.appt} className={`dk-row dp-pl-p${st === 'confirm' ? ' ask' : ''}${want ? ' want' : ''}`}
+                    data-appt={x.appt}>
                     <span className="dk-t dp-pl-q">{x.q}.</span>
                     <div className="dk-b">
                       <AppLink href={`/admin/patient/${x.pid}`}><b>{x.name}</b></AppLink>
@@ -225,7 +273,7 @@ export function PlacesSection({ earlier, busy, onDone, hash = '' }: {
                           : <small>{T.now}: {x.now}</small>}
                     </div>
                     <span className="dk-act">
-                      <button type="button" className={`dp-pl-move${st === 'confirm' || st === 'move' ? ' strong' : ''}`}
+                      <button type="button" className={`dp-pl-move${st === 'confirm' || st === 'move' || want ? ' strong' : ''}`}
                         disabled={busy || !!no || st === 'probe' || st === 'move' || (!!step && !st)}
                         aria-label={`${T.move}: ${x.name}`}
                         onClick={() => { void press(p, x) }}>
@@ -234,6 +282,7 @@ export function PlacesSection({ earlier, busy, onDone, hash = '' }: {
                           : <><Icon name="cal" /> {T.move}</>}
                       </button>
                     </span>
+                    {x.sms && <PersonWord x={x} />}
                   </div>
                 )
               })}
@@ -247,8 +296,12 @@ export function PlacesSection({ earlier, busy, onDone, hash = '' }: {
             {earlier.moved.map((m) => (
               <div key={m.id} className="dk-row dp-pl-m">
                 <div className="dk-b">
-                  <AppLink href={`/admin/all?date=${m.date}`}><b>{m.name}</b></AppLink>
-                  <small>{m.to} · {T.movedFrom} {m.from} · {m.by}</small>
+                  <span className="dp-pl-mn">
+                    <AppLink href={`/admin/all?date=${m.date}`}><b>{m.name}</b></AppLink>
+                    {m.by === T.auto && <span className="dp-pl-w auto"><Icon name="check" />{T.auto}</span>}
+                  </span>
+                  <small>{m.to} · {T.movedFrom} {m.from}{m.by === T.auto ? '' : ` · ${m.by}`}</small>
+                  {m.sms_text ? <small className={`dp-pl-ms ${movedTone(m)}`}>{m.sms_text}</small> : null}
                 </div>
               </div>
             ))}
@@ -261,6 +314,79 @@ export function PlacesSection({ earlier, busy, onDone, hash = '' }: {
       </Fold>
     </div>
   )
+}
+
+/** Строка SMS места: пауза или часы клиники — когда уйдёт первая SMS; волна ушла — сколько ушло
+ *  и сколько попросили; иначе — почему SMS нет, словом сервера. Пустая — невидимая той же высоты. */
+function PlaceSmsLine({ p, today, no, busy, onSend }: {
+  p: Place; today: string; no: string | undefined; busy: boolean
+  /** Нет — у вошедшего нет права мест: строка часа без кнопки. */
+  onSend: (() => void) | undefined
+}) {
+  const s = p.sms
+  if (!s) return null
+  if (no) return <div className="dp-pl-sms bad" role="alert"><Icon name="excl" /><span>{no}</span></div>
+  if (s.wave === 0 && s.send_hm) {
+    const day = s.send_day === today ? '' : sendDay(s.send_at, s.send_day, today)
+    return (
+      <div className="dp-pl-sms" title={s.hold === 'quiet' ? s.hold_text : undefined}>
+        <Icon name="clock" />
+        <span>{T.smsAt} {day ? `${day} ` : ''}{T.smsAtHour} <b>{s.send_hm}</b></span>
+        {s.hold === '' && onSend && (
+          <button type="button" className="dp-pl-send" title={T.sendHint} disabled={busy} onClick={onSend}>
+            <Icon name="chat" /> {T.send}</button>
+        )}
+      </div>
+    )
+  }
+  if (s.wave > 0) {
+    return (
+      <div className="dp-pl-sms">
+        <Icon name="chat" />
+        <span>{T.sms} <b>{roCount(s.sent, T.sent)}</b>{s.asked ? <> · <b>{roCount(s.asked, T.asked)}</b></> : null}</span>
+      </div>
+    )
+  }
+  if (s.hold_text) {
+    return (
+      <div className={`dp-pl-sms${s.hold === 'stop' ? ' stop' : ''}`}>
+        <Icon name={s.hold === 'stop' ? 'excl' : 'info'} /><span>{s.hold_text}</span>
+      </div>
+    )
+  }
+  return <div className="dp-pl-sms" aria-hidden="true" />
+}
+
+/** День первой SMS словом: «joi» на этой неделе, «joi 11.12» дальше. */
+function sendDay(when: string, day: string, today: string): string {
+  const [wd = '', dm = ''] = when.split(' ')
+  const days = (Date.parse(day) - Date.parse(today)) / 86_400_000
+  return days > 0 && days < 7 ? wd : `${wd} ${dm.replace(/,$/, '')}`
+}
+
+/** Слово человека отдельной строкой: SMS ушла, просит место, отказался, звонить; `wait` —
+ *  невидимое место под слово. Подробности — подсказкой. */
+function PersonWord({ x }: { x: PlacePerson }) {
+  const s = x.sms
+  if (!s) return null
+  const [text, hint] = s.state === 'sent'
+    ? [`${T.wSent} · ${s.at}`, `${T.wSent} ${s.day ?? ''}${s.dlr ? ` · ${s.dlr}` : ''}`.trim()]
+    : s.state === 'want' ? [`${T.wWant} · ${s.at}`, '']
+      : s.state === 'no' ? [T.wNo, `${T.wNoHint} · ${s.at}`]
+        : s.state === 'call' ? [T.wCall, s.why_text]
+          : ['', '']
+  return (
+    <small className="dp-pl-wl" aria-hidden={s.state === 'wait' ? true : undefined}>
+      <span className={`dp-pl-w ${s.state}`} title={hint || undefined}>
+        <Icon name={WORD_ICON[s.state]} />{text}
+      </span>
+    </small>
+  )
+}
+
+/** Тон судьбы SMS «mutată»: недоставленная и неушедшая — звонить. */
+function movedTone(m: PlaceMoved): string {
+  return m.sms === 'undelivered' || m.sms === 'none' ? 'bad' : m.sms === 'delivered' ? 'ok' : ''
 }
 
 /** «joi 14:00» — день недели места и час, для кнопки подтверждения. */

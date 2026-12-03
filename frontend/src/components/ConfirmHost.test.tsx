@@ -84,4 +84,43 @@ describe('ConfirmHost', () => {
     await q
     expect(run).toHaveBeenCalledTimes(2)
   })
+
+  it('окно условий: пункты, строка чисел, галочка согласия; без галочки согласиться нельзя', async () => {
+    render(<ConfirmHost />)
+    const p = ask({ title: 'Mutare automată', text: 'Citiți situațiile.', items: ['Unu.', 'Doi.'],
+      note: 'În ultimele 30 de zile: 6 pacienți.', agree: 'Am citit și accept', foot: 'Textul: ediția 1.',
+      ok: 'Pornește', wide: true })
+    await waitFor(() => expect(dialog().open).toBe(true))
+    expect(dialog().classList.contains('wide')).toBe(true)
+    expect([...dialog().querySelectorAll('ol.dp-ask-items li')].map((x) => x.textContent)).toEqual(['Unu.', 'Doi.'])
+    expect(dialog().querySelector('.dp-ask-note svg')).toBeTruthy()
+    expect(screen.getByText('Textul: ediția 1.')).toBeTruthy()
+    const go = screen.getByRole('button', { name: 'Pornește' }) as HTMLButtonElement
+    const agree = screen.getByLabelText('Am citit și accept') as HTMLInputElement
+    // фокус — на галочке: Enter не соглашается за человека
+    expect(document.activeElement).toBe(agree)
+    expect(go.disabled).toBe(true)
+    fireEvent.click(go)
+    fireEvent.click(agree)
+    expect(go.disabled).toBe(false)
+    fireEvent.click(go)
+    expect(await p).toBe(true)
+    // следующий вопрос — снова без галочки
+    const q = ask({ text: 'Iar?', agree: 'Am citit și accept', ok: 'Pornește' })
+    await waitFor(() => expect(dialog().open).toBe(true))
+    expect((screen.getByRole('button', { name: 'Pornește' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByLabelText('Am citit și accept') as HTMLInputElement).checked).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Renunță' }))
+    expect(await q).toBe(false)
+  })
+
+  it('без строки чисел и пунктов — окно без них', async () => {
+    render(<ConfirmHost />)
+    const p = ask({ text: 'Citiți.', agree: 'Am citit și accept', note: '' })
+    await waitFor(() => expect(dialog().open).toBe(true))
+    expect(dialog().querySelector('.dp-ask-note')).toBeNull()
+    expect(dialog().querySelector('.dp-ask-items')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Renunță' }))
+    expect(await p).toBe(false)
+  })
 })

@@ -465,7 +465,23 @@ export interface SmsSettingsForm {
   recall: { on: boolean; variant: string; auto: boolean }
   /** Ответ пациента ссылкой (Premium, волна 2а): `confirm` — галочка ссылки в «Cu o zi înainte»,
    *  `notify` — плашка «пациент ответил» на главной. Нет ключа у старого сервера — блока нет. */
-  link?: { confirm: boolean; notify: boolean }
+  link?: SmsLinkForm
+}
+
+/** Ключ `link` настроек SMS: ответ ссылкой и места SMS-ом (Premium). Ключей мест может не быть
+ *  у прежнего сервера — блок мест читает их с умолчаниями. `offer_ack` пишет только сервер. */
+export interface SmsLinkForm {
+  confirm: boolean
+  notify: boolean
+  /** SMS о свободном месте желающим «Vrea mai devreme». */
+  offer?: boolean
+  /** Нажатие «Vreau acest loc» переносит само (только после «Am citit și accept»). */
+  offer_auto?: boolean
+  /** Потолок SMS о местах в день. */
+  offer_daily?: number
+  /** До какой глубины цепочки место предлагается SMS-ом (0 — нет). */
+  offer_chain?: number
+  offer_ack?: { ed: number; by: string; at: string } | null
 }
 
 /** Вариант текста: `parts` — сколько SMS он обещает (румынский, худший случай); `null` — личный текст. */
@@ -559,6 +575,9 @@ export interface SmsData {
     recall_variants: { key: string; label: string }[]
     /** Потолок автоматических рекламаций в день — константа сервера, экран её печатает. */
     recall_auto_daily: number
+    /** Пределы потолка SMS о местах в день [от, до] и самая глубокая цепочка. */
+    offer_daily?: [number, number]
+    offer_chain?: number
   }
   /** Предпросмотр: событие → вариант → язык → текст с данными клиники. */
   previews: Record<string, Record<string, Record<string, SmsPreview>>>
@@ -577,6 +596,15 @@ export interface SmsData {
   support: { phone: string; email: string }
   /** Ответ пациента ссылкой; нет поля — сервер до волны 2а: блока нет. */
   link?: SmsLink
+  /** Места SMS-ом: кто вправе включать SMS о местах (`PERM_PLACES`) и автоперенос (директор). */
+  can_places?: boolean
+  can_auto?: boolean
+  /** Редакция текста окна «Am citit și accept» — уходит назад `offer_accept`. */
+  offer_edition?: number
+  /** Стоп-краны DentPilot: SMS о местах и автоперенос остановлены поставщиком. */
+  offer_stop?: { sms: boolean; auto: boolean }
+  /** Строка чисел окна «Am citit și accept» за 30 дней; пусто — нажатий не было. */
+  offer_stats?: string
 }
 
 export interface SmsOrder extends SmsNote {
@@ -588,8 +616,9 @@ export interface SmsOrder extends SmsNote {
 export const settings = {
   sms: (signal?: AbortSignal): Promise<ApiResult<SmsData>> =>
     api.get<SmsData>('/settings/sms', signal ? { signal } : {}),
-  smsSave: (form: SmsSettingsForm): Promise<ApiResult<SmsData>> =>
-    api.post<SmsData>('/settings/sms', form),
+  /** `accept` — редакция окна «Am citit și accept», когда директор включает автоперенос. */
+  smsSave: (form: SmsSettingsForm, accept?: number): Promise<ApiResult<SmsData>> =>
+    api.post<SmsData>('/settings/sms', accept === undefined ? form : { ...form, offer_accept: accept }),
   smsRefresh: (): Promise<ApiResult<SmsData>> =>
     api.post<SmsData>('/settings/sms/refresh', {}),
   smsOrder: (pack: number): Promise<ApiResult<SmsOrder>> =>

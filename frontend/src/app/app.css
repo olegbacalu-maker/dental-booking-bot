@@ -1829,6 +1829,21 @@ dialog.dp-ask { width: 400px; }
 /* цвет смысла, не темы: на --red текст всегда белый, как у бейджа .urg в panel.css */
 .dp-ask-danger, .dp-ask-danger:hover { background: var(--red); color: #fff; box-shadow: none; }
 .dp-ask-danger:focus-visible { box-shadow: 0 0 0 3px var(--red-soft); }
+/* Окно условий (`ask` с `items`/`agree`): шире, пункты нумерованы, строка чисел клиники на
+   заливке, галочка согласия — кнопка согласия выключена, пока галочки нет. */
+dialog.dp-ask.wide { width: min(640px, calc(100vw - 40px)); max-width: none; }
+.dp-ask.wide .dp-ask-txt { display: flex; flex-direction: column; gap: 10px; }
+.dp-ask.wide .dp-ask-txt b { margin-bottom: 0; }
+.dp-ask-items { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 7px;
+  font-size: var(--fs-m); line-height: 1.45; color: var(--text); }
+.dp-ask-items li::marker { font-weight: 700; color: var(--teal-d); }
+.dp-ask-txt .dp-ask-note { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px;
+  border-radius: var(--r-ctl); background: var(--fill); color: var(--text2); font-size: var(--fs-s); }
+.dp-ask-note svg { flex: none; width: 15px; height: 15px; margin-top: 1px; color: var(--teal-d); }
+.dp-ask-agree { display: flex; align-items: center; gap: 8px; padding-top: 4px; cursor: pointer; }
+.dp-ask-txt .dp-ask-agree b { display: inline; margin: 0; }
+.dp-ask-foot { font-size: var(--fs-xs); color: var(--text3); margin-top: -6px; padding-left: 26px; }
+.dp-ask.wide .dp-ask-btns button { white-space: nowrap; }
 
 /* «Despre DentPilot» (Т7, только в окне Tauri): подписи слева, факты справа;
    путь папки данных переносится где угодно — он длиннее окна. */
@@ -5026,6 +5041,39 @@ dialog.st-cons .st-tc .rg-chip { white-space: nowrap; }
 .dp-pl-moved > b { font-weight: 600; color: var(--text2); }
 .dp-pl-m { padding: 4px 0; }
 .dp-pl-foot { display: flex; justify-content: space-between; gap: 8px; padding: 4px 6px 2px; font-size: var(--fs-s); color: var(--text3); }
+/* SMS о месте (Premium): строка места и слово человека. Высота строки и слова постоянна — пустые
+   стоят невидимыми, ушедшая SMS ничего не сдвигает; янтарь — только у просьбы и стоп-крана. */
+.dk-cnt svg { width: 12px; height: 12px; vertical-align: -2px; }
+.dp-pl-sms { display: flex; align-items: center; gap: 6px; min-height: 26px; margin: 2px 0 2px; font-size: var(--fs-xs); color: var(--text2); }
+.dp-pl-sms > svg { width: 14px; height: 14px; flex: none; color: var(--teal-d); }
+.dp-pl-sms > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dp-pl-sms b { font-weight: 600; color: var(--text); }
+.dp-pl-sms.stop, .dp-pl-sms.stop > svg { color: var(--amber-t); }
+.dp-pl-sms.bad, .dp-pl-sms.bad > svg { color: var(--red-t); font-weight: 600; }
+.dp-pl-send {
+  margin-left: auto; flex: none; height: 24px; padding: 0 9px; border-radius: var(--r-s); border: 1px solid var(--line);
+  background: var(--panel); color: var(--teal-d); font: inherit; font-size: var(--fs-xs); font-weight: 600;
+  display: inline-flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap;
+}
+.dp-pl-send svg { width: 13px; height: 13px; }
+.dp-pl-send:disabled { opacity: .5; cursor: default; transition: opacity var(--dur-fast) ease var(--dur); }
+.dp-pl-p { flex-wrap: wrap; row-gap: 3px; }
+.dp-pl-wl { flex: 0 0 100%; display: block; height: 18px; line-height: 18px; padding-left: 27px; min-width: 0; }
+.dp-pl-wl[aria-hidden="true"] { visibility: hidden; }
+.dp-pl-w {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 18px; padding: 0 7px;
+  border-radius: 999px; font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; overflow: hidden;
+}
+.dp-pl-w svg { width: 12px; height: 12px; flex: none; }
+.dp-pl-w.sent { background: var(--fill); color: var(--text2); }
+.dp-pl-w.want { background: var(--amber-soft); color: var(--amber-t); }
+.dp-pl-w.no { background: transparent; color: var(--text3); box-shadow: inset 0 0 0 1px var(--line); }
+.dp-pl-w.call { background: var(--blue-soft); color: var(--blue); }
+.dp-pl-w.auto { background: var(--teal-soft); color: var(--teal-d); }
+.dp-pl-mn { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.dp-pl-mn > a { min-width: 0; overflow: hidden; }
+.dp-pl-ms.ok { color: var(--green-t) !important; }
+.dp-pl-ms.bad { color: var(--red-t) !important; font-weight: 600; }
 
 /* Экран «Locuri eliberate»: сводка плашками, вкладки, отбор, таблица */
 .dp-places-scr .dp-pls-sum { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
@@ -5052,6 +5100,19 @@ dialog.st-cons .st-tc .rg-chip { white-space: nowrap; }
 .dp-places-scr td .dk-lnk { color: var(--teal-d); white-space: nowrap; }
 .dp-places-scr td .dk-lnk svg { width: 13px; height: 13px; vertical-align: -2px; }
 .dp-places-scr .dp-pls-what { color: var(--text2); }
+.dp-places-scr .dp-pls-chip.sms { background: var(--teal-soft); }
+.dp-places-scr .dp-pls-chip.sms svg { width: 13px; height: 13px; vertical-align: -2px; color: var(--teal-d); }
+.dp-places-scr td.dp-pls-sms { min-width: 130px; max-width: 230px; }
+.dp-places-scr td.dp-pls-sms b { white-space: nowrap; }
+.dp-places-scr td small.dp-pls-ms { display: flex; align-items: center; gap: 4px; }
+.dp-places-scr td small.dp-pls-ms svg { width: 12px; height: 12px; flex: none; }
+.dp-places-scr td small.dp-pls-ms.ok { color: var(--green-t); }
+.dp-places-scr td small.dp-pls-ms.bad { color: var(--red-t); font-weight: 600; }
+.dp-places-scr .dp-pls-auto {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: var(--r-tab);
+  background: var(--teal-soft); color: var(--teal-d); font-size: var(--fs-xs); font-weight: 600;
+}
+.dp-places-scr .dp-pls-auto svg { width: 12px; height: 12px; }
 .dp-places-scr .dp-pls-st { display: inline-block; font-size: var(--fs-xs); font-weight: 600; padding: 1px 8px; border-radius: var(--r-tab); background: var(--line2); color: var(--text2); }
 .dp-places-scr .dp-pls-st.st-filled, .dp-places-scr .dp-pls-st.st-open { background: var(--teal-soft); color: var(--teal-d); }
 .dp-places-scr .dp-pls-st.st-taken { background: var(--blue-soft); color: var(--blue); }
@@ -5064,3 +5125,57 @@ dialog.st-cons .st-tc .rg-chip { white-space: nowrap; }
 /* Раскрытый раздел мест — одной высоты при любом числе мест и людей (прокрутка внутри):
    место, пришедшее каналом со второго ПК, не сдвигает повестку под разделом. */
 .dp-places .dp-pl-list { height: 250px; max-height: none; }
+
+/* ---- Setări › SMS по блокам: шапка и карточки — те же `rg-head` / `rg-card`, что у «Registre sanitare»;
+   колонки — как у фиши: главная (что отправляется) и боковая 340 px (пакет). На узкой странице боковая встаёт
+   сверху сеткой — остаток и нота к оплате видны без прокрутки. ---- */
+.dp-sms-b { container: dpsms / inline-size; }
+.dp-sms-b .dp-sms-head .rg-ttl b { display: inline-flex; align-items: center; gap: 8px; }
+.dp-sms-b .dp-sms-head .rg-ttl b svg { width: 18px; height: 18px; color: var(--teal-d); }
+.dp-sms-b > .banner { margin: 0; }
+.dp-sms-b .rg-card-h b { font-size: var(--fs-l); }
+.dp-sms-b .dp-sms-card > .hint, .dp-sms-b .dp-sms-card > .dp-sms-events > .hint:first-child { margin-top: 0; }
+.dp-sms-b .dp-sms-card .dp-actions { margin: 0; }
+.dp-sms-b .dp-sms-state { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 0; }
+.dp-sms-b .dp-sms-state > div { min-width: 0; }
+.dp-sms-b .dp-sms-state > div { padding: 8px 12px; }
+.dp-sms-b .dp-sms-state b { line-height: 28px; overflow-wrap: anywhere; }
+.dp-sms-b .dp-sms-state .dp-sms-txt b { font-size: var(--fs-l); }
+.dp-sms-b .dp-sms-card form.add { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.dp-sms-b .dp-sms-state + .hint { margin-top: 0; }
+.dp-sms-b .dp-sms-incl { margin: 0; }
+.dp-sms-b .dp-sms-subsec { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line2); }
+.dp-sms-b .dp-sms-subh { font-size: var(--fs-body); font-weight: 600; color: var(--text); }
+.dp-sms-b .dp-sms-subsec > .hint { margin-top: 0; }
+.dp-sms-b .dp-sms-note { display: flex; flex-direction: column; gap: 6px; }
+.dp-sms-b .dp-sms-note .hint { margin-top: 0; }
+.dp-sms-b .dp-sms-note .banner { margin: 0; }
+.dp-sms-cols { display: flex; gap: 14px; align-items: flex-start; }
+.dp-sms-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.dp-sms-side { flex: 0 0 340px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+@container dpsms (max-width: 1000px) {
+  .dp-sms-cols { flex-direction: column; align-items: stretch; }
+  .dp-sms-side { order: -1; flex: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); align-items: start; }
+}
+/* блок «Locuri eliberate» */
+.dp-react-root .dp-sms-pl .dp-sms-link { margin: 0; }
+.dp-react-root .dp-sms-pl .dp-sms-preview { margin-top: 2px; }
+.dp-react-root .dp-sms-pl .dp-sms-sub .hint { margin-left: 24px; }
+.dp-react-root .dp-sms-stop { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0 8px; padding: 8px 10px; border-radius: var(--r-ctl);
+  background: var(--amber-soft); color: var(--amber-t); font-size: var(--fs-s); line-height: 1.4; }
+.dp-react-root .dp-sms-stop svg { flex: none; margin-top: 1px; }
+.dp-react-root .dp-sms-dironly { display: flex; align-items: center; gap: 6px; color: var(--text3); font-size: var(--fs-s); margin: 2px 0 0 24px; }
+.dp-react-root .dp-sms-dironly svg { width: 14px; height: 14px; }
+.dp-react-root details.dp-sms-adv { margin: 10px 0 0; border-top: 1px solid var(--line2); padding-top: 8px; }
+.dp-react-root details.dp-sms-adv > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; font-size: var(--fs-s); color: var(--text2); }
+.dp-react-root details.dp-sms-adv > summary::-webkit-details-marker { display: none; }
+.dp-react-root details.dp-sms-adv > summary svg { width: 14px; height: 14px; transition: transform var(--dur-fast); }
+.dp-react-root details.dp-sms-adv[open] > summary svg { transform: rotate(90deg); }
+.dp-react-root details.dp-sms-adv > summary b { font-weight: 600; color: var(--text); }
+.dp-react-root .dp-sms-advb { display: grid; grid-template-columns: max-content auto; gap: 10px 14px; align-items: center; padding: 10px 0 2px 20px; font-size: var(--fs-s); }
+.dp-react-root .dp-sms-seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-ctl); overflow: hidden; }
+.dp-react-root .dp-sms-seg button { border: 0; border-right: 1px solid var(--line); background: var(--panel); color: var(--text2); font: inherit; font-size: var(--fs-s); padding: 5px 11px; }
+.dp-react-root .dp-sms-seg button:last-child { border-right: 0; }
+.dp-react-root .dp-sms-seg button.on { background: var(--teal-soft); color: var(--teal-d); font-weight: 600; }
+.dp-react-root input.dp-sms-num { width: 64px; }
+.dp-react-root .dp-sms-go { margin-top: 4px; }

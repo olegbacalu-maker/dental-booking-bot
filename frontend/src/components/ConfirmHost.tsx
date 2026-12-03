@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { settle, useAsk } from './confirm'
 import { hideDialog, showDialog } from './dialog'
 import { Icon } from './Icon'
@@ -21,30 +21,46 @@ export function ConfirmHost() {
   const ref = useRef<HTMLDialogElement>(null)
   const okRef = useRef<HTMLButtonElement>(null)
   const noRef = useRef<HTMLButtonElement>(null)
+  const agreeRef = useRef<HTMLInputElement>(null)
+  /* галочка согласия — своя у каждого вопроса: новый вопрос начинается без неё */
+  const [agreed, setAgreed] = useState<{ id: number; on: boolean }>({ id: 0, on: false })
+  const ok = !shown?.agree || (agreed.id === shown.id && agreed.on)
 
   useEffect(() => {
     const d = ref.current
     if (!d) return
     if (req) {
       showDialog(d)
-      ;(req.danger ? noRef : okRef).current?.focus()
+      ;(req.agree ? agreeRef : req.danger ? noRef : okRef).current?.focus()
     } else {
       hideDialog(d)
     }
   }, [req])
 
   return (
-    <dialog ref={ref} className="dp-ask" aria-labelledby="dp-ask-text"
+    <dialog ref={ref} className={`dp-ask${shown?.wide ? ' wide' : ''}`} aria-labelledby="dp-ask-text"
       onClose={() => settle(false)}>
       {shown && (
         <>
           <div className="dp-ask-body">
             <span className={`dp-ask-ico${shown.danger ? ' danger' : ''}`}>
-              <Icon name={shown.danger ? 'trash' : 'help'} />
+              <Icon name={shown.danger ? 'trash' : shown.agree ? 'info' : 'help'} />
             </span>
             <div className="dp-ask-txt">
               {shown.title && <b>{shown.title}</b>}
               <p id="dp-ask-text">{shown.text}</p>
+              {shown.items && shown.items.length > 0 && (
+                <ol className="dp-ask-items">{shown.items.map((x) => <li key={x}>{x}</li>)}</ol>
+              )}
+              {shown.note && <p className="dp-ask-note"><Icon name="stat" /><span>{shown.note}</span></p>}
+              {shown.agree && (
+                <label className="dp-ask-agree">
+                  <input ref={agreeRef} type="checkbox" checked={agreed.id === shown.id && agreed.on}
+                    onChange={(e) => setAgreed({ id: shown.id, on: e.target.checked })} />
+                  {' '}<b>{shown.agree}</b>
+                </label>
+              )}
+              {shown.foot && <small className="dp-ask-foot">{shown.foot}</small>}
             </div>
           </div>
           <div className="dp-ask-btns">
@@ -52,7 +68,7 @@ export function ConfirmHost() {
               {shown.cancel ?? T.cancel}
             </button>
             <button ref={okRef} type="button" className={`savebtn${shown.danger ? ' dp-ask-danger' : ''}`}
-              onClick={() => settle(true)}>
+              disabled={!ok} onClick={() => { if (ok) settle(true) }}>
               {shown.ok ?? (shown.danger ? T.okDanger : T.ok)}
             </button>
           </div>

@@ -1,15 +1,22 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { allowMotion } from '../../test/motion'
-import { ANSWER_MAX, ANSWER_MS, answerDay, answerKey, answerKeys, newAnswers, stackAnswers, type AnswerPlate } from './answers'
+import {
+  ANSWER_MAX, ANSWER_MS, answerDay, answerKey, answerKeys, newAnswers, newPlaces, placeKeys, shortWhen, stackAnswers,
+  stackPlaces, type AnswerPlate, type Plate,
+} from './answers'
 import { AnswerToasts } from './AnswerToasts'
 import type { DeskAnswer, DeskConfirm } from './desk'
+import type { DeskEarlier, PlacePerson } from './waitlist'
 
 /* Плашка «пациент ответил» (Premium, вид A): что новое, что старое, ночь, выключено, стопка,
    таймер. Новое — только разницей двух конвертов (`desk.answers`), как `fresh` и `moved`. */
 
 const A = (id: number, call: 'ok' | 'cant', at = '2026-11-27T08:04:00Z', name = `Pacient ${id}`): DeskAnswer =>
   ({ id, pid: 100 + id, name, call, when: 'luni 30.11, 14:30', answer_at: at })
+
+/** Ответ стопки — у плашки ответа. */
+const aOf = (p: Plate | undefined): DeskAnswer => (p as AnswerPlate).a
 
 afterEach(() => {
   cleanup()
@@ -40,13 +47,13 @@ describe('answers: что всплывает', () => {
   })
 
   it(`стопка не больше ${ANSWER_MAX}: новая снизу, лишняя сверху уходит; новый ответ того же визита заменяет прежний`, () => {
-    let s: AnswerPlate[] = stackAnswers([], [A(1, 'ok'), A(2, 'cant')])
+    let s: Plate[] = stackAnswers([], [A(1, 'ok'), A(2, 'cant')])
     s = stackAnswers(s, [A(3, 'ok')])
-    expect(s.map((p) => p.a.id)).toEqual([1, 2, 3])
+    expect(s.map((p) => aOf(p).id)).toEqual([1, 2, 3])
     s = stackAnswers(s, [A(4, 'cant')])
-    expect(s.map((p) => p.a.id)).toEqual([2, 3, 4])
+    expect(s.map((p) => aOf(p).id)).toEqual([2, 3, 4])
     s = stackAnswers(s, [A(3, 'cant', '2026-11-27T10:00:00Z')])
-    expect(s.map((p) => [p.a.id, p.a.call])).toEqual([[2, 'cant'], [4, 'cant'], [3, 'cant']])
+    expect(s.map((p) => [aOf(p).id, aOf(p).call])).toEqual([[2, 'cant'], [4, 'cant'], [3, 'cant']])
   })
 
   it('день визита — из списка обзвона, где он стоит; нет — null', () => {
@@ -120,7 +127,68 @@ describe('AnswerToasts: вид A и таймер', () => {
     const p = plates(A(7, 'cant'))
     render(<AnswerToasts plates={p} onOpen={onOpen} onGone={onGone} />)
     fireEvent.click(document.querySelector('.dp-ans-open')!)
-    expect(onOpen).toHaveBeenCalledWith(p[0]!.a)
+    expect(onOpen).toHaveBeenCalledWith(aOf(p[0]))
     expect(onGone).toHaveBeenCalledWith(p[0]!.key)
+  })
+})
+
+/* Плашки о местах (Premium, «Locuri eliberate»): просьба места ссылкой и автоперенос — из разницы
+   двух конвертов `desk.earlier`, в ту же стопку, по правилам первого показа ответов. */
+describe('answers: плашки о местах', () => {
+  const who = (appt: number, name: string, state?: 'want' | 'sent', at = '14:32'): PlacePerson => ({
+    appt, pid: appt + 100, q: 1, name, phone: '', now: 'marți 08.12, 10:00',
+    ...(state ? { sms: { state, at, why: '', why_text: '' } } : {}),
+  })
+  const E = (people: PlacePerson[], auto = false): DeskEarlier => ({
+    n: 1, n_wait: 1, waiting: [],
+    places: [{ id: 5, doctor_id: 'd1', doctor: 'Dr. Test', when: 'joi 03.12, 14:00', date: '2026-12-03', time: '14:00',
+      minutes: 30, cause: 'cancel', n: people.length, people }],
+    moved: auto ? [{ id: 6, pid: 107, appt: 7, name: 'Rotaru Mihai', doctor: 'Dr. Test', to: 'vineri 04.12, 09:30',
+      date: '2026-12-04', from: 'luni 07.12, 10:00', by: 'automat' }] : [],
+  })
+
+  it('первый показ — ничего; плашки выключены (`answers === null`) — память забывается', () => {
+    expect(newPlaces(null, E([who(1, 'Popescu Ana', 'want')], true))).toEqual([])
+    expect(placeKeys(E([who(1, 'Popescu Ana', 'want')]), false)).toBeNull()
+  })
+
+  it('новое: просьба места (нажатие ссылкой) и автоперенос; SMS без ответа — не новость', () => {
+    const prev = placeKeys(E([who(1, 'Popescu Ana', 'sent')]), true)
+    const got = newPlaces(prev, E([who(1, 'Popescu Ana', 'want')], true))
+    expect(got.map((x) => [x.p.kind, x.p.name])).toEqual([['want', 'Popescu Ana'], ['auto', 'Rotaru Mihai']])
+    expect(got[1]!.p).toMatchObject({ appt: 7, date: '2026-12-04' })
+    // тот же конверт ещё раз — пусто
+    expect(newPlaces(placeKeys(E([who(1, 'Popescu Ana', 'want')], true), true),
+      E([who(1, 'Popescu Ana', 'want')], true))).toEqual([])
+    // в стопку — к ответам, снизу
+    const s = stackPlaces(stackAnswers([], [A(1, 'ok')]), got)
+    expect(s.map((p) => p.key)).toEqual([answerKey(A(1, 'ok')), got[0]!.key, got[1]!.key])
+  })
+
+  it('«joi 03.12, 14:00» → «joi 14:00»; иное — как есть', () => {
+    expect(shortWhen('joi 03.12, 14:00')).toBe('joi 14:00')
+    expect(shortWhen('mâine')).toBe('mâine')
+  })
+
+  it('вид: просьба — будильник, янтарь, висит до крестика, щелчок — раздел мест; автоперенос — уходит сам', () => {
+    vi.useFakeTimers()
+    const onPlace = vi.fn()
+    const onGone = vi.fn()
+    const got = newPlaces(new Set(), E([who(1, 'Popescu Ana', 'want')], true))
+    render(<AnswerToasts plates={got} onOpen={() => {}} onPlace={onPlace} onGone={onGone} />)
+    const rows = Array.from(document.querySelectorAll('.toastbox.dp-ans .banner.dp-ans-t'))
+    expect(rows.map((r) => r.textContent)).toEqual([
+      'Popescu Ana · vrea locul de joi 14:00 (SMS)',
+      'Rotaru Mihai · programare mutată automat pe vineri 09:30',
+    ])
+    expect(rows[0]!.classList.contains('cant')).toBe(true)
+    expect(rows[1]!.classList.contains('cant')).toBe(false)
+    expect(rows[0]!.querySelector<HTMLElement>('.dp-ans-open')!.title).toBe('Deschide locurile')
+    expect(rows[1]!.querySelector<HTMLElement>('.dp-ans-open')!.title).toBe('Deschide vizita')
+    act(() => { vi.advanceTimersByTime(ANSWER_MS) })
+    expect(onGone).toHaveBeenCalledTimes(1)
+    expect(onGone).toHaveBeenCalledWith(got[1]!.key)
+    fireEvent.click(rows[0]!.querySelector('.dp-ans-open')!)
+    expect(onPlace).toHaveBeenCalledWith(got[0])
   })
 })

@@ -146,6 +146,19 @@ describe('колокольчик: панель', () => {
     expect(mark).toHaveBeenCalledWith({ ids: ['a'] })
   })
 
+  it('просьба места (Premium): значок, слова и кнопка «Deschide locurile» — как прислал сервер', async () => {
+    poll.mockResolvedValue(fresh(list([row('want:7', { icon: 'chat', tone: 'brand', title: 'Popescu Ana vrea locul de joi 03.12, 14:00',
+      text: 'A cerut prin SMS · Dr. Activ Doi, 30 min.', open: '/admin#locuri-eliberate', act: 'Deschide locurile' })])))
+    mount()
+    await flush()
+    fireEvent.click(bell())
+    expect(screen.getByText('Popescu Ana vrea locul de joi 03.12, 14:00')).toBeTruthy()
+    expect(screen.getByText('A cerut prin SMS · Dr. Activ Doi, 30 min.')).toBeTruthy()
+    const go = screen.getByText('Deschide locurile').closest('a') as HTMLAnchorElement
+    expect(go.getAttribute('href')).toBe('/admin#locuri-eliberate')
+    expect(document.querySelector('.dp-bell-row svg')).toBeTruthy()
+  })
+
   it('пусто — честное слово сервера', async () => {
     poll.mockResolvedValue(fresh(list([])))
     mount()
