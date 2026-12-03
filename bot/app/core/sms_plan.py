@@ -47,6 +47,10 @@ PHONE_LINE_KEY = "phone_line"
 # `sms_log`.
 RECALL = "recall"
 RECALL_AUTO_DAILY = 20
+# виды SMS мест у сервера: о свободном месте со ссылкой; «programarea a fost mutată» — общий
+# вид `changed` (стоп-кран мест его не трогает: перенесённому сообщить нужно всегда)
+OFFER_KIND, MOVED_KIND = "offer", "changed"
+MOVED_PREFIX = "moved:"
 
 # ---------- настройки клиники: clinic.json › sms ----------
 
@@ -71,6 +75,17 @@ VARIANT_PARTS = {STANDARD: 1, SCURT: 1, OFICIAL: 1, CALD: 1, DETALIAT: 2}
 LINK_KEY = "link"
 LINK_EVENT = DAY_BEFORE
 
+# Свободное место SMS-ом (Premium) — те же `link`: `offer` — SMS о месте желающим,
+# `offer_auto` — нажатие «Vreau» переносит само (иначе просьба стойке), `offer_daily` —
+# потолок SMS о месте в день, `offer_chain` — до какой глубины цепочки место предлагается
+# SMS-ом (0 — только первое место; глубже — строкой стойке). `offer_ack` пишет только
+# сервер: директор прочёл окно «Am citit și accept» этой редакции — без него `offer_auto`
+# не действует, а новая редакция окна просит прочесть заново.
+OFFER_DAILY = range(1, 51)
+OFFER_CHAIN = range(0, 4)
+OFFER_ACK_EDITION = 1
+OFFER_PLACE_KEYS = ("offer", "offer_daily", "offer_chain")
+
 # Умолчания — решения Олега 16.10: накануне в 10:00 включено, в день визита
 # за 2 часа выключено, строки телефона нет.
 DEFAULTS = {DAY_BEFORE: {"on": True, "hour": 10, "variant": STANDARD},
@@ -80,7 +95,8 @@ DEFAULTS = {DAY_BEFORE: {"on": True, "hour": 10, "variant": STANDARD},
             # автоматическая отправка — выключена
             RECALL: {"on": True, "variant": STANDARD, "auto": False},
             # notify — плашка «пациент ответил» на главной у стойки и директора (врачу — его визиты)
-            LINK_KEY: {"confirm": False, "notify": True}}
+            LINK_KEY: {"confirm": False, "notify": True, "offer": False, "offer_auto": False,
+                       "offer_daily": 12, "offer_chain": 1, "offer_ack": None}}
 
 
 def _int_in(value, allowed, default: int) -> int:
@@ -114,9 +130,26 @@ def settings(raw) -> dict:
                    "auto": bool(rc.get("auto", DEFAULTS[RECALL]["auto"]))}
     lk = raw.get(LINK_KEY) if isinstance(raw.get(LINK_KEY), dict) else {}
     notify = lk.get("notify")
+    base = DEFAULTS[LINK_KEY]
     out[LINK_KEY] = {"confirm": lk.get("confirm") is True,
-                     "notify": notify if isinstance(notify, bool) else DEFAULTS[LINK_KEY]["notify"]}
+                     "notify": notify if isinstance(notify, bool) else base["notify"],
+                     "offer": lk.get("offer") is True,
+                     "offer_auto": lk.get("offer_auto") is True,
+                     "offer_daily": _int_in(lk.get("offer_daily"), OFFER_DAILY, base["offer_daily"]),
+                     "offer_chain": _int_in(lk.get("offer_chain"), OFFER_CHAIN, base["offer_chain"]),
+                     "offer_ack": _ack(lk.get("offer_ack"))}
     return out
+
+
+def _ack(raw) -> dict | None:
+    """Отметка «Am citit și accept»: {ed, by, at} — редакция окна, кто и когда (ISO UTC)."""
+    if not isinstance(raw, dict):
+        return None
+    ed, by, at = raw.get("ed"), raw.get("by"), raw.get("at")
+    if not (isinstance(ed, int) and not isinstance(ed, bool) and ed > 0
+            and isinstance(by, str) and by.strip() and isinstance(at, str) and at):
+        return None
+    return {"ed": ed, "by": by.strip()[:80], "at": at[:40]}
 
 
 def any_on(s: dict) -> bool:
@@ -137,6 +170,22 @@ def link_confirm(s: dict) -> bool:
 def link_notify(s: dict) -> bool:
     """Галочка «Anunță pe ecran răspunsurile pacienților» — вложена в галочку ссылки."""
     return link_confirm(s) and bool(s.get(LINK_KEY, {}).get("notify"))
+
+
+def offer_on(s: dict) -> bool:
+    """Галочка «SMS despre locuri eliberate» — действует только вместе с правом `sms_link`."""
+    return bool(s.get(LINK_KEY, {}).get("offer"))
+
+
+def offer_ack_ok(s: dict) -> bool:
+    """Директор прочёл окно «Am citit și accept» нынешней редакции."""
+    ack = s.get(LINK_KEY, {}).get("offer_ack")
+    return isinstance(ack, dict) and ack.get("ed") == OFFER_ACK_EDITION
+
+
+def offer_auto(s: dict) -> bool:
+    """Нажатие пациента переносит само: SMS о месте включены, галочка стоит, окно прочитано."""
+    return offer_on(s) and bool(s.get(LINK_KEY, {}).get("offer_auto")) and offer_ack_ok(s)
 
 
 def recall_auto(s: dict) -> bool:
@@ -225,6 +274,27 @@ RECALL_TEXTS = {
         STANDARD: "{clinica}: пора на плановый осмотр. Тел. {telefon}",
         SCURT: "{clinica}: плановый осмотр. Тел. {telefon}",
     },
+}
+
+# SMS о свободном месте (Premium): одно тело на язык, без выбора варианта у клиники; ссылка —
+# хвост своей строкой, как у подтверждения. Строки «Anulare» нет: отменять нечего. Румынский
+# держит одну часть на пределах `NAME_MAX` (test_sms.suite_plan), русский — две.
+OFFER_TEXTS = {
+    "ro": "{clinica}: loc liber mai devreme - {ziua}, {data}, ora {ora}. Va mutam programarea? Raspundeti:",
+    "ru": "{clinica}: место раньше — {ziua}, {data}, в {ora}. Перенести запись?",
+}
+OFFER_LINE = "\n"
+OFFER_PARTS = 1
+# SMS «programarea a fost mutata» тому, кого перенесли на место: всё, что есть в напоминании,
+# и телефон клиники в теле — нажавшему по ошибке без него нечего сделать. Без телефона
+# клиники — та же фраза со словом «клиника» вместо номера.
+MOVED_TEXTS = {
+    "ro": "{clinica}: am mutat programarea dvs. pe {ziua}, {data}, ora {ora}. Daca nu va convine, sunati: {telefon}",
+    "ru": "{clinica}: запись перенесена — {ziua}, {data}, в {ora}. Не подходит — звоните {telefon}",
+}
+MOVED_NO_PHONE = {
+    "ro": "{clinica}: am mutat programarea dvs. pe {ziua}, {data}, ora {ora}. Daca nu va convine, sunati la clinica.",
+    "ru": "{clinica}: запись перенесена — {ziua}, {data}, в {ora}. Не подходит — звоните в клинику.",
 }
 
 TODAY = {"ro": "astazi", "ru": "сегодня"}
@@ -361,6 +431,40 @@ def recall_text(lang: str, variant: str, *, clinic: str, phone: str) -> str:
     return render(tpl, {"clinica": name, "telefon": tel})
 
 
+def _values(lang: str, clinic: str, phone: str, starts: datetime, on_day: date) -> dict:
+    name, tel = clinic_label(clinic, lang), (phone or "").strip()
+    if lang == "ro":
+        name, tel = fold(name), fold(tel)
+    return {"clinica": name, "ziua": day_word(lang, starts.date(), on_day),
+            "data": starts.strftime("%d.%m"), "ora": starts.strftime("%H:%M"), "telefon": tel}
+
+
+def offer_text(lang: str, *, clinic: str, slot: datetime, on_day: date, link: str) -> str:
+    """SMS о свободном месте: начало МЕСТА (часы клиники) и ссылка ответа хвостом. Негодный
+    адрес — ошибка вызывающего, как у подтверждения."""
+    lang = lang if lang in LANGS else "ro"
+    if not link_ok(link):
+        raise ValueError("link")
+    return render(OFFER_TEXTS[lang], _values(lang, clinic, "", slot, on_day)) + OFFER_LINE + link
+
+
+def moved_text(lang: str, *, clinic: str, phone: str, starts: datetime, on_day: date) -> str:
+    """SMS «programarea a fost mutata»: новое начало записи, телефон клиники в теле."""
+    lang = lang if lang in LANGS else "ro"
+    tpl = MOVED_TEXTS[lang] if (phone or "").strip() else MOVED_NO_PHONE[lang]
+    return render(tpl, _values(lang, clinic, phone, starts, on_day))
+
+
+def offer_idem(offer_id: int, appt_id: int) -> str:
+    """Ключ повтора SMS о месте: одна SMS записи на место (`offer:<место>:<запись>`)."""
+    return f"offer:{int(offer_id)}:{int(appt_id)}"
+
+
+def moved_idem(invite_id: int) -> str:
+    """Ключ повтора SMS «mutata»: одна на приглашение, выигравшее место."""
+    return f"{MOVED_PREFIX}{int(invite_id)}"
+
+
 def recall_idem(patient_id: int, service_id: str, cycle_appt_id: int) -> str:
     """Ключ повтора рекламации: `recall:{pid}:{service_id}:{cycle}` — одна SMS
     на цикл услуги (цикл = последний done-визит пары): второе нажатие, вторая
@@ -410,9 +514,11 @@ def window(event: str, starts: datetime, created: datetime, *, hour: int = 10,
     клиники (aware). Тихие часы внутри окна ждёт цикл (`awake`).
 
     Накануне: в последний рабочий день перед визитом, с часа X. Запись сделана
-    позже — сразу при записи, если до 21:00 того же дня; записан в день визита
-    — накануне не бывает. Окно кончается в 21:00: утром следующего дня «maine»
-    было бы уже неправдой.
+    позже — сразу при записи, если до 21:00 того же дня; позже 21:00 — следующим
+    утром 08:00–21:00, если это ещё не день визита (визит в понедельник, записанный
+    в пятницу вечером, получает «luni» в субботу); записан в день визита — накануне
+    не бывает. Окно кончается в 21:00, а слово дня — от дня отправки: утром дня
+    перед визитом это «maine», и только визит «завтра» после 21:00 остаётся без SMS.
 
     В день визита: за N часов. Попадает до 08:00 — в 08:00, если до визита ещё
     ≥ 1 ч, иначе не слать; запись меньше чем за N часов до визита — не слать;
@@ -423,10 +529,13 @@ def window(event: str, starts: datetime, created: datetime, *, hour: int = 10,
         start = datetime.combine(send_day(visit_day, is_open), time(hour), tzinfo=tz)
         if created > start:
             start = created
+        end = datetime.combine(start.date(), time(QUIET_START), tzinfo=tz)
+        if start >= end:
+            start = datetime.combine(start.date() + timedelta(days=1), time(QUIET_END), tzinfo=tz)
+            end = datetime.combine(start.date(), time(QUIET_START), tzinfo=tz)
         if start.date() >= visit_day:
             return None
-        end = datetime.combine(start.date(), time(QUIET_START), tzinfo=tz)
-        return (start, end) if start < end else None
+        return start, end
     if event == SAME_DAY:
         due = starts - timedelta(hours=hours)
         if created > due:

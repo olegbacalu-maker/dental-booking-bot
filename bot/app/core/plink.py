@@ -7,8 +7,15 @@
 сервера грузит его по пути и сверяет двойник `CODE_RE` со своим.
 
     POST /v1/link/new    {kind:"confirm", until, langs:[…], label, phone} → {host, codes:[…]}
-    GET  /v1/link/inbox?after=N                                         → {seq, items:[…]}
+    POST /v1/link/new    {kind:"offer", until, slot, langs, label, phone} → {host, codes:[…]}
+    GET  /v1/link/inbox?after=N                       → {seq, items:[…], offer:{sms, auto}}
     POST /v1/link/close  {codes:[…]}                                    → {}
+    POST /v1/link/result {items:[{code, state}]}                        → {done}
+
+Код предложения места (`offer`): `slot` — начало СВОБОДНОГО места (расписание клиники, без
+имён), его страница печатает; ответы `want` / `no` / `stop`, итог программы `moved` / `taken`.
+Поле `offer` забора — стоп-краны поставщика для этой клиники; нет поля (старое облако) —
+автоперенос выключен.
 
 Через сервер едут только коды, ответы и время ответа, подпись и телефон КЛИНИКИ — ни
 имени, ни телефона, ни времени визита пациента (`until` — срок кода, не час приёма:
@@ -36,12 +43,17 @@ MAX_BODY = 64 * 1024
 PATH = "/v1/link/"
 NEW_MAX = 200                   # кодов за один запрос (и закрытий)
 CONFIRM = "confirm"
+OFFER = "offer"
+OFFER_ANSWERS = ("want", "no", "stop")
+OFFER_RESULTS = ("moved", "taken")
 STATES = ("yes", "no", "closed")  # что сервер сообщает о коде подтверждения в волне 2а
 
 # Двойник правила облака (`cloud/app/plink.py::CODE_RE`): 32 знака без I O 0 1, длина 6.
 # Держит прогон облака: он грузит этот файл по пути и сравнивает строки.
 CODE_RE = re.compile(r"^[A-HJ-NP-Z2-9]{6}$")
 HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
+CONFIRM_ANSWERS = ("yes", "no")
+INBOX_STATES = STATES + ("want", "stop")  # забор отдаёт и ответы о месте
 
 OK = "ok"
 DENIED = "denied"
@@ -135,12 +147,14 @@ def _call(base: str, op: str, token: str, payload: dict | None, timeout: float,
 
 def new(base: str, token: str, until: str, langs: list[str], label: str, phone: str,
         timeout: float = TIMEOUT, agent: str = "DentPilot",
-        extra: dict | None = None) -> tuple[str, dict]:
-    """Коды подтверждения, по одному на язык из `langs`, в том же порядке: {host, codes}.
-    Ответ, где кодов не столько, сколько просили, или код/хост кривые, — OFFLINE."""
-    outcome, body = _call(base, "new", token, {"kind": CONFIRM, "until": until, "langs": list(langs),
-                                                "label": label, "phone": phone},
-                          timeout, agent, extra)
+        extra: dict | None = None, *, kind: str = CONFIRM, slot: str = "") -> tuple[str, dict]:
+    """Коды вида `kind`, по одному на язык из `langs`, в том же порядке: {host, codes}.
+    `slot` — только у `offer`. Ответ, где кодов не столько, сколько просили, или код/хост
+    кривые, — OFFLINE."""
+    payload = {"kind": kind, "until": until, "langs": list(langs), "label": label, "phone": phone}
+    if kind == OFFER:
+        payload["slot"] = slot
+    outcome, body = _call(base, "new", token, payload, timeout, agent, extra)
     if outcome != OK:
         return outcome, body
     codes, host = body.get("codes"), body.get("host")
@@ -167,13 +181,15 @@ def inbox(base: str, token: str, after: int, timeout: float = TIMEOUT, agent: st
         if not isinstance(it, dict):
             continue
         s = it.get("seq")
-        if (not code_ok(it.get("code")) or it.get("state") not in STATES or not isinstance(s, int)
+        if (not code_ok(it.get("code")) or it.get("state") not in INBOX_STATES or not isinstance(s, int)
                 or isinstance(s, bool) or not isinstance(it.get("at"), str) or len(it["at"]) > 40):
             continue
         items.append({"code": it["code"], "seq": s, "state": it["state"], "at": it["at"]})
     items.sort(key=lambda x: x["seq"])
     top = max([seq] + [x["seq"] for x in items])
-    return OK, {"seq": top, "items": items, "more": body.get("more") is True}
+    flags = body.get("offer") if isinstance(body.get("offer"), dict) else {}
+    offer = {"sms": flags.get("sms") is not False, "auto": flags.get("auto") is True}
+    return OK, {"seq": top, "items": items, "more": body.get("more") is True, "offer": offer}
 
 
 def close(base: str, token: str, codes: list[str], timeout: float = TIMEOUT,
@@ -182,3 +198,12 @@ def close(base: str, token: str, codes: list[str], timeout: float = TIMEOUT,
     говорит «Programarea a fost modificată» и больше не принимает ответ."""
     return _call(base, "close", token, {"codes": [c for c in codes if code_ok(c)][:NEW_MAX]},
                  timeout, agent, extra)
+
+
+def result(base: str, token: str, items: list[tuple[str, str]], timeout: float = TIMEOUT,
+           agent: str = "DentPilot", extra: dict | None = None) -> tuple[str, dict]:
+    """Итог программы по кодам предложения места (`moved` / `taken`): страница проигравшего
+    говорит честно «ocupat», победителя — «mutată». Первый итог окончательный; код в `stop`
+    сервер не трогает."""
+    good = [{"code": c, "state": st} for c, st in items if code_ok(c) and st in OFFER_RESULTS][:NEW_MAX]
+    return _call(base, "result", token, {"items": good}, timeout, agent, extra)

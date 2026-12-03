@@ -173,6 +173,7 @@ MSG_BANNER = {
     # словами (`msg_json(text=…)`: словарь CODES облака — один на обе стороны)
     "ok_sms": ("ok", "Setări SMS salvate"),
     "bad_sms": ("err", "Setările SMS nu au putut fi citite"),
+    "offer_ack": ("err", "Citiți condițiile mutării automate și apăsați „Am citit și accept”"),
     "sms_order_ok": ("ok", "Nota de plată este gata — detaliile sunt mai jos și pe e-mailul clinicii"),
     "sms_sender_ok": ("ok", "Cererea pentru numele expeditorului a fost trimisă — urmează cererea "
                             "semnată pentru operatori"),
@@ -767,9 +768,13 @@ MSG_BANNER = {
     "wl_fit": ("err", "Vizita nu încape în loc"),
     "wl_dup": ("err", "Are altă programare atunci"),
     "wl_gone": ("err", "Programarea s-a schimbat"),
+    "wl_before": ("err", "Are altă vizită înainte"),
     "wl_ok": ("ok", "Locul este liber"),
     "ok_wl_move": ("ok", "Programarea a fost mutată pe locul eliberat"),
     "ok_wl_drop": ("ok", "Locul nu mai apare la recepție"),
+    "wl_sent": ("err", "SMS-urile pentru acest loc au plecat deja"),
+    "wl_no_sms": ("err", "SMS-urile pentru locuri nu sunt pornite"),
+    "ok_wl_send": ("ok", "SMS-urile pentru loc pleacă fără pauză"),
     # слово окна визита, когда галочка больше не действует
     "earlier_done": ("warn", "Vrea mai devreme: nu mai este valabil — vizita s-a încheiat."),
     "earlier_noshow": ("warn", "Vrea mai devreme: nu mai este valabil — pacientul nu a venit."),

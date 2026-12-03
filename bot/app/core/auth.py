@@ -141,16 +141,20 @@ PERM_TEMPLATES = "templates"
 # так как директора не может быть на месте»): стойка и директор; врачу нет.
 # Смотреть прайс может любой вошедший — цены плана и так видны всем.
 PERM_PRICES = "prices"
+# настройки свободных мест SMS-ом (Premium): SMS о месте, потолок дня, длина цепочки —
+# стойка и директор; врачу нет. Своё право, а не `PERM_SMS`: его можно будет дать или снять
+# отдельно от экрана SMS. Автоперенос и окно «Am citit și accept» — только `PERM_SETTINGS`.
+PERM_PLACES = "places"
 
 PERMS = {
     ROLE_DIRECTOR: {PERM_MONEY, PERM_SETTINGS, PERM_USERS, PERM_DOCTORS, PERM_SMS,
                     PERM_SCHEDULE_ALL, PERM_RECALL, PERM_IMPORT, PERM_LABS, PERM_STOCK,
-                    PERM_TEMPLATES, PERM_PRICES},
+                    PERM_TEMPLATES, PERM_PRICES, PERM_PLACES},
     # Регистратуре каталог врачей НУЖЕН: отметить отпуск, сузить часы приёма,
     # поправить услуги — операционка стойки, иначе любой чих требует директора.
     # SMS — тоже стойка: согласие пациента спрашивает тот, кто его записывает.
     ROLE_RECEPTIE: {PERM_DOCTORS, PERM_SMS, PERM_SCHEDULE_ALL, PERM_RECALL, PERM_IMPORT,
-                    PERM_LABS, PERM_STOCK, PERM_TEMPLATES, PERM_PRICES},
+                    PERM_LABS, PERM_STOCK, PERM_TEMPLATES, PERM_PRICES, PERM_PLACES},
     # Врачу — нет (канарейка 1.15.0, Олег): с телефона в LAN врач открывал
     # ЧУЖИЕ карточки и мог менять фото. Врачу — пациенты и записи; просмотр
     # своего расписания живёт в журнале, не в каталоге. SMS врач не видит

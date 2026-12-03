@@ -579,6 +579,8 @@ EVENTS = (
           _cant_words, _cant_open, "Deschide vizita", scoped=True),
     Event("place", "alarm", BRAND, None, "locurile eliberate", db.notice_places,
           cwait.place_words, cwait.place_open, "Deschide locurile", scoped=True),
+    Event("want", "chat", BRAND, None, "răspunsurile „Vreau” la locuri", db.notice_wants,
+          cwait.want_words, cwait.place_open, "Deschide locurile", scoped=True),
 )
 
 

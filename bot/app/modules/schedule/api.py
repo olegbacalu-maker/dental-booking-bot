@@ -33,7 +33,7 @@ from ... import db
 from ... import engine as eng
 from ...core.api import (api_body, api_guard, api_own_appt, api_own_doctor, api_require,
                          live_envelope, live_reply)
-from ...core.auth import PERM_SMS, remote_notice
+from ...core.auth import PERM_PLACES, PERM_SMS, remote_notice
 from ...core.layout import msg_json, msg_view
 from ...core.messages import busy_doctor_text
 from ...core.visits import (_collect_cards, _parse_date, all_status_actions, mine, my_scope,
@@ -41,6 +41,7 @@ from ...core.visits import (_collect_cards, _parse_date, all_status_actions, min
 from . import chair as pchair
 from . import day as pday
 from . import next_visit as pnext
+from . import offer as poffer
 from . import panel as ppanel
 from . import waitlist as pwait
 from .routes import (_AG_CLS, _add_appt, _book_pick, _add_note, _canvas_model, _chair_doctor,
@@ -772,6 +773,18 @@ async def api_place_drop(request: Request, offer_id: int):
         return deny
     code = await pwait.drop(offer_id)
     return msg_json(True, code) if code == "ok_wl_drop" else msg_json(False, code, status=409)
+
+
+@router.post("/api/schedule/places/{offer_id}/send")
+async def api_place_send(request: Request, offer_id: int):
+    """«Trimite acum» стойки: первая волна SMS о месте — без паузы. Право мест (`PERM_PLACES`):
+    SMS тратят пакет клиники. Состояния не возвращает: экран спрашивает живой канал."""
+    if (deny := api_require(request, PERM_PLACES)) is not None:
+        return deny
+    if (deny := await _own_place(offer_id)) is not None:
+        return deny
+    code = await poffer.send_now(offer_id)
+    return msg_json(True, code) if code == "ok_wl_send" else msg_json(False, code, status=409)
 
 
 @router.get("/api/schedule/places")

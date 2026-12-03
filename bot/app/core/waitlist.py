@@ -9,10 +9,13 @@
 ожидания проходят без следа в таблице мест.
 
 Кандидат (`fits`): запись «programată» (перечислением) с пациентом и галочкой, тот же врач,
-начало ПОЗЖЕ места, визит влезает целиком — часы клиники и врача (`eng.place_refusal`
-без `moving`: `_move_appt` сам требует только `MOVE_FIT` минут) и занятость (`db.slot_probe`),
-у пациента в это время нет другой записи. Очередь — кто раньше попросил. Врач — параметр
-места, а не вывод из записи: шов под галочку «oricare medic».
+начало ПОЗЖЕ места, между местом и записью у пациента нет другого активного визита (иначе
+второй визит лечения встал бы перед первым), визит влезает целиком — часы клиники и врача (`eng.place_refusal` без `moving`: `_move_appt`
+сам требует только `MOVE_FIT` минут) и занятость (`db.slot_probe`), у пациента в это время
+нет другой записи. Очередь — кто раньше попросил. Врач — параметр места, а не вывод из
+записи: шов под галочку «oricare medic». Неполученная работа лаборатории кандидата не
+снимает: «Mută» стойки можно, она позвонит и спросит, а SMS о месте и автоперенос такому
+не положены (`modules/schedule/offer.person_why`, флаг `lab` строки).
 
 Живут здесь, а не в `modules/schedule`, потому что правило зовёт и колокольчик
 (`core/notices.py`), а модулю ядро импортировать нельзя. Перенос по месту — в
@@ -59,6 +62,8 @@ async def fits(o, a) -> str:
                               eng.room_plan(o["doctor_id"]), exclude_id=a["id"], pid=a["patient_id"])
     if got["dup"]:
         return "wl_dup"
+    if await db.earlier_between(a["patient_id"], a["id"], o["slot_at"], a["starts_at"]):
+        return "wl_before"
     return "" if got["free"] else "wl_fit"
 
 
@@ -144,6 +149,13 @@ def place_words(r: dict) -> tuple[str, str]:
     who = "1 pacient vrea" if n == 1 else f"{n} pacienți vor" if n < 20 else f"{n} de pacienți vor"
     return (f"A apărut un loc liber {when_words(r['starts_at'])}",
             f"{who} mai devreme · {r['doctor']}, {r['minutes']} min.")
+
+
+def want_words(r: dict) -> tuple[str, str]:
+    """Заголовок и строка повода «Vreau»: место ждёт «Mută» стойки."""
+    from .visits import when_words
+    return (f"{r.get('name') or 'Pacientul'} vrea locul liber {when_words(r['starts_at'])}",
+            f"A răspuns „Vreau” prin SMS · {r['doctor']}. Mutați programarea din Locuri eliberate.")
 
 
 def place_open(r: dict) -> str:

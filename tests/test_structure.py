@@ -149,6 +149,9 @@ _CLOCK_OK = frozenset({"update_item", "license_item", "sms_item", "cant_item", "
 # «Vrea mai devreme»: двери «место освободилось», модуль переноса по месту и запрещённое ему у db
 _WL_ROUTES = "app/modules/schedule/routes.py"
 _WL_MODULE = "app/modules/schedule/waitlist.py"
+# волны SMS о месте: переносит только `pwait.move`, своего переноса и правки журнала нет
+_WL_OFFER = "app/modules/schedule/offer.py"
+_PLINK_DB = "app/db/plink.py"
 _WL_CORE = "app/core/waitlist.py"
 _WL_DB = "app/db/waitlist.py"
 _WL_FREED_DOORS = ("_set_status", "_move_appt")
@@ -3011,7 +3014,8 @@ def suite(res: Result) -> None:
                   and isinstance(t.value, ast.Subscript) and isinstance(t.value.value, ast.Name)}
         if "PLACEHOLDERS" in names:
             allowed = _texts_of(n.value)
-        if names & {"TEXTS", "PHONE_LINE", "RECALL_TEXTS", "LINK_TEXTS", "LINK_LINE"}:
+        if names & {"TEXTS", "PHONE_LINE", "RECALL_TEXTS", "LINK_TEXTS", "LINK_LINE", "OFFER_TEXTS", "MOVED_TEXTS",
+                     "MOVED_NO_PHONE"}:
             for text in _texts_of(n.value):
                 for hole in re.findall(r"\{([a-z_]+)\}", text):
                     seen.add(hole)
@@ -3030,6 +3034,11 @@ def suite(res: Result) -> None:
     if plan_tree and not any(isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "LINK_TEXTS"
                                                                for t in n.targets) for n in _walk(plan_tree)):
         bad.append("core/sms_plan.py: словаря LINK_TEXTS не найдено — текст со ссылкой ушёл из-под правила")
+    # SMS о свободном месте и «mutata»: тот же белый список, свои словари
+    for dict_name in ("OFFER_TEXTS", "MOVED_TEXTS", "MOVED_NO_PHONE"):
+        if plan_tree and not any(isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == dict_name
+                                                                   for t in n.targets) for n in _walk(plan_tree)):
+            bad.append(f"core/sms_plan.py: словаря {dict_name} не найдено — текст ушёл из-под правила")
     res.ok("подстановки SMS — белый список", not bad,
            "в тексте SMS появились данные, которых в нём быть не может: " + "; ".join(bad))
     forbidden = {"medic", "doctor", "serviciu", "service", "nume", "name", "pacient",
@@ -3774,7 +3783,68 @@ def suite(res: Result) -> None:
         total = sum(n for _, n in movers)
         if dict(movers).get("move") != 1 or total != 1:
             bad.append(f"_move_appt зовётся не ровно один раз в move: {[m for m in movers if m[1]]}")
+    of = by_path.get(_WL_OFFER)
+    if of is None:
+        bad.append(f"{_WL_OFFER} не найден — якорь правила пропал")
+    else:
+        used = {n.attr for n in _walk(of) if isinstance(n, ast.Attribute)
+                and isinstance(n.value, ast.Name) and n.value.id == "db"}
+        bad += [f"{_WL_OFFER}: db.{x}" for x in sorted(used & _WL_FORBIDDEN_DB)]
+        if "_move_appt" in _calls(of):
+            bad.append(f"{_WL_OFFER} зовёт _move_appt — перенос мимо waitlist.move")
+        if not any(isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr == "move"
+                   and isinstance(c.func.value, ast.Name) and c.func.value.id == "pwait" for c in _walk(of)):
+            bad.append(f"{_WL_OFFER}: нет вызова pwait.move — якорь правила пропал")
     res.ok("перенос по месту — только общим швом _move_appt", not bad, "; ".join(bad))
+
+    # Код ссылки двух видов в одной таблице: напоминание берёт только код подтверждения
+    # (`kind = 'confirm'`), иначе «хочу место» ответило бы «приду»; «Nu pot veni» у часов —
+    # тоже только подтверждение. Живые состояния — перечислением, и строка SQL совпадает с
+    # кортежем: новое состояние, дописанное в одно место, молча выпало бы из другого.
+    bad = []
+    pl = by_path.get(_PLINK_DB)
+    wl = by_path.get(_WL_DB)
+
+    def _fn_sql(tree, name):
+        # SQL собирается и f-строкой: куски литералов функции читаются вместе
+        return ["".join(c.value for c in _walk(f) if isinstance(c, ast.Constant) and isinstance(c.value, str))
+                for f in _walk(tree) if isinstance(f, ast.AsyncFunctionDef) and f.name == name]
+
+    def _top(tree, name):
+        for n in tree.body:
+            if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in n.targets):
+                return n.value
+        return None
+
+    if pl is None or wl is None:
+        bad.append("db/plink.py или db/waitlist.py не найден — якорь правила пропал")
+    else:
+        for name in ("plink_codes_for", "plink_last_no"):
+            sql = _fn_sql(pl, name)
+            if not any("SELECT" in q for q in sql):
+                bad.append(f"{_PLINK_DB}: нет выборки {name} — якорь правила пропал")
+            elif not any("kind = 'confirm'" in q for q in sql):
+                bad.append(f"{_PLINK_DB}: {name} без kind = 'confirm'")
+        for tree, rel, tup, lit in ((pl, _PLINK_DB, "LINK_LIVE", "_LIVE_SQL"),
+                                    (wl, _WL_DB, "INVITE_LIVE", "_INVITE_LIVE_SQL")):
+            t, q = _top(tree, tup), _top(tree, lit)
+            if not isinstance(t, ast.Tuple) or not isinstance(q, ast.Constant):
+                bad.append(f"{rel}: нет {tup} / {lit} — якорь правила пропал")
+                continue
+            words = re.findall(r"'([a-z_]+)'", q.value)
+            names = [e.id for e in t.elts if isinstance(e, ast.Name)]
+            known = {}
+            for n in tree.body:
+                if isinstance(n, ast.Assign) and len(n.targets) == 1:
+                    tg = n.targets[0]
+                    if isinstance(tg, ast.Tuple) and isinstance(n.value, ast.Tuple):
+                        for k, v in zip(tg.elts, n.value.elts):
+                            if isinstance(k, ast.Name) and isinstance(v, ast.Constant):
+                                known[k.id] = v.value
+            vals = [known.get(x) for x in names]
+            if None in vals or len(names) != len(t.elts) or sorted(vals) != sorted(words):
+                bad.append(f"{rel}: {lit} {words} не совпадает с {tup} {vals}")
+    res.ok("код подтверждения — только kind confirm, живые состояния — одним перечислением", not bad, "; ".join(bad))
 
     # Кандидат на место — запись «programată» ПЕРЕЧИСЛЕНИЕМ (`status = 'confirmed'`), не «всё,
     # кроме отменённых»: новый статус иначе молча стал бы желающим.

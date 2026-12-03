@@ -12,6 +12,9 @@ EXISTS` в `schema.init`, повтор безвреден, откат на ст�
 списку `schema_meta › plink_close`.
 Состояния: `open` — выдан, ответа нет; `yes` / `no` — ответ пациента; `closed` —
 перенос, отмена, «Fără SMS», архив (`shut_at` — сервер подтвердил закрытие).
+Код предложения места (`kind = 'offer'`, Premium): ответы `want` / `no` / `stop`, итог
+программы `moved` / `taken` (`shut_at` — сервер принял итог); `moving` — перенос идёт прямо
+сейчас: уборка устаревших кодов не закрывает код, чья запись переезжает на это место.
 """
 from __future__ import annotations
 
@@ -38,8 +41,13 @@ CREATE INDEX IF NOT EXISTS ix_sms_links_appt ON sms_links(appt_id, starts_key);
 """
 
 LINK_OPEN, LINK_YES, LINK_NO, LINK_CLOSED = "open", "yes", "no", "closed"
-LINK_LIVE = (LINK_OPEN, LINK_YES, LINK_NO)
-_LIVE_SQL = "('open','yes','no')"
+LINK_WANT, LINK_STOP, LINK_MOVED, LINK_TAKEN, LINK_MOVING = "want", "stop", "moved", "taken", "moving"
+LINK_CONFIRM, LINK_OFFER = "confirm", "offer"
+# код ещё ждёт ответа или может его сменить; `stop` — последний ответ пациента
+LINK_LIVE = (LINK_OPEN, LINK_YES, LINK_NO, LINK_WANT)
+_LIVE_SQL = "('open','yes','no','want')"
+# итог программы по коду предложения — уходит серверу, пока он его не принял
+LINK_RESULTS = (LINK_MOVED, LINK_TAKEN)
 PLINK_CLOSE_META = "plink_close"           # коды стёртых пациентов, которые ещё не закрыты на сервере
 _CODE = re.compile(r"^[A-HJ-NP-Z2-9]{6}$")
 # начало визита строкой ключа — та же, что `sms_plan.idem` и выборка дня `db/schedule.py`
@@ -47,14 +55,15 @@ _STARTS_SQL = "strftime('%Y-%m-%dT%H:%M:%SZ', a.starts_at)"
 
 
 async def plink_codes_for(appt_ids: list[int]) -> dict:
-    """Живые коды визитов при НЫНЕШНЕМ начале: {appt_id: code}. Код прежнего начала
-    не возвращается — перенос получает новый код."""
+    """Живые коды подтверждения визитов при НЫНЕШНЕМ начале: {appt_id: code}. Код прежнего
+    начала не возвращается — перенос получает новый код; код предложения места — тоже: в
+    напоминании он ответил бы «хочу место» вместо «приду»."""
     if not appt_ids:
         return {}
     lite = ",".join("?" for _ in appt_ids)
     rows = await _fetch(
         f"""SELECT l.appt_id, l.code FROM sms_links l JOIN appointments a ON a.id = l.appt_id
-            WHERE l.appt_id IN ({lite}) AND l.state IN {_LIVE_SQL}
+            WHERE l.appt_id IN ({lite}) AND l.kind = 'confirm' AND l.state IN {_LIVE_SQL}
               AND l.starts_key = {_STARTS_SQL}
             ORDER BY l.created_at""", *appt_ids)
     return {r["appt_id"]: r["code"] for r in rows}
@@ -86,6 +95,17 @@ async def plink_answer(code: str, state: str, seq: int, at: datetime) -> bool:
     return n > 0
 
 
+async def plink_stop(code: str, seq: int, at: datetime) -> bool:
+    """«Nu mai doresc oferte» по коду места: слово пациента окончательно и действует из любого
+    состояния, кроме самого `stop`, — и после итога `taken` или закрытия: место ушло другому,
+    пока пациент отказывался от предложений, а отказ потерялся бы. True — состояние сменилось."""
+    n = await _execute(
+        """UPDATE sms_links SET state = 'stop', seq = ?, answer_at = ?
+            WHERE code = ? AND kind = 'offer' AND state <> 'stop' AND seq < ?""",
+        int(seq), _iso(at), code, int(seq))
+    return n > 0
+
+
 async def plink_live_count(now: datetime) -> int:
     """Сколько кодов ещё ждут ответа или могут его сменить (срок не прошёл)."""
     return int(await _fetchval(
@@ -93,9 +113,10 @@ async def plink_live_count(now: datetime) -> int:
 
 
 async def plink_last_no(since: datetime) -> int:
-    """Номер последней перемены «Nu pot veni» после `since` (0 — нет): уведомлению у часов."""
+    """Номер последней перемены «Nu pot veni» после `since` (0 — нет): уведомлению у часов.
+    «Nu, rămân» на предложение места — не «не приду»."""
     return int(await _fetchval(
-        "SELECT COALESCE(MAX(seq), 0) FROM sms_links WHERE state = 'no' AND answer_at > ?",
+        "SELECT COALESCE(MAX(seq), 0) FROM sms_links WHERE kind = 'confirm' AND state = 'no' AND answer_at > ?",
         _iso(since)) or 0)
 
 
@@ -117,6 +138,47 @@ async def plink_mark_closed(codes: list[str]) -> None:
     """Закрыть у себя — сервер узнает следующим проходом (`plink_unshut`)."""
     for code in codes:
         await _execute(f"UPDATE sms_links SET state = 'closed' WHERE code = ? AND state IN {_LIVE_SQL}", code)
+
+
+async def plink_hold(code: str) -> str | None:
+    """Код предложения перед переносом его записи: `moving` вместо живого состояния, чтобы
+    уборка устаревших (`plink_stale`) не закрыла его между переносом и итогом. → прежнее
+    состояние (вернуть при отказе) или None — код уже не живой."""
+    rows = await _fetch(f"SELECT state FROM sms_links WHERE code = ? AND state IN {_LIVE_SQL}", code)
+    if not rows:
+        return None
+    n = await _execute(f"UPDATE sms_links SET state = 'moving' WHERE code = ? AND state IN {_LIVE_SQL}", code)
+    return rows[0]["state"] if n else None
+
+
+async def plink_unhold(code: str, back: str) -> None:
+    """Перенос не удался — код снова живой в прежнем состоянии."""
+    if back in LINK_LIVE:
+        await _execute("UPDATE sms_links SET state = ? WHERE code = ? AND state = 'moving'", back, code)
+
+
+async def plink_result(codes: list[str], state: str) -> None:
+    """Итог по кодам предложения (`moved` / `taken`) — у себя; сервер узнает проходом цикла."""
+    if state not in LINK_RESULTS:
+        raise ValueError(state)
+    for code in codes:
+        await _execute(
+            f"""UPDATE sms_links SET state = ?, shut_at = NULL
+                WHERE code = ? AND kind = 'offer' AND (state IN {_LIVE_SQL} OR state = 'moving')""",
+            state, code)
+
+
+async def plink_results_unsent(limit: int = 200) -> list[tuple[str, str]]:
+    rows = await _fetch(
+        "SELECT code, state FROM sms_links WHERE state IN ('moved', 'taken') AND shut_at IS NULL "
+        "ORDER BY created_at LIMIT ?", limit)
+    return [(r["code"], r["state"]) for r in rows]
+
+
+async def plink_results_shut(codes: list[str]) -> None:
+    now = _utcnow_iso()
+    for code in codes:
+        await _execute("UPDATE sms_links SET shut_at = ? WHERE code = ? AND state IN ('moved', 'taken')", now, code)
 
 
 async def plink_unshut(limit: int = 200) -> list[str]:
