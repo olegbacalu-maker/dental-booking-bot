@@ -13,6 +13,7 @@ sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import test_account  # noqa: E402
+import test_ads  # noqa: E402
 import test_branches  # noqa: E402
 import test_admin  # noqa: E402
 import test_archive  # noqa: E402
@@ -36,6 +37,7 @@ import test_paylink  # noqa: E402
 import test_update  # noqa: E402
 import test_pure  # noqa: E402
 import test_push  # noqa: E402
+import test_pwa  # noqa: E402
 import test_receipts  # noqa: E402
 import test_renew  # noqa: E402
 import test_robots  # noqa: E402
@@ -190,6 +192,11 @@ SUITES = [
      test_contlink.suite_link),
     ("Кабинет из программы: только своя клиника — филиал не видит главную, общую ноту, «Adaugă»",
      test_contlink.suite_scope),
+    ("Тег Google Ads: значения тега, кука по виду, Google только на странице конверсии", test_ads.suite_rules),
+    ("Тег Google Ads: регистрация — без согласия, с согласием одно событие, отказ, ошибка, повторный вход, чужая кука",
+     test_ads.suite_flow),
+    ("Тег Google Ads: повтор по IDNO, ручной пробный, согласие снято до страницы конверсии", test_ads.suite_edges),
+    ("Тег Google Ads: политика § 2 и § 5 называют то, что делает код", test_ads.suite_policy),
     ("Флот: чистые правила — заголовки, версии", test_fleet.suite_rules),
     ("Флот: компьютеры из запросов программы, страница, карточка, JSON, кабинет", test_fleet.suite_devices),
     ("Флот: активация из программы и кодом привязывает компьютер", test_fleet.suite_activation),
@@ -243,6 +250,7 @@ SUITES = [
     ("Образцы 195 в кабинете: только под входом, своя клиника и филиал, вкладка, SMS, вход из программы",
      test_modele.suite_cabinet),
     *test_plink.SUITES,
+    *test_pwa.SUITES,
     ("Поисковики: noindex на каждом ответе, robots.txt обход не закрывает", test_robots.suite),
     ("Корень облака — кабинет клиники, админка только прямым адресом", test_robots.suite_root),
 ]

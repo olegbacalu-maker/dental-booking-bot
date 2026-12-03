@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 
 from . import config
 
-SCHEMA_VERSION = 26
+SCHEMA_VERSION = 27
 TS = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -433,6 +433,31 @@ MIGRATIONS = {
     26: [
         _add_offer,
         "CREATE TABLE IF NOT EXISTS offer_stops(which TEXT PRIMARY KEY, at TEXT NOT NULL)",
+    ],
+    # Кабинет на телефоне (pwa.py). `cont_sessions` — вход в кабинет строкой на сервере: выход и «Deconectează»
+    # гасят его здесь, кука без живой строки не пускает; `app` — сессия установленного приложения, её срок
+    # продлевается с каждым открытием. `push_subs`/`push_out` — подписки и очередь уведомлений (push.py);
+    # таблицы заводит этот же шаг, чтобы схема одной ветки не зависела от порядка посадки другой.
+    # Отвязка учётной записи уносит её сессии и подписки каскадом.
+    27: [
+        """CREATE TABLE IF NOT EXISTS cont_sessions(
+            id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+            app INTEGER NOT NULL DEFAULT 0, label TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL, seen_at TEXT NOT NULL, expires_at TEXT NOT NULL)""",
+        "CREATE INDEX IF NOT EXISTS ix_cont_sessions_account ON cont_sessions(account_id)",
+        "CREATE INDEX IF NOT EXISTS ix_cont_sessions_expires ON cont_sessions(expires_at)",
+        """CREATE TABLE IF NOT EXISTS push_subs(
+            id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+            session_id TEXT, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL,
+            label TEXT NOT NULL DEFAULT '', events TEXT NOT NULL,
+            created_at TEXT NOT NULL, seen_at TEXT NOT NULL, ok_at TEXT, fails INTEGER NOT NULL DEFAULT 0)""",
+        "CREATE INDEX IF NOT EXISTS ix_push_subs_account ON push_subs(account_id)",
+        """CREATE TABLE IF NOT EXISTS push_out(
+            id INTEGER PRIMARY KEY, sub_id TEXT NOT NULL REFERENCES push_subs(id) ON DELETE CASCADE,
+            clinic_id TEXT NOT NULL REFERENCES clinics(id), kind TEXT NOT NULL, key TEXT NOT NULL,
+            payload TEXT NOT NULL, created_at TEXT NOT NULL, claimed_at TEXT, sent_at TEXT,
+            tries INTEGER NOT NULL DEFAULT 0, result TEXT, UNIQUE(sub_id, kind, key))""",
+        "CREATE INDEX IF NOT EXISTS ix_push_out_pending ON push_out(sent_at, created_at)",
     ],
 }
 

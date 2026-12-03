@@ -118,14 +118,20 @@ def current_user(request: Request) -> str | None:
 # ---------- кабинет клиники ----------
 
 
-def account_cookie(aid: str) -> str:
-    return _token("account", aid, ACCOUNT_TTL)
+def account_cookie(aid: str, sid: str, ttl: int = ACCOUNT_TTL) -> str:
+    """Кука входа в кабинет: запись и сессия на сервере (`pwa.py`). Срок подписи — срок сессии, но
+    решает строка сессии: погашенная на сервере не пускает и с живой подписью."""
+    return _token("account", f"{aid}|{sid}", ttl)
 
 
-def current_account_id(request: Request) -> str | None:
-    """Идентификатор учётной записи из куки кабинета — или None. Сама запись
-    читается из базы: отвязанная (удалённая) запись перестаёт пускать сразу."""
-    return _read("account", request.cookies.get(ACCOUNT_COOKIE, ""))
+def current_session(request: Request) -> tuple[str, str] | None:
+    """(запись, сессия) из куки кабинета — или None. Кука без сессии (выданная до сессий на сервере)
+    не принимается: её не погасить ни выходом, ни «Deconectează»."""
+    body = _read("account", request.cookies.get(ACCOUNT_COOKIE, ""))
+    if body is None or body.count("|") != 1:
+        return None
+    aid, sid = body.split("|")
+    return (aid, sid) if aid and sid else None
 
 
 def clinic_cookie(cid: str) -> str:
@@ -137,6 +143,19 @@ def clinic_cookie(cid: str) -> str:
 
 def current_clinic_id(request: Request) -> str | None:
     return _read("clinic", request.cookies.get(ACCOUNT_COOKIE, ""))
+
+
+def conv_cookie(aid: str, msg: str, ttl: int) -> str:
+    """Одноразовая кука страницы конверсии (ads.py): чья регистрация и её исход."""
+    return _token("conv", f"{aid}|{msg}", ttl)
+
+
+def read_conv(raw: str) -> tuple[str, str] | None:
+    body = _read("conv", raw)
+    if body is None or "|" not in body:
+        return None
+    aid, msg = body.split("|", 1)
+    return aid, msg
 
 
 def oauth_cookie(body: str) -> str:

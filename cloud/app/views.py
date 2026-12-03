@@ -9,7 +9,7 @@ from __future__ import annotations
 import html
 from datetime import datetime, timedelta, timezone
 
-from . import config, contracts, license, maib, mail, modele, sms, sms_guide, tiers, trial
+from . import ads, config, contracts, license, maib, mail, modele, pwa, sms, sms_guide, tiers, trial
 from . import emailconf  # подтверждение ящика (27.10)
 from . import payments as pay  # ⚠️ не `payments`: так зовётся параметр карточки клиники (список строк)
 
@@ -1835,6 +1835,7 @@ CONT_MSG = {
     "google_unverified": "Adresa de e-mail a contului Google nu este confirmată de Google — folosiți alt cont "
                          "Google sau scrieți-ne.",
     "logged_out": "Ați ieșit din cont.",
+    "phone_off": "Telefonul a fost deconectat.",
     "registered_issued": "Clinica a fost înregistrată, perioada de probă este activă. Descărcați programul: "
                          "la prima pornire introduceți aceleași date, iar programul se activează cu codul pe "
                          "care îl trimitem pe e-mailul clinicii.",
@@ -1954,7 +1955,7 @@ CONT_MSG = {
 # вкладка «Abonament și plăți» отозванной клиники: ни формы ноты, ни карты (revoke.py, 11.11)
 _CONT_REVOKED_PAY = ("<p class='lic' style='margin:0'>Licența clinicii a fost retrasă de DentPilot — plata abonamentului "
                      f"nu este disponibilă. Pentru detalii scrieți-ne la {esc(config.SUPPORT_EMAIL)}.</p>")
-_CONT_OK = {"logged_out", "registered_issued", "registered_requested", "saved", "note_created", "note_exists",
+_CONT_OK = {"logged_out", "phone_off", "registered_issued", "registered_requested", "saved", "note_created", "note_exists",
             "note_replaced", "card_paid", "clinic_added", "clinic_added_wait", "group_created",
             "group_replaced", "group_cancelled",
             "linked", "sms_requested", "sms_requested_data", "sms_paper_ok", "sms_paper_pay", "doc_ok", "sms_note_created", "sms_note_exists",
@@ -2204,6 +2205,15 @@ _ICO = {
     "bell": "<path d='M6 9a6 6 0 0 1 12 0v4l2 3H4l2-3z'/><path d='M10 20a2 2 0 0 0 4 0'/>",
     "clock": "<circle cx='12' cy='12' r='9'/><path d='M12 7v5l3 2'/>",
     "message": "<path d='M4 5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1z'/><path d='M8 10h8M8 13h5'/>",
+    # кабинет на телефоне
+    "phone": "<rect x='6.5' y='2.5' width='11' height='19' rx='2.4'/><path d='M10.5 18.5h3'/>",
+    "addsq": "<rect x='4' y='4' width='16' height='16' rx='4'/><path d='M12 8.5v7M8.5 12h7'/>",
+    "dots": "<circle cx='5.5' cy='12' r='1.3'/><circle cx='12' cy='12' r='1.3'/><circle cx='18.5' cy='12' r='1.3'/>",
+    "toggle": "<rect x='3' y='7' width='18' height='10' rx='5'/><circle cx='16' cy='12' r='3'/>",
+    "x": "<path d='M6 6l12 12M18 6L6 18'/>",
+    "wifi-off": "<path d='M3 3l18 18'/><path d='M8.5 16.5a5 5 0 0 1 7 0'/><path d='M5 13a10 10 0 0 1 4.2-2.5'/>"
+                "<path d='M14.8 10.5A10 10 0 0 1 19 13'/><path d='M2 9.5a15 15 0 0 1 4.3-2.8'/>"
+                "<path d='M11 5.6A15 15 0 0 1 22 9.5'/><circle cx='12' cy='20' r='.8'/>",
 }
 
 
@@ -2254,10 +2264,11 @@ def _initials(acc) -> str:
 
 
 def _cont_shell(title: str, inner: str, acc=None, msg: str = "", lead: str = "",
-                eyebrow: str = "Contul clinicii", plain: bool = False) -> str:
+                eyebrow: str = "Contul clinicii", plain: bool = False, attrs: str = "") -> str:
     """Каркас кабинета: липкая шапка (логотип, чип аккаунта с выходом), заголовок
     с надстрочником, баннер сообщения, тело, подвал. `plain` — без заголовка
-    (вход: его роль играет панель бренда)."""
+    (вход: его роль играет панель бренда). `attrs` — атрибуты `<html>` страницы кабинета
+    (`data-app`, `data-badge`: их читает скрипт приложения на телефоне)."""
     site = config.SITE_URL.rstrip("/")
     banner = ""
     if msg:
@@ -2281,11 +2292,12 @@ def _cont_shell(title: str, inner: str, acc=None, msg: str = "", lead: str = "",
             f"<a href='{esc(site)}/privacy.html'>Politica de confidențialitate</a> · "
             f"Întrebări: <a href='mailto:{esc(config.SUPPORT_EMAIL)}'>{esc(config.SUPPORT_EMAIL)}</a> · "
             f"{esc(config.SUPPORT_PHONE)}</p>")
-    return (f"<!doctype html><html lang='ro'><head><meta charset='utf-8'>"
-            f"<meta name='viewport' content='width=device-width, initial-scale=1'>"
-            f"<meta name='robots' content='noindex'>"
-            f"<title>{esc(title)} — DentPilot</title><style>{_CONT_CSS}</style></head>"
-            f"<body>{bar}<div class='wrap'>{head}{banner}{inner}{foot}</div></body></html>")
+    return (f"<!doctype html><html lang='ro'{attrs}><head><meta charset='utf-8'>"
+            f"<meta name='viewport' content='width=device-width, initial-scale=1, viewport-fit=cover'>"
+            f"<meta name='robots' content='noindex'>{PWA_HEAD}"
+            f"<title>{esc(title)} — DentPilot</title><style>{_CONT_CSS}{_PWA_CSS}</style>"
+            f"<script>{_PWA_JS}</script></head>"
+            f"<body>{bar}<div class='wrap'>{head}{banner}{inner}{foot}</div><script>{_PWA_LATE_JS}</script></body></html>")
 
 
 _PERKS = [
@@ -2301,16 +2313,21 @@ def cont_login_page(msg: str = "", enabled: bool = True, values: dict | None = N
     ящик, введённый перед отказом, чтобы не набирать заново."""
     site = config.SITE_URL.rstrip("/")
     typed = esc((values or {}).get("email", ""))
+    ios_note = (f"<p class='only o-ios-app note' style='margin:10px 0 0'>{PWA_T['ios_login']}</p>"
+                if enabled and pwa.IOS_GOOGLE else "")
     by_mail = (f"<form method='post' action='/cont/login/email' style='margin-top:4px'>"
                f"<label for='l-email'>E-mailul clinicii sau al dvs.</label>"
                f"<input id='l-email' type='email' name='email' value='{typed}' required maxlength='{trial.EMAIL_MAX}' "
-               f"autocomplete='email' placeholder='nume@clinica.md'>"
+               f"autocomplete='email' placeholder='nume@clinica.md'>{ios_note}"
                f"<p style='margin:12px 0 0'><button class='primary' style='width:100%'>Trimite codul de intrare</button></p>"
                f"</form><p class='muted' style='margin:10px 0 0'>Primiți pe e-mail un cod de 6 cifre, valabil "
                f"{int(trial.CODE_TTL.total_seconds() // 60)} minute — fără parolă.</p>")
     if enabled:
-        entry = (f"<p style='margin:18px 0 14px'><a class='gbtn' href='/auth/google'>{_G} Continuați cu Google</a></p>"
-                 f"<div class='or'><span>sau cu e-mail</span></div>{by_mail}"
+        # окно приложения на iPhone: Google может увести вход в отдельное окно Safari, где кука окна не видна, —
+        # код на e-mail первым (порядок меняет CSS по классам скрипта головы; без скрипта — как в браузере)
+        entry = (f"<div class='entry{'' if pwa.IOS_GOOGLE else ' no-ios-g'}'>"
+                 f"<p class='e-g' style='margin:18px 0 14px'><a class='gbtn' href='/auth/google'>{_G} Continuați cu Google</a></p>"
+                 f"<div class='or e-or'><span>sau cu e-mail</span></div><div class='e-mail'>{by_mail}</div></div>"
                  f"<p class='muted' style='margin-top:18px'>Prima dată: după intrare completați datele clinicii și primiți perioada de "
                  f"probă de {mail.zile(license.TRIAL_DAYS)}, fără plată. Clinica deja înregistrată la DentPilot cu "
                  f"același e-mail intră direct în cont.</p>")
@@ -2381,9 +2398,20 @@ def cont_register_page(acc, msg: str = "", values: dict | None = None) -> str:
     aside = (f"<div class='card'>{_chead('shield', 'Ce urmează')}{_perks(['Perioada de probă de ' + mail.zile(license.TRIAL_DAYS) + ' se activează imediat; confirmarea vine pe e-mail', 'Descărcați programul din cont; la prima pornire introduceți aceleași date și codul primit pe e-mail', 'IDNO și adresa le completați oricând — sunt necesare doar pentru abonament'])}"
              f"<p class='muted' style='margin-bottom:0'>Aveți deja DentPilot pe un calculator al clinicii? "
              f"Completați aceleași date: trimitem un cod pe e-mailul clinicii și contul se conectează.</p></div>")
-    return _cont_shell("Înregistrarea clinicii", f"<div class='split'>{form}{aside}</div>", acc, msg,
+    return _cont_shell("Înregistrarea clinicii",
+                       f"<div class='split'>{form}{aside}</div>{ads.consent_bar(site + '/privacy.html')}", acc, msg,
                        lead=f"Completați datele clinicii: primiți perioada de probă DentPilot de "
                             f"{mail.zile(license.TRIAL_DAYS)}, fără plată și fără obligații.")
+
+
+def cont_welcome_page(msg: str) -> str:
+    """Между регистрацией и кабинетом (ads.py): единственная страница кабинета с тегом Google — без
+    реквизитов, нот и форм. Сообщение о регистрации кабинет покажет сам, `msg` едет в адресе."""
+    nxt = f"/cont?msg={msg}"
+    inner = (f"<div class='card narrow'>{_chead('building', 'Clinica a fost înregistrată', 'se deschide contul clinicii')}"
+             f"<p>Contul clinicii se deschide în câteva secunde. Nu se deschide? "
+             f"<a href='{esc(nxt)}'>Deschideți contul clinicii</a>.</p></div>{ads.conversion_script(nxt)}")
+    return _cont_shell("Clinica a fost înregistrată", inner, eyebrow="Contul clinicii")
 
 
 def cont_code_page(acc, vid: str, msg: str = "") -> str:
@@ -3250,7 +3278,234 @@ SMARTSCREEN_NOTE = ("La instalare, Windows poate afișa un ecran albastru SmartS
                     "este Oleg Bacalu și porniți instalarea.")
 
 CONT_TABS = (("licenta", "shield", "Licență și program"), ("plati", "card", "Abonament și plăți"),
-             ("clinica", "building", "Clinica"), ("sms", "message", "SMS"), ("documente", "file", "Documente"))
+             ("clinica", "building", "Clinica"), ("sms", "message", "SMS"), ("documente", "file", "Documente"),
+             ("telefon", "phone", "Telefon"))
+
+
+# ---------- кабинет на телефоне (pwa.py): голова, вкладка «Telefon», полоса установки, «Fără internet» ----------
+# Android или iPhone, вкладка браузера или окно приложения — это знает только телефон. Сервер кладёт в страницу все
+# варианты, скрипт головы ставит классы на <html> до первой отрисовки, CSS показывает один. Без скрипта — вариант ПК.
+
+PWA_HEAD = (f"<link rel='manifest' href='{pwa.MANIFEST_PATH}'>"
+            f"<meta name='theme-color' content='{pwa.COLOR}'>"
+            f"<link rel='icon' type='image/png' sizes='32x32' href='{pwa.ICON_PATH.format(key='32')}'>"
+            f"<link rel='apple-touch-icon' href='{pwa.ICON_PATH.format(key='180')}'>"
+            "<meta name='apple-mobile-web-app-title' content='DentPilot'>")
+
+# iPad с видом компьютера называет себя «Macintosh» — выдаёт его касание
+_PWA_JS = ("(function(){var h=document.documentElement,ua=navigator.userAgent,t=navigator.maxTouchPoints||0;"
+           "var ios=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&t>1),and=/Android/.test(ua),app=false;"
+           "try{app=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){}"
+           "h.classList.add('js-pwa',ios?'pwa-ios':and?'pwa-android':'pwa-desktop',app?'pwa-app':'pwa-web',"
+           "ios||and?'pwa-phone':'pwa-pc');"
+           "if(ios&&/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua))h.classList.add('pwa-ios-other')})();")
+
+# Кнопка установки Android — только когда браузер прислал beforeinstallprompt (Samsung Internet, Firefox его не
+# шлют: там строка про меню браузера). Метка приложения — один раз за вкладку: если кука не встала, страница не
+# уходит в круг перезагрузок. Возврат в окно приложения после минуты — свежая страница (нот и срока лицензии в
+# окне без адресной строки иначе не обновить), но не поверх начатой формы.
+_PWA_LATE_JS = (
+    "(function(){var h=document.documentElement,ev=null;function q(s){return document.querySelectorAll(s)}"
+    "window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();ev=e;h.classList.add('pwa-bip')});"
+    "window.addEventListener('appinstalled',function(){ev=null;h.classList.remove('pwa-bip');h.classList.add('pwa-installed')});"
+    "q('[data-pwa-install]').forEach(function(b){b.addEventListener('click',function(e){if(!ev)return;e.preventDefault();"
+    "ev.prompt();ev.userChoice.then(function(){ev=null;h.classList.remove('pwa-bip')})})});"
+    "if('serviceWorker' in navigator)navigator.serviceWorker.register('" + pwa.SW_PATH + "').catch(function(){});"
+    "var K='dp-pwa-strip';try{if(localStorage.getItem(K))h.classList.add('pwa-strip-off')}catch(e){}"
+    "q('[data-strip-close]').forEach(function(b){b.addEventListener('click',function(){h.classList.add('pwa-strip-off');"
+    "try{localStorage.setItem(K,'1')}catch(e){}})});"
+    "var d=document.getElementById('dlg-phone'),f=null;"
+    "if(d){q('form[data-phone]').forEach(function(x){x.addEventListener('submit',function(e){e.preventDefault();f=x;"
+    "d.querySelector('.q').textContent=x.hasAttribute('data-own')?d.getAttribute('data-own')"
+    ":d.getAttribute('data-other').replace('{}',x.getAttribute('data-phone'));d.hidden=false})});"
+    "d.querySelector('[data-dlg-yes]').addEventListener('click',function(){if(f)f.submit()});"
+    "q('[data-dlg-close]').forEach(function(b){b.addEventListener('click',function(){d.hidden=true;f=null})})}"
+    "function seen(){var a=document.querySelector('.ctabs a.on');if(a)a.parentNode.scrollLeft="
+    "Math.max(0,a.offsetLeft-a.parentNode.offsetWidth/2+a.offsetWidth/2)}"
+    "function tel(){h.classList.toggle('on-telefon',location.hash==='#telefon')}"
+    "seen();tel();window.addEventListener('hashchange',function(){tel();setTimeout(seen,0)});"
+    "var app=h.classList.contains('pwa-app'),mark=h.getAttribute('data-app');if(!app||mark===null)return;"
+    "if(mark==='0'&&h.classList.contains('pwa-phone')){var once=true;"
+    "try{once=!sessionStorage.getItem('dp-app-mark');sessionStorage.setItem('dp-app-mark','1')}catch(e){}"
+    "if(once){var b=new URLSearchParams();b.set('touch',String(navigator.maxTouchPoints||0));"
+    "fetch('/cont/telefon/aplicatie',{method:'POST',body:b,credentials:'same-origin'})"
+    ".then(function(r){if(r.status===201)location.reload()}).catch(function(){})}}"
+    "if('setAppBadge' in navigator){var n=+h.getAttribute('data-badge')||0;"
+    "(n?navigator.setAppBadge(n):navigator.clearAppBadge()).catch(function(){})}"
+    "var hid=0,dirty=false;document.addEventListener('input',function(){dirty=true});"
+    "document.addEventListener('visibilitychange',function(){if(document.hidden){hid=Date.now();return}"
+    "if(hid&&!dirty&&Date.now()-hid>=60000)location.reload()})})();")
+
+_PWA_CSS = """
+.only,.oi-ios,.oi-android,.o-phone{display:none}
+html:not(.js-pwa) .o-desktop,html.pwa-desktop .o-desktop,html.pwa-phone.pwa-web.pwa-android .o-android,
+html.pwa-phone.pwa-web.pwa-ios .o-ios,html.pwa-ios.pwa-app .o-ios-app,html.pwa-ios-other .o-ios-other,
+html.pwa-phone .o-phone{display:block}
+html.pwa-ios .oi-ios,html.pwa-android .oi-android{display:inline}
+html.pwa-ios-other .ios-safari,html.pwa-phone .no-phone,html.pwa-app .not-app{display:none!important}
+.bip{display:none}html.pwa-bip .bip{display:block}
+.is-inst{display:none!important}html.pwa-installed .is-inst{display:flex!important}html.pwa-installed .not-inst{display:none}
+.entry{display:flex;flex-direction:column}
+html.pwa-ios.pwa-app .entry .e-mail{order:-1;margin-top:18px}
+html.pwa-ios.pwa-app .entry .e-g{margin:14px 0 0!important}
+html.pwa-ios.pwa-app .entry .e-or,html.pwa-ios.pwa-app .entry.no-ios-g .e-g{display:none}
+.pwa-inst .qrrow{display:grid;grid-template-columns:132px minmax(0,1fr);gap:20px;align-items:center}
+.pwa-inst .qr{display:block;width:132px;height:132px;border:1px solid var(--line);border-radius:14px;padding:8px;background:#fff}
+.pwa-inst .qr svg{display:block;width:100%;height:100%}
+.pwa-inst .lead2{font-size:15px;line-height:1.5;margin:0 0 10px}
+.isteps{list-style:none;padding:0;margin:12px 0 4px;display:grid;gap:10px}
+.isteps li{display:flex;align-items:center;gap:12px;font-size:14.5px;line-height:1.4;background:var(--bg);border-radius:12px;padding:10px 12px}
+.isteps .ib{width:34px;height:34px;border-radius:10px;background:#fff;border:1px solid var(--line);color:#1D6FE0;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.isteps .nr{font-weight:700;color:var(--teal-d);min-width:14px}
+.okline{display:flex;align-items:center;gap:10px;font-size:14.5px;margin:0;line-height:1.45}
+.okline svg{flex:none}
+.pwa-strip{display:none;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-left:3px solid var(--teal);border-radius:14px;padding:10px 10px 10px 12px;margin:-4px 0 16px;box-shadow:var(--shadow)}
+html.pwa-phone.pwa-web .pwa-strip{display:flex}
+html.on-telefon .pwa-strip,html.pwa-strip-off .pwa-strip{display:none!important}
+.pwa-strip .ico{width:34px;height:34px;border-radius:10px;background:var(--teal-soft);color:var(--teal-d);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.pwa-strip .t{flex:1;min-width:0;font-size:13.5px;line-height:1.35;color:var(--muted)}.pwa-strip .t b{display:block;font-size:14.5px;color:var(--ink)}
+.pwa-strip .btn.sm{width:auto;padding:8px 12px;flex:none;display:inline-flex}
+.pwa-strip button.x{background:transparent;border:0;padding:4px;color:var(--muted);flex:none;display:inline-flex;cursor:pointer}
+.phones{list-style:none;margin:0;padding:0}
+.phones li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #EEF2F1;font-size:14px;line-height:1.4}
+.phones li:first-child{border-top:0;padding-top:2px}
+.phones .pico{width:34px;height:34px;border-radius:10px;background:var(--bg);color:var(--ink);display:inline-flex;align-items:center;justify-content:center}
+.phones .when{color:var(--muted);font-size:12.5px}.phones .nm{font-weight:600}.phones .em{font-size:13px;color:var(--ink)}
+.phones form{margin:0}.phones button.sm{padding:7px 11px;font-size:13.5px}
+.phones .tag{margin-left:6px;font-size:11.5px;padding:2px 8px}
+.pwa-dlg{position:fixed;inset:0;z-index:20;background:rgba(14,30,36,.42);display:flex;align-items:flex-end;justify-content:center;padding:16px}
+.pwa-dlg[hidden]{display:none}
+.pwa-dlg .box{background:#fff;border-radius:20px;max-width:440px;width:100%;padding:22px 20px 18px;box-shadow:0 20px 60px -20px rgba(0,0,0,.4)}
+.pwa-dlg p.q{margin:0 0 6px;font-size:16px;line-height:1.5;font-weight:500}
+.pwa-dlg .btns{display:grid;gap:8px;margin-top:16px}.pwa-dlg .btns button{width:100%;padding:12px 16px;font-weight:600}
+button.danger{background:#B91C1C!important;border-color:#B91C1C!important;color:#fff!important}
+@media (min-width:721px){.pwa-dlg{align-items:center}}
+@media (max-width:720px){.pwa-inst .qrrow{grid-template-columns:1fr}.phones li{grid-template-columns:34px minmax(0,1fr)}.phones li form{grid-column:2;justify-self:start}}
+html.pwa-app .top{padding-top:env(safe-area-inset-top)}
+"""
+
+PWA_T = {
+    "inst_title": "DentPilot pe telefon",
+    "inst_sub": "contul clinicii ca aplicație",
+    "inst_text": "Pictogramă pe ecran, fără browser, și notificări despre plăți, termenul licenței și calculatoare noi. "
+                 "Fără Google Play și fără App Store.",
+    "inst_pc": "<b>DentPilot pe telefon:</b> deschideți cloud.dentpilot.md/cont pe telefon și apăsați "
+               "„Instalează pe telefon”. Sau scanați codul cu camera telefonului.",
+    "inst_android_btn": "Instalează pe telefon",
+    "inst_android_hint": "Din meniul browserului (cele trei puncte) alegeți „Instalați aplicația” sau "
+                         "„Adăugați pe ecranul de pornire”.",
+    "inst_android_done": "Gata: DentPilot este pe ecranul telefonului. Deschideți-l de acolo.",
+    "inst_ios": "<b>Pe iPhone, în Safari:</b>",
+    "inst_ios_steps": ("Apăsați „Mai multe” (cele trei puncte), apoi „Partajați”. Dacă vedeți direct „Partajați”, "
+                       "apăsați-l pe el.",
+                       "Alegeți „Adăugați la ecranul principal” (mai jos în listă).",
+                       "Dacă apare „Deschideți ca aplicație web”, lăsați-l pornit și apăsați „Adăugați”.",
+                       "Deschideți DentPilot de pe ecranul principal și intrați în cont."),
+    "inst_ios_other": "Pe iPhone aplicația se pune din Safari: deschideți cloud.dentpilot.md/cont în Safari și "
+                      "urmați pașii.",
+    "strip_text": "pictogramă pe ecran și notificări",
+    "strip_btn": "Instalează",
+    "strip_steps": "Pașii",
+    "phones_title": "Telefoane conectate",
+    "phones_sub": "unde acest cont este deschis ca aplicație",
+    "phones_here": "acest telefon",
+    "phones_row": "conectat la {} · ultima deschidere {}",
+    "phones_off": "Deconectează",
+    "phones_empty": "Niciun telefon conectat. Puneți DentPilot pe telefon — mai sus.",
+    "phones_foot": f"Pe telefon contul rămâne deschis {pwa.APP_DAYS} de zile de la ultima deschidere; apoi cere din "
+                   f"nou intrarea. Ați pierdut telefonul? Deconectați-l de aici.",
+    "dlg_other": "Deconectați telefonul „{}”? Contul se închide pe el, iar notificările nu mai vin acolo.",
+    "dlg_own": "Deconectați acest telefon? Contul se închide aici, iar notificările nu mai vin. Pentru a reveni — "
+               "intrați din nou.",
+    "dlg_no": "Renunță",
+    "off_title": "Fără internet",
+    "off_text": "Contul clinicii se deschide doar cu internet: nota de plată și termenul licenței trebuie să fie la zi. "
+                "Verificați conexiunea și încercați din nou.",
+    "off_btn": "Încearcă din nou",
+    "ios_login": "Pe iPhone, în aplicație, intrarea cu codul pe e-mail merge cel mai sigur: Google poate deschide o "
+                 "fereastră separată.",
+    "pc_only": "DentPilot se instalează pe calculatorul clinicii — deschideți contul pe calculator.",
+}
+
+_QR = None
+
+
+def _qr() -> str:
+    """Код QR адреса кабинета — разметкой в странице, без своего адреса: файл из репозитория, данных клиники нет."""
+    global _QR
+    if _QR is None:
+        _QR = (pwa.ASSETS / "qr-cont.svg").read_text(encoding="utf-8")
+    return _QR
+
+
+def _pwa_install() -> str:
+    """Карточка «DentPilot pe telefon»: ПК — код QR, Android — кнопка браузера (или его меню), после установки —
+    «Gata», iPhone — шаги Safari. В окне приложения карточки нет."""
+    pc = (f"<div class='only o-desktop'><div class='qrrow'><span class='qr' role='img' aria-label='cloud.dentpilot.md/cont'>"
+          f"{_qr()}</span><div><p class='lead2'>{PWA_T['inst_pc']}</p>"
+          f"<p class='muted' style='margin:0'>{PWA_T['inst_text']}</p></div></div></div>")
+    android = (f"<div class='only o-android'><p class='lead2'>{PWA_T['inst_text']}</p>"
+               f"<div class='not-inst'><p class='bip' style='margin:12px 0 0'><a class='btn' href='#telefon' "
+               f"data-pwa-install>{_ic('download')} {PWA_T['inst_android_btn']}</a></p>"
+               f"<p class='muted' style='margin:10px 0 0'>{PWA_T['inst_android_hint']}</p></div>"
+               f"<p class='okline is-inst'>{_CHECK}<span>{PWA_T['inst_android_done']}</span></p></div>")
+    icons = ("dots", "addsq", "toggle", "phone")
+    steps = "".join(f"<li><span class='ib'>{_ic(i, 20)}</span><span class='nr'>{n}</span><span>{t}</span></li>"
+                    for n, (i, t) in enumerate(zip(icons, PWA_T["inst_ios_steps"]), 1))
+    ios = (f"<div class='only o-ios'><p class='lead2'>{PWA_T['inst_text']}</p>"
+           f"<div class='ios-safari'><p class='lead2' style='margin:12px 0 0'>{PWA_T['inst_ios']}</p>"
+           f"<ol class='isteps'>{steps}</ol></div>"
+           f"<p class='only o-ios-other warnbox' style='margin:12px 0 0'>{PWA_T['inst_ios_other']}</p></div>")
+    return (f"<div class='card pwa-inst not-app'>{_chead('phone', PWA_T['inst_title'], PWA_T['inst_sub'])}"
+            f"{pc}{android}{ios}</div>")
+
+
+def _pwa_strip() -> str:
+    """Полоса над вкладками — только на телефоне во вкладке браузера; ведёт во вкладку «Telefon» (на Android
+    кнопка сразу открывает окно установки, если браузер его дал). Закрытую телефон помнит."""
+    return (f"<div class='pwa-strip'><span class='ico'>{_ic('phone')}</span><span class='t'>"
+            f"<b>{PWA_T['inst_title']}</b>{PWA_T['strip_text']}</span>"
+            f"<a class='btn sm' href='#telefon' data-pwa-install><span class='oi-android'>{PWA_T['strip_btn']}</span>"
+            f"<span class='oi-ios'>{PWA_T['strip_steps']}</span></a>"
+            f"<button class='x' type='button' aria-label='Închide' data-strip-close>{_ic('x', 18)}</button></div>")
+
+
+def _pwa_phones(phones: list, q: str = "") -> str:
+    """«Telefoane conectate»: телефоны всех входов клиники, с почтой входа. «acest telefon» — у своей строки (она
+    бывает только в окне приложения на самом телефоне)."""
+    rows = ""
+    for p in phones:
+        tag = f"<span class='tag ok'>{PWA_T['phones_here']}</span>" if p["own"] else ""
+        rows += (f"<li><span class='pico'>{_ic('phone', 18)}</span><div><div class='nm'>{esc(p['label'])}{tag}</div>"
+                 f"<div class='em'>{esc(p['email'])}</div>"
+                 f"<div class='when'>{PWA_T['phones_row'].format(_ro(p['created_at']), _ro(p['seen_at']))}</div></div>"
+                 f"<form method='post' action='/cont/telefon/{esc(p['key'])}/deconecteaza{q}' "
+                 f"data-phone='{esc(p['label'])}'{' data-own' if p['own'] else ''}>"
+                 f"<button class='sm'>{PWA_T['phones_off']}</button></form></li>")
+    body = f"<ul class='phones'>{rows}</ul>" if rows else f"<p class='muted' style='margin:0'>{PWA_T['phones_empty']}</p>"
+    return (f"<div class='card'>{_chead('phone', PWA_T['phones_title'], PWA_T['phones_sub'])}{body}"
+            f"<p class='note'>{PWA_T['phones_foot']}</p></div>")
+
+
+def _pwa_dialog() -> str:
+    """Подтверждение «Deconectează»: у своего и чужого телефона разные слова; текст ставит скрипт."""
+    return (f"<div class='pwa-dlg' id='dlg-phone' hidden data-other='{esc(PWA_T['dlg_other'])}' "
+            f"data-own='{esc(PWA_T['dlg_own'])}'><div class='box' role='dialog' aria-modal='true'>"
+            f"<p class='q'></p><div class='btns'>"
+            f"<button class='danger' type='button' data-dlg-yes>{PWA_T['phones_off']}</button>"
+            f"<button type='button' data-dlg-close>{PWA_T['dlg_no']}</button></div></div></div>")
+
+
+def offline_page() -> str:
+    """«Fără internet» — её отдаёт `sw.js`, когда сети нет; единственная страница в кэше телефона."""
+    inner = (f"<div class='card narrow' style='text-align:center;padding:34px 24px'>"
+             f"<div style='width:64px;height:64px;border-radius:18px;background:var(--teal-soft);color:var(--teal-d);"
+             f"display:inline-flex;align-items:center;justify-content:center;margin:0 auto 14px'>{_ic('wifi-off', 30)}</div>"
+             f"<h2 style='margin:0 0 8px;font-size:22px;letter-spacing:-.02em'>{PWA_T['off_title']}</h2>"
+             f"<p style='margin:0 0 18px;font-size:15px;line-height:1.55'>{PWA_T['off_text']}</p>"
+             f"<p style='margin:0'><button class='primary' onclick='location.reload()'>{PWA_T['off_btn']}</button></p>"
+             f"</div>")
+    return _cont_shell(PWA_T["off_title"], inner, plain=True)
 
 
 def _cpick(cab: list, cur: str, now: datetime) -> str:
@@ -3280,7 +3535,8 @@ def _cpick(cab: list, cur: str, now: datetime) -> str:
 def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", devices: list = (),
               smsinfo: dict | None = None, cab: list = (), group=None, scoped: bool = False,
               branch: bool = False, docs: list = (), docs_mine: list = (), docs_fragment: str = "",
-              tab: str = "", modele_sms: bool = False, smsshop: dict | None = None) -> str:
+              tab: str = "", modele_sms: bool = False, smsshop: dict | None = None,
+              phone: dict | None = None) -> str:
     """Дашборд клиники в кабинете — по вкладкам (29.10): Licență și program · Abonament și plăți · Clinica
     · SMS (когда пакет предложен) · Documente; `smsshop` — остаток и пакеты SMS этой клиники (05.11,
     `_cont_sms_shop`), `smsinfo` — имя отправителя кабинета (у филиала из кнопки программы его нет,
@@ -3290,7 +3546,8 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
     из кабинета, как у нескольких клиник, но без их имён). `cab` — клиники учётной записи для списка (26.10): больше
     одной — список «Clinicile mele» сверху, формы несут клинику (?c=), код компьютера на
     панели программы; одна — как прежде, плюс строка «Adaugă clinică». `group` — открытая
-    общая нота, где эта клиника."""
+    общая нота, где эта клиника. `phone` — вкладка «Telefon» (pwa.py): открыт ли кабинет в окне приложения и
+    телефоны клиники; None — вкладки нет (сессия кнопки программы)."""
     now = datetime.now(timezone.utc)
     st = license.state(_ts(sub["valid_until"]) if sub else None, sub["grace_days"] if sub else 0, now)
     site = config.SITE_URL.rstrip("/")
@@ -3342,9 +3599,12 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
             f"{('<p class=' + chr(39) + 'muted' + chr(39) + ' style=' + chr(39) + 'margin:14px 0 0' + chr(39) + '>' + lic['check'] + '</p>') if lic['check'] else ''}"
             f"{how}</div><div class='side'><p class='eyebrow'>Programul</p>"
             f"<div class='big'>DentPilot{ver}</div>"
-            f"<p class='small'>Instalator semnat digital — arhivă zip cu {setup}.</p>"
-            f"<p class='small'>{SMARTSCREEN_NOTE}</p>"
-            f"<div class='actions'><a class='btn' href='/descarca'>{_ic('download')} Descarcă DentPilot{ver}</a>{code_btn}{act}</div>"
+            # установщик — для Windows: на телефоне вместо него строка, код компьютера остаётся (его читают с
+            # телефона и вводят на компьютере)
+            f"<p class='small no-phone'>Instalator semnat digital — arhivă zip cu {setup}.</p>"
+            f"<p class='small no-phone'>{SMARTSCREEN_NOTE}</p>"
+            f"<p class='small o-phone'>{PWA_T['pc_only']}</p>"
+            f"<div class='actions'><a class='btn no-phone' href='/descarca'>{_ic('download')} Descarcă DentPilot{ver}</a>{code_btn}{act}</div>"
             f"</div></div>")
     devs = (f"<div class='card'>{_chead('monitor', 'Calculatoare cu DentPilot', 'versiunea programului și ultima verificare a licenței')}"
             f"{_cont_devices(list(devices), release.version if release else '')}</div>")
@@ -3396,7 +3656,8 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
     panes = {"licenta": hero + f"<div class='grid2'>{devs}{acct}</div>", "plati": pays,
              "clinica": data + (_clinics_card(cab, c["id"], now) if multi else "") + branches,
              "sms": shop_card + sms_card,
-             "documente": _cont_docs_body(c, list(docs), docs_mine, docs_fragment, q, modele_sms)}
+             "documente": _cont_docs_body(c, list(docs), docs_mine, docs_fragment, q, modele_sms),
+             "telefon": (_pwa_install() + _pwa_phones(phone["phones"], q)) if phone is not None else ""}
     # счётчик «ждёт вас» у вкладки: открытая нота (своя или общая); у SMS — ожидающие ноты SMS и имя,
     # запрошенное без загруженного заявления
     counts = {"plati": 1 if (pending or group is not None) else 0,
@@ -3412,7 +3673,11 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
              f"<script>{_TABS_JS}</script>")
     top = _cpick(cab, c["id"], now) if multi else ""
     eyebrow = f"Contul clinicii · {len(cab)} clinici" if multi else "Contul clinicii"
-    return _cont_shell(c["name"], top + inner, acc, msg, eyebrow=eyebrow)
+    if phone is None:
+        return _cont_shell(c["name"], top + inner, acc, msg, eyebrow=eyebrow)
+    # число на значке приложения — то же «ждёт вас», что у вкладок
+    attrs = f" data-app='{1 if phone['app'] else 0}' data-badge='{sum(counts.values())}'"
+    return _cont_shell(c["name"], top + _pwa_strip() + inner + _pwa_dialog(), acc, msg, eyebrow=eyebrow, attrs=attrs)
 
 
 # ---------- кабинет: клиника в кабинет, код компьютера, общая нота (26.10) ----------

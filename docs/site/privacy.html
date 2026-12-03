@@ -50,24 +50,38 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
 
   <h2 id="cookie">2. Ce date colectează site-ul</h2>
   <ul>
-    <li><b>Statistica vizitelor — doar cu acordul dvs.</b> La prima vizită
-    site-ul vă întreabă dacă acceptați Google Analytics. Până nu apăsați
-    „Accept”, nu se încarcă nimic de la Google și nu se pune niciun
-    cookie.</li>
+    <li><b>Statistica vizitelor și măsurarea reclamei — doar cu acordul
+    dvs.</b> La prima vizită site-ul vă întreabă dacă acceptați Google
+    Analytics și Google Ads. Până nu apăsați „Accept”, nu se încarcă nimic
+    de la Google și nu se pune niciun cookie de la Google.</li>
     <li>Dacă acceptați, Google Analytics 4 (furnizat de Google Ireland
     Limited și Google LLC) pune cookie-urile <code>_ga</code> și
     <code>_ga_…</code>, valabile cel mult 13 luni, iar noi vedem statistici
     agregate: ce pagini se citesc, țara și orașul aproximativ, tipul de
     dispozitiv și browser, de unde ați ajuns pe site. Nu vedem cine
     sunteți; Google Analytics nu păstrează adresa IP. Semnalele Google
-    pentru publicitate sunt dezactivate. Datele se păstrează în Google
-    Analytics 2 luni. Google poate prelucra aceste date și pe servere din
-    afara Republicii Moldova, inclusiv în SUA
+    pentru publicitate sunt dezactivate în Google Analytics. Datele se
+    păstrează în Google Analytics 2 luni.</li>
+    <li id="reclama">Tot cu acordul dvs., Google Ads (aceeași companie) ne
+    arată dacă o reclamă DentPilot™ din Google a adus o clinică înregistrată.
+    Google Ads pune pe domeniul dentpilot.md (deci și pentru contul clinicii,
+    cloud.dentpilot.md) cookie-ul <code>_gcl_au</code> și, dacă ați venit
+    dintr-o reclamă, <code>_gcl_aw</code> cu identificatorul clicului pe
+    reclamă, valabile 90 de zile. După înregistrarea unei clinici în cont, o
+    singură pagină de confirmare transmite Google faptul înregistrării —
+    fără denumirea clinicii, IDNO, e-mail sau telefon (punctul 5). Google
+    poate folosi și propriile cookie-uri, pe domeniile sale, ca să lege
+    clicul de înregistrare. Nu folosim reclama personalizată (remarketing)
+    și nu transmitem Google liste de clienți.</li>
+    <li>Google poate prelucra datele de mai sus și pe servere din afara
+    Republicii Moldova, inclusiv în SUA
     (<a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener">cum folosește Google datele de pe site-uri</a>).</li>
-    <li>Alegerea dvs. se ține minte în browser (localStorage), fără cookie.
-    O puteți schimba oricând din linkul „Setări cookie” din subsolul
-    paginii principale; retragerea acordului șterge cookie-urile
-    Google Analytics.</li>
+    <li>Alegerea dvs. se ține minte 12 luni în cookie-ul strict necesar
+    <code>dp_consent</code> pe domeniul dentpilot.md, ca site-ul și contul
+    clinicii să nu vă întrebe de două ori; el conține doar „acceptat” sau
+    „refuzat”. O puteți schimba oricând din linkul „Setări cookie” din
+    subsolul paginii principale; retragerea acordului șterge cookie-urile
+    Google Analytics și Google Ads.</li>
     <li id="formular">Formularul „Solicită o prezentare” trimite datele introduse
     (nume, clinică, telefon, e-mail — opțional — și canalul preferat de contact:
     telefon, WhatsApp sau Viber) pe serverul nostru (Cloudflare) și mai departe prin
@@ -218,6 +232,13 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     durata autentificării Google (10 minute), și <code>dp_cont</code>, sesiunea
     contului (7 zile sau până la ieșire). Google prelucrează autentificarea
     conform <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">politicii sale de confidențialitate</a>.
+    Paginile contului nu încarcă nimic de la Google, cu o singură excepție:
+    dacă ați acceptat cookie-urile Google (<a href="#reclama">punctul 2</a>;
+    dacă nu ați răspuns pe site, vă întreabă pagina de înregistrare), după
+    înregistrarea clinicii se deschide pentru câteva secunde o pagină de
+    confirmare, fără datele clinicii, care încarcă Google Ads și îi transmite
+    faptul înregistrării. Până la ea ajunge cookie-ul <code>dp_conv</code>
+    (cel mult 10 minute; pagina de confirmare îl șterge).
     În cont vedeți termenul licenței, descărcați programul, comandați
     nota de plată și vă actualizați datele clinicii; cu modulul SMS (DentPilot™ Plus și Premium) cereți
     numele expeditorului, descărcați cererea completată pentru SMS.MD și o
@@ -232,7 +253,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     abuzurile; în rest apare doar în jurnalele tehnice ale serverului, care se
     șterg automat.</li>
     <li><b>Cine le vede:</b> doar furnizorul. Datele nu se transmit terților,
-    cu excepția furnizorului de găzduire a serverului (Contabo GmbH) și a
+    cu excepția furnizorului de găzduire a serverului (Contabo GmbH); a
+    Google (Google Ads), numai cu acordul dvs. și numai faptul înregistrării
+    clinicii, fără datele ei (mai sus); și a
     furnizorului de e-mail prin care se trimit notificările către clinică și
     notificările interne ale furnizorului (Google, serviciul Gmail; de
     exemplu, cererea de probă ajunge la furnizor prin e-mail, cu datele de
