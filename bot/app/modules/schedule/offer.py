@@ -59,40 +59,49 @@ VIA = "sms"
 # почему человеку SMS о месте не положена — подсказка строки «Sunați»; `lab` — звонок нужен
 # и без пакета: спросить, готов ли он прийти раньше, чем придёт работа
 WHY_SMS = {
-    "lab": "lucrarea de laborator nu a sosit",
-    "sms_off": "nu dorește SMS",
-    "sms_phone": "telefon nepotrivit pentru SMS",
-    "archived": "fișă arhivată",
-    "sms_skip": "fără SMS la această programare",
-    "live": "are deja o ofertă la alt loc",
-    "today": "a primit azi o ofertă",
-    "per_appt": "a primit deja 3 oferte",
+    "lab": "Lucrarea de laborator pentru această programare nu este primită",
+    "sms_off": "Remindere SMS oprite la cererea pacientului",
+    "sms_phone": "Numărul nu este un mobil din Moldova",
+    "archived": "Fișă arhivată",
+    "sms_skip": "Fără SMS la această programare",
+    "live": "Are deja o ofertă la alt loc",
+    "today": "A primit deja un SMS despre un loc în această zi",
+    "per_appt": f"Pentru această programare s-au trimis deja {PER_APPT} oferte",
 }
 
-# почему SMS по месту не идёт (`db.OFFER_HOLDS`) — строка места у стойки
+# почему SMS по месту не идёт (`db.OFFER_HOLDS`) — строка места и подсказка «Sunați» у тех,
+# кому SMS уже не уйдёт; числа настройки подставляет `hold_text`
 HOLD_WORDS = {
     "": "",
-    "lead": "mai puțin de 3 ore până la loc — sunați",
-    "quiet": "SMS pleacă în orele clinicii",
-    "cap": "limita zilnică de SMS pentru locuri a fost atinsă — sunați",
-    "balance": "pachetul SMS s-a terminat",
-    "offline": "serverul nu a răspuns",
-    "stop": "SMS-urile pentru locuri sunt oprite temporar",
-    "chain": "prea multe mutări în lanț — sunați",
-    "done": "SMS-urile au plecat la toți",
-    "none": "nimeni nu poate primi SMS — sunați",
-    "refused": "serverul a refuzat SMS-ul — sunați",
+    "lead": "Mai puțin de 3 ore până la loc — prea târziu pentru SMS",
+    "quiet": "Clinica este închisă — SMS-ul pleacă la deschidere",
+    "cap": "Limita de {daily} SMS despre locuri pe zi este atinsă",
+    "balance": "Pachetul SMS s-a terminat",
+    "offline": "Linkul nu a putut fi creat — încercăm din nou",
+    "stop": "SMS-urile despre locuri sunt oprite temporar de DentPilot",
+    "chain": "Loc eliberat de o mutare pe un loc — SMS doar pentru primele {chain} locuri din lanț",
+    "done": "SMS-urile despre acest loc au plecat la primii din listă",
+    "none": "Nimeni de pe listă nu poate primi SMS",
+    "refused": "Serverul a refuzat SMS-ul — încercăm din nou",
 }
+# лестница выключена совсем — «primele 0 locuri» не по-человечески
+CHAIN_OFF_WORDS = "Loc eliberat de o mutare pe un loc — fără SMS pentru astfel de locuri"
+# у этих причин SMS о месте уже не уйдёт никому из ждущих: стойке — «Sunați»; прочие — пауза,
+# часы клиники или повтор после молчания сервера, SMS ещё уйдёт
+CALL_HOLDS = ("lead", "cap", "balance", "stop", "chain", "done", "none")
 
 # судьба SMS «mutată» в строке переноса; «» — места без SMS о месте («Mută» стойки) она не ждёт
 MOVED_SMS_WORDS = {
     "": "",
-    "sent": "SMS-ul despre mutare a plecat",
-    "delivered": "SMS-ul despre mutare a fost livrat",
-    "undelivered": "SMS-ul despre mutare nu a fost livrat",
-    "wait": "SMS-ul despre mutare pleacă în orele clinicii",
-    "none": "SMS-ul despre mutare nu a plecat",
+    "sent": "SMS trimis",
+    "delivered": "SMS trimis · livrat",
+    "undelivered": "SMS nelivrat — sunați pacientul",
+    "wait": "SMS pleacă în orele clinicii",
+    "none": "SMS netrimis — sunați pacientul",
 }
+# доставка SMS о месте в подсказке «SMS trimis …»: пока ответа оператора нет — без слова
+DLR_WORDS = {db.SMS_DELIVERED: "livrat", db.SMS_UNDELIVERED: "nelivrat", db.SMS_FAILED: "nelivrat",
+             db.SMS_EXPIRED: "nelivrat"}
 _MOVED_STATE = {db.SMS_QUEUED: "sent", db.SMS_SENT: "sent", db.SMS_DELIVERED: "delivered",
                 db.SMS_UNDELIVERED: "undelivered", db.SMS_FAILED: "undelivered", db.SMS_EXPIRED: "undelivered"}
 
@@ -117,6 +126,14 @@ def auto_on(s: dict | None = None, cloud_auto: bool = False) -> bool:
     нынешней редакции, стоп-кран поставщика не опущен (`cloud_auto` из забора ответов)."""
     s = s if s is not None else settings()
     return on(s) and splan.offer_auto(s) and cloud_auto
+
+
+def hold_text(hold: str, s: dict | None = None) -> str:
+    """Слово причины места с числами настройки клиники (потолок дня, лестница)."""
+    link = (s if s is not None else settings())[splan.LINK_KEY]
+    if hold == "chain" and not int(link["offer_chain"]):
+        return CHAIN_OFF_WORDS
+    return HOLD_WORDS.get(hold, "").format(daily=link["offer_daily"], chain=link["offer_chain"])
 
 
 def send_from(at: datetime) -> datetime | None:
@@ -201,7 +218,11 @@ async def step(o, now: datetime, s: dict) -> int:
         if room <= 0:
             return await _hold(o, "cap")
     if when is None or when > now:
-        return await _hold(o, "quiet" if due is None or due <= now else "", when)
+        # «quiet» — SMS не может уйти прямо сейчас (часы клиники, тихие часы): стойке час открытия без
+        # «Trimite acum». Сравнивать с `due` нельзя: `send_at` уже хранит час открытия, и ночью
+        # причина оставалась бы пустой до утра. Открыто и идёт пауза — причина пустая, кнопка снимает паузу.
+        open_now = send_from(now)
+        return await _hold(o, "" if open_now is not None and open_now <= now else "quiet", when)
     since = cw.day_start(now)
     asked = {i["appt_id"] for i in await db.invites_of(o["id"])}
     picks = []
@@ -337,8 +358,10 @@ async def answer(link: dict, state: str, at: datetime, seq: int, cloud_auto: boo
     # работа лаборатории, заказанная уже после SMS, тоже оставляет решение стойке
     if (o is not None and o["state"] == db.OFFER_OPEN and auto_on(cloud_auto=cloud_auto)
             and o["slot_at"] - datetime.now(eng.TZ) >= LEAD_AUTO
-            and not await db.lab_waiting(inv["appt_id"])):
-        await _auto_move(o, inv, at)
+            and not await db.lab_waiting(inv["appt_id"])
+            and await _auto_move(o, inv, at) == "ok_wl_move"):
+        return True
+    plink_loop.wanted(seq)
     return True
 
 

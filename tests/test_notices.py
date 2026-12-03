@@ -123,10 +123,19 @@ def suite_rules(res: Result) -> None:
         upd.STATE.update(latest="v9.9.9")
         from app.core import plink_loop
         keep_cant, keep_allowed = dict(plink_loop._cant), plink_loop.allowed
+        keep_want = dict(plink_loop._want)
         keep_test = dict(notices._test)
         try:
             plink_loop._cant["seq"], plink_loop.allowed = 7, (lambda: True)
             cant = plink_loop.cant_item() or {}
+            plink_loop._want["seq"] = 9
+            want = notices.want_item(at(12)) or {}
+            res.check("«Vreau» на место у часов — номер перемены, без имени и места; ведёт в раздел мест",
+                      (want.get("id"), want.get("title"), want.get("body"), want.get("open"), "again" in want),
+                      ("loc:9", "Un pacient vrea un loc eliberat", "Deschideți „Locuri eliberate”.",
+                       "/admin#locuri-eliberate", False))
+            plink_loop._want["seq"] = 0
+            res.check("«Vreau» у часов — пока стойке нечего ждать, молчит", notices.want_item(at(12)), None)
             notices.test_start(at(12))
             probe = notices.test_item(at(12)) or {}
             res.ok("поводы «Nu pot veni» и пробный нашлись (иначе проверять нечего)",
@@ -141,6 +150,8 @@ def suite_rules(res: Result) -> None:
         finally:
             plink_loop._cant.clear()
             plink_loop._cant.update(keep_cant)
+            plink_loop._want.clear()
+            plink_loop._want.update(keep_want)
             plink_loop.allowed = keep_allowed
             notices._test.clear()
             notices._test.update(keep_test)

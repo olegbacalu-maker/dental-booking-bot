@@ -141,7 +141,7 @@ _GSYNC = "app/modules/doctors/gcal_sync.py"
 _PLINK_WRITER = "app/modules/schedule/plink.py"
 # Колокольчик: поводы у часов — закрытый список функций `core/notices.py`.
 _NOTICES = "app/core/notices.py"
-_CLOCK_OK = frozenset({"update_item", "license_item", "sms_item", "cant_item", "test_item"})
+_CLOCK_OK = frozenset({"update_item", "license_item", "sms_item", "cant_item", "want_item", "test_item"})
 # «Vrea mai devreme»: двери «место освободилось», модуль переноса по месту и запрещённое ему у db
 _WL_ROUTES = "app/modules/schedule/routes.py"
 _WL_MODULE = "app/modules/schedule/waitlist.py"

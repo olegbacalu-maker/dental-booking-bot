@@ -79,8 +79,8 @@ def suite_registry(res: Result) -> None:
     res.ok("исходники нашлись: реестр и две двери",
            bool(notices.CAUSES) and bool(notices.EVENTS) and callable(notices.bell) and callable(notices.items))
     clock = [c.clock for c in notices.CAUSES if c.clock]
-    res.check("у часов — прежние поводы в прежнем порядке",
-              clock, ["update_item", "license_item", "sms_item", "cant_item", "test_item"])
+    res.check("у часов — прежние поводы в прежнем порядке, «cerere de loc» — после «Nu pot veni»",
+              clock, ["update_item", "license_item", "sms_item", "cant_item", "want_item", "test_item"])
     res.ok("каждый повод у часов — функция этого модуля",
            all(callable(getattr(notices, n, None)) for n in clock), repr(clock))
     res.ok("у события нет двери к часам (в нём имя пациента)",

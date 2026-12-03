@@ -132,6 +132,11 @@ def cant_item(now: datetime | None = None) -> dict | None:
     return plink_loop.cant_item()
 
 
+def want_item(now: datetime | None = None) -> dict | None:
+    """«Vreau» на место у часов — без имени, места и врача (`plink_loop.want_item`)."""
+    return plink_loop.want_item()
+
+
 def items(now: datetime | None = None) -> dict:
     """Ответ `GET /shell/notices` — только поводы реестра с `clock`, в порядке
     реестра. `now` — для прогона, как у `update_item`."""
@@ -238,7 +243,7 @@ _QUIET_WHY = {"fullscreen": "fereastra programului este pe tot ecranul",
 _ROWS = {
     ("on", ""): ("check", "ok", "pornite — notificările apar lângă ceas",
                  "Lângă ceas programul anunță: o versiune nouă, licența care expiră, SMS-urile pe "
-                 "terminate și răspunsul „Nu pot veni” al pacientului.", False),
+                 "terminate, răspunsul „Nu pot veni” al pacientului și cererile de loc.", False),
     ("off", "app"): ("excl", "warn", "oprite pentru DentPilot în setările Windows",
                      f"{_NOTHING} Porniți-le în {_WIN_PATH} › DentPilot.", True),
     ("off", "system"): ("excl", "warn", "oprite în Windows pentru toate programele",
@@ -425,8 +430,8 @@ READ_KEPT = timedelta(days=120)           # отметка «прочитано�
 OPEN_BACKUP = "/admin/settings/backup"
 OPEN_GCAL = "/admin/google"
 TELL = "Spuneți directorului"
-FOOT_CLOCK = ("Lângă ceas apar doar versiunea, licența, SMS-urile pe terminate și „Nu pot veni” — "
-              "fără nume de pacienți.")
+FOOT_CLOCK = ("Lângă ceas apar doar versiunea, licența, SMS-urile pe terminate, „Nu pot veni” și cererile "
+              "de loc — fără nume de pacienți.")
 FOOT_READ = "«Citit» este al fiecărui om: colegii își văd lista lor."
 
 
@@ -569,6 +574,7 @@ CAUSES = (
     Cause("license", "key", WARN, PERM_SETTINGS, "licența", _license_bell, "license_item"),
     Cause("sms", "chat", WARN, PERM_SMS, "SMS-urile pe terminate", _sms_bell, "sms_item"),
     Cause("plink", "phone-off", WARN, None, "", None, "cant_item"),
+    Cause("plink_want", "chat", BRAND, None, "", None, "want_item"),
     Cause("test", "check", "", None, "", None, "test_item"),
     Cause("backup", "save", WARN, PERM_SETTINGS, "copiile de rezervă", _backup_bell),
     Cause("gcal", "cal", WARN, PERM_SCHEDULE_ALL, "Google Calendar", _gcal_bell),
@@ -579,7 +585,7 @@ EVENTS = (
           _cant_words, _cant_open, "Deschide vizita", scoped=True),
     Event("place", "alarm", BRAND, None, "locurile eliberate", db.notice_places,
           cwait.place_words, cwait.place_open, "Deschide locurile", scoped=True),
-    Event("want", "chat", BRAND, None, "răspunsurile „Vreau” la locuri", db.notice_wants,
+    Event("want", "chat", BRAND, None, "cererile de loc", db.notice_wants,
           cwait.want_words, cwait.place_open, "Deschide locurile", scoped=True),
 )
 

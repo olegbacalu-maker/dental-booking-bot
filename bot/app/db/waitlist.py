@@ -229,6 +229,40 @@ async def invites_of(offer_id: int) -> list:
     return await _fetch(f"SELECT {_INVITE_COLS} FROM slot_invites WHERE offer_id = ? ORDER BY id", offer_id)
 
 
+async def invites_of_offers(offer_ids: list[int]) -> list:
+    """Приглашения нескольких мест одной выборкой — колонке «SMS» экрана мест."""
+    ids = [int(x) for x in offer_ids]
+    if not ids:
+        return []
+    return await _fetch(f"SELECT {_INVITE_COLS} FROM slot_invites WHERE offer_id IN ({','.join('?' * len(ids))}) "
+                        "ORDER BY offer_id, id", *ids)
+
+
+async def offers_on_hold(hold: str) -> int:
+    """Открытых мест, у которых SMS о месте стоят по причине `hold` — строке стоп-крана экрана SMS."""
+    if hold not in OFFER_HOLDS:
+        raise ValueError(hold)
+    return int(await _fetchval("SELECT COUNT(*) FROM slot_offers WHERE state = ? AND hold = ?",
+                               OFFER_OPEN, hold) or 0)
+
+
+async def offer_ack_stats(since: datetime) -> tuple[int, int, int]:
+    """Числа окна «Am citit și accept» с момента `since`: сколько пациентов нажали «Vreau» (ждут
+    стойку или перенесены после нажатия), скольких из них перенесла стойка и через сколько минут
+    в среднем. Нажатие, после которого место ушло другому, не видно: приглашение хранит только
+    последний ответ."""
+    rows = await _fetch(
+        """SELECT COUNT(*) AS n,
+                  SUM(CASE WHEN state = ? AND moved_how = ? THEN 1 ELSE 0 END) AS m,
+                  AVG(CASE WHEN state = ? AND moved_how = ?
+                           THEN (julianday(settled_at) - julianday(pressed_at)) * 1440 END) AS x
+             FROM slot_invites
+            WHERE wave > 0 AND pressed_at IS NOT NULL AND pressed_at >= ? AND state IN (?, ?)""",
+        INVITE_WON, MOVED_DESK, INVITE_WON, MOVED_DESK, _iso(since), INVITE_WANT, INVITE_WON)
+    r = rows[0] if rows else {}
+    return int(r.get("n") or 0), int(r.get("m") or 0), max(0, round(float(r.get("x") or 0)))
+
+
 async def invite_answer(invite_id: int, state: str, seq: int, at: datetime) -> bool:
     """Ответ пациента ссылкой (`want` / `no`): только более новая перемена сервера и только у
     живого приглашения. True — состояние сменилось."""
@@ -408,7 +442,7 @@ async def notice_wants(since: datetime) -> list:
     перенесли, на открытом месте — `id` приглашения, `at` (нажатие, UTC), врач и начало места,
     имя пациента. Перенос (стойкой или сам) снимает строку: приглашение уже `won`."""
     return await _fetch(
-        """SELECT i.id, i.pressed_at AS at, o.doctor_id, o.doctor, o.slot_at AS starts_at, p.name
+        """SELECT i.id, i.pressed_at AS at, o.doctor_id, o.doctor, o.slot_at AS starts_at, o.slot_min, p.name
              FROM slot_invites i JOIN slot_offers o ON o.id = i.offer_id
                   LEFT JOIN patients p ON p.id = i.patient_id
             WHERE i.state = ? AND o.state = ? AND i.pressed_at > ?

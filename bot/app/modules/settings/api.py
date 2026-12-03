@@ -23,7 +23,7 @@ import json
 import logging
 import os
 import pathlib
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
@@ -39,6 +39,7 @@ from ...core import plan_tpl as ptpl
 from ...core import prices
 from ...core import tarife as ctarife
 from ...core import visit_tpl as vtpl
+from ...core import waitlist as cwait
 from ...core.api import api_body, api_guard, api_require
 from ...core.auth import (HUB_PERMS, PERM_PLACES, PERM_SETTINGS, PERM_SMS, PERM_TEMPLATES, PERM_USERS, PIN_MAX,
                           PIN_MIN_LAN, ROLE_LABEL, _pin_rec, _set_auth_cookie, all_users, can, change_pin,
@@ -1039,12 +1040,26 @@ async def api_restore_cancel(request: Request):
 _SMS_OUTCOME = {sms_loop.wire.OFFLINE: ("sms_offline", 503), sms_loop.wire.REFUSED: ("sms_token", 503)}
 
 
-def _sms_data() -> dict:
+async def _sms_data() -> dict:
     me = request_user()
     return {**sms_loop.screen(), "can_order": me is None or can(me, PERM_SETTINGS),
             "can_places": me is None or can(me, PERM_PLACES), "can_auto": me is None or can(me, PERM_SETTINGS),
-            "offer_edition": splan.OFFER_ACK_EDITION,
+            "offer_edition": splan.OFFER_ACK_EDITION, **await _offer_view(),
             "support": {"phone": SUPPORT_PHONE, "email": FEEDBACK_EMAIL}}
+
+
+async def _offer_view() -> dict:
+    """Блок «Locuri eliberate» экрана SMS: стоп-краны поставщика (`offer_stop`; SMS — и по месту,
+    вставшему на стоп-кран при выдаче кодов) и строка чисел окна «Am citit și accept»
+    (`offer_stats`, пусто — нажатий не было). Без права Premium — ничего."""
+    if not plink_loop.allowed():
+        return {"offer_stop": {"sms": False, "auto": False}, "offer_stats": ""}
+    flags = plink_loop.offer_flags()
+    s = sms_loop.settings()
+    n, m, x = await db.offer_ack_stats(datetime.now(timezone.utc) - timedelta(days=cwait.ACK_DAYS))
+    return {"offer_stop": {"sms": not flags["sms"] or await db.offers_on_hold("stop") > 0,
+                           "auto": splan.offer_auto(s) and flags["known"] and not flags["auto"]},
+            "offer_stats": cwait.ack_line(n, m, x)}
 
 
 # летопись клиники о местах SMS-ом: ключ → слова «включено» / «выключено»
@@ -1102,7 +1117,7 @@ async def api_sms_get(request: Request):
     # право, что у галочки окна записи и у страницы `/admin/settings/sms`
     if (deny := api_require(request, PERM_SMS)) is not None:
         return deny
-    return msg_json(True, data=_sms_data())
+    return msg_json(True, data=await _sms_data())
 
 
 @router.post("/api/settings/sms")
@@ -1125,7 +1140,7 @@ async def api_sms_save(request: Request):
             new[splan.LINK_KEY] = {**new[splan.LINK_KEY], "confirm": False}
         lk, lines, refusal = _offer_link(body, new[splan.LINK_KEY], old[splan.LINK_KEY])
         if refusal:
-            return msg_json(False, refusal, status=403 if refusal == "no_access" else 409, data=_sms_data())
+            return msg_json(False, refusal, status=403 if refusal == "no_access" else 409, data=await _sms_data())
         new[splan.LINK_KEY] = lk
         cfg = _finish_cfg(sms=new)
     except (ValueError, KeyError, TypeError):
@@ -1135,7 +1150,7 @@ async def api_sms_save(request: Request):
     for line in lines:
         await db.log_clinic_event("offer", line, db._actor_now())
     sms_loop.wake()
-    return msg_json(True, "ok_sms", data=_sms_data())
+    return msg_json(True, "ok_sms", data=await _sms_data())
 
 
 @router.post("/api/settings/sms/refresh")
@@ -1148,7 +1163,7 @@ async def api_sms_refresh(request: Request):
     outcome = await sms_loop.refresh_account(force=True)
     sms_loop.wake()
     if outcome in (sms_loop.wire.OK, sms_loop.wire.DENIED):
-        return msg_json(True, data=_sms_data())
+        return msg_json(True, data=await _sms_data())
     return _sms_fail(outcome, {})
 
 
@@ -1173,7 +1188,7 @@ async def api_sms_order(request: Request):
         return _sms_fail(outcome, data)
     return msg_json(True, "sms_order_ok",
                     data={**{k: data.get(k) for k in ("kind", "reference", "amount", "units", "pay_url", "created")},
-                          "screen": _sms_data()})
+                          "screen": await _sms_data()})
 
 
 @router.post("/api/settings/sms/sender")
@@ -1188,7 +1203,7 @@ async def api_sms_sender(request: Request):
     outcome, data = await sms_loop.request_sender(str(body.get("name") or ""))
     if outcome != sms_loop.wire.OK:
         return _sms_fail(outcome, data, field="name")
-    return msg_json(True, "sms_sender_ok", data=_sms_data())
+    return msg_json(True, "sms_sender_ok", data=await _sms_data())
 
 
 @router.post("/api/settings/sms/test")
@@ -1204,4 +1219,4 @@ async def api_sms_test(request: Request):
     outcome, data = await sms_loop.send_test(str(body.get("phone") or ""))
     if outcome != sms_loop.wire.OK:
         return _sms_fail(outcome, data, field="phone")
-    return msg_json(True, "sms_test_ok", data=_sms_data())
+    return msg_json(True, "sms_test_ok", data=await _sms_data())

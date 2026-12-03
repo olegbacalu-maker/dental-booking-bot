@@ -154,8 +154,8 @@ def place_words(r: dict) -> tuple[str, str]:
 def want_words(r: dict) -> tuple[str, str]:
     """Заголовок и строка повода «Vreau»: место ждёт «Mută» стойки."""
     from .visits import when_words
-    return (f"{r.get('name') or 'Pacientul'} vrea locul liber {when_words(r['starts_at'])}",
-            f"A răspuns „Vreau” prin SMS · {r['doctor']}. Mutați programarea din Locuri eliberate.")
+    return (f"{r.get('name') or 'Pacientul'} vrea locul de {when_words(r['starts_at'])}",
+            f"A cerut prin SMS · {r['doctor']}, {int(r['slot_min'])} min.")
 
 
 def place_open(r: dict) -> str:
@@ -164,6 +164,28 @@ def place_open(r: dict) -> str:
 
 
 PLACES_OPEN = "/admin#locuri-eliberate"
+
+ACK_DAYS = 30                  # окно строки чисел «Am citit și accept»
+
+
+def _pacienti(n: int) -> str:
+    # румынское «de» после 19: 20 de pacienți, но 101 pacienți
+    return f"{n} de pacienți" if n % 100 == 0 or n % 100 >= 20 else f"{n} pacienți"
+
+
+def ack_line(n: int, m: int, x: int) -> str:
+    """Строка чисел окна «Am citit și accept»: сколько просили место SMS-ом за `ACK_DAYS` дней
+    (`n`), скольких перенесла стойка (`m`) и через сколько минут в среднем (`x`). Нажатий не было
+    — строки нет."""
+    if n <= 0:
+        return ""
+    head = f"În ultimele {ACK_DAYS} de zile: "
+    if n == 1:
+        return head + ("1 pacient a cerut un loc prin SMS; "
+                       + (f"recepția l-a mutat la {x} min după cerere." if m else "recepția nu l-a mutat."))
+    tail = {0: "recepția nu a mutat niciunul.", 1: f"recepția a mutat 1 dintre ei, la {x} min după cerere."}
+    return (head + f"{_pacienti(n)} au cerut un loc prin SMS; "
+            + tail.get(m, f"recepția a mutat {m} dintre ei, în medie la {x} min după cerere."))
 
 
 def day_start(now: datetime) -> datetime:
