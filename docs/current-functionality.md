@@ -132,7 +132,7 @@
 - [x] **QR на стойку** — `/admin/qr-print`
 
 ### Обновления
-- [x] **Проверка при старте и каждые 6 часов** ([update.py:1](../bot/app/update.py:1))
+- [x] **Проверка при старте и каждый час** ([update.py:1](../bot/app/update.py:1))
 - [x] **Проверка по кнопке** — `POST /admin/update/check`
 - [x] **Установка в один клик** — `POST /admin/update/run`
 - [x] **Каналы** stable / beta / draft
