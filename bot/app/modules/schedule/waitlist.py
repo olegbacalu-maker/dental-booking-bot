@@ -21,6 +21,7 @@ from datetime import date, datetime, timedelta
 
 from ... import db
 from ... import engine as eng
+from ...core import plink_loop
 from ...core import waitlist as cw
 from ...core.visits import when_words
 
@@ -95,25 +96,39 @@ _MOVE_REFUSAL = {"conflict": "wl_taken", "dup": "wl_dup", "mv_gone": "wl_gone",
                  "mv_closed": "wl_gone", "outside": "wl_fit", "outside_doc": "wl_fit"}
 
 
-async def move(offer_id: int, appt_id: int) -> str:
-    """Перенос записи на место кнопкой «Mută» — общим швом `_move_appt`. Удача — приглашение
-    `won` (кто, откуда, когда) и место `filled`; прежнее место перенесённого освобождается
-    тем же швом с причиной `chain`. Отказ — код, запись не тронута."""
+async def move(offer_id: int, appt_id: int, how: str = db.MOVED_DESK) -> str:
+    """Перенос записи на место — общим швом `_move_appt`; одна функция на «Mută» стойки
+    (`desk`) и перенос по нажатию пациента (`auto`, подпись — вошедший вызывающего). Удача —
+    приглашение `won` (кто, откуда, когда), код ссылки — итог `moved`, место `filled`, прочие
+    приглашения места и этой записи проигрывают; прежнее место перенесённого освобождается тем
+    же швом с причиной `chain`. Отказ — код, запись не тронута."""
     from . import routes
+    if how not in (db.MOVED_DESK, db.MOVED_AUTO):
+        raise ValueError(how)
     if code := await probe(offer_id, appt_id):
         return code
     o = await db.offer_get(offer_id)
     a = await db.earlier_appt(appt_id)
     n_want = len(await cw.candidates(o))
+    inv = await db.invite_live(offer_id, appt_id)
+    link = inv["code"] if inv and inv["code"] else None
+    # пока запись переезжает, её начало уже не то, что у кода: уборка закрыла бы код победителя
+    held = await db.plink_hold(link) if link else None
     t = o["slot_at"].astimezone(eng.TZ)
     code = await routes._move_appt(appt_id, t.date().isoformat(), t.strftime("%H:%M"),
                                    o["doctor_id"], chain=offer_id)
     if code not in ("ok_move", "room_busy"):
+        if held:
+            await db.plink_unhold(link, held)
         return _MOVE_REFUSAL.get(code, "wl_gone")
     by = db._actor_now()
-    await db.invite_add(offer_id, appt_id, a["patient_id"], a["starts_at"], db.INVITE_WON,
-                        moved_how=db.MOVED_DESK, moved_by=by, moved_from=a["starts_at"])
+    if inv is None or not await db.invite_won(inv["id"], how, by, a["starts_at"]):
+        await db.invite_add(offer_id, appt_id, a["patient_id"], a["starts_at"], db.INVITE_WON,
+                            moved_how=how, moved_by=by, moved_from=a["starts_at"])
+    if held:
+        await db.plink_result([link], db.LINK_MOVED)
     await db.offer_close(offer_id, db.OFFER_FILLED, by=by, n_want=n_want)
+    await db.plink_mark_closed(await db.invites_lose_appt(appt_id, "gone"))
     await cw.sweep(datetime.now(eng.TZ))
     return "ok_wl_move"
 
@@ -125,6 +140,7 @@ async def drop(offer_id: int) -> str:
         return "wl_closed"
     await db.offer_close(offer_id, db.OFFER_DROPPED, by=db._actor_now(),
                          n_want=len(await cw.candidates(o)))
+    plink_loop.wake()
     return "ok_wl_drop"
 
 

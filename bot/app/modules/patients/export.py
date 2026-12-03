@@ -58,7 +58,9 @@ _DOCDIR = "documente"
 # слова те же, что пишет в летопись маршрут отметки (`api_desk_call`)
 _CALL_WORD = {"ok": "confirmat", "noanswer": "nu răspunde", "cant": "nu poate veni"}
 # ответ ссылкой из SMS (Premium): что нажал пациент — словами его копии
-_SLOT_WORD = {"won": "mutată pe locul eliberat", "lost": "locul a fost dat altui pacient"}
+_SLOT_WORD = {"won": "mutată pe locul eliberat", "lost": "locul nu i-a revenit",
+              "sent": "ofertă trimisă prin SMS", "want": "a cerut locul prin SMS",
+              "no": "a refuzat locul prin SMS"}
 _LINK_WORD = {"open": "fără răspuns", "yes": "Vin", "no": "Nu pot veni",
               "closed": "link închis (programarea s-a schimbat)"}
 
@@ -258,10 +260,11 @@ def render_html(data: dict) -> str:
           _dt(m["answer_at"])]
          for m in data.get("raspunsuri_link", [])])
     locuri = _table(
-        ["Programarea de pe", "Locul eliberat", "Medic", "Rezultat", "Mutată de", "Când"],
+        ["Programarea de pe", "Locul eliberat", "Medic", "Rezultat", "Răspuns prin SMS", "Mutată de",
+         "Când"],
         [[_dt(m["moved_from"] or m["starts_key"]), _dt(m["slot_at"]), _esc(m["doctor"]) or "—",
-          _esc(_SLOT_WORD.get(m["state"], m["state"])), _esc(m["moved_by"]) or "—",
-          _dt(m["settled_at"])]
+          _esc(_SLOT_WORD.get(m["state"], m["state"])), _dt(m.get("pressed_at")),
+          _esc(m["moved_by"]) or "—", _dt(m["settled_at"])]
          for m in data.get("locuri_eliberate", [])])
     programari = _table(
         ["Data", "Serviciu", "Medic", "Stare", "Sursa", "Comentariu"],

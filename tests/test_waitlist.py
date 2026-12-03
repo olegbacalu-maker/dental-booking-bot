@@ -364,11 +364,25 @@ def suite_privacy(res: Result) -> None:
                    _rows(s, "SELECT state FROM slot_offers")), (0, [("filled",)]))
 
 
+# поля SMS о месте легли строками SQLITE_EXTRA_COLS поверх таблиц выпуска Б
+_SMS_COLS = {"slot_offers": ("wave", "wave_at", "send_at", "hold"),
+             "slot_invites": ("wave", "code", "seq", "pressed_at")}
+
+
 def suite_migrate(res: Result) -> None:
-    """Таблицы и колонки без шага схемы: повторный старт на той же базе — без ошибки."""
+    """Таблицы и колонки без шага схемы: повторный старт на той же базе — без ошибки; база
+    выпуска Б (места без полей SMS) получает их сама."""
     with Server(keep_dir=True) as s1:
         Client(s1.url).login()
     try:
+        con = sqlite3.connect(s1.dir / "dental.db")
+        try:
+            for table, cols in _SMS_COLS.items():
+                for col in cols:
+                    con.execute(f"ALTER TABLE {table} DROP COLUMN {col}")
+            con.commit()
+        finally:
+            con.close()
         with Server(dir_=s1.dir) as s2:
             c = Client(s2.url).login()
             res.check("второй старт на той же базе — журнал открывается", c.get("/api/schedule/live").status, 200)
@@ -379,6 +393,12 @@ def suite_migrate(res: Result) -> None:
                 ["slot_invites", "slot_offers"])
             res.check("версия схемы не тронута", _rows(s2, "SELECT value FROM schema_meta WHERE key='version'"),
                       [("15",)])
+            for table, need in _SMS_COLS.items():
+                have = {r[1] for r in _rows(s2, f"PRAGMA table_info({table})")}
+                res.ok(f"{table}: поля SMS о месте добавлены базе выпуска Б", set(need) <= have, f"{have}")
+        with Server(dir_=s1.dir) as s3:
+            res.check("третий старт — поля уже есть, старт без ошибки",
+                      Client(s3.url).login().get("/api/schedule/live").status, 200)
     finally:
         s1.drop()
 

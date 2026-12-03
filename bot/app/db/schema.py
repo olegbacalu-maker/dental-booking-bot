@@ -883,6 +883,19 @@ SQLITE_EXTRA_COLS = [
     ("appointments", "earlier_at TEXT"),
     ("appointments", "earlier_by TEXT NOT NULL DEFAULT ''"),
     ("appointments", "earlier_gone TEXT NOT NULL DEFAULT ''"),
+    # SMS о месте (Premium): сколько волн ушло и когда последняя, когда шаг таймера пошлёт
+    # следующую (пауза, утро рабочего дня, «Trimite acum») и почему SMS по месту не идёт —
+    # строка стойке пишет час из сохранённого, а не из «сейчас»
+    ("slot_offers", "wave INTEGER NOT NULL DEFAULT 0"),
+    ("slot_offers", "wave_at TEXT"),
+    ("slot_offers", "send_at TEXT"),
+    ("slot_offers", "hold TEXT NOT NULL DEFAULT ''"),
+    # приглашение по SMS: волна (0 — без SMS, стойка), код ссылки, номер нажатия сервера (по
+    # нему «кто первый») и время нажатия
+    ("slot_invites", "wave INTEGER NOT NULL DEFAULT 0"),
+    ("slot_invites", "code TEXT"),
+    ("slot_invites", "seq INTEGER NOT NULL DEFAULT 0"),
+    ("slot_invites", "pressed_at TEXT"),
 ]
 
 # Перенос из Google Calendar пачкой и автоматом: как перенесено, ключ мутации, фиша, заведённая
