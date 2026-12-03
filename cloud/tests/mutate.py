@@ -775,6 +775,22 @@ MUTATIONS = [
      "../docs/site/privacy.html", "cloud.dentpilot.md) cookie-ul <code>_gcl_au</code> și, dacă ați venit",
      "cloud.dentpilot.md) cookie-uri și, dacă ați venit",
      ["test_ads.suite_policy"], "политика § 2: Google Ads"),
+    # --- приложение кабинета на телефоне: политика § 5 до выкатки (test_contract) ---
+    ("приложение кабинета: политика § 5 не называет службы push",
+     "../docs/site/privacy.html",
+     "a serviciului de notificări al\n    browserului telefonului — Google, Apple sau Mozilla (Google pentru Chrome,",
+     "a serviciului de notificări al\n    browserului telefonului (Google pentru Chrome,",
+     ["test_contract.suite"], "политика § 5: приложение на телефоне"),
+    ("приложение кабинета: политика § 5 без срока входа на телефоне",
+     "../docs/site/privacy.html",
+     "aplicația de pe telefon — 30 de zile de la ultima deschidere, până la ieșire",
+     "aplicația de pe telefon — până la ieșire",
+     ["test_contract.suite"], "политика § 5: приложение на телефоне"),
+    ("приложение кабинета: политика § 5 молчит, что видят службы push",
+     "../docs/site/privacy.html",
+     "serviciul nu îl poate citi; el vede\n    adresa abonării, ora și mărimea mesajului, tipul",
+     "serviciul nu îl poate citi; el vede\n    tipul",
+     ["test_contract.suite"], "политика § 5: приложение на телефоне"),
 ]
 
 RUNNER = ("import importlib, sys\n"

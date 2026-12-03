@@ -158,6 +158,17 @@ def suite(res: Result) -> None:
            and f"({auth.OAUTH_TTL // 60} minute)" in flat_privacy and f"({auth.ACCOUNT_TTL // 86400} zile" in flat_privacy
            and f"https://{host}/cont" in privacy and f"{host}/descarca" in privacy
            and "Parola nu ajunge la noi" in flat_privacy)
+    # Приложение кабинета на телефоне: службы push видят адрес подписки, время и размер — политика обязана их назвать
+    # до выкатки; срок входа на телефоне свой, от последнего открытия. Число и список служб пока литералом: в коде
+    # облака их ещё нет, появятся — проверка берёт их оттуда, как ACCOUNT_TTL выше.
+    phone_days = 30
+    res.ok("политика § 5: приложение на телефоне — службы push названы, что они видят, срок входа на телефоне",
+           "Aplicația pe telefon și notificările" in flat_privacy
+           and "serviciului de notificări al browserului telefonului — Google, Apple sau Mozilla" in flat_privacy
+           and "el vede adresa abonării, ora și mărimea mesajului" in flat_privacy
+           and f"în aplicația de pe telefon — {phone_days} de zile de la ultima deschidere" in flat_privacy
+           and "telefon („Ieșire”)" in flat_privacy and "pagina „Fără internet”" in flat_privacy
+           and "paginile contului nu se păstrează pe telefon" in flat_privacy)
     for name in ("descarca.html", "descarca-ru.html"):
         page = (SITE / name).read_text(encoding="utf-8")
         res.ok(f"{name}: кнопка ведёт на /descarca сервера, кабинет назван, плейсхолдера нет",
