@@ -80,14 +80,15 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     pacienților este clinica, iar furnizorul nu este persoană împuternicită
     de operator. Excepțiile sunt trei, toate la inițiativa clinicii: Modulul
     SMS (punctul 4), doar pentru clinicile care îl folosesc; răspunsul
-    pacientului prin link (punctul 5), doar pentru clinicile cu DentPilot
-    Premium care îl pornesc; și sesiunile de asistență la distanță cerute de
+    pacientului prin link și SMS-urile despre locurile eliberate (punctele 5
+    și 6), doar pentru clinicile cu DentPilot Premium care le pornesc; și sesiunile de asistență la distanță cerute de
     clinică, prin aplicația „Asistență rapidă” din Windows: furnizorul vede
     ecranul clinicii doar în timpul sesiunii, cu acordul și în prezența
     reprezentantului ei, și nu copiază și nu păstrează date ale
     pacienților.</li>
     <li><b>Ce primește furnizorul de la program.</b> În afara memento-urilor
-    SMS și a răspunsului pacientului prin link, programul nu transmite
+    SMS, a răspunsului pacientului prin link și a SMS-urilor despre locurile
+    eliberate, programul nu transmite
     furnizorului nicio informație despre pacienți, programări sau
     tratamente. Legăturile programului cu
     furnizorul sunt următoarele și numai acestea:
@@ -122,14 +123,24 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
         clinicii). Textul nu conține numele pacientului, medicul,
         serviciul sau alte informații despre tratament; dacă clinica a pornit
         răspunsul pacientului prin link, memento-ul trimis cu o zi înainte
-        conține și linkul;</li>
+        conține și linkul; la fel pleacă SMS-ul despre un loc eliberat
+        (denumirea clinicii, ziua, data și ora locului, linkul) și SMS-ul
+        despre mutare (denumirea clinicii, ziua, data și ora noii programări,
+        telefonul clinicii);</li>
         <li>răspunsul pacientului prin link — doar în DentPilot Premium și doar
         dacă clinica îl pornește: pentru fiecare link programul cere
         serverului furnizorului un cod aleatoriu și îi trimite momentul până la
         care linkul este valabil (începutul vizitei), limba paginii, denumirea
         și telefonul clinicii, iar apoi preia de pe server răspunsurile
         pacienților; la mutarea sau anularea vizitei programul închide
-        codul.</li>
+        codul;</li>
+        <li>locurile eliberate — doar în DentPilot Premium și doar dacă
+        clinica le pornește: pentru fiecare SMS despre un loc eliberat
+        programul cere serverului furnizorului un cod aleatoriu și îi trimite
+        ziua și ora locului, limba paginii, denumirea și telefonul clinicii,
+        preia de pe server răspunsurile pacienților și îi trimite rezultatul
+        („mutat” sau „ocupat”); ora la care pacientul este programat acum nu
+        ajunge pe server.</li>
       </ul>
     Fișierul de licență conține doar denumirea clinicii, IDNO, tipul și
     termenul abonamentului.</li>
@@ -150,13 +161,30 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     IP și tipul browserului telefonului. Furnizorul nu primește numele
     pacientului, medicul sau serviciul, iar codul nu este legat pe server de
     numărul de telefon; legătura dintre cod și pacient există numai în
-    programul clinicii. Răspunsul este o mențiune în programul clinicii:
-    programul nu anulează și nu mută singur nicio programare. Codul și
+    programul clinicii. Răspunsul este o mențiune în programul clinicii.
+    Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit „Mută automat” și pacientul a cerut locul prin link. Codul și
     răspunsul se șterg de pe server la 3 zile după începutul vizitei. Pentru
     aceste date furnizorul este persoană împuternicită a clinicii, în
     condițiile secțiunii 19 din <a href="termeni.html">Termeni și
     condiții</a>; serverul este găzduit de Contabo GmbH (Germania), într-un
     centru de date din Uniunea Europeană.</li>
+    <li><b>Locurile eliberate.</b> Doar în DentPilot Premium și doar dacă
+    clinica le pornește: când se eliberează un loc mai devreme, pacienții
+    marcați „Vrea mai devreme” primesc un SMS cu link spre o pagină a
+    furnizorului (v.dentpilot.md), pe care apasă „Vreau acest loc” sau „Nu, rămân la programarea mea”
+    ori „Nu mai doresc oferte”. Serverul furnizorului păstrează codul, ziua și
+    ora locului, răspunsurile și momentul lor și rezultatul trimis de program
+    („mutat” sau „ocupat”), iar în jurnalul tehnic al serverului — adresa IP
+    și tipul browserului telefonului. Furnizorul nu primește numele
+    pacientului, medicul sau serviciul; ora la care pacientul este programat
+    acum nu ajunge pe server, iar codul nu este legat pe server de numărul de
+    telefon. Programarea se mută pe loc numai la cererea pacientului prin
+    link — de recepție sau, dacă directorul clinicii a pornit „Mută automat”,
+    de program. Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit „Mută automat” și pacientul a cerut locul prin link. Datele se
+    șterg de pe server la 3 zile după ora locului. Pentru aceste date
+    furnizorul este persoană împuternicită a clinicii, în condițiile
+    secțiunii 20 din <a href="termeni.html">Termeni și condiții</a>; serverul
+    este găzduit de Contabo GmbH (Germania).</li>
     <li><b>Datele contului clinicii.</b> Pentru datele contului clinicii —
     denumirea, IDNO, persoana de contact, e-mailul, telefonul, adresa,
     fișierele de licență emise, notele de plată și plățile — furnizorul este

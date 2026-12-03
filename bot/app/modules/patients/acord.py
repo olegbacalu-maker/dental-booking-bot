@@ -209,8 +209,8 @@ LANGS = ("ro", "ru")
 # ⛔ Состояние ОДНО — то же, что решает отправку (`sms_loop.active`): «пакет
 # предложен, но события выключены» печатает прежний текст. Основания те же,
 # что в clinics\lege-195\1-informare-pacienti.html (SMS-раздел по галочке).
-# Ответ по ссылке (Premium) назван условием «если в SMS есть ссылка», а не
-# вторым состоянием листа: пациент сам видит ссылку в SMS, и бумага верна
+# Ответ по ссылке и предложение места (Premium) названы условием «если в SMS
+# есть ссылка», а не вторым состоянием листа: пациент сам видит ссылку в SMS, и бумага верна
 # при любой галочке клиники, не заводя второго решателя рядом с отправкой.
 _T_SMS = {
     "ro": {
@@ -230,6 +230,13 @@ _T_SMS = {
                   "serverul lui, care păstrează doar un cod aleatoriu, răspunsul și "
                   "momentul lui, fără nume și fără numărul de telefon, și le șterge "
                   "la 3 zile după vizită; răspunsul nu anulează programarea. "
+                  "Dacă primiți un SMS despre un loc eliberat, cu link, răspunsul "
+                  "dat pe pagina dezvoltatorului („Vreau acest loc” / „Nu” / „Nu mai "
+                  "doresc oferte”) ajunge la clinică prin serverul lui, care păstrează "
+                  "doar un cod aleatoriu, ziua și ora locului și răspunsul, fără nume "
+                  "și fără numărul de telefon, și le șterge la 3 zile după ora "
+                  "locului; programarea se mută pe acel loc numai dacă îl cereți prin "
+                  "link. "
                   "Datele pot fi transmise "
                   "doar instituțiilor abilitate, la cererea legală a acestora, sau "
                   "altei instituții medicale, la solicitarea dvs. Documentația "
@@ -251,7 +258,14 @@ _T_SMS = {
                   "доходит до клиники через его сервер, который хранит только "
                   "случайный код, ответ и время ответа, без имени и номера "
                   "телефона, и удаляет их через 3 дня после визита; ответ не "
-                  "отменяет запись. Данные могут быть переданы только "
+                  "отменяет запись. Если вы получите SMS о свободном месте со "
+                  "ссылкой, ответ на странице разработчика («Хочу это место» / «Нет» "
+                  "/ «Больше не присылать») доходит до клиники через его сервер, "
+                  "который хранит только случайный код, день и час места и ответ, "
+                  "без имени и номера телефона, и удаляет их через 3 дня после "
+                  "времени места; запись переносится на это место, только если вы "
+                  "попросите его по ссылке. "
+                  "Данные могут быть переданы только "
                   "уполномоченным органам по их законному запросу либо другому "
                   "медицинскому учреждению по вашей просьбе. Медицинская "
                   "документация хранится в течение срока, установленного "

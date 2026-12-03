@@ -110,7 +110,12 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   a furnizorului (v.dentpilot.md), iar serverul furnizorului păstrează pentru
   scurt timp un cod aleatoriu și răspunsul, fără numele și fără numărul de
   telefon al pacientului; pentru aceste date furnizorul este persoană
-  împuternicită a clinicii (<a href="#pacienti">punctul 7</a>). În rest, prin
+  împuternicită a clinicii (<a href="#pacienti">punctul 7</a>). La fel, dacă
+  o astfel de clinică trimite SMS-uri despre locurile eliberate, pacientul
+  cere locul pe o pagină a furnizorului, iar serverul păstrează pentru scurt
+  timp un cod aleatoriu, ziua și ora locului și răspunsul, fără numele și
+  fără numărul de telefon al pacientului (<a href="#pacienti">punctul
+  7</a>). În rest, prin
   acest site nu se prelucrează date ale pacienților.</p>
 
   <h2>5. Datele contului clinicii</h2>
@@ -146,7 +151,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     <li><b>Ce nu conține:</b> date ale pacienților — cu excepția
     memento-urilor SMS de la punctul 4, care tranzitează serverul și nu rămân
     pe el, și a codurilor și răspunsurilor de la răspunsul pacientului prin
-    link (punctul 7), păstrate până la 3 zile după începutul vizitei. În afara lor, programul nu transmite
+    link (punctul 7), păstrate până la 3 zile după începutul vizitei, și a
+    codurilor și răspunsurilor de la oferta unui loc eliberat (punctul 7),
+    păstrate până la 3 zile după ora locului. În afara lor, programul nu transmite
     serverului nicio informație despre pacienți, programări sau tratamente;
     fișierul de licență conține doar denumirea clinicii, IDNO, tipul și
     termenul abonamentului.</li>
@@ -592,6 +599,35 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     clinica marchează refuzul în fișă, iar programul nu vă mai trimite
     memento-uri, nici cu link.</li>
   </ul>
+  <p id="oferta"><b>Oferta unui loc eliberat.</b> Dacă ați cerut la clinică
+  un loc mai devreme, unele clinici care folosesc DentPilot™ Premium vă pot
+  trimite un SMS cu un link când se eliberează un loc mai devreme la medicul
+  dvs. Pe pagină puteți apăsa „Vreau acest loc” sau „Nu, rămân la
+  programarea mea”, iar după acest răspuns — și „Nu mai doresc oferte”:
+  clinica nu vă mai trimite oferte pentru această programare.</p>
+  <ul>
+    <li><b>Ce date se prelucrează:</b> codul din link, limba paginii, ziua și
+    ora locului eliberat (fără numele altui pacient), răspunsurile dvs. și
+    momentul lor, rezultatul („mutat” sau „ocupat”), precum și denumirea și
+    telefonul clinicii. Ora la care sunteți programat acum nu ajunge pe
+    server; serverul nu cunoaște numele dvs., numărul de telefon, medicul sau
+    serviciul. Adresa IP și tipul browserului — ca la pagina de răspuns de
+    mai sus. Operator este clinica dvs., furnizorul DentPilot — persoană
+    împuternicită.</li>
+    <li><b>Ce se întâmplă cu programarea:</b> programarea dvs. se mută pe
+    locul eliberat numai dacă ați cerut locul prin link — o mută recepția
+    sau, dacă directorul clinicii a pornit mutarea automată, programul
+    clinicii, care vă anunță prin SMS ziua și ora noii programări. Locul este
+    oferit mai multor pacienți; are prioritate cine răspunde primul. Dacă nu
+    răspundeți, programarea rămâne neschimbată; programul nu anulează nicio
+    programare.</li>
+    <li><b>Cât timp:</b> codul și răspunsurile se șterg de pe server la 3
+    zile după ora locului; SMS.MD păstrează textul SMS-ului, cu linkul, timp
+    de 3 luni, ca la orice memento.</li>
+    <li><b>Dacă nu doriți oferte:</b> apăsați „Nu mai doresc oferte” pe
+    pagină sau spuneți-le la recepția clinicii; pacientului care a refuzat
+    memento-urile programul nu trimite nici oferte.</li>
+  </ul>
   <div class="en" lang="ru">
     <p><b>По-русски — для пациентов.</b> Некоторые клиники с DentPilot™
     Premium накануне визита присылают SMS-напоминание с короткой ссылкой
@@ -614,6 +650,23 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     Сервер — у Contabo GmbH (Германия), в дата-центре в Евросоюзе. С вопросами
     и просьбами обращайтесь в клинику; если напишете нам, мы без промедления
     передадим просьбу клинике.</p>
+    <p><b>Предложение освободившегося места.</b> Если вы просили в клинике
+    место пораньше, некоторые клиники с DentPilot™ Premium могут прислать
+    SMS со ссылкой, когда у вашего врача освободится место раньше. На
+    странице можно нажать «Хочу это место» или «Нет, оставляю свою запись», а
+    после этого — «Больше не присылать»: по этой записи клиника больше не
+    присылает предложений. Сервер хранит код из ссылки, язык страницы, день и
+    час свободного места (без имени другого пациента), ваши ответы и их
+    время, итог («перенесена» или «занято»), название и телефон клиники.
+    Время вашей нынешней записи на сервер не попадает; вашего имени, номера
+    телефона, врача и услуги сервер не знает. Запись переносится на это
+    место, только если вы попросили его по ссылке: переносит регистратура
+    или, если директор клиники включил автоперенос, программа клиники — и
+    сообщает вам по SMS новый день и час. Место предлагают нескольким
+    пациентам, преимущество у ответившего первым; если вы не ответите, запись
+    остаётся как была, а программа ни одну запись не отменяет. Код и ответы
+    удаляются с сервера через 3 дня после времени места; SMS.MD хранит текст
+    SMS со ссылкой 3 месяца.</p>
   </div>
 
   <h2 id="demo">8. Versiunea demonstrativă online (demo.dentpilot.md)</h2>

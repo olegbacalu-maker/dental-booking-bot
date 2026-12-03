@@ -71,7 +71,8 @@ acestea rămân ale furnizorului.</p>
 DentPilot Basic, DentPilot Plus și DentPilot Premium —, descrise în Anexa 1
 (secțiunea 4) și în oferta publicată pe dentpilot.md; funcțiile care nu
 există în toate variantele (de exemplu modulul SMS, calendarele medicilor
-în Google sau răspunsul pacientului prin link) sunt enumerate în Anexa 1. Funcțiile disponibile depind de
+în Google, răspunsul pacientului prin link sau SMS-urile despre locurile
+eliberate) sunt enumerate în Anexa 1. Funcțiile disponibile depind de
 varianta aleasă la plată și de versiunea programului.</p>
 <p class="cl"><b class="n">1.4.</b> Termenii și condițiile publicate la
 https://dentpilot.md/termeni.html sunt Anexa 1 la prezentul contract și
@@ -178,7 +179,8 @@ pacienților, nu le primește și nu este persoană împuternicită în sensul
 Legii nr. 195/2024; operator pentru datele pacienților este clinica. Datele
 pacienților nu părăsesc calculatorul clinicii, cu patru excepții, toate la
 inițiativa clinicii: memento-urile SMS (clauza 5.4), răspunsul pacientului
-prin link, dacă clinica îl pornește (clauza 5.9), sesiunile de asistență
+prin link și SMS-urile despre locurile eliberate, dacă clinica le pornește
+(clauzele 5.9 și 5.10), sesiunile de asistență
 la distanță (clauza 7) și, dacă clinica alege să arate în calendarele
 medicilor ei din Google inițialele ori numele pacienților, aceste date, pe
 care programul le trimite direct la Google, fără furnizor (clauza 5.8).</p>
@@ -187,7 +189,8 @@ furnizorului (cloud.dentpilot.md) și cu alte servicii numai în cazurile
 enumerate exhaustiv în Anexa 2: cererea de probă și activarea, verificarea
 licenței, verificarea și descărcarea actualizărilor, confirmarea adresei de
 e-mail, deschiderea paginii de plată și a contului clinicii, memento-urile
-SMS, răspunsul pacientului prin link (clauza 5.9), dacă clinica își conectează contul Google, citirea calendarului ei
+SMS, răspunsul pacientului prin link (clauza 5.9), SMS-urile despre
+locurile eliberate (clauza 5.10), dacă clinica își conectează contul Google, citirea calendarului ei
 Google (clauza 5.7) și, dacă clinica conectează calendarele medicilor ei,
 scrierea programărilor în aceste calendare (clauza 5.8). Anexa 2 arată, pentru fiecare canal, când comunică programul, ce date
 pleacă, ce păstrează serverul și ce terț le primește. Furnizorul nu declară
@@ -200,7 +203,9 @@ condițiile Anexei 1, secțiunea 16, și ale Anexei 3. Furnizorul transmite
 numărul și textul operatorului SMS Rock Soft S.R.L. (SMS.MD, Republica
 Moldova) și nu le păstrează pe serverul său. Dacă clinica folosește
 răspunsul pacientului prin link (clauza 5.9), textul memento-ului conține și
-linkul.</p>
+linkul. În același fel, fără a le păstra, furnizorul transmite operatorului
+SMS și SMS-urile despre locurile eliberate și SMS-ul care anunță pacientul
+că programarea lui a fost mutată (clauza 5.10).</p>
 <p class="cl"><b class="n">5.5.</b> Pentru datele contului clinicii —
 denumirea, IDNO, persoana de contact, e-mailul, telefonul, adresa,
 fișierele de licență emise, notele de plată și plățile, precum și datele
@@ -262,11 +267,44 @@ primește numele pacientului, medicul sau serviciul, iar codul nu este legat
 pe server de numărul de telefon: numărul și textul cu link trec prin server
 numai la trimiterea memento-ului și nu se păstrează (clauza 5.4); legătura
 dintre cod și pacient există numai în programul clinicii. Răspunsul ajunge
-în program ca mențiune în fereastra vizitei; programul nu anulează și nu
-mută singur nicio programare. Codul, răspunsul și celelalte date ale
+în program ca mențiune în fereastra vizitei.
+Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit „Mută automat” și pacientul a cerut locul prin link.
+Codul, răspunsul și celelalte date ale
 linkului se șterg de pe server la 3 zile după începutul vizitei. Pentru
 aceste date furnizorul este persoană împuternicită a clinicii, în condițiile
 Anexei 1, secțiunea 19, și ale Anexei 3.</p>
+<p class="cl"><b class="n">5.10.</b> <b>Locurile eliberate.</b> Dacă
+clinica, în DentPilot Premium, pornește din program SMS-urile despre
+locurile eliberate (Anexa 1, secțiunea 20), când se eliberează un loc mai
+devreme la un medic, programul trimite pacienților acestui medic marcați
+„Vrea mai devreme” un SMS cu un link scurt spre o pagină a furnizorului
+(v.dentpilot.md), pe care pacientul apasă „Vreau acest loc” sau
+„Nu, rămân la programarea mea” și, după acest răspuns, poate apăsa „Nu mai doresc oferte”. Pentru fiecare link
+programul cere serverului furnizorului un cod aleatoriu și îi trimite ziua
+și ora locului, care sunt și momentul până la care linkul este valabil,
+limba paginii, denumirea clinicii, așa cum apare în SMS, și telefonul
+clinicii; după ce locul este dat, programul îi trimite rezultatul („mutat”
+sau „ocupat”). Serverul păstrează codul, aceste date, răspunsurile
+pacientului și momentul lor, iar în jurnalul tehnic al serverului — adresa
+IP și tipul browserului telefonului de pe care se deschide pagina.
+Furnizorul nu primește numele pacientului, medicul sau serviciul, iar ora la
+care pacientul este programat acum nu ajunge pe server; codul nu este legat
+pe server de numărul de telefon (clauza 5.4), iar legătura dintre cod și
+pacient și alegerea pacientului care primește locul există numai în
+programul clinicii. Programarea se mută pe loc numai la cererea pacientului
+prin link: o mută recepția, cu butonul „Mută”, sau, dacă directorul clinicii
+a pornit „Mută automat” după ce a citit și a acceptat în program textul
+despre riscurile mutării automate (alegerea se consemnează în jurnalul
+programului: cine, când și ediția textului), o mută programul, care îl
+anunță pe pacient prin SMS.
+Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit „Mută automat” și pacientul a cerut locul prin link.
+Codul, răspunsurile și celelalte date ale linkului se șterg de pe server la
+3 zile după ora locului. Pentru aceste date furnizorul este persoană
+împuternicită a clinicii, în condițiile Anexei 1, secțiunea 20, și ale
+Anexei 3. Răspunderea pentru programări, inclusiv pentru cele mutate de
+program, rămâne a clinicii, ca operator; furnizorul răspunde pentru
+funcționarea mutării automate conform descrierii din Anexa 1, secțiunea 20
+(clauza 8.1).</p>
 
 <h2>6. Actualizări și suport</h2>
 <p class="cl"><b class="n">6.1.</b> Actualizările programului sunt incluse
@@ -401,8 +439,8 @@ valoare cât timp corespund documentului semnat de furnizor.</p>
   în versiunea acceptată de clinică.</li>
   <li><b>Anexa 2</b> — Fluxurile de date ale programului DentPilot.</li>
   <li><b>Anexa 3</b> — Acordul privind prelucrarea datelor cu caracter
-  personal (memento-urile SMS, răspunsul pacientului prin link și asistența
-  la distanță).</li>
+  personal (memento-urile SMS, răspunsul pacientului prin link, SMS-urile
+  despre locurile eliberate și asistența la distanță).</li>
 </ul>
 
 <div class="sign">

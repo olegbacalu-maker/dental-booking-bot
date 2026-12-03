@@ -104,8 +104,8 @@ def suite(res: Result) -> None:
            all(h in contract for h in ("## Суть по пунктам", "## Обещание ↔ программа", "## Вопросы юристу"))
            and "docs/site/termeni.html" in contract)
     heads = re.findall(r"<h2>(\d+)\. ", terms)
-    res.check("19 пунктов по порядку", heads, [str(i) for i in range(1, 20)])
-    res.ok("contract.md описывает каждый пункт", all(f"| {i} |" in contract for i in range(1, 20)))
+    res.check("20 пунктов по порядку", heads, [str(i) for i in range(1, 21)])
+    res.ok("contract.md описывает каждый пункт", all(f"| {i} |" in contract for i in range(1, 21)))
     # Модуль SMS и пакеты SMS — § 16 (16.10, слово Олега «без юриста»; с 23.10 —
     # модуль входит в тариф с SMS, пакеты отдельно). Числа раздела — из
     # config и правила сегментов сервера, не из теста; поменяли константу —
@@ -169,7 +169,7 @@ def suite(res: Result) -> None:
     # одного плейсхолдера (клиника — через акт), одна версия-дата у всех трёх,
     # числа и фразы — те же, что у условий и кода, DPA не называет медданные
     # предметом, субобработчик — как в § 16, политика и декларация называют
-    # каждый канал, что код шлёт. Интервалы программы (6 ч, 10 мин) держит
+    # каждый канал, что код шлёт. Интервалы программы (час, 10 мин) держит
     # tests/test_structure.py движка — у облака нет его исходников.
     folder = ROOT / "docs" / "dentpilot-2" / "contract"
     docs = {name: " ".join((folder / name).read_text(encoding="utf-8").split())
@@ -380,8 +380,8 @@ def suite(res: Result) -> None:
            and "(secțiunea 18) și răspunsul pacientului prin link (secțiunea 19) — numai în DentPilot™ Premium" in s4,
            s4[:200])
     res.ok("условия § 4.2: в Premium — с новым файлом; с Premium — до конца периода, потом убираются все приёмы",
-           "calendarele medicilor și răspunsul pacientului prin link — după ce noul fișier de licență ajunge în program"
-           in s4
+           "calendarele medicilor, răspunsul pacientului prin link și SMS-urile despre locurile eliberate — după ce noul "
+           "fișier de licență ajunge în program" in s4
            and "La trecerea de la DentPilot™ Premium la altă variantă, calendarele medicilor se actualizează "
                "până la sfârșitul perioadei în curs" in s4
            and "apoi programul scoate din ele toate programările" in s4)
@@ -433,8 +433,8 @@ def suite(res: Result) -> None:
            and "nu cere Google retragerea accesului aplicației" in flows)
     res.ok("Anexa 2 § 4: «ни один запрос без данных пациентов» — с оговоркой о календарях врачей; программа пишет "
            "только в свой календарь",
-           "În afara memento-urilor SMS, a răspunsului pacientului prin link și a calendarelor medicilor în Google"
-           in flows
+           "În afara memento-urilor SMS, a răspunsului pacientului prin link, a SMS-urilor despre locurile eliberate "
+           "și a calendarelor medicilor în Google" in flows
            and "numai în calendarul creat de el în contul medicului" in flows
            and "Programările scrise în Google nu ajung la furnizor" in flows)
     res.ok("договор: три варианта (кл. 1.3), три исключения (5.2), перечень 5.3 и кл. 5.8 — клиника оператор, "
@@ -486,7 +486,7 @@ def suite(res: Result) -> None:
     # визита: фраза «не получает время визита» была бы неправдой — её сторож запрещает везде.
     link_docs = {"договор": c, "Anexa 2": flows, "DPA": dpa, "декларация": decl, "условия": flat_terms,
                  "политика": flat_privacy}
-    s19 = flat_terms.split("<h2>19. ", 1)[1] if "<h2>19. " in flat_terms else ""
+    s19 = flat_terms.split("<h2>19. ", 1)[1].split("<h2>20. ", 1)[0] if "<h2>19. " in flat_terms else ""
     acord_src = (ROOT / "bot" / "app" / "modules" / "patients" / "acord.py").read_text(encoding="utf-8")
     acord = " ".join(re.sub(r'"\s*\n\s*"', "", acord_src).split())     # строки листа склеены, как их видит пациент
     keep_days, keep_src = config.LINK_KEEP_DAYS, "config.LINK_KEEP_DAYS"
@@ -510,18 +510,25 @@ def suite(res: Result) -> None:
     left["политика RU"] = re.findall(r"через (\d+) дн(?:я|ей) после начала визита", flat_privacy)
     res.check(f"волна 2а: срок стирания кода и ответа — одно число во всех документах = {keep_src}",
               {k: v for k, v in left.items() if v != [str(keep_days)]}, {})
+    # п. 6 декларации (места) повторяет эти слова — п. 5 сверяется сам, иначе его поломку прятал бы сосед
+    decl5 = decl.split("<b>Răspunsul pacientului prin link.</b>", 1)[-1].split("<b>Locurile eliberate.</b>", 1)[0]
     res.ok("волна 2а: сервер не получает имя, врача, услугу; код не связан с номером; связь — только у клиники",
            all("legătura dintre cod și" in t.lower() for t in link_docs.values())
            and all("nu primește numele pacientului, medicul sau serviciul" in t
-                   for t in (c, decl, s19))
-           and all("nu este legat pe server de numărul de telefon" in t for t in (c, flows, decl, s19))
+                   for t in (c, decl5, s19))
+           and all("nu este legat pe server de numărul de telefon" in t for t in (c, flows, decl5, s19))
            and "nu leagă codul de numărul de telefon" in dpa)
     said_time = re.compile(r"nu (?:primește|cunoaște|află)[^.;]{0,90}\bor(?:a|ei) (?:programării|vizitei)", re.I)
     res.ok("волна 2а: «не получает время визита» не сказано нигде — срок ссылки = начало визита, сервер его знает",
            not any(said_time.search(t) for t in (*link_docs.values(), *modele.values(), acord))
            and all("(începutul vizitei" in t for t in (c, flows, dpa, decl, s19)))
-    res.ok("волна 2а: ответ — отметка, не отмена: программа сама не отменяет и не переносит",
-           all("nu anulează și nu mută singur nicio programare" in t for t in (c, flows, dpa, decl, s19))
+    # Выпуск В: «сама не переносит» перестало быть правдой — переносит, но только по «Mută automat» директора и
+    # просьбе пациента по ссылке. Фраза одна, дословно; старая, безусловная, не осталась нигде.
+    moves = ("Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit "
+             "„Mută automat” și pacientul a cerut locul prin link.")
+    res.ok("волна 2а: ответ — отметка, не отмена: программа сама не отменяет, переносит — только по «Mută automat»",
+           all(moves in t for t in (c, flows, dpa, decl, s19))
+           and not any("nu anulează și nu mută singur" in t for t in (*link_docs.values(), *modele.values(), acord))
            and "nu anulează programarea" in flat_privacy and "не отменяет запись" in acord)
     res.ok("волна 2а: только Premium, выключено до галочки клиники; пробный и Plus — нет; уход с Premium — до конца "
            "периода",
@@ -552,7 +559,7 @@ def suite(res: Result) -> None:
     premium = tiers.WHAT[tiers.PREMIUM]
     res.ok("волна 2а: формула Premium — tiers.WHAT в условиях § 4.1, FAQ программы и письме вариантов",
            "răspunsul pacientului prin link" in premium
-           and f"<b>DentPilot™ Premium</b>, {premium} (secțiunile 16, 18 și 19)" in s4
+           and f"<b>DentPilot™ Premium</b>, {premium} (secțiunile 16, 18, 19 și 20)" in s4
            and f"<b>DentPilot Premium</b> {premium}" in faq_flat
            and f"DentPilot Premium, {premium}" in mail.variants(), premium)
     res.ok(f"волна 2а: {gift} SMS один раз при первой оплате Premium ({gift_src}) — § 16 и договор 2.2; § 4.1 — "
@@ -567,3 +574,109 @@ def suite(res: Result) -> None:
            and "Cererea scrisă a clinicii este necesară în toate cazurile" in s16
            and f"numele propriu al expeditorului (până la {name_max} caractere) nu se plătește separat" in s4
            and f"Numele propriu (până la {name_max} caractere)" in s16, str(name_max))
+
+    # Выпуск В (Premium, 03.12): SMS о свободном месте со ссылкой и автоперенос. Пациент снова приходит на сервер
+    # поставщика — теперь с днём и часом места; программа впервые переносит запись сама. Каждый документ, который
+    # клиника подписывает, вешает на стойку или читает, говорит одно и то же: что сервер знает (день и час места) и
+    # чего не знает (имя, номер, нынешнее время записи), срок стирания (число — константа облака), кто включает
+    # автоперенос и что он признаёт, стоп-кран поставщика, потолки SMS, кто отвечает за записи.
+    s20 = flat_terms.split("<h2>20. ", 1)[1] if "<h2>20. " in flat_terms else ""
+    offer_docs = {"договор": c, "Anexa 2": flows, "DPA": dpa, "декларация": decl, "условия § 20": s20,
+                  "политика": flat_privacy}
+    res.ok("выпуск В: § 20 — Locurile eliberate; канал назван в договоре (5.10), Anexa 2 (три строки), DPA, "
+           "декларации (п. 6), политике (#oferta), образцах (offer-toggle) и листе на стойке",
+           s20.startswith("Locurile eliberate: oferta prin SMS și mutarea automată")
+           and "<b class=\"n\">5.10.</b> <b>Locurile eliberate.</b>" in c and "(clauza 5.10)" in c
+           and all(f"Locurile eliberate: {r}" in flows
+                   for r in ("codul", "pagina pacientului", "răspunsurile și mutarea"))
+           and "<b>locurile eliberate</b>" in dpa and "<b>Locurile eliberate.</b>" in decl
+           and 'id="oferta"' in privacy and "Предложение освободившегося места" in flat_privacy
+           and all('id="offer-toggle"' in t and "body:not(.offer) .offer-only{display:none}" in t
+                   for t in modele.values())
+           and "SMS despre un loc eliberat" in acord and "SMS о свободном месте" in acord, s20[:80])
+    res.ok("выпуск В: условная фраза о переносе — дословно в договоре (5.9 и 5.10), Anexa 2 (обе строки забора), "
+           "DPA 3.1, декларации (п. 5 и 6), условиях § 19 и § 20",
+           c.count(moves) == 2 and flows.count(moves) == 2 and dpa.count(moves) == 1 and decl.count(moves) == 2
+           and moves in s19 and moves in s20, str({k: t.count(moves) for k, t in offer_docs.items()}))
+    after = {k: sorted(set(re.findall(r"(\d+) zile după ora locului", t))) for k, t in offer_docs.items()}
+    after["образцы"] = sorted({n for t in modele.values() for n in re.findall(r"(\d+) zile după ora\s+locului", t)})
+    after["лист RO"] = re.findall(r"la (\d+) zile după ora locului", acord)
+    after["лист RU"] = re.findall(r"через (\d+) дн(?:я|ей) после времени места", acord)
+    after["политика RU"] = re.findall(r"через (\d+) дн(?:я|ей) после времени места", flat_privacy)
+    res.check(f"выпуск В: срок стирания данных места — одно число везде, от времени места, = {keep_src}",
+              {k: v for k, v in after.items() if v != [str(keep_days)]}, {})
+    now_time = "ora la care pacientul este programat acum nu ajunge pe server"
+    res.ok("выпуск В: сервер знает день и час места, но не нынешнее время записи пациента — сказано везде",
+           all("ziua și ora locului" in t for t in offer_docs.values())
+           and all(now_time in t for t in (c, dpa, decl, s20))
+           and "ora la care pacientul este programat acum" in flows
+           and "Ora la care sunteți programat acum nu ajunge pe server" in flat_privacy
+           and "Время вашей нынешней записи на сервер не попадает" in flat_privacy
+           and "fără ora la care sunteți programat acum" in modele["informare-pacienti.html"]
+           and "fără ora la care pacientul este programat acum" in modele["registru-prelucrare.html"])
+    # Пять пунктов окна «Am citit și accept» — слово в слово, как их видит директор (тексты § 4). Слов программы
+    # ещё нет (окно пишет w2b-wire): когда появятся, этот список уступит константе программы в test_structure.
+    window = (
+        "Linkul poate fi apăsat de altă persoană decât pacientul (de exemplu, cine are telefonul lui). "
+        "Programul nu știe cine a apăsat și mută programarea.",
+        "Pacientul poate apăsa „Vreau acest loc” din greșeală. Programarea se mută în câteva secunde; "
+        "după aceea pacientul o poate schimba doar sunând la clinică.",
+        "SMS-ul despre mutare poate să nu ajungă (telefon închis, număr schimbat, rețea). "
+        "Pacientul poate veni la ora veche. Starea SMS-ului se vede în „Mutări”.",
+        "Programul nu mută singur dacă până la loc rămâne mai puțin de o oră, dacă pachetul SMS s-a terminat sau "
+        "dacă DentPilot a oprit temporar mutarea automată. Atunci cererea rămâne la recepție, ca fără bifă.",
+        "Răspunderea pentru programări rămâne a clinicii. Verificați zilnic „Mutări” din „Locuri eliberate”: "
+        "fiecare mutare făcută de program este marcată „automat”.",
+    )
+    ack = s20.split("Clinica ia la cunoștință că:", 1)[1] if "Clinica ia la cunoștință că:" in s20 else ""
+    res.ok("выпуск В: § 20 — пять пунктов окна «Am citit și accept» дословно и по порядку после "
+           "«Clinica ia la cunoștință că:»",
+           all(f"<li>{w}</li>" in ack for w in window)
+           and [ack.find(w) for w in window] == sorted(ack.find(w) for w in window), ack[:120])
+    res.ok("выпуск В: автоперенос включает только Director через «Am citit și accept»; летопись — кто, когда, "
+           "редакция",
+           "numai un utilizator cu rolul Director" in s20 and "bifează „Am citit și accept”" in s20
+           and "consemnează în jurnalul lui cine a pornit mutarea automată, când și ediția textului acceptat" in s20
+           and all("alegerea se consemnează în jurnalul programului: cine, când și ediția textului" in t
+                   for t in (c, dpa)))
+    stops = ("Mutarea automată este oprită temporar de DentPilot. Cererile pacienților ajung la recepție, ca fără bifă.",
+             "SMS-urile despre locuri sunt oprite temporar de DentPilot. Locurile apar la recepție, ca până acum.")
+    res.ok("выпуск В: стоп-кран поставщика — мера безопасности, для всех или одной клиники, две строки словами "
+           "программы; напоминания и SMS о сделанном переносе не останавливает",
+           "Ca măsură de securitate, furnizorul poate opri temporar, pentru toate clinicile sau pentru o singură "
+           "clinică, mutarea automată și SMS-urile despre locuri" in s20
+           and all(f"„{w}”" in s20 for w in stops)
+           and "Ca măsură de securitate, furnizorul poate opri temporar, pentru toate clinicile sau pentru o singură "
+           "clinică" in dpa
+           and all("memento-urile și SMS-ul care anunță o mutare deja făcută nu se opresc" in t for t in (s20, dpa)))
+    res.ok("выпуск В: потолки SMS о месте — 10 минут, по трое, часы клиники, ≥ 3 ч, 1 в день пациенту, 3 на запись, "
+           "12 в день клинике (меняется в Setări › SMS)",
+           all(w in s20 for w in ("la 10 minute după eliberarea locului", "câte trei pacienți deodată",
+                                  "numai în orele de lucru ale clinicii", "până la loc rămân cel puțin 3 ore",
+                                  "cel mult un SMS despre locuri pe zi", "cel mult 3 oferte pentru aceeași programare",
+                                  "cel mult 12 SMS despre locuri pe zi", "o poate schimba din program")))
+    res.ok("выпуск В: за записи, и перенесённые программой, отвечает клиника как оператор; поставщик — за работу "
+           "функции по описанию (договор 8.1)",
+           "Pentru programări, inclusiv pentru cele mutate de program, răspunde clinica, ca operator" in s20
+           and "rămâne a clinicii, ca operator; furnizorul răspunde pentru funcționarea mutării automate conform "
+           "descrierii din Anexa 1, secțiunea 20 (clauza 8.1)" in c)
+    res.ok("выпуск В: только Premium, выключено до галочки; пробный, Plus и Basic — нет; уход с Premium — до конца "
+           "периода",
+           "În perioada de probă, în DentPilot™ Plus și în DentPilot™ Basic funcția nu este inclusă" in s20
+           and "Funcția este oprită până o pornește clinica" in s20
+           and "funcția lucrează până la sfârșitul perioadei în curs" in s20
+           and "SMS-urile despre locurile eliberate și mutarea automată (secțiunea 20)" in s4
+           and "SMS despre locurile eliberate și mutarea automată" in premium)
+    res.ok("выпуск В: SMS о месте — 1 по-румынски, 2 по-русски (§ 20 и FAQ программы); «Nu mai doresc oferte» "
+           "снимает галочку только у этой записи",
+           "consumă din pachet 1 SMS în limba română și 2 în limba rusă" in s20
+           and "un SMS despre un loc eliberat — 1 (în rusă — 2)" in faq_flat
+           and "la programarea pentru care a venit SMS-ul" in s20
+           and "numai la programarea pentru care a venit SMS-ul" in flows
+           and "nu vă mai trimite oferte pentru această programare" in flat_privacy)
+    res.ok("выпуск В: Contabo — субобработчик и для данных места; SMS о месте и о переносе — через SMS.MD",
+           "numai pentru datele răspunsului pacientului prin link și ale locurilor eliberate" in dpa
+           and "Contabo GmbH" in s20 and decl.count("Contabo GmbH") >= 2
+           and "al SMS-urilor despre locurile eliberate și despre mutare" in flows)
+    res.ok("выпуск В: политика не ссылается на § 20 условий (политика может выйти раньше условий)",
+           "secțiunea 20" not in flat_privacy and "secțiunile 19 și 20" not in flat_privacy)

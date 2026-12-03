@@ -62,9 +62,11 @@ care furnizorul prelucrează date cu caracter personal în numele și la
 instrucțiunile clinicii. Acestea sunt trei și numai trei:</p>
 <ul>
   <li><b>memento-urile SMS</b> despre vizită și reamintirea controlului
-  periodic din lista Rechemări (Termeni și condiții, secțiunea 16): numărul
-  de telefon mobil al pacientului și textul memento-ului, pe care programul
-  le trimite serverului furnizorului pentru a fi predate operatorului SMS;</li>
+  periodic din lista Rechemări (Termeni și condiții, secțiunea 16), precum
+  și SMS-urile despre locurile eliberate și SMS-ul care anunță pacientul că
+  programarea lui a fost mutată (secțiunea 20): numărul de telefon mobil al
+  pacientului și textul mesajului, pe care programul le trimite serverului
+  furnizorului pentru a fi predate operatorului SMS;</li>
   <li><b>răspunsul pacientului prin link</b> (Termeni și condiții,
   secțiunea 19; contractul, clauza 5.9), numai în DentPilot Premium și numai
   dacă clinica îl pornește: codul aleatoriu al linkului din memento, limba
@@ -72,7 +74,13 @@ instrucțiunile clinicii. Acestea sunt trei și numai trei:</p>
   a ști al cui pacient este), răspunsul pacientului
   („vin” sau „nu pot veni”) și momentul lui, păstrate pe serverul
   furnizorului, precum și adresa IP și tipul browserului telefonului de pe
-  care se deschide pagina, din jurnalul tehnic al serverului;</li>
+  care se deschide pagina, din jurnalul tehnic al serverului; în același
+  fel, pentru <b>locurile eliberate</b> (Termeni și condiții, secțiunea 20;
+  contractul, clauza 5.10), numai în DentPilot Premium și numai dacă clinica
+  le pornește: codul linkului din SMS-ul despre loc, limba paginii, ziua și
+  ora locului, răspunsurile pacientului („vreau locul”, „nu” sau „nu mai
+  doresc oferte”) și momentul lor, rezultatul trimis de program („mutat” sau
+  „ocupat”), precum și adresa IP și tipul browserului telefonului;</li>
   <li><b>sesiunea de asistență la distanță</b> (contractul, clauza 7):
   datele pacienților vizibile pe ecranul clinicii în timpul unei sesiuni
   „Asistență rapidă” cerute de clinică.</li>
@@ -96,7 +104,9 @@ cu o vizită programată sau cu o procedură finalizată căreia clinica i-a
 stabilit termen de control periodic (lista Rechemări) și, dacă numărul de
 telefon din fișă aparține reprezentantului pacientului, acel reprezentant;
 pentru răspunsul pacientului prin link — persoana care deschide linkul din
-SMS pe telefonul la care a ajuns memento-ul.</p>
+SMS pe telefonul la care a ajuns memento-ul; pentru locurile eliberate —
+pacienții marcați „Vrea mai devreme” și persoana care deschide linkul din
+SMS-ul despre loc.</p>
 <p class="cl"><b class="n">2.2.</b> Datele memento-urilor SMS: numărul de
 telefon mobil (număr din Republica Moldova), textul memento-ului —
 denumirea clinicii, ziua, data și ora vizitei și, la alegerea clinicii,
@@ -104,7 +114,10 @@ telefonul clinicii, iar la reamintirea controlului periodic doar denumirea
 și telefonul clinicii — și identificatorul tehnic al mesajului. Textul nu
 conține numele pacientului, medicul, serviciul sau alte informații despre
 tratament; textele sunt alcătuite de furnizor, iar clinica alege dintre
-variantele propuse.</p>
+variantele propuse. SMS-ul despre un loc eliberat conține denumirea
+clinicii, ziua, data și ora locului și linkul; SMS-ul despre mutare —
+denumirea clinicii, ziua, data și ora noii programări și telefonul
+clinicii.</p>
 <p class="cl"><b class="n">2.3.</b> Datele sesiunii de asistență la
 distanță: ceea ce se află pe ecranul clinicii în momentul sesiunii —
 de regulă agenda și programările, iar dacă problema semnalată o cere,
@@ -117,11 +130,14 @@ date privind sănătatea. Acordul nu autorizează transmiterea unor astfel de
 date către furnizor, iar clinica nu le transmite pentru suport tehnic
 (contractul, clauza 5.6).</p>
 <p class="cl"><b class="n">2.5.</b> Datele răspunsului pacientului prin link
-sunt pseudonimizate: codul nu numește pacientul, iar serverul furnizorului nu
-primește numele pacientului, medicul sau serviciul și nu leagă codul de
-numărul de telefon (numărul și textul cu link trec prin server numai la
-trimiterea memento-ului, clauza 3.2). Legătura dintre cod și vizită există
-numai în programul clinicii.</p>
+și ale locurilor eliberate sunt pseudonimizate: codul nu numește pacientul,
+iar serverul furnizorului nu primește numele pacientului, medicul sau
+serviciul și nu leagă codul de numărul de telefon (numărul și textul cu link
+trec prin server numai la trimiterea SMS-ului, clauza 3.2). Pentru un loc
+eliberat serverul primește ziua și ora locului, fără numele pacientului care
+l-a eliberat, iar ora la care pacientul este programat acum nu ajunge pe
+server. Legătura dintre cod și vizită există numai în programul
+clinicii.</p>
 
 <h2>3. Scopul, durata și instrucțiunile</h2>
 <p class="cl"><b class="n">3.1.</b> Memento-urile SMS se prelucrează numai
@@ -134,8 +150,15 @@ reamintire pentru fiecare termen) și marcarea refuzului în fișa
 pacientului sunt instrucțiunile documentate ale clinicii.
 Pentru răspunsul pacientului prin link instrucțiunea este bifa prin care
 clinica îl pornește în program (Setări › SMS); răspunsul primit se arată
-numai în programul clinicii, ca mențiune în fereastra vizitei, iar programul
-nu anulează și nu mută singur nicio programare.
+numai în programul clinicii, ca mențiune în fereastra vizitei.
+Pentru locurile eliberate instrucțiunile sunt bifa „SMS când se eliberează
+un loc (Vrea mai devreme)” din Setări › SMS, cu limitele alese acolo, și
+bifa „Vrea mai devreme” pusă de personal la programarea pacientului;
+programarea o mută pe loc recepția, cu butonul „Mută”, sau programul, numai
+dacă directorul clinicii a pornit „Mută automat”, după ce a citit și a
+acceptat în program textul despre riscurile mutării automate (alegerea se
+consemnează în jurnalul programului: cine, când și ediția textului).
+Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit „Mută automat” și pacientul a cerut locul prin link.
 Sesiunea de asistență la distanță servește numai rezolvării problemei
 semnalate de clinică; cererea clinicii și acordul ei pentru sesiune sunt
 instrucțiunea.</p>
@@ -145,6 +168,8 @@ către operatorul SMS, după care nu se păstrează pe serverul furnizorului
 (rămân doar identificatorul mesajului, numărul de segmente și starea
 livrării); codul, răspunsul și celelalte date ale linkului de răspuns — până
 la 3 zile după începutul vizitei, după care serverul le șterge automat;
+codul, răspunsurile și celelalte date ale unui loc eliberat — până la 3 zile
+după ora locului, după care serverul le șterge automat;
 adresa IP și tipul browserului din jurnalul tehnic — cât se păstrează
 jurnalele tehnice ale serverului, care se șterg automat; sesiunea de
 asistență — durata sesiunii.</p>
@@ -166,7 +191,8 @@ jurnalele serverului.</p>
 sub administrarea sa, cu acces numai prin chei criptografice, cu jurnal al
 operațiilor și cu copii de rezervă zilnice ale bazei serverului, care nu
 conțin numere de telefon și texte ale memento-urilor; ele pot conține
-codurile și răspunsurile linkurilor de răspuns existente la data copiei.</p>
+codurile și răspunsurile linkurilor de răspuns și ale locurilor eliberate
+existente la data copiei.</p>
 <p class="cl"><b class="n">4.4.</b> În sesiunea de asistență la distanță
 respectă clauza 7 a contractului: lucrează numai cu acordul și în prezența
 reprezentantului clinicii, nu copiază, nu exportă, nu fotografiază și nu
@@ -187,14 +213,21 @@ timpul programului de lucru, fără a compromite securitatea altor clinici.</p>
 la DentPilot Basic sau la încetarea contractului încetează prelucrarea;
 numere și texte de returnat sau de șters nu există (clauza 3.2), iar la
 cererea clinicii furnizorul cere operatorului SMS ștergerea mesajelor
-ei. La oprirea răspunsului prin link sau la ieșirea din DentPilot Premium
-nu se mai emit coduri noi, iar cele existente se șterg la termenul de la
-clauza 3.2.</p>
+ei. La oprirea răspunsului prin link ori a SMS-urilor despre locurile
+eliberate sau la ieșirea din DentPilot Premium nu se mai emit coduri noi,
+iar cele existente se șterg la termenul de la clauza 3.2.</p>
+<p class="cl"><b class="n">4.9.</b> Ca măsură de securitate, furnizorul
+poate opri temporar, pentru toate clinicile sau pentru o singură clinică,
+mutarea automată și SMS-urile despre locurile eliberate (Termeni și
+condiții, secțiunea 20). Cât durează oprirea, cererile pacienților ajung la
+recepție, ca fără „Mută automat”, iar locurile eliberate apar la recepție,
+fără SMS; memento-urile și SMS-ul care anunță o mutare deja făcută nu se
+opresc.</p>
 
 <h2>5. Obligațiile clinicii</h2>
 <p class="cl"><b class="n">5.1.</b> Clinica informează pacienții despre
-memento-urile SMS și, dacă îl folosește, despre răspunsul prin link,
-stabilește temeiul legal și respectă refuzul
+memento-urile SMS și, dacă le folosește, despre răspunsul prin link și
+despre SMS-urile despre locurile eliberate, stabilește temeiul legal și respectă refuzul
 pacientului: pacientului marcat în fișă ca refuzând memento-urile programul
 nu le trimite.</p>
 <p class="cl"><b class="n">5.2.</b> Clinica răspunde de exactitatea
@@ -211,20 +244,20 @@ pentru datele pacienților sunt: operatorul SMS <b>Rock Soft S.R.L.
 (SMS.MD)</b>, Republica Moldova, care primește numărul de telefon și textul
 fiecărui memento (inclusiv linkul, dacă există), le păstrează pe servere din
 Republica Moldova timp de 3 luni și le șterge mai devreme la cerere; și, numai
-pentru datele răspunsului pacientului prin link păstrate pe server (clauza
-3.2), <b>Contabo GmbH</b> (Germania), care găzduiește serverul furnizorului
+pentru datele răspunsului pacientului prin link și ale locurilor eliberate
+păstrate pe server (clauza 3.2), <b>Contabo GmbH</b> (Germania), care găzduiește serverul furnizorului
 într-un centru de date din Uniunea Europeană și furnizează doar
 infrastructura. Clinica autorizează aceste persoane împuternicite prin
 acceptarea contractului. Furnizorul anunță clinica cu 30 de zile înainte de
-a le schimba; clinica poate atunci opri memento-urile sau răspunsul prin
-link ori trece la DentPilot Basic.</p>
+a le schimba; clinica poate atunci opri memento-urile, răspunsul prin link
+sau SMS-urile despre locurile eliberate ori trece la DentPilot Basic.</p>
 <p class="cl"><b class="n">6.2.</b> Numărul și textul tranzitează serverul
 furnizorului (cloud.dentpilot.md), găzduit de Contabo GmbH (Germania) într-un
 centru de date din Uniunea Europeană, fără a fi păstrate acolo; Contabo
 furnizează doar infrastructura serverului, nu prelucrează conținutul și este
 ținut de propriile condiții de protecție a datelor. Pe același server se
 păstrează, până la termenul de la clauza 3.2, datele răspunsului pacientului
-prin link (clauza 1.1). În afara acestui tranzit și a acestor date
+prin link și ale locurilor eliberate (clauza 1.1). În afara acestui tranzit și a acestor date
 furnizorul nu scoate date ale pacienților din Republica Moldova. Datele pe
 care clinica alege să le trimită ea însăși, direct din program, în Google
 Calendar al medicilor ei (contractul, clauza 5.8) nu trec prin furnizor și
