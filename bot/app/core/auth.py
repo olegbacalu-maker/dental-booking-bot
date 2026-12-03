@@ -145,11 +145,15 @@ PERM_PRICES = "prices"
 # стойка и директор; врачу нет. Своё право, а не `PERM_SMS`: его можно будет дать или снять
 # отдельно от экрана SMS. Автоперенос и окно «Am citit și accept» — только `PERM_SETTINGS`.
 PERM_PLACES = "places"
+# поставить новую версию программы: директору всегда; регистратуре — только когда так
+# выбрал директор (`update_by`), врачу — никогда. Своё право, а не `PERM_SETTINGS`:
+# регистратура с этим правом не получает остальных настроек.
+PERM_UPDATE = "update"
 
 PERMS = {
     ROLE_DIRECTOR: {PERM_MONEY, PERM_SETTINGS, PERM_USERS, PERM_DOCTORS, PERM_SMS,
                     PERM_SCHEDULE_ALL, PERM_RECALL, PERM_IMPORT, PERM_LABS, PERM_STOCK,
-                    PERM_TEMPLATES, PERM_PRICES, PERM_PLACES},
+                    PERM_TEMPLATES, PERM_PRICES, PERM_PLACES, PERM_UPDATE},
     # Регистратуре каталог врачей НУЖЕН: отметить отпуск, сузить часы приёма,
     # поправить услуги — операционка стойки, иначе любой чих требует директора.
     # SMS — тоже стойка: согласие пациента спрашивает тот, кто его записывает.
@@ -166,19 +170,45 @@ PERMS = {
 }
 
 
+# «Cine actualizează programul» — выбор директора, кому кроме него открыто
+# `PERM_UPDATE`. Значение — имя режима, а не список ролей: вписать в файл руками можно
+# только режим из этой таблицы, и врача нет ни в одном (держит `test_structure`).
+# Режим, которого таблица не знает (файл из будущей версии, правка руками), читается
+# как «только директор»: незнакомое закрывает, а не открывает.
+# Следующий режим («с одобрением директора») — новая строка здесь и условие в `can`;
+# записанные режимы при этом остаются верными, переписывать файл не нужно.
+UPD_KEY = "update_by"
+UPD_DIRECTOR = "director"
+UPD_RECEPTIE = "receptie"
+UPD_ROLES = {UPD_DIRECTOR: frozenset(), UPD_RECEPTIE: frozenset({ROLE_RECEPTIE})}
+UPD_LABEL = {UPD_DIRECTOR: "Doar directorul", UPD_RECEPTIE: "Recepția, fără aprobare"}
+
+
+def update_by() -> str:
+    """Режим «кто обновляет» из auth.json; нет файла или значения — только директор."""
+    rec = _pin_rec()
+    mode = rec.get(UPD_KEY) if isinstance(rec, dict) else None
+    return mode if mode in UPD_ROLES else UPD_DIRECTOR
+
+
 def can(user: dict | None, perm: str) -> bool:
     """Разрешено ли. Неизвестная роль не получает НИЧЕГО — если однажды в файле
-    окажется роль из будущей версии, она не должна открыть деньги по умолчанию."""
+    окажется роль из будущей версии, она не должна открыть деньги по умолчанию.
+    Право сверх роли одно — обновление, и только по выбору директора (`update_by`):
+    шов здесь, поэтому меню, колокольчик и маршруты узнают о нём без правок."""
     if not user:
         return False
-    return perm in PERMS.get(user.get("role", ""), set())
+    role = user.get("role", "")
+    if perm in PERMS.get(role, set()):
+        return True
+    return perm == PERM_UPDATE and role in UPD_ROLES.get(update_by(), frozenset())
 
 
 # Хаб «Setări» открыт тому, у кого есть право хотя бы на одну его плитку: право
 # плитки — `PERM_SETTINGS`, кроме перечисленных в `settings.routes.HUB_TILE_PERM`.
 # Список здесь, а не в модуле настроек: пункт меню рисует `layout`, а он модулей
 # не знает.
-HUB_PERMS = (PERM_SETTINGS, PERM_TEMPLATES, PERM_SCHEDULE_ALL)
+HUB_PERMS = (PERM_SETTINGS, PERM_TEMPLATES, PERM_SCHEDULE_ALL, PERM_UPDATE)
 
 
 def schedule_scope(user: dict | None, known) -> str | None:
@@ -547,7 +577,13 @@ def _note_plen(uid: str, n: int) -> None:
     _save_users(users, rotate=False)
 
 
-def _save_users(users: list[dict], *, rotate: bool) -> None:
+# Ключи верхнего уровня, кроме учёток, которые каждая перезапись файла переносит как
+# есть: файл пишется целиком, и забытый ключ молча пропал бы при первом же входе с
+# переездом, смене PIN или правке учётки.
+_KEEP_TOP = (UPD_KEY,)
+
+
+def _save_users(users: list[dict], *, rotate: bool, top: dict | None = None) -> None:
     rec = _pin_rec() or {}
     key = rec.get("cookie_key") or ""
     if rotate or not key:
@@ -559,9 +595,11 @@ def _save_users(users: list[dict], *, rotate: bool) -> None:
     p = _auth_path()
     tmp = p.with_name(p.name + ".tmp")
     try:
+        body = {"v": 2, "cookie_key": key, "users": users}
+        body.update({k: rec[k] for k in _KEEP_TOP if k in rec})
+        body.update(top or {})
         with open(tmp, "w", encoding="utf-8") as f:
-            f.write(json.dumps({"v": 2, "cookie_key": key, "users": users},
-                               indent=1))
+            f.write(json.dumps(body, indent=1))
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, p)
@@ -629,6 +667,15 @@ def save_user(uid: str, *, name: str, role: str, doctor_id: str = "",
     if pin:
         u.update(_secret_fields(pin))
     _save_users(rest + [u], rotate=False)
+
+
+def set_update_by(mode: str) -> None:
+    """Записать выбор директора «кто обновляет». Учётки и ключ подписи не трогаются:
+    смена выбора никого не выкидывает из журнала. Зовущий маршрут обязан обновить
+    отпечаток (`remember_auth_file`), иначе следующий старт покажет ложный «взлом»."""
+    if mode not in UPD_ROLES:
+        raise ValueError(mode)
+    _save_users(_users(_pin_rec()), rotate=False, top={UPD_KEY: mode})
 
 
 def delete_user(uid: str) -> bool:
@@ -877,6 +924,10 @@ LOCAL_ONLY = frozenset({
     "/api/settings/backup/restore/confirm",
     "/api/settings/users",                      # завести/поправить учётку
     "/api/settings/users/{uid}/delete",
+    # кто ставит новую версию: выдача права живёт рядом с учётками
+    "/api/settings/system/updaters",
+    # само обновление: программа закрывается посреди приёма у всей клиники
+    "/admin/update/run",
     # выгрузки картотеки и журнала файлом (02.11, Олег: «только с ПК программы,
     # в 2.8.0»): книга пациентов по отбору и журнал за период (он же «Excel»
     # дня и кнопка Statistici)

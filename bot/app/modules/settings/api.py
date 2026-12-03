@@ -41,10 +41,11 @@ from ...core import tarife as ctarife
 from ...core import visit_tpl as vtpl
 from ...core import waitlist as cwait
 from ...core.api import api_body, api_guard, api_require
-from ...core.auth import (HUB_PERMS, PERM_PLACES, PERM_SETTINGS, PERM_SMS, PERM_TEMPLATES, PERM_USERS, PIN_MAX,
-                          PIN_MIN_LAN, ROLE_LABEL, _pin_rec, _set_auth_cookie, all_users, can, change_pin,
-                          client_peer, current_user, local_only, pin_min, remote_notice,
-                          pin_readiness, request_user)
+from ...core.auth import (HUB_PERMS, PERM_PLACES, PERM_SETTINGS, PERM_SMS, PERM_TEMPLATES, PERM_UPDATE,
+                          PERM_USERS, PIN_MAX, PIN_MIN_LAN, ROLE_LABEL, UPD_LABEL, UPD_ROLES, _pin_rec,
+                          _set_auth_cookie, all_users, can, change_pin, client_peer, current_user,
+                          local_only, pin_min, remember_auth_file, remote_notice, pin_readiness,
+                          request_user, set_update_by, update_by)
 from ...core.layout import (FEEDBACK_EMAIL, HOUR_MAX, HOUR_MIN, SETUP_HINT, SUPPORT_PHONE,
                             _DOW_FULL, _DOW_ORDER, msg_json, msg_text)
 from ...core.storage import _data_dir
@@ -210,9 +211,35 @@ async def api_lan_firewall(request: Request):
 
 @router.get("/api/settings/system")
 async def api_system_get(request: Request):
-    if (deny := api_require(request, PERM_SETTINGS)) is not None:
+    """Модель «Stare sistem»: директору — вся; тому, кому директор дал только
+    обновление, — версия и кнопка (`system.data`)."""
+    if (deny := api_require(request, PERM_SETTINGS, PERM_UPDATE)) is not None:
         return deny
-    return msg_json(True, data=system.data())
+    return msg_json(True, data=system.data(request))
+
+
+@router.post("/api/settings/system/updaters")
+async def api_system_updaters(request: Request):
+    """«Cine actualizează programul»: `{"value": режим из auth.UPD_ROLES}`. Пишет
+    только тот, кто ведёт учётки: выдача права живёт рядом с ними. Выбор лежит в
+    auth.json под сигнализацией — отпечаток обновляется сразу за записью. Ответ —
+    свежая модель экрана."""
+    if (deny := api_require(request, PERM_USERS)) is not None:
+        return deny
+    if (deny := local_only(request)) is not None:
+        return deny
+    if not _pin_rec():
+        return msg_json(False, status=404)
+    body = await api_body(request)
+    mode = (body or {}).get("value")
+    if not isinstance(mode, str) or mode not in UPD_ROLES:
+        return msg_json(False, "bad_set", status=422, field="value")
+    if mode != update_by():
+        set_update_by(mode)
+        await remember_auth_file()
+        await db.log_clinic_event("access", f"Cine actualizează programul: {UPD_LABEL[mode]}",
+                                  actor=(request_user() or {}).get("name") or "director")
+    return msg_json(True, "ok_set", data=system.data(request))
 
 
 @router.post("/api/settings/system/check")
@@ -229,7 +256,7 @@ def api_system_check(request: Request):
     if (deny := api_require(request, PERM_SETTINGS)) is not None:
         return deny
     upd.check_now()
-    return msg_json(True, data=system.data())
+    return msg_json(True, data=system.data(request))
 
 
 @router.post("/api/settings/system/uninstall-sync")
@@ -246,14 +273,14 @@ def api_uninstall_sync(request: Request):
     st = upd.uninstall_entry()
     if not st["found"] or not st["stale"]:
         # Нечего чинить — и окно UAC ради этого не показываем.
-        return msg_json(True, data=system.data())
+        return msg_json(True, data=system.data(request))
     try:
         privileged.request("uninstall-version", eng.APP_VERSION)
     except privileged.Refused:
         # ⛔ Отказ ДО окна: версия движка не из трёх чисел. Это дефект сборки,
         # а не действие человека, и молчать о нём нельзя.
-        return msg_json(False, "bad_set", data=system.data())
-    return msg_json(True, data=system.data())
+        return msg_json(False, "bad_set", data=system.data(request))
+    return msg_json(True, data=system.data(request))
 
 
 @router.post("/api/settings/autostart")
@@ -272,8 +299,8 @@ async def api_autostart(request: Request):
         return msg_json(False, "bad_set", status=422, field="on")
     if not await asyncio.to_thread(autostart.apply, on):
         return msg_json(False, "autostart_fail", text=autostart.FAIL, status=500,
-                        data=system.data())
-    return msg_json(True, "ok_set", data=system.data())
+                        data=system.data(request))
+    return msg_json(True, "ok_set", data=system.data(request))
 
 
 # ---------- уведомления у часов (Tauri, контракт § 4) ----------
@@ -320,7 +347,7 @@ async def api_notices_test(request: Request):
         return msg_json(False, status=404)
     notices.test_start()
     notices.announce()
-    return msg_json(True, data=system.data())
+    return msg_json(True, data=system.data(request))
 
 
 # ---------- шифрование картотеки ----------

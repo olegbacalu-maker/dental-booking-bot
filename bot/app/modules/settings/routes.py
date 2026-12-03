@@ -28,7 +28,7 @@ from ... import envfile
 from ... import engine as eng
 from ... import update as upd
 from ...core.auth import (HUB_PERMS, PERM_SCHEDULE_ALL, PERM_SETTINGS, PERM_SMS, PERM_TEMPLATES,
-                          ROLE_DIRECTOR,
+                          PERM_UPDATE, ROLE_DIRECTOR,
                           ROLE_LABEL, _pin_rec, all_users, can, delete_user, find_user,
                           n_directors, pin_free, pin_len_ok, pin_readiness,
                           local_only, remember_auth_file, request_user, require,
@@ -109,8 +109,11 @@ HUB_GROUP_OF = {"/admin/settings/system": "general", "/admin/license": "general"
 # Право отсюда обязано стоять в `auth.HUB_PERMS` — иначе владелец плитки не
 # войдёт в сам хаб. «Google Calendar» — по праву вкладки: пункта меню до первой
 # загрузки нет, и без плитки регистратура, которой подключать можно, не нашла бы вход.
+# «Stare sistem» — по праву обновлять: регистратура, которой директор его дал, видит
+# на экране только версию и кнопку (`system.data`), остальное ей не отдаётся.
 HUB_TILE_PERM = {"/admin/settings/templates": PERM_TEMPLATES,
-                 "/admin/google": PERM_SCHEDULE_ALL}
+                 "/admin/google": PERM_SCHEDULE_ALL,
+                 "/admin/settings/system": PERM_UPDATE}
 if not set(HUB_TILE_PERM.values()) <= set(HUB_PERMS):
     raise RuntimeError("право плитки хаба не открывает сам хаб: добавьте его в auth.HUB_PERMS")
 
@@ -174,9 +177,11 @@ def _hub_tiles() -> list[dict]:
     n_docs = sum(1 for d in cfg["doctors"] if eng.doctor_state(d) == "activ")
     _th = theme.current()
 
+    me = request_user()
     bl_tone, _bl_txt = bitlocker.describe(bitlocker.STATE["code"],
                                           bitlocker.STATE["drive"])
-    bl_flag = ([] if bl_tone in ("ok", "unknown")
+    # диск — забота того, кто видит строку BitLocker на экране; остальным флаг ведёт в никуда
+    bl_flag = ([] if bl_tone in ("ok", "unknown") or not (me is None or can(me, PERM_SETTINGS))
                else [{"t": " · "}, {"icon": "ban", "t": "disc necriptat", "tone": "red"}]
                if bl_tone == "alarm"
                else [{"t": " · "}, {"icon": "sos", "t": "BitLocker", "tone": "amber"}])
@@ -268,7 +273,6 @@ def _hub_tiles() -> list[dict]:
     # не второй.
     # Плитка — по своему праву (`HUB_TILE_PERM`). Отказ по адресу, набранному
     # руками, выдаёт маршрут секции, не этот отбор.
-    me = request_user()
     return [t for t in tiles if not demo.refuses(t["href"])
             and (me is None or can(me, HUB_TILE_PERM.get(t["href"], PERM_SETTINGS)))]
 
@@ -302,7 +306,9 @@ async def settings_sms(request: Request, msg: str = ""):
 
 @router.get("/admin/settings/system", response_class=HTMLResponse)
 async def settings_system(request: Request, msg: str = ""):
-    if (deny := require(request, PERM_SETTINGS)) is not None:
+    """Директору — весь экран; тому, у кого только право обновлять, — версия и кнопка
+    (что отдать, решает `system.data`). Сюда же ведёт отказ обновления."""
+    if (deny := require(request, PERM_SETTINGS, PERM_UPDATE)) is not None:
         return deny
     return _sec_react("settings_system", request.url.path,
                        "setări · stare sistem", msg)
@@ -829,19 +835,36 @@ def _finish_cfg(**updates) -> dict:
 
 
 @router.post("/admin/update/run", response_class=HTMLResponse)
-def admin_update_run(request: Request):
+async def admin_update_run(request: Request):
     """Одним кликом: скачать установщик выпуска, проверить его и запустить за
     UAC; программа закроется сама, сторож поднимет новую (`update.self_update`).
-    Синхронный def — FastAPI выполняет в threadpool (скачивание блокирует)."""
-    if (deny := require(request, PERM_SETTINGS)) is not None:
+    Скачивание блокирует — оно идёт в потоке.
+
+    Строка летописи пишется ДО запуска: при удаче программа сразу закрывается, и
+    запись после неё могла бы не успеть. Не встала версия — вторая строка с причиной."""
+    if (deny := require(request, PERM_UPDATE)) is not None:
         return deny
-    err = upd.self_update()
+    if (deny := local_only(request, page=True)) is not None:
+        return deny
+    latest = upd.STATE["latest"].lstrip("vV")
+    who = (request_user() or {}).get("name") or "director"
+    noted = upd.can_self_update() and not upd.running()
+    if noted:
+        await db.log_clinic_event(
+            "update", f"A pornit actualizarea programului de la {eng.APP_VERSION} la {latest}", actor=who)
+    err = await asyncio.to_thread(upd.self_update)
     if err == upd.BUSY:
         # второй клик, пока первый качает: не вторая закачка и не второе окно
-        # UAC, а слово «уже идёт» (17.10, канарейка 1.44.0)
+        # UAC, а слово «уже идёт»
         return RedirectResponse("/admin/settings/system?msg=upd_busy", status_code=303)
     if err:
-        return RedirectResponse("/admin/settings/system?msg=upd_err", status_code=303)
+        denied = err == upd.NO_ADMIN
+        if noted:
+            await db.log_clinic_event(
+                "update", f"Actualizarea la {latest} nu s-a instalat"
+                + (": Windows nu a permis (drepturi de administrator)" if denied else ""), actor=who)
+        return RedirectResponse(f"/admin/settings/system?msg={'upd_win' if denied else 'upd_err'}",
+                                status_code=303)
     # ⚠️ Цвет текста — ТЁМНЫЙ фирменный, не __ON__: `standalone()` кладёт под
     # страницу фон заставки (`_backdrop`, светлая подложка цвета клиники с
     # !important), и белый «on-teal» на нём был почти невидим — Олег увидел это

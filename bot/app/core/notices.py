@@ -40,7 +40,7 @@ from . import license as lic
 from . import plink_loop
 from . import sms_loop
 from . import waitlist as cwait
-from .auth import PERM_SCHEDULE_ALL, PERM_SETTINGS, PERM_SMS, can, client_is_local, schedule_scope
+from .auth import PERM_SCHEDULE_ALL, PERM_SETTINGS, PERM_SMS, PERM_UPDATE, can, client_is_local, schedule_scope
 
 log = logging.getLogger("notices")
 
@@ -430,6 +430,10 @@ READ_KEPT = timedelta(days=120)           # отметка «прочитано�
 OPEN_BACKUP = "/admin/settings/backup"
 OPEN_GCAL = "/admin/google"
 TELL = "Spuneți directorului"
+# Кнопка обновления в строке версии — тому, кому директор дал право обновлять, но не
+# весь экран «Stare sistem». Маршрут в `auth.LOCAL_ONLY`: с другого устройства кнопки нет.
+RUN = {"label": "Actualizează acum", "action": "/admin/update/run"}
+RUN_HERE = "Doar pe calculatorul programului"
 FOOT_CLOCK = ("Lângă ceas apar doar versiunea, licența, SMS-urile pe terminate, „Nu pot veni” și cererile "
               "de loc — fără nume de pacienți.")
 FOOT_READ = "«Citit» este al fiecărui om: colegii își văd lista lor."
@@ -631,16 +635,17 @@ async def startup(now: datetime | None = None) -> None:
 def _row(kind: str, icon: str, tone: str, it: dict, read: frozenset) -> dict:
     return {"id": it["id"], "kind": kind, "icon": icon, "tone": tone, "title": it["title"],
             "text": it["text"], "at": _utc(it["at"]), "open": it["open"], "act": it["act"],
-            "tell": it.get("tell"), "unread": it["id"] not in read}
+            "tell": it.get("tell"), "run": it.get("run"), "unread": it["id"] not in read}
 
 
 def _join(words: list) -> str:
     return words[0] if len(words) < 2 else ", ".join(words[:-1]) + " și " + words[-1]
 
 
-def bell(me: dict | None, now: datetime | None = None) -> dict:
+def bell(me: dict | None, now: datetime | None = None, *, local: bool = True) -> dict:
     """Список колокольчика вошедшего: поводы реестра по его правам, «прочитано» —
-    его (`uid`). Непрочитанные сверху, внутри — новее выше."""
+    его (`uid`). Непрочитанные сверху, внутри — новее выше. `local` — запрос с ПК
+    программы: только там строке версии положена кнопка обновления."""
     at = _clock(now)
     found = [(c, c.bell(at)) for c in CAUSES if c.bell is not None]
     # исправленное состояние забывается: вернётся — с новым «с какого»
@@ -658,8 +663,15 @@ def bell(me: dict | None, now: datetime | None = None) -> dict:
         if it is None:
             continue
         if c.key == "update" and not can(me, PERM_SETTINGS):
-            # обновляет программу тот, у кого право настроек; остальным экран закрыт
-            it = {**it, "open": "", "act": None, "tell": TELL}
+            # экран настроек этому человеку закрыт: право обновлять (выбор директора) —
+            # кнопка прямо в строке, без права — «Spuneți directorului». Ставить нечем
+            # (установка копированием, сервер) — тоже директору: файл качают руками.
+            if not can(me, PERM_UPDATE) or not upd.can_self_update():
+                it = {**it, "open": "", "act": None, "tell": TELL}
+            elif local:
+                it = {**it, "open": "", "act": None, "run": RUN}
+            else:
+                it = {**it, "open": "", "act": None, "tell": RUN_HERE}
         rows.append(_row(STATE, c.icon, c.tone, it, read))
     for ev in EVENTS:
         if ev.perm is not None and not can(me, ev.perm):

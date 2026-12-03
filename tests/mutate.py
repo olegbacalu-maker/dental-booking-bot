@@ -94,6 +94,14 @@ MUTATIONS = [
     # роль и появится, — в самой таблице прав.
     ("список ролей совпадает с PERMS", "app/core/auth.py",
      ("    ROLE_MEDIC: set(),", "    ROLE_MEDIC: set(),\n    \"asistent\": set(),")),
+    # Право обновлять у врача: прямо в таблице прав, режимом выбора директора, и
+    # переименованная таблица режимов (якорь: правило искало бы то, чего нет).
+    ("право обновлять — никогда не у врача", "app/core/auth.py",
+     ("    ROLE_MEDIC: set(),", "    ROLE_MEDIC: {PERM_UPDATE},")),
+    ("право обновлять — никогда не у врача", "app/core/auth.py",
+     ("UPD_RECEPTIE: frozenset({ROLE_RECEPTIE})}", "UPD_RECEPTIE: frozenset({ROLE_RECEPTIE, ROLE_MEDIC})}")),
+    ("право обновлять — никогда не у врача", "app/core/auth.py",
+     ("UPD_ROLES = {", "UPD_WHO = {")),
     # Переименование того, за чем правило следит. Единственная мутация-замена:
     # приписать сюда нечего, нарушение — в ИСЧЕЗНОВЕНИИ имени `save_user`.
     ("не протух", "app/core/auth.py",
@@ -106,6 +114,9 @@ MUTATIONS = [
     # молчит. Две строки на одну проверку намеренно: обе формы вызова.
     ("отпечаток", "app/modules/patients/routes.py",
      "\nasync def _mut_attr(uid):\n    auth.save_user(uid, name='x', role='medic')\n"),
+    # выбор директора «кто обновляет» тоже переписывает auth.json
+    ("отпечаток", "app/modules/settings/system.py",
+     "\nasync def _mut_upd():\n    auth.set_update_by('director')\n"),
     ("paths/dpapi/envfile", "app/paths.py",
      "\nfrom . import db  # noqa\n"),
     ("paths/dpapi/envfile", "app/version.py",

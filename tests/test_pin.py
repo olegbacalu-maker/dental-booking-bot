@@ -1352,7 +1352,310 @@ def suite_lan_guard(res: Result) -> None:
         _rmtree_settled(base)
 
 
-_WORKERS = {"worker-lan-guard": _worker_lan_guard}
+def _worker_update_rights(tmpdir: str) -> None:
+    """«Cine actualizează programul» живым приложением как ASGI: адрес клиента задаём
+    сами (с ПК программы и из сети), а самообновление подменяем в процессе — из
+    исходников установщика нет, и маршрут иначе не дошёл бы до летописи. Печатает
+    `ключ значение`."""
+    import asyncio
+    import hashlib as _hl
+    import sqlite3
+    import urllib.parse
+
+    base = pathlib.Path(tmpdir)
+    os.environ.update({
+        "CLINIC_CONFIG": str(base / "clinic.json"),
+        "DATABASE_URL": f"sqlite:///{base / 'dental.db'}",
+        "ADMIN_KEY": "", "DENTART_NO_RESTART": "1", "DENTART_LAN": "1",
+        "DENTART_UPDATE_CHECK": "off",
+    })
+    sys.path.insert(0, str(BOT))
+    from app import db
+    from app import engine as eng
+    from app import update as upd
+    from app.core import auth
+    from app.core.layout import msg_text
+    from app.main import app
+
+    async def call(method: str, path: str, ip: str, *, form: dict | None = None,
+                   js: dict | None = None, cookie: str = ""):
+        hdrs = [(b"host", b"127.0.0.1:8088")]
+        body = b""
+        if form is not None:
+            body = urllib.parse.urlencode(form).encode()
+            hdrs.append((b"content-type", b"application/x-www-form-urlencoded"))
+        elif js is not None:
+            body = json.dumps(js).encode()
+            hdrs.append((b"content-type", b"application/json"))
+        if body:
+            hdrs.append((b"content-length", str(len(body)).encode()))
+        if cookie:
+            hdrs.append((b"cookie", cookie.encode()))
+        p, _, q = path.partition("?")
+        scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
+                 "method": method, "scheme": "http", "path": p, "raw_path": p.encode(),
+                 "query_string": q.encode(), "root_path": "", "headers": hdrs,
+                 "client": (ip, 40000), "server": ("127.0.0.1", 8088)}
+        got: dict = {"body": b"", "headers": {}}
+
+        async def receive():
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        async def send(msg):
+            if msg["type"] == "http.response.start":
+                got["status"] = msg["status"]
+                got["headers"] = {k.decode().lower(): v.decode() for k, v in msg.get("headers", [])}
+            elif msg["type"] == "http.response.body":
+                got["body"] += msg.get("body", b"")
+
+        await app(scope, receive, send)
+        text = got["body"].decode("utf-8", "replace")
+        try:
+            env = json.loads(text)
+        except ValueError:
+            env = None
+        return got["status"], got["headers"], text, env if isinstance(env, dict) else {}
+
+    def out(k: str, v) -> None:
+        print(k, json.dumps(v, ensure_ascii=False), flush=True)
+
+    async def login(ip: str, pin: str, uid: str = "") -> str:
+        _st, h, _t, _e = await call("POST", "/api/auth/login", ip, js={"pin": pin, "uid": uid})
+        return h.get("set-cookie", "").split(";")[0]
+
+    async def system(ip: str, who: str):
+        st, _h, _t, env = await call("GET", "/api/settings/system", ip, cookie=who)
+        return st, env.get("code"), env.get("data") or {}
+
+    async def choose(ip: str, who: str, value):
+        st, _h, _t, env = await call("POST", "/api/settings/system/updaters", ip, cookie=who,
+                                     js={"value": value})
+        return st, env.get("code"), env.get("data") or {}
+
+    async def bell_row(ip: str, who: str) -> dict:
+        _st, _h, _t, env = await call("GET", "/api/notices", ip, cookie=who)
+        items = (env.get("data") or {}).get("items") or []
+        row = next((x for x in items if x["id"].startswith("update:")), {})
+        return {k: row.get(k) for k in ("open", "act", "tell", "run")}
+
+    async def run(ip: str, who: str) -> str:
+        st, h, text, _e = await call("POST", "/admin/update/run", ip, cookie=who, form={})
+        return f"{st} {h.get('location', '')}" if st == 303 else f"{st} {'Se actualizează' in text}"
+
+    def mode() -> str:
+        return json.loads((base / "auth.json").read_text(encoding="utf-8")).get("update_by", "-")
+
+    def events() -> list:
+        con = sqlite3.connect(base / "dental.db")
+        try:
+            return [list(r) for r in con.execute(
+                "SELECT actor, text FROM activity WHERE patient_id IS NULL AND kind IN ('update', 'access') "
+                "ORDER BY id")]
+        finally:
+            con.close()
+
+    async def probes() -> None:
+        await call("POST", "/admin/setup", DESK, form={"pin1": "246810", "pin2": "246810"})
+        boss = await login(DESK, "246810")
+        for body in ({"new": True, "name": "Ana Recepție", "role": "receptie", "pin": "135791"},
+                     {"new": True, "name": "Dr. Doi", "role": "medic", "doctor_id": "d2", "pin": "975310"}):
+            await call("POST", "/api/settings/users", DESK, cookie=boss, js=body)
+        ids = {u["role"]: u["id"] for u in auth.all_users()}
+        ana, med = await login(DESK, "135791"), await login(DESK, "975310")
+        ana_lan = await login(PHONE, "135791", ids["receptie"])
+        boss_lan = await login(PHONE, "246810", "clinic")
+        upd.STATE["latest"] = "v9.9.9"          # версия новее стоящей — строка колокольчика есть
+        out("logins", all((boss, ana, med, ana_lan, boss_lan)))
+
+        # --- после выпуска: только директор, как было ---
+        out("default_file", mode())
+        st, _c, d = await system(DESK, boss)
+        out("boss_model", {"scope": d.get("scope"), "updaters": d.get("updaters")})
+        out("ana_system_default", (await system(DESK, ana))[:2])
+        out("ana_run_default", await run(DESK, ana))
+        out("ana_bell_default", await bell_row(DESK, ana))
+        out("ana_choose", (await choose(DESK, ana, auth.UPD_RECEPTIE))[:2])
+        out("med_choose", (await choose(DESK, med, auth.UPD_RECEPTIE))[:2])
+        out("boss_choose_bad", (await choose(DESK, boss, "aprob"))[:2])
+        out("boss_choose_lan", (await choose(PHONE, boss_lan, auth.UPD_RECEPTIE))[:2])
+        out("boss_model_lan_remote", (((await system(PHONE, boss_lan))[2].get("updaters") or {})
+                                      .get("remote") or {}).get("code"))
+        out("file_untouched", mode())
+
+        # --- директор выбирает «Recepția, fără aprobare» ---
+        st, code, d = await choose(DESK, boss, auth.UPD_RECEPTIE)
+        out("boss_choose", [st, code, (d.get("updaters") or {}).get("value")])
+        out("file_after", mode())
+        fp = _hl.sha256((base / "auth.json").read_bytes()).hexdigest()
+        out("fp_remembered", await db.get_meta("auth_fp") == fp)
+        st, _c, d = await system(DESK, ana)
+        out("ana_system", [st, sorted(d)])
+        st, _h, _t, _e = await call("GET", "/admin/settings/system", DESK, cookie=ana)
+        out("ana_page", st)
+        _st, _h, _t, env = await call("GET", "/api/settings/hub", DESK, cookie=ana)
+        out("ana_tile", "/admin/settings/system" in [t["href"] for t in (env.get("data") or {}).get("tiles", [])])
+        upd.can_self_update = lambda: False     # ставить нечем (копия папки, сервер)
+        out("ana_bell_noself", await bell_row(DESK, ana))
+        upd.can_self_update = lambda: True
+        out("ana_bell", await bell_row(DESK, ana))
+        out("ana_bell_lan", await bell_row(PHONE, ana_lan))
+        out("ana_system_lan_remote", ((await system(PHONE, ana_lan))[2].get("remote") or {}).get("code"))
+        out("med_system", (await system(DESK, med))[:2])
+        out("med_run", await run(DESK, med))
+        out("med_bell", await bell_row(DESK, med))
+
+        # --- регистратура жмёт: Windows не дал прав, потом пошло, потом второй клик ---
+        upd.self_update = lambda: upd.NO_ADMIN
+        before = len(events())
+        out("ana_run_denied", await run(DESK, ana))
+        out("events_denied", events()[before:])
+        out("upd_win_text", msg_text("upd_win"))
+        out("app_version", eng.APP_VERSION)
+        upd.self_update = lambda: None
+        before = len(events())
+        out("ana_run_ok", await run(DESK, ana))
+        out("events_ok", events()[before:])
+        upd.running = lambda: True
+        upd.self_update = lambda: upd.BUSY
+        before = len(events())
+        out("ana_run_busy", await run(DESK, ana))
+        out("events_busy", events()[before:])
+
+        # --- перезапись auth.json учётками и своим PIN выбор не стирает ---
+        await call("POST", "/api/settings/users", DESK, cookie=boss,
+                   js={"uid": ids["receptie"], "name": "Ana Recepție", "role": "receptie", "pin": "135799"})
+        out("kept_user_edit", mode())
+        await call("POST", "/api/settings/pin", DESK, cookie=boss,
+                   js={"old_pin": "246810", "new1": "246811", "new2": "246811"})
+        out("kept_own_pin", mode())
+        boss = await login(DESK, "246811")
+        ana = await login(DESK, "135799")
+
+        # --- незнакомый режим в файле (будущая версия, правка руками) — только директор ---
+        rec = json.loads((base / "auth.json").read_text(encoding="utf-8"))
+        (base / "auth.json").write_text(json.dumps({**rec, "update_by": "aprob"}), encoding="utf-8")
+        out("unknown_ana", (await system(DESK, ana))[:2])
+        out("unknown_boss_value", ((await system(DESK, boss))[2].get("updaters") or {}).get("value"))
+        (base / "auth.json").write_text(json.dumps(rec), encoding="utf-8")
+
+        # --- обратно «Doar directorul»: право уходит со следующего запроса ---
+        out("boss_back", (await choose(DESK, boss, auth.UPD_DIRECTOR))[:2])
+        out("ana_after_back", (await system(DESK, ana))[:2])
+        out("events_all", [t for _a, t in events()])
+
+    async def main() -> None:
+        async with app.router.lifespan_context(app):
+            try:
+                await probes()
+            finally:
+                await db.close()
+
+    asyncio.run(main())
+
+
+def suite_update_rights(res: Result) -> None:
+    """«Cine actualizează programul» — выбор директора в Stare sistem. После выпуска у всех
+    «Doar directorul», поведение не меняется само; «Recepția, fără aprobare» даёт
+    регистратуре кнопку обновления в колокольчике и Stare sistem из версии и кнопки.
+    Врачу — никогда. Выбор лежит в auth.json под сигнализацией и переживает любую
+    перезапись файла; обновление и выбор — только с ПК программы. Ветка PIN-файла:
+    на `ADMIN_KEY` роль одна, и всё здесь было бы зелёным ни о чём."""
+    import shutil
+    import subprocess
+
+    from harness import FIXTURES, PYTHON
+    base = pathlib.Path(tempfile.mkdtemp(prefix="dp_updrights_"))
+    try:
+        shutil.copy(FIXTURES / "clinic_test.json", base / "clinic.json")
+        r = subprocess.run([str(PYTHON), str(pathlib.Path(__file__).resolve()),
+                            "worker-update-rights", str(base)],
+                           capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=180,
+                           env=dict(os.environ, PYTHONIOENCODING="utf-8"))
+        got = {}
+        for line in (r.stdout or "").splitlines():
+            k, _, v = line.partition(" ")
+            try:
+                got[k] = json.loads(v)
+            except ValueError:
+                pass                            # чужая строка вывода
+        if not res.ok("проба поднялась", r.returncode == 0 and "events_all" in got,
+                      f"rc={r.returncode}: {(r.stderr or '')[-1500:]}"):
+            return
+        res.check("все трое вошли (с ПК и из сети)", got["logins"], True)
+        tell = {"open": "", "act": None, "tell": "Spuneți directorului", "run": None}
+        run_btn = {"open": "", "act": None, "tell": None,
+                   "run": {"label": "Actualizează acum", "action": "/admin/update/run"}}
+
+        res.check("после выпуска в файле выбора нет", got["default_file"], "-")
+        res.check("директор видит выбор: «Doar directorul» и два варианта", got["boss_model"],
+                  {"scope": "full", "updaters": {
+                      "value": "director",
+                      "options": [{"value": "director", "label": "Doar directorul"},
+                                  {"value": "receptie", "label": "Recepția, fără aprobare"}],
+                      "note": got["boss_model"]["updaters"]["note"], "remote": None}})
+        res.check("регистратуре Stare sistem закрыт", got["ana_system_default"], [403, "no_access"])
+        res.ok("и обновить она не может", "no_access" in got["ana_run_default"], got["ana_run_default"])
+        res.check("в колокольчике — «Spuneți directorului»", got["ana_bell_default"], tell)
+        res.check("регистратура выбор не пишет", got["ana_choose"], [403, "no_access"])
+        res.check("врач выбор не пишет", got["med_choose"], [403, "no_access"])
+        res.check("незнакомый режим — отказ (третьего значения в интерфейсе нет)",
+                  got["boss_choose_bad"], [422, "bad_set"])
+        res.check("выбор из сети — только с ПК программы", got["boss_choose_lan"], [403, "only_local"])
+        res.check("из сети выбор показан словами, не переключателем",
+                  got["boss_model_lan_remote"], "only_local")
+        res.check("отказы файл не тронули", got["file_untouched"], "-")
+
+        res.check("директор выбрал «Recepția, fără aprobare»", got["boss_choose"],
+                  [200, "ok_set", "receptie"])
+        res.check("выбор лежит в auth.json", got["file_after"], "receptie")
+        res.check("отпечаток обновлён сразу за записью — ложной тревоги не будет",
+                  got["fp_remembered"], True)
+        res.check("регистратуре Stare sistem — только версия и обновление",
+                  got["ana_system"], [200, ["remote", "scope", "update", "version"]])
+        res.check("страница открывается", got["ana_page"], 200)
+        res.check("плитка Stare sistem в Setări у регистратуры", got["ana_tile"], True)
+        res.check("ставить нечем (копия папки) — «Spuneți directorului», без кнопки",
+                  got["ana_bell_noself"], tell)
+        res.check("в колокольчике — кнопка «Actualizează acum»", got["ana_bell"], run_btn)
+        res.check("из сети — без кнопки, словами", got["ana_bell_lan"],
+                  {**tell, "tell": "Doar pe calculatorul programului"})
+        res.check("из сети Stare sistem регистратуры — с подсказкой only_local",
+                  got["ana_system_lan_remote"], "only_local")
+        res.check("врачу Stare sistem закрыт и при выборе директора", got["med_system"], [403, "no_access"])
+        res.ok("врач не обновляет никогда", "no_access" in got["med_run"], got["med_run"])
+        res.check("врачу в колокольчике — «Spuneți directorului»", got["med_bell"], tell)
+
+        latest, ver = "9.9.9", got["app_version"]
+        res.ok("Windows не дал прав — строка § 3.3, не общее upd_err",
+               got["ana_run_denied"].endswith("msg=upd_win"), got["ana_run_denied"])
+        res.check("строка называет стоящую версию",
+                  got["upd_win_text"], "Windows nu a permis instalarea: este nevoie de drepturi de "
+                  f"administrator Windows. Programul rămâne la versiunea {ver}.")
+        res.check("летопись: кто запустил и что Windows не пустил", got["events_denied"],
+                  [["Ana Recepție", f"A pornit actualizarea programului de la {ver} la {latest}"],
+                   ["Ana Recepție", f"Actualizarea la {latest} nu s-a instalat: Windows nu a permis "
+                                    f"(drepturi de administrator)"]])
+        res.check("пошло — страница «Se actualizează»", got["ana_run_ok"], "200 True")
+        res.check("летопись: одна строка — кто и когда запустил", got["events_ok"],
+                  [["Ana Recepție", f"A pornit actualizarea programului de la {ver} la {latest}"]])
+        res.ok("второй клик — «уже идёт»", got["ana_run_busy"].endswith("msg=upd_busy"), got["ana_run_busy"])
+        res.check("и без новой строки летописи", got["events_busy"], [])
+
+        res.check("правка учётки выбор не стирает", got["kept_user_edit"], "receptie")
+        res.check("смена своего PIN (новый ключ подписи) — тоже", got["kept_own_pin"], "receptie")
+        res.check("незнакомый режим в файле — регистратуре закрыто", got["unknown_ana"], [403, "no_access"])
+        res.check("…а директор видит «Doar directorul»", got["unknown_boss_value"], "director")
+        res.check("директор вернул «Doar directorul»", got["boss_back"], [200, "ok_set"])
+        res.check("право регистратуры ушло со следующего запроса", got["ana_after_back"], [403, "no_access"])
+        res.check("летопись называет каждый выбор", [t for t in got["events_all"] if t.startswith("Cine")],
+                  ["Cine actualizează programul: Recepția, fără aprobare",
+                   "Cine actualizează programul: Doar directorul"])
+    finally:
+        _rmtree_settled(base)
+
+
+_WORKERS = {"worker-lan-guard": _worker_lan_guard, "worker-update-rights": _worker_update_rights}
 
 if __name__ == "__main__":
     if len(sys.argv) >= 3 and sys.argv[1] in _WORKERS:

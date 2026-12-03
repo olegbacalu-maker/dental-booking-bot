@@ -193,7 +193,7 @@ def suite_flow(res: Result) -> None:
     res.ok("описание для перепроверки за UAC — размер и sha256 самого установщика, архив убран",
            ok["request"] == {"size": o["ok_size"], "sha256": o["ok_sha"], "version": "v99.0.0"}
            and ok["new"] and not ok["zip_left"], repr(ok["request"]))
-    for key, want, name in (("uac_hidden", "nu a afișat", "окно UAC не показано"),
+    for key, want, name in (("uac_hidden", "nu a permis", "окно UAC не показано или отклонено"),
                             ("refused", "не новее", "исполнитель отказал словами")):
         r = o[key]
         res.ok(f"{name}: программа жива, сторожу — «cancelled», установщик и описание убраны",
