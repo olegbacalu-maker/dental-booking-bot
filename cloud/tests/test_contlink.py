@@ -60,6 +60,8 @@ ROUTES = {
     ("GET", contlink.PATH + "/{lid}"): "login", ("POST", contlink.PATH + "/{lid}"): "login",
     # акты акцепта условий (29.10, terms.py): своя клиника, печатная страница акта — тоже своя
     ("GET", "/cont/acceptari"): "own", ("GET", "/cont/acceptari/{aid}"): "own",
+    # кабинет на телефоне (pwa.py): приложение — у входа своей почтой, у кнопки программы его нет
+    ("POST", "/cont/telefon/aplicatie"): "deny", ("POST", "/cont/telefon/{key}/deconecteaza"): "deny",
 }
 
 
@@ -121,7 +123,7 @@ def suite_rules(res: Result) -> None:
            contlink.TTL.total_seconds() == 300 and contlink.PER_HOUR == 20)
     res.ok("вид куки в подписи: «clinic» не читается как учётная запись, и наоборот",
            auth._read("account", auth.clinic_cookie("c_1")) is None
-           and auth._read("clinic", auth.account_cookie("a_1")) is None
+           and auth._read("clinic", auth.account_cookie("a_1", "s_1")) is None
            and auth._read("clinic", auth.clinic_cookie("c_1")) == "c_1")
     got = _routes()
     res.ok("исходники нашлись: маршрутов /cont… в main.py и роутерах больше десятка", len(got) > 10, repr(sorted(got)))

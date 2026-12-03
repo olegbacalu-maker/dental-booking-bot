@@ -45,7 +45,7 @@ import sys
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 
-from . import config, db, mail, maib, paylink, payments, plink, sms, smsmd, tiers
+from . import config, db, mail, maib, paylink, payments, plink, pwa, sms, smsmd, tiers
 
 log = logging.getLogger("cloud.jobs")
 
@@ -93,6 +93,7 @@ class Report:
     sms: str = ""                                                   # итог SMS-части (S3) словами
     purged: int = 0                                                 # строк журнала старше срока снято
     links: int = 0                                                  # кодов ссылок ответа старше срока стёрто
+    sessions: int = 0                                               # сессий кабинета с истёкшим сроком стёрто
 
     def line(self) -> str:
         return (f"писем: {len(self.sent)}, пропущено: {len(self.skipped)}, ошибок: {len(self.failed)}, "
@@ -262,6 +263,7 @@ def daily(now: datetime | None = None, send=mail.send, who: str = WHO) -> Report
         with db.connect(immediate=True) as con:
             rep.purged = purge_audit(con, now)
             rep.links = plink.purge(con, now)       # коды ответа пациента: через LINK_KEEP_DAYS после визита
+            rep.sessions = pwa.purge(con, now)      # сессии кабинета с истёкшим сроком: кука без строки не пускает
     except Exception as e:  # noqa: BLE001 — срок журнала не останавливает письма о подписках
         log.error("срок журнала: %r", e)
         rep.failed.append(("_audit", repr(e)))

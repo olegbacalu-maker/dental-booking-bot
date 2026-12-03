@@ -94,6 +94,13 @@ SNAPSHOT = [
     ("GET", "/auth/google", "google_start"),
     ("GET", "/auth/google/callback", "google_callback"),
     ("POST", "/cont/iesire", "cont_logout"),
+    # кабинет на телефоне (pwa.py): без входа — манифест, sw.js, значки, «нет сети»
+    ("GET", "/manifest.webmanifest", "app_manifest"),
+    ("GET", "/sw.js", "app_sw"),
+    ("GET", "/aplicatie/icon-{key}.png", "app_icon"),
+    ("GET", "/aplicatie/fara-internet", "app_offline"),
+    ("POST", "/cont/telefon/aplicatie", "cont_phone_app"),
+    ("POST", "/cont/telefon/{key}/deconecteaza", "cont_phone_off"),
     ("GET", "/cont/inregistrare", "cont_register"),
     ("POST", "/cont/inregistrare", "cont_register_submit"),
     ("POST", "/cont/inregistrare/cod", "cont_register_code"),

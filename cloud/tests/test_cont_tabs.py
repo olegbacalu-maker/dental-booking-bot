@@ -2,8 +2,8 @@
 сделать более организованно, по вкладкам»). Кадры и разбор — design/cont-tabs.
 
 Что держит набор:
-- пять вкладок в одном порядке: Licență și program · Abonament și plăți · Clinica · SMS · Documente;
-  SMS — только когда пакет предложен; каждый блок прежней ленты — в своей вкладке;
+- шесть вкладок в одном порядке: Licență și program · Abonament și plăți · Clinica · SMS · Documente · Telefon;
+  SMS — только когда пакет предложен, Telefon — у входа своей почтой (у кнопки программы её нет, test_pwa); каждый блок прежней ленты — в своей вкладке;
 - ⛔ ключ вкладки не равен ни одному id страницы (метка адреса прокрутила бы к элементу), прежние
   якоря #plati / #date ведут на вкладку; скрипт вкладок — тот же, что у карточки админки;
 - счётчик «ждёт вас»: открытая нота — у Plăți, имя SMS без заявления — у SMS;
@@ -40,7 +40,7 @@ def _counts(body: str) -> dict[str, str]:
 
 def suite_tabs(res: Result) -> None:
     src = (CLOUD / "app" / "views.py").read_text(encoding="utf-8")
-    res.check("пять вкладок в порядке Олега", KEYS, ["licenta", "plati", "clinica", "sms", "documente"])
+    res.check("шесть вкладок в порядке Олега", KEYS, ["licenta", "plati", "clinica", "sms", "documente", "telefon"])
     res.ok("⛔ в разметке кабинета нет id с именем вкладки (метка адреса прокрутила бы страницу)",
            not any(f"id='{k}'" in src or f'id="{k}"' in src for k in KEYS))
     res.ok("скрипт вкладок общий с админкой и знает вкладку по умолчанию",
@@ -81,7 +81,7 @@ def suite_tabs(res: Result) -> None:
                   c.post("/cont/sms/nume", name="Zambet").location, "/cont?msg=sms_requested_data")
         home = c.get("/cont")
         res.check("счётчик «ждёт вас»: 1 у Plăți (нота) и 1 у SMS (заявление не загружено)",
-                  _counts(home.body), {"licenta": "", "plati": "1", "clinica": "", "sms": "1", "documente": ""})
+                  _counts(home.body), {"licenta": "", "plati": "1", "clinica": "", "sms": "1", "documente": "", "telefon": ""})
         res.ok("ссылка «Vezi nota de plată» и «datele clinicii» ведут на вкладки, не на id",
                "href='#plati'" in home.body and "href='#date'" not in home.body
                and ("href='#clinica'" in home.body or "datele clinicii" not in home.body), home.body[-3000:])

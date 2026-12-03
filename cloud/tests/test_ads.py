@@ -70,7 +70,7 @@ def suite_rules(res: Result) -> None:
            and "ad_personalization:'granted'" not in s and s.index("'consent','default'") < s.index("'consent','update'")
            < s.index("'event','conversion'"), s)
     res.ok("кука конверсии своего вида: кука кабинета её не заменит, и наоборот",
-           auth.read_conv(auth.account_cookie("a_1")) is None
+           auth.read_conv(auth.account_cookie("a_1", "s_1")) is None
            and auth._read("account", auth.conv_cookie("a_1", "registered_issued", 60)) is None
            and auth.read_conv(auth.conv_cookie("a_1", "registered_issued", 60)) == ("a_1", "registered_issued"))
     files = sorted(f.name for f in (CLOUD / "app").glob("*.py"))

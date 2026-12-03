@@ -36,6 +36,7 @@ import test_plink  # noqa: E402
 import test_paylink  # noqa: E402
 import test_update  # noqa: E402
 import test_pure  # noqa: E402
+import test_pwa  # noqa: E402
 import test_receipts  # noqa: E402
 import test_renew  # noqa: E402
 import test_robots  # noqa: E402
@@ -242,6 +243,7 @@ SUITES = [
     ("Образцы 195 в кабинете: только под входом, своя клиника и филиал, вкладка, SMS, вход из программы",
      test_modele.suite_cabinet),
     *test_plink.SUITES,
+    *test_pwa.SUITES,
     ("Поисковики: noindex на каждом ответе, robots.txt обход не закрывает", test_robots.suite),
     ("Корень облака — кабинет клиники, админка только прямым адресом", test_robots.suite_root),
 ]
