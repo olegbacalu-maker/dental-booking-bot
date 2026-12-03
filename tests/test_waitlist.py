@@ -276,7 +276,7 @@ def suite_order_lab(res: Result) -> None:
         res.check("среда 14:00: в строке только тот, у кого нет визита раньше и работа не ждёт",
                   [q["name"] for q in p["people"]], ["Fara Piedici"])
         res.check("проба второго визита при первом между — «are altă vizită înainte»",
-                  (_probe(c, p["id"], second).status, _probe(c, p["id"], second).msg), (409, "wl_order"))
+                  (_probe(c, p["id"], second).status, _probe(c, p["id"], second).msg), (409, "wl_before"))
         res.check("проба записи с неполученной работой — «lucrarea de laborator nu a sosit»",
                   _probe(c, p["id"], lab).msg, "wl_lab")
         r = _move(c, p["id"], lab)
@@ -364,14 +364,14 @@ def suite_privacy(res: Result) -> None:
                    _rows(s, "SELECT state FROM slot_offers")), (0, [("filled",)]))
 
 
-# поля SMS о месте легли строками SQLITE_EXTRA_COLS поверх таблиц выпуска Б
+# поля SMS о месте легли строками SQLITE_EXTRA_COLS поверх прежних таблиц мест
 _SMS_COLS = {"slot_offers": ("wave", "wave_at", "send_at", "hold"),
              "slot_invites": ("wave", "code", "seq", "pressed_at")}
 
 
 def suite_migrate(res: Result) -> None:
     """Таблицы и колонки без шага схемы: повторный старт на той же базе — без ошибки; база
-    выпуска Б (места без полей SMS) получает их сама."""
+    без полей SMS о месте получает их сама."""
     with Server(keep_dir=True) as s1:
         Client(s1.url).login()
     try:
@@ -395,7 +395,7 @@ def suite_migrate(res: Result) -> None:
                       [("15",)])
             for table, need in _SMS_COLS.items():
                 have = {r[1] for r in _rows(s2, f"PRAGMA table_info({table})")}
-                res.ok(f"{table}: поля SMS о месте добавлены базе выпуска Б", set(need) <= have, f"{have}")
+                res.ok(f"{table}: поля SMS о месте добавлены прежней базе", set(need) <= have, f"{have}")
         with Server(dir_=s1.dir) as s3:
             res.check("третий старт — поля уже есть, старт без ошибки",
                       Client(s3.url).login().get("/api/schedule/live").status, 200)

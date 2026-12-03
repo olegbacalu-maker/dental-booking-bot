@@ -1112,6 +1112,27 @@ MUTATIONS = [
     # Второй перенос — в обход `move`.
     ("перенос по месту — только общим швом _move_appt", "app/modules/schedule/waitlist.py",
      "\nasync def _auto(aid):\n    from . import routes\n    await routes._move_appt(aid, '', '', '')\n"),
+    # Волны SMS о месте переносят сами — мимо пробы и летописи `waitlist.move`.
+    ("перенос по месту — только общим швом _move_appt", "app/modules/schedule/offer.py",
+     "\nasync def _go(aid):\n    from . import routes\n    await routes._move_appt(aid, '', '', '')\n"),
+    ("перенос по месту — только общим швом _move_appt", "app/modules/schedule/offer.py",
+     "\nasync def _shift(aid, when):\n    await db.move_appointment(aid, '', '', when)\n"),
+    # Автоперенос пропал из волн — якорь «переносит только pwait.move» молчал бы.
+    ("перенос по месту — только общим швом _move_appt", "app/modules/schedule/offer.py",
+     ('        code = await pwait.move(o["id"], inv["appt_id"], how=db.MOVED_AUTO)',
+      '        code = await _move(o["id"], inv["appt_id"])')),
+    # Напоминание взяло бы код предложения места: «хочу место» стало бы «приду».
+    ("код подтверждения — только kind confirm, живые состояния — одним перечислением", "app/db/plink.py",
+     ("AND l.kind = 'confirm' AND l.state IN", "AND l.state IN")),
+    # «Nu, rămân» на предложение места — уведомление «пациент не придёт».
+    ("код подтверждения — только kind confirm, живые состояния — одним перечислением", "app/db/plink.py",
+     ("WHERE kind = 'confirm' AND state = 'no' AND", "WHERE state = 'no' AND")),
+    # Живое состояние дописано в кортеж, но не в строку SQL.
+    ("код подтверждения — только kind confirm, живые состояния — одним перечислением", "app/db/plink.py",
+     ("LINK_LIVE = (LINK_OPEN, LINK_YES, LINK_NO, LINK_WANT)",
+      "LINK_LIVE = (LINK_OPEN, LINK_YES, LINK_NO, LINK_WANT, LINK_STOP)")),
+    ("код подтверждения — только kind confirm, живые состояния — одним перечислением", "app/db/waitlist.py",
+     ("_INVITE_LIVE_SQL = \"('sent','want','no')\"", "_INVITE_LIVE_SQL = \"('sent','want')\"")),
     # «Всё, кроме отменённых» — «nu a venit» и «finalizată» стали бы желающими.
     ("кандидат на место — статус перечислением", "app/db/waitlist.py",
      ("WHERE a.doctor_id = ? AND a.status = 'confirmed' AND", "WHERE a.doctor_id = ? AND a.status <> 'cancelled' AND")),

@@ -62,7 +62,7 @@ async def fits(o, a) -> str:
     if got["dup"]:
         return "wl_dup"
     if await db.earlier_between(a["patient_id"], a["id"], o["slot_at"], a["starts_at"]):
-        return "wl_order"
+        return "wl_before"
     if await db.lab_waiting(a["id"]):
         return "wl_lab"
     return "" if got["free"] else "wl_fit"

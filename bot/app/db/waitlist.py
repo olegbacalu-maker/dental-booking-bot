@@ -80,13 +80,15 @@ _INVITE_LIVE_SQL = "('sent','want','no')"
 LOST_WHY = ("taken", "late", "gone", "closed", "off", "right", "refused")
 _LOST_BY_CLOSE = {"filled": "taken", "taken": "taken", "passed": "late", "dropped": "closed"}
 # почему SMS по месту не идёт: мало времени до места, не часы клиники, потолок дня, пакет
-# кончился, сервер молчит, стоп-кран поставщика, цепочка длиннее настройки, обе волны ушли
-OFFER_HOLDS = ("", "lead", "quiet", "cap", "balance", "offline", "stop", "chain", "done")
+# кончился, сервер молчит, стоп-кран поставщика, цепочка длиннее настройки, обе волны ушли,
+# никому из желающих SMS о месте не положена
+OFFER_HOLDS = ("", "lead", "quiet", "cap", "balance", "offline", "stop", "chain", "done", "none")
 # как перенесён: стойкой кнопкой «Mută»; `auto` оставлен режиму «программа переносит сама»
 MOVED_DESK, MOVED_AUTO = "desk", "auto"
 # летопись пациента: просьба «прийти раньше» — запись слов пациента, именем вошедшего
 EARLIER_EVENT = {True: "Vrea mai devreme: da", False: "Vrea mai devreme: nu",
-                 "gone": "Vrea mai devreme: nu — vizita a fost mutată mai devreme"}
+                 "gone": "Vrea mai devreme: nu — vizita a fost mutată mai devreme",
+                 "sms": "Vrea mai devreme: nu — prin SMS"}
 # сколько дней после дня места хранятся места и приглашения
 WAITLIST_KEEP_DAYS = 90
 
@@ -352,7 +354,9 @@ async def earlier_rows(doctor_id: str, after: datetime) -> list:
     пациентом, не заметка, галочка стоит. Очередь — кто раньше попросил, затем номер записи."""
     return await _fetch(
         """SELECT a.id, a.patient_id, a.doctor_id, a.doctor, a.starts_at, a.duration_min,
-                  a.status, a.source, a.room_id, a.earlier_at, p.name, p.phone
+                  a.status, a.source, a.room_id, a.earlier_at, p.name, p.phone, p.lang,
+                  COALESCE(p.sms_off, 0) AS sms_off, COALESCE(p.archived, 0) AS archived,
+                  COALESCE(a.sms_skip, 0) AS sms_skip
              FROM appointments a JOIN patients p ON p.id = a.patient_id
             WHERE a.doctor_id = ? AND a.status = 'confirmed' AND a.source <> 'note'
               AND a.earlier_at IS NOT NULL AND a.starts_at > ?
