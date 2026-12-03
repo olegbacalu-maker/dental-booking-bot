@@ -97,6 +97,7 @@ SNAPSHOT = [
     ("GET", "/cont/inregistrare", "cont_register"),
     ("POST", "/cont/inregistrare", "cont_register_submit"),
     ("POST", "/cont/inregistrare/cod", "cont_register_code"),
+    ("GET", "/cont/bun-venit", "cont_welcome"),
     ("POST", "/cont/date", "cont_edit"),
     ("POST", "/cont/nota", "cont_note"),
     ("GET", "/cont/plati/{number}.pdf", "cont_receipt"),
