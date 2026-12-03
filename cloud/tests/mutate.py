@@ -38,6 +38,23 @@ SKIP = shutil.ignore_patterns(".venv", "__pycache__", "*.pyc", ".pytest_cache")
 
 # (что ломается, файл в cloud/, было, стало, наборы, кусок названия проверки, которая обязана покраснеть)
 MUTATIONS = [
+    # --- вид SMS на сервере назван в документах (test_contract) ---
+    ("SMS: DPA 3.2 не называет вид сообщения среди того, что остаётся",
+     "../docs/dentpilot-2/contract/dpa.html",
+     "numărul de segmente, starea livrării\nși tipul mesajului: memento, reamintirea controlului periodic, "
+     "loc eliberat, mutare sau mesaj de probă); codul",
+     "numărul de segmente și starea\nlivrării); codul",
+     ["test_contract.suite"], "SMS: вид сообщения на сервере"),
+    ("SMS: новый вид в sms.KINDS без слова в документах",
+     "app/sms.py",
+     'KINDS = ("day_before", "same_day", "booked", "changed", "recall", "offer", "test")',
+     'KINDS = ("day_before", "same_day", "booked", "changed", "recall", "offer", "test", "reply")',
+     ["test_contract.suite"], "SMS: вид сообщения на сервере"),
+    ("SMS: sms_messages без колонки kind, а документы её называют",
+     "app/db.py",
+     "idem TEXT NOT NULL, provider_id TEXT UNIQUE, kind TEXT NOT NULL,",
+     "idem TEXT NOT NULL, provider_id TEXT UNIQUE,",
+     ["test_contract.suite"], "SMS: вид сообщения на сервере"),
     # --- счёт SMS читается у всех клиник с лицензией, и у Basic (test_contract) ---
     ("выпуск В: счёт SMS — декларация снова «только у клиник с модулем»",
      "../docs/site/declaratie-195.html",
