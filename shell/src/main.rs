@@ -55,8 +55,15 @@ const TEAL: &str = "#0E9F8A";
 /// больше не ставит. ⭐ `--lang=ro` (22.10, слово Олега): поле даты, подписи
 /// правой кнопки и вопросы Edge рисуются языком браузера, а он у wry — язык
 /// Windows; окно румынское, и «дд.мм.гггг» в «Data nașterii» было чужим.
+/// `--no-proxy-server`: окно ходит только к движку на 127.0.0.1 (чужой адрес
+/// уходит в браузер Windows, интернет — у движка), а с прокси Windows
+/// «определять автоматически» WebView2 после каждой смены адресов
+/// (переподключение Wi-Fi, продление аренды) до 2 с держит все запросы, к
+/// 127.0.0.1 тоже, пока заново ищет прокси, — щелчок в это окно ждёт. Не
+/// `--proxy-bypass-list=<-loopback>`: этот знак снимает неявный обход
+/// 127.0.0.1, и у клиники за прокси движок пошёл бы через прокси.
 pub const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
-     --autoplay-policy=no-user-gesture-required --lang=ro";
+     --autoplay-policy=no-user-gesture-required --lang=ro --no-proxy-server";
 
 /// Что известно о запуске: заставка, движок, адрес программы.
 #[derive(Default)]
@@ -672,4 +679,20 @@ fn shutdown(app: &AppHandle) {
         log(&format!("exit: engine stopped in {:.1} s, code {code:?}", t.elapsed().as_secs_f64()));
     }
     log("exit");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BROWSER_ARGS;
+
+    // Без флага всё работает, только щелчок после смены сети иногда ждёт 2 с —
+    // потерю не заметит никто, поэтому её держит проверка.
+    #[test]
+    fn webview_goes_to_the_engine_without_proxy() {
+        let args: Vec<&str> = BROWSER_ARGS.split_whitespace().collect();
+        assert!(args.contains(&"--no-proxy-server"), "{BROWSER_ARGS}");
+        for bad in ["--proxy-server=", "--proxy-pac-url", "--proxy-auto-detect", "--proxy-bypass-list"] {
+            assert!(!args.iter().any(|a| a.starts_with(bad)), "{bad} в {BROWSER_ARGS}");
+        }
+    }
 }
