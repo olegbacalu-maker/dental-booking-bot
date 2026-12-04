@@ -34,6 +34,9 @@ BUILD_FILES = (_VITE_CONFIG, _DEMO_IMAGE, *_IGNORES)
 # в dev.py рядом с `SHIPPED`. Список включающий: путь, переставший совпадать с файлами репозитория, молча
 # пустил бы правку экрана мимо стендов. Путь от корня репозитория — мутация копирует его к файлам сборки.
 _DEV_SCRIPT = "scripts/dev.py"
+# Edge стендов поднимается без прокси: правило ищет списки запуска во всех скриптах сразу, а не по списку файлов, —
+# новый пускач оно видит само. Мутация копирует их к файлам сборки.
+_STAND_SCRIPTS = "scripts/*.py"
 
 # Где ссылка между экранами обязана быть `AppLink` (B4): всё, что рисуется
 # внутри дерева роутера. `app/` (корень и таблица маршрутов), `hooks/`,
@@ -4091,3 +4094,26 @@ def suite(res: Result) -> None:
                    for c in _walk(tree)):
             bad.append('нет git "diff" с путями *STAND_SEEN — посадка сверяет правку не со списком')
     res.ok("стенды экрана: один список путей, каждый есть в репозитории", not bad, "; ".join(bad))
+
+    # Edge стендов — без прокси. У системы прокси «определять автоматически», и на каждую смену сети Windows
+    # (переподключение Wi-Fi) Edge до 2 с держит все новые запросы, к 127.0.0.1 тоже, пока заново выясняет прокси:
+    # переход, попавший в это окно, не успевает в окно стенда, и стенд краснеет без поломки программы. Список
+    # запуска узнаётся по флагу `--headless` в нём.
+    bad, seen = [], set()
+    for p in sorted(BUILD.glob(_STAND_SCRIPTS)):
+        text = p.read_text(encoding="utf-8")
+        if "--headless" not in text:
+            continue
+        for n in _walk(ast.parse(text)):
+            if not isinstance(n, ast.List):
+                continue
+            flags = {e.value for e in n.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)}
+            if not any(f.startswith("--headless") for f in flags):
+                continue
+            seen.add(p.name)
+            if "--no-proxy-server" not in flags:
+                bad.append(f"scripts/{p.name}:{n.lineno}: Edge стенда без --no-proxy-server — смена сети Windows "
+                           "держит его запросы до 2 с")
+    if "odo_shots.py" not in seen:
+        bad.append("scripts/odo_shots.py: нет списка запуска Edge с --headless — якорь правила пропал")
+    res.ok("Edge стендов — без прокси", not bad, "; ".join(bad))

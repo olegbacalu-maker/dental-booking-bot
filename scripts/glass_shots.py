@@ -131,7 +131,8 @@ def start_edge_gpu(profile: str, port: int):
     proc = subprocess.Popen([
         edge, "--headless=new", f"--remote-debugging-port={port}", "--remote-allow-origins=*",
         f"--user-data-dir={profile}", "--no-first-run", "--hide-scrollbars",
-        "--disable-component-update", "--enable-gpu-rasterization", "--ignore-gpu-blocklist",
+        # без прокси — как odo_shots.start_edge: смена сети иначе держит запросы к серверу стенда
+        "--disable-component-update", "--no-proxy-server", "--enable-gpu-rasterization", "--ignore-gpu-blocklist",
         f"--window-size={WIDE[0]},{WIDE[1]}", "about:blank"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     target = None

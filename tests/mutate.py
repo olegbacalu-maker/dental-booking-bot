@@ -1235,6 +1235,15 @@ MUTATIONS = [
     # Посадка сверяет правку со своей копией путей, а не со списком.
     ("стенды экрана: один список путей", "_build/scripts/dev.py",
      ('"--", *STAND_SEEN, cwd=cwd)', '"--", "frontend/", "shell/", cwd=cwd)')),
+    # Edge стенда снова с прокси системы — смена сети Windows держит его запросы до 2 с.
+    ("Edge стендов — без прокси", "_build/scripts/odo_shots.py", ('        "--no-proxy-server",\n', '')),
+    ("Edge стендов — без прокси", "_build/scripts/glass_shots.py", ('"--no-proxy-server", ', '')),
+    # Новый пускач Edge без флага: списка файлов у правила нет, оно обязано увидеть его само.
+    ("Edge стендов — без прокси", "_build/scripts/perm_gate.py",
+     '\ndef _mut_edge(edge):\n    return [edge, "--headless=new", "about:blank"]\n'),
+    # Флаг headless ушёл в имя — правило не нашло бы ни одного запуска и позеленело.
+    ("Edge стендов — без прокси", "_build/scripts/odo_shots.py",
+     ('edge, "--headless=new", f"--remote', 'edge, HEADLESS, f"--remote')),
 ]
 
 # Правки ЗАКОННЫЕ: нарушения в них нет, и правило обязано остаться
@@ -1435,6 +1444,9 @@ LEGAL = [
      ('STAND_SEEN = ("frontend/", ', 'STAND_SEEN = ("frontend/", "frontend/models/", ')),
     ("стенды экрана: один список путей", "_build/scripts/dev.py",
      "\ndef _mut_seen():\n    return ', '.join(STAND_SEEN)\n"),
+    # Законно: ещё один пускач Edge — с флагом.
+    ("Edge стендов — без прокси", "_build/scripts/perm_gate.py",
+     '\ndef _mut_edge(edge):\n    return [edge, "--headless=new", "--no-proxy-server", "about:blank"]\n'),
 ]
 
 
@@ -1475,7 +1487,10 @@ def _copy(dst: pathlib.Path) -> pathlib.Path:
     # vite с образом демо и обоими игнорами. Копируются ровно они, не корень.
     # Туда же — документы для клиники, которые правило о календарях врачей сверяет с программой.
     # И dev.py: правило о стендах экрана сверяет его список путей с репозиторием.
-    for rel in (*test_structure.BUILD_FILES, *test_structure._GDOC_DOCS, test_structure._DEV_SCRIPT):
+    # И все скрипты: правило об Edge стендов ищет списки запуска в каждом.
+    scripts = (p.relative_to(ROOT).as_posix() for p in ROOT.glob(test_structure._STAND_SCRIPTS))
+    for rel in dict.fromkeys((*test_structure.BUILD_FILES, *test_structure._GDOC_DOCS, test_structure._DEV_SCRIPT,
+                              *scripts)):
         (dst / "_build" / rel).parent.mkdir(parents=True, exist_ok=True)
         link_or_copy(ROOT / rel, dst / "_build" / rel)
     return dst
