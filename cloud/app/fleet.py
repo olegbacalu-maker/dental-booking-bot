@@ -30,7 +30,7 @@ import re
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
-from . import db, download, license, push
+from . import db, license, push
 
 DEVICE_RE = re.compile(r"^d_[0-9a-f]{12}$")
 AGENT_RE = re.compile(r"^DentPilot/(\d+\.\d+\.\d+)")
@@ -89,6 +89,21 @@ def active(con: sqlite3.Connection, now: datetime | None = None) -> dict[str, in
                             (since,)).fetchall())
 
 
+def last_seen(con: sqlite3.Connection, clinic_id: str) -> datetime | None:
+    """Последний выход на связь клиники — самый свежий из её компьютеров: старый, выброшенный компьютер
+    молчанием клиники не считается."""
+    row = con.execute("SELECT MAX(last_seen_at) FROM devices WHERE clinic_id=?", (clinic_id,)).fetchone()
+    return db.parse_ts(row[0]) if row is not None and row[0] else None
+
+
+def outdated(con: sqlite3.Connection, clinic_id: str, latest: str, since: datetime) -> list[str]:
+    """Версии компьютеров клиники, выходивших на связь позже `since`, старее выпуска `latest` — свежие первыми.
+    Молчащий компьютер не в счёт: обновиться ему нечем, о нём говорит «программа молчит»."""
+    rows = con.execute("SELECT version FROM devices WHERE clinic_id=? AND last_seen_at>? ORDER BY last_seen_at DESC",
+                       (clinic_id, since.strftime(db.TS))).fetchall()
+    return [r["version"] for r in rows if behind(r["version"], latest)]
+
+
 def _ver(s: str) -> tuple:
     try:
         return tuple(int(x) for x in s.split("."))
@@ -110,12 +125,11 @@ _ROWS = """SELECT d.*, c.name AS clinic, s.plan, s.valid_until, s.grace_days
            ORDER BY d.last_seen_at DESC"""     # архивные (archive.py) — вне флота и его цифр
 
 
-def report(con: sqlite3.Connection, now: datetime | None = None) -> dict:
+def report(con: sqlite3.Connection, latest: str, now: datetime | None = None) -> dict:
     """Сводка: последний выпуск, компьютеры с состоянием подписки, кто отстал,
-    кто молчит. Одна форма на страницу и на JSON."""
+    кто молчит. Одна форма на страницу и на JSON. `latest` — версия `download.latest()`,
+    спрошенная до транзакции: GitHub думает до download.TIMEOUT."""
     now = now or datetime.now(timezone.utc)
-    rel = download.latest()
-    latest = rel.version if rel else ""
     act = active(con, now)
     items = []
     for r in con.execute(_ROWS).fetchall():

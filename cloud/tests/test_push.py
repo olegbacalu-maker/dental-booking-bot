@@ -11,6 +11,7 @@
 import ast
 import contextlib
 import http.server
+import itertools
 import shutil
 import json
 import os
@@ -37,7 +38,8 @@ sys.path.insert(0, str(CLOUD))
 from app import config  # noqa: E402 — ключ и стенд подставляются на время набора
 from app import db as cdb  # noqa: E402 — очередь и проход в процессе прогона (suite_outbox)
 from app import push  # noqa: E402 — провод, наборы зовут его прямо
-from app import account, archive, fleet, jobs, payments, sms, smsmd, terms  # noqa: E402 — места событий
+from app import account, archive, download, fleet, jobs, payments, sms, smsmd, terms  # noqa: E402 — места событий
+from app import views  # noqa: E402 — карточка «Notificări» без сервера (suite_tech)
 from app import tools  # noqa: E402 — команда vapid и строки check без подпроцесса (suite_tools)
 from test_branches import DIRECTOR, _enter, _register, _sql, _token_of  # noqa: E402
 from test_contlink import _link, _open  # noqa: E402
@@ -828,6 +830,9 @@ def suite_subscribe(res: Result) -> None:
             res.ok("галочки: денег, срока и «нового компьютера» включены; группы SMS нет (пакет не предложен)",
                    all(f"value='{k}' checked>" in page for k in ("invoice", "term", "paid", "device"))
                    and "value='sms_pack'" not in page, _pane(page)[:600])
+            res.ok("«Tehnice»: галочки есть и сняты, «SMS nelivrate» нет (пакет не предложен)",
+                   all(f"value='{k}'>" in page for k in ("silent", "outdated")) and "value='sms_lost'" not in page,
+                   _pane(page)[:600])
             home = pc.get("/cont").body
             res.ok("на ПК та же карточка — «подписки нет» (вариант ставит скрипт телефона)",
                    "data-on='0'" in _card(home), _card(home))
@@ -841,6 +846,10 @@ def suite_subscribe(res: Result) -> None:
             res.check("⛔ меняются только показанные: срок и оплата выключены, скрытая группа SMS осталась",
                       push.choices_of(_sql(s, "SELECT events FROM push_subs")[0][0]),
                       {"invoice", "sms_pack", "sms_name", "device", "access", "license"})
+            droid.post("/cont/telefon/notificari", ev=["silent"], shown=["silent", "outdated"])
+            res.check("«Tehnice» включается формой; скрытая «SMS nelivrate» и прочие галочки — как были",
+                      push.choices_of(_sql(s, "SELECT events FROM push_subs")[0][0]),
+                      {"invoice", "sms_pack", "sms_name", "device", "access", "license", "silent"})
             res.check("ПК без подписки — «nu sunt pornite», ничего не меняется",
                       pc.post("/cont/telefon/notificari", ev=["term"], shown=["term"]).location,
                       "/cont?msg=push_none#telefon")
@@ -1067,7 +1076,8 @@ def _day_job(cid: str, valid: str, plan: str = "standard", grace: int = 14, late
 def suite_events(res: Result) -> None:
     """Каждое событие первого набора — в месте, где оно случается, в его транзакции: одно уведомление телефону с
     галочкой, ни одного телефону без неё, повтор события — без второго. Нота, срок, оплата, пакет и год имени SMS,
-    остаток SMS, имя одобрено и отклонено, новый компьютер, новый вход, новые условия."""
+    остаток SMS, имя одобрено и отклонено, новый компьютер, новый вход, новые условия; «Tehnice» — программа
+    молчит (11), вчера не дошли SMS (14), старая версия (15), подробно — suite_tech."""
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="dp_push_ev_"))
     saved = smsmd.aliases
     try:
@@ -1219,6 +1229,28 @@ def suite_events(res: Result) -> None:
                 con.execute("DELETE FROM push_out WHERE kind='terms'")
             res.check("12 раз на версию: и после чистки очереди второго нет",
                       (jobs.terms_pass(now), _count("terms")), (0, {}))
+
+            # «Tehnice» выключены с начала — у этого телефона включены руками
+            with cdb.connect(immediate=True) as con:
+                con.execute("UPDATE push_subs SET events=? WHERE id='s_on'", (push.events_text(push.CHOICE),))
+            now = datetime.now(timezone.utc)
+            rel = _release("2.28.0", now, 15)
+            jobs.tech_pass(now, rel)
+            jobs.tech_pass(now, rel)
+            res.check("15 компьютер старее выпуска, которому 15 дней: одно уведомление, повтор — без второго",
+                      (_count("outdated"), _last("outdated")),
+                      (one, push.text("outdated", o="2.27.1", r="2.28.0", z="15 zile")))
+            _sms_day(EV, sms.local(now).date() - timedelta(days=1), (sms.UNDELIVERED, sms.FAILED, sms.REJECTED))
+            jobs.tech_pass(datetime.now(timezone.utc), None)
+            jobs.tech_pass(datetime.now(timezone.utc), None)
+            res.check("14 вчера не дошли 3 из 3 SMS: одно уведомление", (_count("sms_lost"), _last("sms_lost")),
+                      (one, push.text("sms_lost", n=3, u=3)))
+            for dev in (DEV_OLD, DEV_NEW):
+                _seen(EV, dev, 4)
+            jobs.tech_pass(datetime.now(timezone.utc), None)
+            jobs.tech_pass(datetime.now(timezone.utc), None)
+            res.check("11 ни один компьютер 4 дня: одно уведомление; SMS клиники шли — «Memento-urile SMS nu pleacă»",
+                      (_count("silent"), _last("silent")), (one, push.text("silent_sms", z="4 zile")))
             try:
                 with cdb.connect(immediate=True) as con:
                     got = push.event(con, EV, "sms_name", "bad", "name_no", "sms", s="Nume prea lung")
@@ -1229,6 +1261,257 @@ def suite_events(res: Result) -> None:
                       _row("SELECT count(*) FROM push_out WHERE sub_id='s_off'"), (0,))
     finally:
         smsmd.aliases = saved
+        _rmtree(tmp)
+
+
+# ---------- группа «Tehnice»: программа молчит (11), вчера не дошли SMS (14), старая версия (15) ----------
+
+# Ответ GitHub /releases/latest, записанный с живого API; оставлены поля, которые читает облако, и даты выпуска
+GITHUB_LATEST = {
+    "tag_name": "v2.27.1", "name": "", "draft": False, "prerelease": False,
+    "created_at": "2026-11-29T20:06:10Z", "published_at": "2026-11-29T20:06:26Z",
+    "html_url": "https://github.com/olegbacalu-maker/dental-booking-bot/releases/tag/v2.27.1",
+    "assets": [{"name": "DentPilot-Setup-2.27.1.zip", "state": "uploaded", "size": 28652329,
+                "digest": "sha256:89db9f1757d17b63b1e7948de9db572a1281ef69becd05fdb0313d873146015c",
+                "created_at": "2026-11-29T20:06:27Z", "updated_at": "2026-11-29T20:06:30Z",
+                "browser_download_url": "https://github.com/olegbacalu-maker/dental-booking-bot/releases/download/"
+                                        "v2.27.1/DentPilot-Setup-2.27.1.zip"}],
+}
+TECH_CASES = ("silent", "silent_sms", "sms_lost", "outdated", "outdated_n")
+# худшие значения: месяц молчания, сутки SMS клиники, версии с двузначным номером, выпуск, которому год
+TECH_WORST = {"z": ("3 zile", "30 de zile", "365 de zile"), "n": ("12", "999"), "u": ("9999",),
+              "o": ("2.27.10",), "r": ("2.28.10",)}
+
+
+def _release(version: str, now: datetime, age: float) -> download.Release:
+    return download.Release(f"v{version}", version, f"DentPilot-Setup-{version}.zip",
+                            f"https://github.com/x/y/releases/download/v{version}/DentPilot-Setup-{version}.zip",
+                            now - timedelta(days=age))
+
+
+def _seen(cid: str, dev: str, days: float, version: str = "2.27.1") -> None:
+    """Компьютер клиники последний раз выходил на связь `days` дней назад."""
+    with cdb.connect(immediate=True) as con:
+        con.execute("INSERT INTO devices(id, clinic_id, version, channel, os, first_seen_at, last_seen_at) "
+                    "VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET clinic_id=excluded.clinic_id, "
+                    "version=excluded.version, last_seen_at=excluded.last_seen_at",
+                    (dev, cid, version, "stable", "Windows 11", _at(-90), _at(-days)))
+
+
+def _sms_day(cid: str, d, states, hour: int = 9) -> None:
+    """SMS клиники, отправленные в сутки `d` по Кишинёву, — по одной на состояние."""
+    with cdb.connect(immediate=True) as con:
+        for st in states:
+            at = (sms.day_start(d) + timedelta(hours=hour)).strftime(cdb.TS)
+            con.execute("INSERT INTO sms_messages(clinic_id, idem, kind, sender, segments, state, sent_at, state_at) "
+                        "VALUES(?,?,?,?,?,?,?,?)", (cid, f"t:{os.urandom(6).hex()}", "day_before", "DentPilot", 1, st,
+                                                    at, at))
+
+
+def _tech(rel=None) -> int:
+    return jobs.tech_pass(datetime.now(timezone.utc), rel)
+
+
+class _GitHub:
+    """Стенд API GitHub в процессе: отдаёт записанный ответ; кэш download — пустой до и после."""
+
+    def __enter__(self):
+        body = json.dumps(GITHUB_LATEST).encode("utf-8")
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+
+        self.srv = _Quiet(("127.0.0.1", 0), H)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.saved = (config.RELEASES_API, download._cache)
+        config.RELEASES_API = f"http://127.0.0.1:{self.srv.server_address[1]}/releases/latest"
+        download._cache = (0.0, None)
+        return self
+
+    def __exit__(self, *a):
+        config.RELEASES_API, download._cache = self.saved
+        self.srv.shutdown()
+        self.srv.server_close()
+
+
+def suite_tech(res: Result) -> None:
+    """Группа «Tehnice»: галочки выключены с начала; № 11 — по самому свежему компьютеру, 3–30 дней, раз на эпизод;
+    № 14 — вчера по Кишинёву, не меньше 3 штук и 10 %; № 15 — выпуску 14+ дней, молчащие компьютеры не в счёт;
+    отозванной, архивной и в режиме чтения — нет. Дата выпуска — `published_at` записанного ответа GitHub."""
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="dp_push_tech_"))
+    try:
+        group = next((g for g in push.CHOICES if g.title == "Tehnice"), None)
+        res.check("исходники нашлись: группа «Tehnice» — три галочки событий 11, 14, 15",
+                  [c.events for c in group.choices] if group else None, [("silent",), ("sms_lost",), ("outdated",)])
+        res.check("галочки «Tehnice» выключены с начала: ни у новой подписки, ни у старой их нет",
+                  [c.key for c in group.choices if c.on or f" {c.key} " in push.DEFAULT], [])
+        res.check("«SMS nelivrate» видна, только где пакет SMS предложен; у группы есть подпись",
+                  ([c.key for c in group.choices if c.sms], bool(group.hint)), (["sms_lost"], True))
+        long = []
+        for case in TECH_CASES:
+            keys = sorted(push.slots(case))
+            for combo in itertools.product(*(TECH_WORST[k] for k in keys)):
+                t, b = push.text(case, **dict(zip(keys, combo)))
+                if len(t) > 30 or len(b) > 94 or re.search("[şţŞŢ]", t + b):
+                    long.append((case, len(t), len(b), b))
+        card = {sms_on: views._pwa_notif({"key": "k", "on": True, "sms": sms_on, "events": push.choices_of(push.DEFAULT),
+                                          "test": None}, "") for sms_on in (False, True)}
+        shown = {sms_on: [k for k in ("silent", "sms_lost", "outdated") if f"value='{k}'" in html]
+                 for sms_on, html in card.items()}
+        res.check("карточка «Notificări»: «SMS nelivrate» в «Tehnice» — только с пакетом SMS, без пакета её нет",
+                  shown, {False: ["silent", "outdated"], True: ["silent", "sms_lost", "outdated"]})
+        under = re.compile(r"<div class='gh'>Tehnice<span class='when'[^>]*>" + re.escape(group.hint) + "</span></div>")
+        res.check("карточка «Notificări»: у «Tehnice» подпись под заголовком, галочки сняты",
+                  (all(f"value='{k}' checked" not in html for html in card.values() for k in shown[True]),
+                   all(under.search(html) is not None for html in card.values())), (True, True))
+        res.check("исходники нашлись: пять текстов «Tehnice»", [c for c in TECH_CASES if c not in push.TEXTS], [])
+        res.check("тексты «Tehnice» на худших значениях: заголовок ≤ 30, текст ≤ 94, ș и ț с запятой", long, [])
+        res.check("число дней по-румынски: 3, 14, 19 — без «de»; 20, 44, 100, 120 — с «de»; 101, 119 — без",
+                  [push.days(n) for n in (3, 14, 19, 20, 44, 100, 101, 119, 120)],
+                  ["3 zile", "14 zile", "19 zile", "20 de zile", "44 de zile", "100 de zile", "101 zile", "119 zile",
+                   "120 de zile"])
+
+        res.check("published_at записанного ответа GitHub — момент выпуска в UTC",
+                  download.published(GITHUB_LATEST), datetime(2026, 11, 29, 20, 6, 26, tzinfo=timezone.utc))
+        res.check("published_at нет, пусто или не своей формы — None (№ 15 тогда молчит)",
+                  [download.published(d) for d in ({}, {"published_at": None}, {"published_at": "29.11.2026"},
+                                                   {"published_at": 1764446786})], [None] * 4)
+        with _GitHub():
+            rel = download.latest()
+        res.check("download.latest() со стенда: версия и дата выпуска из записанного ответа",
+                  (rel.version, rel.published) if rel else None,
+                  ("2.27.1", datetime(2026, 11, 29, 20, 6, 26, tzinfo=timezone.utc)))
+
+        with _wire(), _base(tmp / "cloud.db"):
+            _ev_fixture()
+            with cdb.connect(immediate=True) as con:
+                con.execute("UPDATE push_subs SET events=? WHERE id='s_on'", (push.events_text(push.CHOICE),))
+                con.execute("INSERT INTO accounts(id, provider, subject, email, created_at) VALUES(?,?,?,?,?)",
+                            ("a_def", "email", "def@zambet.md", "def@zambet.md", cdb.now_iso()))
+                con.execute("INSERT INTO account_clinics(account_id, clinic_id, added_at) VALUES(?,?,?)",
+                            ("a_def", EV, cdb.now_iso()))
+                con.execute("INSERT INTO push_subs(id, account_id, session_id, endpoint, p256dh, auth, events, "
+                            "created_at, seen_at) VALUES(?,?,?,?,?,?,?,?,?)",
+                            ("s_def", "a_def", "x_def", "https://fcm.googleapis.com/fcm/send/def", "p", "a",
+                             push.DEFAULT, cdb.now_iso(), cdb.now_iso()))
+            one = {"s_on": 1}
+
+            # № 11
+            _seen(EV, DEV_OLD, 10)
+            _seen(EV, DEV_NEW, 1)
+            _tech()
+            res.check("11 старый компьютер молчит 10 дней, другой выходил вчера — клиника не молчит (по самому свежему)",
+                      _count("silent"), {})
+            _seen(EV, DEV_NEW, 2)
+            _tech()
+            res.check("11 два дня (выходные) — ещё нет", _count("silent"), {})
+            _seen(EV, DEV_NEW, 3)
+            _tech()
+            _tech()
+            res.check("11 три дня: одно уведомление телефону с галочкой; подписке по умолчанию и без галочек — нет; "
+                      "повтор — без второго", (_count("silent"), _last("silent")),
+                      (one, push.text("silent", z="3 zile")))
+            _seen(EV, DEV_NEW, 31)
+            _seen(EV, DEV_OLD, 40)
+            _tech()
+            res.check("11 молчит дольше 30 дней — не шлём", _count("silent"), one)
+            with _sms_on(), cdb.connect(immediate=True) as con:
+                sms.ensure(con, EV)
+                con.execute("UPDATE sms_accounts SET sender_live=?, sender_until=? WHERE clinic_id=?",
+                            (SENDER, _at(100), EV))
+            _sms_day(EV, sms.local(datetime.now(timezone.utc)).date() - timedelta(days=12), (sms.DELIVERED,))
+            _seen(EV, DEV_NEW, 5)
+            with _sms_on():
+                _tech()
+            res.check("11 новый эпизод, модуль SMS открыт и SMS шли — второе уведомление, про напоминания",
+                      (_count("silent"), _last("silent")), ({"s_on": 2}, push.text("silent_sms", z="5 zile")))
+
+            # № 14 — сутки «вчера» по Кишинёву
+            now = datetime.now(timezone.utc)
+            yday = sms.local(now).date() - timedelta(days=1)
+            _sms_day(EV, yday, (sms.UNDELIVERED, sms.FAILED) + (sms.DELIVERED,) * 8)
+            _sms_day(EV, yday + timedelta(days=1), (sms.UNDELIVERED,) * 5, hour=0)
+            _sms_day(EV, yday - timedelta(days=1), (sms.UNDELIVERED,) * 5, hour=23)
+            _tech()
+            res.check("14 вчера 2 из 10 — меньше 3 штук, нет (сегодняшние и позавчерашние не в счёт)",
+                      _count("sms_lost"), {})
+            _sms_day(EV, yday, (sms.REFUSED,) + (sms.DELIVERED,) * 29 + (sms.RETRY, sms.SENT))
+            _tech()
+            res.check("14 вчера 3 из 42 (7,1 %) — меньше 10 %, нет", _count("sms_lost"), {})
+            with cdb.connect(immediate=True) as con:
+                con.execute("DELETE FROM sms_messages WHERE id IN (SELECT id FROM sms_messages WHERE clinic_id=? "
+                            "AND state=? AND sent_at>=? AND sent_at<? LIMIT 12)",
+                            (EV, sms.DELIVERED, sms.day_start(yday).strftime(cdb.TS),
+                             sms.day_start(yday + timedelta(days=1)).strftime(cdb.TS)))
+            _tech()
+            _tech()
+            res.check("14 вчера 3 из 30 (10 %) — одно уведомление; «не сейчас» и «в пути» — не «не дошли»",
+                      (_count("sms_lost"), _last("sms_lost")), (one, push.text("sms_lost", n=3, u=30)))
+
+            # № 15
+            for dev, ver, days in ((DEV_OLD, "2.25.2", 1), (DEV_NEW, "2.27.1", 1)):
+                _seen(EV, dev, days, ver)
+            _tech(_release("2.27.1", datetime.now(timezone.utc), 13.5))
+            res.check("15 выпуску 13 дней — ещё нет", _count("outdated"), {})
+            _tech(None)
+            _tech(download.Release("v2.27.1", "2.27.1", "DentPilot-Setup-2.27.1.zip", "https://x", None))
+            res.check("15 выпуска нет или GitHub не назвал дату — нет", _count("outdated"), {})
+            _tech(_release("2.27.1", datetime.now(timezone.utc), 14))
+            _tech(_release("2.27.1", datetime.now(timezone.utc), 14))
+            res.check("15 выпуску 14 дней, один компьютер старее: одно уведомление, повтор — без второго",
+                      (_count("outdated"), _last("outdated")),
+                      (one, push.text("outdated", o="2.25.2", r="2.27.1", z="14 zile")))
+            _seen(EV, DEV_NEW, 3.5, "2.27.1")
+            _tech(_release("2.28.0", datetime.now(timezone.utc), 20))
+            res.check("15 новый выпуск: молчащий компьютер не в счёт — один старый, «20 de zile»",
+                      (_count("outdated"), _last("outdated")),
+                      ({"s_on": 2}, push.text("outdated", o="2.25.2", r="2.28.0", z="20 de zile")))
+            _seen(EV, DEV_NEW, 1, "2.27.1")
+            _tech(_release("2.28.1", datetime.now(timezone.utc), 15))
+            res.check("15 два компьютера старее — одно уведомление с числом",
+                      (_count("outdated"), _last("outdated")),
+                      ({"s_on": 3}, push.text("outdated_n", n=2, r="2.28.1", z="15 zile")))
+
+            # кому не слать: режим чтения, отзыв, архив
+            def fire() -> int:
+                """Все три тревоги клиники EV на чистой очереди: 14 и 15 при свежих компьютерах, 11 — когда замолчали."""
+                with cdb.connect(immediate=True) as con:
+                    con.execute("DELETE FROM push_out WHERE kind IN ('silent', 'sms_lost', 'outdated')")
+                _sms_day(EV, sms.local(datetime.now(timezone.utc)).date() - timedelta(days=1), (sms.UNDELIVERED,) * 3)
+                for dev in (DEV_OLD, DEV_NEW):
+                    _seen(EV, dev, 1, "2.25.2")
+                n = _tech(_release("2.29.0", datetime.now(timezone.utc), 30))
+                for dev in (DEV_OLD, DEV_NEW):
+                    _seen(EV, dev, 4, "2.25.2")
+                return n + _tech()
+
+            def clinic(sql: str, *args) -> None:
+                with cdb.connect(immediate=True) as con:
+                    con.execute(sql, args)
+
+            clinic("UPDATE subscriptions SET valid_until=? WHERE clinic_id=?", _at(-30), EV)
+            gone = {"режим чтения": fire()}
+            clinic("UPDATE subscriptions SET valid_until=? WHERE clinic_id=?", _at(30), EV)
+            clinic("UPDATE clinics SET revoked_at=? WHERE id=?", cdb.now_iso(), EV)
+            gone["отозвана"] = fire()
+            clinic("UPDATE clinics SET revoked_at=NULL, archived_at=? WHERE id=?", cdb.now_iso(), EV)
+            gone["архив"] = fire()
+            clinic("UPDATE clinics SET archived_at=NULL WHERE id=?", EV)
+            res.check("режим чтения, отозванная, архивная — ни одного технического уведомления",
+                      gone, {"режим чтения": 0, "отозвана": 0, "архив": 0})
+            res.check("контроль: та же клиника с идущей лицензией — все три",
+                      (fire(), [_count(k) for k in ("silent", "sms_lost", "outdated")]), (3, [one] * 3))
+            res.check("ни одного технического уведомления телефону без галочек и подписке по умолчанию",
+                      _row("SELECT count(*) FROM push_out WHERE sub_id IN ('s_off', 's_def')"), (0,))
+    finally:
         _rmtree(tmp)
 
 
@@ -1304,7 +1587,8 @@ def suite_texts(res: Result) -> None:
     """Тексты уведомлений: у каждого случая — форма Declarative Web Push в пределе PAYLOAD_MAX и с переходом в кабинет
     нашего адреса; без сумм, времени, почты и чего-либо сверх белого списка подстановок; событие app/ пишет только
     случаем из TEXTS."""
-    sample = {"d": "17.12.2026", "g": "31.12.2026", "v": terms.CURRENT, "n": "3", "u": "500", "b": "612", "s": SENDER}
+    sample = {"d": "17.12.2026", "g": "31.12.2026", "v": terms.CURRENT, "n": "3", "u": "500", "b": "612", "s": SENDER,
+              "z": "14 zile", "o": "2.25.2", "r": "2.27.1"}
     long_name = "Clinica Stomatologică Dentară Zâmbet Centru Botanica Sud Nr. 2"
     bad = []
     for case in push.TEXTS:
@@ -1328,13 +1612,14 @@ def suite_texts(res: Result) -> None:
     refused = []
     for case, values in (("paid", {"d": "520 MDL"}), ("sms_pack", {"u": "100", "b": "Ion Rusu"}),
                          ("name_ok", {"s": "dir@zambet.md"}), ("access", {"d": "17.12.2026"}),
-                         ("invoice", {}), ("terms", {"v": "03.12.2026 Ion"})):
+                         ("invoice", {}), ("terms", {"v": "03.12.2026 Ion"}), ("silent", {"z": "3 zile, Ion"}),
+                         ("outdated", {"o": "2.25.2 Ion", "r": "2.27.1", "z": "14 zile"})):
         try:
             push.text(case, **values)
         except ValueError:
             refused.append(case)
     res.check("подстановка не своей формы, лишняя или недостающая — ValueError",
-              refused, ["paid", "sms_pack", "name_ok", "access", "invoice", "terms"])
+              refused, ["paid", "sms_pack", "name_ok", "access", "invoice", "terms", "silent", "outdated"])
     events = _calls(("event",))
     res.ok("исходники нашлись: события в app/ зовут push.event", len(events) >= 15, repr(len(events)))
     named = [(f, ln, a[4].value) for f, ln, a in events if len(a) > 4 and isinstance(a[4], ast.Constant)]

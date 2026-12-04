@@ -487,6 +487,40 @@ def suite_push_outside_tx(res: Result) -> None:
            "routes_cont.py:_push_save → push.flush" in m, repr(m))
 
 
+# ---------- сеть GitHub (download.latest) — вне транзакции ----------
+# Последний выпуск спрашивается у API GitHub до download.TIMEOUT (5 с) при пустом кэше. Ежедневная задача («старая
+# версия» группы «Tehnice»), страница флота и кабинет берут его до `with db.connect` и передают внутрь значением.
+
+# Вызов GitHub внутри транзакции, оставленный НАМЕРЕННО, — с причиной. Сейчас таких нет.
+DOWNLOAD_NET_IN_TX: dict[str, str] = {}
+
+
+def suite_download_outside_tx(res: Result) -> None:
+    """download.latest — вне транзакции: ни он, ни функции, что его зовут (по цепочке), внутри `with db.connect`
+    нигде в cloud/app, кроме названных исключений (их нет); и пары."""
+    trees = _trees()
+    need = {"download.py", "jobs.py", "fleet.py", "routes_admin.py", "routes_cont.py"}
+    res.ok("исходники нашлись: download.py, jobs.py, fleet.py, routes_admin.py, routes_cont.py",
+           need <= set(trees), sorted(need - set(trees)))
+    reach, bad = net_check(trees, "download.py")
+    want = {"download._fetch", "download.latest", "download.target", "routes_public.descarca"}
+    res.ok("сеть GitHub найдена: _fetch и по цепочке latest, target, /descarca", want <= reach, sorted(want - reach))
+    quiet = {"download.published", "fleet.report", "fleet.outdated", "jobs.tech_pass"}
+    res.ok("без сети: разбор даты выпуска, отчёт флота, проход «Tehnice» (выпуск им передают значением)",
+           not (quiet & reach), sorted(quiet & reach))
+    res.check("GitHub внутри with db.connect — только названные исключения",
+              [b for b in bad if b not in DOWNLOAD_NET_IN_TX], [])
+    res.check("исключения GitHub живые (нет устаревших строк)", sorted(set(DOWNLOAD_NET_IN_TX) - set(bad)), [])
+    # пары: каждая поломка краснеет
+    _, m = net_check(_inject(trees, "jobs.py", "tech_pass", "rel = download.latest()"), "download.py")
+    res.ok("пара: выпуск спрошен в транзакции прохода «Tehnice» — красный",
+           "jobs.py:tech_pass → download.latest" in m, repr(m))
+    _, m = net_check(_prepend(trees, "fleet.py", "report", "download.latest()"), "download.py")
+    hit = {"routes_admin.py:fleet_page → fleet.report", "routes_admin.py:fleet_api → fleet.report"}
+    res.ok("пара: отчёт флота снова спрашивает GitHub сам — красные страница флота и JSON",
+           hit <= set(m), sorted(hit - set(m)))
+
+
 # ---------- транзакция, которая пишет, — под замком записи с начала (06.11) ----------
 # Бой, 06.11: 500 на GET /v1/license — «database is locked». Программа на старте шлёт три запроса
 # разом; license_renew шёл отложенной транзакцией: прочёл клинику, потом писал след запроса. SQLite

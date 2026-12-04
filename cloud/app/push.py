@@ -327,6 +327,7 @@ class Choice:
     events: tuple[str, ...]
     on: bool = True
     long: bool = False
+    sms: bool = False           # видна, только если пакет SMS предложен хоть одной клинике записи
 
 
 @dataclasses.dataclass(frozen=True)
@@ -334,6 +335,7 @@ class Group:
     title: str
     choices: tuple[Choice, ...]
     sms: bool = False           # видна, только если пакет SMS предложен хоть одной клинике записи
+    hint: str = ""              # для кого группа — строкой под заголовком
 
 
 # Подписка хранит ключи галочек, а не событий: новое событие под прежней галочкой у старых
@@ -355,6 +357,14 @@ CHOICES = (
         Choice("license", "Licența și termenii", "termeni noi de acceptat, licența retrasă sau restabilită",
                ("terms", "revoke")),
     )),
+    # тревоги того, кто занимается компьютером, а не директора: у новой и у старой подписки выключены
+    Group("Tehnice", (
+        Choice("silent", "Programul nu se conectează", "niciun calculator nu a contactat serverul de 3 zile",
+               ("silent",), on=False),
+        Choice("sms_lost", "SMS nelivrate", "cel puțin 3 SMS nelivrate într-o zi (Plus, Premium)", ("sms_lost",),
+               on=False, sms=True),
+        Choice("outdated", "Versiune veche", "actualizarea nu a fost instalată 14 zile", ("outdated",), on=False),
+    ), hint="pentru cine se ocupă de calculator; oprite la început"),
 )
 CHOICE = {c.key: c for g in CHOICES for c in g.choices}
 EVENTS = {e: c.key for c in CHOICE.values() for e in c.events}
@@ -433,7 +443,10 @@ def navigate(clinic_id: str, tab: str, many: bool) -> str:
 _DATE = re.compile(r"\d{2}\.\d{2}\.\d{4}")
 _NUMBER = re.compile(r"\d{1,6}")
 _SENDER = re.compile(r"[A-Za-z0-9 .\-]{1,11}")
-FIELDS = {"d": _DATE, "g": _DATE, "v": _DATE, "n": _NUMBER, "u": _NUMBER, "b": _NUMBER, "s": _SENDER}
+_DAYS = re.compile(r"\d{1,4} (?:de )?zile")
+_VERSION = re.compile(r"\d{1,3}\.\d{1,3}\.\d{1,3}")
+FIELDS = {"d": _DATE, "g": _DATE, "v": _DATE, "n": _NUMBER, "u": _NUMBER, "b": _NUMBER, "s": _SENDER,
+          "z": _DAYS, "o": _VERSION, "r": _VERSION}
 TEXTS = {
     "invoice": ("Nota de plată pentru abonament", "Abonamentul expiră la {d}. Nota de plată este în cont și pe e-mail."),
     "invoice_n": ("Nota de plată pentru abonament", "{n} clinici au nota de plată în cont și pe e-mail."),
@@ -479,6 +492,17 @@ TEXTS = {
     "restored": ("Licența a fost restabilită", "La următoarea verificare programul revine la lucru complet."),
     "restored_late": ("Licența a fost restabilită",
                       "Termenul licenței a trecut: programul rămâne în regim de citire până la plată."),
+    # серверу «выключен» и «нет интернета» неотличимы — текст называет оба
+    "silent": ("Programul nu s-a conectat",
+               "De {z} serverul nu vede niciun calculator al clinicii: oprit sau fără internet."),
+    "silent_sms": ("Programul nu s-a conectat",
+                   "De {z} serverul nu vede niciun calculator al clinicii. Memento-urile SMS nu pleacă."),
+    "sms_lost": ("SMS-uri nelivrate ieri",
+                 "Ieri {n} din {u} SMS nu au ajuns la pacienți. Care anume — în fișele lor, în program."),
+    "outdated": ("Versiune veche a programului",
+                 "Un calculator are DentPilot {o}; {r} a ieșit de {z}. Actualizați din program."),
+    "outdated_n": ("Versiune veche a programului",
+                   "{n} calculatoare au o versiune veche; {r} a ieșit de {z}. Actualizați din program."),
 }
 _SLOT = re.compile(r"\{(\w*)\}")
 
@@ -507,6 +531,12 @@ def day(value) -> str:
     if isinstance(value, str):
         value = db.parse_ts(value)
     return value.strftime("%d.%m.%Y")
+
+
+def days(n: int) -> str:
+    """Число дней текста (n ≥ 2): «3 zile», «14 zile», «44 de zile» — румынский ставит «de», когда две последние
+    цифры 00 или 20–99."""
+    return f"{n} de zile" if n % 100 == 0 or n % 100 >= 20 else f"{n} zile"
 
 
 @dataclasses.dataclass(frozen=True)
