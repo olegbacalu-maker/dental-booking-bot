@@ -8,8 +8,10 @@
 Очередь и проход идут в процессе прогона на своей базе (`_base`); подписка, проба и задачи — через
 сервер облака с тем же стендом.
 """
+import ast
 import contextlib
 import http.server
+import shutil
 import json
 import os
 import pathlib
@@ -19,6 +21,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 from datetime import datetime, timedelta, timezone
 
 from cryptography.exceptions import InvalidSignature
@@ -34,9 +37,11 @@ sys.path.insert(0, str(CLOUD))
 from app import config  # noqa: E402 — ключ и стенд подставляются на время набора
 from app import db as cdb  # noqa: E402 — очередь и проход в процессе прогона (suite_outbox)
 from app import push  # noqa: E402 — провод, наборы зовут его прямо
+from app import account, archive, fleet, jobs, payments, sms, smsmd, terms  # noqa: E402 — места событий
 from app import tools  # noqa: E402 — команда vapid и строки check без подпроцесса (suite_tools)
-from test_branches import DIRECTOR, _enter, _register, _sql  # noqa: E402
-from test_pwa import ANDROID, ENV, IPHONE, OTHER_MAIL, _mark, _sid  # noqa: E402
+from test_branches import DIRECTOR, _enter, _register, _sql, _token_of  # noqa: E402
+from test_contlink import _link, _open  # noqa: E402
+from test_pwa import ANDROID, ENV, IPHONE, OTHER_MAIL, _aid, _mark, _sid  # noqa: E402
 
 # RFC 8291 Appendix A: ключи, соль, секрет и ожидаемое тело (заголовок + шифротекст)
 RFC = {
@@ -980,6 +985,469 @@ def suite_jobs(res: Result) -> None:
                    p.stdout[-800:] + p.stderr[-800:])
     finally:
         stand.close()
+
+
+# ---------- события: где ставится уведомление, тексты, склейка, новые условия, удаление клиники ----------
+
+EV, EV2 = "c_ev", "c_ev2"
+SENDER = "ZAMBET"
+DEV_OLD, DEV_NEW = "d_0123456789ab", "d_ba9876543210"
+
+
+def _at(days: float) -> str:
+    return (datetime.now(timezone.utc) + timedelta(days=days)).strftime(cdb.TS)
+
+
+def _sent_ok(to, subject, body, *files) -> str:
+    return "test"
+
+
+@contextlib.contextmanager
+def _sms_on():
+    """Модуль SMS на время набора: токен sms.md задан, пакет предложен — как у клиники с Plus."""
+    saved = (config.SMSMD_TOKEN, config.SMS_OFFERED)
+    config.SMSMD_TOKEN, config.SMS_OFFERED = "t", True
+    try:
+        yield
+    finally:
+        config.SMSMD_TOKEN, config.SMS_OFFERED = saved
+
+
+def _ev_fixture() -> None:
+    """Две клиники с подпиской; у первой две записи: у телефона одной все галочки, у телефона другой — ни одной."""
+    cdb.init()
+    now = cdb.now_iso()
+    with cdb.connect(immediate=True) as con:
+        for cid, name, mail in ((EV, "Clinica Zâmbet", "dir@zambet.md"), (EV2, ALTA, "alta@zambet.md")):
+            con.execute("INSERT INTO clinics(id, name, idno, email, created_at) VALUES(?,?,?,?,?)",
+                        (cid, name, "1003600012344" if cid == EV else "", mail, now))
+            con.execute("INSERT INTO subscriptions(clinic_id, plan, tier, valid_until, grace_days, updated_at) "
+                        "VALUES(?,?,?,?,?,?)", (cid, "standard", "plus", _at(30), 14, now))
+        for aid, mail, sub, events in (("a_on", DIRECTOR, "s_on", push.DEFAULT), ("a_off", OTHER_MAIL, "s_off", " ")):
+            con.execute("INSERT INTO accounts(id, provider, subject, email, created_at) VALUES(?,?,?,?,?)",
+                        (aid, "email", mail, mail, now))
+            con.execute("INSERT INTO account_clinics(account_id, clinic_id, added_at) VALUES(?,?,?)", (aid, EV, now))
+            con.execute("INSERT INTO push_subs(id, account_id, session_id, endpoint, p256dh, auth, events, created_at, "
+                        "seen_at) VALUES(?,?,?,?,?,?,?,?,?)",
+                        (sub, aid, "x_" + sub, f"https://fcm.googleapis.com/fcm/send/{sub}", "p", "a", events, now, now))
+
+
+def _waiting(kind: str) -> dict:
+    """Неотправленные уведомления вида: подписка → [(заголовок, текст, переход)]."""
+    out: dict = {}
+    with cdb.connect() as con:
+        for r in con.execute("SELECT sub_id, payload FROM push_out WHERE kind=? AND sent_at IS NULL ORDER BY id",
+                             (kind,)).fetchall():
+            n = json.loads(r["payload"])["notification"]
+            out.setdefault(r["sub_id"], []).append((n["title"], n["body"], n["navigate"]))
+    return out
+
+
+def _count(kind: str) -> dict:
+    return {k: len(v) for k, v in _waiting(kind).items()}
+
+
+def _last(kind: str) -> tuple:
+    rows = _waiting(kind).get("s_on") or [("", "", "")]
+    return rows[-1][:2]
+
+
+def _sub_row(con, cid: str):
+    return next(r for r in con.execute(jobs._SUBS).fetchall() if r["id"] == cid)
+
+
+def _day_job(cid: str, valid: str, plan: str = "standard", grace: int = 14, later: float = 0) -> None:
+    """Подписка в окне письма — и письмо дня собирается тем же `_one`, что у задачи (`later` — дней вперёд)."""
+    with cdb.connect(immediate=True) as con:
+        con.execute("UPDATE subscriptions SET valid_until=?, plan=?, grace_days=? WHERE clinic_id=?",
+                    (valid, plan, grace, cid))
+        jobs._one(con, _sub_row(con, cid), datetime.now(timezone.utc) + timedelta(days=later), "test", jobs.Report())
+
+
+def suite_events(res: Result) -> None:
+    """Каждое событие первого набора — в месте, где оно случается, в его транзакции: одно уведомление телефону с
+    галочкой, ни одного телефону без неё, повтор события — без второго. Нота, срок, оплата, пакет и год имени SMS,
+    остаток SMS, имя одобрено и отклонено, новый компьютер, новый вход, новые условия."""
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="dp_push_ev_"))
+    saved = smsmd.aliases
+    try:
+        with _wire(), _base(tmp / "cloud.db"), _sms_on():
+            _ev_fixture()
+            res.check("исходники нашлись: две подписки, у одной все галочки, у другой ни одной",
+                      _row("SELECT count(*) FROM push_subs WHERE events=?", push.DEFAULT), (1,))
+            one = {"s_on": 1}
+
+            valid = _at(10)
+            _day_job(EV, valid)
+            res.check("1 нота за 14 дней: одно уведомление телефону с галочкой", _count("invoice"), one)
+            res.check("1 нота: текст с датой конца срока", _last("invoice"),
+                      push.text("invoice", d=push.day(valid)))
+            _day_job(EV, valid)
+            res.check("1 нота: та же задача ещё раз (письмо не ушло) — второго уведомления нет", _count("invoice"), one)
+
+            valid = _at(2)
+            _day_job(EV, valid)
+            res.check("2 срок через 3 дня: одно уведомление", _count("expiring"), one)
+            res.check("2 срок через 3 дня: срок и конец льготы", _last("expiring"),
+                      push.text("expiring", d=push.day(valid), g=push.day(_at(16))))
+            _day_job(EV, _at(2.1), plan="trial")
+            res.check("2 пробный — свой заголовок", _last("expiring")[0], push.TEXTS["expiring_trial"][0])
+            _day_job(EV, _at(2.2), grace=0)
+            res.check("2 льгота 0 — «apoi … regim de citire»", _last("expiring")[1],
+                      push.text("expiring_nograce", d=push.day(_at(2.2)))[1])
+
+            # один срок проходит все три окна по дням: ключ различает окно, а не только период
+            gone = _at(-1)
+            for n, (later, case) in enumerate(((0, "expired"), (12, "last_warning"), (20, "readonly")), 1):
+                _day_job(EV, gone, later=later)
+                res.check(f"3 {case}: одно уведомление на окно", (_count("expired"), _last("expired")[0]),
+                          ({"s_on": n}, push.TEXTS[case][0]))
+
+            with cdb.connect(immediate=True) as con:
+                con.execute("UPDATE subscriptions SET valid_until=?, plan='standard', grace_days=14 WHERE clinic_id=?",
+                            (_at(40), EV))
+                pay = payments.create(con, con.execute("SELECT * FROM clinics WHERE id=?", (EV,)).fetchone(), 1, 520,
+                                      "test")
+                payments.notify_paid(con, pay, "test")
+                payments.notify_paid(con, pay, "test")
+            res.check("4 оплата: одно уведомление (и при повторе письма)", _count("paid"), one)
+            res.check("4 оплата: новый срок", _last("paid"), push.text("paid", d=push.day(_at(40))))
+            with cdb.connect(immediate=True) as con:
+                con.execute("UPDATE clinics SET revoked_at=? WHERE id=?", (cdb.now_iso(), EV))
+                clinic = con.execute("SELECT * FROM clinics WHERE id=?", (EV,)).fetchone()
+                payments.notify_paid(con, payments.create(con, clinic, 1, 520, "test"), "test")
+                con.execute("UPDATE clinics SET revoked_at=NULL WHERE id=?", (EV,))
+            res.check("4 оплата отозванной клиники — срок не продлён, уведомления нет", _count("paid"), one)
+
+            with cdb.connect(immediate=True) as con:
+                clinic = con.execute("SELECT * FROM clinics WHERE id=?", (EV,)).fetchone()
+                pack = payments.create_pack(con, clinic, 100, 50, "test")
+                sms.credit_pack(con, pack, "test")
+                payments.notify_paid(con, pack, "test")
+            res.check("5 пакет SMS: одно уведомление", _count("sms_pack"), one)
+            res.check("5 пакет SMS: штуки и остаток, без суммы", _last("sms_pack"), push.text("sms_pack", u=100, b=100))
+
+            with cdb.connect(immediate=True) as con:
+                con.execute("INSERT INTO sms_ledger(clinic_id, delta, reason, at, who) VALUES(?,?,?,?,?)",
+                            (EV, -70, "send", cdb.now_iso(), "test"))
+            sms.low_letters(send=_sent_ok)
+            sms.low_letters(send=_sent_ok)
+            res.check("6 SMS кончаются: одно уведомление за пакет", _count("sms_low"), one)
+            res.check("6 SMS кончаются: число в заголовке", _last("sms_low"), push.text("sms_low", n=30))
+
+            year = _at(200)
+            with cdb.connect(immediate=True) as con:
+                sms.ensure(con, EV)
+                con.execute("UPDATE sms_accounts SET sender=?, sender_state='submitted', sender_until=? WHERE clinic_id=?",
+                            (SENDER, year, EV))
+                p = con.execute("INSERT INTO payments(clinic_id, amount, currency, method, status, reference, months, "
+                                "kind, created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+                                (EV, 300, "MDL", "transfer", "pending", "DP-EV-NAME", 0, "sms_name", cdb.now_iso()))
+                payments.notify_paid(con, con.execute("SELECT * FROM payments WHERE id=?", (p.lastrowid,)).fetchone(),
+                                     "test")
+            res.check("4·s год имени оплачен, имя ещё ждёт операторов", (_count("sms_name"), _last("sms_name")),
+                      (one, push.text("name_paid_wait", s=SENDER)))
+            smsmd.aliases = lambda: {SENDER: smsmd.ALIAS_ACTIVE}
+            sms.sync_aliases("test", send=_sent_ok)
+            res.check("7 имя одобрено (год идёт): уведомление", (_count("sms_name"), _last("sms_name")),
+                      ({"s_on": 2}, push.text("name_ok", s=SENDER)))
+            smsmd.aliases = lambda: {SENDER: 3}
+            sms.sync_aliases("test", send=_sent_ok)
+            res.check("7 имя заблокировано у sms.md: уведомление", (_count("sms_name"), _last("sms_name")),
+                      ({"s_on": 3}, push.text("name_no", s=SENDER)))
+            with cdb.connect(immediate=True) as con:
+                con.execute("DELETE FROM push_out WHERE kind='sms_name' AND key LIKE '%:rejected'")
+                con.execute("UPDATE sms_accounts SET sender_state='submitted' WHERE clinic_id=?", (EV,))
+                sms.sender_step(con, EV, "rejected", "test", "motiv")
+            res.check("7 «Отказ»: уведомление", (_count("sms_name"), _last("sms_name")),
+                      ({"s_on": 3}, push.text("name_no", s=SENDER)))
+
+            soon = _at(5)
+            with cdb.connect(immediate=True) as con:
+                con.execute("UPDATE sms_accounts SET sender_state='active', sender_live=?, sender_until=?, pilot=1 "
+                            "WHERE clinic_id=?", (SENDER, soon, EV))
+            sms.year_letters(datetime.now(timezone.utc), send=_sent_ok)
+            sms.year_letters(datetime.now(timezone.utc), send=_sent_ok)
+            res.check("8 год имени кончается: одно уведомление", (_count("sms_year"), _last("sms_year")),
+                      (one, push.text("year_soon", s=SENDER, d=push.day(soon))))
+
+            ident = {"id": DEV_OLD, "version": "2.27.1", "channel": "stable", "os": "Windows 11"}
+            with cdb.connect(immediate=True) as con:
+                fleet.touch(con, EV, ident)
+                fleet.touch(con, EV, ident)
+                fleet.touch(con, EV2, dict(ident, id=DEV_NEW))
+            res.check("9 новый компьютер: одно уведомление; запросы того же — без; у чужой клиники — не нам",
+                      (_count("device"), _last("device")), (one, push.text("device")))
+            with cdb.connect(immediate=True) as con:
+                fleet.touch(con, EV, dict(ident, id=DEV_NEW))
+            res.check("9 компьютер перешёл от другой клиники — «calculator nou» и ей", _count("device"), {"s_on": 2})
+
+            with cdb.connect(immediate=True) as con:
+                con.execute("INSERT INTO accounts(id, provider, subject, email, created_at) VALUES(?,?,?,?,?)",
+                            ("a_new", "email", "nou@zambet.md", "nou@zambet.md", cdb.now_iso()))
+                con.execute("INSERT INTO push_subs(id, account_id, endpoint, p256dh, auth, events, created_at, seen_at) "
+                            "VALUES(?,?,?,?,?,?,?,?)", ("s_new", "a_new", "https://fcm.googleapis.com/fcm/send/new",
+                                                        "p", "a", push.DEFAULT, cdb.now_iso(), cdb.now_iso()))
+                acc = con.execute("SELECT * FROM accounts WHERE id='a_new'").fetchone()
+                account.link(con, acc, EV, "test")
+                account.link(con, acc, EV, "test")
+            res.check("10 новый вход: тем, у кого вход уже был; самому новому — нет; повтор — без второго",
+                      (_count("access"), _last("access")), (one, push.text("access")))
+
+            res.ok("12 новые условия: у версии условий названа строка выпуска программы",
+                   terms.CURRENT in terms.PROGRAM_AFTER, repr(terms.PROGRAM_AFTER))
+            now = datetime.now(timezone.utc)
+            with cdb.connect(immediate=True) as con:
+                con.execute("UPDATE devices SET version='2.27.1'")
+            res.check("12 компьютеры клиники на выпуске без новых условий — уведомления нет",
+                      (jobs.terms_pass(now), _count("terms")), (0, {}))
+            with cdb.connect(immediate=True) as con:
+                con.execute("UPDATE devices SET version='9.0.0' WHERE id=?", (DEV_OLD,))
+                con.execute("UPDATE subscriptions SET valid_until=? WHERE clinic_id=?", (_at(-30), EV))
+            res.check("12 режим чтения — уведомления нет (баннера в программе нет)",
+                      (jobs.terms_pass(now), _count("terms")), (0, {}))
+            with cdb.connect(immediate=True) as con:
+                con.execute("UPDATE subscriptions SET valid_until=? WHERE clinic_id=?", (_at(30), EV))
+                terms.record(con, EV, terms.CURRENT, "Ion", terms.SRC_PROGRAM, "127.0.0.1")
+            res.check("12 условия уже приняты — уведомления нет", (jobs.terms_pass(now), _count("terms")), (0, {}))
+            with cdb.connect(immediate=True) as con:
+                con.execute("DELETE FROM terms_acceptances")
+            res.check("12 новые условия: клиника уведомлена (и вошедший в пункте 10), текст с версией",
+                      (jobs.terms_pass(now), _count("terms"), _last("terms")),
+                      (1, {"s_on": 1, "s_new": 1}, push.text("terms", v=terms.CURRENT)))
+            with cdb.connect(immediate=True) as con:
+                con.execute("DELETE FROM push_out WHERE kind='terms'")
+            res.check("12 раз на версию: и после чистки очереди второго нет",
+                      (jobs.terms_pass(now), _count("terms")), (0, {}))
+            try:
+                with cdb.connect(immediate=True) as con:
+                    got = push.event(con, EV, "sms_name", "bad", "name_no", "sms", s="Nume prea lung")
+            except ValueError as e:
+                got = repr(e)
+            res.check("событие с подстановкой не своей формы: уведомления нет, транзакция события живёт", got, 0)
+            res.check("ни одного уведомления телефону без галочек",
+                      _row("SELECT count(*) FROM push_out WHERE sub_id='s_off'"), (0,))
+    finally:
+        smsmd.aliases = saved
+        _rmtree(tmp)
+
+
+def suite_merge(res: Result) -> None:
+    """Одно событие у нескольких клиник записи за один проход — одно уведомление с числом клиник: нота дня, общая
+    нота, новые условия. Ключи строк клиник запомнены: повтор ничего не добавляет."""
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="dp_push_mg_"))
+    try:
+        with _wire(), _base(tmp / "cloud.db"):
+            _ev_fixture()
+            with cdb.connect(immediate=True) as con:
+                con.execute("INSERT INTO account_clinics(account_id, clinic_id, added_at) VALUES('a_on', ?, ?)",
+                            (EV2, cdb.now_iso()))
+            res.check("исходники нашлись: у записи две клиники", _row("SELECT count(*) FROM account_clinics "
+                                                                      "WHERE account_id='a_on'"), (2,))
+            valid = _at(10)
+            for cid in (EV, EV2):
+                _day_job(cid, valid)
+            got = _waiting("invoice").get("s_on", [])
+            res.check("нота у двух клиник за проход — одно уведомление «2 clinici», переход без ?c=",
+                      got, [(*push.text("invoice_n", n=2), push.navigate("", "plati", False))])
+            res.check("строка второй клиники отмечена склеенной, не уходит",
+                      _row("SELECT count(*) FROM push_out WHERE kind='invoice' AND result LIKE 'merged %' "
+                           "AND sent_at IS NOT NULL"), (1,))
+            for cid in (EV, EV2):
+                _day_job(cid, valid)
+            res.check("повтор задачи — ни строки, ни нового числа", (_count("invoice"), len(_waiting("invoice")["s_on"]),
+                      _row("SELECT count(*) FROM push_out WHERE kind='invoice'")), ({"s_on": 1}, 1, (2,)))
+
+            with cdb.connect(immediate=True) as con:
+                for cid in (EV, EV2):
+                    con.execute("UPDATE subscriptions SET valid_until=? WHERE clinic_id=?", (_at(40), cid))
+                p = con.execute("INSERT INTO payments(clinic_id, amount, currency, method, status, reference, months, "
+                                "kind, created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+                                (EV, 1040, "MDL", "transfer", "pending", "DP-EV-COM", 0, "cabinet", cdb.now_iso()))
+                for cid in (EV, EV2):
+                    con.execute("INSERT INTO payment_lines(payment_id, clinic_id, tier, months, amount) "
+                                "VALUES(?,?,?,?,?)", (p.lastrowid, cid, "plus", 1, 520))
+                payments.notify_paid(con, con.execute("SELECT * FROM payments WHERE id=?", (p.lastrowid,)).fetchone(),
+                                     "test")
+            res.check("общая нота — одно «pentru 2 clinici»", [w[:2] for w in _waiting("paid").get("s_on", [])],
+                      [push.text("paid_n", n=2)])
+
+            with cdb.connect(immediate=True) as con:
+                for cid, dev in ((EV, DEV_OLD), (EV2, DEV_NEW)):
+                    fleet.touch(con, cid, {"id": dev, "version": "9.0.0", "channel": "stable", "os": "Windows 11"})
+            jobs.terms_pass(datetime.now(timezone.utc))
+            res.check("новые условия у двух клиник — одно «fiecărei clinici (2)»",
+                      [w[:2] for w in _waiting("terms").get("s_on", [])], [push.text("terms_n", v=terms.CURRENT, n=2)])
+    finally:
+        _rmtree(tmp)
+
+
+# что видно на экране блокировки: даты, числа, имя отправителя SMS, версия условий — и ничего денежного
+_MONEY = re.compile(r"MDL|lei|€|\$|\bsum[aă]\b|\d+[.,]\d{2}\b(?!\.\d{4})", re.I)
+_TIME = re.compile(r"\b\d{1,2}:\d{2}\b")
+
+
+def _calls(fn_names: tuple[str, ...]) -> list[tuple[str, int, list]]:
+    """Вызовы `push.<имя>` во всём app/ кроме push.py: (файл, строка, аргументы)."""
+    out = []
+    for f in sorted((CLOUD / "app").glob("*.py")):
+        if f.name == "push.py":
+            continue
+        for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in fn_names
+                    and isinstance(node.func.value, ast.Name) and node.func.value.id == "push"):
+                out.append((f.name, node.lineno, node.args))
+    return out
+
+
+def suite_texts(res: Result) -> None:
+    """Тексты уведомлений: у каждого случая — форма Declarative Web Push в пределе PAYLOAD_MAX и с переходом в кабинет
+    нашего адреса; без сумм, времени, почты и чего-либо сверх белого списка подстановок; событие app/ пишет только
+    случаем из TEXTS."""
+    sample = {"d": "17.12.2026", "g": "31.12.2026", "v": terms.CURRENT, "n": "3", "u": "500", "b": "612", "s": SENDER}
+    long_name = "Clinica Stomatologică Dentară Zâmbet Centru Botanica Sud Nr. 2"
+    bad = []
+    for case in push.TEXTS:
+        title, body = push.text(case, **{k: sample[k] for k in push.slots(case)})
+        for lead in (False, True):
+            data = push.payload(title, push._lead(long_name, body) if lead else body,
+                                push.navigate("c_x", "plati", lead), "invoice.c_x")
+            note = json.loads(data)
+            n = note.get("notification", {})
+            if (set(note) != {"web_push", "notification"} or note["web_push"] != 8030
+                    or set(n) != {"title", "body", "navigate", "lang", "tag"}
+                    or not n["navigate"].startswith(config.BASE_URL.rstrip("/") + "/cont")
+                    or len(data.encode("utf-8")) > push.PAYLOAD_MAX):
+                bad.append((case, lead, sorted(note), sorted(n)))
+    res.check(f"исходники нашлись: {len(push.TEXTS)} случаев — форма DWP, без mutable и app_badge, ≤ PAYLOAD_MAX",
+              (len(push.TEXTS) >= 29, bad), (True, []))
+    money = [c for c, (t, b) in push.TEXTS.items() if _MONEY.search(t + " " + b) or _TIME.search(t + " " + b)]
+    res.check("в текстах нет сумм, валюты и времени", money, [])
+    slots = sorted({s for c in push.TEXTS for s in push.slots(c)} - set(push.FIELDS))
+    res.check("каждая подстановка текстов — из белого списка FIELDS", slots, [])
+    refused = []
+    for case, values in (("paid", {"d": "520 MDL"}), ("sms_pack", {"u": "100", "b": "Ion Rusu"}),
+                         ("name_ok", {"s": "dir@zambet.md"}), ("access", {"d": "17.12.2026"}),
+                         ("invoice", {}), ("terms", {"v": "03.12.2026 Ion"})):
+        try:
+            push.text(case, **values)
+        except ValueError:
+            refused.append(case)
+    res.check("подстановка не своей формы, лишняя или недостающая — ValueError",
+              refused, ["paid", "sms_pack", "name_ok", "access", "invoice", "terms"])
+    events = _calls(("event",))
+    res.ok("исходники нашлись: события в app/ зовут push.event", len(events) >= 15, repr(len(events)))
+    named = [(f, ln, a[4].value) for f, ln, a in events if len(a) > 4 and isinstance(a[4], ast.Constant)]
+    res.check("…случаем из TEXTS", [x for x in named if x[2] not in push.TEXTS], [])
+    res.check("в app/ никто не зовёт push.queue мимо текстов (только push.event)",
+              [(f, ln) for f, ln, _ in _calls(("queue",))], [])
+    tabs = [(f, ln, a[5].value) for f, ln, a in events if len(a) > 5 and isinstance(a[5], ast.Constant)]
+    res.check("вкладки событий — из push.TABS", [x for x in tabs if x[2] not in push.TABS], [])
+
+
+def suite_orphans(res: Result) -> None:
+    """Удаление клиники навсегда (archive.delete): подписки телефонов записей, у которых клиник не осталось, стёрты
+    в той же транзакции — не следующим проходом; запись с другой клиникой свои подписки сохраняет; отметка
+    «уведомили о версии условий» уходит вместе с клиникой."""
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="dp_push_del_"))
+    try:
+        with _wire(), _base(tmp / "cloud.db"):
+            _ev_fixture()
+            with cdb.connect(immediate=True) as con:
+                con.execute("INSERT INTO account_clinics(account_id, clinic_id, added_at) VALUES('a_on', ?, ?)",
+                            (EV2, cdb.now_iso()))
+                con.execute("INSERT INTO reminders(subscription_id, kind, period, sent_at) VALUES(?,?,?,?)",
+                            (push.MARK + EV, "terms", terms.CURRENT, cdb.now_iso()))
+                con.execute("UPDATE clinics SET archived_at=? WHERE id=?", (cdb.now_iso(), EV))
+                clinic = con.execute("SELECT * FROM clinics WHERE id=?", (EV,)).fetchone()
+                code = archive.delete(con, clinic, "test", archive.CONFIRM_WORD, "test")
+                inside = (con.execute("SELECT count(*) FROM push_subs WHERE id='s_off'").fetchone()[0],
+                          con.execute("SELECT count(*) FROM push_subs WHERE id='s_on'").fetchone()[0])
+            res.check("исходники нашлись: клиника удалена", (code, _row("SELECT count(*) FROM clinics WHERE id=?", EV)),
+                      (archive.DELETED, (0,)))
+            res.check("⛔ в транзакции удаления: подписки записи без клиник стёрты, записи с другой клиникой — целы",
+                      inside, (0, 1))
+            res.check("отметка уведомления о версии условий ушла с клиникой",
+                      _row("SELECT count(*) FROM reminders WHERE subscription_id=?", push.MARK + EV), (0,))
+    finally:
+        _rmtree(tmp)
+
+
+def _revoke_msg(r) -> str:
+    return dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(r.location).query)).get("msg", "")
+
+
+def suite_admin_events(res: Result) -> None:
+    """13 — отзыв и возврат лицензии из админки: уведомление только галочкой формы (у обеих по умолчанию снята).
+    Карточка «Cine are acces la cont»: чья почта входит, как и с какого дня; у входа кнопкой программы её нет."""
+    with Server(env=ENV) as s:
+        pc = _enter(s, DIRECTOR)
+        cid = _register(s, pc)
+        other = _enter(s, OTHER_MAIL)
+        _sql(s, "INSERT INTO account_clinics(account_id, clinic_id, added_at) VALUES(?,?,?)",
+             _aid(s, OTHER_MAIL), cid, "2026-11-12T08:00:00Z")
+        now = cdb.now_iso()
+        _sql(s, "INSERT INTO push_subs(id, account_id, endpoint, p256dh, auth, events, created_at, seen_at) "
+                "VALUES(?,?,?,?,?,?,?,?)", "s_dir", _aid(s, DIRECTOR), "https://fcm.googleapis.com/fcm/send/dir",
+             "p", "a", push.DEFAULT, now, now)
+        res.check("исходники нашлись: у клиники выдан файл, у директора подписка",
+                  (_sql(s, "SELECT count(*) FROM issues WHERE clinic_id=?", cid)[0][0] > 0,
+                   _sql(s, "SELECT count(*) FROM push_subs")[0][0]), (True, 1))
+
+        def waiting() -> list:
+            return [json.loads(r[0])["notification"]["title"]
+                    for r in _sql(s, "SELECT payload FROM push_out WHERE kind='revoke' ORDER BY id")]
+
+        admin = Client(s.url).login()
+        form = admin.get(f"/admin/clinics/{cid}").body
+        res.ok("форма отзыва: галочка письма и уведомления, по умолчанию снята",
+               re.search(r"<input type='checkbox' name='send' value='1'> написать клинике письмо на [^<]*"
+                         r"и уведомление на её телефоны</label>", form) is not None, form[form.find("/revoke"):][:900])
+        reason = {"reason": "IDNO fals", "confirm": "ОТОЗВАТЬ"}
+        res.check("отзыв без галочки — без уведомления",
+                  (_revoke_msg(admin.post(f"/admin/clinics/{cid}/revoke", **reason)), waiting()), ("revoked", []))
+        page = admin.get(f"/admin/clinics/{cid}").body
+        back = page[page.find(f"/admin/clinics/{cid}/restore"):][:1200]
+        res.ok("форма «Вернуть»: своя галочка уведомления, по умолчанию снята",
+               "<input type='checkbox' name='send' value='1'> уведомление на телефоны клиники" in back
+               and "checked" not in back, back)
+        res.check("возврат без галочки — без уведомления",
+                  (_revoke_msg(admin.post(f"/admin/clinics/{cid}/restore", reason="x")), waiting()), ("restored", []))
+        _sql(s, "UPDATE push_out SET sent_at=? WHERE kind<>'revoke'", now)
+        res.check("отзыв с галочкой — письмо и уведомление «retrasă»",
+                  (_revoke_msg(admin.post(f"/admin/clinics/{cid}/revoke", send="1", **reason)), waiting()),
+                  ("revoked_mailed", [push.TEXTS["revoked"][0]]))
+        res.check("возврат с галочкой — уведомление «restabilită»",
+                  (_revoke_msg(admin.post(f"/admin/clinics/{cid}/restore", reason="x", send="1")), waiting()),
+                  ("restored", [push.TEXTS["revoked"][0], push.TEXTS["restored"][0]]))
+
+        pane = re.search(r"data-pane='licenta'>(.*?)</section>", pc.get("/cont").body, re.S)
+        lic = pane.group(1) if pane else ""
+        card = lic[lic.find("Cine are acces la cont"):] if "Cine are acces la cont" in lic else ""
+        since = _sql(s, "SELECT added_at FROM account_clinics WHERE account_id=?", _aid(s, DIRECTOR))[0][0]
+        rows = re.findall(r"<div class='nm'>([^<]+)</div><div class='when'>([^<]+)</div>", card)
+        res.check("карточка во вкладке «Licență și program»: почты, как входят и с какого дня — старший вход первым",
+                  rows, [(OTHER_MAIL, "cod pe e-mail · din 12.11.2026"),
+                         ("director@zambet.md", f"cod pe e-mail · din {push.day(since)}")])
+        res.ok("карточка: убрать кого-то — «scrieți-ne»", "Pentru a scoate pe cineva din cont, scrieți-ne." in card,
+               card[:600])
+        res.ok("второй вход видит ту же карточку", "Cine are acces la cont" in other.get(f"/cont?c={cid}").body)
+        prog = Client(s.url)
+        _r, url = _link(prog, _token_of(s, cid))
+        _open(prog, url)
+        page = prog.get("/cont")
+        res.ok("вход кнопкой программы: кабинет открыт, карточки нет",
+               page.status == 200 and "data-pane='licenta'" in page.body and "Cine are acces la cont" not in page.body,
+               f"{page.status} {page.body[:200]}")
+
+
+def _rmtree(path: pathlib.Path) -> None:
+    for _ in range(10):
+        try:
+            shutil.rmtree(path)
+            return
+        except OSError:
+            time.sleep(0.3)
 
 
 # Скрипт карточки «Notificări» (views._PUSH_JS) исполняется в node: подставные document, navigator, Notification,

@@ -30,7 +30,7 @@ import re
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
-from . import db, download, license
+from . import db, download, license, push
 
 DEVICE_RE = re.compile(r"^d_[0-9a-f]{12}$")
 AGENT_RE = re.compile(r"^DentPilot/(\d+\.\d+\.\d+)")
@@ -65,6 +65,9 @@ def touch(con: sqlite3.Connection, clinic_id: str, info: dict | None, seq: int |
         old = con.execute("SELECT name FROM clinics WHERE id=?", (was["clinic_id"],)).fetchone()
         db.audit(con, "program", "device_moved", clinic_id,
                  f"{info['id']} — был у {old['name'] if old else was['clinic_id']} ({was['clinic_id']})")
+    if was is None or was["clinic_id"] != clinic_id:
+        # и переезд — «новый компьютер» для клиники, к которой он пришёл; прежнюю клинику текст не называет
+        push.event(con, clinic_id, "device", f"{info['id']}:{clinic_id}", "device", "licenta")
     con.execute("""INSERT INTO devices(id, clinic_id, version, channel, os, first_seen_at, last_seen_at, last_seq)
                    VALUES(?,?,?,?,?,?,?,?)
                    ON CONFLICT(id) DO UPDATE SET clinic_id=excluded.clinic_id, version=excluded.version,

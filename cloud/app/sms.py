@@ -38,7 +38,7 @@ import re
 import sqlite3
 from datetime import date, datetime, time, timedelta, timezone
 
-from . import cabinet, config, db, license, mail, offerstop, revoke, sms_rule, smsmd, tiers
+from . import cabinet, config, db, license, mail, offerstop, push, revoke, sms_rule, smsmd, tiers
 
 log = logging.getLogger("cloud.sms")
 UTC = timezone.utc
@@ -808,6 +808,19 @@ def name_letter(con: sqlite3.Connection, clinic_id: str, event: str, who: str) -
                        f"письмо об имени SMS клинике {c['id']}")
 
 
+def name_push(con: sqlite3.Connection, clinic_id: str, event: str) -> int:
+    """Уведомление об исходе заявки на имя — в транзакции исхода, по строке счёта после записи. Одобренное имя
+    без года (и без годового Premium) ещё не работает — так и сказано."""
+    acc = account(con, clinic_id)
+    if acc is None or not acc["sender"]:
+        return 0
+    key = f"{clinic_id}:{acc['sender']}:{event}"
+    if event == "rejected":
+        return push.event(con, clinic_id, "sms_name", key, "name_no", "sms", s=acc["sender"])
+    case = "name_ok" if year_of(con, clinic_id) in (Y_ON, Y_FREE) else "name_ok_unpaid"
+    return push.event(con, clinic_id, "sms_name", key, case, "sms", s=acc["sender"])
+
+
 def sender_step(con: sqlite3.Connection, clinic_id: str, step: str, who: str, note: str = "", box=None) -> str:
     """Шаги Олега: paper («Заявление получено»), submitted («Подано в sms.md» —
     только с отметкой о заявлении), rejected («Отказ» с причиной). '' или код отказа. `box` —
@@ -840,6 +853,7 @@ def sender_step(con: sqlite3.Connection, clinic_id: str, step: str, who: str, no
         con.execute("UPDATE sms_accounts SET sender_state=?, sender_note=?, sender_live=?, updated_at=? "
                     "WHERE clinic_id=?", (S_REJECTED, note, live, now, clinic_id))
         db.audit(con, who, "sms_sender", clinic_id, f"«{acc['sender']}» — отказ: {note}")
+        name_push(con, clinic_id, "rejected")
         letter = name_letter(con, clinic_id, "rejected", who) if box is not None else None
         if letter is not None:
             box.add([(False, letter)])
@@ -875,6 +889,7 @@ def sync_aliases(who: str = "daily", send=None) -> dict:
                 db.audit(con, who, "sms_sender", acc["clinic_id"],
                          f"«{acc['sender']}» одобрено (sms.md)" + (f", имя оплачено до {until[:10]}" if until else ""))
                 letters.append(name_letter(con, acc["clinic_id"], "approved", who))
+                name_push(con, acc["clinic_id"], "approved")
                 out["active"] += 1
             elif acc["sender_state"] in (S_SUBMITTED, S_ACTIVE) and st in smsmd.ALIAS_DEAD:
                 live = "" if acc["sender_live"] == acc["sender"] else acc["sender_live"]
@@ -882,6 +897,7 @@ def sync_aliases(who: str = "daily", send=None) -> dict:
                             "WHERE clinic_id=?", (S_REJECTED, ALIAS_DEAD_RO.format(st=st), live, now, acc["clinic_id"]))
                 db.audit(con, who, "sms_sender", acc["clinic_id"], f"«{acc['sender']}» — sms.md: статус {st}")
                 letters.append(name_letter(con, acc["clinic_id"], "rejected", who))
+                name_push(con, acc["clinic_id"], "rejected")
                 out["rejected"] += 1
             if acc["sender_live"] and acc["sender_live"] != acc["sender"] and names.get(acc["sender_live"]) in smsmd.ALIAS_DEAD:
                 # прежнее имя заблокировано, пока новое ещё ждёт: молчать, а не слать от мёртвого
@@ -926,11 +942,13 @@ def year_letters(now: datetime | None = None, send=None, who: str = "daily") -> 
         kind = f"free_{kind}" if gift else kind
         period = until.strftime(db.TS)
         mark = (r["id"], f"sms_name_{kind}", period)
-        with db.connect() as con:
+        with db.connect(immediate=True) as con:
             if con.execute("SELECT 1 FROM reminders WHERE subscription_id=? AND kind=? AND period=?", mark).fetchone():
                 continue
             if blocked(con, r["id"], account(con, r["id"]), now) in CLOSED:
                 continue
+            values = {"s": r["sender"], "d": until.strftime("%d.%m.%Y")} if kind.endswith("soon") else {"s": r["sender"]}
+            push.event(con, r["id"], "sms_year", f"{r['id']}:{kind}:{period}", f"year_{kind}", "sms", **values)
         subject, body = mail.sms_name_year_letter(kind, r["name"], r["sender"], period)
         letter = mail.Letter(r["email"], subject, body, r["id"], who, f"год имени SMS «{r['sender']}»: {kind},",
                              f"письмо о годе имени SMS клинике {r['id']}", remind=mark)
@@ -1073,7 +1091,7 @@ def low_letters(send=None, who: str = "daily") -> list[str]:
     for r in rows:
         if r["pack"] is None or r["bal"] > config.SMS_LOW or not r["email"]:
             continue
-        with db.connect() as con:
+        with db.connect(immediate=True) as con:
             # модуль погашен вариантом Basic — «пополните» не к месту: остаток ждёт возврата на Plus
             sub = con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (r["id"],)).fetchone()
             if not tiers.module_on(sub, now):
@@ -1081,6 +1099,8 @@ def low_letters(send=None, who: str = "daily") -> list[str]:
             if con.execute("SELECT 1 FROM reminders WHERE subscription_id=? AND kind='sms_low' AND period=?",
                            (r["id"], str(r["pack"]))).fetchone():
                 continue
+            # тем же «раз за пакет», что письмо: повтор письма назавтра уведомления не повторит
+            push.event(con, r["id"], "sms_low", str(r["pack"]), "sms_low", "sms", n=min(max(0, r["bal"]), 999999))
         # письмо — вне транзакции (06.11); отметка и строка журнала — после удачной отправки
         subject, body = mail.sms_low_letter(r["name"], max(0, r["bal"]))
         letter = mail.Letter(r["email"], subject, body, r["id"], who, f"остаток SMS {r['bal']}",

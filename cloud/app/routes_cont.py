@@ -146,6 +146,7 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
         modele_sms = modele.sms_on(sa)
         # вкладка «Telefon»: у сессии кнопки программы её нет (contlink.DENY)
         phone = None
+        access = [] if scoped else account.access_of(con, cl["id"])
         if not scoped:
             ps = push.own(con, acc["sid"])
             # группа SMS в галочках — если пакет предложен хоть одной клинике записи: галочки одни на все её клиники
@@ -160,7 +161,7 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
                                         smsinfo=smsinfo, smsshop=smsshop, cab=cab, group=group, scoped=scoped,
                                         branch=branch,
                                         docs=contracts.statuses(), docs_mine=docs_mine, docs_fragment=docs_fragment,
-                                        tab=tab, modele_sms=modele_sms, phone=phone))
+                                        tab=tab, modele_sms=modele_sms, phone=phone, access=access))
     if ttl:
         _set_login(resp, acc["id"], acc["sid"], ttl)
     return resp

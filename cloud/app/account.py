@@ -59,7 +59,7 @@ import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from . import auth, cabinet, config, db, jobs, license, payments, tiers, trial
+from . import auth, cabinet, config, db, jobs, license, payments, push, tiers, trial
 from . import emailconf  # подтверждение ящика входом (27.10)
 
 log = logging.getLogger("cloud.account")
@@ -236,9 +236,11 @@ def login_email(con: sqlite3.Connection, email: str, ip: str) -> sqlite3.Row:
 
 
 def link(con: sqlite3.Connection, acc: sqlite3.Row, clinic_id: str, how: str) -> None:
-    """Вход учётной записи в клинику; она же становится открытой (accounts.clinic_id)."""
-    con.execute("INSERT OR IGNORE INTO account_clinics(account_id, clinic_id, added_at, how) VALUES(?,?,?,?)",
-                (acc["id"], clinic_id, db.now_iso(), how[:200]))
+    """Вход учётной записи в клинику; она же становится открытой (accounts.clinic_id). Новый вход — уведомление
+    тем, у кого вход в клинику уже был; самой записи — нет (она и есть новость)."""
+    if con.execute("INSERT OR IGNORE INTO account_clinics(account_id, clinic_id, added_at, how) VALUES(?,?,?,?)",
+                   (acc["id"], clinic_id, db.now_iso(), how[:200])).rowcount:
+        push.event(con, clinic_id, "access", f"{acc['id']}:{clinic_id}", "access", "licenta", skip=acc["id"])
     con.execute("UPDATE accounts SET clinic_id=? WHERE id=?", (clinic_id, acc["id"]))
     db.audit(con, acc["email"], "account_link", clinic_id, how)
 
@@ -269,6 +271,14 @@ def detach(con: sqlite3.Connection, acc: sqlite3.Row, who: str) -> None:
 
 def of_clinic(con: sqlite3.Connection, clinic_id: str) -> list:
     return cabinet.accounts_of(con, clinic_id)
+
+
+def access_of(con: sqlite3.Connection, clinic_id: str) -> list:
+    """Кто входит в кабинет клиники — для карточки «Cine are acces la cont»: почта, способ входа и с какого дня
+    у записи вход в эту клинику, по этому дню."""
+    return con.execute("SELECT a.email, a.provider, x.added_at AS since FROM account_clinics x "
+                       "JOIN accounts a ON a.id = x.account_id WHERE x.clinic_id=? AND a.provider<>? "
+                       "ORDER BY x.added_at, a.email", (clinic_id, PROGRAM)).fetchall()
 
 
 def clinics(con: sqlite3.Connection, acc: sqlite3.Row) -> list:

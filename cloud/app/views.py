@@ -1681,7 +1681,7 @@ def _revoke_form(c) -> str:
             f"<label>Впишите <b>ОТОЗВАТЬ</b>, чтобы подтвердить</label>"
             f"<input name='confirm' autocomplete='off' required placeholder='ОТОЗВАТЬ'>"
             f"<label class='chk'><input type='checkbox' name='send' value='1'> написать клинике письмо на "
-            f"{esc(c['email'] or '— e-mail не указан')}</label>"
+            f"{esc(c['email'] or '— e-mail не указан')} и уведомление на её телефоны</label>"
             f"<p style='margin:12px 0 0'><button class='bad'>Отозвать лицензию</button></p></form>")
     return _drop("Отозвать лицензию", form)
 
@@ -1705,6 +1705,8 @@ def _revoked_card(c, issues: list) -> str:
     form = (f"<form method='post' action='/admin/clinics/{cid}/restore'>"
             f"<p class='muted' style='margin:0 0 8px'>Выдаст {back}. Письма клинике нет.</p>"
             f"<label>Почему возвращаем</label><input name='reason' maxlength='300'>"
+            f"<label class='chk'><input type='checkbox' name='send' value='1'> уведомление на телефоны клиники "
+            f"«Licența a fost restabilită»</label>"
             f"<p style='margin:12px 0 0'><button class='primary'>Вернуть лицензию</button></p></form>")
     when = esc(rv[:16].replace("T", " ")) + " UTC · " + esc(c["revoked_by"] or "—")
     return (f"<div class='card revoked'>{_chead('key', 'Лицензия отозвана', when)}"
@@ -3434,6 +3436,7 @@ html.on-telefon .pwa-strip,html.pwa-strip-off .pwa-strip{display:none!important}
 button.danger{background:#B91C1C!important;border-color:#B91C1C!important;color:#fff!important}
 @media (min-width:721px){.pwa-dlg{align-items:center}}
 @media (max-width:720px){.pwa-inst .qrrow{grid-template-columns:1fr}.phones li{grid-template-columns:34px minmax(0,1fr)}.phones li form{grid-column:2;justify-self:start}}
+.phones.access li{grid-template-columns:34px minmax(0,1fr)}.phones.access .nm{overflow-wrap:anywhere}
 html.pwa-app .top{padding-top:env(safe-area-inset-top)}
 .pu{display:none}
 html:not(.js-pwa) .pu-pc,html.push-pc .pu-pc,html.push-tab .pu-tab,html.push-iostab .pu-iostab,html.push-old .pu-old,
@@ -3493,6 +3496,11 @@ PWA_T = {
     "notif_each": "Notificările le alege fiecare persoană pe telefonul ei: cine are acces la contul clinicii își "
                   "pornește singur notificările.",
     "notif_na": "Notificările nu sunt disponibile deocamdată.",
+    "access_title": "Cine are acces la cont",
+    "access_sub": "adresele de e-mail care pot intra în contul clinicii",
+    "access_row": "{} · din {}",
+    "access_how": {"google": "Google", "email": "cod pe e-mail"},
+    "access_foot": "Pentru a scoate pe cineva din cont, scrieți-ne.",
     "notif_pc": "Notificările vin pe telefon: puneți DentPilot pe telefon (codul de mai sus) și porniți-le acolo.",
     "notif_tab": "Notificările vin din aplicația de pe ecranul telefonului. Puneți întâi DentPilot pe ecran (mai sus) "
                  "și deschideți-l de acolo.",
@@ -3580,6 +3588,16 @@ def _pwa_phones(phones: list, q: str = "") -> str:
     body = f"<ul class='phones'>{rows}</ul>" if rows else f"<p class='muted' style='margin:0'>{PWA_T['phones_empty']}</p>"
     return (f"<div class='card'>{_chead('phone', PWA_T['phones_title'], PWA_T['phones_sub'])}{body}"
             f"<p class='note'>{PWA_T['phones_foot']}</p></div>")
+
+
+def _cont_access(rows: list) -> str:
+    """«Cine are acces la cont»: чья почта входит в кабинет клиники, как и с какого дня — по ней директор узнаёт, о ком
+    уведомление «Acces nou la cont». Убрать вход — только через нас («scrieți-ne»), как и раньше."""
+    items = "".join(f"<li><span class='pico'>{_ic('user', 18)}</span><div><div class='nm'>{esc(r['email'])}</div>"
+                    f"<div class='when'>{PWA_T['access_row'].format(esc(PWA_T['access_how'].get(r['provider'], r['provider'])), _ro(r['since']))}"
+                    f"</div></div></li>" for r in rows)
+    return (f"<div class='card' data-k='acces'>{_chead('key', PWA_T['access_title'], PWA_T['access_sub'])}"
+            f"<ul class='phones access'>{items}</ul><p class='note'>{PWA_T['access_foot']}</p></div>")
 
 
 def _pwa_notif(p: dict, q: str) -> str:
@@ -3675,7 +3693,7 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
               smsinfo: dict | None = None, cab: list = (), group=None, scoped: bool = False,
               branch: bool = False, docs: list = (), docs_mine: list = (), docs_fragment: str = "",
               tab: str = "", modele_sms: bool = False, smsshop: dict | None = None,
-              phone: dict | None = None) -> str:
+              phone: dict | None = None, access: list = ()) -> str:
     """Дашборд клиники в кабинете — по вкладкам (29.10): Licență și program · Abonament și plăți · Clinica
     · SMS (когда пакет предложен) · Documente; `smsshop` — остаток и пакеты SMS этой клиники (05.11,
     `_cont_sms_shop`), `smsinfo` — имя отправителя кабинета (у филиала из кнопки программы его нет,
@@ -3686,7 +3704,8 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
     одной — список «Clinicile mele» сверху, формы несут клинику (?c=), код компьютера на
     панели программы; одна — как прежде, плюс строка «Adaugă clinică». `group` — открытая
     общая нота, где эта клиника. `phone` — вкладка «Telefon» (pwa.py): открыт ли кабинет в окне приложения и
-    телефоны клиники; None — вкладки нет (сессия кнопки программы)."""
+    телефоны клиники; None — вкладки нет (сессия кнопки программы). `access` — входы в кабинет клиники
+    (`account.access_of`): карточка «Cine are acces la cont»; сессии кнопки программы маршрут их не читает."""
     now = datetime.now(timezone.utc)
     st = license.state(_ts(sub["valid_until"]) if sub else None, sub["grace_days"] if sub else 0, now)
     site = config.SITE_URL.rstrip("/")
@@ -3792,7 +3811,8 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
     sms_due = [p for p in payments if p["status"] == "pending" and p["clinic_id"] == c["id"]
                and (p["kind"] or "license") == "sms"]
     shop_card = _cont_sms_shop(c, smsshop, sms_due, q, maib.enabled()) if smsshop is not None else ""
-    panes = {"licenta": hero + f"<div class='grid2'>{devs}{acct}</div>", "plati": pays,
+    access_card = _cont_access(list(access)) if access else ""
+    panes = {"licenta": hero + f"<div class='grid2'>{devs}{acct}</div>" + access_card, "plati": pays,
              "clinica": data + (_clinics_card(cab, c["id"], now) if multi else "") + branches,
              "sms": shop_card + sms_card,
              "documente": _cont_docs_body(c, list(docs), docs_mine, docs_fragment, q, modele_sms),

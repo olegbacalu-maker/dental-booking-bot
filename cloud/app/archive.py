@@ -20,7 +20,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime, timezone
 
-from . import db, license, revoke
+from . import db, license, push, revoke
 
 CONFIRM_WORD = "УДАЛИТЬ"
 REASON_MAX = 300
@@ -119,9 +119,12 @@ def delete(con: sqlite3.Connection, clinic: sqlite3.Row, reason: str, word: str,
         db.audit(con, who, "delete_refused", cid, "; ".join(f"{label}: {n}" for label, n in stop))
         return BLOCKED
     live = live_until(con, clinic)
-    con.execute("DELETE FROM reminders WHERE subscription_id=?", (cid,))
+    con.execute("DELETE FROM reminders WHERE subscription_id IN (?, ?)", (cid, push.MARK + cid))
     for table in CLEARED:
         con.execute(f"DELETE FROM {table} WHERE clinic_id=?", (cid,))
+    # подписки телефонов записей, у которых клиник не осталось, — в этой же транзакции: политика § 5
+    # обещает стирание при отвязке, а не следующим проходом очереди
+    push.orphans(con)
     # открытая клиника учётной записи — другая её клиника, если есть, иначе никакой (вход начнётся с регистрации)
     con.execute("UPDATE accounts SET clinic_id=(SELECT ac.clinic_id FROM account_clinics ac "
                 "WHERE ac.account_id=accounts.id ORDER BY ac.added_at LIMIT 1) WHERE clinic_id=?", (cid,))

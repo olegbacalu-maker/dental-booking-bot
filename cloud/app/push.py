@@ -424,6 +424,106 @@ def navigate(clinic_id: str, tab: str, many: bool) -> str:
     return f"{config.BASE_URL.rstrip('/')}/cont" + (f"?c={clinic_id}" if many else "") + f"#{tab}"
 
 
+# ---------- тексты событий ----------
+
+# Текст виден на заблокированном экране: только событие, дата, число, имя отправителя SMS и версия
+# условий — ни пациентов, ни сумм, ни номера ноты, ни e-mail. Подстановка — только из этого списка,
+# и значение обязано иметь свою форму: сумма или имя человека туда не пройдут.
+_DATE = re.compile(r"\d{2}\.\d{2}\.\d{4}")
+_NUMBER = re.compile(r"\d{1,6}")
+_SENDER = re.compile(r"[A-Za-z0-9 .\-]{1,11}")
+FIELDS = {"d": _DATE, "g": _DATE, "v": _DATE, "n": _NUMBER, "u": _NUMBER, "b": _NUMBER, "s": _SENDER}
+TEXTS = {
+    "invoice": ("Nota de plată pentru abonament", "Abonamentul expiră la {d}. Nota de plată este în cont și pe e-mail."),
+    "invoice_n": ("Nota de plată pentru abonament", "{n} clinici au nota de plată în cont și pe e-mail."),
+    "expiring": ("Abonamentul expiră în 3 zile", "Expiră la {d}. Apoi programul funcționează complet până la {g}."),
+    "expiring_trial": ("Perioada de probă: încă 3 zile", "Expiră la {d}. Abonamentul îl alegeți în cont."),
+    "expiring_nograce": ("Abonamentul expiră în 3 zile", "Expiră la {d}, apoi programul trece în regim de citire."),
+    "expired": ("Abonamentul a expirat",
+                "Programul funcționează complet până la {g}, apoi trece în regim de citire."),
+    "expired_trial": ("Perioada de probă a expirat",
+                      "Programul funcționează complet până la {g}, apoi trece în regim de citire."),
+    "last_warning": ("De mâine: regim de citire",
+                     "Mâine, {g}, programul trece în regim de citire: fără programări noi până la plată."),
+    "readonly": ("Programul: regim de citire",
+                 "Din {g} programul este în regim de citire. După plată revine singur la lucru complet."),
+    "paid": ("Plata a fost confirmată", "Abonamentul este valabil până la {d}. Programul preia singur noul termen."),
+    "paid_n": ("Plata a fost confirmată", "Nota comună: termenul a fost prelungit pentru {n} clinici."),
+    "name_paid": ("Plata a fost confirmată", "Anul numelui «{s}» este plătit, până la {d}."),
+    "name_paid_wait": ("Plata a fost confirmată", "Anul numelui «{s}» este plătit; începe când operatorii aprobă numele."),
+    "sms_pack": ("Pachetul de SMS a fost activat", "{u} SMS au intrat în contul clinicii. Sold: {b} SMS."),
+    "sms_low": ("Au rămas {n} SMS",
+                "Când soldul ajunge la zero, memento-urile SMS nu mai pleacă. Pachet nou — în fila „SMS”."),
+    "name_ok": ("Numele de expeditor aprobat", "De acum SMS-urile clinicii pleacă de la «{s}»."),
+    "name_ok_unpaid": ("Numele de expeditor aprobat",
+                       "Anul numelui «{s}» nu este plătit: SMS-urile pleacă încă de la «DentPilot»."),
+    "name_no": ("Numele de expeditor respins",
+                "Cererea pentru «{s}» a fost respinsă. Motivul și alt nume — în fila „SMS”."),
+    "year_soon": ("Anul numelui se încheie",
+                  "Anul plătit pentru «{s}» se încheie la {d}. Apoi SMS-urile pleacă de la «DentPilot»."),
+    "year_over": ("Anul numelui s-a încheiat",
+                  "SMS-urile clinicii pleacă acum de la «DentPilot». Numele «{s}» rămâne aprobat."),
+    "year_free_soon": ("Numele inclus în Premium",
+                       "«{s}» este inclus până la {d}. Plătiți din nou Premium pe un an și rămâne inclus."),
+    "year_free_over": ("Numele nu mai este inclus",
+                       "Premium pe un an s-a încheiat: SMS-urile pleacă de la «DentPilot». «{s}» rămâne aprobat."),
+    "device": ("Calculator nou cu DentPilot",
+               "Un calculator nou folosește licența clinicii. Dacă nu este al clinicii, scrieți-ne."),
+    "access": ("Acces nou la contul clinicii",
+               "O adresă de e-mail nouă are acces la contul clinicii. Dacă nu știți a cui, scrieți-ne."),
+    "terms": ("Termenii s-au actualizat", "Versiunea din {v}. Acceptați-o în programul DentPilot, în bannerul de sus."),
+    "terms_n": ("Termenii s-au actualizat", "Versiunea din {v}: acceptați-o în programul fiecărei clinici ({n})."),
+    "revoked": ("Licența a fost retrasă",
+                "La următoarea verificare programul trece în regim de citire. SMS-urile nu se mai trimit."),
+    "restored": ("Licența a fost restabilită", "La următoarea verificare programul revine la lucru complet."),
+    "restored_late": ("Licența a fost restabilită",
+                      "Termenul licenței a trecut: programul rămâne în regim de citire până la plată."),
+}
+_SLOT = re.compile(r"\{(\w*)\}")
+
+
+def slots(case: str) -> set[str]:
+    """Подстановки заголовка и текста случая."""
+    title, body = TEXTS[case]
+    return set(_SLOT.findall(title + body))
+
+
+def text(case: str, **values) -> tuple[str, str]:
+    """(заголовок, текст) случая. Подстановка не из FIELDS, лишняя, недостающая или не своей формы —
+    ValueError: на экран блокировки не попадёт то, чего там быть не должно (`event` тогда уведомления не ставит)."""
+    title, body = TEXTS[case]
+    if set(values) != slots(case):
+        raise ValueError(f"{case}: подстановки {sorted(values)}, нужно {sorted(slots(case))}")
+    out = {k: str(v) for k, v in values.items()}
+    for k, v in out.items():
+        if k not in FIELDS or not FIELDS[k].fullmatch(v):
+            raise ValueError(f"{case}: {k}={v!r} не своей формы")
+    return title.format(**out), body.format(**out)
+
+
+def day(value) -> str:
+    """Дата текста — dd.mm.yyyy из даты, datetime или строки базы."""
+    if isinstance(value, str):
+        value = db.parse_ts(value)
+    return value.strftime("%d.%m.%Y")
+
+
+@dataclasses.dataclass(frozen=True)
+class Many:
+    """Одно событие у нескольких клиник записи за один проход (нота, новые условия, общая нота) — одно
+    уведомление с числом клиник `n`. Склеиваются неотправленные строки того же вида у той же подписки,
+    моложе MERGE_WINDOW, чей ключ начинается с `prefix` (пусто — любой ключ вида)."""
+    case: str
+    values: tuple[tuple[str, str], ...] = ()
+    prefix: str = ""
+
+
+MERGE_WINDOW = 3600             # один проход задачи или одна транзакция оплаты
+# отметки уведомлений, которым мало UNIQUE очереди (она живёт KEEP_DAYS): reminders с этим началом
+# subscription_id и id клиники — мимо списка писем клиники в админке
+MARK = "push:"
+
+
 # ---------- очередь ----------
 
 # Отметка «запрос что-то поставил в очередь» — на запрос, не на модуль: при двух запросах разом
@@ -445,9 +545,11 @@ def _marked() -> None:
 
 
 def queue(con: sqlite3.Connection, clinic_id: str, kind: str, key: str, title: str, body: str, tab: str,
-          skip: str = "") -> int:
+          skip: str = "", many: Many | None = None) -> int:
     """Событие клиники → строка очереди на каждую подписку записей с входом в клинику и с галочкой
-    события (в транзакции события) → сколько добавлено. `skip` — запись, которая сама вызвала событие."""
+    события (в транзакции события) → сколько добавлено. `skip` — запись, которая сама вызвала событие.
+    `many` — то же событие другой клиники записи уже ждёт отправки: строка этой клиники ложится
+    отправленной (ключ запомнен), а ждущая становится одним уведомлением с числом клиник."""
     choice = EVENTS.get(kind)
     if choice is None or tab not in TABS:
         raise ValueError(f"событие {kind!r} или вкладка {tab!r} неизвестны")
@@ -460,17 +562,58 @@ def queue(con: sqlite3.Connection, clinic_id: str, kind: str, key: str, title: s
                        "WHERE x.clinic_id=? AND instr(s.events, ?) > 0",
                        (clinic_id, f" {choice} ")).fetchall()
     added = 0
+    now = db.now_iso()
     for r in rows:
         if skip and r["account_id"] == skip:
             continue
-        many = r["n"] > 1
-        data = payload(title, _lead(clinic["name"], body) if many else body,
-                       navigate(clinic_id, tab, many), f"{choice}.{clinic_id}")
-        added += con.execute("INSERT OR IGNORE INTO push_out(sub_id, clinic_id, kind, key, payload, created_at) "
-                             "VALUES(?,?,?,?,?,?)", (r["id"], clinic_id, kind, key, data, db.now_iso())).rowcount
+        multi = r["n"] > 1
+        data = payload(title, _lead(clinic["name"], body) if multi else body,
+                       navigate(clinic_id, tab, multi), f"{choice}.{clinic_id}")
+        head = _head(con, r["id"], kind, clinic_id, many) if many is not None and multi else None
+        if head is None:
+            added += con.execute("INSERT OR IGNORE INTO push_out(sub_id, clinic_id, kind, key, payload, created_at) "
+                                 "VALUES(?,?,?,?,?,?)", (r["id"], clinic_id, kind, key, data, now)).rowcount
+            continue
+        mark = f"merged {head}"
+        if not con.execute("INSERT OR IGNORE INTO push_out(sub_id, clinic_id, kind, key, payload, created_at, "
+                           "sent_at, result) VALUES(?,?,?,?,?,?,?,?)",
+                           (r["id"], clinic_id, kind, key, data, now, now, mark)).rowcount:
+            continue
+        n = 1 + con.execute("SELECT count(*) FROM push_out WHERE sub_id=? AND result=?", (r["id"], mark)).fetchone()[0]
+        t, b = text(many.case, n=n, **dict(many.values))
+        con.execute("UPDATE push_out SET payload=? WHERE id=?", (payload(t, b, navigate("", tab, False), choice), head))
+        added += 1
     if added:
         _marked()
     return added
+
+
+def _head(con: sqlite3.Connection, sub_id: str, kind: str, clinic_id: str, many: Many) -> int | None:
+    """Ждущая отправки строка того же события другой клиники у этой подписки — к ней склеивается новая."""
+    edge = (datetime.now(timezone.utc) - timedelta(seconds=MERGE_WINDOW)).strftime(db.TS)
+    row = con.execute("SELECT id FROM push_out WHERE sub_id=? AND kind=? AND clinic_id<>? AND sent_at IS NULL "
+                      "AND claimed_at IS NULL AND tries=0 AND created_at > ? AND substr(key, 1, ?) = ? "
+                      "ORDER BY id LIMIT 1", (sub_id, kind, clinic_id, edge, len(many.prefix), many.prefix)).fetchone()
+    return row["id"] if row is not None else None
+
+
+def event(con: sqlite3.Connection, clinic_id: str, kind: str, key: str, case: str, tab: str, skip: str = "",
+          many: Many | None = None, **values) -> int:
+    """`queue` с текстом случая из TEXTS — так событие не пишет слов мимо белого списка подстановок. Значение
+    не своей формы — уведомления нет, а не исключение: событие едет в транзакции оплаты или отказа, и откат
+    из-за слов телефону потерял бы саму запись."""
+    try:
+        title, body = text(case, **values)
+    except ValueError as e:
+        log.warning("push %s %s: %s", kind, key, e)
+        return 0
+    return queue(con, clinic_id, kind, key, title, body, tab, skip=skip, many=many)
+
+
+def orphans(con: sqlite3.Connection) -> int:
+    """В транзакции отвязки записи от клиники (удаление клиники): подписки записей, у которых не осталось
+    клиник, стираются сразу — политика § 5 обещает это при отвязке, а не следующим проходом."""
+    return _orphans(con)
 
 
 TEST_TITLE = "Notificările funcționează"
