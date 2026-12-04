@@ -1,7 +1,6 @@
-"""Web Push кабинета: шифрование сообщения, подпись VAPID, адрес службы, отправка.
+"""Web Push кабинета: шифрование сообщения, подпись VAPID, адрес службы, отправка, очередь.
 
-Провод без базы: очередь и проход по ней строятся поверх `post`. Библиотек push нет —
-шифрование и подпись на `cryptography`, которая уже есть у облака.
+Библиотек push нет — шифрование и подпись на `cryptography`, которая уже есть у облака.
 
 - Шифрование — RFC 8291 (aes128gcm поверх RFC 8188): одна запись, разделитель 0x02,
   в заголовке открытый ключ сервера на этот запрос. `encrypt` с подставленными солью и
@@ -18,28 +17,42 @@
 Тело — открытый JSON до PAYLOAD_MAX: у Mozilla на мостовых соединениях предел 2 744 байта,
 у RFC 8291 — 3 993; данных пациентов, сумм и времени визитов в нём нет (виден на
 заблокированном экране телефона).
+
+Очередь (`push_out`) пишется в транзакции события (`queue`): строка на подписку, повтор
+того же события (`kind`, `key`) ничего не добавляет. Шлёт её `flush` — вне транзакций:
+после ответа на запрос (посредник `main._push_after`) и в конце задач `jobs`. Адресаты —
+подписки записей с входом в клинику события; связь записи с клиникой `flush` сверяет ещё
+раз перед отправкой: отвязанная запись уведомлений этой клиники не получает, а подписки
+записи без клиник стираются. Галочки «Notificări» — у каждой подписки свои (`CHOICES`).
 """
 from __future__ import annotations
 
 import base64
+import contextvars
 import dataclasses
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
+import secrets
+import sqlite3
 import struct
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timedelta, timezone
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import config
+from . import config, db
+
+log = logging.getLogger("cloud")
 
 # Службы, которые принимают подписки телефонов: Chrome, Edge Android, Samsung, Opera,
 # Brave — FCM; Safari и все браузеры iPhone — поддомены push.apple.com (так велит Apple);
@@ -298,3 +311,349 @@ def _send(req: urllib.request.Request) -> Reply:
     except Exception as e:  # noqa: BLE001 — любой сбой провода: служба не ответила, повтор позже
         return Reply(0, "retry", f"нет ответа: {e.__class__.__name__}")
     return Reply(status, _kind(status), _note(status, text))
+
+
+# ---------- галочки «Notificări» ----------
+
+
+@dataclasses.dataclass(frozen=True)
+class Choice:
+    """Галочка телефона: какие события она пропускает. `long` — деньги и срок: служба держит
+    непринятое дольше (TTL_LONG). `on` — включена у новой подписки."""
+    key: str
+    label: str
+    hint: str
+    events: tuple[str, ...]
+    on: bool = True
+    long: bool = False
+
+
+@dataclasses.dataclass(frozen=True)
+class Group:
+    title: str
+    choices: tuple[Choice, ...]
+    sms: bool = False           # видна, только если пакет SMS предложен хоть одной клинике записи
+
+
+# Подписка хранит ключи галочек, а не событий: новое событие под прежней галочкой у старых
+# подписок включено так же, как его соседи; новая галочка с `on=False` у них выключена.
+CHOICES = (
+    Group("Abonament și plăți", (
+        Choice("invoice", "Nota de plată", "cu 14 zile înainte de expirare", ("invoice",), long=True),
+        Choice("term", "Termenul abonamentului", "cu 3 zile înainte, la expirare și înainte de regimul de citire",
+               ("expiring", "expired"), long=True),
+        Choice("paid", "Plata confirmată", "abonamentul, nota comună", ("paid",), long=True),
+    )),
+    Group("SMS", (
+        Choice("sms_pack", "Pachetele de SMS", "pachet activat, au rămas puține SMS", ("sms_pack", "sms_low")),
+        Choice("sms_name", "Numele de expeditor", "aprobat sau respins, anul numelui", ("sms_name", "sms_year")),
+    ), sms=True),
+    Group("Contul clinicii", (
+        Choice("device", "Calculator nou", "un calculator nou folosește licența", ("device",)),
+        Choice("access", "Acces nou la cont", "o adresă de e-mail nouă poate intra în cont", ("access",)),
+        Choice("license", "Licența și termenii", "termeni noi de acceptat, licența retrasă sau restabilită",
+               ("terms", "revoke")),
+    )),
+)
+CHOICE = {c.key: c for g in CHOICES for c in g.choices}
+EVENTS = {e: c.key for c in CHOICE.values() for e in c.events}
+DEFAULT = " " + " ".join(c.key for c in CHOICE.values() if c.on) + " "
+TEST = "test"                   # проба по кнопке телефона: галочки не смотрит, уходит одному телефону
+TEST_TTL = 3600
+TEST_PER_HOUR = 5
+# вкладки кабинета, куда ведёт нажатие (views.CONT_TABS)
+TABS = ("licenta", "plati", "clinica", "sms", "documente", "telefon")
+PHONES_MAX = 10                 # подписок на запись: от ошибки и спама, не тариф
+FRESH = 86400                   # строка старше суток не уходит: письмо о том же у клиники уже есть
+TRIES = 3
+CLAIM = 300                     # помеченная строка свободна снова через 5 мин: проход, который её взял, умер
+BATCH = 200
+KEEP_DAYS = 30
+NAME_MAX = 40
+
+
+def choices_of(events: str) -> set[str]:
+    return {k for k in (events or "").split() if k in CHOICE}
+
+
+def events_text(keys) -> str:
+    return " " + " ".join(k for k in CHOICE if k in set(keys)) + " "
+
+
+def keys_ok(p256dh: str, auth: str) -> bool:
+    """Ключи подписки от браузера: точка P-256 (65 байт) и секрет 16 байт; иначе шифровать нечем."""
+    try:
+        point, secret = _unb64(p256dh), _unb64(auth)
+        if len(point) != 65 or len(secret) != 16:
+            return False
+        ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), point)
+    except ValueError:
+        return False
+    return True
+
+
+# ---------- тело уведомления ----------
+
+
+def payload(title: str, body: str, navigate: str, tag: str) -> str:
+    """JSON по форме Declarative Web Push: iOS 18.4+ и Firefox показывают его сами, Chrome отдаёт в `sw.js`,
+    который показывает то же. Без `mutable`: иначе iOS ждала бы показа от `sw.js`."""
+    text = json.dumps({"web_push": 8030, "notification": {
+        "title": title, "body": body, "navigate": navigate, "lang": "ro", "tag": tag}},
+        ensure_ascii=False, separators=(",", ":"))
+    if not title or len(text.encode("utf-8")) > PAYLOAD_MAX:
+        raise ValueError(f"уведомление пустое или длиннее {PAYLOAD_MAX} байт")
+    return text
+
+
+def _short(name: str) -> str:
+    name = " ".join((name or "").split())
+    if len(name) <= NAME_MAX:
+        return name
+    cut = name[:NAME_MAX].rsplit(" ", 1)[0] or name[:NAME_MAX]
+    return cut.rstrip(" ,.;:-") + "…"
+
+
+def _lead(name: str, body: str) -> str:
+    """У записи с несколькими клиниками текст начинается именем клиники: «Zâmbet Centru: abonamentul …»."""
+    return f"{_short(name)}: {body[:1].lower()}{body[1:]}"
+
+
+def navigate(clinic_id: str, tab: str, many: bool) -> str:
+    """Куда ведёт нажатие: только кабинет, `?c=` — когда клиник у записи несколько."""
+    return f"{config.BASE_URL.rstrip('/')}/cont" + (f"?c={clinic_id}" if many else "") + f"#{tab}"
+
+
+# ---------- очередь ----------
+
+# Отметка «запрос что-то поставил в очередь» — на запрос, не на модуль: при двух запросах разом
+# флаг модуля сбросил бы чужой проход до commit соседа, и его строка ждала бы задачи по часам.
+_MARK: contextvars.ContextVar[list | None] = contextvars.ContextVar("dp_push_mark", default=None)
+
+
+def watch() -> list:
+    """Посредник: пустая отметка на этот запрос; потоки маршрута получают её же."""
+    mark: list = []
+    _MARK.set(mark)
+    return mark
+
+
+def _marked() -> None:
+    mark = _MARK.get()
+    if mark is not None:
+        mark.append(1)
+
+
+def queue(con: sqlite3.Connection, clinic_id: str, kind: str, key: str, title: str, body: str, tab: str,
+          skip: str = "") -> int:
+    """Событие клиники → строка очереди на каждую подписку записей с входом в клинику и с галочкой
+    события (в транзакции события) → сколько добавлено. `skip` — запись, которая сама вызвала событие."""
+    choice = EVENTS.get(kind)
+    if choice is None or tab not in TABS:
+        raise ValueError(f"событие {kind!r} или вкладка {tab!r} неизвестны")
+    clinic = con.execute("SELECT name FROM clinics WHERE id=?", (clinic_id,)).fetchone()
+    if clinic is None:
+        return 0
+    rows = con.execute("SELECT s.id, s.account_id, (SELECT count(*) FROM account_clinics y "
+                       "WHERE y.account_id = s.account_id) AS n FROM push_subs s "
+                       "JOIN account_clinics x ON x.account_id = s.account_id "
+                       "WHERE x.clinic_id=? AND instr(s.events, ?) > 0",
+                       (clinic_id, f" {choice} ")).fetchall()
+    added = 0
+    for r in rows:
+        if skip and r["account_id"] == skip:
+            continue
+        many = r["n"] > 1
+        data = payload(title, _lead(clinic["name"], body) if many else body,
+                       navigate(clinic_id, tab, many), f"{choice}.{clinic_id}")
+        added += con.execute("INSERT OR IGNORE INTO push_out(sub_id, clinic_id, kind, key, payload, created_at) "
+                             "VALUES(?,?,?,?,?,?)", (r["id"], clinic_id, kind, key, data, db.now_iso())).rowcount
+    if added:
+        _marked()
+    return added
+
+
+TEST_TITLE = "Notificările funcționează"
+TEST_BODY = "Așa vor arăta notificările DentPilot pe acest telefon."
+
+
+def test(con: sqlite3.Connection, sub: sqlite3.Row, clinic_id: str) -> int | None:
+    """Проба по кнопке — одному этому телефону → id строки; None — уже TEST_PER_HOUR за час."""
+    edge = (datetime.now(timezone.utc) - timedelta(hours=1)).strftime(db.TS)
+    n = con.execute("SELECT count(*) FROM push_out WHERE sub_id=? AND kind=? AND created_at > ?",
+                    (sub["id"], TEST, edge)).fetchone()[0]
+    if n >= TEST_PER_HOUR:
+        return None
+    data = payload(TEST_TITLE, TEST_BODY, navigate(clinic_id, "telefon", True), TEST)
+    cur = con.execute("INSERT INTO push_out(sub_id, clinic_id, kind, key, payload, created_at) VALUES(?,?,?,?,?,?)",
+                      (sub["id"], clinic_id, TEST, secrets.token_hex(8), data, db.now_iso()))
+    _marked()
+    return cur.lastrowid
+
+
+def last_test(con: sqlite3.Connection, sub_id: str) -> sqlite3.Row | None:
+    """Последняя проба телефона за час — карточка говорит, если служба её не приняла."""
+    edge = (datetime.now(timezone.utc) - timedelta(hours=1)).strftime(db.TS)
+    return con.execute("SELECT sent_at, tries, result FROM push_out WHERE sub_id=? AND kind=? AND created_at > ? "
+                       "ORDER BY id DESC LIMIT 1", (sub_id, TEST, edge)).fetchone()
+
+
+# ---------- подписка телефона ----------
+
+
+def own(con: sqlite3.Connection, sid: str) -> sqlite3.Row | None:
+    """Подписка телефона этой сессии."""
+    return con.execute("SELECT * FROM push_subs WHERE session_id=? ORDER BY seen_at DESC LIMIT 1",
+                       (sid,)).fetchone()
+
+
+def subscribe(con: sqlite3.Connection, aid: str, sid: str, endpoint: str, p256dh: str, auth: str,
+              label: str, auto: bool) -> bool:
+    """Подписка телефона → записана ли. Нажатие (`auto` ложно) заводит или обновляет. Сверка при
+    открытии кабинета (`auto`) только обновляет уже известную подписку этой записи — новый адрес
+    той же сессии или старый адрес после нового входа; выключенные «Oprește», «Ieșire» и
+    «Deconectează» она не включает обратно."""
+    now = db.now_iso()
+    known = con.execute("SELECT * FROM push_subs WHERE endpoint=?", (endpoint,)).fetchone()
+    mine = known is not None and known["account_id"] == aid
+    if auto and not mine and own(con, sid) is None:
+        return False
+    if known is not None:
+        con.execute("UPDATE push_subs SET account_id=?, session_id=?, p256dh=?, auth=?, label=?, seen_at=?, "
+                    "events=? WHERE id=?", (aid, sid, p256dh, auth, label[:60], now,
+                                            known["events"] if mine else DEFAULT, known["id"]))
+    else:
+        was = own(con, sid)
+        con.execute("INSERT INTO push_subs(id, account_id, session_id, endpoint, p256dh, auth, label, events, "
+                    "created_at, seen_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    (secrets.token_urlsafe(12), aid, sid, endpoint, p256dh, auth, label[:60],
+                     was["events"] if was is not None else DEFAULT, now, now))
+    # у телефона одна подписка; сверх PHONES_MAX уходят самые давно не открытые
+    con.execute("DELETE FROM push_subs WHERE session_id=? AND endpoint<>?", (sid, endpoint))
+    con.execute("DELETE FROM push_subs WHERE id IN (SELECT id FROM push_subs WHERE account_id=? "
+                "ORDER BY seen_at DESC, created_at DESC LIMIT -1 OFFSET ?)", (aid, PHONES_MAX))
+    return True
+
+
+def stop(con: sqlite3.Connection, sid: str) -> int:
+    """«Oprește pe acest telefon»."""
+    return con.execute("DELETE FROM push_subs WHERE session_id=?", (sid,)).rowcount
+
+
+def choose(con: sqlite3.Connection, sid: str, picked, shown) -> bool:
+    """Галочки телефона. Меняются только показанные (`shown`): скрытая группа SMS остаётся как была."""
+    sub = own(con, sid)
+    if sub is None:
+        return False
+    shown = {k for k in shown if k in CHOICE}
+    keep = choices_of(sub["events"]) - shown
+    con.execute("UPDATE push_subs SET events=? WHERE id=?",
+                (events_text(keep | ({k for k in picked if k in CHOICE} & shown)), sub["id"]))
+    return True
+
+
+def purge(con: sqlite3.Connection, now: datetime) -> int:
+    """Ежедневная задача (в транзакции immediate вызывающего): очередь старше KEEP_DAYS и подписки
+    записей без клиник → сколько строк очереди стёрто."""
+    _orphans(con)
+    return con.execute("DELETE FROM push_out WHERE created_at < ?",
+                       ((now - timedelta(days=KEEP_DAYS)).strftime(db.TS),)).rowcount
+
+
+def _orphans(con: sqlite3.Connection) -> int:
+    """Запись осталась без клиник (клинику удалили) — её подписки стираются; строка очереди клиники, от
+    которой запись отвязана, не уходит."""
+    n = con.execute("DELETE FROM push_subs WHERE NOT EXISTS (SELECT 1 FROM account_clinics x "
+                    "WHERE x.account_id = push_subs.account_id)").rowcount
+    return n + con.execute("DELETE FROM push_out WHERE sent_at IS NULL AND NOT EXISTS (SELECT 1 FROM push_subs s "
+                           "JOIN account_clinics x ON x.account_id = s.account_id "
+                           "WHERE s.id = push_out.sub_id AND x.clinic_id = push_out.clinic_id)").rowcount
+
+
+# ---------- отправка очереди ----------
+
+
+@dataclasses.dataclass
+class Flushed:
+    sent: int = 0
+    gone: int = 0
+    retry: int = 0
+    refused: int = 0
+    dropped: int = 0
+
+    def line(self) -> str:
+        return (f"отправлено {self.sent}, подписок снято {self.gone}, повтор {self.retry}, отказ {self.refused}"
+                + (f", без адресата {self.dropped}" if self.dropped else ""))
+
+
+def _ttl(kind: str) -> int:
+    if kind == TEST:
+        return TEST_TTL
+    choice = CHOICE.get(EVENTS.get(kind, ""))
+    return TTL_LONG if choice is not None and choice.long else TTL_SHORT
+
+
+def flush(ids=None) -> Flushed:
+    """Отправить очередь (вне транзакций: сеть до TIMEOUT на строку). Строку помечает короткая транзакция
+    — два прохода разом одну строку не шлют; итог пишет вторая. `ids` — только эти строки. Без ключа
+    VAPID — ничего: строки ждут, пока ключ появится, и через сутки стареют."""
+    out = Flushed()
+    if not enabled():
+        return out
+    now = datetime.now(timezone.utc)
+    only = [int(i) for i in ids] if ids is not None else None
+    if only == []:
+        return out
+    with db.connect(immediate=True) as con:
+        out.dropped = _orphans(con)
+        where = " AND o.id IN (%s)" % ",".join("?" * len(only)) if only else ""
+        rows = con.execute(
+            "SELECT o.id, o.sub_id, o.kind, o.payload, s.endpoint, s.p256dh, s.auth FROM push_out o "
+            "JOIN push_subs s ON s.id = o.sub_id WHERE o.sent_at IS NULL AND o.tries < ? AND o.created_at > ? "
+            "AND (o.claimed_at IS NULL OR o.claimed_at < ?)" + where + " ORDER BY o.id LIMIT ?",
+            (TRIES, (now - timedelta(seconds=FRESH)).strftime(db.TS),
+             (now - timedelta(seconds=CLAIM)).strftime(db.TS), *(only or ()), BATCH)).fetchall()
+        for r in rows:
+            con.execute("UPDATE push_out SET claimed_at=? WHERE id=?", (now.strftime(db.TS), r["id"]))
+    done, gone = [], set()
+    for r in rows:
+        if r["sub_id"] in gone:
+            continue
+        try:
+            rep = post(r, r["payload"], _ttl(r["kind"]), "high" if r["kind"] == TEST else "normal")
+        except ValueError as e:
+            rep = Reply(0, "refused", str(e)[:200])
+        if rep.kind == "gone":
+            gone.add(r["sub_id"])
+        elif rep.kind == "refused":
+            log.error("push: служба не приняла уведомление %s (%s): %s", r["id"], r["kind"], rep.note)
+        done.append((r, rep))
+    stamp = datetime.now(timezone.utc).strftime(db.TS)
+    with db.connect(immediate=True) as con:
+        for r, rep in done:
+            result = f"{rep.kind} {rep.note}"[:300]
+            if rep.kind == "ok":
+                con.execute("UPDATE push_out SET sent_at=?, result=? WHERE id=?", (stamp, result, r["id"]))
+                con.execute("UPDATE push_subs SET ok_at=?, fails=0 WHERE id=?", (stamp, r["sub_id"]))
+                out.sent += 1
+            elif rep.kind == "gone":
+                con.execute("DELETE FROM push_subs WHERE id=?", (r["sub_id"],))
+                out.gone += 1
+            elif rep.kind == "retry":
+                con.execute("UPDATE push_out SET tries=tries+1, claimed_at=NULL, result=? WHERE id=?",
+                            (result, r["id"]))
+                out.retry += 1
+            else:
+                con.execute("UPDATE push_out SET tries=?, claimed_at=NULL, result=? WHERE id=?",
+                            (TRIES, result, r["id"]))
+                con.execute("UPDATE push_subs SET fails=fails+1 WHERE id=?", (r["sub_id"],))
+                out.refused += 1
+    return out
+
+
+def flush_after() -> None:
+    """После ответа на запрос: сбой отправки не должен ронять ответ, который уже ушёл."""
+    try:
+        flush()
+    except Exception:  # noqa: BLE001 — очередь досылает задача по часам
+        log.exception("push: проход очереди после запроса")

@@ -1,18 +1,25 @@
-"""Провод Web Push (app/push.py) без базы и без сервера облака: шифрование, VAPID, список служб, стенд службы.
+"""Web Push (app/push.py): провод — шифрование, VAPID, список служб, стенд службы; очередь и проход,
+подписка телефона, проба по кнопке, задачи cron.
 
 Шифрование держит пример RFC 8291 Appendix A байт в байт, а расшифровывает «телефон» этого файла —
 своей записью RFC 8188 на HKDF из `cryptography`, независимой от `push._hkdf`. Подпись VAPID проверяет
 открытый ключ из самого заголовка. Служба push — стенд в процессе теста (http.server): прод знает
 только три хоста из `push.HOSTS`, тесты пускают в список свой адрес переменной DP_PUSH_STAND.
+Очередь и проход идут в процессе прогона на своей базе (`_base`); подписка, проба и задачи — через
+сервер облака с тем же стендом.
 """
 import contextlib
 import http.server
 import json
 import os
+import pathlib
 import re
+import subprocess
 import sys
+import tempfile
 import threading
 import time
+from datetime import datetime, timedelta, timezone
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
@@ -21,12 +28,15 @@ from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from harness import CLOUD, Result, free_port, unb64u
+from harness import CLOUD, Client, Result, Server, free_port, unb64u
 
 sys.path.insert(0, str(CLOUD))
 from app import config  # noqa: E402 — ключ и стенд подставляются на время набора
+from app import db as cdb  # noqa: E402 — очередь и проход в процессе прогона (suite_outbox)
 from app import push  # noqa: E402 — провод, наборы зовут его прямо
 from app import tools  # noqa: E402 — команда vapid и строки check без подпроцесса (suite_tools)
+from test_branches import DIRECTOR, _enter, _register, _sql  # noqa: E402
+from test_pwa import ANDROID, ENV, IPHONE, OTHER_MAIL, _mark, _sid  # noqa: E402
 
 # RFC 8291 Appendix A: ключи, соль, секрет и ожидаемое тело (заголовок + шифротекст)
 RFC = {
@@ -447,3 +457,702 @@ def suite_tools(res: Result) -> None:
     res.check("check: стенд у машины разработчика — без предупреждения о стенде",
               [line for _, line in tools.push_lines(private, "http://127.0.0.1:9", local) if "DP_PUSH_STAND" in line],
               [])
+
+
+# ---------- очередь, подписка, проба, карточка ----------
+
+TITLE, BODY = "Nota de plată", "Nota pentru luna martie este gata."
+ALTA = "Clinica Dentară Alta Centru Medical Botanica Sud"     # 48 знаков: в тексте укорачивается до слова
+
+
+@contextlib.contextmanager
+def _base(path):
+    """База облака в процессе прогона: очередь и проход зовутся прямо, как их зовут маршрут и задача."""
+    keep = config.DB_PATH
+    config.DB_PATH = pathlib.Path(path)
+    try:
+        yield
+    finally:
+        config.DB_PATH = keep
+
+
+def _fixture() -> None:
+    """Две клиники и две записи с входом каждая в свою — без сервера, строками схемы."""
+    cdb.init()
+    now = cdb.now_iso()
+    with cdb.connect(immediate=True) as con:
+        for cid, name in (("c_main", "Clinica Zâmbet"), ("c_alta", ALTA)):
+            con.execute("INSERT INTO clinics(id, name, created_at) VALUES(?,?,?)", (cid, name, now))
+        for aid, mail in (("a_dir", DIRECTOR), ("a_alt", OTHER_MAIL)):
+            con.execute("INSERT INTO accounts(id, provider, subject, email, created_at) VALUES(?,?,?,?,?)",
+                        (aid, "email", mail, mail, now))
+        con.executemany("INSERT INTO account_clinics(account_id, clinic_id, added_at) VALUES(?,?,?)",
+                        (("a_dir", "c_main", now), ("a_alt", "c_alta", now)))
+
+
+def _here(con, aid: str, sid: str, stand: "Stand", tag: str, auto: bool = False) -> tuple:
+    """Телефон подписался (как маршрут подписки) → его ключ, секрет и «записана ли»; путь на стенде — /push/<tag>."""
+    key, auth, sub = _phone(f"{stand.url}/push/{tag}")
+    on = push.subscribe(con, aid, sid, sub["endpoint"], sub["p256dh"], sub["auth"], "Android · Chrome", auto=auto)
+    return key, auth, on
+
+
+def _got(stand: "Stand", since: int, phones: dict) -> list:
+    """Запросы к стенду после `since`: (телефон, заголовки, расшифрованное тело)."""
+    out = []
+    for _, path, head, body in stand.seen[since:]:
+        who = path.rsplit("/", 1)[1]
+        key, auth = phones[who][:2]
+        plain, _ = _decrypt(body, key, auth)
+        out.append((who, head, json.loads(plain)))
+    return out
+
+
+def _row(sql: str, *args):
+    with cdb.connect() as con:
+        r = con.execute(sql, args).fetchone()
+        return tuple(r) if r is not None else None
+
+
+def _q(cid: str, kind: str, key: str, tab: str = "licenta", body: str = BODY, skip: str = "") -> int:
+    with cdb.connect(immediate=True) as con:
+        return push.queue(con, cid, kind, key, TITLE, body, tab, skip=skip)
+
+
+def _ago(seconds: float) -> str:
+    return (datetime.now(timezone.utc) - timedelta(seconds=seconds)).strftime(cdb.TS)
+
+
+def suite_outbox(res: Result) -> None:
+    """Очередь и проход без сервера облака: строка на подписку записи с входом в клинику и с галочкой, повтор
+    события — без строки, адресаты — по account_clinics в момент отправки, без Topic, TTL по виду, 5xx — повтор,
+    отказ — без повторов, 404/410 — подписка снята, пометка прохода, сутки, без ключа — ничего, чистка 30 дней."""
+    stand = Stand()
+    private, _ = push.generate()
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="dp_push_"))
+    try:
+        with _wire(key=private, stand=stand.url), _base(tmp / "cloud.db"):
+            _fixture()
+            with cdb.connect(immediate=True) as con:
+                phones = {"dir": _here(con, "a_dir", "s_dir", stand, "dir"),
+                          "alt": _here(con, "a_alt", "s_alt", stand, "alt")}
+            res.ok("исходники нашлись: две подписки заведены, галочки по умолчанию",
+                   all(p[2] for p in phones.values())
+                   and _row("SELECT count(*) FROM push_subs WHERE events=?", push.DEFAULT) == (2,))
+
+            n1 = _q("c_main", "invoice", "p_1", "plati")
+            n2 = _q("c_main", "invoice", "p_1", "plati")
+            res.check("событие клиники — строка подписке её записи; запись чужой клиники — без строки", n1, 1)
+            res.check("повтор того же события (вид и ключ) — строки нет", n2, 0)
+            since = len(stand.seen)
+            done = push.flush()
+            got = _got(stand, since, phones)
+            res.check("проход: отправлено одно — телефону записи клиники", (done.sent, [g[0] for g in got]),
+                      (1, ["dir"]))
+            who, head, note = got[0] if got else ("", {}, {})
+            res.check("телефон расшифровал: заголовок, текст без имени клиники (клиника одна), переход без ?c=, тег",
+                      note, {"web_push": 8030, "notification": {
+                          "title": TITLE, "body": BODY, "navigate": push.navigate("c_main", "plati", False),
+                          "lang": "ro", "tag": "invoice.c_main"}})
+            res.check("⛔ очередь шлёт без Topic: служба видит адрес, время и размер — не вид события",
+                      "topic" in head, False)
+            res.check("деньги: TTL 3 дня, Urgency normal", (head.get("ttl"), head.get("urgency")),
+                      (str(push.TTL_LONG), "normal"))
+            res.check("второй проход — ничего: строка отмечена отправленной, подписка — живой",
+                      (push.flush().sent, len(stand.seen),
+                       _row("SELECT fails, ok_at IS NOT NULL FROM push_subs WHERE session_id='s_dir'")),
+                      (0, since + 1, (0, 1)))
+
+            with cdb.connect(immediate=True) as con:
+                push.choose(con, "s_dir", [], ["device"])
+            off = _q("c_main", "device", "d_1")
+            on = _q("c_main", "access", "x_1", "clinica")
+            mine = _q("c_main", "terms", "t_1", skip="a_dir")
+            res.check("галочка выключена — строки нет; включена — есть; запись, вызвавшая событие, — без строки",
+                      (off, on, mine), (0, 1, 0))
+            since = len(stand.seen)
+            push.flush()
+            got = _got(stand, since, phones)
+            res.check("не деньги: TTL сутки", [(g[0], g[1].get("ttl")) for g in got], [("dir", str(push.TTL_SHORT))])
+            bad = []
+            for kind, tab in (("nimic", "plati"), ("invoice", "admin")):
+                try:
+                    _q("c_main", kind, "k_1", tab)
+                except ValueError:
+                    bad.append(kind)
+            res.check("неизвестное событие или вкладка — ValueError, строки нет", bad, ["nimic", "invoice"])
+            res.check("неизвестная клиника — ни строки", _q("c_none", "invoice", "k_2"), 0)
+
+            with cdb.connect(immediate=True) as con:
+                con.execute("INSERT INTO account_clinics(account_id, clinic_id, added_at) VALUES('a_dir','c_alta',?)",
+                            (cdb.now_iso(),))
+            body2 = "Abonamentul este plătit până la 31.03.2027."
+            res.check("событие второй клиники — обеим записям с входом в неё",
+                      _q("c_alta", "paid", "p_2", body=body2), 2)
+            since = len(stand.seen)
+            push.flush()
+            notes = {g[0]: g[2]["notification"] for g in _got(stand, since, phones)}
+            res.check("у записи с двумя клиниками — имя клиники в начале (длинное — до слова) и ?c=",
+                      (notes.get("dir", {}).get("body"), notes.get("dir", {}).get("navigate")),
+                      ("Clinica Dentară Alta Centru Medical…: abonamentul este plătit până la 31.03.2027.",
+                       push.navigate("c_alta", "licenta", True)))
+            res.check("у записи с одной клиникой — текст как есть, без ?c=",
+                      (notes.get("alt", {}).get("body"), notes.get("alt", {}).get("navigate")),
+                      (body2, push.navigate("c_alta", "licenta", False)))
+
+            _q("c_alta", "paid", "p_3")
+            with cdb.connect(immediate=True) as con:
+                con.execute("DELETE FROM account_clinics WHERE account_id='a_dir' AND clinic_id='c_alta'")
+            since = len(stand.seen)
+            done = push.flush()
+            res.check("⛔ запись отвязали от клиники до отправки — её строка не уходит, у второй уходит",
+                      ([g[0] for g in _got(stand, since, phones)], done.dropped), (["alt"], 1))
+
+            _q("c_alta", "paid", "p_4")
+            with cdb.connect(immediate=True) as con:
+                con.execute("DELETE FROM account_clinics WHERE account_id='a_alt'")
+            since = len(stand.seen)
+            push.flush()
+            res.check("⛔ запись без клиник — её подписки стёрты, строка не ушла",
+                      (_row("SELECT count(*) FROM push_subs WHERE account_id='a_alt'"), len(stand.seen) - since),
+                      ((0,), 0))
+
+            stand.status = 500
+            _q("c_main", "access", "x_2", "clinica")
+            first = push.flush()
+            row = _row("SELECT tries, claimed_at, sent_at FROM push_out WHERE key='x_2'")
+            stand.status = 201
+            second = push.flush()
+            res.check("5xx — повтор: попытка засчитана, пометка снята; следующий проход досылает",
+                      (first.retry, row, second.sent), (1, (1, None, None), 1))
+
+            _q("c_main", "access", "x_3", "clinica")
+            with cdb.connect(immediate=True) as con:
+                con.execute("UPDATE push_out SET claimed_at=? WHERE key='x_3'", (cdb.now_iso(),))
+            busy = push.flush().sent
+            with cdb.connect(immediate=True) as con:
+                con.execute("UPDATE push_out SET claimed_at=? WHERE key='x_3'", (_ago(push.CLAIM + 60),))
+            res.check("помеченная другим проходом строка не уходит; пометка старше 5 минут — уходит",
+                      (busy, push.flush().sent), (0, 1))
+
+            _q("c_main", "access", "x_4", "clinica")
+            with cdb.connect(immediate=True) as con:
+                con.execute("UPDATE push_out SET created_at=? WHERE key='x_4'", (_ago(push.FRESH + 60),))
+            res.check("строка старше суток не уходит: письмо о том же у клиники уже есть", push.flush().sent, 0)
+
+            stand.status, stand.reply = 400, b'{"reason":"BadJwtToken"}'
+            _q("c_main", "access", "x_5", "clinica")
+            refused = push.flush()
+            stand.status, stand.reply = 201, b""
+            since = len(stand.seen)
+            res.check("отказ службы (400) — без повторов: попыток TRIES, у подписки счётчик сбоев",
+                      (refused.refused, _row("SELECT tries FROM push_out WHERE key='x_5'"),
+                       _row("SELECT fails FROM push_subs WHERE session_id='s_dir'"), push.flush().sent,
+                       len(stand.seen) - since), (1, (push.TRIES,), (1,), 0, 0))
+
+            with _wire(key="", stand=stand.url):
+                _q("c_main", "access", "x_6", "clinica")
+                since = len(stand.seen)
+                idle = push.flush()
+                res.check("без ключа VAPID — проход ничего не шлёт и строку не трогает",
+                          (idle, len(stand.seen) - since,
+                           _row("SELECT tries, claimed_at FROM push_out WHERE key='x_6'")),
+                          (push.Flushed(), 0, (0, None)))
+            res.check("ключ появился — строка уходит", push.flush().sent, 1)
+
+            _q("c_main", "access", "x_7", "clinica")
+            with cdb.connect(immediate=True) as con:
+                con.execute("UPDATE push_out SET created_at=? WHERE key='x_1'", (_ago((push.KEEP_DAYS + 1) * 86400),))
+                gone = push.purge(con, datetime.now(timezone.utc))
+            res.check("чистка: строка старше 30 дней стёрта, свежие на месте",
+                      (gone, _row("SELECT count(*) FROM push_out WHERE key='x_1'"),
+                       _row("SELECT count(*) FROM push_out WHERE key='x_7'")), (1, (0,), (1,)))
+
+            stand.status = 410
+            _q("c_main", "access", "x_8", "clinica")
+            since = len(stand.seen)
+            lost = push.flush()
+            stand.status = 201
+            res.check("⛔ 404/410 — подписка снята, её строки ушли каскадом, второго запроса нет",
+                      (lost.gone, len(stand.seen) - since,
+                       _row("SELECT count(*) FROM push_subs WHERE session_id='s_dir'"),
+                       _row("SELECT count(*) FROM push_out WHERE sub_id NOT IN (SELECT id FROM push_subs)")),
+                      (1, 1, (0,), (0,)))
+            res.ok("⛔ ни один запрос очереди не нёс Topic", not any("topic" in h for _, _, h, _ in stand.seen),
+                   repr([h.get("topic") for _, _, h, _ in stand.seen]))
+    finally:
+        stand.close()
+
+
+def _own(con, sid: str, field: str):
+    """Поле подписки сессии; подписки нет — None (под мутацией набор доходит до своей проверки, а не падает)."""
+    row = push.own(con, sid)
+    return row[field] if row is not None else None
+
+
+def suite_subscribe_rules(res: Result) -> None:
+    """Подписка без сервера: сверка при открытии кабинета (`auto`) только обновляет известную подписку этой
+    записи; «Oprește» обратно не включается; чужая запись адрес сверкой не забирает; новый адрес той же сессии
+    наследует галочки; галочки — только показанные; одиннадцатый телефон вытесняет давно не открытый."""
+    stand = Stand()
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="dp_push_"))
+    try:
+        with _base(tmp / "cloud.db"):
+            _fixture()
+            with cdb.connect(immediate=True) as con:
+                res.check("сверка без подписки у сессии — не заводит",
+                          _here(con, "a_dir", "s_1", stand, "p1", True)[2], False)
+                key, auth, sub = _phone(f"{stand.url}/push/p1")
+                ep = sub["endpoint"]
+                on = push.subscribe(con, "a_dir", "s_1", ep, sub["p256dh"], sub["auth"], "Android · Chrome",
+                                    auto=False)
+                res.ok("нажатие — заводит, галочки по умолчанию", on and _own(con, "s_1", "events") == push.DEFAULT)
+                push.choose(con, "s_1", ["invoice"], ["invoice", "term", "paid"])
+                res.check("⛔ галочки: меняются только показанные (скрытая группа SMS осталась)",
+                          push.choices_of(_own(con, "s_1", "events")),
+                          {"invoice", "sms_pack", "sms_name", "device", "access", "license"})
+                res.ok("сверка с тем же адресом — обновляет ключи, галочки те же",
+                       push.subscribe(con, "a_dir", "s_1", ep, sub["p256dh"], sub["auth"], "x", auto=True)
+                       and " term " not in (_own(con, "s_1", "events") or " term "))
+                k2, a2, sub2 = _phone(f"{stand.url}/push/p1b")
+                res.ok("новый адрес той же сессии (браузер сменил подписку) — галочки переходят, старый адрес стёрт",
+                       push.subscribe(con, "a_dir", "s_1", sub2["endpoint"], sub2["p256dh"], sub2["auth"], "x",
+                                      auto=True)
+                       and " term " not in (_own(con, "s_1", "events") or " term ")
+                       and con.execute("SELECT count(*) FROM push_subs WHERE endpoint=?", (ep,)).fetchone()[0] == 0)
+                ep = sub2["endpoint"]
+                res.ok("новый вход той же записи (другая сессия), сверка того же адреса — подписка переезжает",
+                       push.subscribe(con, "a_dir", "s_2", ep, sub2["p256dh"], sub2["auth"], "x", auto=True)
+                       and push.own(con, "s_2") is not None and push.own(con, "s_1") is None)
+                res.check("⛔ чужая запись адрес сверкой не забирает",
+                          (push.subscribe(con, "a_alt", "s_9", ep, sub2["p256dh"], sub2["auth"], "x", auto=True),
+                           _own(con, "s_2", "account_id")), (False, "a_dir"))
+                push.stop(con, "s_2")
+                res.check("⛔ после «Oprește» сверка обратно не включает",
+                          (push.subscribe(con, "a_dir", "s_2", ep, sub2["p256dh"], sub2["auth"], "x", auto=True),
+                           push.own(con, "s_2")), (False, None))
+                res.ok("нажатие снова — заводит с галочками по умолчанию",
+                       push.subscribe(con, "a_dir", "s_2", ep, sub2["p256dh"], sub2["auth"], "x", auto=False)
+                       and _own(con, "s_2", "events") == push.DEFAULT)
+                res.ok("нажатие другой записи на том же телефоне — адрес её, галочки по умолчанию",
+                       push.subscribe(con, "a_alt", "s_9", ep, sub2["p256dh"], sub2["auth"], "x", auto=False)
+                       and _own(con, "s_9", "account_id") == "a_alt" and push.own(con, "s_2") is None)
+                for i in range(push.PHONES_MAX):
+                    _here(con, "a_dir", f"m_{i}", stand, f"m{i}")
+                con.execute("UPDATE push_subs SET seen_at='2026-01-01T00:00:00Z' WHERE session_id='m_0'")
+                _here(con, "a_dir", "m_new", stand, "mnew")
+                left = {r[0] for r in con.execute("SELECT session_id FROM push_subs WHERE account_id='a_dir'")}
+                res.check("одиннадцатый телефон записи вытесняет давно не открытый",
+                          (len(left), "m_0" in left, "m_new" in left), (push.PHONES_MAX, False, True))
+            bad = {"p256dh не точка": (_b64(b"\x04" + b"\x00" * 64), sub["auth"]),
+                   "p256dh 33 байта": (_b64(b"\x02" + b"\x01" * 32), sub["auth"]),
+                   "auth 15 байт": (sub["p256dh"], _b64(b"\x01" * 15)), "не base64url": ("!!", sub["auth"])}
+            res.check("ключи браузера: точка P-256 и секрет 16 байт, иначе — нет",
+                      {k: push.keys_ok(*v) for k, v in bad.items()} | {"годные": push.keys_ok(sub["p256dh"], sub["auth"])},
+                      {k: False for k in bad} | {"годные": True})
+    finally:
+        stand.close()
+
+
+def _push_post(c: Client, data, headers: dict | None = None):
+    body = data if isinstance(data, bytes) else json.dumps(data).encode()
+    return c._do("/cont/telefon/push", body, {"Content-Type": "application/json", **(headers or {})})
+
+
+def _sub_json(sub: dict, auto: bool = False) -> dict:
+    return {"endpoint": sub["endpoint"], "keys": {"p256dh": sub["p256dh"], "auth": sub["auth"]}, "auto": auto}
+
+
+def _pane(page: str) -> str:
+    m = re.search(r"data-pane='telefon'>(.*?)</section>", page, re.S)
+    return m.group(1) if m else ""
+
+
+def _card(page: str) -> str:
+    m = re.search(r"<div class='card pwa-push' id='dp-push'[^>]*>", page)
+    return m.group(0) if m else ""
+
+
+def _whens(page: str) -> list:
+    return re.findall(r"<div class='when'>([^<]*)</div>", page)
+
+
+def suite_subscribe(res: Result) -> None:
+    """Маршрут подписки и карточка «Notificări»: только окно приложения на телефоне, вход — до тела, адрес
+    службы и ключи проверены, тело не больше 4 КБ; галочки и «Oprește» формами; «pornite/oprite» в списке
+    телефонов; без ключа VAPID — 409 и честная строка в карточке."""
+    stand = Stand()
+    private, public = push.generate()
+    try:
+        with Server(env={**ENV, "DP_VAPID_PRIVATE": private, "DP_PUSH_STAND": stand.url}) as s:
+            pc = _enter(s, DIRECTOR)
+            _register(s, pc)
+            droid = _enter(s, DIRECTOR)
+            _mark(droid, ANDROID)
+            iph = _enter(s, DIRECTOR)
+            _mark(iph, IPHONE)
+            key, auth, sub = _phone(stand.url + "/push/droid")
+
+            def rows() -> int:
+                return _sql(s, "SELECT count(*) FROM push_subs")[0][0]
+
+            res.check("ПК (вкладка браузера, не приложение) — 403", _push_post(pc, _sub_json(sub)).status, 403)
+            res.check("без входа — 401", _push_post(Client(s.url), _sub_json(sub)).status, 401)
+            res.check("чужой Origin — 403",
+                      _push_post(droid, _sub_json(sub), {"Origin": "https://evil.example"}).status, 403)
+            got = {"чужой хост": _push_post(droid, _sub_json({**sub, "endpoint": "https://evil.example/push/x"})),
+                   "ключ не точка P-256": _push_post(droid, _sub_json({**sub, "p256dh": _b64(b"\x04" + b"\x00" * 64)})),
+                   "auth 15 байт": _push_post(droid, _sub_json({**sub, "auth": _b64(b"\x01" * 15)})),
+                   "не JSON": _push_post(droid, b"{nu"),
+                   "тело больше 4 КБ": _push_post(droid, {**_sub_json(sub), "pad": "x" * (5 * 1024)})}
+            res.check("⛔ подписка: чужой хост и кривые ключи — 400, тело больше 4 КБ — 413",
+                      {k: r.status for k, r in got.items()},
+                      {"чужой хост": 400, "ключ не точка P-256": 400, "auth 15 байт": 400, "не JSON": 400,
+                       "тело больше 4 КБ": 413})
+            res.check("…и ни одной строки подписки", rows(), 0)
+            r = _push_post(droid, _sub_json(sub))
+            res.check("окно приложения на Android — 200, подписка записана", (r.status, json.loads(r.body or "{}")),
+                      (200, {"on": True}))
+            res.check("строка: сессия телефона, подпись, галочки по умолчанию",
+                      _sql(s, "SELECT session_id, label, events FROM push_subs"),
+                      [(_sid(droid), "Android · Chrome", push.DEFAULT)])
+
+            page = droid.get("/cont").body
+            res.ok("карточка: открытый ключ сервера и «подписан» для скрипта",
+                   f"data-key='{public}'" in _card(page) and "data-on='1'" in _card(page), _card(page) or page[:300])
+            res.ok("галочки: денег, срока и «нового компьютера» включены; группы SMS нет (пакет не предложен)",
+                   all(f"value='{k}' checked>" in page for k in ("invoice", "term", "paid", "device"))
+                   and "value='sms_pack'" not in page, _pane(page)[:600])
+            home = pc.get("/cont").body
+            res.ok("на ПК та же карточка — «подписки нет» (вариант ставит скрипт телефона)",
+                   "data-on='0'" in _card(home), _card(home))
+            res.ok("«Telefoane conectate»: у телефона с подпиской «notificări pornite», без — «oprite»",
+                   sum(w.endswith("notificări pornite") for w in _whens(home)) == 1
+                   and sum(w.endswith("notificări oprite") for w in _whens(home)) == 1, repr(_whens(home)))
+
+            r = droid.post("/cont/telefon/notificari", ev=["invoice"], shown=["invoice", "term", "paid"])
+            res.check("галочки сохраняются формой — назад во вкладку словами", r.location,
+                      "/cont?msg=push_saved#telefon")
+            res.check("⛔ меняются только показанные: срок и оплата выключены, скрытая группа SMS осталась",
+                      push.choices_of(_sql(s, "SELECT events FROM push_subs")[0][0]),
+                      {"invoice", "sms_pack", "sms_name", "device", "access", "license"})
+            res.check("ПК без подписки — «nu sunt pornite», ничего не меняется",
+                      pc.post("/cont/telefon/notificari", ev=["term"], shown=["term"]).location,
+                      "/cont?msg=push_none#telefon")
+
+            r = _push_post(droid, _sub_json(sub, auto=True))
+            res.check("сверка при открытии: та же подписка — 200", (r.status, json.loads(r.body or "{}")),
+                      (200, {"on": True}))
+            r = droid.post("/cont/telefon/push/sterge")
+            res.check("«Oprește pe acest telefon» — подписка стёрта, назад словами",
+                      (r.location, rows()), ("/cont?msg=push_off#telefon", 0))
+            r = _push_post(droid, _sub_json(sub, auto=True))
+            res.check("⛔ сверка после «Oprește» обратно не включает — 404", (r.status, rows()), (404, 0))
+            whens = _whens(pc.get("/cont").body)
+            res.ok("в списке телефонов — «notificări oprite» у обоих",
+                   sum(w.endswith("notificări oprite") for w in whens) == 2, repr(whens))
+            r = _push_post(droid, _sub_json(sub))
+            res.check("нажатие снова — 200, галочки по умолчанию",
+                      (r.status, _sql(s, "SELECT events FROM push_subs")), (200, [(push.DEFAULT,)]))
+            res.check("«Ieșire» на телефоне стирает его подписку", (droid.post("/cont/iesire").status, rows()), (303, 0))
+        with Server(env=ENV) as s:
+            pc = _enter(s, DIRECTOR)
+            _register(s, pc)
+            droid = _enter(s, DIRECTOR)
+            _mark(droid, ANDROID)
+            pane = _pane(droid.get("/cont").body)
+            res.ok("без ключа VAPID на сервере: карточка честно «недоступны», ни кнопки, ни галочек",
+                   "Notificările nu sunt disponibile deocamdată." in pane and "data-push-on" not in pane
+                   and "name='ev'" not in pane, pane[:800])
+            key, auth, sub = _phone("https://fcm.googleapis.com/fcm/send/test-no-key")
+            r = _push_post(droid, _sub_json(sub))
+            res.check("без ключа — подписка 409, строки нет",
+                      (r.status, _sql(s, "SELECT count(*) FROM push_subs")[0][0]), (409, 0))
+    finally:
+        stand.close()
+
+
+def _wait(cond, seconds: float = 10.0) -> bool:
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if cond():
+            return True
+        time.sleep(0.05)
+    return cond()
+
+
+def suite_after(res: Result) -> None:
+    """Проба по кнопке: страница не ждёт службу push (посредник шлёт после ответа), телефон расшифровывает
+    пробу; служба отказала — карточка говорит; пять проб в час, шестая — словами; ПК без подписки — словами."""
+    stand = Stand()
+    private, _ = push.generate()
+    try:
+        with Server(env={**ENV, "DP_VAPID_PRIVATE": private, "DP_PUSH_STAND": stand.url}) as s:
+            pc = _enter(s, DIRECTOR)
+            cid = _register(s, pc)
+            droid = _enter(s, DIRECTOR)
+            _mark(droid, ANDROID)
+            key, auth, sub = _phone(stand.url + "/push/droid")
+            res.check("исходники нашлись: телефон подписан", _push_post(droid, _sub_json(sub)).status, 200)
+            stand.slow = 3.0
+            t = time.monotonic()
+            r = droid.post("/cont/telefon/test")
+            took = time.monotonic() - t
+            res.ok("⛔ проба: ответ не ждёт службу push (служба думает 3 с)", r.status == 303 and took < 2.0,
+                   f"{r.status} за {took:.1f} с")
+            res.check("назад во вкладку словами «a plecat»", r.location, "/cont?msg=push_test#telefon")
+            arrived = _wait(lambda: len(stand.seen) >= 1)
+            res.ok("…а уведомление уходит после ответа: служба его получила", arrived, s.log()[-1500:])
+            if arrived:
+                _, path, head, body = stand.seen[0]
+                plain, _ = _decrypt(body, key, auth)
+                res.check("проба дошла до телефона и расшифрована: слова пробы, переход во вкладку «Telefon»",
+                          json.loads(plain), {"web_push": 8030, "notification": {
+                              "title": push.TEST_TITLE, "body": push.TEST_BODY,
+                              "navigate": push.navigate(cid, "telefon", True), "lang": "ro", "tag": push.TEST}})
+                res.check("проба: Urgency high, TTL час, без Topic",
+                          (head.get("urgency"), head.get("ttl"), "topic" in head), ("high", str(push.TEST_TTL), False))
+            res.ok("строка пробы отмечена отправленной",
+                   _wait(lambda: _sql(s, "SELECT sent_at IS NOT NULL FROM push_out")[0][0] == 1, 8))
+            stand.slow = 0.0
+
+            stand.status = 400
+            droid.post("/cont/telefon/test")
+            _wait(lambda: _sql(s, "SELECT count(*) FROM push_out WHERE tries>=?", push.TRIES)[0][0] == 1, 8)
+            stand.status = 201
+            res.ok("служба отказала пробе — карточка говорит «nu a putut fi trimisă»",
+                   "Notificarea nu a putut fi trimisă." in _pane(droid.get("/cont").body))
+            codes = [droid.post("/cont/telefon/test").location for _ in range(push.TEST_PER_HOUR - 1)]
+            res.check(f"проб в час — {push.TEST_PER_HOUR}; следующая — словами «ați trimis deja»", codes,
+                      ["/cont?msg=push_test#telefon"] * (push.TEST_PER_HOUR - 2) + ["/cont?msg=push_test_many#telefon"])
+            res.check("ПК без подписки — словами «nu sunt pornite»", pc.post("/cont/telefon/test").location,
+                      "/cont?msg=push_none#telefon")
+            _wait(lambda: _sql(s, "SELECT count(*) FROM push_out WHERE sent_at IS NULL AND tries<?",
+                               push.TRIES)[0][0] == 0)
+            res.ok("в журнале сервера ни трейсбека", "Traceback" not in s.log(), s.log()[-1500:])
+    finally:
+        stand.close()
+
+
+def _job(s: Server, name: str, env: dict | None = None):
+    return subprocess.run([sys.executable, "-m", "app.jobs", name], cwd=str(CLOUD), env=env or s.env,
+                          capture_output=True, text=True, encoding="utf-8", timeout=120)
+
+
+def suite_jobs(res: Result) -> None:
+    """Задачи cron: ежечасная `cards` досылает очередь, `daily` чистит строки старше 30 дней; без ключа
+    задача не падает и не шлёт."""
+    stand = Stand()
+    private, _ = push.generate()
+    try:
+        with Server(env={**ENV, "DP_VAPID_PRIVATE": private, "DP_PUSH_STAND": stand.url}) as s:
+            pc = _enter(s, DIRECTOR)
+            cid = _register(s, pc)
+            droid = _enter(s, DIRECTOR)
+            _mark(droid, ANDROID)
+            key, auth, sub = _phone(stand.url + "/push/droid")
+            res.check("исходники нашлись: телефон подписан", _push_post(droid, _sub_json(sub)).status, 200)
+            with _base(s.dir / "cloud.db"):
+                with cdb.connect(immediate=True) as con:
+                    push.queue(con, cid, "device", "d_1", "Calculator nou", "Un calculator nou folosește licența.",
+                               "licenta")
+            p = _job(s, "cards")
+            res.ok("задача по часам досылает очередь: служба получила, строка отмечена, строка в выводе",
+                   p.returncode == 0 and len(stand.seen) == 1 and "уведомления: отправлено 1" in p.stdout
+                   and _sql(s, "SELECT sent_at IS NOT NULL FROM push_out")[0][0] == 1,
+                   p.stdout[-800:] + p.stderr[-800:])
+            if stand.seen:
+                plain, _ = _decrypt(stand.seen[0][3], key, auth)
+                res.check("…и телефон её расшифровал", json.loads(plain)["notification"]["title"], "Calculator nou")
+            _sql(s, "UPDATE push_out SET created_at=?", _ago((push.KEEP_DAYS + 1) * 86400))
+            p = _job(s, "daily")
+            res.ok("ежедневная задача: строка очереди старше 30 дней стёрта — словами в отчёте",
+                   "очередь уведомлений: стёрто 1" in p.stdout and _sql(s, "SELECT count(*) FROM push_out")[0][0] == 0,
+                   p.stdout[-800:] + p.stderr[-800:])
+            with _base(s.dir / "cloud.db"):
+                with cdb.connect(immediate=True) as con:
+                    push.queue(con, cid, "device", "d_2", "Calculator nou", "Un calculator nou folosește licența.",
+                               "licenta")
+            p = _job(s, "cards", {k: v for k, v in s.env.items() if k != "DP_VAPID_PRIVATE"})
+            res.ok("без ключа задача не падает и ничего не шлёт; строка ждёт",
+                   p.returncode == 0 and len(stand.seen) == 1 and "уведомления" not in p.stdout
+                   and _sql(s, "SELECT count(*) FROM push_out WHERE sent_at IS NULL")[0][0] == 1,
+                   p.stdout[-800:] + p.stderr[-800:])
+    finally:
+        stand.close()
+
+
+# Скрипт карточки «Notificări» (views._PUSH_JS) исполняется в node: подставные document, navigator, Notification,
+# fetch и location; состояние карточки — класс push-… на <html>, действия — журнал
+_CLIENT_RUN = r"""
+const fs = require("fs");
+const src = fs.readFileSync(process.argv[2], "utf8");
+const KEY = process.argv[3];
+const tick = () => new Promise((ok) => setTimeout(ok, 15));
+
+function list(init) {
+  const a = init.slice();
+  a.contains = (k) => a.includes(k);
+  a.add = (k) => { if (!a.includes(k)) a.push(k); };
+  a.remove = (k) => { const i = a.indexOf(k); if (i >= 0) a.splice(i, 1); };
+  return a;
+}
+
+function el(tag, attrs, log) {
+  return {tag: tag, attrs: attrs, ev: {}, disabled: false,
+          addEventListener(t, f) { this.ev[t] = f; },
+          getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
+          hasAttribute(k) { return k in this.attrs; },
+          submit() { log.push("submit " + this.attrs.action); }};
+}
+
+function match(e, sel) {
+  return sel.split(",").some((one) => {
+    const m = /^(\w*)\[([\w-]+)(?:='([^']*)')?\]$/.exec(one.trim());
+    if (!m) throw new Error("селектор " + one);
+    return (!m[1] || e.tag === m[1]) && e.hasAttribute(m[2]) && (m[3] === undefined || e.getAttribute(m[2]) === m[3]);
+  });
+}
+
+async function run(sc) {
+  const log = [];
+  const timers = [];
+  const keyBytes = Buffer.from(sc.subKey || KEY, "base64url");
+  let browser = null;
+  const mk = (bytes, endpoint) => ({endpoint: endpoint, options: {applicationServerKey: new Uint8Array(bytes).buffer},
+    toJSON() { return {endpoint: this.endpoint, keys: {p256dh: "P", auth: "A"}}; },
+    unsubscribe() { log.push("unsubscribe"); browser = null; return Promise.resolve(true); }});
+  if (sc.sub) browser = mk(keyBytes, "https://fcm.googleapis.com/fcm/send/old");
+  const reg = {pushManager: {
+    getSubscription: () => Promise.resolve(browser),
+    subscribe: (o) => {
+      log.push("subscribe " + (o.userVisibleOnly === true) + " " + Buffer.from(o.applicationServerKey).toString("base64url"));
+      browser = mk(o.applicationServerKey, "https://fcm.googleapis.com/fcm/send/new");
+      return Promise.resolve(browser);
+    }}};
+  const navigator = sc.sw === false ? {} : {serviceWorker: {
+    register: () => Promise.resolve(reg), ready: Promise.resolve(reg),
+    getRegistration: () => (sc.hang ? new Promise(() => {}) : Promise.resolve(reg))}};
+  const Notification = {permission: sc.perm || "default", requestPermission: () => {
+    log.push("ask");
+    Notification.permission = sc.answer || "granted";
+    return Promise.resolve(Notification.permission);
+  }};
+  const window = {};
+  if (sc.pm !== false) window.PushManager = function () {};
+  if (sc.pm !== false) window.Notification = Notification;
+  const fetch = (u, o) => {
+    const b = JSON.parse(o.body);
+    log.push("fetch " + u + " auto=" + b.auto + " " + b.endpoint + " " + o.credentials);
+    const status = sc.reply || 200;
+    return Promise.resolve({ok: status === 200, status: status});
+  };
+  const location = {pathname: "/cont", search: "", reload() { log.push("reload"); }};
+  Object.defineProperty(location, "href", {set(v) { log.push("go " + v); }, get() { return "x"; }});
+  const all = [el("form", {action: "/cont/iesire"}, log),
+               el("form", {action: "/cont/telefon/push/sterge", "data-push-stop": ""}, log),
+               el("button", {"data-push-on": ""}, log)];
+  const card = el("div", {"data-key": KEY, "data-on": sc.on ? "1" : "0", "data-back": "/cont?msg="}, log);
+  const document = {documentElement: {classList: list(sc.classes)},
+                    getElementById: (id) => (id === "dp-push" && sc.card !== false ? card : null),
+                    querySelectorAll: (sel) => all.filter((e) => match(e, sel))};
+  let error = "";
+  try {
+    new Function("document", "navigator", "window", "Notification", "fetch", "location", "setTimeout", src)(
+      document, navigator, window, Notification, fetch, location, (f) => timers.push(f));
+  } catch (err) { error = String(err); }
+  for (let i = 0; i < 4; i++) await tick();
+  const ev = {preventDefault() { log.push("prevent"); }};
+  // форма без обработчика уходит сама, как в браузере, — мимо отписки
+  const send = (f) => (f.ev.submit ? f.ev.submit(ev) : log.push("submit " + f.attrs.action));
+  if (sc.act === "logout") send(all[0]);
+  if (sc.act === "stop") send(all[1]);
+  if (sc.act === "click" && all[2].ev.click) all[2].ev.click();
+  for (let i = 0; i < 4; i++) await tick();
+  if (sc.timers) { timers.forEach((f) => f()); timers.forEach((f) => f()); }
+  return {error: error, state: document.documentElement.classList.filter((k) => k.startsWith("push-")),
+          log: log, off: typeof window.dpPushOff};
+}
+
+const PHONE = ["js-pwa", "pwa-phone"], APP = ["js-pwa", "pwa-phone", "pwa-app"];
+const IOS = ["js-pwa", "pwa-phone", "pwa-app", "pwa-ios"];
+const OTHER = "BDd3_hVL9fZi9Ybo2UUzA284WG5FZR30_95YeZJsiApwXKpNcF1rRPF3foIiBHXRdJI2Qhumhf6_LFTeZaNndIo";
+(async () => {
+  const out = {
+    pc: await run({classes: ["js-pwa"]}),
+    tab: await run({classes: PHONE}),
+    iostab: await run({classes: PHONE.concat(["pwa-ios"])}),
+    none: await run({classes: APP, pm: false}),
+    old: await run({classes: IOS, pm: false}),
+    denied: await run({classes: APP, perm: "denied"}),
+    synced: await run({classes: APP, on: true, sub: true, perm: "granted"}),
+    unknown: await run({classes: APP, on: false, sub: true, perm: "granted", reply: 404}),
+    rekey: await run({classes: APP, on: true, sub: true, subKey: OTHER, perm: "granted"}),
+    lostIos: await run({classes: IOS, on: true, perm: "granted"}),
+    lostDroid: await run({classes: APP, on: true, perm: "granted"}),
+    click: await run({classes: APP, act: "click"}),
+    clickNo: await run({classes: APP, act: "click", answer: "denied"}),
+    logout: await run({classes: APP, on: true, sub: true, perm: "granted", act: "logout"}),
+    stop: await run({classes: APP, on: true, sub: true, perm: "granted", act: "stop"}),
+    hang: await run({classes: APP, on: true, sub: true, perm: "granted", act: "logout", hang: true, timers: true}),
+    pcLogout: await run({classes: ["js-pwa"], act: "logout", sw: false, card: false}),
+  };
+  console.log(JSON.stringify(out));
+})();
+"""
+
+
+def suite_client(res: Result) -> None:
+    """Скрипт карточки в node: вариант карточки по телефону, разрешению и подписке; кнопка подписывает ключом
+    сервера; сверка шлёт `auto`; «Ieșire» и «Oprește» сперва снимают подписку браузера, потом отправляют форму
+    (и через 2 с, если браузер молчит); на «Fără internet» — строка про закрытое приложение."""
+    import shutil
+    from app import views
+    res.check("«Fără internet»: строка про уведомления при закрытом приложении",
+              "Notificările vin și când aplicația este închisă." in views.offline_page(), True)
+    node = shutil.which("node")
+    res.ok("node есть — скрипт карточки проверяется исполнением", node is not None, "node не найден в PATH")
+    if node is None:
+        return
+    _, public = push.generate()
+    with tempfile.TemporaryDirectory(prefix="dp_push_js_") as tmp:
+        run, src = os.path.join(tmp, "run.js"), os.path.join(tmp, "push.js")
+        for path, text in ((run, _CLIENT_RUN), (src, views._PUSH_JS)):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+        p = subprocess.run([node, run, src, public], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    try:
+        out = json.loads(p.stdout)
+    except ValueError:
+        res.ok("node исполнил скрипт карточки", False, (p.stdout + p.stderr)[-1500:])
+        return
+    res.check("исходники нашлись: ни одной ошибки исполнения, dpPushOff для диалога «Deconectează»",
+              {k: (v["error"], v["off"]) for k, v in out.items()}, {k: ("", "function") for k in out})
+    res.check("вариант карточки: ПК, вкладка Android, вкладка iPhone, без PushManager, старый iOS, запрет",
+              {k: out[k]["state"] for k in ("pc", "tab", "iostab", "none", "old", "denied")},
+              {"pc": ["push-pc"], "tab": ["push-tab"], "iostab": ["push-iostab"], "none": ["push-none"],
+               "old": ["push-old"], "denied": ["push-denied"]})
+    sync = "fetch /cont/telefon/push auto=true https://fcm.googleapis.com/fcm/send/"
+    res.check("подписка браузера есть — сверка с сервером (auto, своя кука), «pornite»",
+              (out["synced"]["state"], out["synced"]["log"]), (["push-on"], [sync + "old same-origin"]))
+    res.check("сервер подписку не знает (выключили на нём) — сверка 404, кнопка «Activează»",
+              out["unknown"]["state"], ["push-off"])
+    res.check("подписка под чужим ключом — снята, Android подписывается заново ключом сервера",
+              (out["rekey"]["state"], out["rekey"]["log"]),
+              (["push-on"], ["unsubscribe", f"subscribe true {public}", sync + "new same-origin"]))
+    res.check("сервер «pornite», подписки нет: iPhone — «s-au oprit» без запросов, Android — молча заново",
+              ((out["lostIos"]["state"], out["lostIos"]["log"]), (out["lostDroid"]["state"], out["lostDroid"]["log"])),
+              ((["push-lost"], []), (["push-on"], [f"subscribe true {public}", sync + "new same-origin"])))
+    res.check("кнопка: разрешение, подписка ключом сервера (userVisibleOnly), сервер, назад словами",
+              out["click"]["log"], ["ask", f"subscribe true {public}",
+                                    "fetch /cont/telefon/push auto=false https://fcm.googleapis.com/fcm/send/new "
+                                    "same-origin", "go /cont?msg=push_on#telefon"])
+    res.check("кнопка, телефон запретил — «denied», ни подписки, ни запроса",
+              (out["clickNo"]["state"], out["clickNo"]["log"]), (["push-denied"], ["ask"]))
+    res.check("⛔ «Ieșire»: сперва подписка браузера снята, потом форма", out["logout"]["log"],
+              [sync + "old same-origin", "prevent", "unsubscribe", "submit /cont/iesire"])
+    res.check("⛔ «Oprește pe acest telefon»: сперва подписка браузера снята, потом форма", out["stop"]["log"],
+              [sync + "old same-origin", "prevent", "unsubscribe", "submit /cont/telefon/push/sterge"])
+    res.check("браузер молчит — форма уходит по таймеру, и один раз",
+              [x for x in out["hang"]["log"] if x.startswith("submit")], ["submit /cont/iesire"])
+    res.check("ПК без service worker — «Ieșire» уходит сразу", out["pcLogout"]["log"], ["prevent", "submit /cont/iesire"])

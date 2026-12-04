@@ -478,6 +478,13 @@ def suite_push_outside_tx(res: Result) -> None:
            "jobs.py:daily → jobs.purge_audit" in m, repr(m))
     reach, _ = net_check(_prepend(trees, "push.py", "vapid", "_send(req)"), "push.py")
     res.ok("пара: подпись начала ходить в сеть — видна как сеть", "push.vapid" in reach, sorted(reach))
+    res.ok("сеть push найдена и у прохода очереди: flush, flush_after, задача jobs._push — по цепочке",
+           {"push.flush", "push.flush_after", "jobs._push"} <= reach, sorted(reach))
+    _, m = net_check(_inject(trees, "jobs.py", "daily", "push.flush()"), "push.py")
+    res.ok("пара: проход очереди в транзакции ежедневной задачи — красный", "jobs.py:daily → push.flush" in m, repr(m))
+    _, m = net_check(_inject(trees, "routes_cont.py", "_push_save", "push.flush()"), "push.py")
+    res.ok("пара: проход очереди в транзакции маршрута подписки — красный",
+           "routes_cont.py:_push_save → push.flush" in m, repr(m))
 
 
 # ---------- транзакция, которая пишет, — под замком записи с начала (06.11) ----------

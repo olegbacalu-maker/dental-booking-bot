@@ -113,6 +113,13 @@ def _aid(s: Server, mail: str) -> str:
     return _sql(s, "SELECT id FROM accounts WHERE email=?", mail)[0][0]
 
 
+def _phones_card(page: str) -> str:
+    """Карточка «Telefoane conectate» вкладки: карточка уведомлений над ней тоже говорит «acest telefon»."""
+    pane = re.search(r"data-pane='telefon'>(.*?)</section>", page, re.S)
+    tel = pane.group(1) if pane else ""
+    return tel[tel.find("<h2>Telefoane conectate</h2>"):] if "<h2>Telefoane conectate</h2>" in tel else ""
+
+
 def _ihdr(data: bytes) -> tuple[int, int, int]:
     """(ширина, высота, тип цвета) из IHDR PNG; (0, 0, -1) — не PNG."""
     if data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
@@ -211,17 +218,153 @@ def suite_sw(res: Result) -> None:
     res.check("⛔ в кэш кладётся ОДНО — страница «нет сети» (ноты и формы оплаты в кэш не попадают)",
               calls, [("add", "OFFLINE")])
     res.check("адрес «нет сети»", re.search(r'const OFFLINE = "([^"]+)"', sw).group(1), pwa.OFFLINE_PATH)
-    res.check("из адресов в sw.js — только «нет сети» и кабинет",
-              sorted(set(re.findall(r'"(/[^"]*)"', sw))), sorted({pwa.OFFLINE_PATH, "/cont", "/cont/"}))
+    res.check("из адресов в sw.js — только «нет сети», кабинет и значок уведомления",
+              sorted(set(re.findall(r'"(/[^"]*)"', sw))),
+              sorted({pwa.OFFLINE_PATH, "/cont", "/cont/", pwa.ICON_PATH.format(key="192")}))
     res.ok("перехват — только навигации GET", 'r.mode !== "navigate" || r.method !== "GET"' in sw)
     res.ok("правка «нет сети» меняет имя кэша (браузер ставит новую службу)",
            pwa.sw_js("a") != pwa.sw_js("b") and pwa.sw_js("a") == pwa.sw_js("a"))
+    res.ok("исходники нашлись: обработчики push и notificationclick, запасной текст",
+           all(f'addEventListener("{e}"' in sw for e in ("push", "notificationclick"))
+           and 'const FALLBACK = "' in sw)
+    _sw_events(res, sw)
     with Server(env=ENV) as s:
         r = Client(s.url).get("/sw.js")
         res.ok("/sw.js без входа: text/javascript, Cache-Control: no-cache",
                r.status == 200 and r.headers.get("content-type", "").startswith("text/javascript")
                and r.headers.get("cache-control") == "no-cache", repr(r.headers))
         res.check("сервер отдаёт тот же текст", r.body, sw)
+
+
+# sw.js исполняется в node: подставные self, caches, clients; события push и нажатия — как у браузера
+_SW_RUN = r"""
+const fs = require("fs");
+const src = fs.readFileSync(process.argv[2], "utf8");
+const ORIGIN = "https://cloud.example";
+const on = {};
+const log = [];
+const wins = [];
+const self = {
+  location: new URL(ORIGIN + "/sw.js"),
+  addEventListener: (t, f) => { on[t] = f; },
+  skipWaiting: () => Promise.resolve(),
+  registration: {showNotification: (title, opt) => {
+    const p = new Promise((ok) => setTimeout(ok, 5));
+    log.push({show: title, opt: opt, p: p});
+    return p;
+  }},
+  clients: {
+    matchAll: (o) => { log.push({match: o}); return Promise.resolve(wins.slice()); },
+    openWindow: (u) => { log.push({open: u}); return Promise.resolve(null); },
+    claim: () => Promise.resolve(),
+  },
+};
+const caches = {open: () => Promise.resolve({add: () => Promise.resolve()}), keys: () => Promise.resolve([]),
+                delete: () => Promise.resolve(true), match: () => Promise.resolve(null)};
+new Function("self", "caches", "fetch", src)(self, caches, () => Promise.reject(new Error("offline")));
+
+async function fire(type, e) {
+  const waits = [];
+  const from = log.length;
+  e.waitUntil = (p) => waits.push(p);
+  let error = "";
+  try { on[type](e); } catch (err) { error = String(err); }
+  await Promise.all(waits).catch((err) => { error = String(err); });
+  const seen = log.slice(from);
+  const shows = seen.filter((x) => x.show !== undefined);
+  return {error: error, waits: waits.length, inWait: shows.length > 0 && shows.every((x) => waits.includes(x.p)),
+          shows: shows.map((x) => ({title: x.show, body: x.opt.body, tag: x.opt.tag, lang: x.opt.lang,
+                                    to: x.opt.data && x.opt.data.navigate})),
+          opened: seen.filter((x) => x.open !== undefined).map((x) => x.open)};
+}
+
+const data = (text) => ({json: () => JSON.parse(text)});
+const dwp = (n) => data(JSON.stringify({web_push: 8030, notification: n}));
+(async () => {
+  const out = {};
+  out.full = await fire("push", {data: dwp({title: "T", body: "B", tag: "invoice.c1", lang: "ro",
+                                            navigate: ORIGIN + "/cont?c=c1#plati"})});
+  out.notjson = await fire("push", {data: data("{nu e json")});
+  out.empty = await fire("push", {data: null});
+  out.nonote = await fire("push", {data: data(JSON.stringify({web_push: 8030}))});
+  out.badtitle = await fire("push", {data: dwp({title: 7, body: {x: 1}, navigate: ORIGIN + "/cont"})});
+  const away = {};
+  for (const to of ["https://evil.example/cont", "/admin", "javascript:alert(1)", "//evil.example/cont",
+                    ORIGIN + "/contx", "http://cloud.example/cont"]) {
+    away[to] = (await fire("push", {data: dwp({title: "T", navigate: to})})).shows.map((x) => x.to);
+  }
+  out.away = away;
+  const close = () => { log.push({closed: 1}); };
+  const note = (to) => ({notification: {data: {navigate: to}, close: close}});
+  out.clickNone = await fire("notificationclick", note(ORIGIN + "/cont#plati"));
+  wins.push({url: "https://evil.example/x", focus: () => { log.push({focus: "evil"}); return Promise.resolve(null); },
+             navigate: (u) => { log.push({nav: "evil " + u}); return Promise.resolve(null); }});
+  out.clickForeign = await fire("notificationclick", note(ORIGIN + "/cont#sms"));
+  const navs = [];
+  wins.push({url: ORIGIN + "/cont", focus: function () { return Promise.resolve(this); },
+             navigate: (u) => { navs.push(u); return Promise.resolve(null); }});
+  out.clickOwn = await fire("notificationclick", note(ORIGIN + "/cont?c=c2#licenta"));
+  out.clickOwnTo = navs.slice();
+  navs.length = 0;
+  out.clickEvil = await fire("notificationclick", note("https://evil.example/cont"));
+  out.clickEvilTo = navs.slice();
+  out.evilWindow = log.filter((x) => x.nav !== undefined || x.focus !== undefined).length;
+  console.log(JSON.stringify(out));
+})();
+"""
+
+
+def _sw_events(res: Result, sw: str) -> None:
+    """Обработчики push и нажатия в node: показ ВСЕГДА и внутри waitUntil (иначе Chrome показывает своё
+    «сайт обновлён в фоне», а Safari за пропущенный показ отзывает подписку), запасной текст, нажатие — только
+    в кабинет своего адреса. Без node — красное: молча пропущенная проверка не держит ничего."""
+    import os
+    import shutil
+    import subprocess
+    import tempfile
+    node = shutil.which("node")
+    res.ok("node есть — обработчики sw.js проверяются исполнением", node is not None, "node не найден в PATH")
+    if node is None:
+        return
+    with tempfile.TemporaryDirectory(prefix="dp_sw_") as tmp:
+        run, src = os.path.join(tmp, "run.js"), os.path.join(tmp, "sw.js")
+        for path, text in ((run, _SW_RUN), (src, sw)):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+        p = subprocess.run([node, run, src], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    try:
+        out = json.loads(p.stdout)
+    except ValueError:
+        res.ok("node исполнил sw.js", False, (p.stdout + p.stderr)[-1500:])
+        return
+    origin, fallback = "https://cloud.example", re.search(r'const FALLBACK = "([^"]+)"', sw).group(1)
+    full = out["full"]
+    res.check("push: показ — заголовок, текст, тег, язык и переход из тела",
+              (full["error"], full["shows"]),
+              ("", [{"title": "T", "body": "B", "tag": "invoice.c1", "lang": "ro",
+                     "to": origin + "/cont?c=c1#plati"}]))
+    res.ok("⛔ push: показ внутри waitUntil (служба не засыпает до показа)",
+           full["waits"] == 1 and full["inWait"], repr(full))
+    for key, label in (("notjson", "тело не JSON"), ("empty", "тела нет"), ("nonote", "без notification"),
+                       ("badtitle", "заголовок не строка")):
+        got = out[key]
+        res.ok(f"⛔ push, {label}: всё равно показ, запасной текст, переход в кабинет",
+               got["error"] == "" and got["inWait"] and len(got["shows"]) == 1
+               and got["shows"][0]["title"] == fallback and got["shows"][0]["to"] == origin + "/cont"
+               and isinstance(got["shows"][0]["body"], str), repr(got))
+    res.check("⛔ push: переход на чужой адрес, вне /cont, javascript: и http — в кабинет",
+              out["away"], {k: [origin + "/cont"] for k in out["away"]})
+    res.ok("нажатие без окна: открыть кабинет по адресу уведомления, внутри waitUntil",
+           out["clickNone"]["opened"] == [origin + "/cont#plati"] and out["clickNone"]["waits"] == 1,
+           repr(out["clickNone"]))
+    res.ok("нажатие при чужом окне: чужое не трогается, открывается кабинет",
+           out["clickForeign"]["opened"] == [origin + "/cont#sms"] and out["evilWindow"] == 0,
+           repr(out["clickForeign"]))
+    res.ok("нажатие при окне кабинета: то же окно, переход по адресу уведомления",
+           out["clickOwnTo"] == [origin + "/cont?c=c2#licenta"] and out["clickOwn"]["opened"] == [],
+           repr(out))
+    res.ok("⛔ нажатие: чужой адрес в данных уведомления — всё равно кабинет",
+           out["clickEvilTo"] == [origin + "/cont"], repr(out["clickEvilTo"]))
 
 
 def suite_head(res: Result) -> None:
@@ -409,14 +552,14 @@ def suite_phones(res: Result) -> None:
         _sub(s, aid, _sid(droid), "droid")
         _sub(s, aid, _sid(iph), "iph")
         page = pc.get("/cont").body
-        tel = re.search(r"data-pane='telefon'>(.*?)</section>", page, re.S).group(1)
+        tel = _phones_card(page)
         keys = re.findall(r"action='/cont/telefon/([0-9a-f]+)/deconecteaza'", tel)
         res.ok("список: два телефона с метками и почтой, «acest telefon» на ПК нет",
                len(keys) == 2 and "Android · Chrome" in tel and "iPhone" in tel and DIRECTOR in tel
                and "acest telefon" not in tel and "Niciun telefon" not in tel, tel[-2500:])
         res.ok("в странице — не сессия, а её отпечаток",
                _sid(droid) not in page and _sid(iph) not in page)
-        own = droid.get("/cont").body
+        own = _phones_card(droid.get("/cont").body)
         res.ok("в окне приложения своя строка помечена «acest telefon» и знает, что она своя",
                "acest telefon" in own and "data-own>" in own)
 

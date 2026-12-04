@@ -9,7 +9,7 @@ from __future__ import annotations
 import html
 from datetime import datetime, timedelta, timezone
 
-from . import ads, config, contracts, license, maib, mail, modele, pwa, sms, sms_guide, tiers, trial
+from . import ads, config, contracts, license, maib, mail, modele, push, pwa, sms, sms_guide, tiers, trial
 from . import emailconf  # подтверждение ящика (27.10)
 from . import payments as pay  # ⚠️ не `payments`: так зовётся параметр карточки клиники (список строк)
 
@@ -1836,6 +1836,13 @@ CONT_MSG = {
                          "Google sau scrieți-ne.",
     "logged_out": "Ați ieșit din cont.",
     "phone_off": "Telefonul a fost deconectat.",
+    "push_on": "Notificările au fost pornite.",
+    "push_off": "Notificările au fost oprite pe acest telefon.",
+    "push_saved": "Alegerile au fost salvate.",
+    "push_test": "Notificarea de probă a plecat; dacă nu apare într-un minut, verificați setările telefonului.",
+    "push_test_many": f"Ați trimis deja {push.TEST_PER_HOUR} notificări de probă în ultima oră. Încercați mai târziu.",
+    "push_fail": "Notificarea nu a putut fi trimisă. Încercați din nou sau scrieți-ne.",
+    "push_none": "Notificările nu sunt pornite pe acest telefon.",
     "registered_issued": "Clinica a fost înregistrată, perioada de probă este activă. Descărcați programul: "
                          "la prima pornire introduceți aceleași date, iar programul se activează cu codul pe "
                          "care îl trimitem pe e-mailul clinicii.",
@@ -1955,7 +1962,7 @@ CONT_MSG = {
 # вкладка «Abonament și plăți» отозванной клиники: ни формы ноты, ни карты (revoke.py, 11.11)
 _CONT_REVOKED_PAY = ("<p class='lic' style='margin:0'>Licența clinicii a fost retrasă de DentPilot — plata abonamentului "
                      f"nu este disponibilă. Pentru detalii scrieți-ne la {esc(config.SUPPORT_EMAIL)}.</p>")
-_CONT_OK = {"logged_out", "phone_off", "registered_issued", "registered_requested", "saved", "note_created", "note_exists",
+_CONT_OK = {"logged_out", "phone_off", "push_on", "push_off", "push_saved", "push_test", "registered_issued", "registered_requested", "saved", "note_created", "note_exists",
             "note_replaced", "card_paid", "clinic_added", "clinic_added_wait", "group_created",
             "group_replaced", "group_cancelled",
             "linked", "sms_requested", "sms_requested_data", "sms_paper_ok", "sms_paper_pay", "doc_ok", "sms_note_created", "sms_note_exists",
@@ -3300,6 +3307,51 @@ _PWA_JS = ("(function(){var h=document.documentElement,ua=navigator.userAgent,t=
            "ios||and?'pwa-phone':'pwa-pc');"
            "if(ios&&/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua))h.classList.add('pwa-ios-other')})();")
 
+# Уведомления на телефоне (push.py). Выход, «Oprește» и отключение своего телефона сперва снимают подписку
+# браузера: сервер свою стирает сам, а живая подписка в браузере при новом входе вернулась бы сверкой.
+# Сверка при каждом открытии: подписку iPhone система может снять молча, события об этом нет; Android с
+# разрешением подписывается заново сам, iPhone — только нажатием (так велит Apple), ему карточка «s-au oprit».
+# Разрешение и подписка — в одном обработчике нажатия: iPhone иначе откажет.
+_PUSH_JS = (
+    "(function(){var h=document.documentElement,c=document.getElementById('dp-push');"
+    "function q(s){return document.querySelectorAll(s)}"
+    "function pm(){return 'serviceWorker' in navigator&&'PushManager' in window}"
+    "function st(s){[].slice.call(h.classList).forEach(function(k){if(k.indexOf('push-')===0)h.classList.remove(k)});"
+    "h.classList.add('push-'+s)}"
+    "function drop(cb){var done=false;function go(){if(!done){done=true;cb()}}setTimeout(go,2000);"
+    "if(!pm())return go();navigator.serviceWorker.getRegistration('/').then(function(r){"
+    "return r&&r.pushManager?r.pushManager.getSubscription():null}).then(function(s){return s&&s.unsubscribe()})"
+    ".then(go,go)}"
+    "window.dpPushOff=drop;"
+    "q(\"form[action='/cont/iesire'],form[data-push-stop]\").forEach(function(f){f.addEventListener('submit',"
+    "function(e){e.preventDefault();drop(function(){f.submit()})})});"
+    "if(!c)return;var key=c.getAttribute('data-key'),on=c.getAttribute('data-on')==='1',"
+    "ios=h.classList.contains('pwa-ios');"
+    "if(!h.classList.contains('pwa-phone'))return st('pc');if(!h.classList.contains('pwa-app'))return st(ios?'iostab':'tab');"
+    "if(!pm()||!('Notification' in window))return st(ios?'old':'none');"
+    "if(Notification.permission==='denied')return st('denied');st(on?'on':'off');"
+    "var b=atob(key.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((key.length+3)%4)),K=new Uint8Array(b.length),R=null;"
+    "for(var i=0;i<b.length;i++)K[i]=b.charCodeAt(i);"
+    "function same(s){var k=s.options&&s.options.applicationServerKey;if(!k)return true;k=new Uint8Array(k);"
+    "if(k.length!==K.length)return false;for(var i=0;i<k.length;i++)if(k[i]!==K[i])return false;return true}"
+    "function send(s,auto){var j=s.toJSON();return fetch('/cont/telefon/push',{method:'POST',credentials:'same-origin',"
+    "headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:j.endpoint,keys:j.keys,auto:auto})})}"
+    "function sub(r){return r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:K})}"
+    "function back(code){var u=c.getAttribute('data-back')+code+'#telefon';"
+    "if(location.pathname+location.search===u.split('#')[0])location.reload();else location.href=u}"
+    "navigator.serviceWorker.register('" + pwa.SW_PATH + "').then(function(){return navigator.serviceWorker.ready})"
+    ".then(function(r){R=r;return r.pushManager.getSubscription()})"
+    ".then(function(s){return s&&!same(s)?s.unsubscribe().then(function(){return null}):s})"
+    ".then(function(s){if(s)return send(s,true).then(function(x){st(x.ok?'on':'off')});if(!on)return;"
+    "if(Notification.permission==='granted'&&!ios)return sub(R).then(function(n){return send(n,true)})"
+    ".then(function(x){st(x.ok?'on':'lost')});st('lost')}).catch(function(){});"
+    "q('[data-push-on]').forEach(function(btn){btn.addEventListener('click',function(){btn.disabled=true;"
+    "Notification.requestPermission().then(function(v){if(v!=='granted'){btn.disabled=false;"
+    "return st(v==='denied'?'denied':'off')}"
+    "return (R?Promise.resolve(R):navigator.serviceWorker.ready).then(sub).then(function(n){return send(n,false)})"
+    ".then(function(x){back(x.ok?'push_on':'push_fail')})}).catch(function(){btn.disabled=false;back('push_fail')})"
+    "})})})();")
+
 # Кнопка установки Android — только когда браузер прислал beforeinstallprompt (Samsung Internet, Firefox его не
 # шлют: там строка про меню браузера). Метка приложения — один раз за вкладку: если кука не встала, страница не
 # уходит в круг перезагрузок. Возврат в окно приложения после минуты — свежая страница (нот и срока лицензии в
@@ -3318,7 +3370,8 @@ _PWA_LATE_JS = (
     "if(d){q('form[data-phone]').forEach(function(x){x.addEventListener('submit',function(e){e.preventDefault();f=x;"
     "d.querySelector('.q').textContent=x.hasAttribute('data-own')?d.getAttribute('data-own')"
     ":d.getAttribute('data-other').replace('{}',x.getAttribute('data-phone'));d.hidden=false})});"
-    "d.querySelector('[data-dlg-yes]').addEventListener('click',function(){if(f)f.submit()});"
+    "d.querySelector('[data-dlg-yes]').addEventListener('click',function(){if(!f)return;"
+    "if(f.hasAttribute('data-own')&&window.dpPushOff)window.dpPushOff(function(){f.submit()});else f.submit()});"
     "q('[data-dlg-close]').forEach(function(b){b.addEventListener('click',function(){d.hidden=true;f=null})})}"
     "function seen(){var a=document.querySelector('.ctabs a.on');if(a)a.parentNode.scrollLeft="
     "Math.max(0,a.offsetLeft-a.parentNode.offsetWidth/2+a.offsetWidth/2)}"
@@ -3334,7 +3387,7 @@ _PWA_LATE_JS = (
     "(n?navigator.setAppBadge(n):navigator.clearAppBadge()).catch(function(){})}"
     "var hid=0,dirty=false;document.addEventListener('input',function(){dirty=true});"
     "document.addEventListener('visibilitychange',function(){if(document.hidden){hid=Date.now();return}"
-    "if(hid&&!dirty&&Date.now()-hid>=60000)location.reload()})})();")
+    "if(hid&&!dirty&&Date.now()-hid>=60000)location.reload()})})();" + _PUSH_JS)
 
 _PWA_CSS = """
 .only,.oi-ios,.oi-android,.o-phone{display:none}
@@ -3382,6 +3435,16 @@ button.danger{background:#B91C1C!important;border-color:#B91C1C!important;color:
 @media (min-width:721px){.pwa-dlg{align-items:center}}
 @media (max-width:720px){.pwa-inst .qrrow{grid-template-columns:1fr}.phones li{grid-template-columns:34px minmax(0,1fr)}.phones li form{grid-column:2;justify-self:start}}
 html.pwa-app .top{padding-top:env(safe-area-inset-top)}
+.pu{display:none}
+html:not(.js-pwa) .pu-pc,html.push-pc .pu-pc,html.push-tab .pu-tab,html.push-iostab .pu-iostab,html.push-old .pu-old,
+html.push-none .pu-none,html.push-denied .pu-denied,html.push-off .pu-off,html.push-lost .pu-lost,html.push-on .pu-on{display:block}
+.pwa-push .pbtns{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}.pwa-push .pbtns form{margin:0}
+.pwa-push h4.lh{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:0 0 8px}
+.nset{margin:6px 0 0}.nset .grp{border:1px solid var(--line);border-radius:12px;padding:4px 12px 8px;margin:0 0 10px}
+.nset .grp .gh{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:700;margin:8px 0 2px}
+.nset label.chk{display:flex;gap:10px;align-items:flex-start;margin:8px 0 0;font-size:14px;line-height:1.35;font-weight:500}
+.nset label.chk input{accent-color:var(--teal);width:18px;height:18px;margin:1px 0 0;flex:none}
+.nset .when{display:block;font-size:12.5px;color:var(--muted);font-weight:400}
 """
 
 PWA_T = {
@@ -3422,6 +3485,37 @@ PWA_T = {
     "off_text": "Contul clinicii se deschide doar cu internet: nota de plată și termenul licenței trebuie să fie la zi. "
                 "Verificați conexiunea și încercați din nou.",
     "off_btn": "Încearcă din nou",
+    "off_small": "Notificările vin și când aplicația este închisă.",
+    "notif_title": "Notificări pe acest telefon",
+    "notif_text": "Notificările vin pe ecranul telefonului, și cu aplicația închisă. Textul se vede și pe ecranul "
+                  "blocat, de aceea conține doar clinica, evenimentul și o dată sau un număr — fără date ale "
+                  "pacienților și fără sume. E-mailurile către clinică pleacă în continuare.",
+    "notif_each": "Notificările le alege fiecare persoană pe telefonul ei: cine are acces la contul clinicii își "
+                  "pornește singur notificările.",
+    "notif_na": "Notificările nu sunt disponibile deocamdată.",
+    "notif_pc": "Notificările vin pe telefon: puneți DentPilot pe telefon (codul de mai sus) și porniți-le acolo.",
+    "notif_tab": "Notificările vin din aplicația de pe ecranul telefonului. Puneți întâi DentPilot pe ecran (mai sus) "
+                 "și deschideți-l de acolo.",
+    "notif_iostab": "Pe iPhone notificările vin doar din aplicația de pe ecranul principal. Puneți întâi DentPilot pe "
+                    "ecranul principal (pașii de mai sus) și deschideți-l de acolo.",
+    "notif_old": "Notificările pe iPhone cer iOS 16.4 sau mai nou. Actualizați telefonul: Configurări › General › "
+                 "Actualizare software.",
+    "notif_none": "Acest browser nu primește notificări. Pe Android folosiți Chrome; pe iPhone — aplicația de pe "
+                  "ecranul principal.",
+    "notif_denied_android": "Notificările sunt blocate în setările telefonului. Porniți-le: Setări › Aplicații › "
+                            "DentPilot › Notificări, apoi reveniți aici.",
+    "notif_denied_ios": "Notificările sunt blocate în setările telefonului. Porniți-le: Configurări › Notificări › "
+                        "DentPilot › Permiteți notificările.",
+    "notif_btn": "Activează notificările",
+    "notif_lost": "Notificările s-au oprit pe acest telefon.",
+    "notif_again": "Activează din nou",
+    "notif_on": "Notificările sunt pornite pe acest telefon.",
+    "notif_test": "Trimite o notificare de probă",
+    "notif_stop": "Oprește pe acest telefon",
+    "notif_list": "Ce primiți pe acest telefon",
+    "notif_foot": "Alegerile sunt doar pentru acest telefon.",
+    "notif_save": "Salvează",
+    "phones_push": ("notificări oprite", "notificări pornite"),
     "ios_login": "Pe iPhone, în aplicație, intrarea cu codul pe e-mail merge cel mai sigur: Google poate deschide o "
                  "fereastră separată.",
     "pc_only": "DentPilot se instalează pe calculatorul clinicii — deschideți contul pe calculator.",
@@ -3478,13 +3572,58 @@ def _pwa_phones(phones: list, q: str = "") -> str:
         tag = f"<span class='tag ok'>{PWA_T['phones_here']}</span>" if p["own"] else ""
         rows += (f"<li><span class='pico'>{_ic('phone', 18)}</span><div><div class='nm'>{esc(p['label'])}{tag}</div>"
                  f"<div class='em'>{esc(p['email'])}</div>"
-                 f"<div class='when'>{PWA_T['phones_row'].format(_ro(p['created_at']), _ro(p['seen_at']))}</div></div>"
+                 f"<div class='when'>{PWA_T['phones_row'].format(_ro(p['created_at']), _ro(p['seen_at']))} · "
+                 f"{PWA_T['phones_push'][bool(p.get('push'))]}</div></div>"
                  f"<form method='post' action='/cont/telefon/{esc(p['key'])}/deconecteaza{q}' "
                  f"data-phone='{esc(p['label'])}'{' data-own' if p['own'] else ''}>"
                  f"<button class='sm'>{PWA_T['phones_off']}</button></form></li>")
     body = f"<ul class='phones'>{rows}</ul>" if rows else f"<p class='muted' style='margin:0'>{PWA_T['phones_empty']}</p>"
     return (f"<div class='card'>{_chead('phone', PWA_T['phones_title'], PWA_T['phones_sub'])}{body}"
             f"<p class='note'>{PWA_T['phones_foot']}</p></div>")
+
+
+def _pwa_notif(p: dict, q: str) -> str:
+    """«Notificări pe acest telefon». Сервер знает ключ VAPID и подписку этой сессии; разрешение телефона,
+    подписку браузера и окно приложения знает только телефон — скрипт ставит класс `push-…` на <html>,
+    CSS показывает один вариант. Галочки — только у включённых; группа SMS — если пакет предложен."""
+    head = (f"{_chead('bell', PWA_T['notif_title'])}<p class='lead2'>{PWA_T['notif_text']}</p>"
+            f"<p class='muted' style='margin:0 0 12px;font-size:13.5px'>{PWA_T['notif_each']}</p>")
+    if not p["key"]:
+        return f"<div class='card pwa-push'>{head}<div class='warnbox' style='margin:0'>{PWA_T['notif_na']}</div></div>"
+    back = f"/cont{q}{'&' if q else '?'}msg="
+    groups = ""
+    for g in push.CHOICES:
+        if g.sms and not p["sms"]:
+            continue
+        rows = "".join(f"<label class='chk'><input type='checkbox' name='ev' value='{c.key}'"
+                       f"{' checked' if c.key in p['events'] else ''}><input type='hidden' name='shown' value='{c.key}'>"
+                       f"<span>{esc(c.label)}<span class='when'>{esc(c.hint)}</span></span></label>" for c in g.choices)
+        groups += f"<div class='grp'><div class='gh'>{esc(g.title)}</div>{rows}</div>"
+    t = p.get("test")
+    failed = (f"<div class='warnbox' style='margin:0 0 12px'>{cont_text('push_fail')}</div>"
+              if t is not None and not t["sent_at"] and t["tries"] >= push.TRIES else "")
+    on = (f"<div class='pu pu-on'><p class='okline' style='margin:0 0 12px'>{_CHECK}<span>{PWA_T['notif_on']}</span></p>"
+          f"{failed}<div class='pbtns'><form method='post' action='/cont/telefon/test{q}'>"
+          f"<button>{PWA_T['notif_test']}</button></form>"
+          f"<form method='post' action='/cont/telefon/push/sterge{q}' data-push-stop>"
+          f"<button>{PWA_T['notif_stop']}</button></form></div>"
+          f"<h4 class='lh'>{PWA_T['notif_list']}</h4>"
+          f"<form class='nset' method='post' action='/cont/telefon/notificari{q}'>{groups}"
+          f"<p class='muted' style='margin:4px 0 10px'>{PWA_T['notif_foot']}</p>"
+          f"<button class='primary'>{PWA_T['notif_save']}</button></form></div>")
+    box = "<div class='pu pu-{}'><div class='warnbox' style='margin:0'>{}</div></div>".format
+    return (f"<div class='card pwa-push' id='dp-push' data-key='{esc(p['key'])}' data-on='{1 if p['on'] else 0}' "
+            f"data-back='{esc(back)}'>{head}"
+            f"<div class='pu pu-pc'><p class='muted' style='margin:0'>{PWA_T['notif_pc']}</p></div>"
+            + box("tab", PWA_T["notif_tab"]) + box("iostab", PWA_T["notif_iostab"]) + box("old", PWA_T["notif_old"])
+            + box("none", PWA_T["notif_none"])
+            + box("denied", f"<span class='oi-android'>{PWA_T['notif_denied_android']}</span>"
+                            f"<span class='oi-ios'>{PWA_T['notif_denied_ios']}</span>")
+            + f"<div class='pu pu-off'><p style='margin:0'><button class='primary' type='button' data-push-on>"
+              f"{_ic('bell')} {PWA_T['notif_btn']}</button></p></div>"
+              f"<div class='pu pu-lost'><div class='warnbox' style='margin:0 0 12px'>{PWA_T['notif_lost']}</div>"
+              f"<p style='margin:0'><button class='primary' type='button' data-push-on>{_ic('bell')} "
+              f"{PWA_T['notif_again']}</button></p></div>{on}</div>")
 
 
 def _pwa_dialog() -> str:
@@ -3504,7 +3643,7 @@ def offline_page() -> str:
              f"<h2 style='margin:0 0 8px;font-size:22px;letter-spacing:-.02em'>{PWA_T['off_title']}</h2>"
              f"<p style='margin:0 0 18px;font-size:15px;line-height:1.55'>{PWA_T['off_text']}</p>"
              f"<p style='margin:0'><button class='primary' onclick='location.reload()'>{PWA_T['off_btn']}</button></p>"
-             f"</div>")
+             f"<p class='muted' style='margin:14px 0 0;font-size:13px'>{PWA_T['off_small']}</p></div>")
     return _cont_shell(PWA_T["off_title"], inner, plain=True)
 
 
@@ -3657,7 +3796,8 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
              "clinica": data + (_clinics_card(cab, c["id"], now) if multi else "") + branches,
              "sms": shop_card + sms_card,
              "documente": _cont_docs_body(c, list(docs), docs_mine, docs_fragment, q, modele_sms),
-             "telefon": (_pwa_install() + _pwa_phones(phone["phones"], q)) if phone is not None else ""}
+             "telefon": (_pwa_install() + _pwa_notif(phone["push"], q) + _pwa_phones(phone["phones"], q))
+             if phone is not None else ""}
     # счётчик «ждёт вас» у вкладки: открытая нота (своя или общая); у SMS — ожидающие ноты SMS и имя,
     # запрошенное без загруженного заявления
     counts = {"plati": 1 if (pending or group is not None) else 0,

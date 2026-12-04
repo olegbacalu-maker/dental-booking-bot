@@ -62,6 +62,8 @@ ROUTES = {
     ("GET", "/cont/acceptari"): "own", ("GET", "/cont/acceptari/{aid}"): "own",
     # кабинет на телефоне (pwa.py): приложение — у входа своей почтой, у кнопки программы его нет
     ("POST", "/cont/telefon/aplicatie"): "deny", ("POST", "/cont/telefon/{key}/deconecteaza"): "deny",
+    ("POST", "/cont/telefon/push"): "deny", ("POST", "/cont/telefon/push/sterge"): "deny",
+    ("POST", "/cont/telefon/notificari"): "deny", ("POST", "/cont/telefon/test"): "deny",
 }
 
 

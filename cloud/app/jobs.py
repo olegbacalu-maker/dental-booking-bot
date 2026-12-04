@@ -45,7 +45,7 @@ import sys
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 
-from . import config, db, mail, maib, paylink, payments, plink, pwa, sms, smsmd, tiers
+from . import config, db, mail, maib, paylink, payments, plink, push, pwa, sms, smsmd, tiers
 
 log = logging.getLogger("cloud.jobs")
 
@@ -94,12 +94,16 @@ class Report:
     purged: int = 0                                                 # строк журнала старше срока снято
     links: int = 0                                                  # кодов ссылок ответа старше срока стёрто
     sessions: int = 0                                               # сессий кабинета с истёкшим сроком стёрто
+    push_old: int = 0                                               # строк очереди уведомлений старше срока стёрто
+    push: str = ""                                                  # итог отправки уведомлений словами
 
     def line(self) -> str:
         return (f"писем: {len(self.sent)}, пропущено: {len(self.skipped)}, ошибок: {len(self.failed)}, "
                 f"картой оплачено: {len(self.cards)}" + (f"; SMS: {self.sms}" if self.sms else "")
                 + (f"; журнал: снято {self.purged} строк старше {config.AUDIT_KEEP_DAYS} дн." if self.purged else "")
-                + (f"; ссылки ответа: стёрто {self.links}" if self.links else ""))
+                + (f"; ссылки ответа: стёрто {self.links}" if self.links else "")
+                + (f"; уведомления: {self.push}" if self.push else "")
+                + (f"; очередь уведомлений: стёрто {self.push_old}" if self.push_old else ""))
 
 
 _SUBS = """SELECT c.*, s.plan, s.price, s.tier, s.sms_until, s.valid_until, s.grace_days
@@ -264,6 +268,7 @@ def daily(now: datetime | None = None, send=mail.send, who: str = WHO) -> Report
             rep.purged = purge_audit(con, now)
             rep.links = plink.purge(con, now)       # коды ответа пациента: через LINK_KEEP_DAYS после визита
             rep.sessions = pwa.purge(con, now)      # сессии кабинета с истёкшим сроком: кука без строки не пускает
+            rep.push_old = push.purge(con, now)
     except Exception as e:  # noqa: BLE001 — срок журнала не останавливает письма о подписках
         log.error("срок журнала: %r", e)
         rep.failed.append(("_audit", repr(e)))
@@ -283,9 +288,23 @@ def daily(now: datetime | None = None, send=mail.send, who: str = WHO) -> Report
         except Exception as e:  # noqa: BLE001 — одна клиника не останавливает остальных
             log.error("напоминания клинике %s: %r", row["id"], e)
             rep.failed.append((row["id"], repr(e)))
+    _push(rep)
     with db.connect(immediate=True) as con:
         db.audit(con, who, "daily", None, f"на {rep.at}: {rep.line()}")
     return rep
+
+
+def _push(rep: Report) -> None:
+    """Очередь уведомлений — после писем, вне транзакций: досылает и то, что не ушло после запроса
+    (процесс умер, служба отвечала 5xx)."""
+    try:
+        done = push.flush()
+    except Exception as e:  # noqa: BLE001 — уведомления не останавливают отчёт задачи
+        log.error("уведомления: %r", e)
+        rep.failed.append(("_push", repr(e)))
+        return
+    if done.sent or done.gone or done.retry or done.refused or done.dropped:
+        rep.push = done.line()
 
 
 def cards(who: str = CARDS_WHO) -> Report:
@@ -294,6 +313,7 @@ def cards(who: str = CARDS_WHO) -> Report:
     сутки ничего не говорят, а оплата и так оставляет свои (payment_paid, issue, mail)."""
     rep = Report(at=datetime.now(timezone.utc).strftime(db.TS))
     settle_cards(who, rep, timedelta(hours=CARDS_HOURS))
+    _push(rep)
     return rep
 
 
@@ -314,6 +334,8 @@ def main(argv=None) -> int:
             print(f"пропущено {cid}: {why}")
         for cid, err in rep.failed:
             print(f"ошибка {cid}: {err}")
+        if rep.push:
+            print(f"уведомления: {rep.push}")
         tail = (f"картой оплачено: {len(rep.cards)}, maib не ответил: {len(rep.skipped)}, ошибок: {len(rep.failed)}"
                 if maib.enabled() else "DP_MAIB_* пусты — карт нет, спрашивать некого")
         print(f"{rep.at}: {tail}")

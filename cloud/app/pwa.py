@@ -15,7 +15,8 @@
 
 Манифест, `sw.js`, значки и страница «нет сети» — без входа: браузер берёт манифест и `sw.js` без куки.
 `sw.js` кэширует ОДНУ страницу — «нет сети»: страницы кабинета с нотами и формами оплаты в кэш не попадают, и
-после выхода на телефоне чистить нечего.
+после выхода на телефоне чистить нечего. Ещё он показывает уведомления push (push.py) и по нажатию открывает
+кабинет.
 """
 from __future__ import annotations
 
@@ -69,8 +70,13 @@ MANIFEST = {
 
 # Перехват — только навигации кабинета: при обрыве сети вместо ошибки браузера — своя страница из кэша.
 # Ничего, кроме неё, в кэш не кладётся (см. шапку модуля).
+# Уведомление показывается ВСЕГДА и внутри waitUntil, даже из неразобранного тела: Chrome за push без показа
+# выводит своё «обновлено в фоне», Safari после трёх таких снимает подписку, а показ после конца события для
+# обоих — тоже «без показа». Нажатие ведёт только в кабинет этого сайта, что бы ни пришло в теле.
 _SW = """const OFFLINE = "%(offline)s";
 const CACHE = "dp-offline-%(ver)s";
+const ICON = "%(icon)s";
+const FALLBACK = "DentPilot — deschideți contul";
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.add(OFFLINE)).then(() => self.skipWaiting()));
@@ -90,6 +96,41 @@ self.addEventListener("fetch", (e) => {
   if (u.pathname !== "/cont" && !u.pathname.startsWith("/cont/")) return;
   e.respondWith(fetch(r).catch(() => caches.match(OFFLINE)));
 });
+
+function inside(to) {
+  try {
+    const u = new URL(to, self.location.origin);
+    if (u.origin === self.location.origin && (u.pathname === "/cont" || u.pathname.startsWith("/cont/"))) return u.href;
+  } catch (err) { /* не адрес */ }
+  return new URL("/cont", self.location.origin).href;
+}
+
+function text(v) {
+  return typeof v === "string" ? v : "";
+}
+
+self.addEventListener("push", (e) => {
+  let n = {};
+  try {
+    n = (e.data && e.data.json().notification) || {};
+  } catch (err) {
+    n = {};
+  }
+  const tag = text(n.tag);
+  e.waitUntil(self.registration.showNotification(text(n.title) || FALLBACK, {
+    body: text(n.body), tag: tag, renotify: tag !== "", lang: "ro", icon: ICON, data: {navigate: inside(n.navigate)},
+  }));
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const to = inside(e.notification.data && e.notification.data.navigate);
+  e.waitUntil(self.clients.matchAll({type: "window", includeUncontrolled: true}).then((ws) => {
+    const w = ws.find((x) => new URL(x.url).origin === self.location.origin);
+    if (!w) return self.clients.openWindow(to);
+    return w.focus().then((f) => (f || w).navigate(to)).catch(() => self.clients.openWindow(to));
+  }));
+});
 """
 
 
@@ -101,7 +142,7 @@ def sw_js(offline_html: str) -> str:
     """Текст `sw.js`. Имя кэша — от страницы «нет сети»: правка страницы меняет байты `sw.js`, браузер ставит
     новый и забирает новую страницу, старый кэш снимается."""
     ver = hashlib.sha256(offline_html.encode("utf-8")).hexdigest()[:12]
-    return _SW % {"offline": OFFLINE_PATH, "ver": ver}
+    return _SW % {"offline": OFFLINE_PATH, "ver": ver, "icon": ICON_PATH.format(key="192")}
 
 
 def icon(key: str) -> bytes | None:
@@ -177,14 +218,17 @@ def close(con: sqlite3.Connection, aid: str, sid: str) -> None:
 
 
 def phones(con: sqlite3.Connection, clinic_id: str, own_sid: str = "") -> list[dict]:
-    """Телефоны-приложения записей с входом в клинику, последний открытый первым."""
-    rows = con.execute("SELECT s.id, s.label, s.created_at, s.seen_at, a.email FROM cont_sessions s "
+    """Телефоны-приложения записей с входом в клинику, последний открытый первым; `push` — есть ли у телефона
+    подписка уведомлений."""
+    rows = con.execute("SELECT s.id, s.label, s.created_at, s.seen_at, a.email, "
+                       "EXISTS(SELECT 1 FROM push_subs p WHERE p.session_id = s.id) AS push FROM cont_sessions s "
                        "JOIN account_clinics x ON x.account_id = s.account_id "
                        "JOIN accounts a ON a.id = s.account_id "
                        "WHERE x.clinic_id=? AND s.app=1 AND s.expires_at > ? ORDER BY s.seen_at DESC",
                        (clinic_id, db.now_iso())).fetchall()
     return [{"key": _key(r["id"]), "label": r["label"] or "Telefon", "email": r["email"] or "",
-             "created_at": r["created_at"], "seen_at": r["seen_at"], "own": bool(own_sid) and r["id"] == own_sid}
+             "created_at": r["created_at"], "seen_at": r["seen_at"], "own": bool(own_sid) and r["id"] == own_sid,
+             "push": bool(r["push"])}
             for r in rows]
 
 
