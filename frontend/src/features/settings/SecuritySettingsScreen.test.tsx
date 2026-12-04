@@ -2,7 +2,7 @@ import { cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../../services/api'
 import { ApiError } from '../../types/api'
-import type { BackupData, SecurityData } from './settings'
+import type { BackupData, ClinicBy, SecurityData, SettingsChanges } from './settings'
 import { BackupSettingsScreen, loadBackupSettings } from './BackupSettingsScreen'
 import { openScreen } from '../../test/openScreen'
 import { loadSecuritySettings, SecuritySettingsScreen } from './SecuritySettingsScreen'
@@ -28,6 +28,21 @@ const SEC: SecurityData = {
 /* Экран открыт из сети (02.11): подсказка сервера вместо кнопок `auth.LOCAL_ONLY`. */
 const REMOTE = { code: 'only_local', tone: 'warn',
   text: 'Această acțiune se face doar pe calculatorul principal al clinicii' }
+/* Выбор директора «Setările clinicii le schimbă»: перечни — короткие выдуманные, экран их не знает. */
+const CLINIC_BY: ClinicBy = {
+  title: 'Setările clinicii le schimbă', value: 'director',
+  options: [{ value: 'director', label: 'Doar directorul' }, { value: 'receptie', label: 'Directorul și recepția' }],
+  opens: ['Clinica', 'Servicii'], stays: ['Stare sistem', 'Licența'],
+  note: 'Comenzile SMS rămân la director.', remote: null,
+}
+/* «Modificări în setări»: готовые строки летописи сервера, свежие первыми; данные выдуманные. */
+const CHANGES: SettingsChanges = {
+  days: 90, cut: false,
+  rows: [
+    { id: 12, at: '04.12.2026 10:15', who: 'Ana R', text: 'Servicii, „Igienizare”: preț: „1100 MDL” (înainte: „1000 MDL”)' },
+    { id: 7, at: '02.12.2026 18:40', who: 'Director', text: 'Setările clinicii le schimbă: Directorul și recepția' },
+  ],
+}
 
 
 const ok = <T,>(data: T, code = '', text = ''): ApiResult<T> => ({ data, code, text, tone: 'ok' })
@@ -174,6 +189,105 @@ describe('SecuritySettingsScreen', () => {
     get.mockRejectedValueOnce(new ApiError({ kind: 'server', status: 404, code: '', text: '' }, 'nf'))
     open()
     expect(await screen.findByText(/doar în ediția instalată/)).toBeTruthy()
+  })
+
+  it('нет выбора «Setările clinicii le schimbă» в модели — блока нет', async () => {
+    get.mockResolvedValueOnce(ok({ ...SEC, clinic_by: null }))
+    open()
+    await screen.findByText('Director')
+    expect(screen.queryByText('Ce schimbă recepția')).toBeNull()
+    expect(screen.queryByRole('radiogroup')).toBeNull()
+  })
+
+  it('выбор директора: варианты и оба перечня — с сервера, отмечен записанный', async () => {
+    get.mockResolvedValueOnce(ok({ ...SEC, clinic_by: CLINIC_BY }))
+    open()
+    const group = await screen.findByRole('radiogroup', { name: 'Setările clinicii le schimbă' })
+    const radios = Array.from(group.querySelectorAll('input')) as HTMLInputElement[]
+    expect(radios.map((r) => [r.value, r.checked, r.disabled])).toEqual(
+      [['director', true, false], ['receptie', false, false]])
+    expect(screen.getByText('Directorul și recepția')).toBeTruthy()
+    expect(screen.getByText('Recepția deschide în Setări: Clinica, Servicii.')).toBeTruthy()
+    expect(screen.getByText(/^Rămân doar la director: Stare sistem, Licența\. Comenzile SMS rămân/)).toBeTruthy()
+  })
+
+  it('выбор директора: шлёт значение, экран рисует ответ сервера, а не щелчок', async () => {
+    get.mockResolvedValueOnce(ok({ ...SEC, clinic_by: CLINIC_BY }))
+    post.mockResolvedValueOnce(ok({ ...SEC, clinic_by: { ...CLINIC_BY, value: 'receptie' } }, 'ok_set', 'Salvat'))
+    open()
+    const group = await screen.findByRole('radiogroup', { name: 'Setările clinicii le schimbă' })
+    fireEvent.click(group.querySelectorAll('input')[1] as HTMLInputElement)
+    expect(await screen.findByText('Salvat')).toBeTruthy()
+    expect(post).toHaveBeenCalledWith('/settings/security/clinic-by', { value: 'receptie' })
+    expect((group.querySelectorAll('input')[1] as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('выбор директора: отказ оставляет записанный вариант и говорит словами сервера', async () => {
+    get.mockResolvedValueOnce(ok({ ...SEC, clinic_by: CLINIC_BY }))
+    post.mockRejectedValueOnce(new ApiError({ kind: 'validation', code: 'bad_set', text: 'Nu s-a salvat' }, 'v'))
+    open()
+    const group = await screen.findByRole('radiogroup', { name: 'Setările clinicii le schimbă' })
+    fireEvent.click(group.querySelectorAll('input')[1] as HTMLInputElement)
+    expect(await screen.findByText('Nu s-a salvat')).toBeTruthy()
+    expect((group.querySelectorAll('input')[0] as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('выбор директора из сети: только чтение, слова сервера вместо переключателя', async () => {
+    get.mockResolvedValueOnce(ok({ ...SEC, remote: REMOTE, clinic_by: { ...CLINIC_BY, remote: REMOTE } }))
+    open()
+    const group = await screen.findByRole('radiogroup', { name: 'Setările clinicii le schimbă' })
+    const radios = Array.from(group.querySelectorAll('input')) as HTMLInputElement[]
+    expect(radios.every((r) => r.disabled)).toBe(true)
+    expect(screen.getAllByText(/doar pe calculatorul principal/).length).toBeGreaterThan(1)
+  })
+
+  it('списка правок в модели нет (или null) — блока нет', async () => {
+    get.mockResolvedValueOnce(ok({ ...SEC, changes: null }))
+    open()
+    await screen.findByText('Director')
+    expect(screen.queryByText(/Modificări în setări/)).toBeNull()
+    cleanup()
+    get.mockResolvedValueOnce(ok(SEC))
+    open()
+    await screen.findByText('Director')
+    expect(screen.queryByText(/Modificări în setări/)).toBeNull()
+  })
+
+  it('список правок: когда, кто, что — строками сервера и в его порядке', async () => {
+    get.mockResolvedValueOnce(ok({ ...SEC, changes: CHANGES }))
+    open()
+    expect(await screen.findByRole('heading', { name: /Modificări în setări/ })).toBeTruthy()
+    expect(screen.getByText(/ultimele 90 de zile\.$/)).toBeTruthy()
+    const table = screen.getByRole('columnheader', { name: 'Ce s-a schimbat' }).closest('table') as HTMLTableElement
+    const rows = Array.from(table.querySelectorAll('tbody tr')).map(
+      (tr) => Array.from(tr.querySelectorAll('td')).map((td) => td.textContent))
+    expect(rows).toEqual(CHANGES.rows.map((r) => [r.at, r.who, r.text]))
+    expect(screen.queryByText(/Se arată/)).toBeNull()
+  })
+
+  it('список правок пуст — одна строка', async () => {
+    get.mockResolvedValueOnce(ok({ ...SEC, changes: { ...CHANGES, rows: [] } }))
+    open()
+    expect(await screen.findByText('Nicio modificare în ultimele 90 de zile')).toBeTruthy()
+    expect(screen.queryByRole('columnheader', { name: 'Ce s-a schimbat' })).toBeNull()
+  })
+
+  it('список правок длиннее, чем отдаёт сервер, — говорит, сколько показано', async () => {
+    get.mockResolvedValueOnce(ok({ ...SEC, changes: { ...CHANGES, cut: true } }))
+    open()
+    expect(await screen.findByText('Se arată cele mai noi 2 modificări.')).toBeTruthy()
+  })
+
+  it('выбор директора: его строка в списке приходит с ответом, без перезагрузки', async () => {
+    get.mockResolvedValueOnce(ok({ ...SEC, clinic_by: CLINIC_BY, changes: { ...CHANGES, rows: [] } }))
+    post.mockResolvedValueOnce(ok({ ...SEC, clinic_by: { ...CLINIC_BY, value: 'receptie' }, changes: CHANGES },
+      'ok_set', 'Salvat'))
+    open()
+    const group = await screen.findByRole('radiogroup', { name: 'Setările clinicii le schimbă' })
+    expect(screen.getByText('Nicio modificare în ultimele 90 de zile')).toBeTruthy()
+    fireEvent.click(group.querySelectorAll('input')[1] as HTMLInputElement)
+    expect(await screen.findByText('Setările clinicii le schimbă: Directorul și recepția')).toBeTruthy()
+    expect(screen.queryByText('Nicio modificare în ultimele 90 de zile')).toBeNull()
   })
 })
 

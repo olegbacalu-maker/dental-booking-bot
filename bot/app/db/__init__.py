@@ -47,7 +47,7 @@ from .conn import (
 )
 from .events import (
     _actor_now, EVENT_TEXT_MAX, log_event, log_clinic_event, _log_booking, _BOOKER, booked_by,
-    patient_activity, recent_activity, tooth_activity, tooth_records_since,
+    patient_activity, recent_activity, clinic_events, tooth_activity, tooth_records_since,
     _backfill_activity,
 )
 from .slots import (

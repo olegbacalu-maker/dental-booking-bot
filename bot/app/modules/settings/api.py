@@ -37,23 +37,25 @@ from ...core import recall as crecall
 from ...core import sms_plan as splan
 from ...core import plan_tpl as ptpl
 from ...core import prices
+from ...core import clinic_log
 from ...core import tarife as ctarife
 from ...core import visit_tpl as vtpl
 from ...core import waitlist as cwait
 from ...core.api import api_body, api_guard, api_require
-from ...core.auth import (HUB_PERMS, PERM_PLACES, PERM_SETTINGS, PERM_SMS, PERM_TEMPLATES, PERM_UPDATE,
-                          PERM_USERS, PIN_MAX, PIN_MIN_LAN, ROLE_LABEL, UPD_LABEL, UPD_ROLES, _pin_rec,
-                          _set_auth_cookie, all_users, can, change_pin, client_peer, current_user,
-                          local_only, pin_min, remember_auth_file, remote_notice, pin_readiness,
-                          request_user, set_update_by, update_by)
+from ...core.auth import (CLINIC_LABEL, CLINIC_ROLES, HUB_PERMS, PERM_CLINIC, PERM_PLACES, PERM_SETTINGS,
+                          PERM_SMS, PERM_TEMPLATES, PERM_UPDATE, PERM_USERS, PIN_MAX, PIN_MIN_LAN, ROLE_LABEL,
+                          UPD_LABEL, UPD_ROLES, _pin_rec, _set_auth_cookie, all_users, can, change_pin,
+                          client_peer, clinic_by, current_user, local_only, pin_min, remember_auth_file,
+                          remote_notice, pin_readiness, request_user, set_clinic_by, set_update_by,
+                          update_by)
 from ...core.layout import (FEEDBACK_EMAIL, HOUR_MAX, HOUR_MIN, SETUP_HINT, SUPPORT_PHONE,
                             _DOW_FULL, _DOW_ORDER, msg_json, msg_text)
 from ...core.storage import _data_dir
 from ...core.visits import SVC_PALETTE
 from ...core import backup as bkp
 from . import autostart, crypt, faq, lan, system
-from .routes import (RESTART_NOTE, _PALETTE_RO, _apply_user, _drop_user,
-                     _finish_cfg, _hub_tiles, HUB_GROUPS, _lan_available, _last_logins,
+from .routes import (CLINIC_BY_NOTE, CLINIC_BY_TITLE, RESTART_NOTE, _PALETTE_RO, _apply_user, _drop_user,
+                     _finish_cfg, _hub_tiles, HUB_GROUPS, _lan_available, _last_logins, clinic_grant,
                      _logo_action, _set_lan, _val_clinic, _val_hours,
                      _val_services, _val_theme, restart_text)
 
@@ -81,7 +83,7 @@ def _clinic_data() -> dict:
 
 @router.get("/api/settings/clinic")
 async def api_clinic_get(request: Request):
-    if (deny := api_require(request, PERM_SETTINGS)) is not None:
+    if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     return msg_json(True, data=_clinic_data())
 
@@ -90,7 +92,7 @@ async def api_clinic_get(request: Request):
 async def api_clinic_save(request: Request):
     """Проверка, слияние с профилем, атомарная запись, обновление профиля
     бота; ответ — JSON."""
-    if (deny := api_require(request, PERM_SETTINGS)) is not None:
+    if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     body = await api_body(request)
     if body is None:
@@ -109,8 +111,10 @@ async def api_clinic_save(request: Request):
         return msg_json(False, "bad_set", status=422, field=field)
     except (KeyError, TypeError):
         return msg_json(False, "bad_set", status=422)
+    before = eng.CONFIG
     if eng.save_config(cfg) is not None:
         return msg_json(False, "save_err", status=500)
+    await clinic_log.chronicle(before, eng.CONFIG)
     return msg_json(True, "ok_set", data=_clinic_data())
 
 
@@ -237,7 +241,7 @@ async def api_system_updaters(request: Request):
     if mode != update_by():
         set_update_by(mode)
         await remember_auth_file()
-        await db.log_clinic_event("access", f"Cine actualizează programul: {UPD_LABEL[mode]}",
+        await db.log_clinic_event(clinic_log.ACCESS, f"Cine actualizează programul: {UPD_LABEL[mode]}",
                                   actor=(request_user() or {}).get("name") or "director")
     return msg_json(True, "ok_set", data=system.data(request))
 
@@ -414,7 +418,7 @@ async def api_crypt_off(request: Request):
 
 @router.get("/api/settings/faq")
 async def api_faq(request: Request):
-    if (deny := api_require(request, PERM_SETTINGS)) is not None:
+    if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     return msg_json(True, data={"items": faq.entries(), "contact": FEEDBACK_EMAIL})
 
@@ -432,7 +436,7 @@ def _hours_data() -> dict:
 
 @router.get("/api/settings/hours")
 async def api_hours_get(request: Request):
-    if (deny := api_require(request, PERM_SETTINGS)) is not None:
+    if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     return msg_json(True, data=_hours_data())
 
@@ -441,7 +445,7 @@ async def api_hours_get(request: Request):
 async def api_hours_save(request: Request):
     """Тело `{hours: {день: null | [от, до] | [от, до, пауза от, пауза до]}}`,
     проверка — `_val_hours`."""
-    if (deny := api_require(request, PERM_SETTINGS)) is not None:
+    if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     body = await api_body(request)
     if body is None or not isinstance(body.get("hours"), dict):
@@ -450,8 +454,10 @@ async def api_hours_save(request: Request):
         cfg = _finish_cfg(hours=_val_hours(body))
     except (ValueError, KeyError, TypeError):
         return msg_json(False, "bad_set", status=422)
+    before = eng.CONFIG
     if eng.save_config(cfg) is not None:
         return msg_json(False, "save_err", status=500)
+    await clinic_log.chronicle(before, eng.CONFIG)
     return msg_json(True, "ok_set", data=_hours_data())
 
 
@@ -493,7 +499,7 @@ def _services_data() -> dict:
 
 @router.get("/api/settings/services")
 async def api_services_get(request: Request):
-    if (deny := api_require(request, PERM_SETTINGS)) is not None:
+    if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     return msg_json(True, data=_services_data())
 
@@ -505,7 +511,7 @@ async def api_services_save(request: Request):
     список id и число приводятся к тому же виду до проверки. Поле, которого
     нет в строке, так и не присылается: нет ключа — «не сообщали».
     `scope: "agenda"` — тело есть вид агенды (контракт прайса § 6)."""
-    if (deny := api_require(request, PERM_SETTINGS)) is not None:
+    if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     body = await api_body(request)
     rows = body.get("services") if body else None
@@ -531,8 +537,10 @@ async def api_services_save(request: Request):
         if isinstance(e, ValueError) and str(e) in ("where", "cat"):
             return msg_json(False, "bad_set", status=422, field=str(e))
         return msg_json(False, "bad_set", status=422)
+    before = eng.CONFIG
     if eng.save_config(cfg) is not None:
         return msg_json(False, "save_err", status=500)
+    await clinic_log.chronicle(before, eng.CONFIG)
     return msg_json(True, "ok_set", data=_services_data())
 
 
@@ -682,7 +690,7 @@ def _theme_data() -> dict:
 
 @router.get("/api/settings/theme")
 async def api_theme_get(request: Request):
-    if (deny := api_require(request, PERM_SETTINGS)) is not None:
+    if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     return msg_json(True, data=_theme_data())
 
@@ -691,7 +699,7 @@ async def api_theme_get(request: Request):
 async def api_theme_palette(request: Request, c: str = "", style: str = ""):
     """Палитра своего цвета для предпросмотра — тот же расчёт, что уедет в
     CSS при сохранении; клиент его не повторяет."""
-    if (deny := api_require(request, PERM_SETTINGS)) is not None:
+    if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     rgb = theme.parse_hex(c)
     if rgb is None:
@@ -704,7 +712,7 @@ async def api_theme_palette(request: Request, c: str = "", style: str = ""):
 async def api_theme_save(request: Request):
     """Поля `style`, `primary` или `custom` + hex, `menu`, `font`, `card`,
     `logo_topbar`, `odo_btn`; проверка — `_val_theme`."""
-    if (deny := api_require(request, PERM_SETTINGS)) is not None:
+    if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     body = await api_body(request)
     if body is None:
@@ -729,7 +737,7 @@ async def api_theme_save(request: Request):
 
 @router.post("/api/settings/theme/logo")
 async def api_theme_logo(request: Request, file: UploadFile = File(...)):
-    if (deny := api_require(request, PERM_SETTINGS)) is not None:
+    if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     data = await file.read(theme.LOGO_MAX + 1)
     await file.close()
@@ -741,7 +749,7 @@ async def api_theme_logo(request: Request, file: UploadFile = File(...)):
 
 @router.post("/api/settings/theme/logo/delete")
 async def api_theme_logo_delete(request: Request):
-    if (deny := api_require(request, PERM_SETTINGS)) is not None:
+    if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     code = _logo_action(None)
     ok = code == "no_logo"
@@ -770,7 +778,26 @@ async def _security_data(request: Request) -> dict:
         "remote": remote_notice(request),
         # минимум — по состоянию сети (6 при включённом доступе), функцией
         "pin": {"min": pin_min(), "max": PIN_MAX},
+        "clinic_by": _clinic_by_state(request),
+        "changes": await clinic_log.changes() if _can_users() else None,
     }
+
+
+def _can_users() -> bool:
+    """Тот, кто ведёт учётки, — директор при любом выборе: `PERM_USERS` выбором не отдаётся."""
+    me = request_user()
+    return me is not None and can(me, PERM_USERS)
+
+
+def _clinic_by_state(request: Request) -> dict | None:
+    """Выбор директора «Setările clinicii le schimbă». Варианты — из `auth.CLINIC_ROLES`,
+    перечни «откроется / останется» — из таблицы прав плиток (`routes.clinic_grant`).
+    None — выбирать не вправе (выдача прав живёт рядом с учётками)."""
+    if not _pin_rec() or not _can_users():
+        return None
+    return {"title": CLINIC_BY_TITLE, "value": clinic_by(),
+            "options": [{"value": k, "label": CLINIC_LABEL[k]} for k in CLINIC_ROLES],
+            **clinic_grant(), "note": CLINIC_BY_NOTE, "remote": remote_notice(request)}
 
 
 def _me(request: Request) -> str:
@@ -806,6 +833,30 @@ async def api_user_save(request: Request):
     if code != "ok_user":
         return msg_json(False, code, status=_USER_HTTP.get(code, 422))
     return msg_json(True, code, data=await _security_data(request))
+
+
+@router.post("/api/settings/security/clinic-by")
+async def api_security_clinic_by(request: Request):
+    """«Setările clinicii le schimbă»: `{"value": режим из auth.CLINIC_ROLES}`. Как выбор
+    «кто обновляет»: пишет только тот, кто ведёт учётки, с ПК программы; выбор лежит в
+    auth.json под сигнализацией — отпечаток обновляется сразу за записью. Ответ — свежая
+    модель экрана."""
+    if (deny := api_require(request, PERM_USERS)) is not None:
+        return deny
+    if (deny := local_only(request)) is not None:
+        return deny
+    if not _pin_rec():
+        return msg_json(False, status=404)
+    body = await api_body(request)
+    mode = (body or {}).get("value")
+    if not isinstance(mode, str) or mode not in CLINIC_ROLES:
+        return msg_json(False, "bad_set", status=422, field="value")
+    if mode != clinic_by():
+        set_clinic_by(mode)
+        await remember_auth_file()
+        await db.log_clinic_event(clinic_log.ACCESS, f"{CLINIC_BY_TITLE}: {CLINIC_LABEL[mode]}",
+                                  actor=(request_user() or {}).get("name") or "director")
+    return msg_json(True, "ok_set", data=await _security_data(request))
 
 
 @router.post("/api/settings/users/{uid}/delete")

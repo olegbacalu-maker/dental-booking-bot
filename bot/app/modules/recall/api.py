@@ -16,7 +16,7 @@ from ... import db
 from ... import engine as eng
 from ...core import recall, sms_loop
 from ...core.api import api_body, api_require
-from ...core.auth import PERM_RECALL, PERM_SETTINGS, can, request_user
+from ...core.auth import PERM_CLINIC, PERM_RECALL, can, request_user
 from ...core.layout import msg_json
 
 # отказы ДО сервера лицензий — свои коды MSG_BANNER (`sms_loop.RECALL_*`);
@@ -42,7 +42,7 @@ async def api_recall(request: Request):
     d["clinic"] = {"name": eng.CLINIC_NAME, "phone": eng.CLINIC_PHONE}
     # пустой экран ведёт в Setări › Servicii только того, кому они открыты;
     # право решает сервер, клиент его не вычисляет
-    d["can_settings"] = can(request_user(), PERM_SETTINGS)
+    d["can_settings"] = can(request_user(), PERM_CLINIC)
     # статистика одной строкой (В4 → Б, Олег 29.10): то же право, что у списка
     d["stats"] = await recall.stats(_today())
     # кнопка «SMS» (30.10): текст и сегменты — сервера (шаблоны клиент не знает);

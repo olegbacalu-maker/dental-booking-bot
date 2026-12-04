@@ -16,7 +16,7 @@ from datetime import date, datetime, time, timedelta, timezone
 
 from .. import db
 from .. import engine as eng
-from .auth import PERM_MONEY, PERM_SETTINGS, PERM_STOCK, can
+from .auth import PERM_CLINIC, PERM_MONEY, PERM_STOCK, can
 from .labels import (STOCK_DOC_KIND_LABEL, STOCK_DOC_STATUS_LABEL, STOCK_KIND_LABEL, STOCK_REASON_LABEL,
                      STOCK_UNITS, TC_MODE_LABEL)
 
@@ -92,7 +92,7 @@ def who(me: dict | None) -> tuple[str, str]:
 
 
 def can_map(me: dict | None) -> dict:
-    return {"stock": can(me, PERM_STOCK), "money": can(me, PERM_MONEY), "settings": can(me, PERM_SETTINGS)}
+    return {"stock": can(me, PERM_STOCK), "money": can(me, PERM_MONEY), "settings": can(me, PERM_CLINIC)}
 
 
 def _money(me) -> bool:

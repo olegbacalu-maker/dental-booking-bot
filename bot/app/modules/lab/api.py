@@ -2,7 +2,7 @@
 
 Правила — `core/lab.py`, запись — `db/lab.py`. Заказы видят и ведут все
 вошедшие (врач — как картотеку, вся); каталог — `PERM_LABS`, настройки наряда —
-`PERM_SETTINGS`, цену лаборатории — только `PERM_MONEY` (решает `core/lab`).
+`PERM_CLINIC`, цену лаборатории — только `PERM_MONEY` (решает `core/lab`).
 Команды состояния не возвращают — экран перечитывает свою модель.
 """
 from __future__ import annotations
@@ -12,7 +12,7 @@ from fastapi import APIRouter, Request
 from ... import db
 from ...core import lab as clab
 from ...core.api import api_body, api_guard, api_require
-from ...core.auth import PERM_LABS, PERM_SETTINGS, request_user
+from ...core.auth import PERM_CLINIC, PERM_LABS, request_user
 from ...core.layout import msg_json
 
 router = APIRouter()
@@ -170,6 +170,6 @@ async def api_settings_lab_delete(request: Request, lab_id: int):
 
 @router.post("/api/settings/lab/prefs")
 async def api_settings_lab_prefs(request: Request):
-    if (deny := api_require(request, PERM_SETTINGS)) is not None:
+    if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     return await _run("ok_lab_prefs", clab.save_prefs(await api_body(request) or {}))

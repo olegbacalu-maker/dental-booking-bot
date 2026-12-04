@@ -75,7 +75,7 @@ export const NAV_ORDER = ['dash', 'prog', 'pat', 'med', 'stat', 'set'] as const
 
 /** Права, как их считает сервер: без вошедшего (ключ сервера) — всё видно. */
 function rights(m: ShellModel) {
-  return m.identity?.can ?? { money: true, settings: true, doctors: true }
+  return m.identity?.can ?? { money: true, settings: true, doctors: true, clinic: true }
 }
 
 /** Человек в окне: модель есть и замка нет. */
@@ -168,12 +168,10 @@ export function menuOf(id: MenuId, s: CmdState): MenuEntry[] {
     case 'help':
       v.push(item('act:ghid', 'Ghid de utilizare'))
       if (m && can) {
-        /* справка и «Stare sistem» — за правом настроек у сервера
-           (`/api/settings/faq`, `/api/settings/system`) */
-        if (can.settings) {
-          v.push(item('go:/admin/settings/faq', 'Întrebări frecvente', 'F1'))
-          v.push(item('act:checkUpdate', 'Verifică actualizări'))
-        }
+        /* справка — за правом настроек клиники (`/api/settings/faq`; регистратуре — по
+           выбору директора), проверка обновлений — за правом настроек (`/api/settings/system`) */
+        if (can.clinic ?? can.settings) v.push(item('go:/admin/settings/faq', 'Întrebări frecvente', 'F1'))
+        if (can.settings) v.push(item('act:checkUpdate', 'Verifică actualizări'))
         v.push(item('go:/admin/license', 'Licența'))
       }
       v.push(item('win:mail', 'Scrie-ne o problemă'))

@@ -149,11 +149,17 @@ PERM_PLACES = "places"
 # выбрал директор (`update_by`), врачу — никогда. Своё право, а не `PERM_SETTINGS`:
 # регистратура с этим правом не получает остальных настроек.
 PERM_UPDATE = "update"
+# настройки клиники, которые директор может отдать регистратуре (`clinic_by`): данные и
+# вид клиники, часы, услуги, настройки лабораторий, склада и регистров, справка. Выделено
+# из `PERM_SETTINGS`, а не отдаётся оно целиком: под ним остаются ключ картотеки, копии и
+# восстановление, сеть, лицензия, учётки и тревога `auth.json` — кто их получил, тот
+# снимает с себя след или выносит картотеку. Врачу — никогда.
+PERM_CLINIC = "clinic"
 
 PERMS = {
     ROLE_DIRECTOR: {PERM_MONEY, PERM_SETTINGS, PERM_USERS, PERM_DOCTORS, PERM_SMS,
                     PERM_SCHEDULE_ALL, PERM_RECALL, PERM_IMPORT, PERM_LABS, PERM_STOCK,
-                    PERM_TEMPLATES, PERM_PRICES, PERM_PLACES, PERM_UPDATE},
+                    PERM_TEMPLATES, PERM_PRICES, PERM_PLACES, PERM_UPDATE, PERM_CLINIC},
     # Регистратуре каталог врачей НУЖЕН: отметить отпуск, сузить часы приёма,
     # поправить услуги — операционка стойки, иначе любой чих требует директора.
     # SMS — тоже стойка: согласие пациента спрашивает тот, кто его записывает.
@@ -183,32 +189,60 @@ UPD_RECEPTIE = "receptie"
 UPD_ROLES = {UPD_DIRECTOR: frozenset(), UPD_RECEPTIE: frozenset({ROLE_RECEPTIE})}
 UPD_LABEL = {UPD_DIRECTOR: "Doar directorul", UPD_RECEPTIE: "Recepția, fără aprobare"}
 
+# «Setările clinicii le schimbă» — выбор директора, кому кроме него открыто `PERM_CLINIC`.
+# Устроен как выбор «кто обновляет»: режим, а не список ролей, врача нет ни в одном
+# режиме (держит `test_structure`), незнакомое значение закрывает.
+CLINIC_KEY = "clinic_by"
+CLINIC_DIRECTOR = "director"
+CLINIC_RECEPTIE = "receptie"
+CLINIC_ROLES = {CLINIC_DIRECTOR: frozenset(), CLINIC_RECEPTIE: frozenset({ROLE_RECEPTIE})}
+CLINIC_LABEL = {CLINIC_DIRECTOR: "Doar directorul", CLINIC_RECEPTIE: "Directorul și recepția"}
+
+
+def _chosen(key: str, table: dict, default: str) -> str:
+    rec = _pin_rec()
+    mode = rec.get(key) if isinstance(rec, dict) else None
+    return mode if mode in table else default
+
 
 def update_by() -> str:
     """Режим «кто обновляет» из auth.json; нет файла или значения — только директор."""
-    rec = _pin_rec()
-    mode = rec.get(UPD_KEY) if isinstance(rec, dict) else None
-    return mode if mode in UPD_ROLES else UPD_DIRECTOR
+    return _chosen(UPD_KEY, UPD_ROLES, UPD_DIRECTOR)
+
+
+def clinic_by() -> str:
+    """Режим «кто меняет настройки клиники»; нет файла или значения — только директор."""
+    return _chosen(CLINIC_KEY, CLINIC_ROLES, CLINIC_DIRECTOR)
+
+
+# Права сверх роли — только по выбору директора: право → (чей выбор, таблица режимов).
+_GRANTED = {PERM_UPDATE: (update_by, UPD_ROLES), PERM_CLINIC: (clinic_by, CLINIC_ROLES)}
 
 
 def can(user: dict | None, perm: str) -> bool:
     """Разрешено ли. Неизвестная роль не получает НИЧЕГО — если однажды в файле
     окажется роль из будущей версии, она не должна открыть деньги по умолчанию.
-    Право сверх роли одно — обновление, и только по выбору директора (`update_by`):
-    шов здесь, поэтому меню, колокольчик и маршруты узнают о нём без правок."""
+    Право сверх роли даёт только выбор директора (`_GRANTED`): шов здесь, поэтому
+    меню, хаб, колокольчик и маршруты узнают о нём без правок."""
     if not user:
         return False
     role = user.get("role", "")
     if perm in PERMS.get(role, set()):
         return True
-    return perm == PERM_UPDATE and role in UPD_ROLES.get(update_by(), frozenset())
+    if perm not in _GRANTED:
+        return False
+    chosen, table = _GRANTED[perm]
+    # роль, которой не открывает ни один режим (врач), файл не читает
+    if not any(role in roles for roles in table.values()):
+        return False
+    return role in table.get(chosen(), frozenset())
 
 
 # Хаб «Setări» открыт тому, у кого есть право хотя бы на одну его плитку: право
 # плитки — `PERM_SETTINGS`, кроме перечисленных в `settings.routes.HUB_TILE_PERM`.
 # Список здесь, а не в модуле настроек: пункт меню рисует `layout`, а он модулей
 # не знает.
-HUB_PERMS = (PERM_SETTINGS, PERM_TEMPLATES, PERM_SCHEDULE_ALL, PERM_UPDATE)
+HUB_PERMS = (PERM_SETTINGS, PERM_TEMPLATES, PERM_SCHEDULE_ALL, PERM_UPDATE, PERM_CLINIC)
 
 
 def schedule_scope(user: dict | None, known) -> str | None:
@@ -580,7 +614,7 @@ def _note_plen(uid: str, n: int) -> None:
 # Ключи верхнего уровня, кроме учёток, которые каждая перезапись файла переносит как
 # есть: файл пишется целиком, и забытый ключ молча пропал бы при первом же входе с
 # переездом, смене PIN или правке учётки.
-_KEEP_TOP = (UPD_KEY,)
+_KEEP_TOP = (UPD_KEY, CLINIC_KEY)
 
 
 def _save_users(users: list[dict], *, rotate: bool, top: dict | None = None) -> None:
@@ -676,6 +710,14 @@ def set_update_by(mode: str) -> None:
     if mode not in UPD_ROLES:
         raise ValueError(mode)
     _save_users(_users(_pin_rec()), rotate=False, top={UPD_KEY: mode})
+
+
+def set_clinic_by(mode: str) -> None:
+    """Записать выбор директора «кто меняет настройки клиники» — как `set_update_by`:
+    учётки и ключ подписи не трогаются, отпечаток обновляет зовущий маршрут."""
+    if mode not in CLINIC_ROLES:
+        raise ValueError(mode)
+    _save_users(_users(_pin_rec()), rotate=False, top={CLINIC_KEY: mode})
 
 
 def delete_user(uid: str) -> bool:
@@ -924,8 +966,9 @@ LOCAL_ONLY = frozenset({
     "/api/settings/backup/restore/confirm",
     "/api/settings/users",                      # завести/поправить учётку
     "/api/settings/users/{uid}/delete",
-    # кто ставит новую версию: выдача права живёт рядом с учётками
+    # кто ставит новую версию и кто меняет настройки клиники: выдача права живёт рядом с учётками
     "/api/settings/system/updaters",
+    "/api/settings/security/clinic-by",
     # само обновление: программа закрывается посреди приёма у всей клиники
     "/admin/update/run",
     # выгрузки картотеки и журнала файлом (02.11, Олег: «только с ПК программы,

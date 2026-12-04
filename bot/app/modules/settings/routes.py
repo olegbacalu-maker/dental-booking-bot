@@ -27,8 +27,8 @@ from ... import db
 from ... import envfile
 from ... import engine as eng
 from ... import update as upd
-from ...core.auth import (HUB_PERMS, PERM_SCHEDULE_ALL, PERM_SETTINGS, PERM_SMS, PERM_TEMPLATES,
-                          PERM_UPDATE, ROLE_DIRECTOR,
+from ...core.auth import (HUB_PERMS, PERM_CLINIC, PERM_SCHEDULE_ALL, PERM_SETTINGS, PERM_SMS,
+                          PERM_TEMPLATES, PERM_UPDATE, PERMS, ROLE_DIRECTOR, ROLE_RECEPTIE,
                           ROLE_LABEL, _pin_rec, all_users, can, delete_user, find_user,
                           n_directors, pin_free, pin_len_ok, pin_readiness,
                           local_only, remember_auth_file, request_user, require,
@@ -105,17 +105,62 @@ HUB_GROUP_OF = {"/admin/settings/system": "general", "/admin/license": "general"
                 "/admin/patients/import": "date",
                 "/admin/settings/backup": "date", "/admin/settings/security": "securitate",
                 "/admin/settings/faq": "ajutor"}
+# Подписи плиток — одним словарём: их читают и хаб, и строка выбора директора
+# «Setările clinicii le schimbă», которая перечисляет, что откроется регистратуре.
+HUB_LABEL = {"/admin/settings/system": "Stare sistem", "/admin/license": "Licența",
+             "/admin/settings/clinic": "Clinica", "/admin/settings/theme": "Aspectul clinicii",
+             "/admin/settings/hours": "Program de lucru", "/admin/settings/services": "Servicii",
+             "/admin/medici": "Medici", "/admin/settings/templates": "Șabloane",
+             "/admin/settings/lab": "Laboratoare", "/admin/settings/stoc": "Stoc",
+             "/admin/settings/registre": "Registre sanitare",
+             "/admin/settings/lan": "Acces din rețea",
+             "/admin/settings/sms": "SMS pentru pacienți", "/admin/google": "Google Calendar",
+             "/admin/settings/crypt": "Criptarea evidenței",
+             "/admin/settings/backup": "Copie de rezervă", "/admin/patients/import": "Import pacienți",
+             "/admin/settings/security": "Securitate și utilizatori",
+             "/admin/settings/faq": "Întrebări frecvente"}
 # Плитки, открытые не правом настроек: остальным хватает `PERM_SETTINGS`.
 # Право отсюда обязано стоять в `auth.HUB_PERMS` — иначе владелец плитки не
 # войдёт в сам хаб. «Google Calendar» — по праву вкладки: пункта меню до первой
 # загрузки нет, и без плитки регистратура, которой подключать можно, не нашла бы вход.
 # «Stare sistem» — по праву обновлять: регистратура, которой директор его дал, видит
 # на экране только версию и кнопку (`system.data`), остальное ей не отдаётся.
+# `PERM_CLINIC` — настройки клиники, которые директор отдаёт регистратуре выбором
+# `clinic_by`. Плитки из `HUB_LINKS` — только ссылки на разделы со своим правом (у
+# регистратуры оно есть и без выбора): видны вместе с плитками клиники, чтобы хаб не
+# выглядел дырявым, но в перечне выбора не называются — их она и так меняет.
+HUB_LINKS = frozenset({"/admin/medici", "/admin/patients/import"})
 HUB_TILE_PERM = {"/admin/settings/templates": PERM_TEMPLATES,
                  "/admin/google": PERM_SCHEDULE_ALL,
-                 "/admin/settings/system": PERM_UPDATE}
+                 "/admin/settings/system": PERM_UPDATE,
+                 **dict.fromkeys(("/admin/settings/clinic", "/admin/settings/theme",
+                                  "/admin/settings/hours", "/admin/settings/services",
+                                  "/admin/medici", "/admin/settings/lab", "/admin/settings/stoc",
+                                  "/admin/settings/registre", "/admin/settings/sms",
+                                  "/admin/patients/import", "/admin/settings/faq"), PERM_CLINIC)}
 if not set(HUB_TILE_PERM.values()) <= set(HUB_PERMS):
     raise RuntimeError("право плитки хаба не открывает сам хаб: добавьте его в auth.HUB_PERMS")
+if set(HUB_LABEL) != set(HUB_GROUP_OF):
+    raise RuntimeError("у плитки хаба нет подписи или группы: HUB_LABEL и HUB_GROUP_OF расходятся")
+
+
+# Заголовок выбора директора — один: его рисует экран «Securitate și utilizatori» и
+# цитирует справка. Строка под выбором — то, что остаётся директору внутри открытых
+# плиток (покупки и согласие автопереноса на экране SMS), и где второй выбор.
+CLINIC_BY_TITLE = "Setările clinicii le schimbă"
+CLINIC_BY_NOTE = ("Comenzile SMS, SMS-ul de test și mutarea automată la apăsarea pacientului "
+                  "rămân la director. Cine actualizează programul se alege în Stare sistem. "
+                  "Medicul nu schimbă setările.")
+
+
+def clinic_grant() -> dict:
+    """Что меняет выбор «Setările clinicii le schimbă» — подписями плиток, по таблице
+    прав: `opens` — откроется регистратуре, `stays` — останется у директора. Права,
+    которые у регистратуры уже есть (шаблоны, Google, ссылки `HUB_LINKS`), не называются."""
+    own = PERMS[ROLE_RECEPTIE]
+    perm = {h: HUB_TILE_PERM.get(h, PERM_SETTINGS) for h in HUB_LABEL if h not in HUB_LINKS}
+    return {"opens": [HUB_LABEL[h] for h in perm if perm[h] == PERM_CLINIC],
+            "stays": [HUB_LABEL[h] for h in perm if perm[h] not in own and perm[h] != PERM_CLINIC]}
 
 
 def _lic_hint(s) -> list[dict]:
@@ -186,46 +231,46 @@ def _hub_tiles() -> list[dict]:
                if bl_tone == "alarm"
                else [{"t": " · "}, {"icon": "sos", "t": "BitLocker", "tone": "amber"}])
 
-    def tile(href: str, icon: str, tone: str, label: str, hint: list) -> dict:
-        # группа — по адресу, из ОДНОГО словаря: плитка без группы уронит
+    def tile(href: str, icon: str, tone: str, hint: list) -> dict:
+        # подпись и группа — по адресу, из словарей: плитка без них уронит
         # сборку хаба KeyError — громко, а не молча без строки
-        return {"href": href, "icon": icon, "tone": tone, "label": label, "hint": hint,
+        return {"href": href, "icon": icon, "tone": tone, "label": HUB_LABEL[href], "hint": hint,
                 "group": HUB_GROUP_OF[href]}
 
-    tiles = [tile("/admin/settings/system", "info", "b", "Stare sistem",
+    tiles = [tile("/admin/settings/system", "info", "b",
                   [{"t": f"v{eng.APP_VERSION} · "}, *up_short, *bl_flag]),
-             tile("/admin/settings/clinic", "clinic", "g", "Clinica",
+             tile("/admin/settings/clinic", "clinic", "g",
                   [{"t": cfg["name"]}]),
-             tile("/admin/settings/theme", "palette", "v", "Aspectul clinicii",
+             tile("/admin/settings/theme", "palette", "v",
                   [{"t": f"{theme.STYLE_LABEL[_th['style']][0]} · "},
                    {"dot": _th["primary"]}, {"t": _th["primary"]}]
                   + ([{"t": " · logo"}] if theme.logo_url() else [])),
-             tile("/admin/settings/hours", "clock", "v", "Program de lucru",
+             tile("/admin/settings/hours", "clock", "v",
                   [{"t": hours_short}]),
-             tile("/admin/settings/services", "tooth", "g", "Servicii",
+             tile("/admin/settings/services", "tooth", "g",
                   [{"t": f"{len(cfg['services'])} servicii"}]),
-             tile("/admin/medici", "med", "b", "Medici",
+             tile("/admin/medici", "med", "b",
                   [{"t": f"{n_docs} activi · se editează în secțiunea Medici"}]),
              # шаблоны клиники: дневника визита по услуге и плана лечения
-             tile("/admin/settings/templates", "note", "v", "Șabloane",
+             tile("/admin/settings/templates", "note", "v",
                   [{"t": _tpl_hint(cfg)}]),
-             tile("/admin/settings/lab", "box", "b", "Laboratoare",
+             tile("/admin/settings/lab", "box", "b",
                   [{"t": "tehnică dentară · zile lucrătoare · fișa de comandă"}]),
-             tile("/admin/settings/stoc", "box", "g", "Stoc",
+             tile("/admin/settings/stoc", "box", "g",
                   [{"t": "furnizori · expiră în curând · nota „comandat”"}]),
              # «Registre» (10.11): каталог, из которого регистры делают кнопки
-             tile("/admin/settings/registre", "shield", "g", "Registre sanitare",
+             tile("/admin/settings/registre", "shield", "g",
                   [{"t": "sterilizatoare, lămpi bactericide, încăperi"}])]
     # Licența (02.10): срок и «Plătește acum» — на странице лицензии, плитка ведёт
     # туда. Только где лицензия применяется (`lic.applies`): у песочницы, демо и
     # облака срока нет, и плитка обещала бы пустую страницу.
     if (ls := lic.current()) is not None and lic.applies():
-        tiles.insert(1, tile("/admin/license", "key", "g", "Licența",
+        tiles.insert(1, tile("/admin/license", "key", "g",
                              _lic_hint(ls) + _lic_mail_hint()))
     if _lan_available():
         # Подпись выключенного состояния называет ВЕЩИ, а не режим: директор
         # ищет на хабе «второй компьютер», а не «сетевой доступ» (08-13).
-        tiles.append(tile("/admin/settings/lan", "wifi", "b", "Acces din rețea",
+        tiles.append(tile("/admin/settings/lan", "wifi", "b",
                           [{"icon": "check", "t": "activ în rețeaua clinicii"}]
                           if lan.enabled()
                           else [{"t": "al doilea calculator, telefon — oprit"}]))
@@ -233,16 +278,16 @@ def _hub_tiles() -> list[dict]:
     # клинике (S0 › 7: выключатель на сервере, не выпуск программы)
     if sms_loop.offered():
         acc = sms_loop.account() or {}
-        tiles.append(tile("/admin/settings/sms", "chat", "v", "SMS pentru pacienți",
+        tiles.append(tile("/admin/settings/sms", "chat", "v",
                           [{"icon": "check", "t": f"{int(acc.get('balance') or 0)} SMS rămase"}]
                           if sms_loop.active() else [{"icon": "ban", "t": "oprit", "tone": "amber"}]))
     # Пункт меню появляется только после загрузки календаря; плитка — вход до неё.
     gc = db.gcal_menu()
-    tiles.append(tile("/admin/google", "cal", "b", "Google Calendar",
+    tiles.append(tile("/admin/google", "cal", "b",
                       [{"t": f"{gc['todo']} de mutat în jurnal"}] if gc["on"]
                       else [{"t": "mutați programările din calendarul Google"}]))
     _cs = dbkey.state()
-    tiles.append(tile("/admin/settings/crypt", "lock", "g", "Criptarea evidenței",
+    tiles.append(tile("/admin/settings/crypt", "lock", "g",
                       {dbkey.OK: [{"icon": "check", "t": "activă"}],
                        dbkey.UNREADABLE: [{"icon": "ban", "t": "cheia nu se citește",
                                            "tone": "red"}]}.get(_cs, [{"t": "oprită"}])))
@@ -258,15 +303,14 @@ def _hub_tiles() -> list[dict]:
             bkp_short = [{"t": f"ultima copie {bst['last']['at']}"}]
         else:
             bkp_short = [{"t": "încă nu s-a făcut o copie"}]
-        tiles.append(tile("/admin/settings/backup", "save", "b", "Copie de rezervă", bkp_short))
-    tiles.append(tile("/admin/patients/import", "upload", "v", "Import pacienți",
+        tiles.append(tile("/admin/settings/backup", "save", "b", bkp_short))
+    tiles.append(tile("/admin/patients/import", "upload", "v",
                       [{"t": "lista pacienților din Excel sau CSV"}]))
     if _pin_rec():
         tiles.append(tile("/admin/settings/security", "users", "g",
-                          "Securitate și utilizatori",
                           [{"t": f"{len(all_users())} utilizatori"}]))
     # FAQ безусловно и последней: справка в конце списка — привычное место
-    tiles.append(tile("/admin/settings/faq", "help", "v", "Întrebări frecvente",
+    tiles.append(tile("/admin/settings/faq", "help", "v",
                       [{"t": "copii de rezervă, rețea, BitLocker, Legea 195, plata, PIN uitat"}]))
     # Демо с сайта (core/demo.py): плитка раздела, который шлюз отклонит,
     # обещала бы экран, которого нет. Тот же список, что у отказа в main.py, —
@@ -293,11 +337,11 @@ async def settings_sms(request: Request, msg: str = ""):
     """Setări › SMS (S6). Видит и регистратура (слово Олега 16.10), врач — нет
     (Олег 22.10: SMS врач не видит): вход — `require(PERM_SMS)`, не
     `PERM_SETTINGS`; что только директору («Comandă», тестовая SMS), решает
-    JSON API. Крошка «Setări» — тому, кому она открыта."""
+    JSON API. Крошка «Setări» — тому, кому в хабе видна плитка SMS."""
     if (deny := require(request, PERM_SMS)) is not None:
         return deny
     me = request_user()
-    crumbs = (_SEC_CRUMBS if me is None or can(me, PERM_SETTINGS)
+    crumbs = (_SEC_CRUMBS if me is None or can(me, HUB_TILE_PERM["/admin/settings/sms"])
               else [{"href": "/admin", "icon": "home", "label": "Panou"}])
     return react_shell("settings_sms", request.url.path,
                        shell_model("sms" if sms_loop.offered() else "set",
@@ -386,9 +430,9 @@ async def settings_security(request: Request, msg: str = ""):
 
 @router.get("/admin/settings/faq", response_class=HTMLResponse)
 async def settings_faq(request: Request, msg: str = ""):
-    # под PERM_SETTINGS, как весь раздел: темы директорские (бэкап, перенос,
-    # закон 195). Подсказки регистратуре — в самих экранах, не здесь.
-    if (deny := require(request, PERM_SETTINGS)) is not None:
+    # Справка только читается: её видит тот, кому открыты настройки клиники. Темы
+    # директорские (бэкап, перенос, закон 195) — регистратура их читает, но не делает.
+    if (deny := require(request, PERM_CLINIC)) is not None:
         return deny
     return _sec_react("settings_faq", request.url.path,
                        "setări · întrebări frecvente", msg)
@@ -396,7 +440,7 @@ async def settings_faq(request: Request, msg: str = ""):
 
 @router.get("/admin/settings/clinic", response_class=HTMLResponse)
 async def settings_clinic(request: Request, msg: str = ""):
-    if (deny := require(request, PERM_SETTINGS)) is not None:
+    if (deny := require(request, PERM_CLINIC)) is not None:
         return deny
     # Та же рамка и та же плашка ответа, а вместо формы — узел для бандла.
     return _sec_react("settings_clinic", request.url.path,
@@ -518,7 +562,7 @@ async def settings_theme(request: Request, msg: str = ""):
     сколько установок. Стиль и цвет — ровно те две вещи, по которым люди узнают
     «своё», всё остальное держит дизайн-система.
     """
-    if (deny := require(request, PERM_SETTINGS)) is not None:
+    if (deny := require(request, PERM_CLINIC)) is not None:
         return deny
     return _sec_react("settings_theme", request.url.path,
                        "setări · aspectul clinicii", msg)
@@ -548,7 +592,7 @@ def _logo_action(data: bytes | None) -> str:
 
 @router.get("/admin/settings/hours", response_class=HTMLResponse)
 async def settings_hours(request: Request, msg: str = ""):
-    if (deny := require(request, PERM_SETTINGS)) is not None:
+    if (deny := require(request, PERM_CLINIC)) is not None:
         return deny
     return _sec_react("settings_hours", request.url.path,
                        "setări · program de lucru", msg)
@@ -556,7 +600,7 @@ async def settings_hours(request: Request, msg: str = ""):
 
 @router.get("/admin/settings/services", response_class=HTMLResponse)
 async def settings_services(request: Request, msg: str = ""):
-    if (deny := require(request, PERM_SETTINGS)) is not None:
+    if (deny := require(request, PERM_CLINIC)) is not None:
         return deny
     return _sec_react("settings_services", request.url.path,
                        "setări · servicii", msg)
