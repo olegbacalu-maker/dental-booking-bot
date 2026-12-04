@@ -1143,6 +1143,18 @@ MUTATIONS = [
     ("приложение кабинета: кнопка переименована, политика § 5 со старой подписью",
      "app/views.py", '"notif_stop": "Oprește pe acest telefon",', '"notif_stop": "Oprește notificările",',
      ["test_contract.suite"], "политика § 5: подписку стирает кнопка"),
+    ("вход в окне iPhone: подзаголовок снова называет Google первым",
+     "app/views.py",
+     'ios_lead = ("Cu un cod primit pe e-mail sau cu contul Google — fără parolă." if pwa.IOS_GOOGLE',
+     'ios_lead = ("Cu contul Google sau cu un cod primit pe e-mail — fără parolă." if pwa.IOS_GOOGLE',
+     ["test_pwa.suite_login_ios"], "подзаголовок в окне приложения на iPhone называет код первым"),
+    ("вход в окне iPhone: подзаголовок браузера не прячется — два подзаголовка",
+     "app/views.py", "html.pwa-ios.pwa-app .not-ios-app{display:none}\n", "",
+     ["test_pwa.suite_login_ios"], "подзаголовок в окне приложения на iPhone называет код первым"),
+    ("вход в окне iPhone: флаг убрал Google, подзаголовок его называет",
+     "app/views.py", 'else "Cu un cod primit pe e-mail — fără parolă.")',
+     'else "Cu un cod primit pe e-mail sau cu contul Google — fără parolă.")',
+     ["test_pwa.suite_login_ios"], "флаг выключен: подзаголовок в окне iPhone — только код"),
 ]
 
 RUNNER = ("import importlib, sys\n"

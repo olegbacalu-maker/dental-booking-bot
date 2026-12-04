@@ -2346,13 +2346,19 @@ def cont_login_page(msg: str = "", enabled: bool = True, values: dict | None = N
                  f"probă de {mail.zile(license.TRIAL_DAYS)}, fără plată. Clinica deja înregistrată la DentPilot cu "
                  f"același e-mail intră direct în cont.</p>"
                  f"<p class='muted'>Autentificarea cu Google nu este configurată pe acest server.</p>")
+    lead = "Cu contul Google sau cu un cod primit pe e-mail — fără parolă."
+    if enabled:
+        # окно приложения на iPhone ставит код первым — подзаголовок называет способы в том же порядке
+        ios_lead = ("Cu un cod primit pe e-mail sau cu contul Google — fără parolă." if pwa.IOS_GOOGLE
+                    else "Cu un cod primit pe e-mail — fără parolă.")
+        lead = f"<span class='not-ios-app'>{lead}</span><span class='only o-ios-app'>{ios_lead}</span>"
     brand = (f"<div class='brand'><span class='mark'>{_mark(_MARK_WHITE, 'dpca')}</span>"
              f"<h2>Contul clinicii DentPilot</h2>"
              f"<p>Un singur loc pentru licența DentPilot a clinicii: intrați cu contul Google sau cu un cod primit pe e-mail — fără parolă.</p>"
              f"{_perks(_PERKS)}"
              f"<p class='fine'>Datele pacienților nu ajung aici niciodată: ele rămân pe calculatorul clinicii.</p></div>")
     form = (f"<div class='form'><h2>Intrați în cont</h2>"
-            f"<p class='muted' style='margin:0'>Cu contul Google sau cu un cod primit pe e-mail — fără parolă.</p>{entry}"
+            f"<p class='muted' style='margin:0'>{lead}</p>{entry}"
             f"<p class='muted'>Preferați formularul? <a href='/proba'>Trimiteți cererea de probă</a> "
             f"— confirmarea vine pe e-mail.</p>"
             f"<p class='muted' style='margin-bottom:0'>De la Google primim doar adresa de e-mail, numele și "
@@ -3404,6 +3410,7 @@ html.pwa-ios-other .ios-safari,html.pwa-phone .no-phone,html.pwa-app .not-app{di
 html.pwa-ios.pwa-app .entry .e-mail{order:-1;margin-top:18px}
 html.pwa-ios.pwa-app .entry .e-g{margin:14px 0 0!important}
 html.pwa-ios.pwa-app .entry .e-or,html.pwa-ios.pwa-app .entry.no-ios-g .e-g{display:none}
+html.pwa-ios.pwa-app .not-ios-app{display:none}
 .pwa-inst .qrrow{display:grid;grid-template-columns:132px minmax(0,1fr);gap:20px;align-items:center}
 .pwa-inst .qr{display:block;width:132px;height:132px;border:1px solid var(--line);border-radius:14px;padding:8px;background:#fff}
 .pwa-inst .qr svg{display:block;width:100%;height:100%}

@@ -633,6 +633,16 @@ def suite_login_ios(res: Result) -> None:
            and "html.pwa-ios.pwa-app .entry .e-or" in css)
     res.ok("строка «cel mai sigur» — только в окне приложения на iPhone",
            "class='only o-ios-app note'" in page and "cel mai sigur" in page and "html.pwa-ios.pwa-app .o-ios-app" in css)
+
+    def lead(html: str, cls: str) -> str:
+        m = re.search(rf"<span class='{cls}'>([^<]*)</span>", html)
+        return m.group(1) if m else ""
+
+    ios, web = lead(page, "only o-ios-app"), lead(page, "not-ios-app")
+    res.ok("подзаголовок в окне приложения на iPhone называет код первым, в браузере — Google первым",
+           0 <= ios.find("cod primit pe e-mail") < ios.find("Google")
+           and 0 <= web.find("Google") < web.find("cod primit pe e-mail")
+           and "html.pwa-ios.pwa-app .not-ios-app{display:none}" in css, f"{ios!r} {web!r}")
     was = pwa.IOS_GOOGLE
     try:
         pwa.IOS_GOOGLE = False
@@ -642,6 +652,9 @@ def suite_login_ios(res: Result) -> None:
     res.ok("флаг выключен: кнопка Google в окне iPhone скрыта, строки о Google нет",
            "<div class='entry no-ios-g'>" in off and "cel mai sigur" not in off
            and "html.pwa-ios.pwa-app .entry.no-ios-g .e-g" in css)
+    res.ok("флаг выключен: подзаголовок в окне iPhone — только код",
+           "cod primit pe e-mail" in lead(off, "only o-ios-app") and "Google" not in lead(off, "only o-ios-app"),
+           lead(off, "only o-ios-app"))
     res.ok("Google не настроен — строки о Google нет", "cel mai sigur" not in views.cont_login_page(enabled=False))
 
 
