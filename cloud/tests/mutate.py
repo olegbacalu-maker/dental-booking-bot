@@ -1110,7 +1110,7 @@ MUTATIONS = [
      "../docs/site/privacy.html",
      "a serviciului de notificări al\n    browserului telefonului — Google, Apple sau Mozilla (Google pentru Chrome,",
      "a serviciului de notificări al\n    browserului telefonului (Google pentru Chrome,",
-     ["test_contract.suite"], "политика § 5: приложение на телефоне"),
+     ["test_contract.suite"], "политика § 5: службы push — владельцы из push.HOSTS"),
     ("приложение кабинета: политика § 5 без срока входа на телефоне",
      "../docs/site/privacy.html",
      "aplicația de pe telefon — 30 de zile de la ultima deschidere, până la ieșire",
@@ -1127,6 +1127,14 @@ MUTATIONS = [
     ("приложение кабинета: очередь уведомлений хранится дольше, политика § 5 со старым сроком",
      "app/push.py", "KEEP_DAYS = 30\n", "KEEP_DAYS = 60\n",
      ["test_contract.suite"], "хранение уведомлений — push.KEEP_DAYS"),
+    ("приложение кабинета: новая служба push в push.HOSTS, политика § 5 её не называет",
+     "app/push.py", '"updates.push.services.mozilla.com": "Mozilla"}',
+     '"updates.push.services.mozilla.com": "Mozilla", "push.example.net": "Example"}',
+     ["test_contract.suite"], "политика § 5: службы push — владельцы из push.HOSTS"),
+    ("приложение кабинета: политика § 5 не говорит, чья служба у Firefox",
+     "../docs/site/privacy.html",
+     "browser de pe iPhone, Mozilla pentru Firefox): mesajul", "browser de pe iPhone): mesajul",
+     ["test_contract.suite"], "политика § 5: службы push — владельцы из push.HOSTS"),
 ]
 
 RUNNER = ("import importlib, sys\n"

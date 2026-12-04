@@ -57,8 +57,9 @@ log = logging.getLogger("cloud")
 # Службы, которые принимают подписки телефонов: Chrome, Edge Android, Samsung, Opera,
 # Brave — FCM; Safari и все браузеры iPhone — поддомены push.apple.com (так велит Apple);
 # Firefox — Mozilla. Корпоративный сервер Firefox и Edge на Windows вне списка: подписка
-# бывает только у телефона.
-HOSTS = ("fcm.googleapis.com", "*.push.apple.com", "updates.push.services.mozilla.com")
+# бывает только у телефона. Имя — владелец службы: он видит адрес подписки, время и размер,
+# поэтому политика § 5 называет каждого (test_contract).
+HOSTS = {"fcm.googleapis.com": "Google", "*.push.apple.com": "Apple", "updates.push.services.mozilla.com": "Mozilla"}
 ENDPOINT_MAX = 1024
 PAYLOAD_MAX = 2000
 PLAIN_MAX = 3993            # RFC 8291 § 4: тело с заголовком не длиннее 4 096 байт

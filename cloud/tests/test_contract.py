@@ -159,11 +159,11 @@ def suite(res: Result) -> None:
            and f"https://{host}/cont" in privacy and f"{host}/descarca" in privacy
            and "Parola nu ajunge la noi" in flat_privacy)
     # Приложение кабинета на телефоне: службы push видят адрес подписки, время и размер — политика обязана их назвать
-    # до выкатки; срок входа на телефоне свой, от последнего открытия. Числа — из кода, как ACCOUNT_TTL выше: вход в
-    # приложении живёт pwa.APP_DAYS, очередь уведомлений — push.KEEP_DAYS.
+    # до выкатки; срок входа на телефоне свой, от последнего открытия. Числа и службы — из кода, как ACCOUNT_TTL выше:
+    # вход в приложении живёт pwa.APP_DAYS, очередь уведомлений — push.KEEP_DAYS, адреса подписок — push.HOSTS.
     res.ok("политика § 5: приложение на телефоне — службы push названы и что они видят, «Ieșire», «Fără internet»",
            "Aplicația pe telefon și notificările" in flat_privacy
-           and "serviciului de notificări al browserului telefonului — Google, Apple sau Mozilla" in flat_privacy
+           and "serviciului de notificări al browserului telefonului — " in flat_privacy
            and "el vede adresa abonării, ora și mărimea mesajului" in flat_privacy
            and "telefon („Ieșire”)" in flat_privacy and "pagina „Fără internet”" in flat_privacy
            and "paginile contului nu se păstrează pe telefon" in flat_privacy)
@@ -172,6 +172,11 @@ def suite(res: Result) -> None:
            and f"telefonul nedeschis {mail.zile(pwa.APP_DAYS)} cere din nou intrarea" in flat_privacy
            and f"se păstrează pe server cel mult {mail.zile(push.KEEP_DAYS)}" in flat_privacy,
            f"APP_DAYS={pwa.APP_DAYS} KEEP_DAYS={push.KEEP_DAYS}")
+    owners = list(dict.fromkeys(push.HOSTS.values()))
+    m = re.search(r"serviciului de notificări al browserului telefonului — ([^()]+?) \(([^()]+)\)", flat_privacy)
+    res.check("политика § 5: службы push — владельцы из push.HOSTS, у каждого названы его браузеры",
+              (re.split(r", | sau ", m.group(1)), re.findall(r"(?:^|, )(\w+) pentru", m.group(2))) if m else None,
+              (owners, owners))
     for name in ("descarca.html", "descarca-ru.html"):
         page = (SITE / name).read_text(encoding="utf-8")
         res.ok(f"{name}: кнопка ведёт на /descarca сервера, кабинет назван, плейсхолдера нет",
