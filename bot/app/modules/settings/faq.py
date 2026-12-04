@@ -7,9 +7,10 @@
 версионируется тем же коммитом, что и поведение, о котором он рассказывает.
 Меняешь поведение — правь ответ ЗДЕСЬ, в том же диффе.
 
-Аудитория — директор (страница под PERM_SETTINGS, как весь раздел): темы
-директорские — бэкап, перенос, BitLocker, закон 195. Подсказки регистратуре
-сюда не писать: она этой страницы не видит, им место в самих экранах журнала.
+Аудитория — директор (страница под `PERM_CLINIC`): темы директорские — бэкап,
+перенос, BitLocker, закон 195. Регистратура видит страницу, только если директор
+открыл ей настройки клиники; подсказки регистратуре всё равно место в самих экранах
+журнала — без этого выбора справки у неё нет.
 
 Каждый ответ обязан называть кнопки ТЕМИ словами, что стоят в интерфейсе
 («Descarcă datele pacientului», «Stare sistem»), — FAQ, отправляющий искать
@@ -49,6 +50,7 @@ from ...core.layout import FEEDBACK_EMAIL, SECTION_TITLE, _ic, data_folder, msg_
 from ...core import auth, autobackup, backup_loop, bitlocker, notices, recall, sms_plan, theme
 from ...core import backup as bkp
 from ...core import license as lic
+from .routes import CLINIC_BY_TITLE, clinic_grant
 from .system import bitlocker_state
 
 # Что делать при каждой строке BitLocker из «Stare sistem». Сама строка — из
@@ -89,6 +91,7 @@ LOCAL_WORDS = (
     (("/api/gdoc/",), "conectarea calendarelor medicilor în Google și ce arată evenimentele lor"),
     (("/admin/update/run", "/api/settings/system/updaters"),
      "actualizarea programului și alegerea cine o face"),
+    (("/api/settings/security/clinic-by",), "alegerea cine schimbă setările clinicii"),
 )
 
 
@@ -248,6 +251,8 @@ def entries() -> list[dict]:
     sms = SECTION_TITLE["sms"]
     sec = SECTION_TITLE
     role = auth.ROLE_LABEL
+    # что открывает регистратуре выбор директора — из таблицы прав плиток, не пересказом
+    grant = clinic_grant()
     pay_hours = int(lic.PAY_WATCH.total_seconds() // 3600)
     local = local_only_words()
     # кабинет — адрес сервера лицензий программы, без схемы (его набирают руками)
@@ -821,7 +826,10 @@ def entries() -> list[dict]:
            f"<li><b>{role[auth.ROLE_RECEPTIE]}</b> — programările tuturor "
            f"medicilor, pacienții și plățile, fișele medicilor (concedii, ore, "
            f"servicii), <b>{sec['rec']}</b> și <b>{sms}</b>; fără "
-           f"{sec['stat']} și fără {sec['set']}. Actualizează programul doar dacă "
+           f"{sec['stat']}. Setările clinicii ({', '.join(grant['opens'])}) le schimbă doar "
+           f"dacă directorul a ales «{auth.CLINIC_LABEL[auth.CLINIC_RECEPTIE]}» în "
+           f"<b>{sec['set']} › Securitate și utilizatori › {CLINIC_BY_TITLE}</b>; "
+           f"{', '.join(grant['stays'])} rămân la director. Actualizează programul doar dacă "
            f"directorul a ales «{auth.UPD_LABEL[auth.UPD_RECEPTIE]}» în Stare sistem.</li>"
            f"<li><b>{role[auth.ROLE_MEDIC]}</b> — în registru doar programările "
            f"lui (nu le vede, nu le mută și nu le anulează pe ale altora), iar "

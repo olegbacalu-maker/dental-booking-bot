@@ -4,7 +4,7 @@
 `api.py`. Здесь же печатный лист за период (`sheet.py`) и выгрузка Excel.
 Формы: 257/e (автоклав, Ordin MS 828/2011), 502/e (генеральная уборка) и 501/e
 (УФ-лампы, Ordin MS 630/2016); регистр «fizic sau electronic» — HG 4/2026 п.141.
-Пишут все вошедшие; каталог — директор (`PERM_SETTINGS`).
+Пишут все вошедшие; каталог — `PERM_CLINIC` (директор и, по его выбору, регистратура).
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from fastapi.responses import HTMLResponse, Response
 from ... import db
 from ...core import registre as reg
 from ...core import xlsx
-from ...core.auth import PERM_SETTINGS, _guard, require
+from ...core.auth import PERM_CLINIC, _guard, require
 from ...core.layout import react_shell, shell_model
 from . import sheet
 
@@ -33,7 +33,7 @@ async def admin_registre(request: Request):
 
 @router.get("/admin/settings/registre", response_class=HTMLResponse)
 async def admin_settings_registre(request: Request):
-    if (deny := require(request, PERM_SETTINGS)) is not None:
+    if (deny := require(request, PERM_CLINIC)) is not None:
         return deny
     return react_shell("settings_registre", request.url.path, shell_model("set", ""))
 

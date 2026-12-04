@@ -14,7 +14,7 @@ from datetime import date, datetime, time, timedelta, timezone
 
 from .. import db
 from .. import engine as eng
-from .auth import PERM_LABS, PERM_MONEY, PERM_SETTINGS, can
+from .auth import PERM_CLINIC, PERM_LABS, PERM_MONEY, can
 from .labels import LAB_CAUSE, LAB_EVENT_LABEL, LAB_IMPRESSION, LAB_PAYER, LAB_STATUS_LABEL
 
 # Подсказки окна (те же, что в макете); поля свободные.
@@ -150,7 +150,7 @@ def _who(me: dict | None) -> tuple[str, str]:
 
 
 def can_map(me: dict | None) -> dict:
-    return {"money": can(me, PERM_MONEY), "labs": can(me, PERM_LABS), "settings": can(me, PERM_SETTINGS)}
+    return {"money": can(me, PERM_MONEY), "labs": can(me, PERM_LABS), "settings": can(me, PERM_CLINIC)}
 
 
 def _money(me) -> bool:

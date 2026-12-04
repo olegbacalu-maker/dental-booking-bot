@@ -1655,7 +1655,333 @@ def suite_update_rights(res: Result) -> None:
         _rmtree_settled(base)
 
 
-_WORKERS = {"worker-lan-guard": _worker_lan_guard, "worker-update-rights": _worker_update_rights}
+def _worker_clinic_rights(tmpdir: str) -> None:
+    """«Setările clinicii le schimbă» живым приложением как ASGI: адрес клиента задаём
+    сами (с ПК программы и из сети). Печатает `ключ значение`."""
+    import asyncio
+    import hashlib as _hl
+    import sqlite3
+    import urllib.parse
+
+    base = pathlib.Path(tmpdir)
+    os.environ.update({
+        "CLINIC_CONFIG": str(base / "clinic.json"),
+        "DATABASE_URL": f"sqlite:///{base / 'dental.db'}",
+        "ADMIN_KEY": "", "DENTART_NO_RESTART": "1", "DENTART_LAN": "1",
+        "DENTART_UPDATE_CHECK": "off",
+    })
+    sys.path.insert(0, str(BOT))
+    from app import db
+    from app.core import auth
+    from app.main import app
+
+    async def call(method: str, path: str, ip: str, *, form: dict | None = None,
+                   js: dict | None = None, cookie: str = ""):
+        hdrs = [(b"host", b"127.0.0.1:8088")]
+        body = b""
+        if form is not None:
+            body = urllib.parse.urlencode(form).encode()
+            hdrs.append((b"content-type", b"application/x-www-form-urlencoded"))
+        elif js is not None:
+            body = json.dumps(js).encode()
+            hdrs.append((b"content-type", b"application/json"))
+        if body:
+            hdrs.append((b"content-length", str(len(body)).encode()))
+        if cookie:
+            hdrs.append((b"cookie", cookie.encode()))
+        p, _, q = path.partition("?")
+        scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
+                 "method": method, "scheme": "http", "path": p, "raw_path": p.encode(),
+                 "query_string": q.encode(), "root_path": "", "headers": hdrs,
+                 "client": (ip, 40000), "server": ("127.0.0.1", 8088)}
+        got: dict = {"body": b"", "headers": {}}
+
+        async def receive():
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        async def send(msg):
+            if msg["type"] == "http.response.start":
+                got["status"] = msg["status"]
+                got["headers"] = {k.decode().lower(): v.decode() for k, v in msg.get("headers", [])}
+            elif msg["type"] == "http.response.body":
+                got["body"] += msg.get("body", b"")
+
+        await app(scope, receive, send)
+        text = got["body"].decode("utf-8", "replace")
+        try:
+            env = json.loads(text)
+        except ValueError:
+            env = None
+        return got["status"], got["headers"], text, env if isinstance(env, dict) else {}
+
+    def out(k: str, v) -> None:
+        print(k, json.dumps(v, ensure_ascii=False), flush=True)
+
+    async def login(ip: str, pin: str, uid: str = "") -> str:
+        _st, h, _t, _e = await call("POST", "/api/auth/login", ip, js={"pin": pin, "uid": uid})
+        return h.get("set-cookie", "").split(";")[0]
+
+    async def hit(who: str, method: str, path: str, js: dict | None = None, ip: str = DESK) -> list:
+        st, h, _t, env = await call(method, path, ip, cookie=who, js=js if method == "POST" else None)
+        if path.startswith("/admin/"):
+            return [st, h.get("location", "")]
+        return [st, env.get("code")]
+
+    async def sweep(who: str, routes) -> dict:
+        return {f"{m} {p}": await hit(who, m, p, b) for m, p, b in routes}
+
+    async def tiles(who: str) -> list:
+        _st, _h, _t, env = await call("GET", "/api/settings/hub", DESK, cookie=who)
+        return [t["label"] for t in (env.get("data") or {}).get("tiles", [])]
+
+    async def security(who: str, ip: str = DESK):
+        st, _h, _t, env = await call("GET", "/api/settings/security", ip, cookie=who)
+        return st, (env.get("data") or {}).get("clinic_by")
+
+    async def choose(who: str, value, ip: str = DESK):
+        st, _h, _t, env = await call("POST", "/api/settings/security/clinic-by", ip, cookie=who,
+                                     js={"value": value})
+        return st, env.get("code"), ((env.get("data") or {}).get("clinic_by") or {}).get("value")
+
+    async def can_clinic(who: str):
+        _st, _h, text, _e = await call("GET", "/admin", DESK, cookie=who)
+        return (shell_model(text).get("identity") or {}).get("can", {}).get("clinic")
+
+    def mode() -> str:
+        return json.loads((base / "auth.json").read_text(encoding="utf-8")).get(auth.CLINIC_KEY, "-")
+
+    def events() -> list:
+        con = sqlite3.connect(base / "dental.db")
+        try:
+            return [list(r) for r in con.execute(
+                "SELECT actor, text FROM activity WHERE patient_id IS NULL AND kind = 'access' ORDER BY id")]
+        finally:
+            con.close()
+
+    # что директор отдаёт выбором: страницы и чтение — все, запись — без тела (отказ
+    # права стоит до разбора тела; пустое тело у открытого — свой отказ, не no_access)
+    clinic_routes = (
+        ("GET", "/admin/settings/clinic", None), ("GET", "/admin/settings/theme", None),
+        ("GET", "/admin/settings/hours", None), ("GET", "/admin/settings/services", None),
+        ("GET", "/admin/settings/registre", None), ("GET", "/admin/settings/faq", None),
+        ("GET", "/api/settings/clinic", None), ("GET", "/api/settings/theme", None),
+        ("GET", "/api/settings/theme/palette?c=%23336699", None),
+        ("GET", "/api/settings/hours", None), ("GET", "/api/settings/services", None),
+        ("GET", "/api/settings/faq", None), ("GET", "/api/settings/registre", None),
+        ("POST", "/api/settings/clinic", {}), ("POST", "/api/settings/theme", {}),
+        ("POST", "/api/settings/theme/logo/delete", {}),
+        ("POST", "/api/settings/hours", {}), ("POST", "/api/settings/services", {}),
+        ("POST", "/api/settings/registre/item", {}), ("POST", "/api/settings/registre/lamp/1/new", {}),
+        ("POST", "/api/settings/lab/prefs", {}), ("POST", "/api/stock/prefs", {}),
+    )
+    # что остаётся директору при любом выборе
+    boss_routes = (
+        ("GET", "/admin/settings/system", None), ("GET", "/admin/settings/security", None),
+        ("GET", "/admin/settings/crypt", None), ("GET", "/admin/settings/backup", None),
+        ("GET", "/admin/settings/lan", None),
+        ("GET", "/api/settings/system", None), ("GET", "/api/settings/security", None),
+        ("GET", "/api/settings/crypt", None), ("GET", "/api/settings/backup", None),
+        ("GET", "/api/settings/lan", None),
+        ("POST", "/api/settings/users", {}), ("POST", "/api/settings/lan", {}),
+        ("POST", "/api/settings/autostart", {}), ("POST", "/api/settings/notices/test", {}),
+        ("POST", "/api/settings/system/updaters", {"value": "receptie"}),
+        ("POST", "/api/settings/security/clinic-by", {"value": "receptie"}),
+        ("POST", "/api/license/terms", {}),
+        ("POST", "/api/settings/sms/order", {}), ("POST", "/api/settings/sms/sender", {}),
+        ("POST", "/api/settings/sms/test", {}),
+        ("POST", "/api/gcal/clear", {}), ("POST", "/api/gdoc/level", {}),
+        ("POST", "/api/registre/sterilizare/1/delete", {}),
+    )
+
+    async def probes() -> None:
+        await call("POST", "/admin/setup", DESK, form={"pin1": "246810", "pin2": "246810"})
+        boss = await login(DESK, "246810")
+        for body in ({"new": True, "name": "Ana Recepție", "role": "receptie", "pin": "135791"},
+                     {"new": True, "name": "Dr. Doi", "role": "medic", "doctor_id": "d2", "pin": "975310"}):
+            await call("POST", "/api/settings/users", DESK, cookie=boss, js=body)
+        ids = {u["role"]: u["id"] for u in auth.all_users()}
+        ana, med = await login(DESK, "135791"), await login(DESK, "975310")
+        boss_lan = await login(PHONE, "246810", "clinic")
+        out("logins", all((boss, ana, med, boss_lan)))
+
+        # --- после выпуска: всё, как было ---
+        out("default_file", mode())
+        out("boss_model", (await security(boss))[1])
+        out("ana_clinic_default", await sweep(ana, clinic_routes))
+        out("ana_tiles_default", await tiles(ana))
+        out("ana_can_default", await can_clinic(ana))
+        out("ana_choose", list((await choose(ana, auth.CLINIC_RECEPTIE))[:2]))
+        out("med_choose", list((await choose(med, auth.CLINIC_RECEPTIE))[:2]))
+        out("boss_choose_bad", list((await choose(boss, "toti"))[:2]))
+        out("boss_choose_medic", list((await choose(boss, "medic"))[:2]))
+        out("boss_choose_lan", list((await choose(boss_lan, auth.CLINIC_RECEPTIE, PHONE))[:2]))
+        out("boss_model_lan_remote", (((await security(boss_lan, PHONE))[1] or {}).get("remote") or {})
+            .get("code"))
+        out("file_untouched", mode())
+
+        # --- директор выбирает «Directorul și recepția» ---
+        out("boss_choose", list(await choose(boss, auth.CLINIC_RECEPTIE)))
+        out("file_after", mode())
+        fp = _hl.sha256((base / "auth.json").read_bytes()).hexdigest()
+        out("fp_remembered", await db.get_meta("auth_fp") == fp)
+        out("ana_clinic", await sweep(ana, clinic_routes))
+        out("ana_tiles", await tiles(ana))
+        out("ana_can", await can_clinic(ana))
+        out("ana_boss_routes", await sweep(ana, boss_routes))
+        out("med_clinic", await sweep(med, clinic_routes))
+        out("med_can", await can_clinic(med))
+        _st, _h, _t, env = await call("GET", "/api/settings/hours", DESK, cookie=ana)
+        hours = (env.get("data") or {}).get("hours")
+        out("ana_hours_save", (await hit(ana, "POST", "/api/settings/hours", {"hours": hours})))
+        _st, _h, _t, env = await call("GET", "/api/settings/services", DESK, cookie=ana)
+        rows = (env.get("data") or {}).get("services")
+        out("ana_services_save", (await hit(ana, "POST", "/api/settings/services", {"services": rows})))
+        out("ana_stock_prefs", (await hit(ana, "POST", "/api/stock/prefs", {"exp_days": 45})))
+        out("ana_lab_prefs", (await hit(ana, "POST", "/api/settings/lab/prefs", {"late_gata": True})))
+
+        # --- перезапись auth.json учётками и своим PIN выбор не стирает ---
+        await call("POST", "/api/settings/users", DESK, cookie=boss,
+                   js={"uid": ids["receptie"], "name": "Ana Recepție", "role": "receptie", "pin": "135799"})
+        out("kept_user_edit", mode())
+        await call("POST", "/api/settings/pin", DESK, cookie=boss,
+                   js={"old_pin": "246810", "new1": "246811", "new2": "246811"})
+        out("kept_own_pin", mode())
+        boss = await login(DESK, "246811")
+        ana, med = await login(DESK, "135799"), await login(DESK, "975310")
+
+        # --- руками в файле: незнакомый режим и «medic» — никому не открывают ---
+        rec = json.loads((base / "auth.json").read_text(encoding="utf-8"))
+        for odd in ("toti", "medic"):
+            (base / "auth.json").write_text(json.dumps({**rec, auth.CLINIC_KEY: odd}), encoding="utf-8")
+            out(f"odd_{odd}_ana", await hit(ana, "GET", "/api/settings/clinic"))
+            out(f"odd_{odd}_med", await hit(med, "GET", "/api/settings/clinic"))
+            out(f"odd_{odd}_boss_value", ((await security(boss))[1] or {}).get("value"))
+        (base / "auth.json").write_text(json.dumps(rec), encoding="utf-8")
+
+        # --- обратно «Doar directorul»: право уходит со следующего запроса ---
+        out("boss_back", list((await choose(boss, auth.CLINIC_DIRECTOR))[:2]))
+        out("ana_after_back", await hit(ana, "GET", "/api/settings/clinic"))
+        out("ana_tiles_back", await tiles(ana))
+        out("events_all", [t for _a, t in events()])
+
+    async def main() -> None:
+        async with app.router.lifespan_context(app):
+            try:
+                await probes()
+            finally:
+                await db.close()
+
+    asyncio.run(main())
+
+
+def suite_clinic_rights(res: Result) -> None:
+    """«Setările clinicii le schimbă» — выбор директора в «Securitate și utilizatori». После
+    выпуска у всех «Doar directorul», поведение не меняется само; «Directorul și recepția»
+    открывает регистратуре плитки клиники и всё под ними, кроме закрытого списка (состояние
+    системы, лицензия, учётки, шифрование, копии, сеть, деньги, сам выбор). Врачу — никогда.
+    Выбор лежит в auth.json под сигнализацией и переживает перезапись файла; пишется только
+    с ПК программы. Ветка PIN-файла: на `ADMIN_KEY` роль одна."""
+    import shutil
+    import subprocess
+
+    from harness import FIXTURES, PYTHON
+    base = pathlib.Path(tempfile.mkdtemp(prefix="dp_clinicrights_"))
+    try:
+        shutil.copy(FIXTURES / "clinic_test.json", base / "clinic.json")
+        r = subprocess.run([str(PYTHON), str(pathlib.Path(__file__).resolve()),
+                            "worker-clinic-rights", str(base)],
+                           capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=180,
+                           env=dict(os.environ, PYTHONIOENCODING="utf-8"))
+        got = {}
+        for line in (r.stdout or "").splitlines():
+            k, _, v = line.partition(" ")
+            try:
+                got[k] = json.loads(v)
+            except ValueError:
+                pass                            # чужая строка вывода
+        if not res.ok("проба поднялась", r.returncode == 0 and "events_all" in got,
+                      f"rc={r.returncode}: {(r.stderr or '')[-1500:]}"):
+            return
+        res.check("все вошли (с ПК и из сети)", got["logins"], True)
+        opens = ["Clinica", "Aspectul clinicii", "Program de lucru", "Servicii", "Laboratoare", "Stoc",
+                 "Registre sanitare", "SMS pentru pacienți", "Întrebări frecvente"]
+        stays = ["Stare sistem", "Licența", "Acces din rețea", "Criptarea evidenței", "Copie de rezervă",
+                 "Securitate și utilizatori"]
+        no_page, no_api = [303, "/admin?msg=no_access"], [403, "no_access"]
+
+        def closed(sweep: dict) -> dict:
+            """Что из обхода НЕ закрыто правом — должно быть пусто."""
+            return {k: v for k, v in sweep.items() if v not in (no_page, no_api)}
+
+        def opened(sweep: dict) -> dict:
+            """Что из обхода закрыто правом — должно быть пусто."""
+            return {k: v for k, v in sweep.items() if v in (no_page, no_api)}
+
+        res.check("после выпуска в файле выбора нет", got["default_file"], "-")
+        boss = got["boss_model"] or {}
+        res.check("директор видит выбор: «Doar directorul» и два варианта",
+                  {k: boss.get(k) for k in ("title", "value", "options", "remote")},
+                  {"title": "Setările clinicii le schimbă", "value": "director",
+                   "options": [{"value": "director", "label": "Doar directorul"},
+                               {"value": "receptie", "label": "Directorul și recepția"}],
+                   "remote": None})
+        res.check("перечень «открывается» — плитки клиники", boss.get("opens"), opens)
+        res.check("перечень «остаётся директору»", boss.get("stays"), stays)
+        res.check("регистратуре настройки клиники закрыты", closed(got["ana_clinic_default"]), {})
+        res.ok("обход не пустой", len(got["ana_clinic_default"]) >= 20, len(got["ana_clinic_default"]))
+        res.check("в хабе регистратуры плиток клиники нет",
+                  sorted(set(got["ana_tiles_default"]) & set(opens)), [])
+        res.check("клиенту — can.clinic ложь", got["ana_can_default"], False)
+        res.check("регистратура выбор не пишет", got["ana_choose"], no_api)
+        res.check("врач выбор не пишет", got["med_choose"], no_api)
+        res.check("незнакомый режим — отказ", got["boss_choose_bad"], [422, "bad_set"])
+        res.check("режима «врач» нет", got["boss_choose_medic"], [422, "bad_set"])
+        res.check("выбор из сети — только с ПК программы", got["boss_choose_lan"], [403, "only_local"])
+        res.check("из сети выбор показан словами", got["boss_model_lan_remote"], "only_local")
+        res.check("отказы файл не тронули", got["file_untouched"], "-")
+
+        res.check("директор выбрал «Directorul și recepția»", got["boss_choose"],
+                  [200, "ok_set", "receptie"])
+        res.check("выбор лежит в auth.json", got["file_after"], "receptie")
+        res.check("отпечаток обновлён сразу за записью — ложной тревоги не будет",
+                  got["fp_remembered"], True)
+        res.check("регистратуре настройки клиники открыты", opened(got["ana_clinic"]), {})
+        # плитку SMS хаб показывает, только когда сервер предлагает пакет — в прогоне его нет
+        res.check("в хабе регистратуры — плитки клиники и ссылки Medici, Import",
+                  sorted(set(got["ana_tiles"]) - set(got["ana_tiles_default"])),
+                  sorted([t for t in opens if t != "SMS pentru pacienți"] + ["Medici", "Import pacienți"]))
+        res.check("плиток директора у неё нет", sorted(set(got["ana_tiles"]) & set(stays)), [])
+        res.check("клиенту — can.clinic", got["ana_can"], True)
+        res.check("закрытый список — директору и при выборе", closed(got["ana_boss_routes"]), {})
+        res.ok("закрытый список обойдён", len(got["ana_boss_routes"]) >= 20, len(got["ana_boss_routes"]))
+        res.check("врачу настройки клиники закрыты и при выборе", closed(got["med_clinic"]), {})
+        res.check("врачу — can.clinic ложь", got["med_can"], False)
+        res.check("регистратура сохранила часы", got["ana_hours_save"], [200, "ok_set"])
+        res.check("…и услуги", got["ana_services_save"][0], 200)
+        res.check("…и сроки склада", got["ana_stock_prefs"], [200, "ok_stock_prefs"])
+        res.check("…и лабораторию", got["ana_lab_prefs"], [200, "ok_lab_prefs"])
+
+        res.check("правка учётки выбор не стирает", got["kept_user_edit"], "receptie")
+        res.check("смена своего PIN (новый ключ подписи) — тоже", got["kept_own_pin"], "receptie")
+        for odd in ("toti", "medic"):
+            res.check(f"«{odd}» в файле руками — регистратуре закрыто", got[f"odd_{odd}_ana"], no_api)
+            res.check(f"«{odd}» в файле руками — врачу закрыто", got[f"odd_{odd}_med"], no_api)
+            res.check(f"«{odd}» в файле — директор видит «Doar directorul»",
+                      got[f"odd_{odd}_boss_value"], "director")
+        res.check("директор вернул «Doar directorul»", got["boss_back"], [200, "ok_set"])
+        res.check("право регистратуры ушло со следующего запроса", got["ana_after_back"], no_api)
+        res.check("и плитки ушли", got["ana_tiles_back"], got["ana_tiles_default"])
+        res.check("летопись называет каждый выбор",
+                  [t for t in got["events_all"] if t.startswith("Setările clinicii")],
+                  ["Setările clinicii le schimbă: Directorul și recepția",
+                   "Setările clinicii le schimbă: Doar directorul"])
+    finally:
+        _rmtree_settled(base)
+
+
+_WORKERS = {"worker-lan-guard": _worker_lan_guard, "worker-update-rights": _worker_update_rights,
+            "worker-clinic-rights": _worker_clinic_rights}
 
 if __name__ == "__main__":
     if len(sys.argv) >= 3 and sys.argv[1] in _WORKERS:

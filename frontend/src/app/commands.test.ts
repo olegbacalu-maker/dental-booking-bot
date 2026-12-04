@@ -81,6 +81,14 @@ describe('меню по правам вошедшего', () => {
     expect(help).toEqual(['act:ghid', 'go:/admin/license', 'win:mail', '-', 'act:about'])
   })
 
+  it('регистратура с настройками клиники от директора: справка есть, проверки обновлений нет', () => {
+    const s = st(model({ ...RECEPTIE, identity: { name: 'Ana', role: 'receptie', role_label: 'Recepție', initials: 'A',
+      can: { money: false, settings: false, doctors: true, schedule_all: true, clinic: true }, doctor: '' } }))
+    const help = ids(menuOf('help', s))
+    expect(help).toContain('go:/admin/settings/faq')
+    expect(help).not.toContain('act:checkUpdate')
+  })
+
   it('вход по PIN-файлу — «Schimbă persoana…» (Ctrl+L); без него — «Ieșire din cont» ссылкой', () => {
     expect(find(menuOf('file', st(model())), 'act:switchUser')).toMatchObject({ label: 'Schimbă persoana…', accel: 'Ctrl+L' })
     const noPin = menuOf('file', st(model({ entry: { pin: false, pin_max: 8, backdrop: '' } })))

@@ -250,6 +250,24 @@ export interface SecurityData {
   pin: { min: number; max: number }
   /** Открыто не с ПК программы — учётки только читаются (`auth.LOCAL_ONLY`, 02.11). */
   remote: ServerNotice | null
+  /** Выбор директора «Setările clinicii le schimbă»; null (или нет ключа) — блока нет. */
+  clinic_by?: ClinicBy | null
+}
+
+/** «Setările clinicii le schimbă» — выбор директора. Заголовок, варианты и перечни
+ *  плиток — сервера: они считаются из таблицы прав, экран их не знает. */
+export interface ClinicBy {
+  title: string
+  value: string
+  options: { value: string; label: string }[]
+  /** Плитки Setări, которые откроются регистратуре. */
+  opens: string[]
+  /** Плитки, которые останутся у директора при любом выборе. */
+  stays: string[]
+  /** Что ещё остаётся директору и где второй выбор — одной строкой. */
+  note: string
+  /** Открыто не с ПК программы: выбор только читается (`only_local`). */
+  remote: ServerNotice | null
 }
 
 /** Те же поля, что у формы учётки: pin пустой = не менять. */
@@ -663,6 +681,8 @@ export const settings = {
     api.post<SecurityData>('/settings/users', form),
   userDelete: (uid: string): Promise<ApiResult<SecurityData>> =>
     api.post<SecurityData>(`/settings/users/${encodeURIComponent(uid)}/delete`, {}),
+  clinicBy: (value: string): Promise<ApiResult<SecurityData>> =>
+    api.post<SecurityData>('/settings/security/clinic-by', { value }),
   pinChange: (old_pin: string, new1: string, new2: string): Promise<ApiResult<undefined>> =>
     api.post<undefined>('/settings/pin', { old_pin, new1, new2 }),
   backup: (signal?: AbortSignal): Promise<ApiResult<BackupData>> =>

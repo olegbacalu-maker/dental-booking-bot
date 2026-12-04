@@ -20,7 +20,7 @@ from .. import brand, db, paths
 from .. import engine as eng
 from . import notices, sms_loop
 from . import theme
-from .auth import (HUB_PERMS, PERM_DOCTORS, PERM_LABS, PERM_MONEY, PERM_STOCK, PERM_RECALL, PERM_SCHEDULE_ALL,
+from .auth import (HUB_PERMS, PERM_CLINIC, PERM_DOCTORS, PERM_LABS, PERM_MONEY, PERM_STOCK, PERM_RECALL, PERM_SCHEDULE_ALL,
                    PERM_PRICES, PERM_SETTINGS, PERM_SMS, PERM_TEMPLATES,
                    PIN_MAX, ROLE_LABEL, _pin_rec, can, request_user, schedule_scope)
 from .icons import _ic
@@ -227,6 +227,8 @@ def shell_model(active: str, sub: str, rail: bool = False,
     me = request_user()
     show_money = can(me, PERM_MONEY) or me is None
     show_set = can(me, PERM_SETTINGS) or me is None
+    # настройки клиники (выбор директора `clinic_by`): по нему клиент решает о справке
+    show_clinic = can(me, PERM_CLINIC) or me is None
     # пункт «Setări» — у кого в хабе есть хоть одна плитка; `can.settings` при этом
     # остаётся правом настроек: по нему клиент решает о справке, копии и обновлении
     show_hub = me is None or any(can(me, p) for p in HUB_PERMS)
@@ -303,7 +305,7 @@ def shell_model(active: str, sub: str, rail: bool = False,
                               "doctors": show_docs, "schedule_all": show_sched,
                               "recall": show_recall, "labs": show_labs,
                               "stock": show_stock, "templates": show_tpl,
-                              "prices": show_prices},
+                              "prices": show_prices, "clinic": show_clinic},
                       # ключ СВОЕГО врача у журнала, суженного до него
                       # (`auth.schedule_scope`); пусто — журнал всех или ничей
                       "doctor": schedule_scope(me, eng.DOCTORS) or ""} if me else None),

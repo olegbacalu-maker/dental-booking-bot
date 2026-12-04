@@ -2,12 +2,12 @@ import { useCallback, useState, type FormEvent } from 'react'
 import { ask } from '../../components/confirm'
 import { Icon } from '../../components/Icon'
 import { LoadFailed } from '../../components/LoadFailed'
-import { Notice } from '../../components/Notice'
+import { Notice, NoticeInline } from '../../components/Notice'
 import { Toast, type ToastState } from '../../components/Toast'
 import { defaultNavigate } from '../../hooks/useLoad'
 import { useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
 import { asApiError, type ApiResult } from '../../services/api'
-import { settings, type NewUserForm, type SecurityData, type UserForm, type UserRow } from './settings'
+import { settings, type ClinicBy, type NewUserForm, type SecurityData, type UserForm, type UserRow } from './settings'
 
 const T = {
   pinTitle: 'Schimbă PIN',
@@ -32,11 +32,15 @@ const T = {
     'Intrarea se face cu PIN-ul personal, fără nume de utilizator — de aceea PIN-ul trebuie ' +
     'să fie unic în clinică. ',
   hintRoles: ' vede banii și setările, ',
-  hintRest: ' — tot restul. Legătura cu un medic face ca jurnalul să scrie numele lui la ' +
+  hintRest: ' — tot restul; setările clinicii recepția le schimbă doar dacă directorul alege asta. ' +
+    'Legătura cu un medic face ca jurnalul să scrie numele lui la ' +
     'fiecare deschidere de fișă. Pentru ',
   hintDirector: ' recomandăm un PIN de 6+ cifre — el vede banii și setările; intrările în ' +
     'program se văd în «Activitate recentă» (Statistici).',
   unavailable: 'Conturile există doar în ediția instalată pe calculatorul clinicii.',
+  rightsTitle: 'Ce schimbă recepția',
+  opens: 'Recepția deschide în Setări: ',
+  stays: 'Rămân doar la director: ',
   offline: 'Programul nu răspunde. Reîncercați.',
 } as const
 
@@ -90,6 +94,21 @@ export function SecuritySettingsScreen({ navigate = defaultNavigate }: Props) {
       replace(r.data)
       said(r)
       after?.()
+    } catch (err) {
+      fail(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /* Ответ — свежая МОДЕЛЬ: отмечен вариант, записанный в файле, а не тот, по которому
+     щёлкнули; отказ оставляет прежний. */
+  async function chooseClinicBy(value: string) {
+    setBusy(true)
+    try {
+      const r = await settings.clinicBy(value)
+      replace(r.data)
+      said(r)
     } catch (err) {
       fail(err)
     } finally {
@@ -181,6 +200,7 @@ export function SecuritySettingsScreen({ navigate = defaultNavigate }: Props) {
       <p className="hint">
         {T.hint}<b>Director</b>{T.hintRoles}<b>Recepție</b> și <b>Medic</b>{T.hintRest}<b>director</b>{T.hintDirector}
       </p>
+      {data?.clinic_by && <ClinicByBlock c={data.clinic_by} busy={busy} onChoose={chooseClinicBy} />}
       {toast && <Toast tone={toast.tone} text={toast.text} onClose={closeToast} />}
     </section>
   )
@@ -229,5 +249,43 @@ function UserRowForm({ user, data, busy, locked, onSave, onRemove }: RowProps) {
         <button type="button" className="rowdel" disabled={busy} onClick={onRemove}>{T.remove}</button>
       </td></>}
     </tr>
+  )
+}
+
+interface ClinicByProps {
+  c: ClinicBy
+  busy: boolean
+  onChoose: (value: string) => void
+}
+
+/** Выбор директора «Setările clinicii le schimbă»: варианты и оба перечня — с сервера,
+ *  из таблицы прав плиток; из сети — только чтение, словами сервера. */
+function ClinicByBlock({ c, busy, onChoose }: ClinicByProps) {
+  return (
+    <>
+      <h2><Icon name="set" /> {T.rightsTitle}</h2>
+      <table className="set">
+        <tbody>
+          <tr>
+            <th style={{ width: 220 }}>{c.title}</th>
+            <td>
+              <div className="dp-upd-who" role="radiogroup" aria-label={c.title}>
+                {c.options.map((o) => (
+                  <label key={o.value}>
+                    <input type="radio" name="dp-clinic-by" value={o.value} checked={c.value === o.value}
+                      disabled={busy || !!c.remote}
+                      onChange={() => { if (c.value !== o.value) onChoose(o.value) }} />
+                    {' '}{o.label}
+                  </label>
+                ))}
+              </div>
+              <span className="dp-hs-sub">{T.opens}{c.opens.join(', ')}.</span><br />
+              <span className="dp-hs-sub">{T.stays}{c.stays.join(', ')}. {c.note}</span>
+              {c.remote && <><br /><NoticeInline n={c.remote} /></>}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </>
   )
 }

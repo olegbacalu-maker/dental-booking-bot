@@ -117,6 +117,9 @@ MUTATIONS = [
     # выбор директора «кто обновляет» тоже переписывает auth.json
     ("отпечаток", "app/modules/settings/system.py",
      "\nasync def _mut_upd():\n    auth.set_update_by('director')\n"),
+    # и выбор «кто меняет настройки клиники»
+    ("отпечаток", "app/modules/settings/api.py",
+     "\nasync def _mut_clinic():\n    set_clinic_by('director')\n"),
     ("paths/dpapi/envfile", "app/paths.py",
      "\nfrom . import db  # noqa\n"),
     ("paths/dpapi/envfile", "app/version.py",
@@ -808,7 +811,7 @@ MUTATIONS = [
      ("views: 'accesările',", "views: 'vizualizări',")),
     # Плитку настроек переименовали — путь «Setări › Copie de rezervă» ведёт в никуда.
     ("текст перед скачиванием", "app/modules/settings/routes.py",
-     ('"save", "b", "Copie de rezervă",', '"save", "b", "Arhivă de rezervă",')),
+     ('"/admin/settings/backup": "Copie de rezervă",', '"/admin/settings/backup": "Arhivă de rezervă",')),
     # ---- баннер в модели оболочки (посадка L5 на B1) ----
     # Ровно то, что было до посадки: функция баннера лицензии есть, а в модель
     # React-оболочки его не положили.
@@ -858,6 +861,45 @@ MUTATIONS = [
     # наборы, читающие список, о нём не знают.
     ("опасное из сети — только с этого ПК", "app/core/auth.py",
      ('    "/api/settings/users/{uid}/delete",\n', "")),
+    # ---- настройки клиники регистратуре — никогда не директорское ----
+    # Ключ картотеки под правом, которое директор отдаёт регистратуре вместе с часами работы.
+    ("настройки клиники регистратуре", "app/modules/settings/api.py",
+     ("    if (deny := api_require(request, PERM_SETTINGS)) is not None:\n        return deny\n"
+      "    if (deny := local_only(request)) is not None:\n        return deny\n"
+      "    err = crypt.prepare(",
+      "    if (deny := api_require(request, PERM_CLINIC)) is not None:\n        return deny\n"
+      "    if (deny := local_only(request)) is not None:\n        return deny\n"
+      "    err = crypt.prepare(")),
+    # Маршрут из LOCAL_ONLY вне списка начал адресов: подробность календарей врачей.
+    ("настройки клиники регистратуре", "app/modules/doctors/api.py",
+     ("    if (deny := api_require(request, PERM_SETTINGS)) is not None:\n        return deny\n"
+      "    if (deny := local_only(request)) is not None:\n        return deny\n"
+      "    body = await api_body(request)\n    if body is None:\n"
+      "        return msg_json(False, \"gd_level_bad\"",
+      "    if (deny := api_require(request, PERM_CLINIC)) is not None:\n        return deny\n"
+      "    if (deny := local_only(request)) is not None:\n        return deny\n"
+      "    body = await api_body(request)\n    if body is None:\n"
+      "        return msg_json(False, \"gd_level_bad\"")),
+    # «Am citit și accept» автопереноса внутри общего маршрута экрана SMS.
+    ("настройки клиники регистратуре", "app/modules/settings/api.py",
+     ("    boss = me is None or can(me, PERM_SETTINGS)\n", "    boss = me is None or can(me, PERM_CLINIC)\n")),
+    # Плитка копий в хабе под правом регистратуры.
+    ("настройки клиники регистратуре", "app/modules/settings/routes.py",
+     ('"/admin/patients/import", "/admin/settings/faq"), PERM_CLINIC)}',
+      '"/admin/patients/import", "/admin/settings/faq", "/admin/settings/backup"), PERM_CLINIC)}')),
+    # Врачу — право прямо в таблице прав и режимом выбора директора.
+    ("настройки клиники регистратуре", "app/core/auth.py",
+     ("    ROLE_MEDIC: set(),", "    ROLE_MEDIC: {PERM_CLINIC},")),
+    ("настройки клиники регистратуре", "app/core/auth.py",
+     ("CLINIC_RECEPTIE: frozenset({ROLE_RECEPTIE})}", "CLINIC_RECEPTIE: frozenset({ROLE_RECEPTIE, ROLE_MEDIC})}")),
+    # Якоря: таблица режимов переименована; маршрут тревоги и помощник окна согласия —
+    # тоже: правило искало бы то, чего нет, и молчало.
+    ("настройки клиники регистратуре", "app/core/auth.py",
+     ("CLINIC_ROLES = {", "CLINIC_WHO = {")),
+    ("настройки клиники регистратуре", "app/modules/entry/routes.py",
+     ('"/admin/security/ack"', '"/admin/alerta/ack"')),
+    ("настройки клиники регистратуре", "app/modules/settings/api.py",
+     ("def _offer_link(", "def _offer_links(")),
     # ---- файлы сборки клиента: образ демо и оба игнора (07.10) ----
     # Ровно 1.39.1 до 892d69b: модели зубов есть в конфиге и в обоих игнорах,
     # а копии в образе демо нет — 3D там молча строил бы коронки-формулы.

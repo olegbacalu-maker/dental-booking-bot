@@ -18,7 +18,7 @@ from ...core import stock_import as si
 from ...core import stock_tc as ctc
 from ...core import tabfile, xlsx
 from ...core.api import api_body, api_guard, api_require
-from ...core.auth import PERM_MONEY, PERM_SETTINGS, PERM_STOCK, can, local_only, remote_notice, request_user
+from ...core.auth import PERM_CLINIC, PERM_MONEY, PERM_STOCK, can, local_only, remote_notice, request_user
 from ...core.layout import msg_json
 
 router = APIRouter()
@@ -237,7 +237,7 @@ async def api_stock_unorder(request: Request, item_id: int):
 
 @router.post("/api/stock/prefs")
 async def api_stock_prefs(request: Request):
-    if (deny := api_require(request, PERM_SETTINGS)) is not None:
+    if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     return await _run("ok_stock_prefs", cs.save_prefs(await _body(request)))
 

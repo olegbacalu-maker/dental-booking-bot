@@ -256,7 +256,23 @@ _LAY_BELOW = (_LAY_ICONS, _LAY_MSG, "app/core/labels.py", "app/core/pages.py",
 # verify_pin здесь не по недосмотру: при входе он молча мигрирует файл v1→v2.
 # Забытый рядом remember_auth_file() = ложный «взлом» при следующем старте, а
 # это хуже настоящего — клиника перестанет верить баннеру.
-_AUTH_WRITERS = {"save_user", "delete_user", "_write_pin", "verify_pin", "set_update_by"}
+_AUTH_WRITERS = {"save_user", "delete_user", "_write_pin", "verify_pin", "set_update_by",
+                 "set_clinic_by"}
+
+# Что остаётся у директора при любом выборе «Setările clinicii le schimbă» — начала
+# адресов (страница и JSON): Stare sistem и его строки, лицензия и принятие условий,
+# учётки и сама выдача прав, ключ картотеки, копии и восстановление, сеть, «Am luat la
+# cunoștință» на тревоге auth.json, покупки и тестовая SMS. Плюс помощники, которые
+# решают директорское внутри открытого маршрута: окно «Am citit și accept» автопереноса
+# живёт в общем `POST /api/settings/sms`.
+_DIRECTOR_ONLY = ("/admin/settings/system", "/api/settings/system", "/api/settings/notices",
+                  "/api/settings/autostart", "/admin/license", "/api/license",
+                  "/admin/settings/security", "/api/settings/security", "/api/settings/users",
+                  "/admin/settings/crypt", "/api/settings/crypt",
+                  "/admin/settings/backup", "/api/settings/backup", "/admin/backup",
+                  "/admin/settings/lan", "/api/settings/lan", "/admin/security",
+                  "/api/settings/sms/order", "/api/settings/sms/sender", "/api/settings/sms/test")
+_DIRECTOR_FNS = ("_offer_link",)
 
 # Кто зовёт `eng.save_config`, то есть переписывает `clinic.json` ЦЕЛИКОМ.
 # Раздел профиля, который писатель не трогает, обязан пережить его запись
@@ -2796,16 +2812,16 @@ def suite(res: Result) -> None:
     client_text = "\n".join(client)
     if len(client) < 20:
         bad.append(f"файлов клиента нашлось {len(client)} — обход сломан, правило пусто")
+    # подписи плиток — словарь `HUB_LABEL` (его читает и `_hub_tiles`, и выбор директора)
     set_tree = by_path.get("app/modules/settings/routes.py")
-    hub = next((n for n in _walk(set_tree) if isinstance(n, ast.FunctionDef)
-                and n.name == "_hub_tiles"), None) if set_tree else None
-    tiles = {n.args[3].value for n in (_walk(hub) if hub else ())
-             if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
-             and n.func.id == "tile" and len(n.args) >= 4
-             and isinstance(n.args[3], ast.Constant)}
+    hub = next((n.value for n in (_walk(set_tree) if set_tree else ())
+                if isinstance(n, ast.Assign) and len(n.targets) == 1
+                and isinstance(n.targets[0], ast.Name) and n.targets[0].id == "HUB_LABEL"
+                and isinstance(n.value, ast.Dict)), None)
+    tiles = {v.value for v in (hub.values if hub else ()) if isinstance(v, ast.Constant)}
     if len(tiles) < 5:
-        bad.append(f"плиток хаба нашлось {len(tiles)} — `_hub_tiles` или `tile(…)` "
-                   "переименованы, правило ищет не то")
+        bad.append(f"плиток хаба нашлось {len(tiles)} — `HUB_LABEL` переименован, "
+                   "правило ищет не то")
     named = {}
     for name in ("descarca.html", "descarca-ru.html"):
         path = ROOT / "docs" / "site" / name
@@ -2993,6 +3009,90 @@ def suite(res: Result) -> None:
     res.ok("опасное из сети — только с этого ПК", not bad,
            "маршрут, выдающий ключ, картотеку или учётки, доступен из сети "
            "клиники: " + "; ".join(bad))
+
+    # ---- настройки клиники регистратуре — никогда не директорское ----
+    # `PERM_CLINIC` директор отдаёт регистратуре одним выбором (`clinic_by`). Под ним —
+    # только то, что меняет вид и порядок клиники. Если однажды маршрут Stare sistem,
+    # лицензии, учёток, ключа картотеки, копий, сети, тревоги `auth.json` или покупки SMS
+    # спросит `PERM_CLINIC`, регистратура молча получит его вместе с часами работы. Правило:
+    #   1) маршрут из `_DIRECTOR_ONLY` (по началу адреса) или из `LOCAL_ONLY` и помощник из
+    #      `_DIRECTOR_FNS` не называют `PERM_CLINIC`; плитка такого адреса в `HUB_TILE_PERM`
+    #      не стоит под `PERM_CLINIC`;
+    #   2) врача нет ни в `PERMS[ROLE_MEDIC]` с этим правом, ни в одном режиме `CLINIC_ROLES`.
+    # ⚠️ Полярность ВКЛЮЧАЮЩАЯ: каждое начало адреса и каждый помощник обязаны найтись,
+    # иначе переименованный маршрут выпал бы из правила молча.
+    bad = []
+    seen_pre, seen_fn = set(), set()
+
+    def _names_clinic(node) -> bool:
+        return any((isinstance(x, ast.Name) and x.id == "PERM_CLINIC")
+                   or (isinstance(x, ast.Attribute) and x.attr == "PERM_CLINIC") for x in _walk(node))
+
+    for rel, tree in src:
+        for fn in _walk(tree):
+            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            if fn.name in _DIRECTOR_FNS:
+                seen_fn.add(fn.name)
+                if _names_clinic(fn):
+                    bad.append(f"{rel}:{fn.lineno} {fn.name}() спрашивает PERM_CLINIC")
+            paths = {d.args[0].value for d in fn.decorator_list
+                     if isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute)
+                     and d.func.attr in ("get", "post") and d.args
+                     and isinstance(d.args[0], ast.Constant)}
+            for p in paths:
+                pre = [h for h in _DIRECTOR_ONLY if p == h or p.startswith(h + "/")]
+                seen_pre.update(pre)
+                if (pre or p in local_only) and _names_clinic(fn):
+                    bad.append(f"{rel}:{fn.lineno} {p} спрашивает PERM_CLINIC")
+    bad += [f"{h} — ни одного маршрута (переименован?)" for h in _DIRECTOR_ONLY if h not in seen_pre]
+    bad += [f"{n}() — нет такой функции (переименована?)" for n in sorted(set(_DIRECTOR_FNS) - seen_fn)]
+    tile_perm = next((n.value for n in _walk(by_path.get("app/modules/settings/routes.py")
+                                            or ast.Module(body=[], type_ignores=[]))
+                      if isinstance(n, ast.Assign) and len(n.targets) == 1
+                      and isinstance(n.targets[0], ast.Name) and n.targets[0].id == "HUB_TILE_PERM"), None)
+    if tile_perm is None:
+        bad.append("settings/routes.py: нет HUB_TILE_PERM — якорь правила пропал")
+    else:
+        for c in _walk(tile_perm):
+            # и `{адрес: право}`, и `dict.fromkeys((адреса…), право)` внутри словаря
+            if isinstance(c, ast.Dict):
+                pairs = [(k, v) for k, v in zip(c.keys, c.values) if isinstance(k, ast.Constant)]
+            elif isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr == "fromkeys":
+                pairs = [(k, c.args[1]) for k in _walk(c.args[0]) if isinstance(k, ast.Constant)]
+            else:
+                continue
+            for k, v in pairs:
+                if (any(k.value == h or k.value.startswith(h + "/") for h in _DIRECTOR_ONLY)
+                        and _names_clinic(v)):
+                    bad.append(f"плитка {k.value} стоит под PERM_CLINIC")
+    perm_clinic = clinic_roles = medic_set = None
+    for n in _walk(auth_tree) if auth_tree else ():
+        if not (isinstance(n, ast.Assign) and len(n.targets) == 1
+                and isinstance(n.targets[0], ast.Name)):
+            continue
+        if n.targets[0].id == "PERM_CLINIC" and isinstance(n.value, ast.Constant):
+            perm_clinic = n.value.value
+        elif n.targets[0].id == "CLINIC_ROLES" and isinstance(n.value, ast.Dict):
+            clinic_roles = n.value
+        elif n.targets[0].id == "PERMS" and isinstance(n.value, ast.Dict):
+            medic_set = next((v for k, v in zip(n.value.keys, n.value.values)
+                              if (isinstance(k, ast.Name) and k.id == "ROLE_MEDIC")
+                              or (isinstance(k, ast.Constant) and k.value == "medic")), None)
+    if perm_clinic is None or clinic_roles is None or medic_set is None:
+        bad.append(f"{_AUTH_MODULE}: нет PERM_CLINIC, CLINIC_ROLES или строки врача в PERMS — "
+                   f"якорь правила пропал")
+    else:
+        if any((isinstance(x, ast.Name) and x.id == "PERM_CLINIC")
+               or (isinstance(x, ast.Constant) and x.value == perm_clinic) for x in _walk(medic_set)):
+            bad.append("PERMS[ROLE_MEDIC] содержит PERM_CLINIC")
+        for k, v in zip(clinic_roles.keys, clinic_roles.values):
+            if any((isinstance(x, ast.Name) and x.id == "ROLE_MEDIC")
+                   or (isinstance(x, ast.Constant) and x.value == "medic") for x in _walk(v)):
+                bad.append(f"CLINIC_ROLES[{ast.unparse(k)}] называет врача")
+    res.ok("настройки клиники регистратуре — никогда не директорское", not bad,
+           "выбор директора открыл бы регистратуре или врачу то, что всегда у директора: "
+           + "; ".join(bad))
 
     # ---- каждый файл сборки клиента — в образе демо и в обоих игнорах (07.10) ----
     # Сборка клиента кладёт файлы в статику движка (vite.config.ts). В exe они
