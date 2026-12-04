@@ -1750,13 +1750,17 @@ def _worker_clinic_rights(tmpdir: str) -> None:
     def mode() -> str:
         return json.loads((base / "auth.json").read_text(encoding="utf-8")).get(auth.CLINIC_KEY, "-")
 
-    def events() -> list:
+    def events(kind: str = "access") -> list:
         con = sqlite3.connect(base / "dental.db")
         try:
             return [list(r) for r in con.execute(
-                "SELECT actor, text FROM activity WHERE patient_id IS NULL AND kind = 'access' ORDER BY id")]
+                "SELECT actor, text FROM activity WHERE patient_id IS NULL AND kind = ? ORDER BY id", (kind,))]
         finally:
             con.close()
+
+    async def data(who: str, path: str) -> dict:
+        _st, _h, _t, env = await call("GET", path, DESK, cookie=who)
+        return env.get("data") or {}
 
     # что директор отдаёт выбором: страницы и чтение — все, запись — без тела (отказ
     # права стоит до разбора тела; пустое тело у открытого — свой отказ, не no_access)
@@ -1838,6 +1842,39 @@ def _worker_clinic_rights(tmpdir: str) -> None:
         out("ana_services_save", (await hit(ana, "POST", "/api/settings/services", {"services": rows})))
         out("ana_stock_prefs", (await hit(ana, "POST", "/api/stock/prefs", {"exp_days": 45})))
         out("ana_lab_prefs", (await hit(ana, "POST", "/api/settings/lab/prefs", {"late_gata": True})))
+
+        # --- летопись правки профиля: кто и что; пересохранение без правки строк не даёт ---
+        out("log_identity", events("settings"))
+        c = await data(ana, "/api/settings/clinic")
+        same = {k: c.get(k) for k in ("name", "phone", "address", "legal_name", "idno")}
+        out("ana_clinic_same", await hit(ana, "POST", "/api/settings/clinic", same))
+        out("ana_tarife_empty", await hit(ana, "POST", "/api/tarife", {}))
+        out("log_identity_more", events("settings"))
+        hours = (await data(ana, "/api/settings/hours")).get("hours")
+        out("ana_hours_edit", await hit(ana, "POST", "/api/settings/hours",
+                                        {"hours": {**hours, "mon": [9, 18, 13, 14]}}))
+        rows = (await data(ana, "/api/settings/services")).get("services") or []
+        rows = [{**r, "price": "1100 MDL"} if r["id"] == "hygiene" else r for r in rows] + [
+            {"ro": "Albire", "ru": "", "price": "1200 MDL", "duration": 60, "color": "", "urgent": False,
+             "docs": [], "recall": 0, "where": "agenda"}]
+        out("ana_services_edit", (await hit(ana, "POST", "/api/settings/services", {"services": rows}))[:1])
+        out("ana_clinic_edit", await hit(ana, "POST", "/api/settings/clinic",
+                                         {**same, "idno": "1003600012345",
+                                          "address": {**same["address"], "ro": "str. Ștefan cel Mare 1"}}))
+        out("ana_tarife_edit", await hit(ana, "POST", "/api/tarife", {"services": {"long": {"price": "2100 MDL"}}}))
+        out("boss_clinic_edit", await hit(boss, "POST", "/api/settings/clinic",
+                                          {**same, "idno": "1003600012345", "phone": "+373 60 111 222",
+                                           "address": {**same["address"], "ro": "str. Ștefan cel Mare 1"}}))
+        out("log_lines", events("settings"))
+        out("boss_name", next(u["name"] for u in auth.all_users() if u["role"] == auth.ROLE_DIRECTOR))
+        out("stats_feed", [a["text"] for a in (await data(boss, "/api/stats")).get("activity") or []])
+        from app.core import clinic_log
+        many = {"services": [{"id": f"x{i}", "ro": f"Serviciu {i}"} for i in range(clinic_log.BULK + 1)]}
+        out("log_bulk", clinic_log.services_lines({"services": []}, many))
+        long = {"ro": "Consultație", "price": "1" * 60, "ru": "Я" * 60}
+        out("log_long", clinic_log.services_lines(
+            {"services": [{"id": "a", **long}]},
+            {"services": [{"id": "a", **long, "price": "2" * 60, "ru": "Ж" * 60, "duration": 90}]}))
 
         # --- перезапись auth.json учётками и своим PIN выбор не стирает ---
         await call("POST", "/api/settings/users", DESK, cookie=boss,
@@ -1961,6 +1998,31 @@ def suite_clinic_rights(res: Result) -> None:
         res.check("…и услуги", got["ana_services_save"][0], 200)
         res.check("…и сроки склада", got["ana_stock_prefs"], [200, "ok_stock_prefs"])
         res.check("…и лабораторию", got["ana_lab_prefs"], [200, "ok_lab_prefs"])
+
+        # летопись правки профиля (сохранения выше — без правки: часы и услуги как пришли)
+        res.check("пересохранение часов и услуг без правки строк не дало", got["log_identity"], [])
+        res.check("профиль без правки сохранён", got["ana_clinic_same"], [200, "ok_set"])
+        res.check("пустой прайс принят", got["ana_tarife_empty"], [200, "ok_tarife"])
+        res.check("…и тоже без строк", got["log_identity_more"], [])
+        res.check("регистратура сохранила правки",
+                  [got["ana_hours_edit"], got["ana_services_edit"], got["ana_clinic_edit"], got["ana_tarife_edit"]],
+                  [[200, "ok_set"], [200], [200, "ok_set"], [200, "ok_tarife"]])
+        res.check("директор — тоже", got["boss_clinic_edit"], [200, "ok_set"])
+        ana_name, boss_name = "Ana Recepție", got["boss_name"]
+        res.check("летопись: кто и что, «было — стало»", got["log_lines"], [
+            [ana_name, "Program de lucru, Luni: 9:00–18:00, pauză 13:00–14:00 (înainte: 7:00–21:00)"],
+            [ana_name, "Servicii: adăugat „Albire”, preț: „1200 MDL”, durată: 60 min"],
+            [ana_name, "Servicii, „Igienizare”: preț: „1100 MDL” (înainte: „1000 MDL”)"],
+            [ana_name, "Clinica, IDNO: „1003600012345” (înainte: necompletat)"],
+            [ana_name, "Clinica, Adresa (RO): „str. Ștefan cel Mare 1” (înainte: „str. Test 1, Cahul”)"],
+            [ana_name, "Servicii, „Tratament lung”: preț: „2100 MDL” (înainte: „2000 MDL”)"],
+            [boss_name, "Clinica, Telefon: „+373 60 111 222” (înainte: „+373 60 000 000”)"],
+        ])
+        res.ok("строки — в «Activitate recentă»",
+               {t for _a, t in got["log_lines"]} <= set(got["stats_feed"]), got["stats_feed"])
+        res.check("массовая правка (импорт прайса) — одна строка-итог", got["log_bulk"], ["Servicii: adăugate: 9"])
+        res.check("длинная строка — только какие поля", got["log_long"],
+                  ["Servicii, „Consultație”: modificat denumire RU, preț, durată"])
 
         res.check("правка учётки выбор не стирает", got["kept_user_edit"], "receptie")
         res.check("смена своего PIN (новый ключ подписи) — тоже", got["kept_own_pin"], "receptie")

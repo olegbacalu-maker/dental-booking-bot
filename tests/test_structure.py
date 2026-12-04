@@ -289,6 +289,16 @@ _CFG_WRITERS = {
     "app/core/tarife.py:store",
 }
 
+# Летопись правки профиля (`core/clinic_log.chronicle`): кто кладёт в профиль шапку, часы или
+# услуги, пишет после записи строку «кто и что». Источник таких правок — валидаторы экранов
+# настроек и дверь прайса `tarife.store`; список ВКЛЮЧАЮЩИЙ, поэтому имена сверяются с
+# определениями. Врачи услуги (`doctors/routes._save_cfg(services=...)`) и шаблоны дневника сюда
+# не входят: первые правят из карточки врача, вторые — тексты, а не услугу.
+_CLINIC_LOG = "app/core/clinic_log.py"
+_PROFILE_VALIDATORS = {"_val_clinic", "_val_hours", "_val_services"}
+_PROFILE_VALIDATORS_AT = "app/modules/settings/routes.py"
+_TARIFE_CORE = "app/core/tarife.py"
+
 # Кто ставит визит фише по номеру (`db.add_visit_for_patient`). Правило «можно ли поставить»
 # повторено ровно один раз — `core/book.book_visit` (перенос из Google, импорт с записями);
 # писатель мимо него — третья копия порядка проверок окна записи, которая разойдётся молча.
@@ -838,6 +848,47 @@ def suite(res: Result) -> None:
                 bad.append(f"{rel}:{fn.lineno} {fn.name}() зовёт {who}")
     res.ok("кто пишет auth.json — обновляет отпечаток", not bad,
            "забыт remember_auth_file(): " + "; ".join(bad))
+
+    # Правка шапки, часов и услуг оставляет строку летописи: вызов `clinic_log.chronicle` в той же
+    # функции и ПОСЛЕ записи (`save_config` / `tarife.store`) — строка о правке, которая не легла,
+    # была бы ложью в журнале.
+    bad = []
+    defined = {fn.name for fn in _walk(by_path.get(_PROFILE_VALIDATORS_AT) or ast.Module(body=[], type_ignores=[]))
+               if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    bad += [f"{name} нет в {_PROFILE_VALIDATORS_AT} — правило ищет то, чего больше нет"
+            for name in sorted(_PROFILE_VALIDATORS - defined)]
+    for rel, name in ((_TARIFE_CORE, "store"), (_CLINIC_LOG, "chronicle")):
+        if not any(isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) and fn.name == name
+                   for fn in (by_path.get(rel) or ast.Module(body=[], type_ignores=[])).body):
+            bad.append(f"{rel} без {name} — якорь правила пропал")
+    writers = 0
+    for rel, tree in src:
+        # модуль прайса под своим именем в этом файле (`from ...core import tarife as ct`)
+        alias = {a.asname or a.name for n in _walk(tree) if isinstance(n, ast.ImportFrom)
+                 and (n.module or "").split(".")[-1] == "core" for a in n.names if a.name == "tarife"}
+        for fn in _walk(tree):
+            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) or rel == _PROFILE_VALIDATORS_AT:
+                continue
+            calls = [n for n in _walk(fn) if isinstance(n, ast.Call)]
+            via = {n.func.id for n in calls if isinstance(n.func, ast.Name)} & _PROFILE_VALIDATORS
+            tar = [n for n in calls if isinstance(n.func, ast.Attribute) and n.func.attr == "store"
+                   and isinstance(n.func.value, ast.Name) and n.func.value.id in alias]
+            if not via and not tar:
+                continue
+            writers += 1
+            wrote = [n.lineno for n in calls if isinstance(n.func, ast.Attribute)
+                     and n.func.attr == "save_config"] + [n.lineno for n in tar]
+            told = [n.lineno for n in calls if isinstance(n.func, ast.Attribute)
+                    and n.func.attr == "chronicle" and isinstance(n.func.value, ast.Name)
+                    and n.func.value.id == "clinic_log"]
+            what = ", ".join(sorted(via) + (["tarife.store"] if tar else []))
+            if not told:
+                bad.append(f"{rel}:{fn.lineno} {fn.name}() кладёт в профиль ({what}) без clinic_log.chronicle")
+            elif wrote and min(told) < max(wrote):
+                bad.append(f"{rel}:{fn.lineno} {fn.name}() пишет летопись до записи профиля")
+    if writers < 5:
+        bad.append(f"писателей шапки, часов и услуг нашлось {writers}, ждали 5 — обход ослеп")
+    res.ok("правка шапки, часов и услуг — строкой летописи после записи", not bad, "; ".join(bad))
 
     bad = []
     for rel in _PRELOAD:

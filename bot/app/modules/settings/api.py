@@ -37,6 +37,7 @@ from ...core import recall as crecall
 from ...core import sms_plan as splan
 from ...core import plan_tpl as ptpl
 from ...core import prices
+from ...core import clinic_log
 from ...core import tarife as ctarife
 from ...core import visit_tpl as vtpl
 from ...core import waitlist as cwait
@@ -110,8 +111,10 @@ async def api_clinic_save(request: Request):
         return msg_json(False, "bad_set", status=422, field=field)
     except (KeyError, TypeError):
         return msg_json(False, "bad_set", status=422)
+    before = eng.CONFIG
     if eng.save_config(cfg) is not None:
         return msg_json(False, "save_err", status=500)
+    await clinic_log.chronicle(before, eng.CONFIG)
     return msg_json(True, "ok_set", data=_clinic_data())
 
 
@@ -451,8 +454,10 @@ async def api_hours_save(request: Request):
         cfg = _finish_cfg(hours=_val_hours(body))
     except (ValueError, KeyError, TypeError):
         return msg_json(False, "bad_set", status=422)
+    before = eng.CONFIG
     if eng.save_config(cfg) is not None:
         return msg_json(False, "save_err", status=500)
+    await clinic_log.chronicle(before, eng.CONFIG)
     return msg_json(True, "ok_set", data=_hours_data())
 
 
@@ -532,8 +537,10 @@ async def api_services_save(request: Request):
         if isinstance(e, ValueError) and str(e) in ("where", "cat"):
             return msg_json(False, "bad_set", status=422, field=str(e))
         return msg_json(False, "bad_set", status=422)
+    before = eng.CONFIG
     if eng.save_config(cfg) is not None:
         return msg_json(False, "save_err", status=500)
+    await clinic_log.chronicle(before, eng.CONFIG)
     return msg_json(True, "ok_set", data=_services_data())
 
 

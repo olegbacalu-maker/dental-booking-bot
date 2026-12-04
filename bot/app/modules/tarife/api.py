@@ -11,7 +11,8 @@ import asyncio
 
 from fastapi import APIRouter, Request
 
-from ...core import tabfile
+from ... import engine as eng
+from ...core import clinic_log, tabfile
 from ...core import tarife as ct
 from ...core.api import api_body, api_guard, api_require
 from ...core.auth import PERM_PRICES, can, local_only, remote_notice, request_user
@@ -43,6 +44,7 @@ async def api_tarife_save(request: Request):
     body = await api_body(request)
     if body is None:
         return msg_json(False, "bad_tarif", status=422)
+    before = eng.CONFIG
     try:
         err, created = ct.store(body)
     except ct.Refuse as e:
@@ -51,6 +53,7 @@ async def api_tarife_save(request: Request):
         return msg_json(False, "bad_tarif", status=422)
     if err is not None:
         return msg_json(False, "save_err", status=500)
+    await clinic_log.chronicle(before, eng.CONFIG)
     return msg_json(True, "ok_tarife", data={**_model(request), "created": created})
 
 
@@ -109,10 +112,12 @@ async def api_tarife_import_run(request: Request):
         return msg_json(False, "tarife_import_stale", status=409)
     if not counts["new"] and not counts["changed"]:
         return msg_json(False, "tarife_import_empty", status=422)
+    before = eng.CONFIG
     try:
         err, _created = ct.store(body)
     except ct.Refuse as e:
         return _fail(e)
     if err is not None:
         return msg_json(False, "save_err", status=500)
+    await clinic_log.chronicle(before, eng.CONFIG)
     return msg_json(True, "ok_tarife_import", data={**_model(request), "imported": counts})

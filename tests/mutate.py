@@ -900,6 +900,25 @@ MUTATIONS = [
      ('"/admin/security/ack"', '"/admin/alerta/ack"')),
     ("настройки клиники регистратуре", "app/modules/settings/api.py",
      ("def _offer_link(", "def _offer_links(")),
+    # ---- правка шапки, часов и услуг — строкой летописи после записи ----
+    # Часы сохраняются молча: регистратура меняет график, и не видно кто.
+    ("правка шапки, часов и услуг", "app/modules/settings/api.py",
+     ("    await clinic_log.chronicle(before, eng.CONFIG)\n    return msg_json(True, \"ok_set\", data=_hours_data())",
+      "    return msg_json(True, \"ok_set\", data=_hours_data())")),
+    # Импорт прайса без строки.
+    ("правка шапки, часов и услуг", "app/modules/tarife/api.py",
+     ("    await clinic_log.chronicle(before, eng.CONFIG)\n    return msg_json(True, \"ok_tarife_import\"",
+      "    return msg_json(True, \"ok_tarife_import\"")),
+    # Строка до записи: отказ записи оставил бы в журнале правку, которой нет.
+    ("правка шапки, часов и услуг", "app/modules/tarife/api.py",
+     ("    before = eng.CONFIG\n    try:\n        err, created = ct.store(body)",
+      "    before = eng.CONFIG\n    await clinic_log.chronicle(before, eng.CONFIG)\n    try:\n"
+      "        err, created = ct.store(body)")),
+    # Якоря: валидатор часов и сама летопись переименованы — правило искало бы то, чего нет.
+    ("правка шапки, часов и услуг", "app/modules/settings/routes.py",
+     ("def _val_hours(", "def _val_hour(")),
+    ("правка шапки, часов и услуг", "app/core/clinic_log.py",
+     ("async def chronicle(", "async def chronicles(")),
     # ---- файлы сборки клиента: образ демо и оба игнора (07.10) ----
     # Ровно 1.39.1 до 892d69b: модели зубов есть в конфиге и в обоих игнорах,
     # а копии в образе демо нет — 3D там молча строил бы коронки-формулы.
