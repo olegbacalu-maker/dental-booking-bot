@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 
 from . import config
 
-SCHEMA_VERSION = 27
+SCHEMA_VERSION = 28
 TS = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -458,6 +458,14 @@ MIGRATIONS = {
             payload TEXT NOT NULL, created_at TEXT NOT NULL, claimed_at TEXT, sent_at TEXT,
             tries INTEGER NOT NULL DEFAULT 0, result TEXT, UNIQUE(sub_id, kind, key))""",
         "CREATE INDEX IF NOT EXISTS ix_push_out_pending ON push_out(sent_at, created_at)",
+    ],
+    # Итоги ответов по ссылке за месяц для кабинета клиники (Premium): коды живут LINK_KEEP_DAYS, а месячному итогу
+    # нужен весь месяц. `plink.purge` перед стиранием прибавляет коды сюда в той же транзакции — ни кода, ни дня, ни
+    # часа: клиника, месяц по Кишинёву от `until`, вид, состояние и число (состав держит test_contstats).
+    28: [
+        """CREATE TABLE IF NOT EXISTS link_stats(
+            clinic_id TEXT NOT NULL REFERENCES clinics(id), month TEXT NOT NULL, kind TEXT NOT NULL,
+            state TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(clinic_id, month, kind, state))""",
     ],
 }
 

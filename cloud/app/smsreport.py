@@ -3,13 +3,15 @@
 Слово Олега 16.10: «отдельный модуль по клиникам, чтобы я видел, кто сколько
 отправил». Одна форма `report()` — на страницу `/admin/sms` и на JSON
 `/admin/api/sms` (как `fleet.report`): добавлять данные сюда, обе формы
-получают их разом. Сутки — по Кишинёву (sms.day_start), а не UTC.
+получают их разом. Сутки — по Кишинёву (sms.day_start), а не UTC. Кабинет клиники считает свой месяц по
+видам тем же `_counts` (`clinic_month`): числа клиники и админки не расходятся.
 
 ⛔ Видно «сколько», а не «кому»: ни номеров, ни текстов здесь нет — сервер их
 не хранит (sms_messages без таких колонок), показывать нечего по построению.
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
 
@@ -51,16 +53,28 @@ def month_bounds(ym: str, now: datetime) -> tuple[datetime, datetime, date]:
     return sms.day_start(first), sms.day_start(nxt), first
 
 
-def _counts(con: sqlite3.Connection, cid: str, start: datetime, end: datetime) -> dict:
+def _blank() -> dict:
+    return {"sent": 0, "delivered": 0, "undelivered": 0, "refused": 0, "pending": 0, "billable": 0}
+
+
+def _tally(out: dict, state: str, segments) -> None:
+    out[sms.GROUP[state]] += 1
+    if state not in (sms.REFUSED, sms.RETRY):
+        out["sent"] += 1
+    if state not in sms.REFUNDED:
+        out["billable"] += int(segments)     # то, что sms.md выставит в фактуре
+
+
+def _counts(con: sqlite3.Connection, cid: str, start: datetime, end: datetime, kinds: dict | None = None) -> dict:
+    """Счёт SMS клиники за [start, end): одно правило на админку и кабинет. `kinds` — словарь, куда тем же
+    правилом ложится разбивка по виду SMS (кабинет клиники, `clinic_month`)."""
     s, e = start.strftime(db.TS), end.strftime(db.TS)
-    out = {"sent": 0, "delivered": 0, "undelivered": 0, "refused": 0, "pending": 0, "billable": 0}
-    for r in con.execute("SELECT state, segments FROM sms_messages WHERE clinic_id=? AND sent_at>=? AND sent_at<?",
-                         (cid, s, e)).fetchall():
-        out[sms.GROUP[r["state"]]] += 1
-        if r["state"] not in (sms.REFUSED, sms.RETRY):
-            out["sent"] += 1
-        if r["state"] not in sms.REFUNDED:
-            out["billable"] += int(r["segments"])     # то, что sms.md выставит в фактуре
+    out = _blank()
+    for kind, state, segments in con.execute("SELECT kind, state, segments FROM sms_messages WHERE clinic_id=? "
+                                             "AND sent_at>=? AND sent_at<?", (cid, s, e)).fetchall():
+        _tally(out, state, segments)
+        if kinds is not None:
+            _tally(kinds.setdefault(kind, _blank()), state, segments)
     # потрачено = отправки минус возвраты плюс правки сегментов по сообщениям; ручной fix Олега — не расход
     out["spent"] = con.execute(f"SELECT COALESCE(-SUM(delta), 0) FROM sms_ledger WHERE clinic_id=? "
                                f"AND ({sms.SPENT_SQL}) AND at>=? AND at<?", (cid, s, e)).fetchone()[0]
@@ -68,6 +82,31 @@ def _counts(con: sqlite3.Connection, cid: str, start: datetime, end: datetime) -
                            "AND reason='pack' AND at>=? AND at<?", (cid, s, e)).fetchone()
     out["packs"], out["pack_units"] = n, units
     return out
+
+
+def _cols(x: dict) -> dict:
+    """Колонки кабинета: «не доставлено» — отправленные без доставленных и тех, что в пути (undelivered, failed,
+    rejected); не принятые оператором в «отправлено» не входят."""
+    return {"sent": x["sent"], "delivered": x["delivered"], "lost": x["sent"] - x["delivered"] - x["pending"],
+            "pending": x["pending"]}
+
+
+def clinic_month(con: sqlite3.Connection, cid: str, month: str, now: datetime) -> dict:
+    """Кабинет клиники › SMS: её SMS за календарный месяц по Кишинёву («ГГГГ-ММ»; кривое и будущее — текущий) по
+    видам — тем же `_counts`, что у админки, чтобы числа клиники и Олега сходились. `rows` — виды с отправленными,
+    в порядке sms.KINDS; `dropped` — не принятые оператором (refused, retry): не ушли и в остаток вернулись;
+    `spent` — списано из остатка за месяц."""
+    cur = sms.local(now).strftime("%Y-%m")
+    if not (isinstance(month, str) and re.fullmatch(r"\d{4}-\d{2}", month)) or month > cur:
+        month = cur
+    start, end, first = month_bounds(month, now)
+    kinds: dict[str, dict] = {}
+    c = _counts(con, cid, start, end, kinds)
+    order = [*sms.KINDS, *sorted(k for k in kinds if k not in sms.KINDS)]
+    rows = [(k, _cols(kinds[k])) for k in order if k in kinds and kinds[k]["sent"]]
+    every = sum(c[g] for g in ("delivered", "undelivered", "refused", "pending"))
+    return {"month": first.strftime("%Y-%m"), "current": cur, "first": first, "start": start, "end": end,
+            "rows": rows, "total": _cols(c), "spent": c["spent"], "dropped": every - c["sent"]}
 
 
 def _failures(con: sqlite3.Connection, start: datetime, end: datetime) -> list[dict]:

@@ -2304,7 +2304,7 @@ def _cont_shell(title: str, inner: str, acc=None, msg: str = "", lead: str = "",
     return (f"<!doctype html><html lang='ro'{attrs}><head><meta charset='utf-8'>"
             f"<meta name='viewport' content='width=device-width, initial-scale=1, viewport-fit=cover'>"
             f"<meta name='robots' content='noindex'>{PWA_HEAD}"
-            f"<title>{esc(title)} — DentPilot</title><style>{_CONT_CSS}{_PWA_CSS}</style>"
+            f"<title>{esc(title)} — DentPilot</title><style>{_CONT_CSS}{_PWA_CSS}{_STATS_CSS}</style>"
             f"<script>{_PWA_JS}</script></head>"
             f"<body>{bar}<div class='wrap'>{head}{banner}{inner}{foot}</div><script>{_PWA_LATE_JS}</script></body></html>")
 
@@ -3696,11 +3696,191 @@ def _cpick(cab: list, cur: str, now: datetime) -> str:
             f"{''.join(opts)}</select></div>")
 
 
+# ---------- кабинет: сводка над вкладками, SMS за месяц, итоги ответов по ссылке ----------
+
+# = порог push «Programul nu s-a conectat»: программа выходит на связь раз в сутки, три дня переживают выходные
+SUM_SILENT_DAYS = 3
+LUNI = ("ianuarie", "februarie", "martie", "aprilie", "mai", "iunie", "iulie", "august", "septembrie",
+        "octombrie", "noiembrie", "decembrie")
+# вид SMS (sms.KINDS) → строка таблицы «SMS în …», в порядке показа; `booked` программа сейчас не шлёт
+SMS_KIND_RO = (("day_before", "Cu o zi înainte"), ("same_day", "În ziua vizitei"), ("booked", "Programare nouă"),
+               ("recall", "Rechemări"), ("offer", "Loc liber"), ("changed", "Programare mutată"), ("test", "Test"))
+LINKS_RO = {
+    "title": "Răspunsuri prin link și locuri libere",
+    "yes": "Au confirmat prin link că vin",
+    "no": "Au anunțat prin link că nu vin",
+    "no_sub": "locul s-a aflat din timp",
+    "offer": "SMS despre locuri libere",
+    "moved": "Programări mutate pe un loc liber",
+    "foot": "Doar numere: serverul nu știe cine a răspuns. Cine a venit la vizită — în programul clinicii.",
+}
+
+_STATS_CSS = """
+.sumar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 16px}
+.sumar .it{background:#fff;border:1px solid var(--line);border-radius:14px;padding:11px 13px;text-decoration:none;color:var(--ink);
+display:flex;flex-direction:column;gap:3px;min-width:0;box-shadow:var(--shadow)}
+.sumar .l{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px;font-weight:600}
+.sumar .l i{width:8px;height:8px;border-radius:50%;background:#9AA8AE;flex:none}
+.sumar .ok .l i{background:var(--teal)}.sumar .warn .l i{background:#D97706}.sumar .bad .l i{background:#B91C1C}
+.sumar .v{font-size:14.5px;font-weight:600;line-height:1.3}.sumar .v u{color:var(--teal-d);text-underline-offset:2px}
+.sumar .v .tag{font-size:11.5px;padding:1px 7px;margin-left:2px}
+.sumar .warn{border-color:#F5D08A;background:#FFF9EC}.sumar .bad{border-color:#F4B4B4;background:#FEF3F3}
+@media (max-width:720px){.sumar{grid-template-columns:1fr;gap:0;background:#fff;border:1px solid var(--line);border-radius:14px;
+overflow:hidden}.sumar .it{flex-direction:row;justify-content:space-between;align-items:baseline;gap:10px;border:0;border-radius:0;
+box-shadow:none;padding:10px 14px}.sumar .it+.it{border-top:1px solid #EEF2F1}.sumar .l{font-size:13px;flex:none}
+.sumar .v{font-size:14px;text-align:right}}
+.luna{display:flex;gap:6px;margin:12px 0 0;flex-wrap:wrap}.luna a{padding:5px 12px;border-radius:999px;border:1px solid var(--line);
+color:var(--muted);text-decoration:none;font-size:13.5px}
+table.smsm{width:100%;border-collapse:collapse;font-size:14px}
+.smsm th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);text-align:right;padding:6px 0 6px 8px;font-weight:600}
+.smsm th:first-child,.smsm td:first-child{text-align:left;padding-left:0}
+.smsm td{text-align:right;padding:9px 0 9px 8px;border-top:1px solid #EEF2F1;font-variant-numeric:tabular-nums;vertical-align:top}
+.smsm .when{font-size:12.5px;color:var(--muted);font-weight:400;line-height:1.35}
+.smsm td.nl{color:#B45309;font-weight:600}.smsm tr.tot td{font-weight:700}
+@media (max-width:520px){.smsm th{font-size:10px;letter-spacing:0;white-space:nowrap;padding-left:6px}.smsm td{padding-left:6px}.smsm{font-size:13.5px}}
+.linkm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.linkm .r{display:flex;gap:12px;align-items:flex-start;background:var(--bg);border-radius:14px;padding:12px 14px}
+.linkm .r b{font-size:30px;line-height:1;color:var(--teal-d);letter-spacing:-.02em;min-width:42px}
+.linkm .t{font-weight:600;font-size:14.5px;line-height:1.3}.linkm .when{font-size:13px;color:var(--muted);line-height:1.4;margin-top:3px}
+@media (max-width:720px){.linkm{grid-template-columns:1fr}}
+"""
+
+
+def _ro_n(n: int, one: str, many: str) -> str:
+    """«1 notă», «2 note», «20 de note»: от двадцати румынский ставит «de» (то же правило, что mail.zile)."""
+    if n == 1:
+        return f"1 {one}"
+    return f"{n} de {many}" if n >= 20 and (n % 100 == 0 or n % 100 >= 20) else f"{n} {many}"
+
+
+def month_ro(first) -> str:
+    return f"{LUNI[first.month - 1]} {first.year}"
+
+
+def _cont_summary(c, sub, issue, st: str, now: datetime, devices: list, latest: str, due: bool, group: bool,
+                  sms_notes: int) -> str:
+    """Полоса над вкладками — лицензия, нота, компьютеры: те же данные, что во вкладках, видна на любой из них.
+    Плитка ноты — то, что считает счётчик вкладки «Abonament și plăți» (`due`), плюс ноты SMS; заявление на имя
+    SMS — действие, а не нота, оно остаётся счётчиком вкладки SMS. Молчащий компьютер и старая версия в число на
+    значке не входят: выброшенный компьютер держал бы его вечно."""
+    from . import fleet
+    if _revoked(c):
+        lic = ("bad", "retrasă · scrieți-ne")
+    elif issue is None:
+        lic = ("bad", "închisă") if c["declined_at"] else ("mute", "cererea este în lucru")
+    else:
+        d, g = _ro(issue["valid_until"]), _ro(issue["grace_until"])
+        if st == "active" and issue["reason"] == pay.ADVANCE:
+            lic = ("warn", f"{ADVANCE_TAG[1]} până la {d}")
+        elif st == "active":
+            lic = ("ok", f"{'perioada de probă' if (sub['plan'] if sub else 'trial') == 'trial' else 'activă'} până la {d}")
+        elif st == "grace":
+            lic = ("warn", f"expirată · lucru complet până la {g}")
+        elif st == "readonly":
+            lic = ("bad", f"regim de citire din {g}")
+        else:
+            lic = STATE_RO["none"]
+    more = f" și {_ro_n(sms_notes, 'notă', 'note')} SMS" if sms_notes else ""
+    if due:
+        note = ("warn", f"{'în nota comună' if group else 'de achitat'}{more}", "#plati")
+    elif sms_notes:
+        note = ("warn", f"de achitat: {_ro_n(sms_notes, 'notă', 'note')} SMS", "#sms")
+    else:
+        note = ("ok", "nimic de achitat", "#plati")
+    seen = [(_ts(d["last_seen_at"]), d) for d in devices if d["last_seen_at"]]
+    old = False
+    if not seen:
+        pcs = ("mute", "niciun calculator încă")
+    else:
+        last = max(t for t, _ in seen)
+        idle = (now - last).days
+        if idle >= SUM_SILENT_DAYS:
+            pcs = ("warn", f"niciun calculator de {mail.zile(idle)}")
+        else:
+            # «versiune veche» — у живого компьютера (выходил за fleet.ACTIVE_DAYS), как бирка в карточке
+            live = [d for t, d in seen if (now - t).days <= fleet.ACTIVE_DAYS]
+            ld, td = sms.local(last).date(), sms.local(now).date()
+            when = "azi" if ld == td else ("ieri" if (td - ld).days == 1 else ld.strftime("%d.%m.%Y"))
+            old = bool(latest) and any(d["version"] and fleet.behind(d["version"], latest) for d in live)
+            pcs = ("ok", f"{_ro_n(len(live), 'calculator', 'calculatoare')} · ultima verificare {when}")
+
+    def tile(key: str, label: str, href: str, cls: str, value: str, tail: str = "") -> str:
+        return (f"<a class='it {cls}' href='{href}' data-s='{key}'><span class='l'><i></i>{label}</span>"
+                f"<span class='v'>{esc(value)}{tail}</span></a>")
+    return (f"<div class='sumar' data-k='sumar'>"
+            + tile("lic", "Licența", "#licenta", *lic)
+            + tile("nota", "Nota de plată", note[2], note[0], note[1], " · <u>Vezi nota</u>" if note[0] == "warn" else "")
+            + tile("pc", "Calculatoare", "#licenta", *pcs, " <span class='tag warn'>versiune veche</span>" if old else "")
+            + "</div>")
+
+
+def _luna_nav(m: dict, cid: str, multi: bool) -> str:
+    """«Luna trecută ›» — на прошлый месяц; на прошлом месяце — ещё раньше и «Luna curentă ›»."""
+    base = f"/cont?c={esc(cid)}&" if multi else "/cont?"
+    first = m["first"]
+    prev = (first - timedelta(days=1)).replace(day=1)
+    if m["month"] == m["current"]:
+        links = f"<a href='{base}luna={prev:%Y-%m}#sms'>Luna trecută ›</a>"
+    else:
+        links = (f"<a href='{base}luna={prev:%Y-%m}#sms'>‹ {month_ro(prev)}</a>"
+                 f"<a href='{base.rstrip('?&')}#sms'>Luna curentă ›</a>")
+    return f"<p class='luna'>{links}</p>"
+
+
+def _cont_sms_month(m: dict, nav: str, basic: bool = False) -> str:
+    """SMS выбранной клиники за календарный месяц по Кишинёву (smsreport.clinic_month), по видам: строка вида —
+    только с отправленными; не принятые оператором — строкой под таблицей, только если были. Basic SMS не шлёт:
+    пустой месяц ему не показывается, месяцы с SMS (до перехода на Basic) — видны."""
+    if basic and not m["rows"] and not m["dropped"]:
+        return ""
+    head = _chead("message", f"SMS în {month_ro(m['first'])}", "câte SMS a trimis programul clinicii, pe tipuri")
+    d, one = m["dropped"], m["dropped"] == 1
+    dropped = (f"<p class='note'>{d} SMS {'nu a plecat: operatorul nu l-a' if one else 'nu au plecat: operatorul nu le-a'} "
+               f"primit (de exemplu, numărul nu este un mobil din Moldova). Nu {'s-a' if one else 's-au'} scăzut din "
+               f"sold.</p>") if d > 0 else ""
+    if not m["rows"]:
+        body = f"<p style='margin:0 0 6px'>În {LUNI[m['first'].month - 1]} programul nu a trimis SMS.</p>"
+        return f"<div class='card' data-k='smsluna'>{head}{body}{dropped}{nav}</div>"
+    words = dict(SMS_KIND_RO)
+    order = [k for k, _ in SMS_KIND_RO] + sorted(k for k, _ in m["rows"] if k not in words)
+    rows = dict(m["rows"])
+
+    def tr(word: str, x: dict, cls: str = "") -> str:
+        return (f"<tr{cls}><td>{word}</td><td>{x['sent']}</td><td>{x['delivered']}</td>"
+                f"<td{' class=nl' if x['lost'] else ''}>{x['lost']}</td><td>{x['pending']}</td></tr>")
+    body = "".join(tr(f"<b>{esc(words.get(k, k))}</b>" + (" <span class='when'>(Premium)</span>" if k == "offer" else ""),
+                      rows[k]) for k in order if k in rows)
+    body += tr("Total", m["total"], " class='tot'")
+    return (f"<div class='card' data-k='smsluna'>{head}<table class='smsm'><thead><tr><th>Tip</th><th>Trimise</th>"
+            f"<th>Livrate</th><th>Nelivrate</th><th>În curs</th></tr></thead><tbody>{body}</tbody></table>"
+            f"<p class='note'>Din sold s-au scăzut {max(0, m['spent'])} SMS. Un SMS lung se numără ca 2–3.</p>"
+            f"{dropped}{nav}</div>")
+
+
+def _cont_links(stats: dict, nav: str) -> str:
+    """Premium: что облако знает честно — ответы по ссылке, SMS о местах, перенесённые на место записи; только
+    числа. «Vin» ≠ пришёл, «mutată» ≠ пришёл: кто пришёл, знает программа. Отчёт клинике, не реклама Premium:
+    без права ссылки карточка видна, только пока у месяца есть числа (прошлые месяцы после ухода с Premium)."""
+    m, links = stats["sms"], stats["links"]
+    offer = dict(m["rows"]).get("offer", {}).get("sent", 0)
+    nums = ((LINKS_RO["yes"], links.get(("confirm", "yes"), 0), ""),
+            (LINKS_RO["no"], links.get(("confirm", "no"), 0), LINKS_RO["no_sub"]),
+            (LINKS_RO["offer"], offer, ""),
+            (LINKS_RO["moved"], links.get(("offer", "moved"), 0), ""))
+    if not stats["premium"] and not any(n for _, n, _ in nums):
+        return ""
+    body = "".join(f"<div class='r'><b>{n}</b><div><div class='t'>{t}</div>"
+                   f"{('<div class=' + chr(39) + 'when' + chr(39) + '>' + w + '</div>') if w else ''}</div></div>"
+                   for t, n, w in nums)
+    return (f"<div class='card' data-k='linkuri'>{_chead('message', LINKS_RO['title'], month_ro(m['first']))}"
+            f"<div class='linkm'>{body}</div><p class='note'>{LINKS_RO['foot']}</p>{nav}</div>")
+
+
 def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", devices: list = (),
               smsinfo: dict | None = None, cab: list = (), group=None, scoped: bool = False,
               branch: bool = False, docs: list = (), docs_mine: list = (), docs_fragment: str = "",
               tab: str = "", modele_sms: bool = False, smsshop: dict | None = None,
-              phone: dict | None = None, access: list = ()) -> str:
+              phone: dict | None = None, access: list = (), stats: dict | None = None) -> str:
     """Дашборд клиники в кабинете — по вкладкам (29.10): Licență și program · Abonament și plăți · Clinica
     · SMS (когда пакет предложен) · Documente; `smsshop` — остаток и пакеты SMS этой клиники (05.11,
     `_cont_sms_shop`), `smsinfo` — имя отправителя кабинета (у филиала из кнопки программы его нет,
@@ -3712,7 +3892,9 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
     панели программы; одна — как прежде, плюс строка «Adaugă clinică». `group` — открытая
     общая нота, где эта клиника. `phone` — вкладка «Telefon» (pwa.py): открыт ли кабинет в окне приложения и
     телефоны клиники; None — вкладки нет (сессия кнопки программы). `access` — входы в кабинет клиники
-    (`account.access_of`): карточка «Cine are acces la cont»; сессии кнопки программы маршрут их не читает."""
+    (`account.access_of`): карточка «Cine are acces la cont»; сессии кнопки программы маршрут их не читает.
+    `stats` — счёт SMS месяца по видам и итоги ответов по ссылке (вкладка SMS; None — вкладки SMS нет). Над
+    вкладками — сводка: лицензия, нота, компьютеры."""
     now = datetime.now(timezone.utc)
     st = license.state(_ts(sub["valid_until"]) if sub else None, sub["grace_days"] if sub else 0, now)
     site = config.SITE_URL.rstrip("/")
@@ -3819,16 +4001,22 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
                and (p["kind"] or "license") == "sms"]
     shop_card = _cont_sms_shop(c, smsshop, sms_due, q, maib.enabled()) if smsshop is not None else ""
     access_card = _cont_access(list(access)) if access else ""
+    month_cards = ""
+    if stats is not None:
+        nav = _luna_nav(stats["sms"], c["id"], multi)
+        month_cards = _cont_sms_month(stats["sms"], nav, stats.get("basic", False)) + _cont_links(stats, nav)
     panes = {"licenta": hero + f"<div class='grid2'>{devs}{acct}</div>" + access_card, "plati": pays,
              "clinica": data + (_clinics_card(cab, c["id"], now) if multi else "") + branches,
-             "sms": shop_card + sms_card,
+             "sms": shop_card + month_cards + sms_card,
              "documente": _cont_docs_body(c, list(docs), docs_mine, docs_fragment, q, modele_sms),
              "telefon": (_pwa_install() + _pwa_notif(phone["push"], q) + _pwa_phones(phone["phones"], q))
              if phone is not None else ""}
     # счётчик «ждёт вас» у вкладки: открытая нота (своя или общая); у SMS — ожидающие ноты SMS и имя,
     # запрошенное без загруженного заявления
-    counts = {"plati": 1 if (pending or group is not None) else 0,
-              "sms": (len(sms_due) if smsshop is not None else 0) + (1 if name_note is not None else 0)
+    due = pending or group is not None
+    sms_notes = (len(sms_due) if smsshop is not None else 0) + (1 if name_note is not None else 0)
+    counts = {"plati": 1 if due else 0,
+              "sms": sms_notes
               + (1 if (smsinfo is not None and smsinfo["acc"] is not None and not smsinfo.get("shared")
                        and smsinfo["acc"]["sender_state"] == "requested" and not smsinfo.get("paper")) else 0)}
     tabs = [(k, i, t) for k, i, t in CONT_TABS if panes[k]]
@@ -3839,12 +4027,15 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
     inner = (f"<div class='tabbed'{default}><nav class='ctabs' role='tablist'>{nav}</nav>{body}</div>"
              f"<script>{_TABS_JS}</script>")
     top = _cpick(cab, c["id"], now) if multi else ""
+    summary = _cont_summary(c, sub, issue, st, now, list(devices), release.version if release else "", due=due,
+                            group=group is not None, sms_notes=sms_notes)
     eyebrow = f"Contul clinicii · {len(cab)} clinici" if multi else "Contul clinicii"
     if phone is None:
-        return _cont_shell(c["name"], top + inner, acc, msg, eyebrow=eyebrow)
+        return _cont_shell(c["name"], top + summary + inner, acc, msg, eyebrow=eyebrow)
     # число на значке приложения — то же «ждёт вас», что у вкладок
     attrs = f" data-app='{1 if phone['app'] else 0}' data-badge='{sum(counts.values())}'"
-    return _cont_shell(c["name"], top + _pwa_strip() + inner + _pwa_dialog(), acc, msg, eyebrow=eyebrow, attrs=attrs)
+    return _cont_shell(c["name"], top + _pwa_strip() + summary + inner + _pwa_dialog(), acc, msg, eyebrow=eyebrow,
+                       attrs=attrs)
 
 
 # ---------- кабинет: клиника в кабинет, код компьютера, общая нота (26.10) ----------

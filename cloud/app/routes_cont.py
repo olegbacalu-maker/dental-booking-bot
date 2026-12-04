@@ -13,8 +13,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from . import (account, ads, auth, cabinet, config, contlink, contracts, db, download, emailconf, fleet, jobs, maib, mail,
-               modele, payments, paylink, push, pwa, receipts, revoke, sms, sms_guide, sms_paper, terms, tiers, trial, views,
-               web)
+               modele, payments, paylink, plink, push, pwa, receipts, revoke, sms, sms_guide, sms_paper, smsreport, terms, tiers,
+               trial, views, web)
 from . import login as elogin  # ⚠️ не `login`: так зовётся маршрут входа админки (routes_admin)
 
 log = logging.getLogger("cloud")
@@ -119,6 +119,13 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
             why = sms.blocked(con, cl["id"], sa, datetime.now(timezone.utc))
             smsshop = {"balance": sms.balance(con, cl["id"]), "packs": sms.packs(),
                        "closed": why if why in web.SMS_CLOSED else ""}
+        # счёт SMS месяца по видам и итоги ответов по ссылке — во вкладке SMS; `?luna=ГГГГ-ММ` — прошлый месяц
+        stats = None
+        if smsshop is not None:
+            now = datetime.now(timezone.utc)
+            month = smsreport.clinic_month(con, cl["id"], request.query_params.get("luna", ""), now)
+            stats = {"sms": month, "links": plink.month_stats(con, cl["id"], month["start"], month["end"]),
+                     "premium": plink.right(con, cl["id"], now) is not None, "basic": why == "sms_basic"}
         # вход кнопкой программы (27.10): одна клиника; в кабинете ли она с другими — только для
         # текста о коде компьютера, без их имён
         scoped = account.scoped(acc)
@@ -161,7 +168,7 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
                                         smsinfo=smsinfo, smsshop=smsshop, cab=cab, group=group, scoped=scoped,
                                         branch=branch,
                                         docs=contracts.statuses(), docs_mine=docs_mine, docs_fragment=docs_fragment,
-                                        tab=tab, modele_sms=modele_sms, phone=phone, access=access))
+                                        tab=tab, modele_sms=modele_sms, phone=phone, access=access, stats=stats))
     if ttl:
         _set_login(resp, acc["id"], acc["sid"], ttl)
     return resp

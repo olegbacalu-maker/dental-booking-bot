@@ -23,7 +23,8 @@ POST формы с подписью (`form_mark`), GET ничего не пиш�
 перенесён или отменён). Состояния `offer`: open → want ↔ no → stop (пациент); moved | taken (итог программы,
 первый окончательный); closed (программа закрыла). `stop` окончателен: ни итог, ни закрытие его не меняют —
 иначе пациент, отказавшийся от предложений, прочёл бы «rămâneți pe listă» или «Oferta nu mai este valabilă».
-Строка стирается через `config.LINK_KEEP_DAYS` после `until` (jobs.daily → `purge`).
+Строка стирается через `config.LINK_KEEP_DAYS` после `until` (jobs.daily → `purge`); перед стиранием она ложится
+в месячный счётчик `link_stats` — итог кабинета клиники (`month_stats`), только числа.
 
 Право — `features.sms_link` файла лицензии (tiers.link_until, Premium); сервер отвечает тем же правилом:
 `link_plan` без права, `link_off` при выключенном модуле SMS (sms.blocked), у `offer` — ещё `link_stop` при
@@ -300,8 +301,39 @@ def respond(con: sqlite3.Connection, code: str, what: str, now: datetime) -> tup
 # ---------- уборка ----------
 
 
+def month_of(at: datetime) -> str:
+    """«ГГГГ-ММ» по Кишинёву — тем же календарным месяцем, что считает SMS кабинет и админка."""
+    return sms.local(at).strftime("%Y-%m")
+
+
 def purge(con: sqlite3.Connection, now: datetime) -> int:
     """Ежедневная задача (в транзакции immediate вызывающего): стереть коды, чей визит начался больше
-    LINK_KEEP_DAYS назад, — с ответами. → сколько стёрто."""
+    LINK_KEEP_DAYS назад, — с ответами. Перед стиранием коды ложатся в месячные счётчики `link_stats` (клиника,
+    месяц от `until`, вид, состояние): итог месяца в кабинете переживает коды, а кода, дня и часа в нём нет.
+    → сколько стёрто."""
     edge = (now - timedelta(days=config.LINK_KEEP_DAYS)).strftime(db.TS)
+    tally: dict[tuple[str, str, str, str], int] = {}
+    for cid, kind, state, until in con.execute("SELECT clinic_id, kind, state, until FROM links WHERE until<?",
+                                               (edge,)).fetchall():
+        key = (cid, month_of(db.parse_ts(until) or now), kind, state)
+        tally[key] = tally.get(key, 0) + 1
+    for (cid, month, kind, state), n in tally.items():
+        con.execute("INSERT INTO link_stats(clinic_id, month, kind, state, n) VALUES(?,?,?,?,?) "
+                    "ON CONFLICT(clinic_id, month, kind, state) DO UPDATE SET n = n + excluded.n",
+                    (cid, month, kind, state, n))
     return con.execute("DELETE FROM links WHERE until<?", (edge,)).rowcount
+
+
+def month_stats(con: sqlite3.Connection, clinic_id: str, start: datetime, end: datetime) -> dict[tuple[str, str], int]:
+    """Итог месяца клиники {(вид, состояние): число}: `start`/`end` — границы календарного месяца по Кишинёву
+    (smsreport.month_bounds). Счётчики стёртых кодов плюс живые коды того же месяца: код либо ещё живой, либо уже
+    в счётчике — двойного счёта нет, а итог виден без ожидания уборки. Только чтение."""
+    out: dict[tuple[str, str], int] = {}
+    for kind, state, n in con.execute("SELECT kind, state, n FROM link_stats WHERE clinic_id=? AND month=?",
+                                      (clinic_id, month_of(start))).fetchall():
+        out[(kind, state)] = out.get((kind, state), 0) + n
+    for kind, state, n in con.execute("SELECT kind, state, count(*) FROM links WHERE clinic_id=? AND until>=? "
+                                      "AND until<? GROUP BY kind, state",
+                                      (clinic_id, start.strftime(db.TS), end.strftime(db.TS))).fetchall():
+        out[(kind, state)] = out.get((kind, state), 0) + n
+    return out
