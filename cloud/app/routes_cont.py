@@ -4,15 +4,17 @@
 `tests/test_contlink.py::ROUTES`."""
 from __future__ import annotations
 
+import json
 import logging
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Form, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from . import (account, ads, auth, cabinet, config, contlink, contracts, db, download, emailconf, fleet, jobs, maib, mail,
-               modele, payments, paylink, receipts, revoke, sms, sms_guide, sms_paper, terms, tiers, trial, views, web)
+               modele, payments, paylink, push, pwa, receipts, revoke, sms, sms_guide, sms_paper, terms, tiers, trial, views,
+               web)
 from . import login as elogin  # ⚠️ не `login`: так зовётся маршрут входа админки (routes_admin)
 
 log = logging.getLogger("cloud")
@@ -30,11 +32,17 @@ def _cookie_args() -> dict:
 
 
 def _current_account(con, request: Request):
-    """Учётная запись из куки кабинета — строкой из базы (отвязанная не пускает)."""
-    aid = auth.current_account_id(request)
-    if aid:
-        return account.get(con, aid)
+    """Учётная запись живой сессии кабинета — строкой из базы с `sid` и `app` (pwa.py): вышедшая, отключённая
+    с другого устройства и отвязанная не пускают. Иначе — сессия кнопки программы."""
+    got = auth.current_session(request)
+    if got:
+        return pwa.session(con, *got)
     return contlink.session(con, request)          # вход кнопкой программы (27.10): одна клиника
+
+
+def _set_login(resp: Response, aid: str, sid: str, ttl: int) -> None:
+    resp.set_cookie(auth.ACCOUNT_COOKIE, auth.account_cookie(aid, sid, ttl), max_age=ttl, path="/",
+                    **_cookie_args())
 
 
 def _full_account(con, request: Request) -> bool:
@@ -83,6 +91,8 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
         acc = _current_account(con, request)
         if acc is None:
             return _cont_login_redirect()
+        # приложение на телефоне: открытие продлевает вход — сессию здесь, куку в ответе
+        ttl = pwa.slide(con, acc["sid"]) if pwa.is_app(acc) else 0
         mine = account.clinics(con, acc)
         if not mine:
             return RedirectResponse("/cont/inregistrare", status_code=303)
@@ -134,12 +144,27 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
         docs_mine = contracts.of_clinic(con, cl["id"])
         docs_fragment = contracts.terms_fragment(con, cl, q)
         modele_sms = modele.sms_on(sa)
+        # вкладка «Telefon»: у сессии кнопки программы её нет (contlink.DENY)
+        phone = None
+        access = [] if scoped else account.access_of(con, cl["id"])
+        if not scoped:
+            ps = push.own(con, acc["sid"])
+            # группа SMS в галочках — если пакет предложен хоть одной клинике записи: галочки одни на все её клиники
+            sms_any = any(sms.offered(con.execute("SELECT * FROM sms_accounts WHERE clinic_id=?",
+                                                  (m["id"],)).fetchone()) for m in mine)
+            phone = {"app": pwa.is_app(acc), "phones": pwa.phones(con, cl["id"], acc["sid"]),
+                     "push": {"key": push.public_key(), "on": ps is not None, "sms": sms_any,
+                              "events": push.choices_of(ps["events"] if ps else push.DEFAULT),
+                              "test": push.last_test(con, ps["id"]) if ps else None}}
     # последний выпуск — из памяти или одним запросом к API; вне транзакции
-    return HTMLResponse(views.cont_page(acc, cl, sub, issue, pays, download.latest(), msg, devices=devices,
+    resp = HTMLResponse(views.cont_page(acc, cl, sub, issue, pays, download.latest(), msg, devices=devices,
                                         smsinfo=smsinfo, smsshop=smsshop, cab=cab, group=group, scoped=scoped,
                                         branch=branch,
                                         docs=contracts.statuses(), docs_mine=docs_mine, docs_fragment=docs_fragment,
-                                        tab=tab, modele_sms=modele_sms))
+                                        tab=tab, modele_sms=modele_sms, phone=phone, access=access))
+    if ttl:
+        _set_login(resp, acc["id"], acc["sid"], ttl)
+    return resp
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -254,11 +279,11 @@ def cont_login_code(request: Request, verify_id: str = Form(""), code: str = For
         found = elogin.check_code(con, vid, code, ip) if vid and code else None
         if found:
             acc = account.login_email(con, found, ip)
+            sid, ttl = pwa.open_session(con, acc["id"])
     if acc is None:
         return HTMLResponse(views.cont_email_code_page(vid, email, "bad_code"), status_code=400)
     resp = RedirectResponse("/cont" if acc["clinic_id"] else "/cont/inregistrare", status_code=303)
-    resp.set_cookie(auth.ACCOUNT_COOKIE, auth.account_cookie(acc["id"]), max_age=auth.ACCOUNT_TTL, path="/",
-                    **_cookie_args())
+    _set_login(resp, acc["id"], sid, ttl)
     return resp
 
 
@@ -275,7 +300,8 @@ def google_start(request: Request) -> Response:
 
 def _google_login(ident: account.Identity, ip: str):
     with db.connect(immediate=True) as con:
-        return account.login(con, ident, ip)
+        acc = account.login(con, ident, ip)
+        return (acc, *pwa.open_session(con, acc["id"]))
 
 
 @router.get(account.CALLBACK_PATH)
@@ -292,21 +318,213 @@ async def google_callback(request: Request, code: str = "", state: str = "", err
         resp = RedirectResponse(f"/cont/login?msg={why}", status_code=303)
         resp.delete_cookie(auth.OAUTH_COOKIE, path="/auth/google")
         return resp
-    acc = await run_in_threadpool(_google_login, ident, web.ip(request))
+    acc, sid, ttl = await run_in_threadpool(_google_login, ident, web.ip(request))
     resp = RedirectResponse("/cont" if acc["clinic_id"] else "/cont/inregistrare", status_code=303)
-    resp.set_cookie(auth.ACCOUNT_COOKIE, auth.account_cookie(acc["id"]), max_age=auth.ACCOUNT_TTL, path="/",
-                    **_cookie_args())
+    _set_login(resp, acc["id"], sid, ttl)
     resp.delete_cookie(auth.OAUTH_COOKIE, path="/auth/google")
     return resp
 
 
 @router.post("/cont/iesire")
 def cont_logout(request: Request) -> Response:
+    """Выход гасит сессию на сервере (и подписки уведомлений этого входа), а не только куку: копия куки
+    в другом окне того же телефона тоже перестаёт пускать."""
     if not auth.same_origin_post(request):
         return Response(status_code=403)
+    got = auth.current_session(request)
+    if got:
+        with db.connect(immediate=True) as con:
+            pwa.close(con, *got)
     resp = RedirectResponse("/cont/login?msg=logged_out", status_code=303)
     resp.delete_cookie(auth.ACCOUNT_COOKIE, path="/")
     return resp
+
+
+# ---------- кабинет на телефоне (pwa.py): манифест, sw.js, значки, «нет сети», метка приложения ----------
+# Манифест, sw.js, значки и «нет сети» — без входа: браузер берёт их без куки.
+
+
+@router.get("/manifest.webmanifest")     # = pwa.MANIFEST_PATH
+def app_manifest() -> Response:
+    return Response(pwa.manifest_json(), media_type="application/manifest+json",
+                    headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/sw.js")     # = pwa.SW_PATH; в корне: служба видит навигации всего сайта, перехватывает только /cont
+def app_sw() -> Response:
+    return Response(pwa.sw_js(views.offline_page()), media_type="text/javascript",
+                    headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/aplicatie/icon-{key}.png")     # = pwa.ICON_PATH
+def app_icon(key: str) -> Response:
+    data = pwa.icon(key)
+    if data is None:
+        return Response(status_code=404)
+    return Response(data, media_type="image/png",
+                    headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/aplicatie/fara-internet", response_class=HTMLResponse)     # = pwa.OFFLINE_PATH
+def app_offline() -> Response:
+    return HTMLResponse(views.offline_page(), headers={"Cache-Control": "no-cache"})
+
+
+def _touch(v: str) -> int:
+    return int(v) if v.isdigit() and len(v) <= 3 else 0
+
+
+@router.post("/cont/telefon/aplicatie")
+def cont_phone_app(request: Request, touch: str = Form("0")) -> Response:
+    """Кабинет открыт в окне установленного приложения (JS страницы, один раз): на телефоне или планшете —
+    новая сессия `app=1` и кука на `pwa.APP_DAYS` → 201, страница перезагружается. Компьютер, уже
+    приложение, сессия кнопки программы — 204, ничего не меняется."""
+    if not auth.same_origin_post(request):
+        return Response(status_code=403)
+    ua = request.headers.get("user-agent", "")
+    n = _touch(touch)
+    with db.connect(immediate=True) as con:
+        acc = _current_account(con, request)
+        if acc is None:
+            return Response(status_code=401)
+        if account.scoped(acc) or pwa.is_app(acc) or not pwa.phone_ua(ua, n):
+            return Response(status_code=204)
+        sid, ttl = pwa.mark_app(con, acc, pwa.label(ua, n))
+    resp = Response(status_code=201)
+    _set_login(resp, acc["id"], sid, ttl)
+    return resp
+
+
+@router.post("/cont/telefon/{key}/deconecteaza")
+def cont_phone_off(request: Request, key: str, c: str = "") -> Response:
+    """«Deconectează» в списке «Telefoane conectate»: телефон записи с входом в ЭТУ клинику — сессия и
+    подписки уведомлений. Чужой или неизвестный — 404. Свой — выход здесь же, на страницу входа."""
+    if not auth.same_origin_post(request):
+        return Response(status_code=403)
+    with db.connect(immediate=True) as con:
+        acc = _current_account(con, request)
+        cl = account.pick(con, acc, c, post=True) if acc is not None else None
+        if cl is None:
+            return _cont_deny(acc)
+        sid = pwa.disconnect(con, cl["id"], key[:40])
+        back = _cont_to(con, acc, cl["id"], "phone_off") + "#telefon"
+    if sid is None:
+        return Response(status_code=404)
+    if sid == acc["sid"]:
+        resp = RedirectResponse("/cont/login?msg=phone_off", status_code=303)
+        resp.delete_cookie(auth.ACCOUNT_COOKIE, path="/")
+        return resp
+    return RedirectResponse(back, status_code=303)
+
+
+# ---------- уведомления на телефоне (push.py): подписка, галочки, проба ----------
+# Подписку принимают только от сессии приложения на телефоне (`app=1`): вкладка браузера и компьютер
+# уведомлений не получают, а iPhone вне окна приложения push не умеет.
+
+PUSH_BODY_MAX = 4 * 1024
+
+
+async def _push_body(request: Request) -> dict | None:
+    # тело целиком, а не потоком с потолком, как у загрузок: подписка — сотни байт, а больше общего
+    # предела Caddy (256 КБ) до приложения не доходит; свой предел в Caddyfile ей не нужен
+    data = await request.body()
+    if len(data) > PUSH_BODY_MAX:
+        return None
+    try:
+        got = json.loads(data or b"{}")
+    except ValueError:
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+@router.post("/cont/telefon/push")
+async def cont_push_subscribe(request: Request) -> Response:
+    """Подписка телефона из окна приложения: нажатие «Activează notificările» или сверка при каждом
+    открытии кабинета (`auto`) — подписка iPhone может пропасть молча, события об этом нет. 200 — записана,
+    404 — сверке нечего обновлять (телефон выключил уведомления), 400 — адрес не службы push или ключи
+    не те, 403 — не приложение на телефоне, 409 — уведомления на сервере выключены."""
+    if not auth.same_origin_post(request):
+        return Response(status_code=403)
+    if not await run_in_threadpool(_full_known, request):       # вход — до чтения тела
+        return Response(status_code=401)
+    data = await _push_body(request)
+    if data is None:
+        return Response(status_code=413)
+    return await run_in_threadpool(_push_save, request, data)
+
+
+def _full_known(request: Request) -> bool:
+    with db.connect() as con:
+        return _full_account(con, request)
+
+
+def _push_save(request: Request, data: dict) -> Response:
+    endpoint, keys = data.get("endpoint"), data.get("keys")
+    keys = keys if isinstance(keys, dict) else {}
+    p256dh, secret = keys.get("p256dh"), keys.get("auth")
+    if not (isinstance(endpoint, str) and isinstance(p256dh, str) and isinstance(secret, str)
+            and push.allowed(endpoint) and push.keys_ok(p256dh, secret)):
+        return JSONResponse({"on": False}, status_code=400)
+    with db.connect(immediate=True) as con:
+        acc = _current_account(con, request)
+        if acc is None:
+            return Response(status_code=401)
+        if account.scoped(acc) or not pwa.is_app(acc):
+            return Response(status_code=403)
+        if not push.enabled():
+            return JSONResponse({"on": False}, status_code=409)
+        row = con.execute("SELECT label FROM cont_sessions WHERE id=?", (acc["sid"],)).fetchone()
+        on = push.subscribe(con, acc["id"], acc["sid"], endpoint, p256dh, secret, row["label"] if row else "",
+                            auto=data.get("auto") is True)
+    return JSONResponse({"on": on}, status_code=200 if on else 404)
+
+
+def _push_form(request: Request, c: str, act) -> Response:
+    """Формы карточки «Notificări»: своя клиника для возврата, сессия телефона → действие → код сообщения."""
+    if not auth.same_origin_post(request):
+        return Response(status_code=403)
+    with db.connect(immediate=True) as con:
+        acc = _current_account(con, request)
+        cl = account.pick(con, acc, c, post=True) if acc is not None else None
+        if cl is None:
+            return _cont_deny(acc)
+        if account.scoped(acc):
+            return Response(status_code=403)
+        code = act(con, acc, cl)
+        back = _cont_to(con, acc, cl["id"], code) + "#telefon"
+    return RedirectResponse(back, status_code=303)
+
+
+@router.post("/cont/telefon/push/sterge")
+def cont_push_stop(request: Request, c: str = "") -> Response:
+    """«Oprește pe acest telefon»: подписка этого телефона стирается (браузер снимает свою сам, до формы)."""
+    return _push_form(request, c, lambda con, acc, cl: "push_off" if push.stop(con, acc["sid"]) else "push_none")
+
+
+@router.post("/cont/telefon/notificari")
+async def cont_push_choose(request: Request, c: str = "") -> Response:
+    """Галочки «Ce primiți pe acest telefon». Меняются только показанные (`shown`), без подписки — ничего."""
+    if not auth.same_origin_post(request):
+        return Response(status_code=403)
+    if not await run_in_threadpool(_full_known, request):
+        return _cont_login_redirect()
+    form = await request.form()
+    picked, shown = form.getlist("ev"), form.getlist("shown")
+    return await run_in_threadpool(
+        _push_form, request, c,
+        lambda con, acc, cl: "push_saved" if push.choose(con, acc["sid"], picked, shown) else "push_none")
+
+
+@router.post("/cont/telefon/test")
+def cont_push_test(request: Request, c: str = "") -> Response:
+    """«Trimite o notificare de probă»: строка очереди только этому телефону; уходит после ответа
+    (посредник `main._push_after`), служба не держит страницу. TEST_PER_HOUR в час."""
+    def act(con, acc, cl) -> str:
+        sub = push.own(con, acc["sid"])
+        if sub is None:
+            return "push_none"
+        return "push_test" if push.test(con, sub, cl["id"]) is not None else "push_test_many"
+    return _push_form(request, c, act)
 
 
 @router.get("/cont/inregistrare", response_class=HTMLResponse)

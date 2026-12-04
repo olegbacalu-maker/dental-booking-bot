@@ -37,7 +37,8 @@ PATH = "/cont/intra"                 # одноразовый вход: /cont/in
 TTL = timedelta(minutes=5)
 PER_HOUR = 20                        # ссылок одной клинике в час (как у оплаты)
 # Маршруты кабинета, закрытые сессии кнопки целиком: все клиники кабинета и новые клиники в нём
-DENY = ("/cont/clinica-noua", "/cont/nota-comuna")
+# и вкладка телефона: приложение — вход по своему ящику, у сессии кнопки его нет
+DENY = ("/cont/clinica-noua", "/cont/nota-comuna", "/cont/telefon")
 DENIED_MSG = "cont_program_only"
 
 

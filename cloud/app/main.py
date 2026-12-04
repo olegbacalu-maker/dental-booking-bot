@@ -19,17 +19,32 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import FastAPI, Request
+from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from . import (auth, config, contlink, db, license, logmask, robots, smsmd, routes_admin, routes_admin_pay, routes_cont,
-               routes_pay, routes_program, routes_public)
+from . import (auth, config, contlink, db, license, logmask, push, robots, smsmd, routes_admin, routes_admin_pay,
+               routes_cont, routes_pay, routes_program, routes_public)
 
 APP_VERSION = "0.1.0"
 log = logging.getLogger("cloud")
 # секрет уведомлений sms.md стоит в пути запроса — журнал доступа его не видит (logmask.py)
 logmask.install()
 app = FastAPI(title="DentPilot Cloud", docs_url=None, redoc_url=None)
+
+
+@app.middleware("http")
+async def _push_after(request: Request, call_next):
+    """Уведомления, поставленные в очередь этим запросом (push.queue), уходят ПОСЛЕ ответа: транзакции
+    закрыты, программа и браузер службу push не ждут. Не поставил ничего — ни прохода, ни базы."""
+    mark = push.watch()
+    response = await call_next(request)
+    if mark:
+        tasks = BackgroundTasks()
+        if response.background is not None:
+            tasks.add_task(response.background)
+        tasks.add_task(push.flush_after)
+        response.background = tasks
+    return response
 
 
 @app.middleware("http")

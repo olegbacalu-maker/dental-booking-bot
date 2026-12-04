@@ -327,7 +327,7 @@ def suite_login(res: Result) -> None:
         forged = Client(s.url)
         forged.jar.set_cookie(_cookie(s, "dp_cont", auth.session_cookie("oleg")))
         res.ok("кука админа в поле кабинета не пускает", forged.get("/cont").location == "/cont/login")
-        forged.jar.set_cookie(_cookie(s, "dp_admin", auth.account_cookie(aid)))
+        forged.jar.set_cookie(_cookie(s, "dp_admin", auth.account_cookie(aid, "s_1")))
         res.ok("кука кабинета в поле админа не пускает", forged.get("/admin").location == "/admin/login")
         res.ok("лог сервера без секрета Google", CLIENT_SECRET not in s.log())
 
@@ -697,9 +697,9 @@ def suite_rules(res: Result) -> None:
     res.ok("реквизиты: адрес длиннее 200 — too_long, пробелы схлопнуты", code == "too_long" and f["name"] == "Clinica X")
     res.check("реквизиты: IDNO из 12 цифр", account.clean_edit(dict(name="Xy", idno="123456789012"))[1], "bad_idno")
     res.check("реквизиты: всё чисто", account.clean_edit(dict(name="Xy", idno="1234567890122"))[1], "")
-    tok = auth.account_cookie("a_1")
+    tok = auth.account_cookie("a_1", "s_1")
     res.ok("кука кабинета читается своим видом и не читается чужими",
-           auth._read("account", tok) == "a_1" and auth._read("admin", tok) is None and auth._read("oauth", tok) is None)
+           auth._read("account", tok) == "a_1|s_1" and auth._read("admin", tok) is None and auth._read("oauth", tok) is None)
     res.check("тело с «|» переживает подпись", auth.read_oauth_cookie(auth.oauth_cookie("st|nonce")), "st|nonce")
     body, exp_s, mac = tok.rsplit("|", 2)
     res.check("подделанный срок — не кука", auth._read("account", f"{body}|{int(exp_s) + 1}|{mac}"), None)

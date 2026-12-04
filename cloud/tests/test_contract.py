@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 from harness import CLOUD, ROOT, Result
 
 sys.path.insert(0, str(CLOUD))
-from app import auth, config, license, mail, payments, receipts, sms, sms_rule, tiers, trial, views  # noqa: E402
+from app import auth, config, license, mail, payments, push, pwa, receipts, sms, sms_rule, tiers, trial, views  # noqa: E402
 
 SITE = ROOT / "docs" / "site"
 
@@ -158,6 +158,30 @@ def suite(res: Result) -> None:
            and f"({auth.OAUTH_TTL // 60} minute)" in flat_privacy and f"({auth.ACCOUNT_TTL // 86400} zile" in flat_privacy
            and f"https://{host}/cont" in privacy and f"{host}/descarca" in privacy
            and "Parola nu ajunge la noi" in flat_privacy)
+    # Приложение кабинета на телефоне: службы push видят адрес подписки, время и размер — политика обязана их назвать
+    # до выкатки; срок входа на телефоне свой, от последнего открытия. Числа и службы — из кода, как ACCOUNT_TTL выше:
+    # вход в приложении живёт pwa.APP_DAYS, очередь уведомлений — push.KEEP_DAYS, адреса подписок — push.HOSTS.
+    res.ok("политика § 5: приложение на телефоне — службы push названы и что они видят, «Ieșire», «Fără internet»",
+           "Aplicația pe telefon și notificările" in flat_privacy
+           and "serviciului de notificări al browserului telefonului — " in flat_privacy
+           and "el vede adresa abonării, ora și mărimea mesajului" in flat_privacy
+           and "telefon („Ieșire”)" in flat_privacy and "pagina „Fără internet”" in flat_privacy
+           and "paginile contului nu se păstrează pe telefon" in flat_privacy)
+    res.ok("политика § 5: срок входа в приложении — pwa.APP_DAYS, хранение уведомлений — push.KEEP_DAYS",
+           f"în aplicația de pe telefon — {mail.zile(pwa.APP_DAYS)} de la ultima deschidere" in flat_privacy
+           and f"telefonul nedeschis {mail.zile(pwa.APP_DAYS)} cere din nou intrarea" in flat_privacy
+           and f"se păstrează pe server cel mult {mail.zile(push.KEEP_DAYS)}" in flat_privacy,
+           f"APP_DAYS={pwa.APP_DAYS} KEEP_DAYS={push.KEEP_DAYS}")
+    owners = list(dict.fromkeys(push.HOSTS.values()))
+    m = re.search(r"serviciului de notificări al browserului telefonului — ([^()]+?) \(([^()]+)\)", flat_privacy)
+    res.check("политика § 5: службы push — владельцы из push.HOSTS, у каждого названы его браузеры",
+              (re.split(r", | sau ", m.group(1)), re.findall(r"(?:^|, )(\w+) pentru", m.group(2))) if m else None,
+              (owners, owners))
+    # «Снять все галочки» подписку не стирает (адрес и ключи остаются, не уходит ничего) — стирает только кнопка,
+    # поэтому политика называет её словами экрана
+    res.ok("политика § 5: подписку стирает кнопка «Oprește pe acest telefon» — подпись из views.PWA_T",
+           f"când opriți notificările pe acel telefon („{views.PWA_T['notif_stop']}”)" in flat_privacy,
+           views.PWA_T["notif_stop"])
     for name in ("descarca.html", "descarca-ru.html"):
         page = (SITE / name).read_text(encoding="utf-8")
         res.ok(f"{name}: кнопка ведёт на /descarca сервера, кабинет назван, плейсхолдера нет",

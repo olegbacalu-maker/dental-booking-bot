@@ -390,12 +390,19 @@ def suite_mail_after_commit(res: Result) -> None:
 NET_IN_TX: dict[str, str] = {}
 
 
-def net_check(trees: dict[str, ast.Module]) -> tuple[set, list]:
-    """(функции «модуль.имя», которые ходят в maib — сами или по цепочке, нарушения в области).
-    Основа — функции maib.py, где есть urlopen (`_call`); дальше — все, кто их зовёт."""
+def _net(node: ast.AST) -> bool:
+    """Вызов сети: `urlopen` или `.open` своего opener'а (`_OPENER` push.py не идёт за редиректом)."""
+    return isinstance(node, ast.Attribute) and (
+        node.attr == "urlopen"
+        or node.attr == "open" and isinstance(node.value, ast.Name) and node.value.id == "_OPENER")
+
+
+def net_check(trees: dict[str, ast.Module], wire: str = "maib.py") -> tuple[set, list]:
+    """(функции «модуль.имя», которые ходят в сеть провода `wire` — сами или по цепочке, нарушения в
+    области). Основа — функции файла провода с вызовом сети (`_net`); дальше — все, кто их зовёт."""
     _, funcs = _funcs(trees)
-    base = {f"maib.{fn.name}" for fname, _, fn, _ in funcs if fname == "maib.py"
-            and any(isinstance(n, ast.Attribute) and n.attr == "urlopen" for n in ast.walk(fn))}
+    base = {f"{wire[:-3]}.{fn.name}" for fname, _, fn, _ in funcs if fname == wire
+            and any(_net(n) for n in ast.walk(fn))}
     reach = _closure(funcs, base)
     return reach, _inside(funcs, reach)
 
@@ -433,6 +440,51 @@ def suite_net_outside_tx(res: Result) -> None:
     hit = {f"{_where(trees, h)}:{h} → payments.card_record" for h in ("card_go", "payment_new", "payment_link")}
     res.ok("пара: запись ответа начала звать maib — красные кнопка карты, нота и ссылка из админки",
            hit <= set(m), sorted(hit - set(m)))
+
+
+# ---------- сеть push — вне транзакции ----------
+# Служба push думает до push.TIMEOUT (10 с) на сообщение, а сообщений — по одному на телефон.
+# Внутри `with db.connect` это замок записи на всё время отправки (соседи — «database is locked»)
+# или отметка «отправлено», которую уронит запись соседа. Очередь пишется в транзакции события,
+# отправка — после commit.
+
+# Вызов push внутри транзакции, оставленный НАМЕРЕННО, — с причиной. Сейчас таких нет.
+PUSH_NET_IN_TX: dict[str, str] = {}
+
+
+def suite_push_outside_tx(res: Result) -> None:
+    """push — вне транзакции: ни push.* с сетью, ни функции, что их зовёт (по цепочке), внутри
+    `with db.connect` нигде в cloud/app, кроме названных исключений (их нет); и пары."""
+    trees = _trees()
+    need = {"push.py", "jobs.py", "routes_cont.py"}
+    res.ok("исходники нашлись: push.py, jobs.py, routes_cont.py", need <= set(trees), sorted(need - set(trees)))
+    reach, bad = net_check(trees, "push.py")
+    want = {"push._send", "push.post"}
+    res.ok("сеть push найдена: _send и по цепочке post", want <= reach, sorted(want - reach))
+    quiet = {"push.encrypt", "push.vapid", "push.allowed", "push.enabled", "push.public_key", "push.generate",
+             "push.load_key"}
+    res.ok("без сети: шифрование, подпись, список служб, ключ", not (quiet & reach), sorted(quiet & reach))
+    res.check("push внутри with db.connect — только названные исключения",
+              [b for b in bad if b not in PUSH_NET_IN_TX], [])
+    res.check("исключения push живые (нет устаревших строк)", sorted(set(PUSH_NET_IN_TX) - set(bad)), [])
+    # пары: каждая поломка краснеет
+    _, m = net_check(_inject(trees, "jobs.py", "daily", "push.post(sub, b'{}', 60)"), "push.py")
+    res.ok("пара: push.post в транзакции ежедневной задачи — красный", "jobs.py:daily → push.post" in m, repr(m))
+    _, m = net_check(_inject(trees, "routes_cont.py", "_cont_dashboard", "push.post(sub, b'{}', 60)"), "push.py")
+    res.ok("пара: push.post в транзакции кабинета — красный",
+           "routes_cont.py:_cont_dashboard → push.post" in m, repr(m))
+    _, m = net_check(_prepend(trees, "jobs.py", "purge_audit", "push.post(sub, b'{}', 60)"), "push.py")
+    res.ok("пара: помощник, который шлёт push, зовётся в транзакции задачи — красный по цепочке",
+           "jobs.py:daily → jobs.purge_audit" in m, repr(m))
+    reach, _ = net_check(_prepend(trees, "push.py", "vapid", "_send(req)"), "push.py")
+    res.ok("пара: подпись начала ходить в сеть — видна как сеть", "push.vapid" in reach, sorted(reach))
+    res.ok("сеть push найдена и у прохода очереди: flush, flush_after, задача jobs._push — по цепочке",
+           {"push.flush", "push.flush_after", "jobs._push"} <= reach, sorted(reach))
+    _, m = net_check(_inject(trees, "jobs.py", "daily", "push.flush()"), "push.py")
+    res.ok("пара: проход очереди в транзакции ежедневной задачи — красный", "jobs.py:daily → push.flush" in m, repr(m))
+    _, m = net_check(_inject(trees, "routes_cont.py", "_push_save", "push.flush()"), "push.py")
+    res.ok("пара: проход очереди в транзакции маршрута подписки — красный",
+           "routes_cont.py:_push_save → push.flush" in m, repr(m))
 
 
 # ---------- транзакция, которая пишет, — под замком записи с начала (06.11) ----------

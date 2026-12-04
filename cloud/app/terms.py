@@ -44,6 +44,10 @@ API_ACCEPT = "/v1/terms/accept"          # повторное принятие �
 H_TERMS = "X-DentPilot-Terms"            # заголовок ответа /v1/license: последняя принятая версия
 PAGE = "/cont/acceptari"                 # кабинет: список актов; /<id> — печатная страница акта
 CURRENT = "03.12.2026"                   # = license.TERMS_VERSION программы = termeni.html (test_terms)
+# Последний выпуск программы БЕЗ этой версии условий: баннер «acceptați» есть только у выпусков новее, и
+# уведомление о новых условиях ждёт, пока хоть один компьютер клиники на таком (`jobs.terms_pass`). Новая
+# версия CURRENT без своей строки здесь красная (test_push.suite_events).
+PROGRAM_AFTER = {"03.12.2026": "2.27.1"}
 SRC_TRIAL, SRC_VERIFY, SRC_PAY, SRC_PROGRAM = "trial", "verify", "pay", "program"
 SOURCES = (SRC_TRIAL, SRC_VERIFY, SRC_PAY, SRC_PROGRAM)
 SOURCE_RO = {SRC_TRIAL: "cererea de perioadă de probă, din program",
@@ -79,6 +83,18 @@ def version_key(v: str) -> tuple:
     """Порядок версий — по дате (год, месяц, день); пусто или мусор — раньше всех."""
     m = VERSION_RE.match(v or "")
     return (int(m.group(3)), int(m.group(2)), int(m.group(1))) if m else (0, 0, 0)
+
+
+def _release(v: str) -> tuple:
+    parts = (v or "").split(".")
+    return tuple(int(p) for p in parts) if len(parts) == 3 and all(p.isdigit() for p in parts) else ()
+
+
+def carried(program: str) -> bool:
+    """Выпуск программы (`devices.version`) уже несёт CURRENT — у него есть баннер принятия.
+    Неизвестный выпуск — нет: звать принять то, чего программа не просит, хуже, чем промолчать."""
+    after, have = _release(PROGRAM_AFTER.get(CURRENT, "")), _release(program)
+    return bool(after and have and have > after)
 
 
 def record(con: sqlite3.Connection, clinic_id: str, version: str, actor: str, source: str, ip: str,

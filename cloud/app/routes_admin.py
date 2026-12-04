@@ -10,8 +10,8 @@ from datetime import date, datetime, timedelta, timezone
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import (account, archive, auth, cabinet, config, contracts, db, fleet, jobs, license, offerstop, payments, revoke, sms,
-               sms_paper, sms_rule, smsmd, smsreport, terms, trial, views, web)
+from . import (account, archive, auth, cabinet, config, contracts, db, fleet, jobs, license, offerstop, payments, push, revoke,
+               sms, sms_paper, sms_rule, smsmd, smsreport, terms, trial, views, web)
 
 log = logging.getLogger("cloud")
 router = APIRouter()
@@ -594,13 +594,16 @@ def clinic_revoke(request: Request, cid: str, reason: str = Form(""), confirm: s
             return RedirectResponse(f"/admin/clinics/{cid}?msg={code}", status_code=303)
         if send == "1":
             box.add([(True, revoke.letter(c, who))])
+            # уведомление — той же галочкой, что письмо: отзыв спам-клиники остаётся молчаливым
+            push.event(con, cid, "revoke", f"{cid}:revoked:{db.now_iso()}", "revoked", "licenta")
     msg = (box.code or "revoked_mailed") if send == "1" else revoke.REVOKED
     return RedirectResponse(f"/admin/clinics/{cid}?msg={msg}", status_code=303)
 
 
 @router.post("/admin/clinics/{cid}/restore")
-def clinic_restore(request: Request, cid: str, reason: str = Form("")) -> Response:
-    """«Вернуть лицензию»: файл с прежним сроком (revoke.restore); письма нет."""
+def clinic_restore(request: Request, cid: str, reason: str = Form(""), send: str = Form("")) -> Response:
+    """«Вернуть лицензию»: файл с прежним сроком (revoke.restore); письма нет. Уведомление на телефоны
+    клиники — только галочкой формы (по умолчанию снята), как у отзыва."""
     if (deny := web.guard(request)) is not None:
         return deny
     if not auth.same_origin_post(request):
@@ -613,6 +616,9 @@ def clinic_restore(request: Request, cid: str, reason: str = Form("")) -> Respon
             code = revoke.restore(con, c, reason, auth.current_user(request))
         except RuntimeError:
             return RedirectResponse(f"/admin/clinics/{cid}?msg=no_key", status_code=303)
+        if send == "1" and code in (revoke.RESTORED, revoke.RESTORED_EXPIRED):
+            push.event(con, cid, "revoke", f"{cid}:restored:{db.now_iso()}",
+                       "restored" if code == revoke.RESTORED else "restored_late", "licenta")
     return RedirectResponse(f"/admin/clinics/{cid}?msg={code}", status_code=303)
 
 

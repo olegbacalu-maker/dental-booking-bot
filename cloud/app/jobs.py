@@ -45,7 +45,7 @@ import sys
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 
-from . import config, db, mail, maib, paylink, payments, plink, sms, smsmd, tiers
+from . import config, db, fleet, license, mail, maib, paylink, payments, plink, push, pwa, sms, smsmd, terms, tiers
 
 log = logging.getLogger("cloud.jobs")
 
@@ -93,12 +93,19 @@ class Report:
     sms: str = ""                                                   # итог SMS-части (S3) словами
     purged: int = 0                                                 # строк журнала старше срока снято
     links: int = 0                                                  # кодов ссылок ответа старше срока стёрто
+    sessions: int = 0                                               # сессий кабинета с истёкшим сроком стёрто
+    push_old: int = 0                                               # строк очереди уведомлений старше срока стёрто
+    push: str = ""                                                  # итог отправки уведомлений словами
+    terms: int = 0                                                  # клиник уведомлено о новой версии условий
 
     def line(self) -> str:
         return (f"писем: {len(self.sent)}, пропущено: {len(self.skipped)}, ошибок: {len(self.failed)}, "
                 f"картой оплачено: {len(self.cards)}" + (f"; SMS: {self.sms}" if self.sms else "")
                 + (f"; журнал: снято {self.purged} строк старше {config.AUDIT_KEEP_DAYS} дн." if self.purged else "")
-                + (f"; ссылки ответа: стёрто {self.links}" if self.links else ""))
+                + (f"; ссылки ответа: стёрто {self.links}" if self.links else "")
+                + (f"; новые условия: {self.terms} клиник" if self.terms else "")
+                + (f"; уведомления: {self.push}" if self.push else "")
+                + (f"; очередь уведомлений: стёрто {self.push_old}" if self.push_old else ""))
 
 
 _SUBS = """SELECT c.*, s.plan, s.price, s.tier, s.sms_until, s.valid_until, s.grace_days
@@ -157,12 +164,63 @@ def _one(con: sqlite3.Connection, row: sqlite3.Row, now: datetime, who: str, rep
             # общая нота: письмо называет её всю — сумма за все клиники, клиники поимённо
             lines = payments.lines_of(con, p["id"])
             pay["clinics"] = [ln["name"] for ln in lines]
+    _push_term(con, row, kind, valid, grace, period)
     subject, body = mail.reminder_letter(kind, row["name"], row["plan"], valid, grace,
                                          int(row["grace_days"]), pay)
     # строка журнала после отправки: «<kind>, период до <дата>, на <ящик> (<куда>)»
     return mail.Letter(row["email"], subject, body, row["id"], who, f"{kind}, период до {period[:10]},",
                        f"напоминание {kind} клинике {row['id']}", code="reminder",
                        remind=(row["id"], kind, period))
+
+
+def _push_term(con: sqlite3.Connection, row: sqlite3.Row, kind: str, valid: datetime, grace: datetime,
+               period: str) -> None:
+    """Уведомление о том же, что письмо дня, — в его транзакции. Ключ с клиникой: у записи с несколькими
+    клиниками одно и то же окно наступает у каждой. Повтор письма назавтра (почта отказала) уведомления
+    не повторяет."""
+    cid, d, g = row["id"], push.day(valid), push.day(grace)
+    trial = row["plan"] == "trial"
+    if kind == INVOICE:
+        push.event(con, cid, "invoice", f"{cid}:{period}", "invoice", "plati", many=push.Many("invoice_n"), d=d)
+    elif kind == EXPIRING:
+        if trial:
+            push.event(con, cid, "expiring", f"{cid}:{period}", "expiring_trial", "plati", d=d)
+        elif int(row["grace_days"]) <= 0:
+            push.event(con, cid, "expiring", f"{cid}:{period}", "expiring_nograce", "plati", d=d)
+        else:
+            push.event(con, cid, "expiring", f"{cid}:{period}", "expiring", "plati", d=d, g=g)
+    else:
+        case = {EXPIRED: "expired_trial" if trial else "expired", LAST_WARNING: "last_warning",
+                READONLY: "readonly"}[kind]
+        push.event(con, cid, "expired", f"{cid}:{kind}:{period}", case, "plati", g=g)
+
+
+def terms_pass(now: datetime) -> int:
+    """Новые условия (terms.CURRENT): клинике, которая их ещё не приняла, — уведомление раз на версию. Только
+    когда программа может их принять: хоть один компьютер клиники на выпуске с этой версией и лицензия идёт
+    (как баннер программы, `terms_due`: активна или льгота). → сколько клиник уведомлено."""
+    done = 0
+    want = terms.version_key(terms.CURRENT)
+    many = push.Many("terms_n", (("v", terms.CURRENT),))
+    with db.connect(immediate=True) as con:
+        for row in con.execute(_SUBS).fetchall():
+            cid = row["id"]
+            if license.state(db.parse_ts(row["valid_until"]), int(row["grace_days"]), now) not in ("active", "grace"):
+                continue
+            if terms.version_key(terms.latest(con, cid)) >= want:
+                continue
+            if not any(terms.carried(d["version"]) for d in fleet.of_clinic(con, cid)):
+                continue
+            mark = (push.MARK + cid, "terms", terms.CURRENT)
+            if con.execute("SELECT 1 FROM reminders WHERE subscription_id=? AND kind=? AND period=?", mark).fetchone():
+                continue
+            # отметка — только когда уведомление легло: телефон, подключённый позже, его ещё получит
+            if push.event(con, cid, "terms", f"{cid}:{terms.CURRENT}", "terms", "documente", many=many,
+                          v=terms.CURRENT):
+                con.execute("INSERT OR IGNORE INTO reminders(subscription_id, kind, period, sent_at) VALUES(?,?,?,?)",
+                            (*mark, db.now_iso()))
+                done += 1
+    return done
 
 
 ATTEMPT_DAYS = 30      # попытку без окончательного ответа maib спрашивают не дольше месяца
@@ -262,6 +320,8 @@ def daily(now: datetime | None = None, send=mail.send, who: str = WHO) -> Report
         with db.connect(immediate=True) as con:
             rep.purged = purge_audit(con, now)
             rep.links = plink.purge(con, now)       # коды ответа пациента: через LINK_KEEP_DAYS после визита
+            rep.sessions = pwa.purge(con, now)      # сессии кабинета с истёкшим сроком: кука без строки не пускает
+            rep.push_old = push.purge(con, now)
     except Exception as e:  # noqa: BLE001 — срок журнала не останавливает письма о подписках
         log.error("срок журнала: %r", e)
         rep.failed.append(("_audit", repr(e)))
@@ -281,9 +341,28 @@ def daily(now: datetime | None = None, send=mail.send, who: str = WHO) -> Report
         except Exception as e:  # noqa: BLE001 — одна клиника не останавливает остальных
             log.error("напоминания клинике %s: %r", row["id"], e)
             rep.failed.append((row["id"], repr(e)))
+    try:
+        rep.terms = terms_pass(now)
+    except Exception as e:  # noqa: BLE001 — уведомление об условиях не останавливает отчёт задачи
+        log.error("новые условия: %r", e)
+        rep.failed.append(("_terms", repr(e)))
+    _push(rep)
     with db.connect(immediate=True) as con:
         db.audit(con, who, "daily", None, f"на {rep.at}: {rep.line()}")
     return rep
+
+
+def _push(rep: Report) -> None:
+    """Очередь уведомлений — после писем, вне транзакций: досылает и то, что не ушло после запроса
+    (процесс умер, служба отвечала 5xx)."""
+    try:
+        done = push.flush()
+    except Exception as e:  # noqa: BLE001 — уведомления не останавливают отчёт задачи
+        log.error("уведомления: %r", e)
+        rep.failed.append(("_push", repr(e)))
+        return
+    if done.sent or done.gone or done.retry or done.refused or done.dropped:
+        rep.push = done.line()
 
 
 def cards(who: str = CARDS_WHO) -> Report:
@@ -292,6 +371,7 @@ def cards(who: str = CARDS_WHO) -> Report:
     сутки ничего не говорят, а оплата и так оставляет свои (payment_paid, issue, mail)."""
     rep = Report(at=datetime.now(timezone.utc).strftime(db.TS))
     settle_cards(who, rep, timedelta(hours=CARDS_HOURS))
+    _push(rep)
     return rep
 
 
@@ -312,6 +392,8 @@ def main(argv=None) -> int:
             print(f"пропущено {cid}: {why}")
         for cid, err in rep.failed:
             print(f"ошибка {cid}: {err}")
+        if rep.push:
+            print(f"уведомления: {rep.push}")
         tail = (f"картой оплачено: {len(rep.cards)}, maib не ответил: {len(rep.skipped)}, ошибок: {len(rep.failed)}"
                 if maib.enabled() else "DP_MAIB_* пусты — карт нет, спрашивать некого")
         print(f"{rep.at}: {tail}")

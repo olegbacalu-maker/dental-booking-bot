@@ -21,6 +21,7 @@ from harness import CLOUD, FIX, ROOT, Client, Result, Server, cid_from, free_por
 
 sys.path.insert(0, str(CLOUD))
 from app.auth import make_hash  # noqa: E402
+from app import push  # noqa: E402 — пара ключей из вывода `tools vapid`
 
 DEPLOY = CLOUD / "deploy"
 
@@ -207,6 +208,48 @@ def suite_check(res: Result) -> None:
         env["DP_LICENSE_KEY"] = ""
         rc, out = _tools(s, "pubkey", env=env)
         res.ok("pubkey без ключа — код 1 и совет keygen", rc == 1 and "keygen" in out, out)
+        _check_push(res, s)
+
+
+def _vapid_line(out: str) -> str:
+    m = re.search(r"^DP_VAPID_PRIVATE=([A-Za-z0-9_-]+)$", out, re.M)
+    return m.group(1) if m else ""
+
+
+def _check_push(res: Result, s: Server) -> None:
+    """Уведомления на телефон: `check` о ключе и стенде, `vapid` — пара один раз, при живом ключе отказ."""
+    rc, out = _tools(s, "check")
+    res.ok("check без ключа VAPID: «push выключен» — предупреждение, не препятствие",
+           rc == 0 and any(ln.strip().startswith("⚠") and "push выключен" in ln for ln in out.splitlines()), out)
+    rc, out = _tools(s, "vapid")
+    private = _vapid_line(out)
+    public = re.search(r"открытый ключ \(его видят браузеры\): ([A-Za-z0-9_-]+)$", out, re.M)
+    res.ok("vapid без ключа: строка для cloud.env и открытый ключ той же пары",
+           rc == 0 and len(private) == 43 and public is not None
+           and push.public_of(push.load_key(private)) == public.group(1) and len(public.group(1)) == 87, out)
+    env = dict(s.env)
+    env["DP_VAPID_PRIVATE"] = private
+    rc, out = _tools(s, "check", env=env)
+    res.ok("check с ключом: ok и первые 8 знаков открытого",
+           rc == 0 and public is not None and f"ok push: ключ VAPID есть, открытый {public.group(1)[:8]}…" in out, out)
+    rc, out = _tools(s, "vapid", env=env)
+    res.ok("vapid при живом ключе — отказ (код 1), новой пары нет: она погасила бы подписки телефонов",
+           rc == 1 and not _vapid_line(out) and "гасит подписки" in out and "--force" in out, out)
+    rc, out = _tools(s, "vapid", "--force", env=env)
+    res.ok("vapid --force — новая пара с тем же предупреждением",
+           rc == 0 and _vapid_line(out) not in ("", private) and "гасит подписки" in out, out)
+    env["DP_VAPID_PRIVATE"] = "не-ключ"
+    rc, out = _tools(s, "check", env=env)
+    res.ok("ключ VAPID не читается — препятствие", rc == 1 and "DP_VAPID_PRIVATE не читается" in out, out)
+    env = dict(s.env)
+    env.update({"DP_PUSH_STAND": "http://127.0.0.1:9", "DP_BASE_URL": "https://cloud.dentpilot.md"})
+    rc, out = _tools(s, "check", env=env)
+    res.ok("стенд push при боевом адресе — предупреждение, не «ok»",
+           any(ln.strip().startswith("⚠") and "DP_PUSH_STAND" in ln and "боевом" in ln for ln in out.splitlines())
+           and not any(ln.strip().startswith("ok") and "DP_PUSH_STAND" in ln for ln in out.splitlines()), out)
+    env["DP_BASE_URL"] = s.env.get("DP_BASE_URL", "http://127.0.0.1:8090")
+    rc, out = _tools(s, "check", env=env)
+    res.ok("стенд push у машины разработчика — без этого предупреждения", "DP_PUSH_STAND" not in out, out)
 
 
 def suite_files(res: Result) -> None:
@@ -225,7 +268,10 @@ def suite_files(res: Result) -> None:
     in_example = set(re.findall(r"^(DP_[A-Z_]+)=", example, re.M))
     res.check("cloud.env.example: каждая переменная config.py и ничего лишнего", in_example, in_config)
     res.ok("пример без значений секретов",
-           all(re.search(rf"^{n}=\s*$", example, re.M) for n in ("DP_ADMIN_HASH", "DP_SECRET", "DP_SMTP_PASS")))
+           all(re.search(rf"^{n}=\s*$", example, re.M)
+               for n in ("DP_ADMIN_HASH", "DP_SECRET", "DP_SMTP_PASS", "DP_VAPID_PRIVATE")))
+    res.ok("пример: стенд push пуст — на боевом сервере его нет",
+           bool(re.search(r"^DP_PUSH_STAND=\s*$", example, re.M)))
     res.ok("пример без комментариев после значения (env_file их не срезает)",
            not re.search(r"^DP_[A-Z_]+=.*#", example, re.M))
     res.ok("compose: секреты только через env_file",
@@ -271,7 +317,8 @@ def suite_files(res: Result) -> None:
     res.ok(".gitignore: cloud.env и backups", "cloud/deploy/cloud.env" in gitignore and "cloud/backups/" in gitignore)
     res.ok("DEPLOY.md называет каждую команду",
            all(cmd in deploy_md for cmd in ("keygen", "hash-password", "app.tools check", "app.tools backup",
-                                            "verify-backup", "drill", "app.jobs daily", "app.jobs cards")))
+                                            "verify-backup", "drill", "app.jobs daily", "app.jobs cards",
+                                            "app.tools vapid")))
     res.ok("DEPLOY.md: три вещи для восстановления и вариант на Windows",
            "Три вещи" in deploy_md and "run-windows.ps1" in deploy_md and "Планировщик" in deploy_md)
     res.ok("run-windows.ps1: те же команды", all(x in ps1 for x in ("app.tools check", "app.tools backup", "app.jobs", "uvicorn")))

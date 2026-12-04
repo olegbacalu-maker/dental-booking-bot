@@ -56,7 +56,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from . import db, license, maib, mail, receipts, revoke, sms, tiers
+from . import db, license, maib, mail, push, receipts, revoke, sms, tiers
 
 log = logging.getLogger("cloud.payments")
 
@@ -326,17 +326,49 @@ def notify_paid(con: sqlite3.Connection, payment: sqlite3.Row, who: str) -> list
         for ln in lines_of(con, payment["id"]):
             c = con.execute("SELECT * FROM clinics WHERE id=?", (ln["clinic_id"],)).fetchone()
             payer = c["id"] == payment["clinic_id"]
-            if revoke.is_revoked(c) and not payer:
+            if not revoke.is_revoked(c):
+                _push_term(con, fresh, c["id"], push.Many("paid_n", prefix=f"{fresh['id']}:"))
+            elif not payer:
                 continue                # срок не продлён (_prolong) — письма о лицензии нет
             out.append((payer, license.letter_latest(con, c, who, receipt=receipt if payer else None,
                                                      summary=summary if payer else "")))
         return out
     if payment["kind"] in (SMS, SMS_NAME):
+        _push_sms(con, fresh)
         return [(True, (sms.letter_pack if payment["kind"] == SMS else sms.letter_name)(
             con, clinic, fresh, who, receipt=receipt, summary=summary))]
     if revoke.is_revoked(clinic):
         return []                       # срок не продлён (_prolong): письмо «licența valabilă până la…» солгало бы
+    _push_term(con, fresh, clinic["id"])
     return [(True, license.letter_latest(con, clinic, who, receipt=receipt, summary=summary))]
+
+
+def _push_term(con: sqlite3.Connection, payment: sqlite3.Row, clinic_id: str, many: push.Many | None = None) -> None:
+    """Уведомление «оплата подтверждена» — в транзакции оплаты, с новым сроком подписки. Общая нота — по строке
+    на клинику, и у записи с несколькими её клиниками они склеиваются в одно «pentru N clinici»."""
+    sub = con.execute("SELECT valid_until FROM subscriptions WHERE clinic_id=?", (clinic_id,)).fetchone()
+    if sub is None or not sub["valid_until"]:
+        return
+    push.event(con, clinic_id, "paid", f"{payment['id']}:{clinic_id}", "paid", "plati", many=many,
+               d=push.day(sub["valid_until"]))
+
+
+def _push_sms(con: sqlite3.Connection, payment: sqlite3.Row) -> None:
+    """Пакет SMS зачислен или год имени оплачен — уведомление в транзакции оплаты. Сумм в нём нет: штуки
+    пакета, остаток и имя отправителя."""
+    cid = payment["clinic_id"]
+    if payment["kind"] == SMS:
+        push.event(con, cid, "sms_pack", str(payment["id"]), "sms_pack", "sms",
+                   u=min(int(payment["sms_units"] or 0), 999999), b=min(max(0, sms.balance(con, cid)), 999999))
+        return
+    acc = sms.account(con, cid)
+    if acc is None or not acc["sender"]:
+        return
+    if acc["sender_state"] == sms.S_ACTIVE and acc["sender_until"]:
+        push.event(con, cid, "sms_name", f"{payment['id']}:paid", "name_paid", "sms", s=acc["sender"],
+                   d=push.day(acc["sender_until"]))
+    else:
+        push.event(con, cid, "sms_name", f"{payment['id']}:paid", "name_paid_wait", "sms", s=acc["sender"])
 
 
 def send_paid(letters: list[tuple[bool, mail.Letter | str]]) -> str:
