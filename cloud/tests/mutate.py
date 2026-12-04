@@ -1115,12 +1115,18 @@ MUTATIONS = [
      "../docs/site/privacy.html",
      "aplicația de pe telefon — 30 de zile de la ultima deschidere, până la ieșire",
      "aplicația de pe telefon — până la ieșire",
-     ["test_contract.suite"], "политика § 5: приложение на телефоне"),
+     ["test_contract.suite"], "политика § 5: срок входа в приложении"),
     ("приложение кабинета: политика § 5 молчит, что видят службы push",
      "../docs/site/privacy.html",
      "serviciul nu îl poate citi; el vede\n    adresa abonării, ora și mărimea mesajului, cheia",
      "serviciul nu îl poate citi; el vede\n    cheia",
      ["test_contract.suite"], "политика § 5: приложение на телефоне"),
+    ("приложение кабинета: вход в приложении живёт дольше, политика § 5 со старым сроком",
+     "app/pwa.py", "APP_DAYS = 30\n", "APP_DAYS = 45\n",
+     ["test_contract.suite"], "политика § 5: срок входа в приложении"),
+    ("приложение кабинета: очередь уведомлений хранится дольше, политика § 5 со старым сроком",
+     "app/push.py", "KEEP_DAYS = 30\n", "KEEP_DAYS = 60\n",
+     ["test_contract.suite"], "хранение уведомлений — push.KEEP_DAYS"),
 ]
 
 RUNNER = ("import importlib, sys\n"
