@@ -2,7 +2,7 @@ import { cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../../services/api'
 import { ApiError } from '../../types/api'
-import type { BackupData, ClinicBy, SecurityData } from './settings'
+import type { BackupData, ClinicBy, SecurityData, SettingsChanges } from './settings'
 import { BackupSettingsScreen, loadBackupSettings } from './BackupSettingsScreen'
 import { openScreen } from '../../test/openScreen'
 import { loadSecuritySettings, SecuritySettingsScreen } from './SecuritySettingsScreen'
@@ -34,6 +34,14 @@ const CLINIC_BY: ClinicBy = {
   options: [{ value: 'director', label: 'Doar directorul' }, { value: 'receptie', label: 'Directorul și recepția' }],
   opens: ['Clinica', 'Servicii'], stays: ['Stare sistem', 'Licența'],
   note: 'Comenzile SMS rămân la director.', remote: null,
+}
+/* «Modificări în setări»: готовые строки летописи сервера, свежие первыми; данные выдуманные. */
+const CHANGES: SettingsChanges = {
+  days: 90, cut: false,
+  rows: [
+    { id: 12, at: '04.12.2026 10:15', who: 'Ana R', text: 'Servicii, „Igienizare”: preț: „1100 MDL” (înainte: „1000 MDL”)' },
+    { id: 7, at: '02.12.2026 18:40', who: 'Director', text: 'Setările clinicii le schimbă: Directorul și recepția' },
+  ],
 }
 
 
@@ -231,6 +239,55 @@ describe('SecuritySettingsScreen', () => {
     const radios = Array.from(group.querySelectorAll('input')) as HTMLInputElement[]
     expect(radios.every((r) => r.disabled)).toBe(true)
     expect(screen.getAllByText(/doar pe calculatorul principal/).length).toBeGreaterThan(1)
+  })
+
+  it('списка правок в модели нет (или null) — блока нет', async () => {
+    get.mockResolvedValueOnce(ok({ ...SEC, changes: null }))
+    open()
+    await screen.findByText('Director')
+    expect(screen.queryByText(/Modificări în setări/)).toBeNull()
+    cleanup()
+    get.mockResolvedValueOnce(ok(SEC))
+    open()
+    await screen.findByText('Director')
+    expect(screen.queryByText(/Modificări în setări/)).toBeNull()
+  })
+
+  it('список правок: когда, кто, что — строками сервера и в его порядке', async () => {
+    get.mockResolvedValueOnce(ok({ ...SEC, changes: CHANGES }))
+    open()
+    expect(await screen.findByRole('heading', { name: /Modificări în setări/ })).toBeTruthy()
+    expect(screen.getByText(/ultimele 90 de zile\.$/)).toBeTruthy()
+    const table = screen.getByRole('columnheader', { name: 'Ce s-a schimbat' }).closest('table') as HTMLTableElement
+    const rows = Array.from(table.querySelectorAll('tbody tr')).map(
+      (tr) => Array.from(tr.querySelectorAll('td')).map((td) => td.textContent))
+    expect(rows).toEqual(CHANGES.rows.map((r) => [r.at, r.who, r.text]))
+    expect(screen.queryByText(/Se arată/)).toBeNull()
+  })
+
+  it('список правок пуст — одна строка', async () => {
+    get.mockResolvedValueOnce(ok({ ...SEC, changes: { ...CHANGES, rows: [] } }))
+    open()
+    expect(await screen.findByText('Nicio modificare în ultimele 90 de zile')).toBeTruthy()
+    expect(screen.queryByRole('columnheader', { name: 'Ce s-a schimbat' })).toBeNull()
+  })
+
+  it('список правок длиннее, чем отдаёт сервер, — говорит, сколько показано', async () => {
+    get.mockResolvedValueOnce(ok({ ...SEC, changes: { ...CHANGES, cut: true } }))
+    open()
+    expect(await screen.findByText('Se arată cele mai noi 2 modificări.')).toBeTruthy()
+  })
+
+  it('выбор директора: его строка в списке приходит с ответом, без перезагрузки', async () => {
+    get.mockResolvedValueOnce(ok({ ...SEC, clinic_by: CLINIC_BY, changes: { ...CHANGES, rows: [] } }))
+    post.mockResolvedValueOnce(ok({ ...SEC, clinic_by: { ...CLINIC_BY, value: 'receptie' }, changes: CHANGES },
+      'ok_set', 'Salvat'))
+    open()
+    const group = await screen.findByRole('radiogroup', { name: 'Setările clinicii le schimbă' })
+    expect(screen.getByText('Nicio modificare în ultimele 90 de zile')).toBeTruthy()
+    fireEvent.click(group.querySelectorAll('input')[1] as HTMLInputElement)
+    expect(await screen.findByText('Setările clinicii le schimbă: Directorul și recepția')).toBeTruthy()
+    expect(screen.queryByText('Nicio modificare în ultimele 90 de zile')).toBeNull()
   })
 })
 

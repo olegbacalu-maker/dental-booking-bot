@@ -115,7 +115,7 @@ SNAPSHOT = frozenset((
     "plan_items", "plan_open_summary", "_PLIST_COLS", "_PlQuery", "preview_teeth",
     "_put_tooth", "recall_auto_sent", "recall_bookings_since", "recall_contacts_since",
     "RECALL_DDL", "recall_done_last", "recall_future", "RECALL_IDX_DDL",
-    "recall_marks", "recent_activity", "relink_doctor", "_RO_COUNT", "_rowdict",
+    "recall_marks", "recent_activity", "clinic_events", "relink_doctor", "_RO_COUNT", "_rowdict",
     "_same_tooth", "save_anamneza", "save_ocluzie", "save_visit_record",
     "SCHEMA_VERSION", "_schema_version", "seed", "set_appt_call", "set_appt_service", "set_appt_duration",
     "set_archived", "set_birth_year", "set_comment", "set_meta", "set_patient_lang",

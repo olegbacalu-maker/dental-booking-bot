@@ -252,6 +252,17 @@ export interface SecurityData {
   remote: ServerNotice | null
   /** Выбор директора «Setările clinicii le schimbă»; null (или нет ключа) — блока нет. */
   clinic_by?: ClinicBy | null
+  /** «Modificări în setări» — только директору; null (или нет ключа) — блока нет. */
+  changes?: SettingsChanges | null
+}
+
+/** Правки профиля клиники и выборы директора за `days` дней, свежие первыми. Строки —
+ *  готовые строки летописи сервера, экран их не собирает. */
+export interface SettingsChanges {
+  days: number
+  /** Строк больше, чем отдаёт сервер: самые старые не показаны. */
+  cut: boolean
+  rows: { id: number; at: string; who: string; text: string }[]
 }
 
 /** «Setările clinicii le schimbă» — выбор директора. Заголовок, варианты и перечни

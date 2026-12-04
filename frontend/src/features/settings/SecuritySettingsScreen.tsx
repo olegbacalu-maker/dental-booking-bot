@@ -7,7 +7,10 @@ import { Toast, type ToastState } from '../../components/Toast'
 import { defaultNavigate } from '../../hooks/useLoad'
 import { useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
 import { asApiError, type ApiResult } from '../../services/api'
-import { settings, type ClinicBy, type NewUserForm, type SecurityData, type UserForm, type UserRow } from './settings'
+import { roCount } from '../../utils/plural'
+import {
+  settings, type ClinicBy, type NewUserForm, type SecurityData, type SettingsChanges, type UserForm, type UserRow,
+} from './settings'
 
 const T = {
   pinTitle: 'Schimbă PIN',
@@ -41,6 +44,23 @@ const T = {
   rightsTitle: 'Ce schimbă recepția',
   opens: 'Recepția deschide în Setări: ',
   stays: 'Rămân doar la director: ',
+  changesTitle: 'Modificări în setări',
+  changesSub: {
+    one: 'Cine și ce a schimbat în datele clinicii, programul de lucru, servicii și drepturi — ultima zi.',
+    few: 'Cine și ce a schimbat în datele clinicii, programul de lucru, servicii și drepturi — ultimele {n} zile.',
+    many: 'Cine și ce a schimbat în datele clinicii, programul de lucru, servicii și drepturi — ultimele {n} de zile.',
+  },
+  changesCols: { at: 'Când', who: 'Cine', text: 'Ce s-a schimbat' },
+  changesNone: {
+    one: 'Nicio modificare în ultima zi',
+    few: 'Nicio modificare în ultimele {n} zile',
+    many: 'Nicio modificare în ultimele {n} de zile',
+  },
+  changesCut: {
+    one: 'Se arată doar cea mai nouă modificare.',
+    few: 'Se arată cele mai noi {n} modificări.',
+    many: 'Se arată cele mai noi {n} de modificări.',
+  },
   offline: 'Programul nu răspunde. Reîncercați.',
 } as const
 
@@ -201,6 +221,7 @@ export function SecuritySettingsScreen({ navigate = defaultNavigate }: Props) {
         {T.hint}<b>Director</b>{T.hintRoles}<b>Recepție</b> și <b>Medic</b>{T.hintRest}<b>director</b>{T.hintDirector}
       </p>
       {data?.clinic_by && <ClinicByBlock c={data.clinic_by} busy={busy} onChoose={chooseClinicBy} />}
+      {data?.changes && <ChangesBlock c={data.changes} />}
       {toast && <Toast tone={toast.tone} text={toast.text} onClose={closeToast} />}
     </section>
   )
@@ -286,6 +307,35 @@ function ClinicByBlock({ c, busy, onChoose }: ClinicByProps) {
           </tr>
         </tbody>
       </table>
+    </>
+  )
+}
+
+/** «Modificări în setări» — правки профиля и выборы директора: в «Activitate recentă» они
+ *  тонут среди событий всей клиники. Только чтение; ответ любой команды экрана несёт
+ *  свежий список, поэтому выбор выше появляется в нём сразу. */
+function ChangesBlock({ c }: { c: SettingsChanges }) {
+  return (
+    <>
+      <h2><Icon name="clock" /> {T.changesTitle}</h2>
+      <p className="hint">{roCount(c.days, T.changesSub)}</p>
+      {c.rows.length === 0 ? <p className="dp-muted">{roCount(c.days, T.changesNone)}</p> : (
+        <table className="set">
+          <thead>
+            <tr>
+              <th style={{ width: 130 }}>{T.changesCols.at}</th>
+              <th style={{ width: 170 }}>{T.changesCols.who}</th>
+              <th>{T.changesCols.text}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {c.rows.map((r) => (
+              <tr key={r.id}><td>{r.at}</td><td>{r.who}</td><td>{r.text}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {c.cut && <p className="hint">{roCount(c.rows.length, T.changesCut)}</p>}
     </>
   )
 }

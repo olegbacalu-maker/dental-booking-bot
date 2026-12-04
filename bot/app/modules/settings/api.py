@@ -241,7 +241,7 @@ async def api_system_updaters(request: Request):
     if mode != update_by():
         set_update_by(mode)
         await remember_auth_file()
-        await db.log_clinic_event("access", f"Cine actualizează programul: {UPD_LABEL[mode]}",
+        await db.log_clinic_event(clinic_log.ACCESS, f"Cine actualizează programul: {UPD_LABEL[mode]}",
                                   actor=(request_user() or {}).get("name") or "director")
     return msg_json(True, "ok_set", data=system.data(request))
 
@@ -779,15 +779,21 @@ async def _security_data(request: Request) -> dict:
         # минимум — по состоянию сети (6 при включённом доступе), функцией
         "pin": {"min": pin_min(), "max": PIN_MAX},
         "clinic_by": _clinic_by_state(request),
+        "changes": await clinic_log.changes() if _can_users() else None,
     }
+
+
+def _can_users() -> bool:
+    """Тот, кто ведёт учётки, — директор при любом выборе: `PERM_USERS` выбором не отдаётся."""
+    me = request_user()
+    return me is not None and can(me, PERM_USERS)
 
 
 def _clinic_by_state(request: Request) -> dict | None:
     """Выбор директора «Setările clinicii le schimbă». Варианты — из `auth.CLINIC_ROLES`,
     перечни «откроется / останется» — из таблицы прав плиток (`routes.clinic_grant`).
     None — выбирать не вправе (выдача прав живёт рядом с учётками)."""
-    me = request_user()
-    if not _pin_rec() or me is None or not can(me, PERM_USERS):
+    if not _pin_rec() or not _can_users():
         return None
     return {"title": CLINIC_BY_TITLE, "value": clinic_by(),
             "options": [{"value": k, "label": CLINIC_LABEL[k]} for k in CLINIC_ROLES],
@@ -848,7 +854,7 @@ async def api_security_clinic_by(request: Request):
     if mode != clinic_by():
         set_clinic_by(mode)
         await remember_auth_file()
-        await db.log_clinic_event("access", f"{CLINIC_BY_TITLE}: {CLINIC_LABEL[mode]}",
+        await db.log_clinic_event(clinic_log.ACCESS, f"{CLINIC_BY_TITLE}: {CLINIC_LABEL[mode]}",
                                   actor=(request_user() or {}).get("name") or "director")
     return msg_json(True, "ok_set", data=await _security_data(request))
 

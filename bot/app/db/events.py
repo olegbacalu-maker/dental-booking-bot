@@ -129,6 +129,17 @@ async def recent_activity(limit: int = 10) -> list:
            ORDER BY a.at DESC, a.id DESC LIMIT ?""", limit)
 
 
+async def clinic_events(kinds: tuple[str, ...], since: datetime, limit: int) -> list:
+    """События уровня клиники заданных видов с мгновения `since`, свежие первыми. Строки
+    фиш (patient_id не NULL) сюда не попадают ни при каком виде — отбор по пациенту идёт
+    тем же индексом `ix_act_patient`, что и лента фиши."""
+    marks = ",".join("?" for _ in kinds)
+    return await _fetch(
+        f"""SELECT id, at, actor, kind, text FROM activity
+            WHERE patient_id IS NULL AND kind IN ({marks}) AND at >= ?
+            ORDER BY at DESC, id DESC LIMIT ?""", *kinds, _iso(since), limit)
+
+
 async def tooth_activity(pid: int) -> list:
     """События по зубам — для истории конкретного зуба в диалоге."""
     return await _fetch(

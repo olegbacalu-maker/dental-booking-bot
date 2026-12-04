@@ -1868,6 +1868,10 @@ def _worker_clinic_rights(tmpdir: str) -> None:
         out("log_lines", events("settings"))
         out("boss_name", next(u["name"] for u in auth.all_users() if u["role"] == auth.ROLE_DIRECTOR))
         out("stats_feed", [a["text"] for a in (await data(boss, "/api/stats")).get("activity") or []])
+        # «Modificări în setări» живёт в модели «Securitate și utilizatori»: регистратуре и врачу
+        # закрыто и при «Directorul și recepția»
+        out("ana_changes", await hit(ana, "GET", "/api/settings/security"))
+        out("med_changes", await hit(med, "GET", "/api/settings/security"))
         from app.core import clinic_log
         many = {"services": [{"id": f"x{i}", "ro": f"Serviciu {i}"} for i in range(clinic_log.BULK + 1)]}
         out("log_bulk", clinic_log.services_lines({"services": []}, many))
@@ -1900,6 +1904,51 @@ def _worker_clinic_rights(tmpdir: str) -> None:
         out("ana_after_back", await hit(ana, "GET", "/api/settings/clinic"))
         out("ana_tiles_back", await tiles(ana))
         out("events_all", [t for _a, t in events()])
+
+        # --- «Modificări în setări»: директору; 90 дней; события фиш и клиники мимо ---
+        from datetime import datetime, timedelta, timezone
+        from zoneinfo import ZoneInfo
+
+        from app.core import clinic_log
+        _st, _h, _t, env = await call("POST", "/api/patients", DESK, cookie=boss,
+                                      js={"name": "Pacient Test", "phone": "069111222"})
+        pid = (env.get("data") or {}).get("id")
+        now = datetime.now(timezone.utc)
+
+        def ago(days: int) -> str:
+            return (now - timedelta(days=days)).isoformat(timespec="seconds")
+
+        def seed(rows: list) -> None:
+            con = sqlite3.connect(base / "dental.db")
+            try:
+                con.executemany("INSERT INTO activity(patient_id, at, actor, kind, text) VALUES(?, ?, ?, ?, ?)", rows)
+                con.commit()
+            finally:
+                con.close()
+
+        seed([
+            (None, ago(91), "Ana Recepție", "settings", "Clinica, Nume: „Vechi” (înainte: „Mai vechi”)"),
+            (None, ago(95), "Director", "access", "Cine actualizează programul: Recepția, fără aprobare"),
+            (None, ago(89), "Ana Recepție", "settings", "Program de lucru, Marți: închis (înainte: 9:00–18:00)"),
+            (pid, ago(1), "Ana Recepție", "appt_new", "Programare: Consultație · Dr. Doi · 05.12.2026 10:00"),
+            (pid, ago(1), "Ana Recepție", "pay", "Plată 500 MDL (numerar)"),
+            # строка фиши с видом настроек: отсекает её пациент, а не вид
+            (pid, ago(1), "Ana Recepție", "settings", "Fișa: rând cu tipul settings"),
+            (None, ago(2), "sistem", "update", "A pornit actualizarea programului de la 2.26.0 la 2.27.0"),
+        ])
+        out("seeded_pid", pid)
+        out("seeded_89_at", (now - timedelta(days=89)).astimezone(ZoneInfo("Europe/Chisinau"))
+            .strftime("%d.%m.%Y %H:%M"))
+        out("boss_changes", (await data(boss, "/api/settings/security")).get("changes"))
+        boss_lan = await login(PHONE, "246811", "clinic")
+        _st, _h, _t, env = await call("GET", "/api/settings/security", PHONE, cookie=boss_lan)
+        out("boss_lan_changes", len(((env.get("data") or {}).get("changes") or {}).get("rows") or []))
+        out("ana_changes_back", await hit(ana, "GET", "/api/settings/security"))
+        seed([(None, ago(10), "Ana Recepție", "settings", f"Servicii: șters „S{i}”")
+              for i in range(clinic_log.LIST_MAX)])
+        many = (await data(boss, "/api/settings/security")).get("changes") or {}
+        out("boss_changes_cut", [many.get("cut"), len(many.get("rows") or []),
+                                 (many.get("rows") or [{}])[0].get("text"), clinic_log.LIST_MAX])
 
     async def main() -> None:
         async with app.router.lifespan_context(app):
@@ -2038,6 +2087,39 @@ def suite_clinic_rights(res: Result) -> None:
                   [t for t in got["events_all"] if t.startswith("Setările clinicii")],
                   ["Setările clinicii le schimbă: Directorul și recepția",
                    "Setările clinicii le schimbă: Doar directorul"])
+
+        # «Modificări în setări»
+        res.check("регистратуре список правок закрыт и при «Directorul și recepția»", got["ana_changes"], no_api)
+        res.check("врачу — тоже", got["med_changes"], no_api)
+        res.check("…и после «Doar directorul»", got["ana_changes_back"], no_api)
+        res.ok("пациент для чужих событий заведён", isinstance(got["seeded_pid"], int), got["seeded_pid"])
+        ch = got["boss_changes"] or {}
+        res.check("директор видит список за 90 дней, целиком", [ch.get("days"), ch.get("cut")], [90, False])
+        rows = ch.get("rows") or []
+        res.check("список: правки и выборы, свежие первыми; 89 дней — в нём, 91 и 95 — нет; "
+                  "визиты, оплаты, обновление, входы и строки фиш — мимо",
+                  [[r.get("who"), r.get("text")] for r in rows],
+                  [[boss_name, "Setările clinicii le schimbă: Doar directorul"]]
+                  + [list(x) for x in reversed(got["log_lines"])]
+                  + [[boss_name, "Setările clinicii le schimbă: Directorul și recepția"],
+                     [ana_name, "Program de lucru, Marți: închis (înainte: 9:00–18:00)"]])
+        res.check("время строки — по часам клиники", rows[-1].get("at") if rows else None, got["seeded_89_at"])
+        from datetime import datetime
+
+        def stamped(v) -> bool:
+            try:
+                datetime.strptime(v, "%d.%m.%Y %H:%M")
+                return True
+            except (TypeError, ValueError):
+                return False
+
+        res.ok("у каждой строки дата и время", rows and all(stamped(r.get("at")) for r in rows),
+               [r.get("at") for r in rows])
+        res.check("директор из сети список видит (в нём нет данных пациентов)",
+                  got["boss_lan_changes"], len(rows))
+        res.check("строк больше потолка — старые не показаны, и список это говорит",
+                  got["boss_changes_cut"][:3],
+                  [True, got["boss_changes_cut"][3], "Setările clinicii le schimbă: Doar directorul"])
     finally:
         _rmtree_settled(base)
 

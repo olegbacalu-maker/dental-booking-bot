@@ -7,14 +7,26 @@
 строку: слова здесь — это и есть запись, переписывать их задним числом нельзя.
 
 Зовёт каждый, кто кладёт в профиль шапку, часы или услуги (`chronicle` после удачной
-записи, со снимком профиля до неё) — держит `test_structure`."""
+записи, со снимком профиля до неё) — держит `test_structure`.
+
+Отсюда же список директора «Modificări în setări» (`changes`): лента «Activitate recentă»
+показывает последние события всей клиники, и строка правки тонет в ней за минуты."""
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 from .. import db
+from .. import engine as eng
 from .labels import _DOW_FULL, _DOW_ORDER
 from .visits import SVC_PALETTE
 
 KIND = "settings"
+# выборы директора «кто что меняет» («Cine actualizează programul», «Setările clinicii le
+# schimbă») — пишет `settings/api` этим именем, а не строкой: список ниже ищет по нему
+ACCESS = "access"
+KINDS = (KIND, ACCESS)
+DAYS = 90
+LIST_MAX = 500        # больше — список говорит, что старые не показаны, а не теряет их молча
 EMPTY = "necompletat"
 VAL_MAX = 50          # значение длиннее — с многоточием: строка летописи не длиннее EVENT_TEXT_MAX
 BULK = 8              # больше строк услуг за одно сохранение — одна строка-итог (импорт прайса)
@@ -162,3 +174,15 @@ async def chronicle(old: dict | None, new: dict | None) -> list[str]:
     for line in out:
         await db.log_clinic_event(KIND, line, actor)
     return out
+
+
+async def changes() -> dict:
+    """«Modificări în setări»: правки профиля и выборы директора за `DAYS` дней, свежие
+    первыми. Данных пациентов в строках нет по построению: их пишут только `chronicle` и
+    выборы директора, а строки фиш выборка отсекает."""
+    since = datetime.now(timezone.utc) - timedelta(days=DAYS)
+    rows = await db.clinic_events(KINDS, since, LIST_MAX + 1)
+    return {"days": DAYS, "cut": len(rows) > LIST_MAX,
+            "rows": [{"id": r["id"], "who": r["actor"] or "", "text": r["text"],
+                      "at": r["at"].astimezone(eng.TZ).strftime("%d.%m.%Y %H:%M") if r["at"] else ""}
+                     for r in rows[:LIST_MAX]]}
