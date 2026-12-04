@@ -1105,6 +1105,22 @@ MUTATIONS = [
      "app/routes_cont.py", "access = [] if scoped else account.access_of(con, cl[\"id\"])",
      "access = account.access_of(con, cl[\"id\"])",
      ["test_push.suite_admin_events"], "вход кнопкой программы: кабинет открыт, карточки нет"),
+    # --- приложение кабинета на телефоне: политика § 5 до выкатки (test_contract) ---
+    ("приложение кабинета: политика § 5 не называет службы push",
+     "../docs/site/privacy.html",
+     "a serviciului de notificări al\n    browserului telefonului — Google, Apple sau Mozilla (Google pentru Chrome,",
+     "a serviciului de notificări al\n    browserului telefonului (Google pentru Chrome,",
+     ["test_contract.suite"], "политика § 5: приложение на телефоне"),
+    ("приложение кабинета: политика § 5 без срока входа на телефоне",
+     "../docs/site/privacy.html",
+     "aplicația de pe telefon — 30 de zile de la ultima deschidere, până la ieșire",
+     "aplicația de pe telefon — până la ieșire",
+     ["test_contract.suite"], "политика § 5: приложение на телефоне"),
+    ("приложение кабинета: политика § 5 молчит, что видят службы push",
+     "../docs/site/privacy.html",
+     "serviciul nu îl poate citi; el vede\n    adresa abonării, ora și mărimea mesajului, cheia",
+     "serviciul nu îl poate citi; el vede\n    cheia",
+     ["test_contract.suite"], "политика § 5: приложение на телефоне"),
 ]
 
 RUNNER = ("import importlib, sys\n"

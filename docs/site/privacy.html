@@ -144,15 +144,18 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   fișierele de licență emise, notele de plată, plățile confirmate și
   jurnalul e-mailurilor trimise clinicii (nota de plată, notificările de
   expirare, confirmarea termenului licenței, codul de activare, confirmarea
-  adresei de e-mail); pentru
+  adresei de e-mail); telefoanele pe care contul clinicii este deschis ca
+  aplicație și, dacă le porniți, abonările lor la notificări (punctul
+  „Aplicația pe telefon și notificările” de mai jos); pentru
   clinicile cu modulul SMS (DentPilot™ Plus și Premium) și numele expeditorului, cererea pentru numele
   expeditorului semnată de reprezentantul clinicii (dacă o încarcă în cont),
   pachetele plătite și
   evidența mesajelor fără număr și text (identificatorul, numărul de
   segmente, starea livrării și tipul mesajului: memento, reamintirea controlului periodic, loc eliberat, mutare sau mesaj de probă).</p>
   <ul>
-    <li><b>Scopul și temeiul:</b> emiterea și reînnoirea licenței, facturarea
-    și notificările privind expirarea — executarea contractului cu clinica
+    <li><b>Scopul și temeiul:</b> emiterea și reînnoirea licenței, facturarea,
+    notificările privind expirarea și notificările pe telefon pe care le
+    porniți — executarea contractului cu clinica
     (<a href="termeni.html">Termeni și condiții</a>).</li>
     <li><b>Unde:</b> pe serverul de licențe cloud.dentpilot.md, administrat de
     furnizor și găzduit de Contabo GmbH (Germania) într-un centru de date din
@@ -230,7 +233,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     intrarea de datele clinicii. Parola nu ajunge la noi: nu există. Contul folosește
     două cookie-uri strict necesare, fără urmărire: <code>dp_oauth</code>, pe
     durata autentificării Google (10 minute), și <code>dp_cont</code>, sesiunea
-    contului (7 zile sau până la ieșire). Google prelucrează autentificarea
+    contului, ținută și pe server (7 zile de la intrare sau până la ieșire; în
+    aplicația de pe telefon — 30 de zile de la ultima deschidere, până la ieșire
+    sau până la deconectarea telefonului). Google prelucrează autentificarea
     conform <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">politicii sale de confidențialitate</a>.
     Paginile contului nu încarcă nimic de la Google, cu o singură excepție:
     dacă ați acceptat cookie-urile Google (<a href="#reclama">punctul 2</a>;
@@ -246,6 +251,37 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     (cloud.dentpilot.md/descarca) este o trimitere la GitHub, unde sunt
     publicate versiunile programului; serverul notează doar că s-a
     descărcat.</li>
+    <li><b>Aplicația pe telefon și notificările:</b> contul clinicii se poate
+    pune pe ecranul telefonului ca aplicație (fără Google Play și fără App
+    Store). Aplicația este a adresei de e-mail cu care ați intrat în cont (cu
+    Google sau cu codul pe e-mail); la intrarea din program, cu butonul
+    „Deschide contul clinicii”, aplicația și notificările nu sunt disponibile.
+    Pentru fiecare telefon pe care contul este deschis în aplicație, serverul
+    păstrează sesiunea lui (cookie-ul <code>dp_cont</code>, mai sus), o etichetă
+    formată din tipul telefonului și browser (de exemplu „Android · Chrome”),
+    data conectării și data ultimei deschideri; le vede oricine intră în contul
+    clinicii, la „Telefoane conectate”, împreună cu adresa de e-mail a
+    contului de intrare, și poate deconecta de acolo orice telefon. Dacă
+    porniți notificările pe un telefon, serverul păstrează și abonarea lui:
+    adresa la care serviciul de notificări al browserului telefonului
+    primește mesajele, cheile cu care mesajul se criptează pentru acel
+    telefon, notificările alese, data abonării și data ultimei livrări.
+    Abonarea se șterge când opriți notificările, când ieșiți din cont pe acel
+    telefon („Ieșire”), când deconectați telefonul, când serviciul de
+    notificări anunță că adresa nu mai este valabilă sau când contul de
+    intrare este deconectat de la clinică; ea nu expiră odată cu intrarea:
+    telefonul nedeschis 30 de zile cere din nou intrarea, dar notificările
+    vin în continuare. Notificările conțin doar denumirea clinicii (sau
+    numele ei de expeditor SMS), evenimentul (de exemplu nota de plată,
+    termenul abonamentului, un calculator nou), o dată sau un număr — fără
+    date ale pacienților și fără sume, pentru că textul se vede și pe ecranul
+    blocat; textul notificării, ora trimiterii și răspunsul serviciului se
+    păstrează pe server cel mult 30 de zile. E-mailurile către clinică pleacă
+    în continuare. Abonarea o face browserul telefonului la serviciul său de
+    notificări; paginile contului nu încarcă nimic de la acest serviciu. Pe
+    telefon aplicația păstrează doar pictograma de pe ecran și pagina „Fără
+    internet”, pe care o arată când nu este internet; paginile contului nu se
+    păstrează pe telefon.</li>
     <li><b>Adresa IP:</b> serverul vede adresa IP de la care vine fiecare
     cerere. La trimiterea cererii de probă (din program, prin formular sau din
     cont), la activarea cu cod, la intrarea în cont și la descărcarea
@@ -269,7 +305,13 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     metoda de plată (confirmarea băncii poate conține și numele
     plătitorului și numărul mascat al cardului — pe acestea nu le păstrăm);
     la actualizări, a GitHub, Inc. (adresa IP, punctul de
-    mai sus); și, pentru clinicile cu modulul SMS (DentPilot™ Plus și Premium), a
+    mai sus); la notificările pe telefon, a serviciului de notificări al
+    browserului telefonului — Google, Apple sau Mozilla (Google pentru Chrome,
+    Edge, Samsung Internet și alte browsere de pe Android, Apple pentru orice
+    browser de pe iPhone, Mozilla pentru Firefox): mesajul pleacă de la server
+    criptat cu cheile telefonului și serviciul nu îl poate citi; el vede
+    adresa abonării, ora și mărimea mesajului, cheia publică a serverului și
+    adresa site-ului furnizorului (dentpilot.md); și, pentru clinicile cu modulul SMS (DentPilot™ Plus și Premium), a
     operatorului SMS Rock Soft S.R.L. (SMS.MD), căruia furnizorul îi
     transmite cererea clinicii pentru numele expeditorului (denumirea, IDNO,
     datele reprezentantului).</li>
