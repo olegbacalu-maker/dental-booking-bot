@@ -177,6 +177,11 @@ def suite(res: Result) -> None:
     res.check("политика § 5: службы push — владельцы из push.HOSTS, у каждого названы его браузеры",
               (re.split(r", | sau ", m.group(1)), re.findall(r"(?:^|, )(\w+) pentru", m.group(2))) if m else None,
               (owners, owners))
+    # «Снять все галочки» подписку не стирает (адрес и ключи остаются, не уходит ничего) — стирает только кнопка,
+    # поэтому политика называет её словами экрана
+    res.ok("политика § 5: подписку стирает кнопка «Oprește pe acest telefon» — подпись из views.PWA_T",
+           f"când opriți notificările pe acel telefon („{views.PWA_T['notif_stop']}”)" in flat_privacy,
+           views.PWA_T["notif_stop"])
     for name in ("descarca.html", "descarca-ru.html"):
         page = (SITE / name).read_text(encoding="utf-8")
         res.ok(f"{name}: кнопка ведёт на /descarca сервера, кабинет назван, плейсхолдера нет",

@@ -1135,6 +1135,14 @@ MUTATIONS = [
      "../docs/site/privacy.html",
      "browser de pe iPhone, Mozilla pentru Firefox): mesajul", "browser de pe iPhone): mesajul",
      ["test_contract.suite"], "политика § 5: службы push — владельцы из push.HOSTS"),
+    ("приложение кабинета: политика § 5 снова «când opriți notificările» без кнопки",
+     "../docs/site/privacy.html",
+     "Abonarea se șterge când opriți notificările pe acel telefon („Oprește pe\n    acest telefon”), când",
+     "Abonarea se șterge când opriți notificările, când",
+     ["test_contract.suite"], "политика § 5: подписку стирает кнопка"),
+    ("приложение кабинета: кнопка переименована, политика § 5 со старой подписью",
+     "app/views.py", '"notif_stop": "Oprește pe acest telefon",', '"notif_stop": "Oprește notificările",',
+     ["test_contract.suite"], "политика § 5: подписку стирает кнопка"),
 ]
 
 RUNNER = ("import importlib, sys\n"
