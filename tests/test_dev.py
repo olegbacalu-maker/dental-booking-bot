@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import collections
 import contextlib
 import importlib
 import io
@@ -1102,8 +1103,10 @@ def suite_comments(res: Result) -> None:
         for p, ln in sorted(want):
             res.ok(f"находка: {p}:{ln}", (p, ln) in got, repr(sorted(got)))
         res.check("лишних находок нет (данные, образцы, старые строки, .md, чужие папки)",
-                  sorted(got - want), [])
+                  sorted(got - want - {("scripts/x.ps1", 2)}), [])
         kinds = {(p, ln): w for p, ln, _t, w in hits}
+        res.ok("блок `<# #>` в три строки — многословие", "многословие" in kinds.get(("scripts/x.ps1", 2), ""),
+               repr(kinds))
         res.check("что нашлось — названо", [kinds.get(("tests/test_x.py", 6)),
                                             kinds.get(("frontend/src/a.test.tsx", 4)),
                                             kinds.get(("bot/old.py", 6))],
@@ -1120,6 +1123,108 @@ def suite_comments(res: Result) -> None:
             res.check("с основанием HEAD при чистом дереве — код 0", dev.cmd_comments(["HEAD"]), 0)
             res.check("основания нет — код 2", dev.cmd_comments(["no-such-ref"]), 2)
         _comments_all_checks(res, dev, want, write)
+    _verbose_checks(res, dev)
+    _doc_read_checks(res, dev)
+
+
+def _lines(*rows: str) -> str:
+    return "".join(r + "\n" for r in rows)
+
+
+_CODE20 = [f"v{k} = {k}" for k in range(20)]
+_VERBOSE = {
+    "bot/v.py": _lines('"""Модуль.', "", 'Вторая строка."""', "# раз", "# два", "# три", "x = 1  # хвост",
+                       "# noqa: E501", "# раз", "# два", "def f():", '    """Одна строка."""', "    return 1",
+                       "def g():", '    """Две', '    строки."""', "    return 2"),
+    "scripts/dev.py": _lines('"""Справка.', "", 'Вторая строка."""', "def cmd_wt(argv):", '    """Справка',
+                             '    команды."""', "    print(cmd_wt.__doc__)", "def other():", '    """Не',
+                             '    справка."""'),
+    "frontend/src/A.tsx": _lines("const a = (", "  <div>", "    {/* раз", "       два", "       три */}",
+                                 "  </div>", ")", "/* MIT, © авторы */", "// раз", "// два"),
+    "frontend/src/gen.ts": _lines("// Сгенерировано scripts/gen.py.", "// раз", "// два", "// три", "const x = 1"),
+    "tests/test_v.py": _lines("def suite_v(res):", *[f'    res.ok("метка {k}", True)' for k in range(24)]),
+    "bot/dense.py": _lines(*[r for k in range(4) for r in (f"# почему {k}", f"# и ещё {k}", f"w{k} = {k}")],
+                           *_CODE20),
+    "bot/sparse.py": _lines("# почему", *_CODE20, "# и ещё"),
+    "bot/short.py": _lines("# раз", "# два", "x = 1", "# три", "# четыре"),
+}
+
+
+def _verbose_checks(res: Result, dev) -> None:
+    """Многословие добавленных строк: блок, docstring, доля; исключения и доля в чистке прозы."""
+    with _git_repo(dev) as (_tmp, repo, git, write, commit):
+        base = commit({"bot/keep.py": "x = 1\n", "bot/prose.py": _lines(*_CODE20)})
+        write(_VERBOSE)
+        hits = {(p, ln): w for p, ln, _t, w in dev.comment_findings(base) or []}
+        want = {("bot/v.py", 1): "docstring, строк 3", ("bot/v.py", 4): "подряд, строк 3",
+                ("bot/v.py", 15): "docstring, строк 2", ("scripts/dev.py", 9): "docstring, строк 2",
+                ("frontend/src/A.tsx", 3): "подряд, строк 3", ("bot/dense.py", 1): "комментарии 25 %"}
+        for (p, ln), what in want.items():
+            res.ok(f"многословие: {p}:{ln} — {what}", what in hits.get((p, ln), ""), repr(hits))
+        res.check("многословия сверх ожидаемого нет: директива и MIT не в счёт, генерат, метки тестов, "
+                  "справка из __doc__, доля меньше 20 строк и не выше 20 %", sorted(set(hits) - set(want)), [])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = dev.cmd_comments([base])
+        res.ok("многословие — та же печать файл:строка и код 1",
+               code == 1 and "bot/v.py:4: # раз   [многословие: комментарий подряд, строк 3]" in out.getvalue(),
+               out.getvalue())
+        dirs = dev.COMMENT_DIRS
+        dev.COMMENT_DIRS = ("bot/dense.py",)
+        try:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = dev.cmd_comments([base])
+        finally:
+            dev.COMMENT_DIRS = dirs
+        rows = [x for x in out.getvalue().splitlines() if ":" in x and not x.startswith("Находок")]
+        res.ok("один файл (как зовёт хук): только его строки, код 1",
+               code == 1 and rows and all(x.startswith("bot/dense.py:") for x in rows), out.getvalue())
+        git("add", "-A")
+        git("commit", "-q", "-m", "v")
+        base = git("rev-parse", "HEAD")
+        write({"bot/prose.py": _lines(*[r for v in _CODE20 for r in (f"# почему {v}", v)])})
+        write({"bot/keep.py": _lines("# раз", "# два", "# три", "x = 1")})
+        hits = {(p, ln): w for p, ln, _t, w in dev.comment_findings(base) or []}
+        res.check("правка одной прозы: доли нет, блок длиннее двух строк — есть",
+                  sorted(hits), [("bot/keep.py", 1)])
+        write({"bot/prose.py": _lines(*[r for v in _CODE20 for r in (f"# почему {v}", v + "0")])})
+        res.ok("правка кода с комментариями — доля есть",
+               any(p == "bot/prose.py" for p, _ln, _t, _w in dev.comment_findings(base) or []))
+        git("checkout", "-q", "-b", "cmt/x")
+        res.check("ветка cmt/…: доли нет, блок — есть",
+                  sorted((p, ln) for p, ln, _t, _w in dev.comment_findings(base) or []), [("bot/keep.py", 1)])
+
+
+def _doc_read_checks(res: Result, dev) -> None:
+    """DOC_READ — ровно те docstring'и, которые читают через `__doc__`: имя пропало или новое — красное."""
+    import ast
+    files = [f for f in subprocess.run(["git", "ls-files", "--", *dev.COMMENT_DIRS], cwd=str(ROOT),
+                                       capture_output=True, text=True, encoding="utf-8").stdout.splitlines()
+             if f.endswith(".py")]
+    stems = collections.defaultdict(list)
+    for f in files:
+        stems[pathlib.PurePosixPath(f).stem].append(f)
+    found = set()
+    for f in files:
+        src = (ROOT / f).read_text(encoding="utf-8", errors="replace")
+        if "__doc__" not in src:
+            continue
+        tree = ast.parse(src)
+        defs = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Name) and n.id == "__doc__":
+                found.add((f, ""))
+            elif isinstance(n, ast.Attribute) and n.attr == "__doc__" and isinstance(n.value, ast.Name):
+                who = n.value.id
+                if who in defs:
+                    found.add((f, who))
+                elif len(stems.get(who, [])) == 1:
+                    found.add((stems[who][0], ""))
+    res.ok("исходники нашлись: читатели __doc__ есть", len(found) > 5, repr(sorted(found)))
+    listed = {(p, n) for p, names in dev.DOC_READ.items() for n in names}
+    res.check("DOC_READ — ровно читатели __doc__ (лишнее имя гниёт молча, новое — краснеет)",
+              (sorted(listed - found), sorted(found - listed)), ([], []))
 
 
 def _comments_all_checks(res: Result, dev, want: set, write) -> None:
@@ -1249,14 +1354,8 @@ _SAME_TS = (
 
 
 def suite_same(res: Result) -> None:
-    """`dev same` — изменилась только проза: по каждому языку проза и код, BOM, директивы, коды выхода.
-
-    Чистка комментариев обязана доказать, что код не тронут: сверяется то, что исполняется —
-    дерево Python без docstring'ов, токены TypeScript, текст без комментариев у CSS, Rust, JS,
-    PowerShell, shell, YAML, TOML и HTML. Остальные файлы — целиком. Без TypeScript сверка TS
-    честно говорит «не сверить». Пары на места, где `#` или `//` — текст, а не комментарий
-    (сырая строка Rust, here-string, блок YAML): иначе правка такого текста прошла бы прозой.
-    """
+    """`dev same` — изменилась только проза: по каждому языку проза и код, BOM, директивы, коды выхода."""
+    # пары на места, где `#` или `//` — текст: иначе правка такого текста прошла бы прозой
     import shutil
     sys.path.insert(0, str(ROOT / "scripts"))
     dev = importlib.import_module("dev")
@@ -1367,11 +1466,10 @@ def _prose_spans(dev, p: pathlib.Path, src: str) -> list:
 
 
 def _on_prose(dev, p: pathlib.Path, src: str, at: int, was: str) -> list:
-    """Строки, где кусок `was` с позиции `at` задевает прозу; перевод строки в конце — не задевает.
-    Пробел в конце куска задевает комментарий, стоящий за ним в той же строке: чистка снимет
-    пробел вместе с комментарием, и кусок перестанет находиться."""
+    """Строки, где кусок `was` с позиции `at` задевает прозу; перевод строки в конце — не задевает."""
     body = was.rstrip("\n")
     end = at + len(body)
+    # хвостовой пробел чистка снимет вместе с комментарием за ним, и кусок перестанет находиться
     if body != body.rstrip(" \t"):
         while end < len(src) and src[end] in " \t":
             end += 1
@@ -1471,12 +1569,8 @@ _RELEASE_HELP = ("import sys; sys.argv = ['release.py']; sys.path.insert(0, 'scr
 
 
 def suite_help(res: Result) -> None:
-    """Справки из docstring'ов: `.\\dev` и его команды, `release.py`, `license_fixtures.py` отвечают.
-
-    Справку печатает сам `__doc__`: снятый чисткой docstring роняет `.\\dev` без аргументов,
-    `release.py` и `license_fixtures.py` на `None.split`, а `dev wt`, `land`, `heavy` печатают
-    `None`. Прогон этих путей не проходит — без набора упавшую справку увидел бы человек.
-    """
+    """Справки из docstring'ов: `.\\dev` и его команды, `release.py`, `license_fixtures.py` отвечают."""
+    # снятый чисткой docstring роняет справку на `None.split`, а прогон этих путей не проходит
     import ast
     sys.path.insert(0, str(ROOT / "scripts"))
     dev = importlib.import_module("dev")
@@ -1826,12 +1920,7 @@ def suite_land(res: Result) -> None:
 
 
 def _land_cloud_checks(res: Result, dev, tmp, repo, git, commit, base) -> None:
-    """Шаги cloud и cloud-mutate: только у правки в cloud/; нет окружения облака — красное
-    словами, а не пропуск; итог — строка самого скрипта.
-
-    Мутация облака находит проверку по куску её подписи: переименованную подпись теста облака
-    видела только CI после пуша, а посадка облако не гоняла.
-    """
+    """Шаги cloud и cloud-mutate: только у правки в cloud/; нет окружения облака — красное словами."""
     steps = list(dev.LAND_STEPS)
     res.ok("шаги облака — после ruff, до стендов",
            steps.index("ruff") < steps.index("cloud") < steps.index("cloud-mutate") < steps.index("motion-day"),

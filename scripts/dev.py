@@ -11,7 +11,9 @@ r"""Рутина разработки одной командой. Звать ч
     .\dev vitest [арг]    vitest клиента, --maxWorkers=4; без фильтра — под замком
     .\dev motion [арг]    motion_check с аргументами стенда; --clock ЧЧ:ММ — поддельный час
     .\dev comments [осн]  комментарии добавленных строк с основания (origin/main):
-                          знаки, имена, даты, коды этапов; код 1 — есть находки;
+                          знаки, имена, даты, коды этапов, многословие (комментарий подряд
+                          длиннее 2 строк, docstring длиннее 1, комментариев больше 20 %
+                          добавленных строк файла от 20 строк); код 1 — есть находки;
                           --all [путь…] — по всем строкам, таблица по модулям (--files — список)
     .\dev same [осн | A..B] только ли проза изменилась: Python — дерево без docstring'ов,
                           TS — токены TypeScript, CSS/Rust/JS/PS1 — текст без комментариев;
@@ -1453,8 +1455,7 @@ def prose_branch(branch: str) -> bool:
 
 
 def cloud_python(tree: pathlib.Path) -> pathlib.Path | None:
-    """Python окружения облака: своё у дерева или у главного репозитория — `.venv` вне git,
-    и в дереве посадки его нет."""
+    """Python облака дерева или главного репозитория: `.venv` вне git, в дереве посадки его нет."""
     for base in (tree, main_repo()):
         for rel in (("Scripts", "python.exe"), ("bin", "python")):
             p = base.joinpath("cloud", ".venv", *rel)
@@ -2378,7 +2379,7 @@ def cmd_check(argv: list) -> int:
         hits = comment_findings(base)
         if hits:
             ok &= say(False, f"комментарии с {base}: находок {len(hits)} (знаки, имена, даты, "
-                             f"коды этапов) — `.\\dev comments {base}`")
+                             f"коды этапов, многословие) — `.\\dev comments {base}`")
         elif hits is not None:
             say(True, f"комментарии с {base} — только «почему»")
 
@@ -2516,19 +2517,14 @@ _RUST_RAW = re.compile(r'[bc]?r(#*)"')
 
 
 def _c_spans(text: str, ext: str) -> list:
-    """Куски C-подобного текста по порядку: ("c", начало, конец) — комментарий `//` или `/* */`,
-    ("s", …) — строка, кусок шаблонной строки, регулярное выражение или символ Rust. Регулярное
-    выражение JS узнаётся по тому, что стоит перед `/` — иначе `/\\/\\//` читалось бы комментарием.
-    `//` внутри сырой строки Rust `r#"…"#` — текст строки: прочитанный комментарием, он пустил бы
-    правку строки как прозу. Подстановка `${…}` шаблонной строки JS — код со своими комментариями."""
+    """Куски C-подобного текста: ("c", начало, конец) — комментарий, ("s", …) — строка, regexp, символ Rust."""
     spans: list = []
     _c_lex(text, 0, ext, spans)
     return spans
 
 
 def _c_lex(text: str, i: int, ext: str, spans: list, inner: bool = False) -> int:
-    """Разбор `_c_spans` с позиции `i`; `inner` — код подстановки `${…}`: разбор кончается на её
-    закрывающей `}` и отдаёт её позицию."""
+    """Разбор с позиции `i`; `inner` — код подстановки `${…}`: → позиция её закрывающей `}`."""
     n = len(text)
     rust, css = ext == ".rs", ext == ".css"
     js = not rust and not css
@@ -2548,6 +2544,7 @@ def _c_lex(text: str, i: int, ext: str, spans: list, inner: bool = False) -> int
             spans.append(("c", i, j))
             i = j
             continue
+        # `//` в сырой строке Rust, прочитанный комментарием, пустил бы правку строки как прозу
         if rust and c in "rbc" and not (i and (text[i - 1].isalnum() or text[i - 1] == "_")):
             m = _RUST_RAW.match(text, i)
             if m:
@@ -2579,6 +2576,7 @@ def _c_lex(text: str, i: int, ext: str, spans: list, inner: bool = False) -> int
             i = end
             prev = c
             continue
+        # regexp JS узнаётся по тому, что стоит перед `/`: иначе `/\/\//` читался бы комментарием
         if js and c == "/" and (not prev or prev in "(,=:[!&|?{};+-*%<>~^"):
             j, in_class = i + 1, False
             while j < n and text[j] != "\n":
@@ -2625,8 +2623,7 @@ def _block_end(text: str, i: int, nested: bool) -> int:
 
 
 def _template(text: str, i: int, ext: str, spans: list) -> int:
-    """Шаблонная строка JS с её открывающей кавычки: текст — строкой, подстановка `${…}` — кодом;
-    → позиция за закрывающей кавычкой."""
+    """Шаблон JS с открывающей кавычки: текст — строкой, `${…}` — кодом; → позиция за кавычкой."""
     n, start, j = len(text), i, i + 1
     while j < n and text[j] != "`":
         if text[j] == "\\":
@@ -2647,11 +2644,7 @@ _YAML_BLOCK = re.compile(r"(?:^|[\s:?-])[|>][-+0-9]*[ \t]*$")
 
 
 def _hash_spans(text: str, ext: str) -> list:
-    """То же для языков с `#`. Комментарий — с `#` в начале строки или после пробела: `a#b`, `$#`,
-    `${#x}` — код. Строка в кавычках у PowerShell, shell и YAML многострочна, у прочих — до конца
-    строки. Где `#` — текст, а не комментарий: here-string PowerShell `@"…"@`, here-документ shell
-    `<<EOF`, блок YAML `|`/`>`; у PowerShell ещё блок-комментарий `<# … #>`. У YAML кавычка
-    открывает строку только в начале значения: апостроф внутри слова — не строка."""
+    """То же для языков с `#`: here-string, here-документ и блок YAML — текст, `<# #>` PowerShell — комментарий."""
     spans: list = []
     n, i = len(text), 0
     ps, sh, yaml = ext in (".ps1", ".psm1"), ext == ".sh", ext in (".yml", ".yaml")
@@ -2681,6 +2674,7 @@ def _hash_spans(text: str, ext: str) -> list:
             docs.append((m.group(3), bool(m.group(1))))
             i = m.end()
             continue
+        # кавычка YAML открывает строку только в начале значения: апостроф в слове — не строка
         if c in "\"'" and not (yaml and _yaml_inside(text, i)):
             esc = "`" if ps and c == '"' else "\\" if (sh or yaml) and c == '"' else ""
             j = i + 1
@@ -2693,7 +2687,8 @@ def _hash_spans(text: str, ext: str) -> list:
         if sh and c == "\\":
             i += 2
             continue
-        if c == "#" and (not i or text[i - 1] in " \t\r\n﻿"):
+        # `#` \u0432 \u0441\u043b\u043e\u0432\u0435 \u2014 \u043a\u043e\u0434: `a#b`, `$#`, `${#x}`
+        if c == "#" and (not i or text[i - 1] in " \t\r\n\ufeff"):
             j = text.find("\n", i)
             j = n if j < 0 else j
             spans.append(("c", i, j))
@@ -2704,8 +2699,7 @@ def _hash_spans(text: str, ext: str) -> list:
 
 
 def _heredocs(text: str, j: int, docs: list, spans: list) -> int:
-    """Тела here-документов shell по порядку с начала следующей строки `j` — строками;
-    → конец строки последней метки."""
+    """Тела here-документов shell со строки `j` — строками; → конец строки последней метки."""
     for tag, tabs in docs:
         m = re.compile(("^\\t*" if tabs else "^") + re.escape(tag) + "[ \\t]*\\r?$", re.M).search(text, j)
         end = len(text) if m is None else m.end()
@@ -2723,8 +2717,7 @@ def _yaml_inside(text: str, i: int) -> bool:
 
 
 def _yaml_block(text: str, i: int, cmt: int, spans: list) -> int:
-    """Строка, кончающаяся в `i`, открывает блок YAML (`key: |`): строки глубже её отступа —
-    одной строкой-текстом; → где продолжать разбор."""
+    """Блок YAML (`key: |`) за строкой до `i`: строки глубже её отступа — текстом; → где продолжать."""
     ls = text.rfind("\n", 0, i) + 1
     line = text[ls:cmt if cmt >= ls else i]
     if not _YAML_BLOCK.search(line.rstrip("\r")):
@@ -2751,8 +2744,7 @@ _HTML_TAG = re.compile(r"<([A-Za-z][\w:-]*)(?:\"[^\"]*\"|'[^']*'|[^'\">])*>")
 
 
 def _html_spans(text: str) -> list:
-    """Куски HTML: комментарий `<!-- -->`; значение атрибута в кавычках — строкой (пробелы в нём
-    значимы); внутри `<style>` и `<script>` — комментарии и строки CSS и JS."""
+    """Куски HTML: `<!-- -->`, значения атрибутов (пробелы в них значимы), CSS и JS внутри `<style>`, `<script>`."""
     spans: list = []
     n, i, low = len(text), 0, ""
     while i < n:
@@ -2832,6 +2824,111 @@ def prose_lines(path: str, text: str) -> dict | None:
     return None if got is None else got[0]
 
 
+# Многословие новых строк: длинный комментарий пересказывает код или историю, а знание модуля
+# живёт в его правиле карты. Доля меньше VERBOSE_MIN строк шумит: два комментария в правке из пяти.
+VERBOSE_BLOCK = 2
+VERBOSE_DOC = 1
+VERBOSE_SHARE = 0.20
+VERBOSE_MIN = 20
+
+# Docstring, который программа печатает справкой (`__doc__`), — текст справки, а не комментарий.
+DOC_READ = {
+    "bot/app/sidecar.py": ("",),
+    "cloud/app/jobs.py": ("",),
+    "cloud/app/tools.py": ("",),
+    "scripts/dev.py": ("", "cmd_heavy", "cmd_land", "cmd_wt"),
+    "scripts/license_fixtures.py": ("",),
+    "scripts/odo_shots.py": ("",),
+    "scripts/perio_shots.py": ("",),
+    "scripts/release.py": ("",),
+    "scripts/sync_version.py": ("",),
+    "scripts/tablet_shots.py": ("",),
+}
+
+# Строки, которые не проза: лицензия чужого кода, кодировка, shebang, директивы инструментов.
+_NOT_PROSE = re.compile(r"\bMIT\b|SPDX-License|©|[Cc]opyright|^\s*#!|coding[:=]")
+_GENERATED = re.compile(r"Сгенерировано|[Gg]enerated by|autogenerated|DO NOT EDIT")
+
+
+def _jsx_braced(text: str, spans: list) -> list:
+    """`{/* … */}` в JSX — комментарий целиком: скобки вокруг него кода не несут."""
+    out = []
+    for kind, i, j in spans:
+        if kind == "c" and text.startswith("/*", i):
+            a = len(text[:i].rstrip(" \t"))
+            b = j + len(text[j:]) - len(text[j:].lstrip(" \t"))
+            if a and text[a - 1] == "{" and text[b:b + 1] == "}":
+                i, j = a - 1, b + 1
+        out.append((kind, i, j))
+    return out
+
+
+def _layout(path: str, text: str) -> tuple[set, list] | None:
+    """Строки только с комментарием и docstring'и [(владелец, первая, последняя)]; None — не смотрим."""
+    ext = pathlib.Path(path).suffix.lower()
+    if _GENERATED.search("\n".join(text.splitlines()[:3])):
+        return None
+    lines = text.splitlines()
+    if ext == ".py":
+        import tokenize
+        alone: set = set()
+        try:
+            for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+                row = tok.start[0]
+                if tok.type == tokenize.COMMENT and row <= len(lines) and not lines[row - 1][:tok.start[1]].strip():
+                    alone.add(tok.start[0])
+            tree = ast.parse(text)
+        except (tokenize.TokenError, SyntaxError, ValueError):
+            return set(), []
+        docs = [("" if isinstance(owner, ast.Module) else owner.name, node.lineno,
+                 node.end_lineno or node.lineno)
+                for kind, owner, node in _py_prose_nodes(tree) if kind == "doc"]
+    elif ext in _C_LIKE or ext in _HASH or ext in _HTML:
+        spans = _spans(text, ext)
+        if ext in (".tsx", ".jsx"):
+            spans = _jsx_braced(text, spans)
+        _prose, cmt, code = _scan_spans(text, spans)
+        alone, docs = cmt - code, []
+    else:
+        return None
+    alone = {ln for ln in alone if ln <= len(lines) and not _NOT_PROSE.search(lines[ln - 1])
+             and not _DIRECTIVE.search(lines[ln - 1])}
+    return alone, docs
+
+
+def verbose_hits(path: str, text: str, nums) -> list:
+    """[(строка, вид, что)] многословия добавленных строк `nums` (None — все); вид — блок, docstring, доля."""
+    got = _layout(path, text)
+    if got is None:
+        return []
+    alone, docs = got
+    lines = text.splitlines()
+    added = set(range(1, len(lines) + 1)) if nums is None else set(nums)
+    out = []
+    run: list = []
+    for ln in [*sorted(alone), None]:
+        if run and (ln is None or ln != run[-1] + 1):
+            if len(run) > VERBOSE_BLOCK and added & set(run):
+                out.append((run[0], "блок", f"многословие: комментарий подряд, строк {len(run)}"))
+            run = []
+        if ln is not None:
+            run.append(ln)
+    read = DOC_READ.get(path, ())
+    doc_lines: set = set()
+    for owner, a, b in docs:
+        if owner in read:
+            continue
+        doc_lines.update(range(a, b + 1))
+        if b - a + 1 > VERBOSE_DOC and added & set(range(a, b + 1)):
+            out.append((a, "docstring", f"многословие: docstring, строк {b - a + 1}"))
+    body = [ln for ln in added if ln <= len(lines) and lines[ln - 1].strip()]
+    prose = sorted(ln for ln in body if ln in alone or ln in doc_lines)
+    if len(body) >= VERBOSE_MIN and len(prose) > VERBOSE_SHARE * len(body):
+        out.append((prose[0], "доля", f"многословие: комментарии {len(prose) * 100 // len(body)} % "
+                                      f"добавленных строк ({len(prose)} из {len(body)})"))
+    return sorted(out)
+
+
 def _added_lines(base: str, root: pathlib.Path) -> dict | None:
     """Путь → номера добавленных строк с `base` (рабочее дерево, вместе с
     неотслеживаемыми файлами); None — основания нет."""
@@ -2867,7 +2964,9 @@ def comment_findings(base: str, root: pathlib.Path | None = None) -> list | None
     added = _added_lines(base, root)
     if added is None:
         return None
-    hits = []
+    found: dict = {}
+    dense: dict = {}
+    rows: dict = {}
     for path, nums in sorted(added.items()):
         try:
             text = (root / path).read_text(encoding="utf-8", errors="replace")
@@ -2876,12 +2975,23 @@ def comment_findings(base: str, root: pathlib.Path | None = None) -> list | None
         prose = prose_lines(path, text)
         if prose is None:
             continue
-        src = text.splitlines()
+        src = rows[path] = text.splitlines()
         for ln in (nums if nums is not None else range(1, len(src) + 1)):
             what = list(dict.fromkeys(w for seg in prose.get(ln, ()) for w in _rule_hits(seg)))
             if what and ln <= len(src):
-                hits.append((path, ln, src[ln - 1].strip(), ", ".join(what)))
-    return hits
+                found.setdefault((path, ln), []).extend(what)
+        for ln, kind, what in verbose_hits(path, text, nums):
+            if kind == "доля":
+                dense[path] = (ln, what)
+            elif ln <= len(src):
+                found.setdefault((path, ln), []).append(what)
+    # В чистке комментариев почти каждая добавленная строка — переписанный комментарий: доля там ни о чём.
+    if dense and not prose_branch(git_run("rev-parse", "--abbrev-ref", "HEAD", cwd=root).stdout.strip()):
+        same = {p for p, ok, _why in prose_only(base, None, root, paths=tuple(dense)) or [] if ok}
+        for path, (ln, what) in dense.items():
+            if path not in same:
+                found.setdefault((path, ln), []).append(what)
+    return [(path, ln, rows[path][ln - 1].strip(), ", ".join(what)) for (path, ln), what in sorted(found.items())]
 
 
 def _comment_module(path: str) -> str:
@@ -2942,7 +3052,8 @@ def comment_census(paths: list, root: pathlib.Path | None = None) -> tuple[list,
             continue
         prose, cmt, code = got
         c = mods.setdefault(_comment_module(path), collections.Counter())
-        c.update({"файлов": 1, "комм": len(cmt), "код": len(code)})
+        c.update({"файлов": 1, "комм": len(cmt), "код": len(code),
+                  "многословие": len(verbose_hits(path, text, None))})
         src = text.splitlines()
         for ln in sorted(prose):
             what = list(dict.fromkeys(w for seg in prose[ln] for w in _rule_hits(seg)))
@@ -2964,13 +3075,14 @@ def _comments_all(paths: list, show: bool) -> int:
             print(f"{path}:{ln}: {text}   [{what}]")
         print()
     kinds = [name for name, _ in _COMMENT_RULES]
-    print("| модуль | файлов | находок | " + " | ".join(kinds) + " | строк комм. | доля |")
-    print("|---|" + "---:|" * (len(kinds) + 4))
+    print("| модуль | файлов | находок | " + " | ".join(kinds) + " | многословие | строк комм. | доля |")
+    print("|---|" + "---:|" * (len(kinds) + 5))
 
     def row(name: str, c) -> None:
         share = c["комм"] / max(1, c["комм"] + c["код"])
         print(f"| {name} | {c['файлов']} | {c['находок']} | "
-              + " | ".join(str(c[k]) for k in kinds) + f" | {c['комм']} | {share:.0%} |")
+              + " | ".join(str(c[k]) for k in kinds)
+              + f" | {c['многословие']} | {c['комм']} | {share:.0%} |")
 
     parts: dict = {}
     for m in sorted(mods):
@@ -3017,14 +3129,9 @@ def cmd_comments(argv: list) -> int:
 
 
 # ---------- same ----------
-#
-# Чистка комментариев обязана доказать, что код не тронут: сравнивается то, что исполняется.
-# Python — дерево разбора без docstring'ов; TypeScript — токены его же разбора без комментариев;
-# CSS, Rust, JS, PowerShell, shell, YAML, TOML, INI и HTML — текст без комментариев тем же
-# лексером, что ищет прозу: всё, где `comments` требует чистить, `same` обязан уметь сверить.
-# Метки проверок и имена тестов в файлах тестов — тоже проза: их читают люди и `comments`, а не
-# программа. Остальные файлы сравниваются целиком: любое изменение — код.
 
+# Лексер тот же, что ищет прозу у `comments`: всё, где `comments` требует чистить, `same` обязан
+# сверить; Python — дерево без docstring'ов, TS — токены, прочие файлы — целиком.
 _LEXED = {".rs", ".css", ".js", ".mjs", ".cjs", *_HASH, *_HTML}
 _INDENTED = {".yml", ".yaml"}
 _TS_KINDS = {".ts", ".tsx", ".jsx"}
@@ -3105,18 +3212,18 @@ def _py_shape(text: str, labels: bool) -> ast.Module:
 
 
 def _lex_shape(text: str, ext: str) -> list:
-    """Код без комментариев: [(слово, строка)] — строки целиком, прочее по пробелам, переводы
-    строк по одному (у PowerShell, shell и JS перевод строки разделяет команды); у YAML перед
-    первым словом строки — её отступ: он и есть вложенность."""
+    """Код без комментариев: [(слово, строка)] — строки целиком, прочее по пробелам."""
     spans = _spans(text, ext)
     nl = [m.start() for m in re.finditer("\n", text)]
     out: list = []
     indent = ext in _INDENTED
 
     def put(word: str, at: int) -> None:
+        # перевод строки — слово: у PowerShell, shell и JS он разделяет команды
         if word == "\n" and (not out or out[-1][0] == "\n"):
             return
         ln = bisect.bisect_left(nl, at) + 1
+        # у YAML отступ перед первым словом строки и есть вложенность
         if indent and word != "\n" and (not out or out[-1][0] == "\n"):
             out.append((f"(отступ {at - text.rfind(chr(10), 0, at) - 1})", ln))
         out.append((word, ln))
