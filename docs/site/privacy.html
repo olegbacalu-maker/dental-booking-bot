@@ -150,8 +150,13 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   clinicile cu modulul SMS (DentPilot™ Plus și Premium) și numele expeditorului, cererea pentru numele
   expeditorului semnată de reprezentantul clinicii (dacă o încarcă în cont),
   pachetele plătite și
-  evidența mesajelor fără număr și text (identificatorul, numărul de
-  segmente, starea livrării și tipul mesajului: memento, reamintirea controlului periodic, loc eliberat, mutare sau mesaj de probă).</p>
+  evidența mesajelor fără număr și text (identificatorul, tipul mesajului: memento, reamintirea controlului periodic, loc eliberat, mutare sau mesaj de probă;
+  momentul trimiterii, numele expeditorului cu care a plecat, numărul de
+  segmente, starea livrării și momentul ei); pentru clinicile cu DentPilot™
+  Premium și numerele lunare de la răspunsul pacientului prin link și de la
+  oferta unui loc eliberat (punctul 7): pe luna vizitei sau a locului, câte
+  coduri s-au încheiat cu fiecare răspuns sau rezultat (de exemplu „Vin” sau
+  „mutat”), fără codurile înseși, fără zi și oră și fără date ale pacienților.</p>
   <ul>
     <li><b>Scopul și temeiul:</b> emiterea și reînnoirea licenței, facturarea,
     notificările privind expirarea și notificările pe telefon pe care le
@@ -170,7 +175,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     pe el, și a codurilor și răspunsurilor de la răspunsul pacientului prin
     link (punctul 7), păstrate până la 3 zile după începutul vizitei, și a
     codurilor și răspunsurilor de la oferta unui loc eliberat (punctul 7),
-    păstrate până la 3 zile după ora locului. În afara lor, programul nu transmite
+    păstrate până la 3 zile după ora locului (după ștergerea lor rămân doar
+    numerele lunare de mai sus, fără coduri, pe durata contractului). În afara
+    lor, programul nu transmite
     serverului nicio informație despre pacienți, programări sau tratamente;
     fișierul de licență conține doar denumirea clinicii, IDNO, tipul și
     termenul abonamentului.</li>
@@ -274,7 +281,8 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     telefonul nedeschis 30 de zile cere din nou intrarea, dar notificările
     vin în continuare. Notificările conțin doar denumirea clinicii (sau
     numele ei de expeditor SMS), evenimentul (de exemplu nota de plată,
-    termenul abonamentului, un calculator nou), o dată sau un număr — fără
+    termenul abonamentului, un calculator nou), o dată, un număr sau
+    versiunea programului — fără
     date ale pacienților și fără sume, pentru că textul se vede și pe ecranul
     blocat; textul notificării, ora trimiterii și răspunsul serviciului se
     păstrează pe server cel mult 30 de zile. E-mailurile către clinică pleacă
