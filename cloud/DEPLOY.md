@@ -334,9 +334,10 @@ reload). Правильно: `docker compose up -d --force-recreate caddy` —
 
 ## 8. Без Docker
 
-Тот же сервер под systemd: `python3 -m venv /srv/cloud/.venv`, пакеты — как в
-образе, из lock: `.venv/bin/pip install --require-hashes -r requirements.lock`,
-код в `/srv/cloud`, секреты в `/srv/dentpilot/cloud.env`,
+Тот же сервер под systemd: код в `/srv/cloud`, venv на том же Python, что в
+образе (`python3.13 -m venv /srv/cloud/.venv`: lock собран под 3.13), пакеты из lock:
+`/srv/cloud/.venv/bin/pip install --require-hashes -r /srv/cloud/requirements.lock`,
+секреты в `/srv/dentpilot/cloud.env`,
 юнит `dentpilot-cloud.service` в `/etc/systemd/system/`, Caddy из пакета
 (`apt install caddy`) с `Caddyfile`, где upstream `127.0.0.1:8090`. Строки
 cron для этого варианта — внизу `cron.example`.

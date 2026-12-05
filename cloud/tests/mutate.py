@@ -467,8 +467,8 @@ MUTATIONS = [
      "COPY requirements.txt .\nRUN pip install --no-cache-dir -r requirements.txt\n",
      ["test_deploy.suite_files"], "Dockerfile ставит lock с хешами"),
     ("вариант без Docker ставит requirements.txt мимо lock",
-     "DEPLOY.md", "из lock: `.venv/bin/pip install --require-hashes -r requirements.lock`,",
-     "из lock: `.venv/bin/pip install -r requirements.txt`,",
+     "DEPLOY.md", "`/srv/cloud/.venv/bin/pip install --require-hashes -r /srv/cloud/requirements.lock`,",
+     "`/srv/cloud/.venv/bin/pip install -r /srv/cloud/requirements.txt`,",
      ["test_deploy.suite_files"], "ставят пакеты из lock с хешами"),
     # --- право gcal в файле лицензии (features) ---
     ("право gcal у Basic — до конца файла, а не до конца модуля SMS",
