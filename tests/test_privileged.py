@@ -600,7 +600,7 @@ def suite_install_setup(res: Result) -> None:
     spawn = src[src.index("def _spawn_setup"):src.index("def _install_setup")]
     for token in ("shell=True", "cmd.exe", "powershell", "os.system", "os.startfile", "ShellExecute"):
         res.ok(f"запуск установщика без оболочки: нет {token}", token not in spawn, f"появилось {token}")
-    body = src[src.index("def _install_setup"):src.index("# Закрытый список")]
+    body = src[src.index("def _install_setup"):src.index("\nOPS = {")]
     res.ok("установщик запускается после проверки подписи и версии",
            body.index("signer_thumbprint(dst)") < body.index("_spawn_setup(")
            and body.index("_current_version(exe)") < body.index("_spawn_setup("),

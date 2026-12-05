@@ -6,11 +6,13 @@
 """
 from __future__ import annotations
 
+import collections
 import contextlib
 import importlib
 import io
 import os
 import pathlib
+import posixpath
 import re
 import subprocess
 import sys
@@ -1101,8 +1103,10 @@ def suite_comments(res: Result) -> None:
         for p, ln in sorted(want):
             res.ok(f"находка: {p}:{ln}", (p, ln) in got, repr(sorted(got)))
         res.check("лишних находок нет (данные, образцы, старые строки, .md, чужие папки)",
-                  sorted(got - want), [])
+                  sorted(got - want - {("scripts/x.ps1", 2)}), [])
         kinds = {(p, ln): w for p, ln, _t, w in hits}
+        res.ok("блок `<# #>` в три строки — многословие", "многословие" in kinds.get(("scripts/x.ps1", 2), ""),
+               repr(kinds))
         res.check("что нашлось — названо", [kinds.get(("tests/test_x.py", 6)),
                                             kinds.get(("frontend/src/a.test.tsx", 4)),
                                             kinds.get(("bot/old.py", 6))],
@@ -1119,6 +1123,108 @@ def suite_comments(res: Result) -> None:
             res.check("с основанием HEAD при чистом дереве — код 0", dev.cmd_comments(["HEAD"]), 0)
             res.check("основания нет — код 2", dev.cmd_comments(["no-such-ref"]), 2)
         _comments_all_checks(res, dev, want, write)
+    _verbose_checks(res, dev)
+    _doc_read_checks(res, dev)
+
+
+def _lines(*rows: str) -> str:
+    return "".join(r + "\n" for r in rows)
+
+
+_CODE20 = [f"v{k} = {k}" for k in range(20)]
+_VERBOSE = {
+    "bot/v.py": _lines('"""Модуль.', "", 'Вторая строка."""', "# раз", "# два", "# три", "x = 1  # хвост",
+                       "# noqa: E501", "# раз", "# два", "def f():", '    """Одна строка."""', "    return 1",
+                       "def g():", '    """Две', '    строки."""', "    return 2"),
+    "scripts/dev.py": _lines('"""Справка.', "", 'Вторая строка."""', "def cmd_wt(argv):", '    """Справка',
+                             '    команды."""', "    print(cmd_wt.__doc__)", "def other():", '    """Не',
+                             '    справка."""'),
+    "frontend/src/A.tsx": _lines("const a = (", "  <div>", "    {/* раз", "       два", "       три */}",
+                                 "  </div>", ")", "/* MIT, © авторы */", "// раз", "// два"),
+    "frontend/src/gen.ts": _lines("// Сгенерировано scripts/gen.py.", "// раз", "// два", "// три", "const x = 1"),
+    "tests/test_v.py": _lines("def suite_v(res):", *[f'    res.ok("метка {k}", True)' for k in range(24)]),
+    "bot/dense.py": _lines(*[r for k in range(4) for r in (f"# почему {k}", f"# и ещё {k}", f"w{k} = {k}")],
+                           *_CODE20),
+    "bot/sparse.py": _lines("# почему", *_CODE20, "# и ещё"),
+    "bot/short.py": _lines("# раз", "# два", "x = 1", "# три", "# четыре"),
+}
+
+
+def _verbose_checks(res: Result, dev) -> None:
+    """Многословие добавленных строк: блок, docstring, доля; исключения и доля в чистке прозы."""
+    with _git_repo(dev) as (_tmp, repo, git, write, commit):
+        base = commit({"bot/keep.py": "x = 1\n", "bot/prose.py": _lines(*_CODE20)})
+        write(_VERBOSE)
+        hits = {(p, ln): w for p, ln, _t, w in dev.comment_findings(base) or []}
+        want = {("bot/v.py", 1): "docstring, строк 3", ("bot/v.py", 4): "подряд, строк 3",
+                ("bot/v.py", 15): "docstring, строк 2", ("scripts/dev.py", 9): "docstring, строк 2",
+                ("frontend/src/A.tsx", 3): "подряд, строк 3", ("bot/dense.py", 1): "комментарии 25 %"}
+        for (p, ln), what in want.items():
+            res.ok(f"многословие: {p}:{ln} — {what}", what in hits.get((p, ln), ""), repr(hits))
+        res.check("многословия сверх ожидаемого нет: директива и MIT не в счёт, генерат, метки тестов, "
+                  "справка из __doc__, доля меньше 20 строк и не выше 20 %", sorted(set(hits) - set(want)), [])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = dev.cmd_comments([base])
+        res.ok("многословие — та же печать файл:строка и код 1",
+               code == 1 and "bot/v.py:4: # раз   [многословие: комментарий подряд, строк 3]" in out.getvalue(),
+               out.getvalue())
+        dirs = dev.COMMENT_DIRS
+        dev.COMMENT_DIRS = ("bot/dense.py",)
+        try:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = dev.cmd_comments([base])
+        finally:
+            dev.COMMENT_DIRS = dirs
+        rows = [x for x in out.getvalue().splitlines() if ":" in x and not x.startswith("Находок")]
+        res.ok("один файл (как зовёт хук): только его строки, код 1",
+               code == 1 and rows and all(x.startswith("bot/dense.py:") for x in rows), out.getvalue())
+        git("add", "-A")
+        git("commit", "-q", "-m", "v")
+        base = git("rev-parse", "HEAD")
+        write({"bot/prose.py": _lines(*[r for v in _CODE20 for r in (f"# почему {v}", v)])})
+        write({"bot/keep.py": _lines("# раз", "# два", "# три", "x = 1")})
+        hits = {(p, ln): w for p, ln, _t, w in dev.comment_findings(base) or []}
+        res.check("правка одной прозы: доли нет, блок длиннее двух строк — есть",
+                  sorted(hits), [("bot/keep.py", 1)])
+        write({"bot/prose.py": _lines(*[r for v in _CODE20 for r in (f"# почему {v}", v + "0")])})
+        res.ok("правка кода с комментариями — доля есть",
+               any(p == "bot/prose.py" for p, _ln, _t, _w in dev.comment_findings(base) or []))
+        git("checkout", "-q", "-b", "cmt/x")
+        res.check("ветка cmt/…: доли нет, блок — есть",
+                  sorted((p, ln) for p, ln, _t, _w in dev.comment_findings(base) or []), [("bot/keep.py", 1)])
+
+
+def _doc_read_checks(res: Result, dev) -> None:
+    """DOC_READ — ровно те docstring'и, которые читают через `__doc__`: имя пропало или новое — красное."""
+    import ast
+    files = [f for f in subprocess.run(["git", "ls-files", "--", *dev.COMMENT_DIRS], cwd=str(ROOT),
+                                       capture_output=True, text=True, encoding="utf-8").stdout.splitlines()
+             if f.endswith(".py")]
+    stems = collections.defaultdict(list)
+    for f in files:
+        stems[pathlib.PurePosixPath(f).stem].append(f)
+    found = set()
+    for f in files:
+        src = (ROOT / f).read_text(encoding="utf-8", errors="replace")
+        if "__doc__" not in src:
+            continue
+        tree = ast.parse(src)
+        defs = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Name) and n.id == "__doc__":
+                found.add((f, ""))
+            elif isinstance(n, ast.Attribute) and n.attr == "__doc__" and isinstance(n.value, ast.Name):
+                who = n.value.id
+                if who in defs:
+                    found.add((f, who))
+                elif len(stems.get(who, [])) == 1:
+                    found.add((stems[who][0], ""))
+    res.ok("исходники нашлись: читатели __doc__ есть", len(found) > 5, repr(sorted(found)))
+    listed = {(p, n) for p, names in dev.DOC_READ.items() for n in names}
+    res.check("DOC_READ — ровно читатели __doc__ (лишнее имя гниёт молча, новое — краснеет)",
+              (sorted(listed - found), sorted(found - listed)), ([], []))
 
 
 def _comments_all_checks(res: Result, dev, want: set, write) -> None:
@@ -1193,12 +1299,45 @@ _SAME_CASES = (
     ("css: значение", "frontend/src/c3.css", ".a { color: red; }\n", ".a { color: blue; }\n", False),
     ("rs: комментарий", "shell/src/c1.rs", "let a = 1; // ⚠ почему\n", "let a = 1; // почему\n", True),
     ("rs: строка с //", "shell/src/c2.rs", 'let s = "// x";\n', 'let s = "// y";\n', False),
+    ("rs: правка сырой строки после //", "shell/src/c3.rs", 'let s = r#"http://a"#;\n', 'let s = r#"http://b"#;\n',
+     False),
+    ("rs: комментарий после сырой строки", "shell/src/c4.rs", 'let s = r##"a"#"##; // ⚠ x\n',
+     'let s = r##"a"#"##;\n', True),
+    ("rs: вложенный /* */ снят", "shell/src/c5.rs", "/* a /* b */ c */ let x = 1;\n", "let x = 1;\n", True),
     ("js: комментарий в строке кода", "scripts/c1.js", "const a = 1 // старое\n", "const a = 1\n", True),
     ("js: строка комментария между командами", "scripts/c2.js", "a()\n// x\nb()\n", "a()\nb()\n", True),
     ("js: две команды в одну строку", "scripts/c3.js", "a()\nb()\n", "a(); b()\n", False),
+    ("js: комментарий в ${…} шаблона снят", "scripts/c4.js", "const s = `a${b /* x */}c`\n", "const s = `a${b}c`\n",
+     True),
+    ("js: код в ${…} шаблона", "scripts/c5.js", "const s = `a${b}c`\n", "const s = `a${d}c`\n", False),
     ("ps1: комментарий", "scripts/c1.ps1", "$a = 1  # coordinator\n", "$a = 1  # why\n", True),
     ("ps1: блок <# #> снят", "scripts/c2.ps1", "<#\n block\n#>\n$b = 1\n", "$b = 1\n", True),
     ("ps1: строка с #", "scripts/c3.ps1", '$a = "# x"\n', '$a = "# y"\n', False),
+    ("ps1: here-string с #", "scripts/c4.ps1", '$s = @"\n# x\n"@\n', '$s = @"\n# y\n"@\n', False),
+    ("ps1: комментарий после here-string", "scripts/c5.ps1", "$s = @'\n# x\n'@\n$b = 1  # 05.12\n",
+     "$s = @'\n# x\n'@\n$b = 1\n", True),
+    ("sh: комментарий", "cloud/deploy/c1.sh", "set -eu\n# ⚠ x\nexit 0  # x\n", "set -eu\nexit 0\n", True),
+    ("sh: # в here-документе", "cloud/deploy/c2.sh", "cat <<EOF\n# x\nEOF\n", "cat <<EOF\n# y\nEOF\n", False),
+    ("sh: ${#…} — не комментарий", "cloud/deploy/c3.sh", "echo ${#a} x\n", "echo ${#a} y\n", False),
+    ("sh: комментарий после ;", "cloud/deploy/c4.sh", "cd /;# ⚠ x\n", "cd /;\n", True),
+    ("sh: <<< — не here-документ", "cloud/deploy/c5.sh", 'cat <<< "w"\n# ⚠ x\necho 1\n', 'cat <<< "w"\necho 1\n',
+     True),
+    ("sh: сдвиг << — не here-документ", "cloud/deploy/c6.sh", "echo $(( a << b ))\n# ⚠ x\n",
+     "echo $(( a << b ))\n", True),
+    ("yml: апостроф в значении — не строка", "cloud/deploy/c4.yml", "a: it's  # ⚠ x\nb: 2\n", "a: it's\nb: 2\n",
+     True),
+    ("yml: комментарий", "cloud/deploy/c1.yml", "a: 1  # ⚠ x\n# y\nb: 2\n", "a: 1\nb: 2\n", True),
+    ("yml: # в блоке |", "cloud/deploy/c2.yml", "run: |\n  echo # x\n", "run: |\n  echo # y\n", False),
+    ("yml: отступ", "cloud/deploy/c3.yml", "a:\n  b: 1\n", "a:\nb: 1\n", False),
+    ("toml: комментарий", "cloud/c1.toml", "a = 1  # x\n", "a = 1\n", True),
+    ("toml: # без пробела", "cloud/c2.toml", "a = 1#x\n", "a = 1\n", True),
+    ("ini: # в значении — код", "cloud/c1.ini", "a = x # y\n", "a = x # z\n", False),
+    ("html: комментарий <!-- --> снят", "cloud/c1.html", "<p>a</p>\n<!-- ⚠ x -->\n<p>b</p>\n",
+     "<p>a</p>\n<p>b</p>\n", True),
+    ("html: пробелы в значении атрибута", "cloud/c2.html", '<p title="a  b">x</p>\n', '<p title="a b">x</p>\n',
+     False),
+    ("html: комментарий в <script>", "cloud/c3.html", "<script>f() // x\n</script>\n", "<script>f()\n</script>\n",
+     True),
     ("прочее: json", "bot/c1.json", '{"a": 1}\n', '{"a": 1} \n', False),
     ("прочее: md", "docs/c1.md", "старое\n", "новое\n", False),
     ("новый файл", "bot/n1.py", None, "# почему\n", False),
@@ -1224,12 +1363,8 @@ _SAME_TS = (
 
 
 def suite_same(res: Result) -> None:
-    """`dev same` — изменилась только проза: по каждому языку проза и код, BOM, директивы, коды выхода.
-
-    Чистка комментариев обязана доказать, что код не тронут: сверяется то, что исполняется —
-    дерево Python без docstring'ов, токены TypeScript, текст без комментариев у CSS, Rust, JS и
-    PowerShell. Остальные файлы — целиком. Без TypeScript сверка TS честно говорит «не сверить».
-    """
+    """`dev same` — изменилась только проза: по каждому языку проза и код, BOM, директивы, коды выхода."""
+    # пары на места, где `#` или `//` — текст: иначе правка такого текста прошла бы прозой
     import shutil
     sys.path.insert(0, str(ROOT / "scripts"))
     dev = importlib.import_module("dev")
@@ -1298,6 +1433,10 @@ for name in ('check_split_red', 'check_privileged_red'):
     for b in m.BREAKS:
         pairs = b[2] if isinstance(b[2], list) else [(b[2], b[3])]
         out['red'].append([name, b[0], b[1], [list(p) for p in pairs]])
+spec = importlib.util.spec_from_file_location('cloud_mutate', root / 'cloud' / 'tests' / 'mutate.py')
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+out['cloud'] = [[name, rel, old] for name, rel, old, _new, _suites, _mark in m.MUTATIONS]
 sys.stdout.write(json.dumps(out, ensure_ascii=False))
 """
 
@@ -1337,7 +1476,13 @@ def _prose_spans(dev, p: pathlib.Path, src: str) -> list:
 
 def _on_prose(dev, p: pathlib.Path, src: str, at: int, was: str) -> list:
     """Строки, где кусок `was` с позиции `at` задевает прозу; перевод строки в конце — не задевает."""
-    end = at + len(was.rstrip("\n"))
+    body = was.rstrip("\n")
+    end = at + len(body)
+    # хвостовой пробел чистка снимет вместе с комментарием за ним, и кусок перестанет находиться
+    if body != body.rstrip(" \t"):
+        while end < len(src) and src[end] in " \t":
+            end += 1
+        end += 1
     return [ln for ln, a, b in _prose_spans(dev, p, src) if a < end and at < b]
 
 
@@ -1358,8 +1503,10 @@ def suite_anchors(res: Result) -> None:
         got = json.loads(r.stdout)
     except ValueError:
         got = {"mutate": [], "red": []}
-    res.ok("исходники нашлись: правки mutate.py и check_*_red.py разобраны",
-           len(got["mutate"]) > 100 and len(got["red"]) > 20, (r.stderr or r.stdout)[-600:])
+    got.setdefault("cloud", [])
+    res.ok("исходники нашлись: правки mutate.py, check_*_red.py и cloud/tests/mutate.py разобраны",
+           len(got["mutate"]) > 100 and len(got["red"]) > 20 and len(got["cloud"]) > 100,
+           (r.stderr or r.stdout)[-600:])
     texts: dict = {}
 
     def text_of(p: pathlib.Path) -> str | None:
@@ -1389,12 +1536,31 @@ def suite_anchors(res: Result) -> None:
     res.check("якоря mutate.py не лежат на прозе (комментарии, docstring'и)", prose, [])
     # пара: якорь с комментарием в хвосте строки проверка видит, тот же код без него — нет
     probe = pathlib.Path("probe.py")
-    src = 'class A:\n    """Список полей."""\n    id: int\n    service: str = ""   # только "name"\n'
+    src = ('class A:\n    """Список полей."""\n    id: int\n    service: str = ""   # только "name"\n'
+           'LIMIT = 3     # почему три\n')
     res.check("проверка видит якорь на комментарии и пропускает тот же код без него",
               [bool(_on_prose(dev, probe, src, src.find(w), w)) for w in
                ('    service: str = ""   # только "name"\n', '    service: str = ""', "    id: int\n",
-                'class A:\n    """Список')],
-              [True, False, False, True])
+                'class A:\n    """Список', "LIMIT = 3 ", "LIMIT = 3")],
+              [True, False, False, True, True, False])
+    # Мутация облака ищет место слома так же — точным текстом, ровно один раз; а её прогон
+    # посадка зовёт, только если ветка трогает облако, — устаревший якорь виден здесь раньше.
+    lost, prose = [], []
+    for name, rel, was in got["cloud"]:
+        where = posixpath.normpath("cloud/" + rel)
+        p = ROOT / where
+        src = text_of(p)
+        n = 0 if src is None else src.count(was)
+        if n != 1:
+            lost.append(f"место слома {was[:60]!r} в файле {where} встретилось {n} раз, нужно ровно 1 "
+                        f"(«{name}») — поправь пару вместе с кодом")
+            continue
+        touched = _on_prose(dev, p, src, src.find(was), was)
+        if touched:
+            prose.append(f"место слома {was[:60]!r} в файле {where}:{touched[0]} лежит на комментарии "
+                         f"(«{name}») — чистка его сломает; переставь пару на код")
+    res.check("пары cloud/tests/mutate.py — место слома ровно по разу в живом дереве", lost, [])
+    res.check("пары cloud/tests/mutate.py не лежат на прозе (комментарии, docstring'и)", prose, [])
     bad = []
     for script, name, rel, pairs in got["red"]:
         src = text_of(ROOT / rel)
@@ -1405,6 +1571,67 @@ def suite_anchors(res: Result) -> None:
                            + (f" однозначно (вхождений {n})" if n else "")
                            + f" ({script}, «{name}») — поправь якорь вместе с кодом")
     res.check("якоря check_split_red.py и check_privileged_red.py — ровно по разу в живом дереве", bad, [])
+
+
+_RELEASE_HELP = ("import sys; sys.argv = ['release.py']; sys.path.insert(0, 'scripts'); import release; "
+                 "release.find_token = lambda: 'x'; sys.exit(release.main())")
+
+
+def suite_help(res: Result) -> None:
+    """Справки из docstring'ов: `.\\dev` и его команды, `release.py`, `license_fixtures.py` отвечают."""
+    # снятый чисткой docstring роняет справку на `None.split`, а прогон этих путей не проходит
+    import ast
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+    scripts = ROOT / "scripts"
+    names = ("dev.py", "release.py", "license_fixtures.py")
+    res.ok("исходники нашлись: dev.py, release.py, license_fixtures.py",
+           all((scripts / n).is_file() for n in names))
+
+    def first_line(name: str) -> str:
+        try:
+            doc = ast.get_docstring(ast.parse((scripts / name).read_text(encoding="utf-8")))
+        except (OSError, SyntaxError):
+            return ""
+        return next((ln.strip() for ln in (doc or "").splitlines() if ln.strip()), "")
+
+    def run(*args: str) -> tuple[int, str]:
+        r = subprocess.run([sys.executable, *args], cwd=str(ROOT), capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", env={**os.environ, "PYTHONUTF8": "1"},
+                           timeout=120)
+        return r.returncode, (r.stdout or "") + (r.stderr or "")
+
+    head = first_line("dev.py")
+    code, out = run(str(scripts / "dev.py"), "--help")
+    res.ok("`.\\dev --help` — код 0, справка из docstring'а",
+           code == 0 and bool(head) and head in out and "Traceback" not in out, out[-400:])
+    code, out = run(str(scripts / "dev.py"))
+    res.ok("`.\\dev` без аргументов — та же справка, код 2",
+           code == 2 and bool(head) and head in out and "Traceback" not in out, out[-400:])
+    head = first_line("release.py")
+    code, out = run("-c", _RELEASE_HELP)
+    res.ok("`release.py` без команды — справка из docstring'а, код 2",
+           code == 2 and bool(head) and head in out and "Traceback" not in out, out[-400:])
+    head = first_line("license_fixtures.py")
+    code, out = run(str(scripts / "license_fixtures.py"), "--help")
+    res.ok("`license_fixtures.py --help` — код 0, описание из docstring'а",
+           code == 0 and bool(head) and head in out and "Traceback" not in out, out[-400:])
+
+    # команды, печатающие свой docstring справкой, — по исходнику: новая такая команда
+    # попадает сюда сама
+    src = (scripts / "dev.py").read_text(encoding="utf-8")
+    own = sorted(set(re.findall(r"print\((cmd_\w+)\.__doc__\)", src)))
+    res.ok("команды со справкой из docstring'а нашлись (wt, land, heavy)",
+           {"cmd_wt", "cmd_land", "cmd_heavy"} <= set(own), own)
+    res.check("у каждой такой команды docstring не пустой",
+              [n for n in own if not (getattr(dev, n, None).__doc__ or "").strip()], [])
+    for name, argv in (("cmd_wt", ["?"]), ("cmd_land", []), ("cmd_heavy", [])):
+        out_io = io.StringIO()
+        with contextlib.redirect_stdout(out_io):
+            code = getattr(dev, name)(argv)
+        text = out_io.getvalue().strip()
+        res.ok(f"`.\\dev {name[4:]}` без нужных аргументов — справка, а не «None»",
+               code == 2 and bool(text) and text != "None", text[:200])
 
 
 def suite_ports(res: Result) -> None:
@@ -1695,9 +1922,46 @@ def suite_land(res: Result) -> None:
         res.check("бандл свежее исходников — True", dev.bundle_state(repo)[0], True)
         res.check("шаги по умолчанию — те, что знает --skip",
                   [k for k, _ in dev._land_gates(wt, base, "22:30", home)], list(dev.LAND_STEPS))
+        _land_cloud_checks(res, dev, tmp, repo, git, commit, base)
     res.check("версия ruff — из workflow CI", dev.ci_ruff(ROOT),
               re.search(r"ruff==(\d+(?:\.\d+)+)", (ROOT / ".github" / "workflows" / "tests.yml")
                         .read_text(encoding="utf-8")).group(1))
+
+
+def _land_cloud_checks(res: Result, dev, tmp, repo, git, commit, base) -> None:
+    """Шаги cloud и cloud-mutate: только у правки в cloud/; нет окружения облака — красное словами."""
+    steps = list(dev.LAND_STEPS)
+    res.ok("шаги облака — после ruff, до стендов",
+           steps.index("ruff") < steps.index("cloud") < steps.index("cloud-mutate") < steps.index("motion-day"),
+           steps)
+    venv = tmp / "tree" / "cloud" / ".venv" / "Scripts" / "python.exe"
+    venv.parent.mkdir(parents=True)
+    venv.write_bytes(b"")
+    res.check("окружение облака — своё у дерева", dev.cloud_python(tmp / "tree"), venv)
+    home = tmp / "sandbox" / "land-cloud"
+    git("checkout", "-q", "-b", "feat/cloud-gate", base)
+    real = dev.cloud_python
+    try:
+        gates = dict(dev._land_gates(repo, base, "22:30", home))
+        res.check("cloud/ не тронут — оба шага пропущены",
+                  [gates[k](home / f"{k}.log") for k in ("cloud", "cloud-mutate")],
+                  [(None, "cloud/ не тронут")] * 2)
+        commit({"cloud/tests/run_tests.py": "print('3/3 прошло за 0.1 с')\n",
+                "cloud/tests/mutate.py": "print('ok пара: код 1, красных 2')\nprint('все 2 мутаций красные')\n"})
+        ok, why = gates["cloud"](home / "c.log")
+        res.ok("окружения облака нет — красное, сказано где и как завести", ok is False and ".venv" in why, why)
+        dev.cloud_python = lambda tree: pathlib.Path(sys.executable)
+        ok, why = gates["cloud"](home / "c.log")
+        res.ok("прогон облака — итог прогона", ok is True and "3/3 прошло" in why, why)
+        ok, why = gates["cloud-mutate"](home / "m.log")
+        res.ok("мутация облака — её последняя строка, а не строка пары",
+               ok is True and why == "все 2 мутаций красные", why)
+        commit({"cloud/tests/mutate.py": "print('✗ пара: код 0')\nprint('СЛЕПЫХ: 1 из 2')\nraise SystemExit(1)\n"})
+        ok, why = gates["cloud-mutate"](home / "m.log")
+        res.ok("слепая пара — красное с итогом мутации", ok is False and "СЛЕПЫХ: 1 из 2" in why, why)
+    finally:
+        dev.cloud_python = real
+        git("checkout", "-q", "main")
 
 
 def suite_land_no_stands(res: Result) -> None:
