@@ -45,7 +45,8 @@ import sys
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 
-from . import config, db, fleet, license, mail, maib, paylink, payments, plink, push, pwa, sms, smsmd, terms, tiers
+from . import (config, db, download, fleet, license, mail, maib, paylink, payments, plink, push, pwa, sms, smsmd,
+               terms, tiers)
 
 log = logging.getLogger("cloud.jobs")
 
@@ -97,6 +98,7 @@ class Report:
     push_old: int = 0                                               # строк очереди уведомлений старше срока стёрто
     push: str = ""                                                  # итог отправки уведомлений словами
     terms: int = 0                                                  # клиник уведомлено о новой версии условий
+    tech: int = 0                                                   # технических уведомлений поставлено
 
     def line(self) -> str:
         return (f"писем: {len(self.sent)}, пропущено: {len(self.skipped)}, ошибок: {len(self.failed)}, "
@@ -104,6 +106,7 @@ class Report:
                 + (f"; журнал: снято {self.purged} строк старше {config.AUDIT_KEEP_DAYS} дн." if self.purged else "")
                 + (f"; ссылки ответа: стёрто {self.links}" if self.links else "")
                 + (f"; новые условия: {self.terms} клиник" if self.terms else "")
+                + (f"; технические: {self.tech}" if self.tech else "")
                 + (f"; уведомления: {self.push}" if self.push else "")
                 + (f"; очередь уведомлений: стёрто {self.push_old}" if self.push_old else ""))
 
@@ -221,6 +224,74 @@ def terms_pass(now: datetime) -> int:
                             (*mark, db.now_iso()))
                 done += 1
     return done
+
+
+# Группа «Tehnice». Сервер видит только «давно не было запроса»: выключен, без интернета, закрыт — одно и то же.
+SILENT_UNTIL = 30      # дольше клиника, видимо, ушла — это видно во флоте админки, директору не напоминаем
+LOST_MIN = 3           # 1–2 недоставленных в день — выключенный телефон пациента, обычное дело
+LOST_SHARE = 10        # и не меньше этой доли отправленных за сутки, %
+OUTDATED_DAYS = 14     # баннер обновления программа показывает сама; 14 дней — его не нажимают
+
+
+def tech_pass(now: datetime, rel: download.Release | None) -> int:
+    """Программа молчит, вчера не дошли SMS, версия старее выпуска → сколько уведомлений поставлено. Только клиникам с
+    идущей лицензией: отозванная и архивная вне `_SUBS`, в режиме чтения тревога о компьютере не к месту. `rel` —
+    последний выпуск, спрошенный у GitHub до транзакции."""
+    added = 0
+    yesterday = sms.local(now).date() - timedelta(days=1)
+    with db.connect(immediate=True) as con:
+        for row in con.execute(_SUBS).fetchall():
+            cid = row["id"]
+            if license.state(db.parse_ts(row["valid_until"]), int(row["grace_days"]), now) in ("active", "grace"):
+                added += _silent(con, cid, now) + _lost(con, cid, yesterday) + _outdated(con, cid, now, rel)
+    return added
+
+
+def _silent(con: sqlite3.Connection, cid: str, now: datetime) -> int:
+    """«Программа молчит» — одно уведомление на эпизод: ключ — последний выход на связь, он стоит, пока клиника молчит."""
+    last = fleet.last_seen(con, cid)
+    if last is None:
+        return 0
+    n = (now - last).days
+    if not fleet.CLINIC_SILENT_DAYS <= n <= SILENT_UNTIL:
+        return 0
+    case = "silent_sms" if _sms_waits(con, cid, last, now) else "silent"
+    return push.event(con, cid, "silent", f"{cid}:{last.strftime(db.TS)}", case, "licenta", z=push.days(n))
+
+
+def _sms_waits(con: sqlite3.Connection, cid: str, last: datetime, now: datetime) -> bool:
+    """«Memento-urile SMS nu pleacă» — правда, только если модуль клиники открыт и SMS шли до молчания."""
+    if sms.blocked(con, cid, sms.account(con, cid), now):
+        return False
+    since = (last - timedelta(days=SILENT_UNTIL)).strftime(db.TS)
+    return con.execute("SELECT 1 FROM sms_messages WHERE clinic_id=? AND sent_at>=? LIMIT 1",
+                       (cid, since)).fetchone() is not None
+
+
+def _lost(con: sqlite3.Connection, cid: str, day: date) -> int:
+    """«SMS не дошли» — по SMS, отправленным за сутки `day` по Кишинёву."""
+    lost, sent = sms.lost_on(con, cid, day)
+    if lost < LOST_MIN or lost * 100 < sent * LOST_SHARE:
+        return 0
+    return push.event(con, cid, "sms_lost", f"{cid}:{day.isoformat()}", "sms_lost", "sms", n=lost, u=sent)
+
+
+def _outdated(con: sqlite3.Connection, cid: str, now: datetime, rel: download.Release | None) -> int:
+    """«Старая версия» — компьютеры, выходившие на связь и не молчащие, старее выпуска, которому OUTDATED_DAYS.
+    Ключ — выпуск: очередь помнит его push.KEEP_DAYS, тянущийся эпизод напомнит раз в месяц."""
+    if rel is None or rel.published is None:
+        return 0
+    age = (now - rel.published).days
+    if age < OUTDATED_DAYS:
+        return 0
+    old = fleet.outdated(con, cid, rel.version, now - timedelta(days=fleet.CLINIC_SILENT_DAYS))
+    key = f"{cid}:{rel.version}"
+    if len(old) == 1:
+        return push.event(con, cid, "outdated", key, "outdated", "licenta", o=old[0], r=rel.version, z=push.days(age))
+    if old:
+        return push.event(con, cid, "outdated", key, "outdated_n", "licenta", n=len(old), r=rel.version,
+                          z=push.days(age))
+    return 0
 
 
 ATTEMPT_DAYS = 30      # попытку без окончательного ответа maib спрашивают не дольше месяца
@@ -346,6 +417,11 @@ def daily(now: datetime | None = None, send=mail.send, who: str = WHO) -> Report
     except Exception as e:  # noqa: BLE001 — уведомление об условиях не останавливает отчёт задачи
         log.error("новые условия: %r", e)
         rep.failed.append(("_terms", repr(e)))
+    try:
+        rep.tech = tech_pass(now, download.latest())
+    except Exception as e:  # noqa: BLE001 — технические уведомления не останавливают отчёт задачи
+        log.error("технические уведомления: %r", e)
+        rep.failed.append(("_tech", repr(e)))
     _push(rep)
     with db.connect(immediate=True) as con:
         db.audit(con, who, "daily", None, f"на {rep.at}: {rep.line()}")

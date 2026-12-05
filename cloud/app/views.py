@@ -3610,7 +3610,7 @@ def _cont_access(rows: list) -> str:
 def _pwa_notif(p: dict, q: str) -> str:
     """«Notificări pe acest telefon». Сервер знает ключ VAPID и подписку этой сессии; разрешение телефона,
     подписку браузера и окно приложения знает только телефон — скрипт ставит класс `push-…` на <html>,
-    CSS показывает один вариант. Галочки — только у включённых; группа SMS — если пакет предложен."""
+    CSS показывает один вариант. Галочки — только у включённых; группа и галочка SMS — если пакет предложен."""
     head = (f"{_chead('bell', PWA_T['notif_title'])}<p class='lead2'>{PWA_T['notif_text']}</p>"
             f"<p class='muted' style='margin:0 0 12px;font-size:13.5px'>{PWA_T['notif_each']}</p>")
     if not p["key"]:
@@ -3622,8 +3622,11 @@ def _pwa_notif(p: dict, q: str) -> str:
             continue
         rows = "".join(f"<label class='chk'><input type='checkbox' name='ev' value='{c.key}'"
                        f"{' checked' if c.key in p['events'] else ''}><input type='hidden' name='shown' value='{c.key}'>"
-                       f"<span>{esc(c.label)}<span class='when'>{esc(c.hint)}</span></span></label>" for c in g.choices)
-        groups += f"<div class='grp'><div class='gh'>{esc(g.title)}</div>{rows}</div>"
+                       f"<span>{esc(c.label)}<span class='when'>{esc(c.hint)}</span></span></label>" for c in g.choices
+                       if not c.sms or p["sms"])
+        hint = (f"<span class='when' style='text-transform:none;letter-spacing:0;margin:2px 0 0'>{esc(g.hint)}</span>"
+                if g.hint else "")
+        groups += f"<div class='grp'><div class='gh'>{esc(g.title)}{hint}</div>{rows}</div>"
     t = p.get("test")
     failed = (f"<div class='warnbox' style='margin:0 0 12px'>{cont_text('push_fail')}</div>"
               if t is not None and not t["sent_at"] and t["tries"] >= push.TRIES else "")
@@ -3698,8 +3701,6 @@ def _cpick(cab: list, cur: str, now: datetime) -> str:
 
 # ---------- кабинет: сводка над вкладками, SMS за месяц, итоги ответов по ссылке ----------
 
-# = порог push «Programul nu s-a conectat»: программа выходит на связь раз в сутки, три дня переживают выходные
-SUM_SILENT_DAYS = 3
 LUNI = ("ianuarie", "februarie", "martie", "aprilie", "mai", "iunie", "iulie", "august", "septembrie",
         "octombrie", "noiembrie", "decembrie")
 # вид SMS (sms.KINDS) → строка таблицы «SMS în …», в порядке показа; `booked` программа сейчас не шлёт
@@ -3794,7 +3795,7 @@ def _cont_summary(c, sub, issue, st: str, now: datetime, devices: list, latest: 
     else:
         last = max(t for t, _ in seen)
         idle = (now - last).days
-        if idle >= SUM_SILENT_DAYS:
+        if idle >= fleet.CLINIC_SILENT_DAYS:
             pcs = ("warn", f"niciun calculator de {mail.zile(idle)}")
         else:
             # «versiune veche» — у живого компьютера (выходил за fleet.ACTIVE_DAYS), как бирка в карточке

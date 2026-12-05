@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 from harness import CLOUD, Client, Result, Server
 
 sys.path.insert(0, str(CLOUD))
-from app import db, plink, sms, smsreport, views  # noqa: E402
+from app import db, fleet, plink, sms, smsreport, views  # noqa: E402
 from test_account import BANK_ENV, _sql  # noqa: E402
 from test_branches import _enter  # noqa: E402
 from test_plink import SMS_ENV, _premium  # noqa: E402
@@ -204,7 +204,14 @@ def suite_summary(res: Result) -> None:
     res.check("молчит: самый свежий — 4 дня назад", tiles(issue=iss, devices=[dev(timedelta(days=4, hours=5)),
                                                                              dev(timedelta(days=9))])["pc"],
               ("warn", "niciun calculator de 4 zile"))
-    res.check("порог молчания — три дня, как push «Programul nu s-a conectat»", views.SUM_SILENT_DAYS, 3)
+    res.check("порог молчания — три дня, одно имя с push «Programul nu s-a conectat»", fleet.CLINIC_SILENT_DAYS, 3)
+    saved = fleet.CLINIC_SILENT_DAYS
+    try:
+        fleet.CLINIC_SILENT_DAYS = 5
+        moved = tiles(issue=iss, devices=[dev(timedelta(days=4, hours=5))])["pc"][0]
+    finally:
+        fleet.CLINIC_SILENT_DAYS = saved
+    res.check("плитка читает порог флота, своего числа у неё нет: порог 5 — 4 дня ещё не «молчит»", moved, "ok")
 
 
 def _pane(body: str, key: str) -> str:
