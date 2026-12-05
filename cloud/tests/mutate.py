@@ -1292,7 +1292,7 @@ MUTATIONS = [
      ["test_push.suite_tech"], "14 вчера 2 из 10"),
     ("Tehnice 15: через 13 дней после выпуска",
      "app/jobs.py", "OUTDATED_DAYS = 14 ", "OUTDATED_DAYS = 13 ",
-     ["test_push.suite_tech"], "15 выпуску 13 дней"),
+     ["test_push.suite_tech"], "15: 13 дней с выпуска"),
     ("Tehnice 15: молчащий компьютер считается старым",
      "app/fleet.py", "AND last_seen_at>? ORDER BY last_seen_at DESC",
      "AND (last_seen_at>? OR 1) ORDER BY last_seen_at DESC",
