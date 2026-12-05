@@ -5,7 +5,7 @@ fastapi==0.141.0
 uvicorn==0.52.0
 aiosqlite==0.20.0
 tzdata==2026.3
-python-multipart==0.0.20
+python-multipart==0.0.34
 qrcode[pil]==8.2
 pyzipper==0.4.0
 # Шифрование картотеки (1.19.4). Второе и последнее исключение из «ничего

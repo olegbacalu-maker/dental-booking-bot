@@ -161,6 +161,28 @@ def suite_rules(res: Result) -> None:
     trial._hits.clear(); trial._all.clear()
 
 
+def suite_hostile_multipart(res: Result) -> None:
+    """Вредный multipart отбивает разбор формы до маршрута, обычный доходит до страницы /proba."""
+    # Тело маленькое: сервер дочитывает его до ответа, иначе обрыв соединения дал бы ложное красное.
+    mp = "multipart/form-data; boundary=B"
+    head = b'--B\r\nContent-Disposition: form-data; name="name"\r\n'
+    bodies = {
+        "две тысячи заголовков части": head + b"X: y\r\n" * 2000 + b"\r\nClinica\r\n--B--\r\n",
+        "заголовок части в 10 КБ": head + b"X: " + b"v" * 10_000 + b"\r\n\r\nClinica\r\n--B--\r\n",
+    }
+    with Server() as s:
+        c = Client(s.url)
+        for label, body in bodies.items():
+            r = c.post_raw("/proba", body, mp)
+            res.ok(f"/proba, {label}: 400 разбора формы, маршрут не вызван",
+                   r.status == 400 and r.headers.get("content-type", "").startswith("application/json"),
+                   f"{r.status} {r.headers.get('content-type')} {r.body[:120]!r}")
+        r = c.post_raw("/proba", head + b"\r\nClinica\r\n--B--\r\n", mp)
+        res.ok("/proba, обычный multipart: отвечает сам маршрут (форма с ошибкой полей, 400)",
+               r.status == 400 and r.headers.get("content-type", "").startswith("text/html") and "<form" in r.body,
+               f"{r.status} {r.headers.get('content-type')} {r.body[:120]!r}")
+
+
 def suite_hits_sweep(res: Result) -> None:
     """Лимиты в памяти (31.10, как paylink/login): ключ адреса, который больше не приходит,
     выметается, когда его последняя отметка старше часа; живой ключ и лимиты в час — как были."""

@@ -5,7 +5,7 @@ fastapi==0.141.0
 uvicorn[standard]==0.52.0
 aiosqlite==0.20.0
 tzdata==2026.3
-python-multipart==0.0.20
+python-multipart==0.0.34
 qrcode[pil]==8.2
 pyzipper==0.4.0
 # шлюз: прокси к дочерним процессам

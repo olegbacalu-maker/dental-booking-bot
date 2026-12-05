@@ -158,6 +158,7 @@ SUITES = [
     ("Сервер: tools check — песочница maib при боевом адресе: предупреждение", test_maib.suite_sandbox_live),
     ("Провод maib Checkout: подпись по образцу документации, поля checkout, статусы, токен, 403, возврат", test_maib.suite_wire),
     ("Сервер: форма пробного — правила: ящик, поля, лимиты", test_trial.suite_rules),
+    ("Сервер: вредный multipart в /proba — отказ разбора до маршрута", test_trial.suite_hostile_multipart),
     ("IDNO заявки пробного: контрольная 7-3-1, не все одинаковые — три двери", test_revoke.suite_idno),
     ("Отзыв лицензии: файл «сейчас», чтение, SMS, оплата, кабинет, письма", test_revoke.suite_revoke),
     ("Отзыв лицензии: IDNO, ящик и компьютер заняты — нового пробного нет", test_revoke.suite_doors),
