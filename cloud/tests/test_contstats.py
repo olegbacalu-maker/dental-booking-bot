@@ -54,7 +54,7 @@ def suite_month(res: Result) -> None:
            callable(getattr(smsreport, "clinic_month", None)) and callable(getattr(smsreport, "_counts", None)))
     con = _mem()
     now = datetime(2026, 12, 15, 10, 0, tzinfo=UTC)
-    # зимой Кишинёв = UTC+2: 30.11 22:30 UTC — уже 1 декабря 00:30, 30.11 21:30 UTC — ещё 30 ноября 23:30
+    # зимой Кишинёв = UTC+2: `30.11 22:30` UTC — уже 1 декабря 00:30, `30.11 21:30` UTC — ещё 30 ноября 23:30
     _msg(con, "2026-11-30T22:30:00Z", "day_before", sms.DELIVERED)
     _msg(con, "2026-11-30T21:30:00Z", "day_before", sms.DELIVERED)
     _msg(con, "2026-11-20T09:00:00Z", "recall", sms.DELIVERED)          # в пределах «30 дней», но ноябрь
@@ -71,7 +71,7 @@ def suite_month(res: Result) -> None:
     m = smsreport.clinic_month(con, "c1", "", now)
     rows = dict(m["rows"])
     res.check("месяц — текущий по Кишинёву", (m["month"], m["current"]), ("2026-12", "2026-12"))
-    res.check("SMS за месяц: календарный месяц по Кишинёву — 1-е число 00:30 входит, 30.11 23:30 и «30 дней» нет",
+    res.check("SMS за месяц: календарный месяц по Кишинёву — 1-е число 00:30 входит, `30.11 23:30` и «30 дней» нет",
               rows.get("day_before", {}).get("sent"), 1 + 6)
     res.check("по виду: отправлено · доставлено · не доставлено (undelivered, failed, rejected) · в пути",
               rows.get("day_before"), {"sent": 7, "delivered": 3, "lost": 3, "pending": 1})
@@ -87,7 +87,7 @@ def suite_month(res: Result) -> None:
     res.check("одна функция с админкой: _counts того же месяца даёт те же «отправлено»",
               smsreport._counts(con, "c1", s, e)["sent"], m["total"]["sent"])
     nov = smsreport.clinic_month(con, "c1", "2026-11", now)
-    res.check("прошлый месяц: ноябрь — 30.11 23:30 по Кишинёву и 20.11",
+    res.check("прошлый месяц: ноябрь — `30.11 23:30` по Кишинёву и `20.11`",
               (nov["month"], [(k, x["sent"]) for k, x in nov["rows"]]), ("2026-11", [("day_before", 1), ("recall", 1)]))
     res.check("будущий и кривой месяц — текущий",
               [smsreport.clinic_month(con, "c1", x, now)["month"] for x in ("2027-01", "luna", "2026-1", None)],
@@ -111,7 +111,7 @@ def suite_counters(res: Result) -> None:
         again = str(e)
     res.ok("шаг 28: повтор шага без ошибки", not again, again)
     now = datetime(2026, 12, 15, 10, 0, tzinfo=UTC)
-    # ноябрь по Кишинёву (30.11 21:30 UTC = 23:30), декабрь (30.11 22:30 UTC = 1.12 00:30), живые декабрьские
+    # ноябрь по Кишинёву (`30.11 21:30` UTC = 23:30), декабрь (`30.11 22:30` UTC = `1.12 00:30`), живые декабрьские
     old = [("AAAAA2", "confirm", "yes", "2026-11-30T21:30:00Z"), ("AAAAA3", "confirm", "yes", "2026-11-30T22:30:00Z"),
            ("AAAAA4", "confirm", "no", "2026-12-05T08:00:00Z"), ("AAAAA5", "offer", "moved", "2026-12-06T08:00:00Z"),
            ("AAAAA6", "offer", "taken", "2026-12-06T08:00:00Z"), ("AAAAA7", "confirm", "yes", "2026-12-07T08:00:00Z")]
@@ -294,7 +294,7 @@ def suite_screen(res: Result) -> None:
                   (p.returncode, _sql(s, "SELECT count(*) FROM links WHERE until=?", old)[0][0]), (0, 0))
         res.check("после уборки числа прошлого месяца те же — из счётчиков", prev_numbers(), want_prev)
         pages = [admin.get(u) for u in (f"/admin/clinics/{cid}", "/admin/sms")]
-        res.ok("в админке Олега итогов ссылок нет (карточка клиники и раздел SMS открыты)",
+        res.ok("в админке итогов ссылок нет (карточка клиники и раздел SMS открыты)",
                [r.status for r in pages] == [200, 200] and not any(views.LINKS_RO["yes"] in r.body for r in pages),
                str([r.status for r in pages]))
         admin.post(f"/admin/clinics/{cid}/tier", tier="plus")
