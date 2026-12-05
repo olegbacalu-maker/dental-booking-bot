@@ -461,6 +461,15 @@ MUTATIONS = [
      "deploy/Caddyfile", "\t@upload path /cont/sms/cerere /cont/documente/incarca\n",
      "\t@upload path /cont/sms/cerere\n",
      ["test_deploy.suite_files"], "ровно у маршрутов загрузки файла"),
+    # --- образ и инструкции ставят пакеты из lock ---
+    ("образ снова ставит requirements.txt: косвенные — свежие на день сборки, не те, что гонял CI",
+     "Dockerfile", "COPY requirements.lock .\nRUN pip install --no-cache-dir --require-hashes -r requirements.lock\n",
+     "COPY requirements.txt .\nRUN pip install --no-cache-dir -r requirements.txt\n",
+     ["test_deploy.suite_files"], "Dockerfile ставит lock с хешами"),
+    ("вариант без Docker ставит requirements.txt мимо lock",
+     "DEPLOY.md", "из lock: `.venv/bin/pip install --require-hashes -r requirements.lock`,",
+     "из lock: `.venv/bin/pip install -r requirements.txt`,",
+     ["test_deploy.suite_files"], "ставят пакеты из lock с хешами"),
     # --- право gcal в файле лицензии (features) ---
     ("право gcal у Basic — до конца файла, а не до конца модуля SMS",
      "app/tiers.py", "    return _right(current(sub) in GCAL_TIERS, sms_until(sub), end, now)\n",
