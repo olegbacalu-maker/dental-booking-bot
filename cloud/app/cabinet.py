@@ -27,13 +27,15 @@ import sqlite3
 _OF = """SELECT DISTINCT c.* FROM clinics c
          WHERE c.id = ? OR c.id IN (SELECT b.clinic_id FROM account_clinics a
                                     JOIN account_clinics b ON b.account_id = a.account_id
-                                    WHERE a.clinic_id = ?)
+                                    WHERE a.clinic_id = ? AND a.account_id <> ?)
          ORDER BY c.created_at, c.rowid"""
 
 
-def of(con: sqlite3.Connection, clinic_id: str) -> list:
-    """Клиники кабинета этой клиники (она сама — тоже), главная первой."""
-    return con.execute(_OF, (clinic_id, clinic_id)).fetchall()
+def of(con: sqlite3.Connection, clinic_id: str, without: str = "") -> list:
+    """Клиники кабинета этой клиники (она сама — тоже), главная первой. `without` — запись, чьи связи не в счёт:
+    кабинет глазами остальных входов. Столько клиник даёт ей код на ящик клиники (account.confirm_link) и столько
+    же забирает «Scoate» (account.unlink); её связи с другими, чужими кабинету клиниками остаются."""
+    return con.execute(_OF, (clinic_id, clinic_id, without)).fetchall()
 
 
 def ids(con: sqlite3.Connection, clinic_id: str) -> set[str]:

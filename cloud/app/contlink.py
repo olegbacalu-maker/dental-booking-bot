@@ -37,8 +37,9 @@ PATH = "/cont/intra"                 # одноразовый вход: /cont/in
 TTL = timedelta(minutes=5)
 PER_HOUR = 20                        # ссылок одной клинике в час (как у оплаты)
 # Маршруты кабинета, закрытые сессии кнопки целиком: все клиники кабинета и новые клиники в нём
-# и вкладка телефона: приложение — вход по своему ящику, у сессии кнопки его нет
-DENY = ("/cont/clinica-noua", "/cont/nota-comuna", "/cont/telefon")
+# и вкладка телефона: приложение — вход по своему ящику, у сессии кнопки его нет; «Scoate» в «Cine are acces» — у
+# кнопки нет и самой карточки: она не вход кабинета и не знает, чью почту убирает
+DENY = ("/cont/clinica-noua", "/cont/nota-comuna", "/cont/telefon", "/cont/acces")
 DENIED_MSG = "cont_program_only"
 
 

@@ -21,7 +21,9 @@ import test_clinics  # noqa: E402
 import test_contlink  # noqa: E402
 import test_contract  # noqa: E402
 import test_contracts  # noqa: E402
+import test_cont_access  # noqa: E402
 import test_cont_tabs  # noqa: E402
+import test_contstats  # noqa: E402
 import test_deploy  # noqa: E402
 import test_email  # noqa: E402
 import test_fleet  # noqa: E402
@@ -66,6 +68,7 @@ SUITES = [
     ("Оплата картой: письма об оплате — после commit", test_tx.suite_mail_after_commit),
     ("Оплата картой: сеть maib — вне транзакции", test_tx.suite_net_outside_tx),
     ("Push: сеть службы — вне транзакции", test_tx.suite_push_outside_tx),
+    ("Выпуск GitHub: сеть download — вне транзакции", test_tx.suite_download_outside_tx),
     ("Push: шифрование aes128gcm — пример RFC 8291 байт в байт, телефон расшифровывает", test_push.suite_rfc8291),
     ("Push: VAPID — подпись, aud, exp 12 ч, sub https, JWT не чаще часа, ключ из окружения", test_push.suite_vapid),
     ("Push: список служб — три хоста, https:443, стенд переменной, редирект не исполняется", test_push.suite_allow),
@@ -84,6 +87,8 @@ SUITES = [
      test_push.suite_client),
     ("Push: события — каждое в своём месте и транзакции, одно телефону с галочкой, повтор без второго",
      test_push.suite_events),
+    ("Push: «Tehnice» — молчит по свежему ПК 3–30 дней, вчерашние SMS ≥ 3 и ≥ 10 %, версия через 14 дней, "
+     "не чтение", test_push.suite_tech),
     ("Push: склейка — нота, общая нота и новые условия нескольких клиник одним уведомлением", test_push.suite_merge),
     ("Push: тексты — форма DWP, предел, без сумм и времени, подстановки из белого списка", test_push.suite_texts),
     ("Push: удаление клиники стирает подписки записей без клиник в той же транзакции", test_push.suite_orphans),
@@ -196,6 +201,8 @@ SUITES = [
      test_branches.suite_cabinet),
     ("Кабинет по вкладкам: пять вкладок, ключи без id, счётчики, чипы клиник, /cont/documente на вкладке",
      test_cont_tabs.suite_tabs),
+    *test_contstats.SUITES,
+    *test_cont_access.SUITES,
     ("Филиалы: код компьютера из кабинета — провод программы, свой кабинет, ошибки, срок, переезд",
      test_branches.suite_code),
     ("Филиалы: общая нота — строки, замена, долг один, свои файлы, один документ, отмена, зачёт",

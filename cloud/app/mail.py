@@ -677,6 +677,36 @@ def link_code(clinic: str, code: str, minutes: int, google_email: str, via: str 
     return subject, body
 
 
+def _of_clinics(names: list[str]) -> str:
+    """«contul clinicii Zâmbet» / «contul clinicilor Zâmbet și Zâmbet Botanica» — вход убирается из всех клиник
+    кабинета разом."""
+    if len(names) == 1:
+        return f"contul clinicii {names[0]}"
+    return f"contul clinicilor {', '.join(names[:-1])} și {names[-1]}"
+
+
+def unlink_clinic_letter(clinics: list[str], who: str, email: str, when: str) -> tuple[str, str]:
+    """На ящик клиники: кто-то из входов кабинета убрал чужой вход («Scoate»). Ящик клиники — ключ входа: письмо
+    говорит, как убранному вернуться, и кому писать, если о смене никто не знает."""
+    where = _of_clinics(clinics)
+    subject = f"DentPilot: acces retras la {where}"
+    body = (f"Bună ziua,\n\n"
+            f"{who} a scos adresa {email} din {where} la {when}. Adresa nu mai poate intra în cont. "
+            f"Pentru a reveni, persoana intră din nou cu codul trimis pe acest e-mail.\n\n"
+            f"Dacă nu știți de această schimbare, scrieți-ne la {config.SUPPORT_EMAIL}.\n\n{FOOTER}")
+    return subject, body
+
+
+def unlink_person_letter(clinics: list[str], who: str, day: str) -> tuple[str, str]:
+    """Самому убранному: кто и когда; вернуться — тем же кодом на ящик клиники, что и в первый раз."""
+    where = _of_clinics(clinics)
+    subject = f"DentPilot: accesul la {where}"
+    body = (f"Bună ziua,\n\n"
+            f"{who} v-a scos din {where} la {day}. Dacă este o greșeală, cereți clinicii codul de pe "
+            f"e-mailul ei și intrați din nou.\n\n{FOOTER}")
+    return subject, body
+
+
 def login_code(code: str, minutes: int) -> tuple[str, str]:
     """На ящик, который ввели на странице входа (02.10): код входа в кабинет без
     Google. Клиника не называется — ящик может быть ещё ничей."""
