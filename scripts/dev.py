@@ -2669,6 +2669,9 @@ def _hash_spans(text: str, ext: str) -> list:
             spans.append(("s", i, j))
             i = j
             continue
+        if sh and text.startswith("<<<", i):
+            i += 3
+            continue
         m = _HEREDOC.match(text, i) if sh and c == "<" else None
         if m:
             docs.append((m.group(3), bool(m.group(1))))
@@ -2687,8 +2690,7 @@ def _hash_spans(text: str, ext: str) -> list:
         if sh and c == "\\":
             i += 2
             continue
-        # `#` \u0432 \u0441\u043b\u043e\u0432\u0435 \u2014 \u043a\u043e\u0434: `a#b`, `$#`, `${#x}`
-        if c == "#" and (not i or text[i - 1] in " \t\r\n\ufeff"):
+        if c == "#" and _hash_opens(text, i, ext):
             j = text.find("\n", i)
             j = n if j < 0 else j
             spans.append(("c", i, j))
@@ -2702,10 +2704,23 @@ def _heredocs(text: str, j: int, docs: list, spans: list) -> int:
     """Тела here-документов shell со строки `j` — строками; → конец строки последней метки."""
     for tag, tabs in docs:
         m = re.compile(("^\\t*" if tabs else "^") + re.escape(tag) + "[ \\t]*\\r?$", re.M).search(text, j)
-        end = len(text) if m is None else m.end()
-        spans.append(("s", j, end))
-        j = end
+        # строки-метки нет — это сдвиг `a << b`, а не here-документ
+        if m is not None:
+            spans.append(("s", j, m.end()))
+            j = m.end()
     return j
+
+
+_HASH_AFTER = {".sh": ";|&(", ".ps1": ";|&({", ".psm1": ";|&({"}
+
+
+def _hash_opens(text: str, i: int, ext: str) -> bool:
+    """Открывает ли `#` в `i` комментарий: TOML — везде вне строки, INI — первым знаком, прочие — с начала слова."""
+    if not i or ext == ".toml":
+        return True
+    if ext in (".cfg", ".ini"):
+        return not text[text.rfind("\n", 0, i) + 1:i].strip(" \t\r\ufeff")
+    return text[i - 1] in " \t\r\n\ufeff" + _HASH_AFTER.get(ext, "")
 
 
 def _yaml_inside(text: str, i: int) -> bool:
