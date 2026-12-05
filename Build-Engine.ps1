@@ -33,9 +33,18 @@ if (-not (Test-Path "build")) { New-Item -ItemType Directory "build" | Out-Null 
 if ($LASTEXITCODE -ne 0) { Write-Host "make_icon exit $LASTEXITCODE"; exit 1 }
 
 # React-klient - do PyInstaller. cmd /c i 2>&1: v PS 5.1 lyuboi stderr npm stal by oshibkoi.
-if (-not (Test-Path "frontend\node_modules")) {
-    cmd /c "cd /d ""$PSScriptRoot\frontend"" && npm ci 2>&1"
-    if ($LASTEXITCODE -ne 0) { Write-Host "npm ci exit $LASTEXITCODE"; exit 1 }
+# Metka hesha lock: inache staryi node_modules tiho soberet bundle so starymi paketami; junction worktree - chuzhoi, ne trogaem.
+$mods = "frontend\node_modules"
+$stamp = "$mods\.lock-sha256"
+$lockHash = (Get-FileHash "frontend\package-lock.json" -Algorithm SHA256).Hash
+if (-not ((Test-Path $stamp) -and "$(Get-Content $stamp -Raw)".Trim() -eq $lockHash)) {
+    if ((Test-Path $mods) -and ((Get-Item $mods -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        Write-Host "WARNING: $mods - junction, lock ne sveren, npm ci ne zovem"
+    } else {
+        cmd /c "cd /d ""$PSScriptRoot\frontend"" && npm ci 2>&1"
+        if ($LASTEXITCODE -ne 0) { Write-Host "npm ci exit $LASTEXITCODE"; exit 1 }
+        Set-Content -Path $stamp -Value $lockHash -Encoding ascii
+    }
 }
 cmd /c "cd /d ""$PSScriptRoot\frontend"" && npm run build 2>&1"
 if ($LASTEXITCODE -ne 0) { Write-Host "npm run build exit $LASTEXITCODE"; exit 1 }
