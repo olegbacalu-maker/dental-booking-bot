@@ -1,13 +1,4 @@
-"""JSON API врачей (DentPilot 2.0): список, фиша, услуги, фото.
-
-Правила живут в routes.py (`_add_doctor`, `_save_doctor`, `_set_services`,
-`_store_photo`, `_delete_photo`, `_reset_colors`; старые формы сняты 12.10),
-здесь только разбор запроса и сборка ответа. Каталог врачей лежит в
-clinic.json, поэтому «данные» здесь — чтение профиля плюс две выборки
-записей: 30 дней для цифр, неделя для фиши.
-
-Правило то же: `core`, `db`, `engine` — да, `main.py` — нет.
-"""
+"""JSON API врачей: только разбор запроса и сборка ответа, правила — в routes.py."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -72,7 +63,7 @@ def _summary(dk: str, name: str, rows: list, days: list) -> dict:
 
 
 def _today_rows(rows: list) -> list[dict]:
-    """Сегодняшний список врача — те же строки, что у старой таблицы дня."""
+    """Сегодняшний список врача."""
     return [{
         "id": r["id"],
         "time": r["starts_at"].astimezone(eng.TZ).strftime("%H:%M"),
@@ -114,11 +105,7 @@ async def _card(dk: str, request: Request) -> dict:
         "warning": tpl.format(svc=", ".join(orphan_names)) if tpl else "",
         "week": _week_cells(dk, mine_wk, today),
         "today": _today_rows(today_rows),
-        # ⭐ Кнопки исхода — ТА ЖЕ матрица, что у списка дня
-        # (`core.visits.status_actions`), а не свой набор рядом. Своя копия
-        # «какие кнопки у завершённого визита» разошлась бы с журналом молча:
-        # закрытая запись теряла бы кнопку возврата в одном месте и сохраняла
-        # в другом, а увидеть это можно, только открыв оба экрана.
+        # кнопки исхода — та же матрица, что у списка дня: своя копия разошлась бы с журналом молча
         "actions": all_status_actions(),
         "note_actions": all_status_actions(is_note=True),
         "services": _service_rows(dk),

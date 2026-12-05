@@ -18,10 +18,7 @@ import html
 from ...core.auth import PIN_MAX
 from ...core.layout import _ic
 
-# Вход — ОДНИМ PIN: пароль у каждого свой (это стережёт pin_free), и сервер
-# находит человека по нему (`verify_pin`). Поле «ID (opțional)» снято 22.10.2026
-# (Олег) — наследие времён до уникальности PIN; форма `uid` по-прежнему
-# ПРИНИМАЕТ (`routes.try_login`): старые вкладки и наборы его шлют.
+# Вход одним PIN — сервер находит человека по нему; `uid` форма всё же принимает: его шлют старые вкладки.
 PIN_INPUT = ("<input type='password' name='password' placeholder='PIN' autofocus required "
              f"inputmode='numeric' pattern='[0-9]*' maxlength='{PIN_MAX}' "
              "style='text-align:center;font-size:28px;letter-spacing:12px'>")
@@ -29,9 +26,7 @@ PASS_INPUT = "<input type='password' name='password' placeholder='Parola' autofo
 
 
 def pick_input(people: list[dict], chosen: str = "") -> str:
-    """Вход ИЗ СЕТИ (02.11): человек выбирается списком, PIN сверяется только
-    с ним (`routes.try_login`, `remote`). На самом ПК — прежний один PIN.
-    Курсор в PIN, если человек уже выбран (повтор после неудачи)."""
+    """Вход из сети: человек — списком; курсор в PIN, если он уже выбран (повтор после неудачи)."""
     opts = "".join(
         f"<option value='{html.escape(p['id'])}'"
         f"{' selected' if p['id'] == chosen else ''}>{html.escape(p['name'])}</option>"
@@ -41,18 +36,8 @@ def pick_input(people: list[dict], chosen: str = "") -> str:
     return (f"<select name='uid' required aria-label='Persoana'"
             f"{'' if chosen else ' autofocus'}>{first}{opts}</select>{pin}")
 
-# ⛔ На входе НЕ пишем, как сбросить забытый PIN (было до 08-11: «закройте
-# программу и удалите data\\auth.json»). Совет расходился с FAQ, и расходился в
-# опасную сторону: FAQ отвечает «пусть второй директор задаст новый пароль, а
-# если директор один — напишите нам», а удаление файла сносит ВСЕ учётки и роли
-# разом и вдобавок поднимает сигнализацию подмены auth.json — директор получает
-# баннер о взломе за то, что выполнил инструкцию с нашего же экрана. Ответ
-# живёт в одном месте: Setări → FAQ, «Am uitat PIN-ul de intrare».
-#
-# Заголовок входа — имя клиники и больше ничего. «— registrul clinicii» было
-# третьим повтором одного и того же: то же слово стоит в заголовке окна, а над
-# формой уже висит знак. Ровно от этого повтора избавились в шапке журнала (см.
-# комментарий у топбара в core/layout.py), здесь он просто дожил дольше.
+# Как сбросить забытый PIN, здесь не пишем: «удалите auth.json» снёс бы все учётки и поднял
+# тревогу подмены. Ответ — только в FAQ. Заголовок — одно имя клиники: над формой уже знак.
 
 LOGIN_TMPL = """<!doctype html><html lang="ro"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -156,12 +141,8 @@ ca de obicei, cu parola fiecărui utilizator.</p>
 </body></html>"""
 
 
-# auth.json исчез, а база его помнит (17.10): это сброс, не первая установка.
-# Папка данных открыта всем учёткам машины намеренно (вторая смена), поэтому
-# «удалить файл и назначить себе PIN» мог любой, кто сел за компьютер; теперь
-# новый первый PIN — только с подтверждением администратора Windows
-# (`privileged._auth_reset`). Для забывшего PIN директора путь тот же, что в
-# FAQ: написать нам; ему и так понадобится эта кнопка.
+# auth.json исчез, а база его помнит — сброс: первый PIN только с подтверждением администратора
+# Windows, иначе «удалить файл и назначить себе PIN» мог бы любой, кто сел за этот ПК.
 SETUP_ADMIN_TMPL = """<!doctype html><html lang="ro"><head><meta charset="utf-8">
 <title>__CLINIC__ — configurare</title><style>__FONTS__
  body{font-family:__FAMILY__;background:__ACCENT__;
@@ -240,13 +221,8 @@ va mai fi necesar. Păstrați foaia de recuperare mai departe.</p>
 </body></html>"""
 
 
-# ⛔ НЕ через standalone(): тот подставил бы имя и цвет клиники, а они в этом
-# состоянии пришли бы из демо-каркаса («DentPilot Demo» в PWA-теге) — страница
-# существует ровно затем, чтобы демо не показывалось как своё. Экран нарочно
-# нейтральный, без фирменного цвета.
-# Host не наш (`auth.host_allowed`, 17.10): запрос пришёл по чужому DNS-имени.
-# Та же нейтральная страница, что у битого профиля: имени клиники здесь нет
-# намеренно — отвечаем до того, как кому-либо что-либо показали.
+# Host не наш: нейтральная страница без имени клиники — отвечаем до того,
+# как кому-либо что-либо показали.
 BAD_HOST_TMPL = """<!doctype html><html lang="ro"><head><meta charset="utf-8">
 <title>DentPilot — adresă neacceptată</title><style>__FONTS__
  body{font-family:'Inter','Segoe UI',system-ui,sans-serif;background:#f5f6f7;
@@ -269,6 +245,8 @@ def bad_host_page(request) -> str:
             .replace("__FONTS__", fonts_css()))
 
 
+# Не через standalone(): имя и цвет пришли бы из демо-каркаса, а страница
+# существует ровно затем, чтобы демо не показывалось как своё.
 CONFIG_BROKEN_TMPL = """<!doctype html><html lang="ro"><head><meta charset="utf-8">
 <title>DentPilot — eroare</title><style>__FONTS__
  body{font-family:'Inter','Segoe UI',system-ui,sans-serif;background:#f5f6f7;

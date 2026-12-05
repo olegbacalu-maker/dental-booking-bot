@@ -1,16 +1,4 @@
-"""JSON-дверь журнала: вход и выход без перезагрузки (B4.4, 16.10.2026).
-
-Смена человека у стойки («Ieșire din cont» → PIN коллеги) до 16.10 шла
-документами: выход на страницу входа, форма, редирект на `/admin` — и окно
-программы гасло целиком три раза подряд (пустой лист, пустой каркас, панель),
-ровно то мигание, которое B4 убрал у остальных переходов. Здесь те же два
-действия отвечают конвертом, а экран PIN рисует клиент (`features/entry`).
-
-⛔ Проверку PIN, счётчик неудач, паузу и запись в ленту делает `try_login`
-из `routes.py` — ОДИН оракул на форму и на JSON. Второй, со своими ветками,
-разошёлся бы с первым в том, кого пускать (поэтому и файл в `_LOGIN_OK`
-теста раскладки — поимённо, как `routes.py`).
-"""
+"""JSON-дверь смены человека без перезагрузки окна; пускает или нет — только `try_login`."""
 from __future__ import annotations
 
 from fastapi import APIRouter, Request
@@ -26,18 +14,7 @@ router = APIRouter()
 
 @router.post("/api/auth/login")
 async def api_login(request: Request):
-    """Вход: `{"pin": …, "uid": …}` → кука вошедшего. Это сама дверь, куки
-    ещё нет — поэтому единственный маршрут под `/api/` БЕЗ `api_guard`
-    (`test_structure`, `_API_OPEN`). ⛔ Сверка Origin остаётся: чужой сайт в
-    браузере клиники иначе перебирал бы PIN-ы и накручивал счётчик до
-    блокировки — та же причина, что у формы (`same_origin_post`).
-
-    Коды — те же слова, что видит форма входа: `login_bad` (422), `lock_pin`
-    (423, `data.left` — секунды), `auth_broken` (409); из сети без `uid` —
-    `login_pick` (422, `data.people` — кого выбрать, 02.11). ⚠️ 401 здесь не
-    бывает намеренно: клиент на 401 уходит на страницу входа документом, а
-    экран PIN обязан показать отказ на месте.
-    """
+    """Вход: без `api_guard` (куки ещё нет), но со сверкой Origin; 401 не отдаём — отказ показывает экран PIN."""
     if not same_origin_post(request):
         return msg_json(False, status=403)
     body = await api_body(request) or {}
@@ -65,10 +42,7 @@ async def api_login(request: Request):
 
 @router.post("/api/auth/logout")
 async def api_logout(request: Request):
-    """Выход: кука снимается у браузера и отзывается на сервере, как у
-    `GET /admin/logout` (`auth.revoke_cookie`, 17.10). Под `api_guard`, как
-    весь `/api/`: на истёкшую куку — 401, и клиент запирает экран так же, он
-    и так снаружи."""
+    """Выход: кука снимается и отзывается, как у `GET /admin/logout`; под `api_guard`, как весь `/api/`."""
     if (deny := api_guard(request)) is not None:
         return deny
     revoke_cookie(request)

@@ -1,13 +1,4 @@
-"""Вход в журнал, первая установка PIN, выход и сигнализация auth.json.
-
-⚠️ Это одно из трёх мест, где законно зовётся оракул входа (`verify_pin`,
-`note_fail`, …): он привязан к папке, В КОТОРОЙ ИДЁТ ПРОГРАММА, и пишет в неё.
-Белый список в `test_structure` (`_LOGIN_OK`) называет файлы поимённо —
-чтобы будущий экран миграции не спрятался под «любой модуль с формой входа».
-Сам оракул — `try_login` ниже, ОДИН на форму и на JSON-дверь смены человека
-(`api.py`, B4.4): второй, со своими ветками, разошёлся бы с первым в том, кого
-пускать и что считать неудачей.
-"""
+"""Вход, первая установка PIN, выход, сигнализация auth.json; оракул входа один — `try_login`."""
 from __future__ import annotations
 
 import asyncio
@@ -40,30 +31,14 @@ from .pages import (LOGIN_TMPL, PASS_INPUT, PIN_INPUT, SETUP_ADMIN_TMPL,
 router = APIRouter()
 
 # Исходы входа — одни на форму (`?err=`) и на JSON (коды MSG_BANNER).
-# LOGIN_PICK (02.11) — вход из сети без выбора человека: PIN не проверялся.
+# LOGIN_PICK — вход из сети без выбора человека: PIN не проверялся.
 LOGIN_OK, LOGIN_BAD, LOGIN_LOCK, LOGIN_BROKEN = "ok", "bad", "lock", "broken"
 LOGIN_PICK = "pick"
 
 
 async def try_login(password: str, uid: str = "", peer: str = "", *,
                     remote: bool = False) -> tuple[str, dict | None, int]:
-    """Оракул входа: (исход, запись вошедшего, срок блокировки в секундах).
-
-    Один на форму входа и на `POST /api/auth/login`. Здесь всё, что решает,
-    пускать ли человека, и всё, что вход оставляет после себя: счётчик
-    неудач, пауза, строка в ленте, отпечаток auth.json, `last_login`.
-    `peer` — устройство (`auth.client_peer`): счётчик неудач и блокировка с
-    17.10 свои у каждого адреса, общий по сети — заслон от смены адресов.
-    ⚠️ Origin вызывающий сверяет САМ до вызова (`same_origin_post`): форма
-    отвечает на чужой POST пустым 403, JSON — конвертом; оракулу об этом знать
-    незачем. ⚠️ Куку тоже выдаёт вызывающий — ПОСЛЕ этого вызова: `verify_pin`
-    мог переписать файл v1→v2 и сменить ключ подписи (см. `verify_pin`).
-    `remote` — запрос не с этого ПК (`auth.client_is_local`, 02.11, разбор М7):
-    PIN без выбранного человека тогда не проверяется ВОВСЕ (`LOGIN_PICK`), а
-    не сверяется со всеми учётками: одна попытка из Wi-Fi иначе проверяла бы
-    каждую, и подбор шёл бы в N раз быстрее. На самом ПК вход прежний — по
-    одному PIN (Олег 22.10).
-    """
+    """Оракул входа: (исход, запись вошедшего, секунды блокировки); Origin и куку — вызывающий."""
     if auth_blocked():
         # проверять ввод не по чему — «PIN greșit» тут враньё, а счётчик
         # неудач наказал бы человека за наш же битый файл. Вложенность та же,
@@ -75,20 +50,14 @@ async def try_login(password: str, uid: str = "", peer: str = "", *,
     pw = password.strip()
     who = None
     if _pin_rec():
-        # логин необязателен: пароль у каждого свой (pin_free это стережёт), и
-        # заставлять регистратуру набирать ещё и id — трение на ровном месте.
-        # Указан явно — сверяем только с ним: так на телефоне у врача вход
-        # предсказуем, даже если однажды пароли всё-таки совпадут.
-        # ⚠️ .lower() — как в users/save: учётки заводятся ТОЛЬКО в нижнем
-        # регистре, а поле ID на телефоне получает автозаглавную букву. Без
-        # него врач с верным паролем видит «PIN greșit» и накручивает счётчик
-        # блокировки собственным телефоном.
+        # uid указан — сверяем только с ним; .lower(): учётки в нижнем регистре, а телефон
+        # ставит заглавную — верный PIN дал бы «PIN greșit» и рост счётчика
         uid = uid.strip().lower()[:32]
         if remote and not uid:
-            # не неудача: ничего не сверялось — счётчик не трогаем
+            # без человека не сверяем: одна попытка из сети проверяла бы все учётки; не неудача
             return LOGIN_PICK, None, 0
-        # PBKDF2 600k на учётку — в потоке: в цикле событий вход замораживал
-        # журнал всем рабочим местам на время проверки (разбор 02.11, М7)
+        # PBKDF2 600k на учётку — в потоке: в цикле событий вход заморозил бы
+        # журнал всем рабочим местам на время проверки
         who = await asyncio.to_thread(lambda: verify_pin(pw, uid=uid))
         ok = who is not None
     else:
@@ -99,22 +68,15 @@ async def try_login(password: str, uid: str = "", peer: str = "", *,
             # verify_pin мог молча переписать файл (миграция v1→v2, доливка
             # sid) — обновляем отпечаток, иначе следующий старт увидит «взлом»
             await remember_auth_file()
-            # Журнал входов (08-13): «кто входил вчера вечером» — вопрос, на
-            # который раньше отвечать было нечем: вход не оставлял следа
-            # нигде. Облачная ветка (ADMIN_KEY) не пишет: там нет людей, и
-            # строка «cineva a intrat» ничего бы не говорила.
+            # журнал входов — «кто входил вчера вечером»; у облачной ветки людей нет, она не пишет
             await db.log_clinic_event("login", "A intrat în registru",
                                       actor=_as_user(who)["name"])
             await db.set_meta(f"last_login:{who.get('id', 'clinic')}",
                               datetime.now(eng.TZ).isoformat())
         return LOGIN_OK, who, 0
     lock = note_fail(peer)
-    # Всплеск подбора — строкой в ленту, на СТУПЕНЯХ лестницы, а не на
-    # каждой неудаче (иначе спам). Удачный вход обнулит счётчик, но строка
-    # останется: серия «кто-то тыкал PIN у стойки» перестаёт быть тихой.
-    # С 17.10 строка называет УСТРОЙСТВО: телефон из Wi-Fi и стойка — разные
-    # истории. Общий счётчик пишет свою строку только когда в нём больше
-    # промахов, чем у этого устройства, — значит, адресов несколько.
+    # всплеск подбора — в ленту на ступенях лестницы, не на каждой неудаче; общий счётчик
+    # пишет, только когда промахов в нём больше, чем у устройства (адресов несколько)
     n_dev, n_all = (fail_count(peer) if peer else 0), fail_count()
     if lock and peer and n_dev in LOCK_STEP_COUNTS:
         await db.log_clinic_event(
@@ -143,9 +105,8 @@ def _wait_text(lock: int) -> str:
 @router.get("/admin/login", response_class=HTMLResponse)
 async def admin_login_page(request: Request, next: str = "/admin", err: str = "",
                            s: str = "", u: str = ""):
-    # ⚠️ auth_blocked, а не _auth_broken: то же условие, что в _guard. При
-    # заполненном ADMIN_KEY вход по ключу исправен, и разговор про битый файл
-    # увёл бы человека чинить то, что его беде не мешает.
+    # auth_blocked, как в _guard: при заполненном ADMIN_KEY вход исправен, и речь
+    # о битом файле увела бы чинить то, что беде не мешает
     broken = auth_blocked()
     if not _secret() and not broken:
         return RedirectResponse("/admin", status_code=303)
@@ -175,7 +136,7 @@ async def admin_login_page(request: Request, next: str = "/admin", err: str = ""
     else:
         err_html = ""
     nxt = next if next.startswith("/admin") else "/admin"
-    # из сети — со списком людей: PIN сверяется только с выбранным (02.11)
+    # из сети — со списком людей: PIN сверяется только с выбранным
     if pin_mode and not client_is_local(request):
         field = pick_input(login_people(), u)
     else:
@@ -217,9 +178,7 @@ async def admin_login(request: Request, password: str = Form(...),
 
 @router.get("/admin/logout")
 async def admin_logout(request: Request):
-    """Выход. Кука снимается у браузера И отзывается на сервере (17.10): в
-    сети клиники канал http, и подсмотренная кука иначе жила бы до смены PIN
-    (`auth.revoke_cookie`). Та же пара действий у JSON-двери (`api.py`)."""
+    """Выход: кука снимается и отзывается на сервере — подсмотренная по http жила бы до смены PIN."""
     revoke_cookie(request)
     resp = RedirectResponse("/admin/login", status_code=303)
     resp.delete_cookie("admin_auth")
@@ -235,9 +194,7 @@ _ASK_NOTE = {"1": "Confirmați în fereastra Windows care a apărut, apoi reînc
 
 
 async def _reset_block(request: Request) -> HTMLResponse | None:
-    """auth.json исчез, а база помнит его отпечаток — это сброс, не первая
-    установка (17.10): без разрешения администратора Windows
-    (`auth.reset_grant`) экран установки закрыт. None — можно ставить."""
+    """Сброс (auth.json исчез, отпечаток в базе) без разрешения админа Windows закрыт; None — можно ставить."""
     if not await db.get_meta("auth_fp"):
         return None                    # первая установка: файла не было
     if reset_grant(await db.get_meta("auth_reset_used") or "")[0]:
@@ -273,9 +230,7 @@ async def admin_setup_page(request: Request, err: str = ""):
         return HTMLResponse(standalone(SETUP_LOCAL_TMPL), status_code=403)
     if (block := await _reset_block(request)) is not None:
         return block
-    # границы — одной функцией, по состоянию сети: «4–6» здесь пережило
-    # подъём потолка до 8 (08-13), а с 17.10 минимум ещё и зависит от сети
-    # (6 при включённом «Acces din rețea» — флаг переживает переустановку)
+    # границы — одной функцией: числа в тексте пережили бы смену потолка, а минимум зависит от сети
     err_html = (f"<div class='err'>PIN-urile nu coincid sau nu au "
                 f"{pin_range_text()}</div>" if err else "")
     return (standalone(SETUP_TMPL).replace("__ERR__", err_html)

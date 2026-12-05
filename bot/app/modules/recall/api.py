@@ -1,11 +1,4 @@
-"""JSON API «Rechemări» (29.10.2026): список и отметка.
-
-Контракт — `docs/dentpilot-2/recall-api.md`. Правила те же, что у соседних
-`api.py`: `core`, `db`, `engine` — да, `main.py` — нет; считает только
-`core/recall.py`. Экран не живой поверхности (как Statistici): свой GET,
-команда отметки состояния не возвращает — экран перечитывает список, главная
-получает отметку конвертом живого канала.
-"""
+"""JSON API «Rechemări»: список и отметка; считает только `core/recall.py`, экран перечитывает список сам."""
 from __future__ import annotations
 
 from datetime import date, datetime
@@ -43,9 +36,9 @@ async def api_recall(request: Request):
     # пустой экран ведёт в Setări › Servicii только того, кому они открыты;
     # право решает сервер, клиент его не вычисляет
     d["can_settings"] = can(request_user(), PERM_CLINIC)
-    # статистика одной строкой (В4 → Б, Олег 29.10): то же право, что у списка
+    # статистика одной строкой: то же право, что у списка
     d["stats"] = await recall.stats(_today())
-    # кнопка «SMS» (30.10): текст и сегменты — сервера (шаблоны клиент не знает);
+    # кнопка «SMS»: текст и сегменты — сервера (шаблоны клиент не знает);
     # блок только у экрана — тихие часы зависят от часа, конверт главной — нет
     d["sms"] = recall.sms_head()
     if d["sms"]:
@@ -66,12 +59,7 @@ def _pair_args(b: dict) -> tuple[int, str]:
 
 @router.post("/api/recall/sms")
 async def api_recall_sms(request: Request):
-    """SMS пациенту из строки списка: {pid, service_id} (30.10, В1 = А).
-
-    Текст, ключ и отправку делает `sms_loop.send_recall` (синхронно, мимо
-    очереди, с записью в `sms_log`); здесь — право, пара, отказ пациента и
-    отметка `sms` после ответа сервера. При отказе — ничего не пишется.
-    """
+    """SMS из строки списка {pid, service_id}: шлёт `sms_loop.send_recall`; при отказе ничего не пишется."""
     if (deny := api_require(request, PERM_RECALL)) is not None:
         return deny
     b = await api_body(request) or {}
@@ -101,13 +89,7 @@ async def api_recall_sms(request: Request):
 
 @router.post("/api/recall/mark")
 async def api_recall_mark(request: Request):
-    """Отметка пары (пациент, услуга): {pid, service_id, result, until?}.
-
-    ⚠️ Отметка привязывается к ТЕКУЩЕМУ последнему done-визиту пары (цикл):
-    без него отмечать нечего — 409 `recall_gone` (вкладка смотрела на
-    устаревший список: визит удалили или сменили процедуру). `later` без
-    годной даты — 422. Летопись получает ГОТОВУЮ строку.
-    """
+    """Отметка пары {pid, service_id, result, until?} — к текущему последнему done-визиту; без него 409."""
     if (deny := api_require(request, PERM_RECALL)) is not None:
         return deny
     b = await api_body(request) or {}
