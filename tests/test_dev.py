@@ -1176,7 +1176,7 @@ _SAME_CASES = (
     ("py: метка вне файла тестов — код", "bot/c8.py", 'res.ok("a", True)\n', 'res.ok("b", True)\n', False),
     ("py: снят noqa", "bot/c9.py", "import os  # noqa: F401\n", "import os\n", False),
     ("py: не разбирается", "bot/c10.py", "x = 1\n", "x = (\n", False),
-    ("py: знак BOM", "bot/c11.py", "x = 1\n", "﻿x = 1\n", False),
+    ("py: знак BOM", "bot/c11.py", "x = 1\n", "\ufeffx = 1\n", False),
     ("py тест: метка", "tests/test_c1.py", 'res.ok("метка 28.11", True)\n', 'res.ok("метка", True)\n',
      True),
     ("py тест: метка f-строкой", "tests/test_c2.py", 'res.ok(f"n={n} 28.11", True)\n',
