@@ -139,11 +139,14 @@ def password() -> str | None:
 def set_password(pw: str) -> None:
     """В файл — шифротекст (dpapi), в окружение — открытый пароль: им дальше
     пользуется цикл. Без DPAPI (не Windows) — как есть, иначе у разработчика
-    настройка не работала бы вовсе. OSError — файл не пишется."""
+    настройка не работала бы вовсе. OSError — файл не пишется или DPAPI отказал."""
     p = _env_file()
     if p is None:
         raise OSError("DENTART_ENV_FILE nu este setat")
-    envfile.set_value(p, PASS_KEY, (dpapi.protect(pw) or pw) if pw else "")
+    stored = dpapi.protect(pw) if pw and dpapi.available() else pw
+    if stored is None:
+        raise OSError("DPAPI nu a criptat parola copiei")
+    envfile.set_value(p, PASS_KEY, stored)
     os.environ[PASS_KEY] = pw
 
 

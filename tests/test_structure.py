@@ -100,6 +100,7 @@ _PRELOAD_MOD = {p.rsplit("/", 1)[-1][:-3] for p in _PRELOAD}
 _LAUNCHER_COPY = ("app/core/autobackup.py", "app/core/restore.py", "app/core/dbkey.py",
                   "app/core/orders.py")
 _LAUNCHER_COPY_OK = _PRELOAD_MOD | {p.rsplit("/", 1)[-1][:-3] for p in _LAUNCHER_COPY}
+_BACKUP_LOOP = "app/core/backup_loop.py"
 
 # Провод Google — чистые модули: вход не знает проекта вовсе, чтение знает только ics, чтобы
 # событие API шло путём файла. Импорт базы или соседа утянул бы в провод состояние программы.
@@ -936,6 +937,26 @@ def suite(res: Result) -> None:
                 bad.append(f"{rel}:{n.lineno} → {', '.join(outside)}")
     res.ok("модули копий импортируемы лаунчером", not bad,
            "в шапке — то, что тянет приложение: " + "; ".join(bad))
+
+    # `protect` отвечает None и на Windows, когда CryptProtectData отказал: `protect(x) or x` кладёт секрет
+    # в файл открытым молча. «Как есть» — только без DPAPI вовсе, по `available()`.
+    def _protect(n) -> bool:
+        return isinstance(n, ast.Call) and (
+            (isinstance(n.func, ast.Name) and n.func.id == "protect")
+            or (isinstance(n.func, ast.Attribute) and n.func.attr == "protect"
+                and isinstance(n.func.value, ast.Name) and n.func.value.id == "dpapi"))
+
+    bad = [f"{rel}:{n.lineno} отказ DPAPI подменён открытым текстом (`protect(…) or …`)"
+           for rel, tree in src for n in _walk(tree)
+           if isinstance(n, ast.BoolOp) and isinstance(n.op, ast.Or) and any(map(_protect, n.values[:-1]))]
+    bl = by_path.get(_BACKUP_LOOP)
+    fn = next((f for f in _walk(bl) if isinstance(f, ast.FunctionDef) and f.name == "set_password"),
+              None) if bl is not None else None
+    if fn is None:
+        bad.append(f"{_BACKUP_LOOP}: нет set_password — якорь правила пропал")
+    elif not {"protect", "available"} <= _calls(fn):
+        bad.append(f"{_BACKUP_LOOP}: set_password пишет пароль копии мимо dpapi.protect/available")
+    res.ok("секрет под DPAPI не ложится в файл открытым при отказе", not bad, "; ".join(bad))
 
     bad = []
     for rel, ok in _GWIRE.items():

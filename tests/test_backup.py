@@ -41,7 +41,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "bot"))
 from app.core import autobackup, dbkey, restore  # noqa: E402
 
 from harness import (BOT, FIXTURES, TZ, Client, Clock, Result, Server, _rmtree_settled,  # noqa: E402
-                     add_appt, clinic_now, clinic_today, new_patient, shell_signal)
+                     add_appt, clinic_now, clinic_today, link_or_copy, new_patient, rewrite_copy,
+                     shell_signal)
 from test_api import NO_KEY  # noqa: E402
 
 PW = "parola-de-rezerva-2026"
@@ -798,3 +799,52 @@ def suite_available(res: Result) -> None:
         res.check("нет модуля — «недоступно»", backup.available(), False)
     finally:
         backup._load = real
+
+
+# ---------- 8. DPAPI отказал ----------
+
+# Одна копия дерева на обе ветки: «есть ли DPAPI» решает переменная стенда.
+_NO_DPAPI = '''
+
+def available() -> bool:
+    import os
+    return os.environ.get("DP_TEST_DPAPI") != "absent"
+
+
+def protect(text):
+    return None
+'''
+
+
+def suite_dpapi_refused(res: Result) -> None:
+    """Отказ DPAPI на Windows — `bad_env` и ничего в dental.env; без DPAPI вовсе — пароль как есть."""
+    work = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_dpapi_"))
+    dest = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_dest_"))
+    try:
+        bot = work / "bot"
+        shutil.copytree(BOT, bot, ignore=shutil.ignore_patterns("__pycache__"), copy_function=link_or_copy)
+        f = bot / "app" / "dpapi.py"
+        rewrite_copy(f, f.read_text(encoding="utf-8") + _NO_DPAPI)
+        for mode in ("refused", "absent"):
+            d = work / mode
+            d.mkdir()
+            env_path = d / "dental.env"
+            env_path.write_text("# Parola jurnalului /admin (gol = deschis):\nADMIN_KEY=\n", encoding="utf-8")
+            with Server(dir_=d, bot=bot, env={"DENTART_ENV_FILE": str(env_path), "DP_TEST_DPAPI": mode}) as s:
+                c = Client(s.url).login()
+                r = c.post_json("/api/settings/backup/auto", {"folder": str(dest), "password": PW})
+                auto = _auto(c)
+            env_text = env_path.read_text(encoding="utf-8")
+            if mode == "refused":
+                res.check("DPAPI отказал — bad_env, а не «сохранено»", r.msg, "bad_env")
+                res.ok("DPAPI отказал — пароля в dental.env нет, прочие строки целы",
+                       PW not in env_text and "DENTART_BACKUP_PASS" not in env_text and "ADMIN_KEY=" in env_text,
+                       env_text[:200])
+                res.ok("DPAPI отказал — ни пароль, ни папка не запомнились",
+                       not auto["has_pass"] and not auto["folder"], repr(auto))
+            else:
+                res.check("без DPAPI (не Windows) — сохранено", r.msg, "ok_bkp_auto")
+                res.ok("без DPAPI пароль лежит как есть", f"DENTART_BACKUP_PASS={PW}" in env_text, env_text[:200])
+    finally:
+        _rmtree_settled(work)
+        _rmtree_settled(dest)

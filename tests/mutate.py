@@ -126,6 +126,18 @@ MUTATIONS = [
      "\nfrom . import db  # noqa\n"),
     ("модули копий импортируемы лаунчером", "app/core/restore.py",
      "\nfrom .. import db  # noqa\n"),
+    # Пароль копии снова открытым при отказе DPAPI — тот самый откат, при живом `available()`.
+    ("секрет под DPAPI не ложится в файл открытым", "app/core/backup_loop.py",
+     ("    stored = dpapi.protect(pw) if pw and dpapi.available() else pw\n",
+      "    stored = (dpapi.protect(pw) or pw) if pw and dpapi.available() else pw\n")),
+    ("секрет под DPAPI не ложится в файл открытым", "app/core/gdoc.py",
+     "\ndef _mut(t):\n    return dpapi.protect(t) or t\n"),
+    ("секрет под DPAPI не ложится в файл открытым", "app/core/orders.py",
+     "\ndef _mut(t):\n    return protect(t) or ''\n"),
+    ("секрет под DPAPI не ложится в файл открытым", "app/core/backup_loop.py",
+     ("    stored = dpapi.protect(pw) if pw and dpapi.available() else pw\n", "    stored = pw\n")),
+    ("секрет под DPAPI не ложится в файл открытым", "app/core/backup_loop.py",
+     ("def set_password(", "def store_password(")),
     # Провод Google: вход не знает даже ics; чтение не знает базы, соседа-провода и движка —
     # и в теле функции тоже.
     ("провод Google знает из проекта только ics", "app/core/gauth.py",
@@ -1304,6 +1316,11 @@ LEGAL = [
     # смотрит только шапку, иначе краснело бы на том, что уже работает
     ("модули копий импортируемы лаунчером", "app/core/restore.py",
      "\ndef _mut():\n    from .storage import _data_dir  # noqa\n    return _data_dir\n"),
+    # «как есть» без DPAPI вовсе, по available(), — как `orders._seal`; и `or` после расшифровки
+    ("секрет под DPAPI не ложится в файл открытым", "app/core/gdoc.py",
+     "\ndef _mut(t):\n    return dpapi.protect(t) if dpapi.available() else t\n"),
+    ("секрет под DPAPI не ложится в файл открытым", "app/core/gdoc.py",
+     "\ndef _mut2(t):\n    return dpapi.unprotect(t) or ''\n"),
     # ⭐ Законная работа экрана раздвоения: он зовёт ОТДЕЛЬНЫЙ оракул
     # (`verify_source_pin`) и заводит счётчик в назначении. Правило про вход
     # обязано на это молчать — иначе первым же красным «на ровном месте» оно
