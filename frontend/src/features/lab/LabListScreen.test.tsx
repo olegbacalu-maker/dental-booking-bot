@@ -120,7 +120,7 @@ describe('LabListScreen', () => {
       { cause: 'ocluzie', payer: 'laborator', due_on: '', note: 'contact înalt pe 26' }))
   })
 
-  it('⛔ окно шага с движением гаснет: «Renunță» закрывает, узел стоит до конца перехода', async () => {
+  it('окно шага с движением гаснет: «Renunță» закрывает, узел стоит до конца перехода', async () => {
     allowMotion()
     const steps = [{ act: 'finalizat' as const, label: 'Finalizează', main: true }, { act: 'refacere' as const, label: 'Refacere', main: false }]
     get.mockImplementation((url: string) => Promise.resolve(url.startsWith('/lab/form') ? ok(form()) : ok(list([row({ status: 'proba', status_label: 'La probă', late: false, steps })]))))

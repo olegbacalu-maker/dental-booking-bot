@@ -8,13 +8,8 @@ import type { ApiError } from '../../types/api'
 import { VisitWorkbench } from './VisitWorkbench'
 import { visits, type VisitForm, type VisitPage } from './visits'
 
-/* Дневник визита во вкладке Vizite фиши (B6, шаг 4): тот же дневник, что на
-   странице (`VisitWorkbench`); визит — АДРЕСОМ фиши (`?tab=vizite&visit=`), и
-   загрузчик фиши его не носит (полный GET фиши = «Fișa deschisă» в журнале
-   доступа) — вкладка грузит дневник сама по номеру визита. `?back=` серверу —
-   адрес этой вкладки: страница «Pe tot ecranul» вернётся сюда, а форма шлёт
-   эхо сервера `page.back`, как и страница. Пока едет ДРУГОЙ визит, прежняя
-   форма снята: правили бы запись, которую уже покинули. */
+/* Вкладка грузит дневник сама: полный GET фиши писал бы «Fișa deschisă» в журнал доступа на каждую вкладку.
+   `?back=` — адрес вкладки, «Pe tot ecranul» вернётся сюда; пока едет другой визит, форма снята. */
 const T = {
   back: 'Vizite',
   full: 'Pe tot ecranul',

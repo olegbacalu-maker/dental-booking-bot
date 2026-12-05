@@ -7,7 +7,7 @@ import type { Board, StatsData } from './stats'
 import { loadStats, StatsScreen } from './StatsScreen'
 import { niceStep } from './StatsCharts'
 
-/* Подмена слоя сети — ТОЛЬКО в этих проверках (§26). */
+/* Подмена слоя сети — ТОЛЬКО в этих проверках. */
 const { get, post, postForm } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), postForm: vi.fn() }))
 vi.mock('../../services/api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../services/api')>()
@@ -26,7 +26,7 @@ const BOARD: Board = {
     { key: 'programari', label: 'Programări', icon: 'cal', text: '24', value: 24,
       badge: { dir: 'up', icon: 'caret-u', text: '+12%' }, trend: NONE,
       prev: '21', sub: '20 au venit · 3 anulate', series: [2, 4, 6, 3, 5, 2, 2] },
-    /* ⛔ Рост ПЛОХОГО: стрелка вверх, а направление `dn` — цвет красный. */
+    /* Рост ПЛОХОГО: стрелка вверх, а направление `dn` — цвет красный. */
     { key: 'prezenta', label: 'Rata de prezență', icon: 'checkin', text: '83%', value: 83,
       badge: { dir: 'dn', icon: 'caret-u', text: '+50%' }, trend: NONE,
       prev: '85%', sub: '2 neprezentări · cca 1 000 MDL pierdut', pct: 83 },
@@ -109,7 +109,7 @@ function dateFields() {
   return screen.getAllByDisplayValue(/2026-09/) as [HTMLInputElement, HTMLInputElement]
 }
 
-/* ⭐ F5: СВЕЖИЙ роутер на адресе, который экран записал, обязан попросить у
+/* F5: СВЕЖИЙ роутер на адресе, который экран записал, обязан попросить у
    сервера ТОТ ЖЕ период, что показывал экран до перезагрузки. */
 async function reload(router: ReturnType<typeof open>['router']) {
   const before = lastPath()
@@ -129,7 +129,7 @@ afterEach(() => {
 })
 
 describe('StatsScreen', () => {
-  it('из сети: вместо «Exportă programările» — слова сервера (02.11, журнал файлом только на ПК программы)', async () => {
+  it('из сети: вместо «Exportă programările» — слова сервера (журнал файлом только на ПК программы)', async () => {
     get.mockResolvedValueOnce(ok({ ...WEEK, remote: { code: 'only_local', tone: 'warn', text: 'Această acțiune se face doar pe calculatorul principal al clinicii' } }))
     open()
     expect(await screen.findByText('15.09.2026 — 21.09.2026')).toBeTruthy()
@@ -142,18 +142,17 @@ describe('StatsScreen', () => {
     open()
     expect(await screen.findByText('15.09.2026 — 21.09.2026')).toBeTruthy()
     expect(screen.getByText('Programări pe zile')).toBeTruthy()
-    /* подпись раздела — период и «comparat cu …» (08.10) */
+    /* подпись раздела — период и «comparat cu …» */
     expect(document.querySelector('.dp-react-root > .sub')?.textContent)
       .toBe('15.09.2026 — 21.09.2026 · comparat cu săptămâna trecută')
     expect(document.querySelectorAll('.stx-kpi').length).toBe(4)
     expect(screen.getByText('Dr. Ana')).toBeTruthy()
     expect(screen.getByText('Consultație')).toBeTruthy()
     expect(screen.getByText('Fișă actualizată')).toBeTruthy()
-    /* Ссылка на фишу пациента из ленты — как на старой странице. */
+    /* Ссылка на фишу пациента из ленты. */
     expect(screen.getByRole('link', { name: 'Ion P' }).getAttribute('href'))
       .toBe('/admin/patient/7')
-    /* Кольца источников нет: у клиники без бота это тавтология, а долю бота
-       сервер при живом боте пишет строкой разбора «Programări». */
+    /* Кольца источников нет: у клиники без бота это тавтология. */
     expect(screen.queryByText('Surse programări')).toBeNull()
   })
 
@@ -161,11 +160,11 @@ describe('StatsScreen', () => {
     get.mockResolvedValueOnce(ok(WEEK))
     open()
     await screen.findByText('15.09.2026 — 21.09.2026')
-    /* ⛔ `data-count` равен значению ВСЕГДА: анимация — представление, а не
+    /* `data-count` равен значению ВСЕГДА: анимация — представление, а не
        источник правды. */
     const b = document.querySelector('[data-kpi="incasari"] b[data-count]')!
     expect(b.getAttribute('data-count')).toBe('4200')
-    /* ⚠️ Разделитель тысяч у счётчика свой (текст переписывается на каждом
+    /* Разделитель тысяч у счётчика свой (текст переписывается на каждом
        кадре), и он обязан СОВПАДАТЬ со строкой сервера. */
     expect(b.textContent).toBe(BOARD.kpis[0]!.text)
     /* У каждой карточки — значение прошлого периода, названного по имени. */
@@ -196,7 +195,7 @@ describe('StatsScreen', () => {
     await screen.findByText('Programări pe zile')
     const cols = () => document.querySelectorAll('.stx-bcol')
     expect(cols().length).toBe(7)
-    /* столбец фокусируем и назван (08.10): подсказка — теми же словами */
+    /* столбец фокусируем и назван: подсказка — теми же словами */
     expect(cols()[2]!.getAttribute('tabindex')).toBe('0')
     expect(cols()[2]!.getAttribute('aria-label')).toBe('Mi, 17.09.2026: 6 programări')
     expect(cols()[2]!.querySelector('.stx-tip')?.textContent).toBe('Mi, 17.09.2026: 6 programări')
@@ -211,7 +210,7 @@ describe('StatsScreen', () => {
     expect(cols()[3]!.getAttribute('aria-label')).toBe('Jo, 18.09.2026: 3 000 MDL')
     expect(document.querySelector('.stx-top')?.textContent).toBe('3 000 MDL')
     expect(screen.getByText('Jo, 18.09.2026 · 3 000 MDL')).toBeTruthy()
-    /* ⭐ Нулевой день — пустое место, а не столбик в пиксель. */
+    /* Нулевой день — пустое место, а не столбик в пиксель. */
     expect(document.querySelectorAll('.stx-bar').length).toBe(2)
   })
 
@@ -230,7 +229,7 @@ describe('StatsScreen', () => {
     open()
     await screen.findByText('Rata de prezență')
     const card = document.querySelector('[data-kpi="prezenta"]')!
-    /* ⛔ «0%» здесь читался бы как «никто не пришёл» */
+    /* «0%» здесь читался бы как «никто не пришёл» */
     expect(card.querySelector('.stx-kpi-v')?.textContent).toBe('—')
     expect(card.querySelector('.stx-badge')).toBeNull()
     expect(screen.getByRole('link', { name: /6 programări neînchise/ }).getAttribute('href'))
@@ -311,7 +310,7 @@ describe('StatsScreen', () => {
     expect(await screen.findByText('21.09.2026 — 21.09.2026')).toBeTruthy()
     expect(get).toHaveBeenLastCalledWith('/stats?from=2026-09-21&to=2026-09-21',
       expect.anything())
-    /* ⭐ Адрес ведёт РОУТЕР, и заменой: смена периода не копит шагов «Назад». */
+    /* Адрес ведёт РОУТЕР, и заменой: смена периода не копит шагов «Назад». */
     expect(router.state.location.search).toBe('?from=2026-09-21&to=2026-09-21')
     expect(router.state.historyAction).toBe('REPLACE')
   })
@@ -321,7 +320,7 @@ describe('StatsScreen', () => {
     open('/admin/stats?from=2026-09-01&to=2026-09-10')
     expect(await screen.findByText('01.09.2026 — 10.09.2026')).toBeTruthy()
     expect(lastPath()).toBe('/stats?from=2026-09-01&to=2026-09-10')
-    /* ⛔ Одна граница — НЕ повод отбросить обе: недостающую достраивает
+    /* Одна граница — НЕ повод отбросить обе: недостающую достраивает
        `period()` сервера, как и на странице после F5 (X..сегодня). */
     cleanup()
     open('/admin/stats?from=2026-09-01')
@@ -436,17 +435,17 @@ describe('StatsScreen', () => {
     expect(get).toHaveBeenCalledTimes(2)
   })
 
-  it('B3: без права — экран НЕ монтируется, уход туда же, куда страница сервера', async () => {
+  it('без права — экран НЕ монтируется, уход туда же, куда страница сервера', async () => {
     get.mockRejectedValueOnce(DENIED)
     const navigate = vi.fn()
     open('/admin/stats', navigate)
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/admin?msg=no_access'))
-    /* ⛔ Ни плашки отказа внутри раздела, ни его кадра: экрана нет. */
+    /* Ни плашки отказа внутри раздела, ни его кадра: экрана нет. */
     await waitFor(() => expect(document.querySelector('.dp-react-root')).toBeNull())
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('B3: право отняли посреди сеанса — первый же переход уводит, старый период не остаётся', async () => {
+  it('право отняли посреди сеанса — первый же переход уводит, старый период не остаётся', async () => {
     get.mockResolvedValueOnce(ok(WEEK)).mockRejectedValueOnce(DENIED)
     const navigate = vi.fn()
     open('/admin/stats', navigate)

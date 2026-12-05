@@ -4,7 +4,7 @@ import type { ApiResult } from '../../services/api'
 import type { PatientRow, PatientsPage } from '../patients/patients'
 import { QuickFind } from './QuickFind'
 
-/* Подмена слоя сети — ТОЛЬКО в этих проверках (§26). */
+/* Подмена слоя сети — ТОЛЬКО в этих проверках. */
 const { get, post, postForm } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), postForm: vi.fn() }))
 vi.mock('../../services/api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../services/api')>()
@@ -63,7 +63,7 @@ describe('QuickFind', () => {
     fireEvent.change(await screen.findByLabelText(/Nume sau telefon/),
                      { target: { value: 'Ion' } })
     await vi.waitFor(() => expect(screen.getAllByRole('button').length).toBe(2))
-    /* ⛔ Без этих двух полей список красив и бесполезен: два «Ion Popescu»
+    /* Без этих двух полей список красив и бесполезен: два «Ion Popescu»
        неразличимы, и регистратура откроет не ту фишу. */
     expect(container.textContent).toContain('069000001')
     expect(container.textContent).toContain('Dr. Damir Ion')
@@ -81,7 +81,7 @@ describe('QuickFind', () => {
     fireEvent.keyDown(input, { key: 'ArrowDown' })
     fireEvent.keyDown(input, { key: 'ArrowDown' })
     fireEvent.keyDown(input, { key: 'Enter' })
-    /* ⚠️ Именно третий: проверка на «открылся хоть кто-то» пережила бы
+    /* Именно третий: проверка на «открылся хоть кто-то» пережила бы
        экран, который всегда открывает первого. */
     expect(navigate).toHaveBeenCalledWith('/admin/patient/33')
   })
@@ -109,9 +109,7 @@ describe('QuickFind', () => {
     await vi.waitFor(() => expect(screen.getAllByRole('button').length).toBe(1))
     fireEvent.change(input, { target: { value: 'A' } })
     fireEvent.change(input, { target: { value: 'Ma' } })
-    /* ⚠️ Пауза перед поиском по «Ma» ещё идёт. Спрятать ответ, пока запрос
-       короткий, мало: без стирания здесь снова стояла бы «Ana», и Enter
-       открыл бы фишу, которую никто не искал. */
+    /* Пауза перед «Ma» ещё идёт: без стирания здесь стояла бы «Ana», и Enter открыл бы чужую фишу. */
     expect(screen.queryAllByRole('button')).toHaveLength(0)
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(navigate).not.toHaveBeenCalled()
@@ -126,9 +124,7 @@ describe('QuickFind', () => {
     fireEvent.change(input, { target: { value: 'Ion' } })
     await vi.waitFor(() => expect(screen.getAllByRole('button').length).toBe(2), { timeout: 2000 })
     fireEvent.change(input, { target: { value: '069000002' } })
-    /* ⚠️ На экране ещё список по «Ion», а в поле уже телефон второго
-       однофамильца. Enter здесь открыл бы ПЕРВОГО — по запросу, которого в
-       поле больше нет. */
+    /* Список ещё по «Ion», а в поле телефон однофамильца: Enter открыл бы ПЕРВОГО по ушедшему запросу. */
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(navigate).not.toHaveBeenCalled()
   })
@@ -146,7 +142,7 @@ describe('QuickFind', () => {
     fireEvent.change(input, { target: { value: '069000002' } })
     fireEvent.click(screen.getAllByRole('button')[0] as HTMLButtonElement)
     expect(navigate).not.toHaveBeenCalled()
-    /* ⚠️ Запрет обязан СНИМАТЬСЯ: экран, который глотает Enter всегда,
+    /* Запрет обязан СНИМАТЬСЯ: экран, который глотает Enter всегда,
        прошёл бы обе проверки выше. */
     await vi.waitFor(() => expect(screen.getAllByRole('button').length).toBe(1), { timeout: 2000 })
     fireEvent.keyDown(input, { key: 'Enter' })

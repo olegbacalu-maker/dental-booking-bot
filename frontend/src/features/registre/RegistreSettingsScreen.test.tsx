@@ -6,9 +6,7 @@ import { openScreen } from '../../test/openScreen'
 import { loadRegistreSettings, RegistreSettingsScreen } from './RegistreSettingsScreen'
 import type { Catalog } from './registre'
 
-/* Setări › Registre sanitare (10.11): каталог по видам, редактор строки,
-   «Lampă nouă» после вопроса, отказ сервера — его словами и полем;
-   «Personal pentru registre» — имя, функция, «verifică curățenia» (10.11). */
+/* Отказ сервера — его словами и полем; «Lampă nouă» — только после вопроса. */
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
 vi.mock('../../services/api', async (importOriginal) => {

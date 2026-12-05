@@ -12,10 +12,7 @@ import { asApiError } from '../../services/api'
 import { VisitWorkbench } from './VisitWorkbench'
 import { VISIT_LEAVE, VISIT_UNSAVED, visits, type VisitForm, type VisitPage } from './visits'
 
-/* Дневник визита (C19) как страница — из журнала, с «Înapoi» по `?back=`.
-   Сам дневник (шапка визита, графы, шаблоны, позиции плана) — в
-   `VisitWorkbench`, он же стоит во вкладке Vizite фиши (B6, шаг 4). Здесь —
-   загрузка, ожидание при переходе на другой визит, запись и плашки. */
+/* Дневник визита страницей; сам дневник — `VisitWorkbench`, он же во вкладке Vizite фиши. */
 const T = {
   back: 'Înapoi',
   card: 'Fișa pacientului',
@@ -30,13 +27,7 @@ interface Props {
   navigate?: (url: string) => void
 }
 
-/**
- * Данные грузит роутер (B2.3): номер — из пути, «Înapoi» — `?back=` ТЕКУЩЕГО
- * адреса, и больше ниоткуда (не из узла: тот описывает документ). Значение
- * уходит серверу как есть, а экран показывает и шлёт ТОЛЬКО эхо сервера
- * `page.back`: проверяет адрес возврата один `_visit_back`, и чужой
- * `?back=http://…` не станет живой ссылкой. Сам экран адрес не пишет.
- */
+/** `?back=` уходит серверу как есть, экран берёт только его эхо `page.back` — чужой адрес ссылкой не станет. */
 export const loadVisit: RouteLoad<VisitPage> = (signal, p, q) =>
   visits.get(Number(p.appt_id), queryParam(q, 'back'), signal)
 
@@ -77,9 +68,7 @@ export function VisitScreen({ aid, navigate = defaultNavigate }: Props) {
     )
   }
 
-  /* ⚠️ Переход роутером на другой визит: пока ответа нет, форма НЕ
-     показывается — иначе правили бы запись, которую уже покидают. То же
-     ожидание, что и при открытии визита. */
+  /* Переход на другой визит: до ответа формы нет — иначе правили бы запись, которую уже покидают. */
   if (state.status === 'loading' || pending) {
     return <section className="dp-react-root" aria-busy="true"><div className="vwrap"><div className="fcard" /></div></section>
   }

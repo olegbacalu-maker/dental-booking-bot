@@ -6,12 +6,7 @@ import { openScreen } from '../../test/openScreen'
 import { loadRegistre, RegistreScreen } from './RegistreScreen'
 import type { CleanRow, CycleRow, RegData, UvRow } from './registre'
 
-/* «Registre» (10.11, вариант B): «Azi» — плитки оборудования, старт и
-   закрытие цикла, лампа, уборка и проверка; «Istoric» — таблица бланка,
-   исправление новой записью, удаление только с правом. Правила (подпись,
-   однократное закрытие, ресурс лампы) — сервера и `tests/test_registre.py`;
-   здесь только то, что рисует и шлёт экран. ⛔ Учётки и времени экран не шлёт;
-   КТО СДЕЛАЛ — человек из окна (`doer`, registre-people 10.11). */
+/* Правила — сервера и `tests/test_registre.py`; здесь то, что рисует и шлёт экран (учётки и времени он не шлёт). */
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
 vi.mock('../../services/api', async (importOriginal) => {
@@ -304,7 +299,7 @@ describe('RegistreScreen — «Istoric și tipar»', () => {
     expect(screen.getByRole('link', { name: /Tipărește/ }).getAttribute('href')).toBe('/admin/registre/tipar/257?month=2026-11')
     expect(screen.getByRole('link', { name: /Excel/ }).getAttribute('href')).toBe('/admin/registre/excel/257?month=2026-11')
     expect(screen.queryByRole('button', { name: /Șterge nr/ })).toBeNull()
-    // кто сделал — человек, под ним учётка; строка до 10.11 — «cont (înreg. veche)»
+    // кто сделал — человек, под ним учётка; старая строка — «cont (înreg. veche)»
     expect(screen.getByText(/Semnăturile — de mână, pe foaia tipărită/)).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: /Curățenie/ }))
     const r2 = document.querySelector('[data-row="2"]') as HTMLElement

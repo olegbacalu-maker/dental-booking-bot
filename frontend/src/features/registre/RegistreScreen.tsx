@@ -14,17 +14,8 @@ import {
   type Art, type Bio, type CleanRow, type CycleRow, type Person, type RegData, type RegKey, type Test, type UvRow,
 } from './registre'
 
-/* «Registre» (10.11.2026, вариант B — слово Олега): санитарные регистры
-   257/e (автоклав), 502/e (генеральная уборка), 501/e (УФ-лампы).
-   «Azi» — плитки оборудования у кресла: одно касание до нужного окна;
-   «Istoric și tipar» — журналы за месяц колонками бланка, лист и Excel.
-   КТО СДЕЛАЛ — человек из окна (каталог «Personal», «Alt nume» туда же),
-   учётку и время ставит сервер (registre-people 10.11, «Вариант 1» Олега);
-   подпись — рукой на листе. Исправление — новой строкой с причиной; удаляет
-   только директор (право — `can.delete`).
-   Экран не живой поверхности: после команды перечитывает `GET /api/registre`
-   (без кадра загрузки — прежние данные стоят до ответа). Минуты идущего цикла
-   и включённой лампы считает браузер по отметке сервера. */
+/* КТО СДЕЛАЛ — человек из окна, учётку и время ставит сервер. После команды экран перечитывает данные
+   без кадра загрузки; минуты идущего цикла и лампы считает браузер по отметке сервера. */
 
 const T = {
   today: 'Azi',
@@ -80,7 +71,7 @@ const T = {
   offline: 'Programul nu răspunde. Reîncercați.',
   noRows: '— nicio înregistrare în luna aceasta —',
   equip: 'Echipamente',
-  /* 2.14.1 (канарейка 2.14.0): пустой список — не тупик */
+  /* пустой список — не тупик */
   ownArt: 'Alt articol', ownSol: 'Altă soluție', own: 'Adaugă', ownHint: 'se scrie doar în această înregistrare',
   noArts: 'Lista de articole este goală.', noSols: 'Lista de soluții este goală.',
   addIn: 'Adăugați în Setări › Registre sanitare', askDir: 'Directorul le adaugă în Setări › Registre sanitare.',
@@ -354,7 +345,7 @@ function History({ d, reg, setReg, setMonth, back, open, remove }: {
   )
 }
 
-/** Кто сделал + мелко «înreg. <учётка>» и время; строка до 10.11 — «cont (înreg. veche)». */
+/** Кто сделал + мелко «înreg. <учётка>» и время; старая строка без исполнителя — «cont (înreg. veche)». */
 function Who({ r, children }: { r: CycleRow | CleanRow | UvRow; children?: ReactNode }) {
   return (
     <span className="rg-who"><b>{r.doer}</b><small>{r.legacy ? T.legacy : `${T.regBy} ${r.actor}`}</small>

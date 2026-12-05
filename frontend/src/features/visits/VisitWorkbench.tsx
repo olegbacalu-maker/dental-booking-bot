@@ -6,15 +6,8 @@ import { asApiError } from '../../services/api'
 import { mdl } from '../patients/card/card'
 import { visits, type VisitForm, type VisitPage } from './visits'
 
-/* «Consultație» — дневник визита (C19; с 26.09 ОДИН на два места): те же
-   слова, графы и кнопки, что у старой страницы. Шаблон заполняет ТОЛЬКО пустые
-   графы (клик не должен стереть вписанное руками); отмеченные позиции плана
-   сервер финализирует на этом визите. Отменённому/неявившемуся форма не
-   даётся — запись, если успела появиться, показывается для чтения.
-   Владельцы двое: страница `/admin/visit/{aid}` (из журнала) и вкладка Vizite
-   фиши (B6, шаг 4); загрузка и запись — у владельца, черновик — здесь,
-   привязан к странице, с которой начат: свежая страница после сохранения даёт
-   форме свои значения, отказ ввод не трогает. */
+/* Один дневник на два места; загрузка и запись — у владельца, черновик привязан к странице, с которой начат.
+   Шаблон заполняет ТОЛЬКО пустые графы: клик не должен стереть вписанное руками. */
 const T = {
   title: 'Consultație',
   visit: 'vizita',
@@ -22,9 +15,9 @@ const T = {
   diary: 'Jurnalul consultației',
   diarySub: 'partea de jurnal a fișei 043/e',
   tplHint: 'Șablonul completează doar câmpurile goale',
-  /* шаблоны клиники по услуге (10.11): тексты — из Setări › Șabloane consultație */
+  /* шаблоны клиники по услуге: тексты — из Setări › Șabloane consultație */
   fromTpl: 'Din șablon',
-  /* встроенные заготовки (08-08) — подписаны, чтобы не путать с шаблонами клиники */
+  /* встроенные заготовки — подписаны, чтобы не путать с шаблонами клиники */
   general: 'Șabloane generale:',
   fromTplHint: 'Din șablon — textele clinicii pentru serviciul vizitei și procedurile bifate, '
     + 'cu dintele și data. Completează doar câmpurile goale.',
@@ -135,11 +128,8 @@ export function VisitWorkbench({ page, saving, onSave, embedded = false, onDirty
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    /* ⭐ Отметка финализирует позицию, и её цена входит в сольд без отдельной
-       записи платежа — то же следствие, что у «Finalizează» плана, а вопрос
-       был только там (14.10, слово Олега). «Нет» — ничего не уходит, отметки
-       и графы остаются. Вопрос — когда отмеченное двигает деньги; называет он
-       ВСЕ отмеченные (без цены тоже станет «Finalizat»), сумма — их цен. */
+    /* Отметка финализирует позицию, и цена входит в сольд — как у «Finalizează», поэтому и вопрос тот же:
+       он называет ВСЕ отмеченные (без цены тоже станут «Finalizat»). */
     const marked = page.plan.open.filter((it) => cur.done.includes(it.id))
     const sum = marked.reduce((s, it) => s + it.price, 0)
     if (sum > 0) {

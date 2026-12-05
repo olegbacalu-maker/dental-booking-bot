@@ -6,10 +6,7 @@ import { openScreen } from '../../test/openScreen'
 import { loadRecall, RecallScreen } from './RecallScreen'
 import type { RecallData, RecallRow } from './recall'
 
-/* Экран «Rechemări» (29.10): вкладки со счётчиками, строка, пустые
-   состояния (К7а/К7б), меню отметок → команда и перечитывание, окно письма
-   (mailto + «Copiază» + «E-mail trimis»), фильтр по услуге. Правило списка
-   — сервера; здесь только то, что рисует и шлёт экран. */
+/* Правило списка — сервера; здесь только то, что рисует и шлёт экран. */
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
 vi.mock('../../services/api', async (importOriginal) => {
@@ -49,7 +46,7 @@ const DATA: RecallData = {
   sms: null,
 }
 
-/* Plus с кнопкой SMS (30.10): текст и сегменты — сервера; причины — кодами */
+/* Plus с кнопкой SMS: текст и сегменты — сервера; причины — кодами */
 const SMS_TEXT = 'Buna ziua! Clinica Test va reaminteste ca a venit timpul pentru controlul periodic. Pentru programare: +373 60 000 000. O zi buna!'
 const DATA_SMS: RecallData = {
   ...DATA,
@@ -101,7 +98,7 @@ describe('RecallScreen', () => {
     expect(v.className).toContain('dim')
     expect(v.querySelector('.rc-pill.amber')?.textContent).toContain('nu răspunde ×2 · 28.10 Ana')
     expect(screen.getByText(/Servicii urmărite: Igienizare \(6 luni\) · Consultație \(12 luni\)/)).toBeTruthy()
-    /* статистика одной строкой (В4 → Б): цифры сервера, прошлый месяц рядом */
+    /* статистика одной строкой: цифры сервера, прошлый месяц рядом */
     expect(document.querySelector('.rc-stats')?.textContent)
       .toBe('Luna aceasta: contactați 4 · programați 1 · luna trecută: 0 · 0')
   })

@@ -1,10 +1,6 @@
 import { api, type ApiResult } from '../../services/api'
 
-/* «Registre» (10.11.2026): формы ответов — bot/app/modules/registre/api.py,
-   правила — bot/app/core/registre.py. КТО СДЕЛАЛ — человек из окна (`doer`,
-   каталог «Personal»; registre-people 10.11); учётку, внёсшую запись, и
-   время ставит СЕРВЕР: клиент их не присылает. Тексты ответов — сервера
-   (MSG_BANNER); здесь только формы и адреса. */
+/* Формы ответов — bot/app/modules/registre/api.py. Учётку и время записи ставит СЕРВЕР: клиент их не присылает. */
 
 export type RegKey = '257' | '502' | '501'
 export type Test = '' | 'ok' | 'fail'
@@ -18,7 +14,7 @@ interface RowBase {
   reg: RegKey
   /** Учётка, внёсшая запись. */
   actor: string
-  /** Кто сделал — человек из окна; у строк до 10.11 (`legacy`) — та же учётка. */
+  /** Кто сделал — человек из окна; у старых строк без исполнителя (`legacy`) — та же учётка. */
   doer: string
   legacy: boolean
   /** «dd.mm.yyyy HH:MM» — время программы, когда строка записана. */
@@ -38,7 +34,7 @@ export interface CycleRow extends RowBase {
 
 export interface CleanRow extends RowBase {
   room_id: number | null; room: string; plan: string; done: string; solution: string
-  /** `sup_actor` — кто проверил (человек), `sup_by` — учётка; пусто у проверок до 10.11. */
+  /** `sup_actor` — кто проверил (человек), `sup_by` — учётка; пусто у старых проверок. */
   sup_actor: string; sup_by: string; sup_at: string; actor_id: string
 }
 

@@ -15,7 +15,7 @@ export interface VisitAppt {
   status: string
   status_label: string
   comment: string
-  /** у услуги визита есть шаблон дневника клиники (10.11, «Din șablon») */
+  /** у услуги визита есть шаблон дневника клиники («Din șablon») */
   tpl: boolean
 }
 
@@ -73,7 +73,7 @@ export const visits = {
     api.get<VisitPage>(`/visits/${aid}${back ? `?back=${encodeURIComponent(back)}` : ''}`,
       signal ? { signal } : {}),
   save: (aid: number, form: VisitForm) => api.post<VisitPage>(`/visits/${aid}`, form),
-  /** «Din șablon» (10.11): тексты шаблонов услуги визита и отмеченных позиций
+  /** «Din șablon»: тексты шаблонов услуги визита и отмеченных позиций
    *  с зубами и датой — правило сервера (`core/visit_tpl.compose`), ничего не пишет. */
   template: (aid: number, done: number[]) =>
     api.get<{ values: Record<string, string> }>(

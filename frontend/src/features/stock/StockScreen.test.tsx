@@ -109,7 +109,7 @@ describe('StockScreen', () => {
       { item_id: 9, qty_milli: 1000, reason: 'pacient', note: '', pid: 4, lot: 'TS-2405' }))
   })
 
-  it('⛔ окно склада с движением гаснет: «Renunță» закрывает, узел стоит до конца перехода', async () => {
+  it('окно склада с движением гаснет: «Renunță» закрывает, узел стоит до конца перехода', async () => {
     allowMotion()
     open()
     const tr = (await screen.findByText('Septanest 1:100 000')).closest('tr')!
