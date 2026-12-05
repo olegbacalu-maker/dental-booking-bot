@@ -11,6 +11,7 @@ import importlib
 import io
 import os
 import pathlib
+import posixpath
 import re
 import subprocess
 import sys
@@ -1193,12 +1194,36 @@ _SAME_CASES = (
     ("css: значение", "frontend/src/c3.css", ".a { color: red; }\n", ".a { color: blue; }\n", False),
     ("rs: комментарий", "shell/src/c1.rs", "let a = 1; // ⚠ почему\n", "let a = 1; // почему\n", True),
     ("rs: строка с //", "shell/src/c2.rs", 'let s = "// x";\n', 'let s = "// y";\n', False),
+    ("rs: правка сырой строки после //", "shell/src/c3.rs", 'let s = r#"http://a"#;\n', 'let s = r#"http://b"#;\n',
+     False),
+    ("rs: комментарий после сырой строки", "shell/src/c4.rs", 'let s = r##"a"#"##; // ⚠ x\n',
+     'let s = r##"a"#"##;\n', True),
+    ("rs: вложенный /* */ снят", "shell/src/c5.rs", "/* a /* b */ c */ let x = 1;\n", "let x = 1;\n", True),
     ("js: комментарий в строке кода", "scripts/c1.js", "const a = 1 // старое\n", "const a = 1\n", True),
     ("js: строка комментария между командами", "scripts/c2.js", "a()\n// x\nb()\n", "a()\nb()\n", True),
     ("js: две команды в одну строку", "scripts/c3.js", "a()\nb()\n", "a(); b()\n", False),
+    ("js: комментарий в ${…} шаблона снят", "scripts/c4.js", "const s = `a${b /* x */}c`\n", "const s = `a${b}c`\n",
+     True),
+    ("js: код в ${…} шаблона", "scripts/c5.js", "const s = `a${b}c`\n", "const s = `a${d}c`\n", False),
     ("ps1: комментарий", "scripts/c1.ps1", "$a = 1  # coordinator\n", "$a = 1  # why\n", True),
     ("ps1: блок <# #> снят", "scripts/c2.ps1", "<#\n block\n#>\n$b = 1\n", "$b = 1\n", True),
     ("ps1: строка с #", "scripts/c3.ps1", '$a = "# x"\n', '$a = "# y"\n', False),
+    ("ps1: here-string с #", "scripts/c4.ps1", '$s = @"\n# x\n"@\n', '$s = @"\n# y\n"@\n', False),
+    ("ps1: комментарий после here-string", "scripts/c5.ps1", "$s = @'\n# x\n'@\n$b = 1  # 05.12\n",
+     "$s = @'\n# x\n'@\n$b = 1\n", True),
+    ("sh: комментарий", "cloud/deploy/c1.sh", "set -eu\n# ⚠ x\nexit 0  # x\n", "set -eu\nexit 0\n", True),
+    ("sh: # в here-документе", "cloud/deploy/c2.sh", "cat <<EOF\n# x\nEOF\n", "cat <<EOF\n# y\nEOF\n", False),
+    ("sh: ${#…} — не комментарий", "cloud/deploy/c3.sh", "echo ${#a} x\n", "echo ${#a} y\n", False),
+    ("yml: комментарий", "cloud/deploy/c1.yml", "a: 1  # ⚠ x\n# y\nb: 2\n", "a: 1\nb: 2\n", True),
+    ("yml: # в блоке |", "cloud/deploy/c2.yml", "run: |\n  echo # x\n", "run: |\n  echo # y\n", False),
+    ("yml: отступ", "cloud/deploy/c3.yml", "a:\n  b: 1\n", "a:\nb: 1\n", False),
+    ("toml: комментарий", "cloud/c1.toml", "a = 1  # x\n", "a = 1\n", True),
+    ("html: комментарий <!-- --> снят", "cloud/c1.html", "<p>a</p>\n<!-- ⚠ x -->\n<p>b</p>\n",
+     "<p>a</p>\n<p>b</p>\n", True),
+    ("html: пробелы в значении атрибута", "cloud/c2.html", '<p title="a  b">x</p>\n', '<p title="a b">x</p>\n',
+     False),
+    ("html: комментарий в <script>", "cloud/c3.html", "<script>f() // x\n</script>\n", "<script>f()\n</script>\n",
+     True),
     ("прочее: json", "bot/c1.json", '{"a": 1}\n', '{"a": 1} \n', False),
     ("прочее: md", "docs/c1.md", "старое\n", "новое\n", False),
     ("новый файл", "bot/n1.py", None, "# почему\n", False),
@@ -1227,8 +1252,10 @@ def suite_same(res: Result) -> None:
     """`dev same` — изменилась только проза: по каждому языку проза и код, BOM, директивы, коды выхода.
 
     Чистка комментариев обязана доказать, что код не тронут: сверяется то, что исполняется —
-    дерево Python без docstring'ов, токены TypeScript, текст без комментариев у CSS, Rust, JS и
-    PowerShell. Остальные файлы — целиком. Без TypeScript сверка TS честно говорит «не сверить».
+    дерево Python без docstring'ов, токены TypeScript, текст без комментариев у CSS, Rust, JS,
+    PowerShell, shell, YAML, TOML и HTML. Остальные файлы — целиком. Без TypeScript сверка TS
+    честно говорит «не сверить». Пары на места, где `#` или `//` — текст, а не комментарий
+    (сырая строка Rust, here-string, блок YAML): иначе правка такого текста прошла бы прозой.
     """
     import shutil
     sys.path.insert(0, str(ROOT / "scripts"))
@@ -1298,6 +1325,10 @@ for name in ('check_split_red', 'check_privileged_red'):
     for b in m.BREAKS:
         pairs = b[2] if isinstance(b[2], list) else [(b[2], b[3])]
         out['red'].append([name, b[0], b[1], [list(p) for p in pairs]])
+spec = importlib.util.spec_from_file_location('cloud_mutate', root / 'cloud' / 'tests' / 'mutate.py')
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+out['cloud'] = [[name, rel, old] for name, rel, old, _new, _suites, _mark in m.MUTATIONS]
 sys.stdout.write(json.dumps(out, ensure_ascii=False))
 """
 
@@ -1336,8 +1367,15 @@ def _prose_spans(dev, p: pathlib.Path, src: str) -> list:
 
 
 def _on_prose(dev, p: pathlib.Path, src: str, at: int, was: str) -> list:
-    """Строки, где кусок `was` с позиции `at` задевает прозу; перевод строки в конце — не задевает."""
-    end = at + len(was.rstrip("\n"))
+    """Строки, где кусок `was` с позиции `at` задевает прозу; перевод строки в конце — не задевает.
+    Пробел в конце куска задевает комментарий, стоящий за ним в той же строке: чистка снимет
+    пробел вместе с комментарием, и кусок перестанет находиться."""
+    body = was.rstrip("\n")
+    end = at + len(body)
+    if body != body.rstrip(" \t"):
+        while end < len(src) and src[end] in " \t":
+            end += 1
+        end += 1
     return [ln for ln, a, b in _prose_spans(dev, p, src) if a < end and at < b]
 
 
@@ -1358,8 +1396,10 @@ def suite_anchors(res: Result) -> None:
         got = json.loads(r.stdout)
     except ValueError:
         got = {"mutate": [], "red": []}
-    res.ok("исходники нашлись: правки mutate.py и check_*_red.py разобраны",
-           len(got["mutate"]) > 100 and len(got["red"]) > 20, (r.stderr or r.stdout)[-600:])
+    got.setdefault("cloud", [])
+    res.ok("исходники нашлись: правки mutate.py, check_*_red.py и cloud/tests/mutate.py разобраны",
+           len(got["mutate"]) > 100 and len(got["red"]) > 20 and len(got["cloud"]) > 100,
+           (r.stderr or r.stdout)[-600:])
     texts: dict = {}
 
     def text_of(p: pathlib.Path) -> str | None:
@@ -1389,12 +1429,31 @@ def suite_anchors(res: Result) -> None:
     res.check("якоря mutate.py не лежат на прозе (комментарии, docstring'и)", prose, [])
     # пара: якорь с комментарием в хвосте строки проверка видит, тот же код без него — нет
     probe = pathlib.Path("probe.py")
-    src = 'class A:\n    """Список полей."""\n    id: int\n    service: str = ""   # только "name"\n'
+    src = ('class A:\n    """Список полей."""\n    id: int\n    service: str = ""   # только "name"\n'
+           'LIMIT = 3     # почему три\n')
     res.check("проверка видит якорь на комментарии и пропускает тот же код без него",
               [bool(_on_prose(dev, probe, src, src.find(w), w)) for w in
                ('    service: str = ""   # только "name"\n', '    service: str = ""', "    id: int\n",
-                'class A:\n    """Список')],
-              [True, False, False, True])
+                'class A:\n    """Список', "LIMIT = 3 ", "LIMIT = 3")],
+              [True, False, False, True, True, False])
+    # Мутация облака ищет место слома так же — точным текстом, ровно один раз; а её прогон
+    # посадка зовёт, только если ветка трогает облако, — устаревший якорь виден здесь раньше.
+    lost, prose = [], []
+    for name, rel, was in got["cloud"]:
+        where = posixpath.normpath("cloud/" + rel)
+        p = ROOT / where
+        src = text_of(p)
+        n = 0 if src is None else src.count(was)
+        if n != 1:
+            lost.append(f"место слома {was[:60]!r} в файле {where} встретилось {n} раз, нужно ровно 1 "
+                        f"(«{name}») — поправь пару вместе с кодом")
+            continue
+        touched = _on_prose(dev, p, src, src.find(was), was)
+        if touched:
+            prose.append(f"место слома {was[:60]!r} в файле {where}:{touched[0]} лежит на комментарии "
+                         f"(«{name}») — чистка его сломает; переставь пару на код")
+    res.check("пары cloud/tests/mutate.py — место слома ровно по разу в живом дереве", lost, [])
+    res.check("пары cloud/tests/mutate.py не лежат на прозе (комментарии, docstring'и)", prose, [])
     bad = []
     for script, name, rel, pairs in got["red"]:
         src = text_of(ROOT / rel)
@@ -1405,6 +1464,71 @@ def suite_anchors(res: Result) -> None:
                            + (f" однозначно (вхождений {n})" if n else "")
                            + f" ({script}, «{name}») — поправь якорь вместе с кодом")
     res.check("якоря check_split_red.py и check_privileged_red.py — ровно по разу в живом дереве", bad, [])
+
+
+_RELEASE_HELP = ("import sys; sys.argv = ['release.py']; sys.path.insert(0, 'scripts'); import release; "
+                 "release.find_token = lambda: 'x'; sys.exit(release.main())")
+
+
+def suite_help(res: Result) -> None:
+    """Справки из docstring'ов: `.\\dev` и его команды, `release.py`, `license_fixtures.py` отвечают.
+
+    Справку печатает сам `__doc__`: снятый чисткой docstring роняет `.\\dev` без аргументов,
+    `release.py` и `license_fixtures.py` на `None.split`, а `dev wt`, `land`, `heavy` печатают
+    `None`. Прогон этих путей не проходит — без набора упавшую справку увидел бы человек.
+    """
+    import ast
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+    scripts = ROOT / "scripts"
+    names = ("dev.py", "release.py", "license_fixtures.py")
+    res.ok("исходники нашлись: dev.py, release.py, license_fixtures.py",
+           all((scripts / n).is_file() for n in names))
+
+    def first_line(name: str) -> str:
+        try:
+            doc = ast.get_docstring(ast.parse((scripts / name).read_text(encoding="utf-8")))
+        except (OSError, SyntaxError):
+            return ""
+        return next((ln.strip() for ln in (doc or "").splitlines() if ln.strip()), "")
+
+    def run(*args: str) -> tuple[int, str]:
+        r = subprocess.run([sys.executable, *args], cwd=str(ROOT), capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", env={**os.environ, "PYTHONUTF8": "1"},
+                           timeout=120)
+        return r.returncode, (r.stdout or "") + (r.stderr or "")
+
+    head = first_line("dev.py")
+    code, out = run(str(scripts / "dev.py"), "--help")
+    res.ok("`.\\dev --help` — код 0, справка из docstring'а",
+           code == 0 and bool(head) and head in out and "Traceback" not in out, out[-400:])
+    code, out = run(str(scripts / "dev.py"))
+    res.ok("`.\\dev` без аргументов — та же справка, код 2",
+           code == 2 and bool(head) and head in out and "Traceback" not in out, out[-400:])
+    head = first_line("release.py")
+    code, out = run("-c", _RELEASE_HELP)
+    res.ok("`release.py` без команды — справка из docstring'а, код 2",
+           code == 2 and bool(head) and head in out and "Traceback" not in out, out[-400:])
+    head = first_line("license_fixtures.py")
+    code, out = run(str(scripts / "license_fixtures.py"), "--help")
+    res.ok("`license_fixtures.py --help` — код 0, описание из docstring'а",
+           code == 0 and bool(head) and head in out and "Traceback" not in out, out[-400:])
+
+    # команды, печатающие свой docstring справкой, — по исходнику: новая такая команда
+    # попадает сюда сама
+    src = (scripts / "dev.py").read_text(encoding="utf-8")
+    own = sorted(set(re.findall(r"print\((cmd_\w+)\.__doc__\)", src)))
+    res.ok("команды со справкой из docstring'а нашлись (wt, land, heavy)",
+           {"cmd_wt", "cmd_land", "cmd_heavy"} <= set(own), own)
+    res.check("у каждой такой команды docstring не пустой",
+              [n for n in own if not (getattr(dev, n, None).__doc__ or "").strip()], [])
+    for name, argv in (("cmd_wt", ["?"]), ("cmd_land", []), ("cmd_heavy", [])):
+        out_io = io.StringIO()
+        with contextlib.redirect_stdout(out_io):
+            code = getattr(dev, name)(argv)
+        text = out_io.getvalue().strip()
+        res.ok(f"`.\\dev {name[4:]}` без нужных аргументов — справка, а не «None»",
+               code == 2 and bool(text) and text != "None", text[:200])
 
 
 def suite_ports(res: Result) -> None:
@@ -1695,9 +1819,51 @@ def suite_land(res: Result) -> None:
         res.check("бандл свежее исходников — True", dev.bundle_state(repo)[0], True)
         res.check("шаги по умолчанию — те, что знает --skip",
                   [k for k, _ in dev._land_gates(wt, base, "22:30", home)], list(dev.LAND_STEPS))
+        _land_cloud_checks(res, dev, tmp, repo, git, commit, base)
     res.check("версия ruff — из workflow CI", dev.ci_ruff(ROOT),
               re.search(r"ruff==(\d+(?:\.\d+)+)", (ROOT / ".github" / "workflows" / "tests.yml")
                         .read_text(encoding="utf-8")).group(1))
+
+
+def _land_cloud_checks(res: Result, dev, tmp, repo, git, commit, base) -> None:
+    """Шаги cloud и cloud-mutate: только у правки в cloud/; нет окружения облака — красное
+    словами, а не пропуск; итог — строка самого скрипта.
+
+    Мутация облака находит проверку по куску её подписи: переименованную подпись теста облака
+    видела только CI после пуша, а посадка облако не гоняла.
+    """
+    steps = list(dev.LAND_STEPS)
+    res.ok("шаги облака — после ruff, до стендов",
+           steps.index("ruff") < steps.index("cloud") < steps.index("cloud-mutate") < steps.index("motion-day"),
+           steps)
+    venv = tmp / "tree" / "cloud" / ".venv" / "Scripts" / "python.exe"
+    venv.parent.mkdir(parents=True)
+    venv.write_bytes(b"")
+    res.check("окружение облака — своё у дерева", dev.cloud_python(tmp / "tree"), venv)
+    home = tmp / "sandbox" / "land-cloud"
+    git("checkout", "-q", "-b", "feat/cloud-gate", base)
+    real = dev.cloud_python
+    try:
+        gates = dict(dev._land_gates(repo, base, "22:30", home))
+        res.check("cloud/ не тронут — оба шага пропущены",
+                  [gates[k](home / f"{k}.log") for k in ("cloud", "cloud-mutate")],
+                  [(None, "cloud/ не тронут")] * 2)
+        commit({"cloud/tests/run_tests.py": "print('3/3 прошло за 0.1 с')\n",
+                "cloud/tests/mutate.py": "print('ok пара: код 1, красных 2')\nprint('все 2 мутаций красные')\n"})
+        ok, why = gates["cloud"](home / "c.log")
+        res.ok("окружения облака нет — красное, сказано где и как завести", ok is False and ".venv" in why, why)
+        dev.cloud_python = lambda tree: pathlib.Path(sys.executable)
+        ok, why = gates["cloud"](home / "c.log")
+        res.ok("прогон облака — итог прогона", ok is True and "3/3 прошло" in why, why)
+        ok, why = gates["cloud-mutate"](home / "m.log")
+        res.ok("мутация облака — её последняя строка, а не строка пары",
+               ok is True and why == "все 2 мутаций красные", why)
+        commit({"cloud/tests/mutate.py": "print('✗ пара: код 0')\nprint('СЛЕПЫХ: 1 из 2')\nraise SystemExit(1)\n"})
+        ok, why = gates["cloud-mutate"](home / "m.log")
+        res.ok("слепая пара — красное с итогом мутации", ok is False and "СЛЕПЫХ: 1 из 2" in why, why)
+    finally:
+        dev.cloud_python = real
+        git("checkout", "-q", "main")
 
 
 def suite_land_no_stands(res: Result) -> None:

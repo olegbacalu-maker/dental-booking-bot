@@ -1437,7 +1437,7 @@ def cmd_wt(argv: list) -> int:
 # журналом, красный шаг — стоп. Main не переводится: это решение человека.
 
 LAND_STEPS = ("comments", "same", "mutate", "test", "vitest", "typecheck", "lint", "build", "cargo",
-              "ruff", "motion-day", "motion-evening", "motion-styles", "bench")
+              "ruff", "cloud", "cloud-mutate", "motion-day", "motion-evening", "motion-styles", "bench")
 # Стенды экрана — больше половины времени посадки, а правку сервера мимо экрана они не
 # проверяют. `--no-stands "<причина>"` пропускает их строкой отчёта, а не зелёным «ок».
 LAND_STANDS = ("motion-day", "motion-evening", "motion-styles", "bench")
@@ -1450,6 +1450,26 @@ PROSE_STANDS = "только проза (dev same)"
 
 def prose_branch(branch: str) -> bool:
     return branch.removeprefix("refs/heads/").startswith(PROSE_BRANCH)
+
+
+def cloud_python(tree: pathlib.Path) -> pathlib.Path | None:
+    """Python окружения облака: своё у дерева или у главного репозитория — `.venv` вне git,
+    и в дереве посадки его нет."""
+    for base in (tree, main_repo()):
+        for rel in (("Scripts", "python.exe"), ("bin", "python")):
+            p = base.joinpath("cloud", ".venv", *rel)
+            if p.is_file():
+                return p
+    return None
+
+
+def _log_tail(log: pathlib.Path) -> str:
+    """Последняя непустая строка журнала: итог скрипта, который сам пишет его последним."""
+    try:
+        rows = [r.strip() for r in log.read_text(encoding="utf-8", errors="replace").splitlines()]
+    except OSError:
+        return "журнала нет"
+    return ([r for r in rows if r] or ["(пусто)"])[-1][:140]
 
 
 def _land_stands(ranges: list[str], cwd: pathlib.Path | None, no_stands: str | None,
@@ -1722,6 +1742,21 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path,
         ok, why = sh([uvx, f"ruff@{ver}", "check", *files], env=env)(log)
         return ok, f"ruff {ver}, {len(files)} файлов: {why}"
 
+    def cloud(script: str, said):
+        # У облака свой прогон и своя мутация: прогон движка их не видит, а мутация облака находит
+        # проверку по куску её подписи, и переименованная подпись иначе краснеет только в CI.
+        def gate(log: pathlib.Path):
+            if not wtgit("diff", "--name-only", f"{base}..HEAD", "--", "cloud/"):
+                return None, "cloud/ не тронут"
+            cpy = cloud_python(wt)
+            if cpy is None:
+                return False, (f"нет окружения облака {main_repo() / 'cloud' / '.venv'}: в cloud\\ — "
+                               f"py -3.13 -m venv .venv и .venv\\Scripts\\python.exe -m pip install "
+                               f"-r requirements.txt")
+            code = _run_logged([cpy, script], wt / "cloud", log, {**os.environ, "PYTHONUTF8": "1"})
+            return code == 0, said(log) if code == 0 else f"код {code}: {said(log)}"
+        return gate
+
     def npm_run(script: str):
         def gate(log: pathlib.Path):
             if not npm:
@@ -1776,6 +1811,9 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path,
         ("build", build),
         ("cargo", cargo),
         ("ruff", ruff),
+        ("cloud", cloud("tests/run_tests.py", _log_verdict)),
+        # итог мутации — её последняя строка: строки пар тоже похожи на итог («красных 3»)
+        ("cloud-mutate", cloud("tests/mutate.py", _log_tail)),
         ("motion-day", motion()),
         ("motion-evening", motion(clock=evening)),
         ("motion-styles", motion("--styles", "clar,sticla")),
@@ -2029,7 +2067,9 @@ def cmd_land(argv: list) -> int:
     `--stop-before шаг` (пауза: код 5), `--evening ЧЧ:ММ`, `--no-wait`,
     `--no-stands "<причина>"` — без стендов экрана, если правка не трогает того, что они видят
     (`STAND_SEEN`); иначе отказ. Ветки чистки комментариев `cmt/…` проходят шаг same:
-    «только проза» пропускает стенды строкой отчёта, тронутый код останавливает посадку."""
+    «только проза» пропускает стенды строкой отчёта, тронутый код останавливает посадку.
+    Правка в `cloud/` — шаги cloud и cloud-mutate: прогон и мутация облака его окружением
+    (`cloud\\.venv` дерева или главного репозитория; нет его — красное)."""
     no_stands, argv = _pop_opt(argv, "--no-stands")
     bad_reason = land_no_stands_reason(no_stands, argv)
     if bad_reason:
@@ -2472,15 +2512,28 @@ def _scan_py(text: str) -> tuple[dict, set, set]:
     return out, cmt | doc, code(doc)
 
 
+_RUST_RAW = re.compile(r'[bc]?r(#*)"')
+
+
 def _c_spans(text: str, ext: str) -> list:
     """Куски C-подобного текста по порядку: ("c", начало, конец) — комментарий `//` или `/* */`,
-    ("s", …) — строка, шаблонная строка, регулярное выражение или символ Rust. Регулярное
-    выражение JS узнаётся по тому, что стоит перед `/` — иначе `/\\/\\//` читалось бы комментарием."""
+    ("s", …) — строка, кусок шаблонной строки, регулярное выражение или символ Rust. Регулярное
+    выражение JS узнаётся по тому, что стоит перед `/` — иначе `/\\/\\//` читалось бы комментарием.
+    `//` внутри сырой строки Rust `r#"…"#` — текст строки: прочитанный комментарием, он пустил бы
+    правку строки как прозу. Подстановка `${…}` шаблонной строки JS — код со своими комментариями."""
     spans: list = []
-    n, i = len(text), 0
+    _c_lex(text, 0, ext, spans)
+    return spans
+
+
+def _c_lex(text: str, i: int, ext: str, spans: list, inner: bool = False) -> int:
+    """Разбор `_c_spans` с позиции `i`; `inner` — код подстановки `${…}`: разбор кончается на её
+    закрывающей `}` и отдаёт её позицию."""
+    n = len(text)
     rust, css = ext == ".rs", ext == ".css"
     js = not rust and not css
-    prev = ""
+    prev = "{" if inner else ""
+    depth = 0
     while i < n:
         c = text[i]
         two = text[i:i + 2]
@@ -2491,11 +2544,18 @@ def _c_spans(text: str, ext: str) -> list:
             i = j
             continue
         if two == "/*":
-            j = text.find("*/", i + 2)
-            j = n if j < 0 else j + 2
+            j = _block_end(text, i, rust)
             spans.append(("c", i, j))
             i = j
             continue
+        if rust and c in "rbc" and not (i and (text[i - 1].isalnum() or text[i - 1] == "_")):
+            m = _RUST_RAW.match(text, i)
+            if m:
+                j = text.find('"' + m.group(1), m.end())
+                end = n if j < 0 else j + 1 + len(m.group(1))
+                spans.append(("s", i, end))
+                i, prev = end, '"'
+                continue
         if rust and c == "'":
             m = re.match(r"'(?:\\.[^']*|[^\\'\n])'", text[i:i + 12])
             if m:
@@ -2503,12 +2563,15 @@ def _c_spans(text: str, ext: str) -> list:
             i += len(m.group(0)) if m else 1
             prev = "'"
             continue
+        if js and c == "`":
+            i, prev = _template(text, i, ext, spans), "`"
+            continue
         if c in "\"'`":
             j = i + 1
             while j < n and text[j] != c:
                 if text[j] == "\\":
                     j += 1
-                elif text[j] == "\n" and c != "`":
+                elif text[j] == "\n" and c != "`" and not rust:     # у Rust строка многострочна
                     break
                 j += 1
             end = j + 1 if j < n and text[j] == c else j      # оборванная строка: перевод строки — дальше
@@ -2533,42 +2596,197 @@ def _c_spans(text: str, ext: str) -> list:
             i = end
             prev = "/"
             continue
+        if inner and c in "{}":
+            if c == "}" and not depth:
+                return i
+            depth += 1 if c == "{" else -1
         if not c.isspace():
             prev = c
         i += 1
-    return spans
+    return n
+
+
+def _block_end(text: str, i: int, nested: bool) -> int:
+    """Конец комментария `/* */`, начатого в `i`; у Rust такие комментарии вкладываются."""
+    if not nested:
+        j = text.find("*/", i + 2)
+        return len(text) if j < 0 else j + 2
+    depth, j = 0, i
+    while j < len(text):
+        if text.startswith("/*", j):
+            depth, j = depth + 1, j + 2
+        elif text.startswith("*/", j):
+            depth, j = depth - 1, j + 2
+            if not depth:
+                return j
+        else:
+            j += 1
+    return len(text)
+
+
+def _template(text: str, i: int, ext: str, spans: list) -> int:
+    """Шаблонная строка JS с её открывающей кавычки: текст — строкой, подстановка `${…}` — кодом;
+    → позиция за закрывающей кавычкой."""
+    n, start, j = len(text), i, i + 1
+    while j < n and text[j] != "`":
+        if text[j] == "\\":
+            j += 2
+        elif text.startswith("${", j):
+            spans.append(("s", start, j + 2))
+            j = start = _c_lex(text, j + 2, ext, spans, inner=True)
+        else:
+            j += 1
+    end = min(j + 1, n)
+    if start < end:
+        spans.append(("s", start, end))
+    return end
+
+
+_HEREDOC = re.compile(r"<<(-?)[ \t]*(['\"]?)([A-Za-z_]\w*)\2")
+_YAML_BLOCK = re.compile(r"(?:^|[\s:?-])[|>][-+0-9]*[ \t]*$")
 
 
 def _hash_spans(text: str, ext: str) -> list:
-    """То же для языков с `#`: строка в кавычках не длиннее строки файла, у PowerShell ещё
-    блок `<# … #>`."""
+    """То же для языков с `#`. Комментарий — с `#` в начале строки или после пробела: `a#b`, `$#`,
+    `${#x}` — код. Строка в кавычках у PowerShell, shell и YAML многострочна, у прочих — до конца
+    строки. Где `#` — текст, а не комментарий: here-string PowerShell `@"…"@`, here-документ shell
+    `<<EOF`, блок YAML `|`/`>`; у PowerShell ещё блок-комментарий `<# … #>`. У YAML кавычка
+    открывает строку только в начале значения: апостроф внутри слова — не строка."""
     spans: list = []
     n, i = len(text), 0
-    block = ext in (".ps1", ".psm1")
+    ps, sh, yaml = ext in (".ps1", ".psm1"), ext == ".sh", ext in (".yml", ".yaml")
+    docs: list = []                  # here-документы этой строки: (метка, с табуляцией ли)
+    cmt = -1                         # начало комментария текущей строки
     while i < n:
         c = text[i]
-        if block and text.startswith("<#", i):
+        if c == "\n" and (docs or yaml):
+            j = _heredocs(text, i + 1, docs, spans) if docs else _yaml_block(text, i, cmt, spans)
+            docs, cmt, i = [], -1, max(j, i + 1)
+            continue
+        if ps and text.startswith("<#", i):
             j = text.find("#>", i + 2)
             j = n if j < 0 else j + 2
             spans.append(("c", i, j))
             i = j
             continue
-        if c in "\"'":
+        m = re.compile(r"@([\"'])[ \t]*\r?\n").match(text, i) if ps and c == "@" else None
+        if m:
+            close = re.compile(r"^[ \t]*" + m.group(1) + "@", re.M).search(text, m.end())
+            j = n if close is None else close.end()
+            spans.append(("s", i, j))
+            i = j
+            continue
+        m = _HEREDOC.match(text, i) if sh and c == "<" else None
+        if m:
+            docs.append((m.group(3), bool(m.group(1))))
+            i = m.end()
+            continue
+        if c in "\"'" and not (yaml and _yaml_inside(text, i)):
+            esc = "`" if ps and c == '"' else "\\" if (sh or yaml) and c == '"' else ""
             j = i + 1
-            while j < n and text[j] not in (c, "\n"):
-                j += 1
-            end = j + 1 if j < n and text[j] == c else j
+            while j < n and text[j] != c and (ps or sh or yaml or text[j] != "\n"):
+                j += 2 if esc and text[j] == esc else 1
+            end = j + 1 if j < n and text[j] == c else min(j, n)
             spans.append(("s", i, end))
             i = end
             continue
-        if c == "#":
+        if sh and c == "\\":
+            i += 2
+            continue
+        if c == "#" and (not i or text[i - 1] in " \t\r\n﻿"):
             j = text.find("\n", i)
             j = n if j < 0 else j
             spans.append(("c", i, j))
-            i = j
+            cmt, i = i, j
             continue
         i += 1
     return spans
+
+
+def _heredocs(text: str, j: int, docs: list, spans: list) -> int:
+    """Тела here-документов shell по порядку с начала следующей строки `j` — строками;
+    → конец строки последней метки."""
+    for tag, tabs in docs:
+        m = re.compile(("^\\t*" if tabs else "^") + re.escape(tag) + "[ \\t]*\\r?$", re.M).search(text, j)
+        end = len(text) if m is None else m.end()
+        spans.append(("s", j, end))
+        j = end
+    return j
+
+
+def _yaml_inside(text: str, i: int) -> bool:
+    """Кавычка в `i` стоит внутри простого значения YAML (`it's`), а не открывает строку."""
+    k = i - 1
+    while k >= 0 and text[k] in " \t":
+        k -= 1
+    return k >= 0 and text[k] not in "\n:-[{,?"
+
+
+def _yaml_block(text: str, i: int, cmt: int, spans: list) -> int:
+    """Строка, кончающаяся в `i`, открывает блок YAML (`key: |`): строки глубже её отступа —
+    одной строкой-текстом; → где продолжать разбор."""
+    ls = text.rfind("\n", 0, i) + 1
+    line = text[ls:cmt if cmt >= ls else i]
+    if not _YAML_BLOCK.search(line.rstrip("\r")):
+        return i + 1
+    # глубина узла, чей это блок: у `- key: |` — столбец ключа, у `- |` — столбец дефиса
+    lead = re.match(r"[ \t]*(?:-[ \t]+)*", line).group(0)
+    own = len(lead.rstrip(" \t")) - 1 if line[len(lead):][:1] in ("|", ">") else len(lead)
+    j, last = i + 1, i + 1
+    while j < len(text):
+        e = text.find("\n", j)
+        e = len(text) if e < 0 else e
+        row = text[j:e].rstrip("\r")
+        if row.strip() and len(row) - len(row.lstrip(" ")) <= own:
+            break
+        if row.strip():
+            last = e
+        j = e + 1
+    if last > i + 1:
+        spans.append(("s", i + 1, last))
+    return last + 1 if last > i + 1 else i + 1
+
+
+_HTML_TAG = re.compile(r"<([A-Za-z][\w:-]*)(?:\"[^\"]*\"|'[^']*'|[^'\">])*>")
+
+
+def _html_spans(text: str) -> list:
+    """Куски HTML: комментарий `<!-- -->`; значение атрибута в кавычках — строкой (пробелы в нём
+    значимы); внутри `<style>` и `<script>` — комментарии и строки CSS и JS."""
+    spans: list = []
+    n, i, low = len(text), 0, ""
+    while i < n:
+        if text.startswith("<!--", i):
+            j = text.find("-->", i + 4)
+            j = n if j < 0 else j + 3
+            spans.append(("c", i, j))
+            i = j
+            continue
+        m = _HTML_TAG.match(text, i) if text[i] == "<" else None
+        if m is None:
+            i += 1
+            continue
+        spans += [("s", i + q.start(), i + q.end()) for q in re.finditer(r"\"[^\"]*\"|'[^']*'", m.group(0))]
+        i, name = m.end(), m.group(1).lower()
+        if name in ("style", "script"):
+            low = low or text.lower()
+            j = low.find("</" + name, i)
+            j = n if j < 0 else j
+            spans += [(k, i + a, i + b) for k, a, b in _c_spans(text[i:j], ".css" if name == "style" else ".js")]
+            i = j
+    return spans
+
+
+_HTML = {".html", ".htm"}
+
+
+def _spans(text: str, ext: str) -> list:
+    """Куски текста по типу файла: C-подобные, HTML, языки с `#`."""
+    if ext in _C_LIKE:
+        return _c_spans(text, ext)
+    if ext in _HTML:
+        return _html_spans(text)
+    return _hash_spans(text, ext)
 
 
 def _scan_spans(text: str, spans: list) -> tuple[dict, set, set]:
@@ -2598,19 +2816,14 @@ def _scan(path: str, text: str) -> tuple[dict, set, set] | None:
     ext = pathlib.Path(path).suffix.lower()
     if ext == ".py":
         return _scan_py(text)
-    if ext in _C_LIKE:
-        got = _scan_spans(text, _c_spans(text, ext))
-        if ext not in (".rs", ".css"):
-            for ln, src in enumerate(text.splitlines(), 1):
-                for m in _JS_TEST.finditer(src):
-                    got[0].setdefault(ln, []).append(m.group(2))
-        return got
-    if ext in _HASH:
-        return _scan_spans(text, _hash_spans(text, ext))
-    if ext in (".html", ".htm"):
-        css = re.sub(r"<!--|-->", lambda m: "/*" if m.group() == "<!--" else "*/", text)
-        return _scan_spans(css, _c_spans(css, ".css"))
-    return None
+    if ext not in _C_LIKE and ext not in _HASH and ext not in _HTML:
+        return None
+    got = _scan_spans(text, _spans(text, ext))
+    if ext in _C_LIKE and ext not in (".rs", ".css"):
+        for ln, src in enumerate(text.splitlines(), 1):
+            for m in _JS_TEST.finditer(src):
+                got[0].setdefault(ln, []).append(m.group(2))
+    return got
 
 
 def prose_lines(path: str, text: str) -> dict | None:
@@ -2807,11 +3020,13 @@ def cmd_comments(argv: list) -> int:
 #
 # Чистка комментариев обязана доказать, что код не тронут: сравнивается то, что исполняется.
 # Python — дерево разбора без docstring'ов; TypeScript — токены его же разбора без комментариев;
-# CSS, Rust, JS и PowerShell — текст без комментариев тем же лексером, что ищет прозу. Метки
-# проверок и имена тестов в файлах тестов — тоже проза: их читают люди и `comments`, а не
+# CSS, Rust, JS, PowerShell, shell, YAML, TOML, INI и HTML — текст без комментариев тем же
+# лексером, что ищет прозу: всё, где `comments` требует чистить, `same` обязан уметь сверить.
+# Метки проверок и имена тестов в файлах тестов — тоже проза: их читают люди и `comments`, а не
 # программа. Остальные файлы сравниваются целиком: любое изменение — код.
 
-_LEXED = {".rs", ".css", ".js", ".mjs", ".cjs", ".ps1", ".psm1"}
+_LEXED = {".rs", ".css", ".js", ".mjs", ".cjs", *_HASH, *_HTML}
+_INDENTED = {".yml", ".yaml"}
 _TS_KINDS = {".ts", ".tsx", ".jsx"}
 # Комментарий, который читает инструмент (линтер, компилятор, сборщик): его правка меняет проверку.
 _DIRECTIVE = re.compile(r"noqa(?::\s*[A-Z]+\d+(?:\s*,\s*[A-Z]+\d+)*)?|type:\s*ignore|pragma"
@@ -2891,21 +3106,30 @@ def _py_shape(text: str, labels: bool) -> ast.Module:
 
 def _lex_shape(text: str, ext: str) -> list:
     """Код без комментариев: [(слово, строка)] — строки целиком, прочее по пробелам, переводы
-    строк по одному (у PowerShell и JS перевод строки разделяет команды)."""
-    spans = _c_spans(text, ext) if ext in _C_LIKE else _hash_spans(text, ext)
+    строк по одному (у PowerShell, shell и JS перевод строки разделяет команды); у YAML перед
+    первым словом строки — её отступ: он и есть вложенность."""
+    spans = _spans(text, ext)
     nl = [m.start() for m in re.finditer("\n", text)]
     out: list = []
+    indent = ext in _INDENTED
+
+    def put(word: str, at: int) -> None:
+        if word == "\n" and (not out or out[-1][0] == "\n"):
+            return
+        ln = bisect.bisect_left(nl, at) + 1
+        if indent and word != "\n" and (not out or out[-1][0] == "\n"):
+            out.append((f"(отступ {at - text.rfind(chr(10), 0, at) - 1})", ln))
+        out.append((word, ln))
 
     def code(i: int, j: int) -> None:
         for m in re.finditer(r"\n|\S+", text[i:j]):
-            if m.group() != "\n" or (out and out[-1][0] != "\n"):
-                out.append((m.group(), bisect.bisect_left(nl, i + m.start()) + 1))
+            put(m.group(), i + m.start())
 
     pos = 0
     for kind, i, j in spans:
         code(pos, i)
         if kind == "s":
-            out.append((text[i:j], bisect.bisect_left(nl, i) + 1))
+            put(text[i:j], i)
         pos = j
     code(pos, len(text))
     while out and out[-1][0] == "\n":
