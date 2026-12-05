@@ -8,7 +8,7 @@ import { GDOC_LIST_WORDS } from '../../test/gdocFixture'
 import { openScreen } from '../../test/openScreen'
 import { DoctorsListScreen, loadDoctorsList } from './DoctorsListScreen'
 
-/* Подмена слоя сети — ТОЛЬКО в этих проверках (§26). */
+/* Подмена слоя сети — ТОЛЬКО в этих проверках. */
 const { get, gget, post, postForm } = vi.hoisted(() => ({ get: vi.fn(), gget: vi.fn(), post: vi.fn(), postForm: vi.fn() }))
 /* блок календарей врачей загрузчик просит своим запросом рядом со списком: у него своя очередь
    ответов, чтобы очередь списка, профиля и перечитывания осталась прежней */
@@ -58,7 +58,7 @@ describe('DoctorsListScreen', () => {
     expect((screen.getByLabelText('Nume și prenume') as HTMLInputElement).disabled).toBe(true)
   })
 
-  it('успех (08.10): карточки, плашки состояний с сервера, архивный приглушён в той же сетке', async () => {
+  it('успех: карточки, плашки состояний с сервера, архивный приглушён в той же сетке', async () => {
     get.mockResolvedValueOnce(ok(LIST))
     open()
     expect(await screen.findByText('Dr. Activ Doi')).toBeTruthy()
@@ -111,7 +111,7 @@ describe('DoctorsListScreen', () => {
     fireEvent.change(screen.getByLabelText('Nume și prenume'), { target: { value: 'Dr. Cinci' } })
     fireEvent.change(screen.getByLabelText('Specializare'), { target: { value: 'Orto' } })
     fireEvent.click(screen.getByRole('button', { name: 'Adaugă medic' }))
-    /* B4: в фишу нового — ПЕРЕХОДОМ (плашку несёт адрес); `navigate` экрана — входу */
+    /* в фишу нового — ПЕРЕХОДОМ (плашку несёт адрес); `navigate` экрана — входу */
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search)
       .toBe('/admin/doctor-card/d5?msg=new_med'))
     expect(navigate).not.toHaveBeenCalled()

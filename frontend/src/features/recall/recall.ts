@@ -1,8 +1,6 @@
 import { api, type ApiResult } from '../../services/api'
 
-/* «Rechemări» (29.10): формы ответов — bot/app/modules/recall/api.py,
-   контракт — docs/dentpilot-2/recall-api.md. Правило списка считает сервер
-   (core/recall.py); здесь только форма, письмо и адрес `mailto:`. */
+/* Формы ответов — bot/app/modules/recall/api.py; правило списка считает сервер (core/recall.py). */
 
 export type RecallResult = 'contacted' | 'emailed' | 'sms' | 'noanswer' | 'later' | 'stop' | 'clear'
 export type RecallTab = 'due' | 'snoozed' | 'stop'
@@ -17,14 +15,13 @@ export interface RecallMark {
   /** «DD.MM» — день отметки по часам клиники. */
   at: string
   actor: string
-  /** У отметки `sms` (30.10): состояние доставки из sms_log и его слово
+  /** У отметки `sms`: состояние доставки из sms_log и его слово
    *  («SMS trimis / livrat / nelivrat / eșuat» — словарь сервера). */
   sms?: { state: string; word: string }
 }
 
-/** Кнопка «SMS» строки (30.10): данные сервера; `why` — почему нельзя
- *  (`sms_off` — пациент отказался, `phone` — не мобильный РМ,
- *  `no_clinic_phone` — нет телефона клиники); тихие часы — `RecallData.sms.quiet`. */
+/** `why` — почему нельзя: `sms_off` (пациент отказался), `phone` (не мобильный РМ),
+ *  `no_clinic_phone`; тихие часы — `RecallData.sms.quiet`. */
 export interface RecallSms {
   can: boolean
   why: '' | 'sms_off' | 'phone' | 'no_clinic_phone'
@@ -66,10 +63,8 @@ export interface RecallData {
   /** Право на настройки у вошедшего (решает сервер): пустой экран без срока
    *  ведёт директора в Setări › Servicii, регистратуре говорит словом. */
   can_settings: boolean
-  /** Статистика одной строкой (Олег 29.10, В4 → Б): за текущий и прошлый
-   *  календарный месяц — пациенты с отметкой «sunat»/«e-mail» и из них те,
-   *  у кого после отметки появилась запись на ту же услугу. Считает сервер;
-   *  `null` — ни одной такой отметки: строки нет (нули не рисуются). */
+  /** Отмеченные «sunat»/«e-mail» за месяц и из них записавшиеся на ту же услугу; `null` — отметок нет,
+   *  строки нет (нули не рисуются). */
   stats: { month: RecallStat; prev: RecallStat } | null
   /** Кнопка «SMS» доступна клинике (`sms_loop.recall_on()`: Plus или пробный,
    *  галочка в Setări › SMS): остаток и тихие часы (21:00–08:00). null — ни
@@ -96,10 +91,7 @@ export function dmy(iso: string): string {
   return m ? `${m[3]}.${m[2]}.${m[1]}` : iso
 }
 
-/** Письмо пациенту: тема и текст — клинические, без цен, скидок и акций
- *  (план § 3: «прошло N месяцев… рекомендуем контроль» — забота; «скидка» —
- *  маркетинг, и там нужна галочка opt_mkt). Язык — из фиши (`lang`), как у
- *  печатных листов. Текст постоянный: правится в письме перед отправкой. */
+/** Письмо клиническое, без цен и акций: «скидка» — уже маркетинг, нужна галочка opt_mkt. */
 export function letter(r: RecallRow, clinic: RecallData['clinic']): { subject: string; body: string } {
   const first = r.name.trim().split(/\s+/)[0] || r.name
   if (r.lang === 'ru') {

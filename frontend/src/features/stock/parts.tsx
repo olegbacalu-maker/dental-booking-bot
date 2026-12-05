@@ -14,7 +14,7 @@ export function F({ label, hint, bad, children }: { label: string; hint?: ReactN
   )
 }
 
-/** Остаток: крупно — в единицах расхода (решение Олега 14.11), мелко — в упаковках. */
+/** Остаток: крупно — в единицах расхода, мелко — в упаковках. */
 export function Rest({ it }: { it: Item }) {
   const cls = `st-rest${it.neg ? ' neg' : it.low ? ' low' : ''}`
   const units = qtyText(it.qty_milli, it.unit)

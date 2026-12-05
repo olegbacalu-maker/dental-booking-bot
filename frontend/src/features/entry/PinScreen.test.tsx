@@ -4,7 +4,7 @@ import type { ShellModel } from '../../layouts/shell'
 import { ApiError } from '../../types/api'
 import { PinScreen } from './PinScreen'
 
-/* Модель оболочки на момент выхода — как её отдаёт `App` замку (B4.4). */
+/* Модель оболочки на момент выхода — как её отдаёт `App` замку. */
 const M: ShellModel = {
   identity: null,
   clinic: { name: 'Clinica Test', mark: '', logo_topbar: '', logo: '/admin/clinic-logo' },
@@ -35,12 +35,10 @@ async function pressEnter(pin: string) {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Intră' })) })
 }
 
-describe('PinScreen: экран PIN без поля id (22.10)', () => {
+describe('PinScreen: экран PIN без поля id', () => {
   it('в карточке одно поле — PIN; «ID (opțional)» нет, курсор в PIN', () => {
     render(<PinScreen m={M} enter={vi.fn()} />)
-    /* ⛔ Поле «ID (opțional)» снято: PIN уникален на клинику (`auth.pin_free`),
-       сервер находит человека по одному PIN. Поле было наследием времён до
-       уникальности; на странице входа сервера его тоже нет (`test_pin`). */
+    /* Поля «ID (opțional)» нет: PIN уникален на клинику, сервер находит человека по одному PIN. */
     expect(screen.queryByLabelText('ID (opțional)')).toBeNull()
     expect(document.querySelector('input[name="uid"]')).toBeNull()
     const inputs = document.querySelectorAll('.dp-lock-card input')
@@ -53,7 +51,7 @@ describe('PinScreen: экран PIN без поля id (22.10)', () => {
     expect(document.querySelector('.dp-lock [data-x="фон"]')).toBeTruthy()
   })
 
-  it('«Intră» — дверь получает один PIN, uid пустой (дверь его принимает, как и раньше)', async () => {
+  it('«Intră» — дверь получает один PIN, uid пустой (дверь его принимает)', async () => {
     const enter = vi.fn().mockResolvedValue(undefined)
     render(<PinScreen m={M} enter={enter} />)
     await pressEnter('3333')
@@ -73,7 +71,7 @@ describe('PinScreen: экран PIN без поля id (22.10)', () => {
   })
 })
 
-describe('PinScreen: вход из сети — с выбором человека (02.11)', () => {
+describe('PinScreen: вход из сети — с выбором человека', () => {
   const pick = () => new ApiError({
     kind: 'validation', code: 'login_pick', text: 'Alegeți-vă numele din listă și introduceți PIN-ul',
     field: 'uid', data: { people: [{ id: 'ana', name: 'Ana R' }, { id: 'clinic', name: 'Director' }] },

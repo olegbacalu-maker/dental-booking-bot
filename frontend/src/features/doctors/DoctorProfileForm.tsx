@@ -44,8 +44,7 @@ interface Props {
   onFail: (e: unknown) => void
 }
 
-/** Данные и программа врача — те же поля и те же правила, что у старой формы
- *  (POST /api/doctors/{dk} зовёт ту же _save_doctor). */
+/** Данные и программа врача; правила — у сервера (_save_doctor). */
 export function DoctorProfileForm({ card, onSaved, onFail }: Props) {
   const [form, setForm] = useState<DoctorProfile>(() => profileOf(card))
   const [saving, setSaving] = useState(false)

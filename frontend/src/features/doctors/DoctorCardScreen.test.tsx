@@ -8,7 +8,7 @@ import { GDOC_WORDS } from '../../test/gdocFixture'
 import { openScreen } from '../../test/openScreen'
 import { DoctorCardScreen, loadDoctorCard } from './DoctorCardScreen'
 
-/* Подмена слоя сети — ТОЛЬКО в этих проверках (§26). */
+/* Подмена слоя сети — ТОЛЬКО в этих проверках. */
 const { get, post, postForm } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), postForm: vi.fn() }))
 vi.mock('../../services/api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../services/api')>()
@@ -216,7 +216,7 @@ describe('DoctorCardScreen', () => {
     expect(document.querySelector('.avatar img')).toBeNull()
   })
 
-  it('врач не найден: своя фраза и повтор, без пути на старую страницу (её нет с 13.10)', async () => {
+  it('врач не найден: своя фраза и повтор, без пути на старую страницу', async () => {
     get.mockRejectedValueOnce(new ApiError({ kind: 'server', status: 404, code: '', text: '' }, 'nf'))
     open('d9')
     expect(await screen.findByText(/Medicul nu există/)).toBeTruthy()
@@ -224,14 +224,14 @@ describe('DoctorCardScreen', () => {
     expect(screen.queryByRole('link', { name: 'Varianta clasică' })).toBeNull()
   })
 
-  /* ---- C14+: кнопки исхода в списке сегодняшнего дня ---- */
+  /* ---- кнопки исхода в списке сегодняшнего дня ---- */
 
   it('кнопки берутся С СЕРВЕРА по состоянию строки, а у заметки — СВОИ', async () => {
     get.mockResolvedValueOnce(ok(CARD))
     open('d2')
     await screen.findByText('Chirurgie')
     expect(screen.getByRole('button', { name: 'A venit' })).toBeTruthy()
-    /* ⛔ Заметка стойки — не визит: ни «пришёл», ни «завершено» у неё нет. */
+    /* Заметка стойки — не визит: ни «пришёл», ни «завершено» у неё нет. */
     expect(screen.getByRole('button', { name: 'Șterge' })).toBeTruthy()
     expect(screen.getAllByRole('button', { name: 'A venit' })).toHaveLength(1)
   })
@@ -247,7 +247,7 @@ describe('DoctorCardScreen', () => {
     open('d2')
     await screen.findByText('Chirurgie')
     fireEvent.click(screen.getByRole('button', { name: 'A venit' }))
-    /* ⭐ Адрес чужой намеренно: менять состояние визита умеет одно место.
+    /* Адрес чужой намеренно: менять состояние визита умеет одно место.
        `screen=med` просит НЕ присылать день журнала — у фиши своя модель. */
     await waitFor(() => expect(post).toHaveBeenCalledWith(
       '/schedule/appointments/7/status?screen=med', { to: 'waiting' }))

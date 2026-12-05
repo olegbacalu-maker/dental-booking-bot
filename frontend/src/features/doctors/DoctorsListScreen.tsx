@@ -10,16 +10,8 @@ import { doctors, type DoctorsScreen, type DoctorSummary } from './doctors'
 import { DoctorGoogleChip, DoctorGoogleLevel } from './DoctorGoogleLevel'
 import { gdoc, type GdocLevelCode, type GdocList, type GdocListWords, type GdocRow } from './gdoc'
 
-/* «Medici» по макету Олега (08.10, промпт 2): подзаголовок «N activi ·
-   statistici pe ultimele 30 de zile», справа «Setările clinicii»; карточки
-   врачей сеткой — аватар-кольцо цветом врача (тот же, что в календаре), имя,
-   специализация, плашка состояния, кабинет и часы, три цифры между линиями,
-   внизу выбор состояния и «Program ›» (день этого врача). «Arhivat» приглушает
-   карточку, архивные стоят последними в той же сетке. Форма «Adaugă medic» с
-   видимыми подписями; кнопка заперта, пока имя пустое.
-   Состояния, часы, цвета и цифры приходят с сервера; смена состояния из
-   карточки — тот же маршрут, что у фиши врача (`doctors.save`, полный профиль:
-   частичной записи у сервера нет, поэтому профиль сначала читается). */
+/* Смена состояния из карточки — тот же `doctors.save`, что у фиши врача, полным профилем:
+   частичной записи у сервера нет, поэтому профиль сначала читается. */
 const T = {
   settings: 'Setările clinicii',
   subA: 'activi',
@@ -57,9 +49,7 @@ interface Props {
   navigate?: (url: string) => void
 }
 
-/** Данные экрана грузит роутер (B2.2), App.tsx › LOADS. Блок календарей врачей — тем же кадром:
- *  отдельный запрос после показа сдвинул бы карточки врачей вниз на высоту полосы. Его отказ
- *  списка не роняет — полосы просто нет. */
+/** Календари врачей — тем же кадром (свой запрос сдвинул бы карточки); их отказ список не роняет. */
 export const loadDoctorsList: RouteLoad<DoctorsScreen> = async (signal) => {
   const [list, g] = await Promise.all([
     doctors.list(signal),
@@ -92,8 +82,8 @@ export function DoctorsListScreen({ navigate = defaultNavigate }: Props) {
     setBusy(true)
     try {
       const r = await doctors.add(name, spec)
-      // как старая форма: в фишу нового врача, с плашкой сервера (?msg=new_med);
-      // переходом (B4) — плашку несёт адрес, рисует оболочка
+      // в фишу нового врача с плашкой сервера (?msg=new_med): плашку несёт
+      // адрес, рисует оболочка
       goTo(`/admin/doctor-card/${encodeURIComponent(r.data.id)}?msg=${r.code}`)
     } catch (err) {
       fail(err)
@@ -238,8 +228,7 @@ export function DoctorsListScreen({ navigate = defaultNavigate }: Props) {
   )
 }
 
-/** Карточка врача в сетке (макет 08.10). Имя ведёт в фишу врача; кабинет и
- *  часы — словами сервера («ca al clinicii» → «Programul clinicii»). */
+/** Карточка врача в сетке; кабинет и часы — словами сервера. */
 function DoctorCardTile({ d, states, busy, onStatus, gd }: {
   d: DoctorSummary; states: Record<string, string>; busy: boolean
   onStatus: (dk: string, status: string) => void

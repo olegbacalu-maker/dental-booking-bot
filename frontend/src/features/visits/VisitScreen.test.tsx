@@ -7,7 +7,7 @@ import { ApiError } from '../../types/api'
 import type { VisitPage } from './visits'
 import { loadVisit, VisitScreen } from './VisitScreen'
 
-/* Подмена слоя сети — ТОЛЬКО в этих проверках (§26). */
+/* Подмена слоя сети — ТОЛЬКО в этих проверках. */
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
 vi.mock('../../services/api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../services/api')>()
@@ -84,7 +84,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/** Вопрос о сольде (14.10): хоста окон в проверке нет — `ask` спрашивает `window.confirm`. */
+/** Вопрос о сольде: хоста окон в проверке нет — `ask` спрашивает `window.confirm`. */
 const PRICE_ONE = 'Procedura bifată devine «Finalizat»: „Detartraj · 300 MDL". '
   + 'Prețul de 300 MDL intră în soldul pacientului.'
 
@@ -119,7 +119,7 @@ describe('VisitScreen', () => {
     expect(area('Recomandări').value).toBe('Control peste 6 luni.')
   })
 
-  it('10.11: без шаблонов у услуг кнопки «Din șablon» нет — только заготовки', async () => {
+  it('без шаблонов у услуг кнопки «Din șablon» нет — только заготовки', async () => {
     get.mockResolvedValueOnce(ok(PAGE))
     open(url(7))
     await screen.findByText(/vizita #7/)
@@ -128,7 +128,7 @@ describe('VisitScreen', () => {
     expect(screen.getByText('Șabloane generale:')).toBeTruthy()
   })
 
-  it('⭐ 10.11: «Din șablon» — сервер получает отмеченные позиции, заполняются ТОЛЬКО пустые графы', async () => {
+  it('«Din șablon» — сервер получает отмеченные позиции, заполняются ТОЛЬКО пустые графы', async () => {
     const page: VisitPage = { ...PAGE, appt: { ...PAGE.appt, tpl: true },
       plan: { ...PAGE.plan, open: [{ ...PAGE.plan.open[0]!, tpl: true }, PAGE.plan.open[1]!] } }
     get.mockResolvedValueOnce(ok(page))
@@ -149,7 +149,7 @@ describe('VisitScreen', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 
-  it('10.11: «Din șablon» без единой пустой графы или без текстов — словом, не молча; отказ — текстом сервера', async () => {
+  it('«Din șablon» без единой пустой графы или без текстов — словом, не молча; отказ — текстом сервера', async () => {
     const page: VisitPage = { ...PAGE, appt: { ...PAGE.appt, tpl: true },
       record: { ...PAGE.record!, examen: 'e', recomandari: 'r' } }
     get.mockResolvedValueOnce(ok(page))
@@ -192,10 +192,8 @@ describe('VisitScreen', () => {
     expect(screen.queryByLabelText(/Detartraj · 300 MDL/)).toBeNull()
   })
 
-  it('⭐ отмеченная позиция с ценой: вопрос о сольде; «нет» — ничего не ушло, отметка осталась (14.10)', async () => {
-    /* Отметка финализирует позицию, и цена входит в сольд без отдельной
-       записи платежа — то же следствие, что у «Finalizează» плана, где вопрос
-       был, а здесь его не было (слово Олега 14.10). */
+  it('отмеченная позиция с ценой: вопрос о сольде; «нет» — ничего не ушло, отметка осталась', async () => {
+    /* Отметка финализирует позицию, и цена входит в сольд — как у «Finalizează», поэтому и вопрос тот же. */
     get.mockResolvedValueOnce(ok(PAGE))
     const asked = vi.spyOn(window, 'confirm').mockReturnValue(false)
     open(url(7))

@@ -16,8 +16,8 @@ import { DoctorWeek } from './DoctorWeek'
 import { doctors, type DoctorCard, type ServiceRow } from './doctors'
 import { gdoc, viewOf, type GdocReply, type GdocView } from './gdoc'
 
-/* Подписи фиши — слова старой страницы; предупреждение об услугах, подписи
-   состояний и все числа приходят с сервера. */
+/* Подписи фиши — свои; предупреждение об услугах, подписи состояний и все
+   числа приходят с сервера. */
 const T = {
   all: 'Toți medicii',
   day: 'Ziua medicului',
@@ -44,7 +44,7 @@ interface Props {
   navigate?: (url: string) => void
 }
 
-/** Данные экрана грузит роутер (B2.2), App.tsx › LOADS. */
+/** Данные экрана грузит роутер, App.tsx › LOADS. */
 export const loadDoctorCard: RouteLoad<DoctorCard> = (signal, params) => doctors.card(params.dk ?? '', signal)
 
 export function DoctorCardScreen({ dk, navigate = defaultNavigate }: Props) {
@@ -101,15 +101,7 @@ export function DoctorCardScreen({ dk, navigate = defaultNavigate }: Props) {
   )
   const said = useCallback((r: ApiResult<unknown>) => setToast({ tone: r.tone, text: r.text }), [])
 
-  /**
-   * Исход визита из списка сегодняшнего дня (C14+).
-   *
-   * ⭐ Команда состояния НЕ возвращает: у фиши врача своя модель, и день
-   * журнала ей не подходит. Поэтому после удачи экран перечитывает СЕБЯ —
-   * и заодно видит, что за это время сделали со второго рабочего места.
-   * ⚠️ Удача здесь МОЛЧАЛИВА: у смены статуса нет кода сообщения ни на
-   * одной странице, и ответ человеку — сама изменившаяся строка.
-   */
+  /** Команда состояния не возвращает — экран перечитывает себя; удача молчалива, ответ — сама строка. */
   const onStatus = useCallback((id: number, to: string) => {
     setBusy(true)
     doctors.status(id, to).then(

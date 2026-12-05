@@ -6,26 +6,8 @@ import { asApiError } from '../../services/api'
 import { defaultNavigate } from '../../hooks/useLoad'
 import { patients, type PatientRow } from '../patients/patients'
 
-/*
- * Быстрый поиск пациента поверх любого экрана — Ctrl+K.
- *
- * ⭐ Почему это вообще понадобилось: шапка уже ОБЕЩАЕТ горячую клавишу
- * (`<span class="kbd">Ctrl K</span>` в `core/layout`), а даёт по ней только
- * фокус в поле. Дальше регистратура жмёт Enter и ждёт полной перезагрузки
- * страницы — посреди телефонного разговора. Обещание интерфейса и его
- * поведение разошлись, и разошлись молча.
- *
- * ⛔ Серверной страницей это не делается, и не по вкусу. Тело живой страницы
- * обязано быть ДЕТЕРМИНИРОВАННЫМ: `panel.js` сверяет отпечаток и подменяет
- * `#live` каждые 12 секунд. Выпадающий список, который меняется от каждой
- * набранной буквы, сделал бы отпечаток всегда другим — подмена шла бы на
- * каждый опрос, и мигание, которое чинили 08-20, вернулось бы чёрным ходом.
- * Поэтому накладка живёт в React и ВНЕ `#live`.
- *
- * ⭐ `position: fixed` снимает вопрос о месте в разметке: узел React стоит под
- * шапкой, а накладка всё равно накрывает окно целиком. Второй корень React
- * заводить не нужно — а он и запрещён.
- */
+/* Поиск пациента поверх любого экрана (Ctrl+K): фиша посреди разговора, без перезагрузки. `position: fixed`
+   накрывает окно из-под шапки — второй корень React не нужен (и запрещён). */
 
 const T = {
   title: 'Căutare rapidă',
@@ -50,7 +32,7 @@ interface Props {
 export function QuickFind({ navigate = defaultNavigate, debounceMs = 200 }: Props) {
   const [open, setOpen] = useState(false)
 
-  /* Ctrl+K открывает откуда угодно. ⚠️ `preventDefault` обязателен: у браузера
+  /* Ctrl+K открывает откуда угодно. `preventDefault` обязателен: у браузера
      это своя команда (поиск в закладках у части сборок Chromium). */
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -81,12 +63,8 @@ interface OverlayProps {
 
 function Overlay({ navigate, debounceMs, onClose }: OverlayProps) {
   const [q, setQ] = useState('')
-  /* Ответ помнит, НА КАКОЙ запрос он пришёл. Список прошлого ответа виден всю
-     паузу и весь следующий запрос (иначе он мигал бы на каждую букву), но
-     открывать из него можно только пока поле спрашивает то же самое.
-     ⚠️ Без метки «Ion» → вставленный телефон второго однофамильца → Enter
-     до ответа открывал ПЕРВОГО «Ion Popescu»: по запросу, которого в поле
-     уже нет, — а во время запроса вообще по спрятанному списку. */
+  /* Ответ помнит свой запрос: список виден всю паузу (иначе мигал бы на каждую букву), но открывать
+     из него можно, только пока поле спрашивает то же, — иначе Enter открыл бы однофамильца. */
   const [found, setFound] = useState<{ asked: string; rows: PatientRow[] } | null>(null)
   const rows = found?.rows ?? null
   const fresh = found !== null && found.asked === q.trim()
@@ -99,10 +77,8 @@ function Overlay({ navigate, debounceMs, onClose }: OverlayProps) {
     input.current?.focus()
   }, [])
 
-  /* Короткий запрос не ищет, и прошлый ответ стирается тут же, в обработчике
-     ввода. ⚠️ Одного «не показывать, пока короткий» мало: «Ana» → «A» → «Ma»
-     вернул бы ответ по «Ana» на всю паузу перед поиском, и Enter открыл бы
-     фишу, которую никто не искал. */
+  /* Короткий запрос не ищет, и прошлый ответ стирается сразу: «Ana» → «A» → «Ma» иначе держал бы
+     ответ по «Ana» всю паузу, и Enter открыл бы фишу, которую никто не искал. */
   function onType(value: string) {
     const next = value.slice(0, 60)
     setQ(next)
@@ -112,9 +88,7 @@ function Overlay({ navigate, debounceMs, onClose }: OverlayProps) {
     }
   }
 
-  /* Поиск с паузой. ⚠️ Прошлый запрос ОТМЕНЯЕТСЯ: без этого ответы приходят
-     не в том порядке, в каком уходили, и список показывает результат по
-     предыдущей букве — это видно только на медленной сети. */
+  /* Прошлый запрос ОТМЕНЯЕТСЯ: на медленной сети ответы приходят не по порядку, и список врал бы. */
   useEffect(() => {
     const text = q.trim()
     if (text.length < MIN) return
@@ -169,9 +143,7 @@ function Overlay({ navigate, debounceMs, onClose }: OverlayProps) {
       setCur((i) => (i - 1 + rows.length) % rows.length)
     } else if (e.key === 'Enter') {
       e.preventDefault()
-      // ⚠️ Строгий режим прав: индекс МОЖЕТ не дать строки, если список
-      // сменился между нажатием и обработкой. Открывать «что-нибудь» тут
-      // нельзя — человек нажал Enter на конкретном пациенте.
+      // Список мог смениться после нажатия: строки нет — не открывать «что-нибудь».
       const row = rows[cur]
       if (row) go(row)
     }
@@ -189,9 +161,7 @@ function Overlay({ navigate, debounceMs, onClose }: OverlayProps) {
       >
         <div className="dp-qf-top">
           <Icon name="search" />
-          {/* ⚠️ Подпись поля НЕ та же, что у накладки: одинаковый `aria-label`
-              на диалоге и на поле даёт два узла с одним именем — читалке это
-              двусмысленно, а проверкам просто нечего выбрать. */}
+          {/* Подпись поля не та же, что у диалога: два узла с одним именем путают читалку. */}
           <input
             ref={input}
             value={q}
@@ -223,7 +193,7 @@ function Overlay({ navigate, debounceMs, onClose }: OverlayProps) {
                 >
                   <span className="dp-qf-ini">{r.initials}</span>
                   <span className="dp-qf-name">{r.name}</span>
-                  {/* ⚠️ Телефон и врач — то, чем регистратура отличает двух
+                  {/* Телефон и врач — то, чем регистратура отличает двух
                       однофамильцев. Без них список красив и бесполезен. */}
                   <span className="dp-qf-sub">
                     {[r.phone, r.doctor].filter(Boolean).join(' · ')}
@@ -236,9 +206,7 @@ function Overlay({ navigate, debounceMs, onClose }: OverlayProps) {
 
         <div className="dp-qf-foot">
           <span>{T.hint}</span>
-          {/* ⭐ Накладка живёт ВНЕ дерева роутера (`App`), поэтому не `AppLink`:
-              тот же переход даёт `navigate` — роутером из `App` (B4.2). Простой
-              щелчок — переходом, Ctrl и средняя кнопка — браузеру. */}
+          {/* Накладка вне дерева роутера, поэтому не `AppLink`: Ctrl и средняя кнопка — браузеру. */}
           <a href={allUrl}
              onClick={(e) => {
                if (!isPlainClick(e)) return

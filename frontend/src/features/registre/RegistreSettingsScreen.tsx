@@ -9,14 +9,8 @@ import { useRouteLoad, type ScreenData } from '../../hooks/useRouteLoad'
 import { asApiError } from '../../services/api'
 import { catApi, dmy, type Catalog, type Item, type Lamp, type Program } from './registre'
 
-/* Setări › Registre sanitare (10.11.2026): каталог, из которого форма записи
-   делает кнопки, — стерилизаторы с программами, лампы с ресурсом, помещения
-   с частотой генеральной уборки, растворы, предметы и упаковка, нормативы
-   титула 257/e, «Personal pentru registre» — кто делает и кто проверяет
-   (registre-people, 10.11: учётка им не нужна, имя выбирают в окне).
-   Право — `PERM_SETTINGS` (директор); проверяет сервер.
-   Строку каталога не удаляют, а выключают («Nu se mai folosește»): записи
-   журналов несут её имя снимком, а план и ресурс считаются по id. */
+/* Строку каталога не удаляют, а выключают («Nu se mai folosește»): записи журналов несут её имя
+   снимком, а план и ресурс считаются по id. */
 
 type Kind = Item['kind']
 

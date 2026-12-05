@@ -10,16 +10,7 @@ import { t } from '../../utils/i18n'
 import { CategoryBar, Columns, Meter } from './StatsCharts'
 import type { Badge, Kpi, StatsData, Trend } from './stats'
 
-/* Раскладка «Statistici» (B8, 27.09; вид по макету Олега 08.10, промпт 2): по
-   образцу открытых SaaS-шаблонов (shadcn/ui dashboard-01 — MIT, Tremor
-   Dashboard OSS — Apache-2.0). В шапке — период и «comparat cu …», справа
-   «Exportă programările» (журнал записей периода, не цифры раздела); четыре
-   карточки показателей (название, чип изменения, число, прошлый период,
-   спарклайн или шкала, подвал через линию); график по дням с
-   переключателем, «Bani», «Medici», «Top servicii» и лента событий.
-   Порядок чтения директора: деньги → поток пациентов → явка → загрузка, потом
-   «почему» (график, врачи, услуги) и только в конце — лента событий.
-   ⛔ Все цифры и суммы — с сервера (`board` модели): здесь только раскладка,
+/* Образцы — shadcn/ui dashboard-01 (MIT) и Tremor Dashboard OSS (Apache-2.0). Цифры и суммы — с сервера:
    второй форматировщик денег разошёлся бы с печатным отчётом кассы. */
 
 const T = t('stats', {
@@ -65,13 +56,10 @@ const T = t('stats', {
   toLabel: 'Până la',
 } as const)
 
-/** Цвета способов оплаты (макет 08.10): палитра проверена на цветовую
- *  слепоту; это цвета СМЫСЛА, теме не отдаются. Неизвестный способ — цветом
- *  сервера. */
+/** Палитра проверена на цветовую слепоту; это цвета СМЫСЛА, теме не отдаются. */
 const PAY_COLORS: Record<string, string> = { numerar: '#0a8ea0', card: '#c8691a', transfer: '#8a5cd6' }
 
-/** Метка в углу карточки. ⛔ Цвет — из `dir` (хорошо/плохо), а не из знака:
- *  рост отмен — стрелка вверх, но красная. */
+/** Цвет метки — из `dir` (хорошо/плохо), не из знака: рост отмен — стрелка вверх, но красная. */
 function BadgeView({ b }: { b: Badge }) {
   /* сравнивать не с чем (явка без закрытых визитов) — метки нет вовсе */
   if (!b.text) return null
@@ -93,11 +81,7 @@ function TrendLine({ t: tr }: { t: Trend }) {
   )
 }
 
-/**
- * Карточка показателя (макет 08.10): название, чип изменения, число 32/700,
- * значение прошлого периода (приём Tremor «from X»), спарклайн у сумм и
- * количеств или шкала у процентов, и одна строка разбора под линией.
- */
+/** Карточка показателя; прошлый период числом — приём Tremor «from X». */
 function KpiCard({ k, live, prevName }: { k: Kpi; live: boolean; prevName: string }) {
   const money = k.key === 'incasari'
   return (
@@ -156,7 +140,7 @@ export function StatsBoard({ d, live, pick, onPick, onPreset, onApply, periodUrl
   const wdays = byWeek ? undefined : s.hints.map((h) => h.split(',')[0] ?? '')
   return (
     <>
-      {/* ⭐ Первый `.nav` узла встаёт в шапку рядом с заголовком, `.sub` — под
+      {/* Первый `.nav` узла встаёт в шапку рядом с заголовком, `.sub` — под
           него (сетка .content): период и «comparat cu …» — подпись раздела. */}
       <div className="nav stx-head">
         <div className="stx-seg" role="group" aria-label={T.period}>

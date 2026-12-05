@@ -10,19 +10,8 @@ import { hideDialog, showDialog } from '../patients/card/dialog'
 import { dmy, letter, mailto, recallApi, type RecallData, type RecallResult, type RecallRow, type RecallTab } from './recall'
 import { useLingering } from '../../utils/motion'
 
-/* «Rechemări» (29.10) — список регистратуры: кому пора на повторную
-   процедуру (срок задан у услуги), позвонить или написать. Решения Олега
-   29.10 (В1–В5 = А): врач экрана не видит; строка за 14 дней до срока;
-   статистики нет; кадры — design/rechemari (К1–К3, К7).
-   ⛔ Правило списка и слова просрочки/отметки — сервера; здесь только
-   вкладки, фильтр и действия. Экран не живой поверхности (как Statistici):
-   после отметки перечитывает `GET /api/recall` (`retry`). Письмо — только
-   `mailto:` + «Copiază»: без настроенной почты Windows может не открыть
-   ничего, и копирование — рабочий путь, не запасной (план § 3).
-   SMS (30.10, план review/plan-recall-sms, Олег «все А»): кнопка в строке
-   только при `d.sms` (Plus/пробный + галочка в Setări › SMS — решает
-   сервер), текст и сегменты — сервера, окно подтверждения с остатком, одна
-   SMS на цикл (вторую сервер не шлёт), после ответа — перечитать. */
+/* Правило списка, слова и SMS — сервера; после команды экран перечитывает список. Письмо — `mailto:` +
+   «Copiază»: без настроенной почты Windows может не открыть ничего, копирование — рабочий путь. */
 const T = {
   tabs: { due: 'De sunat', snoozed: 'Amânate', stop: 'Nu mai reaminti' } as Record<RecallTab, string>,
   tracked: 'Servicii urmărite',
@@ -165,7 +154,7 @@ export function RecallScreen({ navigate = defaultNavigate }: Props) {
   }
 
   if (!d.services.length) {
-    /* кадр К7а: ни у одной услуги нет срока — факт и дверь к настройке */
+    /* ни у одной услуги нет срока — факт и дверь к настройке */
     return (
       <section className="dp-react-root">
         <div className="fcard rc-empty">
@@ -193,7 +182,7 @@ export function RecallScreen({ navigate = defaultNavigate }: Props) {
           ))}
         </div>
         <div className="rc-tools">
-          {/* значение из конфига, не описание (правило 21.09: факт вместо текста) */}
+          {/* значение из конфига, а не описание: факт вместо текста */}
           <span className="hint rc-tracked">{T.tracked}: {d.services.map((s) => `${s.ro} (${s.months} ${T.months})`).join(' · ')}</span>
           {d.services.length > 1 && (
             <select value={svc} onChange={(e) => setSvc(e.target.value)} aria-label={T.all}>
@@ -202,7 +191,7 @@ export function RecallScreen({ navigate = defaultNavigate }: Props) {
             </select>
           )}
         </div>
-        {/* статистика одной строкой (В4 → Б, Олег 29.10): цифры — сервера;
+        {/* статистика одной строкой: цифры — сервера;
             без единой отметки сервер шлёт null — нулей не рисуем */}
         {d.stats && (
           <p className="hint rc-stats">
@@ -215,7 +204,7 @@ export function RecallScreen({ navigate = defaultNavigate }: Props) {
       {!rows.length ? (
         <div className="fcard rc-empty">
           {tab === 'due' ? (
-            /* кадр К7б: срок есть, звонить некому — откуда берётся список */
+            /* срок есть, звонить некому — откуда берётся список */
             <>
               <span className="rc-empty-ico"><Icon name="check" /></span>
               <b>{T.emptyDue}</b>
@@ -298,8 +287,7 @@ function MarkPill({ mark }: { mark: NonNullable<RecallRow['mark']> }) {
   )
 }
 
-/** Окно SMS (30.10): кому, текст сервера, сколько SMS и сколько останется,
- *  «Trimite SMS». Текст не правится: его пишет DentPilot. */
+/** Окно SMS: текст не правится — его пишет DentPilot. */
 function SmsDialog({ row: live, balance, busy, onClose, onSend }: {
   row: RecallRow | null; balance: number; busy: boolean; onClose: () => void; onSend: (r: RecallRow) => void
 }) {
@@ -308,7 +296,7 @@ function SmsDialog({ row: live, balance, busy, onClose, onSend }: {
     if (live) showDialog(ref.current)
     else hideDialog(ref.current)
   }, [live])
-  /* окно гаснет за ступень (07.11): текст стоит до конца */
+  /* окно гаснет за ступень: текст стоит до конца */
   const { shown: row } = useLingering(live)
   const s = row?.sms ?? null
   const segs = s?.segments ?? 1
@@ -338,7 +326,7 @@ function SmsDialog({ row: live, balance, busy, onClose, onSend }: {
   )
 }
 
-/** Меню отметок (кадр К2): слова — как на кадре, решение Олега 29.10. */
+/** Меню отметок. */
 function MarkMenu({ r, busy, onMark }: { r: RecallRow; busy: boolean; onMark: (res: RecallResult, until?: string) => void }) {
   /* дата по умолчанию — через месяц от срока или от сегодня (что позже);
      «сегодня» здесь — день срока + просрочка: сервер дал обе без «сейчас» */
@@ -368,7 +356,7 @@ function MarkMenu({ r, busy, onMark }: { r: RecallRow; busy: boolean; onMark: (r
   )
 }
 
-/** Окно письма (кадр К3): текст, `mailto:`, «Copiază», отметка — человеком. */
+/** Окно письма: текст, `mailto:`, «Copiază», отметка — человеком. */
 function MailDialog({ row: live, clinic, onClose, onSent }: {
   row: RecallRow | null; clinic: RecallData['clinic']; onClose: () => void; onSent: (r: RecallRow) => void
 }) {
@@ -378,7 +366,7 @@ function MailDialog({ row: live, clinic, onClose, onSent }: {
     if (live) showDialog(ref.current)
     else hideDialog(ref.current)
   }, [live])
-  /* окно гаснет за ступень (07.11): письмо стоит до конца */
+  /* окно гаснет за ступень: письмо стоит до конца */
   const { shown: row } = useLingering(live)
   const l = row ? letter(row, clinic) : null
   function copy(what: string, text: string) {

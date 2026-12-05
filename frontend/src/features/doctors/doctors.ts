@@ -110,7 +110,7 @@ export interface DoctorCard {
   google?: GdocView | null
 }
 
-/** Что принимает POST /api/doctors/{dk} — те же поля, что старая форма. */
+/** Что принимает POST /api/doctors/{dk}. */
 export interface DoctorProfile {
   name: string
   spec: string
@@ -149,16 +149,7 @@ export const doctors = {
   },
   deletePhoto: (dk: string): Promise<ApiResult<{ photo: string }>> =>
     api.post<{ photo: string }>(`/doctors/${encodeURIComponent(dk)}/photo/delete`, {}),
-  /**
-   * Исход визита из списка дня в фише врача.
-   *
-   * ⭐ Маршрут ЧУЖОЙ — журнальный, и это не оплошность: менять состояние визита
-   * умеет ровно одно место, и второй адрес под `/doctors/` был бы вторым
-   * владельцем одного правила. `screen=med` говорит серверу, что состояние в
-   * ответе не нужно: у фиши врача своя модель, и день журнала ей не подходит.
-   * Свежие данные экран берёт своим перечитыванием — команда состояния не
-   * возвращает (interaction-contract.md).
-   */
+  /** Маршрут журнала: у состояния визита один владелец; день журнала в ответе фише врача не нужен. */
   status: (id: number, to: string): Promise<ApiResult<undefined>> =>
     api.post<undefined>(`/schedule/appointments/${id}/status?screen=med`, { to }),
 }

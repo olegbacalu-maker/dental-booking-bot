@@ -12,7 +12,7 @@ const T = {
   cols: ['#', 'Ora', 'Pacient', 'Telefon', 'Serviciu', 'Status', 'Acțiuni'],
 } as const
 
-/** ISO-дата (гггг-мм-дд) → дд.мм.гггг, как в заголовке старой таблицы дня. */
+/** ISO-дата (гггг-мм-дд) → дд.мм.гггг. */
 function dmy(iso: string): string {
   const [y, m, d] = iso.split('-')
   return `${d}.${m}.${y}`
@@ -28,17 +28,7 @@ interface Props {
   onStatus: (id: number, to: string) => void
 }
 
-/**
- * Ближайшие 7 дней и сегодняшний список врача.
- *
- * ⭐ Кнопки исхода (C14+) берутся С СЕРВЕРА — `actions` для записи,
- * `note_actions` для заметки стойки, — и это та же матрица, что у списка дня
- * (`core.visits.status_actions`). Своя копия «какие кнопки у завершённого
- * визита» разошлась бы с журналом молча: закрытая запись теряла бы кнопку
- * возврата в одном месте и сохраняла в другом.
- * ⛔ Карточки визита здесь по-прежнему нет: она живёт в журнале, и её перенос
- * сюда был бы вторым экраном визита, а не кнопкой.
- */
+/** 7 дней и список дня врача; кнопки исхода — матрица сервера: своя копия разошлась бы с журналом. */
 export function DoctorWeek({ dk, week, today, actions, noteActions, busy, onStatus }: Props) {
   const first = week[0]
   const dayUrl = (date: string) => `/admin/doctor/${encodeURIComponent(dk)}?date=${date}`
