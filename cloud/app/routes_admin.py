@@ -10,8 +10,8 @@ from datetime import date, datetime, timedelta, timezone
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import (account, archive, auth, cabinet, config, contracts, db, fleet, jobs, license, offerstop, payments, push, revoke,
-               sms, sms_paper, sms_rule, smsmd, smsreport, terms, trial, views, web)
+from . import (account, archive, auth, cabinet, config, contracts, db, download, fleet, jobs, license, offerstop, payments,
+               push, revoke, sms, sms_paper, sms_rule, smsmd, smsreport, terms, trial, views, web)
 
 log = logging.getLogger("cloud")
 router = APIRouter()
@@ -257,8 +257,10 @@ def clinic_sibling(request: Request, cid: str, name: str = Form(""), address: st
 def fleet_page(request: Request, msg: str = "") -> Response:
     if (deny := web.guard(request)) is not None:
         return deny
+    rel = download.latest()
+    latest = rel.version if rel else ""
     with db.connect() as con:
-        rep = fleet.report(con)
+        rep = fleet.report(con, latest)
         pending = web.pending_count(con)
         names = web.names_count(con)
     return HTMLResponse(views.fleet_page(rep, auth.current_user(request), msg, pending, names))
@@ -270,8 +272,10 @@ def fleet_api(request: Request) -> Response:
     401 JSON, а не 303 на вход (fetch принял бы форму входа за ответ)."""
     if auth.current_user(request) is None:
         return JSONResponse({"ok": False, "code": "login"}, status_code=401)
+    rel = download.latest()
+    latest = rel.version if rel else ""
     with db.connect() as con:
-        rep = fleet.report(con)
+        rep = fleet.report(con, latest)
     return JSONResponse({"ok": True, "data": rep})
 
 

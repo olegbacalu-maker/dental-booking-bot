@@ -59,7 +59,7 @@ import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from . import auth, cabinet, config, db, jobs, license, payments, push, tiers, trial
+from . import auth, cabinet, config, db, jobs, license, mail, payments, push, sms, tiers, trial
 from . import emailconf  # подтверждение ящика входом (27.10)
 
 log = logging.getLogger("cloud.account")
@@ -275,10 +275,92 @@ def of_clinic(con: sqlite3.Connection, clinic_id: str) -> list:
 
 def access_of(con: sqlite3.Connection, clinic_id: str) -> list:
     """Кто входит в кабинет клиники — для карточки «Cine are acces la cont»: почта, способ входа и с какого дня
-    у записи вход в эту клинику, по этому дню."""
-    return con.execute("SELECT a.email, a.provider, x.added_at AS since FROM account_clinics x "
+    у записи вход в эту клинику, по этому дню; `mailbox` — вход с почтой клиники (его не убирают, `kept`)."""
+    rows = con.execute("SELECT a.id, a.email, a.provider, x.added_at AS since FROM account_clinics x "
                        "JOIN accounts a ON a.id = x.account_id WHERE x.clinic_id=? AND a.provider<>? "
                        "ORDER BY x.added_at, a.email", (clinic_id, PROGRAM)).fetchall()
+    return [dict(r, mailbox=kept(con, clinic_id, r)) for r in rows]
+
+
+# ---------- «Scoate»: директор сам убирает чужой вход (карточка «Cine are acces la cont») ----------
+
+UNLINK_NONE, UNLINK_SELF, UNLINK_MAILBOX = "access_none", "access_self", "access_mailbox"   # ключи views.CONT_MSG
+
+
+@dataclass
+class Unlinked:
+    aid: str
+    email: str
+    clinics: list               # клиники, из которых убран вход, главная первой
+    deleted: bool               # клиник не осталось: записи нет, её сессии и подписки ушли каскадом
+
+
+def kept(con: sqlite3.Connection, clinic_id: str, acc) -> bool:
+    """Вход с почтой одной из клиник кабинета — тот, через кого пускают остальных (код на ящик клиники): убрать его
+    значит закрыть дверь всем, а сам он войдёт снова. Его убирает только админка (`detach`)."""
+    want = trial.canonical(acc["email"] or "")
+    return any(c["email"] and trial.canonical(c["email"]) == want
+               for c in cabinet.of(con, clinic_id, without=acc["id"]))
+
+
+def unlink(con: sqlite3.Connection, actor, clinic: sqlite3.Row, aid: str) -> Unlinked | str:
+    """«Scoate» (в транзакции immediate маршрута): запись `aid` теряет вход во все клиники кабинета `clinic` —
+    столько, сколько ей дал бы код на ящик клиники (`cabinet.of` без её собственных связей). Связи с клиниками вне
+    кабинета остаются; не осталось ни одной — запись удаляется. Себя не убирают (для этого «Ieșire»), вход с почтой
+    клиники — тоже (`kept`). Уведомление остальным входам ставится после отвязки: убранный его уже не получит."""
+    target = get(con, aid)
+    if target is None or not con.execute("SELECT 1 FROM account_clinics WHERE account_id=? AND clinic_id=?",
+                                         (aid, clinic["id"])).fetchone():
+        return UNLINK_NONE
+    if aid == actor["id"]:
+        return UNLINK_SELF
+    if kept(con, clinic["id"], target):
+        return UNLINK_MAILBOX
+    scope = {c["id"] for c in cabinet.of(con, clinic["id"], without=aid)}
+    gone = [c for c in cabinet.of_account(con, aid) if c["id"] in scope]
+    for c in gone:
+        con.execute("DELETE FROM account_clinics WHERE account_id=? AND clinic_id=?", (aid, c["id"]))
+        db.audit(con, actor["email"], "account_unlink", c["id"], f"{target['email']} ({aid})")
+    left = cabinet.of_account(con, aid)
+    if not left:
+        con.execute("DELETE FROM accounts WHERE id=?", (aid,))
+    elif target["clinic_id"] in scope:
+        con.execute("UPDATE accounts SET clinic_id=? WHERE id=?", (left[0]["id"], aid))
+    # одно действие — одно уведомление: у входа с несколькими из этих клиник они склеиваются в «unlink_n»
+    key = f"{aid}:{db.now_iso()}:"
+    many = push.Many("unlink_n", prefix=key)
+    for c in gone:
+        push.event(con, c["id"], "unlink", key + c["id"], "unlink", "licenta", skip=actor["id"], many=many)
+    return Unlinked(aid, target["email"], gone, not left)
+
+
+def unlinked_email(con: sqlite3.Connection, clinic_id: str, aid: str, who: str) -> str:
+    """Почта, которую `who` только что убрал из клиники (строка журнала `account_unlink` за последний час) — для слов
+    «… a fost scoasă» после возврата в кабинет: адрес в ссылку не кладётся, а записи убранного может уже не быть."""
+    edge = (datetime.now(timezone.utc) - timedelta(hours=1)).strftime(db.TS)
+    row = con.execute("SELECT detail FROM audit WHERE what='account_unlink' AND clinic_id=? AND who=? AND at>? "
+                      "AND detail LIKE ? ORDER BY id DESC LIMIT 1", (clinic_id, who, edge, f"% ({aid})")).fetchone()
+    return row["detail"].rsplit(" (", 1)[0] if row is not None else ""
+
+
+def unlink_letters(done: Unlinked, who: str) -> list[tuple[bool, mail.Letter]]:
+    """Письма о «Scoate» — собрать в транзакции, отправить после commit (`payments.outbox`): на ящик каждой клиники,
+    из которой убран вход (общий ящик филиалов — одно письмо), и самому убранному."""
+    now = sms.local(datetime.now(timezone.utc))
+    by_box: dict[str, list] = {}
+    for c in done.clinics:
+        if c["email"]:
+            by_box.setdefault(trial.canonical(c["email"]), []).append(c)
+    out = []
+    for group in by_box.values():
+        subject, body = mail.unlink_clinic_letter([c["name"] for c in group], who, done.email,
+                                                  now.strftime("%d.%m.%Y, %H:%M"))
+        out.append((False, mail.Letter(group[0]["email"], subject, body, group[0]["id"], who,
+                                       f"письмо об убранном входе {done.email}", f"письмо клинике {group[0]['id']}")))
+    subject, body = mail.unlink_person_letter([c["name"] for c in done.clinics], who, now.strftime("%d.%m.%Y"))
+    out.append((False, mail.Letter(done.email, subject, body, done.clinics[0]["id"], who,
+                                   "письмо убранному входу", f"письмо убранному {done.aid}")))
+    return out
 
 
 def clinics(con: sqlite3.Connection, acc: sqlite3.Row) -> list:

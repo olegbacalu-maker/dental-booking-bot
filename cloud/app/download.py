@@ -20,6 +20,7 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 from . import config
 
@@ -39,6 +40,21 @@ class Release:
     version: str      # 1.35.3
     asset: str        # DentPilot-Setup-1.35.3.zip
     url: str          # browser_download_url
+    # `published_at` выпуска, UTC. scripts/release.py заводит выпуск сразу pre-release (не черновиком), а «publish»
+    # только снимает флаг — поле остаётся днём пре-релиза: клиники на stable видят выпуск на дни канарейки позже
+    published: datetime | None = None
+
+
+def published(data: dict) -> datetime | None:
+    """`published_at` ответа API — «2026-11-29T20:06:26Z»; нет поля или не своей формы — None
+    (уведомление «старая версия» тогда молчит)."""
+    raw = data.get("published_at")
+    if not isinstance(raw, str):
+        return None
+    try:
+        return datetime.strptime(raw, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
 
 
 def _fetch() -> Release | None:
@@ -58,7 +74,7 @@ def _fetch() -> Release | None:
         m = _ASSET.match(str(a.get("name") or ""))
         url = str(a.get("browser_download_url") or "")
         if m and url.startswith("https://"):
-            return Release(str(data.get("tag_name") or ""), m.group(1), m.group(0), url)
+            return Release(str(data.get("tag_name") or ""), m.group(1), m.group(0), url, published(data))
     log.warning("releases api: в последнем выпуске нет DentPilot-Setup-*.zip")
     return None
 

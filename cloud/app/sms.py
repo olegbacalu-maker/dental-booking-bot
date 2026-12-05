@@ -113,6 +113,9 @@ REFUNDED = frozenset({RETRY, REFUSED, FAILED, REJECTED})                # sms.md
 GROUP = {DELIVERED: "delivered", UNDELIVERED: "undelivered", FAILED: "refused", REJECTED: "refused",
          REFUSED: "refused", RETRY: "refused", QUEUED: "pending", SENT: "pending", UNKNOWN: "pending",
          UNANSWERED: "pending"}
+# не дошли до пациента: оператор не доставил, отказал или sms.md не принял по существу; «не сейчас» (RETRY)
+# программа ещё повторит, а то, что в пути, может дойти
+LOST = frozenset({UNDELIVERED, FAILED, REJECTED, REFUSED})
 
 POLL_FIRST = timedelta(hours=1)     # первый опрос — через час после отправки
 POLL_EVERY = timedelta(hours=1)     # дальше раз в час
@@ -1108,6 +1111,17 @@ def low_letters(send=None, who: str = "daily") -> list[str]:
         if not mail.deliver(letter, via=send):
             sent.append(r["id"])
     return sent
+
+
+def lost_on(con: sqlite3.Connection, clinic_id: str, d: date) -> tuple[int, int]:
+    """(не дошли, отправлено) за сутки `d` по Кишинёву. Статус вечерних SMS утром может ещё идти (до POLL_UNTIL):
+    их «не дошли» ещё не видно — число бывает меньше правды, но не больше."""
+    marks = ",".join("?" * len(LOST))
+    row = con.execute(f"SELECT count(*), COALESCE(SUM(state IN ({marks})), 0) FROM sms_messages "
+                      "WHERE clinic_id=? AND sent_at>=? AND sent_at<?",
+                      (*sorted(LOST), clinic_id, day_start(d).strftime(db.TS),
+                       day_start(d + timedelta(days=1)).strftime(db.TS))).fetchone()
+    return int(row[1]), int(row[0])
 
 
 def _cents(s: str) -> int | None:

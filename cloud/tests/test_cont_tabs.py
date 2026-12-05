@@ -7,6 +7,7 @@
 - ⛔ ключ вкладки не равен ни одному id страницы (метка адреса прокрутила бы к элементу), прежние
   якоря #plati / #date ведут на вкладку; скрипт вкладок — тот же, что у карточки админки;
 - счётчик «ждёт вас»: открытая нота — у Plăți, имя SMS без заявления — у SMS;
+- сводка над вкладками: плитка «Nota de plată» — та же нота, что счётчик Plăți (заявление на имя — не нота);
 - несколько клиник: чипы под заголовком и список для телефона, «Clinicile mele» во вкладке Clinica;
 - /cont/documente и /cont/acceptari отвечают; /cont/documente — кабинет с вкладкой «Documente» по
   умолчанию (адрес живёт в письмах и в акте), маршруты кабинета не менялись (test_contlink.ROUTES).
@@ -19,6 +20,7 @@ from harness import CLOUD, Client, Result, Server
 sys.path.insert(0, str(CLOUD))
 from app import views  # noqa: E402
 from test_branches import BANK_ENV, DIRECTOR, _add, _enter, _register  # noqa: E402
+from test_contstats import _tiles  # noqa: E402
 
 ENV = {**BANK_ENV, "DP_TRIAL_MODE": "auto", "DP_SMS_OFFERED": "1", "DP_SMSMD_TOKEN": "t"}
 KEYS = [k for k, _, _ in views.CONT_TABS]
@@ -75,6 +77,9 @@ def suite_tabs(res: Result) -> None:
                and "action='/cont/documente/incarca'" in panes["documente"])
         res.ok("на /cont вкладка по умолчанию не задана — первая", "data-default" not in home.body.split("<script>")[0])
         res.check("счётчиков нет: ноты нет, имя SMS не запрошено", _counts(home.body), {k: "" for k in KEYS})
+        head = home.body[:home.body.index("<div class='tabbed'")]
+        res.check("сводка над вкладками: плитка «Nota de plată» — нот нет, как у счётчика Plăți",
+                  _tiles(head).get("nota"), ("ok", "nimic de achitat"))
 
         res.check("нота выставлена из кабинета", c.post("/cont/nota", tier="plus", months="1", terms="1").status, 303)
         res.check("имя SMS запрошено (адреса у клиники нет — слова про данные)",
@@ -82,6 +87,9 @@ def suite_tabs(res: Result) -> None:
         home = c.get("/cont")
         res.check("счётчик «ждёт вас»: 1 у Plăți (нота) и 1 у SMS (заявление не загружено)",
                   _counts(home.body), {"licenta": "", "plati": "1", "clinica": "", "sms": "1", "documente": "", "telefon": ""})
+        head = home.body[:home.body.index("<div class='tabbed'")]
+        res.check("сводка над вкладками: плитка «Nota de plată» — та же нота, что счётчик Plăți; заявление на имя — не нота",
+                  _tiles(head).get("nota"), ("warn", "de achitat · Vezi nota"))
         res.ok("ссылка «Vezi nota de plată» и «datele clinicii» ведут на вкладки, не на id",
                "href='#plati'" in home.body and "href='#date'" not in home.body
                and ("href='#clinica'" in home.body or "datele clinicii" not in home.body), home.body[-3000:])

@@ -13,8 +13,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from . import (account, ads, auth, cabinet, config, contlink, contracts, db, download, emailconf, fleet, jobs, maib, mail,
-               modele, payments, paylink, push, pwa, receipts, revoke, sms, sms_guide, sms_paper, terms, tiers, trial, views,
-               web)
+               modele, payments, paylink, plink, push, pwa, receipts, revoke, sms, sms_guide, sms_paper, smsreport, terms, tiers,
+               trial, views, web)
 from . import login as elogin  # ⚠️ не `login`: так зовётся маршрут входа админки (routes_admin)
 
 log = logging.getLogger("cloud")
@@ -119,6 +119,13 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
             why = sms.blocked(con, cl["id"], sa, datetime.now(timezone.utc))
             smsshop = {"balance": sms.balance(con, cl["id"]), "packs": sms.packs(),
                        "closed": why if why in web.SMS_CLOSED else ""}
+        # счёт SMS месяца по видам и итоги ответов по ссылке — во вкладке SMS; `?luna=ГГГГ-ММ` — прошлый месяц
+        stats = None
+        if smsshop is not None:
+            now = datetime.now(timezone.utc)
+            month = smsreport.clinic_month(con, cl["id"], request.query_params.get("luna", ""), now)
+            stats = {"sms": month, "links": plink.month_stats(con, cl["id"], month["start"], month["end"]),
+                     "premium": plink.right(con, cl["id"], now) is not None, "basic": why == "sms_basic"}
         # вход кнопкой программы (27.10): одна клиника; в кабинете ли она с другими — только для
         # текста о коде компьютера, без их имён
         scoped = account.scoped(acc)
@@ -147,6 +154,9 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
         # вкладка «Telefon»: у сессии кнопки программы её нет (contlink.DENY)
         phone = None
         access = [] if scoped else account.access_of(con, cl["id"])
+        # почта убранного — из журнала, не из адреса: адрес возврата несёт только id записи
+        gone = (account.unlinked_email(con, cl["id"], request.query_params.get("scos", "")[:40], acc["email"])
+                if msg == "access_removed" and not scoped else "")
         if not scoped:
             ps = push.own(con, acc["sid"])
             # группа SMS в галочках — если пакет предложен хоть одной клинике записи: галочки одни на все её клиники
@@ -161,7 +171,8 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
                                         smsinfo=smsinfo, smsshop=smsshop, cab=cab, group=group, scoped=scoped,
                                         branch=branch,
                                         docs=contracts.statuses(), docs_mine=docs_mine, docs_fragment=docs_fragment,
-                                        tab=tab, modele_sms=modele_sms, phone=phone, access=access))
+                                        tab=tab, modele_sms=modele_sms, phone=phone, access=access, stats=stats,
+                                        gone=gone))
     if ttl:
         _set_login(resp, acc["id"], acc["sid"], ttl)
     return resp
@@ -415,6 +426,31 @@ def cont_phone_off(request: Request, key: str, c: str = "") -> Response:
         resp.delete_cookie(auth.ACCOUNT_COOKIE, path="/")
         return resp
     return RedirectResponse(back, status_code=303)
+
+
+@router.post("/cont/acces/{aid}/scoate")
+def cont_access_remove(request: Request, aid: str, c: str = "") -> Response:
+    """«Scoate» в карточке «Cine are acces la cont»: вход другой записи уходит из всех клиник кабинета
+    (`account.unlink`), письма клинике и убранному — после commit, уведомление остальным — после ответа
+    (`main._push_after`). Себя и вход с почтой клиники — отказ словами; чужая клиника или нет такого входа — 404."""
+    if not auth.same_origin_post(request):
+        return Response(status_code=403)
+    with payments.outbox() as box, db.connect(immediate=True) as con:
+        acc = _current_account(con, request)
+        cl = account.pick(con, acc, c, post=True) if acc is not None else None
+        if cl is None:
+            return _cont_deny(acc)
+        if account.scoped(acc):
+            return Response(status_code=403)
+        done = account.unlink(con, acc, cl, aid[:40])
+        if done == account.UNLINK_NONE:
+            return Response(status_code=404)
+        if isinstance(done, str):
+            back = _cont_to(con, acc, cl["id"], done)
+        else:
+            box.add(account.unlink_letters(done, acc["email"]))
+            back = _cont_to(con, acc, cl["id"], "access_removed") + f"&scos={done.aid}"
+    return RedirectResponse(back + "#licenta", status_code=303)
 
 
 # ---------- уведомления на телефоне (push.py): подписка, галочки, проба ----------

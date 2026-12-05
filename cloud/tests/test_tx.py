@@ -159,7 +159,7 @@ OUTBOX_HOLDERS = {"_maib_callback", "_returned", "settle_cards", "payment_check"
                   "payment_repeat", "card_go", "pay_link_submit", "cont_note", "cont_sms_note", "_group_submit",
                   "payment_new", "payment_link", "payment_mail",
                   "trial_submit", "_trial_program", "cont_register_submit", "cont_add_submit", "_sms_order",
-                  "clinic_issue", "clinic_email", "submit", "recheck", "poll"}
+                  "clinic_issue", "clinic_email", "submit", "recheck", "poll", "cont_access_remove"}
 
 # Отправка внутри транзакции, оставленная НАМЕРЕННО, — «файл:функция → вызов», с причиной.
 # Сейчас таких нет. До 06.11 их было девять (не письма об оплате: нота SMS из программы, пробный из
@@ -308,12 +308,12 @@ def suite_mail_after_commit(res: Result) -> None:
                 "web.payment_letter", "routes_admin_pay._settle_now", "payments.card_plan", "payments.card_record",
                 "trial.submit", "trial.letter", "account.register", "account.add_clinic", "routes_cont._added_letter",
                 "web.sms_note_letter", "sms.alarm_letter", "sms._accepted", "sms._fix_segments", "sms.apply",
-                "jobs._one"}
+                "jobs._one", "account.unlink", "account.unlink_letters"}
     res.ok("сборка писем ничего не отправляет: notify_paid, letter_*, payment_letter, _settle_now, card_*, "
            "заявка и клиника кабинета (submit, register, add_clinic), _added_letter, sms_note_letter, "
-           "тревога SMS (alarm_letter и кто её зовёт), письмо о сроке (_one)",
+           "тревога SMS (alarm_letter и кто её зовёт), письмо о сроке (_one), «Scoate» (unlink, unlink_letters)",
            not (builders & senders), sorted(builders & senders))
-    res.ok("outbox раньше db.connect у 7 мест оплаты, 7 мест письма с нотой и 10 мест остальных писем",
+    res.ok("outbox раньше db.connect у 7 мест оплаты, 7 мест письма с нотой и 11 мест остальных писем",
            OUTBOX_HOLDERS <= set(boxed), sorted(OUTBOX_HOLDERS - set(boxed)))
     res.check("отправка внутри with db.connect — только названные исключения",
               [b for b in bad if b not in MAIL_IN_TX], [])
@@ -377,6 +377,12 @@ def suite_mail_after_commit(res: Result) -> None:
     hit = {"routes_program.py:_sms_order → web.sms_note_letter", "routes_cont.py:cont_sms_note → web.sms_note_letter"}
     res.ok("пара: сборка письма с нотой SMS начала отправлять — красные программа и кабинет",
            hit <= set(m), sorted(hit - set(m)))
+    _, _, m = mail_check(_prepend(trees, "account.py", "unlink_letters", "mail.send('a', 'b', 'c')"))
+    res.ok("пара: письма «Scoate» начали уходить из сборки — красный",
+           "routes_cont.py:cont_access_remove → account.unlink_letters" in m, repr(m))
+    _, _, m = mail_check(_swap(trees, "routes_cont.py", "cont_access_remove"))
+    res.ok("пара: connect раньше outbox у «Scoate» — красный",
+           "routes_cont.py:cont_access_remove → payments.outbox" in m, repr(m))
 
 
 # ---------- сеть maib — вне транзакции (шаг 4) ----------
@@ -485,6 +491,40 @@ def suite_push_outside_tx(res: Result) -> None:
     _, m = net_check(_inject(trees, "routes_cont.py", "_push_save", "push.flush()"), "push.py")
     res.ok("пара: проход очереди в транзакции маршрута подписки — красный",
            "routes_cont.py:_push_save → push.flush" in m, repr(m))
+
+
+# ---------- сеть GitHub (download.latest) — вне транзакции ----------
+# Последний выпуск спрашивается у API GitHub до download.TIMEOUT (5 с) при пустом кэше. Ежедневная задача («старая
+# версия» группы «Tehnice»), страница флота и кабинет берут его до `with db.connect` и передают внутрь значением.
+
+# Вызов GitHub внутри транзакции, оставленный НАМЕРЕННО, — с причиной. Сейчас таких нет.
+DOWNLOAD_NET_IN_TX: dict[str, str] = {}
+
+
+def suite_download_outside_tx(res: Result) -> None:
+    """download.latest — вне транзакции: ни он, ни функции, что его зовут (по цепочке), внутри `with db.connect`
+    нигде в cloud/app, кроме названных исключений (их нет); и пары."""
+    trees = _trees()
+    need = {"download.py", "jobs.py", "fleet.py", "routes_admin.py", "routes_cont.py"}
+    res.ok("исходники нашлись: download.py, jobs.py, fleet.py, routes_admin.py, routes_cont.py",
+           need <= set(trees), sorted(need - set(trees)))
+    reach, bad = net_check(trees, "download.py")
+    want = {"download._fetch", "download.latest", "download.target", "routes_public.descarca"}
+    res.ok("сеть GitHub найдена: _fetch и по цепочке latest, target, /descarca", want <= reach, sorted(want - reach))
+    quiet = {"download.published", "fleet.report", "fleet.outdated", "jobs.tech_pass"}
+    res.ok("без сети: разбор даты выпуска, отчёт флота, проход «Tehnice» (выпуск им передают значением)",
+           not (quiet & reach), sorted(quiet & reach))
+    res.check("GitHub внутри with db.connect — только названные исключения",
+              [b for b in bad if b not in DOWNLOAD_NET_IN_TX], [])
+    res.check("исключения GitHub живые (нет устаревших строк)", sorted(set(DOWNLOAD_NET_IN_TX) - set(bad)), [])
+    # пары: каждая поломка краснеет
+    _, m = net_check(_inject(trees, "jobs.py", "tech_pass", "rel = download.latest()"), "download.py")
+    res.ok("пара: выпуск спрошен в транзакции прохода «Tehnice» — красный",
+           "jobs.py:tech_pass → download.latest" in m, repr(m))
+    _, m = net_check(_prepend(trees, "fleet.py", "report", "download.latest()"), "download.py")
+    hit = {"routes_admin.py:fleet_page → fleet.report", "routes_admin.py:fleet_api → fleet.report"}
+    res.ok("пара: отчёт флота снова спрашивает GitHub сам — красные страница флота и JSON",
+           hit <= set(m), sorted(hit - set(m)))
 
 
 # ---------- транзакция, которая пишет, — под замком записи с начала (06.11) ----------

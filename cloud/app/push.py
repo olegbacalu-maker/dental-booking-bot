@@ -327,6 +327,7 @@ class Choice:
     events: tuple[str, ...]
     on: bool = True
     long: bool = False
+    sms: bool = False           # видна, только если пакет SMS предложен хоть одной клинике записи
 
 
 @dataclasses.dataclass(frozen=True)
@@ -334,6 +335,7 @@ class Group:
     title: str
     choices: tuple[Choice, ...]
     sms: bool = False           # видна, только если пакет SMS предложен хоть одной клинике записи
+    hint: str = ""              # для кого группа — строкой под заголовком
 
 
 # Подписка хранит ключи галочек, а не событий: новое событие под прежней галочкой у старых
@@ -351,10 +353,18 @@ CHOICES = (
     ), sms=True),
     Group("Contul clinicii", (
         Choice("device", "Calculator nou", "un calculator nou folosește licența", ("device",)),
-        Choice("access", "Acces nou la cont", "o adresă de e-mail nouă poate intra în cont", ("access",)),
+        Choice("access", "Acces la cont", "o adresă nouă sau scoasă", ("access", "unlink")),
         Choice("license", "Licența și termenii", "termeni noi de acceptat, licența retrasă sau restabilită",
                ("terms", "revoke")),
     )),
+    # тревоги того, кто занимается компьютером, а не директора: у новой и у старой подписки выключены
+    Group("Tehnice", (
+        Choice("silent", "Programul nu se conectează", "niciun calculator nu a contactat serverul de 3 zile",
+               ("silent",), on=False),
+        Choice("sms_lost", "SMS nelivrate", "cel puțin 3 SMS nelivrate într-o zi (Plus, Premium)", ("sms_lost",),
+               on=False, sms=True),
+        Choice("outdated", "Versiune veche", "actualizarea nu a fost instalată 14 zile", ("outdated",), on=False),
+    ), hint="pentru cine se ocupă de calculator; oprite la început"),
 )
 CHOICE = {c.key: c for g in CHOICES for c in g.choices}
 EVENTS = {e: c.key for c in CHOICE.values() for e in c.events}
@@ -433,7 +443,10 @@ def navigate(clinic_id: str, tab: str, many: bool) -> str:
 _DATE = re.compile(r"\d{2}\.\d{2}\.\d{4}")
 _NUMBER = re.compile(r"\d{1,6}")
 _SENDER = re.compile(r"[A-Za-z0-9 .\-]{1,11}")
-FIELDS = {"d": _DATE, "g": _DATE, "v": _DATE, "n": _NUMBER, "u": _NUMBER, "b": _NUMBER, "s": _SENDER}
+_DAYS = re.compile(r"\d{1,4} (?:de )?zile")
+_VERSION = re.compile(r"\d{1,3}\.\d{1,3}\.\d{1,3}")
+FIELDS = {"d": _DATE, "g": _DATE, "v": _DATE, "n": _NUMBER, "u": _NUMBER, "b": _NUMBER, "s": _SENDER,
+          "z": _DAYS, "o": _VERSION, "r": _VERSION}
 TEXTS = {
     "invoice": ("Nota de plată pentru abonament", "Abonamentul expiră la {d}. Nota de plată este în cont și pe e-mail."),
     "invoice_n": ("Nota de plată pentru abonament", "{n} clinici au nota de plată în cont și pe e-mail."),
@@ -461,17 +474,22 @@ TEXTS = {
     "name_no": ("Numele de expeditor respins",
                 "Cererea pentru «{s}» a fost respinsă. Motivul și alt nume — în fila „SMS”."),
     "year_soon": ("Anul numelui se încheie",
-                  "Anul plătit pentru «{s}» se încheie la {d}. Apoi SMS-urile pleacă de la «DentPilot»."),
+                  "Anul numelui «{s}» se încheie la {d}. Apoi SMS-urile pleacă de la «DentPilot»."),
     "year_over": ("Anul numelui s-a încheiat",
                   "SMS-urile clinicii pleacă acum de la «DentPilot». Numele «{s}» rămâne aprobat."),
     "year_free_soon": ("Numele inclus în Premium",
-                       "«{s}» este inclus până la {d}. Plătiți din nou Premium pe un an și rămâne inclus."),
+                       "«{s}» este inclus până la {d}. Plătiți din nou Premium anual și rămâne inclus."),
     "year_free_over": ("Numele nu mai este inclus",
-                       "Premium pe un an s-a încheiat: SMS-urile pleacă de la «DentPilot». «{s}» rămâne aprobat."),
+                       "Premium anual s-a încheiat: SMS-urile pleacă de la «DentPilot». «{s}» rămâne aprobat."),
     "device": ("Calculator nou cu DentPilot",
                "Un calculator nou folosește licența clinicii. Dacă nu este al clinicii, scrieți-ne."),
     "access": ("Acces nou la contul clinicii",
                "O adresă de e-mail nouă are acces la contul clinicii. Dacă nu știți a cui, scrieți-ne."),
+    # «Scoate» в «Cine are acces»: почты нет — текст виден на экране блокировки
+    "unlink": ("Acces retras la cont",
+               "O adresă de e-mail nu mai poate intra în contul clinicii. Detalii — la „Cine are acces”."),
+    "unlink_n": ("Acces retras la cont",
+                 "O adresă de e-mail nu mai poate intra în {n} clinici din cont. Detalii — la „Cine are acces”."),
     "terms": ("Termenii s-au actualizat", "Versiunea din {v}. Acceptați-o în programul DentPilot, în bannerul de sus."),
     "terms_n": ("Termenii s-au actualizat", "Versiunea din {v}: acceptați-o în programul fiecărei clinici ({n})."),
     "revoked": ("Licența a fost retrasă",
@@ -479,6 +497,17 @@ TEXTS = {
     "restored": ("Licența a fost restabilită", "La următoarea verificare programul revine la lucru complet."),
     "restored_late": ("Licența a fost restabilită",
                       "Termenul licenței a trecut: programul rămâne în regim de citire până la plată."),
+    # серверу «выключен» и «нет интернета» неотличимы — текст называет оба
+    "silent": ("Programul nu s-a conectat",
+               "De {z} serverul nu vede niciun calculator al clinicii: oprit sau fără internet."),
+    "silent_sms": ("Programul nu s-a conectat",
+                   "De {z} serverul nu vede niciun calculator al clinicii. Memento-urile SMS nu pleacă."),
+    "sms_lost": ("SMS-uri nelivrate ieri",
+                 "Ieri {n} din {u} SMS nu au ajuns la pacienți. Care anume — în fișele lor, în program."),
+    "outdated": ("Versiune veche a programului",
+                 "Un calculator are DentPilot {o}; {r} a ieșit de {z}. Actualizați din program."),
+    "outdated_n": ("Versiune veche a programului",
+                   "{n} calculatoare au o versiune veche; {r} a ieșit de {z}. Actualizați din program."),
 }
 _SLOT = re.compile(r"\{(\w*)\}")
 
@@ -507,6 +536,12 @@ def day(value) -> str:
     if isinstance(value, str):
         value = db.parse_ts(value)
     return value.strftime("%d.%m.%Y")
+
+
+def days(n: int) -> str:
+    """Число дней текста (n ≥ 2): «3 zile», «14 zile», «44 de zile» — румынский ставит «de», когда две последние
+    цифры 00 или 20–99."""
+    return f"{n} de zile" if n % 100 == 0 or n % 100 >= 20 else f"{n} zile"
 
 
 @dataclasses.dataclass(frozen=True)
