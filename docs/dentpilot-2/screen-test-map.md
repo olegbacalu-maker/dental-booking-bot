@@ -5,7 +5,7 @@
 Пересобрать — `python scripts/screen_map.py`.
 
 
-Маршрутов **338** · наборов **105** · мест вызова `res.ok`/`res.check` в исходниках — **8667**.
+Маршрутов **338** · наборов **105** · мест вызова `res.ok`/`res.check` в исходниках — **8725**.
 
 
 ⚠️ Это статические МЕСТА ВЫЗОВА, а живой прогон даёт больше: часть
@@ -317,7 +317,7 @@
 | `GET /icon-{px}.png` | other | 11 | admin, demo | 389 | — |
 | `GET /manifest.webmanifest` | other | 31 | admin, demo | 389 | — |
 | `GET /plata/{ticket}` | HTML | 16 | cont_link, paylink, sms | 337 | — |
-| `GET /static/{kind}/{name}` | other | 37 | admin, api, demo, dev, doctors, odontogram_api, patient_card, patients_api, perio_api, schedule_api, settings_api, split, structure, theme, visit_api | 2147 | — |
+| `GET /static/{kind}/{name}` | other | 37 | admin, api, demo, dev, doctors, odontogram_api, patient_card, patients_api, perio_api, schedule_api, settings_api, split, structure, theme, visit_api | 2205 | — |
 
 ## Прочее — не мигрирует
 
