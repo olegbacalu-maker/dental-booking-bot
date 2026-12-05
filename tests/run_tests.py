@@ -185,6 +185,8 @@ SUITES = [
      test_dev.suite_heavy_who),
     ("Рутина: dev comments — знак в комментарии находится, дата в данных теста — нет",
      test_dev.suite_comments),
+    ("Рутина: dev same — изменилась только проза: по каждому языку, BOM, директивы", test_dev.suite_same),
+    ("Рутина: якоря mutate.py и check_*_red.py — в живом дереве и не на прозе", test_dev.suite_anchors),
     ("Рутина: dev port — занятый не выдаётся, протухшая запись снимается", test_dev.suite_ports),
     ("Рутина: dev wt — junction'ы, отказ на незакоммиченном, цель junction'а цела",
      test_dev.suite_worktrees),

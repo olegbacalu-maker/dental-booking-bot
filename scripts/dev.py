@@ -11,7 +11,11 @@ r"""Рутина разработки одной командой. Звать ч
     .\dev vitest [арг]    vitest клиента, --maxWorkers=4; без фильтра — под замком
     .\dev motion [арг]    motion_check с аргументами стенда; --clock ЧЧ:ММ — поддельный час
     .\dev comments [осн]  комментарии добавленных строк с основания (origin/main):
-                          знаки, имена, даты, коды этапов; код 1 — есть находки
+                          знаки, имена, даты, коды этапов; код 1 — есть находки;
+                          --all [путь…] — по всем строкам, таблица по модулям (--files — список)
+    .\dev same [осн | A..B] только ли проза изменилась: Python — дерево без docstring'ов,
+                          TS — токены TypeScript, CSS/Rust/JS/PS1 — текст без комментариев;
+                          код 1 — тронут код (ветки cmt/… land сверяет сам и стенды пропускает)
     .\dev port [имя]      свободный порт песочницы (8100–8199) за этим именем; --edge —
                           порт отладки Edge (9400–9499); --free <порт|имя>; --list
     .\dev wt add <имя> <ветка> [от] | rm <имя> | ls
@@ -42,6 +46,9 @@ r"""Рутина разработки одной командой. Звать ч
 
 Только стандартная библиотека — как и тесты.
 """
+import ast
+import bisect
+import collections
 import contextlib
 import errno
 import io
@@ -1429,17 +1436,32 @@ def cmd_wt(argv: list) -> int:
 # идут по порядку под замком тяжёлых прогонов, каждый шаг — строка таблицы с
 # журналом, красный шаг — стоп. Main не переводится: это решение человека.
 
-LAND_STEPS = ("comments", "mutate", "test", "vitest", "typecheck", "lint", "build", "cargo",
+LAND_STEPS = ("comments", "same", "mutate", "test", "vitest", "typecheck", "lint", "build", "cargo",
               "ruff", "motion-day", "motion-evening", "motion-styles", "bench")
 # Стенды экрана — больше половины времени посадки, а правку сервера мимо экрана они не
 # проверяют. `--no-stands "<причина>"` пропускает их строкой отчёта, а не зелёным «ок».
 LAND_STANDS = ("motion-day", "motion-evening", "motion-styles", "bench")
 LAND_EVENING = "22:30"
+# Ветки чистки комментариев узнаются по имени: у них шаг `same` обязан сказать «только проза»,
+# и тогда стенды экрана не нужны — комментарий не рисуется.
+PROSE_BRANCH = "cmt/"
+PROSE_STANDS = "только проза (dev same)"
 
 
-def _land_stands(ranges: list[str], cwd: pathlib.Path | None, no_stands: str | None) -> bool:
+def prose_branch(branch: str) -> bool:
+    return branch.removeprefix("refs/heads/").startswith(PROSE_BRANCH)
+
+
+def _land_stands(ranges: list[str], cwd: pathlib.Path | None, no_stands: str | None,
+                 prose: bool = False) -> bool:
     """Идти ли посадке. С `--no-stands` — нет, если правка задевает то, что видят стенды
-    (или сравнить не с чем); без ключа — да, и подсказка, если не задевает."""
+    (или сравнить не с чем); без ключа — да, и подсказка, если не задевает. У посадки
+    одних веток чистки стенды решает шаг `same`, ключ ей не нужен."""
+    if prose:
+        print(f"Ветки {PROSE_BRANCH}…: стенды экрана пропустятся строкой отчёта, если шаг same скажет "
+              f"«только проза»; тронутый код остановит посадку на нём."
+              + (" Ключ --no-stands здесь не нужен." if no_stands is not None else "") + "\n")
+        return True
     files, err = stand_files(ranges, cwd)
     if no_stands is None:
         if not files and not err:
@@ -1516,9 +1538,10 @@ def land_precheck() -> str | None:
 class _LandReport:
     """`report.md` посадки: шапка и строка на шаг, переписывается после каждого шага."""
 
-    def __init__(self, home: pathlib.Path, title: str, head: str):
+    def __init__(self, home: pathlib.Path, title: str, head: str, branches: list | None = None):
         self.path = home / "report.md"
         self.title, self.head, self.rows = title, head, []
+        self.branches = list(branches or [])
 
     def add(self, step: str, mark: str, summary: str, secs: float, log: pathlib.Path | None) -> None:
         self.rows.append((step, mark, summary.replace("|", "/"), f"{secs:.0f} с",
@@ -1536,7 +1559,8 @@ class _LandReport:
         self.path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         import json
         self.path.with_suffix(".json").write_text(
-            json.dumps({"head": self.head, "rows": self.rows}, ensure_ascii=False),
+            json.dumps({"head": self.head, "rows": self.rows, "branches": self.branches},
+                       ensure_ascii=False),
             encoding="utf-8")
 
     def carry(self, keep) -> None:
@@ -1549,6 +1573,16 @@ class _LandReport:
             return
         self.head = old.get("head") or self.head
         self.rows = [tuple(r) for r in old.get("rows", []) if keep(r[0])]
+
+
+def _land_saved_branches(home: pathlib.Path) -> list:
+    """Ветки прошлого запуска посадки: продолжению их не называют, а шагу same они нужны."""
+    import json
+    try:
+        got = json.loads((home / "report.json").read_text(encoding="utf-8")).get("branches")
+    except (OSError, ValueError, AttributeError):
+        return []
+    return [b for b in got if isinstance(b, str)] if isinstance(got, list) else []
 
 
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
@@ -1583,7 +1617,8 @@ def _run_logged(cmd: list, cwd: pathlib.Path, log: pathlib.Path, env: dict | Non
             return 127
 
 
-def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path) -> list:
+def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path,
+                branches: list | tuple = ()) -> list:
     """Ворота посадки: (ключ, функция(log) -> (ок | None — пропуск, итог))."""
     py = wt / ".venv-desktop" / "Scripts" / "python.exe"
     if not py.is_file():
@@ -1620,6 +1655,27 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path) -
         if hits is None:
             return False, f"основания {base[:8]} нет"
         return not hits, f"находок {len(hits)}" if hits else "комментарии — только «почему»"
+
+    def same(log: pathlib.Path):
+        # Сверяется каждая ветка чистки от своей точки расхождения, а не сведённое целиком:
+        # карта экранов, которую посадка пересобирает, несёт номера строк и после чистки
+        # меняется законно. Слияние правок одной прозы без конфликта код не меняет.
+        prose = [b for b in branches if prose_branch(b)]
+        if not prose:
+            return None, f"веток {PROSE_BRANCH}… нет"
+        got: list = []
+        for old, new in [(wtgit("merge-base", base, b), b) for b in prose]:
+            part = prose_only(old, new, wt) if old else None
+            if part is None:
+                return False, f"не сравнить {old[:8] or '?'}..{new}"
+            got += part
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text("\n".join(f"{'проза' if ok else 'КОД':<6} {p}" + ("" if ok else f" — {w}")
+                                 for p, ok, w in got) + "\n", encoding="utf-8")
+        bad = [(p, w) for p, ok, w in got if not ok]
+        if bad:
+            return False, f"тронут код в {len(bad)} из {len(got)}: {bad[0][0]} — {bad[0][1]}"
+        return True, f"только проза: файлов {len(got)}"
 
     def head() -> str:
         return wtgit("rev-parse", "HEAD")
@@ -1711,6 +1767,7 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path) -
 
     return [
         ("comments", comments),
+        ("same", same),
         ("mutate", mutate),
         ("test", test),
         ("vitest", vitest),
@@ -1829,20 +1886,22 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
     t_start = time.strftime("%H:%M %d.%m")
     rows: list = []
     home = land_home(name)
+    branches = list(branches) or (_land_saved_branches(home) if resume else [])
+    prose = bool(branches) and all(prose_branch(b) for b in branches)
     if resume:
         wt = home / "wt"
         if not wt.is_dir():
             print(f"{wt} нет — нечего продолжать.")
             return 2
         base = _git_in(wt, "merge-base", "HEAD", "main").stdout.strip()
-        if not _land_stands([f"{base}..HEAD"], wt, no_stands):
+        if not _land_stands([f"{base}..HEAD"], wt, no_stands, prose):
             return 2
     else:
         why = land_precheck()
         if why:
             print(f"Посадка не начнётся: {why}.")
             return 2
-        if not _land_stands([f"main...{b}" for b in branches], None, no_stands):
+        if not _land_stands([f"main...{b}" for b in branches], None, no_stands, prose):
             return 2
         wt, base = _land_prepare(branches, name, again, rows)
 
@@ -1853,7 +1912,7 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
 
     rep = _LandReport(home, f"Посадка land/{name}",
                       f"Ветки: {', '.join(branches) or '(продолжение)'} · основание main "
-                      f"{(base or '?')[:8]} · начато {t_start} · дерево {wt}")
+                      f"{(base or '?')[:8]} · начато {t_start} · дерево {wt}", branches)
     for step, ok, why, secs in rows:
         rep.add(step, "ок" if ok else "КРАСНОЕ", why, secs, None)
     if base is None:
@@ -1869,7 +1928,7 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
             rep.write("Стоп: карта экранов.")
             return 1
     head = _git_in(wt, "rev-parse", "HEAD").stdout.strip()
-    gates = gates if gates is not None else _land_gates(wt, base, evening, home)
+    gates = gates if gates is not None else _land_gates(wt, base, evening, home, branches)
     keys = [k for k, _ in gates]
     for opt, key in (("--from", start), ("--stop-before", stop_before)):
         if key and key not in keys:
@@ -1885,6 +1944,9 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
     if lock is None:
         rep.write("Стоп: замок тяжёлых прогонов занят (--no-wait).")
         return BUSY
+    # Стенды у посадки одних веток чистки пропускает только зелёный шаг same — в этом запуске
+    # или в прошлом, если продолжение его не повторяет; пропущен он сам — стенды идут.
+    stands_off = f"--no-stands: {no_stands}" if no_stands is not None and not prose else None
     try:
         started = start is None
         for n, (key, fn) in enumerate(gates, 1):
@@ -1900,7 +1962,11 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
                 rep.add(key, "—", "пропущено (--from)" if not started else "пропущено (--skip)",
                         0, None)
                 continue
-            if no_stands is not None and key in LAND_STANDS:
+            if key in LAND_STANDS and prose and any(r[0] == "same" and r[1] == "ок" for r in rep.rows):
+                stands_off = PROSE_STANDS
+                rep.add(key, "—", f"пропущено: {PROSE_STANDS}", 0, None)
+                continue
+            if no_stands is not None and not prose and key in LAND_STANDS:
                 rep.add(key, "—", f"пропущено: {no_stands}", 0, None)
                 continue
             log = logs / f"{n:02d}-{key}.log"
@@ -1930,8 +1996,8 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
     else:
         # Перевод main и пуш — отдельными строками и руками: их решает человек, а режим
         # прав сессии режет их — обходить его изнутри посадки нельзя.
-        green = ("Ворота зелёные" if no_stands is None else
-                 f"Ворота зелёные без стендов экрана (--no-stands: {no_stands})")
+        green = ("Ворота зелёные" if stands_off is None else
+                 f"Ворота зелёные без стендов экрана ({stands_off})")
         tail = "\n".join([
             f"{green}. Дальше — руками, по строке (main и пуш решает человек):", "",
             f"    cd {main_repo()}",
@@ -1962,7 +2028,8 @@ def cmd_land(argv: list) -> int:
     (`--name`, если посадок несколько), `--skip a,b`,
     `--stop-before шаг` (пауза: код 5), `--evening ЧЧ:ММ`, `--no-wait`,
     `--no-stands "<причина>"` — без стендов экрана, если правка не трогает того, что они видят
-    (`STAND_SEEN`); иначе отказ."""
+    (`STAND_SEEN`); иначе отказ. Ветки чистки комментариев `cmt/…` проходят шаг same:
+    «только проза» пропускает стенды строкой отчёта, тронутый код останавливает посадку."""
     no_stands, argv = _pop_opt(argv, "--no-stands")
     bad_reason = land_no_stands_reason(no_stands, argv)
     if bad_reason:
@@ -2132,12 +2199,32 @@ def shipped_areas() -> str:
     return ", ".join(dict.fromkeys(p.split("/")[0] + "/" for p in SHIPPED))
 
 
+def shipped_pathspecs() -> list[str]:
+    """Pathspec содержания выпуска: SHIPPED без тестов клиента и стендов оболочки."""
+    return [*SHIPPED, *(f":(exclude,glob){p}" for p in (*CLIENT_TESTS, *SHELL_STANDS))]
+
+
+def shipped_change(base: str, head: str = "HEAD") -> tuple[list[str], int, set, bool]:
+    """Что едет в exe с `base`: строки `numstat`, сколько тестов вычтено, файлы подъёма
+    версии и «только проза» — правка одних комментариев выпуска не просит, код тот же."""
+    stat, tests = shipped_since(base, head)
+    # подъём версии — строка в version.py и её эхо в package.json (sync_version):
+    # сам по себе он не содержание
+    bump_files = {"bot/app/version.py", "frontend/package.json"}
+    bumped = {l.split("\t")[2].replace("\\", "/") for l in stat
+              if l.split("\t")[2].replace("\\", "/") in bump_files and l.split("\t")[:2] == ["1", "1"]}
+    prose = False
+    if len(bumped) < len(stat):
+        verdicts = prose_only(base, head, paths=shipped_pathspecs(), skip=frozenset(bumped), stop=True)
+        prose = bool(verdicts) and all(ok for _p, ok, _w in verdicts)
+    return stat, tests, bumped, prose
+
+
 def shipped_since(base: str, head: str = "HEAD") -> tuple[list[str], int]:
     """Строки `numstat` того, что едет в exe, между base и head — и сколько
     файлов тестов клиента и стендов оболочки изменилось там же мимо счёта."""
     skip = (*CLIENT_TESTS, *SHELL_STANDS)
-    stat = git("diff", "--numstat", f"{base}..{head}", "--", *SHIPPED,
-               *(f":(exclude,glob){p}" for p in skip))
+    stat = git("diff", "--numstat", f"{base}..{head}", "--", *shipped_pathspecs())
     tests = git("diff", "--name-only", f"{base}..{head}", "--",
                 *(f":(glob){p}" for p in skip))
     return [l for l in stat.splitlines() if l.strip()], len(tests.splitlines())
@@ -2234,18 +2321,15 @@ def cmd_check(argv: list) -> int:
     base = git("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*").strip()
     empty = False
     if base:
-        stat, tests = shipped_since(base)
-        # подъём версии — строка в version.py и её эхо в package.json
-        # (sync_version): сам по себе он не содержание
-        bump_files = {"bot/app/version.py", "frontend/package.json"}
-        only_bump = bool(stat) and all(
-            l.split("\t")[2].replace("\\", "/") in bump_files and l.split("\t")[:2] == ["1", "1"]
-            for l in stat)
-        empty = not stat or only_bump
+        stat, tests, bumped, prose = shipped_change(base)
+        only_bump = bool(stat) and len(bumped) == len(stat)
+        empty = not stat or only_bump or prose
         skipped = f" (тесты клиента и стенды оболочки не в счёт: {tests})" if tests else ""
         areas = shipped_areas()
         say(True, (f"в содержании выпуска ({areas}) с {base} изменений нет" if not stat else
                    f"с {base} только подъём версии" if only_bump else
+                   f"в содержании выпуска ({areas}) с {base} изменено файлов: {len(stat)} — "
+                   f"только проза, код тот же (`.\\dev same {base}..HEAD`)" if prose else
                    f"в содержании выпуска ({areas}) с {base} изменено файлов: {len(stat)}")
             + skipped)
 
@@ -2283,7 +2367,7 @@ def cmd_check(argv: list) -> int:
 # путал дату в данных теста с датой истории. Здесь смотрится
 # только то, что читают как прозу: комментарии, docstring'и и имена тестов.
 
-COMMENT_DIRS = ("bot", "shell/src", "frontend/src", "scripts", "tests")
+COMMENT_DIRS = ("bot", "shell/src", "frontend/src", "scripts", "tests", "cloud")
 COMMENT_BASE = "origin/main"
 
 _COMMENT_RULES = (
@@ -2319,27 +2403,55 @@ _HASH = {".ps1", ".psm1", ".yml", ".yaml", ".toml", ".sh", ".cfg", ".ini"}
 _JS_TEST = re.compile(r"\b(?:it|test|describe)(?:\.\w+)*\s*\(\s*(['\"`])((?:\\.|(?!\1).)*)\1")
 
 
-def _prose_py(text: str) -> dict:
-    """Строка → куски прозы: комментарии, docstring'и, метки `res.ok/check`, имена в `SUITES`."""
-    import ast
-    import io as _io
+def _py_text(node) -> bool:
+    return isinstance(node, ast.JoinedStr) or (
+        isinstance(node, ast.Constant) and isinstance(node.value, str))
+
+
+def _py_prose_nodes(tree):
+    """Проза дерева Python по порядку обхода: ("doc", тело, Expr) — docstring модуля, класса
+    или функции; ("label", узел, строка) — метка `res.ok/check("…")` и имя набора `("…", suite_x)`."""
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            first = node.body[0] if node.body else None
+            if isinstance(first, ast.Expr) and _py_text(first.value):
+                yield "doc", node, first
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+              and node.func.attr in ("ok", "check") and node.args and _py_text(node.args[0])):
+            yield "label", node, node.args[0]
+        elif (isinstance(node, ast.Tuple) and len(node.elts) == 2 and _py_text(node.elts[0])
+              and isinstance(node.elts[1], (ast.Attribute, ast.Name))
+              and (getattr(node.elts[1], "attr", None) or getattr(node.elts[1], "id", ""))
+              .startswith("suite")):
+            yield "label", node, node.elts[0]
+
+
+def _scan_py(text: str) -> tuple[dict, set, set]:
+    """Куски прозы по строкам (комментарии, docstring'и, метки проверок, имена наборов),
+    строки комментариев и строки кода."""
     import tokenize
     out: dict = {}
     lines = text.splitlines()
+    cmt: set = set()
 
     def add(ln: int, seg: str) -> None:
         out.setdefault(ln, []).append(seg)
 
+    def code(skip: set) -> set:
+        return {i for i, l in enumerate(lines, 1)
+                if l.strip() and i not in skip and not l.lstrip().startswith("#")}
+
     try:
-        for tok in tokenize.generate_tokens(_io.StringIO(text).readline):
+        for tok in tokenize.generate_tokens(io.StringIO(text).readline):
             if tok.type == tokenize.COMMENT:
                 add(tok.start[0], tok.string)
+                cmt.add(tok.start[0])
     except (tokenize.TokenError, SyntaxError):
-        return {i: [l] for i, l in enumerate(lines, 1)}
+        return {i: [l] for i, l in enumerate(lines, 1)}, set(), code(set())
     try:
         tree = ast.parse(text)
     except SyntaxError:
-        return out
+        return out, cmt, code(set())
 
     def add_node(node) -> None:
         # сам литерал, а не строка целиком: рядом с меткой проверки стоят её данные;
@@ -2352,62 +2464,42 @@ def _prose_py(text: str) -> dict:
         for k, part in enumerate(body.split("\n")):
             add(node.lineno + k, part)
 
-    def is_text(node) -> bool:
-        return isinstance(node, ast.JoinedStr) or (
-            isinstance(node, ast.Constant) and isinstance(node.value, str))
-
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            first = node.body[0] if node.body else None
-            if isinstance(first, ast.Expr) and is_text(first.value):
-                add_node(first)
-        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-              and node.func.attr in ("ok", "check") and node.args and is_text(node.args[0])):
-            add_node(node.args[0])
-        elif (isinstance(node, ast.Tuple) and len(node.elts) == 2 and is_text(node.elts[0])
-              and isinstance(node.elts[1], (ast.Attribute, ast.Name))
-              and (getattr(node.elts[1], "attr", None) or getattr(node.elts[1], "id", ""))
-              .startswith("suite")):
-            add_node(node.elts[0])
-    return out
+    doc: set = set()
+    for kind, _owner, node in _py_prose_nodes(tree):
+        add_node(node)
+        if kind == "doc":
+            doc.update(range(node.lineno, (node.end_lineno or node.lineno) + 1))
+    return out, cmt | doc, code(doc)
 
 
-def _prose_c(text: str, ext: str) -> dict:
-    """Комментарии `//` и `/* */` мимо строк (и шаблонных строк JS), плюс имена
-    `it/test/describe('…')`. Регулярное выражение JS узнаётся по тому, что
-    стоит перед `/` — иначе `/\\/\\//` читалось бы комментарием."""
-    out: dict = {}
-    n, i, line = len(text), 0, 1
+def _c_spans(text: str, ext: str) -> list:
+    """Куски C-подобного текста по порядку: ("c", начало, конец) — комментарий `//` или `/* */`,
+    ("s", …) — строка, шаблонная строка, регулярное выражение или символ Rust. Регулярное
+    выражение JS узнаётся по тому, что стоит перед `/` — иначе `/\\/\\//` читалось бы комментарием."""
+    spans: list = []
+    n, i = len(text), 0
     rust, css = ext == ".rs", ext == ".css"
     js = not rust and not css
     prev = ""
-
-    def add(ln: int, seg: str) -> None:
-        out.setdefault(ln, []).append(seg)
-
     while i < n:
         c = text[i]
-        if c == "\n":
-            line += 1
-            i += 1
-            continue
         two = text[i:i + 2]
         if two == "//" and not css:
             j = text.find("\n", i)
             j = n if j < 0 else j
-            add(line, text[i:j])
+            spans.append(("c", i, j))
             i = j
             continue
         if two == "/*":
             j = text.find("*/", i + 2)
             j = n if j < 0 else j + 2
-            for k, part in enumerate(text[i:j].split("\n")):
-                add(line + k, part)
-            line += text[i:j].count("\n")
+            spans.append(("c", i, j))
             i = j
             continue
         if rust and c == "'":
             m = re.match(r"'(?:\\.[^']*|[^\\'\n])'", text[i:i + 12])
+            if m:
+                spans.append(("s", i, i + len(m.group(0))))
             i += len(m.group(0)) if m else 1
             prev = "'"
             continue
@@ -2419,8 +2511,9 @@ def _prose_c(text: str, ext: str) -> dict:
                 elif text[j] == "\n" and c != "`":
                     break
                 j += 1
-            line += text[i:j].count("\n")
-            i = j + 1 if j < n and text[j] == c else j      # оборванная строка: перевод строки — дальше
+            end = j + 1 if j < n and text[j] == c else j      # оборванная строка: перевод строки — дальше
+            spans.append(("s", i, end))
+            i = end
             prev = c
             continue
         if js and c == "/" and (not prev or prev in "(,=:[!&|?{};+-*%<>~^"):
@@ -2435,58 +2528,95 @@ def _prose_c(text: str, ext: str) -> dict:
                 elif text[j] == "/" and not in_class:
                     break
                 j += 1
-            i = j + 1 if j < n and text[j] == "/" else j
+            end = j + 1 if j < n and text[j] == "/" else j
+            spans.append(("s", i, end))
+            i = end
             prev = "/"
             continue
         if not c.isspace():
             prev = c
         i += 1
-    if js:
-        for ln, src in enumerate(text.splitlines(), 1):
-            for m in _JS_TEST.finditer(src):
-                add(ln, m.group(2))
-    return out
+    return spans
 
 
-def _prose_hash(text: str, ext: str) -> dict:
+def _hash_spans(text: str, ext: str) -> list:
+    """То же для языков с `#`: строка в кавычках не длиннее строки файла, у PowerShell ещё
+    блок `<# … #>`."""
+    spans: list = []
+    n, i = len(text), 0
+    block = ext in (".ps1", ".psm1")
+    while i < n:
+        c = text[i]
+        if block and text.startswith("<#", i):
+            j = text.find("#>", i + 2)
+            j = n if j < 0 else j + 2
+            spans.append(("c", i, j))
+            i = j
+            continue
+        if c in "\"'":
+            j = i + 1
+            while j < n and text[j] not in (c, "\n"):
+                j += 1
+            end = j + 1 if j < n and text[j] == c else j
+            spans.append(("s", i, end))
+            i = end
+            continue
+        if c == "#":
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            spans.append(("c", i, j))
+            i = j
+            continue
+        i += 1
+    return spans
+
+
+def _scan_spans(text: str, spans: list) -> tuple[dict, set, set]:
+    """Куски комментариев по строкам, строки комментариев и строки кода (там, где вне
+    комментария есть хоть что-то)."""
+    nl = [m.start() for m in re.finditer("\n", text)]
     out: dict = {}
-    block = False
-    for ln, src in enumerate(text.splitlines(), 1):
-        if ext in (".ps1", ".psm1"):
-            if block:
-                out.setdefault(ln, []).append(src)
-                block = "#>" not in src
-                continue
-            if "<#" in src:
-                out.setdefault(ln, []).append(src)
-                block = "#>" not in src.split("<#", 1)[1]
-                continue
-        quote = None
-        for k, ch in enumerate(src):
-            if quote:
-                if ch == quote:
-                    quote = None
-            elif ch in "\"'":
-                quote = ch
-            elif ch == "#":
-                out.setdefault(ln, []).append(src[k:])
-                break
-    return out
+    cmt: set = set()
+    rest, pos = [], 0
+    for kind, i, j in spans:
+        if kind != "c":
+            continue
+        ln = bisect.bisect_left(nl, i) + 1
+        for k, part in enumerate(text[i:j].split("\n")):
+            out.setdefault(ln + k, []).append(part)
+            if part.strip():
+                cmt.add(ln + k)
+        rest += [text[pos:i], "\n" * text.count("\n", i, j)]
+        pos = j
+    rest.append(text[pos:])
+    code = {k for k, l in enumerate("".join(rest).split("\n"), 1) if l.strip()}
+    return out, cmt, code
+
+
+def _scan(path: str, text: str) -> tuple[dict, set, set] | None:
+    """(строка → куски прозы, строки комментариев, строки кода); None — тип файла не смотрим."""
+    ext = pathlib.Path(path).suffix.lower()
+    if ext == ".py":
+        return _scan_py(text)
+    if ext in _C_LIKE:
+        got = _scan_spans(text, _c_spans(text, ext))
+        if ext not in (".rs", ".css"):
+            for ln, src in enumerate(text.splitlines(), 1):
+                for m in _JS_TEST.finditer(src):
+                    got[0].setdefault(ln, []).append(m.group(2))
+        return got
+    if ext in _HASH:
+        return _scan_spans(text, _hash_spans(text, ext))
+    if ext in (".html", ".htm"):
+        css = re.sub(r"<!--|-->", lambda m: "/*" if m.group() == "<!--" else "*/", text)
+        return _scan_spans(css, _c_spans(css, ".css"))
+    return None
 
 
 def prose_lines(path: str, text: str) -> dict | None:
     """Номер строки → куски прозы в ней; None — тип файла не смотрим (данные)."""
-    ext = pathlib.Path(path).suffix.lower()
-    if ext == ".py":
-        return _prose_py(text)
-    if ext in _C_LIKE:
-        return _prose_c(text, ext)
-    if ext in _HASH:
-        return _prose_hash(text, ext)
-    if ext in (".html", ".htm"):
-        return _prose_c(re.sub(r"<!--|-->", lambda m: "/*" if m.group() == "<!--" else "*/",
-                               text), ".css")
-    return None
+    got = _scan(path, text)
+    return None if got is None else got[0]
 
 
 def _added_lines(base: str, root: pathlib.Path) -> dict | None:
@@ -2541,9 +2671,123 @@ def comment_findings(base: str, root: pathlib.Path | None = None) -> list | None
     return hits
 
 
+def _comment_module(path: str) -> str:
+    """Строка таблицы `comments --all`: раздел программы, папка клиента, набор, скрипт."""
+    parts = path.split("/")
+    name = parts[-1]
+    if path == "bot/desktop.py":
+        return path
+    if path.startswith("bot/app/"):
+        r = parts[2:]
+        if len(r) == 1:
+            return "bot/app (корень)"
+        if r[0] == "modules" and len(r) > 2:
+            return "bot/modules/" + r[1]
+        return "bot/app/" + r[0]
+    if path.startswith("frontend/src/"):
+        r = parts[2:]
+        where = ("features/" + r[1] if r[0] == "features" and len(r) > 2 else
+                 "src (корень)" if len(r) == 1 else r[0])
+        return ("vitest/" if ".test." in name or r[0] == "test" else "front/") + where
+    if parts[0] in ("tests", "scripts"):
+        return parts[0] + "/" + (name if len(parts) == 2 else parts[1] + "/")
+    if len(parts) > 2:
+        return "/".join(parts[:2])
+    return parts[0] + " (корень)"
+
+
+# Части таблицы `comments --all`: модуль относится к первой, чей префикс совпал.
+_COMMENT_PARTS = (("продукт", ("bot", "front/", "shell")), ("тесты клиента", ("vitest/",)),
+                  ("tests", ("tests/",)), ("scripts", ("scripts/",)), ("облако", ("cloud",)))
+
+
+def _comment_part(module: str) -> str:
+    return next((name for name, pre in _COMMENT_PARTS if module.startswith(pre)), "прочее")
+
+
+def comment_census(paths: list, root: pathlib.Path | None = None) -> tuple[list, dict] | None:
+    """Находки по ВСЕМ строкам файлов путей (git и неотслеживаемые) и счёт по модулям:
+    ([(путь, строка, текст, что нашлось)], {модуль: Counter}); None — файлов по путям нет.
+    `.md` отсеивается здесь, а не pathspec'ом: исключение рядом с подпапкой git
+    понимает как пустой список."""
+    root = root or ROOT
+    r = git_run("-c", "core.quotepath=false", "ls-files", "--cached", "--others",
+                "--exclude-standard", "--", *paths, cwd=root)
+    names = [f for f in dict.fromkeys((r.stdout or "").splitlines())
+             if f and not f.lower().endswith(".md")]
+    if r.returncode != 0 or not names:
+        return None
+    hits: list = []
+    mods: dict = {}
+    for path in sorted(names):
+        try:
+            text = (root / path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        got = _scan(path, text)
+        if got is None:
+            continue
+        prose, cmt, code = got
+        c = mods.setdefault(_comment_module(path), collections.Counter())
+        c.update({"файлов": 1, "комм": len(cmt), "код": len(code)})
+        src = text.splitlines()
+        for ln in sorted(prose):
+            what = list(dict.fromkeys(w for seg in prose[ln] for w in _rule_hits(seg)))
+            if what and ln <= len(src):
+                hits.append((path, ln, src[ln - 1].strip(), ", ".join(what)))
+                c.update(["находок", *what])
+    return hits, mods
+
+
+def _comments_all(paths: list, show: bool) -> int:
+    paths = paths or list(COMMENT_DIRS)
+    got = comment_census(paths)
+    if got is None:
+        print(f"По путям {' '.join(paths)} файлов нет — опечатка в пути?")
+        return 2
+    hits, mods = got
+    if show:
+        for path, ln, text, what in hits:
+            print(f"{path}:{ln}: {text}   [{what}]")
+        print()
+    kinds = [name for name, _ in _COMMENT_RULES]
+    print("| модуль | файлов | находок | " + " | ".join(kinds) + " | строк комм. | доля |")
+    print("|---|" + "---:|" * (len(kinds) + 4))
+
+    def row(name: str, c) -> None:
+        share = c["комм"] / max(1, c["комм"] + c["код"])
+        print(f"| {name} | {c['файлов']} | {c['находок']} | "
+              + " | ".join(str(c[k]) for k in kinds) + f" | {c['комм']} | {share:.0%} |")
+
+    parts: dict = {}
+    for m in sorted(mods):
+        row(m, mods[m])
+        parts.setdefault(_comment_part(m), collections.Counter()).update(mods[m])
+    print()
+    for name, _ in (*_COMMENT_PARTS, ("прочее", ())):
+        if name in parts:
+            row(name, parts[name])
+    row("ИТОГО", sum(parts.values(), collections.Counter()))
+    if hits:
+        print(f"\nНаходок: {len(hits)} по {' '.join(paths)}. Комментарий — только «почему»: история — "
+              f"в сообщение коммита, решение о модуле — в его правило карты.")
+        return 1
+    print(f"\nНаходок по {' '.join(paths)} нет.")
+    return 0
+
+
 def cmd_comments(argv: list) -> int:
     """Комментарии добавленных строк с основания (по умолчанию origin/main): знаки,
-    имена, даты, коды этапов. Код 1 — есть находки, 2 — основания нет."""
+    имена, даты, коды этапов. Код 1 — есть находки, 2 — основания нет.
+    `--all [путь…]` — все строки путей (по умолчанию COMMENT_DIRS), таблица по модулям;
+    `--files` — и сами находки. Код 1 — находки есть, 2 — по путям нет файлов."""
+    every, argv = _pop_flag(argv, "--all")
+    show, argv = _pop_flag(argv, "--files")
+    if every:
+        return _comments_all(argv, show)
+    if show:
+        print("--files — только вместе с --all.")
+        return 2
     base = argv[0] if argv else COMMENT_BASE
     hits = comment_findings(base)
     if hits is None:
@@ -2556,6 +2800,329 @@ def cmd_comments(argv: list) -> int:
               f"коммита, решение о модуле — в его правило карты.")
         return 1
     print(f"Комментарии добавленных строк с {base} чистые.")
+    return 0
+
+
+# ---------- same ----------
+#
+# Чистка комментариев обязана доказать, что код не тронут: сравнивается то, что исполняется.
+# Python — дерево разбора без docstring'ов; TypeScript — токены его же разбора без комментариев;
+# CSS, Rust, JS и PowerShell — текст без комментариев тем же лексером, что ищет прозу. Метки
+# проверок и имена тестов в файлах тестов — тоже проза: их читают люди и `comments`, а не
+# программа. Остальные файлы сравниваются целиком: любое изменение — код.
+
+_LEXED = {".rs", ".css", ".js", ".mjs", ".cjs", ".ps1", ".psm1"}
+_TS_KINDS = {".ts", ".tsx", ".jsx"}
+# Комментарий, который читает инструмент (линтер, компилятор, сборщик): его правка меняет проверку.
+_DIRECTIVE = re.compile(r"noqa(?::\s*[A-Z]+\d+(?:\s*,\s*[A-Z]+\d+)*)?|type:\s*ignore|pragma"
+                        r"|@ts-[\w-]+|eslint-(?:disable|enable)[\w-]*|@vite-ignore|prettier-ignore"
+                        r"|c8 ignore|istanbul ignore")
+
+# Пустое `{}` в JSX остаётся от снятого `{/* … */}` и не значит ничего; текст JSX сравнивается
+# по правилам JSX: строки обрезаются, пустые выпадают. Имя `it/test/describe('…')` в файле
+# теста — проза. Двойных кавычек в скрипте нет: он едет в командную строку Windows.
+_TS_SHAPE = r"""
+const ts = require(process.argv[1]);
+const K = ts.SyntaxKind;
+const jsx = (t) => t.split('\n').map((l, i, a) => {
+  if (i > 0) l = l.replace(/^[ \t]+/, '');
+  if (i < a.length - 1) l = l.replace(/[ \t]+$/, '');
+  return l;
+}).filter(Boolean).join(' ');
+const shape = ([name, text, tests]) => {
+  const kind = /\.(tsx|jsx)$/.test(name) ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const sf = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, kind);
+  const toks = [], names = new Set();
+  const at = (n) => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
+  const walk = (n) => {
+    if (n.kind >= K.FirstJSDocNode && n.kind <= K.LastJSDocNode) return;
+    if (n.kind === K.JsxExpression && !n.expression && !n.dotDotDotToken) return;
+    if (n.kind === K.JsxText) {
+      const t = jsx(n.text);
+      if (t) toks.push([n.kind + ':' + t, at(n)]);
+      return;
+    }
+    if (tests && ts.isCallExpression(n) && n.arguments.length
+        && /^(it|test|describe)(\.\w+)*$/.test(n.expression.getText(sf))
+        && (ts.isStringLiteral(n.arguments[0]) || ts.isNoSubstitutionTemplateLiteral(n.arguments[0])))
+      names.add(n.arguments[0]);
+    if (n.kind < K.FirstNode || n.getChildCount(sf) === 0) {
+      toks.push([n.kind + ':' + (names.has(n) ? '' : n.getText(sf)), at(n)]);
+      return;
+    }
+    n.getChildren(sf).forEach(walk);
+  };
+  walk(sf);
+  return toks;
+};
+let input = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (d) => { input += d; });
+process.stdin.on('end', () => process.stdout.write(JSON.stringify(JSON.parse(input).map(shape))));
+"""
+
+
+def _test_file(path: str) -> bool:
+    """Файл тестов: метки проверок и имена тестов в нём — проза."""
+    p = "/" + path.replace("\\", "/")
+    name = p.rsplit("/", 1)[-1]
+    return "/tests/" in p or "/src/test/" in p or name.startswith("test_") or ".test." in name
+
+
+def _py_shape(text: str, labels: bool) -> ast.Module:
+    """Дерево Python без docstring'ов; с `labels` метки проверок и имена наборов — пустые."""
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")               # SyntaxWarning старых строк — не вердикт
+        tree = ast.parse(text)
+    for kind, owner, node in list(_py_prose_nodes(tree)):
+        if kind == "doc" and isinstance(node.value, ast.Constant):
+            owner.body = owner.body[1:] or [ast.Pass()]
+        elif kind == "doc" or labels:
+            # у f-строки остаются только подстановки: снятый кусок текста убирает и сам узел
+            target = node.value if kind == "doc" else node
+            if isinstance(target, ast.JoinedStr):
+                target.values = [v for v in target.values if not isinstance(v, ast.Constant)]
+            else:
+                target.value = ""
+    tree.body = tree.body or [ast.Pass()]
+    return tree
+
+
+def _lex_shape(text: str, ext: str) -> list:
+    """Код без комментариев: [(слово, строка)] — строки целиком, прочее по пробелам, переводы
+    строк по одному (у PowerShell и JS перевод строки разделяет команды)."""
+    spans = _c_spans(text, ext) if ext in _C_LIKE else _hash_spans(text, ext)
+    nl = [m.start() for m in re.finditer("\n", text)]
+    out: list = []
+
+    def code(i: int, j: int) -> None:
+        for m in re.finditer(r"\n|\S+", text[i:j]):
+            if m.group() != "\n" or (out and out[-1][0] != "\n"):
+                out.append((m.group(), bisect.bisect_left(nl, i + m.start()) + 1))
+
+    pos = 0
+    for kind, i, j in spans:
+        code(pos, i)
+        if kind == "s":
+            out.append((text[i:j], bisect.bisect_left(nl, i) + 1))
+        pos = j
+    code(pos, len(text))
+    while out and out[-1][0] == "\n":
+        out.pop()
+    return out
+
+
+def _first_diff(a: list, b: list) -> str:
+    """Где разошлись два ряда [(слово, строка)]: строка нового файла и оба слова."""
+    k = next((k for k, (x, y) in enumerate(zip(a, b)) if x[0] != y[0]), min(len(a), len(b)))
+    was, now = (a[k] if k < len(a) else ("(конец)", 0)), (b[k] if k < len(b) else ("(конец)", 0))
+
+    def show(w: str) -> str:
+        w = re.sub(r"^\d+:", "", w) if re.match(r"^\d+:", w) else w
+        return "перевод строки" if w == "\n" else w.replace("\n", " ")[:50]
+
+    return f"строка {now[1] or was[1]}: «{show(was[0])}» → «{show(now[0])}»"
+
+
+def _ts_lib(root: pathlib.Path) -> pathlib.Path | None:
+    for base in (root, pathlib.Path(__file__).resolve().parents[1]):
+        lib = base / "frontend" / "node_modules" / "typescript" / "lib" / "typescript.js"
+        if lib.is_file():
+            return lib
+    return None
+
+
+def _ts_shapes(items: list, root: pathlib.Path) -> list | None:
+    """Токены TypeScript для [(имя, текст, файл теста?)] одним запуском node; None — не сверить."""
+    import json
+    if not items:
+        return []
+    node, lib = shutil.which("node"), _ts_lib(root)
+    if not node or not lib:
+        return None
+    try:
+        r = subprocess.run([node, "-e", _TS_SHAPE, str(lib)], input=json.dumps(items),
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        return json.loads(r.stdout) if r.returncode == 0 else None
+    except (OSError, ValueError):
+        return None
+
+
+def _git_blobs(specs: list, root: pathlib.Path) -> dict:
+    """`ревизия:путь` → байты (None — такого нет), одним `git cat-file --batch`."""
+    if not specs:
+        return {}
+    r = subprocess.run(["git", "cat-file", "--batch"], cwd=str(root), capture_output=True,
+                       input=("\n".join(specs) + "\n").encode("utf-8"))
+    out, pos, got = r.stdout, 0, {}
+    for spec in specs:
+        end = out.find(b"\n", pos)
+        if end < 0:
+            break
+        head, pos = out[pos:end].split(), end + 1
+        if len(head) != 3 or head[1] != b"blob":      # missing, ambiguous, папка
+            got[spec] = None
+            continue
+        size = int(head[2])
+        got[spec], pos = out[pos:pos + size], pos + size + 1
+    return got
+
+
+def _same_prep(was: bytes | None, now: bytes | None):
+    """Обе стороны текстом без CR — (было, стало) — или готовый вердикт (проза?, почему)."""
+    if was is None or now is None:
+        return False, "файла нет на одной из сторон"
+    try:
+        a, b = was.decode("utf-8"), now.decode("utf-8")
+    except UnicodeDecodeError:
+        return was == now, "не текст: сверяется целиком"
+    a, b = a.replace("\r\n", "\n"), b.replace("\r\n", "\n")
+    if a == b:
+        return True, "текст тот же (концы строк)"
+    if a.count("\ufeff") != b.count("\ufeff"):
+        return False, "знак BOM (U+FEFF) появился или пропал"
+    return a, b
+
+
+def _directive_verdict(a: str, b: str, ok: bool, why: str) -> tuple[bool, str]:
+    """Проза по разбору ещё не проза, если в комментариях сменилась директива инструмента;
+    смотрится после разбора, чтобы правка кода называлась своей строкой."""
+    if ok and sorted(_DIRECTIVE.findall(a)) != sorted(_DIRECTIVE.findall(b)):
+        return False, "директива инструмента в комментарии изменилась (noqa, @ts-…, eslint-…)"
+    return ok, why
+
+
+def _same_shape(path: str, a: str, b: str) -> tuple[bool, str] | None:
+    """(только проза?, почему) по типу файла; None — нужен разбор TypeScript."""
+    ext = pathlib.Path(path).suffix.lower()
+    if ext == ".py":
+        labels = _test_file(path)
+        try:
+            ta, tb = _py_shape(a, labels), _py_shape(b, labels)
+        except SyntaxError as e:
+            return False, f"не разбирается: {e.msg} (строка {e.lineno})"
+        if ast.dump(ta) == ast.dump(tb):
+            return True, "только проза"
+        ua, ub = ast.unparse(ta).splitlines(), ast.unparse(tb).splitlines()
+        if ua == ub:
+            return False, "код другой: разбор различается, а текст кода тот же"
+        k = next((k for k, (x, y) in enumerate(zip(ua, ub)) if x != y), min(len(ua), len(ub)))
+        return False, (f"код другой: «{(ua[k] if k < len(ua) else '(конец)').strip()[:50]}» → "
+                       f"«{(ub[k] if k < len(ub) else '(конец)').strip()[:50]}»")
+    if ext in _LEXED:
+        la, lb = _lex_shape(a, ext), _lex_shape(b, ext)
+        if [w for w, _ in la] == [w for w, _ in lb]:
+            return True, "только проза"
+        return False, "код другой: " + _first_diff(la, lb)
+    if ext in _TS_KINDS:
+        return None
+    return False, "этот тип файла не сверяется — любое изменение считается кодом"
+
+
+def prose_only(old: str, new: str | None = None, root: pathlib.Path | None = None,
+               paths: tuple = (), skip: frozenset = frozenset(), stop: bool = False) -> list | None:
+    """[(путь, только проза?, почему)] файлов, изменённых между `old` и `new` (None — рабочее
+    дерево вместе с неотслеживаемыми), без путей `skip`; None — git не сравнил. `stop` — до
+    первого тронутого кода: дешёвые сверки идут первыми."""
+    root = root or ROOT
+    spec = ["--", *paths] if paths else []
+    r = git_run("-c", "core.quotepath=false", "diff", "--name-status", "--no-renames", "-z",
+                old, *([new] if new else []), *spec, cwd=root)
+    if r.returncode != 0:
+        return None
+    f = (r.stdout or "").split("\0")
+    changed = [(f[k], f[k + 1]) for k in range(0, len(f) - 1, 2)]
+    if new is None:
+        o = git_run("-c", "core.quotepath=false", "ls-files", "--others", "--exclude-standard",
+                    "-z", *spec, cwd=root)
+        changed += [("A", p) for p in (o.stdout or "").split("\0") if p]
+    changed = sorted(((s, p) for s, p in changed if p not in skip),
+                     key=lambda sp: (sp[0] == "M", pathlib.Path(sp[1]).suffix.lower() in _TS_KINDS, sp[1]))
+    mod = [p for s, p in changed if s == "M"]
+    blobs = _git_blobs([f"{old}:{p}" for p in mod] + [f"{new}:{p}" for p in mod if new], root)
+    out: list = []
+    ts_items: list = []
+    for st, path in changed:
+        if st != "M":
+            out.append((path, False, {"A": "новый файл", "D": "файл удалён"}.get(st[:1], f"изменение {st}")))
+        else:
+            if new:
+                now = blobs.get(f"{new}:{path}")
+            else:
+                try:
+                    now = (root / path).read_bytes()
+                except OSError:
+                    now = None
+            got = _same_prep(blobs.get(f"{old}:{path}"), now)
+            if not isinstance(got[0], bool):
+                shape = _same_shape(path, *got)
+                got = got if shape is None else _directive_verdict(*got, *shape)
+            if isinstance(got[0], bool):
+                out.append((path, *got))
+            else:
+                ts_items.append((path, *got))
+        if stop and out and not out[-1][1]:
+            return out
+    shapes = _ts_shapes([[p, x, _test_file(p)] for p, a, b in ts_items for x in (a, b)], root)
+    for k, (path, a, b) in enumerate(ts_items):
+        if shapes is None:
+            out.append((path, False, "не сверить: нет node или typescript в frontend\\node_modules"))
+            continue
+        sa, sb = shapes[2 * k], shapes[2 * k + 1]
+        same = [t for t, _ in sa] == [t for t, _ in sb]
+        out.append((path, *_directive_verdict(a, b, same, "только проза" if same
+                                              else "код другой: " + _first_diff(sa, sb))))
+    return sorted(out)
+
+
+def same_range(arg: str, root: pathlib.Path | None = None) -> tuple[str, str | None] | None:
+    """Что с чем сверять: `осн` — точка расхождения с HEAD и рабочее дерево (None); `A..B` —
+    два коммита; `A...B` — B и его точка расхождения с A. None — ревизии нет."""
+    def rev(x: str) -> str | None:
+        r = git_run("rev-parse", "--verify", "--quiet", f"{x or 'HEAD'}^{{commit}}", cwd=root)
+        return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
+
+    def fork(a: str | None, b: str | None) -> str | None:
+        if not a or not b:
+            return None
+        r = git_run("merge-base", a, b, cwd=root)
+        return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
+
+    if "..." in arg:
+        a, b = (rev(x) for x in arg.split("...", 1))
+        base = fork(a, b)
+        return (base, b) if base else None
+    if ".." in arg:
+        a, b = (rev(x) for x in arg.split("..", 1))
+        return (a, b) if a and b else None
+    base = fork(rev(arg), rev("HEAD"))
+    return (base, None) if base else None
+
+
+def cmd_same(argv: list) -> int:
+    """`same [осн | A..B | A...B]` — изменилась ли только проза. Без аргумента — рабочее дерево
+    против точки расхождения с origin/main; `осн` — с ним; `A..B` — два коммита. Код 1 — тронут
+    код, 2 — сравнить не с чем."""
+    arg = argv[0] if argv else COMMENT_BASE
+    rng = same_range(arg)
+    got = None if rng is None else prose_only(*rng)
+    if got is None:
+        print(f"Не сравнить: ревизии {arg!r} нет или у неё нет общей точки с HEAD.")
+        return 2
+    old, new = rng
+    where = f"{old[:8]} → {new[:8] if new else 'рабочее дерево'}"
+    if not got:
+        print(f"Изменений нет ({where}).")
+        return 0
+    for path, ok, why in got:
+        print(f"  {'проза' if ok else 'КОД':<6} {path}" + ("" if why == "только проза" else f" — {why}"))
+    bad = sum(not ok for _p, ok, _w in got)
+    print(f"\nФайлов: {len(got)}; только проза — {len(got) - bad}, тронут код — {bad} ({where}).")
+    if bad:
+        print("Тронут код: такой правке место в своей ветке, а не в чистке комментариев.")
+        return 1
+    print("Изменилась только проза: код тот же.")
     return 0
 
 
@@ -2953,7 +3520,7 @@ COMMANDS = {"test": cmd_test, "mutate": cmd_mutate, "up": cmd_up,
             "check": cmd_check, "memory": cmd_memory, "bench": cmd_bench,
             "vitest": cmd_vitest, "motion": cmd_motion, "comments": cmd_comments,
             "port": cmd_port, "wt": cmd_wt, "land": cmd_land,
-            "ci": cmd_ci, "heavy": cmd_heavy, "ci-mutate": cmd_ci_mutate}
+            "ci": cmd_ci, "heavy": cmd_heavy, "ci-mutate": cmd_ci_mutate, "same": cmd_same}
 
 
 def main(argv: list) -> int:

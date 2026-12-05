@@ -1345,7 +1345,7 @@ class _GitHub:
 
 def suite_tech(res: Result) -> None:
     """Группа «Tehnice»: галочки выключены с начала; № 11 — по самому свежему компьютеру, 3–30 дней, раз на эпизод;
-    № 14 — вчера по Кишинёву, не меньше 3 штук и 10 %; № 15 — выпуску 14+ дней, молчащие компьютеры не в счёт;
+    № 14 — вчера по Кишинёву, не меньше 3 штук и 10 %; № 15 — 14+ дней с выпуска, молчащие компьютеры не в счёт;
     отозванной, архивной и в режиме чтения — нет. Дата выпуска — `published_at` записанного ответа GitHub."""
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="dp_push_tech_"))
     try:
@@ -1464,13 +1464,13 @@ def suite_tech(res: Result) -> None:
             for dev, ver, days in ((DEV_OLD, "2.25.2", 1), (DEV_NEW, "2.27.1", 1)):
                 _seen(EV, dev, days, ver)
             _tech(_release("2.27.1", datetime.now(timezone.utc), 13.5))
-            res.check("15 выпуску 13 дней — ещё нет", _count("outdated"), {})
+            res.check("15: 13 дней с выпуска — ещё нет", _count("outdated"), {})
             _tech(None)
             _tech(download.Release("v2.27.1", "2.27.1", "DentPilot-Setup-2.27.1.zip", "https://x", None))
             res.check("15 выпуска нет или GitHub не назвал дату — нет", _count("outdated"), {})
             _tech(_release("2.27.1", datetime.now(timezone.utc), 14))
             _tech(_release("2.27.1", datetime.now(timezone.utc), 14))
-            res.check("15 выпуску 14 дней, один компьютер старее: одно уведомление, повтор — без второго",
+            res.check("15: 14 дней с выпуска, один компьютер старее: одно уведомление, повтор — без второго",
                       (_count("outdated"), _last("outdated")),
                       (one, push.text("outdated", o="2.25.2", r="2.27.1", z="14 zile")))
             _seen(EV, DEV_NEW, 3.5, "2.27.1")

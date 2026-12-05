@@ -39,8 +39,8 @@ OPEN = "bot/app/core/shellopen.py"
 BREAKS = [
     # ---- P4.1 ----
     ("исполнитель запускает оболочку, а не свой exe", PRIV,
-     'return shell(None, "runas", sys.executable, line, None, 0) > 32',
-     'return shell(None, "runas", "cmd" + ".exe", "/c " + line, None, 0) > 32',
+     'return shell(owner, "runas", sys.executable, line, None, 0) > 32',
+     'return shell(owner, "runas", "cmd" + ".exe", "/c " + line, None, 0) > 32',
      "запускается наш собственный файл"),
 
     ("имя операции не сверяется со списком", PRIV,
@@ -82,9 +82,9 @@ BREAKS = [
     # вовсе («ПРОМАХ»), пока сторож считался исправным (найдено 18.10, Т10).
     ("операция берёт путь аргументом", PRIV,
      '    if args:\n        raise Refused(f"операция не принимает аргументов, получено {args!r}")\n'
-     "    import hashlib\n    import json\n    import pathlib\n    from . import authenticode\n",
+     "    import hashlib\n    import json\n    from . import authenticode\n",
      '    if False:\n        raise Refused(f"операция не принимает аргументов, получено {args!r}")\n'
-     "    import hashlib\n    import json\n    import pathlib\n    from . import authenticode\n",
+     "    import hashlib\n    import json\n    from . import authenticode\n",
      "путь снаружи отвергнут"),
 
     ("скачивание снова рядом с exe", UPD,

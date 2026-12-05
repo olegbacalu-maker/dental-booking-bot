@@ -203,8 +203,7 @@ MUTATIONS = [
     # Тело события: поле записи сверх списка, ключ сверх него, ключ в самом списке, лишнее частное
     # свойство, дописывание тела после сборки.
     ("тело события врача — белым списком", "app/core/gwrite.py",
-     ('    service: str = ""               # только "name"\n',
-      '    service: str = ""               # только "name"\n    phone: str = ""\n')),
+     ('    service: str = ""', '    phone: str = ""\n    service: str = ""')),
     ("тело события врача — белым списком", "app/core/gwrite.py",
      ('        "visibility": "private",\n', '        "visibility": "private",\n        "location": a.room,\n')),
     ("тело события врача — белым списком", "app/core/gwrite.py",
