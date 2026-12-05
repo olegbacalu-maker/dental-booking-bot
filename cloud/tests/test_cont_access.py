@@ -89,7 +89,8 @@ def suite_unlink(res: Result) -> None:
         oc.post("/cont/inregistrare", **OTHER)
         bid = (_sql(s, "SELECT id FROM clinics WHERE name=?", BRANCH["name"]) or [("",)])[0][0]
         oid = (_sql(s, "SELECT id FROM clinics WHERE name=?", OTHER["name"]) or [("",)])[0][0]
-        rec, acct, bot = _enter(s, RECEPTIE), _enter(s, CONTABIL), _enter(s, BOTANICA)
+        rec, acct = _enter(s, RECEPTIE), _enter(s, CONTABIL)
+        _enter(s, BOTANICA)
         for mail, c in ((RECEPTIE, cid), (RECEPTIE, bid), (CONTABIL, cid), (CONTABIL, bid), (CONTABIL, oid),
                         (BOTANICA, cid)):
             _link(s, mail, c)
