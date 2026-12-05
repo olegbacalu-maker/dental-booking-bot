@@ -1,13 +1,4 @@
-"""JSON API «Registre» (10.11.2026): санитарные регистры 257/e, 502/e, 501/e.
-
-Правила — `core/registre.py`, запись — `db/registre.py`. Пишут ВСЕ вошедшие
-(`api_guard`). КТО СДЕЛАЛ — человек из окна (`doer`, «Personal»), учётка —
-кто внёс (registre-people, 10.11).
-Удаляет строку только директор (`PERM_SETTINGS`); каталог правит `PERM_CLINIC` — директор и,
-по его выбору, регистратура. Учётку и время
-ставит сервер: клиент их не присылает. Команды состояния не
-возвращают — экран перечитывает `GET /api/registre`.
-"""
+"""JSON API «Registre»: учётку и время ставит сервер, не клиент; экран перечитывает `GET /api/registre`."""
 from __future__ import annotations
 
 from fastapi import APIRouter, Request

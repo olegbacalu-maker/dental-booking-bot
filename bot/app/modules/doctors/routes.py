@@ -1,13 +1,4 @@
-"""Врачи: список, карточка врача, услуги, фото, цвета, перепривязка записей.
-
-Каталог врачей живёт не в базе, а в `clinic.json` — в записях лежит только
-`doctor_id` и снимок имени на момент брони. Поэтому здешние правки идут через
-`eng.save_config`, а не через SQL, и применяются на лету: бот начинает
-предлагать нового врача сразу после сохранения.
-
-Правило то же: сюда можно смотреть в `core`, `db` и `engine`, и нельзя — в
-`main.py`.
-"""
+"""Врачи: каталог в `clinic.json`, не в базе — правки через `eng.save_config`, записи хранят `doctor_id`."""
 from __future__ import annotations
 
 import html
@@ -111,10 +102,8 @@ def _patch_doctor(dk: str, **fields) -> str | None:
     return _save_cfg(doctors=docs)
 
 
-# Услуги, которые остаются (или уже остались) без единого активного врача:
-# бот тогда честно скажет «недоступна» (v1.8.1), но админ должен это ВИДЕТЬ.
-# ⚠️ v1.9.1: раньше предупреждение показывалось только пока врач активен —
-# то есть исчезало ровно в тот момент, когда становилось правдой.
+# Услуги без активного врача видны и пока врач активен, и после: иначе предупреждение
+# исчезало бы ровно тогда, когда становится правдой.
 _ORPHAN_SOON = ("Atenție: dacă acest medic nu mai e activ, serviciile {svc} "
                 "rămân fără medic și nu vor mai putea fi programate.")
 _ORPHAN_NOW = ("Cât timp acest medic nu e activ, serviciile {svc} nu au niciun "
@@ -176,8 +165,7 @@ def _service_rows(dk: str) -> list[dict]:
 
 
 def _same_color() -> bool:
-    """⚠️ Старая таблица в Setări подставляла КАЖДОМУ врачу один и тот же цвет
-    по умолчанию — на таком конфиге карточки в расписании неразличимы."""
+    """Явный цвет у всех врачей один (старые профили): карточки в расписании неразличимы."""
     set_colors = {(d.get("color") or "").lower() for d in eng.CONFIG["doctors"]}
     return (len(eng.CONFIG["doctors"]) > 1 and len(set_colors) == 1
             and "" not in set_colors)
@@ -187,12 +175,8 @@ def _same_color() -> bool:
 async def admin_medici(request: Request, msg: str = ""):
     if (deny := require(request, PERM_DOCTORS)) is not None:
         return deny
-    # ⭐ B1, ПЕРВАЯ ВЕРТИКАЛЬ: оболочку рисует React. Сервер печатает только
-    # голову и узел с моделью — ни сайдбара, ни шапки, ни заголовка, ни
-    # баннеров, иначе на экране было бы по две штуки всего. Старая страница
-    # списка снята 12.10 (docs/dentpilot-2/legacy-removal.md).
     return react_shell("doctors_list", request.url.path,
-                       # подзаголовок печатает экран (08.10): «N activi · 30 de zile»
+                       # подзаголовок печатает экран: «N activi · 30 de zile»
                        shell_model("med", "", msg=msg))
 
 
@@ -211,7 +195,7 @@ def _add_doctor(name: str, spec: str) -> tuple[str, str]:
         mnum = re.fullmatch(r"d(\d+)", str(d.get("id", "")))
         if mnum:
             n = max(n, int(mnum.group(1)))
-    n += 1                      # id не переиспользуются (урок 08-01)
+    n += 1                      # id не переиспользуются: записи помнят врача по id
     seq["doctor"] = n
     did = f"d{n}"
     entry = _doctor_entry({"id": did, "name": nm}, spec=spec.strip()[:60], status="activ")
@@ -232,7 +216,6 @@ async def admin_doctor_card(request: Request, dk: str, msg: str = ""):
         return deny
     if dk not in eng.DOCTORS:
         return RedirectResponse("/admin/medici", status_code=303)
-    # ⭐ B1: оболочку рисует React, сервер печатает голову и модель.
     return react_shell("doctor_card", request.url.path,
                        shell_model("med",
                                    f"fișa medicului · {html.escape(eng.DOCTORS[dk])}",
@@ -377,22 +360,16 @@ def _set_services(dk: str, picked: set) -> str:
                 docs.append(dk)
             # пустой docs = «все медики», этот тоже входит — менять нечего
         else:
-            # ⭐ Гейт ниже стережёт только те услуги, которых касается ЭТА
-            # отправка. Экран шлёт лишь отмеченные галочки, поэтому в эту ветку
-            # приходит и услуга, где `dk` не значился никогда: её список не
-            # меняется ни на элемент, а отказ по ней отбивал бы всё сохранение. Так
-            # чужой отпуск (услуга осталась за одним отпускником) запирал
-            # сохранение услуг у ВСЕХ остальных врачей до его возвращения.
+            # гейт — только для услуг, где dk значился: иначе чужой отпуск (услуга за одним
+            # отпускником) запирал бы сохранение услуг у всех врачей
             mine = not docs or dk in docs
             # «все врачи» → материализуем список, иначе бифу не снять.
             # Список берём ПОЛНЫЙ (с отпускниками): вернётся из отпуска —
             # снова будет выполнять услугу, забывать это нельзя.
             docs = ([k for k in all_ids if k != dk] if not docs
                     else [k for k in docs if k != dk])
-            # ⚠️ v1.9.1: проверять НЕПУСТОТУ мало. Список из одних отпускников/
-            # архивных непуст, но allowed_doc_items() пересекает его с
-            # ACTIVE_DOCTORS → пусто → услуга ПРОПАДАЕТ из меню бота, а админ
-            # видит зелёный баннер. Гейт считает только активных.
+            # непустоты мало: список из одних отпускников непуст, а записать некого —
+            # гейт считает только активных
             if mine and not any(eng.DOCTOR_META.get(k, {}).get("active")
                                 for k in docs):
                 return "svc_empty"
