@@ -159,7 +159,7 @@ OUTBOX_HOLDERS = {"_maib_callback", "_returned", "settle_cards", "payment_check"
                   "payment_repeat", "card_go", "pay_link_submit", "cont_note", "cont_sms_note", "_group_submit",
                   "payment_new", "payment_link", "payment_mail",
                   "trial_submit", "_trial_program", "cont_register_submit", "cont_add_submit", "_sms_order",
-                  "clinic_issue", "clinic_email", "submit", "recheck", "poll"}
+                  "clinic_issue", "clinic_email", "submit", "recheck", "poll", "cont_access_remove"}
 
 # Отправка внутри транзакции, оставленная НАМЕРЕННО, — «файл:функция → вызов», с причиной.
 # Сейчас таких нет. До 06.11 их было девять (не письма об оплате: нота SMS из программы, пробный из
@@ -308,12 +308,12 @@ def suite_mail_after_commit(res: Result) -> None:
                 "web.payment_letter", "routes_admin_pay._settle_now", "payments.card_plan", "payments.card_record",
                 "trial.submit", "trial.letter", "account.register", "account.add_clinic", "routes_cont._added_letter",
                 "web.sms_note_letter", "sms.alarm_letter", "sms._accepted", "sms._fix_segments", "sms.apply",
-                "jobs._one"}
+                "jobs._one", "account.unlink", "account.unlink_letters"}
     res.ok("сборка писем ничего не отправляет: notify_paid, letter_*, payment_letter, _settle_now, card_*, "
            "заявка и клиника кабинета (submit, register, add_clinic), _added_letter, sms_note_letter, "
-           "тревога SMS (alarm_letter и кто её зовёт), письмо о сроке (_one)",
+           "тревога SMS (alarm_letter и кто её зовёт), письмо о сроке (_one), «Scoate» (unlink, unlink_letters)",
            not (builders & senders), sorted(builders & senders))
-    res.ok("outbox раньше db.connect у 7 мест оплаты, 7 мест письма с нотой и 10 мест остальных писем",
+    res.ok("outbox раньше db.connect у 7 мест оплаты, 7 мест письма с нотой и 11 мест остальных писем",
            OUTBOX_HOLDERS <= set(boxed), sorted(OUTBOX_HOLDERS - set(boxed)))
     res.check("отправка внутри with db.connect — только названные исключения",
               [b for b in bad if b not in MAIL_IN_TX], [])
@@ -377,6 +377,12 @@ def suite_mail_after_commit(res: Result) -> None:
     hit = {"routes_program.py:_sms_order → web.sms_note_letter", "routes_cont.py:cont_sms_note → web.sms_note_letter"}
     res.ok("пара: сборка письма с нотой SMS начала отправлять — красные программа и кабинет",
            hit <= set(m), sorted(hit - set(m)))
+    _, _, m = mail_check(_prepend(trees, "account.py", "unlink_letters", "mail.send('a', 'b', 'c')"))
+    res.ok("пара: письма «Scoate» начали уходить из сборки — красный",
+           "routes_cont.py:cont_access_remove → account.unlink_letters" in m, repr(m))
+    _, _, m = mail_check(_swap(trees, "routes_cont.py", "cont_access_remove"))
+    res.ok("пара: connect раньше outbox у «Scoate» — красный",
+           "routes_cont.py:cont_access_remove → payments.outbox" in m, repr(m))
 
 
 # ---------- сеть maib — вне транзакции (шаг 4) ----------

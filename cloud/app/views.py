@@ -1330,6 +1330,7 @@ AUDIT_RU = {
     "cont_code": ("код кабинета выдан", "prog"), "cont_code_ok": ("код кабинета принят", "prog"),
     "device_moved": ("компьютер перешёл от другой клиники", "prog"),
     "account_link": ("кабинет привязан", "cab"), "account_detach": ("кабинет отвязан", "cab"),
+    "account_unlink": ("вход убран из кабинета клиникой («Scoate»)", "cab"),
     "login_code_sent": ("код входа отправлен", "cab"), "login_code_ok": ("вход по коду", "cab"),
     "login_code_bad": ("код входа неверный", "cab"), "login_code_limit": ("коды входа: лимит", "cab"),
     "login_ok": ("вход в админку", "adm"), "login_fail": ("неудачный вход в админку", "adm"),
@@ -1838,6 +1839,10 @@ CONT_MSG = {
                          "Google sau scrieți-ne.",
     "logged_out": "Ați ieșit din cont.",
     "phone_off": "Telefonul a fost deconectat.",
+    "access_removed": "Adresa a fost scoasă din contul clinicii.",
+    "access_self": "Pe dvs. nu vă puteți scoate din cont: pentru a ieși, apăsați „Ieșire”.",
+    "access_mailbox": "E-mailul clinicii nu se scoate din cont: prin el intră ceilalți. Pentru a-l schimba, "
+                      "scrieți-ne.",
     "push_on": "Notificările au fost pornite.",
     "push_off": "Notificările au fost oprite pe acest telefon.",
     "push_saved": "Alegerile au fost salvate.",
@@ -1964,7 +1969,7 @@ CONT_MSG = {
 # вкладка «Abonament și plăți» отозванной клиники: ни формы ноты, ни карты (revoke.py, 11.11)
 _CONT_REVOKED_PAY = ("<p class='lic' style='margin:0'>Licența clinicii a fost retrasă de DentPilot — plata abonamentului "
                      f"nu este disponibilă. Pentru detalii scrieți-ne la {esc(config.SUPPORT_EMAIL)}.</p>")
-_CONT_OK = {"logged_out", "phone_off", "push_on", "push_off", "push_saved", "push_test", "registered_issued", "registered_requested", "saved", "note_created", "note_exists",
+_CONT_OK = {"logged_out", "phone_off", "access_removed", "push_on", "push_off", "push_saved", "push_test", "registered_issued", "registered_requested", "saved", "note_created", "note_exists",
             "note_replaced", "card_paid", "clinic_added", "clinic_added_wait", "group_created",
             "group_replaced", "group_cancelled",
             "linked", "sms_requested", "sms_requested_data", "sms_paper_ok", "sms_paper_pay", "doc_ok", "sms_note_created", "sms_note_exists",
@@ -2273,15 +2278,16 @@ def _initials(acc) -> str:
 
 
 def _cont_shell(title: str, inner: str, acc=None, msg: str = "", lead: str = "",
-                eyebrow: str = "Contul clinicii", plain: bool = False, attrs: str = "") -> str:
+                eyebrow: str = "Contul clinicii", plain: bool = False, attrs: str = "", said: str = "") -> str:
     """Каркас кабинета: липкая шапка (логотип, чип аккаунта с выходом), заголовок
     с надстрочником, баннер сообщения, тело, подвал. `plain` — без заголовка
     (вход: его роль играет панель бренда). `attrs` — атрибуты `<html>` страницы кабинета
-    (`data-app`, `data-badge`: их читает скрипт приложения на телефоне)."""
+    (`data-app`, `data-badge`: их читает скрипт приложения на телефоне). `said` — слова баннера вместо слов кода
+    `msg` (у кода остаётся цвет)."""
     site = config.SITE_URL.rstrip("/")
     banner = ""
     if msg:
-        banner = f"<div class='banner {'ok' if msg in _CONT_OK else 'err'}'>{esc(cont_text(msg))}</div>"
+        banner = f"<div class='banner {'ok' if msg in _CONT_OK else 'err'}'>{esc(said or cont_text(msg))}</div>"
     if acc is not None:
         who = (f"<div class='acc'><span class='av'>{esc(_initials(acc))}</span>"
                f"<span class='em' title='{esc(acc['email'])}'>{esc(acc['email'])}</span>"
@@ -3381,6 +3387,11 @@ _PWA_LATE_JS = (
     "d.querySelector('[data-dlg-yes]').addEventListener('click',function(){if(!f)return;"
     "if(f.hasAttribute('data-own')&&window.dpPushOff)window.dpPushOff(function(){f.submit()});else f.submit()});"
     "q('[data-dlg-close]').forEach(function(b){b.addEventListener('click',function(){d.hidden=true;f=null})})}"
+    "var g=document.getElementById('dlg-acc'),fa=null;"
+    "if(g){q('form[data-acc]').forEach(function(x){x.addEventListener('submit',function(e){e.preventDefault();fa=x;"
+    "g.querySelector('.q').textContent=g.getAttribute('data-q').replace('{}',x.getAttribute('data-acc'));g.hidden=false})});"
+    "g.querySelector('[data-dlg-yes]').addEventListener('click',function(){if(fa)fa.submit()});"
+    "g.querySelectorAll('[data-dlg-close]').forEach(function(b){b.addEventListener('click',function(){g.hidden=true;fa=null})})}"
     "function seen(){var a=document.querySelector('.ctabs a.on');if(a)a.parentNode.scrollLeft="
     "Math.max(0,a.offsetLeft-a.parentNode.offsetWidth/2+a.offsetWidth/2)}"
     "function tel(){h.classList.toggle('on-telefon',location.hash==='#telefon')}"
@@ -3443,7 +3454,7 @@ html.on-telefon .pwa-strip,html.pwa-strip-off .pwa-strip{display:none!important}
 button.danger{background:#B91C1C!important;border-color:#B91C1C!important;color:#fff!important}
 @media (min-width:721px){.pwa-dlg{align-items:center}}
 @media (max-width:720px){.pwa-inst .qrrow{grid-template-columns:1fr}.phones li{grid-template-columns:34px minmax(0,1fr)}.phones li form{grid-column:2;justify-self:start}}
-.phones.access li{grid-template-columns:34px minmax(0,1fr)}.phones.access .nm{overflow-wrap:anywhere}
+.phones.access .nm{overflow-wrap:anywhere}
 html.pwa-app .top{padding-top:env(safe-area-inset-top)}
 .pu{display:none}
 html:not(.js-pwa) .pu-pc,html.push-pc .pu-pc,html.push-tab .pu-tab,html.push-iostab .pu-iostab,html.push-old .pu-old,
@@ -3507,7 +3518,14 @@ PWA_T = {
     "access_sub": "adresele de e-mail care pot intra în contul clinicii",
     "access_row": "{} · din {}",
     "access_how": {"google": "Google", "email": "cod pe e-mail"},
-    "access_foot": "Pentru a scoate pe cineva din cont, scrieți-ne.",
+    "access_foot": "Oricine are acces poate scoate pe altcineva, în afară de sine și de e-mailul clinicii. Cine citește "
+                   "e-mailul clinicii poate intra din nou — dacă e nevoie, schimbați parola e-mailului.",
+    "access_btn": "Scoate",
+    "access_me": "dvs.",
+    "access_mailbox": "e-mailul clinicii",
+    "access_dlg": "Scoateți {} din contul clinicii? Nu va mai putea intra, iar telefoanele ei se deconectează. "
+                  "Trimitem un e-mail clinicii și acestei adrese.",
+    "access_done": "{} a fost scoasă din contul clinicii.",
     "notif_pc": "Notificările vin pe telefon: puneți DentPilot pe telefon (codul de mai sus) și porniți-le acolo.",
     "notif_tab": "Notificările vin din aplicația de pe ecranul telefonului. Puneți întâi DentPilot pe ecran (mai sus) "
                  "și deschideți-l de acolo.",
@@ -3597,14 +3615,29 @@ def _pwa_phones(phones: list, q: str = "") -> str:
             f"<p class='note'>{PWA_T['phones_foot']}</p></div>")
 
 
-def _cont_access(rows: list) -> str:
+def _cont_access(rows: list, me: str, q: str) -> str:
     """«Cine are acces la cont»: чья почта входит в кабинет клиники, как и с какого дня — по ней директор узнаёт, о ком
-    уведомление «Acces nou la cont». Убрать вход — только через нас («scrieți-ne»), как и раньше."""
-    items = "".join(f"<li><span class='pico'>{_ic('user', 18)}</span><div><div class='nm'>{esc(r['email'])}</div>"
-                    f"<div class='when'>{PWA_T['access_row'].format(esc(PWA_T['access_how'].get(r['provider'], r['provider'])), _ro(r['since']))}"
-                    f"</div></div></li>" for r in rows)
+    уведомление «Acces la cont». «Scoate» — у каждой строки, кроме своей (выход — «Ieșire») и почты клиники
+    (`account.kept`: через её ящик убранный вернулся бы кодом, кнопка обещала бы то, чего не делает) — у них бирка."""
+    items = ""
+    for r in rows:
+        tags = ((f" <span class='tag ok'>{PWA_T['access_me']}</span>" if r["id"] == me else "")
+                + (f" <span class='tag mute'>{PWA_T['access_mailbox']}</span>" if r["mailbox"] else ""))
+        btn = "" if tags else (f"<form method='post' action='/cont/acces/{esc(r['id'])}/scoate{q}' "
+                               f"data-acc='{esc(r['email'])}'><button class='sm'>{PWA_T['access_btn']}</button></form>")
+        how = esc(PWA_T['access_how'].get(r['provider'], r['provider']))
+        items += (f"<li><span class='pico'>{_ic('user', 18)}</span><div><div class='nm'>{esc(r['email'])}{tags}</div>"
+                  f"<div class='when'>{PWA_T['access_row'].format(how, _ro(r['since']))}</div></div>{btn}</li>")
     return (f"<div class='card' data-k='acces'>{_chead('key', PWA_T['access_title'], PWA_T['access_sub'])}"
             f"<ul class='phones access'>{items}</ul><p class='note'>{PWA_T['access_foot']}</p></div>")
+
+
+def _access_dialog() -> str:
+    """Подтверждение «Scoate»: почту в вопрос ставит скрипт из `data-acc` формы."""
+    return (f"<div class='pwa-dlg' id='dlg-acc' hidden data-q='{esc(PWA_T['access_dlg'])}'><div class='box' "
+            f"role='dialog' aria-modal='true'><p class='q'></p><div class='btns'>"
+            f"<button class='danger' type='button' data-dlg-yes>{PWA_T['access_btn']}</button>"
+            f"<button type='button' data-dlg-close>{PWA_T['dlg_no']}</button></div></div></div>")
 
 
 def _pwa_notif(p: dict, q: str) -> str:
@@ -3881,7 +3914,7 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
               smsinfo: dict | None = None, cab: list = (), group=None, scoped: bool = False,
               branch: bool = False, docs: list = (), docs_mine: list = (), docs_fragment: str = "",
               tab: str = "", modele_sms: bool = False, smsshop: dict | None = None,
-              phone: dict | None = None, access: list = (), stats: dict | None = None) -> str:
+              phone: dict | None = None, access: list = (), stats: dict | None = None, gone: str = "") -> str:
     """Дашборд клиники в кабинете — по вкладкам (29.10): Licență și program · Abonament și plăți · Clinica
     · SMS (когда пакет предложен) · Documente; `smsshop` — остаток и пакеты SMS этой клиники (05.11,
     `_cont_sms_shop`), `smsinfo` — имя отправителя кабинета (у филиала из кнопки программы его нет,
@@ -3893,7 +3926,8 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
     панели программы; одна — как прежде, плюс строка «Adaugă clinică». `group` — открытая
     общая нота, где эта клиника. `phone` — вкладка «Telefon» (pwa.py): открыт ли кабинет в окне приложения и
     телефоны клиники; None — вкладки нет (сессия кнопки программы). `access` — входы в кабинет клиники
-    (`account.access_of`): карточка «Cine are acces la cont»; сессии кнопки программы маршрут их не читает.
+    (`account.access_of`): карточка «Cine are acces la cont»; сессии кнопки программы маршрут их не читает. `gone` — почта,
+    только что убранная «Scoate» (`account.unlinked_email`): её называет баннер.
     `stats` — счёт SMS месяца по видам и итоги ответов по ссылке (вкладка SMS; None — вкладки SMS нет). Над
     вкладками — сводка: лицензия, нота, компьютеры."""
     now = datetime.now(timezone.utc)
@@ -4001,7 +4035,7 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
     sms_due = [p for p in payments if p["status"] == "pending" and p["clinic_id"] == c["id"]
                and (p["kind"] or "license") == "sms"]
     shop_card = _cont_sms_shop(c, smsshop, sms_due, q, maib.enabled()) if smsshop is not None else ""
-    access_card = _cont_access(list(access)) if access else ""
+    access_card = _cont_access(list(access), acc["id"], q) if access else ""
     month_cards = ""
     if stats is not None:
         nav = _luna_nav(stats["sms"], c["id"], multi)
@@ -4031,12 +4065,14 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
     summary = _cont_summary(c, sub, issue, st, now, list(devices), release.version if release else "", due=due,
                             group=group is not None, sms_notes=sms_notes)
     eyebrow = f"Contul clinicii · {len(cab)} clinici" if multi else "Contul clinicii"
+    said = PWA_T["access_done"].format(gone) if gone else ""
     if phone is None:
-        return _cont_shell(c["name"], top + summary + inner, acc, msg, eyebrow=eyebrow)
+        return _cont_shell(c["name"], top + summary + inner, acc, msg, eyebrow=eyebrow, said=said)
     # число на значке приложения — то же «ждёт вас», что у вкладок
     attrs = f" data-app='{1 if phone['app'] else 0}' data-badge='{sum(counts.values())}'"
-    return _cont_shell(c["name"], top + _pwa_strip() + summary + inner + _pwa_dialog(), acc, msg, eyebrow=eyebrow,
-                       attrs=attrs)
+    dialogs = _pwa_dialog() + (_access_dialog() if access_card else "")
+    return _cont_shell(c["name"], top + _pwa_strip() + summary + inner + dialogs, acc, msg, eyebrow=eyebrow,
+                       attrs=attrs, said=said)
 
 
 # ---------- кабинет: клиника в кабинет, код компьютера, общая нота (26.10) ----------

@@ -353,7 +353,7 @@ CHOICES = (
     ), sms=True),
     Group("Contul clinicii", (
         Choice("device", "Calculator nou", "un calculator nou folosește licența", ("device",)),
-        Choice("access", "Acces nou la cont", "o adresă de e-mail nouă poate intra în cont", ("access",)),
+        Choice("access", "Acces la cont", "o adresă nouă sau scoasă", ("access", "unlink")),
         Choice("license", "Licența și termenii", "termeni noi de acceptat, licența retrasă sau restabilită",
                ("terms", "revoke")),
     )),
@@ -485,6 +485,11 @@ TEXTS = {
                "Un calculator nou folosește licența clinicii. Dacă nu este al clinicii, scrieți-ne."),
     "access": ("Acces nou la contul clinicii",
                "O adresă de e-mail nouă are acces la contul clinicii. Dacă nu știți a cui, scrieți-ne."),
+    # «Scoate» в «Cine are acces»: почты нет — текст виден на экране блокировки
+    "unlink": ("Acces retras la cont",
+               "O adresă de e-mail nu mai poate intra în contul clinicii. Detalii — la „Cine are acces”."),
+    "unlink_n": ("Acces retras la cont",
+                 "O adresă de e-mail nu mai poate intra în {n} clinici din cont. Detalii — la „Cine are acces”."),
     "terms": ("Termenii s-au actualizat", "Versiunea din {v}. Acceptați-o în programul DentPilot, în bannerul de sus."),
     "terms_n": ("Termenii s-au actualizat", "Versiunea din {v}: acceptați-o în programul fiecărei clinici ({n})."),
     "revoked": ("Licența a fost retrasă",

@@ -21,6 +21,7 @@ import test_clinics  # noqa: E402
 import test_contlink  # noqa: E402
 import test_contract  # noqa: E402
 import test_contracts  # noqa: E402
+import test_cont_access  # noqa: E402
 import test_cont_tabs  # noqa: E402
 import test_contstats  # noqa: E402
 import test_deploy  # noqa: E402
@@ -201,6 +202,7 @@ SUITES = [
     ("Кабинет по вкладкам: пять вкладок, ключи без id, счётчики, чипы клиник, /cont/documente на вкладке",
      test_cont_tabs.suite_tabs),
     *test_contstats.SUITES,
+    *test_cont_access.SUITES,
     ("Филиалы: код компьютера из кабинета — провод программы, свой кабинет, ошибки, срок, переезд",
      test_branches.suite_code),
     ("Филиалы: общая нота — строки, замена, долг один, свои файлы, один документ, отмена, зачёт",

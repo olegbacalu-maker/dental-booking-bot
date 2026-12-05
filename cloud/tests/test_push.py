@@ -1723,12 +1723,14 @@ def suite_admin_events(res: Result) -> None:
         lic = pane.group(1) if pane else ""
         card = lic[lic.find("Cine are acces la cont"):] if "Cine are acces la cont" in lic else ""
         since = _sql(s, "SELECT added_at FROM account_clinics WHERE account_id=?", _aid(s, DIRECTOR))[0][0]
-        rows = re.findall(r"<div class='nm'>([^<]+)</div><div class='when'>([^<]+)</div>", card)
+        rows = re.findall(r"<div class='nm'>([^<\s]+)\s*(?:<span[^>]*>[^<]*</span>\s*)*</div><div class='when'>([^<]+)</div>",
+                          card)
         res.check("карточка во вкладке «Licență și program»: почты, как входят и с какого дня — старший вход первым",
                   rows, [(OTHER_MAIL, "cod pe e-mail · din 12.11.2026"),
                          ("director@zambet.md", f"cod pe e-mail · din {push.day(since)}")])
-        res.ok("карточка: убрать кого-то — «scrieți-ne»", "Pentru a scoate pe cineva din cont, scrieți-ne." in card,
-               card[:600])
+        res.ok("карточка: убрать — кнопкой «Scoate» (кого можно — test_cont_access), «scrieți-ne» больше нет",
+               views.PWA_T["access_foot"] in card and "scrieți-ne" not in card
+               and f"/cont/acces/{_aid(s, OTHER_MAIL)}/scoate" in card, card[:600])
         res.ok("второй вход видит ту же карточку", "Cine are acces la cont" in other.get(f"/cont?c={cid}").body)
         prog = Client(s.url)
         _r, url = _link(prog, _token_of(s, cid))

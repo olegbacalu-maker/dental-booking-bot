@@ -105,6 +105,7 @@ SNAPSHOT = [
     ("POST", "/cont/telefon/push/sterge", "cont_push_stop"),
     ("POST", "/cont/telefon/notificari", "cont_push_choose"),
     ("POST", "/cont/telefon/test", "cont_push_test"),
+    ("POST", "/cont/acces/{aid}/scoate", "cont_access_remove"),
     ("GET", "/cont/inregistrare", "cont_register"),
     ("POST", "/cont/inregistrare", "cont_register_submit"),
     ("POST", "/cont/inregistrare/cod", "cont_register_code"),
