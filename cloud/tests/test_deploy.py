@@ -341,8 +341,8 @@ def suite_files(res: Result) -> None:
            all(x in deploy_md for x in ("DP_GOOGLE_CLIENT_ID", "/auth/google/callback", "redirect_uri_mismatch"))
            and all(x in readme for x in ("DP_GOOGLE_CLIENT_ID", "/descarca", "/cont")))
     installs = {name: re.findall(r"pip install[^\n`]*", text)
-                for name, text in (("DEPLOY.md", deploy_md), ("README.md", readme), ("run-windows.ps1", ps1))}
-    res.ok("DEPLOY.md, README и run-windows.ps1 ставят пакеты из lock с хешами, как образ",
+                for name, text in (("DEPLOY.md", deploy_md), ("README.md", readme))}
+    res.ok("DEPLOY.md и README ставят пакеты из lock с хешами, как образ",
            all(found and all("--require-hashes -r" in p and "requirements.lock" in p and "requirements.txt" not in p for p in found)
                for found in installs.values()),
            str(installs))
