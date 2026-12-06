@@ -7,9 +7,7 @@ import { Icon } from './Icon'
 export interface ToastState {
   tone: Tone
   text: string
-  /** Куда смотреть результат (22.10: запись из окна шапки — «Vezi în jurnal ›»).
-   *  Переход — `AppLink`, без перезагрузки; щелчок по ссылке закрывает плашку:
-   *  она живёт в оболочке и иначе приехала бы на новый экран. */
+  /** Куда смотреть результат; щелчок закрывает плашку — она в оболочке и доехала бы до нового экрана. */
   link?: { href: string; label: string }
 }
 
@@ -26,10 +24,8 @@ interface ToastProps extends ToastState {
  * плашки с одним id на странице спорили бы.
  */
 export function Toast({ tone, text, link, onClose }: ToastProps) {
-  /* Уход (07.11, вторая волна): плашка сперва гаснет (класс `out`, переход
-     `.toastbox` в panel.css) и только потом просит родителя её снять. Новый
-     текст на той же плашке отменяет уход — иначе пришедший следом ответ
-     исчез бы вместе с прежним. Без движения — сразу, как было. */
+  /* Уход: плашка сперва гаснет классом `out`, потом просит родителя её снять; новый текст отменяет уход —
+     иначе ответ, пришедший следом, исчез бы вместе с прежним. */
   const [out, setOut] = useState(false)
   const going = useRef<number | null>(null)
   const [shownText, setShownText] = useState(text)
@@ -54,8 +50,7 @@ export function Toast({ tone, text, link, onClose }: ToastProps) {
     return () => window.clearTimeout(timer)
   }, [tone, leave, text])
 
-  /* Тёмная плашка справа внизу (макет 08.10) — оформление в panel.css
-     `.toastbox`; галочка у успеха — значком, тон говорит и цветом, и формой. */
+  /* галочка у успеха — значком: тон говорит и цветом, и формой */
   return (
     <div className={`toastbox${out ? ' out' : ''}`} data-kind={tone} role={tone === 'err' ? 'alert' : 'status'}
       aria-live={tone === 'err' ? undefined : 'polite'}>

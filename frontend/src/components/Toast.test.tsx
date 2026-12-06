@@ -3,8 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Toast } from './Toast'
 import { allowMotion } from '../test/motion'
 
-/* Плашка уходит за ступень (07.11, вторая волна): сперва гаснет классом `out`,
-   потом просит родителя её снять. Без движения — сразу, как было. */
+/* Плашка уходит за ступень: сперва гаснет классом `out`, потом просит родителя её снять; без движения — сразу. */
 
 afterEach(() => {
   cleanup()
@@ -43,7 +42,7 @@ describe('Toast: уход', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('⛔ новый текст на той же плашке отменяет уход прежней', () => {
+  it('новый текст на той же плашке отменяет уход прежней', () => {
     allowMotion()
     vi.useFakeTimers()
     const onClose = vi.fn()

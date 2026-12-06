@@ -17,8 +17,7 @@ interface Props {
   text?: string
 }
 
-/** Экран не загрузился: причина и повтор (кроме отказа в праве). Старой
- * страницы, куда раньше вела вторая ссылка, нет с 13.10. */
+/** Экран не загрузился: причина и повтор (кроме отказа в праве). */
 export function LoadFailed({ error, onRetry, text }: Props) {
   const retryable = error.failure.kind !== 'forbidden'
   return (

@@ -14,13 +14,8 @@ import { auth } from '../services/auth'
 import { t } from '../utils/i18n'
 import type { NavItem, ShellModel } from './shell'
 
-/* Оболочка журнала в React (B1). Разметка и классы — ТЕ ЖЕ, что печатал
-   серверный `_shell`: paritet здесь не «похоже», а те же узлы в том же
-   порядке, потому что panel.css написан под них.
-   ⛔ Никакой перекладки и никакого редизайна: облик меняется с B5, не здесь.
-   ⭐ B4.2: ссылки оболочки — переходы без перезагрузки (`AppLink`): сайдбар,
-   крошки, шапка, поиск. Адрес не из карты маршрутов (выход, печатные листы)
-   остаётся обычной ссылкой — это решает сам `AppLink`, не список здесь. */
+/* Оболочка журнала: узлы и классы — под panel.css, перекладка молча снимет стили. Ссылки — `AppLink`:
+   адрес не из карты маршрутов (выход, печатные листы) он сам оставляет документом. */
 
 const T = t('shell', {
   sync: 'Sincronizări',
@@ -33,16 +28,8 @@ const T = t('shell', {
   unfold: 'Extinde meniul',
 } as const)
 
-/* Свёрнутое меню (12.10, слово Олега: «убрать боковую панель, как на экране
-   с одонтограммой») — выбор ЭТОГО компьютера, на всех экранах: localStorage,
-   удобство места, а не данные клиники; недоступно — меню развёрнуто.
-   ⚠️ Читается В ПЕРВОМ рендере: оболочку рисует React (сервер печатает только
-   узел монтирования, `layout.react_shell`), значит первый кадр уже узкий —
-   без сдвига, который ловит стенд `shift_sweep`.
-   ⛔ Узким меню делает ТОТ ЖЕ класс `side-rail`, что ставит сервер на
-   одонтограмме: второго набора правил нет (их два и так — класс и окно ≤1000,
-   сверяет `test_teeth`). На экранах, где узость задал сервер, кнопки нет:
-   там ширина нужна дуге зубов. */
+/* Свёрнутое меню — выбор этого компьютера, читается в первом рендере: первый кадр уже узкий, без сдвига.
+   Узким делает тот же `side-rail`, что сервер ставит одонтограмме: второго набора правил нет. */
 const SIDE_KEY = 'dp_side'
 
 function storedFold(): boolean {
@@ -68,8 +55,7 @@ function Item({ it, active }: { it: NavItem; active: string }) {
     <>
       <Icon name={iconName(it.icon)} />
       <span>{it.label}</span>
-      {/* предупреждение (остаток SMS) — треугольник с подсказкой вместо точки:
-          слово Олега 16.10 — не баннер на каждом экране */}
+      {/* предупреждение (остаток SMS) — треугольник с подсказкой, а не баннер на каждом экране */}
       {it.alert
         ? <span className="nav-alert" title={it.alert} aria-label={it.alert}><Icon name="sos" /></span>
         : it.dot && <span className={`dot ${it.dot}`} />}
@@ -82,11 +68,7 @@ function Item({ it, active }: { it: NavItem; active: string }) {
     : <a className={cls} title={it.label}>{body}</a>
 }
 
-/**
- * Часы подвала. ⚠️ Пояс — КЛИНИКИ, из модели, а не устройства: в облаке через
- * туннель браузер живёт в своём поясе. Формат и период (20 с) те же, что были
- * у `panel.js`, который эти часы и вёл до B1.
- */
+/** Часы подвала: пояс — клиники, из модели, а не устройства: браузер через туннель живёт в своём. */
 function Clock({ tz }: { tz: string }) {
   const [txt, setTxt] = useState('')
   useEffect(() => {
@@ -121,15 +103,14 @@ function Sidebar({ m }: { m: ShellModel }) {
   return (
     <aside className={frame.rail || folded ? 'side side-rail' : 'side'}>
       <div className="brand">
-        {/* знак приходит строкой сервера — второй его владелец не нужен;
-            плитка под ним — вариант меню (08.10, макет) */}
+        {/* знак — строка сервера: второй его владелец не нужен; плитка под ним — вариант меню */}
         <span className="mk" dangerouslySetInnerHTML={{ __html: clinic.mark }} />
         <div className="txt">
           <b title={clinic.name}>{clinic.name}</b>
         </div>
       </div>
       <nav>
-        {/* без подписи «Meniu» (08.10, макет): пункты говорят сами */}
+        {/* без подписи «Meniu»: пункты говорят сами */}
         {nav.items.map((it) => <Item key={it.key} it={it} active={nav.active} />)}
         {nav.sync.length > 0 && (
           <>
@@ -138,18 +119,14 @@ function Sidebar({ m }: { m: ShellModel }) {
           </>
         )}
       </nav>
-      {/* Подвал меню (08.10): сайт, версия, часы и почта — то, что до того
-          жило уголком `.brandcorner` справа внизу. Разметка та же, что печатает
-          `_sidebar` сервера.
-          ⛔ Сайт — только target=_blank: окно программы отдаёт такую ссылку
-          системному браузеру, а обычная увела бы на сайт само окно, где нет
-          кнопки «назад». Адрес чужой, поэтому AppLink и так отдаёт <a>. */}
       {!frame.rail && (
         <button type="button" className="side-fold" onClick={flip} aria-pressed={folded}
           title={folded ? T.unfold : T.fold} aria-label={folded ? T.unfold : T.fold}>
           <Icon name={folded ? 'chevs-r' : 'chevs-l'} /><span>{T.fold}</span>
         </button>
       )}
+      {/* сайт — только target=_blank: такую ссылку окно отдаёт системному браузеру, обычная увела бы
+          само окно, где нет кнопки «назад» */}
       <div className="sfoot">
         <span className="sf-v">
           <AppLink className="bc-site" href={frame.site.href} target="_blank" rel="noopener"
@@ -165,15 +142,7 @@ function Sidebar({ m }: { m: ShellModel }) {
   )
 }
 
-/**
- * «Ieșire din cont» (B4.4). Вход по PIN-файлу — выход ЗАПРОСОМ и замок на
- * месте: сервер снимает куку, `App` показывает экран PIN вместо журнала, и
- * окно не гаснет. 401 — кука уже мертва (коллега сменил пароль): запираем
- * так же, снаружи мы и так. Любой другой отказ (движок не ответил, чужой
- * Origin) — выход документом, как было до 16.10: окно обязано выйти.
- * Без PIN-файла (облако, демо) — ссылка на `/admin/logout`: в демо тот адрес
- * отдаёт слот посетителя, JSON-выход мимо шлюза его бы не вернул.
- */
+/** «Ieșire din cont»: с PIN-файлом — запрос и замок на месте; отказ, кроме 401, — документом: окно обязано выйти. */
 function LeaveButton({ m }: { m: ShellModel }) {
   const lock = useLock()
   const [leaving, setLeaving] = useState(false)
@@ -193,6 +162,7 @@ function LeaveButton({ m }: { m: ShellModel }) {
   /* «Schimbă persoana…» (Ctrl+L) меню окна Tauri — эта же кнопка */
   useCommand('act:switchUser', m.entry.pin && lock !== null && !leaving && (() => { void leave() }))
   if (!m.entry.pin || !lock) {
+    /* без PIN-файла — ссылка: в демо этот адрес отдаёт слот посетителя, JSON-выход его бы не вернул */
     return (
       <AppLink className="who-out" href="/admin/logout" title={T.logout}>
         <Icon name="power" />
@@ -217,19 +187,12 @@ function Topbar({ m, onNew }: TopbarProps) {
   const { identity, clinic, frame } = m
   const loc = useLocation()
   const to = useNavigate()
-  /* «Programare nouă». ⭐ На дне журнала (общем или врача) — окно записи ЭТОГО
-     дня и врача (`#addform`, 06.10): регистратура смотрит четверг и
-     записывает на четверг. ⭐ С любой другой страницы — окно оболочки поверх
-     неё (`NewApptHost`, 22.10): человек остаётся, где был, и начатая фиша не
-     теряется. Ссылка остаётся ссылкой на журнал (`newApptHref`): тот же узел
-     и вид, Ctrl+щелчок — как у ссылки; простой щелчок открывает окно.
-     Действие одно на кнопку, Ctrl+N и пункт меню окна Tauri (`useCommand`). */
+  /* «Programare nouă»: на дне журнала — окно записи этого дня и врача; с другой страницы — окно оболочки
+     поверх неё, начатая фиша не теряется. Ссылка остаётся ссылкой: Ctrl+щелчок — как у ссылки. */
   const onDay = isJournalDay(loc.pathname)
   const addHref = newApptHref(loc.pathname, loc.search, frame.today)
-  /* Кому записывать некуда — кнопки нет (22.10, права врача): учётка `medic`
-     без привязки к врачу получает от сервера форму без врачей, и кнопка
-     открывала бы пустое окно. Решает сервер (`identity.doctor`); это
-     удобство, не защита — запись к чужому врачу отбивает сам маршрут. */
+  /* врачу без привязки записывать некуда — окно было бы пустым; это удобство, не защита:
+     запись к чужому врачу отбивает маршрут */
   const canAdd = !identity || identity.can.schedule_all || identity.doctor !== ''
   const add = onDay ? () => { void to(addHref) } : onNew
   useCommand('act:newAppt', canAdd && add)
@@ -240,9 +203,7 @@ function Topbar({ m, onNew }: TopbarProps) {
   }
   return (
     <div className="top">
-      {/* ⭐ Поиск из шапки — переход роутером (B4.2): `Form` с методом GET
-          собирает `?q=` из поля и ведёт на экран поиска без перезагрузки;
-          в разметке это тот же <form method=get action>, Enter работает. */}
+      {/* поиск — переход роутером: `Form` с GET собирает `?q=`; в разметке это та же форма, Enter работает */}
       <Form className="searchf" method="get" action="/admin/search">
         <input id="topq" name="q" placeholder={T.search} autoComplete="off" />
         <span className="kbd">{T.kbd}</span>
@@ -274,11 +235,7 @@ function Topbar({ m, onNew }: TopbarProps) {
   )
 }
 
-/**
- * Каркас страницы. Экран приезжает детьми и стоит там же, где стоял `body` у
- * серверной оболочки, — внутри `.content`, после заголовка, подписи и
- * баннеров.
- */
+/** Каркас страницы: экран приезжает детьми внутрь `.content`, после заголовка, подписи и баннеров. */
 export function AppShell({ m, children }: { m: ShellModel; children: React.ReactNode }) {
   const sig = m.signals
   /* Ссылки в серверной прозе (баннеры, плашка) — тем же
@@ -295,17 +252,12 @@ export function AppShell({ m, children }: { m: ShellModel; children: React.React
       <div className="main">
         <Topbar m={m} onNew={openAdd} />
         <div className="content">
-          {/* заголовок — имя раздела из модели (B5): текст меняется, узел тот же */}
+          {/* заголовок — имя раздела из модели: текст меняется, узел тот же */}
           <h1>{m.frame.title}</h1>
-          {/* Подзаголовок без версии (08.10: она в подвале меню); пустой не
-              рисуется — у панели дня подпись печатает сам экран (`.sub` из
-              конверта канала), и сервер отдаёт ему пустую строку. */}
+          {/* пустой не рисуется: у панели дня подпись печатает сам экран, сервер отдаёт пустую строку */}
           {m.frame.sub && <div className="sub">{m.frame.sub}</div>}
           {[sig.demo, sig.license, sig.tamper, sig.split, sig.slot, sig.setup, sig.backup].map((s, i) =>
             s.shown ? <div key={i} onClick={prose} dangerouslySetInnerHTML={{ __html: s.html }} /> : null)}
-          {/* ⚠️ Порядок тот же, что печатал сервер: системные баннеры, потом
-              навигация раздела, потом плашка ответа, потом экран. Крошка идёт
-              ДО плашки — так её и ставил `_sec_page`. */}
           {m.frame.crumbs.length > 0 && (
             <div className="nav">
               {m.frame.crumbs.map((c) => (

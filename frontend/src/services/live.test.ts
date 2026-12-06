@@ -43,9 +43,7 @@ describe('services/live — транспорт: четыре исхода, и н
   })
 
   it('204 — это «состояние прежнее», а НЕ отказ, и заголовки на нём те же', async () => {
-    /* ⛔ Главная причина, по которой канал не ходит через api.request: там 204
-       падает в default: и приезжает как «server 204», то есть ошибка сервера
-       на самом частом ответе живого журнала. */
+    /* главная причина, по которой канал не ходит через api.request: там 204 приезжает «ошибкой сервера» */
     const f = vi.fn(async () => reply(204, null, { 'X-DP-Hash': 'abc' }))
     vi.stubGlobal('fetch', f)
 
@@ -80,7 +78,7 @@ describe('services/live — транспорт: четыре исхода, и н
     expect(await pollLive('/schedule/live?screen=nope', '')).toEqual({ kind: 'broken', status: 422 })
   })
 
-  it('период опроса — то же число, что у старой страницы', () => {
+  it('период опроса — 12 с', () => {
     expect(LIVE_MS).toBe(12_000)
   })
 })
@@ -101,25 +99,19 @@ describe('services/live — правило: что делать с ответо�
   })
 
   it('новую версию узнаёт даже в ТИХИЙ день, когда тела нет вовсе', () => {
-    /* ⛔ Ровно ради этого версия едет заголовком, а не полем data: на 204
-       поля не приехало бы никогда. */
+    /* ради этого версия едет заголовком, а не полем data: на 204 поля нет */
     expect(nextLive(ok({ fresh: false, data: null, version: '1.28.0' }), SELF))
       .toEqual({ do: 'reload', why: 'version' })
   })
 
-  it('⛔ поверхности больше нет: заголовок «legacy» ничего не перезагружает', async () => {
-    /* До 13.10 сервер говорил `X-DP-Surface`, какой экран живёт по адресу, и
-       вкладка перезагружалась на «legacy». Старой панели нет, и вопроса нет:
-       оставь правило — и профиль `ui.react: []` гонял бы панель по кругу. */
+  it('поверхности у канала нет: заголовок «legacy» ничего не перезагружает', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => reply(204, null,
       { 'X-DP-Hash': 'abc', 'X-DP-Surface': 'legacy' })))
     expect(nextLive(await pollLive('/schedule/live', 'abc'), SELF)).toEqual({ do: 'keep' })
   })
 
   it('пока человек тащит — не применяем, и отпечаток НЕ двигаем', () => {
-    /* ⭐ Свойство старого panel.js, перенесённое буквально: отказ применить
-       ничего не теряет ровно потому, что отпечаток остаётся прежним, и
-       следующий тик принесёт то же самое. */
+    /* отказ применить ничего не теряет: отпечаток прежний, следующий тик принесёт то же самое */
     const res = ok({ fresh: true, data: { live: true }, tag: 'h2' })
     expect(nextLive(res, SELF, true)).toEqual({ do: 'keep' })
     expect(nextLive(res, SELF, false)).toEqual({ do: 'apply', data: { live: true }, tag: 'h2' })
@@ -143,13 +135,13 @@ describe('services/live — правило: что делать с ответо�
   })
 
   it('live:false → тоже прекращаем: молчащий экран неотличим от работающего', () => {
-    /* ⚠️ По проводу сегодня недостижимо (C26.5.2), ветка оставлена явной. */
+    /* по проводу сегодня недостижимо, ветка оставлена явной */
     expect(nextLive(ok({ fresh: true, data: { live: false } }), SELF))
       .toEqual({ do: 'stop', why: 'not-live' })
   })
 
   it('пустая версия у одной из сторон перезагрузку НЕ вызывает', () => {
-    /* ⚠️ Иначе страница, отданная без data-v, перезагружалась бы вечно. */
+    /* иначе страница, отданная без data-v, перезагружалась бы вечно */
     expect(nextLive(ok({ fresh: false, data: null, version: '' }), SELF)).toEqual({ do: 'keep' })
     expect(nextLive(ok({ fresh: false, data: null }), { version: '' }))
       .toEqual({ do: 'keep' })

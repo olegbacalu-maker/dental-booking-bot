@@ -4,9 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { allowMotion } from '../test/motion'
 import { useFlip } from './flip'
 
-/* Смыкание и переезд (07.11, вторая волна). jsdom раскладки не считает — место
-   узла подставлено из `data-y`; движение — только вызов `animate`. Настоящие
-   кадры и конечное место держит стенд `motion_check` (сценарии leave и move). */
+/* jsdom раскладки не считает — место узла из `data-y`, движение — только вызов `animate`; настоящие кадры
+   и конечное место держит стенд `motion_check` (сценарии leave и move). */
 
 const animate = vi.fn()
 
@@ -42,7 +41,7 @@ afterEach(() => {
 })
 
 describe('useFlip', () => {
-  it('⛔ первая отрисовка и отрисовка без перемен не двигают ничего — опрос без изменений молчит', () => {
+  it('первая отрисовка и отрисовка без перемен не двигают ничего — опрос без изменений молчит', () => {
     allowMotion()
     const { rerender } = render(<List dep={1} items={[['a', 0], ['b', 40]]} />)
     rerender(<List dep={2} items={[['a', 0], ['b', 40]]} />)

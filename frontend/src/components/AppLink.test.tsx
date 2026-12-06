@@ -20,7 +20,7 @@ describe('isAppHref', () => {
     expect(isAppHref('https://example.com/admin/week')).toBe(false)
   })
 
-  it('?ui=legacy больше не особый (старых страниц нет с 13.10): экран — переход', () => {
+  it('?ui=legacy не особый: экран — переход', () => {
     expect(isAppHref('/admin/week?date=2026-09-21&ui=legacy')).toBe(true)
   })
 })

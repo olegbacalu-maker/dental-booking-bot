@@ -3,9 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { allowMotion } from '../test/motion'
 import { motionOk, stepMs, useLastShown, useLingering, useOpening } from './motion'
 
-/* Уход за ступень (07.11, вторая волна): значение держится одну ступень после
-   того, как ушло, — и только когда система разрешила движение. В jsdom
-   `matchMedia` нет вовсе — это и есть «движение выключено», так всё и было. */
+/* Значение держится ступень после ухода — только если система разрешила движение; в jsdom `matchMedia`
+   нет вовсе, это и есть «движение выключено». */
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -13,7 +12,7 @@ afterEach(() => {
 })
 
 describe('motionOk / stepMs', () => {
-  it('⛔ без matchMedia движения нет; с разрешением системы — есть', () => {
+  it('без matchMedia движения нет; с разрешением системы — есть', () => {
     expect(motionOk()).toBe(false)
     allowMotion()
     expect(motionOk()).toBe(true)
@@ -43,7 +42,7 @@ describe('useLingering', () => {
     expect(result.current).toEqual({ shown: null, leaving: false })
   })
 
-  it('⛔ срок вышел, а окно ещё гаснет (экран занят перерисовкой) — значение держится до конца перехода', async () => {
+  it('срок вышел, а окно ещё гаснет (экран занят перерисовкой) — значение держится до конца перехода', async () => {
     allowMotion()
     vi.useFakeTimers()
     const win = document.createElement('dialog')

@@ -1,25 +1,11 @@
-/**
- * Смыкание и переезд: узлы, сменившие место между двумя отрисовками, доезжают
- * до нового места сдвигом (приём FLIP: измерить до, измерить после, сыграть
- * разницу). Вторая волна плавности, 07.11.2026.
- *
- * ⛔ Только `transform` через Web Animations без заполнения: раскладку узел не
- * трогает, а по концу движения на нём не остаётся ничего — стенд сдвигов видит
- * тот же конечный кадр. Высота и ширина не анимируются: их читает перемер
- * ступеней блока (`useFitAppts`).
- * ⛔ На опросе без изменений места те же — ни одного запуска. Первая отрисовка
- * контейнера ничего не двигает: сравнивать не с чем.
- * ⛔ Без движения (`prefers-reduced-motion`, jsdom) — ничего, как было.
- * Выключатель стилем: `--motion-flip: none` у контейнера (пара стенда).
- */
+/** Смыкание и переезд (FLIP): только `transform` Web Animations без заполнения — раскладка и конечный кадр те же. */
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { motionOk, stepMs } from './motion'
 
 interface Spot { x: number; y: number }
 
-/* Печать посреди сдвига (07.11): CSS `animation:none` в `@media print` Web
-   Animations не касается, и лист снял бы строку на полпути. Перед печатью
-   сдвиги завершаются — узел встаёт на своё место. Один слушатель на окно. */
+/* Печать посреди сдвига: `animation:none` печати Web Animations не касается, и лист снял бы строку
+   на полпути — перед печатью сдвиги завершаются. Один слушатель на окно. */
 let printHooked = false
 export function hookPrint(): void {
   if (printHooked || typeof window.matchMedia !== 'function') return
@@ -34,10 +20,7 @@ export function hookPrint(): void {
   window.addEventListener('beforeprint', finish)
 }
 
-/** Место узла В РАСКЛАДКЕ, без учёта идущего transform: по цепочке
- *  `offsetParent` до контейнера. ⛔ Не `getBoundingClientRect`: тот видит
- *  узел на полпути, и повторный рендер во время движения (тик, ответ канала)
- *  перезапускал бы сдвиг от текущего кадра — узел застывал у старта. */
+/** Место узла в раскладке по `offsetParent`: `getBoundingClientRect` видит узел на полпути, и сдвиг застывал бы. */
 function layoutSpot(el: HTMLElement, root: HTMLElement): Spot {
   let x = 0
   let y = 0
