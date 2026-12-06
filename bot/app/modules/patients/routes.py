@@ -1,21 +1,4 @@
-"""Фиша пациента: правила действий, печатные листы, файлы и адреса экранов.
-
-С 13.10.2026 (снятие старого интерфейса, шаг 4) экраны фиши — только React:
-`/admin/patient/{pid}`, `/odontograma`, `/parodontograma`, `/admin/visit/{aid}`
-и `/admin/search` отдают рамку с узлом бандла, а данные и действия живут в
-JSON API (`api.py`). Здесь остались:
-- правила действий — функции, которые зовёт `api.py` (`_save_profile`,
-  `_appoint`, `_save_tooth`, `_save_perio`, `_erase`, …): каждая отвечает
-  КОДОМ из MSG_BANNER, а конверт строит API;
-- печатные листы (acord, plan-acord, deviz, 043/e, анкета анамнеза, пародонтограмма)
-  — серверные по замыслу: их печатает браузер, а не экран;
-- файлы: документ пациента `/admin/doc/{id}`, выгрузка по 195-му `/export`,
-  список книгой `/admin/patients.xlsx`.
-
-Правило границы: отсюда можно обращаться в `core` (каркас страницы, вход) и в
-`db`/`engine`, но НИКОГДА в main.py — иначе замкнётся круг: main подключает
-этот роутер, а роутер требовал бы main.
-"""
+"""Фиша пациента: правила действий (их зовёт `api.py`), печатные листы, файлы и рамки экранов React."""
 from __future__ import annotations
 
 import html
@@ -62,10 +45,7 @@ router = APIRouter()
 
 # ---------- фиша пациента ----------
 
-# ⚠️ Имена состояний зуба — ОДИН словарь на программу, как STATUS_LABEL у
-# статусов визита: дословная копия жила здесь и в teeth_svg, а с 08-16 те же
-# слова пишет в летопись db.set_tooth. Три копии разошлись бы молча — на
-# соседних экранах у одного состояния завелось бы три имени.
+# имена состояний зуба — один словарь на программу: копия разошлась бы молча
 TOOTH_STATES = tsvg.STATE_RO
 
 
@@ -82,7 +62,7 @@ ANAMNEZA_FLAGS = panam.FLAGS["ro"]
 
 
 # Словари фиши (категории документов, переходы плана, потолок файла) живут в
-# card.py с 18.09 — по ним же JSON API строит фишу. Здесь — для правил ниже.
+# card.py — по ним же JSON API строит фишу. Здесь — для правил ниже.
 DOC_CATEGORIES = pcard.DOC_CATEGORIES
 _PLAN_EDGES = pcard.PLAN_EDGES
 _PLAN_NEEDS_MOTIV = pcard.PLAN_NEEDS_MOTIV
@@ -108,23 +88,17 @@ async def admin_patient(request: Request, pid: int, msg: str = "", views: str = 
     p = await db.get_patient(pid)
     if not p:
         return RedirectResponse("/admin/search", status_code=303)
-    # DentPilot 2.0 (C18): та же рамка, узел React с номером фиши и режимом
-    # ленты; данные и запись открытия в журнал доступа — у GET
-    # /api/patients/{pid}, который клиент зовёт сразу после монтирования.
-    # Форма зуба из куска одонтограммы по-прежнему возвращает сюда с
-    # ?msg= — плашку рисует msg_banner, как у любой React-страницы.
+    # данные и запись открытия в журнал доступа — у GET /api/patients/{pid}, его клиент
+    # зовёт сразу после монтирования
     params = {"pid": str(pid), **({"views": "1"} if views == "1" else {})}
-    # ⭐ B1: оболочку рисует React, сервер печатает голову и модель.
-    # подпись печатает сам экран (08.10): крошки «Pacienți › Nume»
+    # подпись пустая: крошки «Pacienți › Nume» печатает сам экран
     return react_shell("patient_card", f"/admin/patient/{pid}",
                        shell_model("pat", "", msg=msg, title=p["name"]),
                        params)
 
 
 # ---- правила действий фиши: их зовёт JSON API (api.py) ----
-# Каждая функция отвечает КОДОМ из MSG_BANNER (пустая строка — тихий успех),
-# api.py превращает его в конверт. Вынесены 18.09 (C18) из обработчиков
-# старых форм без единой переписанной проверки; формы сняты 13.10.
+# Каждая отвечает КОДОМ из MSG_BANNER (пустая строка — тихий успех), конверт строит api.py.
 
 async def _save_profile(pid: int, prev: dict, get) -> str:
     """Профиль: `get(поле)` отдаёт сырую строку формы или тела запроса."""
@@ -132,9 +106,8 @@ async def _save_profile(pid: int, prev: dict, get) -> str:
     for f in db.PATIENT_FIELDS:
         v = get(f).strip()[:200 if f != "notes" else 500]
         data[f] = v or None
-    # каждая причина отказа называет себя И подсвечивает своё поле в форме
-    # (msg → поле, см. card.BAD_FIELD): «Date invalide» без указания куда
-    # смотреть читалось как «программа не работает» (Олег, 08-07)
+    # каждая причина отказа называет себя и подсвечивает своё поле (card.BAD_FIELD):
+    # «Date invalide» без указания, куда смотреть, читалось как «программа не работает»
     if not data.get("name"):
         return "bad_card"
     bd = data.get("birth_date")
@@ -152,21 +125,14 @@ async def _save_profile(pid: int, prev: dict, get) -> str:
         # возраст в поиске/сетке/книге Excel считается по birth_year — держим в синке
         await db.set_birth_year(pid, bd_year)
     elif prev.get("birth_date"):
-        # дату ОЧИСТИЛИ — год из неё больше не правда: несброшенный birth_year
-        # продолжал бы показывать возраст от удалённой даты в фише, списке и
-        # выгрузках. ⚠️ Только когда дата БЫЛА: у пациента из бота год живёт
-        # без даты, и обнулять его за пустое поле формы нельзя
+        # дату очистили — возраст от неё больше не правда; только если дата была:
+        # у пациента из бота год живёт без даты, и обнулять его за пустое поле нельзя
         await db.set_birth_year(pid, None)
     # язык печатных документов — мимо PATIENT_FIELDS: колонка NOT NULL, а там
     # пустое поле превращается в NULL
     await db.set_patient_lang(pid, get("lang"))
-    # Телефон, вписанный ЗАДНИМ числом, может совпасть с чужим (08-20): дальше
-    # запись из журнала по этому номеру уедет «единственному совпавшему», и
-    # угадать кому — нельзя. Сохранение проходит (может, это осознанный
-    # семейный номер), но названо вслух. ⚠️ Себя исключаем: иначе КАЖДОЕ
-    # пересохранение фиши с телефоном предупреждало бы про самого себя, и
-    # баннер перестали бы читать раньше, чем он окажется прав (болезнь ok_past
-    # на мгновенной границе).
+    # телефон, совпавший с чужим, сохраняется (семейный номер), но называется вслух; себя
+    # исключаем — иначе каждое пересохранение предупреждало бы про самого себя
     tel_digits = _pl_digits(data.get("phone"))
     if len(tel_digits) >= 3:
         others = [x for x in await db._patient_ids_by_digits(tel_digits)
@@ -177,15 +143,9 @@ async def _save_profile(pid: int, prev: dict, get) -> str:
 
 
 async def _set_doctor(pid: int, prev: dict, name: str) -> str:
-    """Медик курант ОДНИМ полем — выбор прямо в шапке фиши (14.10, слово
-    Олега: «Setează medicul» вёл на форму профиля ниже).
-
-    ⛔ Не через `_save_profile`: тот пишет ВСЕ поля, и поле, которого нет в
-    теле, стирается (прайор 08-16) — врач одним полем снёс бы профиль.
-    Имя — из врачей клиники (тот же список, что у формы профиля) или прежнее:
-    врача, которого клиника убрала, фиша хранит, и его повторный выбор —
-    пересохранение тождественное. Пусто — снять."""
+    """Медик курант одним полем из шапки — не через `_save_profile`: тот стёр бы неприсланные поля."""
     name = name.strip()
+    # прежний врач проходит и после архива: его повторный выбор — тождественное пересохранение
     if name and name not in eng.DOCTORS.values() and name != (prev.get("primary_doctor") or ""):
         return "bad_card"
     await db.set_primary_doctor(pid, name or None)
@@ -193,10 +153,7 @@ async def _set_doctor(pid: int, prev: dict, name: str) -> str:
 
 
 async def _free_slots(date_q: str, doctor: str, service: str) -> list[str]:
-    """Свободные старты у врача на дату — для окна записи прямо из фиши.
-    Тот же eng.free_starts, что у бота: одна правда о занятости на всех.
-    Чужой врач, чужая услуга, кривая дата, врач не по услуге — пусто. Врач не
-    из журнала вошедшего (22.10, права врача) — тоже пусто."""
+    """Свободные старты врача на дату для окна записи из фиши; чужое и врач не из журнала вошедшего — пусто."""
     if doctor not in eng.DOCTORS or not eng.in_agenda(service):
         return []
     if (scope := my_scope()) is not None and doctor != scope:
@@ -252,10 +209,7 @@ async def _add_alert(pid: int, kind: str, text: str) -> str:
 
 
 def _back_to_card(pid: int, back: str) -> str:
-    """Куда ведёт «назад» с печатного листа: на ту ВКЛАДКУ фиши, с которой лист
-    открыли (`?back=` в адресе листа), а не на Rezumat (01.10, Олег: «назад»
-    с анкеты вёл не туда). Принимается только адрес ЭТОЙ фиши: чужой путь в
-    `back` — открытый редирект, и он молча заменяется фишей."""
+    """«Назад» с печатного листа — на вкладку фиши из `?back=`; чужой путь — открытый редирект, его заменяет фиша."""
     base = f"/admin/patient/{pid}"
     if back == base or back.startswith(base + "?"):
         return back
@@ -280,12 +234,7 @@ async def patient_anamneza_print(request: Request, pid: int, lang: str = "",
 
 
 async def _save_anamneza(pid: int, checked: set[str], fields: dict) -> str:
-    """Опросник анамнеза. Пустой не сохраняем: «фиша с пустым анамнезом» и
-    «анамнез не собирали» — разные вещи, и вторая обязана быть видна.
-    «Ничем из перечисленного» (`panam.NONE_KEY`, 23.10) — тринадцатый ключ той
-    же строки; вместе с любым из двенадцати — отказ: намерение берётся из
-    формы, а не угадывается (клиент снимает другую сторону сам, сервер —
-    последняя линия). Свободные поля он не трогает."""
+    """Опросник анамнеза; «ничем из перечисленного» вместе с любым флажком — отказ: намерение из формы."""
     if panam.conflict(checked):
         return "bad_anam_none"
     flags = ",".join(k for k in (*ANAMNEZA_FLAGS, panam.NONE_KEY) if k in checked)
@@ -302,16 +251,7 @@ async def _save_anamneza(pid: int, checked: set[str], fields: dict) -> str:
 
 
 async def _save_ocluzie(pid: int, body: dict | None) -> tuple[str, str]:
-    """Запись прикуса (графа «Ocluzia» 043/e, 26.10). Возвращает (код, поле).
-
-    ⛔ Отсутствие ключа в теле = «не сообщали», а НЕ «стереть» (прайор 08-16):
-    присланное сливается ПОВЕРХ прежней записи, и пересохранение без правки
-    тождественно. Присланная пустая строка — стирание поля (снятие
-    ошибочного). Классы Энгля и сторона — белые списки, мм — число как
-    прислали («3», «3,5», «-2»); незнакомое → отказ с полем, ничего не
-    пишется. Пустая форма на ПУСТОЙ записи — промах (`bad_occl`), на
-    существующей — законное снятие. Прежняя запись при перезаписи уходит в
-    летопись строкой (`poccl.line`): история не пропадает молча."""
+    """Запись прикуса (графа «Ocluzia» 043/e): (код, поле); ключа нет — «не сообщали», а не «стереть»."""
     body = body or {}
     prev = await db.ocluzie(pid)
     merged = {k: (prev.get(k) if prev else "") or "" for k in db.OCLUZIE_FIELDS}
@@ -345,24 +285,16 @@ async def _save_ocluzie(pid: int, body: dict | None) -> tuple[str, str]:
 @router.get("/admin/patient/{pid}/odontograma", response_class=HTMLResponse)
 async def patient_odontogram(request: Request, pid: int, t: str = Query(""),
                              msg: str = Query("")):
-    """Детальная одонтограмма отдельной страницей.
-
-    ⚠️ Сайдбар здесь СВОРАЧИВАЕТСЯ (`rail=True`). Причина арифметическая, а не
-    вкусовая: дуге нужно 16×38 + 15×10 + поля ≈ 794px, а на 1366 при обычном
-    сайдбаре и панели 320 остаётся 762 — тот же расчёт, что записан в panel.css
-    над медиазапросом `.pv2`. Со свёрнутым сайдбаром остаётся 922.
-    """
+    """Детальная одонтограмма отдельной страницей; сайдбар свёрнут: дуга (около 794px) на 1366 при обычном не влезает."""
     if (deny := _guard(request)) is not None:
         return deny
     p = await db.get_patient(pid)
     if not p:
         return RedirectResponse("/admin/search", status_code=303)
-    # DentPilot 2.0 (C21): та же рамка с узким сайдбаром, узел React с
-    # фишей и выбранным зубом; данные — GET /api/patients/{pid}/odontogram
+    # данные — GET /api/patients/{pid}/odontogram
     params = {"pid": str(pid)}
     if t.strip().isdecimal() and int(t) in _FDI_ALL:
         params["t"] = t.strip()
-    # ⭐ B1: оболочку рисует React; узкий сайдбар — поле модели.
     return react_shell("odontogram", f"/admin/patient/{pid}/odontograma",
                        shell_model("pat", f"odontogramă · #{pid}",
                                    rail=True, msg=msg, title=p["name"]),
@@ -371,11 +303,7 @@ async def patient_odontogram(request: Request, pid: int, t: str = Query(""),
 
 async def _add_bridge(pid: int, teeth, material: str, material_alt: str,
                       doctor: str) -> str:
-    """Мост: `teeth` — список пар [[47, 'stalp'], …] из JSON (строкой
-    «47:stalp,…» его слала форма старой фиши; строка и сейчас то, что
-    разбирает parse_bridge по белым спискам), порядок и правила дуги —
-    bridge_norm. bad_punte — набор мостом быть не может; dup_punte — зуб уже
-    в другом мосту."""
+    """Мост из пар [[47, 'stalp'], …]; bad_punte — набор мостом быть не может, dup_punte — зуб уже в мосту."""
     if not isinstance(teeth, str):
         teeth = ",".join(f"{t[0]}:{t[1]}" for t in teeth
                          if isinstance(t, (list, tuple)) and len(t) == 2)
@@ -407,9 +335,7 @@ def _perio_absent(tmap: dict) -> set:
 
 
 async def _perio_ctx(pid: int, want: str):
-    """Пациент, выбранный осмотр и его строки. Осмотр — из ?exam=, иначе самый
-    свежий. ⚠️ Чужой id сюда прийти может (адрес набирают руками), поэтому
-    выбор всегда идёт по СПИСКУ осмотров этого пациента, а не по одному id."""
+    """Осмотры и выбранный (?exam= или свежий) — по списку ЭТОГО пациента: адрес набирают руками."""
     exams = await db.perio_exams(pid)
     exam = None
     if want.strip().isdecimal():
@@ -417,20 +343,13 @@ async def _perio_ctx(pid: int, want: str):
     return exams, (exam or (exams[0] if exams else None))
 
 
-# Больше в колонку SQLite INTEGER не влезает. ⛔ Проверять ДЛИНУ, а не только
-# «состоит из цифр»: миллион цифр в адресе — это ещё и ValueError самого
-# int() (у Python с 3.11 потолок на разбор), то есть 500 вместо отказа.
+# больше в колонку SQLite INTEGER не влезает; проверять и длину: миллион цифр в адресе —
+# ValueError самого int(), то есть 500 вместо отказа
 _EXAM_ID_MAX = 2 ** 63 - 1
 
 
 def _exam_id(value) -> int | None:
-    """Номер осмотра из адреса или формы; None — «такого номера быть не может».
-
-    ⛔ Не просто `isdecimal`: число больше 2^63−1 драйвер SQLite принять не
-    может и бросает OverflowError уже внутри `db`. Маршрут отвечал бы голым
-    500 «Internal Server Error» вместо конверта с отказом «осмотр не
-    найден» (нашло ревью C23 18.09).
-    """
+    """Номер осмотра; None — такого быть не может (сверх 2^63-1 драйвер SQLite бросил бы OverflowError: 500)."""
     v = str(value).strip()
     if not v.isdecimal() or len(v) > 19:
         return None
@@ -439,21 +358,12 @@ def _exam_id(value) -> int | None:
 
 
 def _perio_doctor(value: str | None, current: str = "") -> str | None:
-    """Врач осмотра — снимок ЛЕЧАЩЕГО из справочника, а не вошедшего.
-
-    ⚠️ Три значения, а не два: None — «форма врача не показывала» (ничего не
-    трогаем), пустая строка — «стереть», имя из справочника — записать.
-    Чужое имя приходит пустотой, а не ошибкой: подпись осмотра не повод
-    отказать в сохранении измерений.
-    ⚠️ `current` — подпись, которая УЖЕ стоит на осмотре: её врача могли
-    переименовать или отправить в архив, и тогда снимка нет в справочнике.
-    Без этой ветки первое же дописанное измерение стирало бы подпись
-    прошлогоднего осмотра — молча и навсегда, потому что снимок больше нигде
-    не хранится.
-    """
+    """Врач осмотра — снимок лечащего: None — не трогать, "" — стереть, чужое имя — пусто, а не отказ."""
     if value is None:
         return None
     v = value.strip()
+    # уже стоящая подпись проходит, хоть врача переименовали или убрали в архив: иначе первое
+    # же измерение молча стёрло бы подпись старого осмотра — снимок больше нигде не хранится
     if v and v == (current or "").strip():
         return v
     return v if v in set(eng.DOCTORS.values()) else ""
@@ -462,25 +372,12 @@ def _perio_doctor(value: str | None, current: str = "") -> str | None:
 async def _save_perio(pid: int, exam: str, parsed: list, covers: set,
                       doctor: str | None, note: str | None,
                       rev: str = "") -> str:
-    """Записать измерения осмотра (зовёт `POST /api/patients/{pid}/perio/{eid}`).
-    `doctor` приходит СЫРЫМ (как его прислал экран) — сверяет со справочником
-    и с прежней подписью `_perio_doctor`, ему для этого нужен сам осмотр.
-
-    ⛔ `covers` — зубы, О КОТОРЫХ экран сообщает: те, что на нём тронули.
-    Стираются только они и только неприсланные (db.perio_save): пустой зуб,
-    названный в `covers`, значит «измерений больше нет», зуб вне `covers` —
-    «не трогали», и это разные вещи (08-16, две потери данных ровно на этом
-    различии; 18.09 — потеря чужого зуба при двух рабочих местах).
-    ⚠️ `rev` — отпечаток осмотра НА ЗАГРУЗКЕ экрана. Расхождение не отказ:
-    запись проходит (безопасной её делает `covers`), но ответ иной — человек
-    обязан узнать, что лист под ним успело поправить второе место.
-    ⚠️ Отпечаток снимается ДО записи и вне замка `perio_save`: это слово, а не
-    замок, и совпавшие по времени сохранения оно просто не заметит.
-    """
+    """Измерения осмотра: стираются только зубы `covers` без присланного; `rev` — отпечаток на загрузке экрана."""
     eid = _exam_id(exam)
     cur = await db.perio_exam(pid, eid) if eid is not None else None
     if cur is None:
         return "bad_perio"
+    # отпечаток — слово, а не замок: снят до записи и вне замка, одновременных сохранений не заметит
     merged = bool(rev) and rev != pperio.rev(cur, await db.perio_rows(cur["id"]))
     await db.perio_save(pid, cur["id"], pperio.chart_norm(parsed), covers,
                         doctor=_perio_doctor(doctor, cur.get("doctor") or ""),
@@ -489,10 +386,7 @@ async def _save_perio(pid: int, exam: str, parsed: list, covers: set,
 
 
 async def _perio_del(pid: int, eid) -> str:
-    """Снять ПУСТОЙ осмотр. Осмотр с измерениями — медицинская запись.
-    ⚠️ Несуществующий осмотр — «не найден», а не «в нём есть измерения»:
-    `db.perio_drop` отвечает False на оба случая, и человеку доставалась
-    фраза про измерения там, где осмотра нет вовсе."""
+    """Снять пустой осмотр; несуществующий — «не найден», а не «в нём есть измерения» (drop не различает)."""
     n = _exam_id(eid)
     if n is None or not (await db.perio_exam(pid, n)):
         return "bad_perio"
@@ -502,24 +396,16 @@ async def _perio_del(pid: int, eid) -> str:
 @router.get("/admin/patient/{pid}/parodontograma", response_class=HTMLResponse)
 async def patient_perio(request: Request, pid: int, exam: str = Query(""),
                         msg: str = Query("")):
-    """Лист пародонтограммы. ⚠️ Сайдбар свёрнут (`rail=True`) по той же
-    арифметике, что у детальной одонтограммы: шестнадцать зубов по шесть точек
-    шире, чем окно с обычным сайдбаром.
-    ⛔ GET ничего не создаёт: пустой карте — экран «начните осмотр» с кнопкой.
-    Иначе каждое обновление страницы плодило бы пустые осмотры."""
+    """Лист пародонтограммы, сайдбар свёрнут; GET осмотров не создаёт — обновление плодило бы пустые."""
     if (deny := _guard(request)) is not None:
         return deny
     p = await db.get_patient(pid)
     if not p:
         return RedirectResponse("/admin/search", status_code=303)
-    # DentPilot 2.0 (C23): та же рамка с узким сайдбаром, узел React с
-    # фишей и выбранным осмотром; данные — GET /api/patients/{pid}/perio.
-    # ⚠️ Проверка id осмотра остаётся серверной (`_perio_ctx`): сюда едет
-    # только то, что пришло в адресе, а чужой номер клиент и не увидит.
+    # данные — GET /api/patients/{pid}/perio; номер осмотра из адреса проверяет там сервер
     params = {"pid": str(pid)}
     if exam.strip().isdecimal():
         params["exam"] = exam.strip()
-    # ⭐ B1: оболочку рисует React; узкий сайдбар — поле модели.
     return react_shell("perio", f"/admin/patient/{pid}/parodontograma",
                        shell_model("pat", f"parodontogramă · #{pid}",
                                    rail=True, msg=msg, title=p["name"]),
@@ -559,11 +445,7 @@ def _sf_letters(raw) -> str:
 
 
 def _sf_map(raw: dict) -> dict:
-    """Карта {поверхность: состояние} из словаря тела запроса — по белым
-    спискам: буквы из TOOTH_SURFACES, состояния из tsvg.SURFACE_STATES. Одно
-    место разбора: пять отдельных полей дали бы пять мест, где проверку можно
-    забыть. (Строку «M:carie,O:obturatie» слала форма старой фиши, снятая
-    13.10.)"""
+    """Карта {поверхность: состояние} по белым спискам — одно место разбора вместо пяти полей."""
     out = {}
     for k, v in raw.items():
         k, v = str(k).strip().upper(), str(v).strip()
@@ -575,12 +457,7 @@ def _sf_map(raw: dict) -> dict:
 async def _save_tooth(pid: int, tooth: int, state: str, note: str, doctor: str, *,
                       sf: str | None, sfmap: dict | None, state0: str | None,
                       marks: list | None) -> str:
-    """Запись зуба (зовёт `POST /api/patients/{pid}/teeth/{n}`; до 13.10 — и
-    диалог старой фиши с инспектором детальной страницы). `sf`/`sfmap`/`marks`
-    = None означает «экран не сообщал», а не «пусто» (прайор 08-16, две потери
-    данных); `state0` — состояние, как его показал экран. Врач — только из
-    справочника: свободный текст тут — будущий «Иванов»/«Иванова» в истории
-    зуба."""
+    """Запись зуба; None у sf/sfmap/marks — «экран не сообщал», а не «пусто»; state0 — что показал экран."""
     a = _tooth_args(tooth, state, note, doctor, sf=sf, sfmap=sfmap, state0=state0, marks=marks)
     if a is None:
         return "bad_card"
@@ -591,12 +468,10 @@ async def _save_tooth(pid: int, tooth: int, state: str, note: str, doctor: str, 
 def _tooth_args(tooth: int, state: str, note: str, doctor: str, *,
                 sf: str | None, sfmap: dict | None, state0: str | None,
                 marks: list | None) -> dict | None:
-    """Правило записи зуба без самой записи — одно на запись зуба
-    (`_save_tooth`), запись пачкой и предпросмотр черновика (волна 2
-    одонтограммы, 25.10). None — номер или состояние чужие (`bad_card`).
-    Ответ — аргументы `db.set_tooth` / `db._tooth_next` по имени."""
+    """Правило записи зуба без записи — одно на запись, пачку и предпросмотр; None — чужие номер или состояние."""
     if tooth not in _FDI_ALL or state not in TOOTH_STATES:
         return None
+    # врач — только из справочника: свободный текст — будущие «Иванов» и «Иванова» в истории зуба
     doc = doctor.strip() if doctor.strip() in set(eng.DOCTORS.values()) else ""
     return {"tooth": tooth, "state": state, "note": note.strip()[:120], "doctor": doc,
             "surfaces": sf, "sfmap": sfmap,
@@ -825,8 +700,7 @@ async def _plan_to_template(pid: int, body: dict | None) -> tuple[str, str]:
 
 
 async def _add_pay(pid: int, amount: str, method: str, note: str) -> str:
-    """Платёж записывает ЛЮБАЯ роль: деньги физически берёт рецепция (решение
-    Олега 08-07). Минус — возврат. Удаление — только директор."""
+    """Платёж записывает любая роль — деньги берёт рецепция; минус — возврат, удаляет только директор."""
     try:
         amt = int(amount.strip())
     except (ValueError, AttributeError):
@@ -845,10 +719,8 @@ async def _plan_status(pid: int, item_id: int, to: str, motiv: str) -> str:
     if cur is None or (cur, to) not in _PLAN_EDGES:
         return "bad_card"
     why = motiv.strip()[:300]
-    # ⭐ Причина требуется СЕРВЕРОМ, а не только атрибутом required в форме:
-    # без неё отказ не является записью по ст.13(5) Legea 263/2005 («cu
-    # indicarea consecinţelor posibile»), а браузерная проверка обходится
-    # любым запросом мимо страницы
+    # причину требует сервер: без неё отказ — не запись по ст.13(5) Legea 263/2005,
+    # а проверка формы обходится любым запросом мимо страницы
     if to in _PLAN_NEEDS_MOTIV and not why:
         return "bad_refuz"
     await db.set_plan_status(item_id, pid, to, motiv=why)
@@ -858,15 +730,7 @@ async def _plan_status(pid: int, item_id: int, to: str, motiv: str) -> str:
 
 
 async def _plan_del(pid: int, item_id: int) -> str:
-    """Удалить можно ТОЛЬКО нетронутую позицию.
-
-    Начатая, выполненная или отказанная — уже медицинская запись: закон велит
-    её хранить (043/e — 5 лет), а отказ ст.13(5) прямо требует оставить в
-    документации. Опечатку в свежедобавленной строке чинит удаление, всё
-    остальное — статус. ⛔ Проверять здесь, а не только прятать кнопку:
-    страница живёт в открытой вкладке дольше, чем позиция в «Planificat».
-    Позиции у пациента нет — plan_gone, а не тихий успех (см. `api._GONE`).
-    """
+    """Удалить можно только «planificat» — прочее медзапись; проверка здесь: вкладка живёт дольше позиции."""
     cur = await db.plan_item_status(item_id, pid)
     if cur is None:
         return "plan_gone"
@@ -911,8 +775,7 @@ async def _store_doc(pid: int, file: UploadFile, category: str) -> str:
 
 async def _store_bytes(pid: int, filename: str, data: bytes, mime: str,
                        category: str) -> str:
-    """Готовый файл в документы пациента (скан, собранный программой, 01.10):
-    та же папка, тот же потолок и та же запись в базе, что у загрузки."""
+    """Готовый файл в документы пациента: та же папка, потолок и запись в базе, что у загрузки."""
     if category not in DOC_CATEGORIES:
         category = "alt"
     if not data or len(data) > MAX_DOC_MB * 1024 * 1024:
@@ -931,10 +794,8 @@ async def _store_bytes(pid: int, filename: str, data: bytes, mime: str,
     return "ok_doc"
 
 
-# Что отдавать inline (растр) и что смотреть своим просмотрщиком (PDF) —
-# множества в card.py: по ним же API говорит клиенту, чем открывать файл.
-# ⛔ SVG и HTML в растр НЕ входят: файл с того же origin, показанный inline, —
-# это чужой скрипт в нашем журнале.
+# что отдавать inline и что своим просмотрщиком — множества card.py; SVG и HTML в растр
+# не входят: файл с того же origin, показанный inline, — чужой скрипт в журнале
 _INLINE_MIME = pcard.INLINE_MIME
 _PDF_MIME = pcard.PDF_MIME
 
@@ -1059,9 +920,7 @@ async def _open_doc(request: Request, doc_id: int) -> str:
     await db.log_event(d["patient_id"], "doc_view",
                        f"Document deschis: {d['filename']}")
     try:
-        # ⛔ Не os.startfile: Word, открытый ребёнком движка, живёт в задании
-        # оболочки Tauri и гаснет вместе с DentPilot (core/shellopen.py).
-        # Не ждёт, пока Word нарисует окно.
+        # не os.startfile: Word, открытый ребёнком движка, гас бы вместе с DentPilot
         shellopen.open_file(_open_copy(src, d["filename"]))
     except OSError as ex:                     # explorer не запустился
         log.warning("open doc=%s: %r", doc_id, ex)
@@ -1130,16 +989,7 @@ async def patient_acord(request: Request, pid: int, lang: str = "", back: str = 
 @router.get("/admin/patient/{pid}/plan-acord", response_class=HTMLResponse)
 async def patient_plan_acord(request: Request, pid: int, lang: str = "",
                              back: str = ""):
-    """Печатный «Acord informat» к плану лечения (ст. 13 Legea 263/2005).
-
-    ⚠️ Не путать с `/acord`: тот — информирование по 195-му (персональные
-    данные), этот — согласие на само вмешательство. Разные основания, разные
-    подписи, и один другого не заменяет.
-
-    Диагноз берём из ПОСЛЕДНЕЙ записи приёма, где он заполнен, — той же
-    формулой, что 043/e: другого места для диагноза в фише нет, а лист без
-    него начинался бы с пустой строки в самом верху.
-    """
+    """Печатный «Acord informat» к плану (ст. 13 Legea 263/2005) — согласие на вмешательство, не acord 195."""
     if (deny := _guard(request)) is not None:
         return deny
     p = await db.get_patient(pid)
@@ -1147,6 +997,7 @@ async def patient_plan_acord(request: Request, pid: int, lang: str = "",
         return RedirectResponse("/admin/search", status_code=303)
     plan = await db.plan_items(pid)
     recs = await db.patient_visit_records(pid)
+    # диагноз — из последней записи приёма, где он есть, как у 043/e: другого места в фише нет
     diag = next((r["diagnostic"].strip() for r in recs
                  if (r.get("diagnostic") or "").strip()), "")
     await db.log_event(pid, "plan_acord",
@@ -1172,12 +1023,7 @@ async def patient_deviz(request: Request, pid: int, lang: str = "", back: str = 
 
 @router.get("/admin/patient/{pid}/sign/{key}", response_class=HTMLResponse)
 async def patient_sign_sheet(request: Request, pid: int, key: str, lang: str = ""):
-    """Лист бланка, КАК ОН БУДЕТ ПОДПИСАН (09.11, `sign.py`): окно подписи
-    показывает его рамкой над полем подписи. Без кнопок, A4, у анкеты —
-    ответы из фиши. Печатью не является: события «tipărit» не пишет
-    (статус печати бланка не должен сдвигаться от того, что лист показали
-    на экране). Нечего подписывать (план без активных, анкета не введена) —
-    404: окно для такого бланка не открывается (`forms[].sign`)."""
+    """Лист бланка, как он будет подписан (рамка окна подписи); события печати не пишет; подписывать нечего — 404."""
     if (deny := _guard(request)) is not None:
         return deny
     p = await db.get_patient(pid)
@@ -1190,7 +1036,7 @@ async def patient_sign_sheet(request: Request, pid: int, key: str, lang: str = "
 
 # ---------- дневник визита (consultația) ----------
 
-# ---- дневник визита: контекст и правило сохранения (C19; зовёт api.py) ----
+# ---- дневник визита: контекст и правило сохранения (зовёт api.py) ----
 
 async def _visit_ctx(appt_id: int):
     """(визит, запись приёма, позиции плана пациента) или None — визита нет,
@@ -1229,9 +1075,8 @@ async def _save_visit(appt_id: int, a: dict, fields: dict, done: list) -> str:
         except (TypeError, ValueError):
             continue
         cur = await db.plan_item_status(iid, pid)
-        # ⚠️ финализируем только АКТИВНОЕ: отказ (refuzat) в списке галочек не
-        # показывается, но устаревшая вкладка прислала бы его id — и запись по
-        # ст.13(5) молча превратилась бы в «выполнено»
+        # только активное: устаревшая вкладка прислала бы id отказа, и запись по
+        # ст.13(5) молча стала бы «выполнено»
         if cur in db.PLAN_ACTIVE:
             await db.set_plan_status(iid, pid, "finalizat", appt_id)
             tc.append(await stock_tc.on_plan_status(request_user(), iid, cur, "finalizat"))
@@ -1252,9 +1097,7 @@ async def visit_page(request: Request, appt_id: int, back: str = "",
         return RedirectResponse("/admin", status_code=303)
     a, rec, items = ctx
     back = _visit_back(back, a["patient_id"])
-    # DentPilot 2.0 (C19): та же рамка, узел React с номером визита и
-    # адресом возврата; данные — у GET /api/visits/{aid}
-    # ⭐ B1: оболочку рисует React, сервер печатает голову и модель.
+    # данные — у GET /api/visits/{aid}
     return react_shell("visit", f"/admin/visit/{appt_id}",
                        shell_model("pat", f"consultație · vizita #{appt_id}", msg=msg,
                                    title=a.get("name") or ""),
@@ -1281,8 +1124,7 @@ async def patient_fisa043(request: Request, pid: int, lang: str = "", back: str 
     anam = await db.anamneza(pid)
     punti = await db.bridges(pid)
     occl = await db.ocluzie(pid)
-    # ⚠️ Строка пародонта — из ПОСЛЕДНЕГО осмотра С ИЗМЕРЕНИЯМИ, и на языке
-    # листа: бланк бывает русским, а слова итога живут в perio._SUM_WORDS.
+    # строка пародонта — из последнего осмотра с измерениями, на языке листа
     p_exam, p_rows = await db.perio_last(pid)
     await db.log_event(pid, "fisa043", "Fișa 043/e generată pentru tipărire")
     doc_lang = _doc_lang(p, lang)
@@ -1296,17 +1138,10 @@ async def patient_fisa043(request: Request, pid: int, lang: str = "", back: str 
 
 @router.get("/admin/patient/{pid}/export")
 async def patient_export(request: Request, pid: int):
-    """Копия ВСЕХ данных пациента архивом — право на доступ и переносимость.
-
-    Архив пишется во временную папку, а не в память: у пациента с историей
-    рентгенов это десятки мегабайт, и держать их в ОЗУ ради одной выдачи
-    незачем. Папка сносится фоновой задачей ПОСЛЕ того, как файл ушёл клиенту.
-
-    ⚠️ Выдача копии — сама по себе событие обработки, и на проверке спросят
-    именно её: кому и когда выдавали. Поэтому пишется в летопись пациента.
-    """
+    """Копия всех данных пациента архивом (195); выдача — событие обработки, пишется в летопись."""
     if (deny := _guard(request)) is not None:
         return deny
+    # на диск, не в память: рентгены — десятки мегабайт; папку сносит фон, когда файл ушёл
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="dp_export_"))
     dest = tmp / "export.zip"
     try:
@@ -1335,14 +1170,8 @@ async def _drop_doc(pid: int, doc_id: int) -> bool:
     return await db.delete_document(doc_id, pid)
 
 
-# ---------- раздел «Pacienți»: список клиники (макет Олега 08-06) ----------
-#
-# Экран — React (`GET /api/patients`): отбор, порядок и страницу считает база
-# (`db.patients_rows`). Здесь — общее у экрана и книги `.xlsx`: словари
-# статусов и каналов, разбор запроса, отбор словарём, подписи карточек.
-# ⭐ До 13.10 правило отбора жило ДВАЖДЫ — Python старой страницы и SQL API
-# (паритет держал набор). Старая страница снята, а с ней и копия: книга Excel
-# берёт ту же выборку, что экран, и разойтись им негде.
+# ---------- раздел «Pacienți»: список клиники ----------
+# Отбор считает база (`db.patients_rows`); здесь общее у экрана и книги `.xlsx` — выборка одна на обоих.
 
 _PL_PER = (10, 20, 50)
 
@@ -1388,20 +1217,7 @@ def _pl_digits(s) -> str:
 
 
 def _pl_terms(q: str) -> dict:
-    """Что именно ищется по строке запроса — куски для `db.patients_rows`
-    (отбор пишется на SQL, `db._PlQuery`): имя, e-mail и
-    номер дела без учёта диакритики (от двух знаков), дата рождения как её
-    диктуют на стойке (01.01.2003, принимаем и без ведущих нулей — 1.1.2003),
-    цифры телефона от трёх ('069 12' и '069-12' обязаны искать одинаково;
-    цифры ищутся и в notes, где живёт номер второго человека на семейном
-    телефоне). Невозможные день/месяц (99.99.2003) дают ISO, которого нет ни
-    у кого. Пустой словарь — запрос не находит никого.
-
-    Имя из нескольких слов ищется и в другом порядке (`words`): стойка диктует
-    «Popescu Ion», а в фише «Ion Popescu». Номер сравнивается ещё и в виде
-    `db.phone_key` (`phone`): «079…» находит фишу «+373 79…» и наоборот — так же,
-    как запись журнала цепляет визит к фише. IDNP — с начала, от шести цифр:
-    короче он совпадал бы с кусками телефонов."""
+    """Куски поиска для `db.patients_rows`: имя, дата рождения, цифры телефона и notes, IDNP; пусто — никого."""
     out: dict = {}
     qf = db.fold(q)
     if len(qf) >= 2:
@@ -1455,8 +1271,7 @@ def _pl_select(now: datetime, q: str, med: str, st: str, ch: str, dat: str, imp:
 
 
 def _pl_money(n: int) -> str:
-    """2550 → «2 550». Разделитель тысяч — просьба Олега: без него четырёх- и
-    пятизначные суммы читаются с запинкой."""
+    """2550 → «2 550»: без разделителя тысяч четырёх- и пятизначные суммы читаются с запинкой."""
     return f"{n:,}".replace(",", " ")
 
 
@@ -1509,9 +1324,7 @@ async def admin_search(request: Request, q: str = "", med: str = "", st: str = "
         params["per"] = str(per)
     if imp > 0:
         params["imp"] = str(imp)
-    # ⭐ B1: оболочку рисует React, сервер печатает голову и модель.
-    # подпись печатает сам экран (08.10): «12 afișați din 19 · +9 luna
-    # aceasta» — числа списка, а не описание раздела
+    # подпись печатает сам экран: числа списка, а не описание раздела
     return react_shell("patients_search", request.url.path,
                        shell_model("pat", "", msg=msg),
                        params or None)
@@ -1559,7 +1372,7 @@ async def _peek_html(pid: int) -> str | None:
             + line("med", p.get("primary_doctor")
                    or (lastv["doctor"] if lastv else "")))
 
-    # `last` — экран React красит этот блок серым (макет 08.10)
+    # `last` — экран React красит этот блок серым
     last_block = ("<div class='pp-b last'><div class='pp-t'>Ultima vizită"
                   f"<span>{_pl_dmy(lastv['starts_at'])}</span></div>"
                   f"<b>{e(lastv['service'])}</b><small>{e(lastv['doctor'])}</small></div>"
@@ -1573,10 +1386,8 @@ async def _peek_html(pid: int) -> str | None:
 
     plan_block = ""
     if plan:
-        # ⚠️ Тот же счёт, что в фише: отказ (refuzat) не входит ни в сумму, ни
-        # в знаменатель прогресса — иначе предпросмотр показывал бы «1/2, 50%»
-        # там, где фиша говорит «1/1, 100%», и пациент навсегда «в лечении».
-        # Статусы — ПЕРЕЧИСЛЕНИЕМ (db.PLAN_ACTIVE), не «всё, что не …».
+        # счёт как в фише: отказ не входит ни в сумму, ни в знаменатель — иначе здесь «1/2»,
+        # а в фише «1/1»; статусы — перечислением, не «всё, кроме …»
         done = sum(1 for it in plan if it["status"] == "finalizat")
         n_track = done + sum(1 for it in plan if it["status"] in db.PLAN_ACTIVE)
         paid = sum(it["price_mdl"] or 0 for it in plan if it["status"] == "finalizat")
@@ -1607,14 +1418,13 @@ async def _peek_html(pid: int) -> str | None:
             items.append(f"<a class='pp-doc' href='/admin/doc/{d['id']}'>"
                          f"<span>{_ic('file')}</span><div><b>{e(d['filename'])}</b>"
                          f"<small>{_pl_dmy(d['uploaded_at'])} · {size}</small></div></a>")
-        # вкладка — адресом (B6): якорь `#docs` открывал Rezumat, где списка нет
+        # вкладка — адресом: якорь `#docs` открыл бы Rezumat, где списка нет
         more = (f"<a class='pp-all' href='/admin/patient/{pid}?tab=docs'>Vezi toate "
                 f"({len(docs)})</a>" if len(docs) > 3 else "")
         docs_block = (f"<div class='pp-b'><div class='pp-t'>Documente{more}</div>"
                       + "".join(items) + "</div>")
 
-    # «Editează» — данные пациента с раскрытой формой (`?tab=date&edit=1`, 14.10,
-    # слово Олега: вела туда же, куда «Profil complet»)
+    # «Editează» — данные пациента с раскрытой формой, а не туда же, куда «Profil complet»
     return f"""<div class='pp-head'>
   <span class='pp-av'>{e(_initials(p['name'] or '?'))}</span>
   <div class='pp-id'><b>{e(p['name'] or '—')}</b>
@@ -1630,13 +1440,7 @@ async def _peek_html(pid: int) -> str | None:
 @router.get("/admin/patients.xlsx")
 async def patients_xlsx(request: Request, q: str = "", med: str = "", st: str = "",
                         ch: str = "", sort: str = "last", dat: str = "", imp: int = 0):
-    """Список КНИГОЙ Excel; кнопка «Exportă» экрана ведёт сюда с его отбором.
-    Выборка та же, что у экрана (`_pl_select` → `db.patients_rows`), только
-    целиком: выгружают ВЫБОРКУ, а не её страницу. Книга, а не CSV: CSV не
-    несёт типов, и Excel съедал ведущий ноль телефона, а даты показывал
-    решёткой — та же беда, что у выгрузки дня до 1.19.23 (скриншот Олега
-    08-13, разбор в хронике). CSV-маршрут снят 13.10 (слово Олега 12.10).
-    ⛔ Вся картотека файлом — только с ПК программы (`auth.LOCAL_ONLY`, 02.11)."""
+    """Выборка экрана целиком книгой Excel — не CSV: тот без типов, Excel съедал ноль телефона и даты."""
     if (deny := _guard(request)) is not None:
         return deny
     if (deny := local_only(request, page=True)) is not None:
@@ -1646,9 +1450,7 @@ async def patients_xlsx(request: Request, q: str = "", med: str = "", st: str = 
                                   sort if sort in _PL_SORTS else "last", None, 0)
 
     def _d(v):
-        """Дата для книги. ⚠️ Значение С поясом — в eng.TZ до взятия даты;
-        голую birth_date (ISO-текст) НЕ трогать: astimezone на наивном
-        подставил бы пояс машины и сдвинул день (грабля «время в базе UTC»)."""
+        """Дата для книги: с поясом — в eng.TZ до взятия даты; голую birth_date не трогать — сдвинулся бы день."""
         if isinstance(v, datetime):
             return v.astimezone(eng.TZ).date()
         try:
@@ -1685,16 +1487,7 @@ async def patients_xlsx(request: Request, q: str = "", med: str = "", st: str = 
 
 async def _new_patient(name: str, phone: str, birth_date: str, email: str,
                        primary_doctor: str) -> tuple[str, int | None]:
-    """Правило новой фиши (`POST /api/patients`, диалог «Pacient nou»): (код,
-    id фиши). bad_pat — без имени; bad_bd — дата рождения не проходит правило
-    фиши; dup_pat — фиша с таким телефоном уже есть, и открывается ОНА;
-    new_pat — заведена.
-
-    ⚠️ Ключ `manual:{цифры}` СКЛЕИВАЕТ пациентов по телефону — на то он и
-    заведён, чтобы бот и регистратура не плодили двойников. Поэтому при
-    совпадении открываем существующую фишу, а не создаём: `_upsert_patient`
-    на конфликте перезаписал бы имя, и семейный номер тихо переименовал бы
-    родителя в ребёнка."""
+    """Новая фиша: (код, id); телефон совпал — открываем ту фишу: склейка по ключу переписала бы её имя."""
     name = name.strip()[:120]
     if not name:
         return "bad_pat", None
@@ -1702,11 +1495,8 @@ async def _new_patient(name: str, phone: str, birth_date: str, email: str,
     digits = _pl_digits(phone)
     if len(digits) >= 3:
         key = db.manual_key(digits)
-        # Дубликат ищется по ЦИФРАМ среди ВСЕХ пациентов, а не только по ключу
-        # manual:{digits} (та же починка, что у ручной записи журнала 08-07): у пациента
-        # из бота ключ tg:…, и путь по ключу заводил ему фишу-двойника —
-        # вопреки обещанию формы «nu se dublează». Сначала manual-ключ (прежнее
-        # поведение при семейном номере), затем любое совпадение цифр.
+        # сначала свой ключ (семейный номер), затем цифры среди всех: у пациента из бота
+        # ключ tg:…, и путь только по ключу заводил бы двойника вопреки «nu se dublează»
         exist = await db.patient_id_by_key(key)
         if exist is None:
             ids = await db._patient_ids_by_digits(digits)
@@ -1714,8 +1504,7 @@ async def _new_patient(name: str, phone: str, birth_date: str, email: str,
         if exist is not None:
             return "dup_pat", exist
     else:
-        # без телефона склеивать не по чему — ключ уникальный (db.manual_key,
-        # с 08-20 ЕДИНСТВЕННОЕ место сборки: журнал ходит туда же)
+        # без телефона склеивать не по чему — ключ уникальный; собирает его только db.manual_key
         key = db.manual_key("")
     bd, year = birth_date.strip()[:10], None
     if bd:
