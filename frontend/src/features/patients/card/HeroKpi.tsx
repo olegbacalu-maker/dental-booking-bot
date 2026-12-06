@@ -7,12 +7,8 @@ import { roCount } from '../../../utils/plural'
 import type { PatientCard } from './card'
 import { printHref } from './print'
 
-/* Шапка фиши: аватар, имя и пилюли сервера, строка «41 ani · 069… · canal · pacient din 2026 · ID #5», кнопки
-   «Sună», «Programează», «Fișa 043/e», «Adaugă» (меню того, что раньше было «Acțiuni rapide» Rezumat, — теперь
-   из любого раздела) и печать; справа «Următoarea vizită» и «Medic curant» (выбор прямо здесь). Последний визит
-   и счётчики «сколько» живут в Rezumat: на 1366×768 шапка с пятью плитками занимала две трети экрана над каждым
-   разделом. Под шапкой — одна из трёх плашек анамнеза (риски / не собран / «neagă») и строка отзыва.
-   Цифры, пилюли и «следующий» визит считает сервер. */
+/* Последний визит и счётчики — в Rezumat, не в шапке: на 1366×768 шапка с пятью плитками заняла бы две трети
+   экрана над каждым разделом. Цифры, пилюли и «следующий» визит считает сервер. */
 const T = {
   years: 'ani',
   channel: 'canal:',
@@ -47,7 +43,7 @@ const T = {
   yesterday: 'ieri',
   ago: 'acum',
   days: 'zile',
-  // строка срока «Rechemări» (29.10, кадр К5)
+  // строка срока «Rechemări»
   rcLast: 'ultima',
   rcNext: 'următoarea',
   rcOff: 'nu reamintim',
@@ -86,9 +82,7 @@ interface Props {
   onRecallClear: (service_id: string) => void
 }
 
-/** Давность последнего визита словами: «azi» / «ieri» / «acum N zile».
- *  ⚠️ Дни считает сервер по КАЛЕНДАРЮ клиники (card.days_ago): визит вчера
- *  вечером — «ieri», а не «azi», сколько бы часов ни прошло. */
+/** Давность визита словами; дни — по календарю клиники (`card.days_ago`): вчера вечером — «ieri», не «azi». */
 export function daysLabel(days: number | null): string {
   if (days === null) return '—'
   if (days === 0) return T.today
@@ -114,12 +108,8 @@ function AddMenu({ x, y, onPick, onClose }: { x: number; y: number; onPick: (k: 
 
 export function HeroKpi({ card, onBook, onAdd, onAnamneza, onDoctor, busy, back, onRecallClear }: Props) {
   const { profile: p, hero } = card
-  /* ⭐ Риски — ОДНОЙ полосой под шапкой, на всех вкладках (01.10). До B6
-     анамнез стоял под предупреждениями на одной длинной странице; с вкладками
-     аллергия, записанная в анамнезе, была видна только в «Date pacient», а
-     «Atenționări» на Rezumat говорили «fără atenționări». Порядок: явные
-     предупреждения, галочки опросника, свободные поля (там чаще всего и
-     живёт аллергия). */
+  /* Риски — одной полосой под шапкой на всех вкладках: аллергия из анамнеза видна не только в «Date pacient».
+     Порядок: явные предупреждения, галочки опросника, свободные поля (там чаще всего и живёт аллергия). */
   const risks = [
     ...card.alerts.map((al) => `${al.label}: ${al.text}`),
     ...card.anamneza.marked,
@@ -264,14 +254,14 @@ export function HeroKpi({ card, onBook, onAdd, onAnamneza, onDoctor, busy, back,
           <button type="button" className="hero-risk-go" onClick={onAnamneza}>{T.anamneza} ›</button>
         </div>
       ) : card.anamneza.state === 'none' ? (
-        /* баннер-предупреждение (макет 08.10): анамнез не собирали */
+        /* баннер-предупреждение: анамнез не собирали */
         <div className="dp-abanner" role="alert">
           <Icon name="excl" />
           <span><b>{T.noneA}</b> {T.noneB}</span>
           <button type="button" className="dp-btn" onClick={onAnamneza}>{T.fill}</button>
         </div>
       ) : card.anamneza.denies ? (
-        /* третье состояние (23.10): собран, рисков нет, пациент заявил, что
+        /* третье состояние: собран, рисков нет, пациент заявил, что
            ничем из списка не болеет — серым, с датой опроса */
         <div className="hero-risk none" role="note" aria-label={T.anamneza}>
           <Icon name="check" />
@@ -280,7 +270,7 @@ export function HeroKpi({ card, onBook, onAdd, onAnamneza, onDoctor, busy, back,
         </div>
       ) : null}
       {card.recall.length > 0 && (
-        /* строка срока отзыва (кадр К5): по каждой услуге со сроком; слова
+        /* строка срока отзыва: по каждой услуге со сроком; слова
            просрочки — сервера; «nu reamintim · Anulează» — только с правом */
         <div className="hero-rc" role="note" aria-label={T.rcGo}>
           <Icon name="refresh" />

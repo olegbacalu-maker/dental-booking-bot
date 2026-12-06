@@ -46,14 +46,7 @@ import { isSheetHref } from './print'
 import { FORM_KEYS, type CardActions, type FormKey } from './actions'
 import { mdl, patientCard, type PatientCard, type PlanItem, type Visit } from './card'
 
-/* Фиша пациента (C18) — с 26.09 рабочее место с вкладками (B6, слово Олега:
-   «не растянуто на весь экран, а по вкладкам»): шапка с пятью цифрами всегда
-   сверху, ниже — одна вкладка за раз: Rezumat (ближайший визит, быстрые
-   действия, летопись; справа предупреждения и история визитов), Odontogramă,
-   Parodontogramă, Plan și plăți, Vizite, Documente, Date pacient (профиль и
-   анамнез). Порядок
-   карточек внутри — от старой страницы (решение Олега 08-09). Все расчёты и
-   правила — на сервере; здесь состояния и формы. */
+/* Все расчёты и правила фиши — на сервере; здесь состояния и формы. */
 const T = {
   patients: 'Pacienți',
   path: 'Cale',
@@ -69,8 +62,7 @@ const T = {
   unsaved: 'Anamneză nesalvată',
   anUnsaved: 'Anamneza are modificări nesalvate.',
   ocUnsavedTab: 'Ocluzie nesalvată',
-  /* строка прикуса в «Date pacient» (этап 3 «ocluzie», вариант D Олега 07.11):
-     форма — в панели «Dintele» вкладки «Odontogramă» */
+  /* строка прикуса в «Date pacient»: форма — в панели «Dintele» вкладки «Odontogramă» */
   ocTitle: 'Ocluzia',
   ocNone: 'neînregistrată',
   ocEdit: 'Editează în Odontogramă › Ocluzie',
@@ -142,20 +134,11 @@ function draftsText(d: Drafts): string {
     .filter(Boolean).join(' ')
 }
 
-/**
- * Режим ленты — `?views=1` в АДРЕСЕ (лента с журналом доступа), и больше
- * ниоткуда (B2.3). ⚠️ Повтор ключа (`?views=1&views=0`) решает ПОСЛЕДНИЙ,
- * как у сервера (Starlette): `URLSearchParams.get` берёт первый, и на одном
- * и том же адресе клиент и сервер показали бы разное.
- */
+/** Режим ленты — только `?views=1` в адресе; повтор ключа решает ПОСЛЕДНИЙ, как у сервера (`.get` берёт первый). */
 const viewsOf = (q: URLSearchParams): boolean => queryParam(q, 'views') === '1'
 
-/* ⭐ Вкладка — в АДРЕСЕ (`?tab=`), как режим ленты: F5 и «Назад» её помнят, а
-   смена query на том же пути фишу не перечитывает (`searchChangeKeepsData`) —
-   журнал доступа лишнего «Fișa deschisă» не получает. Умолчание в адрес не
-   пишется. Неактивные вкладки НЕ смонтированы: после действия фиша приезжает
-   без `odontogram`, и карточка одонтограммы при возврате грузит свежую модель
-   сама (её запрос — не открытие фиши). */
+/* Вкладка — в АДРЕСЕ (`?tab=`): F5 и «Назад» её помнят, а смена query фишу не перечитывает — лишнего
+   «Fișa deschisă» нет. Неактивные вкладки не смонтированы: после действия свои модели они грузят сами. */
 const TABS = [
   ['rezumat', 'Rezumat'], ['odonto', 'Odontogramă'], ['perio', 'Parodontogramă'],
   ['plan', 'Plan și plăți'], ['vizite', 'Vizite'], ['docs', 'Documente'], ['date', 'Date pacient'],
@@ -191,18 +174,8 @@ type CardData = PatientCard & {
   stockOut?: PatientMove[] | null; stockPending?: number[] | null
 }
 
-/* ⭐ Одонтограмма — ВМЕСТЕ с фишей, до первого кадра. Своим запросом после
-   монтирования она приезжала на ~50 мс позже фиши и роняла всё, что под ней,
-   на треть экрана (зонд CDP 25.09: layout-shift 0.046 при КАЖДОМ открытии
-   фиши — Олег: «прыгание страницы» после «Vezi profilul complet»). Отказ
-   карты фишу не валит: карточка тогда грузит её сама и покажет отказ. Журнал
-   доступа этот GET не трогает — «Fișa deschisă» пишет только GET фиши.
-   Лист пародонтограммы — тем же путём (07.10): своим запросом вкладка первым
-   кадром рисовала «Se încarcă…», страница укорачивалась, и прокрутка прыгала
-   наверх (Олег: «прыжок страницы»). Осмотр — из адреса, если фиша открыта на
-   этой вкладке, иначе свежий; не тот осмотр вкладка не возьмёт (`PerioTab`).
-   Заказы лаборатории — тем же путём: своим запросом после коммита они переставляли «De făcut», плитки
-   Rezumat и подпись «Plan» меню (между фишами — на треть экрана), а до ответа показывали заказы прежней фиши. */
+/* Одонтограмма, лист пародонтограммы и заказы лаборатории — ВМЕСТЕ с фишей: своим запросом они приезжали позже
+   и сдвигали страницу на треть экрана. Их отказ фишу не валит; «Fișa deschisă» пишет только GET фиши. */
 const loadCard: RouteLoad<CardData> = async (signal, params, q) => {
   const pid = Number(params.pid)
   const exam = tabOf(q) === 'perio' ? examOf(q) : null
@@ -218,17 +191,7 @@ const loadCard: RouteLoad<CardData> = async (signal, params, q) => {
   return { ...r, data: { ...r.data, odontogram, perioSheet, lab, stockOut, stockPending } }
 }
 
-/**
- * Панель вкладок держит прежнюю высоту, пока новая вкладка грузит своё.
- *
- * ⭐ Вкладка без данных (лист после записи осмотра, одонтограмма без засева,
- * другой осмотр, дневник визита) первым кадром рисует ожидание: панель
- * схлопывалась, страница укорачивалась, браузер поджимал прокрутку к началу — и
- * содержимое приезжало уже там (Олег 07.10: «прыжок страницы»). Высота — от
- * ResizeObserver, то есть ДО смены; держится, пока у панели есть ожидающий
- * ребёнок (`aria-busy`), и не дольше 4 с. Вкладка, нарисованная сразу, не
- * держится вовсе. Ожидание сцены 3D (внутри, своего размера) не считается.
- */
+/** Панель держит прежнюю высоту, пока вкладка грузит своё (`aria-busy`, до 4 с): иначе прокрутка прыгнет наверх. */
 function useHoldPanel(key: string, ready: boolean): RefObject<HTMLDivElement | null> {
   const panel = useRef<HTMLDivElement>(null)
   const lastH = useRef(0)
@@ -267,12 +230,7 @@ function useHoldPanel(key: string, ready: boolean): RefObject<HTMLDivElement | n
   return panel
 }
 
-/* ⭐ Смена ОДНОГО query на том же пути — переключатель ленты: её экран уже
-   принёс сам (`/activity`, без записи о просмотре). Полная загрузка —
-   `GET /api/patients/{pid}` — это ОТКРЫТИЕ фиши, и каждый щелчок писал бы в
-   журнал доступа лишнее «Fișa deschisă». Правило общее с поиском
-   (`searchChangeKeepsData`): повтор и другой пациент перезапускают загрузчик. */
-/** Данные фиши грузит роутер (B2.3): пациент — из пути, режим ленты — из query. */
+/** Данные фиши грузит роутер; смена одного query его не перезапускает: GET фиши — это ОТКРЫТИЕ (журнал 195). */
 export const loadPatientCard: ScreenData = { load: loadCard, shouldRevalidate: searchChangeKeepsData }
 
 export function PatientCardScreen({ pid, navigate = defaultNavigate }: Props) {
@@ -293,20 +251,19 @@ export function PatientCardScreen({ pid, navigate = defaultNavigate }: Props) {
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState<ToastState | null>(null)
   const [booking, setBooking] = useState(false)
-  /* `?edit=1` («Editează» в предпросмотре списка, 14.10): фиша открывается
+  /* `?edit=1` («Editează» в предпросмотре списка): фиша открывается
      сразу с раскрытой формой профиля — как `?anamneza=1` с опросником */
   const [editOpen, setEditOpen] = useState(() => queryParam(q, 'edit') === '1')
   /* «Notiță»: курсор в заметки — разовая просьба, карточка гасит её сама */
   const [noteFocus, setNoteFocus] = useState(false)
   const noteFocused = useCallback(() => setNoteFocus(false), [])
   const closeToast = useCallback(() => setToast(null), [])
-  /* ⭐ Черновик анамнеза — у экрана (01.10): вкладка «Date pacient»
-     размонтируется при переходе, и набранное пропадало молча. Здесь он
-     переживает вкладки; уход с ФИШИ с несохранённым — через вопрос. */
+  /* Черновик анамнеза — у экрана: вкладка «Date pacient» размонтируется, а он переживает вкладки;
+     уход с ФИШИ с несохранённым — через вопрос. */
   const [anDraft, setAnDraft] = useState<AnDraft | null>(null)
-  /* черновик прикуса (26.10) — та же грабля размонтирования, тот же дом */
+  /* черновик прикуса — та же грабля размонтирования, тот же дом */
   const [ocDraft, setOcDraft] = useState<OcDraft | null>(null)
-  /* `?anamneza=1` (кнопка «Anamneză» в повестке панели, 09.10): фиша
+  /* `?anamneza=1` (кнопка «Anamneză» в повестке панели): фиша
      открывается сразу с раскрытым опросником — та же просьба, что из шапки */
   const [anTick, setAnTick] = useState(q.get('anamneza') ? 1 : 0)
   /* «Încarcă exemplarul semnat» из плана: вкладка Documente с нужной категорией */
@@ -315,13 +272,8 @@ export function PatientCardScreen({ pid, navigate = defaultNavigate }: Props) {
   const [alertOpen, setAlertOpen] = useState(false)
   const anIsDirty = state.status === 'ready' && anDirty(anDraft, state.data.anamneza)
   const ocIsDirty = state.status === 'ready' && ocDirty(ocDraft, state.data.ocluzie)
-  /* ⭐ Черновики одонтограммы (волна 2, 25.10) — зубы, о которых сообщает
-     рабочий стол вкладки (`onDirty`). Их охраняет ЭТОТ же блокер: роутер
-     держит один, и второй во вкладке молча выключил бы вопрос анамнеза.
-     Так же — лист пародонтограммы (`PerioTab`), дневник визита (`VisitTab`) и
-     короткие формы карточек (`a.form`): всё это живёт во вкладке и умирает
-     с её сменой. Анамнез и прикус живут у экрана и переживают вкладки — для
-     них только уход с фиши (`lostOn`). Грязно несколько — вопрос называет всё. */
+  /* Зубы, лист пародонтограммы, дневник визита и короткие формы живут во вкладке; их охраняет ЭТОТ же блокер:
+     роутер держит один, и второй во вкладке молча выключил бы вопрос анамнеза. */
   const [odoDirty, setOdoDirty] = useState<number[]>([])
   const onOdoDirty = useCallback((t: number[]) => setOdoDirty(t), [])
   const [perioDirty, setPerioDirty] = useState(false)
@@ -379,16 +331,8 @@ export function PatientCardScreen({ pid, navigate = defaultNavigate }: Props) {
     }
   }, [replace, fail])
 
-  /* Переключение журнала доступа: лента отдельно (без новой записи о
-     просмотре), адрес страницы повторяет режим — как ?views=1 старой.
-     Сначала данные, потом адрес — через РОУТЕР (загрузчик на смену одного
-     query не перезапускается, см. `searchChangeKeepsData`), и F5 на этом адресе
-     откроет фишу в том же режиме. `replace`, как и было: щелчки не копят
-     шаги «Назад»; query собирается заново (прежний ?msg= не тянется).
-     ⚠️ Лента и режим адреса (из него `a.views`) обязаны смениться ОДНОЙ
-     отрисовкой: переход роутера React рисует переходом (transition), а
-     подмену ленты — обычным обновлением, и между ними был бы кадр, где лента
-     уже с просмотрами, а действие ушло бы без ?views=1. */
+  /* Лента — отдельно (без записи о просмотре), режим — в адрес роутером: F5 откроет фишу в том же режиме.
+     Лента и `a.views` меняются ОДНОЙ отрисовкой, иначе действие из промежуточного кадра ушло бы без ?views=1. */
   const onViews = useCallback(async (on: boolean) => {
     if (state.status !== 'ready') return
     const card = state.data
@@ -458,30 +402,20 @@ export function PatientCardScreen({ pid, navigate = defaultNavigate }: Props) {
     state.status === 'ready' ? state.data.stockPending : undefined,
     /* списано или «fără» — строки склада пациента перечитываются: у позиции появится «Anulează materialele» */
     useCallback(() => { void stockApi.patient(pid).then((r) => setStockOut(r.data.rows ?? null), () => undefined) }, [pid]))
-  /* зуб записан — свежая фиша приезжает В ОТВЕТЕ записи (`?card=1`, режим
-     ленты — из адреса): пилюли шапки и летопись зависят от зубов.
-     ⛔ Не перечитывать `patientCard.get`: GET фиши — это ОТКРЫТИЕ, и каждое
-     сохранение зуба писало бы в журнал доступа ложное «Fișa deschisă».
-     Фиши нет только в ответе моста, а мосты правятся на детальной. */
+  /* свежая фиша приезжает В ОТВЕТЕ записи зуба (`?card=1`): GET фиши — это ОТКРЫТИЕ, и каждое сохранение
+     писало бы ложное «Fișa deschisă». Фиши нет только в ответе моста — мосты правятся на детальной. */
   const onToothSaved = useCallback((fresh: unknown) => {
     if (fresh) replace(fresh as PatientCard)
   }, [replace])
-  /* ⭐ Осмотр пародонта записан во вкладке Parodontogramă — одонтограмма,
-     приехавшая С ФИШЕЙ, его уже не знает: слой «Parodont» в 3D и таблица точек
-     в инспекторе показали бы прежний осмотр, а у пациента без осмотров кнопка
-     «Parodont» осталась бы выключенной (Олег 07.10: «кнопка Parodont не
-     работает»). Засев ЭТИХ данных фиши снимается, и вкладка одонтограммы при
-     возврате грузит модель сама; новая загрузка фиши засевает снова. */
+  /* Осмотр записан во вкладке Parodontogramă — одонтограмма, приехавшая С ФИШЕЙ, его не знает: засев
+     снимается, и вкладка одонтограммы при возврате грузит модель сама. */
   const [perioStale, setPerioStale] = useState<CardData | null>(null)
   const onPerioChanged = useCallback(() => {
     if (state.status === 'ready') setPerioStale(state.data)
   }, [state])
 
-  /* B7 · планшет: у кресла шапка пациента и пять плиток занимают весь первый
-     экран альбомного iPad (замер 26.09: зуб 16 ниже края, касание в него не
-     попадало). Пальцем при открытии клинической вкладки полоса вкладок встаёт
-     под верхнюю панель — зубы сразу на экране. Мгновенно, без плавности: это
-     переход, а не анимация. Мышью ничего не меняется. */
+  /* У кресла шапка занимает весь первый экран альбомного iPad: касанием на клинической вкладке полоса вкладок
+     встаёт под верхнюю панель — мгновенно, это переход, а не анимация. Мышью ничего не меняется. */
   const coarse = useCoarse()
   const strip = useRef<HTMLDivElement>(null)
   const ready = state.status === 'ready'
@@ -503,9 +437,8 @@ export function PatientCardScreen({ pid, navigate = defaultNavigate }: Props) {
 
   if (state.status === 'leaving') return null
 
-  /* Хлебные крошки «Pacienți › Nume» (макет 08.10) — подпись раздела (`.sub`
-     под заголовком оболочки); сервер отдаёт ему пустую. Имя — когда фиша
-     приехала, до того — номер. */
+  /* Крошки «Pacienți › Nume» — подпись раздела (`.sub` под заголовком оболочки; сервер отдаёт её пустой).
+     Имя — когда фиша приехала, до того — номер. */
   const nav = (
     <nav className="sub dp-crumbs" aria-label={T.path}>
       <AppLink href="/admin/search">{T.patients}</AppLink>
@@ -547,7 +480,7 @@ export function PatientCardScreen({ pid, navigate = defaultNavigate }: Props) {
     e.preventDefault()
     leaveTo(href, T.leaveSheet)
   }
-  /* «Adaugă» шапки: то, что раньше было «Acțiuni rapide» на Rezumat, — из любого раздела */
+  /* «Adaugă» шапки — из любого раздела */
   const onAdd = (k: AddKind): void => {
     if (k === 'visit') setBooking(true)
     else if (k === 'plan' || k === 'pay') goTab('plan')
@@ -636,12 +569,10 @@ export function PatientCardScreen({ pid, navigate = defaultNavigate }: Props) {
             </div>
             <div className="pv2-side">
               <AnamnezaCard card={card} a={a} draft={anDraft} onDraft={setAnDraft} focusTick={anTick} />
-              {/* пометки — тут же, под опросником (09.10, Олег: «в той же вкладке Anamneza»):
-                  врач заполняет анамнез и ставит пометки в одном месте */}
+              {/* пометки — под опросником: врач заполняет анамнез и ставит пометки в одном месте */}
               <AlertsCard card={card} a={a} withAnamneza={false} />
-              {/* прикус (26.10) — графа «Ocluzia» 043/e, под пометками (порядок
-                  «пометки под опросником» не трогать). Форма с 07.11 — в панели
-                  вкладки «Odontogramă» (вариант D Олега); здесь запись строкой */}
+              {/* прикус — под пометками (порядок «пометки под опросником» не трогать); форма — в панели
+                  вкладки «Odontogramă», здесь запись строкой */}
               <div className="fcard dp-ocl-line" id="ocluzia-line">
                 <h3>{T.ocTitle} {!card.ocluzie.filled && <span className="pill grey">{T.ocNone}</span>}
                   {ocIsDirty && <span className="pill orange dp-unsaved">{T.ocUnsavedTab}</span>}</h3>
@@ -698,7 +629,7 @@ function railItems(card: PatientCard, L: PatientLabModel, todo: number, todoBad:
   return TABS.map(([key, label]) => ({ key, label, icon: TAB_ICON[key], ...extra[key] }))
 }
 
-/** Итог под «Istoric vizite» на Rezumat — то, что раньше было тремя плитками «сколько». */
+/** Итог визитов под «Istoric vizite» на Rezumat. */
 function visitsSummary(card: PatientCard): string | undefined {
   const { kpi, hero } = card
   if (!kpi.visits) return undefined

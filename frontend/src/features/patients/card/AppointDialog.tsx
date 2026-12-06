@@ -4,11 +4,8 @@ import type { CardActions } from './actions'
 import { hideDialog, showDialog } from './dialog'
 import { patientCard, type Appoint } from './card'
 
-/* Запись ДЛЯ ЭТОГО пациента: услуга решает, кто из врачей её выполняет;
-   дата и врач решают, какие часы свободны — часы спрашиваются у того же
-   движка, что обслуживает бота. Ответ на устаревший запрос не показывается:
-   смена услуги/врача/даты обрывает запрос в полёте, а пришедший список
-   принимается только для того ключа, который спрашивали. */
+/* Услуга решает, кто из врачей её делает; дата и врач — какие часы свободны. Ответ на устаревший запрос
+   не показывается: список принимается только для ключа, который спрашивали. */
 const T = {
   title: 'Programare —',
   service: 'Serviciu',
@@ -46,8 +43,7 @@ export function AppointDialog({ open, name, appoint, a, onClose }: Props) {
   const [timePick, setTimePick] = useState('')
   const [got, setGot] = useState<Slots | null>(null)
 
-  /* врач: выбранный, если он делает услугу, иначе медик курант, иначе
-     первый — как apRefresh(1) старой страницы; выводится при отрисовке */
+  /* врач: выбранный, если он делает услугу, иначе медик курант, иначе первый; выводится при отрисовке */
   const doctors = appoint.doctors[service] ?? []
   const doctor = doctors.includes(doctorPick) ? doctorPick
     : doctors.includes(appoint.primary) ? appoint.primary : (doctors[0] ?? '')

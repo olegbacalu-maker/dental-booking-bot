@@ -31,11 +31,9 @@ export interface Profile {
   file_no: string
   notes: string
   lang: string
-  /** «Fără remindere SMS» (S5): отказ пациента от напоминаний — цикл SMS его обходит. */
+  /** «Fără remindere SMS»: отказ пациента от напоминаний — цикл SMS его обходит. */
   sms_off: boolean
-  /** Согласие на маркетинг (10.11): ответ на «acorduri opționale» листа 195. `ok` —
-   *  null «nu s-a întrebat» / true DA / false NU; `at` — дата ответа dd.mm.yyyy;
-   *  `src` — `ecran` (подпись листа на экране) или `manual` (бумажный лист). */
+  /** Маркетинг по листу 195: `ok` null — не спрашивали; `at` — дата dd.mm.yyyy; `src` — `ecran` или `manual`. */
   mkt: { ok: boolean | null; at: string; src: string }
   age: number | null
   channel: string
@@ -70,9 +68,7 @@ export interface Anamneza {
   filled: boolean
   state: 'none' | 'ok' | 'risk'
   n_risk: number
-  /** Пациент заявил, что ничем из двенадцати не болеет (23.10; ключ
-   *  `options.anamneza_none.id` в `flags`). Не риск: без рисков — третье
-   *  состояние «neagă afecțiunile» с датой `when`; с рисками — риски. */
+  /** Пациент отрицает все двенадцать болезней (ключ `options.anamneza_none.id` в `flags`); это не риск. */
   denies: boolean
   flags: string[]
   texts: Record<string, string>
@@ -192,10 +188,7 @@ export interface Doc {
   view: 'img' | 'pdf' | 'ext'
 }
 
-/** Бланк программы и его статус (01.10, `card.forms_view`): когда печатался,
- *  есть ли подписанный скан (= документ своей категории); у согласия к плану и
- *  сметы — сколько активных позиций покрывает и не изменился ли план после подписи;
- *  у опросника — когда введён в фишу. */
+/** Бланк программы и его статус (`card.forms_view`): печать, подписанный скан, покрытие плана, ввод опросника. */
 export interface Form {
   key: 'acord195' | 'acord_plan' | 'deviz' | 'chestionar' | 'fisa043'
   title: string
@@ -207,13 +200,11 @@ export interface Form {
   total?: number
   stale?: boolean
   filled?: string
-  /** «Semnează» (09.11): бланк подписывается на экране — сервер решает сам
-   *  (один из трёх, есть Edge для PDF, есть что подписывать). */
+  /** Подписывается ли бланк на экране — решает сервер (один из трёх, есть Edge для PDF, есть что подписывать). */
   sign: boolean
 }
 
-/** Тело подписи бланка на экране (контракт sign-pdf, 09.11). ⛔ Только картинки
- *  PNG: нажим, скорость и время точек не собираются (биометрия, закон 195). */
+/** Тело подписи на экране: только PNG — нажим, скорость и время точек не собираются (биометрия, закон 195). */
 export interface SignBody {
   signer: 'pacient' | 'reprezentant'
   signer_name?: string
@@ -277,9 +268,7 @@ export interface Options {
   doctors: string[]
 }
 
-/** Прикус — графа «Ocluzia» 043/e (26.10): поля как в базе, `summary` —
- *  та же строка, что печатает лист (одно правило на сервере). Пусто = не
- *  записано, не «норма»; `filled` — запись есть (даже снятая до пустой). */
+/** Графа «Ocluzia» 043/e: `summary` — строка листа; пусто = не записано, не «норма»; `filled` — запись есть. */
 export interface Ocluzie {
   filled: boolean
   fields: Record<string, string>
@@ -324,8 +313,7 @@ export interface PatientCard {
   alerts: Alert[]
   anamneza: Anamneza
   ocluzie: Ocluzie
-  /** «Rechemări» (29.10): срок по каждой услуге с отзывом, где есть
-   *  done-визит; считает сервер. `can_clear` — вправе ли снять «nu mai reamintim». */
+  /** «Rechemări»: срок по каждой услуге с отзывом, считает сервер; `can_clear` — вправе ли снять «nu mai reamintim». */
   recall: RecallLine[]
   plan: Plan
   finance: Finance
@@ -396,16 +384,15 @@ export const patientCard = {
     api.get<Activity>(`${P(pid)}/activity${V(views)}`),
   saveProfile: (pid: number, views: boolean, form: ProfileForm) =>
     api.post<PatientCard>(`${P(pid)}/profile${V(views)}`, form),
-  /** Медик курант одним полем — из шапки (14.10). ⛔ Не `saveProfile`: тот
-   *  пишет все поля, и неприсланное сервер стирает. */
+  /** Медик курант одним полем: `saveProfile` пишет все поля, и неприсланное сервер стирает. */
   setDoctor: (pid: number, views: boolean, doctor: string) =>
     api.post<PatientCard>(`${P(pid)}/doctor${V(views)}`, { doctor }),
   archive: (pid: number, views: boolean, on: boolean) =>
     api.post<PatientCard>(`${P(pid)}/archive${V(views)}`, { on }),
-  /** «Fără remindere SMS» одним полем — своим маршрутом, как врач (прайор 14.10). */
+  /** «Fără remindere SMS» одним полем — своим маршрутом, как врач. */
   smsOff: (pid: number, views: boolean, on: boolean) =>
     api.post<PatientCard>(`${P(pid)}/sms-off${V(views)}`, { on }),
-  /** «Acord marketing» по бумажному листу 195 — DA/NU регистратуры (10.11). */
+  /** «Acord marketing» по бумажному листу 195 — DA/NU регистратуры. */
   mkt: (pid: number, views: boolean, ok: boolean) =>
     api.post<PatientCard>(`${P(pid)}/mkt${V(views)}`, { ok }),
   erase: (pid: number, views: boolean, confirm: string) =>
@@ -462,7 +449,7 @@ export const patientCard = {
 
 export type CardResult = ApiResult<PatientCard>
 
-/** Сканер (01.10): есть ли он у ПК с программой; страницы одной сессии. */
+/** Сканер: есть ли он у ПК с программой; страницы одной сессии. */
 export interface ScanStatus { ok: boolean; name: string }
 export interface ScanPages { pages: number; previews: string[] }
 

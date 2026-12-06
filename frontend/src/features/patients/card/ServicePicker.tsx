@@ -84,8 +84,7 @@ interface Props {
   onPick?: (s: PickOption) => void
   placeholder?: string
   label?: string
-  /** Подпись поля по id — вместо `label`, когда она видна рядом. ⛔ Не оборачивать поле в `<label>`:
-      список стоит внутри и вошёл бы в имя поля. */
+  /** Подпись поля по id; поле не оборачивать в `<label>`: список внутри вошёл бы в имя поля. */
   labelledBy?: string
   required?: boolean
   invalid?: boolean

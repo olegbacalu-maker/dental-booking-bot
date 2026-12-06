@@ -8,7 +8,7 @@ import { nativeClick } from '../../test/nativeClick'
 import { openScreen } from '../../test/openScreen'
 import { filtersOf, loadPatientsSearch, PatientsSearchScreen } from './PatientsSearchScreen'
 
-/* Подмена слоя сети — ТОЛЬКО в этих проверках (§26). */
+/* Подмена слоя сети — ТОЛЬКО в этих проверках. */
 const { get, post, postForm } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), postForm: vi.fn() }))
 vi.mock('../../services/api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../services/api')>()
@@ -68,7 +68,7 @@ function pageCalls(): string[] {
 }
 const summaryCalls = () => get.mock.calls.filter((c) => c[0] === '/patients/summary').length
 
-/* Экран открывается маршрутом (B2.2/B2.3): отбор приходит из АДРЕСА. */
+/* Экран открывается маршрутом: отбор приходит из АДРЕСА. */
 function open(url = '/admin/search', props: { navigate?: (u: string) => void; debounceMs?: number } = {}) {
   const { navigate, debounceMs = 0 } = props
   return openScreen('/admin/search', url,
@@ -101,7 +101,7 @@ describe('filters', () => {
 })
 
 describe('PatientsSearchScreen', () => {
-  it('из сети: вместо «Exportă» — слова сервера, картотека файлом только на ПК программы (02.11)', async () => {
+  it('из сети: вместо «Exportă» — слова сервера, картотека файлом только на ПК программы', async () => {
     serve({ '': { ...PAGE, remote: { code: 'only_local', tone: 'warn', text: 'Această acțiune se face doar pe calculatorul principal al clinicii' } } })
     open()
     expect(await screen.findByText('Avans Popescu')).toBeTruthy()
@@ -157,7 +157,7 @@ describe('PatientsSearchScreen', () => {
     serve()
     open()
     expect(await screen.findByText('Avans Popescu')).toBeTruthy()
-    /* макет 08.10: под именем «возраст · канал» словами сервера; e-mail остаётся в предпросмотре */
+    /* под именем «возраст · канал» словами сервера; e-mail остаётся в предпросмотре */
     expect(screen.getByText('Recepție', { selector: 'small' })).toBeTruthy()
     expect(screen.getByText('23 ani · Import Excel', { selector: 'small' })).toBeTruthy()
     expect(screen.queryByText('dg@example.com')).toBeNull()
@@ -244,8 +244,7 @@ describe('PatientsSearchScreen', () => {
     expect(document.querySelector('aside')?.className).toBe('ppanel')
     expect(screen.queryByText('Editează')).toBeNull()
 
-    /* B4: ссылка в прозе предпросмотра — переход роутером, не документ (голой
-       она перезагружала окно — «дёргание» поиск → фиша на канарейке 1.30.2). */
+    /* ссылка в прозе предпросмотра — переход роутером, не документ: голая перезагружала бы окно */
     fireEvent.click(screen.getByText('Avans Popescu'))
     const link = await screen.findByText('Editează')
     let native = true
@@ -254,7 +253,7 @@ describe('PatientsSearchScreen', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/admin/patient/6'))
   })
 
-  it('06.11: от пациента к пациенту — прежняя сводка стоит до ответа, «Se încarcă…» только у задержавшегося', async () => {
+  it('от пациента к пациенту — прежняя сводка стоит до ответа, «Se încarcă…» только у задержавшегося', async () => {
     serve()
     const base = get.getMockImplementation()!
     let release: (v: unknown) => void = () => undefined
@@ -286,7 +285,7 @@ describe('PatientsSearchScreen', () => {
     expect(screen.queryByText('Se încarcă…')).toBeNull()
   })
 
-  it('06.11: Escape, пока сводка в пути, — опоздавший ответ панель не открывает', async () => {
+  it('Escape, пока сводка в пути, — опоздавший ответ панель не открывает', async () => {
     serve()
     const base = get.getMockImplementation()!
     let release: (v: unknown) => void = () => undefined
@@ -301,7 +300,7 @@ describe('PatientsSearchScreen', () => {
     expect(screen.queryByText('Sumar tardiv')).toBeNull()
   })
 
-  it('06.11: панель-ящик уезжает со своей сводкой, подсказка возвращается после выезда', async () => {
+  it('панель-ящик уезжает со своей сводкой, подсказка возвращается после выезда', async () => {
     serve()
     const base = get.getMockImplementation()!
     get.mockImplementation((path: string) => (path === '/patients/6/peek'
@@ -365,8 +364,8 @@ describe('PatientsSearchScreen', () => {
     fireEvent.change(screen.getByLabelText('Data nașterii', { selector: 'dialog input' }), { target: { value: '1990-05-06' } })
     fireEvent.change(screen.getByLabelText('Medic curant'), { target: { value: 'Dr. Activ Trei' } })
     fireEvent.submit(form)
-    /* B4: новая фиша открывается ПЕРЕХОДОМ по адресу сервера (с ?msg= для
-       плашки оболочки), а не документом — `navigate` экрана остаётся входу. */
+    /* новая фиша открывается ПЕРЕХОДОМ по адресу сервера (с ?msg= для плашки оболочки), а не
+       документом — `navigate` экрана остаётся входу. */
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search)
       .toBe('/admin/patient/9?msg=new_pat'))
     expect(navigate).not.toHaveBeenCalled()

@@ -94,7 +94,7 @@ describe('ServicePicker', () => {
     expect(submit).not.toHaveBeenCalled()
   })
 
-  it('⛔ Enter без списка тоже не отправляет форму (поле стоит в формах окон)', () => {
+  it('Enter без списка тоже не отправляет форму (поле стоит в формах окон)', () => {
     const submit = vi.fn()
     render(<Harness onSubmit={submit} />)
     fireEvent.change(field(), { target: { value: 'Ceva în afara listei' } })
@@ -121,7 +121,7 @@ describe('ServicePicker', () => {
     expect(active()).toBe('Coroană din zirconiu')
   })
 
-  it('⛔ Esc закрывает список и дальше не идёт; без списка — идёт (окно закрывается как обычно)', () => {
+  it('Esc закрывает список и дальше не идёт; без списка — идёт (окно закрывается как обычно)', () => {
     const outer = vi.fn()
     render(<div onKeyDown={(e) => outer(e.key)}><Harness onSubmit={vi.fn()} /></div>)
     fireEvent.change(field(), { target: { value: 'coroana' } })
