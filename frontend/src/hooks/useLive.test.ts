@@ -16,9 +16,8 @@ function reply(status: number, data: unknown, head: Record<string, string> = {})
 
 const day = (n: number) => ({ live: true, n })
 
-/* ⚠️ Тип мока называется явно: без него `vi.fn(async () => {throw})`
-   выводится как Promise<never>, и подмена его на ответ не проходит
-   проверку типов. */
+/* Тип мока — явно: без него `vi.fn(async () => {throw})` выводится как Promise<never>,
+   и подмена на ответ не проходит проверку типов. */
 type Fetcher = () => Promise<Response>
 const init = (f: ReturnType<typeof vi.fn>, i: number) =>
   (f.mock.calls[i] as unknown as [string, RequestInit])[1]
@@ -28,17 +27,14 @@ let hidden = false
 beforeEach(() => {
   hidden = false
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
-  // ⚠️ `shouldAdvanceTime` обязателен: `waitFor` из testing-library ждёт на
-  // НАСТОЯЩИХ таймерах, и с полностью замороженными часами он не дожидается
-  // ничего — все проверки падают по таймауту, хотя хук исправен.
+  // `shouldAdvanceTime` обязателен: `waitFor` ждёт на настоящих таймерах и с замороженными часами
+  // не дожидается ничего — проверки падают по таймауту при исправном хуке
   vi.useFakeTimers({ shouldAdvanceTime: true })
 })
 
 afterEach(() => {
-  // ⛔ `cleanup()` руками: `globals` у vitest в этом проекте не включены, и
-  // самоочистка testing-library не регистрируется. Без неё хук ПРОШЛОЙ
-  // проверки продолжает опрашивать и бьёт в `fetch` следующей — счётчик
-  // запросов врёт, а выглядит это как ошибка в коде хука (19.09).
+  // `cleanup()` руками: `globals` у vitest не включены, самоочистки нет — хук прошлой проверки
+  // опрашивал бы дальше и бил в `fetch` следующей
   cleanup()
   vi.useRealTimers()
   vi.unstubAllGlobals()
@@ -69,7 +65,7 @@ describe('useLive — первая загрузка и опрос ОДНИМ п�
     expect(init(f, 1).headers).toEqual({ 'X-DP-Hash': 'h1' })
   })
 
-  it('B4: засев загрузчика применяется ВМЕСТО первого запроса, отпечаток из него, дальше — опрос', async () => {
+  it('засев загрузчика применяется ВМЕСТО первого запроса, отпечаток из него, дальше — опрос', async () => {
     /* Засев — тот же pollLive, только вызванный раньше (загрузчиком). */
     vi.stubGlobal('fetch', vi.fn(async () => reply(200, day(1), { 'X-DP-Hash': 'h1' })))
     const seed: LiveSeed<{ n: number }> = { path: '/schedule/live', res: await pollLive('/schedule/live', '') }
@@ -78,8 +74,7 @@ describe('useLive — первая загрузка и опрос ОДНИМ п�
 
     const o = opts({ seed })
     const { result } = renderHook(() => useLive<{ n: number }>('/schedule/live', '1.27.0', o))
-    /* ⭐ данные на месте В ПЕРВОЙ ОТРИСОВКЕ (не после эффекта — иначе кадр
-       пустоты), и запроса в сеть не было */
+    /* данные на месте в первой отрисовке (не после эффекта — иначе кадр пустоты), запроса в сеть не было */
     expect(result.current.state.status).toBe('ready')
     expect(result.current.state.data).toEqual(day(1))
     expect(f).not.toHaveBeenCalled()
@@ -90,7 +85,7 @@ describe('useLive — первая загрузка и опрос ОДНИМ п�
     expect(init(f, 0).headers).toEqual({ 'X-DP-Hash': 'h1' })
   })
 
-  it('B4: засев ЧУЖОГО пути не применяется — идёт обычный первый запрос', async () => {
+  it('засев ЧУЖОГО пути не применяется — идёт обычный первый запрос', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => reply(200, day(9), { 'X-DP-Hash': 'h9' })))
     const seed: LiveSeed<{ n: number }> = { path: '/schedule/live?date=2026-09-01', res: await pollLive('/schedule/live', '') }
     const f = vi.fn(async () => reply(200, day(1), { 'X-DP-Hash': 'h1' }))
@@ -114,14 +109,9 @@ describe('useLive — первая загрузка и опрос ОДНИМ п�
     expect(result.current.state.data).toEqual(day(1))
   })
 
-  it('⛔ пока держим — данные не применяются, и ОТПЕЧАТОК не двигается', async () => {
-    /* ⭐ Ровно то свойство, на котором держался старый panel.js: отказ
-       применить ничего не теряет, потому что следующий запрос уйдёт с ПРЕЖНИМ
-       отпечатком и принесёт то же самое. Сдвинь отпечаток здесь — и правка,
-       пришедшая во время перетаскивания, пропала бы навсегда.
-       ⚠️ Признак ставится СИНХРОННО, рефом, и предикат читает его в момент
-       тика: булев проп доехал бы до хука пассивным эффектом, то есть кадром
-       позже — для команды длиной в круг по 127.0.0.1 этого кадра достаточно. */
+  it('пока держим — данные не применяются, и ОТПЕЧАТОК не двигается', async () => {
+    /* Отказ применить ничего не теряет: следующий запрос уйдёт с прежним отпечатком. Признак — синхронно,
+       рефом: булев проп доехал бы пассивным эффектом, кадром позже. */
     const f = vi.fn(async () => reply(200, day(1), { 'X-DP-Hash': 'h1' }))
     vi.stubGlobal('fetch', f)
     const held = { now: false }
@@ -142,7 +132,7 @@ describe('useLive — первая загрузка и опрос ОДНИМ п�
     await waitFor(() => expect(result.current.state.data).toEqual(day(2)))
   })
 
-  it('⛔ ОПОЗДАВШИЙ опрос не кладёт докомандное состояние поверх свежего', async () => {
+  it('ОПОЗДАВШИЙ опрос не кладёт докомандное состояние поверх свежего', async () => {
     /* Гонка, от которой `hold` не спасает: к моменту беды команда уже
        завершилась.
            тик №2 вылетел  →  команда изменила день  →  refresh() №3 привёз
@@ -225,7 +215,7 @@ describe('useLive — первая загрузка и опрос ОДНИМ п�
     await vi.advanceTimersByTimeAsync(12_000)
 
     await waitFor(() => expect(o.reload).toHaveBeenCalledTimes(1))
-    /* ⛔ И опрос после этого прекращается: страница уже уходит. */
+    /* и опрос после этого прекращается: страница уже уходит */
     await vi.advanceTimersByTimeAsync(12_000 * 3)
     expect(o.reload).toHaveBeenCalledTimes(1)
   })

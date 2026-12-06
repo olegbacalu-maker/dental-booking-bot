@@ -16,7 +16,7 @@ const T = {
 
 export function ConfirmHost() {
   const req = useAsk()
-  /* окно гаснет за ступень (07.11) — текст и кнопки стоят до конца, не пустеют */
+  /* окно гаснет за ступень — текст и кнопки стоят до конца, не пустеют */
   const { shown } = useLingering(req)
   const ref = useRef<HTMLDialogElement>(null)
   const okRef = useRef<HTMLButtonElement>(null)

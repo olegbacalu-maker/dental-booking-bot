@@ -22,7 +22,7 @@ describe('routeLoader', () => {
     expect(load.mock.calls[0]?.[0]).toBeInstanceOf(AbortSignal)
   })
 
-  it('данные уходят роутеру только с готовым шрифтом: кадр содержимого окончательный (03.10)', async () => {
+  it('данные уходят роутеру только с готовым шрифтом: кадр содержимого окончательный', async () => {
     let arrive = () => {}
     const fontLoad = vi.fn<(font: string, text: string) => Promise<unknown>>(
       () => new Promise((r) => { arrive = () => r([]) }))
@@ -49,7 +49,7 @@ describe('routeLoader', () => {
     expect(r).toEqual({ status: 'failed', error: err })
   })
 
-  it('B3: отказ в праве уводит туда же, куда страница сервера — на любом маршруте', async () => {
+  it('отказ в праве уводит туда же, куда страница сервера — на любом маршруте', async () => {
     const navigate = vi.fn()
     const denied = new ApiError({ kind: 'forbidden', code: 'no_access', text: 'Nu aveți acces' }, 'f')
     const r = await routeLoader(vi.fn().mockRejectedValue(denied), navigate)(args())
@@ -58,7 +58,7 @@ describe('routeLoader', () => {
     expect(NO_ACCESS_URL).toBe('/admin?msg=no_access')   // core/auth.require
   })
 
-  it('B3: чужой 403 (не отказ в праве) не уводит никогда — плашка экрана', async () => {
+  it('чужой 403 (не отказ в праве) не уводит никогда — плашка экрана', async () => {
     const navigate = vi.fn()
     const origin = new ApiError({ kind: 'forbidden', code: 'bad_origin', text: 'x' }, 'o')
     expect(await routeLoader(vi.fn().mockRejectedValue(origin), navigate)(args()))
@@ -71,8 +71,7 @@ describe('routeLoader', () => {
     const r = await routeLoader(
       vi.fn().mockRejectedValue(new ApiError({ kind: 'unauthenticated' }, 'u')), navigate)(args())
     expect(r).toEqual({ status: 'leaving' })
-    /* ⚠️ Вернуться — на адрес ЗАГРУЗЧИКА (B4): при переходе без перезагрузки
-       окно ещё стоит на прежнем адресе, а шёл человек сюда. */
+    /* вернуться — на адрес загрузчика: при переходе окно ещё стоит на прежнем */
     expect(navigate).toHaveBeenCalledWith('/admin/login?next=%2Fadmin%2Fsettings')
   })
 })
@@ -141,7 +140,7 @@ describe('useRouteLoad', () => {
   })
 })
 
-describe('адрес после перехода (B2.3)', () => {
+describe('адрес после перехода', () => {
   function Pending() {
     const { state, pending } = useRouteLoad<{ n: number }>(vi.fn())
     return <p data-testid="s">{pending ? 'pending' : state.status === 'ready' ? `ready:${state.data.n}` : state.status}</p>

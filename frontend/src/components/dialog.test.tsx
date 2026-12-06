@@ -43,7 +43,7 @@ describe('useDialogLeave', () => {
     expect(win()).toBeNull()
   })
 
-  it('⛔ с движением окно закрыто, но стоит в дереве до конца перехода прозрачности', () => {
+  it('с движением окно закрыто, но стоит в дереве до конца перехода прозрачности', () => {
     allowMotion()
     const spy = vi.fn()
     render(<Host spy={spy} />)
@@ -75,7 +75,7 @@ describe('useDialogLeave', () => {
     expect(spy).toHaveBeenCalledTimes(1)
   })
 
-  it('⛔ срок вышел, а переход ещё идёт (экран занят перерисовкой) — окно ждёт конца перехода, а не срока', async () => {
+  it('срок вышел, а переход ещё идёт (экран занят перерисовкой) — окно ждёт конца перехода, а не срока', async () => {
     allowMotion()
     vi.useFakeTimers()
     const spy = vi.fn()
@@ -168,7 +168,7 @@ describe('useDialogFromOrigin', () => {
     expect(d.hasAttribute('data-grow')).toBe(false)
   })
 
-  it('⛔ с движением: растёт из названного источника, закрываясь — получает «куда» для перехода CSS', () => {
+  it('с движением: растёт из названного источника, закрываясь — получает «куда» для перехода CSS', () => {
     allowMotion()
     place()
     noteOrigin(tile())
@@ -260,7 +260,7 @@ describe('useDialogFromOrigin', () => {
     return b
   }
 
-  it('⛔ открыли мышью (рамки на открывшем нет) — фокус с него снят до открытия: возвращать рамку некому', () => {
+  it('открыли мышью (рамки на открывшем нет) — фокус с него снят до открытия: возвращать рамку некому', () => {
     const b = opener(false)
     expect(document.activeElement).toBe(b)
     render(<Card open />)

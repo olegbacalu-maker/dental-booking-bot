@@ -3,9 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ask, when } from './confirm'
 import { ConfirmHost } from './ConfirmHost'
 
-/* Окно подтверждения (01.10): вопрос с именем того, что удаляется, две
-   кнопки, Esc = отказ, один вопрос за раз; без хоста — окно браузера, чтобы
-   действие не прошло без вопроса вовсе. */
+/* Окно подтверждения: вопрос с именем удаляемого, Esc = отказ, один вопрос за раз; без хоста — окно
+   браузера, чтобы действие не прошло без вопроса вовсе. */
 
 const dialog = () => document.querySelector('dialog.dp-ask') as HTMLDialogElement
 

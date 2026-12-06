@@ -7,11 +7,8 @@ import { posed } from '../features/clinical/three/pose'
 import { sculptModel } from '../features/clinical/three/sculpt'
 import { toCls } from '../features/clinical/three/toothGeometry'
 
-/* Челюсти для проверок прикуса (волна «ocluzie»): тем же путём, что сцена
-   (`scene.buildArch` со своими моделями) — раскладка `layoutArch`, свои модели
-   зубов (`teeth.js`), постановка `posed` по формуле первого моляра. Размеры —
-   `teeth_svg.tooth_geom` сервера (07.11.2026); для проверок, не для экрана —
-   таблиц размеров в клиенте нет. */
+/* Челюсти для проверок прикуса тем же путём, что сцена: `layoutArch`, модели `teeth.js`, `posed`. Размеры —
+   `teeth_svg.tooth_geom` сервера; только для проверок — таблиц размеров в клиенте нет. */
 
 export const UPPER = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28]
 export const LOWER = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38]
