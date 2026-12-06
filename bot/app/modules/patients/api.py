@@ -1,25 +1,4 @@
-"""JSON API пациентов (DentPilot 2.0): список, предпросмотр, новая фиша —
-и сама фиша (C18) с её действиями.
-
-Список: отбор, порядок и страница считаются базой (`db.patients_count` /
-`db.patients_rows`), а отбор словарём, статус строки, подписи карточек,
-разбор запроса и правила новой фиши — функции `routes` (`_pl_select`,
-`_pl_status`, `_pl_trend`, `_new_patient`, `_peek_html`): ту же
-выборку отдаёт книга `/admin/patients.xlsx`, и у экрана с выгрузкой не
-разойтись ни людям, ни словам. Выдачу держит `test_patients_api`.
-
-Фиша (`GET /api/patients/{pid}` и `POST …/{pid}/…`) — расчёты из `card.py`;
-правила действий — функции `routes._save_profile`, `_appoint`, `_add_alert`,
-`_save_anamneza`, `_save_ocluzie`, `_add_plan`, `_edit_plan`, `_plan_from_template`, `_plan_to_template`,
-`_plan_status`, `_plan_del`, `_add_pay`,
-`_store_doc`, `_drop_doc`, `_open_doc`, `_erase` (до 13.10 те же правила
-звали и формы старой фиши). Удача действия возвращает СВЕЖУЮ фишу целиком:
-почти каждое действие двигает сразу несколько секций (план → KPI, сальдо,
-летопись), и клиент подменяет всё, а не гадает, что изменилось. Цифры и
-слова фиши держит `test_patient_card.suite_api`.
-
-Правило то же: `core`, `db`, `engine` — да, `main.py` — нет.
-"""
+"""JSON API пациентов: список, предпросмотр, новая фиша и сама фиша — правила в `routes`, расчёты в `card`."""
 from __future__ import annotations
 
 import asyncio
@@ -223,17 +202,10 @@ async def api_patient_new(request: Request):
     return msg_json(True, code, data={"id": pid, "url": f"/admin/patient/{pid}?msg={code}"})
 
 
-# ======================= фиша пациента (C18) =======================
+# ======================= фиша пациента =======================
 
-# HTTP-код по коду ответа действия: отказ проверки — 422 (с именем поля);
-# спор с состоянием (запрещённое ребро плана, удаление начатой позиции,
-# выключенный врач, прошедший час, занятый слот) — 409. Коды и тексты — те
-# же, что у форм (MSG_BANNER); тихий успех — пустой код.
-# Удаление того, чего у пациента нет (чужой или выдуманный id, строка уже
-# снята с другого места), — 404 без фиши. ⛔ Не тихий успех: фиша едет только
-# ответом на действие, оставившее строку в летописи, а несостоявшееся
-# удаление строки не оставляет — POST с выдуманным id читал бы фишу целиком
-# мимо журнала доступа (закон 195).
+# 422 — отказ проверки, 409 — спор с состоянием; удаление чужого или выдуманного id — 404 без фиши, не тихий
+# успех: фиша едет только ответом на действие со строкой летописи, иначе её читали бы мимо журнала доступа
 _CONFLICT = {"bad_pdel", "bad_pedit", "bad_off", "past", "dup", "conflict",
              "bad_sign_plan", "bad_sign_anam", "tpl_changed"}
 _GONE = {"alert_gone", "plan_gone", "doc_gone", "pay_gone", "tpl_gone"}
@@ -322,8 +294,8 @@ def _options() -> dict:
         "anamneza_none": {"id": panam.NONE_KEY, "label": panam.NONE_LABEL["card"]},
         "anamneza_texts": [{"id": k, "label": lab, "placeholder": ph}
                            for k, lab, ph in panam.TEXTS],
-        # прикус (26.10): классы Энгля и стороны — те же белые списки, что у
-        # правила записи; «neevaluat» = пусто
+        # прикус: классы Энгля и стороны — те же белые списки, что у правила
+        # записи; «neevaluat» = пусто
         "ocluzie": poccl.FORM,
         "doc_categories": [{"id": k, "label": v} for k, v in pcard.DOC_CATEGORIES.items()],
         "max_doc_mb": pcard.MAX_DOC_MB,
@@ -337,9 +309,7 @@ def _options() -> dict:
 
 
 async def _card(pid: int, p: dict, *, views: bool, log_view: bool) -> dict:
-    """Фиша целиком — те же выборки и те же расчёты (card.py), что у старой
-    страницы. `log_view` — записать открытие в журнал доступа (закон 195):
-    открытие экрана — да, обновление после действия — нет."""
+    """Фиша целиком; `log_view` — открытие в журнал доступа (закон 195): экран — да, ответ действия — нет."""
     if log_view:
         await db.log_event(pid, "view", "Fișa deschisă")
     alerts = await db.patient_alerts(pid)
@@ -366,7 +336,7 @@ async def _card(pid: int, p: dict, *, views: bool, log_view: bool) -> dict:
     av = pcard.anamneza_view(anam)
     ov = pcard.ocluzie_view(occl)
     sv = pcard.sold_view(fin)
-    # окно записи фиши — только к своему врачу у врача (22.10, права врача)
+    # окно записи фиши у врача — только к своему врачу
     ap = pcard.appoint_view(p, my_scope())
     created = p["created_at"].astimezone(eng.TZ)
     rc = await recall.patient_lines(pid, now.date(), can(request_user(), PERM_RECALL))
@@ -377,9 +347,9 @@ async def _card(pid: int, p: dict, *, views: bool, log_view: bool) -> dict:
         "profile": {
             **{f: p.get(f) or "" for f in db.PATIENT_FIELDS},
             "lang": p.get("lang") or "ro",
-            # «Fără remindere SMS» (S5): отказ пациента — своим маршрутом, как врач
+            # «Fără remindere SMS»: отказ пациента — своим маршрутом, как врач
             "sms_off": bool(p.get("sms_off")),
-            # согласие на маркетинг (10.11): ok — null «не спрашивали» / true DA /
+            # согласие на маркетинг: ok — null «не спрашивали» / true DA /
             # false NU; at — местная дата ответа; src — ecran | manual
             "mkt": _mkt_view(p),
             # дата рождения человеку — dd.mm.yyyy, у пациента из бота только год
@@ -399,9 +369,8 @@ async def _card(pid: int, p: dict, *, views: bool, log_view: bool) -> dict:
                      if nextv else None),
             "days_ago": pcard.days_ago(lastv, now),
         },
-        # «Rechemări» (29.10): срок по каждой услуге с отзывом, где есть
-        # done-визит; считает тот же core/recall, что список — клиент не
-        # считает. Строку видит любая роль, снять «nu mai reamintim» — право.
+        # «Rechemări»: срок по услуге с отзывом считает тот же core/recall, что список,
+        # клиент не считает; строку видит любая роль, снять «nu mai reamintim» — право
         "recall": rc,
         "kpi": {"visits": len(vv["live"]), "active": pv["n_act"],
                 "done": pv["cnt"]["finalizat"], "canc": vv["canc"]},
@@ -425,8 +394,8 @@ async def _card(pid: int, p: dict, *, views: bool, log_view: bool) -> dict:
             "when": av["when"].astimezone(eng.TZ).strftime("%d.%m.%Y") if av["when"] else "",
             "author": av["author"],
         },
-        # прикус (26.10): поля формы как в базе + та же строка, что печатает
-        # 043/e (сводка над свёрнутой формой); пусто = не записано
+        # прикус: поля формы как в базе + та же строка, что печатает 043/e
+        # (сводка над свёрнутой формой); пусто = не записано
         "ocluzie": {**ov, "when": ov["when"].astimezone(eng.TZ).strftime("%d.%m.%Y")
                     if ov["when"] else ""},
         "plan": {
@@ -448,8 +417,8 @@ async def _card(pid: int, p: dict, *, views: bool, log_view: bool) -> dict:
             "can_delete": can(request_user(), PERM_MONEY),
         },
         "documents": [_doc_row(d) for d in docs],
-        # бланки программы со статусами: вкладка «Documente» — центр бумаг (01.10);
-        # `sign` — подпись на экране возможна (PDF делается на этой машине, 09.11)
+        # бланки программы со статусами: вкладка «Documente» — центр бумаг;
+        # `sign` — подпись на экране возможна (PDF делается на этой машине)
         "forms": forms,
         # «De făcut» на Rezumat — коды и числа из уже посчитанного выше
         "todo": pcard.todo_view(bool(p.get("archived")), forms, pv["n_act"], nextv, sv, rc),
@@ -557,8 +526,7 @@ async def api_patient_profile(request: Request, pid: int):
 
 @router.post("/api/patients/{pid}/doctor")
 async def api_patient_doctor(request: Request, pid: int):
-    """{doctor: имя | ""} — медик курант из шапки фиши (14.10). Своим
-    маршрутом, а не `/profile`: тот пишет все поля (см. `_set_doctor`)."""
+    """{doctor: имя | ""} — медик курант из шапки фиши; своим маршрутом: `/profile` пишет все поля."""
     if (deny := api_guard(request)) is not None:
         return deny
     deny, p = await _owned(pid)
@@ -581,10 +549,7 @@ def _mkt_view(p: dict) -> dict:
 
 @router.post("/api/patients/{pid}/mkt")
 async def api_patient_mkt(request: Request, pid: int):
-    """{ok: true|false} — «Acord marketing» по бумажному листу 195 (10.11):
-    отметка регистратуры, `mkt_src = manual`. Своим маршрутом, как отказ от SMS
-    (прайор 14.10: `/profile` пишет все поля). ⛔ Не bool — 422, ничего не
-    пишется: «нет поля» не значит «NU» (прайор 08-16). Летопись — на перемене."""
+    """{ok: true|false} — «Acord marketing» по бумажному листу 195; не bool — 422: «нет поля» не значит «NU»."""
     if (deny := api_guard(request)) is not None:
         return deny
     deny, p = await _owned(pid)
@@ -600,10 +565,7 @@ async def api_patient_mkt(request: Request, pid: int):
 
 @router.post("/api/patients/{pid}/sms-off")
 async def api_patient_sms_off(request: Request, pid: int):
-    """{on: true|false} — «Fără remindere SMS» (S6): отказ пациента от
-    напоминаний одним полем, своим маршрутом (прайор 14.10: `/profile` пишет
-    все поля). Летопись пишет, кто поставил; цикл SMS обходит его с
-    ближайшего прохода, уже стоящие в очереди снимаются."""
+    """{on: true|false} — «Fără remindere SMS» своим маршрутом (`/profile` пишет все поля); очередь SMS снимается."""
     if (deny := api_guard(request)) is not None:
         return deny
     deny, p = await _owned(pid)
@@ -685,14 +647,7 @@ async def api_patient_anamneza(request: Request, pid: int):
 
 @router.post("/api/patients/{pid}/ocluzie")
 async def api_patient_ocluzie(request: Request, pid: int):
-    """{angle_dr, angle_st, overjet, overbite, incrucisata, deschisa, mediana_mm,
-    mediana_spre, nota, doctor} — строками; отсутствующий ключ — «не
-    сообщали» (прежнее значение цело), пустая строка — стирание поля.
-
-    `?odo=1` — запись из панели одонтограммы (этап 3 «ocluzie», 07.11): в
-    ответе свежая МОДЕЛЬ одонтограммы (`ocluzie` — поза и обводка в 3D сразу),
-    `&card=1` — рядом и фиша, как у записи зуба и плана с зуба. Без `odo` —
-    фиша, как было. Правило записи одно (`_save_ocluzie`)."""
+    """Прикус строками: ключа нет — не сообщали, "" — стереть; `?odo=1` — ответ моделью одонтограммы (+ `&card=1`)."""
     if (deny := api_guard(request)) is not None:
         return deny
     deny, p = await _owned(pid)
@@ -708,14 +663,7 @@ async def api_patient_ocluzie(request: Request, pid: int):
 
 @router.post("/api/patients/{pid}/plan")
 async def api_patient_plan_add(request: Request, pid: int):
-    """{tooth, procedure, doctor, price, due_date, service_id} — строками, как
-    из формы; `service_id` — ключ услуги, когда позицию взяли из прайса.
-
-    `?odo=1` — позиция С ЗУБА («Adaugă în plan» одонтограммы, 24.10): в ответе
-    свежая МОДЕЛЬ одонтограммы — в ней план зуба (вкладка «Tratament» панели),
-    и экран показывает позицию без перечитывания; `&card=1` — рядом и фиша (в
-    режиме `?views=` того же запроса), как в ответе записи зуба. Без `odo` —
-    фиша, как было. Правило записи одно (`_add_plan`), меняется только ответ."""
+    """Позиция плана строками, как из формы; `?odo=1` — с зуба: ответ моделью одонтограммы (+ `&card=1`)."""
     if (deny := api_guard(request)) is not None:
         return deny
     deny, p = await _owned(pid)
@@ -868,13 +816,7 @@ async def api_patient_doc_upload(request: Request, pid: int, file: UploadFile = 
 
 @router.post("/api/patients/{pid}/forms/{key}/sign")
 async def api_patient_form_sign(request: Request, pid: int, key: str):
-    """Подпись бланка на экране (09.11, `sign.py`; контракт —
-    side-session-notes/2026-11-09/sign-contract.md). JSON: signer, signer_name,
-    sig_patient, sig_doctor (у acord_plan и deviz), consents (у acord195), lang.
-    Права — как у «Încarcă semnat» (любой вошедший; маршрут открыт из сети:
-    планшет у кресла — не «опасное действие»). Ответ — свежая фиша + `doc`
-    (новая строка «Documente»). PDF на этой машине не делается (нет Edge) или
-    Edge не справился — 503 `pdf_none`/`pdf_err`, ничего не записано."""
+    """Подпись бланка на экране; права — как у «Încarcă semnat», и из сети (планшет у кресла); без PDF — 503."""
     if (deny := api_guard(request)) is not None:
         return deny
     deny, p = await _owned(pid)
@@ -898,7 +840,7 @@ async def api_patient_form_sign(request: Request, pid: int, key: str):
     if code != "ok_doc":
         return _reply(code)
     await db.log_event(pid, "sign", psign.event_text(key, sign, psign.sha256(data)))
-    # ответ «marketing» листа 195 — в фишу (10.11): DA/NU с экрана ставит отметку,
+    # ответ «marketing» листа 195 — в фишу: DA/NU с экрана ставит отметку,
     # без ответа (None) отметка прежняя
     mkt = (sign.get("consents") or {}).get("mkt") if key == "acord195" else None
     if isinstance(mkt, bool):
@@ -922,7 +864,7 @@ async def api_patient_doc_del(request: Request, pid: int, doc_id: int):
     return await _card_reply(request, pid, "" if await _drop_doc(pid, doc_id) else "doc_gone")
 
 
-# ---------- сканер (01.10): лист со сканера сразу в фишу ----------
+# ---------- сканер: лист со сканера сразу в фишу ----------
 
 @router.get("/api/scan/status")
 async def api_scan_status(request: Request):
@@ -935,9 +877,7 @@ async def api_scan_status(request: Request):
 
 @router.post("/api/patients/{pid}/scan/page")
 async def api_scan_page(request: Request, pid: int):
-    """Один лист со сканера в сессию пациента; ответ — превью всех страниц.
-    ⚠️ Сканирование — в потоке: иначе на эти 10–30 секунд замер бы журнал
-    у всех рабочих мест."""
+    """Лист со сканера в сессию пациента; скан — в потоке, иначе на 10–30 с замер бы журнал у всех мест."""
     if (deny := api_guard(request)) is not None:
         return deny
     deny, p = await _owned(pid)
@@ -989,9 +929,7 @@ async def api_scan_finish(request: Request, pid: int):
 
 @router.post("/api/documents/{doc_id}/open")
 async def api_doc_open(request: Request, doc_id: int):
-    """Открыть файл программой этого компьютера. Ответ всегда 200: запрос
-    состоялся, а `opened: false` с причиной велит клиенту скачать файл —
-    так же, как старый скрипт откатывался на ссылку."""
+    """Открыть файл программой этого ПК; ответ всегда 200, `opened: false` с причиной велит клиенту скачать."""
     if (deny := api_guard(request)) is not None:
         return deny
     err = await _open_doc(request, doc_id)
@@ -1001,7 +939,7 @@ async def api_doc_open(request: Request, doc_id: int):
 @router.get("/api/patients/{pid}/slots")
 async def api_patient_slots(request: Request, pid: int, date: str = "",
                             doctor: str = "", service: str = ""):
-    """Свободные старты у врача на дату — тот же eng.free_starts, что у бота."""
+    """Свободные старты у врача на дату — одна правда о занятости (`eng.free_starts`)."""
     if (deny := api_guard(request)) is not None:
         return deny
     deny, p = await _owned(pid)
@@ -1021,8 +959,7 @@ async def api_patient_appoint(request: Request, pid: int):
     if deny is not None:
         return deny
     body = await api_body(request)
-    # к чужому врачу из фиши не записать (22.10, права врача) — та же дверь,
-    # что у окна записи журнала
+    # к чужому врачу из фиши не записать — та же дверь, что у окна записи журнала
     if (deny := api_own_doctor(_s(body, "doctor"))) is not None:
         return deny
     code = await _appoint(pid, _s(body, "date"), _s(body, "time"),
@@ -1031,7 +968,7 @@ async def api_patient_appoint(request: Request, pid: int):
                              else "service" if code == "svc_not_agenda" else "")
 
 
-# ======================= дневник визита (C19) =======================
+# ======================= дневник визита =======================
 
 def _visit_payload(a: dict, rec: dict | None, items: list, back: str) -> dict:
     """Страница «Consultație» данными: визит, запись (или её нет), можно ли
@@ -1046,7 +983,7 @@ def _visit_payload(a: dict, rec: dict | None, items: list, back: str) -> dict:
                  "doctor": a["doctor"] or "", "status": status,
                  "status_label": STATUS_LABEL.get(status, status),
                  "comment": a.get("comment") or "",
-                 # шаблон дневника у услуги визита (10.11, core/visit_tpl)
+                 # шаблон дневника у услуги визита
                  "tpl": bool(vtpl.of(a.get("service_id") or ""))},
         "record": ({**{k: (rec.get(k) or "") for k in db.VISIT_FIELDS},
                     "created": _when(rec["created_at"]),
@@ -1059,8 +996,8 @@ def _visit_payload(a: dict, rec: dict | None, items: list, back: str) -> dict:
         "plan": {
             "linked": [{"id": it["id"], "text": pvisit.item_text(it)}
                        for it in items if it.get("appointment_id") == a["id"]],
-            # цена — числом (14.10): отметка финализирует, и цена входит в
-            # сольд; экран спрашивает об этом так же, как «Finalizează» плана
+            # цена — числом: отметка финализирует, и цена входит в сольд;
+            # экран спрашивает об этом так же, как «Finalizează» плана
             "open": [{"id": it["id"], "text": pvisit.item_text(it),
                       "in_lucru": it["status"] == "in_lucru",
                       "price": it["price_mdl"] or 0,
@@ -1086,10 +1023,7 @@ async def api_visit(request: Request, aid: int, back: str = ""):
 
 @router.get("/api/visits/{aid}/template")
 async def api_visit_template(request: Request, aid: int, done: str = ""):
-    """«Din șablon» (10.11): тексты шаблонов услуги визита и ОТМЕЧЕННЫХ
-    позиций плана (`?done=id,id` — активные позиции ЭТОГО пациента, чужие и
-    закрытые молча отбрасываются), с зубами и датой визита. Ничего не пишет:
-    графы заполняет клиент, и только пустые. Правило — `visit_tpl.compose`."""
+    """«Din șablon»: тексты шаблонов услуги визита и отмеченных активных позиций пациента; ничего не пишет."""
     if (deny := api_guard(request)) is not None:
         return deny
     ctx = await _visit_ctx(aid)
@@ -1129,19 +1063,15 @@ async def api_visit_save(request: Request, aid: int):
         a, rec, items, _visit_back(_s(body, "back"), a["patient_id"])))
 
 
-# ======================= одонтограмма (C21) =======================
-# Контракт — docs/dentpilot-2/clinical-chart.md: геометрия и клинические
-# правила серверные, React собирает и обслуживает интерактив. Модель —
-# odontogram.model; удача действия возвращает свежую модель целиком.
+# ======================= одонтограмма =======================
+# геометрия и клинические правила — сервера (odontogram.model); удача действия отдаёт свежую модель целиком
 
 async def _odontogram(pid: int, p: dict) -> dict:
     tmap = await db.teeth_map(pid)
     tooth_acts = await db.tooth_activity(pid)
     punti = await db.bridges(pid)
-    # позиции плана по зубу — вкладка «Tratament» панели зуба (24.10): строки
-    # те же, что у плана фиши (`_plan_item`), и в том же порядке. ⛔ Читать их
-    # открытием фиши нельзя: GET фиши пишет «Fișa deschisă» в журнал доступа
-    # (закон 195), а GET одонтограммы — нет
+    # план зуба — те же строки и порядок, что у плана фиши; не открытием фиши: её GET пишет
+    # «Fișa deschisă» в журнал доступа (закон 195), а GET одонтограммы — нет
     today = datetime.now(eng.TZ).date()
     plan = [_plan_item(it, today) for it in pcard.plan_view(await db.plan_items(pid))["items"]]
     m = podo.model(tmap, tooth_acts, punti, plan=plan)
@@ -1149,15 +1079,14 @@ async def _odontogram(pid: int, p: dict) -> dict:
                     "primary_doctor": p.get("primary_doctor") or ""}
     m["doctors"] = list(eng.DOCTORS.values())
     m["services"] = _plan_options()
-    # ⭐ Последний пародонтальный замер по зубам — «зуб 16 один объект»
-    # (контракт clinical-chart.md › «Один зуб на оба инструмента»). Осмотр тот
-    # же, что печатается в 043/e: `perio_last` пропускает пустые листы.
+    # последний замер пародонта по зубам — тот же осмотр, что печатается в 043/e
+    # (`perio_last` пропускает пустые листы)
     exam, prows = await db.perio_last(pid)
     m["perio"] = pperio.tooth_lines(exam, prows)
-    # тот же осмотр числами — слой пародонта в 3D (06.10): край по рецессии,
+    # тот же осмотр числами — слой пародонта в 3D: край по рецессии,
     # полоса кармана, кровоточивость, таблица точек в инспекторе
     m["perio_layer"] = pperio.layer(exam, prows)
-    # прошлые визиты для «Compară» (25.10): выбор — экрана, разница — своим GET
+    # прошлые визиты для «Compară»: выбор — экрана, разница — своим GET
     m["visits"] = podo.compare_visits(await db.patient_appointments(pid, 1000), today,
                                       await db.teeth_hist_since())
     m["ocluzie"] = _odo_ocluzie(await db.ocluzie(pid))
@@ -1165,13 +1094,7 @@ async def _odontogram(pid: int, p: dict) -> dict:
 
 
 def _odo_ocluzie(rec: dict | None) -> dict:
-    """Прикус для 3D (07.11, этап 2): поля и строка `summary` — те же, что у
-    фиши (`pcard.ocluzie_view`, строка = `poccl.line`, как на 043/e), зубы
-    граф încrucișată/deschisă — готовыми списками (`poccl.teeth_of`, клиент
-    своего разбора не заводит). ⛔ Читается таблицей, а не GET фиши: тот пишет
-    «Fișa deschisă» в журнал доступа (закон 195).
-    `recorded` — в записи есть что показать (`not is_empty`; запись, снятая до
-    пустой, — то же «не записано»). Не `filled` фиши: там «запись есть»."""
+    """Прикус для 3D — поля и строка, как у фиши; `recorded` — есть что показать (не `filled`: «запись есть»)."""
     v = pcard.ocluzie_view(rec)
     f = v["fields"]
     return {"recorded": not poccl.is_empty(rec), "fields": f, "summary": v["summary"],
@@ -1208,19 +1131,7 @@ async def api_odontogram(request: Request, pid: int):
 
 @router.post("/api/patients/{pid}/teeth/{tooth}")
 async def api_tooth_save(request: Request, pid: int, tooth: int):
-    """{state, state0, note, doctor, surfaces, marks}. Намерение — явным
-    полем (прайор 08-16): `surfaces` — карта {буква: состояние} или список
-    букв (одно состояние на все), отсутствует/null — форма о поверхностях не
-    сообщала; `marks` — список или null по той же причине; `state0` — что
-    показала форма. Отказ проверки 422 с полем.
-
-    `?card=1` — запись из фиши: рядом с моделью едет свежая фиша (`card`,
-    лента в режиме того же `?views=`), как в ответе любого действия фиши.
-    ⛔ Перечитывать её `GET /api/patients/{pid}` нельзя: это ОТКРЫТИЕ, и
-    каждое сохранение зуба писало бы в журнал доступа (закон 195) ложное
-    «Fișa deschisă». Тихого режима у того GET нет намеренно: им читал бы
-    фишу без следа любой, кто допишет параметр; здесь фиша — ответ на
-    запись, которая сама остаётся в летописи строкой «Dinte …»."""
+    """Запись зуба; `?card=1` — рядом свежая фиша: её GET — открытие, и запись писала бы ложное «Fișa deschisă»."""
     if (deny := api_guard(request)) is not None:
         return deny
     deny, p = await _owned(pid)
@@ -1236,9 +1147,7 @@ async def api_tooth_save(request: Request, pid: int, tooth: int):
 
 
 def _tooth_body(body: dict) -> dict:
-    """Поверхности, отметки и `state0` зуба из тела — один разбор на запись
-    зуба, запись пачкой и предпросмотр. Намерение — явным полем (прайор
-    08-16): нет поля — «не сообщали», а не «пусто»."""
+    """Поверхности, отметки и `state0` зуба из тела — один разбор на три пути; нет поля — «не сообщали», не «пусто»."""
     raw = body.get("surfaces")
     sf, sfmap = None, None
     if isinstance(raw, dict):
@@ -1293,16 +1202,7 @@ def _teeth_items(body: dict | None, *, base: bool) -> tuple[list | None, str]:
 
 @router.post("/api/patients/{pid}/teeth")
 async def api_teeth_save(request: Request, pid: int):
-    """«Salvează tot» (волна 2 одонтограммы, 25.10): черновики НЕСКОЛЬКИХ
-    зубов одной записью — {teeth: [{n, state, state0, note, doctor, surfaces,
-    marks, base}]}. Поля зуба — как у `POST …/teeth/{n}`, `base` — каким экран
-    показал зуб, когда начал правку.
-
-    Всё или ничего: негодный зуб — 422 `bad_card` (поле — его номер), зуб,
-    изменившийся с тех пор (другой компьютер, другая вкладка), — 409
-    `odo_conflict` с номером в тексте; в обоих случаях НЕ записано ничего.
-    Удача — свежая модель (+ фиша при `?card=1`, как у записи зуба); строка
-    летописи на каждый зуб — та же, что у записи по одному."""
+    """«Salvează tot»: черновики зубов одной записью, всё или ничего; зуб правили с тех пор (`base`) — 409."""
     if (deny := api_guard(request)) is not None:
         return deny
     deny, p = await _owned(pid)
@@ -1321,13 +1221,7 @@ async def api_teeth_save(request: Request, pid: int):
 
 @router.post("/api/patients/{pid}/odontogram/preview")
 async def api_odontogram_preview(request: Request, pid: int):
-    """Черновик зубов РИСУНКОМ до записи (волна 2 одонтограммы, 25.10):
-    {teeth: [{n, state, state0, note, doctor, surfaces, marks}]} → {teeth:
-    {"16": зуб модели}} — только присланные. Правило записи и построитель
-    зуба — те же, что у записи и модели (`db.preview_teeth`,
-    `odontogram.preview`), поэтому экран до записи и после неё один и тот же.
-    ⛔ Ничего не пишет: ни строки зуба, ни летописи, ни «Fișa deschisă» — это
-    не открытие фиши и не действие, а вид черновика."""
+    """Черновик зубов рисунком до записи — тем же построителем, что модель; ничего не пишет."""
     if (deny := api_guard(request)) is not None:
         return deny
     deny, p = await _owned(pid)
@@ -1343,14 +1237,7 @@ async def api_odontogram_preview(request: Request, pid: int):
 
 @router.get("/api/patients/{pid}/odontogram/compare")
 async def api_odontogram_compare(request: Request, pid: int):
-    """«Сравнить с визитом» (волна 2 одонтограммы, 25.10): `?visit=ID` →
-    {visit, known, since, changes, teeth, bridges, milk_open, records}. Визит —
-    из списка модели (`odontogram.compare_visits`): чужой, будущий, отменённый
-    — 404. `known` — есть ли история зубов на конец дня визита; нет — разницы
-    нет, экран говорит «нет данных», а `records` несёт ДОСЛОВНО строки летописи
-    по зубам после дня визита: факт записи, не догадка о состоянии.
-    ⛔ Ничего не пишет: ни «Fișa deschisă» (закон 195), ни строки зуба — это
-    вид экрана, как GET одонтограммы."""
+    """«Compară» с визитом `?visit=ID`: разница с концом его дня; нет истории — строки летописи; ничего не пишет."""
     if (deny := api_guard(request)) is not None:
         return deny
     deny, p = await _owned(pid)
@@ -1409,22 +1296,14 @@ async def api_bridge_del(request: Request, pid: int, bid: int):
     return msg_json(True, code, data=await _odontogram(pid, p))
 
 
-# ======================= пародонтограмма (C23) =======================
-# Единица здесь — датированный ОСМОТР, а не текущее состояние зуба: карта
-# пародонта имеет смысл только в сравнении во времени. Поэтому адрес несёт
-# `?exam=`, а удача действия возвращает выбранный осмотр целиком со сводкой:
-# BOP%, среднюю глубину и CAL СОХРАНЁННОГО осмотра считает сервер
-# (perio.summary), и эти числа уходят в печать и в §4 формы 043/e.
-# ⚠️ У клиента есть свой счёт тех же формул (`summarize`), но только для
-# ЧЕРНОВИКА: врач видит BOP% пока диктует, а не после записи. Владелец правила
-# остаётся один — записанные числа всегда приезжают отсюда.
+# ======================= пародонтограмма =======================
+
+# единица — датированный осмотр (адрес несёт `?exam=`); сводку сохранённого считает сервер — она уходит
+# в печать и 043/e, счёт клиента — только для черновика под диктовку
 
 
 def _tok(value) -> str:
-    """Одно значение в проволочный вид формы. Всё нечисловое и отрицательное
-    становится «x» — не-числом, которое разбор (`_perio_mm`) читает как «не
-    измеряли». ⛔ Не «0» и не обрезка по краю диапазона: 99 мм — это опечатка
-    ввода, и записать её пятнадцатью значит выдумать глубокий карман."""
+    """Значение в проволочный вид: нечисловое и отрицательное — «x», «не измеряли»; не обрезка: 99 мм — опечатка."""
     if isinstance(value, bool):
         return "x"
     if isinstance(value, int):
@@ -1436,15 +1315,7 @@ def _tok(value) -> str:
 
 
 def _perio_rows(raw) -> list:
-    """{"16": {pd, rec, bop, mob, furc}} → строки зубов разбором проволочного
-    вида (`tsvg.parse_perio`; до 13.10 тем же разбором шла старая форма).
-
-    ⛔ Второго парсера у API нет намеренно: диапазоны, длина шести точек и
-    отбрасывание чужих номеров живут в `teeth_svg`, и разойтись им негде.
-    ⚠️ Упаковка (`pack_perio`) для этого не годится: она ЗАЖИМАЕТ значение в
-    диапазон, а разбор — отбрасывает. Через API пришло бы «15 мм» там, где та
-    же опечатка в форме даёт «не измеряли».
-    """
+    """{"16": {pd, rec, bop, mob, furc}} → строки зубов единственным разбором (`tsvg.parse_perio`), не упаковкой."""
     if not isinstance(raw, dict):
         return []
     parts, sent = [], []
@@ -1452,11 +1323,8 @@ def _perio_rows(raw) -> list:
         if not str(num).strip().isdecimal() or not isinstance(row, dict):
             continue
         if not PERIO_ROW_KEYS <= row.keys():
-            # ⛔ Строка зуба — ЕДИНИЦА, и присылается целиком. Недостающее поле
-            # молча стало бы нулями, то есть стёрло бы рецессию, кровоточивость
-            # или подвижность у зуба, которого никто не трогал (прайор 08-16:
-            # «поля нет» ≠ «стереть»). Здесь нельзя ответить «не сообщали»: в
-            # базе строка перезаписывается целиком, половины у неё не бывает.
+            # строка зуба — единица: недостающее поле стало бы нулями и стёрло бы показания нетронутого
+            # зуба, а «не сообщали» здесь не ответить — в базе строка перезаписывается целиком
             raise ValueError(f"tooth {num}: строка зуба неполная")
         bop = row.get("bop")
         if isinstance(bop, list):
@@ -1480,10 +1348,8 @@ def _perio_rows(raw) -> list:
         r = got.get(n)
         if r is None or not (any(r["pd"]) or any(r["rec"]) or "1" in r["bop"]
                              or r["mob"] or r["furc"]):
-            # ⛔ Строка прислана, а показаний из неё не вышло ни одного (дробные
-            # миллиметры, слова, null) — это ОТКАЗ, а не удаление зуба. «Стереть»
-            # выражается иначе: зуб НЕ присылают, но называют в `covers`. Иначе
-            # `3.5` в шести точках молча снесло бы измеренный зуб с ответом 200.
+            # строка без единого показания (дробные мм, слова, null) — отказ, не удаление: иначе `3.5`
+            # снесло бы измеренный зуб с ответом 200; «стереть» — зуб в `covers` без строки
             raise ValueError(f"tooth {n}: ни одного показания")
     return rows
 
@@ -1492,13 +1358,7 @@ PERIO_ROW_KEYS = frozenset({"pd", "rec", "bop", "mob", "furc"})
 
 
 def _perio_covers(raw) -> set:
-    """Зубы, О КОТОРЫХ запись СООБЩАЕТ: те, что тронули на этом экране. Поля
-    нет — «не сообщали», и тогда не стирается ничего (прайор 08-16): клиент,
-    тронувший один зуб, не должен обнулять остальную карту — а место,
-    открывшее осмотр раньше, сносить чужой зуб (18.09).
-    ⚠️ Номер принимается и строкой: внутри `teeth` строковые числа берутся
-    везде (и ключ зуба, и значения), и только здесь строгость молча съедала бы
-    намерение стереть — отказа при этом человек не увидел бы."""
+    """Зубы, о которых запись сообщает (тронутые на экране); поля нет — не стирается ничего."""
     if not isinstance(raw, list):
         return set()
     out = set()
@@ -1507,6 +1367,7 @@ def _perio_covers(raw) -> set:
             continue
         if isinstance(x, int):
             out.add(x)
+        # и строкой, как в `teeth`: строгость только здесь молча съела бы «стереть»
         elif isinstance(x, str) and x.strip().isdecimal() and len(x.strip()) <= 3:
             out.add(int(x.strip()))
     return out & set(pperio.PERIO_TEETH)
@@ -1528,9 +1389,7 @@ async def _perio_model(pid: int, p: dict, want: str) -> dict:
 
 @router.get("/api/patients/{pid}/perio")
 async def api_perio(request: Request, pid: int, exam: str = ""):
-    """Осмотры пациента и измерения выбранного (по умолчанию — свежего):
-    шесть точек на зуб, CAL, сводка, пороги, рисунки зубов и справочники.
-    ⛔ GET ничего не создаёт: пустая карта приезжает с `exam: null`."""
+    """Осмотры пациента и измерения выбранного (по умолчанию свежего); GET ничего не создаёт: пусто — `exam: null`."""
     if (deny := api_guard(request)) is not None:
         return deny
     deny, p = await _owned(pid)
@@ -1553,18 +1412,7 @@ async def api_perio_new(request: Request, pid: int):
 
 @router.post("/api/patients/{pid}/perio/{eid}")
 async def api_perio_save(request: Request, pid: int, eid: int):
-    """{teeth: {"16": {pd, rec, bop, mob, furc}}, covers: [16, …], rev, doctor, note}.
-
-    Намерение — явными полями: `covers` называет зубы, О КОТОРЫХ запись
-    сообщает (стираются только они и только неприсланные), `doctor`/`note` без
-    поля не трогаются, `rev` — отпечаток осмотра при загрузке: разошёлся —
-    ответ тот же 200, но словами «осмотр правили и в другом месте»
-    (ok_perio_merged). ⛔ Строка зуба —
-    единица и присылается ЦЕЛИКОМ (все пять полей), иначе 422: половина строки
-    обнулила бы остальные измерения того же зуба. ⛔ Строка, из которой не
-    вышло ни одного показания, — тоже 422: «стереть» выражается тем, что зуб
-    НЕ прислан, хотя назван в `covers`. Чужой осмотр — 404 bad_perio; удача —
-    свежая карта со сводкой."""
+    """{teeth: {"16": {pd, rec, bop, mob, furc}}, covers, rev, doctor, note}; чужой осмотр — 404, удача — свежая карта."""
     if (deny := api_guard(request)) is not None:
         return deny
     deny, p = await _owned(pid)
