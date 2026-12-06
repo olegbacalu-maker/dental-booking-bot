@@ -4,7 +4,6 @@
 #   .\run-windows.ps1 -Job daily      # ежедневная задача (Планировщик заданий: раз в сутки)
 #   .\run-windows.ps1 -Backup         # копия базы в .\backups (Планировщик: раз в сутки)
 #   .\run-windows.ps1 -Check          # окружение готово?
-# Требуется: Python 3.13+, venv в ..\.venv (python -m venv .venv; .venv\Scripts\pip install -r requirements.txt).
 param([string]$Job = "", [switch]$Backup, [switch]$Check)
 $root = Split-Path -Parent $PSScriptRoot
 $envFile = Join-Path $PSScriptRoot "cloud.env"

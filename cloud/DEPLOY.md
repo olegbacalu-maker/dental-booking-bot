@@ -334,8 +334,10 @@ reload). Правильно: `docker compose up -d --force-recreate caddy` —
 
 ## 8. Без Docker
 
-Тот же сервер под systemd: `python3 -m venv /srv/cloud/.venv`, установить
-`requirements.txt`, код в `/srv/cloud`, секреты в `/srv/dentpilot/cloud.env`,
+Тот же сервер под systemd: код в `/srv/cloud`, venv на том же Python, что в
+образе (`python3.13 -m venv /srv/cloud/.venv`: lock собран под 3.13), пакеты из lock:
+`/srv/cloud/.venv/bin/pip install --require-hashes -r /srv/cloud/requirements.lock`,
+секреты в `/srv/dentpilot/cloud.env`,
 юнит `dentpilot-cloud.service` в `/etc/systemd/system/`, Caddy из пакета
 (`apt install caddy`) с `Caddyfile`, где upstream `127.0.0.1:8090`. Строки
 cron для этого варианта — внизу `cron.example`.
@@ -349,7 +351,7 @@ cron для этого варианта — внизу `cron.example`.
 
 ```
 cd cloud
-py -3.13 -m venv .venv && .venv\Scripts\pip install -r requirements.txt
+py -3.13 -m venv .venv && .venv\Scripts\pip install --require-hashes -r requirements.lock
 copy deploy\cloud.env.example deploy\cloud.env       # заполнить: пути Windows, DP_SECURE_COOKIES=0, DP_BASE_URL=http://127.0.0.1:8090
 .venv\Scripts\python -m app.tools keygen --kid 2026a --out C:\dentpilot\keys\2026a.pem
 .\deploy\run-windows.ps1 -Check

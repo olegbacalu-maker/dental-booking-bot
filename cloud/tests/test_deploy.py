@@ -282,6 +282,11 @@ def suite_files(res: Result) -> None:
     res.ok("Dockerfile, compose и Caddyfile — один порт",
            f'"--port", "{port}"' in compose and f"reverse_proxy cloud:{port}" in caddy
            and f"127.0.0.1:{port}" in unit)
+    pips = re.findall(r"pip install[^\n]*", dockerfile)
+    res.ok("Dockerfile ставит lock с хешами — версии, которые проверяет CI, а не свежие на день сборки",
+           "COPY requirements.lock ." in dockerfile and bool(pips)
+           and all("--require-hashes" in p and re.findall(r"-r (\S+)", p) == ["requirements.lock"] and "&&" not in p
+                   for p in pips), str(pips))
     host = re.search(r'"DP_BASE_URL", "https://([^"]+)"', config).group(1)
     res.ok("Caddyfile: домен из умолчания DP_BASE_URL", host in caddy and host in example)
     # 01.10, первый живой вход: Referrer-Policy no-referrer заставляет браузер
@@ -335,6 +340,12 @@ def suite_files(res: Result) -> None:
     res.ok("DEPLOY.md и README: кабинет — OAuth-клиент Google, redirect URI, /descarca",
            all(x in deploy_md for x in ("DP_GOOGLE_CLIENT_ID", "/auth/google/callback", "redirect_uri_mismatch"))
            and all(x in readme for x in ("DP_GOOGLE_CLIENT_ID", "/descarca", "/cont")))
+    installs = {name: re.findall(r"pip install[^\n`]*", text)
+                for name, text in (("DEPLOY.md", deploy_md), ("README.md", readme))}
+    res.ok("DEPLOY.md и README ставят пакеты из lock с хешами, как образ",
+           all(found and all("--require-hashes -r" in p and "requirements.lock" in p and "requirements.txt" not in p for p in found)
+               for found in installs.values()),
+           str(installs))
     # Бит исполняемости живёт в git (100755) — его и получает VPS при clone. У
     # Windows прав на исполнение в файловой системе нет вовсе, поэтому там
     # спрашиваем индекс git, а не диск.

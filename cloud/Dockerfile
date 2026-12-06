@@ -1,7 +1,8 @@
 FROM python:3.13-slim
 WORKDIR /srv/cloud
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Lock с хешами — те же версии, что проверяет CI; из requirements.txt косвенные брались бы свежие на день сборки.
+COPY requirements.lock .
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 COPY app ./app
 # База и ключ приходят томами; секреты — окружением (см. README.md)
 ENV DP_CLOUD_DB=/srv/data/cloud.db
