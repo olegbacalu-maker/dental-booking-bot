@@ -7,9 +7,7 @@ import { useFormTouched, type CardActions } from './actions'
 import { patientCard, type PatientCard, type ProfileForm } from './card'
 import { printHref } from './print'
 
-/* «Date pacient»: те же строки, та же форма и те же слова, что у старой
-   карточки; правила (имя обязательно, дата не в будущем, IDNP из 13 цифр,
-   чужой номер называется вслух) живут на сервере. */
+/* Правила (имя обязательно, дата не в будущем, IDNP из 13 цифр, чужой номер называется вслух) живут на сервере. */
 const T = {
   title: 'Date pacient',
   rows: {
@@ -73,11 +71,7 @@ interface Props {
    *  «Editează» предпросмотра списка (`?edit=1`). */
   editOpen: boolean
   onEditOpen: (open: boolean) => void
-  /** Просьба «Notiță»: курсор в заметки — один раз, потом `onNoteFocused`.
-   *  ⚠️ Только по ней, а не при любом раскрытии (14.10): форма ниже края
-   *  экрана, и курсор в невидимом поле забирал бы пробел и клавиши прокрутки
-   *  у «Editează»; и не при каждом возврате на вкладку (карточка
-   *  монтируется заново). */
+  /** Курсор в заметки — только по просьбе «Notiță» и один раз: невидимое поле ниже края забирало бы клавиши. */
   noteFocus: boolean
   onNoteFocused: () => void
   /** Ушли из фиши после полного удаления (адрес — от сервера). */
@@ -125,18 +119,8 @@ export function ProfileCard({ card, a, editOpen, onEditOpen, noteFocus, onNoteFo
     onNoteFocused()
   }, [noteFocus, onNoteFocused])
 
-  /* ⭐ Удача схлопывает форму, и всё под ней — кнопки архива, выгрузки,
-     стирания — уезжало вверх на её высоту (615 px), а низ карточки пустел
-     (Олег 22.10: «после изменений на сохранение страница прыгает»; замер
-     стендом: верх карточки стоит, низ уходит на 610–625 px). Якорь — как у
-     прокрутки браузера: низ карточки остаётся там, где был до схлопывания,
-     строки с результатом занимают место формы, «Editează profilul» встаёт
-     туда, где была «Salvează». Разница меряется ПОСЛЕ отрисовки по месту
-     (useLayoutEffect, до кадра — промежуточного кадра нет); браузер, который
-     удержал низ сам (якорь Chromium срабатывает через раз), даёт разницу 0,
-     и прокрутка не трогается. Мгновенно: это переход, не анимация.
-     ⛔ Только на удаче записи: закрытие кнопкой «Editează» компенсации не
-     получает — человек смотрит на неё, и сдвиг её вниз был бы хуже. */
+  /* Удача схлопывает форму — низ карточки остаётся на месте, как у якоря прокрутки браузера. Только на удаче:
+     закрытие кнопкой «Editează» не компенсируется — человек смотрит на неё. */
   useLayoutEffect(() => {
     if (editOpen || keepBottom.current === null) return
     const was = keepBottom.current
@@ -169,7 +153,7 @@ export function ProfileCard({ card, a, editOpen, onEditOpen, noteFocus, onNoteFo
     try {
       const r = await patientCard.erase(a.pid, a.views, confirm)
       if ('url' in r.data) {
-        goTo(r.data.url)          // фиши больше нет — в список, переходом (B4)
+        goTo(r.data.url)          // фиши больше нет — в список, переходом
         return
       }
       /* обезличено: фиша осталась — показываем её через тот же путь, что и
@@ -211,7 +195,7 @@ export function ProfileCard({ card, a, editOpen, onEditOpen, noteFocus, onNoteFo
         </label>
         <span className="ic"><Icon name={p.sms_off ? 'phone-off' : 'chat'} /></span>
       </div>
-      {/* согласие на маркетинг (10.11): DA/NU ставит подпись листа 195 на экране;
+      {/* согласие на маркетинг: DA/NU ставит подпись листа 195 на экране;
           по бумажному листу — регистратура, тем же полем (отзыв — «NU») */}
       <div className="frow dp-smsoff dp-mkt">
         <span>{T.mktRow}</span>

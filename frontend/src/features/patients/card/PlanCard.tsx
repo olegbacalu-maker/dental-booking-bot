@@ -15,22 +15,8 @@ import { printHref } from './print'
 import { SignDialog } from './sign/SignDialog'
 import { useLingering } from '../../../utils/motion'
 
-/* План лечения — те же слова, кнопки и порядок, что у старой карточки.
-   Переходы направленные: кнопку следующего шага, возможность отказа и
-   удаления называет сервер у каждой позиции (PLAN_EDGES). Отказ требует
-   ТЕКСТ (ст. 13(5) Legea 263/2005) — сервер отбивает пустой.
-   ⭐ Уровень 1 (01.10, слово Олега «план непонятен»): шапка колонок; одна
-   главная кнопка на строку, «Refuz» и «Șterge» — в меню «⋯»; полоса согласия
-   над списком (tipărit → semnat ✓, «план изменён после подписи»);
-   «Finalizează» с ценой спрашивает — прайс входит в сольд молча.
-   «Editează» в том же меню — у позиции, которую ещё не начали (`PlanEditDialog`).
-   Цена новой строки — из прайса, когда процедуру взяли из него (`planService`).
-   Шаблоны клиники: «Adaugă din șablon» рядом с добавлением строки — у всех, кто
-   видит план (`PlanTemplateDialog`), и он же в меню «⋯» карточки: у длинного
-   плана форма добавления далеко внизу. «Salvează ca șablon» в том же меню — у
-   того, кому сервер назвал право (`plan.can_template`, `PlanSaveTemplateDialog`).
-   «Tipărește devizul» — смета пациенту на руки (лист `deviz`): в строке итога и в
-   том же меню, только когда есть активные позиции — пустую смету давать незачем. */
+/* Шаг, отказ и удаление позиции называет сервер (PLAN_EDGES); отказ требует ТЕКСТ (ст. 13(5) Legea 263/2005).
+   «Adaugă din șablon» — и в меню «⋯» карточки: у длинного плана форма добавления далеко внизу. */
 const T = {
   title: 'Plan de tratament',
   active: 'plan activ:',
@@ -121,9 +107,8 @@ interface MenuAt { it: PlanItem; x: number; y: number }
 export function PlanCard({ card, a, onTooth, onUploadSigned, rowExtra, afterStep, rowAct }: Props) {
   const plan = card.plan
   const tabs = card.options.tab_states
-  /* вкладка: выбор человека живёт, пока сервер не сменил вкладку по
-     умолчанию (кончилось активное — открывается непустая), как на старой
-     странице после перезагрузки; выводится при отрисовке, без эффекта */
+  /* вкладка: выбор человека живёт, пока сервер не сменил вкладку по умолчанию (кончилось активное —
+     открывается непустая); выводится при отрисовке, без эффекта */
   const [tabPick, setTabPick] = useState({ def: plan.default_tab, tab: plan.default_tab })
   const tab = tabPick.def === plan.default_tab ? tabPick.tab : plan.default_tab
   const setTab = (t: string) => setTabPick({ def: plan.default_tab, tab: t })
@@ -136,7 +121,7 @@ export function PlanCard({ card, a, onTooth, onUploadSigned, rowExtra, afterStep
   useFormTouched(a, 'plan', Object.values(form).some((v) => v !== ''))
   const refuzDlg = useRef<HTMLDialogElement>(null)
   const [refuz, setRefuz] = useState<PlanItem | null>(null)
-  /* окно гаснет за ступень (07.11): название процедуры стоит до конца */
+  /* окно гаснет за ступень: название процедуры стоит до конца */
   const { shown: refuzShown } = useLingering(refuz)
   const [motiv, setMotiv] = useState('')
   const [motivBad, setMotivBad] = useState(false)
@@ -181,9 +166,7 @@ export function PlanCard({ card, a, onTooth, onUploadSigned, rowExtra, afterStep
         && !await ask({ text: T.confirmReia.replace('{what}', what(it)), ok: T.reia })) return
     if (it.status === 'finalizat'
         && !await ask({ text: T.confirmReopen.replace('{what}', what(it)), ok: T.reopen })) return
-    /* ⭐ финал с ценой двигает деньги: прайс входит в сольд без отдельной
-       записи платежа — до 01.10 об этом говорила одна мелкая строка под
-       карточкой платежей */
+    /* финал с ценой двигает деньги: прайс входит в сольд без отдельной записи платежа — поэтому вопрос */
     if (it.status === 'in_lucru' && it.price
         && !await ask({ text: T.confirmFin.replace('{what}', what(it)).replace('{price}', mdl(it.price)), ok: T.fin })) return
     const err = await a.act(() => patientCard.planStatus(a.pid, a.views, it.id, it.next))
@@ -434,8 +417,7 @@ function CardMenu({ at, onClose, onInsert, onSave, devizHref }: {
   )
 }
 
-/** Меню «⋯» строки плана: отказ и удаление — редкие действия, им не место
- *  тремя кнопками в каждой строке (01.10). Закрывается, как меню карточки. */
+/** Меню «⋯» строки плана: отказ и удаление — редкие действия, не кнопки в каждой строке. */
 function RowMenu({ at, busy, onClose, onEdit, onRefuz, onDel }: {
   at: MenuAt; busy: boolean; onClose: () => void
   onEdit: (it: PlanItem) => void; onRefuz: (it: PlanItem) => void; onDel: (it: PlanItem) => void

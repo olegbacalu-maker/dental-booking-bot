@@ -7,11 +7,8 @@ import { OcluziaCard, ocDirty, type OcDraft } from './OcluziaCard'
 import type { OclSave } from '../../clinical/OcluziaRecord'
 import { patientCard, type Ocluzie, type PatientCard } from './card'
 
-/* Прикус — графа «Ocluzia» 043/e (26.10). Здесь: не записан — серая пилюля и
-   раскрытая форма; записан — сводка словами листа, дата и автор, форма
-   свёрнута; черновик у хозяина, «modificări nesalvate»; сохранение шлёт ВСЕ
-   поля (отсутствующий ключ сервер читал бы как «не сообщали»); поле из отказа
-   сервера подсвечивается. Сервер и бумага — `test_ocluzie`. */
+/* Сохранение шлёт ВСЕ поля: отсутствующий ключ сервер читал бы как «не сообщали».
+   Сервер и бумага — `test_ocluzie`. */
 
 const EMPTY_FIELDS = { angle_dr: '', angle_st: '', overjet: '', overbite: '', incrucisata: '', deschisa: '', mediana_mm: '', mediana_spre: '', nota: '', doctor: '' }
 const NONE: Ocluzie = { filled: false, fields: EMPTY_FIELDS, summary: '', when: '', author: '' }
@@ -43,7 +40,7 @@ const details = () => document.querySelector('details.anform') as HTMLDetailsEle
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
-describe('OcluziaCard — графа «Ocluzia» 043/e (26.10)', () => {
+describe('OcluziaCard — графа «Ocluzia» 043/e', () => {
   it('не записана: серая пилюля (не риск), подсказка, форма раскрыта, Angle начинается с «neevaluat»', () => {
     render(<Host oc={NONE} />)
     expect(document.querySelector('.pill.grey')?.textContent).toBe('neînregistrată')
@@ -94,7 +91,7 @@ describe('OcluziaCard — графа «Ocluzia» 043/e (26.10)', () => {
   it('отказ сервера с полем — поле подсвечено; не число в мм подсвечено ещё до отправки', async () => {
     const err = new ApiError({ kind: 'validation', code: 'bad_occl_val', text: 'verificați câmpul', field: 'angle_dr' }, 'verificați câmpul')
     render(<Host oc={FULL} act={async () => err} />)
-    /* ⚠️ кадр 26.10: «не число» красило и Angle «I», и «13–43» — только мм */
+    /* «не число» красит только мм — не Angle «I» и не «13–43» */
     expect(document.querySelectorAll('.ocform .is-bad').length).toBe(0)
     fireEvent.change(screen.getByLabelText('Overjet (mm)'), { target: { value: 'mult' } })
     expect(screen.getByLabelText('Overjet (mm)').closest('label')?.className).toContain('is-bad')
@@ -104,7 +101,7 @@ describe('OcluziaCard — графа «Ocluzia» 043/e (26.10)', () => {
     await waitFor(() => expect(screen.getByLabelText('dreapta').closest('label')?.className).toContain('is-bad'))
   })
 
-  it('панель одонтограммы (07.11): раскрыта и у записанной, пишет своей записью (`save`, ?odo=1) мимо действия фиши; поле отказа подсвечено, кнопка занята на время записи', async () => {
+  it('панель одонтограммы: раскрыта и у записанной, пишет своей записью (`save`, ?odo=1) мимо действия фиши; поле отказа подсвечено, кнопка занята на время записи', async () => {
     const act = vi.fn()
     let done: (e: ApiError | null) => void = () => undefined
     const save = vi.fn<OclSave>(() => new Promise((r) => { done = r }))

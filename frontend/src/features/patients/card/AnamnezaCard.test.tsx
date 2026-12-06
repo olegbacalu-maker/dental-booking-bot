@@ -5,12 +5,8 @@ import type { CardActions } from './actions'
 import { AnamnezaCard, type AnDraft } from './AnamnezaCard'
 import { patientCard, type Anamneza, type PatientCard } from './card'
 
-/* Опросник анамнеза — «Niciuna dintre afecțiunile de mai sus» (Олег 23.10):
-   тринадцатая строка списка, взаимоисключающая с двенадцатью. Здесь — что
-   клиент снимает другую сторону сам (сервер на оба разом отвечает отказом,
-   `test_anamneza.suite_none`), что свободные поля она не трогает и что
-   сохранённый ответ виден серым чипом словами медзаписи с датой. Экран
-   целиком (полоса в шапке, вкладки) — `PatientCardScreen.test`. */
+/* «Niciuna…» и двенадцать исключают друг друга: другую сторону клиент снимает сам (сервер на оба отвечает
+   отказом, `test_anamneza.suite_none`). Экран целиком — `PatientCardScreen.test`. */
 
 const FLAGS = [
   { id: 'cardio', label: 'Boli cardiovasculare / hipertensiune' },
@@ -36,7 +32,7 @@ const card = (an: Anamneza) => ({
   options: { anamneza_flags: FLAGS, anamneza_none: NONE, anamneza_texts: TEXTS },
 }) as unknown as PatientCard
 
-/** Экран держит черновик (01.10) — здесь его роль играет хозяин. */
+/** Экран держит черновик — здесь его роль играет хозяин. */
 function Host({ an }: { an: Anamneza }) {
   const [draft, setDraft] = useState<AnDraft | null>(null)
   const a: CardActions = {
@@ -52,7 +48,7 @@ const checked = () => Array.from(document.querySelectorAll<HTMLInputElement>('.a
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
-describe('опросник: «Niciuna dintre afecțiunile de mai sus» (23.10)', () => {
+describe('опросник: «Niciuna dintre afecțiunile de mai sus»', () => {
   it('тринадцатая строка — последняя в списке, на всю ширину (annone); отмечено то, что в flags', () => {
     render(<Host an={ANAM} />)
     const labels = Array.from(document.querySelectorAll('.anbox label'))

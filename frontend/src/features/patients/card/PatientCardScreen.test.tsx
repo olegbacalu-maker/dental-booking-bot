@@ -10,7 +10,7 @@ import type { PatientCard } from './card'
 import { mdl } from './card'
 import { loadPatientCard, PatientCardScreen } from './PatientCardScreen'
 
-/* Подмена слоя сети — ТОЛЬКО в этих проверках (§26). */
+/* Подмена слоя сети — ТОЛЬКО в этих проверках. */
 const { get, post, postForm } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), postForm: vi.fn() }))
 vi.mock('../../../services/api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../services/api')>()
@@ -290,14 +290,8 @@ describe('mdl', () => {
 })
 
 describe('PatientCardScreen', () => {
-  /* ⚠️ Самая тяжёлая проверка набора, и предел у неё СВОЙ (06.10). Вкладки
-     обходятся в ОДНОЙ проверке намеренно: её утверждение — «за весь обход фиша
-     открыта один раз» (журнал доступа); первой в файле она ещё и платит за
-     прогрев всех карточек фиши. Поодиночке — 0,5–0,6 с, в полном прогоне на
-     машине разработчика — 1,4–5,4 с, и замер по шагам показал: медленнее
-     становятся ВСЕ шаги поровну, то есть не хватает процессора параллельным
-     jsdom, а не висит ожидание. Стандартные 5 с vitest её обрывали. Зависший
-     шаг по-прежнему ловит предел `waitFor` (3 с, src/test/setup.ts). */
+  /* Вкладки — в ОДНОЙ проверке: «за весь обход фиша открыта один раз». В полном прогоне параллельные jsdom
+     замедляют все шаги, 5 с vitest мало; зависший шаг ловит `waitFor` (3 с). */
   it('успех: шапка и Rezumat сразу; остальное — по вкладкам, без нового открытия фиши', { timeout: 15_000 }, async () => {
     serve()
     const { router } = open()
@@ -315,7 +309,7 @@ describe('PatientCardScreen', () => {
     /* «De făcut»: строки сервера словами экрана, красное первым */
     expect(Array.from(document.querySelectorAll('.dp-todo li b')).map((b) => b.textContent))
       .toEqual(['De achitat 300 MDL', 'Acordul la plan nu e semnat'])
-    /* итог визитов — то, что было тремя плитками «сколько»; давность словом («ieri», не «1 zile») */
+    /* итог визитов; давность словом («ieri», не «1 zile») */
     expect(document.querySelector('.dp-vsum')?.textContent).toBe('3 vizite · ultima 17.09.2026 (ieri) · 1 procedură finalizată')
     /* крошки «Pacienți › Nume» — подпись раздела */
     expect(document.querySelector('.dp-react-root > .sub')?.textContent).toBe('Pacienți›Pin Test')
@@ -337,7 +331,7 @@ describe('PatientCardScreen', () => {
     expect(document.querySelector('.dp-pedit')).toBeNull()
     // Rezumat: ближайший визит, история, предупреждения, летопись, быстрые действия
     expect(document.querySelector('.tline.next')?.textContent).toContain('20.09.2026 09:30')
-    /* B6 шаг 4: дневник открывается во вкладке Vizite, визит — адресом */
+    /* дневник открывается во вкладке Vizite, визит — адресом */
     expect((screen.getByText('+ Consultație') as HTMLAnchorElement).getAttribute('href')).toBe('/admin/patient/5?tab=vizite&visit=3')
     expect(screen.getByText(/: Pulpită 26/)).toBeTruthy()
     expect(document.querySelectorAll('.acti').length).toBe(10)
@@ -355,7 +349,7 @@ describe('PatientCardScreen', () => {
     expect(screen.getByText('1/3 finalizate · 1 refuzate')).toBeTruthy()
     expect(within(rowOf('Coroană 11')).getByText('Finalizează')).toBeTruthy()
     expect(within(rowOf('Extracție 48')).getByText('Începe')).toBeTruthy()
-    /* отказ и удаление — в меню «⋯» строки (01.10); что в нём — отдельная проверка ниже */
+    /* отказ и удаление — в меню «⋯» строки; что в нём — отдельная проверка ниже */
     expect(within(rowOf('Extracție 48')).getByRole('button', { name: /Mai multe acțiuni/ })).toBeTruthy()
     expect(within(rowOf('Extracție 48')).queryByLabelText(/Șterge poziția/)).toBeNull()
     expect(screen.getByText('1 900 MDL', { selector: '.ptotal b' })).toBeTruthy()
@@ -525,7 +519,7 @@ describe('PatientCardScreen', () => {
         { tooth: '', procedure: 'Igienizare', doctor: 'Dr. Activ Doi', due_date: '2026-12-01', service_id: 'hygiene' }))
     })
 
-    it('⛔ с движением окно правки гаснет: «Renunță» и удачная запись держат узел до конца перехода', async () => {
+    it('с движением окно правки гаснет: «Renunță» и удачная запись держат узел до конца перехода', async () => {
       allowMotion()
       try {
         await planned()
@@ -564,7 +558,7 @@ describe('PatientCardScreen', () => {
       fireEvent.change(fld('Procedură'), { target: { value: 'Tratament de canal' } })
       expect(fld('Preț, MDL').value).toBe('')
       expect(note()).toBe('în listă: 1200–1800 MDL, scrieți prețul')
-      /* ⛔ место под подсказку прайса занято и без неё: окно по центру экрана высоту при наборе не меняет */
+      /* место под подсказку прайса занято и без неё: окно по центру экрана высоту при наборе не меняет */
       const slot = () => (dlg() as HTMLElement).querySelector('.pe-note')
       expect(slot()?.contains((dlg() as HTMLElement).querySelector('.dp-price-note'))).toBe(true)
       fireEvent.change(fld('Procedură'), { target: { value: 'Ceva în afara listei' } })
@@ -663,8 +657,8 @@ describe('PatientCardScreen', () => {
   })
 
   it('удаление того, чего уже нет (сняли с другого места): 404 — плашка сервера, фиша остаётся', async () => {
-    /* ⚠️ Сервер отвечает 404 с кодом и текстом и БЕЗ фиши: тихий успех отдавал
-       фишу целиком мимо журнала доступа. 404 действия — не «фиши нет». */
+    /* Сервер отвечает 404 с кодом и текстом и БЕЗ фиши: иначе фиша ушла бы целиком мимо журнала доступа.
+       404 действия — не «фиши нет». */
     serve()
     post.mockRejectedValueOnce(new ApiError({ kind: 'server', status: 404, code: 'alert_gone', text: 'Atenționarea nu mai există — reîmprospătați pagina' }, 's'))
     open()
@@ -741,7 +735,7 @@ describe('PatientCardScreen', () => {
     expect(screen.getByText('ștearsă definitiv')).toBeTruthy()
     fireEvent.change(screen.getByLabelText('scrieți STERG'), { target: { value: 'sterg' } })
     fireEvent.click(screen.getByText('Șterge definitiv'))
-    /* B4: в список — ПЕРЕХОДОМ (плашку «ștearsă» несёт адрес); `navigate` экрана — входу */
+    /* в список — ПЕРЕХОДОМ (плашку «ștearsă» несёт адрес); `navigate` экрана — входу */
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search)
       .toBe('/admin/search?msg=ok_del'))
     expect(navigate).not.toHaveBeenCalled()
@@ -771,7 +765,7 @@ describe('PatientCardScreen', () => {
     fireEvent.click(screen.getByText('accesările'))
     expect(await screen.findByText('Fișa deschisă')).toBeTruthy()
     expect(get).toHaveBeenCalledWith('/patients/5/activity?views=1')
-    /* ⭐ Адрес ведёт РОУТЕР (не history мимо него): его и читают загрузчик и действия. */
+    /* Адрес ведёт РОУТЕР (не history мимо него): его и читают загрузчик и действия. */
     await waitFor(() => expect(router.state.location.search).toBe('?views=1'))
     expect(screen.getByText('ascunde accesările')).toBeTruthy()
     /* переключатель не открывает фишу заново: одна полная загрузка — одна запись в журнале */
@@ -880,18 +874,18 @@ describe('PatientCardScreen', () => {
   })
 
   it('зуб из фиши: свежая фиша едет в ответе записи, а не новым открытием (журнал доступа)', async () => {
-    /* ⚠️ Раньше фиша перечитывала себя GET-ом после записи зуба — на сервере
-       это ОТКРЫТИЕ, и каждое сохранение зуба писало ложное «Fișa deschisă». */
+    /* После записи зуба фиша не перечитывает себя GET-ом: на сервере это ОТКРЫТИЕ, и каждое сохранение
+       зуба писало бы ложное «Fișa deschisă». */
     const after: PatientCard = {
       ...CARD, hero: { ...CARD.hero, pills: [...CARD.hero.pills.slice(0, 3), { tone: 'purple', icon: 'set', text: '2 implante' }] },
     }
     const saveTooth11 = async () => {
       await odoReady()
       fireEvent.click(document.querySelector('#odo .tooth-btn[data-n="11"]') as HTMLElement)
-      /* B6 шаг 2: во вкладке тот же рабочий стол, что на детальной — инспектор, не диалог */
+      /* во вкладке тот же рабочий стол, что на детальной — инспектор, не диалог */
       const insp = document.querySelector('.insp') as HTMLElement
       expect(within(insp).getByText('11', { selector: '.dp-tp-num' })).toBeTruthy()
-      // кисть (11.10): кариес — только по поверхностям: кисть в руку, клик по O на кресте
+      // кисть: кариес — только по поверхностям: кисть в руку, клик по O на кресте
       fireEvent.click(within(insp).getByRole('button', { name: /^Carie/ }))
       fireEvent.click(within(insp).getByRole('button', { name: /^O ocluzal/ }))
       fireEvent.click(within(insp).getByText('Salvează'))
@@ -1118,13 +1112,13 @@ describe('PatientCardScreen', () => {
     await tabTo('Odontogramă')
     expect(router.state.location.search).toBe('?tab=odonto')
     expect(document.querySelector('.perio')).toBeNull()
-    // ссылки «Parodontogramă» на экране одонтограммы больше нет (09.10) — обратно вкладкой фиши
+    // ссылки «Parodontogramă» на экране одонтограммы нет — обратно вкладкой фиши
     fireEvent.click(strip().getByRole('tab', { name: 'Parodontogramă' }))
     await strip().findByRole('tab', { name: 'Parodontogramă', selected: true })
     await waitFor(() => expect(get).toHaveBeenLastCalledWith('/patients/5/perio', expect.anything()))
   })
 
-  it('лист пародонтограммы приезжает С ФИШЕЙ: вкладка рисует лист сразу, без «Se încarcă» и второго запроса (Олег 07.10: «прыжок страницы»)', async () => {
+  it('лист пародонтограммы приезжает С ФИШЕЙ: вкладка рисует лист сразу, без «Se încarcă» и второго запроса', async () => {
     serve()
     open('/admin/patient/5')
     await settled()
@@ -1197,7 +1191,7 @@ describe('PatientCardScreen', () => {
     }
   })
 
-  it('осмотр пародонта записан во вкладке — одонтограмма при возврате грузится заново, а не с фишей (Олег 07.10: «Parodont не работает»)', async () => {
+  it('осмотр пародонта записан во вкладке — одонтограмма при возврате грузится заново, а не с фишей', async () => {
     serve()
     const { router } = open('/admin/patient/5?tab=odonto')
     await settled()
@@ -1259,7 +1253,7 @@ describe('PatientCardScreen', () => {
     expect(opens()).toBe(1)
   })
 
-  /* ---- 01.10: риски в шапке, «Anamneză» рядом с 043/e, черновик, «назад» с листов ---- */
+  /* ---- риски в шапке, «Anamneză» рядом с 043/e, черновик, «назад» с листов ---- */
 
   it('шапка: полоса рисков — предупреждения и анамнез одной строкой, на всех вкладках', async () => {
     serve()
@@ -1273,7 +1267,7 @@ describe('PatientCardScreen', () => {
     expect(risk().textContent).toContain('Alergii: latex')
   })
 
-  it('29.10: строка срока «Rechemări» под полосой рисков: просрочено красным, скоро янтарным, «nu reamintim · Anulează» только с правом', async () => {
+  it('строка срока «Rechemări» под полосой рисков: просрочено красным, скоро янтарным, «nu reamintim · Anulează» только с правом', async () => {
     const line = { service: 'Igienizare', service_id: 'hygiene', last: '02.04.2026', next: '02.10.2026', late_days: 4,
       late: 'întârziere 4 zile', stop: false, can_clear: false, mark: null }
     serve({ ...CARD, recall: [line, { ...line, service: 'Consultație', service_id: 'consult', late_days: -9, late: 'peste 9 zile' }] })
@@ -1325,7 +1319,7 @@ describe('PatientCardScreen', () => {
     serve({ ...CARD, alerts: [], anamneza: { ...CARD.anamneza, filled: false, state: 'none', n_risk: 0, marked: [], free: [] } })
     open()
     await settled()
-    /* анамнез не собирали — баннер-предупреждение (08.10), не полоса рисков */
+    /* анамнез не собирали — баннер-предупреждение, не полоса рисков */
     expect(screen.queryByRole('note', { name: 'Riscuri medicale' })).toBeNull()
     const note = screen.getByRole('alert')
     expect(note.textContent).toContain('Anamneza nu a fost completată.')
@@ -1333,7 +1327,7 @@ describe('PatientCardScreen', () => {
     await strip().findByRole('tab', { name: 'Date pacient', selected: true })
   })
 
-  it('23.10: третье состояние — собран, рисков нет, заявил, что здоров: серая полоса «Neagă afecțiunile din chestionar» с датой, без баннера и без полосы рисков; «Anamneză ›» ведёт в опросник, где серый чип и «Niciuna…» отмечена', async () => {
+  it('третье состояние — собран, рисков нет, заявил, что здоров: серая полоса «Neagă afecțiunile din chestionar» с датой, без баннера и без полосы рисков; «Anamneză ›» ведёт в опросник, где серый чип и «Niciuna…» отмечена', async () => {
     serve({ ...CARD, alerts: [], anamneza: { ...CARD.anamneza, state: 'ok', n_risk: 0, denies: true, flags: ['niciuna'], marked: [], free: [], when: '03.11.2025' } })
     open()
     await settled()
@@ -1353,7 +1347,7 @@ describe('PatientCardScreen', () => {
     expect(document.querySelector('.dp-alerts .alert.anam')).toBeNull()
   })
 
-  it('09.10: блок «Atenționări» на Rezumat сводный — пометки + риски анамнеза серыми; «Modifică în Anamneză ›» ведёт в опросник; на Date pacient блок с формой под опросником', async () => {
+  it('блок «Atenționări» на Rezumat сводный — пометки + риски анамнеза серыми; «Modifică în Anamneză ›» ведёт в опросник; на Date pacient блок с формой под опросником', async () => {
     serve()
     open()
     await settled()
@@ -1372,7 +1366,7 @@ describe('PatientCardScreen', () => {
     expect(screen.getByLabelText('Atenționări medicale')).toBeTruthy()
   })
 
-  it('09.10: без пометок и без рисков анамнеза — пустое состояние; риски без пометок — не пустое', async () => {
+  it('без пометок и без рисков анамнеза — пустое состояние; риски без пометок — не пустое', async () => {
     serve({ ...CARD, alerts: [], anamneza: { ...CARD.anamneza, state: 'ok', n_risk: 0, marked: [], free: [] } })
     open()
     await settled()
@@ -1385,7 +1379,7 @@ describe('PatientCardScreen', () => {
     expect(document.querySelectorAll('.dp-alerts .alert.anam').length).toBe(3)
   })
 
-  it('09.10: ?tab=date&anamneza=1 (кнопка «Anamneză» в повестке) открывает фишу сразу с раскрытым опросником', async () => {
+  it('?tab=date&anamneza=1 (кнопка «Anamneză» в повестке) открывает фишу сразу с раскрытым опросником', async () => {
     serve()
     open('/admin/patient/5?tab=date&anamneza=1')
     await settled()
@@ -1393,10 +1387,9 @@ describe('PatientCardScreen', () => {
     expect((document.querySelector('details.anform') as HTMLDetailsElement).open).toBe(true)
   })
 
-  it('14.10: «Completează anamneza» открывает вкладку на своём месте — экран не подводится', async () => {
-    /* Подвод ставил заголовок опросника ПОД липкую шапку программы, а вкладки
-       и шапка фиши уезжали за край (замер 1920×1000: заголовок на 19 px при
-       шапке до 72) — слово Олега: «просто переключиться на вкладку». */
+  it('«Completează anamneza» открывает вкладку на своём месте — экран не подводится', async () => {
+    /* подвод ставил заголовок опросника под липкую шапку программы (1920×1000: на 19 px при шапке
+       до 72), а вкладки и шапку фиши уводил за край */
     const scroll = vi.fn()
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll })
     try {
@@ -1412,7 +1405,7 @@ describe('PatientCardScreen', () => {
     }
   })
 
-  it('14.10: ?tab=date&edit=1 («Editează» предпросмотра в списке) — Date pacient с раскрытой формой', async () => {
+  it('?tab=date&edit=1 («Editează» предпросмотра в списке) — Date pacient с раскрытой формой', async () => {
     serve()
     open('/admin/patient/5?tab=date&edit=1')
     await settled()
@@ -1425,7 +1418,7 @@ describe('PatientCardScreen', () => {
     expect((document.querySelector('.dp-pedit') as HTMLElement).style.display).toBe('none')
   })
 
-  it('14.10: курсор в заметки — только по «Notiță» и один раз; «Editează» (?edit=1) курсор не ставит', async () => {
+  it('курсор в заметки — только по «Notiță» и один раз; «Editează» (?edit=1) курсор не ставит', async () => {
     /* Форма ниже края экрана (1920×1000: с 1074 px): курсор в невидимых
        заметках забирал бы пробел и клавиши прокрутки. И просьба разовая —
        карточка на вкладке монтируется заново при каждом возврате. */
@@ -1447,7 +1440,7 @@ describe('PatientCardScreen', () => {
     expect(notes()).toBe(false)
   })
 
-  it('10.11: «Acord marketing» в Date pacient — не спрашивали: DA/NU по бумаге; ответ с экрана и вручную — словом с датой; галочка шлёт только ok', async () => {
+  it('«Acord marketing» в Date pacient — не спрашивали: DA/NU по бумаге; ответ с экрана и вручную — словом с датой; галочка шлёт только ok', async () => {
     serve({ ...CARD, profile: { ...CARD.profile, mkt: { ok: null, at: '', src: '' } } })
     const da = { ...CARD, profile: { ...CARD.profile, mkt: { ok: true, at: '10.11.2026', src: 'manual' } } }
     const nu = { ...CARD, profile: { ...CARD.profile, mkt: { ok: false, at: '10.11.2026', src: 'manual' } } }
@@ -1472,7 +1465,7 @@ describe('PatientCardScreen', () => {
     expect(tabOn()).toBe('Date pacient')
   })
 
-  it('10.11: «Acord marketing» после подписи листа 195 на экране — DA «semnat pe ecran» с датой', async () => {
+  it('«Acord marketing» после подписи листа 195 на экране — DA «semnat pe ecran» с датой', async () => {
     serve({ ...CARD, profile: { ...CARD.profile, mkt: { ok: true, at: '09.11.2026', src: 'ecran' } } })
     open('/admin/patient/5?tab=date')
     await settled()
@@ -1483,7 +1476,7 @@ describe('PatientCardScreen', () => {
     expect((within(row).getByRole('checkbox') as HTMLInputElement).checked).toBe(true)
   })
 
-  it('14.10: «Medic curant» выбирается прямо в шапке — POST только врача, шапка из ответа, вкладка та же', async () => {
+  it('«Medic curant» выбирается прямо в шапке — POST только врача, шапка из ответа, вкладка та же', async () => {
     serve({ ...CARD, profile: { ...CARD.profile, primary_doctor: '' } })
     post.mockResolvedValueOnce(ok({ ...CARD, profile: { ...CARD.profile, primary_doctor: 'Dr. Activ Trei' } },
       'ok_card', 'Fișa pacientului a fost actualizată'))
@@ -1500,7 +1493,7 @@ describe('PatientCardScreen', () => {
     expect(tabOn()).toBe('Rezumat')
   })
 
-  it('14.10: врач не из списка клиники виден в шапке; «Fără medic curant» снимает; отказ возвращает прежнего', async () => {
+  it('врач не из списка клиники виден в шапке; «Fără medic curant» снимает; отказ возвращает прежнего', async () => {
     serve({ ...CARD, profile: { ...CARD.profile, primary_doctor: 'Dr. Plecat' } })
     post.mockRejectedValueOnce(new ApiError({ kind: 'network', detail: 'x' }, 'x'))
     open()
@@ -1521,7 +1514,7 @@ describe('PatientCardScreen', () => {
     await settled()
     const fisa = () => screen.getByRole('link', { name: /Fișa 043\/e/ }) as HTMLAnchorElement
     expect(fisa().getAttribute('href')).toBe('/admin/patient/5/fisa043?back=%2Fadmin%2Fpatient%2F5')
-    /* «Anamneză ›» — в полосе рисков (из шапки кнопка снята, 08.10) */
+    /* «Anamneză ›» — в полосе рисков */
     fireEvent.click(screen.getByRole('button', { name: /^Anamneză/ }))
     await strip().findByRole('tab', { name: 'Date pacient', selected: true })
     expect((document.querySelector('details.anform') as HTMLDetailsElement).open).toBe(true)
@@ -1553,7 +1546,7 @@ describe('PatientCardScreen', () => {
     expect(screen.queryByRole('menuitem', { name: /Tipărește devizul/ })).toBeNull()
   })
 
-  /* ---- 01.10: Documente — центр бумаг, план уровня 1 ---- */
+  /* ---- Documente — центр бумаг; строки плана и полоса согласия ---- */
 
   it('Documente: бланки со статусом над файлами; «Încarcă semnat» выбирает категорию', async () => {
     serve()
@@ -1611,7 +1604,7 @@ describe('PatientCardScreen', () => {
     expect(document.querySelector('.dvbody img')?.getAttribute('src')).toBe('/admin/doc/9?inline=1')
   })
 
-  it('план уровня 1: шапка колонок, одна кнопка на строку, отказ и удаление в меню, полоса согласия ведёт в Documente', async () => {
+  it('план: шапка колонок, одна кнопка на строку, отказ и удаление в меню, полоса согласия ведёт в Documente', async () => {
     serve()
     open()
     await settled()
@@ -1664,7 +1657,7 @@ describe('PatientCardScreen', () => {
     expect((document.querySelector('.dp-form[data-form="acord_plan"]') as HTMLElement).textContent).toContain('semnat 01.10.2026')
   })
 
-  /* ---- 09.11: подпись на экране — «Semnează» по `forms[].sign`, окно, ответ — свежая фиша ---- */
+  /* ---- подпись на экране — «Semnează» по `forms[].sign`, окно, ответ — свежая фиша ---- */
 
   it('Documente: «Semnează» только там, где сервер разрешил (sign); в плане — «Semnează pe ecran»', async () => {
     const off = { ...CARD, forms: CARD.forms.map((f) => f.key === 'chestionar' ? { ...f, sign: false } : f) }
@@ -1755,7 +1748,7 @@ describe('PatientCardScreen', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/patients/5/plan/1/status', { to: 'finalizat', motiv: '' }))
   })
 
-  it('зуб → план из вкладки Odontogramă (01.10; 24.10 — ответ моделью): позиция уходит на маршрут плана в режиме ленты, свежие модель с планом зуба и фиша — из ответа, не новым открытием', async () => {
+  it('зуб → план из вкладки Odontogramă (ответ моделью): позиция уходит на маршрут плана в режиме ленты, свежие модель с планом зуба и фиша — из ответа, не новым открытием', async () => {
     const added: PatientCard = {
       ...CARD,
       plan: {
@@ -1779,7 +1772,7 @@ describe('PatientCardScreen', () => {
     await odoReady()
     fireEvent.click(document.querySelector('#odo .tooth-btn[data-n="11"]') as HTMLElement)
     const insp = document.querySelector('.insp') as HTMLElement
-    /* «Adaugă în plan» — во вкладке «Tratament» панели зуба (24.10, макет B) */
+    /* «Adaugă în plan» — во вкладке «Tratament» панели зуба */
     fireEvent.click(within(insp).getByRole('tab', { name: /^Tratament/ }))
     fireEvent.click(within(insp).getByRole('button', { name: 'Adaugă în plan' }))
     const dlg = document.querySelector('dialog.dp-plan-dlg') as HTMLDialogElement
@@ -1801,7 +1794,7 @@ describe('PatientCardScreen', () => {
     /* диалог закрывает эффект — после коммита плашки, поэтому ждём */
     await waitFor(() => expect(dlg.hasAttribute('open')).toBe(false))
     expect(opens()).toBe(1)
-    /* модель и фиша — из ответа (24.10): тот же узел диалога, ни одного GET дуги
+    /* модель и фиша — из ответа: тот же узел диалога, ни одного GET дуги
        после ответа, выбранный зуб на месте, ожидания не было */
     expect(arcGets()).toBe(before)
     expect(dlg.isConnected).toBe(true)
@@ -1827,7 +1820,7 @@ describe('PatientCardScreen', () => {
     await tabTo('Rezumat')
     expect(strip().getByRole('tab', { name: /Date pacient/ }).querySelector('.rg-n.dot')).toBeTruthy()
     await tabTo('Date pacient')
-    /* до 01.10 вкладка размонтировалась и галочка возвращалась к сохранённой */
+    /* вкладка размонтирована, а галочка не вернулась к сохранённой: черновик — у экрана */
     expect(diabet().checked).toBe(false)
     /* уход с фиши — вопрос; отказ оставляет на месте */
     vi.spyOn(window, 'confirm').mockReturnValueOnce(false)
@@ -1844,7 +1837,7 @@ describe('PatientCardScreen', () => {
     expect(strip().getByRole('tab', { name: /Date pacient/ }).querySelector('.rg-n.dot')).toBeNull()
   })
 
-  it('прикус (26.10; место — 07.11, вариант D): в «Date pacient» строка со ссылкой, форма — в панели вкладки Odontogramă; черновик переживает вкладки, точка — на Odontogramă, уход называет прикус; запись — с моделью (?odo=1)', async () => {
+  it('прикус: в «Date pacient» строка со ссылкой, форма — в панели вкладки Odontogramă; черновик переживает вкладки, точка — на Odontogramă, уход называет прикус; запись — с моделью (?odo=1)', async () => {
     serve()
     const { router } = open()
     await settled()
@@ -1915,8 +1908,8 @@ describe('PatientCardScreen', () => {
     expect(router.state.location.search).toBe('?tab=odonto')
   })
 
-  it('волна 2: черновик зубов — вопрос и при смене вкладки, и при уходе; анамнез и зубы грязны — вопрос называет оба (один блокер)', async () => {
-    /* ⚠️ Роутер держит ОДИН блокер: второй во вкладке молча выключил бы
+  it('черновик зубов — вопрос и при смене вкладки, и при уходе; анамнез и зубы грязны — вопрос называет оба (один блокер)', async () => {
+    /* Роутер держит ОДИН блокер: второй во вкладке молча выключил бы
        вопрос анамнеза — поэтому обе ветки живут в блокере фиши */
     serve()
     post.mockImplementation(() => Promise.reject(new Error('предпросмотр в этой проверке не нужен')))
@@ -2047,12 +2040,9 @@ describe('PatientCardScreen', () => {
   })
 })
 
-/* 22.10: удача «Salvează profilul» схлопывает форму, и всё под ней уезжало
-   вверх на высоту формы (Олег: «после изменений на сохранение страница
-   прыгает»). jsdom прямоугольников не знает — здесь проверяется ВЫЗОВ
-   компенсации по разнице низа карточки до/после, не пиксели; пиксели и
-   кадры — стенд `scripts/profile_save_stand.py` (headless-Edge, оба окна). */
-describe('ProfileCard: «Salvează profilul» без прыжка (22.10)', () => {
+/* jsdom прямоугольников не знает — проверяется ВЫЗОВ компенсации по разнице низа карточки, не пиксели;
+   пиксели и кадры — стенд `scripts/profile_save_stand.py`. */
+describe('ProfileCard: «Salvează profilul» без прыжка', () => {
   const rect = (bottom: number): DOMRect =>
     ({ x: 0, y: 0, top: 0, left: 0, right: 0, bottom, width: 0, height: bottom, toJSON: () => ({}) }) as DOMRect
   /** Низ карточки профиля в окне: с раскрытой формой — ниже на её высоту

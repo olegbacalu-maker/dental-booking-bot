@@ -2,9 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { squash } from './ActivityCard'
 import type { ActivityItem } from './card'
 
-/* Склейка подряд одинаковых событий летописи (09.10, разбор: два сохранения
-   фиши подряд — две одинаковые строки). Склеивается только ПОКАЗ, и только
-   подряд: то же событие через другое — отдельной строкой. */
+/* Склейка одинаковых событий летописи: склеивается только ПОКАЗ, и только подряд — то же событие
+   через другое — отдельной строкой. */
 const ev = (id: number, text: string, who = 'recepție', kind = 'profile'): ActivityItem =>
   ({ id, kind, icon: 'pen', text, when: '08.10.2026', hhmm: '18:24', who })
 

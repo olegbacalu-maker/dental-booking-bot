@@ -349,7 +349,7 @@ describe('план: «Salvează ca șablon»', () => {
 describe('окна шаблонов: без прыжка и без рывка', () => {
   const line = () => dlg()?.querySelector('.tp-foot .tp-notes > p:last-child')
 
-  it('⛔ предупреждение о зубе и отказ встают в подвал на всегда занятую строку — в потоке окна их нет', async () => {
+  it('предупреждение о зубе и отказ встают в подвал на всегда занятую строку — в потоке окна их нет', async () => {
     await openInsert()
     expect([line()?.className, line()?.textContent]).toEqual(['tp-warn', 'Dinte neales: 3 proceduri intră în plan fără dinte.'])
     fireEvent.change(inDlg().getByLabelText('Dinte (pentru tot șablonul)'), { target: { value: '36' } })
@@ -370,7 +370,7 @@ describe('окна шаблонов: без прыжка и без рывка', 
     expect(inDlg().getByText('Șablonul nu se schimbă — modificările rămân doar în planul acestui pacient.')).toBeTruthy()
   })
 
-  it('⛔ «Adaugă din șablon» с движением: «Renunță» закрывает окно, но узел стоит до конца перехода', async () => {
+  it('«Adaugă din șablon» с движением: «Renunță» закрывает окно, но узел стоит до конца перехода', async () => {
     allowMotion()
     const { form } = await openInsert()
     fireEvent.change(await waitFor(() => price('Bont protetic')), { target: { value: '2800' } })
@@ -384,7 +384,7 @@ describe('окна шаблонов: без прыжка и без рывка', 
     expect(dlg()).toBeNull()
   })
 
-  it('⛔ «Adaugă din șablon» с движением: после удачной вставки окно гаснет, а не пропадает', async () => {
+  it('«Adaugă din șablon» с движением: после удачной вставки окно гаснет, а не пропадает', async () => {
     allowMotion()
     await openInsert()
     await inDlg().findByText('Bont protetic')
@@ -396,7 +396,7 @@ describe('окна шаблонов: без прыжка и без рывка', 
     expect(dlg()).toBeNull()
   })
 
-  it('⛔ «Salvează ca șablon» с движением: и «Renunță», и удачное сохранение доигрывают переход', async () => {
+  it('«Salvează ca șablon» с движением: и «Renunță», и удачное сохранение доигрывают переход', async () => {
     allowMotion()
     await openSave()
     fireEvent.click(inDlg().getByRole('button', { name: 'Renunță' }))

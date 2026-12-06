@@ -11,15 +11,8 @@ import { ScanBox, type ScanJob } from './ScanBox'
 import { SignDialog } from './sign/SignDialog'
 import { useLingering } from '../../../utils/motion'
 
-/* Документы: снимки и PDF открываются тут же, остальное — программой
-   Windows через движок, а если тот не может (не локально, чужое
-   расширение) — скачиванием, как откатывался старый скрипт. Файл отдаёт
-   старый маршрут /admin/doc/{id} (обычная ссылка).
-   ⭐ С 01.10 вкладка — ЦЕНТР всех бумаг (слово Олега): сверху бланки
-   программы со статусом «tipărit → semnat ✓», ниже загруженные файлы.
-   «Semnat» = загруженный скан своей категории; галочки без бумаги нет.
-   С 09.11 — и подпись на экране («Semnează», `sign/SignDialog`): её итог —
-   тот же документ (PDF) той же категории, статус считается так же. */
+/* Снимки и PDF открываются тут же, остальное — программой Windows через движок, а не может — скачиванием
+   (/admin/doc/{id}). «Semnat» — документ своей категории (скан или подпись на экране); галочки без бумаги нет. */
 const T = {
   title: 'Documente și imagini',
   forms: 'Formulare',
@@ -80,7 +73,7 @@ export function DocumentsCard({ card, a, onFail, navigate, pick = null }: Props)
   useFormTouched(a, 'doc', file !== null)
   const [category, setCategory] = useState('alt')
   const [viewing, setViewing] = useState<Doc | null>(null)
-  /* окно гаснет за ступень (07.11): снимок и подпись стоят до конца */
+  /* окно гаснет за ступень: снимок и подпись стоят до конца */
   const { shown: viewed } = useLingering(viewing)
   const dlg = useRef<HTMLDialogElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -99,10 +92,10 @@ export function DocumentsCard({ card, a, onFail, navigate, pick = null }: Props)
     el?.focus()
   }, [pick])
   /* сканер есть? — спрашиваем при показе вкладки; «Scanează» без сканера не
-     рисуется, а подпись говорит, что его нет (01.10) */
+     рисуется, а подпись говорит, что его нет */
   const [scanner, setScanner] = useState<ScanStatus | null>(null)
   const [job, setJob] = useState<ScanJob | null>(null)
-  /* окно подписи на экране (09.11): бланк, который подписывают */
+  /* окно подписи на экране: бланк, который подписывают */
   const [signing, setSigning] = useState<Form | null>(null)
   useEffect(() => {
     const ctl = new AbortController()

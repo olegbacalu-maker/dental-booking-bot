@@ -6,13 +6,8 @@ import type { CardActions } from '../actions'
 import { patientCard, type Form, type PatientCard, type SignBody } from '../card'
 import { SignDialog } from './SignDialog'
 
-/* Окно подписи бланка на экране (09.11, раскладка A). Здесь: «Salvează» ждёт
-   нужные поля (пациент; представитель — с именем; у согласия к плану — и
-   врач); уходит ТОЛЬКО PNG и выборы, без точек линии; повторный щелчок во
-   время записи не шлётся; отказ сервера — текстом в окне; нарисованное не
-   теряется молча. Сервер, PDF и листы — `tests/test_sign.py` (sign-pdf).
-   У jsdom нет холста: `getContext` → null (линия не рисуется, поле всё равно
-   «в чернилах» по касанию), `toDataURL` подменён. */
+/* Сервер, PDF и листы — `tests/test_sign.py`. У jsdom нет холста: `getContext` → null
+   (линия не рисуется, поле «в чернилах» по касанию), `toDataURL` подменён. */
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo='
 const FORMS: Record<'acord195' | 'acord_plan' | 'deviz' | 'chestionar', Form> = {
@@ -56,7 +51,7 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
-describe('SignDialog — подпись бланка на экране (09.11)', () => {
+describe('SignDialog — подпись бланка на экране', () => {
   it('лист — предпросмотр «как будет подписан», не печатный (печатный пишет «tipărit»)', () => {
     mount('acord195')
     expect(dlg().getByTitle('Informare și acord (Legea 195)').getAttribute('src')).toBe('/admin/patient/5/sign/acord195')
@@ -128,7 +123,7 @@ describe('SignDialog — подпись бланка на экране (09.11)',
     expect(mkt.getByRole('button', { name: 'DA' }).getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(saveBtn())
     await waitFor(() => expect(sign).toHaveBeenCalled())
-    /* ⛔ никаких точек, нажима и времени — ровно эти ключи (закон 195) */
+    /* никаких точек, нажима и времени — ровно эти ключи (закон 195) */
     expect(sent(sign)).toEqual({ signer: 'pacient', sig_patient: PNG, consents: { mkt: true, photo: null } })
     expect(sent(sign).sig_patient.startsWith('data:image/png;base64,')).toBe(true)
   })
@@ -157,7 +152,7 @@ describe('SignDialog — подпись бланка на экране (09.11)',
     expect(saveBtn().disabled).toBe(false)
   })
 
-  it('⛔ с движением окно подписи гаснет: хозяин узнаёт о закрытии после перехода, не в том же кадре', async () => {
+  it('с движением окно подписи гаснет: хозяин узнаёт о закрытии после перехода, не в том же кадре', async () => {
     allowMotion()
     const { onClose } = mount('acord195')
     const d = screen.getByRole('dialog') as HTMLDialogElement

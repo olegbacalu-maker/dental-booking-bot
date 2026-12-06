@@ -4,10 +4,8 @@ import { Icon } from '../../../components/Icon'
 import type { CardActions } from './actions'
 import { scan, type ScanPages } from './card'
 
-/* Сканирование в фишу (01.10): лист со сканера сервера → страница в сессии,
-   превью на экране → «Încă o pagină» / «Salvează» (один PDF в Documente с
-   выбранной категорией) / «Anulează». Сканер один на программу, сессия — по
-   пациенту: страницы ждут на сервере, не в браузере. */
+/* Сканер один на программу, сессия — по пациенту: страницы ждут на сервере, не в браузере;
+   «Salvează» кладёт один PDF в Documente с выбранной категорией. */
 const T = {
   title: 'Scanare',
   scanning: 'Se scanează… puneți foaia în scaner',

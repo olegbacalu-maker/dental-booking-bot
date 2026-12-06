@@ -20,13 +20,7 @@ import {
   type Filters, type PatientsPage, type PatientsSummary,
 } from './patients'
 
-/* «Pacienți» по макету Олега (08.10, промпт 2): в шапке — подзаголовок
-   «12 afișați din 19 · +9 luna aceasta», справа «Exportă» и «Adaugă pacient»;
-   фильтры одной карточкой (живой поиск без кнопки «Caută», «Resetează» —
-   только при активном отборе); таблица без кнопок в строках — клик по
-   пациенту выделяет строку и показывает предпросмотр справа, под ним —
-   маленькая карточка «Total pacienți». Числа, врачи и каналы фильтра,
-   статусы — с сервера; предпросмотр — его же разметкой (`_peek_html`). */
+/* Числа, врачи и каналы фильтра, статусы — с сервера; предпросмотр — его же разметкой (`_peek_html`). */
 const T = {
   filters: 'Filtre pacienți',
   search: 'Caută pacient, telefon, e-mail…',
@@ -80,11 +74,7 @@ const NO_PEEK: { peek: PeekState | null; ghost: PeekState | null } = { peek: nul
 /** Сколько ждать сводку молча: дольше — панель говорит «Se încarcă…» словом. */
 const PEEK_WAIT_MS = 150
 
-/**
- * Отбор из АДРЕСА — правилом страницы сервера: повтор ключа — последний,
- * `q` обрезан. ⛔ Адрес — единственный владелец отбора (B2.3): своей копии у
- * экрана нет, иначе после перехода она разошлась бы с адресом.
- */
+/** Отбор из АДРЕСА правилом сервера (повтор ключа — последний, `q` обрезан); своей копии у экрана нет. */
 export function filtersOf(q: URLSearchParams): Filters {
   const p: Record<string, string> = Object.fromEntries(KEYS.map((k) => [k, queryParam(q, k)]))
   return filtersFromParams({ ...p, q: (p.q ?? '').trim().slice(0, 60) })
@@ -92,17 +82,12 @@ export function filtersOf(q: URLSearchParams): Filters {
 
 const loadPatients: RouteLoad<Data> = async (signal, _p, q) => {
   const f = filtersOf(q)
-  // ⭐ Оба запроса РАЗОМ, и загрузчик ждёт оба: экран без сводки не рисуется
+  // Оба запроса РАЗОМ, и загрузчик ждёт оба: экран без сводки не рисуется
   const [s, p] = await Promise.all([patients.summary(signal), patients.page(f, signal)])
   return { ...p, data: { summary: s.data, page: p.data, filters: { ...f, page: p.data.page } } }
 }
 
-/**
- * Данные грузит роутер (B2.2) на открытии, F5 и повторе — сводку и список.
- * ⭐ Смена ОТБОРА (одного query) загрузчик НЕ перезапускает: сводка — «один
- * раз на открытие экрана» (`/api/patients/summary`), а список по новому
- * отбору экран дочитывает сам — как и до роутера.
- */
+/** Сводка — раз на открытие экрана: смена отбора загрузчик не перезапускает, список экран дочитывает сам. */
 export const loadPatientsSearch: ScreenData = { load: loadPatients, shouldRevalidate: searchChangeKeepsData }
 
 export function PatientsSearchScreen({ navigate = defaultNavigate, debounceMs = 250 }: Props) {
@@ -119,9 +104,8 @@ export function PatientsSearchScreen({ navigate = defaultNavigate, debounceMs = 
   const [failedFor, setFailedFor] = useState<string | null>(null)
 
   const [toast, setToast] = useState<ToastState | null>(null)
-  /* Предпросмотр и его «призрак» — ОДНИМ состоянием (06.11.2026): закрытие
-     решает оба разом (что открыто — ничего; что показывает уезжающая панель —
-     то, что в ней было), и чистой функцией от прежнего значения. */
+  /* Предпросмотр и его «призрак» — ОДНИМ состоянием: закрытие решает оба разом, чистой функцией
+     от прежнего значения. */
   const [pk, setPk] = useState<{ peek: PeekState | null; ghost: PeekState | null }>(NO_PEEK)
   const peek = pk.peek
   const panel = useRef<HTMLElement | null>(null)
@@ -135,14 +119,13 @@ export function PatientsSearchScreen({ navigate = defaultNavigate, debounceMs = 
     setToast({ tone: 'err', text: err.text || T.offline })
   }, [leaveIfSignedOut])
 
-  /* Отбор уходит в адрес РОУТЕРОМ: F5 и закладка открывают тот же список.
-     `replace`, как и было:
-     буквы и фильтры не копят шагов «Назад»; query — заново (без ?msg=). */
+  /* Отбор уходит в адрес РОУТЕРОМ: F5 и закладка открывают тот же список. `replace`: буквы и
+     фильтры не копят шагов «Назад»; query — заново (без ?msg=). */
   const go = useCallback((f: Filters) => {
     void to(`${pathname}${filtersToQuery(f)}`, { replace: true })
   }, [to, pathname])
 
-  /* Новая фиша открывается ПЕРЕХОДОМ по адресу сервера (B4), а не документом:
+  /* Новая фиша открывается ПЕРЕХОДОМ по адресу сервера, а не документом:
      плашку «Pacient adăugat» несёт `?msg=` в адресе, её рисует оболочка. */
   const openCreated = useCallback((url: string) => { void to(url) }, [to])
 
@@ -190,14 +173,8 @@ export function PatientsSearchScreen({ navigate = defaultNavigate, debounceMs = 
   }, [data, filters, key, replace, fail, go])
   const busy = data !== null && !sameFilters(data.filters, filters) && failedFor !== key
 
-  /* Закрытие (06.11.2026). В узком окне панель — ящик и уезжает за край за
-     `--dur-slow`: до конца выезда в ней остаётся сводка («призрак»), иначе
-     уезжала бы уже подсказка пустой панели. В широком окне панель стоит
-     колонкой — подсказка возвращается сразу.
-     ⚠️ «Едет ли» спрашивается у САМОЙ панели (её `position` задаёт таблица
-     стилей), а не вторым числом ширины окна в коде: порог один — в panel.css.
-     ⛔ Номер запроса двигается и здесь: ответ, пришедший после закрытия,
-     открывал бы панель заново. */
+  /* Ящик узкого окна уезжает со сводкой («призрак»); едет ли — по её `position`: порог один, в panel.css.
+     Номер запроса двигается и здесь: ответ после закрытия открыл бы панель заново. */
   const closePeek = useCallback(() => {
     peekSeq.current += 1
     const el = panel.current
@@ -218,11 +195,8 @@ export function PatientsSearchScreen({ navigate = defaultNavigate, debounceMs = 
 
   async function openPeek(id: number) {
     const seq = ++peekSeq.current
-    /* ⭐ Прежняя сводка остаётся на экране, пока новая в пути (06.11.2026):
-       ответ приходит за пару кадров, и слово «Se încarcă…» между двумя
-       пациентами было вспышкой на каждом щелчке по списку. Словом ожидание
-       называется, только если ответ задержался (`PEEK_WAIT_MS`). Прежняя
-       сводка в это время не нажимается — `PatientPeek`, `inert`. */
+    /* Прежняя сводка стоит, пока новая в пути: иначе «Se încarcă…» вспыхивало бы на каждом щелчке;
+       словом — только после `PEEK_WAIT_MS`. */
     setPk((s) => ({
       ghost: null,
       peek: { id, html: s.peek && !s.peek.error ? s.peek.html : null, error: '', pending: true },
@@ -260,7 +234,7 @@ export function PatientsSearchScreen({ navigate = defaultNavigate, debounceMs = 
   useCommand('act:export', data !== null && !remote && (() => navigate(exportUrl)))
   useCommand('act:newPatient', data !== null && (() => setAdding(true)))
 
-  /* Enter в поле — сразу, не дожидаясь паузы (кнопки «Caută» больше нет). */
+  /* Enter в поле — сразу, не дожидаясь паузы. */
   function onSearch(e: FormEvent) {
     e.preventDefault()
     if (typed !== null && typed !== filters.q) go({ ...filters, q: typed, page: 1 })
@@ -286,9 +260,8 @@ export function PatientsSearchScreen({ navigate = defaultNavigate, debounceMs = 
   return (
     <section className="dp-react-root" aria-busy={data === null || busy}>
       {toast && <Toast {...toast} onClose={closeToast} />}
-      {/* ⭐ Первый `.nav` узла React сетка `.content` кладёт в ряд с заголовком,
-          `.sub` — под него (panel.css › .content>.nav). Своего заголовка
-          «Pacienți» у экрана нет — раздел называют сайдбар и подпись. */}
+      {/* Первый `.nav` сетка `.content` кладёт в ряд с заголовком, `.sub` — под него
+          (panel.css › .content>.nav); своего заголовка «Pacienți» у экрана нет. */}
       <div className="nav dp-pl-nav">
         {remote ? <NoticeInline n={remote} /> : (
           <AppLink className="dp-btn" href={exportUrl} title={T.exportTitle}>
@@ -377,7 +350,7 @@ export function PatientsSearchScreen({ navigate = defaultNavigate, debounceMs = 
             />
           )}
         </div>
-        {/* ⭐ Предпросмотр и KPI — правая колонка (шире 1400px); ниже колонка
+        {/* Предпросмотр и KPI — правая колонка (шире 1400px); ниже колонка
             одна, предпросмотр — ящик, а KPI спрятан: те же числа в подписи. */}
         <PatientPeek peek={peek} ghost={pk.ghost} onGhostDone={ghostDone} onClose={closePeek} panel={panel} />
         {kpi && (

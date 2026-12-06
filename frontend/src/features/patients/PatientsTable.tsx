@@ -6,13 +6,8 @@ import {
   type PatientsSummary,
 } from './patients'
 
-/* Таблица списка по макету (08.10, промпт 2): Pacient (аватар-инициалы 40px,
-   имя, «26 ani · recepție» второй строкой) · Telefon («Fără telefon» курсивом)
-   · Data nașterii · Medic · Ultima vizită ↓ · Sold · Status. Кнопок «глаз» и
-   «фиша» в строке нет: клик по пациенту выделяет строку и открывает
-   предпросмотр, в фишу ведёт его «Profil complet ›». Пустые виды и страницы —
-   слова и классы старой страницы (panel.css .pl-pag). Цифры и статусы —
-   с сервера. */
+/* Кнопок в строке нет: клик выделяет строку и открывает предпросмотр, в фишу ведёт его «Profil complet ›».
+   Цифры и статусы — с сервера. */
 const T = {
   patient: 'Pacient',
   phone: 'Telefon',
@@ -68,7 +63,7 @@ interface Props {
 export function PatientsTable({ page, summary, filters, selected, onFilters, onPeek, onAdd }: Props) {
   const statuses = new Map(summary.statuses.map((s) => [s.id, s]))
   const channels = new Map(summary.channels.map((c) => [c.id, c.label]))
-  // ⛔ Адрес — у роутера (B2.3), а не `window.location`: второй источник
+  // Адрес — у роутера, а не `window.location`: второй источник
   // адреса разошёлся бы с первым при первом же переходе без перезагрузки.
   const { pathname } = useLocation()
 

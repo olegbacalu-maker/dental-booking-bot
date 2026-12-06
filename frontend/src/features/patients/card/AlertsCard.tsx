@@ -4,16 +4,8 @@ import { Icon, iconName } from '../../../components/Icon'
 import { useFormTouched, type CardActions } from './actions'
 import { patientCard, type Alert, type PatientCard } from './card'
 
-/* «Atenționări medicale» по макету (08.10): пустое состояние пунктиром, список
-   плашек с кнопкой удаления 44px, выбор типа + поле + «Adaugă atenționare»
-   (заперта, пока поле пустое). Типы — с сервера (`alert_kinds`); цвет плашки —
-   по типу (аллергия — красный, лекарство — янтарный), не одним цветом.
-   ⭐ С 09.10 блок СВОДНЫЙ (разбор: полоса в шапке показывала болезни из
-   анамнеза, а блок писал «Nicio atenționare» — два противоречащих сообщения):
-   после ручных пометок — риски анамнеза (галочки и свободный текст, те же, что
-   в полосе шапки), серыми, без удаления — правятся в самом опроснике, куда
-   ведёт «Anamneză ›». На вкладке «Date pacient» блок стоит под опросником и
-   риски анамнеза не повторяет (`withAnamneza={false}`) — они рядом. */
+/* Блок сводный, как полоса шапки: после пометок — риски анамнеза серыми, без удаления (правятся в опроснике);
+   иначе шапка и блок противоречили бы друг другу. Типы — с сервера (`alert_kinds`). */
 const T = {
   title: 'Atenționări medicale',
   empty: 'Nicio atenționare înregistrată.',
@@ -56,8 +48,7 @@ export function AlertsCard({ card, a, onAnamneza, withAnamneza = true, collapsed
     else if (!err) setText('')
   }
 
-  /* удаление — только после вопроса своим окном (01.10): до того крестик
-     стирал аллергию молча, одним щелчком */
+  /* удаление — только после вопроса своим окном: крестик не стирает аллергию одним щелчком */
   async function del(al: Alert) {
     if (!await ask({ text: T.confirmDel.replace('{what}', `${al.label}: ${al.text}`), danger: true })) return
     await a.act(() => patientCard.delAlert(a.pid, a.views, al.id))
@@ -104,7 +95,7 @@ export function AlertsCard({ card, a, onAnamneza, withAnamneza = true, collapsed
       ) : (
       <form className="dp-aform" onSubmit={onSubmit}>
         <div className="dp-aform-r">
-          {/* ⚠️ aria-label списка — имя карточки: так его находят проверки и читалка */}
+          {/* aria-label списка — имя карточки: так его находят проверки и читалка */}
           <select className="dp-sel" value={kind} onChange={(e) => setKind(e.target.value)} aria-label={T.title}>
             {kinds.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
           </select>
