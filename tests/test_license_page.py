@@ -38,10 +38,10 @@ def _api(c: Client) -> dict:
     return json.loads(r.body).get("data", {}) if r.status == 200 else {"status": r.status}
 
 
-def _grace_file(days_ago: int = 3, grace_days: int = 14) -> str:
+def _grace_file(days_ago: int = 3, grace_days: int = 14, base: str = "valid") -> str:
     """Срок прошёл `days_ago` дней назад, льгота ещё идёт — подписано тестовым ключом."""
     now = datetime.now(timezone.utc).replace(microsecond=0)
-    claim = dict(gen.CLAIMS["valid"], seq=4,
+    claim = dict(gen.CLAIMS[base], seq=4,
                  issued_at=(now - timedelta(days=40)).strftime("%Y-%m-%dT%H:%M:%SZ"),
                  valid_until=(now - timedelta(days=days_ago)).strftime("%Y-%m-%dT%H:%M:%SZ"),
                  grace_until=(now - timedelta(days=days_ago) + timedelta(days=grace_days))
@@ -229,6 +229,63 @@ def suite_banner(res: Result) -> None:
             res.check("active: срок файла в модели оболочки (Despre)",
                       shell_model(c.get("/admin").body)["about"]["license_until"], "01.01.2099")
             res.check("/api/license без входа: 401", Client(s.url).get("/api/license").status, 401)
+    finally:
+        _rmtree_settled(d)
+
+
+def suite_trial_words(res: Result) -> None:
+    """Пробный: баннер, страница и отказ записи говорят «perioada de probă», как письма и кабинет облака."""
+    d = pathlib.Path(tempfile.mkdtemp(prefix="dp_trial_words_"))
+    try:
+        (d / "license.json").write_text(_grace_file(1, 3, base="trial"), encoding="utf-8")
+        with Server(dir_=d, env=KEY_ENV) as s:
+            c = Client(s.url).login()
+            sig = shell_signal(c.get("/admin").body, "license")
+            res.ok("пробный, льгота: баннер «Perioada de probă a expirat», не «Abonamentul»",
+                   sig["shown"] and "Perioada de probă a expirat la" in sig["html"]
+                   and "Abonamentul" not in sig["html"] and "banner warn" in sig["html"], sig["html"][-600:])
+            page = c.get("/admin/license").body
+            res.ok("пробный, льгота: заголовок и текст страницы — «Perioada de probă a expirat»",
+                   page.count("Perioada de probă a expirat") >= 2 and "Abonamentul a expirat" not in page)
+    finally:
+        _rmtree_settled(d)
+    d = pathlib.Path(tempfile.mkdtemp(prefix="dp_trial_ro_"))
+    try:
+        shutil.copy(FIX / "trial.json", d / "license.json")
+        with Server(dir_=d, env=KEY_ENV) as s:
+            c = Client(s.url).login()
+            a = _api(c)
+            res.check("пробный после льготы: readonly", a.get("state"), "readonly")
+            sig = shell_signal(c.get("/admin").body, "license")["html"]
+            res.ok("пробный, чтение: баннер «perioada de probă a expirat»",
+                   "banner err" in sig and "regim de citire: perioada de probă a expirat la" in sig
+                   and "abonamentul a expirat" not in sig, sig[-600:])
+            page = c.get("/admin/license").body
+            res.ok("пробный, чтение: страница — «perioada pentru abonare s-a încheiat», план словами, не «trial»",
+                   "Perioada de probă a expirat la" in page and "perioada pentru abonare s-a încheiat" in page
+                   and "perioada de plată" not in page
+                   and "<dt>Tip licență</dt><dd>perioadă de probă</dd>" in page and "<dd>trial</dd>" not in page
+                   and "<dt>Abonament</dt>" not in page)
+            r = c.post_json("/api/patients", {})
+            body = json.loads(r.body) if r.status == 423 else {}
+            res.ok("пробный, чтение: запись — 423 license_readonly_trial словами пробного",
+                   body.get("code") == "license_readonly_trial"
+                   and "perioada de probă a expirat" in body.get("text", "")
+                   and "Datele se pot consulta, tipări și exporta" in body.get("text", ""), f"{r.status} {r.body[:300]}")
+    finally:
+        _rmtree_settled(d)
+    d = pathlib.Path(tempfile.mkdtemp(prefix="dp_paid_words_"))
+    try:
+        shutil.copy(FIX / "expired.json", d / "license.json")
+        with Server(dir_=d, env=KEY_ENV) as s:
+            c = Client(s.url).login()
+            sig = shell_signal(c.get("/admin").body, "license")["html"]
+            page = c.get("/admin/license").body
+            r = c.post_json("/api/patients", {})
+            res.ok("абонемент, чтение: прежние слова — баннер, страница, отказ license_readonly",
+                   "regim de citire: abonamentul a expirat la" in sig and "perioada de plată s-a încheiat" in page
+                   and "<dt>Abonament</dt>" in page and r.status == 423 and json.loads(r.body).get("code") == "license_readonly"
+                   and "probă" not in sig, sig[-400:])
     finally:
         _rmtree_settled(d)
 

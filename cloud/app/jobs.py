@@ -169,7 +169,7 @@ def _one(con: sqlite3.Connection, row: sqlite3.Row, now: datetime, who: str, rep
             pay["clinics"] = [ln["name"] for ln in lines]
     _push_term(con, row, kind, valid, grace, period)
     subject, body = mail.reminder_letter(kind, row["name"], row["plan"], valid, grace,
-                                         int(row["grace_days"]), pay)
+                                         int(row["grace_days"]), pay, card_on=maib.enabled())
     # строка журнала после отправки: «<kind>, период до <дата>, на <ящик> (<куда>)»
     return mail.Letter(row["email"], subject, body, row["id"], who, f"{kind}, период до {period[:10]},",
                        f"напоминание {kind} клинике {row['id']}", code="reminder",

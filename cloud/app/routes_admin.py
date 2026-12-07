@@ -11,7 +11,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from . import (account, archive, auth, cabinet, config, contracts, db, download, fleet, jobs, license, offerstop, payments,
-               push, revoke, sms, sms_paper, sms_rule, smsmd, smsreport, terms, trial, views, web)
+               push, renounce, revoke, sms, sms_paper, sms_rule, smsmd, smsreport, terms, trial, views, web)
 
 log = logging.getLogger("cloud")
 router = APIRouter()
@@ -59,7 +59,7 @@ def logout(request: Request) -> Response:
 # ---------- клиники ----------
 
 
-_CLINICS_SQL = """SELECT c.*, s.plan, s.valid_until, s.grace_days,
+_CLINICS_SQL = """SELECT c.*, s.plan, s.valid_until, s.grace_days, s.cancelled_at,
                          (SELECT MAX(seq) FROM issues i WHERE i.clinic_id = c.id) AS seq
                   FROM clinics c LEFT JOIN subscriptions s ON s.clinic_id = c.id
                   ORDER BY c.created_at DESC"""
@@ -563,11 +563,12 @@ def clinic_issue(request: Request, cid: str, kind: str = Form("trial"), valid_un
                 return RedirectResponse(f"/admin/clinics/{cid}?msg=bad_date", status_code=303)
             grace = valid + timedelta(days=days)
         try:
-            license.issue(con, c, plan, valid, grace, reason.strip() or kind, who)
+            seq, _ = license.issue(con, c, plan, valid, grace, reason.strip() or kind, who)
         except ValueError as e:
             return RedirectResponse(f"/admin/clinics/{cid}?msg=bad_{e}", status_code=303)
         except RuntimeError:
             return RedirectResponse(f"/admin/clinics/{cid}?msg=no_key", status_code=303)
+        renounce.lift(con, cid, who, f"выдан файл {seq} вручную")
         if send == "1":
             box.add([(True, license.letter_latest(con, c, who))])
     code = (box.code or "issued_mailed") if send == "1" else "issued"
@@ -623,6 +624,34 @@ def clinic_restore(request: Request, cid: str, reason: str = Form(""), send: str
         if send == "1" and code in (revoke.RESTORED, revoke.RESTORED_EXPIRED):
             push.event(con, cid, "revoke", f"{cid}:restored:{db.now_iso()}",
                        "restored" if code == revoke.RESTORED else "restored_late", "licenta")
+    return RedirectResponse(f"/admin/clinics/{cid}?msg={code}", status_code=303)
+
+
+@router.post("/admin/clinics/{cid}/renounce")
+def clinic_renounce(request: Request, cid: str, reason: str = Form("")) -> Response:
+    """«Клиника отказалась»: письма и уведомления о сроке молчат; лицензия, файл и данные — как были."""
+    if (deny := web.guard(request)) is not None:
+        return deny
+    if not auth.same_origin_post(request):
+        return Response(status_code=403)
+    with db.connect(immediate=True) as con:
+        if web.clinic(con, cid) is None:
+            return Response(status_code=404)
+        code = renounce.mark(con, cid, reason, auth.current_user(request))
+    return RedirectResponse(f"/admin/clinics/{cid}?msg={code}", status_code=303)
+
+
+@router.post("/admin/clinics/{cid}/renounce/undo")
+def clinic_renounce_undo(request: Request, cid: str) -> Response:
+    """Вернуть письма и уведомления о сроке клинике, отмеченной «отказалась»."""
+    if (deny := web.guard(request)) is not None:
+        return deny
+    if not auth.same_origin_post(request):
+        return Response(status_code=403)
+    with db.connect(immediate=True) as con:
+        if web.clinic(con, cid) is None:
+            return Response(status_code=404)
+        code = renounce.lift(con, cid, auth.current_user(request), "кнопкой в карточке")
     return RedirectResponse(f"/admin/clinics/{cid}?msg={code}", status_code=303)
 
 

@@ -305,6 +305,7 @@ SUITES = [
     ("Лицензия: ворота молчат при действующем файле", test_license_gate.suite_active),
     ("Лицензия: стена активации и импорт файла", test_license_page.suite_wall),
     ("Лицензия: баннер и /api/license", test_license_page.suite_banner),
+    ("Лицензия: пробный — свои слова в баннере, на странице и в отказе записи", test_license_page.suite_trial_words),
     ("Лицензия: без ключа выдачи не применяется", test_license_page.suite_no_keys),
     ("Лицензия: обновившаяся клиника без файла", test_license_existing.suite_existing),
     ("Лицензия: автообновление — провод к серверу", test_license_renew.suite_client),

@@ -23,6 +23,9 @@ MSG_BANNER = {
     "license_readonly": ("err", "Programul este în regim de citire: abonamentul a "
                                 "expirat. Datele se pot consulta, tipări și exporta; "
                                 "pentru a continua lucrul, activați abonamentul."),
+    "license_readonly_trial": ("err", "Programul este în regim de citire: perioada de probă a expirat. "
+                                      "Datele se pot consulta, tipări și exporta; pentru a continua lucrul, "
+                                      "activați abonamentul."),
     "license_missing": ("err", "Programul nu are o licență activată — trimiteți cererea "
                                "pe pagina de activare."),
     "license_ok": ("ok", "Licența a fost activată"),

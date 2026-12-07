@@ -413,16 +413,19 @@ def offer_line() -> str:
     return "; ".join(sold) if sold else "prețul din oferta publicată pe dentpilot.md"
 
 
-def how_to_pay(pay: dict | None) -> str:
-    """Абзац «как продолжить»: карта на странице оплаты (`url`) и/или реквизиты с reference
-    (абонемент, в варианте ноты) или как оформить абонемент (пробный — оба варианта
-    с ценой). Без ссылки и без DP_BANK_* — честная фраза, что нота придёт отдельно."""
+def how_to_pay(pay: dict | None, card_on: bool = False) -> str:
+    """Абзац «как продолжить»: нота абонемента (`pay`) или, пробному, варианты с ценой; карта — при `card_on`."""
     if pay is None:
         # пробной клинике: сперва программа и кабинет (сама выбирает вариант и платит), потом «напишите нам»
+        ways = (f"o plătiți cu cardul sau prin transfer bancar cu referința din notă. Plata cu cardul se face pe "
+                f"pagina securizată a băncii maib: {CARD_WAYS}. {CARD_SAFE} Termenul se prelungește singur în "
+                f"program: după plata cu cardul — în câteva minute, după transfer — când banii ajung în contul "
+                f"furnizorului." if card_on else
+                "o plătiți prin transfer bancar cu referința din notă, iar după confirmare termenul se "
+                "prelungește automat în program.")
         return (f"Pentru a continua alegeți abonamentul ({offer_line()}): din program, butonul „Plătește "
                 f"acum” (Setări › Licența), sau din contul clinicii ({CONT_URL}), unde comandați nota de plată: "
-                f"o plătiți prin transfer bancar cu referința din notă, iar după confirmare termenul se "
-                f"prelungește automat în program. Sau răspundeți la acest e-mail / sunați la "
+                f"{ways} Sau răspundeți la acest e-mail / sunați la "
                 f"{config.SUPPORT_PHONE}, indicând IDNO-ul clinicii și varianta — vă trimitem nota de plată noi.")
     what = f"{tier_line(pay.get('tier'))}, {luni(pay['months'])}"
     if pay.get("clinics"):
@@ -443,9 +446,8 @@ _READONLY = ("Datele pacienților se pot consulta, tipări și exporta, iar copi
 
 
 def reminder_letter(kind: str, clinic: str, plan: str, valid_until: datetime, grace_until: datetime,
-                    grace_days: int, pay: dict | None) -> tuple[str, str]:
-    """Письмо строки таблицы cloud.md › «Напоминания» (kind — из app.jobs).
-    У пробного свой текст и свой срок: «perioada de probă», дни льготы из подписки."""
+                    grace_days: int, pay: dict | None, card_on: bool = False) -> tuple[str, str]:
+    """Письмо строки таблицы cloud.md › «Напоминания»; у пробного «perioada de probă» и своя льгота."""
     trial = plan == "trial"
     what = "perioada de probă" if trial else "abonamentul"
     what_cap = what[0].upper() + what[1:]
@@ -476,7 +478,7 @@ def reminder_letter(kind: str, clinic: str, plan: str, valid_until: datetime, gr
                  f"După plată programul revine singur la lucru complet.")
     else:
         raise ValueError(f"kind: {kind}")
-    return subject, f"Bună ziua,\n\n{intro}\n\n{how_to_pay(pay)}\n\n{FOOTER}"
+    return subject, f"Bună ziua,\n\n{intro}\n\n{how_to_pay(pay, card_on)}\n\n{FOOTER}"
 
 
 def clinic_added_letter(clinic: str, valid_until: datetime, grace_until: datetime, reference: str,

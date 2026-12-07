@@ -81,6 +81,8 @@ SNAPSHOT = [
     ("POST", "/admin/clinics/{cid}/unarchive", "clinic_unarchive"),
     ("POST", "/admin/clinics/{cid}/delete", "clinic_delete"),
     ("POST", "/admin/clinics/{cid}/restore", "clinic_restore"),
+    ("POST", "/admin/clinics/{cid}/renounce", "clinic_renounce"),
+    ("POST", "/admin/clinics/{cid}/renounce/undo", "clinic_renounce_undo"),
     ("POST", "/admin/clinics/{cid}/tier", "clinic_tier"),
     ("GET", "/admin/clinics/{cid}/issues/{seq}/license.json", "issue_file"),
     ("POST", "/admin/clinics/{cid}/email", "clinic_email"),

@@ -26,6 +26,20 @@ SITE_URL = "https://dentpilot.md"     # знак в уголке ведёт сю
 # 19-20, чтобы кабинет с поздним приёмом мог себя настроить.
 HOUR_MIN, HOUR_MAX = 7, 21
 
+# Планы файла — cloud license.PLANS; письма, кабинет и push пробному говорят «perioada de probă», и программа тоже
+LICENSE_TERM = {
+    "trial": {"label": "Tip licență", "plan": "perioadă de probă", "name": "Perioada de probă",
+              "after": "perioada pentru abonare", "active": "Perioada de probă este activă."},
+    "standard": {"label": "Abonament", "plan": "standard", "name": "Abonamentul", "after": "perioada de plată",
+                 "active": "Abonamentul este activ."},
+}
+
+
+def license_term(claim) -> dict:
+    """Слова срока лицензии по плану файла; незнакомый план — словами абонемента."""
+    plan = claim.plan if claim is not None else ""
+    return LICENSE_TERM.get(plan, LICENSE_TERM["standard"])
+
 
 def _initials(name: str) -> str:
     words = [w for w in re.split(r"[\s.]+", name) if w and w.lower() not in ("dr", "dr.")]

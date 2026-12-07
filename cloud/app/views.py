@@ -9,7 +9,7 @@ from __future__ import annotations
 import html
 from datetime import datetime, timedelta, timezone
 
-from . import ads, config, contracts, license, maib, mail, modele, push, pwa, sms, sms_guide, tiers, trial
+from . import ads, config, contracts, license, maib, mail, modele, push, pwa, renounce, sms, sms_guide, tiers, trial
 from . import emailconf  # подтверждение ящика (27.10)
 from . import payments as pay  # ⚠️ не `payments`: так зовётся параметр карточки клиники (список строк)
 
@@ -37,6 +37,12 @@ MSG = {
     "revoke_issue": ("err", "Лицензия отозвана: файл выдаёт только «Вернуть лицензию»"),
     "revoke_pay": ("err", "Лицензия отозвана: ноту абонемента не выставить — сперва «Вернуть лицензию»"),
     "revoke_add": ("err", "В кабинете есть клиника с отозванной лицензией — новую клинику не завести"),
+    "renounced": ("ok", "Отмечено «клиника отказалась»: письма, нота и уведомления о сроке больше не уходят. "
+                        "Лицензия, файл, SMS и кабинет не тронуты"),
+    "renounce_undone": ("ok", "Напоминания о сроке снова идут — с ближайшего окна ежедневной задачи"),
+    "renounce_already": ("err", "Клиника уже отмечена «отказалась»"),
+    "renounce_not": ("err", "Отметки «отказалась» нет — возвращать нечего"),
+    "renounce_no_term": ("err", "Файла лицензии у клиники нет — напоминать не о чем"),
     # архив клиник (11.11, archive.py)
     "archived": ("ok", "Клиника в архиве: вне списка, фильтров и писем о сроке. Файл программы архив не отзывает"),
     "unarchived": ("ok", "Клиника возвращена из архива"),
@@ -385,6 +391,9 @@ def _email_tag(c) -> str:
     return " <span class='tag warn' title='ящик не подтверждён ни ссылкой, ни кодом, ни входом в кабинет'>e-mail neconfirmat</span>"
 
 
+RENOUNCED_TAG = "<span class='tag mute' title='письма и уведомления о сроке не уходят'>отказалась</span>"
+
+
 def clinics_page(rows: list, user: str, msg: str = "", requests: list = (), state: str = "",
                  pending: int = 0, names: int = 0, archived: list = (), lives: dict | None = None) -> str:
     """Клиники (17.10 — вкладки): «Клиники» со счётчиками-фильтрами состояний и «+ Новая клиника»
@@ -403,7 +412,8 @@ def clinics_page(rows: list, user: str, msg: str = "", requests: list = (), stat
     trs = "".join(
         f"<tr><td><a href='/admin/clinics/{esc(r['id'])}'>{esc(r['name'])}</a>{_email_tag(r)}</td>"
         f"<td class='mono'>{esc(r['idno'] or '—')}</td><td>{esc(r['plan'] or '—')}</td>"
-        f"<td>{_d(r['valid_until'])}</td><td>{_tag(states[r['id']])}</td>"
+        f"<td>{_d(r['valid_until'])}</td><td>{_tag(states[r['id']])}"
+        f"{' ' + RENOUNCED_TAG if renounce.since(r) else ''}</td>"
         f"<td>{r['seq'] or 0}{_renew_short(r)}</td><td>{_archive_form(r, lives.get(r['id'], ''))}</td></tr>"
         for r in shown) or (f"<tr><td colspan='7' class='muted'>{'Пока ни одной клиники' if not rows else 'Клиник в этом состоянии нет'}</td></tr>")
     chips = _chips([("", f"Все {len(rows)}", "/admin")]
@@ -1313,6 +1323,8 @@ AUDIT_RU = {
     "trial_declined": ("заявка скрыта", "lic"), "trial_duplicate": ("повторная заявка", "lic"),
     "trial_no_key": ("пробный не выдан", "lic"), "add_no_key": ("файл новой клинике не выдан", "lic"),
     "revoke": ("лицензия отозвана", "lic"), "restore": ("лицензия возвращена", "lic"),
+    "renounce": ("клиника отказалась — напоминаний о сроке нет", "pay"),
+    "renounce_undo": ("напоминания о сроке возвращены", "pay"),
     "archive": ("клиника в архиве", "adm"), "unarchive": ("клиника из архива", "adm"),
     "clinic_deleted": ("клиника удалена навсегда", "adm"), "delete_refused": ("удаление запрещено", "adm"),
     "payment_revoked": ("оплата при отозванной лицензии — срок не продлён", "pay"),
@@ -1397,6 +1409,8 @@ def _clinic_todo(c, sub, st: str, issues: list, payments: list, smsinfo: dict | 
                     "<a href='#lic'>Лицензия</a>"))
     elif st == "none":
         out.append(_todo_li("Файл лицензии не выдан: программа клиники не активирована", "<a href='#lic'>Выдать</a>"))
+    elif renounce.since(sub):
+        pass                            # отказалась: «Выставить ноту» у конца срока здесь — шум, а не дело
     elif st == "grace":
         out.append(_todo_li(f"Срок кончился {_d(sub['valid_until'])}, идёт льгота до "
                             f"{(vu + timedelta(days=sub['grace_days'])):%Y-%m-%d}", note))
@@ -1547,8 +1561,37 @@ def _pay_pane(c, sub, st: str, payments: list, reminders: list, now: datetime) -
                        f"<button>Сменить вариант</button></form>"
                        f"<p class='muted' style='margin:8px 0 0'>Цена — прайс варианта; разовая скидка — суммой "
                        f"ноты в «Выставить ноту».</p>")
+    quiet = renounce.since(sub)
     return (f"<div class='tiles'>{term}{wait}{tariff}</div>"
-            f"<div class='acts'>{_drop('Выставить ноту', form, primary=True)}{manual}</div>{table}")
+            f"<div class='acts'>{_drop('Выставить ноту', form, primary=True)}{manual}"
+            f"{_renounce_form(c) if sub is not None and sub['valid_until'] and not quiet else ''}</div>"
+            f"{_renounced_card(c, quiet) if quiet else ''}{table}")
+
+
+def _renounce_form(c) -> str:
+    """«Клиника отказалась» за кнопкой: что замолкает и что остаётся."""
+    form = (f"<form method='post' action='/admin/clinics/{esc(c['id'])}/renounce'>"
+            f"<p class='muted' style='margin:0 0 8px'>Клиника сказала, что не продолжает. Ежедневная задача перестанет "
+            f"ей писать — без отзыва и без архива:</p>"
+            f"<ul class='muted' style='margin:0 0 10px 18px;padding:0'>"
+            f"<li>не уходят: письма о сроке, нота перед концом срока, уведомления на телефоны (о сроке, технические, о новых "
+            f"условиях)</li>"
+            f"<li>не тронуты: лицензия и файл (срок, льгота, потом «только чтение» — как без отметки), SMS, кабинет, "
+            f"данные</li>"
+            f"<li>заплатит или «Выдать вручную» — отметка снимется сама; вернуть руками — кнопкой здесь же</li></ul>"
+            f"<label>Почему (необязательно, остаётся в журнале)</label>"
+            f"<input name='reason' maxlength='300'>"
+            f"<p style='margin:12px 0 0'><button>Остановить напоминания</button></p></form>")
+    return _drop("Клиника отказалась", form)
+
+
+def _renounced_card(c, at: str) -> str:
+    """Плашка отметки «клиника отказалась» во вкладке «Оплата» с кнопкой «Вернуть напоминания»."""
+    return (f"<div class='card'>{_chead('bell', 'Клиника отказалась', esc(at[:16].replace('T', ' ')) + ' UTC')}"
+            f"<p class='muted' style='margin:0 0 10px'>Письма, нота и уведомления о сроке этой клинике не уходят. "
+            f"Лицензия, файл, SMS и кабинет — как были; заплатит — отметка снимется сама. Кто и почему — в журнале.</p>"
+            f"<form method='post' action='/admin/clinics/{esc(c['id'])}/renounce/undo' style='margin:0'>"
+            f"<button>Вернуть напоминания</button></form></div>")
 
 
 def _tier_sub(sub, now: datetime) -> str:
@@ -1823,6 +1866,7 @@ def clinic_page(c, sub, issues: list, audit: list, user: str, msg: str = "",
                 f"<button>Вернуть из архива</button></form></div>")
         body = body.replace("<section class='pane' data-pane='overview'>", "<section class='pane' data-pane='overview'>" + arch, 1)
     lead = (("<span class='tag mute'>в архиве</span> " if arch else "")
+            + (RENOUNCED_TAG + " " if renounce.since(sub) else "")
             + f"{_tag('revoked' if _revoked(c) else st)} <span class='muted'>{plan_txt} · срок до {_d(sub['valid_until']) if sub else '—'} · IDNO {esc(c['idno'] or '—')}</span>")
     return page(c["name"], body, user, msg, pending=pending, active="clinics", lead=lead, names=names)
 
