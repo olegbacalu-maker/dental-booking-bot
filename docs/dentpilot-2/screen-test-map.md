@@ -5,7 +5,7 @@
 Пересобрать — `python scripts/screen_map.py`.
 
 
-Маршрутов **338** · наборов **105** · мест вызова `res.ok`/`res.check` в исходниках — **8759**.
+Маршрутов **338** · наборов **105** · мест вызова `res.ok`/`res.check` в исходниках — **8766**.
 
 
 ⚠️ Это статические МЕСТА ВЫЗОВА, а живой прогон даёт больше: часть
@@ -105,7 +105,7 @@
 | `GET /admin/doctor-card/{dk}` | HTML | 10 | doctors, pin | 442 | doctor_card |
 | `GET /admin/doctor-photo/{dk}` | FILE | 9 | doctors | 114 | — |
 | `GET /admin/medici` | HTML | 6 | admin, demo, doctors, pin, settings_api | 1119 | doctors_list |
-| `POST /admin/relink` | 303 | 12 | admin_canvas, doctors, license_page | 254 | — |
+| `POST /admin/relink` | 303 | 12 | admin_canvas, doctors, license_page | 261 | — |
 | `GET /api/doctors` | JSON | 9 | admin, admin_canvas, doctors, migrate, plan_tpl, rooms | 992 | — |
 | `POST /api/doctors` | JSON | 10 | admin, admin_canvas, doctors, migrate, plan_tpl, rooms | 992 | — |
 | `POST /api/doctors/colors` | JSON | 4 | doctors, plan_tpl | 170 | — |
@@ -162,8 +162,8 @@
 | `GET /admin/search` | HTML | 21 | admin, anamneza, demo, patient_card, patients_api, pimport, pin | 1316 | patients_search |
 | `GET /admin/visit/{appt_id}` | HTML | 17 | patient_card, visit, visit_api | 284 | visit |
 | `POST /api/documents/{doc_id}/open` | JSON | 6 | hardening, license_gate, patient_card, stock | 401 | — |
-| `GET /api/patients` | JSON | 32 | admin, anamneza, appt_pick, backup, booking, dbcrypt, demo, gcal, license_email, license_existing, license_gate, license_page, license_renew, license_terms, notices, odontogram_api, patient_card, patients_api, paylink, perio, perio_api, pimport, pin, plan_acord, privacy, react_default, review2, scan, sign, stats_api, teeth, waitlist | 3349 | — |
-| `POST /api/patients` | JSON | 20 | admin, anamneza, appt_pick, backup, booking, dbcrypt, demo, gcal, license_email, license_existing, license_gate, license_page, license_renew, license_terms, notices, odontogram_api, patient_card, patients_api, paylink, perio, perio_api, pimport, pin, plan_acord, privacy, react_default, review2, scan, sign, stats_api, teeth, waitlist | 3349 | — |
+| `GET /api/patients` | JSON | 32 | admin, anamneza, appt_pick, backup, booking, dbcrypt, demo, gcal, license_email, license_existing, license_gate, license_page, license_renew, license_terms, notices, odontogram_api, patient_card, patients_api, paylink, perio, perio_api, pimport, pin, plan_acord, privacy, react_default, review2, scan, sign, stats_api, teeth, waitlist | 3356 | — |
+| `POST /api/patients` | JSON | 20 | admin, anamneza, appt_pick, backup, booking, dbcrypt, demo, gcal, license_email, license_existing, license_gate, license_page, license_renew, license_terms, notices, odontogram_api, patient_card, patients_api, paylink, perio, perio_api, pimport, pin, plan_acord, privacy, react_default, review2, scan, sign, stats_api, teeth, waitlist | 3356 | — |
 | `GET /api/patients/summary` | JSON | 33 | admin, gcal, patients_api, pimport | 797 | — |
 | `GET /api/patients/{pid}` | JSON | 10 | activity, admin, anamneza, appt_pick, backup, booking, day_actions, day_forms, demo, desk, doctor_rights, gcal, hardening, lab, license_existing, license_gate, migrate, mkt, ocluzie, odontogram_api, patient_card, patients_api, perio, perio_api, pimport, pin, plan_acord, plan_insert, plink, privacy, react_default, recall, review2, rooms, scan, schedule_api, sign, sms, stats_api, stock, stock_tc, tarife, teeth, visit, visit_api, visit_tpl, waitlist | 4932 | — |
 | `GET /api/patients/{pid}/activity` | JSON | 10 | activity, admin, anamneza, appt_pick, backup, booking, day_actions, day_forms, demo, desk, doctor_rights, gcal, hardening, lab, license_existing, license_gate, migrate, mkt, ocluzie, odontogram_api, patient_card, patients_api, perio, perio_api, pimport, pin, plan_acord, plan_insert, plink, privacy, react_default, recall, review2, rooms, scan, schedule_api, sign, sms, stats_api, stock, stock_tc, tarife, teeth, visit, visit_api, visit_tpl, waitlist | 4932 | — |
@@ -222,7 +222,7 @@
 
 | Маршрут | Тип | стр | Наборы | Проверок | Экран React |
 |---|---|---|---|---|---|
-| `GET /admin` | HTML | 28 | admin, admin_canvas, api, backup, cont_link, dbcrypt, demo, desk, doctor_rights, doctors, gcal, gcal_doctor, hardening, lab, lab_pages, license_email, license_existing, license_gate, license_page, license_renew, license_terms, migrate, notices, notices_api, orders, patient_card, patients_api, paylink, pimport, pin, plan_tpl, plink, react_default, recall, registre, review3_auth, schedule_api, settings_api, sms, split, stats_api, stock, stock_tc, structure, tarife, theme, update_server, visit_api, visit_tpl, waitlist | 5221 | schedule_dash |
+| `GET /admin` | HTML | 28 | admin, admin_canvas, api, backup, cont_link, dbcrypt, demo, desk, doctor_rights, doctors, gcal, gcal_doctor, hardening, lab, lab_pages, license_email, license_existing, license_gate, license_page, license_renew, license_terms, migrate, notices, notices_api, orders, patient_card, patients_api, paylink, pimport, pin, plan_tpl, plink, react_default, recall, registre, review3_auth, schedule_api, settings_api, sms, split, stats_api, stock, stock_tc, structure, tarife, theme, update_server, visit_api, visit_tpl, waitlist | 5228 | schedule_dash |
 | `GET /admin/all` | HTML | 17 | admin, admin_canvas, demo, doctor_rights, doctors, gcal, notices_api, pin, schedule_api, stats_api, visit_api | 1510 | schedule_all |
 | `GET /admin/cabinet` | HTML | 10 | chair, doctor_rights | 123 | chair |
 | `GET /admin/doctor/{dk}` | HTML | 16 | admin, doctor_rights, pin, schedule_api | 923 | schedule_doctor |
@@ -287,18 +287,18 @@
 
 | Маршрут | Тип | стр | Наборы | Проверок | Экран React |
 |---|---|---|---|---|---|
-| `GET /admin/license` | HTML | 9 | cont_link, demo, gcal_doctor, gcal_link, license_email, license_existing, license_page, license_renew, license_terms, notices, paylink, structure | 815 | — |
-| `POST /admin/license` | 303 | 22 | cont_link, demo, gcal_doctor, gcal_link, license_email, license_existing, license_page, license_renew, license_terms, notices, paylink, structure | 815 | — |
+| `GET /admin/license` | HTML | 9 | cont_link, demo, gcal_doctor, gcal_link, license_email, license_existing, license_page, license_renew, license_terms, notices, paylink, structure | 822 | — |
+| `POST /admin/license` | 303 | 22 | cont_link, demo, gcal_doctor, gcal_link, license_email, license_existing, license_page, license_renew, license_terms, notices, paylink, structure | 822 | — |
 | `POST /admin/license/email/change` | other | 4 | license_email | 39 | — |
 | `POST /admin/license/email/code` | other | 4 | license_email | 39 | — |
 | `POST /admin/license/email/confirm` | other | 3 | license_email | 39 | — |
 | `POST /admin/license/email/later` | 303 | 7 | license_email | 39 | — |
 | `POST /admin/license/renew` | 303 | 10 | license_email, license_renew, license_terms, paylink | 240 | — |
-| `POST /admin/license/request` | 303 | 19 | license_page, license_renew, license_terms | 211 | — |
+| `POST /admin/license/request` | 303 | 19 | license_page, license_renew, license_terms | 218 | — |
 | `POST /admin/license/terms` | 303 | 13 | license_terms | 46 | — |
 | `POST /admin/license/verify` | 303 | 12 | license_renew | 117 | — |
-| `GET /admin/login` | HTML | 41 | admin, api, backup, chair, cont_link, demo, desk, doctor_rights, doctors, gcal, gcal_doctor, hardening, lab, lab_pages, license_email, license_gate, license_page, license_renew, migrate, netcheck, notices_api, patient_card, patients_api, paylink, pimport, pin, plan_tpl, recall, registre, review3_auth, settings_api, sms, stats_api, stock, stock_tc, tarife, theme, visit_api, visit_tpl, waitlist | 4434 | — |
-| `POST /admin/login` | 303 | 27 | admin, api, backup, chair, cont_link, demo, desk, doctor_rights, doctors, gcal, gcal_doctor, hardening, lab, lab_pages, license_email, license_gate, license_page, license_renew, migrate, netcheck, notices_api, patient_card, patients_api, paylink, pimport, pin, plan_tpl, recall, registre, review3_auth, settings_api, sms, stats_api, stock, stock_tc, tarife, theme, visit_api, visit_tpl, waitlist | 4434 | — |
+| `GET /admin/login` | HTML | 41 | admin, api, backup, chair, cont_link, demo, desk, doctor_rights, doctors, gcal, gcal_doctor, hardening, lab, lab_pages, license_email, license_gate, license_page, license_renew, migrate, netcheck, notices_api, patient_card, patients_api, paylink, pimport, pin, plan_tpl, recall, registre, review3_auth, settings_api, sms, stats_api, stock, stock_tc, tarife, theme, visit_api, visit_tpl, waitlist | 4441 | — |
+| `POST /admin/login` | 303 | 27 | admin, api, backup, chair, cont_link, demo, desk, doctor_rights, doctors, gcal, gcal_doctor, hardening, lab, lab_pages, license_email, license_gate, license_page, license_renew, migrate, netcheck, notices_api, patient_card, patients_api, paylink, pimport, pin, plan_tpl, recall, registre, review3_auth, settings_api, sms, stats_api, stock, stock_tc, tarife, theme, visit_api, visit_tpl, waitlist | 4441 | — |
 | `GET /admin/logout` | 303 | 6 | demo, pin | 385 | — |
 | `GET /admin/recover` | HTML | 12 | dbcrypt, hardening | 149 | — |
 | `POST /admin/recover` | HTML | 17 | dbcrypt, hardening | 149 | — |
@@ -308,7 +308,7 @@
 | `POST /admin/setup/ask` | 303 | 13 | pin | 328 | — |
 | `POST /api/auth/login` | JSON | 25 | hardening, license_gate, pin, structure | 544 | — |
 | `POST /api/auth/logout` | JSON | 8 | license_gate, pin | 350 | — |
-| `GET /api/license` | JSON | 6 | demo, license_existing, license_page, license_renew, license_state, structure | 454 | — |
+| `GET /api/license` | JSON | 6 | demo, license_existing, license_page, license_renew, license_state, structure | 461 | — |
 | `POST /api/license/terms` | JSON | 11 | license_terms, pin | 374 | — |
 | `GET /clinic-logo` | other | 14 | settings_api, theme | 412 | — |
 | `GET /cont/{ticket}` | HTML | 14 | cont_link | 19 | — |
