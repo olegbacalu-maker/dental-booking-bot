@@ -22,6 +22,7 @@ import test_contlink  # noqa: E402
 import test_contract  # noqa: E402
 import test_contracts  # noqa: E402
 import test_cont_access  # noqa: E402
+import test_cont_lang  # noqa: E402
 import test_cont_tabs  # noqa: E402
 import test_contstats  # noqa: E402
 import test_deploy  # noqa: E402
@@ -223,6 +224,14 @@ SUITES = [
      test_ads.suite_flow),
     ("Тег Google Ads: повтор по IDNO, ручной пробный, согласие снято до страницы конверсии", test_ads.suite_edges),
     ("Тег Google Ads: политика § 2 и § 5 называют то, что делает код", test_ads.suite_policy),
+    ("Вход по-русски: словари RO/RU сходятся, у каждого сообщения шагов входа есть русский текст",
+     test_cont_lang.suite_texts),
+    ("Вход по-русски: язык в куке входа Google подписан, прежняя кука годна", test_cont_lang.suite_oauth),
+    ("Вход по-русски: без параметра RO, ?lang=ru — вход, код, регистрация, выход; кабинет румынский",
+     test_cont_lang.suite_pages),
+    ("Вход по-русски: повтор по IDNO — страница кода и отказ по-русски", test_cont_lang.suite_duplicate),
+    ("Вход по-русски: Google — язык переживает поход, отказы на русский вход", test_cont_lang.suite_google),
+    ("Вход по-русски: конверсия Google Ads после русской регистрации — как прежде", test_cont_lang.suite_ads),
     ("Флот: чистые правила — заголовки, версии", test_fleet.suite_rules),
     ("Флот: компьютеры из запросов программы, страница, карточка, JSON, кабинет", test_fleet.suite_devices),
     ("Флот: активация из программы и кодом привязывает компьютер", test_fleet.suite_activation),
