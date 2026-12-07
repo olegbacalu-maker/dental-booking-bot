@@ -89,6 +89,7 @@ ENV_KEYS = "DENTART_LICENSE_KEYS"
 META_FIRST, META_SEEN, META_ACCEPTED = "lic_first", "lic_seen", "lic_accepted"
 STATE_WRITE_EVERY = timedelta(days=1)      # last_seen пишется на старте и раз в сутки
 READONLY_CODE = "license_readonly"         # код отказа: в MSG_BANNER, в ?msg= и в JSON
+READONLY_TRIAL_CODE = "license_readonly_trial"   # тот же отказ словами пробного: у него кончился не абонемент
 MISSING_CODE = "license_missing"           # то же для стены: файла нет, картотека пуста
 TERMS_CODE = "license_terms"               # импорт без галочки «accept Termenii»
 # Договор с клиникой — публичные условия сайта (п. 1: действуют с активации
@@ -294,7 +295,9 @@ def refuses(path: str, method: str) -> str:
         return ""
     if s.wall:
         return MISSING_CODE
-    return READONLY_CODE if s.state == st.READONLY else ""
+    if s.state != st.READONLY:
+        return ""
+    return READONLY_TRIAL_CODE if s.claim is not None and s.claim.plan == "trial" else READONLY_CODE
 
 
 def walled(path: str, method: str = "GET") -> bool:

@@ -20,6 +20,8 @@ from app import jobs  # noqa: E402 — чистые функции сервер�
 from app import payments as pay  # noqa: E402
 from app import config  # noqa: E402 — прайс
 from app import license  # noqa: E402 — срок пробного
+from app import mail  # noqa: E402 — способы оплаты картой
+from app import views  # noqa: E402 — метка «отказалась»
 
 BANK_ENV = {"DP_BANK_BENEFICIARY": "Oleg Bacalu", "DP_BANK_IBAN": "MD00TEST0000000000000001",
             "DP_BANK_NAME": "Banca Test", "DP_BANK_CODE": "1234567890122"}
@@ -160,6 +162,98 @@ def suite_daily(res: Result) -> None:
                "Напоминания" in card and "счёт за 14 дней" in card and "режим только чтения" in card)
 
 
+def suite_trial_card(res: Result) -> None:
+    """Пробному письма называют карту, когда она есть в кабинете и на «Plătește acum» (maib настроен)."""
+    with Server(env={"DP_MAIB_CLIENT_ID": "c", "DP_MAIB_CLIENT_SECRET": "s", "DP_MAIB_SIGNATURE_KEY": "k"}) as s:
+        c = Client(s.url).login()
+        ct = _clinic(c, name="Clinica Card", idno="", email="card@example.md")
+        c.post(f"/admin/clinics/{ct}/issue", kind="trial")
+        t = datetime.now(timezone.utc).date() + license.TRIAL_DAYS * D
+        for day in (t - 3 * D, t, t + 2 * D, t + 3 * D):
+            _run(s, day)
+        letters = _letters(s)
+        res.check("пробному с maib: четыре письма серии", len(letters), 4)
+        bad = [subj for subj, body, _ in letters
+               if not ("cu cardul sau prin transfer bancar" in body and mail.CARD_WAYS in body
+                       and mail.CARD_SAFE in body and "IBAN" not in body)]
+        res.ok("каждое письмо пробному называет карту maib и перевод, без реквизитов", not bad, repr(bad))
+        res.check("платежей у пробного по-прежнему нет",
+                  _sql(s, "SELECT count(*) FROM payments WHERE clinic_id=?", ct)[0][0], 0)
+
+
+def suite_renounce(res: Result) -> None:
+    """«Клиника отказалась»: задача молчит, лицензия не тронута; снять — кнопкой, оплатой или выдачей вручную."""
+    with Server(env=BANK_ENV) as s:
+        res.check("без входа — на вход", Client(s.url).post("/admin/clinics/x/renounce").status, 303)
+        c = Client(s.url).login()
+        ct = _clinic(c, name="Clinica Refuz", idno="", email="refuz@example.md")
+        r = c.post(f"/admin/clinics/{ct}/renounce", reason="nu")
+        res.check("без файла: напоминать не о чем", r.location, f"/admin/clinics/{ct}?msg=renounce_no_term")
+        c.post(f"/admin/clinics/{ct}/issue", kind="trial")
+        t = datetime.now(timezone.utc).date() + license.TRIAL_DAYS * D
+        _run(s, t - 3 * D)
+        res.check("до отметки: «expiră în 3 zile» ушло", len(_letters(s)), 1)
+        page = c.get(f"/admin/clinics/{ct}").body
+        res.ok("карточка без отметки: кнопка «Клиника отказалась» во вкладке «Оплата», тега нет",
+               f"action='/admin/clinics/{ct}/renounce'" in page and "Остановить напоминания" in page
+               and views.RENOUNCED_TAG not in page)
+        before = _sql(s, "SELECT valid_until, grace_days FROM subscriptions WHERE clinic_id=?", ct)
+        files = _sql(s, "SELECT count(*) FROM issues WHERE clinic_id=?", ct)[0][0]
+        r = c.post(f"/admin/clinics/{ct}/renounce", reason="  nu continuă,   au ales altceva ")
+        res.check("отметка: исход renounced, без метки вкладки", r.location, f"/admin/clinics/{ct}?msg=renounced")
+        res.ok("журнал: renounce с причиной, кто — администратор",
+               _sql(s, "SELECT who, detail FROM audit WHERE what='renounce' AND clinic_id=?", ct)
+               == [("oleg", f"срок до {before[0][0][:10]}: nu continuă, au ales altceva")])
+        res.check("повтор: уже отмечена", c.post(f"/admin/clinics/{ct}/renounce").location,
+                  f"/admin/clinics/{ct}?msg=renounce_already")
+        page = c.get(f"/admin/clinics/{ct}").body
+        res.ok("карточка: тег «отказалась», плашка с «Вернуть напоминания», формы отметки нет",
+               views.RENOUNCED_TAG in page and f"action='/admin/clinics/{ct}/renounce/undo'" in page
+               and "Остановить напоминания" not in page and "клиника отказалась — напоминаний о сроке нет" in page)
+        res.check("список клиник: тег «отказалась» — один, у этой клиники", c.get("/admin").body.count(views.RENOUNCED_TAG), 1)
+        for day in (t, t + 2 * D):
+            _run(s, day)
+        res.check("отметка: в день срока и накануне чтения — ни письма", len(_letters(s)), 1)
+        res.check("отметка: в reminders только письмо до неё", [k for k, _ in _kinds(s, ct)], ["expiring"])
+        res.ok("лицензия и файл не тронуты: срок, льгота, число файлов",
+               _sql(s, "SELECT valid_until, grace_days FROM subscriptions WHERE clinic_id=?", ct) == before
+               and _sql(s, "SELECT count(*) FROM issues WHERE clinic_id=?", ct)[0][0] == files)
+        r = c.post(f"/admin/clinics/{ct}/renounce/undo")
+        res.check("«Вернуть напоминания»: исход", r.location, f"/admin/clinics/{ct}?msg=renounce_undone")
+        res.check("журнал: renounce_undo кнопкой",
+                  _sql(s, "SELECT detail FROM audit WHERE what='renounce_undo' AND clinic_id=?", ct),
+                  [("кнопкой в карточке",)])
+        res.check("повтор возврата: отметки нет", c.post(f"/admin/clinics/{ct}/renounce/undo").location,
+                  f"/admin/clinics/{ct}?msg=renounce_not")
+        _run(s, t + 3 * D)
+        subj, _, _ = _letters(s)[-1]
+        res.ok("после возврата: письмо окна, в котором сегодня («regim de citire»)",
+               len(_letters(s)) == 2 and "programul este în regim de citire" in subj, subj)
+
+        # оплата и ручная выдача снимают отметку сами: новый срок без напоминаний кончился бы молча
+        cp = _clinic(c, name="Clinica Revine", email="revine@example.md")
+        v = datetime.now(timezone.utc).date() + 10 * D
+        c.post(f"/admin/clinics/{cp}/issue", kind="dates", valid_until=f"{v:%Y-%m-%d}")
+        res.ok("до отметки: «Ждёт вас» зовёт выставить ноту", "Срок кончается через" in c.get(f"/admin/clinics/{cp}").body)
+        c.post(f"/admin/clinics/{cp}/renounce")
+        res.ok("отметка: в «Ждёт вас» строки о сроке нет",
+               "Срок кончается через" not in c.get(f"/admin/clinics/{cp}").body)
+        c.post(f"/admin/clinics/{cp}/payments", months="1", amount="", send="", method="transfer")
+        pid = _sql(s, "SELECT id FROM payments WHERE clinic_id=? ORDER BY id DESC LIMIT 1", cp)[0][0]
+        c.post(f"/admin/payments/{pid}/confirm")
+        ref = _sql(s, "SELECT reference FROM payments WHERE id=?", pid)[0][0]
+        res.ok("оплата снимает отметку, журнал называет ноту",
+               _sql(s, "SELECT cancelled_at FROM subscriptions WHERE clinic_id=?", cp) == [(None,)]
+               and _sql(s, "SELECT detail FROM audit WHERE what='renounce_undo' AND clinic_id=?", cp)
+               == [(f"оплата {ref}",)])
+        c.post(f"/admin/clinics/{cp}/renounce")
+        c.post(f"/admin/clinics/{cp}/issue", kind="dates", valid_until=f"{v + 60 * D:%Y-%m-%d}")
+        res.ok("«Выдать вручную» снимает отметку",
+               _sql(s, "SELECT cancelled_at FROM subscriptions WHERE clinic_id=?", cp) == [(None,)]
+               and any(d.startswith("выдан файл") and d.endswith("вручную") for (d,) in
+                       _sql(s, "SELECT detail FROM audit WHERE what='renounce_undo' AND clinic_id=?", cp)))
+
+
 def suite_edges(res: Result) -> None:
     with Server() as s:      # без реквизитов банка
         res.check("задача без входа: на вход", Client(s.url).post("/admin/jobs/daily").status, 303)
@@ -178,6 +272,8 @@ def suite_edges(res: Result) -> None:
         res.ok("пробный истёк: «perioada de probă … 3 zile pentru abonare», как оформить, без IBAN",
                "perioada de probă a expirat — 3 zile pentru abonare" in subj and f"{config.PRICE_MONTH} MDL pe lună" in body
                and "IDNO" in body and "IBAN" not in body, subj + body[:200])
+        res.ok("пробный без maib: только перевод, карты не обещает",
+               "o plătiți prin transfer bancar" in body and "cardul" not in body and "maib" not in body, body)
         res.check("платежей у пробного нет", _sql(s, "SELECT count(*) FROM payments WHERE clinic_id=?", ct)[0][0], 0)
         _run(s, t + 3 * D)
         subj, body, _ = _letters(s)[1]

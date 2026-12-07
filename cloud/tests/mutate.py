@@ -1379,6 +1379,26 @@ MUTATIONS = [
     ("push: «year_free_over» снова 96 знаков при имени в 11",
      "app/push.py", '"Premium anual s-a încheiat:', '"Premium pe un an s-a încheiat:',
      ["test_push.suite_texts"], "текст ≤ 94 при имени отправителя в 11 знаков"),
+    # --- письма пробному называют карту, «клиника отказалась» ---
+    ("письма пробному: задача не передаёт, есть ли карта",
+     "app/jobs.py", 'int(row["grace_days"]), pay, card_on=maib.enabled())', 'int(row["grace_days"]), pay)',
+     ["test_jobs.suite_trial_card"], "каждое письмо пробному называет карту maib"),
+    ("письма пробному: карта и без maib",
+     "app/mail.py", 'furnizorului." if card_on else', 'furnizorului." if True else',
+     ["test_jobs.suite_edges"], "пробный без maib: только перевод"),
+    ("«клиника отказалась»: задача пишет и отмеченной",
+     "app/jobs.py", "WHERE s.valid_until IS NOT NULL AND s.cancelled_at IS NULL AND ",
+     "WHERE s.valid_until IS NOT NULL AND ",
+     ["test_jobs.suite_renounce"], "отметка: в день срока и накануне чтения — ни письма"),
+    ("«клиника отказалась»: оплата не снимает отметку",
+     "app/payments.py", "renounce.lift(con, clinic[\"id\"], who, f\"оплата {payment['reference']}\")", "None",
+     ["test_jobs.suite_renounce"], "оплата снимает отметку"),
+    ("«клиника отказалась»: «Выдать вручную» не снимает отметку",
+     "app/routes_admin.py", 'renounce.lift(con, cid, who, f"выдан файл {seq} вручную")', "None",
+     ["test_jobs.suite_renounce"], "«Выдать вручную» снимает отметку"),
+    ("«клиника отказалась»: «Ждёт вас» зовёт выставить ноту отказавшейся",
+     "app/views.py", "    elif renounce.since(sub):\n", "    elif False:\n",
+     ["test_jobs.suite_renounce"], "в «Ждёт вас» строки о сроке нет"),
 ]
 
 RUNNER = ("import importlib, sys\n"

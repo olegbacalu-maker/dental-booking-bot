@@ -13,6 +13,7 @@ from . import license as lic
 from . import backup_loop, sms_loop
 from .auth import PERM_SETTINGS, can, request_user, tamper_alert
 from .icons import _ic
+from .labels import license_term
 from .messages import MSG_BANNER
 
 
@@ -167,11 +168,11 @@ def _license_banner() -> str:
                  f" Programul este în regim de citire din {_lic_date(s.grace_until)}")
         text = head + until + f"; pentru a continua, activați licența — {link}."
     elif s.state == lic.st.GRACE:
-        text = (f"Abonamentul a expirat la {_lic_date(s.valid_until)}. Programul "
+        text = (f"{license_term(s.claim)['name']} a expirat la {_lic_date(s.valid_until)}. Programul "
                 f"funcționează încă până la {_lic_date(s.grace_until)}; pentru a continua "
                 f"fără întrerupere, {act} — {link}.")
     else:
-        text = (f"Programul este în regim de citire: abonamentul a expirat la "
+        text = (f"Programul este în regim de citire: {license_term(s.claim)['name'].lower()} a expirat la "
                 f"{_lic_date(s.valid_until)}. Datele se pot consulta, tipări și exporta; "
                 f"pentru a continua lucrul, {act} — {link}.")
     cls = "warn" if s.state == lic.st.GRACE else "err"

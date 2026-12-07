@@ -659,7 +659,7 @@ def entries() -> list[dict]:
         # формула Premium — та же, что tiers.WHAT облака (держит cloud/tests/test_contract.py).
         _q("card", "Cum plătesc abonamentul?",
            f"{p}Din program: <b>Setări › Licența</b> și butonul <b>Plătește acum</b> — "
-           f"același buton apare și în bannerul de sus când abonamentul a expirat. Pagina "
+           f"același buton apare și în bannerul de sus când abonamentul sau perioada de probă a expirat. Pagina "
            f"de plată se deschide în browser, cu datele clinicii deja completate: alegeți "
            f"varianta (<b>DentPilot Basic</b> fără modulul SMS, <b>DentPilot Plus</b> "
            f"cu modulul SMS sau <b>DentPilot Premium</b> cu modulul SMS, calendarele "

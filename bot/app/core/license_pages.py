@@ -10,7 +10,7 @@ from .. import engine as eng
 from . import license as lic
 from .icons import _ic
 from .messages import MSG_BANNER
-from .labels import FEEDBACK_EMAIL, SUPPORT_PHONE
+from .labels import FEEDBACK_EMAIL, SUPPORT_PHONE, license_term
 from .pages import standalone
 from .banners import _lic_date, _lic_why
 
@@ -349,10 +349,11 @@ def license_page(msg: str = "", *, director: bool, walled: bool) -> str:
                              "cheie de emitere.")
     elif s.claim is not None:
         c = s.claim
+        term = license_term(c)
         pay = _pay_block() if director else ""
         pay += _cont_block() if director else ""      # кабинет клиники — после оплаты (27.10)
         details = (f"<dl><dt>Clinica</dt><dd>{html.escape(c.clinic)}</dd>"
-                   f"<dt>Abonament</dt><dd>{html.escape(c.plan)}</dd>"
+                   f"<dt>{term['label']}</dt><dd>{html.escape(term['plan'])}</dd>"
                    f"<dt>Valabil până la</dt><dd>{_lic_date(c.valid_until)}</dd>"
                    f"<dt>Licența</dt><dd>nr. {c.seq}</dd></dl>" + _renew_line(director))
         # при льготе и чтении оплата — главное действие страницы, при активной —
@@ -361,14 +362,14 @@ def license_page(msg: str = "", *, director: bool, walled: bool) -> str:
         details += _email_block(director)          # e-mail клиники (27.10) — последним блоком
         details += _terms_block(director)          # условия: принятая версия, повторный акцепт (29.10)
         if s.state == lic.st.ACTIVE:
-            title, tone, text = "Licența programului", "ok", "Abonamentul este activ."
+            title, tone, text = "Licența programului", "ok", term["active"]
         elif s.state == lic.st.GRACE:
-            title, tone = "Abonamentul a expirat", "warn"
-            text = (f"Abonamentul a expirat la {_lic_date(s.valid_until)}. Programul funcționează "
+            title, tone = f"{term['name']} a expirat", "warn"
+            text = (f"{term['name']} a expirat la {_lic_date(s.valid_until)}. Programul funcționează "
                     f"încă până la {_lic_date(s.grace_until)}; după această dată trece în regim de citire.")
         else:
             title, tone = "Programul este în regim de citire", "bad"
-            text = (f"Abonamentul a expirat la {_lic_date(s.valid_until)}, iar perioada de plată s-a "
+            text = (f"{term['name']} a expirat la {_lic_date(s.valid_until)}, iar {term['after']} s-a "
                     f"încheiat la {_lic_date(s.grace_until)}. Datele se pot consulta, tipări și "
                     f"exporta; după plată programul preia singur noul termen.")
     else:

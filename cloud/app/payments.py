@@ -56,7 +56,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from . import db, license, maib, mail, push, receipts, revoke, sms, tiers
+from . import db, license, maib, mail, push, receipts, renounce, revoke, sms, tiers
 
 log = logging.getLogger("cloud.payments")
 
@@ -684,6 +684,8 @@ def _prolong(con: sqlite3.Connection, clinic: sqlite3.Row, line: sqlite3.Row, pa
     db.audit(con, who, "payment_paid", clinic["id"],
              f"{payment['reference']}{note}: {line['amount']} MDL, {tiers.NAME[tier]}, срок до {valid.strftime(db.TS)}"
              + (f"; {switch}" if switch else ""))
+    # клиника, отмеченная «отказалась», заплатила — новый срок без напоминаний кончился бы молча
+    renounce.lift(con, clinic["id"], who, f"оплата {payment['reference']}")
     # вариант едет в саму выдачу: по нему в файл ложатся даты прав, и строку подписки, если её
     # ещё не было, выдача заводит уже с ним; якорь и цена — после, строка к этому времени есть
     issued = license.issue(con, clinic, "standard", valid, grace, f"платёж {payment['reference']}", who,
