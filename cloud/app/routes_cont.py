@@ -12,7 +12,8 @@ from fastapi import APIRouter, Form, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import (account, ads, auth, cabinet, config, contlink, contracts, db, download, emailconf, fleet, jobs, maib, mail,
+from . import (account, ads, auth, cabinet, config, contlink, contracts, db, download, emailconf, entry_text, fleet, jobs,
+               maib, mail,
                modele, payments, paylink, plink, push, pwa, receipts, revoke, sms, sms_guide, sms_paper, smsreport, terms, tiers,
                trial, views, web)
 from . import login as elogin  # ⚠️ не `login`: так зовётся маршрут входа админки (routes_admin)
@@ -51,8 +52,8 @@ def _full_account(con, request: Request) -> bool:
     return acc is not None and not account.scoped(acc)
 
 
-def _cont_login_redirect() -> Response:
-    return RedirectResponse("/cont/login", status_code=303)
+def _cont_login_redirect(lang: str = entry_text.RO) -> Response:
+    return RedirectResponse("/cont/login" + entry_text.q(lang), status_code=303)
 
 
 def _cont_to(con, acc, cid: str, msg: str = "") -> str:
@@ -87,15 +88,16 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
     по умолчанию (/cont/documente)."""
     # замок записи с начала (06.11): переход на другую клинику кабинета пишет `accounts.clinic_id`
     # после чтения — отложенная транзакция отвечала бы 500, если сосед успел записать (test_tx)
+    lang = entry_text.of(request.query_params.get(entry_text.PARAM))
     with db.connect(immediate=True) as con:
         acc = _current_account(con, request)
         if acc is None:
-            return _cont_login_redirect()
+            return _cont_login_redirect(lang)
         # приложение на телефоне: открытие продлевает вход — сессию здесь, куку в ответе
         ttl = pwa.slide(con, acc["sid"]) if pwa.is_app(acc) else 0
         mine = account.clinics(con, acc)
         if not mine:
-            return RedirectResponse("/cont/inregistrare", status_code=303)
+            return RedirectResponse("/cont/inregistrare" + entry_text.q(lang), status_code=303)
         cl = account.pick(con, acc, c)
         if cl is None:
             return RedirectResponse("/cont", status_code=303)        # чужая или нет такой — на открытую
@@ -231,16 +233,17 @@ def cont_from_program(request: Request, lid: str) -> Response:
 
 
 @router.get("/cont/login", response_class=HTMLResponse)
-def cont_login(request: Request, msg: str = "") -> Response:
+def cont_login(request: Request, msg: str = "", lang: str = "") -> Response:
+    lang = entry_text.of(lang)
     with db.connect() as con:
         # вошедший кнопкой программы (одна клиника) может войти во весь кабинет — страница входа ему открыта
         if _full_account(con, request):
-            return RedirectResponse("/cont", status_code=303)
-    return HTMLResponse(views.cont_login_page(msg, enabled=account.enabled()))
+            return RedirectResponse("/cont" + entry_text.q(lang), status_code=303)
+    return HTMLResponse(views.cont_login_page(msg, enabled=account.enabled(), lang=lang))
 
 
 @router.post("/cont/login/email", response_class=HTMLResponse)
-def cont_login_email(request: Request, email: str = Form("")) -> Response:
+def cont_login_email(request: Request, email: str = Form(""), lang: str = Form("")) -> Response:
     """Вход без Google (02.10): код на введённый ящик. Ответ одинаков для любого
     годного ящика; лимиты — login.py; письмо — после транзакции."""
     if not auth.same_origin_post(request):
@@ -250,30 +253,31 @@ def cont_login_email(request: Request, email: str = Form("")) -> Response:
             return RedirectResponse("/cont", status_code=303)
     email = "".join(email.split()).lower()
     on = account.enabled()
+    lang = entry_text.of(lang)
     if not elogin.email_ok(email):
-        return HTMLResponse(views.cont_login_page("bad_email", enabled=on, values={"email": email}), status_code=400)
+        return HTMLResponse(views.cont_login_page("bad_email", enabled=on, values={"email": email}, lang=lang), status_code=400)
     ip = web.ip(request)
     if elogin.request_limited(ip):
-        return HTMLResponse(views.cont_login_page("login_limited", enabled=on, values={"email": email}),
+        return HTMLResponse(views.cont_login_page("login_limited", enabled=on, values={"email": email}, lang=lang),
                             status_code=429)
     with db.connect(immediate=True) as con:
         vid, code = elogin.new_code(con, email, ip)
     if not vid:
-        return HTMLResponse(views.cont_login_page("login_limited", enabled=on, values={"email": email}),
+        return HTMLResponse(views.cont_login_page("login_limited", enabled=on, values={"email": email}, lang=lang),
                             status_code=429)
     subject, body = mail.login_code(code, int(elogin.CODE_TTL.total_seconds() // 60))
     try:
         mail.send(email, subject, body)
     except (RuntimeError, OSError, ValueError) as e:
         log.error("код входа на %s не отправлен: %r", email, e)
-        return HTMLResponse(views.cont_login_page("mail_failed", enabled=on, values={"email": email}),
+        return HTMLResponse(views.cont_login_page("mail_failed", enabled=on, values={"email": email}, lang=lang),
                             status_code=502)
-    return HTMLResponse(views.cont_email_code_page(vid, email))
+    return HTMLResponse(views.cont_email_code_page(vid, email, lang=lang))
 
 
 @router.post("/cont/login/cod", response_class=HTMLResponse)
 def cont_login_code(request: Request, verify_id: str = Form(""), code: str = Form(""),
-                    email: str = Form("")) -> Response:
+                    email: str = Form(""), lang: str = Form("")) -> Response:
     """Код из письма → учётная запись e-mail и кука кабинета; клиника с этим
     ящиком есть → кабинет, нет → регистрация. Одноразовый, CODE_TTL,
     CODE_ATTEMPTS ошибок на код, VERIFY_PER_HOUR проверок с адреса."""
@@ -283,8 +287,9 @@ def cont_login_code(request: Request, verify_id: str = Form(""), code: str = For
     vid = verify_id.strip()[:64]
     code = "".join(code.split())[:12]
     email = "".join(email.split())[:trial.EMAIL_MAX].lower()
+    lang = entry_text.of(lang)
     if trial.verify_limited(ip):
-        return HTMLResponse(views.cont_email_code_page(vid, email, "code_limited"), status_code=429)
+        return HTMLResponse(views.cont_email_code_page(vid, email, "code_limited", lang), status_code=429)
     acc = None
     with db.connect(immediate=True) as con:
         found = elogin.check_code(con, vid, code, ip) if vid and code else None
@@ -292,18 +297,19 @@ def cont_login_code(request: Request, verify_id: str = Form(""), code: str = For
             acc = account.login_email(con, found, ip)
             sid, ttl = pwa.open_session(con, acc["id"])
     if acc is None:
-        return HTMLResponse(views.cont_email_code_page(vid, email, "bad_code"), status_code=400)
-    resp = RedirectResponse("/cont" if acc["clinic_id"] else "/cont/inregistrare", status_code=303)
+        return HTMLResponse(views.cont_email_code_page(vid, email, "bad_code", lang), status_code=400)
+    resp = RedirectResponse("/cont" if acc["clinic_id"] else "/cont/inregistrare" + entry_text.q(lang), status_code=303)
     _set_login(resp, acc["id"], sid, ttl)
     return resp
 
 
 @router.get("/auth/google")
-def google_start(request: Request) -> Response:
+def google_start(request: Request, lang: str = "") -> Response:
     """К Google: state и nonce — в подписанной куке на время входа."""
+    lang = entry_text.of(lang)
     if not account.enabled():
-        return HTMLResponse(views.cont_login_page(account.OFF, enabled=False), status_code=503)
-    url, cookie = account.begin()
+        return HTMLResponse(views.cont_login_page(account.OFF, enabled=False, lang=lang), status_code=503)
+    url, cookie = account.begin(lang)
     resp = RedirectResponse(url, status_code=302)
     resp.set_cookie(auth.OAUTH_COOKIE, cookie, max_age=auth.OAUTH_TTL, path="/auth/google", **_cookie_args())
     return resp
@@ -319,25 +325,26 @@ def _google_login(ident: account.Identity, ip: str):
 async def google_callback(request: Request, code: str = "", state: str = "", error: str = "") -> Response:
     """От Google: state против куки, код → id_token (в потоке: сеть), проверка
     claim'ов, учётная запись. Клиника по ящику уже есть → кабинет; нет → регистрация."""
+    lang = account.oauth_lang(request.cookies.get(auth.OAUTH_COOKIE, ""))
     if not account.enabled():
-        return HTMLResponse(views.cont_login_page(account.OFF, enabled=False), status_code=503)
+        return HTMLResponse(views.cont_login_page(account.OFF, enabled=False, lang=lang), status_code=503)
     if error:
-        return RedirectResponse(f"/cont/login?msg={account.DENIED}", status_code=303)
+        return RedirectResponse(f"/cont/login?msg={account.DENIED}" + entry_text.q(lang, "&"), status_code=303)
     ident, why = await run_in_threadpool(account.finish, code, state,
                                          request.cookies.get(auth.OAUTH_COOKIE, ""))
     if ident is None:
-        resp = RedirectResponse(f"/cont/login?msg={why}", status_code=303)
+        resp = RedirectResponse(f"/cont/login?msg={why}" + entry_text.q(lang, "&"), status_code=303)
         resp.delete_cookie(auth.OAUTH_COOKIE, path="/auth/google")
         return resp
     acc, sid, ttl = await run_in_threadpool(_google_login, ident, web.ip(request))
-    resp = RedirectResponse("/cont" if acc["clinic_id"] else "/cont/inregistrare", status_code=303)
+    resp = RedirectResponse("/cont" if acc["clinic_id"] else "/cont/inregistrare" + entry_text.q(lang), status_code=303)
     _set_login(resp, acc["id"], sid, ttl)
     resp.delete_cookie(auth.OAUTH_COOKIE, path="/auth/google")
     return resp
 
 
 @router.post("/cont/iesire")
-def cont_logout(request: Request) -> Response:
+def cont_logout(request: Request, lang: str = Form("")) -> Response:
     """Выход гасит сессию на сервере (и подписки уведомлений этого входа), а не только куку: копия куки
     в другом окне того же телефона тоже перестаёт пускать."""
     if not auth.same_origin_post(request):
@@ -346,7 +353,7 @@ def cont_logout(request: Request) -> Response:
     if got:
         with db.connect(immediate=True) as con:
             pwa.close(con, *got)
-    resp = RedirectResponse("/cont/login?msg=logged_out", status_code=303)
+    resp = RedirectResponse("/cont/login?msg=logged_out" + entry_text.q(entry_text.of(lang), "&"), status_code=303)
     resp.delete_cookie(auth.ACCOUNT_COOKIE, path="/")
     return resp
 
@@ -564,19 +571,21 @@ def cont_push_test(request: Request, c: str = "") -> Response:
 
 
 @router.get("/cont/inregistrare", response_class=HTMLResponse)
-def cont_register(request: Request, msg: str = "") -> Response:
+def cont_register(request: Request, msg: str = "", lang: str = "") -> Response:
+    lang = entry_text.of(lang)
     with db.connect() as con:
         acc = _current_account(con, request)
     if acc is None:
-        return _cont_login_redirect()
+        return _cont_login_redirect(lang)
     if acc["clinic_id"]:
         return RedirectResponse("/cont", status_code=303)
-    return HTMLResponse(views.cont_register_page(acc, msg))
+    return HTMLResponse(views.cont_register_page(acc, msg, lang=lang))
 
 
 @router.post("/cont/inregistrare", response_class=HTMLResponse)
 def cont_register_submit(request: Request, name: str = Form(""), idno: str = Form(""),
-                         contact_name: str = Form(""), phone: str = Form(""), consent: str = Form("")) -> Response:
+                         contact_name: str = Form(""), phone: str = Form(""), consent: str = Form(""),
+                         lang: str = Form("")) -> Response:
     """Регистрация = заявка на пробный теми же правилами, что /proba (лимит с адреса,
     trial.clean, одна клиника на IDNO/e-mail); e-mail — ящик Google. Повтор по IDNO
     (директор входит личным Gmail, а клиника заведена с другим ящиком) — код на
@@ -586,17 +595,18 @@ def cont_register_submit(request: Request, name: str = Form(""), idno: str = For
         return Response(status_code=403)
     with db.connect() as con:
         acc = _current_account(con, request)
+    lang = entry_text.of(lang)
     if acc is None:
-        return _cont_login_redirect()
+        return _cont_login_redirect(lang)
     if acc["clinic_id"]:
         return RedirectResponse("/cont", status_code=303)
     ip = web.ip(request)
     if trial.limited(ip):
-        return HTMLResponse(views.cont_register_page(acc, "limited"), status_code=429)
+        return HTMLResponse(views.cont_register_page(acc, "limited", lang=lang), status_code=429)
     f, code = trial.clean({"name": name, "idno": idno, "contact_name": contact_name, "email": acc["email"],
                            "phone": phone, "consent": consent})
     if code:
-        return HTMLResponse(views.cont_register_page(acc, code, f), status_code=400)
+        return HTMLResponse(views.cont_register_page(acc, code, f, lang), status_code=400)
     trial.note(ip)
     vid = link_code = ""
     with payments.outbox() as box, db.connect(immediate=True) as con:      # письмо о пробном — после commit
@@ -616,12 +626,12 @@ def cont_register_submit(request: Request, name: str = Form(""), idno: str = For
             vid = ""                   # кода у клиники нет — и вводить нечего
     elif vid:
         # повтор той же просьбы (trial.CODE_REPEAT): тот же verify_id, письма уже ушли
-        return HTMLResponse(views.cont_code_page(acc, vid))
+        return HTMLResponse(views.cont_code_page(acc, vid, lang=lang))
     trial.notify(clinic, outcome, ip, f, trial.ORIGIN_CONT)
     if outcome == trial.DUPLICATE:
         if vid:
-            return HTMLResponse(views.cont_code_page(acc, vid))
-        return HTMLResponse(views.cont_register_page(acc, "duplicate", f), status_code=409)
+            return HTMLResponse(views.cont_code_page(acc, vid, lang=lang))
+        return HTMLResponse(views.cont_register_page(acc, "duplicate", f, lang), status_code=409)
     if outcome == trial.REQUESTED:
         trial.acknowledge(clinic)
     issued = outcome in (trial.ISSUED, trial.ISSUED_UNMAILED)
@@ -654,27 +664,29 @@ def cont_welcome(request: Request) -> Response:
 
 
 @router.post("/cont/inregistrare/cod", response_class=HTMLResponse)
-def cont_register_code(request: Request, verify_id: str = Form(""), code: str = Form("")) -> Response:
+def cont_register_code(request: Request, verify_id: str = Form(""), code: str = Form(""),
+                       lang: str = Form("")) -> Response:
     """Код с ящика клиники → Google-аккаунт привязан к клинике с этим IDNO. Тот же
     activation_codes, что у программы на новом компьютере: одноразовый, CODE_TTL,
     CODE_ATTEMPTS ошибок на код, VERIFY_PER_HOUR проверок с адреса."""
     if not auth.same_origin_post(request):
         return Response(status_code=403)
+    lang = entry_text.of(lang)
     with db.connect() as con:
         acc = _current_account(con, request)
     if acc is None:
-        return _cont_login_redirect()
+        return _cont_login_redirect(lang)
     if acc["clinic_id"]:
         return RedirectResponse("/cont", status_code=303)
     ip = web.ip(request)
     vid = verify_id.strip()[:64]
     code = "".join(code.split())[:12]
     if trial.verify_limited(ip):
-        return HTMLResponse(views.cont_code_page(acc, vid, "code_limited"), status_code=429)
+        return HTMLResponse(views.cont_code_page(acc, vid, "code_limited", lang), status_code=429)
     with db.connect(immediate=True) as con:
         clinic = account.confirm_link(con, acc, vid, code, ip) if vid and code else None
     if clinic is None:
-        return HTMLResponse(views.cont_code_page(acc, vid, "bad_code"), status_code=400)
+        return HTMLResponse(views.cont_code_page(acc, vid, "bad_code", lang), status_code=400)
     return RedirectResponse("/cont?msg=linked", status_code=303)
 
 

@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 from harness import CLOUD, Client, Result, Server
 
 sys.path.insert(0, str(CLOUD))
-from app import db, fleet, plink, sms, smsreport, views  # noqa: E402
+from app import config, db, fleet, plink, sms, smsreport, views  # noqa: E402
 from test_account import BANK_ENV, _sql  # noqa: E402
 from test_branches import _enter  # noqa: E402
 from test_plink import SMS_ENV, _premium  # noqa: E402
@@ -233,7 +233,8 @@ def suite_screen(res: Result) -> None:
     now = datetime.now(UTC).replace(microsecond=0)
     start, end, first = smsreport.month_bounds(sms.local(now).strftime("%Y-%m"), now)
     prev_first = (first - timedelta(days=1)).replace(day=1)
-    mid = (start + (now - start) / 2).strftime(TS)           # в этом месяце и уже прошло
+    # в этом месяце, уже прошло и моложе срока кодов: иначе ежедневная задача набора уберёт их в счётчик месяца
+    mid = (now - min(now - start, timedelta(days=config.LINK_KEEP_DAYS)) / 2).strftime(TS)
     old = (start - timedelta(days=4)).strftime(TS)           # прошлый месяц, старше срока ссылок
     with Server(env={**BANK_ENV, **SMS_ENV}) as s:
         admin = Client(s.url).login()

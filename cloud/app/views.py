@@ -10,6 +10,7 @@ import html
 from datetime import datetime, timedelta, timezone
 
 from . import ads, config, contracts, license, maib, mail, modele, push, pwa, renounce, sms, sms_guide, tiers, trial
+from . import entry_text as et
 from . import emailconf  # подтверждение ящика (27.10)
 from . import payments as pay  # ⚠️ не `payments`: так зовётся параметр карточки клиники (список строк)
 
@@ -2087,6 +2088,10 @@ a{color:var(--teal-d)}
 .acc form{margin:0}.acc button{background:transparent;border:0;border-left:1px solid var(--line);border-radius:0;color:var(--muted);padding:4px 8px 4px 10px;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
 .acc button:hover{color:var(--teal-d)}
 .site{margin-left:auto;text-decoration:none;color:var(--muted);font-size:14px;font-weight:500}
+.lng{margin-left:auto;display:flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:13px;font-weight:600}
+.lng a,.lng b{padding:4px 10px;border-radius:999px;text-decoration:none;color:var(--muted);line-height:1.4}
+.lng b{background:var(--teal-soft);color:var(--teal-d)}.lng a:hover{color:var(--teal-d)}
+.lng~.site,.lng~.acc{margin-left:0}
 .wrap{max-width:1120px;margin:0 auto;padding:32px 24px 72px}
 .eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--teal-d);margin:0 0 10px}
 .eyebrow:before{content:'';width:6px;height:6px;border-radius:50%;background:var(--teal)}
@@ -2208,6 +2213,7 @@ a.btn.sm,button.sm{padding:8px 14px;font-size:14px;border-radius:9px}
 .gsel{width:100%;font-size:14px;padding:9px 10px}
 @media (max-width:720px){.crow{grid-template-columns:1fr 1fr;gap:10px 14px}.crow .who{grid-column:1/-1}.crow .act{grid-column:1/-1;justify-content:stretch}.crow .act>*{flex:1}.crow .act a.btn,.crow .act button{width:100%}.code{gap:5px}.code span{width:40px;height:52px;font-size:26px}}
 @media (max-width:900px){.hero{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}.split{grid-template-columns:1fr}.auth{grid-template-columns:1fr}.auth .brand{padding:28px 22px}.auth .form{padding:26px 22px}}
+@media (max-width:720px){.auth .brand .mark,.auth .brand .perks{display:none}.auth .brand{gap:12px}.lng a,.lng b{padding:4px 8px}.top-in:has(.lng){gap:8px}}
 /* вкладки кабинета (29.10, вариант 1 Олега): полоса под заголовком, метка адреса, без перезагрузки */
 .ctabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:0 0 20px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
 .ctabs a{display:inline-flex;align-items:center;gap:8px;padding:11px 16px;margin-bottom:-1px;border-bottom:2px solid transparent;color:var(--muted);text-decoration:none;font-weight:600;font-size:14.5px;white-space:nowrap}
@@ -2295,8 +2301,8 @@ _G = ("<svg width='18' height='18' viewBox='0 0 48 48' aria-hidden='true'>"
       "<path fill='#34A853' d='M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-10l-7.9 6.1C6.5 42.6 14.6 48 24 48z'/></svg>")
 
 
-def cont_text(code: str) -> str:
-    return CONT_MSG.get(code) or TRIAL_MSG.get(code) or code
+def cont_text(code: str, lang: str = et.RO) -> str:
+    return (lang == et.RU and et.MSG_RU.get(code)) or CONT_MSG.get(code) or TRIAL_MSG.get(code) or code
 
 
 def _ro(s: str | None) -> str:
@@ -2321,37 +2327,47 @@ def _initials(acc) -> str:
     return (acc["email"] or "?")[:1].upper()
 
 
+def _lang_nav(lang: str, path: str) -> str:
+    """Переключатель RO/RU страницы до входа: ссылка на тот же адрес GET с другим языком."""
+    cells = "".join(f"<b aria-current='true'>{x.upper()}</b>" if x == lang else
+                    f"<a href='{path}?{et.PARAM}={x}' hreflang='{x}' lang='{x}'>{x.upper()}</a>" for x in et.LANGS)
+    return f"<nav class='lng' aria-label='{et.W[lang]['lang_label']}'>{cells}</nav>"
+
+
 def _cont_shell(title: str, inner: str, acc=None, msg: str = "", lead: str = "",
-                eyebrow: str = "Contul clinicii", plain: bool = False, attrs: str = "", said: str = "") -> str:
+                eyebrow: str = "Contul clinicii", plain: bool = False, attrs: str = "", said: str = "",
+                lang: str = et.RO, switch: str = "") -> str:
     """Каркас кабинета: липкая шапка (логотип, чип аккаунта с выходом), заголовок
     с надстрочником, баннер сообщения, тело, подвал. `plain` — без заголовка
     (вход: его роль играет панель бренда). `attrs` — атрибуты `<html>` страницы кабинета
     (`data-app`, `data-badge`: их читает скрипт приложения на телефоне). `said` — слова баннера вместо слов кода
     `msg` (у кода остаётся цвет)."""
+    w = et.W[lang]
     site = config.SITE_URL.rstrip("/")
     banner = ""
     if msg:
-        banner = f"<div class='banner {'ok' if msg in _CONT_OK else 'err'}'>{esc(said or cont_text(msg))}</div>"
+        banner = f"<div class='banner {'ok' if msg in _CONT_OK else 'err'}'>{esc(said or cont_text(msg, lang))}</div>"
     if acc is not None:
         who = (f"<div class='acc'><span class='av'>{esc(_initials(acc))}</span>"
                f"<span class='em' title='{esc(acc['email'])}'>{esc(acc['email'])}</span>"
-               f"<form method='post' action='/cont/iesire'><button title='{esc(acc['email'])}'>Ieșire</button></form></div>")
+               f"<form method='post' action='/cont/iesire'>{_keep(lang)}<button title='{esc(acc['email'])}'>{w['logout']}</button>"
+               f"</form></div>")
     else:
-        who = f"<a class='site' href='{esc(site)}'>dentpilot.md</a>"
-    # логотип: со входом — в кабинет, без входа — на сайт (03.10, Олег: «выхожу, нажимаю
-    # на DentPilot, но на dentpilot.md не иду» — без входа /cont лишь возвращал на вход)
-    home = "/cont" if acc is not None else esc(site)
+        who = f"<a class='site' href='{esc(site + w['site_page'])}'>dentpilot.md</a>"
+    # без входа /cont лишь вернул бы на вход: логотип ведёт на сайт
+    home = "/cont" if acc is not None else esc(site + w['site_page'])
+    nav = _lang_nav(lang, switch) if switch else ""
     bar = (f"<div class='top'><div class='top-in'><a class='logo' href='{home}'><span class='ic'>{_mark(_MARK_COLOR, 'dpcb')}</span>"
-           f"<span class='wm'><span class='d'>Dent</span>Pilot</span> <span class='sub'>· Contul clinicii</span></a>{who}</div></div>")
+           f"<span class='wm'><span class='d'>Dent</span>Pilot</span> <span class='sub'>· {w['sub']}</span></a>{nav}{who}</div></div>")
     head = "" if plain else (
         f"{('<p class=' + chr(39) + 'eyebrow' + chr(39) + '>' + esc(eyebrow) + '</p>') if eyebrow else ''}"
         f"<h1>{esc(title)}</h1>"
         f"{('<p class=' + chr(39) + 'lead' + chr(39) + '>' + lead + '</p>') if lead else ''}")
-    foot = (f"<p class='foot'><a href='{esc(site)}/termeni.html'>Termeni și condiții</a> · "
-            f"<a href='{esc(site)}/privacy.html'>Politica de confidențialitate</a> · "
-            f"Întrebări: <a href='mailto:{esc(config.SUPPORT_EMAIL)}'>{esc(config.SUPPORT_EMAIL)}</a> · "
+    foot = (f"<p class='foot'><a href='{esc(site)}/termeni.html'>{w['terms']}</a> · "
+            f"<a href='{esc(site)}/privacy.html'>{w['privacy']}</a> · "
+            f"{w['questions']}: <a href='mailto:{esc(config.SUPPORT_EMAIL)}'>{esc(config.SUPPORT_EMAIL)}</a> · "
             f"{esc(config.SUPPORT_PHONE)}</p>")
-    return (f"<!doctype html><html lang='ro'{attrs}><head><meta charset='utf-8'>"
+    return (f"<!doctype html><html lang='{lang}'{attrs}><head><meta charset='utf-8'>"
             f"<meta name='viewport' content='width=device-width, initial-scale=1, viewport-fit=cover'>"
             f"<meta name='robots' content='noindex'>{PWA_HEAD}"
             f"<title>{esc(title)} — DentPilot</title><style>{_CONT_CSS}{_PWA_CSS}{_STATS_CSS}</style>"
@@ -2359,114 +2375,112 @@ def _cont_shell(title: str, inner: str, acc=None, msg: str = "", lead: str = "",
             f"<body>{bar}<div class='wrap'>{head}{banner}{inner}{foot}</div><script>{_PWA_LATE_JS}</script></body></html>")
 
 
-_PERKS = [
-    "Perioada de probă — o lună gratuită, fără card și fără obligații",
-    "Programul DentPilot, de descărcat oricând — se activează cu un cod trimis pe e-mailul clinicii",
-    "Nota de plată pentru abonament, cu datele pentru plată",
-    "Datele clinicii și calculatoarele pe care rulează programul",
-]
+def _days(lang: str) -> str:
+    n = license.TRIAL_DAYS
+    return mail.zile(n) if lang == et.RO else et.plural_ru(n, "день", "дня", "дней")
 
 
-def cont_login_page(msg: str = "", enabled: bool = True, values: dict | None = None) -> str:
+def _minutes(lang: str) -> str:
+    n = int(trial.CODE_TTL.total_seconds() // 60)
+    return f"{n} minute" if lang == et.RO else et.plural_ru(n, "минуту", "минуты", "минут")
+
+
+def _keep(lang: str) -> str:
+    """Язык страницы входа — дальше, в ответ формы."""
+    return f"<input type='hidden' name='{et.PARAM}' value='{lang}'>" if lang != et.RO else ""
+
+
+def cont_login_page(msg: str = "", enabled: bool = True, values: dict | None = None, lang: str = et.RO) -> str:
     """Вход: Google (если настроен) и код на e-mail (всегда, 02.10). `values` —
     ящик, введённый перед отказом, чтобы не набирать заново."""
+    w = et.W[lang]
     site = config.SITE_URL.rstrip("/")
     typed = esc((values or {}).get("email", ""))
-    ios_note = (f"<p class='only o-ios-app note' style='margin:10px 0 0'>{PWA_T['ios_login']}</p>"
+    days = _days(lang)
+    ios_note = (f"<p class='only o-ios-app note' style='margin:10px 0 0'>{w['ios_note']}</p>"
                 if enabled and pwa.IOS_GOOGLE else "")
-    by_mail = (f"<form method='post' action='/cont/login/email' style='margin-top:4px'>"
-               f"<label for='l-email'>E-mailul clinicii sau al dvs.</label>"
+    by_mail = (f"<form method='post' action='/cont/login/email' style='margin-top:4px'>{_keep(lang)}"
+               f"<label for='l-email'>{w['email_label']}</label>"
                f"<input id='l-email' type='email' name='email' value='{typed}' required maxlength='{trial.EMAIL_MAX}' "
                f"autocomplete='email' placeholder='nume@clinica.md'>{ios_note}"
-               f"<p style='margin:12px 0 0'><button class='primary' style='width:100%'>Trimite codul de intrare</button></p>"
-               f"</form><p class='muted' style='margin:10px 0 0'>Primiți pe e-mail un cod de 6 cifre, valabil "
-               f"{int(trial.CODE_TTL.total_seconds() // 60)} minute — fără parolă.</p>")
+               f"<p style='margin:12px 0 0'><button class='primary' style='width:100%'>{w['send']}</button></p>"
+               f"</form><p class='muted' style='margin:10px 0 0'>{w['send_note'].format(minutes=_minutes(lang))}</p>")
+    first = f"<p class='muted' style='margin-top:18px'>{w['first'].format(days=days)}</p>"
     if enabled:
         # окно приложения на iPhone: Google может увести вход в отдельное окно Safari, где кука окна не видна, —
         # код на e-mail первым (порядок меняет CSS по классам скрипта головы; без скрипта — как в браузере)
         entry = (f"<div class='entry{'' if pwa.IOS_GOOGLE else ' no-ios-g'}'>"
-                 f"<p class='e-g' style='margin:18px 0 14px'><a class='gbtn' href='/auth/google'>{_G} Continuați cu Google</a></p>"
-                 f"<div class='or e-or'><span>sau cu e-mail</span></div><div class='e-mail'>{by_mail}</div></div>"
-                 f"<p class='muted' style='margin-top:18px'>Prima dată: după intrare completați datele clinicii și primiți perioada de "
-                 f"probă de {mail.zile(license.TRIAL_DAYS)}, fără plată. Clinica deja înregistrată la DentPilot cu "
-                 f"același e-mail intră direct în cont.</p>")
+                 f"<p class='e-g' style='margin:18px 0 14px'><a class='gbtn' href='/auth/google{et.q(lang)}'>{_G} {w['google']}</a></p>"
+                 f"<div class='or e-or'><span>{w['or_mail']}</span></div><div class='e-mail'>{by_mail}</div></div>{first}")
     else:
-        entry = (f"<div style='margin-top:18px'>{by_mail}</div>"
-                 f"<p class='muted' style='margin-top:18px'>Prima dată: după intrare completați datele clinicii și primiți perioada de "
-                 f"probă de {mail.zile(license.TRIAL_DAYS)}, fără plată. Clinica deja înregistrată la DentPilot cu "
-                 f"același e-mail intră direct în cont.</p>"
-                 f"<p class='muted'>Autentificarea cu Google nu este configurată pe acest server.</p>")
-    lead = "Cu contul Google sau cu un cod primit pe e-mail — fără parolă."
+        entry = f"<div style='margin-top:18px'>{by_mail}</div>{first}<p class='muted'>{w['no_google']}</p>"
+    lead = w["lead"]
     if enabled:
         # окно приложения на iPhone ставит код первым — подзаголовок называет способы в том же порядке
-        ios_lead = ("Cu un cod primit pe e-mail sau cu contul Google — fără parolă." if pwa.IOS_GOOGLE
-                    else "Cu un cod primit pe e-mail — fără parolă.")
+        ios_lead = w["lead_ios"] if pwa.IOS_GOOGLE else w["lead_ios_mail"]
         lead = f"<span class='not-ios-app'>{lead}</span><span class='only o-ios-app'>{ios_lead}</span>"
     brand = (f"<div class='brand'><span class='mark'>{_mark(_MARK_WHITE, 'dpca')}</span>"
-             f"<h2>Contul clinicii DentPilot</h2>"
-             f"<p>Un singur loc pentru licența DentPilot a clinicii: intrați cu contul Google sau cu un cod primit pe e-mail — fără parolă.</p>"
-             f"{_perks(_PERKS)}"
-             f"<p class='fine'>Datele pacienților nu ajung aici niciodată: ele rămân pe calculatorul clinicii.</p></div>")
-    form = (f"<div class='form'><h2>Intrați în cont</h2>"
+             f"<h2>{w['brand_h']}</h2><p>{w['brand_p'].format(days=days)}</p>{_perks(w['perks'])}"
+             f"<p class='fine'>{w['fine']}</p></div>")
+    form = (f"<div class='form'><h2>{w['form_h']}</h2>"
             f"<p class='muted' style='margin:0'>{lead}</p>{entry}"
-            f"<p class='muted'>Preferați formularul? <a href='/proba'>Trimiteți cererea de probă</a> "
-            f"— confirmarea vine pe e-mail.</p>"
-            f"<p class='muted' style='margin-bottom:0'>De la Google primim doar adresa de e-mail, numele și "
-            f"identificatorul contului; parola rămâne la Google. Codul de pe e-mail îl păstrăm doar ca amprentă — "
-            f"<a href='{esc(site)}/privacy.html'>Politica de confidențialitate</a>, § 5.</p></div>")
+            f"<p class='muted'>{w['alt_q']} <a href='/proba'>{w['alt_a']}</a>{w['alt_tail']}</p>"
+            f"<p class='muted' style='margin-bottom:0'>{w['pv']}"
+            f"<a href='{esc(site)}/privacy.html'>{w['privacy']}</a>{w['pv_tail']}</p></div>")
     if msg:
         # баннер — над разворотом, в карточке формы, где глаз ищет ответ на свой клик
         form = form.replace("<div class='form'>",
                             f"<div class='form'><div class='banner {'ok' if msg in _CONT_OK else 'err'}'>"
-                            f"{esc(cont_text(msg))}</div>", 1)
+                            f"{esc(cont_text(msg, lang))}</div>", 1)
         msg = ""
-    return _cont_shell("Contul clinicii", f"<div class='auth'>{brand}{form}</div>", msg=msg, plain=True)
+    return _cont_shell(w["login_title"], f"<div class='auth'>{brand}{form}</div>", msg=msg, plain=True,
+                       lang=lang, switch="/cont/login")
 
 
-def cont_email_code_page(vid: str, email: str, msg: str = "") -> str:
+def cont_email_code_page(vid: str, email: str, msg: str = "", lang: str = et.RO) -> str:
     """Код входа ушёл на ящик (02.10): страница с полем кода. Ящик показан — его
     ввёл сам человек секунду назад, оракулом страница не становится."""
-    minutes = int(trial.CODE_TTL.total_seconds() // 60)
-    inner = (f"<div class='card narrow'>{_chead('key', 'Codul din e-mail', f'valabil {minutes} minute')}"
-             f"<p>Am trimis un cod de 6 cifre pe <b>{esc(email)}</b>. Introduceți-l mai jos — intrați în cont "
-             f"fără parolă. Nu vedeți mesajul? Verificați și dosarul Spam.</p>"
-             f"<form method='post' action='/cont/login/cod'>"
+    w = et.W[lang]
+    inner = (f"<div class='card narrow'>{_chead('key', w['code_h'], w['valid'].format(minutes=_minutes(lang)))}"
+             f"<p>{w['code_p'].format(email=esc(email))}</p>"
+             f"<form method='post' action='/cont/login/cod'>{_keep(lang)}"
              f"<input type='hidden' name='verify_id' value='{esc(vid)}'>"
              f"<input type='hidden' name='email' value='{esc(email)}'>"
-             f"<label for='l-code'>Codul din e-mail</label><input id='l-code' name='code' inputmode='numeric' maxlength='12' "
+             f"<label for='l-code'>{w['code_label']}</label><input id='l-code' name='code' inputmode='numeric' maxlength='12' "
              f"autocomplete='one-time-code' required autofocus style='font-size:22px;letter-spacing:.2em;max-width:240px'>"
-             f"<p><button class='primary'>Intră în cont</button></p></form>"
-             f"<p class='muted' style='margin-bottom:0'>Ați greșit adresa sau codul a expirat? <a href='/cont/login'>Înapoi la "
-             f"intrare</a> — cereți alt cod.</p></div>")
-    return _cont_shell("Intrarea în cont", inner, msg=msg)
+             f"<p><button class='primary'>{w['code_btn']}</button></p></form>"
+             f"<p class='muted' style='margin-bottom:0'>{w['code_back_q']} <a href='/cont/login{et.q(lang)}'>"
+             f"{w['code_back_a']}</a>{w['code_back_tail']}</p></div>")
+    return _cont_shell(w["code_title"], inner, msg=msg, eyebrow=w["sub"], lang=lang)
 
 
-def cont_register_page(acc, msg: str = "", values: dict | None = None) -> str:
+def cont_register_page(acc, msg: str = "", values: dict | None = None, lang: str = et.RO) -> str:
+    w = et.W[lang]
+    days = _days(lang)
     v = {k: esc((values or {}).get(k, "")) for k in ("name", "idno", "contact_name", "phone")}
     if not values:
         v["contact_name"] = esc(acc["name"] or "")
     site = config.SITE_URL.rstrip("/")
-    form = (f"<div class='card'>{_chead('building', 'Datele clinicii', 'Perioada de probă începe imediat după înregistrare')}"
-            f"<form method='post' action='/cont/inregistrare'>"
-            f"<label>Denumirea clinicii *</label><input name='name' value='{v['name']}' required maxlength='{trial.NAME_MAX}' autofocus>"
+    terms = f"<a href='{esc(site)}/termeni.html' target='_blank' rel='noopener'>{w['consent_terms']}</a>"
+    privacy = f"<a href='{esc(site)}/privacy.html' target='_blank' rel='noopener'>{w['consent_privacy']}</a>"
+    form = (f"<div class='card'>{_chead('building', w['reg_card'], w['reg_card_sub'])}"
+            f"<form method='post' action='/cont/inregistrare'>{_keep(lang)}"
+            f"<label>{w['f_name']}</label><input name='name' value='{v['name']}' required maxlength='{trial.NAME_MAX}' autofocus>"
             f"<div class='grid'><div>"
-            f"<label>IDNO (13 cifre, opțional pentru probă)</label><input name='idno' value='{v['idno']}' maxlength='13' inputmode='numeric'></div>"
-            f"<div><label>Telefon</label><input name='phone' value='{v['phone']}' maxlength='{trial.PHONE_MAX}'></div></div>"
+            f"<label>{w['f_idno']}</label><input name='idno' value='{v['idno']}' maxlength='13' inputmode='numeric'></div>"
+            f"<div><label>{w['f_phone']}</label><input name='phone' value='{v['phone']}' maxlength='{trial.PHONE_MAX}'></div></div>"
             f"<div class='grid'><div>"
-            f"<label>Persoana de contact</label><input name='contact_name' value='{v['contact_name']}' maxlength='{trial.CONTACT_MAX}'></div>"
-            f"<div><label>{'E-mail (contul Google)' if acc['provider'] == 'google' else 'E-mail (adresa de intrare)'}</label>"
+            f"<label>{w['f_contact']}</label><input name='contact_name' value='{v['contact_name']}' maxlength='{trial.CONTACT_MAX}'></div>"
+            f"<div><label>{w['f_email_google'] if acc['provider'] == 'google' else w['f_email_mail']}</label>"
             f"<div style='padding:11px 0'><span class='chip'>{esc(acc['email'])}</span></div></div></div>"
-            f"<label class='chk'><input type='checkbox' name='consent' value='1'> <span>Am citit și accept "
-            f"<a href='{esc(site)}/termeni.html' target='_blank' rel='noopener'>Termenii și condițiile</a> și "
-            f"<a href='{esc(site)}/privacy.html' target='_blank' rel='noopener'>Politica de confidențialitate</a>."
-            f"</span></label><p style='margin:14px 0 0'><button class='primary'>Înregistrez clinica</button></p></form></div>")
-    aside = (f"<div class='card'>{_chead('shield', 'Ce urmează')}{_perks(['Perioada de probă de ' + mail.zile(license.TRIAL_DAYS) + ' se activează imediat; confirmarea vine pe e-mail', 'Descărcați programul din cont; la prima pornire introduceți aceleași date și codul primit pe e-mail', 'IDNO și adresa le completați oricând — sunt necesare doar pentru abonament'])}"
-             f"<p class='muted' style='margin-bottom:0'>Aveți deja DentPilot pe un calculator al clinicii? "
-             f"Completați aceleași date: trimitem un cod pe e-mailul clinicii și contul se conectează.</p></div>")
-    return _cont_shell("Înregistrarea clinicii",
-                       f"<div class='split'>{form}{aside}</div>{ads.consent_bar(site + '/privacy.html')}", acc, msg,
-                       lead=f"Completați datele clinicii: primiți perioada de probă DentPilot de "
-                            f"{mail.zile(license.TRIAL_DAYS)}, fără plată și fără obligații.")
+            f"<label class='chk'><input type='checkbox' name='consent' value='1'> <span>"
+            f"{w['consent'].format(terms=terms, privacy=privacy)}"
+            f"</span></label><p style='margin:14px 0 0'><button class='primary'>{w['reg_btn']}</button></p></form></div>")
+    aside = (f"<div class='card'>{_chead('shield', w['aside_h'])}{_perks([x.format(days=days) for x in w['aside']])}"
+             f"<p class='muted' style='margin-bottom:0'>{w['aside_note']}</p></div>")
+    return _cont_shell(w["reg_title"],
+                       f"<div class='split'>{form}{aside}</div>{ads.consent_bar(site + '/privacy.html', lang)}", acc, msg,
+                       lead=w["reg_lead"].format(days=days), eyebrow=w["sub"], lang=lang, switch="/cont/inregistrare")
 
 
 def cont_welcome_page(msg: str) -> str:
@@ -2479,24 +2493,23 @@ def cont_welcome_page(msg: str) -> str:
     return _cont_shell("Clinica a fost înregistrată", inner, eyebrow="Contul clinicii")
 
 
-def cont_code_page(acc, vid: str, msg: str = "") -> str:
+def cont_code_page(acc, vid: str, msg: str = "", lang: str = et.RO) -> str:
     """Повтор по IDNO: код ушёл на ящик клиники (01.10). Сам ящик не называется —
     страница не оракул о том, чей e-mail у клиники; письмо называет Google-ящик
     просителя, чтобы клиника видела, кто стучится."""
-    minutes = int(trial.CODE_TTL.total_seconds() // 60)
-    inner = (f"<div class='card narrow'>{_chead('key', 'Codul din e-mailul clinicii', f'valabil {minutes} minute')}"
-             f"<p>O clinică cu acest IDNO este deja înregistrată la DentPilot. Am trimis un "
-             f"cod de 6 cifre pe e-mailul înregistrat al clinicii: introduceți-l mai jos și contul "
-             f"{'Google ' if acc['provider'] == 'google' else ''}<b>{esc(acc['email'])}</b> va fi conectat la clinică. "
-             f"Codul este valabil {minutes} minute.</p>"
-             f"<form method='post' action='/cont/inregistrare/cod'>"
+    w = et.W[lang]
+    minutes = _minutes(lang)
+    who = w["who_google"] if acc["provider"] == "google" else w["who_mail"]
+    inner = (f"<div class='card narrow'>{_chead('key', w['link_h'], w['valid'].format(minutes=minutes))}"
+             f"<p>{w['link_p'].format(who=who, email=esc(acc['email']), minutes=minutes)}</p>"
+             f"<form method='post' action='/cont/inregistrare/cod'>{_keep(lang)}"
              f"<input type='hidden' name='verify_id' value='{esc(vid)}'>"
-             f"<label>Codul din e-mail</label><input name='code' inputmode='numeric' maxlength='12' "
+             f"<label>{w['code_label']}</label><input name='code' inputmode='numeric' maxlength='12' "
              f"autocomplete='one-time-code' required autofocus style='font-size:22px;letter-spacing:.2em;max-width:240px'>"
-             f"<p><button class='primary'>Conectează contul</button></p></form>"
-             f"<p class='muted' style='margin-bottom:0'>Nu aveți acces la e-mailul clinicii? <a href='/cont/inregistrare'>Înapoi la "
-             f"înregistrare</a> sau scrieți-ne.</p></div>")
-    return _cont_shell("Conectarea contului", inner, acc, msg)
+             f"<p><button class='primary'>{w['link_btn']}</button></p></form>"
+             f"<p class='muted' style='margin-bottom:0'>{w['link_back_q']} <a href='/cont/inregistrare{et.q(lang)}'>"
+             f"{w['link_back_a']}</a>{w['link_back_tail']}</p></div>")
+    return _cont_shell(w["link_title"], inner, acc, msg, eyebrow=w["sub"], lang=lang)
 
 
 def _pay_tag_ro(status: str) -> str:
@@ -3593,8 +3606,6 @@ PWA_T = {
     "notif_foot": "Alegerile sunt doar pentru acest telefon.",
     "notif_save": "Salvează",
     "phones_push": ("notificări oprite", "notificări pornite"),
-    "ios_login": "Pe iPhone, în aplicație, intrarea cu codul pe e-mail merge cel mai sigur: Google poate deschide o "
-                 "fereastră separată.",
     "pc_only": "DentPilot se instalează pe calculatorul clinicii — deschideți contul pe calculator.",
 }
 

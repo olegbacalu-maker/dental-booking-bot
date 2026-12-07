@@ -60,9 +60,16 @@ def conversion_script(next_url: str) -> str:
 # Только пишет выбор — Google на этой странице не грузится ни при каком ответе.
 CONSENT_TEXT = ("Folosim Google Analytics, ca să vedem câți vizitatori are site-ul, și Google Ads, ca să aflăm "
                 "ce reclame ne aduc clinici înregistrate. Cookie-urile lor se pun doar cu acordul dvs.")
+CONSENT_WORDS = {
+    "ro": (CONSENT_TEXT, "Detalii", "Refuz", "Accept"),
+    "ru": ("Мы используем Google Analytics, чтобы видеть, сколько посетителей у сайта, и Google Ads, чтобы знать, "
+           "какая реклама приводит клиники к регистрации. Их cookie ставятся только с вашего согласия.",
+           "Подробнее", "Отказаться", "Принять"),
+}
 
 
-def consent_bar(privacy_url: str) -> str:
+def consent_bar(privacy_url: str, lang: str = "ro") -> str:
+    text, more, no, yes = CONSENT_WORDS.get(lang, CONSENT_WORDS["ro"])
     return (
         "<style>"
         ".dp-cc{position:fixed;left:16px;right:16px;bottom:16px;z-index:1000;max-width:520px;box-sizing:border-box;"
@@ -78,9 +85,9 @@ def consent_bar(privacy_url: str) -> str:
         "@media print{.dp-cc{display:none}}"
         "</style>"
         "<div class='dp-cc' role='dialog' aria-label='Cookie' hidden>"
-        f"<p>{CONSENT_TEXT} <a href='{html.escape(privacy_url)}#cookie' target='_blank' rel='noopener'>Detalii</a></p>"
-        "<div><button type='button' data-v='denied'>Refuz</button>"
-        "<button type='button' data-v='granted'>Accept</button></div></div>"
+        f"<p>{text} <a href='{html.escape(privacy_url)}#cookie' target='_blank' rel='noopener'>{more}</a></p>"
+        f"<div><button type='button' data-v='denied'>{no}</button>"
+        f"<button type='button' data-v='granted'>{yes}</button></div></div>"
         "<script>(function(){"
         f"var K={json.dumps(CONSENT_COOKIE)};"
         "var m=document.cookie.match(new RegExp('(?:^|;\\\\s*)'+K+'=(granted|denied)'));"
