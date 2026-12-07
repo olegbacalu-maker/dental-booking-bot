@@ -59,7 +59,7 @@ import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from . import auth, cabinet, config, db, jobs, license, mail, payments, push, sms, tiers, trial
+from . import auth, cabinet, config, db, entry_text, jobs, license, mail, payments, push, sms, tiers, trial
 from . import emailconf  # подтверждение ящика входом (27.10)
 
 log = logging.getLogger("cloud.account")
@@ -92,14 +92,21 @@ def callback_url() -> str:
 # ---------- шаг 1: к Google ----------
 
 
-def begin() -> tuple[str, str]:
+def begin(lang: str = entry_text.RO) -> tuple[str, str]:
     """(адрес Google, значение куки dp_oauth). Кука несёт state и nonce: state
     сверяется с ответом Google (чужой callback не пройдёт), nonce — с id_token."""
     state, nonce = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
     params = {"client_id": config.GOOGLE_CLIENT_ID, "redirect_uri": callback_url(),
               "response_type": "code", "scope": SCOPE, "state": state, "nonce": nonce,
               "prompt": "select_account", "access_type": "online"}
-    return config.GOOGLE_AUTH_URL + "?" + urllib.parse.urlencode(params), auth.oauth_cookie(f"{state}|{nonce}")
+    # язык страниц входа переживает поход к Google в той же подписанной куке
+    body = f"{state}|{nonce}|{entry_text.of(lang)}"
+    return config.GOOGLE_AUTH_URL + "?" + urllib.parse.urlencode(params), auth.oauth_cookie(body)
+
+
+def oauth_lang(cookie: str) -> str:
+    saved = auth.read_oauth_cookie(cookie) or ""
+    return entry_text.of(saved.split("|")[2] if saved.count("|") >= 2 else "")
 
 
 # ---------- шаг 2: от Google ----------
@@ -163,7 +170,8 @@ def finish(code: str, state: str, cookie: str) -> tuple[Identity | None, str]:
     saved = auth.read_oauth_cookie(cookie)
     if saved is None:
         return None, EXPIRED
-    want_state, _, nonce = saved.partition("|")
+    want_state, _, rest = saved.partition("|")
+    nonce = rest.partition("|")[0]
     if not code or not state or not secrets.compare_digest(state, want_state):
         return None, EXPIRED
     data = exchange(code)
