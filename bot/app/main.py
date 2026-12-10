@@ -1,14 +1,4 @@
-"""Точка входа приложения.
-
-Здесь осталось ровно то, что не принадлежит ни одному разделу: сборка
-приложения и подключение модулей, посредники (шлюз режимов, опознание, потолок
-тела), старт и `/health` для лаунчера.
-
-Экраны живут в `modules/`, общее для них — в `core/`; вход и восстановление —
-`modules/entry`, лицензия — `modules/license`, статика и значки —
-`modules/assets`. Если сюда снова начнёт стекаться логика раздела, значит
-разделу пора в свой модуль.
-"""
+"""Точка входа: сборка приложения, роутеры модулей, посредники, старт и `/health` для лаунчера."""
 import asyncio
 import logging
 import os
@@ -69,31 +59,27 @@ from .modules.stock import pages as stock_pages
 from .modules.tarife import api as tarife_api
 from .modules.tarife import pages as tarife_pages
 
-# ⛔ Без /docs, /redoc и /openapi.json (17.10): это карта всех адресов
-# программы, и отдавалась она без входа — в том числе любому в сети клиники.
-# Схему смотрят из исходников; в прогоне она никому не нужна.
+# без /docs, /redoc и /openapi.json: карта всех адресов отдавалась бы без входа любому в сети клиники
 app = FastAPI(title="DentPilot", docs_url=None, redoc_url=None, openapi_url=None)
 log = logging.getLogger("web")
 
-# Модули подключаются здесь и только здесь. Модуль знает про core, db и engine,
-# но ничего не знает про main.py — иначе импорт замкнулся бы в круг.
 app.include_router(patients.router)
-app.include_router(migration.router)  # экран раздвоения (P2)
-app.include_router(patients_api.router)   # JSON API раздела (DentPilot 2.0)
+app.include_router(migration.router)  # экран раздвоения картотеки
+app.include_router(patients_api.router)   # JSON API раздела
 app.include_router(pimport_api.router)    # импорт пациентов из файла
 app.include_router(schedule.router)
-app.include_router(schedule_api.router)  # JSON API раздела (DentPilot 2.0)
+app.include_router(schedule_api.router)  # JSON API раздела
 app.include_router(schedule_gcal_api.router)   # вкладка «Google Calendar»
 app.include_router(doctors.router)
-app.include_router(doctors_api.router)    # JSON API раздела (DentPilot 2.0)
+app.include_router(doctors_api.router)    # JSON API раздела
 app.include_router(settings.router)
-app.include_router(settings_api.router)   # JSON API раздела (DentPilot 2.0)
+app.include_router(settings_api.router)   # JSON API раздела
 app.include_router(stats.router)
-app.include_router(stats_api.router)      # JSON API раздела (DentPilot 2.0)
-app.include_router(recall.router)         # «Rechemări» (29.10): экран списка отзыва
+app.include_router(stats_api.router)      # JSON API раздела
+app.include_router(recall.router)         # «Rechemări»: экран списка отзыва
 app.include_router(recall_api.router)     # JSON API раздела
 app.include_router(notices_api.router)    # колокольчик в шапке: список уведомлений и «прочитано»
-app.include_router(registre.router)       # «Registre» (10.11): санитарные регистры 257/e, 502/e, 501/e
+app.include_router(registre.router)       # «Registre»: санитарные регистры 257/e, 502/e, 501/e
 app.include_router(registre_api.router)   # JSON API раздела и каталога
 app.include_router(lab.router)            # заказы в лабораторию: лист наряда
 app.include_router(lab_api.router)        # JSON API заказов и каталога лабораторий
@@ -108,26 +94,15 @@ app.include_router(entry.router)          # вход, установка PIN, в
 app.include_router(entry_api.router)      # JSON-дверь: смена человека без перезагрузки
 app.include_router(recovery.router)       # режим восстановления ключа
 app.include_router(license_routes.router)
-app.include_router(license_api.router)    # JSON API раздела (DentPilot 2.0)
+app.include_router(license_api.router)    # JSON API раздела
 app.include_router(assets.router)         # статика, значки, логотип
 
 
 # ---------- посредники ----------
-# ⚠️ Порядок исполнения ОБРАТЕН порядку объявления: Starlette ставит каждый
-# новый посредник СНАРУЖИ прежних (`user_middleware.insert(0, …)`), поэтому
-# запрос первым встречает объявленный последним. Шлюз режимов обязан быть
-# внешним: в восстановлении и при битом профиле база не открыта, и отказ
-# должен прозвучать раньше, чем кто-нибудь полезет в auth.json или в тело.
-# Держит `test_structure` («шлюз — внешний посредник»): новый посредник —
-# ВЫШЕ шлюза.
 
 @app.middleware("http")
 async def _api_no_store(request: Request, call_next):
-    """Ответ JSON API браузер не хранит. Без запрета Chromium и WebView2 при
-    «назад» по истории отдают загрузчику экрана прежний ответ из кэша, не
-    спрашивая сервер: экран показывает данные до последней команды (позиция
-    плана пропадала после листа «Deviz» и возвращалась с перечитыванием).
-    Свой заголовок ответа (`live_reply`) не перекрывается."""
+    """Ответ JSON API не хранится: иначе «назад» отдаёт загрузчику прежний ответ из кэша; свой заголовок не трогаем."""
     response = await call_next(request)
     if request.url.path.startswith("/api/"):
         response.headers.setdefault("Cache-Control", "no-store")
@@ -149,18 +124,9 @@ async def _limit_body_size(request: Request, call_next):
 
 @app.middleware("http")
 async def _identify(request: Request, call_next):
-    """Кто в этом запросе — один раз, для каркаса страницы.
-
-    Модель каркаса (меню, верхний угол) собирается глубоко внутри
-    `shell_model`, куда запрос не приходит. Считаем здесь и кладём в контекст запроса; решение «пускать или
-    нет» это НЕ подменяет — его принимает require() в самом маршруте.
-    Только для /admin и /api: статике опознание не нужно, а auth.json
-    читается с диска. ⚠️ /api — с 18.09 (C18): по тому же контексту летопись
-    подписывает событие ИМЕНЕМ вошедшего (db.ACTOR_HOOK) и фиша решает,
-    показывать ли директорские кнопки; без опознания действие через JSON
-    молча записывалось бы как «recepție» — журнал доступа по 195-му врал бы
-    об авторе. Держит test_patient_card.suite_actions.
-    """
+    """Кто в запросе — один раз, в контекст для каркаса и летописи; пускать ли — решает маршрут."""
+    # и /api: без опознания летопись подписала бы действие через JSON «recepție» — журнал доступа
+    # по 195-му врал бы об авторе; статике не нужно, а auth.json читается с диска
     journal = request.url.path.startswith(("/admin", "/api"))
     set_request_user(current_user(request) if journal else None)
     if journal:
@@ -172,17 +138,7 @@ async def _identify(request: Request, call_next):
 
 @app.middleware("http")
 async def _own_host(request: Request, call_next):
-    """Запрос пришёл по СВОЕМУ имени сервера, а не по чужому DNS (17.10).
-
-    Закрывает DNS rebinding — страницу чужого сайта, чьё имя стало указывать
-    на 127.0.0.1 и которая оттуда подбирала бы PIN или, на свежей установке,
-    ставила бы первый (разбор — `auth.host_allowed`). Отказ — 421 и
-    нейтральная страница с правильным адресом: до любого маршрута, куки и
-    тела. Демо за шлюзом открывают по его имени — там проверки нет.
-    ⚠️ Ниже шлюза режимов по правилу «шлюз — внешний посредник», и это не
-    мешает: шлюз базу не трогает, а 421 на чужое имя даёт и он — сюда запрос
-    доходит, если шлюз его пропустил.
-    """
+    """Запрос по своему имени сервера, не по чужому DNS (rebinding, `auth.host_allowed`); иначе 421 до маршрута."""
     if not (demo.on() or host_allowed(request)):
         return HTMLResponse(entry_pages.bad_host_page(request), status_code=421)
     return await call_next(request)
@@ -190,18 +146,9 @@ async def _own_host(request: Request, call_next):
 
 @app.middleware("http")
 async def _recovery_gate(request: Request, call_next):
-    """Шлюз режимов: битый профиль, восстановление, демо, лицензия.
-
-    ⚠️ Отсекать надо ВСЕ адреса журнала, а не только главную: база не открыта
-    вовсе, и любой маршрут упал бы пятисотой с невнятным следом в логе. Здесь
-    же он получает внятный экран с полем для кода (`modules/entry/recovery`).
-    ⚠️ `/health` намеренно НЕ трогаем: по нему лаунчер понимает, что сервер
-    поднялся, — иначе окно программы не откроется и вводить код будет негде.
-    Тот же шлюз держит и состояние «профиль клиники не читается»
-    (eng.CONFIG_BROKEN): база в нём тоже не открыта, а вместо экрана с кодом —
-    страница с объяснением, какой файл восстановить. Статика не отсекается:
-    экран сам просит шрифты по /static/fonts/….
-    """
+    """Шлюз режимов (битый профиль, восстановление, демо, лицензия): база не открыта — отказ всем адресам журнала."""
+    # /health не трогаем: по нему лаунчер ждёт сервер, иначе окна с полем кода не будет; статику тоже —
+    # экран шлюза сам просит шрифты
     p = request.url.path
     if eng.CONFIG_BROKEN:
         if p.startswith("/admin"):
@@ -215,15 +162,12 @@ async def _recovery_gate(request: Request, call_next):
         if p.startswith("/api/"):
             return msg_json(False, "demo_off", status=403)
         return RedirectResponse("/admin/settings?msg=demo_off", status_code=303)
-    # Стена активации (L5): пустая картотека без годного файла — показывать
-    # нечего, и каждый адрес журнала ведёт на страницу активации. Как у
-    # восстановления выше; при льготе и режиме чтения стены нет (баннер).
+    # стена активации: пустая картотека без годного файла — каждый адрес журнала ведёт на активацию;
+    # при льготе и режиме чтения стены нет (баннер)
     if lic.walled(p, request.method):
         return RedirectResponse("/admin/license", status_code=303)
-    # Ворота лицензии (L4): пишущий запрос в состоянии readonly (или за стеной)
-    # отказывает ЗДЕСЬ, до маршрутизации и разбора тела, одним кодом для
-    # страниц и JSON. Чтение, печать, экспорт и бэкап остаются: замок на
-    # записи, не на входе.
+    # ворота лицензии: пишущий запрос в readonly (или за стеной) — отказ до маршрута, одним кодом для
+    # страниц и JSON; чтение, печать, экспорт и бэкап открыты
     if (code := lic.refuses(p, request.method)):
         if p.startswith("/api/"):
             return msg_json(False, code, status=423)
@@ -247,24 +191,16 @@ async def startup() -> None:
     # летопись подписывается ИМЕНЕМ вошедшего. Хук, а не импорт: db лежит ниже
     # слоя доступа, и прямой импорт замкнул бы круг db → core.auth → db
     db.ACTOR_HOOK = lambda: (request_user() or {}).get("name")
-    # ⛔ Профиль клиники не читается (и .bak тоже): поднимаемся ЭКРАНОМ ОШИБКИ,
-    # как в режиме восстановления, — база не открывается (ни миграций, ни
-    # сида), все адреса ведут на объяснение. Работать на
-    # вшитой демо-клинике поверх настоящей картотеки нельзя: на «Dr. Elena
-    # Rusu», которой в клинике нет, запишут живого человека, а чужой прайс
-    # уйдёт пациенту как настоящий. Падать тоже нельзя (прайор 08-16): у
-    # клиники это «программа не открывается», и рассказать, что чинить, некому.
+    # профиль не читается: экран ошибки, база не открыта — на вшитой демо-клинике живого человека записали
+    # бы к чужому врачу; падать тоже нельзя: у клиники это «программа не открывается», и чинить некому
     if eng.CONFIG_BROKEN:
         logging.getLogger("startup").error(
             "clinic.json не читается, запасного нет — экран ошибки: %s",
             eng.CONFIG_BROKEN)
         return
     seed_rows = _seed_rows()
-    # ⭐ Ключ картотеки не читается (новый ПК, переустановка Windows, другая
-    # учётка). Падать нельзя: у клиники не осталось бы НИ ОДНОГО экрана, чтобы
-    # ввести код с листа восстановления, — программа просто не открывалась бы.
-    # Поэтому поднимаемся в режиме восстановления: база не тронута, работает
-    # ровно один экран, и все прочие адреса ведут на него.
+    # ключ картотеки не читается (новый ПК, другая учётка): режим восстановления, база не тронута —
+    # падение не оставило бы ни одного экрана для кода с листа восстановления
     if dbkey.state() == dbkey.UNREADABLE:
         recovery.enter()
         logging.getLogger("startup").error(
@@ -273,15 +209,12 @@ async def startup() -> None:
     await db.init(seed_rows)
     await entry.check_auth_file()
     await orders.report_done()       # заказы лаунчеру: летопись и баннер директору
-    # Лицензия (L3): файл, память, состояние — до первого запроса к воротам
-    # (L4) и баннеру (L5). Облако и демо без ключа: внутри no-op.
+    # лицензия — до первого запроса к воротам и баннеру; облако и демо без ключа: внутри no-op
     await lic.startup()
-    # Автообновление файла (L13): суточный запрос к renew.url в фоне — как
-    # upd.check_async ниже: старт не ждёт, отказ молчит, без файла с renew — no-op.
+    # автообновление файла лицензии: суточный запрос к renew.url в фоне, старт не ждёт, отказ молчит
     lic.renew_async()
-    # SMS-пакет (S5): очередь напоминаний — тот же приём, тик 60 с. Без файла
-    # лицензии с `renew` (исходники, демо) — no-op; счёт из прошлого запуска
-    # читается до первого тика, чтобы страницы знали, есть ли пакет.
+    # SMS-пакет: очередь напоминаний, тик 60 с; без лицензии с `renew` — no-op; счёт прошлого запуска
+    # читается до первого тика, чтобы страницы знали, есть ли пакет
     await sms.startup()
     sms.sms_async()
     # Ответ пациента ссылкой из SMS (Premium): забор ответов и закрытие кодов — тот же
@@ -291,9 +224,8 @@ async def startup() -> None:
     plink_loop.start_async()
     # Свободное место SMS-ом (Premium): свой таймер волн; без права и галочки проход пуст.
     schedule_offer.start_async()
-    # Копии картотеки по расписанию (17.10): локальная и внешняя раз в сутки,
-    # пока программа запущена, — тот же приём; отчёт лаунчера о выполненном
-    # восстановлении уходит в ленту здесь, при старте.
+    # копии картотеки по расписанию (локальная и внешняя раз в сутки); отчёт лаунчера о выполненном
+    # восстановлении уходит в ленту здесь
     await backup_loop.startup()
     backup_loop.start_async()
     # Текст непереносённых событий календаря живёт до срока.
@@ -329,8 +261,7 @@ def _seed_rows() -> list:
 
 
 async def _backfill_ids() -> None:
-    """v1.7.1: старым записям проставляются стабильные ключи по текущему конфигу;
-    идемпотентно (только NULL), на каждом старте — дёшево и самозалечивается."""
+    """Старым записям — стабильные ключи по текущему профилю; только NULL, на каждом старте: дёшево и самозалечивается."""
     doc_map = {name: k for k, name in eng.DOCTORS.items()}
     svc_map = {}
     for k, v in eng.SERVICES.items():
@@ -340,12 +271,7 @@ async def _backfill_ids() -> None:
 
 
 def _sweep_watch_copy() -> None:
-    """Копия оболочки, из которой шёл сторож обновления (`update._WATCH_EXE`,
-    11.10), убирается ЗДЕСЬ: сюда доходят, только когда модули загрузились и
-    база ОТКРЫЛАСЬ — новая версия работает. Ещё жива (окно сторожа гаснет
-    через секунду после нашего старта) — не вышло, уберём при следующем
-    старте. (Прежняя уборка `*.old.exe` подмены одного exe снята 22.10.2026
-    вместе с самой подменой; остатки в папке программы стирает установщик.)"""
+    """Убрать копию оболочки сторожа обновления: сюда доходят, когда база открылась; ещё занята — на следующем старте."""
     try:
         watch = upd.work_dir() / upd._WATCH_EXE
         if watch.exists():
@@ -357,10 +283,8 @@ def _sweep_watch_copy() -> None:
 
 def _watch_releases() -> None:
     upd.sync_uninstall_version()   # версия в «Программах и компонентах»
-    # ⚠️ `DENTART_UPDATE_CHECK=off` — тест-хук харнесса (03.10): три сотни
-    # тестовых серверов за прогон спрашивали GitHub при каждом старте и
-    # выедали анонимную квоту 60 в час — у канарейки на той же машине
-    # проверка обновлений потом шла запасным путём (02.10: 0 из 60).
+    # DENTART_UPDATE_CHECK=off — для харнесса: сотни тестовых серверов выедали анонимную квоту GitHub
+    # (60 в час), и канарейка на той же машине проверяла обновления запасным путём
     if os.environ.get("DENTART_UPDATE_CHECK", "").strip().lower() != "off":
         upd.check_async()
 
@@ -381,15 +305,7 @@ STOP_TASKS_S = 3.0
 
 @app.on_event("shutdown")
 async def shutdown() -> None:
-    """Честная остановка (движок оболочки Tauri, Т5, 18.10.2026): uvicorn
-    закончил с запросами — снять всё, что старт завёл в фоне (копии по
-    расписанию, SMS, лицензия), и только потом закрыть базу.
-    ⛔ Закрыть базу ОБЯЗАТЕЛЬНО: соединение aiosqlite — НЕ фоновый поток, и
-    процесс с открытой базой после остановки сервера не выходит вовсе.
-    Закрытие последнего соединения сбрасывает `-wal` в базу.
-    ⚠️ Порядок: сперва задачи, потом база — тик цикла между ними получил бы
-    закрытое соединение. Прогон сюда не доходит (сервер гасится заданием) —
-    ветка живёт у движка (слово оболочки) и у серверного запуска по Ctrl+C."""
+    """Остановка: сперва фоновые задачи старта, потом база — с открытым соединением aiosqlite процесс не выйдет."""
     mine = asyncio.current_task()
     bg = [t for t in asyncio.all_tasks() if t is not mine and t not in _BEFORE_START]
     for t in bg:
