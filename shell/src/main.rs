@@ -1,15 +1,5 @@
-// DentPilot.exe — оболочка программы на Tauri 2.
-//
-// Окно = два WebView: сверху полоса меню (своя страница `gen/ui/menubar.html`,
-// цвет клиники), под ней программа — сначала заставка оболочки, потом
-// `http://127.0.0.1:<порт>` движка. Движок — отдельный процесс (engine.rs),
-// говорит строками DP1. Контракт частей — docs/dentpilot-2/tauri-contract.md;
-// устройство и как собрать — docs/dentpilot-2/tauri.md.
-//
-// ⛔ Окно открывает адрес движка, не `tauri.localhost` (кука samesite=lax,
-// same_origin_post, client_is_local). ⛔ Обновлятор Tauri не включён:
-// обновление — наше (updates.md). ⛔ Странице программы прав IPC Tauri не
-// выдано (capabilities нет): у оболочки она зовёт только `dpShell.send`.
+// Окно = полоса меню + WebView программы на адресе движка, не `tauri.localhost`: там не сработали бы
+// кука samesite=lax, same_origin_post и client_is_local. Договор частей — docs/dentpilot-2/tauri-contract.md.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![allow(non_snake_case)] // имя exe — DentPilot
 
@@ -47,21 +37,8 @@ const H: f64 = 860.0;
 /// Заставка видна не меньше — иначе это вспышка (как SPLASH_MIN_S лаунчера).
 const SPLASH_MIN: Duration = Duration::from_millis(900);
 const TEAL: &str = "#0E9F8A";
-/// Аргументы браузера WebView2 — ОДНИ у всех WebView оболочки (`bar`, `app`,
-/// сторож `watch`): WebView с другими аргументами на том же профиле не
-/// создаётся (0x8007139F, `shell/dev/busy_stand.py`). Первые два — прежние
-/// умолчания wry (без «мини-меню» выделения, PDF не в отдельном окне, без
-/// SmartScreen на каждый адрес; звук без нажатия): назначив свои, wry своих
-/// больше не ставит. ⭐ `--lang=ro` (22.10, слово Олега): поле даты, подписи
-/// правой кнопки и вопросы Edge рисуются языком браузера, а он у wry — язык
-/// Windows; окно румынское, и «дд.мм.гггг» в «Data nașterii» было чужим.
-/// `--no-proxy-server`: окно ходит только к движку на 127.0.0.1 (чужой адрес
-/// уходит в браузер Windows, интернет — у движка), а с прокси Windows
-/// «определять автоматически» WebView2 после каждой смены адресов
-/// (переподключение Wi-Fi, продление аренды) до 2 с держит все запросы, к
-/// 127.0.0.1 тоже, пока заново ищет прокси, — щелчок в это окно ждёт. Не
-/// `--proxy-bypass-list=<-loopback>`: этот знак снимает неявный обход
-/// 127.0.0.1, и у клиники за прокси движок пошёл бы через прокси.
+/// Одни у `bar`, `app` и `watch`: другие на том же профиле — 0x8007139F. Первые два — умолчания wry (назначив
+/// свои, он их не ставит); `--lang=ro` — язык поля даты и подписей Edge; `--no-proxy-server` — без пауз прокси.
 pub const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
      --autoplay-policy=no-user-gesture-required --lang=ro --no-proxy-server";
 
@@ -288,7 +265,7 @@ fn fail_screen(app: &AppHandle) {
 fn enter(app: &AppHandle, url: String, clear: bool) {
     let visible = app.get_window("main").and_then(|w| w.is_visible().ok()).unwrap_or(false);
     let shown = shell(app).boot.lock().unwrap().splash_at;
-    // ⚠️ Движок бывает готов раньше, чем WebView2 покажет заставку: тогда она
+    // Движок бывает готов раньше, чем WebView2 покажет заставку: тогда она
     // мелькнула бы долей секунды. Минимум показа — только в этом случае.
     let wait = match (visible, shown) {
         (true, Some(t)) => SPLASH_MIN.saturating_sub(t.elapsed()).as_millis() as u64,
@@ -338,10 +315,8 @@ fn allow_navigation(app: &AppHandle, url: &Url) -> bool {
     false
 }
 
-/// Файл, брошенный из «Проводника» на страницу. Цель броска — снова WebView2
-/// (обработчик Tauri выключен), и он просит открыть файл НОВЫМ окном (опыт
-/// 22.10: `NewWindowRequested` с `file:///…`; переходом — тоже отсюда). Ни в
-/// окно, ни наружу — молча; путь в журнал не пишется (имя файла пациента).
+/// Файл, брошенный из «Проводника»: WebView2 просит открыть `file:///…` новым окном или переходом.
+/// Ни в окно, ни наружу — молча; путь в журнал не пишется (имя файла пациента).
 fn dropped_file(url: &Url) -> bool {
     if url.scheme() != "file" {
         return false;
@@ -426,10 +401,8 @@ fn page_builder(h: &AppHandle, color: Option<&str>, bg: Color, profile: std::pat
     WebviewBuilder::new("app", WebviewUrl::App(splash_url(color).into()))
         .data_directory(profile)
         .additional_browser_args(BROWSER_ARGS)
-        // ⛔ Обработчик перетаскивания Tauri выключен (22.10, регрессия 2.0.0):
-        // на Windows wry ставит ВМЕСТО цели броска WebView2 свою, знающую
-        // только файлы (CF_HDROP), и `dragover`/`drop` страницы не доходят —
-        // визит не переносился от врача к врачу. Стенд — `shell/dev/dnd_stand.py`.
+        // Иначе wry на Windows ставит вместо цели броска WebView2 свою, только для файлов: `dragover`/`drop`
+        // страницы не доходят — визит не переносится к другому врачу. Стенд — `shell/dev/dnd_stand.py`.
         .disable_drag_drop_handler()
         .background_color(bg)
         .devtools(cfg!(debug_assertions))
@@ -478,10 +451,8 @@ fn page_builder(h: &AppHandle, color: Option<&str>, bg: Color, profile: std::pat
         })
 }
 
-/// Свой WebView в окне — с повтором. ⭐ «Выход → сразу запуск» (и перезапуск
-/// сторожем) застаёт WebView2 прошлого запуска на том же профиле ещё живым:
-/// создание отвечает 0x800700AA ERROR_BUSY «ресурс занят» (дамп стенда Т9,
-/// 18.10), а через секунду-другую тот уходит сам. Окно пока спрятано.
+/// Свой WebView в окне — с повтором: сразу после выхода WebView2 прошлого запуска ещё держит профиль
+/// (0x800700AA ERROR_BUSY) и уходит сам через секунду-другую. Окно пока спрятано.
 fn add_webview(
     window: &tauri::Window,
     what: &str,
@@ -523,12 +494,11 @@ fn main() {
     // Паника = аварийная остановка (panic="abort"): строка в журнал — до всего,
     // и у сторожа тоже (paths.rs › авария).
     paths::panic_hook();
-    // ⭐ Один `generate_context!` на exe: страницы оболочки вшиваются им, и второй
+    // Один `generate_context!` на exe: страницы оболочки вшиваются им, и второй
     // вызов (у сторожа) вшил бы их второй раз.
     let mut context = tauri::generate_context!();
-    // Сторож обновления и перезапуска (Т10, watch.rs): копия этого exe с
-    // `--watch …` — раньше всего: ни замка «один экземпляр» (запускаемая им
-    // программа нашла бы «первый экземпляр» в нём), ни журнала, ни движка.
+    // Сторож (`--watch`, watch.rs) — раньше замка «один экземпляр», журнала и движка: запущенная
+    // им программа нашла бы «первый экземпляр» в нём.
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     if watch::is_watch(&args) {
         std::process::exit(watch::main(&args, context));
@@ -570,9 +540,8 @@ fn main() {
             _ => {}
         })
         .setup(move |app| {
-            // ⚠️ Журнал — только у ПЕРВОГО экземпляра: сюда второй запуск не
-            // доходит (его закрыл замок «один экземпляр» выше), а открой он
-            // журнал раньше — перекрутил бы `shell.log` работающей программы.
+            // Журнал — только у ПЕРВОГО экземпляра: второй запуск сюда не доходит (замок выше), а открой
+            // он журнал раньше — перекрутил бы `shell.log` работающей программы.
             paths::open_log(&paths.log_file());
             log(&format!(
                 "DentPilot shell {VERSION} start pid={} base={} profile={} tray={tray_start}",
@@ -595,9 +564,8 @@ fn main() {
             if let Err(e) = std::fs::create_dir_all(&st.paths.profile) {
                 log(&format!("WebView2 profile not created: {e}"));
             }
-            // ⛔ Ни одного `?` в setup: его ошибку Tauri делает паникой («Failed
-            // to setup app», tauri app.rs), а паника при panic="abort" — молча
-            // исчезнувшая программа (дамп стенда Т9, 18.10). Только текстом.
+            // Ни одного `?` в setup: его ошибку Tauri делает паникой, а паника при panic="abort" —
+            // молча исчезнувшая программа. Только текстом.
             let (window, page, maximized) = match open_window(app, color.as_deref(), saved.window) {
                 Ok(w) => w,
                 Err(e) => cannot_start(&format!(
@@ -614,10 +582,8 @@ fn main() {
                     let _ = window.maximize();
                 }
                 let _ = window.show();
-                // Окно — наверх (09.11): после обновления программу запускает сторож из
-                // планировщика, и без этого окно открывалось за другими. `set_focus` у tao
-                // пробует SetForegroundWindow, при отказе — нажатие Alt (`force_window_active`);
-                // запуск человеком (ярлык) проходит первой попыткой.
+                // Окно — наверх: после обновления программу запускает сторож из планировщика, и без этого
+                // окно открывалось за другими (`set_focus` у tao при отказе SetForegroundWindow жмёт Alt).
                 let _ = window.set_focus();
                 let _ = page.set_focus();
             }
