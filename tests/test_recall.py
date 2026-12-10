@@ -1,14 +1,4 @@
-"""«Rechemări» — мини-CRM регистратуры (29.10.2026).
-
-Правило списка (`core/recall.compute`) проверяется и чистой функцией на
-выборках, и через сервер на засеве, которым заводится бумажная история у
-клиники: запись задним числом (`harness.add_appt`) → «Finalizat». Отметки —
-журналом (`recall_marks`), пересчёт их только читает: два запроса подряд и
-пересохранение услуг без правки обязаны дать то же самое. Права — строкой в
-`PERMS` (врач не видит список, строку срока в фише видит). Часы — подменные
-(`harness.Clock`): срок считается от «сегодня» клиники, вечером по UTC
-прогон не краснеет.
-"""
+"""«Rechemări»: правило списка чистой функцией и через сервер на бумажной истории клиники; часы подменные."""
 import io
 import json
 import pathlib
@@ -202,14 +192,14 @@ def suite_server(res: Result) -> None:
         _set_recall(c, {"hygiene": 6})
 
         # бумажная история: визит задним числом + «Finalizat»
-        _visit(c, date(2026, 4, 2), "Maria Scadent", "069810001")          # срок 02.10, просрочка 4 дня
+        _visit(c, date(2026, 4, 2), "Maria Scadent", "069810001")          # срок `02.10`, просрочка 4 дня
         _visit(c, date(2026, 4, 2), "Noshow Nu", "069810002", status="noshow", time="10:00")
         _visit(c, date(2026, 4, 2), "Cancel Nu", "069810003", status="cancelled", time="11:00")
         _visit(c, date(2026, 4, 2), "Programat Nu", "069810004", status="confirmed", time="12:00")
         _visit(c, date(2026, 4, 2), "Consult Nu", "069810005", service="consult", doctor="d2", time="13:00")
         _visit(c, date(2026, 4, 3), "Ion Rezervat", "069810006")
         p_other = _visit(c, date(2026, 4, 3), "Elena Altul", "069810007", time="10:00")
-        _visit(c, date(2026, 4, 21), "Irina Devreme", "069810008")                 # срок 21.10 — через 15 дней, вне окна
+        _visit(c, date(2026, 4, 21), "Irina Devreme", "069810008")                 # срок `21.10` — через 15 дней, вне окна
         _visit(c, date(2025, 9, 1), "Ana Veche", "069810009")                      # старше горизонта
         pid_same = _j(c.get(f"/api/schedule/day?date=2026-04-03"))  # noqa: F841 — прогрев дня
         # записи вперёд
@@ -316,8 +306,7 @@ def suite_server(res: Result) -> None:
 
 
 def suite_past_done(res: Result) -> None:
-    """Галочка «Vizita a avut loc» (В3 = А): запись на прошедший день ложится
-    сразу finalizată и заводит часы; на сегодня — игнорируется."""
+    """Галочка «Vizita a avut loc»: запись на прошедший день сразу finalizată и заводит часы; на сегодня — нет."""
     with Clock(AT), Server() as s:
         c = Client(s.url).login()
         _set_recall(c, {"hygiene": 6})
@@ -400,9 +389,7 @@ def suite_195(res: Result) -> None:
 
 
 def suite_stats(res: Result) -> None:
-    """Статистика одной строкой (В4 → Б, Олег 29.10): отметка → запись на ту
-    же услугу → счёт; на другую — не считается; пустой месяц — нули;
-    чистая функция по дню клиники; тело детерминировано в пределах дня."""
+    """Статистика одной строкой: отметка → запись на ту же услугу → счёт; по дню клиники, без «сейчас»."""
     ct = lambda **k: {"patient_id": 1, "service_id": "hygiene", "at": datetime(2026, 10, 3, 9, 0, tzinfo=TZ), **k}  # noqa: E731
     bk = lambda **k: {"patient_id": 1, "service_id": "hygiene", "created_at": datetime(2026, 10, 3, 12, 0, tzinfo=TZ), **k}  # noqa: E731
     cur, nxt, prev = date(2026, 10, 1), date(2026, 11, 1), date(2026, 9, 1)
@@ -458,12 +445,7 @@ def suite_schema(res: Result) -> None:
 
 
 def suite_sms(res: Result) -> None:
-    """SMS из списка (30.10, Олег «все А»): гейт — `enabled()`, не `offered()`
-    (у Basic offered тоже true); кнопка по данным строки; отправка синхронно
-    с записью в sms_log (kind recall, appt_id NULL), отметкой `sms` и
-    летописью от вошедшего; повтор — dup; отказы сервера словами, без записи;
-    недоставленная возвращает в due; SMS в «contactați»; галочка в Setări › SMS
-    переживает пересохранение; `active()` следует за ней."""
+    """SMS из списка: гейт `enabled()`, не `offered()` (у Basic offered тоже true); устройство — `recall.md`."""
     import test_license_renew as lr
     from test_sms import KEY_ENV, TICK, TOKEN, Stand, _at, _clinic_weekdays, _events, _sms_log, _wait
 
@@ -635,12 +617,7 @@ def suite_sms(res: Result) -> None:
 
 
 def suite_auto(res: Result) -> None:
-    """Автоматическая рекламация (Олег 30.10 утром, В1 → В): галочка выключена
-    — цикл молчит; Basic — молчит и с галочкой; тихие часы — ждёт; включена —
-    шлёт только «De sunat» с живой кнопкой, самых просроченных первыми, не
-    больше RECALL_AUTO_DAILY за день (первый день у клиники с историей);
-    кнопка лимитом не ограничена и с авто не дублируется (один ключ);
-    отметка и летопись — «automat», подпись sistem; остальные — назавтра."""
+    """Автоматическая рекламация: лимит дня, самых просроченных первыми, один ключ с кнопкой (`recall.md`)."""
     import test_license_renew as lr
     from test_sms import KEY_ENV, TICK, TOKEN, Stand, _at, _clinic_weekdays, _events, _sms_log, _wait
     from app.core import sms_plan as splan

@@ -1,22 +1,4 @@
-"""SMS-пакет в программе (S5): тексты, окно отправки, провод, живой цикл.
-
-Контракт — docs/dentpilot-2/sms.md › «Программа (bot/)», «Шаблоны и
-сегменты», «Порядок работ › S5». Сервер лицензий здесь подменён СТЕНДОМ в
-процессе теста (http.server на loopback, как в test_license_renew): нужны
-ответы, которых настоящий сервер по заказу не даёт, — «не сейчас», тишина,
-«пакет не предлагается». Что настоящий сервер и этот провод понимают друг
-друга — cloud/tests/test_sms_client.py: там провод грузится по пути.
-
-Три набора: чистые модули (тексты — один сегмент, подстановки, окна часов,
-настройки), провод (исходы по коду ответа, без редиректов, таймаут) и живой
-сервер под поддельными часами (`harness.Clock`): кто получает SMS, когда,
-без дубля, с летописью и колокольчиком; флаги Telegram не тронуты.
-
-⭐ Пары, на которых набор был красным при разработке: без `created > start`
-запись, сделанная после часа X, ждала бы следующего дня; без сверки
-`appt_status` в очереди отменённый визит получал напоминание; `until_at` без
-`<=` держал истёкшую строку в очереди вечно.
-"""
+"""SMS-пакет в программе: чистые модули, провод и живой цикл под поддельными часами (контракт — `sms.md`)."""
 import ast
 import http.server
 import importlib.util
@@ -326,6 +308,8 @@ def _suite_detaliat_link(res: Result) -> None:
 # ---------- стенд сервера лицензий с SMS ----------
 
 
+# стенд в процессе теста: нужны ответы, которых настоящий сервер по заказу не даёт («не сейчас»,
+# тишина); что провод и сервер понимают друг друга — `cloud/tests/test_sms_client.py`
 class Stand:
     """Сервер лицензий: /v1/license (204 — файл не трогаем) и /v1/sms/*.
 
@@ -690,7 +674,7 @@ def suite_live(res: Result) -> None:
                 stand.states = {1: "delivered", 2: "undelivered"}
                 clock.set(_at(*fri, 21, 40))
                 # ждать ОБЕ строки: на медленном раннере опрос успевает перевести одну, и ожидание,
-                # отпускающее по первой, роняло проверку (CI 30.10 на b9d28f7)
+                # отпускающее по первой, роняло бы проверку
                 rows = _wait(lambda: (lambda xs: xs if len(xs) == 2 else None)(
                     [r for r in _sms_log(d) if r["cloud_id"] in (1, 2) and r["state"] != "sent"]))
                 res.ok("опрос доставки: 1 — delivered, 2 — undelivered",
@@ -1248,7 +1232,7 @@ def suite_screen(res: Result) -> None:
                 res.check("стенд получил заказ",
                           next((x["json"] for x in reversed(stand.requests) if x["path"] == "/v1/sms/order"), None),
                           {"pack": 100})
-                # ожидающие ноты SMS (05.11): блок на экране, пока нота ждёт оплаты
+                # ожидающие ноты SMS: блок на экране, пока нота ждёт оплаты
                 res.ok("ответ заказа: адрес страницы оплаты своего сервера и свежие данные экрана (`screen`)",
                        _j(r)["data"]["pay_url"] == stand.base + "/plata/x"
                        and _j(r)["data"]["screen"]["account"]["balance"] == 100 and _j(r)["data"]["screen"]["can_order"],
@@ -1282,7 +1266,7 @@ def suite_screen(res: Result) -> None:
                 res.check("не список — как отсутствие поля (None), не падение",
                           _j(c.post_json("/api/settings/sms/refresh", {}))["data"]["account"]["notes"], None)
                 del stand.account["notes"]
-                # подарки Premium (волна 2а): добавочные поля облака — до экрана, кривое — None
+                # подарки Premium: добавочные поля облака — до экрана, кривое — None
                 acc = _j(c.post_json("/api/settings/sms/refresh", {}))["data"]["account"]
                 res.check("облако без подарков: `gifts` — None, `name_year` пусто (строк на экране нет)",
                           (acc["gifts"], acc["name_year"]), (None, ""))
@@ -1333,7 +1317,7 @@ def suite_screen(res: Result) -> None:
                        "(prin SMS)" in sheet and "operatorului SMS.MD" in sheet, sheet[-2500:])
                 sheet_ru = c.get(f"/admin/patient/{pid}/acord?lang=ru").body
                 res.ok("acord RU: то же", "(по SMS)" in sheet_ru and "оператору SMS.MD" in sheet_ru)
-                # кнопка «SMS» в Rechemări (30.10) — тоже SMS: пока её галочка стоит
+                # кнопка «SMS» в Rechemări — тоже SMS: пока её галочка стоит
                 # (умолчание), лист говорит про SMS и при выключенных событиях
                 c.post_json("/api/settings/sms", {"day_before": {"on": False}, "same_day": {"on": False}})
                 sheet = c.get(f"/admin/patient/{pid}/acord").body
@@ -1350,7 +1334,7 @@ def suite_screen(res: Result) -> None:
                        and any(i["key"] == "sms" and i["dot"] == "off" for i in shell_model(c.get("/admin").body)["nav"]["sync"]))
                 c.post_json("/api/settings/sms", {"day_before": {"on": True}})
 
-                # «мало SMS» по штукам (Tauri, 18.10): прогноз расхода — справка экрана,
+                # «мало SMS» по штукам: прогноз расхода — справка экрана,
                 # порогом он больше не служит; пороги на границах — test_notices
                 for i in range(12):
                     r = add_appt(c, "2026-10-30", f"{8 + i % 6:02d}:00", f"Sms Vechi {i}", f"0690001{i:02d}",
@@ -1370,7 +1354,7 @@ def suite_screen(res: Result) -> None:
                        and "zile" not in item.get("alert", "")
                        and "sms" not in shell_model(c.get("/admin").body)["signals"], repr(item))
 
-                # модуль выключен в облаке, два кода (23.10): тариф Basic и тумблер облака;
+                # модуль выключен в облаке, два кода: тариф Basic и тумблер облака;
                 # у тумблера причина без «Plus» — клиника под ним может быть и на Plus
                 for code, plus in (("sms_basic", True), ("sms_off", False)):
                     stand.account.update(enabled=False, blocked=code)
@@ -1422,13 +1406,7 @@ def _off(d: pathlib.Path, pid: int) -> int:
 
 
 def suite_box(res: Result) -> None:
-    """Галочка «SMS reminder» окна записи (Олег 19.10, п.7 четверга 22.10).
-
-    Видна по `sms_loop.active()` И праву `PERM_SMS` (врач — нет); пишет
-    `patients.sms_off` — то же поле, что фиша, — только присланная и только
-    переменой, строкой летописи фиши. Без поля, на отказе записи, без телефона,
-    у врача и при выключенном пакете `sms_off` не трогается.
-    ⚠️ Ветка PIN-файла, а не ADMIN_KEY: роль у ADMIN_KEY одна — директор."""
+    """Галочка «SMS reminder» окна записи; ветка PIN-файла, а не ADMIN_KEY: у ADMIN_KEY одна роль — директор."""
     stand = Stand()
     renew = {"url": stand.url, "token": TOKEN}
     d = pathlib.Path(tempfile.mkdtemp(prefix="dp_sms6_"))
@@ -1515,9 +1493,8 @@ def suite_box(res: Result) -> None:
                           add_appt(med, mon, "14:00", "Box Gama", "069000803", sms=False).msg, "ok")
                 cc = pid_by_phone(boss, "069000803")
                 res.ok("C: у врача права нет — sms_off не тронут", _off(d, cc) == 0 and _events(d, cc) == [])
-                # ⛔ Словарь общий с фишей: летопись хранит ГОТОВУЮ строку, и после
-                # переезда текстов в `db.SMS_OFF_EVENT` фиша обязана писать прежние
-                # литералы байт в байт (тире, диакритика)
+                # словарь общий с фишей, а летопись хранит готовую строку: фиша обязана писать
+                # прежние литералы байт в байт (тире, диакритика)
                 rec.post_json(f"/api/patients/{cc}/sms-off", {"on": True})
                 rec.post_json(f"/api/patients/{cc}/sms-off", {"on": False})
                 res.ok("фиша пишет в летопись прежние строки байт в байт",
@@ -1526,7 +1503,7 @@ def suite_box(res: Result) -> None:
                            b"Remindere SMS pornite din nou"], repr(_events(d, cc)))
 
                 # пакет выключен — галочки нет, присланное не пишется. Кнопка «SMS» в
-                # Rechemări (30.10) — тоже SMS: пока её галочка стоит, пакет активен
+                # Rechemări — тоже SMS: пока её галочка стоит, пакет активен
                 boss.post_json("/api/settings/sms", {"day_before": {"on": False}, "same_day": {"on": False}})
                 res.ok("события выключены, галочка Rechemări стоит — пакет активен, галочка окна есть",
                        day_model(rec, mon)["form"]["sms"] is True)

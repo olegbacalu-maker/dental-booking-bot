@@ -1,10 +1,4 @@
-"""Настройки: JSON API экранов раздела.
-
-Старые серверные страницы настроек сняты 12.10.2026 — экраны рисует только
-React, а данные (`_hub_tiles`, `faq.entries`, `lan.*_html`, `_val_hours`) и
-правила сохранения отдаёт сервер. Сверки «как на старой странице» ушли вместе
-с ней, а 13.10 (шаг 6) — и ключ `ui.react` с `?ui=legacy`.
-"""
+"""Настройки: JSON API экранов раздела — экраны рисует React, данные и правила сохранения отдаёт сервер."""
 import base64
 import json
 import pathlib
@@ -67,8 +61,7 @@ def suite_hub(res: Result) -> None:
                by["/admin/settings/crypt"]["hint"] in ([{"t": "oprită"}],
                                                        [{"icon": "check", "t": "activă"}]),
                f"{by['/admin/settings/crypt']['hint']}")
-        # группы (B5, шаг 9): порядок и подписи — с сервера, у каждой плитки
-        # группа из этого списка (старая страница хаба снята 12.10)
+        # группы: порядок и подписи — с сервера, у каждой плитки группа из этого списка
         keys = [g["key"] for g in d["groups"]]
         res.check("группы в порядке «Параметров»",
                   keys, ["general", "programari", "medici", "date", "securitate", "ajutor"])
@@ -78,7 +71,7 @@ def suite_hub(res: Result) -> None:
         res.check("порядок внутри групп — прежний порядок плиток",
                   [t["href"] for t in d["tiles"] if t["group"] == "general"],
                   ["/admin/settings/system", "/admin/settings/clinic", "/admin/settings/theme",
-                   # «Stoc» (14.11) и «Registre» (10.11): каталоги разделов — в «General» после темы
+                   # «Stoc» и «Registre»: каталоги разделов — в «General» после темы
                    "/admin/settings/stoc", "/admin/settings/registre"])
 
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="dp_hub_"))
@@ -178,23 +171,14 @@ def suite_lan(res: Result) -> None:
 
 
 def suite_system(res: Result) -> None:
-    """«Stare sistem»: версия, база, ПУТЬ к папке данных, обновление, вход.
-
-    ⭐ Главное, что стережётся, — ФАКТ вместо описания. Это единственный экран,
-    по которому директор сверяет, куда программа пишет; описание раскладки
-    словами протухает молча (хвост P1, 21.09: семь фраз уехали клиникам,
-    описывая «рядом с exe»), а путь из того же места, куда программа пишет, —
-    нет.
-    """
+    """«Stare sistem»: версия, база, ПУТЬ к папке данных фактом, а не описанием, обновление, вход."""
     with Server() as s:
         res.check("без входа — 401", Client(s.url).get("/api/settings/system").status, 401)
         c = Client(s.url).login()
         d = _j(c.get("/api/settings/system"))["data"]
         res.ok("версия — три числа", d["version"].count(".") == 2, f"{d['version']!r}")
         res.check("база названа", d["db"], "SQLite (local, data/dental.db)")
-        # ⚠️ Прогон идёт ИЗ ИСХОДНИКОВ, а раскладку задаёт лаунчер
-        # (`$DENTART_DATA_DIR`): здесь её нет, и строки быть не должно вовсе.
-        # Врать «папка рядом с exe» — ровно то, чем кончился хвост P1.
+        # прогон идёт из исходников, а раскладку задаёт лаунчер: здесь её нет, и строки быть не должно
         res.check("без заданной раскладки пути нет", d["folder"]["path"], "")
         res.ok("рядом с путём сказано, что в нём лежит",
                "copiile de rezervă" in d["folder"]["hint"], d["folder"]["hint"])
@@ -214,7 +198,6 @@ def suite_system(res: Result) -> None:
         res.ok("проза о локальности приехала обоими языками",
                "funcționează local" in d["privacy"]
                and "работает локально" in d["privacy"], d["privacy"][:80])
-        # Бот удалён 03.11.2026: строки канала нет и поля в модели тоже
         res.ok("строки канала Telegram нет", "telegram" not in d, "поле telegram вернулось")
         # Строка «Notificări Windows» — только под оболочкой: ключ в модели есть
         # всегда (рядом с autostart), вне оболочки он пуст. Состояния и кнопку
@@ -230,18 +213,15 @@ def suite_system(res: Result) -> None:
                _j(r)["data"]["version"] == d["version"] and "update" in _j(r)["data"],
                f"{_j(r)['data'].keys()}")
 
-    # ⭐ Раскладка задана лаунчером — экран показывает ФАКТ. Это единственное
-    # место, по которому директор сверяет, куда программа пишет, поэтому путь
-    # ЦЕЛИКОМ: сокращение вроде «%ProgramData%» с адресной строкой Проводника
-    # не сверить.
+    # путь целиком: сокращение вроде «%ProgramData%» с адресной строкой Проводника не сверить
     with Server(env={"DENTART_DATA_DIR": str(FIXTURES)}) as s:
         c = Client(s.url).login()
         d = _j(c.get("/api/settings/system"))["data"]
         res.check("папка данных — та, что задал лаунчер", d["folder"]["path"],
                   str(FIXTURES))
 
-    # ⭐ Канал НЕ stable виден намеренно: на этой машине обновление приходит
-    # раньше, чем клиникам, и перепутать её с боевой установкой нельзя.
+    # канал не stable виден намеренно: обновление здесь приходит раньше, чем клиникам,
+    # и спутать машину с боевой установкой нельзя
     with Server(env={"DENTART_CHANNEL": "beta"}) as s:
         c = Client(s.url).login()
         ch = _j(c.get("/api/settings/system"))["data"]["channel"]
@@ -267,13 +247,7 @@ def suite_system(res: Result) -> None:
 
 
 def suite_crypt(res: Result) -> None:
-    """Шифрование картотеки: состояние, проза и заказ.
-
-    ⭐ Раздел до 21.09 не был покрыт НИ ОДНОЙ проверкой, и это самое дорогое
-    место продукта: ошибка здесь не роняет программу, а тихо отнимает у
-    клиники доступ к картотеке навсегда. Поэтому проверок больше, чем у
-    соседних разделов настроек.
-    """
+    """Шифрование картотеки: состояние, проза и заказ; ошибка здесь тихо отнимает картотеку навсегда."""
     with Server() as s:
         res.check("без входа — 401", Client(s.url).get("/api/settings/crypt").status, 401)
         c = Client(s.url).login()
@@ -281,9 +255,7 @@ def suite_crypt(res: Result) -> None:
         res.check("состояние: выключено", d["state"], "off")
         res.check("адрес листа — от сервера", d["sheet"], "/admin/settings/crypt/sheet")
         b = d["blocks"]
-        # ⭐ Три абзаца «что даёт / чего стоит / чего НЕ делает» — решение Олега
-        # 08-09: раздел не уговаривает, он называет цену. Потеряйся один — и
-        # экран станет рекламой шифрования, за которым стоит потеря базы.
+        # три абзаца «что даёт / чего стоит / чего НЕ делает»: раздел называет цену, а не уговаривает
         res.ok("сказано, что не обязательно", "Nu este obligatorie" in b["status"], b["status"][:80])
         res.ok("сказано, что оно даёт", "Ce face" in b["what"], b["what"][:80])
         res.ok("сказано, чего стоит: лист и потеря без него",
@@ -302,17 +274,15 @@ def suite_crypt(res: Result) -> None:
         res.ok("код на листе нашёлся", code is not None, sheet[:200])
         first = code.group(1).strip() if code else ""
 
-        # ⛔ Второе нажатие НЕ создаёт новый ключ (враждебное ревью 08-09):
-        # иначе напечатанный лист перестаёт открывать базу, а человек об этом
-        # не узнает до смены ПК.
+        # второе нажатие не создаёт новый ключ: иначе напечатанный лист перестал бы открывать
+        # базу, а человек узнал бы об этом только при смене ПК
         res.check("второе нажатие — тоже 200",
                   c.post_json("/api/settings/crypt/prepare", {}).status, 200)
         again = re.search(r"class=\"code\">([^<]+)<",
                           c.get("/admin/settings/crypt/sheet").body)
         res.check("код НЕ сменился", again.group(1).strip() if again else "", first)
 
-        # ⭐ Заказ кладёт ГАЛОЧКА на листе, а не подготовка: закрытая без
-        # подтверждения страница не должна оставлять на диске приказ шифровать.
+        # заказ кладёт галочка на листе, а не подготовка
         res.ok("до подтверждения заказа на диске нет",
                not (s.dir / "db-key.pending").exists(), "заказ появился раньше галочки")
         c.post("/admin/settings/crypt/confirm", ack="1")
@@ -326,9 +296,8 @@ def suite_crypt(res: Result) -> None:
         res.ok("сказано, что применится при следующем запуске",
                "la următoarea pornire" in d["blocks"]["status"], d["blocks"]["status"][:80])
 
-        # ⛔ Нажатие при УЖЕ включённом шифровании — отказ, а не новый ключ:
-        # заказ на переезд не выполнился бы никогда (база под старым ключом),
-        # а лист напечатался бы с ключом, который не открывает ничего.
+        # при включённом шифровании — отказ, а не новый ключ: заказ не выполнился бы никогда,
+        # а лист напечатался бы с ключом, который не открывает ничего
         (s.dir / "db.key").write_text("x", encoding="utf-8")
         r = c.post_json("/api/settings/crypt/prepare", {})
         res.check("при включённом шифровании подготовка отказывает", r.status, 409)
@@ -341,8 +310,6 @@ def suite_crypt(res: Result) -> None:
         res.ok("вне настольного издания текста перезапуска нет",
                _j(r)["data"]["text"] == "" and _j(r)["data"]["restart"] is False,
                f"{_j(r)['data']}")
-        # ⛔ Сам переезд делает ЛАУНЧЕР до старта приложения: подмена файла под
-        # открытым соединением с -wal/-shm даёт порчу часами позже.
         res.ok("страница только ЗАКАЗЫВАЕТ расшифровку",
                (s.dir / "db-decrypt.request").exists(), "заказа на расшифровку нет")
 
@@ -355,8 +322,7 @@ def suite_crypt(res: Result) -> None:
         page = boss.get("/admin/settings/crypt").body
         res.ok("узел React", 'data-screen="settings_crypt"' in page, "узла нет")
         res.ok("старой кнопки нет", "Pregătește criptarea" not in page, "две разметки")
-        # ⛔ Лист остаётся серверным: он обязан открываться, когда бандл не
-        # загрузился, — иначе код, без которого база не откроется, показать нечем.
+        # лист серверный: код восстановления обязан открываться и без бандла
         boss.post_json("/api/settings/crypt/prepare", {})
         res.ok("лист восстановления серверный",
                "Foaie de recuperare" in boss.get("/admin/settings/crypt/sheet").body,
@@ -389,12 +355,8 @@ def suite_faq(res: Result) -> None:
         res.ok("абзаца про токен бота нет",
                not any("tokenul botului" in it["answer"] for it in d["items"]), "есть")
 
-        # BitLocker (сверка 18.10): справка называет КАЖДУЮ строку, которую
-        # «Stare sistem» может показать (`bitlocker._CODES` + «не проверено»),
-        # и совет к ней. ⚠️ Список советов в faq.py ВКЛЮЧАЕТ коды: новый код
-        # без строки там справка молча не назовёт — поэтому сверка от
-        # программы, а не от списка справки. Диск — любой: проверка в фоне
-        # могла ещё не вернуться, тогда справка подставляет «C:».
+        # каждая строка BitLocker «Stare sistem» — с советом; сверка от программы, а не от списка справки
+        # (он включающий); диск любой: фоновая проверка могла не вернуться, тогда справка пишет «C:»
         bl = next((it["answer"] for it in d["items"] if "BitLocker" in it["question"]), "")
         res.ok("есть вопрос про BitLocker", bool(bl), "нет")
         res.ok("BitLocker: первой строкой — этот компьютер",
@@ -435,10 +397,8 @@ def suite_faq(res: Result) -> None:
                            for it in d["items"]),
                "в справке снова «parola de intrare»")
 
-        # Сверка 02.11: справка называла места, которых на экранах нет, —
-        # «Setări › SMS» (меню: SECTION_TITLE["sms"], плитка — иначе) и
-        # «jurnalul de acces» (это «Activitate recentă»). Имя раздела и
-        # предел автоотправки — из исходников, не литералом.
+        # справка не называет мест, которых на экранах нет; имя раздела и предел автоотправки —
+        # из исходников, не литералом
         everything = " ".join(it["question"] + it["answer"] for it in d["items"])
         res.ok("нет пункта «Setări › SMS», которого нет в меню",
                "Setări › SMS" not in everything, "снова «Setări › SMS»")
@@ -462,8 +422,7 @@ def suite_faq(res: Result) -> None:
         res.ok("новые вопросы 02.11: окно ×, конец срока, роли",
                any("×" in q for q in asked) and any("perioada de probă" in q for q in asked)
                and any("Cine ce vede" in q for q in asked), repr(asked))
-        # Сверка 08.11: срок «Rechemări» — числом recall.LEAD; новые вопросы — условия,
-        # новый компьютер, кабинет, филиалы — называют кнопки словами экранов
+        # срок «Rechemări» — числом recall.LEAD; кнопки в ответах — словами экранов
         lead = re.search(r"^LEAD = (\d+)",
                          (BOT / "app" / "core" / "recall.py").read_text(encoding="utf-8"), re.M)
         res.ok("Rechemări: за сколько дней до срока — числом recall.LEAD",
@@ -490,8 +449,8 @@ def suite_faq(res: Result) -> None:
         win = next((it["answer"] for it in d["items"] if "×" in it["question"]), "")
         res.ok("окно ×: названы выход значка и галочка автозапуска",
                "Ieșire din DentPilot" in win and "Pornește DentPilot odată cu Windows" in win, win[:300])
-        # lan-guard (2.8.0): вход по сети — имя и PIN; опасное — только с ПК
-        # программы, одни слова в ответе о двух ПК и в отдельном вопросе
+        # вход по сети — имя и PIN; опасное — только с ПК программы, одни слова в ответе
+        # о двух ПК и в отдельном вопросе
         net = next((it["answer"] for it in d["items"] if "al doilea calculator" in it["question"]), "")
         res.ok("сеть: вход — имя из списка и PIN, опасное — только с ПК программы",
                "alegeți-vă numele din listă" in lan and "doar pe calculatorul" in lan
@@ -516,7 +475,7 @@ def suite_faq(res: Result) -> None:
         said = [w for hs, w in words if any(r.startswith(hs) for r in routes)]
         res.ok("абзац двух ПК перечисляет закрытое из сети словами FAQ",
                bool(said) and ", ".join(said) in lan, lan[-500:])
-        # Заказы лаунчеру (local-orders): справка цитирует баннер, а не пересказ
+        # заказы лаунчеру: справка цитирует баннер, а не пересказ
         msgs = (BOT / "app" / "core" / "messages.py").read_text(encoding="utf-8")
         banner = {k: v for k, v in re.findall(r'"(ord_\w+)": \("\w+", "([^"]+)"', msgs)}
         rest = next((it["answer"] for it in d["items"] if "restaurez" in it["question"]), "")
@@ -684,7 +643,7 @@ def suite_services(res: Result) -> None:
         res.ok("orphan исчез из файла",
                "orphan" not in [x["id"] for x in _cfg(s)["services"]], "остался")
 
-        # старая форма настроек снята 12.10: сохранять умеет только API
+        # сохранять умеет только API
         r = c.post("/admin/settings/save", part="services", payload="{}")
         res.ok("старая форма сохранения снята", r.status in (404, 405), f"{r!r}")
 
@@ -713,7 +672,7 @@ def suite_theme(res: Result) -> None:
         res.ok("логотипа нет", d["logo"] is None and d["logo_topbar"] is False, f"{d['logo']}")
         res.check("потолок логотипа 2 МБ", d["logo_max_mb"], 2)
 
-        # меню и шрифт (B5): умолчания, варианты для предпросмотра, сохранение,
+        # меню и шрифт: умолчания, варианты для предпросмотра, сохранение,
         # «не прислали — не трогали», отказ на незнакомом
         res.ok("меню светлое (soft, 08.10) и шрифт Inter по умолчанию, варианты приехали",
                d["menu"] == "soft" and d["font"] == "inter"
@@ -744,7 +703,7 @@ def suite_theme(res: Result) -> None:
         res.ok("незнакомый шрифт — 422, поле font",
                r.status == 422 and _j(r).get("field") == "font", r.body)
 
-        # вид карточки визита (03.10): то же правило «не прислали — не трогали»
+        # вид карточки визита: то же правило «не прислали — не трогали»
         res.ok("вид карточки «имя впереди» по умолчанию, оба вида с подписями",
                d["card"] == "name"
                and [(x["key"], bool(x["label"]), bool(x["hint"])) for x in d["cards"]]
@@ -874,8 +833,8 @@ def suite_security(res: Result) -> None:
         res.ok("удаление — ok_user, r8 исчез", _j(r)["code"] == "ok_user"
                and "r8" not in [u["id"] for u in _j(r)["data"]["users"]], r.body[:160])
 
-        # 22.10: форма добавления шлёт new без uid — id выбирает сервер по
-        # имени (`_new_uid`); занятый присланный id — отказ, а не правка чужой
+        # форма добавления шлёт new без uid — id выбирает сервер по имени;
+        # занятый присланный id — отказ, а не правка чужой
         def new(**kw):
             return boss.post_json(users_api, {"new": True, "role": "receptie", **kw})
 
@@ -954,7 +913,7 @@ def suite_backup(res: Result) -> None:
         d = _j(c.get("/api/settings/backup"))["data"]
         res.check("порог пароля", d["min_pass"], 10)
         res.ok("имя архива", d["filename"].endswith(".zip"), d["filename"])
-        # экран регистратуры (17.10 вечером): выключатель и факт — в модели
+        # экран регистратуры: выключатель и факт — в модели
         res.ok("модель: выключатель включён по умолчанию, факт «last» есть",
                d["auto"]["enabled"] is True and set(d["auto"]["last"]) == {"at", "where"},
                repr(d["auto"]))
@@ -977,8 +936,7 @@ def suite_backup(res: Result) -> None:
 
 
 def suite_switch(res: Result) -> None:
-    """Экраны настроек — только React (старые страницы сняты 12.10): узел в
-    той же рамке, старые формы сняты, охрана — та же, что была у страниц."""
+    """Экраны настроек — только React: узел в той же рамке, старые формы сняты, охрана — та же, что была у страниц."""
     s = Server()
     with s:
         c = Client(s.url).login()

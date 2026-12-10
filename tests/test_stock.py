@@ -28,7 +28,7 @@ from app.core import stock_import as si  # noqa: E402
 
 # суббота 14.11.2026: тестовый файл склада считает сроки «expiră» от этого дня
 AT = datetime(2026, 11, 14, 10, 0, tzinfo=TZ)
-# копия `design/import-test/stoc-catalog-si-rest.xlsx` (сроки в ней — от 14.11.2026)
+# копия `design/import-test/stoc-catalog-si-rest.xlsx` (сроки в ней — от `14.11.2026`)
 XLSX = FIXTURES / "stock" / "stoc-catalog-si-rest.xlsx"
 
 

@@ -1,15 +1,4 @@
-"""Дневник визита «Consultație» (C19): `GET/POST /api/visits/{aid}` —
-страница визита данными; адрес `/admin/visit/{aid}` отдаёт узел React в рамке
-при любом `ui.react` (старая страница снята 13.10 — её записанные руками
-ожидания, `suite_pin`, перенесены в `suite_api` значениями).
-
-`test_visit.py` уже держит поведение записи (пустая не пишется, отменённому
-не пишется, привязка позиций плана, закон 195). Здесь то, чего там нет: шапка
-визита с комментарием стойки, адрес возврата (только журнал, иначе фиша),
-графы и шаблоны как данные, открытые позиции без отказов и с пометкой «în
-lucru», строка авторства с «actualizat», страница без формы у отменённого
-и неявившегося.
-"""
+"""Дневник визита: `GET/POST /api/visits/{aid}` данными — то, чего не держит `test_visit.py` (шапка, графы, возврат)."""
 import json
 import re
 from datetime import timedelta
@@ -120,7 +109,7 @@ def suite_api(res: Result) -> None:
                   (tpl["obturatie"]["diagnostic"], tpl["consult"]["diagnostic"], sorted(tpl["canal"])),
                   ("Carie dentară, dintele __.", "",
                    sorted(["acuze", "examen", "diagnostic", "tratament", "recomandari"])))
-        # цена отметки — числом (14.10): экран спрашивает о сольде, как «Finalizează» плана
+        # цена отметки — числом: экран спрашивает о сольде, как «Finalizează» плана
         res.check("план: выполненное на визите словами; к отметке — только активные, «în lucru» помечено, цена",
                   ([x["text"] for x in d["plan"]["linked"]],
                    [(x["id"], x["text"], x["in_lucru"], x["price"]) for x in d["plan"]["open"]]),
@@ -195,8 +184,7 @@ def suite_api(res: Result) -> None:
 
 
 def suite_switch(res: Result) -> None:
-    """Дневник визита — узел React (старая страница снята 13.10): номер визита
-    и адрес возврата."""
+    """Дневник визита — узел React: номер визита и адрес возврата."""
     with Server() as s:
         c = Client(s.url).login()
         c.post_json("/api/schedule/appointments", {"date": _d(1), "time": "09:00",
