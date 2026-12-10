@@ -14,7 +14,7 @@ vi.mock('../services/api', async (importOriginal) => {
   return { ...real, api: { get, post }, loginUrl: () => '/admin/login?next=x' }
 })
 
-/* Документ нового адреса (B4) — подмена: сервера в проверках нет. */
+/* Документ нового адреса — подмена: сервера в проверках нет. */
 const { fetchDoc } = vi.hoisted(() => ({ fetchDoc: vi.fn() }))
 vi.mock('../services/doc', () => ({ fetchDoc }))
 
@@ -132,7 +132,7 @@ describe('App', () => {
     expect(get).toHaveBeenCalledWith('/settings/hub', expect.anything())
   })
 
-  it('пункт меню с предупреждением: треугольник с подсказкой вместо точки, баннера нет (SMS, 16.10)', () => {
+  it('пункт меню с предупреждением (SMS): треугольник с подсказкой вместо точки, баннера нет', () => {
     get.mockReturnValueOnce(new Promise(() => {}))
     const alert = 'Pachetul SMS se termină. Au rămas 1 SMS în pachet; când se termină, memento-urile nu mai pleacă.'
     const sync = [{ key: 'sms', href: '/admin/settings/sms', icon: 'chat', label: 'SMS pacienți', dot: 'ok' as const, alert }]
@@ -153,7 +153,6 @@ describe('App', () => {
   it('адрес, которого роутер не знает: экран называется по имени, выход — перезагрузка', () => {
     open('/admin/fisa', node('fisa'))
     expect(screen.getByRole('alert').textContent).toContain('«fisa»')
-    /* старой страницы нет с 13.10 — ссылки «varianta clasică» тоже */
     expect(screen.getByRole('button', { name: 'Reîncarcă' })).toBeTruthy()
     expect(screen.queryByRole('link')).toBeNull()
   })
@@ -162,14 +161,13 @@ describe('App', () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
     open('/admin/week', node('stats'))
     expect(screen.getByRole('alert').textContent).toContain('«stats»')
-    /* ⚠️ Загрузчик маршрута отработает и тут — роутер спрашивает данные до
-       того, как экран решит, что рисовать. Доказательство — отсутствие
-       разметки ЧУЖОГО экрана, а не отсутствие запроса. */
+    /* загрузчик маршрута отработает и тут — роутер спрашивает данные раньше экрана: доказательство —
+       отсутствие разметки чужого экрана, а не запроса */
     expect(document.querySelector('.week')).toBeNull()
     expect(err.mock.calls.flat().join(' ')).toContain('schedule_week')
   })
 
-  it('упавший экран оставляет оболочку на месте и ведёт на старую страницу', () => {
+  it('упавший экран оставляет оболочку на месте', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     open('/admin/settings/faq', node('settings_faq', {}, SHELL))
     expect(screen.getByRole('alert').textContent).toContain('nu a putut fi afișat')
@@ -177,7 +175,7 @@ describe('App', () => {
     expect(screen.getByTitle('Setări')).toBeTruthy()
   })
 
-  it('B3: маршрут под правом без права — экран не монтируется, оболочка на месте', async () => {
+  it('маршрут под правом без права — экран не монтируется, оболочка на месте', async () => {
     get.mockRejectedValueOnce(new ApiError({ kind: 'forbidden', code: 'no_access', text: 'Nu' }, 'f'))
     open('/admin/stats', node('stats', {}, SHELL))
     await waitFor(() => expect(leave).toHaveBeenCalledWith('/admin?msg=no_access'))
@@ -206,7 +204,7 @@ const OFFLINE = new ApiError({ kind: 'network', detail: 'x' }, 'x')
 const hubWaitsDoctorsFail = (path: string) =>
   path === '/settings/hub' ? new Promise(() => {}) : Promise.reject(OFFLINE)
 
-describe('B4: переход без перезагрузки', () => {
+describe('переход без перезагрузки', () => {
   it('первый кадр за документом не ходит: узел приехал инлайном', () => {
     get.mockReturnValue(new Promise(() => {}))
     open('/admin/settings', node('settings_hub', {}, SHELL))
@@ -227,7 +225,7 @@ describe('B4: переход без перезагрузки', () => {
     expect(fetchDoc).toHaveBeenCalledWith(expect.stringContaining('/admin/medici'), expect.any(AbortSignal))
     expect(document.querySelector('.sub')?.textContent).toContain('medicii clinicii')
     expect(document.querySelector('aside nav a.on')?.getAttribute('title')).toBe('Medici')
-    /* ⭐ Те же узлы, а не пересозданные: сайдбар и шапка не исчезали ни на кадр. */
+    /* те же узлы, а не пересозданные: сайдбар и шапка не исчезали ни на кадр */
     expect(document.querySelector('aside.side')).toBe(aside)
     expect(screen.getByRole('heading', { level: 1 })).toBe(h1)
     expect(leave).not.toHaveBeenCalled()
@@ -289,7 +287,7 @@ describe('B4: переход без перезагрузки', () => {
   })
 })
 
-describe('B4.2: оболочка — сайдбар, крошки, шапка, поиск', () => {
+describe('оболочка — сайдбар, крошки, шапка, поиск', () => {
   const SHELL_FULL: ShellModel = {
     ...SHELL,
     nav: {
@@ -311,7 +309,7 @@ describe('B4.2: оболочка — сайдбар, крошки, шапка, �
       ],
       msg: "<div class='banner ok'>Salvat. <a href='/admin/export.xlsx'>Excel</a></div>",
     },
-    /* ссылка в серверной прозе полосы — ссылки «versiune nouă» в шапке больше нет (колокольчик) */
+    /* ссылка в серверной прозе полосы */
     signals: {
       ...SHELL.signals,
       backup: { shown: true, html: "<div class='banner warn'><a href='/admin/settings/system'>Stare sistem 9.9.10</a></div>" },
@@ -341,7 +339,7 @@ describe('B4.2: оболочка — сайдбар, крошки, шапка, �
     expect(document.querySelector('aside nav a.on')?.getAttribute('title')).toBe('Medici')
   })
 
-  it('12.10: «Restrânge meniul» — узкий сайдбар тем же классом, что у одонтограммы; выбор помнит компьютер', async () => {
+  it('«Restrânge meniul» — узкий сайдбар тем же классом, что у одонтограммы; выбор помнит компьютер', async () => {
     localStorage.removeItem('dp_side')
     openClinic()
     const aside = document.querySelector('aside.side') as HTMLElement
@@ -361,7 +359,7 @@ describe('B4.2: оболочка — сайдбар, крошки, шапка, �
     expect(localStorage.getItem('dp_side')).toBeNull()
   })
 
-  it('12.10: на экране, где узость задал сервер (одонтограмма, `rail`), кнопки нет', () => {
+  it('на экране, где узость задал сервер (одонтограмма, `rail`), кнопки нет', () => {
     localStorage.removeItem('dp_side')
     get.mockImplementation(hubWaitsDoctorsFail)
     open(CLINIC_URL, node('settings_clinic', {}, { ...SHELL_FULL, frame: { ...SHELL_FULL.frame, rail: true } }))
@@ -385,7 +383,7 @@ describe('B4.2: оболочка — сайдбар, крошки, шапка, �
     await expectTransition(router, '/admin')
   })
 
-  it('«+ Programare nouă» вне дня журнала — окно на месте, без перехода и без документа (22.10)', async () => {
+  it('«+ Programare nouă» вне дня журнала — окно на месте, без перехода и без документа', async () => {
     const { router } = openClinic()
     /* форма окна — день без даты («сегодня» сервера); отказ сети — плашка */
     await act(async () => { nativeClick(screen.getByText('Programare nouă')) })
@@ -418,7 +416,7 @@ describe('B4.2: оболочка — сайдбар, крошки, шапка, �
     await expectTransition(router, '/admin/settings/system')
   })
 
-  it('права врача (22.10): учётке без привязки к врачу «Programare nouă» не рисуется, врачу с привязкой — да', () => {
+  it('права врача: учётке без привязки к врачу «Programare nouă» не рисуется, врачу с привязкой — да', () => {
     get.mockReturnValue(new Promise(() => {}))
     const medic = (doctor: string): ShellModel['identity'] => ({
       name: 'Dr. X', role: 'medic', role_label: 'Medic', initials: 'DX',
@@ -448,14 +446,14 @@ describe('B4.2: оболочка — сайдбар, крошки, шапка, �
     expect(post).not.toHaveBeenCalled()
   })
 
-  it('подвал меню (08.10, был уголок 06.10): знак со словом — сайт в СИСТЕМНОМ браузере, почта — письмом; подписи у имени клиники нет', async () => {
+  it('подвал меню: знак со словом — сайт в системном браузере, почта — письмом; подписи у имени клиники нет', async () => {
     get.mockReturnValue(new Promise(() => {}))
     const { router } = open(CLINIC_URL, node('settings_clinic', {}, SHELL_FULL))
     expect(document.querySelector('.brandcorner')).toBeNull()
     const site = document.querySelector('aside .sfoot a.bc-site') as HTMLAnchorElement
     expect(site.getAttribute('href')).toBe('https://dentpilot.md')
-    /* ⛔ Без target=_blank окно программы само ушло бы на сайт — кнопки
-       «назад» там нет, вернуться можно лишь перезапуском. */
+    /* без target=_blank окно программы само ушло бы на сайт — кнопки «назад» там нет, вернуться можно
+       лишь перезапуском */
     expect(site.getAttribute('target')).toBe('_blank')
     expect(site.querySelector('svg.bcmark')).toBeTruthy()
     expect(site.textContent).toBe('DentPilot')
@@ -487,9 +485,8 @@ describe('B4.2: оболочка — сайдбар, крошки, шапка, �
     await expectTransition(router, '/admin/patient/33')
   })
 
-  /* ⭐ С 06.10 неделя — раздел «Programări», и день из её шапки — день
-     журнала (`/admin/all`), а не панель. */
-  it('B4.3: ссылка ВНУТРИ экрана (колонка недели → день журнала) — переход роутером', async () => {
+  /* неделя — раздел «Programări», и день из её шапки — день журнала (`/admin/all`), а не панель */
+  it('ссылка внутри экрана (колонка недели → день журнала) — переход роутером', async () => {
     const wk = { monday: '2026-09-21', sunday: '2026-09-27', prev: '2026-09-14', next: '2026-09-28',
       span: '21.09 – 27.09.2026', total: 0, day: '2026-09-21',
       days: [{ date: '2026-09-23', label: 'Mi', dm: '23.09', count: 0, today: false, items: [] }] }
@@ -506,7 +503,7 @@ describe('B4.2: оболочка — сайдбар, крошки, шапка, �
   })
 })
 
-describe('B4.4: смена человека без перезагрузки', () => {
+describe('смена человека без перезагрузки', () => {
   const ION: ShellModel['identity'] = { name: 'Ion Director', role: 'director', role_label: 'Director',
     initials: 'ID', can: { money: true, settings: true, doctors: true, schedule_all: true }, doctor: '' }
   const ANA: ShellModel['identity'] = { name: 'Ana Recepție', role: 'receptie', role_label: 'Recepție',
@@ -549,10 +546,9 @@ describe('B4.4: смена человека без перезагрузки', ()
     expect(screen.getByLabelText('Nume')).toBeTruthy()
     await leaveClick()
     expect(post).toHaveBeenCalledWith('/auth/logout')
-    /* ⭐ Прошлого человека в окне нет: ни оболочки, ни экрана — только карточка PIN */
+    /* прошлого человека в окне нет: ни оболочки, ни экрана — только карточка PIN */
     expect(await screen.findByLabelText('PIN')).toBeTruthy()
-    /* 22.10: поля «ID (opțional)» нет — вход одним PIN (он уникален на клинику);
-       в карточке одно поле */
+    /* поля «ID (opțional)» нет — вход одним PIN (он уникален на клинику); в карточке одно поле */
     expect(screen.queryByLabelText('ID (opțional)')).toBeNull()
     expect(document.querySelector('.dp-lock-card input[name="uid"]')).toBeNull()
     expect(document.querySelectorAll('.dp-lock-card input')).toHaveLength(1)
@@ -572,7 +568,7 @@ describe('B4.4: смена человека без перезагрузки', ()
     const { router } = openAsIon()
     await leaveClick()
     await enterPin('3333')
-    /* uid пустой: поля нет с 22.10, дверь его принимает как и раньше */
+    /* uid пустой: поля нет, дверь его всё равно принимает */
     expect(post).toHaveBeenCalledWith('/auth/login', { pin: '3333', uid: '' })
     await waitFor(() => expect(screen.getByText('Ana Recepție')).toBeTruthy())
     expect(router.state.location.pathname).toBe('/admin')

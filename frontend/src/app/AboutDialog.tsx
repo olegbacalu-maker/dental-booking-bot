@@ -4,13 +4,8 @@ import { hideDialog, showDialog } from '../components/dialog'
 import { Icon } from '../components/Icon'
 import { shellNow, shellVersion, useCommand } from './bridge'
 
-/* «Despre DentPilot» (Т7, пункт `act:about` меню «Ajutor»): окно страницы,
-   только в окне оболочки Tauri — `App` ставит его, когда стоит мост.
-   ⭐ Всё, что здесь написано, — ФАКТЫ модели оболочки: версия программы
-   (`runtime.version`), клиника, папка данных из того же места, куда программа
-   пишет (`layout.data_folder()`), срок файла лицензии — как «Valabil până la»
-   на её странице. Версию оболочки называет сама оболочка (`dpShell.version`).
-   Пустое поле (облако, исходники, лицензия не проверяется) не рисуется. */
+/* «Despre DentPilot» (меню «Ajutor») — только в окне Tauri; всё здесь — факты модели оболочки, папка данных —
+   та, куда программа пишет; пустое поле (облако, исходники, лицензия не проверяется) не рисуется. */
 const T = {
   title: 'Despre DentPilot',
   close: 'Închide',
@@ -47,8 +42,7 @@ export function AboutHost() {
           <dt>{T.clinic}</dt><dd>{m.clinic.name}</dd>
           {m.about.data && <><dt>{T.data}</dt><dd>{m.about.data}</dd></>}
           {m.about.license_until && <><dt>{T.license}</dt><dd>{m.about.license_until}</dd></>}
-          {/* ⛔ сайт — только target=_blank: окно отдаёт такую ссылку системному
-              браузеру (как уголок сайдбара), обычная увела бы само окно */}
+          {/* сайт — только target=_blank: окно отдаёт такую ссылку системному браузеру, обычная увела бы само окно */}
           <dt>{T.site}</dt>
           <dd>
             <AppLink href={m.frame.site.href} target="_blank" rel="noopener">

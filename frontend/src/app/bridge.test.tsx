@@ -7,8 +7,7 @@ import { App, appHydration, appRoutes, type MountNode } from './App'
 import { installShellBridge, useCommand, type DpShell } from './bridge'
 import type { MenuEntry, MenuItem } from './commands'
 
-/* Мост к оболочке Tauri (Т7) на живом App: меню строится по модели документа и
-   по тому, что заявили смонтированные экраны; клавиши — по тому же списку;
+/* Мост к оболочке Tauri на живом App: меню — по модели документа и заявкам экранов, клавиши — по тому же списку;
    без `window.dpShell` — ничего. Чистый список — commands.test. */
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
@@ -246,7 +245,7 @@ describe('пункт уходит на свой экран и исполняет
 })
 
 describe('клавиши окна', () => {
-  it('Ctrl+N — окно записи, как кнопка шапки: на месте, без перехода (22.10); при русской раскладке тоже', async () => {
+  it('Ctrl+N — окно записи, как кнопка шапки: на месте, без перехода; при русской раскладке тоже', async () => {
     serve()
     const base = get.getMockImplementation()
     get.mockImplementation((path: string) => (path === '/schedule/day'
@@ -299,7 +298,7 @@ describe('клавиши окна', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/admin/settings'))
   })
 
-  it('F5: экран заявил «Reîncarcă» (несохранённое, волна 2) — исполняет он; снял заявку — снова перезагрузка', () => {
+  it('F5: экран заявил «Reîncarcă» (несохранённое) — исполняет он; снял заявку — снова перезагрузка', () => {
     serve()
     open('/admin/settings', node('settings_hub'))
     const mine = vi.fn()
@@ -319,7 +318,7 @@ describe('клавиши окна', () => {
     expect(mine).toHaveBeenCalledTimes(2)
   })
 
-  it('⛔ Ctrl+Z/C/V/A в поле — родные: страница их не трогает', () => {
+  it('Ctrl+Z/C/V/A в поле — родные: страница их не трогает', () => {
     serve()
     open('/admin/settings', node('settings_hub'))
     const input = document.getElementById('topq') as HTMLInputElement
