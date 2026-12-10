@@ -122,7 +122,7 @@ describe('меню по правам вошедшего', () => {
     expect(items.find((i) => i.id === 'act:backupNow')?.label).toBe('Fă o copie de rezervă acum')
     expect(items.find((i) => i.id === 'win:zoomout')).toMatchObject({ label: 'Micșorează', accel: 'Ctrl+-' })
     expect(items.find((i) => i.id === 'act:back')?.accel).toBe('Alt+Left')
-    /* ⛔ ни одного знака вне Inter: ни эмодзи, ни стрелок, ни галочек */
+    /* ни одного знака вне Inter: ни эмодзи, ни стрелок, ни галочек */
     for (const i of items) expect(i.label, i.id).toMatch(/^[\p{L}\p{N} .,:…-]+$/u)
   })
 })
@@ -221,7 +221,7 @@ describe('клавиши', () => {
     expect(new Set(keyed.map((i) => i.accel)).size).toBe(keyed.length)
   })
 
-  it('⛔ Ctrl+Z/Y/X/C/V/A страница не берёт — в поле это родные команды', () => {
+  it('Ctrl+Z/Y/X/C/V/A страница не берёт — в поле это родные команды', () => {
     const s = st(model())
     for (const k of ['Z', 'Y', 'X', 'C', 'V', 'A']) expect(itemForAccel(`Ctrl+${k}`, s), k).toBeNull()
     /* а в меню «Editare» они подписаны — их исполняет оболочка */

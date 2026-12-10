@@ -1,23 +1,7 @@
 import type { ShellModel } from '../layouts/shell'
 
-/*
- * Один список команд окна программы (Т7 перехода на Tauri, контракт
- * docs/dentpilot-2/tauri-contract.md § 3). Из него строятся И пункты полосы
- * меню (оболочка зовёт `dpMenu` при каждом открытии списка), И горячие
- * клавиши страницы (`bridge.ts`): второй карты клавиш нет, и пункт, которого
- * человек не видит в меню, не срабатывает и клавишей.
- *
- * ⭐ Пункты — песочница Т4, которую Олег видел (`menus.rs`), и § 8 разбора
- * `review/windows-app-tauri-2026-10-18.md`. Каждый пункт ЗОВЁТ уже
- * существующее действие: кнопку шапки, диалог «Pacient nou», «Exportă» экрана,
- * «Fă o copie acum», «Verifică acum», Ctrl+K поиска. Новой логики в меню нет.
- *
- * ⛔ Скрытый пункт — удобство, а не право: отказ выдаёт сервер в самом
- * маршруте (как у левого меню, `layouts/shell.ts`).
- *
- * Клавиша — строка синтаксиса ускорителей Tauri («Ctrl+Shift+N», «Alt+Left»,
- * «Ctrl+=»): её же оболочка подписывает справа от пункта.
- */
+/* Один список команд окна (контракт — docs/dentpilot-2/tauri-contract.md § 3): из него и пункты меню, и клавиши
+   (bridge.ts) — невидимый в меню пункт не срабатывает и клавишей; скрытый пункт — удобство, право проверяет сервер. */
 
 /** Руководство на сайте: публичное, одно на все роли — открывается в
  *  браузере Windows (окно программы отдаёт ему всё, что не её адрес). */
@@ -39,7 +23,7 @@ export type MenuEntry = MenuItem | { sep: true }
 export interface CmdState {
   /** Модель оболочки текущего документа; `null` — каркаса нет. */
   model: ShellModel | null
-  /** Стоит замок (экран PIN, B4.4): вошедшего нет, хотя модель прежняя. */
+  /** Стоит замок (экран PIN): вошедшего нет, хотя модель прежняя. */
   locked: boolean
   /** Заявил ли пункт смонтированный экран (`useCommand`). */
   declared: (id: string) => boolean
@@ -47,13 +31,7 @@ export interface CmdState {
   label: (id: string) => string | undefined
 }
 
-/**
- * Пункты, которые без экрана не исполнить: печать и выгрузку заявляет экран,
- * где они есть (на остальных пункт серый), поиск — накладка `QuickFind`,
- * смену человека — кнопка выхода шапки, «Despre» — его окно, сворачивание
- * меню — кнопка сайдбара, «Programare nouă» — кнопка шапки (22.10: вне дня
- * журнала она открывает окно оболочки, а не переход, и знает это только она).
- */
+/** Пункты, которые без экрана не исполнить: серые, пока их не заявит экран, накладка или кнопка, где они живут. */
 export const DECLARED: ReadonlySet<string> = new Set([
   'act:print', 'act:export', 'act:quickfind', 'act:switchUser', 'act:about', 'act:fold',
   'act:newAppt',
@@ -113,9 +91,8 @@ export function menuOf(id: MenuId, s: CmdState): MenuEntry[] {
           v.push(item('win:datafolder', 'Deschide dosarul cu datele'))
           v.push(SEP)
         }
-        /* ⭐ Вход по PIN-файлу: «Ieșire din cont» шапки и есть смена человека
-           без перезагрузки (B4.4) — второй пункт с тем же действием путал бы.
-           Без PIN-файла (ключ сервера) выход — ссылка, как в шапке. */
+        /* При PIN-файле «Ieșire din cont» шапки и есть смена человека без перезагрузки — второй пункт с тем же
+           действием путал бы; без PIN-файла (ключ сервера) выход — ссылка, как в шапке. */
         if (m.entry.pin) v.push(item('act:switchUser', 'Schimbă persoana…', 'Ctrl+L'))
         else v.push(item('go:/admin/logout', 'Ieșire din cont'))
       }
@@ -153,8 +130,7 @@ export function menuOf(id: MenuId, s: CmdState): MenuEntry[] {
       break
     case 'go':
       if (m) {
-        /* ⭐ Тот же список, что левое меню: сервер присылает его уже по правам
-           (`nav.items`), и новый раздел сам появится и слева, и здесь. */
+        /* Тот же список, что левое меню: сервер присылает его уже по правам, и новый раздел появится и слева, и здесь. */
         for (const it of m.nav.items) {
           if (!it.href) continue
           const n = (NAV_ORDER as readonly string[]).indexOf(it.key)
@@ -198,22 +174,12 @@ export function allItems(s: CmdState): MenuItem[] {
   return MENU_IDS.flatMap((id) => menuOf(id, s)).filter((e): e is MenuItem => !('sep' in e))
 }
 
-/**
- * Пункт, чью клавишу нажали. ⛔ `key:*` (Ctrl+Z/Y/X/C/V/A) страница не
- * перехватывает НИКОГДА: в поле это родные команды WebView2, и меню их только
- * подписывает.
- */
+/** Пункт, чью клавишу нажали; `key:*` страница не берёт никогда — в поле это родные команды WebView2. */
 export function itemForAccel(accel: string, s: CmdState): MenuItem | null {
   return allItems(s).find((i) => i.accel === accel && !i.id.startsWith('key:')) ?? null
 }
 
-/**
- * Нажатие → строка ускорителя того же синтаксиса, что у пунктов.
- * ⭐ Буквы и цифры — по ФИЗИЧЕСКОЙ клавише (`code`): при русской раскладке
- * Ctrl+N даёт `key === 'т'`, а клиники в Молдове работают и в ней.
- * ⚠️ AltGr румынской раскладки Windows присылает как Ctrl+Alt — такие
- * сочетания ни с одним пунктом не совпадут, и набор букв не пострадает.
- */
+/** Нажатие → ускоритель; буквы — по физической клавише (русская раскладка), AltGr приходит Ctrl+Alt и ни с чем не совпадёт. */
 export function accelOf(e: KeyboardEvent): string | null {
   const k = keyName(e)
   if (!k) return null
@@ -245,13 +211,7 @@ export function isJournalDay(pathname: string): boolean {
   return pathname === '/admin/all' || pathname.startsWith('/admin/doctor/')
 }
 
-/**
- * Адрес ссылки «Programare nouă» (06.10): на дне журнала (общем или врача) —
- * окно записи на ЭТОМ дне и у этого врача; с любой другой страницы — сегодня.
- * ⚠️ С 22.10 вне дня журнала по этому адресу НЕ ходят: простой щелчок, Ctrl+N
- * и пункт меню открывают окно оболочки на месте (`AppShell` › `Topbar`), а
- * адрес остаётся ссылкой для Ctrl+щелчка.
- */
+/** Адрес «Programare nouă»: на дне журнала — этот день и врач, иначе сегодня; вне дня журнала — только для Ctrl+щелчка. */
 export function newApptHref(pathname: string, search: string, today: string): string {
   return isJournalDay(pathname) ? `${pathname}${search}#addform` : `/admin/all?date=${today}#addform`
 }

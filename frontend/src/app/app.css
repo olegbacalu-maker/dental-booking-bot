@@ -1,16 +1,5 @@
-/*
-  ⛔ Ни одной цветовой константы. Переменные считает core/theme.py на сервере
-  (подбор --teal-d циклом до contrast >= 4.5, пороги --on-teal 3.0 и
-  --on-teal-d 4.5) и печатает их в <head> после ссылки на panel.css.
-
-  Повторить эту арифметику в TypeScript нельзя: на зелёной теме по умолчанию
-  --on-teal и --on-teal-d ОБА белые, поэтому ошибка невидима разработчику и
-  вылезает только у клиники, выбравшей свой цвет. Сторожит test_theme.py.
-
-  Вид экранов задаёт panel.css: table.set, .savebtn, .hint, .banner, .toastbox
-  — те же классы, что у серверных страниц, иначе программа распалась бы на
-  два стиля. Здесь только то, чего у серверных страниц не бывает.
-*/
+/* Ни одной цветовой константы: переменные считает core/theme.py; его арифметику не повторять — на теме по умолчанию
+  --on-teal и --on-teal-d оба белые, ошибку увидит только клиника со своим цветом. Общий вид — классы panel.css. */
 
 /* Поле, которое отверг сервер (422 с field): цвет смысла, теме не отдаётся. */
 .dp-react-root input[aria-invalid='true'] {
@@ -30,9 +19,9 @@
   margin-top: 12px;
 }
 
-/* ---- врачи: то, что у старых страниц было инлайновыми стилями ---- */
+/* ---- врачи ---- */
 
-/* Кнопка внутри баннера «одинаковые цвета» (старая: инлайн на форме). */
+/* Кнопка внутри баннера «одинаковые цвета». */
 .dp-inline-btn {
   background: var(--teal);
   color: var(--on-teal);
@@ -106,7 +95,7 @@
   color: #7a6a00;
 }
 
-/* ---- настройки, пачка A ---- */
+/* ---- настройки ---- */
 
 /* Тон куска строки состояния плитки: цвета смысла, теме не отдаются. */
 .dp-tone-amber {
@@ -148,7 +137,7 @@
   vertical-align: top;
 }
 
-/* Кнопки страницы «Acces din rețea» (старая: инлайновые стили на формах). */
+/* Кнопки страницы «Acces din rețea». */
 .dp-fw-btn {
   margin: 0 0 12px;
 }
@@ -173,15 +162,13 @@
   color: #fff;
 }
 
-/* Закрытая кнопка (короткие PIN, 17.10) видна как закрытая — до этого она
-   выглядела как рабочая и просто не отвечала на щелчок. */
+/* закрытая кнопка видна как закрытая: иначе она выглядит рабочей и просто не отвечает на щелчок */
 .dp-lan-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
-/* «Copie de rezervă» для регистратуры (17.10 вечером): выключатель наверху,
-   строка-факт, история по дням, сложенные секции. */
+/* «Copie de rezervă» для регистратуры: выключатель наверху, строка-факт, история по дням, сложенные секции. */
 .dp-react-root .dp-bk-top { max-width: var(--measure-form); margin-bottom: 14px; }
 .dp-react-root .dp-bk-sw { justify-content: space-between; }
 .dp-react-root .dp-bk-sw > span { max-width: var(--measure); }
@@ -204,7 +191,7 @@
 .dp-react-root form.add button.dp-bk-q { background: var(--panel); color: var(--text2); border: 1px solid var(--line); font-weight: 500; }
 .dp-react-root form.add button.dp-bk-q:hover { background: var(--panel); color: var(--teal-d); border-color: var(--teal); box-shadow: var(--sh-hover); }
 
-/* Справка: карточка вопроса — те же размеры, что инлайном на старой странице. */
+/* Справка: карточка вопроса. */
 .dp-faq {
   border: 1px solid var(--glass-edge);
   border-radius: var(--r-card);
@@ -229,9 +216,8 @@
   color: var(--text2);
 }
 
-/* ---- настройки, пачка B ---- */
 
-/* Врачи услуги — галочки вместо строки id-ов старой таблицы. */
+/* Врачи услуги — галочками. */
 .dp-svc-docs {
   display: flex;
   flex-direction: column;
@@ -286,9 +272,8 @@
   flex-wrap: wrap;
 }
 
-/* ---- настройки, пачка C ---- */
 
-/* Строка учётки: как инлайновая форма старой таблицы. */
+/* Строка учётки. */
 .dp-user-row {
   display: flex;
   gap: 6px;
@@ -300,7 +285,7 @@
   color: var(--text3);
 }
 
-/* ---- фиша пациента (C18): то, что у старой страницы было инлайновыми стилями ---- */
+/* ---- фиша пациента ---- */
 
 .dp-m0 { margin: 0; }
 .dp-m6 { margin: 6px 0; }
@@ -522,7 +507,7 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 /* кусок одонтограммы: пока едет — место под него, чтобы страница не прыгала */
 .dp-odo-wait { min-height: 120px; }
 
-/* ---- дневник визита (C19): стили, которые старая страница несла своим <style> ---- */
+/* ---- дневник визита ---- */
 
 /* overflow-wrap: неразрывный токен в клиническом тексте (URL, «====»)
    иначе распирает mobile viewport */
@@ -546,7 +531,7 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
   font-family: inherit;
 }
 .dp-react-root .tplrow button:hover { border-color: var(--teal); color: var(--teal-d); }
-/* «Din șablon» (10.11) — шаблоны клиники по услуге: главная кнопка ряда */
+/* «Din șablon» — шаблоны клиники по услуге: главная кнопка ряда */
 .dp-react-root .tplrow button.tpl-svc {
   background: var(--teal); border-color: var(--teal); color: var(--on-teal);
   display: inline-flex; align-items: center; gap: 6px;
@@ -556,7 +541,7 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-tpl-note { color: var(--text2); }
 .dp-react-root .tplrow .tpl-gen { align-self: center; color: var(--text3); font-size: var(--fs-s); margin-left: 4px; }
 .dp-tpls .tplrow select { width: auto; min-width: 240px; }
-/* экран «Șabloane consultație» (10.11): услуга — карточка-раскрывашка */
+/* экран «Șabloane consultație»: услуга — карточка-раскрывашка */
 .dp-tpls .tpl-list { display: flex; flex-direction: column; gap: 10px; max-width: 820px; margin: 0 0 14px; }
 .dp-tpls .tpl-card { padding: 0; }
 .dp-tpls .tpl-card > div { padding: 0 18px 16px; }
@@ -634,9 +619,8 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .vmeta { color: var(--text3); font-size: var(--fs-s); margin-top: 6px; }
 .dp-react-root .vsec { margin: 6px 0 0; font-size: var(--fs-m); }
 .dp-react-root .fform .dlab { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-s); font-weight: 600; color: var(--text3); }
-/* прикус (26.10): сводка словами листа над свёрнутой формой; поля парами
-   (dreapta/stânga, overjet/overbite, мм/spre); поле, названное в отказе
-   сервера или не число, — красная рамка */
+/* прикус: сводка словами листа над свёрнутой формой; поля парами (dreapta/stânga, overjet/overbite,
+   мм/spre); поле из отказа сервера или не число — красная рамка */
 .dp-react-root .ocsum { margin: 0 0 6px; font-size: var(--fs-s); color: var(--text2); line-height: 1.4; }
 .dp-react-root .ocform .ocrow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 0 0 8px; padding: 0; border: none; min-width: 0; }
 .dp-react-root .ocform .ocrow legend { font-size: var(--fs-s); font-weight: 600; color: var(--text3); padding: 0; margin-bottom: 2px; }
@@ -644,12 +628,11 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .ocform .ocrow .dlab { margin-bottom: 0; }
 .dp-react-root .ocform .dlab.is-bad input, .dp-react-root .ocform .dlab.is-bad select { border-color: var(--red); box-shadow: 0 0 0 2px var(--red-soft); }
 
-/* ---- клинический модуль (C21) ---- */
+/* ---- клинический модуль ---- */
 .dp-react-root .odo .arch { position: relative; }
 
-/* ---- C22: черновик, клавиатура, контекстное меню, отзывчивость ---- */
-/* карта ловит клавиши контейнером (tabIndex): рамка фокуса самой карте не нужна,
-   фокус виден на кнопке зуба */
+/* ---- черновик, клавиатура, контекстное меню, отзывчивость ---- */
+/* карта ловит клавиши контейнером (tabIndex): рамка фокуса ей не нужна, фокус виден на кнопке зуба */
 .dp-react-root .odop:focus { outline: none; }
 .dp-react-root .odop .arch .tooth-btn:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 /* незаписанная правка — янтарное кольцо; вместе с выбором (внутреннее кольцо
@@ -657,10 +640,8 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .odop .arch .tooth-btn.dirty { box-shadow: 0 0 0 2px var(--amber); }
 .dp-react-root .odop .arch .tooth-btn.sel.dirty { box-shadow: inset 0 0 0 2px var(--teal), 0 0 0 2px var(--amber); }
 .dp-react-root .dp-draft { font-size: var(--fs-s); font-weight: 600; color: var(--amber-t); }
-/* легенда-фильтр (01.10): пункт — кнопка; нажатый — кольцо фирменного цвета,
-   остальные при фильтре приглушены; счётчик зубов — мелко рядом с подписью.
-   Погашенный зуб на дуге прозрачен, выбранный или под курсором — читается;
-   в печати страницы гашения нет — на бумаге только правда зуба. */
+/* легенда-фильтр: пункт — кнопка, нажатый — кольцо фирменного цвета, прочие при фильтре приглушены;
+   погашенный зуб прозрачен, выбранный или под курсором читается; в печати гашения нет — на бумаге правда зуба. */
 .dp-react-root .tleg button.lg { font: inherit; color: inherit; background: none; border: 1px solid transparent;
   border-radius: var(--r-chip); padding: 2px 8px 2px 4px; cursor: pointer; }
 .dp-react-root .tleg button.lg:hover, .dp-react-root .tleg button.lg:focus-visible { background: var(--teal-soft); color: var(--teal-d); outline: none; }
@@ -685,14 +666,12 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
   box-shadow: var(--sh3);
   padding: 6px;
 }
-/* Появление меню (06.11.2026, проба look/motion-1): проявляется и чуть
-   вырастает от угла у курсора за короткую ступень. @starting-style — меню
-   кликабельно с первого кадра, закрывается мгновенно; движок без него
-   показывает меню сразу. */
+/* Появление меню: проявляется и чуть вырастает от угла у курсора за короткую ступень; @starting-style —
+   меню кликабельно с первого кадра, движок без него показывает сразу. */
 @media (prefers-reduced-motion: no-preference) {
   .dp-cmenu { transform-origin: top left; transition: opacity var(--dur-fast) ease, transform var(--dur-fast) ease; }
   @starting-style { .dp-cmenu { opacity: 0; transform: scale(.97); } }
-  /* закрытие (07.11): родитель держит меню ещё ступень с классом `out` */
+  /* закрытие: родитель держит меню ещё ступень с классом `out` */
   .dp-cmenu.out { opacity: 0; transform: scale(.97); pointer-events: none; }
 }
 .dp-cmenu-h { font-size: var(--fs-s); font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--text3); padding: 6px 10px 4px; }
@@ -712,11 +691,8 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-cmenu-i:hover, .dp-cmenu-i:focus-visible { background: var(--teal-soft); color: var(--teal-d); outline: none; }
 .dp-cmenu-i.on { font-weight: 600; color: var(--teal-d); box-shadow: inset 3px 0 0 var(--teal); }
 .dp-cmenu-sep { height: 1px; background: var(--line2); margin: 4px 6px; }
-/* Pacienți — раздел «промпт 2 (08.10)» в конце файла: шапка, карточка
-   фильтров, таблица, предпросмотр и KPI. Бар фильтров в ряду с заголовком
-   (25.09) снят — в шапке остались две кнопки и подпись с числами. */
-/* меню карточки визита (25.09): пункт-ссылка «Fișa pacientului» выглядит как
-   кнопки рядом; занятый пункт (команда в полёте) — приглушён, не спрятан */
+/* меню карточки визита: пункт-ссылка «Fișa pacientului» выглядит как кнопки рядом; занятый пункт
+   (команда в полёте) — приглушён, не спрятан */
 .dp-cmenu a.dp-cmenu-i { text-decoration: none; display: flex; align-items: center; gap: 8px; }
 .dp-cmenu-i:disabled { opacity: .5; cursor: default; }
 /* инспектор: справа от 1366, под дугой 1100–1365 (старый порог panel.css — 1100,
@@ -729,15 +705,12 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
   .dp-react-root .odop .arch .tooth-svg .sfz circle { r: 7.5px; }
   .dp-react-root .odop .arch .tooth-btn { padding: 6px 3px; }
 }
-/* пародонтограмма (C23): рисунок зуба под колонкой измерений — та же
-   геометрия, что на одонтограмме и на печати, со стороны средней линии.
-   ⚠️ Кнопка зуба здесь только ведёт фокус в колонку, поэтому подсветки
-   выбора у неё нет: выбранного зуба на этом листе не существует. */
+/* пародонтограмма: рисунок зуба под колонкой измерений, со стороны средней линии; кнопка зуба только
+   ведёт фокус в колонку — подсветки выбора нет, выбранного зуба на листе не существует. */
 .dp-react-root .ptpic { display: flex; justify-content: center; margin-top: 2px; }
 .dp-react-root .ptpic .tooth-btn { padding: 2px; cursor: pointer; }
-/* ⚠️ Номер у колонки УЖЕ есть (.pnum между рядами), а `Tooth` рисует свой —
-   на листе он выходил вторым этажом цифр под каждым зубом. Прячем рисуемый,
-   а не убираем из компонента: на одонтограмме он несущий. */
+/* номер у колонки уже есть (.pnum между рядами), а Tooth рисует свой — прячем рисуемый: на одонтограмме
+   он несущий, из компонента не убрать. */
 .dp-react-root .ptpic .num { display: none; }
 .dp-react-root .ptooth.absent .ptpic { opacity: .7; }
 .dp-react-root .pexam { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--panel); color: var(--text); }
@@ -756,18 +729,13 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .i-perio span { font-size: var(--fs-s); color: var(--text3); }
 .dp-react-root .i-perio b { font-size: var(--fs-s); font-weight: 600; }
 .dp-react-root .i-perio a { font-size: var(--fs-s); color: var(--teal-d); }
-/* неделя (C24): «— liber —» и пунктирная заметка стойки — те же значения, что
-   старая страница печатала инлайном, но классами: инлайновый стиль в React
-   пришлось бы повторять в каждом чипе. */
+/* неделя: «— liber —» и пунктирная заметка стойки — классами: инлайновый стиль пришлось бы повторять в каждом чипе */
 .dp-react-root .dp-wfree { font-size: var(--fs-s); color: var(--text3); text-align: center; padding: 12px 0; }
 .dp-react-root .dp-wnote { border: 1px dashed var(--line); color: var(--text2); }
-/* день (C25.5a): возраст рядом с именем — тем же приглушённым цветом, что
-   печатала старая страница инлайновым стилем. */
+/* день: возраст рядом с именем — приглушённым цветом */
 .dp-react-root .dp-age { color: var(--text3); }
-/* ⚠️ Запертая кнопка обязана ВЫГЛЯДЕТЬ запертой: у .pl-btn и .odo-more в
-   panel.css своего вида для :disabled нет (старым страницам он не был нужен —
-   они ничего не запирали), и «Salvează examenul», заблокированная за
-   отсутствием правок, казалась рабочей. */
+/* запертая кнопка обязана выглядеть запертой: у .pl-btn и .odo-more в panel.css своего вида :disabled
+   нет, и «Salvează examenul» без правок казалась рабочей */
 .dp-react-root .odo-more:disabled { opacity: .45; cursor: default; }
 .dp-react-root .odo-more:disabled:hover {
   transform: none;
@@ -775,16 +743,8 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
   border-color: var(--line);
 }
 @media print { .dp-cmenu, .dp-draft { display: none; } }
-/* день (C25.5b): карточка визита. Классы вместо инлайновых стилей старой
-   страницы — те же величины, но красит их тема клиники, а не зашитый хекс
-   (прайор 08-09). `.dp-card-info` — строка заметки стойки (NoteDialog).
-   Окно визита с 23.10 — «три этажа» (design/visit-card, вариант A, ряд 1):
-   один фирменный акцент — следующий шаг; всё прочее — контур, сегмент или
-   тихое слово. Три семьи кнопок в одном окне (фирменный рецепт, dk-btn,
-   bstat) заменены одной: `.dp-card-chip` (контур), `.dp-card-quiet` (слово),
-   `.dp-card-seg-b` (сегмент), `.dp-card-next`/`.dp-card-step` (ряд исходов).
-   ⚠️ Общий `.dlg-form button` красит любую кнопку окна фирменной заливкой
-   (0,1,1; :hover 0,2,1): каждая семья задаёт вид целиком селектором длиннее. */
+/* Карточка визита: один фирменный акцент — следующий шаг, остальное — контур (.dp-card-chip), сегмент или слово.
+   Общий .dlg-form button красит любую кнопку окна фирменной заливкой: каждая семья задаёт вид селектором длиннее. */
 .dp-react-root .dp-card-info { font-size: var(--fs-body); color: var(--text2); }
 .dp-react-root .dp-card-facts { display: flex; flex-direction: column; gap: 3px; }
 .dp-react-root .dp-card-fl { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: var(--fs-body); color: var(--text); }
@@ -792,13 +752,13 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .dp-card-dot { color: var(--text3); }
 /* слово с точкой-разделителем переносится целиком: точка не висит в конце строки */
 .dp-react-root .dp-card-w { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-/* карандаш смены процедуры (22.10 → в строку фактов 23.10): тихая кнопка-значок */
+/* карандаш смены процедуры в строке фактов: тихая кнопка-значок */
 .dp-react-root .dlg-form .dp-card-pen, .dp-react-root .dlg-form .dp-card-pen:hover {
   width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: var(--r-xs); background: none;
   color: var(--text3); display: inline-flex; align-items: center; justify-content: center; box-shadow: none; transform: none;
   font-size: var(--fs-m);
-  /* кнопка 24px выше строки фактов: без поправки её приход (список услуг
-     отвечает кадром позже окна) подращивал окно на 3px — замер 06.11 */
+  /* кнопка 24px выше строки фактов: без поправки её приход (список услуг отвечает кадром позже окна)
+     подращивал окно на 3px */
   margin-block: -2px;
 }
 .dp-react-root .dlg-form .dp-card-pen:hover { background: var(--teal-soft); color: var(--teal-d); }
@@ -809,8 +769,8 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .dp-card-svc { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; width: 100%; }
 .dp-react-root .dlg-form .dp-card-svc select { flex: 1 1 160px; min-width: 0; height: var(--h-ctl-s); }
 .dp-react-root .dp-card-svc .banner { flex-basis: 100%; }
-/* длительность (10.11): та же раскладка формы; у смены процедуры при ручной
-   длительности — строка «Durata rămâne N min» под кнопками */
+/* длительность: та же раскладка формы; у смены процедуры при ручной длительности — строка
+   «Durata rămâne N min» под кнопками */
 .dp-react-root .dlg-form .dp-card-dur select { flex: 0 1 140px; }
 .dp-react-root .dp-card-svc .dp-card-kept { flex-basis: 100%; margin: 0; }
 /* окна записи: услуга и «Durată» одной строкой, услуга берёт остаток */
@@ -958,13 +918,10 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
    словам и по длинному слову тоже (120 знаков без пробелов бывают). */
 .dp-react-root .dp-note-text { margin: 0; font-size: var(--fs-body); line-height: 1.45;
   overflow-wrap: anywhere; }
-/* день (C25.5c): список дня. Пустая строка и комментарий — классами вместо
-   инлайновых стилей старой страницы, цвета берутся у темы клиники. */
+/* день: список дня — пустая строка и комментарий классами, цвета — у темы клиники */
 .dp-react-root .dp-empty { color: var(--text3); }
 .dp-react-root table.list .dp-cmt { color: var(--amber-t); }
-/* панель дня (C26.5.2): два места, где у старой страницы стоял ИНЛАЙН.
-   Переносим величины, но красит их тема клиники, а не зашитый хекс
-   (прайор 08-09). Всё остальное на канве — классы panel.css как есть. */
+/* панель дня: цвета — у темы клиники, не хексом; остальное на канве — классы panel.css */
 .dp-react-root .dp-freeday { padding: 28px; text-align: center; color: var(--text3); }
 .dp-react-root .dp-relink { margin-top: 3px; display: flex; gap: 3px; }
 .dp-react-root .dp-relink select { font-size: var(--fs-micro); max-width: 110px; }
@@ -1010,19 +967,15 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .dp-aadd:hover { text-decoration: underline; }
 .dp-react-root .dp-aadd:focus-visible { outline: none; box-shadow: var(--ring); }
 .dp-react-root .dp-aadd svg { width: 14px; height: 14px; }
-/* рабочий стол одонтограммы во вкладке (B6 шаг 2): без заголовка — панель
-   действий слева, а не прижата вправо к пустоте */
+/* рабочий стол одонтограммы во вкладке: без заголовка — панель действий слева, а не прижата вправо к пустоте */
 .dp-react-root .wpanel .odop-top .odo-actions { margin-left: 0; }
-/* «Deschide planul» в окне KPI — теперь кнопка (вкладка), выглядит ссылкой */
+/* «Deschide planul» в окне KPI — кнопка (вкладка), выглядит ссылкой */
 .dp-react-root button.lmore { border: none; background: none; padding: 0; color: var(--teal-d); cursor: pointer; font: inherit; font-size: var(--fs-s); font-weight: 600; }
 /* «Vizite» над дневником во вкладке — кнопка (закрывает дневник адресом), выглядит ссылкой рядом */
 .dp-react-root .dp-vnav button { border: none; background: none; padding: 0; color: var(--teal-d); cursor: pointer; font: inherit; }
 
-/* ---- B7: объёмный вид одонтограммы (26.09) ----
-   Сцена фиксированной высоты и `contain: paint`: размер не зависит от
-   наведения и данных, без transition на контейнере (мерцание — открытая
-   проблема продукта, и 3D не имеет права добавить новое). Тема клиники красит
-   только рамку и кнопки: зуб — материал, а не интерфейс. */
+/* ---- объёмный вид одонтограммы ----
+   Сцена фиксированной высоты и contain: paint, без transition — 3D не добавляет мерцания; тема красит рамку и кнопки, зуб — материал. */
 .dp-react-root .odo-3d { display: flex; flex-direction: column; gap: 10px; }
 .dp-react-root .odo-3d-bar { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
 .dp-react-root .odo-3d-togs { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
@@ -1035,11 +988,8 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .odo-3d-msg { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; text-align: center; padding: 24px; }
 @media (max-width: 880px) { .dp-react-root .odo-stage { height: 400px; } }
 
-/* ---- пародонт в 3D (06.10) ----
-   Легенда режима «Parodont» над сценой: цвета полосы — с сервера (инлайн у
-   образца), кровоточивость — красная точка, рецессия — цвет дентина корня,
-   зонд — тонкая линия. Таблица шести точек в инспекторе: глубина от порога
-   «кармана» — цветом смысла (янтарный/красный), теме клиники не отдаётся. */
+/* ---- пародонт в 3D ----
+   Легенда «Parodont» над сценой (цвета полосы — с сервера); глубина от порога кармана — цветом смысла, не темы. */
 .dp-react-root .odo-paro-leg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: var(--fs-s); color: var(--text2); }
 .dp-react-root .odo-paro-leg b { color: var(--text); font-weight: 600; }
 .dp-react-root .odo-paro-leg span { display: inline-flex; align-items: center; gap: 6px; }
@@ -1065,17 +1015,11 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .perio-3d .viewsw button { display: inline-flex; align-items: center; gap: 6px; }
 .dp-react-root .perio-3d .viewsw button svg { flex: none; width: 18px; height: 18px; stroke-width: 1.6; }
 
-/* ---- B7 · планшет: одонтограмма под палец (26.09; раскладка B — 25.10) ----
-   Только (pointer: coarse): мышью рабочий стол прежний. Панель зуба всегда на
-   экране (замер 26.09: без этого она уходила ниже края на всех планшетах): в
-   портрете — шторка снизу после касания зуба, в альбоме — колонка рабочего
-   стола, как мышью (до 25.10 — панель поверх дуги). Цели ≥ 44 px, у зуба нет
-   выделения текста и выноски iOS. */
+/* ---- одонтограмма под палец (только pointer: coarse; мышью рабочий стол прежний) ----
+   Панель зуба всегда на экране: в портрете — шторка снизу, в альбоме — колонка; цели ≥ 44 px, без выноски iOS. */
 .dp-react-root .insp-close { display: none; }
-/* Раскладка B (25.10): в АЛЬБОМЕ панель — колонкой рабочего стола, как мышью
-   (прежняя панель поверх карты закрывала вкладки Implant / Proteză); в
-   ПОРТРЕТЕ — шторка снизу (52 % высоты), а рабочий стол над ней ужимается
-   (секция odo:layout), легенда на это время уходит — сцене остаётся место. */
+/* Раскладка B: в альбоме панель — колонкой рабочего стола (поверх карты она закрывала вкладки Implant / Proteză);
+   в портрете — шторка снизу (52 % высоты), рабочий стол над ней ужимается, легенда уходит. */
 @media (pointer: coarse) and (orientation: portrait) {
   .dp-react-root .odop:not([data-sel]):not([data-ocl]) .odop-side { display: none; }
   .dp-react-root .odop[data-sel] .odop-side {
@@ -1086,9 +1030,8 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
     border-radius: var(--r-block) var(--r-block) 0 0; box-shadow: 0 -8px 24px rgba(15, 23, 42, .14);
     padding: 8px 12px calc(12px + env(safe-area-inset-bottom));
   }
-  /* шторка формы прикуса (этап 3 «ocluzie», 07.11) — та же шторка, но сплошная:
-     размытие разрешено только поимённо (`test_structure`), а форма с полями ввода
-     читается лучше на сплошном фоне */
+  /* шторка формы прикуса — та же шторка, но сплошная: размытие разрешено только поимённо (test_structure),
+     а форма с полями читается лучше на сплошном фоне */
   .dp-react-root .odop[data-ocl]:not([data-sel]) .odop-side {
     position: fixed; z-index: 40; left: 0; right: 0; top: auto; bottom: 0;
     max-height: 52vh; overflow: auto; overscroll-behavior: contain;
@@ -1108,7 +1051,7 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
   .dp-cmenu .dp-cmenu-i { min-height: 44px; }
 }
 
-/* ---- «Stare sistem» (C10) ---- */
+/* ---- «Stare sistem» ---- */
 
 .dp-set-th {
   width: 180px;
@@ -1118,10 +1061,8 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
   display: inline;
 }
 
-/* Запуск обновления. Оранжевый — цвет ВНИМАНИЯ, а не фирменный: цвета смысла
-   теме не отдаются, иначе кнопка «обновиться сейчас» стала бы неотличима от
-   любой другой у клиники со своим цветом. Тот же литерал, что у старой
-   страницы, — вид не меняется ни на пиксель. */
+/* Запуск обновления — оранжевый, цвет внимания, не фирменный: у клиники со своим цветом кнопка
+   «обновиться сейчас» иначе не отличалась бы от любой другой. */
 .dp-upd-btn {
   background: #e8710a;
   color: #fff;
@@ -1157,8 +1098,7 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
   accent-color: var(--teal);
 }
 
-/* «Verifică acum» — второстепенное действие рядом с состоянием, поэтому
-   контурная, а не заливкой (как на старой странице). */
+/* «Verifică acum» — второстепенное действие рядом с состоянием: контурная, не заливкой. */
 .dp-check-btn {
   background: none;
   border: 1px solid var(--line);
@@ -1181,14 +1121,10 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
   max-width: var(--measure);
 }
 
-/* Кнопка «OK» у выбора периода (старая: инлайн на форме аналитики). */
+/* Кнопка «OK» у выбора периода. */
 
 /* --- Быстрый поиск (Ctrl+K) -------------------------------------------
-   ⛔ Цвета ТОЛЬКО переменными темы: клиника выбирает свой цвет, и вшитый
-   #0E9F8A остался бы зелёным на синем интерфейсе — молча, потому что на
-   экране разработчика умолчание как раз зелёное.
-   ⚠️ Накладка `fixed`: узел React стоит под шапкой, а окно надо накрыть
-   целиком. Второй корень React для этого заводить нельзя. */
+   Накладка fixed: узел React стоит под шапкой, а окно надо накрыть целиком — второй корень React не заводить. */
 .dp-qf-back {
   position: fixed;
   inset: 0;
@@ -1248,9 +1184,8 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
   font-size: var(--fs-body);
   color: inherit;
 }
-/* ⚠️ Подсветка идёт по КЛАВИАТУРНОМУ выбору, а не по :hover: иначе стрелки
-   ведут одну строку, а мышь подсвечивает другую, и человек жмёт Enter не на
-   том пациенте. Мышь двигает тот же выбор (onMouseEnter). */
+/* подсветка — по клавиатурному выбору, не :hover: иначе стрелки ведут одну строку, мышь подсвечивает
+   другую, и Enter уходит не тому пациенту; мышь двигает тот же выбор (onMouseEnter) */
 .dp-qf-list button.on { background: var(--teal); color: var(--on-teal); }
 .dp-qf-ini {
   display: grid;
@@ -1275,9 +1210,8 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
   color: var(--text2);
 }
 
-/* Экран «у кресла» (docs/dentpilot-2/chair-mode.md): планшет над креслом,
-   палец в перчатке. Крупно только то, что нужно у кресла, — имя в кресле и
-   действия; всё — ступенями B5, цели не ниже --h-ctl (44px под пальцем). */
+/* Экран «у кресла» (docs/dentpilot-2/chair-mode.md): планшет над креслом, палец в перчатке; крупно только
+   имя в кресле и действия, цели не ниже --h-ctl. */
 .chair-head {
   display: flex;
   align-items: center;
@@ -1345,13 +1279,8 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .chair-queue .t { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 3.5em; }
 .chair-queue .n { flex: 1; min-width: 0; }
 
-/* ---- Statistici (B8, 27.09): раскладка SaaS-панели ----
-   Образец — открытые шаблоны shadcn/ui dashboard-01 (MIT) и Tremor Dashboard
-   OSS (Apache-2.0): карточки показателей с меткой сравнения, столбцы с
-   подсказкой, полоса долей, список-полосы. Код не копировался — только приёмы.
-   ⭐ Ширина — вся рабочая область, как у остальных экранов. Потолок 1480px
-   (1.35.1) снят словом Олега 27.09 на экране 1920: «с правой стороны
-   осталось свободное место». */
+/* ---- Statistici: раскладка SaaS-панели (приёмы shadcn/ui dashboard-01, MIT, и Tremor, Apache-2.0; код не копировался) ----
+   Ширина — вся рабочая область, как у остальных экранов. */
 .stx {
   display: grid;
   gap: 16px;
@@ -1413,7 +1342,7 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .stx-seg em { font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; }
 .stx-seg-s a,
 .stx-seg-s button { height: calc(var(--h-ctl-s) - 8px); font-size: var(--fs-s); }
-/* переключатель показателя — фирменный сегмент (макет 08.10) */
+/* переключатель показателя — фирменный сегмент */
 .stx-seg-s .on { background: var(--teal); color: var(--on-teal); box-shadow: none; }
 
 .stx-range {
@@ -1439,7 +1368,7 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 }
 .stx-range input:focus { outline: none; border-color: var(--focus-line); box-shadow: var(--ring); }
 
-/* подпись периода — в шапке раздела (.sub), 08.10 */
+/* подпись периода — в шапке раздела (.sub) */
 .stx-period b { font-variant-numeric: tabular-nums; }
 
 /* ---- показатели ---- */
@@ -1455,7 +1384,7 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
   padding: var(--pad-tile) 18px;
 }
 .stx-kpi-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-/* макет 08.10: название 14/600, число 32/700, подвал через линию */
+/* название 14/600, число 32/700, подвал через линию */
 .fcard .stx-kpi-l { margin: 0; color: var(--text2); font-size: var(--fs-body); font-weight: 600; }
 .stx-kpi-v b {
   display: block;
@@ -1537,8 +1466,8 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .stx-card-h h3 { margin: 0; }
 .stx-sub { display: block; margin-top: 2px; font-size: var(--fs-s); color: var(--text2); }
 
-/* график (макет 08.10): столбцы одного цвета, ось Y слева, подпись у самого
-   высокого, подсказка при наведении и фокусе — столбец фокусируем */
+/* график: столбцы одного цвета, ось Y слева, подпись у самого высокого, подсказка при наведении и фокусе —
+   столбец фокусируем */
 .stx-cols { display: grid; gap: 8px; }
 .stx-plot { position: relative; height: 240px; margin: 16px 0 0 44px; }
 .stx-tick { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line2); }
@@ -1559,10 +1488,8 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
   align-items: center; position: relative; outline: none; border-radius: var(--r-xs);
 }
 .stx-bcol:hover { background: var(--teal-soft); }
-/* Вход «Statistici» (07.11, вторая волна): столбцы и полосы растут, строки
-   въезжают — при каждом приходе на экран; класс `anim` ставит и снимает экран
-   (StatsScreen). Только transform и opacity: раскладку не двигает; без движения
-   класса нет, а `.anim *` в panel.css гасит и класс шапки документа. */
+/* Вход «Statistici»: столбцы и полосы растут, строки въезжают; класс anim ставит и снимает сам экран (StatsScreen),
+   при сокращённом движении его нет. Только transform и opacity: раскладку не двигает. */
 @keyframes stx-grow-y { from { transform: scaleY(0); } }
 @keyframes stx-grow-x { from { transform: scaleX(0); } }
 .anim .stx-bar { transform-origin: bottom; animation: stx-grow-y .55s cubic-bezier(.22,.61,.36,1) both; }
@@ -1656,9 +1583,7 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .stx-doc b { display: block; font-weight: 600; }
 .stx-doc small { display: block; color: var(--text3); font-size: var(--fs-xs); }
 
-/* «La recepție» (01.10): рабочие списки регистратуры в правой колонке главной
-   — вместо карточки «Azi». Карточка — общий рецепт карточек (фон, кромка,
-   --r-card, --sh). */
+/* «La recepție»: рабочие списки регистратуры в правой колонке главной; карточка — общий рецепт карточек. */
 .desk {
   background: var(--surface); border: 1px solid var(--glass-edge); border-radius: var(--r-card);
   box-shadow: var(--sh); padding: 13px 15px;
@@ -1707,9 +1632,8 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dk-btn.ok:hover { background: var(--green-soft); color: var(--green-t); border-color: transparent; }
 .dk-btn.no:hover { background: var(--amber-soft); color: var(--amber-t); border-color: transparent; }
 .dk-btn:disabled { opacity: .5; cursor: default; }
-/* Вид выключенной кнопки — с задержкой в ступень (06.11, проба look/motion-1):
-   команда панели выключает все кнопки шага на один-два кадра, и без задержки
-   они мигали. Сама кнопка выключена сразу; разбор — panel.css › «движение». */
+/* вид выключенной кнопки — с задержкой в ступень: команда панели выключает кнопки шага на кадр-два, и без
+   задержки они мигали бы; разбор — panel.css › «движение» */
 .dk-btn:disabled, .dp-free-btn:disabled, .dp-cmenu-i:disabled,
 .dp-react-root .dp-card-foot button:disabled, .dp-react-root .dp-dl .act button.dp-next:disabled {
   transition: opacity var(--dur-fast) ease var(--dur);
@@ -1735,8 +1659,7 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dk-cash > span { flex: 1; min-width: 0; }
 .dk-cash small { color: var(--text3); }
 
-/* Полоса рисков под шапкой фиши (01.10): на всех вкладках, одной строкой;
-   `soft` — анамнез не собирали (напоминание, не тревога). */
+/* Полоса рисков под шапкой фиши: на всех вкладках, одной строкой; soft — анамнез не собирали (напоминание, не тревога). */
 .dp-react-root .hero-risk {
   display: flex; align-items: center; gap: 10px; margin: -6px 0 12px; padding: 9px 14px;
   border-radius: var(--r-chip); background: var(--red-soft); color: var(--red-t);
@@ -1748,8 +1671,7 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .hero-risk-list > span + span::before { content: '·'; margin: 0 8px; font-weight: 400; opacity: .6; }
 .dp-react-root .hero-risk.soft { background: var(--amber-soft); color: var(--amber-t); border-color: var(--amber-soft); }
 .dp-react-root .hero-risk.soft .hero-risk-list > span { font-weight: 500; }
-/* `none` — третье состояние (23.10): собран, рисков нет, пациент заявил, что
-   ничем из списка не болеет; серым — это ответ, не тревога */
+/* none — собран, рисков нет, пациент заявил, что ничем из списка не болеет: серым — это ответ, не тревога */
 .dp-react-root .hero-risk.none { background: var(--line2); color: var(--text2); border-color: var(--line2); }
 .dp-react-root .hero-risk.none .hero-risk-list > span { font-weight: 500; }
 .dp-react-root .hero-risk.none .hero-risk-list > span:first-child { font-weight: 600; }
@@ -1760,8 +1682,8 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 /* точка «не сохранено» на вкладке и пилюля у опросника */
 .dp-react-root .dp-unsaved { margin-left: 6px; }
 
-/* План лечения, уровень 1 (01.10): шапка колонок с теми же ширинами, что у
-   строк в panel.css; полоса согласия над списком; меню «⋯» у строки. */
+/* План лечения: шапка колонок с теми же ширинами, что у строк в panel.css; полоса согласия над списком;
+   меню «⋯» у строки. */
 .dp-react-root .plan-head {
   display: flex; gap: 12px; align-items: center; padding: 2px 0 6px;
   font-size: var(--fs-xs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text3);
@@ -1798,7 +1720,7 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .plan-row .pact .dp-more i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
 .dp-react-root .dp-cmenu-i svg { width: 15px; height: 15px; vertical-align: -3px; margin-right: 6px; }
 
-/* Documente — центр бумаг (01.10): бланки со статусом над файлами */
+/* Documente — центр бумаг: бланки со статусом над файлами */
 .dp-react-root .dp-forms { display: flex; flex-direction: column; gap: 6px; margin: 0 0 18px; }
 .dp-react-root .dp-form {
   display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: var(--r-chip); border: 1px solid var(--line2);
@@ -1820,7 +1742,7 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .pill.lnk:hover { text-decoration: underline; }
 .dp-react-root .doccard .dcat { display: block; color: var(--teal-d); font-size: var(--fs-xs); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* Сканирование в фишу (01.10): страницы превью, три действия */
+/* Сканирование в фишу: страницы превью, три действия */
 .dp-react-root .dp-scan {
   border: 1px solid var(--teal-line); background: var(--teal-soft); border-radius: var(--r-chip);
   padding: 12px 14px; margin: 0 0 18px; display: flex; flex-direction: column; gap: 10px;
@@ -1834,8 +1756,8 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .dp-scan-pages img { display: block; height: 120px; width: auto; border: 1px solid var(--line); border-radius: var(--r-s); background: #fff; }
 .dp-react-root .dp-scan-acts { display: flex; gap: 8px; flex-wrap: wrap; }
 
-/* Окно подтверждения (01.10, `ConfirmHost`): узкое, вопрос с иконкой, две
-   кнопки справа — согласие под большим пальцем, как у остальных диалогов. */
+/* Окно подтверждения (ConfirmHost): узкое, вопрос с иконкой, две кнопки справа — согласие под большим
+   пальцем, как у остальных диалогов. */
 dialog.dp-ask { width: 400px; }
 .dp-ask-body { display: flex; gap: 12px; align-items: flex-start; padding: 18px 18px 6px; }
 .dp-ask-ico {
@@ -1869,8 +1791,8 @@ dialog.dp-ask.wide { width: min(640px, calc(100vw - 40px)); max-width: none; }
 .dp-ask-foot { font-size: var(--fs-xs); color: var(--text3); margin-top: -6px; padding-left: 26px; }
 .dp-ask.wide .dp-ask-btns button { white-space: nowrap; }
 
-/* «Despre DentPilot» (Т7, только в окне Tauri): подписи слева, факты справа;
-   путь папки данных переносится где угодно — он длиннее окна. */
+/* «Despre DentPilot» (только в окне Tauri): подписи слева, факты справа; путь папки данных переносится
+   где угодно — он длиннее окна. */
 dialog.dp-about { width: 460px; }
 .dp-about-dl {
   display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px;
@@ -1961,12 +1883,8 @@ dialog.dp-about { width: 460px; }
 .stx-cat-legend em { font-style: normal; color: var(--text3); }
 .stx-empty { display: grid; place-items: center; min-height: 220px; margin: 0; }
 
-/* Поток пациента (03.10): вкладки «Toate · Întârzie · A venit · În cabinet» над
-   «Agenda zilei». Цвета — смысла: фиолетовый «a venit» и синий «în cabinet» — как
-   плашки повестки (.pl-badge.wai/.trt в panel.css), красное — от 15 минут. */
-/* Повестка: вкладка потока ложится ПОВЕРХ невидимого списка «Toate», а не вместо
-   него — высота блока не меняется при переключении, и колонка под ним не
-   прыгает (разбор 09.10, замер: 639 → 177 px). Невидимый список не ловит клики. */
+/* Поток пациента: вкладки над «Agenda zilei» (цвета — как плашки повестки, красное — от 15 минут) ложатся поверх
+   невидимого списка «Toate», а не вместо него: высота блока не меняется, невидимый список кликов не ловит. */
 .dp-react-root .ag-stack { display: grid; }
 .dp-react-root .ag-stack > * { grid-area: 1 / 1; min-width: 0; }
 .dp-react-root .ag-stack > .ag-l.off { visibility: hidden; pointer-events: none; }
@@ -1983,22 +1901,22 @@ dialog.dp-about { width: 460px; }
 .fl-tab span { font-size: var(--fs-s); font-weight: 500; white-space: nowrap; }
 .fl-tab b { font-size: var(--fs-h3); font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; line-height: 24px; }
 .fl-tab.on { background: var(--teal-soft); border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); color: var(--text); }
-/* цифра вкладки меняет тон переходом (06.11): счётчик перекрашивается вместе со сменой статуса */
+/* цифра вкладки меняет тон переходом: счётчик перекрашивается вместе со сменой статуса */
 @media (prefers-reduced-motion: no-preference) { .fl-tab b { transition: color var(--dur) ease; } }
 .fl-tab b.amber { color: var(--amber-t); }
 .fl-tab b.red { color: var(--red-t); }
 .fl-tab b.violet { color: #6D28D9; }
 .fl-tab b.blue { color: #1D4ED8; }
 .fl-list { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow-y: auto; margin: 0 -4px; padding: 0 4px; position: relative; }
-/* призрак ушедшей строки (07.11): стоит на прежнем месте вне потока и гаснет за
-   ступень, соседи в это время доезжают сдвигом (utils/flip); не нажимается */
+/* призрак ушедшей строки: на своём месте вне потока гаснет за ступень, соседи доезжают сдвигом
+   (utils/flip); не нажимается */
 .fl-row.leaving { position: absolute; left: 4px; right: 4px; pointer-events: none; animation: fl-out var(--dur-fast) ease both; }
 @keyframes fl-out { to { opacity: 0; } }
 .fl-row { display: flex; align-items: center; gap: 8px; padding: 7px 6px; border-radius: var(--r-s); cursor: pointer; }
 .fl-row:hover { background: var(--line2); }
 .fl-row.over { background: var(--amber-soft); }
-/* строка, пришедшая на вкладку со сменой статуса (06.11): то же кольцо, что у
-   строки повестки и блока сетки; кадры — panel.css › dp-moved */
+/* строка, пришедшая на вкладку со сменой статуса: то же кольцо, что у строки повестки и блока сетки;
+   кадры — panel.css › dp-moved */
 .fl-row.moved { animation: dp-moved 1.2s ease; }
 @media (prefers-reduced-motion: reduce) { .fl-row.moved { animation: none; box-shadow: 0 0 0 3px var(--teal-line); } }
 .fl-b { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 1px; }
@@ -2021,9 +1939,8 @@ dialog.dp-about { width: 460px; }
 .fl-chip.blue { background: var(--blue-soft); color: #1D4ED8; }
 .fl-row.over .fl-chip.amber { background: var(--panel); }
 .fl-empty { margin: 8px 0 4px; font-size: var(--fs-s); color: var(--text3); text-align: center; }
-/* Список вкладки проявляется при переключении (06.11): узел пересоздаётся
-   только сменой вкладки (ключ в DashRail), опрос канала его не трогает.
-   Высоту блока держит стопка `.ag-stack` — меняется только прозрачность. */
+/* Список вкладки проявляется при переключении: узел пересоздаётся только сменой вкладки (ключ в DashRail),
+   опрос канала его не трогает; высоту держит стопка .ag-stack. */
 @media (prefers-reduced-motion: no-preference) {
   .fl-list, .fl-empty { transition: opacity var(--dur-fast) ease; }
   @starting-style { .fl-list, .fl-empty { opacity: 0; } }
@@ -2033,7 +1950,7 @@ dialog.dp-about { width: 460px; }
 .dk-btn.fl-done:hover { background: var(--green-soft); color: var(--green-t); border-color: transparent; }
 .dk-btn.fl-noshow:hover { background: var(--red-soft); color: var(--red-t); border-color: transparent; }
 
-/* ---- панель дня по макету Олега (08.10, design/redesign-2026-10, промпт 1) ---- */
+/* ---- панель дня (макет — design/redesign-2026-10) ---- */
 /* инструменты дня справа от заголовка: кнопки-иконки 44px и сегмент Zi | Săptămâna */
 .dp-daynav .dp-ibtn { width: var(--h-ctl); padding: 0; justify-content: center; }
 .dp-daynav .dp-ibtn svg { width: 18px; height: 18px; }
@@ -2077,11 +1994,8 @@ dialog.dp-about { width: 460px; }
 .gappt .apact:focus-visible { outline: none; box-shadow: var(--ring); }
 .gappt .apact svg { width: 20px; height: 20px; }
 .gappt.slim .apact, .gappt.tiny .apact, .gappt.bare .apact { display: none; }
-/* Сжатые виды на компьютере (13.10, вариант B — слово Олега): зуб и в
-   строке — справа по центру, меньше; место под него держит padding строки
-   в panel.css. У «только имя» и пустого блока его нет по-прежнему, телефон
-   живёт своей раскладкой блока. ⚠️ Кнопка не выше блока: абсолютный потомок
-   тоже растит scrollHeight, и fitAppts счёл бы строку непоместившейся. */
+/* Сжатые виды на компьютере: зуб справа по центру строки, меньше; место держит padding строки в panel.css.
+   Кнопка не выше блока: абсолютный потомок растит scrollHeight, и fitAppts счёл бы строку непоместившейся. */
 @media (min-width: 641px) {
   .gappt.slim:not(.tiny) .apact {
     display: inline-flex; top: 50%; bottom: auto; transform: translateY(-50%);
@@ -2092,17 +2006,8 @@ dialog.dp-about { width: 460px; }
   .gappt.slim.duo:not(.tiny) .apact svg { width: 18px; height: 18px; }
 }
 
-/* Карточка визита дня ОДНОГО врача — колонки фактов (22.10, вариант A Олега;
-   кадры — design/doctor-day). Слева на трети — как всегда (время, имя,
-   услуга), справа три колонки: риски, план, история (`FactCols`).
-   ⛔ Колонки АБСОЛЮТНЫ и с `overflow:hidden`: высоту блока они не растят, и
-   ступени сжатия (`useFitAppts`) те же, что без них. Переполнение колонки
-   мерит `dashFx.fitFacts` у неё самой и прячет хвост в «+N».
-   ⛔ Строка колонки — 16px (15 и зазор 1): час на полу 64px — блок 58px,
-   колонка 49px — ровно три строки; полтора часа — пять. Меняя высоту строки,
-   мерить стендом `card_fit`.
-   Только на компьютере и в широкой колонке (`.gcol` — контейнер с 641px):
-   уже 640px трети на имя не хватает, и колонки не рисуются вовсе. */
+/* Колонки фактов дня одного врача (FactCols): абсолютны и с overflow:hidden — высоту блока не растят, ступени
+   сжатия те же; строка колонки 16px — меняя её, мерить стендом card_fit (schedule-doctor-day.md). */
 .gappt .vf { display: none; }
 @media (min-width: 641px) {
   @container (min-width: 640px) {
@@ -2135,10 +2040,8 @@ dialog.dp-about { width: 460px; }
 /* в строке «+N» встаёт сразу за последним видимым, а не у края колонки */
 .gappt.slim:not(.duo) .vf-col > .vf-more.on { position: static; flex: none; }
 .gappt.slim .vf-what { display: none; }
-/* Тоны — как на макете, который выбрал Олег: atenționări фиши (тон сервера
-   `orange` — аллергия и лекарство) красной заливкой, особое (`red`) — ещё и
-   рамкой; анамнез — янтарём; «не собран» — серым. Денег на карточке нет
-   (Олег 22.10). */
+/* Тоны: atenționări фиши (тон сервера orange — аллергия и лекарство) красной заливкой, особое (red) — ещё и
+   рамкой; анамнез — янтарём; «не собран» — серым; денег на карточке нет. */
 .vf-chip {
   display: block; height: 15px; margin-bottom: 1px; padding: 0 6px; border-radius: var(--r-xs);
   font-size: var(--fs-xs); font-weight: 600; line-height: 15px;
@@ -2181,10 +2084,8 @@ dialog.dp-about { width: 460px; }
   color: var(--text2); font-size: var(--fs-xs); font-weight: 700; line-height: 15px;
 }
 
-/* Дата в подзаголовке дня врача — кнопка календаря (22.10, вариант H):
-   тот же `MiniCal`, что в правой колонке главной, всплывает под кнопкой.
-   ⛔ Окно не двигает страницу (Олег: «без прыжков») — оно поверх, и фокус в
-   него не переводится. */
+/* Дата в подзаголовке дня врача — кнопка календаря (тот же MiniCal, что в правой колонке главной): окно
+   поверх, страницу не двигает, фокус в него не переводится. */
 .dp-calbtn { position: relative; display: inline-block; }
 .dp-calbtn > button {
   display: inline-flex; align-items: center; gap: 6px; height: 30px; margin: -4px 0;
@@ -2252,11 +2153,8 @@ dialog.dp-about { width: 460px; }
 /* списки стойки: без шапки — первая секция без верхней черты */
 .desk > .dk-sec:first-child { border-top: 0; padding-top: 2px; }
 
-/* ---- одонтограмма по макету Олега (08.10, design/redesign-2026-10, промпт 3) ----
-   Классы `odop`, `odop-grid`, `odop-main`, `odop-side`, `insp`, `insp-close`
-   остались на узлах — на них держатся печать и шторка под палец (ниже и в
-   panel.css); раскладка мышью переопределена здесь. Старая страница
-   (?ui=legacy) своих классов не теряет. */
+/* ---- одонтограмма (макет — design/redesign-2026-10) ----
+   Классы odop, odop-grid, odop-main, odop-side, insp, insp-close остались на узлах: на них держатся печать и шторка под палец. */
 .dp-react-root .dp-odo { display: flex; flex-direction: column; gap: 16px; }
 .dp-react-root .dp-card {
   background: var(--surface); border: 1px solid var(--glass-edge); border-radius: var(--r-card); box-shadow: var(--sh);
@@ -2265,9 +2163,8 @@ dialog.dp-about { width: 460px; }
   display: block; font-size: var(--fs-xs); line-height: 16px; font-weight: 600; letter-spacing: .06em;
   text-transform: uppercase; color: var(--text3);
 }
-/* шапка (раскладка B, 25.10): ОДНОЙ строкой — имя пациента, режимы вкладками
-   (подчёркивание ложится на черту шапки), справа значки; ряд режимов при
-   нехватке места прокручивается вбок, а не переносит шапку во вторую строку */
+/* шапка одной строкой — имя пациента, режимы вкладками (подчёркивание ложится на черту шапки), справа
+   значки; ряд режимов при нехватке места прокручивается вбок, а не переносит шапку */
 .dp-react-root .dp-odo-head {
   flex: none; display: flex; align-items: flex-end; gap: 12px; flex-wrap: nowrap; min-height: 52px;
   border-bottom: 1px solid var(--line);
@@ -2363,10 +2260,8 @@ dialog.dp-about { width: 460px; }
 .dp-react-root .dp-lay.on .box { background: var(--teal); border-color: var(--teal); color: var(--on-teal); }
 .dp-react-root .dp-lay:disabled { opacity: .5; cursor: default; }
 .dp-react-root .dp-lay:focus-visible { outline: none; box-shadow: var(--ring); }
-/* сцена — весь остаток карточки (раскладка B, 25.10; до того 500–720 px по
-   окну и страница прокручивалась): камера подгоняет дугу под кадр сама
-   (`fit.ts` + ResizeObserver сцены), без переходов — высота не зависит от
-   наведения */
+/* сцена — весь остаток карточки: камера подгоняет дугу под кадр сама (fit.ts + ResizeObserver сцены),
+   без переходов — высота не зависит от наведения */
 .dp-react-root .dp-vp-body .odo-stage { flex: 1 1 auto; min-width: 0; min-height: 0; height: auto; }
 .dp-react-root .dp-vp-milk { padding: 8px 14px; }
 .dp-react-root .dp-vp .odo-paro-leg { padding: 8px 14px 0; }
@@ -2382,10 +2277,8 @@ dialog.dp-about { width: 460px; }
 .dp-react-root .dp-vp-legend .sw { width: 12px; height: 12px; border-radius: var(--r-xs); flex: none; }
 .dp-react-root .dp-vp-legend .lg-n { font-style: normal; font-weight: 600; color: var(--text); min-width: 8px; margin: 0; }
 
-/* ряд зубов над сценой (раскладка B, 25.10; до того — карточка «Harta dinților»
-   под сценой с шапкой и подписями сторон): без шапки, ячейка тянется по ширине
-   колонки, на телефоне ряд прокручивается вбок. Наверх его ставит `order`: в
-   разметке он после сцены, чтобы фокус клавиатуры шёл на дугу 2D (рабочий стол) */
+/* ряд зубов над сценой: без шапки, ячейка тянется по ширине колонки, на телефоне ряд прокручивается вбок;
+   наверх его ставит order — в разметке он после сцены, чтобы фокус шёл на дугу 2D */
 .dp-react-root .dp-tm { flex: none; order: -1; padding: 6px 10px 8px; }
 .dp-react-root .dp-tm-scroll { overflow-x: auto; }
 .dp-react-root .dp-tm-rows { display: flex; flex-direction: column; gap: 4px; }
@@ -2394,10 +2287,8 @@ dialog.dp-about { width: 460px; }
 .dp-react-root .dp-tm-q { flex: 1; display: grid; gap: 3px; }
 .dp-react-root .dp-tm-mid { width: 1px; background: var(--line); }
 .dp-react-root .dp-tm-row.milk .dp-tm-q { padding: 0 12%; }
-/* кнопка ряда (11.10; плотнее — 25.10): номер со стороны корней и коронка —
-   SVG сервера вида «ocluzal», сжатый до ширины ячейки: 34 px, на низком окне
-   мышью (1366×656) 26 px — высоту окна отдаём сцене. Тень рисунка панорамы
-   здесь снята: в 34 px она читается грязью. */
+/* кнопка ряда: номер со стороны корней и коронка — SVG сервера вида «ocluzal», 34 px (на 1366×656 — 26 px,
+   высоту отдаём сцене); тень рисунка снята — в 34 px она читается грязью */
 .dp-react-root .dp-tm-btn {
   position: relative; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px;
   padding: 1px 1px 2px; border: 1px solid var(--line); border-radius: var(--r-ctl);
@@ -2438,8 +2329,8 @@ dialog.dp-about { width: 460px; }
 .dp-react-root .dp-tp-form { display: contents; }
 .dp-react-root .dp-tp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dp-react-root .dp-tp-note { font-size: var(--fs-s); color: var(--text3); }
-/* кисть (11.10): те же кнопки, что у состояния зуба; с кистью курсор над
-   поверхностями — крест; старая запись «на весь зуб» — строкой с выбором */
+/* кисть: те же кнопки, что у состояния зуба; с кистью курсор над поверхностями — крест; запись
+   «на весь зуб» — строкой с выбором */
 .dp-react-root .dp-brush .dp-stb.on { border-color: var(--brush); background: var(--brush); color: #fff; }
 .dp-react-root .dp-brush-on { font-weight: 600; }
 .dp-react-root .dp-odo[data-brush] .tooth-svg [data-s],
@@ -2498,7 +2389,7 @@ dialog.dp-about { width: 460px; }
   .dp-react-root .dp-odo:is([data-sel], [data-ocl]) .odop-side .dp-tp { border: none; box-shadow: none; }
 }
 
-/* ---- промпт 2 (08.10): общие кирпичи — выпадающий список, кольцо-аватар, чипы ---- */
+/* ---- общие кирпичи: выпадающий список, кольцо-аватар, чипы ---- */
 .dp-react-root .dp-sel {
   height: var(--h-ctl); padding: 0 32px 0 12px; border: 1px solid var(--line); border-radius: var(--r-ctl);
   background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-body); cursor: pointer; max-width: 100%;
@@ -2511,7 +2402,7 @@ dialog.dp-about { width: 460px; }
 }
 .dp-react-root .dp-ring.lg { width: 56px; height: 56px; flex-basis: 56px; font-size: var(--fs-l); }
 .dp-react-root .dp-ring img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; }
-/* плашки состояния (промпт 2): цвета смысла, теме не отдаются */
+/* плашки состояния: цвета смысла, теме не отдаются */
 .dp-react-root .chip.ok { background: var(--green-soft); color: var(--green-t); }
 .dp-react-root .chip.warn { background: var(--amber-soft); color: var(--amber-t); }
 .dp-react-root .chip.bad { background: var(--red-soft); color: var(--red-t); }
@@ -2539,7 +2430,7 @@ dialog.dp-about { width: 460px; }
 .dp-react-root .dp-nophone { color: var(--text3); font-style: italic; }
 .dp-react-root .dp-dl-svc { display: inline-flex; align-items: center; gap: 6px; }
 .dp-react-root .dp-dl .dp-cmt { display: block; color: var(--text3); font-size: var(--fs-s); margin-top: 2px; }
-/* плашка статуса — пропорции чипа (слова и цвета — прежние, .stat.s-* в panel.css) */
+/* плашка статуса — пропорции чипа (слова и цвета — .stat.s-* в panel.css) */
 .dp-react-root .dp-dl .stat { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: var(--r-xs); font-size: var(--fs-s); font-weight: 600; white-space: nowrap; }
 .dp-react-root .dp-dl-acts { text-align: right; white-space: nowrap; }
 .dp-react-root .dp-dl td.dp-dl-acts { padding: 6px 12px; }
@@ -2594,9 +2485,8 @@ dialog.dp-about { width: 460px; }
 .dp-react-root .dp-doc-hint { margin: 0; font-size: var(--fs-m); line-height: 19px; color: var(--text2); }
 .dp-react-root .dp-doc-hint b { color: var(--text); }
 
-/* ---- Pacienți (08.10, промпт 2): шапка, карточка фильтров, таблица, предпросмотр, KPI ----
-   ⚠️ Только для React-экрана: .pl-search, .pl-empty, .pl-pag и .pp-* общие с
-   легаси-списком (panel.css), здесь они лишь дорисовываются под макет. */
+/* ---- Pacienți: шапка, карточка фильтров, таблица, предпросмотр, KPI ----
+   .pl-search, .pl-empty, .pl-pag и .pp-* описаны в panel.css — здесь они дорисовываются под экран. */
 .dp-react-root .dp-pl-nav { display: flex; gap: 8px; flex-wrap: wrap; }
 .dp-react-root .sub .dp-pl-new .up { color: var(--green-t); font-weight: 600; }
 .dp-react-root .sub .dp-pl-new .dn { color: var(--red-t); font-weight: 600; }
@@ -2693,9 +2583,8 @@ dialog.dp-about { width: 460px; }
   .dp-react-root .ppanel { padding: 52px 20px 20px; }
 }
 
-/* ---- Fișa pacientului (08.10, промпт 2): крошки, шапка-карточка, баннер, KPI, Rezumat ----
-   ⚠️ .hero, .kpi, .alert, .tline, .qa, .acti общие с легаси-фишей (panel.css) —
-   здесь только дорисовка под макет, на React-экране. */
+/* ---- Fișa pacientului: крошки, шапка-карточка, баннер, KPI, Rezumat ----
+   .hero, .kpi, .alert, .tline, .qa, .acti описаны в panel.css — здесь дорисовка под экран. */
 .dp-react-root .dp-crumbs { display: flex; align-items: center; gap: 6px; font-size: var(--fs-m); color: var(--text3); }
 .dp-react-root .dp-crumbs a { color: var(--teal-d); font-weight: 600; text-decoration: none; }
 .dp-react-root .dp-crumbs a:hover { text-decoration: underline; }
@@ -2780,9 +2669,8 @@ dialog.dp-about { width: 460px; }
 }
 .dp-react-root .hero-side dd { margin: 0; font-size: var(--fs-m); color: var(--text2); }
 .dp-react-root .hero-side dd.v { font-size: var(--fs-l); font-weight: 600; color: var(--text); }
-/* «Medic curant» — выбор прямо в шапке (14.10): список выглядит значением
-   (кегль и цвет строки `dd.v`), рамка — только под мышью и в фокусе; не
-   задан — слово-приглашение цветом ссылки, как прежняя «Setează medicul». */
+/* «Medic curant» — выбор прямо в шапке: список выглядит значением (кегль и цвет dd.v), рамка — только под
+   мышью и в фокусе; не задан — слово-приглашение цветом ссылки. */
 .dp-react-root .hero-side .dp-hero-doc {
   max-width: 100%; margin: 0 0 0 -6px; padding: 0 2px 0 4px; font: inherit; color: inherit;
   background: transparent; border: 1px solid transparent; border-radius: var(--r-s); cursor: pointer;
@@ -2847,7 +2735,7 @@ dialog.dp-about { width: 460px; }
 .dp-react-root .dp-alist .alert form { margin: 0; }
 .dp-react-root .dp-alist .alert .dp-ibtn { border: 0; background: none; color: inherit; }
 .dp-react-root .dp-alist .alert .dp-ibtn:hover { background: rgba(255, 255, 255, .5); }
-/* риски анамнеза в сводном блоке (09.10): серые, пунктиром — «не отсюда правится» */
+/* риски анамнеза в сводном блоке: серые, пунктиром — «не отсюда правится» */
 .dp-react-root .dp-anam-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: var(--fs-xs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text3); }
 .dp-react-root .dp-alist .alert.anam { background: var(--fill); color: var(--text2); border: 1px dashed var(--line); }
 .dp-react-root .dp-aform { display: flex; flex-direction: column; gap: 8px; }
@@ -2865,9 +2753,8 @@ dialog.dp-about { width: 460px; }
 .dp-react-root .dp-hist-all { display: inline-block; margin-top: 12px; font-size: var(--fs-body); font-weight: 600; color: var(--teal-d); text-decoration: none; }
 .dp-react-root .dp-hist-all:hover { text-decoration: underline; }
 
-/* ---- 12.10: пять правок главной (слово Олега) ---- */
-/* Сворачиваемые блоки правой колонки (`Fold`): заголовок — summary без
-   маркера браузера, справа шеврон; свёрнутый — шеврон вправо, открытый — вниз. */
+/* ---- главная: сворачиваемые блоки, шапка врача, сворачивание меню ---- */
+/* блоки правой колонки (Fold): summary без маркера браузера, шеврон справа — свёрнутый вправо, открытый вниз */
 .dp-fold > summary { list-style: none; cursor: pointer; }
 .dp-fold > summary::-webkit-details-marker { display: none; }
 .dp-fold > summary:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--r-xs); }
@@ -2901,9 +2788,8 @@ dialog.dp-about { width: 460px; }
 /* кабинет — значком двери в начале строки под именем */
 .gh-doc .dc-room { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; color: var(--text); }
 .gh-doc .dc-room svg { width: 13px; height: 13px; flex: 0 0 13px; }
-/* ⚠️ Плотный режим panel.css прячет строку под именем целиком (специализацию
-   заменяет цвет кольца). Строка С КАБИНЕТОМ остаётся, уходит только
-   специализация: селекторы на класс длиннее — перебивают оба правила там. */
+/* плотный режим panel.css прячет строку под именем целиком; строка с кабинетом остаётся, уходит только
+   специализация — селекторы на класс длиннее перебивают оба правила */
 .gridhead.tight .nm small.has-room { display: block; }
 .gridhead.tight .nm small.has-room .dc-spec { display: none; }
 @media (max-width: 1440px) {
@@ -2924,15 +2810,12 @@ dialog.dp-about { width: 460px; }
 .side .side-fold:focus-visible { outline: none; box-shadow: var(--ring); }
 .side.side-rail .side-fold { justify-content: center; margin: 4px 8px 10px; padding: 9px 0; }
 .side.side-rail .side-fold span { display: none; }
-/* ⛔ Вне .anim (06.11.2026), вместе с переходом ширины меню в panel.css: подпись
-   кнопки не переносится, пока бар едет, — а едет он теперь всегда, не только
-   до первого изменения дня */
+/* вне .anim, вместе с переходом ширины меню в panel.css: подпись кнопки не переносится, пока бар едет */
 .side .side-fold span { white-space: nowrap; }
 @media (max-width: 1000px) { .side .side-fold { display: none; } }
 
-/* Карточка визита: строка подтверждения звонком (12.10; с 23.10 — сегмент без коробки).
-   Горит отмеченный исход — зелёный / янтарный, цветами повестки; повторный
-   щелчок по горящему снимает отметку (прежняя «Anulează bifa»). */
+/* Карточка визита: строка подтверждения звонком — сегмент без коробки; горит отмеченный исход (зелёный /
+   янтарный, цветами повестки), повторный щелчок по горящему снимает отметку. */
 .dp-react-root .dp-card-call { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: var(--fs-m); padding: 2px 0; }
 .dp-react-root .dp-card-call-l { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--text2); margin-right: auto; }
 .dp-react-root .dp-card-call-l svg { width: 14px; height: 14px; }
@@ -2961,12 +2844,8 @@ dialog.dp-about { width: 460px; }
 .dp-cmenu-call.ok:hover { background: var(--green-soft); color: var(--green-t); }
 .dp-cmenu-call.noanswer:hover { background: var(--amber-soft); color: var(--amber-t); }
 
-/* ---- экран PIN внутри программы (B4.4, 16.10): смена человека без перезагрузки ----
-   Та же карточка и тот же фон, что у страницы входа сервера (`LOGIN_TMPL`,
-   `layout._backdrop`), — слово Олега «окно с PIN-кодом оставить на том же
-   фоне». Только переменные темы: страница входа красится `standalone()` из
-   той же палитры, и здесь числа повторять нечего. `body` — flex (panel.css),
-   `#root` — display:contents: экран сам растягивается на окно. */
+/* ---- экран PIN внутри программы: смена человека без перезагрузки ----
+   Та же карточка и фон, что у страницы входа сервера (LOGIN_TMPL, layout._backdrop), только переменными темы. */
 .dp-lock {
   --dp-c: var(--teal);
   position: relative; flex: 1; min-height: 100vh; box-sizing: border-box; padding: 16px;
@@ -2983,10 +2862,9 @@ dialog.dp-about { width: 460px; }
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
 }
 .dp-lock-card .clogo { align-self: center; max-height: 64px; max-width: 220px; object-fit: contain; margin-bottom: 4px; }
-/* имя клиники — по центру, как логотип над ним (просьба Олега 08-21);
-   цвет --teal-d: чистый фирменный на белом не держит 4.5 */
+/* имя клиники — по центру, как логотип над ним; цвет --teal-d: чистый фирменный на белом не держит 4.5 */
 .dp-lock-card h1 { font-size: var(--fs-title); color: var(--teal-d); margin: 0 0 4px; font-weight: 600; letter-spacing: -.02em; text-align: center; line-height: 1.3; }
-/* select — выбор человека при входе из сети (02.11), та же рамка, что у PIN */
+/* select — выбор человека при входе из сети, та же рамка, что у PIN */
 .dp-lock-card input, .dp-lock-card select {
   height: var(--h-ctl); padding: 0 14px; box-sizing: border-box; width: 100%;
   border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel); color: var(--text);
@@ -3004,7 +2882,7 @@ dialog.dp-about { width: 460px; }
 }
 .dp-lock .dp-by svg { width: 30px; height: auto; }
 
-/* ---- Setări › SMS (S6): состояние пакета, события с предпросмотром ---- */
+/* ---- Setări › SMS: состояние пакета, события с предпросмотром ---- */
 .dp-react-root .dp-sms-state { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 8px; }
 .dp-react-root .dp-sms-state > div {
   min-width: 110px; padding: 10px 14px; border-radius: var(--r-s); background: var(--surface); border: 1px solid var(--line);
@@ -3019,14 +2897,14 @@ dialog.dp-about { width: 460px; }
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-s); max-width: var(--measure);
 }
 /* ряд кнопок пакетов: пакетов столько, сколько шлёт сервер, — на узком экране ряд переносится, а не
-   выдавливает подписи из кнопок и страницу за край (05.11; общий .dp-actions не переносит) */
+   выдавливает подписи из кнопок и страницу за край (общий .dp-actions не переносит) */
 .dp-react-root .dp-sms-packs { flex-wrap: wrap; }
 .dp-react-root .dp-sms-name .dp-sms-rule { flex: 0 0 100%; color: var(--text2); font-size: var(--fs-s); }
 .dp-react-root .dp-sms-name .dp-sms-rule.bad { color: var(--red); }
 .dp-react-root .dp-sms-name input[aria-invalid="true"] { border-color: var(--red); }
 .dp-react-root .dp-smsoff label.v { cursor: pointer; }
-/* Premium волна 2а: подарки в «Starea pachetului», ответ пациента ссылкой под «Cu o zi înainte»,
-   разбивка «Consum estimat» (кадры design/premium-w2, раскладка A). Цвета смысла — только --amber… */
+/* Подарки в «Starea pachetului», ответ пациента ссылкой под «Cu o zi înainte», разбивка «Consum estimat»
+   (кадры design/premium-w2). Цвета смысла — только --amber… */
 .dp-react-root .dp-sms-incl { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 10px; padding: 10px 14px;
   max-width: var(--measure-form); border: 1px solid var(--teal-line); border-radius: var(--r-ctl);
   background: var(--teal-soft); font-size: var(--fs-body); color: var(--text); }
@@ -3056,11 +2934,8 @@ dialog.dp-about { width: 460px; }
 .side nav a .nav-count { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--teal);
   color: var(--on-teal); font-size: var(--fs-xs); font-weight: 600; line-height: 18px; text-align: center; }
 
-/* odo:modes — режимы рабочего стола вкладками шапки (Олег 24.10, макет B):
-   на месте прежних «Stare dinți | Parodont». Ряд не переносится — при нехватке
-   места (вкладка фиши, планшет) прокручивается вбок без полосы; шапка сперва
-   переносит правый блок на вторую строку. Рамка фокуса внутри вкладки: ряд с
-   прокруткой обрезал бы внешнюю тень. */
+/* odo:modes — режимы рабочего стола вкладками шапки: ряд не переносится, при нехватке места прокручивается
+   вбок без полосы; рамка фокуса внутри вкладки — ряд с прокруткой обрезал бы внешнюю тень. */
 .dp-react-root .dp-odo-modes { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .dp-react-root .dp-odo-modes::-webkit-scrollbar { display: none; }
 .dp-react-root .dp-odo-modes .dp-tab {
@@ -3078,11 +2953,8 @@ dialog.dp-about { width: 460px; }
 .dp-react-root .dp-odo-modes .dp-tab.on .dp-mode-n { background: var(--teal-soft); color: var(--teal-d); }
 .dp-cmenu-mode { text-transform: none; letter-spacing: 0; font-weight: 600; }
 
-/* ---- odo:panel — панель «Dintele N» по макету B (24.10): вкладки, крупный зуб, план зуба ----
-   Вкладки — подчёркиванием, как у вкладок шапки; счётчик — кружком. Тело
-   вкладки без своей верхней черты: черту даёт полоса вкладок. */
-/* панель — контейнер: на узкой (360–380 px, 1366 и 1920 сегодня) пять вкладок со счётчиками
-   помещаются только мельче; шире 400 px (шторка планшета, панель 400 макета B) — обычный размер */
+/* ---- odo:panel — панель «Dintele N»: вкладки подчёркиванием, как у шапки, счётчик кружком, крупный зуб, план ---- */
+/* панель — контейнер: на узкой (360–380 px) пять вкладок со счётчиками влезают только мельче, шире 400 px — обычный размер */
 .dp-react-root .dp-tp { container-type: inline-size; }
 .dp-react-root .dp-pt {
   display: flex; padding: 0 6px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
@@ -3118,9 +2990,8 @@ dialog.dp-about { width: 460px; }
   gap: 6px; padding-top: 12px; padding-bottom: 12px; position: sticky; bottom: 0; z-index: 1;
   background: var(--surface); border-radius: 0 0 var(--r-card) var(--r-card);
 }
-/* ⚠️ Липкий подвал закрывает то, к чему браузер докручивает САМ (фокус с клавиатуры,
-   scrollIntoView): без поля прокрутки «Adaugă în plan» вставала ровно под «Salvează»,
-   и щелчок уходил в подвал — поймал стенд во вкладке фиши */
+/* липкий подвал закрывает то, к чему браузер докручивает сам (фокус, scrollIntoView): без поля прокрутки
+   «Adaugă în plan» вставала ровно под «Salvează», и щелчок уходил в подвал */
 .dp-react-root .dp-tp-body :where(button, a, input, select, textarea) { scroll-margin-bottom: 104px; }
 
 /* Крупный зуб: рисунок сервера вида сверху, буквы сторон вокруг. Размер — по
@@ -3209,23 +3080,16 @@ dialog.dp-about { width: 460px; }
   .dp-react-root .dp-pt-b { height: 44px; }
   .dp-react-root .dp-sfl-r { min-height: 44px; }
 }
-/* отступы липких полос — под поля шторки (8 сверху, 12 снизу); шторка — только
-   в портрете (раскладка B, 25.10), в альбоме панель колонкой без полей */
+/* отступы липких полос — под поля шторки (8 сверху, 12 снизу); шторка — только в портрете, в альбоме
+   панель колонкой без полей */
 @media (pointer: coarse) and (orientation: portrait) {
   .dp-react-root .odop[data-sel] .odop-side .dp-pt { position: sticky; top: -8px; z-index: 1; background: var(--surface); }
   .dp-react-root .odop[data-sel] .odop-side .dp-tp-foot { bottom: calc(-12px - env(safe-area-inset-bottom)); border-radius: 0; }
   .dp-react-root .odop[data-sel] .odop-side .dp-tp-body :where(button, a, input, select, textarea) { scroll-margin-top: 56px; }
 }
 
-/* ---- odo:layout — раскладка B рабочего стола одонтограммы (Олег 24.10 «da давай вариант B»; волна 2, 25.10) ----
-   Макет и замеры — design/odonto-redesign (README, sheet_desktop/tablet), кадры
-   ветки — design/odonto-layout. Рабочий стол = высота окна: шапка одной
-   строкой, ниже две колонки — ряд зубов над сценой и панель зуба. Страница не
-   прокручивается — прокручивается панель («Salvează» внизу видна всегда).
-   ⚠️ Высота считается от окна: системный баннер над экраном (лицензия, копия)
-   добавит странице прокрутку на свою высоту — принято. */
-/* детальная страница: заголовок оболочки (имя пациента) и подпись «odontogramă · #N»
-   уходят — имя стоит в шапке рабочего стола ссылкой в фишу (+~100 px сцене на 1366×656) */
+/* ---- odo:layout — раскладка B (design/odonto-redesign): рабочий стол — высота окна, прокручивается панель ---- */
+/* детальная страница: заголовок и подпись оболочки уходят — имя в шапке стола ссылкой в фишу (+~100 px сцене на 1366×656) */
 .content:has(> .dp-react-root > .dp-odo[data-page]) { padding-bottom: 16px; }
 .content:has(> .dp-react-root > .dp-odo[data-page]) > h1,
 .content:has(> .dp-react-root > .dp-odo[data-page]) > .sub { display: none; }
@@ -3268,12 +3132,8 @@ dialog.dp-about { width: 460px; }
 .dp-react-root .dp-vp-ovr { margin-left: auto; display: flex; align-items: flex-start; gap: 6px; pointer-events: none; }
 .dp-react-root .dp-vp-pl { background: var(--surface); border: 1px solid var(--glass-edge); border-radius: var(--r-ctl); box-shadow: var(--sh); }
 .dp-react-root .dp-seg.dp-vp-pl > button { height: 36px; padding: 0 12px; font-size: var(--fs-s); }
-/* ракурсы значками (Олег 24.10 «ракурсы значками»): значок и подпись, как в
-   макете B, пока сцена широкая; уже — только значок (имя в подсказке и
-   aria-label). С подписями весь ряд (плашка, «Straturi» значком, зум, поля) —
-   875 px сцены на Inter, самом широком шрифте темы (Segoe UI — 855); на 1366
-   сцена 886 — впритык, поэтому порог 1000 и на 1366 значки. У «2D» слово
-   остаётся всегда — оно короче любого значка-загадки */
+/* ракурсы значками: значок и подпись, пока сцена широкая, уже — только значок (имя в подсказке); с подписями
+   ряд — 875 px сцены на Inter, на 1366 сцена 886, поэтому порог 1000; у «2D» слово остаётся всегда. */
 .dp-react-root .dp-views.dp-vp-pl > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .dp-react-root .dp-views.dp-vp-pl > button svg { flex: none; width: 20px; height: 20px; stroke-width: 1.6; }
 @container vp (max-width: 999px) {
@@ -3335,14 +3195,8 @@ dialog.dp-about { width: 460px; }
   .dp-react-root .dp-odo .odop-side { overflow: visible; }
   .dp-react-root .dp-odo .dp-vp-body { flex: none; height: 420px; }
 }
-/* Лист печати одонтограммы (08.11, замечание Олега по бумаге). Один лист A4 и
-   одинаковый из вкладки фиши и со страницы «Pe tot ecranul»: шапка листа (имя,
-   «Odontogramă», дата — `.dp-odo-print`), ряд зубов, сцена, плашка прикуса,
-   легенда. Шапка фиши, баннер, плитки, вкладки и кнопки рабочего стола — свойство
-   экрана, на лист не идут (`:has(.dp-odo)` — только пока открыта одонтограмма).
-   Квадраты легенды — фон, а WebView2 по умолчанию печатает без фона («Grafică
-   de fundal»): `print-color-adjust: exact`. Карточка сцены не рвётся между
-   листами (`break-inside: avoid`). */
+/* Лист печати одонтограммы — один A4, одинаковый из вкладки фиши и с «Pe tot ecranul»; экранное — не на лист.
+   Квадраты легенды — фон, а WebView2 печатает без фона: print-color-adjust: exact; сцена не рвётся (break-inside). */
 .dp-react-root .dp-odo-print, .dp-react-root .odo-print { display: none; }
 @media print {
   .dp-react-root .dp-odo { height: auto; container-type: normal; }
@@ -3368,9 +3222,8 @@ dialog.dp-about { width: 460px; }
   .dp-react-root .dp-vp-legend .sw, .dp-react-root .dp-ocl-keys i { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
-/* odo:draft — подвал «Salvează tot» (волна 2 одонтограммы, 25.10). Рядом с
-   черновиком выбранного зуба строка называет и прочие несохранённые зубы
-   («și dinții 21, 36») — в панели 320 px она переносится, а не вылезает */
+/* odo:draft — подвал «Salvează tot»: рядом с черновиком выбранного зуба строка называет и прочие
+   несохранённые зубы («și dinții 21, 36») — в панели 320 px она переносится */
 .dp-react-root .dp-tp-status { flex-wrap: wrap; row-gap: 2px; text-align: center; }
 .dp-react-root .dp-tp-status .dp-tp-also { font-weight: 500; }
 /* Плашка ответа (panel.css: внизу справа, 24 px) ложилась на липкий подвал
@@ -3391,11 +3244,8 @@ dialog.dp-about { width: 460px; }
   .dp-react-root .dp-odo:not([data-sel]):not([data-ocl])[data-pending] { height: calc(100dvh - var(--h-top) - 40px - 112px); min-height: 0; }
 }
 
-/* odo:compare — «Compară» рабочего стола (волна 2 одонтограммы, 25.10). Кнопка
-   шапки выключена при черновиках, в режиме моста и без прошлых визитов
-   (причина — в title). Колонка сравнения стоит на месте панели зуба: список
-   было → стало, «Era / Acum» тем же сегментом, что виды 2D. Слой — свойство
-   экрана: в печать не идёт (рабочий стол закрывает его до печати). */
+/* odo:compare — «Compară» рабочего стола: кнопка выключена при черновиках, в режиме моста и без прошлых визитов
+   (причина — в title); колонка сравнения стоит на месте панели зуба, в печать не идёт. */
 .dp-react-root .dp-odo-lnk:disabled { opacity: .5; cursor: default; }
 .dp-react-root .dp-odo-lnk:disabled:hover { background: var(--panel); }
 .dp-react-root .dp-odo-lnk[aria-pressed="true"] { border-color: var(--teal); background: var(--teal-glow); color: var(--teal-d); }
@@ -3445,8 +3295,8 @@ dialog.dp-about { width: 460px; }
   .dp-react-root .dp-odo[data-cmp] .dp-vp-legend { display: none; }
 }
 
-/* ===== «Rechemări» (29.10): экран списка, раздел на главной, строка в фише,
-   колонка услуг, визит с бумаги. Цвета — только переменные темы. ===== */
+/* ===== «Rechemări»: экран списка, раздел на главной, строка в фише, колонка услуг, визит с бумаги.
+   Цвета — только переменные темы. ===== */
 .dk-ico.teal, .dk-cnt.teal { background: var(--teal-soft); color: var(--teal-d); }
 .dp-react-root.rc { display: flex; flex-direction: column; gap: 14px; }
 .dp-react-root .rc-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; }
@@ -3905,13 +3755,8 @@ dialog.rg-dlg.wide.gcb-dlg { width: min(860px, calc(100vw - 48px)); }
   .dp-react-root .rc-menu { right: auto; left: 0; }
 }
 
-/* ---- Прикус в 3D, этап 3 «ocluzie» (07.11; Олег по кадрам design\ocluzie-3d\:
-   вариант D, плашка внизу слева, обводка) ----
-   Плашка на сцене при «Ocluzie»: запись строкой сервера, «Reprezentare
-   schematică», ключ цветов обводки, «Editează / Completează» (форма — в панели
-   «Dintele», пока зуб не выбран). Сплошная, без размытия (`test_structure`).
-   На узкой сцене (вкладка фиши на 1366: «Straturi» и зум уходят в правый
-   нижний угол) плашка уже и строка записи в одну линию — не наезжает на зум. */
+/* ---- Прикус в 3D: плашка на сцене при «Ocluzie» (запись строкой сервера, ключ цветов обводки, «Editează») ----
+   Сплошная, без размытия (test_structure); на узкой сцене плашка уже и строка записи в одну линию — не наезжает на зум. */
 .dp-react-root .dp-ocl {
   position: absolute; left: 10px; bottom: 10px; z-index: 2; max-width: min(640px, calc(100% - 20px));
   display: flex; align-items: center; gap: 4px 12px; padding: 8px 12px; color: var(--text); box-sizing: border-box;
@@ -3948,11 +3793,8 @@ dialog.rg-dlg.wide.gcb-dlg { width: min(860px, calc(100vw - 48px)); }
 .dp-react-root .dp-tp-idle { border-top: 1px solid var(--line); }
 .dp-react-root .dp-tp-idle > .fcard { margin: 0; border: 0; border-radius: 0; box-shadow: none; background: none; }
 
-/* Подпись бланка на экране (09.11; раскладка A по выбору Олега — кадры
-   `design\semnare\`): лист-предпросмотр слева, справа кто подписывает,
-   согласия 195, поля подписи, «Salvează». Узкое окно (iPad в портрете) —
-   колонка под листом. Поле подписи — бумага: белый фон и чернила ручки при
-   любой теме, как лист в просмотрщике (`.dvbody iframe`). */
+/* Подпись бланка на экране: лист-предпросмотр слева, справа подписант, согласия 195, поля подписи, «Salvează»;
+   на узком окне — колонка под листом. Поле подписи — бумага: белый фон и чернила при любой теме. */
 dialog.dp-sign {
   width: min(1480px, calc(100vw - 24px)); max-width: none; height: calc(100dvh - 24px); max-height: none;
   overflow: hidden;
@@ -4037,7 +3879,7 @@ dialog.dp-sign {
   .dp-sign .sg-rep input { height: 44px; }
 }
 
-/* ---- «Registre» (10.11.2026, вариант B): «Azi» плитками, «Istoric» таблицей бланка, каталог в Setări ---- */
+/* ---- «Registre»: «Azi» плитками, «Istoric» таблицей бланка, каталог в Setări ---- */
 .dp-react-root.rg { display: flex; flex-direction: column; gap: 14px; }
 .rg .rg-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; }
 .rg .rg-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -4114,7 +3956,7 @@ dialog.dp-sign {
 .rg .rg-lamp.low { border-color: var(--red); background: var(--red-soft); }
 .rg .rg-lamp.low .rg-prog i { background: var(--red); }
 .rg .rg-lamp.low small:last-child { color: var(--red-t); font-weight: 600; }
-/* B */
+/* «Azi» плитками */
 .rg .rg-h { margin: 6px 2px -4px; font-size: var(--fs-h3); font-weight: 600; }
 .rg .rg-h small { color: var(--text3); font-weight: 500; font-size: var(--fs-m); }
 .rg .rg-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
@@ -4194,7 +4036,7 @@ dialog.rg-dlg.wide { width: 720px; }
 .rg-set .rg-item { display: grid; grid-template-columns: minmax(0, 1fr) auto 36px; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line2); }
 .rg-set .rg-item small { display: block; color: var(--text3); font-size: var(--fs-s); }
 .rg-set .rg-item .rg-tags { grid-column: 1 / 3; display: flex; flex-wrap: wrap; gap: 6px; }
-/* «Personal» (10.11): отметка проверяющего — в той же строке, не под именем */
+/* «Personal»: отметка проверяющего — в той же строке, не под именем */
 .rg-set .rg-item.staff .rg-tags { grid-column: auto; }
 .rg-set .rg-item.low small { color: var(--red-t); }
 .rg-set .rg-res { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 150px; }
@@ -4215,7 +4057,7 @@ dialog.rg-dlg.wide { width: 720px; }
 .rg-set .rg-check input { width: 20px; height: 20px; accent-color: var(--teal); }
 .rg-set .rg-every { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-m); color: var(--text2); }
 .rg-set .rg-every .dp-fld { width: 64px; text-align: center; }
-/* 2.14.1: пустой список каталога — подсказка и своё слово в окне */
+/* пустой список каталога — подсказка и своё слово в окне */
 .rg .rg-empty-list, .rg-dlg .rg-empty-list { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px;
   border-radius: var(--r-s); background: var(--amber-soft); color: var(--amber-t); font-size: var(--fs-m); }
 .rg .rg-empty-list svg, .rg-dlg .rg-empty-list svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
