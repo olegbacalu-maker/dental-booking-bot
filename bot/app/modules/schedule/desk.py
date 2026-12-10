@@ -1,29 +1,4 @@
-"""«La recepție» — рабочие списки регистратуры в правой колонке главной
-(01.10, вместо карточки «Azi» с плитками-аналитикой).
-
-Слово Олега 28.09: колонке «Azi» «там не место … то, что надо регистратуре»;
-на показ прототипа — «выглядит очень серьёзно, мне очень нравится». Принцип
-стоек SaaS: не цифры «как вчера», а СПИСКИ людей, у каждой строки — одно
-действие. Цифры дня сжаты в одну строку в шапке карточки.
-
-1. De confirmat — визиты следующего рабочего дня; звонок регистратуры вместо
-   замороженных напоминаний бота. Отметка звонка — `appt_calls`, строка в
-   летописи пациента. С 12.10 рядом «De confirmat azi» — сегодняшние, кого не
-   подтвердили вчера (`_confirm_today`).
-2. De încasat azi — сегодняшние пациенты с долгом + касса дня (PERM_MONEY:
-   директор; регистратура блока не видит).
-3. Primul loc liber — ближайшее свободное время у каждого врача (под
-   консультацию, 30 мин): ответ на звонок «когда можно прийти?».
-4. Plan fără programare — активный план есть, будущей записи нет.
-5. Nefinalizate — визиты прошлых дней без исхода (`_unclosed`).
-6. Anulate fără reprogramare — отмены и неявки без новой записи (`_lost`).
-
-⭐ Едет В КОНВЕРТЕ живого канала (`_panel_live` → `desk`), а не своим GET:
-состояние живой поверхности выпускается одной дверью, вместе с отпечатком;
-отметка звонка — командой, после которой экран спрашивает канал. Отсюда
-правило: тело детерминировано при неизменных данных (никаких «сейчас» в
-строках) — иначе подмена шла бы каждый опрос (прайор 08-20).
-"""
+"""«La recepție» — рабочие списки регистратуры на главной: списки людей, у каждой строки одно действие."""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
@@ -38,9 +13,7 @@ from ...core.visits import mine
 _WD = ("Lu", "Ma", "Mi", "Jo", "Vi", "Sâ", "Du")
 # плашка «пациент ответил»: день визита словом — ответ приходит про ЗАВТРА, один час прочли бы как сегодняшний
 _WD_FULL = ("luni", "marți", "miercuri", "joi", "vineri", "sâmbătă", "duminică")
-# статусы, при которых пациент «сегодня был/будет» — перечислением. Слово —
-# из layout.status_view: свой словарь здесь разошёлся бы с повесткой (03.10 он
-# ещё звал запись до звонка «confirmată»)
+# статусы «сегодня был/будет» — перечислением; слово — из layout.status_view, как у повестки
 _ST = ("confirmed", "waiting", "arrived", "done")
 SHOW = 8          # строк «Plan fără programare» в колонке; остальное — «încă N»
 SLOT_MIN = 30     # «primul loc liber» — под консультацию
@@ -86,13 +59,7 @@ async def _confirm(today: date, scope: str | None = None) -> dict:
 
 
 async def _confirm_today(today: date, scope: str | None = None) -> dict:
-    """«De confirmat azi» (12.10, слово Олега: «вчера не сделал — хочу сегодня»):
-    сегодняшние «programată» с пациентом, кого ещё не подтвердили. Отметка,
-    поставленная СЕГОДНЯ, строку не убирает — виден ход обзвона и «Anulează
-    bifa», как у списка на завтра; подтверждённые раньше (вчера, из списка на
-    завтра) — сделаны и не показываются. Пришедший уходит сам: его статус уже
-    не `confirmed`. ⚠️ Записанный сегодня на сегодня тоже в списке — как и
-    записанный сегодня на завтра в списке на завтра: правило у двух дней одно."""
+    """«De confirmat azi»: сегодняшние «programată» с пациентом; подтверждённые ДО сегодня не показываются."""
     rows = [r for r in await db.day_appointments(*_bounds(today))
             if r["patient_id"] and r["status"] == "confirmed" and mine(r, scope)]
     calls = await db.appt_calls([r["id"] for r in rows])
@@ -271,15 +238,7 @@ async def _free(today: date, scope: str | None = None) -> list:
 
 
 async def desk_model(now: datetime, scope: str | None = None) -> dict:
-    """Все четыре списка на момент `now` (день клиники — из него). Касса и
-    долги — только тому, кому положены деньги (PERM_MONEY): регистратура
-    получает `collect: null`, и карточка блока не рисует.
-    `scope` — журнал вошедшего (22.10, права врача): обзвон и «primul loc
-    liber» — только его визиты и его окно. «Plan fără programare» остаётся
-    целиком: это пациенты с планом, а картотека врачу открыта вся (Олег
-    23.10); кассу врачу не отдаёт `PERM_MONEY` и без этого. «Nefinalizate»
-    и «Anulate fără reprogramare» режутся по `scope`, как обзвон: врач видит
-    только свои визиты."""
+    """Списки стойки на момент `now`, по журналу вошедшего `scope`; касса и долги — только с PERM_MONEY."""
     today = now.date()
     money = can(request_user(), PERM_MONEY)
     confirm_today = await _confirm_today(today, scope)
@@ -289,12 +248,12 @@ async def desk_model(now: datetime, scope: str | None = None) -> dict:
         "confirm": confirm,
         # ответы ссылкой из SMS — для плашки «пациент ответил» (Premium); null — плашек нет
         "answers": _answers(confirm_today, confirm, today) if plink_loop.notify_on() else None,
+        # без scope: это пациенты с планом, а картотека врачу открыта вся
         "unscheduled": await _unscheduled(now),
         "unclosed": await _unclosed(today, scope),
         "lost": await _lost(now, scope),
         "collect": await _collect(today) if money else None,
         "free": await _free(today, scope),
-        # «Rechemări» (29.10, В5 = А — после «Plan fără programare»): счётчик
-        # «De sunat» и первые строки; без права (врач) — null, как collect
+        # «Rechemări»: счётчик «De sunat» и первые строки; без права (врач) — null, как collect
         "recall": await recall.desk(today) if can(request_user(), PERM_RECALL) else None,
     }

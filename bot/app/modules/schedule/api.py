@@ -1,28 +1,4 @@
-"""JSON API журнала (DentPilot 2.0): неделя (C24), день и его действия (C25),
-живой канал панели (C27), кресло.
-
-Правила живут в `week.py` / `day.py` / `canvas.py` / `panel.py` и в
-`routes.py`: состав колонок, счётчики, цвет чипа, список часов формы и все
-пять правил записи считает сервер, клиент их только раскладывает.
-
-⛔ Ни одного правила ЗДЕСЬ нет. Маршрут зовёт правило из `routes.py` и
-возвращает его код (`MSG_BANNER`). Появись здесь своя проверка — окно записи
-на «Programări» и диалог часа на панели приняли бы визит по-разному, и
-увидела бы это клиника.
-
-⚠️ Действие отвечает СВЕЖИМ ДНЁМ ЭКРАНА: `?date=&doctor=` — это «где я
-стою», тело запроса — «что я делаю». Поэтому запись на другую дату (поле даты
-в форме редактируемое) возвращает день, на который смотрят, а не тот, куда
-уехал визит.
-
-⛔ Маршруты под `/api/` зовут `api_guard`, никогда `_guard`: тот отвечает
-редиректом 303 на экран входа, и `fetch` сходил бы по нему сам, вернув 200 с
-формой входа — экран показал бы пустой журнал как «успех».
-
-⚠️ Дни приезжают СПИСКОМ показанных, а не семью позициями. Закрытый день
-исчезает, если в нём нет записей, поэтому колонок 5, 6 или 7, и раскладка по
-`weekday()` поставила бы субботу под воскресенье — правдоподобно и неверно.
-"""
+"""JSON API журнала: неделя, день и его действия, живой канал панели, кресло; правил здесь нет — их зовут из `routes.py`."""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
@@ -51,9 +27,8 @@ from .routes import (_AG_CLS, _add_appt, _book_pick, _add_note, _canvas_model, _
 
 router = APIRouter()
 
-# Коды удачи и коды спора с состоянием — как у фиши пациента (`patients/api`),
-# чтобы клиент разбирал ответы журнала и фиши одинаково.
-# ⚠️ Пустой код — это удача: так отвечает смена статуса, у которой баннера нет.
+# коды удачи и спора — как у фиши пациента, чтобы клиент разбирал ответы одинаково;
+# пустой код — удача: так отвечает смена статуса, у которой баннера нет
 _OK = {"", "ok", "ok_note", "part_note", "ok_move", "ok_move_past", "ok_comment", "ok_past",
        "ok_past_done", "ok_other", "ok_svc", "ok_dur", "ok_room", "room_busy"}
 _CONFLICT = {"conflict", "dup", "bad_off", "mv_gone", "mv_closed", "past", "bad_step",
@@ -66,17 +41,8 @@ _FIELD = {"bad": "time", "bad_time": "time", "outside": "time",
           "svc_not_agenda": "service"}
 
 
-# Поверхности, которым состояния НЕ отдаётся вовсе. ⛔ Это ПЕРЕЧИСЛЕНИЕ, а не
-# «всё, кроме дня»: правило вида «всё, кроме X» живёт ровно до появления
-# второго X (08-11, PLAN_ACTIVE), и вот он — фиша врача. Неизвестное значение
-# `screen` по-прежнему получает день, и это нарочно: так ведёт себя и адрес
-# страницы, у которого лишний параметр ничего не значит.
-# `panel` — живая панель (C26.5.3): у неё ДРУГОЙ ключ колонки, и модель дня
-# слила бы легаси-строку без `doctor_id` в колонку живого врача.
-# `med` — фиша врача (C14+): у неё своя модель, и день журнала ей не подходит;
-# свежие данные она берёт своим перечитыванием.
-# `new_appt` — окно «Programare nouă» шапки вне дня журнала (22.10): дня
-# экрана у него нет, после записи — плашка со ссылкой в журнал.
+# поверхности со своей моделью — состояния им не отдаётся; перечислением: незнакомый
+# `screen` получает день, как лишний параметр адреса (разбор — schedule-card.md)
 _NO_STATE = {"panel", "med", "new_appt"}
 
 
@@ -93,23 +59,7 @@ def _screen(date_q: str) -> date:
 
 async def _done(code: str, d: date, doctor: str, field: str | None = None,
                 f: str = "", screen: str = ""):
-    """Ответ действия: отказ — кодом без данных, удача — свежим днём экрана.
-
-    ⚠️ Свежий день приезжает В ТОМ ЖЕ ОТБОРЕ, в котором на него смотрят: с
-    плиткой-фильтром ответ без `f` подменил бы отфильтрованный список полным,
-    и запись «исчезла бы» из фильтра прямо на глазах.
-
-    ⛔ А ПОВЕРХНОСТИ СО СВОЕЙ МОДЕЛЬЮ (`_NO_STATE`) состояния не отдаётся вовсе —
-    ни на удаче, ни на отказе (C26.5.3). Причин две, и обе стреляют у клиники.
-    Первая: здесь строится модель ДНЯ, у которой ДРУГОЙ ключ колонки, чем у
-    канвы, — легаси-строка без `doctor_id` слилась бы в колонку живого врача,
-    визит исчез бы с панели, час выглядел бы свободным, и в него записали бы
-    второго (разбор — `admin-contract.md` › 2). Вторая шире: состояние на
-    живой поверхности выпускается ровно одной дверью — `live_reply` вместе со
-    своим отпечатком. Ответ действия отпечатка не несёт, значит любое
-    состояние в нём — второй источник истины, не участвующий в протоколе.
-    Клиент после команды просто спрашивает канал (`refresh()`).
-    """
+    """Ответ действия: отказ — кодом без данных, удача — свежим днём экрана в его отборе (`f`)."""
     if code not in _OK:
         return msg_json(False, code,
                         field=_FIELD.get(code, "") if field is None else field,
@@ -127,11 +77,7 @@ async def api_desk_call(request: Request, aid: int,
                         date_q: str = Query("", alias="date"),
                         doctor: str = Query(""), f: str = Query(""),
                         screen: str = Query("")):
-    """Отметка звонка-подтверждения («De confirmat» на главной, 01.10; с 12.10
-    и из карточки визита и меню на «Programări»): {result: ok | noanswer | ""}.
-    Панели состояния не возвращает — как остальные её команды: экран спрашивает
-    живой канал, и отметка доезжает до всех рабочих мест тем же конвертом.
-    Дню журнала — свежий день в его отборе (`_done`), как после смены статуса."""
+    """Отметка звонка-подтверждения {result: ok | noanswer | ""}: «De confirmat», карточка визита и меню."""
     if (deny := api_guard(request)) is not None:
         return deny
     if (deny := await api_own_appt(aid)) is not None:
@@ -154,11 +100,7 @@ async def api_desk_call(request: Request, aid: int,
 
 @router.get("/api/schedule/week")
 async def api_week(request: Request, date_q: str = Query("", alias="date")):
-    """Неделя, в которую попал день: колонки, чипы, итог, соседние недели.
-
-    ⚠️ Кривая дата молча открывает текущую неделю: адрес журнала набирают
-    руками, и отказ вместо календаря здесь бесполезен.
-    """
+    """Неделя, в которую попал день: колонки, чипы, итог, соседние недели; кривая дата — текущая неделя."""
     if (deny := api_guard(request)) is not None:
         return deny
     d = _screen(date_q)
@@ -171,64 +113,31 @@ async def api_week(request: Request, date_q: str = Query("", alias="date")):
 @router.get("/api/schedule/day")
 async def api_day(request: Request, date_q: str = Query("", alias="date"),
                   doctor: str = Query(""), f: str = Query("")):
-    """День «Programări»: все врачи или один (`?doctor=dk`) — тот же построитель.
-
-    ⚠️ Врачи и колонки канвы приезжают СПИСКОМ: врачей бывает ноль, один или
-    все, и раскладка по фиксированным местам сломалась бы на первом
-    выключенном.
-    ⛔ Поля перетаскивания (`min`, `dur`, `busy`, `movable`) у блока канвы те
-    же, что у панели: канва одна на оба экрана дня (06.10).
-    """
+    """День «Programări»: все врачи или один (`?doctor=dk`) — тот же построитель, врачи и колонки списком."""
     if (deny := api_guard(request)) is not None:
         return deny
     scope = my_scope()
     if doctor and scope is not None and doctor != scope:
-        # права врача (22.10): день чужого врача — отказ, а не пустой день
+        # права врача: день чужого врача — отказ, а не пустой день
         return msg_json(False, "other_doctor", status=403)
     d = _screen(date_q)
     data = await _day_model(d, doctor, f, scope)
     if data is None:
         return msg_json(False, status=404)
-    # «Excel» дня — только с ПК программы (`auth.LOCAL_ONLY`, 02.11); в ответе,
-    # а не в построителе: модель дня одна на всех, а это — про того, кто смотрит
+    # «Excel» дня — только с ПК программы (`auth.LOCAL_ONLY`); в ответе, а не в
+    # построителе: модель дня одна на всех, а это — про того, кто смотрит
     return msg_json(True, data={**data, "remote": remote_notice(request)})
 
 
-# Экраны живого канала: имя → построитель состояния.
-# ⚠️ Словарь отвечает «КАКОЙ ЭКРАН», а не «какой клиент»: построитель решает,
-# есть ли у экрана живое состояние вообще.
-# ⛔ Ключа раскладки старых страниц (`LIVE_RELOAD`) здесь НЕТ и не было: свяжи
-# с ним канал — и со снятием старой панели (13.10) React-панель у клиники
-# молча перестала бы получать состояние, отвечая «я не живая» сама себе.
+# экраны живого канала: имя → построитель состояния; словарь отвечает «какой экран»,
+# а не «какой клиент»
 _LIVE_SCREENS = {"panel": _panel_live}
 
 
 @router.get("/api/schedule/live")
 async def api_live(request: Request, screen: str = Query("panel"),
                    date_q: str = Query("", alias="date")):
-    """Живое состояние экрана ДАННЫМИ: 204 «прежнее» или 200 со снимком.
-
-    ⛔ Это не «ещё один способ получить канву». Живой журнал держится ровно на
-    том, что сервер умеет сказать «не менялось», и цена ошибки тут не в лишнем
-    запросе: отпечаток, считающийся не от того, что отправлено, заставит React
-    перерисовывать панель каждые 12 секунд — на неизменном дне, молча, и
-    увидеть это можно, только простояв на странице полминуты.
-
-    ⛔ Канал НЕ СПРАШИВАЕТ, кто рисует экран: состояние одного и того же дня
-    у одного человека всегда одно и то же. До 19.09 он отвечал `live:false` и
-    пустотой, увидев флаг React, — то есть отнимал состояние ровно у того
-    клиента, ради которого делался. (С 13.10 старой панели нет, и спрашивать
-    стало нечего: заголовок поверхности `X-DP-Surface` снят вместе с ней.)
-    ⚠️ КТО смотрит — спрашивается (22.10, права врача): врач получает панель
-    своих визитов. Отпечаток клиент сравнивает со СВОИМ прошлым ответом, и у
-    одного человека он так же неподвижен на неизменном дне.
-    ⚠️ Версии в состоянии НЕТ намеренно: она едет заголовком `X-DP-V`. Положи
-    её в данные — и отпечаток менялся бы при каждом обновлении exe, хотя день
-    тот же; клиент и так перезагружается по заголовку.
-    ⏳ `updated` (максимум отметок данных дня) тоже нет: отпечаток уже
-    отвечает «менялось или нет», а поле, посчитанное неосторожно от
-    `datetime.now()`, вернуло бы ровно ту болезнь, от которой ушли 08-20.
-    """
+    """Живое состояние экрана данными: 204 «прежнее» или 200 со снимком (разбор — schedule-card.md)."""
     if (deny := api_guard(request)) is not None:
         return deny
     build = _LIVE_SCREENS.get(screen)
@@ -242,15 +151,7 @@ async def api_live(request: Request, screen: str = Query("panel"),
 
 @router.get("/api/schedule/canvas")
 async def api_canvas(request: Request, date_q: str = Query("", alias="date")):
-    """Канва панели дня: ряды, колонки, блоки с геометрией.
-
-    ⛔ Это НЕ `/api/schedule/day` в другой раскладке. Ключ колонки у канвы
-    свой: легаси-строка без `doctor_id`, но с именем живого врача, получает
-    здесь ОТДЕЛЬНУЮ колонку с формой relink, а день сливает её в колонку
-    врача. Возьми клиент панели данные дня — визит выпавшего из справочника
-    врача исчез бы с экрана, а час выглядел бы свободным.
-    ⚠️ `?doctor=` здесь нет намеренно: панель показывает день целиком.
-    """
+    """Канва панели дня: свой ключ колонки, не день в другой раскладке; `?doctor=` нет — день целиком."""
     if (deny := api_guard(request)) is not None:
         return deny
     return msg_json(True, data=await _canvas_model(_screen(date_q), my_scope()))
@@ -260,28 +161,7 @@ async def api_canvas(request: Request, date_q: str = Query("", alias="date")):
 async def api_add(request: Request, date_q: str = Query("", alias="date"),
                   doctor: str = Query(""), f: str = Query(""),
                   screen: str = Query("")):
-    """Ручная запись: {date, time, doctor, service, name, phone, nophone, birth, sms?, duration?, room?, pid?,
-    earlier?}.
-
-    `earlier` — галочка «Vrea mai devreme»: только `true` ставит просьбу; нет ключа — без неё.
-
-    `pid` — фиша, выбранная в окне: визит ей по номеру (`_book_pick`), имя и телефон не читаются.
-
-    `room` — нет ключа: сервер ставит первый свободный кабинет врача.
-
-    ⚠️ `duration` — длительность, выбранная в окне РУКАМИ (10.11): нет ключа —
-    длительность услуги, как было; есть — визит с признаком `duration_set`.
-
-    ⚠️ `nophone` — намерение ИЗ ФОРМЫ, а не «телефон пустой» (прайор 08-16):
-    пустой номер без галочки остаётся отказом `bad_phone`.
-    ⚠️ `sms` — галочка «SMS reminder»: только `true`/`false` считается ответом
-    пациента; нет ключа или не bool — «не сообщали», `sms_off` не тронут.
-    ⚠️ `screen` — «я поверхность со своей моделью, состояния мне не давай»
-    (`panel`, `med`, `new_appt`; разбор в `_done`). ⛔ Параметр обязан быть ОБЪЯВЛЕН, а не
-    просто послан: неизвестный параметр строки запроса FastAPI молча
-    игнорирует, и маршрут
-    ответил бы полной моделью дня, не сказав об этом ничем.
-    """
+    """Ручная запись {date, time, doctor, service, name, phone, nophone, birth, done?, sms?, duration?, room?, pid?, earlier?}."""
     if (deny := api_guard(request)) is not None:
         return deny
     body = await api_body(request)
@@ -388,14 +268,7 @@ def _pick_view(p: dict) -> dict:
 
 @router.post("/api/schedule/sms-of")
 async def api_sms_of(request: Request):
-    """{phone} → `{sms}`: с чем стоит галочка «SMS reminder» окна записи для
-    этого номера. Пациент есть — его нынешнее согласие (НЕ `sms_off`), нет —
-    `true`: новый пациент напоминания получает (Олег 22.10).
-
-    ⚠️ POST, а не `?phone=` в адресе: номер пациента не едет строкой запроса.
-    Только читает. Под `PERM_SMS` — тому, кому галочку не рисуют, и ответ
-    про чужое согласие не нужен.
-    """
+    """{phone} → `{sms}` галочки «SMS reminder»: согласие пациента, новому — `true`; номер — телом, не адресом."""
     if (deny := api_require(request, PERM_SMS)) is not None:
         return deny
     body = await api_body(request)
@@ -409,13 +282,7 @@ async def api_sms_of(request: Request):
 async def api_note(request: Request, date_q: str = Query("", alias="date"),
                    doctor: str = Query(""), f: str = Query(""),
                    screen: str = Query("")):
-    """Заметка стойки: {date, time, doctor, text, until}. `until` — ГОЛЫЙ час
-    (18, не «18:00»), верхняя граница открытая.
-
-    ⚠️ Поле отказа всегда «text»: `bad` здесь означает и пустой текст, и
-    границы задом наперёд, и неизвестного врача, а правит человек в этом
-    диалоге ровно одно поле — текст. Врач и час приходят из ячейки.
-    """
+    """Заметка стойки {date, time, doctor, text, until}: `until` — голый час (18), граница открытая."""
     if (deny := api_guard(request)) is not None:
         return deny
     body = await api_body(request)
@@ -425,6 +292,7 @@ async def api_note(request: Request, date_q: str = Query("", alias="date"),
         return deny
     code = await _add_note(_s(body, "date"), _s(body, "time"), _s(body, "doctor"),
                            _s(body, "text"), _s(body, "until"))
+    # поле отказа всегда text: врач и час приходят из ячейки, человек правит только текст
     return await _done(code, _screen(date_q), doctor, field="text", f=f,
                        screen=screen)
 
@@ -434,11 +302,7 @@ async def api_comment(request: Request, appt_id: int,
                       date_q: str = Query("", alias="date"),
                       doctor: str = Query(""), f: str = Query(""),
                       screen: str = Query("")):
-    """Комментарий ресепшена: {comment}. Пустая строка стирает его.
-
-    ⚠️ `screen` — «я поверхность со своей моделью, состояния мне не давай»
-    (`panel`, `med`; разбор в `_done`).
-    """
+    """Комментарий ресепшена: {comment}; пустая строка стирает его."""
     if (deny := api_guard(request)) is not None:
         return deny
     if (deny := await api_own_appt(appt_id)) is not None:
@@ -452,14 +316,7 @@ async def api_comment(request: Request, appt_id: int,
 
 @router.get("/api/schedule/appointments/{appt_id}/service")
 async def api_service_options(request: Request, appt_id: int):
-    """На какие услуги можно сменить процедуру визита (22.10): {service_id,
-    options: [{id, label}]}. Окно визита спрашивает при открытии.
-
-    ⛔ Это НЕ состояние живой поверхности, а подсказка окна, как часы другой
-    даты у окна записи: список у всех визитов одного врача одинаков, и в
-    каждом блоке конверта он раздул бы каждый опрос главной. Правду при
-    смене говорит POST под `_slot_lock`.
-    """
+    """Подсказка окна визита при открытии: на какие услуги сменить процедуру и длительности; правду говорит POST."""
     if (deny := api_guard(request)) is not None:
         return deny
     if (deny := await api_own_appt(appt_id)) is not None:
@@ -467,8 +324,8 @@ async def api_service_options(request: Request, appt_id: int):
     cur = await db.appointment_brief(appt_id)
     if cur is None:
         return msg_json(False, "mv_gone", status=409)
-    # длительность визита и список длительностей (10.11) — той же подсказкой
-    # окна: карандаш длительности стоит по тому же флагу `service_edit`
+    # длительность визита и список длительностей — той же подсказкой окна:
+    # карандаш длительности стоит по тому же флагу `service_edit`
     return msg_json(True, data={"service_id": cur["service_id"] or "",
                                 "options": service_options(cur),
                                 "dur": int(cur["duration_min"] or 60),
@@ -481,13 +338,7 @@ async def api_service(request: Request, appt_id: int,
                       date_q: str = Query("", alias="date"),
                       doctor: str = Query(""), f: str = Query(""),
                       screen: str = Query("")):
-    """Смена процедуры у стоящей записи (окно визита, 22.10): {service_id}.
-
-    Ответ — как у комментария: дню журнала свежий день в его отборе, панели
-    (`screen=panel`) — код без состояния, она спрашивает канал. Отказ
-    называет причину (`svc_closed`, `svc_doc`, `outside`, `conflict`…), и окно
-    печатает её у себя: плашку экрана под открытым окном не видно.
-    """
+    """Смена процедуры у стоящей записи {service_id}; отказ окно печатает у себя — плашку под окном не видно."""
     if (deny := api_guard(request)) is not None:
         return deny
     if (deny := await api_own_appt(appt_id)) is not None:
@@ -504,12 +355,7 @@ async def api_duration(request: Request, appt_id: int,
                        date_q: str = Query("", alias="date"),
                        doctor: str = Query(""), f: str = Query(""),
                        screen: str = Query("")):
-    """Длительность визита руками (окно визита, 10.11.2026): {minutes}.
-
-    Ответ — как у смены процедуры: дню журнала свежий день, панели код без
-    состояния. Отказ называет причину (`dur_closed`, `bad_dur`, `outside`,
-    `conflict`…), окно печатает её у себя.
-    """
+    """Длительность визита руками (окно визита): {minutes}; ответ — как у смены процедуры."""
     if (deny := api_guard(request)) is not None:
         return deny
     if (deny := await api_own_appt(appt_id)) is not None:
@@ -611,20 +457,12 @@ async def api_wa(request: Request, appt_id: int):
 @router.get("/api/chair")
 async def api_chair(request: Request, doctor: str = Query(""),
                     date_q: str = Query("", alias="date")):
-    """Экран «у кресла» (контракт `docs/dentpilot-2/chair-mode.md`): кто у
-    врача в кресле, кто не завершён, кто в очереди, и матрица кнопок исхода.
-
-    Чей экран — `chair.resolve_doctor`: `?doctor=`, иначе врач учётки;
-    никого — `doctor: null` и список врачей для выбора. `?date=` — для
-    проверок и «посмотреть вчера»; экран живёт сегодняшним днём.
-    ⚠️ Строки берутся тем же `of_doctor`, что у сетки врача, а слово статуса
-    и форма строки — той же `panel.agenda`, что у панели: второй сборки нет.
-    """
+    """Экран «у кресла» (`docs/dentpilot-2/chair-mode.md`): кресло, незавершённые, очередь — сборкой повестки панели."""
     if (deny := api_guard(request)) is not None:
         return deny
     d = _screen(date_q)
     scope = my_scope()
-    # права врача (22.10): врачу — своё кресло и только оно в списке, чужой
+    # права врача: врачу — своё кресло и только оно в списке, чужой
     # `?doctor=` молча заменяется своим; учётке без врача — ничьё и подсказка
     dk = _chair_doctor(doctor)
     shown = (eng.ACTIVE_DOCTORS.items() if scope is None
@@ -652,13 +490,7 @@ async def api_status(request: Request, appt_id: int,
                      date_q: str = Query("", alias="date"),
                      doctor: str = Query(""), f: str = Query(""),
                      screen: str = Query("")):
-    """Исход визита: {to}. Удача отвечает ПУСТЫМ кодом — баннера у неё нет;
-    отказ называет, ЧТО занято (conflict / dup).
-
-    ⚠️ Слово не из конвейера — 422: вкладка, приславшая небывалый статус,
-    обязана услышать отказ, иначе покажет пациента «в кресле», когда он туда
-    не переходил.
-    """
+    """Исход визита {to}: удача — пустым кодом; слово не из конвейера — 422, вкладка обязана услышать отказ."""
     if (deny := api_guard(request)) is not None:
         return deny
     if (deny := await api_own_appt(appt_id)) is not None:
@@ -675,15 +507,10 @@ async def api_move(request: Request, appt_id: int,
                    date_q: str = Query("", alias="date"),
                    doctor: str = Query(""), f: str = Query(""),
                    screen: str = Query("")):
-    """Перенос: {date, time, doctor, room?} — один маршрут у перетаскивания и окна «Mută».
-
-    ⚠️ Проверки серверные и в полном составе: браузер не кладёт блок в
-    закрытую ячейку, но верить ему нельзя — часы клиники и график врача
-    меняются на другом экране, а вкладка живёт долго.
-    """
+    """Перенос {date, time, doctor, room?} — один маршрут у перетаскивания и «Mută»; проверки все на сервере."""
     if (deny := api_guard(request)) is not None:
         return deny
-    # свой ли визит — и к своему ли врачу: обе двери правила (22.10)
+    # свой ли визит — и к своему ли врачу: обе двери правила
     if (deny := await api_own_appt(appt_id)) is not None:
         return deny
     body = await api_body(request)
