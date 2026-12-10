@@ -1,8 +1,5 @@
-// Где что лежит у оболочки (контракт § 1).
-//
-// ⭐ BASE — папка DentPilot.exe: там `engine\`, `install.json`, `demo.flag`.
-// Папку ДАННЫХ клиники оболочка не знает и не угадывает: её считает движок и
-// сообщает словом `ready` (поле `data`).
+// Где что лежит у оболочки (контракт § 1). Папку ДАННЫХ клиники оболочка не знает и не угадывает:
+// её считает движок и сообщает словом `ready` (поле `data`).
 
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
@@ -38,17 +35,13 @@ impl Paths {
         let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("DentPilot.exe"));
         let base = exe.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
         let mine = local_app_data().join("DentPilot");
-        // Те же пути, что `desktop.profile_dir()`: стенд (`DENTART_PROFILE_DIR`),
-        // иначе профиль учётки. (Режим флешки `portable.flag` снят 22.10.2026:
-        // никакая сборка его не ставила, а программа-папка в нём не обновлялась.)
-        // ⛔ Не папка клиники: `ProgramData` общая на всех учёток, и кука
-        // входа одного человека досталась бы другому.
+        // Те же пути, что `desktop.profile_dir()`: стенд (`DENTART_PROFILE_DIR`), иначе профиль учётки —
+        // не `ProgramData`: она общая на всех учёток, и кука входа одного человека досталась бы другому.
         let (profile, stand) = match env_abs("DENTART_PROFILE_DIR") {
             Some(p) => (p, true),
             None => (mine.join("webview"), false),
         };
-        // shell.json — по учётке Windows всегда; у стенда — рядом с его
-        // профилем, а не у Олега.
+        // shell.json — по учётке Windows; у стенда — рядом с его профилем: shell.json программы цел.
         let state = if stand {
             profile.parent().map(Path::to_path_buf).unwrap_or_else(|| profile.clone())
         } else {
@@ -91,13 +84,8 @@ pub fn log(msg: &str) {
     }
 }
 
-// ---- авария -----------------------------------------------------------------
-// panic="abort": после хука процесс уходит сразу (c0000409, данные 7), движок
-// гасит задание, а окна с текстом нет — без этой строки от паники не осталось
-// бы ничего, кроме записи Windows со смещением в exe без символов.
-// ⛔ Сам хук не паникует и не ждёт: ни unwrap, ни `thread::current()` (она
-// паникует после разрушения TLS потока), замок журнала — только `try_lock`;
-// не вышло записать — молча дальше.
+// Авария: при panic="abort" процесс уходит сразу после хука. Сам хук не паникует и не ждёт: ни unwrap,
+// ни `thread::current()` (паникует после разрушения TLS потока), замок журнала — только `try_lock`.
 
 /// `PANIC <сообщение> at <файл:строка> thread=<имя> tid=<n>` — в журнал
 /// оболочки (у сторожа — его `watch.log`). Ставится первым делом в `main()`.

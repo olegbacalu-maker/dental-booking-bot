@@ -1,19 +1,5 @@
-// Свои обработчики WebView2 поверх Tauri (то, чего у Tauri 2.12 нет в API).
-//
-// ⭐ Канал `dpShell.send` — `chrome.webview.postMessage`. Почему не переход на
-// служебный адрес (как в песочнице): переход будит `beforeunload` страницы —
-// экран с несохранённой формой спросил бы «покинуть страницу?» на каждое
-// «Mărește». Сообщение страницу не трогает вовсе.
-// ⚠️ Форма сообщения — СТРОКА вида запроса IPC Tauri с чужим ключом
-// (`__TAURI_INVOKE_KEY__: "dpShell"`). Проверено опытом 18.10: обработчик
-// Tauri стоит в цепочке WebView2 первым; объект он не читает, падает — и
-// WebView2 дальше по цепочке (до нас) сообщение НЕ несёт. Строку, не
-// похожую на запрос, Tauri разбирает с ошибкой и пишет её в консоль
-// страницы; запрос с чужим ключом отбрасывает молча (`Webview::on_message`).
-// Нужно только строке быть таким запросом — права IPC это не даёт никакие.
-// ⛔ Чьё сообщение — проверяется по адресу ДОКУМЕНТА, приславшего его
-// (`Source`), а не по содержимому: программа — только с адреса движка,
-// полоса меню — только со своей страницы оболочки.
+// Свои обработчики WebView2 поверх Tauri. `dpShell.send` — СТРОКА запроса IPC Tauri с чужим ключом: объект
+// обработчик Tauri (первый в цепочке) не читает и цепочку рвёт; отправитель — по адресу документа.
 
 use serde_json::Value;
 use tauri::webview::Webview;
@@ -62,11 +48,8 @@ pub fn attach(wv: &Webview<Wry>, who: Who) {
         };
         unsafe {
             if let Ok(s) = core.Settings() {
-                // ⭐ Клавиши браузера (F5, Ctrl+P, Ctrl+F, Ctrl+N, Ctrl+плюс…) — у
-                // страницы: она ловит их по ОДНОМУ списку команд (контракт § 3) и
-                // уводит `win:*` сюда. Включённые здесь, они срабатывали бы
-                // вдобавок: Ctrl+F открыл бы поиск Edge поверх «Caută pacient».
-                // Правка в поле (Ctrl+C/V/X/A/Z/Y) от этого не зависит.
+                // Клавиши браузера ловит страница по своему списку команд (контракт § 3); включённые
+                // здесь, они срабатывали бы вдобавок: Ctrl+F открыл бы поиск Edge поверх «Caută pacient».
                 if let Ok(s3) = s.cast::<ICoreWebView2Settings3>() {
                     let _ = s3.SetAreBrowserAcceleratorKeysEnabled(false);
                 }
@@ -129,12 +112,8 @@ fn on_message(app: &AppHandle, who: Who, src: &str, json: &str) {
     }
 }
 
-/// Правая кнопка (разбор 18.10: «в поле нельзя Вставить мышью»): родное меню
-/// WebView2 — только про ПРАВКУ. В поле — отменить/вырезать/копировать/
-/// вставить/выделить всё; на выделенном тексте — копировать; на остальной
-/// странице меню нет вовсе: «Назад», «Сохранить как», «Печать» страницы и
-/// «Найти в интернете» окну программы ни к чему.
-/// ⚠️ Подписи рисует Edge языком браузера — `--lang=ro` (main.rs::BROWSER_ARGS), не языком Windows.
+/// Правая кнопка: родное меню WebView2 — только правка (в поле — всё, на выделенном — «копировать», иначе
+/// меню нет). Подписи Edge рисует языком браузера (`--lang=ro` в `BROWSER_ARGS`), не языком Windows.
 unsafe fn context_menu(core: &ICoreWebView2) {
     let Ok(c11) = core.cast::<ICoreWebView2_11>() else { return };
     let handler = ContextMenuRequestedEventHandler::create(Box::new(|_, args| {
@@ -146,10 +125,8 @@ unsafe fn context_menu(core: &ICoreWebView2) {
     let _ = c11.add_ContextMenuRequested(&handler, &mut token);
 }
 
-/// Второе и следующие скачивания одной страницы Edge держит вопросом «сайт
-/// хочет загрузить несколько файлов» (найдено опытом 18.10: копия базы,
-/// «Exportă», документ подряд). С адреса движка — разрешено: каждое
-/// скачивание и так идёт через окно «Сохранить как», молча файлов не будет.
+/// Второе скачивание одной страницы Edge держит вопросом «несколько файлов»; с адреса движка — разрешено:
+/// каждое и так идёт через окно «Сохранить как», молча файлов не будет.
 unsafe fn permissions(core: &ICoreWebView2, app: AppHandle) {
     let handler = PermissionRequestedEventHandler::create(Box::new(move |_, args| {
         let Some(args) = args else { return Ok(()) };
@@ -168,7 +145,7 @@ unsafe fn permissions(core: &ICoreWebView2, app: AppHandle) {
     let _ = core.add_PermissionRequested(&handler, &mut token);
 }
 
-// ⛔ без «Эмодзи»: знаки вне Inter уходят в системный шрифт (CLAUDE.md)
+// без «Эмодзи»: знаки вне Inter уходят в системный шрифт (CLAUDE.md)
 const EDIT_ITEMS: [&str; 7] = ["undo", "redo", "cut", "copy", "paste", "pasteAndMatchStyle", "selectAll"];
 
 unsafe fn filter_menu(args: &ICoreWebView2ContextMenuRequestedEventArgs) {
