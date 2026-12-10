@@ -57,7 +57,7 @@ describe('вид по состоянию', () => {
     expect(l.fin.every((f) => f === FINISH.zirconia)).toBe(true)
   })
 
-  it('имплантат без коронки (30.10): винт и формирователь, ни коронки, ни корней; готовый имплант формирователя не имеет', () => {
+  it('имплантат без коронки: винт и формирователь, ни коронки, ни корней; готовый имплант формирователя не имеет', () => {
     const l = targetLook(tooth('implant_fc'), PALETTE)
     expect([l.screw, l.cap, l.roots, l.crown, l.implant]).toEqual([true, true, false, false, false])
     expect(targetLook(tooth('implant'), PALETTE).cap).toBe(false)
@@ -81,7 +81,7 @@ describe('вид по состоянию', () => {
     expect([abutment.gold, abutment.roots]).toEqual([false, true])
   })
 
-  it('⭐ отсутствующий — пустое место с пунктиром шейки, БЕЗ коронки (26.09: призрак 0,22 читался целым зубом); удалённый — лунка', () => {
+  it('отсутствующий — пустое место с пунктиром шейки, БЕЗ коронки (призрак 0,22 читался целым зубом); удалённый — лунка', () => {
     const ghost = targetLook(tooth('lipsa'), PALETTE)
     expect([ghost.ghost, ghost.gap, ghost.crown, ghost.roots, ghost.socket]).toEqual([true, true, false, false, false])
     const gone = targetLook(tooth('extras'), PALETTE)
@@ -114,7 +114,7 @@ describe('вид по состоянию', () => {
 })
 
 describe('прозрачность материала', () => {
-  it('⭐ смена transparent просит пересборку программы (OPAQUE в шейдере three r151+), повтор того же значения — нет', () => {
+  it('смена transparent просит пересборку программы (OPAQUE в шейдере three r151+), повтор того же значения — нет', () => {
     const m = { transparent: false, needsUpdate: false }
     setTransparent(m, true)
     expect(m).toEqual({ transparent: true, needsUpdate: true })
@@ -150,7 +150,7 @@ describe('тот же вид', () => {
     expect(sameLook(null, targetLook(t, PALETTE))).toBe(false)
   })
 
-  it('⭐ смена КАЖДОГО поля по отдельности — уже не тот же вид (список полей берётся из самого вида)', () => {
+  it('смена КАЖДОГО поля по отдельности — уже не тот же вид (список полей берётся из самого вида)', () => {
     const base = targetLook(tooth('ok', { O: 'carie' }, ['tratament']), PALETTE)
     const keys = Object.keys(base) as (keyof Look)[]
     expect(keys.length).toBeGreaterThan(10)
@@ -168,8 +168,7 @@ describe('тот же вид', () => {
   })
 })
 
-/* Вид «Simplu» (прототип 19.10, в продукте с 24.10): отделка поверхности по
-   смыслу — блеск, лак, шероховатость. Цвет остаётся за палитрой сервера. */
+/* Отделка поверхности по смыслу — блеск, лак, шероховатость; цвет остаётся за палитрой сервера. */
 describe('отделка по смыслу', () => {
   it('у поверхности с находкой — своя отделка (порядок SURF: O V L M D), остальные — эмаль', () => {
     const l = targetLook(tooth('ok', { O: 'carie', M: 'obturatie', D: 'obturatie' }), PALETTE)
@@ -189,7 +188,7 @@ describe('отделка по смыслу', () => {
     expect(finishFor(false, false, undefined)).toBe(FINISH.enamel)
   })
 
-  it('⭐ отделка не трогает цвет: цвета поверхностей те же, что у палитры сервера', () => {
+  it('отделка не трогает цвет: цвета поверхностей те же, что у палитры сервера', () => {
     const l = targetLook(tooth('ok', { O: 'carie' }), PALETTE)
     expect(l.cols[0]).toBe(lerpHex(COLOR.enamel, 0xef4444, 0.6))
     for (const f of Object.values(FINISH)) {

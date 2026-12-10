@@ -5,11 +5,8 @@ import { anchorsFor, archFrame, buildGum, gumWarpFrame, stripesFor, warpGum, WAR
 import { occlusionPlan, placeOf } from './occlusionPlan'
 import { toCls } from './toothGeometry'
 
-/* Десна вслед за зубами по плану прикуса (этап 4 «ocluzie», вариант (б2)
-   координатора 07.11): сегменты 4–8 по сторонам и «веер» 43–33. Сцена не
-   перестраивает десну (~57 мс на челюсть), а деформирует её вершины теми же
-   жёсткими преобразованиями, что зубы (`warpGum`). Кадр «до/после» —
-   `design/ocluzie-3d/stage4/final/sides-gum-zoom.png`. */
+/* Десна вслед за зубами по плану прикуса: сцена не перестраивает её (~57 мс на челюсть), а двигает вершины теми же
+   жёсткими преобразованиями, что зубы (`warpGum`). Кадр — `design/ocluzie-3d/stage4/final/sides-gum-zoom.png`. */
 
 const SLOW = { timeout: 30000 }
 const U = buildJaw(UPPER, true)
@@ -37,12 +34,12 @@ const warpFor = (to: (n: number, p: PlacedTooth) => PlacedTooth, w0 = WARP_W0, w
 }
 
 describe('десна вслед за зубами (`warpGum`)', () => {
-  it('⭐ все зубы на местах раскладки — та же сетка, число в число', () => {
+  it('все зубы на местах раскладки — та же сетка, число в число', () => {
     const { out } = warpFor((_n, p) => p)
     expect(Array.from(out)).toEqual(Array.from(Float32Array.from(gum.positions)))
   })
 
-  it('⭐ у шейки вершина идёт ровно со своим зубом; тело без ступени на границе сегментов 3|4', SLOW, () => {
+  it('у шейки вершина идёт ровно со своим зубом; тело без ступени на границе сегментов 3|4', SLOW, () => {
     const plan = occlusionPlan({ angle_dr: 'II/1', angle_st: 'III' }, S, (GAP - GAP_CLOSED) / 2)
     if (!plan) throw new Error('нет плана')
     const { out, wt } = warpFor((n, p) => placeOf(n, p, plan.teeth, 1))

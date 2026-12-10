@@ -2,11 +2,8 @@ import { gumStore, gumTarget, type GumStore } from './occlusionGum'
 import { occlusionPlan, type ToothShape } from './occlusionPlan'
 import type { AskPlan, AskShape, GumMsg, Reply, ShapeMsg } from './occlusionAsync'
 
-/* Прикус в 3D: план и конечная форма десны ВНЕ главного потока (координатор 08.11:
-   ни одного куска > 50 мс от плана при открытии вкладки и «Ocluzie»). Чистые числа
-   (`occlusionPlan`, `occlusionGum`), three здесь нет; формулы — те же модули, что
-   у сцены, поэтому план из воркера равен плану на месте (`occlusionAsync.test`).
-   Едет внутри бандла (`?worker&inline`): отдельный файл не прошёл бы маршрут статики. */
+/* План и конечная форма десны прикуса ВНЕ главного потока; формулы — те же модули, что у сцены, и план воркера равен
+   плану на месте. Едет внутри бандла (`?worker&inline`): отдельный файл не прошёл бы маршрут статики. */
 
 // типы проекта — DOM; у воркера свой `self` (lib webworker рядом с DOM даёт двойные имена)
 const ctx = self as unknown as {

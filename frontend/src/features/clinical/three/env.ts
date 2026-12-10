@@ -1,17 +1,10 @@
 import type * as T3 from 'three'
 import type { Three } from './loadThree'
 
-/* Окружение для отражений — «комната» (вид «Simplu», прототип 19.10, в продукте
-   с 24.10; до того — студия из пяти панелей, 06.10). Перенос КОДОМ класса
-   `RoomEnvironment` из three r180 (`examples/jsm/environments/RoomEnvironment.js`,
-   MIT, © 2010-2025 three.js authors; он сам — EnvironmentScene из
-   google/model-viewer): аддонов в `three.module.min.js`, который грузит
-   `loadThree`, нет, а отдельный файл рядом с бандлом прописывался бы в четырёх
-   местах (vite.config.ts, оба игнора, demo/Dockerfile). Числа — как в r180.
-   Комната с шестью коробками и шестью светящимися панелями сворачивается PMREM в
-   карту окружения: эмаль и лак получают мягкие блики по форме, металл коронки и
-   титан винта — отражение. Ноль ассетов; сцена комнаты живёт только на время
-   свёртки. THREE приходит параметром — модуль импортирует только типы. */
+/* Окружение для отражений — «комната»: перенос кодом `RoomEnvironment` из three r180
+   (`examples/jsm/environments/RoomEnvironment.js`, MIT, © 2010-2025 three.js authors;
+   он сам — EnvironmentScene из google/model-viewer): аддонов в загружаемом three нет.
+   Числа — как в r180; THREE приходит параметром, модуль импортирует только типы. */
 
 /** лампа под потолком: положение, сила, дальность, затухание */
 const ROOM_LAMP = [0.418, 16.199, 0.3, 900, 28, 2] as const

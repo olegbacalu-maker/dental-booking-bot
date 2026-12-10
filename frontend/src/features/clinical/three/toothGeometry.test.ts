@@ -43,7 +43,7 @@ describe('корни и винт', () => {
     for (const m of [one, two, three]) {
       expect(finite(m)).toBe(true)
       expect(triangles(m)).toBeGreaterThan(100)
-      // корни уходят вниз от шейки на длину сервера, не длиннее ×1.02 плюс шейка
+      // корни уходят вниз от шейки на длину сервера, не длиннее ×1,02 плюс шейка
       const ys = m.positions.filter((_v, i) => i % 3 === 1)
       expect(Math.max(...ys)).toBeCloseTo(0, 5)
       expect(Math.min(...ys)).toBeLessThan(-GEOM.incisor_c.root * 0.9)
