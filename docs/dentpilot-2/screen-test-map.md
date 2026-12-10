@@ -313,7 +313,7 @@
 | `GET /clinic-logo` | other | 14 | settings_api, theme | 412 | — |
 | `GET /cont/{ticket}` | HTML | 9 | cont_link | 19 | — |
 | `GET /favicon.ico` | other | 5 | admin, demo | 389 | — |
-| `GET /health` | other | 4 | admin, demo, guards, hardening, harness_client, harness_ports, license_renew, netcheck, pin | 1063 | — |
+| `GET /health` | other | 4 | admin, demo, guards, hardening, harness_client, harness_ports, netcheck, pin | 946 | — |
 | `GET /icon-{px}.png` | other | 11 | admin, demo | 389 | — |
 | `GET /manifest.webmanifest` | other | 19 | admin, demo | 389 | — |
 | `GET /plata/{ticket}` | HTML | 9 | cont_link, paylink, sms | 337 | — |
