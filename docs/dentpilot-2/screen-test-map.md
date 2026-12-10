@@ -222,15 +222,15 @@
 
 | Маршрут | Тип | стр | Наборы | Проверок | Экран React |
 |---|---|---|---|---|---|
-| `GET /admin` | HTML | 28 | admin, admin_canvas, api, backup, cont_link, dbcrypt, demo, desk, doctor_rights, doctors, gcal, gcal_doctor, hardening, lab, lab_pages, license_email, license_existing, license_gate, license_page, license_renew, license_terms, migrate, notices, notices_api, orders, patient_card, patients_api, paylink, pimport, pin, plan_tpl, plink, react_default, recall, registre, review3_auth, schedule_api, settings_api, sms, split, stats_api, stock, stock_tc, structure, tarife, theme, update_server, visit_api, visit_tpl, waitlist | 5228 | schedule_dash |
-| `GET /admin/all` | HTML | 17 | admin, admin_canvas, demo, doctor_rights, doctors, gcal, notices_api, pin, schedule_api, stats_api, visit_api | 1510 | schedule_all |
+| `GET /admin` | HTML | 7 | admin, admin_canvas, api, backup, cont_link, dbcrypt, demo, desk, doctor_rights, doctors, gcal, gcal_doctor, hardening, lab, lab_pages, license_email, license_existing, license_gate, license_page, license_renew, license_terms, migrate, notices, notices_api, orders, patient_card, patients_api, paylink, pimport, pin, plan_tpl, plink, react_default, recall, registre, review3_auth, schedule_api, settings_api, sms, split, stats_api, stock, stock_tc, structure, tarife, theme, update_server, visit_api, visit_tpl, waitlist | 5228 | schedule_dash |
+| `GET /admin/all` | HTML | 12 | admin, admin_canvas, demo, doctor_rights, doctors, gcal, notices_api, pin, schedule_api, stats_api, visit_api | 1510 | schedule_all |
 | `GET /admin/cabinet` | HTML | 10 | chair, doctor_rights | 123 | chair |
-| `GET /admin/doctor/{dk}` | HTML | 16 | admin, doctor_rights, pin, schedule_api | 923 | schedule_doctor |
+| `GET /admin/doctor/{dk}` | HTML | 15 | admin, doctor_rights, pin, schedule_api | 923 | schedule_doctor |
 | `GET /admin/export.xlsx` | FILE | 45 | admin, doctor_rights, pin, rooms | 891 | — |
 | `GET /admin/google` | HTML | 4 | gcal, plan_tpl, settings_api | 502 | gcal |
 | `GET /admin/locuri` | HTML | 7 | waitlist | 181 | schedule_places |
-| `GET /admin/week` | HTML | 13 | admin, demo, schedule_api | 580 | schedule_week |
-| `GET /api/chair` | JSON | 36 | admin, chair, doctor_rights, rooms | 614 | — |
+| `GET /admin/week` | HTML | 9 | admin, demo, schedule_api | 580 | schedule_week |
+| `GET /api/chair` | JSON | 28 | admin, chair, doctor_rights, rooms | 614 | — |
 | `GET /api/gcal` | JSON | 6 | gcal, gcal_auto, gcal_doctor, migrate | 581 | — |
 | `POST /api/gcal/auto` | JSON | 12 | gcal_auto | 105 | — |
 | `POST /api/gcal/batch/check` | JSON | 14 | gcal_auto | 105 | — |
@@ -251,23 +251,23 @@
 | `POST /api/gcal/moves/undo` | JSON | 13 | gcal_auto | 105 | — |
 | `POST /api/gcal/sms` | JSON | 10 | gcal_auto | 105 | — |
 | `POST /api/gcal/source` | JSON | 11 | gcal, gcal_link | 245 | — |
-| `POST /api/schedule/appointments` | JSON | 53 | activity, admin, admin_canvas, appt_pick, chair, day_actions, day_forms, desk, doctor_windows, doctors, gcal_auto, hardening, next_visit, patient_card, patients_api, plan_acord, privacy, react_default, schedule_api, stats_api, visit, visit_api, visit_tpl | 1936 | — |
-| `POST /api/schedule/appointments/{appt_id}/comment` | JSON | 18 | activity, admin, admin_canvas, booking, chair, day_actions, day_forms, desk, doctor_rights, doctor_windows, doctors, gcal_auto, next_visit, odontogram_api, panel_model, patient_card, pimport, plink, privacy, recall, rooms, schedule_api, sms, stats_api, structure, tarife, visit, visit_api, waitlist | 3343 | — |
-| `POST /api/schedule/appointments/{appt_id}/duration` | JSON | 19 | activity, admin, admin_canvas, booking, chair, day_actions, day_forms, desk, doctor_rights, doctor_windows, doctors, gcal_auto, next_visit, odontogram_api, panel_model, patient_card, pimport, plink, privacy, recall, rooms, schedule_api, sms, stats_api, structure, tarife, visit, visit_api, waitlist | 3343 | — |
+| `POST /api/schedule/appointments` | JSON | 32 | activity, admin, admin_canvas, appt_pick, chair, day_actions, day_forms, desk, doctor_windows, doctors, gcal_auto, hardening, next_visit, patient_card, patients_api, plan_acord, privacy, react_default, schedule_api, stats_api, visit, visit_api, visit_tpl | 1936 | — |
+| `POST /api/schedule/appointments/{appt_id}/comment` | JSON | 14 | activity, admin, admin_canvas, booking, chair, day_actions, day_forms, desk, doctor_rights, doctor_windows, doctors, gcal_auto, next_visit, odontogram_api, panel_model, patient_card, pimport, plink, privacy, recall, rooms, schedule_api, sms, stats_api, structure, tarife, visit, visit_api, waitlist | 3343 | — |
+| `POST /api/schedule/appointments/{appt_id}/duration` | JSON | 14 | activity, admin, admin_canvas, booking, chair, day_actions, day_forms, desk, doctor_rights, doctor_windows, doctors, gcal_auto, next_visit, odontogram_api, panel_model, patient_card, pimport, plink, privacy, recall, rooms, schedule_api, sms, stats_api, structure, tarife, visit, visit_api, waitlist | 3343 | — |
 | `POST /api/schedule/appointments/{appt_id}/earlier` | JSON | 15 | activity, admin, admin_canvas, booking, chair, day_actions, day_forms, desk, doctor_rights, doctor_windows, doctors, gcal_auto, next_visit, odontogram_api, panel_model, patient_card, pimport, plink, privacy, recall, rooms, schedule_api, sms, stats_api, structure, tarife, visit, visit_api, waitlist | 3343 | — |
-| `POST /api/schedule/appointments/{appt_id}/move` | JSON | 23 | activity, admin, admin_canvas, booking, chair, day_actions, day_forms, desk, doctor_rights, doctor_windows, doctors, gcal, gcal_auto, next_visit, odontogram_api, panel_model, patient_card, pimport, plink, privacy, recall, rooms, schedule_api, sms, stats_api, structure, tarife, visit, visit_api, waitlist | 3501 | — |
+| `POST /api/schedule/appointments/{appt_id}/move` | JSON | 18 | activity, admin, admin_canvas, booking, chair, day_actions, day_forms, desk, doctor_rights, doctor_windows, doctors, gcal, gcal_auto, next_visit, odontogram_api, panel_model, patient_card, pimport, plink, privacy, recall, rooms, schedule_api, sms, stats_api, structure, tarife, visit, visit_api, waitlist | 3501 | — |
 | `GET /api/schedule/appointments/{appt_id}/next` | JSON | 22 | activity, admin, admin_canvas, booking, chair, day_actions, day_forms, desk, doctor_rights, doctor_windows, doctors, gcal_auto, next_visit, odontogram_api, panel_model, patient_card, pimport, plink, privacy, recall, rooms, schedule_api, sms, stats_api, structure, tarife, visit, visit_api, waitlist | 3343 | — |
 | `GET /api/schedule/appointments/{appt_id}/next/place` | JSON | 20 | activity, admin, admin_canvas, booking, chair, day_actions, day_forms, desk, doctor_rights, doctor_windows, doctors, gcal_auto, next_visit, odontogram_api, panel_model, patient_card, pimport, plink, privacy, recall, rooms, schedule_api, sms, stats_api, structure, tarife, visit, visit_api, waitlist | 3343 | — |
 | `POST /api/schedule/appointments/{appt_id}/room` | JSON | 14 | activity, admin, admin_canvas, booking, chair, day_actions, day_forms, desk, doctor_rights, doctor_windows, doctors, gcal_auto, next_visit, odontogram_api, panel_model, patient_card, pimport, plink, privacy, recall, rooms, schedule_api, sms, stats_api, structure, tarife, visit, visit_api, waitlist | 3343 | — |
-| `GET /api/schedule/appointments/{appt_id}/service` | JSON | 23 | activity, admin, admin_canvas, booking, chair, day_actions, day_forms, desk, doctor_rights, doctor_windows, doctors, gcal_auto, next_visit, odontogram_api, panel_model, patient_card, pimport, plink, privacy, recall, rooms, schedule_api, sms, stats_api, structure, tarife, visit, visit_api, waitlist | 3343 | — |
-| `POST /api/schedule/appointments/{appt_id}/service` | JSON | 20 | activity, admin, admin_canvas, booking, chair, day_actions, day_forms, desk, doctor_rights, doctor_windows, doctors, gcal_auto, next_visit, odontogram_api, panel_model, patient_card, pimport, plink, privacy, recall, rooms, schedule_api, sms, stats_api, structure, tarife, visit, visit_api, waitlist | 3343 | — |
-| `POST /api/schedule/appointments/{appt_id}/status` | JSON | 20 | activity, admin, admin_canvas, booking, chair, day_actions, day_forms, desk, doctor_rights, doctor_windows, doctors, gcal_auto, next_visit, odontogram_api, panel_model, patient_card, patients_api, pimport, plan_acord, plan_insert, plink, privacy, recall, review2, rooms, scan, schedule_api, sms, stats_api, stock_tc, structure, tarife, visit, visit_api, visit_tpl, waitlist | 3669 | — |
+| `GET /api/schedule/appointments/{appt_id}/service` | JSON | 16 | activity, admin, admin_canvas, booking, chair, day_actions, day_forms, desk, doctor_rights, doctor_windows, doctors, gcal_auto, next_visit, odontogram_api, panel_model, patient_card, pimport, plink, privacy, recall, rooms, schedule_api, sms, stats_api, structure, tarife, visit, visit_api, waitlist | 3343 | — |
+| `POST /api/schedule/appointments/{appt_id}/service` | JSON | 14 | activity, admin, admin_canvas, booking, chair, day_actions, day_forms, desk, doctor_rights, doctor_windows, doctors, gcal_auto, next_visit, odontogram_api, panel_model, patient_card, pimport, plink, privacy, recall, rooms, schedule_api, sms, stats_api, structure, tarife, visit, visit_api, waitlist | 3343 | — |
+| `POST /api/schedule/appointments/{appt_id}/status` | JSON | 14 | activity, admin, admin_canvas, booking, chair, day_actions, day_forms, desk, doctor_rights, doctor_windows, doctors, gcal_auto, next_visit, odontogram_api, panel_model, patient_card, patients_api, pimport, plan_acord, plan_insert, plink, privacy, recall, review2, rooms, scan, schedule_api, sms, stats_api, stock_tc, structure, tarife, visit, visit_api, visit_tpl, waitlist | 3669 | — |
 | `GET /api/schedule/appointments/{appt_id}/wa` | JSON | 19 | activity, admin, admin_canvas, booking, chair, day_actions, day_forms, desk, doctor_rights, doctor_windows, doctors, gcal_auto, next_visit, odontogram_api, panel_model, patient_card, pimport, plink, privacy, recall, rooms, schedule_api, sms, stats_api, structure, tarife, visit, visit_api, waitlist | 3343 | — |
-| `GET /api/schedule/canvas` | JSON | 13 | admin_canvas, doctor_rights, harness_clock, schedule_api | 369 | — |
-| `GET /api/schedule/day` | JSON | 23 | admin, day_actions, desk, doctor_rights, next_visit, pin, recall, rooms, schedule_api, tarife | 1510 | — |
-| `POST /api/schedule/desk/call/{aid}` | JSON | 27 | admin_canvas, desk, doctor_rights, gcal_auto, plink, privacy, structure | 628 | — |
-| `GET /api/schedule/live` | JSON | 34 | admin, demo, desk, doctor_rights, lab, next_visit, plink, recall, rooms, schedule_api, waitlist | 1492 | — |
-| `POST /api/schedule/notes` | JSON | 21 | admin, admin_canvas, booking, chair, day_actions, day_forms, doctor_rights, next_visit, rooms, schedule_api | 1180 | — |
+| `GET /api/schedule/canvas` | JSON | 5 | admin_canvas, doctor_rights, harness_clock, schedule_api | 369 | — |
+| `GET /api/schedule/day` | JSON | 16 | admin, day_actions, desk, doctor_rights, next_visit, pin, recall, rooms, schedule_api, tarife | 1510 | — |
+| `POST /api/schedule/desk/call/{aid}` | JSON | 23 | admin_canvas, desk, doctor_rights, gcal_auto, plink, privacy, structure | 628 | — |
+| `GET /api/schedule/live` | JSON | 12 | admin, demo, desk, doctor_rights, lab, next_visit, plink, recall, rooms, schedule_api, waitlist | 1492 | — |
+| `POST /api/schedule/notes` | JSON | 16 | admin, admin_canvas, booking, chair, day_actions, day_forms, doctor_rights, next_visit, rooms, schedule_api | 1180 | — |
 | `POST /api/schedule/pick/match` | JSON | 15 | appt_pick | 21 | — |
 | `POST /api/schedule/pick/recent` | JSON | 16 | appt_pick | 21 | — |
 | `GET /api/schedule/places` | JSON | 14 | waitlist | 181 | — |
@@ -275,8 +275,8 @@
 | `POST /api/schedule/places/{offer_id}/move` | JSON | 10 | booking, day_actions, day_forms, doctor_rights, doctor_windows, gcal, gcal_auto, pimport, plink, rooms, sms, waitlist | 1502 | — |
 | `POST /api/schedule/places/{offer_id}/probe` | JSON | 10 | waitlist | 181 | — |
 | `POST /api/schedule/places/{offer_id}/send` | JSON | 9 | sms, waitlist | 461 | — |
-| `POST /api/schedule/sms-of` | JSON | 16 | pimport, sms | 528 | — |
-| `GET /api/schedule/week` | JSON | 14 | admin, doctor_rights, schedule_api | 595 | — |
+| `POST /api/schedule/sms-of` | JSON | 9 | pimport, sms | 528 | — |
+| `GET /api/schedule/week` | JSON | 10 | admin, doctor_rights, schedule_api | 595 | — |
 | `GET /google/back` | HTML | 6 | gapi, gcal_link | 175 | — |
 
 ## Точка входа — не мигрирует
@@ -431,7 +431,6 @@
 |---|---|---|
 | 77 | `POST /api/pimport/run` | 1 |
 | 64 | `GET /admin/settings/crypt/sheet` | 3 |
-| 53 | `POST /api/schedule/appointments` | 23 |
 | 51 | `POST /admin/update/run` | 2 |
 | 50 | `POST /api/pimport/undo` | 1 |
 | 47 | `POST /api/settings/backup/auto` | 3 |
@@ -439,3 +438,4 @@
 | 45 | `GET /admin/export.xlsx` | 4 |
 | 44 | `POST /api/settings/backup/restore/stage` | 2 |
 | 43 | `GET /admin/migration` | 2 |
+| 42 | `POST /api/pimport/check` | 1 |
