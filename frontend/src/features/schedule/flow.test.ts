@@ -3,7 +3,7 @@ import type { DashAgendaItem } from './dash'
 import { WAIT_LONG_MIN, WAIT_SHOW_MIN } from './dashFx'
 import { dur, flowOf, JUST_CAME_MIN, LATE_AFTER_MIN, LONG_MIN } from './flow'
 
-/* Поток пациента (03.10): чистые правила — границы порогов, кого задержит
+/* Поток пациента: чистые правила — границы порогов, кого задержит
    затянувшийся приём, кто какой врач. Экран — в DashRail.test. */
 
 const T = (h: number, m: number) => new Date(2026, 9, 6, h, m).getTime()
@@ -20,7 +20,7 @@ function it_(over: Partial<DashAgendaItem>): DashAgendaItem {
 }
 
 describe('flow.ts: пороги', () => {
-  it('⛔ пороги ожидания — ТЕ ЖЕ, что у «așteaptă N min» повестки и сетки', () => {
+  it('пороги ожидания — ТЕ ЖЕ, что у «așteaptă N min» повестки и сетки', () => {
     expect(LONG_MIN).toBe(WAIT_LONG_MIN)
     expect(JUST_CAME_MIN).toBe(WAIT_SHOW_MIN)
   })

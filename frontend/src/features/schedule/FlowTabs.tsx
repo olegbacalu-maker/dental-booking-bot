@@ -8,19 +8,8 @@ import { motionOk, stepMs } from '../../utils/motion'
 import type { DashActions } from './dash'
 import { dur, JUST_CAME_MIN, type Flow, type FlowKind, type FlowRow } from './flow'
 
-/* Поток пациента над «Agenda zilei» (03.10, вариант A по слову Олега: «вариант А
-   как ты сказал, делаем»): вкладки `Toate · Întârzie · A venit · În cabinet` с
-   цифрами. Строка — человек и ОДНО следующее действие, как в «De confirmat»;
-   клик по строке открывает ту же карточку визита, где живут «Nu a venit» и
-   остальные исходы.
-   ⛔ Слова СТАТУСОВ — с сервера: имя вкладки «A venit»/«În cabinet» и подпись
-   кнопки — это подпись кнопки, ВЕДУЩЕЙ в этот статус, из матрицы `actions`
-   (`core/visits._ACT_BUTTONS`). Второго словаря статусов в браузере нет — он
-   разводился дважды (08-12, 08-16). «Toate» и «Întârzie» — слова ВИДА, не
-   статусы, и живут здесь.
-   ⛔ Цвета — смысла, не темы: фиолетовый «a venit» и синий «în cabinet» те же,
-   что у плашек повестки; красное — ждёт или опаздывает от 15 минут; янтарное —
-   опоздание и приём сверх плана. */
+/* Поток пациента над «Agenda zilei»: строка — человек и одно следующее действие. Слова статусов — из
+   матрицы `actions` сервера («Toate», «Întârzie» — слова вида); цвета — смысла, не темы. */
 
 export type FlowTo = 'waiting' | 'arrived' | 'done'
 export type FlowTab = 'all' | FlowKind
@@ -48,9 +37,7 @@ const NEXT: Record<FlowKind, FlowTo> = { late: 'waiting', waiting: 'arrived', in
 
 export type FlowLabels = Record<FlowTo, string>
 
-/** Подписи статусов из матрицы кнопок: подпись кнопки, ВЕДУЩЕЙ в статус.
- *  ⚠️ Запасное значение — код статуса: матрица его всегда несёт (её держит
- *  прогон), а пустая вкладка была бы хуже кода. */
+/** Подпись статуса — подпись кнопки, ведущей в него; запасное — код статуса: пустая вкладка хуже кода. */
 export function flowLabels(actions: DashActions): FlowLabels {
   const find = (to: FlowTo) => {
     for (const btns of Object.values(actions)) {
@@ -85,7 +72,7 @@ export function FlowBar({ tab, onTab, flow, total, labels }: BarProps) {
   return (
     <div className="fl-tabs" role="tablist">
       {tabs.map((t) => (
-        /* плитка (макет 08.10): число крупно над подписью */
+        /* плитка: число крупно над подписью */
         <button key={t.id} type="button" role="tab" aria-selected={tab === t.id}
           aria-label={`${t.label} ${t.n}`}
           className={`fl-tab${tab === t.id ? ' on' : ''}`} onClick={() => onTab(t.id)}>
@@ -104,22 +91,14 @@ interface ListProps {
   busy: boolean
   onCard: (id: number) => void
   onFlow: (id: number, to: FlowTo) => void
-  /** У кого сменился статус в последнем конверте (06.11): строка, только что
-   *  пришедшая на эту вкладку, подсвечена. */
+  /** Сменившие статус в последнем конверте: строка, только что пришедшая на вкладку, подсвечена. */
   moved?: ReadonlySet<number> | undefined
 }
 
 export function FlowList({ kind, rows, labels, busy, onCard, onFlow, moved }: ListProps) {
   const box = useRef<HTMLDivElement>(null)
-  /* Смыкание (07.11, вторая волна): строка, ушедшая со вкладки, не исчезает в
-     том же кадре — её «призрак» стоит на прежнем месте вне потока и гаснет за
-     ступень, а соседи доезжают до нового места сдвигом (`useFlip`). Призраки —
-     из прошлых строк (приём «состояние от прошлого рендера»), только когда
-     движение разрешено; место призрака — где строка стояла перед уходом.
-     ⛔ Призрак не нажимается (`pointer-events:none`): данных за ним уже нет. */
-  /* ⚠️ Состав — по НОМЕРАМ, не по ссылке массива: поток пересчитывается на
-     каждом рендере (`flowOf` по тику), и сравнение ссылок сняло бы призрака
-     следующим же кадром. */
+  /* ушедшая строка оставляет «призрак» на прежнем месте — он гаснет за ступень и не нажимается; состав
+     сверяется по номерам: поток пересчитывается на каждом тике, и ссылки сняли бы призрака сразу */
   const [prev, setPrev] = useState({ key: rows.map((r) => r.it.id).join(','), rows })
   const [ghosts, setGhosts] = useState<FlowRow[]>([])
   const tops = useRef(new Map<number, number>())

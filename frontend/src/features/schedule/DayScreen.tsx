@@ -32,30 +32,10 @@ import { day, type DayModel } from './day'
 import type { Slot } from './slot'
 import { hhmm, sameSlot, type Drag, type Target } from './move'
 
-/* День журнала — раздел «Programări»: «Toți medicii» и день одного врача —
-   один экран, разница только в параметре `doctor` (C25.5a), с записью,
-   карточкой и переносом (C25.5b).
-
-   ⭐ (06.10, Олег: «проверь эту вкладку, мы про неё забыли») Сетка дня — ТА ЖЕ
-   канва, что у «Panoul principal» (`DashCanvas` по `canvas.model`): шапки
-   врачей с цветом и загрузкой, цвет по типу процедуры, срочный красным,
-   длительность — высотой блока, линия «сейчас». До того здесь жила старая
-   таблица со своей раскраской по статусу и «+» в каждом свободном часе — два
-   экрана одного дня говорили разными цветами. Запись — окном (`#addform`), не
-   формой внизу страницы; неделя — вкладкой «Săptămâna» этого же раздела.
-
-   ⛔ Экран НЕ живой, как и неделя: React-дерево внутри #live умирает при
-   первой подмене. Сервер сам перестаёт объявлять страницу живой, увидев узел
-   (layout._shell), а свежесть здесь даёт переход по дате и ответ действия —
-   каждый POST возвращает СВЕЖИЙ день, и второй запрос за ним не нужен.
-   ⛔ Перезагрузки страницы после действия больше нет, поэтому не нужна и
-   починка прокрутки из panel.js: место на экране не теряется вовсе. */
+/* День журнала «Programări»: общий день и день одного врача — один экран, та же канва, что у главной. Экран
+   не живой: свежесть даёт переход по дате и ответ действия — каждый POST возвращает свежий день. */
 const T = {
-  /* ⚠️ Шапка дня — те же слова, что у панели дня и у старой шапки
-     (`routes._date_nav`): подпись дня с сервера, соседний день числом,
-     «-7 zile» / «+7 zile» на двойных стрелках. До 06.10 здесь стояли голая
-     ISO-дата и «‹ zi / zi ›», а листать неделями было нечем — при переезде
-     в React шапка потеряла то, что у старой страницы было (Олег 06.10). */
+  /* шапка дня — те же слова, что у панели дня: подпись дня с сервера, соседний день числом */
   today: 'Azi',
   prevDay: 'Ziua precedentă',
   nextDay: 'Ziua următoare',
@@ -65,11 +45,11 @@ const T = {
   all: 'Toți medicii',
   doctorSel: 'Medic',
   excel: 'Excel',
-  /* подзаголовок (08.10): «Joi, 8 octombrie 2026 · 1 programare · 3% ocupare» */
+  /* подзаголовок: «Joi, 8 octombrie 2026 · 1 programare · 3% ocupare» */
   one: 'programare',
   many: 'programări',
   occ: 'ocupare',
-  /* Подсказка одной строкой (08.10, макет): место — действие. */
+  /* подсказка одной строкой: место — действие */
   hintFree: 'Interval liber',
   hintFreeT: 'programare nouă sau notiță',
   hintAppt: 'Programare',
@@ -101,20 +81,7 @@ interface Props {
   navigate?: (url: string) => void
 }
 
-/**
- * Данные дня грузит роутер (B2.2), и ЧТО грузить, он берёт из адреса (B2.3):
- * «какой день» — `?date=`, «какой отбор» — `?f=`, «чей день» — путь, и больше
- * никто. Пустая дата — сегодня, его считает сервер в поясе клиники.
- * ⛔ Запрос собирается ТОЛЬКО из этих трёх, query как есть не пересылается:
- * на `/admin/all` `?doctor=` и `?time_pre=` были предвыбором формы старой
- * страницы (её ссылка «+»; страница снята 13.10, адреса могли остаться в
- * закладках), а у `/api/schedule/day` `doctor` значит «день одного врача».
- * Переслать адрес целиком — и общий журнал открылся бы днём врача.
- * ⭐ Смена ОДНОГО якоря загрузчик не перезапускает (`hashChangeKeepsData`,
- * 07.10, Олег): `#addform` — окно поверх того же дня, и его закрытие слало
- * второй GET — окно висело до ответа, а отказ менял день на плашку отказа.
- * Тот же адрес («Zi» на том же дне) и повтор перечитывают день, как и раньше.
- */
+/** Что грузить — только `?date=`, `?f=` и путь; прочий query не пересылается: старый `?doctor=` из закладки открыл бы день врача. */
 export const loadDay: ScreenData = {
   load: ((signal, p, q) =>
     day.get(queryParam(q, 'date'), p.dk ?? '', queryParam(q, 'f'), signal)) satisfies RouteLoad<DayModel>,
@@ -189,8 +156,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
     setHover('')
     const d = drag
     setDrag(null)
-    /* ⛔ Бросок на своё же место — не перенос. Сервер такой запрос ПРИНИМАЕТ
-       и пишет строку в летопись пациента, а летопись не переписывают. */
+    /* бросок на своё же место — не перенос: сервер принял бы его и записал в летопись */
     if (!d || sameSlot(d, t)) return
     setMove({ drag: d, target: t })
   }, [drag])
@@ -202,9 +168,8 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   const remote = state.status === 'ready' ? state.data.remote ?? null : null
   const excelUrl = !doctor && shown && !remote ? `/admin/export.xlsx?from=${shown}&to=${shown}` : ''
   useCommand('act:export', excelUrl !== '' && (() => navigate(excelUrl)))
-  /* Уход (07.11, вторая волна): закрытое окно и меню стоят ещё ступень и
-     гаснут по CSS — `open={false}` / `leaving`. Без движения — как было.
-     ⚠️ Хуки — ДО ранних возвратов ниже. */
+  /* закрытое окно и меню стоят ещё ступень и гаснут по CSS (`open={false}` / `leaving`);
+     хуки — до ранних возвратов ниже */
   const asked = VISIT_HASH.exec(loc.hash)?.[1] ?? ''
   const hashCard = asked && state.status === 'ready' && state.data.cards[asked] ? Number(asked) : null
   const cardL = useLingering(card ?? hashCard)
@@ -240,11 +205,8 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   /* Отбор — ЭХО сервера, а не сырой `?f=`: чужой ключ сервер отбрасывает
      (`filter: null`), и в адрес и в действия дальше уходит только признанный. */
   const tile = m.filter?.key ?? ''
-  /* Переход на другой день или отбор — через РОУТЕР: адрес меняется, загрузчик
-     читает уже его, и F5 на этом адресе откроет тот же день с тем же отбором.
-     Query собирается заново (дата и отбор, без `msg` и прочего хвоста);
-     `replace`, как и было: листание дней не копит шаги «Назад». Пока ответа
-     нет, на экране прежний день, как и до роутера. */
+  /* другой день или отбор — через роутер с `replace`: F5 откроет тот же вид, а листание не копит шаги
+     «Назад»; query собирается заново, без `msg` и прочего хвоста */
   const go = (iso: string, f: string = tile) => {
     const next = new URLSearchParams()
     if (iso) next.set('date', iso)
@@ -252,13 +214,8 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
     const tail = next.toString()
     void to(tail ? `${base}?${tail}` : base, { replace: true })
   }
-  /* ⭐ Окно записи открыто, пока в адресе `#addform`: с ним сюда ведёт кнопка
-     «Programare nouă» шапки программы, и повторное нажатие той же кнопки —
-     это тот же адрес, который снова откроет окно. Закрыть — убрать якорь
-     (`replace`). День при этом НЕ перечитывается, но не сам по себе: снятие
-     якоря роутер считает перезагрузкой, её отменяет правило маршрута
-     (`loadDay` › `hashChangeKeepsData`). Своего флага у экрана нет: адрес и
-     есть состояние. */
+  /* окно записи открыто, пока в адресе `#addform` (с ним сюда ведёт кнопка шапки); закрыть — снять якорь
+     `replace`-ом, день при этом не перечитывается (`loadDay` › `hashChangeKeepsData`) */
   const closeAdd = () => { void to(`${loc.pathname}${loc.search}`, { replace: true }) }
   /* открыто — живая карточка (запись пропала — окна нет, как было); уходит — последний открытый кадр */
   const openCard = cardL.leaving ? cardAt ?? undefined
@@ -277,9 +234,8 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
              onStatus={(id, to) => { void act(() => day.status(at, doctor, tile, id, to)) }} />
   )
 
-  /* Сводка дня для подзаголовка (08.10): число записей — по списку без заметок
-     и отменённых, загрузка — по канве (занятые минуты из рабочих у всех
-     колонок). Те же цифры, что считают шапки колонок; второго счёта нет. */
+  /* сводка подзаголовка: записи — по списку без заметок и отменённых, загрузка — по канве; те же цифры,
+     что у шапок колонок */
   const count = m.list.filter((r) => !r.is_note && r.status !== 'cancelled').length
   const occ = m.canvas.columns.reduce((a, c) => ({
     busy: a.busy + (c.occupancy?.busy ?? 0), cap: a.cap + (c.occupancy?.cap ?? 0),
@@ -290,10 +246,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   return (
     <section className="dp-react-root">
       {toast ? <Toast {...toast} onClose={closeToast} /> : null}
-      {/* Инструменты дня по макету (08.10, промпт 2): врач, стрелки на день,
-          «Azi», сегмент «Zi | Săptămâna», «Excel». «Panou» и «±7 zile» сняты —
-          меню и стрелки их дублируют. Выбор врача — адресом: день одного врача
-          живёт на `/admin/doctor/{dk}`, и F5 его сохраняет. */}
+      {/* выбор врача — адресом: день одного врача живёт на `/admin/doctor/{dk}`, и F5 его сохраняет */}
       <div className="nav dp-daynav">
         <select className="dp-sel" aria-label={T.doctorSel} value={doctor}
           onChange={(e) => {
@@ -310,8 +263,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
            title={`${T.nextDay} · ${dm(shift(m.date, 1))}`} aria-label={T.nextDay}
            onClick={(e) => { e.preventDefault(); go(shift(m.date, 1)) }}><Icon name="chev-r" /></AppLink>
         <AppLink href={base} onClick={(e) => { e.preventDefault(); go('') }}>{T.today}</AppLink>
-        {/* ⭐ «Zi / Săptămâna» — как у панели: неделя с 06.10 живёт в этом же
-            разделе (Олег), и её вкладка рядом с днём. */}
+        {/* «Zi / Săptămâna» — как у панели: неделя живёт в этом же разделе */}
         <span className="dp-seg" role="group" aria-label={T.period}>
           <AppLink className="on" href={`${base}?date=${m.date}`} aria-current="page"
              onClick={(e) => { e.preventDefault(); go(m.date) }}>{T.day}</AppLink>
@@ -324,21 +276,18 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
         )}
         {!doctor && <NoticeInline n={remote} />}
       </div>
-      {/* ⭐ (22.10, вариант H Олега) У дня врача дата — кнопка календаря: тот
-          же `MiniCal`, что на главной, с точками ЕГО записей; модель несёт
-          его только у дня врача (`minical`). */}
+      {/* дата — кнопка календаря: тот же `MiniCal`, что на главной, с точками этого вида */}
       <div className="sub dp-daysub">
         {docName ? <><b>{docName}</b> · </> : null}
         {m.minical
           ? <CalButton label={m.day_long} cal={m.minical} />
           : <b className="dp-daysub-date">{m.day_long}</b>} · {count} {count === 1 ? T.one : T.many} · {occPct}% {T.occ}
       </div>
-      {/* учётка врача без привязки (22.10): пустой день и слова сервера */}
+      {/* учётка врача без привязки: пустой день и слова сервера */}
       <Notice n={m.notice} />
 
-      {/* ⚠️ Место списка зависит от отбора, и это не косметика: пришедший с
-          плитки панели дня должен увидеть СВОИ строки сразу, а не под сеткой.
-          Полный список остаётся внизу, как на старой странице. */}
+      {/* место списка зависит от отбора: пришедший с плитки видит свои строки сразу, а не под сеткой;
+          полный список — внизу */}
       {m.filter ? listNode : null}
 
       {/* на телефоне сетка прокручивается внутри обёртки (как .dashmain на
@@ -358,11 +307,8 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
 
       {m.filter ? null : listNode}
 
-      {/* ⛔ Ключ — день экрана. Окно засевает дату при открытии, а переход по
-          дням идёт роутером и экземпляр не пересоздаёт: без ключа окно
-          показывало бы первый день вкладки и записывало в него. Смена дня
-          начинает запись заново, как перезагрузка старой страницы (Олег
-          24.09). */}
+      {/* ключ — день экрана: окно засевает дату при открытии, а роутер экземпляр не пересоздаёт —
+          без ключа окно записывало бы в первый день вкладки */}
       {addL.shown && m.form
         ? <AddDialog key={m.date} open={!addL.leaving} form={m.form} date={m.date} of={doctor} busy={busy}
                      onClose={closeAdd}

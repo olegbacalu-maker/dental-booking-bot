@@ -7,22 +7,8 @@ import { asApiError, loginUrl } from '../../services/api'
 import { AddDialog } from './AddDialog'
 import { day, type DayForm, type NewAppt } from './day'
 
-/* «Programare nouă» ВНЕ дня журнала — окно поверх того экрана, где стоишь
-   (22.10, Олег: регистратура вносит записи врача в фишу первого пациента,
-   приходит второй — она записывает его и остаётся в фише). До 22.10 кнопка
-   шапки уводила на `/admin/all#addform`, и начатая фиша терялась.
-
-   ⛔ Без перехода и без якоря: смена адреса на фише перезапускает её
-   загрузчик и пишет лишнее «открыл фишу» в журнал доступа. Окно открывает
-   СОСТОЯНИЕ оболочки (`AppShell` › `adding`), экран под ним не узнаёт о нём
-   ничего.
-   ⛔ Пациента экрана в окно НЕ подставлять: записывают другого человека.
-   ⚠️ Форма — `GET /api/schedule/day` без даты: «сегодня» решает сервер в
-   момент открытия (документ шапки мог загрузиться вчера), часы другой даты
-   окно спрашивает само (`AddDialog`). Запись — без состояния
-   (`day.record`, `screen=new_appt`): дня экрана у окна нет, в ответ — код и
-   слово, а результат смотрят по ссылке плашки.
-   На дне журнала окно своё (`DayScreen`, `#addform`), это — не оно. */
+/* «Programare nouă» вне дня журнала — окно оболочки поверх экрана, без перехода: смена адреса на фише
+   перезапустила бы загрузчик и записала лишнее «открыл фишу». «Сегодня» формы решает сервер. */
 
 const T = {
   see: 'Vezi în jurnal ›',
@@ -41,7 +27,7 @@ interface Props {
 export function NewApptHost({ open, onClose, navigate = defaultNavigate }: Props) {
   const [toast, setToast] = useState<ToastState | null>(null)
   const closeToast = useCallback(() => setToast(null), [])
-  /* окно гаснет за ступень после закрытия (07.11): хозяин держит его ещё ступень */
+  /* окно гаснет за ступень после закрытия: хозяин держит его ещё ступень */
   const { shown, leaving } = useLingering(open ? true : null)
   return (
     <>
@@ -56,7 +42,7 @@ export function NewApptHost({ open, onClose, navigate = defaultNavigate }: Props
 }
 
 interface WindowProps {
-  /** `false` — окно уже закрыто и гаснет (07.11): узел стоит ещё ступень */
+  /** `false` — окно уже закрыто и гаснет: узел стоит ещё ступень */
   open: boolean
   onClose: () => void
   onDone: (t: ToastState) => void

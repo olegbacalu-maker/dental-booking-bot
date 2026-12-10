@@ -3,13 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CardDialog } from './CardDialog'
 import type { ServiceOption, StatusAction, VisitCardView } from './day'
 
-/* Окно визита «три этажа» (23.10, выбор Олега по кадрам design/visit-card —
-   вариант A с рядом 1): факты → связь → работа и один фирменный акцент.
-   ⛔ Набор исходов — матрица СЕРВЕРА (`actions[status]`): окно делит его на
-   ступени и исключения по КЛАССУ кнопки и меняет только вес и место.
-   ⛔ «Можно ли» сменить процедуру и список решает СЕРВЕР: на карточке —
-   только флаг `service_edit`, список окно спрашивает само (`GET …/service`);
-   карандаш в строке фактов раскрывает его. Отказ печатается В ОКНЕ. */
+/* Окно визита «три этажа»: исходы — матрица СЕРВЕРА, окно делит её по КЛАССУ кнопки;
+   «можно ли» сменить процедуру тоже решает сервер. Отказ печатается В ОКНЕ. */
 
 /* Подмена слоя сети — ТОЛЬКО в этих проверках (§26). */
 const { get } = vi.hoisted(() => ({ get: vi.fn() }))
@@ -102,7 +97,7 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); onClose.mockClear(); get.mockReset(); vi.restoreAllMocks() })
 
-describe('окно визита: ряд исходов (A + ряд 1, 23.10)', () => {
+describe('окно визита: ряд исходов', () => {
   const foot = () => ({
     next: texts('dialog .dp-card-foot .dp-card-next'),
     steps: texts('dialog .dp-card-foot .dp-card-step:not(.reopen)'),
@@ -114,7 +109,7 @@ describe('окно визита: ряд исходов (A + ряд 1, 23.10)', (
     show(card(), { actions: MATRIX.confirmed })
     expect(foot()).toEqual({ next: ['A venit'], steps: ['În cabinet', 'Finalizat'], reopen: [],
       neg: ['Nu a venit', 'Anulează'] })
-    /* цветных кнопок старого ряда больше нет — ни одной `.bstat` в окне */
+    /* цветных кнопок ряда нет — ни одной `.bstat` в окне */
     expect(document.querySelectorAll('dialog .bstat').length).toBe(0)
   })
 
@@ -134,7 +129,7 @@ describe('окно визита: ряд исходов (A + ряд 1, 23.10)', (
     }
   })
 
-  it('⛔ надгробие: кнопок не прислали — ни ряда, ни тихой строки', () => {
+  it('надгробие: кнопок не прислали — ни ряда, ни тихой строки', () => {
     show(card(), { actions: [], note: 'Programarea nu mai există.' })
     expect(q('dialog .dp-card-foot')).toBeNull()
     expect(q('dialog .dp-card-neg')).toBeNull()
@@ -163,7 +158,7 @@ describe('окно визита: ряд исходов (A + ряд 1, 23.10)', (
     expect(onStatus).toHaveBeenCalledTimes(2)
   })
 
-  it('⭐ деление — по классу сервера: незнакомый класс — ступень, а не исключение', () => {
+  it('деление — по классу сервера: незнакомый класс — ступень, а не исключение', () => {
     show(card(), { actions: [{ to: 'waiting', cls: 'b-wait', label: 'A venit', confirm: '' }] })
     expect(foot()).toEqual({ next: ['A venit'], steps: [], reopen: [], neg: [] })
   })
@@ -175,7 +170,7 @@ describe('окно визита: ряд исходов (A + ряд 1, 23.10)', (
   })
 })
 
-describe('окно визита: факты, ссылки, звонок, комментарий (23.10)', () => {
+describe('окно визита: факты, ссылки, звонок, комментарий', () => {
   it('факты двумя строками: услуга · врач, под ними телефон · возраст; ссылки — чипы', () => {
     show(card())
     expect(q('dialog .dp-card-fl')?.textContent).toBe('Consultație·Dr. Activ Doi')
@@ -397,7 +392,7 @@ describe('окно визита: смена процедуры', () => {
     expect(picker()?.value).toBe('consult')
   })
 
-  it('⛔ отказ сервера — словом в окне, окно открыто, выбор остаётся', async () => {
+  it('отказ сервера — словом в окне, окно открыто, выбор остаётся', async () => {
     const onService = vi.fn(async (_sid: string, fail: (t: string) => void) => {
       fail('Intervalul este deja ocupat la acest medic')
       return false
@@ -433,7 +428,7 @@ describe('окно визита: смена процедуры', () => {
   })
 })
 
-describe('окно визита: длительность (10.11, жалоба пилота «15′, а нужно 30′»)', () => {
+describe('окно визита: длительность', () => {
   const DURS = [5, 10, 15, 20, 30, 45, 60, 90, 120]
   const durPen = () => q('dialog button[aria-label="Schimbă durata"]') as HTMLButtonElement | null
   const durPicker = () => q('dialog form.dp-card-dur select[aria-label="Durată"]') as HTMLSelectElement | null
@@ -501,7 +496,7 @@ describe('окно визита: длительность (10.11, жалоба �
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('⛔ отказ сервера (сосед) — словом в окне, окно открыто, выбор остаётся', async () => {
+  it('отказ сервера (сосед) — словом в окне, окно открыто, выбор остаётся', async () => {
     withDur()
     const onDuration = vi.fn(async (_m: number, fail: (t: string) => void) => {
       fail('Intervalul este deja ocupat la acest medic')

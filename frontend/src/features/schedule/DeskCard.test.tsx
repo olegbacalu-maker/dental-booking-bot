@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DeskCard } from './DeskCard'
 import type { Desk, DeskConfirm, DeskConfirmItem } from './desk'
 
-/* «De confirmat» и ответ пациента ссылкой (Premium, волна 2а): порядок и счёт — сервера
+/* «De confirmat» и ответ пациента ссылкой (Premium): порядок и счёт — сервера
    (`desk._confirm_list`: «Nu poate veni» наверху, `n_cant`), экран — вид. Фикстуры только этих проверок. */
 
 const row = (over: Partial<DeskConfirmItem>): DeskConfirmItem => ({
@@ -75,7 +75,7 @@ describe('DeskCard — «De confirmat» с ответами ссылкой', () 
     const cnt = document.querySelector('[data-fold="desk:confirm"] .dk-cnt') as HTMLElement
     expect([cnt.textContent, cnt.classList.contains('blue')]).toEqual(['1 din 2', true])
     cleanup()
-    // сервер до волны 2а: `n_cant` нет вовсе
+    // в ответе сервера `n_cant` нет вовсе
     const old = list([row({ id: 2, call: 'ok', call_at: '09:00' })])
     delete old.n_cant
     render(<DeskCard desk={desk(old)} busy={false} onCall={() => {}} />)

@@ -8,19 +8,8 @@ import { queryParam, useRouteLoad, type RouteLoad } from '../../hooks/useRouteLo
 import { CalButton } from './MiniCal'
 import { week, type WeekDay, type WeekItem, type WeekModel } from './week'
 
-/* Недельный календарь (C24): колонки рабочих дней, компактные чипы записей.
-   Те же классы, что у старой страницы (.week, .wcol, .wh, .wb, .wchip, .nav),
-   поэтому panel.css красит экран без единого нового правила.
-
-   ⛔ Экран НЕ живой, и это не упущение. Неделя делила ключ живого раздела с
-   днём (`dash`), а React-дерево внутри #live умирает при первой же подмене:
-   panel.js переписывает innerHTML под смонтированным деревом. Сервер сам
-   перестаёт объявлять страницу живой, когда видит в теле узел React
-   (layout._shell), а здесь свежесть даёт перезагрузка по переходу — как и
-   было у недели до живого протокола.
-   ⛔ Дни рисуются СПИСКОМ, который прислал сервер. Никаких семи позиций и
-   никакого индекса по дню недели: закрытый день исчезает, и раскладка по
-   `weekday()` поставила бы субботу под воскресенье. */
+/* Неделя: колонки рабочих дней и компактные чипы. Экран не живой — свежесть даёт загрузка по переходу;
+   дни — списком сервера, не по дню недели: закрытый день выпадает. */
 const T = {
   title: 'Săptămâna',
   day: 'Zi',
@@ -36,11 +25,7 @@ interface Props {
   navigate?: (url: string) => void
 }
 
-/**
- * Данные грузит роутер (B2.2), и ДАТУ он берёт из адреса (B2.3): владелец
- * «какая неделя» — `?date=` в адресе, и больше никто. Пусто — текущая
- * неделя, её день считает сервер в поясе клиники, а не браузер.
- */
+/** Какая неделя — решает только `?date=` адреса; пусто — текущая, её день считает сервер в поясе клиники. */
 export const loadWeek: RouteLoad<WeekModel> = (signal, _p, q) => week.get(queryParam(q, 'date'), signal)
 
 export function WeekScreen({ navigate = defaultNavigate }: Props) {
@@ -60,10 +45,7 @@ export function WeekScreen({ navigate = defaultNavigate }: Props) {
   }
 
   const m = state.data
-  /** Переход на другую неделю — через РОУТЕР: адрес меняется, загрузчик читает
-   *  уже его, и F5 на этом адресе вернёт ту же неделю. `replace`, как и было:
-   *  листание недель не копит шаги «Назад». Пока ответа нет, на экране прежняя
-   *  неделя — так было и до роутера (экран только читает). */
+  /** Переход — через роутер с `replace`: F5 вернёт ту же неделю, а листание не копит шаги «Назад». */
   const go = (iso: string) => {
     void to(iso ? `/admin/week?date=${iso}` : '/admin/week', { replace: true })
   }
@@ -83,13 +65,11 @@ export function WeekScreen({ navigate = defaultNavigate }: Props) {
            onClick={(e) => { e.preventDefault(); go(m.next) }}>
           {T.week} <Icon name="chev-r" />
         </AppLink>
-        {/* Вкладка дня — переход без перезагрузки (B4.1): сайдбар и шапка на месте.
-            ⭐ С 06.10 неделя — раздел «Programări» (Олег), и «Zi» ведёт в ЕГО
-            день, а не на панель. */}
+        {/* «Zi» ведёт в день раздела «Programări», не на панель */}
         <AppLink href={`/admin/all?date=${m.day}`}>{T.day}</AppLink>
         <AppLink className="primary" href={`/admin/week?date=${m.day}`}>{T.title}</AppLink>
       </div>
-      {/* учётка врача без привязки (22.10): пустая неделя и слова сервера */}
+      {/* учётка врача без привязки: пустая неделя и слова сервера */}
       <Notice n={m.notice} />
       <div className="week">
         {m.days.map((d) => <WeekColumn key={d.date} day={d} />)}

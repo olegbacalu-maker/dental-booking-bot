@@ -1,9 +1,8 @@
 import type { RecallRow } from '../recall/recall'
 import type { DeskEarlier } from './waitlist'
 
-/* «La recepție» (01.10): рабочие списки регистратуры — форма куска `desk`
-   живого конверта панели (`bot/app/modules/schedule/desk.py`). Своего GET у
-   них нет: состояние панели едет одной дверью, отметка звонка — командой. */
+/* «La recepție»: форма куска `desk` живого конверта панели. Своего GET у списков нет: состояние панели
+   едет одной дверью, отметка звонка — командой. */
 
 export interface DeskConfirmItem {
   id: number
@@ -85,7 +84,7 @@ export interface DeskConfirm {
 }
 
 export interface Desk {
-  /** Сегодняшние, кого не подтвердили вчера (12.10, слово Олега). */
+  /** Сегодняшние, кого не подтвердили вчера. */
   confirm_today: DeskConfirm
   confirm: DeskConfirm
   unscheduled: { items: DeskUnscheduledItem[]; n: number; sum_s: string }
@@ -102,8 +101,7 @@ export interface Desk {
     casa_href: string
   } | null
   free: DeskFree[]
-  /** «Rechemări» (29.10): счётчик «De sunat» и первые строки той же формы,
-   *  что у экрана; `null` — у роли нет права (врач): раздела нет вовсе. */
+  /** «Rechemări»: счётчик «De sunat» и первые строки формы экрана; `null` — у роли нет права, раздела нет. */
   recall: { n: number; items: RecallRow[] } | null
   /** Ответы пациентов ссылкой сегодня и на следующий рабочий день (Premium); `null` или нет поля —
    *  плашек нет (нет права, ссылки или галочки «Anunță pe ecran»). Врачу — только его визиты. */
@@ -118,10 +116,7 @@ export type CallResult = '' | 'ok' | 'noanswer'
  *  только ответ пациента ссылкой (стойка шлёт по-прежнему `CallResult`). */
 export type CallMark = CallResult | 'cant'
 
-/** Слова отметки звонка — ОДНИ на «De confirmat», карточку визита и меню
- *  правой кнопки (12.10): три места с тремя наборами слов разошлись бы молча,
- *  как расходились слова статусов (08-12, 08-16). Слово вида записи после
- *  звонка («confirmată») — сервера (`layout.CALL_LABEL`), здесь только кнопки. */
+/** Слова отметки звонка — одни на «De confirmat», окно визита и меню: три набора разошлись бы молча. */
 export const CALL_WORDS = {
   call: 'Confirmare telefonică',
   ok: 'Confirmat',
@@ -129,7 +124,7 @@ export const CALL_WORDS = {
   undo: 'Anulează bifa',
   okDone: 'confirmat',
   noDone: 'nu răspunde',
-  // ответ пациента ссылкой из напоминания (Premium, волна 2а)
+  // ответ пациента ссылкой из напоминания (Premium)
   okSms: 'Confirmat · SMS',
   cantSms: 'Nu poate veni · SMS',
   okSmsDone: 'confirmat · SMS',
