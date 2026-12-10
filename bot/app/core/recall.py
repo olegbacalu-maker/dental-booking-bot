@@ -1,31 +1,4 @@
-"""«Rechemări» — кому пора на повторную процедуру (29.10.2026, мини-CRM стойки).
-
-Срок задаётся у УСЛУГИ (`clinic.json › services[].recall = {months, since}`),
-в код не зашит; участвуют только услуги, у которых срок задан, — это
-перечисление, а не «все, кроме X». Список не хранится: он считается при
-каждом запросе из done-визитов и конфига (`compute`, чистая функция), а
-хранится только отметка регистратуры (`recall_marks`, журнал). Отсюда:
-удалили визит, сменили процедуру или срок — список новый без единой записи,
-а отметка переживает любой пересчёт, потому что пересчёт её только читает.
-
-Живёт в `core`, а не в модуле: правило зовут ТРИ модуля (schedule/desk —
-раздел на главной, patients — строка в фише, recall — экран), и сосед не
-импортирует соседа. План и контракт — `docs/dentpilot-2/recall-api.md`,
-review/plan-crm-rechemari-2026-10-29.md.
-
-Правило (§ 1 плана), для каждой услуги `s` со сроком `m` и пациента `p`:
-1. `last` — последний `done`-визит `p` с `service_id = s` (только done:
-   неявка, отмена, «programată» часы не заводят); нет — строки нет.
-2. `due` = местная дата `last` + `m` календарных месяцев, день прижат к
-   концу месяца (31.08 + 6 → 28/29.02). Считает Python, не SQLite.
-3. Окно показа: `due ≤ сегодня + LEAD` (В2 = А: за 14 дней).
-4. Горизонт: `due ≥ since − m` — при включении «просрочка не больше одного
-   интервала»; после включения ставший должным из списка сам не выпадает.
-5. Записан вперёд (живой статус, от НАЧАЛА сегодняшнего дня — конверт
-   обязан быть одинаковым весь день): на ту же услугу — строки нет, на
-   другую — пометка `booked`.
-6. Новый `done` той же услуги сдвигает `last` — цикл начинается заново.
-"""
+"""«Rechemări» — кому пора на повторную процедуру; список не хранится, а считается из done-визитов и срока услуги."""
 from __future__ import annotations
 
 import calendar
@@ -37,12 +10,12 @@ from . import sms_loop
 from . import sms_plan as splan
 from . import sms_rule
 
-LEAD = 14          # В2 = А: строка появляется за 14 дней до срока
+LEAD = 14          # строка появляется за 14 дней до срока
 SNOOZE = 14        # «Sunat — revine» / «E-mail trimis» / «SMS trimis» прячут строку на 14 дней
 SHOW_DESK = 3      # строк раздела на главной; остальное — «încă N · toată lista»
 # белый список сроков (месяцев) — один на валидатор настроек и на экран
 MONTHS = (3, 4, 6, 9, 12, 24)
-# `sms` (30.10) ставит только `POST /api/recall/sms` после ответа сервера —
+# `sms` ставит только `POST /api/recall/sms` после ответа сервера —
 # руками через /mark не ставится (`MANUAL`): отметка без SMS врала бы
 RESULTS = ("contacted", "emailed", "sms", "noanswer", "later", "stop", "clear")
 MANUAL = tuple(r for r in RESULTS if r != "sms")
@@ -51,7 +24,7 @@ TABS = ("due", "snoozed", "stop")
 WORD = {"contacted": "sunat — revine", "emailed": "e-mail trimis", "sms": "SMS trimis",
         "noanswer": "nu răspunde", "later": "amânat", "stop": "nu mai reamintim",
         "clear": "marcaj anulat"}
-# недоставленная SMS возвращает строку в «De sunat» сразу (В4 = А, Олег 30.10):
+# недоставленная SMS возвращает строку в «De sunat» сразу:
 # пациент её не видел, и стойке лучше позвонить
 SMS_BACK = frozenset({db.SMS_UNDELIVERED, db.SMS_FAILED})
 
@@ -73,7 +46,7 @@ def services() -> list[dict]:
 
 
 def add_months(d: date, m: int) -> date:
-    """Календарные месяцы с прижатием дня к концу месяца (31.08 + 6 → 28.02)."""
+    """Календарные месяцы с прижатием дня к концу месяца (`31.08` + 6 → `28.02`)."""
     y, mo = divmod(d.month - 1 + m, 12)
     y, mo = d.year + y, mo + 1
     return date(y, mo, min(d.day, calendar.monthrange(y, mo)[1]))
@@ -196,10 +169,7 @@ def sms_button(r: dict, aid: int, sid: str, ctx: dict | None, states: dict) -> d
 def compute(done: list[dict], future: list[dict], marks: list[dict],
             svcs: list[dict], today: date, sms_rows: list[dict] | None = None,
             sms_ctx: dict | None = None) -> dict:
-    """Список по правилу § 1 — чистая функция от выборок (проверяется без
-    сервера). `done` — `db.recall_done_last`, `future` — `db.recall_future`,
-    `marks` — `db.recall_marks`, `svcs` — `services()`; `sms_rows` —
-    `db.sms_states_by_kind(recall)`, `sms_ctx` — {on, clinic_phone} (30.10)."""
+    """Список по правилу — чистая функция от выборок `db.recall_*`, `services()` и состояний SMS."""
     states = _sms_states(sms_rows or [])
     by_sid = {s["id"]: s for s in svcs}
     fut: dict[int, list[dict]] = {}
@@ -247,9 +217,7 @@ def _day_start(today: date) -> datetime:
 
 
 def sms_ctx() -> dict | None:
-    """Контекст кнопки «SMS» (30.10): None — гейт `sms_loop.recall_on()` закрыт
-    (Basic, выключено в облаке, без лицензии, галочка снята) — и экран не
-    говорит об SMS ни слова."""
+    """Контекст кнопки «SMS»: None — гейт `sms_loop.recall_on()` закрыт, и экран не говорит об SMS ни слова."""
     if not sms_loop.recall_on():
         return None
     return {"on": True, "clinic_phone": bool((eng.CLINIC_PHONE or "").strip())}
@@ -345,11 +313,7 @@ def count_stats(contacts: list[dict], bookings: list[dict], start: date, end: da
 
 
 async def stats(today: date) -> dict | None:
-    """Статистика одной строкой (Олег 29.10, В4 → Б): текущий и прошлый
-    календарный месяц. Окно выборки — с начала прошлого месяца; бакеты
-    считает Python по дню клиники. ⛔ Без единой отметки «sunat»/«e-mail» за
-    оба месяца — None, строки нет (Олег: у новой клиники экран был бы в
-    нулях); пустой ОДИН месяц рядом с живым — нули."""
+    """Статистика одной строкой за текущий и прошлый месяц; без отметок за оба — None: у новой клиники были бы нули."""
     prev0, cur0, next0 = month_start(today, 1), month_start(today), add_months(month_start(today), 1)
     since = _day_start(prev0).astimezone(timezone.utc).isoformat(timespec="seconds")
     contacts = await db.recall_contacts_since(since)

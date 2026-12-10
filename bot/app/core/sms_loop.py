@@ -1,37 +1,4 @@
-"""Цикл SMS-напоминаний (S5): кому, когда и через что — рядом с автообновлением лицензии.
-
-Контракт — docs/dentpilot-2/sms.md › «Программа (bot/)». ⭐ SMS уходят, только
-пока программа запущена: расписание знает только она, и событие рождается
-здесь, а не в cron на сервере. Тик — 60 с;
-старт программы цикла не ждёт, сеть — в потоке, отказ — строкой в лог.
-
-Три чистых соседа делают всё, что можно проверить без сервера:
-  sms_plan  — тексты, подстановки, окно отправки, тихие часы, настройки;
-  sms_rule  — сегменты и годность номера (общий вектор с облаком, S2);
-  sms       — провод к /v1/sms/* (как license_renew).
-Здесь — связка с базой, лицензией и часами клиники:
-
-1. Счёт (`/v1/sms/account`) перечитывается раз в ACCOUNT_EVERY и по кнопке;
-   последний принятый хранится в schema_meta (`sms_account`), чтобы после
-   старта без сети программа знала, предлагается ли ей пакет вообще. Нет
-   счёта — нет очереди: клиника без пакета не получает ни строки в летописи.
-2. Очередь — `sms_log` (db/sms.py): визит попадает в неё, когда наступило окно
-   события (`sms_plan.window`), по ключу повтора `appt:{id}:{kind}:{starts_at}`.
-   Перенос — новый ключ; отмена, отказ пациента и выключенное событие
-   снимают строку до отправки.
-3. Отправка — по очереди, в часы бодрствования 08:00–21:00 по часам клиники;
-   ответ сервера решает состояние строки. Отказ уровня клиники (нет остатка,
-   потолок, пакет выключен, сервер молчит) останавливает проход — следующий
-   тик попробует снова, а окно, прошедшее впустую, даёт `expired` с причиной.
-4. Состояние доставки опрашивается у сервера (`/v1/sms/status`) раз в
-   STATUS_EVERY, до STATUS_UNTIL после отправки.
-
-⛔ Флаги `reminded_day`/`reminded_2h` (удалённого Telegram-бота) здесь не
-читаются и не пишутся.
-⛔ Номер и текст в лог не попадают: строки лога называют id и код.
-⚠️ Летопись хранит ГОТОВУЮ строку (db.log_event): слово состояния
-разворачивается здесь и сейчас, записанное не переписывается.
-"""
+"""Цикл SMS-напоминаний: шлёт сама программа, пока запущена (расписание знает только она), не cron сервера."""
 from __future__ import annotations
 
 import asyncio
@@ -49,7 +16,7 @@ from . import sms as wire
 from . import sms_plan as plan
 from . import sms_rule as rule
 
-log = logging.getLogger("sms")
+log = logging.getLogger("sms")              # номер и текст в лог не попадают: строки называют id и код
 
 TICK = 60.0                                  # секунд между проходами
 TICK_ENV = "DENTART_SMS_TICK_S"              # стенд: секунды вместо минуты
@@ -60,10 +27,7 @@ HORIZON = timedelta(days=plan.SEND_DAY_BACK + 1)   # визиты, у котор
 QUEUE_BATCH = 50                             # строк очереди за проход
 META_ACCOUNT = "sms_account"                 # schema_meta: последний принятый счёт (JSON)
 FORECAST_DAYS = 30                           # прогноз расхода — по визитам последних 30 дней
-# «Мало SMS» — по ШТУКАМ (Олег 18.10, контракт Tauri § 4): платный остаток 30
-# и меньше, в пробном периоде 10 и меньше (пробных всего 30 — порог платного
-# сработал бы с первой SMS). Читает их ТОЛЬКО `low_limit`; прежний порог по
-# дням расхода снят — два порога одного состояния расходятся молча.
+# пробный порог свой: пробных SMS всего 30 — порог платного сработал бы с первой
 LOW_PAID = 30
 LOW_TRIAL = 10
 META_LOW = "sms_low"                         # schema_meta: с какого времени остаток у порога
@@ -84,11 +48,6 @@ WHY = {
     "refused": "licența nu a fost recunoscută de server",
     "sms_balance": "pachetul SMS s-a terminat",
     "sms_cap": "limita zilnică de SMS a fost atinsă",
-    # Модуль SMS выключен — два кода, две причины (23.10): `sms_basic` — тариф
-    # DentPilot Basic (модуль — в Plus, условия § 4 и § 16), `sms_off` —
-    # тумблер карточки клиники в облаке (исключения: просьба клиники,
-    # злоупотребление). Экран рисует обоим спокойную строку со своим путём
-    # назад (SmsSettingsScreen, blocked).
     "sms_basic": "modulul SMS este oprit (face parte din DentPilot Plus)",
     "sms_off": "modulul SMS este oprit",
     "sms_not_offered": "modulul SMS nu este disponibil",
@@ -176,18 +135,13 @@ def enabled() -> bool:
 
 
 def active() -> bool:
-    """Пакет РАБОТАЕТ у этой клиники: сервер пускает и хоть одно событие
-    включено — или кнопка «SMS» в Rechemări (30.10). Это же состояние решает
-    текст листа на стойке (acord.py), точку меню и галочку окна записи:
-    бумага обязана совпадать с тем, что делает программа."""
+    """Пакет работает: сервер пускает и включено событие или кнопка Rechemări; это же решает лист acord, меню, окно записи."""
     s = settings()
     return enabled() and (plan.any_on(s) or plan.recall_on(s))
 
 
 def recall_on() -> bool:
-    """Кнопка «SMS» в «Rechemări» нажимается: сервер пускает отправку
-    (`enabled()` — ⛔ не `offered()`: у Basic он тоже true, Basic — это
-    `blocked = sms_basic`) и галочка `sms.recall.on` стоит."""
+    """Кнопка «SMS» в Rechemări: `enabled()`, а не `offered()` (у Basic он тоже true), и галочка `sms.recall.on`."""
     return enabled() and plan.recall_on(settings())
 
 
@@ -217,9 +171,7 @@ def trial() -> bool:
 
 
 def low_limit(balance: int, is_trial: bool) -> int:
-    """⛔ ЕДИНСТВЕННОЕ сравнение «мало SMS»: порог, до которого опустился
-    остаток, или 0 — остаток выше. Держит `test_structure` (пороги читает
-    только она)."""
+    """Единственное сравнение «мало SMS»: порог, до которого опустился остаток, или 0 — остаток выше."""
     limit = LOW_TRIAL if is_trial else LOW_PAID
     return limit if balance <= limit else 0
 
@@ -228,9 +180,7 @@ LOW_TITLE = "Pachetul SMS se termină"
 
 
 def low_text(left: int, is_trial: bool) -> str:
-    """Что сказать человеку — одни слова на подсказку меню, экран Setări › SMS
-    и уведомление у часов. ⚠️ Без «дней»: порог — штуки, и прогноз расхода
-    здесь не обещается."""
+    """Слова «мало SMS» — одни на меню, экран и часы; без «дней»: порог — штуки, прогноз не обещается."""
     if left <= 0:
         return ("Pachetul SMS s-a terminat — memento-urile nu mai pleacă. "
                 "Comandați un pachet nou în Setări › SMS.")
@@ -329,9 +279,7 @@ def _pay_url(raw, base: str) -> str:
 
 
 def _notes(raw, base: str) -> list[dict] | None:
-    """Ожидающие ноты SMS из счёта сервера (05.11): только известные виды и поля. None — сервер
-    поля не прислал (сервер до 05.11): экран живёт как раньше, строкой после заказа. ⛔ Нота с
-    кривыми полями молча пропускается, а не роняет счёт: остаток и отправка от неё не зависят."""
+    """Ноты SMS из счёта, только известные виды и поля; None — поля нет; кривая нота пропускается, счёт не роняет."""
     if not isinstance(raw, list):
         return None
     out = []
@@ -367,9 +315,7 @@ def _utc(raw) -> str | None:
 
 
 def _gifts(raw) -> dict | None:
-    """Подарки Premium из счёта облака (волна 2а): 80 SMS при первой оплате Premium и имя
-    отправителя без оплаты года. Поле добавочное: облако до волны его не шлёт — None, строк
-    нет. Кривое поле — тоже None: остаток и отправка от него не зависят."""
+    """Подарки Premium из счёта облака (SMS при первой оплате, имя без оплаты года); нет поля или оно кривое — None."""
     if not isinstance(raw, dict):
         return None
     units = raw.get("bonus_units")
@@ -405,7 +351,7 @@ async def refresh_account(force: bool = False) -> str:
             "offered", "enabled", "sender", "sender_state", "sender_note", "sender_until",
             "from", "balance", "packs", "name_price", "name_days", "daily_cap", "used_today",
             "blocked", "custom")}, "notes": _notes(body.get("notes"), t[0]),
-            # подарки Premium (волна 2а): добавочные поля облака, старое облако их не шлёт
+            # подарки Premium: добавочные поля облака, старое облако их не шлёт
             "name_year": body.get("name_year") if body.get("name_year") in NAME_YEARS else "",
             "gifts": _gifts(body.get("gifts"))})
     elif outcome == wire.DENIED:
@@ -633,7 +579,7 @@ async def tick() -> str:
         outcome = "sent" if sent else ("queued" if added else ("idle" if offered() else "off"))
         _last.update(at=now, outcome=outcome, sent=sent)
         if added or sent or expired:
-            # ⚠️ ASCII: строку читает тест в логе сервера на Windows
+            # ASCII: строку читает тест в логе сервера на Windows
             log.warning("sms: tick added=%d sent=%d expired=%d", added, sent, expired)
         return outcome
 
@@ -708,7 +654,7 @@ async def send_test(phone: str) -> tuple[str, dict]:
     return await _command(wire.send, number, text, "test", f"test:{now.strftime('%Y%m%dT%H%M%S')}")
 
 
-# ---------- «Rechemări»: SMS по кнопке (30.10) ----------
+# ---------- «Rechemări»: SMS по кнопке ----------
 
 # отказы ДО сервера — коды ответа API (MSG_BANNER), не коды сервера
 RECALL_NO_PHONE = "recall_no_phone"          # у клиники нет телефона: тексту нечего обещать
@@ -845,12 +791,7 @@ async def send_moved(r: dict) -> str:
 
 
 async def _send_recall_auto(now: datetime) -> int:
-    """Автоматическая рекламация (30.10, В1 → В): строки «De sunat» с живой
-    кнопкой (данные те же, что у кнопки — не отказался, мобильный РМ, SMS
-    цикла ещё нет), самые просроченные первыми, не больше RECALL_AUTO_DAILY за
-    день клиники (считаются отметки `sms` с подписью цикла — ручные не в
-    счёт). Тихие часы решает вызывающий (`tick`). Отметка и летопись — с
-    пометкой «automat». Возвращает число принятых сервером."""
+    """Рекламация циклом: «De sunat» с живой кнопкой, самые просроченные первыми, до дневного потолка (ручные не в счёт)."""
     if not recall_auto_on():
         return 0
     from . import recall                     # отложенно: recall импортирует этот модуль
@@ -946,7 +887,7 @@ def screen() -> dict:
         "why": "" if not available() else why,
         # код сервера — экран различает «выключено по желанию клиники» и прочие отказы
         "blocked": blocked if available() else "",
-        # `notes` — ожидающие ноты SMS (05.11): список — блок ноты на экране, None — сервер их не шлёт
+        # `notes` — ожидающие ноты SMS: список — блок ноты на экране, None — сервер их не шлёт
         "account": ({k: acc.get(k) for k in ("balance", "from", "sender", "sender_state", "sender_note",
                                             "sender_until", "packs", "name_price", "name_days", "daily_cap",
                                             "used_today", "notes", "name_year")}

@@ -398,7 +398,7 @@ NO_DATE, BAD_DATE, NO_TIME, BAD_TIME, BAD_RANGE = "no_date", "bad_date", "no_tim
 # ставится (выдуманный час занял бы чужое время в журнале).
 WHEN_PROBLEMS = (NO_DATE, BAD_DATE, NO_TIME, BAD_TIME, BAD_RANGE)
 
-_SERIAL_MIN, _SERIAL_MAX = 36526, 73051          # 01.01.2000 … 01.01.2100 числом Excel
+_SERIAL_MIN, _SERIAL_MAX = 36526, 73051          # `01.01.2000` … `01.01.2100` числом Excel
 _DAY_DMY = re.compile(r"(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})(?!\d)")
 _DAY_ISO = re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)")
 _CLOCK = r"(\d{1,2})(?:\s*[:.h]\s*(\d{2}))?(?::\d{2})?\s*(am|pm)?"

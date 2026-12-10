@@ -1,23 +1,4 @@
-"""Таблица Excel одним файлом — без сторонних библиотек.
-
-Зачем вообще, если есть CSV: CSV не несёт ТИПОВ, и Excel их угадывает. На
-выгрузке журнала он угадывает дважды и оба раза плохо — `022447788`
-превращается в число `22447788` (в Молдове все номера с нуля, то есть звонить
-по такой таблице нельзя), а дата не влезает в колонку по умолчанию и выходит
-как `########`. Первое незаметно, и это хуже: `########` кричит, а укороченный
-номер выглядит нормальным.
-
-Здесь xlsx пишется руками: это zip с несколькими XML внутри, а `zipfile` —
-стандартная библиотека. ⛔ Ставить openpyxl нельзя: `.venv-desktop` — окружение
-сборки, всё лишнее уезжает в exe (единственное исключение, pyzipper, живёт В
-САМОЙ программе ради зашифрованного бэкапа).
-
-Умеет ровно то, что нужно журналу: строка (остаётся строкой), число, дата,
-жирная шапка, ширины колонок, закреплённая первая строка и автофильтр.
-⛔ Порядок элементов внутри `<worksheet>` задан схемой OOXML и произволен быть
-не может: cols → sheetData → autoFilter. Переставишь — Excel объявит файл
-повреждённым, причём молча предложит «восстановить».
-"""
+"""Таблица Excel одним файлом без сторонних библиотек; не CSV — Excel угадал бы типы и срезал ноль телефона."""
 from __future__ import annotations
 
 import datetime as _dt
@@ -49,7 +30,7 @@ _WB_RELS = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>"""
 
-# ⚠️ Два наполнения (fills) обязательны, даже если оба пустые: Excel требует
+# Два наполнения (fills) обязательны, даже если оба пустые: Excel требует
 # none + gray125 первыми и без них считает книгу повреждённой.
 _STYLES = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
@@ -72,12 +53,7 @@ S_PLAIN, S_HEAD, S_DATE = 0, 1, 2
 
 
 def _esc(text: str) -> str:
-    """XML-экранирование + выброс управляющих символов.
-
-    ⚠️ Управляющие символы Excel не прощает: комментарий регистратуры с \\x0b
-    внутри сделал бы книгу «повреждённой» — а вставляют туда что угодно, вплоть
-    до текста из Word.
-    """
+    """XML-экранирование и выброс управляющих символов: с \\x0b из Word книга стала бы «повреждённой»."""
     out = (text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                .replace('"', "&quot;"))
     return "".join(c for c in out if c >= " " or c in "\t\n")[:32000]
@@ -105,8 +81,7 @@ def _cell(ref: str, value) -> str:
         return f'<c r="{ref}" s="{S_DATE}"><v>{(value - _EPOCH).days}</v></c>'
     if isinstance(value, (int, float)):
         return f'<c r="{ref}"><v>{value}</v></c>'
-    # ⭐ Всё остальное — СТРОКА, и это главное отличие от CSV: телефон
-    # `022447788` доедет до клиники с нулём, а не числом.
+    # всё остальное — строка: телефон `022447788` доедет до клиники с нулём, а не числом
     txt = _esc(str(value))
     if not txt:
         return ""
@@ -136,8 +111,8 @@ def book(header: list, rows: list, widths: list | None = None,
         cells = "".join(_cell(f"{_col(i)}{n}", v) for i, v in enumerate(row))
         out.append(f'<row r="{n}">{cells}</row>')
     out.append("</sheetData>")
-    # автофильтр — после sheetData (порядок задан схемой): клиника фильтрует
-    # выгрузку по врачу или статусу, не переписывая её
+    # порядок cols → sheetData → autoFilter задан схемой: переставишь — Excel назовёт файл
+    # повреждённым. Автофильтр — клиника фильтрует выгрузку по врачу или статусу
     out.append(f'<autoFilter ref="A1:{_col(len(header) - 1)}{len(rows) + 1}"/>')
     out.append("</worksheet>")
     sheet_xml = "".join(out)
@@ -149,9 +124,7 @@ def book(header: list, rows: list, widths: list | None = None,
           "</workbook>")
 
     buf = io.BytesIO()
-    # ⚠️ Дата в zip фиксированная: без неё архив зависит от часов машины, и два
-    # одинаковых экспорта дают разные байты — сравнивать нечем ни в проверках,
-    # ни глазами.
+    # дата в zip фиксированная: иначе два одинаковых экспорта дают разные байты — сравнивать нечем
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for name, data in (("[Content_Types].xml", _CT), ("_rels/.rels", _RELS),
                            ("xl/workbook.xml", wb), ("xl/_rels/workbook.xml.rels", _WB_RELS),
