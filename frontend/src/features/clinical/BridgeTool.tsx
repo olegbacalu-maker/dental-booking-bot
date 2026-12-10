@@ -50,7 +50,7 @@ export function BridgeDialog({ model, open, picked, busy, onClose, onSave }: {
   model: Odontogram; open: boolean; picked: number[]; busy: boolean; onClose: () => void; onSave: Props['onSave']
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  /* окно гаснет за ступень (07.11): зубы моста стоят до конца */
+  /* окно гаснет за ступень: зубы моста стоят до конца */
   const { shown: held } = useLingering(open ? picked : null)
   const ord = [...(held ?? picked)].sort((a, b) => archIndex(model, a) - archIndex(model, b))
   const [roles, setRoles] = useState<Record<number, string>>({})

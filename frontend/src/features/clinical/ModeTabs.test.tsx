@@ -5,9 +5,7 @@ import { ModeTabs } from './ModeTabs'
 import { OdontogramWorkbench } from './OdontogramWorkbench'
 import { ToothMenu } from './ToothMenu'
 
-/* Режимы рабочего стола (Олег 24.10, макет B): вкладки шапки — фильтр ЭКРАНА
-   по словарю сервера. Режим задаёт набор зубов, легенда сужает внутри него,
-   выбор режима снимает легенду; меню зуба ставит пункты режима первыми.
+/* Режим задаёт набор зубов, легенда сужает внутри него, выбор режима снимает легенду.
    three.js в jsdom нет — загрузчик отказывает, как в OdontogramScreen.test. */
 vi.mock('./three/loadThree', () => ({
   loadThree: () => Promise.reject(new Error('nu')),

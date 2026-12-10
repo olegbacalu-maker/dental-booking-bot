@@ -3,12 +3,8 @@ import { StatusPicker } from '../StatusPicker'
 import { surfaceLetter, type Jaw, type Odontogram, type PerioLayer, type PerioLayerRow } from '../chart'
 import type { ToothDraft } from '../useChart'
 
-/* Вкладка «Diagnostic» (24.10): состояние зуба сеткой (только про ВЕСЬ зуб —
-   `tooth_states` сервера; кариес и пломба — кистью на «Suprafețe»), отметки
-   переключателями («În tratament», «Nerv extras» — набор сервера, поверх любой
-   находки) и последний пародонтальный замер ЭТОГО зуба: у одонтограммы и
-   пародонтограммы зуб один, и врачу не надо уходить со страницы, чтобы
-   вспомнить глубину кармана. */
+/* Состояние про ВЕСЬ зуб (кариес и пломба — кистью на «Suprafețe»), отметки и последний пародонтальный
+   замер этого зуба: врачу не надо уходить со страницы, чтобы вспомнить глубину кармана. */
 const T = {
   state: 'Starea dintelui',
   stateOn: 'Apasă din nou pentru a șterge',
@@ -25,9 +21,7 @@ const T = {
   noPerio: 'Dintele nu are încă măsurători parodontale',
 } as const
 
-/** Шесть точек зуба таблицей (06.10): глубина, рецессия, CAL, кровоточивость.
- *  ⛔ Ничего не считается: CAL и пороги — с сервера (`perio_layer`), ноль —
- *  «не измеряли», а не «0 мм» (шапка perio.py), поэтому показывается точкой. */
+/** Шесть точек зуба; ничего не считается: CAL и пороги — сервера, ноль — «не измеряли», точкой. */
 function PerioTable({ row, layer, jaw }: { row: PerioLayerRow; layer: PerioLayer; jaw: Jaw }) {
   const L = surfaceLetter('L', jaw)
   const codes = ['MV', 'V', 'DV', `M${L}`, L, `D${L}`]

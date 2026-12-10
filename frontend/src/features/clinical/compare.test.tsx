@@ -5,11 +5,8 @@ import { openScreen } from '../../test/openScreen'
 import type { Compare, Odontogram, ToothInfo } from './chart'
 import { loadOdontogram, OdontogramScreen } from './OdontogramScreen'
 
-/* «Compară» (волна 2 одонтограммы, 25.10): выбор визита, отметки изменившихся
-   зубов (гашение прочих), «было» в 2D и 3D тем же `shown`-путём, что черновик,
-   визит без истории — «нет данных», правка выключена, пока сравнение открыто,
-   и слой не попадает в печать. Разницу считает сервер — test_odontogram_api.
-   suite_compare. */
+/* «Compară»: выбор визита, гашение неизменившихся, «было» в 2D и 3D путём черновика, «нет данных»,
+   правка выключена, в печать слой не идёт. Разницу считает сервер — test_odontogram_api.suite_compare. */
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
 vi.mock('../../services/api', async (importOriginal) => {
@@ -24,7 +21,7 @@ vi.mock('./three/Odontogram3D', () => ({
     model: Odontogram; dim: ReadonlySet<number>; printShotRef?: { current: (() => Promise<void>) | null }
   }) => {
     frames.push(`${model.teeth['16']!.state}/${model.bridges.length}`)
-    // снимок сцены для листа (08.11): кнопка печати обязана дождаться его ДО window.print
+    // снимок сцены для листа: кнопка печати обязана дождаться его ДО window.print
     if (printShotRef) printShotRef.current = async () => { await Promise.resolve(); printed.push('shot') }
     return <div className="odo-stage" data-t16={model.teeth['16']!.state} data-dim={[...dim].sort().join(',')} />
   },
@@ -273,7 +270,7 @@ describe('Compară: правка выключена, слой не в печат
     expect(atPrint).toEqual(['saved', 'saved', 'false', 'false'])
   })
 
-  it('печать в 3D: картинка сцены снята и дождана до window.print (08.11)', async () => {
+  it('печать в 3D: картинка сцены снята и дождана до window.print', async () => {
     printed.length = 0
     window.print = vi.fn(() => { printed.push('print') })
     localStorage.setItem('dp_odo_view', '3d')

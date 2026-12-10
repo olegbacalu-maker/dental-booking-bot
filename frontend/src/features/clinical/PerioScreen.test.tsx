@@ -12,7 +12,7 @@ import { VIEW_ICON } from './three/viewIcons'
 
 /* Подмена слоя сети — ТОЛЬКО в этих проверках (§26). */
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
-// 3D над листом (06.10): в jsdom WebGL нет — three «не загрузился», лист обязан жить
+// 3D над листом: в jsdom WebGL нет — three «не загрузился», лист обязан жить
 vi.mock('./three/loadThree', () => ({ loadThree: () => Promise.reject(new Error('nu')) }))
 vi.mock('../../services/api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../services/api')>()
@@ -132,7 +132,7 @@ const deferred = <T,>() => {
   return { promise, go }
 }
 
-describe('3D над листом (06.10)', () => {
+describe('3D над листом', () => {
   it('кнопка «3D» включает сцену и выбор помнится; без three — текст отказа, а лист пишется как обычно', async () => {
     await show()
     const b = document.querySelector('[data-perio3d]') as HTMLButtonElement
@@ -141,7 +141,7 @@ describe('3D над листом (06.10)', () => {
     expect(document.querySelector('.perio-3d')).toBeTruthy()
     expect(localStorage.getItem('dp_perio_3d')).toBe('1')
     await waitFor(() => expect(screen.getByText(/3D nu s-a încărcat/)).toBeTruthy())
-    // виды — те же значки, что у одонтограммы (25.10), имя — в aria-label и подсказке
+    // виды — те же значки, что у одонтограммы, имя — в aria-label и подсказке
     const views = within(screen.getByRole('group', { name: 'Vedere 3D a parodontogramei' }))
     const glyph = (name: keyof typeof ICONS) => {   // разметка значка тем же разбором, что у кнопки
       const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
@@ -162,7 +162,7 @@ describe('3D над листом (06.10)', () => {
     fireEvent.click(document.querySelector('[data-perio3d]') as HTMLButtonElement)
     expect(document.querySelector('.perio-3d')).toBeNull()
     expect(localStorage.getItem('dp_perio_3d')).toBe('0')
-    // ⚠️ запас по времени: лист из 384 полей плюс сцена под нагрузкой ПОЛНОГО прогона
+    // запас по времени: лист из 384 полей плюс сцена под нагрузкой ПОЛНОГО прогона
     // переваливал за 5 с умолчания (один — около секунды); краснота была бы ложной
   }, 15_000)
 })
@@ -293,8 +293,8 @@ describe('черновик и запись', () => {
     expect(body.teeth['11']?.pd).toEqual([5, 0, 0, 0, 0, 0])
     expect(body.covers).toEqual([11])
     expect(body.rev).toBe(MODEL.rev)
-    // ⚠️ Подпись и заметку не трогали — их в записи нет ВОВСЕ: «поля нет»
-    // значит «не сообщали», иначе стала́я вкладка стёрла бы чужую подпись
+    // Подпись и заметку не трогали — их в записи нет ВОВСЕ: «поля нет»
+    // значит «не сообщали», иначе устаревшая вкладка стёрла бы чужую подпись
     expect('doctor' in body).toBe(false)
     expect('note' in body).toBe(false)
     expect(screen.getByText('Parodontograma a fost salvată')).toBeTruthy()
@@ -329,8 +329,8 @@ describe('черновик и запись', () => {
     fireEvent.click(screen.getByRole('button', { name: /Salvează examenul/ }))
     await waitFor(() => expect(unsaved()).toBeNull())
     expect(cell(21, 'pd', 0).value).toBe('4')
-    // ⛔ И следующая запись НЕ называет чужой зуб тронутым: иначе он был бы
-    // стёрт — ровно так терялась работа соседнего места до 18.09
+    // И следующая запись НЕ называет чужой зуб тронутым: иначе он был бы
+    // стёрт — так терялась бы работа соседнего места
     post.mockClear()
     post.mockResolvedValue(ok(merged, 'ok_perio', ''))
     fireEvent.change(cell(11, 'pd', 1), { target: { value: '3' } })
@@ -384,7 +384,7 @@ describe('осмотры', () => {
     const { router } = await show()
     fireEvent.change(document.querySelector('.pexam') as HTMLSelectElement, { target: { value: '4' } })
     await waitFor(() => expect(get).toHaveBeenCalledWith('/patients/5/perio?exam=4', expect.anything()))
-    // ⭐ Адрес ведёт РОУТЕР: это его адрес, а не только строка в истории браузера
+    // Адрес ведёт РОУТЕР: это его адрес, а не только строка в истории браузера
     await waitFor(() => expect(at(router)).toBe('/admin/patient/5/parodontograma?exam=4'))
     expect(router.state.historyAction).toBe('REPLACE')   // смена осмотра не копит «Назад»
   })
@@ -551,9 +551,8 @@ describe('адрес листа ведёт роутер (B2.3)', () => {
   }
 
   it('загрузка встаёт на экран ещё внутри события выбора — как reset(), ни мгновения на прежний осмотр', async () => {
-    // ⚠️ Не openScreen: там RouterProvider из 'react-router', без flushSync, и
-    // переход рисуется переходом React — задачей позже. App.tsx берёт его из
-    // 'react-router/dom', и проверять это надо тем же.
+    // Не openScreen: там RouterProvider из 'react-router' без flushSync — переход рисуется
+    // задачей позже; App.tsx берёт его из 'react-router/dom', и проверять надо тем же.
     const router = createMemoryRouter(
       [screenRoute(PATH, <PerioScreen pid={5} navigate={() => {}} />, loadPerio)], { initialEntries: [SHEET] })
     render(<RouterProvider router={router} />)
@@ -588,9 +587,8 @@ describe('адрес листа ведёт роутер (B2.3)', () => {
     for (const v of ['4.0', '%2B4', '0x4', '1e1', '-4', 'abc']) {
       expect(await asked(`exam=${v}`)).toBe('/patients/5/perio')
     }
-    // ⚠️ Полноширинная «４»: страница её пропускает, но число из неё в браузере
-    // не выходит — и сегодня это свежий осмотр, а не осмотр 4 (так прочёл бы
-    // её Python). То же с сотнями цифр: это бесконечность, а не номер.
+    // Полноширинная «４» проходит страницу, но в браузере числом не становится — свежий осмотр,
+    // хотя Python прочёл бы 4. Сотни цифр — бесконечность, а не номер.
     expect(await asked('exam=%EF%BC%94')).toBe('/patients/5/perio')
     expect(await asked(`exam=${'9'.repeat(400)}`)).toBe('/patients/5/perio')
   })

@@ -4,13 +4,8 @@ import { Icon } from '../../../components/Icon'
 import { mdl } from '../../patients/card/card'
 import type { Bridge, Odontogram, ToothPlanItem } from '../chart'
 
-/* Вкладка «Tratament» (24.10): позиции плана ЭТОГО зуба, «Adaugă în plan» и
-   мост. Позиции — ТОЛЬКО чтение: строка та же, что у плана фиши (подпись
-   статуса, срок с просрочкой, дата закрытия, врач, цена, причина отказа —
-   сервер), а переходы (Începe, Finalizează, Refuz…) живут во вкладке фиши
-   «Plan și plăți» — туда ведёт ссылка. Второй таблицы переходов здесь нет.
-   Позиции приезжают в модели одонтограммы (`model.plan`), а не открытием
-   фиши: GET фиши пишет «Fișa deschisă» в журнал доступа (закон 195). */
+/* Позиции плана — только чтение, переходы живут во вкладке фиши; едут в модели одонтограммы, а не
+   открытием фиши: GET фиши пишет «Fișa deschisă» в журнал доступа (закон 195). */
 const T = {
   plan: 'Planul dintelui',
   none: 'Nimic planificat pentru acest dinte',

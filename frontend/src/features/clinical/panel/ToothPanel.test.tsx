@@ -5,9 +5,8 @@ import { openScreen } from '../../../test/openScreen'
 import { loadOdontogram, OdontogramScreen } from '../OdontogramScreen'
 import type { Odontogram, ToothInfo, ToothPlanItem } from '../chart'
 
-/* Панель «Dintele N» по макету B (24.10): вкладки, крупный зуб вместо креста
-   MODVL, позиции плана ЗУБА. Экран — целиком (черновик и кисть живут в
-   useChart, клавиши — на рабочем столе), сеть подменена. */
+/* Панель «Dintele N»: вкладки, крупный зуб вместо креста MODVL, позиции плана ЗУБА. Экран — целиком
+   (черновик и кисть живут в useChart, клавиши — на рабочем столе), сеть подменена. */
 vi.mock('../three/loadThree', () => ({
   loadThree: () => Promise.reject(new Error('nu')),
   assetVer: () => '',

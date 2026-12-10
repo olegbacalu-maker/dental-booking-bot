@@ -6,15 +6,8 @@ import { PriceNote, priceAfterProcedure, serviceIdFor } from '../patients/card/p
 import { ServicePicker } from '../patients/card/ServicePicker'
 import { useLingering } from '../../utils/motion'
 
-/* «Adaugă în plan» с зуба (01.10; Олег 27.09: «одонтограмма с планом не
-   связана»). Врач смотрит на зуб — и кладёт процедуру в план, не уходя с
-   дуги: номер подставлен, поля те же, что у формы плана фиши (процедура,
-   врач, цена, срок), правила и тексты — сервера (`_add_plan`, `ok_card`).
-   Открывается из меню зуба и из инспектора; путь не единственный — форма
-   плана во вкладке «Plan și plăți» остаётся. Врач по умолчанию — тот, кто
-   записал зуб (снапшот имени в фише зуба), если он ещё в списке. Цена — из
-   прайса, когда процедуру взяли из него (`planService`). «Din șablon…» уводит
-   в окно шаблонов клиники с этим же зубом — набор процедур вместо одной. */
+/* Процедура в план, не уходя с дуги: номер подставлен, правила и тексты — сервера (`_add_plan`).
+   Врач по умолчанию — записавший зуб, если он ещё в списке; цена — из прайса (`planService`). */
 const T = {
   title: 'Adaugă în plan',
   tooth: 'dintele',
@@ -49,7 +42,7 @@ export function PlanDialog({ model, n, busy, invalid, onClose, onSave, onTemplat
   const services = model.services ?? []
   // новый зуб — чистая форма с его врачом; выводится при отрисовке, без эффекта
   const [seen, setSeen] = useState<number | null>(null)
-  /* окно гаснет за ступень (07.11): номер зуба и подпись стоят до конца */
+  /* окно гаснет за ступень: номер зуба и подпись стоят до конца */
   const { shown: nShown } = useLingering(n)
   const info = nShown !== null ? model.teeth[String(nShown)] : undefined
   if (n !== null && n !== seen) {
@@ -60,10 +53,8 @@ export function PlanDialog({ model, n, busy, invalid, onClose, onSave, onTemplat
   }
   const set = (patch: Partial<typeof EMPTY>) => setForm((f) => ({ ...f, ...patch }))
 
-  /* фокус — в процедуру при ОТКРЫТИИ: `showModal` сам ставит его на первый
-     фокусируемый узел (крестик), а врач пришёл печатать. ⛔ Не `autoFocus`:
-     React зовёт focus() при монтаже, то есть при ЗАКРЫТОМ диалоге, и уводил бы
-     фокус с вкладок фиши в невидимое поле. */
+  /* фокус — в процедуру при ОТКРЫТИИ (`showModal` ставит его на крестик). Не `autoFocus`: React зовёт
+     focus() при монтаже, при закрытом диалоге, и уводил бы фокус с вкладок фиши в невидимое поле. */
   useEffect(() => {
     if (n !== null) {
       showDialog(ref.current)

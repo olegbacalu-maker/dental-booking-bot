@@ -110,7 +110,7 @@ describe('устройство ввода', () => {
   })
 })
 
-describe('состояние зуба — сетка кнопок (08.10: одна и та же мышью и пальцем)', () => {
+describe('состояние зуба — сетка кнопок, одна и та же мышью и пальцем', () => {
   const STATES = { ok: 'Sănătos', carie: 'Carie', extras: 'Extras', lipsa: 'Lipsă' }
   const PALETTE = { carie: '#EF4444', extras: '#94A3B8', lipsa: '#CBD5E1' }
   const pick = (value: string, onChange = vi.fn()) => {
