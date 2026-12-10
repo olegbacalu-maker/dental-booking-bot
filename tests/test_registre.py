@@ -1,16 +1,4 @@
-"""«Registre» — санитарные регистры 257/e, 502/e, 501/e (10.11.2026, san-registers).
-
-Решения Олега 10.11 (вариант B): пишут все вошедшие; исправление — новой
-строкой с причиной, старая остаётся (зачёркнутой на листе); удаляет только
-директор, мягко; ресурс лампы считает программа. «Вариант 1» (registre-people,
-10.11): КТО СДЕЛАЛ — человек из окна (`doer`, каталог «Personal»), учётка и
-время — сервера («кто внёс»); «a supervizat» — другой ЧЕЛОВЕК по имени, одна
-учётка вносит обе подписи; «Semnătura» на листе — пустая, под руку.
-Проверяется через сервер тем же путём, что у клиники: каталог — маршрутом
-настроек, записи — API раздела, лист и Excel — адресами печати. Часы —
-подменные (`harness.Clock`): время подписи, длительность сеанса лампы и план
-уборки считаются от «сейчас» программы.
-"""
+"""«Registre» 257/e, 502/e, 501/e — путём клиники через сервер; часы подменные: подпись и лампа — от «сейчас»."""
 import io
 import json
 import sqlite3
@@ -297,7 +285,7 @@ def suite_print(res: Result) -> None:
         res.check("лист без входа — на вход", Client(s.url).get("/admin/registre/tipar/257").status, 303)
         x = ana.get("/admin/registre/excel/257?month=2026-11")
         res.check("Excel — 200 и вложение", (x.status, "registru_257e_2026-11-01.xlsx" in x.header("content-disposition")), (200, True))
-        # ⚠️ .raw, а не .body: тело декодируется с "replace", и zip ломается
+        # .raw, а не .body: тело декодируется с "replace", и zip ломается
         z = zipfile.ZipFile(io.BytesIO(x.raw))
         sheet = z.read("xl/worksheets/sheet1.xml").decode("utf-8")
         res.ok("Excel: шапка и пометка исправления", "Test" not in sheet and "Sterilizator" in sheet and "corectată prin nr." in sheet, sheet[:300])
@@ -309,10 +297,7 @@ def suite_print(res: Result) -> None:
 
 
 def suite_fresh(res: Result) -> None:
-    """2.14.1 (канарейка 2.14.0): свежая клиника завела только автоклав — окно
-    «Ciclu nou» не тупик. Стартовые предметы и упаковки подставляются ОДИН раз
-    по ключу schema_meta; выключенные клиникой второй раз не навязываются;
-    своё слово — только в запись, на листе экранировано."""
+    """Пустой каталог — не тупик: стартовые предметы один раз по ключу schema_meta; своё слово — только в запись."""
     with Clock(AT), Server(env=NO_KEY) as s:
         boss, ana, _ = _team(s)
         r = boss.post_json("/api/settings/registre/item", {"kind": "ster", "name": "Dent", "data": {
@@ -361,10 +346,7 @@ def suite_fresh(res: Result) -> None:
 
 
 def suite_people(res: Result) -> None:
-    """registre-people (10.11, «Вариант 1» Олега): кто сделал — человек, не учётка.
-    Каталог «Personal»; «Alt nume» сам попадает в каталог (без двойников, выключенного
-    не воскрешает); одна учётка вносит и уборку, и проверку разных людей; «Ieri»;
-    строки до шага 10 читаются как раньше — «cont (înreg. veche)»."""
+    """Кто сделал — человек, не учётка: «Personal», «Alt nume», «Ieri», строки до шага 10."""
     res.ok("версия схемы не ниже 10, шаг 10 — SAN_PEOPLE_DDL",
            appdb.SCHEMA_VERSION >= 10 and appdb.MIGRATIONS.get(10) is appdb.SAN_PEOPLE_DDL, str(appdb.SCHEMA_VERSION))
     res.ok("шаг 10 только добавляет колонки", all(x.startswith("ALTER TABLE san_") and " ADD COLUMN " in x
