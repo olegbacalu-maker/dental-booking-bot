@@ -4,19 +4,10 @@
     python scripts\\sync_version.py           # привести всех потребителей к нему
     python scripts\\sync_version.py --check   # только проверить, ничего не писать
 
-Потребителей версии в проекте несколько, и живут они в разных мирах: номер из
-`version.py` показывает сама программа и по нему решает, обновляться ли;
-`frontend/package.json` его дублирует; свойства файла в Windows берут его из
-ресурса, который PyInstaller вшивает ключом `--version-file`. Разойтись им
-нечего стоит, а заметить расхождение трудно: exe запускается и работает, в
-свойствах просто стоит не то.
-
-⛔ Ресурс версии для PyInstaller ГЕНЕРИРУЕТСЯ здесь, а не лежит правленым
-файлом. Правленый файл — это ещё один источник правды, который обязан был бы
-обновляться руками при каждом выпуске; ровно ради этого и заведён скрипт.
-
-⚠️ `--check` НИЧЕГО не пишет и годится для CI и `.\\dev check`. Красное здесь
-значит «номера разошлись», а не «сборка сломана».
+Потребители — программа (по номеру решает, обновляться ли), `frontend/package.json` и ресурс свойств exe
+(`--version-file` PyInstaller); разойдутся — exe работает, а в свойствах стоит не то.
+Ресурс генерируется здесь, а не лежит правленым файлом: тот был бы вторым источником правды.
+`--check` ничего не пишет: красное значит «номера разошлись», а не «сборка сломана».
 """
 import argparse
 import json
@@ -31,13 +22,8 @@ PACKAGE = ROOT / "frontend" / "package.json"
 VERSION_FILE = ROOT / "build" / "version_info.txt"
 INSTALLER = ROOT / "installer" / "DentPilot.iss"
 
-# Свойства файла, которые видит Windows. ⚠️ Имена полей фиксированы Microsoft;
-# «DentPilot» здесь — и ProductName, и InternalName, потому что обновление
-# ищет ассет по имени файла `DentPilot.exe` (RELEASE.md, правило 2).
-# Издатель — поставщик, а не продукт (решение Олега 26.09): тот же, что
-# `AppPublisher` установщика; `check()` сверяет их. ⚠️ Окно UAC и SmartScreen
-# берут издателя ТОЛЬКО из цифровой подписи — «неизвестный издатель» там
-# уходит сертификатом, а не этой строкой (docs/dentpilot-2/installer.md).
+# Издатель — поставщик, тот же, что `AppPublisher` установщика (сверяет `check()`); окно UAC и SmartScreen
+# берут его только из подписи: «неизвестный издатель» уходит сертификатом, не этой строкой
 COMPANY = "A.I. Oleg Bacalu"
 PRODUCT = "DentPilot"
 DESCRIPTION = "DentPilot — registrul clinicii stomatologice"
@@ -56,12 +42,7 @@ def app_version() -> str:
 
 
 def version_info(version: str) -> str:
-    """Ресурс VERSIONINFO для PyInstaller.
-
-    ⚠️ Четвёртое число — ноль: у Windows версия из ЧЕТЫРЁХ чисел, а у нас из
-    трёх, и дописывать туда номер сборки нечем — он не хранится нигде и после
-    пересборки того же кода стал бы другим.
-    """
+    """Ресурс VERSIONINFO для PyInstaller; четвёртое число — ноль: номер сборки нигде не хранится."""
     a, b, c = version.split(".")
     quad = f"({a}, {b}, {c}, 0)"
     return f'''# Сгенерировано scripts/sync_version.py из bot/app/version.py. Не править руками.
@@ -120,10 +101,7 @@ def check() -> list[str]:
     if installer_publisher() != COMPANY:
         bad.append(f"installer/DentPilot.iss: издатель {installer_publisher()!r}, "
                    f"а в свойствах exe {COMPANY!r}")
-    # ⚠️ Отсутствие ресурса — НЕ расхождение: `build\` в .gitignore, и на
-    # чистом клоне его нет по замыслу. Его делает сборка (Build-Engine.ps1
-    # зовёт этот же скрипт первым шагом). Красным здесь он был бы красным
-    # ВСЕГДА в CI — а сторож, краснеющий на ровном месте, перестают читать.
+    # нет ресурса — не расхождение: `build\` в .gitignore, его пишет сборка; иначе CI краснел бы всегда
     if (VERSION_FILE.exists()
             and _resource_body(VERSION_FILE.read_text(encoding="utf-8"))
             != _resource_body(version_info(v))):
@@ -135,8 +113,7 @@ def write() -> str:
     v = app_version()
     pkg = json.loads(PACKAGE.read_text(encoding="utf-8"))
     if pkg.get("version") != v:
-        # ⚠️ Правим ОДНО поле текстом, а не перезаписываем json.dumps: порядок
-        # ключей и отступы package.json читает и человек, и npm-инструменты.
+        # одно поле текстом, а не json.dumps: порядок ключей и отступы читают человек и npm
         raw = PACKAGE.read_text(encoding="utf-8")
         raw = re.sub(r'("version"\s*:\s*")[^"]+(")', rf'\g<1>{v}\g<2>', raw, count=1)
         PACKAGE.write_text(raw, encoding="utf-8")
@@ -146,10 +123,8 @@ def write() -> str:
 
 
 def main() -> int:
-    # ⚠️ Переключение вывода — ТОЛЬКО при запуске из консоли, не при импорте.
-    # Модуль импортируют `dev check` и набор проверок, и там stdout бывает
-    # подменён StringIO: у него нет `reconfigure`, и импорт падал бы
-    # AttributeError — то есть библиотечная строка роняла бы чужой прогон.
+    # вывод переключается только из консоли: импортёры (`dev check`, прогон) подменяют stdout на StringIO,
+    # и импорт падал бы AttributeError
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)

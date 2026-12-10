@@ -1,11 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Кадры React-пародонтограммы в headless Edge с проверкой геометрии (C23).
+"""Кадры React-пародонтограммы в headless Edge с проверкой геометрии.
 
-⛔ Не в CI и не в `.\\dev test`: нужны Edge и пакет websocket-client в
-СИСТЕМНОМ Python (в .venv-desktop ничего не ставить — это окружение сборки).
-Механика общая с одонтограммой и берётся оттуда: `odo_shots.CDP`, `Page`,
-`login_cookie`, `start_edge`. Пациент — `test_perio_api._seed`, флаг `perio`
-кладётся в clinic.json песочницы.
+Не в CI и не в `.\\dev test`: нужны Edge и websocket-client в СИСТЕМНОМ Python
+(в .venv-desktop ничего не ставить). Механика — из `odo_shots`.
 
 Запуск из app\\:   python scripts\\perio_shots.py [--out DIR]
 

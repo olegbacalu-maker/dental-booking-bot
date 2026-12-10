@@ -1,29 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Плитка зерна для стиля «Sticlă» — `bot/app/static/img/noise.png` (16.10).
-
-    python scripts\\make_noise.py            сгенерировать (перезаписывает)
-
-⛔ Не в CI и не в `.\\dev test`: нужен Edge и пакеты websocket-client, Pillow,
-numpy в СИСТЕМНОМ Python (в .venv-desktop ничего не ставить — это окружение
-сборки). Запускается ОДИН РАЗ: результат лежит в репозитории и едет в exe
-папкой static целиком.
-
-Зачем картинкой, а не SVG-фильтром на странице. `feTurbulence` живым
-фильтром пересчитывается на каждом кадре и на каждой поверхности — на канве
-дня (перерисовка каждые 12 с) это цена без выгоды. Статичная плитка 128×128
-— одна текстура на весь экран, браузер её только повторяет. ⛔ SVG как файл
-статики не принимается никогда (документ со скриптами, см. core/theme.py),
-поэтому PNG.
-
-Как делается. Headless Edge рисует 128×128 `feTurbulence type=fractalNoise
-baseFrequency=.85 numOctaves=3 stitchTiles=stitch` (шов повторения ровный),
-обесцвечивает `feColorMatrix saturate 0` и отдаёт кадр по CDP. Дальше
-картинка переводится в ЗЕРНО С НУЛЕВЫМ СРЕДНИМ: серый 128 становится
-прозрачным, темнее — чёрным с альфой по удалению от середины, светлее —
-белым. Так плитка под `opacity: var(--noise-a)` не затемняет и не
-осветляет фон в среднем — только добавляет фактуру; серая плитка под той же
-прозрачностью сдвинула бы яркость всей страницы на 6%.
-"""
+"""Плитка зерна стиля «Sticlă» (`static/img/noise.png`), один раз: Edge рисует шум, здесь — зерно с нулевым средним."""
 from __future__ import annotations
 
 import base64
@@ -43,10 +19,12 @@ from odo_shots import CDP, start_edge  # noqa: E402
 
 OUT = ROOT / "bot" / "app" / "static" / "img" / "noise.png"
 SIZE = 128
-# ⛔ Свой порт отладки: 9337–9353 заняты соседними стендами; запуск на занятом
-# МОЛЧА подключается к чужому браузеру.
+# свой порт отладки: 9337–9353 заняты соседними стендами, а запуск на занятом молча
+# подключается к чужому браузеру
 PORT = 9360
 
+# картинкой, а не живым фильтром: тот пересчитывался бы на каждом кадре; SVG статикой не
+# принимается (документ со скриптами), поэтому PNG
 HTML = f"""<!doctype html><html><body style="margin:0;background:#808080">
 <svg xmlns="http://www.w3.org/2000/svg" width="{SIZE}" height="{SIZE}" style="display:block">
 <filter id="n" x="0" y="0" width="100%" height="100%">
@@ -58,6 +36,7 @@ HTML = f"""<!doctype html><html><body style="margin:0;background:#808080">
 
 
 def main() -> int:
+    # системный Python: в .venv-desktop (окружение сборки) ничего не ставить
     import numpy as np
     from PIL import Image
     import io
@@ -82,7 +61,8 @@ def main() -> int:
     spread = int(grey.max() - grey.min())
     if spread < 40:
         raise SystemExit(f"шум не нарисовался: разброс яркости {spread}")
-    # зерно с нулевым средним: знак — цвет, удаление от середины — альфа
+    # зерно с нулевым средним (серая плитка под opacity сдвинула бы яркость всей страницы):
+    # знак — цвет, удаление от середины — альфа
     mid = int(np.median(grey))
     dev = grey - mid
     rgba = np.zeros((SIZE, SIZE, 4), dtype=np.uint8)
