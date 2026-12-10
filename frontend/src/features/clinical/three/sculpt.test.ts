@@ -7,9 +7,8 @@ import { posed } from './pose'
 import { ROOT_NECK, rootCount, sculptModel, surfDepth, SURF_W_MIN, type RootSet, type SculptTable } from './sculpt'
 import { toCls } from './toothGeometry'
 
-/* Свои модели зубов (07.10): таблицы, которые пишет scripts/teeth/bake.py, и
-   постройка коронки по ним. Таблицы бандл не везёт (`loadTeeth`) — значит,
-   ни один экран их не проверит, пока врач не откроет 3D; проверяем здесь. */
+/* Таблицы своих моделей (пишет scripts/teeth/bake.py) и коронка по ним: бандл их не везёт (`loadTeeth`), и ни один
+   экран их не проверит, пока врач не откроет 3D. */
 
 const permanent = [1, 2, 3, 4].flatMap((q) => [1, 2, 3, 4, 5, 6, 7, 8].map((k) => q * 10 + k))
 
@@ -84,7 +83,7 @@ describe('коронка по таблице', () => {
   })
 })
 
-describe('корни по таблице (25.10)', () => {
+describe('корни по таблице', () => {
   // число корней — правило сервера (`teeth_svg.root_count`): верхние моляры 3,
   // нижние 2, верхний первый премоляр 2, прочие 1
   const SERVER_ROOTS: Record<string, number> = { U4: 2, U6: 3, U7: 3, U8: 3, L6: 2, L7: 2, L8: 2 }
@@ -94,7 +93,7 @@ describe('корни по таблице (25.10)', () => {
   const P = (m: { positions: number[] }, i: number): [number, number, number] =>
     [m.positions[3 * i] ?? 0, m.positions[3 * i + 1] ?? 0, m.positions[3 * i + 2] ?? 0]
 
-  it('⛔ у каждого типа корней столько, сколько у сервера, — иначе программа строила бы формулу', () => {
+  it('у каждого типа корней столько, сколько у сервера, — иначе программа строила бы формулу', () => {
     for (const [name, tab] of Object.entries(SCULPT)) {
       expect(tab.roots, name).toBeDefined()
       expect(rootCount(tab.roots as RootSet), name).toBe(SERVER_ROOTS[name] ?? 1)
@@ -102,7 +101,7 @@ describe('корни по таблице (25.10)', () => {
     }
   })
 
-  it('⛔ ствол начинается ровно шейкой коронки: шва между коронкой и корнем нет', () => {
+  it('ствол начинается ровно шейкой коронки: шва между коронкой и корнем нет', () => {
     for (const [name, tab] of Object.entries(SCULPT)) {
       const cm = sculptModel(tab, geom(name, tab))
       const rs = tab.roots as RootSet
@@ -115,7 +114,7 @@ describe('корни по таблице (25.10)', () => {
     }
   })
 
-  it('⛔ стенка ниже шейки (по ней садится десна при рецессии) лежит на сетке ствола', () => {
+  it('стенка ниже шейки (по ней садится десна при рецессии) лежит на сетке ствола', () => {
     for (const [name, tab] of Object.entries(SCULPT)) {
       const cm = sculptModel(tab, geom(name, tab))
       const rs = tab.roots as RootSet
@@ -217,7 +216,7 @@ describe('корни по таблице (25.10)', () => {
     }
   })
 
-  it('⛔ десна на своих моделях: при рецессии до предела (31 — 15 мм, 41 — 8 мм) край лежит на десне', () => {
+  it('десна на своих моделях: при рецессии до предела (31 — 15 мм, 41 — 8 мм) край лежит на десне', () => {
     // та же проверка, что `gum.test` › «рецессия до предела», но на СВОИХ коронках с
     // корнями по таблице: `gum.test` строит десну на формулах и этот путь не проходит
     const LO = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38]

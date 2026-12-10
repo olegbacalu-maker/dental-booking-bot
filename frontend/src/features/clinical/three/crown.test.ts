@@ -3,9 +3,7 @@ import { crownModel } from './crown'
 import { finite, triangles } from './mesh'
 import { SURF, type Cls } from './toothGeometry'
 
-/* Коронка (06.10): пять групп в порядке поверхностей, размеры сервера, цвет
-   вершин на каждую точку, и — несущее — стенка `surf` та же, что у сетки: по
-   ней садится край десны, расхождение дало бы щель между десной и зубом. */
+/* Несущее — стенка `surf` та же, что у сетки: по ней садится край десны, расхождение дало бы щель. */
 
 const GEOM: Record<Cls, { md: number; bl: number; crown: number }> = {
   incisor_c: { md: 8.52, bl: 7.16, crown: 10.5 },

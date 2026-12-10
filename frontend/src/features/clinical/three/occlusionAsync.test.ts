@@ -7,10 +7,8 @@ import { gumShapeNow, packed, peekPlan, planKey, rememberPlan, requestGumShape, 
 import { gumStore, gumTarget, type GumIn } from './occlusionGum'
 import { occlusionPlan, ZERO_TEETH } from './occlusionPlan'
 
-/* План прикуса вне главного потока (координатор 08.11): воркер считает ТЕМИ ЖЕ функциями,
-   кэш — модуля (повторное открытие вкладки мгновенно), опоздавший ответ не путается.
-   В jsdom воркера нет — запасной путь (тот же расчёт, отложенно); протокол самого воркера
-   проверяется его обработчиком с подменённым `self`. */
+/* Воркер считает ТЕМИ ЖЕ функциями, кэш — модуля, опоздавший ответ не путается. В jsdom воркера нет — запасной путь
+   (тот же расчёт, отложенно); протокол самого воркера проверяется его обработчиком с подменённым `self`. */
 
 const SLOW = { timeout: 30000 }
 const C = (GAP - GAP_CLOSED) / 2
@@ -45,7 +43,7 @@ afterEach(() => {
 })
 
 describe('план прикуса без главного потока (`occlusionAsync`)', () => {
-  it('⭐ отпечаток раскладки: тот же для той же раскладки, другой — при другом месте зуба', () => {
+  it('отпечаток раскладки: тот же для той же раскладки, другой — при другом месте зуба', () => {
     const fp = shapesPrint(S)
     expect(shapesPrint(new Map(S))).toBe(fp)
     const moved = new Map(S)
@@ -54,7 +52,7 @@ describe('план прикуса без главного потока (`occlusi
     expect(shapesPrint(moved)).not.toBe(fp)
   })
 
-  it('⭐ без воркера: план тот же, что на месте; повтор — из кэша модуля тем же объектом; два запроса — один расчёт', SLOW, async () => {
+  it('без воркера: план тот же, что на месте; повтор — из кэша модуля тем же объектом; два запроса — один расчёт', SLOW, async () => {
     const fp = shapesPrint(S)
     const key = planKey(fp, C, OLEG, [])
     expect(peekPlan(key)).toBeUndefined()
@@ -82,7 +80,7 @@ describe('план прикуса без главного потока (`occlusi
     expect(planKey(fp, C, OLEG, [])).not.toBe(planKey(fp, C, OLEG, [47]))
   })
 
-  it('⭐ воркер (обработчик с подменённым self): сетки один раз, план равен плану на месте, форма десны — та же', SLOW, async () => {
+  it('воркер (обработчик с подменённым self): сетки один раз, план равен плану на месте, форма десны — та же', SLOW, async () => {
     const out: Reply[] = []
     const fake: { onmessage: ((ev: { data: unknown }) => void) | null; postMessage: (m: Reply) => void } = {
       onmessage: null,
@@ -119,7 +117,7 @@ describe('план прикуса без главного потока (`occlusi
     expect(out[3]).toMatchObject({ t: 'shape', id: 10, shape: null, missing: true })
   })
 
-  it('⭐ форма десны: без плана — сетка раскладки и её нормали; план Олега двигает нижнюю десну; без воркера — тот же ответ', SLOW, async () => {
+  it('форма десны: без плана — сетка раскладки и её нормали; план разных классов сторон двигает нижнюю десну; без воркера — тот же ответ', SLOW, async () => {
     const g = gumIn()
     const G = gumStore(g)
     const zero = gumTarget(G, S, ZERO_TEETH)

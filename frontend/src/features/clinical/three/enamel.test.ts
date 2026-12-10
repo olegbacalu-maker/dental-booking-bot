@@ -5,13 +5,13 @@ import { anchorsFor, marginH } from './gum'
 import { COLOR, FINISH, finishFor, physOf } from './look'
 import type { Cls } from './toothGeometry'
 
-/* Живая эмаль (25.10): края и линию эмаль–цемент рисует шейдер, проверить его
+/* Живая эмаль: края и линию эмаль–цемент рисует шейдер, проверить его
    кадром может только стенд — здесь числа и сам патч строк шейдера. */
 const CLS: Cls[] = ['incisor_c', 'incisor_l', 'canine', 'premolar', 'molar']
 const rad = (d: number): number => (d * Math.PI) / 180
 
 describe('enamel: патч шейдера', () => {
-  it('⛔ каждая точка подмены есть в шейдере MeshPhysicalMaterial этой версии three', () => {
+  it('каждая точка подмены есть в шейдере MeshPhysicalMaterial этой версии three', () => {
     // не нашлась — `replace` молча ничего не делает: ни края, ни линии, ни ошибки
     const p = patchEnamelShader(ShaderLib.physical.vertexShader, ShaderLib.physical.fragmentShader)
     expect(p.missing).toEqual([])
@@ -35,7 +35,7 @@ describe('enamel: патч шейдера', () => {
 })
 
 describe('enamel: линия эмаль–цемент', () => {
-  it('⛔ у здоровой десны линия всюду ниже края: цемент виден только при рецессии', () => {
+  it('у здоровой десны линия всюду ниже края: цемент виден только при рецессии', () => {
     for (const cls of CLS) {
       const anchors = anchorsFor(cls, null, false, false)
       for (let i = 0; i < 360; i++) {
@@ -92,7 +92,7 @@ describe('enamel: режущий край', () => {
 })
 
 describe('enamel: только живая эмаль', () => {
-  it('⛔ natural = 1 только у эмали: пломба, кариес, коронка, цирконий цвета не теряют', () => {
+  it('natural = 1 только у эмали: пломба, кариес, коронка, цирконий цвета не теряют', () => {
     expect(FINISH.enamel.natural).toBe(1)
     for (const [k, f] of Object.entries(FINISH)) {
       if (k !== 'enamel') expect(f.natural, k).toBe(0)
@@ -110,7 +110,7 @@ describe('enamel: только живая эмаль', () => {
 })
 
 describe('enamel: «Rădăcini» без края и линии', () => {
-  it('⛔ выключение — числом общего uniform\'а сцены, не define: программа та же', () => {
+  it('выключение — числом общего uniform\'а сцены, не define: программа та же', () => {
     expect(enamelLive(true)).toBe(0)
     expect(enamelLive(false)).toBe(1)
     const p = patchEnamelShader(ShaderLib.physical.vertexShader, ShaderLib.physical.fragmentShader)

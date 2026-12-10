@@ -21,33 +21,17 @@ import { gumShapeNow, peekPlan, planKey, rememberPlan, requestGumShape, requestP
 import type { GumShape } from './occlusionGum'
 import { depthOf, gap34, gapIncCanine, jawClear, molarGaps, occlusionPlan, PICKS_ALL, placeOf, teethMove, ZERO_TEETH, type OcclPlan, type Shapes, type TeethPlan, type ToothShape } from './occlusionPlan'
 
-/* Сцена одонтограммы (B7, ступень 4) — чистый three.js, без React: обе
-   челюсти на дуге движка, пять материалов на коронку (= пять поверхностей),
-   корни, винт импланта, кольца отметок и выбора, номера. С 06.10 (кадры
-   до/после, слово Олега «нравится»): коронка `crown.ts`, постановка `pose.ts`,
-   десна по краю каждого зуба `gum.ts`, блики от карты окружения `env.ts`
-   (с 24.10 — вид «Simplu»: комната и отделка поверхностей по смыслу `look.FINISH`);
-   слой пародонта — рецессия, полосы карманов, BOP, зонды — `setPerio`.
-   THREE приходит снаружи уже загруженным (`loadThree`), поэтому модуль
-   импортирует только его ТИПЫ. Кадры — ТОЛЬКО по требованию: `invalidate()`
-   просит один кадр, и цепочка живёт, пока идёт твин, переезд камеры или
-   вращение по кнопке; в покое — ноль кадров (правило прототипа dental3d).
-   Данные не считаются: что видно и какого цвета — `look.targetLook` от модели
-   и палитры сервера; сцены смены состояния — ступень 6. */
+/* Сцена одонтограммы — чистый three.js без React; пять материалов на коронку = пять поверхностей. THREE
+   приходит загруженным (`loadThree`) — отсюда только его ТИПЫ; кадры — только по требованию (`invalidate`). */
 
-/** Углы камеры по видам (азимут, от оси y), градусы. Дистанции здесь нет с
- *  11.10: её считает `fit.ts` под размер окна (`fitR`), прежние числа 172–180
- *  держали дугу одного размера в пикселях и на ноутбуке, и на мониторе. */
+/** Углы камеры по видам (азимут, от оси y), градусы; дистанцию считает `fit.ts` под окно (`fitR`). */
 export const VIEWS = {
   frontal: [0, 80], sus: [0, 152], jos: [0, 28], dreapta: [-62, 82], stanga: [62, 82],
 } as const
 export type ViewName = keyof typeof VIEWS
 export type Toggle = 'xray' | 'labels' | 'upper' | 'lower' | 'closed' | 'rotate'
 
-/** Номера по умолчанию выключены (11.10): во фронтальном виде моляры стоят друг
- *  за другом в перспективе, и 14/15/16 наезжали. На окклюзионных видах зубы не
- *  перекрываются, и там номера включаются сами — ОДНО правило на сцену и на
- *  кнопку «Numere» компонента (она следует за сценой, как кнопки челюстей). */
+/** Номера — только на окклюзионных видах: во фронтальном моляры в перспективе, и 14/15/16 наезжают. */
 export const labelsFor = (v: ViewName): boolean => v === 'sus' || v === 'jos'
 
 /** Пределы радиуса орбиты — колесо, щипок и подгонка под окно. */
@@ -73,7 +57,7 @@ export interface SceneOptions {
   onMenu: (n: number, x: number, y: number) => void
   /** камера сошла с предустановки (перетаскивание) — снять подсветку кнопки вида */
   onViewLeft: () => void
-  /** двойной щелчок по зубу — камера к нему (01.10, `focus`) */
+  /** двойной щелчок по зубу — камера к нему (`focus`) */
   onDouble?: (n: number) => void
   /** свои модели зубов (`loadTeeth`); нет — коронки-формулы `crown.ts` */
   teeth?: SculptSet | null
@@ -118,20 +102,18 @@ export interface ToothProbe {
   /** номер показан (слой «Numere» или выбранный зуб) и его размер */
   label: boolean
   labelScale: number
-  /** отделка материалов коронки сейчас (порядок `SURF`) и прозрачность первого —
-   *  сошёлся ли материал с видом после твина (24.10, вид «Simplu») */
+  /** отделка материалов коронки (порядок `SURF`) и прозрачность первого — сошёлся ли материал с видом после твина */
   fin: Finish[]
   transparent: boolean
   depthWrite: boolean
-  /** обводка прикуса на коронке (этап 3 «ocluzie»): какая графа или null */
+  /** обводка прикуса на коронке: какая графа или null */
   ocl: OclKind | null
 }
 
 /** Графа записи «Ocluzia», чьи зубы обводятся: încrucișată или deschisă. */
 export type OclKind = 'incrucisata' | 'deschisa'
 
-/** Прикус модели для позы записи (волна «ocluzie»): замер сомкнутых челюстей
- *  при нулевой позе — что бы ни было на экране — и overbite при любой позе. */
+/** Прикус модели для позы записи: сомкнуто при нулевой позе, что бы ни было на экране; `probe` — overbite позы. */
 export interface BiteBase {
   base: Bite
   geo: OcclGeo
@@ -152,29 +134,21 @@ export interface ArchScene {
   /** камера к зубу (цель — коронка, снаружи дуги) или назад к виду; null — назад.
    *  'occlusal' (лист пародонтограммы) — сверху на зуб, видны все шесть точек */
   focus(n: number | null, how?: 'buccal' | 'occlusal'): void
-  /** камера ближе/дальше (08.10, кнопки «−»/«+»): радиус орбиты = радиус
-   *  вида (или фокуса) × 100/pct; 100 — как у вида. Углы и цель не трогает. */
+  /** камера ближе/дальше: радиус орбиты = радиус вида (или фокуса) × 100/pct; углы и цель не трогает */
   zoomTo(pct: number): void
-  /** точка листа под курсором (06.10): маркер у края в этой точке; null — снять */
+  /** точка листа под курсором: маркер у края в этой точке; null — снять */
   setActiveSite(n: number | null, site: number | null): void
-  /** зубы, погашенные фильтром легенды (01.10): полупрозрачные, без колец и с бледным номером */
+  /** зубы, погашенные фильтром легенды: полупрозрачные, без колец и с бледным номером */
   setDim(teeth: ReadonlySet<number>): void
   /** слой пародонта (край по рецессии, полосы карманов, BOP, зонды); null — снять */
   setPerio(p: PerioInput | null): void
-  /** план прикуса по записи «Ocluzia» (`planFor`: поза нижней челюсти и места
-   *  отдельных зубов, этап 4) или голая поза челюсти; null — назад в положение по
-   *  умолчанию. Применяется ТОЛЬКО сомкнуто («Ocluzie»): разомкнуто запоминается,
-   *  а включение «Ocluzie» ведёт его тем же твином, что смыкание. Твин 700 мс, при
-   *  reduced-motion — сразу. */
+  /** план прикуса (`planFor`) или голая поза; null — по умолчанию. Разомкнуто только запоминается, «Ocluzie» ведёт твином */
   setOcclusion(plan: OcclPlan | JawPose | null, animate: boolean): void
   /** запись → план НА МЕСТЕ (`occlusionPlan` по коронкам сцены) — для стендов и проверок;
    *  null — челюсти не построены. Экран зовёт `occludeFor`: на главном потоке план
    *  разных классов сторон стоил ~0,6 с. */
   planFor(rec: OcclRecord): OcclPlan | null
-  /** прикус по записи БЕЗ расчёта на главном потоке (координатор 08.11): готовый план
-   *  (кэш модуля `occlusionAsync`) — сразу, иначе воркер; до ответа сцена стоит как
-   *  стояла (без плана или с прошлым), ответ едет твином `setOcclusion` 700 мс. null —
-   *  назад в положение по умолчанию. */
+  /** прикус по записи БЕЗ расчёта на главном потоке: план из кэша `occlusionAsync` сразу, иначе воркер, ответ — твином */
   occludeFor(rec: OcclRecord | null, animate: boolean): void
   /** обещание: запрошенный план посчитан, применён и твин прикуса закончен (печать
    *  `snapshot` берёт позу ПОСЛЕ плана); без записи — сразу */
@@ -189,9 +163,7 @@ export interface ArchScene {
   measureBite(): Bite | null
   /** прикус модели для `jawPose`: сомкнуто, нулевая поза; null — не построено */
   biteBase(): BiteBase | null
-  /** замер (24.10): мс на кадр — n кадров подряд с шагом орбиты, каждый дождан
-   *  чтением пикселя (иначе считалась бы очередь команд, а не GPU). Для стендов
-   *  Edge: `.odo-stage canvas.__dpBench(n)`; кадров в покое не добавляет. */
+  /** замер для стендов: мс на кадр, каждый дождан чтением пикселя — иначе считалась бы очередь команд, не GPU */
   bench(n: number): number
   invalidate(): void
   dispose(): void
@@ -219,7 +191,7 @@ interface ToothNodes {
   /** пустое место отсутствующего зуба — пунктир шейки у десны */
   gap: T3.Mesh
   gapMat: T3.MeshBasicMaterial
-  /** обводка прикуса — изнанка коронки чуть крупнее (этап 3 «ocluzie») */
+  /** обводка прикуса — изнанка коронки чуть крупнее */
   ocl: T3.Mesh
   sprite: T3.Sprite
   tex: [T3.CanvasTexture, T3.CanvasTexture]
@@ -281,10 +253,8 @@ export function createArchScene(opts: SceneOptions): ArchScene {
   container.appendChild(canvas)
 
   const scene = new THREE.Scene()
-  // свет «Simplu» (прототип 19.10, Олег: «да уже лучше»): форму и блики даёт карта
-  // окружения комнаты (`env.ts`), заливка и низ слабее, ключ и контровой сильнее —
-  // поверхность читается лаком и бликом, а не ровной заливкой; постобработки нет
-  // (тень + SSAO + SMAA прототипа — ×1,9 времени кадра на слабом GPU, отвергнуты)
+  // свет «Simplu»: форму и блики даёт карта окружения (`env.ts`), ключ и контровой сильнее заливки —
+  // поверхность читается лаком и бликом; постобработки нет: тень + SSAO + SMAA — ×1,9 кадра на слабом GPU
   scene.add(new THREE.HemisphereLight(0xeef5f7, 0xb9a692, 0.25))
   const key = new THREE.DirectionalLight(0xfff4e8, 1.9)
   key.position.set(40, 80, 90)
@@ -322,31 +292,18 @@ export function createArchScene(opts: SceneOptions): ArchScene {
     upper: { grp: upperG, closeY: 0, hideY: 0, dir: 1 },
     lower: { grp: lowerG, closeY: 0, hideY: 0, dir: -1 },
   }
-  /** ЗАПРОШЕННАЯ поза прикуса нижней челюсти (`occlusion.ts`, `setOcclusion`);
-   *  применённая — она же × доля смыкания (`blendPose`): прикус только при
-   *  включённом «Ocluzie» (Q3, Олег 07.11), разомкнуто — ровно ноль */
+  /** ЗАПРОШЕННАЯ поза прикуса нижней челюсти; применённая — × доля смыкания (`blendPose`), разомкнуто — ровно ноль */
   const occ: JawPose = { ...ZERO_POSE }
   /** смыкание `setClosed`: сдвиг каждой челюсти к другой в сомкнутом положении, мм */
   const CLOSE_Y = (GAP - GAP_CLOSED) / 2
-  /* Нижняя челюсть — сдвиг смыкания и ухода из кадра (y0) плюс поза прикуса с
-     поворотом вокруг опоры: положение группы = P + R·(t − P), та же формула, что
-     `occlusion.poseLower` для точки (0, 0, 0) — замер и экран не расходятся.
-     Поза едет тем же твином, что смыкание: доля k = closeY / CLOSE_Y. */
-  /** ⭐ ЕДИНСТВЕННОЕ место, где решается «применять ли план прикуса»: доля 0…1 для
-   *  позы челюсти, мест зубов и десны (`occlusion.occlusionK`). Разомкнуто — 0 (Q3,
-   *  Олег 07.11). В «Parodont» (слой пародонта `perio`) — 0 всегда, даже при
-   *  «Ocluzie» (координатор 08.11, вариант задания «прикус не применять»): отметки
-   *  BOP, зонды и маркер точки стоят по местам раскладки и за сдвинутыми зубами не идут. */
+  /** ЕДИНСТВЕННОЕ место «применять ли прикус» (доля 0…1): 0 разомкнуто и в «Parodont» — отметки там за зубами не идут */
   const occK = (): number => occlusionK(jaw.lower.closeY, CLOSE_Y, perio !== null)
   const appliedPose = (): JawPose => blendPose(occ, occK())
-  /** Точка системы челюсти → мир, как её ставит `placeJaws` (этап 3: фокус камеры
-   *  и габарит знают позу прикуса). `withY` = false — без смыкания и ухода из
-   *  кадра: габарит `fit.ts` их и прежде не учитывал, нулевая поза = прежний кадр. */
+  /** Точка системы челюсти → мир, как её ставит `placeJaws`; `withY` = false — без смыкания и ухода из кадра (`fit.ts`) */
   const jawMap = (upper: boolean, withY = true): JawMap => upper
     ? (q) => [q[0], q[1] + (withY ? upperG.position.y : 0), q[2]]
     : (q) => poseLower(q, appliedPose(), withY ? jaw.lower.closeY + jaw.lower.hideY : 0)
-  /** ЗАПРОШЕННЫЕ места зубов по плану (этап 4: наклон резцов, добор overjet,
-   *  сегменты сторон и «веер»); применяются той же долей смыкания, что поза */
+  /** ЗАПРОШЕННЫЕ места зубов по плану; применяются той же долей смыкания, что поза */
   const occT: TeethPlan = { ...ZERO_TEETH }
   /** план, который сейчас запрошен (для зонда: недобор `rest`) */
   let occPlan: OcclPlan | null = null
@@ -357,10 +314,8 @@ export function createArchScene(opts: SceneOptions): ArchScene {
     lowerG.position.set(pl.position[0], pl.position[1], pl.position[2])
     placeTeeth()
   }
-  /* Места отдельных зубов по плану — `occlusionPlan.placeOf` (одна формула со
-     замером), доля k та же, что у позы (Q3: разомкнуто — ТОТ ЖЕ объект места
-     раскладки, матрица не трогается). Десна идёт следом деформацией (`warpGum`):
-     перестраивать её каждый кадр твина дорого (~57 мс на челюсть). */
+  /* Места зубов — `placeOf` (одна формула с замером); разомкнуто — ТОТ ЖЕ объект места раскладки, матрица
+     не трогается. Десна идёт следом деформацией: перестраивать её каждый кадр твина — ~57 мс на челюсть. */
   let teethShown = false
   function placeTeeth(): void {
     const k = occK()
@@ -383,12 +338,8 @@ export function createArchScene(opts: SceneOptions): ArchScene {
   // --- зубы ---
   const teeth = new Map<number, ToothNodes>()
   const crowns: T3.Mesh[] = []
-  /* Обводка зубов граф «încrucișată» / «deschisă» (этап 3 «ocluzie»; Олег 07.11:
-     обводка, а не заливка — заливка прятала состояние зуба). Изнанка копии
-     коронки ×OCL_SCALE: снаружи коронки виден только ободок. Цвет — палитра
-     сервера (`ocl_*`), `toneMapped: false`: тональная кривая сцены иначе сдвигала
-     оттенок, и на экране был бы не тот цвет, что выбран (замер 07.11, ΔE 0). Два
-     материала на всю сцену — по графе. */
+  /* Обводка граф «încrucișată» / «deschisă» — изнанка копии коронки ×OCL_SCALE: заливка прятала бы состояние зуба.
+     `toneMapped: false`: тональная кривая сцены иначе сдвигает цвет палитры сервера (`ocl_*`). */
   const OCL_SCALE = 1.1
   const oclMat: Record<OclKind, T3.MeshBasicMaterial> = {
     incrucisata: new THREE.MeshBasicMaterial({ color: 0x86198f, side: THREE.BackSide, toneMapped: false }),
@@ -407,13 +358,12 @@ export function createArchScene(opts: SceneOptions): ArchScene {
 
   const geomOf = (info: ToothInfo | undefined, upper: boolean): ToothGeom => info?.geom ?? { ...FALLBACK, upper }
 
-  // --- десна по краю зуба и слой пародонта (06.10) ---
+  // --- десна по краю зуба и слой пародонта ---
   interface JawGum {
     lay: ArchLayout; list: number[]; upper: boolean; grp: T3.Group; mesh: T3.Mesh | null; geo: T3.BufferGeometry | null; marks: T3.Group
     /** габарит челюсти в её системе (коронки по матрицам зубов + тело десны) — камера под окно */
     box: Bounds
-    /** десна вслед за зубами по плану прикуса (этап 4): исходные вершины, станции и глубина —
-     *  лениво, при первом сдвиге; `warped` — сейчас показана деформированная */
+    /** десна вслед за зубами по плану прикуса; `warped` — сейчас показана деформированная */
     /** сетка десны у воркера (`occlusionAsync.sendGum`); вершины и нормали по раскладке */
     gid?: number
     base?: Float32Array
@@ -540,11 +490,8 @@ export function createArchScene(opts: SceneOptions): ArchScene {
     J.marks.add(probes)
   }
 
-  /* Десна вслед за зубами (этап 4). Конечную форму десны при плане зубов считает воркер
-     (`occlusionGum.gumTarget`: деформация и нормали по 41 тыс. треугольников — 50–60 мс
-     кадром на месте); кадр твина только смешивает раскладку, «было» и «стало» — ~1 мс.
-     Для наклона и «веера» это хорда вместо дуги (до 0,2 мм в середине твина), в конце —
-     ровно форма плана. Пока форма в пути, десна стоит по раскладке и догоняет. */
+  /* Конечную форму десны при плане считает воркер (`occlusionGum.gumTarget`, на месте — 50–60 мс); кадр твина
+     смешивает раскладку, «было» и «стало» (~1 мс, хорда до 0,2 мм). Пока форма в пути, десна по раскладке. */
   let gumFrom: TeethPlan = { ...ZERO_TEETH }
   let gumTo: TeethPlan = { ...ZERO_TEETH }
   let gumProg = 1
@@ -691,12 +638,8 @@ export function createArchScene(opts: SceneOptions): ArchScene {
     const lay = layoutArch(sizes, upper)
     const grp = upper ? upperG : lowerG
     const models = new Map<number, CrownModel>()
-    // окклюзионная плоскость — по вершине коронки-ФОРМУЛЫ первого моляра, даже
-    // когда у всех зубов своя модель: дуга и зазор между челюстями рассчитаны под
-    // неё, а своя модель анатомически ниже (моляр 7,5 мм до бугра, формула ~9,5;
-    // слово Олега 07.10 «сделай по анатомии»). Каждый свой зуб встаёт бугром в
-    // эту плоскость, шейка поднимается — и десна вместе с ней (`gum.ts`).
-    // Без файла моделей (`teeth.js` не загрузился) — формулы, как до 07.10.
+    // окклюзионная плоскость — по вершине коронки-ФОРМУЛЫ первого моляра и при своих моделях: под неё рассчитаны
+    // дуга и зазор челюстей; своя модель ниже и встаёт бугром в эту плоскость, шейка и десна поднимаются
     const poseTip = new Map<number, number>()
     /** вершины коронок-формул — по ним эталонный моляр (плоскость не прыгает) */
     const poseRef = new Map<number, number>()
@@ -729,10 +672,8 @@ export function createArchScene(opts: SceneOptions): ArchScene {
     const g = geomOf(model.teeth[String(p.n)], upper)
     const hmd = g.md / 2
     const hbl = g.bl / 2
-    // эмаль с лаком и тёплым бархатом: блик по форме коронки; цвет вершин — оттенок по высоте
-    // (`crown.ts`); отделку поверхности по смыслу (пломба, кариес, коронка, цирконий) ставит `applyLook`
-    // живая эмаль (25.10): полупрозрачный край и линия эмаль–цемент в шейдере (`enamel.ts`),
-    // доля `natural` — часть отделки, её ставит `applyLook` вместе с остальной
+    // эмаль: лак и тёплый бархат, оттенок по высоте — в вершинах (`crown.ts`), край и линия эмаль–цемент —
+    // в шейдере (`enamel.ts`); отделку по смыслу вместе с долей `natural` ставит `applyLook`
     const tooth = enamelTooth(toCls(g.cls), upper, cm.tip)
     const mats = SURF.map(() => {
       const m = Object.assign(new THREE.MeshPhysicalMaterial({
@@ -756,7 +697,7 @@ export function createArchScene(opts: SceneOptions): ArchScene {
     const rootMat = new THREE.MeshPhysicalMaterial({
       color: COLOR.dentin, ...physOf(FINISH.dentin), sheenColor: new THREE.Color(COLOR.sheenDentin), sheenRoughness: 0.5,
     })
-    // корни своей модели (25.10) — по таблице; без неё (молочные, старая таблица) — формула
+    // корни своей модели — по таблице; без неё (молочные, старая таблица) — формула
     const rootsGeo = toGeometry(THREE, cm.roots ?? buildRoots(g, cm.neck))
     const roots = new THREE.Mesh(rootsGeo, rootMat)
     roots.raycast = () => undefined
@@ -956,9 +897,7 @@ export function createArchScene(opts: SceneOptions): ArchScene {
     tweens.add(MS.socketFade, (k) => { gm.opacity = 1 - k }, () => { t.gap.visible = false; gm.opacity = 1 }, 0, t)
   }
 
-  /** Смена состояния — маленькая сцена (ступень 6): что именно играется, решает
-   *  `transition.ts`; в конце всегда `applyLook(…, true)` — вид сходится с данными
-   *  независимо от того, дожил твин до конца или его сняли следующей сменой. */
+  /** Смена состояния — маленькая сцена (`transition.ts`); в конце всегда `applyLook(…, true)`, даже если твин сняли. */
   function animateStruct(t: ToothNodes, prev: Look, look: Look): void {
     tweens.kill(t)
     const finish = (): void => applyLook(t, look, true)
@@ -1115,7 +1054,7 @@ export function createArchScene(opts: SceneOptions): ArchScene {
 
   function paint(model: Odontogram): void {
     // обводка прикуса: зубы граф записи (разбор текста — сервер, `ocluzie.teeth_of`);
-    // только при «Ocluzie» (Олег 07.11: один режим), не в «Parodont» и не у погашенных
+    // только при «Ocluzie», не в «Parodont» и не у погашенных
     const oz = model.ocluzie
     const oclOf = new Map<number, OclKind>()
     if (oz?.recorded && togs.closed && !perio) {
@@ -1181,8 +1120,7 @@ export function createArchScene(opts: SceneOptions): ArchScene {
   }
 
   // --- камера и орбита ---
-  // цель орбиты едет так же, как углы и радиус (`tgt` — куда, `target` — где):
-  // вид смотрит в середину дуги, фокус (01.10) — в коронку выбранного зуба
+  // цель орбиты едет, как углы и радиус (`tgt` — куда, `target` — где): вид — в середину дуги, фокус — в коронку
   const HOME: [number, number, number] = [0, 0, -16]
   const cam = new THREE.PerspectiveCamera(30, 1, 1, 1000)
   const target = new THREE.Vector3(...HOME)
@@ -1191,7 +1129,7 @@ export function createArchScene(opts: SceneOptions): ArchScene {
   const orb = { theta: 0, phi: rad(VIEWS.frontal[1]), r: R0, tt: 0, tp: rad(VIEWS.frontal[1]), tr: R0 }
   /** радиус вида — подобран под окно (`fitR`); куда возвращается камера из фокуса, база зума */
   let viewR = R0
-  /** радиус фокуса на зубе (01.10); null — камера у вида. База для зума. */
+  /** радиус фокуса на зубе; null — камера у вида. База для зума. */
   let focusR: number | null = null
   /** габарит челюстей, которые вид показывает (спрятанная не в счёт) */
   const visibleBox = (): Bounds => {
@@ -1199,8 +1137,7 @@ export function createArchScene(opts: SceneOptions): ArchScene {
     for (const J of jawGum) if (togs[J.upper ? 'upper' : 'lower']) box = union(box, J.upper ? J.box : mapBounds(J.box, jawMap(false, false)))
     return box
   }
-  /** Радиус вида под окно (11.10, `fit.ts`): габарит видимых челюстей занимает
-   *  долю FILL кадра по ограничивающей оси. Пока сцена не построена — прежний. */
+  /** Радиус вида под окно (`fit.ts`): габарит видимых челюстей — доля FILL кадра; сцены ещё нет — прежний. */
   const fitR = (theta: number, phi: number): number => {
     const box = visibleBox()
     if (isEmpty(box)) return viewR
@@ -1322,9 +1259,7 @@ export function createArchScene(opts: SceneOptions): ArchScene {
     for (const [n, e] of shape) shapes.set(n, { place: e.place, pos: e.cm.mesh.positions, index: e.cm.mesh.index, md: e.g.md, upper: e.g.upper })
     return shapes
   }
-  /** Зубы, чья коронка ПОКАЗАНА по последней покраске (`look.crown`): удалённый,
-   *  отсутствующий и имплантат без коронки в плане не участвуют (координатор 08.11).
-   *  Гашение легендой коронку не прячет — такой зуб в плане. */
+  /** Зубы, чья коронка ПОКАЗАНА по последней покраске (`look.crown`); гашение легендой её не прячет. */
   const shownTeeth = (): Set<number> => {
     const out = new Set<number>()
     for (const [n, t] of teeth) if (t.look?.crown ?? true) out.add(n)
@@ -1541,13 +1476,7 @@ export function createArchScene(opts: SceneOptions): ArchScene {
   observer.observe(container)
   resize()
 
-  /** Картинка для печати (08.11, замечание Олега по бумаге). Бумага печатает БУФЕР
-   *  холста, а он без `preserveDrawingBuffer` и с кадрами по требованию — старый кадр
-   *  (у Олега: «Frontal», разомкнуто, без обводки), растянутый в блок листа. Здесь кадр
-   *  рисуется в размер листа w×h (радиус вида подгоняется, как в `resize`; фокус на зубе
-   *  — свой радиус) и снимается `toDataURL` в том же такте, пока буфер цел. Поза,
-   *  обводка, гашение и камера — те, что на экране. Потом размер буфера, камера и радиус
-   *  возвращаются, и экран перерисовывается сразу: CSS-размер холста не трогается вовсе. */
+  /** Картинка для печати: кадр w×h снимается в том же такте, пока буфер цел (без `preserveDrawingBuffer`). */
   function snapshot(w: number, h: number): string {
     if (disposed) return ''
     const pr = renderer.getPixelRatio()
@@ -1757,8 +1686,7 @@ export function createArchScene(opts: SceneOptions): ArchScene {
   }
   // зонд замера — на холсте: узел `__dp3d` собирает компонент, а замер — дело сцены
   ;(canvas as HTMLCanvasElement & { __dpBench?: (n: number) => number }).__dpBench = bench
-  // зонд прикуса для стендов Edge (волна «ocluzie»): `.odo-stage canvas.__dpOccl`;
-  // на экран прикус ведёт компонент (этап 3), не этот узел
+  // зонд прикуса для стендов Edge: `.odo-stage canvas.__dpOccl`; на экран прикус ведёт компонент, не этот узел
   ;(canvas as HTMLCanvasElement & { __dpOccl?: unknown }).__dpOccl = {
     measure: () => measureBite(), base: () => biteBase(),
     set: (plan: OcclPlan | JawPose | null, animate = false) => setOcclusion(plan, animate),
@@ -1769,7 +1697,7 @@ export function createArchScene(opts: SceneOptions): ArchScene {
     settled: () => whenOccluded().then(() => true),
     settle: () => { settleOcclusion(); return { applied: appliedPose(), teeth: { ...occT }, pending: askKey } },
     pose: () => ({ want: { ...occ }, applied: appliedPose(), teeth: { ...occT }, rest: occPlan?.rest ?? null, picks: occPlan?.picks ?? null }),
-    // какие зубы сейчас НЕ на местах раскладки и показана ли деформированная десна (Q3: выкл — [] и false)
+    // какие зубы сейчас НЕ на местах раскладки и показана ли деформированная десна (разомкнуто — [] и false)
     moved: () => [...teeth].filter(([n, t]) => t.place !== shape.get(n)?.place).map(([n]) => n),
     gumWarped: () => jawGum.map((J) => !!J.warped),
     // точные зазоры при запрошенном плане в сомкнутом положении (сетки коронок, `sweep`):
@@ -1847,7 +1775,7 @@ export function createArchScene(opts: SceneOptions): ArchScene {
       palette = model.palette ?? {}
       if (!built) {
         built = true
-        // решение 6 Олега: молочный ряд в 3D первой версии не показывается
+        // молочный ряд в 3D не показывается
         buildArch(model, model.arches.upper, true)
         buildArch(model, model.arches.lower, false)
         placeJaws()

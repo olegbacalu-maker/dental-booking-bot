@@ -1,21 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { biteAt, biteOf, blendPose, classSign, incisal, jawPose, lowerPlacement, mmOf, molarMark, OPEN_OB, poseLower, REL_I, SCHEMATIC_CLASS_SHIFT_MM, SCHEMATIC_TILT_II1_DEG, SCHEMATIC_TILT_II2_DEG, tiltSubtype, ZERO_POSE, type Bite, type JawPose, type OcclGeo } from './occlusion'
 
-/* Прикус в 3D, этап 1: правила записи → позы на числах (замер своих моделей —
-   `arch.test.ts` › «прикус по умолчанию»). Числа базы — прототипа 06.11. */
+/* Правила записи → позы на числах (замер своих моделей — `arch.test.ts` › «прикус по умолчанию»).
+   Числа базы — условные, не замер нынешних моделей. */
 
 const BASE: Bite = { oj: 5.5, ob: 1.39, relR: 3.51, relL: 3.51 }
 const GEO: OcclGeo = { z41: -1.37, z46: -29.85, half: 25.19 }
 
 describe('класс по Энглю', () => {
-  it('⭐ III раньше II: «III» — нижняя вперёд, «II/1» и «II/2» — назад, «I» — ноль', () => {
+  it('III раньше II: «III» — нижняя вперёд, «II/1» и «II/2» — назад, «I» — ноль', () => {
     expect(classSign('III')).toBe(1)
     expect(classSign('II/1')).toBe(-1)
     expect(classSign('II/2')).toBe(-1)
     expect(classSign('I')).toBe(0)
     expect(classSign('')).toBeNull()
     expect(classSign('IV')).toBeNull()
-    // схематическое число, не клиническое (Q2): одно имя
+    // схематическое число, не клиническое: одно имя
     expect(SCHEMATIC_CLASS_SHIFT_MM).toBe(4)
   })
 
@@ -30,7 +30,7 @@ describe('класс по Энглю', () => {
 })
 
 describe('запись → поза', () => {
-  it('⭐ пусто = «не записано»: ноль, модель стоит как стоит', () => {
+  it('пусто = «не записано»: ноль, модель стоит как стоит', () => {
     expect(jawPose({}, BASE, GEO)).toEqual(ZERO_POSE)
     expect(jawPose({ angle_dr: '', angle_st: '', overjet: '', overbite: '', deschisa: '  ', mediana_mm: '', mediana_spre: '' }, BASE, GEO)).toEqual(ZERO_POSE)
   })
@@ -38,13 +38,13 @@ describe('запись → поза', () => {
   it('класс по обеим сторонам → dz = rel + сдвиг класса, поворота нет', () => {
     expect(jawPose({ angle_dr: 'I', angle_st: 'I' }, BASE, GEO).dz).toBeCloseTo(3.51, 9)
     expect(jawPose({ angle_dr: 'II/1', angle_st: 'II/1' }, BASE, GEO).dz).toBeCloseTo(3.51 - SCHEMATIC_CLASS_SHIFT_MM, 9)
-    // прототип: III → dz 7,51, и это НЕ II (−0,49)
+    // III → dz 7,51, и это НЕ II (−0,49)
     const iii = jawPose({ angle_dr: 'III', angle_st: 'III' }, BASE, GEO)
     expect(iii.dz).toBeCloseTo(7.51, 9)
     expect(iii.yaw).toBe(0)
   })
 
-  it('⭐ сдвиг класса — одна схема на все записи: поля величины у записи нет', () => {
+  it('сдвиг класса — одна схема на все записи: поля величины у записи нет', () => {
     // лишнее поле (как бы «мм» из чужой записи) позу не меняет
     const rec = { angle_dr: 'II/1', angle_st: 'II/1', mmR: '2' } as Parameters<typeof jawPose>[0]
     expect(jawPose(rec, BASE, GEO).dz).toBeCloseTo(3.51 - SCHEMATIC_CLASS_SHIFT_MM, 9)
@@ -56,9 +56,9 @@ describe('запись → поза', () => {
     expect(p.yaw).toBe(0)
   })
 
-  it('⭐ разные классы сторон → челюсть на среднее, поворота вокруг вертикали НЕТ (разницу несут сегменты, этап 4)', () => {
-    /* Олег 07.11: боковое смещение из класса не выводить — прежний yaw уводил
-       моляры вбок на ~4,7 мм. Разницу сторон двигают сегменты 4–8 (`occlusionPlan`). */
+  it('разные классы сторон → челюсть на среднее, поворота вокруг вертикали НЕТ (разницу несут сегменты)', () => {
+    /* Боковое смещение из класса не выводится: yaw уводил бы моляры вбок на ~4,7 мм.
+       Разницу сторон двигают сегменты 4–8 (`occlusionPlan`). */
     for (const [r, l] of [['III', 'II/1'], ['II/2', 'III'], ['I', 'II/1']] as const) {
       const p = jawPose({ angle_dr: r, angle_st: l }, BASE, GEO)
       expect(p.yaw).toBe(0)
@@ -94,7 +94,7 @@ describe('запись → поза', () => {
     expect(jawPose({ mediana_mm: '3', mediana_spre: 'stanga' }, BASE, GEO).dx).toBe(3)
     expect(jawPose({ mediana_mm: '2,5', mediana_spre: 'dreapta' }, BASE, GEO).dx).toBe(-2.5)
     expect(jawPose({ mediana_mm: '3', mediana_spre: '' }, BASE, GEO).dx).toBe(0)
-    // прототип: средняя линия → dx 3, dz 3,51, dy 0,61
+    // средняя линия вместе с классом и overbite → dx 3, dz 3,51, dy 0,61
     const p = jawPose({ angle_dr: 'I', angle_st: 'I', overbite: '2', mediana_mm: '3', mediana_spre: 'stanga', incrucisata: '24–26' }, BASE, GEO)
     expect([p.dx, p.dz, p.dy].map((v) => +v.toFixed(2))).toEqual([3, 3.51, 0.61])
   })
@@ -193,13 +193,13 @@ describe('замер по точкам', () => {
   })
 })
 
-describe('поза только сомкнуто (Q3)', () => {
+describe('поза только сомкнуто', () => {
   const want: JawPose = { dx: 3, dy: 0.6, dz: 3.5, yaw: 0.1, pitch: 0.14, pivotY: 0, pivotZ: -29.85 }
 
-  it('⭐ разомкнуто (k = 0) — ровно ноль: группа нижней на (0, y0, 0) без поворота, побайтно как до прикуса', () => {
+  it('разомкнуто (k = 0) — ровно ноль: группа нижней на (0, y0, 0) без поворота, побайтно как без прикуса', () => {
     for (const y0 of [0, 1.7, -70]) {
       const pl = lowerPlacement(blendPose(want, 0), y0)
-      // до волны «ocluzie» placeJaws ставил только y; x и z оставались +0, углы — +0
+      // разомкнуто placeJaws ставит только y: x, z и углы — ровно +0, не −0
       expect(pl.position.map((v) => Object.is(v, 0) ? 'z' : v)).toEqual(['z', y0 === 0 ? 'z' : y0, 'z'])
       expect(pl.rotation.every((v) => Object.is(v, 0))).toBe(true)
     }

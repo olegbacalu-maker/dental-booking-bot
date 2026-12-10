@@ -7,12 +7,8 @@ import {
   planBite, SEGMENT_FROM, sweep, ZERO_TEETH, type Body,
 } from './occlusionPlan'
 
-/* Прикус в 3D, этап 4 («ocluzie»): запись → план (поза нижней челюсти + места зубов)
-   на своих моделях зубов — тем же путём, что сцена (`test/jaws`). Решения Олега и
-   координатора 07.11 — `occlusionPlan.ts`; числа «замер модели», не клиника.
-   ⚠️ Разные классы сторон подбирают «веер» перебором (~0,4 с на запись в jsdom), и каждый
-   план в конце ищет касание по всем парам верх–низ (`jawClear`, 08.11); полный прогон гоняет
-   ~11 процессов — в 3–10 раз медленнее: своё время у групп «запись → план» и «показанные». */
+/* Запись → план на своих моделях зубов тем же путём, что сцена (`test/jaws`); числа — замер модели, не клиника.
+   «Веер» — перебором (~0,4 с на запись в jsdom), касание — по всем парам (`jawClear`): у тяжёлых групп своё время. */
 
 const SLOW = { timeout: 30000 }
 const C = (GAP - GAP_CLOSED) / 2
@@ -55,7 +51,7 @@ describe('места зубов по плану (`placeOf`)', () => {
   const t = { ...ZERO_TEETH, tiltC: 10, tiltL: 10, incZ: 1, segR: -4, segL: 4, fan: 0.2, fanPivot: 0.1 }
   const p0 = (n: number): PlacedTooth => S.get(n)!.place
 
-  it('⭐ разомкнуто (k = 0) и нулевой план — ТОТ ЖЕ объект места (побайтно прежнее положение, Q3)', () => {
+  it('разомкнуто (k = 0) и нулевой план — ТОТ ЖЕ объект места (побайтно прежнее положение)', () => {
     for (const n of [11, 12, 13, 16, 41, 43, 44, 46, 31, 34]) {
       expect(placeOf(n, p0(n), t, 0)).toBe(p0(n))
       expect(placeOf(n, p0(n), ZERO_TEETH, 1)).toBe(p0(n))
@@ -72,7 +68,7 @@ describe('места зубов по плану (`placeOf`)', () => {
     expect(placeOf(11, p0(11), t, 1).position[2] - p0(11).position[2]).toBeCloseTo(1, 9)
   })
 
-  it('⭐ «веер» вокруг середины 41|31: средняя линия на месте (боковое смещение даёт только dx)', () => {
+  it('«веер» вокруг середины 41|31: средняя линия на месте (боковое смещение даёт только dx)', () => {
     const pivot = (p0(41).position[2] + p0(31).position[2]) / 2
     const tt = { ...ZERO_TEETH, fan: 0.26, fanPivot: pivot }
     const a = placeOf(41, p0(41), tt, 1).position
@@ -83,13 +79,13 @@ describe('места зубов по плану (`placeOf`)', () => {
 })
 
 describe('запись → план (свои модели, сомкнуто)', SLOW, () => {
-  it('⭐ пустая запись и I класс: ни один зуб не двигается, класс I по умолчанию (Q1); вертикаль — до касания без пересечения', () => {
+  it('пустая запись и I класс: ни один зуб не двигается, класс I по умолчанию; вертикаль — до касания без пересечения', () => {
     for (const rec of [{}, { angle_dr: 'I', angle_st: 'I' }]) {
       const i = bite(rec)
       expect(i.p.teeth).toEqual(ZERO_TEETH)
       expect([i.p.jaw.dx, i.p.jaw.dz, i.p.jaw.pitch]).toEqual([0, i.p.jaw.dz, 0])
       expect(Math.abs(i.b.relR)).toBeLessThan(0.05)
-      // модель в сомкнутом положении входит молярами на 0,19 мм — план опускает до касания (Олег 08.11)
+      // модель в сомкнутом положении входит молярами на 0,19 мм — план опускает до касания
       expect(i.p.jaw.dy).toBeCloseTo(-0.19, 2)
       expect(Math.abs(jawClear(S, i.p.teeth, i.p.jaw, -C, C))).toBeLessThan(0.005)
       expect(i.b.oj).toBeCloseTo(2.7, 1)
@@ -115,7 +111,7 @@ describe('запись → план (свои модели, сомкнуто)', 
     expect([mixed.teeth.tiltC, mixed.teeth.tiltL]).toEqual([0, 0])
   })
 
-  it('⭐ записанный overbite — после наклона, но только до первого касания (Олег 08.11 «Без пересечения»); недобор — числом', () => {
+  it('записанный overbite — после наклона, но только до первого касания (без пересечения); недобор — числом', () => {
     expect(OVERBITE_AFTER_TILT).toBe(true)
     expect(OVERBITE_STOP_AT_CONTACT).toBe(true)
     // достижимое — число врача; недостижимое — касание и остаток в плане (модель + остаток = запись)
@@ -131,9 +127,9 @@ describe('запись → план (свои модели, сомкнуто)', 
     expect(bite({ angle_dr: 'II/1', angle_st: 'II/1', overbite: '3' }).p.rest.ob).toBeGreaterThan(2)
   })
 
-  it('⭐ коронки верх–низ не пересекаются ни при каком сочетании записи (Олег 08.11)', () => {
+  it('коронки верх–низ не пересекаются ни при каком сочетании записи', () => {
     // записи, которых нет в соседних проверках; вертикальный ход ≥ 0 у всех пар = пересечения нет
-    // (точная глубина `jawOverlaps` — ×6 дороже, она в проверках Олега и overbite)
+    // (точная глубина `jawOverlaps` — ×6 дороже, она в проверках данных врача и overbite)
     const recs: OcclRecord[] = [{ angle_dr: 'I', angle_st: 'I', mediana_mm: '3', mediana_spre: 'stanga', incrucisata: '24–26' },
       { angle_dr: 'II/2', angle_st: 'II/2' }, { angle_dr: 'II/1', angle_st: 'II/1', overjet: '9' }, { angle_dr: 'II/1', angle_st: 'II/1', overjet: '5' },
       { angle_dr: 'II/1', angle_st: 'III', overbite: '2' }, { angle_dr: 'II/1', angle_st: 'I' }, { angle_dr: 'III', angle_st: 'III', overjet: '-4', overbite: '4' }]
@@ -157,7 +153,7 @@ describe('запись → план (свои модели, сомкнуто)', 
     expect(five.b.oj - 5).toBeCloseTo(-five.p.rest.oj, 2)
   })
 
-  it('⭐ III без overbite — до первого контакта любой пары (без пересечения коронок), с overbite — его число', () => {
+  it('III без overbite — до первого контакта любой пары (без пересечения коронок), с overbite — его число', () => {
     expect(CONTACT_ONLY_III).toBe(true)
     const iii = plan({ angle_dr: 'III', angle_st: 'III' })
     const g = jawClear(S, iii.teeth, iii.jaw, -C, C)
@@ -169,7 +165,7 @@ describe('запись → план (свои модели, сомкнуто)', 
     expect(ob1.b.oj).toBeLessThan(0)
   })
 
-  it('⭐ разные классы сторон: сегменты по сторонам, челюсть не поворачивается, промежутки 3|4 без наложения', SLOW, () => {
+  it('разные классы сторон: сегменты по сторонам, челюсть не поворачивается, промежутки 3|4 без наложения', SLOW, () => {
     for (const [r, l] of [['II/1', 'III'], ['III', 'II/1']] as const) {
       const { p, b } = bite({ angle_dr: r, angle_st: l })
       expect(p.jaw.yaw).toBe(0)
@@ -186,14 +182,14 @@ describe('запись → план (свои модели, сомкнуто)', 
       expect(c).toBeGreaterThan(-0.01)
       expect(c).toBeLessThan(0.02)
       expect(jawOverlaps(S, p.teeth, p.jaw, -C, C)).toEqual([])
-      // первая пара моляров — не глубже (раньше контакт искали только у 16/46 и 26/36)
+      // и первая пара моляров не входит в верхние
       const m = molarGaps(S, p.teeth, p.jaw, -C, C)
       expect(Math.min(m.R, m.L)).toBeGreaterThan(-0.01)
     }
   })
 
-  it('⭐ данные Олега 08.11: II/1 справа, III слева, overjet и overbite пусто, încrucișată 13-43, deschisă 12-22 — коронки верх–низ не пересекаются', SLOW, () => {
-    // на 2.11.0 наклон открытого прикуса вокруг 46 поднимал 17/18/47/48 в верхние (27/38 — 4,3 мм)
+  it('данные врача: II/1 справа, III слева, overjet и overbite пусто, încrucișată 13-43, deschisă 12-22 — коронки верх–низ не пересекаются', SLOW, () => {
+    // наклон открытого прикуса вокруг 46 поднимает 17/18/47/48 в верхние (27/38 — до 4,3 мм без касания всех пар)
     for (const [r, l] of [['II/1', 'III'], ['III', 'II/1']] as const) {
       const { p, b } = bite({ angle_dr: r, angle_st: l, incrucisata: '13-43', deschisa: '12-22' })
       expect(jawOverlaps(S, p.teeth, p.jaw, -C, C)).toEqual([])
@@ -228,7 +224,7 @@ describe('запись → план (свои модели, сомкнуто)', 
   })
 })
 
-describe('план только по показанным коронкам (координатор 08.11)', SLOW, () => {
+describe('план только по показанным коронкам', SLOW, () => {
   // удалённый, отсутствующий, имплантат без коронки — коронки на сцене нет (`look.crown`)
   const all = new Set(S.keys())
   const without = (...n: number[]) => new Set([...all].filter((x) => !n.includes(x)))
@@ -250,7 +246,7 @@ describe('план только по показанным коронкам (ко
     expect([inc.u, inc.l]).toEqual([21, 31])
   })
 
-  it('⭐ I по умолчанию без 16: замер по 17/47 — тот же I (Q1), ничего не двигается', () => {
+  it('I по умолчанию без 16: замер по 17/47 — тот же I, ничего не двигается', () => {
     const { p, b } = at({ angle_dr: 'I', angle_st: 'I' }, without(16))
     expect(p.picks.R).toEqual([17, 47])
     expect(p.teeth).toEqual(ZERO_TEETH)
@@ -258,7 +254,7 @@ describe('план только по показанным коронкам (ко
     expect(Math.abs(b.relR)).toBeLessThan(0.05)
   })
 
-  it('⭐ III справа без пары моляров (нет 46 и 47) — класс справа план не двигает, челюсть идёт за левой стороной', () => {
+  it('III справа без пары моляров (нет 46 и 47) — класс справа план не двигает, челюсть идёт за левой стороной', () => {
     const { p, b } = at({ angle_dr: 'III', angle_st: 'III' }, without(46, 47))
     expect(p.picks.R).toBeNull()
     expect(Math.abs(b.relL + SCHEMATIC_CLASS_SHIFT_MM)).toBeLessThan(0.1)
@@ -269,7 +265,7 @@ describe('план только по показанным коронкам (ко
     expect(none.p.jaw.dy).toBe(0)
   })
 
-  it('⭐ невидимые коронки контакт не держат: Олег без 7-х и 8-х — касание по показанным, скрытые вошли бы на 3,5 мм', SLOW, () => {
+  it('невидимые коронки контакт не держат: без 7-х и 8-х — касание по показанным, скрытые вошли бы на 3,5 мм', SLOW, () => {
     const rec = { angle_dr: 'II/1', angle_st: 'III', incrucisata: '13-43', deschisa: '12-22' }
     const { p, P, b } = at(rec, without(17, 18, 27, 28, 37, 38, 47, 48))
     expect(jawOverlaps(P, p.teeth, p.jaw, -C, C)).toEqual([])
@@ -278,7 +274,7 @@ describe('план только по показанным коронкам (ко
     expect(Math.abs(b.ob + 3)).toBeLessThan(0.05)
   })
 
-  it('⭐ Олег без 47, 26, 11, 43: замер по 21/31 и 27/37, класс ±4 после наклона, промежуток 3|4 только слева, пересечений нет', SLOW, () => {
+  it('без 47, 26, 11, 43: замер по 21/31 и 27/37, класс ±4 после наклона, промежуток 3|4 только слева, пересечений нет', SLOW, () => {
     const rec = { angle_dr: 'II/1', angle_st: 'III', incrucisata: '13-43', deschisa: '12-22' }
     const { p, P, b } = at(rec, without(47, 26, 11, 43))
     expect([p.picks.u, p.picks.l, p.picks.R, p.picks.L]).toEqual([21, 31, [16, 46], [27, 37]])
@@ -292,8 +288,8 @@ describe('план только по показанным коронкам (ко
   })
 })
 
-describe('«Parodont» снимает план прикуса (координатор 08.11)', () => {
-  it('⭐ в «Parodont» при «Ocluzie» и записи III — доля 0: челюсть, зубы и десна на местах раскладки; выход — план снова', SLOW, () => {
+describe('«Parodont» снимает план прикуса', () => {
+  it('в «Parodont» при «Ocluzie» и записи III — доля 0: челюсть, зубы и десна на местах раскладки; выход — план снова', SLOW, () => {
     const p = plan({ angle_dr: 'III', angle_st: 'III' })
     const mixed = plan({ angle_dr: 'II/1', angle_st: 'III' })
     // «Ocluzie» вкл. (смыкание полное), «Parodont» вкл.
@@ -306,14 +302,14 @@ describe('«Parodont» снимает план прикуса (координа�
     expect(back).toBe(1)
     expect(blendPose(p.jaw, back)).toEqual(p.jaw)
     expect(placeOf(46, S.get(46)!.place, mixed.teeth, back)).not.toBe(S.get(46)!.place)
-    // разомкнуто — 0 и без «Parodont» (Q3); на полпути смыкания — доля
+    // разомкнуто — 0 и без «Parodont»; на полпути смыкания — доля
     expect(occlusionK(0, C, false)).toBe(0)
     expect(occlusionK(C / 2, C, false)).toBeCloseTo(0.5, 12)
   })
 })
 
-describe('плашка прикуса в «Parodont» (координатор 08.11)', () => {
-  it('⭐ «Ocluzie» вкл. и «Parodont» — плашки нет; выход из «Parodont» — вернулась; «Ocluzie» выкл. — нет', () => {
+describe('плашка прикуса в «Parodont»', () => {
+  it('«Ocluzie» вкл. и «Parodont» — плашки нет; выход из «Parodont» — вернулась; «Ocluzie» выкл. — нет', () => {
     expect(oclPlaqueShown(true, true)).toBe(false)
     expect(oclPlaqueShown(true, false)).toBe(true)
     expect(oclPlaqueShown(false, false)).toBe(false)
