@@ -14,27 +14,8 @@ import { freeSpans, hourLabel, spanAt, startIn, type FreeSpan } from './slot'
 import { cellAtY, CONTROL, dragOf, dropMinute, endOf, hasControl, hhmm, laneEdges, lanesOf, roomTag, type CellRect, type Drag, type Occupies,
   type Room, type Target } from './move'
 
-/* Канва панели дня: колонки врачей, ряды часов, блоки с геометрией.
-
-   Три нажатия, и все три ведут в диалог: блок визита — карточка (C26.5.3-b),
-   пустая ячейка — слот (C26.5.3-c), блок заметки — сама заметка (C26.5.3-d).
-   Плюс перенос (C26.5.3-f): тащится ЛЮБОЙ блок, которому разрешил СЕРВЕР
-   (`movable`), — ⛔ ограничение одними визитами молча отняло бы перенос
-   блокировки обеда, а её двигают ровно так же.
-   ⛔ Мишень ищется ПО КООРДИНАТЕ внутри колонки, а не по `e.target`: блоки
-   лежат ПОВЕРХ ячеек и приходятся им соседями, поэтому бросок на соседний
-   визит целится в него, и ячейка под курсором в событии не участвует.
-
-   Вид — по макету Олега (08.10, design/redesign-2026-10, промпт 1): шапка
-   врача ВНУТРИ карточки сетки и липкая сверху; свободный час — настоящая
-   кнопка с «+ Programare» при наведении (слово Олега 08.10); нерабочее серым с подписью; блок —
-   интервал с чипом «Urgent», имя, услуга, кнопка одонтограммы справа; линия
-   «сейчас» с плашкой времени в колонке часов; пустой день — карточка поверх
-   сетки. Классы сетки те же, что у старой страницы (`.gridbody`, `.gcol`,
-   `.gcell`, `.gappt`, `.nowline`): перенос, пересчёт высоты и стенды живут на
-   них. ⚠️ Слово статуса на блоке ОСТАВЛЕНО (в макете его нет): «a venit»,
-   «în cabinet», «așteaptă N min» на сетке — работа регистратуры, а не
-   украшение; названо в отчёте Олегу. */
+/* Канва панели дня. Тащится любой блок с `movable` сервера: одни визиты отняли бы перенос блокировки обеда.
+   Классы `.gridbody`, `.gcol`, `.gcell`, `.gappt`, `.nowline` держат перенос, пересчёт высоты и стенды. */
 
 const T = {
   early: 'Vrea mai devreme',
@@ -78,8 +59,7 @@ interface Props {
   waitTick: number
   /** Метка времени для линии «сейчас»; меняется раз в 30 с. */
   lineTick: number
-  /** Открыть карточку визита. ⛔ Только у визита: у заметки карточки не
-   *  бывает — `_collect_cards` её пропускает, и диалог у неё СВОЙ. */
+  /** Открыть карточку визита; у заметки карточки нет (`_collect_cards` её пропускает) — диалог у неё свой. */
   onCard: (id: number) => void
   /** Правая кнопка по визиту: меню исходов у курсора (окно: clientX/Y). */
   onCardMenu?: ((id: number, x: number, y: number) => void) | undefined
@@ -95,16 +75,14 @@ interface Props {
   onDrag: (d: Drag | null) => void
   onHover: (key: string) => void
   onDrop: (t: Target) => void
-  /** Что приехало прямо сейчас: этим блокам ставится `fresh` (C26.5.4). */
+  /** Что приехало прямо сейчас: этим блокам ставится `fresh`. */
   fresh: ReadonlySet<number>
-  /** У кого сменился статус в последнем конверте: этим блокам ставится
-   *  `moved` (06.11). Экран без живого канала его не передаёт. */
+  /** У кого сменился статус в последнем конверте — `moved`; экран без живого канала его не передаёт. */
   moved?: ReadonlySet<number> | undefined
   /** Кто только что ответил «Vin» ссылкой (Premium): на блоке на миг встаёт галочка. Пометка —
    *  из разницы двух конвертов, как `moved` (`fresh.ts › vinOf`). */
   vin?: ReadonlySet<number> | undefined
-  /** Факты карточки визита по id — только у дня ОДНОГО врача (22.10, вариант
-   *  A): колонки справа от имени. Нет — карточка как на главной. */
+  /** Факты визита по id — только у дня ОДНОГО врача (колонки справа от имени); нет — блок как на главной. */
   facts?: Record<string, VisitFacts> | undefined
 }
 
@@ -117,11 +95,8 @@ const NO_MARKS: ReadonlySet<number> = new Set()
 export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu, onSlot, onNote,
   drag, hover, onDrag, onHover, onDrop, fresh, moved = NO_MARKS, vin = NO_MARKS, facts }: Props) {
   const body = useRef<HTMLDivElement | null>(null)
-  /* ⚠️ Перемер блоков привязан к минутам ожидания не вообще, а только когда
-     ожидающие ЕСТЬ: текст «așteaptă N min» вписывается после замера, и блок
-     на грани переполняется. В дне без них тик пересчитывал бы классы вхолостую
-     — четыре мутации DOM в минуту на неизменном дне, то есть ровно то, от чего
-     ушли в 08-20 (поймано сценой браузера 19.09, не проверками). */
+  /* перемер — по тику, только пока ожидающие есть: «așteaptă N min» вписывается после замера;
+     без них тик гонял бы мутации DOM вхолостую на неизменном дне */
   const waits = model.columns.some(
     (c) => c.blocks.some((b) => b.kind === 'appt' && b.wait_since))
   const view = useCardView()
@@ -133,9 +108,7 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
   /* `fresh`, `moved` и `vin` меняют className блока без новой модели — и стёрли бы ступени */
   /* кнопка зуба освобождает место в сжатой строке — ступени перемеряются и на её смене */
   useFitAppts(body, waits ? waitTick : 0, model, odo ? view : `${view}:no-odo`, fresh, moved, zoom, vin)
-  /* Блок, сменивший место (перенос — свой или с другого места), доезжает до
-     нового сдвигом (07.11, вторая волна): только transform, раскладку и
-     ступень сжатия не трогает; на опросе без изменений — ни одного запуска. */
+  /* блок, сменивший место, доезжает сдвигом: только transform, ступень сжатия не трогает */
   useFlip(body, model, '.gappt', '--dur', settleTile)
   /* отклик блоков на курсор и перенос, очередь появления на открытии дня */
   useTileFx(body, model.empty ? '' : model.date)
@@ -164,9 +137,7 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
 
   return (
     <div className="gridcard">
-      {/* Шапка врачей — первая строка карточки, липкая (макет 08.10).
-          ⚠️ `.gridcard` с overflow:clip, а не hidden: hidden сделал бы карточку
-          контейнером прокрутки, и sticky прилипал бы к ней, а не к окну. */}
+      {/* `.gridcard` — overflow:clip, не hidden: иначе липкая шапка прилипала бы к карточке, а не к окну */}
       <div className={`gridhead${model.tight ? ' tight' : ''}`}>
         <div className="gh-time">
           <div className="gzoom" role="group" aria-label={T.zoom}>
@@ -211,13 +182,8 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
             {...(drag && col.id ? dropZone(col.id, drag.grab ?? 0, scale.snap, rooms, onHover, onDrop) : {})}>
             {ctl && <LaneLines edges={edges} rooms={rooms} />}
             {col.cells.map((open, i) => {
-              /* ⛔ Закрытая ячейка БЕЗ `data-h`: «куда нельзя записать, туда
-                 нельзя и перенести». Признак ОДИН на класс, на `data-h` и на
-                 нажатие: разведи их — и появится ячейка, которая выглядит
-                 открытой и молчит в ответ.
-                 ⛔ Мишень — это ПАРА «врач + час», а у колонки-сироты врача
-                 нет: писать в неё некуда, и сервер говорит то же самое
-                 (`cells` сироты пусты). Здесь это сказано ТИПОМ. */
+              /* закрытая — без `data-h` (куда не записать, туда не перенести): признак один на класс, data-h и
+                 нажатие, иначе ячейка выглядит открытой и молчит; у сироты врача нет — `cells` пусты и у сервера */
               const h = model.hours[i]!.h
               const dk = open ? col.id : null
               if (!dk) {
@@ -287,12 +253,8 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
           </div>
           )
         })}
-        {/* ⚠️ Линия «сейчас» — единственное, что меняется непрерывно, и
-            потому её нет в модели: серверная строка с минутами делала бы
-            отпечаток живого состояния всегда другим.
-            ⚠️ Время плашки — АТРИБУТОМ, а не текстом внутри: стенд панели
-            считает мутации линии отдельно от остальных по узлу `.nowline`, а
-            смена текста вложенного узла легла бы в «мигание». */}
+        {/* линии «сейчас» нет в модели (отпечаток канала); время — атрибутом: стенд считает мутации `.nowline`
+            отдельно, а текст вложенного узла лёг бы в «мигание» */}
         {rows !== null
           && <div className="nowline" data-now={`${p2(at.hh)}:${p2(at.mm)}`}
             style={{ top: `calc(${rows}*var(--cell))` }} />}
@@ -446,18 +408,7 @@ function Band({ band, side }: { band: { from: string; to: string } | null; side:
   return <div className={`gband ${side}`} title={`${T.closed} · ${band.from} - ${band.to}`} />
 }
 
-/**
- * Шапка колонки врача (макет 08.10): аватар-кольцо цветом врача, имя и
- * специализация, строка «N programări · Liber de la HH:MM» и полоска
- * загрузки цветом врача. Цвет — `hue` врача из модели, как и был у полосы
- * слева; заливки аватара больше нет — кольцо.
- * ⚠️ Полоса обрезана сотней только ШИРИНОЙ: подсказка говорит «130%», и это
- * единственный признак перебронированного дня.
- * 12.10 (слово Олега): фото ведёт на страницу врача, как имя, — ссылкой с
- * `tabIndex=-1` и `aria-hidden`: для клавиатуры и читалки ссылка остаётся
- * одна. Кабинет (поле «Cabinet» профиля, `room` модели) — значком двери в
- * начале строки под именем; пусто — строки кабинета нет.
- */
+/** Шапка колонки врача; полоса обрезана сотней только шириной: «130%» подсказки — единственный признак перебронирования. */
 function DocCard({ col, date }: { col: DashColumn; date: string }) {
   const spec = [col.spec || ' ', col.off && !col.orphan ? ` · ${T.off}` : ''].join('')
   const pct = col.occupancy ? Math.min(col.occupancy.pct, 100) : 0
@@ -477,10 +428,7 @@ function DocCard({ col, date }: { col: DashColumn; date: string }) {
             {href
               ? <AppLink href={href} title={col.title}>{col.name}</AppLink>
               : <a>{col.name}</a>}
-            {/* ⚠️ Плотный режим (окно ≤1440 или >4 врачей) прячет эту строку
-                целиком — специализация уходит первой. Кабинет остаётся: на
-                ноутбуке клиники (1366) он нужнее всего, поэтому у строки с
-                кабинетом прячется только `.dc-spec` (app.css). */}
+            {/* плотный режим прячет строку; у строки с кабинетом — только `.dc-spec` (app.css) */}
             <small className={!col.orphan && col.room ? 'has-room' : undefined}>{col.orphan
               ? `${T.outside} · ${col.count} ${col.count === 1 ? T.one : T.many}`
               : col.room
@@ -519,15 +467,7 @@ function DocCard({ col, date }: { col: DashColumn; date: string }) {
   )
 }
 
-/**
- * Единственный вход в «переприкрепить к врачу».
- *
- * ⛔ Обычная форма с 303, а не `fetch`: маршрут `POST /admin/relink` живёт в
- * модуле врачей под HTML-охраной и отвечает редиректом. `fetch` получил бы
- * форму входа как «успех», а маршрута под `/api/` для этого сегодня нет.
- * ⚠️ Колонка-сирота — единственное место в программе, где видно записи
- * врача, которого больше нет в справочнике.
- */
+/** «Переприкрепить к врачу» — формой с 303: маршрут под HTML-охраной, `fetch` принял бы форму входа за успех. */
 function Relink({ relink, date }: { relink: NonNullable<DashColumn['relink']>; date: string }) {
   return (
     <form method="post" action="/admin/relink" className="dp-relink">
@@ -559,15 +499,10 @@ function Block(
     date: string
   },
 ) {
-  /* ⛔ Класс ТОТ ЖЕ, что у легаси (`.gappt.fresh` в panel.css): оформление уже
-     лежит в стилях и живёт ВНЕ `.anim` — как раз потому, что эта анимация
-     нужна на автообновлении, когда входные уже выключены. */
+  /* `.gappt.fresh` живёт вне `.anim`: подсветка нужна на обновлениях канала, когда входные анимации выключены */
   const fx = (fresh ? ' fresh' : '') + (moved ? ' moved' : '') + (vin ? ' vin' : '')
-  /* ⚠️ Те же множители, что печатал сервер: доли ячейки, ширина делится
-     между пересекающимися. Считать позицию «от индекса часа» нельзя — на дне
-     со сдвинутым графиком это промахивается (`base_min`). */
-  /* у блока короче получаса зазор уже: при зазоре длинного от пяти минут не
-     осталось бы ничего */
+  /* позиция — долями ячейки от сервера (`base_min`), не от индекса часа; у блока короче получаса зазор уже —
+     при зазоре длинного от пяти минут не осталось бы ничего */
   const tight = block.height < 0.5
   const pos: React.CSSProperties = {
     top: `calc(${block.top}*var(--cell) + ${tight ? 1 : 2}px)`,
@@ -578,9 +513,7 @@ function Block(
     }),
   }
 
-  /* ⛔ Тащится то, что разрешил СЕРВЕР (`movable`): активная запись из колонки
-     настоящего врача. У колонки-сироты `dk` пуст — и это ВТОРОЙ замок на том
-     же правиле, потому что мишени у неё тоже нет. */
+  /* тащится только `movable` сервера; у сироты `dk` пуст — второй замок: мишени у неё тоже нет */
   const grab = block.movable && dk
     ? {
         draggable: true,
@@ -593,11 +526,8 @@ function Block(
     : {}
 
   if (block.kind === 'note') {
-    /* ⚠️ Блок лежит ПОВЕРХ ячейки, но ячейка ему не родитель, а сосед: без
-       своего обработчика нажатие уходило бы в `.gcol` и не делало ничего —
-       ровно как на легаси-панели, где у заметки курсор-палец и мёртвый клик.
-       ⛔ И оно НЕ должно доставать до ячейки под собой: «записать в этот час»
-       поверх уже заблокированного часа — не то, что человек нажимал. */
+    /* свой обработчик: ячейка блоку сосед, не родитель — клик ушёл бы в `.gcol`; и до ячейки он не доходит:
+       «записать в этот час» поверх блокировки человек не нажимал */
     return (
       <div className={`gappt gnote${fx}`} data-appt={block.id} style={pos}
         title={block.title} onClick={(e) => { noteOrigin(e.currentTarget); onNote(block.id) }} {...grab}>
@@ -640,22 +570,15 @@ function ApptBlock(
     odo: boolean
   },
 ) {
-  /* Срочность — чипом в строке интервала (макет), а не только цветом: чип
-     со значком читается и без подложки. ⛔ Только у НЕ завершённого визита —
-     то же правило, что у повестки: срочность про то, что визита ждут. */
+  /* срочность — чипом со значком (читается и без подложки) и только у ждущего визита, как в повестке */
   const urgent = block.urgent && block.status === 'confirmed'
   const ico = urgent ? 'excl' : STATUS_ICON[block.status] ?? ''
-  /* ⚠️ Имя иконки приходит от сервера строкой: неизвестное имя не имеет права
-     уронить экран, поэтому оно проходит через `iconName`. */
-  /* ⛔ Слово статуса печатается только у НЕ подтверждённого: у подтверждённого
-     оно ничего не добавляет, а место в блоке решает, влезет ли имя. */
-  /* …кроме «nu poate veni» ответом ссылкой (Premium): это не статус, а сигнал стойке — звонить */
+  /* значок — через `iconName`, неизвестный не роняет экран; слово — только у не подтверждённого (место решает,
+     влезет ли имя), кроме «nu poate veni» ответом ссылкой: это сигнал стойке */
   const cant = block.status === 'confirmed' && block.call === 'cant'
   const word = cant ? CALL_WORDS.cantWord : block.status === 'confirmed' ? '' : block.status_label
   const wait = block.wait_since ? waitLabel(block.wait_since, waitTick) : null
-  /* Завершённый визит — приглушённый, без цвета категории (09.10, разбор:
-     «Durere acută» после приёма оставалась красной, и важное с сделанным
-     выглядели одинаково). Цвет категории — про то, что визита ждут. */
+  /* завершённый — приглушённый, без цвета категории: цвет — про то, что визита ждут */
   const done = block.status === 'done'
   const bg = done ? 'var(--line2)' : block.bg
   const bar = done ? 'var(--text3)' : block.bar
@@ -672,11 +595,7 @@ function ApptBlock(
       onContextMenu={(e) => { e.preventDefault(); onCardMenu?.(block.id, e.clientX, e.clientY) }}
       {...grab}>
       {real > 0 && <i className="gtail" style={{ top: `${real}%` }} />}
-      {/* Обе раскладки в разметке сразу, вид выбирает panel.css по
-          `<html data-card>`: строка интервала (.gl1 с .gtm) первой у «времени
-          впереди», имя первым у «имени впереди» (.gt — начало с длительностью).
-          ⛔ Карандаш «записано вручную» снят (03.10): с заморозкой бота так
-          записано всё, значок ничего не различал. Бот остался — он отличает. */}
+      {/* обе раскладки сразу, вид выбирает panel.css по `<html data-card>` */}
       <span className="gl1">
         <span className="gtm">{block.time}–{endOf(block.time, block.dur)}</span>
         {urgent && <span className="chip urg"><Icon name="excl" />{T.urgent}</span>}
@@ -684,19 +603,15 @@ function ApptBlock(
         {wait && <span className={`wait-min${wait.long ? ' long' : ''}`}>{wait.text}</span>}
       </span>
       {ico && <span className="stt"><Icon name={iconName(ico)} /></span>}
-      {/* значок «есть комментарий» (03.10, просьба Олега): текст — в подсказке
-          блока и в карточке по нажатию */}
+      {/* значок «есть комментарий»: текст — в подсказке блока и в карточке */}
       <b data-t={block.time}>{fx.includes(' gctl') && <span className="groom gctl-tag" title={T.control}>C</span>}{room && <span className="groom" title={`${T.room} ${room}`}>{roomTag(room)}</span>}{block.name}{block.earlier?.on && <> <span className="g-early" title={T.early}><Icon name="alarm" /></span></>}{block.source === 'bot' && <> <Icon name="bot" /></>}
         {block.comment && <> <Icon name="chat" /></>}</b>
       <small><span className="gt">{block.time} · {block.dur}′ · </span>{block.service}</small>
       {/* колонки фактов — только у дня врача (`facts`); стоят абсолютно в
           своей полосе и ступени блока не меняют (app.css › `.vf`) */}
       {facts && <FactCols x={facts} date={date} />}
-      {/* Кнопка одонтограммы в блоке (макет): только у визита С ПАЦИЕНТОМ, иначе
-          ссылка вела бы на `/None/`, и только пока клиника её не выключила
-          (`odo`; одонтограмма остаётся в меню карточки). ⛔ Всплытие клика
-          останавливает — строка кликабельна целиком; `draggable=false` — иначе
-          браузер тащил бы ссылку вместо блока. */}
+      {/* только у визита с пациентом (иначе ссылка на `/None/`); клик не всплывает — блок кликабелен
+          целиком; `draggable=false` — иначе браузер тащил бы ссылку вместо блока */}
       {odo && block.pid !== null && (
         <AppLink className="apact" href={`/admin/patient/${block.pid}/odontograma`}
           aria-label={`${T.odo}: ${block.name}`} title={T.odo} draggable={false}
