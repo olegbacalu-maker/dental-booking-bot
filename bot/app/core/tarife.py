@@ -211,9 +211,7 @@ def _set_fields(entry: dict, ch: dict, live: set, keys: dict, removed: set) -> N
 
 
 def plan_cfg(body: dict) -> tuple[dict, dict]:
-    """Новый профиль по телу экрана прайса (контракт — `side-session-notes\\
-    2026-11-20\\tarife-contract.md` § 5) и что создано: `{services: [id],
-    cats: {key: id}}`. Отказ — `Refuse`. Профиль не пишется."""
+    """Новый профиль по телу экрана прайса и что создано (`{services, cats}`); отказ — `Refuse`, профиль не пишется."""
     if not isinstance(body, dict):
         raise Refuse("bad_tarif")
     for k, kind in (("services", dict), ("new", list), ("cats", dict), ("cats_new", list),
