@@ -109,7 +109,7 @@ def suite_rule(res: Result) -> None:
     res.check("врач учётки удалён из справочника — выбор", rd("", {"doctor_id": "d9"}, known), "")
     res.check("вход без учётки (облачный ключ)", rd("", None, known), "")
 
-    # ⛔ перечисление обязано лежать внутри активных статусов базы: иначе
+    # перечисление обязано лежать внутри активных статусов базы: иначе
     # кресло ждало бы статус, которого конвейер не ставит
     src = (pathlib.Path(__file__).resolve().parents[1] / "bot" / "app" / "db" / "slots.py").read_text(encoding="utf-8")
     active = next(ast.literal_eval(n.value) for n in ast.parse(src).body
@@ -164,11 +164,8 @@ def suite_api(res: Result) -> None:
             r = c.post_json(f"/api/schedule/appointments/{names[name]}/status", {"to": st})
             return r.status
 
-        # ⚠️ Штампы конвейера — с точностью до СЕКУНДЫ (`db._iso`): два
-        # перехода в одну секунду — ничья, и её решило бы время приёма. Поэтому
-        # пауза, и тот, кто должен победить по штампу, записан на БОЛЕЕ ПОЗДНИЙ
-        # (приёмная) или БОЛЕЕ РАННИЙ (кресло) час — иначе проверка зеленела бы
-        # и без правила (так и было в первой редакции этого набора).
+        # штамп — до секунды (`db._iso`): ничью решило бы время приёма, поэтому пауза, а победитель
+        # по штампу записан на час, проигрышный по времени, — иначе зелено и без правила
         res.check("пришёл Cezar (11:00)", to("Cezar Trei", "waiting"), 200)
         time.sleep(1.1)
         res.check("пришёл Bogdan (10:00)", to("Bogdan Doi", "waiting"), 200)
@@ -216,9 +213,7 @@ def suite_api(res: Result) -> None:
 
 
 def suite_page(res: Result) -> None:
-    """Адрес экрана: оболочка React с врачом в узле. (Старой страницы у кресла
-    не было никогда; до 13.10 без React адрес уводил в день врача — рубильник
-    снят, экран один.)"""
+    """Адрес экрана: оболочка React с врачом в узле."""
     with Server() as s:
         r = Client(s.url).get("/admin/cabinet")
         res.ok("без входа — на вход", r.status == 303 and "/admin/login" in r.location,

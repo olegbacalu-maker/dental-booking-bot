@@ -1,10 +1,4 @@
-"""«La recepție» (01.10): рабочие списки регистратуры в правой колонке
-главной — тем же конвертом живого канала, что и канва.
-
-Что стережётся: списки считаются от СЕГОДНЯ клиники (часы прогона
-подменены: вторник, 10:00), звонок-подтверждение — командой с отметкой и
-строкой в летописи, деньги — только тому, кому положены (PERM_MONEY).
-"""
+"""«La recepție»: списки регистратуры от СЕГОДНЯ клиники, звонок — командой с летописью, деньги — по праву."""
 import json
 import sqlite3
 from datetime import datetime, timedelta
@@ -131,7 +125,7 @@ def suite_desk(res: Result) -> None:
         res.ok("pe отмечен не был", next(x for x in cf["items"] if x["pid"] == pe)["call"] == "",
                "отметка уехала не тому")
 
-        # ---- «De confirmat azi» (12.10, слово Олега: «вчера не сделал — хочу сегодня») ----
+        # ---- «De confirmat azi»: вчера не обзвонили — обзвон сегодня ----
         pz = add("Azi Nesunat", "069800006", today, "14:00")
         py = add("Azi Ieri", "069800007", today, "15:00", "d3")
         ct = _desk(c)["confirm_today"]
@@ -155,7 +149,7 @@ def suite_desk(res: Result) -> None:
         res.ok("пришедший уходит из «azi» сам — его статус уже не confirmed",
                a_z not in [x["id"] for x in _desk(c)["confirm_today"]["items"]], "остался в списке")
 
-        # ---- отметка из карточки визита (12.10): поля call/callable у блока и карточки дня ----
+        # ---- отметка из карточки визита: поля call/callable у блока и карточки дня ----
         live = _j(c.get("/api/schedule/live"))["data"]
         blk = {b["id"]: b for col in live["canvas"]["columns"] for b in col["blocks"] if b.get("kind") == "appt"}
         res.check("блок канвы: отметка и «можно ли звонить» — сегодня programată да, пришедший нет",
