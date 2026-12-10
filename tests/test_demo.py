@@ -64,21 +64,9 @@ def _docs(c: Client, pid: int) -> list:
 
 
 def _upload(c: Client, pid: int, size: int, name: str) -> int:
-    """Код ответа на загрузку файла в `size` байт в фишу, или ABORTED.
-
-    Маршрут настоящий: `File(...)` в его подписи заставляет FastAPI дочитать
-    тело ДО обработчика, и ответ уходит, когда клиенту слать уже нечего.
-    ⛔ До 12.10 здесь стоял `/api/patients/1/doc` — адрес, которого НЕТ. 404
-    приходил по одним заголовкам, и проверки «проходит» зеленели на нём, ничего
-    не загрузив (404 — не 413). Тот же ранний ответ и рвал соединение: urllib
-    шлёт `Connection: close`, uvicorn закрывал сокет посреди мегабайтов,
-    непрочитанное тело давало сброс, и Windows выбрасывала уже пришедший
-    ответ — обрыв 10053, красневший в полном прогоне (5046/5047) и прятавшийся
-    за повтором. Замер 12.10: прежний адрес — 404 и около 10 % обрывов,
-    настоящий — 200 в 520 загрузках из 520, в том числе шестью копиями разом.
-    ⚠️ Потолок (`_limit_body_size`) отвечает ДО чтения тела и сейчас: на 9 МБ
-    в демо обрыв — тот же отказ, что 413 (поймано полным прогоном 01.10), а
-    что файл не лёг, показывает сама фиша."""
+    """Код ответа на загрузку файла в `size` байт в фишу, или ABORTED."""
+    # маршрут настоящий: `File(...)` дочитывает тело до обработчика (ранний ответ рвал соединение);
+    # потолок отвечает ДО чтения тела: обрыв — тот же отказ, что 413, а лёг ли файл — видно в фише
     try:
         return c.post_file(f"/api/patients/{pid}/documents", "file", name, b"0" * size,
                            mime="application/pdf").status
@@ -108,7 +96,7 @@ def suite_demo(res: Result) -> None:
         for path in CLOSED_PAGES:
             r = c.get(path)
             res.ok(f"{path}: в демо нет", r.status == 303 and r.msg == "demo_off", repr(r))
-        # формы учёток и PIN у старых страниц сняты (12.10) — их закрывает API ниже
+        # формы учёток и PIN — только в API, их закрывает проверка ниже
         for path, fields in (("/admin/update/run", {}), ("/admin/backup/export", {}),
                              ("/admin/settings/crypt/confirm", {"ack": "1"})):
             r = c.post(path, **fields)
@@ -164,9 +152,7 @@ def suite_demo(res: Result) -> None:
 
 
 def _suite_seed_live(res: Result, c: Client, url: str, db_file: pathlib.Path, counts: dict) -> None:
-    """«Laborator», «Stoc», «Registre» (15.11): сайт показывает их вкладками
-    первого экрана, и пустой раздел в демо — обещание без показа. Засев идёт
-    дверью программы (`demo/seed_live.py`), как его зовёт шлюз после входа."""
+    """«Laborator», «Stoc», «Registre» в демо не пусты: засев дверью программы, как зовёт шлюз (`demo/seed_live.py`)."""
     from demo import seed_live  # noqa: E402
     ck = next((k.value for k in c.jar if k.name == "admin_auth"), "")
     try:
@@ -263,17 +249,13 @@ def suite_seed(res: Result) -> None:
         shutil.copy(ROOT / "demo" / "clinic.json", work / "clinic.json")
         with Server(env=DEMO, dir_=work):
             pass                                   # схема и миграции — от программы
-        # ⚠️ «Сегодня» — ближайший РАБОЧИЙ день по часам клиники: демо-клиника по
-        # воскресеньям закрыта (`sun: null`), и засев от настоящего воскресенья
-        # оставлял «сегодня» пустым — красный прогон без единой правки (11.10)
+        # «сегодня» — ближайший РАБОЧИЙ день по часам клиники: демо-клиника по воскресеньям закрыта
+        # (`sun: null`), и засев от настоящего воскресенья оставлял «сегодня» пустым
         at = clinic_now().replace(hour=12, minute=40, second=0, microsecond=0)
         while at.weekday() >= 5:
             at += timedelta(days=1)
-        # ⚠️ Витрина «Rechemări» — в КАЖДЫЙ день, а не в день прогона (03.11):
-        # дата гигиены была случайной, срок уходил за окно списка, и по
-        # вторникам и средам «nu răspunde ×2» не было — прогон краснел раз в
-        # неделю без правки. 35 дней подряд (с выходными: посетитель приходит
-        # и в воскресенье) всегда пересекают конец месяца.
+        # витрина «Rechemări» — в КАЖДЫЙ день, а не в день прогона: срок гигиены случаен и уходит за окно
+        # списка; 35 дней подряд (посетитель приходит и в воскресенье) всегда пересекают конец месяца
         sweep = work / "sweep"
         sweep.mkdir()
         shutil.copy(work / "clinic.json", sweep / "clinic.json")
@@ -307,7 +289,7 @@ def suite_seed(res: Result) -> None:
             res.ok("«La recepție» не пуста: подтверждения и план без записи",
                    bool(desk.get("confirm")) and bool(desk.get("unscheduled")),
                    str({k: len(v) if isinstance(v, list) else v for k, v in desk.items()}))
-            # «Rechemări» (29.10): срок у гигиены в clinic.json + визиты 5–7 мес. назад
+            # «Rechemări»: срок у гигиены в clinic.json + визиты 5–7 мес. назад
             res.ok("«Rechemări» на засеве не пуста (срок у гигиены, визиты полгода назад)",
                    (desk.get("recall") or {}).get("n", 0) >= 5 and counts["recall"] >= 10,
                    f"{desk.get('recall')} / {counts.get('recall')}")
@@ -330,7 +312,7 @@ def suite_seed(res: Result) -> None:
                 perio = _j(c.get(f"/api/patients/{pid}/perio"))
                 res.ok("пародонтограмма с осмотром", perio.get("ok") is True
                        and "Examen parodontal" in json.dumps(perio, ensure_ascii=False), str(perio)[:200])
-                # прикус (08.11): без записи слой «Ocluzie» демо показывал бы «nu e înregistrată»
+                # прикус: без записи слой «Ocluzie» демо показывал бы «nu e înregistrată»
                 oz = (odo.get("data") or {}).get("ocluzie") or {}
                 res.ok("прикус витринного пациента записан (слой «Ocluzie»)",
                        oz.get("recorded") is True and "Angle" in (oz.get("summary") or ""), str(oz)[:200])
@@ -407,14 +389,9 @@ def _hd(base: dict, ua: str, **extra) -> dict:
 
 
 def suite_gate_admit(res: Result) -> None:
-    """Шлюз демо даёт слот только навигации браузера (demo/admit.py, 07.10).
-
-    До 07.10 слот на час получал любой запрос без куки — робот, превью
-    ссылки, /robots.txt, `curl …/health`, — и шести таких хватало, чтобы
-    Олег увидел «Toate locurile demo sunt ocupate». Здесь — таблица
-    решений, которую исполняет шлюз, на заголовках настоящих браузеров и
-    роботов, в обе стороны: слот получают люди (иначе демо закрыто уже
-    ПРАВИЛОМ) и не получают остальные."""
+    """Шлюз демо даёт слот только навигации браузера (`demo/admit.py`): таблица решений в обе стороны."""
+    # слот на час для любого запроса без куки (робот, превью ссылки, curl) — шести хватает, чтобы занять все
+    # копии; заголовки настоящих браузеров и роботов: слот людям (иначе демо закрыто правилом), остальным нет
     sys.path.insert(0, str(ROOT))
     from demo import admit  # noqa: E402 — пакет демо лежит в корне репозитория
     res.ok("решение шлюза берётся из репозитория",
@@ -511,10 +488,7 @@ def suite_gate_admit(res: Result) -> None:
 
 
 def suite_gate_words(res: Result) -> None:
-    """Срок копии словами (demo/words.py, 07.10): шлюз называет его на своих
-    страницах и передаёт полосе демо в программе. Румынское «de» после 20 и
-    русские падежи — то место, где «30 minute» или «на 21 минут» уехали бы
-    посетителю без единой ошибки в логе."""
+    """Срок копии словами (`demo/words.py`) для шлюза и полосы демо: «de» после 20 и падежи — ошибка без лога."""
     sys.path.insert(0, str(ROOT))
     from demo import words  # noqa: E402 — пакет демо лежит в корне репозитория
     for minutes, ro, ru in ((60, "o oră", "час"), (30, "30 de minute", "30 минут"),

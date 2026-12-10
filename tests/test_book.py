@@ -105,7 +105,7 @@ def _worker(tmpdir: str) -> None:
                 "other_doctor": await book.probe(None, "d4", at, "consult"),
             }
             out["probe_wrote"] = await db._fetchval("SELECT COUNT(*) FROM appointments") - n1
-            # перевод часов: 28.03.2027 Кишинёв уходит с UTC+2 на UTC+3
+            # перевод часов: `28.03.2027` Кишинёв уходит с UTC+2 на UTC+3
             out["dst"] = [book.wall(date(2027, 3, 27), time(9, 0)).utcoffset().total_seconds(),
                           book.wall(date(2027, 3, 29), time(9, 0)).utcoffset().total_seconds()]
         finally:

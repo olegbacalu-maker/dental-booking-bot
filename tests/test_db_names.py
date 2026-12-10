@@ -1,21 +1,4 @@
-"""Имена `db` — те же, что до пакета (03.11.2026).
-
-`bot/app/db.py` на 4 тысячи строк разнесён на пакет `bot/app/db/` БЕЗ правок у
-вызывающих: `from . import db` и `db.что-угодно` обязаны значить ровно то же,
-что значили. Отсюда три вопроса, и каждый ломается молча:
-
-- имя пропало из пакета — `AttributeError` только на той ветке, которая его
-  зовёт (у клиники, на экране, которого прогон не обходит);
-- реэкспорт смотрит НЕ на тот объект, что живёт в модуле-владельце, — имя
-  подмодуля совпало с именем функции (`db.payments` — функция; модуль с таким
-  именем перекрыл бы её или она его), или подмодуль переприсвоил своё имя;
-- переприсваиваемое состояние (`_CONN`, `_SQ`, `ACTOR_HOOK`) завелось в
-  подмодуле: `db.ACTOR_HOOK = …` из `main.py` попадает в пакет, а читал бы
-  подмодуль своё — подпись летописи молча стала бы «recepție».
-
-`SNAPSHOT` — имена верхнего уровня `db.py` на `4a92eeb` (без импортов). Новое
-имя в db — строка здесь; убранное — тоже, словом в коммите.
-"""
+"""Имена пакета `db` значат то же, что в прежнем `db.py`: имя есть, объект тот же, состояние — в `__init__`."""
 import ast
 import importlib
 import os
@@ -40,6 +23,7 @@ STATE = ("_CONN", "_SQ", "ACTOR_HOOK")
 # Что прежний db.py импортировал в шапке — его атрибуты, но не его имена.
 _IMPORTED = {"annotations", "datetime", "timezone"}
 
+# имена верхнего уровня прежнего db.py (без импортов); новое имя в db — строка здесь
 SNAPSHOT = frozenset((
     "IMPORT_DDL", "IMPORT_FILL", "import_index", "import_open", "import_get", "import_list", "import_count",
     "import_mark", "import_drop", "import_pids", "import_untouched", "import_undone", "fill_patient_blanks",
@@ -54,7 +38,7 @@ SNAPSHOT = frozenset((
     "gcal_linked",
     "gcal_expire", "gcal_clear", "gcal_journal", "gcal_patients",
     "gcal_phone_keys", "gcal_ids_with_phone", "gcal_erase", "gcal_source_merge",
-    # «Registre» (10.11.2026): санитарные регистры, db/registre.py + SAN_DDL шага 9
+    # «Registre»: санитарные регистры, db/registre.py + SAN_DDL шага 9
     "SAN_DDL", "SAN_PEOPLE_DDL", "SAN_TABLES", "SAN_KINDS", "san_items", "san_item", "san_item_save", "san_insert",
     "san_close", "san_delete", "san_row", "san_rows", "san_open", "san_fixed_ids", "san_lamp_minutes",
     "san_last_clean", "san_last_cycle",
