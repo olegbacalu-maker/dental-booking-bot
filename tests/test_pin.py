@@ -29,8 +29,7 @@ def _v1_file(server: Server, pin: str) -> None:
 
 
 def _feed(c: Client) -> str:
-    """Лента «Activitate recentă» экрана статистики — тексты из /api/stats
-    (старая страница, где её читали до 12.10, снята)."""
+    """Лента «Activitate recentă» экрана статистики — тексты из /api/stats."""
     r = c.get("/api/stats")
     if r.status != 200:
         return ""
@@ -50,18 +49,14 @@ def suite_store(res: Result) -> None:
                r.status == 303 and "/admin/setup" in r.location,
                f"код {r.status}, location {r.location!r}")
 
-        # ⚠️ Экраны установки PIN и входа panel.css не подключают по замыслу,
-        # значит объявление шрифта у них своё — заполнитель __FONTS__ в <style>
-        # (layout.standalone подставляет туда текст fonts.css). Забытый
-        # заполнитель ничем себя не выдаёт: страница цела, просто нарисована
-        # системным шрифтом — и это первое, что видит клиника.
-        # ⭐ Вход проверяется ПОСЛЕ установки: без PIN и без ADMIN_KEY
-        # /admin/login отвечает редиректом, и проверка смотрела бы в пустоту.
+        # экраны установки и входа panel.css не подключают: шрифт — заполнитель __FONTS__,
+        # забытый ничем себя не выдаёт, страница просто уедет на системный шрифт
         setup_page = c.get("/admin/setup").body
         res.ok("экран установки PIN несёт объявление шрифта",
                "@font-face{" in setup_page and "__FONTS__" not in setup_page,
                "нет @font-face — страница уедет на системный шрифт")
 
+        # вход — ПОСЛЕ установки: без PIN и без ADMIN_KEY /admin/login отвечает редиректом
         c.post("/admin/setup", pin1="4321", pin2="4321")
         login_page = c.get("/admin/login")
         res.ok("экран входа несёт объявление шрифта",
@@ -69,9 +64,8 @@ def suite_store(res: Result) -> None:
                and "__FONTS__" not in login_page.body,
                f"код {login_page.status}, @font-face нет — вход уедет на "
                f"системный шрифт")
-        # 22.10: поле «ID (opțional)» снято (Олег) — вход ОДНИМ PIN, он уникален
-        # на клинику (pin_free), verify_pin находит человека по нему. Форма
-        # `uid` по-прежнему ПРИНИМАЕТ (suite_roles шлёт его): старые вкладки.
+        # вход ОДНИМ PIN, он уникален на клинику (pin_free); форма `uid` по-прежнему
+        # ПРИНИМАЕТ (suite_roles шлёт его): старые вкладки
         res.ok("страница входа без поля id — только PIN",
                "name='uid'" not in login_page.body
                and "name='password'" in login_page.body,
@@ -82,10 +76,8 @@ def suite_store(res: Result) -> None:
         res.check("хеш считается pbkdf2", u.get("kdf"), "pbkdf2-sha256")
         res.ok("итераций не меньше 600 000", int(u.get("iter", 0)) >= 600_000,
                f"iter={u.get('iter')!r}")
-        # ⭐ 08-08: проверка была флаки — «4321» искался подстрокой во ВСЁМ
-        # json, а случайная соль/хеш в base64 изредка содержит эти цифры
-        # (поймано на живом прогоне). Случайные блобы вычитаем, остальное —
-        # любое поле с PIN открытым текстом — по-прежнему ловится.
+        # случайные соль и хеш в base64 изредка содержат цифры PIN: блобы вычитаем,
+        # любое другое поле с PIN открытым текстом ловится
         blob = json.dumps(rec)
         for rand in [rec.get("cookie_key")] + [
                 x for usr in (rec.get("users") or [])
@@ -117,7 +109,7 @@ def suite_migrate(res: Result) -> None:
 
         c = Client(s.url)
         c.post("/admin/login", password="4321", next="/admin")
-        # ⚠️ главная проверка набора: переезд меняет ключ подписи, и если кука
+        # главная проверка набора: переезд меняет ключ подписи, и если кука
         # выдана до него — вход «удался» и тут же отваливается на первой странице
         res.ok("прежний PIN пускает, и сессия переживает переезд",
                c.get("/admin").status == 200,
@@ -156,14 +148,13 @@ def suite_throttle(res: Result) -> None:
         res.ok("экран объясняет блокировку, а не врёт про неверный PIN",
                "încercări" in lock_page, "нет текста о превышении попыток")
         # вторая фраза — выход: после смены пароля коллегой человек попадает
-        # сюда с «верным» по его памяти PIN-ом и не знает, что делать (08-13)
+        # сюда с «верным» по его памяти PIN-ом и не знает, что делать
         res.ok("экран блокировки подсказывает про директора",
                "director" in lock_page,
                "запертый не знает, что PIN может сменить директор")
 
-        # всплеск подбора обязан остаться в ленте ПОСЛЕ удачного входа: сам
-        # счётчик обнуляется, и без записи серия исчезла бы бесследно (08-13).
-        # Блокировку снимаем нашим же файлом состояния — ждать 30 с незачем.
+        # всплеск подбора остаётся в ленте ПОСЛЕ удачного входа, хоть счётчик и обнулён;
+        # блокировку снимаем своим файлом состояния — ждать 30 с незачем
         (s.dir / "auth_fail.json").write_text('{"fails": 0, "until": 0}',
                                               encoding="utf-8")
         ok = Client(s.url)
@@ -174,14 +165,7 @@ def suite_throttle(res: Result) -> None:
 
 
 def suite_roles(res: Result) -> None:
-    """Роли: директор / регистратура / медик (08-06, просьба первой клиники).
-
-    ⭐ Главное, что стережётся здесь, — что запрет живёт В МАРШРУТЕ, а не в
-    меню. Спрятанный пункт защищает ровно до первого набранного вручную адреса
-    и не защищает POST вообще; проверка «страница не в меню» без проверки
-    «страница не открывается» дала бы зелёный прогон при настежь открытых
-    деньгах.
-    """
+    """Роли: запрет живёт В МАРШРУТЕ, а не в меню — спрятанный пункт не защищает ни адрес, ни POST."""
     with Server(env=NO_KEY) as s:
         boss = Client(s.url)
         boss.post("/admin/setup", pin1="1111", pin2="1111")
@@ -212,14 +196,14 @@ def suite_roles(res: Result) -> None:
         res.check("новому нужен пароль",
                   boss.post_json("/api/settings/users", {"uid": "x2", "name": "X",
                                                         "role": "medic"}).msg, "bad_user")
-        # ⭐ последний директор запер бы настройки НАВСЕГДА: вернуть право некому
+        # последний директор запер бы настройки НАВСЕГДА: вернуть право некому
         res.check("последний директор не снимает с себя роль",
                   boss.post_json("/api/settings/users", {"uid": "clinic", "name": "D",
                                                         "role": "medic"}).msg, "last_dir")
         res.check("и не удаляет сам себя",
                   boss.post_json("/api/settings/users/clinic/delete", {}).msg, "self_user")
 
-        # 22.10: в форме добавления нет id — его выбирает сервер по имени, а
+        # в форме добавления нет id — его выбирает сервер по имени, а
         # вход id не спрашивает: человека находит один PIN (pin_free)
         res.check("новая учётка без id заводится",
                   boss.post_json("/api/settings/users", {"new": True, "name": "Ștefan Țurcanu",
@@ -232,8 +216,8 @@ def suite_roles(res: Result) -> None:
         res.check("и с этим id в необязательном поле входа",
                   Client(s.url).post_json("/api/auth/login",
                                           {"pin": "6262", "uid": "stefan-turcanu"}).status, 200)
-        # ⭐ до 22.10 занятый id в форме добавления молча переписывал чужую
-        # учётку: имя, роль, врача и PIN — здесь директором с новым паролем
+        # занятый id в форме добавления молча переписал бы чужую учётку:
+        # имя, роль, врача и PIN — здесь директором с новым паролем
         before = next(u for u in _rec(s)["users"] if u["id"] == "ana")
         res.check("занятый id при заведении — uid_taken",
                   boss.post_json("/api/settings/users", {"new": True, "uid": "ana",
@@ -251,7 +235,7 @@ def suite_roles(res: Result) -> None:
         for path in ("/admin/all", "/admin/search", "/admin/doctor/d2"):
             res.ok(f"врачу открыто {path}", med.get(path).status == 200,
                    "закрыли лишнее")
-        # права врача (22.10): вошедший по PIN врач видит в журнале только свой
+        # права врача: вошедший по PIN врач видит в журнале только свой
         # столбец — полный разбор в test_doctor_rights, здесь якорь на ветке PIN
         res.check("врачу в журнале — только его колонка",
                   [x["id"] for x in day_model(med)["doctors"]], ["d2"])
@@ -272,13 +256,13 @@ def suite_roles(res: Result) -> None:
             res.ok(f"врачу закрыто {path}",
                    r.status == 303 and "no_access" in r.location,
                    f"код {r.status}, location {r.location!r}")
-        # ⚠️ POST закрыт отдельно: форму отправляют не только из меню
+        # POST закрыт отдельно: форму отправляют не только из меню
         for path, kw in (("/admin/backup/export", {"parola": "x"}),):
             r = med.post(path, **kw)
             res.ok(f"врачу закрыт POST {path}",
                    r.status == 303 and "no_access" in r.location,
                    f"код {r.status}, location {r.location!r}")
-        # настройки, учётки и врачей сохраняет только API (формы сняты 12.10)
+        # настройки, учётки и врачей сохраняет только API
         for path, body in (("/api/doctors/d2/photo/delete", {}),
                            ("/api/doctors/d2", {"name": "Dr. Hack"}),
                            ("/api/settings/clinic", {"name": "Hack"}),
@@ -297,7 +281,7 @@ def suite_roles(res: Result) -> None:
                "закрытый раздел остался в меню")
         res.ok("в меню врача нет раздела Medici",
                "/admin/medici" not in page, "закрытый каталог остался в меню")
-        # день врача — React (13.10): ссылки на фишу врача он не рисует вовсе,
+        # день врача — React: ссылки на фишу врача он не рисует вовсе,
         # и в его данных её тоже нет — сторож на будущее поле со ссылкой
         res.ok("день врача не зовёт в закрытую фишу",
                "doctor-card" not in med.get("/api/schedule/day?doctor=d2").body,
@@ -324,7 +308,7 @@ def suite_roles(res: Result) -> None:
         boss.post_json("/api/settings/users", {"uid": "d2", "name": "Dr. Liviu",
                                               "role": "medic", "doctor_id": "d2",
                                               "pin": "5555"})
-        # ⭐ замок на политику из карты: правка ЧУЖОЙ учётки не вращает ключ
+        # замок на политику из карты: правка ЧУЖОЙ учётки не вращает ключ
         # подписи — иначе смена пароля врачу разлогинила бы всю клинику
         res.ok("правка чужой учётки не вращает ключ подписи",
                _rec(s)["cookie_key"] == key_before,
@@ -340,7 +324,7 @@ def suite_roles(res: Result) -> None:
         res.ok("удалённая учётка перестаёт пускать НЕМЕДЛЕННО",
                med2.get("/admin").status == 303, "уволенный остался внутри")
 
-        # ⭐ uid формой: поля на странице входа нет с 22.10, но сервер его
+        # uid формой: поля на странице входа нет, но сервер его
         # ПРИНИМАЕТ — старая вкладка, открытая до обновления, шлёт его
         a = Client(s.url)
         a.post("/admin/login", password="3333", uid="ana", next="/admin")
@@ -550,7 +534,7 @@ def suite_change(res: Result) -> None:
         res.ok("новый PIN пускает", new.get("/admin").status == 200,
                "не пустил по новому PIN")
 
-        # --- журнал входов (08-13): вход перестал быть бесследным ---
+        # --- журнал входов: вход не бесследен ---
         res.ok("вход записан в ленту клиники",
                "A intrat în registru" in _feed(new),
                "входа нет в «Activitate recentă» — «кто входил вчера вечером» "
@@ -560,7 +544,7 @@ def suite_change(res: Result) -> None:
                any(u.get("last_login") for u in sec),
                "последнего входа нет в данных «Securitate»")
 
-        # --- потолок длины поднят до 8 (08-13, LAN) ---
+        # --- потолок длины — 8 цифр ---
         r = new.post_json("/api/settings/pin", {"old_pin": "5678", "new1": "123456789",
                                                "new2": "123456789"})
         res.check("9 цифр не принимаются", r.msg, "bad_pin")
@@ -593,16 +577,7 @@ def suite_change(res: Result) -> None:
 
 
 def suite_api_login(res: Result) -> None:
-    """JSON-дверь смены человека (B4.4, 16.10): тот же оракул, что у формы.
-
-    Клиент меняет человека без перезагрузки: `POST /api/auth/logout` снимает
-    куку, `POST /api/auth/login` ставит куку вошедшего. Стережётся, что это
-    ОДНА дверь с формой, а не вторая: те же отказы (битый файл, блокировка,
-    неверный PIN), тот же счётчик (неудачи формы и JSON складываются), тот же
-    след в ленте, тот же переезд v1→v2 с отпечатком, та же сверка Origin.
-    ⛔ И что 401 здесь не бывает: на него клиент уходит документом на
-    страницу входа, а экран PIN обязан показать отказ на месте.
-    """
+    """JSON-дверь смены человека — ОДНА с формой: отказы, счётчик, след, переезд, Origin; 401 здесь не бывает."""
     login, logout = "/api/auth/login", "/api/auth/logout"
     base = pathlib.Path(tempfile.mkdtemp(prefix="dp_apilogin_"))
     try:
@@ -628,7 +603,7 @@ def suite_api_login(res: Result) -> None:
             res.check("ответ называет вошедшего", json.loads(r.body)["data"]["uid"], "clinic")
             res.ok("журнал открыт по куке JSON-входа", c.get("/admin").status == 200,
                    "кука JSON-входа не пускает")
-            # ⚠️ как у формы: переезд v1→v2 меняет ключ подписи, и кука,
+            # как у формы: переезд v1→v2 меняет ключ подписи, и кука,
             # выданная ДО него, отвалилась бы на первой же странице
             res.check("файл переехал в v2 тем же оракулом", _rec(s).get("v"), 2)
             model = shell_model(c.get("/admin").body)
@@ -667,7 +642,7 @@ def suite_api_login(res: Result) -> None:
                    "кука регистратуры не пускает")
 
             # CSRF: чужой сайт в браузере клиники — ни проверки PIN, ни счётчика
-            # счётчик устройства «local» (с 17.10 стойка считается отдельно)
+            # счётчик устройства «local»: стойка считается отдельно
             fails = lambda: json.loads((s.dir / "auth_fail.json").read_text(encoding="utf-8")).get("peers", {}).get("local", {}).get("fails", 0)  # noqa: E731
             r = Client(s.url).post_json(login, {"pin": "4321"},
                                         headers={"Origin": "http://atacator.example"})
@@ -739,10 +714,7 @@ def suite_api_login(res: Result) -> None:
 
 
 def suite_secret(res: Result) -> None:
-    """Шифрование секретов средствами Windows (пароль внешней копии, ключ
-    картотеки, заказы лаунчеру; до 03.11.2026 — и токен бота). Сервер тут не
-    нужен — важен сам модуль, и прежде всего то, что он отличает «не
-    расшифровалось» от «пусто»."""
+    """Секреты под DPAPI: модуль отличает «не расшифровалось» (None) от «пусто»; сервер не нужен."""
     sys.path.insert(0, str(BOT))
     from app import dpapi
 
@@ -765,11 +737,10 @@ def suite_secret(res: Result) -> None:
            "чинить настройки, которые в порядке")
 
 
-# ---------- 17.10: сетевой режим — длина PIN, срок и отзыв сессии ----------
+# ---------- сетевой режим — длина PIN, срок и отзыв сессии ----------
 
 def _hash_user(uid: str, name: str, role: str, pin: str) -> dict:
-    """Запись учётки в формате файла — как её писала программа ДО 17.10
-    (без `plen`); pbkdf2 считается так же, как в `auth._derive`."""
+    """Запись учётки в прежнем формате файла (без `plen`); pbkdf2 — так же, как в `auth._derive`."""
     salt = "a" * 32
     return {"id": uid, "name": name, "role": role, "kdf": "pbkdf2-sha256",
             "iter": 600_000, "salt": salt, "sid": "0" * 16,
@@ -778,13 +749,7 @@ def _hash_user(uid: str, name: str, role: str, pin: str) -> dict:
 
 
 def suite_lan_pin(res: Result) -> None:
-    """PIN не короче 6 цифр при включённом «Acces din rețea» (17.10).
-
-    Правило — одно (`auth.pin_len_ok` через `pin_min()`), и его видят все три
-    формы и экран установки. Существующие короткие PIN не ломаются: сеть не
-    включается, пока у всех не ≥ 6 (`pin_readiness`), а длину записей до
-    17.10 программа узнаёт при первом входе (`plen`).
-    """
+    """PIN не короче 6 цифр при «Acces din rețea»: одно правило на все формы; короткие держат включение сети."""
     LAN = {**NO_KEY, "DENTART_LAN": "1"}
     sec = "/api/settings/security"
     with Server(env=LAN) as s:
@@ -828,9 +793,8 @@ def suite_lan_pin(res: Result) -> None:
         res.check("и API учёток называет минимум 4",
                   json.loads(c.get(sec).body)["data"]["pin"]["min"], 4)
 
-    # включение сети держат ТОЛЬКО короткие PIN; неизвестная длина — подсказка
-    # (17.10 вечером, канарейка: вторая учётка не входила после обновления, и
-    # кнопка «Activează» была закрыта без слов — Олег: «не работает»)
+    # включение сети держат ТОЛЬКО короткие PIN; неизвестная длина — подсказка: коллега,
+    # не входившая после обновления, иначе заперла бы «Activează» без слов
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="dp_lanpin_"))
     env_path = tmp / "dental.env"
     env_path.write_text("TELEGRAM_TOKEN=\n", encoding="utf-8")
@@ -915,12 +879,7 @@ def suite_lan_pin(res: Result) -> None:
 
 
 def suite_session(res: Result) -> None:
-    """Срок и отзыв сессии (17.10): в сети клиники канал http, и
-    подсмотренная кука иначе жила бы 30 дней, переживая «выход». Теперь кука
-    несёт метку сессии: сервер считает по ней срок (12 ч при сети, 30 дней
-    без) и отзывает её при выходе обеими дверями. Куки без метки (до 17.10)
-    при сети не принимаются — один повторный вход; без сети — как было.
-    """
+    """Срок и отзыв сессии: срок считает сервер по метке куки, выход отзывает; кука без метки в сети не годится."""
     import hmac as _hmac
 
     base = pathlib.Path(tempfile.mkdtemp(prefix="dp_sess_"))
@@ -1011,12 +970,7 @@ def _reset_stamp(value: str | None) -> None:
 
 
 def suite_reset_gate(res: Result) -> None:
-    """Новый первый PIN поверх ИСЧЕЗНУВШЕГО auth.json — только с подтверждением
-    администратора Windows (17.10, посторонний разбор): папку данных пишут все
-    учётки машины намеренно, и «удалить файл → экран установки → свой PIN»
-    делало любую из них директором. Первая установка (файла не было) — без
-    изменений.
-    """
+    """Новый первый PIN поверх ИСЧЕЗНУВШЕГО auth.json — только с подтверждением администратора Windows."""
     if sys.platform != "win32":
         res.ok("не Windows — реестр не проверяется", True, "")
         return
@@ -1078,7 +1032,7 @@ def suite_reset_gate(res: Result) -> None:
         _rmtree_settled(base)
 
 
-# ---------- сеть клиники: опасное — только с этого ПК, вход — с выбором (02.11) ----------
+# ---------- сеть клиники: опасное — только с этого ПК, вход — с выбором ----------
 
 PHONE, DESK = "192.168.1.23", "127.0.0.1"
 
@@ -1248,7 +1202,7 @@ def _worker_lan_guard(tmpdir: str) -> None:
                                          "next": "/admin"})
         out("form_phone_retry_keeps", "u=clinic" in h.get("location", ""))
 
-        # --- проверка PIN не держит цикл событий (М7) ---
+        # --- проверка PIN не держит цикл событий ---
         t0 = time.perf_counter()
         auth._derive("246810", "0" * 32)
         one = time.perf_counter() - t0
@@ -1282,13 +1236,7 @@ def _worker_lan_guard(tmpdir: str) -> None:
 
 
 def suite_lan_guard(res: Result) -> None:
-    """Сеть клиники (02.11, разбор коллеги Б3 и М7). Канал в сети — http, кука
-    директора живёт 12 ч: подсмотренная в Wi-Fi, она давала с телефона лист с
-    ключом, всю картотеку архивом, новую учётку-директора и восстановление
-    чужой копии. Теперь всё из `auth.LOCAL_ONLY` — только с самого ПК
-    программы. Вход из сети — только с выбором человека: без него один PIN
-    сверялся со ВСЕМИ учётками, и подбор шёл в N раз быстрее; PBKDF2 — в
-    потоке, а не в цикле событий."""
+    """Сеть клиники: `auth.LOCAL_ONLY` — только с ПК программы, вход из сети — с выбором человека, PBKDF2 в потоке."""
     import shutil
     import subprocess
 

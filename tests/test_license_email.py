@@ -1,16 +1,4 @@
-"""E-mail клиники (27.10, план В): половина программы к /v1/email/* и заголовкам /v1/license.
-
-Провод — core/license_renew.py (`email_call`, `fetch(meta=…)`), решение — core/license.py
-(`mailbox`, `email_action`), напоминание — строка плитки «Licența» (settings/routes.py) и блок
-страницы лицензии (license_pages.py), действия — POST /admin/license/email/* (modules/license/routes.py).
-Сервер лицензий подменён стендом из test_license_renew: нужны ответы, которых настоящий сервер
-не даёт по заказу (отказ, тишина). Что настоящий сервер и этот провод понимают друг друга —
-cloud/tests/test_email.py.
-
-⭐ Что держит набор: ящик не подтверждён — только напоминание (запись работает и так);
-действия — только директору и в режиме чтения тоже (на ящик идут ноты); сервер не сказал о
-ящике — ни строки, ни блока: «не знаем» не равно «не подтверждён».
-"""
+"""E-mail клиники против стенда сервера (отказ и тишина по заказу): напоминание, действия директора, «не знаем» ≠ «нет»."""
 import pathlib
 import sqlite3
 import tempfile
@@ -55,7 +43,7 @@ def suite_wire(res: Result) -> None:
         stand.get_headers = {}
         meta = {}
         rn.fetch(stand.url, TOKEN, 1, timeout=5, meta=meta)
-        meta.pop("date", None)            # время ответа — для пола часов (02.11), не о ящике
+        meta.pop("date", None)            # время ответа — для пола часов, не о ящике
         res.check("без заголовков — ничего (старый сервер)", meta, {})
     finally:
         stand.close()

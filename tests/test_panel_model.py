@@ -1,17 +1,4 @@
-"""Правая колонка панели данными: повестка дня (C27.2) и мини-календарь.
-
-⛔ **Чистые** наборы подают строки словарями и НАЗЫВАЮТ момент: только так
-тройное состояние `future`/`current`/`past` проверяется на границах и не
-зависит от того, в котором часу запустили прогон. Набор, считающий «сейчас» из
-настоящих часов, был бы зелёным днём и красным в полночь — ровно та болезнь,
-из-за которой в проекте берут `harness.clinic_today()`, а не `date.today()`.
-
-⚠️ **Живой** (`suite_agenda_live`) — что живой канал отдаёт ту же повестку на
-настоящем сервере, с ожиданиями числами. До 13.10 он сверял модель со старой
-страницей; страницы нет, а сверка модели с самой собой не проверяла бы ничего.
-Плиток «Azi» с трендами здесь больше нет вовсе — их сняли со старой панелью
-(React их не рисует с 01.10).
-"""
+"""Правая колонка панели: повестка дня и мини-календарь; чистые наборы НАЗЫВАЮТ момент, а не берут часы прогона."""
 import pathlib
 import sys
 from datetime import date, datetime, timedelta, timezone
@@ -44,7 +31,7 @@ def _row(hh: int, mm: int = 0, **kw) -> dict:
          "birth_year": None, "comment": kw.get("comment", ""), "reminded_day": None,
          "waiting_at": kw.get("waiting_at"), "arrived_at": kw.get("arrived_at"),
          "has_rec": False,
-         # отметка звонка-подтверждения (03.10) — колонка той же выборки
+         # отметка звонка-подтверждения — колонка той же выборки
          "call_result": kw.get("call_result")}
     return r
 
@@ -82,8 +69,8 @@ def suite_agenda_pure(res: Result) -> None:
               [x["badge"]["cls"] for x in words["items"]],
               ["pln", "wai", "trt", "act", "bad"])
 
-    # --- звонок-подтверждение (03.10, слово Олега: «confirmat» — только после
-    # галочки в «De confirmat»): статус тот же, меняются слово и класс ---
+    # --- звонок-подтверждение: «confirmat» — только после галочки в «De confirmat»;
+    # статус тот же, меняются слово и класс ---
     calls = _ag([_row(9, name="Nesunat"), _row(10, name="Da", call_result="ok"),
                  _row(11, name="Nu", call_result="noanswer"),
                  _row(12, name="Venit", status="waiting", call_result="ok"),
@@ -142,9 +129,8 @@ def suite_agenda_pure(res: Result) -> None:
               [x["wait_since"] for x in waits["items"]],
               [int(ws.timestamp() * 1000), None, None])
 
-    # --- поток пациента (03.10): вкладки Întârzie / A venit / În cabinet ---
-    # ⛔ Минуты («опаздывает», «сверх плана») считает браузер: сервер шлёт
-    # только отметки и ГОТОВЫЕ часы в поясе клиники.
+    # --- поток пациента: вкладки Întârzie / A venit / În cabinet ---
+    # минуты считает браузер: сервер шлёт только отметки и ГОТОВЫЕ часы в поясе клиники
     came = datetime(DAY.year, DAY.month, DAY.day, 7, 7, tzinfo=timezone.utc)  # 10:07 в Кишинёве
     fl = _ag([_row(10, duration_min=45, status="arrived", arrived_at=came, name="InCab"),
               _row(11, status="waiting", waiting_at=ws, arrived_at=came, name="Wait"),
@@ -220,7 +206,7 @@ def suite_agenda_live(res: Result) -> None:
         res.check("ожидание приехало отметкой — только у пришедшего",
                   [isinstance(x["wait_since"], int) for x in m["items"]],
                   [False, True, False])
-        # ⚠️ ВЧЕРАШНИЙ день: «в чужом дне „прошло" не значит ничего», и модель
+        # ВЧЕРАШНИЙ день: «в чужом дне „прошло" не значит ничего», и модель
         # обязана сказать `None`, а не «past». Детерминировано в любой час.
         yday = (clinic_today() - timedelta(days=1)).isoformat()
         _add(c, yday, "09:00", "d2", "Ieri Unu", 4)
@@ -233,13 +219,7 @@ def suite_agenda_live(res: Result) -> None:
 
 
 def suite_minical_pure(res: Result) -> None:
-    """Календарь: полные недели, три независимые метки, соседи по первому числу.
-
-    ⚠️ Дни названы ЯВНО, а не «сегодня плюс N»: сентябрь 2026 начинается во
-    вторник и укладывается ровно в пять недель — набор, считающий от текущей
-    даты, проверял бы каждый месяц другую раскладку и однажды покраснел бы без
-    единой правки кода.
-    """
+    """Календарь: полные недели, три метки, соседи по первому числу; дни названы ЯВНО, а не «сегодня плюс N»."""
     sep = date(2026, 9, 19)          # суббота
     today = date(2026, 9, 21)        # понедельник, НЕ выбранный день
     m = minical(sep, today, MONTHS)
@@ -292,7 +272,7 @@ def suite_minical_pure(res: Result) -> None:
            "клетки ведут на один адрес — по календарю нельзя перейти")
     res.check("шесть недель тоже бывает — март 2026 начинается в воскресенье",
               len(minical(date(2026, 3, 15), today, MONTHS)["weeks"]), 6)
-    # точки (08.10): четвёртая метка, независимая от трёх, по множеству дат
+    # точки: четвёртая метка, независимая от трёх, по множеству дат
     dotted = minical(sep, today, MONTHS, busy={date(2026, 9, 19), date(2026, 8, 31)})
     res.check("день с записью помечен точкой, в том числе чужой и выбранный",
               [c["date"] for w in dotted["weeks"] for c in w if c["busy"]],
