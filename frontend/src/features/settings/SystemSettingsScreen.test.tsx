@@ -91,7 +91,7 @@ describe('SystemSettingsScreen', () => {
     open(vi.fn())
     expect(await screen.findByText('v1.28.0')).toBeTruthy()
     expect(screen.getByText('SQLite (local, data/dental.db)')).toBeTruthy()
-    /* ⭐ Единственное место, где директор сверяет, КУДА программа пишет.
+    /* Единственное место, где директор сверяет, КУДА программа пишет.
        Путь целиком, а не «%ProgramData%»: сокращение глазами не сверить. */
     expect(screen.getByText('C:\\ProgramData\\DentPilot')).toBeTruthy()
     expect(screen.getByText(/aici stau evidența/)).toBeTruthy()
@@ -108,13 +108,13 @@ describe('SystemSettingsScreen', () => {
     }))
     open(vi.fn())
     const btn = await screen.findByRole('button', { name: /Actualizează acum/ })
-    /* ⛔ Не fetch: маршрут подменяет сам exe и отвечает целой страницей,
-       которая обязана работать, когда бандла под ней уже нет. */
+    /* Не fetch: маршрут отвечает целой страницей, которая обязана работать,
+       когда бандла под ней уже нет. */
     expect(btn.closest('form')?.getAttribute('action')).toBe('/admin/update/run')
     expect(btn.closest('form')?.getAttribute('method')).toBe('post')
   })
 
-  it('после клика кнопка занята и говорит, что идёт: второй клик невозможен (17.10)', async () => {
+  it('после клика кнопка занята и говорит, что идёт: второй клик невозможен', async () => {
     get.mockResolvedValueOnce(ok({
       ...FRESH,
       update: { state: 'self', icon: 'refresh', text: 'disponibilă 1.29.0', latest: '1.29.0', url: '' },
@@ -181,9 +181,8 @@ describe('SystemSettingsScreen', () => {
     expect(cell.className).toContain('dp-bl-alarm')
   })
 
-  /* P4.1. Запись «Программ и компонентов» лежит в HKLM, программа идёт без
-     повышения — поправить её она сама не может. Экран обязан показать это
-     ФАКТОМ и дать кнопку, а не молчать и не показывать UAC сам. */
+  /* Запись «Программ и компонентов» лежит в HKLM, а программа идёт без повышения: экран показывает это
+     ФАКТОМ и даёт кнопку, а не молчит и не показывает UAC сам. */
   it('версия сходится — ни строки, ни кнопки', async () => {
     get.mockResolvedValueOnce(ok(FRESH))
     open(vi.fn())
@@ -199,7 +198,7 @@ describe('SystemSettingsScreen', () => {
     }))
     open(vi.fn())
     await screen.findByText('v1.28.0')
-    /* ⛔ Предлагать «исправить» там, где записи не существует, значит звать
+    /* Предлагать «исправить» там, где записи не существует, значит звать
        человека чинить то, чего нет. */
     expect(screen.queryByRole('button', { name: /Corectează/ })).toBeNull()
   })
@@ -215,9 +214,8 @@ describe('SystemSettingsScreen', () => {
     }))
     const { container } = open(vi.fn())
     await screen.findByRole('button', { name: /Corectează/ })
-    /* ⭐ Названа та версия, что ВИДНА в Windows, а не своя: человек сверяет
-       строку глазами со списком «Программ и компонентов». ⚠️ Текст разбит на
-       узлы JSX, поэтому сверяется содержимое целиком, а не один элемент. */
+    /* названа версия, ВИДНАЯ в Windows: её сверяют глазами со списком «Программ и компонентов»;
+       текст разбит на узлы JSX — сверяется содержимое целиком */
     expect(container.textContent).toContain('scrie versiunea v1.20.0')
     expect(container.textContent).toContain('drepturi de administrator')
     expect(container.textContent).toContain('Datele clinicii nu sunt atinse')
@@ -225,7 +223,7 @@ describe('SystemSettingsScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: /Corectează/ }))
     await vi.waitFor(() => expect(post).toHaveBeenCalledWith(
       '/settings/system/uninstall-sync', {}))
-    /* ⚠️ Итог окна UAC серверу не виден, поэтому экран верит только СВЕЖЕЙ
+    /* Итог окна UAC серверу не виден, поэтому экран верит только СВЕЖЕЙ
        модели: строка ушла — значит запись действительно поправлена. */
     await vi.waitFor(() =>
       expect(screen.queryByRole('button', { name: /Corectează/ })).toBeNull())

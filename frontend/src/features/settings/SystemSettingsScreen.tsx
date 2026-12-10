@@ -11,11 +11,8 @@ import { asApiError } from '../../services/api'
 import { t } from '../../utils/i18n'
 import { settings, type SystemData, type SystemModel, type SystemUpdate } from './settings'
 
-/* Подписи строк таблицы. Всё, что несёт ЗНАЧЕНИЕ (версия, состояние
-   обновления, путь к папке, строка BitLocker, проза о приватности), приходит
-   с сервера: это единственный экран, по которому директор сверяет, куда
-   программа пишет, и описание раскладки, живущее здесь второй копией,
-   протухло бы молча — так уже уехали клиникам семь фраз про «рядом с exe». */
+/* Только подписи: ЗНАЧЕНИЯ (версия, обновление, путь, BitLocker, приватность) — с сервера;
+   описание раскладки второй копией здесь протухло бы молча. */
 const T = t('system', {
   title: 'Stare sistem',
   privacy: 'Confidențialitate',
@@ -35,9 +32,8 @@ const T = t('system', {
   run: 'Actualizează acum',
   /* выбор директора; варианты и строка под ними — слова сервера */
   updaters: 'Cine actualizează programul',
-  /* кнопка после клика: маршрут до ответа качает ~40 МБ и проверяет
-     подпись — 20–60 секунд, в которые на экране иначе «ничего не происходит»
-     (Олег, канарейка 1.44.0) */
+  /* кнопка после клика: маршрут качает ~40 МБ и проверяет подпись — 20–60 секунд,
+     в которые иначе на экране «ничего не происходит» */
   running: 'Se pregătește actualizarea…',
   runningHint: 'Se descarcă fișierele (~40 MB) și se verifică semnătura — poate dura '
     + 'până la un minut. Nu apăsați din nou și nu închideți programul.',
@@ -47,7 +43,7 @@ const T = t('system', {
   uninstallWait: 'Se așteaptă confirmarea Windows…',
   uninstallWhy: 'Windows cere confirmare: intrarea aparține instalării, '
     + 'nu programului. Datele clinicii nu sunt atinse.',
-  /* Запуск вместе с Windows (Tauri, 18.10): строка есть только у программы под
+  /* Запуск вместе с Windows: строка есть только у программы под
      оболочкой; состояние галочки — из реестра учётки (сервер), не из клика */
   start: 'Pornire',
   autostart: 'Pornește DentPilot odată cu Windows',
@@ -83,7 +79,7 @@ function toneClass(tone: string): string | undefined {
   return tone === 'ok' ? 'dp-tone-green' : tone === 'warn' ? 'dp-tone-amber' : undefined
 }
 
-/** Данные экрана грузит роутер (B2.2), App.tsx › LOADS. */
+/** Данные экрана грузит роутер, App.tsx › LOADS. */
 export const loadSystemSettings: RouteLoad<SystemModel> = (signal) => settings.system(signal)
 
 /* Строка обновления: состояние словами сервера и кнопка запуска. Одна на оба вида
@@ -103,13 +99,8 @@ function UpdateCell({ up, remote, starting, onStart }: {
         /* маршрут обновления — только с ПК программы: из сети кнопка заведомо упала бы */
         <> <NoticeInline n={remote} /></>
       ) : (
-        /* Запуск обновления остаётся ФОРМОЙ на старый маршрут:
-           он подменяет сам exe и отвечает целой страницей «se
-           actualizează…», которая обязана работать, когда
-           программа уже заменена под ногами. Через fetch её
-           пришлось бы переписать в React — то есть завести
-           второй экран ровно для той минуты, когда бандла может
-           не быть. */
+        /* ФОРМОЙ, не fetch: маршрут отвечает целой страницей «se actualizează…», которая
+           обязана работать, когда программа уже заменяется и бандла может не быть */
         <form method="post" action="/admin/update/run" className="dp-inline-form"
           onSubmit={onStart}>
           {/* после клика кнопка занята и говорит, что идёт: второй
@@ -134,11 +125,8 @@ export function SystemSettingsScreen({ navigate = defaultNavigate, pollMs = 1500
   const [watch, setWatch] = useState(0)
   const closeToast = useCallback(() => setToast(null), [])
 
-  /* ⭐ Ответ «Corectează» приходит ДО того, как человек подтвердил окно UAC:
-     сервер отпускает запрос, едва окно показано, и запись в нём ещё старая.
-     Поэтому экран перечитывает состояние сам, пока строка не уйдёт: кнопка
-     исчезает ФАКТОМ (запись поправлена), а не по щелчку. Раньше строка
-     держалась до смены страницы (Олег, канарейка 1.30.2). */
+  /* Ответ «Corectează» приходит ДО подтверждения окна UAC, запись ещё старая: экран перечитывает
+     состояние сам, пока строка не уйдёт — кнопка исчезает ФАКТОМ, а не по щелчку. */
   useEffect(() => {
     if (!watch) return
     const ctl = new AbortController()
@@ -254,10 +242,7 @@ export function SystemSettingsScreen({ navigate = defaultNavigate, pollMs = 1500
     }
   }
 
-  /* «Verifică acum» у старой страницы была формой с редиректом на себя же:
-     проверка синхронная, и человек видел результат на перезагруженной
-     странице. Здесь тот же вызов отвечает СВЕЖЕЙ моделью, и строка обновления
-     меняется на месте — второй запрос за ней не нужен. */
+  /* проверка синхронная и отвечает СВЕЖЕЙ моделью: строка обновления меняется на месте */
   async function check() {
     setBusy(true)
     try {
@@ -272,7 +257,7 @@ export function SystemSettingsScreen({ navigate = defaultNavigate, pollMs = 1500
     }
   }
 
-  /* ⭐ Ответ — свежая МОДЕЛЬ: галочка встаёт так, как записано в реестре
+  /* Ответ — свежая МОДЕЛЬ: галочка встаёт так, как записано в реестре
      учётки, а не так, как её нажали; отказ Windows оставляет её на месте. */
   async function toggleAutostart(on: boolean) {
     setBusy(true)
@@ -288,12 +273,8 @@ export function SystemSettingsScreen({ navigate = defaultNavigate, pollMs = 1500
     }
   }
 
-  /* ⛔ Окно UAC программа сама не показывает: правка записи установщика —
-     косметика, а запрос прав на каждом старте перестают читать и начинают
-     подтверждать не глядя. Кнопку нажимает человек, и нажимает там, где эту
-     версию и видит. ⚠️ Ответ — свежая МОДЕЛЬ, а не «готово»: итог окна серверу
-     не виден, и строка обновится, только если Windows действительно дала
-     права. */
+  /* Окно UAC — только по кнопке человека: запрос прав на каждом старте начинают подтверждать не глядя.
+     Ответ — свежая МОДЕЛЬ, а не «готово»: итог окна серверу не виден. */
   async function fixUninstall() {
     setBusy(true)
     try {
@@ -367,10 +348,7 @@ export function SystemSettingsScreen({ navigate = defaultNavigate, pollMs = 1500
                 <td>
                   v{data.version}
                   {data.uninstall.stale && (
-                    /* ⭐ Строка появляется ТОЛЬКО когда расхождение есть: у
-                       установки копированием записи нет вовсе, и предлагать
-                       там «исправить» значило бы звать человека чинить то,
-                       чего не существует. */
+                    /* только при расхождении: у установки копированием записи нет, чинить нечего */
                     <div className="dp-hs-sub" style={{ marginTop: 6 }}>
                       <Icon name="excl" /> {T.uninstallStale} v{data.uninstall.version}.{' '}
                       <button
@@ -393,9 +371,7 @@ export function SystemSettingsScreen({ navigate = defaultNavigate, pollMs = 1500
                 <tr>
                   <th>{T.folder}</th>
                   <td>
-                    {/* ⭐ Путь, а не «да/нет»: его сверяют глазами с адресной
-                        строкой Проводника, и сокращение вроде «%ProgramData%»
-                        сверить нельзя. */}
+                    {/* путь целиком: его сверяют глазами с адресной строкой Проводника */}
                     <code>{data.folder.path}</code>
                     <br />
                     <span className="dp-hs-sub">{data.folder.hint}</span>

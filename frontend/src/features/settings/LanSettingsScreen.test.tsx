@@ -100,7 +100,7 @@ describe('LanSettingsScreen', () => {
     expect(post).toHaveBeenCalledWith('/settings/lan/firewall', {})
   })
 
-  it('короткие PIN: список сервера виден, кнопка закрыта И говорит словами, что мешает (17.10)', async () => {
+  it('короткие PIN: список сервера виден, кнопка закрыта И говорит словами, что мешает', async () => {
     // причина закрытой кнопки — проза сервера; сервер и сам ответил бы lan_pins
     get.mockResolvedValueOnce(ok({
       ...OFF,
@@ -111,14 +111,14 @@ describe('LanSettingsScreen', () => {
     expect(await screen.findByText(/Ana R — PIN sub 6 cifre/)).toBeTruthy()
     const btn = screen.getByRole('button', { name: 'Activează accesul' }) as HTMLButtonElement
     expect(btn.disabled).toBe(true)
-    /* Серая кнопка без слов и была «Activează не работает» (Олег 17.10):
+    /* Серая кнопка без слов читалась как «Activează не работает»:
        под кнопкой — что именно мешает и где чинить, с минимумом от сервера. */
     expect(screen.getByRole('note').textContent).toMatch(/cel puțin 6 cifre/)
     fireEvent.click(btn)
     expect(post).not.toHaveBeenCalled()
   })
 
-  it('неизвестная длина PIN не держит кнопку: подсказка сервера, включить можно (17.10)', async () => {
+  it('неизвестная длина PIN не держит кнопку: подсказка сервера, включить можно', async () => {
     get.mockResolvedValueOnce(ok({
       ...OFF,
       pins: { min: 6, short: [], unknown: ['Diana Pavel'], blocked: false },

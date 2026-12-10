@@ -1,12 +1,4 @@
-"""Настройки клиники: профиль, часы работы, врачи и услуги, проверка и
-установка обновления.
-
-Единственный экран, который ПИШЕТ `clinic.json` — и потому единственный, где
-ошибка стоит дороже обычной: битый файл клиники означает старт с чужими
-демо-врачами. Запись атомарная и с резервной копией, это в `eng.save_config`.
-
-Правило то же: `core`, `db`, `engine` — да, `main.py` — нет.
-"""
+"""Настройки клиники: хаб и страницы раздела, правила записи профиля (зовёт `api.py`), лист, копия."""
 from __future__ import annotations
 
 import asyncio
@@ -57,14 +49,7 @@ _PALETTE_RO = {"green": "verde", "blue": "albastru", "amber": "portocaliu",
                "violet": "violet", "red": "roșu", "teal": "turcoaz"}
 
 
-# ---------- раздел «Setări»: хаб + страницы-секции (просьба Олега 08-06) ----------
-#
-# Раньше всё лежало одной страницей и путалось; теперь /admin/settings — хаб из
-# плиток (те же .pl-tile, что в «Pacienți»: раздел не должен выглядеть чужим),
-# а каждая секция — своя страница. ⚠️ Клиника/часы/услуги по-прежнему ОДИН
-# clinic.json: каждая страница шлёт только свой кусок (part=...), сервер
-# сливает его с остальным конфигом. Прислать всё и тут было бы проще, но тогда
-# устаревшая вкладка «Program» затирала бы услуги, сохранённые из соседней.
+# ---------- раздел «Setări»: хаб + страницы-секции ----------
 
 
 # Навигация раздела — ОДНА на все страницы настроек, и это не совпадение:
@@ -75,18 +60,14 @@ _SEC_CRUMBS = [{"href": "/admin/settings", "icon": "chev-l", "label": "Setări"}
 
 def _sec_react(screen: str, path: str, sub: str, msg: str,
                params: dict | None = None) -> str:
-    """Страница-секция настроек на React-оболочке (B1).
-
-    Крошка «Setări › Panou» едет в модели (`frame.crumbs`).
-    """
+    """Страница-секция настроек на React-оболочке; крошка «Setări › Panou» едет в модели."""
     return react_shell(screen, path,
                        shell_model("set", sub, msg=msg, crumbs=_SEC_CRUMBS),
                        params)
 
 
-# Группы узла настроек (B5, шаг 9): порядок и подписи — ОДИН список, как в
-# «Параметрах» Windows; плитка знает свою группу по адресу. Группа без плиток
-# (нет auth.json — нет «Securitate», облако — нет «Date și rețea») не рисуется.
+# Группы узла настроек: порядок и подписи — один список, как в «Параметрах» Windows; плитка знает
+# группу по адресу. Группа без плиток (нет auth.json — нет «Securitate») не рисуется.
 HUB_GROUPS = [("general", "General"), ("programari", "Programări"),
               ("medici", "Medici"), ("date", "Date și rețea"),
               ("securitate", "Securitate"), ("ajutor", "Ajutor")]
@@ -96,7 +77,7 @@ HUB_GROUP_OF = {"/admin/settings/system": "general", "/admin/license": "general"
                 "/admin/settings/services": "programari",
                 "/admin/settings/sms": "programari",
                 "/admin/google": "programari",
-                # «Registre» (10.11): каталог санитарных регистров 257/e, 502/e, 501/e
+                # каталог санитарных регистров 257/e, 502/e, 501/e
                 "/admin/settings/registre": "general",
                 "/admin/medici": "medici", "/admin/settings/templates": "medici",
                 "/admin/settings/lab": "medici",
@@ -164,8 +145,7 @@ def clinic_grant() -> dict:
 
 
 def _lic_hint(s) -> list[dict]:
-    """Строка плитки «Licența» (02.10): срок словами страницы лицензии; при
-    льготе и чтении — тоном смысла, как баннер. Считает сервер, как у всех плиток."""
+    """Строка плитки «Licența»: срок словами страницы лицензии; льгота и чтение — тоном смысла, как баннер."""
     def d(x) -> str:
         return x.astimezone(eng.TZ).strftime("%d.%m.%Y")
     if s.claim is None:
@@ -180,8 +160,7 @@ def _lic_hint(s) -> list[dict]:
 
 
 def _lic_mail_hint() -> list[dict]:
-    """E-mail клиники не подтверждён (27.10) — напоминание в строке плитки, янтарным; ничего не
-    запирает. Подтверждён или неизвестно — ничего."""
+    """E-mail клиники не подтверждён — напоминание янтарным в строке плитки; ничего не запирает."""
     if not lic.email_unconfirmed():
         return []
     return [{"t": " · "}, {"icon": "sos", "t": "e-mail neconfirmat", "tone": "amber"}]
@@ -258,24 +237,23 @@ def _hub_tiles() -> list[dict]:
                   [{"t": "tehnică dentară · zile lucrătoare · fișa de comandă"}]),
              tile("/admin/settings/stoc", "box", "g",
                   [{"t": "furnizori · expiră în curând · nota „comandat”"}]),
-             # «Registre» (10.11): каталог, из которого регистры делают кнопки
+             # «Registre»: каталог, из которого регистры делают кнопки
              tile("/admin/settings/registre", "shield", "g",
                   [{"t": "sterilizatoare, lămpi bactericide, încăperi"}])]
-    # Licența (02.10): срок и «Plătește acum» — на странице лицензии, плитка ведёт
-    # туда. Только где лицензия применяется (`lic.applies`): у песочницы, демо и
-    # облака срока нет, и плитка обещала бы пустую страницу.
+    # Licența — только где лицензия применяется: у песочницы, демо и облака срока нет,
+    # и плитка обещала бы пустую страницу
     if (ls := lic.current()) is not None and lic.applies():
         tiles.insert(1, tile("/admin/license", "key", "g",
                              _lic_hint(ls) + _lic_mail_hint()))
     if _lan_available():
-        # Подпись выключенного состояния называет ВЕЩИ, а не режим: директор
-        # ищет на хабе «второй компьютер», а не «сетевой доступ» (08-13).
+        # подпись выключенного состояния называет вещи, а не режим: директор
+        # ищет на хабе «второй компьютер», а не «сетевой доступ»
         tiles.append(tile("/admin/settings/lan", "wifi", "b",
                           [{"icon": "check", "t": "activ în rețeaua clinicii"}]
                           if lan.enabled()
                           else [{"t": "al doilea calculator, telefon — oprit"}]))
-    # SMS-пакет (S6): плитка — только когда сервер предлагает пакет этой
-    # клинике (S0 › 7: выключатель на сервере, не выпуск программы)
+    # SMS-пакет: плитка — только когда сервер предлагает пакет этой клинике
+    # (выключатель на сервере, не выпуск программы)
     if sms_loop.offered():
         acc = sms_loop.account() or {}
         tiles.append(tile("/admin/settings/sms", "chat", "v",
@@ -292,8 +270,8 @@ def _hub_tiles() -> list[dict]:
                        dbkey.UNREADABLE: [{"icon": "ban", "t": "cheia nu se citește",
                                            "tone": "red"}]}.get(_cs, [{"t": "oprită"}])))
     if bkp.available():
-        # строка плитки — ФАКТ (17.10 вечером): когда была копия, а не
-        # «arhivă criptată AES-256» — слово из IT, не из регистратуры
+        # строка плитки — факт (когда была копия), а не «arhivă criptată AES-256»:
+        # слово из IT, не из регистратуры
         bst = backup_loop.state()
         if not bst["enabled"]:
             bkp_short = [{"t": "copia zilnică oprită", "tone": "amber"}]
@@ -327,17 +305,13 @@ async def admin_settings(request: Request, msg: str = ""):
     Открыт тому, у кого есть право хотя бы на одну плитку."""
     if (deny := require(request, *HUB_PERMS)) is not None:
         return deny
-    # ⭐ B1: оболочку рисует React, сервер печатает голову и модель.
     return react_shell("settings_hub", request.url.path,
                        shell_model("set", "setările clinicii · pe secțiuni", msg=msg))
 
 
 @router.get("/admin/settings/sms", response_class=HTMLResponse)
 async def settings_sms(request: Request, msg: str = ""):
-    """Setări › SMS (S6). Видит и регистратура (слово Олега 16.10), врач — нет
-    (Олег 22.10: SMS врач не видит): вход — `require(PERM_SMS)`, не
-    `PERM_SETTINGS`; что только директору («Comandă», тестовая SMS), решает
-    JSON API. Крошка «Setări» — тому, кому в хабе видна плитка SMS."""
+    """Setări › SMS: вход по праву SMS (регистратура — да, врач — нет); что только директору — JSON API."""
     if (deny := require(request, PERM_SMS)) is not None:
         return deny
     me = request_user()
@@ -369,14 +343,11 @@ async def settings_lan(request: Request, msg: str = ""):
 
 
 def _set_lan(mode: str) -> str | None:
-    """Переключить доступ из сети в dental.env. Код отказа (`bad_env`,
-    `lan_pins`) или None; зовёт JSON API (`api.py`). Применение — перезапуск
-    программы. ⛔ Включение держат учётки с PIN короче `auth.PIN_MIN_LAN`
-    (17.10): список на странице (`lan.pins_html`), без обходного «включить
-    всё равно». Неизвестная длина НЕ держит (разбор — `auth.pin_readiness`):
-    она показывается подсказкой."""
+    """Доступ из сети в dental.env: код отказа (`bad_env`, `lan_pins`) или None; вступит с перезапуском."""
     env_file = os.environ.get("DENTART_ENV_FILE", "")
     val = "1" if mode == "on" else ""
+    # включение держит только известно короткий PIN, без обхода «включить всё равно»;
+    # неизвестная длина — лишь подсказка (разбор — network.md)
     if val and pin_readiness()[0]:
         return "lan_pins"
     try:
@@ -449,13 +420,7 @@ async def settings_clinic(request: Request, msg: str = ""):
 
 @router.get("/admin/settings/crypt", response_class=HTMLResponse)
 async def settings_crypt(request: Request, msg: str = ""):
-    """Шифрование картотеки: состояние и включение.
-
-    ⭐ Включение идёт в ДВА шага через отдельную страницу с листом, и это не
-    вежливость. Лист восстановления — единственное, что стоит между клиникой и
-    полной потерей данных при смене ПК, а единственный момент, когда его точно
-    прочитают, — сейчас. Кнопки «включить» одним нажатием здесь нет намеренно.
-    """
+    """Шифрование картотеки; включение — в два шага через лист восстановления: его прочтут только сейчас."""
     if (deny := require(request, PERM_SETTINGS)) is not None:
         return deny
     return _sec_react("settings_crypt", request.url.path,
@@ -464,13 +429,7 @@ async def settings_crypt(request: Request, msg: str = ""):
 
 @router.get("/admin/settings/crypt/sheet", response_class=HTMLResponse)
 async def settings_crypt_sheet(request: Request):
-    """Печатный лист восстановления. Вид намеренно как у листа BitLocker:
-    клиника этот ритуал уже прошла и знает, что такую бумагу кладут в папку.
-
-    ⛔ Остаётся СЕРВЕРНЫМ и при включённом React-флаге: это печатный документ,
-    и он обязан открываться, когда бандл не загрузился, — иначе код, без
-    которого база не откроется никогда после смены ПК, показать нечем.
-    """
+    """Лист восстановления видом листа BitLocker; серверный — обязан открыться и без бандла."""
     if (deny := require(request, PERM_SETTINGS)) is not None:
         return deny
     if (deny := local_only(request, page=True)) is not None:
@@ -554,14 +513,7 @@ _CARD_SAMPLE = {
 
 @router.get("/admin/settings/theme", response_class=HTMLResponse)
 async def settings_theme(request: Request, msg: str = ""):
-    """Как клиника выглядит: стиль, фирменный цвет, логотип.
-
-    ⭐ Выбор здесь НАРОЧНО короткий — три стиля и шесть цветов плюс свой. Полсотни
-    ползунков превратили бы программу в конструктор CSS: каждая клиника собрала
-    бы себе нечитаемое, а поддержка получила бы столько же разных экранов,
-    сколько установок. Стиль и цвет — ровно те две вещи, по которым люди узнают
-    «своё», всё остальное держит дизайн-система.
-    """
+    """Как клиника выглядит: стиль, фирменный цвет, логотип; выбор нарочно короткий — не конструктор CSS."""
     if (deny := require(request, PERM_CLINIC)) is not None:
         return deny
     return _sec_react("settings_theme", request.url.path,
@@ -581,9 +533,8 @@ def _logo_action(data: bytes | None) -> str:
         except (ValueError, OSError):
             return "bad_logo"
         msg = "ok_logo"
-    # ⚠️ Тему переносим ЦЕЛИКОМ: _finish_cfg заменяет секцию, и каждый
-    # забытый выбор молча сбрасывался бы заменой файла — цвет на фирменный
-    # зелёный, меню, шрифт, вид карточки, галочки шапки и кнопки зуба.
+    # тему переносим целиком: _finish_cfg заменяет секцию, и забытый выбор
+    # (цвет, меню, шрифт, вид карточки, галочки) молча сбросился бы
     cfg = _finish_cfg(theme={**th, "logo": name})
     if eng.save_config(cfg) is not None:
         return "save_err"
@@ -658,16 +609,15 @@ def _val_theme(data: dict) -> dict:
         raise ValueError("primary")
     cur = eng.CONFIG.get("theme") or {}
     keep = cur.get("logo")
-    # Меню и шрифт (B5): нет поля — «не сообщали», прежний выбор остаётся
-    # (клиент без этих групп не имеет права их сбросить — прайор 08-16);
-    # есть, но незнакомое — отказ, как у стиля.
+    # меню и шрифт: нет поля — «не сообщали», прежний выбор остаётся;
+    # есть, но незнакомое — отказ, как у стиля
     menu = data.get("menu") or cur.get("menu") or theme.DEFAULT_MENU
     if menu not in theme.MENUS:
         raise ValueError("menu")
     font = data.get("font") or cur.get("font") or theme.DEFAULT_FONT
     if font not in theme.FONTS:
         raise ValueError("font")
-    # вид карточки визита (03.10) — по тому же правилу, что меню и шрифт
+    # вид карточки визита — по тому же правилу, что меню и шрифт
     card = data.get("card") or cur.get("card") or theme.DEFAULT_CARD
     if card not in theme.CARD_LABEL:
         raise ValueError("card")
@@ -718,9 +668,8 @@ SCOPE_AGENDA = eng.WHERE_AGENDA
 
 
 def _val_services(data: dict) -> tuple[list, dict]:
-    # ⭐ Счётчики id ПЕРСИСТЕНТНЫ (cfg["seq"]) и только растут. Раньше id искался
-    # как первый свободный d{n} среди текущего списка: удалили d2, добавили врача —
-    # он получал d2 и наследовал историю уволенного. Теперь id не переиспользуется.
+    # счётчики id хранятся в профиле и только растут: первый свободный номер отдал бы
+    # новому врачу id удалённого вместе с его историей
     seq = dict(eng.CONFIG.get("seq") or {})
     seq_d = int(seq.get("doctor", 0))
     seq_s = int(seq.get("service", 0))
@@ -733,9 +682,8 @@ def _val_services(data: dict) -> tuple[list, dict]:
         if mnum:
             seq_s = max(seq_s, int(mnum.group(1)))
 
-    # Вид, который прислал экран (20.11, прайс «Servicii și tarife»): нет ключа —
-    # тело есть ВЕСЬ список, как до прайса (вкладка 2.20.0 и старые наборы);
-    # `"agenda"` — только вид агенды, строки прайса вне тела переезжают как есть.
+    # вид экрана: нет ключа — тело есть весь список (старые вкладки и наборы); вид агенды —
+    # только её строки, строки прайса вне тела переезжают как есть
     scope = data.get("scope")
     if scope not in (None, SCOPE_AGENDA):
         raise ValueError("scope")
@@ -765,9 +713,8 @@ def _val_services(data: dict) -> tuple[list, dict]:
             seq_s += 1
             sid = f"s{seq_s}"
         sused.add(sid)
-        # ⛔ Поле, которого нет в строке, — «не сообщали» (прайор 08-16): экран
-        # агенды не шлёт цену и категорию прайса, экран прайса — длительность и
-        # врачей; берётся из текущего конфига по id. У новой строки прежнего нет.
+        # нет поля в строке — «не сообщали»: агенда не шлёт цену и категорию, прайс —
+        # длительность и врачей; берётся из текущего конфига по id
         prev = prev_by_id.get(sid, {})
         entry: dict = {"id": sid, "ro": ro, "ru": ru}
         # цена без ключа — как лежит (у старых профилей бывает двуязычной)
@@ -795,13 +742,8 @@ def _val_services(data: dict) -> tuple[list, dict]:
             docs = [tok for tok in prev.get("docs") or [] if tok in doc_ids]
         if docs:
             entry["docs"] = docs
-        # «Rechemări» (29.10): срок отзыва {months, since}. ⛔ Нет ключа в
-        # строке — «не сообщали» (прайор 08-16): вкладка, открытая до
-        # обновления, пришлёт строки без поля, и пересохранение обязано быть
-        # тождественным — берётся из текущего конфига по id. `since` (дата
-        # включения — горизонт списка) ставит сервер, когда срок появляется;
-        # смена месяцев её не трогает, 0 снимает обе. Число вне белого списка
-        # — отказ, не молчаливое «нет срока».
+        # «Rechemări»: срок отзыва {months, since}; нет ключа — из конфига по id, since ставит
+        # сервер при появлении срока, число вне списка — отказ (правило — recall.md)
         prev_rc = prev.get("recall") or {}
         if "recall" in s:
             raw = s.get("recall")
@@ -814,10 +756,8 @@ def _val_services(data: dict) -> tuple[list, dict]:
             entry["recall"] = {"months": months,
                                "since": str(prev_rc.get("since")
                                             or datetime.now(eng.TZ).date().isoformat())}
-        # Шаблон дневника визита (10.11) правит СВОЙ экран (`/api/settings/
-        # templates`), таблица услуг его не шлёт: нет ключа — переезжает из
-        # текущего конфига по id, иначе каждое сохранение прайса стирало бы
-        # тексты клиники. Ключ есть — та же проверка, что у своего экрана.
+        # шаблон дневника правит свой экран, таблица услуг его не шлёт: нет ключа — из
+        # конфига по id, иначе каждое сохранение прайса стирало бы тексты клиники
         tpl = vtpl.clean(s["tpl"]) if "tpl" in s else vtpl.clean(prev.get("tpl") or {})
         if tpl:
             entry["tpl"] = tpl
@@ -862,13 +802,7 @@ def _val_services(data: dict) -> tuple[list, dict]:
 
 
 def _finish_cfg(**updates) -> dict:
-    """Слить проверенный кусок с текущим конфигом и доснарядить производное.
-
-    Врачи всегда переезжают как есть: их каталог правится только в «Medici»
-    (фото/e-mail/статус не должны теряться из-за сохранения настроек).
-    Строки `contacts` для бота здесь больше не собираются (бот удалён
-    03.11.2026); у старых профилей поле остаётся лежать, его никто не читает.
-    """
+    """Слить проверенный кусок с текущим конфигом; врачи переезжают как есть — их правят только в «Medici»."""
     cfg = dict(eng.CONFIG)
     cfg.pop("template", None)      # клинику заполнили — подсказка больше не нужна
     cfg.pop("_comment", None)
@@ -909,10 +843,8 @@ async def admin_update_run(request: Request):
                 + (": Windows nu a permis (drepturi de administrator)" if denied else ""), actor=who)
         return RedirectResponse(f"/admin/settings/system?msg={'upd_win' if denied else 'upd_err'}",
                                 status_code=303)
-    # ⚠️ Цвет текста — ТЁМНЫЙ фирменный, не __ON__: `standalone()` кладёт под
-    # страницу фон заставки (`_backdrop`, светлая подложка цвета клиники с
-    # !important), и белый «on-teal» на нём был почти невидим — Олег увидел это
-    # на канарейке 1.44.0. Шрифт и фон — как у остальных страниц этого класса.
+    # цвет текста — тёмный фирменный, не __ON__: standalone() кладёт под страницу светлую
+    # подложку цвета клиники с !important, и белый «on-teal» на ней почти не виден
     return standalone(f"""<!doctype html><html lang="ro"><head><meta charset="utf-8">
 <meta http-equiv="refresh" content="18;url=/admin/settings/system">
 <title>Actualizare…</title><style>__FONTS__
@@ -933,10 +865,7 @@ Această pagină se va reîncărca automat în ~18 secunde.</p>
 
 
 def _new_uid(name: str) -> str:
-    """id новой учётки из имени (22.10: поле id из формы убрано). Латиница и
-    цифры через «-», диакритику сворачивает `db.fold` — таблица одна на
-    программу; занятый — с «-2», «-3»…; кириллица и пустое — u1, u2…
-    Набирать его не нужно: вход идёт по одному PIN (`pin_free`)."""
+    """id новой учётки из имени: латиница и цифры через «-» после db.fold, занятый — «-2»…, кириллица — u1…"""
     taken = {u["id"] for u in all_users()}
     base = "-".join(re.findall(r"[a-z0-9]+", db.fold(name)))[:20].rstrip("-")
     if len(base) < 2:
@@ -953,20 +882,13 @@ def _new_uid(name: str) -> str:
 
 async def _apply_user(uid: str, *, name: str, role: str, doctor_id: str,
                       pin: str, new: bool = False) -> str:
-    """Правила учётки (зовёт JSON API, `api.py`). Код ответа:
-    bad_user / uid_taken / dup_user / last_dir / ok_user.
-
-    Заведение (`new` или пустой `uid`) чужую учётку не трогает НИКОГДА: id —
-    свободный из имени (`_new_uid`), присланный занятый — отказ uid_taken.
-    До 22.10 занятый id в форме добавления молча правил того, чей он был:
-    имя, роль, врача и PIN. `uid` без `new` — правка или заведение под этим
-    id, как раньше."""
+    """Правила учётки (зовёт JSON API): bad_user / uid_taken / dup_user / last_dir / ok_user."""
     uid, name, pin = uid.strip().lower()[:20], name.strip()[:60], pin.strip()
     doctor_id = doctor_id if doctor_id in eng.DOCTORS else ""
     if new or not uid:
         if doctor_id:
             # человек = врач: под другим именем летопись подписала бы записи
-            # врача не тем, кого видит журнал (Олег 19.10)
+            # врача не тем, кого видит журнал
             name = str(eng.DOCTORS[doctor_id])[:60]
         if not name:
             return "bad_user"
@@ -981,8 +903,7 @@ async def _apply_user(uid: str, *, name: str, role: str, doctor_id: str,
         return "bad_user"                       # новому нужен пароль
     if pin and not pin_len_ok(pin):
         return "bad_user"
-    # ⚠️ проверка ДО записи: вход идёт по одному лишь паролю, и два одинаковых
-    # означают, что журнал доступа однажды назовёт не того человека
+    # до записи: вход по одному паролю, два одинаковых — журнал доступа назовёт не того;
     # PBKDF2 по всем учёткам — в потоке, иначе замер бы журнал (как вход)
     if pin and not await asyncio.to_thread(pin_free, pin, uid):
         return "dup_user"
@@ -1030,13 +951,8 @@ async def admin_backup_export(request: Request, parola: str = Form(...)):
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="dp_backup_"))
     dest = tmp / "backup.zip"
     clinic = os.environ.get("CLINIC_CONFIG", "")
-    # ⚠️ Не только OSError: _db_snapshot нарочно бросает RuntimeError (ключ
-    # шифрования не читается), а у драйвера базы свои классы (залоченная база,
-    # сбой sqlcipher_export) — ловить их через db._SQ, второй бэкенд пишет
-    # иначе. Раньше всё это уходило голым 500, а во временной папке навсегда
-    # оставался НЕЗАШИФРОВАННЫЙ снимок картотеки — подчистка стояла только в
-    # ветке OSError. Теперь прибирает finally: любой исход без готового архива
-    # не оставляет в %TEMP% ничего.
+    # не только OSError: снимок бросает RuntimeError (ключ не читается), у драйвера свои классы (db._SQ);
+    # finally прибирает любой исход без архива — иначе в %TEMP% остался бы незашифрованный снимок
     ok = False
     try:
         n = bkp.write_encrypted(d, pathlib.Path(clinic) if clinic else None,
@@ -1072,49 +988,17 @@ def restart_text(auto: bool) -> str:
 
 def _restart_now(done: str, back_url: str,
                  fallback: str = "") -> HTMLResponse | RedirectResponse:
-    """Сохранили настройку, которую читает лаунчер, — перезапускаем программу.
-
-    ⛔ ЕДИНСТВЕННАЯ точка запуска. Раньше маршрут звал `restart_app()` сам, а
-    потом отдавал `_restart_page()`, который звал его ВТОРОЙ раз: задача
-    планировщика заводилась дважды подряд, и спасал только `/f` в `/create`.
-    Теперь запуск ровно один, а страница только рассказывает, чем он кончился.
-
-    ⚠️ Отказ планировщика (политика домена, урезанные права, отключённая
-    служба) — НЕ то же самое, что издание без перезапуска. В первом случае
-    настройка сохранена, но не применится, пока программу не закроют и не
-    откроют руками, — и это ровно то, что говорит страница при `auto=False`.
-    Отдельного баннера для этого не заводим: тот же факт вторым текстом во
-    втором месте разошёлся бы с этим при первой же правке (так уже было со
-    STATUS_LABEL). `fallback` — для второго случая: запуск из исходников и
-    облако, где закрывать и открывать нечего, а сообщить «сохранено» надо.
-    """
+    """Настройка лаунчера сохранена — перезапуск; единственная точка запуска, страница лишь говорит исход."""
     err = upd.restart_app()
+    # отказ планировщика на настольной — страница «закройте и откройте сами» (auto=False);
+    # fallback — исходники и облако: закрывать нечего, а «сохранено» сказать надо
     if err is not None and fallback and not upd.is_desktop():
         return RedirectResponse(f"{back_url}?msg={fallback}", status_code=303)
     return HTMLResponse(_restart_page(done, back_url, auto=err is None))
 
 
 def _restart_page(done: str, back_url: str, auto: bool) -> str:
-    """Экран «настройка применится при следующем запуске».
-
-    Для настроек, которые читает ЛАУНЧЕР до старта приложения: сетевой
-    доступ, шифрование картотеки (до 03.11.2026 — и токен бота).
-
-    ⭐ Перезапуск НАСТОЯЩИЙ (08-10). Экран раньше обещал его и не делал:
-    механизм всё это время лежал готовым в `update.py` — `restart_app()`,
-    написанный «для применения токена и т.п.», — и просто не был подключён.
-    Второй такой писать не стали, взяли этот.
-    {_ic('sos')} Формулировка обязана оставаться правдой и тогда, когда перезапуск не
-    состоялся: планировщик Windows может не отработать, а в серверном запуске
-    его нет вовсе. Поэтому текст говорит «закрываемся сейчас» и сразу даёт
-    запасной ход — открыть с ярлыка. Обещать «окно вернётся само» без оговорки
-    и было прошлой ошибкой.
-    {_ic('sos')} `restart_app()` просит оболочку закрыться (`update._leave`), и она
-    останавливает движок через секунду-другую, поэтому страницу отдаём
-    ПЕРВОЙ, а гасимся уже после ответа. Сам запуск сюда НЕ
-    входит — он в `_restart_now`, иначе страница заводила бы вторую задачу
-    планировщика поверх той, что уже запустил маршрут.
-    """
+    """Экран «настройка применится при запуске»; текст правдив и без перезапуска: ход — ярлык."""
     return standalone(f"""<!doctype html><html lang="ro"><head><meta charset="utf-8">
 <title>Repornire…</title><style>
  body{{font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;

@@ -25,7 +25,7 @@ const SEC: SecurityData = {
   pin: { min: 4, max: 8 },
   remote: null,
 }
-/* Экран открыт из сети (02.11): подсказка сервера вместо кнопок `auth.LOCAL_ONLY`. */
+/* Экран открыт из сети: подсказка сервера вместо кнопок `auth.LOCAL_ONLY`. */
 const REMOTE = { code: 'only_local', tone: 'warn',
   text: 'Această acțiune se face doar pe calculatorul principal al clinicii' }
 /* Выбор директора «Setările clinicii le schimbă»: перечни — короткие выдуманные, экран их не знает. */
@@ -70,7 +70,7 @@ describe('SecuritySettingsScreen', () => {
     expect(screen.getByText(/ultima intrare: —/)).toBeTruthy()
   })
 
-  it('из сети: учётки только читаются, свой PIN меняется (02.11)', async () => {
+  it('из сети: учётки только читаются, свой PIN меняется', async () => {
     get.mockResolvedValueOnce(ok({ ...SEC, remote: REMOTE }))
     open()
     expect(await screen.findByText(/doar pe calculatorul principal/)).toBeTruthy()
@@ -292,7 +292,7 @@ describe('SecuritySettingsScreen', () => {
 })
 
 describe('BackupSettingsScreen', () => {
-  it('форма выгрузки бьёт в старый маршрут обычным POST, порог пароли с сервера', async () => {
+  it('форма выгрузки бьёт в серверный маршрут обычным POST, порог пароли с сервера', async () => {
     get.mockResolvedValueOnce(ok<BackupData>({
       min_pass: 10, filename: 'dentpilot-backup.zip',
       auto: { enabled: true, folder: '', last: { at: '', where: '' }, has_pass: false, pass_unreadable: false, local_at: '', local_error: '',

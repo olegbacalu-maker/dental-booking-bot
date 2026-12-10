@@ -1,9 +1,8 @@
 import { api, type ApiResult } from '../../services/api'
 import type { ServerNotice } from '../../components/Notice'
 
-/* Формы ответов — bot/app/modules/settings/api.py. Всё, что здесь HTML
-   (справка FAQ, проза страницы «Acces din rețea»), — текст СЕРВЕРА из тех же
-   строк, что рисует старая страница: не данные пользователя. */
+/* Формы ответов — bot/app/modules/settings/api.py. HTML здесь (справка FAQ, проза
+   «Acces din rețea») — текст СЕРВЕРА, не данные пользователя. */
 
 /** Кусок строки состояния плитки: текст, иконка с текстом (и тоном), точка цвета. */
 export interface HintPart {
@@ -19,7 +18,7 @@ export interface HubTile {
   tone: string
   label: string
   hint: HintPart[]
-  /** Ключ группы из `groups` (B5): порядок и подписи групп задаёт сервер. */
+  /** Ключ группы из `groups`: порядок и подписи групп задаёт сервер. */
   group: string
 }
 
@@ -53,7 +52,7 @@ export interface LanSaved {
 export interface FaqItem {
   icon: string
   question: string
-  /** HTML ответа — серверный текст с иконками, как на старой странице. */
+  /** HTML ответа — серверный текст с иконками. */
   answer: string
 }
 
@@ -71,7 +70,7 @@ export interface HoursData {
   days: { key: string; label: string }[]
 }
 
-/** Строка таблицы услуг — так, как её показывала старая страница. */
+/** Строка таблицы услуг. */
 export interface ServiceEntry {
   id: string
   ro: string
@@ -83,8 +82,7 @@ export interface ServiceEntry {
   urgent: boolean
   /** id врачей; пусто = все. */
   docs: string[]
-  /** «Rechemări» (29.10): срок отзыва, месяцев; 0 — не участвует. Нет ключа в
-   *  строке — «не сообщали», сервер берёт из конфига (прайор 08-16). */
+  /** «Rechemări»: срок отзыва, месяцев; 0 — не участвует; нет ключа — «не сообщали», сервер берёт из конфига. */
   recall?: number
   /** Где показывается (`both` — агенда и план). Нет ключа в строке — «не сообщали»: сервер берёт из профиля. */
   where?: 'both' | 'agenda' | 'plan'
@@ -105,7 +103,7 @@ export interface ServicesData {
   doctors: { id: string; name: string }[]
 }
 
-/** Шаблоны дневника визита по услуге (10.11, `/api/settings/templates`). */
+/** Шаблоны дневника визита по услуге (`/api/settings/templates`). */
 export type TplFieldId = 'acuze' | 'examen' | 'diagnostic' | 'tratament' | 'recomandari'
 
 export interface TemplatesData {
@@ -121,7 +119,7 @@ export interface TemplatesData {
   max: number
 }
 
-/** Только ТРОНУТЫЕ услуги и графы: нет ключа — «не сообщали» (прайор 08-16). */
+/** Только ТРОНУТЫЕ услуги и графы: нет ключа — «не сообщали». */
 export type TemplatesForm = Record<string, Partial<Record<TplFieldId, string>>>
 
 /** Строка шаблона плана: услуга прайса (`service_id`) или свободный текст (ключ пуст). */
@@ -218,7 +216,6 @@ export interface ThemeData {
   logo_max_mb: number
 }
 
-/** Те же поля, что у старой формы темы. */
 export interface ThemeForm {
   style: string
   /** hex из набора или 'custom'. */
@@ -248,7 +245,7 @@ export interface SecurityData {
   /** id вошедшего — свою учётку удалить нельзя. */
   me: string
   pin: { min: number; max: number }
-  /** Открыто не с ПК программы — учётки только читаются (`auth.LOCAL_ONLY`, 02.11). */
+  /** Открыто не с ПК программы — учётки только читаются (`auth.LOCAL_ONLY`). */
   remote: ServerNotice | null
   /** Выбор директора «Setările clinicii le schimbă»; null (или нет ключа) — блока нет. */
   clinic_by?: ClinicBy | null
@@ -306,12 +303,11 @@ export type CryptState = 'off' | 'pending' | 'on'
 
 export interface CryptData {
   state: CryptState
-  /** Проза состояния — серверный текст теми же кусками, что у старой страницы.
-   *  Пустая строка значит «в этом состоянии блока нет». */
+  /** Проза состояния — серверный текст; пустая строка — «в этом состоянии блока нет». */
   blocks: { status: string; what: string; cost: string; limit: string; note: string }
   /** Адрес печатного листа восстановления. Он остаётся серверной страницей. */
   sheet: string
-  /** Открыто не с ПК программы — лист и переключение только там (02.11). */
+  /** Открыто не с ПК программы — лист и переключение только там. */
   remote: ServerNotice | null
 }
 
@@ -394,18 +390,12 @@ export interface SystemData {
   access: { icon: string; text: string }
   /** null вне настольного издания: у облака диск не наш. */
   bitlocker: { tone: string; icon: string; text: string } | null
-  /** Копии картотеки (17.10): последняя локальная, последняя внешняя и куда;
-   *  `tone` warn ровно при тексте баннера директора (`alert`). */
+  /** Копии картотеки: последняя локальная, последняя внешняя и куда; `tone` warn — ровно при `alert`. */
   backup: { tone: string; daily: string; local: string; external: string; alert: string; href: string }
   feedback: string
   /** Два абзаца о том, что программа работает локально (RO и RU). */
   privacy: string
-  /**
-   * Запись в «Программах и компонентах» (P4.1). `found=false` — установка
-   * копированием, в реестре её нет и чинить нечего. `stale` — версия там
-   * отстала: правка требует прав администратора, поэтому это СОСТОЯНИЕ, а не
-   * то, что программа поправит сама.
-   */
+  /** Запись в «Программах и компонентах»: `found=false` — установка копированием, чинить нечего; `stale` — версия отстала, правка — только за UAC. */
   uninstall: { found: boolean; version: string; stale: boolean; hive: string }
   /**
    * Запуск вместе с Windows (Tauri, контракт § 2): `on` — ФАКТ из реестра учётки,
@@ -429,7 +419,7 @@ export interface SystemUpdateOnly {
 
 export type SystemModel = SystemData | SystemUpdateOnly
 
-/* ---- копии картотеки (17.10): core/backup_loop, core/restore ---- */
+/* ---- копии картотеки: core/backup_loop, core/restore ---- */
 
 /** Состояние внешней копии по расписанию — ФАКТЫ сервера (даты, отказы),
  *  как строка «Folderul cu date»: второе описание здесь протухло бы. */
@@ -457,7 +447,7 @@ export interface BackupCopy {
   name: string
   /** «17.10.2026 09:30» — часы клиники. */
   made: string
-  /** «17.10.2026» — день для группировки истории (17.10 вечером). */
+  /** «17.10.2026» — день для группировки истории. */
   day: string
   size: number
 }
@@ -489,8 +479,7 @@ export interface BackupData {
     pending: boolean
     schema: number
   }
-  /** Открыто не с ПК программы — экспорт, папка, выключатель и восстановление
-   *  только там (`auth.LOCAL_ONLY`, 02.11). */
+  /** Открыто не с ПК программы — экспорт, папка, выключатель и восстановление только там (`auth.LOCAL_ONLY`). */
   remote: ServerNotice | null
 }
 
@@ -510,18 +499,16 @@ export interface RestoreOrdered extends BackupData {
   note: string
 }
 
-/* ---- SMS-пакет (S6): Setări › SMS — bot/app/modules/settings/api.py ---- */
+/* ---- SMS-пакет: Setări › SMS — bot/app/modules/settings/api.py ---- */
 
 /** Переключатели клиники — те же ключи, что в clinic.json › sms (sms_plan.settings). */
 export interface SmsSettingsForm {
   day_before: { on: boolean; hour: number; variant: string }
   same_day: { on: boolean; hours: number; variant: string }
   phone_line: boolean
-  /** Кнопка «SMS» в «Rechemări» (30.10): включена по умолчанию; вариант текста
-   *  из `options.recall_variants`, предпросмотр — `previews.recall`. */
+  /** Кнопка «SMS» в «Rechemări», по умолчанию включена; вариант — `options.recall_variants`, предпросмотр — `previews.recall`. */
   recall: { on: boolean; variant: string; auto: boolean }
-  /** Ответ пациента ссылкой (Premium, волна 2а): `confirm` — галочка ссылки в «Cu o zi înainte»,
-   *  `notify` — плашка «пациент ответил» на главной. Нет ключа у старого сервера — блока нет. */
+  /** Ответ пациента ссылкой (Premium): `confirm` — галочка в «Cu o zi înainte», `notify` — плашка на главной; нет ключа — блока нет. */
   link?: SmsLinkForm
 }
 
@@ -562,7 +549,7 @@ export interface SmsLink {
   parts: number
 }
 
-/** Подарки Premium из счёта облака (волна 2а). `bonus_day` — день начисления в часах клиники. */
+/** Подарки Premium из счёта облака. `bonus_day` — день начисления в часах клиники. */
 export interface SmsGifts { bonus_units: number; bonus_day: string; name_free: boolean }
 
 export interface SmsPreview {
@@ -584,8 +571,7 @@ export interface SmsAccount {
   name_days: number
   daily_cap: number
   used_today: number
-  /** Ожидающие ноты SMS (пакет, год имени) — блок на экране, пока нота ждёт оплаты. `null` или
-   *  поля нет — сервер их не шлёт (сервер до 05.11): экран показывает только ноту последнего заказа. */
+  /** Ожидающие ноты SMS (пакет, год имени); `null` или поля нет — видна только нота последнего заказа. */
   notes?: SmsNote[] | null
   /** Год имени отправителя у облака: `free` — имя включено в Premium, оплаченный на год. */
   name_year?: string | null
@@ -615,7 +601,7 @@ export interface SmsLow {
 export interface SmsData {
   /** Есть кого спрашивать: файл лицензии с `renew`. Нет — SMS взять неоткуда. */
   available: boolean
-  /** Сервер предлагает пакет этой клинике (выключатель на сервере, S0 › 7). */
+  /** Сервер предлагает пакет этой клинике (выключатель на сервере). */
   offered: boolean
   /** Сервер пустит отправку: включён, план и имя в порядке. */
   enabled: boolean
@@ -651,7 +637,7 @@ export interface SmsData {
   clinic: { name: string; phone: string }
   /** Контакты DentPilot — для возобновления выключенного пакета. */
   support: { phone: string; email: string }
-  /** Ответ пациента ссылкой; нет поля — сервер до волны 2а: блока нет. */
+  /** Ответ пациента ссылкой; нет поля — блока нет. */
   link?: SmsLink
   /** Места SMS-ом: кто вправе включать SMS о местах (`PERM_PLACES`) и автоперенос (директор). */
   can_places?: boolean
@@ -698,8 +684,7 @@ export const settings = {
     api.post<undefined>('/settings/pin', { old_pin, new1, new2 }),
   backup: (signal?: AbortSignal): Promise<ApiResult<BackupData>> =>
     api.get<BackupData>('/settings/backup', signal ? { signal } : {}),
-  /** Экран шлёт то, что тронул: выключатель — {enabled}, форма — {folder, password};
-   *  отсутствующий ключ сервер не трогает (прайор 08-16: нет поля ≠ стереть). */
+  /** Только тронутое: выключатель — {enabled}, форма — {folder, password}; нет ключа ≠ стереть. */
   backupAuto: (form: BackupAutoForm): Promise<ApiResult<BackupData>> =>
     api.post<BackupData>('/settings/backup/auto', form),
   backupRun: (): Promise<ApiResult<BackupData>> =>
@@ -753,8 +738,7 @@ export const settings = {
     api.post<SystemData>('/settings/system/updaters', { value }),
   systemCheck: (): Promise<ApiResult<SystemData>> =>
     api.post<SystemData>('/settings/system/check', {}),
-  /** Попросить Windows поправить запись установщика: показывает окно UAC.
-      ⚠️ Ответ — свежая модель, а НЕ «сделано»: итог окна серверу не виден. */
+  /** Правка записи установщика за окном UAC; ответ — свежая модель, не «сделано»: итог окна серверу не виден. */
   uninstallSync: (): Promise<ApiResult<SystemData>> =>
     api.post<SystemData>('/settings/system/uninstall-sync', {}),
   /** «Pornește odată cu Windows»: ответ — свежая модель, галочка из реестра. */

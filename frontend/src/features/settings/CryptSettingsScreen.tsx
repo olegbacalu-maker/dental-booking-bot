@@ -11,8 +11,7 @@ import { asApiError } from '../../services/api'
 import { t } from '../../utils/i18n'
 import { settings, type CryptData, type CryptStopped } from './settings'
 
-/* Проза раздела (что делает, чего стоит, чего НЕ делает) приходит с сервера
-   теми же кусками, что рисует старая страница: текст, объясняющий директору,
+/* Проза раздела (что делает, чего стоит, чего НЕ делает) — с сервера: текст, объясняющий директору,
    чем он рискует, обязан быть ОДНИМ. Здесь только подписи кнопок. */
 const T = t('crypt', {
   title: 'Criptarea evidenței',
@@ -28,7 +27,7 @@ interface Props {
   navigate?: (url: string) => void
 }
 
-/** Данные экрана грузит роутер (B2.2), App.tsx › LOADS. */
+/** Данные экрана грузит роутер, App.tsx › LOADS. */
 export const loadCryptSettings: RouteLoad<CryptData> = (signal) => settings.crypt(signal)
 
 export function CryptSettingsScreen({ navigate = defaultNavigate }: Props) {
@@ -41,11 +40,8 @@ export function CryptSettingsScreen({ navigate = defaultNavigate }: Props) {
   function fail(e: unknown) {
     const err = asApiError(e)
     if (leaveIfSignedOut(err)) return
-    /* ⚠️ Тон отказа здесь ВСЕГДА красный, как у всех экранов: конверт
-       несёт `tone`, но `ApiError` его не хранит, и чинить это на одном
-       экране нельзя — правка транспорта задевает все сорок. Единственный
-       отказ этого раздела с тоном `warn` — `crypt_on` у устаревшей
-       вкладки; записан строкой в tasks.md. */
+    /* тон отказа всегда красный: `ApiError` не хранит `tone` конверта, а правка транспорта задела бы все
+       экраны; единственный `warn` раздела — `crypt_on` у устаревшей вкладки */
     setToast({ tone: 'err', text: err.text || T.offline })
   }
 
@@ -119,8 +115,8 @@ export function CryptSettingsScreen({ navigate = defaultNavigate }: Props) {
           {data.blocks.what && <div dangerouslySetInnerHTML={{ __html: data.blocks.what }} />}
           {data.blocks.cost && <div dangerouslySetInnerHTML={{ __html: data.blocks.cost }} />}
           {data.blocks.limit && <div dangerouslySetInnerHTML={{ __html: data.blocks.limit }} />}
-          {/* лист с ключом и переключение — только на ПК программы (02.11,
-              `auth.LOCAL_ONLY`): из сети слова сервера вместо кнопок */}
+          {/* лист с ключом и переключение — только на ПК программы (`auth.LOCAL_ONLY`):
+              из сети слова сервера вместо кнопок */}
           <Notice n={data.remote} />
           {!data.remote && data.state !== 'off' && (
             <div className="nav">

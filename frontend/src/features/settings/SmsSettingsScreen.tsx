@@ -13,17 +13,8 @@ import {
   type SmsVariant,
 } from './settings'
 
-/* Setări › SMS (S6, docs/dentpilot-2/sms.md › «Экраны»). Видит и регистратура:
-   переключатели событий, час, вариант текста и строку телефона может менять
-   любой вошедший (слово Олега 16.10); «Comandă» — пополнение и своё имя — и
-   тестовая SMS только директору (`can_order` с сервера, отказ — `api_require`).
-   Заказанная нота (пакет, год имени) стоит на экране БЛОКОМ, пока ждёт оплаты
-   (05.11): её отдаёт сервер вместе со счётом (`account.notes`), а не память
-   экрана; «Plătește cu cardul» ведёт на страницу оплаты DentPilot в браузере
-   Windows — обычной ссылкой, как «Plătește acum» (ничего одноразового).
-   ⛔ Тексты клиника НЕ правит: выбирает готовый вариант и видит предпросмотр
-   со своим названием; число сегментов считает сервер. Каждое изменение
-   сохраняется сразу — ответ приносит свежие данные и предпросмотры. */
+/* Setări › SMS (docs/dentpilot-2/sms.md › «Экраны»): переключатели — любой вошедший, «Comandă» и тест — директор
+   (`can_order`). Тексты клиника не правит, сегменты считает сервер; изменение сохраняется сразу. */
 const T = {
   placesTitle: 'Locuri eliberate',
   placesHint: 'Cine a fost mutat pe un loc eliberat și ce s-a întâmplat cu fiecare loc — lista este a tuturor tarifelor.',
@@ -74,7 +65,7 @@ const T = {
     + 'link — 2 SMS. Câte SMS costă fiecare text scrie deasupra lui. Limba — din fișa pacientului. Text propriu — '
     + 'la cerere, scrieți-ne.',
   variantParts: '{label} ({n} SMS)',
-  // ответ пациента ссылкой (Premium, волна 2а; раскладка A — сразу под «Cu o zi înainte»)
+  // ответ пациента ссылкой (Premium) — сразу под «Cu o zi înainte»
   link: 'Pacientul răspunde prin link (Vin / Nu pot veni)',
   premium: 'Premium',
   linkHint: 'În memento apare un link scurt. Pacientul apasă „Vin” sau „Nu pot veni”, iar răspunsul se vede '
@@ -98,7 +89,7 @@ const T = {
   forecastTitle: 'Consum estimat',
   forecast: '~{month} SMS pe lună ({visits} vizite cu telefon în ultimele 30 de zile)',
   forecastLeft: ' · restul ajunge pentru ~{days}',
-  // число дней — румынской формой (09.11: было «~1 zile»): 1 zi, 2–19 zile, 20 de zile
+  // число дней — румынской формой: 1 zi, 2–19 zile, 20 de zile
   days1: '{n} zi',
   daysFew: '{n} zile',
   daysMany: '{n} de zile',
@@ -165,9 +156,8 @@ function senderProblem(name: string): string {
   return ''
 }
 
-/* Модуль выключен в облаке — не ошибка, а состояние с путём назад (23.10):
-   тариф Basic ведёт к оплате Plus, тумблер облака — к нам. Причины кодов —
-   `sms_loop.WHY`; код, которого здесь нет, остаётся красной строкой `why`. */
+/* Модуль выключен в облаке — не ошибка, а состояние с путём назад: Basic ведёт к оплате Plus, тумблер облака —
+   к нам; незнакомый код остаётся красной строкой `why` (причины — `sms_loop.WHY`). */
 const CALM: Record<string, { head: string; path: string }> = {
   sms_basic: { head: T.offBasic, path: T.toPlus },
   sms_off: { head: T.offManual, path: T.resume },
@@ -187,7 +177,7 @@ function withLink(f: SmsSettingsForm, patch: Partial<SmsLinkForm>): SmsSettingsF
   return { ...f, link: { confirm: false, notify: true, ...f.link, ...patch } }
 }
 
-/** Данные экрана грузит роутер (B2.2), App.tsx › LOADS. */
+/** Данные экрана грузит роутер, App.tsx › LOADS. */
 export const loadSmsSettings: RouteLoad<SmsData> = (signal) => settings.sms(signal)
 
 export function SmsSettingsScreen({ navigate = defaultNavigate }: Props) {
@@ -280,8 +270,8 @@ export function SmsSettingsScreen({ navigate = defaultNavigate }: Props) {
 
   const s = data?.settings
   const acc = data?.account ?? null
-  /* Ожидающие ноты: список сервера — блок стоит, пока нота ждёт оплаты, и уходит сам. Сервер их
-     не шлёт (до 05.11: `notes` нет) — как раньше, только нота последнего заказа, до ухода с экрана. */
+  /* Ожидающие ноты: список сервера — блок стоит, пока нота ждёт оплаты, и уходит сам. Нет `notes` —
+     только нота последнего заказа, до ухода с экрана. */
   const notes: SmsNote[] = acc?.notes ?? (order ? [order] : [])
   const calm: { head: string; path: string } | undefined =
     data && data.offered && Object.hasOwn(CALM, data.blocked) ? CALM[data.blocked] : undefined

@@ -28,7 +28,7 @@ const DATA: BackupData = {
   },
   remote: null,
 }
-/* Экран открыт из сети (02.11): подсказка сервера вместо кнопок `auth.LOCAL_ONLY`. */
+/* Экран открыт из сети: подсказка сервера вместо кнопок `auth.LOCAL_ONLY`. */
 const REMOTE = { code: 'only_local', tone: 'warn',
   text: 'Această acțiune se face doar pe calculatorul principal al clinicii' }
 const OFF: BackupData = {
@@ -67,12 +67,12 @@ afterEach(() => {
 })
 
 describe('BackupSettingsScreen', () => {
-  it('наверху — выключатель, строка-факт и ни одного имени файла (17.10 вечером)', async () => {
+  it('наверху — выключатель, строка-факт и ни одного имени файла', async () => {
     get.mockResolvedValueOnce(ok(DATA))
     const { container } = open(vi.fn())
     const sw = await screen.findByRole('switch', { name: 'Copie zilnică automată' }) as HTMLInputElement
     expect(sw.checked).toBe(true)
-    /* Слово Олега: экран — для регистратуры. Факт «когда и куда» — да;
+    /* Экран — для регистратуры. Факт «когда и куда» — да;
        data\backups, ротация, DPAPI, имена файлов — нет (они в FAQ). */
     expect(screen.getByText(/Ultima copie:/).textContent).toMatch(/17\.10\.2026 09:00, pe acest calculator/)
     expect(container.textContent).not.toMatch(/dental_2026|data\\backups|DPAPI|AES/)
@@ -146,14 +146,12 @@ describe('BackupSettingsScreen', () => {
     expect(input.getAttribute('type')).toBe('password')
   })
 
-  it('выгрузка идёт ОБЫЧНОЙ формой на старый маршрут, а не через fetch', async () => {
+  it('выгрузка идёт ОБЫЧНОЙ формой на серверный маршрут, а не через fetch', async () => {
     get.mockResolvedValueOnce(ok(DATA))
     const { container } = open(vi.fn())
     await screen.findByRole('button', { name: /Exportă arhiva/ })
-    /* ⛔ Главное свойство экрана, и оно невидимо глазами: архив весит сотни
-       мегабайт, браузер качает ответ формы потоком и показывает ход. Прочитай
-       его fetch'ем ради «React» — клиника получила бы зависшую страницу без
-       единой ошибки. Поэтому проверяется САМА форма, а не кнопка. */
+    /* архив весит сотни мегабайт: форму браузер качает потоком, а fetch дал бы зависшую страницу
+       без единой ошибки — поэтому проверяется САМА форма, а не кнопка */
     const form = container.querySelector(`form[action="${EXPORT_ACTION}"]`)
     expect(form?.getAttribute('method')).toBe('post')
     expect(post).not.toHaveBeenCalled()
@@ -162,9 +160,8 @@ describe('BackupSettingsScreen', () => {
   it('пока данных нет — ни одного поля и ни одной кнопки', () => {
     get.mockReturnValueOnce(new Promise(() => {}))
     const { container } = open(vi.fn())
-    /* ⛔ Форма выгрузки с пустым minLength ушла бы на сервер без ограничения
-       вовсе — а пароль здесь единственное, чем закрыт архив с картотекой.
-       Поэтому до данных форм на экране нет совсем. */
+    /* форма с пустым minLength ушла бы без ограничения, а пароль — единственное, чем закрыт архив
+       с картотекой: до данных форм на экране нет совсем */
     expect(container.querySelector('input')).toBeNull()
     expect(container.querySelector('button')).toBeNull()
     expect(container.querySelector('section')?.getAttribute('aria-busy')).toBe('true')
@@ -218,7 +215,7 @@ describe('BackupSettingsScreen', () => {
     expect(screen.queryByRole('button', { name: /Verifică copia/ })).toBeNull()
   })
 
-  it('из сети: слова сервера вместо выключателя, папки, восстановления и выгрузки (02.11)', async () => {
+  it('из сети: слова сервера вместо выключателя, папки, восстановления и выгрузки', async () => {
     get.mockResolvedValueOnce(ok<BackupData>({ ...CONFIGURED, remote: REMOTE }))
     open()
     expect((await screen.findAllByText(/doar pe calculatorul principal/)).length).toBeGreaterThan(0)

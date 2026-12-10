@@ -31,7 +31,7 @@ function ok<T>(data: T, code = '', text = ''): ApiResult<T> {
 
 const input = (label: string) => screen.getByLabelText(label) as HTMLInputElement
 
-/* Экран грузит роутер (B2): открывается тем же маршрутом, что в App.tsx. */
+/* Экран грузит роутер: открывается тем же маршрутом, что в App.tsx. */
 const open = (navigate?: (url: string) => void) => openScreen(
   '/admin/settings/clinic', '/admin/settings/clinic',
   <ClinicSettingsScreen {...(navigate ? { navigate } : {})} />, loadClinicSettings, navigate)
@@ -167,7 +167,7 @@ describe('ClinicSettingsScreen', () => {
     expect(input('Nume').value).toBe('Clinica Test')
   })
 
-  it('B3: отказ в праве при загрузке — уход туда же, куда страница сервера; экран не монтируется', async () => {
+  it('отказ в праве при загрузке — уход туда же, куда страница сервера; экран не монтируется', async () => {
     get.mockRejectedValueOnce(new ApiError(
       { kind: 'forbidden', code: 'no_access', text: 'Secțiunea este rezervată directorului' }, 'f'))
     const navigate = vi.fn()

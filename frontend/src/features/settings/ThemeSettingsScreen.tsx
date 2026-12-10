@@ -55,12 +55,7 @@ function formOf(d: ThemeData): ThemeForm {
   }
 }
 
-/**
- * Образец карточки визита для выбора вида — тот же, что у старой страницы
- * (`settings/routes.py › _CARD_SAMPLE`). ⛔ Своими классами (`.cv`), а не
- * правилами сетки: те читают `<html data-card>`, и образец невыбранного вида
- * перерисовался бы под выбранный.
- */
+/** Образец карточки визита (`settings/routes.py › _CARD_SAMPLE`) своими классами (`.cv`): правила сетки читают `<html data-card>` и перерисовали бы его под выбранный вид. */
 function CardSample({ kind }: { kind: string }) {
   return kind === 'time'
     ? <span className="cv"><em>09:00–10:00</em><b>Ana Popescu</b><small>Control</small></span>
@@ -76,7 +71,7 @@ interface Props {
   navigate?: (url: string) => void
 }
 
-/** Данные экрана грузит роутер (B2.2), App.tsx › LOADS. */
+/** Данные экрана грузит роутер, App.tsx › LOADS. */
 export const loadThemeSettings: RouteLoad<ThemeData> = (signal) => settings.theme(signal)
 
 /**
@@ -177,8 +172,6 @@ export function ThemeSettingsScreen({ navigate = defaultNavigate }: Props) {
   }
 
   async function removeLogo() {
-    /* до 01.10 логотип стирался без вопроса — единственная кнопка настроек,
-       которая делала необратимое молча */
     if (!await ask({ text: T.confirmRemove, danger: true })) return
     setBusy(true)
     try {

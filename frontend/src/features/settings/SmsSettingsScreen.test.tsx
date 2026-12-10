@@ -77,7 +77,7 @@ describe('SmsSettingsScreen', () => {
     expect(await screen.findByText('42')).toBeTruthy()
     expect(screen.getByText('DentPilot')).toBeTruthy()
     expect(screen.getByText(/Clinica Test va reaminteste ca maine/)).toBeTruthy()
-    expect(screen.getAllByText('română · 1 SMS').length).toBe(2)   // накануне + Rechemări (30.10)
+    expect(screen.getAllByText('română · 1 SMS').length).toBe(2)   // накануне + Rechemări
     expect(screen.getByText(/~120 SMS pe lună/)).toBeTruthy()
     expect(screen.getByText(/restul ajunge pentru ~10 zile/)).toBeTruthy()
     const day = screen.getByLabelText('Cu o zi înainte') as HTMLInputElement
@@ -94,7 +94,7 @@ describe('SmsSettingsScreen', () => {
       expect(screen.getByText(new RegExp(`restul ajunge pentru ${want}$`))).toBeTruthy()
     })
 
-  it('ultima verificare — готовое время сервера в поясе клиники, не сырая ISO-строка (07.11)', async () => {
+  it('ultima verificare — готовое время сервера в поясе клиники, не сырая ISO-строка', async () => {
     get.mockResolvedValueOnce(ok(BASE))
     open()
     await screen.findByText('42')
@@ -122,7 +122,7 @@ describe('SmsSettingsScreen', () => {
     expect((screen.getByLabelText('În ziua vizitei') as HTMLInputElement).checked).toBe(true)
   })
 
-  it('Rechemări (30.10): галочка «Buton SMS» включена, предпросмотр без услуги; снятие шлёт полную форму', async () => {
+  it('Rechemări: галочка «Buton SMS» включена, предпросмотр без услуги; снятие шлёт полную форму', async () => {
     get.mockResolvedValueOnce(ok(BASE))
     const after: SmsData = { ...BASE, settings: { ...BASE.settings, recall: { on: false, variant: 'standard', auto: false } } }
     post.mockResolvedValueOnce(ok(after, 'ok_sms', 'Setări SMS salvate'))
@@ -225,7 +225,7 @@ describe('SmsSettingsScreen', () => {
     expect(screen.queryByRole('link', { name: 'Plătește cu cardul' })).toBeNull()
   })
 
-  it('сервер до 05.11 (нот в счёте нет): экран открывается как раньше, после заказа — нота из ответа заказа', async () => {
+  it('старый сервер (нот в счёте нет): экран открывается без блока нот, после заказа — нота из ответа заказа', async () => {
     // BASE без поля `notes` — так отвечает старый сервер; ответ заказа без `screen` — старый движок не бывает,
     // но поле необязательное: экран обязан жить и без него
     get.mockResolvedValueOnce(ok(BASE))
@@ -375,8 +375,8 @@ describe('SmsSettingsScreen', () => {
 })
 
 
-/* Premium волна 2а: «Detaliat», ответ пациента ссылкой, плашка ответа, подарки, разбивка расхода
-   (кадры design/premium-w2, раскладка A). Поля — `plink_loop.screen`, `sms_loop.screen`. */
+/* Premium: «Detaliat», ответ пациента ссылкой, плашка ответа, подарки, разбивка расхода
+   (кадры design/premium-w2). Поля — `plink_loop.screen`, `sms_loop.screen`. */
 const LINK_PV = {
   ro: { text: 'Buna ziua! Clinica Test va reaminteste de programarea dvs.: maine, 17.10, ora 12:00.\nConfirmare/anulare: https://v.dentpilot.md/K7Q2MX', segments: 2 },
   ru: { text: 'Клиника Test: вы записаны завтра, 17.10, в 12:00.\nОтветить: https://v.dentpilot.md/K7Q2MX', segments: 2 },
@@ -411,7 +411,7 @@ const PLUS: SmsData = {
   link: { ...LINK, allowed: false, until: '', confirm: false, on: false, notify_on: false },
 }
 
-describe('SmsSettingsScreen — Premium волна 2а', () => {
+describe('SmsSettingsScreen — Premium: ссылка, подарки, расход', () => {
   it('Premium: галочка ссылки с меткой, пояснение, предупреждение «2 SMS», текст заперт на «Detaliat», предпросмотр со ссылкой', async () => {
     get.mockResolvedValueOnce(ok(W2))
     open()
@@ -510,7 +510,7 @@ describe('SmsSettingsScreen — Premium волна 2а', () => {
     expect(screen.getByText(/Detaliat și textul cu link — 2 SMS/)).toBeTruthy()
   })
 
-  it('сервер до волны 2а (нет `link`, `parts`): блока ссылки нет, варианты без числа', async () => {
+  it('старый сервер (нет `link`, `parts`): блока ссылки нет, варианты без числа', async () => {
     get.mockResolvedValueOnce(ok(BASE))
     open()
     await screen.findByText('42')

@@ -14,7 +14,7 @@ interface Props {
   navigate?: (url: string) => void
 }
 
-/** Данные экрана грузит роутер (B2.2), App.tsx › LOADS. */
+/** Данные экрана грузит роутер, App.tsx › LOADS. */
 export const loadFaq: RouteLoad<FaqData> = (signal) => settings.faq(signal)
 
 /**

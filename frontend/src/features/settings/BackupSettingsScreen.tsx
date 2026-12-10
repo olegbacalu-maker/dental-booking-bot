@@ -10,15 +10,8 @@ import { useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
 import { asApiError } from '../../services/api'
 import { settings, type BackupCopy, type BackupData, type RestoreOrdered } from './settings'
 
-/* Подписи. Всё, что несёт ЗНАЧЕНИЕ (даты копий, папка, отказы, что внутри
-   принятой копии), приходит с сервера — описание расписания, живущее здесь
-   второй копией, протухло бы молча.
-
-   Экран переписан 17.10 вечером под регистратуру, не под IT (слово Олега:
-   «слишком непонятно, слишком всё сложно»): наверху один выключатель, под
-   ним куда и с какой паролью — одним предложением, строка-факт «Ultima
-   copie», история копий ПО ДНЯМ, восстановление и ручной архив — сложены.
-   Имена файлов, ротация, DPAPI — в FAQ, не здесь. */
+/* Только подписи: ЗНАЧЕНИЯ (даты копий, папка, отказы, что внутри копии) — с сервера, второе описание
+   расписания протухло бы молча. Экран — для регистратуры: имена файлов, ротация, DPAPI — в FAQ. */
 const T = {
   title: 'Copie de rezervă',
   unavailable: 'Copia de rezervă există doar în ediția instalată pe calculatorul clinicii.',
@@ -78,14 +71,14 @@ const T = {
   export: 'Exportă arhiva',
 } as const
 
-/** Старый маршрут выгрузки: отдаёт файл, при отказе возвращает сюда с ?msg=. */
+/** Серверный маршрут выгрузки: отдаёт файл, при отказе возвращает сюда с ?msg=. */
 export const EXPORT_ACTION = '/admin/backup/export'
 
 interface Props {
   navigate?: (url: string) => void
 }
 
-/** Данные экрана грузит роутер (B2.2), App.tsx › LOADS. */
+/** Данные экрана грузит роутер, App.tsx › LOADS. */
 export const loadBackupSettings: RouteLoad<BackupData> = (signal) => settings.backup(signal)
 
 const fill = (s: string, n: number | string) => s.replace('{n}', String(n))
@@ -244,9 +237,8 @@ export function BackupSettingsScreen({ navigate = defaultNavigate }: Props) {
           {/* Янтарная строка — ТЕКСТ сервера, тот же, что в баннере директора и
               в Stare sistem (backup_loop.alert); выключенная копия молчит. */}
           {auto.alert && <div className="banner warn" role="status">{auto.alert}</div>}
-          {/* выключатель, папка, восстановление и выгрузка — только на ПК
-              программы (02.11, `auth.LOCAL_ONLY`): из сети экран читается,
-              а вместо кнопок, которые упадут, — слова сервера */}
+          {/* выключатель, папка, восстановление и выгрузка — только на ПК программы (`auth.LOCAL_ONLY`):
+              из сети экран читается, а вместо кнопок, которые упадут, — слова сервера */}
           <Notice n={data.remote} />
 
           <div className="pcard dp-bk-top">
@@ -401,7 +393,7 @@ export function BackupSettingsScreen({ navigate = defaultNavigate }: Props) {
               <span className="dp-fold-c" aria-hidden="true"><Icon name="chev-r" /></span>
             </summary>
             <p className="hint">{T.manualHint}</p>
-            {/* Сама выгрузка идёт ОБЫЧНОЙ формой на старый маршрут: файл может
+            {/* Сама выгрузка идёт ОБЫЧНОЙ формой на серверный маршрут: файл может
                 весить сотни мегабайт, браузер качает ответ формы потоком. */}
             {data.remote ? <Notice n={data.remote} /> : <form className="add" method="post" action={EXPORT_ACTION}>
               <input

@@ -87,7 +87,7 @@ describe('ServicesSettingsScreen', () => {
     expect(document.querySelectorAll('tbody input[type=text]')).toHaveLength(0)
   })
 
-  it('20.11: только вид агенды — строки «только plan» не видны и не уходят, тело со scope, «În plan» у строки', async () => {
+  it('только вид агенды — строки «только plan» не видны и не уходят, тело со scope, «În plan» у строки', async () => {
     const plan = { id: 's9', ro: 'Coroană zirconiu', ru: 'Коронка', price: '5000', duration: 60, color: '', urgent: false, docs: [], where: 'plan' as const, cat: 'c1' }
     get.mockResolvedValueOnce(ok({ ...DATA, services: [{ ...DATA.services[0]!, where: 'both' as const }, plan, { ...DATA.services[1]!, where: 'agenda' as const }],
       cats: [{ id: 'c1', name: 'Protetică' }] }))
@@ -115,7 +115,7 @@ describe('ServicesSettingsScreen', () => {
     expect(document.querySelectorAll('tbody tr')[0]!.textContent).not.toContain('Plan')
   })
 
-  it('29.10: колонка «Rechemare» — белый список сервера, заданный срок бирюзой, значение переживает соседнюю правку', async () => {
+  it('колонка «Rechemare» — белый список сервера, заданный срок бирюзой, значение переживает соседнюю правку', async () => {
     get.mockResolvedValueOnce(ok({ ...DATA, services: [{ ...DATA.services[0]!, recall: 6 }, DATA.services[1]!] }))
     post.mockResolvedValueOnce(ok(DATA, 'ok_set', 'Setări salvate'))
     open()
@@ -161,7 +161,7 @@ describe('ServicesSettingsScreen', () => {
     expect(sent.services[0]?.duration).toBe(25)
   })
 
-  it('21.11: плитки — в покое ни полей, ни удаления; карандаш открывает строку, «Gata» закрывает с правкой', async () => {
+  it('плитки — в покое ни полей, ни удаления; карандаш открывает строку, «Gata» закрывает с правкой', async () => {
     get.mockResolvedValueOnce(ok({ ...DATA, services: [{ ...DATA.services[0]!, recall: 6 }, DATA.services[1]!] }))
     post.mockResolvedValueOnce(ok(DATA, 'ok_set', 'Setări salvate'))
     open()
