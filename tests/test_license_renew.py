@@ -1,19 +1,4 @@
-"""Автообновление файла (L13): суточный запрос к renew.url, замена только по seq выше.
-
-Провод — core/license_renew.py, решение — core/license.py. Сервер лицензий
-здесь подменён СТЕНДОМ в процессе теста (http.server на loopback — правило
-renew.url это допускает), потому что нужны ответы, которых настоящий сервер
-не даёт: файл старее принятого, битая подпись, 401, тишина, редирект. Что
-настоящий сервер и этот клиент понимают друг друга — cloud/tests/test_renew.py:
-там клиент грузится по пути и ходит в живой сервер.
-
-Главное из cloud.md, живым сервером: сервер недоступен — программа стартует
-и живёт как раньше; старый seq — файл не заменён.
-
-⭐ Пары, на которых стенд был красным при разработке: без сравнения seq
-файл seq 4 ложился поверх seq 6; без проверки подписи стенд подсовывал
-битый файл; с запросом на цикле событий /health ждал ответа стенда.
-"""
+"""Автообновление файла против стенда на loopback (старый seq, битая подпись, 401, тишина): замена только по seq выше."""
 import ast
 import http.server
 import importlib.util
@@ -75,7 +60,7 @@ class Stand:
         self.reply = {"status": 204, "body": "", "delay": 0.0}
         self.requests: list[dict] = []
         self.post_replies: dict[str, dict] = {}          # путь → ответ: /v1/trial, /v1/verify, /v1/pay-link
-        self.get_headers: dict[str, str] = {}            # заголовки ответа GET: ящик клиники (27.10)
+        self.get_headers: dict[str, str] = {}            # заголовки ответа GET: ящик клиники
         self.posts: list[dict] = []
         stand = self
 
@@ -204,9 +189,7 @@ def _log(s: Server) -> str:
 
 
 def _lic(stand: "Stand") -> list[dict]:
-    """Запросы к /v1/license. С S5 программа на том же сервере спрашивает и
-    /v1/sms/account (цикл SMS, тот же токен) — счёт «один запрос на старт»
-    относится к файлу лицензии, а не ко всему, что стенд услышал."""
+    """Запросы к /v1/license: цикл SMS ходит на тот же сервер, а «один запрос на старт» — про файл лицензии."""
     return [r for r in stand.requests if r["path"].startswith("/v1/license")]
 
 
@@ -313,7 +296,7 @@ def suite_live(res: Result) -> None:
             res.ok("запрос программы: seq принятого, Bearer из файла, DentPilot в User-Agent",
                    req["path"] == "/v1/license?seq=5" and req["auth"] == f"Bearer {TOKEN}"
                    and req["agent"].startswith("DentPilot/"), repr(req))
-            # личность машины (флот, 02.10): device.json рядом с clinic.json, канал, Windows
+            # личность машины (флот): device.json рядом с clinic.json, канал, Windows
             dev = json.loads((d / "device.json").read_text(encoding="utf-8")) if (d / "device.json").exists() else {}
             res.ok("запрос несёт личность машины: X-DentPilot-Device из device.json, канал, ОС без имени пользователя",
                    re.fullmatch(r"d_[0-9a-f]{12}", req["device"] or "") is not None and dev.get("id") == req["device"]
@@ -484,12 +467,7 @@ def _seen(d: pathlib.Path) -> tuple[datetime | None, datetime | None]:
 
 
 def suite_clock(res: Result) -> None:
-    """Часы на год вперёд и обратно (02.11, М1 разбора): облако опускает пол.
-
-    Один запуск с датой на год вперёд поднимал `last_seen` на год, и платящая
-    клиника после исправления часов сидела в readonly до файла дальше той даты.
-    Стенд отвечает с НАСТОЯЩИМ `Date` (его ставит http.server по часам прогона,
-    `Clock` их не двигает) — ровно то, что приносит облако."""
+    """Часы на год вперёд и обратно: облако опускает пол; стенд отвечает настоящим `Date` — `Clock` его не двигает."""
     stand = Stand()
     renew = {"url": stand.url, "token": TOKEN}
     d = pathlib.Path(tempfile.mkdtemp(prefix="dp_renew_clock_"))
@@ -563,7 +541,7 @@ def suite_clock(res: Result) -> None:
         stand.close()
         _rmtree_settled(d)
 
-# ---------- активация без файла: заявка на пробный (26.09) ----------
+# ---------- активация без файла: заявка на пробный ----------
 
 
 def _actors(d: pathlib.Path) -> list[tuple[str, str]]:

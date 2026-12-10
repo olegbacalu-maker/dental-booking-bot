@@ -97,7 +97,7 @@ def suite_rules(res: Result) -> None:
            and sms_loop.low_text(30, False).startswith("Au rămas 30 SMS în pachet")
            and "din perioada de probă" in sms_loop.low_text(10, True), repr(texts))
 
-    # Обновление — раз в сутки после UPDATE_HOUR по времени клиники (Олег 10.11).
+    # Обновление — раз в сутки после UPDATE_HOUR по времени клиники.
     at = lambda h, m=0, d=10: datetime(2026, 11, d, h, m, tzinfo=TZ)  # noqa: E731
     res.check("час напоминания — 10", notices.UPDATE_HOUR, 10)
     res.check("обновление: 09:59 — рано", notices.update_day(at(9, 59)), None)
@@ -655,7 +655,7 @@ def suite_sms(res: Result) -> None:
                 res.ok("0 — «s-a terminat» во всех трёх",
                        low is not None and "s-a terminat" in low["text"] and "s-a terminat" in alert
                        and "s-a terminat" in it.get("body", ""), repr((low, alert)))
-                # кнопка «SMS» в Rechemări (30.10) — тоже SMS: пока её галочка стоит
+                # кнопка «SMS» в Rechemări — тоже SMS: пока её галочка стоит
                 # (умолчание), пакет активен и «мало» видно; снята и она — пакет не работает
                 c.post_json("/api/settings/sms", {"day_before": {"on": False}, "same_day": {"on": False}})
                 low, alert, it = _three(c, s)

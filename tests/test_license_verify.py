@@ -1,15 +1,4 @@
-"""Проверка подписи файла лицензии (L2): четыре отказа и один приём.
-
-Модуль `app/core/rsa_verify.py` грузится по пути, как `gen_icons` в
-test_structure: он обязан жить без импортов проекта, и голая загрузка это
-проверяет заодно. Генератор фикстур `scripts/license_fixtures.py` грузится
-так же — им подписываются НЕПРАВИЛЬНЫЕ claim'ы для шага 6: второй подписи в
-тестах нет, есть одна, та же, что собрала фикстуры и сверена с openssl.
-
-⭐ Чужой ключ — это `n + 2`, а не второй сгенерированный: нечётное число той
-же длины, под которым подпись обязана НЕ сходиться, и пары простых для него
-не нужно. ⚠️ Все проверки здесь про подпись и схему; время и состояния — L3.
-"""
+"""Подпись файла лицензии: модуль по пути (без импортов проекта), четыре отказа и приём; чужой ключ — `n + 2`."""
 import ast
 import hashlib
 import importlib.util
@@ -28,9 +17,8 @@ ALLOWED_IMPORTS = {"__future__", "base64", "binascii", "hashlib", "hmac", "json"
 def _load(name: str, path):
     spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
-    # ⚠️ Регистрация ДО исполнения — рецепт из документации importlib, а не
-    # украшение: `dataclass` при отложенных аннотациях ищет модуль класса в
-    # sys.modules и без записи падает ещё на определении Claim.
+    # регистрация ДО исполнения: `dataclass` при отложенных аннотациях ищет модуль
+    # класса в sys.modules и без записи падает ещё на определении Claim
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
@@ -142,7 +130,7 @@ def suite_envelope(res: Result) -> None:
         "kid длиннее 16": with_env(kid="a" * 17),
         "payload с «=»": with_env(payload=env["payload"] + "=="),
         "payload с чужим знаком": with_env(payload=env["payload"][:-1] + "*"),
-        # ⚠️ Не «+ одна буква»: длина фикстуры не обязана делиться на 4, и одна
+        # не «+ одна буква»: длина фикстуры не обязана делиться на 4, и одна
         # буква могла бы дать РАЗБОРЧИВУЮ строку — тогда отказ был бы за подпись
         "payload длиной 4n+1": with_env(
             payload=env["payload"] + "A" * ((1 - len(env["payload"])) % 4 or 4)),
@@ -267,8 +255,8 @@ def suite_pure(res: Result) -> None:
     res.ok("подпись считается через pow", "pow" in names)
     res.ok("часы модулю не нужны", "now" not in attrs and "utcnow" not in attrs)
     res.check("KEYS: тестового ключа в программе нет", [k for k in rv.KEYS if k == "test"], [])
-    # Боевой ключ 2026a (02.10.2026, релиз 1.36.0) — публичная часть ключа сервера
-    # cloud.dentpilot.md: 3072 бита, e = 65537; ключ с другим kid — ротация, не замена.
+    # боевой ключ 2026a — публичная часть ключа сервера cloud.dentpilot.md: 3072 бита,
+    # e = 65537; ключ с другим kid — ротация, не замена
     res.check("KEYS: боевой ключ 2026a на месте", sorted(rv.KEYS), ["2026a"])
     res.ok("KEYS: 2026a — RSA-3072 с e = 65537",
            rv.KEYS["2026a"][0].bit_length() == 3072 and rv.KEYS["2026a"][1] == 65537

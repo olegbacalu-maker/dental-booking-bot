@@ -1,13 +1,4 @@
-"""Список пациентов (Search): `GET /api/patients` — отбор, порядок и страница
-считаются в базе (`db.patients_rows`), а не в памяти.
-
-Главное, что стережётся: на засеве с каждой веткой статуса для каждого
-отбора и порядка — ТЕ люди в ТОМ порядке с ТЕМИ статусами. До 13.10 правило
-жило дважды (Python старой страницы и SQL API), и выдачи сверялись строка в
-строку (`suite_parity`); старая страница снята, а её выдача — снятая на
-последнем коде, где паритет держался, — записана здесь буквально. Ту же
-выборку отдаёт книга `/admin/patients.xlsx` (её держит `test_admin`).
-"""
+"""Список пациентов (`GET /api/patients`): отбор, порядок и страница считаются в базе; выдача записана буквально."""
 import json
 import re
 import sqlite3
@@ -65,10 +56,8 @@ def _seed(c: Client) -> dict[str, int]:
     return p
 
 
-# Выдача списка на засеве `_seed` — для каждого отбора (строка запроса как в
-# адресе): (люди по порядку, счёт всего, страница). До 13.10 её сверяли со
-# старой страницей; записана с последнего кода, где паритет держался.
-# Имена — ключи `_seed`, «mass» — восемь «Pacient Masiv» по порядку заведения.
+# Выдача на засеве `_seed` по отборам (запрос как в адресе): (люди по порядку, счёт всего, страница);
+# имена — ключи `_seed`, «mass» — восемь «Pacient Masiv» по порядку заведения.
 _DEFAULT = ["popescu", "ganea", "ionescu", "balan", "marin", "turcanu", "mass"]
 QUERIES = {
     "": (_DEFAULT, 14, 1),
@@ -161,7 +150,7 @@ def suite_list(res: Result) -> None:
         res.ok("предпросмотр — сводка фиши словами сервера: имя, статус, план",
                "Maria Ionescu" in peek and "În tratament" in peek and "Plan de tratament" in peek,
                peek[:200])
-        # 14.10 (слово Олега): «Editează» вела туда же, куда «Profil complet»
+        # «Editează» открывает форму данных, а не ту же фишу, что «Profil complet»
         pid = p["ionescu"]
         res.check("предпросмотр: «Editează» — в данные с раскрытой формой, «Profil complet» — в фишу",
                   re.findall(r"href='([^']*)'[^>]*>[^<]*(?:<svg.*?</svg>)?\s*(Editează|Profil complet)",
@@ -298,8 +287,7 @@ def suite_api(res: Result) -> None:
 
 
 def suite_switch(res: Result) -> None:
-    """Список — узел React (старая страница снята 13.10): отбор из адреса,
-    экспорт отдаётся."""
+    """Список — узел React: отбор из адреса, экспорт отдаётся."""
     with Server() as s:
         c = Client(s.url).login()
         res.ok("без флага — тоже React (старого списка нет)",
@@ -311,13 +299,13 @@ def suite_switch(res: Result) -> None:
         c = Client(s.url).login()
         new_patient(c, "Flag Test", "060333444")
         page = c.get("/admin/search").body
-        # подпись раздела печатает сам экран (08.10) — сервер отдаёт пустую
+        # подпись раздела печатает сам экран — сервер отдаёт пустую
         res.ok("узел React в рамке раздела",
                '<div id="root" data-screen="patients_search"' in page
                and "pacienții clinicii" not in page and "/static/js/bundle.js?v=" in page, "узла нет")
-        # ⭐ B1: модель оболочки приезжает ИНЛАЙНОМ тем же узлом.
+        # модель оболочки приезжает ИНЛАЙНОМ тем же узлом
         res.ok("модель оболочки на узле", 'data-shell="' in page, "модели нет")
-        # ⛔ Негативный сторож B1: серверного каркаса на React-маршруте нет.
+        # негативный сторож: серверного каркаса на React-маршруте нет
         res.ok("серверного каркаса нет",
                "<aside" not in page and 'class="top"' not in page, "две оболочки разом")
         res.ok("старой таблицы нет", "pl-tbl" not in page and "npdlg" not in page, "две разметки")

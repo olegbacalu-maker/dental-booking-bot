@@ -1,16 +1,4 @@
-"""Фиша пациента (C18): JSON API `/api/patients/{pid}` — цифры, порядок и
-слова фиши, записанные руками на пациенте, у которого есть каждая ветка.
-
-Что стережётся. Вся арифметика фиши (сумма активного плана, прогресс без
-отказов, долг, «следующий» и «последний» визит, пилюли шапки, цифры KPI,
-риски анамнеза) до 18.09 жила внутри f-строк старой страницы и проверялась
-только через готовую разметку. С C18 она в `card.py`, а эталон — ожидания,
-записанные руками: до 13.10 их держала старая страница (`suite_pin`), а
-`suite_api` сверял с ней ответ API строка в строку; со снятием старой фиши
-те же ожидания перенесены в `suite_api` буквально, без пересчёта по формуле.
-`suite_actions` гоняет действия фиши через JSON: отказ проверки 422 с полем,
-спор с состоянием 409, удача — свежая фиша.
-"""
+"""Фиша пациента (`/api/patients/{pid}`): цифры, порядок и слова — ожидания руками на пациенте со всеми ветками."""
 import io
 import json
 import re
@@ -132,9 +120,7 @@ def _opens(c: Client, pid: int) -> int:
 
 
 def suite_api(res: Result) -> None:
-    """`GET /api/patients/{pid}` на засеянном пациенте: пилюли, KPI, план,
-    сальдо, документы, визиты, летопись, анамнез, профиль — значениями,
-    записанными руками (до 13.10 — эталоном старой страницы, `suite_pin`)."""
+    """`GET /api/patients/{pid}` на засеянном пациенте — значениями, записанными руками, без пересчёта по формуле."""
     with Server() as s:
         res.check("без входа — 401", Client(s.url).get("/api/patients/1").status, 401)
         c = Client(s.url).login()
@@ -294,7 +280,7 @@ def suite_api(res: Result) -> None:
                and len(_j(r)["data"]["items"]) == len(_card(c, pid, views=True)["activity"]["items"]) - 1,
                r.body[:200])
 
-        # одонтограмма — своей моделью (C21): засеянные зубы, остальные здоровы
+        # одонтограмма — своей моделью: засеянные зубы, остальные здоровы
         odo = _j(c.get(f"/api/patients/{pid}/odontogram"))["data"]
         res.check("модель одонтограммы: кариес 11 и имплант 36, остальные здоровы",
                   {k: v["state"] for k, v in odo["teeth"].items() if v["state"] != "ok"},
@@ -314,8 +300,7 @@ def suite_api(res: Result) -> None:
                    {"visits": 0, "active": 0, "done": 0, "canc": 0}, None, None, None,
                    [], "act", None, "none", [], [], [], "", "delete"))
 
-        # сальдо, архив и план из одних отказов — ветки, которые до 13.10 держал
-        # эталон старой фиши (`suite_pin`)
+        # сальдо, архив и план из одних отказов
         res.check("De făcut у пустой фиши — пусто", d["todo"], [])
         r1 = _act(c, bare, "/plan", {"procedure": "Sigilare", "price": "200"})[1]["data"]
         iid = r1["plan"]["items"][0]["id"]
@@ -355,10 +340,7 @@ def _act(c: Client, pid: int, path: str, payload: dict | None = None) -> tuple:
 
 
 def _gone(c: Client, pid: int, api: str) -> tuple:
-    """Удаление того, чего в фише нет: (HTTP, код, есть ли текст, есть ли
-    данные). Фиша в ответе на такое — чтение мимо журнала доступа: удаление
-    не состоялось и строки в летописи не оставило. (До 13.10 рядом сверялась
-    плашка старой формы — тот же код.)"""
+    """Удаление того, чего нет: (HTTP, код, есть ли текст, есть ли данные); фиша в ответе — чтение мимо журнала."""
     r = c.post_json(f"/api/patients/{pid}{api}", {})
     j = _j(r)
     return r.status, j["code"], bool(j["text"]), "data" in j
@@ -420,8 +402,8 @@ def suite_actions(res: Result) -> None:
         st, j = _act(c, pid, "/profile", {"name": "Act Test Nou", "phone": "069555000",
                                           "birth_date": "1990-05-06", "lang": "ru",
                                           "notes": "n", "insurance": "CNAM"})
-        # ⚠️ Возраст — от «сегодня» клиники, а не числом: число 36 покраснело бы
-        # само 06.05.2027 без единой правки кода (посторонний разбор 17.10)
+        # Возраст — от «сегодня» клиники, а не числом: число 36 покраснело бы
+        # само в день рождения без единой правки кода
         today = clinic_today()
         age = today.year - 1990 - ((today.month, today.day) < (5, 6))
         res.check("профиль сохранён — ok_card и свежая фиша",
@@ -438,9 +420,8 @@ def suite_actions(res: Result) -> None:
                   _act(c, pid, "/profile", {"name": "Act Test Nou", "phone": "069 555 111"})[1]["code"],
                   "ok_tel_dup")
 
-        # ---- медик курант из шапки фиши (14.10, слово Олега: выбор на месте) ----
-        # ⛔ Своим маршрутом: /profile пишет ВСЕ поля, и поле, которого нет в
-        # теле, стирается — врач одним полем через него снёс бы профиль
+        # ---- медик курант из шапки фиши ----
+        # своим маршрутом: /profile пишет ВСЕ поля, отсутствующее стирается — одним полем снёс бы профиль
         _act(c, pid, "/profile", {"name": "Act Test Nou", "phone": "069555000",
                                   "birth_date": "1990-05-06", "insurance": "CNAM",
                                   "notes": "n", "lang": "ru"})
@@ -491,9 +472,8 @@ def suite_actions(res: Result) -> None:
         aid = j["data"]["alerts"][0]["id"]
         st, j = _act(c, pid, f"/alerts/{aid}/delete")
         res.check("удалено — тихий успех, список пуст", (st, j["code"], j["data"]["alerts"]), (200, "", []))
-        # ⚠️ До 24.09 снятие предупреждения не оставляло в летописи НИЧЕГО
-        # (закон 195: кто снял аллергию), а удаление по чужому id отвечало
-        # фишей целиком — чтением мимо журнала доступа
+        # снятие предупреждения — строка летописи (закон 195: кто снял аллергию); удаление
+        # по чужому id фишей не отвечает — это было бы чтение мимо журнала доступа
         res.check("снятие — одна строка летописи: текст, имя вошедшего, значок",
                   [(a["text"], a["who"], a["icon"]) for a in j["data"]["activity"]["items"]
                    if a["kind"] == "alert_del"],
@@ -614,7 +594,7 @@ def suite_actions(res: Result) -> None:
         res.check("документ удалён — тихо, остался один", (st, [x["id"] for x in j["data"]["documents"]]),
                   (200, [doc_id]))
 
-        # ---- бланки со статусом (01.10): tipărit — из летописи, semnat — скан своей категории ----
+        # ---- бланки со статусом: tipărit — из летописи, semnat — скан своей категории ----
         forms = {f["key"]: f for f in j["data"]["forms"]}
         res.check("пять бланков, ни один не печатался и не подписан",
                   (sorted(forms), [f["printed"] for f in forms.values()],
@@ -677,9 +657,7 @@ def suite_actions(res: Result) -> None:
                "Act Test Nou" in [r["name"] for r in day_model(c, _d(3))["list"]], "нет")
 
         # ---- зуб из фиши и журнал доступа ----
-        # ⚠️ После записи зуба фиша перечитывала себя GET-ом фиши, а он —
-        # ОТКРЫТИЕ: каждое сохранение зуба добавляло в журнал доступа (закон
-        # 195) ложное «Fișa deschisă». Свежая фиша едет в ответе самой записи.
+        # свежая фиша едет в ответе записи: GET фиши — ОТКРЫТИЕ, ложное «Fișa deschisă» в журнале 195
         c.post_json("/api/patients", {"name": "Dinte Jurnal", "phone": "069555444"})
         pt = _pid(c, "069555444")
         _card(c, pt)
@@ -719,8 +697,8 @@ def suite_actions(res: Result) -> None:
         res.check("фиша с лечением — обезличена, ok_anon",
                   (st, j["code"], j["data"]["profile"]["phone"], j["data"]["profile"]["idnp"]),
                   (200, "ok_anon", "", ""))
-        # 17.10 (посторонний разбор): будущая запись обезличенного висела в
-        # «De confirmat — sunați» без телефона и держала час врача
+        # будущая запись обезличенного висела бы в «De confirmat — sunați» без телефона
+        # и держала час врача
         row = next(r for r in day_model(c, _d(3))["list"]
                    if r["time"] == "09:00" and not r["is_note"])
         res.check("будущая запись обезличенного отменена: час свободен, звонить некому",
@@ -754,10 +732,8 @@ def suite_actions(res: Result) -> None:
         st, j = _act(rec, pid, "/payments", {"amount": "100", "method": "numerar"})
         res.check("регистратура записывает платёж", (st, j["code"], j["data"]["finance"]["can_delete"]),
                   (200, "ok_pay", False))
-        # ⚠️ автор события — ИМЯ вошедшего и через JSON: движок опознаёт
-        # человека на /api так же, как на /admin (main._identify); иначе
-        # летопись подписывала бы действия API «recepție», и журнал по 195-му
-        # называл бы не того, кто принял деньги
+        # автор события — ИМЯ вошедшего и через JSON (main._identify): иначе летопись подписывала бы
+        # действия API «recepție», и журнал по 195-му называл бы не того, кто принял деньги
         res.check("летопись подписана именем вошедшего, а не «recepție»",
                   (j["data"]["activity"]["items"][0]["who"],
                    j["data"]["finance"]["payments"][0]["taken_by"]), ("Ana", "Ana"))
@@ -1004,9 +980,7 @@ def suite_plan_edit(res: Result) -> None:
 
 
 def suite_switch(res: Result) -> None:
-    """Фиша — узел React (старая страница снята 13.10): номер фиши и режим
-    ленты в той же рамке, плашка сервера по `?msg=`, право стоит и на
-    странице."""
+    """Фиша — узел React: номер фиши и режим ленты в рамке, плашка сервера по `?msg=`, право и на странице."""
     with Server() as s:
         c = Client(s.url).login()
         pid = new_patient(c, "Flag Card", "069777000")
@@ -1019,7 +993,7 @@ def suite_switch(res: Result) -> None:
         c = Client(s.url).login()
         pid = new_patient(c, "Flag Card", "069777000")
         page = c.get(f"/admin/patient/{pid}").body
-        # подпись раздела печатает сам экран (08.10, крошки) — сервер отдаёт пустую
+        # подпись раздела печатает сам экран — сервер отдаёт пустую
         res.ok("узел React в рамке фиши",
                '<div id="root" data-screen="patient_card"' in page
                and f"fișa pacientului · #{pid}" not in page and "/static/js/bundle.js?v=" in page,
@@ -1060,22 +1034,7 @@ def suite_switch(res: Result) -> None:
 
 
 def suite_doc_outlives_shell(res: Result) -> None:
-    """Стенд без оболочки (18.10, 2.0.3): документ, открытый из фиши, переживает
-    закрытие DentPilot.
-
-    Оболочка Tauri держит движок в «задании» Windows с KILL_ON_JOB_CLOSE, и
-    прежний `os.startfile` рождал Word ребёнком движка в задании: закрыл
-    DentPilot — Windows погасила Word с несохранённой правкой. Здесь то же без
-    оболочки (`jobstand`): задание с пределами из `engine.rs`, «движок» в нём
-    открывает документ НАСТОЯЩИМ `core.shellopen.open_file` из исходников,
-    задание закрывается — и обработчик обязан стучать дальше. Обработчик —
-    `.vbs` (wscript.exe, классическая программа, как Word). Имя с запятой и без
-    пробелов — ловушка explorer (`shellopen`: путь только в кавычках).
-
-    Три прохода: пределы оболочки; задание без права выхода (оболочка до
-    2.0.2, задание харнесса) — флаг отвергнут, explorer без него; и контроль —
-    прежний `os.startfile` в том же задании обязан ПОГИБНУТЬ: иначе стенд
-    болезни не видит, и зелёное двух первых ничего не значит."""
+    """Документ из фиши переживает закрытие задания движка; контроль — `os.startfile` в задании обязан погибнуть."""
     import sys
     import tempfile
     import time
@@ -1088,7 +1047,7 @@ def suite_doc_outlives_shell(res: Result) -> None:
         res.ok("не Windows — задания оболочки нет", True, "")
         return
     if (why := jobstand.doc_stand_missing()):
-        # ⚠️ ВСЛУХ: зелёная строка без стенда читалась бы как «проверено»
+        # ВСЛУХ: зелёная строка без стенда читалась бы как «проверено»
         res.ok(f"ПРОПУЩЕНО: стенд документа — {why}", True, "")
         return
     root = Path(__file__).resolve().parents[1]
@@ -1111,6 +1070,7 @@ def suite_doc_outlives_shell(res: Result) -> None:
         for i, (name, flags, how, survives) in enumerate(passes):
             lab = td / str(i)
             lab.mkdir()
+            # .vbs — классическая программа, как Word; запятая без пробелов — ловушка explorer
             doc = lab / "Radiografie,12.10.vbs"
             doc.write_text(jobstand.DOC_VBS.format(dir=lab), encoding="utf-16")
             said = lab / "said.txt"
