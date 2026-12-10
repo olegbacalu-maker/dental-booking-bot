@@ -15,18 +15,8 @@ import type { DashActions, DashAgenda, DashCanvasModel, DashMiniCal } from './da
 import type { CallResult, Desk } from './desk'
 import { CONTROL } from './move'
 
-/* Правая колонка панели: мини-календарь, повестка, «Primul loc liber», списки
-   стойки — по макету Олега (08.10, design/redesign-2026-10, промпт 1).
-
-   ⛔ Порядок блоков — решение Олега (28.09 на показ: «поменял бы местами с
-   Agenda zilei, поставил бы наверх»): календарь, повестка, потом стойка.
-   Строка статистики дня снята (промпт: «единственное место со статистикой —
-   Agenda zilei»): цифры живут в подзаголовке страницы и на плитке «Toate».
-   ⭐ Списки стойки (De încasat, De confirmat, Plan fără programare) ОСТАЮТСЯ,
-   хотя в макете их нет: это рабочие списки регистратуры (Олег 28.09: «очень
-   нравится»), пустые не рисуются — в тихий день колонка ровно как макет.
-   ⛔ Колокольчика и «Programări noi din bot» тут НЕТ: бот удалён 03.11.2026,
-   и в конверте их тоже нет. */
+/* Правая колонка панели: мини-календарь, повестка, «Primul loc liber», списки стойки (пустые не рисуются).
+   Цифры дня — в подзаголовке страницы и на вкладке «Toate», своей строки статистики у колонки нет. */
 
 const T = {
   agenda: 'Agenda zilei',
@@ -50,10 +40,8 @@ const T = {
   full: 'detaliată',
 } as const
 
-/* Вид повестки: «compactă» — строка в одну линию (те же люди, что в сетке;
-   карточка в 146 px на 1366 уводила списки стойки на два-три экрана вниз),
-   «detaliată» — прежняя карточка с кнопками. Выбор помнит компьютер: удобство
-   места, не данные клиники; без памяти — компактный. */
+/* «compactă» — строка в одну линию (карточка в 146 px на 1366 уводила стойку на экраны вниз), «detaliată» —
+   карточка с кнопками; выбор помнит компьютер (удобство места), без памяти — компактный */
 const VIEW_KEY = 'dp_ag_view'
 
 function storedCompact(): boolean {
@@ -80,11 +68,11 @@ interface Props {
   onCardMenu?: ((id: number, x: number, y: number) => void) | undefined
   /** Отметка звонка в «De confirmat» — команда панели. */
   onCall: (id: number, result: CallResult) => void
-  /** Что приехало прямо сейчас: этим строкам ставится `fresh` (C26.5.4). */
+  /** Что приехало прямо сейчас: этим строкам ставится `fresh`. */
   fresh: ReadonlySet<number>
-  /** У кого сменился статус в последнем конверте: строкам ставится `moved` (06.11). */
+  /** У кого сменился статус в последнем конверте: строкам ставится `moved`. */
   moved?: ReadonlySet<number> | undefined
-  /** Поток пациента (03.10): следующий статус одной кнопкой — команда панели. */
+  /** Поток пациента: следующий статус одной кнопкой — команда панели. */
   onFlow: (id: number, to: FlowTo) => void
   /** Матрица кнопок исхода: из неё — слова статусов на вкладках потока. */
   actions: DashActions
@@ -122,9 +110,7 @@ export function DashRail(
   )
 }
 
-/** Следующий шаг визита в списке «Toate» — та же стрелка, что у вкладок потока:
- *  записан → пришёл → в кабинете → завершён. ⛔ Слово кнопки — из матрицы
- *  сервера (`labels`), второго словаря статусов здесь нет. */
+/** Следующий шаг визита в «Toate» — как у вкладок потока; слово кнопки — из матрицы сервера (`labels`). */
 const NEXT_OF: Record<string, FlowTo> = { confirmed: 'waiting', waiting: 'arrived', arrived: 'done' }
 
 /** Пустая пометка — одна ссылка на всех. */
@@ -153,17 +139,13 @@ function Agenda(
     )
   }
   const t: FlowTab = flow ? tab : 'all'
-  /* Сворачивается заголовком (12.10, слово Олега) и помнит это на компьютере;
-     свёрнутая оставляет счётчик дня. Почему без прыжка — `Fold`. */
+  /* сворачивается заголовком и помнит это; свёрнутая оставляет счётчик дня; без прыжка — `Fold` */
   return (
     <Fold id="agenda" className={`agenda${compact ? ' cmp' : ''}`} headClass="ag-h" defaultOpen={false} head={
       <>
         <b>{T.agenda}</b>
         <span>{agenda.count} {agenda.count === 1 ? T.one : T.many}</span>
-        {/* Вид повестки — в шапке блока: под списком переключатель уезжал из-под
-            курсора на высоту списка при каждом переключении. Щелчок по нему блок
-            не сворачивает и высоту колонки не держит — это дело заголовка.
-            У свёрнутого блока его нет (app.css). */}
+        {/* вид — в шапке: под списком переключатель уезжал из-под курсора; щелчок по нему блок не сворачивает */}
         <span className="ag-view" role="group" aria-label={T.view}
           onClick={(e) => { e.preventDefault(); e.stopPropagation() }}>
           <button type="button" aria-pressed={compact} data-t={T.compact} onClick={() => pick(true)}>{T.compact}</button>
@@ -172,21 +154,11 @@ function Agenda(
       </>
     }>
       {flow && <FlowBar tab={t} onTab={setTab} flow={flow} total={agenda.count} labels={labels} />}
-      {/* ⛔ `.ag-l` — СТАБИЛЬНЫЙ узел с ключами по id: список прокручивается
-          (max-height), и пересоздание контейнера роняло бы прокрутку при
-          каждом ответе канала. Старая страница возвращала scrollTop руками
-          именно потому, что подмена innerHTML его теряла.
-          ⚠️ На вкладке потока узел ПРЯЧЕТСЯ, а не снимается — по той же
-          причине: прокрутка «Toate» переживает и переключение вкладок.
-          ⛔ Прячется НЕВИДИМОСТЬЮ, а не `hidden`, и вкладка ложится поверх
-          него в одной клетке сетки `.ag-stack` (09.10, Олег: «нажимаю A venit —
-          прыгает страница»; замер на 1903×1033: блок 639 → 177 px, колонка
-          под ним подскакивала, на короткой странице уезжала и прокрутка).
-          Высота блока на любой вкладке — высота списка «Toate». */}
+      {/* `.ag-l` — постоянный узел: пересоздание роняло бы прокрутку на каждом ответе канала; на вкладке потока он
+          невидим (не `hidden`), вкладка лежит поверх в `.ag-stack` — высота блока не прыгает */}
       <div className="ag-stack">
         {flow && t !== 'all' && (
-          /* ключ по вкладке (06.11): другая вкладка — другой узел списка, и
-             он проявляется; обновление канала узел не пересоздаёт */
+          /* ключ по вкладке: другая вкладка — другой узел, и он проявляется; обновление канала узел не пересоздаёт */
           <FlowList key={t} kind={t} rows={flow[t]} labels={labels} busy={busy} onCard={onCard} onFlow={onFlow}
             moved={moved} />
         )}
@@ -203,22 +175,21 @@ function Agenda(
                 + (fresh.has(it.id) ? ' fresh' : '') + (moved.has(it.id) ? ' moved' : '')}
               data-appt={it.id}
               title={compact ? [it.service, it.comment && `${T.comment}: ${it.comment}`].filter(Boolean).join(' · ') : undefined}
-              /* завершённый — серая полоса, не цвет услуги (09.10, как у блока сетки) */
+              /* завершённый — серая полоса, не цвет услуги, как у блока сетки */
               style={{ borderLeftColor: it.status === 'done' ? 'var(--text3)' : it.bar }}
               onClick={(e) => { noteOrigin(e.currentTarget); onCard(it.id) }}
               onContextMenu={(e) => { e.preventDefault(); onCardMenu?.(it.id, e.clientX, e.clientY) }}>
               <div className="ag-r">
                 <span className="ag-t">{it.time}</span>
                 <div className="ag-b">
-                  {/* значок «есть комментарий» (03.10, просьба Олега), текст — подсказкой */}
+                  {/* значок «есть комментарий», текст — подсказкой */}
                   <b>{it.name}{it.comment && (
                     <> <span className="ag-cmt" title={`${T.comment}: ${it.comment}`}>
                       <Icon name="chat" /></span></>
                   )}</b>
                   <small>{it.service}{it.room_id === CONTROL ? <b className="ag-ctl"> · {T.control}</b> : null}</small>
                   <div className="ag-chips">
-                    {/* срочность — чип со значком, не только цветом (макет);
-                        слово и класс плашки — с сервера */}
+                    {/* срочность — чип со значком, не только цветом; слово и класс плашки — с сервера */}
                     {it.badge.cls === 'bad'
                       ? <span className="chip urg"><Icon name="excl" />{it.badge.label}</span>
                       : <span className={`pl-badge ${it.badge.cls}`}>{it.badge.label}</span>}
@@ -226,13 +197,8 @@ function Agenda(
                   </div>
                 </div>
               </div>
-              {/* Вторая кнопка — «Consultație» (09.10, слово Олега: зуб уже
-                  стоит на блоке сетки, в повестке врачу нужнее запись приёма
-                  этого визита): страница /admin/visit/{id}, «Înapoi» — в этот
-                  же день панели. ⛔ Только у визита С ПАЦИЕНТОМ: у легаси-строки
-                  без него приёму некуда писаться.
-                  ⛔ Обе кнопки останавливают всплытие: строка кликабельна
-                  целиком, и без этого одно нажатие делало бы два действия. */}
+              {/* «Consultație» — запись приёма визита (зуб уже на блоке сетки), только у визита с пациентом;
+                  обе кнопки гасят всплытие: строка кликабельна целиком */}
               {(to || it.patient_id !== null) && (
                 <div className="ag-acts">
                   {to && (
@@ -248,8 +214,7 @@ function Agenda(
                       <Icon name="med" /><span className="ag-lbl">{T.cons}</span>
                     </AppLink>
                   )}
-                  {/* «Anamneză» (09.10, слово Олега: «кнопку на главной возле
-                      Consultație»): фиша на «Date pacient» с раскрытым опросником */}
+                  {/* «Anamneză»: фиша на «Date pacient» с раскрытым опросником */}
                   {it.patient_id !== null && (
                     <AppLink className="ag-anam" title={T.anam} href={`/admin/patient/${it.patient_id}?tab=date&anamneza=1`}
                       onClick={(e) => e.stopPropagation()}>
@@ -270,14 +235,7 @@ function Agenda(
   )
 }
 
-/**
- * «Primul loc liber» (макет): по врачу — ближайший свободный целый час
- * показанного дня и кнопка «Programează», которая открывает ТОТ ЖЕ диалог,
- * что ячейка сетки, с врачом и часом. Внизу — касса дня (только тому, кому
- * положены деньги: `collect` иначе `null`).
- * ⚠️ Считается по канве на экране (`free.ts`), сегодня — от следующего
- * целого часа по часам КЛИНИКИ (`clinicNow`), а не устройства.
- */
+/** «Primul loc liber»: свободный час врача по канве экрана, сегодня — по часам клиники; ниже — касса дня. */
 function FreeCard({ canvas, today, date, waitTick, desk, busy, onSlot }: {
   canvas: DashCanvasModel; today: boolean; date: string; waitTick: number; desk: Desk; busy: boolean
   onSlot: (dk: string, name: string, hour: string) => void
@@ -288,8 +246,7 @@ function FreeCard({ canvas, today, date, waitTick, desk, busy, onSlot }: {
   if (!rows.length && !cash) return null
   return (
     <div className="dp-free">
-      {/* врачи сворачиваются заголовком (12.10), касса под ними видна всегда:
-          это другая строка, не «первое свободное место» */}
+      {/* врачи сворачиваются заголовком, касса под ними видна всегда: это не «первое свободное место» */}
       {rows.length > 0 && (
         <Fold id="free" className="dp-free-f" head={<h2>{T.free}</h2>} defaultOpen={false}>
       {rows.map((r) => (

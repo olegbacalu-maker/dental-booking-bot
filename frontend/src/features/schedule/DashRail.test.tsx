@@ -22,7 +22,7 @@ const MINICAL: DashMiniCal = {
   weekdays: ['Lu', 'Ma', 'Mi', 'Jo', 'Vi', 'Sâ', 'Du'],
   weeks: [
     [
-      /* ⚠️ Хвост прошлого месяца, и он же СЕГОДНЯ: две метки складываются */
+      /* хвост прошлого месяца и он же СЕГОДНЯ: две метки складываются */
       { ...cell(31), date: '2026-08-31', other: true, today: true },
       cell(1), cell(2), cell(3), cell(4), cell(5), cell(6),
     ],
@@ -52,13 +52,13 @@ const AGENDA: DashAgenda = {
       badge: { cls: 'wai', label: 'Așteaptă' }, wait_since: NOW - 20 * 60_000,
       state: 'current',
     }),
-    /* ⛔ Легаси-строка без пациента: кнопки одонтограммы у неё быть не должно */
+    /* строка без пациента: кнопки одонтограммы у неё быть не должно */
     item({ id: 3, time: '11:00', name: 'Vasile Lupu', patient_id: null, urgent: true,
       badge: { cls: 'bad', label: 'Urgent' } }),
   ],
 }
 
-/* Канва дня — для «Primul loc liber» (08.10). Сейчас 11:30 (NOW): у Dr. Ion
+/* Канва дня — для «Primul loc liber». Сейчас 11:30 (NOW): у Dr. Ion
    заметка стойки в 11:00, свободен с 12:00; Dr. Ana заблокирована весь день. */
 function note(id: number, top: number, height: number) {
   return { id, kind: 'note' as const, time: '11:00', min: 660, dur: 60 * height, busy: true,
@@ -80,7 +80,7 @@ const CANVAS: DashCanvasModel = {
   ],
 }
 
-/* «La recepție» (01.10): списки стойки из того же конверта */
+/* «La recepție»: списки стойки из того же конверта */
 const DESK: Desk = {
   confirm_today: { day: 'azi', date: '2026-09-20', n: 0, n_ok: 0, n_left: 0, items: [] },
   confirm: {
@@ -135,8 +135,8 @@ const onSlot = vi.fn()
 
 afterEach(() => { cleanup(); onCall.mockClear(); onCard.mockClear(); onFlow.mockClear(); onSlot.mockClear(); localStorage.clear() })
 
-describe('C26.5.2: мини-календарь', () => {
-  it('⛔ три метки НЕЗАВИСИМЫ и складываются', () => {
+describe('мини-календарь', () => {
+  it('три метки НЕЗАВИСИМЫ и складываются', () => {
     /* Склей их в одно поле — и сегодняшний день в хвосте прошлого месяца
        перестанет подсвечиваться как сегодняшний. */
     show()
@@ -146,7 +146,7 @@ describe('C26.5.2: мини-календарь', () => {
   })
 
   it('недель столько, сколько прислал сервер, и шапка из его же слов', () => {
-    /* ⚠️ Недель бывает ПЯТЬ или шесть — это не константа. */
+    /* недель бывает пять или шесть — это не константа */
     show()
     expect(document.querySelectorAll('.mcal tr').length).toBe(1 + MINICAL.weeks.length)
     expect(Array.from(document.querySelectorAll('.mcal th')).map((t) => t.textContent))
@@ -155,8 +155,7 @@ describe('C26.5.2: мини-календарь', () => {
   })
 
   it('соседние месяцы ведут на ПЕРВОЕ число', () => {
-    /* ⛔ «31 марта минус месяц» не существует, и адрес на «31 февраля» открыл
-       бы не тот месяц или отказ. */
+    /* «31 марта минус месяц» не существует: адрес на «31 февраля» открыл бы не тот месяц или отказ */
     show()
     const links = document.querySelectorAll('.mhead a')
     expect(links[0]?.getAttribute('href')).toBe('/admin?date=2026-08-01')
@@ -164,7 +163,7 @@ describe('C26.5.2: мини-календарь', () => {
   })
 })
 
-describe('C26.5.2: повестка дня', () => {
+describe('повестка дня', () => {
   it('пустой день — ДРУГОЕ дерево, а не пустой список', () => {
     show({ agenda: { count: 0, today: true, items: [] } })
     expect(document.querySelector('.agenda .hint')?.textContent).toBe('— nicio programare —')
@@ -174,7 +173,7 @@ describe('C26.5.2: повестка дня', () => {
   })
 
   it('счётчик, порядок строк и ссылка в список ЭТОГО дня', () => {
-    /* 08.10: счётчик в шапке всегда; у СЕГОДНЯ он же — цифра плитки «Toate» */
+    /* счётчик в шапке всегда; у СЕГОДНЯ он же — цифра вкладки «Toate» */
     show()
     expect(document.querySelector('.ag-h span')?.textContent).toBe('3 programări')
     expect(document.querySelector('.fl-tab.on span')?.textContent).toBe('Toate')
@@ -192,14 +191,14 @@ describe('C26.5.2: повестка дня', () => {
     show()
     const rows = Array.from(document.querySelectorAll('.ag-i'))
     expect(rows.map((r) => r.className)).toEqual(['ag-i past', 'ag-i', 'ag-i'])
-    /* срочность — чипом со значком (макет 08.10), остальное — плашкой сервера */
+    /* срочность — чипом со значком, остальное — плашкой сервера */
     expect(rows.map((r) => r.querySelector('.pl-badge, .chip')?.className))
       .toEqual(['pl-badge off', 'pl-badge wai', 'chip urg'])
     expect(rows.map((r) => r.querySelector('.pl-badge, .chip')?.textContent))
       .toEqual(['Finalizată', 'Așteaptă', 'Urgent'])
   })
 
-  it('08.10: кнопка следующего шага на каждой строке — только СЕГОДНЯ, словом из матрицы', () => {
+  it('кнопка следующего шага на каждой строке — только СЕГОДНЯ, словом из матрицы', () => {
     /* записан → «A venit», пришёл → «În cabinet»; клик — команда, не карточка */
     show()
     expect(Array.from(document.querySelectorAll('.ag-i .ag-next')).map((b) => b.textContent))
@@ -213,7 +212,7 @@ describe('C26.5.2: повестка дня', () => {
     expect(document.querySelectorAll('.ag-odo').length).toBe(2)
   })
 
-  it('значок «есть комментарий» — только у визита с комментарием, текст в подсказке (03.10)', () => {
+  it('значок «есть комментарий» — только у визита с комментарием, текст в подсказке', () => {
     show({ agenda: { count: 2, today: true, items: [
       item({ id: 1, comment: 'alergie la penicilină' }),
       item({ id: 2, time: '10:00' }),
@@ -225,9 +224,8 @@ describe('C26.5.2: повестка дня', () => {
     expect(rows[1]?.querySelector('.ag-cmt')).toBeNull()
   })
 
-  it('⛔ кнопка «Consultație» — ТОЛЬКО у визита с пациентом; ведёт в запись приёма ЭТОГО визита, «Înapoi» — в этот день', () => {
-    /* 09.10 (слово Олега): вместо «Odontogramă» (зуб уже на блоке сетки) — запись
-       приёма визита. У легаси-строки без пациента приёму некуда писаться. */
+  it('кнопка «Consultație» — ТОЛЬКО у визита с пациентом; ведёт в запись приёма ЭТОГО визита, «Înapoi» — в этот день', () => {
+    /* зуб уже на блоке сетки, повестке нужнее запись приёма; у строки без пациента приёму некуда писаться */
     show()
     const rows = Array.from(document.querySelectorAll('.ag-i'))
     expect(rows.map((r) => r.querySelector('.ag-odo')?.getAttribute('href') ?? null)).toEqual([
@@ -249,7 +247,7 @@ describe('C26.5.2: повестка дня', () => {
   })
 })
 
-describe('03.10: поток пациента — вкладки над повесткой (вариант A, слово Олега)', () => {
+describe('поток пациента — вкладки над повесткой', () => {
   /* Сейчас 11:30. Отметки — как шлёт сервер: начало/конец и пришёл — числами,
      часы — готовыми строками. Минуты считает браузер по тику. */
   const T = (h: number, m: number) => new Date(2026, 8, 19, h, m).getTime()
@@ -298,7 +296,7 @@ describe('03.10: поток пациента — вкладки над пове�
     expect(document.querySelector('.fl-tabs')).toBeNull()
   })
 
-  it('⛔ слова статусов — из матрицы сервера, не свои: вкладки и кнопка', () => {
+  it('слова статусов — из матрицы сервера, не свои: вкладки и кнопка', () => {
     const other: DashActions = {
       confirmed: [{ to: 'waiting', cls: 'b', label: 'Sosit', confirm: '' }],
       waiting: [{ to: 'arrived', cls: 'b', label: 'La medic', confirm: '' }],
@@ -365,7 +363,7 @@ describe('03.10: поток пациента — вкладки над пове�
     show({ agenda: FLOW })
     const list = document.querySelector('.ag-l')
     open('A venit')
-    // список НЕ снимается и не `hidden`: невидим в своей клетке стека, высота блока стоит (09.10)
+    // список НЕ снимается и не `hidden`: невидим в своей клетке стека, высота блока стоит
     expect(document.querySelector('.ag-l')!.classList.contains('off')).toBe(true)
     expect(document.querySelector('.ag-stack > .fl-list')).not.toBeNull()
     fireEvent.click(document.querySelector('.fl-row[data-appt="33"]')!)
@@ -386,7 +384,7 @@ describe('03.10: поток пациента — вкладки над пове�
   })
 })
 
-describe('29.10: «Rechemări» в «La recepție» (В5 = А: последним)', () => {
+describe('«Rechemări» в «La recepție» — последним', () => {
   const RC = { n: 5, items: [
     { pid: 31, name: 'Maria Ceban', phone: '069 123 456', email: 'maria@example.md', lang: 'ro', service_id: 'hygiene',
       service: 'Igienizare', months: 6, last_at: '2026-03-20', doctor: 'Dr. Ion', due: '2026-09-20', late_days: -1,
@@ -435,15 +433,15 @@ describe('29.10: «Rechemări» в «La recepție» (В5 = А: последни�
   })
 })
 
-describe('01.10: «La recepție» — списки стойки', () => {
-  it('порядок колонки: календарь, повестка, списки (слово Олега 28.09)', () => {
+describe('«La recepție» — списки стойки', () => {
+  it('порядок колонки: календарь, повестка, списки', () => {
     const { container } = show()
-    // первый класс блока: повестка с 12.10 ещё и `dp-fold` (сворачивается)
+    // первый класс блока: повестка ещё и `dp-fold` (сворачивается)
     expect(Array.from(container.children).map((e) => e.classList[0]))
       .toEqual(['mcal', 'agenda', 'dp-free', 'desk'])
   })
 
-  it('08.10: строки цифр дня и плиток «Azi» нет — цифры в подзаголовке страницы', () => {
+  it('строки цифр дня и плиток «Azi» нет — цифры в подзаголовке страницы', () => {
     show()
     expect(document.querySelector('.dk-h')).toBeNull()
     expect(document.querySelector('.rk-i')).toBeNull()
@@ -494,7 +492,7 @@ describe('01.10: «La recepție» — списки стойки', () => {
     expect(screen.getByRole('button', { name: 'Confirmat: Ana Suna' })).toHaveProperty('disabled', true)
   })
 
-  it('Primul loc liber (08.10): по канве, сегодня от следующего целого часа; «Programează» — диалог часа', () => {
+  it('Primul loc liber: по канве, сегодня от следующего целого часа; «Programează» — диалог часа', () => {
     /* сейчас 11:30: Dr. Ion занят в 11, свободен с 12; Dr. Ana занята весь день */
     show()
     const rows = Array.from(document.querySelectorAll('.dp-free-row')) as HTMLElement[]
@@ -523,7 +521,7 @@ describe('01.10: «La recepție» — списки стойки', () => {
     expect(screen.queryByText(/De confirmat/)).toBeNull()
   })
 
-  it('12.10: «De confirmat azi» — над списком на завтра, те же кнопки и та же команда', () => {
+  it('«De confirmat azi» — над списком на завтра, те же кнопки и та же команда', () => {
     const today = { ...DESK.confirm, day: 'azi', date: '2026-09-20', n: 1, n_ok: 0, n_left: 1,
       items: [{ id: 21, pid: 30, time: '15:00', name: 'Azi Nesunat', phone: '069111999', doctor: 'Dr. Ion',
         service: 'Consultație', call: '' as const, call_at: '', call_by: '' }] }
@@ -537,7 +535,7 @@ describe('01.10: «La recepție» — списки стойки', () => {
   })
 })
 
-describe('12.10: блоки колонки сворачиваются и помнят это на компьютере (слово Олега)', () => {
+describe('блоки колонки сворачиваются и помнят это на компьютере', () => {
   it('Agenda zilei, Primul loc liber и разделы стойки — заголовком; выбор помнит компьютер', () => {
     localStorage.setItem('dp_fold:agenda', '1')
     show()
@@ -590,7 +588,7 @@ describe('12.10: блоки колонки сворачиваются и пом�
     expect(document.querySelector('.dp-free > .dk-cash')).toBeTruthy()
   })
 
-  it('⛔ сворачивание держит высоту колонки (без прыжка у низа страницы), открытие — нет', () => {
+  it('сворачивание держит высоту колонки (без прыжка у низа страницы), открытие — нет', () => {
     localStorage.setItem('dp_fold:desk:confirm', '1')
     render(<div className="dash"><div className="dashmain" /><div className="rail">
       <DashRail minical={MINICAL} agenda={AGENDA} canvas={CANVAS} desk={DESK}
@@ -605,7 +603,7 @@ describe('12.10: блоки колонки сворачиваются и пом�
   })
 })
 
-describe('C26.5.2: спарклайн', () => {
+describe('спарклайн', () => {
   it('четырнадцать точек, нормировка по СВОЕМУ максимуму', () => {
     const pts = sparkPoints(SERIES).split(' ')
     expect(pts.length).toBe(14)
@@ -613,7 +611,7 @@ describe('C26.5.2: спарклайн', () => {
     expect(pts[12]).toBe('92.3,3.0')         // максимум ряда — под потолком
   })
 
-  it('⛔ две недели нулей — РОВНАЯ ЛИНИЯ ПО ПОЛУ, а не пустое место', () => {
+  it('две недели нулей — РОВНАЯ ЛИНИЯ ПО ПОЛУ, а не пустое место', () => {
     /* Две недели без единой записи говорят ровно столько же, сколько две
        недели с записями, и график обязан это сказать. */
     const pts = sparkPoints([0, 0, 0, 0]).split(' ')
@@ -627,8 +625,7 @@ describe('C26.5.2: спарклайн', () => {
   })
 
   it('заливка замкнута снизу, а линия не масштабирует штрих', () => {
-    /* ⛔ Без `vector-effect` `preserveAspectRatio="none"` размазал бы штрих
-       вместе с координатами. */
+    /* без `vector-effect` `preserveAspectRatio="none"` размазал бы штрих вместе с координатами */
     render(<Spark series={SERIES} tone="var(--teal)" />)
     const svg = document.querySelector('.spark')!
     expect(svg.getAttribute('viewBox')).toBe('0 0 100 26')
@@ -676,7 +673,7 @@ describe('повестка: закрытые визиты в конце, вид 
     expect(localStorage.getItem('dp_ag_view')).toBeNull()
   })
 
-  it('⛔ переключатель вида стоит в шапке блока, над списком: при переключении он тот же узел на том же месте', () => {
+  it('переключатель вида стоит в шапке блока, над списком: при переключении он тот же узел на том же месте', () => {
     show()
     const head = document.querySelector('details[data-fold="agenda"] > summary')!
     const group = screen.getByRole('group', { name: 'Vedere' })
@@ -697,7 +694,7 @@ describe('повестка: закрытые визиты в конце, вид 
     expect([compact.dataset.t, full.dataset.t]).toEqual(['compactă', 'detaliată'])
   })
 
-  it('⛔ щелчок по переключателю блок не сворачивает и до заголовка не доходит', () => {
+  it('щелчок по переключателю блок не сворачивает и до заголовка не доходит', () => {
     /* заголовок, сворачивая блок, держит высоту колонки (`Fold.holdColumn` пишет её в `.rail`) */
     localStorage.setItem('dp_fold:agenda', '1')
     const { container } = show()

@@ -92,9 +92,7 @@ function reply(status: number, data: unknown, head: Record<string, string> = {})
     { status, headers })
 }
 
-/** Тело POST из записанного вызова `fetch`. ⚠️ Мок объявлен ОДНИМ параметром
- *  (адрес), поэтому второй достаётся приведением: описывать весь `fetch`
- *  ради одной строки дороже, чем эта скобка. */
+/** Тело POST из записанного вызова `fetch`: мок объявлен одним параметром, второй — приведением. */
 function bodyOf(call: unknown): Record<string, unknown> {
   return JSON.parse(String((call as [string, RequestInit])[1].body))
 }
@@ -115,16 +113,12 @@ afterEach(() => {
   cleanup()
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  /* ⚠️ Память дня живёт в sessionStorage и ключом на ДЕНЬ: не чисти её — и
-     следующая проверка начнёт со снимком от предыдущей, то есть подсветит
-     то, чего в её собственном первом конверте «не было». */
+  /* память дня — в sessionStorage, ключом на день: не чистить — следующая проверка начнёт со снимком предыдущей */
   sessionStorage.clear()
 })
 
-/* Экран открывается ТЕМ ЖЕ маршрутом, что в App.tsx: загрузчик `loadDash`
-   добывает ПЕРВЫЙ ответ канала (B4), дальше опрашивает `useLive`; день —
-   из `?date=` адреса. ⚠️ Без загрузчика экран ждёт засев вечно — как и любой
-   экран на загрузчике, голым он не открывается. */
+/* экран — тем же маршрутом, что в App.tsx: первый ответ канала добывает `loadDash`, дальше опрос `useLive`;
+   без загрузчика экран ждёт засев вечно */
 function mount(url = `/admin?date=${TODAY}`, navigate: (u: string) => void = () => {}) {
   const router = createMemoryRouter([screenRoute('/admin', <DashScreen />, loadDash, navigate)],
     { initialEntries: [url] })
@@ -136,7 +130,7 @@ const show = async (url?: string) => {
   await waitFor(() => expect(document.querySelector('.gridbody')).toBeTruthy())
 }
 
-describe('B4: первый ответ канала — загрузчиком', () => {
+describe('первый ответ канала — загрузчиком', () => {
   /* Маршрут ТОТ ЖЕ, что в App.tsx (`LOADS.schedule_dash`): загрузчик добывает
      первый ответ, экран получает его засевом. */
   const mountLoaded = (url = `/admin?date=${TODAY}`) => {
@@ -168,21 +162,19 @@ describe('B4: первый ответ канала — загрузчиком', 
   })
 })
 
-describe('C26.5.2: панель дня — экран целиком', () => {
+describe('панель дня — экран целиком', () => {
   it('ОДИН конверт кормит все четыре блока сразу', async () => {
-    /* ⛔ Панель включается целиком, а не по блоку: половина экрана на новых
-       данных и половина на старых — это два разных дня рядом (слово Олега
-       19.09). */
+    /* панель включается целиком: половина на новых данных и половина на старых — два разных дня рядом */
     vi.stubGlobal('fetch', vi.fn(async () => reply(200, model())))
     await show()
 
     expect(document.querySelectorAll('.gridbody .gcol').length).toBe(1)
     expect(document.querySelector('.mcal b')?.textContent).toBe('Septembrie 2026')
-    /* 03.10: у сегодняшнего дня счётчик — цифра вкладки «Toate» над повесткой */
+    /* у сегодняшнего дня счётчик — цифра вкладки «Toate» над повесткой */
     expect(document.querySelector('.fl-tab.on span')?.textContent).toBe('Toate')
     expect(document.querySelector('.fl-tab.on b')?.textContent).toBe('1')
-    /* 01.10: плитки «Azi» ушли в строку шапки «La recepție», списки стойки — из того же конверта */
-    /* подзаголовок — из того же конверта (08.10): дата словами, число, загрузка */
+    /* цифры дня — строкой шапки «La recepție», списки стойки — из того же конверта */
+    /* подзаголовок — из того же конверта: дата словами, число, загрузка */
     expect(document.querySelector('.dp-react-root > .sub')?.textContent)
       .toBe('Sâmbătă, 19 septembrie 2026 · 1 programare · 13% ocupare')
     expect(document.querySelector('.mcal .dot')).toBeTruthy()
@@ -190,7 +182,7 @@ describe('C26.5.2: панель дня — экран целиком', () => {
     expect(document.querySelector('.desk')?.textContent).toContain('Dr. Ion')
   })
 
-  it('01.10: отметка звонка — командой панели без состояния, потом опрос канала', async () => {
+  it('отметка звонка — командой панели без состояния, потом опрос канала', async () => {
     const f = vi.fn(async (url: string) => (String(url).includes('/desk/call/')
       ? cmdReply('', '')
       : reply(200, model())))
@@ -204,7 +196,7 @@ describe('C26.5.2: панель дня — экран целиком', () => {
     await waitFor(() => expect(String(f.mock.calls[f.mock.calls.length - 1]![0])).toContain('/schedule/live'))
   })
 
-  it('03.10: поток пациента — кнопка во вкладке шлёт ОБЫЧНУЮ команду статуса, потом опрос канала', async () => {
+  it('поток пациента — кнопка во вкладке шлёт ОБЫЧНУЮ команду статуса, потом опрос канала', async () => {
     /* «Întârzie» → «A venit»: та же команда, что у карточки и меню блока
        (`/appointments/{id}/status`, тело {to}), слово кнопки — из матрицы. */
     const f = vi.fn(async (url: string) => (String(url).includes('/status')
@@ -234,7 +226,7 @@ describe('C26.5.2: панель дня — экран целиком', () => {
       .toEqual({ 'X-DP-Hash': 'h1' })
   })
 
-  it('⭐ живой: запись, добавленная ДРУГИМ рабочим местом, приезжает сама', async () => {
+  it('живой: запись, добавленная ДРУГИМ рабочим местом, приезжает сама', async () => {
     const f = vi.fn(async () => reply(200, model()))
     vi.stubGlobal('fetch', f)
     await show()
@@ -258,7 +250,7 @@ describe('C26.5.2: панель дня — экран целиком', () => {
     await waitFor(() =>
       expect(document.querySelectorAll('.gridbody [data-appt]').length).toBe(2))
     expect(document.querySelector('[data-appt="2"] b')?.textContent).toContain('Maria Rusu')
-    /* ⛔ Соседний блок при этом не поехал: геометрия у него прежняя. */
+    /* соседний блок не поехал: геометрия у него та же */
     expect((document.querySelector('[data-appt="1"]') as HTMLElement).style.top)
       .toBe((document.querySelector('[data-appt="2"]') as HTMLElement).style.top
         .replace('1', '0'))
@@ -276,29 +268,20 @@ describe('C26.5.2: панель дня — экран целиком', () => {
     expect(document.querySelector('.dash')!.innerHTML).toBe(before)
   })
 
-  it('⛔ подсказка обещает ровно то, что экран умеет, и ни строкой больше', async () => {
-    /* ⚠️ Она правится ВМЕСТЕ с каждым шагом C26.5.3: карточка появилась —
-       про неё сказано; записи по клику и переноса ещё нет — про них сказано,
-       что они в старой панели. Подсказка, обещающая несделанное, — это
-       обещание, которое видит регистратура. */
+  it('под сеткой подсказки нет', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => reply(200, model())))
     await show()
-    /* 08.10 (макет): подсказки под сеткой нет; старую панель не зовёт нигде
-       (Олег 06.10: «это не нужно»; с 13.10 её нет вовсе) */
     expect(document.querySelector('.dashmain .hint')).toBeNull()
   })
 
-  it('⛔ класс anim снимается на ПЕРВОМ ОБНОВЛЕНИИ, и снять его больше некому', async () => {
-    /* Ставит его каркас всякой странице, а снимал единственный — `apply()`
-       живого опроса panel.js, который на React-странице не запускается. Без
-       этого `.anim .ag-i` и `.anim .spark` переигрывали бы вход на каждом
-       новом узле вечно, а сцена браузера этого не увидела бы: анимация CSS
-       мутацией DOM не является. */
+  it('класс anim снимается на ПЕРВОМ ОБНОВЛЕНИИ, и снять его больше некому', async () => {
+    /* иначе `.anim .ag-i` переигрывали бы вход на каждом узле канала; сцена этого не видит — анимация CSS
+       мутацией DOM не является */
     document.documentElement.classList.add('anim')
     const f = vi.fn(async () => reply(200, model()))
     vi.stubGlobal('fetch', f)
     await show()
-    /* первая отрисовка анимируется — как серверная у старой страницы */
+    /* первая отрисовка анимируется */
     expect(document.documentElement.classList.contains('anim')).toBe(true)
 
     const second = model()
@@ -318,10 +301,8 @@ describe('C26.5.2: панель дня — экран целиком', () => {
     expect(screen.getByRole('button', { name: /Reîncarcă/ })).toBeTruthy()
   })
 
-  it('⭐ отказ канала повторяется САМ: движок ожил — панель встала без человека', async () => {
-    /* Решение Олега 12.10: на упавшем канале — автоповтор и «Reîncarcă».
-       Типичный случай — движок перезапускается после тихого обновления, и
-       через несколько секунд отвечает снова. */
+  it('отказ канала повторяется САМ: движок ожил — панель встала без человека', async () => {
+    /* типичный случай — движок перезапускается после тихого обновления и через несколько секунд отвечает */
     const f = vi.fn(async (): Promise<Response> => { throw new TypeError('offline') })
     vi.stubGlobal('fetch', f)
     mount()
@@ -372,16 +353,13 @@ describe('C26.5.2: панель дня — экран целиком', () => {
   })
 })
 
-describe('24.09: день — из адреса, шапка — из эха канала (полночь)', () => {
-  /* ⛔ До 24.09 день и подпись ехали параметрами узла, а узел описывает
-     ДОКУМЕНТ: вкладка, оставленная на ночь, утром опрашивала и показывала
-     вчера, хотя старая панель на том же адресе переходила на новый день
-     сама. Здесь день — «что сказал адрес», а шапка — «что ответил сервер». */
+describe('день — из адреса, шапка — из эха канала (полночь)', () => {
+  /* день — «что сказал адрес», шапка — «что ответил сервер»: иначе ночная вкладка утром показывала бы вчера */
   const NEXT = shift(TODAY, 1)
   type Calls = { mock: { calls: unknown[] } }
   const urls = (f: Calls) => f.mock.calls.map((c) => (c as [string])[0])
   const url0 = (f: Calls) => urls(f)[0]
-  /* подпись дня — в подзаголовке (08.10), ссылки — стрелки на день, «Azi», сегмент */
+  /* подпись дня — в подзаголовке, ссылки — стрелки на день, «Azi», сегмент */
   const nav = () => ({
     label: document.querySelector('.dp-react-root > .sub b')?.textContent ?? null,
     links: Array.from(document.querySelectorAll('.nav a')).map((a) => a.getAttribute('href')),
@@ -409,13 +387,13 @@ describe('24.09: день — из адреса, шапка — из эха ка
     expect(new Set(urls(f))).toEqual(new Set(['/api/schedule/live?screen=panel']))
   })
 
-  it('⭐ шапка — эхо канала: подпись и ссылки от дня, на который ОТВЕТИЛ сервер', async () => {
+  it('шапка — эхо канала: подпись и ссылки от дня, на который ОТВЕТИЛ сервер', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => reply(200, model())))
     await show('/admin')
     expect(nav()).toEqual({ label: 'Sâmbătă, 19 septembrie 2026', links: linksOf(TODAY) })
   })
 
-  it('⭐ полночь: новый день приезжает ОДНИМ ответом — шапка, ссылки и данные', async () => {
+  it('полночь: новый день приезжает ОДНИМ ответом — шапка, ссылки и данные', async () => {
     const f = vi.fn(async () => reply(200, model()))
     vi.stubGlobal('fetch', f)
     await show('/admin')
@@ -430,7 +408,7 @@ describe('24.09: день — из адреса, шапка — из эха ка
     expect(new Set(urls(f))).toEqual(new Set(['/api/schedule/live?screen=panel']))
   })
 
-  it('⛔ полночь не подсвечивает весь новый день как «только что приехал»', async () => {
+  it('полночь не подсвечивает весь новый день как «только что приехал»', async () => {
     /* Первый показ дня не подсвечивает ничего — и новый день в полночь тоже
        первый его показ. Снимок прошлого дня в сравнении подсветил бы всё. */
     const f = vi.fn(async () => reply(200, model()))
@@ -446,7 +424,7 @@ describe('24.09: день — из адреса, шапка — из эха ка
       JSON.parse(sessionStorage.getItem(`dp_seen_${NEXT}`) ?? 'null')).toEqual(['5', '5']))
   })
 
-  it('⛔ полночь закрывает карточку прежнего дня, а не хоронит запись', async () => {
+  it('полночь закрывает карточку прежнего дня, а не хоронит запись', async () => {
     /* В конверте нового дня вчерашней записи нет, и надгробие сказало бы
        «Programarea nu mai există» о записи, которая есть. */
     const f = vi.fn(async () => reply(200, model()))
@@ -462,10 +440,8 @@ describe('24.09: день — из адреса, шапка — из эха ка
     expect(document.querySelector('dialog')).toBeNull()
   })
 
-  it('⛔ полночь закрывает пустой час: набранное на новый день не переезжает', async () => {
-    /* То же решение, что у формы дня (Олег, 24.09): смена дня — как
-       перезагрузка страницы. Иначе «Salvează» записал бы на СЕГОДНЯ то, что
-       набирали на вчера. */
+  it('полночь закрывает пустой час: набранное на новый день не переезжает', async () => {
+    /* смена дня — как перезагрузка страницы: иначе «Salvează» записал бы на СЕГОДНЯ набранное на вчера */
     const f = vi.fn(async () => reply(200, model()))
     vi.stubGlobal('fetch', f)
     await show('/admin')
@@ -498,7 +474,7 @@ describe('24.09: день — из адреса, шапка — из эха ка
     expect(nav().links).toEqual(linksOf(TODAY))
   })
 
-  it('⛔ отказ первой загрузки: шапка есть — от дня адреса и БЕЗ подписи', async () => {
+  it('отказ первой загрузки: шапка есть — от дня адреса и БЕЗ подписи', async () => {
     /* Листать дни надо и тогда, когда данных нет. А подпись — только
        серверная: дни недели по-румынски браузер не знает. */
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline') }))
@@ -507,7 +483,7 @@ describe('24.09: день — из адреса, шапка — из эха ка
     expect(nav()).toEqual({ label: null, links: linksOf(TODAY) })
   })
 
-  it('⛔ отказ на адресе без даты или с кривой — ссылки от сегодня клиники, экран жив', async () => {
+  it('отказ на адресе без даты или с кривой — ссылки от сегодня клиники, экран жив', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline') }))
     mount('/admin?date=2026-9-4')
     await waitFor(() => expect(document.querySelector('.banner.err')).toBeTruthy())
@@ -526,14 +502,14 @@ describe('24.09: день — из адреса, шапка — из эха ка
   })
 })
 
-describe('C26.5.3-b: диалог визита', () => {
+describe('диалог визита', () => {
   const openFirst = async () => {
     await show()
     fireEvent.click(document.querySelector('[data-appt="1"]') as HTMLElement)
     await waitFor(() => expect(document.querySelector('dialog')).toBeTruthy())
   }
 
-  it('12.10: «Confirmare telefonică» в карточке — отметка командой панели, окно остаётся открытым', async () => {
+  it('«Confirmare telefonică» в карточке — отметка командой панели, окно остаётся открытым', async () => {
     const f = vi.fn(async (url: string) => (String(url).includes('/desk/call/')
       ? cmdReply('', '')
       : reply(200, model())))
@@ -551,7 +527,7 @@ describe('C26.5.3-b: диалог визита', () => {
     expect(document.querySelector('dialog[open]')).toBeTruthy()
   })
 
-  it('14.10: сохранённый комментарий закрывает окно; отказ — окно и набранное остаются', async () => {
+  it('сохранённый комментарий закрывает окно; отказ — окно и набранное остаются', async () => {
     let refuse = true
     const f = vi.fn(async (url: string) => (String(url).includes('/comment')
       ? (refuse ? cmdReply('', 'Comentariul nu s-a salvat', 422) : cmdReply('ok_comment', 'Comentariu salvat'))
@@ -571,7 +547,7 @@ describe('C26.5.3-b: диалог визита', () => {
     expect(document.body.textContent).toContain('Comentariu salvat')
   })
 
-  it('12.10: где сервер сказал «нельзя» (callable false) — ни строки в карточке, ни пунктов в меню', async () => {
+  it('где сервер сказал «нельзя» (callable false) — ни строки в карточке, ни пунктов в меню', async () => {
     const m = model()
     const b = m.canvas.columns[0]!.blocks[0]!
     if (b.kind === 'appt') b.callable = false
@@ -606,10 +582,9 @@ describe('C26.5.3-b: диалог визита', () => {
     expect(links).toEqual(['/admin/patient/17', `/admin/visit/1?back=${encodeURIComponent(`/admin?date=${TODAY}`)}`])
   })
 
-  it('⛔ у записи БЕЗ пациента ссылок нет вовсе', async () => {
-    /* ⚠️ Эта ветка не исполняется на демо-профиле: там у всех записей есть
-       пациент. Легаси-строка без него — реальность клиники, пережившей
-       переезд, и ссылка вела бы на `/admin/patient/null`. */
+  it('у записи БЕЗ пациента ссылок нет вовсе', async () => {
+    /* на демо у всех записей есть пациент, а у клиники бывает строка без него: ссылка вела бы на
+       `/admin/patient/null` */
     const m = model()
     const blk = m.canvas.columns[0]!.blocks[0]!
     if (blk.kind === 'appt') { blk.pid = null; blk.rec = false }
@@ -620,10 +595,8 @@ describe('C26.5.3-b: диалог визита', () => {
     expect(document.querySelector('dialog textarea')).toBeTruthy()
   })
 
-  it('⭐ грязный черновик переживает конверт, а КАНВА под ним обновляется', async () => {
-    /* Главное отличие от легаси: там открытое окно замораживало страницу
-       целиком, и рабочее место переставало узнавать о бронях, оставаясь
-       живым НА ВИД. Здесь черновик держит СЕБЯ, а не экран. */
+  it('грязный черновик переживает конверт, а КАНВА под ним обновляется', async () => {
+    /* черновик держит себя, а не экран: замороженная окном страница не узнавала бы о бронях */
     const f = vi.fn(async () => reply(200, model()))
     vi.stubGlobal('fetch', f)
     await openFirst()
@@ -667,7 +640,7 @@ describe('C26.5.3-b: диалог визита', () => {
         .toBe('правка со второго места'))
   })
 
-  it('⛔ запись исчезла — НАДГРОБИЕ: словом, и все кнопки исхода убраны', async () => {
+  it('запись исчезла — НАДГРОБИЕ: словом, и все кнопки исхода убраны', async () => {
     /* Молча размонтировать нельзя: человек решит, что промахнулся мимо
        кнопки. Врать «она есть» тоже нельзя. */
     const f = vi.fn(async () => reply(200, model()))
@@ -690,7 +663,7 @@ describe('C26.5.3-b: диалог визита', () => {
       .toContain('Ion Popa')
   })
 
-  it('⭐ команда не приносит состояния: экран берёт его у КАНАЛА', async () => {
+  it('команда не приносит состояния: экран берёт его у КАНАЛА', async () => {
     const f = vi.fn(async (url: string) => (String(url).includes('/comment')
       /* ответ действия БЕЗ `data` — так отвечает `screen=panel` */
       ? new Response(JSON.stringify({ ok: true, code: 'ok_comment', text: 'Salvat', tone: 'ok' }),
@@ -713,11 +686,8 @@ describe('C26.5.3-b: диалог визита', () => {
   })
 })
 
-/* Смена процедуры в окне визита на панели (22.10). ⛔ В блоке канвы — только
-   ключ и флаг `service_edit`: список услуг окно спрашивает само (GET), он не
-   едет в каждом конверте. Смена — команда без состояния, как статус и
-   комментарий: новая подпись и длительность приезжают КАНАЛОМ. */
-describe('22.10: смена процедуры в окне визита', () => {
+/* в блоке канвы — только ключ и `service_edit`: список услуг окно спрашивает само, в каждом конверте он не едет */
+describe('смена процедуры в окне визита', () => {
   const OPTS = { service_id: 'consult', options: [{ id: 'consult', label: 'Consultație' },
     { id: 'pain', label: 'Durere acută' }] }
   const pick = () => document.querySelector('dialog select[aria-label="Procedura"]') as
@@ -725,7 +695,7 @@ describe('22.10: смена процедуры в окне визита', () => 
   const isPost = (init: unknown) => (init as RequestInit | undefined)?.method === 'POST'
   const pen = () => document.querySelector('dialog button[aria-label="Schimbă procedura"]') as
     HTMLButtonElement | null
-  /* список окно спрашивает при открытии, а на экран его выводит карандаш (23.10) */
+  /* список окно спрашивает при открытии, а на экран его выводит карандаш */
   const open1 = async () => {
     await show()
     fireEvent.click(document.querySelector('[data-appt="1"]') as HTMLElement)
@@ -747,7 +717,7 @@ describe('22.10: смена процедуры в окне визита', () => 
       && !isPost(c[1]))).toBe(true)
   })
 
-  it('⭐ команда не приносит состояния: окно закрывается, экран спрашивает КАНАЛ', async () => {
+  it('команда не приносит состояния: окно закрывается, экран спрашивает КАНАЛ', async () => {
     const f = fetchWith(() => cmdReply('ok_svc', 'Procedura a fost schimbată'))
     vi.stubGlobal('fetch', f as unknown as typeof fetch)
     await open1()
@@ -763,7 +733,7 @@ describe('22.10: смена процедуры в окне визита', () => 
     await waitFor(() => expect(document.querySelector('dialog')).toBeNull())
   })
 
-  it('⛔ на 409 окно открыто, слово отказа — в окне, канал всё равно спрошен', async () => {
+  it('на 409 окно открыто, слово отказа — в окне, канал всё равно спрошен', async () => {
     const f = fetchWith(() => cmdReply('conflict', 'Intervalul este deja ocupat la acest medic', 409))
     vi.stubGlobal('fetch', f as unknown as typeof fetch)
     await open1()
@@ -779,7 +749,7 @@ describe('22.10: смена процедуры в окне визита', () => 
   })
 })
 
-describe('C26.5.3-c: диалог пустого часа', () => {
+describe('диалог пустого часа', () => {
   const fill = (name: string, phone: string) => {
     fireEvent.change(document.querySelector('dialog input[placeholder="Nume, telefon sau nr. fișei"]') as HTMLElement,
       { target: { value: name } })
@@ -806,7 +776,7 @@ describe('C26.5.3-c: диалог пустого часа', () => {
       .toBe(TODAY)
   })
 
-  it('⛔ получас меняет ТОЛЬКО время записи: концы блокировки остаются часовыми', async () => {
+  it('получас меняет ТОЛЬКО время записи: концы блокировки остаются часовыми', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => reply(200, model())))
     await openSlot()
     const ends = () => {
@@ -814,8 +784,7 @@ describe('C26.5.3-c: диалог пустого часа', () => {
       const sel = document.querySelector('dialog select') as HTMLSelectElement
       return Array.from(sel.options).map((o) => o.value)
     }
-    /* ⚠️ Концы приезжают конвертом (`note_ends`) и режутся началом часа: у
-       10:00 это 11 и 12, а 10 — уже не конец, а начало. */
+    /* концы приезжают конвертом (`note_ends`) и режутся началом часа: у `10:00` это 11 и 12 */
     expect(ends()).toEqual(['11', '12'])
 
     fireEvent.click(document.querySelectorAll('.tabbtn')[0] as HTMLElement)
@@ -825,7 +794,7 @@ describe('C26.5.3-c: диалог пустого часа', () => {
     expect(ends()).toEqual(['11', '12'])
   })
 
-  it('⭐ набранное переживает конверт, а КАНВА под ним обновляется', async () => {
+  it('набранное переживает конверт, а КАНВА под ним обновляется', async () => {
     /* То же, что у карточки, и по той же причине: открытый диалог не имеет
        права замораживать живой экран. Здесь это даётся построением — поля
        заводятся при монтировании, пересевать их нечему. */
@@ -854,7 +823,7 @@ describe('C26.5.3-c: диалог пустого часа', () => {
       .value).toBe('Ana Munteanu')
   })
 
-  it('⭐ команда уходит с пометкой поверхности, а состояние берётся у КАНАЛА', async () => {
+  it('команда уходит с пометкой поверхности, а состояние берётся у КАНАЛА', async () => {
     const f = vi.fn(async (url: string) => (String(url).includes('/schedule/appointments')
       ? cmdReply('ok', 'Programare adăugată')
       : reply(200, model())))
@@ -871,7 +840,7 @@ describe('C26.5.3-c: диалог пустого часа', () => {
     expect(urls[urls.length - 1]).toContain('/schedule/live')
   })
 
-  it('⛔ `nophone` — намерение ИЗ ФОРМЫ, а не «телефон пустой» (08-16)', async () => {
+  it('`nophone` — намерение ИЗ ФОРМЫ, а не «телефон пустой»', async () => {
     /* Пустой номер БЕЗ галочки остаётся отказом `bad_phone` — это правило
        сервера. Если бы клиент выводил намерение из пустоты поля, тот же ввод
        давал бы разный результат в зависимости от того, что в поле осталось. */
@@ -890,9 +859,7 @@ describe('C26.5.3-c: диалог пустого часа', () => {
     expect([body.nophone, body.phone, body.time]).toEqual([true, '', '10:00'])
   })
 
-  /* ⭐ Галочка «SMS reminder» рядом с «fără telefon» (Олег 19.10): видна по
-     `slotform.sms` КОНВЕРТА (пакет работает и у вошедшего право), номер
-     справляется телом запроса, а не адресом; снятая уходит `sms: false`. */
+  /* галочка «SMS reminder» видна по `slotform.sms` конверта; номер справляется телом запроса, снятая — `sms: false` */
   it('«SMS reminder»: нет `slotform.sms` — галочки нет', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => reply(200, model())))
     await openSlot()
@@ -923,7 +890,7 @@ describe('C26.5.3-c: диалог пустого часа', () => {
     expect(body.sms).toBe(false)
   })
 
-  it('⛔ на 409 диалог НЕ закрывается, набранное на месте, и канал всё равно спрошен', async () => {
+  it('на 409 диалог НЕ закрывается, набранное на месте, и канал всё равно спрошен', async () => {
     /* 409 значит «каноническое состояние уже изменилось под тобой», а отказ
        приходит БЕЗ данных: не спроси экран канал — человек прочтёт «интервал
        занят» и будет смотреть на пустую ячейку. */
@@ -940,15 +907,14 @@ describe('C26.5.3-c: диалог пустого часа', () => {
     expect(document.querySelector('dialog[open]')).toBeTruthy()
     expect((document.querySelector('dialog input[placeholder="Nume, telefon sau nr. fișei"]') as HTMLInputElement)
       .value).toBe('Ana Munteanu')
-    /* ⛔ Слово отказа — В ОКНЕ (17.10): плашка экрана под модальным окном
-       не видна (top layer), и Олег читал «ничего не произошло». */
+    /* слово отказа — в окне: плашка экрана под модальным окном не видна (top layer) */
     expect(document.querySelector('.toastbox')).toBeNull()
     expect(document.querySelector('dialog .banner.err')?.textContent)
       .toContain('Intervalul este deja ocupat')
     expect(String(f.mock.calls[f.mock.calls.length - 1]![0])).toContain('/schedule/live')
   })
 
-  it('⛔ кнопка ЗАПЕРТА, пока команда в полёте: второй клик — второй ответ', async () => {
+  it('кнопка ЗАПЕРТА, пока команда в полёте: второй клик — второй ответ', async () => {
     let release: () => void = () => {}
     const held = new Promise<void>((r) => { release = r })
     const f = vi.fn(async (url: string) => {
@@ -994,10 +960,8 @@ describe('C26.5.3-c: диалог пустого часа', () => {
   })
 })
 
-describe('C26.5.3-d: диалог заметки стойки', () => {
-  /* ⚠️ Текст ровно такой длины, как его хранит база (120), и блок покажет из
-     него 40: проверка про ПОЛНЫЙ текст ничего не стоит, если обрезок и полное
-     значение совпадают. */
+describe('диалог заметки стойки', () => {
+  /* текст длиной 120, как в базе, а блок покажет 40: при совпадении обрезка и полного проверка ничего не стоит */
   const TEXT = `Pauză de masă și ședință cu tot personalul ${'9'.repeat(78)}`
   const NOTE = {
     kind: 'note' as const, id: 7, time: '10:00', min: 600, dur: 60, busy: true,
@@ -1015,9 +979,8 @@ describe('C26.5.3-d: диалог заметки стойки', () => {
     await waitFor(() => expect(document.querySelector('dialog')).toBeTruthy())
   }
 
-  it('⭐ показывает ПОЛНЫЙ текст — тот, что на панели не виден больше нигде', async () => {
-    /* В блоке 40 знаков, в подсказке 80, в базе 120. До этого шага длинную
-       заметку на /admin было не прочитать вовсе, ни одним способом. */
+  it('показывает ПОЛНЫЙ текст — тот, что на панели не виден больше нигде', async () => {
+    /* в блоке 40 знаков, в подсказке 80, в базе 120 */
     vi.stubGlobal('fetch', vi.fn(async () => reply(200, withNote())))
     await openNote()
     expect(document.querySelector('dialog .dp-note-text')?.textContent).toBe(TEXT)
@@ -1039,10 +1002,10 @@ describe('C26.5.3-d: диалог заметки стойки', () => {
     expect(menu).toBeTruthy()
     /* диалога по правой кнопке НЕТ — это меню, а не карточка */
     expect(document.querySelector('dialog[open]')).toBeNull()
-    /* исходы сервера, потом звонок (12.10: запись programată сегодня — `callable`) */
+    /* исходы сервера, потом звонок (запись programată сегодня — `callable`) */
     expect(Array.from(menu.querySelectorAll('button')).map((b) => b.textContent?.trim()))
       .toEqual(['A venit', 'Confirmat', 'Nu răspunde'])
-    /* две ссылки под чертой (08.10): одонтограмма и фиша */
+    /* две ссылки под чертой: одонтограмма и фиша */
     expect(Array.from(menu.querySelectorAll('a')).map((x) => x.getAttribute('href')))
       .toEqual(['/admin/patient/17/odontograma', '/admin/patient/17'])
     fireEvent.click(menu.querySelector('button') as HTMLButtonElement)
@@ -1053,9 +1016,8 @@ describe('C26.5.3-d: диалог заметки стойки', () => {
     await waitFor(() => expect(document.querySelector('.dp-cmenu')).toBeNull())
   })
 
-  it('03.10: «Anulează» в меню правой кнопки сначала СПРАШИВАЕТ (вопрос — с сервера); отказ — без запроса', async () => {
-    /* Слово Олега: «Anulează сразу удаляет его из списка, нужно сначала
-       спросить». Текст вопроса едет в матрице `actions` (core/visits._ASK_CANCEL). */
+  it('«Anulează» в меню правой кнопки сначала СПРАШИВАЕТ (вопрос — с сервера); отказ — без запроса', async () => {
+    /* текст вопроса едет в матрице `actions` (core/visits._ASK_CANCEL) */
     const Q = 'Anulați programarea? Ea dispare din grila zilei; o puteți redeschide din «Lista zilei».'
     const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
     const withCancel = model({ actions: { confirmed: [
@@ -1094,7 +1056,7 @@ describe('C26.5.3-d: диалог заметки стойки', () => {
     expect(f.mock.calls.some((c) => String(c[0]).includes('/status'))).toBe(false)
   })
 
-  it('⛔ у заметки РОВНО ОДНА кнопка, и слово у неё серверное', async () => {
+  it('у заметки РОВНО ОДНА кнопка, и слово у неё серверное', async () => {
     /* Матрица заметки знает два состояния из шести: прихода и исхода у неё
        нет, есть «убрать» и «вернуть». Своего списка в браузере нет. */
     vi.stubGlobal('fetch', vi.fn(async () => reply(200, withNote())))
@@ -1103,7 +1065,7 @@ describe('C26.5.3-d: диалог заметки стойки', () => {
     expect(buttons.map((b) => b.textContent)).toEqual(['Șterge'])
   })
 
-  it('⛔ текст заметки НЕ правится: поля ввода в диалоге нет вовсе', async () => {
+  it('текст заметки НЕ правится: поля ввода в диалоге нет вовсе', async () => {
     /* Маршрута для правки не существует — текст пишется один раз при вставке,
        и ни один UPDATE appointments не трогает колонку service. Поле ввода
        было бы обещанием, которого сервер не выполнит. */
@@ -1115,7 +1077,7 @@ describe('C26.5.3-d: диалог заметки стойки', () => {
     expect(document.querySelectorAll('dialog .dp-card-link').length).toBe(0)
   })
 
-  it('⛔ убрали со второго рабочего места — НАДГРОБИЕ, и кнопок больше нет', async () => {
+  it('убрали со второго рабочего места — НАДГРОБИЕ, и кнопок больше нет', async () => {
     const f = vi.fn(async () => reply(200, withNote()))
     vi.stubGlobal('fetch', f)
     await openNote()
@@ -1132,15 +1094,12 @@ describe('C26.5.3-d: диалог заметки стойки', () => {
     expect(document.querySelector('dialog .dp-note-text')?.textContent).toBe(TEXT)
   })
 
-  it('⭐ «Șterge» шлёт `to` СЕРВЕРА тем же маршрутом статуса — и без вопроса', async () => {
-    /* ⚠️ Это не удаление: заметка переводится в `cancelled`, строка остаётся.
-       ⚠️ Вопрос подтверждения СЕРВЕРНЫЙ и по классу: «Șterge» не спрашивает
-       ничего, спрашивает «Restabilește». Полярность обратная ожидаемой — и
-       чинить её по дороге в React нельзя. */
+  it('«Șterge» шлёт `to` СЕРВЕРА тем же маршрутом статуса — и без вопроса', async () => {
+    /* не удаление — заметка уходит в `cancelled`; вопрос серверный: «Șterge» не спрашивает, спрашивает
+       «Restabilește» — полярность обратная ожидаемой, и чинить её на клиенте нельзя */
     const ask = vi.spyOn(window, 'confirm')
     const f = vi.fn(async (url: string) => (String(url).includes('/status')
-      /* ⚠️ У снятия блокировки нет кода сообщения вовсе: пустая строка
-         числится успехом, и плашки после него не будет ни на одном экране. */
+      /* у снятия блокировки кода сообщения нет: пустая строка — успех без плашки */
       ? cmdReply('', '')
       : reply(200, withNote())))
     vi.stubGlobal('fetch', f as unknown as typeof fetch)
@@ -1158,10 +1117,8 @@ describe('C26.5.3-d: диалог заметки стойки', () => {
   })
 })
 
-describe('C26.5.3-f: перенос перетаскиванием', () => {
-  /** ⛔ Не `fireEvent.drop(el, {clientY})`: в jsdom нет `DragEvent`, и
-   *  testing-library молча откатывается на `window.Event`, который про
-   *  `clientY` не знает — координата пришла бы нулём, а мишень пустой. */
+describe('перенос перетаскиванием', () => {
+  /** Не `fireEvent.drop(el, {clientY})`: в jsdom нет `DragEvent`, и `clientY` пришёл бы нулём. */
   const dragTo = (el: Element, type: 'dragover' | 'drop', clientY: number) =>
     fireEvent(el, new MouseEvent(type, { bubbles: true, cancelable: true, clientY }))
 
@@ -1199,7 +1156,7 @@ describe('C26.5.3-f: перенос перетаскиванием', () => {
     dragTo(document.querySelector('.gridbody .gcol') as HTMLElement, 'drop', y)
   }
 
-  it('⭐ перенос уходит командой, а состояние приезжает КАНАЛОМ', async () => {
+  it('перенос уходит командой, а состояние приезжает КАНАЛОМ', async () => {
     const f = vi.fn(async (url: string) => (String(url).includes('/move')
       ? cmdReply('ok_move', 'Programare mutată')
       : reply(200, model())))
@@ -1274,7 +1231,7 @@ describe('C26.5.3-f: перенос перетаскиванием', () => {
       .toEqual({ date: TODAY, time: '10:05', doctor: 'd2' })
   })
 
-  it('⛔ бросок на СВОЁ ЖЕ место — не перенос: ни диалога, ни запроса', async () => {
+  it('бросок на СВОЁ ЖЕ место — не перенос: ни диалога, ни запроса', async () => {
     /* Сервер такой запрос ПРИНИМАЕТ и пишет строку в летопись пациента, а
        летопись не переписывают. Правило браузерное, и обойтись без него
        нельзя. */
@@ -1289,8 +1246,7 @@ describe('C26.5.3-f: перенос перетаскиванием', () => {
   })
 
   it('занятый час — подсказка в диалоге, и подтвердить нельзя', async () => {
-    /* ⚠️ Это ПОДСКАЗКА: правду говорит сервер под `_BOOK_LOCK`. Но кнопка
-       заперта — иначе регистратура отправляла бы заведомый отказ. */
+    /* это подсказка, правду говорит сервер; но кнопка заперта — иначе регистратура слала бы заведомый отказ */
     vi.stubGlobal('fetch', vi.fn(async () => reply(200, withTwo())))
     await show()
     await dropAt(145)                       // верх ряда 10:00, где стоит визит 2
@@ -1302,7 +1258,7 @@ describe('C26.5.3-f: перенос перетаскиванием', () => {
       .disabled).toBe(true)
   })
 
-  it('⛔ отказ сервера — блок остаётся на месте, и это состояние КАНАЛА', async () => {
+  it('отказ сервера — блок остаётся на месте, и это состояние КАНАЛА', async () => {
     /* React не двигает блок сам: он ушёл командой и вернётся конвертом. На
        отказе двигать нечего — и именно поэтому экран не «откатывает». */
     const f = vi.fn(async (url: string) => (String(url).includes('/move')
@@ -1401,7 +1357,7 @@ describe('«Mută» окна визита: перенос на другой де
   })
 })
 
-describe('C26.5.4: подсветка приехавшей записи', () => {
+describe('подсветка приехавшей записи', () => {
   const NEW_BLOCK = {
     kind: 'appt' as const, id: 2, time: '10:00', min: 600, dur: 60, busy: true,
     movable: true, top: 1, height: 1, col: 0, of: 1, title: '10:00',
@@ -1431,20 +1387,19 @@ describe('C26.5.4: подсветка приехавшей записи', () => 
   const marked = () => Array.from(document.querySelectorAll('.fresh'))
     .map((el) => el.getAttribute('data-appt'))
 
-  it('⛔ первый показ дня не подсвечивает НИЧЕГО, но снимок ПИШЕТ', async () => {
+  it('первый показ дня не подсвечивает НИЧЕГО, но снимок ПИШЕТ', async () => {
     /* Новым является всё, и вспышка целого экрана — это не сигнал, а мигание.
        А снимок обязан лечь, иначе не будет виден следующий приезд. */
     vi.stubGlobal('fetch', vi.fn(async () => reply(200, model())))
     await show()
     expect(marked()).toEqual([])
-    /* ⚠️ Снимок кладёт ЭФФЕКТ, а он доезжает после отрисовки: проверять его
-       сразу — значит проверять не то. */
+    /* снимок кладёт эффект, он доезжает после отрисовки: сразу проверять нельзя */
     await waitFor(() => expect(
       JSON.parse(sessionStorage.getItem(`dp_seen_${TODAY}`) ?? 'null'))
       .toEqual(['1', '1']))
   })
 
-  it('⭐ приехавшая запись подсвечена — и в канве, и в повестке, и ТОЛЬКО она', async () => {
+  it('приехавшая запись подсвечена — и в канве, и в повестке, и ТОЛЬКО она', async () => {
     /* То самое событие, ради которого журнал висит открытым на стойке. */
     const f = vi.fn(async () => reply(200, model()))
     vi.stubGlobal('fetch', f)
@@ -1455,18 +1410,15 @@ describe('C26.5.4: подсветка приехавшей записи', () => 
 
     await waitFor(() => expect(marked().length).toBe(2))
     expect(marked()).toEqual(['2', '2'])
-    /* ⛔ Класс ТОТ ЖЕ, что у легаси: оформление уже лежит в panel.css */
+    /* класс `fresh` — оформление лежит в panel.css */
     expect(document.querySelector('.gridbody [data-appt="2"]')?.className)
       .toContain('fresh')
     expect(document.querySelector('.ag-l [data-appt="2"]')?.className)
       .toContain('fresh')
   })
 
-  it('⛔ пометка НЕ ЗАЛИПАЕТ: снимается по таймеру, а не по animationend', async () => {
-    /* Под `prefers-reduced-motion` анимации нет вовсе, события не будет — а у
-       легаси пометку не снимали никогда, там узел умирал при подмене. Здесь
-       он живёт, и залипшая пометка означала бы, что вторая такая же запись
-       уже не мигнёт. */
+  it('пометка НЕ ЗАЛИПАЕТ: снимается по таймеру, а не по animationend', async () => {
+    /* под reduced-motion события нет; залипшая пометка — вторая такая же запись уже не мигнёт */
     const f = vi.fn(async () => reply(200, model()))
     vi.stubGlobal('fetch', f)
     await show()
@@ -1480,7 +1432,7 @@ describe('C26.5.4: подсветка приехавшей записи', () => 
     expect(document.querySelector('.gridbody [data-appt="2"]')).toBeTruthy()
   })
 
-  it('⛔ СВОЁ действие не подсвечивает ничего: подсветка родится из КАНАЛА', async () => {
+  it('СВОЁ действие не подсвечивает ничего: подсветка родится из КАНАЛА', async () => {
     /* «Приехало» — это то, что сказал канал, а не то, что мы сами сделали
        минуту назад. Если бы подсветку ставило локальное действие, она
        загоралась бы и там, где состояние не менялось вовсе. */
@@ -1501,7 +1453,7 @@ describe('C26.5.4: подсветка приехавшей записи', () => 
   })
 })
 
-describe('06.11: подсветка записи, у которой сменился статус', () => {
+describe('подсветка записи, у которой сменился статус', () => {
   /* тот же день, та же запись №1 — другой статус: так выглядит и своя команда
      (состояние приходит каналом), и статус, поставленный с другого места */
   const turned = () => {
@@ -1521,7 +1473,7 @@ describe('06.11: подсветка записи, у которой сменил
     expect(moved()).toEqual([])
   })
 
-  it('⭐ сменился статус в конверте — подсвечены блок сетки и строка повестки, и только они', async () => {
+  it('сменился статус в конверте — подсвечены блок сетки и строка повестки, и только они', async () => {
     const f = vi.fn(async () => reply(200, model()))
     vi.stubGlobal('fetch', f)
     await show()
@@ -1535,12 +1487,12 @@ describe('06.11: подсветка записи, у которой сменил
     /* это не приезд: `fresh` остаётся новым номерам */
     expect(document.querySelectorAll('.fresh').length).toBe(0)
 
-    /* ⛔ пометка не залипает — снимает таймер, как у `fresh` */
+    /* пометка не залипает — снимает таймер, как у `fresh` */
     await vi.advanceTimersByTimeAsync(1_500)
     await waitFor(() => expect(moved()).toEqual([]))
   })
 
-  it('⛔ опрос без изменений (204) не подсвечивает ничего', async () => {
+  it('опрос без изменений (204) не подсвечивает ничего', async () => {
     const f = vi.fn(async () => reply(200, model()))
     vi.stubGlobal('fetch', f)
     await show()
@@ -1573,7 +1525,7 @@ describe('Premium 2а: ответ пациента ссылкой на глав�
   const vin = () => Array.from(document.querySelectorAll('.gappt.vin')).map((el) => el.getAttribute('data-appt'))
   const plates = () => Array.from(document.querySelectorAll('.dp-ans .dp-ans-t')).map((el) => el.textContent)
 
-  it('⛔ первый показ дня с уже «Vin» (ночной ответ): ни галочки, ни плашки', async () => {
+  it('первый показ дня с уже «Vin» (ночной ответ): ни галочки, ни плашки', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => reply(200, marked('ok', 'sms', ANS('ok')))))
     await show()
     await vi.advanceTimersByTimeAsync(100)
@@ -1582,7 +1534,7 @@ describe('Premium 2а: ответ пациента ссылкой на глав�
     expect(plates()).toEqual([])
   })
 
-  it('⭐ «Vin» приехал опросом: галочка на блоке на миг и плашка «a confirmat prin SMS»; опрос 204 — ничего нового', async () => {
+  it('«Vin» приехал опросом: галочка на блоке на миг и плашка «a confirmat prin SMS»; опрос 204 — ничего нового', async () => {
     const f = vi.fn(async () => reply(200, marked('', '', [])))
     vi.stubGlobal('fetch', f)
     await show()
@@ -1679,8 +1631,7 @@ describe('Premium 2а: ответ пациента ссылкой на глав�
   })
 })
 
-/* Права врача (22.10): учётка `medic` без привязки — пустая панель и
-   подсказка сервера в конверте канала, состоянием под подзаголовком. */
+/* учётка `medic` без привязки: пустая панель и подсказка сервера в конверте, под подзаголовком */
 describe('права врача: подсказка учётки без врача на панели', () => {
   it('notice конверта печатается, без него — нет', async () => {
     const notice = { code: 'no_doctor_link', tone: 'warn', text: 'Contul nu e legat de un medic' }
@@ -1867,7 +1818,7 @@ describe('окно визита: остаётся после «Finalizat», сл
     expect(called(f, '/status')).toHaveLength(1)
   })
 
-  it('прочий исход («A venit») окно закрывает, как раньше', async () => {
+  it('прочий исход («A venit») окно закрывает', async () => {
     const f = server()
     await show()
     fireEvent.click(document.querySelector('.gappt[data-appt="1"]') as HTMLElement)
