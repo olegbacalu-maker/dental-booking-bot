@@ -3,13 +3,8 @@ import { Icon } from '../../components/Icon'
 import { Tooth } from './Tooth'
 import type { Bridge, Odontogram, View } from './chart'
 
-/* Обе дуги и молочный ряд — та же разметка, что у старой страницы
-   (.arch-wrap, .arch, .arch-mid, details.milk). Показывается ОДИН вид:
-   переключает состояние экрана, а не CSS по data-view — второй набор из
-   52 SVG в дереве не нужен, данные обоих видов уже в модели. Легенда с 01.10
-   живёт у рабочего стола (она — фильтр и общая для 2D и 3D). Погашенные
-   фильтром зубы (`dim`) — классом на кнопке, как выбор и черновик.
-   Скобки мостов меряются по кнопкам ВИДИМОГО ряда после раскладки. */
+/* Показывается ОДИН вид — состоянием экрана, а не CSS по data-view: второй набор из 52 SVG в дереве
+   не нужен. Скобки мостов меряются по кнопкам ВИДИМОГО ряда после раскладки. */
 const T = {
   upper: 'Maxilar',
   lower: 'Mandibular',
@@ -64,11 +59,8 @@ function ArchRow({ model, teeth, arcs, view, lower, milk, selected, picked, dirt
   const mine = useMemo(() => (milk ? [] : bridgesIn(model, teeth)), [model, teeth, milk])
   const occ = view === 'ocluzal'
 
-  /* Скобка (acoladă): по кнопкам ряда, как drawBridges старой страницы.
-     ⚠️ Место под скобку (.br-room) даёт CSS до замера: класс стоит в
-     разметке, а не навешивается после — иначе padding сдвинул бы offsetTop
-     уже после того, как его прочли. --arc двигает зуб transform-ом, которого
-     offsetTop не видит, — поправка та же. */
+  /* .br-room стоит в разметке, а не навешивается после замера: padding сдвинул бы уже прочитанный
+     offsetTop. --arc двигает зуб transform-ом, которого offsetTop не видит, — поправка та же. */
   useLayoutEffect(() => {
     const row = ref.current
     if (!row || !mine.length) {

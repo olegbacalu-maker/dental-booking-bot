@@ -62,7 +62,7 @@ const MODEL: Odontogram = {
   surfaces: { M: 'mezial', O: 'ocluzal', D: 'distal', V: 'vestibular', L: 'lingual' },
   surface_states: ['carie', 'obturatie'],
   tooth_states: { ok: 'Sănătos', coroana: 'Coroană', implant: 'Implant', extras: 'Extras', lipsa: 'Lipsă' },
-  // режимы шапки (24.10) — словарь сервера; «Parodonțiu» — бывшая кнопка «Parodont»
+  // режимы шапки — словарь сервера
   modes: [
     { key: 'examinare', label: 'Examinare', kind: 'all', keys: [], bridges: false },
     { key: 'paro', label: 'Parodonțiu', kind: 'perio', keys: [], bridges: false },
@@ -76,7 +76,7 @@ const MODEL: Odontogram = {
 }
 
 const ok = <T,>(data: T, code = '', text = ''): ApiResult<T> => ({ data, code, text, tone: 'ok' })
-/* предпросмотр черновика (волна 2) — тоже `post`: проверки записи смотрят только на запись */
+/* предпросмотр черновика — тоже `post`: проверки записи смотрят только на запись */
 const isPreview = (url: unknown) => String(url).endsWith('/odontogram/preview')
 const saves = () => post.mock.calls.filter((c) => !isPreview(c[0]))
 const btn = (n: number) => document.querySelector(`.odop .arch .tooth-btn[data-n="${n}"]`) as HTMLButtonElement
@@ -84,21 +84,18 @@ const inspector = () => document.querySelector('.insp') as HTMLElement
 const root = () => document.querySelector('.odop') as HTMLElement
 const key = (k: string, target: Element = root()) => fireEvent.keyDown(target, { key: k })
 const hitOf = (n: number, s: string) => btn(n).querySelector(`[data-s='${s}']`) as Element
-/* панель по вкладкам (24.10, макет B): поле живёт на своей вкладке, и помощник
-   сперва открывает её — Suprafețe (кисть, поверхности), Diagnostic (состояние,
-   отметки, пародонт), Tratament (план, мост), Notițe (врач, заметка), Istoric */
+/* поле живёт на своей вкладке панели, и помощник сперва открывает её */
 const tabTo = (name: string) => {
   const t = within(inspector()).getByRole('tab', { name: new RegExp(`^${name}`) })
   if (t.getAttribute('aria-selected') !== 'true') fireEvent.click(t)
 }
-/* кисть (11.10): кнопки «Carie»/«Obturație» в группе «Pensulă»; состояние
-   поверхности читается со строки списка поверхностей (класс sf-…) */
+/* кисть — кнопки группы «Pensulă»; состояние поверхности — со строки списка поверхностей (класс sf-…) */
 const brushBtn = (name: string) => {
   tabTo('Suprafețe')
   return within(within(inspector()).getByRole('group', { name: 'Pensulă' })).getByRole('button', { name: new RegExp(`^${name}`) }) as HTMLButtonElement
 }
 const sfStateOf = (name: string) => (Array.from(sfBtn(name).classList).find((c) => c.startsWith('sf-')) ?? '').slice(3)
-/* состояние зуба — сетка кнопок (08.10): нажатая = состояние, ни одной — «ok» */
+/* состояние зуба — сетка кнопок: нажатая = состояние, ни одной — «ok» */
 const toothState = () => { tabTo('Diagnostic'); return within(inspector()).getByRole('group', { name: 'Starea dintelui' }) }
 const stateOf = () => toothState().querySelector('button[aria-pressed="true"]')?.getAttribute('data-state') ?? 'ok'
 const setState = (k: string) => fireEvent.click(within(toothState()).getByRole('button', { name: MODEL.states[k]! }))
@@ -169,7 +166,7 @@ describe('OdontogramScreen', () => {
     expect(get).toHaveBeenCalledWith('/patients/5/odontogram', expect.anything())
   })
 
-  it('лист печати: шапка с именем и датой, заголовок документа на время печати — имя (08.11)', async () => {
+  it('лист печати: шапка с именем и датой, заголовок документа на время печати — имя', async () => {
     /* Слушатели печати ставит ПАССИВНЫЙ эффект стола: зубы уже в DOM, а эффект под нагрузкой ещё в
        планировщике — «beforeprint» раньше него никто не слышит, и на листе остаётся дата отрисовки.
        Ждём сам слушатель, а не время: «afterprint» — его ставит только печать, а «beforeprint» на окно
@@ -202,7 +199,7 @@ describe('OdontogramScreen', () => {
     const insp = inspector()
     expect(within(insp).getByText('16', { selector: 'b' })).toBeTruthy()
     expect(within(insp).getByText('Maxilar')).toBeTruthy()
-    // кариес живёт на поверхностях (11.10): в сетке «Starea dintelui» ничего не нажато, кисть доступна
+    // кариес живёт на поверхностях: в сетке «Starea dintelui» ничего не нажато, кисть доступна
     expect(stateOf()).toBe('ok')
     expect(within(toothState()).queryByRole('button', { name: 'Carie' })).toBeNull()
     expect(brushBtn('Carie').disabled).toBe(false)
@@ -244,7 +241,7 @@ describe('OdontogramScreen', () => {
     fireEvent.click(within(insp).getByText('Salvează'))
     expect(await screen.findByText('Fișa pacientului a fost actualizată')).toBeTruthy()
     // состояние зуба форма показала как есть («carie» из модели) — state0 = state, карта — намерение
-    // запись — пачкой (волна 2): зуб с намерением явным полем и `base` — каким его показали
+    // запись — пачкой: зуб с намерением явным полем и `base` — каким его показали
     expect(saves()).toEqual([['/patients/5/teeth', { teeth: [{
       n: 16, state: 'carie', state0: 'carie', note: 'distal', doctor: 'Dr. Activ Doi',
       surfaces: { M: 'carie', O: 'obturatie', D: 'carie' }, marks: ['tratament'],
@@ -327,7 +324,7 @@ describe('OdontogramScreen', () => {
 })
 
 describe('C22: поверхность как первичный жест, черновик, клавиатура, меню', () => {
-  it('кисть (11.10): «Carie»/«Obturație» в руке красят поверхности на рисунке и в списке поверхностей, повтор снимает, кисть липкая, Esc отпускает; без кисти клик — выбор', async () => {
+  it('кисть: «Carie»/«Obturație» в руке красят поверхности на рисунке и в списке поверхностей, повтор снимает, кисть липкая, Esc отпускает; без кисти клик — выбор', async () => {
     open()
     await waitFor(() => expect(btn(16)).toBeTruthy())
     fireEvent.click(hitOf(16, 'O'))                        // без кисти — выбор зуба и поверхности, не правка
@@ -514,7 +511,7 @@ describe('C22: поверхность как первичный жест, чер
     expect(post).not.toHaveBeenCalled()                    // меню не пишет само
     fireEvent.contextMenu(btn(21))
     expect(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: 'Coroană' }).getAttribute('aria-checked')).toBe('true')
-    // 03.10: отметки — на самом зубе, под чертой, НЕЗАВИСИМО от состояния
+    // отметки — на самом зубе, под чертой, НЕЗАВИСИМО от состояния
     const nerv = within(screen.getByRole('menu')).getByRole('menuitemcheckbox', { name: 'Nerv extras' })
     expect(nerv.getAttribute('aria-checked')).toBe('false')
     fireEvent.click(nerv)
@@ -569,7 +566,7 @@ describe('замер пародонта в инспекторе', () => {
     expect(document.querySelector('.i-perio')).toBeNull()
   })
 
-  // 06.10: тот же осмотр числами — таблица шести точек вместо строки
+  // тот же осмотр числами — таблица шести точек вместо строки
   const LAYER: NonNullable<Odontogram['perio_layer']> = {
     exam: { id: 7, at: '18.09.2026' },
     rows: { '16': { tooth: 16, pd: [3, 2, 3, 4, 2, 6], rec: [1, 0, 0, 0, 0, 2], bop: '010010', mob: 1, furc: 2, cal: [4, 2, 3, 4, 2, 8] } },
@@ -639,7 +636,7 @@ describe('вид 3D (B7)', () => {
     expect(root().getAttribute('data-view')).toBe('ocluzal')
   })
 
-  it('фокус камеры (01.10): F и «Apropie» — переключатель на выбранном зубе, только в 3D; без сцены кнопка выключена, состояние живёт', async () => {
+  it('фокус камеры: F и «Apropie» — переключатель на выбранном зубе, только в 3D; без сцены кнопка выключена, состояние живёт', async () => {
     open(16)
     await waitFor(() => expect(btn(16)).toBeTruthy())
     key('f')                                                 // в 2D клавиша молчит
@@ -682,11 +679,11 @@ describe('вид 3D (B7)', () => {
     localStorage.removeItem('dp_odo_view')
   })
 
-  it('слой «Numere» по умолчанию выключен (11.10), остальные слои — как прежде', async () => {
+  it('слой «Numere» по умолчанию выключен, остальные слои включены', async () => {
     localStorage.setItem('dp_odo_view', '3d')
     open()
     await screen.findByText(/3D nu s-a încărcat/)
-    // слои — в поповере «Straturi» у зума (раскладка B, 25.10)
+    // слои — в поповере «Straturi» у зума
     fireEvent.click(screen.getByRole('button', { name: 'Straturi' }))
     const tog = (k: string) => document.querySelector(`[data-tog="${k}"]`)?.getAttribute('aria-pressed')
     expect(tog('labels')).toBe('false')
@@ -696,7 +693,7 @@ describe('вид 3D (B7)', () => {
     localStorage.removeItem('dp_odo_view')
   })
 
-  it('раскладка B (25.10): «Straturi» — поповер у зума; открывается и без сцены, закрывают повтор, Esc и нажатие мимо; Esc не снимает черновик', async () => {
+  it('раскладка B: «Straturi» — поповер у зума; открывается и без сцены, закрывают повтор, Esc и нажатие мимо; Esc не снимает черновик', async () => {
     localStorage.setItem('dp_odo_view', '3d')
     open(16)
     await screen.findByText(/3D nu s-a încărcat/)
@@ -727,7 +724,7 @@ describe('вид 3D (B7)', () => {
     localStorage.removeItem('dp_odo_view')
   })
 
-  it('раскладка B (25.10): на странице — имя пациента ссылкой в фишу и метка страницы; ряд зубов — группа «Harta dinților»', async () => {
+  it('раскладка B: на странице — имя пациента ссылкой в фишу и метка страницы; ряд зубов — группа «Harta dinților»', async () => {
     open(16)
     await waitFor(() => expect(btn(16)).toBeTruthy())
     expect(root().hasAttribute('data-page')).toBe(true)
@@ -740,7 +737,7 @@ describe('вид 3D (B7)', () => {
     expect(screen.getByRole('button', { name: 'Punte nouă' }).getAttribute('title')).toBe('Punte nouă')
   })
 
-  it('ракурсы значками (Олег 24.10): у каждого вида свой значок из layout._I, имя — в aria-label и подсказке; «2D» — значок и слово', async () => {
+  it('ракурсы значками: у каждого вида свой значок из layout._I, имя — в aria-label и подсказке; «2D» — значок и слово', async () => {
     localStorage.setItem('dp_odo_view', '3d')
     open(16)
     await screen.findByText(/3D nu s-a încărcat/)
@@ -770,7 +767,7 @@ describe('вид 3D (B7)', () => {
   })
 })
 
-describe('карта зубов коронками (11.10)', () => {
+describe('карта зубов коронками', () => {
   const mapBtn = (n: number) => document.querySelector(`.dp-tm-btn[data-n="${n}"]`) as HTMLButtonElement
 
   it('кнопка карты — тот же окклюзионный SVG сервера и номер со стороны корней; полоски и точек нет', async () => {
@@ -807,7 +804,7 @@ describe('карта зубов коронками (11.10)', () => {
 })
 
 describe('B7 · планшет: инспектор — шторка', () => {
-  it('выбранный зуб — в data-sel рабочего стола (по нему CSS пальцем показывает шторку); «Închide» снимает выбор, черновик остаётся (волна 2)', async () => {
+  it('выбранный зуб — в data-sel рабочего стола (по нему CSS пальцем показывает шторку); «Închide» снимает выбор, черновик остаётся', async () => {
     open()
     await waitFor(() => expect(btn(16)).toBeTruthy())
     expect(root().getAttribute('data-sel')).toBeNull()
@@ -818,8 +815,7 @@ describe('B7 · планшет: инспектор — шторка', () => {
     fireEvent.click(within(inspector()).getByRole('button', { name: 'Închide' }))
     expect(root().getAttribute('data-sel')).toBeNull()
     expect(within(inspector()).queryByRole('button', { name: 'Închide' })).toBeNull()
-    // до 25.10 «Închide» выбрасывал черновик молча; теперь зуб помечен, а
-    // записать его можно и без выбранного зуба — подвал остаётся
+    // зуб помечен, и записать его можно без выбранного зуба — подвал остаётся
     expect(btn(16).className).toContain('dirty')
     expect(within(inspector()).getByText('Nesalvat: dintele 16')).toBeTruthy()
     expect(within(inspector()).getByRole('button', { name: 'Salvează' })).toBeTruthy()
@@ -829,12 +825,12 @@ describe('B7 · планшет: инспектор — шторка', () => {
   })
 })
 
-describe('зуб → план (01.10)', () => {
+describe('зуб → план', () => {
   const dlg = () => document.querySelector('dialog.dp-plan-dlg') as HTMLDialogElement
   const proc = () => within(dlg()).getByLabelText('Procedură (ex. Coroană zirconiu)') as HTMLInputElement
 
   it('из меню зуба: диалог с номером, врач зуба подставлен, позиция уходит на маршрут плана; модель из ответа — план зуба сразу во вкладке', async () => {
-    /* 24.10: `?odo=1` — в ответе модель одонтограммы с планом зуба (вкладка «Tratament») */
+    /* `?odo=1` — в ответе модель одонтограммы с планом зуба (вкладка «Tratament») */
     const planned: Odontogram = {
       ...MODEL,
       plan: { '16': [{ id: 31, procedure: 'Coroană zirconiu', status: 'planificat', label: 'Planificat', doctor: 'Dr. Activ Doi',
@@ -941,7 +937,7 @@ describe('зуб → план (01.10)', () => {
     fireEvent.keyDown(proc(), { key: 'ArrowDown' })
     expect(within(within(dlg()).getByRole('listbox')).getAllByRole('option').map((o) => o.textContent))
       .toEqual(['Consultație', 'Igienizare'])
-    /* ⛔ Esc закрывает список, а не окно с зубом */
+    /* Esc закрывает список, а не окно с зубом */
     fireEvent.keyDown(proc(), { key: 'Escape' })
     expect(within(dlg()).queryByRole('listbox')).toBeNull()
     expect(dlg().hasAttribute('open')).toBe(true)
@@ -1020,7 +1016,7 @@ describe('зуб → план (01.10)', () => {
   })
 })
 
-describe('легенда-фильтр (01.10)', () => {
+describe('легенда-фильтр', () => {
   it('toothMatches: состояние целиком, на поверхности или отметкой; dimmedTeeth и счётчик по модели', () => {
     const t16 = MODEL.teeth['16']!
     expect(toothMatches(t16, 'carie')).toBe(true)          // M: carie при state carie
@@ -1076,7 +1072,7 @@ describe('легенда-фильтр (01.10)', () => {
     expect(leg().getAttribute('data-filter')).toBeNull()
   })
 
-  it('прикус на «Pe tot ecranul» (этап 3, 07.11): зуб не выбран — панель держит запись строкой сервера и ссылку в фишу; формы здесь нет (GET фиши — открытие, закон 195)', async () => {
+  it('прикус на «Pe tot ecranul»: зуб не выбран — панель держит запись строкой сервера и ссылку в фишу; формы здесь нет (GET фиши — открытие, закон 195)', async () => {
     const oc = { recorded: true, fields: {}, summary: 'Angle III · overbite 1 mm', teeth: { incrucisata: [], deschisa: [] } }
     get.mockResolvedValue(ok({ ...MODEL, ocluzie: oc }))
     open()

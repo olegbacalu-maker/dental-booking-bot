@@ -11,10 +11,8 @@ import { PerioWorkbench } from './PerioWorkbench'
 import { examOf, perio, type PerioModel } from './perio'
 import { PERIO_LEAVE, PERIO_UNSAVED, usePerio } from './usePerio'
 
-/* Пародонтограмма (C23) на всю ширину: сайдбар узкий — рамку даёт сервер. Сам
-   лист (дуги, ввод диктовкой, итог, шапка с осмотрами) — в `PerioWorkbench`,
-   он же стоит во вкладке Parodontogramă фиши (B6, шаг 3). Здесь — загрузка,
-   осмотр из адреса, «уход» к другому осмотру и плашки. */
+/* Пародонтограмма на всю ширину: узкий сайдбар даёт сервер. Лист — в `PerioWorkbench`; здесь
+   загрузка, осмотр из адреса, «уход» к другому осмотру и плашки. */
 const T = {
   notFound: 'Fișa nu există sau a fost ștearsă.',
   offline: 'Programul nu răspunde. Reîncercați.',
@@ -26,11 +24,7 @@ interface Props {
   navigate?: (url: string) => void
 }
 
-/**
- * Данные грузит роутер (B2.3): фишу — из пути, осмотр — из `?exam=` ТЕКУЩЕГО
- * адреса. Владелец «какой осмотр» — адрес, и больше никто; на экране — эхо
- * сервера (`model.exam`): чужой или несуществующий номер он сводит к свежему.
- */
+/** Какой осмотр — решает только адрес (`?exam=`); на экране эхо сервера: чужой номер он сводит к свежему. */
 export const loadPerio: RouteLoad<PerioModel> = (signal, params, q) =>
   perio.get(Number(params.pid), examOf(q), signal)
 
@@ -46,11 +40,8 @@ export function PerioScreen({ pid, navigate = defaultNavigate }: Props) {
     if (!leaveIfSignedOut(err)) setToast({ tone: 'err', text: err.text || T.offline })
   }, [leaveIfSignedOut])
   const data = state.status === 'ready' ? state.data : null
-  /* ⛔ Переход к ДРУГОМУ осмотру ждёт загрузчика, а роутер тем временем держит
-     прежний. Его не показывать: набранная в этот миг цифра ушла бы в запись,
-     которую человек только что покинул. Ответ POST (новый или оставшийся
-     осмотр) уже И ЕСТЬ тот, куда ведёт адрес, — он остаётся на экране, как и
-     до роутера. */
+  /* Пока роутер везёт ДРУГОЙ осмотр, прежний не показывать: цифра ушла бы в покинутую запись.
+     Ответ POST уже И ЕСТЬ осмотр адреса — он остаётся на экране. */
   const leaving = pending && data !== null
     && examOf(new URLSearchParams(target?.search ?? '')) !== (data.exam?.id ?? null)
   const model = leaving ? null : data
@@ -93,10 +84,8 @@ export function PerioScreen({ pid, navigate = defaultNavigate }: Props) {
   }
 
   const goExam = (id: number) => {
-    // ⛔ Сначала В ЗАГРУЗКУ, потом запрос: иначе прежний осмотр висит на экране
-    // весь ответ, а набранная в этот миг цифра уходит в него — в запись,
-    // которую человек только что покинул. Загрузку рисует `leaving`, а
-    // `flushSync` ставит её на экран ещё в этом событии, как это делал reset().
+    // Сначала В ЗАГРУЗКУ, потом запрос: иначе цифра, набранная за время ответа, ушла бы в покинутый
+    // осмотр; `flushSync` ставит загрузку (`leaving`) на экран ещё в этом событии.
     goTo(id, true)
   }
 

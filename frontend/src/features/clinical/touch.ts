@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 
-/* Одонтограмма под палец (B7 · планшет, 26.09.2026). Олег стоял у кресла:
-   «у него прямо над креслом планшет… включил программу и быстро записал данные
-   по одонтограмме»; iPad и Android — «надо сделать на оба». Всё здесь
-   включается ТОЛЬКО для касания и пера: рабочий стол мышью не меняется.
-   Сам режим «у кресла» — отдельная работа (сессия «сетевая настройка»). */
+/* Под палец, iPad и Android: всё здесь включается ТОЛЬКО для касания и пера, мышью стол не меняется. */
 
 /** Удержание, после которого касание — «долгое нажатие», мс. */
 export const LONG_MS = 500
@@ -65,14 +61,7 @@ export interface LongPress {
   onContextMenuCapture?: (e: MouseEvent<HTMLElement>) => void
 }
 
-/**
- * Долгое нажатие пальцем → `fire(x, y)` в точке касания.
- * ⛔ Не через contextmenu: Safari на iPad на долгом нажатии его не шлёт вовсе
- * (меню пальцем открыть было бы нечем), а Chrome на Android шлёт — поэтому
- * contextmenu после сработавшего нажатия гасится (меню открылось бы дважды).
- * Следующий click тоже гасится: отпускание пальца иначе выбрало бы зуб или
- * переключило поверхность. Мышь сюда не попадает — у неё правая кнопка.
- */
+/** Долгое нажатие → `fire(x, y)`; не через contextmenu: Safari на iPad его не шлёт, а с Android — гасится. */
 export function useLongPress(fire: ((x: number, y: number) => void) | undefined): LongPress {
   const pending = useRef<{ id: number; x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null)
   const fired = useRef(false)

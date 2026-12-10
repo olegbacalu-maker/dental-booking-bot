@@ -8,8 +8,7 @@ import type { ServiceOption } from '../patients/card/planService'
    поверхностей `data-s`), клиент — композицией и интерактивом. Второго
    словаря состояний и второй геометрии здесь нет. */
 
-/** Вид одонтограммы: два рисунка сервера и объёмный (B7); 2D-компоненты
- *  различают только «ocluzal», для них 3D — то же, что frontal. */
+/** Два рисунка сервера и объёмный; 2D-компоненты различают только «ocluzal», для них 3D — это frontal. */
 export type View = 'frontal' | 'ocluzal' | '3d'
 export type Jaw = 'sus' | 'jos'
 
@@ -17,13 +16,12 @@ export type Jaw = 'sus' | 'jos'
  *  готовая подпись. Пародонтограмма даёт компоненту `Tooth` ровно это —
  *  второго рисовальщика зуба в клиенте не будет (контракт clinical-chart.md). */
 export interface ToothVisual {
-  /** Подпись зуба словами — та же, что title кнопки старой страницы. */
+  /** Подпись зуба словами. */
   title: string
   svg: { frontal: string; occlusal: string }
 }
 
-/** Размеры зуба для объёмного вида, мм, — с сервера (`teeth_svg.tooth_geom`):
- *  клиент строит по ним форму, но ничего клинического не считает (B7). */
+/** Размеры зуба для 3D, мм, — с сервера (`teeth_svg.tooth_geom`): клиент строит форму, клинического не считает. */
 export interface ToothGeom {
   md: number
   bl: number
@@ -52,12 +50,11 @@ export interface ToothInfo extends ToothVisual {
   mk: string[]
   mkx: string
   milk: boolean
-  /** Название по позиции («Incisiv central») и сторона пациента («dreapta»/
-   *  «stânga») — слова сервера для панели зуба (08.10, макет). */
+  /** Название по позиции и сторона пациента — слова сервера для панели зуба. */
   name?: string
   side?: string
   bridge: { role: string; material: string } | null
-  /** есть у каждого зуба модели с B7 ступени 1; необязателен, пока 3D не читает его */
+  /** есть у каждого зуба модели; необязателен, пока 3D не читает его */
   geom?: ToothGeom
 }
 
@@ -99,9 +96,7 @@ export interface LegendItem {
   svg: string
 }
 
-/** Режим рабочего стола (Олег 24.10, макет B) — словарь сервера
- *  (`odontogram.MODES`). Режим — фильтр ЭКРАНА по записанным данным: в
- *  запись, 043/e и печать не попадает. Ключи `keys` — те же, что у легенды. */
+/** Режим — словарь сервера (`odontogram.MODES`), фильтр ЭКРАНА: в запись, 043/e и печать не попадает. */
 export interface ChartMode {
   key: string
   label: string
@@ -159,8 +154,7 @@ export interface Odontogram {
   bridges: Bridge[]
   legend: { frontal: LegendItem[]; occlusal: LegendItem[] }
   states: Record<string, string>
-  /** состояния про ВЕСЬ зуб (коронка, имплант, удалён, отсутствует + ok):
-   *  `carie`/`obturatie` вводятся только по поверхностям кистью (11.10) */
+  /** состояния про ВЕСЬ зуб; `carie`/`obturatie` вводятся только кистью по поверхностям */
   tooth_states: Record<string, string>
   /** цвет состояния и отметки — тот же, что у 2D и легенды (`teeth_svg.COLORS` + `MARK_COLORS`) */
   palette?: Record<string, string>
@@ -176,36 +170,22 @@ export interface Odontogram {
   doctors: string[]
   /** прайс клиники — подсказки процедуры в «Adaugă în plan» */
   services?: ServiceOption[]
-  /** Последний пародонтальный замер по зубам: дата, id осмотра и ГОТОВАЯ
-   *  фраза сервера. ⛔ Своей фразы у клиента нет — слова про глубину и степени
-   *  живут в `perio.py`, как `sfx` у поверхностей. Пусто, если осмотра с
-   *  измерениями у пациента ещё не было. */
+  /** Последний пародонтальный замер по зубам — ГОТОВОЙ фразой сервера (`perio.py`), своей у клиента нет. */
   perio?: Record<string, { at: string; exam: number; text: string }>
-  /** Тот же осмотр ЧИСЛАМИ (06.10) — слой пародонта в 3D и таблица точек в
-   *  инспекторе. CAL, пороги и цвета полосы — с сервера (`perio.layer`).
-   *  null — осмотра с измерениями нет. */
+  /** Тот же осмотр ЧИСЛАМИ — слой в 3D и таблица точек; CAL, пороги и цвета — сервера; null — замера нет. */
   perio_layer?: PerioLayer | null
-  /** Позиции плана по зубам (24.10, вкладка «Tratament» панели зуба). У зуба
-   *  без позиций ключа нет; позиция «на весь рот» (без зуба) сюда не едет. */
+  /** Позиции плана по зубам; у зуба без позиций ключа нет, позиция «на весь рот» сюда не едет. */
   plan?: Record<string, ToothPlanItem[]>
-  /** Прошлые визиты для «Compară» (25.10), свежие первыми; старые засевы
-   *  проверок их не несут — кнопка тогда выключена. */
+  /** Прошлые визиты для «Compară», свежие первыми; их нет — кнопка выключена. */
   visits?: CompareVisit[]
-  /** Запись прикуса «Ocluzia» для 3D (07.11, этап 2). Старые засевы проверок
-   *  её не несут. `recorded: false` — «не записано» (не «норма»): сцена стоит в
-   *  положении по умолчанию и выводов не делает. `summary` — та же строка, что
-   *  печатает 043/e; зубы граф — готовыми списками сервера (`ocluzie.teeth_of`),
-   *  ⛔ своего разбора текста у клиента нет. Цвета подсветки — `palette`
-   *  (`ocl_incrucisata`, `ocl_deschisa`). */
+  /** Прикус для 3D; `recorded: false` — «не записано», не «норма»; зубы — готовыми списками сервера. */
   ocluzie?: OdontogramOcluzie
   /** Свежая фиша — ТОЛЬКО в ответе записи зуба, которая её попросила
    *  (`?card=1`, см. `saveTooth`). Её тип знает фиша, а не этот модуль. */
   card?: unknown
 }
 
-/** Прошлый визит для сравнения (волна 2, 25.10): прошлые ДНИ без отменённых
- *  и неявок — правило сервера (`odontogram.compare_visits`); `known` — есть ли
- *  история зубов на конец дня визита (она копится с обновления). */
+/** Прошлый визит (`odontogram.compare_visits`); `known` — есть ли история зубов на конец его дня. */
 export interface CompareVisit {
   id: number
   /** dd.mm.yyyy */
@@ -253,9 +233,7 @@ export interface ToothSave {
   marks: string[]
 }
 
-/** Каким экран ПОКАЗАЛ зуб, когда начал его править (волна 2, 25.10): сервер
- *  сверяет его с записью (`db.set_teeth`) — зуб, изменённый с тех пор на
- *  другом компьютере, даёт отказ 409 `odo_conflict`, и не пишется ничего. */
+/** Каким экран ПОКАЗАЛ зуб: изменённый с тех пор на другом компьютере даёт 409, и не пишется ничего. */
 export interface ToothBase {
   state: string
   sfst: Record<string, string>
@@ -278,9 +256,7 @@ export interface BridgeSave {
   doctor: string
 }
 
-/** Позиция плана С ЗУБА (01.10; Олег 27.09: «одонтограмма с планом не
- *  связана»): те же поля и те же строки, что шлёт форма плана фиши
- *  (`patients/card › PlanForm`) — правила у сервера одни (`_add_plan`). */
+/** Позиция плана С ЗУБА: те же поля, что у формы плана фиши, — правила у сервера одни (`_add_plan`). */
 export interface PlanAdd {
   tooth: string
   procedure: string
@@ -290,8 +266,7 @@ export interface PlanAdd {
   service_id?: string
 }
 
-/** Подпись поверхности на экране: у верхней челюсти язычная — нёбная, «P»;
- *  ключ данных остаётся «L» (решение Олега 18.09). */
+/** Подпись поверхности: у верхней челюсти язычная — нёбная, «P»; ключ данных остаётся «L». */
 export function surfaceLetter(letter: string, jaw: Jaw): string {
   return letter === 'L' && jaw === 'sus' ? 'P' : letter
 }
@@ -329,11 +304,7 @@ const P = (pid: number) => `/patients/${pid}`
 export const chart = {
   get: (pid: number, signal?: AbortSignal) =>
     api.get<Odontogram>(`${P(pid)}/odontogram`, signal ? { signal } : {}),
-  /** «Salvează tot» (волна 2, 25.10): черновики всех зубов одной записью — всё
-   *  или ничего (`api_teeth_save`). `q` дописывается к адресу: фиша шлёт
-   *  `?card=1…` и получает рядом с моделью свежую себя — перечитывать её
-   *  открытием (а это строка журнала доступа) не нужно. Запись по одному
-   *  зубу (`POST …/teeth/{n}`) на сервере осталась, экран её больше не зовёт. */
+  /** Черновики всех зубов одной записью, всё или ничего; `q` — хвост, по которому фиша едет в ответе. */
   saveTeeth: (pid: number, teeth: TeethItem[], q = '') =>
     api.post<Odontogram>(`${P(pid)}/teeth${q}`, { teeth }),
   /** Черновик РИСУНКОМ до записи: зубы такими, какими их сделала бы запись
@@ -341,28 +312,20 @@ export const chart = {
    *  летописи и без «Fișa deschisă» (`api_odontogram_preview`). */
   preview: (pid: number, teeth: TeethItem[], signal?: AbortSignal) =>
     api.post<{ teeth: Record<string, ToothInfo> }>(`${P(pid)}/odontogram/preview`, { teeth }, signal ? { signal } : {}),
-  /** «Compară» (25.10): что изменилось у зубов с визита `visit` — ничего не
-   *  пишет, ни «Fișa deschisă» (`api_odontogram_compare`). */
+  /** Что изменилось у зубов с визита — ничего не пишет, ни «Fișa deschisă». */
   compare: (pid: number, visit: number, signal?: AbortSignal) =>
     api.get<Compare>(`${P(pid)}/odontogram/compare?visit=${visit}`, signal ? { signal } : {}),
   addBridge: (pid: number, body: BridgeSave) =>
     api.post<Odontogram>(`${P(pid)}/bridges`, body),
   delBridge: (pid: number, bid: number) =>
     api.post<Odontogram>(`${P(pid)}/bridges/${bid}/delete`, {}),
-  /** Позиция плана с зуба — маршрут плана фиши с `?odo=1` (24.10): в ответе
-   *  свежая МОДЕЛЬ одонтограммы — план зуба во вкладке «Tratament» сразу с
-   *  позицией. `q` — тот же хвост, что у записи зуба: фиша шлёт `?card=1…` и
-   *  получает рядом с моделью себя (`card`). */
+  /** Позиция плана с зуба — маршрут плана фиши с `?odo=1`: в ответе свежая МОДЕЛЬ; `q` — как у записи. */
   addPlan: (pid: number, body: PlanAdd, q = '') =>
     api.post<Odontogram>(`${P(pid)}/plan?odo=1${q ? `&${q.replace(/^\?/, '')}` : ''}`, body),
   /** Набор из шаблона клиники с зуба — маршрут шаблона фиши с `?odo=1`; ответ и хвост `q` — как у `addPlan`. */
   planFromTemplate: (pid: number, body: PlanFromTpl, q = '') =>
     api.post<Odontogram>(`${P(pid)}/plan/from-template?odo=1${q ? `&${q.replace(/^\?/, '')}` : ''}`, body),
-  /** Запись прикуса из панели рабочего стола (этап 3 «ocluzie», форма — та же
-   *  `OcluziaCard`): маршрут фиши с `?odo=1` — в ответе свежая МОДЕЛЬ, и сцена
-   *  берёт позу и обводку сразу, своего кэша прикуса у неё нет; `q` — хвост
-   *  записи зуба (`?card=1…`), фиша едет рядом (`card`). Правило записи одно
-   *  (`routes._save_ocluzie`). */
+  /** Прикус из панели — маршрут фиши с `?odo=1`: в ответе МОДЕЛЬ, сцена берёт позу сразу; `q` — как у записи. */
   saveOcluzie: (pid: number, fields: Record<string, string>, q = '') =>
     api.post<Odontogram>(`${P(pid)}/ocluzie?odo=1${q ? `&${q.replace(/^\?/, '')}` : ''}`, fields),
 }
@@ -383,9 +346,7 @@ export function archIndex(model: Odontogram, n: number): number {
   return u >= 0 ? u : 100 + model.arches.lower.indexOf(n)
 }
 
-/** Легенда как фильтр (01.10): зуб «про это», если состояние у него целиком,
- *  на любой поверхности или отметкой. Ключи — те же, что у легенды сервера
- *  (`legend[].key`: состояния и отметки); второго словаря нет. */
+/** Зуб «про это» — состоянием целиком, на поверхности или отметкой; ключи — легенды сервера. */
 export function toothMatches(info: Pick<ToothInfo, 'state' | 'sfst' | 'mk'>, key: string): boolean {
   return info.state === key || Object.values(info.sfst).includes(key) || info.mk.includes(key)
 }
@@ -443,9 +404,7 @@ export function modeCount(model: Odontogram, mode: ChartMode): number | null {
   return set ? shownTeeth(model).filter((n) => set.has(n)).length : 0
 }
 
-/** Что гасит экран (24.10): режим задаёт набор — гаснет всё вне его, легенда
- *  сужает внутри — гаснет и то, что не про её пункт. Ни режима, ни легенды —
- *  никого. */
+/** Что гасит экран: всё вне набора режима и, внутри, всё не про пункт легенды. */
 export function screenDim(model: Odontogram, mode: ChartMode | null, key: string | null): ReadonlySet<number> {
   const set = modeSet(model, mode)
   if (!set) return dimmedTeeth(model, key)
@@ -456,9 +415,7 @@ export function screenDim(model: Odontogram, mode: ChartMode | null, key: string
 
 export type Arrow = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown'
 
-/** Сосед для стрелок (C22): влево/вправо — по ряду в порядке экрана,
- *  вверх/вниз — та же позиция другой челюсти; молочные — в своей паре
- *  рядов. Ничего не выбрано — первый зуб верхней дуги. Соседа нет — null. */
+/** Сосед для стрелок: влево/вправо — по ряду экрана, вверх/вниз — та же позиция другой челюсти. */
 export function neighbour(model: Odontogram, n: number | null, key: Arrow): number | null {
   const a = model.arches
   if (n === null) return a.upper[0] ?? null
