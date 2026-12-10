@@ -1,10 +1,4 @@
-"""Ответ на действие: словарь MSG_BANNER и его читатели.
-
-Коды, которыми маршруты отвечают друг другу и пользователю. Словарь общий
-намеренно: как только каждый модуль заведёт свои тексты, «Programare adăugată»
-начнёт звучать в трёх вариантах. ⛔ Имя MSG_BANNER вне этого файла, `banners`
-и `license_pages` — нарушение (держит `test_structure`); остальным — `msg_*`.
-"""
+"""Ответ на действие: общий словарь MSG_BANNER и его читатели `msg_*`."""
 from __future__ import annotations
 
 import html
@@ -19,7 +13,7 @@ from .icons import _ic
 
 
 MSG_BANNER = {
-    # Ворота лицензии (core/license.py, L4): один код на страницы и на JSON
+    # ворота лицензии (core/license.py): один код на страницы и на JSON
     "license_readonly": ("err", "Programul este în regim de citire: abonamentul a "
                                 "expirat. Datele se pot consulta, tipări și exporta; "
                                 "pentru a continua lucrul, activați abonamentul."),
@@ -38,8 +32,8 @@ MSG_BANNER = {
                                      "fișierul a fost modificat sau este corupt"),
     "license_older": ("err", "Fișierul este mai vechi decât licența deja activată"),
     "license_terms": ("err", "Bifați acceptarea Termenilor și condițiilor și trimiteți din nou"),
-    # Активация без файла (26.09): заявка на пробный со страницы активации;
-    # коды — license.REQUEST_*. Отказ сервера страница дописывает его словами.
+    # активация без файла: заявка на пробный со страницы активации; коды — license.REQUEST_*,
+    # отказ сервера страница дописывает его словами
     "license_requested": ("ok", "Cererea a fost trimisă la DentPilot — programul se activează "
                                 "singur imediat ce o aprobăm"),
     "license_request_refused": ("err", "DentPilot nu a primit cererea"),
@@ -52,9 +46,8 @@ MSG_BANNER = {
                                    "de activare pe e-mailul clinicii"),
     "license_code_bad": ("err", "Codul nu este corect sau a expirat — verificați e-mailul sau "
                                 "trimiteți din nou cererea pentru un cod nou"),
-    # Автообновление (L13): ответ кнопки «Verifică acum» на странице лицензии;
-    # коды — license.RENEW_CODES, по одному на исход запроса к серверу
-    # Файл клинике не показывается (02.10): слова — про лицензию и срок
+    # «Verifică acum» на странице лицензии: коды — license.RENEW_CODES, по одному на исход;
+    # файла клиника не видит — слова про лицензию и срок
     "license_renewed": ("ok", "Licența a fost reînnoită de pe serverul DentPilot"),
     "license_renew_same": ("ok", "Nu există o licență mai nouă pe serverul DentPilot"),
     "license_renew_offline": ("err", "Serverul DentPilot nu a răspuns — verificați conexiunea "
@@ -65,7 +58,7 @@ MSG_BANNER = {
                                  "contactați DentPilot"),
     "license_renew_none": ("err", "Licența activată nu are adresă de reînnoire — "
                                   "contactați DentPilot"),
-    # E-mail клиники (27.10): ответы блока «Adresa de e-mail» на странице лицензии;
+    # e-mail клиники: ответы блока «Adresa de e-mail» на странице лицензии;
     # коды — license.EMAIL_*. Отказ сервера страница дописывает его словами.
     "license_email_sent": ("ok", "Am trimis un e-mail nou cu linkul și codul de confirmare — "
                                  "verificați și dosarul Spam"),
@@ -75,7 +68,7 @@ MSG_BANNER = {
     "license_email_refused": ("err", "DentPilot nu a acceptat cererea"),
     "license_email_offline": ("err", "Serverul DentPilot nu a răspuns — verificați conexiunea "
                                      "la internet și încercați din nou"),
-    # Акт акцепта условий (29.10): ответ «Accept» баннера и страницы лицензии — license.TERMS_OK
+    # акт акцепта условий: ответ «Accept» баннера и страницы лицензии — license.TERMS_OK
     "license_terms_ok": ("ok", "Ați acceptat versiunea actualizată a Termenilor și condițiilor DentPilot — "
                                "actul este păstrat în folderul de date al clinicii și la DentPilot"),
     "ok": ("ok", "Programare adăugată"),
@@ -100,27 +93,25 @@ MSG_BANNER = {
     "ok_move": ("ok", "Programare mutată"),
     "ok_move_past": ("warn", "Programare mutată — atenție: este pe o zi trecută. "
                              "Verificați data dacă nu ați vrut asta"),
-    # ⚠️ Оба отказа переноса говорят, ЧТО делать дальше. Перетаскивают с
-    # открытого журнала, а он живёт с автообновлением: пока тянули, соседняя
-    # вкладка могла и отменить визит, и завершить его.
+    # отказы переноса говорят, что делать: пока тянули визит по открытому журналу,
+    # соседняя вкладка могла его отменить или завершить
     "mv_gone": ("err", "Programarea nu mai există — reîmprospătați pagina"),
     "mv_closed": ("err", "Se mută doar programările active — cea finalizată, "
                          "anulată sau neprezentată rămâne pe loc (redeschideți-o "
                          "dacă chiar trebuie mutată)"),
-    # переход статуса, которого из текущего состояния нет (17.10): вкладка
+    # переход статуса, которого из текущего состояния нет: вкладка
     # смотрела на устаревшую карточку — соседняя уже отметила исход
     "bad_step": ("err", "Starea programării s-a schimbat între timp — "
                         "reîmprospătați pagina și alegeți din nou"),
-    # ⚠️ Текст обязан сказать, ЧТО делать, а не только что случилось: иначе
-    # регистратура прочтёт «добавлено» и пойдёт дальше, а визит останется в
-    # чужой карточке.
+    # текст говорит, что делать: иначе регистратура прочтёт «добавлено», а визит
+    # останется в чужой карточке
     "ok_other": ("warn", "Programare adăugată — dar la fișa unui pacient care "
                          "există deja cu acest telefon și are alt nume. Dacă "
                          "este altă persoană (numărul familiei), deschideți "
                          "fișa și mutați programarea, sau adăugați pacientul "
                          "separat din Pacienți"),
     "ok_comment": ("ok", "Comentariu salvat"),
-    # смена процедуры у стоящей записи (22.10, окно визита): отказы говорят,
+    # смена процедуры у стоящей записи (окно визита): отказы говорят,
     # что делать дальше, — как у переноса
     "ok_svc": ("ok", "Procedura a fost schimbată"),
     "svc_closed": ("err", "Procedura se schimbă doar la programările active — cea "
@@ -128,11 +119,11 @@ MSG_BANNER = {
                           "(redeschideți-o dacă chiar trebuie schimbată)"),
     "svc_doc": ("err", "Medicul acestei programări nu face procedura aleasă — "
                        "alegeți altă procedură sau mutați programarea la alt medic"),
-    # прайс «Servicii și tarife» (20.11): строка только прайса — не тип записи агенды
+    # прайс «Servicii și tarife»: строка только прайса — не тип записи агенды
     "svc_not_agenda": ("err", "Acest serviciu este doar în lista de prețuri pentru plan — "
                               "alegeți un tip de programare din agendă"),
     "svc_agenda_empty": ("err", "În agendă trebuie să rămână cel puțin un serviciu"),
-    # длительность визита руками (10.11.2026, окно визита и окно записи)
+    # длительность визита руками (окно визита и окно записи)
     "ok_dur": ("ok", "Durata programării a fost schimbată"),
     "dur_closed": ("err", "Durata se schimbă doar la programările active — cea "
                           "finalizată, anulată sau neprezentată rămâne cum a fost "
@@ -150,13 +141,13 @@ MSG_BANNER = {
     "bad_rooms": ("err", "Lista cabinetelor nu este validă — un medic poate avea "
                          "cel mult 3 cabinete, fiecare cu nume"),
     "ok_set": ("ok", "Setări salvate"),
-    # «Rechemări» (29.10): отметка обзвона (`/api/recall/mark`) и визит с бумаги
+    # «Rechemări»: отметка обзвона (`/api/recall/mark`) и визит с бумаги
     "ok_recall": ("ok", "Marcaj salvat"),
     "bad_recall": ("err", "Marcajul nu a putut fi salvat — verificați data și încercați din nou"),
     "recall_gone": ("err", "Pacientul nu mai este în lista de rechemări — "
                            "reîmprospătați pagina"),
-    # кнопка «SMS» в строке «Rechemări» (30.10, В1 = А): отказы ДО сервера —
-    # свои слова; код сервера едет его словами через `sms_denied` + text
+    # кнопка «SMS» в строке «Rechemări»: отказы до сервера — свои слова; код сервера
+    # едет его словами через `sms_denied` + text
     "ok_recall_sms": ("ok", "SMS trimis"),
     "recall_sms_dup": ("err", "SMS-ul pentru acest termen a fost deja trimis — "
                               "reîmprospătați pagina"),
@@ -168,11 +159,11 @@ MSG_BANNER = {
                                "el intră în textul SMS-ului"),
     "recall_sms_quiet": ("err", f"SMS-urile se trimit între {sms_loop.plan.QUIET_END:02d}:00 și "
                                 f"{sms_loop.plan.QUIET_START:02d}:00 — reveniți dimineața"),
-    # галочка «Vizita a avut loc» в окне записи на прошедший день (В3 = А):
+    # галочка «Vizita a avut loc» в окне записи на прошедший день:
     # запись ложится сразу «finalizată» — история с бумаги, одним шагом
     "ok_past_done": ("ok", "Vizita a fost adăugată ca finalizată pe o zi trecută — "
                            "intră în istoric și în Rechemări"),
-    # SMS-пакет (S6): Setări › SMS — ответы JSON API; отказ сервера едет его же
+    # SMS-пакет, Setări › SMS — ответы JSON API; отказ сервера едет его же
     # словами (`msg_json(text=…)`: словарь CODES облака — один на обе стороны)
     "ok_sms": ("ok", "Setări SMS salvate"),
     "bad_sms": ("err", "Setările SMS nu au putut fi citite"),
@@ -192,9 +183,8 @@ MSG_BANNER = {
                          "mai întâi — altfel foaia tipărită nu ar mai deschide baza"),
     "ok_logo": ("ok", "Logo actualizat — apare la intrare și pe documentele tipărite"),
     "no_logo": ("ok", "Logo șters"),
-    # ⚠️ Текст называет ПРИЧИНУ отказа: «logo invalid» отправило бы директора
-    # искать ошибку в картинке, которая на вид открывается — а отказали ей за
-    # формат (SVG) или за размер.
+    # текст называет причину (формат или размер): «logo invalid» послал бы искать ошибку
+    # в картинке, которая на вид открывается
     "bad_logo": ("err", "Logo neacceptat — doar PNG sau JPEG, cel mult 2 MB. "
                         "SVG nu se acceptă din motive de securitate."),
     "upd_err": ("err", "Actualizarea a eșuat — vezi detalii în pagina de setări / log"),
@@ -202,28 +192,26 @@ MSG_BANNER = {
     # Программа ничего не обходит и остаётся на стоящей версии — её номер, а не вчерашний.
     "upd_win": ("err", f"Windows nu a permis instalarea: este nevoie de drepturi de "
                        f"administrator Windows. Programul rămâne la versiunea {eng.APP_VERSION}."),
-    # второй клик по «Actualizează acum», пока первый ещё качает (17.10)
+    # второй клик по «Actualizează acum», пока первый ещё качает
     "upd_busy": ("warn", "Actualizarea este deja în curs — așteptați: programul se "
                          "închide și repornește singur"),
-    # Вход (форма и JSON-дверь смены человека, B4.4): одни слова на обе двери.
-    # Блокировка подбора на входе — тем же `lock_pin`, что у смены PIN: одно
-    # состояние, одно слово.
+    # вход (форма и JSON-дверь смены человека): одни слова на обе двери; блокировка
+    # подбора — тем же `lock_pin`, что у смены PIN
     "login_bad": ("err", "PIN greșit"),
     "auth_broken": ("err", "Fișierul de acces e deteriorat — restaurați "
                            "data\\auth.json din copia de rezervă."),
     "ok_pin": ("ok", "PIN schimbat"),
-    # ⚠️ границы НЕ называются: «4–6» пережило подъём потолка до 8 (08-13), а
-    # с 17.10 минимум зависит от сети (`auth.pin_min`) — словарь импортом
-    # заморозил бы старое. Диапазон показывает само поле формы.
+    # границы не называются: минимум зависит от сети (`auth.pin_min`), а словарь импортом
+    # заморозил бы старое; диапазон показывает поле формы
     "bad_pin": ("err", "PIN-ul vechi e greșit sau cel nou nu are numărul de "
                        "cifre cerut (vezi câmpul) ori cele două nu coincid"),
     "lock_pin": ("warn", "Prea multe încercări greșite — așteptați câteva minute"),
-    # Включение сети задержано учётками (17.10): список — на самой странице
+    # включение сети задержано учётками: список — на самой странице
     "lan_pins": ("err", f"Accesul din rețea nu se poate porni: unele PIN-uri au "
                         f"sub {PIN_MIN_LAN} cifre — setați-le unul nou (lista e pe "
                         f"această pagină)"),
-    # ⚠️ dental.env не удалось ПРОЧИТАТЬ (придержан антивирусом/OneDrive или
-    # сохранён в нечитаемой кодировке) — запись отменена, файл не тронут.
+    # dental.env не прочитался (держит антивирус или OneDrive, чужая кодировка) — запись
+    # отменена, файл не тронут
     "bad_env": ("err", "Nu am putut salva: fișierul dental.env nu a putut fi "
                        "citit (poate fi blocat de alt program). Închideți "
                        "programele care îl folosesc și încercați din nou; "
@@ -236,9 +224,8 @@ MSG_BANNER = {
     # клиника открыта, но у ЭТОГО врача график уже кончился (work_from/work_to)
     "outside_doc": ("err", "Medicul nu lucrează la ora aleasă — verificați "
                            "programul lui în pagina Medici sau alegeți alt medic"),
-    # ⚠️ <input type=date> отдаёт и «0012-08-15» — промах по сегменту года
-    # выглядит законной ISO-датой, а период из неё выходит в 735 000 дней.
-    # Текст обязан назвать ПОЛЕ, иначе директор ищет ошибку не там.
+    # поле даты отдаёт и «0012-08-15» — законную на вид ISO-дату; текст называет поле,
+    # иначе директор ищет ошибку не там
     "bad_period": ("err", "Perioada aleasă nu este validă — verificați anul în "
                           "câmpurile de date; intervalul poate fi de cel mult "
                           "un an și nu mai vechi de anul 2000"),
@@ -249,28 +236,25 @@ MSG_BANNER = {
                          "aceeași arcadă, cu cel puțin un stâlp"),
     "dup_punte": ("err", "Un dinte face deja parte din altă punte — "
                          "ștergeți-o întâi pe aceea"),
-    # запись пачкой одонтограммы (волна 2, 25.10): зуб изменился с тех пор,
+    # запись пачкой одонтограммы: зуб изменился с тех пор,
     # как экран начал его править; `{n}` — номер, подставляет маршрут
     "odo_conflict": ("err", "Dintele {n} a fost modificat între timp pe alt calculator. "
                             "Nimic nu a fost salvat — verificați dintele și salvați din nou."),
     "ok_perio": ("ok", "Parodontograma a fost salvată"),
-    # ⚠️ Записано ВСЁ и ничего не потеряно — правило `covers` не даёт стереть
-    # чужое. Это предупреждение, а не отказ: осмотр под записывающим успело
-    # поправить второе рабочее место, и он обязан об этом узнать.
+    # записано всё (`covers` чужого не стирает) — предупреждение, не отказ: осмотр успели
+    # поправить со второго места, и записывающий обязан узнать
     "ok_perio_merged": ("warn", "Parodontograma a fost salvată. Atenție: "
                                 "între timp examenul a fost modificat și de "
                                 "pe alt calculator — măsurătorile s-au "
                                 "îmbinat, verificați-le"),
     "ok_perio_new": ("ok", "Examen parodontal nou — introduceți măsurătorile"),
     "ok_perio_del": ("ok", "Examenul gol a fost șters"),
-    # ⛔ Осмотр с измерениями не удаляется никем: это медицинская запись, её
-    # правят, а не заставляют исчезнуть (то же правило, что у дневника визита).
+    # осмотр с измерениями не удаляется: медицинская запись правится, а не исчезает
     "bad_perio_del": ("err", "Examenul are măsurători și nu se șterge — "
                              "corectați valorile în el"),
     "bad_perio": ("err", "Examenul parodontal nu a fost găsit"),
-    # ⚠️ Архивация УБИРАЕТ пациента из списка, и общее «фиша обновлена» об этом
-    # молчит: человек возвращается в список, никого там не находит и решает,
-    # что запись пропала. Сообщение обязано назвать, где искать.
+    # архивация убирает пациента из списка — сообщение называет, где искать, иначе
+    # решат, что запись пропала
     "ok_arh": ("ok", "Pacient trecut în arhivă — nu mai apare în listă. "
                      "Îl găsiți prin filtrul de status «Arhivat» sau "
                      "căutându-l după nume"),
@@ -285,13 +269,12 @@ MSG_BANNER = {
                       "medicale rămân sub numărul fișei"),
     "bad_erase": ("err", "Pentru ștergere scrieți STERG în câmpul de confirmare"),
     "bad_bkp_pass": ("err", "Parola arhivei trebuie să aibă cel puțin 10 caractere"),
-    # Внешняя копия по расписанию и восстановление (17.10, core/backup_loop,
-    # core/restore): один код на страницу и на JSON, как у всех
+    # внешняя копия по расписанию и восстановление (core/backup_loop, core/restore)
     "ok_bkp_auto": ("ok", "Folderul copiei a fost salvat — prima copie în afara "
                           "calculatorului se face în câteva minute"),
     "ok_bkp_off": ("ok", "Copia în afara calculatorului a fost oprită — rămâne "
                          "copia zilnică de pe acest calculator"),
-    # выключатель «Copie zilnică automată» (17.10 вечером, слово Олега)
+    # выключатель «Copie zilnică automată»
     "ok_bkp_on": ("ok", "Copia zilnică automată este pornită"),
     "ok_bkp_stop": ("warn", "Copia zilnică automată este oprită — rămâne doar copia "
                             "făcută la pornirea programului"),
@@ -303,11 +286,8 @@ MSG_BANNER = {
     "bad_bkp_unset": ("err", "Alegeți întâi folderul și parola copiei în afara "
                              "calculatorului"),
     "ok_bkp_run": ("ok", "Copia de rezervă externă a fost făcută"),
-    # Нет папки вне компьютера (02.11, разбор коллеги): копии лежат на том же
-    # диске, что и картотека, и умирают вместе с ним — молчать об этом нельзя.
-    # Строка экранов копий (`backup_loop.line` → Stare sistem, Copie de
-    # rezervă), НЕ баннер каркаса (Олег 02.11). Ссылку на настройку дописывает
-    # Stare sistem, поэтому точки в конце нет.
+    # копии на одном диске с картотекой умирают вместе с ним — молчать нельзя; строка экранов
+    # копий (`backup_loop.line`), не баннер; точки нет — ссылку дописывает Stare sistem
     "bkp_no_offsite": ("warn", "Copiile de rezervă sunt doar pe acest calculator — dacă "
                                "discul se defectează, se pierd odată cu evidența. Alegeți "
                                "un folder pe alt disc, un stick USB sau folderul cloud al "
@@ -326,16 +306,15 @@ MSG_BANNER = {
     "bad_bkp": ("err", "Nu am putut crea arhiva de rezervă — verificați spațiul "
                        "pe disc; detalii în data\\dentpilot.log"),
     "bad_card": ("err", "Date invalide — verificați câmpurile fișei"),
-    # ⚠️ Отказ подтверждается ТЕКСТОМ, поэтому и сообщение говорит, что делать
-    # дальше с бумагой: без подписи запись по ст.13(5) неполна, а регистратура
-    # об этом не знает — «refuz înregistrat» она прочла бы как «готово»
+    # сообщение говорит, что делать с бумагой: без подписи запись по ст.13(5) неполна,
+    # а «refuz înregistrat» регистратура прочла бы как «готово»
     "ok_refuz": ("ok", "Refuzul a fost consemnat în fișă — tipăriți acordul "
                        "informat și dați-l la semnat pacientului și medicului"),
     "bad_refuz": ("err", "Scrieți motivul refuzului și consecințele explicate "
                          "pacientului — legea cere ca acestea să fie "
                          "consemnate, nu doar bifat refuzul"),
-    # ⛔ Удаление позиции, которую уже начали, закончили или от которой пациент
-    # отказался, — стирание меддокументации. Текст обязан назвать выход
+    # удалить начатую, законченную или отказанную позицию — стереть меддокументацию;
+    # текст называет выход
     "bad_pdel": ("err", "Se poate șterge doar o poziție neîncepută. Procedura "
                         "începută, finalizată sau refuzată rămâne în fișă — "
                         "închideți-o prin statut"),
@@ -352,18 +331,15 @@ MSG_BANNER = {
     "tpl_gone": ("err", "Șablonul nu mai există — a fost șters între timp. Alegeți alt șablon"),
     "tpl_changed": ("err", "Șablonul a fost modificat între timp — nimic nu s-a adăugat. "
                            "Deschideți din nou fereastra «Adaugă din șablon»"),
-    # ⚠️ Удаляют то, чего в фише уже нет: чаще всего его сняли со второго
-    # рабочего места, пока эта вкладка стояла открытой. Текст говорит, что
-    # делать, как у mv_gone; фиша в ответ не едет (patients/api.py, `_GONE`).
+    # удаляют то, чего уже нет: чаще сняли со второго места, пока вкладка стояла;
+    # текст говорит, что делать, фиша в ответ не едет (patients/api.py)
     "alert_gone": ("err", "Atenționarea nu mai există — reîmprospătați pagina"),
     "plan_gone": ("err", "Poziția din plan nu mai există — reîmprospătați pagina"),
     "doc_gone": ("err", "Documentul nu mai există — reîmprospătați pagina"),
     "pay_gone": ("err", "Plata nu mai există — reîmprospătați pagina"),
     "new_pat": ("ok", "Pacient adăugat — completați fișa (dinți, plan, documente)"),
-    # ⚠️ Сохранение НЕ отменяется — названо вслух (та же логика, что ok_other:
-    # регистратуре нужна скорость, а молчаливый запрет читался бы как «программа
-    # не работает»). Совет «номер второго — в notițe» опирается на то, что поиск
-    # находит цифры и в заметках (_pl_match_q, 08-20).
+    # сохранение не отменяется, а названо вслух: запрет читался бы как «не работает»;
+    # совет «номер — в notițe» держится на том, что поиск находит цифры и в заметках
     "ok_tel_dup": ("warn", "Fișa a fost salvată, dar acest număr de telefon "
                            "există deja la alt pacient. Dacă sunt persoane "
                            "diferite cu un telefon comun, treceți numărul în "
@@ -391,16 +367,14 @@ MSG_BANNER = {
     "no_access": ("err", "Secțiunea este rezervată directorului clinicii. "
                          "Dacă aveți nevoie de acces, cereți-i să vă schimbe rolul "
                          "în Setări › Utilizatori"),
-    # Права врача (22.10): в журнале — только свои визиты. Отказ командам к
-    # чужому визиту и записи к чужому врачу (403) и подсказка-состояние
-    # учётки без врача (едет в модели экранов через `msg_view`).
+    # журнал врача — только свои визиты: отказ (403) к чужому визиту или врачу и
+    # подсказка учётки без врача (через `msg_view`)
     "other_doctor": ("err", "Programarea este la alt medic — în registru vedeți și "
                             "modificați doar programările dvs."),
     "no_doctor_link": ("warn", "Contul nu e legat de un medic, de aceea registrul este "
                                "gol. Directorul alege medicul în Setări › Utilizatori."),
     "ok_user": ("ok", "Utilizator salvat"),
-    # ⚠️ без диапазона числами: минимум зависит от сети (`auth.pin_min`), а
-    # словарь — импорт; числа показывает поле формы
+    # без диапазона числами: минимум зависит от сети (`auth.pin_min`), а словарь — импорт
     "bad_user": ("err", "Date invalide — verificați numele, rolul și parola "
                         "(numărul de cifre cerut e scris în câmp)"),
     "dup_user": ("err", "Parola este deja folosită de alt utilizator — alegeți alta. "
@@ -411,12 +385,12 @@ MSG_BANNER = {
     "uid_taken": ("err", "Există deja un utilizator cu acest id — contul lui a rămas neschimbat"),
     "ok_doc": ("ok", "Document încărcat — rămâne local, pe acest calculator"),
     "bad_doc": ("err", "Fișier gol sau prea mare (max 25 MB)"),
-    # сканер (01.10): лист со сканера сразу в фишу, PDF-ом
+    # сканер: лист со сканера сразу в фишу, PDF-ом
     "ok_scan": ("ok", "Document scanat și salvat în fișă"),
     "scan_none": ("err", "Niciun scaner nu a fost găsit — verificați că este pornit și conectat la acest calculator"),
     "scan_err": ("err", "Scanarea nu a reușit — verificați foaia și scanerul, apoi încercați din nou"),
     "scan_empty": ("warn", "Nicio pagină scanată — apăsați mai întâi „Scanează”"),
-    # подпись бланка на экране (09.11, modules/patients/sign.py): результат —
+    # подпись бланка на экране (modules/patients/sign.py): результат —
     # PDF в документах фиши; без Edge (демо, не Windows) — честный отказ
     "ok_sign": ("ok", "Document semnat și salvat în fișă (PDF)"),
     "bad_sign": ("err", "Semnătura lipsește sau nu poate fi citită — semnați din nou în câmp"),
@@ -446,10 +420,8 @@ MSG_BANNER = {
     "svc_empty": ("err", "Fiecare serviciu trebuie să rămână cu cel puțin un medic "
                          "ACTIV — altfel nu mai poate fi ales la programare. Bifați alt medic "
                          "(sau readuceți unul din concediu) înainte de a-l scoate pe acesta"),
-    # ⚠️ Папка НЕ «программы»: пишем мы в папку данных, и она с переезда в
-    # `Program Files` другая. Совет проверить права не на той папке — это
-    # директор, который час чинит исправное место, пока clinic.json не
-    # сохраняется. Путь показывает «Stare sistem», туда и отсылаем.
+    # папка — данных, не программы: совет про права не той папки оставил бы директора
+    # чинить исправное место; путь показывает «Stare sistem»
     "save_err": ("err", "Nu am putut scrie fișierul clinicii (clinic.json) — datele NU "
                         "au fost salvate. Verificați spațiul pe disc și drepturile la "
                         "folderul cu date (Setări › Stare sistem); detalii în "
@@ -462,7 +434,7 @@ MSG_BANNER = {
                         "sau completați cel puțin un câmp"),
     "bad_anam_none": ("err", "Anamneza nu a fost salvată — «Niciuna dintre afecțiunile "
                              "de mai sus» nu se bifează împreună cu o afecțiune din listă"),
-    # прикус — графа «Ocluzia» 043/e (26.10)
+    # прикус — графа «Ocluzia» 043/e
     "ok_occl": ("ok", "Ocluzia a fost salvată"),
     "bad_occl": ("err", "Ocluzia nu a fost salvată — completați cel puțin un câmp"),
     "bad_occl_val": ("err", "Ocluzia nu a fost salvată — verificați câmpul marcat "
@@ -472,12 +444,8 @@ MSG_BANNER = {
                          "un câmp"),
     "bad_vst": ("err", "Vizita anulată sau neprezentată nu poate avea "
                        "consultație — schimbați mai întâi statusul vizitei"),
-    # Экран раздвоения (P2). ⛔ Три остановки звучат ПО-РАЗНОМУ намеренно:
-    # «PIN не ставили» и «файл повреждён» ведут человека в разные стороны,
-    # и показать второе как первое — тот же тупик, что чинили в
-    # восстановлении. ⚠️ Успех говорит, что данные ЕЩЁ НЕ перенесены:
-    # «готово» без содержания оставило бы человека думать, что переезд
-    # состоялся, — а Copy-only это следующий шаг, которого пока нет.
+    # экран раздвоения: три остановки звучат по-разному — ведут в разные стороны; успех
+    # говорит, что данные ещё не перенесены, иначе переезд сочли бы состоявшимся
     "mig_ok": ("ok", "Fișa veche este confirmată. Datele NU au fost încă "
                      "mutate — transferul este pasul următor; până atunci "
                      "programul lucrează mai departe în fișa curentă"),
@@ -493,26 +461,22 @@ MSG_BANNER = {
                           "și nu poate fi citit — transferul nu începe"),
     "mig_nousers": ("err", "În fișa aleasă nu există niciun cont — nu avem "
                            "cu ce confirma, deci transferul nu începe"),
-    # lan-guard (02.11): сеть клиники
-    # Вход из сети — только с выбором человека: без него PIN сверялся бы со
-    # ВСЕМИ учётками (`auth.verify_pin`, `entry.try_login`)
+    # сеть клиники: вход из сети — только с выбором человека, иначе PIN сверялся бы
+    # со всеми учётками
     "login_pick": ("warn", "Alegeți-vă numele din listă și introduceți PIN-ul"),
     # Опасное действие директора из сети (`auth.LOCAL_ONLY`): отказ маршрута и
     # подсказка-состояние экрана вместо его кнопок (`msg_view`)
     "only_local": ("warn", "Această acțiune se face doar pe calculatorul principal "
                           "al clinicii — cel pe care este instalat programul"),
-    # ---- заказы лаунчеру (02.11, `core/orders.py`) ----
-    # Баннер директору и летопись после старта: что лаунчер исполнил или
-    # отверг. Строку дополняет `orders.event_text` (что, почему, когда);
-    # потолок летописи 200 знаков. Говорят, ЧТО случилось, а не про взлом:
-    # штатное восстановление — не тревога.
+    # ---- заказы лаунчеру (`core/orders.py`) ----
+    # что лаунчер исполнил или отверг — словами случившегося, не тревоги; летопись до 200 знаков
     "ord_decrypted": ("warn", "Criptarea evidenței a fost oprită la pornirea programului"),
     "ord_restored": ("warn", "Baza de date a fost restaurată din copie la pornirea programului"),
     "ord_rejected": ("err", "O comandă nesemnată de acest cont Windows a fost respinsă "
                             "la pornire"),
     "ord_repeat": ("err", "Nimic nu a fost șters. Dacă ați cerut-o dvs., repetați "
                           "comanda din Setări"),
-    # «Registre» (10.11): санитарные регистры 257/e, 502/e, 501/e
+    # «Registre»: санитарные регистры 257/e, 502/e, 501/e
     "ok_san_start": ("ok", "Ciclul a pornit — ora începutului este scrisă în registru"),
     "ok_san_finish": ("ok", "Ciclul este încheiat și scris în registru"),
     "ok_san_bio": ("ok", "Rezultatul testului biologic este scris în registru"),
@@ -730,7 +694,7 @@ MSG_BANNER = {
     "stock_too_big": ("err", "Fișierul este prea mare"),
     "stock_rows": ("err", "Prea multe rânduri — maximum 2000 de materiale într-un import"),
     "stock_file_empty": ("err", "Fișierul este gol"),
-    # «Servicii și tarife» (20.11, core/tarife.py)
+    # «Servicii și tarife» (core/tarife.py)
     "ok_tarife": ("ok", "Lista de prețuri este salvată"),
     "ok_tarife_import": ("ok", "Lista de prețuri este actualizată din fișier"),
     "bad_tarif": ("err", "Verificați câmpul marcat — denumirea este obligatorie, "
@@ -790,23 +754,7 @@ MSG_BANNER = {
 
 
 def msg_banner(msg: str) -> str:
-    """Ответ на действие (?msg=… из 303) — плавающей плашкой поверх окна.
-
-    Жалоба клиники (08-14): форма записи стоит ВНИЗУ страницы, редирект
-    открывает её заново с нулевой прокруткой, и баннер в потоке оставался за
-    кадром — регистратура прочла «ничего не произошло» там, где журнал ответил
-    «интервал занят». Плашка позиционируется фиксированно (panel.css,
-    .toastbox), поэтому видна с любой прокрутки. Разметку кладёт в модель
-    оболочки `shell_model` (`frame.msg`); крестик, автозакрытие успеха и
-    уборку msg из адреса делает React-оболочка.
-
-    ⭐ Единственное место, где код из MSG_BANNER становится разметкой (держит
-    test_structure): модуль, собравший баннер сам, вернул бы сообщение в поток
-    — и на коротких страницах разработчика это невидимо. Баннеры-СОСТОЯНИЯ
-    («Zi liberă», шаблонные данные, сигнализация auth.json) остаются в потоке
-    намеренно: они описывают страницу, а не отвечают на действие, и висеть
-    поверх расписания весь день им нельзя.
-    """
+    """Ответ на действие (`?msg=` из 303) плавающей плашкой — видна с любой прокрутки; разбор — layout.md."""
     if msg not in MSG_BANNER:
         return ""
     cls, text = MSG_BANNER[msg]
@@ -819,14 +767,7 @@ def msg_banner(msg: str) -> str:
 
 
 def msg_state(msg: str) -> str:
-    """Ответ на действие СТРОКОЙ СОСТОЯНИЯ — для страницы со своей вёрсткой
-    (`standalone()`: раздвоение картотеки, шаг 6 снятия старого интерфейса),
-    где нет стилей плавающей плашки (panel.css).
-    Вид `.state.ok/.warn/.err` страница описывает в своём `<style>`.
-
-    ⭐ Тот же словарь и то же место, что у `msg_banner` и `msg_json`: ответ на
-    действие строит только этот файл (держит test_structure). Неизвестный код
-    молчит, а не печатает себя."""
+    """Ответ на действие строкой `.state` — для страницы со своей вёрсткой; неизвестный код молчит."""
     if msg not in MSG_BANNER:
         return ""
     tone, text = MSG_BANNER[msg]
@@ -835,40 +776,20 @@ def msg_state(msg: str) -> str:
 
 
 def msg_text(code: str) -> str:
-    """Слова кода — для страницы СО СВОЕЙ вёрсткой, которая печатает их в свой
-    узел (экран входа: `<div class='err'>`). Тот же словарь, что у трёх
-    конвертов выше: страница, повторившая «PIN greșit» литералом, стала бы
-    вторым владельцем слова — ровно то, чего держится `test_structure`.
-    Неизвестный код — пустая строка, как у `msg_json`."""
+    """Слова кода для страницы со своей вёрсткой (экран входа); неизвестный код — пустая строка."""
     return MSG_BANNER.get(code, ("", ""))[1]
 
 
 def msg_view(code: str) -> dict:
-    """Код словами и тоном — подсказка-СОСТОЯНИЕ внутри модели экрана
-    (`notice` дня, панели, недели и кресла: «contul nu e legat de un medic»,
-    22.10). Тот же словарь, что у `msg_json` и `msg_text`: клиент печатает
-    `text` и красит по `tone`, переводить код сам не имеет права."""
+    """Код словами и тоном — подсказка-состояние в модели экрана; клиент код сам не переводит."""
     tone, text = MSG_BANNER.get(code, ("", ""))
     return {"code": code, "tone": tone, "text": text}
 
 
 def msg_json(ok: bool, code: str = "", *, data=None, field: str = "",
              status: int = 200, text: str = "") -> JSONResponse:
-    """Конверт ответа JSON API (`/api/*`, DentPilot 2.0).
-
-    Тот же код из MSG_BANNER, что уезжает страницам в `?msg=`, — и ЗДЕСЬ же он
-    становится текстом для человека: клиент показывает `text` и красит по
-    `tone`, а переводить код сам не имеет права (второй словарь = один статус
-    тремя словами, это уже случалось дважды). `code` остаётся для проверок и
-    лога, `field` называет поле формы при 422.
-
-    ⚠️ Код, которого в словаре нет, уезжает с ПУСТЫМ текстом, а не с самим
-    кодом: иначе на экране появилось бы «bad_set». Клиент на пустой текст
-    показывает свою общую фразу про недоступный движок.
-    """
-    # `text` — слова ДРУГОГО словаря, не второй перевод кода: отказ сервера
-    # лицензий (cloud sms.CODES) приходит по-румынски, и переписывать его
-    # здесь значило бы завести второй словарь тех же состояний (S6)
+    """Конверт JSON API: текст кода берётся здесь; код вне словаря — с пустым текстом, не с самим кодом."""
+    # `text` — слова другого словаря (отказ сервера лицензий), не второй перевод кода
     tone, word = MSG_BANNER.get(code, ("ok" if ok else "err", ""))
     body: dict = {"ok": ok, "code": code, "tone": tone, "text": text or word}
     if field:
@@ -903,8 +824,6 @@ def busy_doctor_text(who: str, start: str, end: str) -> str:
 
 
 def earlier_moved_text(was: str, by: str, at: str) -> str:
-    """Галочка «Vrea mai devreme» снялась сама: визит перенесли раньше. `was` — прежнее
-    начало («luni 14.12, 09:30»), `by` и `at` — кто перенёс и когда («29.11, 11:42»): дата,
-    а не «azi», — слово едет в живом канале и обязано не меняться в полночь."""
+    """Галочка «Vrea mai devreme» снялась сама; `at` — дата, не «azi»: слово живого канала не меняется в полночь."""
     return (f"Mutată mai devreme, de pe {was}. Bifa „Vrea mai devreme” s-a scos singură"
             f" — {by}, {at}.")
