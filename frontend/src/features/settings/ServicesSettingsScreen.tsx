@@ -53,8 +53,7 @@ interface Props {
 
 type ServicesModel = ServicesData & { techcards?: TechCards | null }
 
-/** Данные экрана грузит роутер (B2.2), App.tsx › LOADS; техкарты склада — тем же загрузчиком,
- *  отказ склада экран услуг не роняет (колонки «Materiale» просто нет). */
+/** Данные экрана грузит роутер, App.tsx › LOADS; техкарты склада — тем же загрузчиком, их отказ даёт лишь «нет колонки». */
 export const loadServicesSettings: RouteLoad<ServicesModel> = async (signal) => {
   const [r, techcards] = await Promise.all([
     settings.services(signal),
@@ -66,13 +65,7 @@ export const loadServicesSettings: RouteLoad<ServicesModel> = async (signal) => 
 /** Ключ строки экрана: id услуги; у новой (ещё без id) — место в списке. */
 const keyOf = (s: ServiceEntry, i: number) => s.id || `new-${i}`
 
-/**
- * Таблица услуг — те же колонки и то же тело запроса, что у старой страницы;
- * дубли подписей и всё прочее проверяет сервер (_val_services), а правки при
- * отказе не пропадают: они живут в состоянии экрана, не в перерисованной форме.
- * Строка в покое — плитка только для чтения (случайно не поменять); карандаш в конце открывает её на правку,
- * новая строка открыта сразу. Галочки врачей в плитке те же, только выключены: высота строки не меняется.
- */
+/** Таблица услуг: проверяет сервер (_val_services), правки при отказе живут в состоянии экрана; строка в покое — плитка. */
 export function ServicesSettingsScreen({ navigate = defaultNavigate }: Props) {
   const { state, retry, replace, leaveIfSignedOut } = useRouteLoad<ServicesModel>(navigate)
   /* техкарты приходят только с загрузкой; ответ сохранения прайса их не несёт — держим прежние */
@@ -160,7 +153,7 @@ export function ServicesSettingsScreen({ navigate = defaultNavigate }: Props) {
                     disabled={saving} onPick={(n) => patch(i, { duration: n })} />
                 </td>
                 <td>
-                  {/* кадр К6: заданный срок — бирюзой; белый список — сервера */}
+                  {/* заданный срок — бирюзой; белый список — сервера */}
                   <select value={s.recall ?? 0} aria-label={`${T.cols.recall} ${i + 1}`} disabled={saving}
                     className={s.recall ? 'dp-rc-set' : ''}
                     onChange={(e) => patch(i, { recall: Number(e.target.value) })}>
@@ -224,6 +217,7 @@ export function ServicesSettingsScreen({ navigate = defaultNavigate }: Props) {
                 <td style={{ textAlign: 'center' }}>{s.urgent && <span className="sv-sos" role="img" aria-label="urgent"><Icon name="sos" /></span>}</td>
                 <td>
                   <div className="dp-svc-docs">
+                    {/* те же галочки, что в правке, только выключены: высота строки не меняется */}
                     {data.doctors.map((d) => (
                       <label key={d.id}><input type="checkbox" checked={s.docs.includes(d.id)} disabled tabIndex={-1} />{d.name}</label>
                     ))}

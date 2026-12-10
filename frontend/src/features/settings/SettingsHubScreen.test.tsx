@@ -23,13 +23,13 @@ const HUB: HubData = {
       hint: [{ t: 'Modern · ' }, { dot: '#0E9F8A' }, { t: '#0E9F8A' }] },
     { href: '/admin/settings/faq', icon: 'nope', tone: 'v', label: 'Întrebări frecvente', group: 'ajutor', hint: [{ t: 'copii' }] },
   ],
-  // «medici» без плиток — группа не рисуется, как на старой странице
+  // «medici» без плиток — группа не рисуется
   groups: [{ key: 'general', label: 'General' }, { key: 'medici', label: 'Medici' }, { key: 'ajutor', label: 'Ajutor' }],
 }
 
 const ok = <T,>(data: T): ApiResult<T> => ({ data, code: '', text: '', tone: 'ok' })
 
-/* Экран живёт на загрузчике маршрута (B2.2), поэтому и открывается роутером —
+/* Экран живёт на загрузчике маршрута, поэтому и открывается роутером —
    тем же маршрутом, что в App.tsx, а не голым компонентом. */
 function openHub() {
   const router = createMemoryRouter(
@@ -80,7 +80,7 @@ describe('SettingsHubScreen', () => {
     get.mockReturnValueOnce(new Promise(() => {}))
     openHub()
     expect(document.querySelector('section')?.getAttribute('aria-busy')).toBe('true')
-    // заголовок раздела теперь печатает оболочка (B5, шаг 10); первый кадр
+    // заголовок раздела печатает оболочка; первый кадр
     // экрана — его подсказка и пустой узел списка, а не пустота
     expect(screen.getByText(/Alegeți o secțiune/)).toBeTruthy()
     expect(document.querySelector('.set-hub')).toBeTruthy()
@@ -91,8 +91,8 @@ describe('SettingsHubScreen', () => {
        .mockResolvedValueOnce(ok(HUB))
     openHub()
     fireEvent.click(await screen.findByRole('button', { name: /Reîncearcă/ }))
-    /* ⚠️ Пока повтор идёт, роутер держит ПРЕЖНИЙ отказ; экран обязан показать
-       загрузку, как было с useLoad, а не старую плашку. */
+    /* Пока повтор идёт, роутер держит ПРЕЖНИЙ отказ; экран обязан показать
+       загрузку, а не старую плашку. */
     expect(document.querySelector('section')?.getAttribute('aria-busy')).toBe('true')
     expect(await screen.findByText('Stare sistem')).toBeTruthy()
     expect(get).toHaveBeenCalledTimes(2)

@@ -8,16 +8,15 @@ import { useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
 import { asApiError } from '../../services/api'
 import { settings, type LanData, type LanSaved } from './settings'
 
-/* Проза страницы (что это, предупреждение о второй установке, советы)
-   приходит с сервера теми же кусками, что у старой страницы. Здесь только
-   подписи кнопок. */
+/* Проза страницы (что это, предупреждение о второй установке, советы) — с сервера;
+   здесь только подписи кнопок. */
 const T = {
   title: 'Acces din rețea',
   on: 'Activează accesul',
   off: 'Dezactivează accesul',
   confirm: 'Programul se va reporni pentru aplicare. Continuați?',
   firewall: 'Creează regula de firewall',
-  /* Кнопка закрыта короткими PIN (17.10): причина — словами ПОД кнопкой, не
+  /* Кнопка закрыта короткими PIN: причина — словами ПОД кнопкой, не
      только серым цветом; список людей — проза сервера выше (`blocks.pins`). */
   blocked: 'Butonul se deschide după ce PIN-urile de mai sus au cel puțin {n} cifre — ' +
     'Setări › Securitate și utilizatori.',
@@ -29,7 +28,7 @@ interface Props {
   navigate?: (url: string) => void
 }
 
-/** Данные экрана грузит роутер (B2.2), App.tsx › LOADS. */
+/** Данные экрана грузит роутер, App.tsx › LOADS. */
 export const loadLanSettings: RouteLoad<LanData> = (signal) => settings.lan(signal)
 
 export function LanSettingsScreen({ navigate = defaultNavigate }: Props) {

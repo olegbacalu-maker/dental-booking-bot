@@ -14,7 +14,7 @@ export interface ClinicSettings {
   hint: string
 }
 
-/** Что принимает POST — те же поля, что старая форма (part=clinic). */
+/** Что принимает POST. */
 export type ClinicForm = Pick<ClinicSettings, 'name' | 'phone' | 'address' | 'legal_name' | 'idno'>
 
 /** Слой данных экрана: только адреса и типы, никакой логики. */

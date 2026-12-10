@@ -42,7 +42,7 @@ const PENDING: CryptData = {
   sheet: SHEET,
   remote: null,
 }
-/* Экран открыт из сети (02.11): подсказка сервера вместо кнопок `auth.LOCAL_ONLY`. */
+/* Экран открыт из сети: подсказка сервера вместо кнопок `auth.LOCAL_ONLY`. */
 const REMOTE = { code: 'only_local', tone: 'warn',
   text: 'Această acțiune se face doar pe calculatorul principal al clinicii' }
 
@@ -65,9 +65,8 @@ describe('CryptSettingsScreen', () => {
     get.mockResolvedValueOnce(ok(OFF))
     open(vi.fn())
     expect(await screen.findByText('Nu este obligatorie.')).toBeTruthy()
-    /* ⭐ Три абзаца «что даёт / чего стоит / чего НЕ делает» — решение Олега
-       08-09: раздел не уговаривает, он называет цену. Потеряйся один из них
-       на переносе, экран стал бы рекламой. */
+    /* три абзаца «что даёт / чего стоит / чего НЕ делает»: раздел не уговаривает, а называет цену —
+       без одного из них экран стал бы рекламой */
     expect(screen.getByText('Ce face.')).toBeTruthy()
     expect(screen.getByText('Ce cere în schimb.')).toBeTruthy()
     expect(screen.getByText('Ce NU face.')).toBeTruthy()
@@ -112,7 +111,7 @@ describe('CryptSettingsScreen', () => {
     expect(screen.queryByRole('button', { name: 'Oprește criptarea' })).toBeNull()
   })
 
-  it('из сети: проза есть, а листа с ключом и кнопок нет — слова сервера (02.11)', async () => {
+  it('из сети: проза есть, а листа с ключом и кнопок нет — слова сервера', async () => {
     get.mockResolvedValueOnce(ok({ ...ON, remote: REMOTE }))
     open(vi.fn())
     expect(await screen.findByText(/doar pe calculatorul principal/)).toBeTruthy()

@@ -64,14 +64,14 @@ const T = {
   offline: 'Programul nu răspunde. Reîncercați.',
 } as const
 
-/* id новой учётки выбирает сервер по имени (22.10): при входе его не спрашивают */
+/* id новой учётки выбирает сервер по имени: при входе его не спрашивают */
 const NEW_USER: NewUserForm = { new: true, name: '', role: 'medic', doctor_id: '', pin: '' }
 
 interface Props {
   navigate?: (url: string) => void
 }
 
-/** Данные экрана грузит роутер (B2.2), App.tsx › LOADS. */
+/** Данные экрана грузит роутер, App.tsx › LOADS. */
 export const loadSecuritySettings: RouteLoad<SecurityData> = (signal) => settings.security(signal)
 
 /**
@@ -164,7 +164,7 @@ export function SecuritySettingsScreen({ navigate = defaultNavigate }: Props) {
   const max = data?.pin.max ?? 8
   const range = (t: string) => t.replace('{min}', String(data?.pin.min ?? '')).replace('{max}', String(max))
   const newPin = range(T.newPin)
-  // человек = врач (Олег 19.10): выбран врач — имя его и не правится; набранное
+  // человек = врач: выбран врач — имя его и не правится; набранное
   // вручную ждёт в `fresh.name`, если выбор вернут на «— nu e medic —»
   const doctor = data?.doctors.find((d) => d.id === fresh.doctor_id)
   const freshName = doctor ? doctor.name : fresh.name
@@ -186,7 +186,7 @@ export function SecuritySettingsScreen({ navigate = defaultNavigate }: Props) {
       </form>
 
       <h2><Icon name="users" /> {T.usersTitle}</h2>
-      {/* учётки правятся только с ПК программы (02.11, `auth.LOCAL_ONLY`): из
+      {/* учётки правятся только с ПК программы (`auth.LOCAL_ONLY`): из
           сети — список без форм и слова сервера вместо кнопок, которые упадут */}
       <Notice n={data?.remote} />
       <table className="set">

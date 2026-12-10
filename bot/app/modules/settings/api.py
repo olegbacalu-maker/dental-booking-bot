@@ -1,21 +1,4 @@
-"""JSON API настроек (DentPilot 2.0): клиника, хаб, сеть, справка, часы,
-услуги, вид клиники.
-
-Правила те же, что у соседнего routes.py: `core`, `db`, `engine` — да,
-`main.py` — нет. Проверки и слияние профиля берутся ИЗ routes.py, а не
-переписываются: `_val_clinic`, `_val_hours`, `_val_services`, `_val_theme`,
-`_finish_cfg`, `_set_lan`, `_logo_action`, `_hub_tiles` — единственные, кто
-знает правило. Второй экземпляр этой логики разошёлся бы с первым молча.
-
-Адреса — от сущности, не от страницы (docs/dentpilot-2/api.md), и полным
-путём, без prefix у роутера: карта экранов и сторож раскладки читают адрес
-из декоратора.
-
-⚠️ Некоторые секции отдают HTML-куски: справка (ответы с иконками), проза
-сети, шифрования и «Stare sistem». Это ТЕКСТ СЕРВЕРА — не данные пользователя
-и не «отрисовка страницы через API»: кнопки, состояния и форму рисует клиент,
-сервер отдаёт только прозу, чтобы она не жила дважды.
-"""
+"""JSON API настроек: проверки и слияние профиля — только из routes.py, второй экземпляр разошёлся бы молча."""
 from __future__ import annotations
 
 import asyncio
@@ -59,6 +42,7 @@ from .routes import (CLINIC_BY_NOTE, CLINIC_BY_TITLE, RESTART_NOTE, _PALETTE_RO,
                      _logo_action, _set_lan, _val_clinic, _val_hours,
                      _val_services, _val_theme, restart_text)
 
+# без prefix: карта экранов и сторож раскладки читают полный адрес из декоратора
 router = APIRouter()
 
 
@@ -90,8 +74,7 @@ async def api_clinic_get(request: Request):
 
 @router.post("/api/settings/clinic")
 async def api_clinic_save(request: Request):
-    """Проверка, слияние с профилем, атомарная запись, обновление профиля
-    бота; ответ — JSON."""
+    """Проверка, слияние с профилем, атомарная запись; ответ — JSON."""
     if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     body = await api_body(request)
@@ -146,9 +129,8 @@ def _lan_data(st: dict | None) -> dict:
         "firewall": lan.firewall_ok(st),
         "fw": ({"verdict": st["verdict"], "category": st["category"],
                 "network": st["network"]} if st is not None else None),
-        # учётки, с которыми сеть не включится (17.10): имена для клиента,
-        # `blocked` — кнопка включения закрыта (сервер отказал бы `lan_pins`);
-        # держат ТОЛЬКО короткие, неизвестная длина — подсказка (`auth.pin_readiness`)
+        # учётки, с которыми сеть не включится: `blocked` — кнопка закрыта (сервер отказал бы
+        # `lan_pins`); держат только короткие PIN, неизвестная длина — подсказка
         "pins": {"min": PIN_MIN_LAN,
                  "short": [u["name"] for u in short],
                  "unknown": [u["name"] for u in unknown],
@@ -176,9 +158,7 @@ async def api_lan_get(request: Request):
 
 @router.post("/api/settings/lan")
 async def api_lan_save(request: Request):
-    """Переключить доступ: тот же `_set_lan`, что у формы, и тот же
-    `restart_app`. Форма отвечала страницей перезапуска; здесь — JSON с тем
-    же текстом, и клиент показывает его вместо страницы."""
+    """Переключить доступ и перезапустить; текст перезапуска едет в JSON, экран показывает его сам."""
     if (deny := api_require(request, PERM_SETTINGS)) is not None:
         return deny
     if not _lan_available():
@@ -248,15 +228,7 @@ async def api_system_updaters(request: Request):
 
 @router.post("/api/settings/system/check")
 def api_system_check(request: Request):
-    """Проверить обновления прямо сейчас — не ждать следующего цикла.
-
-    ⚠️ Синхронный `def` › threadpool: сетевой запрос не должен блокировать
-    сервер.
-    ⭐ Ответ — СВЕЖАЯ модель целиком, а не «проверено»: старая страница
-    отвечала редиректом на себя же, то есть человек видел результат на
-    перезагруженной странице. Второй запрос за состоянием был бы тем же самым
-    ответом, только позже.
-    """
+    """Проверить обновления сейчас; синхронный `def` — сетевой запрос уходит в threadpool, не блокируя сервер."""
     if (deny := api_require(request, PERM_SETTINGS)) is not None:
         return deny
     upd.check_now()
@@ -265,13 +237,7 @@ def api_system_check(request: Request):
 
 @router.post("/api/settings/system/uninstall-sync")
 def api_uninstall_sync(request: Request):
-    """Попросить Windows поправить запись «Программ и компонентов» (P4.1).
-
-    ⭐ Ответ — СВЕЖАЯ модель, а не «сделано»: итог UAC серверу не виден, и
-    сказать «готово» он не вправе. Человек подтверждает окно, экран перечитывает
-    состояние и видит результат фактом, а не обещанием.
-    ⚠️ Синхронный `def` › threadpool: `ShellExecuteW` блокирует до показа окна.
-    """
+    """Поправить запись «Программ и компонентов» за UAC; синхронный `def` — `ShellExecuteW` ждёт показа окна."""
     if (deny := api_require(request, PERM_SETTINGS)) is not None:
         return deny
     st = upd.uninstall_entry()
@@ -281,9 +247,9 @@ def api_uninstall_sync(request: Request):
     try:
         privileged.request("uninstall-version", eng.APP_VERSION)
     except privileged.Refused:
-        # ⛔ Отказ ДО окна: версия движка не из трёх чисел. Это дефект сборки,
-        # а не действие человека, и молчать о нём нельзя.
+        # отказ до окна: версия движка не из трёх чисел — дефект сборки, молчать о нём нельзя
         return msg_json(False, "bad_set", data=system.data(request))
+    # итог UAC серверу не виден: не «готово», а свежая модель — экран перечитает факт
     return msg_json(True, data=system.data(request))
 
 
@@ -357,11 +323,7 @@ async def api_notices_test(request: Request):
 # ---------- шифрование картотеки ----------
 
 def _crypt_data(request: Request) -> dict:
-    """Состояние раздела и его проза кусками.
-
-    ⛔ Адрес печатного листа едет ОТ СЕРВЕРА, а не склеивается в браузере:
-    страницу обслуживает он, и клиенту нечем проверить, что она там же.
-    """
+    """Состояние и проза кусками; адрес листа — от сервера: страницу обслуживает он, браузеру нечем это проверить."""
     st = crypt.state(_data_dir())
     return {"state": st, "blocks": crypt.blocks(st),
             "sheet": "/admin/settings/crypt/sheet",
@@ -377,12 +339,7 @@ async def api_crypt_get(request: Request):
 
 @router.post("/api/settings/crypt/prepare")
 async def api_crypt_prepare(request: Request):
-    """Приготовить ключ и отправить человека на лист. Та же `crypt.prepare`,
-    что у формы, и тот же отказ второму нажатию.
-
-    ⚠️ Заказа на диске этот вызов не оставляет — его кладёт галочка на самом
-    листе. Ответ несёт АДРЕС листа, а не разметку: печать остаётся серверной.
-    """
+    """Приготовить ключ и вернуть адрес листа (не разметку); заказ на диске кладёт галочка самого листа."""
     if (deny := api_require(request, PERM_SETTINGS)) is not None:
         return deny
     if (deny := local_only(request)) is not None:
@@ -397,8 +354,7 @@ async def api_crypt_prepare(request: Request):
 
 @router.post("/api/settings/crypt/off")
 async def api_crypt_off(request: Request):
-    """Заказать расшифровку. Форма отвечала страницей перезапуска; здесь —
-    JSON с тем же словом, и клиент показывает его вместо страницы."""
+    """Заказать расшифровку и перезапустить; текст перезапуска едет в JSON, экран показывает его сам."""
     if (deny := api_require(request, PERM_SETTINGS)) is not None:
         return deny
     if (deny := local_only(request)) is not None:
@@ -480,9 +436,9 @@ def _services_data() -> dict:
             "color": s.get("color", "") if s.get("color") in SVC_PALETTE else "",
             "urgent": bool(s.get("urgent")),
             "docs": list(s.get("docs") or []),
-            # «Rechemări» (29.10): срок отзыва в месяцах, 0 — не участвует
+            # «Rechemări»: срок отзыва в месяцах, 0 — не участвует
             "recall": int((s.get("recall") or {}).get("months") or 0),
-            # прайс (20.11): где показывается — both / agenda / plan, категория
+            # прайс: где показывается — both / agenda / plan, категория
             "where": ctarife.where_out(s["id"]), "cat": eng.service_cat(s["id"]),
         })
     return {
@@ -506,11 +462,7 @@ async def api_services_get(request: Request):
 
 @router.post("/api/settings/services")
 async def api_services_save(request: Request):
-    """Та же `_val_services`, что у формы: она ждёт врачей строкой через
-    пробел и длительность строкой — как слал скрипт старой таблицы, так что
-    список id и число приводятся к тому же виду до проверки. Поле, которого
-    нет в строке, так и не присылается: нет ключа — «не сообщали».
-    `scope: "agenda"` — тело есть вид агенды (контракт прайса § 6)."""
+    """`_val_services` ждёт врачей и длительность строками — тело приводится к ним; нет ключа = не сообщали."""
     if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     body = await api_body(request)
@@ -544,7 +496,7 @@ async def api_services_save(request: Request):
     return msg_json(True, "ok_set", data=_services_data())
 
 
-# ---------- шаблоны дневника визита (10.11) ----------
+# ---------- шаблоны дневника визита ----------
 
 def _templates_data() -> dict:
     """Услуги прайса с шаблоном дневника: пять граф строками (пустые — ""),
@@ -576,11 +528,7 @@ async def api_templates_get(request: Request):
 
 @router.post("/api/settings/templates")
 async def api_templates_save(request: Request):
-    """Тело `{templates: {id услуги: {графа: текст}}}` — только ТРОНУТЫЕ
-    услуги и графы (прайор 08-16): услуги, которой нет в теле, правка не
-    касается, графа, присланная пустой, стирается. Услуга, удалённая из
-    прайса в другой вкладке, молча пропускается — шаблон без услуги некуда
-    положить. Прайс и прочие поля услуг переезжают как есть."""
+    """Только тронутые услуги и графы: пустая графа стирается, услуга, удалённая из прайса, пропускается."""
     if (deny := api_require(request, PERM_TEMPLATES)) is not None:
         return deny
     body = await api_body(request)
@@ -669,14 +617,14 @@ def _theme_data() -> dict:
         "styles": [{"key": k, "label": theme.STYLE_LABEL[k][0],
                     "hint": theme.STYLE_LABEL[k][1], "vars": dict(v)}
                    for k, v in theme.STYLES.items()],
-        # меню и шрифт (B5): переменные и набор семейств — для предпросмотра
+        # меню и шрифт: переменные и набор семейств — для предпросмотра
         "menus": [{"key": k, "label": theme.MENU_LABEL[k][0],
                    "hint": theme.MENU_LABEL[k][1], "vars": dict(v)}
                   for k, v in theme.MENUS.items()],
         "fonts": [{"key": k, "label": theme.FONT_LABEL[k][0],
                    "hint": theme.FONT_LABEL[k][1], "stack": s}
                   for k, s in theme.FONTS.items()],
-        # вид карточки визита (03.10): образец рисует клиент, сервер — подписи
+        # вид карточки визита: образец рисует клиент, сервер — подписи
         "cards": [{"key": k, "label": v[0], "hint": v[1]}
                   for k, v in theme.CARD_LABEL.items()],
         "presets": [{"hex": h, "name": n} for h, n in theme.PRESETS],
@@ -890,11 +838,7 @@ async def api_pin_change(request: Request):
 
 
 # ---------- копия ----------
-#
-# Три части одного экрана (17.10): ручной экспорт (как был), внешняя копия по
-# расписанию (`core/backup_loop`) и восстановление (`core/restore`). Каждый
-# ответ несёт ОДНУ модель `_backup_data()` — экран рисует её целиком, второго
-# состояния в клиенте нет.
+# каждый ответ несёт одну модель экрана целиком: второго состояния в клиенте нет
 
 ARCHIVES_SHOWN = 30
 
@@ -965,14 +909,7 @@ def _folder_check(folder: str) -> str | None:
 
 @router.post("/api/settings/backup/auto")
 async def api_backup_auto(request: Request):
-    """{enabled?, folder?, password?} — экран шлёт то, что тронул (17.10
-    вечером: выключатель и форма папки — два разных жеста). ⭐ Отсутствие
-    ключа = «не сообщали», не «стереть» (прайор 08-16): выключатель без
-    `folder` папку не трогает. `folder: ""` — выключить внешнюю копию;
-    пустой пароль — оставить сохранённый. Папка и выключатель — в
-    clinic.json › backup, пароль — в dental.env под DPAPI (как токен бота).
-    Коды: выключатель — ok_bkp_on / ok_bkp_stop, папка — ok_bkp_auto /
-    ok_bkp_off."""
+    """{enabled?, folder?, password?} — только тронутое: нет ключа = не сообщали, `folder: ""` — выключить."""
     if (deny := api_require(request, PERM_SETTINGS)) is not None:
         return deny
     if (deny := local_only(request)) is not None:
@@ -1107,13 +1044,8 @@ async def api_restore_cancel(request: Request):
     return msg_json(True, "ok_rst_cancel", data=_backup_data(request))
 
 
-# ---------- SMS-пакет (S6): Setări › SMS ----------
-#
-# Видит и регистратура (Олег 16.10): чтение и переключатели — `api_guard`;
-# «Comandă» (пополнение, своё имя) и тестовая SMS — `api_require(PERM_SETTINGS)`.
-# Данные экрана собирает цикл (`sms_loop.screen`): счёт сервера, настройки
-# из clinic.json, предпросмотры с названием клиники, прогноз, остаток на дни.
-# Отказ сервера лицензий уезжает его словами (`text=`), код — `sms_denied`.
+# ---------- SMS-пакет: Setări › SMS ----------
+# чтение и переключатели — по праву экрана SMS; «Comandă» и тестовая SMS — только директору
 
 _SMS_OUTCOME = {sms_loop.wire.OFFLINE: ("sms_offline", 503), sms_loop.wire.REFUSED: ("sms_token", 503)}
 
@@ -1191,8 +1123,8 @@ def _sms_fail(outcome: str, body: dict, *, field: str = ""):
 
 @router.get("/api/settings/sms")
 async def api_sms_get(request: Request):
-    # экран SMS — директору и регистратуре; врачу нет (Олег 22.10), то же
-    # право, что у галочки окна записи и у страницы `/admin/settings/sms`
+    # экран SMS — директору и регистратуре, врачу нет; то же право, что у галочки окна записи
+    # и у страницы экрана
     if (deny := api_require(request, PERM_SMS)) is not None:
         return deny
     return msg_json(True, data=await _sms_data())

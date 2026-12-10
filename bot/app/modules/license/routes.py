@@ -1,5 +1,4 @@
-"""Маршруты лицензии со своей вёрсткой: активация (L5), заявка и код (26.09),
-«Verifică acum» (L13), переход к оплате (02.10)."""
+"""Маршруты лицензии со своей вёрсткой: активация, заявка и код, «Verifică acum», переход к оплате."""
 from __future__ import annotations
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
@@ -14,9 +13,7 @@ router = APIRouter()
 
 @router.get("/admin/license", response_class=HTMLResponse)
 async def license_view(request: Request, msg: str = "") -> Response:
-    """Страница активации (L5): состояние, импорт файла, контакты. Вход нужен,
-    право директора — только на импорт: регистратура видит состояние и
-    просьбу позвать директора, а не петлю no_access → стена → no_access."""
+    """Страница активации: вход нужен, право директора — только на импорт, иначе регистратура кружила бы no_access → стена."""
     if (deny := _guard(request)) is not None:
         return deny
     me = current_user(request)
@@ -53,11 +50,7 @@ async def license_install(request: Request, file: UploadFile | None = File(None)
 async def license_request(request: Request, name: str = Form(""), idno: str = Form(""),
                           contact_name: str = Form(""), email: str = Form(""),
                           phone: str = Form(""), terms: str = Form("")) -> Response:
-    """Активация без файла (26.09): заявка на пробный уходит на сервер лицензий,
-    и программа активируется сама, как только файл выдан. Галочка условий — та
-    же, что у импорта файла: без неё заявка не уходит, с ней летопись пишет,
-    кто принял условия. Поля проверяет сервер (одни правила с формой /proba);
-    его отказ страница показывает словами сервера."""
+    """Активация без файла: заявка на пробный — серверу лицензий; галочка условий — как у импорта, отказ — словами сервера."""
     if (deny := require(request, PERM_SETTINGS)) is not None:
         return deny
     if terms != "1":
@@ -73,10 +66,7 @@ async def license_request(request: Request, name: str = Form(""), idno: str = Fo
 
 @router.post("/admin/license/verify")
 async def license_verify(request: Request, code: str = Form("")) -> Response:
-    """Новый компьютер той же клиники (26.09): код, который сервер прислал на её
-    e-mail в ответ на повтор заявки. Галочки здесь нет: код бывает только у заявки,
-    а её маршрут выше без галочки не отправит — договор принят ею, и летопись
-    пишет, кто активировал этот компьютер."""
+    """Новый компьютер той же клиники: код из письма сервера; галочки нет — код бывает только у заявки, принятой с ней."""
     if (deny := require(request, PERM_SETTINGS)) is not None:
         return deny
     me = current_user(request)
@@ -88,9 +78,7 @@ async def license_verify(request: Request, code: str = Form("")) -> Response:
 
 @router.post("/admin/license/renew")
 async def license_renew(request: Request) -> Response:
-    """Кнопка «Verifică acum» (L13): тот же запрос к renew.url, что суточный, —
-    только сейчас и с ответом словами. Право директора, как у импорта; в
-    белом списке ворот: новый файл нужен именно в режиме чтения."""
+    """«Verifică acum»: тот же запрос, что суточный, но сейчас и со словами; в белом списке ворот — файл нужен и в чтении."""
     if (deny := require(request, PERM_SETTINGS)) is not None:
         return deny
     outcome = await lic.renew_once()
@@ -109,8 +97,7 @@ async def _email(request: Request, kind: str, value: str = "") -> Response:
 
 @router.post("/admin/license/email/code")
 async def license_email_code(request: Request) -> Response:
-    """«Retrimite» (27.10): письмо со ссылкой и кодом подтверждения на ящик клиники. Право
-    директора, как у «Verifică acum»; в белом списке ворот: на ящик идут и ноты."""
+    """«Retrimite»: письмо со ссылкой и кодом на ящик клиники; в белом списке ворот — на ящик идут и ноты."""
     return await _email(request, "code")
 
 
@@ -122,15 +109,13 @@ async def license_email_confirm(request: Request, code: str = Form("")) -> Respo
 
 @router.post("/admin/license/email/change")
 async def license_email_change(request: Request, email: str = Form("")) -> Response:
-    """«Schimbă adresa» (27.10): лечение опечатки. Сервер меняет ящик, только пока он не
-    подтверждён, и шлёт код на новый."""
+    """«Schimbă adresa»: лечение опечатки — сервер меняет ящик, только пока он не подтверждён, и шлёт код на новый."""
     return await _email(request, "change", email)
 
 
 @router.post("/admin/license/email/later")
 async def license_email_later(request: Request) -> Response:
-    """«Mai târziu» баннера «e-mail neconfirmat» (27.10): молчать неделю. Только директору — ему одному
-    баннер и показывается; назад в журнал, как «Am luat la cunoștință» сигнализации."""
+    """«Mai târziu» баннера «e-mail neconfirmat»: неделя тишины; только директору — ему одному баннер и показывается."""
     if (deny := require(request, PERM_SETTINGS)) is not None:
         return deny
     await lic.mail_later()
@@ -139,10 +124,7 @@ async def license_email_later(request: Request) -> Response:
 
 @router.post("/admin/license/terms")
 async def license_terms(request: Request, terms: str = Form(""), back: str = Form("")) -> Response:
-    """«Accept» баннера «Termenii și condițiile s-au actualizat» и блока страницы лицензии (29.10):
-    квитанция текущей версии в папку contract, летопись, акт на сервер (сейчас или суточным запросом).
-    Только директору — ему одному баннер и показывается; без галочки — тот же `license_terms`, что у
-    активации. Назад — в журнал, со страницы лицензии (`back=license`) — на неё."""
+    """«Accept» новых условий: квитанция в папку contract, летопись, акт на сервер; только директору."""
     if (deny := require(request, PERM_SETTINGS)) is not None:
         return deny
     dest = "/admin/license" if back == "license" else "/admin"
@@ -155,17 +137,10 @@ async def license_terms(request: Request, terms: str = Form(""), back: str = For
 
 @router.get("/plata/{ticket}")
 async def license_pay(ticket: str) -> Response:
-    """«Plătește acum» (02.10): ссылка из баннера и со страницы лицензии.
-
-    ⭐ Приходит СИСТЕМНЫМ браузером и без куки входа: окно программы отдаёт
-    target=_blank браузеру Windows, а вход у них разный. Поэтому маршрут вне
-    /admin и без `_guard` — пропуском служит ключ в адресе (`lic.pay_ticket`),
-    который рисуют только директору. Отсюда — запрос страницы оплаты у сервера,
-    выдавшего файл, и переход туда; неудача — страница словами в том же браузере.
-    ⚠️ GET меняет только частоту запроса файла, а у сервера заводит (или отдаёт
-    ту же) ссылку на сутки: ни денег, ни данных клиники он не трогает."""
+    """«Plătește acum» в системном браузере: куки входа там нет, пропуск — ключ в адресе (cloud-pay.md)."""
     if not lic.applies() or not lic.pay_ticket_ok(ticket):
         return HTMLResponse(license_pay_page("ticket"), status_code=404)
+    # GET безопасен: частый запрос файла и ссылка сервера на сутки — ни денег, ни данных клиники
     outcome, url = await lic.pay_link()
     if outcome == lic.PAY_OK:
         return RedirectResponse(url, status_code=303)
@@ -174,15 +149,10 @@ async def license_pay(ticket: str) -> Response:
 
 @router.get("/cont/{ticket}")
 async def license_cont(ticket: str) -> Response:
-    """«Deschide contul clinicii» (27.10): кабинет СВОЕЙ клиники на сервере лицензий без кода.
-
-    ⛔ Без `_guard`, как /plata: ссылка уходит СИСТЕМНОМУ браузеру, у которого нет куки входа
-    программы, — пропуском служит тот же ключ `lic.pay_ticket`, который рисуют только
-    директору. Отсюда — одноразовая ссылка у сервера, выдавшего файл (5 минут, гаснет при
-    открытии), и переход туда; неудача — страница словами в том же браузере.
-    ⚠️ GET ничего не меняет в программе; у сервера заводит одноразовую ссылку (лимит — его)."""
+    """«Deschide contul clinicii»: кабинет своей клиники без кода; пропуск — тот же ключ, что у /plata (cloud-entry.md)."""
     if not lic.applies() or not lic.pay_ticket_ok(ticket):
         return HTMLResponse(license_cont_page("ticket"), status_code=404)
+    # GET в программе ничего не меняет; у сервера — одноразовая ссылка на 5 минут
     outcome, url = await lic.cont_link()
     if outcome == lic.PAY_OK:
         return RedirectResponse(url, status_code=303)

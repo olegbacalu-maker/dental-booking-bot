@@ -9,11 +9,10 @@ const T = {
   sub: 'Alegeți o secțiune — modificările se aplică imediat, fără repornire',
 } as const
 
-/** Данные хаба грузит РОУТЕР (B2.2): запрос уходит при выборе маршрута. */
+/** Данные хаба грузит РОУТЕР: запрос уходит при выборе маршрута. */
 export const loadSettingsHub: RouteLoad<HubData> = (signal) => settings.hub(signal)
 
-/** Хаб настроек: плитки с живой строкой состояния. Состояние считает сервер
- *  (обновление, BitLocker, шифрование, бот, сеть) — здесь только раскладка. */
+/** Хаб настроек: плитки с живой строкой состояния; состояние считает сервер, здесь только раскладка. */
 export function SettingsHubScreen() {
   const { state, retry } = useRouteLoad<HubData>()
 
@@ -29,11 +28,10 @@ export function SettingsHubScreen() {
   return (
     <section className="dp-react-root" aria-busy={state.status !== 'ready'}>
       {nav}
-      {/* раздел уже в h1 оболочки (B5, шаг 10) — здесь только подсказка */}
+      {/* раздел уже в h1 оболочки — здесь только подсказка */}
       <p className="hint">{T.sub}</p>
       <div className="pl-tiles set-hub">
-        {/* группы и их порядок — с сервера (B5): пустая группа не рисуется,
-            как и на старой странице */}
+        {/* группы и их порядок — с сервера: пустая группа не рисуется */}
         {groups.filter((g) => tiles.some((t) => t.group === g.key)).map((g) => (
           <section key={g.key} className="hub-g">
             <h3>{g.label}</h3>

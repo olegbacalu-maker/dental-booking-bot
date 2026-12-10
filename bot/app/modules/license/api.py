@@ -1,5 +1,4 @@
-"""JSON API лицензии (DentPilot 2.0). Правило то же: `core`, `db`, `engine` —
-да, `main.py` — нет."""
+"""JSON API лицензии."""
 from __future__ import annotations
 
 from fastapi import APIRouter, Request
@@ -24,8 +23,7 @@ async def license_api(request: Request) -> Response:
 
 @router.post("/api/license/terms")
 async def license_terms_api(request: Request) -> Response:
-    """Повторное принятие условий (29.10) JSON-ом: `{"accept": true}` от директора → квитанция, летопись,
-    акт на сервер; ответ — `terms` из /api/license. Без `accept: true` — `license_terms`, как у формы."""
+    """Повторное принятие условий JSON-ом: `{"accept": true}` от директора → квитанция, летопись, акт на сервер."""
     if (deny := api_require(request, PERM_SETTINGS)) is not None:
         return deny
     body = await api_body(request)

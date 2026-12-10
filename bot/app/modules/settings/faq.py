@@ -1,46 +1,4 @@
-"""Вопросы, которые клиника иначе задаёт по телефону.
-
-Программа офлайн и local-first: документации в облаке нет, ссылка «читайте на
-сайте» здесь не работает. Единственное место, где директор может что-то
-прочитать, — сама программа, поэтому FAQ живёт экраном в настройках
-(`FaqScreen`, записи — `/api/settings/faq`) и уезжает в сборку вместе с exe. Это же решает вопрос актуальности: текст
-версионируется тем же коммитом, что и поведение, о котором он рассказывает.
-Меняешь поведение — правь ответ ЗДЕСЬ, в том же диффе.
-
-Аудитория — директор (страница под `PERM_CLINIC`): темы директорские — бэкап,
-перенос, BitLocker, закон 195. Регистратура видит страницу, только если директор
-открыл ей настройки клиники; подсказки регистратуре всё равно место в самих экранах
-журнала — без этого выбора справки у неё нет.
-
-Каждый ответ обязан называть кнопки ТЕМИ словами, что стоят в интерфейсе
-(«Descarcă datele pacientului», «Stare sistem»), — FAQ, отправляющий искать
-несуществующую кнопку, хуже молчания. Факты, на которые ссылается текст:
-MIN_PASS и CITESTE-MA.txt — backup.py; «токен не читается на другой машине» —
-dpapi.py; ступени блокировки входа — auth._LOCK_STEPS (30 с … 15 мин).
-Числа правил (PIN в сети, срок входа в сети, потолок логотипа, возраст внешней
-копии) — из модулей, а не литералами: правило поменяется, справка вместе с ним.
-
-Сверка 18.10 (Олег): все ответы прошли по коду. В вопросе про вход —
-«PIN», как на экране входа, а не «parola»; переезд — только через архив
-(ручное копирование папки поверх новой оставляет -wal/-shm пустой базы);
-Windows Home без шифрования — предупреждение во вкладке BitLocker, не на
-главном экране (слово Олега); про устройство SMS-пакета здесь не пишем —
-это договор, а не справка (слово Олега).
-
-Сверка 02.11 (`review/faq-audit-2026-11-02.md`, Олег): раздел SMS называется
-так, как в меню (`SECTION_TITLE`), а не «Setări › SMS», которого нет; кто что
-менял — «Activitate recentă», не «jurnal de acces»; бумаги закона 195 — в
-кабинете; про Telegram-бот справка молчит (бот удалён 03.11.2026); новые
-вопросы — окно ×, конец срока (дата из файла лицензии), роли.
-
-Сверка 08.11 (`review/site-faq-survey-2026-11-08.md` § 3.3): срок появления в
-«Rechemări» — `recall.LEAD`, не литерал; новые вопросы — обновлённые условия
-(баннер `banners._terms_banner`, акт — `cloud/app/terms.py`, вкладка «Documente»),
-новый компьютер (форма кода — `license_pages._CODE_FORM`), кабинет клиники
-(вкладки — `cloud/app/views.CONT_TABS`, адрес — `lic.SERVER_URL`), филиалы
-(«Adaugă clinică» — `cloud/app/account.add_clinic`: без пробного, тот же IDNO можно,
-код компьютера 7 цифр). Про устройство SMS-пакета — по-прежнему ни слова.
-"""
+"""Вопросы, которые клиника иначе задаёт по телефону: справка живёт в программе и меняется вместе с поведением."""
 from __future__ import annotations
 
 import html
@@ -53,10 +11,8 @@ from ...core import license as lic
 from .routes import CLINIC_BY_TITLE, clinic_grant
 from .system import bitlocker_state
 
-# Что делать при каждой строке BitLocker из «Stare sistem». Сама строка — из
-# `bitlocker.describe`, а не копией: поменяется текст на экране — поменяется и
-# справка. ⚠️ Список ВКЛЮЧАЕТ коды: новый код в `bitlocker._CODES` без строки
-# здесь справка не назовёт — держит test_settings_api.suite_faq.
+# что делать при каждой строке BitLocker из «Stare sistem»; сама строка — из `bitlocker.describe`,
+# не копией; код без совета здесь справка не назовёт — ловит suite_faq
 BL_ADVICE = (
     (1, "gata."),
     (3, "lăsați calculatorul pornit; se termină singură."),
@@ -68,11 +24,8 @@ BL_ADVICE = (
 )
 
 
-# Что из сети только читается (`lan-guard`, 2.8.0) — ФАКТОМ из `auth.LOCAL_ONLY`:
-# слово на группу маршрутов (по началу адреса), в порядке абзаца. Слово без
-# живого маршрута не печатается (выгрузки Excel появятся, когда их закроет
-# `lan-guard`); маршрут без слова ловит suite_faq — сверка от программы, как
-# у BL_ADVICE. Один перечень на абзац двух ПК и ответ «со второго ПК».
+# что из сети только читается — фактом из `auth.LOCAL_ONLY`: слово на группу маршрутов по началу
+# адреса; слово без живого маршрута не печатается, маршрут без слова ловит suite_faq
 LOCAL_WORDS = (
     (("/admin/backup/export",), "copia de rezervă pe stick"),
     (("/api/settings/backup/auto",), "folderul copiilor de rezervă"),
@@ -189,10 +142,7 @@ def _bitlocker(p: str, end: str) -> str:
 
 
 def _term(p: str, end: str) -> str:
-    """Ответ «конец пробного или оплаты» (02.11): первой строкой — даты ЭТОГО
-    файла лицензии (`lic.current()`, те же, что у плитки «Licența»), число дней
-    льготы — разность его же дат, не литерал: у пробного и у оплаты она разная
-    и задаётся сервером. Без файла (исходники, демо, облако) — без строки."""
+    """Ответ «конец пробного или оплаты»: даты и дни льготы — из файла лицензии, без файла — без строки."""
     s = lic.current()
     now = ""
     if s is not None and lic.applies() and s.claim is not None:
@@ -235,19 +185,14 @@ def entries() -> list[dict]:
     """Все записи справки в порядке страницы."""
     p = "<p style='margin:0 0 8px'>"
     end = "</p>"
-    # ⭐ Путь НАСТОЯЩИЙ, а не пересказ раскладки (`layout.data_folder`): папку
-    # выбирает лаунчер, и пересказ устареет на следующем переезде (так ушла
-    # портативная раскладка `portable.flag`, 22.10.2026). Строку, которую
-    # директор сверяет с адресной строкой Проводника, устареть нельзя. Пусто
-    # бывает только вне настольного издания (облако, запуск из исходников) —
-    # тогда называем обычную раскладку: спрашивать о ней не у кого.
+    # путь настоящий, а не пересказ раскладки: папку выбирает лаунчер; пусто — только вне
+    # настольного издания, тогда называем обычную раскладку
     _folder = data_folder()
     loc = (f"<b>{html.escape(_folder)}</b>" if _folder else
            "<b>C:\\ProgramData\\DentPilot</b>")
     pin_lan = auth.PIN_MIN_LAN
     lan_hours = auth.COOKIE_TTL_LAN // 3600
-    # Раздел SMS — именем меню (его видит и регистратура), а не «Setări › SMS»:
-    # такого пункта нет, плитка настроек зовётся иначе (сверка 02.11)
+    # раздел SMS — именем меню (его видит и регистратура): пункта «Setări › SMS» нет
     sms = SECTION_TITLE["sms"]
     sec = SECTION_TITLE
     role = auth.ROLE_LABEL
@@ -300,10 +245,8 @@ def entries() -> list[dict]:
            f"mai mult decât pare: ea singură ține toată evidența clinicii."
            f"{end}"),
 
-        # ⚠️ На новом компьютере пустая картотека без файла лицензии — стена
-        # активации (`license.walled`): до кнопки восстановления не дойти, пока
-        # не поставлен PIN и не активирована программа. После восстановления
-        # auth.json едет из архива — вход старыми PIN.
+        # на новом ПК пустая картотека без лицензии — стена активации: до восстановления не дойти без
+        # PIN и активации; auth.json едет из архива — вход старыми PIN
         _q("refresh", "Cum restaurez evidența dintr-o copie?",
            f"{p}Pe <b>calculatorul cu programul</b> (din rețea pagina doar se "
            f"citește), în <b>Setări › Copie de rezervă › Restaurare din "
@@ -357,10 +300,8 @@ def entries() -> list[dict]:
            f"singur și păstrează legăturile către documentele pacienților — de "
            f"aceea este calea recomandată.{end}"),
 
-        # Переезд — ТОЛЬКО через архив (сверка 18.10): совет «скопируйте папку
-        # поверх новой» оставлял -wal/-shm пустой базы первого запуска, и журнал
-        # выглядел пустым без ошибки. dental.env в архив не едет (белый список
-        # backup.write_encrypted) — пароль внешней копии и сеть заводятся заново.
+        # переезд — только через архив: папка поверх новой оставляет -wal/-shm пустой базы, журнал пуст
+        # без ошибки; dental.env в архив не едет — пароль внешней копии и сеть заводятся заново
         _q("home", "Mutăm programul pe alt calculator sau reinstalăm Windows — "
                   "ce se întâmplă cu datele?",
            f"{p}Datele clinicii stau <b>separat de program</b>, în folderul "
@@ -408,7 +349,7 @@ def entries() -> list[dict]:
            f"calculator. Are sens mai ales dacă programul stă pe un laptop "
            f"care iese din clinică. Se activează din <b>Setări › Criptarea "
            f"evidenței</b>.{end}"
-           # dbkey шифрует базу и её копии, data\files — нет (сверка 18.10)
+           # dbkey шифрует базу и её копии, data\files — нет
            f"{p}Ce acoperă: baza cu fișele (<b>data\\dental.db</b>) și copiile "
            f"zilnice. Documentele încărcate la pacienți — scanări, fotografii, "
            f"din <b>data\\files</b> — programul nu le criptează; pe ele le apără "
@@ -444,10 +385,8 @@ def entries() -> list[dict]:
            f"{p}Se poate opri oricând: <b>«Oprește criptarea»</b> pe aceeași "
            f"pagină, cu o repornire. Datele nu se pierd.{end}"),
 
-        # ⚠️ Кнопка «Activează accesul» закрыта, пока у кого-то PIN короче
-        # PIN_MIN_LAN (`auth.pin_readiness`), а вход в сети живёт COOKIE_TTL_LAN —
-        # без этих двух фраз директор видит серую кнопку и «программа опять
-        # просит PIN» как поломки.
+        # кнопка «Activează accesul» закрыта, пока у кого-то PIN короче сетевого минимума, а вход в сети
+        # живёт недолго — без этих фраз серая кнопка и повторный PIN выглядят поломкой
         _q("monitor", "Vreau registrul pe două calculatoare — la recepție "
                            "și în cabinet. Se poate?",
            f"{p}Da, și nu se plătește separat pentru al doilea calculator. "
@@ -485,8 +424,8 @@ def entries() -> list[dict]:
            f"favorite — sau, din meniul Edge, «Instalează acest site ca "
            f"aplicație»: atunci se deschide ca un program obișnuit, cu "
            f"iconiță pe ecran.</li></ol>"
-           # Окно Tauri (22.10): крестик прячет к часам, гасит только пункт
-           # меню значка (`shell/src/win.rs`, tray:quit)
+           # окно Tauri: крестик прячет к часам, гасит только пункт меню значка
+           # (`shell/src/win.rs`, tray:quit)
            f"{p}{_ic('sos')} Calculatorul cu programul trebuie să fie "
            f"<b>pornit</b>, iar programul — deschis sau lângă ceas: cât timp "
            f"calculatorul doarme sau e oprit, în cabinet nu se deschide nimic. "
@@ -543,9 +482,8 @@ def entries() -> list[dict]:
            f"se deschid ca să vedeți starea, dar butoanele nu schimbă nimic. De "
            f"ce — la întrebarea despre două calculatoare.{end}"),
 
-        # Окно Tauri (22.10): × прячет к часам (`shell/src/notices.rs`,
-        # tray_hint), выход — только пункт меню значка (`win.rs`, tray:quit);
-        # галочка автозапуска — строка «Stare sistem» (`settings/autostart.py`).
+        # окно Tauri: × прячет к часам (`shell/src/notices.rs`), выход — только пункт меню значка
+        # (`win.rs`, tray:quit); галочка автозапуска — строка «Stare sistem»
         _q("power", "Am închis fereastra cu × — programul s-a oprit?",
            f"{p}<b>Nu.</b> Butonul × ascunde fereastra lângă ceas, iar programul "
            f"lucrează mai departe: registrul rămâne deschis pentru al doilea "
@@ -647,16 +585,8 @@ def entries() -> list[dict]:
            f"{p}Nu e nevoie de o copie de rezervă specială înainte de "
            f"actualizare — dar o copie recentă e oricum o idee bună.{end}"),
 
-        # ⚠️ Слова кнопок — те, что на экранах: «Plătește acum» (баннер, страница
-        # лицензии), плитка «Licența», «Verifică acum dacă există un termen nou»;
-        # подписи страницы оплаты — cloud/app/views.py (pay_link_page). Способы
-        # оплаты картой — словами условий § 4.3 (mail.CARD_WAYS облака; согласие
-        # держит cloud/tests/test_contract.py).
-        # Cont de plată «achitat» — cloud/app/receipts.py (письмо и кабинет).
-        # «Deschide contul clinicii» (27.10) — та же страница лицензии, только директору; кабинет
-        # по ней — только эта клиника (cloud/app/contlink.py).
-        # Варианты Basic / Plus / Premium и когда включается модуль SMS — условия § 4.1–4.2;
-        # формула Premium — та же, что tiers.WHAT облака (держит cloud/tests/test_contract.py).
+        # слова кнопок — с экранов программы и страницы оплаты облака; способы оплаты и варианты
+        # Basic / Plus / Premium — словами условий § 4.1–4.3 (согласие держит cloud/tests/test_contract.py)
         _q("card", "Cum plătesc abonamentul?",
            f"{p}Din program: <b>Setări › Licența</b> și butonul <b>Plătește acum</b> — "
            f"același buton apare și în bannerul de sus când abonamentul sau perioada de probă a expirat. Pagina "
@@ -698,9 +628,8 @@ def entries() -> list[dict]:
         _q("hourglass", "Ce se întâmplă când se termină perioada de probă sau "
                         "abonamentul?", _term(p, end)),
 
-        # Подтверждение ящика (27.10): слова — блока страницы лицензии (layout._email_block) и
-        # письма облака (cloud/app/mail.py, confirm_lines); ссылка живёт 7 дней (emailconf.LINK_TTL).
-        # Подтверждённый ящик программа не меняет — только кабинет или DentPilot.
+        # подтверждение ящика: слова — страницы лицензии и письма облака, ссылка живёт 7 дней
+        # (emailconf.LINK_TTL); подтверждённый ящик программа не меняет — только кабинет или DentPilot
         _q("mail", "Ce înseamnă «E-mail neconfirmat» la Licența?",
            f"{p}Adresa de e-mail a clinicii, înregistrată la DentPilot, încă nu a fost confirmată. Pe ea "
            f"vin codul pentru un calculator nou, intrarea în contul clinicii și notele de plată — de "
@@ -713,10 +642,8 @@ def entries() -> list[dict]:
            f"{p}Adresa este greșită? Tot acolo, <b>Schimbă adresa</b>: codul pleacă pe adresa nouă. "
            f"După confirmare adresa se schimbă doar din contul clinicii sau scriindu-ne.{end}"),
 
-        # Условия обновились (29.10): баннер директору — `banners._terms_banner`, тот же блок на
-        # странице лицензии (`license_pages`); ⛔ не замок (`lic.terms_due`). Акт уходит серверу
-        # сразу или при следующей проверке лицензии (`lic.accept_terms`), в кабинете — «Documente ›
-        # Acceptarea termenilor» (cloud/app/terms.py, источник «program»).
+        # условия обновились: баннер директору (`banners._terms_banner`) и блок страницы лицензии — не замок;
+        # акт — серверу сразу или при следующей проверке лицензии, в кабинете — «Documente»
         _q("file", "Termenii și condițiile s-au actualizat — ce fac?",
            f"{p}Când DentPilot publică o versiune nouă a Termenilor și condițiilor, directorul vede "
            f"sus bannerul «Termenii și condițiile DentPilot s-au actualizat», cu data versiunii. "
@@ -811,9 +738,8 @@ def entries() -> list[dict]:
            f"poate schimba; codul de pe foaie deschide baza însăși și nu poate "
            f"fi schimbat sau recuperat de nimeni.{end}"),
 
-        # Права — таблица `auth.PERMS` (роль = набор прав), названия ролей и
-        # разделов — из `ROLE_LABEL`/`SECTION_TITLE`, как в меню и в списке
-        # учёток. Врач: журнал только свой, картотека вся (Олег 22–23.10).
+        # права — таблица `auth.PERMS`, названия ролей и разделов — как в меню и в списке учёток;
+        # врач: журнал только свой, картотека вся
         _q("users", "Cine ce vede: director, recepție, medic?",
            f"{p}Fiecare om intră cu PIN-ul lui și vede doar ce îi permite rolul. "
            f"Rolul îl alege directorul, în <b>Setări › Securitate și "
@@ -859,10 +785,8 @@ def entries() -> list[dict]:
            f"motive de securitate — nu sunt imagini, ci documente care pot "
            f"conține cod.{end}"),
 
-        # Декларация поставщика (закон 195) едет вложением в каждое письмо о
-        # лицензии (cloud/app/mail.declaration). С 31.10 подписанные PDF
+        # декларация поставщика (закон 195) едет вложением в каждое письмо о лицензии; подписанные PDF
         # поставщика и образцы клиники — вкладка «Documente» кабинета
-        # (cloud/app/modele.py, views.py › «Modele pentru clinică»).
         _q("scales", "Ce cere Legea 195 și cu ce mă ajută programul?",
            f"{p}Legea 195/2024 (protecția datelor personale) dă pacientului "
            f"dreptul la o copie a datelor lui și dreptul la ștergere. "

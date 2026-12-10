@@ -129,7 +129,7 @@ describe('TemplatesSettingsScreen — вкладка «Consultație»', () => {
     expect(document.body.textContent).not.toMatch(/protocol/i)
   })
 
-  it('⭐ на запись уходит только ТРОНУТОЕ: графа, а не вся услуга; соседняя услуга — никак', async () => {
+  it('на запись уходит только ТРОНУТОЕ: графа, а не вся услуга; соседняя услуга — никак', async () => {
     serve()
     const after: TemplatesData = { ...DATA, services: [DATA.services[0]!,
       { ...DATA.services[1]!, tpl: { ...DATA.services[1]!.tpl, tratament: 'Igienizare {data}' } }] }
@@ -165,7 +165,7 @@ describe('TemplatesSettingsScreen — вкладка «Consultație»', () => {
       recomandari: 'Exemplu, editați: recomandările.' } } })
   })
 
-  it('10.11: «Copiază din șablon general» — текст общей заготовки в пустые графы; у заполненной услуги выбора нет', async () => {
+  it('«Copiază din șablon general» — текст общей заготовки в пустые графы; у заполненной услуги выбора нет', async () => {
     serve()
     open()
     await svc(/Consultație/)
@@ -206,10 +206,8 @@ describe('TemplatesSettingsScreen — вкладка «Consultație»', () => {
   })
 })
 
-/* Несохранённая правка шаблонов при уходе с экрана: до этого о ней говорили
-   только точка на вкладке и «modificat» в списке, и набранное пропадало молча.
-   Блокер — у экрана (владельца обеих вкладок), окно — `ask`; F5 и закрытие —
-   `useUnsavedPage`, как в фише. */
+/* Несохранённая правка шаблонов при уходе с экрана: блокер — у экрана (владельца обеих вкладок),
+   окно — `ask`; F5 и закрытие — `useUnsavedPage`, как в фише. */
 describe('TemplatesSettingsScreen — вопрос при уходе с несохранённой правкой', () => {
   const Q = 'Părăsiți ecranul fără să le salvați?'
   const CONSULT_Q = 'Șabloanele de consultație au modificări nesalvate.'

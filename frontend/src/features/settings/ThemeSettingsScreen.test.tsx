@@ -178,7 +178,7 @@ describe('ThemeSettingsScreen', () => {
       style: 'modern', primary: '#0E9F8A', custom: '#0E9F8A', logo_topbar: true, menu: 'brand', font: 'inter',
       card: 'name', odo_btn: true,
     })
-    /* удаление логотипа теперь спрашивает (01.10); без хоста окна — через confirm браузера */
+    /* удаление логотипа спрашивает; без хоста окна — через confirm браузера */
     vi.spyOn(window, 'confirm').mockReturnValueOnce(true)
     fireEvent.click(screen.getByRole('button', { name: /Șterge/ }))
     expect(await screen.findByText('Logo șters')).toBeTruthy()

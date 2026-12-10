@@ -6,12 +6,8 @@ import { useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
 import { asApiError } from '../../services/api'
 import { clinicSettings, type ClinicForm, type ClinicSettings } from './clinicSettings'
 
-/*
- * Подписи ЭТОГО экрана живут здесь — как у старой страницы они жили в её
- * обработчике (settings/routes.py). Общее — коды и тексты ответов, названия
- * статусов — серверное и приходит в конверте; клиент их не переводит и не
- * дублирует. Слова те же, что на старой странице: регистратура обучена на ней.
- */
+/* Подписи ЭТОГО экрана — здесь; коды и тексты ответов, названия статусов — с сервера в конверте,
+   клиент их не переводит и не дублирует. */
 const T = {
   title: 'Clinica',
   name: 'Nume',
@@ -23,9 +19,8 @@ const T = {
   idno: 'IDNO',
   idnoPh: '13 cifre',
   save: 'Salvează',
-  /* Где что печатается — по коду (06.10): имя — сайдбар и все бумаги; телефон
-     и адрес — 043/e, оба acord и печать пародонтограммы. Бота в тексте нет:
-     он заморожен, у клиник его нет. */
+  /* Где что печатается — по коду: имя — сайдбар и все бумаги; телефон
+     и адрес — 043/e, оба acord и печать пародонтограммы. */
   hint:
     'Numele apare în bara laterală și pe documentele tipărite. ' +
     'Telefonul și adresa — pe documentele pentru pacient (043/e, acorduri, parodontogramă). ' +
@@ -50,11 +45,7 @@ interface Props {
   navigate?: (url: string) => void
 }
 
-/**
- * Данные грузит роутер (B2): был единственным экраном на своём `useEffect`
- * — со своим циклом загрузки, своим «уходим на вход» и своими копиями общих
- * `asApiError`. Теперь цикл тот же, что у всех (`useRouteLoad`).
- */
+/** Данные экрана грузит роутер, App.tsx › LOADS. */
 export const loadClinicSettings: RouteLoad<ClinicSettings> = (signal) => clinicSettings.load(signal)
 
 export function ClinicSettingsScreen({ navigate = defaultNavigate }: Props) {
@@ -158,7 +149,7 @@ interface RowProps {
   invalid: boolean
   disabled: boolean
   onChange: (value: string) => void
-  /** Первый ряд задаёт ширину колонки подписей — как у старой таблицы. */
+  /** Первый ряд задаёт ширину колонки подписей. */
   first?: boolean
   placeholder?: string
   /** Цифровая клавиатура на планшете (IDNO). */

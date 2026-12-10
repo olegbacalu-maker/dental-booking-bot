@@ -111,7 +111,7 @@ describe('PlanTemplatesTab — вкладка «Plan de tratament»', () => {
       { templates: { pt2: { rows: [{ service_id: 'xray', tooth: true, price: null }] } } })
   })
 
-  it('⭐ на запись уходит только ТРОНУТОЕ: поле шаблона, а не весь; сосед — никак; возврат правки — не правка', async () => {
+  it('на запись уходит только ТРОНУТОЕ: поле шаблона, а не весь; сосед — никак; возврат правки — не правка', async () => {
     serve()
     const after = { ...DATA, templates: [{ ...IMPLANT, note: 'frontali' }, CANAL] }
     post.mockResolvedValueOnce(ok(after, 'ok_set', 'Setări salvate'))

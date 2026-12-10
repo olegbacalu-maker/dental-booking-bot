@@ -19,7 +19,7 @@ const T = {
   offline: 'Programul nu răspunde. Reîncercați.',
 } as const
 
-/** Строка редактора: как у старой таблицы, закрытый день помнит 9–18. */
+/** Строка редактора: закрытый день помнит 9–18. */
 interface Row {
   closed: boolean
   f: number
@@ -39,7 +39,7 @@ function rowsOf(d: HoursData): Record<string, Row> {
   return out
 }
 
-/** Тот же payload, что собирал скрипт старой страницы: пауза только когда заданы оба края. */
+/** Тело запроса: пауза — только когда заданы оба края. */
 function payloadOf(rows: Record<string, Row>): Record<string, DayHours> {
   const out: Record<string, DayHours> = {}
   for (const [k, r] of Object.entries(rows)) {
@@ -60,7 +60,7 @@ interface Props {
   navigate?: (url: string) => void
 }
 
-/** Данные экрана грузит роутер (B2.2), App.tsx › LOADS. */
+/** Данные экрана грузит роутер, App.tsx › LOADS. */
 export const loadHoursSettings: RouteLoad<HoursData> = (signal) => settings.hours(signal)
 
 export function HoursSettingsScreen({ navigate = defaultNavigate }: Props) {
