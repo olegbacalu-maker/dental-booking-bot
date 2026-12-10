@@ -1,65 +1,4 @@
-"""Лицензия в программе: обвязка машины состояний (L3).
-
-`license.json` и память `license.state` лежат в папке `clinic.json` — там же,
-где логотип (`theme.logo_dir`) и будущий `device.json` (P7): переживают
-переустановку, в архив не уезжают (белый список бэкапа их не знает). Зеркало
-памяти — в `schema_meta`: файл памяти стереть проще, чем базу, а архив,
-восстановленный на новой машине, приносит с собой и то, что программа уже
-приняла.
-
-Только настольное издание: у облака и демо без ключа файла нет и ворот (L4)
-нет. `current()` там отвечает None, и вызывающий обязан читать это как
-«лицензия не применяется», а не как «лицензии нет».
-
-⚠️ Пустота картотеки берётся на старте и при `refresh()`, не на каждом
-вопросе: стена активации (L5) держит пустую картотеку пустой, а импорт файла
-идёт через `refresh()`.
-
-Автообновление (L13): если в принятом файле есть `renew`, программа раз в
-сутки спрашивает `renew.url` (провод — license_renew.py) и заменяет файл
-ТОЛЬКО на тот, чей `seq` выше принятого, проверив его тем же `open_envelope`,
-что и файл из письма. Сервера нет — программа живёт как жила: по файлу на
-диске и по памяти. Кнопка «Verifică acum» на странице лицензии делает тот же
-запрос сейчас.
-
-Активация без файла (26.09): на странице активации директор заполняет заявку
-на пробный, программа шлёт её на сервер (`/v1/trial`), получает токен своей
-новой клиники и кладёт его в `license.pending` рядом с `license.json`. Дальше
-тот же запрос `renew`, только по токену заявки и часто (`PENDING_EVERY`),
-пока сервер не выдаст файл: в режиме auto — сразу, в approve — когда Олег
-нажмёт «Выдать». Файл проходит тот же `open_envelope`, заявка стирается, и
-программа живёт дальше обычным суточным автообновлением. 401 по токену
-заявки — её скрыли в админке: заявка стирается, страница говорит об этом.
-Новый компьютер клиники, которая уже есть у DentPilot: сервер не заводит её
-второй раз, а шлёт код на e-mail, записанный у неё, и отвечает `verify_id`;
-директор вводит код, `/v1/verify` отдаёт токен клиники — и дальше то же:
-`license.pending`, запрос файла. Файл из письма — запасной путь без интернета.
-
-Оплата из программы (02.10): «Plătește acum» в баннере и на странице лицензии —
-ссылка в системный браузер на `/plata/<ключ>` программы; та спрашивает у сервера,
-выдавшего файл, страницу оплаты (`/v1/pay-link`), переводит туда браузер и на
-два часа учащает запрос файла, чтобы оплата картой дошла до программы за минуты.
-
-E-mail клиники (27.10, план В): сервер включает программу сразу, а ящик просит
-подтвердить ссылкой или кодом из письма. Подтверждён ли он, программа узнаёт из
-ответа суточного запроса (заголовки рядом с файлом, `rn.mailbox`) и из ответов
-трёх действий директора на странице лицензии — код, «Retrimite», «Schimbă
-adresa» (`email_action`, `/v1/email/*` у сервера, выдавшего файл). Состояние —
-только в памяти процесса: суточный запрос идёт на старте. ⛔ Неподтверждённый
-ящик ничего не запирает — строка плитки и блок страницы лицензии, и только.
-
-Акт акцепта условий (29.10, план § 3.2 A/C; сервер — cloud/app/terms.py): галочка
-условий при активации уходит серверу ВЕРСИЕЙ (`terms` = TERMS_VERSION) и именем
-(`actor`), сервер пишет акт и отвечает квитанцией `{id, version, at}`; программа кладёт
-квитанцию в `contract\\acceptare-<версия>.json` папки данных (`paths.contract_dir`) —
-вне `dental.db` и её шифра, это бумага клиники к договору. Импорт файла (без сервера)
-даёт квитанцию без id, и первый удачный `renew_once` досылает её (`/v1/terms/accept`),
-как `license.pending`. Суточный ответ несёт `X-DentPilot-Terms` — старшую принятую
-версию клиники с любого её компьютера. Версия новее принятой (или квитанций нет у
-клиники с лицензией — активированные до 29.10) — баннер «Termenii și condițiile s-au
-actualizat» директору с галочкой и «Accept» (`accept_terms`): ⛔ уведомление, не замок
-(условия § 13), в режиме чтения не показывается — там и принимать нечем.
-"""
+"""Лицензия в программе: файл, память, ворота, заявка и оплата (устройство — docs/dentpilot-2/cloud.md)."""
 from __future__ import annotations
 
 import asyncio
@@ -80,10 +19,7 @@ log = logging.getLogger("license")
 
 FILE_NAME = "license.json"
 STATE_NAME = "license.state"
-# Личность машины (P7, 02.10): `device.json` рядом с clinic.json — переживает
-# переустановку, в бэкап не едет (белый список backup.py), на другой машине
-# заводится свой. Уходит серверу заголовком при каждом его запросе: по нему
-# сервер ведёт флот — какой компьютер на какой версии (cloud.md › «Флот»).
+# личность машины: переживает переустановку, в бэкап не едет; уходит серверу заголовком (флот)
 DEVICE_NAME = "device.json"
 ENV_KEYS = "DENTART_LICENSE_KEYS"
 META_FIRST, META_SEEN, META_ACCEPTED = "lic_first", "lic_seen", "lic_accepted"
@@ -99,10 +35,8 @@ TERMS_CODE = "license_terms"               # импорт без галочки 
 # docs/site/termeni.html — поменялись условия, меняется и дата здесь.
 TERMS_URL = "https://dentpilot.md/termeni.html"
 TERMS_VERSION = "03.12.2026"        # новая дата — клиника принимает условия заново (баннер повторного акцепта)
-# Активация без файла (26.09): заявка на пробный уходит на сервер лицензий.
-# Боевой адрес — здесь (тот же, что умолчание DP_BASE_URL сервера, сверяет
-# cloud/tests/test_renew.py); окружение — только для стенда тестов и только
-# https или loopback, как renew.url.
+# сервер заявки на пробный: боевой адрес — здесь (сверяет cloud/tests/test_renew.py);
+# окружение — только для стенда, https или loopback, как renew.url
 SERVER_URL = "https://cloud.dentpilot.md"
 SERVER_ENV = "DENTART_LICENSE_SERVER"
 TRIAL_PATH = "/v1/trial"
@@ -117,7 +51,7 @@ REQUEST_CODE, CODE_BAD = "license_request_code", "license_code_bad"
 # Адреса, открытые и за стеной: сама активация и всё, что нужно, чтобы до неё дойти
 WALL_FREE = ("/admin/license", "/admin/login", "/admin/logout", "/admin/setup",
              "/admin/recover")
-RENEW_EVERY = timedelta(days=1)            # суточный запрос к renew.url (L13)
+RENEW_EVERY = timedelta(days=1)            # суточный запрос к renew.url
 RENEW_TIMEOUT = rn.TIMEOUT
 # Исходы запроса — и коды баннера кнопки «Verifică acum» (MSG_BANNER в layout)
 RENEWED, RENEW_SAME, RENEW_OFFLINE, RENEW_REFUSED, RENEW_BAD, RENEW_NONE = (
@@ -125,31 +59,27 @@ RENEWED, RENEW_SAME, RENEW_OFFLINE, RENEW_REFUSED, RENEW_BAD, RENEW_NONE = (
 RENEW_CODES = {RENEWED: "license_renewed", RENEW_SAME: "license_renew_same",
                RENEW_OFFLINE: "license_renew_offline", RENEW_REFUSED: "license_renew_refused",
                RENEW_BAD: "license_renew_bad", RENEW_NONE: "license_renew_none"}
-# «Plătește acum» (02.10): страница оплаты у ТОГО ЖЕ сервера, что выдал файл
-# (origin `renew.url` + PAY_PATH), — токен не уходит туда, куда не уходит
-# суточный запрос. Ответ принимается, только если ведёт на его же PAY_PAGE:
-# иначе программа отправила бы браузер клиники по любому адресу из ответа.
+# «Plătește acum»: оплата у того же сервера, что выдал файл, — токен не уходит дальше; ответ
+# принят, только если ведёт на его же PAY_PAGE, иначе браузер клиники ушёл бы по любому адресу
 PAY_PATH = "/v1/pay-link"
 PAY_PAGE = "/plata/"
 PAY_WATCH = timedelta(hours=2)        # после нажатия спрашивать файл каждые PENDING_EVERY
 PAY_TICKET_TTL = timedelta(hours=2)   # ключ ссылки «Plătește acum» в странице программы
 PAY_OK, PAY_NONE, PAY_OFFLINE, PAY_REFUSED = "ok", "none", "offline", "refused"
-# Подтверждение e-mail клиники (27.10): пути у ТОГО ЖЕ сервера, что выдал файл (как PAY_PATH),
+# Подтверждение e-mail клиники: пути у ТОГО ЖЕ сервера, что выдал файл (как PAY_PATH),
 # и коды ответа для ?msg= (MSG_BANNER в layout); отказ сервера страница дописывает его словами
 EMAIL_PATHS = {"code": "/v1/email/code", "confirm": "/v1/email/confirm", "change": "/v1/email/change"}
 EMAIL_SENT, EMAIL_CONFIRMED, EMAIL_CHANGED = "license_email_sent", "license_email_confirmed", "license_email_changed"
 EMAIL_REFUSED, EMAIL_OFFLINE = "license_email_refused", "license_email_offline"
-# Баннер «e-mail neconfirmat» (Олег 27.10, через координатора): «Mai târziu» прячет его на неделю
+# Баннер «e-mail neconfirmat»: «Mai târziu» прячет его на неделю
 # для всей клиники — метка в schema_meta (переживает перезапуск), читается при первом запросе файла
 META_MAIL_LATER = "lic_mail_later"
 MAIL_LATER = timedelta(days=7)
-# «Deschide contul clinicii» (27.10, сервер — cloud/app/contlink.py): вход в кабинет СВОЕЙ
-# клиники без кода — тот же путь, что у «Plătește acum», и те же исходы PAY_*: origin
-# `renew.url` + CONT_PATH, Bearer файла, ответ — только CONT_PAGE того же сервера (одноразовая
-# ссылка на 5 минут); ключ в странице — тот же pay_ticket, его рисуют только директору.
+# «Deschide contul clinicii» (сервер — cloud/app/contlink.py): путь и исходы — как у «Plătește
+# acum»; ответ — только CONT_PAGE того же сервера, ключ в странице рисуют только директору
 CONT_PATH = "/v1/cont-link"
 CONT_PAGE = "/cont/intra/"
-# Акт акцепта условий (29.10): путь у ТОГО ЖЕ сервера, что выдал файл (как PAY_PATH), имя файла
+# Акт акцепта условий: путь у ТОГО ЖЕ сервера, что выдал файл (как PAY_PATH), имя файла
 # квитанции в папке contract и код ответа «принято» (MSG_BANNER в layout)
 TERMS_PATH = "/v1/terms/accept"
 RECEIPT_PREFIX = "acceptare-"
@@ -159,6 +89,7 @@ _dir: pathlib.Path | None = None
 _result: tuple[str, object | None] | None = None
 _mem = st.Memory()
 _status: st.Status | None = None
+# пустота картотеки — на старте и при refresh(), не на каждом вопросе: стена держит её пустой
 _patients = False
 _written: datetime | None = None
 _keys_present = False
@@ -232,9 +163,8 @@ async def _meta_save(mem: st.Memory) -> None:
 
 def _log(s: st.Status) -> None:
     say = log.info if s.state == st.ACTIVE else log.warning
-    # ⚠️ Строка ASCII намеренно: stderr сервера на Windows пишет в файл в кодовой
-    # странице консоли, и кириллица в нём превращается в \uXXXX — тест, ищущий
-    # состояние в логе, не нашёл бы его на раннере CI.
+    # ASCII намеренно: stderr сервера на Windows пишет в кодовой странице консоли, и кириллицу
+    # тест, ищущий состояние в логе, на раннере CI не нашёл бы
     say("license: state=%s code=%s seq=%d valid_until=%s grace_until=%s",
         s.state, s.code or "-", _mem.accepted_seq,
         st.fmt(s.valid_until) if s.valid_until else "-",
@@ -247,7 +177,7 @@ async def startup() -> None:
 
 
 async def refresh() -> st.Status | None:
-    """Перечитать файл и память, пересчитать, записать память. Старт и импорт (L5)."""
+    """Перечитать файл и память, пересчитать, записать память. Старт и импорт."""
     global _dir, _result, _mem, _status, _patients, _written, _keys_present
     d = folder()
     if d is None:
@@ -268,26 +198,12 @@ async def refresh() -> st.Status | None:
 
 
 def applies() -> bool:
-    """Применяется ли лицензия вообще: только когда есть хоть один ключ выдачи.
-
-    ⭐ Без единого ключа нет ни стены, ни баннера, ни отказов. Ключи есть у
-    собранного exe (константа `rsa_verify.KEYS`, с 02.10 — `2026a`) и у
-    запуска из исходников с `DENTART_LICENSE_KEYS`; прогон, песочница `dev up`,
-    демо-контейнер и облако ключей не имеют (`license_state.keys_from`) — иначе
-    стена заперла бы каждый тестовый сервер и каждую копию демо без двери.
-    Проверять поведение можно всегда — тесты подкладывают ключ окружением."""
+    """Применяется ли лицензия: без единого ключа выдачи нет ни стены, ни баннера, ни отказов."""
     return _keys_present
 
 
 def refuses(path: str, method: str) -> str:
-    """Ворота записи (L4): код отказа для ЭТОГО запроса, '' — пропустить.
-    Зовёт шлюз в main.py до маршрутизации — иначе 422 разбора тела опередил бы
-    отказ, и клиника читала бы «неверные данные» там, где кончился абонемент.
-
-    Чтение открыто всегда; облако, демо без ключа и запуск без ключей выдачи
-    (`applies()`) ворот не видят; белый список — `license_state.READONLY_ALLOW`.
-    За стеной (L5) запись отказывает тем же списком, но своим кодом: у свежей
-    установки не «кончился абонемент», у неё нет файла."""
+    """Ворота записи: код отказа для этого запроса, '' — пропустить; за стеной — свой код."""
     if not st.gated(path, method):
         return ""
     s = current()
@@ -301,11 +217,7 @@ def refuses(path: str, method: str) -> str:
 
 
 def walled(path: str, method: str = "GET") -> bool:
-    """Стена активации (L5): пустая картотека без годного файла — каждый адрес
-    журнала ведёт на /admin/license, кроме тех, без которых до неё не дойти.
-    Класс экрана — как у режима восстановления (`main.py`, `_recovery_gate`).
-    ⚠️ Только чтение: запись за стеной отвечает `refuses()` своим кодом, чтобы
-    форма не уезжала на активацию без объяснения."""
+    """Стена активации: пустая картотека без годного файла — чтение журнала ведёт на /admin/license."""
     if (method not in st.READ_METHODS or not path.startswith("/admin")
             or path.startswith(WALL_FREE)):
         return False
@@ -314,8 +226,7 @@ def walled(path: str, method: str = "GET") -> bool:
 
 
 async def _put(text: str) -> st.Status | None:
-    """Записать файл рядом с clinic.json атомарно и перечитать. None — не записан.
-    Одна запись на оба пути — импорт со страницы и файл с сервера (L13)."""
+    """Записать файл рядом с clinic.json атомарно и перечитать (импорт и сервер); None — не записан."""
     d = folder()
     if d is None:
         return None
@@ -353,15 +264,15 @@ async def install(text: str, actor: str = "sistem") -> str:
             "license", f"Licența a fost activată: valabilă până la "
                        f"{s.claim.valid_until.strftime('%d.%m.%Y')} (fișier {s.claim.seq}); "
                        f"acceptați Termenii și condițiile din {TERMS_VERSION}", actor=actor)
-        # квитанция акцепта без сервера (29.10): досылается первым удачным renew_once
+        # квитанция акцепта без сервера: досылается первым удачным renew_once
         _receipt_write(TERMS_VERSION, actor, s.claim.clinic, None)
     return ""
 
 
-# ---------- автообновление (L13) ----------
+# ---------- автообновление ----------
 
 
-# ---------- активация без файла: заявка на пробный (26.09) ----------
+# ---------- активация без файла: заявка на пробный ----------
 
 
 def server_url() -> str:
@@ -434,7 +345,7 @@ async def request_trial(fields: dict, actor: str) -> str:
             for k in ("name", "idno", "contact_name", "email", "phone")}
     body["consent"] = "1"
     _request.update(text="", fields=body, declined=False, verify_id="")
-    # акт акцепта (29.10): серверу — версия условий и кто принял; старый сервер лишние поля не читает
+    # акт акцепта: серверу — версия условий и кто принял; старый сервер лишние поля не читает
     payload = dict(body, terms=TERMS_VERSION, actor=actor[:60])
     outcome, data = await asyncio.to_thread(rn.request_trial, server_url() + TRIAL_PATH, payload,
                                             RENEW_TIMEOUT, _agent(), identity())
@@ -520,7 +431,7 @@ def last_renew() -> dict:
     return dict(_renew)
 
 
-# ---------- оплата из программы (02.10) ----------
+# ---------- оплата из программы ----------
 
 
 def pay_endpoint() -> tuple[str, str] | None:
@@ -541,15 +452,8 @@ def pay_available() -> bool:
 
 
 def pay_ticket() -> str:
-    """Ключ ссылки «Plătește acum» для страницы, которую рисуют директору.
-
-    ⭐ Зачем ключ: ссылка уходит в СИСТЕМНЫЙ браузер (target=_blank — окно
-    программы отдаёт ему новые окна), а у того нет куки входа: вход в окне
-    программы и в браузере разный. Маршрут `/plata/<ключ>` поэтому без входа,
-    и пропуском служит ключ — его видит только тот, кому нарисовали кнопку.
-    Один живой ключ на процесс: страница рисуется часто, копить ключи незачем;
-    отдаётся ключ, у которого впереди больше половины срока, чтобы открытая
-    страница не держала почти истёкший."""
+    """Ключ ссылки «Plătește acum»: в системном браузере куки входа нет — пропуск в `/plata/` даёт ключ."""
+    # один живой ключ на процесс; отдаётся тот, у кого впереди больше половины срока
     now = _now()
     for k in [k for k, until in _tickets.items() if until <= now]:
         del _tickets[k]
@@ -607,12 +511,12 @@ async def pay_link() -> tuple[str, str]:
         wake()
     else:
         result, page = PAY_OFFLINE, ""
-    # ⚠️ ASCII, как в _log: строку ищет тест в логе сервера на Windows
+    # ASCII, как в _log: строку ищет тест в логе сервера на Windows
     log.warning("license: pay=%s", result)
     return result, page
 
 
-# ---------- e-mail клиники (27.10) ----------
+# ---------- e-mail клиники ----------
 
 
 def _email_endpoint(kind: str) -> tuple[str, str] | None:
@@ -678,7 +582,7 @@ async def email_action(kind: str, value: str = "", actor: str = "director") -> s
         return EMAIL_OFFLINE
     was = dict(_mailbox)
     _mailbox.update(email=email[:200], confirmed=ok)
-    log.warning("license: email=%s confirmed=%s", kind, ok)   # ⚠️ ASCII, как в _log
+    log.warning("license: email=%s confirmed=%s", kind, ok)   # ASCII, как в _log
     if kind == "change":
         await db.log_clinic_event("license", f"Adresa de e-mail a clinicii la DentPilot a fost schimbată în "
                                              f"{email[:120]} (era {was['email'] or '—'})", actor=actor)
@@ -731,12 +635,12 @@ async def cont_link() -> tuple[str, str]:
         result, page = PAY_OK, data["url"]
     else:
         result, page = PAY_OFFLINE, ""
-    # ⚠️ ASCII, как в _log: строку ищет тест в логе сервера на Windows
+    # ASCII, как в _log: строку ищет тест в логе сервера на Windows
     log.warning("license: cont=%s", result)
     return result, page
 
 
-# ---------- акт акцепта условий (29.10) ----------
+# ---------- акт акцепта условий ----------
 
 
 def contract_dir() -> pathlib.Path | None:
@@ -822,7 +726,7 @@ async def _receipts_flush(renew_url: str, token: str) -> None:
         if outcome == rn.ACCEPTED and (got := _server_receipt(data)) is not None:
             _receipt_write(r["terms"], r.get("actor") or "", r.get("clinic") or "", got)
             _terms["server"] = max(_terms["server"], r["terms"], key=_tv)
-            log.warning("license: terms=sent version=%s", r["terms"])        # ⚠️ ASCII, как в _log
+            log.warning("license: terms=sent version=%s", r["terms"])        # ASCII, как в _log
         elif outcome == rn.REJECTED:
             _receipt_write(r["terms"], r.get("actor") or "", r.get("clinic") or "",
                            {"error": str(data.get("text"))[:200], "at": st.fmt(_now())})
@@ -835,9 +739,7 @@ def terms_accepted() -> str:
 
 
 def terms_due() -> bool:
-    """Просить ли принять условия заново: лицензия есть и действует (активна или льгота), а
-    TERMS_VERSION новее всего, что принято. ⛔ Не замок: только баннер и блок страницы лицензии;
-    в режиме чтения не просим — ворота всё равно не пропустят ответ."""
+    """Просить ли принять условия заново (баннер, не замок): лицензия действует, а версия новее принятой."""
     s = current()
     if s is None or not applies() or s.claim is None or s.state not in (st.ACTIVE, st.GRACE):
         return False
@@ -873,9 +775,7 @@ def _agent() -> str:
 
 
 def device_id() -> str:
-    """Идентификатор этой машины из `device.json` (P7); нет — завести. Пустая
-    строка — папки нет или не пишется: запрос уходит без личности, и сервер
-    считает компьютер неизвестным, а не падает."""
+    """Идентификатор машины из `device.json` (нет — завести); '' — не пишется, запрос уйдёт без личности."""
     d = folder()
     if d is None:
         return ""
@@ -901,9 +801,7 @@ def device_id() -> str:
 
 
 def identity() -> dict:
-    """Заголовки личности машины для сервера лицензий (флот, 02.10): компьютер,
-    канал обновления, Windows. Версия программы — в User-Agent (`_agent`). Без
-    имени пользователя и без данных пациентов — политика сайта § 5."""
+    """Заголовки личности машины (флот): компьютер, канал, Windows; без имени и пациентов — политика § 5."""
     import platform
     from .. import update as upd   # отложенный импорт, как engine в folder()
     return {"X-DentPilot-Device": device_id(), "X-DentPilot-Channel": upd.channel(),
@@ -940,7 +838,7 @@ async def renew_once() -> str:
         if "mailbox" in meta:
             _mailbox.update(email=meta["mailbox"]["email"], confirmed=meta["mailbox"]["confirmed"])
         if "terms" in meta:
-            _terms["server"] = meta["terms"]      # старшая принятая версия с любого ПК клиники (29.10)
+            _terms["server"] = meta["terms"]      # старшая принятая версия с любого ПК клиники
         if (srv := st.server_time(meta.get("date"))) is not None:
             await _server_clock(srv)          # до _put: refresh() сольёт уже опущенные копии
         result = {rn.SAME: RENEW_SAME, rn.REFUSED: RENEW_REFUSED}.get(outcome, RENEW_OFFLINE)
@@ -980,25 +878,18 @@ async def renew_once() -> str:
             # сервер отвечает по этому токену — квитанции, записанные без сервера, досылаются
             await _receipts_flush(url, token)
         _renew.update(at=_now(), outcome=result, seq=_mem.accepted_seq)
-        # ⚠️ ASCII, как в _log: строку ищет тест в логе сервера на Windows.
-        # «Новее нет» — суточная рутина, info; замена файла и всякий отказ —
-        # warning, как состояния кроме active: сервер пишет лог с warning.
+        # ASCII, как в _log; «новее нет» — суточная рутина, info, замена и отказ — warning
         (log.info if result == RENEW_SAME else log.warning)(
             "license: renew=%s seq=%d had=%d", result, _mem.accepted_seq, had)
         return result
 
 
 async def _server_clock(server_now: datetime) -> None:
-    """Время облака из удачного ответа: пол часов не выше него (02.11).
-
-    Часы, однажды убежавшие вперёд, подняли `last_seen`, и без этого клиника
-    после исправления часов жила бы в readonly до файла дальше той даты.
-    Опускаются ОБЕ копии памяти — файл и зеркало в базе: `merge` берёт
-    позднейшую, и неопущенная вернула бы пол на следующем старте."""
+    """Время облака из удачного ответа: пол часов не выше него, в обеих копиях памяти."""
     global _mem
     wall = _now()
     if abs(wall - server_now) > st.SKEW_LOG:
-        # ⚠️ ASCII, как в _log
+        # ASCII, как в _log
         log.warning("license: clock skew local=%s server=%s", st.fmt(wall), st.fmt(server_now))
     if _dir is None:
         return
@@ -1086,11 +977,7 @@ def as_json() -> dict:
 
 
 def current() -> st.Status | None:
-    """Состояние в момент вопроса — для ворот (L4) и баннера (L5).
-
-    Считается от кэша старта и НАСТОЯЩИХ часов, без диска: полночь, на
-    которой кончился срок, видна первому же запросу. Память на диск уходит
-    раз в сутки, чтобы пол часов рос и без перезапуска."""
+    """Состояние в момент вопроса: от кэша старта и настоящих часов, без диска; память — раз в сутки."""
     global _mem, _status, _written
     if _status is None or _dir is None:
         return None

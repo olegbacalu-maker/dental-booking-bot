@@ -1,20 +1,4 @@
-"""Состояние BitLocker на диске с данными клиники — глазами программы.
-
-Решение 08-07: шифрование к закону 195 закрывается BitLocker-ом (SQLCipher —
-отдельный план на осень). Значит программа обязана УМЕТЬ СКАЗАТЬ, включён ли
-он на самом деле: подписанный акт из lege-195 без проверки — бумага о
-намерении. Особо важна ловушка новых ПК, измеренная вживую на машине Олега
-08-06: диск «Encrypted 100%», но Protection OFF — ключ лежит открытым рядом с
-данными, реальная защита ноль, и выглядит это «всё зашифровано».
-
-Как спрашиваем: Shell COM `System.Volume.BitLockerProtection` — работает БЕЗ
-прав администратора (manage-bde и WMI Win32_EncryptableVolume требуют их).
-Зовём через PowerShell: COM из ctypes без зависимостей — это страница кода, а
-проверка нужна один раз при старте, в фоне. Коды (сверены с живой машиной:
-до активации C: отдавал 8, после — 1):
-  1 включён и защищает · 2 не зашифрован · 3 шифруется · 5 приостановлен ·
-  8 зашифрован, но защита ВЫКЛЮЧЕНА (та самая ловушка).
-"""
+"""BitLocker диска данных глазами программы: акт 195 без проверки — бумага, а новый ПК «зашифрован» без защиты."""
 from __future__ import annotations
 
 import logging
@@ -33,10 +17,8 @@ _OK, _WARN, _ALARM = "ok", "warn", "alarm"
 _CODES = {
     1: (_OK, "activ — discul {d} este criptat și protejat"),
     3: (_OK, "criptarea discului {d} este în curs"),
-    # ⚠️ Совет ведёт в справку, а не в папку бумаг: «instrucțiunea din mapa
-    # Legea 195» была у клиник, которым ставили программу руками; поставившая
-    # сама этой папки не видела (сверка FAQ 18.10). Строку до « — » справка
-    # показывает в своём списке (`settings/faq._bl_said`).
+    # совет ведёт в справку, а не в папку бумаг 195: клиника, поставившая программу сама, её не видела;
+    # строку до « — » справка показывает в своём списке
     2: (_WARN, "discul {d} NU este criptat — porniți BitLocker "
                "(pașii: Setări › Întrebări frecvente)"),
     5: (_WARN, "protecția discului {d} este SUSPENDATĂ — reporniți-o "
@@ -57,6 +39,8 @@ def describe(code: int | None, drive: str = "") -> tuple[str, str]:
     return tone, txt.format(d=drive or "?")
 
 
+# Shell COM отвечает без прав администратора (manage-bde и WMI их требуют); PowerShell — потому что COM
+# из ctypes это страница кода ради разовой проверки; коды сверены вживую: до активации C: давал 8, после — 1
 def _probe(drive: str) -> int | None:
     ps = ("(New-Object -ComObject Shell.Application).NameSpace('"
           + drive + "\\').Self.ExtendedProperty("

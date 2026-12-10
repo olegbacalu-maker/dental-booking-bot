@@ -1,23 +1,4 @@
-"""Проверка файла лицензии: RSA PKCS#1 v1.5 поверх SHA-256, одной стандартной библиотекой.
-
-Контракт — docs/dentpilot-2/cloud.md › «Файл лицензии»: конверт, claim, шесть
-шагов проверки и три кода отказа. Здесь только математика и разбор текста:
-ни диска, ни окружения, ни часов — это license.py (L3). Модуль не импортирует
-ничего из проекта, чтобы его можно было прочитать и проверить в одиночку.
-
-⭐ Блок EMSA-PKCS1-v1_5 программа СТРОИТ и сравнивает через
-`hmac.compare_digest`, а не разбирает расшифрованный: разбор паддинга — тот
-класс ошибок, из которого сделан Bleichenbacher. При e = 65537 проверка стоит
-микросекунды, замер не нужен.
-
-⛔ Канонизации нет намеренно: подпись стоит на байтах `payload`, какие пришли.
-Второй сериализатор на стороне проверки однажды разошёлся бы с серверным, и
-разошёлся бы молча — у клиники, а не в тесте.
-
-⛔ Порядок шагов — часть контракта, а не деталь: код отказа говорит человеку,
-ЧТО именно не так с файлом, и «подпись не сошлась» на файле с неизвестным
-ключом послало бы его искать не там.
-"""
+"""Проверка файла лицензии RSA PKCS#1 v1.5 / SHA-256 без импортов проекта; контракт — docs/dentpilot-2/cloud.md."""
 from __future__ import annotations
 
 import base64
@@ -38,15 +19,8 @@ MALFORMED = "license_malformed"          # не файл лицензии, ил�
 KEY_UNKNOWN = "license_key_unknown"      # выдан ключом, которого эта версия не знает
 BAD_SIGNATURE = "license_bad_signature"  # подпись не сходится с содержимым
 
-# Публичные ключи выдачи: kid -> (n, e). Эта таблица и есть включатель лицензии
-# в программе (`license.applies()`): пустая — exe лицензию не проверяет вовсе.
-# Первый боевой ключ `2026a` лёг 02.10.2026 (релиз 1.36.0): это публичная часть
-# ключа сервера cloud.dentpilot.md (`/srv/dentpilot/keys/2026a.pem`), строку
-# печатает `python -m app.tools pubkey` в cloud/. Ротация = новый kid рядом в
-# следующем релизе, файлы под новым ключом — когда релиз доехал до клиник.
-# ⛔ Тестовый ключ сюда не кладётся никогда: проверка получает таблицу
-# АРГУМЕНТОМ, а в программе её собирает license.py (L3): в собранном exe — из
-# этой константы, вне exe — только из DENTART_LICENSE_KEYS (license_state.keys_from).
+# публичные ключи выдачи kid -> (n, e) — включатель лицензии в exe: пустая таблица не проверяет ничего;
+# тестового ключа здесь не бывает: проверка берёт таблицу аргументом, вне exe — из файла переменной
 KEYS: dict[str, tuple[int, int]] = {
     "2026a": (int("d12fcb3a045f210f47a9276b5f62e238792e39e8db755d29a1f12956ed737b003a6c68dada51770bb6e92d44db412a76a0b7f9427a8e9bf3b97e7ee16e3d584d9d7e31a41e9d3de8626063d0a18bac87a1312efc4e865e11e05983d8812f6bb99e2db97db967e01fed186a3e8b747fc719579f3d657923742652748b45f738a6e4b7169607aef733cfeeaf6ee7734b51f474d947acdafbedb96151a00c506d46f7aa5884c26cef220ec8d83cb7c6e047e8f9590ee5f91ef6abfc5a09ababe6cd4d2c56895f3549e1710449397f125a85f8cfd545e05e448ad35ca82478aee9e9822a038c380ff3c338412722862a6c49f6ad9a039270be34001a91fac35e60d3766bc93800545b2d762081976704dfdb9735c194d1aaeaf37171555c411c6dbed2ba47cac8cc0a3127da2c483fdd422002bff8ef5727264424cf087d9ce92b25ea670a1a2f8d5f024c27882d395d321be381b9a51a11c09a6759179ff8771ec69609b89e4bcc826f3749269da97175cdf602ac0a99346cf03a535e0fa63a648d", 16), 65537),
 }
@@ -59,16 +33,14 @@ _COUNTRY = re.compile(r"^[A-Z]{2}$")
 _TS = "%Y-%m-%dT%H:%M:%SZ"
 _PLANS = ("trial", "standard")
 _RENEW_TOKEN_MIN = 32
-# renew.url (L13): https — всегда; http — только loopback (стенд, сервер на том
-# же ПК): токен не должен идти по сети открытым. После хоста допустимы только
-# порт, «/» или конец строки — «127.0.0.1.evil.md» и «localhost@evil.md» мимо.
+# https всегда, http — только loopback: токен не идёт по сети открытым; после хоста — только порт,
+# «/» или конец строки, иначе «127.0.0.1.evil.md» и «localhost@evil.md» прошли бы
 _RENEW_URL = re.compile(
     r"^(?:https://.|http://(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?(?:/|$))")
 
 
 def renew_url_ok(url: str) -> bool:
-    """Адрес, по которому программа согласна слать токен: то же правило, что у
-    `renew.url` в файле, — и для адреса из ответа на заявку (26.09)."""
+    """Адрес, куда программа согласна слать токен: из файла и из ответа на заявку — одно правило."""
     return isinstance(url, str) and _RENEW_URL.match(url) is not None
 
 
@@ -84,7 +56,7 @@ class Claim:
     issued_at: datetime
     valid_until: datetime
     grace_until: datetime
-    renew: dict | None          # {"url", "token"} — автообновление (L13); None, если поля нет
+    renew: dict | None          # {"url", "token"} — автообновление; None, если поля нет
     # права сверх срока: имя → до какого момента (`features`); нет поля или кривое — пусто
     features: Mapping[str, datetime] = field(default_factory=dict)
 
@@ -107,6 +79,7 @@ def verify(n: int, e: int, sig: bytes, data: bytes) -> bool:
     if s >= n:
         return False
     em = pow(s, e, n).to_bytes(k, "big")
+    # блок строится и сравнивается, а не разбирается: разбор паддинга — путь атаки Bleichenbacher
     return hmac.compare_digest(em, emsa_pkcs1_v15_sha256(data, k))
 
 
@@ -114,10 +87,7 @@ def verify(n: int, e: int, sig: bytes, data: bytes) -> bool:
 
 
 def _unb64u(s: str) -> bytes | None:
-    """base64url без «=» — строго: чужой знак или лишняя длина = None.
-
-    ⚠️ `urlsafe_b64decode` сам по себе ПРОПУСКАЕТ чужие знаки молча, поэтому
-    алфавит проверяется до него, а не им."""
+    """base64url без «=» строго; алфавит — до декодера: тот чужие знаки молча пропускает."""
     if not _B64U.match(s) or len(s) % 4 == 1:
         return None
     try:
@@ -201,7 +171,7 @@ def open_envelope(text: str, keys: Mapping[str, tuple[int, int]]
             or type(env.get("kid")) is not str or not _KID.match(env["kid"])
             or type(env.get("payload")) is not str or type(env.get("sig")) is not str):
         return MALFORMED, None
-    # 2. ключ
+    # 2. ключ — до подписи: «подпись не сошлась» на незнакомом ключе послала бы искать не там
     key = keys.get(env["kid"])
     if key is None:
         return KEY_UNKNOWN, None
