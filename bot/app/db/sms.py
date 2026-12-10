@@ -7,29 +7,16 @@ from .conn import _execute, _fetch, _fetchval, _iso, _utcnow_iso
 from .patients import _patient_ids_by_digits, manual_key, patient_id_by_key
 
 
-# ---------- SMS-пакет (S5): очередь напоминаний ----------
-#
-# Состояние напоминания живёт ЗДЕСЬ (`sms_log`), а не во флагах визита:
-# `reminded_day`/`reminded_2h` — флаги напоминаний Telegram-бота (удалён
-# 03.11.2026; у старых визитов флаг остаётся и читается колокольчиком) — SMS
-# их не читает и не пишет. Решения
-# «кому и когда» принимает core/sms_loop.py; здесь только выборки и записи.
-
+# «кому и когда» решает core/sms_loop.py; здесь только выборки и записи
 SMS_QUEUED, SMS_SENT, SMS_DELIVERED = "queued", "sent", "delivered"
 SMS_UNDELIVERED, SMS_FAILED, SMS_EXPIRED = "undelivered", "failed", "expired"
 SMS_STATES = (SMS_QUEUED, SMS_SENT, SMS_DELIVERED, SMS_UNDELIVERED, SMS_FAILED, SMS_EXPIRED)
-# «напомнили» для колокольчика журнала: SMS принята сервером или доставлена.
-# Недоставленная (телефон выключен сутки) колокольчик не зажигает: пациент её
-# не видел, и стойке лучше позвонить.
+# недоставленная колокольчик не зажигает: пациент её не видел, стойке лучше позвонить
 _SMS_REMINDED_SQL = "('sent','delivered')"
 
 
 async def sms_candidates(now: datetime, horizon: datetime) -> list:
-    """Визиты, которым может понадобиться SMS: programată (`confirmed` — до
-    звонка и после, вид решает `status_view`), с пациентом, у которого есть
-    телефон, не архивным и без «Fără remindere SMS», начало в окне; визит из файла,
-    импортированный без SMS (`sms_skip`), — нет. Годность
-    номера (мобильный Молдовы) решает правило sms_rule у вызывающего."""
+    """Визиты `confirmed` в окне с телефоном и без отказа от SMS; годность номера решает вызывающий."""
     return await _fetch(
         """SELECT a.id, a.starts_at, a.created_at, a.patient_id,
                   p.phone, p.lang, p.session_key
@@ -53,8 +40,7 @@ async def sms_known_idems(now: datetime, horizon: datetime) -> set:
 
 async def sms_enqueue(appt_id: int, patient_id: int, kind: str, phone: str, text: str,
                       segments: int, idem: str, until_at: datetime) -> bool:
-    """Поставить напоминание в очередь. Повтор ключа — молча нет: вторая копия
-    программы или второй проход цикла строку не удваивают."""
+    """Поставить напоминание в очередь; повтор ключа — молча нет (второй проход цикла строку не удвоит)."""
     n = await _execute(
         """INSERT OR IGNORE INTO sms_log(appt_id, patient_id, kind, phone, text, segments,
                                        idem, state, until_at, created_at, state_at)
@@ -65,10 +51,7 @@ async def sms_enqueue(appt_id: int, patient_id: int, kind: str, phone: str, text
 
 
 async def sms_queue(limit: int = 50) -> list:
-    """Очередь на отправку — с визитом и пациентом, какими они стали к моменту
-    отправки: отменённый визит, перенос (другое начало — другой ключ) и
-    поставленная после постановки галочка отказа видны здесь, а не в момент
-    постановки."""
+    """Очередь на отправку — с визитом и пациентом, какими они стали к моменту отправки, а не постановки."""
     return await _fetch(
         """SELECT s.*, a.status AS appt_status, a.starts_at AS visit_at,
                   COALESCE(p.sms_off, 0) AS sms_off, COALESCE(p.archived, 0) AS archived
@@ -79,8 +62,7 @@ async def sms_queue(limit: int = 50) -> list:
 
 
 async def sms_set(sms_id: int, **cols) -> None:
-    """Обновить строку: состояние, id сервера, ошибка. `state_at` — при смене
-    состояния; остальное как передано."""
+    """Обновить строку: состояние, id сервера, ошибка; `state_at` — при смене состояния."""
     if "state" in cols:
         cols.setdefault("state_at", _utcnow_iso())
     sets = ", ".join(f"{k} = ?" for k in cols)
@@ -88,8 +70,7 @@ async def sms_set(sms_id: int, **cols) -> None:
 
 
 async def sms_delete(sms_id: int) -> None:
-    """Снять строку, которая ещё не уходила: отменённый визит, выключенное
-    событие, отказ пациента после постановки. Летописи у неё не было."""
+    """Снять строку, которая ещё не уходила; летописи у неё не было."""
     await _execute("DELETE FROM sms_log WHERE id = ? AND state = ?", sms_id, SMS_QUEUED)
 
 
@@ -99,9 +80,7 @@ async def sms_drop_kind(kind: str) -> int:
 
 
 async def sms_overdue(now: datetime) -> list:
-    """Строки, чьё окно отправки прошло, а SMS так и не ушла: сервер молчал,
-    пакет кончился, программа была выключена. Вызывающий переводит их в
-    `expired` и пишет летопись с причиной."""
+    """Строки, чьё окно отправки прошло, а SMS не ушла; вызывающий переводит их в `expired` с летописью."""
     return await _fetch(
         """SELECT s.*, a.starts_at AS visit_at FROM sms_log s
            LEFT JOIN appointments a ON a.id = s.appt_id
@@ -132,10 +111,7 @@ async def sms_by_idem(idem: str) -> dict | None:
 
 async def sms_log_sent(patient_id: int, kind: str, phone: str, text: str, segments: int,
                        idem: str, cloud_id: int | None) -> int | None:
-    """Уже ОТПРАВЛЕННАЯ мимо очереди SMS («Rechemări», 30.10): строка сразу
-    `sent`, без визита (`appt_id NULL` — колокольчик `_SMS_REMINDED_SQL`
-    смотрит по визиту и её не видит), окно = момент отправки. Повтор ключа —
-    None: первая запись выиграла. Доставку опрашивает штатный цикл."""
+    """SMS, ушедшая мимо очереди: строка сразу `sent`, без визита (колокольчик её не видит); повтор ключа — None."""
     now = _utcnow_iso()
     n = await _execute(
         """INSERT OR IGNORE INTO sms_log(appt_id, patient_id, kind, phone, text, segments,
@@ -158,8 +134,7 @@ async def sms_states_of(idems: list[str]) -> dict:
 
 
 async def sms_states_by_kind(kind: str, patient_id: int | None = None) -> list:
-    """Ключ, состояние и момент состояния всех SMS вида — `core/recall` сводит
-    их со строками списка по ключу (одна выборка на картотеку)."""
+    """Ключ, состояние и момент состояния всех SMS вида — одной выборкой на картотеку."""
     if patient_id is None:
         return await _fetch("SELECT idem, state, state_at FROM sms_log WHERE kind = ?", kind)
     return await _fetch("SELECT idem, state, state_at FROM sms_log WHERE kind = ? AND patient_id = ?",
@@ -179,8 +154,7 @@ async def sms_counts(day_start: datetime) -> dict:
 
 
 async def sms_visits_month(start: datetime, end: datetime) -> int:
-    """Сколько визитов с телефоном пациента было в окне — основа прогноза
-    расхода в месяц: каждое включённое событие — по SMS на визит."""
+    """Сколько визитов с телефоном пациента было в окне — основа прогноза расхода SMS в месяц."""
     v = await _fetchval(
         """SELECT COUNT(*) FROM appointments a JOIN patients p ON p.id = a.patient_id
            WHERE a.status <> 'cancelled' AND a.source <> 'note'
@@ -191,31 +165,21 @@ async def sms_visits_month(start: datetime, end: datetime) -> int:
     return int(v or 0)
 
 
-# Строка летописи об отказе пациента от SMS — ОДНА на оба места, где его
-# отмечают: фишу («Fără remindere SMS») и галочку окна записи («SMS reminder»).
+# одна строка летописи на оба места отметки отказа: фишу и галочку окна записи
 SMS_OFF_EVENT = {True: "Remindere SMS oprite — la cererea pacientului",
                  False: "Remindere SMS pornite din nou"}
 
 
 async def set_sms_off(pid: int, on: bool) -> bool:
-    """«Fără remindere SMS» в фише. Летопись — вызывающий маршрут (он знает,
-    кто поставил). Ответ — изменилось ли значение: окно записи пишет строку
-    летописи только на перемене, а не на каждой записи."""
+    """Отказ от SMS в фише; ответ — изменилось ли значение (летопись пишет вызывающий, только на перемене)."""
     return await _execute(
         "UPDATE patients SET sms_off = ? WHERE id = ? AND COALESCE(sms_off, 0) <> ?",
         int(bool(on)), pid, int(bool(on))) > 0
 
 
 async def manual_patient_sms_off(phone: str) -> bool | None:
-    """`sms_off` пациента, в чью карточку ЛЯЖЕТ ручная запись с этим номером;
-    None — карточки ещё нет (запись заведёт новую).
-
-    ⚠️ Правило выбора — то же, что у `admin_add`: ровно одно совпадение по
-    цифрам — он; иначе склейка по ключу `manual:<цифры>`. Галочка окна
-    показывает ЭТОГО пациента: ребёнок на номере родителя — значит родителя,
-    туда же уйдёт и визит. Пишет галочку не этот ответ, а сама запись по id
-    созданного визита (`appt_patient_id`), так что разойтись здесь может
-    только показ."""
+    """`sms_off` пациента, в чью карточку ляжет ручная запись с этим номером; None — карточки ещё нет."""
+    # выбор — тот же, что у admin_add: одно совпадение по цифрам или ключ manual; разойтись может только показ
     digits = "".join(ch for ch in phone if ch.isdigit())
     if not digits:
         return None

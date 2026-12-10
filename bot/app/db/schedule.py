@@ -1,6 +1,4 @@
-"""Визиты и журнал: запись, заметки, день и дни, звонки, перенос, статус.
-
-Всё, что занимает слот, берёт `slots._slot_lock`."""
+"""Визиты и журнал: запись, заметки, день и дни, звонки, перенос, статус."""
 from __future__ import annotations
 
 import json
@@ -23,10 +21,7 @@ from .waitlist import EARLIER_EVENT
 
 
 async def backfill_ids(doc_map: dict, svc_map: dict) -> None:
-    """Проставляет doctor_id/service_id старым записям по ТЕКУЩЕМУ конфигу
-    (имя→id, подпись ro/ru→id). Идемпотентно: трогает только NULL. Записи
-    врачей, переименованных ДО этого обновления, остаются с NULL — их
-    восстановить не по чему, канва показывает их отдельной колонкой."""
+    """doctor_id/service_id старым записям по нынешнему конфигу; трогает только NULL, идемпотентно."""
     for name, did in doc_map.items():
         try:
             await _execute(
@@ -49,9 +44,7 @@ async def backfill_ids(doc_map: dict, svc_map: dict) -> None:
 
 
 async def relink_doctor(old_name: str, doctor_id: str) -> int:
-    """Переприкрепляет сиротские строки (doctor_id IS NULL, старое имя) к врачу.
-    Лечит записи, осиротевшие при переименовании ещё ДО v1.7.1 — включая
-    будущие брони, невидимые для проверки занятости."""
+    """Сиротские строки (без doctor_id, старое имя) — к врачу: иначе их брони не видит проверка занятости."""
     try:
         return await _execute(
             "UPDATE appointments SET doctor_id = ? WHERE doctor_id IS NULL AND doctor = ?",
@@ -71,8 +64,7 @@ async def seed(rows: list | None) -> None:
     if n:
         return
     for row in rows:
-        # ⛔ по именам: позиционная распаковка через границу модуля уже
-        # разъехалась однажды, молча (см. engine.build_seed_rows)
+        # по именам: позиционная распаковка через границу модуля разъезжается молча
         await admin_add(**row)
 
 
@@ -84,20 +76,11 @@ async def create_appointment(
     duration_min: int = 60,
     rooms: dict | None = None, room: str | None = None, origin: str = "appt",
 ) -> int | str | None:
-    """id записи; None — интервал занят у этого врача; 'dup' — у пациента
-    уже есть своя запись на это время. doctor/service = снапшоты подписи,
-    doctor_id/service_id = стабильные ключи; duration_min = снапшот
-    длительности услуги на момент брони. `rooms` — кабинеты врача
-    (`eng.room_plan`), `room` — назначенный кабинет (нет — первый свободный).
-    `origin` — ключ `CREATED_EVENT`: какой строкой летопись назовёт новую фишу."""
+    """id записи; None — интервал занят у врача; 'dup' — у пациента своя запись на это время."""
     async with _slot_lock():
         if await patient_id_by_key(session_key) is None:
-            # ⚠️ НОВОГО человека не заводим, пока слот не подтверждён: upsert
-            # до проверки оставлял при отказе «интервал занят» карточку-сироту
-            # без единого визита (всплывало в аудитах 08-04, починено 08-07).
-            # Для СУЩЕСТВУЮЩЕГО порядок прежний: upsert обновляет имя/телефон
-            # даже при отказе — пациент сам их продиктовал. Всё под ОДНИМ
-            # замком: проверка вне его снова открыла бы окно для сироты.
+            # нового не заводим, пока слот не подтверждён: иначе отказ оставил бы карточку-сироту;
+            # существующему имя и телефон обновятся и при отказе — он сам их продиктовал
             if await _conflicts(doctor_id, doctor, starts_at, duration_min,
                                 rooms=rooms, room=room):
                 return None
@@ -115,20 +98,10 @@ async def admin_add(
     duration_min: int = 60, duration_set: bool = False,
     rooms: dict | None = None, room: str | None = None, origin: str = "appt",
 ) -> int | str | None:
-    """Ручная запись из журнала клиники. Пациент дедуплицируется по телефону.
-    `origin` — как у `create_appointment`: строка летописи новой фиши.
-
-    `duration_set` — длительность выбрали в окне записи руками (10.11): тогда
-    у записи ставится признак, и смена процедуры её не перебьёт."""
+    """Ручная запись из журнала; пациент — по телефону; `duration_set` — длительность выбрана руками."""
     digits = "".join(ch for ch in phone if ch.isdigit())
-    # Пациента ищем по НОМЕРУ среди существующих, а не по ключу manual:<цифры>
-    # (08-07): у пациента из Telegram ключ tg:…, и путь по ключу заводил
-    # карточку-двойника — визит задним числом уезжал не тому человеку.
-    # Ровно одно совпадение цифр → пишем визит по id; попутно это перестало
-    # переименовывать существующего («Ion P.» из формы журнала больше не
-    # затирает «Ion Popescu» в фише). Ноль совпадений → новый manual-пациент,
-    # как раньше. Несколько (семейный номер) → прежняя склейка по ключу:
-    # выбрать «правильного» из двоих тут не из чего.
+    # по номеру среди всех, не по ключу manual: у фиши из бота ключ tg:… — визит ушёл бы двойнику; одно совпадение —
+    # визит по id (имя не переписываем), ноль — новый, несколько (семейный номер) — склейка по ключу
     ids = await _patient_ids_by_digits(digits)
     key = manual_key(digits)
     existing_name, has_bd = None, False
@@ -150,18 +123,8 @@ async def admin_add(
             rooms=rooms, room=room, origin=origin,
         )
         pid = await patient_id_by_key(key)
-    # дата рождения — тем же правилом, что год в upsert: новое значение, если
-    # оно задано. Пишем и при dup/conflict — пациент уже существует, а дату
-    # регистратура ввела про него же. В ветке по id upsert не выполнялся,
-    # поэтому одиночный год (устаревшая вкладка) дописывается здесь же
-    # ⛔ Дату рождения НЕ писать поверх чужой карточки (08-10, находка аудита).
-    # Семейный номер — норма: ребёнка записывают на телефон родителя. Ветка
-    # `len(ids) == 1` находит родителя по цифрам и пишет визит ему, а дальше
-    # сюда приходила дата рождения РЕБЁНКА и затирала родительскую — без
-    # истории и без предупреждения, зелёным баннером «ok». Год рождения уже
-    # был осторожнее (`elif ... len(ids) == 1`), у полной даты этой оглядки не
-    # было. Теперь дату принимает только карточка, у которой её ещё нет, либо
-    # та, чьё имя совпало с набранным.
+    # дату пишем и при отказе — пациент тот же; но не поверх чужой: на семейном номере визит ребёнка уходит
+    # родителю, и его дату затёрла бы детская — принимает карточка без даты или с совпавшим именем
     same_person = (not name) or not existing_name or \
         existing_name.strip().lower() == name.strip().lower()
     if pid is not None:
@@ -172,9 +135,7 @@ async def admin_add(
         elif birth_year and len(ids) == 1:
             await set_birth_year(pid, birth_year)
     if duration_set and isinstance(r, int):
-        # Признак — отдельной строкой ПОСЛЕ брони, а не колонкой в общей
-        # вставке `_book_locked` (её зовут запись из фиши и бот-наследие):
-        # длительность уже легла верная, признак говорит только, кто её задал.
+        # признак — отдельной строкой после брони: общую вставку `_book_locked` зовут и другие пути
         await _execute("UPDATE appointments SET duration_set = 1 WHERE id = ?", r)
     return r
 
@@ -185,13 +146,7 @@ async def add_visit_for_patient(
     duration_min: int = 60, duration_set: bool = False,
     rooms: dict | None = None, room: str | None = None,
 ) -> int | str | None:
-    """Запись ИЗ ФИШИ: пациент уже известен по id, дедупликация по телефону
-    здесь была бы вредна. Общий путь (`manual:{цифры}`) склеивает пациентов по
-    номеру, а у телеграм-пациента session_key 'tg:…' — визит из его же фиши
-    уехал бы новому пациенту-двойнику или соседу с тем же семейным номером.
-
-    `duration_set` — длительность задана не услугой: признак ставится, как у
-    `admin_add`, строкой после брони."""
+    """Запись из фиши по id пациента: склейка по телефону увела бы визит двойнику или соседу по семейному номеру."""
     r = await _book(pid, service, doctor, starts_at, "manual",
                     doctor_id, service_id, duration_min,
                     rooms=rooms, room=room)
@@ -255,8 +210,7 @@ async def busy_lanes(doctor_key: str, doctor_name: str,
 
 async def doctor_future_count(doctor_key: str, doctor_name: str,
                               now: datetime) -> int:
-    """Сколько живых записей у врача впереди — замок на архивацию (v1.9.0).
-    Матчинг тот же, что в booked_intervals: id, легаси-строки — по имени."""
+    """Сколько живых записей у врача впереди — замок на архивацию; легаси-строки — по имени."""
     return await _fetchval(
         f"""SELECT COUNT(*) FROM appointments
            WHERE (doctor_id = ? OR (doctor_id IS NULL AND doctor = ?))
@@ -266,8 +220,7 @@ async def doctor_future_count(doctor_key: str, doctor_name: str,
 
 
 async def control_future_count(doctor_key: str, now: datetime) -> int:
-    """Живые записи впереди в дорожке Control врача — замок на снятие галочки: без
-    неё они легли бы поверх основных."""
+    """Живые записи впереди в дорожке Control — замок на снятие галочки: без неё легли бы поверх основных."""
     return await _fetchval(
         f"""SELECT COUNT(*) FROM appointments
            WHERE doctor_id = ? AND room_id = ? AND source != 'note'
@@ -277,10 +230,8 @@ async def control_future_count(doctor_key: str, now: datetime) -> int:
 
 
 async def set_control_lane(doctor_id: str, on: bool, now: datetime, save) -> int | None:
-    """Галочка дорожки Control врача — под замком брони: снятие при будущих записях
-    в полосе отказывает их числом, иначе `save()` пишет файл клиники. Под замком —
-    чтобы запись в полосу, ждавшая замка, не легла после снятия галочки.
-    Ответ: 0 — сохранено, N — столько будущих записей держат, None — файл не записан."""
+    """Галочка Control врача: 0 — сохранено, N — столько будущих записей держат, None — файл не записан."""
+    # под замком: запись в полосу, ждавшая замка, не ляжет после снятия галочки
     async with _slot_lock():
         if not on:
             n = await control_future_count(doctor_id, now)
@@ -312,25 +263,9 @@ async def appt_patient_id(appt_id: int) -> int | None:
 # ---------- журнал/поиск/статусы ----------
 
 async def day_appointments(day_start: datetime, day_end: datetime) -> list:
-    # has_rec — «консультация записана»: не дата, в _DT_COLS ему не место
-    # sms_sent — SMS-напоминание принято сервером или доставлено (S5): второй
-    # источник колокольчика «Reminder trimis» рядом с reminded_day (флаг
-    # удалённого Telegram-бота у старых визитов). Считается только строка про
-    # НЫНЕШНЕЕ начало визита — ключ тот же, что строит `sms_plan.idem`: после
-    # переноса SMS про прежний день не значит «пациенту сказали про этот»
-    # call_result — отметка звонка-подтверждения (`appt_calls`, 03.10): по ней
-    # «programată» становится «confirmată» в повестке и списке дня. Ключ
-    # первичный — строк не размножает. ⚠️ Не `AS call`: в стандарте SQL это слово занято.
-    # ⛔ Тай-брейк `a.id` в ORDER BY несущий, а не косметика. Ничья по
-    # (starts_at, doctor) достижима — заметка стойки и визит на одну минуту у
-    # одного врача (`_conflicts` заметки не стережёт), две заметки в слоте, — и
-    # она тянется ВНИЗ: канва сортирует кластеры устойчиво, то есть наследует
-    # порядок базы, а порядок внутри кластера решает `col`/`of`, то есть
-    # геометрию блоков. SQLite на практике стабилен, но стандарт не обещает
-    # ничего. Без тай-брейка два опроса живого журнала
-    # при НЕИЗМЕННОМ дне дали бы разное тело, подмена шла бы каждые 12 секунд —
-    # мигание, от которого ушли 08-20, и только у той клиники, где кто-то
-    # поставил заметку поверх визита.
+    """Строки дня; `sms_sent` — SMS про нынешнее начало визита (ключ строится, как `sms_plan.idem`: менять оба)."""
+    # тай-брейк `a.id` несущий: ничья (заметка и визит в одну минуту) достижима, а канва наследует порядок базы —
+    # без него два опроса неизменного дня дали бы разное тело, и журнал мигал бы
     return await _fetch(
         """SELECT a.id, a.patient_id, a.service, a.doctor, a.doctor_id, a.service_id,
                   a.starts_at, a.duration_min, a.status, a.source,
@@ -353,11 +288,7 @@ async def day_appointments(day_start: datetime, day_end: datetime) -> list:
 
 
 async def past_by_status(start: datetime, end: datetime, statuses: tuple[str, ...]) -> list:
-    """Визиты окна с пациентом в перечисленных статусах — для списков стойки
-    «Nefinalizate» и «Anulate fără reprogramare». Своя узкая выборка: полная
-    `day_appointments` за месяц на каждом опросе живого канала тянула бы SMS,
-    приёмы и комментарии ради имени и статуса. Порядок — по времени, затем id:
-    тело канала обязано быть одинаковым при неизменных данных."""
+    """Визиты окна в перечисленных статусах — узкая выборка для списков стойки; порядок постоянный для канала."""
     marks = ",".join("?" * len(statuses))
     return await _fetch(
         f"""SELECT a.id, a.patient_id, a.doctor, a.doctor_id, a.starts_at, a.status,
@@ -372,13 +303,7 @@ async def past_by_status(start: datetime, end: datetime, statuses: tuple[str, ..
 
 
 async def appointment_days(start: datetime, end: datetime) -> list:
-    """Записи окна ТРЕМЯ колонками — для точек мини-календаря (08.10): день,
-    в который есть хоть одна живая запись. Полная выборка `day_appointments`
-    на шесть недель тянула бы пациентов и визиты ради одной даты на строку.
-    Что считается живой записью (без отменённых и заметок стойки), решает
-    вызывающий, как и у повестки: правило одно, живёт рядом с выборкой дня."""
-    # doctor_id/doctor — точки календаря в шапке дня ОДНОГО врача (22.10): его
-    # записи отбирает `routes._of_doctor`, тем же правилом, что и сам день
+    """Записи окна узкой выборкой — для точек мини-календаря; что считать живой записью, решает вызывающий."""
     return await _fetch(
         """SELECT starts_at, status, source, doctor_id, doctor FROM appointments
            WHERE starts_at >= ? AND starts_at < ?""",
@@ -387,21 +312,8 @@ async def appointment_days(start: datetime, end: datetime) -> list:
 
 
 async def day_patient_facts(pids: list, before: datetime) -> dict:
-    """Что карточка визита дня ОДНОГО врача знает о его пациентах (22.10,
-    вариант A Олега): прошлые визиты с графой «Tratament» дневника,
-    предупреждения фиши, анамнез, активный план.
-
-    ⭐ ЧЕТЫРЕ выборки на весь день по списку пациентов, а не запрос на визит:
-    день врача с двенадцатью визитами стоил бы полсотни запросов на каждое
-    открытие и на каждый ответ действия (`_done` отдаёт свежий день).
-    Визиты — только до `before` (конец дня экрана): прошлое ЭТОГО дня, а не
-    сегодняшнего, поэтому ответ зависит от данных, а не от часов.
-    Отменённые и неявки визитом не считаются; заметок здесь нет (у них нет
-    пациента). Активный план — перечислением (`PLAN_ACTIVE`).
-    ⛔ Денег здесь нет (Олег 22.10: «не думаю что врачу эта информация
-    нужна»): долг живёт в фише и у статистики, на дне врача его не видит и
-    директор.
-    """
+    """Факты карточки визита дня одного врача — четыре выборки на весь день, а не запрос на визит."""
+    # визиты — только до `before` (конец дня экрана): ответ зависит от данных, а не от часов
     if not pids:
         return {"visits": {}, "alerts": {}, "anam": {}, "plan": {}}
     lite = ",".join("?" for _ in pids)
@@ -446,12 +358,7 @@ async def appt_calls(ids: list) -> dict:
 
 async def set_appt_call(aid: int, result: str, via: str = "", actor: str | None = None,
                         at: datetime | None = None) -> None:
-    """«ok» — дозвонились, визит подтверждён; «noanswer» — не ответил;
-    «cant» — пациент ответил ссылкой «Nu pot veni» (ставит только ответ
-    пациента, маршрут стойки его не принимает); пустое — снять отметку.
-    `via` — канал: '' звонок, 'sms' ссылка из напоминания. Автор — вошедший
-    (ACTOR_HOOK), как в летописи, или `actor` фонового писателя; `at` — когда
-    ответил пациент (по часам сервера), иначе сейчас."""
+    """Отметка звонка ok / noanswer / cant (только ссылкой пациента), пусто — снять; `via` 'sms' — ссылка."""
     if not result:
         await _execute("DELETE FROM appt_calls WHERE appointment_id = ?", aid)
         return
@@ -474,22 +381,8 @@ async def move_appointment(appt_id: int, doctor_id: str, doctor: str,
                            starts_at: datetime, when: str = "",
                            rooms: dict | None = None,
                            room: str | None = None, keep_sms_skip: bool = False) -> str:
-    """Перенос визита на другое время и/или к другому врачу (перетаскивание).
-
-    Ответ — КОД, а не bool: у переноса четыре разных отказа, и один «False» на
-    все заставил бы журнал гадать, что показать регистратуре.
-    `''` — перенесено; `conflict` — интервал занят у врача; `dup` — у пациента
-    уже есть запись ровно на этот час; `gone` — записи больше нет;
-    `closed` — визит не активен (завершён/отменён), такие не двигаем.
-
-    ⚠️ Проверки те же и в том же порядке, что у новой брони, и обязательно ПОД
-    `_slot_lock`: уникальные индексы ловят только совпадающие старты, а
-    пересечение 10:00(60′) с 10:30(60′) — нет.
-    ⚠️ `when` — время НОВОГО старта в часах клиники, уже строкой: db не знает
-    про часовой пояс (в базе UTC), а летопись читает человек.
-    `rooms` — кабинеты врача, К КОТОРОМУ переносят; без `room` у того же врача
-    запись держит свой кабинет (занят — первый свободный).
-    """
+    """Перенос визита; код: '' — перенесено, conflict — занято у врача, dup — у пациента, gone, closed."""
+    # `when` — новый старт строкой в часах клиники, для летописи: db пояса не знает
     async with _slot_lock():
         rows = await _fetch(
             """SELECT patient_id, duration_min, status, service, starts_at,
@@ -515,23 +408,15 @@ async def move_appointment(appt_id: int, doctor_id: str, doctor: str,
                 r["patient_id"], doctor_id, doctor, starts_at, dur,
                 exclude_id=appt_id):
             return "dup"
-        # ⚠️ Перенос ВРЕМЕНИ снимает отметки напоминаний. Флаг значит «пациенту
-        # уже сказали про ЭТОТ час», а час стал другим: без сброса журнал рядом
-        # с перенесённым визитом показывал бы «Reminder trimis» про прежний час.
-        # (Флаги ставил Telegram-бот, удалён 03.11.2026; у старых визитов они
-        # остались.)
-        # Переезд к другому врачу в тот же час отметку не трогает: про час
-        # сказано верно, а имя врача напоминание берёт актуальное.
+        # перенос времени гасит флаги напоминаний старых визитов: флаг значит «сказали про этот час»,
+        # иначе журнал показал бы «Reminder trimis» про прежний час
         moved = rows[0]["starts_at"] != starts_at
         rem_lite =", reminded_day = 0, reminded_2h = 0" if moved else ""
-        # Визит из файла, импортированный без SMS, регистратура перенесла руками — дальше он
-        # обычный: напоминание по общим правилам от нового часа (метка `sms_skip` снимается).
-        # `keep_sms_skip` — перенос вслед за Google Calendar: это не решение регистратора о часе.
+        # перенесённый руками визит из файла дальше обычный — SMS по общим правилам; `keep_sms_skip` —
+        # перенос вслед за Google Calendar: это не решение регистратуры о часе
         if (moved or r["doctor_id"] != doctor_id) and not keep_sms_skip:
             rem_lite += ", sms_skip = 0"
-        # Перенос РАНЬШЕ исполняет просьбу «Vrea mai devreme» — любой дверью: галочка
-        # снимается сама, а окно визита говорит словом, с какого начала и кто перенёс.
-        # Позже или к другому врачу в тот же час — пациент по-прежнему хочет раньше
+        # перенос раньше исполняет просьбу «Vrea mai devreme» любой дверью — галочка снимается сама
         gone = None
         if r["earlier_at"] is not None and starts_at < r["starts_at"]:
             gone = json.dumps({"from": _iso(r["starts_at"]), "by": _actor_now(),
@@ -562,31 +447,14 @@ async def move_appointment(appt_id: int, doctor_id: str, doctor: str,
 
 async def set_appt_service(appt_id: int, service_id: str, service: str,
                            duration_min: int, rooms: dict | None = None) -> str:
-    """Смена процедуры у стоящей записи (22.10): ключ услуги, СНИМОК подписи и
-    СНИМОК длительности — те же три колонки, что пишет бронь.
-    ⭐ Длительность, заданную руками (`duration_set`, 10.11), смена процедуры
-    НЕ трогает: присланная `duration_min` тогда игнорируется.
-
-    Ответ — КОД, как у переноса: `''` — сменено (или уже та же услуга);
-    `gone` — записи нет; `closed` — визит не активен; `conflict` — выросшая
-    длительность наезжает на соседа у того же врача.
-    ⚠️ Состояние перечитывается ПОД `_slot_lock`, а не берётся у вызывающего:
-    пока регистратура выбирала услугу, вторая вкладка могла завершить визит,
-    поставить соседа вплотную или уже сменить процедуру. Наезд спрашиваем у
-    ДАННЫХ (`_conflicts`) до записи — текст ошибки движка индекс не называет.
-    ⚠️ Проверка наезда — только когда визит ДЛИННЕЕ прежнего: короче или
-    столько же — он лежит внутри уже занятого им интервала, и отказ «занято»
-    из-за чужой старой ошибки (наезд, записанный до 08-13) не дал бы даже
-    сократить визит.
-    ⛔ Заметку стойки (`source='note'`) здесь не тронуть: у неё в `service`
-    лежит ТЕКСТ заметки, а не процедура; правило вызывающего её не пропускает,
-    а условие ниже держит то же на уровне данных.
-    """
+    """Смена процедуры у стоящей записи; коды — как у переноса; длительность, заданную руками, не трогает."""
+    # состояние — перечитанное под замком: вторая вкладка могла завершить визит или поставить соседа вплотную
     async with _slot_lock():
         rows = await _fetch(
             """SELECT patient_id, doctor, doctor_id, starts_at, duration_min,
                       duration_set, status, source, service, service_id, room_id
                FROM appointments WHERE id = ?""", appt_id)
+        # у заметки стойки в `service` текст, а не процедура
         if not rows or rows[0]["source"] == "note":
             return "gone"
         r = rows[0]
@@ -595,10 +463,9 @@ async def set_appt_service(appt_id: int, service_id: str, service: str,
         if r["service_id"] == service_id:
             return ""
         if r["duration_set"]:
-            # ⭐ Длительность задана руками (10.11, `duration_set`): клиника
-            # поставила её сознательно, процедура её не перебивает. Тот же
-            # интервал — проверять соседа нечего (условие ниже не сработает).
             duration_min = int(r["duration_min"] or 60)
+        # сосед — только когда визит длиннее: короче он лежит в своём интервале, и чужая старая ошибка
+        # не дала бы даже сократить визит
         if duration_min > int(r["duration_min"] or 60) and await _conflicts(
                 r["doctor_id"], r["doctor"], r["starts_at"], duration_min,
                 exclude_id=appt_id, rooms=rooms, room=_own_room(r, rooms)):
@@ -608,7 +475,6 @@ async def set_appt_service(appt_id: int, service_id: str, service: str,
                WHERE id = ? AND source != 'note'""",
             service, service_id, duration_min, appt_id)
         if r["patient_id"]:
-            # «›», а не стрелка: стрелки нет во вшитом шрифте (CLAUDE.md)
             await log_event(r["patient_id"], "appt_service",
                             f"Procedura schimbată: {r['service']} › {service}")
         return ""
@@ -616,19 +482,7 @@ async def set_appt_service(appt_id: int, service_id: str, service: str,
 
 async def set_appt_duration(appt_id: int, minutes: int,
                             rooms: dict | None = None) -> str:
-    """Длительность стоящей записи руками (10.11.2026, жалоба пилота:
-    «Consultație 15′, а пациенту нужно 30′»). Коды — как у
-    `set_appt_service`: `''` — сделано (или уже столько же), `gone`, `closed`,
-    `conflict` — выросший визит наезжает на соседа у того же врача.
-
-    ⭐ Ставит `duration_set`: дальше смена процедуры длительность не трогает.
-    ⚠️ Тот же порядок, что у процедуры: строка перечитывается ПОД
-    `_slot_lock`, сосед спрашивается у ДАННЫХ (`_conflicts`) и только когда
-    визит ДЛИННЕЕ — короче он лежит внутри уже занятого интервала.
-    ⚠️ Та же длительность — тихий успех БЕЗ записи: пересохранение без правки
-    обязано быть тождественным (прайор 08-16), ни признака, ни летописи.
-    ⛔ Заметку стойки не трогать — `gone`, и то же условие в UPDATE.
-    """
+    """Длительность стоящей записи руками (ставит `duration_set`); коды и порядок проверок — как у процедуры."""
     async with _slot_lock():
         rows = await _fetch(
             """SELECT patient_id, doctor, doctor_id, starts_at, duration_min,
@@ -657,19 +511,7 @@ async def set_appt_duration(appt_id: int, minutes: int,
 
 async def set_status(appt_id: int, status: str,
                      rooms: dict | None = None) -> str:
-    """'' = получилось. Иначе КОД отказа, и их два разных:
-
-    * 'conflict' — час занят У ВРАЧА (вернули визит, а слот уже отдан другому);
-    * 'dup' — у ПАЦИЕНТА уже есть активная запись на этот час.
-
-    ⚠️ Разница не косметическая. Регистратура, прочитавшая «интервал занят у
-    этого медика» про час, который у медика свободен, чинить ничего не может:
-    занят он у пациента, и переносить надо ЧАС. Ровно эта подмена уже записана
-    в грабли для _book.
-    ⚠️ Причину спрашиваем У ДАННЫХ (`_patient_busy_at`, как это делает _book), а
-    не разбираем текст исключения: два бэкенда пишут его по-разному, и ветка
-    сообщения отмерла бы молча.
-    """
+    """'' — получилось; 'conflict' — час занят у врача, 'dup' — у пациента: чинят их по-разному."""
     async with _slot_lock():
         rows = await _fetch(
             """SELECT patient_id, doctor, doctor_id, starts_at, duration_min,
@@ -695,10 +537,8 @@ async def set_status(appt_id: int, status: str,
                     "UPDATE appointments SET room_id = ?, room = ? WHERE id = ?",
                     lane or None, _room_label(rooms, lane), appt_id)
         try:
-            # Штампы конвейера (08-13): «пришёл» и «зашёл в кабинет» пишутся в
-            # сам визит — разница пары даёт время ожидания в приёмной.
-            # ⚠️ Возврат в confirmed (reopen/промах «A venit») сбрасывает ОБА:
-            # иначе мусорная пара от исправленного клика попала бы в среднее.
+            # штампы «пришёл» и «в кабинете» — в самом визите (их разница — ожидание); возврат в confirmed
+            # сбрасывает оба, иначе пара от исправленного клика попала бы в среднее
             if status == "waiting":
                 await _execute(
                     "UPDATE appointments SET status = ?, waiting_at = ? WHERE id = ?",
@@ -723,9 +563,6 @@ async def set_status(appt_id: int, status: str,
             own = await _fetch(
                 "SELECT patient_id, service FROM appointments WHERE id = ?", appt_id)
             if own and own[0]["patient_id"]:
-                # статус визита зовётся ОДНИМ словом на всю программу
-                # (см. log_event): свой словарь тут уже расходился с журналом —
-                # кнопка ставила «nu a venit», а летопись писала «neprezentare»
                 from ..core.layout import STATUS_LABEL
                 await log_event(own[0]["patient_id"], "appt_status",
                                 f"Vizită {STATUS_LABEL.get(status, status)}: "
@@ -734,9 +571,7 @@ async def set_status(appt_id: int, status: str,
         except Exception as e:  # noqa: BLE001 — uq_doctor_slot/uq_patient_slot
             if "uq_" in str(e) or "unique" in str(e).lower():
                 await db._CONN.rollback()
-                # ⚠️ КАКОЙ индекс сработал, движок в тексте не называет —
-                # спрашиваем данные. Под УЗКОЙ страховкой (шаг 4 не доложен)
-                # сюда доходит и переход между активными статусами.
+                # под узкой страховкой (шаг 4 не доложен) сюда доходит и переход между активными статусами
                 if r and r["patient_id"] and await _patient_busy_at(
                         r["patient_id"], r["starts_at"], exclude_id=appt_id):
                     return "dup"
@@ -755,10 +590,7 @@ def _sql_text(v) -> str:
 
 
 async def _rooms_plan(doctor_id: str, was: tuple, ids: tuple, now: datetime) -> dict:
-    """Куда встанет каждая будущая запись кабинета, который у врача убирают, и какие
-    легли бы внахлёст. Без этого после сохранения они читались бы в первом
-    оставшемся кабинете поверх стоящих там. Заметка стойки не переезжает: она
-    занимает врача целиком."""
+    """Куда встанет каждая будущая запись убираемого кабинета и какие легли бы внахлёст; заметка не переезжает."""
     from datetime import timedelta
     removed = [r for r in was if r not in ids]
     out: dict = {"moves": [], "clash": [], "by_room": {}}
@@ -796,17 +628,7 @@ async def _rooms_plan(doctor_id: str, was: tuple, ids: tuple, now: datetime) -> 
 
 async def change_doctor_rooms(doctor_id: str, was: tuple, ids: tuple, labels: dict,
                               now: datetime, save, undo) -> dict:
-    """Новый список кабинетов врача — одним шагом под замком брони: план, файл
-    клиники (`save`), записи одним скриптом. Между планом и сохранением не
-    вклинится ни одна запись, а запись, ждавшая замка, читает уже новый список
-    (`_pick_room` › `own_now`). Не легло в базу — файл возвращается (`undo`).
-
-    Записи без кабинета закрепляются за тем, в котором читались: иначе смена
-    порядка молча перенесла бы их в другой, поверх стоящих там (`OR IGNORE`:
-    строке, которой там мешает другая, кабинет не пишется). Записи убранного
-    кабинета переходят в оставшийся, если ложатся без наложения; легла бы хоть
-    одна внахлёст — `rooms_busy`, не меняется ничего.
-    Код: ok / rooms_busy / save_err; рядом `moves`, `clash`, `by_room`."""
+    """Новый список кабинетов врача одним шагом под замком брони; код ok / rooms_busy / save_err, рядом план."""
     async with _slot_lock():
         plan = await _rooms_plan(doctor_id, was, ids, now)
         if plan["clash"]:

@@ -5,24 +5,16 @@ from .conn import _execute, _fetch, _fetchval, _utcnow_iso
 from .events import log_event
 
 
-# ---------- рабочие списки регистратуры на главной (01.10, schedule/desk) ----------
+# ---------- рабочие списки регистратуры на главной (schedule/desk) ----------
 
 async def plan_open_summary() -> list:
-    """Активный план по пациенту: сколько позиций, на какую сумму и с какого
-    дня висит — список «Plan fără programare». ⚠️ Псевдоним даты —
-    `created_at` (он в `_DT_COLS`): иначе в SQLite MIN() остался бы строкой
-    (прайор 08-06). Активное — перечислением, как везде."""
+    """Активный план по пациенту: сколько позиций, на какую сумму и с какого дня — список «Plan fără programare»."""
     sql = ("SELECT patient_id, COUNT(*) AS n, COALESCE(SUM(price_mdl), 0) AS total, "
            "MIN(created_at) AS created_at FROM plan_items "
            "WHERE status IN ('planificat', 'in_lucru') GROUP BY patient_id")
     return await _fetch(sql)
 
 
-# ⭐ «Активная» позиция плана — это planificat|in_lucru, а НЕ «всё, что не
-# finalizat». Пока статусов было три, две формулировки совпадали; с появлением
-# ОТКАЗА (refuzat, ст.13(5) Legea 263/2005) вторая стала враньём: отказанная
-# процедура навсегда осталась бы «в лечении» — в KPI фиши, в колонке списка и
-# в сумме активного плана. Считать активность только через этот кортеж.
 PLAN_ACTIVE = ("planificat", "in_lucru")
 # закрытые: у них проставлен done_at и они не ждут работы
 PLAN_CLOSED = ("finalizat", "refuzat")
@@ -31,14 +23,8 @@ PLAN_EDITABLE = ("planificat",)
 
 
 async def plan_items(pid: int) -> list:
-    # created_at — когда позиция появилась в плане: по нему статус «acord
-    # informat» говорит «план изменён после подписи» (01.10)
-    # visit_doctor — врач визита, на котором позицию выполнили (22.10): кто
-    # ЗАПЛАНИРОВАН, лежит в `doctor` и не переписывается — «Redeschide»
-    # обязан вернуть его. Кого печатать — fisa043.plan_doctor. Подзапрос, а
-    # не JOIN: doctor/status/id/created_at есть в обеих таблицах.
-    # edited_at — когда позицию правили: согласие, подписанное раньше, нынешний
-    # план уже не покрывает, а created_at обязан остаться днём появления.
+    # visit_doctor — врач визита, где позицию выполнили; запланированный остаётся в `doctor` (его вернёт
+    # «Redeschide»); подзапрос, а не JOIN: doctor/status/id/created_at есть в обеих таблицах
     return await _fetch(
         """SELECT id, tooth, procedure, doctor, status, price_mdl, due_date,
                   service_id, doctor_id,
@@ -49,10 +35,7 @@ async def plan_items(pid: int) -> list:
 
 
 async def last_events(pid: int, kinds: tuple) -> dict:
-    """Когда в последний раз случалось событие каждого вида — статусы бланков
-    фиши («tipărit DD.MM»). Лента фиши для этого не годится: она режется
-    шестьюдесятью строками, и печать месячной давности из неё выпадает.
-    ⚠️ Псевдоним `at` — в `_DT_COLS`: иначе в SQLite MAX() остался бы строкой."""
+    """Последнее событие каждого вида — статусы бланков фиши; лента режется 60 строками, давняя печать выпала бы."""
     if not kinds:
         return {}
     lite = ",".join("?" for _ in kinds)
@@ -151,16 +134,7 @@ async def edit_plan_item(item_id: int, pid: int, changes: dict, text: str,
 
 async def set_plan_status(item_id: int, pid: int, status: str,
                           appt_id: int | None = None, motiv: str = "") -> None:
-    """appt_id — визит, НА котором позицию выполнили (страница консультации).
-    Привязка живёт только у финализированной позиции: «Redeschide» означает
-    «на самом деле не сделано», и ссылка на визит снимается вместе с done_at.
-
-    ⚠️ `done_at` — дата ЗАКРЫТИЯ позиции, а не «выполнения»: её получает и
-    отказ (refuzat). Иначе пришлось бы завести пятую колонку-дату ради того же
-    смысла, а лист согласия и 043/e спрашивают у отказа ровно дату и причину.
-    Возврат в работу (Redeschide / Reia) чистит и дату, и причину: позиция
-    снова ждёт работы, и старая причина отказа врала бы о ней.
-    """
+    """Статус позиции; `appt_id` — визит, где её выполнили; `done_at` — дата закрытия, её получает и отказ."""
     rows = await _fetch("SELECT procedure, tooth FROM plan_items WHERE id = ? AND patient_id = ?",
                         item_id, pid)
     if rows:

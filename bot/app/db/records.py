@@ -45,10 +45,8 @@ async def save_visit_record(appt_id: int, pid: int, doctor: str,
     existing = await _fetchval(
         "SELECT id FROM visit_records WHERE appointment_id = ?", appt_id)
     result = "created" if existing is None else "updated"
-    # один upsert, а не SELECT+ветка: два открытых окна консультации иначе
-    # вставляют наперегонки, и второе падает на UNIQUE(appointment_id).
-    # created_at при обновлении не трогаем
-    # (в SET его нет), гонка может лишь перепутать глагол в летописи
+    # один upsert, а не SELECT+ветка: два окна консультации вставляли бы наперегонки, второе падало бы
+    # на UNIQUE(appointment_id); гонка может лишь перепутать глагол в летописи
     await _execute(
         """INSERT INTO visit_records(appointment_id, patient_id, doctor,
              acuze, examen, diagnostic, tratament, recomandari, author,
@@ -166,13 +164,7 @@ async def visit_records_map(pid: int) -> dict[int, dict]:
 
 
 async def patient_visit_records(pid: int) -> list:
-    """Записи приёмов с датой и услугой визита — для выгрузки данных пациента.
-
-    ⚠️ `a.status` отдаётся вместе с записью и НЕ фильтруется здесь: копия по
-    195-му обязана содержать всё, что клиника о пациенте хранит. Отсеивает
-    отменённое и неявки печатный бланк 043/e — там строка читается как
-    проведённое лечение (см. fisa043.render).
-    """
+    """Записи приёмов с датой и услугой — для выгрузки; статус не фильтруется: копия по 195-му несёт всё."""
     return await _fetch(
         """SELECT a.starts_at, a.service, a.status, v.doctor, v.acuze, v.examen,
                   v.diagnostic, v.tratament, v.recomandari, v.author,

@@ -1,21 +1,4 @@
-"""Ответ пациента ссылкой из SMS (Premium): коды визитов и их ответы.
-
-Код выдаёт сервер лицензий; здесь — к какому визиту и к какому НАЧАЛУ визита он
-выдан (`starts_key` — та же строка начала, что в ключе повтора SMS), что ответил
-пациент и закрыт ли код на сервере. Решения «выдавать, применять, закрывать» —
-`core/plink_loop.py`; отметку звонка в журнале пишет `modules/schedule/plink.py`.
-
-Таблица без шага схемы (`PLINK_DDL`, как `IMPORT_DDL`): `CREATE TABLE IF NOT
-EXISTS` в `schema.init`, повтор безвреден, откат на старую версию её не замечает.
-Без `REFERENCES`: строку пациента убирает стирание по `patient_id`
-(`_PATIENT_CHILD_TABLES`), а код, которого больше нет в базе, закрывает цикл по
-списку `schema_meta › plink_close`.
-Состояния: `open` — выдан, ответа нет; `yes` / `no` — ответ пациента; `closed` —
-перенос, отмена, «Fără SMS», архив (`shut_at` — сервер подтвердил закрытие).
-Код предложения места (`kind = 'offer'`, Premium): ответы `want` / `no` / `stop`, итог
-программы `moved` / `taken` (`shut_at` — сервер принял итог); `moving` — перенос идёт прямо
-сейчас: уборка устаревших кодов не закрывает код, чья запись переезжает на это место.
-"""
+"""Ответ пациента ссылкой из SMS: коды визитов к их началу, ответы и закрытие на сервере."""
 from __future__ import annotations
 
 import re
@@ -55,9 +38,7 @@ _STARTS_SQL = "strftime('%Y-%m-%dT%H:%M:%SZ', a.starts_at)"
 
 
 async def plink_codes_for(appt_ids: list[int]) -> dict:
-    """Живые коды подтверждения визитов при НЫНЕШНЕМ начале: {appt_id: code}. Код прежнего
-    начала не возвращается — перенос получает новый код; код предложения места — тоже: в
-    напоминании он ответил бы «хочу место» вместо «приду»."""
+    """Живые коды подтверждения при нынешнем начале визита; код места в напоминании ответил бы «хочу место»."""
     if not appt_ids:
         return {}
     lite = ",".join("?" for _ in appt_ids)
@@ -85,9 +66,7 @@ async def plink_get(code: str) -> dict | None:
 
 
 async def plink_answer(code: str, state: str, seq: int, at: datetime) -> bool:
-    """Ответ сервера по коду: применяется, только если перемена новее принятой
-    (`seq`), а код не закрыт. True — состояние сменилось и его надо показать журналу.
-    Повторная доставка той же перемены — тихое «нет»."""
+    """Ответ сервера по коду, если перемена новее принятой (`seq`) и код жив; True — показать журналу."""
     n = await _execute(
         f"""UPDATE sms_links SET state = ?, seq = ?, answer_at = ?
             WHERE code = ? AND seq < ? AND state IN {_LIVE_SQL}""",
@@ -96,9 +75,7 @@ async def plink_answer(code: str, state: str, seq: int, at: datetime) -> bool:
 
 
 async def plink_stop(code: str, seq: int, at: datetime) -> bool:
-    """«Nu mai doresc oferte» по коду места: слово пациента окончательно и действует из любого
-    состояния, кроме самого `stop`, — и после итога `taken` или закрытия: место ушло другому,
-    пока пациент отказывался от предложений, а отказ потерялся бы. True — состояние сменилось."""
+    """Отказ от предложений по коду места — из любого состояния, и после `taken`: иначе отказ потерялся бы."""
     n = await _execute(
         """UPDATE sms_links SET state = 'stop', seq = ?, answer_at = ?
             WHERE code = ? AND kind = 'offer' AND state <> 'stop' AND seq < ?""",
@@ -113,24 +90,21 @@ async def plink_live_count(now: datetime) -> int:
 
 
 async def plink_last_no(since: datetime) -> int:
-    """Номер последней перемены «Nu pot veni» после `since` (0 — нет): уведомлению у часов.
-    «Nu, rămân» на предложение места — не «не приду»."""
+    """Номер последней перемены «не приду» после `since` (0 — нет); отказ от места сюда не входит."""
     return int(await _fetchval(
         "SELECT COALESCE(MAX(seq), 0) FROM sms_links WHERE kind = 'confirm' AND state = 'no' AND answer_at > ?",
         _iso(since)) or 0)
 
 
 async def plink_last_want(since: datetime) -> int:
-    """Номер последней перемены «Vreau» на предложение места после `since`, которое ещё ждёт
-    стойку (0 — нет): уведомлению у часов. Перенесённое — уже `moved`, не «ждёт»."""
+    """Номер последней перемены «хочу место» после `since`, ещё ждущей стойку (0 — нет)."""
     return int(await _fetchval(
         "SELECT COALESCE(MAX(seq), 0) FROM sms_links WHERE kind = 'offer' AND state = 'want' AND answer_at > ?",
         _iso(since)) or 0)
 
 
 async def plink_stale() -> list[str]:
-    """Живые коды, чей визит перенесён, отменён, удалён, у пациента «Fără SMS» или он в
-    архиве: их надо закрыть, иначе пациент ответил бы на то, чего больше нет."""
+    """Живые коды визитов, которых больше нет в прежнем виде: иначе пациент ответил бы на несуществующее."""
     rows = await _fetch(
         f"""SELECT l.code FROM sms_links l
                  LEFT JOIN appointments a ON a.id = l.appt_id
@@ -149,9 +123,7 @@ async def plink_mark_closed(codes: list[str]) -> None:
 
 
 async def plink_hold(code: str) -> str | None:
-    """Код предложения перед переносом его записи: `moving` вместо живого состояния, чтобы
-    уборка устаревших (`plink_stale`) не закрыла его между переносом и итогом. → прежнее
-    состояние (вернуть при отказе) или None — код уже не живой."""
+    """`moving` на время переноса, чтобы уборка не закрыла код до итога; → прежнее состояние или None."""
     rows = await _fetch(f"SELECT state FROM sms_links WHERE code = ? AND state IN {_LIVE_SQL}", code)
     if not rows:
         return None
@@ -210,9 +182,7 @@ async def plink_patient_rows(pid: int) -> list:
 
 
 def _plink_forget_sql(codes: list[str]) -> str:
-    """Оператор «эти коды закрыть на сервере» для скрипта стирания: строки пациента уйдут
-    из таблицы, а код на сервере должен умереть сразу, не через срок. Коды подставляются
-    текстом (executescript параметров не берёт) — только по правилу кода."""
+    """Оператор «закрыть коды на сервере» для стирания; коды — текстом, поэтому только по правилу кода."""
     good = [c for c in codes if _CODE.match(c)]
     if not good:
         return ""
@@ -230,8 +200,7 @@ async def plink_codes_of(pid: int) -> list[str]:
 
 
 async def plink_forget(pid: int) -> None:
-    """Обезличивание: строки кодов уходят, коды — в список закрытия (тот же оператор,
-    что у полного удаления, отдельной транзакцией: обезличивание пошаговое)."""
+    """Обезличивание: строки кодов уходят, коды — в список закрытия, отдельной транзакцией."""
     sql = _plink_forget_sql(await plink_codes_of(pid))
     if sql:
         await _execute(sql)

@@ -40,17 +40,12 @@ async def patients_visits(now: datetime) -> list:
 
 
 async def patients_debt() -> dict:
-    """Долг каждого пациента: финализированный план − оплачено. Минус = аванс.
-
-    Та же формула, что в `patient_finance`, но на всю картотеку двумя запросами
-    вместо двух НА ПАЦИЕНТА (рабочие списки стойки зовут это раз на главную).
-    Полного внешнего соединения в SQLite нет, поэтому две выборки сводятся в
-    Python — заодно не приходится писать двум диалектам разный SQL.
-    """
+    """Долг каждого пациента (формула `patient_finance`, минус — аванс) — на всю картотеку двумя запросами."""
     chg = ("SELECT patient_id, COALESCE(SUM(price_mdl), 0) AS n FROM plan_items "
            "WHERE status = 'finalizat' GROUP BY patient_id")
     pay = ("SELECT patient_id, COALESCE(SUM(amount_mdl), 0) AS n FROM payments "
            "GROUP BY patient_id")
+    # полного внешнего соединения в SQLite нет — две выборки сводятся здесь
     out: dict[int, int] = {}
     for r in await _fetch(chg):
         out[r["patient_id"]] = int(r["n"] or 0)
@@ -72,21 +67,8 @@ _PL_LAST_DOC_OF = ("(SELECT a.doctor FROM appointments a WHERE a.patient_id = p.
 _PL_DOCTOR = f"COALESCE(NULLIF(p.primary_doctor, ''), {_PL_LAST_DOC_OF}, '')"
 # долг = финализированный план − оплачено; минус — аванс (как `patients_debt`)
 _PL_DEBT = "(COALESCE(chg.n, 0) - COALESCE(pay.n, 0))"
-# Откуда пациент — ОДНО правило на фильтр, колонку списка, шапку фиши и пункты
-# фильтра; подписи — `core/labels.ORIGIN_LABEL` по тем же ключам. Своей колонки
-# нет: канал выводится из данных, поэтому верен задним числом у всех клиник.
-# ⚠️ Порядок веток — смысл: у фиш импорта и переноса из Google ключ тоже
-# `manual:`, префикс ключа проверяется после них.
-# - excel — метка импорта `import_id` (её же читает отмена; второго способа «чьи
-#   это фиши» нет);
-# - google — ПЕРВАЯ запись фиши связана с событием вкладки Google (строки
-#   `gcal_events` не удаляются, у перенесённого остаётся `appt_id`). ⚠️ Форма —
-#   от событий к пациентам одним некоррелированным IN: «MIN(a.id) по пациенту»
-#   SQLite берёт по rowid мимо индекса пациента, и на каждую строку списка
-#   выходил проход по всем записям; `+b.id` по той же причине;
-# - tg / web — префикс ключа фиш бота и веб-самозаписи: самих путей больше
-#   нет, фиши остались; substr, а не LIKE: у LIKE в SQLite регистр не в счёт;
-# - manual — всё остальное: стойка и запись из журнала.
+# откуда пациент — одно правило на фильтр, колонку, шапку фиши и пункты (patients-list.md); порядок веток —
+# смысл: у фиш импорта и Google ключ тоже `manual:`; substr, а не LIKE: LIKE в SQLite регистр не различает
 ORIGIN_SQL = ("(CASE WHEN p.import_id IS NOT NULL THEN 'excel' "
               "WHEN p.id IN (SELECT a.patient_id FROM gcal_events g "
               "JOIN appointments a ON a.id = g.appt_id WHERE NOT EXISTS "
@@ -176,10 +158,8 @@ class _PlQuery:
                 alts.append(f"substr(COALESCE(p.birth_date, ''), 1, 10) = "
                             f"{self.arg(t['birth'])}")
             if t.get("digits"):
-                # notes — номер второго человека на семейном телефоне (решение
-                # 08-18). ⚠️ РАЗДЕЛЬНО от телефона, не общей строкой: на стыке
-                # «конец телефона + начало заметки» находились бы номера,
-                # которых нет
+                # notes — номер второго человека на семейном телефоне; раздельно от телефона:
+                # на стыке двух строк нашлись бы номера, которых нет
                 for col in ("p.phone", "p.notes"):
                     alts.append(d["has"](d["digits"](col), self.arg(t["digits"])))
             if t.get("phone"):
