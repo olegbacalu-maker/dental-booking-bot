@@ -1,8 +1,4 @@
-"""Соединение картотеки: выборки, даты, schema_meta как словарь.
-
-Соединение одно (`db._CONN`, ставит `schema.init`), запросы идут через
-`_fetch`/`_fetchval`/`_execute`. Даты в базе — ISO-строки в UTC; в объекты их
-превращает `_rowdict` по СПИСКУ имён `_DT_COLS`."""
+"""Соединение картотеки (одно, `db._CONN`, ставит `schema.init`): выборки, даты, schema_meta как словарь."""
 from __future__ import annotations
 
 import logging
@@ -31,11 +27,6 @@ def _parse_dt(value):
     return datetime.fromisoformat(value)
 
 
-# колонки-даты: в SQLite это ISO-строки, наверх обязаны уходить datetime.
-# Забыть здесь новую колонку = дата молча исчезнет из интерфейса (так и
-# случилось с activity.at на первом прогоне).
-# last_at/next_at — вычисляемые псевдонимы (MAX/MIN по starts_at) из
-# patients_visits: у выражения нет типа колонки, и SQLite отдаёт его строкой.
 _DT_COLS = {"starts_at", "created_at", "uploaded_at", "updated_at", "at",
             "last_at", "next_at", "done_at", "waiting_at", "arrived_at",
             "state_at", "until_at", "visit_at", "removed_at", "mkt_at",

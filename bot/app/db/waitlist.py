@@ -1,24 +1,4 @@
-"""Список «Vrea mai devreme»: освободившиеся места и переносы на них.
-
-Место (`slot_offers`) — время врача, которое освободила отмена или перенос визита, пока у
-этого врача есть желающие прийти раньше; о пациентах в нём ничего. Приглашение
-(`slot_invites`) — человек и место: кто, с какого начала на какое, кем перенесён, чем
-кончилось. Из приглашений `won` строится список «Mutări».
-
-Таблицы без шага схемы (`WAITLIST_DDL`, как `PLINK_DDL`): `CREATE TABLE IF NOT EXISTS` в
-`schema.init`, повтор безвреден, откат на прежнюю версию их не замечает. Колонки SMS о месте
-(волна, код ссылки, номер нажатия, почему SMS не идёт) — строками `SQLITE_EXTRA_COLS`:
-таблицы создаются раньше, чем исполняется этот список.
-Без `REFERENCES`: приглашение пациента убирает стирание по `patient_id`
-(`_PATIENT_CHILD_TABLES`), место переживает стирание — счёт «место заполнено» остаётся.
-
-Состояния перечислены: места `open` → `filled` (перенесли сюда желающего), `taken` (место
-заняли иначе), `passed` (время прошло), `dropped` (стойка закрыла крестиком). Приглашение
-рождается SMS о месте (`sent`), пациент отвечает ссылкой (`want` / `no`, сменить можно), исход
-— `won` (перенесён на место) или `lost` (место ушло, запись изменилась, галочку сняли).
-Перенос стойкой без SMS пишет сразу `won`. Место закрылось — живые приглашения проиграли тем
-же шагом, а их коды получают итог («ocupat») или закрываются.
-"""
+"""«Vrea mai devreme»: освободившиеся места врача (`slot_offers`) и приглашения на них (`slot_invites`)."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -74,14 +54,12 @@ INVITE_STATES = (INVITE_SENT, INVITE_WANT, INVITE_NO, INVITE_WON, INVITE_LOST)
 # приглашение ещё может кончиться переносом
 INVITE_LIVE = (INVITE_SENT, INVITE_WANT, INVITE_NO)
 _INVITE_LIVE_SQL = "('sent','want','no')"
-# почему проиграло: место ушло другому или занято, время прошло, запись изменилась, место
-# закрыла стойка, галочку сняли (стойка или пациент «Nu mai doresc oferte»), нет права,
-# перенос отказал
+# почему проиграло: место ушло или занято, время прошло, запись изменилась, место закрыла стойка,
+# галочку сняли (стойка или пациент «Nu mai doresc oferte»), нет права, перенос отказал
 LOST_WHY = ("taken", "late", "gone", "closed", "off", "right", "refused")
 _LOST_BY_CLOSE = {"filled": "taken", "taken": "taken", "passed": "late", "dropped": "closed"}
-# почему SMS по месту не идёт: мало времени до места, не часы клиники, потолок дня, пакет
-# кончился, сервер молчит, стоп-кран поставщика, цепочка длиннее настройки, обе волны ушли,
-# никому из желающих SMS о месте не положена
+# почему SMS по месту не идёт: мало времени, не часы клиники, потолок дня, пакет кончился, сервер молчит,
+# стоп-кран поставщика, цепочка длиннее настройки, обе волны ушли, никому из желающих SMS не положена
 OFFER_HOLDS = ("", "lead", "quiet", "cap", "balance", "offline", "stop", "chain", "done", "none", "refused")
 # как перенесён: стойкой кнопкой «Mută»; `auto` оставлен режиму «программа переносит сама»
 MOVED_DESK, MOVED_AUTO = "desk", "auto"
@@ -101,8 +79,7 @@ _INVITE_COLS = ("id, offer_id, appt_id, patient_id, starts_key, state, moved_how
 async def offer_add(doctor_id: str, doctor: str, room_id: str | None, slot_at: datetime,
                     minutes: int, cause: str, appt_id: int | None = None,
                     parent_id: int | None = None) -> int:
-    """Новое открытое место; открытое место того же врача на то же начало не дублируется:
-    отмена, «Redeschide» и снова отмена — одно место, а не два одинаковых."""
+    """Новое открытое место; то же начало того же врача не дублируется (отмена, «Redeschide», снова отмена)."""
     same = await _fetchval(
         "SELECT id FROM slot_offers WHERE doctor_id = ? AND slot_at = ? AND state = ? ORDER BY id LIMIT 1",
         doctor_id, _iso(slot_at), OFFER_OPEN)
@@ -134,9 +111,7 @@ async def offers_open() -> list:
 
 
 async def offer_close(offer_id: int, state: str, by: str = "", n_want: int = 0) -> bool:
-    """Закрыть открытое место; False — оно уже не открыто (закрыл кто-то раньше). Живые
-    приглашения проигрывают тем же шагом: место ушло — «ocupat» на странице пациента (итог
-    кода), стойка закрыла — код закрыт, время прошло — код умирает своим сроком."""
+    """Закрыть открытое место (False — уже закрыто); живые приглашения проигрывают тем же шагом."""
     if state not in OFFER_STATES or state == OFFER_OPEN:
         raise ValueError(state)
     done = await _execute(
@@ -186,10 +161,7 @@ async def invite_add(offer_id: int, appt_id: int, patient_id: int, starts_at: da
                      state: str, *, moved_how: str = "", moved_by: str = "",
                      moved_from: datetime | None = None, lost_why: str = "",
                      wave: int = 0, code: str | None = None) -> int:
-    """Строка «человек и место»: `sent` — SMS о месте ушла (волна, код ссылки), `won` /
-    `lost` — исход сразу (перенос стойкой без SMS). `starts_key` — начало записи в момент
-    приглашения, той же строкой, что ключ повтора SMS: перенесли запись иначе — приглашение
-    мёртво."""
+    """Строка «человек и место»; `starts_key` — начало строкой ключа SMS: перенесли иначе — приглашение мёртво."""
     if state not in (INVITE_SENT, INVITE_WON, INVITE_LOST):
         raise ValueError(state)
     now = _utcnow_iso()
@@ -247,10 +219,8 @@ async def offers_on_hold(hold: str) -> int:
 
 
 async def offer_ack_stats(since: datetime) -> tuple[int, int, int]:
-    """Числа окна «Am citit și accept» с момента `since`: сколько пациентов нажали «Vreau» (ждут
-    стойку или перенесены после нажатия), скольких из них перенесла стойка и через сколько минут
-    в среднем. Нажатие, после которого место ушло другому, не видно: приглашение хранит только
-    последний ответ."""
+    """С `since`: сколько нажали «Vreau», скольких перенесла стойка и через сколько минут в среднем."""
+    # нажатие, после которого место ушло другому, не видно: приглашение хранит только последний ответ
     rows = await _fetch(
         """SELECT COUNT(*) AS n,
                   SUM(CASE WHEN state = ? AND moved_how = ? THEN 1 ELSE 0 END) AS m,
@@ -264,8 +234,7 @@ async def offer_ack_stats(since: datetime) -> tuple[int, int, int]:
 
 
 async def invite_answer(invite_id: int, state: str, seq: int, at: datetime) -> bool:
-    """Ответ пациента ссылкой (`want` / `no`): только более новая перемена сервера и только у
-    живого приглашения. True — состояние сменилось."""
+    """Ответ пациента ссылкой (`want` / `no`) — только новее принятого и у живого приглашения."""
     if state not in (INVITE_WANT, INVITE_NO):
         raise ValueError(state)
     return await _execute(
@@ -295,9 +264,7 @@ async def offer_sms_since(since: datetime) -> int:
 
 
 async def invites_moved_unsent(since: datetime, prefix: str) -> list:
-    """Приглашения с SMS о месте (`wave > 0`), выигравшие место после `since`, которым SMS
-    «mutată» ещё не ушла (ключ `<prefix><приглашение>` в `sms_log`): с нынешней записью,
-    местом и номером пациента — отправителю решать, уходит ли она."""
+    """Выигравшие место после `since` приглашения с SMS, которым SMS «mutată» ещё не ушла."""
     return await _fetch(
         """SELECT i.id, i.offer_id, i.appt_id, i.patient_id, a.starts_at, a.status, o.slot_at,
                   p.phone, p.lang, COALESCE(p.sms_off, 0) AS sms_off, COALESCE(p.archived, 0) AS archived
@@ -329,9 +296,7 @@ async def invite_live_elsewhere(appt_id: int, offer_id: int) -> bool:
 
 
 async def invites_won_since(since: datetime, prefix: str) -> list:
-    """Переносы на места с момента `since` — строки «Mutări azi»: место, пациент, откуда, кто,
-    волна SMS о месте и состояние SMS «mutată» (`sms_log` по ключу `<prefix><приглашение>`).
-    Порядок — время переноса, затем номер: тело канала неподвижно при неизменных данных."""
+    """Переносы на места с `since` — строки «Mutări azi»; порядок постоянный: тело канала неподвижно."""
     return await _fetch(
         """SELECT i.id, i.offer_id, i.appt_id, i.patient_id, i.moved_how, i.moved_by, i.moved_from,
                   i.settled_at, i.wave AS won_wave, o.doctor_id, o.doctor, o.slot_at, o.slot_min, p.name,
@@ -343,9 +308,7 @@ async def invites_won_since(since: datetime, prefix: str) -> list:
 
 
 async def offers_since(since: datetime, prefix: str) -> list:
-    """Места с днём места не раньше `since` — экран «Locuri eliberate»: место и его исход,
-    у заполненного — кто перенесён и откуда, волна и состояние SMS «mutată» (как
-    `invites_won_since`). Свежие сверху."""
+    """Места с днём не раньше `since` и их исход — экран «Locuri eliberate», свежие сверху."""
     return await _fetch(
         f"""SELECT o.{_OFFER_COLS.replace(', ', ', o.')},
                    i.id AS invite_id, i.patient_id, i.appt_id AS won_appt, i.moved_how, i.moved_by,
@@ -359,8 +322,7 @@ async def offers_since(since: datetime, prefix: str) -> list:
 
 
 async def waitlist_prune(now: datetime) -> None:
-    """Места и приглашения старше `WAITLIST_KEEP_DAYS` после дня места — прочь. Строка
-    «Vizită mutată…» в летописи пациента остаётся навсегда: это его история, а не список."""
+    """Места и приглашения старше `WAITLIST_KEEP_DAYS` — прочь; строка в летописи пациента остаётся."""
     cut = _iso(now - timedelta(days=WAITLIST_KEEP_DAYS))
     await _execute("DELETE FROM slot_invites WHERE offer_id IN "
                    "(SELECT id FROM slot_offers WHERE slot_at < ?)", cut)
@@ -368,8 +330,7 @@ async def waitlist_prune(now: datetime) -> None:
 
 
 async def waitlist_patient_rows(pid: int) -> list:
-    """Приглашения пациента для выгрузки по 195-му: место, SMS о нём (волна, код ссылки), ответ
-    пациента и когда нажал, исход, откуда перенесён и кем."""
+    """Приглашения пациента для выгрузки по 195-му."""
     return await _fetch(
         """SELECT id, offer_id, appt_id, starts_key, state, moved_how, moved_by, moved_from,
                   settled_at, lost_why, created_at, wave, code, pressed_at,
@@ -384,10 +345,7 @@ async def waitlist_forget(pid: int) -> None:
 
 
 async def earlier_set(appt_id: int, on: bool) -> bool:
-    """Галочка «Vrea mai devreme» у записи; False — ничего не поменялось (повтор того же).
-    Время постановки — очередь: кто раньше попросил, тот первый. Снятая руками — без слова
-    «снялась сама» (`earlier_gone` чистится и при постановке). Снятие тем же шагом гасит
-    живые предложения записи: ссылка из SMS иначе перенесла бы того, кто больше не просит."""
+    """Галочка «Vrea mai devreme» у записи; False — ничего не поменялось."""
     if on:
         n = await _execute(
             """UPDATE appointments SET earlier_at = ?, earlier_by = ?, earlier_gone = ''
@@ -397,14 +355,13 @@ async def earlier_set(appt_id: int, on: bool) -> bool:
             """UPDATE appointments SET earlier_at = NULL, earlier_gone = ''
                WHERE id = ? AND earlier_at IS NOT NULL""", appt_id)
         if n:
+            # иначе ссылка из SMS перенесла бы того, кто больше не просит
             await db.plink_mark_closed(await invites_lose_appt(appt_id, "off"))
     return n > 0
 
 
 async def earlier_rows(doctor_id: str, after: datetime) -> list:
-    """Желающие врача `doctor_id` с записью ПОЗЖЕ `after`: «programată» (перечислением), с
-    пациентом, не заметка, галочка стоит. Очередь — кто раньше попросил, затем номер записи.
-    `lab` — работа из лаборатории к записи не получена (то же условие, что `lab_waiting`)."""
+    """Желающие врача с записью позже `after` в очереди «кто раньше попросил»; `lab` — работа ещё не получена."""
     rows = await _fetch(
         """SELECT a.id, a.patient_id, a.doctor_id, a.doctor, a.starts_at, a.duration_min,
                   a.status, a.source, a.room_id, a.earlier_at, p.name, p.phone, p.lang,
@@ -429,18 +386,13 @@ async def earlier_count(after: datetime, doctor_id: str | None = None) -> int:
 
 
 async def notice_places(since: datetime) -> list:
-    """Повод колокольчика «освободилось место»: открытые места после `since` с желающими —
-    `id` места, `at` (когда освободилось, UTC), `doctor_id`, `doctor`, `starts_at`, `minutes`, `n`.
-    Правило «кому место подходит» зовёт engine (часы клиники, кабинеты врача) — поэтому оно в
-    ядре, а сюда приходит отложенным импортом, как слово статуса у `set_status`."""
+    """Повод колокольчика «освободилось место»: открытые места после `since`, у которых есть желающие."""
     from ..core import waitlist as cw
     return await cw.notice_rows(since)
 
 
 async def notice_wants(since: datetime) -> list:
-    """Повод колокольчика «пациент хочет место»: «Vreau» после `since`, которого ещё не
-    перенесли, на открытом месте — `id` приглашения, `at` (нажатие, UTC), врач и начало места,
-    имя пациента. Перенос (стойкой или сам) снимает строку: приглашение уже `won`."""
+    """Повод колокольчика «пациент хочет место»: «Vreau» после `since` на открытом месте, ещё не перенесённый."""
     return await _fetch(
         """SELECT i.id, i.pressed_at AS at, o.doctor_id, o.doctor, o.slot_at AS starts_at, o.slot_min, p.name
              FROM slot_invites i JOIN slot_offers o ON o.id = i.offer_id
@@ -450,8 +402,7 @@ async def notice_wants(since: datetime) -> list:
 
 
 async def earlier_waiting(after: datetime, limit: int, doctor_id: str | None = None) -> list:
-    """Первые желающие клиники (или врача) — кто ждёт места, когда мест нет: имя и врач,
-    в очереди «кто раньше попросил»."""
+    """Первые желающие клиники или врача в очереди «кто раньше попросил» — когда мест нет."""
     sql = """SELECT a.id, a.patient_id, a.doctor, p.name FROM appointments a
                JOIN patients p ON p.id = a.patient_id
               WHERE a.status = 'confirmed' AND a.source <> 'note' AND a.earlier_at IS NOT NULL
@@ -464,8 +415,7 @@ async def earlier_waiting(after: datetime, limit: int, doctor_id: str | None = N
 
 
 async def earlier_between(patient_id: int, appt_id: int, after: datetime, before: datetime) -> bool:
-    """Есть ли у пациента другой активный визит с началом в [`after`, `before`): место раньше
-    него поменяло бы порядок лечения (второй визит встал бы перед первым)."""
+    """Другой активный визит пациента в [`after`, `before`): место раньше него поменяло бы порядок лечения."""
     marks = ",".join("?" for _ in db.ACTIVE_STATUSES)
     return await _fetchval(
         f"""SELECT 1 FROM appointments
@@ -479,6 +429,7 @@ async def _lab_waiting_of(appt_ids: list[int]) -> set[int]:
         return set()
     ids = ",".join("?" for _ in appt_ids)
     marks = ",".join("?" for _ in db.LAB_OPEN)
+    # `received_on` пуст: отправка и переделка его чистят
     rows = await _fetch(
         f"""SELECT DISTINCT appointment_id FROM lab_orders
              WHERE appointment_id IN ({ids}) AND status IN ({marks}) AND received_on IS NULL""",
@@ -487,8 +438,7 @@ async def _lab_waiting_of(appt_ids: list[int]) -> set[int]:
 
 
 async def lab_waiting(appt_id: int) -> bool:
-    """К записи привязан заказ в лабораторию, работа ещё не получена: звать пациента раньше
-    рано — открытый статус перечислением, `received_on` пуст (отправка и переделка его чистят)."""
+    """Работа из лаборатории к записи ещё не получена — звать пациента раньше рано."""
     return appt_id in await _lab_waiting_of([appt_id])
 
 
