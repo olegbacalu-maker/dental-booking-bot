@@ -7,10 +7,8 @@ import { fitFacts } from './dashFx'
 import type { DashBlock, DashCanvasModel } from './dash'
 import type { VisitFacts } from './day'
 
-/* Карточка визита дня ОДНОГО врача — колонки фактов (22.10, вариант A
-   Олега). Факты строит сервер (`routes._visit_facts`, риски сведены
-   `core.risks.merge`); здесь — что канва рисует их только когда их дали, что
-   рисует ровно то, что дали, и что лишнее в колонке уходит в «+N». */
+/* Колонки фактов карточки дня ОДНОГО врача: факты строит сервер; канва рисует их только когда
+   их дали, ровно то, что дали, а лишнее в колонке уходит в «+N». */
 
 const DAY = '2026-09-23'
 
@@ -57,7 +55,7 @@ const PAVEL: VisitFacts = {
     { tooth: 44, proc: 'Obturație compozit', work: false }],
 }
 const ANA: VisitFacts = { nth: 1, last: null, anam: false, denies: null, risks: [], plan: [] }
-/* Maria (23.10): анамнез собран, заявила, что ничем из списка не болеет —
+/* Maria: анамнез собран, заявила, что ничем из списка не болеет —
    третье состояние колонки, дата опроса из данных сервера. */
 const MARIA: VisitFacts = { nth: 2, last: { date: '2025-11-03', what: 'Consultație' }, anam: true,
   denies: '2025-11-03', risks: [], plan: [] }
@@ -76,7 +74,7 @@ const texts = (el: Element, q: string) =>
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
-describe('день врача: колонки фактов карточки (22.10, вариант A)', () => {
+describe('день врача: колонки фактов карточки', () => {
   it('без фактов (главная, «Toți medicii») карточка прежняя: ни колонок, ни класса', () => {
     show()
     expect(document.querySelector('.vf')).toBeNull()
@@ -114,10 +112,10 @@ describe('день врача: колонки фактов карточки (22.
   it('история: какой визит и прошлый визит с давностью от ДНЯ ЭКРАНА — три строки, денег нет', () => {
     show({ 1: PAVEL })
     const hist = colsOf(1)[2]!
-    /* 12.08 → 23.09: 42 дня, шесть недель — от дня экрана, не от часов */
+    /* `12.08` → `23.09`: 42 дня, шесть недель — от дня экрана, не от часов */
     expect(Array.from(hist.children).filter((c) => !c.classList.contains('vf-more'))
       .map((c) => c.textContent)).toEqual(['vizita a 3-a', 'ultima 12.08 · acum 6 săpt.', 'Extracție 46'])
-    /* Олег 22.10: деньги врачу на этом экране не нужны */
+    /* деньги врачу на этом экране не нужны */
     expect(blk(1).querySelector('.vf')!.textContent).not.toMatch(/Datorie|Avans|MDL/)
   })
 
@@ -136,7 +134,7 @@ describe('день врача: колонки фактов карточки (22.
     expect(colsOf(2)[0]!.querySelector('.vf-chip')).toBeNull()
   })
 
-  it('23.10: заявил, что здоров, рисков нет — серое «Neagă afecțiunile din chestionar» и дата опроса с годом; ни «fără riscuri», ни «necompletată»', () => {
+  it('заявил, что здоров, рисков нет — серое «Neagă afecțiunile din chestionar» и дата опроса с годом; ни «fără riscuri», ни «necompletată»', () => {
     show({ 2: MARIA })
     const [risk] = colsOf(2)
     expect(texts(risk!, '.vf-chip.grey')).toEqual(['Neagă afecțiunile din chestionar'])
@@ -147,7 +145,7 @@ describe('день врача: колонки фактов карточки (22.
       .toBe('Neagă afecțiunile din chestionar · completat 03.11.2025')
   })
 
-  it('23.10: заявил, что здоров, но свободное поле дало риск — колонка показывает риски, слова «neagă» нет', () => {
+  it('заявил, что здоров, но свободное поле дало риск — колонка показывает риски, слова «neagă» нет', () => {
     show({ 2: { ...MARIA, risks: [{ tone: 'amber', icon: 'sos', text: 'penicilină', title: 'Alergii: penicilină' }] } })
     const [risk] = colsOf(2)
     expect(texts(risk!, '.vf-chip')).toEqual(['penicilină'])

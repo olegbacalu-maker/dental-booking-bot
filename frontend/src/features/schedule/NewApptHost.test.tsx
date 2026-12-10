@@ -10,10 +10,8 @@ import { ApiError } from '../../types/api'
 import type { VisitPage } from '../visits/visits'
 import type { DayForm } from './day'
 
-/* «Programare nouă» вне дня журнала (22.10, Олег): окно поверх экрана, где
-   стоишь, без перехода; экран под ним не перечитывается и ввод в нём цел;
-   после записи — плашка со ссылкой в журнал. Живой App: роутер, оболочка,
-   мост окна Tauri. Окно дня журнала (`#addform`) — DayScreen.test. */
+/* «Programare nouă» вне дня журнала: окно поверх экрана, где стоишь, без перехода; экран под ним
+   не перечитывается, после записи — плашка со ссылкой в журнал. Окно дня журнала — DayScreen.test. */
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
 vi.mock('../../services/api', async (importOriginal) => {
@@ -28,11 +26,8 @@ vi.mock('../../hooks/useLoad', async (importOriginal) => ({
   defaultNavigate: leave,
 }))
 
-/* Фиша — заглушкой с полем ввода: проверяется ОБОЛОЧКА (перешли ли, перезапущен
-   ли загрузчик маршрута, пересоздан ли экран), а не фиша, и её модель в сотню
-   строк здесь ничего не добавила бы. Настоящий экран с полем — дневник визита
-   ниже. ⚠️ `createElement`, не JSX: фабрика подмены исполняется раньше
-   импортов файла. */
+/* Фиша — заглушкой с полем ввода: проверяется ОБОЛОЧКА, а не фиша. `createElement`, не JSX:
+   фабрика подмены исполняется раньше импортов файла. */
 const { fisaLoad, mounts } = vi.hoisted(() => ({ fisaLoad: vi.fn(), mounts: { n: 0 } }))
 vi.mock('../patients/card/PatientCardScreen', async () => {
   const { createElement, useEffect, useState } = await import('react')
@@ -164,7 +159,7 @@ describe('«Programare nouă» с фиши — окно на месте', () => 
     expect(fisaLoad).toHaveBeenCalledTimes(1)
     expect(mounts.n).toBe(1)
     expect(fisaNote().value).toBe('Dr. Doi: carie 26, revine joi')
-    /* форма — день БЕЗ даты: «сегодня» говорит сервер, не модель шапки (21.10) */
+    /* форма — день БЕЗ даты: «сегодня» говорит сервер, не модель шапки */
     expect(get).toHaveBeenCalledWith('/schedule/day', expect.anything())
     const d = addDialog() as HTMLDialogElement
     expect((d.querySelector('input[type=date]') as HTMLInputElement).value).toBe(TODAY)
@@ -327,7 +322,7 @@ describe('Ctrl+N и меню окна Tauri — туда же', () => {
   })
 })
 
-describe('на дне журнала — как раньше', () => {
+describe('на дне журнала — своё окно дня', () => {
   it('кнопка и Ctrl+N ведут на окно ЭТОГО дня (`#addform`), окна оболочки нет', async () => {
     serve()
     fetchDoc.mockResolvedValue({ kind: 'page', node: node('schedule_all') })

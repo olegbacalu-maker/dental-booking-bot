@@ -11,8 +11,8 @@ vi.mock('../../services/api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../services/api')>()
   return { ...real, api: { get, post, postForm }, loginUrl: () => '/admin/login?next=x' }
 })
-/* Рабочий стол одонтограммы — свой набор у B6/B7; здесь проверяется только,
-   ЧЕЙ стол экран кресла встраивает. */
+/* Рабочий стол одонтограммы проверяет свой набор; здесь — только, ЧЕЙ стол
+   экран кресла встраивает. */
 vi.mock('../clinical/OdontogramTab', () => ({
   OdontogramTab: ({ pid }: { pid: number }) => <div>odontograma {pid}</div>,
 }))
@@ -110,7 +110,7 @@ describe('ChairScreen', () => {
   })
 })
 
-/* Права врача (22.10): учётка `medic` без привязки — ничьё кресло, выбирать
+/* Права врача: учётка `medic` без привязки — ничьё кресло, выбирать
    некого: подсказка сервера вместо списка врачей. */
 describe('права врача: кресло учётки без врача', () => {
   it('notice вместо «Al cui cabinet?»', async () => {

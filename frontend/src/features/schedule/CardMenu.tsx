@@ -7,19 +7,8 @@ import { splitActions } from './CardDialog'
 import type { StatusAction, VisitCardView } from './day'
 import { CALL_WORDS, type CallResult } from './desk'
 
-/*
- * Контекстное меню карточки визита — правая кнопка по записи в сетке, в
- * повестке и в списке дня (просьба клиники 25.09: как у зуба в одонтограмме).
- *
- * ⛔ Кнопки исхода — С СЕРВЕРА (`actions[status]`), той же матрицей, что у
- * диалога карточки и у списка дня: свой список здесь разошёлся бы молча —
- * закрытая запись получила бы «A venit» в меню и не получила бы в диалоге.
- * Вопрос подтверждения — тоже серверный, по классу действия.
- * ⛔ Меню — не единственный путь: то же есть в диалоге по левому клику (touch,
- * клавиатура, читалка). Закрывается кликом мимо, Esc, прокруткой, размером.
- * ⭐ Фиша — ссылкой (`AppLink`, переход без перезагрузки), а не командой:
- * средняя кнопка и Ctrl открывают её в новой вкладке, как у любой ссылки.
- */
+/* Меню правой кнопки по записи; не единственный путь — то же есть в окне визита (касание, клавиатура).
+   Кнопки исхода и вопросы — с сервера той же матрицей, что у окна: свой список разошёлся бы молча. */
 const T = {
   fisa: 'Fișa pacientului',
   odo: 'Deschide odontograma',
@@ -37,11 +26,10 @@ interface Props {
   actions: StatusAction[]
   busy: boolean
   onStatus: (to: string) => Promise<boolean>
-  /** Отметка звонка (12.10) — те же слова и то же правило `callable`, что у
-   *  диалога карточки; меню после пункта закрывается, как после статуса. */
+  /** Отметка звонка — слова и правило `callable` те же, что у окна визита; после пункта меню закрывается. */
   onCall?: (result: CallResult) => Promise<boolean>
   onClose: () => void
-  /** Меню уходит (07.11): родитель держит его ещё ступень, вид — класс `out`. */
+  /** Меню уходит: родитель держит его ещё ступень, вид — класс `out`. */
   leaving?: boolean | undefined
 }
 
@@ -61,8 +49,7 @@ export function CardMenu({ at, card, actions, busy, onStatus, onCall, onClose, l
           ...(card.call ? [{ result: '' as const, label: CALL_WORDS.undo, icon: 'undo' as const }] : []),
         ]
       : []
-  /* фиша и одонтограмма (08.10, макет списка дня) — два пункта под чертой;
-     звонок (12.10) — своей группой под исходами */
+  /* фиша и одонтограмма — два пункта под чертой; звонок — своей группой под исходами */
   const height = 40 + actions.length * ROW + (neg.length && steps.length ? 9 : 0)
     + (calls.length ? ROW * calls.length + 9 : 0)
     + (fisa ? ROW * 2 + 9 : 0) + 12
@@ -71,9 +58,8 @@ export function CardMenu({ at, card, actions, busy, onStatus, onCall, onClose, l
     <div ref={ref} className={`dp-cmenu${leaving ? ' out' : ''}`} role="menu" aria-label={`${card.time} — ${card.name}`}
       aria-hidden={leaving || undefined} style={{ left, top, width: WIDTH }}>
       <div className="dp-cmenu-h">{card.time} — {card.name}</div>
-      {/* Тот же порядок, что в ряду окна (23.10): ступени — первой жирно
-          следующий шаг, исключения «Nu a venit»/«Anulează» — приглушённо под
-          чертой. Состав и порядок внутри групп — серверные. */}
+      {/* порядок — как в ряду окна: следующий шаг первым и жирно, исключения — приглушённо под чертой;
+          состав и порядок внутри групп — серверные */}
       {steps.map((a, i) => (
         <button
           key={a.to}

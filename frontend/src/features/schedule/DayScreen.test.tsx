@@ -40,9 +40,8 @@ const block = (id: number, time: string, name: string,
   title: `${time} · 60′ · Consultație · ${name}`, wait_since: null, ...extra,
 })
 
-/* ⭐ Сетка дня с 06.10 — КАНВА панели (`DashCanvas`), а не таблица. Часы 9–12,
-   ряды по 40 пикселей с сотого (подмена геометрии ниже). У Doi закрыт 12:00,
-   в 11:00 у него заметка стойки; Trei выключен и принимает весь день. */
+/* Сетка дня — канва панели. Часы 9–12, ряды по 40 пикселей с сотого (подмена геометрии ниже).
+   У Doi закрыт 12:00, в 11:00 у него заметка стойки; Trei выключен и принимает весь день. */
 const HOURS = [9, 10, 11, 12]
 const CANVAS: DashCanvasModel = {
   date: '2026-09-23', empty: false, base_min: 540, tight: false,
@@ -77,7 +76,7 @@ const CANVAS: DashCanvasModel = {
   ],
 }
 
-/* ⛔ Две колонки, и вторая пустая в 09:00: если ячейки раскладывать не по
+/* Две колонки, и вторая пустая в 09:00: если ячейки раскладывать не по
    позиции в списке врачей, запись переедет к соседу — и это выглядит нормально. */
 const MODEL: DayModel = {
   date: '2026-09-23',
@@ -180,7 +179,7 @@ const dayOfUrl = (url: string) => {
   const date = /date=([\d-]+)/.exec(url)?.[1] ?? MODEL.date
   return Promise.resolve(ok({ ...MODEL, date, day_label: `Zi ${date}`, day_long: `Zi ${date}` }))
 }
-/* Места ссылок в шапке дня (08.10, макет): «‹ день», «день ›», «Azi», сегмент
+/* Места ссылок в шапке дня: «‹ день», «день ›», «Azi», сегмент
    «Zi | Săptămâna», потом Excel. Подпись дня — в подзаголовке (.dp-daysub-date). */
 const PREV = 0, NEXT = 1, AZI = 2, DAY = 3, WEEK = 4
 const navLink = (i: number) => document.querySelectorAll('.nav a')[i] as HTMLElement
@@ -191,10 +190,8 @@ const cellOf = (dk: string, h: number) => colOf(dk)?.querySelector(`.gcell[data-
 const blk = (id: number) => document.querySelector(`.gridbody [data-appt="${id}"]`) as HTMLElement
 const canvasShown = () => !!document.querySelector('.gridbody')
 
-/* ⚠️ Координату броска приходится доставлять руками: в jsdom нет `DragEvent`,
-   и fireEvent.drop({clientY}) роняет её по дороге — мишень всегда пустая.
-   Мышиное событие того же имени React разбирает так же, а координата в нём
-   настоящая (тот же приём, что в DashCanvas.test). */
+/* Координату броска доставлять руками: в jsdom нет `DragEvent`, и fireEvent.drop({clientY}) роняет
+   её по дороге; мышиное событие того же имени React разбирает так же, координата в нём настоящая. */
 const dropAt = (el: Element, type: 'dragover' | 'drop', clientY: number) =>
   act(() => { fireEvent(el, new MouseEvent(type, { bubbles: true, cancelable: true, clientY })) })
 
@@ -233,22 +230,11 @@ const show = (props: { date?: string; doctor?: string; f?: string } = {}) => {
 }
 
 type Router = Awaited<ReturnType<typeof open>>['router']
-/** Адрес, которым владеет роутер: его и увидит F5.
- *  ⚠️ После перехода С ЗАГРУЗЧИКОМ роутер ВПЕРЕДИ экрана. Здесь это любая
- *  смена дня; закрытие окна записи — уже нет: снятие якоря роутер считает
- *  перезагрузкой, но с 07.10 её отменяет правило маршрута дня
- *  (`hashChangeKeepsData`). Переход с загрузкой кончается уже вне
- *  `act` щелчка, и `RouterProvider` отдаёт новое состояние React'у через
- *  `startTransition`: `router.state` новый, а экран ещё рисуется кусками по
- *  5 мс — под нагрузкой опрос `waitFor` попадает между ними. Поэтому сперва
- *  ждать то, что видно на ЭКРАНЕ, и только потом сверять адрес; обратный
- *  порядок проверяет DOM и обработчики ПРЕЖНЕЙ отрисовки и краснеет лишь в
- *  полном прогоне (06.10). */
+/** Адрес, которым владеет роутер (его увидит F5); сверять ПОСЛЕ экрана: со сменой дня роутер впереди. */
 const addr = (router: Router) => router.state.location.pathname + router.state.location.search
 
-/* ⭐ F5-паритет: адрес, записанный экраном, открытый ЗАНОВО — свежим роутером,
-   без памяти вкладки, — обязан спросить у сервера тот же день. Иначе переход
-   изменил адрес только для глаз, а перезагрузка откроет другое. */
+/* F5-паритет: адрес, записанный экраном, открытый ЗАНОВО свежим роутером, обязан спросить
+   у сервера тот же день — иначе переход изменил адрес только для глаз. */
 const reloadParity = async (router: Router) => {
   const before = get.mock.lastCall?.[0]
   const at = addr(router)
@@ -259,10 +245,8 @@ const reloadParity = async (router: Router) => {
   expect(get.mock.lastCall?.[0]).toBe(before)
 }
 
-/* ⭐ (06.10) Сетка «Programări» — КАНВА панели: те же шапки врачей, те же
-   блоки, те же цвета. Сама канва проверена в DashCanvas.test; здесь — что
-   экран дня рисует ИМЕННО её, из своей модели, и что старой таблицы с «+»
-   больше нет. */
+/* Сетка «Programări» — КАНВА панели; сама канва проверена в DashCanvas.test, здесь — что экран
+   дня рисует ИМЕННО её из своей модели. */
 describe('день журнала: чтение', () => {
   it('сетка — канва панели: шапки врачей сервера, ссылка в их день, выключенный назван', async () => {
     await show()
@@ -275,7 +259,7 @@ describe('день журнала: чтение', () => {
     expect(document.querySelector('.gridhead .track')?.getAttribute('title')).toContain('13%')
   })
 
-  it('⛔ старой таблицы нет: ни рядов с «+», ни ссылок в форму', async () => {
+  it('таблицы нет: ни рядов с «+», ни ссылок в форму', async () => {
     await show()
     expect(document.querySelector('table.grid')).toBeNull()
     expect(document.querySelector('a.free')).toBeNull()
@@ -312,7 +296,7 @@ describe('день журнала: чтение', () => {
     expect(card.title).toContain('sună înainte')
   })
 
-  it('вид блока (03.10) — тот же выбор, что у панели: имя, начало, интервал', async () => {
+  it('вид блока — тот же выбор, что у панели: имя, начало, интервал', async () => {
     /* Выбор вида — у panel.css по `<html data-card>`: «имя впереди» видит
        имя и «09:00 · 60′ · услуга», «время впереди» — интервал (.gtm). */
     await show()
@@ -338,7 +322,7 @@ describe('день журнала: чтение', () => {
     fireEvent.click(navLink(PREV))
     await waitFor(() => expect(get).toHaveBeenCalledWith(
       '/schedule/day?date=2026-09-22', expect.anything()))
-    /* ⭐ Адрес ведёт РОУТЕР, а не запись мимо него. */
+    /* Адрес ведёт РОУТЕР, а не запись мимо него. */
     await waitFor(() => expect(addr(router)).toBe('/admin/all?date=2026-09-22'))
   })
 
@@ -348,10 +332,9 @@ describe('день журнала: чтение', () => {
   })
 })
 
-/* ⭐ (22.10, вариант A + H Олега) День ОДНОГО врача: факты карточки визита
-   (`extras`) и календарь кнопкой даты (`minical`) приходят ТОЛЬКО в его
-   модели; у «Toți medicii» и главной карточка и шапка прежние. */
-describe('день врача: колонки фактов и календарь шапки (22.10)', () => {
+/* Факты карточки визита (`extras`) приходят ТОЛЬКО в модели дня одного врача; календарь кнопкой
+   даты — когда модель принесла `minical`. */
+describe('день врача: колонки фактов и календарь шапки', () => {
   const cell = (date: string, over = {}) => ({
     date, day: Number(date.slice(8)), other: false, today: false, selected: false, busy: false,
     href: `/admin/doctor/d2?date=${date}`, ...over,
@@ -413,7 +396,7 @@ describe('день врача: колонки фактов и календарь
     await show({ doctor: 'd2' })
     expect(blk(1).classList.contains('has-vf')).toBe(true)
     expect(blk(1).querySelector('.vf-chip')?.textContent).toBe('Alergie: latex')
-    /* давность — от дня ЭКРАНА (23.09), а не от часов прогона */
+    /* давность — от дня ЭКРАНА (`23.09`), а не от часов прогона */
     expect(blk(1).querySelector('.vf-last')?.textContent).toBe('ultima 09.09 · acum 2 săpt.')
     expect(blk(2).querySelector('.vf')).toBeNull()
   })
@@ -464,9 +447,8 @@ describe('день врача: колонки фактов и календарь
   })
 })
 
-/* ⭐ (06.10, Олег) Ручная запись — ОКНОМ «Programare nouă», а не формой внизу
-   страницы. Открывает его `#addform` в адресе: туда ведёт кнопка шапки
-   программы, и адрес — единственное состояние окна. */
+/* Ручная запись — ОКНОМ «Programare nouă»; открывает его `#addform` в адресе: туда ведёт кнопка
+   шапки программы, и адрес — единственное состояние окна. */
 describe('окно записи «Programare nouă»', () => {
   const openAdd = (date = '2026-09-23') => open(`/admin/all?date=${date}#addform`)
   const addForm = () => document.querySelector('dialog form.dp-addform') as HTMLFormElement | null
@@ -474,14 +456,14 @@ describe('окно записи «Programare nouă»', () => {
   const addDate = () => (addForm()?.querySelector('input[type="date"]') as HTMLInputElement).value
   const field = (ph: string) => addForm()?.querySelector(`input[placeholder="${ph}"]`) as HTMLInputElement
 
-  it('⛔ формы внизу страницы больше нет; без #addform нет и окна', async () => {
+  it('формы внизу страницы нет; без #addform нет и окна', async () => {
     await show()
     expect(document.querySelector('form.add')).toBeNull()
     expect(document.getElementById('addform')).toBeNull()
     expect(addForm()).toBeNull()
   })
 
-  it('29.10: дата в прошлом — янтарная строка и включённая галочка «Vizita a avut loc»; в теле `done`; снятая — `done: false`; сегодня и позже — ничего', async () => {
+  it('дата в прошлом — янтарная строка и включённая галочка «Vizita a avut loc»; в теле `done`; снятая — `done: false`; сегодня и позже — ничего', async () => {
     get.mockImplementation(dayOfUrl)
     post.mockResolvedValue(ok(MODEL))
     await openAdd('2026-09-10')
@@ -551,11 +533,8 @@ describe('окно записи «Programare nouă»', () => {
     expect(when()).toMatch(/^joi, 24\.09 · /)
   })
 
-  /* ⭐ (07.10, решение Олега) Закрытие окна день НЕ перечитывает. Снятие
-     якоря роутер по умолчанию считает перезагрузкой — в отличие от
-     постановки, — и «Închide» слал второй GET: окно висело до ответа, а
-     отказ этого GET менял весь день на плашку отказа. Свежесть дню дают
-     переход по дате и ответ действия, а не закрытие окна. */
+  /* Закрытие окна день НЕ перечитывает (снятие якоря роутер считает перезагрузкой): свежесть дню
+     дают переход по дате и ответ действия, а отказ лишнего GET менял бы весь день на плашку. */
   it('«Închide» не перечитывает день: второго GET нет', async () => {
     const { router } = await openAdd()
     expect(get).toHaveBeenCalledTimes(1)
@@ -582,9 +561,8 @@ describe('окно записи «Programare nouă»', () => {
     expect(get.mock.calls.filter(([url]) => String(url).startsWith('/schedule/day'))).toHaveLength(1)
   })
 
-  /* ⛔ Правило — только про ЯКОРЬ. Тот же адрес без окна («Zi» на том же дне)
-     и повтор после отказа перечитывают день, как и раньше: правило вида «тот
-     же путь и query — не грузить» отняло бы у экрана обновление. */
+  /* Правило — только про ЯКОРЬ: тот же адрес без окна и повтор после отказа перечитывают день —
+     правило «тот же путь и query — не грузить» отняло бы у экрана обновление. */
   it('«Zi» на том же дне без окна перечитывает день', async () => {
     const { router } = await show({ date: '2026-09-23' })
     fireEvent.click(navLink(DAY))
@@ -671,11 +649,8 @@ describe('окно записи «Programare nouă»', () => {
     await waitFor(() => expect(router.state.location.hash).toBe(''))
   })
 
-  /* ⛔ Окно закрывается ТОЛЬКО на удаче: закрыть форму, из которой ничего не
-     записалось, значит потерять ввод и не сказать почему.
-     ⛔ И слово отказа — В САМОМ окне (22.10): плашка экрана живёт под
-     модальным `<dialog>` (top layer), и до 22.10 отказ на дне журнала было не
-     видно вовсе. */
+  /* Окно закрывается ТОЛЬКО на удаче — иначе ввод потерян без объяснения; слово отказа — В САМОМ
+     окне: плашка экрана живёт под модальным `<dialog>` (top layer). */
   it('отказ: окно остаётся открытым с набранным, слово отказа — в окне', async () => {
     post.mockRejectedValue(new ApiError(
       { kind: 'conflict', code: 'conflict', text: 'Intervalul este ocupat' }, 'c'))
@@ -690,7 +665,7 @@ describe('окно записи «Programare nouă»', () => {
     expect(field('Nume, telefon sau nr. fișei').value).toBe('Vasile Lupu')
   })
 
-  /* ⭐ Галочка «SMS reminder» (Олег 19.10) рядом с «fără telefon»: видна по
+  /* Галочка «SMS reminder» рядом с «fără telefon»: видна по
      `form.sms` сервера, в тело уходит только тронутая (`SmsBox`). */
   describe('галочка «SMS reminder»', () => {
     const box = () => {
@@ -754,8 +729,7 @@ describe('окно записи «Programare nouă»', () => {
     })
   })
 
-  /* ⛔ Смена дня — это новая запись, как перезагрузка старой страницы (Олег
-     24.09): переход по дню убирает якорь, и окно, открытое снова, засевает
+  /* Смена дня — новая запись: переход по дню убирает якорь, и окно, открытое снова, засевает
      НОВЫЙ день, а недонабранное не переезжает. */
   it('смена дня закрывает окно; открытое снова — на новом дне и чистое', async () => {
     get.mockImplementation(dayOfUrl)
@@ -776,12 +750,8 @@ describe('окно записи «Programare nouă»', () => {
     expect(addForm()).toBeNull()
   })
 
-  /* ⭐ (19.10, Олег: «из Programare nouă наверху нельзя выбрать время»)
-     Часы — ДАТЫ ОКНА. Шапка вне дня журнала ведёт на
-     `/admin/all?date=<сегодня>#addform` (`newApptHref`), и в воскресенье это
-     закрытый день: у формы нет часов ни у одного врача. До 19.10 смена даты
-     в окне список не трогала — «Ora» оставался пустым и на вторнике, а
-     кнопка серой. День врача — тот же экран и то же окно. */
+  /* Часы — ДАТЫ ОКНА: окно из шапки открывается на сегодня, а в воскресенье у формы нет часов
+     ни у одного врача — смена даты в окне обязана перестроить список. */
   describe('часы — даты окна, а не дня экрана', () => {
     const SUNDAY = '2026-10-18', TUESDAY = '2026-10-20'
     const FORM = MODEL.form as DayForm
@@ -933,9 +903,8 @@ describe('карточка визита', () => {
     await waitFor(() => expect(document.querySelector('dialog')).toBeTruthy())
   }
 
-  /* ⛔ Правится ПОЛНОЕ значение из `cards`, а не обрезок: на блоке канвы —
-     только значок комментария (как у панели), в списке — обрезок сервера, и
-     ни один из них не имеет права стать источником для диалога. */
+  /* Правится ПОЛНОЕ значение из `cards`: на блоке канвы — только значок, в списке — обрезок
+     сервера, и ни один из них не источник для диалога. */
   it('на блоке — значок комментария, а правится ПОЛНОЕ значение', async () => {
     await openCard(1)
     expect(blk(1).querySelector('b svg')).toBeTruthy()
@@ -954,7 +923,7 @@ describe('карточка визита', () => {
     fireEvent.contextMenu(blk(1), { clientX: 200, clientY: 200 })
     const menu = document.querySelector('.dp-cmenu') as HTMLElement
     expect(Array.from(menu.querySelectorAll('button')).map((b) => b.textContent?.trim()))
-      .toEqual(['A venit', 'Finalizat', 'Confirmat', 'Nu răspunde'])  // + звонок (12.10, `callable`)
+      .toEqual(['A venit', 'Finalizat', 'Confirmat', 'Nu răspunde'])  // + звонок (`callable`)
     expect(Array.from(menu.querySelectorAll('a')).map((a) => a.getAttribute('href')))
       .toEqual(['/admin/patient/7/odontograma', '/admin/patient/7'])
     fireEvent.click(Array.from(menu.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Finalizat') as HTMLButtonElement)
@@ -963,7 +932,7 @@ describe('карточка визита', () => {
     await waitFor(() => expect(document.querySelector('.dp-cmenu')).toBeNull())
   })
 
-  it('12.10: «Confirmat» из карточки — тот же маршрут, что у «De confirmat»; день отвечает свежим днём', async () => {
+  it('«Confirmat» из карточки — тот же маршрут, что у «De confirmat»; день отвечает свежим днём', async () => {
     const after = { ...MODEL, cards: { ...MODEL.cards, 1: { ...MODEL.cards[1]!, call: 'ok' as const } } }
     post.mockResolvedValue(ok(after))
     await show({ date: '2026-09-23' })
@@ -973,8 +942,7 @@ describe('карточка визита', () => {
     expect(seg().map((b) => b.textContent?.trim())).toEqual(['Confirmat', 'Nu răspunde'])
     fireEvent.click(seg()[0] as HTMLButtonElement)
     await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/desk/call/1?date=2026-09-23', { result: 'ok' }))
-    /* ответ — свежий день: в окне горит «Confirmat» (23.10 — сегмент вместо
-       строки с «Anulează bifa»), окно открыто; щелчок по горящему снимает отметку */
+    /* ответ — свежий день: в окне горит «Confirmat», окно открыто; щелчок по горящему снимает отметку */
     await waitFor(() => expect(seg()[0]?.getAttribute('aria-pressed')).toBe('true'))
     expect(seg()[0]?.classList.contains('on')).toBe(true)
     expect(document.querySelector('dialog[open]')).toBeTruthy()
@@ -995,7 +963,7 @@ describe('карточка визита', () => {
     expect(document.querySelector('dialog[open] .dp-card-call')).toBeNull()
   })
 
-  it('12.10: у закрытой записи (callable false) строки звонка в карточке нет', async () => {
+  it('у закрытой записи (callable false) строки звонка в карточке нет', async () => {
     await show()
     fireEvent.click(blk(2))
     await waitFor(() => expect(document.querySelector('dialog')).toBeTruthy())
@@ -1039,7 +1007,7 @@ describe('карточка визита', () => {
     fireEvent.submit(document.querySelector('.dp-card-cmt') as HTMLFormElement)
     await waitFor(() => expect(post).toHaveBeenCalledWith(
       '/schedule/appointments/1/comment', { comment: 'Nou' }))
-    /* сохранено — окно закрывается, как после исхода (14.10, слово Олега) */
+    /* сохранено — окно закрывается, как после исхода */
     await waitFor(() => expect(document.querySelector('dialog')).toBeNull())
   })
 
@@ -1054,10 +1022,8 @@ describe('карточка визита', () => {
   })
 })
 
-/* «Mută» окна визита: то же окно переноса, но день и врача выбирают в нём.
-   Канву выбранного дня окно спрашивает тем же `GET /schedule/day` (общий день,
-   без врача); первый кадр — по канве экрана. «Сегодня» фикстуры — 19.09
-   (`form.birth_max`), экран стоит на 23.09. */
+/* «Mută» окна визита: день и врача выбирают в окне, канву дня оно спрашивает тем же `GET /schedule/day`.
+   «Сегодня» фикстуры — `19.09` (`form.birth_max`), экран стоит на `23.09`. */
 describe('«Mută» окна визита: перенос на другой день', () => {
   const NEXT_DAY = '2026-09-24'
   const dateField = () => document.querySelector('dialog input[type="date"]') as HTMLInputElement
@@ -1303,7 +1269,7 @@ describe('перетаскивание', () => {
     expect(document.querySelector('.mv-rows')).toBeNull()
   })
 
-  /* ⚠️ На 10:00, а не на 10:30: в 11:00 у Doi заметка стойки, и 10:30–11:30
+  /* На 10:00, а не на 10:30: в 11:00 у Doi заметка стойки, и 10:30–11:30
      с ней пересекается — подтверждение там честно заперто (см. ниже). */
   it('подтверждение шлёт час, врача и дату экрана', async () => {
     post.mockResolvedValue(ok(MODEL))
@@ -1366,7 +1332,7 @@ describe('список дня', () => {
     expect((document.querySelector('dialog textarea') as HTMLTextAreaElement).value).toBe(LONG)
   })
 
-  it('плашка статуса — по ВИДУ с учётом звонка, кнопки — по коду (03.10)', async () => {
+  it('плашка статуса — по ВИДУ с учётом звонка, кнопки — по коду', async () => {
     /* «confirmată» даёт звонок из «De confirmat»: код записи остаётся
        `confirmed` (по нему кнопки исхода), а вид и слово — `called`. */
     get.mockResolvedValue(ok({ ...MODEL, list: MODEL.list.map((r) => (r.id === 1
@@ -1400,9 +1366,8 @@ describe('список дня', () => {
       '/schedule/appointments/1/status', { to: 'waiting' }))
   })
 
-  /* ⭐ (06.10, Олег) Пять цветных кнопок в строке перекрикивали список: у
-     визита — ОДНА, следующий шаг (первое действие матрицы сервера), остальное
-     — в «⋯», то же меню, что по правой кнопке. */
+  /* У визита — ОДНА кнопка, следующий шаг (первое действие матрицы сервера), остальное — в «⋯»,
+     то же меню, что по правой кнопке: пять цветных кнопок перекрикивали список. */
   it('у визита — следующий шаг и «⋯»; «⋯» открывает меню с ТЕМИ ЖЕ исходами и фишей', async () => {
     post.mockResolvedValue(ok(MODEL))
     await show()
@@ -1411,7 +1376,7 @@ describe('список дня', () => {
     fireEvent.click(list()[0]?.querySelector('.dp-more') as HTMLElement)
     const menu = document.querySelector('.dp-cmenu') as HTMLElement
     expect(Array.from(menu.querySelectorAll('button')).map((b) => b.textContent?.trim()))
-      .toEqual(['A venit', 'Finalizat', 'Confirmat', 'Nu răspunde'])  // + звонок (12.10, `callable`)
+      .toEqual(['A venit', 'Finalizat', 'Confirmat', 'Nu răspunde'])  // + звонок (`callable`)
     expect(Array.from(menu.querySelectorAll('a')).map((a) => a.getAttribute('href')))
       .toEqual(['/admin/patient/7/odontograma', '/admin/patient/7'])
     fireEvent.click(Array.from(menu.querySelectorAll('button'))
@@ -1425,8 +1390,7 @@ describe('список дня', () => {
     expect(list()[2]?.querySelector('.dp-more')).toBeNull()
   })
 
-  /* ⭐ «Sursă» снята с ботом (03.11.2026): записи все из журнала. Старая
-     запись бота (`source: 'bot'`) в строке источником не подписывается. */
+  /* Колонки «Sursă» нет: запись бота (`source: 'bot'`) в строке источником не подписывается. */
   it('колонки «Sursă» нет — ни в шапке, ни в строках', async () => {
     await show()
     const head = Array.from(document.querySelectorAll('table.list th')).map((th) => th.textContent)
@@ -1454,7 +1418,7 @@ describe('список дня', () => {
     expect(document.querySelector('.banner.ok')?.textContent)
       .toContain('neprezentări')
     expect(list()).toHaveLength(1)
-    // отфильтрованный список стоит НАД сеткой — как на старой странице
+    // отфильтрованный список стоит НАД сеткой
     expect(document.querySelectorAll('h2')[0]?.textContent).toContain('neprezentări')
     const all = Array.from(document.querySelectorAll('table'))
     expect(all[0]?.className).toBe('list')
@@ -1482,7 +1446,7 @@ describe('список дня', () => {
     expect(document.querySelector('a[href*="export.xlsx"]')).toBeNull()
   })
 
-  it('из сети: вместо Excel — слова сервера, журнал файлом только на ПК программы (02.11)', async () => {
+  it('из сети: вместо Excel — слова сервера, журнал файлом только на ПК программы', async () => {
     get.mockResolvedValue(ok({ ...MODEL, remote: { code: 'only_local', tone: 'warn', text: 'Această acțiune se face doar pe calculatorul principal al clinicii' } }))
     await show()
     expect(document.querySelector('a[href*="export.xlsx"]')).toBeNull()
@@ -1490,9 +1454,8 @@ describe('список дня', () => {
   })
 })
 
-/* B2.3: день, отбор и врач живут в АДРЕСЕ, и владеет им роутер. Экран не
-   держит своей копии ни одного из них, поэтому F5 на любом адресе, который он
-   записал, открывает тот же день с тем же отбором. */
+/* День, отбор и врач живут в АДРЕСЕ, им владеет роутер; своей копии у экрана нет, поэтому F5
+   на любом записанном им адресе открывает тот же день с тем же отбором. */
 describe('адрес дня', () => {
   const FILTERED = ok({
     ...MODEL, list: [MODEL.list[0]!],
@@ -1500,10 +1463,7 @@ describe('адрес дня', () => {
   })
   const nav = (i: number) => fireEvent.click(navLink(i))
 
-  /* ⭐ Шапка как у панели дня и у старой страницы (06.10). React-экран
-     показывал голую ISO-дату и «‹ zi / zi ›», а листать неделями было нечем —
-     при переезде потерялось то, что у старой шапки было. */
-  it('шапка (08.10): дата словами и сводка в подзаголовке, стрелки на день с датой в подсказке, «Azi»', async () => {
+  it('шапка: дата словами и сводка в подзаголовке, стрелки на день с датой в подсказке, «Azi»', async () => {
     await show({ date: '2026-09-23' })
     expect(dayLabel()).toBe('Miercuri, 23 septembrie 2026')
     expect(document.querySelector('.dp-daysub')?.textContent).toContain('programări')
@@ -1516,7 +1476,7 @@ describe('адрес дня', () => {
     expect(Array.from(sel.options).map((o) => o.textContent)).toEqual(['Toți medicii', 'Dr. Activ Doi', 'Dr. Activ Trei'])
   })
 
-  /* ⭐ (06.10, Олег) Неделя — вкладка этого же раздела, рядом с днём. */
+  /* Неделя — вкладка этого же раздела, рядом с днём. */
   it('«Zi / Săptămâna»: день выделен, неделя — этого же дня', async () => {
     await show({ date: '2026-09-23' })
     expect(navLink(DAY).textContent).toBe('Zi')
@@ -1541,10 +1501,9 @@ describe('адрес дня', () => {
     expect(get).toHaveBeenCalledWith('/schedule/day?date=2026-09-20&f=noshow', expect.anything())
   })
 
-  /* ⛔ Ссылка «+» старой страницы ведёт на /admin/all?doctor=…&time_pre=… —
-     это предвыбор её формы. У `/api/schedule/day` `doctor` значит «день
+  /* `doctor` в адресе общего журнала — предвыбор формы, а у `/api/schedule/day` он значит «день
      одного врача»: переслать query как есть — и откроется чужая сетка. */
-  it('предвыбор старой формы не делает общий журнал днём врача', async () => {
+  it('предвыбор формы в адресе не делает общий журнал днём врача', async () => {
     await open('/admin/all?date=2026-09-23&doctor=d2&time_pre=10:00&msg=ok_add')
     expect(get).toHaveBeenCalledTimes(1)
     expect(get).toHaveBeenCalledWith('/schedule/day?date=2026-09-23', expect.anything())
@@ -1606,14 +1565,14 @@ describe('адрес дня', () => {
       '/schedule/appointments/1/status?f=noshow', { to: 'waiting' }))
   })
 
-  /* ⛔ Своя копия даты, засеянная первой загрузкой, слала бы действие в день,
+  /* Своя копия даты, засеянная первой загрузкой, слала бы действие в день,
      которого на экране давно нет. */
   it('после перехода действие шлёт день АДРЕСА', async () => {
     get.mockImplementation(dayOfUrl)
     post.mockResolvedValue(ok(MODEL))
     const { router } = await show({ date: '2026-09-23' })
     nav(PREV)
-    /* ⚠️ Ждать новый день на ЭКРАНЕ, а не в роутере (см. `addr`): форма
+    /* Ждать новый день на ЭКРАНЕ, а не в роутере (см. `addr`): форма
        прежней отрисовки несёт прежний день, и действие ушло бы в 23-е. */
     await waitFor(() => expect(dayLabel()).toBe('Zi 2026-09-22'))
     expect(addr(router)).toBe('/admin/all?date=2026-09-22')
@@ -1633,10 +1592,8 @@ describe('адрес дня', () => {
   })
 })
 
-/* Смена процедуры у стоящей записи (22.10, Олег: только смена — вторая
-   услуга в одну запись не делается). Можно ли — флаг сервера на карточке
-   (`service_edit`), список услуг врача окно спрашивает само (`GET …/service`);
-   ответ смены — свежий день, как у комментария; отказ — словом В ОКНЕ. */
+/* Смена процедуры у стоящей записи (вторая услуга в одну запись не делается): можно ли — флаг
+   сервера на карточке, список окно спрашивает само; ответ — свежий день, отказ — словом В ОКНЕ. */
 describe('карточка визита: смена процедуры', () => {
   const OPTS = { service_id: 'consult', options: [{ id: 'consult', label: 'Consultație' },
     { id: 'pain', label: 'Durere acută' }] }
@@ -1653,7 +1610,7 @@ describe('карточка визита: смена процедуры', () => {
   it('у активного визита — услуги врача с сервера; у закрытого не спрашивает вовсе', async () => {
     await show({ date: '2026-09-23' })
     fireEvent.click(blk(1))
-    /* список окно спрашивает при открытии, а на экран его выводит карандаш (23.10) */
+    /* список окно спрашивает при открытии, а на экран его выводит карандаш */
     await waitFor(() => expect(pen()).toBeTruthy())
     expect(get).toHaveBeenCalledWith('/schedule/appointments/1/service', expect.anything())
     expect(pick()).toBeNull()
@@ -1688,7 +1645,7 @@ describe('карточка визита: смена процедуры', () => {
       .toHaveLength(1)
   })
 
-  it('⛔ отказ сервера — словом в окне, окно и выбор остаются', async () => {
+  it('отказ сервера — словом в окне, окно и выбор остаются', async () => {
     post.mockRejectedValueOnce(new ApiError({ kind: 'conflict', code: 'conflict',
       text: 'Intervalul este deja ocupat la acest medic' },
       'Intervalul este deja ocupat la acest medic'))
@@ -1705,11 +1662,9 @@ describe('карточка визита: смена процедуры', () => {
   })
 })
 
-/* Длительность визита руками (10.11, жалоба пилота «Consultație 15′, а нужно
-   30′»): карандаш у минут в окне визита — тем же флагом и тем же ответом
-   `GET …/service`, что процедура; ответ — свежий день; окно записи шлёт
-   `duration` только тронутым. */
-describe('длительность визита (10.11)', () => {
+/* Длительность визита руками: карандаш у минут в окне визита — тем же флагом и ответом
+   `GET …/service`, что процедура; ответ — свежий день; окно записи шлёт `duration` только тронутым. */
+describe('длительность визита', () => {
   const OPTS = { service_id: 'consult', options: [{ id: 'consult', label: 'Consultație', dur: 15 }],
     dur: 15, dur_set: false, durations: [15, 30, 45, 60] }
   const withDur = { ...MODEL, cards: { ...MODEL.cards, 1: { ...MODEL.cards[1]!, dur: 15 } },
@@ -1762,7 +1717,7 @@ describe('длительность визита (10.11)', () => {
   })
 })
 
-/* Права врача (22.10): учётка `medic` без привязки к врачу получает пустой
+/* Права врача: учётка `medic` без привязки к врачу получает пустой
    день и подсказку сервера — состоянием в потоке, не плашкой. */
 describe('права врача: подсказка учётки без врача', () => {
   const NOTICE = { code: 'no_doctor_link', tone: 'warn', text: 'Contul nu e legat de un medic' }
@@ -1852,7 +1807,7 @@ describe('окно визита: остаётся после «Finalizat», сл
     expect(document.querySelector('.toastbox a')?.getAttribute('href')).toBe('/admin/all?date=2026-09-30')
   })
 
-  it('прочий исход («A venit») окно закрывает, как раньше', async () => {
+  it('прочий исход («A venit») окно закрывает', async () => {
     net()
     post.mockResolvedValue(quiet(MODEL))
     await show({ date: '2026-09-23' })

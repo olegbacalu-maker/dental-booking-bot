@@ -12,9 +12,8 @@ vi.mock('../../services/api', async (importOriginal) => {
   return { ...real, api: { get, post }, loginUrl: () => '/admin/login?next=x' }
 })
 
-/* ⛔ Суббота ЕСТЬ (в ней запись), воскресенья НЕТ (пустой выходной скрыт).
-   Ровно тот случай, на котором раскладка по weekday() ставит субботу под
-   воскресенье и выглядит правдоподобно. */
+/* Суббота ЕСТЬ (в ней запись), воскресенья НЕТ (пустой выходной скрыт): ровно тот случай, где
+   раскладка по weekday() поставила бы субботу под воскресенье и выглядела бы правдоподобно. */
 const MODEL: WeekModel = {
   monday: '2026-09-21',
   sunday: '2026-09-27',
@@ -60,8 +59,7 @@ const show = async (date = '') => {
 describe('недельный календарь', () => {
   it('рисует ровно те дни, что прислал сервер, и в его порядке', async () => {
     await show()
-    /* ⭐ (06.10) Неделя — раздел «Programări»: день из её шапки — день журнала,
-       а не панель. */
+    /* день из шапки недели — день журнала, а не панель */
     expect(cols().map((c) => c.querySelector('.wh a')?.getAttribute('href')))
       .toEqual(MODEL.days.map((d) => `/admin/all?date=${d.date}`))
   })
@@ -90,7 +88,7 @@ describe('недельный календарь', () => {
     await show()
     expect(cols()).toHaveLength(6)
     expect(head(5)).toBe('Sâ 26.09')          // а не «Du»
-    // 27.09 встречается в диапазоне шапки, поэтому ищем именно КОЛОНКУ
+    // `27.09` встречается в диапазоне шапки, поэтому ищем именно КОЛОНКУ
     expect(cols().some((c) => c.textContent?.includes('27.09'))).toBe(false)
   })
 
@@ -130,7 +128,7 @@ describe('недельный календарь', () => {
     const { router } = await show()
     fireEvent.click(screen.getAllByText(/săpt\./)[0] as HTMLElement)
     await waitFor(() => expect(get).toHaveBeenCalledWith('/schedule/week?date=2026-09-14', expect.anything()))
-    /* ⭐ Адрес ведёт РОУТЕР: F5 на нём открывает ту же неделю. */
+    /* Адрес ведёт РОУТЕР: F5 на нём открывает ту же неделю. */
     expect(router.state.location.search).toBe('?date=2026-09-14')
   })
 
@@ -147,7 +145,7 @@ describe('недельный календарь', () => {
   })
 })
 
-/* Права врача (22.10): учётка `medic` без привязки — пустая неделя и
+/* Права врача: учётка `medic` без привязки — пустая неделя и
    подсказка сервера над колонками. */
 describe('права врача: подсказка учётки без врача', () => {
   it('notice модели печатается словами сервера', async () => {

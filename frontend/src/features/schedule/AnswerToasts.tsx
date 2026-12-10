@@ -25,13 +25,7 @@ interface Props {
   onGone: (key: string) => void
 }
 
-/**
- * Стопка плашек «пациент ответил» — вид нынешней плашки ответа программы (`.toastbox .banner`:
- * тёмный фон темы, кромка слева, крестик), внизу справа; новая снизу. «Vin» — галочка и кромка
- * фирменного цвета, уходит сама; «Nu poate veni» — трубка и кромка `--amber`, висит до крестика.
- * ⛔ Стоит рядом с плашкой действия экрана (`Toast`), а не вместо неё: если обе на экране, стопка
- * поднимается над ней (panel.css › `.toastbox ~ .dp-ans`).
- */
+/** Стопка плашек «пациент ответил» внизу справа, новая снизу; рядом с плашкой действия (`Toast`), не вместо неё. */
 export function AnswerToasts({ plates, onOpen, onPlace, onGone }: Props) {
   if (!plates.length) return null
   return (
@@ -86,8 +80,8 @@ function Toast({ plate, onOpen, onPlace, onGone }: {
     else onOpen(plate.a)
     leave()
   }
-  /* ⛔ Гаснет ОБЁРТКА, не плашка: у `.toastbox .banner` въезд — анимация с заполнением, и переход
-     прозрачности на ней самой не играл бы (panel.css › «плавающий ответ въезжает»). */
+  /* гаснет обёртка, не плашка: у `.toastbox .banner` въезд — анимация с заполнением, и переход
+     прозрачности на ней самой не играл бы */
   return (
     <div className={`dp-ans-w${out ? ' out' : ''}`}>
       <div className={`banner dp-ans-t${v.cls}`} data-appt={v.appt}>

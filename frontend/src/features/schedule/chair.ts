@@ -2,10 +2,8 @@ import type { ServerNotice } from '../../components/Notice'
 import { api, type ApiResult } from '../../services/api'
 import type { StatusAction } from './day'
 
-/* Экран «у кресла» (docs/dentpilot-2/chair-mode.md). Форма ответа —
-   bot/app/modules/schedule/api.py › api_chair, правило «кто в кресле» —
-   schedule/chair.py. ⛔ Экран ничего не решает сам: кто в кресле, кто «не
-   завершён», кто в очереди и какие кнопки у статуса — ответ сервера. */
+/* Экран «у кресла» ничего не решает сам: кто в кресле, кто не завершён, очередь и кнопки статуса —
+   ответ сервера (`api_chair`, правило — `schedule/chair.py`). */
 
 /** Строка — та же, что у повестки панели (`panel.agenda`): слово статуса
     приходит готовым, второго словаря статусов в браузере нет. */
@@ -45,8 +43,7 @@ export interface ChairData {
   stale: ChairItem[]
   queue: ChairItem[]
   actions: Record<string, StatusAction[]>
-  /** Подсказка-состояние сервера (22.10, права врача): учётка врача без
-   *  привязки — ничьё кресло, выбирать некого (`doctors` пуст). */
+  /** Подсказка сервера: учётка врача без привязки — ничьё кресло, выбирать некого (`doctors` пуст). */
   notice?: ServerNotice | null
 }
 

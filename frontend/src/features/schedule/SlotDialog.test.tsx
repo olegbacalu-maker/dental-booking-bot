@@ -3,11 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Occupies } from './move'
 import { SlotDialog, type Fail } from './SlotDialog'
 
-/* Окно пустого часа само по себе: минуты старта, занятые по канве, и отказ
-   внутри окна.
-   ⛔ Отказ печатается В ОКНЕ, а не плашкой экрана: `<dialog>` живёт в top
-   layer, и плашка на z-index 80 под ним не видна вовсе. Экран отдаёт слово
-   колбэком `fail`. */
+/* Окно пустого часа: минуты старта, занятые по канве, и отказ В ОКНЕ — `<dialog>` в top layer,
+   плашка экрана под ним не видна; экран отдаёт слово колбэком `fail`. */
 
 const FORM = { services: [{ id: 'consult', label: 'Consultație' }], birth_max: '2026-10-17' }
 const SLOT = { dk: 'd2', name: 'Dr. Ion', hour: '10:00' }
@@ -109,7 +106,7 @@ describe('окно пустого часа: минута старта шагом
 })
 
 describe('окно пустого часа: отказ сервера — внутри окна', () => {
-  it('⛔ отказ печатается в окне, окно остаётся открытым с набранным', async () => {
+  it('отказ печатается в окне, окно остаётся открытым с набранным', async () => {
     const onAdd = vi.fn(async (_b: unknown, fail: Fail) => {
       fail('Intervalul este deja ocupat la acest medic')
       return false
@@ -239,7 +236,7 @@ describe('окно пустого часа: «Durată»', () => {
     expect(banner()).toBe('Medicul nu are niciun început liber în ora 10:00 pentru 60 min.')
   })
 
-  it('сервер не прислал список — поля нет, запись как раньше', () => {
+  it('сервер не прислал список — поля нет, запись идёт без него', () => {
     show(FREE)
     expect(durSel()).toBeNull()
   })

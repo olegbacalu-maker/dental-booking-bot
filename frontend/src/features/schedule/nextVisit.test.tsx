@@ -140,7 +140,7 @@ describe('окно визита: следующий визит (блок у за
     expect(q('dialog .dp-card-done')?.textContent?.trim()).toBe('Vizită finalizată.')
     expect(block()?.classList.contains('plain')).toBe(false)
     expect(texts('dialog .dp-card-foot button')).toEqual(['Redeschide'])
-    /* возврат закрывает окно, как раньше */
+    /* возврат закрывает окно */
     await act(async () => { fireEvent.click(btn('Redeschide')!) })
     expect(onClose).toHaveBeenCalledTimes(1)
   })
@@ -290,7 +290,7 @@ describe('окно визита: «Copiază pentru WhatsApp»', () => {
     expect(copied).toBe(WA.text)
     expect(host).toBe(q('dialog'))
     expect(chipSays()).toBe('Copiat — lipiți în WhatsApp')
-    /* скрытое поле убрано: первое поле окна — по-прежнему комментарий */
+    /* временное поле убрано: в окне одно поле — комментарий */
     expect(document.querySelectorAll('dialog textarea')).toHaveLength(1)
   })
 

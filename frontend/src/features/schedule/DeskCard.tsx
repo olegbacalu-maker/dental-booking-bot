@@ -5,17 +5,8 @@ import type { IconName } from '../../components/icons'
 import { CALL_WORDS, type CallResult, type Desk, type DeskConfirm, type DeskConfirmItem, type DeskPastItem } from './desk'
 import { Fold } from './Fold'
 
-/* Списки стойки (01.10, «La recepție»): рабочие списки регистратуры — каждая
-   строка человек и одно действие; пустой список не рисуется, пустая карточка
-   тоже. Слово Олега 28.09: «колонке Azi там не место … то, что надо
-   регистратуре»; на показ — «выглядит очень серьёзно, мне очень нравится».
-   08.10 (макет): строка цифр дня снята — они в подзаголовке страницы;
-   «Primul loc liber» и касса — своей карточкой (`DashRail.FreeCard`).
-   ⛔ Данные — из конверта живого канала (`desk`), не своим GET; отметка
-   звонка — команда, после которой экран спрашивает канал (`onCall`).
-   12.10 (слово Олега): «De confirmat azi» — сегодняшние, кого не подтвердили
-   вчера, над списком на завтра; разделы сворачиваются и помнят это на
-   компьютере, а сворачивание у низа страницы больше не дёргает её (`Fold`). */
+/* Списки стойки «La recepție»: строка — человек и одно действие. Данные — из конверта живого канала
+   (`desk`), не своим GET; отметка звонка — команда, после неё экран спрашивает канал (`onCall`). */
 
 const T = {
   confirm: 'De confirmat',
@@ -30,7 +21,6 @@ const T = {
   proc: 'proc.',
   days: 'zile',
   mdl: 'MDL',
-  // «Rechemări» (29.10, В5 = А): раздел последним в «La recepție»
   recall: 'Rechemări',
   recallHint: 'e timpul pentru controlul periodic',
   recallAll: 'toată lista',
@@ -131,7 +121,7 @@ export function DeskCard({ desk, busy, onCall, onStatus }: Props) {
       )}
 
       {rc && rc.n > 0 && (
-        /* кадр К4-А: первые строки «De sunat», телефон и конверт, «toată lista» */
+        /* первые строки «De sunat», телефон и конверт, «toată lista» */
         <Section id="recall" icon="refresh" title={T.recall} count={`${rc.n}`} hint={T.recallHint} tone="teal">
           {rc.items.map((it) => (
             <div key={`${it.pid}:${it.service_id}`} className="dk-row">

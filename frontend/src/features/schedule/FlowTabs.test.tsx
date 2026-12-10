@@ -5,9 +5,8 @@ import type { FlowRow } from './flow'
 import type { DashAgendaItem } from './dash'
 import { allowMotion } from '../../test/motion'
 
-/* Смыкание строк вкладки потока (07.11, вторая волна): ушедшая строка оставляет
-   призрака на ступень, остальные остаются настоящими строками. Без движения
-   призрака нет — список как был. */
+/* Смыкание строк вкладки потока: ушедшая строка оставляет призрака на ступень, остальные
+   остаются настоящими строками. Без движения призрака нет. */
 
 const item = (id: number, name: string): DashAgendaItem => ({
   id, time: '09:00', dur: 60, name, service: 'Consultație', status: 'waiting',
@@ -50,7 +49,7 @@ describe('FlowList: уход строки', () => {
     expect(document.querySelector('.fl-row.leaving')).toBeNull()
   })
 
-  it('⛔ тот же состав новым массивом (тик минут) призрака не рождает и не снимает', () => {
+  it('тот же состав новым массивом (тик минут) призрака не рождает и не снимает', () => {
     allowMotion()
     vi.useFakeTimers()
     const { rerender } = render(list([row(1, 'Ana'), row(2, 'Ion')]))
