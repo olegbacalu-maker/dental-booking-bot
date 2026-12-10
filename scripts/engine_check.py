@@ -1,35 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Стенд движка Tauri (Т5, 18.10.2026): оболочка-харнесс на Python.
-
-    .venv-desktop\\Scripts\\python.exe scripts\\engine_check.py
-    .venv-desktop\\Scripts\\python.exe scripts\\engine_check.py --exe dist\\DentPilot-Engine\\DentPilot-Engine.exe
-
-Движок запускается так, как его запустит оболочка DentPilot.exe (контракт
-`docs/dentpilot-2/tauri-contract.md` § 2): `DENTART_SHELL=tauri`, трубы на
-stdin и stdout, БЕЗ консоли (CREATE_NO_WINDOW), в своём задании Windows. Из
-исходников — `bot\\desktop.py` под `.venv-desktop` (так оболочка запускает
-его в разработке, `DENTPILOT_DEV_APP`); с `--exe` — собранный движок папкой,
-скопированный в лабораторию как `<lab>\\prog\\engine\\` с `demo.flag` в
-`<lab>\\prog\\` — раскладка установленной программы.
-
-Сценарии — каждый своим процессом, лаборатория одна, порт свой:
-  stop   hello → stage… → ready; /health отвечает; строка stop → код 0 не
-         дольше 10 с, порт свободен, `-wal` сброшен, в stdout только `DP1`
-  eof    ready → закрытый stdin (оболочка исчезла) → то же
-  busy   второй экземпляр на том же порту → hello, busy с адресом первого,
-         код 3; первый жив и останавливается сам
-  fatal  порт держит чужая программа → fatal про порт, код 2
-  early  stdin закрыт сразу после hello → код 0, ready не было: сервер не
-         поднимали
-  base   (--exe) корень программы — родитель `engine\\`: `demo.flag` оттуда
-         дал демо-профиль клиники, битый `install.json` оттуда — `warn`
-         после `hello`, запуск идёт
-Из исходников тот же список гоняет прогон (`test_launcher.suite_engine`);
-собранный — сборка движка (`Build-Engine.ps1`).
-⛔ Лаборатория называет себя корнем данных и TEMP (правило стендов
-`test_launcher.suite_port`): без DENTART_DATA_DIR движок ушёл бы в
-%ProgramData% — в настоящую картотеку машины.
-"""
+"""Стенд движка: Python в роли оболочки (контракт `tauri-contract.md` § 2); `--exe` — собранный движок."""
 from __future__ import annotations
 
 import argparse
@@ -99,6 +69,7 @@ class Lab:
     def env(self, port: int) -> dict:
         lab, tmp = self.data, self.tmp
         env = {k: v for k, v in os.environ.items() if not k.startswith("DENTART_")}
+        # папка данных и TEMP — в лаборатории: без них движок ушёл бы в настоящую %ProgramData%
         env.update({"DENTART_SHELL": "tauri", "DENTART_SHELL_TOKEN": secrets.token_hex(16),
                     "DENTART_DATA_DIR": str(lab), "TEMP": str(tmp), "TMP": str(tmp),
                     "DENTART_PORT": str(port),
@@ -219,8 +190,7 @@ class Engine:
 
 
 def port_free(port: int) -> bool:
-    """Никто не слушает: обычный bind проходит. ⚠️ Не EXCLUSIVE: соединения
-    сервера в TIME_WAIT держат порт от исключительной привязки и после выхода."""
+    """Обычный bind проходит; не EXCLUSIVE: соединения в TIME_WAIT держат его и после выхода."""
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
         s.bind(("127.0.0.1", port))
@@ -413,7 +383,7 @@ def scenario_pages(res: Result, exe: pathlib.Path, timing: dict) -> None:
         timing["pages"] = time.time() - t0
         said = out.stdout or ""
         oks = said.count("   OK  ")
-        # ⚠️ И код, и сами проверки: обход, не нашедший что проверять, тоже 0
+        # и код, и сами проверки: обход, не нашедший что проверять, тоже 0
         res.ok(f"страницы собранного движка открываются (smoke_exe wall, {oks} проверок)",
                out.returncode == 0 and "дымовой тест собранной программы [wall]: OK" in said
                and oks >= 10, (said + (out.stderr or ""))[-1500:])

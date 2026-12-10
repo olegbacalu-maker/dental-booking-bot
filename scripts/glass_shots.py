@@ -1,38 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Стенд стиля «Sticlă» (16.10): кадры живых поверхностей, скорость прокрутки,
-ответ на prefers-reduced-transparency.
-
-    python scripts\\glass_shots.py [--styles clar,sticla] [--out DIR]
-
-⛔ Не в CI и не в `.\\dev test`: нужен Edge и websocket-client в СИСТЕМНОМ
-Python (в .venv-desktop ничего не ставить — это окружение сборки).
-
-Зачем отдельно от look_sweep. Тот снимает экраны в покое: меню карточки,
-окно записи, Ctrl K и тост там не открыты, а именно они у стекла получают
-размытие (--surface-live). И скорость: размытие под липкой шапкой врачей
-пересчитывается на каждом кадре прокрутки — look_sweep этого не меряет.
-
-Сцены, на каждый стиль:
-  Ключ --gpu поднимает Edge без --disable-gpu (растр через GPU, как у
-  WebView2 клиники) — для сцены scroll это и есть честная цифра.
-  dash    — панель дня в окне (не вся страница: фон окна у стекла
-            `background-attachment:fixed`, и кадр «за окном» белый по
-            построению, это не дефект);
-  menu    — меню карточки визита (правый щелчок по блоку);
-  ctrlk   — быстрый поиск;
-  dialog  — окно «Programare nouă»;
-  narrow  — телефон 390×844, прокрученный: таб-бар снизу над содержимым;
-  scroll  — кадры прокрутки страницы под липкой шапкой: среднее / p95 /
-            максимум мс между кадрами rAF. ⚠️ Headless Edge здесь без GPU
-            (--disable-gpu, см. odo_shots.start_edge): размытие считается
-            программно, то есть ЦИФРЫ ПЕССИМИСТИЧНЫ — у клиники WebView2 с
-            GPU. Сравнивать стили между собой, а не с 16 мс буквально;
-  reduce  — только у стекла: что отвечает matchMedia(prefers-reduced-
-            transparency) при нынешней настройке Windows и становится ли
-            стекло сплошным под эмуляцией `reduce` (CDP Emulation).
-
-Итог печатается строками «OK/RED …» и JSON в <out>/summary.json.
-"""
+"""Стенд «Sticlă»: живые поверхности стекла (меню, Ctrl K, окно, телефон), прокрутка, reduced-transparency."""
 from __future__ import annotations
 
 import argparse
@@ -54,8 +21,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from harness import Client, Server, clinic_today  # noqa: E402
 from odo_shots import CDP, Page, login_cookie, start_edge  # noqa: E402
 
-# ⛔ Свой порт отладки: 9337–9353 и 9360 заняты соседними стендами; запуск на
-# занятом МОЛЧА подключается к чужому браузеру.
+# свой порт отладки: 9337–9353 и 9360 заняты соседними стендами, а запуск на занятом
+# молча подключается к чужому браузеру
 PORT = 9361
 WIDE = (1500, 950)
 SCROLL_WIN = (1366, 700)
@@ -180,6 +147,7 @@ def run(styles: list[str], out: pathlib.Path, gpu: bool = False) -> int:
                 page.size(*WIDE)
                 page.go(f"/admin?date={day}")
                 settle(page)
+                # окно, не вся страница: фон стекла fixed, и «за окном» кадр белый по построению
                 page.png(sdir / "dash.png", full=False)
 
                 # меню карточки
@@ -217,7 +185,8 @@ def run(styles: list[str], out: pathlib.Path, gpu: bool = False) -> int:
                 page.cdp.drain(0.4)
                 page.png(sdir / "narrow.png", full=False)
 
-                # прокрутка под липкой шапкой
+                # прокрутка под липкой шапкой; без --gpu растр программный и цифры пессимистичны —
+                # сравнивать стили между собой, а не с 16 мс
                 page.size(*SCROLL_WIN)
                 page.go(f"/admin?date={day}")
                 settle(page)

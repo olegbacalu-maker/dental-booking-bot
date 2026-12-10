@@ -1,42 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Стенд собранной программы Tauri (Т9, 18.10.2026): оболочка и движок вместе.
-
-    .venv-desktop\\Scripts\\python.exe scripts\\shell_check.py --prog dist\\DentPilot
-    .venv-desktop\\Scripts\\python.exe scripts\\shell_check.py --prog dist\\DentPilot --out итог.json
-
-`--prog` — папка программы так, как её кладёт мастер установки (контракт
-`docs/dentpilot-2/tauri-contract.md` § 1): `DentPilot.exe` — оболочка Tauri,
-`engine\\DentPilot-Engine.exe` — движок папкой. Стенд копирует её в
-лабораторию как «установленную» и запускает ОБОЛОЧКУ — так, как её запустят
-ярлык и автозапуск (`--tray`: окна нет, значок у часов есть); движок
-поднимает она сама, в своём задании Windows.
-
-Сценарии — по порядку, лаборатория одна, порт свой:
-  start   оболочка `--tray` → движок рядом с ней (`engine\\`, не исходники)
-          отвечает `/health` версией программы
-  shell   страница программы получила `window.dpShell` v1 с версией оболочки
-          (порт отладки WebView2 — как глазами Т6)
-  wall    обход страниц свежей установки (`tests/smoke_exe.py wall`, сеет
-          пациента для следующей фазы)
-  second  второй `DentPilot.exe --tray` выходит с кодом 0, второго движка нет
-  quit    честный выход путём человека: `dpShell.send('win/quit')` → вопрос
-          оболочки «Închideți DentPilot complet?» → «Да» → оболочка выходит
-          с кодом 0, движок остановлен словом (код 0 в журнале оболочки),
-          порт свободен, `-wal` сброшен
-  grace   тот же exe заново на живой картотеке (`smoke_exe.py grace`)
-  kill    снятие процесса оболочки (как «Снять задачу») гасит движок:
-          задание Windows оболочки закрывается вместе с ней
-⚠️ На `quit` на секунду появляется окно-вопрос оболочки (поверх всех) —
-стенд сам нажимает «Да» по PID своей оболочки. Чужие окна не трогаются.
-
-Зачем отдельно от `engine_check.py`: тот запускает движок харнессом на
-Python вместо оболочки и проверяет протокол DP1; здесь — что собранная
-ОБОЛОЧКА находит собранный движок, говорит с ним и гасит его.
-⛔ Лаборатория называет себя корнем данных и TEMP (правило стендов
-`test_launcher.suite_port`): без DENTART_DATA_DIR движок ушёл бы в
-%ProgramData% — в настоящую картотеку машины. ⛔ Процессы — только по PID:
-`DentPilot.exe` — имя и установленной программы Олега (порт 8088).
-"""
+"""Стенд собранной программы: ОБОЛОЧКА из «установленной» папки поднимает свой движок, говорит с ним и гасит."""
 from __future__ import annotations
 
 import argparse
@@ -103,6 +66,7 @@ class Lab:
         env = {k: v for k, v in os.environ.items()
                if not k.startswith(("DENTART_", "DENTPILOT_", "WEBVIEW2_"))
                and k != "ADMIN_KEY"}
+        # папка данных и TEMP — в лаборатории: без них движок ушёл бы в настоящую %ProgramData%
         env.update({"DENTART_DATA_DIR": str(self.data), "TEMP": str(self.tmp),
                     "TMP": str(self.tmp), "DENTART_PORT": str(self.port),
                     "DENTART_PROFILE_DIR": str(self.profile),
@@ -141,6 +105,7 @@ class Shell:
 
 
 # ---------- Windows: процессы и окно-вопрос ----------
+# только по PID: DentPilot.exe — имя и установленной программы на этой машине
 
 def _k32():
     import ctypes
@@ -324,10 +289,7 @@ _WAIT = "__dp_wait__"
 
 
 def page_eval(target: dict, origin: str, expr: str, timeout: float = 20.0):
-    """`expr` в ЗАГРУЖЕННОЙ странице движка. ⚠️ Адрес вкладки в /json/list
-    меняется уже в начале перехода, а исполнение ещё идёт в прежнем документе
-    — заставке оболочки, где `dpShell` нет (поймано стендом: 1 из 3 прогонов
-    читал `null`). Поэтому сперва документ: свой адрес и readyState."""
+    """`expr` в ЗАГРУЖЕННОЙ странице: адрес вкладки меняется раньше документа — сперва свой origin и readyState."""
     guard = (f"(location.origin === {json.dumps(origin)} && document.readyState === 'complete')"
              f" ? ({expr}) : {json.dumps(_WAIT)}")
     end = time.time() + timeout
@@ -402,16 +364,15 @@ def pages(res: Result, lab: Lab, phase: str, timing: dict) -> None:
     timing[phase] = time.time() - t0
     said = out.stdout or ""
     oks = said.count("   OK  ")
-    # ⚠️ И код, и сами проверки: обход, не нашедший что проверять, тоже 0
+    # и код, и сами проверки: обход, не нашедший что проверять, тоже 0
     res.ok(f"{phase}: страницы собранной программы открываются (smoke_exe, {oks} проверок)",
            out.returncode == 0 and f"дымовой тест собранной программы [{phase}]: OK" in said
            and oks >= 10, (said + (out.stderr or ""))[-1500:])
 
 
 def start(res: Result, lab: Lab, tag: str, timing: dict) -> tuple[Shell, dict | None, int]:
-    # ⚠️ Порт выбран один раз на лабораторию, а между запусками он свободен:
-    # прогон соседней сессии мог взять его себе (free_port). Тогда движок честно
-    # скажет fatal про чужой порт — это не дефект сборки, поэтому — новый порт.
+    # между запусками порт лаборатории мог взять прогон соседней сессии: fatal про чужой
+    # порт — не дефект сборки, поэтому новый порт
     if not port_free(lab.port):
         lab.port = free_port()
     sh = Shell(lab, "--tray")

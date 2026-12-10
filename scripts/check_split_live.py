@@ -1,40 +1,4 @@
-"""Живые стенды 5 и 6: экран раздвоения в СОБРАННОМ движке.
-
-    .venv-desktop\\Scripts\\python.exe scripts\\check_split_live.py
-    .venv-desktop\\Scripts\\python.exe scripts\\check_split_live.py --exe dist\\DentPilot-Engine\\DentPilot-Engine.exe --keep
-
-Отвечает на вопрос, которого зелёный прогон не касается: доводит ли до
-подтверждения цепочка «лаунчер → вердикт → окружение → экран → оракул», собранная
-PyInstaller. Харнесс поднимает `app.main` напрямую и `desktop.py` не исполняет ни
-строкой — а вердикт рождается именно там.
-
-Движок запускается так, как его запускает оболочка (с 22.10.2026 другого
-запуска нет — окно pywebview снято): `DENTART_SHELL=tauri`, трубы `DP1`,
-своё задание Windows, остановка словом `stop` — `engine_check.Engine`.
-
-⛔ **Стенд 6 НЕ проверяет миграцию.** Он проверяет ровно одно: человек доведён
-до `confirmed`, и данных источника при этом никто не касался. Copy-only не
-написан, и подтверждение переездом не является.
-
-Раскладка лаборатории (временная папка, удаляется в конце):
-
-    <lab>\\Old\\engine\\   движок папкой + профиль + data\\{dental.db, auth.json, метка}
-    <lab>\\Anchor\\        профиль + data\\dental.db     ← назначение, картотека есть
-    <lab>\\tmp\\           TEMP движка
-    $DENTART_DATA_DIR = <lab>\\Anchor
-
-⭐ Источник опознаётся признаком `self`: движок лежит В ПАПКЕ с маркерами
-данных (`legacy.running_root` — папка самого процесса, у движка это `engine\\`),
-как выглядела установка до P1. Ярлыки машины не участвуют.
-
-⛔ **Настоящая `%ProgramData%\\DentPilot` не участвует ни одной стороной** —
-инвариант всех стендов, держит `test_launcher`.
-
-⭐ **Список разрешённых изменений в назначении назван поимённо и он короткий.**
-Требовать «в назначении не изменилось ничего» нельзя: программа работает, пишет
-лог, а отказ обязан записать счётчик попыток. Стенд, краснеющий на исправном
-коде, читается как поломка правила и отключается вместе с ней.
-"""
+"""Стенды 5 и 6 на СОБРАННОМ движке: экран раздвоения доводит до `confirmed`, не касаясь данных источника."""
 import argparse
 import http.cookiejar
 import json
@@ -99,11 +63,8 @@ def build_lab(lab: pathlib.Path, exe: pathlib.Path) -> tuple[pathlib.Path, pathl
     for root, name in ((old, CLINIC_MARK), (anchor, "LABORATOR DESTINATIE")):
         root.mkdir(parents=True, exist_ok=True)
         profile["name"] = name
-        # ⚠️ Назначение — НЕ пустая картотека: у собранной программы есть ключ
-        # лицензии, и пустая картотека без файла лицензии — стена активации
-        # (`license.walled`, с 02.10): экран раздвоения уезжал бы на
-        # /admin/license. Демо-записи программа засеет сама при старте, до
-        # снимка назначения.
+        # назначение — не пустая картотека: пустая без лицензии — стена активации, экран
+        # уехал бы на /admin/license; демо программа засеет сама до снимка назначения
         profile["seed_demo"] = root == anchor
         (root / "clinic.json").write_text(
             json.dumps(profile, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -111,16 +72,14 @@ def build_lab(lab: pathlib.Path, exe: pathlib.Path) -> tuple[pathlib.Path, pathl
                                          encoding="utf-8")
         _db(root / "data" / "dental.db")
 
-    # PIN источника — теми же полями, что пишет сама программа: своя формула в
-    # лаборатории означала бы, что стенд проверяет не тот файл, который лежит
-    # у клиники.
+    # PIN источника — теми же полями, что пишет программа: своя формула проверяла бы
+    # не тот файл, что лежит у клиники
     users = [{"id": "dir", "role": auth.ROLE_DIRECTOR, "name": "Director",
               **auth._secret_fields(PIN_GOOD)}]
     (old / "data" / "auth.json").write_text(
         json.dumps({"v": 2, "cookie_key": "lab" * 20, "users": users}, indent=1),
         encoding="utf-8")
-    # ⭐ Именная метка: если что-нибудь СКОПИРУЕТ источник в назначение, она
-    # приедет вместе со всем остальным и будет видна поимённо.
+    # именная метка: если что-то скопирует источник в назначение, она приедет и будет видна
     (old / "data" / SRC_MARK).write_text("sursa", encoding="utf-8")
     return old / exe.name, old, anchor
 
@@ -134,16 +93,12 @@ class Lab:
 
     def env(self, port: int) -> dict:
         anchor = self.anchor
-        # ⛔ (09-26) TEMP — внутри лаборатории, но вне Old и Anchor (их сверяют
-        # снимками).
+        # TEMP — внутри лаборатории, но вне Old и Anchor (их сверяют снимками)
         tmp = self.dir / "tmp"
         tmp.mkdir(exist_ok=True)
         env = {k: v for k, v in os.environ.items() if not k.startswith("DENTART_")}
-        # ⛔ Назначение объявляем ЯВНО: без этого движок ушёл бы в
-        # %ProgramData%, то есть в живую картотеку машины, и не упал бы.
-        # ⚠️ Переменную вердикта в окружение НЕ кладём (снята вместе со всеми
-        # DENTART_ выше): её обязан поставить сам лаунчер. Положили бы — стенд
-        # проверял бы собственную подсказку.
+        # назначение — явно, иначе движок ушёл бы в живую %ProgramData%; переменной вердикта
+        # нет намеренно: её ставит лаунчер, иначе стенд проверял бы свою подсказку
         env.update({"DENTART_SHELL": "tauri", "DENTART_SHELL_TOKEN": secrets.token_hex(16),
                     "DENTART_PORT": str(port), "ADMIN_KEY": KEY,
                     "DENTART_DATA_DIR": str(anchor), "TEMP": str(tmp), "TMP": str(tmp),
@@ -173,9 +128,7 @@ class Http:
                 return r.status, r.headers.get("Location", ""), r.read().decode(
                     "utf-8", "replace")
         except urllib.error.HTTPError as e:
-            # ⛔ HTTPError ловим ОТДЕЛЬНО и ДО OSError: он его наследник, и
-            # общий except превратил бы честный 403 в «запрос не состоялся» —
-            # стенд краснел бы правдоподобно, уводя чинить не то.
+            # до OSError: HTTPError — его наследник, и честный 403 стал бы «запрос не состоялся»
             return e.code, e.headers.get("Location", ""), e.read().decode(
                 "utf-8", "replace")
         except OSError as e:
@@ -205,13 +158,13 @@ def main() -> int:
 
     exe = pathlib.Path(args.exe)
     if not exe.exists():
-        # ⚠️ ВСЛУХ и своим кодом возврата: молчаливый пропуск — ложное зелёное.
+        # вслух и своим кодом возврата: молчаливый пропуск — ложное зелёное
         print(f"ПРОПУЩЕНО: {exe} не собран — проверять нечего.")
         print("Соберите: powershell -File Build-Engine.ps1")
         return 2
 
-    # ⚠️ Лаборатория — в папке прогона харнесса (её сносит выход), а с --keep —
-    # рядом, в обычном TEMP: иначе «оставлена» значило бы «снесена на выходе».
+    # лаборатория — в папке прогона харнесса (её сносит выход), с --keep — рядом:
+    # иначе «оставлена» значило бы «снесена на выходе»
     lab = pathlib.Path(tempfile.mkdtemp(prefix="dp_splitlive_",
                                         dir=str(RUN_TMP.parent if args.keep else RUN_TMP)))
     run_exe, old, anchor = build_lab(lab, exe)
@@ -281,7 +234,7 @@ def main() -> int:
                 bad6.append(f"в записи названы не те корни: {rec!r}")
             if rec.get("authoritative"):
                 bad6.append("подтверждение объявило копию НАЧАТОЙ — а её нет")
-        # ⛔ Никакого Copy/Move: именная метка источника не могла приехать.
+        # никакого Copy/Move: именная метка источника не могла приехать
         if list(anchor.rglob(SRC_MARK)):
             bad6.append(f"файл источника {SRC_MARK} оказался в назначении — "
                         "подтверждение что-то скопировало")

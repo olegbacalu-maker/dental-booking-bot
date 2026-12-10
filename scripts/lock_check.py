@@ -1,18 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Lock-файлы не отстали от своих requirements (03.11.2026).
-
-    python scripts/lock_check.py
-
-CI ставит LOCK (`bot/requirements-desktop.lock`, `cloud/requirements.lock`),
-а сборка exe и люди правят `requirements*.txt`. Подняли версию в `.txt` и
-забыли пересобрать lock — CI молча проверяет старую, а клинике уезжает новая.
-Здесь каждая закреплённая `имя==версия` из входа обязана стоять в lock той
-же версией. Пересобрать lock — команда в его первых строках.
-
-Только стандартная библиотека: идёт в работе lint, где ничего не ставится.
-"""
+"""Lock-файлы не отстали от requirements: закреплённая `имя==версия` входа стоит в lock той же версией."""
 from __future__ import annotations
 
+# только стандартная библиотека: идёт в работе lint, где ничего не ставится
 import pathlib
 import re
 import sys
