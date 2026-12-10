@@ -22,9 +22,7 @@ _RENEW_RO = {lic.RENEWED: "termen nou primit", lic.RENEW_SAME: "nu există terme
 
 
 def _renew_line(director: bool) -> str:
-    """Автообновление (L13): что программа делает сама, когда спрашивала последний
-    раз, и кнопка «сейчас» — директору. Без `renew` в файле строки нет: обещать
-    нечего. Слова — про срок лицензии: файла клиника не видит (02.10)."""
+    """Строка автообновления и кнопка «сейчас» директору; без `renew` в файле — пусто, обещать нечего."""
     if lic.renew_target() is None:
         return ""
     last = lic.last_renew()
@@ -33,28 +31,15 @@ def _renew_line(director: bool) -> str:
     else:
         when = (f"ultima verificare {last['at'].astimezone(eng.TZ):%d.%m.%Y %H:%M} — "
                 f"{_RENEW_RO.get(last['outcome'], last['outcome'])}")
-    # Своя форма: у страницы их несколько (26.09), а вложенных HTML не знает
+    # Своя форма: у страницы их несколько, а вложенных HTML не знает
     btn = ("<form method='post' action='/admin/license/renew'><button>Verifică acum dacă "
            "există un termen nou</button></form>" if director else "")
     return (f"<p>Programul verifică zilnic pe serverul DentPilot dacă există un termen nou "
             f"al licenței și îl preia singur ({html.escape(when)}).</p>{btn}")
 
 
-# ⚠️ Страницы со своей вёрсткой (эта и страницы входа в `modules/entry/pages.py`)
-# НЕ подключают panel.css и не будут. Экран входа — первое, что видит клиника, и
-# он обязан открыться, даже если статика не отдалась; экран установки PIN
-# показывается там, где журнала ещё нет вовсе. Значит переменных CSS у них нет,
-# и цвет клиники приезжает ГОТОВЫМИ значениями через standalone() —
-# заполнителями __ACCENT__/__ON__/__RING__/__BG__/__LOGO__.
-# ⛔ Оттуда же __FONTS__, и он обязателен для каждой страницы, просящей 'Inter':
-# объявления шрифта у них своего нет, а panel.css, где оно живёт, не подключена.
-# Забытый заполнитель = системный Segoe UI, и это невидимо даже разработчику
-# (Inter не установлен ни у кого, страница выглядит «как всегда»).
-#
-# Страница активации лицензии (L5). Тот же класс, что у восстановления: своя
-# вёрстка, открывается и без бандла, потому что обязана открыться тогда, когда
-# программе больше нечего показать. В отличие от восстановления — не всегда
-# стена: при льготе и режиме чтения на неё ведёт ссылка из баннера.
+# страница активации: своя вёрстка без panel.css — открывается, когда больше нечего показать;
+# цвет клиники и шрифт приезжают заполнителями standalone() (theme-screens.md)
 LICENSE_TMPL = """<!doctype html><html lang="ro"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">__REFRESH__
 <title>__CLINIC__ — licență</title><style>__FONTS__
@@ -148,12 +133,10 @@ def _terms_box(privacy: bool = False) -> str:
             f"</label>")
 
 
-# Формы импорта файла на странице НЕТ (решение Олега 02.10: клиник без интернета
-# нет, файл клиника не видит). Маршрут POST /admin/license остаётся — инструмент
-# поддержки и предмет tests/test_license_page.py.
+# формы импорта файла на странице нет: клиник без интернета нет, файл клиника не видит;
+# маршрут POST /admin/license остаётся — инструмент поддержки (tests/test_license_page.py)
 def _request_form(v: dict) -> str:
-    """Активация без файла (26.09): заявка на пробный. Поля и правила — формы /proba
-    сервера (проверяет сервер, отказ приходит его словами); подсказки длины — те же."""
+    """Заявка на пробный: поля и правила — формы /proba сервера, отказ приходит его словами."""
     def val(k: str) -> str:
         return html.escape(v.get(k) or "", quote=True)
     return (f"<form class='req' method='post' action='/admin/license/request'>"
@@ -199,9 +182,7 @@ def _pending_text(p: dict) -> str:
 
 
 def _email_block(director: bool) -> str:
-    """E-mail клиники (27.10, план В): пока сервер не подтвердил ящик — напоминание директору и три
-    действия: код из письма, «Retrimite», «Schimbă adresa». Подтверждён — одна строка. ⛔ Ничего не
-    запирает: программа работает и с неподтверждённым ящиком."""
+    """E-mail клиники: не подтверждён — напоминание директору и три действия; ничего не запирает."""
     box = lic.mailbox()
     if box is None or not director:
         return ""
@@ -226,9 +207,7 @@ def _email_block(director: bool) -> str:
 
 
 def _terms_block(director: bool) -> str:
-    """Условия на странице лицензии (29.10): какую версию клиника приняла; версия программы новее —
-    директору галочка и «Accept» (возврат на эту же страницу, `back=license`). Без квитанций и слова
-    сервера — «înregistrată local la activare»: активация до 29.10, акт тогда на сервер не уходил."""
+    """Условия: принятая версия; версия программы новее — директору галочка и «Accept» (`back=license`)."""
     t = lic.terms_state()
     acc = t["accepted"]
     link = f"<a href='{lic.TERMS_URL}' target='_blank' rel='noopener'>Termenii și condițiile</a>"
@@ -236,6 +215,7 @@ def _terms_block(director: bool) -> str:
         if acc:
             where = " · actul este la DentPilot" if t["receipt_id"] else ""
             return f"<p>{link}: versiunea din <b>{html.escape(acc)}</b> este acceptată{where}.</p>"
+        # ни квитанций, ни слова сервера: активация была раньше, чем акт стал уходить на сервер
         return (f"<p>{link}: acceptarea a fost înregistrată local, la activare (versiunea actuală "
                 f"{html.escape(lic.TERMS_VERSION)}).</p>")
     if not director:
@@ -252,10 +232,7 @@ def _terms_block(director: bool) -> str:
 
 
 def _pay_block() -> str:
-    """«Plătește acum» на странице лицензии (02.10): ссылка в системный браузер
-    (target=_blank), где у программы нет входа, — поэтому с ключом
-    (`lic.pay_ticket`). Пока после нажатия идёт частый запрос файла — строка об
-    этом, а страница обновляется сама: новый срок появится без кнопок."""
+    """«Plătește acum»: ссылка с ключом в системный браузер; пока идёт частый запрос файла — строка об этом."""
     if not lic.pay_available():
         return ""
     watch = lic.paying()
@@ -268,9 +245,7 @@ def _pay_block() -> str:
 
 
 def _cont_block() -> str:
-    """«Deschide contul clinicii» на странице лицензии (27.10, сервер — cloud/app/contlink.py):
-    кабинет СВОЕЙ клиники в системном браузере без кода — тот же ключ, что у «Plătește acum»
-    (`lic.pay_ticket`), маршрут /cont/<ключ>. Только директору (зовёт license_page)."""
+    """«Deschide contul clinicii»: кабинет своей клиники в системном браузере по ключу оплаты; директору."""
     if not lic.cont_available():
         return ""
     return (f"<a class='cont' href='/cont/{lic.pay_ticket()}' target='_blank' rel='noopener'>"
@@ -331,13 +306,7 @@ def license_pay_page(code: str) -> str:
 
 
 def license_page(msg: str = "", *, director: bool, walled: bool) -> str:
-    """Страница активации по текущему состоянию. `msg` — код из MSG_BANNER после
-    303 (отказ импорта или заявки); текст берётся оттуда же, как у всех отказов.
-
-    Без годного файла главный путь — заявка на пробный (26.09): программа
-    активируется сама; пока заявка ждёт — её состояние и самообновление
-    страницы. Файла клиника не видит (02.10): ни формы импорта, ни слова
-    «fișier» — только «licența» и её срок."""
+    """Страница активации по состоянию; `msg` — код MSG_BANNER; файла клиника не видит — только срок."""
     s = lic.current()
     applies = s is not None and lic.applies()
     details = ""
@@ -351,7 +320,7 @@ def license_page(msg: str = "", *, director: bool, walled: bool) -> str:
         c = s.claim
         term = license_term(c)
         pay = _pay_block() if director else ""
-        pay += _cont_block() if director else ""      # кабинет клиники — после оплаты (27.10)
+        pay += _cont_block() if director else ""      # кабинет клиники — после оплаты
         details = (f"<dl><dt>Clinica</dt><dd>{html.escape(c.clinic)}</dd>"
                    f"<dt>{term['label']}</dt><dd>{html.escape(term['plan'])}</dd>"
                    f"<dt>Valabil până la</dt><dd>{_lic_date(c.valid_until)}</dd>"
@@ -359,8 +328,8 @@ def license_page(msg: str = "", *, director: bool, walled: bool) -> str:
         # при льготе и чтении оплата — главное действие страницы, при активной —
         # продление заранее, после срока и «Verifică acum»
         details = (pay + details) if s.state != lic.st.ACTIVE else (details + pay)
-        details += _email_block(director)          # e-mail клиники (27.10) — последним блоком
-        details += _terms_block(director)          # условия: принятая версия, повторный акцепт (29.10)
+        details += _email_block(director)          # e-mail клиники — последним блоком
+        details += _terms_block(director)          # условия: принятая версия, повторный акцепт
         if s.state == lic.st.ACTIVE:
             title, tone, text = "Licența programului", "ok", term["active"]
         elif s.state == lic.st.GRACE:
