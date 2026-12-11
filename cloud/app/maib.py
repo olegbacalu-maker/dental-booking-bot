@@ -1,43 +1,6 @@
-"""maib e-Commerce Checkout (L12): hosted-страница оплаты, callback, статус, возврат.
-
-Контракт — cloud.md › «Оплата › Шаг 2 — maib». Здесь только провод к maib:
-токен, создать checkout, спросить статус, вернуть деньги, проверить подпись
-callback. Что делать с ответом — payments.settle: там правило одно на callback,
-кнопку «Проверить» и ежедневную задачу.
-
-Сверено 30.10.2026 с документацией maib Checkout API v2
-(docs.maibmerchants.md/checkout; у каждой страницы есть .md-версия, плюс их
-OpenAPI checkout-swagger.json и коллекция Postman; копии —
-D:\\DentProject\\sandbox\\maib-checkout\\docs):
-`POST /v2/auth/token` (clientId, clientSecret → accessToken, expiresIn, tokenType),
-`POST /v2/checkouts` (amount, currency, language, orderInfo{id, description ≤125},
-payerInfo{email, ip}, callbackUrl, successUrl, failUrl → checkoutId, checkoutUrl),
-`GET /v2/checkouts/{id}` (status, payment{paymentId, status, amount, refundedAmount…}),
-`GET /v2/payments/{id}`, `POST /v2/payments/{payId}/refund` (amount, reason →
-refundId, status Created), `GET /v2/payments/refunds/{id}`. Callback — POST с
-плоским JSON (checkoutId, paymentId, paymentStatus…) и подписью в заголовках
-`X-Signature: sha256=<base64>` / `X-Signature-Timestamp` (мс):
-HMAC-SHA256(SignatureKey, «сырое тело.метка»), образец документации сходится
-байт в байт. Песочница — https://sandbox.maibmerchants.md, боевой —
-https://api.maibmerchants.md; пути и тела одинаковы, ключи разные.
-
-⭐ Наш «payId» (payments.provider_id, pay_attempts, `result["payId"]` для
-payments.settle) — это checkoutId: его даёт создание, по нему спрашивается
-статус, его приносят callback и возврат браузера. paymentId банка (нужен
-только возврату денег) провод достаёт из checkout сам. Ответ Checkout провод
-переводит в прежние слова (`info()`): OK — оплачено, CREATED/PENDING — ждём,
-TIMEOUT — ссылка протухла, прочее — не прошёл; поэтому payments.settle не
-знает, какой у maib API.
-⚠️ Видно только живым платежом: сколько живёт ссылка (PAY_TTL — по примеру
-документации), чем Checkout кодирует подпись на деле (документация допускает
-hex или Base64 — принимаем оба), секунды или миллисекунды в метке, каким
-статусом checkout говорит о возвращённом платеже. Ошибка здесь не пропускает
-чужие деньги — callback только сигнал, а истина о платеже спрашивается у maib
-отдельно.
-
-⛔ Mock-провайдера здесь нет и не будет: тесты поднимают свой сервер и
-подставляют его адрес через DP_MAIB_BASE_URL. Прод знает один адрес — maib.
-"""
+"""Провод к maib e-Commerce Checkout v2: токен, checkout, статус, возврат, подпись (docs/dentpilot-2/cloud.md › «Шаг 2 — maib»)."""
+# наш payId — это checkoutId, а ответ провод переводит в прежние слова (info): payments.settle не знает API maib;
+# подпись принимается в hex и Base64 — документация допускает оба, живым платежом не проверено
 from __future__ import annotations
 
 import base64
@@ -61,15 +24,14 @@ CALLBACK_PATH = "/v1/maib/callback"     # maib зовёт сюда после о
 OK_PATH, FAIL_PATH = "/pay/ok", "/pay/fail"   # куда maib возвращает браузер (?checkoutId=…&checkoutStatus=…&orderId=…)
 STATUS_OK = "OK"                        # единственный наш статус, который значит «оплачено»
 WAITING = ("CREATED", "PENDING")        # платёж ещё идёт; FAILED, CANCELLED, TIMEOUT — не прошёл
-PAY_TTL = 25 * 60                       # ⚠️ checkout живёт expiresAt − createdAt: 25 минут в примере документации
+PAY_TTL = 25 * 60                       # checkout живёт expiresAt − createdAt: 25 минут в примере документации
 SIGNATURE_SKEW = 10 * 60                # секунд: метка callback дальше от наших часов — повтор чужого, не принимать
 REFUNDED = ("created", "requested", "accepted")   # возврат принят банком; Rejected, Manual — нет (без регистра)
 DESCRIPTION_MAX = 125                   # orderInfo.description, знаков
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 
-# Статус checkout → наш (payments.settle). Completed — только вместе со статусом платежа.
-# ⚠️ Сравнение без регистра: живая песочница 30.10 ответила «Waitingforinit», а документация
-# пишет «WaitingForInit» — слово «Completed» в другом регистре оставило бы оплату «ожиданием».
+# Статус checkout → наш (payments.settle); Completed — только вместе со статусом платежа. Без регистра: песочница
+# ответила «Waitingforinit» при «WaitingForInit» в документации — «Completed» иначе оставил бы оплату ожиданием
 _WAIT = {"waitingforinit": "CREATED", "initialized": "PENDING", "paymentmethodselected": "PENDING"}
 _GONE = {"expired": "TIMEOUT", "abandoned": "TIMEOUT", "cancelled": "CANCELLED", "failed": "FAILED"}
 _PAID = ("executed", "partiallyrefunded")       # деньги у нас (частичный возврат — не повод отнять срок)
@@ -182,8 +144,7 @@ def _payer_ip(value: str) -> str:
 
 def create(amount: int, order_id: str, description: str, email: str = "",
            client_ip: str = "") -> tuple[str, str]:
-    """Checkout у maib → (checkoutId, адрес hosted-страницы). orderInfo.id — наш reference.
-    ⚠️ Адрес живёт PAY_TTL: дальше checkout Expired."""
+    """Checkout у maib → (checkoutId, адрес hosted-страницы, живёт PAY_TTL); orderInfo.id — наш reference."""
     base = config.BASE_URL.rstrip("/")
     body: dict = {"amount": float(amount), "currency": "MDL", "language": "ro",
                   "orderInfo": {"id": order_id, "description": description[:DESCRIPTION_MAX]},

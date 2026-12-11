@@ -1,20 +1,5 @@
-"""DentPilot Cloud — сервер лицензий и кабинет клиники (docs/dentpilot-2/cloud.md).
-
-Отдельная программа: ни одного импорта из bot/. Общее с движком — контракт
-файла лицензии и фикстуры tests/fixtures/license/.
-
-Здесь только сборка (03.11, разнос main.py): посредники, startup, /health и
-подключение роутеров. Маршруты — по разделам:
-  routes_program    /v1/* — API программы клиники (Bearer-токен)
-  routes_pay        /plata/<ключ>, callback maib, /pay/ok|fail
-  routes_cont       /cont*, /auth/google* — кабинет клиники
-  routes_admin      /, /admin* — админка, кроме платежей
-  routes_admin_pay  /admin/payments*, нота и карта из карточки
-  routes_public     /robots.txt, /proba, /confirma/<ключ>, /descarca
-  web               общие помощники роутеров (зовутся `web.имя`)
-Новый маршрут — строка в tests/test_routes.py::SNAPSHOT. ⛔ main не импортирует
-никто (tests/test_routes.py): main подключает роутеры, обратный импорт замкнул бы круг.
-"""
+"""DentPilot Cloud — сервер лицензий и кабинет клиники (docs/dentpilot-2/cloud.md); здесь только сборка приложения."""
+# main не импортирует никто (tests/test_routes.py): он подключает роутеры, обратный импорт замкнул бы круг
 from __future__ import annotations
 
 import logging
@@ -49,16 +34,14 @@ async def _push_after(request: Request, call_next):
 
 @app.middleware("http")
 async def _cont_program_only(request: Request, call_next):
-    """Вход кнопкой программы (27.10, contlink.py) — одна клиника: разделы кабинета обо всех его
-    клиниках (contlink.DENY) закрыты ему целиком, до маршрута. Вид куки читается без базы."""
+    """Вход кнопкой программы — одна клиника: разделы обо всех клиниках кабинета (contlink.DENY) закрыты до маршрута."""
     if contlink.closed(request.url.path) and auth.current_clinic_id(request):
         return RedirectResponse(f"/cont?msg={contlink.DENIED_MSG}", status_code=303)
     return await call_next(request)
 
 
-# ⚠️ NoIndex — последним: Starlette первым исполняет добавленный последним, и ранний ответ
-# посредника выше без него ушёл бы без заголовка
-# каждый ответ облака — мимо поисковой выдачи; почему заголовком, а не robots.txt, — robots.py
+# NoIndex — последним: Starlette первым исполняет добавленный последним, и ранний ответ посредника выше ушёл бы
+# без заголовка; почему заголовком, а не robots.txt, — robots.py
 app.add_middleware(robots.NoIndex)
 
 
@@ -86,7 +69,7 @@ def health() -> JSONResponse:
     return JSONResponse({"ok": True, "version": APP_VERSION})
 
 
-# ---------- маршруты — по роутерам (03.11, разнос main.py) ----------
+# ---------- маршруты — по роутерам ----------
 # порядок подключения не важен: один адрес ловит один маршрут (tests/test_routes.py)
 app.include_router(routes_program.router)
 app.include_router(routes_pay.router)

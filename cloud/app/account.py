@@ -1,49 +1,4 @@
-"""Кабинет клиники (шаг 3 плана, 01.10): вход через Google, учётная запись, привязка к клинике.
-
-cloud.md › «Кабинет клиники». Клиника входит на cloud.dentpilot.md/cont своим
-аккаунтом Google (OpenID Connect: код авторизации, обмен кода на id_token
-делает СЕРВЕР, с client_secret). Пароля у нас нет и не будет — его держит
-Google; нам приходят только идентификатор аккаунта (`sub`), e-mail и имя.
-С 02.10 есть и второй вход — кодом на e-mail (`login.py`, слово Олега «надо
-тоже сделать возможность»): учётная запись `provider='email'`, `subject` —
-ящик в канонической форме; пароля по-прежнему нет. Дальше обе записи живут
-одинаково: привязка к клинике по ящику, регистрация, код по IDNO.
-Учётная запись (`accounts`) — это «кто вошёл»; клиника — отдельная строка,
-к которой запись привязана (`clinic_id`), и у одной клиники записей может
-быть несколько (директор и администратор).
-
-С 26.10 у учётной записи может быть НЕСКОЛЬКО клиник (филиал = ещё одна клиника в том же
-кабинете, cabinet.py): вход — `account_clinics`, `accounts.clinic_id` — клиника, открытая
-последней. «Adaugă clinică» (`add_clinic`) — заявка на пробный теми же правилами, что
-регистрация, но тот же IDNO и тот же ящик разрешены, если совпавшая клиника — своя.
-Компьютер новой клиники активируется кодом из кабинета (`new_code` / `use_code`): 7 цифр —
-поле кода программы 2.0.9 принимает не больше 7 знаков.
-
-Входит обычно ДИРЕКТОР своим личным Google-аккаунтом (слово Олега 01.10:
-«у клиник своего аккаунта нет»), поэтому ящик Google и ящик клиники — чаще
-всего разные. Привязка: клиника с тем же подтверждённым ящиком (в
-канонической форме, как у формы /proba — trial.canonical) уже есть → это
-она, кабинет открывается сразу; нет → страница регистрации: та же заявка
-на пробный, что у /proba и у программы (trial.submit, те же правила и
-лимиты), только e-mail берётся из Google и не редактируется. Повтор по
-IDNO при другом ящике — КОД на ящик, записанный у клиники (тот же
-activation_codes, что у программы на новом компьютере, L17): кто читает
-почту клиники, тот и решает, пускать ли этот Google-аккаунт; верный код
-привязывает запись. Так же подключается второй человек клиники. Ящика у
-клиники нет или лимит кодов — отказ словами и письмо Олегу. Смена
-директора без кода: Олег вписывает клинике новый e-mail и отвязывает
-старую запись.
-
-⛔ Подпись id_token здесь не проверяется — намеренно. Токен приходит не от
-браузера, а прямым HTTPS-запросом сервера к Google с client_secret, и Google
-в документации говорит ровно это: токен, полученный так, можно не проверять
-по подписи. Проверяются iss, aud, exp, nonce и email_verified — то, что
-отличает «этот человек в этом входе» от чужого токена. Второй разбор JWT с
-JWKS — слой, который однажды разошёлся бы с первым.
-
-Адреса Google (config.GOOGLE_AUTH_URL / GOOGLE_TOKEN_URL) меняют только
-тесты: стенд Google живёт в процессе теста, прод знает одни адреса.
-"""
+"""Кабинет клиники: вход через Google или кодом на e-mail, учётная запись и её клиники (docs/dentpilot-2/cloud.md › «Кабинет клиники»)."""
 from __future__ import annotations
 
 import base64
@@ -60,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from . import auth, cabinet, config, db, entry_text, jobs, license, mail, payments, push, sms, tiers, trial
-from . import emailconf  # подтверждение ящика входом (27.10)
+from . import emailconf  # подтверждение ящика входом
 
 log = logging.getLogger("cloud.account")
 
@@ -112,8 +67,10 @@ def oauth_lang(cookie: str) -> str:
 # ---------- шаг 2: от Google ----------
 
 
+# подпись не проверяется намеренно: токен пришёл прямым HTTPS к Google с client_secret, так разрешает Google;
+# проверяются iss, aud, exp, nonce и email_verified, а второй разбор JWT с JWKS однажды разошёлся бы с первым
 def _claims(id_token: str) -> dict | None:
-    """Полезная нагрузка JWT без проверки подписи (почему — в шапке модуля)."""
+    """Полезная нагрузка JWT без проверки подписи."""
     parts = id_token.split(".")
     if len(parts) != 3:
         return None
@@ -219,9 +176,7 @@ def login(con: sqlite3.Connection, ident: Identity, ip: str) -> sqlite3.Row:
 
 
 def login_email(con: sqlite3.Connection, email: str, ip: str) -> sqlite3.Row:
-    """Вход кодом на e-mail (02.10): запись provider='email' (новая или прежняя),
-    subject — ящик в канонической форме, e-mail — как ввели (строчными). Без
-    клиники — привязка к клинике с тем же ящиком, как у Google-входа."""
+    """Вход кодом на e-mail: запись provider='email', subject — ящик в канонической форме, привязка как у Google."""
     now = db.now_iso()
     email = email.strip().lower()
     canon = trial.canonical(email)
@@ -379,7 +334,7 @@ def clinics(con: sqlite3.Connection, acc: sqlite3.Row) -> list:
     return cabinet.of_account(con, acc["id"])
 
 
-PROGRAM = "program"       # provider сессии кнопки «Deschide contul clinicii» (27.10, contlink.py)
+PROGRAM = "program"       # provider сессии кнопки «Deschide contul clinicii» (contlink.py)
 
 
 def scoped(acc) -> bool:
@@ -388,13 +343,11 @@ def scoped(acc) -> bool:
 
 
 def pick(con: sqlite3.Connection, acc: sqlite3.Row, c: str, post: bool = False) -> sqlite3.Row | None:
-    """Какая клиника у этого запроса кабинета. Названа (`?c=`) — только своя. Не названа:
-    страница — открытая последней (иначе первая); ⛔ форма — только если клиника у записи
-    ОДНА: вкладка, открытая на одной клинике, не должна записать в другую (намерение — из
-    формы, а не из того, что открыто сейчас). None — нет такой или не своя."""
+    """Клиника запроса кабинета: названа (`?c=`) — только своя; нет — открытая последней; None — не своя."""
     mine = clinics(con, acc)
     if c:
         return next((r for r in mine if r["id"] == c), None)
+    # форма без `?c=` — только при одной клинике: вкладка, открытая на одной, не должна записать в другую
     if post:
         return mine[0] if len(mine) == 1 else None
     return next((r for r in mine if r["id"] == acc["clinic_id"]), mine[0] if mine else None)
@@ -417,8 +370,7 @@ def request_link(con: sqlite3.Connection, acc: sqlite3.Row, clinic: sqlite3.Row,
 
 
 def confirm_link(con: sqlite3.Connection, acc: sqlite3.Row, vid: str, code: str, ip: str) -> sqlite3.Row | None:
-    """Верный код → запись привязана к клинике кода и к остальным клиникам её кабинета (кто
-    читает почту клиники, тот и решает — 26.10); None — код не подошёл."""
+    """Верный код → запись привязана ко всему кабинету клиники (кто читает её почту, тот и решает); None — не подошёл."""
     clinic = trial.check_code(con, vid, code, ip, who=acc["email"])
     if clinic is None:
         return None
@@ -444,8 +396,7 @@ def clean_edit(fields: dict) -> tuple[dict, str]:
 
 
 def idno_taken(con: sqlite3.Connection, idno: str, clinic_id: str) -> bool:
-    """Тот же IDNO у другой живой клиники — кабинету его не присвоить. Клиники своего
-    кабинета не в счёт: у филиалов IDNO общий (26.10)."""
+    """Тот же IDNO у живой клиники вне своего кабинета (у филиалов он общий) — кабинету его не присвоить."""
     if not idno:
         return False
     own = cabinet.ids(con, clinic_id)
@@ -454,7 +405,7 @@ def idno_taken(con: sqlite3.Connection, idno: str, clinic_id: str) -> bool:
                            (idno, clinic_id)).fetchall())
 
 
-# ---------- клиника в кабинет: «Adaugă clinică» (26.10) ----------
+# ---------- клиника в кабинет: «Adaugă clinică» ----------
 
 CLINICS_MAX = 20          # клиник у одной записи: потолок от ошибки и спама, не тариф
 
@@ -478,14 +429,8 @@ def clean_new(fields: dict) -> tuple[dict, str]:
 
 def add_clinic(con: sqlite3.Connection, current: sqlite3.Row, f: dict, ip: str, who: str,
                tier: str, months: int, origin: str = trial.ORIGIN_CONT_ADD) -> tuple[str, sqlite3.Row]:
-    """Ещё одна клиника кабинета `current` → (исход, клиника). Заводится теми же правилами, что
-    любая новая клиника (trial.submit), но без пробного (trial.NO_TRIAL) и сразу на абонементе
-    варианта `tier` за `months` (start_paid) — без одобрения Олега, при любом режиме. Исход:
-    trial.ADDED — включена; trial.REQUESTED — нота есть, а файла нет (нет ключа выдачи);
-    trial.DUPLICATE — IDNO или ящик чужой клиники, ничего не заведено (тот же IDNO или ящик
-    клиники этого кабинета разрешены). ⛔ ValueError('tier' | 'months') до заведения: вариант
-    не продаётся или срок не из ряда. Вход в новую — у всех записей кабинета `current`:
-    директор и администратор видят одно и то же."""
+    """Ещё одна клиника кабинета, вход — всем его записям → (ADDED | REQUESTED, нет ключа выдачи | DUPLICATE, клиника)."""
+    # без пробного и без одобрения при любом режиме, сразу на абонементе; вариант и срок проверяются ДО заведения
     if months not in payments.MONTHS:
         raise ValueError("months")
     if tiers.list_price(tier) <= 0:
@@ -505,11 +450,9 @@ def add_clinic(con: sqlite3.Connection, current: sqlite3.Row, f: dict, ip: str, 
 
 
 def overdue_first(con: sqlite3.Connection, clinic_id: str) -> tuple[sqlite3.Row, sqlite3.Row | None] | None:
-    """Клиника кабинета, чей срок на оплату первой ноты (payments.ADVANCE) уже прошёл, а нота не
-    оплачена → (клиника, её открытая нота или None) — иначе None. Пока такая есть, «Adaugă
-    clinică» новую не заводит (координатор 27.10): иначе кабинет добавлял бы клинику за клиникой,
-    и каждая жила бы 14 дней срока на оплату и 14 льготы бесплатно. Несколько клиник подряд,
-    пока сроки идут, — можно."""
+    """Клиника кабинета с просроченной первой нотой (payments.ADVANCE) → (клиника, её нота или None), иначе None."""
+    # пока такая есть, «Adaugă clinică» новую не заводит: иначе каждая жила бы срок на оплату и льготу бесплатно;
+    # несколько подряд, пока сроки идут, — можно
     now = datetime.now(timezone.utc)
     for r in cabinet.of(con, clinic_id):
         if r["declined_at"] or payments.advance_start(con, r["id"]) is None:
@@ -522,13 +465,7 @@ def overdue_first(con: sqlite3.Connection, clinic_id: str) -> tuple[sqlite3.Row,
 
 
 def start_paid(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, months: int, who: str) -> bool:
-    """Клиника из «Adaugă clinică» — сразу на абонементе (Олег 27.10): нота за первый период
-    (вариант и срок — выбор формы) и файл `standard` на срок её оплаты — тот же
-    jobs.INVOICE_DAYS, за который до конца срока выставляется нота следующего периода, и обычная
-    льгота license.GRACE_DAYS. Не оплатили — дальше обычный путь неоплаченного абонемента:
-    напоминания задачи, льгота, «только чтение». Первый оплаченный период — от дня заведения
-    (payments.ADVANCE). → выдан ли файл; нет ключа выдачи — False, нота остаётся, клиника ждёт
-    Олега в очереди заявок (add_no_key в журнале)."""
+    """Нота первого периода и файл `standard` на jobs.INVOICE_DAYS с обычной льготой → выдан ли файл."""
     payments.choose(con, clinic, tier, months, who)
     now = datetime.now(timezone.utc).replace(microsecond=0)
     valid = now + timedelta(days=jobs.INVOICE_DAYS)
@@ -545,9 +482,7 @@ def start_paid(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, months: 
 
 
 def add_sibling(con: sqlite3.Connection, current: sqlite3.Row, f: dict, who: str) -> tuple[str, sqlite3.Row]:
-    """Админка › «Добавить клинику в кабинет» (Олег 26.10: «и владелец и я в админке»): клиника
-    как из админки (без заявки и пробного — его выдаёт кнопка карточки), входы кабинета `current`.
-    → ('created', клиника) или (trial.DUPLICATE, чужая клиника с этим IDNO или ящиком)."""
+    """Админка › «Добавить клинику в кабинет»: без заявки и пробного → ('created' | DUPLICATE, клиника)."""
     own = cabinet.ids(con, current["id"])
     if f["idno"] or f["email"]:
         # ящика нет — сверка только по IDNO: пустой ящик совпал бы с любой клиникой без ящика
@@ -566,16 +501,10 @@ def add_sibling(con: sqlite3.Connection, current: sqlite3.Row, f: dict, who: str
     return "created", con.execute("SELECT * FROM clinics WHERE id=?", (cid,)).fetchone()
 
 
-# ---------- код активации из кабинета (26.10) ----------
-#
-# Компьютер клиники кабинета активируется обычным путём программы: заявка с тем же IDNO →
-# «клиника известна» → поле кода. Код из письма (6 цифр) привязывает компьютер к клинике,
-# которую нашла заявка (главной: она старше); код кабинета (7 цифр) — к той, для которой его
-# выдали. ⛔ 7, не больше и не буквы: поле кода программы 2.0.9 — maxlength 7, inputmode numeric
-# (bot/app/core/license_pages.py, _CODE_FORM). Перебор держат: живой verify_id обязателен (его даёт
-# только заявка, кодов на клинику — trial.CODES_PER_HOUR), ошибки считаются этому verify_id
-# (trial.CODE_ATTEMPTS), проверок с адреса — trial.VERIFY_PER_HOUR; живые коды не совпадают.
+# ---------- код активации из кабинета ----------
 
+# 7 цифр, не больше и не буквы: поле кода программы 2.0.9 — maxlength 7, inputmode numeric; код из письма — 6,
+# по длине /v1/verify их и различает. Перебор держат живой verify_id заявки и лимиты trial
 CODE_DIGITS = 7
 CODE_TTL = timedelta(days=7)
 CODES_PER_HOUR = 10       # кодов одной клинике из кабинета в час

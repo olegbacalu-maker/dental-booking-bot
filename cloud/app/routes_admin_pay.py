@@ -1,6 +1,5 @@
-"""Платежи в админке (03.11, из main.py): ожидающие и оплаченные, нота из карточки, карта
-maib кнопкой («Проверить», «Ссылка»), «Подтвердить», «Зачесть повторный», письмо, отказ, cont de
-plată. settle, confirm, credit_again — только под `db.connect(immediate=True)` (test_tx)."""
+"""Платежи в админке: ноты, карта maib кнопкой, «Подтвердить», «Зачесть повторный», письмо, отказ, cont de plată."""
+# settle, confirm и credit_again — только под db.connect(immediate=True): держит test_tx
 from __future__ import annotations
 
 import logging
@@ -15,7 +14,7 @@ log = logging.getLogger("cloud")
 router = APIRouter()
 
 
-# ---------- платежи (L8) ----------
+# ---------- платежи ----------
 
 
 _PENDING_SQL = """SELECT p.*, c.name AS clinic FROM payments p JOIN clinics c ON c.id = p.clinic_id
@@ -34,7 +33,7 @@ _REJECTED_SQL = """SELECT p.*, c.name AS clinic,
 
 @router.get("/admin/payments", response_class=HTMLResponse)
 def payments_pending(request: Request, msg: str = "", month: str = "") -> Response:
-    """Платежи (17.10 — вкладки): ждут подтверждения, оплачены (по месяцам, с суммой), отклонены."""
+    """Платежи по вкладкам: ждут подтверждения, оплачены (по месяцам, с суммой), отклонены."""
     if (deny := web.guard(request)) is not None:
         return deny
     with db.connect() as con:
@@ -56,12 +55,9 @@ def payments_pending(request: Request, msg: str = "", month: str = "") -> Respon
 @router.post("/admin/clinics/{cid}/payments")
 def payment_new(request: Request, cid: str, months: str = Form("1"), amount: str = Form(""),
                 send: str = Form(""), method: str = Form(payments.TRANSFER), tier: str = Form("")) -> Response:
-    """Платёж: переводом (reference в письме) или картой (L12: плюс ссылка maib).
-    Вариант — названный в форме, иначе текущий (tiers.pick); сумма пусто = по правилу
-    tiers.price. Три шага, как у страницы оплаты: нота — транзакцией, письмо и maib — после
-    её commit, ссылка — своей короткой. maib не ответил — нота остаётся (переводом, reference
-    уже её), админ видит maib_failed и позже жмёт «Ссылка на карту» (решение Олега Р1, 30.10:
-    иначе админка держала замок записи до 2 × maib.TIMEOUT, и в это время падали callback-и)."""
+    """Нота переводом или картой: вариант — из формы или текущий, сумма пусто — по прайсу; maib — после commit."""
+    # maib не в транзакции: иначе замок записи держался бы до 2 × maib.TIMEOUT и падали бы callback-и;
+    # maib не ответил — нота остаётся переводом, админ видит maib_failed и позже жмёт «Ссылка на карту»
     if (deny := web.guard(request)) is not None:
         return deny
     if not auth.same_origin_post(request):
@@ -91,9 +87,8 @@ def payment_new(request: Request, cid: str, months: str = Form("1"), amount: str
         if a <= 0 and not amount.strip():
             # вариант без цены в cloud.env — сумму только руками
             return RedirectResponse(f"/admin/clinics/{cid}?msg=tier_not_sold", status_code=303)
-        # вторая ожидающая нота не выставляется (03.10): кабинет, страница оплаты и
-        # ежедневная задача её не плодят — админка тоже; письмо с прежней — по галочке
-        # долг клиники — своя нота или общая нота кабинета, где она строкой (26.10)
+        # второй ожидающей ноты нет нигде, и здесь: долг клиники (своя нота или строка общей) — письмом
+        # по галочке
         p = payments.debt_of(con, cid)
         if p is not None:
             if card and not p["pay_url"]:
@@ -207,8 +202,7 @@ def payment_link(request: Request, pid: int) -> Response:
 
 @router.get("/admin/payments/{pid}/cont.pdf")
 def payment_receipt(request: Request, pid: int) -> Response:
-    """Cont de plată оплаченного платежа (receipts.py, 17.10); не оплачен — 404.
-    Оплаченный до таблицы receipts получает снимок при первом запросе."""
+    """Cont de plată оплаченного платежа (receipts.py), снимок — при первом запросе; не оплачен — 404."""
     if (deny := web.guard(request)) is not None:
         return deny
     with db.connect(immediate=True) as con:
@@ -221,7 +215,7 @@ def payment_receipt(request: Request, pid: int) -> Response:
 
 def _back(request: Request, p) -> str:
     """Откуда пришли: со страницы ожидающих — туда же, иначе в карточку."""
-    # путь без ?…: страница платежей бывает и /admin/payments?msg=… после прошлого действия (17.10)
+    # путь без ?…: страница платежей бывает и /admin/payments?msg=… после прошлого действия
     ref = request.headers.get("referer", "").split("#")[0].split("?")[0]
     return "/admin/payments" if ref.endswith("/admin/payments") else f"/admin/clinics/{p['clinic_id']}"
 
@@ -255,11 +249,8 @@ def payment_confirm(request: Request, pid: int) -> Response:
 
 @router.post("/admin/payments/{pid}/repeat")
 def payment_repeat(request: Request, pid: int, sure: str = Form("")) -> Response:
-    """«Зачесть повторный перевод» (02.10): по уже оплаченной или отклонённой ноте
-    пришёл ещё один перевод — следующий период отдельной строкой с новым reference,
-    файл и письмо как у «Подтвердить» (payments.credit_again). Галочка «перевод
-    пришёл» обязательна: кнопка продлевает и выдаёт файл, случайный клик — подарок.
-    Ожидающую ноту закрывает «Подтвердить», не эта кнопка."""
+    """«Зачесть повторный перевод» по оплаченной или отклонённой ноте — следующий период (payments.credit_again)."""
+    # галочка «перевод пришёл» обязательна: кнопка продлевает и выдаёт файл, случайный клик — подарок
     if (deny := web.guard(request)) is not None:
         return deny
     if not auth.same_origin_post(request):
@@ -288,8 +279,7 @@ def payment_repeat(request: Request, pid: int, sure: str = Form("")) -> Response
 
 @router.post("/admin/payments/{pid}/mail")
 def payment_mail(request: Request, pid: int) -> Response:
-    """Письмо с ожидающей нотой ещё раз (03.10): та же нота, тот же reference —
-    когда бухгалтер клиники потерял первое или нота выставлена без письма."""
+    """Письмо с ожидающей нотой ещё раз — та же нота и reference: первое потеряли или его не было."""
     if (deny := web.guard(request)) is not None:
         return deny
     if not auth.same_origin_post(request):

@@ -1,40 +1,7 @@
 """Ежедневная задача (L9): состояние каждой подписки → что сегодня отправить.
 
-cloud.md › «Напоминания». Запуск раз в сутки из cron (README.md) или кнопкой
-в админке; в тестах и при разборе — с подставной датой:
-
-    python -m app.jobs daily
-    python -m app.jobs daily --at 2026-10-17T06:00:00Z
-    python -m app.jobs cards          # раз в час: только оплаты картой моложе суток
-
-Строки таблицы напоминаний здесь — ОКНА дат [с, до), а не точки: если задача
-не бежала несколько дней (сервер лежал), она шлёт письмо той строки, в чьём
-окне сегодня, а не все пропущенные подряд. Отправленное пишется в `reminders`
-с ключом (подписка, kind, period); второй запуск в тот же день — и любой
-запуск до следующего окна — ничего не шлёт. Период — дата конца срока:
-продление даёт новый период, и напоминания по нему идут заново.
-
-⭐ Каждая подписка — своя транзакция: отказ почты у одной клиники не
-откатывает запись об отправленном у другой, а ошибка одной не останавливает
-остальных. Состояние по-прежнему не хранится: окна считаются от дат.
-
-⛔ Письмо уходит ПОСЛЕ commit транзакции подписки (06.11): в ней оно только
-собирается (`_one` — нота и ссылка страницы оплаты пишутся в базу), отправка и
-отметка `reminders` — потом (mail.deliver). Раньше SMTP шёл внутри: у платных —
-под замком записи (до 30 с, соседние записи падали через 10), у пробных — до
-первой записи, и сосед, записавший за время отправки, ронял отметку: письмо
-ушло, отметки нет, назавтра — второе такое же. Порядок «отправить → отметить»:
-письмо не теряется (почта отказала или процесс умер до отправки — отметки нет,
-следующий проход пришлёт), дважды уходит только при смерти процесса между
-ответом почты и отметкой.
-
-Карты (L12; с 23.10): письма периода несут страницу оплаты клиники
-(paylink.for_mail) рядом с reference — ссылка maib живёт минуты (maib.PAY_TTL) и рождается
-только по клику на этой странице, после галочки условий. Вторая забота задачи —
-спросить maib про каждую попытку оплаты картой без окончательного ответа:
-callback мог не дойти, а истина всё равно у maib. Ту же часть раз в час
-повторяет `cards` для попыток моложе суток (02.11): не дошли ни callback, ни
-возврат браузера — лицензия ждёт час, а не до утра.
+Раз в сутки из cron или кнопкой админки — `python -m app.jobs daily` (`--at` — подставное время, UTC); раз в час —
+`python -m app.jobs cards`, только оплаты картой моложе суток (cloud.md › «Напоминания»).
 """
 from __future__ import annotations
 
@@ -59,6 +26,7 @@ READONLY_DAYS = 30     # сколько дней после начала реж�
 WHO = "daily"
 
 
+# окна, а не точки: после простоя сервера — письмо той строки, в чьём окне сегодня, а не все пропущенные подряд
 def windows(valid_until: date, grace_until: date, plan: str) -> list[tuple[str, date, date]]:
     """Таблица cloud.md › «Напоминания» как окна [с, до) по датам UTC.
     Счёт — только оплаченным: пробному нечего продлевать, ему предлагают абонемент."""
@@ -91,7 +59,7 @@ class Report:
     skipped: list[tuple[str, str]] = field(default_factory=list)   # (clinic_id, почему)
     failed: list[tuple[str, str]] = field(default_factory=list)    # (clinic_id, ошибка)
     cards: list[tuple[str, str]] = field(default_factory=list)     # (clinic_id, reference) — maib сказал OK
-    sms: str = ""                                                   # итог SMS-части (S3) словами
+    sms: str = ""                                                   # итог SMS-части словами
     purged: int = 0                                                 # строк журнала старше срока снято
     links: int = 0                                                  # кодов ссылок ответа старше срока стёрто
     sessions: int = 0                                               # сессий кабинета с истёкшим сроком стёрто
@@ -115,20 +83,17 @@ _SUBS = """SELECT c.*, s.plan, s.price, s.tier, s.sms_until, s.valid_until, s.gr
            FROM subscriptions s JOIN clinics c ON c.id = s.clinic_id
            WHERE s.valid_until IS NOT NULL AND s.cancelled_at IS NULL AND c.revoked_at IS NULL AND c.archived_at IS NULL
            ORDER BY c.created_at, c.id"""
-# ⛔ отозванной (revoke.py) и архивной (archive.py) клинике — ни письма о сроке, ни ноты периода: «achitați» звало бы платить за
+# отозванной (revoke.py) и архивной (archive.py) клинике — ни письма о сроке, ни ноты периода: «achitați» звало бы платить за
 # лицензию, которую оплата не вернёт
 
 
 def open_payment(con: sqlite3.Connection, clinic: sqlite3.Row, who: str = WHO) -> sqlite3.Row:
-    """Открытый платёж клиники — или новый на тот же срок, что оплачивали в последний раз,
-    в варианте, в котором идёт подписка (условия § 4.5: «în varianta în curs»; сменить его
-    клиника может на странице оплаты — нота заменится). Один reference на всю серию писем
-    периода: второго ожидающего платежа задача не заводит. `clinic` — строка _SUBS
-    (клиника и её подписка). Цены у варианта нет — ValueError('amount') от create.
-    Клиника в открытой общей ноте кабинета (26.10) — эта нота: своей ей не выставляется."""
+    """Открытый долг клиники (своя нота или строка общей) — или новая нота на прежний срок; `clinic` — строка _SUBS."""
     p = payments.debt_of(con, clinic["id"])
     if p is not None:
         return p
+    # один reference на всю серию писем периода; вариант — текущий (условия § 4.5 «în varianta în curs»,
+    # сменить можно на странице оплаты); цены у варианта нет — ValueError('amount') от create
     last = con.execute("SELECT months FROM payments WHERE clinic_id=? AND status=? AND kind=? "
                        "ORDER BY id DESC LIMIT 1", (clinic["id"], payments.PAID, payments.LICENSE)).fetchone()
     months = int(last["months"]) if last and int(last["months"]) in payments.MONTHS else 1
@@ -158,7 +123,7 @@ def _one(con: sqlite3.Connection, row: sqlite3.Row, now: datetime, who: str, rep
     pay = None
     if row["plan"] != "trial":
         p = open_payment(con, row, who)
-        # карта — на странице оплаты клиники, кнопкой после галочки условий (23.10): ссылка maib
+        # карта — на странице оплаты клиники, кнопкой после галочки условий: ссылка maib
         # живёт минуты (maib.PAY_TTL) и рождается по клику, поэтому письмо несёт НАШУ страницу, не ссылку maib
         page = paylink.for_mail(con, row, who)
         pay = {"reference": p["reference"], "amount": int(p["amount"]), "months": int(p["months"]),
@@ -300,16 +265,11 @@ CARDS_WHO = "cards"
 
 
 def settle_cards(who: str, rep: Report, max_age: timedelta = timedelta(days=ATTEMPT_DAYS)) -> None:
-    """Каждая попытка оплаты картой без окончательного ответа maib (pay_attempts.final = 0):
-    спросить статус checkout (maib.info) и применить (payments.settle). Callback мог не дойти; истина у maib
-    и без него. Окончательный ответ (OK, FAILED, TIMEOUT протухшей ссылки) закрывает
-    попытку — назавтра её не спрашивают, и «card_failed» не пишется каждый день (23.10).
-    Оплачено — файл письмом, как из админки. maib не ответил — в отчёт, не в
-    падение задачи: письма клиникам от этого не зависят.
-    ⭐ Нота могла закрыться ДРУГИМ путём (перевод подтверждён), а карта по её попытке —
-    пройти потом: попытка остаётся открытой, и задача зачтёт второй платёж (credit_again)."""
+    """Каждая попытка оплаты картой без окончательного ответа maib: спросить статус и применить (payments.settle)."""
     if not maib.enabled():
         return
+    # callback мог не дойти — истина у maib; окончательный ответ закрывает попытку, а попытка ноты, закрытой другим
+    # путём, остаётся открытой: прошедшая потом карта зачтётся вторым платежом (credit_again)
     since = (datetime.now(timezone.utc) - max_age).strftime(db.TS)
     with db.connect() as con:
         rows = con.execute("""SELECT a.provider_id, a.payment_id, p.reference, p.clinic_id
@@ -338,10 +298,7 @@ def settle_cards(who: str, rep: Report, max_age: timedelta = timedelta(days=ATTE
 
 
 def sms_daily(rep: Report, now: datetime, send, who: str) -> None:
-    """SMS-пакет (S3, sms.md › «Ежедневная задача»): сгорание пакетов (S0), опрос
-    статусов без уведомления, сверка имён с sms.md, «Au rămas N SMS» клиникам,
-    письма о конце года имени, баланс sms.md против проданного. Каждая часть — своя; сбой одной записывается
-    и не останавливает ни остальные, ни письма о подписках."""
+    """SMS-часть задачи (sms.md › «Ежедневная задача»): сбой записывается и не останавливает письма о подписках."""
     parts: list[str] = []
     try:
         burned = sms.expire(now, who)
@@ -374,9 +331,7 @@ def sms_daily(rep: Report, now: datetime, send, who: str) -> None:
 
 
 def purge_audit(con: sqlite3.Connection, now: datetime) -> int:
-    """Срок хранения журнала (29.10, план § 2.4 п. 3): строки `audit` старше config.AUDIT_KEEP_DAYS
-    снимаются — в них IP заявок, кодов и входов, а политика § 5 обещает, что технические журналы
-    стираются сами. Строка `daily` об этом проходе остаётся (её пишет сам проход, после)."""
+    """Строки `audit` старше config.AUDIT_KEEP_DAYS (IP заявок, кодов, входов): политика § 5 обещает автоудаление."""
     edge = (now - timedelta(days=config.AUDIT_KEEP_DAYS)).strftime(db.TS)
     return con.execute("DELETE FROM audit WHERE at < ?", (edge,)).rowcount
 
@@ -398,6 +353,7 @@ def daily(now: datetime | None = None, send=mail.send, who: str = WHO) -> Report
         rep.failed.append(("_audit", repr(e)))
     with db.connect() as con:
         subs = con.execute(_SUBS).fetchall()
+    # каждая подписка — своя транзакция: отказ почты или ошибка одной клиники не трогает остальных
     for row in subs:
         try:
             with db.connect(immediate=True) as con:
@@ -442,9 +398,7 @@ def _push(rep: Report) -> None:
 
 
 def cards(who: str = CARDS_WHO) -> Report:
-    """Ежечасный проход (02.11): только settle_cards для попыток моложе CARDS_HOURS. Писем о
-    сроке, SMS и журнала здесь нет — это daily. Строки «прошёл» в журнал не пишет: 24 строки в
-    сутки ничего не говорят, а оплата и так оставляет свои (payment_paid, issue, mail)."""
+    """Ежечасный проход: только settle_cards моложе CARDS_HOURS; строки «прошёл» нет — оплата оставляет свои."""
     rep = Report(at=datetime.now(timezone.utc).strftime(db.TS))
     settle_cards(who, rep, timedelta(hours=CARDS_HOURS))
     _push(rep)
