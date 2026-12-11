@@ -260,9 +260,7 @@ class Server:
         except BaseException:
             self.__exit__(None, None, None)     # `with` его после отказа не позовёт
             raise
-        # 90 с, а не 40: 10.12 на медленном раннере Windows два сервера не
-        # успели подняться за 40 с, хотя обычно стартуют за секунды. Лишнее
-        # время тратится, только если сервер так и не поднялся.
+        # Медленный раннер Windows поднимает сервер дольше 40 с; запас тратится, лишь если сервер не поднялся.
         deadline = time.time() + START_TIMEOUT
         while time.time() < deadline:
             if self.proc.poll() is not None:
