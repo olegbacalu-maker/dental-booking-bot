@@ -25,12 +25,7 @@ from harness import ROOT, Result  # noqa: E402
 
 
 def suite_release_content(res: Result) -> None:
-    """Тесты клиента лежат в frontend/src, но содержанием выпуска не считаются.
-
-    ⛔ 07.10: коммит из одних тестов клиента `dev check` назвал «изменено
-    файлов: 2». История здесь своя, во временном репозитории: раннер CI
-    забирает исходники без истории и тегов.
-    """
+    """Тесты клиента и стенды оболочки — не содержание выпуска; репозиторий временный: CI берёт исходники без тегов."""
     sys.path.insert(0, str(ROOT / "scripts"))
     dev = importlib.import_module("dev")
     with tempfile.TemporaryDirectory() as tmp:
@@ -75,7 +70,7 @@ def suite_release_content(res: Result) -> None:
         # правка экрана — и файл с «test» в имени, который не тест
         client = commit({"frontend/src/features/Day.tsx": "2\n",
                          "frontend/src/utils/latest.ts": "2\n"})
-        # ⛔ 18.10: с Tauri клинике едут оболочка и мастер — а стенды оболочки нет
+        # клинике едут оболочка и мастер — а стенды оболочки нет
         stands = commit({"shell/dev/run.ps1": "2\n"})
         native = commit({"shell/src/main.rs": "2\n", "installer/DentPilot.iss": "2\n"})
 
@@ -85,8 +80,8 @@ def suite_release_content(res: Result) -> None:
             stat, tests = dev.shipped_since("v1.0.0", tests_only)
             res.check("коммит из одних тестов клиента — не содержание выпуска", stat, [])
             res.check("вычтенные тесты названы числом", tests, 3)
-            # ⚠️ Пара: БЕЗ вычета те же тесты обязаны посчитаться — иначе
-            # пустой счёт выше значил бы «git их не увидел», а не «вычтены».
+            # пара: без вычета те же тесты обязаны посчитаться — иначе
+            # пустой счёт выше значил бы «git их не увидел», а не «вычтены»
             keep = dev.CLIENT_TESTS
             dev.CLIENT_TESTS = ()
             try:
@@ -145,12 +140,7 @@ def suite_release_content(res: Result) -> None:
 
 
 def suite_child_temp(res: Result) -> None:
-    """Временное запусков dev — на диске проекта, а не в %TEMP% (14.10).
-
-    Диск C у Олега на 100 ГБ и вечно полон, а мутация держит до конца около 110
-    копий дерева, прогон — сотни песочниц серверов. Вернись TEMP детей на C —
-    заметно было бы только по заполняющемуся диску, а не по красному.
-    """
+    """Временное запусков dev — на диске проекта, а не в %TEMP%: вернись оно на C, видно было бы только по диску."""
     sys.path.insert(0, str(ROOT / "scripts"))
     dev = importlib.import_module("dev")
     was = os.environ.pop("DP_TEMP", None)
@@ -180,14 +170,7 @@ def suite_child_temp(res: Result) -> None:
 
 
 def suite_sandbox_dir(res: Result) -> None:
-    """Песочница `up` — на диске проекта, а не в %LOCALAPPDATA% (17.10).
-
-    Claude Desktop (пакет MSIX) уводит запись своих процессов в AppData в свою
-    LocalCache: у окна Олега и у сессии Claude были РАЗНЫЕ `dental.db` при
-    общих `-wal`/`-shm`, и база ломалась то одной стороне («malformed»), то
-    другой («locked»). Вернись песочница туда — красного не будет нигде, только
-    «у меня не запускается» у человека в обычном окне.
-    """
+    """Песочница `up` — на диске проекта, а не в %LOCALAPPDATA%: поломку там видит лишь человек в обычном окне."""
     sys.path.insert(0, str(ROOT / "scripts"))
     dev = importlib.import_module("dev")
     was = os.environ.pop("DP_SANDBOX", None)
@@ -213,15 +196,7 @@ def suite_sandbox_dir(res: Result) -> None:
 
 
 def suite_up_listener(res: Result) -> None:
-    """`up` находит прошлый сервер на порту (09.11.2026).
-
-    На Windows 11 26300 у слушающего сокета поле состояния — мусор (`CLOSED`,
-    `FIN_WAIT_1`, а с числом 0 netstat строку не печатает вовсе), и разбор
-    netstat по `LISTENING` молча не находил прошлый сервер: второй `up` падал
-    10048, а запросы продолжал получать старый процесс. Проверка — живым
-    сокетом этого же прогона: слушатель обязан найтись с первого раза и при
-    IPv4, и при IPv6, а привязанный, но не слушающий сокет — нет.
-    """
+    """`up` находит прошлый сервер на порту: живой сокет прогона — с первого раза, IPv4 и IPv6; без listen — нет."""
     if sys.platform != "win32":
         res.ok("слушатели порта — только на Windows (пропуск)", True)
         return
@@ -254,14 +229,7 @@ def _workflow() -> str:
 
 
 def suite_ci_parts(res: Result) -> None:
-    """Части прогона CI — все наборы ровно по разу (10.11).
-
-    Движок в CI идёт N работами, каждая — `run_tests.py --part k/N`. Потерянный
-    набор не краснеет нигде: его просто никто не гонит. Поэтому здесь — что
-    деление покрывает всё при любом N, и что список частей в workflow — ровно
-    1..N, а N в команде — число работ, а не второе число, которое можно забыть
-    поднять.
-    """
+    """Части прогона CI — все наборы ровно по разу: потерянный набор не краснеет нигде, его просто никто не гонит."""
     rt = sys.modules.get("run_tests") or importlib.import_module("run_tests")
     suites = rt.SUITES
     res.ok("наборы нашлись", len(suites) > 100, f"наборов {len(suites)}")
@@ -417,12 +385,7 @@ def suite_serial(res: Result) -> None:
 
 
 def suite_ci_mutation(res: Result) -> None:
-    """Мутация в CI — только когда тронуты сторожа, правило одно с `dev test` (10.11).
-
-    ⛔ Ошибка в сторону «не гнать» молчит: сторож сломан, мутации нет, всё
-    зелёное. Поэтому каждый неясный случай обязан давать «гнать», и пары ниже
-    это держат так же, как случай «не нужно».
-    """
+    """Мутация в CI — только когда тронуты сторожа; ошибка в сторону «не гнать» молчит, поэтому неясное — «гнать»."""
     sys.path.insert(0, str(ROOT / "scripts"))
     dev = importlib.import_module("dev")
     res.check("сторожа в рабочем дереве (как пишет git status на Windows)",
@@ -501,13 +464,7 @@ def suite_ci_mutation(res: Result) -> None:
 
 
 def suite_test_mutation(res: Result) -> None:
-    """`dev test` зовёт мутацию и тогда, когда сторожа тронуты В КОММИТАХ.
-
-    Ветка, принёсшая правило в `test_structure.py` коммитами, на посадке в
-    локальный main мутацию не звала: смотрелось только рабочее дерево, а в
-    нём было чисто. База — точка расхождения HEAD с `origin/main`, без fetch.
-    ⛔ Ошибка в сторону «не гнать» молчит, поэтому неясное — «гнать».
-    """
+    """`dev test` зовёт мутацию и тогда, когда сторожа тронуты В КОММИТАХ; неясное — «гнать»: «не гнать» молчит."""
     sys.path.insert(0, str(ROOT / "scripts"))
     dev = importlib.import_module("dev")
     res.check("база — origin/main", dev.TEST_BASE, "origin/main")
