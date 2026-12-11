@@ -1,7 +1,4 @@
-"""API программы клиники `/v1/*` (03.11, из main.py): файл лицензии (L13), обновления,
-ссылки «Plătește acum» и «Deschide contul clinicii», SMS-пакет и уведомления sms.md, заявка
-пробного и код нового компьютера, подтверждение ящика, акт акцепта условий. Вход — Bearer-токен
-клиники; ответы — JSON."""
+"""API программы клиники `/v1/*`: лицензия, обновления, оплата, кабинет, SMS, пробный, ящик, акт; вход — Bearer."""
 from __future__ import annotations
 
 import json
@@ -15,13 +12,13 @@ from fastapi.responses import JSONResponse, Response
 
 from . import (account, config, contlink, db, emailconf, fleet, license, maib, mail, payments, paylink, plink, revoke,
                sms, smsmd, terms, trial, updates, views, web)
-from . import login as elogin  # ⚠️ не `login`: так зовётся маршрут входа админки (routes_admin)
+from . import login as elogin  # не `login`: так зовётся маршрут входа админки (routes_admin)
 
 log = logging.getLogger("cloud")
 router = APIRouter()
 
 
-# ---------- автообновление файла (L13): программа клиники спрашивает сама ----------
+# ---------- автообновление файла: программа клиники спрашивает сама ----------
 
 
 def _bearer(request: Request) -> str:
@@ -40,9 +37,8 @@ def license_renew(request: Request, seq: int = 0) -> Response:
     token = _bearer(request)
     if not token:
         return JSONResponse({"ok": False, "code": "token_missing"}, status_code=401)
-    # замок записи с начала (06.11): маршрут пишет след при каждом запросе, а программа на старте
-    # шлёт три запроса разом — отложенная транзакция, уже прочитав, получала «database is locked»
-    # вместо ожидания соседа (500 в бою; tests/test_lock.py)
+    # замок записи с начала: маршрут пишет след на каждый запрос, а программа на старте шлёт три разом —
+    # отложенная транзакция, уже прочитав, получала бы «database is locked» (tests/test_lock.py)
     with db.connect(immediate=True) as con:
         c = con.execute("SELECT * FROM clinics WHERE renew_token=? AND renew_token<>''",
                         (token,)).fetchone()
@@ -52,9 +48,9 @@ def license_renew(request: Request, seq: int = 0) -> Response:
                           (c["id"],)).fetchone()
         con.execute("UPDATE clinics SET renew_at=?, renew_seq=? WHERE id=?",
                     (db.now_iso(), max(0, seq), c["id"]))
-        fleet.touch(con, c["id"], fleet.from_request(request), max(0, seq))   # флот (02.10)
-        mailbox = emailconf.headers(c)      # подтверждён ли ящик — рядом с файлом, не в нём (27.10)
-        mailbox.update(terms.headers(con, c))   # последняя принятая версия условий (29.10, terms.py)
+        fleet.touch(con, c["id"], fleet.from_request(request), max(0, seq))   # флот
+        mailbox = emailconf.headers(c)      # подтверждён ли ящик — рядом с файлом, не в нём
+        mailbox.update(terms.headers(con, c))   # последняя принятая версия условий (terms.py)
         if row is None or row["seq"] <= seq:
             return Response(status_code=204, headers=mailbox)
         db.audit(con, "program", "renew", c["id"], f"файл {row['seq']} забран программой (у неё был {seq})")
@@ -63,10 +59,7 @@ def license_renew(request: Request, seq: int = 0) -> Response:
 
 @router.get(updates.API_PATH)
 def update_api(channel: str = "stable", current: str = "") -> Response:
-    """Сервер обновлений (03.10): какая версия свежая для канала программы.
-    200 — выпуск новее `current` (версия, страница, файлы со ссылкой, размером и
-    sha256); 204 — новее нет; 503 — сервер сам не знает, программа идёт к GitHub.
-    Без входа и без токена: выпуски публичны, а программа проверяет ответ сама."""
+    """Сервер обновлений, без входа: 200 — выпуск новее `current`, 204 — новее нет, 503 — программа идёт к GitHub."""
     status, body = updates.answer(channel, current)
     if body is None:
         return Response(status_code=status)
@@ -75,8 +68,7 @@ def update_api(channel: str = "stable", current: str = "") -> Response:
 
 @router.post(paylink.API_PATH)
 def pay_link_api(request: Request) -> Response:
-    """Программа просит ссылку оплаты (02.10): тот же Bearer, что у /v1/license.
-    Ответ — адрес страницы /plata/<id> (сутки); повтор в пределах суток — та же."""
+    """Программа просит ссылку оплаты (Bearer как у /v1/license): /plata/<id> на сутки, повтор — та же."""
     token = _bearer(request)
     if not token:
         return JSONResponse({"ok": False, "code": "token_missing"}, status_code=401)
@@ -95,9 +87,7 @@ def pay_link_api(request: Request) -> Response:
 
 @router.post(contlink.API_PATH)
 def cont_link_api(request: Request) -> Response:
-    """Программа просит вход в кабинет (27.10, «Deschide contul clinicii»): тот же Bearer, что у
-    /v1/license. Ответ — одноразовая ссылка /cont/intra/<id> на contlink.TTL; каждое нажатие —
-    новая; больше contlink.PER_HOUR за час — 429."""
+    """«Deschide contul clinicii»: одноразовая /cont/intra/<id> на contlink.TTL, сверх contlink.PER_HOUR — 429."""
     token = _bearer(request)
     if not token:
         return JSONResponse({"ok": False, "code": "token_missing"}, status_code=401)
@@ -149,8 +139,7 @@ def _sms_answer(code: str, **extra) -> Response:
 
 
 def _sms_view(cid: str) -> dict:
-    """Счёт SMS и, рядом с ним, ожидающие ноты SMS клиники (05.11, `notes`): программа держит блок
-    ноты на экране, пока та ждёт оплаты. Поле добавочное — прежние ключи счёта не менялись."""
+    """Счёт SMS и добавочное поле `notes` — ожидающие ноты SMS: программа держит блок ноты, пока та ждёт оплаты."""
     with db.connect(immediate=True) as con:
         data = sms.view(con, cid)
         data["notes"] = web.sms_open_notes(con, web.clinic(con, cid))
@@ -209,7 +198,7 @@ def _sms_sender(cid: str, name) -> Response:
 
 @router.post("/v1/sms/sender")
 async def sms_sender(request: Request) -> Response:
-    """{name} → заявка на имя отправителя (requested); подача в sms.md — руками Олега."""
+    """{name} → заявка на имя отправителя (requested); подача в sms.md — руками администратора."""
     c, deny = await run_in_threadpool(_sms_clinic, request)
     if deny is not None:
         return deny
@@ -233,8 +222,8 @@ def _sms_order(c, body: dict, ip: str) -> Response:
     kind = payments.SMS_NAME if name else payments.SMS
     with payments.outbox() as box, db.connect(immediate=True) as con:      # письмо с нотой — после commit
         if name:
-            # год имени — та же логика, что у кабинета (web.sms_name_note): имя общее на кабинет
-            # (26.10), нота — главной клинике, на её ящик
+            # год имени — та же логика, что у кабинета (web.sms_name_note): имя общее на кабинет,
+            # нота — главной клинике, на её ящик
             code, c, p, created = web.sms_name_note(con, c, "program")
             if code:
                 return _sms_answer(code)
@@ -245,9 +234,8 @@ def _sms_order(c, body: dict, ip: str) -> Response:
             if code:
                 return _sms_answer(code, **({"packs": sms.packs()} if code == "sms_pack" else {}))
             created = outcome != payments.EXISTS
-        # Карта — на нашей странице оплаты, кнопкой после галочки условий (23.10): ссылка maib
-        # живёт минуты (maib.PAY_TTL) и рождается по клику (payments.card_link), поэтому ни программе, ни
-        # письму её не даём. Программа (2.0.9) показывает `pay_url` ссылкой «Plătește cu cardul».
+        # карта — на нашей странице оплаты после галочки условий: ссылка maib живёт минуты (maib.PAY_TTL)
+        # и рождается по клику (payments.card_link), поэтому ни программе, ни письму её не даём
         page = paylink.for_mail(con, c, "program") if maib.enabled() else None
         if created and c["email"]:
             # то же письмо, что у кабинета (web.sms_note_letter): собрать здесь, отправить после commit
@@ -381,7 +369,7 @@ async def link_result(request: Request) -> Response:
     return JSONResponse(await run_in_threadpool(_link_result, c["id"], items))
 
 
-# ---------- заявка на пробный из программы (26.09): активация без файла ----------
+# ---------- заявка на пробный из программы: активация без файла ----------
 
 TRIAL_BODY_MAX = 16 * 1024       # заявка — полкилобайта; чужой мегабайт до разбора не доходит
 
@@ -394,13 +382,7 @@ def _api_err(code: str, status: int) -> Response:
 
 def _trial_program(f: dict, ip: str, ident: dict | None = None,
                    accept: tuple[str, str] = ("", "")) -> tuple[str, str, str, dict | None]:
-    """Заявка из программы → (исход, токен или '', verify_id или '', акт или None). В потоке: база
-    и письма блокируют. На повтор — код на e-mail, который у клиники уже записан.
-    `ident` — личность машины из заголовков (флот): компьютер привязывается к
-    новой клинике сразу, при повторе — только после кода (чужой IDNO в заявке
-    не должен приписать чужой компьютер клинике). `accept` — (версия условий, кто принял) из
-    тела заявки (29.10, terms.py): новой клинике — строка акта и квитанция в ответе; без версии
-    (старая программа) — как раньше, с одним `consent_at`."""
+    """Заявка из программы → (исход, токен, verify_id, акт); при повторе компьютер привязывает только код, не чужой IDNO."""
     vid = code = ""
     act = None
     with payments.outbox() as box, db.connect(immediate=True) as con:      # письмо о пробном — после commit
@@ -415,9 +397,8 @@ def _trial_program(f: dict, ip: str, ident: dict | None = None,
         else:
             if accept[0]:
                 act = terms.view(terms.record(con, clinic["id"], accept[0], accept[1], terms.SRC_TRIAL, ip, ident))
-            # ⚠️ Строка клиники — ЗАНОВО: в режиме auto submit уже выдал файл, и токен
-            # родился внутри выдачи. По старой строке renew_token завёл бы второй и
-            # переписал первый — файл в руках программы перестал бы узнаваться (401).
+            # строка клиники — ЗАНОВО: в режиме auto submit уже выдал файл с токеном; по старой строке
+            # renew_token завёл бы второй, и файл в руках программы перестал бы узнаваться (401)
             fresh = con.execute("SELECT * FROM clinics WHERE id=?", (clinic["id"],)).fetchone()
             token = license.renew_token(con, fresh)
             fleet.touch(con, clinic["id"], ident)
@@ -433,7 +414,7 @@ def _trial_program(f: dict, ip: str, ident: dict | None = None,
             vid = ""                   # кода у клиники нет — и вводить нечего
     elif vid:
         # повтор той же просьбы (trial.CODE_REPEAT): прежний код уже в ящике, его verify_id — тот же;
-        # ни письма клинике, ни второго письма Олегу о том же повторе
+        # ни письма клинике, ни второго письма администратору о том же повторе
         return outcome, token, vid, act
     trial.notify(clinic, outcome, ip, f, trial.ORIGIN_PROGRAM)
     if outcome == trial.REQUESTED:
@@ -479,16 +460,13 @@ async def trial_api(request: Request) -> Response:
     out = {"ok": True, "state": "issued" if outcome in (trial.ISSUED, trial.ISSUED_UNMAILED) else "requested",
            "url": license.renew_url(), "token": token}
     if act is not None:
-        out["terms"] = act                   # квитанция акта (29.10): программа кладёт её в папку contract
+        out["terms"] = act                   # квитанция акта: программа кладёт её в папку contract
     return JSONResponse(out)
 
 
 def _verify_program(vid: str, code: str, ip: str, ident: dict | None = None,
                     accept: tuple[str, str] = ("", "")) -> tuple[str, dict | None]:
-    """Код → (токен клиники или '', акт или None). Строка клиники — свежая: токен мог родиться
-    только что. Верный код — и компьютер привязан к клинике (флот). 6 цифр — код из письма (клиника,
-    которую нашла заявка); 7 цифр — код кабинета (26.10): клиника, для которой код выдан.
-    `accept` — (версия условий, кто принял) из тела (29.10): верный код — строка акта source=verify."""
+    """Код (6 цифр — из письма, 7 — кабинета) → (токен клиники или '', акт или None); компьютер — к клинике."""
     with db.connect(immediate=True) as con:
         if account.is_cabinet_code(code):
             clinic = account.use_code(con, vid, code, ip, (ident or {}).get("id", ""))
@@ -501,6 +479,7 @@ def _verify_program(vid: str, code: str, ip: str, ident: dict | None = None,
         fleet.touch(con, clinic["id"], ident)
         act = (terms.view(terms.record(con, clinic["id"], accept[0], accept[1], terms.SRC_VERIFY, ip, ident))
                if accept[0] else None)
+        # строка клиники — свежая, из проверки кода: токен мог родиться только что
         return license.renew_token(con, clinic), act
 
 
@@ -535,11 +514,8 @@ async def trial_verify(request: Request) -> Response:
     return JSONResponse(out)
 
 
-# ---------- подтверждение ящика клиники (27.10, план В; emailconf.py) ----------
-#
-# Программа (Bearer — токен файла, как у /v1/license и /v1/pay-link): «Retrimite», код, «Schimbă
-# adresa». Отказы — `_api_err`: код и румынский текст, программа показывает его как есть. Письмо —
-# после транзакции, как у кода активации.
+# ---------- подтверждение ящика клиники (emailconf.py) ----------
+# программа (Bearer — токен файла): «Retrimite», код, «Schimbă adresa»; письмо — после транзакции
 
 EMAIL_BODY_MAX = 4 * 1024
 
@@ -599,8 +575,7 @@ async def email_code_api(request: Request) -> Response:
 
 @router.post(emailconf.API_CHANGE)
 async def email_change_api(request: Request) -> Response:
-    """«Schimbă adresa»: лечение опечатки — новый ящик и код на него. ⛔ Только пока ящик не
-    подтверждён (emailconf.change): подтверждённый меняет кабинет или Олег."""
+    """«Schimbă adresa»: опечатка — новый ящик и код на него; только пока ящик не подтверждён (emailconf.change)."""
     token, ip = _bearer(request), web.ip(request)
     if not token:
         return JSONResponse({"ok": False, "code": "token_missing"}, status_code=401)
@@ -641,11 +616,8 @@ async def email_confirm_api(request: Request) -> Response:
     return await run_in_threadpool(_email_check, token, code, ip)
 
 
-# ---------- акт акцепта условий (29.10, terms.py) ----------
-#
-# Программа (Bearer — токен файла, как у /v1/license): повторное принятие новой версии условий —
-# баннер «Termenii și condițiile s-au actualizat» в программе. Кабинет: список актов своей клиники
-# и печатная страница акта (экземпляр клиники к общему договору). Разбор — terms.py.
+# ---------- акт акцепта условий (terms.py) ----------
+# программа (Bearer — токен файла): принятие новой версии условий из баннера программы
 
 
 def _terms_accept(token: str, ip: str, body: dict, ident: dict | None) -> Response:

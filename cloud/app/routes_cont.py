@@ -1,7 +1,4 @@
-"""Кабинет клиники `/cont*` (03.11, из main.py): вход Google и кодом на e-mail, вход кнопкой
-программы, регистрация, данные, нота и общая нота, SMS-имя и заявление, документы и образцы 195,
-«Adaugă clinică», код компьютера, акты акцепта. Каждый маршрут /cont… разобран в
-`tests/test_contlink.py::ROUTES`."""
+"""Кабинет клиники `/cont*`: вход, данные, ноты, SMS, документы, филиалы; маршрут — строкой в `test_contlink.py::ROUTES`."""
 from __future__ import annotations
 
 import json
@@ -16,16 +13,14 @@ from . import (account, ads, auth, cabinet, config, contlink, contracts, db, dow
                maib, mail,
                modele, payments, paylink, plink, push, pwa, receipts, revoke, sms, sms_guide, sms_paper, smsreport, terms, tiers,
                trial, views, web)
-from . import login as elogin  # ⚠️ не `login`: так зовётся маршрут входа админки (routes_admin)
+from . import login as elogin  # не `login`: так зовётся маршрут входа админки (routes_admin)
 
 log = logging.getLogger("cloud")
 router = APIRouter()
 
 
-# ---------- кабинет клиники (шаг 3, 01.10): вход через Google, /cont ----------
-#
-# Публичная часть сервера по-румынски, своя кука (dp_cont), без админки.
-# Поток входа — account.py; здесь только маршруты: что показать и куда вести.
+# ---------- кабинет клиники: вход, /cont ----------
+# своя кука (dp_cont), без админки; поток входа — account.py, здесь только маршруты
 
 
 def _cookie_args() -> dict:
@@ -83,11 +78,9 @@ def _cont_row(con, c) -> dict:
 
 
 def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Response:
-    """Кабинет: дашборд открытой клиники по вкладкам (`?c=` — какой; без него — открытой последней),
-    у записи с несколькими клиниками — чипы клиник под заголовком (26.10, 29.10). `tab` — вкладка
-    по умолчанию (/cont/documente)."""
-    # замок записи с начала (06.11): переход на другую клинику кабинета пишет `accounts.clinic_id`
-    # после чтения — отложенная транзакция отвечала бы 500, если сосед успел записать (test_tx)
+    """Кабинет открытой клиники по вкладкам (`?c=` — какой, без него — последняя); `tab` — вкладка по умолчанию."""
+    # замок записи с начала: переход на другую клинику пишет `accounts.clinic_id` после чтения —
+    # отложенная транзакция отвечала бы 500, если сосед успел записать (test_tx)
     lang = entry_text.of(request.query_params.get(entry_text.PARAM))
     with db.connect(immediate=True) as con:
         acc = _current_account(con, request)
@@ -113,9 +106,8 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
         q = f"?c={cl['id']}" if len(mine) > 1 else ""
         sa = con.execute("SELECT * FROM sms_accounts WHERE clinic_id=?", (cl["id"],)).fetchone()
         smsinfo = None
-        # пакеты SMS (05.11) — у СВОЕЙ клиники, и у филиала из кнопки программы тоже: остаток,
-        # прайс, кому не продаётся (те же коды, что программе — web.SMS_CLOSED). Только чтение:
-        # счёт не заводится просмотром
+        # пакеты SMS — у СВОЕЙ клиники, и у филиала из кнопки программы; коды отказа — те же, что
+        # программе (web.SMS_CLOSED); только чтение: счёт не заводится просмотром
         smsshop = None
         if sms.offered(sa):
             why = sms.blocked(con, cl["id"], sa, datetime.now(timezone.utc))
@@ -128,20 +120,19 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
             month = smsreport.clinic_month(con, cl["id"], request.query_params.get("luna", ""), now)
             stats = {"sms": month, "links": plink.month_stats(con, cl["id"], month["start"], month["end"]),
                      "premium": plink.right(con, cl["id"], now) is not None, "basic": why == "sms_basic"}
-        # вход кнопкой программы (27.10): одна клиника; в кабинете ли она с другими — только для
+        # вход кнопкой программы: одна клиника; в кабинете ли она с другими — только для
         # текста о коде компьютера, без их имён
         scoped = account.scoped(acc)
         branch = scoped and len(cabinet.of(con, cl["id"])) > 1
         if sms.offered(sa) and not (scoped and sms.name_owner(con, cl["id"]) != cl["id"]):
-            # ⛔ имя SMS филиала — у главной клиники: сессии кнопки филиала оно не открывается
-            # имя общее на кабинет (26.10): заявка, заявление и год — у главной клиники; строка счёта
-            # не заводится просмотром: без неё — «имени нет»
+            # имя общее на кабинет — у главной клиники, сессии кнопки филиала не открывается;
+            # строка счёта не заводится просмотром: без неё — «имени нет»
             owner = web.clinic(con, sms.name_owner(con, cl["id"]))
             osa = con.execute("SELECT * FROM sms_accounts WHERE clinic_id=?", (owner["id"],)).fetchone()
             mine_name = owner["id"] == cl["id"]
             smsinfo = {"acc": osa, "from": sms.sender_for(con, cl["id"]), "suggest": sms.suggest(owner["name"]),
                        "paper": sms_paper.current(con, owner["id"]), "missing": sms_paper.missing(owner),
-                       # год имени (05.11): цена прайса, ожидающая нота хозяйки имени, продаётся ли
+                       # год имени: цена прайса, ожидающая нота хозяйки имени, продаётся ли
                        "name_price": config.SMS_NAME_PRICE, "name_closed": smsshop["closed"],
                        "name_note": payments.open_of(con, owner["id"], payments.SMS_NAME),
                        "year": sms.year_of(con, owner["id"]),
@@ -149,7 +140,7 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
                        "idno": len(cl["idno"] or "") == 13,
                        "clinic": owner, "shared": "" if mine_name else owner["name"],
                        "data_href": "#clinica" if mine_name else f"/cont?c={owner['id']}#clinica"}
-        # вкладка «Documente» (29.10, contracts.py): экземпляры клиники и акты акцепта (terms.py)
+        # вкладка «Documente»: экземпляры клиники и акты акцепта (terms.py)
         docs_mine = contracts.of_clinic(con, cl["id"])
         docs_fragment = contracts.terms_fragment(con, cl, q)
         modele_sms = modele.sms_on(sa)
@@ -182,10 +173,7 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
 
 @router.get("/", response_class=HTMLResponse)
 def root() -> Response:
-    """Корень облака — кабинет клиники (09.11): гость на /cont уходит ко входу (Google или код на
-    e-mail), вошедший видит свой кабинет. До 09.11 корень вёл на /admin, и первая посторонняя
-    клиника, открыв адрес облака, вписала свой e-mail во вход администратора. Админка — только
-    прямым адресом /admin; ссылок на неё с публичных страниц нет (test_robots.suite_root)."""
+    """Корень облака — кабинет клиники; админка только прямым адресом /admin (test_robots.suite_root)."""
     return RedirectResponse("/cont", status_code=303)
 
 
@@ -196,9 +184,8 @@ def cont_home(request: Request, msg: str = "", c: str = "") -> Response:
 
 @router.get(contlink.PATH + "/{lid}", response_class=HTMLResponse)
 def cont_from_program_page(lid: str) -> Response:
-    """Вход из программы, шаг 1: страница с кнопкой «Intră în contul clinicii» (POST сюда же).
-    ⛔ GET ничего не гасит (канарейка 2.3.0, 27.10): окно программы открывало адрес само, прежде
-    чем отдать его браузеру Windows, — и тот получал 410. Мёртвая или истёкшая — 410 словами."""
+    """Вход из программы, шаг 1: страница с кнопкой (POST сюда же); мёртвая или истёкшая ссылка — 410."""
+    # GET ничего не гасит: окно программы открывает адрес само, прежде чем отдать браузеру, — тот получил бы 410
     with db.connect() as con:
         c = contlink.peek(con, lid)
     if c is None:
@@ -208,10 +195,7 @@ def cont_from_program_page(lid: str) -> Response:
 
 @router.post(contlink.PATH + "/{lid}", response_class=HTMLResponse)
 def cont_from_program(request: Request, lid: str) -> Response:
-    """Одноразовый вход из программы, шаг 2 (27.10, contlink.py): ссылка жива и не открыта — гаснет,
-    кука кабинета «только эта клиника» → /cont. Уже вошедший во весь кабинет с этой клиникой —
-    остаётся при своём входе (ссылка всё равно гаснет). Иначе — 410 словами: нажать кнопку снова.
-    В журнал — адрес и браузер (User-Agent): кто вошёл, разбирается без гаданий."""
+    """Вход из программы, шаг 2: ссылка гаснет, кука «только эта клиника»; вошедший во весь кабинет — при своём входе."""
     if not auth.same_origin_post(request):
         return Response(status_code=403)
     ip = web.ip(request)
@@ -244,8 +228,7 @@ def cont_login(request: Request, msg: str = "", lang: str = "") -> Response:
 
 @router.post("/cont/login/email", response_class=HTMLResponse)
 def cont_login_email(request: Request, email: str = Form(""), lang: str = Form("")) -> Response:
-    """Вход без Google (02.10): код на введённый ящик. Ответ одинаков для любого
-    годного ящика; лимиты — login.py; письмо — после транзакции."""
+    """Вход без Google: код на введённый ящик; ответ одинаков для любого годного ящика, лимиты — login.py."""
     if not auth.same_origin_post(request):
         return Response(status_code=403)
     with db.connect() as con:
@@ -586,11 +569,7 @@ def cont_register(request: Request, msg: str = "", lang: str = "") -> Response:
 def cont_register_submit(request: Request, name: str = Form(""), idno: str = Form(""),
                          contact_name: str = Form(""), phone: str = Form(""), consent: str = Form(""),
                          lang: str = Form("")) -> Response:
-    """Регистрация = заявка на пробный теми же правилами, что /proba (лимит с адреса,
-    trial.clean, одна клиника на IDNO/e-mail); e-mail — ящик Google. Повтор по IDNO
-    (директор входит личным Gmail, а клиника заведена с другим ящиком) — код на
-    ящик клиники, как у программы на новом компьютере: страница кода, письмо
-    Олегу. Ящика у клиники нет или лимит — 409 словами."""
+    """Регистрация = заявка на пробный правилами /proba; повтор по IDNO — код на ящик клиники, нет ящика — 409."""
     if not auth.same_origin_post(request):
         return Response(status_code=403)
     with db.connect() as con:
@@ -727,10 +706,7 @@ def cont_edit(request: Request, name: str = Form(""), idno: str = Form(""), cont
 @router.post("/cont/nota")
 def cont_note(request: Request, months: str = Form("1"), method: str = Form(payments.TRANSFER),
               tier: str = Form(""), terms: str = Form(""), c: str = "") -> Response:
-    """Нота на абонемент из кабинета: тот же выбор, что на странице оплаты
-    (payments.choose — вариант и срок, другой заменяет открытую ноту, долг один); карта —
-    только при настроенном maib; ⛔ без галочки условий — нет (требование maib). Письмо с
-    нотой — как из админки, после commit ноты; maib — вне транзакции (`web.card_go`)."""
+    """Нота на абонемент из кабинета: выбор как на странице оплаты; без галочки условий — нет (требование maib)."""
     if not auth.same_origin_post(request):
         return Response(status_code=403)
     m = web.months(months)
@@ -753,10 +729,10 @@ def cont_note(request: Request, months: str = Form("1"), method: str = Form(paym
         try:
             p, outcome = payments.choose(con, cl, tier or tiers.pick(sub), m, acc["email"])
         except ValueError as e:
-            # клиника в открытой общей ноте кабинета (26.10) — своя нота не выставляется
+            # клиника в открытой общей ноте кабинета — своя нота не выставляется
             why = "in_group" if str(e) == payments.HELD else "tier_not_sold"
             return RedirectResponse(_cont_to(con, acc, cl["id"], why), status_code=303)
-        # акт акцепта (07.11): choose сам ставит terms_at и новой ноте, и той же без отметки — новизну
+        # акт акцепта: choose сам ставит terms_at и новой ноте, и той же без отметки — новизну
         # галочки говорит `prior`, снятый до него
         web.cont_terms(con, p, outcome != payments.EXISTS or not prior["terms_at"], acc["email"], web.ip(request))
         if outcome != payments.EXISTS:
@@ -792,24 +768,15 @@ def cont_receipt(request: Request, number: str) -> Response:
     return web.pdf(row)
 
 
-# ---------- кабинет › SMS: пакеты и оплата нот SMS (05.11) ----------
-#
-# Слово Олега 05.11: «в админке клиники во вкладке SMS добавить и там эти пакеты» — покупка пакета
-# из кабинета, вторая дверь рядом с программой (Setări › SMS, она остаётся). Логика заказа одна
-# (web.sms_pack_note), путь денег — тот же, что у абонемента (payments, maib, receipts): своего
-# провода нет. Остаток и пакет — у СВОЕЙ клиники (у филиала свои); имя отправителя — у главной.
+# ---------- кабинет › SMS: пакеты и оплата нот SMS ----------
+# покупка пакета — вторая дверь рядом с программой: заказ один (web.sms_pack_note), путь денег — как у абонемента
 
 
 @router.post("/cont/sms/nota")
 def cont_sms_note(request: Request, pack: str = Form(""), ref: str = Form(""), name: str = Form(""),
                   method: str = Form(payments.TRANSFER), terms: str = Form(""), c: str = "") -> Response:
-    """Нота SMS из кабинета. `pack` — заказ пакета: нота (уже открытая на тот же пакет — она же, на
-    другой — заменяется, у клиники она одна), письмо с ней; картой — сразу на страницу банка.
-    `name` — год своего имени отправителя: имя общее на кабинет, нота — главной клинике
-    (web.sms_name_note); сессии кнопки филиала имя не открыто. `ref` — карта к ОЖИДАЮЩЕЙ ноте SMS:
-    пакет этой клиники или год имени её кабинета, как на странице оплаты. ⛔ Без галочки условий — нет (требование
-    maib); цена — из прайса сервера, не из формы. Письмо с нотой — после commit, maib — вне
-    транзакции (`web.card_go`)."""
+    """Нота SMS из кабинета: `pack` — пакет, `name` — год имени (нота главной), `ref` — карта к ожидающей ноте."""
+    # без галочки условий — нет (требование maib); цена — из прайса сервера, не из формы
     if not auth.same_origin_post(request):
         return Response(status_code=403)
     card = method == payments.CARD and maib.enabled()
@@ -854,7 +821,7 @@ def cont_sms_note(request: Request, pack: str = Form(""), ref: str = Form(""), n
             said = {payments.CREATED: "sms_note_created", payments.REPLACED: "sms_note_replaced"}.get(
                 outcome, "sms_note_exists")
             fresh = outcome != payments.EXISTS
-        # галочка — в terms_at ноты и акт акцепта (07.11), один раз на ноту (web.cont_terms)
+        # галочка — в terms_at ноты и акт акцепта, один раз на ноту (web.cont_terms)
         web.cont_terms(con, note, fresh, acc["email"], web.ip(request))
         if card:
             plan = payments.card_plan(con, note, buyer, web.ip(request))
@@ -864,16 +831,12 @@ def cont_sms_note(request: Request, pack: str = Form(""), ref: str = Form(""), n
     return RedirectResponse(back, status_code=303)
 
 
-# ---------- кабинет › SMS: имя отправителя и заявление (17.10, sms_paper.py) ----------
-#
-# Раздел виден, только когда пакет предложен клинике (sms.offered): клиника без
-# пакета про SMS в кабинете не видит ничего, как и в программе.
+# ---------- кабинет › SMS: имя отправителя и заявление (sms_paper.py) ----------
+# раздел виден, только когда пакет предложен клинике (sms.offered) — как и в программе
 
 
 def _cont_sms(request: Request, con):
-    """(учётная запись, открытая клиника, хозяйка имени, её счёт SMS) кабинета; счёт None —
-    пакет открытой клинике не предложен. Имя общее на кабинет (26.10): заявка, заявление и год —
-    у главной клиники (sms.name_owner). Клиника — из адреса формы (?c=)."""
+    """(запись, открытая клиника, хозяйка имени — главная, её счёт SMS или None — пакет не предложен)."""
     acc, cl = _cont_clinic(request, con, request.query_params.get("c", ""))
     if cl is None:
         return acc, None, None, None
@@ -881,7 +844,7 @@ def _cont_sms(request: Request, con):
     if not sms.offered(sa):
         return acc, cl, cl, None
     if account.scoped(acc) and sms.name_owner(con, cl["id"]) != cl["id"]:
-        return acc, cl, cl, None          # вход кнопкой программы филиала: имя кабинета не его (27.10)
+        return acc, cl, cl, None          # вход кнопкой программы филиала: имя кабинета не его
     owner = web.clinic(con, sms.name_owner(con, cl["id"]))
     return acc, cl, owner, sms.ensure(con, owner["id"])
 
@@ -958,11 +921,8 @@ def _cont_paper_save(request: Request, body: bytes, name: str) -> str:
 
 @router.post("/cont/sms/cerere")
 async def cont_sms_upload(request: Request) -> Response:
-    """Подписанное заявление (PDF) в базу; ставит «Заявление получено».
-    ⛔ Тело читается здесь, с потолком, а не штатным разбором формы: тот кладёт
-    файл на диск целиком, и потолок после него ничего не сберёг бы. Лишнее сверх
-    потолка дочитывается вхолостую (до DRAIN), чтобы браузер получил ответ «файл
-    велик», а не обрыв: ранний ответ при непрочитанном теле Windows рвёт RST."""
+    """Подписанное заявление (PDF) в базу, «Заявление получено»; тело — здесь с потолком, не штатным разбором формы."""
+    # штатный разбор кладёт файл на диск целиком; лишнее дочитывается вхолостую — иначе Windows рвёт RST, а не «файл велик»
     if not auth.same_origin_post(request):
         return Response(status_code=403)
     # вход — ДО чтения тела: без него аноним заставлял бы сервер читать до 32 МБ
@@ -1006,10 +966,8 @@ async def cont_sms_upload(request: Request) -> Response:
     return await back(code)
 
 
-# ---------- кабинет › документы (29.10, contracts.py): подписанные поставщиком PDF, экземпляр клиники ----------
-#
-# Документы поставщика общие: нужен только вход; экземпляр клиники — только СВОИХ клиник (как cont de
-# plată). Сессии кнопки программы (contlink) раздел открыт в пределах её клиники.
+# ---------- кабинет › документы (contracts.py): подписанные поставщиком PDF, экземпляр клиники ----------
+# документы поставщика общие — нужен только вход; экземпляр — только СВОИХ клиник (кнопке программы — своей)
 
 
 async def _read_upload(request: Request, limit: int) -> tuple[str, bytes, dict]:
@@ -1087,7 +1045,7 @@ def _cont_docs_back(request: Request, code: str) -> str:
 
 @router.get("/cont/documente", response_class=HTMLResponse)
 def cont_documents(request: Request, msg: str = "", c: str = "") -> Response:
-    """Раздел «Documente» — кабинет, открытый на этой вкладке (29.10): адрес живёт в письмах и в акте."""
+    """Раздел «Documente» — кабинет, открытый на этой вкладке: адрес живёт в письмах и в акте."""
     return _cont_dashboard(request, msg, c, tab="documente")
 
 
@@ -1106,9 +1064,7 @@ def cont_document_pdf(request: Request, doc: str) -> Response:
 
 @router.get("/cont/modele/{key}", response_class=HTMLResponse)
 def cont_model(request: Request, key: str, c: str = "") -> Response:
-    """Образец закона 195 с реквизитами клиники (31.10, modele.py) — страницей, для печати. Только своя
-    клиника (`?c=` филиала; чужая или неизвестная — на кабинет, без данных); неизвестный образец — 404.
-    `no-store`: в странице реквизиты клиники."""
+    """Образец закона 195 с реквизитами СВОЕЙ клиники — страницей для печати; `no-store`: в ней реквизиты."""
     with db.connect() as con:
         acc = _current_account(con, request)
         if acc is None:
@@ -1172,10 +1128,8 @@ async def cont_document_upload(request: Request) -> Response:
     return RedirectResponse(await run_in_threadpool(_cont_docs_back, request, code), status_code=303)
 
 
-# ---------- кабинет › клиники кабинета (26.10): «Adaugă clinică», код компьютера, общая нота ----------
-#
-# Филиал = ещё одна клиника в том же кабинете (Олег 26.10, cabinet.py): своя лицензия, пробный,
-# подписка и база; общие — вход, общая нота и имя отправителя SMS.
+# ---------- кабинет › клиники кабинета: «Adaugă clinică», код компьютера, общая нота ----------
+# филиал = ещё одна клиника кабинета (cabinet.py): своя лицензия, подписка и база; общие — вход, общая нота, имя SMS
 
 
 @router.get("/cont/clinica-noua", response_class=HTMLResponse)
@@ -1196,13 +1150,7 @@ def cont_add_submit(request: Request, c: str = "", name: str = Form(""), address
                     phone: str = Form(""), contact_name: str = Form(""), email: str = Form(""),
                     idno: str = Form(""), consent: str = Form(""), tier: str = Form(""),
                     months: str = Form("")) -> Response:
-    """Ещё одна клиника кабинета теми же правилами и лимитом, что регистрация, но без пробного и
-    без одобрения Олега (Олег 27.10, trial.NO_TRIAL): сразу на абонементе выбранного варианта и
-    срока — нота за первый период и файл на срок её оплаты (account.start_paid); нота — письмом
-    на ящик новой клиники. Тот же IDNO и ящик разрешены внутри кабинета, чужой клинике —
-    «add_duplicate» и письмо Олегу. Ответ — страница с кодом компьютера новой клиники (виден один
-    раз; программа активируется им и сразу получает файл), вход в неё — у всех записей кабинета;
-    она же открыта."""
+    """Ещё одна клиника кабинета: правила регистрации, без пробного — сразу нота и файл; ответ — код компьютера."""
     if not auth.same_origin_post(request):
         return Response(status_code=403)
     with db.connect() as con:
@@ -1250,7 +1198,7 @@ def _add_unpaid(con, cl) -> str:
     """Текст отказа «Adaugă clinică», пока у клиники кабинета просрочена первая нота
     (account.overdue_first), или ''. Заявкой не считается: лимит заявок не тратит."""
     if revoke.in_cabinet(con, cl["id"]):
-        # лицензия клиники кабинета отозвана (11.11): новая клиника получила бы файл на срок оплаты
+        # лицензия клиники кабинета отозвана: новая клиника получила бы файл на срок оплаты
         # первой ноты — в обход отзыва
         return views.cont_text("revoked")
     late = account.overdue_first(con, cl["id"])
@@ -1261,14 +1209,7 @@ def _add_unpaid(con, cl) -> str:
 
 
 def _added_letter(con, c, p, who: str) -> list:
-    """Клинике из «Adaugă clinică» — одно письмо: включена, срок на оплату, нота первого периода с
-    реквизитами. СОБРАТЬ в транзакции (ссылка страницы оплаты, код подтверждения ящика — записи в
-    базу), отправить после её commit (06.11; раньше SMTP шёл под её замком записи) → список для
-    `box.add`: пуст или одно письмо. Ушло — напоминание «нота» за этот срок задача уже не шлёт
-    (отметка jobs.INVOICE — `remind` письма, пишется после удачной отправки: у срока на оплату её
-    окно открыто с первого дня); не ушло — пришлёт задача. Ящик не подтверждён (не совпал со входом
-    кабинета, emailconf.on_new_clinic) — в том же письме «Confirmă adresa» и код, как в письме о
-    лицензии (license.letter_latest): одно письмо, не два."""
+    """Одно письмо новой клинике кабинета (нота первого периода и «Confirmă adresa») для `box.add`: пусто или одно."""
     sub = con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (c["id"],)).fetchone()
     if p is None or sub is None or not c["email"]:
         return []
@@ -1284,6 +1225,7 @@ def _added_letter(con, c, p, who: str) -> list:
     except (RuntimeError, ValueError) as e:
         log.error("письмо новой клинике кабинета %s не отправлено: %r", c["id"], e)
         return []
+    # отметка jobs.INVOICE обязательна: окно напоминания о ноте открыто с первого дня — без неё задача пришлёт вторую
     return [(True, mail.Letter(c["email"], subject, body, c["id"], who, f"клиника добавлена, нота {p['reference']}",
                                f"письмо новой клинике кабинета {c['id']}",
                                remind=(c["id"], jobs.INVOICE, sub["valid_until"])))]
@@ -1319,7 +1261,7 @@ def _group_state(con, acc):
 
 @router.get("/cont/nota-comuna", response_class=HTMLResponse)
 def cont_group(request: Request, msg: str = "") -> Response:
-    """Общая нота на клиники кабинета (Олег 26.10: «Нужен и общий счёт на все клиники кабинета»)."""
+    """Общая нота на клиники кабинета."""
     with db.connect() as con:
         acc = _current_account(con, request)
         if acc is None:
@@ -1348,7 +1290,7 @@ def _group_submit(request: Request, form: dict, ip: str) -> Response:
                 return RedirectResponse(f"{back}?msg=group_gone", status_code=303)
             if not card:
                 return RedirectResponse(f"{back}?msg=no_card", status_code=303)
-            web.cont_terms(con, pending, False, acc["email"], ip)   # terms_at и акт — один раз на ноту (07.11)
+            web.cont_terms(con, pending, False, acc["email"], ip)   # terms_at и акт — один раз на ноту
             plan = payments.card_plan(con, pending, web.clinic(con, pending["clinic_id"]), ip)
         else:
             picks = []
@@ -1368,7 +1310,7 @@ def _group_submit(request: Request, form: dict, ip: str) -> Response:
             except ValueError as e:
                 why = {"too_many": "group_too_many", "months": "bad_months"}.get(str(e), "tier_not_sold")
                 return RedirectResponse(f"{back}?msg={why}", status_code=303)
-            web.cont_terms(con, p, True, acc["email"], ip)          # акт каждой клиники строк (07.11)
+            web.cont_terms(con, p, True, acc["email"], ip)          # акт каждой клиники строк
             box.add([(True, web.payment_letter(con, payer, p, acc["email"]))])
             if card:
                 plan = payments.card_plan(con, p, payer, ip)

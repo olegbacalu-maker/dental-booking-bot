@@ -1,5 +1,4 @@
-"""Оплата клиники (03.11, из main.py): страница /plata/<ключ> (вне /admin и без входа —
-cloud.md › «Plătește acum»), callback maib Checkout и возврат браузера /pay/ok|fail."""
+"""Оплата клиники: страница /plata/<ключ> (без входа), callback maib Checkout и возврат браузера /pay/ok|fail."""
 from __future__ import annotations
 
 import json
@@ -23,7 +22,7 @@ def pay_link_page(pid: str, msg: str = "") -> Response:
         if c is None:
             return HTMLResponse(views.pay_link_expired_page(), status_code=410)
         sub = con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (c["id"],)).fetchone()
-        # долг клиники за абонемент: своя нота или общая нота кабинета, где она строкой (26.10)
+        # долг клиники за абонемент: своя нота или общая нота кабинета, где она строкой
         pending = payments.debt_of(con, c["id"])
         lines = payments.lines_of(con, pending["id"]) if pending is not None and pending["kind"] == payments.CABINET else []
         extra = [x for x in (payments.open_of(con, c["id"], payments.SMS),
@@ -36,16 +35,7 @@ def pay_link_page(pid: str, msg: str = "") -> Response:
 def pay_link_submit(request: Request, pid: str, months: str = Form("1"), method: str = Form(payments.TRANSFER),
                     idno: str = Form(""), tier: str = Form(""), terms: str = Form(""),
                     ref: str = Form("")) -> Response:
-    """Со страницы оплаты: нота на выбранные вариант и срок (та же, что из админки и
-    кабинета, одна ожидающая на клинику; другой вариант или срок — нота ЗАМЕНЯЕТСЯ,
-    payments.choose) — картой сразу на страницу maib, переводом — нота с реквизитами
-    здесь и письмом. ⛔ Без галочки условий (`terms`) — ни карты, ни ноты: требование
-    maib, «Am citit și accept Termenii» перед оплатой. IDNO без него абонемента не
-    бывает — заполняется тут же. Вариант не назван (старая страница) — текущий.
-    `ref` — ожидающая нота SMS (пакет, имя) этой клиники: её карта, тем же путём.
-    Карта — `web.card_go`: ссылка maib рождается по клику (живёт минуты, maib.PAY_TTL).
-    Три шага: нота и снимок для maib — транзакцией; письмо с нотой и maib — после её commit,
-    вне замка записи; ответ maib — своей короткой (`web.card_go`)."""
+    """Нота на вариант и срок (картой — сразу к maib) или карта ноты SMS (`ref`); без галочки условий — ничего."""
     if not auth.same_origin_post(request):
         return Response(status_code=403)
     ip = web.ip(request)
@@ -64,23 +54,23 @@ def pay_link_submit(request: Request, pid: str, months: str = Form("1"), method:
             return RedirectResponse(f"{back}?msg=bad_months", status_code=303)
         if terms != "1":
             return RedirectResponse(f"{back}?msg=need_terms", status_code=303)
-        # акт акцепта (29.10, terms.py): галочка страницы оплаты — строка с версией CURRENT; кто —
-        # контакт клиники (страница имени не спрашивает); `payments.terms_at` остаётся как был
+        # акт акцепта: галочка страницы оплаты — строка с версией CURRENT; кто — контакт клиники
+        # (страница имени не спрашивает); `payments.terms_at` остаётся как был
         terms_mod.record(con, c["id"], terms_mod.CURRENT, c["contact_name"] or "", terms_mod.SRC_PAY, ip)
         if ref:
             note = con.execute("SELECT * FROM payments WHERE reference=? AND clinic_id=? AND status=? AND kind IN (?,?)",
                                (ref, c["id"], payments.PENDING, payments.SMS, payments.SMS_NAME)).fetchone()
             group = payments.group_of(con, c["id"])
             if note is None and group is not None and group["reference"] == ref:
-                note = group                       # общая нота кабинета, где эта клиника (26.10)
+                note = group                       # общая нота кабинета, где эта клиника
             if note is None:
                 return RedirectResponse(f"{back}?msg=note_gone", status_code=303)
             if not card:
                 return RedirectResponse(f"{back}?msg=no_card", status_code=303)
             if note["kind"] in (payments.SMS, payments.SMS_NAME):
                 paid = "sms_card_paid"             # у ноты SMS срока нет — свои слова «уже оплачено»
-            # галочка стоит перед оплатой ЭТОЙ ноты: время — и в её terms_at (05.11; у ноты SMS из
-            # программы оно оставалось пустым при записанном акте — нота заведена без галочки)
+            # галочка стоит перед оплатой ЭТОЙ ноты: время — и в её terms_at (нота SMS из программы
+            # заведена без галочки)
             payments.mark_terms(con, note)
             plan = payments.card_plan(con, note, c, ip)
         else:
@@ -160,12 +150,8 @@ async def maib_callback(request: Request) -> Response:
 
 
 def _returned(pay_id: str):
-    """Платёж, о котором браузер вернулся от maib, — по checkoutId (неугадываемый id maib,
-    любая попытка ноты). ⛔ По orderId (= наш reference) не искать: он порядковый
-    (DP-2026-000123), и страница по нему показывала бы чужие ноты; а после зачёта
-    повторного платежа он и не совпадает с reference строки. Нота ещё ждёт, а maib
-    настроен — сразу спросить maib о ЭТОЙ попытке и применить ответ (settle: та же
-    истина, что у callback), чтобы страница могла сказать «plătită» по факту."""
+    """Платёж возврата браузера по checkoutId; нота ждёт — спросить maib и применить (settle), как callback."""
+    # не по orderId (= наш reference): он порядковый, и страница по нему показывала бы чужие ноты
     if not pay_id or len(pay_id) > 64:
         return None
     with db.connect() as con:

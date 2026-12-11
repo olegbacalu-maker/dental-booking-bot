@@ -1,14 +1,4 @@
-"""Модуль «SMS» админки (S4): отчёт по клиникам, карточка, выгрузка за месяц.
-
-Слово Олега 16.10: «отдельный модуль по клиникам, чтобы я видел, кто сколько
-отправил». Одна форма `report()` — на страницу `/admin/sms` и на JSON
-`/admin/api/sms` (как `fleet.report`): добавлять данные сюда, обе формы
-получают их разом. Сутки — по Кишинёву (sms.day_start), а не UTC. Кабинет клиники считает свой месяц по
-видам тем же `_counts` (`clinic_month`): числа клиники и админки не расходятся.
-
-⛔ Видно «сколько», а не «кому»: ни номеров, ни текстов здесь нет — сервер их
-не хранит (sms_messages без таких колонок), показывать нечего по построению.
-"""
+"""Модуль «SMS» админки: одна форма `report()` на /admin/sms и JSON; сутки по Кишинёву; «сколько», не «кому»."""
 from __future__ import annotations
 
 import re
@@ -75,7 +65,7 @@ def _counts(con: sqlite3.Connection, cid: str, start: datetime, end: datetime, k
         _tally(out, state, segments)
         if kinds is not None:
             _tally(kinds.setdefault(kind, _blank()), state, segments)
-    # потрачено = отправки минус возвраты плюс правки сегментов по сообщениям; ручной fix Олега — не расход
+    # потрачено = отправки минус возвраты плюс правки сегментов по сообщениям; ручной fix админки — не расход
     out["spent"] = con.execute(f"SELECT COALESCE(-SUM(delta), 0) FROM sms_ledger WHERE clinic_id=? "
                                f"AND ({sms.SPENT_SQL}) AND at>=? AND at<?", (cid, s, e)).fetchone()[0]
     n, units = con.execute("SELECT count(*), COALESCE(SUM(delta), 0) FROM sms_ledger WHERE clinic_id=? "
@@ -146,7 +136,7 @@ def _item(con: sqlite3.Connection, a: sqlite3.Row, start: datetime, end: datetim
             "sender_paper": bool(a["sender_paper_at"]), "sender_paper_file": bool(a["sender_paper_id"]), "sender_until": a["sender_until"],
             "sender_prepaid": a["sender_prepaid"], "from": sms.sender_for(con, cid, now),
             "name_year": sms.year_of(con, cid, now), "name_free": sms.name_free_ts(con, sms.name_owner(con, cid), now),
-            # имя общее на кабинет (26.10): у филиала — главной клиники; '' — своё
+            # имя общее на кабинет: у филиала — главной клиники; '' — своё
             **_name_from(con, cid),
             "balance": sms.balance(con, cid), "daily_cap": a["daily_cap"],
             "used_today": sms.used_today(con, cid, now), "last_sent_at": last, **_counts(con, cid, start, end)}
@@ -186,8 +176,7 @@ def report(con: sqlite3.Connection, kind: str = "month", frm: date | None = None
 
 
 def clinic_detail(con: sqlite3.Connection, cid: str, now: datetime | None = None) -> dict | None:
-    """Карточка клиники › SMS: счёт, расход по дням текущего месяца, движения журнала.
-    None — счёта ещё нет (программа не спрашивала, Олег не трогал)."""
+    """Карточка клиники › SMS: счёт, расход по дням месяца, движения журнала; None — счёта ещё нет."""
     now = now or datetime.now(UTC)
     a = con.execute(_ACCOUNTS.replace("ORDER BY c.name", "") + " WHERE c.id=?" if False else
                     """SELECT c.id AS cid, c.name, c.idno, s.plan, s.valid_until, s.grace_days, a.*

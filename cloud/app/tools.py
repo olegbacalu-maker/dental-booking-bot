@@ -19,7 +19,7 @@
 KEYS в bot/app/core/rsa_verify.py — единственное, что уезжает в программу.
 `pubkey` печатает ту же строку по ключу из DP_LICENSE_KEY — если ключ сделан
 раньше, а строка не сохранилась; приватная часть файл не покидает.
-⛔ Приватный ключ в репозиторий, в образ и в письмо не попадает никогда.
+Приватный ключ в репозиторий, в образ и в письмо не попадает никогда.
 
 `vapid` печатает новую строку `DP_VAPID_PRIVATE=…` и открытый ключ. Ключ уже задан — отказ:
 новая пара молча гасит подписки всех телефонов (им придётся подписаться заново, каждому
@@ -217,7 +217,7 @@ def drill(backup_path: pathlib.Path, timeout: float = 40.0) -> tuple[bool, list[
 
 
 def check() -> list[tuple[str, str]]:
-    """Готовность окружения: (уровень, строка). Уровень ✗ — работать нельзя, ⚠ — можно, но с оговоркой."""
+    """Готовность окружения: (уровень, строка); BAD — работать нельзя, WARN — можно, но с оговоркой."""
     out: list[tuple[str, str]] = []
     dbp = config.DB_PATH
     try:
@@ -312,7 +312,7 @@ def check() -> list[tuple[str, str]]:
     else:
         out.append((WARN, "DP_SMSMD_TOKEN пуст: SMS-пакет выключен, программы получают sms_unconfigured"))
     out.extend(push_lines(config.VAPID_PRIVATE, config.PUSH_STAND, config.BASE_URL))
-    # оба режима — законный выбор (боевой с 26.09 — auto): предупреждать не о чем
+    # оба режима — законный выбор: предупреждать не о чем
     out.append((OK,
                 f"форма пробного {config.BASE_URL.rstrip('/')}/proba: режим {trial.mode()} "
                 f"({'заявка ждёт админа' if trial.mode() == trial.MODE_APPROVE else 'файл уходит сразу'}), "
@@ -337,9 +337,8 @@ def check() -> list[tuple[str, str]]:
     b = config.BANK
     out.append((OK, f"реквизиты: {b['beneficiary']}, IBAN {b['iban']}") if b["iban"] and b["beneficiary"]
                else (WARN, "DP_BANK_* пусты: письма о платеже уйдут без реквизитов"))
-    # Вывоз копий (02.10, как у Cahul): pull-backups.ps1 на ПК ставит отметку рядом
-    # с базой; залежавшаяся отметка — выключенный ПК, и об этом говорит check, а
-    # не день аварии.
+    # pull-backups.ps1 на ПК ставит отметку рядом с базой; залежавшаяся отметка — выключенный ПК,
+    # и об этом говорит check, а не день аварии
     marker = config.DB_PATH.parent / "last-pull"
     try:
         pulled = datetime.strptime(marker.read_text(encoding="utf-8").strip(), "%Y-%m-%dT%H:%M:%SZ")
@@ -360,14 +359,14 @@ def check() -> list[tuple[str, str]]:
                           "письма с файлом лицензии уйдут без декларации"))
     else:
         out.append((OK, f"декларация поставщика {config.DECLARATION} едет в каждое письмо с файлом"))
-    # документы поставщика в кабинете (29.10, contracts.py): договор и соглашение — как декларация;
+    # документы поставщика в кабинете (contracts.py): договор и соглашение — как декларация;
     # папка экземпляров клиник — рядом с базой, её увозит pull-backups.ps1
     for ok, line in contracts.check_lines():
         out.append((OK if ok else WARN, line))
     why = contracts.folder_ok()
     out.append((OK, f"папка экземпляров клиник {contracts.folder()} пишется") if not why
                else (WARN, f"папка экземпляров клиник {contracts.folder()} недоступна: {why} — загрузка в кабинете упадёт"))
-    # cont de plată (17.10): без шрифта документ уходит без диакритики — молча, потому здесь
+    # cont de plată: без шрифта документ уходит без диакритики — молча, потому здесь
     embedded, line = pdf.font_status()
     out.append((OK if embedded else WARN, line))
     if not config.SELLER_ADDRESS:
@@ -380,9 +379,7 @@ def _host(url: str) -> str:
 
 
 def maib_pairing(maib_url: str, base_url: str) -> str:
-    """Песочница maib на боевом сервере (02.11, разбор перед первой клиникой): тестовая карта
-    песочницы оплатила бы ноту, settle продлил бы НАСТОЯЩУЮ лицензию. Строка предупреждения
-    или "" — песочница у машины разработчика и боевой maib на боевом сервере законны."""
+    """Песочница maib на боевом сервере → предупреждение: тестовой картой продлилась бы НАСТОЯЩАЯ лицензия."""
     if _host(maib_url) != MAIB_SANDBOX_HOST or _host(base_url) != LIVE_HOST:
         return ""
     return (f"maib: песочница {maib_url} при боевом DP_BASE_URL={base_url} — тестовой картой можно получить "

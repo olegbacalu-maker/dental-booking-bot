@@ -1,35 +1,4 @@
-"""SMS-пакет на сервере (S3): счёт клиники, отправка без дубля, статусы, имя отправителя.
-
-Контракт — docs/dentpilot-2/sms.md › «Сервер (cloud/)». Программа клиники шлёт
-сюда (Bearer — её токен, тот же, что у /v1/license) номер, текст, вид события
-и ключ повтора; сервер решает, можно ли (счёт включён, план, имя, остаток,
-потолок, тихие часы), списывает пакет ДО вызова sms.md и шлёт от имени
-клиники, которое берёт из её записи — поля имени в запросе нет. Провод к
-sms.md — smsmd.py; здесь правила.
-
-⭐ Остаток не хранится — выводится: SUM(delta) журнала sms_ledger (pack +N,
-send −k, refund +k, bonus/fix ±N с причиной, expire −N). Возврат — только
-когда sms.md денег не взял: синхронный отказ, статусы 10 Failed и 11
-Rejected. ⛔ 9 Undelivered не возвращается: SMS ушла оператору, деньги
-потрачены (так и у sms.md).
-
-⭐ Повтор без дубля — на двух уровнях, потому что своего id у sms.md нет:
-1. программа → сервер: пара (клиника, ключ) уникальна; второй запрос с тем же
-   ключом получает первый ответ — без второй SMS и второго списания;
-2. сервер → sms.md: на молчание sms.md (таймаут, обрыв, 5xx) сообщение
-   остаётся `unanswered`, и вслепую его не повторяют: следующая попытка
-   программы с тем же ключом (номер и текст она присылает заново — у сервера
-   их нет) сперва ищет его у sms.md по номеру, имени и времени первой
-   попытки, и только не найдя — шлёт.
-
-⛔ Номер и текст не пишутся никуда — ни в базу (колонок нет), ни в журнал, ни
-в лог: они живут в памяти запроса. Ошибки называют код и поле, не значение.
-
-⭐ Имя отправителя — ОБЩЕЕ на клиники кабинета (Олег 26.10: «Имя SMS — общее»): заявка,
-заявление и оплаченный год живут у главной клиники кабинета (cabinet.main_of), филиалы шлют
-от её имени — `name_owner`, `sender_for`. Остаток, пакеты, потолок, модуль (Basic / Plus) —
-у каждой клиники свои. Клиника, у которой своё имя было ДО кабинета, его не теряет.
-"""
+"""SMS-пакет на сервере: счёт, отправка без дубля, статусы, имя; контракт — docs/dentpilot-2/sms.md › «Сервер (cloud/)»."""
 from __future__ import annotations
 
 import calendar
@@ -40,6 +9,8 @@ from datetime import date, datetime, time, timedelta, timezone
 
 from . import cabinet, config, db, license, mail, offerstop, push, revoke, sms_rule, smsmd, tiers
 
+# номер и текст SMS живут только в памяти запроса — ни в базу, ни в журнал, ни в лог;
+# ошибки называют код и поле, не значение
 log = logging.getLogger("cloud.sms")
 UTC = timezone.utc
 
@@ -123,14 +94,8 @@ POLL_UNTIL = timedelta(hours=26)    # 24 ч попыток оператора п
 BUSY = timedelta(seconds=60)        # первая попытка моложе — вторая ждёт её, а не ищет
 FIND_BACK = timedelta(minutes=2)    # поиск у sms.md — с запасом на расхождение часов
 
-# Вид события (sms.md › «Программа (bot/)» › «События»); свободный текст сюда
-# не попадает — в базу едет только имя из списка. `recall` (30.10) —
-# reamintirea controlului periodic из списка «Rechemări»: кнопка в программе,
-# одна SMS на цикл услуги (ключ `recall:<pid>:<sid>:<cycle>`); сервер
-# различает его только здесь — правило ключа, остатка и потолка общее.
-# `offer` — SMS «освободилось место» со ссылкой (Premium, ключ `offer:<место>:<запись>`): его одного
-# останавливает стоп-кран поставщика «SMS despre locuri» (offerstop.py, отказ sms_stop); SMS «mutată»
-# перенесённому пациенту — вид `changed`, кран его не трогает.
+# вид события (sms.md › «События»): в базу едет только имя из списка, не свободный текст;
+# стоп-кран «SMS despre locuri» (offerstop.py) останавливает один `offer`, `changed` — нет
 KINDS = ("day_before", "same_day", "booked", "changed", "recall", "offer", "test")
 OFFER = "offer"
 IDEM_RE = re.compile(r"^[A-Za-z0-9:._+\-]{1,120}$")
@@ -147,8 +112,8 @@ SENDER_RE = re.compile(r"^(?=.*[A-Za-z])[A-Za-z0-9 .\-]{1,11}$")
 
 # Год имени — отдельно от состояния заявки: одобренное имя без оплаченного года не работает.
 Y_UNPAID, Y_PREPAID, Y_ON, Y_OVER = "unpaid", "prepaid", "on", "over"
-# Подарок Premium на год (Олег 27.11): имя работает без оплаты года, пока идёт оплаченный на год период Premium
-# главной клиники имени (`subscriptions.name_free_until`); оплаченный год идёт своим чередом и не возвращается.
+# подарок годового Premium: имя работает без оплаты года до `subscriptions.name_free_until` главной клиники
+# имени; оплаченный год идёт своим чередом и не возвращается
 Y_FREE = "free"
 NAME_SOON_DAYS = 14     # за сколько дней до конца года клинике пишут о продлении
 NAME_OVER_DAYS = 30     # сколько дней после конца письмо «год кончился» ещё уместно
@@ -161,10 +126,8 @@ CLOSED = ("sms_unconfigured", "sms_not_offered", "sms_off", "sms_plan", "sms_bas
 # ---------- ответы программе: код → (HTTP, текст по-румынски) ----------
 
 CODES = {
-    # Модуль SMS выключен — два кода, две причины (23.10, те же слова, что экран SMS 2.0.9):
-    # sms_basic — вариант DentPilot Basic (модуль — в Plus, условия § 4 и § 16), путь — оплата
-    # Plus; sms_off — ТОЛЬКО ручной тумблер карточки (исключение Олега), путь — написать нам.
-    # ⚠️ Программа ≤ 2.0.8 кода sms_basic не знает: покажет его как есть (sms.md › «Варианты»).
+    # модуль выключен — два кода, две причины: sms_basic — вариант Basic, путь — оплата Plus;
+    # sms_off — ручной тумблер карточки, путь — написать нам (sms.md › «Модуль SMS и варианты»)
     "sms_unconfigured": (503, "Modulul SMS nu este disponibil încă pe server."),
     "sms_not_offered": (503, "Modulul SMS nu este disponibil acum pentru clinica dvs."),
     "sms_off": (423, "Modulul SMS este oprit. Pentru reluare, contactați-ne."),
@@ -220,9 +183,7 @@ def ensure(con: sqlite3.Connection, clinic_id: str) -> sqlite3.Row:
 
 
 def trial_bonus(con: sqlite3.Connection, clinic_id: str) -> bool:
-    """Пробному периоду — SMS_TRIAL_UNITS бесплатно (Олег 16.10), один раз на клинику:
-    строка bonus с отметкой TRIAL_NOTE. Проверяется при каждом обращении программы,
-    потому что счёт мог завестись раньше пробного файла."""
+    """Пробному периоду — SMS_TRIAL_UNITS один раз на клинику (bonus с TRIAL_NOTE); счёт мог завестись раньше файла."""
     if not config.SMS_TRIAL_UNITS:
         return False
     sub = con.execute("SELECT plan FROM subscriptions WHERE clinic_id=?", (clinic_id,)).fetchone()
@@ -239,9 +200,7 @@ PREMIUM_NOTE = "cadou DentPilot Premium"
 
 
 def premium_bonus(con: sqlite3.Connection, clinic_id: str, who: str) -> bool:
-    """Подарок Premium (Олег 27.11 «При первой оплате»): SMS_PREMIUM_UNITS один раз на клинику — при первой
-    оплаченной ноте Premium (payments._prolong, в транзакции подтверждения). Строка bonus с отметкой
-    PREMIUM_NOTE: повтор (вторая оплата, уход и возврат, общая нота) ничего не добавляет. Пробные 30 — отдельно."""
+    """Подарок Premium: SMS_PREMIUM_UNITS один раз на клинику, при первой оплаченной ноте Premium (payments._prolong)."""
     if not config.SMS_PREMIUM_UNITS:
         return False
     ensure(con, clinic_id)
@@ -264,8 +223,8 @@ def balance(con: sqlite3.Connection, clinic_id: str) -> int:
 
 
 LEDGER_REASONS = ("pack", "send", "refund", "bonus", "fix", "expire")
-# Строки журнала, которые считаются РАСХОДОМ: отправка, возврат и правка сегментов
-# по сообщению (fix с message_id). Ручная правка Олега (fix без сообщения) — нет.
+# строки журнала, которые считаются РАСХОДОМ: отправка, возврат и правка сегментов
+# по сообщению (fix с message_id); ручная правка админки (fix без сообщения) — нет
 SPENT_SQL = "reason IN ('send', 'refund') OR (reason='fix' AND message_id IS NOT NULL)"
 
 
@@ -304,9 +263,7 @@ def name_free_ts(con: sqlite3.Connection, owner_id: str, now: datetime | None = 
 
 
 def sender_now(acc: sqlite3.Row | None, now: datetime | None = None, free: datetime | None = None) -> str:
-    """От какого имени SMS клиники уходят сейчас: одобренное — пока оплачен год
-    (sender_until) или идёт годовой Premium (`free`, name_free), иначе общее DentPilot (Олег 16.10: без
-    блокировки)."""
+    """Имя SMS клиники сейчас: одобренное — пока оплачен год или идёт годовой Premium (`free`), иначе общее."""
     now = now or datetime.now(UTC)
     if acc is not None and acc["sender_live"]:
         until = db.parse_ts(acc["sender_until"])
@@ -333,8 +290,7 @@ def name_year(acc: sqlite3.Row | None, now: datetime | None = None, free: dateti
 
 
 def name_owner(con: sqlite3.Connection, clinic_id: str) -> str:
-    """Чьё имя отправителя у клиники: своё, если своё у неё уже есть (заявка, одобренное имя —
-    до кабинета), иначе главной клиники кабинета (26.10). Без кабинета — она сама."""
+    """Чьё имя отправителя у клиники: своё (заявка или имя были до кабинета), иначе главной клиники кабинета."""
     own = account(con, clinic_id)
     if own is not None and (own["sender_state"] != S_NONE or own["sender_live"]):
         return clinic_id
@@ -349,21 +305,18 @@ def sender_for(con: sqlite3.Connection, clinic_id: str, now: datetime | None = N
 
 
 def year_of(con: sqlite3.Connection, clinic_id: str, now: datetime | None = None) -> str:
-    """name_year имени ЭТОЙ клиники — с подарком годового Premium главной клиники имени. ⛔ Новое место,
-    показывающее год имени, зовёт это (или name_year с `free`), а не name_year(acc): без `free` клиника на
-    годовом Premium видела бы «anul neplătit» при работающем имени."""
+    """name_year с подарком Premium; новому месту — это, не name_year(acc): иначе «anul neplătit» при живом имени."""
     owner = name_owner(con, clinic_id)
     return name_year(account(con, owner), now, name_free(con, owner, now))
 
 
 def offered(acc: sqlite3.Row | None) -> bool:
-    """Показывать ли пакет этой клинике: токен есть и (всем — DP_SMS_OFFERED, или ей
-    одной — отметка «пилот» Олега). Так S7 включается по одной клинике без релиза."""
+    """Показывать ли пакет клинике: токен есть и всем (DP_SMS_OFFERED) или ей одной — отметка «пилот»."""
     return smsmd.enabled() and (config.SMS_OFFERED or bool(acc is not None and acc["pilot"]))
 
 
 def plan_ok(sub: sqlite3.Row | None, now: datetime) -> bool:
-    """Решения S0 (config.SMS_TRIAL, SMS_READONLY): кому пакет вообще доступен."""
+    """Кому пакет вообще доступен (config.SMS_TRIAL, SMS_READONLY)."""
     if sub is None:
         return False
     if sub["plan"] == "trial" and not config.SMS_TRIAL:
@@ -373,20 +326,16 @@ def plan_ok(sub: sqlite3.Row | None, now: datetime) -> bool:
 
 
 def blocked(con: sqlite3.Connection, clinic_id: str, acc: sqlite3.Row | None, now: datetime) -> str:
-    """Почему клиника не может слать сейчас ('' — может). Остаток и потолок — отдельно.
-    Порядок — от того, что клиника не изменит, к тому, что изменит оплатой: ручное
-    выключение Олега (sms_off) говорится раньше варианта Basic (sms_basic) — оплата Plus
-    его не сняла бы. Остаток при выключенном модуле не трогается (условия § 16.10).
-    `acc` — None, пока счёт не заведён (кабинет читает, не заводя): новый счёт включён."""
+    """Почему клиника не может слать сейчас ('' — может); остаток и потолок — отдельно, `acc` None — счёта нет."""
     if not smsmd.enabled():
         return "sms_unconfigured"
     if not offered(acc):
         return "sms_not_offered"
+    # от того, что клиника не изменит, к тому, что изменит оплатой: оплата Plus ручное выключение не сняла бы
     if acc is not None and not acc["enabled"]:
         return "sms_off"
     if revoke.is_revoked(con.execute("SELECT * FROM clinics WHERE id=?", (clinic_id,)).fetchone()):
-        # лицензия отозвана (11.11): SMS гаснут сразу, тумблер не трогаем — «Вернуть» возвращает как было.
-        # Код «sms_off» программа знает с 2.0.9 («Modulul SMS este oprit» + контакты); остаток цел
+        # лицензия отозвана: SMS гаснут сразу, тумблер не трогаем — «Вернуть» возвращает как было
         return "sms_off"
     sub = con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (clinic_id,)).fetchone()
     if not plan_ok(sub, now):
@@ -420,22 +369,16 @@ def view(con: sqlite3.Connection, clinic_id: str, now: datetime | None = None) -
             "name_price": config.SMS_NAME_PRICE, "name_days": config.SMS_NAME_DAYS,
             "daily_cap": acc["daily_cap"], "used_today": used_today(con, clinic_id, now),
             "blocked": blocked(con, clinic_id, acc, now), "custom": custom_texts(acc),
-            # добавочные (Premium волна 2а): год имени словом name_year и подарки Premium для «Starea pachetului»;
-            # программа до 2.26 их не читает
+            # добавочные поля для «Starea pachetului»: старая программа их не читает
             "name_year": name_year(na, now, free),
             "gifts": {"bonus_units": config.SMS_PREMIUM_UNITS, "bonus_at": bonus_at(con, clinic_id),
                       "name_free_until": free.strftime(db.TS) if free is not None else None}}
 
 
-# ---------- личный текст клиники (S6, «Свой текст — по заявке») ----------
-#
-# Клиника присылает текст Олегу, он вписывает его в карточке; программа
-# получает годные тексты в /v1/sms/account и предлагает вариант «Textul
-# clinicii». Проверка здесь — та же, что держит готовые тексты программы:
-# подстановки из белого списка (sms_rule.custom_ok), RO — латиница без
-# диакритики, один сегмент; RU — один сегмент. Образец подстановок — верхняя
-# граница длины: самое длинное слово дня и «Clinica …» перед названием.
+# ---------- личный текст клиники (по заявке, вписывает админка) ----------
 
+# проверка та же, что у готовых текстов программы; образец подстановок — верхняя граница
+# длины: самое длинное слово дня и «Clinica …» перед названием
 CUSTOM_SAMPLE = {"ro": {"ziua": "miercuri", "data": "17.10", "ora": "12:00", "telefon": "+373 22 123 456"},
                  "ru": {"ziua": "в воскресенье", "data": "17.10", "ora": "12:00", "telefon": "+373 22 123 456"}}
 
@@ -483,10 +426,7 @@ def set_custom(con: sqlite3.Connection, clinic_id: str, ro: str, ru: str, on: bo
 
 
 def idem_key(idem: str) -> str:
-    """Ключ программы — в базе ХЕШЕМ (29.10, план § 2.4 п. 1): `appt:<id визита>:<kind>:<начало UTC>`
-    нёс время приёма пациента, а условия, политика и декларация обещают «только идентификатор».
-    Дедупликация и повтор сравнивают только этот столбец, поэтому хеш ей не мешает; старые строки
-    захешировала миграция 19 (db._hash_idem). Сторож: cloud/tests/test_sms.py — строки `appt:` в базе нет."""
+    """Ключ программы — в базе хешем: в нём время приёма, а документы обещают «только идентификатор»."""
     import hashlib
     return hashlib.sha256(idem.encode("utf-8")).hexdigest()
 
@@ -512,8 +452,7 @@ def _refund(con, row, who: str, why: str) -> None:
 
 
 def _accepted(con, row, pid: str, segments: int, who: str, box) -> None:
-    """sms.md принял: id запоминается; его число сегментов истинно — расхождение = строка fix.
-    `box` — payments.outbox вызывающего: тревога Олегу уходит после commit его транзакции."""
+    """sms.md принял: его число сегментов истинно (расхождение — fix); тревога — в `box` вызывающего."""
     _set(con, row["id"], provider_id=pid, state=QUEUED, error="")
     if segments and segments != int(row["segments"]):
         _fix_segments(con, row, segments, who, box)
@@ -534,9 +473,7 @@ def _fix_segments(con, row, segments: int, who: str, box) -> None:
 
 def submit(clinic_id: str, to_raw, text, kind, idem, now: datetime | None = None,
            who: str = "program") -> tuple[int, dict]:
-    """POST /v1/sms/send → (HTTP, тело). Сеть — вне транзакций: строка и списание
-    коммитятся ДО вызова sms.md, итог — после; тревога Олегу (сегменты разошлись, sms.md
-    отказывает) собирается в транзакции итога и уходит после её commit (payments.outbox)."""
+    """POST /v1/sms/send → (HTTP, тело); сеть вне транзакций: списание — до вызова sms.md, итог — после."""
     from . import payments   # payments импортирует sms на уровне модуля — здесь, не вверху
     now = now or datetime.now(UTC)
     to, why = sms_rule.phone(to_raw if isinstance(to_raw, str) else "")
@@ -770,11 +707,7 @@ def name_notice(con: sqlite3.Connection, clinic_id: str, event: str) -> list:
 
 
 def request_sender(con: sqlite3.Connection, clinic_id: str, name: str, who: str, box=None) -> str:
-    """Заявка на имя (клиника из программы или Олег): '' или код отказа. Прежнее
-    одобренное имя работает, пока новое не станет active. Имя, которое держит или
-    просит другая клиника (или общее DentPilot), — отказ sms_name_taken. Заявка филиала —
-    заявка его кабинета: ложится главной клинике (name_owner, 26.10). `box` — payments.outbox
-    двери клиники: новая заявка уходит письмом поставщику после commit (у админки его нет)."""
+    """Заявка на имя (программа, кабинет, админка): '' или код отказа; заявка филиала ложится главной клинике."""
     name = " ".join((name or "").split())
     if not SENDER_RE.match(name):
         return "sms_name"
@@ -825,9 +758,7 @@ def name_push(con: sqlite3.Connection, clinic_id: str, event: str) -> int:
 
 
 def sender_step(con: sqlite3.Connection, clinic_id: str, step: str, who: str, note: str = "", box=None) -> str:
-    """Шаги Олега: paper («Заявление получено»), submitted («Подано в sms.md» —
-    только с отметкой о заявлении), rejected («Отказ» с причиной). '' или код отказа. `box` —
-    payments.outbox вызывающего: отказ уходит клинике письмом после commit."""
+    """Шаги админки: paper, submitted (только с заявлением), rejected (с причиной); '' или код отказа."""
     acc = ensure(con, clinic_id)
     now = db.now_iso()
     if step == "paper":
@@ -880,7 +811,7 @@ def sync_aliases(who: str = "daily", send=None) -> dict:
             now_dt = datetime.now(UTC)
             now = now_dt.strftime(db.TS)
             if acc["sender_state"] == S_SUBMITTED and st == smsmd.ALIAS_ACTIVE:
-                # оплаченные вперёд годы начинаются с одобрения (Олег 16.10: отсчёт — с одобрения)
+                # оплаченные вперёд годы начинаются с одобрения
                 until = acc["sender_until"]
                 if acc["sender_prepaid"]:
                     base = db.parse_ts(until)
@@ -1010,7 +941,7 @@ def letter_name(con: sqlite3.Connection, clinic: sqlite3.Row, payment: sqlite3.R
 
 
 def credit(con: sqlite3.Connection, clinic_id: str, delta: int, reason: str, note: str, who: str) -> str:
-    """«Начислить» Олега: bonus или fix, ±N, причина обязательна. '' или код отказа."""
+    """«Начислить» в админке: bonus или fix, ±N, причина обязательна. '' или код отказа."""
     note = " ".join((note or "").split())[:200]
     if reason not in ("bonus", "fix"):
         return "credit_reason"
@@ -1063,15 +994,11 @@ def letter_pack(con: sqlite3.Connection, clinic: sqlite3.Row, payment: sqlite3.R
                        f"письмо о пакете SMS {payment['reference']}", [receipt] if receipt else [])
 
 
-ALARM_TO = "_sms"       # строка reminders для писем Олегу: раз в сутки на вид
+ALARM_TO = "_sms"       # строка reminders для тревог поставщику: раз в сутки на вид
 
 
 def alarm_letter(con: sqlite3.Connection, kind: str, subject: str, body: str) -> list:
-    """Письмо Олегу (ящик уведомлений, DP_TRIAL_NOTIFY) — не чаще раза в сутки на вид: СОБРАТЬ в
-    транзакции (отметка за сегодня уже есть — пусто), отправить после её commit (06.11): SMTP
-    внутри транзакции шёл под замком записи. Отметку `reminders` пишет mail.deliver после удачной
-    отправки; строки журнала у тревоги нет. → список для `box.add` (payments.outbox): пуст или
-    одно письмо."""
+    """Тревога на DP_TRIAL_NOTIFY раз в сутки на вид → список для `box.add` (пуст или одно письмо)."""
     day = datetime.now(UTC).strftime("%Y-%m-%d")
     if con.execute("SELECT 1 FROM reminders WHERE subscription_id=? AND kind=? AND period=?",
                    (ALARM_TO, kind, day)).fetchone():
@@ -1104,7 +1031,7 @@ def low_letters(send=None, who: str = "daily") -> list[str]:
                 continue
             # тем же «раз за пакет», что письмо: повтор письма назавтра уведомления не повторит
             push.event(con, r["id"], "sms_low", str(r["pack"]), "sms_low", "sms", n=min(max(0, r["bal"]), 999999))
-        # письмо — вне транзакции (06.11); отметка и строка журнала — после удачной отправки
+        # письмо — вне транзакции; отметка и строка журнала — после удачной отправки
         subject, body = mail.sms_low_letter(r["name"], max(0, r["bal"]))
         letter = mail.Letter(r["email"], subject, body, r["id"], who, f"остаток SMS {r['bal']}",
                              f"письмо об остатке SMS клинике {r['id']}", remind=(r["id"], "sms_low", str(r["pack"])))
@@ -1140,8 +1067,7 @@ def owed(con: sqlite3.Connection) -> int:
 
 
 def float_check(now: datetime | None = None) -> dict:
-    """Баланс sms.md против проданного остатка и недели расхода (в леях по
-    себестоимости). Не хватает — письмо Олегу, раз в сутки."""
+    """Баланс sms.md против проданного остатка и недели расхода; не хватает — тревога раз в сутки."""
     now = now or datetime.now(UTC)
     out = {"balance": None, "owed": 0, "week": 0, "alarm": False, "error": ""}
     cost = _cents(config.SMSMD_SEGMENT_COST) or 0
@@ -1165,7 +1091,7 @@ def float_check(now: datetime | None = None) -> dict:
                                    f"{out['owed']} сегм. (≈ {out['owed'] * cost / 100:.2f} MDL по "
                                    f"{config.SMSMD_SEGMENT_COST}); расход за 7 дней: {out['week']} сегм. "
                                    f"Пополнить депозит sms.md переводом с бизнес-счёта.")
-        # письмо — вне транзакции (06.11); «тревога ушла» — письмо было и почта его приняла
+        # письмо — вне транзакции; «тревога ушла» — письмо было и почта его приняла
         out["alarm"] = bool(letters) and not mail.deliver(letters[0][1])
     return out
 

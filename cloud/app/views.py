@@ -11,20 +11,20 @@ from datetime import datetime, timedelta, timezone
 
 from . import ads, config, contracts, license, maib, mail, modele, push, pwa, renounce, sms, sms_guide, tiers, trial
 from . import entry_text as et
-from . import emailconf  # подтверждение ящика (27.10)
-from . import payments as pay  # ⚠️ не `payments`: так зовётся параметр карточки клиники (список строк)
+from . import emailconf
+from . import payments as pay  # не `payments`: так зовётся параметр карточки клиники
 
 esc = html.escape
 
 MSG = {
     "clinic_ok": ("ok", "Клиника заведена"),
-    # клиника в кабинет (26.10): «Добавить клинику в кабинет» в карточке
+    # клиника в кабинет: «Добавить клинику в кабинет» в карточке
     "sibling_added": ("ok", "Клиника добавлена в кабинет — пробный выдаётся кнопкой во вкладке «Лицензия» её карточки"),
     "sibling_duplicate": ("err", "IDNO или e-mail чужой клиники (не этого кабинета) — клиника не заведена"),
     "sibling_no_cabinet": ("err", "В кабинет этой клиники ещё никто не входил — добавлять некуда"),
     "need_address": ("err", "Адрес обязателен: по нему клиники кабинета различают в списке"),
     "saved": ("ok", "Сохранено"),
-    # отзыв лицензии (11.11, revoke.py)
+    # отзыв лицензии (revoke.py)
     "revoked": ("ok", "Лицензия отозвана: файл со сроком «сейчас» выдан — программа уйдёт в «только чтение» при "
                       "следующей связи (старт, раз в сутки, «Verifică acum»); SMS выключены сразу"),
     "revoked_mailed": ("ok", "Лицензия отозвана, письмо клинике отправлено"),
@@ -44,7 +44,7 @@ MSG = {
     "renounce_already": ("err", "Клиника уже отмечена «отказалась»"),
     "renounce_not": ("err", "Отметки «отказалась» нет — возвращать нечего"),
     "renounce_no_term": ("err", "Файла лицензии у клиники нет — напоминать не о чем"),
-    # архив клиник (11.11, archive.py)
+    # архив клиник (archive.py)
     "archived": ("ok", "Клиника в архиве: вне списка, фильтров и писем о сроке. Файл программы архив не отзывает"),
     "unarchived": ("ok", "Клиника возвращена из архива"),
     "deleted": ("ok", "Клиника удалена навсегда: IDNO, e-mail и компьютер освобождены; в журнале — строка об удалении"),
@@ -74,14 +74,14 @@ MSG = {
                                             "имени или от конца оплаченного года), письмо клинике отправлено"),
     "payment_confirmed_pack": ("ok", "Платёж подтверждён: пакет SMS начислен. Письмо клинике НЕ ушло — смотрите лог сервера"),
     "payment_confirmed_pack_mailed": ("ok", "Платёж подтверждён: пакет SMS начислен, письмо клинике отправлено"),
-    # вторая ожидающая нота не выставляется (03.10): у бухгалтера клиники был бы выбор из двух номеров
+    # вторая ожидающая нота не выставляется: у бухгалтера клиники был бы выбор из двух номеров
     "note_pending": ("err", "У клиники уже есть ожидающая нота — вторую не выставляем (номер в таблице ниже). "
                             "Переотправить её письмом — кнопка «Письмо»; другая сумма или срок — сначала «Отклонить» ожидающую"),
     "note_pending_mailed": ("ok", "У клиники уже есть ожидающая нота — вторую не выставляем; письмо с ней отправлено ещё раз"),
     "payment_mailed": ("ok", "Письмо с нотой отправлено ещё раз"),
     "payment_confirmed_mailed": ("ok", "Платёж подтверждён, срок продлён, файл выдан и отправлен"),
     "payment_rejected": ("ok", "Платёж отклонён"),
-    # повторный платёж по одной ноте (02.10): зачёт следующим периодом, payments.credit_again
+    # повторный платёж по одной ноте: зачёт следующим периодом, payments.credit_again
     "payment_repeat": ("ok", "Повторный перевод зачтён следующим периодом: новая строка, срок продлён, файл выдан"),
     "payment_repeat_mailed": ("ok", "Повторный перевод зачтён следующим периодом: срок продлён, файл выдан, письмо отправлено"),
     "payment_is_pending": ("err", "Нота ещё ожидает — её закрывает «Подтвердить», а не зачёт повторного перевода"),
@@ -164,10 +164,8 @@ _FONTS = (
     "unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,"
     "U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}"
 )
-# Админка — инструмент одного человека, по-русски; с 02.10 («выглядит немного сыро»)
-# в тех же токенах, что сайт и кабинет: тёмная липкая шапка с разделами и активным
-# разделом, карточки с заголовками-значками, таблицы с подсветкой строки, кнопки и
-# поля как в кабинете. ⛔ Тексты страниц держат cloud/tests — слова не менять.
+# Админка по-русски, в токенах сайта и кабинета; тексты страниц держат cloud/tests —
+# слова не менять
 _CSS = _FONTS + """
 :root{--ink:#16232B;--muted:#5B6B72;--line:#E6EDEB;--teal:#0E9F8A;--teal-d:#0B7F70;--teal-soft:#E9F6F3;--bg:#F4F8F7;--dark:#0B2B26;--shadow:0 1px 2px rgba(11,43,38,.04),0 14px 36px -20px rgba(11,43,38,.18)}
 *{box-sizing:border-box}
@@ -293,7 +291,7 @@ def page(title: str, body: str, user: str | None = None, msg: str = "", pending:
     nm = f" ({names})" if names else ""
 
     def item(href: str, text: str, key: str) -> str:
-        # ⚠️ порядок атрибутов: class, потом href — тест ищет «href='/admin/fleet'>Флот</a>»
+        # порядок атрибутов: class, потом href — тест ищет «href='/admin/fleet'>Флот</a>»
         return f"<a class='on' href='{href}'>{text}</a>" if active == key else f"<a href='{href}'>{text}</a>"
 
     nav = (f"<div class='top'><div class='top-in'><a class='brand' href='/admin'><span class='ic'>{_mark(_MARK_WHITE, 'dpab')}</span>"
@@ -328,13 +326,12 @@ def _tag(state: str) -> str:
 
 
 def _revoked(c) -> str:
-    """Когда отозвана лицензия клиники (revoke.py, 11.11) — или '': метка «отозвана» вместо состояния по датам."""
+    """Когда отозвана лицензия клиники (revoke.py) — или '': метка «отозвана» вместо состояния по датам."""
     return (c["revoked_at"] or "") if "revoked_at" in c.keys() else ""
 
 
 def _renew_info(c, latest_seq: int) -> str:
-    """Автообновление (L13): когда программа клиники спрашивала последний раз и
-    какой файл у неё был — видно, дошёл ли до неё выданный файл."""
+    """Когда программа клиники спрашивала файл последний раз и какой у неё был: дошёл ли выданный."""
     at = c["renew_at"] if "renew_at" in c.keys() else None
     if not at:
         return "<span class='tag mute'>программа ещё не обращалась</span>"
@@ -361,9 +358,7 @@ ORIGIN_RU = {"form": ("форма", "заявка с формы"), "program": ("
 
 
 def _requests_block(requests: list) -> str:
-    """Заявки с формы /proba, из программы и из кабинета, ещё без файла и не
-    скрытые (L14). Заявке из программы выдача — всё, что нужно: программа
-    забирает файл сама; заявке из кабинета — файл появляется в кабинете."""
+    """Заявки с формы /proba, из программы и из кабинета, ещё без файла и не скрытые."""
     if not requests:
         return ""
     trs = "".join(
@@ -385,8 +380,7 @@ def _requests_block(requests: list) -> str:
 
 
 def _email_tag(c) -> str:
-    """Метка «e-mail neconfirmat» (27.10, emailconf.py) — в списке клиник и в карточке. Нет ящика —
-    метки нет: об этом своя строка «Ждёт вас»."""
+    """Метка «e-mail neconfirmat» (emailconf.py); нет ящика — метки нет, об этом своя строка «Ждёт вас»."""
     if not c["email"] or c["email_confirmed_at"]:
         return ""
     return " <span class='tag warn' title='ящик не подтверждён ни ссылкой, ни кодом, ни входом в кабинет'>e-mail neconfirmat</span>"
@@ -397,9 +391,7 @@ RENOUNCED_TAG = "<span class='tag mute' title='письма и уведомле�
 
 def clinics_page(rows: list, user: str, msg: str = "", requests: list = (), state: str = "",
                  pending: int = 0, names: int = 0, archived: list = (), lives: dict | None = None) -> str:
-    """Клиники (17.10 — вкладки): «Клиники» со счётчиками-фильтрами состояний и «+ Новая клиника»
-    за кнопкой; «Заявки на пробный» со счётчиком «ждёт»; «Архив» (11.11) — [(клиника, что не даёт удалить,
-    до какой даты работает программа)]. `rows` — только клиники вне архива; `lives` — то же «до» у них."""
+    """Клиники, заявки, архив [(клиника, что не даёт удалить, до какой даты работает программа)]; `lives` — то же «до»."""
     lives = lives or {}
     now = datetime.now(timezone.utc)
     requests = list(requests)
@@ -446,7 +438,7 @@ def clinics_page(rows: list, user: str, msg: str = "", requests: list = (), stat
 
 
 def _archive_form(c, live: str) -> str:
-    """«В архив» в строке списка (11.11, archive.py): действующий файл — предупреждение и «Сначала отозвать»."""
+    """«В архив» в строке списка (archive.py): действующий файл — предупреждение и «Сначала отозвать»."""
     cid = esc(c["id"])
     warn = (f"<p class='warnbox'><b>Лицензия действует</b> — программа работает до {esc(live)}. Архив её НЕ отзывает: "
             f"программа клиники работает как работала.</p>" if live else "")
@@ -496,14 +488,14 @@ def _archive_pane(archived: list) -> str:
             f"{''.join(trs)}</table></div>")
 
 
-# ---------- форма пробного периода (L14): публичные страницы, по-румынски ----------
+# ---------- форма пробного периода: публичные страницы, по-румынски ----------
 
 TRIAL_MSG = {
     "bad_terms": "Versiunea termenilor lipsește sau nu este o dată (zz.ll.aaaa).",
     "bad_name": "Indicați denumirea clinicii (2–120 de caractere).",
     "bad_idno": ("IDNO-ul nu este corect: are 13 cifre, iar ultima este cifra de control — verificați-l în "
                  "extrasul din Registrul de stat. Pentru perioada de probă câmpul se poate lăsa gol."),
-    # лицензия отозвана (11.11, revoke.py): программе на «Plătește acum», кабинету — на ноту
+    # лицензия отозвана (revoke.py): программе на «Plătește acum», кабинету — на ноту
     "revoked": "Licența clinicii a fost retrasă de DentPilot — plata abonamentului nu este disponibilă. "
                f"Pentru detalii scrieți-ne la {config.SUPPORT_EMAIL}.",
     "bad_email": "Indicați o adresă de e-mail valabilă: pe ea primiți confirmarea și codurile de activare.",
@@ -516,11 +508,11 @@ TRIAL_MSG = {
     "duplicate_code": "Clinica este deja înregistrată la DentPilot. Am trimis un cod de activare pe "
                       "adresa de e-mail a clinicii — introduceți-l mai jos (este valabil "
                       f"{int(trial.CODE_TTL.total_seconds() // 60)} minute).",
-    # 02.11: компьютер уже у другой клиники (trial.DEVICE_TAKEN); ту клинику не называем
+    # компьютер уже у другой клиники (trial.DEVICE_TAKEN); ту клинику не называем
     "device_taken": "Acest calculator este deja legat de o clinică înregistrată la DentPilot. Dacă este clinica "
                     "dvs., introduceți mai jos IDNO-ul sau e-mailul ei — vă trimitem un cod de activare. "
                     "Altfel, scrieți-ne.",
-    # 02.11: код открыл неоплаченный пробный, а компьютер — у другой клиники (trial.device_kept);
+    # код открыл неоплаченный пробный, а компьютер — у другой клиники (trial.device_kept);
     # на экране кода подсказка «introduceți IDNO» не к месту — только контакт
     "device_kept": "Acest calculator este deja legat de o clinică înregistrată la DentPilot, iar perioada de "
                    f"probă a altei clinici nu se poate activa pe el. Scrieți-ne: {config.SUPPORT_EMAIL}, "
@@ -530,7 +522,7 @@ TRIAL_MSG = {
     "code_limited": "Prea multe încercări — încercați peste o oră sau scrieți-ne.",
     "bad_json": "Cererea nu a putut fi citită — actualizați programul sau scrieți-ne.",
     "no_renew": "Activarea automată nu este disponibilă acum — încercați mai târziu sau scrieți-ne.",
-    # Подтверждение ящика из программы (27.10, emailconf.py)
+    # подтверждение ящика из программы (emailconf.py)
     "email_bad_code": "Codul nu este corect sau a expirat — verificați e-mailul sau apăsați „Retrimite” "
                       "pentru un cod nou.",
     "email_limited": "Am trimis deja mai multe e-mailuri în ultima oră — verificați și dosarul Spam sau "
@@ -582,8 +574,7 @@ def trial_page(msg: str = "", values: dict | None = None) -> str:
 
 
 def trial_done_page(outcome: str, email: str) -> str:
-    """Два лица: «отправлено» и «принято». Повтор и файл без письма показывают
-    «принято» — форма не оракул о том, кто уже клиент; дальше отвечает Олег."""
+    """«Отправлено» или «принято»: повтор и файл без письма — «принято», форма не оракул о том, кто уже клиент."""
     site = config.SITE_URL.rstrip("/")
     if outcome == trial.ISSUED:
         title, text = ("Perioada de probă este activă",
@@ -599,7 +590,7 @@ def trial_done_page(outcome: str, email: str) -> str:
     return _public(title, f"<div class='card'><h1>{esc(title)}</h1><p>{esc(text)}</p></div>")
 
 
-# ---------- подтверждение ящика клиники (27.10, emailconf.py): публичная страница ссылки ----------
+# ---------- подтверждение ящика клиники (emailconf.py): публичная страница ссылки ----------
 
 CONFIRM_STATES = {
     "ask": ("Confirmați adresa de e-mail", ""),
@@ -662,7 +653,7 @@ def _term(p) -> str:
 
 
 def _receipt_link(p) -> str:
-    """Cont de plată оплаченного платежа (17.10): ссылка в новое окно; у неоплаченного ничего."""
+    """Cont de plată оплаченного платежа: ссылка в новое окно; у неоплаченного ничего."""
     if p["status"] != "paid":
         return ""
     return (f" · <a href='/admin/payments/{p['id']}/cont.pdf' target='_blank' rel='noopener' "
@@ -691,8 +682,8 @@ def _payment_rows(rows: list, with_clinic: bool = False) -> str:
                                           f"<button>Отклонить ноту</button></form>")
             actions = f"<div class='actions'>{actions}</div>"
         elif p["status"] in ("paid", "rejected"):
-            # второй платёж по этой же ноте (02.10): не теряем — следующий период
-            # редкое действие — за кнопкой (17.10): строка истории не держит открытую форму
+            # второй перевод по той же ноте не теряем — следующий период; за кнопкой: строка
+            # истории не держит открытую форму
             actions = _drop("Пришёл ещё перевод",
                             f"<p class='muted'>По этой ноте пришёл ещё один перевод: зачесть его следующим периодом, "
                             f"с новым reference, файлом и письмом.</p>"
@@ -712,13 +703,8 @@ def _payment_rows(rows: list, with_clinic: bool = False) -> str:
 
 
 def pay_page(ok: bool, p=None) -> str:
-    """Куда maib возвращает браузер клиники (L12). Редирект — не истина о платеже:
-    «plătită» — только когда сервер уже закрыл ноту по ответу maib (settle), иначе «în
-    curs de confirmare». `p` — платёж по payId из адреса (routes_pay._returned): № заказа, что
-    оплачивается, сумма, дата, поставщик и сайт — требование maib к странице возврата;
-    без него (адрес без payId, чужой) — общий текст без подробностей."""
-    # что происходит после оплаты и где её повторить — по виду ноты (05.11): у пакета SMS и у имени
-    # отправителя срока нет, «termenul se prelungește» на их странице было неправдой
+    """Возврат из maib: редирект не истина о платеже — «plătită», только если сервер уже закрыл ноту."""
+    # после оплаты — по виду ноты: у пакета SMS и у имени срока нет, «termenul se prelungește» им неправда
     kind = (p["kind"] or "license") if p is not None else "license"
     if kind in mail.SMS_DONE:
         after = (mail.SMS_DONE[kind] + (", programul DentPilot preia singur noul sold când are acces la internet"
@@ -738,6 +724,7 @@ def pay_page(ok: bool, p=None) -> str:
                             f"referința din aceeași notă.")
     details = ""
     if p is not None:
+        # № заказа, что оплачивается, сумма, дата, поставщик и сайт — требование maib к странице возврата
         paid = p["status"] == "paid"
         when = _ro(p["paid_at"]) if paid else sms.local(datetime.now(timezone.utc)).strftime("%d.%m.%Y")
         state = ("<span class='tag ok'>plătită — confirmată de bancă</span>" if paid
@@ -781,8 +768,7 @@ def _plural(n: int, one: str, few: str, many: str) -> str:
 
 def payments_page(rows: list, user: str, msg: str = "", paid: list = (), month: str = "", months: list = (),
                   rejected: list = (), names: int = 0) -> str:
-    """Платежи (17.10 — вкладки): «Ждут подтверждения» — сверить с выпиской и подтвердить;
-    «Оплачены» — по месяцам с суммой (учёт доходов); «Отклонены» — с причиной из журнала."""
+    """Платежи: ждут подтверждения, оплачены по месяцам с суммой, отклонены с причиной из журнала."""
     rows, paid, rejected = list(rows), list(paid), list(rejected)
     trs = _payment_rows(rows, with_clinic=True) or "<tr><td colspan='7' class='muted'>Ожидающих платежей нет</td></tr>"
     wait = (f"<div class='card'>{_chead('card', f'В ожидании: {len(rows)}', 'подтверждение продлевает срок и выдаёт файл; письмо клинике уходит само')}"
@@ -827,7 +813,7 @@ def _reminder_rows(rows: list) -> str:
 
 def audit_page(rows: list, user: str, msg: str = "", pending: int = 0, kind: str = "",
                by_what: dict | None = None, names: int = 0) -> str:
-    """Журнал (17.10): события словами, фильтры по разделам (?kind=pay) с числами по всему журналу."""
+    """Журнал: события словами, фильтры по разделам (?kind=pay) с числами по всему журналу."""
     out = []
     for a in rows:
         who = (f"<a href='/admin/clinics/{esc(a['clinic_id'])}'>{esc(a['clinic'] or a['clinic_id'])}</a>"
@@ -858,7 +844,7 @@ def _device_rows(devices: list, latest: str = "") -> str:
 
 
 def _multi_tag(n: int) -> str:
-    """Подсказка флота (26.10): у клиники больше одного активного компьютера за 30 дней."""
+    """Подсказка флота: у клиники больше одного активного компьютера за 30 дней."""
     if n < 2:
         return ""
     return (f" <span class='tag warn' title='возможно, второй пункт на одной лицензии: у одного места работы "
@@ -866,7 +852,7 @@ def _multi_tag(n: int) -> str:
 
 
 def fleet_page(rep: dict, user: str, msg: str = "", pending: int = 0, names: int = 0) -> str:
-    """Флот (02.10; 17.10 — вкладки): все компьютеры, кто отстал от выпуска, кто молчит неделю."""
+    """Флот: все компьютеры, кто отстал от выпуска, кто молчит неделю."""
     c = rep["counts"]
     latest = rep["latest"]
     head = (f"<p style='margin:0 0 4px'>Последний выпуск: <b>{esc(latest) or 'API GitHub не ответил'}</b>"
@@ -957,7 +943,7 @@ def _period_links(rep: dict) -> str:
 
 
 def _sender_actions(i: dict) -> str:
-    """Шаги Олега по имени (очередь раздела SMS): заявление → подано → отказ."""
+    """Шаги администратора по имени (очередь раздела SMS): заявление → подано → отказ."""
     cid = esc(i["clinic_id"])
     out = []
     if i.get("sender_paper_file"):
@@ -978,8 +964,7 @@ def _sender_actions(i: dict) -> str:
 
 
 def sms_page(rep: dict, user: str, msg: str = "", pending: int = 0) -> str:
-    """Модуль «SMS» (S4; 17.10 — вкладки): сводка за период, имена на подачу, сбои,
-    выгрузка и тестовая SMS."""
+    """Модуль «SMS»: сводка за период, имена на подачу, сбои, выгрузка и тестовая SMS."""
     t, c = rep["totals"], rep["counts"]
     p = rep["period"]
     bal = (f"<b>{esc(rep['smsmd_balance'])} MDL</b>" if rep["smsmd_balance"] is not None else
@@ -1062,9 +1047,7 @@ def _sync_btn(rep: dict) -> str:
 
 
 def _sender_card(c, det: dict) -> str:
-    """SMS › имя отправителя шагами (17.10): заявка → заявление → подано → одобрено; где стоим
-    и одна кнопка следующего шага. Отказ и другое имя — за кнопками. Имя общее на кабинет (26.10):
-    у филиала — ссылка на главную, шаги там."""
+    """Имя отправителя шагами и кнопка следующего; имя общее на кабинет — у филиала ссылка на главную."""
     if det.get("name_from"):
         return (f"<div class='card'>{_chead('message', 'Имя отправителя', 'общее на клиники кабинета')}"
                 f"<p style='margin:0'>SMS этой клиники уходят от «{esc(det['from'] or '—')}» — имени главной клиники "
@@ -1160,9 +1143,7 @@ def offer_stop_card(stops: dict) -> str:
 
 
 def sms_block(c, det: dict | None, module: str = "") -> str:
-    """Карточка клиники › SMS (S4, разложено 17.10): плитки, имя отправителя шагами, настройки
-    с подписями; свой текст, расход по дням и журнал — свёрнуты. `module` — что с модулем
-    по варианту абонемента (23.10, `_tier_sub`): тумблер «включено» не значит, что SMS уходят."""
+    """Карточка клиники › SMS; `module` — модуль по варианту абонемента: «включено» ещё не значит, что SMS уходят."""
     cid = esc(c["id"])
     act = f"/admin/clinics/{cid}/sms"
     if det is None:
@@ -1248,20 +1229,8 @@ def sms_suggest(name: str) -> str:
     return sms.suggest(name)
 
 
-# Карточка клиники (16.10, слово Олега: «всё в одном месте и слишком много информации»):
-# обзор + вкладки. Обзор отвечает «всё ли в порядке и что ждёт меня» — ожидающая нота
-# с «Подтвердить», имя SMS без заявления, срок и льгота, файл не дошёл, нет e-mail — и
-# четырьмя плитками; подробности и редкие формы уходят во вкладки. Все вкладки в ОДНОЙ
-# странице, переключает метка адреса (#pay). ⚠️ Элемента с id, равным имени вкладки, в
-# странице нет намеренно: иначе браузер прокрутит к нему (Олег: «без прыжков»).
-# Форма уходит с меткой своей вкладки (скрипт дописывает её в action), а 303 без метки
-# наследует метку запроса — после действия Олег остаётся на той же вкладке. Без скрипта
-# видны все разделы подряд, как до 16.10. ⛔ Тексты карточки держат cloud/tests.
-# 17.10 (Олег: «дальше … полный хаос, сделать красиво и организованно с вкладками»):
-# «Лицензия и оплата» разделена — деньги и файл лицензии две разные работы. Каждая
-# вкладка устроена как обзор: сверху плитки «что сейчас», под ними кнопки (редкие
-# формы раскрываются по нажатию, `_drop`), внизу история. Тот же механизм вкладок —
-# у разделов меню (`_tabbed`); первая вкладка — та, что открыта без метки.
+# Карточка клиники: обзор «что ждёт» и вкладки в одной странице, переключает метка адреса;
+# устройство и запреты — cloud-admin.md › «Карточка клиники — вкладки по метке адреса»
 CLINIC_TABS = (("overview", "Обзор"), ("pay", "Оплата"), ("lic", "Лицензия"), ("sms", "SMS"),
                ("access", "Компьютеры и кабинет"), ("profile", "Реквизиты"), ("log", "Журнал"))
 _TABS_JS = ("(function(){var r=document.querySelector('.tabbed');if(!r)return;"
@@ -1284,8 +1253,7 @@ def _n(n: int) -> str:
 
 
 def _tabbed(panes: list) -> str:
-    """Вкладки в одной странице: [(ключ, подпись, разметка, счётчик «ждёт»)]. ⛔ Ключ не
-    равен ни одному id страницы — иначе метка адреса прокрутит к элементу."""
+    """Вкладки в одной странице: [(ключ, подпись, разметка, счётчик)]; ключ — не id элемента: иначе прокрутит к нему."""
     tabs = "".join(f"<a href='#{k}' data-tab='{k}' role='tab'>{t}{_n(n)}</a>" for k, t, _, n in panes)
     return (f"<div class='tabbed'><nav class='tabs' role='tablist'>{tabs}</nav>"
             + "".join(f"<section class='pane' data-pane='{k}'>{h}</section>" for k, _, h, _ in panes)
@@ -1310,9 +1278,8 @@ def _chips(items: list, on: str) -> str:
         for k, text, href in items) + "</div>"
 
 
-# Журнал словами (17.10): в базе остаётся код (`audit.what` читают тесты, ежедневная
-# задача и SQL Олега), страница показывает слово и раздел, код — во всплывающей
-# подсказке. Код без строки здесь показан как есть и виден только во «Все».
+# Журнал словами: в базе — код (его читают тесты, ежедневная задача и SQL), на странице — слово
+# и раздел, код в подсказке; код без строки здесь виден как есть и только во «Все»
 AUDIT_RU = {
     "payment_new": ("нота выставлена", "pay"), "payment_paid": ("оплата подтверждена", "pay"),
     "payment_rejected": ("нота отклонена", "pay"), "payment_repeat": ("повторный перевод", "pay"),
@@ -1349,12 +1316,12 @@ AUDIT_RU = {
     "login_ok": ("вход в админку", "adm"), "login_fail": ("неудачный вход в админку", "adm"),
     "clinic_new": ("клиника заведена", "adm"), "clinic_edit": ("реквизиты изменены", "adm"),
     "daily": ("ежедневная задача", "adm"),
-    # подтверждение ящика клиники (27.10, emailconf.py)
+    # подтверждение ящика клиники (emailconf.py)
     "email_confirmed": ("e-mail подтверждён", "cab"), "email_code_sent": ("код подтверждения e-mail", "mail"),
     "email_code_bad": ("код подтверждения неверный", "prog"), "email_change": ("e-mail сменён из программы", "prog"),
     "email_reset": ("e-mail сменён — снова не подтверждён", "adm"),
-    "terms_accept": ("условия приняты (акт)", "lic"),       # акт акцепта условий (29.10, terms.py)
-    # документы поставщика в кабинете (29.10, contracts.py)
+    "terms_accept": ("условия приняты (акт)", "lic"),       # акт акцепта условий (terms.py)
+    # документы поставщика в кабинете (contracts.py)
     "doc_signed": ("экземпляр документа, подписанный клиникой", "lic"),
 }
 AUDIT_CATS = (("pay", "Оплата"), ("lic", "Лицензия"), ("sms", "SMS"), ("mail", "Письма"),
@@ -1389,7 +1356,7 @@ def _todo_li(what: str, act: str = "") -> str:
 
 
 def _clinic_todo(c, sub, st: str, issues: list, payments: list, smsinfo: dict | None, now: datetime) -> list[str]:
-    """Обзор › «Ждёт вас»: то, что требует Олега или говорит, что что-то не так. Пусто — всё спокойно."""
+    """Обзор › «Ждёт вас»: то, что требует администратора или говорит, что что-то не так. Пусто — всё спокойно."""
     out = []
     pending = [p for p in payments if p["status"] == "pending"]
     for p in pending:
@@ -1401,7 +1368,7 @@ def _clinic_todo(c, sub, st: str, issues: list, payments: list, smsinfo: dict | 
     vu = _ts(sub["valid_until"]) if sub else None
     note = "" if pending else "<a href='#pay'>Выставить ноту</a>"
     if (rv := _revoked(c)):
-        # отозвана (revoke.py): срок и ноты не про неё; деньги, пришедшие после отзыва, — Олегу решать
+        # отозвана (revoke.py): срок и ноты не про неё; деньги, пришедшие после отзыва, — решает администратор
         for p in payments:
             if p["status"] == "paid" and (p["paid_at"] or "") >= rv and (p["kind"] or "license") in ("license", "cabinet"):
                 out.append(_todo_li(
@@ -1628,9 +1595,7 @@ def _module_word(sub, now: datetime) -> str:
 
 
 def _cabinet_card(c, cabinet: list, accounts: list) -> str:
-    """Обзор › «Клиники того же кабинета» (26.10): филиал = ещё одна клиника кабинета, своя
-    лицензия и оплата; «Добавить клинику в кабинет» — входы те же, пробный — кнопкой в её карточке.
-    `cabinet` — [(клиника, подписка, число компьютеров)] без этой."""
+    """Обзор › «Клиники того же кабинета»: `cabinet` — [(клиника, подписка, число компьютеров)] без этой."""
     cid = esc(c["id"])
     now = datetime.now(timezone.utc)
     trs = []
@@ -1709,8 +1674,7 @@ def _lic_pane(c, issues: list, devices: list) -> str:
 
 
 def _revoke_form(c) -> str:
-    """«Отозвать лицензию» (11.11, revoke.py): причина обязательна, подтверждение — вписанное слово, письмо
-    клинике — галочкой, по умолчанию снята (Олег: «Да, А + IDNO» с умолчаниями координатора)."""
+    """«Отозвать лицензию» (revoke.py): причина, вписанное слово; письмо клинике — галочкой, по умолчанию снята."""
     cid = esc(c["id"])
     form = (f"<form method='post' action='/admin/clinics/{cid}/revoke'>"
             f"<p class='muted' style='margin:0 0 8px'>Облако выдаст файл со сроком «сейчас», без льготы. Программа клиники "
@@ -1762,8 +1726,7 @@ def _revoked_card(c, issues: list) -> str:
 
 
 def documents_block(c, rows: list) -> str:
-    """Вкладка «Лицензия» › «Документы» (29.10, contracts.py): какие подписанные Олегом PDF выложены
-    (DP_CONTRACT, DP_DPA, DP_DECLARATION) и экземпляры, которые клиника загрузила со своей подписью."""
+    """«Лицензия» › «Документы» (contracts.py): какие PDF поставщика выложены и что клиника загрузила подписанным."""
     cid = esc(c["id"])
     docs = "".join(
         f"<li>{esc(d['title'])}: " + (f"версия {esc(d['version'])}" if d["ok"] else
@@ -1798,8 +1761,7 @@ def clinic_page(c, sub, issues: list, audit: list, user: str, msg: str = "",
                 devices: list = (), smsinfo: dict | None = None, names: int = 0,
                 log: str = "", log_counts: dict | None = None, cabinet: list = (), active: int = 0,
                 terms_html: str = "", docs: list = ()) -> str:
-    """`terms_html` — акты акцепта условий (terms.admin_fragment, 29.10) под вкладкой «Лицензия»;
-    `docs` — экземпляры документов, подписанные клиникой (contracts.of_clinic), там же, ниже."""
+    """`terms_html` — акты акцепта под вкладкой «Лицензия»; `docs` — экземпляры, подписанные клиникой, там же."""
     now = datetime.now(timezone.utc)
     issues, payments, accounts, devices, audit = list(issues), list(payments), list(accounts), list(devices), list(audit)
     st = license.state(_ts(sub["valid_until"]) if sub else None, sub["grace_days"] if sub else 0, now)
@@ -1872,7 +1834,7 @@ def clinic_page(c, sub, issues: list, audit: list, user: str, msg: str = "",
     return page(c["name"], body, user, msg, pending=pending, active="clinics", lead=lead, names=names)
 
 
-# ---------- кабинет клиники (шаг 3, 01.10): страницы по-румынски ----------
+# ---------- кабинет клиники: страницы по-румынски ----------
 
 CONT_MSG = {
     "google_off": "Contul clinicii nu este disponibil încă: autentificarea cu Google nu este configurată pe "
@@ -1920,15 +1882,15 @@ CONT_MSG = {
                    "transferul bancar.",
     "bad_months": "Alegeți o lună sau un an.",
     "closed": "Cererea clinicii a fost închisă — scrieți-ne.",
-    # вход кодом на e-mail (02.10)
+    # вход кодом на e-mail
     "bad_email": "Introduceți o adresă de e-mail validă.",
     "login_limited": "Prea multe coduri cerute — încercați peste o oră sau scrieți-ne.",
-    # страница оплаты из программы (02.10)
+    # страница оплаты из программы
     "pay_need_idno": "Pentru abonament indicați IDNO-ul clinicii (13 cifre) — îl puteți completa chiar aici.",
     "idno_locked": "IDNO-ul clinicii este deja înregistrat și nu se schimbă de aici — îl puteți modifica în "
                    "contul clinicii.",
     "mail_failed": "Nu am putut trimite e-mailul cu codul — încercați din nou peste un minut sau scrieți-ne.",
-    # SMS › numele expeditorului și cererea (17.10, sms_paper.py)
+    # SMS › numele expeditorului și cererea (sms_paper.py)
     "sms_requested": "Cererea pentru numele expeditorului a fost înregistrată. Descărcați cererea completată, "
                      "semnați-o și încărcați-o mai jos.",
     "sms_requested_data": "Cererea pentru numele expeditorului a fost înregistrată. Completați mai întâi datele "
@@ -1937,7 +1899,7 @@ CONT_MSG = {
                 "cel puțin o literă.",
     "sms_name_taken": "Acest nume de expeditor este deja folosit sau cerut de altă clinică — alegeți alt nume.",
     "sms_not_offered": "Modulul SMS nu este disponibil acum pentru clinica dvs.",
-    # SMS › pachete din cont (05.11): коды отказа — те же, что у программы (sms.CODES), слова — кабинета
+    # SMS › pachete din cont: коды отказа — те же, что у программы (sms.CODES), слова — кабинета
     "sms_note_created": "Nota de plată pentru pachetul SMS a fost creată: datele pentru plată sunt mai jos și pe "
                         "e-mail.",
     "sms_note_exists": "Aveți deja o notă de plată pentru un pachet SMS în așteptare — datele pentru plată sunt "
@@ -1973,7 +1935,7 @@ CONT_MSG = {
     "sms_paper_big": "Fișierul este prea mare: cererea semnată se încarcă PDF, până la 5 MB.",
     "sms_paper_pdf": "Fișierul nu este PDF. Încărcați cererea semnată ca PDF (scanată sau semnată electronic).",
     "sms_paper_empty": "Alegeți fișierul PDF al cererii semnate.",
-    # clinicile contului (26.10, filiale)
+    # clinicile contului (filiale)
     "clinic_added": "Clinica a fost adăugată în cont și licența ei este activă. Instalați programul cu codul de mai "
                     "jos; nota de plată pentru prima perioadă este în contul clinicii și pe e-mailul ei.",
     "clinic_added_wait": "Clinica a fost adăugată în cont, iar nota de plată pentru prima perioadă este gata. "
@@ -1999,11 +1961,11 @@ CONT_MSG = {
     "need_idno_payer": "Pentru nota comună completați IDNO-ul primei clinici din notă (13 cifre): ea apare ca "
                        "beneficiar în contul de plată.",
     "group_gone": "Nota comună nu mai așteaptă plata — reîncărcați pagina.",
-    # intrarea din program (27.10, contlink.py): doar clinica acestui program
+    # intrarea din program (contlink.py): doar clinica acestui program
     "cont_program_only": "Ați intrat din programul clinicii: vedeți doar această clinică. Celelalte clinici ale "
                          "contului, nota comună și adăugarea unei clinici — după intrarea cu Google sau cu codul "
                          "pe e-mail.",
-    # documente (29.10, contracts.py)
+    # documente (contracts.py)
     "doc_ok": "Exemplarul semnat de clinică a fost primit și păstrat în contul clinicii.",
     "doc_kind": "Alegeți documentul: contractul de licență sau acordul de prelucrare a datelor.",
     "doc_empty": "Alegeți fișierul PDF al exemplarului semnat.",
@@ -2011,7 +1973,7 @@ CONT_MSG = {
     "doc_big": f"Fișierul este prea mare: exemplarul semnat se încarcă PDF, până la {contracts.MAX_BYTES // (1024 * 1024)} MB.",
     "doc_missing": "Acest document nu este încă publicat de furnizor — reveniți mai târziu sau scrieți-ne.",
 }
-# вкладка «Abonament și plăți» отозванной клиники: ни формы ноты, ни карты (revoke.py, 11.11)
+# вкладка «Abonament și plăți» отозванной клиники: ни формы ноты, ни карты (revoke.py)
 _CONT_REVOKED_PAY = ("<p class='lic' style='margin:0'>Licența clinicii a fost retrasă de DentPilot — plata abonamentului "
                      f"nu este disponibilă. Pentru detalii scrieți-ne la {esc(config.SUPPORT_EMAIL)}.</p>")
 _CONT_OK = {"logged_out", "phone_off", "access_removed", "push_on", "push_off", "push_saved", "push_test", "registered_issued", "registered_requested", "saved", "note_created", "note_exists",
@@ -2062,15 +2024,8 @@ STATE_RO = {"active": ("ok", "activă"), "grace": ("warn", "expirată — perioa
 # срок на оплату первой ноты клиники из кабинета (payments.ADVANCE): активна, но не оплачена
 ADVANCE_TAG = ("warn", "nota de plată")
 PAY_RO = {"pending": ("warn", "în așteptare"), "paid": ("ok", "plătită"), "rejected": ("bad", "respinsă")}
-# Кабинет клиники — СВОЙ стиль по токенам сайта dentpilot.md (Inter с сайта: шрифты
-# Pages отдаются с CORS *, бирюза, карточки с мягкой тенью, липкая шапка). 02.10,
-# слово Олега «под современный дизайн»: главная — дашборд, а не столбик карточек:
-# карточка состояния лицензии во всю ширину (срок, полоса дней, панель программы с
-# кнопкой скачивания и действием по оплате), ниже компьютеры клиники и аккаунт,
-# затем абонамент и платежи, данные клиники. Вход — панель бренда слева, карточка
-# справа. Телефон — в один столбец. Админка остаётся на _CSS — инструмент одного
-# человека. ⛔ Тексты страниц — поведение: их держат cloud/tests (test_account,
-# test_fleet, test_contract); правя раскладку, слова не менять.
+# Кабинет — свой стиль по токенам сайта (Inter с сайта: шрифты Pages отдаются с CORS *); тексты
+# страниц — поведение, их держат cloud/tests: правя раскладку, слова не менять
 _CONT_CSS = _FONTS + """
 :root{--ink:#16232B;--muted:#5B6B72;--line:#E6EDEB;--teal:#0E9F8A;--teal-d:#0B7F70;--teal-soft:#E9F6F3;--bg:#F4F8F7;--shadow:0 1px 2px rgba(11,43,38,.04),0 18px 44px -22px rgba(11,43,38,.18)}
 *{box-sizing:border-box}
@@ -2230,13 +2185,8 @@ a.btn.sm,button.sm{padding:8px 14px;font-size:14px;border-radius:9px}
 @media (max-width:720px){.ctabs{margin:0 -16px 18px;padding:0 16px}.ctabs a{padding:10px 12px;font-size:14px}.cpick{display:none}.cpick-sel{display:block}}
 @media (max-width:720px){.seg{display:grid;grid-template-columns:1fr}.seg label{padding:10px 12px}.total .s{font-size:20px}.chead .right{margin-left:0;flex-basis:100%}.price{white-space:normal}.wrap{padding:22px 16px 48px}.top-in{padding:0 16px;height:60px}.logo .sub{display:none}.acc .em{display:none}.card{padding:18px 16px;border-radius:16px}.hero .main{padding:20px 18px}.hero .side{padding:20px 18px}button.primary,a.btn,a.gbtn{width:100%}}
 """
-# Знак DentPilot v2 (05.10.2026): зуб с лентой и стрелкой-«пилотом». ⛔ Облако
-# не импортирует bot/, поэтому знак здесь — готовыми SVG-строками, снятыми с
-# app/bot/app/brand.py (mark_svg(flat=True), mark_svg(46), color_mark_svg).
-# Меняется знак там — пересобрать строки здесь, иначе кабинет снова покажет
-# старый значок (05.10: так и было — сайт и программа уже новые, кабинет нет).
-# ⚠️ id масок и градиентов внутри уникальны на странице: приставка — своя у
-# каждого места (_mark).
+# Знак — SVG-строки с bot/app/brand.py (mark_svg(flat=True), mark_svg(46), color_mark_svg): облако не
+# импортирует bot/, сменился знак там — пересобрать здесь; id масок на странице разводит _mark
 _MARK_WHITE = '<svg class="x" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="DentPilot" viewBox="0 0 284 220"><defs><mask id="dpxk" maskUnits="userSpaceOnUse" x="0" y="0" width="284" height="220"><rect width="284" height="220" fill="#fff"/><path d="M4.0 160.0 L6.6 160.0 L9.1 159.9 L11.7 159.7 L14.3 159.5 L16.9 159.3 L19.5 159.0 L22.2 158.8 L24.8 158.5 L27.5 158.1 L30.1 157.8 L32.8 157.4 L35.5 157.1 L38.1 156.6 L40.8 156.2 L43.5 155.8 L46.3 155.3 L49.0 154.8 L51.7 154.3 L54.4 153.8 L57.2 153.2 L59.9 152.7 L62.6 152.1 L65.4 151.5 L68.2 150.9 L70.9 150.2 L73.7 149.6 L76.5 148.9 L79.2 148.2 L82.0 147.4 L84.8 146.7 L87.6 145.9 L90.4 145.2 L93.2 144.4 L95.9 143.6 L98.7 142.7 L101.5 141.9 L104.3 141.0 L107.1 140.1 L109.9 139.2 L112.7 138.3 L115.5 137.3 L118.3 136.4 L121.1 135.4 L123.9 134.4 L126.6 133.4 L129.4 132.4 L132.2 131.3 L135.0 130.2 L137.8 129.2 L140.5 128.1 L143.3 126.9 L146.1 125.8 L148.8 124.6 L151.6 123.5 L154.3 122.3 L157.1 121.1 L159.8 119.8 L162.5 118.6 L165.3 117.3 L168.0 116.1 L170.7 114.8 L173.4 113.4 L176.1 112.1 L178.8 110.8 L181.4 109.4 L184.1 108.0 L186.8 106.6 L189.4 105.2 L192.1 103.8 L194.7 102.3 L197.3 100.9 L199.9 99.4 L202.5 97.9 L205.1 96.4 L207.7 94.8 L210.2 93.3 L212.8 91.7 L215.3 90.1 L217.8 88.5 L220.4 86.9 L222.9 85.3 L225.3 83.7 L227.8 82.0 L230.3 80.3 L232.7 78.6 L235.1 76.9 L237.5 75.2 L239.9 73.4 L242.3 71.7 L244.7 69.9 L235.3 58.1 L233.1 59.9 L230.9 61.7 L228.7 63.5 L226.5 65.3 L224.2 67.0 L221.9 68.8 L219.6 70.5 L217.3 72.2 L215.0 73.9 L212.6 75.6 L210.3 77.2 L207.9 78.9 L205.5 80.5 L203.1 82.2 L200.7 83.8 L198.3 85.4 L195.8 86.9 L193.4 88.5 L190.9 90.1 L188.4 91.6 L185.9 93.1 L183.4 94.6 L180.9 96.1 L178.4 97.6 L175.8 99.1 L173.3 100.5 L170.7 102.0 L168.2 103.4 L165.6 104.8 L163.0 106.2 L160.4 107.5 L157.8 108.9 L155.2 110.2 L152.6 111.6 L149.9 112.9 L147.3 114.2 L144.7 115.4 L142.0 116.7 L139.4 118.0 L136.7 119.2 L134.1 120.4 L131.4 121.6 L128.7 122.8 L126.0 124.0 L123.4 125.1 L120.7 126.2 L118.0 127.4 L115.3 128.5 L112.6 129.5 L109.9 130.6 L107.2 131.7 L104.5 132.7 L101.8 133.7 L99.1 134.7 L96.4 135.7 L93.7 136.7 L91.0 137.6 L88.3 138.6 L85.6 139.5 L82.9 140.4 L80.2 141.3 L77.5 142.2 L74.8 143.0 L72.1 143.9 L69.4 144.7 L66.7 145.5 L64.1 146.3 L61.4 147.0 L58.7 147.8 L56.0 148.5 L53.4 149.2 L50.7 149.9 L48.1 150.6 L45.4 151.3 L42.8 151.9 L40.1 152.6 L37.5 153.2 L34.9 153.8 L32.2 154.4 L29.6 155.0 L27.0 155.5 L24.4 156.0 L21.8 156.6 L19.3 157.1 L16.7 157.6 L14.1 158.1 L11.6 158.5 L9.0 159.0 L6.5 159.5 L4.0 160.0Z" fill="#000" stroke="#000" stroke-width="14.0" stroke-linejoin="round"/></mask></defs><g mask="url(#dpxk)"><path d="M8.2 3.8C5.9 3.8 4 5.7 4 8.2c0 1.9.8 3.2 1.4 4.7.7 1.7 1 4.4 1.8 6.6.3.9 1.5.9 1.8 0 .6-1.9.8-4 1.6-5.2.6-.9 1.7-.9 2.3 0 .8 1.2 1 3.3 1.6 5.2.3.9 1.5.9 1.8 0 .8-2.2 1.1-4.9 1.8-6.6.6-1.5 1.4-2.8 1.4-4.7 0-2.5-1.9-4.4-4.2-4.4-1.1 0-1.9.5-3.1.5s-2-.5-3.2-.5z" transform="translate(4.0 6.0) scale(9.6)" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M4.0 160.0 L6.6 160.0 L9.1 159.9 L11.7 159.7 L14.3 159.5 L16.9 159.3 L19.5 159.0 L22.2 158.8 L24.8 158.5 L27.5 158.1 L30.1 157.8 L32.8 157.4 L35.5 157.1 L38.1 156.6 L40.8 156.2 L43.5 155.8 L46.3 155.3 L49.0 154.8 L51.7 154.3 L54.4 153.8 L57.2 153.2 L59.9 152.7 L62.6 152.1 L65.4 151.5 L68.2 150.9 L70.9 150.2 L73.7 149.6 L76.5 148.9 L79.2 148.2 L82.0 147.4 L84.8 146.7 L87.6 145.9 L90.4 145.2 L93.2 144.4 L95.9 143.6 L98.7 142.7 L101.5 141.9 L104.3 141.0 L107.1 140.1 L109.9 139.2 L112.7 138.3 L115.5 137.3 L118.3 136.4 L121.1 135.4 L123.9 134.4 L126.6 133.4 L129.4 132.4 L132.2 131.3 L135.0 130.2 L137.8 129.2 L140.5 128.1 L143.3 126.9 L146.1 125.8 L148.8 124.6 L151.6 123.5 L154.3 122.3 L157.1 121.1 L159.8 119.8 L162.5 118.6 L165.3 117.3 L168.0 116.1 L170.7 114.8 L173.4 113.4 L176.1 112.1 L178.8 110.8 L181.4 109.4 L184.1 108.0 L186.8 106.6 L189.4 105.2 L192.1 103.8 L194.7 102.3 L197.3 100.9 L199.9 99.4 L202.5 97.9 L205.1 96.4 L207.7 94.8 L210.2 93.3 L212.8 91.7 L215.3 90.1 L217.8 88.5 L220.4 86.9 L222.9 85.3 L225.3 83.7 L227.8 82.0 L230.3 80.3 L232.7 78.6 L235.1 76.9 L237.5 75.2 L239.9 73.4 L242.3 71.7 L244.7 69.9 L235.3 58.1 L233.1 59.9 L230.9 61.7 L228.7 63.5 L226.5 65.3 L224.2 67.0 L221.9 68.8 L219.6 70.5 L217.3 72.2 L215.0 73.9 L212.6 75.6 L210.3 77.2 L207.9 78.9 L205.5 80.5 L203.1 82.2 L200.7 83.8 L198.3 85.4 L195.8 86.9 L193.4 88.5 L190.9 90.1 L188.4 91.6 L185.9 93.1 L183.4 94.6 L180.9 96.1 L178.4 97.6 L175.8 99.1 L173.3 100.5 L170.7 102.0 L168.2 103.4 L165.6 104.8 L163.0 106.2 L160.4 107.5 L157.8 108.9 L155.2 110.2 L152.6 111.6 L149.9 112.9 L147.3 114.2 L144.7 115.4 L142.0 116.7 L139.4 118.0 L136.7 119.2 L134.1 120.4 L131.4 121.6 L128.7 122.8 L126.0 124.0 L123.4 125.1 L120.7 126.2 L118.0 127.4 L115.3 128.5 L112.6 129.5 L109.9 130.6 L107.2 131.7 L104.5 132.7 L101.8 133.7 L99.1 134.7 L96.4 135.7 L93.7 136.7 L91.0 137.6 L88.3 138.6 L85.6 139.5 L82.9 140.4 L80.2 141.3 L77.5 142.2 L74.8 143.0 L72.1 143.9 L69.4 144.7 L66.7 145.5 L64.1 146.3 L61.4 147.0 L58.7 147.8 L56.0 148.5 L53.4 149.2 L50.7 149.9 L48.1 150.6 L45.4 151.3 L42.8 151.9 L40.1 152.6 L37.5 153.2 L34.9 153.8 L32.2 154.4 L29.6 155.0 L27.0 155.5 L24.4 156.0 L21.8 156.6 L19.3 157.1 L16.7 157.6 L14.1 158.1 L11.6 158.5 L9.0 159.0 L6.5 159.5 L4.0 160.0Z" fill="currentColor"/><path d="M210.7 52.8 L272.9 37.9 L244.3 95.1 L240.0 64.0Z" fill="currentColor"/></svg>'
 _MARK_ICON = '<svg class="y" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="DentPilot" viewBox="0 0 256 256" width="46" height="46"><defs><linearGradient id="dpyp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14B8A3"/><stop offset="1" stop-color="#0A7C80"/></linearGradient></defs><rect width="256" height="256" rx="68" fill="url(#dpyp)"/><g transform="translate(32.5 44.4) scale(0.6901)"><defs><mask id="dpyk" maskUnits="userSpaceOnUse" x="0" y="0" width="284" height="220"><rect width="284" height="220" fill="#fff"/><path d="M4.0 160.0 L6.6 160.0 L9.1 159.9 L11.7 159.7 L14.3 159.5 L16.9 159.3 L19.5 159.0 L22.2 158.8 L24.8 158.5 L27.5 158.1 L30.1 157.8 L32.8 157.4 L35.5 157.1 L38.1 156.6 L40.8 156.2 L43.5 155.8 L46.3 155.3 L49.0 154.8 L51.7 154.3 L54.4 153.8 L57.2 153.2 L59.9 152.7 L62.6 152.1 L65.4 151.5 L68.2 150.9 L70.9 150.2 L73.7 149.6 L76.5 148.9 L79.2 148.2 L82.0 147.4 L84.8 146.7 L87.6 145.9 L90.4 145.2 L93.2 144.4 L95.9 143.6 L98.7 142.7 L101.5 141.9 L104.3 141.0 L107.1 140.1 L109.9 139.2 L112.7 138.3 L115.5 137.3 L118.3 136.4 L121.1 135.4 L123.9 134.4 L126.6 133.4 L129.4 132.4 L132.2 131.3 L135.0 130.2 L137.8 129.2 L140.5 128.1 L143.3 126.9 L146.1 125.8 L148.8 124.6 L151.6 123.5 L154.3 122.3 L157.1 121.1 L159.8 119.8 L162.5 118.6 L165.3 117.3 L168.0 116.1 L170.7 114.8 L173.4 113.4 L176.1 112.1 L178.8 110.8 L181.4 109.4 L184.1 108.0 L186.8 106.6 L189.4 105.2 L192.1 103.8 L194.7 102.3 L197.3 100.9 L199.9 99.4 L202.5 97.9 L205.1 96.4 L207.7 94.8 L210.2 93.3 L212.8 91.7 L215.3 90.1 L217.8 88.5 L220.4 86.9 L222.9 85.3 L225.3 83.7 L227.8 82.0 L230.3 80.3 L232.7 78.6 L235.1 76.9 L237.5 75.2 L239.9 73.4 L242.3 71.7 L244.7 69.9 L235.3 58.1 L233.1 59.9 L230.9 61.7 L228.7 63.5 L226.5 65.3 L224.2 67.0 L221.9 68.8 L219.6 70.5 L217.3 72.2 L215.0 73.9 L212.6 75.6 L210.3 77.2 L207.9 78.9 L205.5 80.5 L203.1 82.2 L200.7 83.8 L198.3 85.4 L195.8 86.9 L193.4 88.5 L190.9 90.1 L188.4 91.6 L185.9 93.1 L183.4 94.6 L180.9 96.1 L178.4 97.6 L175.8 99.1 L173.3 100.5 L170.7 102.0 L168.2 103.4 L165.6 104.8 L163.0 106.2 L160.4 107.5 L157.8 108.9 L155.2 110.2 L152.6 111.6 L149.9 112.9 L147.3 114.2 L144.7 115.4 L142.0 116.7 L139.4 118.0 L136.7 119.2 L134.1 120.4 L131.4 121.6 L128.7 122.8 L126.0 124.0 L123.4 125.1 L120.7 126.2 L118.0 127.4 L115.3 128.5 L112.6 129.5 L109.9 130.6 L107.2 131.7 L104.5 132.7 L101.8 133.7 L99.1 134.7 L96.4 135.7 L93.7 136.7 L91.0 137.6 L88.3 138.6 L85.6 139.5 L82.9 140.4 L80.2 141.3 L77.5 142.2 L74.8 143.0 L72.1 143.9 L69.4 144.7 L66.7 145.5 L64.1 146.3 L61.4 147.0 L58.7 147.8 L56.0 148.5 L53.4 149.2 L50.7 149.9 L48.1 150.6 L45.4 151.3 L42.8 151.9 L40.1 152.6 L37.5 153.2 L34.9 153.8 L32.2 154.4 L29.6 155.0 L27.0 155.5 L24.4 156.0 L21.8 156.6 L19.3 157.1 L16.7 157.6 L14.1 158.1 L11.6 158.5 L9.0 159.0 L6.5 159.5 L4.0 160.0Z" fill="#000" stroke="#000" stroke-width="14.0" stroke-linejoin="round"/></mask></defs><g mask="url(#dpyk)"><path d="M8.2 3.8C5.9 3.8 4 5.7 4 8.2c0 1.9.8 3.2 1.4 4.7.7 1.7 1 4.4 1.8 6.6.3.9 1.5.9 1.8 0 .6-1.9.8-4 1.6-5.2.6-.9 1.7-.9 2.3 0 .8 1.2 1 3.3 1.6 5.2.3.9 1.5.9 1.8 0 .8-2.2 1.1-4.9 1.8-6.6.6-1.5 1.4-2.8 1.4-4.7 0-2.5-1.9-4.4-4.2-4.4-1.1 0-1.9.5-3.1.5s-2-.5-3.2-.5z" transform="translate(4.0 6.0) scale(9.6)" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M4.0 160.0 L6.6 160.0 L9.1 159.9 L11.7 159.7 L14.3 159.5 L16.9 159.3 L19.5 159.0 L22.2 158.8 L24.8 158.5 L27.5 158.1 L30.1 157.8 L32.8 157.4 L35.5 157.1 L38.1 156.6 L40.8 156.2 L43.5 155.8 L46.3 155.3 L49.0 154.8 L51.7 154.3 L54.4 153.8 L57.2 153.2 L59.9 152.7 L62.6 152.1 L65.4 151.5 L68.2 150.9 L70.9 150.2 L73.7 149.6 L76.5 148.9 L79.2 148.2 L82.0 147.4 L84.8 146.7 L87.6 145.9 L90.4 145.2 L93.2 144.4 L95.9 143.6 L98.7 142.7 L101.5 141.9 L104.3 141.0 L107.1 140.1 L109.9 139.2 L112.7 138.3 L115.5 137.3 L118.3 136.4 L121.1 135.4 L123.9 134.4 L126.6 133.4 L129.4 132.4 L132.2 131.3 L135.0 130.2 L137.8 129.2 L140.5 128.1 L143.3 126.9 L146.1 125.8 L148.8 124.6 L151.6 123.5 L154.3 122.3 L157.1 121.1 L159.8 119.8 L162.5 118.6 L165.3 117.3 L168.0 116.1 L170.7 114.8 L173.4 113.4 L176.1 112.1 L178.8 110.8 L181.4 109.4 L184.1 108.0 L186.8 106.6 L189.4 105.2 L192.1 103.8 L194.7 102.3 L197.3 100.9 L199.9 99.4 L202.5 97.9 L205.1 96.4 L207.7 94.8 L210.2 93.3 L212.8 91.7 L215.3 90.1 L217.8 88.5 L220.4 86.9 L222.9 85.3 L225.3 83.7 L227.8 82.0 L230.3 80.3 L232.7 78.6 L235.1 76.9 L237.5 75.2 L239.9 73.4 L242.3 71.7 L244.7 69.9 L235.3 58.1 L233.1 59.9 L230.9 61.7 L228.7 63.5 L226.5 65.3 L224.2 67.0 L221.9 68.8 L219.6 70.5 L217.3 72.2 L215.0 73.9 L212.6 75.6 L210.3 77.2 L207.9 78.9 L205.5 80.5 L203.1 82.2 L200.7 83.8 L198.3 85.4 L195.8 86.9 L193.4 88.5 L190.9 90.1 L188.4 91.6 L185.9 93.1 L183.4 94.6 L180.9 96.1 L178.4 97.6 L175.8 99.1 L173.3 100.5 L170.7 102.0 L168.2 103.4 L165.6 104.8 L163.0 106.2 L160.4 107.5 L157.8 108.9 L155.2 110.2 L152.6 111.6 L149.9 112.9 L147.3 114.2 L144.7 115.4 L142.0 116.7 L139.4 118.0 L136.7 119.2 L134.1 120.4 L131.4 121.6 L128.7 122.8 L126.0 124.0 L123.4 125.1 L120.7 126.2 L118.0 127.4 L115.3 128.5 L112.6 129.5 L109.9 130.6 L107.2 131.7 L104.5 132.7 L101.8 133.7 L99.1 134.7 L96.4 135.7 L93.7 136.7 L91.0 137.6 L88.3 138.6 L85.6 139.5 L82.9 140.4 L80.2 141.3 L77.5 142.2 L74.8 143.0 L72.1 143.9 L69.4 144.7 L66.7 145.5 L64.1 146.3 L61.4 147.0 L58.7 147.8 L56.0 148.5 L53.4 149.2 L50.7 149.9 L48.1 150.6 L45.4 151.3 L42.8 151.9 L40.1 152.6 L37.5 153.2 L34.9 153.8 L32.2 154.4 L29.6 155.0 L27.0 155.5 L24.4 156.0 L21.8 156.6 L19.3 157.1 L16.7 157.6 L14.1 158.1 L11.6 158.5 L9.0 159.0 L6.5 159.5 L4.0 160.0Z" fill="#FFFFFF"/><path d="M210.7 52.8 L272.9 37.9 L244.3 95.1 L240.0 64.0Z" fill="#FFFFFF"/></g></svg>'
 _MARK_COLOR = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 284 220" role="img" aria-label="DentPilot"><defs><mask id="zk" maskUnits="userSpaceOnUse" x="0" y="0" width="284" height="220"><rect width="284" height="220" fill="#fff"/><path d="M4.0 160.0 L6.6 160.0 L9.1 159.9 L11.7 159.7 L14.3 159.5 L16.9 159.3 L19.5 159.0 L22.2 158.8 L24.8 158.5 L27.5 158.1 L30.1 157.8 L32.8 157.4 L35.5 157.1 L38.1 156.6 L40.8 156.2 L43.5 155.8 L46.3 155.3 L49.0 154.8 L51.7 154.3 L54.4 153.8 L57.2 153.2 L59.9 152.7 L62.6 152.1 L65.4 151.5 L68.2 150.9 L70.9 150.2 L73.7 149.6 L76.5 148.9 L79.2 148.2 L82.0 147.4 L84.8 146.7 L87.6 145.9 L90.4 145.2 L93.2 144.4 L95.9 143.6 L98.7 142.7 L101.5 141.9 L104.3 141.0 L107.1 140.1 L109.9 139.2 L112.7 138.3 L115.5 137.3 L118.3 136.4 L121.1 135.4 L123.9 134.4 L126.6 133.4 L129.4 132.4 L132.2 131.3 L135.0 130.2 L137.8 129.2 L140.5 128.1 L143.3 126.9 L146.1 125.8 L148.8 124.6 L151.6 123.5 L154.3 122.3 L157.1 121.1 L159.8 119.8 L162.5 118.6 L165.3 117.3 L168.0 116.1 L170.7 114.8 L173.4 113.4 L176.1 112.1 L178.8 110.8 L181.4 109.4 L184.1 108.0 L186.8 106.6 L189.4 105.2 L192.1 103.8 L194.7 102.3 L197.3 100.9 L199.9 99.4 L202.5 97.9 L205.1 96.4 L207.7 94.8 L210.2 93.3 L212.8 91.7 L215.3 90.1 L217.8 88.5 L220.4 86.9 L222.9 85.3 L225.3 83.7 L227.8 82.0 L230.3 80.3 L232.7 78.6 L235.1 76.9 L237.5 75.2 L239.9 73.4 L242.3 71.7 L244.7 69.9 L235.3 58.1 L233.1 59.9 L230.9 61.7 L228.7 63.5 L226.5 65.3 L224.2 67.0 L221.9 68.8 L219.6 70.5 L217.3 72.2 L215.0 73.9 L212.6 75.6 L210.3 77.2 L207.9 78.9 L205.5 80.5 L203.1 82.2 L200.7 83.8 L198.3 85.4 L195.8 86.9 L193.4 88.5 L190.9 90.1 L188.4 91.6 L185.9 93.1 L183.4 94.6 L180.9 96.1 L178.4 97.6 L175.8 99.1 L173.3 100.5 L170.7 102.0 L168.2 103.4 L165.6 104.8 L163.0 106.2 L160.4 107.5 L157.8 108.9 L155.2 110.2 L152.6 111.6 L149.9 112.9 L147.3 114.2 L144.7 115.4 L142.0 116.7 L139.4 118.0 L136.7 119.2 L134.1 120.4 L131.4 121.6 L128.7 122.8 L126.0 124.0 L123.4 125.1 L120.7 126.2 L118.0 127.4 L115.3 128.5 L112.6 129.5 L109.9 130.6 L107.2 131.7 L104.5 132.7 L101.8 133.7 L99.1 134.7 L96.4 135.7 L93.7 136.7 L91.0 137.6 L88.3 138.6 L85.6 139.5 L82.9 140.4 L80.2 141.3 L77.5 142.2 L74.8 143.0 L72.1 143.9 L69.4 144.7 L66.7 145.5 L64.1 146.3 L61.4 147.0 L58.7 147.8 L56.0 148.5 L53.4 149.2 L50.7 149.9 L48.1 150.6 L45.4 151.3 L42.8 151.9 L40.1 152.6 L37.5 153.2 L34.9 153.8 L32.2 154.4 L29.6 155.0 L27.0 155.5 L24.4 156.0 L21.8 156.6 L19.3 157.1 L16.7 157.6 L14.1 158.1 L11.6 158.5 L9.0 159.0 L6.5 159.5 L4.0 160.0Z" fill="#000" stroke="#000" stroke-width="14.0" stroke-linejoin="round"/></mask><linearGradient id="zt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2ED3BF"/><stop offset=".55" stop-color="#0E9F8A"/><stop offset="1" stop-color="#0A7480"/></linearGradient><linearGradient id="zs" gradientUnits="userSpaceOnUse" x1="4" y1="160" x2="272.9" y2="37.9"><stop offset="0" stop-color="#0A7480"/><stop offset=".6" stop-color="#0E9F8A"/><stop offset="1" stop-color="#2ED3BF"/></linearGradient></defs><g mask="url(#zk)"><path d="M8.2 3.8C5.9 3.8 4 5.7 4 8.2c0 1.9.8 3.2 1.4 4.7.7 1.7 1 4.4 1.8 6.6.3.9 1.5.9 1.8 0 .6-1.9.8-4 1.6-5.2.6-.9 1.7-.9 2.3 0 .8 1.2 1 3.3 1.6 5.2.3.9 1.5.9 1.8 0 .8-2.2 1.1-4.9 1.8-6.6.6-1.5 1.4-2.8 1.4-4.7 0-2.5-1.9-4.4-4.2-4.4-1.1 0-1.9.5-3.1.5s-2-.5-3.2-.5z" transform="translate(4.0 6.0) scale(9.6)" fill="none" stroke="url(#zt)" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M4.0 160.0 L6.6 160.0 L9.1 159.9 L11.7 159.7 L14.3 159.5 L16.9 159.3 L19.5 159.0 L22.2 158.8 L24.8 158.5 L27.5 158.1 L30.1 157.8 L32.8 157.4 L35.5 157.1 L38.1 156.6 L40.8 156.2 L43.5 155.8 L46.3 155.3 L49.0 154.8 L51.7 154.3 L54.4 153.8 L57.2 153.2 L59.9 152.7 L62.6 152.1 L65.4 151.5 L68.2 150.9 L70.9 150.2 L73.7 149.6 L76.5 148.9 L79.2 148.2 L82.0 147.4 L84.8 146.7 L87.6 145.9 L90.4 145.2 L93.2 144.4 L95.9 143.6 L98.7 142.7 L101.5 141.9 L104.3 141.0 L107.1 140.1 L109.9 139.2 L112.7 138.3 L115.5 137.3 L118.3 136.4 L121.1 135.4 L123.9 134.4 L126.6 133.4 L129.4 132.4 L132.2 131.3 L135.0 130.2 L137.8 129.2 L140.5 128.1 L143.3 126.9 L146.1 125.8 L148.8 124.6 L151.6 123.5 L154.3 122.3 L157.1 121.1 L159.8 119.8 L162.5 118.6 L165.3 117.3 L168.0 116.1 L170.7 114.8 L173.4 113.4 L176.1 112.1 L178.8 110.8 L181.4 109.4 L184.1 108.0 L186.8 106.6 L189.4 105.2 L192.1 103.8 L194.7 102.3 L197.3 100.9 L199.9 99.4 L202.5 97.9 L205.1 96.4 L207.7 94.8 L210.2 93.3 L212.8 91.7 L215.3 90.1 L217.8 88.5 L220.4 86.9 L222.9 85.3 L225.3 83.7 L227.8 82.0 L230.3 80.3 L232.7 78.6 L235.1 76.9 L237.5 75.2 L239.9 73.4 L242.3 71.7 L244.7 69.9 L235.3 58.1 L233.1 59.9 L230.9 61.7 L228.7 63.5 L226.5 65.3 L224.2 67.0 L221.9 68.8 L219.6 70.5 L217.3 72.2 L215.0 73.9 L212.6 75.6 L210.3 77.2 L207.9 78.9 L205.5 80.5 L203.1 82.2 L200.7 83.8 L198.3 85.4 L195.8 86.9 L193.4 88.5 L190.9 90.1 L188.4 91.6 L185.9 93.1 L183.4 94.6 L180.9 96.1 L178.4 97.6 L175.8 99.1 L173.3 100.5 L170.7 102.0 L168.2 103.4 L165.6 104.8 L163.0 106.2 L160.4 107.5 L157.8 108.9 L155.2 110.2 L152.6 111.6 L149.9 112.9 L147.3 114.2 L144.7 115.4 L142.0 116.7 L139.4 118.0 L136.7 119.2 L134.1 120.4 L131.4 121.6 L128.7 122.8 L126.0 124.0 L123.4 125.1 L120.7 126.2 L118.0 127.4 L115.3 128.5 L112.6 129.5 L109.9 130.6 L107.2 131.7 L104.5 132.7 L101.8 133.7 L99.1 134.7 L96.4 135.7 L93.7 136.7 L91.0 137.6 L88.3 138.6 L85.6 139.5 L82.9 140.4 L80.2 141.3 L77.5 142.2 L74.8 143.0 L72.1 143.9 L69.4 144.7 L66.7 145.5 L64.1 146.3 L61.4 147.0 L58.7 147.8 L56.0 148.5 L53.4 149.2 L50.7 149.9 L48.1 150.6 L45.4 151.3 L42.8 151.9 L40.1 152.6 L37.5 153.2 L34.9 153.8 L32.2 154.4 L29.6 155.0 L27.0 155.5 L24.4 156.0 L21.8 156.6 L19.3 157.1 L16.7 157.6 L14.1 158.1 L11.6 158.5 L9.0 159.0 L6.5 159.5 L4.0 160.0Z" fill="url(#zs)"/><path d="M210.7 52.8 L272.9 37.9 L240.0 64.0Z" fill="#2ED3BF"/><path d="M240.0 64.0 L272.9 37.9 L244.3 95.1Z" fill="#0A7480"/></svg>'
@@ -2306,7 +2256,7 @@ def cont_text(code: str, lang: str = et.RO) -> str:
 
 
 def _ro(s: str | None) -> str:
-    """ISO-дата сервера → как пишут в Молдове: 17.10.2026 (тот же формат, что в письмах)."""
+    """ISO-дата сервера → как пишут в Молдове: `17.10.2026` (тот же формат, что в письмах)."""
     return mail.ro_date(s)
 
 
@@ -2317,7 +2267,7 @@ def _ro_time(s: str | None) -> str:
 
 def _initials(acc) -> str:
     """Две буквы для аватара: из имени Google, иначе первая буква ящика."""
-    # ⚠️ acc — строка sqlite (Row): доступ по ключу, метода .get у неё нет
+    # acc — строка sqlite (Row): доступ по ключу, метода .get у неё нет
     name = (acc["name"] or "").strip()
     parts = [p for p in name.replace("-", " ").split() if p]
     if len(parts) >= 2:
@@ -2391,8 +2341,7 @@ def _keep(lang: str) -> str:
 
 
 def cont_login_page(msg: str = "", enabled: bool = True, values: dict | None = None, lang: str = et.RO) -> str:
-    """Вход: Google (если настроен) и код на e-mail (всегда, 02.10). `values` —
-    ящик, введённый перед отказом, чтобы не набирать заново."""
+    """Вход: Google (если настроен) и код на e-mail; `values` — ящик, введённый перед отказом."""
     w = et.W[lang]
     site = config.SITE_URL.rstrip("/")
     typed = esc((values or {}).get("email", ""))
@@ -2438,8 +2387,7 @@ def cont_login_page(msg: str = "", enabled: bool = True, values: dict | None = N
 
 
 def cont_email_code_page(vid: str, email: str, msg: str = "", lang: str = et.RO) -> str:
-    """Код входа ушёл на ящик (02.10): страница с полем кода. Ящик показан — его
-    ввёл сам человек секунду назад, оракулом страница не становится."""
+    """Поле кода входа; ящик показан — его ввёл сам человек, оракулом страница не становится."""
     w = et.W[lang]
     inner = (f"<div class='card narrow'>{_chead('key', w['code_h'], w['valid'].format(minutes=_minutes(lang)))}"
              f"<p>{w['code_p'].format(email=esc(email))}</p>"
@@ -2494,9 +2442,7 @@ def cont_welcome_page(msg: str) -> str:
 
 
 def cont_code_page(acc, vid: str, msg: str = "", lang: str = et.RO) -> str:
-    """Повтор по IDNO: код ушёл на ящик клиники (01.10). Сам ящик не называется —
-    страница не оракул о том, чей e-mail у клиники; письмо называет Google-ящик
-    просителя, чтобы клиника видела, кто стучится."""
+    """Повтор по IDNO: код ушёл на ящик клиники; ящик не называется — страница не оракул о чужом e-mail."""
     w = et.W[lang]
     minutes = _minutes(lang)
     who = w["who_google"] if acc["provider"] == "google" else w["who_mail"]
@@ -2524,8 +2470,8 @@ def _lic_parts(c, sub, issue, st: str, now: datetime) -> dict:
         if c["declined_at"]:
             return {"text": esc(CONT_MSG["closed"]), "check": "", "bar": ""}
         if c["origin"] == "cont_add":
-            # клиника, добавленная в кабинете (27.10: без пробного, сразу на абонементе): файла нет
-            # только без ключа выдачи на сервере — нота есть, лицензию выдаёт Олег
+            # клиника, добавленная в кабинете, — без пробного, сразу на абонементе: файла нет только без
+            # ключа выдачи на сервере — нота есть, лицензию выдаёт администратор
             return {"text": (f"Clinica a fost adăugată în cont la {_ro(c['requested_at'] or c['created_at'])}. "
                              f"Licența ei o activăm noi, de obicei în aceeași zi lucrătoare, și vă anunțăm pe "
                              f"e-mail. Programul îl puteți instala chiar acum: pe calculatorul clinicii se "
@@ -2538,7 +2484,7 @@ def _lic_parts(c, sub, issue, st: str, now: datetime) -> dict:
     plan = sub["plan"] if sub else "trial"
     what = "Perioada de probă" if plan == "trial" else f"Abonamentul {tiers.NAME[tiers.current(sub)]}"
     if _revoked(c):
-        # отозвана (11.11, revoke.py): не «după plată revine» — оплата её не вернёт
+        # отозвана (revoke.py): не «după plată revine» — оплата её не вернёт
         cls, tag = STATE_RO["revoked"]
         return {"text": (f"Licența clinicii a fost retrasă de DentPilot la {_ro(c['revoked_at'])}. Programul este în "
                          f"regim de citire: {esc(mail._READONLY)} Pentru detalii scrieți-ne la "
@@ -2548,7 +2494,7 @@ def _lic_parts(c, sub, issue, st: str, now: datetime) -> dict:
     cls, tag = STATE_RO.get(st, ("mute", st))
     advance = st == "active" and issue["reason"] == pay.ADVANCE
     if advance:
-        # срок на оплату первой ноты клиники из кабинета (27.10) — не оплаченный период
+        # срок на оплату первой ноты клиники из кабинета — не оплаченный период
         cls, tag = ADVANCE_TAG
         text = (f"{what} este activ — achitați nota de plată până la <b>{d}</b>; perioada plătită se numără din "
                 f"ziua adăugării clinicii.")
@@ -2591,15 +2537,12 @@ def _lic_parts(c, sub, issue, st: str, now: datetime) -> dict:
 
 
 def _subscribe_label(sub) -> str:
-    """Кнопка по цели, не по средству (02.10): пробной — «Treci la abonament»,
-    абонементу — «Prelungește abonamentul»; нота де плата остаётся средством."""
+    """Кнопка по цели, не по средству: нота de plată остаётся средством."""
     return "Treci la abonament" if (sub is None or sub["plan"] == "trial") else "Prelungește abonamentul"
 
 
 def _steps(card_on: bool) -> str:
-    """Три шага оплаты; с картой (maib настроен) — и она. Срок перевода — словами условий § 4.6
-    («după ce banii ajung în contul furnizorului»): его подтверждает Олег руками, своего срока
-    у сервера нет — «в тот же рабочий день» не обещать (координатор 23.10)."""
+    """Три шага оплаты; срок перевода — словами условий § 4.6: перевод подтверждают руками, «в тот же день» не обещать."""
     pay_ = ("<li><b>Plătiți</b> cu cardul, pe pagina băncii maib, sau prin transfer bancar, cu referința din "
             "notă în destinația plății.</li>" if card_on else
             "<li><b>Plătiți</b> prin transfer bancar, cu referința din notă în destinația plății.</li>")
@@ -2651,11 +2594,7 @@ _TOTAL_JS = ("(function(){document.querySelectorAll('form.pick').forEach(functio
 
 
 def _online(card_on: bool) -> list[tuple[str, str]]:
-    """Способы оплаты онлайн кнопками, по порядку (value поля `method`, надпись). Сейчас —
-    карта maib. MIA QR (Олег 23.10: «QR MIA будет», в договоре maib — «API plăți prin QR
-    MIA») ляжет сюда второй парой («mia», «Plătește cu MIA QR»): страница рисует столько
-    кнопок, сколько способов, а pay_link_submit различает их по `method`. Карта, Google Pay и
-    Apple Pay — одна кнопка: кошелёк выбирают уже на странице банка (подсказка — `_card_hint`)."""
+    """Способы оплаты онлайн кнопками: [(value поля `method`, надпись)]; кошелёк выбирают на странице банка."""
     return [("card", "Plătește cu cardul")] if card_on else []
 
 
@@ -2703,8 +2642,7 @@ def _names_short(ts) -> str:
 
 
 def _module_note(sub, now: datetime) -> str:
-    """Что будет с модулем SMS и календарями врачей при выборе (условия § 4.2, § 16.10) — по
-    состоянию подписки; варианты — по множествам tiers, названия — только продаваемых."""
+    """Что будет с модулем SMS и календарями врачей при выборе (условия `§ 4.2`, `§ 16.10`) — по состоянию подписки."""
     cur = tiers.current(sub)
     vu = _ts(sub["valid_until"]) if sub else None
     running = vu is not None and vu > now
@@ -2759,17 +2697,15 @@ def _tier_card(sub, t: str, checked: bool) -> str:
 
 def tier_form(sub, action: str, card_on: bool, now: datetime, tier: str = "", months: int = 1,
               extra: str = "", replace: str = "") -> str:
-    """Выбор варианта и срока + галочка условий + кнопки (вариант A кадров 23.10): одна форма
-    на /plata и кабинет. `extra` — поля перед галочкой (IDNO); `replace` — reference
-    ожидающей ноты: форма заменяет её (кнопки и подпись другие)."""
+    """Форма варианта и срока для /plata и кабинета; `extra` — поля перед галочкой, `replace` — заменяемая нота."""
     sold = tiers.offered(sub)
     if not sold:
         return ("<p class='empty'>Abonamentul nu se poate plăti acum online. Scrieți-ne — vă trimitem nota de "
                 "plată noi.</p>")
     t = tiers.pick(sub, tier)
     cards = "".join(_tier_card(sub, x, x == t) for x in sold)
-    # ⛔ срок — только из ряда: нота SMS (months = 0), принятая за ноту абонемента, давала форму без
-    # отмеченного срока и «0 MDL» (кадр Олега 26.10, живой кабинет); не из ряда — месяц
+    # срок — только из ряда, иначе месяц: нота SMS (months = 0), принятая за ноту абонемента, дала бы
+    # форму без отмеченного срока и «0 MDL»
     months = months if months in pay.MONTHS else 1
 
     def seg(m: int, text: str, gift: str = "") -> str:
@@ -2829,9 +2765,7 @@ def _sms_note_pay(p, action: str, card_on: bool) -> str:
 
 
 def sms_notes_block(notes: list, action: str, card_on: bool) -> str:
-    """Ожидающие ноты SMS (пакет, имя) на странице оплаты: письмо и программа ведут сюда —
-    карта тем же путём, за галочкой условий (поле `ref`), перевод — по реквизитам ноты.
-    Заголовок карточки — ЧТО оплачивается («Pachet 100 SMS»), номер ноты — подписью (05.11)."""
+    """Ожидающие ноты SMS на странице оплаты: заголовок — что оплачивается, номер ноты — подписью."""
     out = []
     for p in notes:
         what = pay.subject(p)
@@ -2844,14 +2778,10 @@ def sms_notes_block(notes: list, action: str, card_on: bool) -> str:
 
 def _cont_payments(c, sub, payments: list, q: str = "", group=None, group_link: bool = True,
                    sms_tab: bool = False) -> str:
-    """Абонемент и ноты клиники в кабинете. `q` — «?c=…» у кабинета с несколькими клиниками
-    (форма несёт свою клинику); `group` — открытая общая нота, где клиника строкой (26.10):
-    своя нота тогда не выставляется — ссылка на общую. `sms_tab` — у кабинета есть вкладка SMS:
-    ожидающую ноту SMS платят там, здесь — строка-указатель."""
+    """Абонемент и ноты клиники в кабинете; `group` — общая нота с ней (своя не выставляется), `sms_tab` — есть вкладка SMS."""
     now = datetime.now(timezone.utc)
-    # ⛔ нота абонемента — только вида license: нота SMS (пакет, имя; months = 0), принятая за неё,
-    # давала «Altă variantă» без срока и «0 MDL» (кадр Олега 26.10, живой кабинет). Ноты SMS — своими
-    # строками с реквизитами (_cont_sms_due)
+    # нота абонемента — только вида license: нота SMS (months = 0), принятая за неё, дала бы
+    # «Altă variantă» без срока и «0 MDL»; ноты SMS — своими строками (_cont_sms_due)
     pending = [p for p in payments if p["status"] == "pending" and p["clinic_id"] == c["id"]
                and (p["kind"] or "license") == "license"]
     sms_due = [p for p in payments if p["status"] == "pending" and p["clinic_id"] == c["id"]
@@ -2883,7 +2813,7 @@ def _cont_payments(c, sub, payments: list, q: str = "", group=None, group_link: 
         f"<td>{_ro(p['created_at'])}</td>"
         f"<td>{_pay_tag_ro(p['status'])}{(' · ' + _ro(p['paid_at'])) if p['paid_at'] else ''}"
         f"</td><td>{_receipt_link_ro(p)}</td></tr>" for p in payments)
-    # ⚠️ шесть столбцов не входят в 390 px телефона: без обёртки таблица раздвигала ВСЮ страницу вбок
+    # шесть столбцов не входят в 390 px телефона: без обёртки таблица раздвигает всю страницу вбок
     table = (f"<div class='tscroll'><table><tr><th>Referința</th><th>Suma</th><th>Termen</th><th>Data</th><th>Stare</th>"
              f"<th>Document</th></tr>"
              f"{rows or '<tr><td colspan=6 class=muted>Nu sunt note de plată</td></tr>'}</table></div>") if payments else ""
@@ -2891,10 +2821,7 @@ def _cont_payments(c, sub, payments: list, q: str = "", group=None, group_link: 
 
 
 def _cont_sms_due(notes: list, action: str, card_on: bool, pointer: bool = False) -> str:
-    """Ожидающие ноты SMS в кабинете: что, сумма и как заплатить — карта за галочкой условий и
-    реквизиты перевода (`_sms_note_pay`, 05.11; до того карту давали только письмо и программа).
-    `pointer` — та же нота со способами оплаты стоит во вкладке SMS: во вкладке оплат — одна
-    строка со ссылкой туда, без второй формы на той же странице."""
+    """Ожидающие ноты SMS в кабинете; `pointer` — нота платится во вкладке SMS: здесь строка-ссылка, без второй формы."""
     out = []
     for p in notes:
         what = pay.subject(p)
@@ -2907,12 +2834,7 @@ def _cont_sms_due(notes: list, action: str, card_on: bool, pointer: bool = False
 
 
 def _cont_sms_shop(c, shop: dict, notes: list, q: str, card_on: bool) -> str:
-    """Кабинет › SMS: остаток и пакеты (05.11, слово Олега: «в админке клиники во вкладке SMS
-    добавить и там эти пакеты»). Остаток — СВОЕЙ клиники; пакеты и цены — прайс сервера
-    (`shop['packs']`, cloud.env), страница их только печатает. Ожидающая нота SMS — здесь же, с
-    картой за галочкой условий и реквизитами; пока она ждёт, другой пакет ЗАМЕНЯЕТ её («Alt pachet?»,
-    web.sms_pack_note — как замена ноты абонемента): нота вида у клиники одна.
-    `shop['closed']` — почему пакет не продаётся (код sms.CODES, слова кабинета — CONT_MSG)."""
+    """Кабинет › SMS: остаток своей клиники, пакеты — прайс сервера; другой пакет заменяет ожидающую ноту (нота вида одна)."""
     action = f"/cont/sms/nota{q}"
     chip = f"<span class='price'>sold: {_mdl(shop['balance'])} SMS</span>"
     keep = " SMS-urile rămase nu expiră." if not config.SMS_PACK_DAYS else ""
@@ -2966,8 +2888,7 @@ def _cont_term(p) -> str:
 
 
 def _cont_devices(devices: list, latest: str) -> str:
-    """Calculatoare cu DentPilot: версия, Windows, последняя проверка (флот, 02.10).
-    Пусто — объяснение, не тишина: компьютер появляется после первой проверки."""
+    """Calculatoare cu DentPilot: версия, Windows, последняя проверка; пусто — объяснение, не тишина."""
     if not devices:
         return ("<div class='empty'>Niciun calculator nu a verificat încă licența. După activare, programul "
                 "o face o dată pe zi — atunci apare aici, cu versiunea și data ultimei verificări.</div>")
@@ -2982,8 +2903,7 @@ def _cont_devices(devices: list, latest: str) -> str:
 
 
 def group_note(p, lines: list, action: str, card_on: bool) -> str:
-    """Открытая общая нота кабинета (26.10) на /plata клиники-строки: строки, итог, карта за
-    галочкой (поле `ref`), реквизиты. Сменить выбор или отменить — в кабинете."""
+    """Открытая общая нота кабинета на /plata клиники-строки; сменить выбор или отменить — в кабинете."""
     trs = "".join(f"<tr><td><b>{esc(ln['name'])}</b><div class='muted'>{esc(ln['address'] or '—')}</div></td>"
                   f"<td>{esc(tiers.NAME.get(ln['tier'], ln['tier']))}</td><td>{esc(mail.luni(int(ln['months'])))}</td>"
                   f"<td>{_mdl(ln['amount'])} MDL</td></tr>" for ln in lines)
@@ -3003,10 +2923,7 @@ def group_note(p, lines: list, action: str, card_on: bool) -> str:
 
 def pay_link_page(c, sub, pending, pid: str, msg: str = "", card_on: bool = False, sms_notes: list = (),
                   lines: list = ()) -> str:
-    """Страница оплаты по ссылке из программы или письма (02.10, paylink.py): срок клиники,
-    выбор варианта (Basic / Plus) и срока с галочкой условий — или ожидающая нота с
-    реквизитами и заменой (23.10); ниже — ожидающие ноты SMS. Без входа: ссылка
-    неугадываема и живёт сутки (из письма — 45 дней); кроме оплаты и IDNO здесь нет ничего."""
+    """Оплата по ссылке без входа (paylink.py): ссылка неугадываема и недолговечна — кроме оплаты и IDNO здесь ничего."""
     now = datetime.now(timezone.utc)
     st = license.state(_ts(sub["valid_until"]) if sub else None, sub["grace_days"] if sub else 0, now)
     plan = sub["plan"] if sub else "trial"
@@ -3037,8 +2954,8 @@ def pay_link_page(c, sub, pending, pid: str, msg: str = "", card_on: bool = Fals
         return _cont_shell("Plata abonamentului", card, msg=msg, eyebrow="DentPilot · plata online",
                            lead="Linkul din program sau din e-mailul cu nota de plată: aici plătiți abonamentul "
                                 "clinicii — fără parolă, fără cont.")
-    # ожидающая нота SMS — ПЕРВОЙ и под своим заголовком (05.11): пришедший по ссылке ноты пакета
-    # видел сверху форму абонемента с её кнопкой карты, а свою ноту — ниже края экрана
+    # ожидающая нота SMS — первой: иначе пришедший по ссылке ноты пакета видит сверху форму
+    # абонемента с её кнопкой карты, а свою ноту — ниже края экрана
     return _cont_shell("Plata online", sms_notes_block(list(sms_notes), action, card_on) + card, msg=msg,
                        eyebrow="DentPilot · plata online",
                        lead="Linkul din program sau din e-mailul cu nota de plată: aici plătiți notele de plată ale "
@@ -3055,8 +2972,7 @@ def pay_link_expired_page() -> str:
 
 
 def cont_link_enter_page(clinic: str, action: str) -> str:
-    """Ответ GET /cont/intra/<id> на живую ссылку (27.10, contlink.py): кнопка POST, которая и входит.
-    GET ничего не гасит — окно программы и предзагрузка браузера открывают адреса сами."""
+    """Живая ссылка /cont/intra/<id>: входит кнопка POST; GET не гасит — его открывают окно программы и предзагрузка."""
     sub = "linkul din program se deschide o singură dată, în 5 minute"
     inner = (f"<div class='card narrow'>{_chead('user', 'Contul clinicii ' + esc(clinic), sub)}"
              f"<p>Intrați în contul clinicii DentPilot din programul clinicii: vedeți abonamentul, notele și "
@@ -3067,7 +2983,7 @@ def cont_link_enter_page(clinic: str, action: str) -> str:
 
 
 def cont_link_expired_page() -> str:
-    """Ответ /cont/intra/<id> на погашенную или истёкшую ссылку (27.10, contlink.py)."""
+    """Ответ /cont/intra/<id> на погашенную или истёкшую ссылку (contlink.py)."""
     sub = "linkul din program se deschide o singură dată, în 5 minute"
     inner = (f"<div class='card narrow'>{_chead('clock', 'Linkul de intrare a expirat', sub)}"
              f"<p>Apăsați din nou «Deschide contul clinicii» în program (pagina Licență) — primiți un link nou. "
@@ -3076,11 +2992,7 @@ def cont_link_expired_page() -> str:
 
 
 def _cont_sms(c, info: dict, q: str = "") -> str:
-    """Кабинет › SMS: имя отправителя клиники и заявление на него (бланк sms.md):
-    заявка на имя → заполненное заявление (PDF) → подписанное обратно → подача
-    Олегом → одобрение операторов. Только когда пакет клинике предложен. Имя общее на
-    кабинет (26.10): `c` и счёт — главной клиники; `info['shared']` — её название, когда
-    открыт филиал; формы несут открытую клинику (`q`), сервер ведёт их к главной."""
+    """Кабинет › SMS: имя отправителя и заявление (бланк sms.md); имя общее на кабинет — `c` и счёт главной клиники."""
     sa = info["acc"]
     shared = info.get("shared") or ""
     state = sa["sender_state"] if sa is not None else "none"
@@ -3190,10 +3102,7 @@ def name_price(price: int) -> str:
 
 
 def _cont_sms_year(info: dict, state: str, q: str) -> str:
-    """Год своего имени отправителя в кабинете (05.11): ожидающая нота — с картой и реквизитами
-    (`_sms_note_pay`), иначе заказ за галочкой условий, когда имя запрошено, подано или одобрено —
-    та же дверь `/cont/sms/nota`, что у пакета (поле `name`), и те же отказы. Цена — прайс сервера
-    (`info['name_price']`, cloud.env); нет цены — имя не продаётся, блока нет."""
+    """Год своего имени: ожидающая нота или заказ той же дверью, что пакет; нет цены в прайсе — блока нет."""
     action, card_on = f"/cont/sms/nota{q}", maib.enabled()
     note = info.get("name_note")
     if note is not None:
@@ -3252,7 +3161,7 @@ def _crow(x: dict, on: bool, now: datetime) -> str:
         until = _ro(sub["valid_until"]) if sub else "—"
         cls, word = STATE_RO.get(st, ("mute", st))
         if st == "active" and issue["reason"] == pay.ADVANCE:
-            # срок на оплату первой ноты (27.10): не «valabil», а «achitați nota până la»
+            # срок на оплату первой ноты: не «valabil», а «achitați nota până la»
             until, (cls, word) = f"Activă — achitați nota până la {until}", ADVANCE_TAG
         tag = f"<span class='tag {cls}'>{esc(word)}</span>"
     opn = f"<a class='btn second sm' href='/cont?c={cid}'>Deschide</a>"
@@ -3275,7 +3184,7 @@ def _crow(x: dict, on: bool, now: datetime) -> str:
 
 
 def _clinics_card(cab: list, cur: str, now: datetime) -> str:
-    """«Clinicile mele» (26.10): клиники кабинета над дашбордом открытой."""
+    """«Clinicile mele»: клиники кабинета над дашбордом открытой."""
     add = f"<a class='btn sm' href='/cont/clinica-noua?c={esc(cur)}'>{_ic('plus')} Adaugă clinică</a>"
     common = "<a class='btn second sm' href='/cont/nota-comuna'>Notă comună</a>"
     sub = f"{len(cab)} clinici în acest cont · fiecare are licența și abonamentul ei"
@@ -3294,9 +3203,7 @@ def _doc_line(d: dict, q: str = "") -> str:
 
 
 def _cont_modele(q: str = "", with_sms: bool = False) -> str:
-    """«Modele pentru clinică» (31.10, modele.py): образцы закона 195 страницами — открываются в новой
-    вкладке браузера с реквизитами клиники (`?c=` филиала), заполняются в странице, Ctrl+P.
-    ⛔ Без `id` у карточки: метка адреса — имя вкладки (test_cont_tabs)."""
+    """Образцы закона 195 (modele.py) в новой вкладке; без `id` у карточки: метка адреса — имя вкладки."""
     rows = "".join(
         f"<li><b>{esc(m['title'])}</b> <span class='muted'>· modelul din {esc(m['version'])}</span> — "
         f"<a href='/cont/modele/{k}{q}' target='_blank' rel='noopener'>{_ic('file', 14)} Deschide</a>"
@@ -3312,9 +3219,7 @@ def _cont_modele(q: str = "", with_sms: bool = False) -> str:
 
 
 def _cont_docs_body(c, docs: list, mine: list, fragment: str = "", q: str = "", with_sms: bool = False) -> str:
-    """Вкладка «Documente» (29.10, contracts.py): подписанные поставщиком PDF — скачать; образцы закона 195
-    для клиники (31.10, `_cont_modele`); акты акцепта условий — фрагмент terms (`fragment`) или общая
-    строка; загрузка экземпляра клиники со своей подписью (по желанию) и список загруженных."""
+    """Вкладка «Documente»: PDF поставщика, образцы закона 195, акты акцепта (`fragment`), экземпляры клиники."""
     mine = list(mine)
     items = "".join(_doc_line(d, q) for d in docs)
     about = ("<p class='muted' style='margin:0 0 12px'>Documentele sunt semnate electronic de furnizor (semnătură "
@@ -3347,14 +3252,13 @@ def _cont_docs_body(c, docs: list, mine: list, fragment: str = "", q: str = "", 
     return prov + _cont_modele(q, with_sms) + accept + upload
 
 
-# Вкладки кабинета (29.10, вариант 1 Олега): ключ, значок, подпись. ⛔ Ключ не равен ни одному id
-# страницы — иначе метка адреса прокрутит к элементу (то же правило, что у карточки админки);
-# прежние якоря блоков #plati и #date ведут на вкладку (data_href → #clinica). Держит test_cont_tabs.
-# То же окно описывают `descarca.html` сайта и гид: файл скачан из интернета, издатель — подпись (04.11).
+# То же окно описывают `descarca.html` сайта и гид: файл скачан из интернета, издатель — подпись
 SMARTSCREEN_NOTE = ("La instalare, Windows poate afișa un ecran albastru SmartScreen: instalatorul este semnat, "
                     "dar programul este încă nou pentru Windows. Deschideți detaliile, verificați că editorul "
                     "este Oleg Bacalu și porniți instalarea.")
 
+# Вкладки кабинета: ключ — не id элемента страницы, иначе метка адреса прокрутит к нему; старые якоря
+# #plati и #date ведут на вкладку (data_href → #clinica) — держит test_cont_tabs
 CONT_TABS = (("licenta", "shield", "Licență și program"), ("plati", "card", "Abonament și plăți"),
              ("clinica", "building", "Clinica"), ("sms", "message", "SMS"), ("documente", "file", "Documente"),
              ("telefon", "phone", "Telefon"))
@@ -3970,21 +3874,7 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
               branch: bool = False, docs: list = (), docs_mine: list = (), docs_fragment: str = "",
               tab: str = "", modele_sms: bool = False, smsshop: dict | None = None,
               phone: dict | None = None, access: list = (), stats: dict | None = None, gone: str = "") -> str:
-    """Дашборд клиники в кабинете — по вкладкам (29.10): Licență și program · Abonament și plăți · Clinica
-    · SMS (когда пакет предложен) · Documente; `smsshop` — остаток и пакеты SMS этой клиники (05.11,
-    `_cont_sms_shop`), `smsinfo` — имя отправителя кабинета (у филиала из кнопки программы его нет,
-    вкладка SMS — одни пакеты); `tab` — вкладка по умолчанию без метки адреса
-    (/cont/documente открывает «Documente»), иначе первая. `scoped` — вошли кнопкой программы (27.10, contlink.py): одна
-    клиника, без общей ноты и «Adaugă clinică»; `branch` — она в кабинете с другими (код компьютера —
-    из кабинета, как у нескольких клиник, но без их имён). `cab` — клиники учётной записи для списка (26.10): больше
-    одной — список «Clinicile mele» сверху, формы несут клинику (?c=), код компьютера на
-    панели программы; одна — как прежде, плюс строка «Adaugă clinică». `group` — открытая
-    общая нота, где эта клиника. `phone` — вкладка «Telefon» (pwa.py): открыт ли кабинет в окне приложения и
-    телефоны клиники; None — вкладки нет (сессия кнопки программы). `access` — входы в кабинет клиники
-    (`account.access_of`): карточка «Cine are acces la cont»; сессии кнопки программы маршрут их не читает. `gone` — почта,
-    только что убранная «Scoate» (`account.unlinked_email`): её называет баннер.
-    `stats` — счёт SMS месяца по видам и итоги ответов по ссылке (вкладка SMS; None — вкладки SMS нет). Над
-    вкладками — сводка: лицензия, нота, компьютеры."""
+    """Дашборд клиники в кабинете по вкладкам; что видит вход кнопкой программы (`scoped`) — cloud-entry.md."""
     now = datetime.now(timezone.utc)
     st = license.state(_ts(sub["valid_until"]) if sub else None, sub["grace_days"] if sub else 0, now)
     site = config.SITE_URL.rstrip("/")
@@ -4008,14 +3898,14 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
         act = f"<a class='btn ghost' href='#plati'>{_subscribe_label(sub)}</a>"
     else:
         act = ""
-    # Клиника кабинета уже на сервере: программа на любом её компьютере активируется кодом на
-    # e-mail (заявка с теми же данными — «повтор», routes_program._trial_program), а не «сама» (23.10)
+    # клиника кабинета уже на сервере: программа на любом её компьютере активируется кодом на
+    # e-mail (заявка с теми же данными — «повтор», routes_program._trial_program), а не «сама»
     how = (f"<p class='muted' style='margin:14px 0 0'>La prima pornire programul cere datele clinicii și "
            f"codul pe care îl trimitem pe e-mailul clinicii — așa se activează pe orice calculator al ei. "
            f"Înainte de instalare citiți <a href='{esc(site)}/descarca.html'>ce cere Legea 195</a>.</p>")
     code_btn = ""
     if multi:
-        # клиник несколько (26.10): код из письма привязывает к главной (её находит заявка) —
+        # клиник несколько: код из письма привязывает к главной (её находит заявка) —
         # компьютер ЭТОЙ клиники активируется кодом из кабинета
         how = (f"<p class='muted' style='margin:14px 0 0'>Pe un calculator nou al acestei clinici: la prima pornire "
                f"programul cere datele clinicii, apoi un cod — introduceți codul din acest cont («Cod de activare», "
@@ -4130,7 +4020,7 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
                        attrs=attrs, said=said)
 
 
-# ---------- кабинет: клиника в кабинет, код компьютера, общая нота (26.10) ----------
+# ---------- кабинет: клиника в кабинет, код компьютера, общая нота ----------
 
 
 ADD_PAY_DAYS = 14         # = jobs.INVOICE_DAYS: срок на оплату первой ноты клиники из кабинета (jobs сюда не импортируется)
@@ -4160,10 +4050,7 @@ def _add_tier_pick(tier: str, months: str) -> str:
 
 
 def cont_add_page(acc, cur, msg: str = "", values: dict | None = None) -> str:
-    """«Adaugă o clinică»: данные новой клиники кабинета (e-mail и IDNO — открытой, «можно тот
-    же»), вариант и срок абонемента — она сразу платная (Олег 27.10: пробный только у главной;
-    нота первого периода выставляется по этому выбору) — и что она получает; галочка условий —
-    как у заявки на пробный."""
+    """«Adaugă o clinică»: новая клиника кабинета сразу платная (пробный только у главной), нота — по выбору здесь."""
     v = values or {}
     site = config.SITE_URL.rstrip("/")
 
@@ -4285,9 +4172,7 @@ def group_form(rows: list, card_on: bool, replace: str = "") -> str:
 
 
 def cont_group_page(acc, rows: list, pending, lines: list, msg: str = "", card_on: bool = False) -> str:
-    """Общая нота на клиники кабинета (Олег 26.10: «Нужен и общий счёт»). Открытая — строки
-    (клиника, вариант, срок, сумма), итог, карта за галочкой, реквизиты, отмена и замена; нет —
-    выбор. Одна нота, один reference; после оплаты каждая клиника — своим файлом."""
+    """Общая нота на клиники кабинета: один reference, после оплаты каждая клиника — своим файлом; нет ноты — выбор."""
     if pending is not None:
         trs = "".join(f"<tr><td><b>{esc(ln['name'])}</b><div class='muted'>{esc(ln['address'] or '—')}</div></td>"
                       f"<td>{esc(tiers.NAME.get(ln['tier'], ln['tier']))}</td><td>{esc(mail.luni(int(ln['months'])))}</td>"
