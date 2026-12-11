@@ -1,11 +1,5 @@
-// Сборка оболочки: сперва страницы и значок (shell/assets.py → shell/gen/),
-// потом обычная сборка Tauri.
-//
-// ⚠️ Заставка и значок рисуются из bot/app/brand.py — той же фигурой, что
-// шапка программы и прежний DentPilot.exe. Поэтому сборке нужен Python
-// программы (.venv-desktop, в нём PIL); готовой оболочке — нет.
-// ⭐ Версия DentPilot.exe — APP_VERSION из bot/app/version.py: у выпуска одна
-// версия, её видят «Свойства» файла и «Despre DentPilot».
+// Сперва страницы и значок (assets.py → gen/): их рисует bot/app/brand.py, поэтому сборке нужен Python
+// программы (.venv-desktop с PIL), готовой оболочке — нет. Версия exe — одна с выпуском, из version.py.
 use std::env;
 use std::path::PathBuf;
 use std::process::Command;

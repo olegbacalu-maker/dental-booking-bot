@@ -24,7 +24,6 @@
   crash   как demo, через DP_FAKE_AFTER секунд — выход 1 без слова
   hang    как demo, но `stop` не слушает (оболочка обязана снять задание)
 
-Порт — `DENTART_PORT` (по умолчанию 8094; ⛔ 8088 — живая установка Олега),
 папка данных — `DENTART_DATA_DIR`; `DP_FAKE_SESSION` = keep|clear,
 `DP_FAKE_LAN` = 1, `DP_FAKE_COLOR` = #RRGGBB, `DP_FAKE_WARN` = текст слова `warn`. Свой журнал —
 `<данные>\\fake-engine.log`.
@@ -307,13 +306,11 @@ def main() -> int:
 
 
 def bridge() -> int:
-    """Настоящий движок программы ребёнком: его DP1 — оболочке, её `stop` — ему.
-    До 22.10.2026 ребёнок шёл браузерным режимом окна pywebview, и слова DP1
-    говорил этот файл за него; браузерного режима больше нет."""
+    """Настоящий движок программы ребёнком: его DP1 — оболочке, её `stop` — ему."""
     app = pathlib.Path(__file__).resolve().parents[2]
     env = dict(os.environ, DENTART_SHELL="tauri", DENTART_DATA_DIR=str(DATA),
                DENTART_PORT=str(PORT), PYTHONUTF8="1")
-    # ⚠️ демо-профиль клиники — копией, как у `.\\dev up`: лаунчер копирует
+    # демо-профиль клиники — копией, как у `dev up`: лаунчер копирует
     # профиль, только если файла нет
     cfg = DATA / "clinic.json"
     if not cfg.exists():
