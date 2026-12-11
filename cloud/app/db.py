@@ -1,12 +1,4 @@
-"""База сервера: SQLite в режиме WAL, шаги миграций тем же приёмом, что db.py движка.
-
-Соединение на запрос, а не одно на процесс: обработчики FastAPI синхронные и
-идут в пуле потоков, а sqlite3 не любит чужих потоков. Для десятков клиник
-этого больше чем достаточно; PostgreSQL — когда придёт шаг 3 (cloud.md).
-
-⚠️ Новый шаг в MIGRATIONS без поднятия SCHEMA_VERSION — мёртвый код: цикл
-идёт range(have+1, SCHEMA_VERSION+1) и до него не дойдёт.
-"""
+"""База сервера: SQLite в WAL, соединение на запрос (обработчики идут в пуле потоков, sqlite3 не любит чужих)."""
 from __future__ import annotations
 
 import contextlib
@@ -15,15 +7,14 @@ from datetime import datetime, timezone
 
 from . import config
 
+# новый шаг MIGRATIONS — только с подъёмом версии: цикл идёт до SCHEMA_VERSION и шаг за ней не исполнит
 SCHEMA_VERSION = 28
 TS = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def _hash_idem(con: sqlite3.Connection) -> None:
-    """Шаг 19: `sms_messages.idem` — хешем. Ключ программы `appt:<id визита>:<kind>:<начало UTC>`
-    нёс время приёма пациента, а тексты обещают «только идентификатор» (план 29.10 § 2.4 п. 1).
-    Дедупликация — по тому же столбцу, поэтому хешируются и старые строки; SQLite sha256 не знает —
-    Python. Строка, уже похожая на хеш (64 hex), не трогается: шаг переживает повтор."""
+    """Шаг 19: `sms_messages.idem` хешем — ключ программы нёс время приёма, а тексты обещают только идентификатор."""
+    # дедупликация по тому же столбцу — хешируются и старые строки; 64 hex не трогаются: шаг переживает повтор
     import hashlib
     rows = con.execute("SELECT id, idem FROM sms_messages").fetchall()
     for mid, idem in rows:
@@ -33,16 +24,14 @@ def _hash_idem(con: sqlite3.Connection) -> None:
                     (hashlib.sha256(idem.encode("utf-8")).hexdigest(), mid))
 
 def _add_asked_by(con: sqlite3.Connection) -> None:
-    """Шаг 21: `activation_codes.asked_by`. Функцией, а не голым ALTER: шаги после 18 переживают повтор
-    (наборы откатывают версию на живой схеме и зовут init дважды), а ADD COLUMN второй раз — ошибка."""
+    """Шаг 21: `activation_codes.asked_by`; функцией — ADD COLUMN второй раз ошибка, а шаг переживает повтор."""
     if "asked_by" not in {r[1] for r in con.execute("PRAGMA table_info(activation_codes)")}:
         con.execute("ALTER TABLE activation_codes ADD COLUMN asked_by TEXT NOT NULL DEFAULT ''")
 
 
 
 def _add_revoked(con: sqlite3.Connection) -> None:
-    """Шаг 22 (11.11, Олег «Да, А + IDNO»): отзыв лицензии из админки (revoke.py) — когда, кто, почему
-    и номер файла отзыва (по нему «Вернуть» находит прежний срок). Функцией, как шаг 21: переживает повтор."""
+    """Шаг 22: отзыв лицензии (revoke.py) — когда, кто, почему и номер файла отзыва; функцией, как шаг 21."""
     have = {r[1] for r in con.execute("PRAGMA table_info(clinics)")}
     for col, ddl in (("revoked_at", "TEXT"), ("revoked_by", "TEXT NOT NULL DEFAULT ''"),
                      ("revoked_reason", "TEXT NOT NULL DEFAULT ''"), ("revoked_seq", "INTEGER")):
@@ -51,8 +40,7 @@ def _add_revoked(con: sqlite3.Connection) -> None:
 
 
 def _add_archived(con: sqlite3.Connection) -> None:
-    """Шаг 23 (11.11, Олег «Да, с умолчаниями»): архив клиник (archive.py) — когда, кто, почему. Функцией, как
-    шаги 21–22: переживает повтор."""
+    """Шаг 23: архив клиник (archive.py) — когда, кто, почему; функцией, как шаг 21."""
     have = {r[1] for r in con.execute("PRAGMA table_info(clinics)")}
     for col, ddl in (("archived_at", "TEXT"), ("archived_by", "TEXT NOT NULL DEFAULT ''"),
                      ("archived_reason", "TEXT NOT NULL DEFAULT ''")):
@@ -67,16 +55,13 @@ def _add_gdoc_until(con: sqlite3.Connection) -> None:
 
 
 def _add_name_free(con: sqlite3.Connection) -> None:
-    """Шаг 25: `subscriptions.name_free_until` — конец оплаченного на год периода Premium (подарок: своё имя
-    отправителя без оплаты года). Функцией, как шаги 21–24: переживает повтор."""
+    """Шаг 25: `subscriptions.name_free_until` — конец оплаченного года Premium (имя отправителя в подарок)."""
     if "name_free_until" not in {r[1] for r in con.execute("PRAGMA table_info(subscriptions)")}:
         con.execute("ALTER TABLE subscriptions ADD COLUMN name_free_until TEXT")
 
 
 def _add_offer(con: sqlite3.Connection) -> None:
-    """Шаг 26: `links.slot_at` — начало свободного места у кода `offer`; `sms_accounts.offer_sms_off` /
-    `offer_auto_off` — стоп-кран поставщика у клиники (время остановки, пусто — работает). Функцией, как шаги
-    21–25: переживает повтор."""
+    """Шаг 26: `links.slot_at` — начало места у кода `offer`; `offer_*_off` — стоп-кран у клиники (пусто — работает)."""
     if "slot_at" not in {r[1] for r in con.execute("PRAGMA table_info(links)")}:
         con.execute("ALTER TABLE links ADD COLUMN slot_at TEXT")
     have = {r[1] for r in con.execute("PRAGMA table_info(sms_accounts)")}
@@ -118,22 +103,20 @@ MIGRATIONS = {
                id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, who TEXT NOT NULL,
                what TEXT NOT NULL, clinic_id TEXT, detail TEXT NOT NULL DEFAULT '')""",
     ],
-    # L13, автообновление: токен клиники (уезжает в поле renew файла, рождается с
-    # первой выдачей — license.renew_token) и след последнего запроса программы:
-    # когда спрашивала и какой seq у неё был. Пусто у клиник до миграции — до их
-    # следующей выдачи.
+    # автообновление: токен клиники (поле renew файла, рождается с первой выдачей — license.renew_token)
+    # и след последнего запроса программы — когда спрашивала и какой seq у неё был
     2: [
         "ALTER TABLE clinics ADD COLUMN renew_token TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE clinics ADD COLUMN renew_at TEXT",
         "ALTER TABLE clinics ADD COLUMN renew_seq INTEGER",
     ],
-    # L12, карты: адрес hosted-страницы maib и последний статус, который назвал
-    # сам maib (статус по id). `provider_id` (payId; с 30.10 — checkoutId Checkout) и его UNIQUE — с первой схемы.
+    # карты: адрес страницы maib и последний статус, который назвал сам maib;
+    # `provider_id` (checkoutId Checkout) и его UNIQUE — с первой схемы
     3: [
         "ALTER TABLE payments ADD COLUMN pay_url TEXT",
         "ALTER TABLE payments ADD COLUMN provider_status TEXT NOT NULL DEFAULT ''",
     ],
-    # L14, форма пробного периода: откуда клиника (admin | form), когда попросила,
+    # форма пробного периода: откуда клиника (admin | form), когда попросила,
     # когда согласилась с условиями, когда заявку скрыли (пробный не выдан).
     4: [
         "ALTER TABLE clinics ADD COLUMN origin TEXT NOT NULL DEFAULT 'admin'",
@@ -141,7 +124,7 @@ MIGRATIONS = {
         "ALTER TABLE clinics ADD COLUMN consent_at TEXT",
         "ALTER TABLE clinics ADD COLUMN declined_at TEXT",
     ],
-    # Активация на новом компьютере (26.09): код на e-mail клиники. `id` — то,
+    # Активация на новом компьютере: код на e-mail клиники. `id` — то,
     # что знает программа (verify_id); сам код хранится только хешем.
     5: [
         """CREATE TABLE IF NOT EXISTS activation_codes(
@@ -150,10 +133,8 @@ MIGRATIONS = {
             attempts INTEGER NOT NULL DEFAULT 0, used_at TEXT)""",
         "CREATE INDEX IF NOT EXISTS ix_codes_clinic ON activation_codes(clinic_id, created_at)",
     ],
-    # Кабинет клиники (шаг 3, 01.10): учётная запись — кто вошёл через Google
-    # (`subject` = sub из id_token, один навсегда), к какой клинике привязана.
-    # Пароля нет: его держит Google. `clinic_id` пуст у записи, которая вошла,
-    # но клинику ещё не зарегистрировала. `clinics.origin` получает значение `cont`.
+    # кабинет клиники: учётная запись Google (`subject` = sub из id_token, один навсегда) и её клиника;
+    # `clinic_id` пуст, пока вошедший клинику не зарегистрировал; `clinics.origin` получает значение `cont`
     6: [
         """CREATE TABLE IF NOT EXISTS accounts(
             id TEXT PRIMARY KEY, provider TEXT NOT NULL, subject TEXT NOT NULL,
@@ -162,10 +143,8 @@ MIGRATIONS = {
             created_at TEXT NOT NULL, last_login_at TEXT, UNIQUE(provider, subject))""",
         "CREATE INDEX IF NOT EXISTS ix_accounts_clinic ON accounts(clinic_id)",
     ],
-    # Флот (шаг 3, 02.10): компьютеры клиник, как они назвались серверу в
-    # заголовках X-DentPilot-* при запросе файла или заявке (fleet.py).
-    # `id` — личность машины из device.json программы (P7); версия — из
-    # User-Agent; `last_seq` — какой файл у программы был при последнем запросе.
+    # флот (fleet.py): компьютеры клиник по заголовкам X-DentPilot-*; `id` — из device.json программы,
+    # версия — из User-Agent, `last_seq` — какой файл у программы был при последнем запросе
     7: [
         """CREATE TABLE IF NOT EXISTS devices(
             id TEXT PRIMARY KEY, clinic_id TEXT NOT NULL REFERENCES clinics(id),
@@ -174,9 +153,8 @@ MIGRATIONS = {
             last_seq INTEGER)""",
         "CREATE INDEX IF NOT EXISTS ix_devices_clinic ON devices(clinic_id, last_seen_at)",
     ],
-    # Вход в кабинет кодом на e-mail (02.10, login.py): код хранится хешем,
-    # `canon` — ящик в канонической форме для лимита «кодов на ящик в час».
-    # Не activation_codes: тот привязан к клинике, а ящик при входе её может не иметь.
+    # вход в кабинет кодом на e-mail (login.py), `canon` — ящик для лимита «кодов на ящик в час»;
+    # не activation_codes: тот привязан к клинике, а ящик при входе её может не иметь
     8: [
         """CREATE TABLE IF NOT EXISTS login_codes(
             id TEXT PRIMARY KEY, email TEXT NOT NULL, canon TEXT NOT NULL,
@@ -184,7 +162,7 @@ MIGRATIONS = {
             attempts INTEGER NOT NULL DEFAULT 0, used_at TEXT)""",
         "CREATE INDEX IF NOT EXISTS ix_login_codes_canon ON login_codes(canon, created_at)",
     ],
-    # Оплата из программы (02.10, paylink.py): одноразовая ссылка /plata/<id> на сутки,
+    # Оплата из программы (paylink.py): одноразовая ссылка /plata/<id> на сутки,
     # которую программа получает по своему токену и открывает в браузере.
     9: [
         """CREATE TABLE IF NOT EXISTS pay_links(
@@ -192,26 +170,15 @@ MIGRATIONS = {
             created_at TEXT NOT NULL, expires_at TEXT NOT NULL)""",
         "CREATE INDEX IF NOT EXISTS ix_pay_links_clinic ON pay_links(clinic_id, expires_at)",
     ],
-    # 02.10, вопрос Олега «чтобы потом не проснуться с детской проблемой»:
-    # anchor_day — число, от которого считается помесячное продление (31.01 → 28.02 →
-    # 31.03, а не 28.03 навсегда); paid_via — чем ЗАКРЫТА нота. `method` ноты со ссылкой
-    # maib — «card» с момента ссылки, и по нему не понять, что карта пришла ВТОРОЙ,
-    # после подтверждённого перевода. Оплаченные до этого шага — только переводом:
-    # maib на боевом сервере не включался.
+    # anchor_day — число помесячного продления (иначе 31-е навсегда станет 28-м); paid_via — чем ЗАКРЫТА нота
+    # (`method` — «card» с момента ссылки maib); оплаченные до шага — переводом: maib тогда не был включён
     10: [
         "ALTER TABLE subscriptions ADD COLUMN anchor_day INTEGER",
         "ALTER TABLE payments ADD COLUMN paid_via TEXT",
         "UPDATE payments SET paid_via='transfer' WHERE status='paid'",
     ],
-    # SMS-пакет (S3, docs/dentpilot-2/sms.md › «Сервер»). Счёт клиники — `sms_accounts`
-    # (выключатель Олега, имя отправителя и его путь, потолок); остаток НЕ хранится —
-    # это SUM(delta) журнала `sms_ledger`. `sms_messages` — по строке на SMS ради
-    # повтора без дубля (UNIQUE клиника + ключ программы) и статуса: ⛔ колонок для
-    # номера и текста нет и не будет — они живут в памяти запроса к sms.md.
-    # `sender_live` — одобренное имя (прежнее работает, пока новая заявка не одобрена);
-    # SMS уходят от него, пока оплачен год — `sender_until` (отсчёт с одобрения;
-    # `sender_prepaid` — оплаченные годы, ещё не начавшиеся), иначе от общего имени.
-    # Платёж за пополнение или за имя — та же таблица payments с kind.
+    # SMS-пакет (docs/dentpilot-2/sms.md › «Сервер»): остаток не хранится — это SUM(delta) `sms_ledger`;
+    # колонок номера и текста SMS нет и не будет — они живут только в памяти запроса к sms.md
     11: [
         """CREATE TABLE IF NOT EXISTS sms_accounts(
             clinic_id TEXT PRIMARY KEY REFERENCES clinics(id),
@@ -240,17 +207,15 @@ MIGRATIONS = {
         "ALTER TABLE payments ADD COLUMN kind TEXT NOT NULL DEFAULT 'license'",
         "ALTER TABLE payments ADD COLUMN sms_units INTEGER",
     ],
-    # 12 (S6, 16.10): личный текст клиники — «свой текст по заявке» (sms.md ›
-    # «Шаблоны и сегменты»): Олег вписывает в карточке, программа получает в
-    # /v1/sms/account и предлагает вариант «Textul clinicii». Пусто = нет.
+    # 12: личный текст клиники по заявке — вписывают в карточке админки, программа получает его
+    # в /v1/sms/account вариантом «Textul clinicii»; пусто = нет
     12: [
         "ALTER TABLE sms_accounts ADD COLUMN custom_ro TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE sms_accounts ADD COLUMN custom_ru TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE sms_accounts ADD COLUMN custom_on INTEGER NOT NULL DEFAULT 0",
     ],
-    # 13 (17.10): cont de plată после оплаты (receipts.py) — снимок оплаченного платежа:
-    # реквизиты обеих сторон, предмет, сумма, чем оплачено (JSON в `data`); PDF
-    # рисуется из снимка при запросе. Номер = reference платежа; одна строка на платёж.
+    # 13: cont de plată (receipts.py) — снимок оплаченного платежа JSON в `data`, PDF рисуется из него
+    # при запросе; номер = reference платежа, одна строка на платёж
     13: [
         """CREATE TABLE IF NOT EXISTS receipts(
             payment_id INTEGER PRIMARY KEY REFERENCES payments(id),
@@ -258,11 +223,8 @@ MIGRATIONS = {
             number TEXT NOT NULL UNIQUE, issued_at TEXT NOT NULL, data TEXT NOT NULL)""",
         "CREATE INDEX IF NOT EXISTS ix_receipts_clinic ON receipts(clinic_id, issued_at)",
     ],
-    # 14 (17.10): подписанное заявление клиники на имя отправителя (бланк sms.md),
-    # загруженное в кабинете (sms_paper.py). Файл — в БАЗЕ, а не на диске: так он
-    # уезжает в ежедневную копию на ПК Олега вместе со всем остальным. Строки не
-    # удаляются — это бумага для sms.md; `sender_paper_id` — заявление ТЕКУЩЕЙ
-    # заявки (новая заявка на имя его обнуляет вместе с sender_paper_at).
+    # 14: заявление клиники на имя отправителя (sms_paper.py) — в БАЗЕ, чтобы уезжать в ежедневную копию;
+    # строки не удаляются (бумага для sms.md), `sender_paper_id` — заявление ТЕКУЩЕЙ заявки
     14: [
         """CREATE TABLE IF NOT EXISTS sms_papers(
             id INTEGER PRIMARY KEY AUTOINCREMENT, clinic_id TEXT NOT NULL REFERENCES clinics(id),
@@ -271,19 +233,8 @@ MIGRATIONS = {
         "CREATE INDEX IF NOT EXISTS ix_sms_papers_clinic ON sms_papers(clinic_id, id)",
         "ALTER TABLE sms_accounts ADD COLUMN sender_paper_id INTEGER",
     ],
-    # 15 (23.10): два варианта абонемента — DentPilot Basic без модуля SMS и Plus с ним
-    # (tiers.py). `subscriptions.tier` — вариант подписки, `sms_until` — до какого момента
-    # модуль SMS ещё работает у Basic (конец периода, шедшего при переходе, условия § 4.2).
-    # `payments.tier` — за какой вариант нота абонемента (у SMS-нот пусто), `terms_at` —
-    # когда клиника отметила «Am citit și accept Termenii» перед этой оплатой (требование
-    # maib; у нот админки и ежедневной задачи пусто). Всё, что было до шага, — Plus: пробный
-    # и прежний единственный тариф включали SMS; цены существующих подписок не трогаются.
-    # Там же — попытки оплаты картой: ссылка maib живёт минуты (maib.PAY_TTL), поэтому она
-    # создаётся по клику «Plătește cu cardul», и у одной ноты их может быть несколько.
-    # `payments.provider_id`/`pay_url` — последняя; `pay_attempts` — КАЖДАЯ: оплата во вкладке
-    # со старой ссылкой должна узнаваться (callback, задача), а не прийти «не нашей».
-    # `final` — maib дал окончательный ответ (OK, FAILED, TIMEOUT…): задача больше не спрашивает;
-    # `counted` — деньги этой попытки зачтены (ноту закрыла она или зачёт повторного платежа).
+    # 15: варианты абонемента (tiers.py), всё прежнее — Plus: пробный и единственный тариф включали SMS;
+    # `pay_attempts` — КАЖДАЯ ссылка maib ноты: оплата во вкладке со старой ссылкой не должна прийти «не нашей»
     15: [
         "ALTER TABLE subscriptions ADD COLUMN tier TEXT NOT NULL DEFAULT 'plus'",
         "ALTER TABLE subscriptions ADD COLUMN sms_until TEXT",
@@ -302,12 +253,8 @@ MIGRATIONS = {
                   CASE WHEN paid_via='card' THEN 1 ELSE 0 END, CASE WHEN paid_via='card' THEN 1 ELSE 0 END
            FROM payments WHERE provider_id IS NOT NULL""",
     ],
-    # 16 (26.10): филиал = ещё одна клиника в том же кабинете (Олег 26.10, cabinet.py).
-    # `account_clinics` — к каким клиникам у учётной записи кабинета вход; каждой прежней записи —
-    # её нынешняя клиника. `accounts.clinic_id` остаётся: клиника, открытая в кабинете последней.
-    # `cabinet_codes` — код активации компьютера из кабинета (7 цифр: поле кода программы 2.0.9 —
-    # maxlength 7), хешем; одноразовый, срок account.CODE_TTL. `payment_lines` — строки общей ноты
-    # кабинета (payments.kind='cabinet'): клиника, вариант, срок и сумма строки.
+    # 16: филиал — ещё одна клиника в том же кабинете (cabinet.py); `accounts.clinic_id` остаётся — открытая
+    # последней; `cabinet_codes` — 7 цифр: больше поле кода программы не примет (maxlength 7)
     16: [
         """CREATE TABLE IF NOT EXISTS account_clinics(
             account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -329,12 +276,8 @@ MIGRATIONS = {
             PRIMARY KEY(payment_id, clinic_id))""",
         "CREATE INDEX IF NOT EXISTS ix_payment_lines_clinic ON payment_lines(clinic_id)",
     ],
-    # 17 (27.10, план В): подтверждение e-mail клиники (emailconf.py). `email_confirmed_at` — когда
-    # ящик доказан (ссылка или код из письма, вход в кабинет на него); пусто — не подтверждён,
-    # директору напоминание, Олегу метка. `email_confirms` — ссылка (`id` = хеш ключа) и код (хешем)
-    # на АДРЕС `email`: после смены ящика старые не подтверждают новый. Клиники, заведённые до
-    # шага, подтверждены, если журнал знает доказательство ящика: код второго компьютера ушёл на
-    # него и был введён (`code_ok`), или в кабинет вошли учётной записью с этим ящиком.
+    # 17: подтверждение e-mail (emailconf.py) — на АДРЕС `email`, чтобы старое не подтверждало новый ящик;
+    # прежние клиники подтверждены, если журнал знает доказательство ящика (`code_ok` или вход в кабинет)
     17: [
         "ALTER TABLE clinics ADD COLUMN email_confirmed_at TEXT",
         """CREATE TABLE IF NOT EXISTS email_confirms(
@@ -353,20 +296,16 @@ MIGRATIONS = {
                   email || ' — din jurnal: cod pe al doilea calculator sau intrare în cont'
            FROM clinics WHERE email_confirmed_at IS NOT NULL""",
     ],
-    # 18 (27.10): вход в кабинет кнопкой программы «Deschide contul clinicii» (contlink.py). Строка —
-    # одноразовая ссылка: хеш её id (сам id живёт только в ответе программе), срок 5 минут, когда
-    # погашена и с какого адреса (только для журнала: к IP вход не привязан).
+    # 18: вход кнопкой программы (contlink.py) — хеш id одноразовой ссылки (сам id только в ответе программе);
+    # адрес — только для журнала: к IP вход не привязан
     18: [
         """CREATE TABLE IF NOT EXISTS cont_links(
             id_hash TEXT PRIMARY KEY, clinic_id TEXT NOT NULL REFERENCES clinics(id),
             created_at TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT, used_ip TEXT NOT NULL DEFAULT '')""",
         "CREATE INDEX IF NOT EXISTS ix_cont_links_clinic ON cont_links(clinic_id, created_at)",
     ],
-    # 19 (29.10, terms.py): акт акцепта условий — клиника, версия (дата «Ultima actualizare»), кто
-    # принял, когда, адрес, компьютер и версия программы, откуда (заявка, код, оплата, повтор из
-    # программы), хеш текста, если клиент его назвал. До шага сервер знал только `consent_at`.
-    # Тем же шагом `sms_messages.idem` становится хешем (`_hash_idem`) — шаг со строкой-функцией:
-    # init() зовёт её с соединением (SQLite sha256 не знает).
+    # 19: акт акцепта условий (terms.py); тем же шагом `sms_messages.idem` — хешем, функцией:
+    # SQLite sha256 не знает
     19: [
         """CREATE TABLE IF NOT EXISTS terms_acceptances(
             id TEXT PRIMARY KEY, clinic_id TEXT NOT NULL REFERENCES clinics(id),
@@ -377,13 +316,8 @@ MIGRATIONS = {
         "CREATE INDEX IF NOT EXISTS ix_terms_acceptances_clinic ON terms_acceptances(clinic_id, at)",
         _hash_idem,
     ],
-    # 20 (29.10, contracts.py; Олег: «не слишком сложно — в кабинете бумаги, подписанные мною»): договор
-    # лицензии и соглашение об обработке — ОБЩИЕ PDF, подписанные Олегом один раз на версию и положенные на
-    # сервер как декларация (DP_CONTRACT, DP_DPA); клиника в тексте не именуется, её акцепт — у terms-evidence
-    # (шаг 19). Здесь — только экземпляр, который клиника ПО ЖЕЛАНИЮ подписала своей КЭП (или скан) и
-    # загрузила в кабинете: строка на загрузку, файл на диске data/contracts/<clinic_id>/<id>.pdf
-    # (contracts.folder(); подписанный КЭП PDF — мегабайты, в ежедневной копии базы ему не место — папку
-    # увозит pull-backups.ps1), в базе имя и sha256. Без состояний и без подписи поставщика в ответ.
+    # 20: экземпляр договора, подписанный клиникой по желанию (contracts.py); файл — на диске, не в базе:
+    # подписанный КЭП PDF — мегабайты, ежедневной копии не место (папку увозит pull-backups.ps1)
     20: [
         """CREATE TABLE IF NOT EXISTS clinic_contracts(
             id INTEGER PRIMARY KEY AUTOINCREMENT, clinic_id TEXT NOT NULL REFERENCES clinics(id),
@@ -392,27 +326,21 @@ MIGRATIONS = {
             uploaded_at TEXT NOT NULL, who TEXT NOT NULL)""",
         "CREATE INDEX IF NOT EXISTS ix_clinic_contracts_clinic ON clinic_contracts(clinic_id, id)",
     ],
-    # Повтор заявки за секунды (09.11, первая посторонняя клиника: форма программы ушла дважды за
-    # 1,3 с — два письма, программа ждала второй код, первый ввод «неверный»): кто просил код —
-    # `who|сеть адреса` (trial.asker). Тот же проситель в CODE_REPEAT получает прежний живой код,
-    # без нового письма (trial.new_code). Старые строки — '' и ни с кем не совпадают.
+    # кто просил код (trial.asker): тот же проситель в CODE_REPEAT получает прежний живой код без
+    # нового письма — форма, ушедшая дважды, не делает первый код «неверным»
     21: [_add_asked_by],
-    # Отзыв лицензии (11.11, revoke.py): программа уходит в «только чтение» файлом со сроком «сейчас»;
+    # Отзыв лицензии (revoke.py): программа уходит в «только чтение» файлом со сроком «сейчас»;
     # строка клиники помнит, кто, когда и почему отозвал, и номер файла отзыва. Пусто — не отозвана.
     22: [_add_revoked],
-    # Архив клиник (11.11, archive.py): метка на строке — клиника вне списка, фильтров, цифр и писем ежедневной задачи;
+    # Архив клиник (archive.py): метка на строке — клиника вне списка, фильтров, цифр и писем ежедневной задачи;
     # удалить навсегда — только из архива и только без денег, SMS и подписанных бумаг. Пусто — не в архиве.
     23: [_add_archived],
     # Третий вариант DentPilot Premium (tiers.py): до какого момента календари врачей в Google работают после
     # ухода с Premium — конец периода, шедшего при уходе (правило модуля SMS и `sms_until`). Пусто — у Premium
     # своё право до конца файла, у остальных права нет.
     24: [_add_gdoc_until],
-    # Premium волна 2а (27.11, plink.py): ответ пациента ссылкой из SMS. `links` — код ссылки и ответ: ⛔ ни
-    # телефона, ни имени, ни времени визита (держит test_plink.suite_schema составом колонок); `until` — начало
-    # визита, до него ответ можно сменить; `seq` — номер перемены клиники, по нему программа забирает ответы.
-    # `link_clinics` — подпись и телефон КЛИНИКИ из её SMS (страница называет клинику теми же словами) и счётчик
-    # перемен. `kind` — шов волны 2б («освободилось место»), сегодня только confirm. Тем же шагом — подарок имени
-    # в Premium на год (`_add_name_free`).
+    # ответ пациента ссылкой (plink.py): в `links` ни телефона, ни имени, ни времени визита — состав колонок
+    # держит test_plink.suite_schema; `link_clinics` — подпись и телефон КЛИНИКИ, не пациента
     25: [
         """CREATE TABLE IF NOT EXISTS links(
             code TEXT PRIMARY KEY, clinic_id TEXT NOT NULL REFERENCES clinics(id),
@@ -504,8 +432,7 @@ def connect(immediate: bool = False):
 
 
 def apply_step(con: sqlite3.Connection, step: int) -> None:
-    """Один шаг схемы: строки — SQL, функция — шаг, которому мало SQL (хеш строк, шаг 19).
-    ⭐ Кто воспроизводит схему сам (тесты на `:memory:`), зовёт это, а не `con.execute` по списку."""
+    """Один шаг схемы (строка — SQL, функция — шаг сложнее); схему воспроизводят им, не `con.execute` по списку."""
     for sql in MIGRATIONS[step]:
         if callable(sql):
             sql(con)

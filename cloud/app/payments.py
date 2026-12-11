@@ -1,52 +1,4 @@
-"""Платёж переводом (L8): reference, ожидание, подтверждение, отказ, продление.
-
-cloud.md › «Оплата › Шаг 1 — transfer bancar». Reference уникален (год +
-порядковый номер), печатается в письме и в админке, клиника пишет его в
-назначении платежа. Подтверждение идемпотентно: второе подтверждение того же
-платежа — отказ, а не второе продление. Каждое действие — строка в audit.
-
-⭐ Правило продления: N месяцев от БОЛЬШЕЙ из дат — сегодня или конца
-действующего срока. Ранняя оплата не крадёт дни, поздняя не дарит. Каждое
-продление = новая выдача файла (seq+1): файл и есть истина о сроке.
-⭐ Число месяца — ЯКОРЬ подписки (`subscriptions.anchor_day`, 02.10): продление
-считается от числа первого оплаченного периода, а не от прошлой даты окончания.
-Иначе срок, кончавшийся 31-го, после февраля навсегда съезжал бы на 28-е:
-31.01 → 28.02 → 28.03 вместо 31.03 — клиника теряла бы дни, а её число менялось.
-Срок, сдвинутый руками («Лицензия вручную»), якорь сбрасывает на своё число.
-
-Повторный платёж по ОДНОЙ ноте (02.10): карта прошла после подтверждённого
-перевода, бухгалтер перевёл по уже оплаченной ноте — деньги клиники у нас
-дважды. Второй платёж не теряется: он зачитывается отдельной строкой с новым
-reference как следующий период (`credit_again`) — картой сам, по ответу maib,
-переводом — кнопкой «Зачесть повторный перевод» в админке.
-
-Карта (L12): у платежа появляется ссылка maib (`provider_id` = payId — с 30.10
-это checkoutId Checkout, maib.py — и `pay_url`), reference остаётся тем же — клиника платит картой по ссылке ИЛИ
-переводом с reference, долг один. Ответ maib применяет `settle` — одно правило
-на callback, кнопку «Проверить» и ежедневную задачу: оплачено только то, про
-что сам maib (статус checkout, maib.info) сказал OK; второй раз ничего не продлевается.
-С 23.10 ссылка maib живёт минуты (maib.PAY_TTL): клинике её даёт только клик
-«Plătește cu cardul» на странице оплаты (`card_plan` → `card_ask` → `card_record`), письма несут нашу
-страницу; у ноты может быть несколько попыток — все в `pay_attempts`, и любая
-узнаётся (`by_pay_id`), чтобы оплата во вкладке со старой ссылкой не потерялась.
-
-Общая нота кабинета (26.10, филиалы; Олег: «Нужен и общий счёт на все клиники кабинета»):
-вид CABINET — одна строка payments у ПЛАТЕЛЬЩИКА (первая клиника кабинета среди строк, её
-реквизиты — покупатель в cont de plată) со строками `payment_lines` (клиника, вариант, срок,
-сумма строки по правилу цены ЭТОЙ клиники). Путь денег (maib, попытки, settle, зачёт) видит
-одну ноту; `confirm` продлевает каждую клинику строки своим файлом, тем же `_prolong`, что
-обычную ноту. ⭐ Правило одно: у клиники не больше одного открытого долга за абонемент — своя
-нота ИЛИ строка открытой общей. Общая ЗАМЕНЯЕТ открытые ноты своих клиник и прежнюю общую с
-любой из них (`create_group`); клинике в открытой общей своя нота не выставляется
-(`choose` — ValueError(HELD)), до отмены общей (`reject`). `debt_of` — тот долг, какой есть.
-
-Варианты абонемента (23.10, tiers.py): нота абонемента знает свой вариант
-(`payments.tier`), клиника выбирает его при каждой оплате (`choose`); открытая нота
-другого варианта или срока ЗАМЕНЯЕТСЯ (отклоняется с причиной, выставляется новая),
-второго долга нет. `confirm` ставит подписке вариант и цену месяца и решает, что вариант
-включает: пришло с ним — сразу; ушло — до конца периода, шедшего на момент оплаты (модуль SMS —
-`sms_until`, календари врачей — `gdoc_until`).
-"""
+"""Ноты и оплата: reference, продление с якорем, карта maib, общая нота (docs/dentpilot-2/cloud.md › «Оплата»)."""
 from __future__ import annotations
 
 import calendar
@@ -67,26 +19,22 @@ TRANSFER, CARD = "transfer", "card"
 # имени `months` = 0 и `sms_units` пуст. Открытый платёж каждого вида у клиники
 # один — запросы о «ожидающей ноте» всюду называют вид.
 LICENSE, SMS, SMS_NAME = "license", "sms", "sms_name"
-# Общая нота кабинета (26.10): `months` = 0 и `tier` пуст — срок и вариант у каждой строки.
+# Общая нота кабинета: `months` = 0 и `tier` пуст — срок и вариант у каждой строки.
 CABINET = "cabinet"
 GROUP_MAX = 10            # клиник в общей ноте: cont de plată со строками — одна страница A4
 HELD = "held"             # ValueError: у клиники открытая общая нота — своя не выставляется
-# Сроки — как на сайте: месяц или год (решение Олега 26.09; 3 и 6 месяцев нет).
-# Год стоит 11 месячных — «o lună gratuită» в карточке цены сайта.
+# Сроки — как на сайте: месяц или год; год стоит 11 месячных — «o lună gratuită» в карточке цены сайта.
 MONTHS = (1, 12)
 BILLED = {1: 1, 12: 11}
-# Срок на оплату первой ноты у клиники из «Adaugă clinică» (Олег 27.10: пробный только у главной,
-# добавленная — сразу платная, account.start_paid): основание её первой выдачи. По нему `_prolong`
-# считает первый оплаченный период от дня заведения клиники, а не от конца этого срока — иначе
-# срок на оплату стал бы бесплатными днями сверх оплаченного.
+# основание первой выдачи клиники из «Adaugă clinică» (сразу платной): по нему `_prolong` считает период
+# от дня заведения, иначе срок на оплату стал бы бесплатными днями сверх оплаченного
 ADVANCE = "clinică nouă în cont: până la plata primei note"
 # Исходы settle: подтверждён сейчас · уже не в ожидании · maib ещё ждёт · не прошёл
 SETTLED_PAID, SETTLED_ALREADY, SETTLED_WAITING, SETTLED_FAILED = "paid", "already", "waiting", "failed"
 
 
 def add_months(dt: datetime, n: int, day: int | None = None) -> datetime:
-    """Календарные месяцы: 31.01 + 1 = 28/29.02, время суток сохраняется. `day` —
-    число-якорь вместо числа `dt`: 28.02 + 1 с якорем 31 = 31.03."""
+    """Календарные месяцы с концом месяца и временем суток; `day` — число-якорь вместо числа `dt`."""
     month0 = dt.month - 1 + n
     year, month = dt.year + month0 // 12, month0 % 12 + 1
     day = min(day or dt.day, calendar.monthrange(year, month)[1])
@@ -99,10 +47,7 @@ def amount(months: int, price: int) -> int:
 
 
 def anchor_day(valid_until: datetime | None, now: datetime, anchor: int | None) -> int:
-    """Число, от которого считается продление. Срок кончился (или его нет) — новый
-    отсчёт с сегодняшнего числа. Срок действует — якорь подписки, если срок стоит
-    НА нём (число якоря, обрезанное концом месяца: 28.02 при якоре 31); иначе срок
-    двигали руками, и якорь — его собственное число."""
+    """Число продления: срока нет — сегодняшнее; срок стоит на якоре (с обрезкой концом месяца) — якорь; иначе его."""
     if valid_until is None or valid_until < now:
         return now.day
     last = calendar.monthrange(valid_until.year, valid_until.month)[1]
@@ -156,13 +101,9 @@ CREATED, EXISTS, REPLACED = "created", "exists", "replaced"
 
 def choose(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, months: int, who: str,
            terms: bool = True) -> tuple[sqlite3.Row, str]:
-    """Выбор клиники на странице оплаты или в кабинете → (нота, CREATED | EXISTS | REPLACED).
-
-    Открытая нота того же варианта и срока — она же (сумма прежняя: её мог выставить
-    админ со скидкой). Другого — отклоняется с причиной «заменена» и выставляется новая:
-    долг у клиники один, а прежний reference, если по нему всё же заплатят, зачитывается
-    повторным платежом (credit_again), деньги не теряются.
-    ⛔ Вариант не продаётся (цены нет) — ValueError('tier'), срок не из ряда — ValueError('months')."""
+    """Выбор клиники на странице оплаты или в кабинете → (нота, CREATED | EXISTS | REPLACED)."""
+    # та же нота — она же (сумму мог выставить админ со скидкой); другая заменяется: долг один, а оплату
+    # по прежнему reference зачтёт credit_again
     if months not in MONTHS:
         raise ValueError("months")
     if group_of(con, clinic["id"]) is not None:
@@ -211,8 +152,7 @@ def mark_terms(con: sqlite3.Connection, payment: sqlite3.Row) -> bool:
 
 def create_name(con: sqlite3.Connection, clinic: sqlite3.Row, amount: int, who: str,
                 terms: bool = False) -> sqlite3.Row:
-    """Нота за год своего имени отправителя (kind=sms_name, Олег 16.10). `terms` — как у пакета:
-    клиника отметила условия, заказывая в кабинете."""
+    """Нота за год своего имени отправителя (kind=sms_name); `terms` — как у пакета."""
     if amount <= 0:
         raise ValueError("amount")
     ref = next_reference(con, datetime.now(timezone.utc))
@@ -232,7 +172,7 @@ def open_of(con: sqlite3.Connection, clinic_id: str, kind: str = LICENSE) -> sql
                        (clinic_id, PENDING, kind)).fetchone()
 
 
-# ---------- общая нота кабинета (26.10) ----------
+# ---------- общая нота кабинета ----------
 
 
 def lines_of(con: sqlite3.Connection, payment_id: int) -> list:
@@ -262,11 +202,7 @@ def of_clinic(con: sqlite3.Connection, clinic_id: str) -> list:
 
 def create_group(con: sqlite3.Connection, payer: sqlite3.Row, picks: list, who: str,
                  terms: bool = True) -> tuple[sqlite3.Row, list[str]]:
-    """Общая нота: `picks` — [(клиника, вариант, срок)], плательщик — `payer` (первая клиника
-    среди строк) → (нота, reference заменённых нот). Сумма строки — по правилу цены её клиники
-    (tiers.price), нота — их сумма. Открытые ноты этих клиник и прежние открытые общие с любой из
-    них отклоняются «заменена общей нотой» (долг у клиники один). ⛔ ValueError: 'empty',
-    'too_many' (GROUP_MAX), 'months', 'tier' (вариант не продаётся этой клинике)."""
+    """Общая нота `picks` [(клиника, вариант, срок)] у `payer` → (нота, reference заменённых: долг у клиники один)."""
     if not picks:
         raise ValueError("empty")
     if len(picks) > GROUP_MAX:
@@ -316,7 +252,7 @@ def notify_paid(con: sqlite3.Connection, payment: sqlite3.Row, who: str) -> list
     клинике строки на её ящик; cont de plată и строки оплаты — в письме плательщику."""
     clinic = con.execute("SELECT * FROM clinics WHERE id=?", (payment["clinic_id"],)).fetchone()
     fresh = con.execute("SELECT * FROM payments WHERE id=?", (payment["id"],)).fetchone()
-    # cont de plată (17.10) — вложением в то же письмо, что говорит об оплате; строки оплаты
+    # cont de plată — вложением в то же письмо, что говорит об оплате; строки оплаты
     # в тексте (№, что, сумма, дата, поставщик — требование maib) — из того же снимка
     receipt = receipts.attachment(con, fresh, who)
     row = receipts.get(con, fresh["id"]) if receipt else None
@@ -395,10 +331,9 @@ class Outbox:
 
 @contextlib.contextmanager
 def outbox():
-    """`with payments.outbox() as box, db.connect(immediate=True) as con:` — письма, собранные
-    в транзакции (`box.add(notify_paid(...))`), уходят после её commit. ⛔ Порядок важен:
-    выходы идут справа налево — connect раньше outbox, иначе SMTP снова под замком. Исключение
-    в транзакции — откат, и письма не уходят; `return` из блока — commit, потом письма."""
+    """`with payments.outbox() as box, db.connect(immediate=True) as con:` — письма уходят после commit."""
+    # порядок именно такой: выходы идут справа налево, connect закрывается раньше outbox — иначе SMTP
+    # снова под замком; исключение в транзакции — откат, и письма не уходят
     box = Outbox()
     yield box
     box.code = send_paid(box.letters)
@@ -443,11 +378,8 @@ MAIB_FAILED = "maib_failed"   # исход card_record: maib не дал ссы�
 
 @dataclass
 class Card:
-    """Ссылка maib к ожидающей ноте в три шага (30.10, ревью транзакций): сеть — ВНЕ
-    транзакции. maib думает до maib.TIMEOUT на вызов; под замком записи это время ждали все
-    соседние записи (callback, /v1/license, кабинет), а дольше 10 с — «database is locked».
-    `card_plan` (в транзакции: снимок ноты и последней попытки) → commit → `card_ask` (без
-    базы: maib) → `card_record` (новая короткая транзакция: перечитать и записать)."""
+    """Ссылка maib в три шага — `card_plan` (снимок) → commit → `card_ask` (maib) → `card_record` (запись)."""
+    # сеть вне транзакции: maib думает до maib.TIMEOUT, и под замком записи это время ждали бы все соседи
     payment_id: int
     reference: str
     amount: int
@@ -463,8 +395,7 @@ class Card:
 
 def card_plan(con: sqlite3.Connection, payment: sqlite3.Row, clinic: sqlite3.Row,
               client_ip: str = "127.0.0.1") -> Card:
-    """Шаг 1, в транзакции вызывающего: всё, что maib нужно знать, — снимком.
-    ⛔ Не в ожидании — ValueError('not_pending')."""
+    """Шаг 1, в транзакции вызывающего: всё, что maib нужно знать, — снимком; не в ожидании — ValueError."""
     if payment["status"] != PENDING:
         raise ValueError("not_pending")
     last = attempt(con, payment["provider_id"])
@@ -502,14 +433,8 @@ def card_ask(card: Card, fresh: bool = False) -> Card:
 
 
 def card_record(con: sqlite3.Connection, card: Card, who: str) -> tuple[str, str, sqlite3.Row]:
-    """Шаг 3, под замком записи (`db.connect(immediate=True)`): перечитать ноту и записать, что
-    сказал maib. → (исход, адрес, платёж): (LINK, адрес maib) — вести браузер; (SETTLED_PAID, '')
-    — maib сказал «оплачено» (письмо — вызывающему, по возвращённому платежу); (SETTLED_ALREADY,
-    '') — нота закрылась, пока maib думал (callback, другая вкладка, админ); (MAIB_FAILED, текст).
-
-    Ответ о прежней попытке — через settle, единственный путь к `paid`. Новая попытка — в
-    pay_attempts всегда (⛔ payId вслепую не заменяется: прежние остаются узнаваемыми,
-    by_pay_id), в строку ноты (последняя) и журнал `card_link` — только пока нота ждёт."""
+    """Шаг 3, под замком записи: перечитать ноту и записать ответ maib → (LINK | SETTLED_* | MAIB_FAILED, адрес, платёж)."""
+    # новая попытка — в pay_attempts всегда: payId вслепую не заменяется, прежние остаются узнаваемыми
     p = con.execute("SELECT * FROM payments WHERE id=?", (card.payment_id,)).fetchone()
     if card.truth is not None and card.last is not None:
         # попытка могла переехать на другую строку (зачёт повторного платежа) — платёж по ней
@@ -538,16 +463,8 @@ EXPIRED = "TIMEOUT"       # ссылка maib прожила PAY_TTL без оп
 
 
 def settle(con: sqlite3.Connection, payment: sqlite3.Row, result: dict, who: str) -> str:
-    """Применить ответ maib о платеже (maib.info — статус checkout в наших словах): SETTLED_*.
-
-    ⛔ Единственное место, где статус maib становится нашим `paid`, — и только
-    статус OK. Всё, что не OK и не ожидание, — «не прошёл»: строка остаётся в
-    ожидании (долг стоит, перевод по reference по-прежнему возможен), а слова
-    maib ложатся в provider_status и журнал (`card_failed`; протухшая ссылка —
-    TIMEOUT — без строки: её не открывали). Не в ожидании — ничего: второе
-    подтверждение не продлевает (инвариант 3).
-    `result.payId` — любая попытка ЭТОГО платежа (pay_attempts), не только последняя;
-    окончательный ответ закрывает попытку (`final`): ежедневная задача её больше не спрашивает."""
+    """Ответ maib о любой попытке платежа → SETTLED_*; единственное место, где статус maib (только OK) становится `paid`."""
+    # «не прошёл» оставляет ноту в ожидании: долг стоит, перевод по reference по-прежнему возможен
     pay_id = result.get("payId")
     att = attempt(con, pay_id)
     if pay_id != payment["provider_id"] and (att is None or att["payment_id"] != payment["id"]):
@@ -563,10 +480,8 @@ def settle(con: sqlite3.Connection, payment: sqlite3.Row, result: dict, who: str
     if status == maib.STATUS_OK and _mismatch(con, payment, result, who):
         return SETTLED_WAITING
     if payment["status"] != PENDING:
-        # ⭐ Нота уже закрыта ДРУГИМ путём (перевод подтверждён, нота отклонена, другая
-        # попытка картой), а maib говорит, что ЭТА карта прошла: деньги клиники у нас
-        # дважды — зачесть как следующий период, а не промолчать. Деньги этой попытки уже
-        # зачтены — ничего (инвариант 3).
+        # нота закрыта ДРУГИМ путём, а ЭТА карта прошла: деньги у нас дважды — зачесть следующим
+        # периодом, а не промолчать; уже зачтённые деньги попытки — ничего
         if status == maib.STATUS_OK and not counted:
             credit_again(con, payment, CARD, who, pay_id=pay_id)
             return SETTLED_PAID
@@ -584,12 +499,9 @@ def settle(con: sqlite3.Connection, payment: sqlite3.Row, result: dict, who: str
 
 
 def _mismatch(con: sqlite3.Connection, payment: sqlite3.Row, result: dict, who: str) -> bool:
-    """maib сказал OK, а сумма или валюта не наши (решение Р2, 30.10): не подтверждать — деньги
-    разбирает человек по журналу `card_mismatch`. Блокирует только «есть и не совпало»: какие поля
-    отдаёт боевой checkout, видели лишь на песочнице, и отсутствие поля заморозило бы каждую оплату —
-    его нет — предупреждение в лог, подтверждаем как раньше.
-    Строка журнала — одна на попытку: OK закрывает попытку (`final`), ежедневная задача её больше
-    не спрашивает, а callback, возврат браузера, клик и «Проверить» спросят снова — повтор не пишется."""
+    """maib сказал OK, а сумма или валюта не наши: не подтверждать — деньги разбирает человек по `card_mismatch`."""
+    # блокирует только «есть и не совпало»: поля боевого checkout видели лишь на песочнице, и отсутствие
+    # поля заморозило бы каждую оплату; строка журнала — одна на попытку, повторный опрос её не пишет
     amount, currency = result.get("amount"), result.get("currency")
     if amount is None or currency is None:
         log.warning("maib: в ответе о %s нет %s — подтверждаю без сверки", payment["reference"],
@@ -624,14 +536,12 @@ def _close(con: sqlite3.Connection, payment: sqlite3.Row, who: str, via: str) ->
 
 def confirm(con: sqlite3.Connection, payment: sqlite3.Row, who: str,
             via: str = TRANSFER) -> tuple[int, str]:
-    """Подтвердить поступление: продлить и выдать файл. Возвращает (seq, текст файла).
-    `via` — чем пришли деньги (перевод — кнопкой админа, карта — по ответу maib).
-    ⛔ Не в ожидании — ValueError('not_pending'): продление не повторяется."""
+    """Подтвердить поступление (`via` — чем пришли деньги): продлить, выдать файл → (seq, текст); не повторяется."""
     if payment["status"] != PENDING:
         raise ValueError("not_pending")
     clinic = con.execute("SELECT * FROM clinics WHERE id=?", (payment["clinic_id"],)).fetchone()
     if payment["kind"] in (SMS, SMS_NAME):
-        # SMS (S3): начисление или год имени вместо продления и файла; один раз — по тому же AND status
+        # SMS: начисление или год имени вместо продления и файла; один раз — по тому же AND status
         _close(con, payment, who, via)
         what = f"пакет {payment['sms_units']} SMS" if payment["kind"] == SMS else "год имени отправителя"
         db.audit(con, who, "payment_paid", clinic["id"], f"{payment['reference']}: {payment['amount']} MDL, {what}")
@@ -640,7 +550,7 @@ def confirm(con: sqlite3.Connection, payment: sqlite3.Row, who: str,
         return 0, ""
     _close(con, payment, who, via)
     if payment["kind"] == CABINET:
-        # общая нота (26.10): каждая клиника строки — своим продлением и своим файлом
+        # общая нота: каждая клиника строки — своим продлением и своим файлом
         first, items = None, []
         for ln in lines_of(con, payment["id"]):
             c = con.execute("SELECT * FROM clinics WHERE id=?", (ln["clinic_id"],)).fetchone()
@@ -650,7 +560,7 @@ def confirm(con: sqlite3.Connection, payment: sqlite3.Row, who: str,
         receipts.create(con, payment["id"], who, items=items)
         return first or (0, "")
     issued, period = _prolong(con, clinic, payment, payment, who)
-    # cont de plată (17.10): снимок оплаты с оплаченным сроком — от начала периода до нового конца
+    # cont de plată: снимок оплаты с оплаченным сроком — от начала периода до нового конца
     receipts.create(con, payment["id"], who, period=period)
     return issued
 
@@ -663,9 +573,8 @@ def _prolong(con: sqlite3.Connection, clinic: sqlite3.Row, line: sqlite3.Row, pa
     sub = con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (clinic["id"],)).fetchone()
     now = datetime.now(timezone.utc).replace(microsecond=0)
     if revoke.is_revoked(clinic):
-        # ⛔ лицензия отозвана (revoke.py): деньги, пришедшие по старой ссылке или переводом, записаны
-        # (нота paid), но срок не продлевается и файл не выдаётся — иначе оплата молча сняла бы отзыв.
-        # Олег видит строку в «Ждёт вас»: вернуть деньги или «Вернуть» лицензию
+        # деньги при отзыве записаны (нота paid), но срок и файл — нет: иначе оплата молча сняла бы отзыв;
+        # строка в «Ждёт вас» — вернуть деньги или «Вернуть» лицензию
         db.audit(con, who, "payment_revoked", clinic["id"],
                  f"{payment['reference']}{note}: {line['amount']} MDL пришли при отозванной лицензии — срок не продлён")
         return (0, ""), (now, now)
@@ -693,7 +602,7 @@ def _prolong(con: sqlite3.Connection, clinic: sqlite3.Row, line: sqlite3.Row, pa
     con.execute("UPDATE subscriptions SET anchor_day=?, price=? WHERE clinic_id=?",
                 (day, price, clinic["id"]))
     if tier in tiers.GIFT_TIERS:
-        # подарки Premium (Олег 27.11): SMS_PREMIUM_UNITS один раз на клинику — при первой оплате Premium;
+        # подарки Premium: SMS_PREMIUM_UNITS один раз на клинику — при первой оплате Premium;
         # Premium на год — своё имя отправителя без оплаты года до конца этого года (sms.name_free)
         sms.premium_bonus(con, clinic["id"], who)
         if int(line["months"]) == 12:
@@ -817,14 +726,9 @@ def reissue(con: sqlite3.Connection, clinic: sqlite3.Row, why: str, who: str) ->
 
 def credit_again(con: sqlite3.Connection, payment: sqlite3.Row, via: str, who: str,
                  pay_id: str | None = None) -> sqlite3.Row:
-    """Второй платёж по уже закрытой ноте — следующий период отдельной строкой.
-
-    Новая строка: новый reference, те же сумма и срок, `via` — чем пришли деньги.
-    Карта: payId `pay_id` (по умолчанию — последний у ноты) и его ссылка переезжают
-    со старой строки на новую, попытка — тоже: следующий callback того же платежа
-    найдёт её уже оплаченной этой картой и ничего не продлит (инвариант 3); старая
-    строка остаётся в истории без этой ссылки.
-    ⛔ Ожидающую ноту так не закрыть — для неё «Подтвердить» (ValueError('pending'))."""
+    """Второй платёж по закрытой ноте — следующий период новой строкой с новым reference; ожидающую — ValueError."""
+    # payId карты и попытка переезжают на новую строку: следующий callback того же платежа найдёт её
+    # уже оплаченной и ничего не продлит
     if payment["status"] == PENDING:
         raise ValueError("pending")
     now = datetime.now(timezone.utc)

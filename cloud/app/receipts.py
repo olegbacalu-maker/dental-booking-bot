@@ -1,32 +1,6 @@
-"""Cont de plată клинике после оплаты (шаг 3 оплаты, 17.10.2026) — PDF из снимка.
-
-Что это за документ. Поставщик — antreprenor independent (Legea 228/2025, гл. 10⁴
-НК): не плательщик TVA, бухучёта не ведёт, factura fiscală через e-Factura не
-выписывает — доход подтверждают банковские счета, учтённые SFS. Бухгалтеру
-клиники после оплаты всё же нужен лист с реквизитами обеих сторон, предметом,
-суммой и отметкой об оплате: это он и есть — «Cont de plată nr. …» с отметкой
-ACHITAT, без TVA и без претензии быть фискальным документом (разбор — память
-сессии, `legal-invoicing-antreprenor-independent`). SRL и e-Factura — позже;
-тогда этот модуль остаётся снимком, а меняется только то, что печатается.
-
-Устройство:
-- строка `receipts` рождается в `payments.confirm` — на КАЖДЫЙ оплаченный платёж
-  любого вида (абонемент, пакет SMS, имя отправителя), один раз (payment_id —
-  ключ). Номер документа = reference платежа: он уже напечатан в ноте и в
-  назначении перевода, второй нумерации бухгалтеру не нужно;
-- `data` — СНИМОК на момент оплаты (реквизиты продавца из окружения, клиники из
-  её строки, предмет, сумма, чем оплачено): клиника потом правит адрес или
-  название, а документ, который уже у бухгалтера, не меняется;
-- PDF рисуется из снимка при каждом запросе (`render`), в базе не хранится —
-  снимок мал, а шрифт тяжёл;
-- платежи, оплаченные ДО этой таблицы, получают снимок при первом запросе
-  (`ensure`) — из того, что известно сейчас; ссылка на PDF у оплаченного платежа
-  поэтому ведёт на документ всегда.
-- общая нота кабинета (26.10, kind «cabinet») — ОДИН документ со строками по клиникам
-  (`items`: клиника, вариант, срок и период, сумма строки); покупатель — плательщик.
-⛔ Константы видов платежа здесь — строки, равные payments.LICENSE/SMS/SMS_NAME/CABINET:
-импорт payments отсюда замкнул бы круг (payments импортирует этот модуль).
-"""
+"""Cont de plată клинике после оплаты — PDF из снимка на момент оплаты (docs/dentpilot-2/cloud.md › «Шаг 3»)."""
+# виды платежа здесь — строки, равные payments.LICENSE/SMS/SMS_NAME/CABINET: импорт payments отсюда замкнул бы
+# круг (payments импортирует этот модуль)
 from __future__ import annotations
 
 import json
@@ -37,7 +11,7 @@ from datetime import datetime
 from . import config, db, pdf, sms, tiers
 
 NUMBER_RE = re.compile(r"^DP-\d{4}-\d{6}$")
-# то же, что в config.BANK: продавец — Олег, статус из закона 228/2025
+# продавец — тот же, что в config.BANK; статус — из закона 228/2025
 SELLER_FORM = "antreprenor independent (Legea nr. 228/2025)"
 TEAL = (0.055, 0.624, 0.541)
 GREEN = (0.09, 0.55, 0.3)
@@ -78,7 +52,7 @@ def item_for(con: sqlite3.Connection, p: sqlite3.Row, period: tuple[datetime, da
         row = con.execute("SELECT sender FROM sms_accounts WHERE clinic_id=?", (p["clinic_id"],)).fetchone()
         name = (row["sender"] if row else "") or "—"
         return {"title": "Nume de expeditor SMS", "detail": f"«{name}» — un an"}
-    # абонемент — с вариантом (23.10, tiers.py): «Abonament DentPilot Plus (cu modulul SMS)»,
+    # абонемент — с вариантом (tiers.py): «Abonament DentPilot Plus (cu modulul SMS)»,
     # срок и период; платежи до шага 15 миграций — Plus
     months = int(p["months"] or 0)
     tier = p["tier"] if "tier" in p.keys() and p["tier"] in tiers.TIERS else tiers.PLUS
@@ -139,9 +113,7 @@ def by_number(con: sqlite3.Connection, number: str) -> sqlite3.Row | None:
 
 def create(con: sqlite3.Connection, payment_id: int, who: str,
            period: tuple[datetime, datetime] | None = None, items: list[dict] | None = None) -> sqlite3.Row:
-    """Снимок оплаченного платежа — один раз; повтор возвращает прежний. `items` — строки
-    общей ноты с периодами (из confirm); без них — из payment_lines, без периодов.
-    ⛔ Неоплаченный — ValueError('not_paid'): документа об оплате без оплаты нет."""
+    """Снимок оплаченного платежа, один раз (`items` — строки общей ноты); неоплаченный — ValueError('not_paid')."""
     have = get(con, payment_id)
     if have is not None:
         return have

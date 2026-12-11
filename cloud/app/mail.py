@@ -54,10 +54,7 @@ def send(to: str, subject: str, body: str, *attachments: tuple[str, bytes]) -> s
 
 @dataclass
 class Letter:
-    """Собранное письмо клинике (30.10, ревью транзакций оплаты): всё, что сборка пишет в
-    базу (код подтверждения ящика, снимок cont de plată), уже сделано в её транзакции;
-    отправка — `deliver`, ПОСЛЕ commit: SMTP до 30 с под замком записи валил соседние записи
-    через 10 с ожидания."""
+    """Собранное письмо: запись в базу — в транзакции сборки, отправка — `deliver` после commit (SMTP не под замком)."""
     to: str
     subject: str
     body: str
@@ -66,8 +63,7 @@ class Letter:
     detail: str                 # строка журнала `mail` до « на <ящик> (<куда>)»
     what: str                   # о чём письмо — для лога, если SMTP отказал
     files: list[tuple[str, bytes]] = field(default_factory=list)
-    # 06.11, письма после commit — и у задачи, тревог и клиники из кабинета:
-    code: str = "mail"          # код строки журнала об отправке; '' — строки нет (тревога Олегу)
+    code: str = "mail"          # код строки журнала об отправке; '' — строки нет (тревога поставщику)
     # отметка «отправлено» в reminders (подписка, вид, период): пишется ПОСЛЕ удачной отправки,
     # той же короткой транзакцией, что строка журнала, — по ней задача не шлёт письмо второй раз
     remind: tuple[str, str, str] | None = None
@@ -75,16 +71,9 @@ class Letter:
 
 
 def deliver(letter: Letter, via=None) -> str:
-    """Отправить собранное письмо и записать об этом: отметку `letter.remind` и строку журнала
-    `letter.code`. Код для ?msg=: '' — ушло, 'mail_failed' — SMTP отказал (лог и `letter.error`;
-    то, ради чего письмо, не откатывается, отметки нет — задача пришлёт письмо в следующий проход).
-    ⛔ Только ПОСЛЕ commit транзакции, собравшей письмо, и вне любой транзакции (держит
-    tests/test_tx.py): запись об отправке идёт своей короткой транзакцией под замком записи.
-    `via` — чем отправлять вместо `send` (ежедневная задача получает его параметром).
-    ⚠️ Порядок «отправить → отметить» — намеренно: письмо о сроке не теряется никогда (процесс
-    умер до отправки — отметки нет, следующий проход пришлёт), а дважды уходит только если процесс
-    умер или база отказала в те миллисекунды между ответом почты и отметкой. Наоборот («отметить →
-    отправить») потеряло бы письмо молча; ровно один раз без очереди писем не бывает."""
+    """Отправить вне транзакции, затем отметить (`remind`, строка `code`) → '' или 'mail_failed' для ?msg=."""
+    # «отправить → отметить», не наоборот: так письмо о сроке не теряется, дважды — лишь при смерти процесса
+    # между ответом почты и отметкой (cloud.md › «Транзакции и письма»)
     try:
         where = (via or send)(letter.to, letter.subject, letter.body, *letter.files)
     except (RuntimeError, OSError, ValueError) as e:
@@ -117,8 +106,7 @@ def luni(months: int) -> str:
 
 
 def ro_date(s: str | None) -> str:
-    """ISO-дата сервера → как пишут в Молдове: 29.12.2026 (30.10: письмо о лицензии писало
-    «până la 2026-12-29» рядом с датами ноты 29.12.2026). Один формат на письма и кабинет."""
+    """ISO-дата сервера → как пишут в Молдове, `ДД.ММ.ГГГГ`: один формат на письма и кабинет."""
     if not s or len(s) < 10:
         return "—"
     return f"{s[8:10]}.{s[5:7]}.{s[0:4]}"
@@ -148,11 +136,8 @@ def bank_lines(reference: str, amount: int) -> str:
 
 _REFERENCE_NOTE = ("Important: indicați neapărat referința {reference} în destinația plății — după ea "
                    "recunoaștem plata dumneavoastră. După confirmare {after}")
-# Что происходит после оплаты — по виду ноты (05.11). У абонемента продлевается срок; у ноты SMS
-# (пакет, год имени — payments.SMS / SMS_NAME) срока нет, и «termenul se prelungește» в её письме,
-# блоке реквизитов и на странице возврата было неправдой. AFTER_* — концовки абонемента, они же
-# умолчание: письмо ноты абонемента от параметра не меняется ни на байт (держит
-# tests/test_sms_cabinet.py). SMS_DONE — что происходит у ноты SMS, одной фразой на письмо и страницы.
+# после оплаты — по виду ноты: у ноты SMS срока нет, «termenul se prelungește» было бы неправдой; AFTER_* —
+# концовки абонемента и умолчание, письмо абонемента от параметра не меняется (держит test_sms_cabinet)
 AFTER_CARD = "noul termen ajunge singur în program în câteva minute, iar confirmarea — pe e-mail."
 AFTER_TRANSFER = "termenul se prelungește automat în program; primiți confirmarea pe e-mail."
 SMS_DONE = {"sms": "SMS-urile se adaugă automat în contul clinicii",
@@ -167,20 +152,15 @@ def after_paid(kind: str = "license") -> tuple[str, str]:
     return AFTER_CARD, AFTER_TRANSFER
 
 
-# Карта — на НАШЕЙ странице оплаты (23.10): ссылка maib живёт минуты (maib.PAY_TTL) и
-# рождается по кнопке после галочки условий (требование maib), поэтому в письме её нет.
-# Способы оплаты на странице банка — ОДНА фраза на письмо и страницу оплаты (views._card_hint),
-# словами условий § 4.3; те же слова несут политика § 5, FAQ программы и сайт — согласие держит
-# tests/test_contract.py. Значков нет: на странице оплаты и в письме — только текст.
+# ссылки maib в письме нет: она живёт минуты и рождается по кнопке после галочки условий; способы оплаты —
+# одна фраза на письмо и страницу, словами условий § 4.3 (держит test_contract)
 CARD_WAYS = "card Visa sau Mastercard, Google Pay sau Apple Pay"
 CARD_SAFE = "Datele cardului nu ajung la DentPilot."
 CARD_NOTE = "Plata cu cardul — pe pagina de plată DentPilot (bifați Termenii și condițiile, apoi „Plătește cu cardul”):"
 
 
 def card_lines(pay_url: str, amount: int, after: str = AFTER_CARD) -> str:
-    """Карта (L12): `pay_url` — страница оплаты клиники (paylink.for_mail), не ссылка maib.
-    `after` — что будет после оплаты картой: у абонемента программа продлевается сама
-    (умолчание), у ноты SMS — своё (`after_paid`)."""
+    """Карта: `pay_url` — страница оплаты клиники, не ссылка maib; `after` — что будет после (`after_paid`)."""
     return (f"{CARD_NOTE}\n  {pay_url}\n  Suma: {amount} MDL\n"
             f"  Plata se face pe pagina securizată a băncii maib: {CARD_WAYS}. {CARD_SAFE}\n"
             f"  După plata cu cardul nu trebuie să faceți nimic: {after}\n")
@@ -260,7 +240,7 @@ def sms_pack_note_letter(clinic: str, reference: str, amount: int, units: int,
 
 def sms_name_note_letter(clinic: str, reference: str, amount: int, name: str,
                          pay_url: str | None = None) -> tuple[str, str]:
-    """Нота за год своего имени отправителя (Олег 16.10: платно, годом)."""
+    """Нота за год своего имени отправителя."""
     ways = ways_to_pay(reference, amount, pay_url, kind="sms_name")
     subject = f"DentPilot: nota de plată {reference} — numele de expeditor «{name}» pentru {clinic}"
     body = (f"Bună ziua,\n\n"
@@ -327,7 +307,7 @@ def sms_name_year_letter(kind: str, clinic: str, name: str, until: str) -> tuple
                 f"După această dată SMS-urile clinicii pleacă de la «DentPilot» — fără întrerupere, dar fără "
                 f"numele clinicii. {how} Anul nou se numără de la sfârșitul celui plătit.")
     elif kind == "free_soon":
-        # подарок Premium на год (Олег 27.11): имя без оплаты года — до конца оплаченного годового периода
+        # подарок Premium на год: имя без оплаты года — до конца оплаченного годового периода
         subject = (f"DentPilot: numele de expeditor «{name}» este inclus în Premium anual până la {ro_date(until)} "
                    f"({clinic})")
         text = (f"Numele expeditorului (până la 11 caractere) «{name}» ({clinic}) este inclus în {NAME_FREE_WHAT} până la "
@@ -390,8 +370,7 @@ def sms_low_letter(clinic: str, balance: int) -> tuple[str, str]:
 
 def group_letter(payer: str, reference: str, amount: int, lines: list, pay_url: str | None = None,
                  page: str | None = None) -> tuple[str, str]:
-    """Письмо с общей нотой кабинета (26.10): строки — клиника, вариант, срок, сумма; одна сумма и
-    один reference; реквизиты и карта — как у обычной ноты. Идёт плательщику (первой клинике)."""
+    """Письмо с общей нотой кабинета плательщику: строки клиник, одна сумма и один reference."""
     ways = ways_to_pay(reference, amount, pay_url)
     rows = "\n".join(f"  · {ln['name']} — {tier_line(ln['tier'])}, {luni(int(ln['months']))}: {ln['amount']} MDL"
                      for ln in lines)
@@ -429,7 +408,7 @@ def how_to_pay(pay: dict | None, card_on: bool = False) -> str:
                 f"{config.SUPPORT_PHONE}, indicând IDNO-ul clinicii și varianta — vă trimitem nota de plată noi.")
     what = f"{tier_line(pay.get('tier'))}, {luni(pay['months'])}"
     if pay.get("clinics"):
-        # общая нота кабинета (26.10): одна сумма за все клиники строки
+        # общая нота кабинета: одна сумма за все клиники строки
         what = f"nota comună pentru {len(pay['clinics'])} clinici ({', '.join(pay['clinics'])})"
     try:
         ways = ways_to_pay(pay["reference"], pay["amount"], pay.get("url"))
@@ -484,9 +463,7 @@ def reminder_letter(kind: str, clinic: str, plan: str, valid_until: datetime, gr
 def clinic_added_letter(clinic: str, valid_until: datetime, grace_until: datetime, reference: str,
                         amount: int, months: int, tier: str | None, pay_url: str | None = None,
                         page: str | None = None) -> tuple[str, str]:
-    """Клинике из «Adaugă clinică» (Олег 27.10: пробный только у главной, добавленная — сразу
-    платная и включается сама): включена, до какого дня работает без оплаты, что после, и нота
-    первого периода — одно письмо; напоминание «нота» за этот срок задача уже не шлёт."""
+    """Клинике из «Adaugă clinică» (сразу платной): включена, до какого дня без оплаты и нота — одним письмом."""
     d, g = valid_until.strftime("%d.%m.%Y"), grace_until.strftime("%d.%m.%Y")
     subject = f"DentPilot: {clinic} a fost adăugată în cont — nota de plată {reference}"
     intro = (f"Clinica {clinic} a fost adăugată în contul clinicii și licența ei este activă: programul se "
@@ -501,17 +478,15 @@ def clinic_added_letter(clinic: str, valid_until: datetime, grace_until: datetim
     return subject, f"Bună ziua,\n\n{intro}\n\n{how_to_pay(pay)}\n\n{FOOTER}"
 
 
-# Файл лицензии клинике не показывается (решение Олега 02.10: клиник без
-# интернета нет): письмо говорит про СРОК, а файл программа забирает сама по
-# суточному запросу (L13) или при активации (L16/L17). В админке файл остаётся —
-# инструмент поддержки.
+# файла в письме нет — клиник без интернета нет: письмо говорит про СРОК, файл программа забирает сама
+# суточным запросом или при активации; в админке файл остаётся — для поддержки
 RENEW_NOTE = ("Programul DentPilot preia singur noul termen când are acces la internet, în cel mult o zi "
               "— nu trebuie să faceți nimic.")
 
 
 CONT_URL = config.BASE_URL.rstrip("/") + "/cont"
 
-# cont de plată (17.10): фраза в письме об оплате, когда документ приложен (receipts.py)
+# cont de plată: фраза в письме об оплате, когда документ приложен (receipts.py)
 RECEIPT_NOTE = ("Contul de plată nr. {number}, cu mențiunea „achitat”, este în atașament (PDF) — pentru "
                 "contabilitatea clinicii; îl găsiți oricând și în contul clinicii, {cont}.")
 
@@ -528,10 +503,7 @@ def with_receipt(body: str, number: str, summary: str = "") -> str:
 
 
 def trial_received(clinic: str, days: int, origin: str = "form") -> tuple[str, str]:
-    """Клинике: заявка принята (режим approve). С формы — файл придёт письмом; из
-    программы — программа активируется сама, письмо с файлом — запасное; из
-    кабинета — файл и программа ждут в кабинете. Клинике из «Adaugă clinică» пробного
-    нет (27.10) — ей clinic_added_letter."""
+    """Клинике: заявка принята (режим approve) — слова по `origin`; «Adaugă clinică» пишет clinic_added_letter."""
     subject = f"DentPilot: cererea de probă pentru {clinic} a fost primită"
     if origin == "program":
         rest = (f"Programul DentPilot se activează singur pentru {zile(days)} imediat ce aprobăm "
@@ -554,9 +526,7 @@ def trial_received(clinic: str, days: int, origin: str = "form") -> tuple[str, s
 
 def trial_notice(clinic, outcome: str, ip: str, fields: dict | None = None,
                  origin: str = "form") -> tuple[str, str]:
-    """Олегу: заявка с формы или из программы — кто, что вышло, ссылка на карточку.
-    По-русски: письмо своё. При повторе `clinic` — та, что уже есть, а `fields` —
-    что написали в заявке."""
+    """Поставщику, по-русски: заявка — кто, что вышло, ссылка на карточку; при повторе `fields` — что написали."""
     program, cont = origin == "program", origin in ("cont", "cont_add")
     if origin == "cont_add":
         dup = ("ПОВТОР из кабинета: «Adaugă clinică» с IDNO или e-mail ЧУЖОЙ клиники (не этого кабинета) — "
@@ -608,12 +578,9 @@ DECLARATION_NOTE = ("Tot în atașament este Declarația furnizorului privind da
 
 
 def declaration() -> tuple[str, bytes] | None:
-    """Подписанная декларация поставщика вложением: (имя, байты) или None.
-
-    Читается при каждом письме, а не на старте: Олег кладёт PDF на машину,
-    когда подпишет, и перезапуск сервера для этого не нужен. Не PDF (подложили
-    не тот файл, обрезался при копировании) — не вложение: письмо с файлом
-    лицензии уходит без декларации, а не с мусором от имени поставщика."""
+    """Подписанная декларация поставщика вложением: (имя, байты) или None."""
+    # читается при каждом письме: PDF кладут на сервер без перезапуска; не PDF — письмо уйдёт без
+    # декларации, а не с мусором от имени поставщика
     if not config.DECLARATION:
         return None
     try:
@@ -630,13 +597,7 @@ def declaration() -> tuple[str, bytes] | None:
 def license_letter(clinic: str, valid_until: str, plan: str, renew: bool = False,
                    declaration: bool = False, tier: str | None = None, sms_until: str | None = None,
                    gdoc_until: str | None = None) -> tuple[str, str]:
-    """Тема и текст письма о лицензии — по-румынски, как интерфейс программы.
-    Файла в письме НЕТ (02.10): программа забирает его сама — `renew` (адрес
-    автообновления в файле есть) добавляет RENEW_NOTE об этом. `declaration` —
-    к письму приложена декларация поставщика: письмо называет её только тогда. `tier` —
-    вариант подписки (у пробного не называется: он всегда Plus); `sms_until` — у варианта без
-    SMS, перешедшего с варианта с SMS или пробного: до какого дня модуль SMS ещё работает (§ 4.2);
-    `gdoc_until` — у ушедшей с Premium: до какого дня обновляются календари врачей."""
+    """Письмо о лицензии по-румынски; файла в нём нет, `*_until` — до какого дня работает ушедшее с варианта."""
     trial = plan == "trial"
     what = "Perioada de probă DentPilot" if trial else f"Abonamentul {tiers.NAME.get(tier or '', 'DentPilot')}"
     valid = "este valabilă" if trial else "este valabil"
@@ -663,10 +624,7 @@ def license_letter(clinic: str, valid_until: str, plan: str, renew: bool = False
 
 
 def link_code(clinic: str, code: str, minutes: int, google_email: str, via: str = "Google") -> tuple[str, str]:
-    """Клинике: код для подключения учётной записи к её кабинету (01.10). Идёт на
-    ящик, записанный у клиники: кто его читает, тот и решает, пускать ли. Ящик
-    просителя назван — клиника видит, кто стучится. `via` — Google или e-mail
-    (вход кодом, 02.10): письмо называет, как вошёл проситель."""
+    """Код подключения к кабинету — на ящик клиники: кто его читает, тот и решает; проситель и `via` названы."""
     subject = f"DentPilot: codul pentru conectarea contului clinicii {clinic}"
     who = f"Contul Google {google_email}" if via == "Google" else f"Contul {google_email} (intrare prin e-mail)"
     body = (f"Bună ziua,\n\n"
@@ -710,8 +668,7 @@ def unlink_person_letter(clinics: list[str], who: str, day: str) -> tuple[str, s
 
 
 def login_code(code: str, minutes: int) -> tuple[str, str]:
-    """На ящик, который ввели на странице входа (02.10): код входа в кабинет без
-    Google. Клиника не называется — ящик может быть ещё ничей."""
+    """Код входа в кабинет без Google на введённый ящик; клиника не называется — ящик может быть ничей."""
     subject = "DentPilot: codul de intrare în contul clinicii"
     body = (f"Bună ziua,\n\n"
             f"Codul pentru intrarea în contul clinicii pe {CONT_URL}: {code}\n\n"
@@ -723,9 +680,7 @@ def login_code(code: str, minutes: int) -> tuple[str, str]:
 
 
 def activation_code(clinic: str, code: str, minutes: int) -> tuple[str, str]:
-    """Клинике: код для активации программы на новом компьютере (26.09). Идёт на
-    адрес, который у клиники уже записан, — код и есть доказательство, что
-    активирует она."""
+    """Код активации на новом компьютере — на записанный ящик клиники: код и доказывает, что активирует она."""
     subject = f"DentPilot: codul de activare pentru {clinic}"
     body = (f"Bună ziua,\n\n"
             f"Codul pentru activarea programului DentPilot pe un calculator al clinicii {clinic}: "
@@ -740,7 +695,7 @@ def activation_code(clinic: str, code: str, minutes: int) -> tuple[str, str]:
 
 
 
-# ---------- подтверждение ящика клиники (27.10, emailconf.py) ----------
+# ---------- подтверждение ящика клиники (emailconf.py) ----------
 
 # Зачем подтверждать — словами клиники: на этот ящик идут коды и ноты. Один текст на письмо о
 # лицензии и на отдельное письмо «Retrimite» из программы.
@@ -775,15 +730,13 @@ def confirm_letter(clinic: str, url: str, code: str, days: int) -> tuple[str, st
     return subject, body
 
 
-# ---------- документы поставщика в кабинете (29.10, contracts.py) ----------
+# ---------- документы поставщика в кабинете (contracts.py) ----------
 
 DOCUMENTS_URL = CONT_URL + "/documente"
 
 
 def documents_note() -> str:
-    """Строка письма о лицензии: договор и соглашение, подписанные поставщиком, лежат в кабинете.
-    '' — пока DP_CONTRACT не указывает на файл: письмо не обещает документ, которого в кабинете нет
-    (Олег подписывает PDF и кладёт на сервер; проверяется при каждом письме, как декларация)."""
+    """Строка о договоре в кабинете; '' — пока DP_CONTRACT не файл: документа, которого нет, письмо не обещает."""
     if not config.CONTRACT or not pathlib.Path(config.CONTRACT).is_file():
         return ""
     return (f"Contractul de licență și Acordul de prelucrare a datelor, semnate de furnizor, le găsiți în contul "

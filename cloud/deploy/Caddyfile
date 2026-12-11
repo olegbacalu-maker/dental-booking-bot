@@ -7,12 +7,8 @@ cloud.dentpilot.md {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
-		# ⛔ Не no-referrer: при этой политике браузер ставит в POST обычной формы
-		# Origin: null (Fetch, «append a request Origin header»), и проверка
-		# same_origin_post отвечает 403 на каждую форму — вход, регистрацию,
-		# заявку. fetch() этого не делает, поэтому тесты без Caddy зелёные
-		# (01.10, первый живой вход Олега). strict-origin-when-cross-origin —
-		# полный Referer внутри сайта, только origin наружу.
+		# не no-referrer: при нём браузер шлёт в POST обычной формы Origin: null, и same_origin_post
+		# отвечает 403 на каждую форму; fetch() так не делает — тесты без Caddy этого не видят
 		Referrer-Policy strict-origin-when-cross-origin
 		-Server
 	}
@@ -44,7 +40,7 @@ v.dentpilot.md {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
-		# ⛔ Не no-referrer: кнопки «Vin» / «Nu pot veni» — обычная форма POST, при no-referrer браузер шлёт
+		# Не no-referrer: кнопки «Vin» / «Nu pot veni» — обычная форма POST, при no-referrer браузер шлёт
 		# Origin: null, и same_origin_post отвечает 403 (тот же прайор, что у cloud.dentpilot.md выше)
 		Referrer-Policy strict-origin-when-cross-origin
 		-Server

@@ -35,7 +35,7 @@ from cryptography.hazmat.primitives.asymmetric import padding
 
 from . import config, db, keys, mail, tiers
 
-TRIAL_DAYS = 30        # «Prima lună — gratuită» на сайте (решение Олега 26.09; до того 14)
+TRIAL_DAYS = 30        # «Prima lună — gratuită» на сайте
 TRIAL_GRACE_DAYS = 3
 GRACE_DAYS = 14
 PLANS = ("trial", "standard")
@@ -198,12 +198,7 @@ def issue_text(row: sqlite3.Row) -> str:
 
 def letter_latest(con: sqlite3.Connection, clinic: sqlite3.Row, who: str,
                   receipt: tuple[str, bytes] | None = None, summary: str = "") -> mail.Letter | str:
-    """Письмо о последнем выданном файле: админка, оплата, пробный — одной функцией. СОБРАТЬ в
-    транзакции, отправить после её commit (payments.outbox → mail.deliver); обёртки «собрать и
-    отправить в транзакции» (mail_latest) нет с 06.11 — SMTP шёл под замком записи.
-    Собранное письмо или код отказа (`no_issue`, `bad_email`). `receipt` — (имя
-    файла, PDF) cont de plată после оплаты (receipts.py): вложением и фразой в письме;
-    `summary` — строки оплаты из того же снимка (receipts.summary, требование maib)."""
+    """Письмо о последнем файле — СОБРАТЬ в транзакции, отправить после commit; `receipt` — cont de plată вложением."""
     row = con.execute("SELECT * FROM issues WHERE clinic_id=? ORDER BY seq DESC LIMIT 1",
                       (clinic["id"],)).fetchone()
     if row is None:
@@ -219,11 +214,8 @@ def letter_latest(con: sqlite3.Connection, clinic: sqlite3.Row, who: str,
                                         declaration=decl is not None, tier=tiers.current(sub),
                                         sms_until=sub["sms_until"] if sub else None,
                                         gdoc_until=sub["gdoc_until"] if sub else None)
-    # Файла в письме нет (02.10): клиник без интернета нет, программа забирает его
-    # сама (L13/L16/L17); письмо — про срок, вложение — только декларация
-    # Ящик не подтверждён (emailconf, 27.10) — в том же письме ссылка «Confirmă adresa» и код:
-    # одно письмо, не два. Строка кода заводится и тогда, когда письмо потом не уйдёт: живой код
-    # без письма никому не виден и гаснет сам
+    # файла в письме нет: клиник без интернета нет, программа забирает его сама; неподтверждённому ящику — ссылка
+    # и код в том же письме, строка кода заводится и без отправки: живой код без письма не виден и гаснет сам
     from . import emailconf   # emailconf → trial → license: на уровне модуля замкнул бы круг
     confirm = emailconf.for_letter(con, clinic, who)
     if confirm:

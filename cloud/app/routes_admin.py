@@ -1,5 +1,4 @@
-"""Админка Олега `/admin*` (03.11, из main.py), кроме платежей: вход, клиники и карточка,
-выдача файла, флот, SMS, документы клиники, журнал, ежедневная задача кнопкой."""
+"""Админка `/admin*`, кроме платежей: вход, клиники и карточка, выдача файла, флот, SMS, документы, журнал, задача кнопкой."""
 from __future__ import annotations
 
 import logging
@@ -68,8 +67,8 @@ _ARCHIVE_SQL = _CLINICS_SQL.replace("ORDER BY c.created_at DESC", "WHERE c.archi
 _CLINICS_SQL = _CLINICS_SQL.replace("ORDER BY c.created_at DESC", "WHERE c.archived_at IS NULL ORDER BY c.created_at DESC")
 
 
-# происхождения заявок — из trial.ORIGINS, а не перечислением: «Adaugă clinică» (cont_add, 26.10) иначе
-# не попала бы в очередь, а без ключа выдачи (account.start_paid) её файл ждёт Олега
+# происхождения заявок — из trial.ORIGINS, а не перечислением: «Adaugă clinică» (cont_add) иначе
+# не попала бы в очередь, а без ключа выдачи (account.start_paid) её файл ждёт админа
 _REQUESTS_SQL = (f"SELECT c.* FROM clinics c WHERE c.origin IN ({', '.join(repr(o) for o in trial.ORIGINS)}) "
                  "AND c.declined_at IS NULL AND c.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM issues i WHERE i.clinic_id = c.id) "
                  "ORDER BY c.requested_at DESC")
@@ -92,7 +91,7 @@ def clinics(request: Request, msg: str = "", state: str = "") -> Response:
 
 @router.post("/admin/clinics/{cid}/archive")
 def clinic_archive(request: Request, cid: str, reason: str = Form("")) -> Response:
-    """«В архив» (11.11, archive.py): метка; действующий файл не отзывается — окно предлагает «Отозвать» раньше."""
+    """«В архив» (archive.py): метка; действующий файл не отзывается — окно предлагает «Отозвать» раньше."""
     if (deny := web.guard(request)) is not None:
         return deny
     if not auth.same_origin_post(request):
@@ -197,7 +196,7 @@ def clinic_card(request: Request, cid: str, msg: str = "", log: str = "") -> Res
                             (cid, *codes)).fetchall()
         log_counts = dict(con.execute("SELECT what, count(*) FROM audit WHERE clinic_id=? GROUP BY what",
                                       (cid,)).fetchall())
-        # ноты клиники — свои и общие ноты кабинета, где она строкой (26.10)
+        # ноты клиники — свои и общие ноты кабинета, где она строкой
         pays = payments.of_clinic(con, cid)
         rems = con.execute("SELECT * FROM reminders WHERE subscription_id=? ORDER BY sent_at DESC, rowid DESC",
                            (cid,)).fetchall()
@@ -210,7 +209,7 @@ def clinic_card(request: Request, cid: str, msg: str = "", log: str = "") -> Res
         cab = [(r, con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (r["id"],)).fetchone(),
                 con.execute("SELECT count(*) FROM devices WHERE clinic_id=?", (r["id"],)).fetchone()[0])
                for r in cabinet.of(con, cid) if r["id"] != cid]
-        acts = terms.admin_fragment(terms.of_clinic(con, cid))        # акты акцепта условий (29.10)
+        acts = terms.admin_fragment(terms.of_clinic(con, cid))        # акты акцепта условий
         docs = contracts.of_clinic(con, cid)
     return HTMLResponse(views.clinic_page(c, sub, issues, audit, auth.current_user(request), msg,
                                           payments=pays, pending=pending, reminders=rems, accounts=accounts,
@@ -223,9 +222,7 @@ def clinic_card(request: Request, cid: str, msg: str = "", log: str = "") -> Res
 def clinic_sibling(request: Request, cid: str, name: str = Form(""), address: str = Form(""),
                    phone: str = Form(""), email: str = Form(""), idno: str = Form(""),
                    contact_name: str = Form("")) -> Response:
-    """«Добавить клинику в кабинет» (26.10): ещё одна клиника с теми же входами кабинета, что у
-    этой; тот же IDNO и ящик разрешены, если совпавшая клиника — этого кабинета. Пробный — как у
-    клиники из админки: кнопкой во вкладке «Лицензия» новой карточки."""
+    """«Добавить клинику в кабинет»: те же входы, IDNO и ящик своего кабинета разрешены; пробный — кнопкой новой карточки."""
     if (deny := web.guard(request)) is not None:
         return deny
     if not auth.same_origin_post(request):
@@ -250,7 +247,7 @@ def clinic_sibling(request: Request, cid: str, name: str = Form(""), address: st
     return RedirectResponse(f"/admin/clinics/{new['id']}?msg=sibling_added", status_code=303)
 
 
-# ---------- флот (шаг 3, 02.10): компьютеры клиник и их версии ----------
+# ---------- флот: компьютеры клиник и их версии ----------
 
 
 @router.get("/admin/fleet", response_class=HTMLResponse)
@@ -420,7 +417,7 @@ def clinic_sms_action(request: Request, cid: str, action: str = Form(""), value:
                 return RedirectResponse(f"{back}?msg=credit_amount", status_code=303)
             code = sms.credit(con, cid, delta, reason, note, who) or "sms_credited"
         elif action in ("paper", "submitted", "rejected"):
-            # имя общее на кабинет (26.10): шаги — у его хозяйки (главной клиники)
+            # имя общее на кабинет: шаги — у его хозяйки (главной клиники)
             code = sms.sender_step(con, sms.name_owner(con, cid), action, who, note, box) or code
         elif action == "request":
             code = sms.request_sender(con, cid, name, who) or code
@@ -437,9 +434,7 @@ def clinic_sms_action(request: Request, cid: str, action: str = Form(""), value:
 
 @router.get("/admin/clinics/{cid}/sms/cerere.pdf")
 def clinic_sms_paper(request: Request, cid: str) -> Response:
-    """Подписанное заявление клиники на имя (загружено в кабинете, sms_paper.py) —
-    файлом, для подачи в кабинете sms.md. ⚠️ Файл прислала клиника: отдаётся
-    вложением с nosniff, а не в окно админки. Нет файла у текущей заявки — 404."""
+    """Подписанное заявление на имя для sms.md: файл прислала клиника — вложением с nosniff, не в окно; нет — 404."""
     if (deny := web.guard(request)) is not None:
         return deny
     with db.connect() as con:
@@ -450,12 +445,12 @@ def clinic_sms_paper(request: Request, cid: str) -> Response:
                     headers={"Content-Disposition": f'attachment; filename="{sms_paper.filename(p["sender"])[:-4]}-semnata.pdf"',
                              "X-Content-Type-Options": "nosniff"})
 
-# ---------- документы (29.10, contracts.py): экземпляр, подписанный клиникой — файлом ----------
+# ---------- документы (contracts.py): экземпляр, подписанный клиникой — файлом ----------
 
 
 @router.get("/admin/clinics/{cid}/documente/{rid}.pdf")
 def clinic_document_file(request: Request, cid: str, rid: int) -> Response:
-    """⚠️ Файл прислала клиника: вложением с nosniff, не в окно админки. Нет строки или файла — 404."""
+    """Файл прислала клиника: вложением с nosniff, не в окно админки. Нет строки или файла — 404."""
     if (deny := web.guard(request)) is not None:
         return deny
     with db.connect() as con:
@@ -521,7 +516,7 @@ def clinic_edit(request: Request, cid: str, name: str = Form(""), idno: str = Fo
                     (name.strip(), idno.strip(), contact_name.strip(), email.strip(), phone.strip(),
                      address.strip(), cid))
         db.audit(con, auth.current_user(request), "clinic_edit", cid, name.strip())
-        # другой ящик — снова не подтверждён (27.10): доказан был прежний
+        # другой ящик — снова не подтверждён: доказан был прежний
         if trial.canonical(email.strip() or "-@-") != trial.canonical(old["email"] or "-@-"):
             con.execute("UPDATE clinics SET email_confirmed_at=NULL WHERE id=?", (cid,))
             if old["email_confirmed_at"]:
@@ -542,7 +537,7 @@ def clinic_issue(request: Request, cid: str, kind: str = Form("trial"), valid_un
     if not auth.same_origin_post(request):
         return Response(status_code=403)
     who = auth.current_user(request)
-    # письмо о выдаче собирается в транзакции, уходит после её commit (06.11: SMTP шёл под её замком)
+    # письмо о выдаче собирается в транзакции, уходит после её commit: SMTP не держит замок записи
     with payments.outbox() as box, db.connect(immediate=True) as con:
         c = web.clinic(con, cid)
         if c is None:
@@ -578,8 +573,7 @@ def clinic_issue(request: Request, cid: str, kind: str = Form("trial"), valid_un
 @router.post("/admin/clinics/{cid}/revoke")
 def clinic_revoke(request: Request, cid: str, reason: str = Form(""), confirm: str = Form(""),
                   send: str = Form("")) -> Response:
-    """«Отозвать лицензию» (11.11, revoke.py): причина обязательна, подтверждение — вписанное слово
-    «ОТОЗВАТЬ»; письмо клинике — только галочкой (по умолчанию снята), после commit."""
+    """«Отозвать лицензию» (revoke.py): причина и вписанное «ОТОЗВАТЬ»; письмо — только галочкой, после commit."""
     if (deny := web.guard(request)) is not None:
         return deny
     if not auth.same_origin_post(request):
@@ -657,9 +651,7 @@ def clinic_renounce_undo(request: Request, cid: str) -> Response:
 
 @router.post("/admin/clinics/{cid}/tier")
 def clinic_tier(request: Request, cid: str, tier: str = Form("")) -> Response:
-    """Вариант абонемента вручную — для исключений (Олег 23.10): сразу, без оплаты, строкой
-    в журнале (tier_set). Обычный путь — выбор клиники при оплате (payments.choose). Цены
-    здесь нет: цена варианта — всегда прайс (Олег 26.10: «600 везде»)."""
+    """Вариант абонемента вручную, для исключений: сразу, без оплаты, строкой tier_set; цены нет — она всегда из прайса."""
     if (deny := web.guard(request)) is not None:
         return deny
     if not auth.same_origin_post(request):
