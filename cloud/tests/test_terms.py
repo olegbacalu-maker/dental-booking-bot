@@ -1,18 +1,4 @@
-"""Акт акцепта условий (29.10, terms.py; план review/plan-contract-dataflows-maib-2026-10-29.md § 3.2).
-
-Что держит набор:
-- одна версия на троих: `terms.CURRENT` сервера = `TERMS_VERSION` программы = «Ultima actualizare»
-  termeni.html — сервер своей копии текста не имеет, страница оплаты принимает «текущие» условия;
-- заявка и код из программы с `terms`/`actor` — строка акта с IP, компьютером, версией программы и
-  квитанция в ответе; без `terms` (старая программа) — как раньше, с `consent_at` и без акта;
-- `/v1/license` несёт `X-DentPilot-Terms` — старшую принятую версию; провод программы её читает;
-- `/v1/terms/accept` (Bearer файла): акт source=program, квитанция; мусорная версия — bad_terms;
-- галочка страницы оплаты — акт source=pay, `payments.terms_at` на месте;
-- карточка клиники и кабинет показывают акты; печатная страница акта — только своей клиники;
-- `sms_messages.idem` — хешем, миграция 19 хеширует старые строки и переживает повтор;
-- срок хранения журнала: строки `audit` старше AUDIT_KEEP_DAYS снимает ежедневная задача;
-  compose режет журнал контейнера числами из config.
-"""
+"""Акт акцепта условий (terms.py): версия на троих, акты программы, оплаты и кабинета, хеш idem, срок журнала."""
 import json
 import re
 import sqlite3
@@ -45,7 +31,7 @@ def _program_version() -> str:
 
 
 def _trial(anon: Client, device: str = "", **over) -> dict:
-    """`device` — другой компьютер: клиника на компьютере другой клиники пробного не заводит (02.11)."""
+    """`device` — другой компьютер: клиника на компьютере другой клиники пробного не заводит."""
     r = anon._do("/v1/trial", json.dumps(dict(GOOD, **over)).encode("utf-8"),
                  {"Content-Type": "application/json", "User-Agent": AGENT, **HDR,
                   **({"X-DentPilot-Device": device} if device else {})})
@@ -239,10 +225,7 @@ def _pays(s: Server, cid: str) -> list:
 
 
 def suite_cabinet_act(res: Result) -> None:
-    """Галочка перед нотой в кабинете (07.11, Олег: «Да, писать акт») — акт source=pay, как у страницы
-    оплаты, в той же транзакции, что terms_at ноты, ОДИН на ноту: повторный клик, возврат со страницы
-    банка и повтор callback второго акта не пишут; нота без отметки (админка) получает акт один раз;
-    нота SMS и общая нота — тем же путём, у общей — акт каждой клиники её строк."""
+    """Галочка перед нотой в кабинете — акт source=pay в транзакции terms_at, один на ноту; у общей — каждой клинике."""
     from test_branches import BRANCH, DIRECTOR, MAIN, _add, _register
     from test_maib import FakeMaib, _together
     from test_sms_cabinet import ENV as SMS_ENV

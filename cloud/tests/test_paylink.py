@@ -1,7 +1,4 @@
-"""Оплата из программы (02.10): ссылка по токену программы, публичная страница
-оплаты, нота переводом, карта через стенд maib, IDNO на месте, срок жизни ссылки.
-cloud.md › «Оплата из программы».
-"""
+"""Оплата из программы: ссылка по токену, страница оплаты, перевод, карта, IDNO, срок ссылки (cloud-pay.md)."""
 import json
 import sys
 
@@ -46,11 +43,8 @@ def suite_paylink(res: Result) -> None:
                r.status == 200 and url.startswith(config.BASE_URL.rstrip("/") + "/plata/")
                and json.loads(r.body).get("expires_at"), r.body[:200])
         res.check("повторный запрос программы — та же ссылка", _link(anon, tok)[1], url)
-        # ⭐ Провод ПРОГРАММЫ (bot/app/core/license_renew.py, грузится по пути) против
-        # ЭТОГО сервера — «Plătește acum» в 1.36.1. И её правило: браузер уходит только
-        # на страницу оплаты того же адреса, что renew.url в файле, — значит оба
-        # адреса сервер обязан строить от одного BASE_URL, иначе программа отвергала
-        # бы каждую ссылку («Serverul DentPilot nu a răspuns») молча для сервера.
+        # провод программы (license_renew.py) пускает браузер только на /plata/ того же адреса, что renew.url
+        # файла: оба адреса сервер строит от одного BASE_URL, иначе программа молча отвергала бы каждую ссылку
         out, data = rn.pay_link(s.url + paylink.API_PATH, tok, timeout=10, agent="DentPilot/test", extra=HDR)
         res.ok("провод программы понимает сервер: ACCEPTED и та же ссылка",
                out == rn.ACCEPTED and data.get("url") == url, repr((out, data)))
@@ -127,7 +121,7 @@ def suite_paylink(res: Result) -> None:
         res.ok("IDNO сохранён (пробелы сняты) и нота создана",
                r.location == f"{path2}?msg=note_created"
                and _sql(s, "SELECT idno FROM clinics WHERE id=?", cid2) == [("7777777777777",)], r.location)
-        # ссылку открывает любой, у кого она есть: записанный IDNO отсюда не меняется (30.10)
+        # ссылку открывает любой, у кого она есть: записанный IDNO отсюда не меняется
         res.check("другой IDNO при записанном — idno_locked",
                   anon.post(path2, months="1", method="transfer", idno="7777777777778", terms="1").location,
                   f"{path2}?msg=idno_locked")
@@ -184,8 +178,7 @@ def suite_paylink(res: Result) -> None:
 
 
 def suite_hits_sweep(res: Result) -> None:
-    """Лимиты в памяти (Р3, 30.10): ключ адреса, который больше не приходит, выметается,
-    когда его последняя отметка старше часа; живой ключ и сам лимит в час — как были."""
+    """Лимиты в памяти: ключ адреса с последней отметкой старше часа выметается; живой ключ и лимит в час — как были."""
     import time
     from app import login
     for mod, fn, cap in ((paylink, paylink.limited, paylink.POSTS_PER_HOUR),

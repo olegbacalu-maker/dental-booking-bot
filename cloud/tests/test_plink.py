@@ -59,7 +59,7 @@ def _head(page: str) -> str:
 
 
 def suite_schema(res: Result) -> None:
-    """⛔ В таблицах ссылок — только код, ответ, время ответа, подпись и телефон КЛИНИКИ (сторож 13 разведки)."""
+    """В таблицах ссылок — только код, ответ, время ответа, подпись и телефон клиники."""
     con = sqlite3.connect(":memory:")
     try:
         con.execute("CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
@@ -314,7 +314,7 @@ def _writes(fn: ast.FunctionDef) -> list[str]:
 
 
 def suite_get_readonly(res: Result) -> None:
-    """⛔ GET страницы ничего не пишет: превью Google Messages открывает ссылку раньше человека (сторож 11)."""
+    """GET страницы ничего не пишет: превью Google Messages открывает ссылку раньше человека."""
     pub = _defs(CLOUD / "app" / "routes_public.py")
     pl = _defs(CLOUD / "app" / "plink.py")
     page = _defs(CLOUD / "app" / "plink_page.py")
@@ -533,8 +533,7 @@ def _dump(s: Server) -> str:
 
 
 def suite_offer(res: Result) -> None:
-    """Код свободного места через живой сервер: выдача со временем места, ответы want ↔ no → stop, чужой ответ не
-    пишется, итог программы (первый окончательный), ⛔ stop окончателен, inbox без итогов, страница итогов, 404."""
+    """Код места живым сервером: выдача, want ↔ no → stop (окончателен), чужой ответ, итог программы, inbox, 404."""
     with Server(env={**BANK_ENV, **SMS_ENV}) as s:
         admin = Client(s.url).login()
         cid, tok = _premium(s, admin, "Clinica Loc", "7777777777798")
@@ -742,8 +741,7 @@ def suite_offer_stop(res: Result) -> None:
 
 
 def suite_limit(res: Result) -> None:
-    """Перебор: 11-й промах с адреса — 429; живой код с того же адреса отвечает; робот превью промахов не копит
-    (сторож 18 разведки + находка w2-look)."""
+    """Перебор: 11-й промах с адреса — 429; живой код с того же адреса отвечает; робот превью промахов не копит."""
     with Server(env={**BANK_ENV, **SMS_ENV}) as s:
         admin = Client(s.url).login()
         _, tok = _premium(s, admin, "Clinica Limit", "7777777777794")
@@ -754,7 +752,7 @@ def suite_limit(res: Result) -> None:
                 for i in range(15)]
         res.check("робот превью: 15 промахов — все 404, не 429", set(bots), {404})
         people = [c.get(f"/r/BBBB{chr(65 + i)}C", headers={"User-Agent": HUMAN}).status
-                  for i in range(10)]                # предел — 10 в час (разведка § 2.4), числом, не константой
+                  for i in range(10)]                # предел — 10 в час, числом, не константой
         res.check("человек: 10 промахов — 404", set(people), {404})
         r = c.get("/r/CCCCCD", headers={"User-Agent": HUMAN})
         res.ok("11-й промах с адреса — 429, безликая страница «Prea multe încercări»", r.status == 429
@@ -797,9 +795,7 @@ def _account(anon: Client, tok: str) -> dict:
 
 
 def suite_gifts(res: Result) -> None:
-    """Подарки Premium (Олег 27.11): 80 SMS один раз при первой оплате Premium; своё имя без оплаты года — только при
-    Premium, оплаченном на год, до конца этого года (и после ухода с Premium — до него же); год имени тогда не
-    продаётся (409 sms_name_free)."""
+    """Подарки Premium: 80 SMS при первой оплате; имя без оплаты года — до конца годового Premium, год тогда не продаётся."""
     with Server(env={**BANK_ENV, **SMS_ENV}) as s:
         admin = Client(s.url).login()
         cid = cid_from(admin.post("/admin/clinics", name="Clinica Cadou", idno="7777777777796",

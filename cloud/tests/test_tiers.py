@@ -146,7 +146,7 @@ def suite_rules(res: Result) -> None:
            all(tiers.NAME[t] in terms for t in tiers.TIERS)
            and "modulul SMS rămâne pornit până la sfârșitul perioadei în curs" in terms
            and "în varianta în curs" in terms and "Varianta o alege clinica la fiecare plată" in terms)
-    # срок перевода — словами § 4.6: его подтверждает Олег, когда деньги дошли; своего срока нет
+    # срок перевода — словами § 4.6: его подтверждает поставщик, когда деньги дошли; своего срока нет
     when = "după ce banii ajung în contul furnizorului"
     res.ok("шаги оплаты: перевод — словами условий § 4.6, без «în aceeași zi lucrătoare»",
            when in terms and all(when in views._steps(on) and "aceeași zi" not in views._steps(on)
@@ -311,9 +311,7 @@ def _one_tier(x: ast.AST) -> bool:
 
 
 def suite_sets(res: Result) -> None:
-    """⛔ Что даёт вариант — множествами tiers (SMS_TIERS, GCAL_TIERS, GDOC_TIERS), не сравнением с одним
-    вариантом: «Plus или иначе Basic» у третьего варианта молча выключало SMS и связь с Google. Разбор `ast`
-    всей cloud/app, кроме tiers.py: == / != / is с вариантом и in (…) с литералом из вариантов."""
+    """Что даёт вариант — множествами tiers, не сравнением с одним: «Plus или иначе Basic» молча выключало бы Premium."""
     app = CLOUD / "app"
     files = [p for p in sorted(app.rglob("*.py")) if p != app / "tiers.py"]
     res.ok("исходники облака нашлись", len(files) >= 30, str(len(files)))
@@ -828,9 +826,7 @@ def _migrated(res: Result, path: pathlib.Path, tok: str) -> None:
 
 
 def suite_card(res: Result) -> None:
-    """Карта по клику (23.10): ссылка maib живёт 10 минут (maib.PAY_TTL) — письмо несёт нашу
-    страницу, ссылка рождается кнопкой за галочкой; у ноты может быть несколько попыток, и
-    оплата во вкладке со старой ссылкой узнаётся; задача не пишет card_failed каждый день."""
+    """Карта по клику: письмо несёт нашу страницу, ссылка maib — кнопкой; оплата по старой ссылке узнаётся."""
     from test_maib import FakeMaib, _payment
     fake = FakeMaib()
     try:

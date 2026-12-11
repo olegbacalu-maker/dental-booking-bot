@@ -1,10 +1,4 @@
-"""Маршруты облака (03.11, разнос main.py на роутеры): набор адресов — тот же, что до разноса.
-
-Снимок (метод, путь, имя) снят с app `2d1a5eb`, когда все маршруты жили в main.py. Новый
-маршрут = строка здесь; пропавший или переименованный — красный: роутер, не подключённый в
-main.py, теряет свои адреса без единой ошибки. Сервер не поднимается: `app.routes` читается
-импортом, правила раскладки — разбором исходников `ast`.
-"""
+"""Маршруты облака: снимок (метод, путь, имя) — роутер, не подключённый в main.py, теряет адреса молча."""
 import ast
 import copy
 import re
@@ -136,7 +130,7 @@ SNAPSHOT = [
     ("POST", "/v1/terms/accept", "terms_accept_api"),
     ("GET", "/cont/acceptari", "cont_terms_list"),
     ("GET", "/cont/acceptari/{aid}", "cont_terms_act"),
-    # Premium волна 2а: ответ пациента ссылкой из SMS (plink.py, plink_page.py)
+    # Premium: ответ пациента ссылкой из SMS (plink.py, plink_page.py)
     ("POST", "/v1/link/new", "link_new"),
     ("GET", "/v1/link/inbox", "link_inbox"),
     ("POST", "/v1/link/close", "link_close"),
