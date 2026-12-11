@@ -657,6 +657,7 @@ SUITES = [
     ("Долги в списке и касса дня", test_admin.suite_money),
     ("Настройки и горячая перезагрузка", test_admin.suite_settings),
     ("Вид клиники: палитра и отказы", test_theme.suite_palette),
+    ("Вид клиники: контраст кнопки и серого текста", test_theme.suite_contrast),
     ("Вид клиники: цвет на страницах", test_theme.suite_pages),
     ("Вид клиники: логотип", test_theme.suite_logo),
     ("Вид клиники: кнопка одонтограммы на программах", test_theme.suite_odo_button),
