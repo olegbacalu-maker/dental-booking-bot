@@ -164,7 +164,7 @@ def _tiles(body: str) -> dict:
 
 
 def suite_summary(res: Result) -> None:
-    """Плитки сводки — слова по состоянию (тексты разведки pwa-more § 1)."""
+    """Плитки сводки — слова по состоянию."""
     now = datetime(2026, 12, 15, 10, 0, tzinfo=UTC)
     vu, gr = datetime(2026, 12, 31, 22, 0, tzinfo=UTC), datetime(2027, 1, 14, 22, 0, tzinfo=UTC)
     sub = {"plan": "standard", "valid_until": vu.strftime(TS), "grace_days": 14}

@@ -1,11 +1,4 @@
-"""Флот (шаг 3, 02.10): компьютеры клиник из заголовков программы, страница и JSON.
-
-Главное из cloud.md › «Флот»: строка на компьютер заводится и обновляется
-запросами самой программы (/v1/license, /v1/trial, /v1/verify) по заголовкам
-X-DentPilot-*; мусор в заголовках строки не заводит; «отстаёт» — сравнение с
-последним выпуском GitHub (стенд), «молчит» — давно без связи; JSON того же
-отчёта отвечает 401 без куки, а не 303 на вход.
-"""
+"""Флот: компьютеры клиник из заголовков X-DentPilot-* программы, страница, кабинет и JSON (401 без куки, не 303)."""
 import json
 import sqlite3
 import sys
@@ -160,10 +153,7 @@ def suite_activation(res: Result) -> None:
 
 
 def suite_device_taken(res: Result) -> None:
-    """02.11: компьютер, уже записанный за клиникой, не получает второй пробный на новый ящик —
-    409 со словами, которые программа покажет как есть (провод bot/app/core/license_renew.py,
-    без правки клиента); свою клинику он находит кодом, как раньше; скрытая заявка компьютер
-    не держит. Заявок здесь ровно пять — лимит с адреса (trial.MAX_PER_HOUR)."""
+    """Компьютер клиники не получает второй пробный на новый ящик — 409 словами; заявок пять: trial.MAX_PER_HOUR."""
     from app import views  # noqa: E402 — текст отказа
     rn = load_by_path("license_renew", ROOT / "bot" / "app" / "core" / "license_renew.py")
     with Server(env={"DP_TRIAL_MODE": "auto", "DP_TRIAL_NOTIFY": "oleg@example.md"}) as s:
@@ -222,10 +212,7 @@ def _code_to(s: Server, to: str) -> str:
 
 
 def suite_device_kept(res: Result) -> None:
-    """02.11 (Олег: «Да, закрыть»): компьютер пробной клиники не получает второй пробный обходом —
-    новый ящик через /proba (сайт, без компьютера) и код в программе (/v1/verify). Отказ 409 словами,
-    которые программа показывает на экране кода (провод bot/app/core/license_renew.py); своя клиника и
-    платная — как раньше. Заявок здесь пять — лимит с адреса (trial.MAX_PER_HOUR)."""
+    """Второй пробный обходом (/proba, потом код в /v1/verify) компьютер пробной клиники не получает — 409 словами."""
     from app import views  # noqa: E402 — текст отказа
     rn = load_by_path("license_renew", ROOT / "bot" / "app" / "core" / "license_renew.py")
     extra = {k: v for k, v in _hdr().items() if k != "User-Agent"}

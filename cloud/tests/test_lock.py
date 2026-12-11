@@ -1,19 +1,4 @@
-"""Замок записи на пути программы (06.11): запрос, который пишет, ждёт соседа, а не падает 500.
-
-Боевое облако 06.11 07:27:45 UTC: программа при старте шлёт три запроса разом, и `GET /v1/license`
-ответил 500 — `sqlite3.OperationalError: database is locked`. Транзакция маршрута была отложенной
-(`BEGIN`): прочла клинику и выдачу, потом захотела писать след запроса. У SQLite транзакция, которая
-УЖЕ читает, замок записи не ждёт: занят соседом (или сосед успел закоммитить после её чтения) —
-отказ сразу, `timeout=10` соединения тут не работает (busy handler зовётся только у транзакции,
-которая ещё ничего не читала). Лечится замком с начала — `db.connect(immediate=True)`: `BEGIN
-IMMEDIATE` ждёт соседа до 10 с и читает уже после него.
-
-Гонка здесь не «сто раз подряд и надеяться»: сосед-писатель — соединение ТЕСТА к базе сервера,
-которое держит `BEGIN IMMEDIATE` (ровно то, что делает соседний маршрут под `immediate`), пока
-запрос программы не ответит или не пройдёт HOLD. Сервер теста — отдельный процесс, подменить в нём
-функцию нечем (и не нужно): замок записи у SQLite один на файл, чей бы процесс его ни держал.
-Ответ при удержанном замке — значит, маршрут не ждал: на отложенной транзакции это 500.
-"""
+"""Замок записи на пути программы: запрос, который пишет, ждёт соседа (`immediate=True`), а не падает 500."""
 import email
 import email.policy
 import json
@@ -30,7 +15,9 @@ from harness import Client, Result, Server, cid_from
 from app import config as srv_config  # noqa: E402 — путь к базе для db.connect (harness уже добавил cloud/ в путь)
 from app import db as srv_db  # noqa: E402
 
-HOLD = 1.0          # сколько сосед держит замок записи; ⚠️ меньше timeout=10 у db.connect
+# Сосед — соединение теста к базе сервера: замок записи SQLite один на файл, чей бы процесс его ни держал;
+# ответ при удержанном замке значит, что маршрут не ждал.
+HOLD = 1.0          # сколько сосед держит замок записи; меньше timeout=10 у db.connect
 DEVICE = "d_0123456789ab"
 
 
@@ -60,7 +47,7 @@ class Neighbour:
 
     def take(self) -> None:
         self.con.execute("BEGIN IMMEDIATE")
-        # счётчик растёт — запись настоящая. ⚠️ `UPDATE … SET value=value` SQLite записью не считает
+        # счётчик растёт — запись настоящая: `UPDATE … SET value=value` SQLite записью не считает
         # (байты те же — страница не трогается, в WAL ничего не ложится): сосед только подержал бы замок
         self.con.execute("INSERT INTO schema_meta(key, value) VALUES('test_neighbour', '1') "
                          "ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1")
@@ -216,8 +203,7 @@ def _enter(s: Server, mail_to: str) -> Client:
 
 
 def suite_pages(res: Result) -> None:
-    """Формы кабинета и админки, которые читают и потом пишут: при соседе-писателе ждут — директор
-    и Олег не видят 500 оттого, что в эту секунду программа клиники вышла на связь."""
+    """Формы кабинета и админки, которые читают и потом пишут, при соседе-писателе ждут, а не отвечают 500."""
     with Server() as s:
         c = Client(s.url).login()
         cid = _clinic(c)
@@ -255,7 +241,7 @@ def suite_snapshot(res: Result) -> None:
         srv_db.init()
         err, t0 = "", time.monotonic()
         try:
-            with srv_db.connect() as con:                         # отложенная, как license_renew до 06.11
+            with srv_db.connect() as con:                         # отложенная: BEGIN без immediate
                 con.execute("SELECT count(*) FROM audit").fetchone()
                 with srv_db.connect(immediate=True) as other:     # сосед: записал и закоммитил
                     srv_db.audit(other, "vecin", "lock_test")
@@ -279,7 +265,7 @@ def suite_snapshot(res: Result) -> None:
             except Exception as e:  # noqa: BLE001 — исключение тоже ответ
                 seen["error"] = repr(e)
 
-        with srv_db.connect(immediate=True) as con:               # как license_renew теперь
+        with srv_db.connect(immediate=True) as con:               # как маршруты программы
             con.execute("SELECT count(*) FROM audit").fetchone()
             t = threading.Thread(target=neighbour, daemon=True)
             t.start()

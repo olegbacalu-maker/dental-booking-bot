@@ -1,15 +1,4 @@
-"""Кабинет из программы (27.10, contlink.py): «Deschide contul clinicii» — одноразовая ссылка по
-токену программы и вход в кабинет ТОЛЬКО своей клиники. План —
-review/plan-cabinet-link-email-2026-10-27.md › Б; разбор — docs/dentpilot-2/cloud.md.
-
-Что держит набор:
-- ссылка: токен программы, адрес того же origin, что renew.url файла (правило программы),
-  провод программы понимает сервер, в базе только хеш, каждое нажатие — новая, 20 в час;
-- вход: одноразовый, 5 минут, строка журнала, кука вида «clinic», к IP не привязан;
-- ⛔ сессия кнопки у филиала не видит главную: ни имени, ни списка, ни `?c=`, ни «Adaugă clinică»,
-  ни общей ноты, ни имени SMS кабинета; вошедший во весь кабинет остаётся при своём входе;
-- каждый маршрут /cont… разобран: новый без решения здесь — красный.
-"""
+"""«Deschide contul clinicii» (contlink.py): одноразовая ссылка по токену программы, вход только своей клиники."""
 import ast
 import json
 import re
@@ -29,12 +18,8 @@ HDR = {"User-Agent": "DentPilot/2.2.1", "X-DentPilot-Device": "d_00000000c0a1",
        "X-DentPilot-Channel": "stable", "X-DentPilot-OS": "Windows 11"}
 ENV = {**BANK_ENV, "DP_TRIAL_MODE": "auto", "DP_SMS_OFFERED": "1", "DP_SMSMD_TOKEN": "t"}
 
-# Каждый маршрут кабинета и что он делает с сессией кнопки программы:
-#   own   — работает в пределах своей клиники (account.clinics / pick отдают одну);
-#   deny  — закрыт целиком посредником (contlink.DENY → /cont?msg=cont_program_only);
-#   login — вход и выход: сессии кнопки открыт, чтобы войти во весь кабинет;
-#   none  — сессии кнопки не касается (регистрация: у неё клиника уже есть → /cont).
-# ⛔ Новый маршрут /cont… без строки здесь — красный: реши, видит ли его вход из программы.
+# Сессия кнопки программы: own — своя клиника; deny — закрыт посредником (contlink.DENY); login — вход во весь
+# кабинет; none — не касается (регистрация). Новый /cont… без строки — красный: реши, видит ли его вход из программы.
 ROUTES = {
     ("GET", "/cont"): "own", ("GET", "/cont/login"): "login", ("POST", "/cont/login/email"): "login",
     ("POST", "/cont/login/cod"): "login", ("POST", "/cont/iesire"): "login",
@@ -45,20 +30,20 @@ ROUTES = {
     ("POST", "/cont/date"): "own", ("POST", "/cont/nota"): "own", ("GET", "/cont/plati/{number}.pdf"): "own",
     ("POST", "/cont/sms/nume"): "own", ("POST", "/cont/sms/cerere.pdf"): "own", ("POST", "/cont/sms/cerere"): "own",
     ("POST", "/cont/cod"): "own",
-    # пакеты SMS из кабинета (05.11): остаток и пакет — своей клиники, и у филиала из кнопки тоже
+    # пакеты SMS из кабинета: остаток и пакет — своей клиники, и у филиала из кнопки тоже
     ("POST", "/cont/sms/nota"): "own",
     # гид «своё имя отправителя» (sms_guide.py): текст и цена прайса, данных клиники нет
     ("GET", "/cont/sms/ghid"): "own", ("GET", "/cont/sms/ghid/cadru/{key}"): "own",
-    # документы (29.10, contracts.py): общие PDF — любому вошедшему, экземпляр — своей клиники
+    # документы (contracts.py): общие PDF — любому вошедшему, экземпляр — своей клиники
     ("GET", "/cont/documente"): "own", ("GET", "/cont/documente/{doc}.pdf"): "own",
     ("GET", "/cont/documente/{rid}/clinica.pdf"): "own", ("POST", "/cont/documente/incarca"): "own",
-    # образцы закона 195 (31.10, modele.py): реквизиты своей клиники
+    # образцы закона 195 (modele.py): реквизиты своей клиники
     ("GET", "/cont/modele/{key}"): "own",
     ("GET", "/cont/clinica-noua"): "deny", ("POST", "/cont/clinica-noua"): "deny",
     ("GET", "/cont/nota-comuna"): "deny", ("POST", "/cont/nota-comuna"): "deny",
     ("POST", "/cont/nota-comuna/anuleaza"): "deny",
     ("GET", contlink.PATH + "/{lid}"): "login", ("POST", contlink.PATH + "/{lid}"): "login",
-    # акты акцепта условий (29.10, terms.py): своя клиника, печатная страница акта — тоже своя
+    # акты акцепта условий (terms.py): своя клиника, печатная страница акта — тоже своя
     ("GET", "/cont/acceptari"): "own", ("GET", "/cont/acceptari/{aid}"): "own",
     # кабинет на телефоне (pwa.py): приложение — у входа своей почтой, у кнопки программы его нет
     ("POST", "/cont/telefon/aplicatie"): "deny", ("POST", "/cont/telefon/{key}/deconecteaza"): "deny",
@@ -95,8 +80,7 @@ def _kinds(c: Client) -> list:
 
 
 def _routes() -> dict:
-    """(метод, путь) каждого маршрута /cont… в main.py и роутерах routes_*.py (03.11) — из
-    декораторов, ast-ом."""
+    """(метод, путь) каждого маршрута /cont… в main.py и роутерах routes_*.py — из декораторов, ast-ом."""
     files = [CLOUD / "app" / "main.py", *sorted((CLOUD / "app").glob("routes_*.py"))]
     out = {}
     for fn in (n for f in files for n in ast.walk(ast.parse(f.read_text(encoding="utf-8")))):
@@ -163,7 +147,7 @@ def suite_link(res: Result) -> None:
                and _sql(s, "SELECT count(*) FROM cont_links WHERE clinic_id=?", main)[0][0] == 1)
         r2, url2 = _link(prog, tok)
         res.ok("каждое нажатие — новая ссылка", r2.status == 200 and url2 != url)
-        # ⭐ провод ПРОГРАММЫ (bot/app/core/license_renew.py) против этого сервера: тот же POST с
+        # провод программы (bot/app/core/license_renew.py) против этого сервера: тот же POST с
         # Bearer, что у «Plătește acum»
         out, data = rn.pay_link(s.url + contlink.API_PATH, tok, timeout=10, agent="DentPilot/test", extra=HDR)
         res.ok("провод программы понимает сервер: ACCEPTED, адрес /cont/intra/",
@@ -174,8 +158,8 @@ def suite_link(res: Result) -> None:
         res.ok("компьютер программы записан во флот",
                _sql(s, "SELECT clinic_id FROM devices WHERE id=?", HDR["X-DentPilot-Device"]) == [(main,)])
 
-        # ⛔ канарейка 2.3.0 (27.10): окно программы (WebView2) открывало адрес раньше браузера Windows,
-        # и GET, гасивший ссылку, оставлял браузеру 410. GET теперь только показывает кнопку.
+        # GET только показывает кнопку: окно программы (WebView2) открывает адрес раньше браузера Windows,
+        # и гасящий GET оставил бы браузеру 410
         path = urlsplit(url).path
         win = Client(s.url)
         pages = [win.get(path) for _ in range(3)]
@@ -227,20 +211,20 @@ def suite_link(res: Result) -> None:
         _sql(s, "UPDATE clinics SET declined_at='2026-10-27T00:00:00Z' WHERE id=?", main)
         res.check("скрытая клиника при живом токене: ссылки нет", _link(prog, tok)[0].status, 401)
         _sql(s, "UPDATE clinics SET declined_at=NULL WHERE id=?", main)
-        # Олег скрыл клинику — ссылки нет, и вошедшая кнопкой сессия перестаёт пускать
+        # администратор скрыл клинику — ссылки нет, и вошедшая кнопкой сессия перестаёт пускать
         Client(s.url).login().post(f"/admin/clinics/{main}/decline")
         res.check("скрытая клиника: ссылки нет (токен погашен)", _link(prog, tok)[0].status, 401)
         res.check("скрытая клиника: сессия кнопки — на вход", b.get("/cont").location, "/cont/login")
 
 
 def suite_scope(res: Result) -> None:
-    """⛔ Сессия кнопки филиала — только филиал (план Б, решение 27.10)."""
+    """Сессия кнопки филиала — только филиал."""
     with Server(env=ENV) as s:
         c = _enter(s, DIRECTOR)
         main = _register(s, c)
         _add(c, main)
         bid = _sql(s, "SELECT id FROM clinics WHERE name=?", BRANCH["name"])[0][0]
-        # филиал из «Adaugă clinică» включается сам, без одобрения (27.10, branches-paid)
+        # филиал из «Adaugă clinică» включается сам, без одобрения
         c.post(f"/cont/sms/nume?c={main}", name="Zambet")          # имя SMS кабинета — у главной
         prog = Client(s.url)
         _, url = _link(prog, _token_of(s, bid))

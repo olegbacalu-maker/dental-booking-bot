@@ -122,7 +122,7 @@ def suite_mail(res: Result) -> None:
         msg = email.message_from_bytes(files[0].read_bytes(), policy=email.policy.default)
         res.ok("тема и адресат", msg["To"] == "clinica@example.md" and "Clinica Exemplu" in msg["Subject"],
                f"{msg['To']} / {msg['Subject']}")
-        # Файла в письме нет (02.10, Олег: клиник без интернета нет): письмо про срок,
+        # Файла в письме нет (клиник без интернета нет): письмо про срок,
         # программа забирает файл сама; скачивание в админке остаётся для поддержки
         res.ok("вложений нет, license.json в письме не упомянут",
                not list(msg.iter_attachments()) and "license.json" not in str(msg))

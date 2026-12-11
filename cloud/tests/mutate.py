@@ -1,25 +1,4 @@
-"""Мутационные пары облака: каждая ломает одно свойство и требует, чтобы его набор покраснел.
-
-    cd cloud && python tests/mutate.py            (на ПК Олега — TEMP на D:, как у прогона)
-
-Это НЕ набор проверок, а инструмент рядом с ними — как `tests/mutate.py` движка; в `run_tests.py`
-он не входит: проверяет он не сервер, а тесты. В CI — шаг «Мутация сторожей облака» работы `cloud`.
-
-Зачем. Проверка поведения бывает зелёной и на сломанном коде — засев не дошёл до ветки, условие
-слишком широкое, проверяется не то поле (`303` у формы на оба исхода). Отличить «держит» от «молчит»
-можно одним способом: сломать свойство и увидеть красной ИМЕННО ту проверку, что его держит
-(`mark` — кусок её названия; красная соседняя не в счёт: её мог уронить сам слом).
-
-Настоящее дерево не трогается: `cloud/` (без `.venv`) и то, что наборы читают из соседей
-(`bot/`, `tests/fixtures/`, `docs/site/`, `docs/dentpilot-2/`), копируются во временную папку; слом пишется в КОПИЮ,
-наборы идут из неё (`harness.ROOT` — родитель `cloud/` копии), после каждой пары файл копии
-возвращается байт в байт. Сервер наборы поднимают тем же интерпретатором, что запустил скрипт.
-
-Пары кабинета SMS (05.11) жили вне репозитория (`sandbox\\sms-cabinet\\mutate_cabinet.py`) и
-гонялись руками; перенесены 07.11 вместе с парами акта акцепта кабинета (`web.cont_terms`).
-⚠️ Место слома ищется ТОЧНЫМ текстом и обязано встретиться ровно один раз: правка, которая
-сдвинула текст, краснеет здесь «место не найдено» — поправить строку пары, не удалять её.
-"""
+"""Мутационные пары облака: слом в копии дерева обязан покрасить именно проверку с куском названия `mark`."""
 import os
 import pathlib
 import shutil
@@ -36,7 +15,8 @@ ROOT = CLOUD.parent
 NEIGHBOURS = ("bot", "tests/fixtures", "docs/site", "docs/dentpilot-2", ".gitignore")
 SKIP = shutil.ignore_patterns(".venv", "__pycache__", "*.pyc", ".pytest_cache")
 
-# (что ломается, файл в cloud/, было, стало, наборы, кусок названия проверки, которая обязана покраснеть)
+# (что ломается, файл в cloud/, было, стало, наборы, кусок названия проверки, которая обязана покраснеть);
+# «было» — точный текст, ровно один раз: сдвинутое место — поправить строку пары, а не удалять её
 MUTATIONS = [
     # --- вид SMS на сервере назван в документах (test_contract) ---
     ("SMS: DPA 3.2 не называет вид сообщения среди того, что остаётся",
@@ -71,7 +51,7 @@ MUTATIONS = [
      "в браузере одноразовую ссылку; за остатком SMS — у всех клиник (и в",
      "в браузере одноразовую ссылку; а пока включён SMS-модуль — за остатком SMS (и в",
      ["test_contract.suite"], "счёт SMS — у всех клиник"),
-    # --- документы выпуска В: SMS о свободном месте со ссылкой и автоперенос (test_contract) ---
+    # --- документы: SMS о свободном месте со ссылкой и автоперенос (test_contract) ---
     ("выпуск В: договор без кл. 5.10 о местах",
      "../docs/dentpilot-2/contract/contract.html",
      "<b class=\"n\">5.10.</b> <b>Locurile eliberate.</b>", "<b class=\"n\">5.10.</b> <b>Locuri.</b>",
@@ -163,7 +143,7 @@ MUTATIONS = [
      "../docs/site/privacy.html",
      "  <p id=\"oferta\">", "  <p>(secțiunea 20)</p>\n  <p id=\"oferta\">",
      ["test_contract.suite"], "выпуск В: политика не ссылается на § 20"),
-    # --- документы волны 2а: ответ пациента по ссылке, подарки Premium (test_contract) ---
+    # --- документы: ответ пациента по ссылке, подарки Premium (test_contract) ---
     ("волна 2а: договор без кл. 5.9 об ответе по ссылке",
      "../docs/dentpilot-2/contract/contract.html",
      "<b class=\"n\">5.9.</b> <b>Răspunsul pacientului prin link.</b>", "<b class=\"n\">5.9.</b> <b>Răspuns.</b>",
@@ -256,7 +236,7 @@ MUTATIONS = [
     ("волна 2а: подарок Premium в облаке разошёлся с документами",
      "app/config.py", "SMS_PREMIUM_UNITS = 80", "SMS_PREMIUM_UNITS = 90",
      ["test_contract.suite"], "SMS один раз при первой оплате Premium"),
-    # --- кабинет SMS (05.11) ---
+    # --- кабинет SMS ---
     ("одно зачисление при callback + /pay/ok: settle забыл, что попытка уже зачтена",
      "app/payments.py",
      "    counted = bool(att[\"counted\"]) if att is not None else payment[\"paid_via\"] == CARD\n",
@@ -308,7 +288,7 @@ MUTATIONS = [
      "    f = FRAMES.get(key)\n    if f is None:\n        return None\n",
      "    f = FRAMES.get(key) or (key,)\n",
      ["test_sms_guide.suite_frames"], "только по ключу словаря"),
-    # --- акт акцепта при оплате из кабинета (07.11, web.cont_terms) ---
+    # --- акт акцепта при оплате из кабинета (web.cont_terms) ---
     ("кабинет снова не пишет акт: только terms_at",
      "app/web.py",
      "        terms_mod.record(con, cid, terms_mod.CURRENT,",
@@ -329,7 +309,7 @@ MUTATIONS = [
      "if note[\"kind\"] == payments.CABINET\n",
      "if False\n",
      ["test_terms.suite_cabinet_act"], "по акту на каждую клинику строк"),
-    # --- корень облака и повтор просьбы кода (09.11, первая посторонняя клиника) ---
+    # --- корень облака и повтор просьбы кода ---
     ("корень снова ведёт во вход админки",
      "app/routes_cont.py",
      "def root() -> Response:\n",
@@ -361,7 +341,7 @@ MUTATIONS = [
      "            trial.unsent(vid)\n",
      "            log.error(\"код активации клинике %s не отправлен: %r\", clinic[\"id\"], e)\n",
      ["test_trial.suite_code_repeat"], "повтор после отказа почты"),
-    # --- отзыв лицензии и IDNO заявки пробного (11.11, revoke.py, trial.idno_ok) ---
+    # --- отзыв лицензии и IDNO заявки пробного (revoke.py, trial.idno_ok) ---
     ("файл отзыва со сроком «ровно сейчас»: программа отвергла бы его как битый и жила бы дальше",
      "app/revoke.py", "REVOKE_SECONDS = 2", "REVOKE_SECONDS = 0",
      ["test_revoke.suite_revoke"], "программа забирает файл № 2"),
@@ -401,7 +381,7 @@ MUTATIONS = [
     ("контрольная цифра IDNO не считается",
      "app/trial.py", "    return sum(int(d) * w for d, w in zip(idno[:12], _IDNO_WEIGHTS)) % 10 == int(idno[12])",
      "    return True", ["test_revoke.suite_idno"], "кабинет: IDNO с чужой контрольной"),
-    # --- архив клиник и удаление из архива (11.11, archive.py) ---
+    # --- архив клиник и удаление из архива (archive.py) ---
     ("удаление не держит «ноты и платежи»",
      "app/archive.py", "    (\"payments\", \"ноты и платежи\", \"clinic_id=?\"),\n", "",
      ["test_archive.suite_blockers"], "payments: "),
@@ -598,7 +578,7 @@ MUTATIONS = [
      "app/account.py", "                      payments.ADVANCE, who, tier=tier)\n",
      "                      payments.ADVANCE, who, tier=tier if tier != \"premium\" else None)\n",
      ["test_branches.suite_paid"], "Premium из «Adaugă clinică»"),
-    # --- Premium волна 2а: ответ пациента ссылкой из SMS (plink.py, plink_page.py) и подарки Premium ---
+    # --- Premium: ответ пациента ссылкой из SMS (plink.py, plink_page.py) и подарки Premium ---
     ("GET страницы пишет в базу: робот превью «отвечал» бы за пациента",
      "app/routes_public.py", "        row = plink.lookup(con, plink.norm(code))\n",
      "        row = plink.lookup(con, plink.norm(code))\n"
@@ -1151,7 +1131,7 @@ MUTATIONS = [
      "app/routes_cont.py", "access = [] if scoped else account.access_of(con, cl[\"id\"])",
      "access = account.access_of(con, cl[\"id\"])",
      ["test_push.suite_admin_events"], "вход кнопкой программы: кабинет открыт, карточки нет"),
-    # --- «Scoate» в карточке «Cine are acces la cont» (test_cont_access; сторожа 8–11 разведки § 6) ---
+    # --- «Scoate» в карточке «Cine are acces la cont» (test_cont_access) ---
     ("Scoate 8: себя можно убрать",
      "app/account.py", "    if aid == actor[\"id\"]:\n        return UNLINK_SELF\n", "",
      ["test_cont_access.suite_unlink"], "себя не убрать"),

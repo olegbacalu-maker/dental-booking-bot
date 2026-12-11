@@ -1,17 +1,4 @@
-"""Кабинет клиники (шаг 3, 01.10): вход через Google, регистрация, лицензия, нота, скачивание.
-
-Google здесь — СТЕНД в процессе теста (http.server): отдаёт код на /auth и
-id_token на /token теми же полями, что настоящий OpenID Connect Google (iss,
-aud, sub, email, email_verified, name, nonce, exp). Прод знает одни адреса —
-DP_GOOGLE_AUTH_URL/TOKEN_URL меняют только тесты. GitHub — тоже стенд:
-/releases/latest с ассетами последнего выпуска.
-
-Главное из cloud.md › «Кабинет клиники»: пароля у нас нет; клиника с тем же
-подтверждённым ящиком — это она (привязка сразу); регистрация = та же заявка
-на пробный, что /proba; повтор по IDNO объявляется и уходит Олегу; файл из
-кабинета — байт в байт тот, что выдала админка; отвязанная запись перестаёт
-пускать сразу; /descarca никогда не мёртвая.
-"""
+"""Кабинет клиники: вход Google и кодом, регистрация, лицензия, нота, /descarca; Google и GitHub — стенды в процессе."""
 import base64
 import email
 import email.policy
@@ -339,9 +326,7 @@ def _cookie(s: Server, name: str, value: str):
 
 
 def suite_email_login(res: Result) -> None:
-    """Вход без Google (02.10): код на e-mail — страница, письмо, неверный и верный код,
-    одноразовость, регистрация с ящиком входа, лимит кодов на ящик, вход в известную
-    клинику по её ящику, выход."""
+    """Вход без Google: код на e-mail — одноразовый, лимит на ящик, регистрация, известная клиника по ящику, выход."""
     with Server(env={"DP_TRIAL_MODE": "auto", "DP_TRIAL_NOTIFY": "oleg@example.md"}) as s:
         anon = Client(s.url)
         page = anon.get("/cont/login")
@@ -557,8 +542,8 @@ def suite_link_and_duplicate(res: Result) -> None:
         res.check("кабинет файла не отдаёт", c.get("/cont/licenta.json").status, 404)
         admin.post(f"/admin/clinics/{cid}/issue", kind="trial")
         res.ok("после выдачи кабинет показывает срок", "este valabilă până la" in c.get("/cont").body)
-        # повтор по IDNO: директор входит ЛИЧНЫМ Gmail (Олег 01.10), а клиника
-        # заведена с другим ящиком — код на ящик клиники, как у программы (L17)
+        # повтор по IDNO: директор входит личным Gmail, а клиника заведена с другим ящиком —
+        # код на ящик клиники, как у программы
         g.identity = dict(sub="g-second", email="second@gmail.com", name="Ion", email_verified=True)
         d = Client(s.url)
         res.check("новый ящик — регистрация", _google_login(d, s, g).location, "/cont/inregistrare")

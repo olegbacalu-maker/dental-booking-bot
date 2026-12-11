@@ -29,9 +29,8 @@ CLOUD = ROOT / "cloud"
 FIX = ROOT / "tests" / "fixtures" / "license"
 ADMIN_USER, ADMIN_PASS = "oleg", "test-parola-123"
 
-# Прайс абонемента прогона (23.10, tiers.py) — ДО импорта app: config читает окружение при
-# импорте, а серверы наследуют os.environ. Числа заметно не настоящие: цен Олега в
-# репозитории нет (они только в cloud.env боевого); «вариант не продаётся» — пустым env набора.
+# Прайс прогона — ДО импорта app: config читает окружение при импорте, серверы наследуют os.environ.
+# Числа заметно не настоящие (настоящих в репозитории нет); «вариант не продаётся» — пустым env набора.
 os.environ.setdefault("DP_PRICE_BASIC", "310")
 os.environ.setdefault("DP_PRICE_PLUS", "520")
 os.environ.setdefault("DP_PRICE_PREMIUM", "730")
@@ -51,26 +50,17 @@ def free_port() -> int:
 
 
 def _health(port: int, deadline: float) -> bool:
-    """Один опрос `/health` на старте сервера: ответил ли он — как `_health` харнесса движка (14.10).
-
-    ⛔ Ответ читается ДО КОНЦА, и только потом сокет закрывается. Прежний опрос
-    (`with urlopen(…): return`) закрывал сокет по одним заголовкам; uvicorn пишет тело отдельной
-    записью, и закрытие, попавшее в это окно, приходило серверу RST-ом прямо под его `shutdown`.
-    Сервер здоров, но asyncio на Windows печатает в его лог трейсбек (`_call_connection_lost` →
-    ConnectionResetError 10054), и проверки «в логе ни трейсбека» (test_maib, test_lock) краснели
-    случайно: 06.11 — `test_maib.suite_slow` в полном прогоне; проба пустых стартов — 2 из 80.
-    Подключение — с таймаутом в секунду, но ПРИНЯТЫЙ запрос через секунду не бросается (брошенный
-    с ответом в пути — тот же обрыв): ответа ждём до общего срока старта.
-    «Ещё не поднялся» — только сетевые ошибки и ответ 4xx/5xx, не `except Exception`: ошибка в
-    самом харнессе не должна выглядеть сервером, который 40 секунд не отвечает."""
+    """Один опрос `/health` на старте; ответ дочитывается до конца — иначе RST и трейсбек 10054 в логе сервера."""
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=1)
     try:
         conn.connect()
+        # принятый запрос через секунду не бросается: брошенный с ответом в пути — тот же обрыв
         conn.sock.settimeout(max(1.0, deadline - time.time()))
         conn.request("GET", "/health", headers={"Connection": "close"})
         r = conn.getresponse()
         r.read()
         return r.status < 400
+    # не Exception: ошибка самого харнесса не должна выглядеть сервером, который 40 с не отвечает
     except (OSError, http.client.HTTPException):
         return False
     finally:
@@ -100,9 +90,8 @@ class Server:
                     "DP_ADMIN_USER": ADMIN_USER, "DP_ADMIN_HASH": ADMIN_HASH,
                     "DP_SECRET": "test-secret", "DP_MAIL_OUTBOX": str(self.outbox),
                     "DP_SMTP_HOST": ""})
-        # Как run-windows.ps1: на Windows без UTF-8 режима вывод в трубу и лог
-        # идёт в cp1251 — румынские ă/ț роняют печать, а кириллица приходит
-        # тесту не в той кодировке (25.09: 11 красных только на ПК).
+        # Как run-windows.ps1: без UTF-8 режима вывод в лог на Windows идёт в cp1251 —
+        # румынские ă/ț роняют печать, кириллица приходит тесту не в той кодировке.
         env["PYTHONUTF8"] = "1"
         env.update(self.extra_env)
         self.env = env      # то же окружение — для запуска задач как из cron
