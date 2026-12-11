@@ -9,6 +9,8 @@ import pathlib
 import subprocess
 import sys
 import time
+from contextlib import nullcontext
+from datetime import datetime, timedelta, timezone
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.stderr.reconfigure(encoding="utf-8", errors="replace")
@@ -18,7 +20,8 @@ sys.path.insert(0, str(ROOT / "bot"))
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from harness import Client, Server, clinic_today  # noqa: E402
+import grid_seed  # noqa: E402
+from harness import TZ, Client, Clock, Server, clinic_today  # noqa: E402
 from mount_sweep import PIN, fill, pin_cookie, preconditions, seed  # noqa: E402
 from odo_shots import CDP, Page, start_edge  # noqa: E402
 from parity_audit import audit  # noqa: E402
@@ -53,15 +56,34 @@ MASK_JS = """(() => {
 # Время ЧЧ:ММ в тексте — нулями той же длины. Только текстовые узлы: значения
 # полей (даты периода статистики) и атрибуты не трогаются.
 ZERO_TIME_JS = """(() => {
+  const keep = %s;
   const re = /\\b([01]?\\d|2[0-3]):[0-5]\\d\\b/g;
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   let n = 0, t;
   while ((t = w.nextNode())) {
+    if (keep && t.parentElement && t.parentElement.closest(keep)) continue;
     if (re.test(t.nodeValue)) { t.nodeValue = t.nodeValue.replace(re, (m) => m.replace(/\\d/g, '0')); n++; }
     re.lastIndex = 0;
   }
   return n;
 })()"""
+# сетка и «Lista zilei» под остановленными часами показывают только часы засева — их видно глазами
+GRID_KEEP = ".gridcard, .dp-dl"
+
+# Час «сейчас» колонки часов выглядит как соседние: у снимков из разных часов он расходился законно.
+# Класс снимается после отрисовки — React вернёт его, только если сменится сам час.
+NOWH_JS = "document.querySelectorAll('.nowh').forEach((e) => e.classList.remove('nowh'))"
+
+# `Date` страницы со сдвигом к часам стенда — тот же приём, что у `motion_check --clock`.
+CLOCK_JS = ("(() => { const D = Date, off = %d;"
+            " function F(...a) { if (!new.target) return new D(D.now() + off).toString();"
+            " return a.length ? new D(...a) : new D(D.now() + off); }"
+            " F.prototype = D.prototype; F.now = () => D.now() + off; F.parse = D.parse; F.UTC = D.UTC;"
+            " Object.setPrototypeOf(F, D); window.Date = F; })()")
+# середина утра: позади — finalizate и неявки, сейчас — в кабинете, впереди — приёмная и звонки
+GRID_CLOCK = "11:40"
+# кадр позже полуминуты от завода часов — и счётчик ожидания засева (`grid_seed.WAIT`) сменит минуту
+DRIFT_MS = 30_000
 
 SETTLED_JS = """(() => {
   const r = document.querySelector('.dp-react-root');
@@ -72,7 +94,7 @@ SETTLED_JS = """(() => {
 })()"""
 
 
-def settle(page: Page, timeout: float = 8.0) -> None:
+def settle(page: Page, timeout: float = 8.0, keep: str = "") -> None:
     end = time.time() + timeout
     while time.time() < end:
         if page.js(SETTLED_JS):
@@ -80,28 +102,64 @@ def settle(page: Page, timeout: float = 8.0) -> None:
         time.sleep(0.2)
     page.cdp.drain(0.6)
     page.js("window.scrollTo(0,0)")
-    page.js(ZERO_TIME_JS)
+    page.js(NOWH_JS)
+    page.js(ZERO_TIME_JS % json.dumps(keep))
     page.cdp.drain(0.2)
 
 
-def shoot(tag: str, styles: list[str], only: set[str] | None,
-          menu: str = "brand", font: str = "inter") -> pathlib.Path:
+def clock_at(hhmm: str) -> datetime | None:
+    """«ЧЧ:ММ» сегодня в поясе клиники; пусто — часы настоящие."""
+    if not hhmm:
+        return None
+    try:
+        hh, mm = (int(x) for x in hhmm.split(":"))
+        return datetime.now(TZ).replace(hour=hh, minute=mm, second=0, microsecond=0)
+    except ValueError:
+        raise SystemExit(f"--clock: нужен час вида 11:40, а не {hhmm!r}") from None
+
+
+def pin_edge(cdp: CDP, prev: str, at: datetime) -> str:
+    """Часы следующей страницы — на `at`, как у сервера после `Clock.set`; ответ — id скрипта для замены."""
+    if prev:
+        cdp.cmd("Page.removeScriptToEvaluateOnNewDocument", identifier=prev)
+    shift = int((at - datetime.now(timezone.utc)).total_seconds() * 1000)
+    return cdp.cmd("Page.addScriptToEvaluateOnNewDocument", source=CLOCK_JS % shift)["identifier"]
+
+
+def shoot(tag: str, styles: list[str], only: set[str] | None, menu: str = "brand", font: str = "inter",
+          grid: int = 0, at: datetime | None = None, port: int = PORT, root: pathlib.Path = OUT) -> pathlib.Path:
+    """Кадры одного засева; `grid` — врачей в засеве сетки (0 — засев `mount_sweep`), `at` — часы стенда."""
+    at = at or (clock_at(GRID_CLOCK) if grid else None)
     rows = [r for r in audit() if r["path"] and (not only or r["screen"] in only)]
     if not rows:
         raise SystemExit("нечего снимать: аудит не дал ни одного экрана с адресом")
-    out = OUT / tag
+    out = root / tag / f"g{grid}" if grid else root / tag
     out.mkdir(parents=True, exist_ok=True)
-    # час съёмки: час «сейчас» в колонке часов (`.nowh`) не маскируется, и два
-    # снимка по разные стороны границы часа разойдутся на нём законно
-    (out / "meta.json").write_text(json.dumps({"hour": time.strftime("%Y-%m-%d %H")}),
-                                   encoding="utf-8")
+    (out / "meta.json").write_text(json.dumps({"hour": time.strftime("%Y-%m-%d %H"),
+                                               "clock": at.strftime("%Y-%m-%d %H:%M") if at else None,
+                                               "grid": grid}), encoding="utf-8")
+    # часы стоят: перед каждым кадром сервер и страница возвращаются на `at`, и минуты ожидания,
+    # опоздания и «прошло» в повестке одни у любого прогона
+    with Clock(at) if at else nullcontext() as clock:
+        return _shoot(rows, out, styles, menu, font, grid, at, clock, port)
 
+
+def _shoot(rows: list, out: pathlib.Path, styles: list[str], menu: str, font: str,
+           grid: int, at: datetime | None, clock: Clock | None, port: int) -> pathlib.Path:
     day = clinic_today().isoformat()
     s1 = Server(keep_dir=True)
     preconditions(s1.dir)
     s1.extra_env["DENTART_ENV_FILE"] = str(s1.dir / "dental.env")
-    with s1:
-        ids = seed(Client(s1.url).login(PIN), day)
+    try:
+        with s1:
+            c = Client(s1.url).login(PIN)
+            cant = grid_seed.seed(c, day, grid, clock, at) if grid else []
+            ids = None if grid else seed(c, day)
+        if cant:
+            grid_seed.answer_cant(s1.dir / "dental.db", cant, at - timedelta(hours=1))
+    except BaseException:
+        s1.drop()
+        raise
     cfg = json.loads(s1.clinic.read_text(encoding="utf-8"))
     cfg.pop("ui", None)          # то, что клиника видит по умолчанию (см. mount_sweep)
     cfg.pop("_ui_comment", None)
@@ -116,8 +174,10 @@ def shoot(tag: str, styles: list[str], only: set[str] | None,
         with s2:
             origin = s2.url
             api = Client(origin).login(PIN)
+            if grid:
+                ids = grid_seed.check(api, day, grid)
             cookie = pin_cookie(origin)
-            proc, ws_url = start_edge(profile, port=PORT)
+            proc, ws_url = start_edge(profile, port=port)
             cdp = CDP(ws_url)
             for dom in ("Network", "Runtime", "Page"):
                 cdp.cmd(f"{dom}.enable")
@@ -125,6 +185,7 @@ def shoot(tag: str, styles: list[str], only: set[str] | None,
             cdp.cmd("Network.setCookie", name="admin_auth", value=cookie, url=origin + "/")
             page = Page(cdp, origin)
             page.size(*WIDE)
+            pin = ""
 
             for style in styles:
                 r = api.post_json("/api/settings/theme",
@@ -138,8 +199,13 @@ def shoot(tag: str, styles: list[str], only: set[str] | None,
                     path = fill(row["path"], ids)
                     variants = [("", path)]
                     for suffix, url in variants:
+                        if clock:
+                            clock.set(at)
+                            pin = pin_edge(cdp, pin, at)
                         page.go(url)
-                        settle(page)
+                        settle(page, keep=GRID_KEEP if clock else "")
+                        if clock and not 0 <= page.js(f"Date.now() - {int(at.timestamp() * 1000)}") < DRIFT_MS:
+                            raise SystemExit(f"{url}: часы страницы не на {at:%H:%M} или кадр дольше {DRIFT_MS} мс")
                         page.png(sdir / f"{row['screen']}{suffix}.png")
                         n += 1
                 print(f"  {style}: {n} кадров, {time.time() - t0:.0f} с")
@@ -152,24 +218,28 @@ def shoot(tag: str, styles: list[str], only: set[str] | None,
     return out
 
 
-def compare(base_tag: str, new_tag: str) -> int:
+def _meta(d: pathlib.Path) -> dict:
+    try:
+        return json.loads((d / "meta.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def compare(base_tag: str, new_tag: str, root: pathlib.Path = OUT) -> int:
     import numpy as np
     from PIL import Image
 
-    base, new = OUT / base_tag, OUT / new_tag
+    base, new = root / base_tag, root / new_tag
     if not base.is_dir() or not new.is_dir():
         raise SystemExit(f"нет папки снимков: {base if not base.is_dir() else new}")
     diff_dir = new / "diff"
     red, seen, missing = [], 0, []
-    hours = []
-    for d in (base, new):
-        try:
-            hours.append(json.loads((d / "meta.json").read_text(encoding="utf-8"))["hour"])
-        except (OSError, ValueError, KeyError):
-            hours.append("?")
-    if hours[0] != hours[1]:
-        print(f"⚠️ снимки из разных часов ({hours[0]} и {hours[1]}): ряд текущего часа "
-              f"в журнале разойдётся законно — переснять в один час")
+    for rel in sorted({m.parent.relative_to(d) for d in (base, new) for m in d.rglob("meta.json")}):
+        # часы стенда: остановленные (`--clock`) — одни при любом часе съёмки, настоящие — час съёмки
+        when = [x.get("clock") or x.get("hour", "?") for x in (_meta(base / rel), _meta(new / rel))]
+        if when[0] != when[1]:
+            print(f"⚠️ {rel}: часы съёмки {when[0]} и {when[1]} — "
+                  f"то, что зависит от «сейчас», разойдётся законно; переснять с одним --clock")
     for p in sorted(new.rglob("*.png")):
         if p.parent.name == "diff":
             continue
@@ -194,7 +264,7 @@ def compare(base_tag: str, new_tag: str) -> int:
             diff_dir.mkdir(exist_ok=True)
             heat = (a * 0.35).astype(np.uint8)
             heat[mask] = (255, 0, 0)
-            Image.fromarray(heat).save(diff_dir / rel.name.replace(".png", f"-{rel.parent.name}.png"))
+            Image.fromarray(heat).save(diff_dir / ("-".join((rel.stem, *reversed(rel.parent.parts))) + ".png"))
         elif count:
             print(f"  ~ {rel}: {count} px (в допуске)")
     print(f"\nсверено {seen} кадров: {new_tag} против {base_tag}")
@@ -210,22 +280,36 @@ def compare(base_tag: str, new_tag: str) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--tag", help="имя снимка (папка build/shots/look/<tag>)")
+    ap.add_argument("--tag", help="имя снимка (папка <out>/<tag>)")
     ap.add_argument("--against", help="эталон для сверки после съёмки")
     ap.add_argument("--compare", nargs=2, metavar=("BASE", "NEW"), help="только сверить")
     ap.add_argument("--styles", default="fluent,modern,elegant,calm")
-    ap.add_argument("--menu", default="brand", help="вариант меню: brand | neutral")
+    ap.add_argument("--menu", default="brand", help="вариант меню: brand | neutral | soft")
     ap.add_argument("--font", default="inter", help="шрифт: inter | system")
     ap.add_argument("--only", default="", help="экраны через запятую")
+    ap.add_argument("--grid", default="", help=f"засев сетки журнала, врачей через запятую: {grid_seed.SIZES}")
+    ap.add_argument("--clock", default="", metavar="HH:MM",
+                    help=f"часы сервера и страниц стоят на этом часе сегодня; с --grid — {GRID_CLOCK}")
+    ap.add_argument("--out", default=str(OUT), help="папка снимков")
+    ap.add_argument("--debug-port", type=int, default=PORT, metavar="N", help="порт отладки Edge")
     a = ap.parse_args()
+    root = pathlib.Path(a.out)
     if a.compare:
-        return compare(*a.compare)
+        return compare(*a.compare, root=root)
     if not a.tag:
         ap.error("нужен --tag или --compare")
+    try:
+        grids = [int(x) for x in a.grid.split(",") if x] or [0]
+    except ValueError:
+        ap.error(f"--grid: числа врачей через запятую, а не {a.grid!r}")
+    if a.grid and not set(grids) <= set(grid_seed.SIZES):
+        ap.error(f"--grid: засев знает {grid_seed.SIZES} врачей, а не {a.grid}")
+    at = clock_at(a.clock or (GRID_CLOCK if a.grid else ""))
     only = {s for s in a.only.split(",") if s} or None
-    shoot(a.tag, [s for s in a.styles.split(",") if s], only,
-          menu=a.menu, font=a.font)
-    return compare(a.against, a.tag) if a.against else 0
+    for grid in grids:
+        shoot(a.tag, [s for s in a.styles.split(",") if s], only, menu=a.menu, font=a.font,
+              grid=grid, at=at, port=a.debug_port, root=root)
+    return compare(a.against, a.tag, root) if a.against else 0
 
 
 if __name__ == "__main__":
