@@ -36,6 +36,7 @@ BOT = ROOT / "bot"
 PYTHON = ROOT / ".venv-desktop" / "Scripts" / "python.exe"
 FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures"
 PIN = "test1234"
+START_TIMEOUT = 90                   # секунд на /health при старте сервера
 
 # ---------- порт сервера ----------
 #
@@ -294,7 +295,10 @@ class Server:
         except BaseException:
             self.__exit__(None, None, None)     # `with` его после отказа не позовёт
             raise
-        deadline = time.time() + 40
+        # 90 с, а не 40: 10.12 на медленном раннере Windows два сервера не
+        # успели подняться за 40 с, хотя обычно стартуют за секунды. Лишнее
+        # время тратится, только если сервер так и не поднялся.
+        deadline = time.time() + START_TIMEOUT
         while time.time() < deadline:
             if self.proc.poll() is not None:
                 raise self._startup_failed("сервер упал при старте")
@@ -317,7 +321,7 @@ class Server:
                     f"сервер поднялся мимо поддельных часов — в логе нет «{_CLOCK_MARK}»: "
                     f"PYTHONPATH не дошёл или sitecustomize упал")
             return self
-        raise self._startup_failed("сервер не ответил на /health за 40 секунд")
+        raise self._startup_failed(f"сервер не ответил на /health за {START_TIMEOUT} секунд")
 
     def _startup_failed(self, why: str) -> RuntimeError:
         """Старт не удался. Исключение вылетает из __enter__, и `with` уже НЕ
