@@ -1,16 +1,12 @@
 # Оболочка из исходников: сборка cargo и запуск с движком разработки.
 #
 #   powershell -File shell\dev\run.ps1                 # настоящий лаунчер bot\desktop.py
-#                                                      (⚠️ только движок, говорящий DP1, — ветка Т5)
 #   powershell -File shell\dev\run.ps1 -Fake demo      # подставной движок (shell\dev\fake_engine.py)
 #   powershell -File shell\dev\run.ps1 -Fake bridge    # настоящий сервер программы под подставным DP1
 #   powershell -File shell\dev\run.ps1 -Release -NoRun # только сборка release
-#
-# ⛔ Порт 8088 — живая установка Олега: здесь по умолчанию 8094.
-# ⚠️ Профиль окна и shell.json — в -Root (по умолчанию sandbox\tauri-shell-run):
-# окно стенда не делит профиль WebView2 с установленной программой.
-# ⚠️ Приложение Claude не видит переменных пользователя: Rust берётся с D:
-# явными путями, а не из PATH.
+
+# Profil okna i shell.json - v -Root: okno stenda ne delit profil WebView2 s ustanovlennoy programmoy.
+# Rust - s D: yavnymi putyami: prilozhenie Claude ne vidit peremennyh polzovatelya, PATH ne goditsya.
 param(
     [string]$Fake = "",
     [int]$Port = 8094,

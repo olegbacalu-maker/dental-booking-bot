@@ -8,11 +8,6 @@
     python frontend/prototypes/odontogram/gen.py            # → index.html (2D)
     python frontend/prototypes/odontogram/gen.py --3d       # → 3d.html (2D + 3D на three.js)
     python frontend/prototypes/odontogram/gen.py --artifact # тело без <html>, для публикации артефактом
-
-⛔ Это прототип (frontend/prototypes/README.md): в сборку не входит, из src/
-не импортируется. JS-порт правил отрисовки внутри страницы нужен только для
-переключения состояний без сервера — в программе рисунок отдаёт сервер
-(docs/dentpilot-2/clinical-chart.md).
 """
 import json, os, sys
 
