@@ -267,7 +267,7 @@ Fluent получает расчётный. Стиль новый, беречь 
 
 | рецепт | кто в списке | что унифицировано |
 |---|---|---|
-| фирменная | `.savebtn`, `form.add button`, `.fform button`, `.dlg-form button`, `.lbtn`, `.top .newbtn`, `.nav a.primary`, `.nav form.searchf button`, `.dp-fw-btn`, `.dp-ok-btn` | teal-d / on-teal-d (4.5:1 при любом цвете), `--h-ctl`, `--r-ctl`, 0 18px, 14·600, hover `--teal-dd` + `--sh-t` + `--lift` |
+| фирменная | `.savebtn`, `form.add button`, `.fform button`, `.dlg-form button`, `.lbtn`, `.top .newbtn`, `.nav a.primary`, `.dp-fw-btn`, `.dp-ok-btn` | teal-d / on-teal-d (4.5:1 при любом цвете), `--h-ctl`, `--r-ctl`, 0 18px, 14·600, hover `--teal-dd` + `--sh-t` + `--lift` |
 | контурная | `.nav a`, `.pl-btn`, `.filepick label`, `.hero-acts *`, `.dvacts *`, `.dp-pc-btn`, `.actmore` (+ размер `-m`: 40px, 13.5) | panel / line / text2, `--h-ctl`, 0 16px, 14·500, hover teal + `--sh-hover` + `--lift` |
 | тихая | `.dlg-head button`, лупа поиска, `.alert button`, `.doc form button`, `button.pt` | без фона и рамки, кольцо фокуса |
 | поле | `.nav input.dpick`, поиск раздела, `.dlg-form`/`form.add`/`.fform` input·select·textarea, `.pl-bar select`, `.pl-pag select`, `table.set` (компакт) | `--h-ctl`, 0 14px, кромка + низ `--field-line-b`, `--r-ctl`, 14, фокус `--focus-line(-b)` + `--ring`, placeholder text3 |
