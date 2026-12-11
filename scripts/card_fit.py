@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Стенд в Edge: карточка визита влезает в свой блок в обоих видах; `--pair` — три копии с поломкой обязаны краснеть."""
+"""Стенд в Edge: карточка визита влезает в свой блок в обоих видах; `--pair` — четыре копии с поломкой обязаны краснеть."""
 from __future__ import annotations
 
 import json
@@ -65,6 +65,11 @@ LANE_ROOMS = [{"name": "Cabinet 1"}, {"name": "Cabinet 2"}]
 # Полоса Control: контроль поверх первого визита врача дорожек
 CONTROL = "~control"
 CONTROL_ROW = ("08:00", "xray", "Proba Control")
+# День врача с одним кабинетом: завершённый визит и новый поверх него делят основную дорожку пополам,
+# с полосой Control — ещё уже (полоса фактов); контроль — поверх визита 09:00
+DOC_ROOM = [{"name": "Cabinet 1"}]
+PAIR_ROWS = [(DOC, "10:45", "pain", "Proba Gata", "done"), (DOC, "11:15", "consult", "Proba Peste", "")]
+DOC_CONTROL = ("09:00", "xray", "Proba Control Doi")
 
 # Обрезанный текст: за краем блока, внутри своей строки (у строчных высоты нет — только край) и наезд:
 # сетка ужимает строку, элемент вылезает в соседнюю, а края целы — поэтому строки сверяются попарно.
@@ -112,50 +117,64 @@ MEASURE = r"""(() => {
 })()"""
 
 
-# Колонки фактов (утверждение 10) мерятся сами: они абсолютны с overflow:hidden и блок не растят.
-# Спрятанное в «+N» (`vf-cut`, display:none) не мерится, а считается.
+# Факты (утверждение 10) мерятся сами: поток абсолютен, полоса в строке, оба с overflow:hidden — блок не растят.
+# Спрятанное в «+N» (`vf-cut`, display:none) не мерится, а считается. Имя — видимая ширина узла имени.
 FACTS = r"""(() => {
+  const vis = (e) => !!e && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0;
   const out = [];
-  for (const a of document.querySelectorAll('.gappt.has-vf')) {
+  for (const a of document.querySelectorAll('.gappt:not(.gnote)')) {
     const r = a.getBoundingClientRect();
     const mode = ['bare', 'tiny', 'duo', 'slim'].find((c) => a.classList.contains(c)) || 'full';
-    const vf = a.querySelector('.vf');
-    const shown = !!vf && getComputedStyle(vf).display !== 'none';
-    const cut = [];
-    let more = 0;
-    if (shown) {
-      const vr = vf.getBoundingClientRect();
-      if (vr.bottom > r.bottom + 0.5 || vr.top < r.top - 0.5) cut.push('колонки за краем блока');
-      for (const col of vf.querySelectorAll('.vf-col')) {
-        const nm = col.getAttribute('aria-label') || 'колонка';
-        const cs = getComputedStyle(col);
-        const cr = col.getBoundingClientRect();
-        const right = cr.right - parseFloat(cs.paddingRight) + 0.5;
-        if (col.scrollHeight > col.clientHeight + 0.5) cut.push(nm + ': переполнена по высоте');
-        if (col.scrollWidth > col.clientWidth + 0.5) cut.push(nm + ': переполнена по ширине');
-        const m = col.querySelector(':scope > .vf-more');
-        const on = !!m && getComputedStyle(m).display !== 'none';
-        const mr = on ? m.getBoundingClientRect() : null;
-        let hid = 0;
-        for (const k of col.children) {
-          if (k === m) continue;
-          if (getComputedStyle(k).display === 'none') { hid += k.classList.contains('vf-cut') ? 1 : 0; continue; }
-          const q = k.getBoundingClientRect();
-          const t = (k.textContent || '').trim().slice(0, 28);
-          if (q.bottom > Math.min(cr.bottom, vr.bottom, r.bottom) + 0.5 || q.top < Math.max(cr.top, r.top) - 0.5)
-            cut.push(nm + ': строка «' + t + '» срезана краем');
-          if (q.right > right + 1) cut.push(nm + ': строка «' + t + '» шире колонки');
-          if (mr && q.bottom > mr.top + 1 && q.top < mr.bottom - 1 && q.right > mr.left + 0.5)
-            cut.push(nm + ': «+N» наезжает на «' + t + '»');
-        }
-        if (on) {
-          more += 1;
-          if ((m.textContent || '') !== '+' + hid) cut.push(nm + ': «' + m.textContent + '» при спрятанных ' + hid);
-          if (mr.bottom > cr.bottom + 0.5) cut.push(nm + ': «+N» срезан краем');
-        } else if (hid) cut.push(nm + ': спрятано ' + hid + ', а «+N» нет');
-      }
+    const b = a.querySelector(':scope > b');
+    const nm = (b && b.querySelector(':scope > .vf-nm')) || b;
+    let nameW = 0;
+    if (vis(b) && vis(nm)) {
+      const p = nm.getBoundingClientRect(), q = b.getBoundingClientRect();
+      nameW = Math.max(0, Math.round(Math.min(p.right, q.right, r.right) - Math.max(p.left, q.left, r.left)));
     }
-    out.push({ title: a.getAttribute('title') || '', mode, shown, cut, more });
+    const cut = [], lists = [];
+    let more = 0, ell = 0;
+    const vf = a.querySelector(':scope > .vf');
+    const flow = vis(vf);
+    if (flow) {
+      const vr = vf.getBoundingClientRect();
+      if (vr.bottom > r.bottom + 0.5 || vr.top < r.top - 0.5 || vr.right > r.right + 0.5) cut.push('поток за краем блока');
+      if (vis(b) && b.getBoundingClientRect().right > vr.left + 0.5) cut.push('имя заходит под поток');
+      for (const col of vf.querySelectorAll(':scope > .vf-col')) lists.push(['поток', col]);
+    }
+    const strips = Array.from(a.querySelectorAll('.vf-sl')).filter(vis);
+    for (const sl of strips) lists.push([sl.parentElement.tagName === 'B' ? 'полоса имени' : 'полоса услуги', sl]);
+    for (const [ln, col] of lists) {
+      const cr = col.getBoundingClientRect();
+      if (cr.right > r.right + 0.5 || cr.bottom > r.bottom + 0.5) cut.push(ln + ': за краем блока');
+      if (col.scrollHeight > col.clientHeight + 0.5) cut.push(ln + ': переполнен по высоте');
+      if (col.scrollWidth > col.clientWidth + 0.5) cut.push(ln + ': переполнен по ширине');
+      const m = col.querySelector(':scope > .vf-more');
+      const on = vis(m);
+      const mr = on ? m.getBoundingClientRect() : null;
+      let hid = 0;
+      for (const k of col.children) {
+        if (k === m) continue;
+        if (getComputedStyle(k).display === 'none') { hid += k.classList.contains('vf-cut') ? 1 : 0; continue; }
+        const q = k.getBoundingClientRect();
+        const t = (k.textContent || '').trim().slice(0, 28);
+        if (q.bottom > Math.min(cr.bottom, r.bottom) + 0.5 || q.top < Math.max(cr.top, r.top) - 0.5
+            || q.right > cr.right + 1 || q.left < cr.left - 1)
+          cut.push(ln + ': строка «' + t + '» срезана краем');
+        if (mr && q.bottom > mr.top + 1 && q.top < mr.bottom - 1 && q.right > mr.left + 0.5 && q.left < mr.right - 0.5)
+          cut.push(ln + ': «+N» наезжает на «' + t + '»');
+        const e = k.querySelector('.vf-proc') || k;
+        if (e.scrollWidth > e.clientWidth + 1) ell += 1;
+      }
+      if (on) {
+        more += 1;
+        if ((m.textContent || '') !== '+' + hid) cut.push(ln + ': «' + m.textContent + '» при спрятанных ' + hid);
+        if (mr.right > cr.right + 1 || mr.bottom > cr.bottom + 0.5) cut.push(ln + ': «+N» срезан краем');
+      } else if (hid) cut.push(ln + ': спрятано ' + hid + ', а «+N» нет');
+    }
+    out.push({ title: a.getAttribute('title') || '', mode, has: a.classList.contains('has-vf'), flow,
+      strip: strips.length > 0, ctl: a.classList.contains('gctl'), thin: a.classList.contains('thin'),
+      w: Math.round(r.width), nameW, cut, more, ell, tag: !!(b && b.querySelector('.groom:not(.gctl-tag)')) });
   }
   return JSON.stringify(out);
 })()"""
@@ -305,32 +324,51 @@ def verdict(view: str, m: dict, rows: list = ROWS) -> list[str]:
     return bad
 
 
-def verdict_facts(m: dict) -> list[str]:
-    """Утверждения 9–11: колонки фактов дня врача."""
+def verdict_facts(m: dict, expect: int, need: tuple = ()) -> list[str]:
+    """Утверждения 9–11 и 16–18: факты дня врача — поток или полоса, имя, полоса Control, метка кабинета."""
     bad = []
-    mine = [r for r in ROWS if r[0] == DOC]
-    if len(m["facts"]) != len(mine):
-        bad.append(f"колонки у {len(m['facts'])} карточек из {len(mine)} — факты не приехали")
+    mine = [f for f in m["facts"] if f["has"]]
+    if len(mine) != expect:
+        bad.append(f"факты у {len(mine)} карточек из {expect} — факты не приехали")
     for f in m["facts"]:
         dur = dur_of(f)
         who = f["title"].split(" · ")[3] if f["title"].count(" · ") >= 3 else f["title"]
-        if not f["shown"] and f["mode"] not in ("tiny", "bare"):
-            bad.append(f"{who} ({dur}′, {f['mode']}): колонок не видно")
+        if f["mode"] != "bare" and f["nameW"] < 20:
+            bad.append(f"{who} ({dur}′, {f['mode']}, {f['w']}px): имя стёрто ({f['nameW']}px)")
+        if f["tag"]:
+            bad.append(f"{who} ({dur}′): метка кабинета при одной основной дорожке")
+        if f["ctl"]:
+            if f["has"]:
+                bad.append(f"{who} ({dur}′): у записи полосы Control факты")
+            continue
+        if not f["has"]:
+            continue
+        if not (f["flow"] or f["strip"]) and f["mode"] not in ("tiny", "bare") and not f["thin"]:
+            bad.append(f"{who} ({dur}′, {f['mode']}, {f['w']}px): фактов не видно")
         for x in f["cut"]:
             bad.append(f"{who} ({dur}′, {f['mode']}): {x}")
         if who == RISKY and not f["more"]:
             bad.append(f"{who} ({dur}′): восемь рисков влезли без «+N» — переполнение не засеяно")
+    for kind in need:
+        if not any(f[kind] for f in mine):
+            bad.append(f"ни у одной карточки нет {'потока' if kind == 'flow' else 'полосы'} — случай не засеян")
     return bad
 
 
-def lanes_on(c: Client) -> None:
-    """Врачу `LANES_DOC` — два кабинета из его фиши (как заводит клиника)."""
-    card = json.loads(c.get(f"/api/doctors/{LANES_DOC}").body)["data"]
+def facts_line(m: dict) -> str:
+    """Строка прохода: у каждой карточки с фактами — ширина, ступень, поток или полоса, «+N»."""
+    return "  ".join(f"{dur_of(f)}′={f['mode']}:{f['w']}px/{'поток' if f['flow'] else 'полоса' if f['strip'] else '—'}"
+                     f"{'+' if f['more'] else ''}" for f in m["facts"] if f["has"] or f["ctl"])
+
+
+def lanes_on(c: Client, dk: str = LANES_DOC, rooms: list = LANE_ROOMS) -> None:
+    """Врачу — кабинеты из его фиши (как заводит клиника)."""
+    card = json.loads(c.get(f"/api/doctors/{dk}").body)["data"]
     body = {k: card[k] for k in ("name", "spec", "phone", "email", "color", "auto_color", "status")}
     body.update({k: "" if card[k] is None else str(card[k]) for k in ("work_from", "work_to")})
-    r = c.post_json(f"/api/doctors/{LANES_DOC}", {**body, "rooms": LANE_ROOMS})
-    if r.msg != "ok_med" or len(json.loads(r.body)["data"]["rooms"]) != len(LANE_ROOMS):
-        raise SystemExit(f"кабинеты врачу {LANES_DOC} не завелись: {r.msg}")
+    r = c.post_json(f"/api/doctors/{dk}", {**body, "rooms": rooms})
+    if r.msg != "ok_med" or len(json.loads(r.body)["data"]["rooms"]) != len(rooms):
+        raise SystemExit(f"кабинеты врачу {dk} не завелись: {r.msg}")
 
 
 def verdict_lanes(lanes: list) -> list[str]:
@@ -357,17 +395,34 @@ def verdict_lanes(lanes: list) -> list[str]:
     return bad
 
 
-def control_on(c: Client, day: str) -> None:
-    """Врачу `LANES_DOC` — галочка полосы Control и контроль поверх первого визита."""
-    r = c.post_json(f"/api/doctors/{LANES_DOC}/parallel", {"on": True})
+def control_on(c: Client, day: str, dk: str = LANES_DOC, row: tuple = CONTROL_ROW,
+               phone: str = "069999001") -> None:
+    """Врачу — галочка полосы Control и контроль поверх его визита."""
+    r = c.post_json(f"/api/doctors/{dk}/parallel", {"on": True})
     if r.msg != "ok_par_on":
-        raise SystemExit(f"полоса Control врачу {LANES_DOC} не завелась: {r.msg}")
-    at, svc, name = CONTROL_ROW
-    r = c.post_json("/api/schedule/appointments", {"date": day, "time": at, "doctor": LANES_DOC,
-                                                   "service": svc, "name": name, "phone": "069999001",
+        raise SystemExit(f"полоса Control врачу {dk} не завелась: {r.msg}")
+    at, svc, name = row
+    r = c.post_json("/api/schedule/appointments", {"date": day, "time": at, "doctor": dk,
+                                                   "service": svc, "name": name, "phone": phone,
                                                    "room": CONTROL})
     if not r.msg.startswith("ok"):
         raise SystemExit(f"контроль в полосу не лёг: {r.msg}")
+
+
+def seed_pair(c: Client, day: str) -> None:
+    """Врачу `DOC` — один кабинет и пара визитов в одном часе: завершённый и новый поверх него."""
+    lanes_on(c, DOC, DOC_ROOM)
+    for i, (dk, at, svc, name, status) in enumerate(PAIR_ROWS):
+        r = c.post_json("/api/schedule/appointments", {"date": day, "time": at, "doctor": dk, "service": svc,
+                                                       "name": name, "phone": f"06999810{i}"})
+        if not r.msg.startswith("ok"):
+            raise SystemExit(f"пара визитов не легла ({name}): {r.msg}")
+        if status:
+            canvas = json.loads(c.get(f"/api/schedule/canvas?date={day}").body)["data"]
+            aid = next(b["id"] for col in canvas["columns"] for b in col["blocks"]
+                       if b["kind"] == "appt" and b["name"] == name)
+            for to in ("arrived", status):
+                c.post_json(f"/api/schedule/appointments/{aid}/status", {"to": to})
 
 
 def verdict_control(lanes: list) -> list[str]:
@@ -387,6 +442,20 @@ def verdict_control(lanes: list) -> list[str]:
             who = b["title"].split(" · ")[3] if b["title"].count(" · ") >= 3 else b["title"]
             bad.append(f"блок кабинета {who} наезжает на полосу Control")
     return bad
+
+
+def doc_pass(page: Page, c: Client, day: str, label: str, where: str, rows: list, expect: int,
+             need: tuple) -> list[str]:
+    """День врача `DOC` в обоих видах: утверждения 1–8 по его записям и факты."""
+    problems = []
+    for view in VIEWS:
+        m = measure(page, c, view, day, DOC)
+        bad = verdict(view, m, rows) + verdict_facts(m, expect, need)
+        print(f"{'OK ' if not bad else 'RED'} {label}: {view:<4} {where:<8} {facts_line(m)}")
+        for b in bad:
+            print(f"    ✗ {b}")
+        problems += [f"{view} день {DOC} {where}: {b}" for b in bad]
+    return problems
 
 
 def run(bot: pathlib.Path | None, label: str) -> list[str]:
@@ -411,7 +480,8 @@ def run(bot: pathlib.Path | None, label: str) -> list[str]:
             for view in VIEWS:
                 for doctor in ("", DOC):
                     m = measure(page, c, view, day, doctor)
-                    bad = (verdict(view, m, [r for r in ROWS if r[0] == DOC]) + verdict_facts(m)
+                    mine = [r for r in ROWS if r[0] == DOC]
+                    bad = (verdict(view, m, mine) + verdict_facts(m, len(mine), ("flow",))
                            if doctor else verdict(view, m))
                     where = f"день {doctor}" if doctor else "главная"
                     modes = "  ".join(f"{dur_of(b)}′={b['mode']}" for b in m["blocks"])
@@ -445,6 +515,13 @@ def run(bot: pathlib.Path | None, label: str) -> list[str]:
                 for b in bad:
                     print(f"    ✗ {b}")
                 problems += [f"{view} Control: {b}" for b in bad]
+            # день врача с одним кабинетом: пара в часе, затем полоса Control — меняют колонку `DOC`
+            seed_pair(c, day)
+            mine = [r for r in ROWS if r[0] == DOC] + PAIR_ROWS
+            problems += doc_pass(page, c, day, label, "пара", mine, len(mine), ("flow",))
+            control_on(c, day, DOC, DOC_CONTROL, "069999002")
+            ctl = mine + [(DOC, *DOC_CONTROL, "")]
+            problems += doc_pass(page, c, day, label, "Control", ctl, len(mine), ("flow", "strip"))
     finally:
         if proc:
             proc.kill()
@@ -470,11 +547,18 @@ _NO_LANE_ODO = """
 """
 
 
-# Вторая пара: колонки дня врача без «+N» — строки режутся краем колонки, а блок «не переполнен».
+# Вторая пара: факты дня врача без «+N» — строки режутся краем списка, а блок «не переполнен».
 # Утверждение 10 обязано это увидеть.
 _NO_MORE = """
-.vf-col > .vf-cut{display:block !important}
+.vf-col > .vf-cut,.vf-sl > .vf-cut{display:block !important}
 .vf-more.on{display:none !important}
+"""
+
+
+# Четвёртая пара: отступ головы фактов от КОЛОНКИ (67 %), как было до починки: у карточки уже колонки имя
+# стирается до нуля. Утверждение 16 обязано это увидеть.
+_PAD_COL = """
+.gcol .gappt.has-vf:not(.tiny):not(.bare):not(.gnote){padding-right:67% !important}
 """
 
 
@@ -510,8 +594,8 @@ def main(argv: list[str]) -> int:
     finally:
         shutil.rmtree(copy.parent, ignore_errors=True)
     # красное — именно утверждением 10, а не случайным соседом
-    seen_cols = any("срезана краем" in p or "переполнена" in p for p in cols)
-    print(f"пара: колонки без «+N» {'видны (красное)' if seen_cols else 'НЕ ВИДНЫ — стенд слеп'}")
+    seen_cols = any("срезана краем" in p or "переполнен" in p for p in cols)
+    print(f"пара: факты без «+N» {'видны (красное)' if seen_cols else 'НЕ ВИДНЫ — стенд слеп'}")
     copy = broken_tree(_NO_LANE_ODO, b".gcol[data-lanes]")
     try:
         odo = run(copy, "без зуба")
@@ -519,7 +603,14 @@ def main(argv: list[str]) -> int:
         shutil.rmtree(copy.parent, ignore_errors=True)
     seen_odo = any("нет кнопки зуба в дорожке" in p for p in odo)
     print(f"пара: дорожка без зуба {'видна (красное)' if seen_odo else 'НЕ ВИДНА — стенд слеп'}")
-    return 1 if problems or not seen or not seen_cols or not seen_odo else 0
+    copy = broken_tree(_PAD_COL, b".has-vf")
+    try:
+        pad = run(copy, "отступ 67%")
+    finally:
+        shutil.rmtree(copy.parent, ignore_errors=True)
+    seen_pad = any("имя стёрто" in p for p in pad)
+    print(f"пара: отступ головы от колонки {'виден (красное)' if seen_pad else 'НЕ ВИДЕН — стенд слеп'}")
+    return 1 if problems or not seen or not seen_cols or not seen_odo or not seen_pad else 0
 
 
 if __name__ == "__main__":

@@ -2006,40 +2006,55 @@ dialog.dp-about { width: 460px; }
   .gappt.slim.duo:not(.tiny) .apact svg { width: 18px; height: 18px; }
 }
 
-/* Колонки фактов дня одного врача (FactCols): абсолютны и с overflow:hidden — высоту блока не растят, ступени
-   сжатия те же; строка колонки 16px — меняя её, мерить стендом card_fit (schedule-doctor-day.md). */
-.gappt .vf { display: none; }
+/* Факты дня врача (FactCols, FactStrip): абсолютны или в строке и с overflow:hidden — высоту блока не растят, ступени
+   сжатия те же; строка 16px — меняя её, мерить стендом card_fit (schedule-doctor-day.md). */
+.gappt .vf, .gappt .vf-sl { display: none; }
 @media (min-width: 641px) {
-  @container (min-width: 640px) {
-    .gcol .gappt.has-vf:not(.tiny):not(.bare):not(.gnote) { padding-right: 67%; }
-    .gcol .gappt.has-vf:not(.slim):not(.tiny):not(.bare):not(.gnote) b,
-    .gcol .gappt.has-vf:not(.slim):not(.tiny):not(.bare):not(.gnote) small { padding-right: 0; }
-    .gappt.has-vf:not(.tiny):not(.bare) .vf {
-      display: flex; position: absolute; left: 33%; right: 46px; top: 5px; bottom: 4px;
-      overflow: hidden; pointer-events: none; white-space: nowrap; line-height: 16px;
-    }
-    .gappt.has-vf.slim:not(.tiny) .vf { top: 2px; bottom: 2px; right: 40px; align-items: center; }
-    /* справа колонки держат место под кнопку зуба; выключена — до края */
-    [data-odo="off"] .gappt.has-vf:not(.tiny):not(.bare) .vf,
-    [data-odo="off"] .gappt.has-vf.slim:not(.tiny) .vf { right: 8px; }
+  /* поток: голова — 30 % карточки (220…340 px); отступ в процентах считается от колонки, поэтому от `--vf-w` */
+  .gcol .gappt.has-vf:not(.vf-strip):not(.tiny):not(.bare):not(.gnote) {
+    padding-right: calc(var(--vf-w) - clamp(220px, calc(var(--vf-w) * .3), 340px));
   }
+  .gcol .gappt.has-vf:not(.vf-strip):not(.slim):not(.tiny):not(.bare):not(.gnote) b,
+  .gcol .gappt.has-vf:not(.vf-strip):not(.slim):not(.tiny):not(.bare):not(.gnote) small { padding-right: 0; }
+  .gappt.has-vf:not(.vf-strip):not(.tiny):not(.bare) .vf {
+    display: block; position: absolute; left: clamp(220px, 30%, 340px); right: 46px; top: 5px; bottom: 4px;
+    overflow: hidden; pointer-events: none; white-space: nowrap; line-height: 16px;
+  }
+  .gappt.has-vf.slim:not(.vf-strip):not(.tiny) .vf { top: 2px; bottom: 2px; right: 40px; }
+  /* справа поток держит место под кнопку зуба; выключена — до края */
+  [data-odo="off"] .gappt.has-vf:not(.vf-strip):not(.tiny):not(.bare) .vf,
+  [data-odo="off"] .gappt.has-vf.slim:not(.vf-strip):not(.tiny) .vf { right: 8px; }
+  /* полоса: узкая карточка несёт факты в строках имени и услуги, и они уступают место первыми */
+  .gcol .gappt.vf-strip:not(.tiny):not(.bare):not(.thin):not(.gnote) > b,
+  .gcol .gappt.vf-strip:not(.tiny):not(.bare):not(.thin):not(.gnote) > small {
+    display: flex; align-items: center; column-gap: 6px; min-width: 0;
+  }
+  .gappt.vf-strip:not(.tiny):not(.bare):not(.thin) .vf-sl:not(.vf-off) { display: flex; }
 }
+.gappt .vf-nm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vf-col {
-  position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column;
-  align-items: flex-start; overflow: hidden; padding: 0 12px;
+  display: block; height: 100%; overflow: hidden; columns: 200px; column-gap: 0; column-fill: auto;
   border-left: 1px solid color-mix(in srgb, var(--bar) 28%, transparent);
+  column-rule: 1px solid color-mix(in srgb, var(--bar) 28%, transparent);
 }
-.vf-col.vf-plan { flex-grow: 1.15; }
-.vf-col > * { flex: none; max-width: 100%; }
-.vf-col > .vf-cut { display: none; }
-.vf-col > .vf-tail { max-width: calc(100% - 30px); }
-/* две строки (45 минут): колонка по центру блока; одна строка (полчаса) —
-   колонка становится строкой, лишнее уходит вбок и тоже в «+N» */
-.gappt.duo .vf-col { justify-content: center; }
-.gappt.slim:not(.duo) .vf-col { flex-direction: row; align-items: center; gap: 4px; }
-/* в строке «+N» встаёт сразу за последним видимым, а не у края колонки */
-.gappt.slim:not(.duo) .vf-col > .vf-more.on { position: static; flex: none; }
-.gappt.slim .vf-what { display: none; }
+.vf-col > * { width: fit-content; max-width: calc(100% - 24px); margin-left: 12px; break-inside: avoid; }
+.vf-col > .vf-nth, .vf-col > .vf-muted { display: block; }
+/* одна строка (полчаса): список становится строкой, лишнее уходит вбок и тоже в «+N» */
+.gappt.slim:not(.duo) .vf-col {
+  columns: auto; display: flex; align-items: center; gap: 4px; padding-left: 12px;
+}
+.gappt.slim:not(.duo) .vf-col > * { flex: none; max-width: none; margin-left: 0; }
+.gappt.slim:not(.duo) .vf-lo, .gappt.slim .vf-what { display: none; }
+.vf-sl {
+  align-items: center; gap: 4px; flex: 0 1000 auto; min-width: 0; overflow: hidden;
+  padding-left: 7px; border-left: 1px solid color-mix(in srgb, var(--bar) 35%, transparent);
+  white-space: nowrap; font-weight: 400; line-height: 16px;
+}
+.vf-sl > * { flex: none; }
+.vf-sl .vf-chip { display: inline-block; margin: 0; }
+.vf-sl .vf-last { display: inline-block; }
+.gappt .vf-col > .vf-cut, .gappt .vf-sl > .vf-cut { display: none; }
+.gappt .vf-col > .vf-shrink, .gappt .vf-sl > .vf-shrink { flex: 0 1 auto; min-width: 0; overflow: hidden; }
 /* Тоны: atenționări фиши (тон сервера orange — аллергия и лекарство) красной заливкой, особое (red) — ещё и
    рамкой; анамнез — янтарём; «не собран» — серым; денег на карточке нет. */
 .vf-chip {
@@ -2077,9 +2092,11 @@ dialog.dp-about { width: 460px; }
 }
 .vf-last i { font-style: normal; color: var(--text3); }
 .vf-muted { color: var(--text3); font-size: var(--fs-xs); }
+.vf-lo svg { width: 11px; height: 11px; margin-right: 3px; vertical-align: -2px; }
+.vf-ph { font-variant-numeric: tabular-nums; }
 .vf-more { display: none; }
 .vf-more.on {
-  display: block; position: absolute; right: 12px; height: 15px; padding: 0 5px;
+  display: block; flex: none; width: fit-content; height: 15px; padding: 0 5px;
   border-radius: var(--r-xs); background: color-mix(in srgb, var(--text3) 18%, transparent);
   color: var(--text2); font-size: var(--fs-xs); font-weight: 700; line-height: 15px;
 }

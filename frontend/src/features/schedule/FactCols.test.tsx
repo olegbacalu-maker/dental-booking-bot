@@ -7,8 +7,8 @@ import { fitFacts } from './dashFx'
 import type { DashBlock, DashCanvasModel } from './dash'
 import type { VisitFacts } from './day'
 
-/* Колонки фактов карточки дня ОДНОГО врача: факты строит сервер; канва рисует их только когда
-   их дали, ровно то, что дали, а лишнее в колонке уходит в «+N». */
+/* Факты карточки дня ОДНОГО врача: строит сервер; канва рисует их, только когда их дали, ровно то, что дали,
+   одним списком по важности, а не влезшее уходит в «+N». */
 
 const DAY = '2026-09-23'
 
@@ -60,138 +60,176 @@ const ANA: VisitFacts = { nth: 1, last: null, anam: false, denies: null, risks: 
 const MARIA: VisitFacts = { nth: 2, last: { date: '2025-11-03', what: 'Consultație' }, anam: true,
   denies: '2025-11-03', risks: [], plan: [] }
 
+const withBlocks = (blocks: DashBlock[]): DashCanvasModel =>
+  ({ ...MODEL, columns: [{ ...MODEL.columns[0]!, blocks }] })
+
 const rail = createRef<HTMLDivElement>()
-const show = (facts?: Record<string, VisitFacts>) =>
-  render(<DashCanvas model={MODEL} rail={rail} waitTick={0} lineTick={0}
+const show = (facts?: Record<string, VisitFacts>, model: DashCanvasModel = MODEL) =>
+  render(<DashCanvas model={model} rail={rail} waitTick={0} lineTick={0}
     onCard={vi.fn()} onSlot={vi.fn()} onNote={vi.fn()}
     drag={null} hover="" onDrag={vi.fn()} onHover={vi.fn()} onDrop={vi.fn()}
     fresh={new Set()} facts={facts} />)
 
 const blk = (id: number) => document.querySelector(`[data-appt="${id}"]`) as HTMLElement
-const colsOf = (id: number) => Array.from(blk(id).querySelectorAll<HTMLElement>('.vf-col'))
+const flow = (id: number) => blk(id).querySelector<HTMLElement>('.vf .vf-col')!
+const strip = (id: number, line: 'b' | 'small') => blk(id).querySelector<HTMLElement>(`:scope > ${line} > .vf-sl`)!
+const rows = (el: Element) => Array.from(el.children).filter((c) => !c.classList.contains('vf-more'))
 const texts = (el: Element, q: string) =>
   Array.from(el.querySelectorAll(q)).map((e) => e.textContent?.trim())
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
-describe('день врача: колонки фактов карточки', () => {
-  it('без фактов (главная, «Toți medicii») карточка прежняя: ни колонок, ни класса', () => {
+describe('день врача: факты карточки', () => {
+  it('без фактов (главная, «Toți medicii») карточка прежняя: ни списка, ни полосы, ни обёртки имени', () => {
     show()
-    expect(document.querySelector('.vf')).toBeNull()
+    expect(document.querySelector('.vf, .vf-sl, .vf-nm')).toBeNull()
     expect(blk(1).className).toBe('gappt')
+    expect(blk(1).querySelector('b')!.textContent).toBe('Pavel Moraru')
   })
 
-  it('с фактами — три колонки у визита, о котором они есть; у прочих — ничего', () => {
+  it('с фактами — один список у визита, о котором они есть; у прочих — ничего', () => {
     show({ 1: PAVEL })
     expect(blk(1).classList.contains('has-vf')).toBe(true)
-    expect(colsOf(1).map((c) => c.getAttribute('aria-label')))
-      .toEqual(['Atenționări', 'Plan de tratament', 'Istoric'])
-    expect(blk(2).querySelector('.vf')).toBeNull()
+    expect(blk(1).querySelectorAll('.vf .vf-col')).toHaveLength(1)
+    expect(blk(2).querySelector('.vf, .vf-sl')).toBeNull()
     expect(blk(2).classList.contains('has-vf')).toBe(false)
+  })
+
+  it('порядок по важности: предупреждения, план, визиты, комментарий, телефон', () => {
+    show({ 1: PAVEL }, withBlocks([appt({ comment: 'Vine cu fiica', comment_cut: 'Vine cu fiica' })]))
+    expect(rows(flow(1)).map((c) => c.textContent)).toEqual([
+      ...PAVEL.risks.map((r) => r.text), '46Implant', '4544Obturație compozit',
+      'vizita a 3-a', 'ultima 12.08 · acum 6 săpt.', 'Extracție 46', 'Vine cu fiica', '069000000'])
+    /* комментарий целиком — в подсказке строки, «+N» возьмёт его */
+    expect(flow(1).querySelector('.vf-lo')!.getAttribute('title')).toBe('Vine cu fiica')
   })
 
   it('риски — ровно список сервера, по порядку: сведение без дублей — его, второго здесь нет', () => {
     show({ 1: PAVEL })
-    const [risk] = colsOf(1)
-    expect(texts(risk!, '.vf-chip')).toEqual(PAVEL.risks.map((r) => r.text))
-    expect(Array.from(risk!.querySelectorAll('.vf-chip')).map((e) => e.className))
+    expect(texts(flow(1), '.vf-chip')).toEqual(PAVEL.risks.map((r) => r.text))
+    expect(Array.from(flow(1).querySelectorAll('.vf-chip')).map((e) => e.className))
       .toEqual(['vf-chip orange', 'vf-chip orange', 'vf-chip amber', 'vf-chip amber', 'vf-chip amber'])
     /* подсказка называет поле анамнеза; у галочки значка нет */
-    expect(risk!.querySelectorAll('.vf-chip')[2]!.getAttribute('title')).toBe('Alergii: latex')
-    expect(risk!.querySelectorAll('.vf-chip')[4]!.querySelector('svg')).toBeNull()
+    expect(flow(1).querySelectorAll('.vf-chip')[2]!.getAttribute('title')).toBe('Alergii: latex')
+    expect(flow(1).querySelectorAll('.vf-chip')[4]!.querySelector('svg')).toBeNull()
   })
 
   it('план — по процедуре, номера зубов значками; «în lucru» залит', () => {
     show({ 1: PAVEL })
-    const plan = colsOf(1)[1]!
-    expect(texts(plan, '.vf-proc')).toEqual(['Implant', 'Obturație compozit'])
-    expect(texts(plan, '.vf-tn')).toEqual(['46', '45', '44'])
-    expect(Array.from(plan.querySelectorAll('.vf-tn.work')).map((e) => e.textContent)).toEqual(['46'])
+    expect(texts(flow(1), '.vf-proc')).toEqual(['Implant', 'Obturație compozit'])
+    expect(texts(flow(1), '.vf-tn')).toEqual(['46', '45', '44'])
+    expect(Array.from(flow(1).querySelectorAll('.vf-tn.work')).map((e) => e.textContent)).toEqual(['46'])
   })
 
-  it('история: какой визит и прошлый визит с давностью от ДНЯ ЭКРАНА — три строки, денег нет', () => {
+  it('визиты: какой по счёту и прошлый с давностью от ДНЯ ЭКРАНА; денег нет', () => {
     show({ 1: PAVEL })
-    const hist = colsOf(1)[2]!
     /* `12.08` → `23.09`: 42 дня, шесть недель — от дня экрана, не от часов */
-    expect(Array.from(hist.children).filter((c) => !c.classList.contains('vf-more'))
-      .map((c) => c.textContent)).toEqual(['vizita a 3-a', 'ultima 12.08 · acum 6 săpt.', 'Extracție 46'])
+    expect(texts(flow(1), '.vf-nth, .vf-last:not(.vf-lo)'))
+      .toEqual(['vizita a 3-a', 'ultima 12.08 · acum 6 săpt.', 'Extracție 46'])
     /* деньги врачу на этом экране не нужны */
-    expect(blk(1).querySelector('.vf')!.textContent).not.toMatch(/Datorie|Avans|MDL/)
+    expect(blk(1).textContent).not.toMatch(/Datorie|Avans|MDL/)
   })
 
   it('новый пациент без анамнеза: «Pacient nou», серое «Anamneză necompletată»', () => {
     show({ 2: ANA })
-    const [risk, plan, hist] = colsOf(2)
-    expect(texts(risk!, '.vf-chip.grey')).toEqual(['Anamneză necompletată'])
-    expect(texts(plan!, '.vf-muted')).toEqual(['fără plan activ'])
-    expect(texts(hist!, '.vf-chip')).toEqual(['Pacient nou'])
-    expect(hist!.querySelector('.vf-last')).toBeNull()
+    expect(texts(flow(2), '.vf-chip.grey')).toEqual(['Anamneză necompletată'])
+    expect(texts(flow(2), '.vf-muted')).toEqual(['fără plan activ'])
+    expect(texts(flow(2), '.vf-chip.green')).toEqual(['Pacient nou'])
+    expect(flow(2).querySelector('.vf-last:not(.vf-lo)')).toBeNull()
   })
 
   it('собранный анамнез без рисков — «fără riscuri», без серой метки', () => {
     show({ 2: { ...ANA, anam: true } })
-    expect(texts(colsOf(2)[0]!, '.vf-muted')).toEqual(['fără riscuri'])
-    expect(colsOf(2)[0]!.querySelector('.vf-chip')).toBeNull()
+    expect(texts(flow(2), '.vf-muted')).toEqual(['fără riscuri', 'fără plan activ'])
+    expect(flow(2).querySelector('.vf-chip.grey')).toBeNull()
   })
 
   it('заявил, что здоров, рисков нет — серое «Neagă afecțiunile din chestionar» и дата опроса с годом; ни «fără riscuri», ни «necompletată»', () => {
     show({ 2: MARIA })
-    const [risk] = colsOf(2)
-    expect(texts(risk!, '.vf-chip.grey')).toEqual(['Neagă afecțiunile din chestionar'])
-    expect(texts(risk!, '.vf-muted')).toEqual(['completat 03.11.2025'])
-    expect(risk!.textContent).not.toMatch(/fără riscuri|necompletată/)
+    expect(texts(flow(2), '.vf-chip.grey')).toEqual(['Neagă afecțiunile din chestionar'])
+    expect(texts(flow(2), '.vf-muted')).toEqual(['completat 03.11.2025', 'fără plan activ'])
+    expect(flow(2).textContent).not.toMatch(/fără riscuri|necompletată/)
     /* подсказка несёт слово и дату целиком — в «+N» уходит она */
-    expect(risk!.querySelector('.vf-chip.grey')!.getAttribute('title'))
+    expect(flow(2).querySelector('.vf-chip.grey')!.getAttribute('title'))
       .toBe('Neagă afecțiunile din chestionar · completat 03.11.2025')
   })
 
-  it('заявил, что здоров, но свободное поле дало риск — колонка показывает риски, слова «neagă» нет', () => {
+  it('заявил, что здоров, но свободное поле дало риск — видны риски, слова «neagă» нет', () => {
     show({ 2: { ...MARIA, risks: [{ tone: 'amber', icon: 'sos', text: 'penicilină', title: 'Alergii: penicilină' }] } })
-    const [risk] = colsOf(2)
-    expect(texts(risk!, '.vf-chip')).toEqual(['penicilină'])
-    expect(risk!.textContent).not.toMatch(/Neagă|completat/)
+    expect(texts(flow(2), '.vf-chip:not(.green)')).toEqual(['penicilină'])
+    expect(flow(2).textContent).not.toMatch(/Neagă|completat/)
   })
 })
 
-describe('«+N»: не влезшее в колонку не режется, а называется числом', () => {
-  /* jsdom геометрию не считает: высота колонки подставлена — 49px (блок часа
-     на полу), строка 16px; не влезло то, что не спрятано `vf-cut`. */
+describe('полоса узкой карточки: факты в строках имени и услуги', () => {
+  it('имя и услуга — своим узлом; в строке имени риски, в строке услуги план, визиты и запись', () => {
+    show({ 1: PAVEL })
+    const b = blk(1).querySelector(':scope > b')!
+    expect(b.querySelector(':scope > .vf-nm')!.textContent).toBe('Pavel Moraru')
+    expect(texts(strip(1, 'b'), '.vf-chip')).toEqual(PAVEL.risks.map((r) => r.text))
+    expect(blk(1).querySelector(':scope > small > .vf-nm')!.textContent).toBe('09:00 · 60′ · Consultație')
+    expect(rows(strip(1, 'small')).map((c) => c.textContent))
+      .toEqual(['46Implant', '4544Obturație compozit', 'vizita a 3-a', 'ultima 12.08 · acum 6 săpt.', '069000000'])
+  })
+
+  it('в полосе нет строк-пояснений: ни даты опроса, ни «fără riscuri», ни «fără plan activ»', () => {
+    show({ 1: { ...MARIA, anam: true }, 2: { ...ANA, anam: true } })
+    expect(rows(strip(1, 'b')).map((c) => c.textContent)).toEqual(['Neagă afecțiunile din chestionar'])
+    expect(blk(2).querySelector(':scope > b > .vf-sl')).toBeNull()
+    expect(rows(strip(2, 'small')).map((c) => c.textContent)).toEqual(['Pacient nou', '069000000'])
+  })
+})
+
+describe('«+N»: не влезшее не режется, а называется числом', () => {
+  /* jsdom геометрию не считает: высота списка подставлена — 49px (блок часа на полу), строка 16px; полоса —
+     ширина 100px, строка 40px; не влезло то, что не спрятано `vf-cut`. */
+  const seen = (el: HTMLElement) => rows(el).filter((c) => !c.classList.contains('vf-cut')).length
   const stub = () => {
     vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function h(this: HTMLElement) {
-      if (!this.classList.contains('vf-col')) return 0
-      return Array.from(this.children)
-        .filter((c) => !c.classList.contains('vf-more') && !c.classList.contains('vf-cut')).length * 16
+      return this.classList.contains('vf-col') ? seen(this) * 16 : 0
     })
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function h(this: HTMLElement) {
       return this.classList.contains('vf-col') ? 49 : 0
     })
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function h(this: HTMLElement) {
+      return this.classList.contains('vf-sl') ? seen(this) * 40 : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function h(this: HTMLElement) {
+      return this.classList.contains('vf-sl') ? 100 : 0
+    })
   }
 
-  it('пять рисков в колонке на три строки: видно три и «+2» — в строке последней видимой', () => {
+  it('список на три строки: видно три первых и «+N» с полным текстом спрятанного', () => {
     stub()
     show({ 1: PAVEL })
-    const risk = colsOf(1)[0]!
-    const chips = Array.from(risk.querySelectorAll('.vf-chip'))
-    /* «+N» стоит в строке последней видимой, и она уступает ему место */
-    expect(chips.map((c) => c.classList.contains('vf-cut'))).toEqual([false, false, false, true, true])
-    expect(chips[2]!.classList.contains('vf-tail')).toBe(true)
-    const more = risk.querySelector('.vf-more')!
+    const cut = rows(flow(1)).map((c) => c.classList.contains('vf-cut'))
+    expect(cut.slice(0, 3)).toEqual([false, false, false])
+    expect(cut.slice(3).every(Boolean)).toBe(true)
+    const more = flow(1).querySelector('.vf-more')!
     expect(more.className).toBe('vf-more on')
-    expect(more.textContent).toBe('+2')
+    expect(more.textContent).toBe(`+${cut.length - 3}`)
     /* подсказка — полный текст спрятанного, как у поля анамнеза */
-    expect(more.getAttribute('title'))
-      .toBe('Medicamente: Concor 5 mg\nBoli cardiovasculare / hipertensiune')
+    expect(more.getAttribute('title')!.split('\n').slice(0, 2))
+      .toEqual(['Medicamente: Concor 5 mg', 'Boli cardiovasculare / hipertensiune'])
   })
 
-  it('влезло — «+N» нет; план из двух строк не тронут', () => {
+  it('полоса меряется по ширине: две строки и «+N»', () => {
     stub()
     show({ 1: PAVEL })
-    const plan = colsOf(1)[1]!
-    expect(plan.querySelector('.vf-cut')).toBeNull()
-    expect(plan.querySelector('.vf-more')!.className).toBe('vf-more')
+    const s = strip(1, 'b')
+    expect(seen(s)).toBe(2)
+    expect(s.querySelector('.vf-more')!.textContent).toBe('+3')
   })
 
-  it('первая строка остаётся всегда: она режется своим многоточием', () => {
+  it('влезло — «+N» нет, ничего не спрятано', () => {
+    stub()
+    show({ 2: { ...ANA, anam: true } }, withBlocks([appt({ id: 2, phone: '' })]))
+    expect(rows(flow(2))).toHaveLength(3)
+    expect(flow(2).querySelector('.vf-cut')).toBeNull()
+    expect(flow(2).querySelector('.vf-more')!.className).toBe('vf-more')
+  })
+
+  it('первая строка остаётся всегда: не влезла и одна — сжимается многоточием', () => {
     vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function h(this: HTMLElement) {
       return this.classList.contains('vf-col') ? 999 : 0
     })
@@ -199,18 +237,53 @@ describe('«+N»: не влезшее в колонку не режется, а 
       return this.classList.contains('vf-col') ? 10 : 0
     })
     show({ 1: PAVEL })
-    const chips = Array.from(colsOf(1)[0]!.querySelectorAll('.vf-chip'))
-    expect(chips[0]!.classList.contains('vf-cut')).toBe(false)
-    expect(colsOf(1)[0]!.querySelector('.vf-more')!.textContent).toBe('+4')
+    const first = rows(flow(1))[0]!
+    expect(first.classList.contains('vf-cut')).toBe(false)
+    expect(first.classList.contains('vf-shrink')).toBe(true)
+    expect(flow(1).querySelector('.vf-more')!.textContent).toBe(`+${rows(flow(1)).length - 1}`)
   })
 
-  it('перемер с нуля: на новой модели прежние «+N» и спрятанное сняты', () => {
+  it('полоса без места для первой строки несёт одно «+N» со всеми строками: предупреждение не пропадает', () => {
+    /* влезает только «+N»: ширина полосы — по видимым строкам */
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function h(this: HTMLElement) {
+      return this.classList.contains('vf-sl') ? rows(this).filter((r) => !r.classList.contains('vf-cut')).length * 40 : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function h(this: HTMLElement) {
+      return this.classList.contains('vf-sl') ? 30 : 10
+    })
+    show({ 1: PAVEL })
+    const name = strip(1, 'b')
+    expect(name.classList.contains('vf-off')).toBe(false)
+    expect(rows(name).every((r) => r.classList.contains('vf-cut'))).toBe(true)
+    expect(name.querySelector('.vf-more')!.textContent).toBe(`+${rows(name).length}`)
+    expect(name.querySelector('.vf-more')!.getAttribute('title')).toContain('Alergie: penicilină')
+  })
+
+  it('не влез и «+N» — полоса уходит целиком; поток это не трогает', () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function h(this: HTMLElement) {
+      return this.classList.contains('vf-sl') ? 999 : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function h(this: HTMLElement) {
+      return this.classList.contains('vf-sl') ? 10 : 0
+    })
+    show({ 1: PAVEL })
+    expect(strip(1, 'b').classList.contains('vf-off')).toBe(true)
+    expect(flow(1).classList.contains('vf-off')).toBe(false)
+  })
+
+  it('без рисков и пояснений строки имени полосы нет: пустая оставила бы черту за именем', () => {
+    show({ 1: { ...PAVEL, anam: true, risks: [], denies: null } })
+    expect(blk(1).querySelector(':scope > b > .vf-sl')).toBeNull()
+    expect(strip(1, 'small')).not.toBeNull()
+  })
+
+  it('перемер с нуля: на новой модели прежние «+N», спрятанное и сжатое сняты', () => {
     stub()
     show({ 1: PAVEL })
     const a = blk(1)
     vi.restoreAllMocks()
     fitFacts(a)
-    expect(a.querySelector('.vf-cut')).toBeNull()
+    expect(a.querySelector('.vf-cut, .vf-shrink, .vf-off')).toBeNull()
     expect(a.querySelector('.vf-more.on')).toBeNull()
   })
 })

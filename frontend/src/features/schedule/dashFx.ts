@@ -192,6 +192,10 @@ function onOdo(changed: () => void): () => void {
  *  (два кабинета и полоса Control) — накрывает, 108px (два кабинета) — нет. */
 export const THIN_W = 96
 
+/** Уже этой ширины (px) карточка несёт факты полосой: справа от головы потоку не осталось бы колонки. */
+export const VF_FLOW_W = 480
+const VF_LEGIBLE = 24
+
 /** Ступени сжатия блока мимо React (classList): всё, что меняет className без новой модели, — в зависимостях. */
 export function useFitAppts(
   body: React.RefObject<HTMLDivElement | null>, tick: number, deps: unknown, view = '',
@@ -206,6 +210,7 @@ export function useFitAppts(
          зуб не рисует: он закрыл бы весь блок. jsdom ширины не знает (0) —
          там ступени нет. Ставится ДО замера: без зуба место отдаётся тексту */
       a.classList.toggle('thin', a.clientWidth > 0 && a.clientWidth < THIN_W)
+      a.classList.toggle('vf-strip', a.classList.contains('has-vf') && a.offsetWidth > 0 && a.offsetWidth < VF_FLOW_W)
       a.classList.remove('slim', 'duo', 'tiny', 'micro', 'bare')
       if (over(a)) a.classList.add('slim', 'duo')
       if (over(a)) a.classList.remove('duo')
@@ -217,23 +222,21 @@ export function useFitAppts(
   }, [body, tick, deps, view, marks, marks2, zoom, marks3])
 }
 
-/** Колонки фактов (`FactCols`): лишнее прячется с конца, у последней видимой — «+N»; мерить после ступени, у колонки. */
+/** Факты (`FactCols`, `FactStrip`): лишнее прячется с конца в «+N»; мерить после ступени, у каждого списка. */
 export function fitFacts(a: HTMLElement): void {
-  for (const col of a.querySelectorAll<HTMLElement>('.vf-col')) {
+  for (const col of a.querySelectorAll<HTMLElement>('.vf-col, .vf-sl')) {
     const more = col.querySelector<HTMLElement>(':scope > .vf-more')
     if (!more) continue
-    col.classList.remove('cut')
     more.classList.remove('on')
     more.textContent = ''
     more.removeAttribute('title')
-    more.style.removeProperty('top')
+    col.classList.remove('vf-off')
     const kids = Array.from(col.children).filter((e): e is HTMLElement => e !== more)
-    for (const k of kids) k.classList.remove('vf-cut', 'vf-tail')
+    for (const k of kids) k.classList.remove('vf-cut', 'vf-shrink')
     const items = kids.filter((k) => getComputedStyle(k).display !== 'none')
     const over = () => col.scrollHeight > col.clientHeight + 0.5
       || col.scrollWidth > col.clientWidth + 0.5
     if (!over()) continue
-    col.classList.add('cut')
     more.classList.add('on')
     const cut: string[] = []
     for (let i = items.length - 1; i > 0 && over(); i--) {
@@ -242,14 +245,18 @@ export function fitFacts(a: HTMLElement): void {
       cut.unshift(it.title || (it.textContent ?? '').trim())
       more.textContent = `+${cut.length}`
     }
-    if (!cut.length) {
-      col.classList.remove('cut')
-      more.classList.remove('on')
-      continue
-    }
-    const tail = items[items.length - 1 - cut.length]!
-    tail.classList.add('vf-tail')
-    more.style.top = `${tail.offsetTop}px`
+    if (!cut.length) more.classList.remove('on')
+    else more.title = cut.join('\n')
+    const first = items[0]
+    if (!first || !over()) continue
+    first.classList.add('vf-shrink')
+    if (!col.classList.contains('vf-sl') || (!over() && first.clientWidth >= VF_LEGIBLE)) continue
+    /* первая строка сжимается, а не режется; полосе и это не по силам — всё в «+N», иначе предупреждение пропало бы */
+    first.classList.replace('vf-shrink', 'vf-cut')
+    cut.unshift(first.title || (first.textContent ?? '').trim())
+    more.classList.add('on')
+    more.textContent = `+${cut.length}`
     more.title = cut.join('\n')
+    if (over()) col.classList.add('vf-off')
   }
 }
