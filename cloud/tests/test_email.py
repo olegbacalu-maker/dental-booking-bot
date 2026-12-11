@@ -1,10 +1,4 @@
-"""Подтверждение e-mail клиники (27.10, план В; emailconf.py): письмо о пробном со ссылкой и
-кодом, страница ссылки (GET не пишет), программа — «Retrimite», код, «Schimbă adresa» проводом
-ПРОГРАММЫ (bot/app/core/license_renew.py по пути), заголовки /v1/license, вход в кабинет как
-подтверждение, метка и строка «Ждёт вас» в админке, переход базы на шаг 17.
-
-⭐ Пары, на которых набор краснел при разработке, — `design/email-confirm/tools/mutate_email.py`.
-"""
+"""Подтверждение e-mail клиники (emailconf.py): письмо, страница (GET не пишет), провод программы, кабинет, админка."""
 import json
 import re
 import sqlite3
@@ -293,8 +287,7 @@ ISO_DAY = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 
 
 def suite_dates(res: Result) -> None:
-    """Даты для человека — dd.mm.yyyy в письмах и в кабинете (30.10: письмо о лицензии писало
-    «până la 2026-12-29», а нота рядом — 29.12.2026). Сервер хранит ISO; клиника его не видит."""
+    """Даты для человека — dd.mm.yyyy в письмах и в кабинете; сервер хранит ISO, клиника его не видит."""
     from datetime import datetime, timezone
     from app import mail, tiers, views
     res.check("ro_date: ISO-отметка сервера → 29.12.2026", mail.ro_date("2026-12-29T21:00:00Z"), "29.12.2026")

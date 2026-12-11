@@ -21,8 +21,8 @@ def suite_login(res: Result) -> None:
         r = c.post("/admin/login", user=ADMIN_USER, password=ADMIN_PASS,
                    headers={"Origin": "http://evil.example", "Host": f"127.0.0.1:{s.port}"})
         res.check("чужой Origin на входе: 403", r.status, 403)
-        # «null» — то, что браузер шлёт из песочницы и при Referrer-Policy no-referrer
-        # (01.10): для сервера это чужой origin, а не отсутствие заголовка
+        # «null» — то, что браузер шлёт из песочницы и при Referrer-Policy no-referrer:
+        # для сервера это чужой origin, а не отсутствие заголовка
         r = c.post("/admin/login", user=ADMIN_USER, password=ADMIN_PASS,
                    headers={"Origin": "null", "Host": f"127.0.0.1:{s.port}"})
         res.check("Origin: null на входе: 403", r.status, 403)

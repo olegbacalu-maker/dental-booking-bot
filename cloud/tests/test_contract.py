@@ -1,10 +1,4 @@
-"""Договор и сайт (L11): страницы docs/site/ говорят то же, что сервер и письма.
-
-Числа и фразы берутся из кода сервера, не из теста: поменяется льгота или
-текст письма — страница обязана поменяться вместе с ними, и заметит это
-прогон, а не клиника. Половина про программу (баннер, NO_FILE_GRACE) —
-в tests/test_structure.py движка.
-"""
+"""Договор и сайт (docs/site/) говорят то же, что сервер и письма: числа и фразы — из кода сервера, не из теста."""
 import re
 import sys
 from urllib.parse import urlsplit
@@ -33,7 +27,7 @@ def suite(res: Result) -> None:
     res.ok("режим чтения теми же словами, что письма", " ".join(mail._READONLY.split()) in " ".join(terms.split()),
            mail._READONLY)
     res.ok("правило продления: от большей из дат", "oricare este mai târzie" in terms)
-    # Сроки — месяц или год, как в карточке цены сайта (26.09). Фраза договора
+    # Сроки — месяц или год, как в карточке цены сайта. Фраза договора
     # привязана к ряду MONTHS: вернут 3 и 6 месяцев — прогон потребует слов.
     res.ok("сроки абонемента — ряд MONTHS: месяц или год",
            payments.MONTHS == (1, 12) and "pe o lună sau pe un an (12 luni)" in " ".join(terms.split()),
@@ -45,7 +39,7 @@ def suite(res: Result) -> None:
     res.ok("политика: данные учётной записи — состав, срок, без данных пациентов",
            "Datele contului clinicii" in privacy and "IDNO" in privacy and "durata contractului" in privacy
            and "nicio informație despre pacienți" in privacy)
-    # С § 16 (SMS, 16.10) политика и декларация говорят «fișele»: номер и время
+    # С § 16 (SMS) политика и декларация говорят «fișele»: номер и время
     # визита у клиники с пакетом через сервер проходят, карты — нет
     res.ok("договор и политика: у поставщика нет доступа к данным (политика — к картам) пациентов",
            "nu are acces la fișele pacienților" in privacy
@@ -57,9 +51,8 @@ def suite(res: Result) -> None:
            and all(x in privacy for x in ("@font-face", 'class="top"', "<footer", "termeni.html")))
     res.ok("телефон и почта поддержки те же, что в письмах",
            config.SUPPORT_PHONE in terms and config.SUPPORT_EMAIL in terms)
-    # Текст о законе 195 перед кнопкой «Descarcă» (L15), обе версии: контакты
-    # и форма пробного — те же, что у сервера. Надписи программы на нём
-    # сторожит tests/test_structure.py движка.
+    # Текст о законе 195 перед кнопкой «Descarcă», обе версии: контакты и форма пробного — те же, что у сервера;
+    # надписи программы на нём сторожит tests/test_structure.py движка.
     for name in ("descarca.html", "descarca-ru.html"):
         page = (SITE / name).read_text(encoding="utf-8")
         res.ok(f"{name}: телефон, почта и форма пробного — как у сервера",
@@ -91,12 +84,12 @@ def suite(res: Result) -> None:
            and f"valabil {minutes} minute" in mail.activation_code("C", "123456", minutes)[1])
     res.ok("условия п. 7: другой компьютер — кодом на e-mail (файла у клиники нет с 02.10)",
            "codul de activare trimis pe e-mailul clinicii" in flat_terms)
-    # письма пробной клинике ведут в кабинет (02.10): тот же адрес, что на страницах
+    # письма пробной клинике ведут в кабинет: тот же адрес, что на страницах
     res.ok("письмо «как продолжить» без ноты ведёт в кабинет и называет ноту",
            mail.CONT_URL in mail.how_to_pay(None) and "nota de plată" in mail.how_to_pay(None))
     res.ok("декларация: письмо называет её тем же именем, что страница",
            "Declarația furnizorului" in decl and "Declarația furnizorului" in mail.DECLARATION_NOTE)
-    # IDNO вписан 26.09 (был плейсхолдер): один и тот же номер на обеих страницах.
+    # IDNO поставщика — один и тот же номер на обеих страницах
     idnos = set(re.findall(r"IDNO (\d{13})", terms)) | set(re.findall(r"IDNO (\d{13})", privacy))
     res.ok("IDNO — один и тот же номер на обеих страницах, плейсхолдера нет",
            len(idnos) == 1 and terms.count("IDNO ") >= 2 and "[____]" not in terms + privacy, str(idnos))
@@ -106,11 +99,8 @@ def suite(res: Result) -> None:
     heads = re.findall(r"<h2>(\d+)\. ", terms)
     res.check("20 пунктов по порядку", heads, [str(i) for i in range(1, 21)])
     res.ok("contract.md описывает каждый пункт", all(f"| {i} |" in contract for i in range(1, 21)))
-    # Модуль SMS и пакеты SMS — § 16 (16.10, слово Олега «без юриста»; с 23.10 —
-    # модуль входит в тариф с SMS, пакеты отдельно). Числа раздела — из
-    # config и правила сегментов сервера, не из теста; поменяли константу —
-    # прогон требует слов. Цен на страницах нет (Олег 16.10: «в Git про цены
-    # писать не надо») — раздел отсылает к ноте.
+    # Модуль SMS и пакеты SMS — § 16: числа раздела — из config и правила сегментов сервера, не из теста;
+    # цен на страницах нет — раздел отсылает к ноте.
     s16 = flat_terms.split("<h2>16. ", 1)[1].split("<h2>17. ", 1)[0] if "<h2>16. " in flat_terms else ""
     res.ok("§ 16 — Modulul SMS", s16.startswith("Modulul SMS"), s16[:60])
     res.ok("§ 16: сегмент — как sms_rule.SINGLE (латиница / кириллица)",
@@ -138,18 +128,17 @@ def suite(res: Result) -> None:
     res.ok("§ 16: цены нет — отсылка к ноте",
            s16.count("prețul indicat în nota de plată") == 2
            and not re.search(r"\d\s*(?:lei|MDL|bani)\b", s16, re.I))
-    # Кабинет клиники (шаг 3, 01.10): политика называет вход Google и оба cookie
+    # Кабинет клиники: политика называет вход Google и оба cookie
     # со сроками из auth.py; страницы скачивания ведут на /descarca и /cont сервера.
     res.ok("политика § 5: суточная проверка называет версию, канал, Windows и идентификатор компьютера (флот, 02.10)",
            all(x in flat_privacy for x in ("versiunea programului", "canalul de actualizare",
                                            "identificator tehnic al calculatorului", "fără date ale pacienților")))
-    # Декларация — подпись Олега под теми же фактами: суточная проверка перечисляет
-    # то же, что § 5, иначе подписанная бумага расходится с политикой (02.10: флот
-    # попал в политику, а в декларацию — нет, и PDF чуть не ушёл на подпись устаревшим).
+    # Декларация — подпись поставщика под теми же фактами: суточная проверка перечисляет то же, что § 5,
+    # иначе подписанная бумага расходится с политикой.
     res.ok("декларация п. 3: суточная проверка — теми же словами, что политика § 5 (флот)",
            all(x in decl for x in ("versiunea programului", "canalul de actualizare",
                                    "identificator tehnic al calculatorului", "fără date ale pacienților")))
-    # вход кодом на e-mail (02.10): политика называет его рядом с Google, срок кода — тот же CODE_TTL
+    # вход кодом на e-mail: политика называет его рядом с Google, срок кода — тот же CODE_TTL
     res.ok("политика § 5: вход в кабинет — Google или код на e-mail, срок кода как у сервера",
            "cod de 6 cifre" in flat_privacy and "cont Google" in flat_privacy
            and f"valabil {minutes} minute" in flat_privacy)
@@ -187,14 +176,8 @@ def suite(res: Result) -> None:
         res.ok(f"{name}: кнопка ведёт на /descarca сервера, кабинет назван, плейсхолдера нет",
                f'href="https://{host}/descarca"' in page and f"https://{host}/cont" in page
                and "[LINK-DESCARCARE]" not in page)
-    # Договор при активации (29.10): docs/dentpilot-2/contract/ — ОБЩИЕ документы,
-    # подписанные поставщиком (как декларация): contract.html (Anexa 1 — условия
-    # в версии акта акцепта, Anexa 2 — потоки, Anexa 3 — DPA). Сторож держит: ни
-    # одного плейсхолдера (клиника — через акт), одна версия-дата у всех трёх,
-    # числа и фразы — те же, что у условий и кода, DPA не называет медданные
-    # предметом, субобработчик — как в § 16, политика и декларация называют
-    # каждый канал, что код шлёт. Интервалы программы (час, 10 мин) держит
-    # tests/test_structure.py движка — у облака нет его исходников.
+    # Договор при активации — общие документы docs/dentpilot-2/contract/, подписанные поставщиком: без плейсхолдеров
+    # (клиника — через акт), одна версия-дата, числа и фразы — как у условий и кода; интервалы программы — test_structure.
     folder = ROOT / "docs" / "dentpilot-2" / "contract"
     docs = {name: " ".join((folder / name).read_text(encoding="utf-8").split())
             if (folder / name).exists() else ""
@@ -207,7 +190,7 @@ def suite(res: Result) -> None:
     # без слова — красное; колонки не стало — документы не обещают того, чего сервер не хранит.
     kind_words = {"day_before": "memento", "same_day": "memento", "recall": "reamintirea controlului periodic",
                   "offer": "loc eliberat", "changed": "mutare", "test": "mesaj de probă",
-                  "booked": None}   # вид зарезервирован сервером с S3, программа его не шлёт
+                  "booked": None}   # вид зарезервирован сервером, программа его не шлёт
     kind_list = "memento, reamintirea controlului periodic, loc eliberat, mutare sau mesaj de probă"
     ddl = re.search(r"CREATE TABLE IF NOT EXISTS sms_messages\((.*?)\)\"\"\"",
                     (CLOUD / "app" / "db.py").read_text(encoding="utf-8"), re.S)
@@ -260,14 +243,13 @@ def suite(res: Result) -> None:
            and "GitHub, Inc." in flows and "maib" in flows and "Rock Soft S.R.L. (SMS.MD)" in flows
            and "Ce rămâne pe calculatorul clinicii" in flows)
     res.ok("Anexa 2: код активации — со сроком сервера", f"expiră în {minutes} minute" in flows)
-    # SMS из «Rechemări» (30.10): reamintirea controlului periodic названа в § 16,
-    # DPA (предмет, субъекты, текст, инструкция — кнопка), Anexa 2, декларации и
-    # политике одними словами; текст — только название и телефон клиники
+    # SMS из «Rechemări»: reamintirea controlului periodic названа в § 16, DPA (инструкция — кнопка), Anexa 2,
+    # декларации и политике одними словами; текст — только название и телефон клиники
     res.ok("§ 16, DPA, Anexa 2, декларация, политика: reamintirea controlului periodic из Rechemări — везде",
            all("reamintirea controlului periodic" in x and "Rechemări" in x for x in (s16, dpa, flows, decl, flat_privacy))
            and "butonului „SMS” din lista Rechemări" in s16 and "butonului „SMS” din lista Rechemări" in dpa
            and "doar denumirea și telefonul clinicii" in s16 and "doar denumirea și telefonul clinicii" in dpa)
-    # автоматическая отправка по галочке (утро 30.10, В1 → В): названа в § 16, DPA (инструкция),
+    # автоматическая отправка по галочке: названа в § 16, DPA (инструкция),
     # Anexa 2, декларации и политике; число в день — константа программы, в текстах его нет
     res.ok("§ 16, DPA, Anexa 2, декларация, политика: trimiterea automată по настройке клиники; числа в день в тексте нет",
            all("trimiterea automată" in x or "trimiterii automate" in x for x in (s16, dpa, flows, decl, flat_privacy))
@@ -280,11 +262,8 @@ def suite(res: Result) -> None:
     res.ok("README папки договора: три файла, условия, версия = дата, DP_CONTRACT",
            all(x in readme for x in ("contract.html", "dpa.html", "anexa-2.html", "termeni.html",
                                      "DP_CONTRACT", "Versiunea documentului")))
-    # Условия 29.10 (terms-250): то, что договор уже обещал, названо и в них — договор
-    # и акт в кабинете (§ 1), cont de plată без factura fiscală (§ 4), обновления на
-    # сервере и GitHub (§ 8), техданные ПК в данных учётной записи (§ 9), Asistență
-    # rapidă словами договора кл. 7 (§ 10), адрес поставщика как в договоре (§ 15),
-    # счёт SMS и «что остаётся» (§ 16). Пересказа договора нет — отсылка в кабинет.
+    # Условия называют то, что договор уже обещал (§ 1, 4, 8, 9, 10, 15, 16), словами договора;
+    # пересказа договора в них нет — отсылка в кабинет.
     addr = re.compile(r"MD-\d{4}, or\. [^,<]+, str\. [^,<]+? \d+")
     res.ok("условия § 1 и § 10: договор, акт и условия помощи — в кабинете клиники, раздел «Documente» как у акта",
            "secțiunea „Documente”" in flat_terms and "act de acceptare" in flat_terms
@@ -321,10 +300,8 @@ def suite(res: Result) -> None:
            and not any(old_acc.search(x) for x in (*acc.values(), *desc.values())),
            repr([k for k, x in {**acc, **desc}.items()
                  if old_acc.search(x) or (k in acc and "(și în DentPilot™ Basic)" not in x)]))
-    # Оплата картой на боевых ключах (05.11): где и чем платят, названо ОДНОЙ фразой —
-    # mail.CARD_WAYS (письмо с нотой и подсказка под кнопкой страницы оплаты); те же способы
-    # называют условия § 4.3, политика § 5 и ответ FAQ программы. Сверка в обе стороны: способ,
-    # снятый в одном месте и забытый в другом, — обещание, которого страница банка не держит.
+    # Способы оплаты картой — одна фраза mail.CARD_WAYS, те же — в условиях § 4.3, политике § 5 и FAQ программы;
+    # сверка в обе стороны: способ, снятый в одном месте и забытый в другом, — обещание, которого банк не держит.
     known = ("Visa", "Mastercard", "Google Pay", "Apple Pay")
     named = [b for b in known if b in mail.CARD_WAYS]
     s4 = flat_terms.split("<h2>4. ", 1)[1].split("<h2>5. ", 1)[0] if "<h2>4. " in flat_terms else ""
@@ -349,10 +326,8 @@ def suite(res: Result) -> None:
     res.ok("условия § 16.2: пакет SMS — теми же способами, что абонемент, без перечня дверей",
            "prin aceleași metode ca abonamentul" in s16 and "pe altă cale pusă la dispoziție de furnizor" in s16
            and "cu cardul, de pe pagina de plată DentPilot, sau prin transfer bancar" in s16)
-    # Дважды или по ошибке оплаченный пакет (слово Олега 05.11: «зачислять второй…, уже по просьбе вернем
-    # деньги»): сервер зачисляет оплаченную ноту сам, деньги возвращаются по просьбе клиники на условиях
-    # абонемента — пока SMS этого пакета не тронуты. Условие «не использованы» — про возврат, не про зачёт.
-    # Формулировка одна, в § 12.4: § 16 про возврат не говорит, только «остаток не сгорает».
+    # Пакет, оплаченный дважды: сервер зачисляет ноту сам, возврат — по просьбе, пока SMS пакета не тронуты;
+    # формулировка одна, в § 12.4 (§ 16 о возврате молчит, только «остаток не сгорает»).
     s12 = flat_terms.split("<h2>12. ", 1)[1].split("<h2>13. ", 1)[0] if "<h2>12. " in flat_terms else ""
     res.ok("условия § 12.4: пакет SMS — зачёт сразу, возврат по просьбе на условиях абонемента, если SMS не тронуты",
            "Pachetele de SMS plătite nu se restituie, cu excepția unei plăți făcute din greșeală sau de două ori" in s12
@@ -362,7 +337,7 @@ def suite(res: Result) -> None:
            and s12.count("în cel mult 14 zile de la cerere") == 2)
     res.ok("условия: о возврате пакета говорит только § 12.4; § 16 — «остаток не сгорает», как и § 12.4",
            "restitu" not in s16 and "SMS-urile rămase nu expiră" in s16 and "SMS-urile rămase nu expiră" in s12)
-    # имя банка — как у самого банка на сайте (слово Олега 05.11): BC „MAIB” SA
+    # имя банка — как у самого банка на сайте: BC „MAIB” SA
     res.ok("условия § 4.3 и политика § 5: банк назван полным именем BC „MAIB” SA, одинаково",
            "BC „MAIB” SA" in s4 and "BC „MAIB” SA" in flat_privacy and "B.C." not in s4 + flat_privacy)
     res.ok("письмо с нотой и страница оплаты: одна фраза; без карты подсказки нет",
@@ -535,11 +510,8 @@ def suite(res: Result) -> None:
                and "din afara Republicii Moldova" in t for t in modele.values())
            and '<span class="no-gcal">nu are loc</span>' in modele["registru-prelucrare.html"]
            and "fără dezvoltatorul programului" in modele["informare-pacienti.html"])
-    # Ответ пациента по ссылке (Premium, волна 2а): впервые пациент сам приходит на сервер поставщика, и обещание
-    # «данные пациентов не уходят» получило исключение. Одни и те же факты — в каждом документе, который клиника
-    # подписывает, вешает на стойку или читает: что сервер получает и чего не получает, срок стирания (число —
-    # константа облака), «отметка, не отмена», только Premium и галочкой, 2 SMS. Сервер знает срок ссылки = начало
-    # визита: фраза «не получает время визита» была бы неправдой — её сторож запрещает везде.
+    # Ответ пациента по ссылке (Premium) — исключение из «данные пациентов не уходят»: одни факты в каждом документе
+    # клиники. Срок ссылки = начало визита, поэтому «не получает время визита» сторож запрещает везде.
     link_docs = {"договор": c, "Anexa 2": flows, "DPA": dpa, "декларация": decl, "условия": flat_terms,
                  "политика": flat_privacy}
     s19 = flat_terms.split("<h2>19. ", 1)[1].split("<h2>20. ", 1)[0] if "<h2>19. " in flat_terms else ""
@@ -578,8 +550,8 @@ def suite(res: Result) -> None:
     res.ok("волна 2а: «не получает время визита» не сказано нигде — срок ссылки = начало визита, сервер его знает",
            not any(said_time.search(t) for t in (*link_docs.values(), *modele.values(), acord))
            and all("(începutul vizitei" in t for t in (c, flows, dpa, decl, s19)))
-    # Выпуск В: «сама не переносит» перестало быть правдой — переносит, но только по «Mută automat» директора и
-    # просьбе пациента по ссылке. Фраза одна, дословно; старая, безусловная, не осталась нигде.
+    # Программа переносит запись сама только по «Mută automat» директора и просьбе пациента по ссылке:
+    # фраза одна, дословно; безусловного «сама не переносит» не осталось нигде.
     moves = ("Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit "
              "„Mută automat” și pacientul a cerut locul prin link.")
     res.ok("волна 2а: ответ — отметка, не отмена: программа сама не отменяет, переносит — только по «Mută automat»",
@@ -631,11 +603,8 @@ def suite(res: Result) -> None:
            and f"numele propriu al expeditorului (până la {name_max} caractere) nu se plătește separat" in s4
            and f"Numele propriu (până la {name_max} caractere)" in s16, str(name_max))
 
-    # Выпуск В (Premium, 03.12): SMS о свободном месте со ссылкой и автоперенос. Пациент снова приходит на сервер
-    # поставщика — теперь с днём и часом места; программа впервые переносит запись сама. Каждый документ, который
-    # клиника подписывает, вешает на стойку или читает, говорит одно и то же: что сервер знает (день и час места) и
-    # чего не знает (имя, номер, нынешнее время записи), срок стирания (число — константа облака), кто включает
-    # автоперенос и что он признаёт, стоп-кран поставщика, потолки SMS, кто отвечает за записи.
+    # SMS о свободном месте и автоперенос (Premium): каждый документ клиники говорит одно и то же — что сервер знает
+    # (день и час места) и чего нет, срок стирания, кто включает автоперенос, стоп-кран, потолки SMS, кто отвечает.
     s20 = flat_terms.split("<h2>20. ", 1)[1] if "<h2>20. " in flat_terms else ""
     offer_docs = {"договор": c, "Anexa 2": flows, "DPA": dpa, "декларация": decl, "условия § 20": s20,
                   "политика": flat_privacy}
@@ -670,8 +639,8 @@ def suite(res: Result) -> None:
            and "Время вашей нынешней записи на сервер не попадает" in flat_privacy
            and "fără ora la care sunteți programat acum" in modele["informare-pacienti.html"]
            and "fără ora la care pacientul este programat acum" in modele["registru-prelucrare.html"])
-    # Пять пунктов окна «Am citit și accept» — слово в слово, как их видит директор (тексты § 4). Слов программы
-    # ещё нет (окно пишет w2b-wire): когда появятся, этот список уступит константе программы в test_structure.
+    # Пять пунктов окна «Am citit și accept» — слово в слово, как их видит директор (тексты § 4); со словами
+    # самой программы список не сверяется — кандидат в константу программы и test_structure.
     window = (
         "Linkul poate fi apăsat de altă persoană decât pacientul (de exemplu, cine are telefonul lui). "
         "Programul nu știe cine a apăsat și mută programarea.",

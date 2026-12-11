@@ -1,10 +1,4 @@
-"""Прод (L10): копия базы, её проверка, учение по восстановлению, проверка окружения, файлы развёртывания.
-
-Учение здесь — то же, что на чистой машине по DEPLOY.md: копия живой базы под
-работающим сервером, проверка копии (целостность, схема, подписи выдач),
-сервер на копии в чистой папке, и главное — файл лицензии из копии байт в
-байт тот же, что выдавал живой сервер.
-"""
+"""Прод: копия базы и учение по DEPLOY.md (файл лицензии из копии — байт в байт), окружение, файлы развёртывания."""
 import ast
 import importlib
 import json
@@ -178,7 +172,7 @@ def suite_check(res: Result) -> None:
         env["DP_LICENSE_KEY"] = str(s.dir / "нет.pem")
         rc, out = _tools(s, "check", env=env)
         res.ok("ключ не читается — препятствие", rc == 1 and "не прочитан" in out, out)
-        # отметка вывоза копий (02.10): нет — предупреждение; свежая — ok; старая — предупреждение
+        # отметка вывоза копий: нет — предупреждение; свежая — ok; старая — предупреждение
         rc, out = _tools(s, "check")
         res.ok("без отметки вывоза — предупреждение про pull-backups.ps1",
                rc == 0 and "ни разу не вывозили" in out and "pull-backups.ps1" in out, out)
@@ -289,10 +283,8 @@ def suite_files(res: Result) -> None:
                    for p in pips), str(pips))
     host = re.search(r'"DP_BASE_URL", "https://([^"]+)"', config).group(1)
     res.ok("Caddyfile: домен из умолчания DP_BASE_URL", host in caddy and host in example)
-    # 01.10, первый живой вход: Referrer-Policy no-referrer заставляет браузер
-    # слать Origin: null в POST обычной формы, и same_origin_post отвечает 403 на
-    # каждую форму за Caddy; fetch() и curl этого не воспроизводят. Политика —
-    # любая, кроме no-referrer; а Origin: null сервер обязан по-прежнему отвергать.
+    # Referrer-Policy no-referrer шлёт Origin: null в POST обычной формы — 403 на каждую форму за Caddy (fetch() и
+    # curl этого не воспроизводят); а Origin: null сервер обязан по-прежнему отвергать.
     policy = re.search(r"^\s*Referrer-Policy\s+(\S+)", caddy, re.M)
     res.ok("Caddyfile: Referrer-Policy не no-referrer (иначе Origin: null в формах → 403)",
            policy is not None and policy.group(1) != "no-referrer", policy.group(0) if policy else "нет строки")
@@ -327,8 +319,8 @@ def suite_files(res: Result) -> None:
     res.ok("DEPLOY.md: три вещи для восстановления и вариант на Windows",
            "Три вещи" in deploy_md and "run-windows.ps1" in deploy_md and "Планировщик" in deploy_md)
     res.ok("run-windows.ps1: те же команды", all(x in ps1 for x in ("app.tools check", "app.tools backup", "app.jobs", "uvicorn")))
-    # Вывоз копий на ПК (02.10): скрипт с BOM (PowerShell 5.1 читает без него cp1251 —
-    # грабля Cahul), ставит отметку, которую читает check, и проверяет копию ключом.
+    # Вывоз копий на ПК: скрипт с BOM (PowerShell 5.1 читает без него cp1251), ставит отметку,
+    # которую читает check, и проверяет копию ключом.
     pull_raw = (DEPLOY / "pull-backups.ps1").read_bytes()
     pull = pull_raw.decode("utf-8-sig")
     res.ok("pull-backups.ps1: UTF-8 с BOM, отметка last-pull, verify-backup, cloud.env и ключ",

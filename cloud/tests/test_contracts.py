@@ -1,12 +1,4 @@
-"""Документы поставщика в кабинете и экземпляр клиники (contracts.py, 29.10.2026).
-
-Договор лицензии и соглашение об обработке — общие PDF, подписанные Олегом один раз на версию
-(DP_CONTRACT, DP_DPA, как DP_DECLARATION): кабинет отдаёт их любому вошедшему, версия — дата из
-имени файла. Клиника может загрузить экземпляр со своей подписью: файл на диске рядом с базой,
-строка clinic_contracts; отдаётся только своей клинике и админке. Здесь: правила версии и имён,
-раздел и три PDF, отказы загрузки (не PDF, пусто, велико, не тот документ), чужая клиника — 404,
-админка, строка в письме о лицензии, `check` с файлами и без, вывоз папки.
-"""
+"""Документы поставщика в кабинете и экземпляр клиники (contracts.py): версия, загрузка, чужая — 404, письмо, check."""
 import pathlib
 import re
 import sqlite3
@@ -89,7 +81,7 @@ def suite_rules(res: Result) -> None:
     res.ok("PDF — по сигнатуре в первом КБ, не по имени",
            contracts.is_pdf(b"%PDF-1.7 x") and contracts.is_pdf(b"\xef\xbb\xbf junk %PDF-1.4")
            and not contracts.is_pdf(b"<html>%PDF") and not contracts.is_pdf(b"PK\x03\x04"))
-    # строка о документах — только когда договор на сервере есть (координатор 29.10): письмо не обещает
+    # строка о документах — только когда договор на сервере есть: письмо не обещает
     # документ, которого в кабинете нет; config читается при каждом письме — подменяется прямо здесь
     with tempfile.TemporaryDirectory() as d:
         f = pathlib.Path(d) / "contract-2026-10-29.pdf"
@@ -170,7 +162,7 @@ def suite_cabinet(res: Result) -> None:
                    and "<option value='contract'>" in page and "<option value='dpa'>" in page
                    and "<option value='declaratie'>" not in page, page[-5000:])
             res.ok("раздел: ещё нет загруженных — таблицы нет", "/clinica.pdf" not in page)
-            # акт акцепта (terms.py, 29.10) — та же страница показывает его строкой с ссылкой на печатный акт
+            # акт акцепта (terms.py) — та же страница показывает его строкой с ссылкой на печатный акт
             aid = "a_" + "ab" * 8
             _sql_w(s, "INSERT INTO terms_acceptances(id, clinic_id, version, actor, at, ip, source) VALUES(?,?,?,?,?,?,?)",
                    aid, cid, terms.CURRENT, "Ion Popescu", db.now_iso(), "203.0.113.5", terms.SRC_PAY)
@@ -273,7 +265,7 @@ def suite_migration(res: Result) -> None:
         raw = "appt:17:day_before:2026-11-03T08:00:00Z"
         _sql_w(s, "INSERT INTO sms_messages(clinic_id, idem, kind, sender, segments, state, sent_at, state_at) "
                   "VALUES(?,?,?,?,?,?,?,?)", cid, raw, "day_before", "DentPilot", 1, "sent", db.now_iso(), db.now_iso())
-        # как база до 29.10: обеих таблиц нет, версия 18
+        # как база до шага 19: обеих таблиц нет, версия 18
         _sql_w(s, "DROP TABLE clinic_contracts")
         _sql_w(s, "DROP TABLE terms_acceptances")
         _sql_w(s, "UPDATE schema_meta SET value='18' WHERE key='version'")
