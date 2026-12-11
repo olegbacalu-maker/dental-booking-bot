@@ -149,8 +149,10 @@ async def _fail(scope: str, text: str) -> None:
     if _s[key] != text:
         what = "Copia de rezervă zilnică" if scope == "local" else "Copia de rezervă externă"
         await db.log_clinic_event(EVENT_FAIL, f"{what} nu s-a făcut: {text}")
-    _s[key] = text
+    # сперва в базу, потом в память: экран видит отказ, только когда его уже
+    # помнит и перезапуск (см. run_external)
     await _remember(META_LOCAL_ERR if scope == "local" else META_EXT_ERR, text)
+    _s[key] = text
 
 
 def _local_last() -> datetime | None:
@@ -187,10 +189,11 @@ async def run_local() -> str | None:
         text = str(e) or repr(e)
         await _fail("local", text)
         return text
-    _s["local_at"] = _now()
-    _s["local_err"] = ""
-    await _remember(META_LOCAL, _iso(_s["local_at"]))
+    at = _now()
+    await _remember(META_LOCAL, _iso(at))     # сперва база, потом память: см. run_external
     await _remember(META_LOCAL_ERR, "")
+    _s["local_at"] = at
+    _s["local_err"] = ""
     if made is not None:
         log.warning("backup local: %s", made.name)
     return None
@@ -239,10 +242,14 @@ async def run_external() -> str | None:
         text = str(e) or repr(e)
         await _fail("ext", text)
         return text
-    _s["ext_ok_at"] = _now()
-    _s["ext_err"] = ""
-    await _remember(META_EXT_OK, _iso(_s["ext_ok_at"]))
+    # Сперва база, потом память. Наоборот экран уже говорил «отказ снят», а
+    # программу, закрытую в этот миг, старт поднимал со старым отказом: следующий
+    # такой же отказ считался той же полосой, и строки в ленте не было.
+    at = _now()
+    await _remember(META_EXT_OK, _iso(at))
     await _remember(META_EXT_ERR, "")
+    _s["ext_ok_at"] = at
+    _s["ext_err"] = ""
     log.warning("backup external: %s", made)
     return None
 
