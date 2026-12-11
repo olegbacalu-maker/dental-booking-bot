@@ -1,6 +1,4 @@
-"""Публичные страницы без входа (03.11, из main.py): robots.txt, форма пробного /proba,
-страница подтверждения ящика из письма (/confirma/<ключ>), скачивание программы /descarca,
-страница ответа пациента по ссылке из SMS (/r/<код>, короткий хост v.dentpilot.md — plink_page.py)."""
+"""Публичные страницы без входа: robots.txt, /proba, /confirma/<ключ>, /descarca, ответ пациента /r/<код>."""
 from __future__ import annotations
 
 import logging
@@ -23,7 +21,7 @@ def robots_txt() -> Response:
     return Response(robots.TXT, media_type="text/plain; charset=utf-8")
 
 
-# ---------- форма пробного периода (L14): публичная, без куки ----------
+# ---------- форма пробного периода: публичная, без куки ----------
 
 
 @router.get("/proba", response_class=HTMLResponse)
@@ -35,8 +33,7 @@ def trial_form() -> Response:
 def trial_submit(request: Request, name: str = Form(""), idno: str = Form(""), contact_name: str = Form(""),
                  email: str = Form(""), phone: str = Form(""), consent: str = Form(""),
                  website: str = Form("")) -> Response:
-    """Заявка: лимит с адреса, скрытое поле, чистые поля, одна клиника на IDNO/e-mail
-    (trial.submit), письмо Олегу; в approve — клинике «принято», в auto — файл."""
+    """Заявка: лимит, скрытое поле, чистые поля, одна клиника на IDNO/e-mail; approve — «принято», auto — файл."""
     if not auth.same_origin_post(request):
         return Response(status_code=403)
     ip = web.ip(request)
@@ -64,8 +61,7 @@ def trial_submit(request: Request, name: str = Form(""), idno: str = Form(""), c
 
 @router.get(emailconf.PAGE + "/{key}", response_class=HTMLResponse)
 def email_confirm_page(key: str) -> Response:
-    """Ссылка из письма: страница с кнопкой. ⛔ GET ничего не пишет — почтовые сканеры открывают
-    ссылки сами, и подтверждал бы сканер, а не человек."""
+    """Ссылка из письма: страница с кнопкой; GET ничего не пишет — подтверждал бы почтовый сканер, не человек."""
     with db.connect() as con:
         _, c = emailconf.by_link(con, key)
     if c is None:
@@ -87,7 +83,7 @@ def email_confirm_submit(request: Request, key: str) -> Response:
             return HTMLResponse(views.confirm_page("already"))
     return HTMLResponse(views.confirm_page("done"))
 
-# ---------- скачивание с сайта (L15): /descarca ----------
+# ---------- скачивание с сайта: /descarca ----------
 
 
 @router.get("/descarca")
@@ -100,7 +96,7 @@ def descarca(request: Request) -> Response:
     return RedirectResponse(url, status_code=302)
 
 
-# ---------- ответ пациента по ссылке из SMS (Premium волна 2а): /r/<код> ----------
+# ---------- ответ пациента по ссылке из SMS (Premium): /r/<код> ----------
 
 OG_IMAGE = pathlib.Path(__file__).resolve().parent / "assets" / "og-confirm.png"
 
@@ -120,8 +116,7 @@ def _dead(request: Request, lang: str) -> Response:
 
 @router.get(plink_page.PATH + "/{code}", response_class=HTMLResponse)
 def link_page(request: Request, code: str, l: str = "") -> Response:  # noqa: E741 — имя параметра в адресе
-    """Страница по ссылке из SMS. ⛔ Ничего не пишет — ни «открыто», ни счётчика в базе: её открывают роботы
-    превью раньше человека. Ответ — только POST ниже."""
+    """Страница по ссылке из SMS; ничего не пишет — её открывают роботы превью раньше человека."""
     now = datetime.now(timezone.utc)
     with db.connect() as con:
         row = plink.lookup(con, plink.norm(code))

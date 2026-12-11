@@ -1,25 +1,4 @@
-"""Провод к sms.md (S3): единственный модуль, который знает их API v3.
-
-Контракт — docs/dentpilot-2/sms.md › «sms.md — что известно» и спецификация
-`docs.sms.md` (OpenAPI 3.1, сверена 16.10): `https://api.sms.md/v3`, заголовок
-`X-Api-Token`, ответ в конверте `{status, httpCode, data}` (у списков ещё
-`meta`), отказ — `{status: "error", httpCode, code, errors}`; ветвиться по
-`code`, не по `message` (в проде он «An error occurred.»). Что делать с
-ответом — sms.py: здесь только запросы и их разбор, как maib.py у карт.
-
-Два вида неудачи, и путать их нельзя — от этого зависит, платит ли клиника:
-- `Unanswered` — ответа нет (таймаут, обрыв, 5xx, не JSON): sms.md МОГ
-  поставить SMS в очередь и списать деньги. Повтор вслепую — вторая SMS;
-  сперва ищут (`find`).
-- `Refused` — sms.md ответил отказом 4xx: в очередь не поставлено, денег не
-  взято. `http` и `code` говорят, временный ли он (429, наш баланс, токен)
-  или по существу (422: номер, имя, текст).
-
-⛔ Номер и текст SMS не попадают ни в лог, ни в текст исключения: запрос к
-sms.md несёт их в теле (отправка) и в адресе (поиск), поэтому ошибки
-называют запрос меткой, а не адресом. ⛔ Mock-провайдера здесь нет и не
-будет: тесты поднимают свой стенд и подставляют адрес через DP_SMSMD_BASE_URL.
-"""
+"""Провод к sms.md API v3; Unanswered (могли списать) ≠ Refused (не списано); номер и текст — ни в лог, ни в ошибку."""
 from __future__ import annotations
 
 import json
@@ -36,8 +15,8 @@ TIMEOUT = 10.0          # sms.md отвечает до доставки; про�
 FIND_PAGES = 3          # страниц по 15 при поиске потерянного ответа
 ALIAS_PAGES = 20        # страниц по 16 при сверке имён
 
-# Статусы сообщения — GET /v3/messages/statuses (1, 2, 3, 8, 9, 10) и письмо
-# sms.md 16.10 (11 Rejected). Не оплачиваются только 10 и 11.
+# статусы сообщения — GET /v3/messages/statuses и письмо sms.md (11 Rejected); не оплачиваются
+# только 10 и 11
 QUEUED, SENT, DELIVERED, UNKNOWN, UNDELIVERED, FAILED, REJECTED = 1, 2, 3, 8, 9, 10, 11
 FINAL = frozenset({DELIVERED, UNDELIVERED, FAILED, REJECTED})
 # Статусы имени отправителя (GET /v3/sender-aliases): 1 Active, 2 On Confirmation,
@@ -88,6 +67,7 @@ def _call(method: str, path: str, what: str, body: dict | None = None,
         payload = payload if isinstance(payload, dict) else {}
         errs = payload.get("errors")
         fields = tuple(sorted(str(k) for k in errs)) if isinstance(errs, dict) else ()
+        # ветвиться по `code`, не по `message`: в проде он «An error occurred.»
         raise Refused(what, e.code, str(payload.get("code") or "HTTP_" + str(e.code)), fields) from None
     except (urllib.error.URLError, OSError, ValueError) as e:
         raise Unanswered(f"{what}: {e.__class__.__name__}") from None
