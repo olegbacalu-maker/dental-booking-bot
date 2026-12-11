@@ -589,7 +589,7 @@ def suite_phones(res: Result) -> None:
 
 
 def suite_detach(res: Result) -> None:
-    """Отвязка записи Олегом уносит её телефоны и подписки."""
+    """Отвязка записи из админки уносит её телефоны и подписки."""
     with Server(env=ENV) as s:
         c = _enter(s, DIRECTOR)
         _register(s, c)

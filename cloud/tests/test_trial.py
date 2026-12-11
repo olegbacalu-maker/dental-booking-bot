@@ -1,10 +1,4 @@
-"""Форма пробного периода (L14): /proba, одна клиника на IDNO/e-mail, два режима, спам.
-
-Главное из cloud.md: второй запрос с тем же IDNO не выдаёт второй файл — и
-с тем же e-mail тоже, и после скрытой заявки тоже. Режимы: approve — заявка
-ждёт кнопки в админке, auto — файл сразу. Всё публичное — без куки, а всё,
-что отказано, — без строки в базе.
-"""
+"""Форма пробного периода /proba: одна клиника на IDNO и e-mail, режимы approve и auto, спам; отказ — без строки в базе."""
 import email
 import email.policy
 import json
@@ -83,7 +77,7 @@ def suite_auto(res: Result) -> None:
         res.check("журнал: trial_request с адресом",
                   _sql(s, "SELECT count(*) FROM audit WHERE what='trial_request' AND clinic_id=?", cid)[0][0], 1)
 
-        # повтор по IDNO с другим e-mail: клинике то же «принято», Олегу — «ПОВТОР», файла нет
+        # повтор по IDNO с другим e-mail: клинике то же «принято», поставщику — «ПОВТОР», файла нет
         n = len(_letters(s))
         r = anon.post("/proba", **dict(GOOD, email="alt@example.md", name="Altă Denumire"))
         res.ok("тот же IDNO: страница как у принятой заявки — форма не оракул",
@@ -184,8 +178,7 @@ def suite_hostile_multipart(res: Result) -> None:
 
 
 def suite_hits_sweep(res: Result) -> None:
-    """Лимиты в памяти (31.10, как paylink/login): ключ адреса, который больше не приходит,
-    выметается, когда его последняя отметка старше часа; живой ключ и лимиты в час — как были."""
+    """Лимиты в памяти, как у paylink и login: ключ адреса с отметкой старше часа выметается; живой — как был."""
     import time
     from app import trial
     saved = dict(trial._hits), list(trial._all), dict(trial._verify_hits), list(trial._swept)
@@ -284,7 +277,7 @@ def suite_approve(res: Result) -> None:
         r = Client(s.url).post("/proba", **GOOD)
         res.ok("почта не настроена: заявка принята, клиника заведена, без падения",
                r.status == 200 and "Cererea a fost primită" in r.body and len(_clinics(s)) == 1, f"{r.status}")
-    # auto, почта не настроена: файл выдан, письмо не ушло — клинике «принято», Олегу правда
+    # auto, почта не настроена: файл выдан, письмо не ушло — клинике «принято», поставщику правда
     with Server(env={"DP_TRIAL_MODE": "auto", "DP_MAIL_OUTBOX": "", "DP_SMTP_HOST": ""}) as s:
         r = Client(s.url).post("/proba", **GOOD)
         res.ok("auto без почты: файл выдан, страница «принято», а не «отправлено»",
@@ -301,7 +294,7 @@ def suite_approve(res: Result) -> None:
                and "Заявки на пробный период (1)" in Client(s.url).login().get("/admin").body, f"{r.status}")
 
 
-# ---------- заявка из программы (26.09): активация без файла ----------
+# ---------- заявка из программы: активация без файла ----------
 
 API = "/v1/trial"
 
@@ -387,7 +380,7 @@ def suite_program(res: Result) -> None:
                    for t, sub, _b, att in _letters(s)))
 
 
-# ---------- новый компьютер той же клиники: код на e-mail (26.09) ----------
+# ---------- новый компьютер той же клиники: код на e-mail ----------
 
 
 def _code_from(s: Server, to: str) -> str:
@@ -475,7 +468,7 @@ def suite_code(res: Result) -> None:
                len(code4) == 6 and _verify(anon, vid4, code4)[0] == 400, f"{vid4!r} {code4!r}")
 
 
-# ---------- повтор той же просьбы кода (09.11): двойной клик — один код ----------
+# ---------- повтор той же просьбы кода: двойной клик — один код ----------
 
 
 def _codes(s: Server, cid: str) -> list:
@@ -484,10 +477,7 @@ def _codes(s: Server, cid: str) -> list:
 
 
 def suite_code_repeat(res: Result) -> None:
-    """Первая посторонняя клиника (09.11): форма активации ушла дважды за 1,3 с — два письма с кодами,
-    программа ждала второй, первый ввод «неверный». Повтор того же просителя в trial.CODE_REPEAT —
-    тот же verify_id, без письма клинике и без второго письма Олегу; погашенный, просроченный за
-    окном и неотправленный код не переиспользуются; проситель другой — код свой."""
+    """Повтор того же просителя в trial.CODE_REPEAT — тот же verify_id без писем; погашенный, просроченный — новый."""
     from test_mail_tx import Smtp  # noqa: PLC0415 — стенд почты, который умеет думать и отказывать
     # чистое правило — на базе в памяти: кто просит, тот и получает прежний код
     con = sqlite3.connect(":memory:", isolation_level=None)

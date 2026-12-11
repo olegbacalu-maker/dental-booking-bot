@@ -1,9 +1,4 @@
-"""Поисковики: облако не попадает в выдачу (12.10.2026, письмо Search Console).
-
-Запрет — заголовком `X-Robots-Tag: noindex` на каждом ответе; robots.txt обход
-НЕ закрывает — иначе поисковик не увидит запрета, а адреса облака, на которые
-ссылается сайт, проиндексирует голыми (разбор — app/robots.py).
-"""
+"""Поисковики: облако закрыто заголовком `X-Robots-Tag: noindex` на каждом ответе, не robots.txt (app/robots.py)."""
 from __future__ import annotations
 
 import re
@@ -24,7 +19,7 @@ def suite(res: Result) -> None:
         res.ok("robots.txt отвечает 200 текстом", r.status == 200
                and r.headers.get("content-type", "").startswith("text/plain"), f"{r.status} {r.headers.get('content-type')}")
         res.ok("robots.txt — для всех роботов", "User-agent: *" in r.body, r.body)
-        # ⛔ «починить» его до Disallow: / — значит спрятать от поисковика сам запрет
+        # «починить» его до Disallow: / — значит спрятать от поисковика сам запрет
         # индексации: адрес /cont, на который ссылается сайт, ушёл бы в выдачу голым
         res.ok("robots.txt не закрывает обход целиком (запрет — заголовком)",
                not re.search(r"(?mi)^\s*Disallow:\s*/\s*$", r.body), r.body)
@@ -58,10 +53,7 @@ def suite(res: Result) -> None:
 
 
 def suite_root(res: Result) -> None:
-    """Корень облака — кабинет клиники, не админка (09.11): первая посторонняя клиника открыла
-    cloud.dentpilot.md/ и вписала свой e-mail во вход администратора. Гость с корня — ко входу
-    кабинета, вошедший — в свой кабинет; /admin — только прямым адресом, публичные страницы на
-    него не ссылаются."""
+    """Корень облака — кабинет клиники, не админка; /admin — только прямым адресом, публичные страницы на него не ссылаются."""
     with Server(env={"DP_TRIAL_MODE": "auto"}) as s:
         anon = Client(s.url)
         r = anon.get("/")

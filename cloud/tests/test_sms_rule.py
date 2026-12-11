@@ -1,14 +1,6 @@
-"""Правило SMS (S2): копия сервера против общего вектора и против копии программы.
-
-Сервер списывает пакет по СВОЕМУ счёту сегментов (`app/sms_rule.py`), а
-клиника видит счёт программы (`bot/app/core/sms_rule.py`). Импортов из bot/ у
-сервера нет, поэтому правило живёт дважды и сходится в двух местах:
-- общий вектор `tests/fixtures/sms/` — его же читает прогон движка
-  (`tests/test_sms_rule.py`);
-- сверка копий: модуль программы чистый и грузится по пути (как
-  `license_renew` в test_renew), и обе копии обязаны ответить одинаково на
-  тысячи текстов и номеров, которых в векторе нет.
-"""
+"""Правило SMS: копия сервера против общего вектора `tests/fixtures/sms/` и против копии программы."""
+# Сервер списывает пакет по своему счёту сегментов, клиника видит счёт `bot/app/core/sms_rule.py`; импортов из bot/
+# нет, поэтому правило живёт дважды: вектор читает и прогон движка, копии сверяются на текстах вне вектора.
 import json
 import random
 import sys
@@ -85,7 +77,7 @@ plan = load_by_path("sms_plan_bot", ROOT / "bot" / "app" / "core" / "sms_plan.py
 
 
 def suite_custom_twins(res: Result) -> None:
-    """Белый список личного текста (S6): копия сервера против sms_plan программы."""
+    """Белый список личного текста: копия сервера против sms_plan программы."""
     for name in ("PLACEHOLDERS", "REQUIRED", "CUSTOM_MAX"):
         res.check(f"{name} копий совпадают", getattr(sr, name), getattr(plan, name))
     cases = ["{clinica}: {ziua} {data} la {ora}", "{clinica} {data} {ora}", "Dr {medic} {clinica} {data} {ora}",

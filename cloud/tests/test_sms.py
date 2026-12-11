@@ -1,19 +1,4 @@
-"""SMS-пакет на сервере (S3): отправка без дубля, остаток, уведомление, ежедневная задача.
-
-sms.md здесь — СТЕНД в процессе теста (http.server), единственное место, где он
-существует: прод знает один адрес, DP_SMSMD_BASE_URL. Стенд говорит именами
-спецификации docs.sms.md v3 (конверт status/httpCode/data, X-Api-Token,
-POST /messages → id и segments, GET /messages с фильтрами, GET /messages/{id},
-/account/balance, /sender-aliases) и умеет ломаться так, как ломается
-настоящий: молчать, приняв сообщение («lost»), молчать, не приняв («drop»),
-отказывать 422/429/402.
-
-Главное из sms.md › «Сервер»: списание ДО вызова sms.md; повтор с тем же ключом —
-одна SMS и одно списание; молчание → поиск по номеру, имени и времени, без
-второй SMS; отказ по существу и 10/11 — возврат, 9 — нет; уведомление — только
-сигнал, состояние перепроверяется запросом; номера и текста нет ни в базе, ни
-в логе.
-"""
+"""SMS-пакет на сервере против стенда sms.md API v3; контракт — docs/dentpilot-2/sms.md › «Сервер (`cloud/`)»."""
 import email
 import email.policy
 import http.server
@@ -176,7 +161,7 @@ class FakeSmsMd:
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
 
     def env(self, **extra) -> dict:
-        # цены — тестовые: настоящие живут только в cloud.env Олега
+        # цены — тестовые: настоящие живут только в cloud.env
         e = {"DP_SMSMD_TOKEN": TOKEN, "DP_SMSMD_BASE_URL": self.url + "/v3", "DP_SMSMD_DLR_SECRET": DLR_SECRET,
              "DP_SMS_PACKS": "100:50,500:200", "DP_SMS_NAME_PRICE": "77", "DP_SMS_QUIET": "0-0",
              "DP_TRIAL_NOTIFY": "oleg@example.md", "DP_SMS_OFFERED": "1", **BANK_ENV}
@@ -403,7 +388,7 @@ def suite_send(res: Result) -> None:
             ref = r["reference"]
             st, r2 = prog.post("/v1/sms/order", pack=100)
             res.ok("вторая нота за тот же пакет не плодится — та же", st == 200 and not r2["created"] and r2["reference"] == ref)
-            # другой пакет при открытой ноте заменяет её (05.11, как нота абонемента): долг один, письмо уходит
+            # другой пакет при открытой ноте заменяет её (как нота абонемента): долг один, письмо уходит
             st, r3 = prog.post("/v1/sms/order", pack=500)
             res.ok("другой пакет — нота заменена: новая референция и письмо, прежняя отклонена, ожидающая одна",
                    st == 200 and r3["created"] and r3["reference"] != ref and r3["units"] == 500
@@ -500,7 +485,7 @@ def suite_send(res: Result) -> None:
             st, r = prog.send("appt:7:changed:2026-10-19T09:00")
             res.ok("после 429 повтор уходит: 200, списано снова один раз", st == 200 and _bal(s, cid) == 96
                    and _sql(s, "SELECT reason FROM sms_ledger WHERE message_id=? ORDER BY id", r["id"]) == [("send",), ("refund",), ("send",)])
-            # 402 у sms.md — наш счёт пуст: тревога Олегу
+            # 402 у sms.md — наш счёт пуст: тревога поставщику
             fake.mode = "402"
             before = len(_letters(s))
             st, r = prog.send("appt:8:day_before:2026-10-20T09:00")
@@ -511,7 +496,7 @@ def suite_send(res: Result) -> None:
             prog.send("appt:9:day_before:2026-10-20T09:00")
             res.ok("вторая тревога в тот же день не шлётся", len(_letters(s)) == before + 1)
             fake.mode = "ok"
-            # sms.md насчитал иначе: его число истинно, строка fix, письмо Олегу
+            # sms.md насчитал иначе: его число истинно, строка fix, письмо поставщику
             fake.segments_override = 2
             before = len(_letters(s))
             st, r = prog.send("appt:10:day_before:2026-10-21T09:00")
@@ -534,13 +519,13 @@ def suite_send(res: Result) -> None:
             st, acc = prog.get("/v1/sms/account")
             res.ok("счёт после всего: остаток 94, от имени Clinica Test, использовано сегодня 6",
                    acc["balance"] == 94 and acc["from"] == "Clinica T" and acc["used_today"] == 6 and acc["blocked"] == "", acc)
-            # ⛔ номер и текст — ни в базе, ни в логе, ни в журнале
+            # номер и текст — ни в базе, ни в логе, ни в журнале
             dump, log = _dump(s), s.log()
             res.ok("цифр номера и текста SMS нет в базе", DIGITS not in dump and "reaminteste" not in dump and "69 123" not in dump)
             res.ok("цифр номера и текста SMS нет в логе сервера", DIGITS not in log and "reaminteste" not in log, log[-1500:])
             res.ok("в журнале нет строк на сообщения",
                    _one(s, "SELECT count(*) FROM audit WHERE what LIKE 'sms_%'") == 3)   # sms_sender, sms_name, sms_pack
-            # ключ программы несёт id и время визита — в базе он только хешем (29.10, план § 2.4 п. 1)
+            # ключ программы несёт id и время визита — в базе он только хешем
             idems = [i for (i,) in _sql(s, "SELECT idem FROM sms_messages")]
             res.ok("в базе нет строки вида appt: — ключи хешированы (64 hex)",
                    idems and not any(i.startswith("appt:") for i in idems)
@@ -571,7 +556,7 @@ def suite_send(res: Result) -> None:
                    and _sql(s, "SELECT reason, note FROM sms_ledger WHERE clinic_id=?", cid_t) == [("bonus", "perioada de probă")])
             st, r = prog_t.send("appt:1:day_before:x")
             res.ok("пробный шлёт от DentPilot", st == 200 and fake.sent[-1]["from"] == "DentPilot" and r["balance"] == 29)
-            # «Rechemări» (30.10): вид recall принят, ключ программы `recall:<pid>:<sid>:<cycle>`
+            # «Rechemări»: вид recall принят, ключ программы `recall:<pid>:<sid>:<cycle>`
             # проходит IDEM_RE; списание и дедупликация — те же, что у напоминаний
             st, r = prog_t.send("recall:7:hygiene:41", kind="recall")
             res.ok("вид recall принят: 200, сегмент списан (28)", st == 200 and r["ok"] and r["balance"] == 28, repr(r))
@@ -661,9 +646,7 @@ def suite_dlr(res: Result) -> None:
 
 
 def suite_dlr_log(res: Result) -> None:
-    """Секрет уведомлений — мимо журнала доступа (16.10: на живом сервере путь
-    `/v1/smsmd/dlr/<секрет>` лежал в `docker compose logs` целиком). Сервер — с
-    журналом доступа, как в проде (`--log-level info`); без фильтра набор красный."""
+    """Секрет уведомлений — мимо журнала доступа; сервер с журналом доступа, как в проде (`--log-level info`)."""
     res.check("маска: секрет пути", logmask.mask('1.2.3.4:0 - "POST /v1/smsmd/dlr/abc123 HTTP/1.1" 200'),
               '1.2.3.4:0 - "POST /v1/smsmd/dlr/<секрет> HTTP/1.1" 200')
     res.check("маска: и с запросом после пути", logmask.mask("/v1/smsmd/dlr/abc?x=1"), "/v1/smsmd/dlr/<секрет>?x=1")

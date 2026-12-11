@@ -1,24 +1,4 @@
-"""Оплата картой через maib Checkout (L12): ссылка, callback, статус, ежедневная задача.
-
-maib здесь — СТЕНД в процессе теста (http.server), и это единственное место,
-где он существует: прод знает один адрес, DP_MAIB_BASE_URL. Стенд говорит
-теми же именами, что документация maib e-Commerce Checkout API v2 (auth/token,
-checkouts, checkouts/{id}, payments/{id}, payments/{payId}/refund,
-payments/refunds/{id}; callback с подписью в заголовках; сверено 30.10.2026,
-копии страниц, OpenAPI и Postman — D:\\DentProject\\sandbox\\maib-checkout\\docs),
-отказывает так же, как она описывает (поля checkout — 42005/42006, POST без
-Content-Type — 415, отозванный токен — 401, IP — 403, возврат неоплаченного —
-44002, неизвестный checkout — 43001), и подписывает callback построчной записью
-ПРИМЕРА maib на PHP (`hash_hmac('sha256', $json . '.' . $timestamp, $key,
-true)`), независимой от app/maib.py. Сам пример проверяется образцом из
-документации (`DOC_*`) — так провод сервера держится документированной формы,
-а не самого себя.
-
-Исходы callback из cloud.md: успешный (продление, файл, письмо), повторный
-(ничего), битый (400, ничего), чужой (404, ничего). И главный инвариант:
-callback — только сигнал; оплачено лишь то, про что сам maib (статус checkout)
-сказал Completed с исполненным платежом.
-"""
+"""Оплата картой через стенд maib Checkout v2: ссылка, callback, статус, задачи; разбор — docs/dentpilot-2/cloud.md › «Оплата»."""
 import base64
 import email
 import email.policy
@@ -56,10 +36,8 @@ HOST = "https://checkout.maib.md/"      # вид checkoutUrl из примера
 D = timedelta(days=1)
 
 
-# Образец из документации: «Callback Notifications» › «Signature Example»
-# (docs.maibmerchants.md/checkout/api-reference/callback-notifications.md, 30.10.2026).
-# Тело — ровно как там: пробелы после двоеточий и «50.00» — повторная сериализация
-# (json.dumps) дала бы другие байты, поэтому подпись считается над сырым телом.
+# Образец документации maib («Callback Notifications» › «Signature Example») байт в байт: json.dumps дал бы
+# другие пробелы и «50.0», поэтому подпись считается над сырым телом.
 DOC_BODY = (
     '{"checkoutId": "5a4d27a4-79f5-426b-9403-cccdeee81747","terminalId": "T1234567","amount": 1234.56,'
     '"currency": "MDL","completedAt": "2024-11-23T19:35:00.6772285+02:00","payerName": "John",'
@@ -470,7 +448,7 @@ def suite_flow(res: Result) -> None:
                     ("подпись не ASCII (заголовок — latin-1)", raw, dict(heads, **{"X-Signature": "sha256=é" + heads["X-Signature"][8:]})),
                     ("без заголовков подписи", raw, {}),
                     ("метка не число", raw, dict(heads, **{"X-Signature-Timestamp": "abc"})),
-                    # Python 3.13: int() строки длиннее 4300 цифр — ValueError, был анонимный 500
+                    # Python 3.13: int() строки длиннее 4300 цифр — ValueError, без разбора — анонимный 500
                     ("метка из 5000 цифр", raw, dict(heads, **{"X-Signature-Timestamp": "1" * 5000}))):
                 r = c._do(CALLBACK, data, {"Content-Type": "application/json", **h})
                 res.check(f"битый callback — {label}: 400", r.status, 400)
@@ -560,9 +538,7 @@ def suite_flow(res: Result) -> None:
 
 
 def suite_duplicate(res: Result) -> None:
-    """Карта прошла ПОСЛЕ того, как нота закрыта другим путём (02.10): деньги клиники у нас
-    дважды — второй платёж зачитывается следующим периодом, один раз, и callback, и
-    ежедневная задача, если callback потерялся."""
+    """Карта прошла после того, как нота закрыта другим путём: второй платёж — следующим периодом, один раз."""
     fake = FakeMaib()
     try:
         with Server(env={**BANK_ENV, **fake.env}) as s:
@@ -644,8 +620,7 @@ def suite_duplicate(res: Result) -> None:
 
 
 def suite_daily(res: Result) -> None:
-    """Ежедневная задача с maib: в счёте — страница оплаты (ссылка maib рождается по клику,
-    23.10), оплата картой замечена без callback."""
+    """Ежедневная задача с maib: в счёте — страница оплаты, не ссылка maib; оплата картой замечена без callback."""
     fake = FakeMaib()
     try:
         with Server(env={**BANK_ENV, **fake.env}) as s:
@@ -723,8 +698,7 @@ def _cards(s: Server) -> tuple[int, str]:
 
 
 def suite_hourly(res: Result) -> None:
-    """`app.jobs cards` раз в час (02.11): не дошли ни callback, ни возврат браузера — оплату
-    картой моложе суток зачитывает час, а не утренняя задача. Старше суток — забота daily."""
+    """`app.jobs cards` раз в час: оплату картой моложе суток без callback и возврата браузера зачитывает он, старше — daily."""
     fake = FakeMaib()
     try:
         with Server(env={**BANK_ENV, **fake.env}) as s:
@@ -844,13 +818,8 @@ def _together(*calls) -> list:
 
 
 def suite_race(res: Result) -> None:
-    """maib почти одновременно шлёт callback и возвращает браузер на /pay/ok (30.10, ревью):
-    обе ветки читают платёж и зовут settle. В отложенной транзакции WAL та, что прочитала
-    до коммита соседки, при записи сразу получает «database is locked» (busy timeout не
-    ждёт устаревший снимок) — 500. settle обязан идти под замком записи с начала
-    (db.connect(immediate=True)): вторая ждёт первую, перечитывает и видит «уже оплачено».
-    Пауза внутри первой транзакции — письмо после оплаты на медленный стенд SMTP.
-    Второй круг — то же втроём, с кнопкой «Проверить» админки."""
+    """callback maib и возврат браузера на /pay/ok разом: settle под замком записи с начала — вторая ждёт, не 500."""
+    # пауза внутри первой транзакции — письмо на медленный стенд SMTP; второй круг — втроём, с «Проверить» админки
     fake, smtp = FakeMaib(), SlowSmtp()
     try:
         with Server(env={**BANK_ENV, **fake.env, **smtp.env}) as s:
@@ -916,12 +885,8 @@ def _pay_page(s: Server, c: Client, cid: str) -> str:
 
 
 def suite_slow(res: Result) -> None:
-    """maib думает — соседи пишут (30.10, ревью, шаг 4): клик «Plătește cu cardul» и нота
-    картой из админки ждали maib (до 15 с на вызов) ПОД замком записи, и каждая соседняя
-    запись (callback, /v1/license, кабинет) ждала с ними, а дольше 10 с — «database is locked».
-    Сеть — вне транзакции: запись программы другой клиники проходит, пока maib ещё думает.
-    И Р1: maib отказал на «Выставить ноту» картой — нота остаётся «переводом», админ видит
-    maib_failed и позже жмёт «ссылка»."""
+    """maib думает — соседи пишут: сеть вне транзакции, запись другой клиники проходит; отказ maib — нота переводом."""
+    # под замком записи соседи ждали бы maib до 15 с на вызов, а дольше 10 с — «database is locked»
     fake = FakeMaib()
     slow = 4.0
     try:
@@ -977,7 +942,7 @@ def suite_slow(res: Result) -> None:
             res.ok("запись программы во время «Выставить ноту» картой — 200 за < 2 с, раньше ответа maib",
                    w.status == 200 and took < 2.0 and w_end < c_end, f"{w.status} {took:.1f} с")
 
-            # 3) Р1: maib отказал — нота остаётся переводом, письмо с ней ушло, «ссылка» позже
+            # 3) maib отказал — нота остаётся переводом, письмо с ней ушло, «ссылка» позже
             cid3 = _clinic(c, name="Clinica Refuz", idno="6666666666666", email="refuz@example.md")
             n = len(_letters(s))
             fake.forbid = True
@@ -1009,7 +974,7 @@ def suite_slow(res: Result) -> None:
         fake.close()
 
 
-# 5c: confirm по строке, прочитанной до чужого коммита — подпроцесс на базе сервера
+# confirm по строке, прочитанной до чужого коммита, — подпроцесс на базе сервера
 _STALE = """
 import json, sys
 from app import db, payments
@@ -1033,9 +998,7 @@ print(json.dumps([out, n]))
 
 
 def suite_mismatch(res: Result) -> None:
-    """Р2 (30.10): maib сказал OK, а сумма или валюта не наши — не подтверждать, журнал
-    card_mismatch один раз на попытку; поля нет — подтверждать с предупреждением в логе.
-    И 5c: confirm по устаревшей строке — not_pending до продления."""
+    """maib сказал OK, а сумма или валюта не наши — не подтверждать; confirm по устаревшей строке — not_pending."""
     fake = FakeMaib()
     try:
         with Server(env={**BANK_ENV, **fake.env}) as s:
@@ -1095,7 +1058,7 @@ def suite_mismatch(res: Result) -> None:
                    json.loads(r.body).get("outcome") == "waiting" and _payment(s, cid)["status"] == "pending"
                    and len(lines(cid)) == 1 and "'EUR'" in lines(cid)[0][1], f"{r.body} {lines(cid)!r}")
 
-            # полей нет — подтверждаем как раньше, предупреждение в лог
+            # полей нет — подтверждаем, предупреждение в лог
             cid, p = note("Clinica Fara Suma")
             fake.pays[p["provider_id"]]["payment"]["amount"] = None
             fake.pays[p["provider_id"]]["body"]["currency"] = None
@@ -1105,7 +1068,7 @@ def suite_mismatch(res: Result) -> None:
                    and until(cid) > f"{v:%Y-%m-%d}" and not lines(cid), r.body)
             res.ok("лог: предупреждение «без сверки»", "подтверждаю без сверки" in s.log(), s.log()[-600:])
 
-            # 5c: строка прочитана до чужого коммита — confirm не продлевает
+            # строка прочитана до чужого коммита — confirm не продлевает
             cid = _clinic(c, name="Clinica Snapshot", idno="1999999999990", email="snap@example.md")
             c.post(f"/admin/clinics/{cid}/issue", kind="dates", valid_until=f"{v:%Y-%m-%d}", grace_days="14")
             c.post(f"/admin/clinics/{cid}/payments", months="1", amount="", send="", method="transfer")
@@ -1121,7 +1084,7 @@ def suite_mismatch(res: Result) -> None:
 
 
 def suite_off(res: Result) -> None:
-    """Без DP_MAIB_*: карт нет, всё остальное как в шаге 1."""
+    """Без DP_MAIB_*: карт нет, всё остальное — как при оплате переводом."""
     with Server(env={**BANK_ENV, "DP_MAIB_PROJECT_ID": "v1-project"}) as s:
         c = Client(s.url).login()
         cid = _clinic(c)
@@ -1151,9 +1114,7 @@ def suite_off(res: Result) -> None:
 
 
 def suite_sandbox_live(res: Result) -> None:
-    """Песочница maib на боевом DP_BASE_URL (02.11): `tools check` не пишет «ok» — тестовой картой
-    продлилась бы настоящая лицензия. Сеть не нужна: прокси на мёртвый порт, токен падает, а
-    предупреждение от токена не зависит."""
+    """Песочница maib на боевом DP_BASE_URL: `tools check` не пишет «ok» — тестовой картой продлилась бы настоящая лицензия."""
     sandbox, live = "https://sandbox.maibmerchants.md", "https://cloud.dentpilot.md"
     res.ok("песочница + боевой адрес → предупреждение «настоящую лицензию»",
            "настоящую лицензию" in tools.maib_pairing(sandbox, live + "/"))
@@ -1161,6 +1122,7 @@ def suite_sandbox_live(res: Result) -> None:
     res.check("песочница у машины разработчика — законно", tools.maib_pairing(sandbox, "http://127.0.0.1:8000"), "")
     res.check("регистр адреса не обходит", bool(tools.maib_pairing("https://SANDBOX.maibmerchants.md", "https://Cloud.DentPilot.md")),
               True)
+    # сеть не нужна: прокси на мёртвый порт, токен падает, а предупреждение от токена не зависит
     dead = f"http://127.0.0.1:{free_port()}"
     with Server(env=BANK_ENV) as s:
         def check(maib_url: str) -> str:
@@ -1179,8 +1141,7 @@ def suite_sandbox_live(res: Result) -> None:
 
 
 def suite_wire(res: Result) -> None:
-    """Провод app/maib.py напрямую против документации Checkout (30.10.2026): образец
-    подписи, поля checkout, перевод статусов, отозванный токен, 403, возврат денег."""
+    """Провод app/maib.py против документации Checkout: подпись, поля checkout, статусы, отозванный токен, 403, возврат."""
     res.check("пример PHP на стенде даёт подпись образца документации", _php_sign(DOC_BODY, DOC_TS, DOC_KEY),
               DOC_SIGNATURE)
     res.check("провод: подпись образца документации",
@@ -1263,7 +1224,7 @@ def suite_wire(res: Result) -> None:
                               ("Expired", None, "TIMEOUT"), ("Abandoned", None, "TIMEOUT"),
                               ("Cancelled", None, "CANCELLED"), ("Failed", None, "FAILED"),
                               ("Somewhere", None, "PENDING"),
-                              ("Waitingforinit", None, "CREATED")):     # так ответила живая песочница 30.10
+                              ("Waitingforinit", None, "CREATED")):     # так ответила живая песочница
             fake.set_status(cid, st)
             res.check(f"статус: {st} → {want}", maib.info(cid)["status"], want)
         res.ok("незнакомый статус — ожидание и строка в логе",

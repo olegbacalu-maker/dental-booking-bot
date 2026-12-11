@@ -1,18 +1,4 @@
-"""Образцы закона 195 в кабинете клиники (modele.py, 31.10.2026): «Modele pentru clinică».
-
-Что держит набор:
-- исходники нашлись: каждый образец словаря — файл в assets/modele, HTML, дата редакции на листе =
-  дата в словаре; ключ образца не совпадает с ключом вкладки кабинета; в листах нет русских
-  комментариев разработчика и нет снятого (бот Telegram, бумаги 3/5/6, «PROIECT»);
-- основания «Informarea pacienților» те же, что у листа пациента программы (acord.py): без пакета
-  SMS — «telefon sau e-mail», с ним — «telefon, e-mail sau SMS»;
-- подстановка реквизитов — только через html.escape, пустое поле остаётся жёлтым «…»;
-- сторож доступа: без входа — на вход; каждый образец под входом — 200, no-store, noindex;
-  неизвестный — 404; филиал по `?c=` — его реквизиты; чужая `?c=` и вход кнопкой программы
-  филиала к главной — на кабинет, без данных;
-- вкладка «Documente» ведёт на каждый образец (с `?c=` у кабинета с филиалами), без id у карточки;
-- галочка SMS отмечена только у клиники с работающим пакетом; письмо о лицензии называет образцы.
-"""
+"""Образцы закона 195 в кабинете клиники («Modele pentru clinică», modele.py): файлы, тексты, подстановка, доступ."""
 import pathlib
 import re
 from html.parser import HTMLParser
@@ -89,8 +75,8 @@ def suite_rules(res: Result) -> None:
     res.ok("снятое не вернулось: бот Telegram, «PROIECT», бумаги 3/5/6 как документы клиники",
            "Telegram" not in allp and "PROIECT" not in allp and "documentul 5" not in allp
            and "documentele 5–6" not in allp and "două exemplare" not in allp and "qr-print" not in allp, "")
-    # Олег 31.10 (вопрос 2): про доступ поставщика вне SMS лист молчит — ни строки об удалённой помощи,
-    # ни обратных абсолютных утверждений, которые спорили бы с DPA 30.10 (§ 1.1, 2.3)
+    # о доступе поставщика вне SMS лист молчит: ни строки об удалённой помощи, ни абсолютных утверждений,
+    # которые спорили бы с DPA (§ 1.1, 2.3)
     gone = ("Alte transmiteri nu au loc", "NU are acces", "nu se transmit terților", "nu părăsesc calculatorul",
             "pot fi transmise doar", "Asistență rapidă", "asistență la distanță")
     res.ok("о доступе поставщика вне SMS образцы молчат: ни «nu are acces»/«alte transmiteri nu au loc», "

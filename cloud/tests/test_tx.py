@@ -1,14 +1,5 @@
-"""Транзакции оплаты картой (30.10, ревью): разбор исходников `ast`, сервер не поднимается.
-
-settle — только под замком записи с начала (`db.connect(immediate=True)`). Отложенная
-транзакция WAL, которая уже прочитала, при записи сразу получает «database is locked»,
-если соседка успела закоммитить: busy timeout устаревший снимок не ждёт. maib почти разом
-шлёт callback и возвращает браузер на /pay/ok — вторая ветка падала 500 (test_maib.suite_race).
-Тест гонки держит это, пока внутри транзакции есть пауза (письмо); сторож — всегда.
-
-С 06.11 то же правило — для КАЖДОЙ транзакции, которая пишет (suite_write_lock, в конце файла):
-500 «database is locked» на /v1/license в бою — та же отложенная транзакция, не про оплату.
-"""
+"""Транзакции облака разбором `ast`: пишущая — под замком с начала, сеть и письма — после commit; сервер не поднимается."""
+# test_maib.suite_race держит замок, пока в транзакции есть пауза (письмо); этот сторож — всегда
 import ast
 import copy
 import re
@@ -128,44 +119,26 @@ def suite_settle_lock(res: Result) -> None:
                any(b.endswith(" " + func) for b in mbad), repr(mbad))
 
 
-# ---------- письма — после commit (шаг 3) ----------
-# SMTP держит до 30 с (mail.send, timeout=30); внутри транзакции это время замка записи, и
-# соседние записи (callback, лицензия) падают через 10 с ожидания. Отправка — только вне
-# `with db.connect`: письмо собирается в транзакции (payments.notify_paid, license.letter_latest,
-# sms.letter_*), уходит после commit (payments.outbox → send_paid → mail.deliver).
+# ---------- письма — после commit ----------
+# SMTP держит до 30 с: в транзакции это замок записи, соседи падают через 10 с; письмо собирается внутри, уходит после.
 
-# main.py, роутеры routes_*.py и их общие помощники web.py (03.11, разнос main.py) — по имени
-# файла, не списком: новый роутер мимо сторожа не пройдёт
 def in_scope(fname: str) -> bool:
-    """Область сторожей писем и сети maib — ВСЯ cloud/app (06.11). До того — main.py, роутеры,
-    web.py, jobs.py, payments.py: транзакции sms.py и trial.py стояли мимо, и тревога Олегу из
-    отправки SMS шла под замком записи незамеченной. Файл не из области молча зеленеет — поэтому
-    области-списка нет."""
+    """Область сторожей писем и сети — вся cloud/app: файл вне списка-области молча зеленел бы, поэтому списка нет."""
     return True
 
 
 # Отправляющие сами по себе; `send` без модуля — mail.send, переданный параметром (jobs, sms)
 SEND_BASE = {"mail.send", "mail.deliver"}
 
-# Где письма собираются в транзакции и уходят через outbox — 7 мест оплаты решения Р4:
-# callback, возврат браузера, ежедневная задача, «Проверить» (_settle_now), «Подтвердить»,
-# «Зачесть повторный», кнопка карты (_card_go); и письмо с нотой (шаг 4): страница оплаты,
-# кабинет, общая нота, «Выставить ноту», «Ссылка на карту», «Письмо» из админки; нота SMS из
-# кабинета (05.11, cont_sms_note). С 06.11 — и все остальные письма облака: пробный из формы,
-# программы и кабинета, «Adaugă clinică», нота SMS из программы, файл письмом из админки (после
-# выдачи и кнопкой), тревоги Олегу из отправки SMS, уведомления о доставке и опроса.
-# Список ВКЛЮЧАЕТ требование — переименуют, и «найдены» покраснеет, а не позеленеет тихо.
+# Где письма собираются в транзакции и уходят через outbox: оплата, ноты, пробный, кабинет, админка, SMS. Список
+# включает требование — переименуют, и «найдены» покраснеет, а не позеленеет тихо.
 OUTBOX_HOLDERS = {"_maib_callback", "_returned", "settle_cards", "payment_check", "payment_confirm",
                   "payment_repeat", "card_go", "pay_link_submit", "cont_note", "cont_sms_note", "_group_submit",
                   "payment_new", "payment_link", "payment_mail",
                   "trial_submit", "_trial_program", "cont_register_submit", "cont_add_submit", "_sms_order",
                   "clinic_issue", "clinic_email", "submit", "recheck", "poll", "cont_access_remove"}
 
-# Отправка внутри транзакции, оставленная НАМЕРЕННО, — «файл:функция → вызов», с причиной.
-# Сейчас таких нет. До 06.11 их было девять (не письма об оплате: нота SMS из программы, пробный из
-# формы / программы / кабинета, «Adaugă clinică», файл письмом из админки, письмо о сроке задачи):
-# все вынесены за commit — письмо собирается в транзакции, уходит после неё (payments.outbox,
-# mail.deliver), как письма оплаты с 30.10.
+# Отправка внутри транзакции, оставленная НАМЕРЕННО, — «файл:функция → вызов», с причиной. Сейчас таких нет.
 MAIL_IN_TX: dict[str, str] = {}
 
 
@@ -259,7 +232,7 @@ def _func(tree: ast.Module, func: str) -> ast.FunctionDef:
 
 
 def _where(trees: dict, func: str) -> str:
-    """Файл, где определена функция: маршруты и помощники живут по роутерам (03.11)."""
+    """Файл, где определена функция: маршруты и помощники живут по роутерам."""
     return next(f for f, tree in trees.items() for node in ast.walk(tree)
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == func)
 
@@ -291,9 +264,7 @@ def _prepend(trees: dict, fname: str, func: str, src: str) -> dict:
 
 
 def suite_mail_after_commit(res: Result) -> None:
-    """Письма — после commit: ни mail.send, ни отправляющей функции внутри `with db.connect`
-    нигде в cloud/app (с 06.11 — все письма облака, не только оплата), кроме названных исключений
-    (их нет); и пары."""
+    """Письма — после commit: ни mail.send, ни отправляющей внутри `with db.connect` во всей cloud/app; и пары."""
     trees = _trees()
     need = {"routes_pay.py", "routes_admin_pay.py", "routes_cont.py", "web.py", "routes_program.py", "routes_admin.py",
             "jobs.py", "payments.py", "license.py", "sms.py", "mail.py"}
@@ -339,7 +310,7 @@ def suite_mail_after_commit(res: Result) -> None:
                                                             "payment_new", "payment_link", "payment_mail")}
     res.ok("пара: сборка письма с нотой начала отправлять — красные все шесть мест ноты",
            hit <= set(m), sorted(hit - set(m)))
-    # пары 06.11: письма вне оплаты — заявка, кабинет, задача, SMS
+    # пары: письма вне оплаты — заявка, кабинет, задача, SMS
     _, _, m = mail_check(_inject(trees, "sms.py", "submit", "mail.send('a', 'b', 'c')"))
     res.ok("пара: mail.send в транзакции отправки SMS (sms.py — в области) — красный",
            "sms.py:submit → mail.send" in m, repr(m))
@@ -385,12 +356,8 @@ def suite_mail_after_commit(res: Result) -> None:
            "routes_cont.py:cont_access_remove → payments.outbox" in m, repr(m))
 
 
-# ---------- сеть maib — вне транзакции (шаг 4) ----------
-# maib думает до maib.TIMEOUT (15 с) на вызов; клик «Plătește cu cardul» и нота картой из
-# админки держали его под замком записи, и соседние записи (callback, /v1/license, кабинет)
-# ждали с ними, а дольше 10 с — «database is locked» (test_maib.suite_slow). Сеть — только
-# вне `with db.connect`: снимок (payments.card_plan) → commit → maib (card_ask) → короткая
-# транзакция ответа (card_record, settle).
+# ---------- сеть maib — вне транзакции ----------
+# maib думает до maib.TIMEOUT на вызов: снимок (card_plan) → commit → maib (card_ask) → короткая транзакция ответа.
 
 # Вызов maib внутри транзакции, оставленный НАМЕРЕННО, — с причиной. Сейчас таких нет.
 NET_IN_TX: dict[str, str] = {}
@@ -527,19 +494,10 @@ def suite_download_outside_tx(res: Result) -> None:
            hit <= set(m), sorted(hit - set(m)))
 
 
-# ---------- транзакция, которая пишет, — под замком записи с начала (06.11) ----------
-# Бой, 06.11: 500 на GET /v1/license — «database is locked». Программа на старте шлёт три запроса
-# разом; license_renew шёл отложенной транзакцией: прочёл клинику, потом писал след запроса. SQLite
-# у транзакции, которая УЖЕ читает, замок записи не ждёт (busy timeout — только до первого чтения):
-# сосед держит замок или успел закоммитить — отказ сразу. Отсюда правило: `with db.connect`, в
-# котором есть запись, открыт с immediate=True. Запись — SQL-литерал INSERT / UPDATE / DELETE /
-# REPLACE или вызов функции, которая пишет на чужом `con` (сама или по цепочке). Транзакции, где
-# запись стоит первой, отложенными были безопасны (замок берётся с ожиданием) — правило одно на
-# всех: «сперва запись» молча кончается с первой добавленной выше строкой чтения.
-# Живой тест — tests/test_lock.py (сосед держит замок, запрос обязан ждать).
-# ⚠️ Чего сторож не видит: SQL, собранный не литералом (переменная модуля, строка, начатая
-# не-литералом), и вызов функции, пришедшей параметром (`send`).
+# ---------- транзакция, которая пишет, — под замком записи с начала ----------
+# immediate=True и там, где запись первая: «сперва запись» молча кончается с первой строкой чтения выше.
 
+# Сторож не видит SQL, собранный не литералом, и функцию, пришедшую параметром (`send`); живой тест — test_lock.py.
 WRITE_SQL = re.compile(r"^\s*(INSERT\s+(OR\s+\w+\s+)?INTO|UPDATE\s+(OR\s+\w+\s+)?\w+\s+SET|DELETE\s+FROM"
                        r"|REPLACE\s+INTO)\b", re.I)
 SQL = "SQL"          # метка записи литералом — в нарушении «файл:функция → SQL»
@@ -552,7 +510,7 @@ WRITE_NAMES = {"db.audit", "fleet.touch", "terms.record", "paylink.create", "con
 # Кто только читает: цепочка не должна разрастись до «пишут все»
 READ_NAMES = {"web.clinic", "web.payment", "sms.account", "sms.balance", "sms.states", "sms.blocked",
               "terms.headers", "fleet.of_clinic", "payments.of_clinic", "payments.debt_of", "account.clinics"}
-# Чьи транзакции переведены на замок с начала 06.11 — у каждой пара «без immediate — красный»
+# Чьи транзакции под замком с начала — у каждой пара «без immediate — красный»
 WRITE_HOLDERS = {"license_renew", "_sms_clinic", "submit", "descarca", "_cont_dashboard", "cont_edit",
                  "cont_receipt", "cont_sms_form", "login", "trial_decline", "clinic_new", "sms_export",
                  "sms_test", "clinic_edit", "clinic_issue", "clinic_tier", "account_detach", "payment_receipt",
@@ -561,10 +519,7 @@ WRITE_HOLDERS = {"license_renew", "_sms_clinic", "submit", "descarca", "_cont_da
 READ_HOLDERS = {"clinics", "clinic_card", "audit_log", "issue_file", "email_confirm_page"}
 
 # Пишущая транзакция, оставленная отложенной НАМЕРЕННО, — «файл:функция → первая запись», с причиной.
-# Сейчас таких нет. До 06.11 их было четыре (письмо о сроке задачи, «Au rămas N SMS», тревога о
-# балансе sms.md, «отправить файл письмом» админки): письмо уходило ВНУТРИ транзакции ДО первой
-# записи, и замок с начала держал бы запись всего сервера на время SMTP. Письма вынесены за commit
-# (mail.deliver после транзакции: отправить → отметить) — причина исчезла, транзакции под замком.
+# Сейчас таких нет.
 DEFERRED_WRITE: dict[str, str] = {}
 
 
