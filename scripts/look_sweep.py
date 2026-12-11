@@ -82,6 +82,8 @@ CLOCK_JS = ("(() => { const D = Date, off = %d;"
             " Object.setPrototypeOf(F, D); window.Date = F; })()")
 # середина утра: позади — finalizate и неявки, сейчас — в кабинете, впереди — приёмная и звонки
 GRID_CLOCK = "11:40"
+# кадр позже полуминуты от завода часов — и счётчик ожидания засева (`grid_seed.WAIT`) сменит минуту
+DRIFT_MS = 30_000
 
 SETTLED_JS = """(() => {
   const r = document.querySelector('.dp-react-root');
@@ -148,12 +150,16 @@ def _shoot(rows: list, out: pathlib.Path, styles: list[str], menu: str, font: st
     s1 = Server(keep_dir=True)
     preconditions(s1.dir)
     s1.extra_env["DENTART_ENV_FILE"] = str(s1.dir / "dental.env")
-    with s1:
-        c = Client(s1.url).login(PIN)
-        cant = grid_seed.seed(c, day, grid, clock, at) if grid else []
-        ids = None if grid else seed(c, day)
-    if cant:
-        grid_seed.answer_cant(s1.dir / "dental.db", cant, at - timedelta(hours=1))
+    try:
+        with s1:
+            c = Client(s1.url).login(PIN)
+            cant = grid_seed.seed(c, day, grid, clock, at) if grid else []
+            ids = None if grid else seed(c, day)
+        if cant:
+            grid_seed.answer_cant(s1.dir / "dental.db", cant, at - timedelta(hours=1))
+    except BaseException:
+        s1.drop()
+        raise
     cfg = json.loads(s1.clinic.read_text(encoding="utf-8"))
     cfg.pop("ui", None)          # то, что клиника видит по умолчанию (см. mount_sweep)
     cfg.pop("_ui_comment", None)
@@ -197,9 +203,9 @@ def _shoot(rows: list, out: pathlib.Path, styles: list[str], menu: str, font: st
                             clock.set(at)
                             pin = pin_edge(cdp, pin, at)
                         page.go(url)
-                        if clock and not 0 <= page.js(f"Date.now() - {int(at.timestamp() * 1000)}") < 60_000:
-                            raise SystemExit(f"{url}: часы страницы не встали на {at:%H:%M}")
                         settle(page, keep=GRID_KEEP if clock else "")
+                        if clock and not 0 <= page.js(f"Date.now() - {int(at.timestamp() * 1000)}") < DRIFT_MS:
+                            raise SystemExit(f"{url}: часы страницы не на {at:%H:%M} или кадр дольше {DRIFT_MS} мс")
                         page.png(sdir / f"{row['screen']}{suffix}.png")
                         n += 1
                 print(f"  {style}: {n} кадров, {time.time() - t0:.0f} с")
@@ -228,12 +234,11 @@ def compare(base_tag: str, new_tag: str, root: pathlib.Path = OUT) -> int:
         raise SystemExit(f"нет папки снимков: {base if not base.is_dir() else new}")
     diff_dir = new / "diff"
     red, seen, missing = [], 0, []
-    for m in sorted(new.rglob("meta.json")):
-        was, now = _meta(base / m.parent.relative_to(new)), _meta(m.parent)
+    for rel in sorted({m.parent.relative_to(d) for d in (base, new) for m in d.rglob("meta.json")}):
         # часы стенда: остановленные (`--clock`) — одни при любом часе съёмки, настоящие — час съёмки
-        when = [x.get("clock") or x.get("hour", "?") for x in (was, now)]
+        when = [x.get("clock") or x.get("hour", "?") for x in (_meta(base / rel), _meta(new / rel))]
         if when[0] != when[1]:
-            print(f"⚠️ {m.parent.relative_to(new)}: часы съёмки {when[0]} и {when[1]} — "
+            print(f"⚠️ {rel}: часы съёмки {when[0]} и {when[1]} — "
                   f"то, что зависит от «сейчас», разойдётся законно; переснять с одним --clock")
     for p in sorted(new.rglob("*.png")):
         if p.parent.name == "diff":

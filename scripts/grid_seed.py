@@ -7,31 +7,41 @@ import pathlib
 import random
 import sqlite3
 from datetime import datetime, timedelta, timezone
+from typing import NamedTuple
 
 from harness import ROOT, Client, add_appt, day_model
 
 # профиль прогона (`clinic_test.json`) открыт 7–21 каждый день; часы врача за ними — сегодня он не принимает
 CLOSE = 21
-# имя, специальность, кабинеты, Control, часы приёма
+
+
+class Doc(NamedTuple):
+    name: str
+    spec: str
+    rooms: list[str]
+    control: bool
+    hours: tuple[int, int]
+    photo: str = ""
+
+
 DOCTORS = [
-    ("Dr. Elena Rusu", "Terapie", ["Cabinet 1"], True, (8, 19)),
-    ("Dr. Ana Codreanu", "Igienă · Albire", ["Cabinet 2"], False, (8, 13)),
-    ("Dr. Ion Munteanu", "Chirurgie · Implantologie", ["Chirurgie", "Implant"], False, (8, 19)),
-    ("Dr. Vasile Ciobanu", "Protetică", ["Cabinet 3"], True, (8, 19)),
-    ("Dr. Mariana Lungu", "Ortodonție", ["Cabinet 4"], False, (8, 15)),
-    ("Dr. Victor Țurcanu", "Endodonție", ["Cabinet 5"], False, (8, 19)),
-    ("Dr. Cristina Botnaru", "Pedodonție", ["Cabinet 6"], False, (13, 19)),
-    ("Dr. Sergiu Popa", "Chirurgie", ["Cabinet 7"], False, (CLOSE, CLOSE + 1)),
-    ("Dr. Natalia Cebotari", "Terapie", ["Cabinet 8"], False, (8, 19)),
-    ("Dr. Andrei Moraru", "Implantologie", ["Cabinet 9"], False, (8, 14)),
-    ("Dr. Irina Sârbu", "Igienă", ["Cabinet 10"], False, (8, 19)),
-    ("Dr. Dumitru Cojocaru", "Protetică", ["Cabinet 11"], False, (13, 19)),
-    ("Dr. Olga Vieru", "Ortodonție", ["Cabinet 12"], False, (15, 19)),
-    ("Dr. Pavel Rotaru", "Terapie", ["Cabinet 13"], False, (8, 19)),
-    ("Dr. Tatiana Guțu", "Pedodonție", ["Cabinet 14"], False, (8, 19)),
+    Doc("Dr. Elena Rusu", "Terapie", ["Cabinet 1"], True, (8, 19), "d1.jpg"),
+    Doc("Dr. Ana Codreanu", "Igienă · Albire", ["Cabinet 2"], False, (8, 13)),
+    Doc("Dr. Ion Munteanu", "Chirurgie · Implantologie", ["Chirurgie", "Implant"], False, (8, 19), "d2.jpg"),
+    Doc("Dr. Vasile Ciobanu", "Protetică", ["Cabinet 3"], True, (8, 19), "d4.jpg"),
+    Doc("Dr. Mariana Lungu", "Ortodonție", ["Cabinet 4"], False, (8, 15)),
+    Doc("Dr. Victor Țurcanu", "Endodonție", ["Cabinet 5"], False, (8, 19)),
+    Doc("Dr. Cristina Botnaru", "Pedodonție", ["Cabinet 6"], False, (13, 19)),
+    Doc("Dr. Sergiu Popa", "Chirurgie", ["Cabinet 7"], False, (CLOSE, CLOSE + 1)),
+    Doc("Dr. Natalia Cebotari", "Terapie", ["Cabinet 8"], False, (8, 19)),
+    Doc("Dr. Andrei Moraru", "Implantologie", ["Cabinet 9"], False, (8, 14)),
+    Doc("Dr. Irina Sârbu", "Igienă", ["Cabinet 10"], False, (8, 19)),
+    Doc("Dr. Dumitru Cojocaru", "Protetică", ["Cabinet 11"], False, (13, 19)),
+    Doc("Dr. Olga Vieru", "Ortodonție", ["Cabinet 12"], False, (15, 19)),
+    Doc("Dr. Pavel Rotaru", "Terapie", ["Cabinet 13"], False, (8, 19)),
+    Doc("Dr. Tatiana Guțu", "Pedodonție", ["Cabinet 14"], False, (8, 19)),
 ]
 SIZES = (8, 15)
-PHOTOS = {"Dr. Elena Rusu": "d1.jpg", "Dr. Ion Munteanu": "d2.jpg", "Dr. Vasile Ciobanu": "d4.jpg"}
 
 # consult, pain, hygiene и long уже есть в профиле прогона
 SERVICES = [
@@ -60,7 +70,7 @@ LAST = ["Popescu", "Ceban", "Bivol", "Turcan", "Bodiu", "Gheorghiu", "Cazacu", "
 CALLS = ("", "ok", "noanswer", "cant")
 STATUSES = ("confirmed", "waiting", "arrived", "done", "noshow")
 CONTROL = "~control"
-# лишние полминуты держат счётчик ожидания внутри минуты, сколько бы секунд ни шёл кадр
+# лишние полминуты держат счётчик ожидания на одной минуте, если кадр снят за `look_sweep.DRIFT_MS`
 WAIT = timedelta(minutes=12, seconds=30)
 
 
@@ -69,7 +79,7 @@ def _hm(m: int) -> str:
 
 
 def _need(r, want: str, what: str) -> None:
-    if r.msg != want:
+    if r.status != 200 or r.msg != want:
         raise SystemExit(f"засев сетки: {what} — {r.status} {r.msg!r}: {r.body[:200]}")
 
 
@@ -77,7 +87,7 @@ def _doctors(c: Client, n: int) -> list[tuple]:
     """Врачи профиля прогона переименовываются, недостающие заводятся — фишей врача, как у клиники."""
     have = [d["id"] for d in json.loads(c.get("/api/doctors").body)["data"]["doctors"] if d["status"] == "activ"]
     out = []
-    for i, (name, spec, rooms, ctl, (wf, wt)) in enumerate(DOCTORS[:n]):
+    for i, (name, spec, rooms, ctl, (wf, wt), photo) in enumerate(DOCTORS[:n]):
         if i < len(have):
             dk = have[i]
         else:
@@ -91,9 +101,9 @@ def _doctors(c: Client, n: int) -> list[tuple]:
         lanes = [x["id"] for x in json.loads(r.body)["data"]["rooms"]]
         if ctl:
             _need(c.post_json(f"/api/doctors/{dk}/parallel", {"on": True}), "ok_par_on", f"Control у {name}")
-        if name in PHOTOS:
-            pic = (ROOT / "demo" / "photos" / PHOTOS[name]).read_bytes()
-            _need(c.post_file(f"/api/doctors/{dk}/photo", "file", PHOTOS[name], pic, mime="image/jpeg"),
+        if photo:
+            pic = (ROOT / "demo" / "photos" / photo).read_bytes()
+            _need(c.post_file(f"/api/doctors/{dk}/photo", "file", photo, pic, mime="image/jpeg"),
                   "ok_photo", f"фото {name}")
         out.append((dk, spec, lanes + ([CONTROL] if ctl else []), wf, wt))
     return out
@@ -159,7 +169,7 @@ def seed(c: Client, day: str, n: int, clock, t0: datetime) -> list[int]:
                      [("waiting", base + timedelta(minutes=m - 10)), ("arrived", base + timedelta(minutes=m)),
                       ("done", base + timedelta(minutes=m + dur))])
         elif m <= now - 10 and not late:
-            late, steps = True, []                       # опаздывает: время прошло, а он не пришёл
+            late, steps = True, []
         elif m <= now:
             steps = [("waiting", base + timedelta(minutes=m - 10)), ("arrived", base + timedelta(minutes=m))]
         elif m - now <= 20:
