@@ -1,7 +1,7 @@
 import { act, render } from '@testing-library/react'
 import { createElement, useRef } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
-import { CELL_MAX, CELL_MIN, cellPx, clinicNow, nowlineRows, useCardView, useFitAppts, waitLabel } from './dashFx'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CELL_MAX, CELL_MIN, VF_FLOW_W, cellPx, clinicNow, nowlineRows, useCardView, useFitAppts, waitLabel } from './dashFx'
 
 describe('dashFx — высота часа', () => {
   it('держится между полом и потолком', () => {
@@ -133,5 +133,25 @@ describe('dashFx — ступени сжатия блока', () => {
       'gappt', 'gappt slim duo', 'gappt slim', 'gappt slim tiny', 'gappt slim tiny micro',
       'gappt slim tiny micro bare',
     ])
+  })
+})
+
+describe('dashFx — поток фактов или полоса', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+
+  function Cards({ widths }: { widths: number[] }) {
+    const body = useRef<HTMLDivElement>(null)
+    useFitAppts(body, 0, widths)
+    return createElement('div', { ref: body }, widths.map((w, i) =>
+      createElement('div', { key: i, className: i === 2 ? 'gappt' : 'gappt has-vf', 'data-w': w })))
+  }
+
+  it('уже порога карточка с фактами несёт их полосой; без фактов и без ширины (jsdom) — нет', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function w(this: HTMLElement) {
+      return Number(this.dataset.w ?? 0)
+    })
+    const { container } = render(createElement(Cards, { widths: [VF_FLOW_W - 1, VF_FLOW_W, 300, 0] }))
+    expect([...container.querySelectorAll('.gappt')].map((a) => a.classList.contains('vf-strip')))
+      .toEqual([true, false, false, false])
   })
 })

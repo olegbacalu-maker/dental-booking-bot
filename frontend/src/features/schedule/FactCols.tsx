@@ -2,8 +2,8 @@ import { Icon, iconName } from '../../components/Icon'
 import { dm } from '../../utils/date'
 import type { VisitFacts } from './day'
 
-/* Колонки фактов в карточке визита дня одного врача — одинаковые у всех визитов: день читается таблицей.
-   Стоят абсолютно в полосе блока и высоту не растят; лишние строки — в «+N» (`dashFx.fitFacts`). */
+/* Факты в карточке визита дня врача: список стоит абсолютно, полоса — в строках имени и услуги; высоту блока
+   не растят, лишние строки — в «+N» (`dashFx.fitFacts`). */
 
 const T = {
   newP: 'Pacient nou',
@@ -15,9 +15,6 @@ const T = {
   noRisk: 'fără riscuri',
   noPlan: 'fără plan activ',
   inWork: 'în lucru',
-  risks: 'Atenționări',
-  plan: 'Plan de tratament',
-  hist: 'Istoric',
 } as const
 
 /** Давность словами: дни между прошлым визитом и днём экрана. */
@@ -61,52 +58,92 @@ function planGroups(x: VisitFacts) {
   return [...by.entries()]
 }
 
-/** `date` — день экрана: от него давность прошлого визита. */
-export function FactCols({ x, date }: { x: VisitFacts; date: string }) {
+function riskRows(x: VisitFacts, strip: boolean) {
+  return (
+    <>
+      {x.risks.map((r, i) => (
+        <span key={i} className={`vf-chip ${r.tone}`} title={r.title}>
+          {r.icon ? <Icon name={iconName(r.icon)} /> : null}{r.text}
+        </span>
+      ))}
+      {!x.anam && <span className="vf-chip grey">{T.noAnam}</span>}
+      {x.anam && !x.risks.length && x.denies && (
+        <>
+          <span className="vf-chip grey" title={`${T.denies} · ${T.filledOn} ${dmy(x.denies)}`}>{T.denies}</span>
+          {!strip && <span className="vf-muted" title={`${T.filledOn} ${dmy(x.denies)}`}>{T.filledOn} {dmy(x.denies)}</span>}
+        </>
+      )}
+      {!strip && x.anam && !x.risks.length && !x.denies && <span className="vf-muted">{T.noRisk}</span>}
+    </>
+  )
+}
+
+function planRows(x: VisitFacts, strip: boolean) {
   const groups = planGroups(x)
+  if (!groups.length) return strip ? null : <span className="vf-muted">{T.noPlan}</span>
+  return groups.map(([proc, g]) => (
+    <span key={proc} className="vf-pl" title={g.work ? `${proc} · ${T.inWork}` : proc}>
+      {g.teeth.map((n) => <span key={n} className={`vf-tn${g.work ? ' work' : ''}`}>{n}</span>)}
+      <span className="vf-proc">{proc}</span>
+    </span>
+  ))
+}
+
+function histRows(x: VisitFacts, date: string, strip: boolean) {
+  return (
+    <>
+      {x.nth <= 1
+        ? <span className="vf-chip green"><Icon name="user" />{T.newP}</span>
+        : <span className="vf-nth">{T.nth(x.nth)}</span>}
+      {x.last && (
+        <span className="vf-last">
+          {T.last} {lastDay(x.last.date, date)} <i>· {ago(daysBetween(x.last.date, date))}</i>
+        </span>
+      )}
+      {!strip && x.last && <span className="vf-last vf-what" title={x.last.what}>{x.last.what}</span>}
+    </>
+  )
+}
+
+/** Строки записи, а не фиши: комментарий и телефон — последними, при нехватке места уходят первыми. */
+function lineRows(comment: string, phone: string) {
+  return (
+    <>
+      {comment && <span className="vf-last vf-lo" title={comment}><Icon name="chat" />{comment}</span>}
+      {phone && <span className="vf-last vf-lo vf-ph"><Icon name="phone" />{phone}</span>}
+    </>
+  )
+}
+
+/** Строки по важности одним списком (предупреждения, документы, план, визиты, запись); `date` — день экрана. */
+export function FactCols({ x, date, comment = '', phone = '' }: {
+  x: VisitFacts; date: string; comment?: string; phone?: string
+}) {
   return (
     <span className="vf">
-      <span className="vf-col" aria-label={T.risks}>
-        {x.risks.map((r, i) => (
-          <span key={i} className={`vf-chip ${r.tone}`} title={r.title}>
-            {r.icon ? <Icon name={iconName(r.icon)} /> : null}{r.text}
-          </span>
-        ))}
-        {!x.anam && <span className="vf-chip grey">{T.noAnam}</span>}
-        {/* собран, рисков нет, заявил, что здоров — серое слово и дата опроса второй строкой
-            (в «+N» уходит с полным текстом из title) */}
-        {x.anam && !x.risks.length && x.denies && (
-          <>
-            <span className="vf-chip grey" title={`${T.denies} · ${T.filledOn} ${dmy(x.denies)}`}>{T.denies}</span>
-            <span className="vf-muted" title={`${T.filledOn} ${dmy(x.denies)}`}>{T.filledOn} {dmy(x.denies)}</span>
-          </>
-        )}
-        {x.anam && !x.risks.length && !x.denies && <span className="vf-muted">{T.noRisk}</span>}
+      <span className="vf-col vf-flow">
+        {riskRows(x, false)}
+        {planRows(x, false)}
+        {histRows(x, date, false)}
+        {lineRows(comment, phone)}
         <span className="vf-more" />
       </span>
-      <span className="vf-col vf-plan" aria-label={T.plan}>
-        {groups.length
-          ? groups.map(([proc, g]) => (
-              <span key={proc} className="vf-pl" title={g.work ? `${proc} · ${T.inWork}` : proc}>
-                {g.teeth.map((n) => <span key={n} className={`vf-tn${g.work ? ' work' : ''}`}>{n}</span>)}
-                <span className="vf-proc">{proc}</span>
-              </span>
-            ))
-          : <span className="vf-muted">{T.noPlan}</span>}
-        <span className="vf-more" />
-      </span>
-      <span className="vf-col vf-hist" aria-label={T.hist}>
-        {x.nth <= 1
-          ? <span className="vf-chip green"><Icon name="user" />{T.newP}</span>
-          : <span className="vf-nth">{T.nth(x.nth)}</span>}
-        {x.last && (
-          <span className="vf-last">
-            {T.last} {lastDay(x.last.date, date)} <i>· {ago(daysBetween(x.last.date, date))}</i>
-          </span>
-        )}
-        {x.last && <span className="vf-last vf-what" title={x.last.what}>{x.last.what}</span>}
-        <span className="vf-more" />
-      </span>
+    </span>
+  )
+}
+
+/** Узкая карточка: предупреждения — в строке имени, остальное — в строке услуги; видна, когда блок `vf-strip`. */
+export function FactStrip({ x, date, line, comment = '', phone = '' }: {
+  x: VisitFacts; date: string; line: 'name' | 'service'; comment?: string; phone?: string
+}) {
+  /* без рисков и пояснений строке имени нечего нести: пустая полоса оставила бы черту за именем */
+  if (line === 'name' && x.anam && !x.risks.length && !x.denies) return null
+  return (
+    <span className="vf-sl">
+      {line === 'name'
+        ? riskRows(x, true)
+        : <>{planRows(x, true)}{histRows(x, date, true)}{lineRows(comment, phone)}</>}
+      <span className="vf-more" />
     </span>
   )
 }

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CardDialog } from './CardDialog'
 import { DashCanvas } from './DashCanvas'
 import type { DashBlock, DashCanvasModel, DashColumn } from './dash'
-import type { VisitCardView } from './day'
+import type { VisitCardView, VisitFacts } from './day'
 import { MoveDialog } from './MoveDialog'
 import { CONTROL, type Occupies, type Room } from './move'
 
@@ -46,17 +46,18 @@ function canvas(col: Partial<DashColumn>): DashCanvasModel {
   }
 }
 
-function draw(model: DashCanvasModel) {
+function draw(model: DashCanvasModel, facts?: Record<string, VisitFacts>) {
   const onSlot = vi.fn()
   /* ячейка 300×60 в (0, 0): основная — левые 2/3, Control — правая треть */
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
     () => ({ left: 0, top: 0, width: 300, height: 60, right: 300, bottom: 60, x: 0, y: 0, toJSON: () => ({}) }))
   render(<DashCanvas model={model} rail={createRef<HTMLDivElement>()} waitTick={0} lineTick={0}
     onCard={() => {}} onSlot={onSlot} onNote={() => {}} drag={null} hover="" onDrag={() => {}}
-    onHover={() => {}} onDrop={() => {}} fresh={new Set()} />)
+    onHover={() => {}} onDrop={() => {}} fresh={new Set()} facts={facts} />)
   return onSlot
 }
 const cell = (h: number) => document.querySelector(`.gcell[data-h="${h}"]`) as HTMLButtonElement
+const blk = (id: number) => document.querySelector(`[data-appt="${id}"]`) as HTMLElement
 
 describe('канва: полоса Control', () => {
   const two = [appt({}), appt({ id: 2, col: 1, room_id: CONTROL, room: 'Control', name: 'Ana Rusu', dur: 15 })]
@@ -79,6 +80,27 @@ describe('канва: полоса Control', () => {
     expect(onSlot).toHaveBeenLastCalledWith('d2', 'Dr. Ion', '09:00', 30, CONTROL)
     fireEvent.click(cell(9), { clientX: 60, clientY: 30, detail: 1 })
     expect(onSlot.mock.lastCall?.[4]).toBe('')
+  })
+
+  it('день врача: факты у записи основной дорожки, у записи полосы — нет; метки кабинета при одной основной нет', () => {
+    const fact: VisitFacts = { nth: 2, last: null, anam: true, denies: null, risks: [], plan: [] }
+    draw(canvas({ blocks: [appt({ room_id: 'r-cabinet-1', room: 'Cabinet 1' }), two[1]!] }), { 1: fact, 2: fact })
+    const [main, ctl] = [blk(1), blk(2)]
+    expect(main.classList.contains('has-vf')).toBe(true)
+    expect(main.querySelector('.vf .vf-col')).not.toBeNull()
+    /* голова фактов меряется от ширины блока: та же доля колонки, что и `width` */
+    expect(main.style.getPropertyValue('--vf-w')).toMatch(/^calc\(0\.666\d*\*\(100% - 8px\) - 2px\)$/)
+    expect(main.querySelector('.groom')).toBeNull()
+    expect(ctl.classList.contains('has-vf')).toBe(false)
+    expect(ctl.querySelector('.vf, .vf-sl')).toBeNull()
+  })
+
+  it('два кабинета и полоса: фактов нет, у записи — метка кабинета', () => {
+    const fact: VisitFacts = { nth: 2, last: null, anam: true, denies: null, risks: [], plan: [] }
+    const rooms: Room[] = [{ id: 'r-1', name: '1' }, { id: 'r-2', name: '2' }, LANES[1]!]
+    draw(canvas({ rooms, blocks: [appt({ of: 3, room_id: 'r-1', room: '1' })] }), { 1: fact })
+    expect(blk(1).classList.contains('has-vf')).toBe(false)
+    expect(blk(1).querySelector('.groom')?.textContent).toBe('1')
   })
 
   it('у врача без полосы разметки Control нет', () => {
