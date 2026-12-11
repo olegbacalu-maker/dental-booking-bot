@@ -1,12 +1,13 @@
 /* Оформление журнала и React-экранов. Адрес несёт версию программы (?v=): после обновления
    клиника не останется на старом оформлении из кеша браузера. */
  :root{--bg:#F6FBF8;--panel:#FFFFFF;--line:#E7EDF5;--line2:#F1F6FA;
-   --text:#162033;--text2:#7E8B9C;--text3:#A0AAB8;
+   --text:#162033;--text2:#535E6D;--text3:#627083;
    /* Фирменная группа — единственное, что перекрашивает клиника (строка темы в <head> перебивает эти);
       цвета смысла ниже (green/amber/red/blue) теме не отдаются: они значат «подтверждено», «срочно», «отказ». */
    --teal:#0E9F8A;--teal-d:#0B7E6D;--teal-soft:#EAFBF5;--teal-line:#CCF0E7;
    --teal-ring:rgba(14,159,138,.12);   /* кольцо фокуса */
    --teal-glow:rgba(14,159,138,.26);   /* свечение фирменной кнопки */
+   --teal-dd:color-mix(in srgb,var(--teal-d) 84%,#000);   /* наведение кнопки: она сама на --teal-d */
    --on-teal:#FFFFFF;                  /* чем писать НА фирменном фоне */
    --on-teal-d:#FFFFFF;                /* то же для ТЁМНОГО фирменного (шапка) */
    --green:#10B981;--green-soft:#ECFDF5;--blue:#3B82F6;--blue-soft:#EFF6FF;
@@ -14,10 +15,13 @@
    --violet:#7C3AED;--violet-soft:#F5F3FF;
    /* текстовые варианты акцентных цветов: макетные #F59E0B/#EF4444 хороши для
       рамок и иконок, но как ТЕКСТ на белом дают ~2:1 — читаемость важнее */
-   --amber-t:#B45309;--red-t:#B91C1C;--green-t:#047857;
-   /* Отступы карточек — три ступени, не число по месту: иначе каждый новый экран заводит своё;
-      нужна четвёртая — заводить здесь. */
-   --pad-card:16px 18px;--pad-block:14px 16px;--pad-tile:16px;
+   --amber-t:#B45309;--red-t:#B91C1C;--green-t:#047857;--violet-t:#6D28D9;--blue-t:#1F4F99;
+   /* серый смысла («anulat», «finalizată») — не --text3: тот у каждого стиля свой */
+   --grey:#64748B;
+   /* Отступы — шкала --sp-* (шаг 4), не число по месту; --pad-* — роли карточек на ней. 18 и 14 вне шкалы:
+      перевод сдвинул бы каждую карточку — до замены отступов по местам. */
+   --sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px;--sp-6:32px;
+   --pad-card:var(--sp-4) 18px;--pad-block:14px var(--sp-4);--pad-tile:var(--sp-4);
    --r-card:18px;--r-ctl:12px;--h-ctl:44px;
    /* Потолок СТРОКИ, а не страницы: страница во всю ширину окна, и абзац без него тянулся бы на 2152px.
       Таблицам и сеткам его не давать; --measure-form — ряд формы «подпись + поле» (до шести колонок). */
@@ -29,8 +33,9 @@
    --sh3:0 3px 6px rgba(15,23,42,.06),0 18px 40px rgba(15,23,42,.10);
    --sh-t:0 1px 2px rgba(15,23,42,.10),0 8px 20px var(--teal-glow);
    /* ---------- ступени формы: то, чем стили отличаются; новое правило берёт ступень, не число ----------
-      card — карточка и окно; block — блок в карточке; ctl — контрол; chip — чип; s — ячейка; xs — бейдж. */
-   --r-block:14px;--r-chip:10px;--r-s:8px;--r-xs:6px;--r-tab:999px;
+      card — карточка и окно; block — блок; ctl — контрол; chip — чип; s — ячейка; xs — бейдж; tab — выбор стиля;
+      pill — таблетка у любого стиля. */
+   --r-block:14px;--r-chip:10px;--r-s:8px;--r-xs:6px;--r-tab:999px;--r-pill:999px;
    /* Высоты: --h-ctl контрол, -s компактный, -m средний, --h-nav пункт меню, --h-top шапка;
       под пальцем их возвращает блок pointer:coarse сразу за :root. */
    --h-ctl-s:36px;--h-ctl-m:40px;--h-nav:44px;--h-top:72px;
@@ -220,15 +225,15 @@
  h2{font-size:var(--fs-h2);color:var(--text);margin:24px 0 12px;font-weight:600}
  .sub{color:var(--text2);font-size:var(--fs-m);margin-bottom:18px}
  /* ---------- контролы: одно определение на семейство; новая кнопка — в список рецепта, не копией ----------
-    У фирменной рамка снята (<button> рисует серую свою); кнопки исходов визита и обновления — цвета смысла, не здесь. */
+    Фирменная — на --teal-d (белый на --teal 3:1) и без рамки: <button> рисует серую; исходы визита — цвета смысла. */
  .savebtn,form.add button,.fform button,.dlg-form button,.lbtn,.top .newbtn,
  .nav a.primary,.dp-fw-btn,.dp-ok-btn{
-   background:var(--teal);color:var(--on-teal);border:none;border-radius:var(--r-ctl);
+   background:var(--teal-d);color:var(--on-teal-d);border:none;border-radius:var(--r-ctl);
    height:var(--h-ctl);padding:0 18px;font-size:var(--fs-body);font-weight:600;
    cursor:pointer;text-decoration:none;
    transition:background-color var(--dur) ease,color var(--dur) ease,box-shadow var(--dur) ease,transform var(--dur) ease}
  .savebtn:hover,form.add button:hover,.fform button:hover,.dlg-form button:hover,.lbtn:hover,.top .newbtn:hover,.nav a.primary:hover,.dp-fw-btn:hover,.dp-ok-btn:hover{
-   background:var(--teal-d);color:var(--on-teal-d);box-shadow:var(--sh-t);transform:translateY(var(--lift))}
+   background:var(--teal-dd);color:var(--on-teal-d);box-shadow:var(--sh-t);transform:translateY(var(--lift))}
  .savebtn:active,form.add button:active,.fform button:active,.dlg-form button:active,.lbtn:active,.top .newbtn:active,.nav a.primary:active,.dp-fw-btn:active,.dp-ok-btn:active{transform:translateY(0)}
  .savebtn:focus-visible,form.add button:focus-visible,.fform button:focus-visible,.dlg-form button:focus-visible,.lbtn:focus-visible,.top .newbtn:focus-visible,.nav a.primary:focus-visible,.dp-fw-btn:focus-visible,.dp-ok-btn:focus-visible{outline:none;box-shadow:var(--ring)}
  .savebtn:disabled,form.add button:disabled,.fform button:disabled,.dlg-form button:disabled,.lbtn:disabled,.top .newbtn:disabled,.nav a.primary:disabled,.dp-fw-btn:disabled,.dp-ok-btn:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}
@@ -1367,8 +1372,8 @@
  .pl-search:focus-within{border-color:var(--focus-line);border-bottom-color:var(--focus-line-b);box-shadow:var(--ring)}
  .pl-search input{border:none;outline:none;background:none;font-size:var(--fs-body);flex:1;
    min-width:0;color:var(--text);font-family:inherit}
- .pl-btn.primary{background:var(--teal);border-color:var(--teal);color:var(--on-teal);font-weight:600}
- .pl-btn.primary:hover{background:var(--teal-d);color:var(--on-teal-d);box-shadow:var(--sh-t)}
+ .pl-btn.primary{background:var(--teal-d);border-color:var(--teal-d);color:var(--on-teal-d);font-weight:600}
+ .pl-btn.primary:hover{background:var(--teal-dd);border-color:var(--teal-dd);color:var(--on-teal-d);box-shadow:var(--sh-t)}
  /* три числа над списком; денежной карточки в этом разделе нет намеренно */
  .pl-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));
    gap:14px;margin-bottom:18px}

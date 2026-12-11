@@ -23,8 +23,8 @@
 
 /* Кнопка внутри баннера «одинаковые цвета». */
 .dp-inline-btn {
-  background: var(--teal);
-  color: var(--on-teal);
+  background: var(--teal-d);
+  color: var(--on-teal-d);
   border: none;
   border-radius: var(--r-s);
   padding: 5px 12px;
@@ -533,10 +533,10 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .tplrow button:hover { border-color: var(--teal); color: var(--teal-d); }
 /* «Din șablon» — шаблоны клиники по услуге: главная кнопка ряда */
 .dp-react-root .tplrow button.tpl-svc {
-  background: var(--teal); border-color: var(--teal); color: var(--on-teal);
+  background: var(--teal-d); border-color: var(--teal-d); color: var(--on-teal-d);
   display: inline-flex; align-items: center; gap: 6px;
 }
-.dp-react-root .tplrow button.tpl-svc:hover { background: var(--teal-d); border-color: var(--teal-d); color: var(--on-teal-d); }
+.dp-react-root .tplrow button.tpl-svc:hover { background: var(--teal-dd); border-color: var(--teal-dd); color: var(--on-teal-d); }
 .dp-react-root .tplrow button.tpl-svc:disabled { opacity: .6; cursor: default; }
 .dp-tpl-note { color: var(--text2); }
 .dp-react-root .tplrow .tpl-gen { align-self: center; color: var(--text3); font-size: var(--fs-s); margin-left: 4px; }
@@ -840,10 +840,10 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 /* подвал: ряд исходов — следующий шаг крупно, остальные ступени контуром, исключения тихой строкой */
 .dp-react-root .dp-card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 16px 16px; }
 .dp-react-root .dp-card-foot .dp-card-next {
-  flex: 1 1 140px; height: var(--h-ctl); padding: 0 14px; border: none; border-radius: var(--r-ctl); background: var(--teal);
-  color: var(--on-teal); font: inherit; font-size: var(--fs-body); font-weight: 600; cursor: pointer;
+  flex: 1 1 140px; height: var(--h-ctl); padding: 0 14px; border: none; border-radius: var(--r-ctl); background: var(--teal-d);
+  color: var(--on-teal-d); font: inherit; font-size: var(--fs-body); font-weight: 600; cursor: pointer;
 }
-.dp-react-root .dp-card-foot .dp-card-next:hover { background: var(--teal-d); color: var(--on-teal-d); }
+.dp-react-root .dp-card-foot .dp-card-next:hover { background: var(--teal-dd); color: var(--on-teal-d); }
 .dp-react-root .dp-card-foot .dp-card-step {
   flex: 0 1 auto; height: var(--h-ctl); padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r-ctl);
   background: var(--panel); color: var(--text2); font: inherit; font-size: var(--fs-m); font-weight: 600; cursor: pointer; white-space: nowrap;
@@ -2393,8 +2393,8 @@ dialog.dp-about { width: 460px; }
 .dp-react-root .dp-btn:hover { background: var(--fill); }
 .dp-react-root .dp-btn:focus-visible { outline: none; box-shadow: var(--ring); }
 .dp-react-root .dp-btn:disabled { opacity: .5; cursor: default; }
-.dp-react-root .dp-btn.pri { background: var(--teal); border-color: var(--teal); color: var(--on-teal); }
-.dp-react-root .dp-btn.pri:hover { background: var(--teal-d); border-color: var(--teal-d); color: var(--on-teal-d); }
+.dp-react-root .dp-btn.pri { background: var(--teal-d); border-color: var(--teal-d); color: var(--on-teal-d); }
+.dp-react-root .dp-btn.pri:hover { background: var(--teal-dd); border-color: var(--teal-dd); color: var(--on-teal-d); }
 .dp-react-root .dp-btn.ghost { border-color: transparent; color: var(--teal-d); }
 .dp-react-root .dp-btn svg { width: 16px; height: 16px; }
 .dp-react-root .dp-tp-status { min-height: 18px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: var(--fs-s); color: var(--text3); }
@@ -2454,10 +2454,10 @@ dialog.dp-about { width: 460px; }
 .dp-react-root .dp-dl .dp-dl-acts form.act { display: inline-block; margin: 0 6px 0 0; vertical-align: middle; }
 /* кнопка следующего шага — фирменная 44px (макет); цвет смысла остаётся у меню */
 .dp-react-root .dp-dl .act button.dp-next {
-  height: var(--h-ctl); padding: 0 14px; border: 1px solid var(--teal); border-radius: var(--r-ctl);
-  background: var(--teal); color: var(--on-teal); font: inherit; font-size: var(--fs-m); font-weight: 600; cursor: pointer;
+  height: var(--h-ctl); padding: 0 14px; border: 1px solid var(--teal-d); border-radius: var(--r-ctl);
+  background: var(--teal-d); color: var(--on-teal-d); font: inherit; font-size: var(--fs-m); font-weight: 600; cursor: pointer;
 }
-.dp-react-root .dp-dl .act button.dp-next:hover { background: var(--teal-d); border-color: var(--teal-d); color: var(--on-teal-d); }
+.dp-react-root .dp-dl .act button.dp-next:hover { background: var(--teal-dd); border-color: var(--teal-dd); color: var(--on-teal-d); }
 .dp-react-root .dp-dl .act button.dp-next.b-reopen { background: var(--panel); color: var(--text); border-color: var(--line); }
 .dp-react-root .dp-dl .act button.dp-next:disabled { opacity: .5; cursor: default; }
 .dp-react-root .dp-dl .dp-more { vertical-align: middle; }
@@ -2590,8 +2590,8 @@ dialog.dp-about { width: 460px; }
 .dp-react-root .ppanel .pp-btns .pl-btn {
   flex: 1 1 auto; height: var(--h-ctl); padding: 0 14px; border-radius: var(--r-ctl); font-size: var(--fs-body); font-weight: 600; color: var(--text);
 }
-.dp-react-root .ppanel .pp-btns .pl-btn.primary { background: var(--teal); border-color: var(--teal); color: var(--on-teal); }
-.dp-react-root .ppanel .pp-btns .pl-btn.primary:hover { background: var(--teal-d); border-color: var(--teal-d); color: var(--on-teal-d); }
+.dp-react-root .ppanel .pp-btns .pl-btn.primary { background: var(--teal-d); border-color: var(--teal-d); color: var(--on-teal-d); }
+.dp-react-root .ppanel .pp-btns .pl-btn.primary:hover { background: var(--teal-dd); border-color: var(--teal-dd); color: var(--on-teal-d); }
 @media (max-width: 1400px) {
   .dp-react-root .dp-pl-grid { grid-template-columns: minmax(0, 1fr); }
   .dp-react-root .dp-pl-grid > .dp-pl-list { grid-row: auto; }
@@ -2650,7 +2650,7 @@ dialog.dp-about { width: 460px; }
   border-radius: var(--r-ctl); background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-m); font-weight: 600;
   text-decoration: none; cursor: pointer;
 }
-.dp-react-root .hero-bar-acts .pri { background: var(--teal); border-color: var(--teal); color: var(--on-teal); }
+.dp-react-root .hero-bar-acts .pri { background: var(--teal-d); border-color: var(--teal-d); color: var(--on-teal-d); }
 .dp-react-root .hero-bar-acts svg { width: 14px; height: 14px; }
 @media (prefers-reduced-motion: no-preference) {
   .dp-react-root .hero-bar { transition: opacity var(--dur-fast) ease; }
@@ -2675,8 +2675,8 @@ dialog.dp-about { width: 460px; }
 .dp-react-root .hero-acts { margin-top: 4px; gap: 8px; }
 .dp-react-root .hero-acts a,
 .dp-react-root .hero-acts button { height: var(--h-ctl); padding: 0 16px; font-size: var(--fs-body); font-weight: 600; color: var(--text); }
-.dp-react-root .hero-acts .pri { background: var(--teal); border-color: var(--teal); color: var(--on-teal); }
-.dp-react-root .hero-acts .pri:hover { background: var(--teal-d); border-color: var(--teal-d); color: var(--on-teal-d); }
+.dp-react-root .hero-acts .pri { background: var(--teal-d); border-color: var(--teal-d); color: var(--on-teal-d); }
+.dp-react-root .hero-acts .pri:hover { background: var(--teal-dd); border-color: var(--teal-dd); color: var(--on-teal-d); }
 .dp-react-root dl.hero-side {
   margin: 0; display: grid; grid-template-columns: repeat(2, minmax(140px, auto)); gap: 4px 32px; align-content: start;
 }
@@ -3382,7 +3382,7 @@ dialog.dp-about { width: 460px; }
 .rc-mail .rc-mail-t { margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--fill);
   font: inherit; font-size: var(--fs-body); white-space: pre-wrap; line-height: 1.5; }
 .rc-mail .rc-mail-a { display: flex; flex-wrap: wrap; gap: 8px; }
-.rc-mail .rc-mail-a .dp-btn.pri { background: var(--teal); color: var(--on-teal); border-color: var(--teal); text-decoration: none; }
+.rc-mail .rc-mail-a .dp-btn.pri { background: var(--teal-d); color: var(--on-teal-d); border-color: var(--teal-d); text-decoration: none; }
 .rc-mail .hint { margin: 0; }
 .rc-mail .rc-sent { align-self: flex-start; border-color: var(--green-t); color: var(--green-t); }
 .dp-react-root .hero-rc { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-top: 12px; padding: 10px 14px;
@@ -3916,7 +3916,7 @@ dialog.dp-sign {
 .rg .rg-btn { display: inline-flex; align-items: center; gap: 8px; height: var(--h-ctl); padding: 0 14px; border: 1px solid var(--line);
   border-radius: var(--r-ctl); background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-body); font-weight: 600; cursor: pointer; white-space: nowrap; text-decoration: none; }
 .rg .rg-btn:hover { background: var(--fill); }
-.rg .rg-btn.pri { background: var(--teal); border-color: var(--teal); color: var(--on-teal); }
+.rg .rg-btn.pri { background: var(--teal-d); border-color: var(--teal-d); color: var(--on-teal-d); }
 .rg .rg-btn.sm { height: 34px; padding: 0 10px; font-size: var(--fs-m); }
 .rg .rg-btn svg, .rg .rg-ib svg { width: 16px; height: 16px; }
 .rg .rg-body { padding: 0; overflow: hidden; }
@@ -4283,8 +4283,8 @@ dialog.lb-dlg .dp-btn.ghost { color: var(--text2); }
 
 .lb-block h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .lb-block h3 small { color: var(--text3); font-weight: 500; }
-.lb-block .lb-add { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 1px solid var(--teal);
-  border-radius: var(--r-ctl); background: var(--teal); color: var(--on-teal); font: inherit; font-size: var(--fs-m); font-weight: 600; cursor: pointer; }
+.lb-block .lb-add { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 1px solid var(--teal-d);
+  border-radius: var(--r-ctl); background: var(--teal-d); color: var(--on-teal-d); font: inherit; font-size: var(--fs-m); font-weight: 600; cursor: pointer; }
 .lb-block .lb-add svg { width: 15px; height: 15px; }
 .lb-block .lb-pick { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 12px; padding: 12px; border: 1px solid var(--teal-line); border-radius: var(--r-s); background: var(--teal-soft); }
 .lb-block .lb-pick .rg-chip b { color: var(--teal-d); }
@@ -4301,7 +4301,7 @@ dialog.lb-dlg .dp-btn.ghost { color: var(--text2); }
 .lb-go { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 12px; border: 1px solid var(--teal); border-radius: var(--r-ctl);
   background: var(--teal-soft); color: var(--teal-d); font: inherit; font-size: var(--fs-m); font-weight: 600; cursor: pointer; white-space: nowrap; }
 .lb-go:hover { background: var(--teal); color: var(--on-teal); }
-.lb-go.fin { background: var(--teal); color: var(--on-teal); }
+.lb-go.fin { background: var(--teal-d); border-color: var(--teal-d); color: var(--on-teal-d); }
 .lb-go.alt { border-color: var(--line); background: var(--panel); color: var(--text2); }
 .lb-go.alt:hover { background: var(--fill); color: var(--text); }
 .lb-go svg { width: 14px; height: 14px; }
@@ -4862,7 +4862,7 @@ dialog.st-cons .st-tc .rg-chip { white-space: nowrap; }
 .dp-bell-empty p { margin: 6px auto 0; max-width: 300px; font-size: var(--fs-s); line-height: 1.5; color: var(--text2); }
 /* новая строка при открытом списке: полоса ложится поверх верха списка, а не в поток */
 .dp-bell-more { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); z-index: 2; display: inline-flex; align-items: center;
-  gap: 6px; height: 30px; padding: 0 14px; border: none; border-radius: 999px; background: var(--teal); color: var(--on-teal); font: inherit;
+  gap: 6px; height: 30px; padding: 0 14px; border: none; border-radius: 999px; background: var(--teal-d); color: var(--on-teal-d); font: inherit;
   font-size: var(--fs-s); font-weight: 600; box-shadow: 0 4px 14px rgba(23, 36, 44, .22); cursor: pointer; white-space: nowrap; }
 .dp-bell-more svg { width: 14px; height: 14px; }
 .dp-bell-f { flex: none; padding: 10px 18px 12px; border-top: 1px solid var(--line2, var(--line)); font-size: var(--fs-xs); line-height: 1.45;
@@ -4915,7 +4915,7 @@ dialog.st-cons .st-tc .rg-chip { white-space: nowrap; }
   display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap;
 }
 .dp-pl-move svg { width: 14px; height: 14px; }
-.dp-pl-move.strong { background: var(--teal); color: var(--on-teal); border-color: transparent; }
+.dp-pl-move.strong { background: var(--teal-d); color: var(--on-teal-d); border-color: transparent; }
 .dp-pl-cancel {
   border: 0; background: none; color: var(--text2); padding: 0; height: auto; font: inherit;
   font-size: var(--fs-xs); font-weight: 600; text-decoration: underline; cursor: pointer;

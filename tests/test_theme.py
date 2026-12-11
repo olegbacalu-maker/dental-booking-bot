@@ -4,7 +4,7 @@ import pathlib
 import re
 import subprocess
 
-from harness import BOT, PYTHON, Client, Result, Server, shell_model
+from harness import BOT, PYTHON, ROOT, Client, Result, Server, shell_model
 
 CSS = BOT / "app" / "static" / "css" / "panel.css"
 
@@ -317,6 +317,7 @@ def suite_palette(res: Result) -> None:
 _MODERN = {
     "--r-block": "14px", "--h-ctl": "44px", "--lift": "-1px", "--h1-mark": "block",
     "--bg": "#F6FBF8", "--line": "#E7EDF5", "--line2": "#F1F6FA",
+    "--text2": "#535E6D", "--text3": "#627083",
     "--r-card": "18px", "--r-ctl": "12px",
     "--sh": "0 1px 2px rgba(15,23,42,.05),0 6px 18px rgba(15,23,42,.05)",
     "--sh2": "0 2px 4px rgba(15,23,42,.05),0 10px 26px rgba(15,23,42,.07)",
@@ -325,6 +326,138 @@ _MODERN = {
     "--page-bg": "var(--bg)", "--surface": "var(--panel)", "--surface-live": "var(--panel)",
     "--glass-blur": "none", "--noise-a": "0", "--side-a": "100%", "--fill": "var(--bg)",
 }
+
+
+# ---------- 1б. контраст: фирменная кнопка и серый текст ----------
+
+APP_CSS = ROOT / "frontend" / "src" / "app" / "app.css"
+
+_CONTRAST = r"""
+import json, sys
+sys.path.insert(0, r"{bot}")
+from app.core import theme as t
+
+k = {k}
+# «свой» цвет клиники — любой: куб 6x6x6 вместо одного-двух крайних
+cube = ["#%02X%02X%02X" % (r, g, b) for r in range(0, 256, 51)
+        for g in range(0, 256, 51) for b in range(0, 256, 51)]
+colors = [h for h, _n in t.PRESETS] + cube
+weak, same = [], []
+for hexv in colors:
+    for st in t.STYLES:
+        pal = t.palette(hexv, st)
+        fg, rest = t.parse_hex(pal["--on-teal-d"]), t.parse_hex(pal["--teal-d"])
+        hover = t._mix(rest, (0, 0, 0), k)
+        for name, bg in (("покой", rest), ("наведение", hover)):
+            c = t.contrast(fg, bg)
+            if c < 4.5:
+                weak.append([hexv, st, name, round(c, 2)])
+        if hover == rest and rest != (0, 0, 0):     # чёрный темнее не станет
+            same.append([hexv, st])
+greys = []
+for st, v in t.STYLES.items():
+    for key in ("--text2", "--text3"):
+        fg = t.parse_hex(v[key])
+        if fg is None:
+            continue
+        for where, bg in (("фон", t.parse_hex(v["--bg"])), ("панель", (255, 255, 255))):
+            greys.append([st, key, v[key], where, round(t.contrast(fg, bg), 2)])
+print("@@" + json.dumps({{
+    "n_colors": len(colors), "n_styles": len(t.STYLES), "weak": weak, "same": same, "greys": greys,
+    "glass_text3": t.to_hex(t._GLASS_TEXT3), "clar_text3": t.STYLES["clar"]["--text3"],
+}}))
+"""
+
+# белый на светлом --teal (3:1) остаётся только у выбранных состояний и значков; фирменная кнопка — на --teal-d
+_ON_TEAL_OK = {
+    ".gdrop::before", ".mcal td a.seld", ".halfpick .hp.on", ".tabbtn.on",
+    ".dlg-form .br-chip.stalp,.dlg-form .br-chip.stalp:hover", ".pbadge.in_lucru",
+    ".plan-row .pact .pgo:hover", ".hero-av", ".tabs button.on", ".pl-pg.on",
+    ".dp-lan-btn.on",
+    ".dp-react-root .dlg-form .dp-minpick .mp.on,.dp-react-root .dlg-form .dp-minpick .mp.on:hover",
+    ".dp-qf-list button.on", ".stx-seg-s .on", ".dp-seg a.on", ".vf-tn.work",
+    ".dp-react-root .dp-seg > button.on", ".dp-react-root .dp-lay.on .box", ".dp-react-root .dp-pl-av",
+    ".dp-react-root .hero-bar-av", ".dp-react-root .dp-sms-tag", ".side nav a .nav-count",
+    ".dp-react-root .dp-sfl-r.on:not(.has) .l", ".dp-react-root .rc-n.hot", ".dp-react-root .gdl-sb.on",
+    ".dp-sign .dp-seg button.on", ".pi .pi-steps .on span", ".lb-t.on", ".lb-go:hover", ".dp-bell-n",
+}
+
+# серый ниже 4.5 — только здесь, со значением: правка значения снимает исключение
+_GREY_OK = {("fluent", "--text3", "#707070", "фон")}
+
+
+def _rules(path: pathlib.Path) -> list[tuple[str, str]]:
+    """Правила таблицы: селектор без лишних пробелов и тело без пробелов вовсе."""
+    text = re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=re.S)
+    return [(re.sub(r"\s*,\s*", ",", " ".join(m.group(1).split())), re.sub(r"\s+", "", m.group(2)))
+            for m in re.finditer(r"([^{}]+)\{([^{}]*)\}", text)]
+
+
+def _paints(body: str, bg: str, fg: str) -> bool:
+    return (re.search(r"(?<![-\w])background:var\(" + re.escape(bg) + r"\)", body) is not None
+            and re.search(r"(?<![-\w])color:var\(" + re.escape(fg) + r"\)", body) is not None)
+
+
+def suite_contrast(res: Result) -> None:
+    """Фирменная кнопка 4.5:1 во всех стилях и при любом цвете клиники; серый текст стилей — AA."""
+    block = _root_block()
+    m = re.fullmatch(r"color-mix\(in srgb,var\(--teal-d\) (\d+)%,#000\)", _css_var(block, "--teal-dd"))
+    if not res.ok("якорь: наведение кнопки --teal-dd — --teal-d с долей чёрного", bool(m),
+                  f"--teal-dd в :root: {_css_var(block, '--teal-dd')!r}"):
+        return
+    code = _CONTRAST.format(bot=str(BOT), k=(100 - int(m.group(1))) / 100)
+    p = subprocess.run([str(PYTHON), "-c", code], capture_output=True, text=True,
+                       encoding="utf-8", cwd=str(BOT))
+    if "@@" not in p.stdout:
+        res.failed.append(("набор контраста не запустился", p.stderr[-1500:]))
+        return
+    out = json.loads(p.stdout.split("@@", 1)[1].strip())
+    if not res.check("якорь: шесть стилей и шесть готовых цветов плюс куб «своих»",
+                     [out["n_styles"], out["n_colors"]], [6, 6 + 216]):
+        return
+    res.ok("текст фирменной кнопки ≥ 4.5 в покое и при наведении — все стили, любой цвет",
+           not out["weak"], f"слабый контраст (цвет, стиль, состояние, отношение): {out['weak'][:12]}")
+    res.ok("наведение кнопки отличается от покоя", not out["same"], f"совпало у {out['same'][:12]}")
+
+    sheets = {"panel.css": _rules(CSS), "app.css": _rules(APP_CSS)}
+    rest_b = [b for s, b in sheets["panel.css"] if s.startswith(".savebtn,form.add button,")]
+    hover_b = [b for s, b in sheets["panel.css"] if s.startswith(".savebtn:hover,")]
+    res.check("якорь: рецепт фирменной кнопки — покой на --teal-d, наведение на --teal-dd",
+              [[_paints(b, "--teal-d", "--on-teal-d") for b in rest_b],
+               [_paints(b, "--teal-dd", "--on-teal-d") for b in hover_b]], [[True], [True]])
+    on_d = [s for rules in sheets.values() for s, b in rules if _paints(b, "--teal-d", "--on-teal-d")]
+    res.ok("фирменные кнопки обеих таблиц — на --teal-d с текстом --on-teal-d", len(on_d) >= 16,
+           f"правил с этой парой {len(on_d)}: {on_d}")
+    light = [f"{f}: {s}" for f, rules in sheets.items() for s, b in rules
+             if _paints(b, "--teal", "--on-teal") and s not in _ON_TEAL_OK]
+    res.ok("белый на светлом --teal — только у выбранных состояний и значков", not light,
+           f"кнопка — на --teal-d и --on-teal-d (4.5:1); выбранное состояние или значок — в _ON_TEAL_OK: {light}")
+    wrong = [f"{f}: {s}" for f, rules in sheets.items() for s, b in rules
+             if _paints(b, "--teal-d", "--on-teal") or _paints(b, "--teal-dd", "--on-teal")]
+    res.ok("на тёмной фирменной заливке текст --on-teal-d, не --on-teal", not wrong,
+           f"--on-teal посчитан под светлый --teal и на тёмном врёт: {wrong}")
+    rest = {sel for rules in sheets.values() for s, b in rules if _paints(b, "--teal-d", "--on-teal-d")
+            for sel in s.split(",") if ":" not in sel}
+    flat = [f"{f}: {s}" for f, rules in sheets.items() for s, b in rules
+            if "background:var(--teal-d)" in b
+            and any(sel.endswith(":hover") and sel[:-6] in rest for sel in s.split(","))]
+    res.ok("наведение фирменной кнопки не повторяет покой", not flat, f"наведение = покой: {flat}")
+
+    greys = out["greys"]
+    # у Sticlă подпись — --on-glass (набор палитры), числом только --text2
+    res.ok("якорь: серые стилей найдены", len(greys) == 22, f"{len(greys)}: {greys}")
+    weak = [g for g in greys if g[4] < 4.5 and tuple(g[:4]) not in _GREY_OK]
+    res.ok("серый текст стилей ≥ 4.5 на фоне и на панели", not weak, f"ниже AA: {weak}")
+    stale = [k for k in _GREY_OK if not any(tuple(g[:4]) == k and g[4] < 4.5 for g in greys)]
+    res.ok("исключения серого не устарели", not stale, f"значение сменилось или уже AA: {stale}")
+    res.check("подпись стекла считается от подписи Clar", out["glass_text3"], out["clar_text3"])
+
+    want = {"--violet-t": "#6D28D9", "--blue-t": "#1F4F99", "--grey": "#64748B", "--r-pill": "999px",
+            "--sp-1": "4px", "--sp-2": "8px", "--sp-3": "12px", "--sp-4": "16px", "--sp-5": "24px",
+            "--sp-6": "32px"}
+    res.check("новые имена в :root", {k: _css_var(block, k) for k in want}, want)
+    pads = {k: _css_var(block, k) for k in ("--pad-card", "--pad-block", "--pad-tile")}
+    res.ok("отступы карточек берут ступени --sp-*", all("var(--sp-" in v for v in pads.values()), f"{pads}")
 
 
 # ---------- 2. цвет доехал до страниц ----------
