@@ -1065,6 +1065,8 @@ def suite_doctor_day(res: Result) -> None:
         other = (d0 - timedelta(days=1) if d0.day > 1 else d0 + timedelta(days=1)).isoformat()
         past = lambda n: (today - timedelta(days=n)).isoformat()  # noqa: E731
         tel = "069300300"
+        add_appt(c, past(130), "09:00", "Pavel Moraru", tel)
+        add_appt(c, past(100), "09:00", "Pavel Moraru", tel)
         add_appt(c, past(70), "09:00", "Pavel Moraru", tel)
         add_appt(c, past(40), "10:00", "Pavel Moraru", tel, service="pain")
         add_appt(c, past(30), "11:00", "Pavel Moraru", tel)
@@ -1082,6 +1084,14 @@ def suite_doctor_day(res: Result) -> None:
         add_appt(c, day, "15:00", "Maria Sanatoasa", "069300304")
         add_appt(c, day, "10:00", "Ion Strain", "069300303", doctor="d3")
         add_appt(c, other, "10:00", "Ion Strain", "069300303", doctor="d3")
+        # следующие записи (тот же день недели — врачи работают): у Pavel — через две недели у другого врача, а
+        # раньше неё отменённая; у Ana — тем же днём позже, у другого врача; у Vasile — только отменённая
+        ahead = lambda n: (d0 + timedelta(days=n)).isoformat()  # noqa: E731
+        for when, who, ph in (("09:00", "Pavel Moraru", tel), ("14:00", "Vasile Lupu", "069300302")):
+            add_appt(c, ahead(7), when, who, ph)
+            c.post_json(f"/api/schedule/appointments/{appt_id(c, ahead(7), who)}/status", {"to": "cancelled"})
+        add_appt(c, ahead(14), "11:30", "Pavel Moraru", tel, doctor="d3", service="pain")
+        add_appt(c, day, "16:30", "Ana Nouă", "069300301", doctor="d3")
         c.post_json("/api/schedule/notes", {"date": day, "time": "16:00", "doctor": "d2",
                                            "text": "Livrare materiale"})
         blocks = {b["name"]: b for b in _blocks(day_model(c, day)["canvas"])
@@ -1119,10 +1129,17 @@ def suite_doctor_day(res: Result) -> None:
                   sorted(x), sorted(ids[n] for n in ("Pavel Moraru", "Ana Nouă", "Vasile Lupu",
                                                      "Maria Sanatoasa")))
         p = x.get(ids["Pavel Moraru"], {})
-        res.check("Pavel: третий визит, прошлый — с графой «Tratament» дневника "
-                  "(отмена и неявка — не визиты)",
+        consult = blocks["Ana Nouă"]["service"]
+        res.check("Pavel: пятый визит; прошлые — последний первым, не больше трёх, первый — с графой "
+                  "«Tratament» дневника (отмена и неявка — не визиты)",
                   (p.get("nth"), p.get("last")),
-                  (3, {"date": past(40), "what": "Extracție 46"}))
+                  (5, [{"date": past(40), "what": "Extracție 46"}, {"date": past(70), "what": consult},
+                       {"date": past(100), "what": consult}]))
+        res.check("Pavel: следующая запись — первая после этого визита у любого врача; отменённая — не запись",
+                  p.get("next"),
+                  {"date": ahead(14), "time": "11:30",
+                   "what": next(b["service"] for b in _blocks(day_model(c, ahead(14))["canvas"])
+                                if b["kind"] == "appt" and b["name"] == "Pavel Moraru")})
         res.check("Pavel: риски без дублей — «Xarelto» и «penicilină» анамнеза и "
                   "галочка «coagulare» ушли, «Concor» и «latex» остались",
                   [(r_["text"], r_["tone"], r_["icon"]) for r_ in p.get("risks", [])],
@@ -1141,25 +1158,40 @@ def suite_doctor_day(res: Result) -> None:
                     {"tooth": 45, "proc": "Obturație compozit", "work": False}], True))
         # шестёрка ключей, а не «нет debt»: деньги вернулись бы и под другим
         # именем (balance, sold), а у Pavel долг 700 есть — было бы что везти.
-        res.check("денег в фактах нет (Олег 22.10): ни debt, ни ключа сверх шести",
+        res.check("денег в фактах нет: ни debt, ни ключа сверх семи",
                   sorted({k for v in x.values() for k in v}),
-                  ["anam", "denies", "last", "nth", "plan", "risks"])
+                  ["anam", "denies", "last", "next", "nth", "plan", "risks"])
         res.check("Pavel: анамнез с болезнями — denies нет", p.get("denies"), None)
         a = x.get(ids["Ana Nouă"], {})
         res.check("Ana: новая, «Sarcină» галочкой не дублирует atenționare",
                   (a.get("nth"), a.get("last"), [r_["text"] for r_ in a.get("risks", [])],
                    a.get("plan")),
-                  (1, None, ["Sarcină, trimestrul II"], []))
+                  (1, [], ["Sarcină, trimestrul II"], []))
+        res.check("Ana: следующая — тем же днём позже, у другого врача",
+                  (a.get("next") or {}).get("date"), day)
+        res.check("Ana: время следующей — по часам клиники", (a.get("next") or {}).get("time"), "16:30")
         v = x.get(ids["Vasile Lupu"], {})
         res.check("Vasile: анамнез не собран — флагом, слово рисует экран",
                   (v.get("anam"), v.get("risks"), v.get("denies")), (False, [], None))
+        res.check("Vasile: будущая только отменённая — следующей записи нет", v.get("next"), None)
         mf = x.get(ids["Maria Sanatoasa"], {})
         res.check("Maria: заявила, что здорова — анамнез есть, рисков нет, denies = дата "
                   "опроса ISO по часам клиники (слово рисует экран)",
                   (mf.get("anam"), mf.get("risks"), mf.get("denies")),
                   (True, [], clinic_today().isoformat()))
+        res.check("Maria: ни следующей записи, ни прошлых", (mf.get("next"), mf.get("last")), (None, []))
         res.ok("факты не зависят от момента запроса (ни одного «сейчас»)",
                day_model(c, day, doctor="d2")["extras"] == x)
+        # прошлый день: следующая — после ТОГО визита, а не после «сегодня»
+        def next_on(d: str) -> dict:
+            m_ = day_model(c, d, doctor="d2")
+            aid = next(str(b["id"]) for b in _blocks(m_["canvas"])
+                       if b["kind"] == "appt" and b["name"] == "Pavel Moraru")
+            return (m_.get("extras") or {}).get(aid, {}).get("next") or {}
+        res.check("прошлый день: за визитом 70 дней назад — визит 40 дней назад, хоть он и в прошлом",
+                  next_on(past(70)).get("date"), past(40))
+        res.check("прошлый день: за визитом 40 дней назад отмена и неявка — не записи, следующая — день экрана",
+                  (next_on(past(40)).get("date"), next_on(past(40)).get("time")), (day, "09:00"))
 
         general = day_model(c, day)
         live = _j(c.get(f"/api/schedule/live?screen=panel&date={day}"))["data"]

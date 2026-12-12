@@ -40,10 +40,13 @@ const MODEL: DashCanvasModel = {
   }],
 }
 
-/* Pavel: пять рисков (сервер уже свёл дубли), план с «în lucru», третий
-   визит. Ana: новая, анамнез не собран, плана нет. */
+/* Pavel: пять рисков (сервер уже свёл дубли), план с «în lucru», четвёртый визит, два ранних (один — прошлого
+   года), следующая запись. Ana: новая, анамнез не собран, плана и следующей записи нет. */
 const PAVEL: VisitFacts = {
-  nth: 3, last: { date: '2026-08-12', what: 'Extracție 46' }, anam: true, denies: null,
+  nth: 4, anam: true, denies: null,
+  last: [{ date: '2026-08-12', what: 'Extracție 46' }, { date: '2026-06-30', what: 'Radiografie dentară' },
+    { date: '2025-12-15', what: 'Consultație' }],
+  next: { date: '2026-10-07', time: '10:00', what: 'Implant' },
   risks: [
     { tone: 'orange', icon: 'sos', text: 'Alergie: penicilină', title: 'Alergie: penicilină' },
     { tone: 'orange', icon: 'pill', text: 'Anticoagulant: Xarelto 20 mg', title: 'Anticoagulant: Xarelto 20 mg' },
@@ -54,10 +57,10 @@ const PAVEL: VisitFacts = {
   plan: [{ tooth: 46, proc: 'Implant', work: true }, { tooth: 45, proc: 'Obturație compozit', work: false },
     { tooth: 44, proc: 'Obturație compozit', work: false }],
 }
-const ANA: VisitFacts = { nth: 1, last: null, anam: false, denies: null, risks: [], plan: [] }
+const ANA: VisitFacts = { nth: 1, last: [], next: null, anam: false, denies: null, risks: [], plan: [] }
 /* Maria: анамнез собран, заявила, что ничем из списка не болеет —
    третье состояние колонки, дата опроса из данных сервера. */
-const MARIA: VisitFacts = { nth: 2, last: { date: '2025-11-03', what: 'Consultație' }, anam: true,
+const MARIA: VisitFacts = { nth: 2, last: [{ date: '2025-11-03', what: 'Consultație' }], next: null, anam: true,
   denies: '2025-11-03', risks: [], plan: [] }
 
 const withBlocks = (blocks: DashBlock[]): DashCanvasModel =>
@@ -95,11 +98,12 @@ describe('день врача: факты карточки', () => {
     expect(blk(2).classList.contains('has-vf')).toBe(false)
   })
 
-  it('порядок по важности: предупреждения, план, визиты, комментарий, телефон', () => {
+  it('порядок по важности: предупреждения, план, визиты, следующая запись, комментарий, телефон, ранние визиты', () => {
     show({ 1: PAVEL }, withBlocks([appt({ comment: 'Vine cu fiica', comment_cut: 'Vine cu fiica' })]))
     expect(rows(flow(1)).map((c) => c.textContent)).toEqual([
       ...PAVEL.risks.map((r) => r.text), '46Implant', '4544Obturație compozit',
-      'vizita a 3-a', 'ultima 12.08 · acum 6 săpt.', 'Extracție 46', 'Vine cu fiica', '069000000'])
+      'vizita a 4-a', 'ultima 12.08 · acum 6 săpt.', 'Extracție 46', 'următoarea 07.10 10:00 · Implant',
+      'Vine cu fiica', '069000000', '30.06 · Radiografie dentară', '15.12.2025 · Consultație'])
     /* комментарий целиком — в подсказке строки, «+N» возьмёт его */
     expect(flow(1).querySelector('.vf-lo')!.getAttribute('title')).toBe('Vine cu fiica')
   })
@@ -124,8 +128,8 @@ describe('день врача: факты карточки', () => {
   it('визиты: какой по счёту и прошлый с давностью от ДНЯ ЭКРАНА; денег нет', () => {
     show({ 1: PAVEL })
     /* `12.08` → `23.09`: 42 дня, шесть недель — от дня экрана, не от часов */
-    expect(texts(flow(1), '.vf-nth, .vf-last:not(.vf-lo)'))
-      .toEqual(['vizita a 3-a', 'ultima 12.08 · acum 6 săpt.', 'Extracție 46'])
+    expect(texts(flow(1), '.vf-nth, .vf-last:not(.vf-lo):not(.vf-nx)'))
+      .toEqual(['vizita a 4-a', 'ultima 12.08 · acum 6 săpt.', 'Extracție 46'])
     /* деньги врачу на этом экране не нужны */
     expect(blk(1).textContent).not.toMatch(/Datorie|Avans|MDL/)
   })
@@ -133,21 +137,21 @@ describe('день врача: факты карточки', () => {
   it('новый пациент без анамнеза: «Pacient nou», серое «Anamneză necompletată»', () => {
     show({ 2: ANA })
     expect(texts(flow(2), '.vf-chip.grey')).toEqual(['Anamneză necompletată'])
-    expect(texts(flow(2), '.vf-muted')).toEqual(['fără plan activ'])
+    expect(texts(flow(2), '.vf-muted')).toEqual(['fără plan activ', 'fără programare următoare'])
     expect(texts(flow(2), '.vf-chip.green')).toEqual(['Pacient nou'])
     expect(flow(2).querySelector('.vf-last:not(.vf-lo)')).toBeNull()
   })
 
   it('собранный анамнез без рисков — «fără riscuri», без серой метки', () => {
     show({ 2: { ...ANA, anam: true } })
-    expect(texts(flow(2), '.vf-muted')).toEqual(['fără riscuri', 'fără plan activ'])
+    expect(texts(flow(2), '.vf-muted')).toEqual(['fără riscuri', 'fără plan activ', 'fără programare următoare'])
     expect(flow(2).querySelector('.vf-chip.grey')).toBeNull()
   })
 
   it('заявил, что здоров, рисков нет — серое «Neagă afecțiunile din chestionar» и дата опроса с годом; ни «fără riscuri», ни «necompletată»', () => {
     show({ 2: MARIA })
     expect(texts(flow(2), '.vf-chip.grey')).toEqual(['Neagă afecțiunile din chestionar'])
-    expect(texts(flow(2), '.vf-muted')).toEqual(['completat 03.11.2025', 'fără plan activ'])
+    expect(texts(flow(2), '.vf-muted')).toEqual(['completat 03.11.2025', 'fără plan activ', 'fără programare următoare'])
     expect(flow(2).textContent).not.toMatch(/fără riscuri|necompletată/)
     /* подсказка несёт слово и дату целиком — в «+N» уходит она */
     expect(flow(2).querySelector('.vf-chip.grey')!.getAttribute('title'))
@@ -159,6 +163,41 @@ describe('день врача: факты карточки', () => {
     expect(texts(flow(2), '.vf-chip:not(.green)')).toEqual(['penicilină'])
     expect(flow(2).textContent).not.toMatch(/Neagă|completat/)
   })
+
+  it('следующая запись — дата, час и услуга значком календаря; полная строка — в подсказке', () => {
+    show({ 1: PAVEL })
+    const nx = flow(1).querySelector('.vf-nx')!
+    expect(nx.textContent).toBe('următoarea 07.10 10:00 · Implant')
+    expect(nx.querySelector('svg')).not.toBeNull()
+    expect(nx.getAttribute('title')).toBe('următoarea 07.10 10:00 · Implant')
+  })
+
+  it('следующая запись другого года — с годом; без услуги — без точки', () => {
+    show({ 1: { ...PAVEL, next: { date: '2027-01-15', time: '11:00', what: '' } } })
+    expect(flow(1).querySelector('.vf-nx')!.textContent).toBe('următoarea 15.01.2027 11:00')
+  })
+
+  it('без следующей записи — серое «fără programare următoare», не пусто', () => {
+    show({ 1: { ...PAVEL, next: null } })
+    const nx = flow(1).querySelector('.vf-nx')!
+    expect(nx.className).toBe('vf-muted vf-nx')
+    expect(nx.textContent).toBe('fără programare următoare')
+  })
+
+  it('ранние визиты — до «ultima», последними, низкой строкой (в одну строку прячутся, как телефон)', () => {
+    show({ 1: PAVEL })
+    const early = Array.from(flow(1).querySelectorAll('.vf-early'))
+    expect(early.map((e) => e.textContent)).toEqual(['30.06 · Radiografie dentară', '15.12.2025 · Consultație'])
+    expect(early.every((e) => e.classList.contains('vf-lo'))).toBe(true)
+    expect(rows(flow(1)).slice(-2)).toEqual(early)
+    expect(early[0]!.getAttribute('title')).toBe('30.06 · Radiografie dentară')
+  })
+
+  it('один прошлый визит — ранних нет; «ultima» и «что было» — с первого', () => {
+    show({ 2: MARIA })
+    expect(flow(2).querySelector('.vf-early')).toBeNull()
+    expect(texts(flow(2), '.vf-last:not(.vf-lo)')).toEqual(['ultima 03.11.2025 · acum 11 luni', 'Consultație'])
+  })
 })
 
 describe('полоса узкой карточки: факты в строках имени и услуги', () => {
@@ -168,11 +207,14 @@ describe('полоса узкой карточки: факты в строках
     expect(b.querySelector(':scope > .vf-nm')!.textContent).toBe('Pavel Moraru')
     expect(texts(strip(1, 'b'), '.vf-chip')).toEqual(PAVEL.risks.map((r) => r.text))
     expect(blk(1).querySelector(':scope > small > .vf-nm')!.textContent).toBe('09:00 · 60′ · Consultație')
-    expect(rows(strip(1, 'small')).map((c) => c.textContent))
-      .toEqual(['46Implant', '4544Obturație compozit', 'vizita a 3-a', 'ultima 12.08 · acum 6 săpt.', '069000000'])
+    expect(rows(strip(1, 'small')).map((c) => c.textContent)).toEqual(['46Implant', '4544Obturație compozit',
+      'vizita a 4-a', 'ultima 12.08 · acum 6 săpt.', 'următoarea 07.10 10:00', '069000000'])
+    /* ранних визитов в полосе нет; услуга следующей записи — только в подсказке */
+    expect(strip(1, 'small').querySelector('.vf-early')).toBeNull()
+    expect(strip(1, 'small').querySelector('.vf-nx')!.getAttribute('title')).toBe('următoarea 07.10 10:00 · Implant')
   })
 
-  it('в полосе нет строк-пояснений: ни даты опроса, ни «fără riscuri», ни «fără plan activ»', () => {
+  it('в полосе нет строк-пояснений: ни даты опроса, ни «fără riscuri», ни «fără plan activ», ни «fără programare»', () => {
     show({ 1: { ...MARIA, anam: true }, 2: { ...ANA, anam: true } })
     expect(rows(strip(1, 'b')).map((c) => c.textContent)).toEqual(['Neagă afecțiunile din chestionar'])
     expect(blk(2).querySelector(':scope > b > .vf-sl')).toBeNull()
@@ -184,12 +226,12 @@ describe('«+N»: не влезшее не режется, а называетс
   /* jsdom геометрию не считает: высота списка подставлена — 49px (блок часа на полу), строка 16px; полоса —
      ширина 100px, строка 40px; не влезло то, что не спрятано `vf-cut`. */
   const seen = (el: HTMLElement) => rows(el).filter((c) => !c.classList.contains('vf-cut')).length
-  const stub = () => {
+  const stub = (height = 49) => {
     vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function h(this: HTMLElement) {
       return this.classList.contains('vf-col') ? seen(this) * 16 : 0
     })
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function h(this: HTMLElement) {
-      return this.classList.contains('vf-col') ? 49 : 0
+      return this.classList.contains('vf-col') ? height : 0
     })
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function h(this: HTMLElement) {
       return this.classList.contains('vf-sl') ? seen(this) * 40 : 0
@@ -222,9 +264,9 @@ describe('«+N»: не влезшее не режется, а называетс
   })
 
   it('влезло — «+N» нет, ничего не спрятано', () => {
-    stub()
+    stub(64)
     show({ 2: { ...ANA, anam: true } }, withBlocks([appt({ id: 2, phone: '' })]))
-    expect(rows(flow(2))).toHaveLength(3)
+    expect(rows(flow(2))).toHaveLength(4)
     expect(flow(2).querySelector('.vf-cut')).toBeNull()
     expect(flow(2).querySelector('.vf-more')!.className).toBe('vf-more')
   })

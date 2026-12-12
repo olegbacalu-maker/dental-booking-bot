@@ -295,8 +295,10 @@ export interface VisitRisk {
 export interface VisitFacts {
   /** Какой это визит пациента: 1 — первый («Pacient nou»). */
   nth: number
-  /** Прошлый визит: ISO-дата и что делали (графа «Tratament», иначе услуга). */
-  last: { date: string; what: string } | null
+  /** Прошлые визиты, последний первым, до трёх: ISO-дата и что делали (графа «Tratament», иначе услуга). */
+  last: { date: string; what: string }[]
+  /** Первая запись после этого визита (не после «сегодня»): ISO-дата, «HH:MM», услуга; нет — null. */
+  next: { date: string; time: string; what: string } | null
   risks: VisitRisk[]
   /** Собран ли анамнез. */
   anam: boolean

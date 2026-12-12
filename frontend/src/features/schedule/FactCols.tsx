@@ -9,6 +9,8 @@ const T = {
   newP: 'Pacient nou',
   nth: (n: number) => `vizita a ${n}-a`,
   last: 'ultima',
+  next: 'următoarea',
+  noNext: 'fără programare următoare',
   noAnam: 'Anamneză necompletată',
   denies: 'Neagă afecțiunile din chestionar',
   filledOn: 'completat',
@@ -37,8 +39,8 @@ function daysBetween(from: string, to: string): number {
   return Math.round((t(to) - t(from)) / 86_400_000)
 }
 
-/** Дата прошлого визита: «12.08» в году экрана, «12.08.2025» — в другом. */
-function lastDay(iso: string, date: string): string {
+/** Дата визита: «12.08» в году экрана, «12.08.2025» — в другом. */
+function shortDay(iso: string, date: string): string {
   return iso.slice(0, 4) === date.slice(0, 4) ? dm(iso) : `${dm(iso)}.${iso.slice(0, 4)}`
 }
 
@@ -90,22 +92,47 @@ function planRows(x: VisitFacts, strip: boolean) {
 }
 
 function histRows(x: VisitFacts, date: string, strip: boolean) {
+  const last = x.last[0]
   return (
     <>
       {x.nth <= 1
         ? <span className="vf-chip green"><Icon name="user" />{T.newP}</span>
         : <span className="vf-nth">{T.nth(x.nth)}</span>}
-      {x.last && (
+      {last && (
         <span className="vf-last">
-          {T.last} {lastDay(x.last.date, date)} <i>· {ago(daysBetween(x.last.date, date))}</i>
+          {T.last} {shortDay(last.date, date)} <i>· {ago(daysBetween(last.date, date))}</i>
         </span>
       )}
-      {!strip && x.last && <span className="vf-last vf-what" title={x.last.what}>{x.last.what}</span>}
+      {!strip && last && <span className="vf-last vf-what" title={last.what}>{last.what}</span>}
     </>
   )
 }
 
-/** Строки записи, а не фиши: комментарий и телефон — последними, при нехватке места уходят первыми. */
+/** Следующая запись после этого визита; в полосе — только дата и час, без услуги и без «fără …». */
+function nextRow(x: VisitFacts, date: string, strip: boolean) {
+  const n = x.next
+  if (!n) return strip ? null : <span className="vf-muted vf-nx"><Icon name="cal" />{T.noNext}</span>
+  const when = `${T.next} ${shortDay(n.date, date)} ${n.time}`
+  return (
+    <span className="vf-last vf-nx" title={n.what ? `${when} · ${n.what}` : when}>
+      <Icon name="cal" />{when}{!strip && n.what && <i> · {n.what}</i>}
+    </span>
+  )
+}
+
+/** Ранние визиты — до «ultima»: последней строкой карточки, в полосе их нет. */
+function earlyRows(x: VisitFacts, date: string) {
+  return x.last.slice(1).map((v, i) => {
+    const day = shortDay(v.date, date)
+    return (
+      <span key={i} className="vf-last vf-lo vf-early" title={v.what ? `${day} · ${v.what}` : day}>
+        {day}{v.what && <i> · {v.what}</i>}
+      </span>
+    )
+  })
+}
+
+/** Строки записи, а не фиши: комментарий и телефон — после фактов фиши, до ранних визитов. */
 function lineRows(comment: string, phone: string) {
   return (
     <>
@@ -115,7 +142,7 @@ function lineRows(comment: string, phone: string) {
   )
 }
 
-/** Строки по важности одним списком (предупреждения, документы, план, визиты, запись); `date` — день экрана. */
+/** Строки по важности одним списком (риски, документы, план, визиты, следующая, запись, ранние); `date` — день экрана. */
 export function FactCols({ x, date, comment = '', phone = '' }: {
   x: VisitFacts; date: string; comment?: string; phone?: string
 }) {
@@ -125,7 +152,9 @@ export function FactCols({ x, date, comment = '', phone = '' }: {
         {riskRows(x, false)}
         {planRows(x, false)}
         {histRows(x, date, false)}
+        {nextRow(x, date, false)}
         {lineRows(comment, phone)}
+        {earlyRows(x, date)}
         <span className="vf-more" />
       </span>
     </span>
@@ -142,7 +171,7 @@ export function FactStrip({ x, date, line, comment = '', phone = '' }: {
     <span className="vf-sl">
       {line === 'name'
         ? riskRows(x, true)
-        : <>{planRows(x, true)}{histRows(x, date, true)}{lineRows(comment, phone)}</>}
+        : <>{planRows(x, true)}{histRows(x, date, true)}{nextRow(x, date, true)}{lineRows(comment, phone)}</>}
       <span className="vf-more" />
     </span>
   )
