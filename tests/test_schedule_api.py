@@ -1082,6 +1082,9 @@ def suite_doctor_day(res: Result) -> None:
         add_appt(c, day, "12:00", "Ana Nouă", "069300301")
         add_appt(c, day, "14:00", "Vasile Lupu", "069300302")
         add_appt(c, day, "15:00", "Maria Sanatoasa", "069300304")
+        # две записи одного пациента в день экрана у того же врача
+        for when in ("13:00", "16:00"):
+            add_appt(c, day, when, "Elena Doua", "069300305")
         add_appt(c, day, "10:00", "Ion Strain", "069300303", doctor="d3")
         add_appt(c, other, "10:00", "Ion Strain", "069300303", doctor="d3")
         # следующие записи (тот же день недели — врачи работают): у Pavel — через две недели у другого врача, а
@@ -1124,10 +1127,17 @@ def suite_doctor_day(res: Result) -> None:
 
         m = day_model(c, day, doctor="d2")
         ids = {b["name"]: str(b["id"]) for b in _blocks(m["canvas"]) if b["kind"] == "appt"}
+        elena = {b["time"]: str(b["id"]) for b in _blocks(m["canvas"])
+                 if b["kind"] == "appt" and b["name"] == "Elena Doua"}
         x = m.get("extras") or {}
         res.check("факты — у каждого визита дня врача с пациентом, без заметки и чужих",
-                  sorted(x), sorted(ids[n] for n in ("Pavel Moraru", "Ana Nouă", "Vasile Lupu",
-                                                     "Maria Sanatoasa")))
+                  sorted(x), sorted([*(ids[n] for n in ("Pavel Moraru", "Ana Nouă", "Vasile Lupu",
+                                                        "Maria Sanatoasa")), *elena.values()]))
+        res.check("две записи в день: у первой следующая — вторая, у второй — нет; первая — прошлый визит второй",
+                  ((x.get(elena.get("13:00", ""), {}).get("next") or {}).get("time"),
+                   x.get(elena.get("16:00", ""), {}).get("next"),
+                   [v["date"] for v in x.get(elena.get("16:00", ""), {}).get("last", [])]),
+                  ("16:00", None, [day]))
         p = x.get(ids["Pavel Moraru"], {})
         consult = blocks["Ana Nouă"]["service"]
         res.check("Pavel: пятый визит; прошлые — последний первым, не больше трёх, первый — с графой "
