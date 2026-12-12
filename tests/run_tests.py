@@ -535,6 +535,7 @@ SUITES = [
     ("Окно визита: следующий визит — блок, место по нажатию, права врача", test_next_visit.suite_block),
     ("Окно визита: текст для WhatsApp — языки, адрес, кому кнопка", test_next_visit.suite_wa),
     ("Пациенты: узел React экрана", test_patients_api.suite_switch),
+    ("Фиша: правило бланков — одно на «Documente» и день врача", test_patient_card.suite_forms_rule),
     ("Фиша: JSON API — цифры и слова фиши", test_patient_card.suite_api),
     ("Фиша: действия через JSON", test_patient_card.suite_actions),
     ("Фиша: ответ JSON API не кэшируется браузером (no-store)", test_patient_card.suite_api_no_store),
