@@ -14,6 +14,7 @@ from ... import engine as eng
 from ... import teeth_svg as tsvg
 from ...core import lab as clab
 from ...core import stock as cstock
+from ...core import theme
 from ...core import recall as crecall
 from ...core.layout import ALERT_KINDS, SOURCE_LABEL, STATUS_LABEL
 from . import anamneza as panam
@@ -24,6 +25,9 @@ from . import fisa043 as pfisa
 # предпросмотру хватает двадцати визитов), но копия с отрезанным хвостом не
 # выполняет право на доступ, а молча его нарушает.
 _ALL = 1_000_000
+
+# серый подписи — --text3 Modern: копия написана его цветами (фон #F6FBF8, текст #162033)
+_GREY = theme.STYLES["modern"]["--text3"]
 
 # Таблиц `gcal_*` в выгрузке нет намеренно: после переноса в строке события не
 # остаётся текста — название лежит в комментарии записи и едет в «programari».
@@ -417,14 +421,14 @@ def render_html(data: dict) -> str:
  .wrap{{max-width:960px;margin:0 auto}}
  h1{{font-size:22px;margin:0 0 4px}}
  h2{{font-size:16px;margin:28px 0 8px;padding-top:14px;border-top:1px solid #E7EDF5}}
- .sub{{color:#7E8B9C;font-size:13px;margin:0 0 6px}}
+ .sub{{color:{_GREY};font-size:13px;margin:0 0 6px}}
  table{{border-collapse:collapse;width:100%;font-size:14px;background:#fff;
        border:1px solid #E7EDF5;border-radius:10px;overflow:hidden}}
  th,td{{text-align:left;padding:8px 10px;border-bottom:1px solid #EEF3F8;
        vertical-align:top}}
  th{{background:#F2F7FB;font-weight:600;font-size:13px}}
  tr:last-child td{{border-bottom:none}}
- .gol{{color:#7E8B9C;font-size:14px;margin:4px 0}}
+ .gol{{color:{_GREY};font-size:14px;margin:4px 0}}
  .nota{{background:#fff;border:1px solid #E7EDF5;border-radius:10px;
        padding:14px 16px;font-size:13px;color:#4A5768;margin-top:28px}}
 </style></head><body><div class="wrap">

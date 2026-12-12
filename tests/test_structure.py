@@ -1277,6 +1277,31 @@ def suite(res: Result) -> None:
            "просит 'Inter', не объявив его (__FONTS__ в <style>): "
            + ", ".join(bad))
 
+    # Фирменная заливка страниц без panel.css: белый на __ACCENT__ держит 3:1, тексту кнопки нужно 4.5 — заливка
+    # __ACCENT_D__ с __ON_D__ (__ON__ считан под светлый и на тёмном врёт). Фон целой страницы (body) — не кнопка.
+    light, wrong, seen = [], [], 0
+    for rel, tree in src:
+        for ln, text in _templates(tree):
+            if "__ACCENT" not in text:
+                continue
+            css = "".join(re.findall(r"<style>(.*?)</style>", text, re.S)) if "<style>" in text else text
+            for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", re.sub(r"/\*.*?\*/", "", css, flags=re.S)):
+                sel, body = " ".join(sel.replace("__FONTS__", "").split()), re.sub(r"\s+", "", body)
+                fill = re.search(r"(?<![-\w])background:(__ACCENT(?:_DD?)?__)", body)
+                on = re.search(r"(?<![-\w])color:(__ON(?:_D)?__)", body)
+                if not (fill and on):
+                    continue
+                seen += 1
+                if fill.group(1) == "__ACCENT__" and on.group(1) == "__ON__" and sel != "body":
+                    light.append(f"{rel}:{ln} {sel}")
+                elif fill.group(1) != "__ACCENT__" and on.group(1) == "__ON__":
+                    wrong.append(f"{rel}:{ln} {sel}")
+    res.ok("фирменная кнопка страницы без panel.css — на тёмном оттенке", seen and not light,
+           f"__ACCENT__ с __ON__ вместо __ACCENT_D__ с __ON_D__: {light}" if seen
+           else "ни одной фирменной заливки в шаблонах — правило ищет не там")
+    res.ok("на тёмной заливке страницы текст __ON_D__, не __ON__", not wrong,
+           f"__ON__ посчитан под светлый __ACCENT__: {wrong}")
+
     # ---- переприсваиваемое имя не импортируется по значению ----
     # Какие имена переприсваиваются (под `global` и снаружи) — считает разбор, а не список: список гниёт молча.
     def _from_target(rel: str, n: ast.ImportFrom, name: str = "") -> str | None:
@@ -2135,7 +2160,7 @@ def suite(res: Result) -> None:
            "вторая формула хеша PIN вне auth.py: " + ", ".join(bad))
 
     # ---- оформление: ступень, а не число — число по месту стиль темы не достаёт ----
-    # Смотрятся panel.css и app.css; пилюля, круг, планки до 4px и половинки дуги моста — форма, законны числом.
+    # Смотрятся panel.css и app.css; круг, планки до 4px и половинки дуги моста — форма, пилюля — --r-pill.
     def _blank(text: str) -> str:
         """Комментарии — пробелами той же длины: номера строк остаются."""
         return re.sub(r"/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group(0)),
@@ -2146,13 +2171,12 @@ def suite(res: Result) -> None:
         return _blank(p.read_text(encoding="utf-8")) if p.exists() else ""
     sheets = {"static/css/panel.css": _sheet(BOT / "app/static/css/panel.css"),
               "frontend/app/app.css": _sheet(FRONTEND / "app" / "app.css")}
-    # 5…99px — число вместо ступени; от 100px — пилюля (в файле она 999px)
     bad = [f"{name}:{text.count(chr(10), 0, m.start()) + 1} {m.group(0).strip()}"
            for name, text in sheets.items()
            for m in re.finditer(r"border-radius:\s*(\d+(?:\.\d+)?)px\s*(?=[;}])", text)
-           if 5 <= float(m.group(1)) < 100]
+           if float(m.group(1)) >= 5]
     res.ok("радиус берётся ступенью, а не числом", not bad,
-           "число вместо --r-card/-block/-ctl/-chip/-s/-xs: " + "; ".join(bad[:8]))
+           "число вместо --r-card/-block/-ctl/-chip/-s/-xs/--r-pill: " + "; ".join(bad[:8]))
 
     # Подскок при наведении — та же история: translateY(-1px) в :hover стоял в
     # семнадцати правилах, и стиль без подскоков не смог бы их убрать.
@@ -2170,6 +2194,19 @@ def suite(res: Result) -> None:
            if "0 0 0 3px var(--teal-ring)" in body and sel != ":root"]
     res.ok("кольцо фокуса берётся ступенью", not bad,
            "0 0 0 3px var(--teal-ring) вместо var(--ring): " + "; ".join(bad[:8]))
+
+    # Цвет — именем из :root: hex по месту не достаёт ни строка темы, ни смена значения. Законны: образцы выбора
+    # темы, подпись (чернила холста), образец дентина 3D (three/look.ts) и чёрный внутри color-mix — затемнение.
+    hex_ok = (".th-c .pick", ".dp-sigpad", ".dp-react-root .odo-paro-leg .sw.rec")
+    hexed = [(name, sel, m.group(0)) for name, sel, body in rules
+             if not all(s.strip().startswith(":root") for s in sel.split(","))
+             for m in re.finditer(r"#[0-9A-Fa-f]{3,8}\b", re.sub(r"color-mix\([^;{}]*?#000\)", "", body))]
+    bad = [f"{name}: {sel[-50:]} {h}" for name, sel, h in hexed if not sel.startswith(hex_ok)]
+    res.ok("цвет берётся переменной", not bad,
+           "hex вместо var(--…) из :root: " + "; ".join(bad[:8]))
+    gone = [p for p in hex_ok if not any(sel.startswith(p) for _n, sel, _h in hexed)]
+    res.ok("якоря исключений hex не протухли", not gone,
+           "исключения без hex в таблицах: " + ", ".join(gone))
 
     # Кегль — ступень шкалы `--fs-*`. Законно одно число: 16px у полей на телефоне (ниже — iOS зумит страницу
     # при фокусе).

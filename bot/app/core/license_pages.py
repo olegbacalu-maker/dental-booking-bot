@@ -58,7 +58,7 @@ LICENSE_TMPL = """<!doctype html><html lang="ro"><head><meta charset="utf-8">
        box-sizing:border-box}
  textarea{min-height:96px;resize:vertical}
  input:focus,textarea:focus{border-color:__ACCENT__;box-shadow:0 0 0 3px __RING__}
- button{background:__ACCENT__;color:__ON__;border:none;border-radius:12px;height:44px;
+ button{background:__ACCENT_D__;color:__ON_D__;border:none;border-radius:12px;height:44px;
         font-size:15px;font-weight:600;cursor:pointer}
  button:disabled{opacity:.6;cursor:default}
  .err{color:#B91C1C;font-size:13px}
@@ -75,7 +75,7 @@ LICENSE_TMPL = """<!doctype html><html lang="ro"><head><meta charset="utf-8">
  .terms input{width:auto;margin:3px 0 0;padding:0;flex:none}
  details>summary{cursor:pointer;font-size:13.5px;color:#5A6875}
  details[open]>summary{margin-bottom:12px}
- a.pay{display:flex;align-items:center;justify-content:center;background:__ACCENT__;color:__ON__;
+ a.pay{display:flex;align-items:center;justify-content:center;background:__ACCENT_D__;color:__ON_D__;
        border-radius:12px;height:44px;font-size:15px;font-weight:600;text-decoration:none}
  .mail{display:flex;flex-direction:column;gap:12px;padding:14px 16px;border-radius:12px;
        background:#FFFBEB;border:1px solid #FDE68A}

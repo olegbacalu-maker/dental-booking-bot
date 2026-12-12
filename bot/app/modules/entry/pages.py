@@ -67,9 +67,9 @@ LOGIN_TMPL = """<!doctype html><html lang="ro"><head><meta charset="utf-8">
  input{height:44px;padding:0 14px;border:1px solid #E7EDF5;border-radius:12px;font-size:16px;
        outline:none;color:#162033}
  input:focus{border-color:__ACCENT__;box-shadow:0 0 0 3px __RING__}
- button{background:__ACCENT__;color:__ON__;border:none;border-radius:12px;height:44px;
+ button{background:__ACCENT_D__;color:__ON_D__;border:none;border-radius:12px;height:44px;
         font-size:15px;font-weight:600;cursor:pointer;transition:background-color .2s ease}
- button:hover{background:__ACCENT_D__}
+ button:hover{background:__ACCENT_DD__}
  .err{color:#B91C1C;font-size:13px}
  /* выбор человека при входе из сети (02.11) — та же рамка, что у поля PIN */
  select{height:44px;padding:0 10px;border:1px solid #E7EDF5;border-radius:12px;font-size:16px;
@@ -98,14 +98,14 @@ SETUP_TMPL = """<!doctype html><html lang="ro"><head><meta charset="utf-8">
     «логотип + имя», и расходиться им нельзя */
  h1{font-size:19px;color:#162033;margin:0;font-weight:600;letter-spacing:-.02em;
     text-align:center}
- p{color:#7E8B9C;font-size:13px;margin:0;line-height:1.5}
+ p{color:__GREY__;font-size:13px;margin:0;line-height:1.5}
  .clogo{align-self:center;max-height:64px;max-width:220px;object-fit:contain}
  input{padding:12px;border:1px solid #E7EDF5;border-radius:12px;font-size:26px;
        text-align:center;letter-spacing:12px;outline:none;color:#162033}
  input:focus{border-color:__ACCENT__;box-shadow:0 0 0 3px __RING__}
- button{background:__ACCENT__;color:__ON__;border:none;border-radius:12px;height:48px;
+ button{background:__ACCENT_D__;color:__ON_D__;border:none;border-radius:12px;height:48px;
         font-size:15px;font-weight:600;cursor:pointer;transition:background-color .2s ease}
- button:hover{background:__ACCENT_D__}
+ button:hover{background:__ACCENT_DD__}
  .err{color:#B91C1C;font-size:13px}
 </style></head><body>
 <form method="post" action="/admin/setup">
@@ -181,7 +181,7 @@ RECOVER_TMPL = """<!doctype html><html lang="ro"><head><meta charset="utf-8">
  input{font-family:ui-monospace,Consolas,monospace;font-size:16px;letter-spacing:.06em;
        padding:12px 14px;border:1px solid #E7EDF5;border-radius:12px;outline:none;color:#162033}
  input:focus{border-color:__ACCENT__;box-shadow:0 0 0 3px __RING__}
- button{background:__ACCENT__;color:__ON__;border:none;border-radius:12px;height:44px;
+ button{background:__ACCENT_D__;color:__ON_D__;border:none;border-radius:12px;height:44px;
         font-size:15px;font-weight:600;cursor:pointer}
  .err{color:#B91C1C;font-size:13px}
  .warn{background:#FFFBEB;color:#B45309;font-size:13px;padding:10px 12px;border-radius:10px}

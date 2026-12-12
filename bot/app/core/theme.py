@@ -450,7 +450,10 @@ def on_accent() -> str:
 
 def paint(css: str) -> str:
     """Цвет клиники в таблицу печатного бланка; в константе — заполнитель: цвет меняется на лету."""
-    return css.replace("__ACCENT__", accent()).replace("__ON__", on_accent())
+    th = current()
+    pal = palette(th["primary"], th["style"])
+    return (css.replace("__ACCENT_D__", pal["--teal-d"]).replace("__ACCENT__", accent())
+            .replace("__ON_D__", pal["--on-teal-d"]).replace("__ON__", on_accent()))
 
 
 def print_logo(cls: str = "clogo") -> str:

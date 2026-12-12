@@ -339,6 +339,11 @@ MUTATIONS = [
     # запрос этого не отличит
     ("объявляет шрифт", "app/modules/qr/routes.py",
      "\n_MUT = \"\"\"<style>body{font-family:'Inter',sans-serif}</style>\"\"\"\n"),
+    # кнопка входа вернулась на светлый фирменный с белым — 3:1 у зелёного по умолчанию
+    ("фирменная кнопка страницы без panel.css", "app/modules/entry/pages.py",
+     ("button{background:__ACCENT_D__;color:__ON_D__;", "button{background:__ACCENT__;color:__ON__;")),
+    ("на тёмной заливке страницы текст __ON_D__", "app/core/license_pages.py",
+     ("background:__ACCENT_D__;color:__ON_D__;", "background:__ACCENT_D__;color:__ON__;")),
     # строкой интерфейса, не комментарием — комментарии правило пропускает; в main.py, чтобы
     # область правила, суженная до modules/ и core/, краснела здесь
     ("не просит знаки у Windows", "app/main.py",
@@ -614,6 +619,15 @@ MUTATIONS = [
      "\n.mut:hover{transform:translateY(-1px)}\n"),
     ("кольцо фокуса", "app/static/css/panel.css",
      "\n.mut:focus{box-shadow:0 0 0 3px var(--teal-ring)}\n"),
+    # пилюля числом и hex по месту — в app.css: оба правила обязаны читать клиентский файл
+    ("радиус берётся ступенью", "_frontend/app/app.css",
+     "\n.mut { border-radius: 999px; }\n"),
+    ("цвет берётся переменной", "_frontend/app/app.css",
+     "\n.mut { color: #123456; }\n"),
+    # образцы темы ушли на переменную — исключение осталось и прощало бы чужой hex с тем же селектором
+    ("якоря исключений hex", "app/static/css/panel.css",
+     (".th-c .pick{background:conic-gradient(#EF4444,#F59E0B,#10B981,#3B82F6,#7C3AED,#EF4444);",
+      ".th-c .pick{background:var(--teal);")),
     # Кегль числом — в app.css: правило обязано читать и клиентский файл.
     ("кегль берётся ступенью", "_frontend/app/app.css",
      "\n.mut{font-size:13px}\n"),
@@ -1219,8 +1233,11 @@ LEGAL = [
     # Форма, а не ступень: планка до 4px, пилюля, круг, половинки дуги двумя
     # значениями и число в КОММЕНТАРИИ — правило про радиус обязано молчать.
     ("радиус берётся ступенью", "app/static/css/panel.css",
-     "\n/* border-radius:9px */.m1{border-radius:4px}.m2{border-radius:999px}"
+     "\n/* border-radius:9px */.m1{border-radius:4px}.m2{border-radius:var(--r-pill)}"
      ".m3{border-radius:50%}.m4{border-radius:6px 6px 0 0}\n"),
+    # Затемнение чёрным в color-mix, hex в :root и в комментарии — не цвет по месту.
+    ("цвет берётся переменной", "app/static/css/panel.css",
+     "\n/* #123456 */.m6{color:color-mix(in srgb,var(--red) 70%,#000)}:root{--mut:#123456}\n"),
     # Подскок ступенью, возврат в :active и подъём зуба через calc — законны.
     ("подскок при наведении", "app/static/css/panel.css",
      "\n.m5:hover{transform:translateY(var(--lift))}.m5:active{transform:translateY(0)}"

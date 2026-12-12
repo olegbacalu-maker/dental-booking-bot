@@ -405,6 +405,10 @@ def suite_contrast(res: Result) -> None:
     if not res.ok("якорь: наведение кнопки --teal-dd — --teal-d с долей чёрного", bool(m),
                   f"--teal-dd в :root: {_css_var(block, '--teal-dd')!r}"):
         return
+    pm = re.search(r'_ACCENT_DD = "color-mix\(in srgb,\{\} (\d+)%,#000\)"',
+                   (BOT / "app" / "core" / "pages.py").read_text(encoding="utf-8"))
+    res.check("наведение кнопки страниц без panel.css — та же доля чёрного, что --teal-dd",
+              pm and pm.group(1), m.group(1))
     code = _CONTRAST.format(bot=str(BOT), k=(100 - int(m.group(1))) / 100)
     p = subprocess.run([str(PYTHON), "-c", code], capture_output=True, text=True,
                        encoding="utf-8", cwd=str(BOT))
