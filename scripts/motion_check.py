@@ -380,7 +380,8 @@ class Run:
         self.page.go("/admin")
         time.sleep(1.2)
 
-    def tap(self, finder: str, wait: float, sample: str = "", button: str = "left", *, scroll: bool = True) -> dict:
+    def tap(self, finder: str, wait: float, sample: str = "", button: str = "left", *, scroll: bool = True,
+            before: bool = False) -> dict:
         """Настоящий щелчок по центру элемента; всё, что случилось за `wait` секунд. `scroll=False` — без
         прокрутки к элементу: там, где мерят место на экране, прокрутка стенда сама сдвинула бы страницу."""
         if scroll:
@@ -390,7 +391,9 @@ class Run:
         m = self.cdp.cmd
         m("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)
         time.sleep(0.35)                 # наведение доиграло свои переходы
-        self.js(f"__mc.sample = {sample or 'null'}; __mc.reset(); 1")
+        # React отрисовывает щелчок раньше первого кадра выборки: `before` снимает кадр до щелчка
+        first = " __mc.samples.push(__mc.sample());" if before and sample else ""
+        self.js(f"__mc.sample = {sample or 'null'}; __mc.reset();{first} 1")
         m("Input.dispatchMouseEvent", type="mousePressed", x=x, y=y, button=button, clickCount=1)
         m("Input.dispatchMouseEvent", type="mouseReleased", x=x, y=y, button=button, clickCount=1)
         self.cdp.drain(wait)
@@ -1907,8 +1910,7 @@ class Run:
         return pid
 
     def nextvisit_busy(self) -> None:
-        """У пациента есть будущая запись: блок после «Finalizat» тихий и называет её; «Încă o programare»
-        раскрывает кнопки вниз, верх окна не двигается. Записи свои (`BUSY_OWN`): сегодня и через несколько дней."""
+        """Окно визита растёт вниз от верха открытия; у пациента с будущей записью блок «Finalizat» тихий."""
         aid = self.own_appt(BUSY_OWN, "nextvisit-busy")
         pid = self.pid_of(BUSY_OWN[0])
         dk = self.js(f"{TILE.format(id=aid)}.closest('.gcol').dataset.dk")
@@ -1926,27 +1928,54 @@ class Run:
                 break
         if not later:
             raise SystemExit("стенд: будущая запись сценария nextvisit-busy не легла ни в один из 12 дней")
-        self.tap(TILE.format(id=aid), 0.9)
+        # верх — раскладкой: прямоугольник видел бы окно посреди раскрытия из плитки
+        opened = self.tap(TILE.format(id=aid), 0.9, "() => { const d = document.querySelector('dialog[open]');"
+                                                    " return d ? d.offsetTop : null; }")
+        at_open = sorted({s for s in opened["samples"] if s is not None})
+        smp = ("() => { const d = document.querySelector('dialog[open]'); if (!d) return null;"
+               " const b = d.getBoundingClientRect(); return [Math.round(b.top), d.offsetHeight,"
+               " d.querySelectorAll('.dp-card-wk').length, !!d.querySelector('form.dp-card-svc')]; }")
+        pen = "document.querySelector('dialog[open] button.dp-card-pen[title=\"Schimbă procedura\"]')"
+        for _ in range(30):
+            if self.js(f"!!{pen}"):
+                break
+            time.sleep(0.1)
+        if not self.js(f"!!{pen}"):
+            raise SystemExit("стенд: в окне своей записи нет карандаша процедуры — сценарий nextvisit-busy не прогнан")
+        seen = [s for s in self.tap(pen, 0.6, smp, scroll=False, before=True)["samples"] if s]
+        self.ok(len(seen) > 1 and not seen[0][3] and seen[-1][3] and seen[-1][1] > seen[0][1]
+                and len({s[0] for s in seen}) == 1,
+                f"окно визита: форма процедуры раскрылась вниз — верх окна на месте (верх {sorted({s[0] for s in seen})[:4]},"
+                f" высота {sorted({s[1] for s in seen})[:4]})")
+        tops = [s[0] for s in seen]
+        back = BY_TEXT.format(sel="dialog[open] form.dp-card-svc button", text="Renunță")
+        seen = [s for s in self.tap(back, 0.6, smp, scroll=False, before=True)["samples"] if s]
+        self.ok(bool(seen) and not seen[-1][3] and {s[0] for s in seen} == set(tops[:1]),
+                f"окно визита: «Renunță» свернуло форму — верх окна тот же ({sorted({s[0] for s in seen})[:4]})")
+        tops += [s[0] for s in seen]
         fin = "Array.from(document.querySelectorAll('dialog[open] button')).find((b) => b.textContent.trim() === 'Finalizat')"
         if not self.js(f"!!({fin})"):
             raise SystemExit("стенд: в окне своей записи нет кнопки «Finalizat» — сценарий nextvisit-busy не прогнан")
-        self.tap(fin, 2.2)
+        tops += [s[0] for s in self.tap(fin, 2.2, smp, scroll=False, before=True)["samples"] if s]
         more = "Array.from(document.querySelectorAll('dialog[open] button')).find((b) => b.textContent.includes('Încă o programare'))"
         quiet = self.js("(() => { const n = document.querySelector('dialog[open] .dp-card-nx');"
                         " return !!n && n.classList.contains('plain') && !!n.querySelector('.dp-card-nx-has')"
                         " && !n.querySelector('.dp-card-wk'); })()")
         self.ok(quiet and self.js(f"!!({more})"),
                 "следующий визит, есть запись: блок тихий, называет будущую запись, кнопок недель нет, есть «Încă o programare»")
-        smp = ("() => { const d = document.querySelector('dialog[open]'); if (!d) return null;"
-               " const b = d.getBoundingClientRect(); return [Math.round(b.top), d.offsetHeight,"
-               " d.querySelectorAll('.dp-card-wk').length]; }")
-        d = self.tap(more, 0.9, smp, scroll=False)
+        d = self.tap(more, 0.9, smp, scroll=False, before=True)
         seen = [s for s in d["samples"] if s]
-        tops = sorted({s[0] for s in seen})
-        self.ok(bool(seen) and seen[-1][2] == 4, f"следующий визит, есть запись: «Încă o programare» раскрыло четыре кнопки ({seen[-1][2] if seen else 0})")
-        self.ok(len(tops) == 1,
-                f"следующий визит, есть запись: кнопки раскрылись вниз — верх окна на месте (верх {tops[:4]},"
+        here = sorted({s[0] for s in seen})
+        self.ok(bool(seen) and seen[0][2] == 0 and seen[-1][2] == 4,
+                "следующий визит, есть запись: «Încă o programare» раскрыло четыре кнопки"
+                f" (до щелчка {seen[0][2] if seen else '—'}, после {seen[-1][2] if seen else 0})")
+        self.ok(len(here) == 1 and bool(seen) and seen[0][2] == 0,
+                f"следующий визит, есть запись: кнопки раскрылись вниз — верх окна на месте (верх {here[:4]},"
                 f" высота {sorted({s[1] for s in seen})[:4]})")
+        tops += [s[0] for s in seen]
+        self.ok(len(at_open) == 1 and set(tops) == set(at_open),
+                f"окно визита: от открытия до раскрытого блока один верх (открытие {at_open[:3]},"
+                f" карандаш, «Finalizat» и блок {sorted(set(tops))[:4]})")
         self.esc()
         time.sleep(0.6)
 
@@ -2997,6 +3026,7 @@ PAIRS = [
     ("patient", "дата рождения при выбранной фише снята без места", {"css": ".dp-pick-off{display:none !important}"}),
     ("patient", "список фиш не в верхнем слое", {"js": "delete HTMLElement.prototype.showPopover;"}),
     ("nextvisit", "блок следующего визита без места под ответ", {"css": ".dp-react-root .dp-card-nx{min-height:0 !important}"}),
+    ("nextvisit-busy", "окно визита растёт от центра", {"css": "dialog{margin-top:auto !important;margin-bottom:auto !important}"}),
     ("wa", "скрытые подписи чипа сняты из потока",
      {"css": ".dp-react-root .dp-card-wa > span[aria-hidden=\"true\"]{display:none !important}"}),
     ("wa-noaddr", "строки «без адреса» нет в карточке визита", {"patch": (
