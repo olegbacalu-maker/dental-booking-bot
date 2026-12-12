@@ -311,11 +311,12 @@ async def appointment_days(start: datetime, end: datetime) -> list:
     )
 
 
-async def day_patient_facts(pids: list, before: datetime) -> dict:
-    """Факты карточки визита дня одного врача — четыре выборки на весь день, а не запрос на визит."""
-    # визиты — только до `before` (конец дня экрана): ответ зависит от данных, а не от часов
+async def day_patient_facts(pids: list, start: datetime, before: datetime) -> dict:
+    """Факты карточки визита дня одного врача — пять выборок на весь день, а не запрос на визит."""
+    # визиты — только до `before` (конец дня экрана), записи — с `start` (его начала): ответ зависит от данных,
+    # а не от часов
     if not pids:
-        return {"visits": {}, "alerts": {}, "anam": {}, "plan": {}}
+        return {"visits": {}, "alerts": {}, "anam": {}, "plan": {}, "ahead": {}}
     lite = ",".join("?" for _ in pids)
     act = ",".join("?" for _ in PLAN_ACTIVE)
     visits: dict[int, list] = {}
@@ -342,7 +343,14 @@ async def day_patient_facts(pids: list, before: datetime) -> dict:
                 WHERE patient_id IN ({lite}) AND status IN ({act}) ORDER BY id""",
             *pids, *PLAN_ACTIVE):
         plan.setdefault(r["patient_id"], []).append(r)
-    return {"visits": visits, "alerts": alerts, "anam": anam, "plan": plan}
+    ahead: dict[int, list] = {}
+    for r in await _fetch(
+            f"""SELECT id, patient_id, starts_at, service FROM appointments
+                WHERE patient_id IN ({lite}) AND starts_at >= ?
+                  AND status NOT IN ('cancelled', 'noshow')
+                ORDER BY starts_at, id""", *pids, _iso(start)):
+        ahead.setdefault(r["patient_id"], []).append(r)
+    return {"visits": visits, "alerts": alerts, "anam": anam, "plan": plan, "ahead": ahead}
 
 
 async def appt_calls(ids: list) -> dict:
