@@ -2035,8 +2035,10 @@ dialog.dp-about { width: 460px; }
 .gappt .vf-nm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Карандаш неподписанных бланков (`DocPen`) — после имени на любой ступени, кроме `bare`: строка имени — flex, и
    ужимается имя, а не он. Он не выше строки своей ступени, иначе замер ступеней увёл бы блок ниже. */
-@media (min-width: 641px) {
-  .gcol .gappt.has-pen:not(.bare):not(.gnote) > b { display: flex; align-items: center; min-width: 0; }
+.gcol .gappt.has-pen:not(.bare):not(.gnote) > b { display: flex; align-items: center; min-width: 0; }
+/* на телефоне `slim` — одна строка «имя · услуга» текстом: имя с карандашом не шире блока, услуга режется за ним */
+@media (max-width: 640px) {
+  .gcol .gappt.slim.has-pen:not(.tiny):not(.bare):not(.gnote) > b { display: inline-flex; max-width: 100%; }
 }
 .gappt .vf-pen {
   flex: none; display: inline-flex; align-items: center; justify-content: center;

@@ -183,9 +183,12 @@ export function DocumentsCard({ card, a, onFail, navigate, pick = null, want = n
     <div className="fcard" id="docs">
       <h3>{T.forms} <small>· {T.formsHint}</small></h3>
       <div className="dp-forms">
-        {card.forms.map((f) => (
-          <div key={f.key} className={`dp-form${hl === f.key ? ' hl' : ''}`} data-form={f.key}
-            ref={hl === f.key ? hlRef : undefined}>
+        {card.forms.map((f) => {
+          /* подписали сканом или на экране — выделение уходит вместе с отметкой дня врача */
+          const lit = hl === f.key && (f.signed === null || !!f.stale)
+          return (
+          <div key={f.key} className={`dp-form${lit ? ' hl' : ''}`} data-form={f.key}
+            ref={lit ? hlRef : undefined}>
             <span className="ico"><Icon name={f.key === 'fisa043' ? 'print' : f.key === 'chestionar' ? 'note' : 'clipboard'} /></span>
             <div className="ttl">
               <b>{f.title}</b>
@@ -223,7 +226,8 @@ export function DocumentsCard({ card, a, onFail, navigate, pick = null, want = n
               )}
             </span>
           </div>
-        ))}
+          )
+        })}
       </div>
       {signing && <SignDialog card={card} form={signing} a={a}
         onClose={() => { setSigning(null); if (want) onWantDone?.() }} />}

@@ -388,7 +388,7 @@ def pills(p: dict, alerts: list, debt: int, tmap: dict) -> list[dict]:
     return out
 
 
-def todo_view(archived: bool, forms: list[dict], n_act: int, nextv: dict | None,
+def todo_view(archived: bool, form_rows: list[dict], n_act: int, nextv: dict | None,
               sold: tuple[str, int] | None, recall_lines: list[dict]) -> list[dict]:
     """«De făcut» на Rezumat: что по пациенту ждёт человека. Только из того, что
     фиша уже посчитала (бланки, план, ближайший визит, сальдо, отзыв), — новых
@@ -401,7 +401,7 @@ def todo_view(archived: bool, forms: list[dict], n_act: int, nextv: dict | None,
     out: list[dict] = []
     if sold and sold[0] == "bad":
         out.append({"code": "debt", "tone": "bad", "amount": sold[1]})
-    ap = next((f for f in forms if f["key"] == "acord_plan"), None)
+    ap = next((f for f in form_rows if f["key"] == "acord_plan"), None)
     if ap and ap.get("n_active"):
         if ap.get("signed") is None:
             out.append({"code": "plan_unsigned", "tone": "warn", "n": ap["n_active"], "amount": ap["total"]})
