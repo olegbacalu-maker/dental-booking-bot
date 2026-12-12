@@ -342,6 +342,11 @@ def _ext(dest: pathlib.Path) -> list:
     return sorted(dest.glob("dentpilot-auto-*.zip"))
 
 
+def _ext_shown(c: Client) -> str:
+    """Дата внешней копии на экране: архив ложится раньше, чем цикл запомнит дату."""
+    return _wait(lambda: _auto(c)["ext_at"])
+
+
 def suite_schedule(res: Result) -> None:
     d = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_sch_"))
     dest = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_dest_"))
@@ -374,6 +379,7 @@ def suite_schedule(res: Result) -> None:
                 res.check("внешняя копия настроена", r.msg, "ok_bkp_auto")
                 res.ok("первый архив — сразу после настройки", _wait(lambda: _ext(dest)),
                        "цикл не проснулся по wake()")
+                _ext_shown(c)
                 env_text = (d / "dental.env").read_text(encoding="utf-8")
                 res.ok("пароль — в dental.env и не открытым текстом",
                        "DENTART_BACKUP_PASS=" in env_text and PW not in env_text,
@@ -466,6 +472,7 @@ def suite_switch(res: Result) -> None:
                 r = c.post_json("/api/settings/backup/auto", {"folder": str(dest), "password": PW})
                 res.check("папка задана", r.msg, "ok_bkp_auto")
                 res.ok("первый архив сделан", _wait(lambda: _ext(dest)))
+                _ext_shown(c)
                 data = _j(c.get("/api/settings/backup"))["data"]
                 res.ok("факт: последняя копия → папка",
                        data["auto"]["last"]["where"] == str(dest) and data["auto"]["last"]["at"],
@@ -540,6 +547,7 @@ def suite_failure(res: Result) -> None:
                 _seed(c)
                 c.post_json("/api/settings/backup/auto", {"folder": str(dest), "password": PW})
                 res.ok("первый архив сделан", _wait(lambda: _ext(dest)))
+                _ext_shown(c)
                 res.ok("баннера нет, пока всё в порядке",
                        not shell_signal(c.get("/admin").body, "backup")["shown"])
 
