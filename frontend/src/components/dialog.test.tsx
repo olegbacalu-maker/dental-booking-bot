@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { allowMotion, endTransition as ended } from '../test/motion'
 import { stepMs } from '../utils/motion'
-import { noteOrigin, showDialog, useDialogFromOrigin, useDialogLeave } from './dialog'
+import { noteOrigin, showDialog, useDialogFromOrigin, useDialogLeave, useKeepTop } from './dialog'
 
 /* Окно, смонтированное условно: хозяин узнаёт о закрытии после перехода окна,
    иначе узел уходит тем же кадром и окно пропадает рывком. В jsdom движения
@@ -29,6 +29,7 @@ function Host({ spy }: { spy: () => void }) {
 const win = () => document.querySelector('dialog')
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
@@ -285,5 +286,46 @@ describe('useDialogFromOrigin', () => {
     inner.matches = (sel: string) => (sel === ':focus-visible' ? false : real(sel))
     rerender(<Card open />)
     expect(document.activeElement).toBe(inner)
+  })
+})
+
+/* раскладки в jsdom нет: высоту окна, высоту экрана и центр браузера подставляет проверка */
+describe('useKeepTop', () => {
+  function Keep() {
+    const ref = useRef<HTMLDialogElement>(null)
+    useEffect(() => { showDialog(ref.current) }, [])
+    useKeepTop(ref, true)
+    return <dialog ref={ref} aria-label="proba" />
+  }
+
+  it('окно растёт вниз от верха открытия; низ не влезает — верх до края; смена размера — снова по центру', () => {
+    let vh = 768
+    let h = 460
+    const grew: ResizeObserverCallback[] = []
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(cb: ResizeObserverCallback) { grew.push(cb) }
+      observe() {}
+      disconnect() {}
+    })
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => ({
+      marginTop: (el as HTMLElement).style.marginTop || `${(vh - h) / 2}px`, fontSize: '16px',
+    }) as unknown as CSSStyleDeclaration)
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(() => h)
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockImplementation(() => vh)
+    render(<Keep />)
+    const d = win()!
+    const grow = (to: number) => { h = to; grew[0]!([], {} as ResizeObserver) }
+    expect([d.style.marginTop, d.style.marginBottom]).toEqual(['154px', 'auto'])
+    grow(548)
+    expect(d.style.marginTop).toBe('154px')
+    grow(640)
+    expect(d.style.marginTop).toBe('109px')
+    grow(760)
+    expect(d.style.marginTop).toBe('19px')
+    grow(548)
+    expect(d.style.marginTop).toBe('154px')
+    vh = 650
+    act(() => { window.dispatchEvent(new Event('resize')) })
+    expect(d.style.marginTop).toBe('51px')
   })
 })

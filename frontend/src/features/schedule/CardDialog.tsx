@@ -3,7 +3,7 @@ import { AppLink } from '../../components/AppLink'
 import { when } from '../../components/confirm'
 import { Icon } from '../../components/Icon'
 import { asApiError } from '../../services/api'
-import { useDialogFromOrigin } from '../patients/card/dialog'
+import { useDialogFromOrigin, useKeepTop } from '../patients/card/dialog'
 import { day, svcLabel, type ServiceOption, type StatusAction, type VisitCardView } from './day'
 import { CALL_WORDS, type CallResult } from './desk'
 import { EarlierRow } from './Earlier'
@@ -170,6 +170,7 @@ export function CardDialog({ open, id, card, actions, note = '', back, busy,
   /* передача окну записи: окно визита гаснет на месте, а не сворачивается в плитку */
   const handOff = useRef(false)
   useDialogFromOrigin(ref, open, handOff)
+  useKeepTop(ref, open)
 
   /* Пересев — НА РЕНДЕРЕ по смене пришедшего значения (приём React «состояние
      от прошлого рендера»), а не эффектом: эффект сработал бы кадром позже, и

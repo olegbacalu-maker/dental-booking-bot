@@ -104,6 +104,40 @@ export function useDialogFromOrigin(ref: RefObject<HTMLDialogElement | null>, op
   }, [ref, open, stay])
 }
 
+/* край модального окна — как у браузера: его max-height — calc(100% - 6px - 2em), поровну сверху и снизу */
+const edgeOf = (d: HTMLElement) => 3 + (parseFloat(getComputedStyle(d).fontSize) || 16)
+
+/* Окно растёт вниз от верха, где открылось: по центру выросшее от щелчка прыгало бы вверх под рукой.
+   Низ не влезает — верх поднимается до края; смена размера окна браузера снова ставит его по центру. */
+export function useKeepTop(ref: RefObject<HTMLDialogElement | null>, open: boolean): void {
+  useEffect(() => {
+    const d = ref.current
+    if (!d || !open || !d.open || typeof ResizeObserver !== 'function') return
+    let pin = 0
+    const place = () => {
+      const edge = edgeOf(d)
+      const room = document.documentElement.clientHeight - d.offsetHeight - edge
+      d.style.marginTop = `${Math.max(edge, Math.min(pin, room))}px`
+    }
+    const center = () => {
+      d.style.removeProperty('margin-top')
+      d.style.removeProperty('margin-bottom')
+      pin = parseFloat(getComputedStyle(d).marginTop)
+      if (!Number.isFinite(pin)) return
+      d.style.marginBottom = 'auto'
+      place()
+    }
+    center()
+    const ro = new ResizeObserver(place)
+    ro.observe(d)
+    window.addEventListener('resize', center)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', center)
+    }
+  }, [ref, open])
+}
+
 /**
  * Закрытие окна, которое хозяин монтирует условно (`{open && <Окно/>}`).
  * Хозяин снимает узел, как только узнал о закрытии, и переход закрытия из
