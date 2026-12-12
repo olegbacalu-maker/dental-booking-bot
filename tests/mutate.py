@@ -344,6 +344,8 @@ MUTATIONS = [
      ("button{background:__ACCENT_D__;color:__ON_D__;", "button{background:__ACCENT__;color:__ON__;")),
     ("на тёмной заливке страницы текст __ON_D__", "app/core/license_pages.py",
      ("background:__ACCENT_D__;color:__ON_D__;", "background:__ACCENT_D__;color:__ON__;")),
+    ("фирменная кнопка страницы без panel.css", "app/modules/entry/pages.py",
+     ("button:hover{background:__ACCENT_DD__}", "button:hover{background-color:__ACCENT__}")),
     # строкой интерфейса, не комментарием — комментарии правило пропускает; в main.py, чтобы
     # область правила, суженная до modules/ и core/, краснела здесь
     ("не просит знаки у Windows", "app/main.py",
@@ -624,6 +626,8 @@ MUTATIONS = [
      "\n.mut { border-radius: 999px; }\n"),
     ("цвет берётся переменной", "_frontend/app/app.css",
      "\n.mut { color: #123456; }\n"),
+    ("цвет берётся переменной", "_frontend/app/app.css",
+     "\n.mut { color: color-mix(in srgb, #123456 70%, #000); }\n"),
     # образцы темы ушли на переменную — исключение осталось и прощало бы чужой hex с тем же селектором
     ("якоря исключений hex", "app/static/css/panel.css",
      (".th-c .pick{background:conic-gradient(#EF4444,#F59E0B,#10B981,#3B82F6,#7C3AED,#EF4444);",

@@ -1287,8 +1287,11 @@ def suite(res: Result) -> None:
             css = "".join(re.findall(r"<style>(.*?)</style>", text, re.S)) if "<style>" in text else text
             for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", re.sub(r"/\*.*?\*/", "", css, flags=re.S)):
                 sel, body = " ".join(sel.replace("__FONTS__", "").split()), re.sub(r"\s+", "", body)
-                fill = re.search(r"(?<![-\w])background:(__ACCENT(?:_DD?)?__)", body)
+                fill = re.search(r"(?<![-\w])background(?:-color)?:(__ACCENT(?:_DD?)?__)", body)
                 on = re.search(r"(?<![-\w])color:(__ON(?:_D)?__)", body)
+                # наведение без своего цвета текста наследует __ON_D__ кнопки — светлая заливка под ним та же ошибка
+                if fill and not on and ":hover" in sel and fill.group(1) == "__ACCENT__":
+                    light.append(f"{rel}:{ln} {sel}")
                 if not (fill and on):
                     continue
                 seen += 1
@@ -2200,7 +2203,7 @@ def suite(res: Result) -> None:
     hex_ok = (".th-c .pick", ".dp-sigpad", ".dp-react-root .odo-paro-leg .sw.rec")
     hexed = [(name, sel, m.group(0)) for name, sel, body in rules
              if not all(s.strip().startswith(":root") for s in sel.split(","))
-             for m in re.finditer(r"#[0-9A-Fa-f]{3,8}\b", re.sub(r"color-mix\([^;{}]*?#000\)", "", body))]
+             for m in re.finditer(r"#[0-9A-Fa-f]{3,8}\b", re.sub(r"(color-mix\([^;{}]*?),\s*#000\)", r"\1)", body))]
     bad = [f"{name}: {sel[-50:]} {h}" for name, sel, h in hexed if not sel.startswith(hex_ok)]
     res.ok("цвет берётся переменной", not bad,
            "hex вместо var(--…) из :root: " + "; ".join(bad[:8]))
