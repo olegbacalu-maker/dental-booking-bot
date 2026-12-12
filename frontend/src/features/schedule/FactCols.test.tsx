@@ -289,6 +289,12 @@ describe('день врача: неявки за 12 месяцев', () => {
       .toEqual(['3 neprezentări în 12 luni', 'Anamneză necompletată'])
   })
 
+  it('ни одного визита, одни неявки — и «Pacient nou», и строка неявок: визитом неявка не считается', () => {
+    show({ 2: { ...ANA, noshow: NOSHOW.slice(0, 2) } })
+    expect([texts(flow(2), '.vf-chip.green'), ns(flow(2))!.textContent])
+      .toEqual([['Pacient nou'], '2 neprezentări în 12 luni'])
+  })
+
   it('полоса: в строке имени коротко, без «în 12 luni»; строка имени есть и без рисков', () => {
     show({ 1: { ...PAVEL, anam: true, risks: [], denies: null, noshow: NOSHOW.slice(0, 2) } })
     expect(rows(strip(1, 'b')).map((c) => c.textContent)).toEqual(['2 neprezentări'])

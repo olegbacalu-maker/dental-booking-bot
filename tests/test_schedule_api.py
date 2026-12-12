@@ -1275,6 +1275,8 @@ def suite_doctor_day(res: Result) -> None:
                   nd, {"11:00": [back(10), back(60), back(365)],
                        "17:00": [back(10), back(60), back(365)],
                        "18:00": [dd.isoformat(), back(10), back(60), back(365)]})
+        res.check("неявки без единого визита: первый визит («Pacient nou») и три неявки разом",
+                  ((md.get("extras") or {}).get(dor_id(md)["11:00"], {}).get("nth"), len(nd["11:00"] or [])), (1, 3))
         res.ok("неявки: два одинаковых запроса — одни факты",
                day_model(c, dd.isoformat(), doctor="d2")["extras"] == md["extras"])
 
