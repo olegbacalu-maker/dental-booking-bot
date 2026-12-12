@@ -13,8 +13,8 @@
    --green:#10B981;--green-soft:#ECFDF5;--blue:#3B82F6;--blue-soft:#EFF6FF;
    --amber:#F59E0B;--amber-soft:#FFFBEB;--red:#EF4444;--red-soft:#FEF2F2;
    --violet:#7C3AED;--violet-soft:#F5F3FF;
-   /* текстовые варианты акцентных цветов: макетные #F59E0B/#EF4444 хороши для
-      рамок и иконок, но как ТЕКСТ на белом дают ~2:1 — читаемость важнее */
+   /* тёмные ступени цветов смысла — текст на белом и сплошная заливка под белым текстом (4.5:1);
+      светлые #F59E0B/#EF4444 под белым текстом не читаются: им рамки, точки и линии */
    --amber-t:#B45309;--red-t:#B91C1C;--green-t:#047857;--violet-t:#6D28D9;--blue-t:#1F4F99;
    /* серый смысла («anulat», «finalizată») — не --text3: тот у каждого стиля свой */
    --grey:#64748B;
@@ -672,10 +672,10 @@
  .gband.gb-top{border-bottom:1px solid var(--line2)}
  .gband.gb-bot{border-top:1px solid var(--line2)}
  .nowline{position:absolute;left:0;right:0;height:2px;background:var(--red);z-index:5;pointer-events:none}
- /* время линии — атрибут data-now, плашкой в колонке часов */
+ /* время линии — атрибут data-now, плашкой в колонке часов; плашка тёмная — белым цифрам нужно 4.5:1, линии нет */
  .nowline[data-now]{left:56px}
  .nowline[data-now]::before{content:attr(data-now);position:absolute;left:-52px;top:-10px;height:20px;
-   padding:0 6px;border-radius:var(--r-xs);background:var(--red);color:var(--on-solid);
+   padding:0 6px;border-radius:var(--r-xs);background:var(--red-t);color:var(--on-solid);
    font-size:var(--fs-s);font-weight:600;line-height:20px;font-variant-numeric:tabular-nums}
  /* ---------- правая колонка ---------- */
  .mcal{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);
@@ -811,7 +811,9 @@
  .act button{border:none;border-radius:var(--r-s);height:30px;padding:0 11px;margin-right:4px;cursor:pointer;
    font-size:var(--fs-s);font-weight:600;color:var(--on-solid);font-family:inherit;
    transition:filter var(--dur) ease,transform var(--dur-fast) ease,box-shadow var(--dur-fast) ease}
- .act button:hover{filter:brightness(1.08);transform:translateY(var(--lift));box-shadow:var(--sh)}
+ .act button:hover{transform:translateY(var(--lift));box-shadow:var(--sh)}
+ /* наведение темнее только у залитых: белый текст на них, а белый «Redeschide» стал бы серым */
+ .act button:not(.b-reopen):hover{filter:brightness(.92)}
  .act button:active{transform:translateY(0)}
  /* Исходы визита — разные цвета: «A venit» фиолетовый (в приёмной), «În cabinet» фирменный; остальные — цвета
     смысла, теме не отдаются (клиника с фиолетовым акцентом не получит фиолетовое «Nu a venit»). */
@@ -1142,7 +1144,7 @@
  .plan-row .pact .pgo{background:none;border:1px solid var(--teal);color:var(--teal-d)}
  .plan-row .pact .pgo:hover{background:var(--teal);color:var(--on-teal)}
  .plan-row .pact .pgo.fin{border-color:var(--green);color:var(--green-t)}
- .plan-row .pact .pgo.fin:hover{background:var(--green);color:var(--on-solid)}
+ .plan-row .pact .pgo.fin:hover{background:var(--green-t);border-color:var(--green-t);color:var(--on-solid)}
  .plan-row .pact .pre{background:none;border:1px solid var(--line);color:var(--text3)}
  .plan-row .pact .pre:hover{border-color:var(--amber);color:var(--amber-t)}
  .plan-prog{display:flex;align-items:center;gap:10px;margin:2px 0 12px}
@@ -1583,7 +1585,7 @@
  /* чип срочности (макет): красный фон, белый текст и значок — не только цвет */
  .chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:var(--r-xs);
    font-size:var(--fs-s);font-weight:600;white-space:nowrap;line-height:20px}
- .chip.urg{background:var(--red);color:var(--on-solid)}
+ .chip.urg{background:var(--red-t);color:var(--on-solid)}
  .chip svg{width:12px;height:12px;flex:0 0 12px}
  .pl-badge.bad{background:var(--red-soft);color:var(--red-t)}
  .ag-all{display:block;margin-top:8px;font-size:var(--fs-s);font-weight:600;
@@ -1747,7 +1749,7 @@
     moved, поэтому вне .anim; снимает таймер VIN_MS. Стоит абсолютно — место и ступень блока те же. */
  .gappt .gvin{position:absolute;top:3px;right:3px;z-index:2;width:20px;height:20px;border-radius:50%;
    display:flex;align-items:center;justify-content:center;pointer-events:none;
-   background:var(--green);color:var(--on-solid);box-shadow:0 0 0 2px var(--panel)}
+   background:var(--green-t);color:var(--on-solid);box-shadow:0 0 0 2px var(--panel)}
  .gappt .gvin svg{width:13px;height:13px;stroke-width:2.6}
  @keyframes dp-vin{0%{opacity:0;scale:.4}22%{opacity:1;scale:1.15}34%{scale:1}78%{opacity:1;scale:1}100%{opacity:0;scale:1}}
  .gappt.vin .gvin{animation:dp-vin 1.6s ease both}

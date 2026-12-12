@@ -1772,8 +1772,8 @@ dialog.dp-ask { width: 400px; }
 .dp-ask-txt p { margin: 0; font-size: var(--fs-m); color: var(--text2); line-height: 1.45; overflow-wrap: anywhere; }
 .dp-ask-btns { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 18px 18px; }
 .dp-ask-btns button { min-width: 104px; justify-content: center; }
-/* цвет смысла, не темы: на --red текст всегда белый, как у бейджа .urg в panel.css */
-.dp-ask-danger, .dp-ask-danger:hover { background: var(--red); color: var(--on-solid); box-shadow: none; }
+/* цвет смысла, не темы: тёмная ступень --red-t, как у бейджа .urg в panel.css — белый на --red не читается */
+.dp-ask-danger, .dp-ask-danger:hover { background: var(--red-t); color: var(--on-solid); box-shadow: none; }
 .dp-ask-danger:focus-visible { box-shadow: 0 0 0 3px var(--red-soft); }
 /* Окно условий (`ask` с `items`/`agree`): шире, пункты нумерованы, строка чисел клиники на
    заливке, галочка согласия — кнопка согласия выключена, пока галочки нет. */
@@ -4356,7 +4356,7 @@ dialog.lb-dlg .dp-btn.ghost { color: var(--text2); }
 .lb-appt.mute { color: var(--text3); }
 .lb-appt.bad, .lb-appt.bad small { color: var(--red-t); font-weight: 600; }
 .lb-appt svg { width: 13px; height: 13px; align-self: center; }
-.lb-urgent { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: var(--r-pill); background: var(--red); color: var(--on-solid); font-size: var(--fs-s); font-weight: 700; vertical-align: 1px; }
+.lb-urgent { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: var(--r-pill); background: var(--red-t); color: var(--on-solid); font-size: var(--fs-s); font-weight: 700; vertical-align: 1px; }
 .lb .lb-tbl tr.lb-warn-r td { background: color-mix(in srgb, var(--amber-soft) 55%, transparent); }
 dialog.lb-dlg .lb-lines { display: flex; flex-wrap: wrap; gap: 6px; }
 dialog.lb-dlg .lb-line { display: inline-flex; align-items: stretch; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel); }
