@@ -270,7 +270,7 @@ def seed(c: Client, day: str) -> None:
 
 
 def seed_facts(c: Client, day: str, canvas: dict) -> None:
-    """Факты 90-минутного визита: восемь рисков без пересечений, четыре процедуры, три прошлых визита и следующий."""
+    """Факты 90-минутного визита: восемь рисков, четыре процедуры, три прошлых визита, следующий и две неявки."""
     pid = next(b["pid"] for col in canvas["columns"] for b in col["blocks"]
                if b["kind"] == "appt" and b["name"] == RISKY)
     for kind, text in (("allergy", "Alergie: penicilină"), ("medication", "Anticoagulant: Xarelto"),
@@ -284,10 +284,18 @@ def seed_facts(c: Client, day: str, canvas: dict) -> None:
                                                  "doctor": "", "price": "900", "due_date": ""})
     # прошлые визиты и следующий — тем же телефоном, то есть тем же пациентом; недели целые — врач работает
     phone = f"069{[r[3] for r in ROWS].index(RISKY):06d}"
-    for days, svc in ((-40, "pain"), (-70, "consult"), (-98, "hygiene"), (7, LONG90["id"])):
+    for days, svc in ((-40, "pain"), (-70, "consult"), (-98, "hygiene"), (7, LONG90["id"]),
+                      (-14, "consult"), (-126, "consult")):
         at = (date.fromisoformat(day) + timedelta(days=days)).isoformat()
         c.post_json("/api/schedule/appointments", {"date": at, "time": "09:00", "doctor": DOC,
                                                   "service": svc, "name": RISKY, "phone": phone})
+    for days in (-14, -126):
+        at = (date.fromisoformat(day) + timedelta(days=days)).isoformat()
+        aid = next(r["id"] for r in json.loads(c.get(f"/api/schedule/day?date={at}").body)["data"]["list"]
+                   if r["name"] == RISKY)
+        r = c.post_json(f"/api/schedule/appointments/{aid}/status", {"to": "noshow"})
+        if r.status != 200 or r.msg:
+            raise SystemExit(f"неявка {at} не легла: {r.status} {r.msg!r}")
 
 
 def measure(page: Page, c: Client, view: str, day: str, doctor: str = "") -> dict:

@@ -1186,9 +1186,10 @@ def suite_doctor_day(res: Result) -> None:
                     {"tooth": 45, "proc": "Obturație compozit", "work": False}], True))
         # набор ключей, а не «нет debt»: деньги вернулись бы и под другим
         # именем (balance, sold), а у Pavel долг 700 есть — было бы что везти.
-        res.check("денег в фактах нет: ни debt, ни ключа сверх восьми",
+        res.check("денег в фактах нет: ни debt, ни ключа сверх девяти",
                   sorted({k for v in x.values() for k in v}),
-                  ["anam", "denies", "docs", "last", "next", "nth", "plan", "risks"])
+                  ["anam", "denies", "docs", "last", "next", "noshow", "nth", "plan", "risks"])
+        res.check("Pavel: неявки за 12 месяцев — одна; отмена — не неявка", p.get("noshow"), [past(20)])
         who = {"Pavel Moraru": pav, "Ana Nouă": ana, "Vasile Lupu": vas, "Maria Sanatoasa": mar}
         res.check("бланки дня: три бланка × нет / подписан / план изменён после подписи / не нужен",
                   {**{n: [(d_["key"], d_["state"]) for d_ in x.get(ids[n], {}).get("docs", [])] for n in who},
@@ -1222,6 +1223,7 @@ def suite_doctor_day(res: Result) -> None:
                   (a.get("nth"), a.get("last"), [r_["text"] for r_ in a.get("risks", [])],
                    a.get("plan")),
                   (1, [], ["Sarcină, trimestrul II"], []))
+        res.check("Ana: неявок нет", a.get("noshow"), [])
         res.check("Ana: следующая — тем же днём позже, у другого врача",
                   (a.get("next") or {}).get("date"), day)
         res.check("Ana: время следующей — по часам клиники", (a.get("next") or {}).get("time"), "16:30")
@@ -1252,6 +1254,29 @@ def suite_doctor_day(res: Result) -> None:
                   [(m70.get("extras") or {}).get(str(b["id"]), {}).get("docs") for b in _blocks(m70["canvas"])
                    if b["kind"] == "appt" and b["name"] == "Pavel Moraru"],
                   [p.get("docs")])
+
+        # неявки — свой день, чтобы не трогать d0: окно — 365 дней до НАЧАЛА дня экрана, раньше начала визита
+        dd = d0 + timedelta(days=21)
+        back = lambda n: (dd - timedelta(days=n)).isoformat()  # noqa: E731
+        dor, dtel = "Dorin Lipsa", "069300306"
+        for when in (back(366), back(365), back(60), back(10), (dd + timedelta(days=7)).isoformat()):
+            add_appt(c, when, "09:00", dor, dtel)
+            c.post_json(f"/api/schedule/appointments/{appt_id(c, when, dor)}/status", {"to": "noshow"})
+        for when in ("11:00", "17:00", "18:00"):
+            add_appt(c, dd.isoformat(), when, dor, dtel)
+        dor_id = lambda m_: {b["time"]: str(b["id"]) for b in _blocks(m_["canvas"])  # noqa: E731
+                             if b["kind"] == "appt" and b["name"] == dor}
+        c.post_json(f"/api/schedule/appointments/{dor_id(day_model(c, dd.isoformat()))['17:00']}/status",
+                    {"to": "noshow"})
+        md = day_model(c, dd.isoformat(), doctor="d2")
+        nd = {t: (md.get("extras") or {}).get(i, {}).get("noshow") for t, i in dor_id(md).items()}
+        res.check("неявки: три в окне, свежие первыми; старше 365 дней от дня экрана, после дня и позже визита "
+                  "в тот же день — не в счёт; сам визит-неявка себя не считает",
+                  nd, {"11:00": [back(10), back(60), back(365)],
+                       "17:00": [back(10), back(60), back(365)],
+                       "18:00": [dd.isoformat(), back(10), back(60), back(365)]})
+        res.ok("неявки: два одинаковых запроса — одни факты",
+               day_model(c, dd.isoformat(), doctor="d2")["extras"] == md["extras"])
 
         general = day_model(c, day)
         live = _j(c.get(f"/api/schedule/live?screen=panel&date={day}"))["data"]

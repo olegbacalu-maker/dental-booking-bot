@@ -1,6 +1,7 @@
 import { createRef } from 'react'
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ICONS } from '../../components/icons'
 import { DashCanvas } from './DashCanvas'
 import { ago } from './FactCols'
 import { fitFacts } from './dashFx'
@@ -56,13 +57,13 @@ const PAVEL: VisitFacts = {
   ],
   plan: [{ tooth: 46, proc: 'Implant', work: true }, { tooth: 45, proc: 'Obturație compozit', work: false },
     { tooth: 44, proc: 'Obturație compozit', work: false }],
-  docs: [],
+  docs: [], noshow: [],
 }
-const ANA: VisitFacts = { nth: 1, last: [], next: null, anam: false, denies: null, risks: [], plan: [], docs: [] }
+const ANA: VisitFacts = { nth: 1, last: [], next: null, anam: false, denies: null, risks: [], plan: [], docs: [], noshow: [] }
 /* Maria: анамнез собран, заявила, что ничем из списка не болеет —
    третье состояние колонки, дата опроса из данных сервера. */
 const MARIA: VisitFacts = { nth: 2, last: [{ date: '2025-11-03', what: 'Consultație' }], next: null, anam: true,
-  denies: '2025-11-03', risks: [], plan: [], docs: [] }
+  denies: '2025-11-03', risks: [], plan: [], docs: [], noshow: [] }
 
 const withBlocks = (blocks: DashBlock[]): DashCanvasModel =>
   ({ ...MODEL, columns: [{ ...MODEL.columns[0]!, blocks }] })
@@ -252,6 +253,47 @@ describe('день врача: бланки без подписи', () => {
     show({ 1: { ...PAVEL, docs: DOCS } })
     expect(rows(strip(1, 'small'))[0]!.textContent).toBe('De semnat: Acord 195, Acord plan')
     expect(strip(1, 'small').querySelector('a')).toBeNull()
+  })
+})
+
+/* окно и отмены отсеял сервер: экран только называет, даты — от дня экрана DAY */
+const NOSHOW = ['2026-09-02', '2026-07-15', '2025-12-20']
+const ns = (el: Element) => el.querySelector<HTMLElement>('.vf-ns')
+
+describe('день врача: неявки за 12 месяцев', () => {
+  it('нет неявок — строки нет ни в потоке, ни в полосе', () => {
+    show({ 1: PAVEL, 2: ANA })
+    expect(document.querySelector('.vf-ns')).toBeNull()
+  })
+
+  it('число румынской формой, значок неявки, тон предупреждения; даты — в подсказке, другой год — с годом', () => {
+    show({ 1: { ...PAVEL, noshow: NOSHOW.slice(0, 1) }, 2: { ...ANA, noshow: NOSHOW } })
+    expect([ns(flow(1))!.textContent, ns(flow(1))!.title])
+      .toEqual(['1 neprezentare în 12 luni', 'Nu a venit: 02.09'])
+    expect([ns(flow(2))!.textContent, ns(flow(2))!.title])
+      .toEqual(['3 neprezentări în 12 luni', 'Nu a venit: 02.09, 15.07, 20.12.2025'])
+    expect(ns(flow(1))!.className).toBe('vf-chip amber vf-ns')
+    expect(ns(flow(1))!.querySelector('path')!.getAttribute('d')).toBe(/d='([^']+)'/.exec(ICONS.ban)![1])
+  })
+
+  it('двадцать и больше — с «de»', () => {
+    show({ 1: { ...PAVEL, noshow: Array<string>(20).fill('2026-09-02') } })
+    expect(ns(flow(1))!.textContent).toBe('20 de neprezentări în 12 luni')
+  })
+
+  it('место — сразу после рисков, до серого состояния анамнеза и бланков', () => {
+    show({ 1: { ...PAVEL, noshow: NOSHOW, docs: DOCS }, 2: { ...ANA, noshow: NOSHOW } })
+    expect(rows(flow(1)).map((c) => c.textContent).slice(PAVEL.risks.length - 1, PAVEL.risks.length + 2))
+      .toEqual(['Boli cardiovasculare', '3 neprezentări în 12 luni', 'Acord 195 · nesemnat'])
+    expect(rows(flow(2)).map((c) => c.textContent).slice(0, 2))
+      .toEqual(['3 neprezentări în 12 luni', 'Anamneză necompletată'])
+  })
+
+  it('полоса: в строке имени коротко, без «în 12 luni»; строка имени есть и без рисков', () => {
+    show({ 1: { ...PAVEL, anam: true, risks: [], denies: null, noshow: NOSHOW.slice(0, 2) } })
+    expect(rows(strip(1, 'b')).map((c) => c.textContent)).toEqual(['2 neprezentări'])
+    expect(ns(strip(1, 'b'))!.title).toBe('2 neprezentări în 12 luni · Nu a venit: 02.09, 15.07')
+    expect(strip(1, 'small').querySelector('.vf-ns')).toBeNull()
   })
 })
 
