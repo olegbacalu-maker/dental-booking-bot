@@ -1,5 +1,5 @@
 import { createRef } from 'react'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DashCanvas } from './DashCanvas'
 import { ago } from './FactCols'
@@ -56,20 +56,21 @@ const PAVEL: VisitFacts = {
   ],
   plan: [{ tooth: 46, proc: 'Implant', work: true }, { tooth: 45, proc: 'Obturație compozit', work: false },
     { tooth: 44, proc: 'Obturație compozit', work: false }],
+  docs: [],
 }
-const ANA: VisitFacts = { nth: 1, last: [], next: null, anam: false, denies: null, risks: [], plan: [] }
+const ANA: VisitFacts = { nth: 1, last: [], next: null, anam: false, denies: null, risks: [], plan: [], docs: [] }
 /* Maria: анамнез собран, заявила, что ничем из списка не болеет —
    третье состояние колонки, дата опроса из данных сервера. */
 const MARIA: VisitFacts = { nth: 2, last: [{ date: '2025-11-03', what: 'Consultație' }], next: null, anam: true,
-  denies: '2025-11-03', risks: [], plan: [] }
+  denies: '2025-11-03', risks: [], plan: [], docs: [] }
 
 const withBlocks = (blocks: DashBlock[]): DashCanvasModel =>
   ({ ...MODEL, columns: [{ ...MODEL.columns[0]!, blocks }] })
 
 const rail = createRef<HTMLDivElement>()
-const show = (facts?: Record<string, VisitFacts>, model: DashCanvasModel = MODEL) =>
+const show = (facts?: Record<string, VisitFacts>, model: DashCanvasModel = MODEL, onCard = vi.fn()) =>
   render(<DashCanvas model={model} rail={rail} waitTick={0} lineTick={0}
-    onCard={vi.fn()} onSlot={vi.fn()} onNote={vi.fn()}
+    onCard={onCard} onSlot={vi.fn()} onNote={vi.fn()}
     drag={null} hover="" onDrag={vi.fn()} onHover={vi.fn()} onDrop={vi.fn()}
     fresh={new Set()} facts={facts} />)
 
@@ -197,6 +198,60 @@ describe('день врача: факты карточки', () => {
     show({ 2: MARIA })
     expect(flow(2).querySelector('.vf-early')).toBeNull()
     expect(texts(flow(2), '.vf-last:not(.vf-lo)')).toEqual(['ultima 03.11.2025 · acum 11 luni', 'Consultație'])
+  })
+})
+
+/* Бланки без подписи: правило — сервера (`core/forms.marks`, то же у вкладки «Documente»), экран рисует, что дали. */
+const DOCS: VisitFacts['docs'] = [
+  { key: 'acord195', state: 'none', sign: true },
+  { key: 'acord_plan', state: 'stale', sign: false },
+]
+const pen = (id: number) => blk(id).querySelector<HTMLAnchorElement>(':scope > b > .vf-pen')
+
+describe('день врача: бланки без подписи', () => {
+  it('строка на бланк — сразу после предупреждений, до плана; слова состояния — как во вкладке «Documente»', () => {
+    show({ 1: { ...PAVEL, docs: DOCS } })
+    expect(rows(flow(1)).map((c) => c.textContent).slice(PAVEL.risks.length, PAVEL.risks.length + 3))
+      .toEqual(['Acord 195 · nesemnat', 'Acord plan · plan modificat după semnare', '46Implant'])
+  })
+
+  it('строка ведёт в фишу на свой бланк; щелчок по ней окно визита не открывает, блок за ней не тащится', () => {
+    const onCard = vi.fn()
+    show({ 1: { ...PAVEL, docs: DOCS } }, MODEL, onCard)
+    const links = Array.from(flow(1).querySelectorAll<HTMLAnchorElement>('a.vf-doc'))
+    expect(links.map((a) => a.getAttribute('href')))
+      .toEqual(['/admin/patient/17?tab=docs&form=acord195', '/admin/patient/17?tab=docs&form=acord_plan'])
+    expect(links.map((a) => a.getAttribute('draggable'))).toEqual(['false', 'false'])
+    links[0]!.addEventListener('click', (e) => e.preventDefault())
+    fireEvent.click(links[0]!)
+    expect(onCard).not.toHaveBeenCalled()
+  })
+
+  it('карандаш — сразу после имени: один бланк ведёт на него, два — во вкладку; подсказка называет бланки', () => {
+    const onCard = vi.fn()
+    show({ 1: { ...PAVEL, docs: DOCS }, 2: { ...ANA, docs: [DOCS[0]!] } }, MODEL, onCard)
+    expect(blk(1).querySelector(':scope > b > .vf-nm')!.nextElementSibling).toBe(pen(1))
+    expect([pen(1)!.getAttribute('href'), pen(1)!.title])
+      .toEqual(['/admin/patient/17?tab=docs', 'De semnat: Acord 195, Acord plan — deschide Documente'])
+    expect([pen(2)!.getAttribute('href'), pen(2)!.getAttribute('aria-label')])
+      .toEqual(['/admin/patient/17?tab=docs&form=acord195', 'De semnat: Acord 195 — semnează pe ecran'])
+    expect([blk(1).classList.contains('has-pen'), pen(1)!.getAttribute('draggable')]).toEqual([true, 'false'])
+    /* переход документа jsdom не умеет: проверяется только, что щелчок не всплыл к блоку */
+    pen(1)!.addEventListener('click', (e) => e.preventDefault())
+    fireEvent.click(pen(1)!)
+    expect(onCard).not.toHaveBeenCalled()
+  })
+
+  it('всё подписано — ни карандаша, ни строк, ни «De semnat»', () => {
+    show({ 1: PAVEL })
+    expect(blk(1).querySelector('.vf-pen, .vf-doc, .vf-dsl')).toBeNull()
+    expect(blk(1).classList.contains('has-pen')).toBe(false)
+  })
+
+  it('полоса: одна «De semnat: …» первой в строке услуги, без слова состояния', () => {
+    show({ 1: { ...PAVEL, docs: DOCS } })
+    expect(rows(strip(1, 'small'))[0]!.textContent).toBe('De semnat: Acord 195, Acord plan')
+    expect(strip(1, 'small').querySelector('a')).toBeNull()
   })
 })
 

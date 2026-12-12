@@ -31,7 +31,7 @@ from . import plan_acord as pplan
 from . import profile_rules as prules
 from . import sign as psign
 from . import visit as pvisit
-from ...core import plan_tpl, prices, shellopen, stock_tc, xlsx
+from ...core import forms, plan_tpl, prices, shellopen, stock_tc, xlsx
 from ...core.auth import _guard, local_only, request_user
 from ...core.labels import ORIGIN_LABEL
 from ...core.visits import my_scope
@@ -228,7 +228,7 @@ async def patient_anamneza_print(request: Request, pid: int, lang: str = "",
     if not p:
         return RedirectResponse("/admin/search", status_code=303)
     # лист с именем пациента на руки — событие обработки, как acord и 043/e;
-    # вид свой: «anamneza» пишет и сохранение опросника (см. card.FORMS)
+    # вид свой: «anamneza» пишет и сохранение опросника (см. core.forms.FORMS)
     await db.log_event(pid, "anamneza_print", "Chestionar medical generat pentru tipărire")
     return panam.render_form(p, _doc_lang(p, lang), _back_to_card(pid, back))
 
@@ -1027,7 +1027,7 @@ async def patient_sign_sheet(request: Request, pid: int, key: str, lang: str = "
     if (deny := _guard(request)) is not None:
         return deny
     p = await db.get_patient(pid)
-    if not p or key not in psign.SIGNABLE:
+    if not p or key not in forms.SIGNABLE:
         return HTMLResponse("", status_code=404)
     if psign.precheck(key, await db.plan_items(pid), await db.anamneza(pid)):
         return HTMLResponse("", status_code=404)

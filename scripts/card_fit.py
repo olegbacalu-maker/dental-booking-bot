@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Стенд в Edge: карточка визита влезает в свой блок в обоих видах; `--pair` — четыре копии с поломкой обязаны краснеть."""
+"""Стенд в Edge: карточка визита влезает в свой блок в обоих видах; `--pair` — пять копий с поломкой обязаны краснеть."""
 from __future__ import annotations
 
 import json
@@ -66,9 +66,10 @@ LANE_ROOMS = [{"name": "Cabinet 1"}, {"name": "Cabinet 2"}]
 CONTROL = "~control"
 CONTROL_ROW = ("08:00", "xray", "Proba Control")
 # День врача с одним кабинетом: завершённый визит и новый поверх него делят основную дорожку пополам,
-# с полосой Control — ещё уже (полоса фактов); контроль — поверх визита 09:00
+# с полосой Control — ещё уже (полоса фактов); контроль — поверх визита 09:00; четверть часа — ступень tiny
 DOC_ROOM = [{"name": "Cabinet 1"}]
-PAIR_ROWS = [(DOC, "10:45", "pain", "Proba Gata", "done"), (DOC, "11:15", "consult", "Proba Peste", "")]
+PAIR_ROWS = [(DOC, "10:45", "pain", "Proba Gata", "done"), (DOC, "11:15", "consult", "Proba Peste", ""),
+             (DOC, "14:30", "xray", "Proba Sfert", "")]
 DOC_CONTROL = ("09:00", "xray", "Proba Control Doi")
 
 # Обрезанный текст: за краем блока, внутри своей строки (у строчных высоты нет — только край) и наезд:
@@ -124,7 +125,7 @@ FACTS = r"""(() => {
   const out = [];
   for (const a of document.querySelectorAll('.gappt:not(.gnote)')) {
     const r = a.getBoundingClientRect();
-    const mode = ['bare', 'tiny', 'duo', 'slim'].find((c) => a.classList.contains(c)) || 'full';
+    const mode = ['bare', 'micro', 'tiny', 'duo', 'slim'].find((c) => a.classList.contains(c)) || 'full';
     const b = a.querySelector(':scope > b');
     const nm = (b && b.querySelector(':scope > .vf-nm')) || b;
     let nameW = 0;
@@ -172,9 +173,24 @@ FACTS = r"""(() => {
         if (mr.right > cr.right + 1 || mr.bottom > cr.bottom + 0.5) cut.push(ln + ': «+N» срезан краем');
       } else if (hid) cut.push(ln + ': спрятано ' + hid + ', а «+N» нет');
     }
+    /* карандаш бланков (утверждение 19): значок виден, внутри блока, не срезан краем строки имени и цветом
+       карандаша — общее правило значков имени красит svg серым */
+    const pn = b && b.querySelector(':scope > .vf-pen');
+    let pen = null;
+    if (pn) {
+      const pr = pn.getBoundingClientRect(), ico = pn.querySelector('svg');
+      const ir = vis(ico) ? ico.getBoundingClientRect() : null;
+      const br = b.getBoundingClientRect();
+      pen = { shown: vis(pn) && !!ir && ir.width > 1 && ir.height > 1,
+        inside: pr.left >= r.left - 0.5 && pr.right <= r.right + 0.5 && pr.top >= r.top - 0.5 && pr.bottom <= r.bottom + 0.5,
+        clip: pr.right > br.right + 0.5 || pr.left < br.left - 0.5, h: Math.round(ir ? ir.height : 0),
+        ink: !!ico && getComputedStyle(ico).color === getComputedStyle(pn).color };
+    }
+    const ctl = a.classList.contains('gctl');
     out.push({ title: a.getAttribute('title') || '', mode, has: a.classList.contains('has-vf'), flow,
-      strip: strips.length > 0, ctl: a.classList.contains('gctl'), thin: a.classList.contains('thin'),
-      w: Math.round(r.width), nameW, cut, more, ell, tag: !!(b && b.querySelector('.groom:not(.gctl-tag)')) });
+      strip: strips.length > 0, ctl, thin: a.classList.contains('thin'),
+      w: Math.round(r.width), nameW, cut, more, ell, tag: !!(b && b.querySelector('.groom:not(.gctl-tag)')),
+      pen, penTiny: !!pn && mode === 'tiny' && !ctl, penCtl: !!pn && ctl });
   }
   return JSON.stringify(out);
 })()"""
@@ -325,17 +341,36 @@ def verdict(view: str, m: dict, rows: list = ROWS) -> list[str]:
     return bad
 
 
+# у пациентов засева бланков нет: «Acord 195» ждут у всех, карандаш — у каждой карточки дня врача
+NEED_WORD = {"flow": "потока", "strip": "полосы", "penTiny": "карандаша на ступени tiny основной дорожки",
+             "penCtl": "карандаша на полосе Control"}
+
+
 def verdict_facts(m: dict, expect: int, need: tuple = ()) -> list[str]:
-    """Утверждения 9–11 и 16–18: факты дня врача — поток или полоса, имя, полоса Control, метка кабинета."""
+    """Утверждения 9–11 и 16–19: факты дня врача, имя, полоса Control, метка кабинета, карандаш бланков."""
     bad = []
     mine = [f for f in m["facts"] if f["has"]]
     if len(mine) != expect:
         bad.append(f"факты у {len(mine)} карточек из {expect} — факты не приехали")
+    pens = sum(1 for f in m["facts"] if f["pen"])
+    if pens != len(m["facts"]):
+        bad.append(f"карандаш у {pens} карточек из {len(m['facts'])} — бланки не приехали")
     for f in m["facts"]:
         dur = dur_of(f)
         who = f["title"].split(" · ")[3] if f["title"].count(" · ") >= 3 else f["title"]
         if f["mode"] != "bare" and f["nameW"] < 20:
             bad.append(f"{who} ({dur}′, {f['mode']}, {f['w']}px): имя стёрто ({f['nameW']}px)")
+        pen = f["pen"]
+        if pen and f["mode"] != "bare":
+            where = f"{who} ({dur}′, {f['mode']}{', Control' if f['ctl'] else ''}, {f['w']}px)"
+            if not pen["shown"]:
+                bad.append(f"{where}: карандаш бланков не виден")
+            elif not pen["inside"]:
+                bad.append(f"{where}: карандаш за краем блока")
+            elif pen["clip"]:
+                bad.append(f"{where}: карандаш срезан краем строки имени")
+            if pen["shown"] and not pen["ink"]:
+                bad.append(f"{where}: значок карандаша не его цветом")
         if f["tag"]:
             bad.append(f"{who} ({dur}′): метка кабинета при одной основной дорожке")
         if f["ctl"]:
@@ -344,22 +379,23 @@ def verdict_facts(m: dict, expect: int, need: tuple = ()) -> list[str]:
             continue
         if not f["has"]:
             continue
-        if not (f["flow"] or f["strip"]) and f["mode"] not in ("tiny", "bare") and not f["thin"]:
+        if not (f["flow"] or f["strip"]) and f["mode"] not in ("tiny", "micro", "bare") and not f["thin"]:
             bad.append(f"{who} ({dur}′, {f['mode']}, {f['w']}px): фактов не видно")
         for x in f["cut"]:
             bad.append(f"{who} ({dur}′, {f['mode']}): {x}")
         if who == RISKY and not f["more"]:
             bad.append(f"{who} ({dur}′): восемь рисков влезли без «+N» — переполнение не засеяно")
     for kind in need:
-        if not any(f[kind] for f in mine):
-            bad.append(f"ни у одной карточки нет {'потока' if kind == 'flow' else 'полосы'} — случай не засеян")
+        if not any(f[kind] for f in (m["facts"] if kind.startswith("pen") else mine)):
+            bad.append(f"ни у одной карточки нет {NEED_WORD[kind]} — случай не засеян")
     return bad
 
 
 def facts_line(m: dict) -> str:
     """Строка прохода: у каждой карточки с фактами — ширина, ступень, поток или полоса, «+N»."""
     return "  ".join(f"{dur_of(f)}′={f['mode']}:{f['w']}px/{'поток' if f['flow'] else 'полоса' if f['strip'] else '—'}"
-                     f"{'+' if f['more'] else ''}" for f in m["facts"] if f["has"] or f["ctl"])
+                     f"{'+' if f['more'] else ''}{'/✎' if f['pen'] and f['pen']['shown'] else ''}"
+                     for f in m["facts"] if f["has"] or f["ctl"])
 
 
 def lanes_on(c: Client, dk: str = LANES_DOC, rooms: list = LANE_ROOMS) -> None:
@@ -519,10 +555,10 @@ def run(bot: pathlib.Path | None, label: str) -> list[str]:
             # день врача с одним кабинетом: пара в часе, затем полоса Control — меняют колонку `DOC`
             seed_pair(c, day)
             mine = [r for r in ROWS if r[0] == DOC] + PAIR_ROWS
-            problems += doc_pass(page, c, day, label, "пара", mine, len(mine), ("flow",))
+            problems += doc_pass(page, c, day, label, "пара", mine, len(mine), ("flow", "penTiny"))
             control_on(c, day, DOC, DOC_CONTROL, "069999002")
             ctl = mine + [(DOC, *DOC_CONTROL, "")]
-            problems += doc_pass(page, c, day, label, "Control", ctl, len(mine), ("flow", "strip"))
+            problems += doc_pass(page, c, day, label, "Control", ctl, len(mine), ("flow", "strip", "penTiny", "penCtl"))
     finally:
         if proc:
             proc.kill()
@@ -560,6 +596,14 @@ _NO_MORE = """
 # стирается до нуля. Утверждение 16 обязано это увидеть.
 _PAD_COL = """
 .gcol .gappt.has-vf:not(.tiny):not(.bare):not(.gnote){padding-right:67% !important}
+"""
+
+
+# Пятая пара: значок карандаша на ступенях `tiny` и `micro` снят, как его снимает общее `.gappt.tiny b svg` без
+# исключения, а на остальных серый, как его красит общее `.gappt b svg`. Утверждение 19 обязано увидеть оба.
+_PEN_TINY = """
+.gappt.tiny b .vf-pen svg{display:none !important}
+.gappt:not(.tiny) b .vf-pen svg{color:var(--text3) !important}
 """
 
 
@@ -611,7 +655,15 @@ def main(argv: list[str]) -> int:
         shutil.rmtree(copy.parent, ignore_errors=True)
     seen_pad = any("имя стёрто" in p for p in pad)
     print(f"пара: отступ головы от колонки {'виден (красное)' if seen_pad else 'НЕ ВИДЕН — стенд слеп'}")
-    return 1 if problems or not seen or not seen_cols or not seen_odo or not seen_pad else 0
+    copy = broken_tree(_PEN_TINY, b".vf-pen")
+    try:
+        pen = run(copy, "без карандаша")
+    finally:
+        shutil.rmtree(copy.parent, ignore_errors=True)
+    seen_pen = (any("карандаш бланков не виден" in p for p in pen)
+                and any("значок карандаша не его цветом" in p for p in pen))
+    print(f"пара: карандаш на tiny и его цвет {'видны (красное)' if seen_pen else 'НЕ ВИДНЫ — стенд слеп'}")
+    return 1 if problems or not (seen and seen_cols and seen_odo and seen_pad and seen_pen) else 0
 
 
 if __name__ == "__main__":

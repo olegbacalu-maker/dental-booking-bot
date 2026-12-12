@@ -63,11 +63,15 @@ interface Props {
   navigate: (url: string) => void
   /** Просьба с другой вкладки («Încarcă exemplarul semnat» в плане): категория выбрана, поле файла в фокусе. */
   pick?: DocsPick | null
+  /** Бланк из адреса (`?form=`): окно подписи, а подписать на экране нельзя — выделенная строка. */
+  want?: string | null
+  /** Окно бланка из адреса закрыто — адрес его забывает. */
+  onWantDone?: () => void
 }
 
 const mdl = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
 
-export function DocumentsCard({ card, a, onFail, navigate, pick = null }: Props) {
+export function DocumentsCard({ card, a, onFail, navigate, pick = null, want = null, onWantDone }: Props) {
   const cats = card.options.doc_categories
   const [file, setFile] = useState<File | null>(null)
   useFormTouched(a, 'doc', file !== null)
@@ -97,6 +101,19 @@ export function DocumentsCard({ card, a, onFail, navigate, pick = null }: Props)
   const [job, setJob] = useState<ScanJob | null>(null)
   /* окно подписи на экране: бланк, который подписывают */
   const [signing, setSigning] = useState<Form | null>(null)
+  const [hl, setHl] = useState<string | null>(null)
+  const [wantSeen, setWantSeen] = useState<string | null>(null)
+  if (want !== wantSeen) {
+    setWantSeen(want)
+    const f = card.forms.find((x) => x.key === want)
+    if (f?.sign) setSigning(f)
+    setHl(f && !f.sign ? f.key : null)
+  }
+  const hlRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = hlRef.current
+    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center' })
+  }, [hl])
   useEffect(() => {
     const ctl = new AbortController()
     scan.status(ctl.signal).then(
@@ -166,8 +183,12 @@ export function DocumentsCard({ card, a, onFail, navigate, pick = null }: Props)
     <div className="fcard" id="docs">
       <h3>{T.forms} <small>· {T.formsHint}</small></h3>
       <div className="dp-forms">
-        {card.forms.map((f) => (
-          <div key={f.key} className="dp-form" data-form={f.key}>
+        {card.forms.map((f) => {
+          /* подписали сканом или на экране — выделение уходит вместе с отметкой дня врача */
+          const lit = hl === f.key && (f.signed === null || !!f.stale)
+          return (
+          <div key={f.key} className={`dp-form${lit ? ' hl' : ''}`} data-form={f.key}
+            ref={lit ? hlRef : undefined}>
             <span className="ico"><Icon name={f.key === 'fisa043' ? 'print' : f.key === 'chestionar' ? 'note' : 'clipboard'} /></span>
             <div className="ttl">
               <b>{f.title}</b>
@@ -205,9 +226,11 @@ export function DocumentsCard({ card, a, onFail, navigate, pick = null }: Props)
               )}
             </span>
           </div>
-        ))}
+          )
+        })}
       </div>
-      {signing && <SignDialog card={card} form={signing} a={a} onClose={() => setSigning(null)} />}
+      {signing && <SignDialog card={card} form={signing} a={a}
+        onClose={() => { setSigning(null); if (want) onWantDone?.() }} />}
       {job && <ScanBox a={a} job={job} onFail={onFail} onDone={() => setJob(null)} />}
       <h3>{T.title} <small>· {T.max} {card.options.max_doc_mb} MB</small></h3>
       {card.documents.length ? (

@@ -1725,6 +1725,7 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .dp-form {
   display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: var(--r-chip); border: 1px solid var(--line2);
 }
+.dp-react-root .dp-form.hl { border-color: var(--amber); background: var(--amber-soft); }
 .dp-react-root .dp-form .ico {
   width: 32px; height: 32px; flex: 0 0 32px; border-radius: var(--r-chip); background: var(--teal-soft); color: var(--teal-d);
   display: flex; align-items: center; justify-content: center;
@@ -2032,6 +2033,29 @@ dialog.dp-about { width: 460px; }
   .gappt.vf-strip:not(.tiny):not(.bare):not(.thin) .vf-sl:not(.vf-off) { display: flex; }
 }
 .gappt .vf-nm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Карандаш неподписанных бланков (`DocPen`) — после имени на любой ступени, кроме `bare`: строка имени — flex, и
+   ужимается имя, а не он. Он не выше строки своей ступени, иначе замер ступеней увёл бы блок ниже. */
+.gcol .gappt.has-pen:not(.bare):not(.gnote) > b { display: flex; align-items: center; min-width: 0; }
+/* на телефоне `slim` — одна строка «имя · услуга» текстом: имя с карандашом не шире блока, услуга режется за ним */
+@media (max-width: 640px) {
+  .gcol .gappt.slim.has-pen:not(.tiny):not(.bare):not(.gnote) > b { display: inline-flex; max-width: 100%; }
+}
+.gappt .vf-pen {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; margin-left: 4px; border-radius: var(--r-xs);
+  background: var(--amber-soft); color: var(--amber-t); vertical-align: -3px; text-decoration: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber-t) 45%, transparent);
+}
+.gappt .vf-pen:hover { box-shadow: inset 0 0 0 1px var(--amber-t); }
+.gappt .vf-pen:focus-visible { outline: none; box-shadow: var(--ring); }
+/* цвет значка — от карандаша: общее `.gappt b svg` красит значки имени серым */
+.gappt b .vf-pen svg { display: block; width: 12px; height: 12px; color: inherit; }
+.gappt.slim .vf-pen { width: 14px; height: 14px; }
+.gappt.slim b .vf-pen svg { width: 11px; height: 11px; }
+.gappt.tiny .vf-pen { width: 12px; height: 12px; margin-left: 3px; }
+.gappt.tiny b .vf-pen svg { display: block; width: 10px; height: 10px; }
+.gappt.micro .vf-pen { width: 10px; height: 10px; margin-left: 2px; }
+.gappt.micro b .vf-pen svg { width: 9px; height: 9px; }
 .vf-col {
   display: block; height: 100%; overflow: hidden; columns: 200px; column-gap: 0; column-fill: auto;
   border-left: 1px solid color-mix(in srgb, var(--bar) 28%, transparent);
@@ -2092,7 +2116,13 @@ dialog.dp-about { width: 460px; }
 }
 .vf-last i { font-style: normal; color: var(--text3); }
 .vf-muted { color: var(--text3); font-size: var(--fs-xs); }
-.vf-lo svg, .vf-nx svg { width: 11px; height: 11px; margin-right: 3px; vertical-align: -2px; }
+.vf-lo svg, .vf-nx svg, .vf-doc svg, .vf-dsl svg { width: 11px; height: 11px; margin-right: 3px; vertical-align: -2px; }
+/* строка бланка — ссылка в фишу: поток мышь не ловит (`.vf`), строка ловит */
+.gappt .vf .vf-doc { pointer-events: auto; color: var(--amber-t); font-weight: 600; text-decoration: none; }
+.gappt .vf .vf-doc:hover { text-decoration: underline; }
+.gappt .vf .vf-doc:focus-visible { outline: none; box-shadow: var(--ring); }
+.vf-doc i { font-weight: 400; }
+.vf-dsl { color: var(--amber-t); font-weight: 600; }
 .vf-ph { font-variant-numeric: tabular-nums; }
 .vf-more { display: none; }
 .vf-more.on {

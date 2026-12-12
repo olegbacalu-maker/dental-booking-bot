@@ -306,7 +306,16 @@ export interface VisitFacts {
   denies: string | null
   /** Активный план: зуб, процедура, «în lucru». */
   plan: { tooth: number | null; proc: string; work: boolean }[]
+  /** Неподписанные бланки — то же правило, что у вкладки «Documente» (`core/forms.marks`); всё подписано — []. */
+  docs: VisitDoc[]
   /* Денег здесь нет: долг — в фише и у статистики. */
+}
+
+/** Бланк без подписи: `none` — нет подписанного, `stale` — план изменён после подписи; `sign` — подписать на экране. */
+export interface VisitDoc {
+  key: string
+  state: 'none' | 'stale'
+  sign: boolean
 }
 
 /** Где мы стоим: свежий день в ответе действия приезжает для ЭКРАНА. */
