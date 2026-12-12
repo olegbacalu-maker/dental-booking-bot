@@ -59,7 +59,8 @@ LICENSE_TMPL = """<!doctype html><html lang="ro"><head><meta charset="utf-8">
  textarea{min-height:96px;resize:vertical}
  input:focus,textarea:focus{border-color:__ACCENT__;box-shadow:0 0 0 3px __RING__}
  button{background:__ACCENT_D__;color:__ON_D__;border:none;border-radius:12px;height:44px;
-        font-size:15px;font-weight:600;cursor:pointer}
+        font-size:15px;font-weight:600;cursor:pointer;transition:background-color .2s ease}
+ button:not(.alt):not(:disabled):hover,a.pay:hover{background:__ACCENT_DD__}
  button:disabled{opacity:.6;cursor:default}
  .err{color:#B91C1C;font-size:13px}
  .note{color:#065F46;font-size:13px}

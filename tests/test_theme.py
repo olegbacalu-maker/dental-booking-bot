@@ -4,7 +4,7 @@ import pathlib
 import re
 import subprocess
 
-from harness import BOT, PYTHON, ROOT, Client, Result, Server, shell_model
+from harness import BOT, PYTHON, ROOT, Client, Result, Server, new_patient, shell_model
 
 CSS = BOT / "app" / "static" / "css" / "panel.css"
 
@@ -405,8 +405,8 @@ def suite_contrast(res: Result) -> None:
     if not res.ok("якорь: наведение кнопки --teal-dd — --teal-d с долей чёрного", bool(m),
                   f"--teal-dd в :root: {_css_var(block, '--teal-dd')!r}"):
         return
-    pm = re.search(r'_ACCENT_DD = "color-mix\(in srgb,\{\} (\d+)%,#000\)"',
-                   (BOT / "app" / "core" / "pages.py").read_text(encoding="utf-8"))
+    pm = re.search(r'^ACCENT_DD = "color-mix\(in srgb,\{\} (\d+)%,#000\)"',
+                   (BOT / "app" / "core" / "theme.py").read_text(encoding="utf-8"), re.M)
     res.check("наведение кнопки страниц без panel.css — та же доля чёрного, что --teal-dd",
               pm and pm.group(1), m.group(1))
     code = _CONTRAST.format(bot=str(BOT), k=(100 - int(m.group(1))) / 100)
@@ -614,6 +614,21 @@ def suite_pages(res: Result) -> None:
                f"ответ {r.status}: {r.body[:120]}")
         res.check("мусор в предпросмотре отвергается",
                   c.get("/api/settings/theme/palette?c=red").status, 422)
+
+        # заполнитель, которого не знает подстановка, уезжает в стили строкой — правило молча не применяется
+        pid = new_patient(c, "Pacient Culoare", "+37360111222")
+        sheets = {"/admin/login": anon, "/admin/casa": c,
+                  **{f"/admin/patient/{pid}/{p}": c
+                     for p in ("acord", "plan-acord", "deviz", "fisa043", "anamneza/print")}}
+        left = {}
+        for path, who in sheets.items():
+            r = who.get(path)
+            if r.status == 200:
+                left[path] = sorted(set(re.findall(r"__[A-Z][A-Z_]*__", r.body)))
+        if res.ok("якорь: печатные листы и вход открылись", len(left) == len(sheets),
+                  f"открылись только {sorted(left)}"):
+            res.ok("в листах и на входе не осталось __ЗАПОЛНИТЕЛЕЙ__",
+                   not any(left.values()), f"{ {k: v for k, v in left.items() if v} }")
 
         res.ok("без входа экран вида не отдаётся",
                anon.get("/admin/settings/theme").status == 303, "отдался")

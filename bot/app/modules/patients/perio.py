@@ -280,14 +280,14 @@ def model(patient: dict, exams: list, exam: dict | None, rows: list,
 
 # --------------------------------------------------------------- печать
 
-# Заполнители theme.paint — только цвет клиники, его тёмный оттенок и текст на них: любой другой останется
-# в стилях строкой, и правило молча не применится. Фон плашки поэтому серый — спокойный при любом цвете клиники.
+# Заполнители — только те, что знает theme.paint: любой другой останется в стилях строкой, и правило молча не
+# применится. Фон плашки серый — светлого оттенка цвета клиники у paint нет, серый спокоен при любом.
 _CSS = """
 :root{color-scheme:light}
 *{box-sizing:border-box}
 body{font:12px/1.45 Inter,system-ui,sans-serif;color:#111;margin:24px;background:#fff}
 h1{font-size:19px;margin:6px 0 2px}
-h2{font-size:13px;margin:16px 0 6px;color:__ACCENT__}
+h2{font-size:13px;margin:16px 0 6px;color:__ACCENT_D__}
 .ph{display:flex;justify-content:space-between;align-items:flex-start;
     border-bottom:1.5px solid __ACCENT__;padding-bottom:8px}
 .ph .pr{text-align:right}
@@ -307,7 +307,8 @@ h2{font-size:13px;margin:16px 0 6px;color:__ACCENT__}
 .noprint{display:flex;gap:10px;margin:0 0 14px}
 .noprint button{background:__ACCENT_D__;color:__ON_D__;border:none;border-radius:8px;
   padding:9px 20px;font-size:14px;cursor:pointer;font-family:system-ui,sans-serif}
-.noprint a{align-self:center;color:__ACCENT__;font-family:system-ui,sans-serif;
+.noprint button:hover{background:__ACCENT_DD__}
+.noprint a{align-self:center;color:__ACCENT_D__;font-family:system-ui,sans-serif;
   font-size:14px}
 tr{page-break-inside:avoid}
 .clogo{display:block;max-height:16mm;max-width:45mm;object-fit:contain;
