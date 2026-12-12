@@ -1718,6 +1718,66 @@ describe('PatientCardScreen', () => {
     expect(screen.getByText('Acord - Pin Test - 09.11.2026 - semnat.pdf')).toBeTruthy()
   })
 
+  /* ---- бланк адресом (`?tab=docs&form=`) — с дня врача ---- */
+
+  it('?form= подписываемого бланка: сразу окно «Semnează»; закрыли — адрес без form, F5 окна не откроет', async () => {
+    serve()
+    const { router } = open('/admin/patient/5?tab=docs&form=acord_plan')
+    const dlg = await screen.findByRole('dialog', { name: /Semnează: Acord informat la planul de tratament/ })
+    expect(tabOn()).toBe('Documente')
+    expect(document.querySelector('.dp-form.hl')).toBeNull()
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Renunță' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Semnează:/ })).toBeNull())
+    await waitFor(() => expect(router.state.location.search).toBe('?tab=docs'))
+    expect(opens()).toBe(1)
+  })
+
+  it('?form= бланка, который на экране не подписать (нет Edge): вкладка, строка выделена, окна нет', async () => {
+    serve({ ...CARD, forms: CARD.forms.map((f) => ({ ...f, sign: false })) })
+    const { router } = open('/admin/patient/5?tab=docs&form=chestionar')
+    await settled()
+    expect(tabOn()).toBe('Documente')
+    expect(screen.queryByRole('dialog', { name: /Semnează:/ })).toBeNull()
+    expect(Array.from(document.querySelectorAll('.dp-form.hl')).map((e) => (e as HTMLElement).dataset['form']))
+      .toEqual(['chestionar'])
+    expect(router.state.location.search).toBe('?tab=docs&form=chestionar')
+  })
+
+  it('?form= без подписи на экране: подписанный сканом бланк выделение снимает', async () => {
+    const off = { ...CARD, forms: CARD.forms.map((f) => ({ ...f, sign: false })) }
+    serve(off)
+    post.mockImplementation((path: string) => {
+      if (path === '/patients/5/scan/page') return Promise.resolve(ok({ pages: 1, previews: ['data:image/png;base64,AAAA'] }))
+      if (path === '/patients/5/scan/finish') return Promise.resolve(ok({ ...off, forms: off.forms.map((f) => f.key === 'chestionar' ? { ...f, signed: { doc_id: 9, when: '01.10.2026' } } : f) }, 'ok_scan', 'Document scanat și salvat în fișă'))
+      return Promise.reject(new Error(`unexpected ${path}`))
+    })
+    open('/admin/patient/5?tab=docs&form=chestionar')
+    await settled()
+    expect(await screen.findByText(/Scaner: Scaner de test/)).toBeTruthy()
+    const row = document.querySelector('.dp-form.hl') as HTMLElement
+    expect(row.dataset['form']).toBe('chestionar')
+    fireEvent.click(within(row).getByRole('button', { name: /Scanează semnat/ }))
+    const box = await screen.findByRole('region', { name: 'Scanare' })
+    await waitFor(() => expect(box.textContent).toContain('1 pagină'))
+    fireEvent.click(within(box).getByRole('button', { name: /Salvează în fișă/ }))
+    expect(await screen.findByText('Document scanat și salvat în fișă')).toBeTruthy()
+    expect(document.querySelector('.dp-form.hl')).toBeNull()
+  })
+
+  it('?form= чужого ключа и на другой вкладке — ни окна, ни выделения', async () => {
+    serve()
+    open('/admin/patient/5?tab=docs&form=nu-exista')
+    await settled()
+    expect(tabOn()).toBe('Documente')
+    expect(screen.queryByRole('dialog', { name: /Semnează:/ })).toBeNull()
+    expect(document.querySelector('.dp-form.hl')).toBeNull()
+    cleanup()
+    serve()
+    open('/admin/patient/5?tab=plan&form=acord_plan')
+    await settled()
+    expect(screen.queryByRole('dialog', { name: /Semnează:/ })).toBeNull()
+  })
+
   it('Documente: без сканера кнопок сканирования нет, подпись говорит, что его нет', async () => {
     serve()
     get.mockImplementation((path: string) => {

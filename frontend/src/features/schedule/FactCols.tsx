@@ -1,6 +1,7 @@
+import { AppLink } from '../../components/AppLink'
 import { Icon, iconName } from '../../components/Icon'
 import { dm } from '../../utils/date'
-import type { VisitFacts } from './day'
+import type { VisitDoc, VisitFacts } from './day'
 
 /* Факты в карточке визита дня врача: список стоит абсолютно, полоса — в строках имени и услуги; высоту блока
    не растят, лишние строки — в «+N» (`dashFx.fitFacts`). */
@@ -9,13 +10,43 @@ const T = {
   newP: 'Pacient nou',
   nth: (n: number) => `vizita a ${n}-a`,
   last: 'ultima',
+  next: 'următoarea',
+  noNext: 'fără programare următoare',
   noAnam: 'Anamneză necompletată',
   denies: 'Neagă afecțiunile din chestionar',
   filledOn: 'completat',
   noRisk: 'fără riscuri',
   noPlan: 'fără plan activ',
   inWork: 'în lucru',
+  toSign: 'De semnat',
+  docState: { none: 'nesemnat', stale: 'plan modificat după semnare' },
+  docName: { acord195: 'Acord 195', acord_plan: 'Acord plan', chestionar: 'Chestionar' } as Record<string, string>,
+  signHere: 'semnează pe ecran',
+  openDocs: 'deschide Documente',
 } as const
+
+const docName = (d: VisitDoc) => T.docName[d.key] ?? d.key
+
+/** Фиша на бланке: один — его окно «Semnează» или выделенная строка (решает фиша), два и больше — вкладка. */
+export function docHref(pid: number, docs: VisitDoc[]): string {
+  const one = docs.length === 1 ? docs[0] : undefined
+  return `/admin/patient/${pid}?tab=docs${one ? `&form=${encodeURIComponent(one.key)}` : ''}`
+}
+
+/* ссылка внутри кликабельного блока: щелчок не всплывает к окну визита, `draggable=false` — иначе браузер тащил бы
+   ссылку вместо блока */
+const stay = { draggable: false, onClick: (e: React.MouseEvent) => e.stopPropagation() }
+
+/** Карандаш после имени: неподписанные бланки видны на любой ступени карточки, кроме `bare`. */
+export function DocPen({ docs, pid }: { docs: VisitDoc[]; pid: number }) {
+  const one = docs.length === 1 ? docs[0] : undefined
+  const what = `${T.toSign}: ${docs.map(docName).join(', ')} — ${one?.sign ? T.signHere : T.openDocs}`
+  return (
+    <AppLink className="vf-pen" href={docHref(pid, docs)} title={what} aria-label={what} {...stay}>
+      <Icon name="pen" />
+    </AppLink>
+  )
+}
 
 /** Давность словами: дни между прошлым визитом и днём экрана. */
 export function ago(days: number): string {
@@ -37,8 +68,8 @@ function daysBetween(from: string, to: string): number {
   return Math.round((t(to) - t(from)) / 86_400_000)
 }
 
-/** Дата прошлого визита: «12.08» в году экрана, «12.08.2025» — в другом. */
-function lastDay(iso: string, date: string): string {
+/** Дата визита: «12.08» в году экрана, «12.08.2025» — в другом. */
+function shortDay(iso: string, date: string): string {
   return iso.slice(0, 4) === date.slice(0, 4) ? dm(iso) : `${dm(iso)}.${iso.slice(0, 4)}`
 }
 
@@ -78,6 +109,22 @@ function riskRows(x: VisitFacts, strip: boolean) {
   )
 }
 
+/** Строка на бланк после предупреждений; в полосе — одна «De semnat: …». */
+function docRows(x: VisitFacts, pid: number | null, strip: boolean) {
+  if (!x.docs.length) return null
+  if (strip) {
+    const names = `${T.toSign}: ${x.docs.map(docName).join(', ')}`
+    return <span className="vf-last vf-dsl" title={names}><Icon name="pen" />{names}</span>
+  }
+  return x.docs.map((d) => {
+    const text = `${docName(d)} · ${T.docState[d.state]}`
+    const row = <><Icon name="pen" />{docName(d)} <i>· {T.docState[d.state]}</i></>
+    return pid === null
+      ? <span key={d.key} className="vf-last vf-doc" title={text}>{row}</span>
+      : <AppLink key={d.key} className="vf-last vf-doc" href={docHref(pid, [d])} title={text} {...stay}>{row}</AppLink>
+  })
+}
+
 function planRows(x: VisitFacts, strip: boolean) {
   const groups = planGroups(x)
   if (!groups.length) return strip ? null : <span className="vf-muted">{T.noPlan}</span>
@@ -90,22 +137,47 @@ function planRows(x: VisitFacts, strip: boolean) {
 }
 
 function histRows(x: VisitFacts, date: string, strip: boolean) {
+  const last = x.last[0]
   return (
     <>
       {x.nth <= 1
         ? <span className="vf-chip green"><Icon name="user" />{T.newP}</span>
         : <span className="vf-nth">{T.nth(x.nth)}</span>}
-      {x.last && (
+      {last && (
         <span className="vf-last">
-          {T.last} {lastDay(x.last.date, date)} <i>· {ago(daysBetween(x.last.date, date))}</i>
+          {T.last} {shortDay(last.date, date)} <i>· {ago(daysBetween(last.date, date))}</i>
         </span>
       )}
-      {!strip && x.last && <span className="vf-last vf-what" title={x.last.what}>{x.last.what}</span>}
+      {!strip && last && <span className="vf-last vf-what" title={last.what}>{last.what}</span>}
     </>
   )
 }
 
-/** Строки записи, а не фиши: комментарий и телефон — последними, при нехватке места уходят первыми. */
+/** Следующая запись после этого визита; в полосе — только дата и час, без услуги и без «fără …». */
+function nextRow(x: VisitFacts, date: string, strip: boolean) {
+  const n = x.next
+  if (!n) return strip ? null : <span className="vf-muted vf-nx"><Icon name="cal" />{T.noNext}</span>
+  const when = `${T.next} ${shortDay(n.date, date)} ${n.time}`
+  return (
+    <span className="vf-last vf-nx" title={n.what ? `${when} · ${n.what}` : when}>
+      <Icon name="cal" />{when}{!strip && n.what && <i> · {n.what}</i>}
+    </span>
+  )
+}
+
+/** Ранние визиты — до «ultima»: последней строкой карточки, в полосе их нет. */
+function earlyRows(x: VisitFacts, date: string) {
+  return x.last.slice(1).map((v, i) => {
+    const day = shortDay(v.date, date)
+    return (
+      <span key={i} className="vf-last vf-lo vf-early" title={v.what ? `${day} · ${v.what}` : day}>
+        {day}{v.what && <i> · {v.what}</i>}
+      </span>
+    )
+  })
+}
+
+/** Строки записи, а не фиши: комментарий и телефон — после фактов фиши, до ранних визитов. */
 function lineRows(comment: string, phone: string) {
   return (
     <>
@@ -115,17 +187,20 @@ function lineRows(comment: string, phone: string) {
   )
 }
 
-/** Строки по важности одним списком (предупреждения, документы, план, визиты, запись); `date` — день экрана. */
-export function FactCols({ x, date, comment = '', phone = '' }: {
-  x: VisitFacts; date: string; comment?: string; phone?: string
+/** Строки по важности одним списком (риски, бланки, план, визиты, следующая, запись, ранние); `date` — день экрана. */
+export function FactCols({ x, date, pid = null, comment = '', phone = '' }: {
+  x: VisitFacts; date: string; pid?: number | null; comment?: string; phone?: string
 }) {
   return (
     <span className="vf">
       <span className="vf-col vf-flow">
         {riskRows(x, false)}
+        {docRows(x, pid, false)}
         {planRows(x, false)}
         {histRows(x, date, false)}
+        {nextRow(x, date, false)}
         {lineRows(comment, phone)}
+        {earlyRows(x, date)}
         <span className="vf-more" />
       </span>
     </span>
@@ -142,7 +217,8 @@ export function FactStrip({ x, date, line, comment = '', phone = '' }: {
     <span className="vf-sl">
       {line === 'name'
         ? riskRows(x, true)
-        : <>{planRows(x, true)}{histRows(x, date, true)}{lineRows(comment, phone)}</>}
+        : <>{docRows(x, null, true)}{planRows(x, true)}{histRows(x, date, true)}{nextRow(x, date, true)}
+          {lineRows(comment, phone)}</>}
       <span className="vf-more" />
     </span>
   )

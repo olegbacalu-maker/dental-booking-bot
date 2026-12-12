@@ -347,6 +347,10 @@ _AUTH_MODULE = "app/core/auth.py"
 _HUE_MODULE = "app/core/visits.py"
 _HUE_PALETTE = "_DOC_HUES"
 
+# Бланки: «подписан ли» отвечают фиша и день врача — своё правило у одного из них разошлось бы с «Documente» молча.
+_FORMS_MODULE = "app/core/forms.py"
+_FORMS_NAMES = {"FORMS", "SIGNABLE", "PLAN_FORMS", "DAY_FORMS", "can_sign"}
+
 
 # Знаки, которые рисует система (эмодзи, стрелки, геометрия, математика): во вшитый Inter они не входят.
 # Правило берёт блоки, а не знаки: «всё, кроме перечисленного» ломается молча на первом новом знаке.
@@ -2119,6 +2123,20 @@ def suite(res: Result) -> None:
            "второй способ ответить «какого цвета этот врач» — цвет колонки "
            "разойдётся с аватаром того же врача молча: " + ", ".join(bad))
 
+    # ---- правило бланков живёт в ОДНОМ модуле ----
+    def _defs(tree: ast.AST) -> list[tuple[str, int]]:
+        return ([(t.id, n.lineno) for n in _walk(tree) if isinstance(n, (ast.Assign, ast.AnnAssign))
+                 for t in (n.targets if isinstance(n, ast.Assign) else [n.target]) if isinstance(t, ast.Name)]
+                + [(fn.name, fn.lineno) for fn in _walk(tree)
+                   if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef))])
+    bad = [f"{rel}:{ln} {name}" for rel, tree in src if rel != _FORMS_MODULE
+           for name, ln in _defs(tree) if name in _FORMS_NAMES]
+    owned = {name for name, _ln in _defs(by_path.get(_FORMS_MODULE) or ast.Module(body=[], type_ignores=[]))}
+    if not _FORMS_NAMES <= owned:
+        bad.append(f"{_FORMS_MODULE}: нет {', '.join(sorted(_FORMS_NAMES - owned))} — якорь правила пропал")
+    res.ok("правило бланков определено только в core/forms.py", not bad,
+           "второе определение — день врача и «Documente» ответят «подписан» по-разному: " + ", ".join(bad))
+
     # ---- выборка дня упорядочена ПОЛНОСТЬЮ ----
     # Ничья по (starts_at, doctor) достижима (заметка и визит на одну минуту): без тай-брейка опросы дня расходятся.
     _DAY_ORDER = "ORDER BY a.starts_at, a.doctor"
@@ -2236,6 +2254,71 @@ def suite(res: Result) -> None:
     gone = [p for p in hex_ok if not any(sel.startswith(p) for _n, sel, _h in hexed)]
     res.ok("якоря исключений hex не протухли", not gone,
            "исключения без hex в таблицах: " + ", ".join(gone))
+
+    # Белый на сплошной заливке — 4.5:1 по значениям :root. Светлым цветам смысла белого текста не хватает
+    # (--red 3.8, --green 2.5): под текст — тёмная ступень -t, светлая заливка — точка, линия, полоса.
+    root = next((b for n, s, b in rules if n == "static/css/panel.css" and s.strip() == ":root"), "")
+    root_vars = dict(re.findall(r"(--[\w-]+)\s*:\s*([^;]+?)\s*;", root))
+
+    def _rgb(var: str, depth: int = 0):
+        v = root_vars.get(var, "")
+        if (m := re.fullmatch(r"var\((--[\w-]+)\)", v)) and depth < 5:
+            return _rgb(m.group(1), depth + 1)
+        m = re.fullmatch(r"#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})", v)
+        h = m and (m.group(1) if len(m.group(1)) == 6 else "".join(c * 2 for c in m.group(1)))
+        return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) if h else None
+
+    def _ratio(a, b) -> float:
+        def lum(c):
+            c = [x / 255 for x in c]
+            c = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+            return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+        hi, lo = sorted((lum(a), lum(b)), reverse=True)
+        return (hi + 0.05) / (lo + 0.05)
+
+    light = ("--red", "--green", "--amber", "--blue")
+    # заливка инлайном (`style`), значения в :root нет — контраст считает не это правило
+    solid_inline = {(".dp-react-root .dp-brush .dp-stb.on", "--brush")}
+    # точки, линии и полосы светлым цветом смысла — без текста на них
+    solid_mark = {".side nav a .dot.ok", ".nowline", ".pdot.on", ".dp-tpls .tpl-dirty", ".rg .rg-dot",
+                  ".rg .rg-lamp.low .rg-prog i", ".rg-set .rg-item.low .rg-prog i", ".dp-rail .rg-n.dot",
+                  ".st-dot", ".dp-react-root .dp-svc-mat .st-dot, .st-dot"}
+    fills = [(name, sel.strip(), m.group(1), (t.group(1) or "--on-solid") if t else "")
+             for name, sel, body in rules
+             if (m := re.search(r"(?<![-\w])background(?:-color)?\s*:\s*var\((--[\w-]+)\)\s*(?:!important\s*)?(?=;|$)",
+                                body.strip()))
+             for t in [re.search(r"(?<![-\w])color\s*:\s*(?:var\((--[\w-]+)\)|(white)\b)", body)]]
+    weak, seen_inline = [], set()
+    for name, sel, fill, text in fills:
+        if text != "--on-solid" and not (fill in light and text):
+            continue
+        a, b = _rgb(fill), _rgb(text)
+        if a is None and (sel, fill) in solid_inline:
+            seen_inline.add((sel, fill))
+        elif a is None or b is None:
+            weak.append(f"{name}: {sel[-50:]} {fill} — значения в :root нет")
+        elif (r := _ratio(a, b)) < 4.5:
+            weak.append(f"{name}: {sel[-50:]} {text} на {fill} — {r:.2f}")
+    pairs = {sel for _n, sel, _f, text in fills if text == "--on-solid"}
+    weak += [f"якорь: {s} — пары нет" for s in (".chip.urg", ".dp-upd-btn") if s not in pairs]
+    res.ok("белый на сплошной заливке держит 4.5:1", not weak,
+           "под белым текстом — тёмная ступень цвета смысла (--red-t, --green-t, --amber-t, --blue-t): "
+           + "; ".join(weak[:8]))
+    bare = [f"{name}: {sel[-50:]} {fill}" for name, sel, fill, text in fills
+            if fill in light and not text and sel not in solid_mark]
+    res.ok("светлый цвет смысла заливкой — точка, линия или полоса", not bare,
+           "белый текст другого правила на светлой заливке не читается: под текст — ступень -t, точка или "
+           "линия без текста — в solid_mark: " + "; ".join(bare[:8]))
+    gone = sorted(solid_mark - {sel for _n, sel, fill, text in fills if fill in light and not text})
+    gone += sorted(f"{s} {f}" for s, f in solid_inline - seen_inline)
+    res.ok("якоря заливок без текста не протухли", not gone,
+           "в списках, но в таблицах такой заливки нет: " + ", ".join(gone))
+    lit = [f"{name}: {sel[-50:]}" for name, sel, body in rules
+           if any(s in sel for s in (":hover", ":active", ":focus"))
+           for m in re.finditer(r"brightness\(\s*([\d.]+)\s*\)", body) if float(m.group(1)) > 1]
+    res.ok("наведение не осветляет заливку", not lit,
+           "светлее заливка — бледнее белый текст на ней: наведение темнее, brightness меньше 1: "
+           + "; ".join(lit[:8]))
 
     # Кегль — ступень шкалы `--fs-*`. Законно одно число: 16px у полей на телефоне (ниже — iOS зумит страницу
     # при фокусе).

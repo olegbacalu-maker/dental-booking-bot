@@ -7,7 +7,7 @@ import time
 import zipfile
 from datetime import timedelta
 
-from harness import (Client, Result, Server, clinic_today, day_model, new_patient,
+from harness import (BOT, Client, Result, Server, clinic_today, day_model, new_patient,
                      pid_by_phone)
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"x" * 64
@@ -117,6 +117,53 @@ def _feed(c: Client, pid: int) -> list[dict]:
 def _opens(c: Client, pid: int) -> int:
     """Строк «Fișa deschisă» в журнале доступа."""
     return sum(a["kind"] == "view" for a in _feed(c, pid))
+
+
+def suite_forms_rule(res: Result) -> None:
+    """Правило бланков `core.forms`: три бланка дня × нет / подписан / план изменён после подписи / не нужен."""
+    import sys
+    from datetime import datetime, timezone
+    if str(BOT) not in sys.path:
+        sys.path.insert(0, str(BOT))
+    from app.core import forms
+    from app.modules.patients import card as pcard
+
+    t0 = datetime(2026, 3, 2, 9, 0, tzinfo=timezone.utc)
+    at = lambda m: t0 + timedelta(minutes=m)  # noqa: E731
+    item = lambda st, made, edit=None: {"status": st, "price_mdl": 100,  # noqa: E731
+                                        "created_at": at(made), "edited_at": edit and at(edit)}
+    doc = lambda i, cat, m: {"id": i, "category": cat, "uploaded_at": at(m)}  # noqa: E731
+    act, done = [item("planificat", 0)], [item("finalizat", 0)]
+    signed_all = [doc(3, "chestionar", 10), doc(2, "acord_plan", 10), doc(1, "acord195", 10)]
+    cases = {
+        "нет": ([], act, {"x": 1}),
+        "подписан": (signed_all, act, {"x": 1}),
+        "план изменён после подписи": (signed_all, [item("planificat", 0, 20)], {"x": 1}),
+        "позиция той же секунды, что подпись": (signed_all, [item("in_lucru", 10)], {"x": 1}),
+        "согласие к плану не нужно": ([doc(1, "acord195", 10)], done, None),
+        "старый скан под новым": ([doc(5, "acord195", 30), doc(4, "acord_plan", 30), doc(2, "acord_plan", 1)],
+                                  [item("planificat", 20)], None),
+    }
+    want = {
+        "нет": [("acord195", "none", True), ("acord_plan", "none", True), ("chestionar", "none", True)],
+        "подписан": [],
+        "план изменён после подписи": [("acord_plan", "stale", True)],
+        "позиция той же секунды, что подпись": [("acord_plan", "stale", True)],
+        "согласие к плану не нужно": [("chestionar", "none", False)],
+        "старый скан под новым": [("chestionar", "none", False)],
+    }
+    for name, (docs, plan, anam) in cases.items():
+        got = forms.marks(docs, plan, anam, pdf_ok=True)
+        res.check(f"отметки дня: {name}", [(m["key"], m["state"], m["sign"]) for m in got], want[name])
+        # «Documente» на том же входе: нужный бланк без подписи — «nesemnat», со `stale` — «plan modificat»
+        view = {f["key"]: f for f in pcard.forms_view({}, docs, plan, anam, pdf_ok=True)}
+        tab = [(k, "none" if view[k]["signed"] is None else "stale", view[k]["sign"]) for k in forms.DAY_FORMS
+               if forms.needed(k, plan) and (view[k]["signed"] is None or view[k].get("stale"))]
+        res.check(f"«Documente» и день врача — один ответ: {name}", tab, want[name])
+    res.check("без Edge подписать на экране нельзя ни один бланк",
+              [m["sign"] for m in forms.marks([], act, {"x": 1}, pdf_ok=False)], [False, False, False])
+    res.check("смета и 043/e на день врача не идут, сколько их ни жди",
+              {m["key"] for m in forms.marks([], act, {"x": 1}, True)} & {"deviz", "fisa043"}, set())
 
 
 def suite_api(res: Result) -> None:

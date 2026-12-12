@@ -12,14 +12,12 @@ from datetime import datetime
 
 from ... import db
 from ... import engine as eng
-from ...core import pdf, theme
+from ...core import forms, pdf, theme
 from . import acord as pacord
 from . import anamneza as panam
-from . import card as pcard
 from . import deviz as pdeviz
 from . import plan_acord as pplan
 
-SIGNABLE = pcard.SIGNABLE
 # у согласия к плану расписываются ОБА: пациент «понял», врач «объяснил»
 # (ст. 13(2) Legea 263/2005, см. plan_acord.py); у сметы — тоже оба: врач
 # под ценой, пациент «ознакомлен»
@@ -36,10 +34,6 @@ _SIG_MIN_W, _SIG_MIN_H = 60, 30
 # стороне — точка от случайного касания подписью не считается
 _INK_MIN_SPAN = 12
 _NAME_MAX = 80
-
-
-def _form(key: str) -> tuple | None:
-    return next((f for f in pcard.FORMS if f[0] == key), None)
 
 
 def png_clean(uri) -> str | None:
@@ -108,9 +102,9 @@ def parse(key: str, body: dict | None) -> tuple[str, str, dict | None]:
 
 def precheck(key: str, plan: list, anam: dict | None) -> str:
     """Код отказа «нечего подписывать» или пусто."""
-    if pcard.can_sign(key, plan, anam):
+    if forms.can_sign(key, plan, anam):
         return ""
-    return "bad_sign_plan" if key in pcard.PLAN_FORMS else "bad_sign_anam"
+    return "bad_sign_plan" if key in forms.PLAN_FORMS else "bad_sign_anam"
 
 
 async def sheet(p: dict, key: str, lang: str, sign: dict) -> str:
@@ -145,7 +139,7 @@ def _inline_logo(page: str) -> str:
 
 
 def file_name(key: str, p: dict) -> str:
-    title = (_form(key) or (key, key))[1]
+    title = (forms.form(key) or (key, key))[1]
     stamp = datetime.now(eng.TZ).strftime("%d.%m.%Y")
     base = re.sub(r'[\\/:*?"<>|]+', " ", f"{title} - {p.get('name') or p['id']} - {stamp}").strip()
     return f"{base[:100]} - semnat.pdf"
@@ -155,7 +149,7 @@ def event_text(key: str, sign: dict, sha: str) -> str:
     """Строка летописи: что подписано, кем и отпечаток; имя до 40 — потолок строки 200."""
     who = ("pacientul" if sign["signer"] == "pacient"
            else f"reprezentant {sign['name'][:40]}")
-    title = (_form(key) or (key, key))[1]
+    title = (forms.form(key) or (key, key))[1]
     return f"Semnat pe ecran: {title} · {who} · SHA-256 {sha}"
 
 

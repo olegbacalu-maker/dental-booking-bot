@@ -5,6 +5,7 @@ from datetime import date, datetime
 
 from ... import db
 from ... import engine as eng
+from ...core import forms
 from ...core.layout import LIVE_STATUSES, _age
 from ...core.risks import ALERT_ICON, ALERT_TONE  # noqa: F401 — api.py берёт pcard.ALERT_ICON
 from . import anamneza as panam
@@ -88,35 +89,6 @@ DOC_CATEGORIES = {"radiografie": "Radiografie",
                   "acord": "Acord / contract", "trimitere": "Trimitere",
                   "alt": "Alt document"}
 MAX_DOC_MB = 25
-
-# Ключ → (заголовок, адрес листа, вид события печати, категория скана). Вид события — тот, что пишет маршрут листа:
-# у опросника не `anamneza` — так пишется и его сохранение, «tipărit» показал бы дату заполнения.
-FORMS = (
-    ("acord195", "Informare și acord (Legea 195)", "acord", "acord", "acord195"),
-    ("acord_plan", "Acord informat la planul de tratament", "plan-acord", "plan_acord", "acord_plan"),
-    ("deviz", "Deviz — plan de tratament", "deviz", "deviz", "deviz"),
-    ("chestionar", "Chestionar anamneză", "anamneza/print", "anamneza_print", "chestionar"),
-    ("fisa043", "Fișa 043/e", "fisa043", "fisa043", "fisa043"),
-)
-FORM_KINDS = tuple(f[3] for f in FORMS)
-# бланки с подписью на экране (`sign.py`) — все с «Încarcă semnat»;
-# 043/e нет (лист живёт ручкой после печати)
-SIGNABLE = ("acord195", "acord_plan", "deviz", "chestionar")
-# бланки, которые покрывают АКТИВНЫЕ позиции плана: подписывать их есть что
-# только при активных, и подпись устаревает от позиции, появившейся позже
-PLAN_FORMS = ("acord_plan", "deviz")
-
-
-def can_sign(key: str, plan: list, anam: dict | None) -> bool:
-    """Есть ли что подписывать на экране (без вопроса «есть ли PDF»):
-    согласие к плану — только при активных позициях (согласие дают ДО, и
-    пустое ни на что не соглашается), анкета — только введённая в фишу (лист
-    несёт ответы ИЗ ФИШИ, пустой подписывать нечем)."""
-    if key in PLAN_FORMS:
-        return any(it["status"] in db.PLAN_ACTIVE for it in plan)
-    if key == "chestionar":
-        return bool(anam)
-    return key in SIGNABLE
 
 # растр, безопасный inline (превью в фише); SVG и HTML нельзя: файл с того же origin, показанный inline, —
 # чужой скрипт в нашем журнале
@@ -315,31 +287,19 @@ def _dmy(v) -> str:
 
 def forms_view(last: dict, docs: list, plan: list, anam: dict | None,
                pdf_ok: bool = False) -> list[dict]:
-    """Статусы бланков для вкладки «Documente» и полосы согласия в плане; скан с экрана — такой же документ."""
-    def signed(cat: str) -> dict | None:
-        # документы идут id DESC: первый подходящий и есть последний скан
-        for d in docs:
-            if d.get("category") == cat:
-                return {"doc_id": d["id"], "when": _dmy(d.get("uploaded_at")),
-                        "at": d.get("uploaded_at")}
-        return None
-
+    """Статусы бланков для вкладки «Documente» и полосы согласия в плане."""
     out = []
-    active = [it for it in plan if it["status"] in db.PLAN_ACTIVE]
-    for key, title, sheet, kind, cat in FORMS:
-        s = signed(cat)
+    active = forms.active(plan)
+    for key, title, sheet, kind, cat in forms.FORMS:
+        s = forms.signed(docs, cat)
         f = {"key": key, "title": title, "sheet": sheet, "category": cat,
              "printed": _dmy(last.get(kind)),
-             "signed": {"doc_id": s["doc_id"], "when": s["when"]} if s else None,
-             "sign": bool(pdf_ok and key in SIGNABLE and can_sign(key, plan, anam))}
-        if key in PLAN_FORMS:
+             "signed": {"doc_id": s["id"], "when": _dmy(s.get("uploaded_at"))} if s else None,
+             "sign": forms.sign_ok(key, plan, anam, pdf_ok)}
+        if key in forms.PLAN_FORMS:
             f["n_active"] = len(active)
             f["total"] = sum(it["price_mdl"] or 0 for it in active)
-            # `>=`: даты в секундах, позиция той же секунды, что скан, — уже после подписи; правка позиции после
-            # подписи — то же: лист называет зуб, процедуру и цену, какими они были
-            f["stale"] = bool(s and any(
-                hasattr(it.get(k), "astimezone") and it[k] >= s["at"]
-                for it in active for k in ("created_at", "edited_at")))
+            f["stale"] = forms.state(key, s, plan) == "stale"
         if key == "chestionar":
             f["filled"] = _dmy((anam.get("updated_at") or anam.get("created_at"))
                                if anam else None)
@@ -428,7 +388,7 @@ def pills(p: dict, alerts: list, debt: int, tmap: dict) -> list[dict]:
     return out
 
 
-def todo_view(archived: bool, forms: list[dict], n_act: int, nextv: dict | None,
+def todo_view(archived: bool, form_rows: list[dict], n_act: int, nextv: dict | None,
               sold: tuple[str, int] | None, recall_lines: list[dict]) -> list[dict]:
     """«De făcut» на Rezumat: что по пациенту ждёт человека. Только из того, что
     фиша уже посчитала (бланки, план, ближайший визит, сальдо, отзыв), — новых
@@ -441,7 +401,7 @@ def todo_view(archived: bool, forms: list[dict], n_act: int, nextv: dict | None,
     out: list[dict] = []
     if sold and sold[0] == "bad":
         out.append({"code": "debt", "tone": "bad", "amount": sold[1]})
-    ap = next((f for f in forms if f["key"] == "acord_plan"), None)
+    ap = next((f for f in form_rows if f["key"] == "acord_plan"), None)
     if ap and ap.get("n_active"):
         if ap.get("signed") is None:
             out.append({"code": "plan_unsigned", "tone": "warn", "n": ap["n_active"], "amount": ap["total"]})

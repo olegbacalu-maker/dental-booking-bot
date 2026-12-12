@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from ... import db
 from ... import engine as eng
 from ...core.auth import _guard, local_only, request_user
-from ...core import book
+from ...core import book, forms, pdf
 from ...core import lab as clab
 from ...core import stock as cstock
 from ...core import waitlist as cwait
@@ -232,26 +232,32 @@ async def _busy_days(d: date, doctor: str = "") -> set:
 
 
 async def _visit_facts(d: date, rows: list) -> dict:
-    """Факты карточки визита дня врача по id визита: риски, анамнез, план, номер визита и прошлый визит."""
+    """Факты карточки визита дня врача по id визита: риски, анамнез, план, визиты, неподписанные бланки."""
     own = [r for r in rows if r.get("patient_id") and r["source"] != "note"
            and r["status"] != "cancelled"]
     if not own:
         return {}
-    day_end = datetime(d.year, d.month, d.day, tzinfo=eng.TZ) + timedelta(days=1)
-    f = await db.day_patient_facts(sorted({r["patient_id"] for r in own}), day_end)
+    day_start = datetime(d.year, d.month, d.day, tzinfo=eng.TZ)
+    f = await db.day_patient_facts(sorted({r["patient_id"] for r in own}), day_start,
+                                   day_start + timedelta(days=1), forms.DAY_CATS)
+    pdf_ok = pdf.available()
     out: dict[str, dict] = {}
     for r in own:
         pid = r["patient_id"]
         prior = [v for v in f["visits"].get(pid, [])
                  if v["starts_at"] < r["starts_at"] and v["id"] != r["id"]]
-        last = prior[-1] if prior else None
+        nxt = next((v for v in f["ahead"].get(pid, []) if v["starts_at"] > r["starts_at"]), None)
+        nxt_at = nxt["starts_at"].astimezone(eng.TZ) if nxt else None
         anam = f["anam"].get(pid)
         risks = merge_risks(f["alerts"].get(pid, []), anam)
         out[str(r["id"])] = {
             "nth": len(prior) + 1,
-            "last": ({"date": last["starts_at"].astimezone(eng.TZ).date().isoformat(),
-                      "what": (last.get("tratament") or "").strip() or last["service"] or ""}
-                     if last else None),
+            # последний первым; первый — «ultima», за ним ранние визиты
+            "last": [{"date": v["starts_at"].astimezone(eng.TZ).date().isoformat(),
+                      "what": (v.get("tratament") or "").strip() or v["service"] or ""}
+                     for v in prior[::-1][:3]],
+            "next": ({"date": nxt_at.date().isoformat(), "time": nxt_at.strftime("%H:%M"),
+                      "what": nxt["service"] or ""} if nxt and nxt_at else None),
             "risks": risks,
             # собран ли анамнез: нет — экран ставит серое «Anamneză necompletată»
             "anam": anam is not None,
@@ -261,6 +267,8 @@ async def _visit_facts(d: date, rows: list) -> dict:
             "plan": [{"tooth": it["tooth"], "proc": it["procedure"],
                       "work": it["status"] == "in_lucru"}
                      for it in f["plan"].get(pid, [])],
+            # то же правило, что у вкладки «Documente»: [{key, state none|stale, sign}], всё подписано — []
+            "docs": forms.marks(f["docs"].get(pid, []), f["plan"].get(pid, []), anam, pdf_ok),
         }
     return out
 

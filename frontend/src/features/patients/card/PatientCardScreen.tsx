@@ -371,6 +371,9 @@ export function PatientCardScreen({ pid, navigate = defaultNavigate }: Props) {
      истории ведут туда переходом, закрытие — та же вкладка без визита */
   const visitHref = useCallback((v: Visit) => `${pathname}${qs('vizite', views, v.id)}`, [pathname, views])
   const closeVisit = useCallback(() => { void to(`${pathname}${qs('vizite', views)}`, { replace: true }) }, [to, pathname, views])
+  /* бланк с дня врача (`?form=`): F5 после закрытия окна подписи не открыл бы его снова */
+  const formWant = tab === 'docs' ? queryParam(q, 'form') || null : null
+  const formDone = useCallback(() => { void to(`${pathname}${qs('docs', views)}`, { replace: true }) }, [to, pathname, views])
   /* ←/→ (Home/End) ходят по вкладкам по кругу, фокус идёт следом: кнопки все в
      DOM, активной — tabIndex 0, остальным -1 (одна остановка Tab на полосу). */
   const onTabKey = useCallback((e: KeyboardEvent<HTMLElement>) => {
@@ -560,7 +563,8 @@ export function PatientCardScreen({ pid, navigate = defaultNavigate }: Props) {
             <div className="pv2-side"><NextVisitCard card={card} /></div>
           </div>
         )}
-        {tab === 'docs' && <DocumentsCard card={card} a={a} onFail={failCb} navigate={navigate} pick={docsPick} />}
+        {tab === 'docs' && <DocumentsCard card={card} a={a} onFail={failCb} navigate={navigate} pick={docsPick}
+          want={formWant} onWantDone={formDone} />}
         {tab === 'date' && (
           <div className="pv2">
             <div className="pv2-main">

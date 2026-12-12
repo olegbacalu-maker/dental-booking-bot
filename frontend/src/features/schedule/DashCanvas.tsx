@@ -7,8 +7,8 @@ import { CELL_MIN, GRID_ZOOMS, clinicNow, clinicTz, nowlineRows, useCardView, us
   useGridZoom, waitLabel } from './dashFx'
 import type { DashAppt, DashBlock, DashCanvasModel, DashColumn } from './dash'
 import { CALL_WORDS } from './desk'
-import type { VisitFacts } from './day'
-import { FactCols, FactStrip } from './FactCols'
+import type { VisitDoc, VisitFacts } from './day'
+import { DocPen, FactCols, FactStrip } from './FactCols'
 import { settleTile, useTileFx } from './tileFx'
 import { freeSpans, hourLabel, spanAt, startIn, type FreeSpan } from './slot'
 import { cellAtY, CONTROL, dragOf, dropMinute, endOf, hasControl, hhmm, laneEdges, lanesOf, mainLanes, roomTag, type CellRect,
@@ -248,9 +248,10 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
                 {...(ctl ? { edges } : {})}
                 onCard={onCard} onCardMenu={onCardMenu} onNote={onNote} onDrag={onDrag}
                 fresh={fresh.has(b.id)} moved={moved.has(b.id)} vin={vin.has(b.id)} lanes={mains > 1} odo={odo}
-                /* полоса Control места у основной дорожки не отнимает: факты — пока основная одна */
+                /* полоса Control места у основной дорожки не отнимает: факты — пока основная одна; карандаш
+                   бланков — у любой дорожки */
                 facts={mains > 1 || (b.kind === 'appt' && b.room_id === CONTROL) ? undefined : facts?.[String(b.id)]}
-                date={model.date} />
+                docs={facts?.[String(b.id)]?.docs} date={model.date} />
             ))}
           </div>
           )
@@ -484,7 +485,7 @@ function Relink({ relink, date }: { relink: NonNullable<DashColumn['relink']>; d
 }
 
 function Block(
-  { block, waitTick, dk, onCard, onCardMenu, onNote, onDrag, fresh, moved, vin, lanes, odo, facts, date, edges }:
+  { block, waitTick, dk, onCard, onCardMenu, onNote, onDrag, fresh, moved, vin, lanes, odo, facts, docs, date, edges }:
   {
     block: DashBlock; waitTick: number; dk: string
     /** Края неравных дорожек (колонка с Control); нет — дорожки равные. */
@@ -498,6 +499,7 @@ function Block(
     lanes: boolean
     odo: boolean
     facts: VisitFacts | undefined
+    docs: VisitDoc[] | undefined
     date: string
   },
 ) {
@@ -541,8 +543,8 @@ function Block(
     )
   }
   return <ApptBlock block={block} pos={pos} waitTick={waitTick} onCard={onCard}
-    onCardMenu={onCardMenu} grab={grab} fx={fx + (block.room_id === CONTROL ? ' gctl' : '')} facts={facts} date={date}
-    vin={vin}
+    onCardMenu={onCardMenu} grab={grab} fx={fx + (block.room_id === CONTROL ? ' gctl' : '')} facts={facts} docs={docs}
+    date={date} vin={vin}
     /* в полосе Control метка лишняя: полоса подписана в шапке, слово — в подсказке */
     room={lanes && block.room_id !== CONTROL ? block.room ?? '' : ''} odo={odo} />
 }
@@ -562,7 +564,7 @@ function unequal(col: number, of: number, edges: number[]): React.CSSProperties 
 
 
 function ApptBlock(
-  { block, pos, waitTick, onCard, onCardMenu, grab, fx, facts, date, room, odo, vin }: {
+  { block, pos, waitTick, onCard, onCardMenu, grab, fx, facts, docs, date, room, odo, vin }: {
     block: DashAppt; pos: React.CSSProperties; waitTick: number
     vin: boolean
     onCard: (id: number) => void
@@ -570,6 +572,7 @@ function ApptBlock(
     grab: Record<string, unknown>
     fx: string
     facts: VisitFacts | undefined
+    docs: VisitDoc[] | undefined
     date: string
     room: string
     odo: boolean
@@ -590,10 +593,12 @@ function ApptBlock(
   /* блок дотянут ниже своей длины — хвост под настоящим концом бледнее */
   const real = block.dur > 0 && block.height * 60 > block.dur + 0.5
     ? Math.round((block.dur / (block.height * 60)) * 100) : 0
-  /* с полосой фактов строка — flex: имя и услуга одним узлом, иначе им не задать многоточие и наименьшую ширину */
-  const nest = (n: React.ReactNode) => (facts ? <span className="vf-nm">{n}</span> : n)
+  const pen = docs?.length && block.pid !== null ? <DocPen docs={docs} pid={block.pid} /> : null
+  /* с полосой фактов или карандашом строка — flex: имя и услуга одним узлом, иначе им не задать многоточие и
+     наименьшую ширину */
+  const nest = (n: React.ReactNode, on: unknown) => (on ? <span className="vf-nm">{n}</span> : n)
   return (
-    <div className={`gappt${block.status === 'noshow' ? ' noshow' : ''}${done ? ' done' : ''}${urgent ? ' urg' : ''}${facts ? ' has-vf' : ''}${fx}`}
+    <div className={`gappt${block.status === 'noshow' ? ' noshow' : ''}${done ? ' done' : ''}${urgent ? ' urg' : ''}${facts ? ' has-vf' : ''}${pen ? ' has-pen' : ''}${fx}`}
       data-appt={block.id} data-st={block.status}
       style={{ ...pos, background: bg, borderLeft: `5px solid ${bar}`,
         '--bar': bar } as React.CSSProperties}
@@ -612,10 +617,10 @@ function ApptBlock(
       {ico && <span className="stt"><Icon name={iconName(ico)} /></span>}
       {/* значок «есть комментарий»: текст — в подсказке блока и в карточке */}
       <b data-t={block.time}>{nest(<>{fx.includes(' gctl') && <span className="groom gctl-tag" title={T.control}>C</span>}{room && <span className="groom" title={`${T.room} ${room}`}>{roomTag(room)}</span>}{block.name}{block.earlier?.on && <> <span className="g-early" title={T.early}><Icon name="alarm" /></span></>}{block.source === 'bot' && <> <Icon name="bot" /></>}
-        {block.comment && <> <Icon name="chat" /></>}</>)}{facts && <FactStrip x={facts} date={date} line="name" />}</b>
-      <small>{nest(<><span className="gt">{block.time} · {block.dur}′ · </span>{block.service}</>)}{facts && (
+        {block.comment && <> <Icon name="chat" /></>}</>, facts || pen)}{pen}{facts && <FactStrip x={facts} date={date} line="name" />}</b>
+      <small>{nest(<><span className="gt">{block.time} · {block.dur}′ · </span>{block.service}</>, facts)}{facts && (
         <FactStrip x={facts} date={date} line="service" comment={block.comment} phone={block.phone} />)}</small>
-      {facts && <FactCols x={facts} date={date} comment={block.comment} phone={block.phone} />}
+      {facts && <FactCols x={facts} date={date} pid={block.pid} comment={block.comment} phone={block.phone} />}
       {/* только у визита с пациентом (иначе ссылка на `/None/`); клик не всплывает — блок кликабелен
           целиком; `draggable=false` — иначе браузер тащил бы ссылку вместо блока */}
       {odo && block.pid !== null && (
