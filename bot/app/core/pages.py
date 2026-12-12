@@ -64,11 +64,6 @@ def pwa_head() -> str:
 
 _BACKDROP_JOIN = "</style></head><body>"
 
-# фирменная кнопка — на тёмном оттенке (__ACCENT_D__ + __ON_D__), наведение темнее: та же доля, что --teal-dd
-_ACCENT_DD = "color-mix(in srgb,{} 84%,#000)"
-# серый подписи: карточка этих страниц написана цветами Modern (#162033, #E7EDF5)
-_GREY = theme.STYLES["modern"]["--text3"]
-
 
 def _backdrop(tmpl: str, color: str) -> str:
     """Фон заставки цветом клиники за страницей со своей вёрсткой, внизу «DentPilot v…»; разбор — brand.md."""
@@ -89,21 +84,14 @@ def _backdrop(tmpl: str, color: str) -> str:
 def standalone(tmpl: str) -> str:
     """Имя, цвет, логотип и шрифт клиники в страницу со своей вёрсткой — одна точка на все такие экраны."""
     th = theme.current()
-    pal = theme.palette(th["primary"], th["style"])
     logo = theme.logo_url()
+    # цвета — до имени клиники и тегов приложения: заполнитель в имени не истолкуется
+    tmpl = theme.paint(tmpl)
     # теги приложения — после объявления кодировки: в них едет имя клиники, а кодировку
     # браузер обязан узнать до первой не-ASCII буквы
     tmpl = tmpl.replace(_PWA_ANCHOR, _PWA_ANCHOR + pwa_head(), 1)
-    tmpl = _backdrop(tmpl, pal["--teal"])
+    tmpl = _backdrop(tmpl, theme.palette(th["primary"], th["style"])["--teal"])
     return (tmpl.replace("__CLINIC__", html.escape(eng.CLINIC_NAME))
-            .replace("__ACCENT_DD__", _ACCENT_DD.format(pal["--teal-d"]))
-            .replace("__ACCENT_D__", pal["--teal-d"])
-            .replace("__ACCENT__", pal["--teal"])
-            .replace("__RING__", pal["--teal-ring"])
-            .replace("__ON_D__", pal["--on-teal-d"])
-            .replace("__ON__", pal["--on-teal"])
-            .replace("__GREY__", _GREY)
-            .replace("__BG__", theme.STYLES[th["style"]]["--bg"])
             .replace("__LOGO__",
                      f"<img class='clogo' src='{logo}' alt=''>" if logo else "")
             # шрифт клиники — те же семейства, что `--font` журнала

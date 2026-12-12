@@ -438,22 +438,25 @@ def font_stack() -> str:
     return FONTS[current()["font"]]
 
 
-def accent() -> str:
-    """Фирменный цвет значением — страницам без panel.css: вход обязан открыться и без статики."""
-    return current()["primary"]
-
-
-def on_accent() -> str:
-    th = current()
-    return palette(th["primary"], th["style"])["--on-teal"]
+# фирменная кнопка страниц без panel.css — на тёмном оттенке (__ACCENT_D__ + __ON_D__), наведение темнее:
+# та же доля чёрного, что --teal-dd
+ACCENT_DD = "color-mix(in srgb,{} 84%,#000)"
+# серый подписи страниц со своей вёрсткой: их карточки написаны цветами Modern (#162033, #E7EDF5)
+GREY = STYLES["modern"]["--text3"]
 
 
 def paint(css: str) -> str:
-    """Цвет клиники в таблицу печатного бланка; в константе — заполнитель: цвет меняется на лету."""
+    """Цвет клиники в страницу без panel.css и в печатный бланк — одна подстановка на всех: цвет меняется на лету."""
     th = current()
     pal = palette(th["primary"], th["style"])
-    return (css.replace("__ACCENT_D__", pal["--teal-d"]).replace("__ACCENT__", accent())
-            .replace("__ON_D__", pal["--on-teal-d"]).replace("__ON__", on_accent()))
+    return (css.replace("__ACCENT_DD__", ACCENT_DD.format(pal["--teal-d"]))
+            .replace("__ACCENT_D__", pal["--teal-d"])
+            .replace("__ACCENT__", pal["--teal"])
+            .replace("__RING__", pal["--teal-ring"])
+            .replace("__ON_D__", pal["--on-teal-d"])
+            .replace("__ON__", pal["--on-teal"])
+            .replace("__GREY__", GREY)
+            .replace("__BG__", STYLES[th["style"]]["--bg"]))
 
 
 def print_logo(cls: str = "clogo") -> str:

@@ -853,7 +853,7 @@ async def admin_update_run(request: Request):
       color:__ACCENT_D__;text-align:center;padding:16px;box-sizing:border-box}}
  h1{{color:__ACCENT_D__;font-size:26px;margin:14px 0 8px}}
  p{{color:#3b4a55;line-height:1.55;max-width:520px}}
- .sp{{font-size:44px;color:__ACCENT__;animation:r 1.2s linear infinite;display:inline-block}}
+ .sp{{font-size:44px;color:__ACCENT_D__;animation:r 1.2s linear infinite;display:inline-block}}
  .sp svg{{width:44px;height:44px}}
  @keyframes r{{to{{transform:rotate(360deg)}}}}
 </style></head><body>
@@ -1002,9 +1002,10 @@ def _restart_page(done: str, back_url: str, auto: bool) -> str:
     return standalone(f"""<!doctype html><html lang="ro"><head><meta charset="utf-8">
 <title>Repornire…</title><style>
  body{{font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;
-      justify-content:center;height:100vh;margin:0;background:__ACCENT__;color:__ON__;text-align:center}}
+      justify-content:center;height:100vh;margin:0;background:__BG__;color:#162033;text-align:center}}
+ h1{{color:__ACCENT_D__}}
  p{{max-width:520px;line-height:1.55;font-size:15px}}
- a{{color:__ON__;font-weight:600;font-size:14px;margin-top:18px;display:inline-block}}
+ a{{color:__ACCENT_D__;font-weight:600;font-size:14px;margin-top:18px;display:inline-block}}
 </style></head><body>
 <h1>{_ic('check')} {done}</h1>
 <p><b>{(RESTART_AUTO if auto else RESTART_MANUAL)[0]}</b>{(RESTART_AUTO if auto else RESTART_MANUAL)[1]}</p>

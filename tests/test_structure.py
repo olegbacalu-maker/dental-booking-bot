@@ -1277,33 +1277,59 @@ def suite(res: Result) -> None:
            "просит 'Inter', не объявив его (__FONTS__ в <style>): "
            + ", ".join(bad))
 
-    # Фирменная заливка страниц без panel.css: белый на __ACCENT__ держит 3:1, тексту кнопки нужно 4.5 — заливка
-    # __ACCENT_D__ с __ON_D__ (__ON__ считан под светлый и на тёмном врёт). Фон целой страницы (body) — не кнопка.
-    light, wrong, seen = [], [], 0
+    # Кнопка страниц без panel.css: __ACCENT_D__ с __ON_D__, наведение __ACCENT_DD__; standalone() кладёт под страницу
+    # светлую подложку с !important — свой фон body не в счёт, светлый текст без своей заливки на ней не виден.
+    light, wrong, pale, faint, bare, seen, pages = [], [], [], [], [], 0, 0
+    _LIGHT_TEXT = re.compile(r"(?<![-\w])color:(__ON(?:_D)?__|#fff(?:fff)?\b|white\b)", re.I)
+    join = next((n.value.value for rel, tree in src if rel == "app/core/pages.py" for n in _walk(tree)
+                 if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant)
+                 and any(isinstance(t, ast.Name) and t.id == "_BACKDROP_JOIN" for t in n.targets)), None)
     for rel, tree in src:
         for ln, text in _templates(tree):
-            if "__ACCENT" not in text:
+            if "__ACCENT" not in text and "__ON" not in text:
                 continue
+            on_page = bool(join) and join in text
+            pages += on_page
             css = "".join(re.findall(r"<style>(.*?)</style>", text, re.S)) if "<style>" in text else text
-            for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", re.sub(r"/\*.*?\*/", "", css, flags=re.S)):
-                sel, body = " ".join(sel.replace("__FONTS__", "").split()), re.sub(r"\s+", "", body)
+            rules = [(" ".join(sel.replace("__FONTS__", "").split()), re.sub(r"\s+", "", body))
+                     for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}",
+                                                 re.sub(r"/\*.*?\*/", "", css, flags=re.S))]
+            hovered = {re.sub(r":not\([^)]*\)|:hover", "", p).strip()
+                       for sel, body in rules if re.search(r"(?<![-\w])background(?:-color)?:__ACCENT_DD__", body)
+                       for p in sel.split(",") if ":hover" in p}
+            for sel, body in rules:
                 fill = re.search(r"(?<![-\w])background(?:-color)?:(__ACCENT(?:_DD?)?__)", body)
+                own = re.search(r"(?<![-\w])background(?:-color)?:(?!transparent|none)", body)
                 on = re.search(r"(?<![-\w])color:(__ON(?:_D)?__)", body)
+                if re.search(r"(?<![-\w])color:__ACCENT__(?!\w)", body) and not own:
+                    faint.append(f"{rel}:{ln} {sel}")
+                lit = _LIGHT_TEXT.search(body)
+                if on_page and lit and (sel == "body" or not own):
+                    pale.append(f"{rel}:{ln} {sel}")
                 # наведение без своего цвета текста наследует __ON_D__ кнопки — светлая заливка под ним та же ошибка
                 if fill and not on and ":hover" in sel and fill.group(1) == "__ACCENT__":
                     light.append(f"{rel}:{ln} {sel}")
                 if not (fill and on):
                     continue
                 seen += 1
-                if fill.group(1) == "__ACCENT__" and on.group(1) == "__ON__" and sel != "body":
+                if fill.group(1) == "__ACCENT__" and on.group(1) == "__ON__":
                     light.append(f"{rel}:{ln} {sel}")
                 elif fill.group(1) != "__ACCENT__" and on.group(1) == "__ON__":
                     wrong.append(f"{rel}:{ln} {sel}")
+                elif fill.group(1) == "__ACCENT_D__" and ":hover" not in sel:
+                    bare += [f"{rel}:{ln} {p.strip()}" for p in sel.split(",") if p.strip() not in hovered]
     res.ok("фирменная кнопка страницы без panel.css — на тёмном оттенке", seen and not light,
            f"__ACCENT__ с __ON__ вместо __ACCENT_D__ с __ON_D__: {light}" if seen
            else "ни одной фирменной заливки в шаблонах — правило ищет не там")
     res.ok("на тёмной заливке страницы текст __ON_D__, не __ON__", not wrong,
            f"__ON__ посчитан под светлый __ACCENT__: {wrong}")
+    res.ok("у фирменной кнопки страницы наведение __ACCENT_DD__", not bare,
+           f"нет правила :hover с background:__ACCENT_DD__ для: {bare}")
+    res.ok("текст страницы на подложке standalone() — тёмный", pages and not pale,
+           f"белый или __ON__ без своей заливки (у body свой фон перекрыт подложкой): {pale}" if pages
+           else "ни одного шаблона со стыком подложки — правило ищет не там")
+    res.ok("текст цветом клиники — __ACCENT_D__, не __ACCENT__", not faint,
+           f"color:__ACCENT__ без своей заливки (рамки и кольца — законно): {faint}")
 
     # ---- переприсваиваемое имя не импортируется по значению ----
     # Какие имена переприсваиваются (под `global` и снаружи) — считает разбор, а не список: список гниёт молча.

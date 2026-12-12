@@ -174,7 +174,8 @@ _CSS = """
  .noprint{display:flex;gap:10px;justify-content:center;margin:0 0 14px}
  .noprint button{background:__ACCENT_D__;color:__ON_D__;border:none;border-radius:8px;
       padding:9px 20px;font-size:14px;cursor:pointer;font-family:system-ui,sans-serif}
- .noprint a{align-self:center;color:__ACCENT__;font-family:system-ui,sans-serif;font-size:14px}
+ .noprint button:hover{background:__ACCENT_DD__}
+ .noprint a{align-self:center;color:__ACCENT_D__;font-family:system-ui,sans-serif;font-size:14px}
  tr{page-break-inside:avoid}
  .clogo{display:block;max-height:16mm;max-width:45mm;object-fit:contain;margin-bottom:2mm}
  .clogo.c{margin:0 auto 3mm}

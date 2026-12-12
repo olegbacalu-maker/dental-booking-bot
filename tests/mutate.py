@@ -346,6 +346,19 @@ MUTATIONS = [
      ("background:__ACCENT_D__;color:__ON_D__;", "background:__ACCENT_D__;color:__ON__;")),
     ("фирменная кнопка страницы без panel.css", "app/modules/entry/pages.py",
      ("button:hover{background:__ACCENT_DD__}", "button:hover{background-color:__ACCENT__}")),
+    # body светлым текстом поверх подложки standalone(): свой фон body её не перекрывает
+    ("текст страницы на подложке standalone()", "app/modules/entry/pages.py",
+     ("color:#162033;display:flex;flex-direction:column;", "color:__ON__;display:flex;flex-direction:column;")),
+    # не body и белым литералом: ссылка «Înapoi» экрана перезапуска
+    ("текст страницы на подложке standalone()", "app/modules/settings/routes.py",
+     ("a{{color:__ACCENT_D__;font-weight:600", "a{{color:#fff;font-weight:600")),
+    ("текст цветом клиники — __ACCENT_D__", "app/modules/stats/casa.py",
+     (".noprint a{align-self:center;color:__ACCENT_D__;", ".noprint a{align-self:center;color:__ACCENT__;")),
+    ("у фирменной кнопки страницы наведение", "app/modules/stats/casa.py",
+     (" .noprint button:hover{background:__ACCENT_DD__}", "")),
+    # вторая часть списка селекторов: наведение есть у button, но не у a.pay
+    ("у фирменной кнопки страницы наведение", "app/core/license_pages.py",
+     (",a.pay:hover{background:__ACCENT_DD__}", "{background:__ACCENT_DD__}")),
     # строкой интерфейса, не комментарием — комментарии правило пропускает; в main.py, чтобы
     # область правила, суженная до modules/ и core/, краснела здесь
     ("не просит знаки у Windows", "app/main.py",
@@ -1158,6 +1171,12 @@ MUTATIONS = [
 # Законные правки, формат MUTATIONS: правило обязано остаться зелёным — красное на ровном
 # месте читают как поломку правила и отключают его целиком, вместе с настоящей проверкой.
 LEGAL = [
+    # цвет клиники рамкой и контуром — не текст
+    ("текст цветом клиники — __ACCENT_D__", "app/modules/stats/casa.py",
+     (" .noprint{display:flex;", " .noprint{border-bottom:1px solid __ACCENT__;outline-color:__ACCENT__;display:flex;")),
+    # белый текст на своей сплошной заливке поверх подложки
+    ("текст страницы на подложке standalone()", "app/modules/entry/pages.py",
+     (" p{max-width:520px;line-height:1.55}", " p{max-width:520px;line-height:1.55}\n .tag{background:#B91C1C;color:#fff}")),
     # внутренняя функция, которую зовёт только дверь под замком, — тот же замок
     ("один замок на перенос по одному", "app/modules/schedule/gcal_auto.py",
      "\nasync def _mut2(p):\n    async with gcal.move_lock():\n        return await _apply(p, 'batch', 'consult', False)\n"),

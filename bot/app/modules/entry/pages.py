@@ -128,9 +128,10 @@ SETUP_TMPL = """<!doctype html><html lang="ro"><head><meta charset="utf-8">
 # единственным директором. После установки обычный вход из сети работает.
 SETUP_LOCAL_TMPL = """<!doctype html><html lang="ro"><head><meta charset="utf-8">
 <title>__CLINIC__ — configurare</title><style>__FONTS__
- body{font-family:__FAMILY__;background:__ACCENT__;
-      color:__ON__;display:flex;flex-direction:column;align-items:center;
+ body{font-family:__FAMILY__;background:__BG__;
+      color:#162033;display:flex;flex-direction:column;align-items:center;
       justify-content:center;height:100vh;margin:0;text-align:center;padding:16px}
+ h1{color:__ACCENT_D__}
  p{max-width:520px;line-height:1.55}
 </style></head><body>
 <h1>Prima configurare se face la calculatorul clinicii</h1>
@@ -145,13 +146,17 @@ ca de obicei, cu parola fiecărui utilizator.</p>
 # Windows, иначе «удалить файл и назначить себе PIN» мог бы любой, кто сел за этот ПК.
 SETUP_ADMIN_TMPL = """<!doctype html><html lang="ro"><head><meta charset="utf-8">
 <title>__CLINIC__ — configurare</title><style>__FONTS__
- body{font-family:__FAMILY__;background:__ACCENT__;
-      color:__ON__;display:flex;flex-direction:column;align-items:center;
+ body{font-family:__FAMILY__;background:__BG__;
+      color:#162033;display:flex;flex-direction:column;align-items:center;
       justify-content:center;height:100vh;margin:0;text-align:center;padding:16px}
+ h1{color:__ACCENT_D__}
  p{max-width:560px;line-height:1.55}
- button{background:#fff;color:#162033;border:none;border-radius:12px;height:46px;
-        padding:0 22px;font-size:15px;font-weight:600;cursor:pointer;font-family:inherit}
- .note{font-size:13.5px;opacity:.9}
+ /* белая кнопка на светлой подложке: рамка серым подписей держит 3:1 к любой подложке цвета клиники */
+ button{background:#fff;color:#162033;border:1px solid __GREY__;border-radius:12px;height:46px;
+        padding:0 22px;font-size:15px;font-weight:600;cursor:pointer;font-family:inherit;
+        transition:border-color .2s ease,color .2s ease}
+ button:hover{border-color:__ACCENT_D__;color:__ACCENT_D__}
+ .note{font-size:13.5px;color:__GREY__}
 </style></head><body>
 <h1>Fișierul de acces lipsește</h1>
 <p>Programul a avut un PIN, dar fișierul de acces (data\\auth.json) nu mai
@@ -182,7 +187,8 @@ RECOVER_TMPL = """<!doctype html><html lang="ro"><head><meta charset="utf-8">
        padding:12px 14px;border:1px solid #E7EDF5;border-radius:12px;outline:none;color:#162033}
  input:focus{border-color:__ACCENT__;box-shadow:0 0 0 3px __RING__}
  button{background:__ACCENT_D__;color:__ON_D__;border:none;border-radius:12px;height:44px;
-        font-size:15px;font-weight:600;cursor:pointer}
+        font-size:15px;font-weight:600;cursor:pointer;transition:background-color .2s ease}
+ button:hover{background:__ACCENT_DD__}
  .err{color:#B91C1C;font-size:13px}
  .warn{background:#FFFBEB;color:#B45309;font-size:13px;padding:10px 12px;border-radius:10px}
 </style></head><body>
@@ -209,9 +215,10 @@ RECOVER_TMPL = RECOVER_TMPL.replace("__ICON__", _ic("key"))
 
 RECOVER_DONE = """<!doctype html><html lang="ro"><head><meta charset="utf-8">
 <title>__CLINIC__ — recuperare</title><style>__FONTS__
- body{font-family:__FAMILY__;background:__ACCENT__;
-      color:__ON__;display:flex;flex-direction:column;align-items:center;
+ body{font-family:__FAMILY__;background:__BG__;
+      color:#162033;display:flex;flex-direction:column;align-items:center;
       justify-content:center;height:100vh;margin:0;text-align:center;padding:16px}
+ h1{color:__ACCENT_D__}
  p{max-width:520px;line-height:1.55}
 </style></head><body>
 <h1>Cheia a fost restabilită</h1>

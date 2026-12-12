@@ -46,6 +46,7 @@ TMPL = """<!doctype html><html lang="ro"><head><meta charset="utf-8">
  input:focus{border-color:__ACCENT__;box-shadow:0 0 0 3px __RING__}
  button{font-family:inherit;background:__ACCENT_D__;color:__ON_D__;border:none;border-radius:10px;
         height:40px;padding:0 16px;font-size:14px;font-weight:600;cursor:pointer;margin-left:8px}
+ button:not(.ghost):not(:disabled):hover{background:__ACCENT_DD__}
  button.ghost{background:#fff;color:__ACCENT_D__;border:1px solid #E7EDF5;margin-left:0}
  button:disabled{opacity:.5;cursor:default}
  .state{padding:10px 12px;border-radius:10px;font-size:14px;line-height:1.5}
