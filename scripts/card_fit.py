@@ -190,7 +190,7 @@ FACTS = r"""(() => {
     out.push({ title: a.getAttribute('title') || '', mode, has: a.classList.contains('has-vf'), flow,
       strip: strips.length > 0, ctl, thin: a.classList.contains('thin'),
       w: Math.round(r.width), nameW, cut, more, ell, tag: !!(b && b.querySelector('.groom:not(.gctl-tag)')),
-      pen, penTiny: !!pn && mode === 'tiny' && !ctl, penCtl: !!pn && ctl });
+      pen, penTiny: !!pn && mode === 'tiny' && !ctl, penCtl: !!pn && ctl, lab: a.querySelectorAll('.vf-lab').length });
   }
   return JSON.stringify(out);
 })()"""
@@ -270,7 +270,7 @@ def seed(c: Client, day: str) -> None:
 
 
 def seed_facts(c: Client, day: str, canvas: dict) -> None:
-    """Факты 90-минутного визита: восемь рисков, четыре процедуры, три прошлых визита, следующий и две неявки."""
+    """Факты 90-минутного визита: восемь рисков, четыре процедуры, три прошлых визита, следующий, две неявки, два заказа."""
     pid = next(b["pid"] for col in canvas["columns"] for b in col["blocks"]
                if b["kind"] == "appt" and b["name"] == RISKY)
     for kind, text in (("allergy", "Alergie: penicilină"), ("medication", "Anticoagulant: Xarelto"),
@@ -296,6 +296,16 @@ def seed_facts(c: Client, day: str, canvas: dict) -> None:
         r = c.post_json(f"/api/schedule/appointments/{aid}/status", {"to": "noshow"})
         if r.status != 200 or r.msg:
             raise SystemExit(f"неявка {at} не легла: {r.status} {r.msg!r}")
+    # просроченный заказ и готовый незабранный — ещё две строки предупреждений, их «+N» обязан забрать, не срезав
+    r = c.post_json("/api/settings/lab/item", {"name": "Dental Lab Prim", "days": 3})
+    lab_id = json.loads(r.body)["data"]["id"] if r.msg == "ok_lab_item" else None
+    on = lambda n: (date.fromisoformat(day) - timedelta(days=n)).isoformat()  # noqa: E731
+    for back, due, step in ((10, 3, ""), (20, 15, "gata")):
+        r = c.post_json("/api/lab/order", {"pid": pid, "lab_id": lab_id, "doctor_id": DOC, "sent_on": on(back),
+                                           "due_on": on(due), "items": [{"work": "Coroană zirconiu", "teeth": [11]}]})
+        if r.msg != "ok_lab_new" or (step and c.post_json(f"/api/lab/order/{json.loads(r.body)['data']['id']}/step",
+                                                         {"to": step}).msg != "ok_lab_step"):
+            raise SystemExit(f"заказ в лабораторию не лёг: {r.status} {r.msg!r}")
 
 
 def measure(page: Page, c: Client, view: str, day: str, doctor: str = "") -> dict:
@@ -393,6 +403,8 @@ def verdict_facts(m: dict, expect: int, need: tuple = ()) -> list[str]:
             bad.append(f"{who} ({dur}′, {f['mode']}): {x}")
         if who == RISKY and not f["more"]:
             bad.append(f"{who} ({dur}′): восемь рисков влезли без «+N» — переполнение не засеяно")
+        if who == RISKY and not f["lab"]:
+            bad.append(f"{who} ({dur}′): строк лаборатории нет — заказы не приехали")
     for kind in need:
         if not any(f[kind] for f in (m["facts"] if kind.startswith("pen") else mine)):
             bad.append(f"ни у одной карточки нет {NEED_WORD[kind]} — случай не засеян")

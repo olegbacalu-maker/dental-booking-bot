@@ -310,7 +310,17 @@ export interface VisitFacts {
   docs: VisitDoc[]
   /** Неявки за 12 месяцев до дня экрана, раньше этого визита: ISO-даты, свежие первыми; отмены не считаются. */
   noshow: string[]
+  lab: VisitLab[]
   /* Денег здесь нет: долг — в фише и у статистики. */
+}
+
+/** Работа не в клинике (`core/lab.visit_marks`), статус — сегодняшний: `vine` — срок позже дня визита, `neprimita` — срок прошёл или не задан, `gata` — не забрана. */
+export interface VisitLab {
+  nr: number
+  state: 'vine' | 'neprimita' | 'gata'
+  due: string | null
+  work: string
+  lab: string
 }
 
 /** Бланк без подписи: `none` — нет подписанного, `stale` — план изменён после подписи; `sign` — подписать на экране. */

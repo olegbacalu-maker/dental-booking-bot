@@ -57,13 +57,13 @@ const PAVEL: VisitFacts = {
   ],
   plan: [{ tooth: 46, proc: 'Implant', work: true }, { tooth: 45, proc: 'Obturație compozit', work: false },
     { tooth: 44, proc: 'Obturație compozit', work: false }],
-  docs: [], noshow: [],
+  docs: [], noshow: [], lab: [],
 }
-const ANA: VisitFacts = { nth: 1, last: [], next: null, anam: false, denies: null, risks: [], plan: [], docs: [], noshow: [] }
+const ANA: VisitFacts = { nth: 1, last: [], next: null, anam: false, denies: null, risks: [], plan: [], docs: [], noshow: [], lab: [] }
 /* Maria: анамнез собран, заявила, что ничем из списка не болеет —
    третье состояние колонки, дата опроса из данных сервера. */
 const MARIA: VisitFacts = { nth: 2, last: [{ date: '2025-11-03', what: 'Consultație' }], next: null, anam: true,
-  denies: '2025-11-03', risks: [], plan: [], docs: [], noshow: [] }
+  denies: '2025-11-03', risks: [], plan: [], docs: [], noshow: [], lab: [] }
 
 const withBlocks = (blocks: DashBlock[]): DashCanvasModel =>
   ({ ...MODEL, columns: [{ ...MODEL.columns[0]!, blocks }] })
@@ -300,6 +300,57 @@ describe('день врача: неявки за 12 месяцев', () => {
     expect(rows(strip(1, 'b')).map((c) => c.textContent)).toEqual(['2 neprezentări'])
     expect(ns(strip(1, 'b'))!.title).toBe('2 neprezentări în 12 luni · Nu a venit: 02.09, 15.07')
     expect(strip(1, 'small').querySelector('.vf-ns')).toBeNull()
+  })
+})
+
+/* статус и порядок решил сервер (срок первым, без срока — последним); экран только называет, даты — от дня DAY */
+const LAB: VisitFacts['lab'] = [
+  { nr: 31, state: 'neprimita', due: '2025-12-20', work: 'Coroană zirconiu', lab: 'Dental Lab Prim' },
+  { nr: 30, state: 'gata', due: '2026-09-15', work: 'Gutieră', lab: 'Dental Lab Prim' },
+  { nr: 32, state: 'vine', due: '2026-10-02', work: 'Proteză', lab: 'Lab Nord' },
+  { nr: 33, state: 'neprimita', due: null, work: '', lab: '' },
+]
+const labs = (el: Element) => Array.from(el.querySelectorAll<HTMLElement>('.vf-lab'))
+
+describe('день врача: работа лаборатории не в клинике', () => {
+  it('заказов нет — строки нет ни в потоке, ни в полосе', () => {
+    show({ 1: PAVEL, 2: ANA })
+    expect(document.querySelector('.vf-lab')).toBeNull()
+  })
+
+  it('строка на заказ: три слова, срок у «neprimită», другой год — с годом; подсказка — номер, работа, лаборатория', () => {
+    show({ 1: { ...PAVEL, lab: LAB } })
+    expect(labs(flow(1)).map((c) => [c.textContent, c.title])).toEqual([
+      ['Laborator: neprimită · termen 20.12.2025',
+        'Laborator: neprimită · termen 20.12.2025 · Comanda nr. 31 · Coroană zirconiu · Dental Lab Prim'],
+      ['Laborator: gata, de ridicat', 'Laborator: gata, de ridicat · Comanda nr. 30 · Gutieră · Dental Lab Prim'],
+      ['Laborator: vine abia pe 02.10', 'Laborator: vine abia pe 02.10 · Comanda nr. 32 · Proteză · Lab Nord'],
+      ['Laborator: neprimită', 'Laborator: neprimită · Comanda nr. 33'],
+    ])
+  })
+
+  it('тон предупреждения на мягкой заливке и значок посылки', () => {
+    show({ 1: { ...PAVEL, lab: LAB.slice(0, 1) } })
+    const row = labs(flow(1))[0]!
+    expect(row.className).toBe('vf-chip amber vf-lab')
+    expect(row.querySelector('path')!.getAttribute('d')).toBe(/d='([^']+)'/.exec(ICONS.box)![1])
+  })
+
+  it('место — последним в предупреждениях: после неявок, до серого состояния анамнеза и бланков', () => {
+    show({ 1: { ...PAVEL, noshow: NOSHOW, docs: DOCS, lab: LAB.slice(1, 2) }, 2: { ...ANA, lab: LAB.slice(1, 2) } })
+    expect(rows(flow(1)).map((c) => c.textContent).slice(PAVEL.risks.length, PAVEL.risks.length + 3))
+      .toEqual(['3 neprezentări în 12 luni', 'Laborator: gata, de ridicat', 'Acord 195 · nesemnat'])
+    expect(rows(flow(2)).map((c) => c.textContent).slice(0, 2))
+      .toEqual(['Laborator: gata, de ridicat', 'Anamneză necompletată'])
+  })
+
+  it('полоса: в строке имени, срок «neprimită» — только в подсказке; строка имени есть и без рисков', () => {
+    show({ 1: { ...PAVEL, anam: true, risks: [], denies: null, lab: LAB } })
+    expect(rows(strip(1, 'b')).map((c) => c.textContent)).toEqual(['Laborator: neprimită',
+      'Laborator: gata, de ridicat', 'Laborator: vine abia pe 02.10', 'Laborator: neprimită'])
+    expect(labs(strip(1, 'b'))[0]!.title)
+      .toBe('Laborator: neprimită · termen 20.12.2025 · Comanda nr. 31 · Coroană zirconiu · Dental Lab Prim')
+    expect(strip(1, 'small').querySelector('.vf-lab')).toBeNull()
   })
 })
 
