@@ -648,6 +648,21 @@ MUTATIONS = [
     # Кегль числом — в app.css: правило обязано читать и клиентский файл.
     ("кегль берётся ступенью", "_frontend/app/app.css",
      "\n.mut{font-size:13px}\n"),
+    ("белый на сплошной заливке держит", "app/static/css/panel.css",
+     (".chip.urg{background:var(--red-t);", ".chip.urg{background:var(--red);")),
+    ("белый на сплошной заливке держит", "_frontend/app/app.css",
+     ("background: var(--red-t); color: var(--on-solid); font-size: var(--fs-s); font-weight: 700;",
+      "background: var(--red); color: var(--on-solid); font-size: var(--fs-s); font-weight: 700;")),
+    ("белый на сплошной заливке держит", "_frontend/app/app.css",
+     "\n.mut { background: var(--paint); color: var(--on-solid); }\n"),
+    # Заливка исхода без своего текста: белый ей даёт `.act button` / `.bstat` другим правилом.
+    ("светлый цвет смысла заливкой", "app/static/css/panel.css",
+     (".b-noshow{background:var(--red-t)}", ".b-noshow{background:var(--red)}")),
+    # Точка сменила заливку — запись списка прощала бы чужую светлую заливку с тем же селектором.
+    ("якоря заливок без текста", "app/static/css/panel.css",
+     (".pdot.on{background:var(--red);", ".pdot.on{background:var(--red-t);")),
+    ("наведение не осветляет заливку", "app/static/css/panel.css",
+     ("filter:brightness(.92)", "filter:brightness(1.08)")),
     # Якорь исключения: поле поиска шапки переименовали — 16px прощался бы
     # селектору, которого нет.
     ("якоря кеглей не протухли", "app/static/css/panel.css",
@@ -1265,6 +1280,13 @@ LEGAL = [
     ("подскок при наведении", "app/static/css/panel.css",
      "\n.m5:hover{transform:translateY(var(--lift))}.m5:active{transform:translateY(0)}"
      ".m6:hover{transform:translateY(calc(var(--arc,0px) - 3px))}\n"),
+    # Тёмный текст на светлом цвете смысла и белый на ступени -t — законны.
+    ("белый на сплошной заливке держит", "_frontend/app/app.css",
+     "\n.m1 { background: var(--amber); color: var(--text); }\n.m2 { background: var(--red-t); color: var(--on-solid); }\n"),
+    ("светлый цвет смысла заливкой", "_frontend/app/app.css",
+     "\n.m1 { background: var(--amber); color: var(--text); }\n"),
+    ("наведение не осветляет заливку", "app/static/css/panel.css",
+     "\n.m3:hover{filter:brightness(.9)}\n"),
     # Кегль ступенью, наследованием и в em — законны; число в комментарии — тоже.
     ("кегль берётся ступенью", "app/static/css/panel.css",
      "\n/* font-size:13px */.m7{font-size:var(--fs-m)}.m8{font-size:inherit}.m9{font-size:1.2em}\n"),
