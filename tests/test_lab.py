@@ -10,15 +10,17 @@
 """
 import io
 import json
+import os
 import pathlib
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import urllib.parse
 import zipfile
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
-from harness import (BOT, Client, Clock, Result, Server, TZ, _rmtree_settled, add_appt, new_patient,
+from harness import (BOT, PYTHON, Client, Clock, Result, Server, TZ, _rmtree_settled, add_appt, new_patient,
                      panel_live)
 from test_api import NO_KEY
 
@@ -78,6 +80,70 @@ def _order(c: Client, pid: int, lab_id: int | None = None, **kw) -> tuple[int, i
         raise AssertionError(f"заказ не заведён: {r.status} {r.body[:300]}")
     d = _j(r)["data"]
     return d["id"], d["nr"]
+
+
+_DAY_ORDERS_CODE = """
+import asyncio, json, sys
+sys.path.insert(0, %r)
+from app import db
+from app.core import lab
+
+
+async def main():
+    await db.init()
+    try:
+        print(json.dumps(await lab.day_orders(%r), default=str))
+    finally:
+        await db.close()
+
+asyncio.run(main())
+"""
+
+
+def _day_orders(s: Server, pids: list) -> dict:
+    """`core/lab.day_orders` на базе сервера набора — подпроцессом: `app.db` прогона смотрит не в неё."""
+    env = dict(os.environ, DATABASE_URL=f"sqlite:///{s.dir / 'dental.db'}", CLINIC_CONFIG=str(s.clinic))
+    p = subprocess.run([str(PYTHON), "-c", _DAY_ORDERS_CODE % (str(BOT), pids)], cwd=str(BOT), text=True,
+                       capture_output=True, env=env)
+    if p.returncode:
+        raise AssertionError(f"day_orders: {p.stderr[-400:]}")
+    return json.loads(p.stdout.strip().splitlines()[-1])
+
+
+def _head(nr: int, status: str, doctor_id: str | None = "d2", sent_on: str = "2026-11-10",
+          due_on: str | None = "2026-11-25") -> dict:
+    return {"id": nr, "nr": nr, "patient_id": 1, "doctor_id": doctor_id, "doctor": "", "lab_id": 1,
+            "lab": "Dental Lab Prim", "status": status, "stage": 1, "sent_on": sent_on, "due_on": due_on,
+            "received_on": None, "done_on": None, "urgent": 0, "impression": "", "work": "Coroană"}
+
+
+def _marks_rule(res: Result) -> None:
+    """Метка дня врача и «визит ждёт работу» списков — одно правило «работы нет в клинике»."""
+    td, day = date(2026, 11, 19), date(2026, 11, 20)
+    appt = {"id": 5, "starts_at": datetime(2026, 11, 20, 10, 0, tzinfo=TZ), "doctor": ""}
+    res.check("«работы нет в клинике» — открытые статусы",
+              set(clab.NOT_IN_CLINIC) <= set(appdb.LAB_OPEN), True)
+    res.check("visit_wait и метка дня врача — один ответ на каждый статус",
+              {st: (clab.order_row(_head(1, st), [], appt, td, False, False)["visit_wait"],
+                    bool(clab.visit_marks([_head(1, st)], "d2", day)))
+               for st in appdb.LAB_STATUSES},
+              {"trimis": (True, True), "gata": (True, True), "primit": (False, False),
+               "proba": (False, False), "finalizat": (False, False), "anulat": (False, False)})
+    orders = [_head(1, "trimis"), _head(2, "trimis", due_on="2026-11-20"), _head(3, "trimis", due_on="2026-11-18"),
+              _head(4, "gata", due_on="2026-11-17"), _head(5, "primit"), _head(6, "anulat"),
+              _head(7, "trimis", doctor_id="d3"), _head(8, "trimis", doctor_id=None, due_on="2026-11-30"),
+              _head(9, "trimis", sent_on="2026-11-20"), _head(10, "trimis", sent_on="2026-11-21"),
+              _head(11, "trimis", due_on=None)]
+    res.check("метки визита d2: срок после дня — vine, в день и раньше — neprimita, gata; "
+              "primit, anulat, чужой врач и отправка в день визита и позже — без метки",
+              [(m["nr"], m["state"], m["due"]) for m in clab.visit_marks(orders, "d2", day)],
+              [(4, "gata", "2026-11-17"), (3, "neprimita", "2026-11-18"), (2, "neprimita", "2026-11-20"),
+               (1, "vine", "2026-11-25"), (8, "vine", "2026-11-30"), (11, "neprimita", None)])
+    res.check("в метке номер, работа и лаборатория, денег нет",
+              clab.visit_marks([_head(1, "trimis")], "d2", day),
+              [{"nr": 1, "state": "vine", "due": "2026-11-25", "work": "Coroană", "lab": "Dental Lab Prim"}])
+    res.check("визит без врача — только заказ без врача",
+              [m["nr"] for m in clab.visit_marks(orders, None, day)], [8])
 
 
 def _team(s: Server) -> tuple[Client, Client, Client]:
@@ -341,7 +407,8 @@ def suite_flow(res: Result) -> None:
 
 
 def suite_lists(res: Result) -> None:
-    """Список, опоздание, «gata de ridicat», визит без работы, плашка главной."""
+    """Список, опоздание, «gata de ridicat», визит без работы, плашка главной, заказы для дня врача."""
+    _marks_rule(res)
     with Clock(THU) as clock, Server() as s:
         c = Client(s.url).login()
         lid = _lab(c, "Dental Lab Prim", days=3)
@@ -388,6 +455,15 @@ def suite_lists(res: Result) -> None:
         r3 = c.get("/api/schedule/live?screen=panel", headers={"X-DP-Hash": r1.header("X-DP-Hash")})
         res.check("работа пришла — отпечаток сдвинулся, строка визита ушла",
                   (r3.status, [x["id"] for x in _j(r3)["data"]["lab"]["visit"]]), (200, []))
+        day = _day_orders(s, [late_p, ready_p, visit_p])
+        res.check("заказы дня врача: trimis и gata, принятый — нет",
+                  {pid: [(o["id"], o["status"]) for o in day.get(str(pid), [])]
+                   for pid in (late_p, ready_p, visit_p)},
+                  {late_p: [(o_late, "trimis")], ready_p: [(o_ready, "gata")], visit_p: []})
+        res.check("заказ дня врача: номер, врач, срок, работа, лаборатория",
+                  {k: day[str(late_p)][0][k] for k in ("nr", "doctor_id", "due_on", "work", "lab")},
+                  {"nr": rows[o_late]["nr"], "doctor_id": "d2", "due_on": "2026-11-10",
+                   "work": "Coroană", "lab": "Dental Lab Prim"})
         res.check("кнопки шагов — в строке списка",
                   [(x["act"], x["main"]) for x in rows[o_ready]["steps"]],
                   [("primit", True), ("undo", False), ("cancel", False)])

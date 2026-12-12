@@ -46,6 +46,8 @@ _NEXT = {
     "primit": ("proba", "finalizat", "refacere"),
     "proba": ("finalizat", "etapa", "refacere"),
 }
+# у техника или готова, но не забрана; одно имя на списки и день врача, иначе разойдутся молча
+NOT_IN_CLINIC = ("trimis", "gata")
 STEP_LABEL = {"gata": "E gata", "primit": "Primit", "proba": "Probă", "finalizat": "Finalizează",
               "etapa": "Etapa următoare", "refacere": "Refacere", "undo": "Anulează ultimul pas",
               "cancel": "Anulează comanda"}
@@ -321,10 +323,10 @@ def order_row(o: dict, items: list, appt: dict | None, td: date, late_gata: bool
         "urgent": bool(o["urgent"]), "impression": o["impression"],
         "work": work_summary(items), "teeth": teeth,
         "late": late, "days_late": (td - due).days if late else None,
-        "due_in": (due - td).days if (due and st in ("trimis", "gata")) else None,
+        "due_in": (due - td).days if (due and st in NOT_IN_CLINIC) else None,
         "ready": st == "gata",
         "next_appt": nxt,
-        "visit_wait": bool(nxt and nxt["day"] and st in ("trimis", "gata")),
+        "visit_wait": bool(nxt and nxt["day"] and st in NOT_IN_CLINIC),
     }
     if money:
         row["total_bani"] = sum(int(it["price_bani"]) for it in items if it.get("price_bani") is not None)
@@ -533,6 +535,33 @@ async def dash_model(me, td: date, scope: str | None = None) -> dict:
     return {"late": [brief(r) for r in late], "ready": [brief(r) for r in ready],
             "visit": [brief(r) for r in visit],
             "counts": {"late": len(late), "ready": len(ready), "visit": len(visit)}}
+
+
+# ---------- метка карточки дня врача ----------
+
+async def day_orders(pids: list) -> dict[int, list]:
+    """Заказы пациентов дня, работы которых нет в клинике, со сводкой работы: {pid: [заказ]}."""
+    orders = await db.lab_day_orders(pids, NOT_IN_CLINIC)
+    items = await db.lab_items([o["id"] for o in orders])
+    out: dict[int, list] = {}
+    for o in orders:
+        out.setdefault(o["patient_id"], []).append({**o, "work": work_summary(items.get(o["id"], []))})
+    return out
+
+
+def visit_marks(orders: list, dk: str | None, d: date) -> list:
+    """Метки визита дня `d` у врача `dk`: работы нет в клинике, заказ его или без врача, отправлен раньше дня."""
+    out = []
+    for o in orders:
+        if o["status"] not in NOT_IN_CLINIC or (o.get("doctor_id") or "") not in ("", dk or ""):
+            continue
+        sent, due = _d(o.get("sent_on")), _d(o.get("due_on"))
+        if sent and sent >= d:
+            continue
+        state = "gata" if o["status"] == "gata" else "vine" if due and due > d else "neprimita"
+        out.append({"nr": o["nr"], "state": state, "due": due.isoformat() if due else None,
+                    "work": o.get("work") or "", "lab": o.get("lab") or ""})
+    return sorted(out, key=lambda m: (m["due"] or "9999-12-31", m["nr"]))
 
 
 # ---------- заказ из формы ----------

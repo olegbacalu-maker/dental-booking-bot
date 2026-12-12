@@ -235,6 +235,17 @@ async def lab_next_appts(pids: list[int], since_utc: str) -> dict[int, dict]:
     return out
 
 
+async def lab_day_orders(pids: list[int], statuses: tuple[str, ...]) -> list:
+    """Шапки заказов пациентов дня в статусах `statuses`, по сроку и номеру; какие статусы — решает `core/lab`."""
+    if not pids or not statuses:
+        return []
+    marks, st = ",".join("?" for _ in pids), ",".join("?" for _ in statuses)
+    return await _fetch(
+        f"""SELECT id, nr, patient_id, doctor_id, lab, status, sent_on, due_on FROM lab_orders
+            WHERE patient_id IN ({marks}) AND status IN ({st})
+            ORDER BY due_on, nr""", *pids, *statuses)
+
+
 async def lab_plan_item(item_id: int, pid: int) -> dict | None:
     """Позиция плана этого пациента целиком: ключ услуги и врача — колонки,
     которых у старой схемы плана может не быть, поэтому `*`."""
