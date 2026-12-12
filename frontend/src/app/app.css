@@ -2093,7 +2093,7 @@ dialog.dp-about { width: 460px; }
 }
 .vf-last i { font-style: normal; color: var(--text3); }
 .vf-muted { color: var(--text3); font-size: var(--fs-xs); }
-.vf-lo svg { width: 11px; height: 11px; margin-right: 3px; vertical-align: -2px; }
+.vf-lo svg, .vf-nx svg { width: 11px; height: 11px; margin-right: 3px; vertical-align: -2px; }
 .vf-ph { font-variant-numeric: tabular-nums; }
 .vf-more { display: none; }
 .vf-more.on {

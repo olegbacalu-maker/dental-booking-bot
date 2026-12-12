@@ -83,7 +83,7 @@ describe('канва: полоса Control', () => {
   })
 
   it('день врача: факты у записи основной дорожки, у записи полосы — нет; метки кабинета при одной основной нет', () => {
-    const fact: VisitFacts = { nth: 2, last: null, anam: true, denies: null, risks: [], plan: [] }
+    const fact: VisitFacts = { nth: 2, last: [], next: null, anam: true, denies: null, risks: [], plan: [] }
     draw(canvas({ blocks: [appt({ room_id: 'r-cabinet-1', room: 'Cabinet 1' }), two[1]!] }), { 1: fact, 2: fact })
     const [main, ctl] = [blk(1), blk(2)]
     expect(main.classList.contains('has-vf')).toBe(true)
@@ -96,7 +96,7 @@ describe('канва: полоса Control', () => {
   })
 
   it('два кабинета и полоса: фактов нет, у записи — метка кабинета', () => {
-    const fact: VisitFacts = { nth: 2, last: null, anam: true, denies: null, risks: [], plan: [] }
+    const fact: VisitFacts = { nth: 2, last: [], next: null, anam: true, denies: null, risks: [], plan: [] }
     const rooms: Room[] = [{ id: 'r-1', name: '1' }, { id: 'r-2', name: '2' }, LANES[1]!]
     draw(canvas({ rooms, blocks: [appt({ of: 3, room_id: 'r-1', room: '1' })] }), { 1: fact })
     expect(blk(1).classList.contains('has-vf')).toBe(false)
