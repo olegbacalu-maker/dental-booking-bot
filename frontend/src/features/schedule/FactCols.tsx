@@ -1,6 +1,7 @@
+import { AppLink } from '../../components/AppLink'
 import { Icon, iconName } from '../../components/Icon'
 import { dm } from '../../utils/date'
-import type { VisitFacts } from './day'
+import type { VisitDoc, VisitFacts } from './day'
 
 /* Факты в карточке визита дня врача: список стоит абсолютно, полоса — в строках имени и услуги; высоту блока
    не растят, лишние строки — в «+N» (`dashFx.fitFacts`). */
@@ -17,7 +18,35 @@ const T = {
   noRisk: 'fără riscuri',
   noPlan: 'fără plan activ',
   inWork: 'în lucru',
+  toSign: 'De semnat',
+  docState: { none: 'nesemnat', stale: 'plan modificat după semnare' },
+  docName: { acord195: 'Acord 195', acord_plan: 'Acord plan', chestionar: 'Chestionar' } as Record<string, string>,
+  signHere: 'semnează pe ecran',
+  openDocs: 'deschide Documente',
 } as const
+
+const docName = (d: VisitDoc) => T.docName[d.key] ?? d.key
+
+/** Фиша на бланке: один — его окно «Semnează» или выделенная строка (решает фиша), два и больше — вкладка. */
+export function docHref(pid: number, docs: VisitDoc[]): string {
+  const one = docs.length === 1 ? docs[0] : undefined
+  return `/admin/patient/${pid}?tab=docs${one ? `&form=${encodeURIComponent(one.key)}` : ''}`
+}
+
+/* ссылка внутри кликабельного блока: щелчок не всплывает к окну визита, `draggable=false` — иначе браузер тащил бы
+   ссылку вместо блока */
+const stay = { draggable: false, onClick: (e: React.MouseEvent) => e.stopPropagation() }
+
+/** Карандаш после имени: неподписанные бланки видны на любой ступени карточки, кроме `bare`. */
+export function DocPen({ docs, pid }: { docs: VisitDoc[]; pid: number }) {
+  const one = docs.length === 1 ? docs[0] : undefined
+  const what = `${T.toSign}: ${docs.map(docName).join(', ')} — ${one?.sign ? T.signHere : T.openDocs}`
+  return (
+    <AppLink className="vf-pen" href={docHref(pid, docs)} title={what} aria-label={what} {...stay}>
+      <Icon name="pen" />
+    </AppLink>
+  )
+}
 
 /** Давность словами: дни между прошлым визитом и днём экрана. */
 export function ago(days: number): string {
@@ -78,6 +107,22 @@ function riskRows(x: VisitFacts, strip: boolean) {
       {!strip && x.anam && !x.risks.length && !x.denies && <span className="vf-muted">{T.noRisk}</span>}
     </>
   )
+}
+
+/** Строка на бланк после предупреждений; в полосе — одна «De semnat: …». */
+function docRows(x: VisitFacts, pid: number | null, strip: boolean) {
+  if (!x.docs.length) return null
+  if (strip) {
+    const names = `${T.toSign}: ${x.docs.map(docName).join(', ')}`
+    return <span className="vf-last vf-dsl" title={names}><Icon name="pen" />{names}</span>
+  }
+  return x.docs.map((d) => {
+    const text = `${docName(d)} · ${T.docState[d.state]}`
+    const row = <><Icon name="pen" />{docName(d)} <i>· {T.docState[d.state]}</i></>
+    return pid === null
+      ? <span key={d.key} className="vf-last vf-doc" title={text}>{row}</span>
+      : <AppLink key={d.key} className="vf-last vf-doc" href={docHref(pid, [d])} title={text} {...stay}>{row}</AppLink>
+  })
 }
 
 function planRows(x: VisitFacts, strip: boolean) {
@@ -142,14 +187,15 @@ function lineRows(comment: string, phone: string) {
   )
 }
 
-/** Строки по важности одним списком (риски, документы, план, визиты, следующая, запись, ранние); `date` — день экрана. */
-export function FactCols({ x, date, comment = '', phone = '' }: {
-  x: VisitFacts; date: string; comment?: string; phone?: string
+/** Строки по важности одним списком (риски, бланки, план, визиты, следующая, запись, ранние); `date` — день экрана. */
+export function FactCols({ x, date, pid = null, comment = '', phone = '' }: {
+  x: VisitFacts; date: string; pid?: number | null; comment?: string; phone?: string
 }) {
   return (
     <span className="vf">
       <span className="vf-col vf-flow">
         {riskRows(x, false)}
+        {docRows(x, pid, false)}
         {planRows(x, false)}
         {histRows(x, date, false)}
         {nextRow(x, date, false)}
@@ -171,7 +217,8 @@ export function FactStrip({ x, date, line, comment = '', phone = '' }: {
     <span className="vf-sl">
       {line === 'name'
         ? riskRows(x, true)
-        : <>{planRows(x, true)}{histRows(x, date, true)}{nextRow(x, date, true)}{lineRows(comment, phone)}</>}
+        : <>{docRows(x, null, true)}{planRows(x, true)}{histRows(x, date, true)}{nextRow(x, date, true)}
+          {lineRows(comment, phone)}</>}
       <span className="vf-more" />
     </span>
   )

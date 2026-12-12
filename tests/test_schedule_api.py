@@ -2,6 +2,7 @@
 import json
 import pathlib
 import sys
+import time
 from datetime import datetime, timedelta
 
 from harness import (Client, Result, Server, add_appt, appt_id, clinic_today,
@@ -9,6 +10,8 @@ from harness import (Client, Result, Server, add_appt, appt_id, clinic_today,
 
 # правило сведения рисков (`core.risks`) проверяется и чистым вызовом
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "bot"))
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"x" * 64
 
 # Сокращения дней недели — те же, что у движка (`engine.RO_DOW`): подпись дня
 # в шапке «Jo 24.09.2026» строит сервер, и здесь она проверяется буквально.
@@ -1124,6 +1127,21 @@ def suite_doctor_day(res: Result) -> None:
         c.post_json(f"/api/patients/{pav}/plan/{endo}/status", {"to": "in_lucru"})
         c.post_json(f"/api/patients/{pav}/plan/{endo}/status", {"to": "finalizat"})
         c.post_json(f"/api/patients/{pav}/payments", {"amount": "500", "method": "card", "note": ""})
+        # бланки: Pavel подписал 195 и согласие к плану, Ana — опросник, Maria — всё, но позиция плана легла
+        # после её согласия; у Elena план без согласия; скан Vasile — чужой категории и бланк не закрывает
+        ele, vas = blocks["Elena Doua"]["pid"], blocks["Vasile Lupu"]["pid"]
+        plan_row = lambda tooth, proc: {"tooth": tooth, "procedure": proc, "doctor": "Dr. Activ Doi",  # noqa: E731
+                                        "price": "1500", "due_date": ""}
+        c.post_json(f"/api/patients/{ele}/plan", plan_row("11", "Coroană ceramică"))
+        # даты в секундах: согласие той же секунды, что правка плана, — уже «план изменён после подписи»
+        time.sleep(1.1)
+        scans = [c.post_file(f"/api/patients/{pid_}/documents", "file", f"{cat}.png", PNG,
+                             mime="image/png", category=cat).msg
+                 for pid_, cat in ((pav, "acord195"), (pav, "acord_plan"), (ana, "chestionar"),
+                                   (mar, "acord195"), (mar, "chestionar"), (mar, "acord_plan"),
+                                   (vas, "radiografie"))]
+        c.post_json(f"/api/patients/{mar}/plan", plan_row("21", "Obturație compozit"))
+        res.check("засев: сканы бланков легли", scans, ["ok_doc"] * 7)
 
         m = day_model(c, day, doctor="d2")
         ids = {b["name"]: str(b["id"]) for b in _blocks(m["canvas"]) if b["kind"] == "appt"}
@@ -1166,11 +1184,38 @@ def suite_doctor_day(res: Result) -> None:
                   (p.get("plan"), p.get("anam")),
                   ([{"tooth": 46, "proc": "Implant", "work": True},
                     {"tooth": 45, "proc": "Obturație compozit", "work": False}], True))
-        # шестёрка ключей, а не «нет debt»: деньги вернулись бы и под другим
+        # набор ключей, а не «нет debt»: деньги вернулись бы и под другим
         # именем (balance, sold), а у Pavel долг 700 есть — было бы что везти.
-        res.check("денег в фактах нет: ни debt, ни ключа сверх семи",
+        res.check("денег в фактах нет: ни debt, ни ключа сверх восьми",
                   sorted({k for v in x.values() for k in v}),
-                  ["anam", "denies", "last", "next", "nth", "plan", "risks"])
+                  ["anam", "denies", "docs", "last", "next", "nth", "plan", "risks"])
+        who = {"Pavel Moraru": pav, "Ana Nouă": ana, "Vasile Lupu": vas, "Maria Sanatoasa": mar}
+        res.check("бланки дня: три бланка × нет / подписан / план изменён после подписи / не нужен",
+                  {**{n: [(d_["key"], d_["state"]) for d_ in x.get(ids[n], {}).get("docs", [])] for n in who},
+                   **{t: [(d_["key"], d_["state"]) for d_ in x.get(e, {}).get("docs", [])]
+                      for t, e in elena.items()}},
+                  {"Pavel Moraru": [("chestionar", "none")],
+                   "Ana Nouă": [("acord195", "none")],
+                   "Vasile Lupu": [("acord195", "none"), ("chestionar", "none")],
+                   "Maria Sanatoasa": [("acord_plan", "stale")],
+                   "13:00": [("acord195", "none"), ("acord_plan", "none"), ("chestionar", "none")],
+                   "16:00": [("acord195", "none"), ("acord_plan", "none"), ("chestionar", "none")]})
+
+        def tab(pid_: int) -> list:
+            """Неподписанное по вкладке «Documente» фиши: нужный бланк без подписи или со `stale`."""
+            fs = _j(c.get(f"/api/patients/{pid_}"))["data"]["forms"]
+            return [(f["key"], "none" if f["signed"] is None else "stale", f["sign"]) for f in fs
+                    if f["key"] in ("acord195", "acord_plan", "chestionar")
+                    and not (f["key"] == "acord_plan" and not f.get("n_active"))
+                    and (f["signed"] is None or f.get("stale"))]
+        res.check("«Documente» фиши и карточка дня — один ответ (бланк, состояние, подпись на экране)",
+                  {n: [(d_["key"], d_["state"], d_["sign"]) for d_ in x.get(ids[n], {}).get("docs", [])]
+                   for n in [*who, "Elena Doua"]},
+                  {n: tab(pid_) for n, pid_ in [*who.items(), ("Elena Doua", ele)]})
+        res.check("опросник без анамнеза на экране не подписать — нечего печатать",
+                  [d_["sign"] for e in (ids["Vasile Lupu"], elena.get("13:00", ""))
+                   for d_ in x.get(e, {}).get("docs", []) if d_["key"] == "chestionar"],
+                  [False, False])
         res.check("Pavel: анамнез с болезнями — denies нет", p.get("denies"), None)
         a = x.get(ids["Ana Nouă"], {})
         res.check("Ana: новая, «Sarcină» галочкой не дублирует atenționare",
@@ -1202,6 +1247,11 @@ def suite_doctor_day(res: Result) -> None:
                   next_on(past(70)).get("date"), past(40))
         res.check("прошлый день: за визитом 40 дней назад отмена и неявка — не записи, следующая — день экрана",
                   (next_on(past(40)).get("date"), next_on(past(40)).get("time")), (day, "09:00"))
+        m70 = day_model(c, past(70), doctor="d2")
+        res.check("прошлый день: бланки — как сейчас во вкладке «Documente», не на день экрана",
+                  [(m70.get("extras") or {}).get(str(b["id"]), {}).get("docs") for b in _blocks(m70["canvas"])
+                   if b["kind"] == "appt" and b["name"] == "Pavel Moraru"],
+                  [p.get("docs")])
 
         general = day_model(c, day)
         live = _j(c.get(f"/api/schedule/live?screen=panel&date={day}"))["data"]

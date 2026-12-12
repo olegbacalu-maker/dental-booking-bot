@@ -18,6 +18,7 @@ SIGNABLE = ("acord195", "acord_plan", "deviz", "chestionar")
 PLAN_FORMS = ("acord_plan", "deviz")
 # смета — про цену, а не согласие: дню врача её не ждут
 DAY_FORMS = ("acord195", "acord_plan", "chestionar")
+DAY_CATS = tuple(f[4] for f in FORMS if f[0] in DAY_FORMS)
 
 
 def form(key: str) -> tuple | None:
