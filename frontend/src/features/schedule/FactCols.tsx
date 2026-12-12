@@ -1,6 +1,7 @@
 import { AppLink } from '../../components/AppLink'
 import { Icon, iconName } from '../../components/Icon'
 import { dm } from '../../utils/date'
+import { roCount } from '../../utils/plural'
 import type { VisitDoc, VisitFacts } from './day'
 
 /* Факты в карточке визита дня врача: список стоит абсолютно, полоса — в строках имени и услуги; высоту блока
@@ -16,6 +17,9 @@ const T = {
   denies: 'Neagă afecțiunile din chestionar',
   filledOn: 'completat',
   noRisk: 'fără riscuri',
+  noshow: { one: '{n} neprezentare', few: '{n} neprezentări', many: '{n} de neprezentări' },
+  inYear: 'în 12 luni',
+  noshowOn: 'Nu a venit',
   noPlan: 'fără plan activ',
   inWork: 'în lucru',
   toSign: 'De semnat',
@@ -89,7 +93,21 @@ function planGroups(x: VisitFacts) {
   return [...by.entries()]
 }
 
-function riskRows(x: VisitFacts, strip: boolean) {
+/** Неявки за 12 месяцев: в полосе — без «în 12 luni»; подсказка полная — её же берёт «+N». */
+function noshowRow(x: VisitFacts, date: string, strip: boolean) {
+  if (!x.noshow.length) return null
+  const n = roCount(x.noshow.length, T.noshow)
+  const full = `${n} ${T.inYear}`
+  const on = `${T.noshowOn}: ${x.noshow.map((d) => shortDay(d, date)).join(', ')}`
+  return (
+    <span className="vf-chip amber vf-ns" title={`${full} · ${on}`}>
+      <Icon name="ban" />{strip ? n : full}
+    </span>
+  )
+}
+
+/** Предупреждения: риски, неявки, затем серое состояние анамнеза. */
+function riskRows(x: VisitFacts, date: string, strip: boolean) {
   return (
     <>
       {x.risks.map((r, i) => (
@@ -97,6 +115,7 @@ function riskRows(x: VisitFacts, strip: boolean) {
           {r.icon ? <Icon name={iconName(r.icon)} /> : null}{r.text}
         </span>
       ))}
+      {noshowRow(x, date, strip)}
       {!x.anam && <span className="vf-chip grey">{T.noAnam}</span>}
       {x.anam && !x.risks.length && x.denies && (
         <>
@@ -187,14 +206,14 @@ function lineRows(comment: string, phone: string) {
   )
 }
 
-/** Строки по важности одним списком (риски, бланки, план, визиты, следующая, запись, ранние); `date` — день экрана. */
+/** Строки по важности одним списком (риски, неявки, бланки, план, визиты, следующая, запись, ранние); `date` — день экрана. */
 export function FactCols({ x, date, pid = null, comment = '', phone = '' }: {
   x: VisitFacts; date: string; pid?: number | null; comment?: string; phone?: string
 }) {
   return (
     <span className="vf">
       <span className="vf-col vf-flow">
-        {riskRows(x, false)}
+        {riskRows(x, date, false)}
         {docRows(x, pid, false)}
         {planRows(x, false)}
         {histRows(x, date, false)}
@@ -212,11 +231,11 @@ export function FactStrip({ x, date, line, comment = '', phone = '' }: {
   x: VisitFacts; date: string; line: 'name' | 'service'; comment?: string; phone?: string
 }) {
   /* без рисков и пояснений строке имени нечего нести: пустая полоса оставила бы черту за именем */
-  if (line === 'name' && x.anam && !x.risks.length && !x.denies) return null
+  if (line === 'name' && x.anam && !x.risks.length && !x.denies && !x.noshow.length) return null
   return (
     <span className="vf-sl">
       {line === 'name'
-        ? riskRows(x, true)
+        ? riskRows(x, date, true)
         : <>{docRows(x, null, true)}{planRows(x, true)}{histRows(x, date, true)}{nextRow(x, date, true)}
           {lineRows(comment, phone)}</>}
       <span className="vf-more" />

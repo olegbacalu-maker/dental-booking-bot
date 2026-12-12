@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from .. import db
 from .conn import _execute, _fetch, _fetchval, _iso, _utcnow_iso, log
@@ -312,11 +312,11 @@ async def appointment_days(start: datetime, end: datetime) -> list:
 
 
 async def day_patient_facts(pids: list, start: datetime, before: datetime, cats: tuple = ()) -> dict:
-    """Факты карточки визита дня одного врача — шесть выборок на весь день, а не запрос на визит."""
+    """Факты карточки визита дня одного врача — семь выборок на весь день, а не запрос на визит."""
     # визиты — только до `before` (конец дня экрана), записи — с `start` (его начала): ответ зависит от данных,
     # а не от часов
     if not pids:
-        return {"visits": {}, "alerts": {}, "anam": {}, "plan": {}, "ahead": {}, "docs": {}}
+        return {"visits": {}, "alerts": {}, "anam": {}, "plan": {}, "ahead": {}, "docs": {}, "noshow": {}}
     lite = ",".join("?" for _ in pids)
     act = ",".join("?" for _ in PLAN_ACTIVE)
     visits: dict[int, list] = {}
@@ -358,7 +358,16 @@ async def day_patient_facts(pids: list, start: datetime, before: datetime, cats:
                     WHERE patient_id IN ({lite}) AND category IN ({",".join("?" for _ in cats)})
                     ORDER BY id DESC""", *pids, *cats):
             docs.setdefault(r["patient_id"], []).append(r)
-    return {"visits": visits, "alerts": alerts, "anam": anam, "plan": plan, "ahead": ahead, "docs": docs}
+    # отмена в счёт не идёт: кто отменил — пациент или клиника — база не знает
+    noshow: dict[int, list] = {}
+    for r in await _fetch(
+            f"""SELECT id, patient_id, starts_at FROM appointments
+                WHERE patient_id IN ({lite}) AND status = 'noshow' AND starts_at >= ? AND starts_at < ?
+                ORDER BY starts_at DESC, id DESC""",
+            *pids, _iso(start - timedelta(days=365)), _iso(before)):
+        noshow.setdefault(r["patient_id"], []).append(r)
+    return {"visits": visits, "alerts": alerts, "anam": anam, "plan": plan, "ahead": ahead, "docs": docs,
+            "noshow": noshow}
 
 
 async def appt_calls(ids: list) -> dict:
@@ -607,7 +616,6 @@ def _sql_text(v) -> str:
 
 async def _rooms_plan(doctor_id: str, was: tuple, ids: tuple, now: datetime) -> dict:
     """Куда встанет каждая будущая запись убираемого кабинета и какие легли бы внахлёст; заметка не переезжает."""
-    from datetime import timedelta
     removed = [r for r in was if r not in ids]
     out: dict = {"moves": [], "clash": [], "by_room": {}}
     if not removed:

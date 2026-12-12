@@ -308,6 +308,8 @@ export interface VisitFacts {
   plan: { tooth: number | null; proc: string; work: boolean }[]
   /** Неподписанные бланки — то же правило, что у вкладки «Documente» (`core/forms.marks`); всё подписано — []. */
   docs: VisitDoc[]
+  /** Неявки за 12 месяцев до дня экрана, раньше этого визита: ISO-даты, свежие первыми; отмены не считаются. */
+  noshow: string[]
   /* Денег здесь нет: долг — в фише и у статистики. */
 }
 
