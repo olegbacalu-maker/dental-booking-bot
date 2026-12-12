@@ -1,4 +1,5 @@
 """Врачи: правят только `/api/doctors*` одними правилами; серверная форма — лишь `/admin/relink` главной."""
+import colorsys
 import json
 import sqlite3
 
@@ -360,6 +361,39 @@ def suite_api(res: Result) -> None:
         res.ok("врачу закрыт — 403 no_access", r.status == 403 and _j(r)["code"] == "no_access",
                r.body)
         res.check("врачу закрыт и POST", med.post_json("/api/doctors/d2", {"name": "X"}).status, 403)
+
+
+# Палитра до замены жёлтого и красного: цвет врача без выбора зависит от места, и сменой
+# всей палитры перекрасились бы все такие врачи клиники.
+_HUES_BEFORE = ["#10B981", "#3B82F6", "#8B5CF6", "#F59E0B", "#DC2626", "#0891B2", "#6366F1", "#DB2777"]
+_SWAPPED = (3, 4)
+
+
+def _hue_deg(hexv: str) -> float:
+    r, g, b = (int(hexv[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    return colorsys.rgb_to_hls(r, g, b)[0] * 360
+
+
+def suite_auto_palette(res: Result) -> None:
+    """Цвет врача без выбора: сменились только места жёлтого и красного, ни один не тёплый."""
+    from app import engine as eng
+    from app.core import visits
+    n = len(_HUES_BEFORE)
+    keys = [f"p{i}" for i in range(2 * n)]
+    saved = eng.DOCTORS, eng.DOCTOR_META
+    eng.DOCTORS, eng.DOCTOR_META = {k: k for k in keys}, {}
+    try:
+        hues = [visits._doc_hue(k) for k in keys]
+    finally:
+        eng.DOCTORS, eng.DOCTOR_META = saved
+    kept = [i + 1 for i, h in enumerate(hues) if i % n not in _SWAPPED and h != _HUES_BEFORE[i % n]]
+    res.ok("у врачей не на 4-м, 5-м (12-м, 13-м) месте цвет прежний", not kept, f"сменился у мест {kept}")
+    same = [i + 1 for i in _SWAPPED if hues[i] == _HUES_BEFORE[i]]
+    res.ok("на 4-м и 5-м месте цвет новый", not same, f"прежний у мест {same}: {hues[:n]}")
+    warm = [h for h in hues[:n] if not 65 < _hue_deg(h) < 345]
+    res.ok("ни красного, ни жёлтого: оттенок вне 345°–65°", not warm, f"тёплые: {warm}")
+    res.ok("восемь цветов различны", len(set(hues[:n])) == n, f"{hues[:n]}")
+    res.check("второй круг повторяет первый", hues[n:], hues[:n])
 
 
 def suite_switch(res: Result) -> None:

@@ -280,8 +280,8 @@ def model(patient: dict, exams: list, exam: dict | None, rows: list,
 
 # --------------------------------------------------------------- печать
 
-# Заполнителей у theme.paint два: любой другой останется в стилях строкой, и правило молча не применится.
-# Фон плашки поэтому серый — спокойный при любом цвете клиники.
+# Заполнители theme.paint — только цвет клиники, его тёмный оттенок и текст на них: любой другой останется
+# в стилях строкой, и правило молча не применится. Фон плашки поэтому серый — спокойный при любом цвете клиники.
 _CSS = """
 :root{color-scheme:light}
 *{box-sizing:border-box}
@@ -305,7 +305,7 @@ h2{font-size:13px;margin:16px 0 6px;color:__ACCENT__}
 .bd{display:inline-block;width:6px;height:6px;border-radius:50%;
   background:#B91C1C;vertical-align:middle}
 .noprint{display:flex;gap:10px;margin:0 0 14px}
-.noprint button{background:__ACCENT__;color:__ON__;border:none;border-radius:8px;
+.noprint button{background:__ACCENT_D__;color:__ON_D__;border:none;border-radius:8px;
   padding:9px 20px;font-size:14px;cursor:pointer;font-family:system-ui,sans-serif}
 .noprint a{align-self:center;color:__ACCENT__;font-family:system-ui,sans-serif;
   font-size:14px}

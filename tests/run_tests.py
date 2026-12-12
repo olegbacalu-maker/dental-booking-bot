@@ -494,6 +494,7 @@ SUITES = [
      test_react_default.suite_fresh_day_off),
     ("Врачи: добавление, цвета, перепривязка", test_doctors.suite_actions),
     ("Врачи: JSON API", test_doctors.suite_api),
+    ("Врачи: палитра без выбранного цвета", test_doctors.suite_auto_palette),
     ("Врачи: React-экраны без старых страниц", test_doctors.suite_switch),
     ("Кресло: кто в кресле — правило", test_chair.suite_rule),
     ("Кресло: API", test_chair.suite_api),

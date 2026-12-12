@@ -18,6 +18,10 @@
    --amber-t:#B45309;--red-t:#B91C1C;--green-t:#047857;--violet-t:#6D28D9;--blue-t:#1F4F99;
    /* серый смысла («anulat», «finalizată») — не --text3: тот у каждого стиля свой */
    --grey:#64748B;
+   /* белый текст на сплошном нефирменном цвете (смысл, тост, цвет врача): --on-teal считан под фирменный */
+   --on-solid:#FFFFFF;
+   /* белая «бумага» — документ, скан, лист печати: это не поверхность интерфейса (--panel) */
+   --paper:#FFFFFF;
    /* Отступы — шкала --sp-* (шаг 4), не число по месту; --pad-* — роли карточек на ней. 18 и 14 вне шкалы:
       перевод сдвинул бы каждую карточку — до замены отступов по местам. */
    --sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px;--sp-6:32px;
@@ -284,8 +288,8 @@
  /* баннер — сплошной текст, потолок тот же, что у прозы; у плавающего ответа (.toastbox .banner) свой, 600px */
  .banner{padding:12px 16px;border-radius:var(--r-ctl);margin-bottom:14px;font-size:var(--fs-body);
    max-width:var(--measure)}
- .banner.ok{background:var(--green-soft);color:#065F46}
- .banner.err{background:var(--red-soft);color:#991B1B}
+ .banner.ok{background:var(--green-soft);color:var(--green-t)}
+ .banner.err{background:var(--red-soft);color:var(--red-t)}
  .banner.warn{background:var(--amber-soft);color:var(--amber-t)}
  /* Знак баннера ставит правило, не текст: U+2714 рисовала бы Windows мимо Inter; mask — цвет из currentColor.
     ::before, а не flex на баннере: внутри бывают <b> и <a>, flex разложил бы их колонками. */
@@ -307,14 +311,14 @@
    pointer-events:auto;margin:0;max-width:600px;min-width:0;position:relative;
    display:flex;align-items:center;gap:10px;padding:12px 52px 12px 16px;
    border:0;border-left:4px solid var(--green);border-radius:var(--r-block);
-   background:var(--toast-bg);color:#fff;font-size:var(--fs-body);box-shadow:var(--sh3)}
+   background:var(--toast-bg);color:var(--on-solid);font-size:var(--fs-body);box-shadow:var(--sh3)}
  .toastbox .banner.err{border-left-color:var(--red)}
  .toastbox .banner.warn{border-left-color:var(--amber)}
  .toastbox .banner>svg{width:18px;height:18px;flex:0 0 18px;color:var(--green)}
- .toastbox .banner a{color:#fff}
+ .toastbox .banner a{color:var(--on-solid)}
  .toastbox .t-x{position:absolute;top:50%;right:4px;transform:translateY(-50%);
    width:44px;height:44px;padding:0;border:none;border-radius:var(--r-ctl);
-   background:none;color:#fff;opacity:.75;cursor:pointer;
+   background:none;color:var(--on-solid);opacity:.75;cursor:pointer;
    display:flex;align-items:center;justify-content:center}
  .toastbox .t-x:hover{opacity:1;background:rgba(255,255,255,.12)}
  /* Плашки «пациент ответил» (Premium, вид A; schedule/AnswerToasts): стопка той же плашки, новая снизу.
@@ -336,7 +340,7 @@
  .toastbox .dp-ans-t.cant .dp-ans-open>svg{color:var(--amber)}
  .toastbox .dp-ans-act{opacity:.9}
  .toastbox .dp-ans-t.cant .dp-ans-act{color:var(--amber);font-weight:600;opacity:1}
- .toastbox .dp-ans-open:focus-visible{outline:2px solid #fff;outline-offset:-2px;border-radius:var(--r-ctl)}
+ .toastbox .dp-ans-open:focus-visible{outline:2px solid var(--on-solid);outline-offset:-2px;border-radius:var(--r-ctl)}
  .statbar{background:var(--line2);border-radius:4px;height:8px;overflow:hidden}
  .statbar div{background:var(--teal);height:8px}
  /* ---------- KPI ---------- */
@@ -671,7 +675,7 @@
  /* время линии — атрибут data-now, плашкой в колонке часов */
  .nowline[data-now]{left:56px}
  .nowline[data-now]::before{content:attr(data-now);position:absolute;left:-52px;top:-10px;height:20px;
-   padding:0 6px;border-radius:var(--r-xs);background:var(--red);color:#fff;
+   padding:0 6px;border-radius:var(--r-xs);background:var(--red);color:var(--on-solid);
    font-size:var(--fs-s);font-weight:600;line-height:20px;font-variant-numeric:tabular-nums}
  /* ---------- правая колонка ---------- */
  .mcal{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);
@@ -725,7 +729,7 @@
  .addrow{background:none;border:1px dashed var(--teal);color:var(--teal-d);border-radius:var(--r-chip);padding:7px 15px;cursor:pointer;margin-bottom:16px}
  .dlg-status{display:flex;gap:6px;padding:0 14px 14px}
  .dlg-status form{flex:1;margin:0}
- .bstat{border:none;border-radius:var(--r-s);padding:9px 4px;color:#fff;cursor:pointer;font-size:var(--fs-m);width:100%;font-weight:500}
+ .bstat{border:none;border-radius:var(--r-s);padding:9px 4px;color:var(--on-solid);cursor:pointer;font-size:var(--fs-m);width:100%;font-weight:500}
  /* модалка стоит над затемнением, поэтому её тень намеренно сильнее --sh3:
     на приглушённом фоне слабая тень не читается вовсе */
  dialog{border:none;border-radius:var(--r-card);padding:0;width:430px;max-width:95vw;background:var(--surface-live);
@@ -773,7 +777,7 @@
  tr.cancelled td{opacity:.45;text-decoration:line-through}
  /* Статус — плашка, а не строчка текста: в ряду из девяти колонок «confirmată»
     ничем не отличалась от телефона и услуги, хотя читают в списке именно её. */
- .stat{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;
+ .stat{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:var(--r-pill);
    font-size:var(--fs-s);font-weight:600;white-space:nowrap;background:var(--line2);color:var(--text2)}
  /* «programată» — контуром (записана, не подтверждена); зелёный — «confirmată» после звонка, янтарный —
     «nu răspunde». Звонок меняет вид, не статус (layout.status_view); те же цвета у плашки повестки. */
@@ -785,7 +789,7 @@
  /* waiting — фиолетовый, а НЕ янтарный: янтарь занят срочными и долгами, и
     «пациент в приёмной» в цвете тревоги читался бы как проблема. Фиолетовый
     статуса един на всех экранах: бейдж, карточка сетки, агенда (.pl-badge.wai) */
- .stat.s-waiting{background:var(--violet-soft);color:#6D28D9}
+ .stat.s-waiting{background:var(--violet-soft);color:var(--violet-t)}
  .stat.s-arrived{background:var(--teal-soft);color:var(--teal-d)}
  .stat.s-done{background:var(--green-soft);color:var(--green-t)}
  .stat.s-noshow{background:var(--red-soft);color:var(--red-t)}
@@ -805,17 +809,17 @@
  .dlg-form .mv-no:hover{border-color:var(--text3)}
  .act{display:inline}
  .act button{border:none;border-radius:var(--r-s);height:30px;padding:0 11px;margin-right:4px;cursor:pointer;
-   font-size:var(--fs-s);font-weight:600;color:#fff;font-family:inherit;
+   font-size:var(--fs-s);font-weight:600;color:var(--on-solid);font-family:inherit;
    transition:filter var(--dur) ease,transform var(--dur-fast) ease,box-shadow var(--dur-fast) ease}
  .act button:hover{filter:brightness(1.08);transform:translateY(var(--lift));box-shadow:var(--sh)}
  .act button:active{transform:translateY(0)}
  /* Исходы визита — разные цвета: «A venit» фиолетовый (в приёмной), «În cabinet» фирменный; остальные — цвета
     смысла, теме не отдаются (клиника с фиолетовым акцентом не получит фиолетовое «Nu a venit»). */
- .b-waiting{background:#7C3AED}
+ .b-waiting{background:var(--violet)}
  /* единственный исход, который красит тема, — текст под тёмный фирменный; селектор с .act/.bstat: одинокая
     .b-arrived (0,1,0) проиграла бы .act button (0,1,1). */
  .act .b-arrived,.bstat.b-arrived{background:var(--teal-d);color:var(--on-teal-d)}
- .b-done{background:#2563EB}.b-noshow{background:var(--red-t)}.b-cancel{background:#64748B}
+ .b-done{background:var(--blue-t)}.b-noshow{background:var(--red-t)}.b-cancel{background:var(--grey)}
  /* «Redeschide» — исправление промаха, не исход: приглушённая обводка; селектор с .act/.bstat — одинокая
     .b-reopen проиграла бы .act button, и кнопка осталась бы белой на белом. */
  .act .b-reopen,.bstat.b-reopen{background:none;border:1px solid var(--line);
@@ -1138,12 +1142,12 @@
  .plan-row .pact .pgo{background:none;border:1px solid var(--teal);color:var(--teal-d)}
  .plan-row .pact .pgo:hover{background:var(--teal);color:var(--on-teal)}
  .plan-row .pact .pgo.fin{border-color:var(--green);color:var(--green-t)}
- .plan-row .pact .pgo.fin:hover{background:var(--green);color:#fff}
+ .plan-row .pact .pgo.fin:hover{background:var(--green);color:var(--on-solid)}
  .plan-row .pact .pre{background:none;border:1px solid var(--line);color:var(--text3)}
  .plan-row .pact .pre:hover{border-color:var(--amber);color:var(--amber-t)}
  .plan-prog{display:flex;align-items:center;gap:10px;margin:2px 0 12px}
- .plan-prog .statbar{flex:1;height:7px;border-radius:999px}
- .plan-prog .statbar div{height:7px;border-radius:999px;
+ .plan-prog .statbar{flex:1;height:7px;border-radius:var(--r-pill)}
+ .plan-prog .statbar div{height:7px;border-radius:var(--r-pill);
    background:linear-gradient(90deg,var(--teal),var(--green))}
  .plan-prog small{font-size:var(--fs-s);color:var(--text2);font-weight:600;flex:0 0 auto}
  .ptotal{display:flex;justify-content:flex-end;gap:12px;padding-top:10px;border-top:1px solid var(--line);
@@ -1222,11 +1226,11 @@
  .hero-id h2{font-size:var(--fs-big);font-weight:600;letter-spacing:-.03em;margin:0;line-height:1.15}
  .hero-meta{display:flex;gap:16px;flex-wrap:wrap;font-size:var(--fs-body);color:var(--text2);margin-top:6px}
  .hero-badges{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
- .pill{padding:6px 12px;border-radius:999px;font-size:var(--fs-m);font-weight:500;white-space:nowrap}
- .pill.orange{background:#FFF4E5;color:var(--amber-t)}
- .pill.green{background:#ECFDF3;color:#15803D}
- .pill.purple{background:#F3E8FF;color:#6D28D9}
- .pill.red{background:#FEECEC;color:var(--red-t)}
+ .pill{padding:6px 12px;border-radius:var(--r-pill);font-size:var(--fs-m);font-weight:500;white-space:nowrap}
+ .pill.orange{background:var(--amber-soft);color:var(--amber-t)}
+ .pill.green{background:var(--green-soft);color:var(--green-t)}
+ .pill.purple{background:var(--violet-soft);color:var(--violet-t)}
+ .pill.red{background:var(--red-soft);color:var(--red-t)}
  .pill.grey{background:var(--line2);color:var(--text2)}
  .hero-side{display:flex;gap:28px;flex-wrap:wrap}
  .hero-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
@@ -1262,7 +1266,7 @@
  .dvbody{background:var(--line2);display:flex;align-items:center;justify-content:center;
    min-height:280px;max-height:70vh;overflow:auto}
  .dvbody img{max-width:100%;max-height:70vh;display:block}
- .dvbody iframe{width:100%;height:70vh;border:none;background:#fff}
+ .dvbody iframe{width:100%;height:70vh;border:none;background:var(--paper)}
  .dvacts{display:flex;gap:10px;padding:12px 16px;flex-wrap:wrap}
  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
  .tabs button{height:var(--h-ctl-s);padding:0 14px;border-radius:var(--r-tab);border:1px solid var(--line);
@@ -1307,7 +1311,7 @@
  @media print{
    .side,.top,.qa,.tabs,.hero-acts,.doccard .del,
    .toastbox{display:none !important}
-   body{background:#fff}.content{padding:0;max-width:none}
+   body{background:var(--paper)}.content{padding:0;max-width:none}
    .pv2{grid-template-columns:1fr}.pv2-side{position:static}
    .fcard,.hero,.kpi{box-shadow:none;break-inside:avoid}
    /* кромка слоя рядом с меню: меню на листе нет, а кромка шла бы линией по краю каждого листа */
@@ -1333,7 +1337,7 @@
  .thist .th-r span{color:var(--text3);flex:0 0 76px}
  .plan-row .pdue{width:104px;flex:0 0 104px;font-size:var(--fs-s);color:var(--text2)}
  /* ---------- раздел «Medici» ---------- */
- .avatar{width:52px;height:52px;flex:0 0 52px;border-radius:var(--r-block);color:#fff;overflow:hidden;
+ .avatar{width:52px;height:52px;flex:0 0 52px;border-radius:var(--r-block);color:var(--on-solid);overflow:hidden;
    display:flex;align-items:center;justify-content:center;font-size:var(--fs-l);font-weight:600}
  .avatar img{width:100%;height:100%;object-fit:cover;display:block}
  .avatar.big{width:96px;height:96px;flex:0 0 96px;border-radius:var(--r-card);font-size:var(--fs-big)}
@@ -1429,12 +1433,12 @@
    --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9.5 5.5 7 6.5-7 6.5'/%3E%3C/svg%3E")}
  /* список + боковой предпросмотр */
  .pl-scroll{overflow-x:auto}
- .pl-badge{display:inline-block;padding:6px 12px;border-radius:999px;font-size:var(--fs-s);
+ .pl-badge{display:inline-block;padding:6px 12px;border-radius:var(--r-pill);font-size:var(--fs-s);
    font-weight:600;white-space:nowrap}
  .pl-badge.act{background:var(--green-soft);color:var(--green-t)}
- .pl-badge.trt{background:var(--blue-soft);color:#1D4ED8}
+ .pl-badge.trt{background:var(--blue-soft);color:var(--blue-t)}
  .pl-badge.att{background:var(--amber-soft);color:var(--amber-t)}
- .pl-badge.wai{background:var(--violet-soft);color:#6D28D9}
+ .pl-badge.wai{background:var(--violet-soft);color:var(--violet-t)}
  .pl-badge.off{background:var(--line2);color:var(--text2)}
  .pl-badge.pln{background:var(--panel);color:var(--text2);box-shadow:inset 0 0 0 1px var(--line)}
  .pl-badge.arh{background:var(--line2);color:var(--text3)}
@@ -1488,9 +1492,9 @@
  .pp-t a{font-size:var(--fs-s);font-weight:600;color:var(--teal-d);text-decoration:none}
  .pp-b b{display:block;font-size:var(--fs-m);font-weight:500}
  .pp-b small{display:block;font-size:var(--fs-s);color:var(--text2);margin-top:2px}
- .pp-b .statbar{margin:8px 0 6px;border-radius:999px}
+ .pp-b .statbar{margin:8px 0 6px;border-radius:var(--r-pill)}
  .pp-b .statbar div{background:linear-gradient(90deg,var(--teal),var(--green));
-   border-radius:999px}
+   border-radius:var(--r-pill)}
  .pp-note{border-radius:var(--r-ctl);padding:11px 13px;font-size:var(--fs-s);line-height:1.5;
    margin-bottom:6px;border-left:4px solid var(--amber);background:var(--amber-soft);
    color:var(--amber-t)}
@@ -1579,7 +1583,7 @@
  /* чип срочности (макет): красный фон, белый текст и значок — не только цвет */
  .chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:var(--r-xs);
    font-size:var(--fs-s);font-weight:600;white-space:nowrap;line-height:20px}
- .chip.urg{background:var(--red);color:#fff}
+ .chip.urg{background:var(--red);color:var(--on-solid)}
  .chip svg{width:12px;height:12px;flex:0 0 12px}
  .pl-badge.bad{background:var(--red-soft);color:var(--red-t)}
  .ag-all{display:block;margin-top:8px;font-size:var(--fs-s);font-weight:600;
@@ -1743,7 +1747,7 @@
     moved, поэтому вне .anim; снимает таймер VIN_MS. Стоит абсолютно — место и ступень блока те же. */
  .gappt .gvin{position:absolute;top:3px;right:3px;z-index:2;width:20px;height:20px;border-radius:50%;
    display:flex;align-items:center;justify-content:center;pointer-events:none;
-   background:var(--green);color:#fff;box-shadow:0 0 0 2px var(--panel)}
+   background:var(--green);color:var(--on-solid);box-shadow:0 0 0 2px var(--panel)}
  .gappt .gvin svg{width:13px;height:13px;stroke-width:2.6}
  @keyframes dp-vin{0%{opacity:0;scale:.4}22%{opacity:1;scale:1.15}34%{scale:1}78%{opacity:1;scale:1}100%{opacity:0;scale:1}}
  .gappt.vin .gvin{animation:dp-vin 1.6s ease both}
