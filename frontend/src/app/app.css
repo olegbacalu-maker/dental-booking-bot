@@ -2017,9 +2017,10 @@ dialog.dp-about { width: 460px; }
   }
   .gcol .gappt.has-vf:not(.vf-strip):not(.slim):not(.tiny):not(.bare):not(.gnote) b,
   .gcol .gappt.has-vf:not(.vf-strip):not(.slim):not(.tiny):not(.bare):not(.gnote) small { padding-right: 0; }
+  /* поток ловит мышь сам, иначе подсказку строки заслонит подсказка блока; щелчок и перенос всплывают к блоку */
   .gappt.has-vf:not(.vf-strip):not(.tiny):not(.bare) .vf {
     display: block; position: absolute; left: clamp(220px, 30%, 340px); right: 46px; top: 5px; bottom: 4px;
-    overflow: hidden; pointer-events: none; white-space: nowrap; line-height: 16px;
+    overflow: hidden; white-space: nowrap; line-height: 16px;
   }
   .gappt.has-vf.slim:not(.vf-strip):not(.tiny) .vf { top: 2px; bottom: 2px; right: 40px; }
   /* справа поток держит место под кнопку зуба; выключена — до края */
@@ -2117,8 +2118,7 @@ dialog.dp-about { width: 460px; }
 .vf-last i { font-style: normal; color: var(--text3); }
 .vf-muted { color: var(--text3); font-size: var(--fs-xs); }
 .vf-lo svg, .vf-nx svg, .vf-doc svg, .vf-dsl svg { width: 11px; height: 11px; margin-right: 3px; vertical-align: -2px; }
-/* строка бланка — ссылка в фишу: поток мышь не ловит (`.vf`), строка ловит */
-.gappt .vf .vf-doc { pointer-events: auto; color: var(--amber-t); font-weight: 600; text-decoration: none; }
+.gappt .vf .vf-doc { color: var(--amber-t); font-weight: 600; text-decoration: none; }
 .gappt .vf .vf-doc:hover { text-decoration: underline; }
 .gappt .vf .vf-doc:focus-visible { outline: none; box-shadow: var(--ring); }
 .vf-doc i { font-weight: 400; }

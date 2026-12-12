@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Стенд в Edge: карточка визита влезает в свой блок в обоих видах; `--pair` — пять копий с поломкой обязаны краснеть."""
+"""Стенд в Edge: карточка визита влезает в свой блок в обоих видах; `--pair` — шесть копий с поломкой обязаны краснеть."""
 from __future__ import annotations
 
 import json
@@ -195,6 +195,39 @@ FACTS = r"""(() => {
   return JSON.stringify(out);
 })()"""
 
+# Утверждение 20: подсказку строки фактов достаёт мышь. Точка — середина строки: что браузер найдёт в ней, то и
+# спросит о `title`; поток над блоком без своего захвата мыши отдал бы подсказку блока, и строку не прочесть.
+TIP_KINDS = ("риск", "неявка", "лаборатория", "+N")
+TIPS = r"""(() => {
+  const vis = (e) => !!e && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0;
+  const KINDS = [['риск', '.vf-chip:not(.vf-ns):not(.vf-lab):not(.grey)'], ['неявка', '.vf-ns'],
+                 ['лаборатория', '.vf-lab'], ['+N', '.vf-more.on']];
+  const out = [];
+  for (const a of document.querySelectorAll('.gappt.has-vf')) {
+    const lists = [];
+    const vf = a.querySelector(':scope > .vf');
+    if (vis(vf)) lists.push(['поток', vf]);
+    for (const sl of a.querySelectorAll('.vf-sl')) if (vis(sl)) lists.push(['полоса', sl]);
+    if (!lists.length) continue;
+    a.scrollIntoView({ block: 'center' });
+    const rows = [];
+    for (const [where, list] of lists) {
+      for (const [kind, sel] of KINDS) {
+        for (const k of list.querySelectorAll(sel)) {
+          if (!vis(k) || !k.title) continue;
+          const q = k.getBoundingClientRect();
+          const hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
+          const tip = hit && hit.closest('[title]');
+          rows.push({ where, kind, text: (k.textContent || '').trim().slice(0, 28), ok: tip === k,
+            got: !tip ? 'подсказки нет' : tip === a ? 'подсказка блока' : 'подсказка «' + tip.className + '»' });
+        }
+      }
+    }
+    out.push({ title: a.getAttribute('title') || '', rows });
+  }
+  return JSON.stringify(out);
+})()"""
+
 
 # Зуб в дорожке кабинета (утверждения 12–13). Видимый текст — прямоугольники
 # текста (Range), обрезанные полем своего элемента и блоком: многоточие режет
@@ -317,6 +350,7 @@ def measure(page: Page, c: Client, view: str, day: str, doctor: str = "") -> dic
     time.sleep(1.0)
     m = json.loads(page.js(MEASURE))
     m["facts"] = json.loads(page.js(FACTS)) if doctor else []
+    m["tips"] = json.loads(page.js(TIPS)) if doctor else []
     return m
 
 
@@ -365,7 +399,7 @@ NEED_WORD = {"flow": "потока", "strip": "полосы", "penTiny": "кар
 
 
 def verdict_facts(m: dict, expect: int, need: tuple = ()) -> list[str]:
-    """Утверждения 9–11 и 16–19: факты дня врача, имя, полоса Control, метка кабинета, карандаш бланков."""
+    """Утверждения 9–11 и 16–20: факты дня врача, имя, полоса Control, метка кабинета, карандаш, подсказки строк."""
     bad = []
     mine = [f for f in m["facts"] if f["has"]]
     if len(mine) != expect:
@@ -405,17 +439,38 @@ def verdict_facts(m: dict, expect: int, need: tuple = ()) -> list[str]:
             bad.append(f"{who} ({dur}′): восемь рисков влезли без «+N» — переполнение не засеяно")
         if who == RISKY and not f["lab"]:
             bad.append(f"{who} ({dur}′): строк лаборатории нет — заказы не приехали")
-    for kind in need:
+    for kind in (k for k in need if k in NEED_WORD):
         if not any(f[kind] for f in (m["facts"] if kind.startswith("pen") else mine)):
             bad.append(f"ни у одной карточки нет {NEED_WORD[kind]} — случай не засеян")
+    for t in m["tips"]:
+        who = t["title"].split(" · ")[3] if t["title"].count(" · ") >= 3 else t["title"]
+        for r in t["rows"]:
+            if not r["ok"]:
+                bad.append(f"{who}: подсказка строки «{r['kind']}» ({r['where']}, «{r['text']}») мышью не "
+                           f"достаётся — в её середине {r['got']}")
+        # нет вида строки в широкой карточке RISKY — утверждение 20 о нём молчит
+        flow = {r["kind"] for r in t["rows"] if r["where"] == "поток"}
+        if who == RISKY and "tips" in need:
+            for kind in TIP_KINDS:
+                if kind not in flow:
+                    bad.append(f"{who}: в потоке нет строки «{kind}» с подсказкой — случай не засеян")
+    if "tips" in need and not any(f" · {RISKY}" in t["title"] for t in m["tips"]):
+        bad.append(f"{RISKY}: строк фактов на карточке нет — подсказки не проверены")
     return bad
+
+
+def tips_note(m: dict) -> str:
+    """Сколько подсказок строк мышь достаёт из проверенных (утверждение 20)."""
+    rows = [r for t in m["tips"] for r in t["rows"]]
+    return f"  подсказки={sum(r['ok'] for r in rows)}/{len(rows)}"
 
 
 def facts_line(m: dict) -> str:
     """Строка прохода: у каждой карточки с фактами — ширина, ступень, поток или полоса, «+N»."""
-    return "  ".join(f"{dur_of(f)}′={f['mode']}:{f['w']}px/{'поток' if f['flow'] else 'полоса' if f['strip'] else '—'}"
-                     f"{'+' if f['more'] else ''}{'/✎' if f['pen'] and f['pen']['shown'] else ''}"
-                     for f in m["facts"] if f["has"] or f["ctl"])
+    cards = "  ".join(f"{dur_of(f)}′={f['mode']}:{f['w']}px/{'поток' if f['flow'] else 'полоса' if f['strip'] else '—'}"
+                      f"{'+' if f['more'] else ''}{'/✎' if f['pen'] and f['pen']['shown'] else ''}"
+                      for f in m["facts"] if f["has"] or f["ctl"])
+    return f"{tips_note(m)}  {cards}"
 
 
 def lanes_on(c: Client, dk: str = LANES_DOC, rooms: list = LANE_ROOMS) -> None:
@@ -538,11 +593,11 @@ def run(bot: pathlib.Path | None, label: str) -> list[str]:
                 for doctor in ("", DOC):
                     m = measure(page, c, view, day, doctor)
                     mine = [r for r in ROWS if r[0] == DOC]
-                    bad = (verdict(view, m, mine) + verdict_facts(m, len(mine), ("flow",))
+                    bad = (verdict(view, m, mine) + verdict_facts(m, len(mine), ("flow", "tips"))
                            if doctor else verdict(view, m))
                     where = f"день {doctor}" if doctor else "главная"
                     modes = "  ".join(f"{dur_of(b)}′={b['mode']}" for b in m["blocks"])
-                    more = f"  «+N»={sum(f['more'] for f in m['facts'])}" if doctor else ""
+                    more = f"  «+N»={sum(f['more'] for f in m['facts'])}{tips_note(m)}" if doctor else ""
                     print(f"{'OK ' if not bad else 'RED'} {label}: {view:<4} {where:<8} "
                           f"--cell={m['cell']}  {modes}{more}")
                     for b in bad:
@@ -627,6 +682,13 @@ _PEN_TINY = """
 """
 
 
+# Шестая пара: поток мышь не ловит, как было до починки, — в середине строки браузер находит блок и показывает его
+# подсказку. Утверждение 20 обязано это увидеть.
+_TIPS_OFF = """
+.gappt .vf{pointer-events:none !important}
+"""
+
+
 def broken_tree(tail: str = _GRID, marker: bytes = b'[data-card="time"] .gappt') -> pathlib.Path:
     """Копия `bot/` с правилом поломки в конце panel.css; нет в стилях `marker` — стенд устарел вместе с CSS."""
     dst = pathlib.Path(tempfile.mkdtemp(prefix="dp_cardfit_")) / "bot"
@@ -683,7 +745,14 @@ def main(argv: list[str]) -> int:
     seen_pen = (any("карандаш бланков не виден" in p for p in pen)
                 and any("значок карандаша не его цветом" in p for p in pen))
     print(f"пара: карандаш на tiny и его цвет {'видны (красное)' if seen_pen else 'НЕ ВИДНЫ — стенд слеп'}")
-    return 1 if problems or not (seen and seen_cols and seen_odo and seen_pad and seen_pen) else 0
+    copy = broken_tree(_TIPS_OFF, b".vf-col")
+    try:
+        tips = run(copy, "поток без мыши")
+    finally:
+        shutil.rmtree(copy.parent, ignore_errors=True)
+    seen_tips = all(any(f"«{k}» (поток" in p and "подсказка блока" in p for p in tips) for k in TIP_KINDS)
+    print(f"пара: подсказки строк потока под блоком {'видны (красное)' if seen_tips else 'НЕ ВИДНЫ — стенд слеп'}")
+    return 1 if problems or not (seen and seen_cols and seen_odo and seen_pad and seen_pen and seen_tips) else 0
 
 
 if __name__ == "__main__":
