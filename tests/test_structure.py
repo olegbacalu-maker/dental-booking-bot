@@ -347,6 +347,10 @@ _AUTH_MODULE = "app/core/auth.py"
 _HUE_MODULE = "app/core/visits.py"
 _HUE_PALETTE = "_DOC_HUES"
 
+# Бланки: «подписан ли» отвечают фиша и день врача — своё правило у одного из них разошлось бы с «Documente» молча.
+_FORMS_MODULE = "app/core/forms.py"
+_FORMS_NAMES = {"FORMS", "SIGNABLE", "PLAN_FORMS", "DAY_FORMS", "can_sign"}
+
 
 # Знаки, которые рисует система (эмодзи, стрелки, геометрия, математика): во вшитый Inter они не входят.
 # Правило берёт блоки, а не знаки: «всё, кроме перечисленного» ломается молча на первом новом знаке.
@@ -2118,6 +2122,20 @@ def suite(res: Result) -> None:
     res.ok("цвет врача считает один _doc_hue", not bad,
            "второй способ ответить «какого цвета этот врач» — цвет колонки "
            "разойдётся с аватаром того же врача молча: " + ", ".join(bad))
+
+    # ---- правило бланков живёт в ОДНОМ модуле ----
+    def _defs(tree: ast.AST) -> list[tuple[str, int]]:
+        return ([(t.id, n.lineno) for n in _walk(tree) if isinstance(n, (ast.Assign, ast.AnnAssign))
+                 for t in (n.targets if isinstance(n, ast.Assign) else [n.target]) if isinstance(t, ast.Name)]
+                + [(fn.name, fn.lineno) for fn in _walk(tree)
+                   if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef))])
+    bad = [f"{rel}:{ln} {name}" for rel, tree in src if rel != _FORMS_MODULE
+           for name, ln in _defs(tree) if name in _FORMS_NAMES]
+    owned = {name for name, _ln in _defs(by_path.get(_FORMS_MODULE) or ast.Module(body=[], type_ignores=[]))}
+    if not _FORMS_NAMES <= owned:
+        bad.append(f"{_FORMS_MODULE}: нет {', '.join(sorted(_FORMS_NAMES - owned))} — якорь правила пропал")
+    res.ok("правило бланков определено только в core/forms.py", not bad,
+           "второе определение — день врача и «Documente» ответят «подписан» по-разному: " + ", ".join(bad))
 
     # ---- выборка дня упорядочена ПОЛНОСТЬЮ ----
     # Ничья по (starts_at, doctor) достижима (заметка и визит на одну минуту): без тай-брейка опросы дня расходятся.

@@ -1725,6 +1725,7 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .dp-form {
   display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: var(--r-chip); border: 1px solid var(--line2);
 }
+.dp-react-root .dp-form.hl { border-color: var(--amber); background: var(--amber-soft); }
 .dp-react-root .dp-form .ico {
   width: 32px; height: 32px; flex: 0 0 32px; border-radius: var(--r-chip); background: var(--teal-soft); color: var(--teal-d);
   display: flex; align-items: center; justify-content: center;

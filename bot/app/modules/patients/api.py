@@ -12,7 +12,7 @@ from ... import db
 from ... import engine as eng
 from ... import teeth_svg as tsvg
 from ...core.api import api_body, api_guard, api_own_doctor, api_require
-from ...core import demo, pdf, plan_tpl, prices, recall
+from ...core import demo, forms, pdf, plan_tpl, prices, recall
 from ...core import visit_tpl as vtpl
 from ...core.auth import (PERM_IMPORT, PERM_MONEY, PERM_RECALL, PERM_TEMPLATES, can, remote_notice,
                           request_user)
@@ -325,7 +325,7 @@ async def _card(pid: int, p: dict, *, views: bool, log_view: bool) -> dict:
     occl = await db.ocluzie(pid)
     acts = await db.patient_activity(pid, 60, include_views=views)
     erasure = await db.erasure_kind(pid)
-    last = await db.last_events(pid, pcard.FORM_KINDS)
+    last = await db.last_events(pid, forms.FORM_KINDS)
     now = datetime.now(eng.TZ)
     base = f"/admin/patient/{pid}"
 
@@ -340,7 +340,7 @@ async def _card(pid: int, p: dict, *, views: bool, log_view: bool) -> dict:
     ap = pcard.appoint_view(p, my_scope())
     created = p["created_at"].astimezone(eng.TZ)
     rc = await recall.patient_lines(pid, now.date(), can(request_user(), PERM_RECALL))
-    forms = pcard.forms_view(last, docs, plan, anam, pdf.available())
+    form_rows = pcard.forms_view(last, docs, plan, anam, pdf.available())
     return {
         "id": pid, "name": p["name"] or "", "initials": _initials(p["name"] or "?"),
         "archived": bool(p.get("archived")), "erasure": erasure,
@@ -419,9 +419,9 @@ async def _card(pid: int, p: dict, *, views: bool, log_view: bool) -> dict:
         "documents": [_doc_row(d) for d in docs],
         # бланки программы со статусами: вкладка «Documente» — центр бумаг;
         # `sign` — подпись на экране возможна (PDF делается на этой машине)
-        "forms": forms,
+        "forms": form_rows,
         # «De făcut» на Rezumat — коды и числа из уже посчитанного выше
-        "todo": pcard.todo_view(bool(p.get("archived")), forms, pv["n_act"], nextv, sv, rc),
+        "todo": pcard.todo_view(bool(p.get("archived")), form_rows, pv["n_act"], nextv, sv, rc),
         "visits": {
             "history": [_visit_row(v, base, nextv, recs, now) for v in visits[:pcard.HIST_SHOWN]],
             "live": [_visit_row(v, base, nextv, recs, now) for v in vv["live"]],
@@ -822,7 +822,7 @@ async def api_patient_form_sign(request: Request, pid: int, key: str):
     deny, p = await _owned(pid)
     if deny is not None:
         return deny
-    if key not in psign.SIGNABLE:
+    if key not in forms.SIGNABLE:
         return msg_json(False, status=404)
     body = await api_body(request)
     code, field, sign = psign.parse(key, body)
@@ -835,7 +835,7 @@ async def api_patient_form_sign(request: Request, pid: int, key: str):
         data = await psign.make_pdf(p, key, _doc_lang(p, _s(body, "lang")), sign)
     except pdf.PdfError as e:
         return msg_json(False, e.code, status=503)
-    cat = next(f[4] for f in pcard.FORMS if f[0] == key)
+    cat = forms.form(key)[4]
     code = await _store_bytes(pid, psign.file_name(key, p), data, "application/pdf", cat)
     if code != "ok_doc":
         return _reply(code)
