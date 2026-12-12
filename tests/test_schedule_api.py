@@ -1142,6 +1142,31 @@ def suite_doctor_day(res: Result) -> None:
                                    (vas, "radiografie"))]
         c.post_json(f"/api/patients/{mar}/plan", plan_row("21", "Obturație compozit"))
         res.check("засев: сканы бланков легли", scans, ["ok_doc"] * 7)
+        # заказы в лабораторию: у Pavel — d2 со сроком после дня и просроченный (отправлен в день визита 40 дней
+        # назад), d3 и отменённый; у Ana — без врача; у Vasile — готовый; у Maria — принятый
+        lab_id = _j(c.post_json("/api/settings/lab/item", {"name": "Dental Lab Prim", "days": 3}))["data"]["id"]
+        lab_codes, nrs = [], {}
+
+        def order(tag: str, pid_: int, dk: str, sent: str, due: str, then: str = "") -> None:
+            r_ = c.post_json("/api/lab/order", {"pid": pid_, "lab_id": lab_id, "doctor_id": dk, "sent_on": sent,
+                                                "due_on": due, "items": [{"work": "Coroană", "teeth": [26]}]})
+            lab_codes.append(r_.msg)
+            oid = _j(r_)["data"]["id"]
+            nrs[tag] = _j(r_)["data"]["nr"]
+            if then == "anulat":
+                lab_codes.append(c.post_json(f"/api/lab/order/{oid}/cancel", {"why": "Renunțat"}).msg)
+            elif then:
+                lab_codes.append(c.post_json(f"/api/lab/order/{oid}/step", {"to": then}).msg)
+        order("vine", pav, "d2", today.isoformat(), ahead(5))
+        order("late", pav, "d2", past(40), past(35))
+        order("d3", pav, "d3", today.isoformat(), ahead(20))
+        order("off", pav, "d2", today.isoformat(), ahead(5), "anulat")
+        order("free", ana, "", past(2), today.isoformat())
+        order("gata", vas, "d2", past(5), past(1), "gata")
+        order("in", mar, "d2", past(5), past(1), "primit")
+        res.check("засев: заказы в лабораторию легли",
+                  lab_codes, ["ok_lab_new"] * 4 + ["ok_lab_cancel", "ok_lab_new", "ok_lab_new", "ok_lab_step",
+                                                    "ok_lab_new", "ok_lab_step"])
 
         m = day_model(c, day, doctor="d2")
         ids = {b["name"]: str(b["id"]) for b in _blocks(m["canvas"]) if b["kind"] == "appt"}
@@ -1186,10 +1211,22 @@ def suite_doctor_day(res: Result) -> None:
                     {"tooth": 45, "proc": "Obturație compozit", "work": False}], True))
         # набор ключей, а не «нет debt»: деньги вернулись бы и под другим
         # именем (balance, sold), а у Pavel долг 700 есть — было бы что везти.
-        res.check("денег в фактах нет: ни debt, ни ключа сверх девяти",
+        res.check("денег в фактах нет: ни debt, ни ключа сверх десяти",
                   sorted({k for v in x.values() for k in v}),
-                  ["anam", "denies", "docs", "last", "next", "noshow", "nth", "plan", "risks"])
+                  ["anam", "denies", "docs", "lab", "last", "next", "noshow", "nth", "plan", "risks"])
         res.check("Pavel: неявки за 12 месяцев — одна; отмена — не неявка", p.get("noshow"), [past(20)])
+        mark = lambda tag, state, due: {"nr": nrs[tag], "state": state, "due": due,  # noqa: E731
+                                        "work": "Coroană", "lab": "Dental Lab Prim"}
+        res.check("лаборатория: работа не в клинике — у врача заказа или без врача; срок первым; d3, отменённый "
+                  "и принятый — без метки",
+                  {n: x.get(ids[n], {}).get("lab") for n in ("Pavel Moraru", "Ana Nouă", "Vasile Lupu",
+                                                              "Maria Sanatoasa")},
+                  {"Pavel Moraru": [mark("late", "neprimita", past(35)), mark("vine", "vine", ahead(5))],
+                   "Ana Nouă": [mark("free", "neprimita", today.isoformat())],
+                   "Vasile Lupu": [mark("gata", "gata", past(1))],
+                   "Maria Sanatoasa": []})
+        res.check("лаборатория: у пациента без заказов — пусто", [x.get(e, {}).get("lab") for e in elena.values()],
+                  [[], []])
         who = {"Pavel Moraru": pav, "Ana Nouă": ana, "Vasile Lupu": vas, "Maria Sanatoasa": mar}
         res.check("бланки дня: три бланка × нет / подписан / план изменён после подписи / не нужен",
                   {**{n: [(d_["key"], d_["state"]) for d_ in x.get(ids[n], {}).get("docs", [])] for n in who},
@@ -1250,6 +1287,19 @@ def suite_doctor_day(res: Result) -> None:
         res.check("прошлый день: за визитом 40 дней назад отмена и неявка — не записи, следующая — день экрана",
                   (next_on(past(40)).get("date"), next_on(past(40)).get("time")), (day, "09:00"))
         m70 = day_model(c, past(70), doctor="d2")
+        res.check("прошлый день: заказ, отправленный в день визита или позже, — не метка этого визита",
+                  [(m_.get("extras") or {}).get(str(b["id"]), {}).get("lab")
+                   for m_ in (m70, day_model(c, past(40), doctor="d2")) for b in _blocks(m_["canvas"])
+                   if b["kind"] == "appt" and b["name"] == "Pavel Moraru"],
+                  [[], []])
+
+        def on_d3(d_: str, who_: str) -> list | None:
+            m_ = day_model(c, d_, doctor="d3")
+            return next(((m_.get("extras") or {}).get(str(b["id"]), {}).get("lab") for b in _blocks(m_["canvas"])
+                         if b["kind"] == "appt" and b["name"] == who_), None)
+        res.check("лаборатория у d3: свой заказ и заказ без врача — да, заказы d2 — нет",
+                  (on_d3(ahead(14), "Pavel Moraru"), on_d3(day, "Ana Nouă"), on_d3(day, "Ion Strain")),
+                  ([mark("d3", "vine", ahead(20))], [mark("free", "neprimita", today.isoformat())], []))
         res.check("прошлый день: бланки — как сейчас во вкладке «Documente», не на день экрана",
                   [(m70.get("extras") or {}).get(str(b["id"]), {}).get("docs") for b in _blocks(m70["canvas"])
                    if b["kind"] == "appt" and b["name"] == "Pavel Moraru"],

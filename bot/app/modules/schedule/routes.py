@@ -212,7 +212,7 @@ async def _day_model(d: date, doctor: str = "", f: str = "",
     m["canvas"] = pcanvas.model(d, rows, cards, _svc_colors, only=one)
     if one and one in eng.DOCTORS:
         # факты — только у дня одного врача, не в блоках канвы: те едут в каждом конверте живого канала
-        m["extras"] = await _visit_facts(d, rows)
+        m["extras"] = await _visit_facts(d, rows, one)
     m["minical"] = ppanel.minical(d, datetime.now(eng.TZ).date(), _RO_MONTHS,
                                   base=f"/admin/doctor/{doctor}" if doctor else "/admin/all",
                                   busy=await _busy_days(d, one))
@@ -231,15 +231,16 @@ async def _busy_days(d: date, doctor: str = "") -> set:
             and (not doctor or of_doctor(r, doctor))}
 
 
-async def _visit_facts(d: date, rows: list) -> dict:
-    """Факты карточки визита дня врача по id визита: риски, анамнез, план, визиты, неподписанные бланки."""
+async def _visit_facts(d: date, rows: list, dk: str) -> dict:
+    """Факты карточки визита дня врача `dk` по id визита: риски, анамнез, план, визиты, бланки, лаборатория."""
     own = [r for r in rows if r.get("patient_id") and r["source"] != "note"
            and r["status"] != "cancelled"]
     if not own:
         return {}
     day_start = datetime(d.year, d.month, d.day, tzinfo=eng.TZ)
-    f = await db.day_patient_facts(sorted({r["patient_id"] for r in own}), day_start,
-                                   day_start + timedelta(days=1), forms.DAY_CATS)
+    pids = sorted({r["patient_id"] for r in own})
+    f = await db.day_patient_facts(pids, day_start, day_start + timedelta(days=1), forms.DAY_CATS)
+    orders = await clab.day_orders(pids)
     pdf_ok = pdf.available()
     out: dict[str, dict] = {}
     for r in own:
@@ -272,6 +273,8 @@ async def _visit_facts(d: date, rows: list) -> dict:
             # неявка позже этого визита — и в тот же день — ему счёт не портит
             "noshow": [v["starts_at"].astimezone(eng.TZ).date().isoformat()
                        for v in f["noshow"].get(pid, []) if v["starts_at"] < r["starts_at"]],
+            # статус заказа — сегодняшний: на прошлом дне метка значит «до сих пор не в клинике»
+            "lab": clab.visit_marks(orders.get(pid, []), dk, d),
         }
     return out
 
