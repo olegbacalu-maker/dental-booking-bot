@@ -655,6 +655,10 @@ MUTATIONS = [
       "background: var(--red); color: var(--on-solid); font-size: var(--fs-s); font-weight: 700;")),
     ("белый на сплошной заливке держит", "_frontend/app/app.css",
      "\n.mut { background: var(--paint); color: var(--on-solid); }\n"),
+    ("белый на сплошной заливке держит", "_frontend/app/app.css",
+     "\n.mut { background: var(--green); color: white; }\n"),
+    ("наведение не осветляет заливку", "_frontend/app/app.css",
+     "\n.mut:focus-visible { filter: brightness(1.1); }\n"),
     # Заливка исхода без своего текста: белый ей даёт `.act button` / `.bstat` другим правилом.
     ("светлый цвет смысла заливкой", "app/static/css/panel.css",
      (".b-noshow{background:var(--red-t)}", ".b-noshow{background:var(--red)}")),

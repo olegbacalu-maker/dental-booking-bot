@@ -2265,11 +2265,11 @@ def suite(res: Result) -> None:
     solid_mark = {".side nav a .dot.ok", ".nowline", ".pdot.on", ".dp-tpls .tpl-dirty", ".rg .rg-dot",
                   ".rg .rg-lamp.low .rg-prog i", ".rg-set .rg-item.low .rg-prog i", ".dp-rail .rg-n.dot",
                   ".st-dot", ".dp-react-root .dp-svc-mat .st-dot, .st-dot"}
-    fills = [(name, sel.strip(), m.group(1), t.group(1) if t else "")
+    fills = [(name, sel.strip(), m.group(1), (t.group(1) or "--on-solid") if t else "")
              for name, sel, body in rules
              if (m := re.search(r"(?<![-\w])background(?:-color)?\s*:\s*var\((--[\w-]+)\)\s*(?:!important\s*)?(?=;|$)",
                                 body.strip()))
-             for t in [re.search(r"(?<![-\w])color\s*:\s*var\((--[\w-]+)\)", body)]]
+             for t in [re.search(r"(?<![-\w])color\s*:\s*(?:var\((--[\w-]+)\)|(white)\b)", body)]]
     weak, seen_inline = [], set()
     for name, sel, fill, text in fills:
         if text != "--on-solid" and not (fill in light and text):
@@ -2296,7 +2296,7 @@ def suite(res: Result) -> None:
     res.ok("якоря заливок без текста не протухли", not gone,
            "в списках, но в таблицах такой заливки нет: " + ", ".join(gone))
     lit = [f"{name}: {sel[-50:]}" for name, sel, body in rules
-           if (":hover" in sel or ":active" in sel)
+           if any(s in sel for s in (":hover", ":active", ":focus"))
            for m in re.finditer(r"brightness\(\s*([\d.]+)\s*\)", body) if float(m.group(1)) > 1]
     res.ok("наведение не осветляет заливку", not lit,
            "светлее заливка — бледнее белый текст на ней: наведение темнее, brightness меньше 1: "
