@@ -269,7 +269,7 @@ async def _visit_facts(d: date, rows: list) -> dict:
                      for it in f["plan"].get(pid, [])],
             # то же правило, что у вкладки «Documente»: [{key, state none|stale, sign}], всё подписано — []
             "docs": forms.marks(f["docs"].get(pid, []), f["plan"].get(pid, []), anam, pdf_ok),
-            # неявки за 12 месяцев до дня экрана, раньше начала этого визита: свежие первыми
+            # неявка позже этого визита — и в тот же день — ему счёт не портит
             "noshow": [v["starts_at"].astimezone(eng.TZ).date().isoformat()
                        for v in f["noshow"].get(pid, []) if v["starts_at"] < r["starts_at"]],
         }

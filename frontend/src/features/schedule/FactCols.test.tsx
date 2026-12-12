@@ -269,9 +269,9 @@ describe('день врача: неявки за 12 месяцев', () => {
   it('число румынской формой, значок неявки, тон предупреждения; даты — в подсказке, другой год — с годом', () => {
     show({ 1: { ...PAVEL, noshow: NOSHOW.slice(0, 1) }, 2: { ...ANA, noshow: NOSHOW } })
     expect([ns(flow(1))!.textContent, ns(flow(1))!.title])
-      .toEqual(['1 neprezentare în 12 luni', 'Nu a venit: 02.09'])
+      .toEqual(['1 neprezentare în 12 luni', '1 neprezentare în 12 luni · Nu a venit: 02.09'])
     expect([ns(flow(2))!.textContent, ns(flow(2))!.title])
-      .toEqual(['3 neprezentări în 12 luni', 'Nu a venit: 02.09, 15.07, 20.12.2025'])
+      .toEqual(['3 neprezentări în 12 luni', '3 neprezentări în 12 luni · Nu a venit: 02.09, 15.07, 20.12.2025'])
     expect(ns(flow(1))!.className).toBe('vf-chip amber vf-ns')
     expect(ns(flow(1))!.querySelector('path')!.getAttribute('d')).toBe(/d='([^']+)'/.exec(ICONS.ban)![1])
   })

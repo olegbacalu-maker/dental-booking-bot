@@ -93,14 +93,14 @@ function planGroups(x: VisitFacts) {
   return [...by.entries()]
 }
 
-/** Неявки за 12 месяцев: в полосе — без «în 12 luni»; даты — в подсказке. */
+/** Неявки за 12 месяцев: в полосе — без «în 12 luni»; подсказка полная — её же берёт «+N». */
 function noshowRow(x: VisitFacts, date: string, strip: boolean) {
   if (!x.noshow.length) return null
   const n = roCount(x.noshow.length, T.noshow)
   const full = `${n} ${T.inYear}`
   const on = `${T.noshowOn}: ${x.noshow.map((d) => shortDay(d, date)).join(', ')}`
   return (
-    <span className="vf-chip amber vf-ns" title={strip ? `${full} · ${on}` : on}>
+    <span className="vf-chip amber vf-ns" title={`${full} · ${on}`}>
       <Icon name="ban" />{strip ? n : full}
     </span>
   )
