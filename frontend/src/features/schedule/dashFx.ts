@@ -212,14 +212,37 @@ export function useFitAppts(
       a.classList.toggle('thin', a.clientWidth > 0 && a.clientWidth < THIN_W)
       a.classList.toggle('vf-strip', a.classList.contains('has-vf') && a.offsetWidth > 0 && a.offsetWidth < VF_FLOW_W)
       a.classList.remove('slim', 'duo', 'tiny', 'micro', 'bare')
+      /* ступень — как без карандаша в строке: иначе она зависела бы от прошлого замера и прыгала на опросе */
+      a.classList.toggle('pen-corner', a.classList.contains('has-pen'))
       if (over(a)) a.classList.add('slim', 'duo')
       if (over(a)) a.classList.remove('duo')
       if (over(a)) a.classList.add('tiny')
       if (over(a)) a.classList.add('micro')
       if (over(a)) a.classList.add('bare')
+      fitPen(a)
       fitFacts(a)
     }
   }, [body, tick, deps, view, marks, marks2, zoom, marks3])
+}
+
+/** Имени рядом с карандашом бланков остаётся меньше этого (px) — карандаш уходит меткой в угол плитки. */
+export const PEN_NAME_MIN = 20
+
+/** Карандаш бланков: в строке имени, пока имени хватает места и ступень та же, иначе меткой в углу (`pen-corner`). */
+export function fitPen(a: HTMLElement): void {
+  a.classList.remove('pen-corner')
+  const b = a.querySelector<HTMLElement>(':scope > b')
+  const pen = b?.querySelector<HTMLElement>(':scope > .vf-pen')
+  if (!b || !pen || !a.clientWidth || a.classList.contains('bare')) return
+  const nm = b.querySelector<HTMLElement>(':scope > .vf-nm')
+  const br = b.getBoundingClientRect()
+  const nr = nm?.getBoundingClientRect()
+  /* короткое имя целиком — не урезано, даже если уже порога */
+  const cut = !!nm && !!nr && nm.scrollWidth > nm.clientWidth + 1 && Math.min(nr.right, br.right) - nr.left < PEN_NAME_MIN
+  if (cut || a.scrollHeight > a.clientHeight
+    || pen.getBoundingClientRect().right > Math.min(br.right, a.getBoundingClientRect().right) + 0.5) {
+    a.classList.add('pen-corner')
+  }
 }
 
 /** Факты (`FactCols`, `FactStrip`): лишнее прячется с конца в «+N»; мерить после ступени, у каждого списка. */

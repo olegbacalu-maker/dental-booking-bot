@@ -173,24 +173,30 @@ FACTS = r"""(() => {
         if (mr.right > cr.right + 1 || mr.bottom > cr.bottom + 0.5) cut.push(ln + ': «+N» срезан краем');
       } else if (hid) cut.push(ln + ': спрятано ' + hid + ', а «+N» нет');
     }
-    /* карандаш бланков (утверждение 19): значок виден, внутри блока, не срезан краем строки имени и цветом
-       карандаша — общее правило значков имени красит svg серым */
+    /* карандаш бланков (утверждение 19): значок виден, внутри блока, цветом карандаша — общее правило значков имени
+       красит svg серым; в строке — не срезан ею и имени оставил порог, в углу (абсолютный) — не на зубе и не на значке */
     const pn = b && b.querySelector(':scope > .vf-pen');
     let pen = null;
     if (pn) {
       const pr = pn.getBoundingClientRect(), ico = pn.querySelector('svg');
       const ir = vis(ico) ? ico.getBoundingClientRect() : null;
       const br = b.getBoundingClientRect();
+      const on = (e) => vis(e) && (() => { const z = e.getBoundingClientRect();
+        return Math.min(pr.right, z.right) - Math.max(pr.left, z.left) > 0.5 && Math.min(pr.bottom, z.bottom) - Math.max(pr.top, z.top) > 0.5 })();
       pen = { shown: vis(pn) && !!ir && ir.width > 1 && ir.height > 1,
         inside: pr.left >= r.left - 0.5 && pr.right <= r.right + 0.5 && pr.top >= r.top - 0.5 && pr.bottom <= r.bottom + 0.5,
         clip: pr.right > br.right + 0.5 || pr.left < br.left - 0.5, h: Math.round(ir ? ir.height : 0),
-        ink: !!ico && getComputedStyle(ico).color === getComputedStyle(pn).color };
+        ink: !!ico && getComputedStyle(ico).color === getComputedStyle(pn).color,
+        corner: getComputedStyle(pn).position === 'absolute',
+        nameCut: nm !== b && nm.scrollWidth > nm.clientWidth + 1,
+        onTooth: on(a.querySelector(':scope > .apact')), onStt: on(a.querySelector(':scope > .stt')) };
     }
     const ctl = a.classList.contains('gctl');
     out.push({ title: a.getAttribute('title') || '', mode, has: a.classList.contains('has-vf'), flow,
       strip: strips.length > 0, ctl, thin: a.classList.contains('thin'),
       w: Math.round(r.width), nameW, cut, more, ell, tag: !!(b && b.querySelector('.groom:not(.gctl-tag)')),
-      pen, penTiny: !!pn && mode === 'tiny' && !ctl, penCtl: !!pn && ctl, lab: a.querySelectorAll('.vf-lab').length });
+      pen, penTiny: !!pn && mode === 'tiny' && !ctl, penCtl: !!pn && ctl, penCorner: !!pen && pen.corner,
+      lab: a.querySelectorAll('.vf-lab').length });
   }
   return JSON.stringify(out);
 })()"""
@@ -398,7 +404,9 @@ def verdict(view: str, m: dict, rows: list = ROWS) -> list[str]:
 # какую ступень главной карандаш обязан пройти — по первому проходу стенда
 MAIN_PENS = ("penTiny",)
 NEED_WORD = {"flow": "потока", "strip": "полосы", "penTiny": "карандаша на ступени tiny основной дорожки",
-             "penCtl": "карандаша на полосе Control"}
+             "penCtl": "карандаша на полосе Control", "penCorner": "метки бланков в углу"}
+# `dashFx.PEN_NAME_MIN`: имени рядом с карандашом в строке не меньше
+PEN_NAME_MIN = 20
 
 
 def verdict_facts(m: dict, expect: int, need: tuple = ()) -> list[str]:
@@ -456,17 +464,21 @@ def pens_count(m: dict) -> list[str]:
 
 
 def pen_bad(f: dict, who: str, dur: int) -> list[str]:
-    """Утверждение 19 у одного блока: карандаш виден, внутри блока, не срезан строкой имени, своим цветом."""
+    """Утверждение 19 у одного блока: карандаш в строке имени или меткой в углу — виден, в блоке, своим цветом."""
     pen, bad = f["pen"], []
     if not pen or f["mode"] == "bare":
         return bad
     where = f"{who} ({dur}′, {f['mode']}{', Control' if f['ctl'] else ''}, {f['w']}px)"
     if not pen["shown"]:
-        bad.append(f"{where}: карандаш бланков не виден")
+        bad.append(f"{where}: карандаш бланков не виден{' (метка в углу)' if pen['corner'] else ''}")
     elif not pen["inside"]:
         bad.append(f"{where}: карандаш за краем блока")
-    elif pen["clip"]:
+    elif pen["corner"] and (pen["onTooth"] or pen["onStt"]):
+        bad.append(f"{where}: метка бланков на {'кнопке зуба' if pen['onTooth'] else 'значке статуса'}")
+    elif not pen["corner"] and pen["clip"]:
         bad.append(f"{where}: карандаш срезан краем строки имени")
+    elif not pen["corner"] and pen["nameCut"] and f["nameW"] < PEN_NAME_MIN:
+        bad.append(f"{where}: карандаш в строке оставил имени {f['nameW']}px — нужна метка в углу")
     if pen["shown"] and not pen["ink"]:
         bad.append(f"{where}: значок карандаша не его цветом")
     return bad
@@ -643,7 +655,7 @@ def run(bot: pathlib.Path | None, label: str) -> list[str]:
             for view in VIEWS:
                 m = measure(page, c, view, day)
                 lanes = json.loads(page.js(LANES))
-                bad = verdict_control(lanes) + verdict_pens(m, ("penCtl",))
+                bad = verdict_control(lanes) + verdict_pens(m, ("penCtl", "penCorner"))
                 modes = "  ".join(f"{dur_of(b)}′={b['mode']}:{round(b['right'] - b['left'])}px{'/C' if b['ctl'] else ''}"
                                   f"{'/thin' if b['thin'] else ''}"
                                   f"{'' if b['odo'] else '/без зуба'}" for b in lanes)
@@ -703,6 +715,17 @@ _PAD_COL = """
 _PEN_TINY = """
 .gappt.tiny b .vf-pen svg{display:none !important}
 .gappt:not(.tiny) b .vf-pen svg{color:var(--text3) !important}
+"""
+
+
+# Седьмая и восьмая пары: метки в углу нет — снята, или карандаш оставлен в строке имени, как было до метки.
+# Утверждение 19 обязано увидеть и пропажу, и имя, съеденное карандашом.
+_PEN_CORNER = """
+.gappt.pen-corner > b > .vf-pen{display:none !important}
+"""
+_PEN_INLINE = """
+.gcol .gappt.has-pen.pen-corner:not(.bare):not(.gnote) > b{display:flex !important;align-items:center;min-width:0}
+.gappt.pen-corner > b > .vf-pen{position:static !important;margin-left:2px !important}
 """
 
 
@@ -770,6 +793,21 @@ def main(argv: list[str]) -> int:
     seen_pen = all(any(w in p and (not main or " главная: " in p) for p in pen)
                    for w in ("карандаш бланков не виден", "значок карандаша не его цветом") for main in (False, True))
     print(f"пара: карандаш на tiny и его цвет {'видны (красное)' if seen_pen else 'НЕ ВИДНЫ — стенд слеп'}")
+    copy = broken_tree(_PEN_CORNER, b".pen-corner")
+    try:
+        corner = run(copy, "без метки")
+    finally:
+        shutil.rmtree(copy.parent, ignore_errors=True)
+    # Control micro на главной уходит в угол всегда — пропажа обязана быть видна там
+    seen_corner = any("карандаш бланков не виден (метка в углу)" in p and " Control: " in p for p in corner)
+    print(f"пара: метка в углу снята {'видна (красное)' if seen_corner else 'НЕ ВИДНА — стенд слеп'}")
+    copy = broken_tree(_PEN_INLINE, b".pen-corner")
+    try:
+        inline = run(copy, "метка в строке")
+    finally:
+        shutil.rmtree(copy.parent, ignore_errors=True)
+    seen_inline = any("нужна метка в углу" in p or "карандаш за краем блока" in p for p in inline)
+    print(f"пара: карандаш в строке вместо метки {'виден (красное)' if seen_inline else 'НЕ ВИДЕН — стенд слеп'}")
     copy = broken_tree(_TIPS_OFF, b".vf-col")
     try:
         tips = run(copy, "поток без мыши")
@@ -777,7 +815,8 @@ def main(argv: list[str]) -> int:
         shutil.rmtree(copy.parent, ignore_errors=True)
     seen_tips = all(any(f"«{k}» (поток" in p and "подсказка блока" in p for p in tips) for k in TIP_KINDS)
     print(f"пара: подсказки строк потока под блоком {'видны (красное)' if seen_tips else 'НЕ ВИДНЫ — стенд слеп'}")
-    return 1 if problems or not (seen and seen_cols and seen_odo and seen_pad and seen_pen and seen_tips) else 0
+    return 1 if problems or not (seen and seen_cols and seen_odo and seen_pad and seen_pen and seen_corner
+                                 and seen_inline and seen_tips) else 0
 
 
 if __name__ == "__main__":

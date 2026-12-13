@@ -1,7 +1,9 @@
 import { act, render } from '@testing-library/react'
 import { createElement, useRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CELL_MAX, CELL_MIN, VF_FLOW_W, cellPx, clinicNow, nowlineRows, useCardView, useFitAppts, waitLabel } from './dashFx'
+import {
+  CELL_MAX, CELL_MIN, PEN_NAME_MIN, VF_FLOW_W, cellPx, clinicNow, nowlineRows, useCardView, useFitAppts, waitLabel,
+} from './dashFx'
 
 describe('dashFx — высота часа', () => {
   it('держится между полом и потолком', () => {
@@ -153,5 +155,76 @@ describe('dashFx — поток фактов или полоса', () => {
     const { container } = render(createElement(Cards, { widths: [VF_FLOW_W - 1, VF_FLOW_W, 300, 0] }))
     expect([...container.querySelectorAll('.gappt')].map((a) => a.classList.contains('vf-strip')))
       .toEqual([true, false, false, false])
+  })
+})
+
+describe('dashFx — карандаш бланков: в строке имени или меткой в углу', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+
+  /* jsdom геометрию не считает: края узлов — `data-r` «левый,правый», ширина плитки — `data-w`, имя — `data-sw` /
+     `data-cw` (сколько просит и сколько видно) */
+  type Tile = { w: number; b: string; nm: string; sw: number; cw: number; pen: string }
+  function Pens({ tiles }: { tiles: Tile[] }) {
+    const body = useRef<HTMLDivElement>(null)
+    useFitAppts(body, 0, tiles)
+    return createElement('div', { ref: body }, tiles.map((t, i) =>
+      createElement('div', { key: i, className: 'gappt has-pen', 'data-w': t.w, 'data-r': `0,${t.w}` },
+        createElement('b', { 'data-r': t.b },
+          createElement('span', { className: 'vf-nm', 'data-r': t.nm, 'data-sw': t.sw, 'data-cw': t.cw }, 'Nume'),
+          createElement('a', { className: 'vf-pen', 'data-r': t.pen })))))
+  }
+  const mock = () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function r(this: Element) {
+      const [l, rr] = (this.getAttribute('data-r') ?? '0,0').split(',').map(Number) as [number, number]
+      return { left: l, right: rr, top: 0, bottom: 10, width: rr - l, height: 10, x: l, y: 0, toJSON: () => ({}) }
+    })
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function w(this: HTMLElement) {
+      return Number(this.dataset.cw ?? this.dataset.w ?? 0)
+    })
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function w(this: HTMLElement) {
+      return Number(this.dataset.sw ?? 0)
+    })
+  }
+
+  it('имя урезано ниже порога или карандаш не влез — метка в углу; имя целиком или хватает — в строке', () => {
+    mock()
+    const left = PEN_NAME_MIN - 8
+    const { container } = render(createElement(Pens, { tiles: [
+      { w: 100, b: '10,90', nm: `10,${10 + left}`, sw: 60, cw: left, pen: '26,42' },
+      { w: 100, b: '10,90', nm: '10,40', sw: 60, cw: 30, pen: '44,60' },
+      { w: 100, b: '10,90', nm: '10,25', sw: 15, cw: 15, pen: '29,45' },
+      { w: 42, b: '10,30', nm: '10,10', sw: 0, cw: 0, pen: '40,50' },
+      { w: 0, b: '0,0', nm: '0,0', sw: 60, cw: 0, pen: '0,0' },
+    ] }))
+    expect([...container.querySelectorAll('.gappt')].map((a) => a.classList.contains('pen-corner')))
+      .toEqual([true, false, false, true, false])
+  })
+
+  it('ступень меряется как без карандаша в строке: блок, которому он стоил бы ступени, несёт метку', () => {
+    mock()
+    /* jsdom высоты не считает: блок «переполнен», пока карандаш в строке и ступень полная */
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function h(this: HTMLElement) {
+      return this.classList.contains('gappt') && !this.classList.contains('pen-corner') && !this.classList.contains('slim')
+        ? 99 : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function h(this: HTMLElement) {
+      return this.classList.contains('gappt') ? 58 : 0
+    })
+    const wide = { w: 100, b: '10,90', nm: '10,60', sw: 50, cw: 50, pen: '64,80' }
+    const { container, rerender } = render(createElement(Pens, { tiles: [wide] }))
+    const cls = () => container.querySelector('.gappt')!.className
+    expect(cls()).toBe('gappt has-pen pen-corner')
+    rerender(createElement(Pens, { tiles: [{ ...wide }] }))
+    expect(cls()).toBe('gappt has-pen pen-corner')
+  })
+
+  it('метка — тот же узел карандаша: новый замер возвращает его в строку', () => {
+    mock()
+    const narrow = { w: 100, b: '10,90', nm: '10,14', sw: 60, cw: 4, pen: '18,34' }
+    const { container, rerender } = render(createElement(Pens, { tiles: [narrow] }))
+    expect(container.querySelector('.gappt')!.classList.contains('pen-corner')).toBe(true)
+    rerender(createElement(Pens, { tiles: [{ ...narrow, nm: '10,60', cw: 50, pen: '64,80' }] }))
+    expect(container.querySelector('.gappt')!.classList.contains('pen-corner')).toBe(false)
+    expect(container.querySelectorAll('.vf-pen')).toHaveLength(1)
   })
 })
