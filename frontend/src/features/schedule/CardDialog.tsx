@@ -187,15 +187,18 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
   const [justDone, setJustDone] = useState(false)
   const nextAsk = !!onNext && !note && card.status === DONE && !!card.pid
   /* «Adaugă programare» у незавершённого визита: тот же блок недель на месте списка действий */
-  const [adding, setAdding] = useState(false)
+  const [addOpen, setAdding] = useState(false)
   const addable = !!onNext && !note && card.status !== DONE && !!card.pid
-  const nxWant = nextAsk || (adding && addable)
+  const adding = addOpen && addable
+  const nxWant = nextAsk || adding
   /* блок следующего визита: `null` — ответ в пути (место под блок уже занято),
      `m: null` — блока не будет (сервер отказал или не ответил, `why` — его слово) */
   const [nx, setNx] = useState<{ m: NextModel | null; why?: string } | null>(null)
   const [nxMore, setNxMore] = useState(false)
   const [nxBusy, setNxBusy] = useState(false)
   const [nxFail, setNxFail] = useState('')
+  /* визит завершили со второго места, пока блок раскрыт: раскрытие гаснет вместе с кнопкой (на рендере, как пересев) */
+  if (addOpen && !addable) { setAdding(false); setNxMore(false) }
   const waAsk = wa && !note && card.callable && !!card.pid
   /* текст для WhatsApp: `null` — в пути (чип стоит выключенным), `false` — не пришёл */
   const [waText, setWaText] = useState<WaText | null | false>(null)
@@ -371,7 +374,7 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
     void whenAct(a, (to, by) => {
       void onStatus(to, by).then((ok) => {
         if (!ok) return
-        if (a.to === DONE) { setJustDone(true); setAdding(false) } else onClose()
+        if (a.to === DONE) { setJustDone(true); setAdding(false); setNxMore(false) } else onClose()
       })
     })
   }
