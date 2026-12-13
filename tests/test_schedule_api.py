@@ -201,6 +201,15 @@ def suite_day_parity(res: Result) -> None:
                m["canvas"] == canvas_panel,
                f"колонки {[x['id'] for x in m['canvas'].get('columns', [])]} против "
                f"{[x['id'] for x in canvas_panel.get('columns', [])]}")
+        visits = [b for b in _blocks(canvas_panel) if b["kind"] == "appt"]
+        res.ok("засев: на канве панели визиты, и у каждого фиша", len(visits) >= 2 and all(b["pid"] for b in visits),
+               f"{[(b['name'], b['pid']) for b in visits]}")
+        # сканов, плана и анкеты в засеве нет: ждут Acord 195 и опросник, согласие к плану не нужно
+        res.check("карандаш на главной и «Programări»: блок визита с фишей несёт неподписанные бланки",
+                  {b["name"]: [(d_["key"], d_["state"]) for d_ in b.get("docs", [])] for b in visits},
+                  {b["name"]: [("acord195", "none"), ("chestionar", "none")] for b in visits})
+        res.ok("у заметки стойки бланков нет",
+               all("docs" not in b for b in _blocks(canvas_panel) if b["kind"] == "note"), "docs у заметки")
         d2_ids = sorted(b["id"] for x in canvas_panel["columns"] if x["id"] == "d2"
                         for b in x["blocks"])
         one = day_model(c, day, doctor="d2")["canvas"]
@@ -1262,6 +1271,14 @@ def suite_doctor_day(res: Result) -> None:
                   {n: [(d_["key"], d_["state"], d_["sign"]) for d_ in x.get(ids[n], {}).get("docs", [])]
                    for n in [*who, "Elena Doua"]},
                   {n: tab(pid_) for n, pid_ in [*who.items(), ("Elena Doua", ele)]})
+        all_blk = {str(b["id"]): b for b in _blocks(m_all["canvas"]) if b["kind"] == "appt"}
+        res.ok("засев: у дня врача есть бланки без подписи — иначе проверка ниже пустая",
+               any(f_["docs"] for f_ in x.values()), f"{[f_['docs'] for f_ in x.values()]}")
+        res.check("бланки: блок дня врача, его карточка, общий день и живая главная — те же, что в фактах; "
+                  "всё подписано — ключа нет",
+                  {i: (blk[i].get("docs"), m["cards"][i].get("docs"), all_blk[i].get("docs"),
+                       live_blk[i].get("docs")) for i in x},
+                  {i: (f_["docs"] or None,) * 4 for i, f_ in x.items()})
         res.check("опросник без анамнеза на экране не подписать — нечего печатать",
                   [d_["sign"] for e in (ids["Vasile Lupu"], elena.get("13:00", ""))
                    for d_ in x.get(e, {}).get("docs", []) if d_["key"] == "chestionar"],

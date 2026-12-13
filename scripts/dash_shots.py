@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Стенд в Edge: живое обновление панели дня — приезд записи, тихий неизменный день, перенос у A виден B."""
+"""Стенд в Edge: живое обновление панели дня — приезд записи, тихий день, перенос у A и подпись бланка видны B."""
 import argparse
 import json
 import os
@@ -18,6 +18,7 @@ from odo_shots import CDP, Page, login_cookie, start_edge  # noqa: E402
 from harness import Client, Server, clinic_today  # noqa: E402
 
 WIDE = (1500, 950)
+PNG = b"\x89PNG\r\n\x1a\n" + b"x" * 64
 # Свой порт отладки (9337 и 9338 — у соседних стендов): запуск на занятом
 # молча подключился бы к ЧУЖОМУ браузеру.
 PORT = 9339
@@ -53,6 +54,9 @@ CHECK_JS = """(() => {
        снимают ТЕМ ЖЕ кадром, каким заметили приезд. */
     marked: Array.from(document.querySelectorAll('.fresh'))
       .map(e => e.getAttribute('data-appt')),
+    /* карандаш бланков после имени: номера блоков, у которых он есть */
+    pens: Array.from(document.querySelectorAll('.gridbody [data-appt] > b > .vf-pen'))
+      .map(p => p.closest('[data-appt]').getAttribute('data-appt')),
     /* ⚠️ КЛАССЫ, а не только тексты: за окно тишины визит законно уезжает в
        прошлое, и меняется ровно класс строки. Без него «изменилось ничего из
        наблюдаемого» означало бы «я смотрю не туда», а не «день не менялся». */
@@ -252,11 +256,15 @@ def run(out: pathlib.Path) -> int:
                 print("⚠️  час вне графика клиники: проверки линии «сейчас» "
                       "пропущены (стенд запущен не в рабочее время)")
             line_n = 1 if in_hours else 0
+            # сканов в засеве нет: карандаш ждут оба визита, у заметки стойки его нет
+            visits = json.loads(page.js("JSON.stringify([...document.querySelectorAll("
+                                        "'.gridbody .gappt:not(.gnote)[data-appt]')]"
+                                        ".map(b => b.getAttribute('data-appt')))"))
             st = scene(page, "01_panel", {
                 "react": True, "live_wrap": False, "nowlines": line_n,
                 "agenda_count": "2 programări",
-                "desk": True,
-            })
+                "desk": True, "pens": visits,
+            }, "" if len(visits) == 2 else f"визитов на сетке {len(visits)}, ждали 2")
             base_geom = st["geom"]
             before = set(st["appts"])
 
@@ -378,6 +386,41 @@ def run(out: pathlib.Path) -> int:
                   f"{moved_at if moved_at is None else round(moved_at, 2)} с; "
                   f"кадров снято {len(frames)}")
             page_b.png(out / "05_two_clients_B.png")
+
+            # --- 6. подпись в фише со второго места: у B карандаш уходит следующим опросом, дальше 204 ---
+            day_m = json.loads(other.get(f"/api/schedule/day?date={day}").body)["data"]
+            mar = next(b for col in day_m["canvas"]["columns"] for b in col["blocks"]
+                       if b.get("name") == "Maria Rusu")
+            was = json.loads(page_b.js(CHECK_JS))
+            bad = "" if str(mar["id"]) in was["pens"] else f"до подписи у B карандаша нет: {was['pens']!r}"
+            cdp_b.events = []
+            signed = [other.post_file(f"/api/patients/{mar['pid']}/documents", "file", f"{cat}.png", PNG,
+                                      mime="image/png", category=cat).msg for cat in ("acord195", "chestionar")]
+            if signed != ["ok_doc", "ok_doc"]:
+                bad += f" · сканы не легли: {signed!r}"
+            t0, gone_at = time.time(), None
+            while time.time() - t0 < TICK:
+                cdp_b.drain(1.0)
+                if str(mar["id"]) not in json.loads(page_b.js(CHECK_JS))["pens"]:
+                    gone_at = time.time() - t0
+                    break
+            # следующий опрос после подписи ничего не меняет — канал обязан ответить 204
+            cdp_b.drain(TICK)
+            now_b = json.loads(page_b.js(CHECK_JS))
+            codes = [e["params"]["response"]["status"] for e in cdp_b.events
+                     if e["method"] == "Network.responseReceived"
+                     and "/api/schedule/live" in e["params"]["response"]["url"]]
+            if gone_at is None:
+                bad += f" · у B карандаш Maria Rusu не ушёл за {TICK:.0f} с"
+            if sorted(set(now_b["pens"]) ^ set(was["pens"])) != [str(mar["id"])]:
+                bad += f" · карандаши B: было {was['pens']!r}, стало {now_b['pens']!r} — ушёл не тот"
+            if codes.count(200) != 1 or codes.index(200) == len(codes) - 1 or set(codes[codes.index(200) + 1:]) != {204}:
+                bad += f" · коды канала B после подписи: {codes!r} (ждали один 200 и за ним 204)"
+            if now_b["geom"] != was["geom"]:
+                bad += " · у B поехали блоки"
+            scene(page_b, "06_sign_B", {"nowlines": line_n}, bad)
+            print(f"    карандаш ушёл у B через {gone_at if gone_at is None else round(gone_at, 2)} с; "
+                  f"коды канала B: {codes}")
     finally:
         for p in (proc, proc_b):
             if p is not None:

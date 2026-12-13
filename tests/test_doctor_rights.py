@@ -14,6 +14,7 @@ from harness import (Client, Result, Server, add_appt, appt_id, clinic_today,
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "bot"))
 
 NO_KEY = {"ADMIN_KEY": ""}          # без него издание уходит веткой ADMIN_KEY
+PNG = b"\x89PNG\r\n\x1a\n" + b"x" * 64
 
 # Врачи клиники прогона (`fixtures/clinic_test.json`): d2 и d3 активны.
 D2, D3 = "Dr. Activ Doi", "Dr. Activ Trei"
@@ -143,6 +144,24 @@ def suite_journal(res: Result) -> None:
                        {"X-DP-Hash": med.get(f"/api/schedule/live?screen=panel&date={day}")
                         .header("X-DP-Hash")}).status == 204,
                "один и тот же день у одного человека даёт разный отпечаток")
+        pens = lambda lv: sorted(b["name"] for col in lv["canvas"]["columns"]  # noqa: E731
+                                 for b in col["blocks"] if b.get("docs"))
+        res.check("панель: карандаш бланков — только на его визитах; у директора — и на чужом",
+                  (pens(live), pens(panel_live(boss, day))),
+                  (["Ion Popa", "Vasile Lupu"], ["Ion Popa", "Maria Rusu", "Vasile Lupu"]))
+        # карандаш меняет подпись: скан Acord 195 со второго места доезжает до врача следующим опросом
+        url = f"/api/schedule/live?screen=panel&date={day}"
+        was = med.get(url).header("X-DP-Hash")
+        res.check("скан Acord 195 Ion Popa лёг",
+                  boss.post_file(f"/api/patients/{pid_by_phone(boss, '069170170')}/documents", "file",
+                                 "acord195.png", PNG, mime="image/png", category="acord195").msg, "ok_doc")
+        r = med.get(url, {"X-DP-Hash": was})
+        ion = next((b for col in (_j(r)["data"]["canvas"]["columns"] if r.status == 200 else [])
+                    for b in col["blocks"] if b.get("name") == "Ion Popa"), {})
+        res.check("подпись: следующий опрос врача — 200, в карандаше Ion Popa остался опросник",
+                  (r.status, [d_["key"] for d_ in ion.get("docs", [])]), (200, ["chestionar"]))
+        res.check("подпись: опрос после неё без изменений — снова 204",
+                  med.get(url, {"X-DP-Hash": r.header("X-DP-Hash")}).status, 204)
         res.check("канва панели — только его колонка",
                   _col_ids(_j(med.get(f"/api/schedule/canvas?date={day}"))["data"]), ["d2"])
         week = _j(med.get(f"/api/schedule/week?date={day}"))["data"]

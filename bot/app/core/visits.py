@@ -285,6 +285,11 @@ def lab_fields(marks: list | None) -> dict:
     return {"lab": marks} if marks else {}
 
 
+def docs_fields(marks: list | None) -> dict:
+    """Неподписанные бланки визита (`core/forms.marks`) — карандаш на плитке; всё подписано — ключа нет."""
+    return {"docs": marks} if marks else {}
+
+
 def room_fields(r) -> dict:
     """Кабинет, который запись занимает сейчас; показывать ли — решает экран."""
     rid = eng.appt_room(r)
@@ -303,8 +308,8 @@ def service_options(r) -> list[dict]:
             for k, v in eng.SERVICES.items() if not service_refusal(r, k)]
 
 
-def _collect_cards(rows: list, labs: dict | None = None) -> dict:
-    """Карточки окна визита по всем записям дня, кроме заметок (отменённые возвращают из «Lista zilei»); `labs` — по id."""
+def _collect_cards(rows: list, labs: dict | None = None, docs: dict | None = None) -> dict:
+    """Карточки окна визита по всем записям дня, кроме заметок (отменённые возвращают из «Lista zilei»); `labs`, `docs` — по id."""
     cards: dict = {}
     for r in rows:
         if r["source"] == "note":
@@ -333,6 +338,7 @@ def _collect_cards(rows: list, labs: dict | None = None) -> dict:
             **room_fields(r),
             **step_fields(r),
             **lab_fields((labs or {}).get(r["id"])),
+            **docs_fields((docs or {}).get(r["id"])),
         }
     return cards
 

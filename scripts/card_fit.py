@@ -350,7 +350,7 @@ def measure(page: Page, c: Client, view: str, day: str, doctor: str = "") -> dic
     page.go(f"/admin/doctor/{doctor}?date={day}" if doctor else f"/admin?date={day}")
     time.sleep(1.0)
     m = json.loads(page.js(MEASURE))
-    m["facts"] = json.loads(page.js(FACTS)) if doctor else []
+    m["facts"] = json.loads(page.js(FACTS))
     m["tips"] = json.loads(page.js(TIPS)) if doctor else []
     return m
 
@@ -395,6 +395,8 @@ def verdict(view: str, m: dict, rows: list = ROWS) -> list[str]:
 
 
 # у пациентов засева бланков нет: «Acord 195» ждут у всех, карандаш — у каждой карточки дня врача
+# какую ступень главной карандаш обязан пройти — по первому проходу стенда
+MAIN_PENS = ("penTiny",)
 NEED_WORD = {"flow": "потока", "strip": "полосы", "penTiny": "карандаша на ступени tiny основной дорожки",
              "penCtl": "карандаша на полосе Control"}
 
@@ -405,25 +407,13 @@ def verdict_facts(m: dict, expect: int, need: tuple = ()) -> list[str]:
     mine = [f for f in m["facts"] if f["has"]]
     if len(mine) != expect:
         bad.append(f"факты у {len(mine)} карточек из {expect} — факты не приехали")
-    pens = sum(1 for f in m["facts"] if f["pen"])
-    if pens != len(m["facts"]):
-        bad.append(f"карандаш у {pens} карточек из {len(m['facts'])} — бланки не приехали")
+    bad += pens_count(m)
     for f in m["facts"]:
         dur = dur_of(f)
         who = f["title"].split(" · ")[3] if f["title"].count(" · ") >= 3 else f["title"]
         if f["mode"] != "bare" and f["nameW"] < 20:
             bad.append(f"{who} ({dur}′, {f['mode']}, {f['w']}px): имя стёрто ({f['nameW']}px)")
-        pen = f["pen"]
-        if pen and f["mode"] != "bare":
-            where = f"{who} ({dur}′, {f['mode']}{', Control' if f['ctl'] else ''}, {f['w']}px)"
-            if not pen["shown"]:
-                bad.append(f"{where}: карандаш бланков не виден")
-            elif not pen["inside"]:
-                bad.append(f"{where}: карандаш за краем блока")
-            elif pen["clip"]:
-                bad.append(f"{where}: карандаш срезан краем строки имени")
-            if pen["shown"] and not pen["ink"]:
-                bad.append(f"{where}: значок карандаша не его цветом")
+        bad += pen_bad(f, who, dur)
         if f["tag"]:
             bad.append(f"{who} ({dur}′): метка кабинета при одной основной дорожке")
         if f["ctl"]:
@@ -457,6 +447,39 @@ def verdict_facts(m: dict, expect: int, need: tuple = ()) -> list[str]:
                     bad.append(f"{who}: в потоке нет строки «{kind}» с подсказкой — случай не засеян")
     if "tips" in need and not any(f" · {RISKY}" in t["title"] for t in m["tips"]):
         bad.append(f"{RISKY}: строк фактов на карточке нет — подсказки не проверены")
+    return bad
+
+
+def pens_count(m: dict) -> list[str]:
+    pens = sum(1 for f in m["facts"] if f["pen"])
+    return [] if pens == len(m["facts"]) else [f"карандаш у {pens} карточек из {len(m['facts'])} — бланки не приехали"]
+
+
+def pen_bad(f: dict, who: str, dur: int) -> list[str]:
+    """Утверждение 19 у одного блока: карандаш виден, внутри блока, не срезан строкой имени, своим цветом."""
+    pen, bad = f["pen"], []
+    if not pen or f["mode"] == "bare":
+        return bad
+    where = f"{who} ({dur}′, {f['mode']}{', Control' if f['ctl'] else ''}, {f['w']}px)"
+    if not pen["shown"]:
+        bad.append(f"{where}: карандаш бланков не виден")
+    elif not pen["inside"]:
+        bad.append(f"{where}: карандаш за краем блока")
+    elif pen["clip"]:
+        bad.append(f"{where}: карандаш срезан краем строки имени")
+    if pen["shown"] and not pen["ink"]:
+        bad.append(f"{where}: значок карандаша не его цветом")
+    return bad
+
+
+def verdict_pens(m: dict, need: tuple = ()) -> list[str]:
+    """Утверждение 19 на главной — плитка, дорожка кабинета и полоса Control: бланки едут блоком канвы."""
+    bad = pens_count(m)
+    for f in m["facts"]:
+        bad += pen_bad(f, f["title"].split(" · ")[3] if f["title"].count(" · ") >= 3 else f["title"], dur_of(f))
+    for kind in need:
+        if not any(f[kind] for f in m["facts"]):
+            bad.append(f"ни у одного блока нет {NEED_WORD[kind]} — случай не засеян")
     return bad
 
 
@@ -595,7 +618,7 @@ def run(bot: pathlib.Path | None, label: str) -> list[str]:
                     m = measure(page, c, view, day, doctor)
                     mine = [r for r in ROWS if r[0] == DOC]
                     bad = (verdict(view, m, mine) + verdict_facts(m, len(mine), ("flow", "tips"))
-                           if doctor else verdict(view, m))
+                           if doctor else verdict(view, m) + verdict_pens(m, MAIN_PENS))
                     where = f"день {doctor}" if doctor else "главная"
                     modes = "  ".join(f"{dur_of(b)}′={b['mode']}" for b in m["blocks"])
                     more = f"  «+N»={sum(f['more'] for f in m['facts'])}{tips_note(m)}" if doctor else ""
@@ -607,9 +630,9 @@ def run(bot: pathlib.Path | None, label: str) -> list[str]:
             # дорожки — последним: кабинеты меняют раскладку колонки врача
             lanes_on(c)
             for view in VIEWS:
-                measure(page, c, view, day)
+                m = measure(page, c, view, day)
                 lanes = json.loads(page.js(LANES))
-                bad = verdict_lanes(lanes)
+                bad = verdict_lanes(lanes) + verdict_pens(m)
                 modes = "  ".join(f"{dur_of(b)}′={b['mode']}:{round(b['right'] - b['left'])}px{'' if b['odo'] else '/без зуба'}"
                                   for b in lanes)
                 print(f"{'OK ' if not bad else 'RED'} {label}: {view:<4} дорожки  {modes}")
@@ -618,9 +641,9 @@ def run(bot: pathlib.Path | None, label: str) -> list[str]:
                 problems += [f"{view} дорожки: {b}" for b in bad]
             control_on(c, day)
             for view in VIEWS:
-                measure(page, c, view, day)
+                m = measure(page, c, view, day)
                 lanes = json.loads(page.js(LANES))
-                bad = verdict_control(lanes)
+                bad = verdict_control(lanes) + verdict_pens(m, ("penCtl",))
                 modes = "  ".join(f"{dur_of(b)}′={b['mode']}:{round(b['right'] - b['left'])}px{'/C' if b['ctl'] else ''}"
                                   f"{'/thin' if b['thin'] else ''}"
                                   f"{'' if b['odo'] else '/без зуба'}" for b in lanes)
@@ -743,8 +766,9 @@ def main(argv: list[str]) -> int:
         pen = run(copy, "без карандаша")
     finally:
         shutil.rmtree(copy.parent, ignore_errors=True)
-    seen_pen = (any("карандаш бланков не виден" in p for p in pen)
-                and any("значок карандаша не его цветом" in p for p in pen))
+    # и на главной: там карандаш едет блоком канвы, не фактами дня врача
+    seen_pen = all(any(w in p and (not main or " главная: " in p) for p in pen)
+                   for w in ("карандаш бланков не виден", "значок карандаша не его цветом") for main in (False, True))
     print(f"пара: карандаш на tiny и его цвет {'видны (красное)' if seen_pen else 'НЕ ВИДНЫ — стенд слеп'}")
     copy = broken_tree(_TIPS_OFF, b".vf-col")
     try:
