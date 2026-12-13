@@ -7,7 +7,7 @@ import type { DashData } from '../lab/lab'
 import type { Choice } from '../../components/confirm'
 import type { ServerNotice } from '../../components/Notice'
 import { api } from '../../services/api'
-import type { FormService, NewAppt, NewNote, NoteView, VisitCardView } from './day'
+import type { FormService, NewAppt, NewNote, NoteView, VisitCardView, VisitDoc } from './day'
 import type { CallMark, CallResult, Desk } from './desk'
 import { CONTROL, dragOf, type Drag, type Occupies, type Room } from './move'
 import type { Slot, SlotFormView } from './slot'
@@ -80,6 +80,8 @@ export interface DashAppt extends BlockBase {
   room?: string
   /** «Vrea mai devreme» (`core.visits.earlier_fields`): будильник у имени на плитке. */
   earlier?: EarlierMark | null
+  /** Неподписанные бланки (`core.visits.docs_fields`) — карандаш после имени; всё подписано — ключа нет. */
+  docs?: VisitDoc[]
   clickable: boolean
   bg: string
   bar: string

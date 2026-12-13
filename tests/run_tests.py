@@ -600,6 +600,7 @@ SUITES = [
     ("День: перенос «туда же» и перенос заметки", test_day_forms.suite_move),
     ("День: список дня, его кнопки и фильтр (C25.5c)", test_day_forms.suite_list),
     ("Панель: колонка-сирота и relink (C26.2)", test_admin_canvas.suite_orphan),
+    ("Панель: карандаш бланков в блоке канвы", test_admin_canvas.suite_docs),
     ("Панель: геометрия блоков и кластеры", test_admin_canvas.suite_geometry),
     ("День: отбор «Lista zilei» по адресу", test_admin_canvas.suite_tiles),
     ("Панель: шапка врача на канве", test_admin_canvas.suite_head),

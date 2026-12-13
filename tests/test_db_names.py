@@ -76,7 +76,7 @@ SNAPSHOT = frozenset((
     "_backfill_activity", "backfill_ids", "_book", "_BOOK_LOCK", "_book_locked",
     "busy_lanes", "_bridge_words", "bridges", "bridges_at",
     "bridges_removed_rows", "close", "_conflicts", "_CONN", "create_appointment",
-    "create_patient", "DATABASE_URL", "day_appointments", "day_patient_facts",
+    "create_patient", "DATABASE_URL", "day_appointments", "day_patient_facts", "day_patient_forms",
     "del_meta", "delete_alert", "delete_bridge", "delete_document",
     "delete_patient_fully", "delete_payment", "delete_plan_item", "_DIA", "_digits",
     "doctor_future_count", "documents", "documents_with_paths", "_DT_COLS",

@@ -208,14 +208,15 @@ async def _day_model(d: date, doctor: str = "", f: str = "",
         # форме — активные справочника: выключенному запись ответит bad_off
         form_items = list(eng.ACTIVE_DOCTORS.items()) or items
     orders = await _day_orders(rows)
+    docs = await _visit_docs(rows)
     # отбор «Lista zilei» — только у общего дня: день врача его не читает
-    cards = _collect_cards(rows, _visit_labs(d, rows, orders, one))
+    cards = _collect_cards(rows, _visit_labs(d, rows, orders, one), docs)
     m = pday.model(d, items, cards, form_items, rows, "" if doctor else f)
     # та же канва, что у панели этого дня: у общего дня они обязаны совпадать (suite_day_parity)
     m["canvas"] = pcanvas.model(d, rows, cards, _svc_colors, only=one)
     if one and one in eng.DOCTORS:
         # факты — только у дня одного врача, не в блоках канвы: те едут в каждом конверте живого канала
-        m["extras"] = await _visit_facts(d, rows, one, orders)
+        m["extras"] = await _visit_facts(d, rows, one, orders, docs)
     m["lab"] = await clab.day_line(d, [
         {"id": r["id"], "pid": r["patient_id"], "doctor_id": one or r.get("doctor_id") or "",
          "time": r["starts_at"].astimezone(eng.TZ).strftime("%H:%M"), "patient": r["name"] or ""}
@@ -259,15 +260,27 @@ def _visit_labs(d: date, rows: list, orders: dict, one: str | None) -> dict:
     return out
 
 
-async def _visit_facts(d: date, rows: list, dk: str, orders: dict) -> dict:
+async def _visit_docs(rows: list) -> dict:
+    """Неподписанные бланки по id визита (`core/forms.marks`) — одна выборка на день: блок, карточка и факты берут её."""
+    own = _seen_visits(rows)
+    pids = sorted({r["patient_id"] for r in own})
+    if not pids:
+        return {}
+    f = await db.day_patient_forms(pids, forms.DAY_CATS)
+    pdf_ok = pdf.available()
+    by_pid = {pid: forms.marks(f["docs"].get(pid, []), f["plan"].get(pid, []), f["anam"].get(pid), pdf_ok)
+              for pid in pids}
+    return {r["id"]: by_pid[r["patient_id"]] for r in own if by_pid[r["patient_id"]]}
+
+
+async def _visit_facts(d: date, rows: list, dk: str, orders: dict, docs: dict) -> dict:
     """Факты карточки визита дня врача `dk` по id визита: риски, анамнез, план, визиты, бланки, неявки, лаборатория."""
     own = _seen_visits(rows)
     if not own:
         return {}
     day_start = datetime(d.year, d.month, d.day, tzinfo=eng.TZ)
     pids = sorted({r["patient_id"] for r in own})
-    f = await db.day_patient_facts(pids, day_start, day_start + timedelta(days=1), forms.DAY_CATS)
-    pdf_ok = pdf.available()
+    f = await db.day_patient_facts(pids, day_start, day_start + timedelta(days=1))
     out: dict[str, dict] = {}
     for r in own:
         pid = r["patient_id"]
@@ -295,7 +308,7 @@ async def _visit_facts(d: date, rows: list, dk: str, orders: dict) -> dict:
                       "work": it["status"] == "in_lucru"}
                      for it in f["plan"].get(pid, [])],
             # то же правило, что у вкладки «Documente»: [{key, state none|stale, sign}], всё подписано — []
-            "docs": forms.marks(f["docs"].get(pid, []), f["plan"].get(pid, []), anam, pdf_ok),
+            "docs": docs.get(r["id"], []),
             # неявка позже этого визита — и в тот же день — ему счёт не портит
             "noshow": _iso_days(v for v in f["noshow"].get(pid, []) if v["starts_at"] < r["starts_at"]),
             "late_cancel": _iso_days(v for v in f["late"].get(pid, []) if v["starts_at"] < r["starts_at"]),
@@ -325,7 +338,7 @@ async def _panel_live(d: date, now: datetime, scope: str | None = None) -> dict:
     # со второго места, и канал отдал бы состояние, которого не было ни на одном экране
     rows = [r for r in await db.day_appointments(day_start, day_start + timedelta(days=1))
             if mine(r, scope)]
-    cards = _collect_cards(rows, _visit_labs(d, rows, await _day_orders(rows), _only(scope)))
+    cards = _collect_cards(rows, _visit_labs(d, rows, await _day_orders(rows), _only(scope)), await _visit_docs(rows))
     # ёмкость загрузки — кресла, которые человек видит: все активные, своё
     # или ни одного (иначе врач видел бы «3% ocupare» на свой полный день)
     active_dks = ([dk for dk in eng.DOCTORS

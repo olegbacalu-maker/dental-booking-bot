@@ -249,9 +249,9 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
                 onCard={onCard} onCardMenu={onCardMenu} onNote={onNote} onDrag={onDrag}
                 fresh={fresh.has(b.id)} moved={moved.has(b.id)} vin={vin.has(b.id)} lanes={mains > 1} odo={odo}
                 /* полоса Control места у основной дорожки не отнимает: факты — пока основная одна; карандаш
-                   бланков — у любой дорожки */
+                   бланков едет в блоке — у любой дорожки и на любой сетке */
                 facts={mains > 1 || (b.kind === 'appt' && b.room_id === CONTROL) ? undefined : facts?.[String(b.id)]}
-                docs={facts?.[String(b.id)]?.docs} date={model.date} />
+                docs={b.kind === 'appt' ? b.docs : undefined} date={model.date} />
             ))}
           </div>
           )

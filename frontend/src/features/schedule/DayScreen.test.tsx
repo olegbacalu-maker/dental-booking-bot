@@ -327,6 +327,25 @@ describe('день журнала: чтение', () => {
     await waitFor(() => expect(addr(router)).toBe('/admin/all?date=2026-09-22'))
   })
 
+  it('все врачи: карандаш бланков — из блока, без фактов; подпись видна после следующей загрузки дня', async () => {
+    const pen = (id: number) => blk(id)?.querySelector(':scope > b > .vf-pen')
+    const signed = structuredClone(MODEL)
+    const unsigned = structuredClone(MODEL)
+    const b1 = unsigned.canvas.columns[0]!.blocks[0]!
+    if (b1.kind === 'appt') {
+      b1.docs = [{ key: 'acord195', state: 'none', sign: true }, { key: 'chestionar', state: 'none', sign: false }]
+    }
+    get.mockResolvedValue(ok(unsigned))
+    await show()
+    expect(pen(1)?.getAttribute('href')).toBe('/admin/patient/7?tab=docs')
+    expect(pen(1)?.getAttribute('title')).toBe('De semnat: Acord 195, Chestionar — deschide Documente')
+    expect(pen(2)).toBeNull()
+    cleanup()
+    get.mockResolvedValue(ok(signed))
+    await show()
+    expect([pen(1), blk(1).classList.contains('has-pen')]).toEqual([null, false])
+  })
+
   it('день врача просит только его записи', async () => {
     await show({ doctor: 'd2' })
     expect(get).toHaveBeenCalledWith('/schedule/day?doctor=d2', expect.anything())

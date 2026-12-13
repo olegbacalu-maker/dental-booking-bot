@@ -8,8 +8,8 @@ from ... import engine as eng
 from ...core import sms_loop
 from ...core.auth import PERM_SMS, can, request_user
 from ...core.layout import _DOW_FULL, _DOW_ORDER, STATUS_LABEL
-from ...core.visits import (_age, all_status_actions, call_fields, earlier_fields, lab_fields, list_rows,
-                            room_fields, service_fields, step_fields)
+from ...core.visits import (_age, all_status_actions, call_fields, docs_fields, earlier_fields, lab_fields,
+                            list_rows, room_fields, service_fields, step_fields)
 
 
 def day_title(d: date) -> str:
@@ -167,6 +167,8 @@ def appt_view(r, dk: str, cards: dict | None, colors) -> dict:
         **step_fields(r),
         # метки лаборатории считает день одной выборкой; блок берёт их у своей карточки
         **lab_fields((cards or {}).get(r["id"], {}).get("lab")),
+        # карандаш бланков — тем же правилом, что у фактов дня врача: блок берёт его у своей карточки
+        **docs_fields((cards or {}).get(r["id"], {}).get("docs")),
         "clickable": bool(cards is not None and r["id"] in cards),
         "bg": bg, "bar": bar,
         # перетаскивание — одними полями на панель и «Programări»: разойдутся — перенос молча умрёт;

@@ -347,13 +347,12 @@ async def patient_misses(pid: int, start: datetime, before: datetime) -> dict:
     return {"noshow": noshow.get(pid, []), "late": late.get(pid, [])}
 
 
-async def day_patient_facts(pids: list, start: datetime, before: datetime, cats: tuple = ()) -> dict:
-    """Факты карточки визита дня одного врача — восемь выборок на весь день, а не запрос на визит."""
+async def day_patient_facts(pids: list, start: datetime, before: datetime) -> dict:
+    """Факты карточки визита дня одного врача — семь выборок на весь день, а не запрос на визит."""
     # визиты — только до `before` (конец дня экрана), записи — с `start` (его начала): ответ зависит от данных,
     # а не от часов
     if not pids:
-        return {"visits": {}, "alerts": {}, "anam": {}, "plan": {}, "ahead": {}, "docs": {}, "noshow": {},
-                "late": {}}
+        return {"visits": {}, "alerts": {}, "anam": {}, "plan": {}, "ahead": {}, "noshow": {}, "late": {}}
     lite = ",".join("?" for _ in pids)
     act = ",".join("?" for _ in PLAN_ACTIVE)
     visits: dict[int, list] = {}
@@ -376,7 +375,7 @@ async def day_patient_facts(pids: list, start: datetime, before: datetime, cats:
             FROM anamneza WHERE patient_id IN ({lite})""", *pids)}
     plan: dict[int, list] = {}
     for r in await _fetch(
-            f"""SELECT patient_id, tooth, procedure, status, created_at, edited_at FROM plan_items
+            f"""SELECT patient_id, tooth, procedure, status FROM plan_items
                 WHERE patient_id IN ({lite}) AND status IN ({act}) ORDER BY id""",
             *pids, *PLAN_ACTIVE):
         plan.setdefault(r["patient_id"], []).append(r)
@@ -387,17 +386,33 @@ async def day_patient_facts(pids: list, start: datetime, before: datetime, cats:
                   AND status NOT IN ('cancelled', 'noshow')
                 ORDER BY starts_at, id""", *pids, _iso(start)):
         ahead.setdefault(r["patient_id"], []).append(r)
-    # документы бланков `cats` — как сейчас во вкладке «Documente», не на день экрана; `id DESC` — как у фиши
-    docs: dict[int, list] = {}
-    if cats:
-        for r in await _fetch(
-                f"""SELECT id, patient_id, category, uploaded_at FROM documents
-                    WHERE patient_id IN ({lite}) AND category IN ({",".join("?" for _ in cats)})
-                    ORDER BY id DESC""", *pids, *cats):
-            docs.setdefault(r["patient_id"], []).append(r)
     noshow, late = await _misses(pids, start, before)
-    return {"visits": visits, "alerts": alerts, "anam": anam, "plan": plan, "ahead": ahead, "docs": docs,
+    return {"visits": visits, "alerts": alerts, "anam": anam, "plan": plan, "ahead": ahead,
             "noshow": noshow, "late": late}
+
+
+async def day_patient_forms(pids: list, cats: tuple) -> dict:
+    """Что нужно правилу бланков (`core/forms.marks`) о пациентах дня — три выборки на весь день."""
+    # как сейчас во вкладке «Documente», не на день экрана: меняет ответ подпись, а не часы; `id DESC` — как у фиши
+    if not pids:
+        return {"docs": {}, "plan": {}, "anam": {}}
+    lite = ",".join("?" for _ in pids)
+    docs: dict[int, list] = {}
+    for r in await _fetch(
+            f"""SELECT id, patient_id, category, uploaded_at FROM documents
+                WHERE patient_id IN ({lite}) AND category IN ({",".join("?" for _ in cats)})
+                ORDER BY id DESC""", *pids, *cats):
+        docs.setdefault(r["patient_id"], []).append(r)
+    plan: dict[int, list] = {}
+    for r in await _fetch(
+            f"""SELECT patient_id, status, created_at, edited_at FROM plan_items
+                WHERE patient_id IN ({lite}) AND status IN ({",".join("?" for _ in PLAN_ACTIVE)}) ORDER BY id""",
+            *pids, *PLAN_ACTIVE):
+        plan.setdefault(r["patient_id"], []).append(r)
+    # правилу нужно только «опросник есть»: ответы анкеты здесь не читаются
+    anam = {r["patient_id"]: r for r in await _fetch(
+        f"SELECT patient_id FROM anamneza WHERE patient_id IN ({lite})", *pids)}
+    return {"docs": docs, "plan": plan, "anam": anam}
 
 
 async def appt_calls(ids: list) -> dict:

@@ -174,12 +174,12 @@ def suite_card(res: Result) -> None:
         blk = next(b for b in _blocks(m) if b["id"] == ids[0])
 
         # поля звонка, процедуры, кабинета и шкалы собирает `core.visits` (`call_fields`, `service_fields`,
-        # `room_fields`, `step_fields`): ключ и флаг, без списков; `lab` — только при метках
+        # `room_fields`, `step_fields`): ключ и флаг, без списков; `lab` и `docs` (сканов у засева нет) — только при метках
         res.check("состав карточки", sorted(cards[str(ids[0])]),
                   sorted(["name", "phone", "service", "doctor", "time", "comment",
                           "age", "status", "pid", "rec", "call", "call_via", "call_at", "callable",
                           "service_id", "service_edit", "dur", "room_id", "room", "earlier", "earlier_gone",
-                          "step_at", "closed"]))
+                          "step_at", "closed", "docs"]))
         res.check("КОММЕНТАРИЙ В КАРТОЧКЕ ПОЛНЫЙ, в блоке канвы обрезок рядом — до 60",
                   (cards[str(ids[0])]["comment"], blk["comment"], blk["comment_cut"]),
                   (long_text, long_text, long_text[:60]))

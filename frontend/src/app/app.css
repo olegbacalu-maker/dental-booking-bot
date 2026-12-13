@@ -2143,10 +2143,10 @@ dialog.dp-about { width: 460px; }
 .gappt .vf-nm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Карандаш неподписанных бланков (`DocPen`) — после имени на любой ступени, кроме `bare`: строка имени — flex, и
    ужимается имя, а не он. Он не выше строки своей ступени, иначе замер ступеней увёл бы блок ниже. */
-.gcol .gappt.has-pen:not(.bare):not(.gnote) > b { display: flex; align-items: center; min-width: 0; }
+.gcol .gappt.has-pen:not(.bare):not(.gnote):not(.pen-corner) > b { display: flex; align-items: center; min-width: 0; }
 /* на телефоне `slim` — одна строка «имя · услуга» текстом: имя с карандашом не шире блока, услуга режется за ним */
 @media (max-width: 640px) {
-  .gcol .gappt.slim.has-pen:not(.tiny):not(.bare):not(.gnote) > b { display: inline-flex; max-width: 100%; }
+  .gcol .gappt.slim.has-pen:not(.tiny):not(.bare):not(.gnote):not(.pen-corner) > b { display: inline-flex; max-width: 100%; }
 }
 .gappt .vf-pen {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
@@ -2164,6 +2164,20 @@ dialog.dp-about { width: 460px; }
 .gappt.tiny b .vf-pen svg { display: block; width: 10px; height: 10px; }
 .gappt.micro .vf-pen { width: 10px; height: 10px; margin-left: 2px; }
 .gappt.micro b .vf-pen svg { width: 9px; height: 9px; }
+/* Имени рядом с карандашом мало (`dashFx.fitPen`): та же ссылка меткой поверх в углу, строка имени — как без неё.
+   Справа у `slim` зуб, у `tiny` значок статуса: метка не ложится на кнопку, значок отходит левее метки. */
+.gappt.pen-corner > b > .vf-pen {
+  position: absolute; top: 2px; right: 2px; z-index: 2; width: 12px; height: 12px; margin: 0;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber-t) 45%, transparent), 0 0 0 1px var(--panel);
+}
+.gappt.pen-corner > b > .vf-pen svg { width: 9px; height: 9px; }
+.gappt.micro.pen-corner > b > .vf-pen { top: 1px; width: 10px; height: 10px; }
+.gappt.micro.pen-corner > b > .vf-pen svg { width: 8px; height: 8px; }
+.gappt.tiny.pen-corner .stt { right: 16px; }
+@media (min-width: 641px) {
+  .gappt.slim.pen-corner:not(.tiny):not(.thin):has(> .apact) > b > .vf-pen { right: 27px; }
+  .gappt.slim.duo.pen-corner:not(.tiny):not(.thin):has(> .apact) > b > .vf-pen { right: 33px; }
+}
 .vf-col {
   display: block; height: 100%; overflow: hidden; columns: 200px; column-gap: 0; column-fill: auto;
   border-left: 1px solid color-mix(in srgb, var(--bar) 28%, transparent);

@@ -257,6 +257,23 @@ describe('панель дня — экран целиком', () => {
         .replace('1', '0'))
   })
 
+  it('карандаш бланков едет каналом: подпись со второго места снимает его на следующем опросе', async () => {
+    const unsigned = model()
+    const blk = unsigned.canvas.columns[0]!.blocks[0]!
+    if (blk.kind === 'appt') blk.docs = [{ key: 'acord195', state: 'none', sign: true }]
+    const f = vi.fn(async () => reply(200, unsigned))
+    vi.stubGlobal('fetch', f)
+    await show()
+    const pen = () => document.querySelector('[data-appt="1"] > b > .vf-pen')
+    expect(pen()?.getAttribute('href')).toBe('/admin/patient/17?tab=docs&form=acord195')
+    expect(pen()?.getAttribute('title')).toBe('De semnat: Acord 195 — semnează pe ecran')
+
+    f.mockImplementation(async () => reply(200, model(), { 'X-DP-Hash': 'h2' }))
+    await vi.advanceTimersByTimeAsync(12_000)
+    await waitFor(() => expect(pen()).toBeNull())
+    expect(document.querySelector('[data-appt="1"]')?.classList.contains('has-pen')).toBe(false)
+  })
+
   it('204 «не менялось» не трогает экран вовсе', async () => {
     const f = vi.fn(async () => reply(200, model()))
     vi.stubGlobal('fetch', f)

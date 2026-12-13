@@ -140,6 +140,41 @@ def suite_orphan(res: Result) -> None:
                   (0, 1, [gone]))
 
 
+def suite_docs(res: Result) -> None:
+    """Карандаш бланков в блоке канвы: ключ только у визита с фишей и неподписанным; правило — `core/forms`."""
+    day = (clinic_today() + timedelta(days=3)).isoformat()
+    with Server() as s:
+        c = Client(s.url).login()
+        _add(c, day, "09:00", "d2", "Semnat Tot", 11)
+        _add(c, day, "10:00", "d2", "Cu Plan", 12)
+        _add(c, day, "11:00", "d3", "Fara Fisa", 13)
+        c.post_json("/api/schedule/notes", {"date": day, "time": "15:00", "doctor": "d2",
+                                           "text": "Livrare materiale"})
+        pids = {b["name"]: b["pid"] for x in _canvas(c, day)["columns"] for b in x["blocks"] if b["kind"] == "appt"}
+        if not res.check("якорь: три визита с фишей", sorted(n for n, p in pids.items() if p),
+                         ["Cu Plan", "Fara Fisa", "Semnat Tot"]):
+            return
+        png = b"\x89PNG\r\n\x1a\n" + b"x" * 64
+        res.check("сканы Acord 195 и опросника легли",
+                  [c.post_file(f"/api/patients/{pids['Semnat Tot']}/documents", "file", f"{cat}.png", png,
+                               mime="image/png", category=cat).msg for cat in ("acord195", "chestionar")],
+                  ["ok_doc", "ok_doc"])
+        c.post_json(f"/api/patients/{pids['Cu Plan']}/plan", {"tooth": "11", "procedure": "Coroană ceramică",
+                                                             "doctor": "Dr. Activ Doi", "price": "1500",
+                                                             "due_date": ""})
+        # строка без фиши (легаси, имя в блоке — «—»): подписи ждать не от кого — карандаша нет
+        _sql(s, "UPDATE appointments SET patient_id = NULL WHERE id = ?",
+             next(r["id"] for r in day_model(c, day)["list"] if r["name"] == "Fara Fisa"))
+        blocks = {(b.get("name") or b["kind"]): b for x in _canvas(c, day)["columns"] for b in x["blocks"]}
+        res.check("всё подписано — ключа нет; план без согласия — и Acord plan; без фиши и у заметки — ключа нет",
+                  {n: [d_["key"] for d_ in b["docs"]] if "docs" in b else None for n, b in blocks.items()},
+                  {"Semnat Tot": None, "Cu Plan": ["acord195", "acord_plan", "chestionar"],
+                   "—": None, "note": None})
+        res.check("канва дня и живой канал панели — один ответ",
+                  {b["id"]: b.get("docs") for x in panel_live(c, day)["canvas"]["columns"] for b in x["blocks"]},
+                  {b["id"]: b.get("docs") for b in blocks.values()})
+
+
 # ------------------------------------------------- геометрия и кластеры
 
 
