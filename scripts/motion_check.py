@@ -169,6 +169,11 @@ PLAN_TPLS = [
 ]
 
 
+# имя блока — текст строки имени; с карандашом бланков или фактами имя вложено в `.vf-nm`
+NAME_JS = ("(() => {{ const b = {tile}.querySelector('b'); const n = b.querySelector(':scope > .vf-nm') || b;"
+           " return Array.from(n.childNodes).filter((x) => x.nodeType === 3).map((x) => x.textContent).join('').trim() }})()")
+
+
 class Own(NamedTuple):
     """Свой засев: фамилия — первое слово имени каждой фиши и записи, семь цифр — начало каждого
     телефона (ещё две цифры — номер по порядку, до 99)."""
@@ -956,8 +961,7 @@ class Run:
         self.move_to(5, 5)
         time.sleep(0.5)
         x, y, w, h = self.rect(c)
-        name = self.js(f"Array.from({c}.querySelector('b').childNodes).filter((n) => n.nodeType === 3)"
-                       ".map((n) => n.textContent).join('').trim()")
+        name = self.js(NAME_JS.format(tile=c))
         px, py = x + w * 0.12, y + h * 0.25
         self.move_to(px, y - 12)
         time.sleep(0.2)
@@ -1007,8 +1011,7 @@ class Run:
         self.move_to(5, 5)
         time.sleep(0.6)
         x, y, w, h = self.rect(a)
-        name = self.js(f"Array.from({a}.querySelector('b').childNodes).filter((n) => n.nodeType === 3)"
-                       ".map((n) => n.textContent).join('').trim()")
+        name = self.js(NAME_JS.format(tile=a))
         self.js(GRAB)
         self.js("__mc.img = null; 1")
         m("Input.setInterceptDrags", enabled=True)
