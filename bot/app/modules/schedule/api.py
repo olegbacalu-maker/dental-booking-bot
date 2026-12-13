@@ -487,11 +487,12 @@ async def api_chair(request: Request, doctor: str = Query(""),
 
 
 @router.get("/api/schedule/patient/{pid}/marks")
-async def api_patient_marks(request: Request, pid: int, date_q: str = Query("", alias="date")):
-    """Окну «Programare nouă» при выбранной фише: неявки и поздние отмены на день записи, кто видит день — тот и это."""
+async def api_patient_marks(request: Request, pid: int, date_q: str = Query("", alias="date"),
+                            doctor: str = Query("")):
+    """Окну «Programare nouă» при выбранной фише: неявки, поздние отмены и лаборатория на день записи к врачу."""
     if (deny := api_guard(request)) is not None:
         return deny
-    return msg_json(True, data=await _patient_marks(pid, _screen(date_q)))
+    return msg_json(True, data=await _patient_marks(pid, _screen(date_q), doctor))
 
 
 @router.post("/api/schedule/appointments/{appt_id}/status")

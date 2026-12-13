@@ -10,7 +10,7 @@ import { PatientName, PhoneHit, personRow, usePatientPick, type PickRow } from '
 import { SmsCheck, useSmsBox } from './SmsBox'
 import { EarlierCheck } from './Earlier'
 import { whenLine } from './when'
-import { missRows, patientMarks, type MarkRow } from './marks'
+import { labRows, missLine, missRows, patientMarks, type MarkRow } from './marks'
 
 /* «Programare nouă» окном. Врачи и часы — из `form` даты окна, не из колонок канвы: там стоит и выключенный
    врач с записями дня, и запись ему ответила бы `bad_off`. Закрывается только удачей. */
@@ -143,22 +143,27 @@ export function AddDialog({
     else hideDialog(ref.current)
   }, [open])
 
-  /* счёт неявок и поздних отмен — фиши и дня записи; ответ для прежней пары не показывается */
-  const markKey = pid !== null && ISO_DAY.test(at) ? `${pid}|${at}` : ''
+  /* счёт неявок, поздних отмен и заказы лаборатории — фиши, дня и врача записи; ответ для прежней тройки не
+     показывается */
+  const markDoc = noDoctor ? '' : doctor
+  const markKey = pid !== null && ISO_DAY.test(at) ? `${pid}|${at}|${markDoc}` : ''
   useEffect(() => {
     if (!open || pid === null || !markKey) return
     const ctl = new AbortController()
-    patientMarks(pid, at, ctl.signal).then(
+    patientMarks(pid, at, markDoc, ctl.signal).then(
       // счёт — подсказка: ответ не того вида или отказ сети окно не трогают, запись идёт как шла
       (r) => {
-        if (!ctl.signal.aborted && Array.isArray(r.data.noshow) && Array.isArray(r.data.late_cancel)) {
-          setMarks({ key: markKey, rows: missRows(r.data, at) })
+        const x = r.data
+        if (!ctl.signal.aborted && Array.isArray(x.noshow) && Array.isArray(x.late_cancel) && Array.isArray(x.lab)) {
+          const lab = labRows(x.lab, at)
+          // в клетке поля даты рождения две строки: с лабораторией неявки и поздние отмены сходятся в одну
+          setMarks({ key: markKey, rows: [...(lab.length ? missLine(x, at) : missRows(x, at)), ...lab] })
         }
       },
       () => undefined,
     )
     return () => ctl.abort()
-  }, [open, pid, at, markKey])
+  }, [open, pid, at, markDoc, markKey])
   const markRows = person && marks?.key === markKey ? marks.rows : []
 
   useEffect(() => {
@@ -286,7 +291,10 @@ export function AddDialog({
           {markRows.length ? (
             <ul className="dp-addmarks">
               {markRows.map((m) => (
-                <li key={m.key} className={m.cls} title={m.title}><Icon name={m.icon} />{m.full}</li>
+                <li key={m.key} className={m.cls} title={m.title}>
+                  <Icon name={m.icon} /><span>{m.end ? m.full.slice(0, -m.end.length) : m.full}</span>
+                  {m.end ? <span className="dp-mk-end">{m.end}</span> : null}
+                </li>
               ))}
             </ul>
           ) : null}

@@ -1365,8 +1365,8 @@ def suite_doctor_day(res: Result) -> None:
         dpid = next(b["pid"] for b in _blocks(ml["canvas"]) if b["kind"] == "appt" and b["name"] == dor)
         res.check("окно записи: тот же счёт на день записи — неявки дня записи в счёт, отмены по тому же правилу",
                   (marks(lb["pid"], dd.isoformat()), marks(dpid, dd.isoformat())),
-                  ({"noshow": [], "late_cancel": [past(5)]},
-                   {"noshow": [dd.isoformat(), back(10), back(60), back(365)], "late_cancel": []}))
+                  ({"noshow": [], "late_cancel": [past(5)], "lab": []},
+                   {"noshow": [dd.isoformat(), back(10), back(60), back(365)], "late_cancel": [], "lab": []}))
         res.check("окно записи: без входа — 401",
                   Client(s.url).get(f"/api/schedule/patient/{lb['pid']}/marks?date={day}").status, 401)
 

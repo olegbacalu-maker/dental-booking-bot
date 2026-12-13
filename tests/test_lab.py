@@ -557,6 +557,9 @@ def suite_link(res: Result) -> None:
         def line(day: str, dk: str = "") -> dict | None:
             return _get(c, f"/api/schedule/day?date={day}" + (f"&doctor={dk}" if dk else ""))["lab"]
 
+        def window(day: str, dk: str = "d2") -> list:
+            return _get(c, f"/api/schedule/patient/{pid}/marks?date={day}&doctor={dk}")["lab"]
+
         def move(aid: int, day: str, hh: str, dk: str = "d2") -> tuple:
             j = _j(c.post_json(f"/api/schedule/appointments/{aid}/move?date={day}",
                                {"date": day, "time": hh, "doctor": dk}))
@@ -570,6 +573,8 @@ def suite_link(res: Result) -> None:
                   (x["next_appt"]["id"], x["next_appt"]["day"], x["visit_wait"]), (a2, None, False))
         res.check("метка — только у своего визита: завтра и у врача d3 её нет",
                   (marks(fri, "d2"), marks(thu2, "d3"), marks(fri2, "d2")), ({a1: []}, {a3: []}, {a2: [nr]}))
+        res.check("окно записи: заказ со связью новой записи не относится — ни раньше срока, ни в день визита",
+                  (window(tue), window(fri2)), ([], []))
         res.check("строка дня: только день своего визита; в общем дне и у его врача одно и то же",
                   (line(fri), line(thu2), line(fri2), line(fri2, "d2"), line(fri2, "d4")),
                   (None, None, {"n": 0, "of": 1, "out": [{"nr": nr, "time": "10:00", "patient": "Radu Lazar",
@@ -605,6 +610,11 @@ def suite_link(res: Result) -> None:
                   (x["next_appt"]["id"], x["next_appt"]["day"], x["visit_wait"]), (a1, None, False))
         res.check("откат: метка по правилу врача — у визита d2, у d3 нет",
                   (marks("2026-11-16", "d2"), marks(thu2, "d3")), ({a1: [nr]}, {a3: []}))
+        want = {"nr": nr, "state": "vine", "due": wed, "work": "Coroană", "lab": "Dental Lab Prim"}
+        res.check("окно записи: без связи — правило врача, срок к дню записи; другой врач и пустой — нет",
+                  (window(tue), window(thu2), window(tue, "d3"), window(tue, "")),
+                  ([want], [{**want, "state": "neprimita"}], [], []))
+        res.check("окно записи: в день отправки и раньше заказа ещё нет", window("2026-11-09"), [])
         res.check("перенос визита после отмены связи — без предупреждения", move(a1, tue, "11:00")[0], "ok_move")
         res.check("строка дня — по правилу врача", (line(tue) or {}).get("of"), 1)
         res.check("Redeschide", c.post_json(f"/api/schedule/appointments/{a2}/status",

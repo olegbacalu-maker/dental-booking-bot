@@ -293,11 +293,13 @@ def _iso_days(rows) -> list[str]:
     return [v["starts_at"].astimezone(eng.TZ).date().isoformat() for v in rows]
 
 
-async def _patient_marks(pid: int, d: date) -> dict:
-    """Окну записи на день `d`: неявки и поздние отмены пациента за 365 дней до конца дня — правило фактов дня врача."""
+async def _patient_marks(pid: int, d: date, dk: str = "") -> dict:
+    """Окну записи на день `d` к врачу `dk`: неявки, поздние отмены и заказы без связи с визитом — правила дня врача."""
     day_start = datetime(d.year, d.month, d.day, tzinfo=eng.TZ)
     m = await db.patient_misses(pid, day_start, day_start + timedelta(days=1))
-    return {"noshow": _iso_days(m["noshow"]), "late_cancel": _iso_days(m["late"])}
+    orders = await clab.day_orders([pid])
+    return {"noshow": _iso_days(m["noshow"]), "late_cancel": _iso_days(m["late"]),
+            "lab": clab.visit_marks(orders.get(pid, []), None, dk, d)}
 
 
 async def _panel_live(d: date, now: datetime, scope: str | None = None) -> dict:

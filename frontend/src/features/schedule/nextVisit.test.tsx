@@ -436,7 +436,7 @@ describe('окно записи следующего визита (`NextVisit`)'
     expect(q('dialog')?.textContent).toContain('Ana Popescu')
     /* день окна — день формы: второго вопроса о часах нет; второй запрос — счёт неявок выбранной фиши */
     expect(get.mock.calls.filter(([p]) => String(p).includes('/schedule/day'))).toHaveLength(1)
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/schedule/patient/7/marks?date=2026-12-12', expect.anything()))
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/schedule/patient/7/marks?date=2026-12-12&doctor=d2', expect.anything()))
   })
 
   it('длина визита не равна длине услуги (45 против 60) — уходит как заданная руками; запись — в фишу по номеру', async () => {

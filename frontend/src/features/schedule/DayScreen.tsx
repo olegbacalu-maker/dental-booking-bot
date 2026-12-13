@@ -17,6 +17,7 @@ import { CardDialog } from './CardDialog'
 import { CardMenu, type CardMenuAt } from './CardMenu'
 import { DashCanvas } from './DashCanvas'
 import { DayList } from './DayList'
+import { LAB, labOrder } from './marks'
 import { CalButton } from './MiniCal'
 import { MoveDialog } from './MoveDialog'
 import type { NextAsk } from './next'
@@ -50,12 +51,8 @@ const T = {
   many: 'programări',
   occ: 'ocupare',
   /* «Laborator: 2 din 3 primite» — заказы визитов дня; подсказка — чего ещё нет, словами метки карточки */
-  lab: 'Laborator',
   labOf: 'din',
   labIn: 'primite',
-  labState: { vine: 'vine abia pe', neprimita: 'neprimită', gata: 'gata, de ridicat' },
-  labDue: 'termen',
-  labNr: 'comanda nr.',
   /* подсказка одной строкой: место — действие */
   hintFree: 'Interval liber',
   hintFreeT: 'programare nouă sau notiță',
@@ -96,16 +93,11 @@ export const loadDay: ScreenData = {
 }
 
 /** Заказы визитов дня одной строкой в ряду заголовка; чего нет в клинике — в подсказке, по строке на заказ. */
-function LabLine({ lab }: { lab: NonNullable<DayModel['lab']> }) {
-  const tip = lab.out.map((o) => {
-    const due = o.due ? dm(o.due) : ''
-    const state = o.state === 'vine' ? `${T.labState.vine} ${due}`
-      : `${T.labState[o.state]}${o.state === 'neprimita' && due ? ` · ${T.labDue} ${due}` : ''}`
-    return `${o.time} · ${o.patient} · ${T.labNr} ${o.nr}${o.work ? ` (${o.work})` : ''} — ${state}`
-  }).join('\n')
+function LabLine({ lab, date }: { lab: NonNullable<DayModel['lab']>; date: string }) {
+  const tip = lab.out.map((o) => `${o.time} · ${o.patient} · ${labOrder(o, date)}`).join('\n')
   return (
     <span className={`dp-daylab${lab.n < lab.of ? ' out' : ''}`} title={tip || undefined}>
-      <Icon name="box" /> {T.lab}: {lab.n} {T.labOf} {lab.of} {T.labIn}
+      <Icon name="box" /> {LAB}: {lab.n} {T.labOf} {lab.of} {T.labIn}
     </span>
   )
 }
@@ -305,7 +297,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
           ? <CalButton label={m.day_long} cal={m.minical} />
           : <b className="dp-daysub-date">{m.day_long}</b>} · {count} {count === 1 ? T.one : T.many} · {occPct}% {T.occ}
       </div>
-      {m.lab ? <LabLine lab={m.lab} /> : null}
+      {m.lab ? <LabLine lab={m.lab} date={m.date} /> : null}
       {/* учётка врача без привязки: пустой день и слова сервера */}
       <Notice n={m.notice} />
 

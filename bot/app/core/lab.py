@@ -578,7 +578,7 @@ async def day_orders(pids: list, statuses: tuple = NOT_IN_CLINIC) -> dict[int, l
     return out
 
 
-def _fits(o: dict, visit_id: int, dk: str | None, d: date) -> bool:
+def _fits(o: dict, visit_id: int | None, dk: str | None, d: date) -> bool:
     """Заказ относится к визиту дня `d`: живая связь — к своему, иначе — врача `dk` или ничей; отправлен до дня."""
     if o.get("link"):
         if o["link"] != visit_id:
@@ -599,7 +599,7 @@ def _due(o: dict) -> str | None:
     return due.isoformat() if due else None
 
 
-def visit_marks(orders: list, visit_id: int, dk: str | None, d: date) -> list:
+def visit_marks(orders: list, visit_id: int | None, dk: str | None, d: date) -> list:
     """Метки визита `visit_id` дня `d` у врача `dk`: работы нет в клинике и заказ относится к визиту (`_fits`)."""
     out = []
     for o in orders:

@@ -2,7 +2,7 @@ import { AppLink } from '../../components/AppLink'
 import { Icon, iconName } from '../../components/Icon'
 import { dm } from '../../utils/date'
 import type { VisitDoc, VisitFacts, VisitLab } from './day'
-import { missRows, shortDay } from './marks'
+import { LAB, labAbout, labTail, labWhat, missRows, shortDay } from './marks'
 
 /* Факты в карточке визита дня врача: список стоит абсолютно, полоса — в строках имени и услуги; высоту блока
    не растят, лишние строки — в «+N» (`dashFx.fitFacts`). */
@@ -17,10 +17,6 @@ const T = {
   denies: 'Neagă afecțiunile din chestionar',
   filledOn: 'completat',
   noRisk: 'fără riscuri',
-  lab: 'Laborator',
-  labState: { vine: 'vine abia pe', neprimita: 'neprimită', gata: 'gata, de ridicat' },
-  labDue: 'termen',
-  labNr: 'Comanda nr.',
   noPlan: 'fără plan activ',
   inWork: 'în lucru',
   toSign: 'De semnat',
@@ -100,10 +96,9 @@ function missChips(x: VisitFacts, date: string, strip: boolean) {
 
 /** Строка на заказ; срок у «neprimită» — только в списке, подсказка полная — её же берёт «+N». */
 function labRow(o: VisitLab, date: string, strip: boolean) {
-  const due = o.due ? shortDay(o.due, date) : ''
-  const text = `${T.lab}: ${o.state === 'vine' ? `${T.labState.vine} ${due}` : T.labState[o.state]}`
-  const tail = o.state === 'neprimita' && due ? ` · ${T.labDue} ${due}` : ''
-  const about = [`${T.labNr} ${o.nr}`, o.work, o.lab].filter(Boolean).join(' · ')
+  const text = `${LAB}: ${labWhat(o, date)}`
+  const tail = labTail(o, date)
+  const about = labAbout(o)
   return (
     <span key={o.nr} className="vf-chip amber vf-lab" title={`${text}${tail} · ${about}`}>
       <Icon name="box" />{text}{!strip && tail}

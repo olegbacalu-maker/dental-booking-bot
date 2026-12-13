@@ -5,6 +5,7 @@ import { AddDialog } from './AddDialog'
 import { SlotDialog } from './SlotDialog'
 import type { DayForm } from './day'
 import { splitDigits, type PickRow } from './PatientPick'
+import type { PatientMarks } from './marks'
 
 /* Выбор существующей фиши в окне записи: повторного пациента не вписывают заново.
    Окно шапки «Programare nouă» целиком: поиск в поле имени, «Recenți», подсказки совпадений,
@@ -222,17 +223,32 @@ describe('PatientPick: выбор фиши в окне записи', () => {
 })
 
 describe('окно записи: неявки и поздние отмены выбранной фиши', () => {
-  const MARKS: Record<string, { noshow: string[]; late_cancel: string[] }> = {
-    '41|2026-11-30': { noshow: ['2026-10-01'], late_cancel: ['2026-11-02', '2026-06-05'] },
-    '41|2027-01-10': { noshow: [], late_cancel: ['2026-11-02'] },
-    '42|2027-01-10': { noshow: [], late_cancel: [] },
+  const MARKS: Record<string, PatientMarks> = {
+    '41|2026-11-30': { noshow: ['2026-10-01'], late_cancel: ['2026-11-02', '2026-06-05'], lab: [] },
+    '41|2027-01-10': { noshow: [], late_cancel: ['2026-11-02'], lab: [] },
+    '42|2027-01-10': { noshow: [], late_cancel: [], lab: [] },
+    '41|2027-02-01': {
+      noshow: ['2026-10-01'], late_cancel: ['2026-11-02', '2026-06-05'], lab: [
+        { nr: 9, state: 'gata', due: '2027-01-25', work: 'Gutieră', lab: 'Lab Nord' },
+        { nr: 14, state: 'vine', due: '2027-02-04', work: 'Coroană zirconiu', lab: 'Dental Lab Prim' }],
+    },
+    '42|2027-02-01': {
+      noshow: [], late_cancel: [], lab: [{ nr: 15, state: 'neprimita', due: '2027-01-28', work: '', lab: '' }],
+    },
   }
   function netMarks() {
     net()
     const found = get.getMockImplementation()!
     get.mockImplementation((path: string) => {
-      const m = /^\/schedule\/patient\/(\d+)\/marks\?date=([\d-]+)$/.exec(path)
+      // врач — из формы окна: у неё один, d2
+      const m = /^\/schedule\/patient\/(\d+)\/marks\?date=([\d-]+)&doctor=d2$/.exec(path)
       return m ? Promise.resolve(ok(MARKS[`${m[1]}|${m[2]}`])) : found(path)
+    })
+  }
+  const toDay = async (iso: string) => {
+    await act(async () => {
+      fireEvent.change(document.querySelector('dialog input[type="date"]') as HTMLInputElement,
+        { target: { value: iso } })
     })
   }
   const marks = () => Array.from(document.querySelectorAll<HTMLElement>('dialog .dp-addmarks li'))
@@ -275,16 +291,38 @@ describe('окно записи: неявки и поздние отмены в�
     mount()
     await choose(0)
     await waitFor(() => expect(marks()).toHaveLength(2))
-    await act(async () => {
-      fireEvent.change(document.querySelector('dialog input[type="date"]') as HTMLInputElement,
-        { target: { value: '2027-01-10' } })
-    })
+    await toDay('2027-01-10')
     await waitFor(() => expect(marks().map((m) => m.textContent)).toEqual(['1 anulare târzie în 12 luni']))
     expect(marks()[0]!.title).toContain(': 02.11.2026')
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Alt pacient/ })) })
     expect(document.querySelector('dialog .dp-addmarks')).toBeNull()
     await choose(1)
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/schedule/patient/42/marks?date=2027-01-10', expect.anything()))
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/schedule/patient/42/marks?date=2027-01-10&doctor=d2',
+      expect.anything()))
     expect(document.querySelector('dialog .dp-addmarks')).toBeNull()
+  })
+
+  it('заказ лаборатории — строкой с работой и сроком, остальные «+N»; с ним неявки и отмены — одной строкой', async () => {
+    netMarks()
+    mount()
+    await choose(0)
+    await toDay('2027-02-01')
+    /* в клетке поля даты рождения больше двух строк не встаёт: третья вырастила бы окно при выборе фиши */
+    await waitFor(() => expect(marks()).toHaveLength(2))
+    expect(marks().map((m) => [m.className, m.textContent])).toEqual([
+      ['vf-ns vf-lc', '1 neprezentare · 2 anulări târzii în 12 luni'],
+      ['vf-lab', 'Laborator: Coroană zirconiu — vine abia pe 04.02 · +1'],
+    ])
+    expect(marks()[0]!.title).toBe('1 neprezentare în 12 luni · Nu a venit: 01.10.2026\n2 anulări târzii în 12 luni · '
+      + 'Anulate de pacient cu mai puțin de 24 de ore înainte: 02.11.2026, 05.06.2026')
+    expect(marks()[1]!.title).toBe('Laborator:\ncomanda nr. 14 (Coroană zirconiu) — vine abia pe 04.02\n'
+      + 'comanda nr. 9 (Gutieră) — gata, de ridicat')
+    /* хвост со сроком — отдельным узлом: длинная работа срезается, срок остаётся */
+    expect(document.querySelector('dialog .dp-addmarks li.vf-lab .dp-mk-end')?.textContent)
+      .toBe(' — vine abia pe 04.02 · +1')
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Alt pacient/ })) })
+    await choose(1)
+    await waitFor(() => expect(marks().map((m) => [m.textContent, m.title])).toEqual([
+      ['Laborator: comanda nr. 15 — neprimită · termen 28.01', 'Laborator: comanda nr. 15 — neprimită · termen 28.01']]))
   })
 })

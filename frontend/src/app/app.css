@@ -1975,8 +1975,7 @@ dialog.dp-about { width: 460px; }
 .dp-react-root > .dp-daylab { display: block; margin: 0 0 12px; white-space: nowrap; }
 .dp-daylab.out { color: var(--amber-t); font-weight: 600; }
 .dp-daylab svg { width: 14px; height: 14px; vertical-align: -2px; }
-/* в сводке на 1366 места нет — кнопки дня уходят во второй ряд и сетка опускается; в ряду заголовка
-   колонка шире «Programări» с меткой (≈ 6 кеглей), отступ в 7 не даёт строке зайти под заголовок */
+/* в сводке на 1366 места нет (кнопки дня уходят во второй ряд); отступ в 7 кеглей не пускает под заголовок */
 @media (min-width: 641px) {
   .dp-react-root > .dp-daylab { grid-area: 1 / 1 / 2 / 2; justify-self: end; align-self: center;
     margin: 0 0 0 calc(var(--fs-h1) * 7); }
@@ -3800,14 +3799,16 @@ dialog.rg-dlg.wide.gcb-dlg { width: min(860px, calc(100vw - 48px)); }
 .dp-pick-new { padding: 8px 12px; border-top: 1px solid var(--line); color: var(--teal-d); font-weight: 600; cursor: pointer; }
 .dp-pick-none { margin: 0; padding: 8px 12px; font-size: var(--fs-s); color: var(--text3); }
 .dp-pick-off { visibility: hidden; }
-/* Поле даты рождения и счёт неявок окна «Programare nouă» — одна клетка: выбранная фиша прячет поле, счёт встаёт
-   на его место. Строки — списком: следующая метка фиши ложится ещё одной строкой. */
+/* Поле даты рождения и метки фиши окна «Programare nouă» — одна клетка: выбранная фиша прячет поле, метки встают
+   на его место. Строк не больше двух по 24 px — клетка Fluent 54 px; длинное срезается, хвост строки остаётся. */
 .dp-addslot { display: grid; }
 .dp-addslot > * { grid-area: 1 / 1; min-width: 0; }
 .dp-addmarks { display: flex; flex-direction: column; gap: 4px; align-self: start; margin: 0; padding: 0; list-style: none; }
-.dp-addmarks li { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: var(--r-ctl);
+.dp-addmarks li { display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: var(--r-ctl);
   background: var(--amber-soft); color: var(--amber-t); font-size: var(--fs-s); font-weight: 600; }
 .dp-addmarks svg { flex: none; width: 14px; height: 14px; }
+.dp-addmarks li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dp-addmarks li > .dp-mk-end { flex: none; margin-left: -6px; white-space: pre; }
 .dp-past { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--amber-soft);
   border-radius: var(--r-ctl); background: color-mix(in srgb, var(--amber-soft) 45%, transparent); }
 .dp-past-w { display: flex; align-items: center; gap: 6px; color: var(--amber-t); font-size: var(--fs-s); font-weight: 600; }

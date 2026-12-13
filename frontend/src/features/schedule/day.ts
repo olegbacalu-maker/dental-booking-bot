@@ -282,18 +282,16 @@ export interface DayModel {
   notice?: ServerNotice | null
   /** Открыто не с ПК программы (`auth.LOCAL_ONLY`): слова сервера вместо кнопки выгрузки; нет — кнопка есть. */
   remote?: ServerNotice | null
-  /** Заказы лаборатории у визитов дня (`core/lab.day_line`); `null` — заказов нет, строки над сеткой нет. */
   lab?: DayLab | null
 }
 
-/** «Laborator: n din of primite»: `n` — работа в клинике; `out` — ещё нет (`core/lab.NOT_IN_CLINIC`). */
+/** «Laborator: n din of primite» (`core/lab.day_line`, без заказов — `null`): `n` — в клинике, `out` — ещё нет. */
 export interface DayLab {
   n: number
   of: number
   out: DayLabOut[]
 }
 
-/** Заказ, работы которого нет в клинике: к какому визиту дня и что с ним, как метка карточки (`VisitLab`). */
 export interface DayLabOut {
   nr: number
   time: string
