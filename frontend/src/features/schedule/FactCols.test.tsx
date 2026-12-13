@@ -230,7 +230,10 @@ describe('день врача: бланки без подписи', () => {
 
   it('карандаш — сразу после имени: один бланк ведёт на него, два — во вкладку; подсказка называет бланки', () => {
     const onCard = vi.fn()
-    show({ 1: { ...PAVEL, docs: DOCS }, 2: { ...ANA, docs: [DOCS[0]!] } }, MODEL, onCard)
+    /* карандаш — из блока: сервер кладёт те же `docs` и в блок, и в факты */
+    const model = withBlocks([appt({ docs: DOCS }), appt({ id: 2, time: '10:30', min: 630, top: 1.5, height: 0.5,
+      name: 'Ana Nouă', title: '10:30 · 30′ · Consultație · Ana Nouă', docs: [DOCS[0]!] })])
+    show({ 1: { ...PAVEL, docs: DOCS }, 2: { ...ANA, docs: [DOCS[0]!] } }, model, onCard)
     expect(blk(1).querySelector(':scope > b > .vf-nm')!.nextElementSibling).toBe(pen(1))
     expect([pen(1)!.getAttribute('href'), pen(1)!.title])
       .toEqual(['/admin/patient/17?tab=docs', 'De semnat: Acord 195, Acord plan — deschide Documente'])
