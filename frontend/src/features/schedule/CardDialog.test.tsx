@@ -679,6 +679,9 @@ describe('окно визита: «Adaugă programare»', () => {
     show(card(), { actions: MATRIX.confirmed, onNext })
     expect(texts('dialog .dp-card-acts > *')[0]).toBe('Adaugă programare')
     expect(get.mock.calls.some(([p]) => String(p).endsWith('/next'))).toBe(false)
+    /* место раскрытого блока занято с открытия: заглушка в той же клетке, без кнопок и скрыта от чтеца */
+    const ghost = q('dialog .dp-card-pile > .dp-card-ghost')
+    expect([ghost?.getAttribute('aria-hidden'), ghost?.querySelector('button')]).toEqual(['true', null])
     await act(async () => { fireEvent.click(add()!) })
     await waitFor(() => expect(document.querySelectorAll('dialog .dp-card-wk').length).toBe(4))
     expect(q('dialog .dp-card-nx-h span')?.textContent).toBe('Programare nouă peste')
@@ -707,7 +710,7 @@ describe('окно визита: «Adaugă programare»', () => {
     for (const [c, note] of [[card({ pid: null }), ''], [card(), 'Programarea nu mai există.'],
       [card({ status: 'done' }), '']] as const) {
       show(c, { actions: [], onNext: vi.fn(), note })
-      expect(add()).toBeUndefined()
+      expect([add(), q('dialog .dp-card-ghost')]).toEqual([undefined, null])
       cleanup()
     }
   })

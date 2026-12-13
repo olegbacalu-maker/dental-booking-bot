@@ -855,6 +855,9 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .dp-card-pile > * { grid-area: 1 / 1; min-width: 0; }
 .dp-react-root .dp-card-pile > .dp-card-nx { align-self: start; }
 .dp-react-root .dp-card-acts.under { visibility: hidden; }
+/* ячейка списка держит высоту раскрытого блока недель с подвалом с первого кадра: окно не растёт ни в одном стиле */
+.dp-react-root .dp-card-ghost { display: flex; flex-direction: column; gap: 9px; padding: 13px; visibility: hidden; }
+.dp-react-root .dp-card-ghost::before { content: ""; height: 139px; }
 /* окно «Mută» из визита не меняет высоту: место под слово (помеха, прошедший день, отказ) —
    всегда две строки невидимой плашки, настоящая лежит поверх и длинное слово листает в себе;
    строки «De la» / «La» — в одну строку с многоточием */
@@ -971,7 +974,8 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .dp-card-nx .banner { margin: 0; }
 /* в колонке действий недели — два ряда по две; «Adaugă programare» внизу блока — подсказка и «Renunță» */
 .dp-react-root .dp-card-side .dp-card-wks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-/* место под ответ занято с первого кадра: рамка (12 + 1) · 2 + заголовок 20 + 4 + 16 + 9 + недели 42 · 2 + 6 = 165 px */
+/* место под ответ занято с первого кадра: рамка (12 + 1) · 2 + заголовок 20 + 4 + 16 + 9 + недели 42 · 2 + 6 = 165 px;
+   те же 139 px без рамки держит `.dp-card-ghost` */
 .dp-react-root .dp-card-side .dp-card-nx { min-height: 165px; }
 .dp-react-root .dp-card-side .dp-card-nx-h { line-height: 20px; }
 .dp-react-root .dp-card-side .dp-card-nx-h small { flex-basis: 100%; min-width: 0; overflow: hidden; line-height: 16px;
@@ -979,8 +983,9 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .dp-card-side .dp-card-nx-has { font-size: var(--fs-s); }
 .dp-react-root .dlg-form .dp-card-side .dp-card-wk, .dp-react-root .dlg-form .dp-card-side .dp-card-wk:hover {
   min-height: 0; height: 42px; padding: 3px 6px; }
-.dp-react-root .dp-card-nx-f { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.dp-react-root .dp-card-nx-f small { font-size: var(--fs-xs); color: var(--text2); }
+.dp-react-root .dp-card-nx-f, .dp-react-root .dp-card-ghost-f { display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; }
+.dp-react-root .dp-card-nx-f small, .dp-react-root .dp-card-ghost-f small { font-size: var(--fs-xs); color: var(--text2); }
 /* «Copiază pentru WhatsApp»: три подписи кнопки лежат в одной ячейке, видна одна — подтверждение ничего не двигает */
 .dp-react-root .dlg-form .dp-card-act.dp-card-wa, .dp-react-root .dlg-form .dp-card-act.dp-card-wa:hover { display: grid; }
 .dp-react-root .dp-card-wa > span { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 8px; min-width: 0; }

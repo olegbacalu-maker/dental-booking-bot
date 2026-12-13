@@ -707,7 +707,16 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
               <span className="dp-card-cap">{T.acts}</span>
               {/* «Adaugă programare»: блок встаёт поверх списка в ту же клетку — высота окна не прыгает ни туда,
                   ни обратно; после «Finalizat» блок стоит над списком всегда, место под него занято */}
-              {nextAsk ? <>{block}{list}</> : <div className="dp-card-pile">{list}{block}</div>}
+              {nextAsk ? <>{block}{list}</> : (
+                <div className="dp-card-pile">
+                  {list}{block}
+                  {addable ? (
+                    <div className="dp-card-ghost" aria-hidden="true">
+                      <div className="dp-card-ghost-f"><small>{T.addOther}</small><span className="dp-card-quiet">{T.svcCancel}</span></div>
+                    </div>
+                  ) : null}
+                </div>
+              )}
             </div>
           ) : null}
           {neg.length > 0 && (
