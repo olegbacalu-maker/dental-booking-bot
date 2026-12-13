@@ -489,3 +489,80 @@ def suite_cancel_by(res: Result) -> None:
         got = _sql(s, "SELECT cancelled_at FROM appointments WHERE id = ?", ids["Lia Link"])[0][0]
         res.ok("отмена клиникой ответ ссылкой не берёт — время нажатия",
                abs(datetime.fromisoformat(got) - datetime.now(timezone.utc)) < timedelta(minutes=2), got)
+
+
+def suite_steps(res: Result) -> None:
+    """Окно визита: время шагов шкалы, строка закрытого исхода, штамп «Finalizat» и визит с бумаги без штампа."""
+    d = clinic_today() + timedelta(days=3)
+    day = d.isoformat()
+    people = ("Pas Treptat", "Nae Nuvine", "Ana Pacient", "Ion Clinica", "Vechi Anulat", "Rita Programata")
+    with Server() as s:
+        c = Client(s.url).login()
+        for i, who in enumerate(people):
+            add_appt(c, day, f"{9 + i:02d}:00", who, f"06917700{i}")
+        ids = {who: appt_id(c, day, who) for who in people}
+        if not res.check("якорь: шесть визитов дня легли", sorted(ids) == sorted(people) and all(ids.values()), True):
+            return
+
+        def go(who: str, to: str, by: str = "") -> int:
+            return c.post_json(f"/api/schedule/appointments/{ids[who]}/status?date={day}",
+                               {"to": to, **({"by": by} if by else {})}).status
+
+        def stamps(who: str) -> tuple:
+            return tuple(v is not None for v in _sql(
+                s, "SELECT waiting_at, arrived_at, done_at FROM appointments WHERE id = ?", ids[who])[0])
+
+        def put(who: str, col: str, delta: timedelta | None) -> None:
+            start = datetime.fromisoformat(_sql(s, "SELECT starts_at FROM appointments WHERE id = ?", ids[who])[0][0])
+            at = (start + delta).astimezone(timezone.utc).isoformat(timespec="seconds") if delta is not None else None
+            _sql(s, f"UPDATE appointments SET {col} = ? WHERE id = ?", at, ids[who])
+
+        def view(who: str) -> tuple:
+            m = _day(c, day)
+            card = m["cards"][str(ids[who])]
+            blk = next((b for b in _items(m) if b.get("id") == ids[who]), None)
+            return (card["step_at"], card["closed"]), (blk["step_at"], blk["closed"]) if blk else None
+
+        res.check("programată: шкала пуста, строки исхода нет — и в карточке, и в блоке",
+                  view("Rita Programata"), (({}, None), ({}, None)))
+        res.check("ход по шкале кнопками: A venit › În cabinet › Finalizat",
+                  [go("Pas Treptat", t) for t in ("waiting", "arrived", "done")], [200, 200, 200])
+        res.check("«Finalizat» кнопкой пишет время закрытия рядом со штампами прихода",
+                  stamps("Pas Treptat"), (True, True, True))
+        put("Pas Treptat", "waiting_at", timedelta(minutes=-10))
+        put("Pas Treptat", "arrived_at", timedelta(minutes=5))
+        put("Pas Treptat", "done_at", timedelta(minutes=50))
+        steps = {"waiting": "08:50", "arrived": "09:05", "done": "09:50"}
+        res.check("шкала: время шагов по часам клиники, «чч:мм» в день визита; карточка и блок — одно",
+                  view("Pas Treptat"), ((steps, None), (steps, None)))
+        put("Pas Treptat", "done_at", timedelta(hours=23, minutes=15))
+        nxt = (d + timedelta(days=1)).strftime("%d.%m")
+        res.check("закрыли на следующий день — с датой",
+                  view("Pas Treptat")[0][0]["done"], f"{nxt}, 08:15")
+        res.check("«Redeschide» стирает и приход, и закрытие",
+                  (go("Pas Treptat", "confirmed"), stamps("Pas Treptat"), view("Pas Treptat")[0]),
+                  (200, (False, False, False), ({}, None)))
+
+        res.check("«Nu a venit»: строка исхода без времени, шкала пуста",
+                  (go("Nae Nuvine", "noshow"), view("Nae Nuvine")),
+                  (200, (({}, {"word": "nu a venit", "at": None}), ({}, {"word": "nu a venit", "at": None}))))
+        go("Ana Pacient", "cancelled", "pacient")
+        put("Ana Pacient", "cancelled_at", timedelta(hours=-24, minutes=-20))
+        prev = (d - timedelta(days=1)).strftime("%d.%m")
+        res.check("отмена пациентом: кто и когда клиника узнала; отменённого на канве нет",
+                  view("Ana Pacient"), (({}, {"word": "anulată de pacient", "at": f"{prev}, 10:40"}), None))
+        go("Ion Clinica", "cancelled", "clinica")
+        got = view("Ion Clinica")[0][1]
+        res.check("отмена клиникой — своим словом, время есть", (got["word"], bool(got["at"])),
+                  ("anulată de clinică", True))
+        go("Vechi Anulat", "cancelled")
+        put("Vechi Anulat", "cancelled_at", None)
+        res.check("отмена до колонок — без «кто» и «когда»", view("Vechi Anulat")[0][1], {"word": "anulată", "at": None})
+
+        past = (clinic_today() - timedelta(days=2)).isoformat()
+        r = add_appt(c, past, "10:00", "Hartie Veche", "069177099", done=True)
+        paper = appt_id(c, past, "Hartie Veche")
+        res.check("визит с бумаги: сразу «finalizată», но время закрытия неизвестно — штампа нет",
+                  (r.msg, _sql(s, "SELECT status, done_at FROM appointments WHERE id = ?", paper)[0],
+                   _day(c, past)["cards"][str(paper)]["step_at"]),
+                  ("ok_past_done", ("done", None), {}))

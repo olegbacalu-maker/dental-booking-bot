@@ -1,19 +1,4 @@
-"""Следующий визит после завершённого: кому предлагать, дни-цели и место.
-
-Окно визита у записи «finalizată» с пациентом показывает кнопки «через 1, 2,
-4 недели». Здесь правила блока: когда его показывать, на какие дни ведут
-кнопки и какое место подставить в окно записи.
-
-Место — первый свободный старт ВРАЧА ЭТОГО ВИЗИТА на длительность визита, тем
-же `eng.free_starts`, что «Primul loc liber» стойки. День — тот же день недели
-через N недель; занят или закрыт — первый следующий день, и строка над формой
-говорит почему. Это подсказка окну: занятость окончательно проверяет обычная
-запись под замком брони.
-
-Данные блока окно спрашивает само при открытии, в конверт живого канала они
-не кладутся: дни-цели зависят от «сегодня», а тело канала обязано быть
-неподвижным при неизменных данных.
-"""
+"""Следующий визит из окна визита: кому предлагать, на какие дни ведут кнопки и какое место подставить окну записи."""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
@@ -23,15 +8,15 @@ from ... import engine as eng
 from ...core import wa_text
 from ...core.visits import mine
 
+# в конверт живого канала блок не кладётся: дни-цели считаются от «сегодня», а тело канала неподвижно
 WEEKS = (1, 2, 4)
 # на сколько дней вперёд от дня-цели искать место, прежде чем отдать выбор человеку
 LOOK_DAYS = 30
 
 
 def offered(r) -> bool:
-    """Блок есть только у завершённого визита с пациентом: заметке стойки и
-    визиту без фиши следующий визит записать некому."""
-    return r["source"] != "note" and r["status"] == "done" and bool(r.get("patient_id"))
+    """Блок есть у визита с пациентом в любом статусе: заметке стойки и визиту без фиши записать некого."""
+    return r["source"] != "note" and bool(r.get("patient_id"))
 
 
 def refusal(r, scope: str | None) -> str:
@@ -72,15 +57,16 @@ def _doctor_name(r) -> str:
     return eng.DOCTORS.get(r.get("doctor_id") or "") or r["doctor"] or ""
 
 
-async def booked(pid: int, now: datetime, scope: str | None) -> dict | None:
-    """Ближайшая будущая активная запись пациента: с ней окно показывает её
-    вместо быстрых кнопок, и вторая запись не появляется по привычке.
-    `mine` — видна ли она в журнале вошедшего: врачу чужую открыть негде."""
-    since = now.astimezone(timezone.utc).isoformat(timespec="seconds")
+async def booked(visit, now: datetime, scope: str | None) -> dict | None:
+    """Ближайшая активная запись пациента позже визита и позже «сейчас»: окно показывает её вместо кнопок."""
+    # секунда после начала: сам визит в ответ не попадает, а у пациента двух записей с одним началом не бывает
+    since = max(now, visit["starts_at"] + timedelta(seconds=1)).astimezone(timezone.utc).isoformat(timespec="seconds")
+    pid = visit["patient_id"]
     r = (await db.lab_next_appts([pid], since)).get(pid)
     if r is None:
         return None
     at = r["starts_at"].astimezone(eng.TZ)
+    # `mine` — видна ли запись в журнале вошедшего: врачу чужую открыть негде
     return {"id": r["id"], "date": at.date().isoformat(),
             "when": f"{wa_text.day_long('ro', at)} {at.year}, {at.strftime('%H:%M')}",
             "doctor": r["doctor"] or "", "mine": mine(r, scope)}
@@ -94,7 +80,7 @@ async def model(r, now: datetime, scope: str | None) -> dict:
         "dur": int(r["duration_min"] or 60),
         "service": r.get("service_id") or "",
         "targets": [] if code else targets(_visit_day(r), now.date()),
-        "booked": await booked(r["patient_id"], now, scope),
+        "booked": await booked(r, now, scope),
         "blocked": code,
     }
 

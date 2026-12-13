@@ -207,14 +207,15 @@ async def _day_model(d: date, doctor: str = "", f: str = "",
                  or dk in busy_keys or n in busy_names]
         # форме — активные справочника: выключенному запись ответит bad_off
         form_items = list(eng.ACTIVE_DOCTORS.items()) or items
+    orders = await _day_orders(rows)
     # отбор «Lista zilei» — только у общего дня: день врача его не читает
-    cards = _collect_cards(rows)
+    cards = _collect_cards(rows, _visit_labs(d, rows, orders, one))
     m = pday.model(d, items, cards, form_items, rows, "" if doctor else f)
     # та же канва, что у панели этого дня: у общего дня они обязаны совпадать (suite_day_parity)
     m["canvas"] = pcanvas.model(d, rows, cards, _svc_colors, only=one)
     if one and one in eng.DOCTORS:
         # факты — только у дня одного врача, не в блоках канвы: те едут в каждом конверте живого канала
-        m["extras"] = await _visit_facts(d, rows, one)
+        m["extras"] = await _visit_facts(d, rows, one, orders)
     m["lab"] = await clab.day_line(d, [
         {"id": r["id"], "pid": r["patient_id"], "doctor_id": one or r.get("doctor_id") or "",
          "time": r["starts_at"].astimezone(eng.TZ).strftime("%H:%M"), "patient": r["name"] or ""}
@@ -242,7 +243,23 @@ def _seen_visits(rows: list) -> list:
     return [r for r in rows if r.get("patient_id") and r["source"] != "note" and r["status"] != "cancelled"]
 
 
-async def _visit_facts(d: date, rows: list, dk: str) -> dict:
+async def _day_orders(rows: list) -> dict:
+    """Заказы лаборатории пациентов дня (`core/lab.day_orders`) — одна выборка на день: факты и окна визита берут её."""
+    pids = sorted({r["patient_id"] for r in _seen_visits(rows)})
+    return await clab.day_orders(pids) if pids else {}
+
+
+def _visit_labs(d: date, rows: list, orders: dict, one: str | None) -> dict:
+    """Метки лаборатории окна визита по id — правилом фактов дня врача; врач — дня или самого визита."""
+    out = {}
+    for r in _seen_visits(rows):
+        marks = clab.visit_marks(orders.get(r["patient_id"], []), r["id"], one or r.get("doctor_id") or "", d)
+        if marks:
+            out[r["id"]] = marks
+    return out
+
+
+async def _visit_facts(d: date, rows: list, dk: str, orders: dict) -> dict:
     """Факты карточки визита дня врача `dk` по id визита: риски, анамнез, план, визиты, бланки, неявки, лаборатория."""
     own = _seen_visits(rows)
     if not own:
@@ -250,7 +267,6 @@ async def _visit_facts(d: date, rows: list, dk: str) -> dict:
     day_start = datetime(d.year, d.month, d.day, tzinfo=eng.TZ)
     pids = sorted({r["patient_id"] for r in own})
     f = await db.day_patient_facts(pids, day_start, day_start + timedelta(days=1), forms.DAY_CATS)
-    orders = await clab.day_orders(pids)
     pdf_ok = pdf.available()
     out: dict[str, dict] = {}
     for r in own:
@@ -309,7 +325,7 @@ async def _panel_live(d: date, now: datetime, scope: str | None = None) -> dict:
     # со второго места, и канал отдал бы состояние, которого не было ни на одном экране
     rows = [r for r in await db.day_appointments(day_start, day_start + timedelta(days=1))
             if mine(r, scope)]
-    cards = _collect_cards(rows)
+    cards = _collect_cards(rows, _visit_labs(d, rows, await _day_orders(rows), _only(scope)))
     # ёмкость загрузки — кресла, которые человек видит: все активные, своё
     # или ни одного (иначе врач видел бы «3% ocupare» на свой полный день)
     active_dks = ([dk for dk in eng.DOCTORS
@@ -747,7 +763,8 @@ async def _set_status(appt_id: int, to: str, by: str = "") -> str:
     # есть запись на этот час» чинятся по-разному, и регистратуре нужно
     # знать, ЧТО именно занято (см. db.set_status)
     code = await db.set_status(appt_id, to, rooms=eng.room_plan(cur["doctor_id"]),
-                               by=(by or None) if to == "cancelled" and cur["source"] != "note" else None)
+                               by=(by or None) if to == "cancelled" and cur["source"] != "note" else None,
+                               stamp=True)
     if not code:
         # отмена живого визита освобождает его время; «не пришёл» — нет (место в прошлом)
         if to == "cancelled" and cur["status"] in db.ACTIVE_STATUSES and cur["source"] != "note":

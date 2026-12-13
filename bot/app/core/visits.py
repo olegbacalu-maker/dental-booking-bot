@@ -10,7 +10,7 @@ from .. import db
 from .. import engine as eng
 from . import wa_text
 from .auth import request_user, schedule_scope
-from .labels import CANCEL_BY_ASK
+from .labels import CANCEL_BY_ASK, CANCEL_BY_LABEL, STATUS_LABEL
 from .layout import _age, msg_text, status_view
 from .messages import earlier_moved_text
 from .storage import _data_dir
@@ -256,6 +256,35 @@ def duration_refusal(r) -> str:
     return "dur_closed" if code == "svc_closed" else code
 
 
+_STEP_COLS = (("waiting", "waiting_at"), ("arrived", "arrived_at"), ("done", "done_at"))
+
+
+def _stamp(v, day: date) -> str:
+    """Штамп в поясе клиники: «чч:мм» в день визита, иначе «дд.мм, чч:мм»."""
+    t = v.astimezone(eng.TZ)
+    return t.strftime("%H:%M" if t.date() == day else "%d.%m, %H:%M")
+
+
+def step_fields(r) -> dict:
+    """Время шагов шкалы окна визита (`step_at`) и строка закрытого исхода (`closed`) — только из сохранённого."""
+    day = r["starts_at"].astimezone(eng.TZ).date()
+    steps = {k: _stamp(r[c], day) for k, c in _STEP_COLS if hasattr(r.get(c), "astimezone")}
+    closed = None
+    if r["status"] == "noshow":
+        closed = {"word": STATUS_LABEL["noshow"], "at": None}
+    elif r["status"] == "cancelled":
+        at = r.get("cancelled_at")
+        closed = {"word": " ".join(x for x in (STATUS_LABEL["cancelled"],
+                                               CANCEL_BY_LABEL.get(r.get("cancel_by") or "")) if x),
+                  "at": _stamp(at, day) if hasattr(at, "astimezone") else None}
+    return {"step_at": steps, "closed": closed}
+
+
+def lab_fields(marks: list | None) -> dict:
+    """Метки лаборатории окна визита (`core/lab.visit_marks`); пустых нет — ключа нет."""
+    return {"lab": marks} if marks else {}
+
+
 def room_fields(r) -> dict:
     """Кабинет, который запись занимает сейчас; показывать ли — решает экран."""
     rid = eng.appt_room(r)
@@ -274,9 +303,8 @@ def service_options(r) -> list[dict]:
             for k, v in eng.SERVICES.items() if not service_refusal(r, k)]
 
 
-def _collect_cards(rows: list) -> dict:
-    """Данные карточек визита (диалог по клику) — по ВСЕМ записям дня (вкл.
-    отменённые: их открывают из «Lista zilei», чтобы вернуть), кроме заметок."""
+def _collect_cards(rows: list, labs: dict | None = None) -> dict:
+    """Карточки окна визита по всем записям дня, кроме заметок (отменённые возвращают из «Lista zilei»); `labs` — по id."""
     cards: dict = {}
     for r in rows:
         if r["source"] == "note":
@@ -303,6 +331,8 @@ def _collect_cards(rows: list) -> dict:
             # что у блока канвы панели
             **service_fields(r),
             **room_fields(r),
+            **step_fields(r),
+            **lab_fields((labs or {}).get(r["id"])),
         }
     return cards
 

@@ -167,8 +167,10 @@ def _word(labels: dict, code) -> str:
 
 
 def _status_ro(v: dict) -> str:
-    """Stare визита; у отмены — кто отменил и когда клиника узнала, если это известно."""
+    """Stare визита; у отмены — кто отменил и когда клиника узнала, у завершённого — когда закрыли, если известно."""
     word = _word(STATUS_LABEL, v["status"])
+    if v["status"] == "done" and v.get("done_at"):
+        return f"{word} · {_dt(v['done_at'])}"
     by = CANCEL_BY_LABEL.get(v.get("cancel_by") or "")
     if v["status"] != "cancelled" or not (by or v.get("cancelled_at")):
         return word
