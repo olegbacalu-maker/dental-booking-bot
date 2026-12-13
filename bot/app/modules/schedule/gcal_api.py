@@ -13,11 +13,14 @@ from ...core.auth import PERM_SCHEDULE_ALL, PERM_SETTINGS, client_is_local, loca
 from ...core.layout import msg_json, react_shell, shell_model
 from . import gcal, gcal_auto, gcal_link
 from .api import _CONFLICT, _FIELD
+from .routes import MOVE_OK
 
 router = APIRouter()
 
 _GONE = {"gc_gone", "gc_moved", "gc_appt", "gc_patient", "gc_no_text", "gc_a_stale", "gc_a_undo_gone",
          "gc_a_nochange", "gc_a_touched"}
+# исходы «Schimbate în Google»: «Mută și programarea» с предупреждением отвечает кодом переноса
+_CHANGED_OK = {"gc_a_kept", "gc_a_followed", "gc_a_cancelled", *MOVE_OK}
 # отказ команды связи до её работы: состояние, а не ошибка ввода
 _LINK_REFUSED = {"gc_g_none", "gc_g_plus", "gc_g_readonly", "gc_g_gone"}
 
@@ -323,7 +326,7 @@ async def _changed(request: Request, eid: int, act) -> object:
     code = await act(eid)
     if code in _GONE:
         return _refuse(code)
-    if code not in ("gc_a_kept", "gc_a_followed", "gc_a_cancelled", "room_busy"):
+    if code not in _CHANGED_OK:
         return msg_json(False, code, status=409)
     return await _reply(code, request)
 

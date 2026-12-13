@@ -39,7 +39,7 @@ export function StatusPill({ o }: { o: Pick<OrderRow, 'status' | 'status_label' 
 /** Срок словами: сколько дней осталось или просрочено — число считает сервер. */
 export function Due({ o }: { o: OrderRow }) {
   if (o.status === 'finalizat' || o.status === 'anulat') return <span className="lb-due mute">{dm(o.done_on || o.due_on)}</span>
-  if (o.status !== 'trimis' && o.status !== 'gata') return <span className="lb-due mute">{dm(o.received_on || o.due_on)}</span>
+  if (!o.in_lab) return <span className="lb-due mute">{dm(o.received_on || o.due_on)}</span>
   const n = o.due_in
   const word = n == null ? '' : n === 0 ? 'azi' : n === 1 ? 'mâine' : n > 1 ? `peste ${n} zile` : n === -1 ? 'ieri' : `${-n} zile în urmă`
   return (

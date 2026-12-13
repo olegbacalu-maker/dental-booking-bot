@@ -19,7 +19,7 @@ from .. import db
 from .. import engine as eng
 from . import gimport
 
-OK_CODES = frozenset({"ok", "ok_past", "ok_past_done", "room_busy"})
+OK_CODES = frozenset({"ok", "ok_past", "ok_past_done", "room_busy", "ok_move_lab"})
 
 
 @dataclass(frozen=True)

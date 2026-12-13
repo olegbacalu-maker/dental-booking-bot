@@ -44,7 +44,7 @@ def suite_model(res: Result) -> None:
         # рисует день; `remote` — подсказка вместо «Excel» дня у открывшего из сети
         res.check("в модели есть всё, чем живут шапка, канва, окна и список",
                   sorted(set(m) - {"date", "doctors"}),
-                  ["actions", "canvas", "cards", "day_label", "day_long", "filter", "form", "list",
+                  ["actions", "canvas", "cards", "day_label", "day_long", "filter", "form", "lab", "list",
                    "minical", "note_actions", "note_ends", "notice", "remote"])
         # ТРИ значения: обрезок ячейки носит своё имя рядом с полным — под одним именем диалог,
         # накормленный блоком, записал бы обрезок обратно, и типы не возразили бы (оба `str`)

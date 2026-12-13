@@ -438,6 +438,8 @@ SUITES = [
     ("Laborator: шаг 13 переживает повтор и обрыв", test_lab.suite_retry),
     ("Laborator: заказ от отправки до конца — шаги, этап, переделка, отмена, правка", test_lab.suite_flow),
     ("Laborator: список, опоздание, gata de ridicat, визит без работы, плашка", test_lab.suite_lists),
+    ("Laborator: связь с визитом — откат к ближайшему, метка, строка дня, перенос раньше срока",
+     test_lab.suite_link),
     ("Laborator: права — каталог, цена, врач видит все заказы", test_lab.suite_rights),
     ("Laborator: каталог — двойник, рабочие дни, удаление только без заказов", test_lab.suite_catalog),
     ("Laborator: лист наряда — что о пациенте, событие печати", test_lab.suite_print),

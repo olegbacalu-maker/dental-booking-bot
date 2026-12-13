@@ -241,9 +241,30 @@ async def lab_day_orders(pids: list[int], statuses: tuple[str, ...]) -> list:
         return []
     marks, st = ",".join("?" for _ in pids), ",".join("?" for _ in statuses)
     return await _fetch(
-        f"""SELECT id, nr, patient_id, doctor_id, lab, status, sent_on, due_on FROM lab_orders
+        f"""SELECT id, nr, patient_id, doctor_id, appointment_id, lab, status, sent_on, due_on FROM lab_orders
             WHERE patient_id IN ({marks}) AND status IN ({st})
             ORDER BY due_on, nr""", *pids, *statuses)
+
+
+async def lab_appts(appt_ids: list[int]) -> dict[int, dict]:
+    """Визиты, к которым привязаны заказы, в любом статусе: жива ли связь, решает `core/lab`."""
+    ids = sorted({i for i in appt_ids if i})
+    if not ids:
+        return {}
+    marks = ",".join("?" for _ in ids)
+    rows = await _fetch(
+        f"""SELECT id, patient_id, starts_at, doctor, doctor_id, service, status, source
+            FROM appointments WHERE id IN ({marks})""", *ids)
+    return {r["id"]: r for r in rows}
+
+
+async def lab_patient_appts(pid: int, since_utc: str, limit: int = 30) -> list:
+    """Живые визиты пациента с момента `since_utc` — выбор «Pentru programarea» в окне заказа."""
+    from .slots import _ACT_SQL
+    return await _fetch(
+        f"""SELECT id, patient_id, starts_at, doctor, doctor_id, service, status, source FROM appointments
+            WHERE patient_id = ? AND status IN {_ACT_SQL} AND starts_at >= ? AND source != 'note'
+            ORDER BY starts_at, id LIMIT ?""", pid, since_utc, limit)
 
 
 async def lab_plan_item(item_id: int, pid: int) -> dict | None:

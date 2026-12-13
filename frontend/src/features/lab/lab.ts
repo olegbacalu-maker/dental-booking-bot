@@ -42,6 +42,9 @@ export interface OrderRow {
   days_late: number | null
   due_in: number | null
   ready: boolean
+  /** Работы нет в клинике (`core/lab.NOT_IN_CLINIC`): у техника или готова, но не забрана. */
+  in_lab: boolean
+  /** Связанный визит, если связь живая и он не раньше сегодняшнего дня, иначе ближайший визит пациента. */
   next_appt: NextAppt | null
   /** Визит сегодня или завтра, а работа ещё не в клинике. */
   visit_wait: boolean
@@ -84,9 +87,14 @@ export interface Words {
 
 export interface LastPrice { lab_id: number; work: string; price_bani: number; nr: number; on: string }
 
+/** Визит, к которому привязывают заказ («Pentru programarea»). */
+export interface LinkAppt { id: number; date: string; time: string; doctor: string; service: string }
+
 export interface FormData {
   today: string
   patient: { pid: number; name: string; fisa: string } | null
+  /** Будущие живые визиты пациента с начала сегодняшнего дня. */
+  appts: LinkAppt[]
   plan: FormPlan[]
   labs: LabBrief[]
   doctors: { id: string; name: string }[]
@@ -132,6 +140,8 @@ export interface Event {
 
 export interface Order extends OrderRow {
   appointment_id: number | null
+  /** Связанный визит; `live: false` — отменён или закрыт, заказ ведёт себя как без связи. */
+  appt: (LinkAppt & { live: boolean }) | null
   note: string
   data: { tech?: string; invoice?: string }
   items: Item[]
@@ -151,6 +161,8 @@ export interface OrderBody {
   impression: Impression
   note: string
   items: Item[]
+  /** Только тронутое: нет поля — связь не меняется, `null` — снять. */
+  appointment_id?: number | null
 }
 
 export interface Lab extends LabBrief {

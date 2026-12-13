@@ -135,7 +135,8 @@ from .lab import (
     LAB_OPEN, LAB_CLOSED, LAB_STATUSES, _LAB_COLS, _ORDER_COLS, _HEAD_COLS, _ITEM_COLS, _js,
     labs_all, lab_get, lab_by_name, lab_save, lab_delete, lab_order_create, _items_insert,
     _event_insert, lab_order_write, lab_order_head, lab_orders_rows, lab_items, lab_events,
-    lab_order_ids, lab_last_prices, lab_next_appts, lab_day_orders, lab_plan_item, lab_appt_patient,
+    lab_order_ids, lab_last_prices, lab_next_appts, lab_day_orders, lab_appts, lab_patient_appts,
+    lab_plan_item, lab_appt_patient,
 )
 from .stock import (
     STOCK_KINDS, STOCK_OUT_REASONS, STOCK_FIX_REASONS, STOCK_DOC_KINDS, STOCK_DOC_OPEN, STOCK_DOC_CLOSED,

@@ -69,6 +69,8 @@ def _svc_colors(r) -> tuple[str, str]:
 # месяцы словами — список модели дня (`day.RO_MONTHS`): мини-календарь панели
 # и дата словами
 _RO_MONTHS = pday.RO_MONTHS
+# удачи `_move_appt`: перенос состоялся, слово может предупреждать; кто ветвится по удаче переноса — этим именем
+MOVE_OK = frozenset({"ok_move", "ok_move_past", "ok_move_lab", "room_busy"})
 
 
 # цвет плашки повестки (бейдж .pl-badge, слово — из STATUS_LABEL) совпадает с .stat статуса на сетке;
@@ -213,6 +215,10 @@ async def _day_model(d: date, doctor: str = "", f: str = "",
     if one and one in eng.DOCTORS:
         # факты — только у дня одного врача, не в блоках канвы: те едут в каждом конверте живого канала
         m["extras"] = await _visit_facts(d, rows, one)
+    m["lab"] = await clab.day_line(d, [
+        {"id": r["id"], "pid": r["patient_id"], "doctor_id": one or r.get("doctor_id") or "",
+         "time": r["starts_at"].astimezone(eng.TZ).strftime("%H:%M"), "patient": r["name"] or ""}
+        for r in _seen_visits(rows)])
     m["minical"] = ppanel.minical(d, datetime.now(eng.TZ).date(), _RO_MONTHS,
                                   base=f"/admin/doctor/{doctor}" if doctor else "/admin/all",
                                   busy=await _busy_days(d, one))
@@ -231,10 +237,14 @@ async def _busy_days(d: date, doctor: str = "") -> set:
             and (not doctor or of_doctor(r, doctor))}
 
 
+def _seen_visits(rows: list) -> list:
+    """Визиты дня, о пациентах которых говорят факты и строка лаборатории: с пациентом, не заметки, не отменённые."""
+    return [r for r in rows if r.get("patient_id") and r["source"] != "note" and r["status"] != "cancelled"]
+
+
 async def _visit_facts(d: date, rows: list, dk: str) -> dict:
     """Факты карточки визита дня врача `dk` по id визита: риски, анамнез, план, визиты, бланки, лаборатория."""
-    own = [r for r in rows if r.get("patient_id") and r["source"] != "note"
-           and r["status"] != "cancelled"]
+    own = _seen_visits(rows)
     if not own:
         return {}
     day_start = datetime(d.year, d.month, d.day, tzinfo=eng.TZ)
@@ -274,7 +284,7 @@ async def _visit_facts(d: date, rows: list, dk: str) -> dict:
             "noshow": [v["starts_at"].astimezone(eng.TZ).date().isoformat()
                        for v in f["noshow"].get(pid, []) if v["starts_at"] < r["starts_at"]],
             # статус заказа — сегодняшний: на прошлом дне метка значит «до сих пор не в клинике»
-            "lab": clab.visit_marks(orders.get(pid, []), dk, d),
+            "lab": clab.visit_marks(orders.get(pid, []), r["id"], dk, d),
         }
     return out
 
@@ -622,6 +632,9 @@ async def _move_appt(appt_id: int, mdate: str, mtime: str, mdoctor: str,
     # предупреждение о прошедшем дне важнее занятого кабинета — как у записи
     if not code and warn_past and other_day and eng.is_past_day(d):
         return "ok_move_past"
+    # работа лаборатории, привязанная к визиту, придёт позже нового дня; слово с датой — у маршрута `/move`
+    if not code and other_day and cur.get("patient_id") and await clab.move_vine(appt_id, cur["patient_id"], d):
+        return "ok_move_lab"
     if not code and await db.appt_room_busy(appt_id, plan):
         return "room_busy"
     return {"": "ok_move", "gone": "mv_gone",

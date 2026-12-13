@@ -596,7 +596,7 @@ async def listing(f: str = "", q: str = "", day: str = "", month: str = "") -> d
             "can": {"clear": can(me, PERM_SETTINGS) or me is None}}
 
 
-OK_CODES = frozenset({"ok", "ok_other", "ok_past", "ok_past_done", "room_busy"})
+OK_CODES = frozenset({"ok", "ok_other", "ok_past", "ok_past_done", "room_busy", "ok_move_lab"})
 
 
 def _s(body: dict, key: str) -> str:

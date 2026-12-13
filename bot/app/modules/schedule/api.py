@@ -11,7 +11,8 @@ from ...core.api import (api_body, api_guard, api_own_appt, api_own_doctor, api_
                          live_envelope, live_reply)
 from ...core.auth import PERM_PLACES, PERM_SMS, remote_notice
 from ...core.layout import msg_json, msg_view
-from ...core.messages import busy_doctor_text
+from ...core import lab as clab
+from ...core.messages import busy_doctor_text, lab_move_text
 from ...core.visits import (_collect_cards, _parse_date, all_status_actions, mine, my_scope,
                             of_doctor, service_options, wa_message)
 from . import chair as pchair
@@ -20,7 +21,7 @@ from . import next_visit as pnext
 from . import offer as poffer
 from . import panel as ppanel
 from . import waitlist as pwait
-from .routes import (_AG_CLS, _add_appt, _book_pick, _add_note, _canvas_model, _chair_doctor,
+from .routes import (MOVE_OK, _AG_CLS, _add_appt, _book_pick, _add_note, _canvas_model, _chair_doctor,
                      _day_model, _move_appt, _notice, _panel_live, _set_comment, _set_earlier,
                      _set_duration, _set_room, _set_service, _set_status,
                      _svc_colors, _week_model)
@@ -29,8 +30,8 @@ router = APIRouter()
 
 # коды удачи и спора — как у фиши пациента, чтобы клиент разбирал ответы одинаково;
 # пустой код — удача: так отвечает смена статуса, у которой баннера нет
-_OK = {"", "ok", "ok_note", "part_note", "ok_move", "ok_move_past", "ok_comment", "ok_past",
-       "ok_past_done", "ok_other", "ok_svc", "ok_dur", "ok_room", "room_busy"}
+_OK = {"", "ok", "ok_note", "part_note", "ok_comment", "ok_past",
+       "ok_past_done", "ok_other", "ok_svc", "ok_dur", "ok_room", "room_busy", *MOVE_OK}
 _CONFLICT = {"conflict", "dup", "bad_off", "mv_gone", "mv_closed", "past", "bad_step",
              "svc_closed", "svc_doc", "dur_closed", "room_closed", "pick_gone",
              "wl_not", "wl_closed", "wl_past", "wl_taken", "wl_fit", "wl_dup", "wl_gone"}
@@ -58,18 +59,18 @@ def _screen(date_q: str) -> date:
 
 
 async def _done(code: str, d: date, doctor: str, field: str | None = None,
-                f: str = "", screen: str = ""):
-    """Ответ действия: отказ — кодом без данных, удача — свежим днём экрана в его отборе (`f`)."""
+                f: str = "", screen: str = "", text: str = ""):
+    """Ответ действия: отказ — кодом без данных, удача — свежим днём экрана в его отборе (`f`); `text` — слово удачи."""
     if code not in _OK:
         return msg_json(False, code,
                         field=_FIELD.get(code, "") if field is None else field,
                         status=409 if code in _CONFLICT else 422)
     if screen in _NO_STATE:
-        return msg_json(True, code)
+        return msg_json(True, code, text=text)
     data = await _day_model(d, doctor, f, my_scope())
     if data is None:
         return msg_json(False, status=404)
-    return msg_json(True, code, data=data)
+    return msg_json(True, code, data=data, text=text)
 
 
 @router.post("/api/schedule/desk/call/{aid}")
@@ -520,7 +521,12 @@ async def api_move(request: Request, appt_id: int,
         return deny
     code = await _move_appt(appt_id, _s(body, "date"), _s(body, "time"),
                             _s(body, "doctor"), _s(body, "room"), warn_past=True)
-    return await _done(code, _screen(date_q), doctor, f=f, screen=screen)
+    text = ""
+    if code == "ok_move_lab" and (a := await db.appointment_brief(appt_id)):
+        # тот же ответ `move_vine`, что выбрал код, — уже по визиту на новом месте
+        mark = await clab.move_vine(appt_id, a["patient_id"], a["starts_at"].astimezone(eng.TZ).date())
+        text = lab_move_text(mark["due"], mark["nr"]) if mark else ""
+    return await _done(code, _screen(date_q), doctor, f=f, screen=screen, text=text)
 
 
 # ---- «Vrea mai devreme» и места, которые освободились ----

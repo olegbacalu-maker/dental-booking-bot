@@ -105,7 +105,7 @@ describe('LabListScreen', () => {
   it('после примерки: «Refacere» — причина и кто платит обязательны, уходят в тело', async () => {
     const steps = [{ act: 'finalizat' as const, label: 'Finalizează', main: true }, { act: 'etapa' as const, label: 'Etapa următoare', main: false },
       { act: 'refacere' as const, label: 'Refacere', main: false }]
-    get.mockImplementation((url: string) => Promise.resolve(url.startsWith('/lab/form') ? ok(form()) : ok(list([row({ status: 'proba', status_label: 'La probă', late: false, steps })]))))
+    get.mockImplementation((url: string) => Promise.resolve(url.startsWith('/lab/form') ? ok(form()) : ok(list([row({ status: 'proba', status_label: 'La probă', late: false, in_lab: false, steps })]))))
     post.mockResolvedValue(ok(null, 'ok_lab_refacere', 'Trimis la refacere'))
     open()
     const tr = (await screen.findByText('Ion Popescu')).closest('tr')!
@@ -123,7 +123,7 @@ describe('LabListScreen', () => {
   it('окно шага с движением гаснет: «Renunță» закрывает, узел стоит до конца перехода', async () => {
     allowMotion()
     const steps = [{ act: 'finalizat' as const, label: 'Finalizează', main: true }, { act: 'refacere' as const, label: 'Refacere', main: false }]
-    get.mockImplementation((url: string) => Promise.resolve(url.startsWith('/lab/form') ? ok(form()) : ok(list([row({ status: 'proba', status_label: 'La probă', late: false, steps })]))))
+    get.mockImplementation((url: string) => Promise.resolve(url.startsWith('/lab/form') ? ok(form()) : ok(list([row({ status: 'proba', status_label: 'La probă', late: false, in_lab: false, steps })]))))
     open()
     fireEvent.click(within((await screen.findByText('Ion Popescu')).closest('tr')!).getByRole('button', { name: /Refacere/ }))
     const dlg = await screen.findByRole('dialog', { name: /Refacere/ }) as HTMLDialogElement
@@ -165,6 +165,52 @@ describe('LabListScreen', () => {
     expect(post.mock.calls[0]![0]).toBe('/lab/order/1')
     expect(body).not.toHaveProperty('sent_on')
     expect(body.items).toEqual([{ id: 11, plan_item_id: 3, work: 'Coroană', material: 'Metalo-ceramică', shade: 'A2', teeth: [26], qty: 1, grp: null }])
+    expect(body).not.toHaveProperty('appointment_id')
+  })
+
+  const APPTS = [
+    { id: 51, date: '2026-11-20', time: '10:00', doctor: 'Dr. Elena Rusu', service: 'Consultație' },
+    { id: 52, date: '2026-11-28', time: '12:30', doctor: 'Dr. Elena Rusu', service: 'Probă' },
+  ]
+  const openOrder = async (o: Parameters<typeof order>[0]) => {
+    get.mockImplementation((url: string) => Promise.resolve(url.startsWith('/lab/order/')
+      ? ok({ order: order({ status: 'trimis', status_label: 'Trimis la laborator', due_on: '2026-11-25', ...o }), steps: [], can: CAN_DOC })
+      : url.startsWith('/lab/form') ? ok(form({ can: CAN_DOC, appts: APPTS })) : ok(list([row()]))))
+    post.mockResolvedValue(ok(null, 'ok_lab_save', 'Comanda e salvată'))
+    open()
+    fireEvent.click(within((await screen.findByText('Ion Popescu')).closest('tr')!).getByRole('button', { name: /Deschide comanda/ }))
+    return screen.findByRole('dialog', { name: 'Comandă la laborator' })
+  }
+
+  it('связь с визитом: будущие визиты сервера, выбранный уходит appointment_id, раньше срока — подсказка', async () => {
+    const dlg = await openOrder({})
+    const pick = within(dlg).getByRole('combobox', { name: 'Pentru programarea' })
+    expect([...pick.querySelectorAll('option')].map((x) => x.textContent)).toEqual([
+      '— cea mai apropiată programare', '20.11 · 10:00 · Dr. Elena Rusu · Consultație', '28.11 · 12:30 · Dr. Elena Rusu · Probă'])
+    const hint = () => pick.closest('.rg-f')!.querySelector('small.hint')!
+    expect(hint().textContent).toBe('')
+    fireEvent.change(pick, { target: { value: '51' } })
+    expect([hint().textContent, hint().classList.contains('lb-hint-warn')])
+      .toEqual(['Lucrarea vine abia pe 25.11 — după această programare.', true])
+    fireEvent.change(pick, { target: { value: '52' } })
+    expect(hint().textContent).toBe('')
+    fireEvent.click(within(dlg).getByRole('button', { name: /^Salvează$/ }))
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    expect((post.mock.calls[0]![1] as Record<string, unknown>).appointment_id).toBe(52)
+  })
+
+  it('связь с отменённым визитом видна строкой «nu mai e activă»; «cea mai apropiată» снимает её — null', async () => {
+    const dlg = await openOrder({ appointment_id: 50,
+      appt: { id: 50, date: '2026-11-18', time: '09:00', doctor: 'Dr. Elena Rusu', service: 'Probă', live: false } })
+    const pick = within(dlg).getByRole('combobox', { name: 'Pentru programarea' }) as HTMLSelectElement
+    expect([pick.value, pick.selectedOptions[0]!.textContent])
+      .toEqual(['50', '18.11 · 09:00 · Dr. Elena Rusu · Probă — nu mai e activă'])
+    expect(pick.closest('.rg-f')!.querySelector('small.hint')!.textContent)
+      .toBe('Programarea nu mai e activă — comanda ține de cea mai apropiată programare a pacientului.')
+    fireEvent.change(pick, { target: { value: '' } })
+    fireEvent.click(within(dlg).getByRole('button', { name: /^Salvează$/ }))
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    expect(post.mock.calls[0]![1]).toHaveProperty('appointment_id', null)
   })
 
   it('новый заказ из списка: пациент поиском, окно по форме сервера, две работы одним заказом', async () => {

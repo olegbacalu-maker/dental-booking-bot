@@ -4,10 +4,19 @@ import { showDialog, useDialogLeave } from '../../components/dialog'
 import { Icon } from '../../components/Icon'
 import { asApiError } from '../../services/api'
 import {
-  dmy, guess, labApi, money, teethOf,
-  type Act, type FormData, type FormPlan, type Impression, type Item, type OrderBody, type OrderData, type OrderRow,
+  dm, dmy, guess, labApi, money, teethOf,
+  type Act, type FormData, type FormPlan, type Impression, type Item, type LinkAppt, type OrderBody, type OrderData, type OrderRow,
 } from './lab'
 import { StatusPill, TeethGrid } from './parts'
+
+const T = {
+  appt: 'Pentru programarea',
+  apptNearest: '— cea mai apropiată programare',
+  apptOff: ' — nu mai e activă',
+  apptDead: 'Programarea nu mai e activă — comanda ține de cea mai apropiată programare a pacientului.',
+  apptEarly: (due: string) => `Lucrarea vine abia pe ${due} — după această programare.`,
+  apptNone: 'Pacientul nu are programări viitoare — comanda ține de cea mai apropiată, când apare.',
+}
 
 interface Line extends Item { key: number }
 
@@ -23,6 +32,8 @@ interface Draft {
   urgent: boolean
   impression: Impression
   note: string
+  appt: number | null
+  apptTouched: boolean
 }
 
 let seq = 0
@@ -36,15 +47,17 @@ function fresh(f: FormData, planItem: number | null): Draft {
   const p = f.plan.find((x) => x.id === planItem) ?? null
   const first = lineOf(p)
   return { lines: [first], active: first.key, doctor: p?.doctor_id || f.doctor_id, lab: f.labs[0]?.id ?? 0, labName: '',
-    sent: f.today, due: '', dueTouched: false, urgent: false, impression: '', note: '' }
+    sent: f.today, due: '', dueTouched: false, urgent: false, impression: '', note: '', appt: null, apptTouched: false }
 }
 
 function of(d: OrderData): Draft {
   const o = d.order
   const lines = o.items.map((it) => ({ ...it, key: ++seq }))
   return { lines, active: lines[0]?.key ?? 0, doctor: o.doctor_id, lab: o.lab_id ?? 0, labName: '', sent: o.sent_on, due: o.due_on,
-    dueTouched: true, urgent: o.urgent, impression: o.impression, note: o.note }
+    dueTouched: true, urgent: o.urgent, impression: o.impression, note: o.note, appt: o.appointment_id, apptTouched: false }
 }
+
+const apptLabel = (a: LinkAppt) => [`${dm(a.date)} · ${a.time}`, a.doctor, a.service].filter(Boolean).join(' · ')
 
 const lei = (b: number | null | undefined) => (b == null ? '' : String(b / 100))
 const toBani = (s: string): number | null => (s.trim() === '' ? null : Math.round(Number(s.replace(',', '.')) * 100))
@@ -85,6 +98,14 @@ export function OrderDialog({ form, data, planItem, busy, onClose, onCreated, on
     ? form.last_prices?.find((x) => x.lab_id === d.lab && x.work.toLowerCase() === line.work.trim().toLowerCase()) : undefined
   const bad = (k: string) => field === k || field.startsWith(`${k}.`)
   const lineBad = (i: number) => field.startsWith(`items.${i}.`)
+  /* связанный визит вне списка будущих — отменён, закрыт или прошёл: его видно, пока связь не сменили */
+  const linked = order?.appt ?? null
+  const extra = linked && !form.appts.some((a) => a.id === linked.id) ? linked : null
+  const chosen = form.appts.find((a) => a.id === d.appt) ?? (extra && extra.id === d.appt ? extra : null)
+  const dead = chosen !== null && chosen === extra && !extra.live
+  const early = chosen !== null && !dead && d.due !== '' && chosen.date < d.due
+  const apptHint = dead ? T.apptDead : early ? T.apptEarly(dm(d.due))
+    : form.appts.length === 0 && !extra ? T.apptNone : ''
 
   /* срок по рабочим дням лаборатории — считает сервер */
   useEffect(() => {
@@ -111,6 +132,7 @@ export function OrderDialog({ form, data, planItem, busy, onClose, onCreated, on
           teeth: l.teeth, qty: l.qty, grp: l.grp, ...(l.id ? { id: l.id } : {}) }
         return can.money ? { ...it, price_bani: l.price_bani ?? null } : it
       }),
+      ...(d.apptTouched ? { appointment_id: d.appt } : {}),
     }
     setSaving(true)
     try {
@@ -276,6 +298,14 @@ export function OrderDialog({ form, data, planItem, busy, onClose, onCreated, on
             <input className="dp-fld" type="date" value={d.due} min={d.sent} disabled={closed} onChange={(e) => up({ due: e.target.value, dueTouched: true })} />
           </F>
         </div>
+        <F label={T.appt} bad={bad('appointment')} hint={apptHint} warn={early} keep>
+          <select className="dp-sel" aria-label={T.appt} value={d.appt ?? ''} disabled={closed}
+            onChange={(e) => up({ appt: e.target.value ? Number(e.target.value) : null, apptTouched: true })}>
+            <option value="">{T.apptNearest}</option>
+            {form.appts.map((a) => <option key={a.id} value={a.id}>{apptLabel(a)}</option>)}
+            {extra && <option value={extra.id}>{apptLabel(extra)}{extra.live ? '' : T.apptOff}</option>}
+          </select>
+        </F>
         <div className="lb-two">
           <F label="Amprenta">
             <div className="rg-chips">
@@ -312,12 +342,13 @@ export function OrderDialog({ form, data, planItem, busy, onClose, onCreated, on
   )
 }
 
-function F({ label, hint, bad, children }: { label: string; hint?: string; bad?: boolean; children: ReactNode }) {
+/** `keep` — место под подсказку занято и без неё: окно не прыгает, когда она появляется. */
+function F({ label, hint, bad, warn, keep, children }: { label: string; hint?: string; bad?: boolean; warn?: boolean; keep?: boolean; children: ReactNode }) {
   return (
     <div className={`rg-f${bad ? ' lb-bad' : ''}`}>
       <span className="rg-fl">{label}</span>
       {children}
-      {hint && <small className="hint">{hint}</small>}
+      {(hint || keep) && <small className={`hint${keep ? ' lb-keep' : ''}${warn ? ' lb-hint-warn' : ''}`}>{hint}</small>}
     </div>
   )
 }

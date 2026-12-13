@@ -12,7 +12,7 @@ export const row = (p: Partial<OrderRow> = {}): OrderRow => ({
   id: 1, nr: 41, pid: 2, patient: 'Ion Popescu', fisa: '0002', doctor_id: 'er', doctor: 'Dr. Elena Rusu',
   lab_id: 1, lab: 'Dental Lab Prim', status: 'trimis', status_label: 'Trimis la laborator', stage: 1,
   sent_on: '2026-11-05', due_on: '2026-11-12', received_on: '', done_on: '', urgent: false, impression: '',
-  work: 'Coroană', teeth: [26], late: true, days_late: 2, due_in: -2, ready: false, next_appt: null, visit_wait: false,
+  work: 'Coroană', teeth: [26], late: true, days_late: 2, due_in: -2, ready: false, in_lab: true, next_appt: null, visit_wait: false,
   total_bani: 180000, steps: [{ act: 'gata', label: 'E gata', main: true }, { act: 'primit', label: 'Primit', main: false }],
   ...p,
 })
@@ -40,6 +40,7 @@ export const WORDS: Words = {
 export const form = (p: Partial<FormData> = {}): FormData => ({
   today: '2026-11-14',
   patient: { pid: 2, name: 'Ion Popescu', fisa: '0002' },
+  appts: [],
   plan: [
     { id: 3, tooth: 26, procedure: 'Coroană metalo-ceramică', doctor: 'Dr. Elena Rusu', doctor_id: 'er', status: 'in_lucru', ordered: null },
     { id: 5, tooth: 45, procedure: 'Punte zirconiu 44–46', doctor: 'Dr. Elena Rusu', doctor_id: 'er', status: 'in_lucru', ordered: null },
@@ -52,8 +53,8 @@ export const form = (p: Partial<FormData> = {}): FormData => ({
 })
 
 export const order = (p: Partial<Order> = {}): Order => ({
-  ...row({ status: 'proba', status_label: 'La probă', late: false, due_in: null }),
-  appointment_id: null, note: 'Umăr ceramic', data: {},
+  ...row({ status: 'proba', status_label: 'La probă', late: false, due_in: null, in_lab: false }),
+  appointment_id: null, appt: null, note: 'Umăr ceramic', data: {},
   items: [{ id: 11, plan_item_id: 3, plan: { id: 3, procedure: 'Coroană metalo-ceramică', tooth: 26, status: 'in_lucru' },
     work: 'Coroană', material: 'Metalo-ceramică', shade: 'A2', teeth: [26], qty: 1, grp: null, price_bani: 180000 }],
   events: [

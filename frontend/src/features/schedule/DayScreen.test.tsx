@@ -330,6 +330,26 @@ describe('день журнала: чтение', () => {
     await show({ doctor: 'd2' })
     expect(get).toHaveBeenCalledWith('/schedule/day?doctor=d2', expect.anything())
   })
+
+  it('заказы лаборатории — строкой «n din of primite» вне сводки, чего нет — в подсказке; без ключа строки нет', async () => {
+    const line = () => document.querySelector('.dp-react-root > .dp-daylab')
+    get.mockResolvedValue(ok({ ...MODEL, lab: { n: 2, of: 3, out: [
+      { nr: 14, time: '09:00', patient: 'Ion Popa', work: 'Coroană', state: 'vine', due: '2026-12-14' }] } }))
+    await show()
+    expect(document.querySelector('.dp-daysub .dp-daylab')).toBeNull()
+    expect(line()?.textContent).toBe(' Laborator: 2 din 3 primite')
+    expect(line()?.classList.contains('out')).toBe(true)
+    expect(line()?.getAttribute('title')).toBe('09:00 · Ion Popa · comanda nr. 14 (Coroană) — vine abia pe 14.12')
+    cleanup()
+    get.mockResolvedValue(ok({ ...MODEL, lab: { n: 1, of: 1, out: [] } }))
+    await show()
+    expect(line()?.classList.contains('out')).toBe(false)
+    expect(line()?.hasAttribute('title')).toBe(false)
+    cleanup()
+    get.mockResolvedValue(ok({ ...MODEL, lab: null }))
+    await show()
+    expect(line()).toBeNull()
+  })
 })
 
 /* Факты карточки визита (`extras`) приходят ТОЛЬКО в модели дня одного врача; календарь кнопкой
