@@ -6,6 +6,7 @@
 """
 import io
 import json
+import re
 import pathlib
 import sqlite3
 import sys
@@ -196,7 +197,7 @@ def suite_export_full(res: Result) -> None:
 
 
 def suite_cancel_marks(res: Result) -> None:
-    """«Кто отменил и когда» — данные пациента: в выгрузке (JSON и лист), обезличивание их стирает."""
+    """«Кто отменил и когда» и «когда закрыли» — в выгрузке (JSON и лист); обезличивание стирает первое, второе — нет."""
     with Server() as s:
         c = Client(s.url).login()
         pid = _seed(c)
@@ -204,6 +205,9 @@ def suite_cancel_marks(res: Result) -> None:
         add_appt(c, _d(2), "09:00", "Export Test", "022778899")
         gone = appt_id(c, _d(-3), "Export Test")
         c.post_json(f"/api/schedule/appointments/{gone}/status", {"to": "cancelled", "by": "pacient"})
+        add_appt(c, _d(-1), "11:30", "Export Test", "022778899")
+        fin = appt_id(c, _d(-1), "Export Test")
+        c.post_json(f"/api/schedule/appointments/{fin}/status", {"to": "done"})
 
         r = c.get(f"/admin/patient/{pid}/export")
         z = zipfile.ZipFile(io.BytesIO(r.raw))
@@ -213,6 +217,12 @@ def suite_cancel_marks(res: Result) -> None:
         page = z.read("fisa-pacient.html").decode("utf-8")
         res.ok("выгрузка: в листе пациенту — словами", "anulată · de pacient, " in page,
                "в листе нет «anulată · de pacient»")
+        done = next(v for v in json.loads(z.read("date-pacient.json"))["programari"] if v["id"] == fin)
+        res.check("выгрузка: когда закрыли — в копии для переноса", (done["status"], bool(done["done_at"])),
+                  ("done", True))
+        res.ok("выгрузка: в листе пациенту — «finalizată · дата и час»",
+               re.search(r"finalizată · \d\d\.\d\d\.\d{4} \d\d:\d\d<", page) is not None,
+               "в листе нет «finalizată · дд.мм.гггг чч:мм»")
 
         r = c.post_json(f"/api/patients/{pid}/erase", {"confirm": "STERG"})
         res.check("обезличивание прошло", r.msg, "ok_anon")
@@ -220,11 +230,14 @@ def suite_cancel_marks(res: Result) -> None:
         try:
             got = {rid: (st, by, at is not None) for rid, st, by, at in con.execute(
                 "SELECT id, status, cancel_by, cancelled_at FROM appointments WHERE patient_id = ?", (int(pid),))}
+            kept = con.execute("SELECT status, done_at IS NOT NULL FROM appointments WHERE id = ?", (fin,)).fetchone()
         finally:
             con.close()
         res.check("обезличивание: прежняя отмена — без «кто» и «когда»", got.get(gone), ("cancelled", None, False))
+        res.check("обезличивание: время закрытия визита остаётся — это работа клиники, не человек",
+                  tuple(kept), ("done", 1))
         res.check("обезличивание: будущие визиты отменены клиникой — пациенту в счёт не идут",
-                  sorted(v for k, v in got.items() if k != gone),
+                  sorted(v for k, v in got.items() if k not in (gone, fin)),
                   [("cancelled", "clinica", True), ("cancelled", "clinica", True)])
 
 

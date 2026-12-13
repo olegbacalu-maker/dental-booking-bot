@@ -1758,6 +1758,43 @@ def suite_cancel_cols(res: Result) -> None:
             _rmtree_settled(work)
 
 
+def suite_done_col(res: Result) -> None:
+    """Колонка «когда закрыли» без шага: база без неё и повторный старт доезжают, прежние завершённые — без времени."""
+    res.check("колонка — в SQLITE_EXTRA_COLS, без значения по умолчанию",
+              [c_ for t, c_ in appdb.SQLITE_EXTRA_COLS if t == "appointments" and c_.split()[0] == "done_at"],
+              ["done_at TEXT"])
+    day = (clinic_today() - timedelta(days=2)).isoformat()
+    work = pathlib.Path(tempfile.mkdtemp(prefix="dp_mig_done_"))
+    try:
+        dbfile = work / "dental.db"
+        with Server(dir_=work) as s:
+            c = Client(s.url).login()
+            add_appt(c, day, "09:00", "Vechi Finalizat", "069300902")
+            aid = next(r["id"] for r in json.loads(c.get(f"/api/schedule/day?date={day}").body)["data"]["list"]
+                       if r["name"] == "Vechi Finalizat")
+            c.post_json(f"/api/schedule/appointments/{aid}/status", {"to": "done"})
+        con = sqlite3.connect(str(dbfile))
+        try:
+            stamped = con.execute("SELECT done_at FROM appointments WHERE id = ?", (aid,)).fetchone()[0]
+            con.execute("ALTER TABLE appointments DROP COLUMN done_at")
+            con.commit()
+        finally:
+            con.close()
+        res.ok("якорь: «Finalizat» кнопкой записал время до того, как колонку сняли", bool(stamped), repr(stamped))
+        for run in ("старт", "повторный старт"):
+            with Server(dir_=work) as s:
+                con = sqlite3.connect(str(dbfile))
+                try:
+                    row = con.execute("SELECT status, done_at FROM appointments WHERE id = ?", (aid,)).fetchone()
+                finally:
+                    con.close()
+                res.check(f"база без колонки, {run}: колонка на месте, прежний завершённый — без времени",
+                          tuple(row), ("done", None))
+                res.check(f"база без колонки, {run}: версия схемы та же", _meta(dbfile, "version"), _VER)
+    finally:
+        _rmtree_settled(work)
+
+
 def suite_gdoc_retry(res: Result) -> None:
     """Шаг таблицы отправленного в календари врачей приходит повторно: оборвался перед записью версии,
     посередине — и обычное обновление. Строки, легшие до обрыва, переживают повтор. Номер шага — из

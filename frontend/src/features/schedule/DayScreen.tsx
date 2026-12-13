@@ -355,7 +355,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
 
       {cardL.shown !== null && openCard
         ? <CardDialog key={cardL.shown} open={!cardL.leaving} id={cardL.shown} card={openCard}
-                      actions={m.actions[openCard.status] ?? []}
+                      actions={m.actions[openCard.status] ?? []} ladder={m.actions.confirmed ?? []} date={m.date}
                       back={`${base}?date=${m.date}`} busy={busy}
                       onClose={() => shutCard()}
                       onComment={(text) => act(() => day.comment(at, doctor, tile, cardL.shown!, text))}

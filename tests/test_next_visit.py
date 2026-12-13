@@ -1,17 +1,4 @@
-"""Окно визита: следующий визит после завершённого и текст напоминания для WhatsApp.
-
-- `GET /api/schedule/appointments/{id}/next` — блок «Următoarea vizită»: только у завершённого
-  визита с пациентом; дни-цели — тот же день недели через 1, 2 и 4 недели от дня визита (визит
-  в прошлом — от сегодня); ближайшая будущая запись пациента; врач в отпуске — кнопок нет,
-  словами; врач видит только свои визиты.
-- `GET …/next/place?weeks=` — место: первый свободный старт врача визита (правило «Primul loc
-  liber»), занятый первый час назван, полный день — первый следующий, со словом в строке окна.
-- `GET …/wa` — готовый текст по языку фиши: клиника без удвоения слова, день недели, дата с
-  месяцем словом, час, адрес по языку, телефон; без врача, услуги и имени пациента; без адреса —
-  строки нет и предупреждение; кнопка только будущей «programată» с пациентом.
-
-Часы прогона и сервера поддельные (`harness.Clock`): суббота 28.11.2026, 10:00.
-"""
+"""Окно визита: блок следующего визита, место по нажатию, права врача и текст WhatsApp; часы — суббота 28.11.2026, 10:00."""
 import json
 import sqlite3
 from datetime import datetime, timedelta
@@ -88,10 +75,10 @@ def suite_block(res: Result) -> None:
         aid = _visit(boss, day, "09:00", ana_p)
 
         r = _next(boss, aid)
-        res.check("запись «programată»: блока нет — отказ `next_closed` словами",
-                  (r.status, _j(r)["code"], bool(_j(r)["text"])), (409, "next_closed", True))
-        r = boss.get(f"/api/schedule/appointments/{aid}/next/place?weeks=1")
-        res.check("место у незавершённого визита не ищется", (r.status, _j(r)["code"]), (409, "next_closed"))
+        res.check("запись «programată» с пациентом: блок есть — «Adaugă programare» в любом статусе",
+                  (r.status, [t["date"] for t in _j(r)["data"]["targets"]], _j(r)["data"]["booked"]),
+                  (200, ["2026-12-05", "2026-12-12", "2026-12-26"], None))
+        res.check("место у «programată» ищется тем же правилом", _place(boss, aid, 1)["data"]["date"], "2026-12-05")
         res.check("завершили визит", _status(boss, aid, "done").status, 200)
 
         r = _next(boss, aid)
@@ -164,6 +151,13 @@ def suite_block(res: Result) -> None:
         late = _visit(boss, day, "15:00", ana_p, doctor="d3")
         res.check("запись сегодня позже — тоже будущая",
                   _j(_next(boss, aid))["data"]["booked"]["id"], late)
+        res.check("у будущей «programată» сам визит своей будущей записью не назван",
+                  (_next(boss, late).status, _j(_next(boss, late))["data"]["booked"]), (200, None))
+        after = _visit(boss, "2026-12-01", "11:00", ana_p, doctor="d3")
+        res.check("у будущей «programată» будущая — та, что ПОСЛЕ неё, а у прошлого визита — ближайшая",
+                  (_j(_next(boss, late))["data"]["booked"]["id"], _j(_next(boss, aid))["data"]["booked"]["id"]),
+                  (after, late))
+        _status(boss, after, "cancelled")
 
         # ---- права врача ----
         r = _next(med, aid)

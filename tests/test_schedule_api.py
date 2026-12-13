@@ -1229,6 +1229,16 @@ def suite_doctor_day(res: Result) -> None:
                    "Maria Sanatoasa": []})
         res.check("лаборатория: у пациента без заказов — пусто", [x.get(e, {}).get("lab") for e in elena.values()],
                   [[], []])
+        blk = {str(b["id"]): b for b in _blocks(m["canvas"]) if b["kind"] == "appt"}
+        res.check("окно визита: метки лаборатории в карточке и блоке — те же, что в фактах; пусто — ключа нет",
+                  {i: (m["cards"][i].get("lab"), blk[i].get("lab")) for i in x},
+                  {i: (f_["lab"] or None, f_["lab"] or None) for i, f_ in x.items()})
+        m_all = day_model(c, day)
+        live = _j(c.get(f"/api/schedule/live?screen=panel&date={day}"))["data"]
+        live_blk = {str(b["id"]): b for b in _blocks(live["canvas"]) if b["kind"] == "appt"}
+        res.check("окно визита: общий день и живая главная несут те же метки (врач — самого визита)",
+                  ({i: m_all["cards"][i].get("lab") for i in x}, {i: live_blk[i].get("lab") for i in x}),
+                  ({i: f_["lab"] or None for i, f_ in x.items()},) * 2)
         who = {"Pavel Moraru": pav, "Ana Nouă": ana, "Vasile Lupu": vas, "Maria Sanatoasa": mar}
         res.check("бланки дня: три бланка × нет / подписан / план изменён после подписи / не нужен",
                   {**{n: [(d_["key"], d_["state"]) for d_ in x.get(ids[n], {}).get("docs", [])] for n in who},

@@ -478,8 +478,6 @@
  .gappt.gctl{outline:1px dashed var(--text3);outline-offset:-1px}
  .gappt .gctl-tag{background:var(--text2);color:var(--panel);box-shadow:none}
  .ag-b .ag-ctl{font-weight:600;color:var(--text2)}
- .dp-card-ctl{margin-left:8px;padding:2px 8px;border-radius:var(--r-xs);border:1px dashed var(--line);
-   background:var(--panel);color:var(--teal-d);font:inherit;font-size:var(--fs-s);cursor:pointer}
  .gappt .groom{display:inline-block;margin-right:4px;padding:0 4px;border-radius:var(--r-xs);
    background:var(--panel);box-shadow:inset 0 0 0 1px var(--line);color:var(--text2);
    font-size:var(--fs-micro);font-weight:600;line-height:1.5;vertical-align:1px}

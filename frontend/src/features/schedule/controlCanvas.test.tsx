@@ -160,17 +160,20 @@ const CARD: VisitCardView = {
   service_id: 'consult', service_edit: true, dur: 30, room_id: '', room: '',
 }
 
-describe('окно визита: «+ Control în paralel»', () => {
-  it('кнопка есть только с `onControl` и зовёт его', () => {
+describe('окно визита: «Control în paralel»', () => {
+  const ctl = () => Array.from(document.querySelectorAll('dialog button'))
+    .find((x) => x.textContent?.trim() === 'Control în paralel') as HTMLButtonElement | undefined
+  it('кнопка есть только с `onControl`, в списке действий своей семьёй, и зовёт его', () => {
     get.mockResolvedValue({ status: 200, data: { service_id: 'consult', options: [] } })
     const onControl = vi.fn()
     render(<CardDialog open id={5} card={CARD} actions={[]} back="/admin" busy={false}
       onClose={() => {}} onComment={async () => true} onStatus={async () => true} onControl={onControl} />)
-    fireEvent.click(btn('+ Control în paralel')!)
+    expect(ctl()?.className).toBe('dp-card-act dp-card-ctl')
+    fireEvent.click(ctl()!)
     expect(onControl).toHaveBeenCalled()
     cleanup()
     render(<CardDialog open id={5} card={CARD} actions={[]} back="/admin" busy={false}
       onClose={() => {}} onComment={async () => true} onStatus={async () => true} />)
-    expect(btn('+ Control în paralel')).toBeUndefined()
+    expect(ctl()).toBeUndefined()
   })
 })

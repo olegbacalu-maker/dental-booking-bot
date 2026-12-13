@@ -116,7 +116,7 @@ describe('окно визита: следующий визит (блок у за
     expect(block()?.getAttribute('aria-busy')).toBe('true')
     await waitFor(() => expect(q('dialog .dp-card-nx-h')).not.toBeNull())
     expect(get).toHaveBeenCalledWith('/schedule/appointments/1/next', expect.anything())
-    expect(q('dialog .dp-card-nx-h')?.textContent).toBe('Următoarea vizită peste· Dr. Elena Rusu, 45 min')
+    expect(q('dialog .dp-card-nx-h')?.textContent).toBe('Următoarea vizită pesteDr. Elena Rusu, 45 min')
     expect(texts('dialog .dp-card-wk b')).toEqual(['1 săptămână', '2 săptămâni', '4 săptămâni', 'altă dată…'])
     expect(texts('dialog .dp-card-wk small')).toEqual(['sâ 05.12', 'sâ 12.12', 'sâ 26.12', 'alegeți ziua'])
     /* открыт уже завершённым — тот же блок, тихий, без зелёной строки */
@@ -139,7 +139,7 @@ describe('окно визита: следующий визит (блок у за
     await waitFor(() => expect(texts('dialog .dp-card-wk b')).toHaveLength(4))
     expect(q('dialog .dp-card-done')?.textContent?.trim()).toBe('Vizită finalizată.')
     expect(block()?.classList.contains('plain')).toBe(false)
-    expect(texts('dialog .dp-card-foot button')).toEqual(['Redeschide'])
+    expect(texts('dialog .dp-card-next, dialog .dp-card-step')).toEqual(['Redeschide'])
     /* возврат закрывает окно */
     await act(async () => { fireEvent.click(btn('Redeschide')!) })
     expect(onClose).toHaveBeenCalledTimes(1)
@@ -189,7 +189,9 @@ describe('окно визита: следующий визит (блок у за
     expect(onJournal).toHaveBeenCalledWith(BOOKED)
     fireEvent.click(btn('Încă o programare')!)
     expect(texts('dialog .dp-card-wk b')).toHaveLength(4)
-    expect(btn('Încă o programare')).toBeUndefined()
+    /* блок стал выбором недели: кнопок записи под строкой больше нет, сама строка осталась */
+    expect([btn('Încă o programare'), btn('Deschide în jurnal')]).toEqual([undefined, undefined])
+    expect(q('dialog .dp-card-nx-has')).not.toBeNull()
   })
 
   it('только что завершили, а запись у пациента уже есть: блок тихий; «Încă o programare» возвращает приглашение', async () => {
@@ -202,6 +204,27 @@ describe('окно визита: следующий визит (блок у за
     expect(block()?.classList.contains('plain')).toBe(true)
     fireEvent.click(btn('Încă o programare')!)
     expect(block()?.classList.contains('plain')).toBe(false)
+  })
+
+  it('«Adaugă programare», затем «Finalizat»: у пациента с будущей записью блок тихий и снова ведёт в журнал', async () => {
+    net({ '/next': { ...MODEL, booked: BOOKED } })
+    const { rerender } = show(card({ status: 'confirmed' }), { actions: LIVE })
+    fireEvent.click(btn('Adaugă programare')!)
+    await waitFor(() => expect(texts('dialog .dp-card-wk b')).toHaveLength(4))
+    await act(async () => { fireEvent.click(btn('Finalizat')!) })
+    rerender(node(card(), { actions: [REOPEN] }))
+    expect([block()?.classList.contains('plain'), !!btn('Deschide în jurnal'), q('dialog .dp-card-nx-f')])
+      .toEqual([true, true, null])
+  })
+
+  it('визит завершили со второго места, пока «Adaugă programare» раскрыт: список действий снова доступен', async () => {
+    net({ '/next': MODEL })
+    const { rerender } = show(card({ status: 'confirmed' }), { actions: LIVE })
+    fireEvent.click(btn('Adaugă programare')!)
+    await waitFor(() => expect(texts('dialog .dp-card-wk b')).toHaveLength(4))
+    rerender(node(card(), { actions: [REOPEN] }))
+    expect([q('dialog .dp-card-acts')?.hasAttribute('inert'), q('dialog .dp-card-nx-f'),
+      q('dialog .dp-card-nx-h span')?.textContent]).toEqual([false, null, 'Următoarea vizită peste'])
   })
 
   it('будущая запись не из журнала вошедшего (врач, чужая): названа, но открыть её негде', async () => {
@@ -243,7 +266,7 @@ describe('окно визита: следующий визит (блок у за
     show(card())
     await waitFor(() => expect(block()).toBeNull())
     expect(asked('/next')).toBe(1)
-    expect(texts('dialog .dp-card-foot button')).toEqual(['Redeschide'])
+    expect(texts('dialog .dp-card-next, dialog .dp-card-step')).toEqual(['Redeschide'])
   })
 })
 

@@ -276,7 +276,8 @@ async def day_appointments(day_start: datetime, day_end: datetime) -> list:
     return await _fetch(
         """SELECT a.id, a.patient_id, a.service, a.doctor, a.doctor_id, a.service_id,
                   a.starts_at, a.duration_min, a.status, a.source,
-                  a.reminded_day, a.comment, a.waiting_at, a.arrived_at,
+                  a.reminded_day, a.comment, a.waiting_at, a.arrived_at, a.done_at,
+                  a.cancel_by, a.cancelled_at,
                   a.room_id, a.room, a.earlier_at, a.earlier_by, a.earlier_gone,
                   p.name, p.phone, p.birth_year,
                   (vr.id IS NOT NULL) AS has_rec, ac.result AS call_result,
@@ -564,8 +565,8 @@ async def set_appt_duration(appt_id: int, minutes: int,
 
 
 async def set_status(appt_id: int, status: str,
-                     rooms: dict | None = None, by: str | None = None) -> str:
-    """'' — получилось; 'conflict' — час занят у врача, 'dup' — у пациента: чинят их по-разному; `by` — кто отменил."""
+                     rooms: dict | None = None, by: str | None = None, stamp: bool = False) -> str:
+    """'' — получилось; 'conflict' — час занят у врача, 'dup' — у пациента; `by` — кто отменил, `stamp` — время «Finalizat»."""
     async with _slot_lock():
         rows = await _fetch(
             """SELECT patient_id, doctor, doctor_id, starts_at, duration_min,
@@ -605,10 +606,15 @@ async def set_status(appt_id: int, status: str,
                 )
             elif status == "confirmed":
                 await _execute(
-                    """UPDATE appointments SET status = ?,
-                       waiting_at = NULL, arrived_at = NULL, cancel_by = NULL, cancelled_at = NULL
+                    """UPDATE appointments SET status = ?, waiting_at = NULL, arrived_at = NULL,
+                       done_at = NULL, cancel_by = NULL, cancelled_at = NULL
                        WHERE id = ?""",
                     status, appt_id,
+                )
+            elif status == "done" and stamp:
+                await _execute(
+                    "UPDATE appointments SET status = ?, done_at = ? WHERE id = ?",
+                    status, _utcnow_iso(), appt_id,
                 )
             elif status == "cancelled":
                 # пациент, ответивший «nu vin» ссылкой, отменил тогда, а не когда стойка нажала «Anulează»
