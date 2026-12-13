@@ -10,6 +10,7 @@ import { PatientName, PhoneHit, personRow, usePatientPick, type PickRow } from '
 import { SmsCheck, useSmsBox } from './SmsBox'
 import { EarlierCheck } from './Earlier'
 import { whenLine } from './when'
+import { missRows, patientMarks, type MarkRow } from './marks'
 
 /* «Programare nouă» окном. Врачи и часы — из `form` даты окна, не из колонок канвы: там стоит и выключенный
    врач с записями дня, и запись ему ответила бы `bad_off`. Закрывается только удачей. */
@@ -106,6 +107,7 @@ export function AddDialog({
   const [fail, setFail] = useState('')
   const [failCode, setFailCode] = useState('')
   const [busyAt, setBusyAt] = useState<BusyInfo | null>(null)
+  const [marks, setMarks] = useState<{ key: string; rows: MarkRow[] } | null>(null)
   const seed = people?.find((x) => x.id === preset?.pid)
   const pick = usePatientPick(phone, noPhone, known ?? (seed ? personRow(seed) : null), preset?.name ?? '')
   const person = pick.picked
@@ -140,6 +142,24 @@ export function AddDialog({
     if (open) showDialog(ref.current)
     else hideDialog(ref.current)
   }, [open])
+
+  /* счёт неявок и поздних отмен — фиши и дня записи; ответ для прежней пары не показывается */
+  const markKey = pid !== null && ISO_DAY.test(at) ? `${pid}|${at}` : ''
+  useEffect(() => {
+    if (!open || pid === null || !markKey) return
+    const ctl = new AbortController()
+    patientMarks(pid, at, ctl.signal).then(
+      // счёт — подсказка: ответ не того вида или отказ сети окно не трогают, запись идёт как шла
+      (r) => {
+        if (!ctl.signal.aborted && Array.isArray(r.data.noshow) && Array.isArray(r.data.late_cancel)) {
+          setMarks({ key: markKey, rows: missRows(r.data, at) })
+        }
+      },
+      () => undefined,
+    )
+    return () => ctl.abort()
+  }, [open, pid, at, markKey])
+  const markRows = person && marks?.key === markKey ? marks.rows : []
 
   useEffect(() => {
     if (!open || !other) return
@@ -256,11 +276,21 @@ export function AddDialog({
           <SmsCheck box={sms} />
           <EarlierCheck checked={early} disabled={person ? !person.phone : noPhone} onChange={setEarly} />
         </div>
-        {/* дата рождения уже в выбранной фише: поле прячется, но место держит — окно не прыгает */}
-        <label className={`dlab${person ? ' dp-pick-off' : ''}`} aria-hidden={person ? true : undefined}>{T.birth}
-          <input type="date" value={birth} max={form.birth_max}
-                 onChange={(e) => setBirth(e.target.value)} />
-        </label>
+        {/* дата рождения уже в выбранной фише: поле прячется, но место держит, и в его клетке встаёт счёт
+            неявок и поздних отмен — окно не прыгает */}
+        <div className="dp-addslot">
+          <label className={`dlab${person ? ' dp-pick-off' : ''}`} aria-hidden={person ? true : undefined}>{T.birth}
+            <input type="date" value={birth} max={form.birth_max}
+                   onChange={(e) => setBirth(e.target.value)} />
+          </label>
+          {markRows.length ? (
+            <ul className="dp-addmarks">
+              {markRows.map((m) => (
+                <li key={m.key} className={m.cls} title={m.title}><Icon name={m.icon} />{m.full}</li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
         {past && (
           <div className="dp-past">
             <span className="dp-past-w"><Icon name="clock" /> {T.pastWarn}</span>

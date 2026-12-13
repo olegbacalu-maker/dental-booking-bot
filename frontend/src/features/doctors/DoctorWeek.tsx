@@ -1,6 +1,6 @@
 import { Icon } from '../../components/Icon'
 import { AppLink } from '../../components/AppLink'
-import { when } from '../../components/confirm'
+import { whenAct } from '../../components/confirm'
 import type { StatusAction, TodayRow, WeekCell } from './doctors'
 
 const T = {
@@ -25,7 +25,7 @@ interface Props {
   actions: Record<string, StatusAction[]>
   noteActions: Record<string, StatusAction[]>
   busy: boolean
-  onStatus: (id: number, to: string) => void
+  onStatus: (id: number, to: string, by?: string) => void
 }
 
 /** 7 дней и список дня врача; кнопки исхода — матрица сервера: своя копия разошлась бы с журналом. */
@@ -89,7 +89,7 @@ export function DoctorWeek({ dk, week, today, actions, noteActions, busy, onStat
                       {((r.note ? noteActions : actions)[r.status] ?? []).map((a) => (
                         <form key={a.to} className="act" onSubmit={(e) => {
                           e.preventDefault()
-                          void when(a.confirm, () => onStatus(r.id, a.to))
+                          void whenAct(a, (to, by) => onStatus(r.id, to, by))
                         }}>
                           <button className={a.cls} disabled={busy}>
                             {a.cls === 'b-reopen' ? <><Icon name="undo" /> </> : null}{a.label}

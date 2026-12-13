@@ -22,6 +22,13 @@ export interface AskOptions {
   foot?: string
   /** Окно шире обычного: длинный текст условий. */
   wide?: boolean
+  /** Ответов несколько: кнопка на каждый вместо одной кнопки согласия (`pick`). */
+  choices?: Choice[]
+}
+
+export interface Choice {
+  key: string
+  label: string
 }
 
 export interface AskRequest extends AskOptions {
@@ -29,7 +36,7 @@ export interface AskRequest extends AskOptions {
 }
 
 let current: AskRequest | null = null
-let resolveCurrent: ((v: boolean) => void) | null = null
+let resolveCurrent: ((v: string | null) => void) | null = null
 let seq = 0
 const listeners = new Set<() => void>()
 
@@ -37,19 +44,27 @@ function emit(): void {
   listeners.forEach((f) => f())
 }
 
-/** Задать вопрос; `true` — человек согласился. Строка = только текст. */
-export function ask(opts: AskOptions | string): Promise<boolean> {
-  const o: AskOptions = typeof opts === 'string' ? { text: opts } : opts
+function open(o: AskOptions): Promise<string | null> {
   if (listeners.size === 0) {
     // хоста нет — окно браузера, чтобы действие не прошло без вопроса вовсе
-    return Promise.resolve(window.confirm(o.text))
+    return Promise.resolve(window.confirm(o.text) ? '' : null)
   }
   settle(false)
-  return new Promise<boolean>((resolve) => {
+  return new Promise<string | null>((resolve) => {
     current = { ...o, id: ++seq }
     resolveCurrent = resolve
     emit()
   })
+}
+
+/** Задать вопрос; `true` — человек согласился. Строка = только текст. */
+export async function ask(opts: AskOptions | string): Promise<boolean> {
+  return (await open(typeof opts === 'string' ? { text: opts } : opts)) !== null
+}
+
+/** Вопрос с выбором ответа: ключ нажатой кнопки, `null` — отказ; без хоста — `''` на согласие. */
+export function pick(opts: AskOptions & { choices: Choice[] }): Promise<string | null> {
+  return open(opts)
 }
 
 /** Если вопрос есть — спросить, и только по согласию выполнить. Для кнопок
@@ -58,14 +73,26 @@ export async function when(question: string, run: () => void): Promise<void> {
   if (!question || await ask(question)) run()
 }
 
+/** Кнопка статуса сервера: с выбором «кто» (`a.by`) — вопрос кнопками ответов, иначе как `when`. */
+export async function whenAct(a: { to: string; confirm: string; by?: Choice[] | undefined },
+  run: (to: string, by?: string) => void): Promise<void> {
+  if (!a.by?.length) return when(a.confirm, () => run(a.to))
+  const by = await pick({ text: a.confirm, choices: a.by })
+  // без хоста выбора нет: `by` не уходит, сервер запишет «не сообщали»
+  if (by !== null) {
+    if (by) run(a.to, by)
+    else run(a.to)
+  }
+}
+
 /** Ответ на текущий вопрос (кнопка, Esc, закрытие окна). */
-export function settle(v: boolean): void {
+export function settle(v: boolean | string): void {
   const r = resolveCurrent
   current = null
   resolveCurrent = null
   if (r) {
     emit()
-    r(v)
+    r(v === false ? null : v === true ? '' : v)
   }
 }
 

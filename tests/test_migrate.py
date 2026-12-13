@@ -1718,6 +1718,46 @@ _GDOC_WANT = (["gdoc_sent", "ix_gdoc_sent_start", "sqlite_autoindex_gdoc_sent_1"
               ["doctor_id", "appt_id", "event_id", "epoch", "gen", "stamp", "cal_id", "starts_at", "sent_at"], [])
 
 
+def suite_cancel_cols(res: Result) -> None:
+    """Колонки «кто отменил» без шага: база без них, с одной из двух и повторный старт доезжают, старые отмены — «неизвестно»."""
+    cols = [c_ for t, c_ in appdb.SQLITE_EXTRA_COLS if t == "appointments" and c_.split()[0] in
+            ("cancel_by", "cancelled_at")]
+    res.check("обе колонки — в SQLITE_EXTRA_COLS, без значения по умолчанию", cols,
+              ["cancel_by TEXT", "cancelled_at TEXT"])
+    day = (clinic_today() - timedelta(days=2)).isoformat()
+    for tag, drop in (("база без колонок", ("cancel_by", "cancelled_at")), ("оборвался посередине", ("cancelled_at",))):
+        work = pathlib.Path(tempfile.mkdtemp(prefix="dp_mig_cancel_"))
+        try:
+            dbfile = work / "dental.db"
+            with Server(dir_=work) as s:
+                c = Client(s.url).login()
+                add_appt(c, day, "09:00", "Vechi Anulat", "069300901")
+                aid = next(r["id"] for r in json.loads(c.get(f"/api/schedule/day?date={day}").body)["data"]["list"]
+                           if r["name"] == "Vechi Anulat")
+                c.post_json(f"/api/schedule/appointments/{aid}/status", {"to": "cancelled", "by": "pacient"})
+            con = sqlite3.connect(str(dbfile))
+            try:
+                for col in drop:
+                    con.execute(f"ALTER TABLE appointments DROP COLUMN {col}")
+                con.commit()
+            finally:
+                con.close()
+            for run in ("старт", "повторный старт"):
+                with Server(dir_=work) as s:
+                    con = sqlite3.connect(str(dbfile))
+                    try:
+                        row = con.execute("SELECT status, cancel_by, cancelled_at FROM appointments WHERE id = ?",
+                                          (aid,)).fetchone()
+                    finally:
+                        con.close()
+                    want = ("cancelled", "pacient" if "cancel_by" not in drop else None, None)
+                    res.check(f"{tag}, {run}: колонки на месте; чего не было — NULL, «неизвестно», что было — цело",
+                              tuple(row), want)
+                    res.check(f"{tag}, {run}: версия схемы та же", _meta(dbfile, "version"), _VER)
+        finally:
+            _rmtree_settled(work)
+
+
 def suite_gdoc_retry(res: Result) -> None:
     """Шаг таблицы отправленного в календари врачей приходит повторно: оборвался перед записью версии,
     посередине — и обычное обновление. Строки, легшие до обрыва, переживают повтор. Номер шага — из

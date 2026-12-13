@@ -7,6 +7,7 @@ import { shift } from '../../utils/date'
 import { DashScreen, loadDash } from './DashScreen'
 import { clinicNow } from './dashFx'
 import { allowMotion } from '../../test/motion'
+import { ConfirmHost } from '../../components/ConfirmHost'
 import type { DashAppt, DashModel } from './dash'
 
 /* Панель дня целиком: ОДИН конверт кормит пять блоков, и экран живой.
@@ -1043,6 +1044,41 @@ describe('диалог заметки стойки', () => {
     expect(ask).toHaveBeenCalledTimes(2)
     expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/status'))!)).toEqual({ to: 'cancelled' })
     ask.mockRestore()
+  })
+
+  it('«Anulează» с выбором «кто отменил»: ответы — кнопками сервера, выбранный уходит телом; «Renunță» — без запроса', async () => {
+    const Q = 'Anulați programarea? Ea dispare din grila zilei; o puteți redeschide din «Lista zilei».'
+    const by = [{ key: 'pacient', label: 'A anulat pacientul' }, { key: 'clinica', label: 'A anulat clinica' }]
+    const withCancel = model({ actions: { confirmed: [
+      { to: 'waiting', cls: 'b-waiting', label: 'A venit', confirm: '' },
+      { to: 'cancelled', cls: 'b-cancel', label: 'Anulează', confirm: Q, by },
+    ] } })
+    const f = vi.fn(async (url: string) => (String(url).includes('/status')
+      ? cmdReply('', '')
+      : reply(200, withCancel)))
+    vi.stubGlobal('fetch', f as unknown as typeof fetch)
+    render(<ConfirmHost />)
+    await show()
+    const open = () => fireEvent.contextMenu(document.querySelector('.gappt[data-appt="1"]') as HTMLElement,
+      { clientX: 120, clientY: 140 })
+    const cancelBtn = () => Array.from(document.querySelectorAll('.dp-cmenu button'))
+      .find((b) => b.textContent?.trim() === 'Anulează') as HTMLButtonElement
+    const ask = () => document.querySelector('dialog.dp-ask') as HTMLDialogElement
+    open()
+    fireEvent.click(cancelBtn())
+    await waitFor(() => expect(ask().open).toBe(true))
+    expect(ask().textContent).toContain(Q)
+    expect(Array.from(ask().querySelectorAll('.dp-ask-btns button')).map((b) => b.textContent))
+      .toEqual(['Renunță', 'A anulat pacientul', 'A anulat clinica'])
+    fireEvent.click(screen.getByRole('button', { name: 'Renunță' }))
+    await waitFor(() => expect(ask().open).toBe(false))
+    expect(f.mock.calls.some((c) => String(c[0]).includes('/status'))).toBe(false)
+    if (!document.querySelector('.dp-cmenu')) open()
+    fireEvent.click(cancelBtn())
+    await waitFor(() => expect(ask().open).toBe(true))
+    fireEvent.click(screen.getByRole('button', { name: 'A anulat pacientul' }))
+    await waitFor(() => expect(f.mock.calls.some((c) => String(c[0]).includes('/status'))).toBe(true))
+    expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/status'))!)).toEqual({ to: 'cancelled', by: 'pacient' })
   })
 
   it('правая кнопка по строке повестки — то же меню; Esc закрывает без запроса', async () => {

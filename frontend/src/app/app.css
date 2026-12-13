@@ -1776,6 +1776,9 @@ dialog.dp-ask { width: 400px; }
 /* цвет смысла, не темы: тёмная ступень --red-t, как у бейджа .urg в panel.css — белый на --red не читается */
 .dp-ask-danger, .dp-ask-danger:hover { background: var(--red-t); color: var(--on-solid); box-shadow: none; }
 .dp-ask-danger:focus-visible { box-shadow: 0 0 0 3px var(--red-soft); }
+/* выбор ответа (`pick`): три кнопки в строку, ответ не переносится посередине */
+dialog.dp-ask.pick { width: min(480px, calc(100vw - 40px)); max-width: none; }
+.dp-ask.pick .dp-ask-btns { flex-wrap: wrap; }
 /* Окно условий (`ask` с `items`/`agree`): шире, пункты нумерованы, строка чисел клиники на
    заливке, галочка согласия — кнопка согласия выключена, пока галочки нет. */
 dialog.dp-ask.wide { width: min(640px, calc(100vw - 40px)); max-width: none; }
@@ -3788,6 +3791,14 @@ dialog.rg-dlg.wide.gcb-dlg { width: min(860px, calc(100vw - 48px)); }
 .dp-pick-new { padding: 8px 12px; border-top: 1px solid var(--line); color: var(--teal-d); font-weight: 600; cursor: pointer; }
 .dp-pick-none { margin: 0; padding: 8px 12px; font-size: var(--fs-s); color: var(--text3); }
 .dp-pick-off { visibility: hidden; }
+/* Поле даты рождения и счёт неявок окна «Programare nouă» — одна клетка: выбранная фиша прячет поле, счёт встаёт
+   на его место. Строки — списком: следующая метка фиши ложится ещё одной строкой. */
+.dp-addslot { display: grid; }
+.dp-addslot > * { grid-area: 1 / 1; min-width: 0; }
+.dp-addmarks { display: flex; flex-direction: column; gap: 4px; align-self: start; margin: 0; padding: 0; list-style: none; }
+.dp-addmarks li { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: var(--r-ctl);
+  background: var(--amber-soft); color: var(--amber-t); font-size: var(--fs-s); font-weight: 600; }
+.dp-addmarks svg { flex: none; width: 14px; height: 14px; }
 .dp-past { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--amber-soft);
   border-radius: var(--r-ctl); background: color-mix(in srgb, var(--amber-soft) 45%, transparent); }
 .dp-past-w { display: flex; align-items: center; gap: 6px; color: var(--amber-t); font-size: var(--fs-s); font-weight: 600; }

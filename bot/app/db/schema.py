@@ -769,6 +769,10 @@ SQLITE_EXTRA_COLS = [
     ("appointments", "earlier_at TEXT"),
     ("appointments", "earlier_by TEXT NOT NULL DEFAULT ''"),
     ("appointments", "earlier_gone TEXT NOT NULL DEFAULT ''"),
+    # кто отменил ('pacient' / 'clinica') и когда клиника узнала; NULL у отмен старше колонок — «неизвестно»,
+    # не «клиника»: в счёт поздних отмен идёт только известное
+    ("appointments", "cancel_by TEXT"),
+    ("appointments", "cancelled_at TEXT"),
     # SMS о месте (Premium): сколько волн ушло и когда последняя, когда шаг таймера пошлёт
     # следующую (пауза, утро рабочего дня, «Trimite acum») и почему SMS по месту не идёт —
     # строка стойке пишет час из сохранённого, а не из «сейчас»

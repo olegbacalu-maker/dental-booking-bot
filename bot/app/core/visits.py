@@ -10,6 +10,7 @@ from .. import db
 from .. import engine as eng
 from . import wa_text
 from .auth import request_user, schedule_scope
+from .labels import CANCEL_BY_ASK
 from .layout import _age, msg_text, status_view
 from .messages import earlier_moved_text
 from .storage import _data_dir
@@ -83,10 +84,15 @@ def status_actions(status: str, is_note: bool = False) -> list[dict]:
     """
     src = (_NOTE_BUTTONS if is_note else _ACT_BUTTONS).get(status, ())
     ask = _ASK_NOTE if is_note else _ASK_APPT
-    return [{"to": to, "cls": cls, "label": label,
-             "confirm": (ask if cls == "b-reopen"
-                         else _ASK_CANCEL if cls == "b-cancel" and not is_note else "")}
-            for to, cls, label in src]
+    out = [{"to": to, "cls": cls, "label": label,
+            "confirm": (ask if cls == "b-reopen"
+                        else _ASK_CANCEL if cls == "b-cancel" and not is_note else "")}
+           for to, cls, label in src]
+    # отмену визита вопрос задаёт выбором «кто отменил»: отмена клиникой пациенту счёт не портит
+    for a in out:
+        if a["to"] == "cancelled" and not is_note:
+            a["by"] = [{"key": k, "label": CANCEL_BY_ASK[k]} for k in db.CANCEL_BY]
+    return out
 
 
 def all_status_actions(is_note: bool = False) -> dict:

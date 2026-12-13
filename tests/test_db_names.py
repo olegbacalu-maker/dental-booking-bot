@@ -117,7 +117,9 @@ SNAPSHOT = frozenset((
     "_plink_forget_sql", "plink_codes_of", "plink_forget", "plink_last_want",
     "LINK_WANT", "LINK_STOP", "LINK_MOVED", "LINK_TAKEN", "LINK_MOVING", "LINK_CONFIRM", "LINK_OFFER",
     "LINK_RESULTS", "plink_hold", "plink_unhold", "plink_result", "plink_results_unsent", "plink_results_shut",
-    "plink_stop",
+    "plink_stop", "plink_no_at",
+    # кто отменил визит и поздние отмены пациента
+    "CANCEL_PATIENT", "CANCEL_CLINIC", "CANCEL_BY", "LATE_CANCEL", "_misses", "patient_misses",
     # колокольчик в шапке: отметки «прочитано» и ответы пациентов
     "NOTICE_DDL", "_READS", "notice_reads_load", "notice_reads", "notice_read_mark", "notice_cant_answers",
     # «Vrea mai devreme»: места, которые освободились, и переносы на них

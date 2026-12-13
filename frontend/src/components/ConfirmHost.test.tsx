@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ask, when } from './confirm'
+import { ask, pick, when, whenAct } from './confirm'
 import { ConfirmHost } from './ConfirmHost'
 
 /* Окно подтверждения: вопрос с именем удаляемого, Esc = отказ, один вопрос за раз; без хоста — окно
@@ -121,5 +121,60 @@ describe('ConfirmHost', () => {
     expect(dialog().querySelector('.dp-ask-items')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Renunță' }))
     expect(await p).toBe(false)
+  })
+
+  it('выбор ответа: кнопка на каждый ответ вместо «Da», ключ нажатой; «Renunță» и Esc — null; фокус на отказе', async () => {
+    render(<ConfirmHost />)
+    const choices = [{ key: 'pacient', label: 'A anulat pacientul' }, { key: 'clinica', label: 'A anulat clinica' }]
+    const p = pick({ text: 'Anulați programarea?', choices })
+    await waitFor(() => expect(dialog().open).toBe(true))
+    expect([...dialog().querySelectorAll('.dp-ask-btns button')].map((b) => b.textContent))
+      .toEqual(['Renunță', 'A anulat pacientul', 'A anulat clinica'])
+    expect(screen.queryByRole('button', { name: 'Da' })).toBeNull()
+    expect(dialog().classList.contains('pick')).toBe(true)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Renunță' }))
+    fireEvent.click(screen.getByRole('button', { name: 'A anulat clinica' }))
+    expect(await p).toBe('clinica')
+    const q = pick({ text: 'Anulați programarea?', choices })
+    await waitFor(() => expect(dialog().open).toBe(true))
+    fireEvent.click(screen.getByRole('button', { name: 'Renunță' }))
+    expect(await q).toBeNull()
+    const r = pick({ text: 'Anulați programarea?', choices })
+    await waitFor(() => expect(dialog().open).toBe(true))
+    fireEvent(dialog(), new Event('close'))
+    expect(await r).toBeNull()
+    // обычный вопрос после выбора — снова с одной кнопкой согласия
+    const y = ask('Sigur?')
+    await waitFor(() => expect(dialog().open).toBe(true))
+    expect(screen.getByRole('button', { name: 'Da' })).toBeTruthy()
+    expect(dialog().classList.contains('pick')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Da' }))
+    expect(await y).toBe(true)
+  })
+
+  it('whenAct: с выбором «кто» — `run(to, by)`; отказ — ничего; без выбора — как `when`, `by` не уходит', async () => {
+    render(<ConfirmHost />)
+    const run = vi.fn()
+    const by = [{ key: 'pacient', label: 'A anulat pacientul' }, { key: 'clinica', label: 'A anulat clinica' }]
+    const p = whenAct({ to: 'cancelled', confirm: 'Anulați?', by }, run)
+    await waitFor(() => expect(dialog().open).toBe(true))
+    fireEvent.click(screen.getByRole('button', { name: 'A anulat pacientul' }))
+    await p
+    expect(run).toHaveBeenLastCalledWith('cancelled', 'pacient')
+    const q = whenAct({ to: 'cancelled', confirm: 'Anulați?', by }, run)
+    await waitFor(() => expect(dialog().open).toBe(true))
+    fireEvent.click(screen.getByRole('button', { name: 'Renunță' }))
+    await q
+    expect(run).toHaveBeenCalledTimes(1)
+    await whenAct({ to: 'waiting', confirm: '' }, run)
+    expect(run).toHaveBeenLastCalledWith('waiting')
+  })
+
+  it('whenAct без хоста: окно браузера, согласие отменяет без `by` — сервер запишет «не сообщали»', async () => {
+    const spy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const run = vi.fn()
+    await whenAct({ to: 'cancelled', confirm: 'Anulați?', by: [{ key: 'pacient', label: 'A anulat pacientul' }] }, run)
+    expect(spy).toHaveBeenCalledWith('Anulați?')
+    expect(run).toHaveBeenCalledWith('cancelled')
   })
 })

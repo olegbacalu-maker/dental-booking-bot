@@ -6,6 +6,7 @@ import { allowMotion } from '../../test/motion'
 import { openScreen } from '../../test/openScreen'
 import { ApiError } from '../../types/api'
 import { AddDialog } from './AddDialog'
+import { ConfirmHost } from '../../components/ConfirmHost'
 import { DayScreen, loadDay } from './DayScreen'
 import type { DashBlock, DashCanvasModel } from './dash'
 import type { DayForm, DayModel } from './day'
@@ -348,7 +349,7 @@ describe('день врача: колонки фактов и календарь
     extras: {
       1: { nth: 2, last: [{ date: '2026-09-09', what: 'Detartraj' }], next: null, anam: true, denies: null,
         risks: [{ tone: 'orange', icon: 'sos', text: 'Alergie: latex', title: 'Alergie: latex' }],
-        plan: [{ tooth: 36, proc: 'Obturație', work: false }], docs: [], noshow: [], lab: [] },
+        plan: [{ tooth: 36, proc: 'Obturație', work: false }], docs: [], noshow: [], late_cancel: [], lab: [] },
     },
     minical: {
       title: 'Septembrie 2026', weekdays: ['Lu', 'Ma', 'Mi', 'Jo', 'Vi', 'Sâ', 'Du'],
@@ -979,6 +980,23 @@ describe('карточка визита', () => {
       .find((b) => /Redeschide/.test(b.textContent ?? '')) as HTMLButtonElement)
     expect(ask).toHaveBeenCalledWith('Redeschideți programarea (înapoi la «confirmată»)?')
     expect(post).not.toHaveBeenCalled()
+  })
+
+  it('отмена из меню дня: вопрос «кто отменил», выбранный ответ — в теле команды дня', async () => {
+    const by = [{ key: 'pacient', label: 'A anulat pacientul' }, { key: 'clinica', label: 'A anulat clinica' }]
+    get.mockResolvedValue(ok({ ...MODEL, actions: { ...MODEL.actions, confirmed: [
+      ...(MODEL.actions.confirmed ?? []),
+      { to: 'cancelled', cls: 'b-cancel', label: 'Anulează', confirm: 'Anulați programarea?', by },
+    ] } }))
+    post.mockResolvedValue(ok(MODEL))
+    render(<ConfirmHost />)
+    await show({ date: '2026-09-23' })
+    fireEvent.contextMenu(blk(1), { clientX: 200, clientY: 200 })
+    fireEvent.click(Array.from(document.querySelectorAll('.dp-cmenu button'))
+      .find((b) => b.textContent?.trim() === 'Anulează') as HTMLButtonElement)
+    fireEvent.click(await screen.findByRole('button', { name: 'A anulat clinica' }))
+    await waitFor(() => expect(post).toHaveBeenCalledWith(
+      '/schedule/appointments/1/status?date=2026-09-23', { to: 'cancelled', by: 'clinica' }))
   })
 
   it('возврат закрытой записи спрашивает подтверждение', async () => {

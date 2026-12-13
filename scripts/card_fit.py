@@ -197,11 +197,11 @@ FACTS = r"""(() => {
 
 # Утверждение 20: подсказку строки фактов достаёт мышь. Точка — середина строки: что браузер найдёт в ней, то и
 # спросит о `title`; поток над блоком без своего захвата мыши отдал бы подсказку блока, и строку не прочесть.
-TIP_KINDS = ("риск", "неявка", "лаборатория", "+N")
+TIP_KINDS = ("риск", "неявка", "поздняя отмена", "лаборатория", "+N")
 TIPS = r"""(() => {
   const vis = (e) => !!e && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0;
-  const KINDS = [['риск', '.vf-chip:not(.vf-ns):not(.vf-lab):not(.grey)'], ['неявка', '.vf-ns'],
-                 ['лаборатория', '.vf-lab'], ['+N', '.vf-more.on']];
+  const KINDS = [['риск', '.vf-chip:not(.vf-ns):not(.vf-lc):not(.vf-lab):not(.grey)'], ['неявка', '.vf-ns'],
+                 ['поздняя отмена', '.vf-lc'], ['лаборатория', '.vf-lab'], ['+N', '.vf-more.on']];
   const out = [];
   for (const a of document.querySelectorAll('.gappt.has-vf')) {
     const lists = [];
@@ -303,7 +303,7 @@ def seed(c: Client, day: str) -> None:
 
 
 def seed_facts(c: Client, day: str, canvas: dict) -> None:
-    """Факты 90-минутного визита: восемь рисков, четыре процедуры, три прошлых визита, следующий, две неявки, два заказа."""
+    """Факты 90-минутного визита: восемь рисков, четыре процедуры, три прошлых визита, следующий, две неявки, поздняя отмена, два заказа."""
     pid = next(b["pid"] for col in canvas["columns"] for b in col["blocks"]
                if b["kind"] == "appt" and b["name"] == RISKY)
     for kind, text in (("allergy", "Alergie: penicilină"), ("medication", "Anticoagulant: Xarelto"),
@@ -318,17 +318,18 @@ def seed_facts(c: Client, day: str, canvas: dict) -> None:
     # прошлые визиты и следующий — тем же телефоном, то есть тем же пациентом; недели целые — врач работает
     phone = f"069{[r[3] for r in ROWS].index(RISKY):06d}"
     for days, svc in ((-40, "pain"), (-70, "consult"), (-98, "hygiene"), (7, LONG90["id"]),
-                      (-14, "consult"), (-126, "consult")):
+                      (-14, "consult"), (-126, "consult"), (-21, "consult")):
         at = (date.fromisoformat(day) + timedelta(days=days)).isoformat()
         c.post_json("/api/schedule/appointments", {"date": at, "time": "09:00", "doctor": DOC,
                                                   "service": svc, "name": RISKY, "phone": phone})
-    for days in (-14, -126):
+    # отмена пациентом задним числом — позже начала визита, то есть поздняя
+    for days, to in ((-14, {"to": "noshow"}), (-126, {"to": "noshow"}), (-21, {"to": "cancelled", "by": "pacient"})):
         at = (date.fromisoformat(day) + timedelta(days=days)).isoformat()
         aid = next(r["id"] for r in json.loads(c.get(f"/api/schedule/day?date={at}").body)["data"]["list"]
                    if r["name"] == RISKY)
-        r = c.post_json(f"/api/schedule/appointments/{aid}/status", {"to": "noshow"})
+        r = c.post_json(f"/api/schedule/appointments/{aid}/status", to)
         if r.status != 200 or r.msg:
-            raise SystemExit(f"неявка {at} не легла: {r.status} {r.msg!r}")
+            raise SystemExit(f"исход {to} на {at} не лёг: {r.status} {r.msg!r}")
     # просроченный заказ и готовый незабранный — ещё две строки предупреждений, их «+N» обязан забрать, не срезав
     r = c.post_json("/api/settings/lab/item", {"name": "Dental Lab Prim", "days": 3})
     lab_id = json.loads(r.body)["data"]["id"] if r.msg == "ok_lab_item" else None

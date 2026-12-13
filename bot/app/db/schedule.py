@@ -17,7 +17,14 @@ from .patients import (
 )
 from .sms import _SMS_REMINDED_SQL
 from .plans import PLAN_ACTIVE
+from .plink import plink_no_at
 from .waitlist import EARLIER_EVENT
+
+# кто отменил визит (`appointments.cancel_by`); NULL — не сообщали: отмены старше колонки и без выбора
+CANCEL_PATIENT, CANCEL_CLINIC = "pacient", "clinica"
+CANCEL_BY = (CANCEL_PATIENT, CANCEL_CLINIC)
+# поздняя отмена пациента — меньше суток между «клиника узнала» и началом визита
+LATE_CANCEL = timedelta(hours=24)
 
 
 async def backfill_ids(doc_map: dict, svc_map: dict) -> None:
@@ -311,12 +318,41 @@ async def appointment_days(start: datetime, end: datetime) -> list:
     )
 
 
+async def _misses(pids: list, start: datetime, before: datetime) -> tuple[dict, dict]:
+    """Неявки и поздние отмены пациентов со стартом от `start` − 365 дней до `before`, свежие первыми: {pid: [строки]}."""
+    lite = ",".join("?" for _ in pids)
+    since, until = _iso(start - timedelta(days=365)), _iso(before)
+    noshow: dict[int, list] = {}
+    for r in await _fetch(
+            f"""SELECT id, patient_id, starts_at FROM appointments
+                WHERE patient_id IN ({lite}) AND status = 'noshow' AND starts_at >= ? AND starts_at < ?
+                ORDER BY starts_at DESC, id DESC""", *pids, since, until):
+        noshow.setdefault(r["patient_id"], []).append(r)
+    # отмена клиникой и отмена без ответа «кто» пациенту счёт не портят
+    late: dict[int, list] = {}
+    for r in await _fetch(
+            f"""SELECT id, patient_id, starts_at, cancelled_at FROM appointments
+                WHERE patient_id IN ({lite}) AND status = 'cancelled' AND cancel_by = ?
+                  AND cancelled_at IS NOT NULL AND starts_at >= ? AND starts_at < ?
+                ORDER BY starts_at DESC, id DESC""", *pids, CANCEL_PATIENT, since, until):
+        if r["starts_at"] - r["cancelled_at"] < LATE_CANCEL:
+            late.setdefault(r["patient_id"], []).append(r)
+    return noshow, late
+
+
+async def patient_misses(pid: int, start: datetime, before: datetime) -> dict:
+    """Неявки и поздние отмены одного пациента — окну записи: {"noshow": [...], "late": [...]}."""
+    noshow, late = await _misses([pid], start, before)
+    return {"noshow": noshow.get(pid, []), "late": late.get(pid, [])}
+
+
 async def day_patient_facts(pids: list, start: datetime, before: datetime, cats: tuple = ()) -> dict:
-    """Факты карточки визита дня одного врача — семь выборок на весь день, а не запрос на визит."""
+    """Факты карточки визита дня одного врача — восемь выборок на весь день, а не запрос на визит."""
     # визиты — только до `before` (конец дня экрана), записи — с `start` (его начала): ответ зависит от данных,
     # а не от часов
     if not pids:
-        return {"visits": {}, "alerts": {}, "anam": {}, "plan": {}, "ahead": {}, "docs": {}, "noshow": {}}
+        return {"visits": {}, "alerts": {}, "anam": {}, "plan": {}, "ahead": {}, "docs": {}, "noshow": {},
+                "late": {}}
     lite = ",".join("?" for _ in pids)
     act = ",".join("?" for _ in PLAN_ACTIVE)
     visits: dict[int, list] = {}
@@ -358,16 +394,9 @@ async def day_patient_facts(pids: list, start: datetime, before: datetime, cats:
                     WHERE patient_id IN ({lite}) AND category IN ({",".join("?" for _ in cats)})
                     ORDER BY id DESC""", *pids, *cats):
             docs.setdefault(r["patient_id"], []).append(r)
-    # отмена в счёт не идёт: кто отменил — пациент или клиника — база не знает
-    noshow: dict[int, list] = {}
-    for r in await _fetch(
-            f"""SELECT id, patient_id, starts_at FROM appointments
-                WHERE patient_id IN ({lite}) AND status = 'noshow' AND starts_at >= ? AND starts_at < ?
-                ORDER BY starts_at DESC, id DESC""",
-            *pids, _iso(start - timedelta(days=365)), _iso(before)):
-        noshow.setdefault(r["patient_id"], []).append(r)
+    noshow, late = await _misses(pids, start, before)
     return {"visits": visits, "alerts": alerts, "anam": anam, "plan": plan, "ahead": ahead, "docs": docs,
-            "noshow": noshow}
+            "noshow": noshow, "late": late}
 
 
 async def appt_calls(ids: list) -> dict:
@@ -535,8 +564,8 @@ async def set_appt_duration(appt_id: int, minutes: int,
 
 
 async def set_status(appt_id: int, status: str,
-                     rooms: dict | None = None) -> str:
-    """'' — получилось; 'conflict' — час занят у врача, 'dup' — у пациента: чинят их по-разному."""
+                     rooms: dict | None = None, by: str | None = None) -> str:
+    """'' — получилось; 'conflict' — час занят у врача, 'dup' — у пациента: чинят их по-разному; `by` — кто отменил."""
     async with _slot_lock():
         rows = await _fetch(
             """SELECT patient_id, doctor, doctor_id, starts_at, duration_min,
@@ -577,8 +606,16 @@ async def set_status(appt_id: int, status: str,
             elif status == "confirmed":
                 await _execute(
                     """UPDATE appointments SET status = ?,
-                       waiting_at = NULL, arrived_at = NULL WHERE id = ?""",
+                       waiting_at = NULL, arrived_at = NULL, cancel_by = NULL, cancelled_at = NULL
+                       WHERE id = ?""",
                     status, appt_id,
+                )
+            elif status == "cancelled":
+                # пациент, ответивший «nu vin» ссылкой, отменил тогда, а не когда стойка нажала «Anulează»
+                known = await plink_no_at(appt_id) if by == CANCEL_PATIENT else None
+                await _execute(
+                    "UPDATE appointments SET status = ?, cancel_by = ?, cancelled_at = ? WHERE id = ?",
+                    status, by, _iso(known) if known else _utcnow_iso(), appt_id,
                 )
             else:
                 await _execute(
@@ -588,9 +625,11 @@ async def set_status(appt_id: int, status: str,
             own = await _fetch(
                 "SELECT patient_id, service FROM appointments WHERE id = ?", appt_id)
             if own and own[0]["patient_id"]:
+                from ..core.labels import CANCEL_BY_LABEL
                 from ..core.layout import STATUS_LABEL
+                who = f" {CANCEL_BY_LABEL[by]}" if status == "cancelled" and by in CANCEL_BY_LABEL else ""
                 await log_event(own[0]["patient_id"], "appt_status",
-                                f"Vizită {STATUS_LABEL.get(status, status)}: "
+                                f"Vizită {STATUS_LABEL.get(status, status)}{who}: "
                                 f"{own[0]['service']}")
             return ""
         except Exception as e:  # noqa: BLE001 — uq_doctor_slot/uq_patient_slot

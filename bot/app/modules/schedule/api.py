@@ -21,7 +21,7 @@ from . import offer as poffer
 from . import panel as ppanel
 from . import waitlist as pwait
 from .routes import (_AG_CLS, _add_appt, _book_pick, _add_note, _canvas_model, _chair_doctor,
-                     _day_model, _move_appt, _notice, _panel_live, _set_comment, _set_earlier,
+                     _day_model, _move_appt, _notice, _panel_live, _patient_marks, _set_comment, _set_earlier,
                      _set_duration, _set_room, _set_service, _set_status,
                      _svc_colors, _week_model)
 
@@ -485,12 +485,20 @@ async def api_chair(request: Request, doctor: str = Query(""),
     return msg_json(True, data=data)
 
 
+@router.get("/api/schedule/patient/{pid}/marks")
+async def api_patient_marks(request: Request, pid: int, date_q: str = Query("", alias="date")):
+    """Окну «Programare nouă» при выбранной фише: неявки и поздние отмены на день записи, кто видит день — тот и это."""
+    if (deny := api_guard(request)) is not None:
+        return deny
+    return msg_json(True, data=await _patient_marks(pid, _screen(date_q)))
+
+
 @router.post("/api/schedule/appointments/{appt_id}/status")
 async def api_status(request: Request, appt_id: int,
                      date_q: str = Query("", alias="date"),
                      doctor: str = Query(""), f: str = Query(""),
                      screen: str = Query("")):
-    """Исход визита {to}: удача — пустым кодом; слово не из конвейера — 422, вкладка обязана услышать отказ."""
+    """Исход визита {to, by?}: удача — пустым кодом; слово не из конвейера — 422, вкладка обязана услышать отказ."""
     if (deny := api_guard(request)) is not None:
         return deny
     if (deny := await api_own_appt(appt_id)) is not None:
@@ -498,7 +506,7 @@ async def api_status(request: Request, appt_id: int,
     body = await api_body(request)
     if body is None:
         return msg_json(False, "bad", status=422)
-    return await _done(await _set_status(appt_id, _s(body, "to")),
+    return await _done(await _set_status(appt_id, _s(body, "to"), _s(body, "by")),
                        _screen(date_q), doctor, field="", f=f, screen=screen)
 
 

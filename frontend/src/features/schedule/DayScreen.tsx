@@ -231,7 +231,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   const noteGone = note !== null && foundNote === null
   const listNode = (
     <DayList model={m} busy={busy} onCard={setCard} onCardMenu={openMenu} onAll={() => go(m.date, '')}
-             onStatus={(id, to) => { void act(() => day.status(at, doctor, tile, id, to)) }} />
+             onStatus={(id, to, by) => { void act(() => day.status(at, doctor, tile, id, to, by)) }} />
   )
 
   /* сводка подзаголовка: записи — по списку без заметок и отменённых, загрузка — по канве; те же цифры,
@@ -330,8 +330,8 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
       {menuL.shown !== null && menuCard
         ? <CardMenu at={menuL.shown} card={menuCard} actions={m.actions[menuCard.status] ?? []}
                     busy={busy} onClose={closeMenu} leaving={menuL.leaving}
-                    onStatus={async (to) => {
-                      const ok = await act(() => day.status(at, doctor, tile, menuL.shown!.id, to))
+                    onStatus={async (to, by) => {
+                      const ok = await act(() => day.status(at, doctor, tile, menuL.shown!.id, to, by))
                       if (ok) setMenu(null)
                       return ok
                     }}
@@ -345,7 +345,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                       onClose={() => shutCard()}
                       onComment={(text) => act(() => day.comment(at, doctor, tile, cardL.shown!, text))}
                       /* закрывает ли исход окно, решает оно само: после «Finalizat» остаётся */
-                      onStatus={(to) => act(() => day.status(at, doctor, tile, cardL.shown!, to))}
+                      onStatus={(to, by) => act(() => day.status(at, doctor, tile, cardL.shown!, to, by))}
                       wa
                       onNext={(ask) => { shutCard(); setNextAsk(ask) }}
                       /* будущая запись пациента: на этом дне — её окно сразу, иначе общий
