@@ -116,7 +116,7 @@ describe('окно визита: следующий визит (блок у за
     expect(block()?.getAttribute('aria-busy')).toBe('true')
     await waitFor(() => expect(q('dialog .dp-card-nx-h')).not.toBeNull())
     expect(get).toHaveBeenCalledWith('/schedule/appointments/1/next', expect.anything())
-    expect(q('dialog .dp-card-nx-h')?.textContent).toBe('Următoarea vizită peste· Dr. Elena Rusu, 45 min')
+    expect(q('dialog .dp-card-nx-h')?.textContent).toBe('Următoarea vizită pesteDr. Elena Rusu, 45 min')
     expect(texts('dialog .dp-card-wk b')).toEqual(['1 săptămână', '2 săptămâni', '4 săptămâni', 'altă dată…'])
     expect(texts('dialog .dp-card-wk small')).toEqual(['sâ 05.12', 'sâ 12.12', 'sâ 26.12', 'alegeți ziua'])
     /* открыт уже завершённым — тот же блок, тихий, без зелёной строки */
@@ -189,7 +189,9 @@ describe('окно визита: следующий визит (блок у за
     expect(onJournal).toHaveBeenCalledWith(BOOKED)
     fireEvent.click(btn('Încă o programare')!)
     expect(texts('dialog .dp-card-wk b')).toHaveLength(4)
-    expect(btn('Încă o programare')).toBeUndefined()
+    /* блок стал выбором недели: кнопок записи под строкой больше нет, сама строка осталась */
+    expect([btn('Încă o programare'), btn('Deschide în jurnal')]).toEqual([undefined, undefined])
+    expect(q('dialog .dp-card-nx-has')).not.toBeNull()
   })
 
   it('только что завершили, а запись у пациента уже есть: блок тихий; «Încă o programare» возвращает приглашение', async () => {

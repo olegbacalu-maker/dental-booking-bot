@@ -906,8 +906,8 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .dp-card-neg > :only-child { margin-left: auto; }
 /* шкала: пройденные ступени и линия закрашены, текущая с ореолом, следующая пустым кружком; под ступенью — её время */
 .dp-react-root .dp-card-track { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0;
-  padding: 14px 16px 12px; border-top: 1px solid var(--line); list-style: none; }
-.dp-react-root .dp-card-track li { position: relative; padding-top: 24px; text-align: center; font-size: var(--fs-s); font-weight: 600;
+  padding: 10px 16px 8px; border-top: 1px solid var(--line); list-style: none; }
+.dp-react-root .dp-card-track li { position: relative; padding-top: 22px; text-align: center; font-size: var(--fs-s); font-weight: 600;
   color: var(--text3); }
 .dp-react-root .dp-card-track li::before { content: ""; position: absolute; top: 2px; left: 50%; z-index: 1; box-sizing: border-box;
   width: 16px; height: 16px; border: 2px solid var(--line); border-radius: 50%; background: var(--panel); transform: translateX(-50%); }
@@ -971,6 +971,14 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .dp-card-nx .banner { margin: 0; }
 /* в колонке действий недели — два ряда по две; «Adaugă programare» внизу блока — подсказка и «Renunță» */
 .dp-react-root .dp-card-side .dp-card-wks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+/* место под ответ занято с первого кадра: рамка (12 + 1) · 2 + заголовок 20 + 4 + 16 + 9 + недели 42 · 2 + 6 = 165 px */
+.dp-react-root .dp-card-side .dp-card-nx { min-height: 165px; }
+.dp-react-root .dp-card-side .dp-card-nx-h { line-height: 20px; }
+.dp-react-root .dp-card-side .dp-card-nx-h small { flex-basis: 100%; min-width: 0; overflow: hidden; line-height: 16px;
+  white-space: nowrap; text-overflow: ellipsis; }
+.dp-react-root .dp-card-side .dp-card-nx-has { font-size: var(--fs-s); }
+.dp-react-root .dlg-form .dp-card-side .dp-card-wk, .dp-react-root .dlg-form .dp-card-side .dp-card-wk:hover {
+  min-height: 0; height: 42px; padding: 3px 6px; }
 .dp-react-root .dp-card-nx-f { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dp-react-root .dp-card-nx-f small { font-size: var(--fs-xs); color: var(--text2); }
 /* «Copiază pentru WhatsApp»: три подписи кнопки лежат в одной ячейке, видна одна — подтверждение ничего не двигает */

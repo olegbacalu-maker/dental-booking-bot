@@ -1943,10 +1943,11 @@ class Run:
         if not self.js(f"!!{pen}"):
             raise SystemExit("стенд: в окне своей записи нет карандаша процедуры — сценарий nextvisit-busy не прогнан")
         seen = [s for s in self.tap(pen, 0.6, smp, scroll=False, before=True)["samples"] if s]
-        self.ok(len(seen) > 1 and not seen[0][3] and seen[-1][3] and seen[-1][1] > seen[0][1]
+        # в две колонки форма процедуры может уложиться в высоту правой; рост окна доказывает «Încă o programare» ниже
+        self.ok(len(seen) > 1 and not seen[0][3] and seen[-1][3] and seen[-1][1] >= seen[0][1]
                 and len({s[0] for s in seen}) == 1,
-                f"окно визита: форма процедуры раскрылась вниз — верх окна на месте (верх {sorted({s[0] for s in seen})[:4]},"
-                f" высота {sorted({s[1] for s in seen})[:4]})")
+                f"окно визита: форма процедуры раскрылась, окно не ниже прежнего — верх окна на месте"
+                f" (верх {sorted({s[0] for s in seen})[:4]}, высота {sorted({s[1] for s in seen})[:4]})")
         tops = [s[0] for s in seen]
         back = BY_TEXT.format(sel="dialog[open] form.dp-card-svc button", text="Renunță")
         seen = [s for s in self.tap(back, 0.6, smp, scroll=False, before=True)["samples"] if s]
@@ -1969,9 +1970,9 @@ class Run:
         self.ok(bool(seen) and seen[0][2] == 0 and seen[-1][2] == 4,
                 "следующий визит, есть запись: «Încă o programare» раскрыло четыре кнопки"
                 f" (до щелчка {seen[0][2] if seen else '—'}, после {seen[-1][2] if seen else 0})")
-        self.ok(len(here) == 1 and bool(seen) and seen[0][2] == 0,
-                f"следующий визит, есть запись: кнопки раскрылись вниз — верх окна на месте (верх {here[:4]},"
-                f" высота {sorted({s[1] for s in seen})[:4]})")
+        self.ok(len(here) == 1 and bool(seen) and seen[0][2] == 0 and seen[-1][1] > seen[0][1],
+                f"следующий визит, есть запись: кнопки раскрылись вниз — окно выросло, верх на месте (верх {here[:4]},"
+                f" высота {seen[0][1] if seen else '—'} → {seen[-1][1] if seen else '—'})")
         tops += [s[0] for s in seen]
         self.ok(len(at_open) == 1 and set(tops) == set(at_open),
                 f"окно визита: от открытия до раскрытого блока один верх (открытие {at_open[:3]},"
@@ -2323,6 +2324,9 @@ class Run:
     # ---------- «Vrea mai devreme» ----------
 
     WL_DLG = ("() => { const d = document.querySelector('dialog[open]'); return d ? [d.offsetTop, d.offsetHeight] : null; }")
+    # окно визита в две колонки: левая короче правой, и сдвиг под переключателем виден по комментарию, не по высоте окна
+    WL_CARD = ("() => { const d = document.querySelector('dialog[open]'); if (!d) return null;"
+               " const c = d.querySelector('.dp-card-cmt'); return [d.offsetTop, d.offsetHeight, c ? c.offsetTop : -1]; }")
 
     def wl_free(self, k: int) -> list[int]:
         """`k` своих визитов, которые сценарий отменит, чтобы освободить место: засев общий на все стили
@@ -2364,8 +2368,7 @@ class Run:
         time.sleep(1.2)
 
     def wl_tick(self) -> None:
-        """Галочка «vrea mai devreme»: окна записи (шапка и час) — высота и место одни до и после щелчка
-        галочки и «fără telefon»; окно визита — переключатель туда и обратно и тик канала, высота одна."""
+        """«Vrea mai devreme»: галочка окон записи, «fără telefon» и переключатель окна визита не двигают окно."""
         label = ("Array.from(document.querySelectorAll('dialog[open] label.nophone'))"
                  ".find((l) => l.textContent.includes('{t}')).querySelector('input')")
         for what, opener in (("окно записи", "document.querySelector('a.newbtn')"),
@@ -2390,18 +2393,18 @@ class Run:
             self.esc()
             time.sleep(0.6)
         self.wl_go(f"/admin?date={wl_day(7)}")
-        d = self.tap(TILE.format(id=self.wl["card"]), 1.2, self.WL_DLG)
+        d = self.tap(TILE.format(id=self.wl["card"]), 1.2, self.WL_CARD)
         base = next((s for s in reversed(d["samples"]) if s), None)
         btn = "document.querySelector('dialog[open] .dp-card-early .dp-card-tog')"
         seen = []
         for _ in range(2):
-            d = self.tap(btn, 1.5, self.WL_DLG, scroll=False)
+            d = self.tap(btn, 1.5, self.WL_CARD, scroll=False)
             seen += [tuple(s) for s in d["samples"] if s]
-        self.js(f"__mc.sample = {self.WL_DLG}; __mc.reset(); 1")
+        self.js(f"__mc.sample = {self.WL_CARD}; __mc.reset(); 1")
         self.cdp.drain(LIVE_S + 1.5)
         seen += [tuple(s) for s in self.take()["samples"] if s]
         self.ok(base is not None and bool(seen) and set(seen) == {tuple(base)},
-                "«Vrea mai devreme»: окно визита — переключатель туда и обратно и тик канала, высота и место окна одни"
+                "«Vrea mai devreme»: окно визита — переключатель туда и обратно и тик канала, окно и комментарий на месте"
                 f" ({sorted(set(seen) | ({tuple(base)} if base else set()))[:3]})")
         self.esc()
         time.sleep(0.6)
@@ -3027,8 +3030,10 @@ PAIRS = [
     ("patient", "список фиш не в верхнем слое", {"js": "delete HTMLElement.prototype.showPopover;"}),
     ("nextvisit", "блок следующего визита без места под ответ", {"css": ".dp-react-root .dp-card-nx{min-height:0 !important}"}),
     ("nextvisit-busy", "окно визита растёт от центра", {"css": "dialog{margin-top:auto !important;margin-bottom:auto !important}"}),
-    ("wa", "скрытые подписи чипа сняты из потока",
-     {"css": ".dp-react-root .dp-card-wa > span[aria-hidden=\"true\"]{display:none !important}"}),
+    # в списке действий кнопка во всю ширину колонки: подпись держат обе защиты, и пара снимает обе
+    ("wa", "кнопка по содержимому, скрытые подписи сняты из потока",
+     {"css": ".dp-react-root .dlg-form .dp-card-act.dp-card-wa{align-self:flex-start !important;width:auto !important}"
+             ".dp-react-root .dp-card-wa > span[aria-hidden=\"true\"]{display:none !important}"}),
     ("wa-noaddr", "строки «без адреса» нет в карточке визита", {"patch": (
         "app/core/visits.py", 'out["wa_warn"] = msg_text("wa_no_address")', 'pass')}),
     ("notices-row", "у ответа проверки нет места под две строки", {"css": ".dp-notice-test{min-height:0 !important}"}),

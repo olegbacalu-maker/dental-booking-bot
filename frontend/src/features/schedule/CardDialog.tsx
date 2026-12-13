@@ -418,27 +418,28 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
             <Icon name="cal" />
             <span>{T.nextBooked} <b>{nxModel.booked.when}</b> · {nxModel.booked.doctor}</span>
           </div>
-          <div className="dp-card-nx-b">
+          {/* по «Încă o programare» блок становится выбором недели: кнопки записи уходят, окно растёт меньше */}
+          {!nxMore ? <div className="dp-card-nx-b">
             {onJournal && nxModel.booked.mine ? (
               <button type="button" className="dp-card-chip" disabled={nxOff}
                       onClick={() => onJournal(nxModel.booked!)}>
                 <Icon name="cal" /> {T.nextJournal}
               </button>
             ) : null}
-            {nxModel.targets.length && !nxMore ? (
+            {nxModel.targets.length ? (
               <button type="button" className="dp-card-quiet" disabled={nxOff}
                       onClick={() => setNxMore(true)}>
                 <Icon name="plus" /> {T.nextMore}
               </button>
             ) : null}
-          </div>
+          </div> : null}
         </>
       ) : null}
       {nxModel && nxModel.targets.length && (!nxModel.booked || nxMore) ? (
         <>
           <div className="dp-card-nx-h">
             <Icon name="cal" /><span>{adding ? T.addHead : T.nextHead}</span>
-            <small>· {nxModel.doctor.name}, {nxModel.dur} min</small>
+            <small>{nxModel.doctor.name}, {nxModel.dur} min</small>
           </div>
           {weekButtons(nxModel)}
         </>
