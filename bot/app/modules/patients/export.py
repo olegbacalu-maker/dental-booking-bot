@@ -16,6 +16,7 @@ from ...core import lab as clab
 from ...core import stock as cstock
 from ...core import theme
 from ...core import recall as crecall
+from ...core.labels import CANCEL_BY_LABEL
 from ...core.layout import ALERT_KINDS, SOURCE_LABEL, STATUS_LABEL
 from . import anamneza as panam
 from . import ocluzie as poccl
@@ -165,6 +166,16 @@ def _word(labels: dict, code) -> str:
     return _esc(labels.get(code, code)) or "—"
 
 
+def _status_ro(v: dict) -> str:
+    """Stare визита; у отмены — кто отменил и когда клиника узнала, если это известно."""
+    word = _word(STATUS_LABEL, v["status"])
+    by = CANCEL_BY_LABEL.get(v.get("cancel_by") or "")
+    if v["status"] != "cancelled" or not (by or v.get("cancelled_at")):
+        return word
+    when = _dt(v["cancelled_at"]) if v.get("cancelled_at") else ""
+    return f"{word} · {_esc(', '.join(x for x in (by, when) if x))}"
+
+
 _PROFILE_RO = [
     ("name", "Nume"), ("phone", "Telefon"), ("email", "E-mail"),
     ("birth_date", "Data nașterii"), ("gender", "Sex"), ("idnp", "IDNP"),
@@ -236,7 +247,7 @@ def render_html(data: dict) -> str:
     programari = _table(
         ["Data", "Serviciu", "Medic", "Stare", "Sursa", "Comentariu"],
         [[_dt(v["starts_at"]), _esc(v["service"]), _esc(v["doctor"]),
-          _word(STATUS_LABEL, v["status"]), _word(SOURCE_LABEL, v["source"]),
+          _status_ro(v), _word(SOURCE_LABEL, v["source"]),
           _esc(v["comment"]) or "—"]
          for v in data["programari"]])
     atentionari = _table(

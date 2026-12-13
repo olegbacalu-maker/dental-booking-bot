@@ -69,6 +69,8 @@ def _svc_colors(r) -> tuple[str, str]:
 # месяцы словами — список модели дня (`day.RO_MONTHS`): мини-календарь панели
 # и дата словами
 _RO_MONTHS = pday.RO_MONTHS
+# удачи `_move_appt`: перенос состоялся, слово может предупреждать; кто ветвится по удаче переноса — этим именем
+MOVE_OK = frozenset({"ok_move", "ok_move_past", "ok_move_lab", "room_busy"})
 
 
 # цвет плашки повестки (бейдж .pl-badge, слово — из STATUS_LABEL) совпадает с .stat статуса на сетке;
@@ -213,6 +215,10 @@ async def _day_model(d: date, doctor: str = "", f: str = "",
     if one and one in eng.DOCTORS:
         # факты — только у дня одного врача, не в блоках канвы: те едут в каждом конверте живого канала
         m["extras"] = await _visit_facts(d, rows, one)
+    m["lab"] = await clab.day_line(d, [
+        {"id": r["id"], "pid": r["patient_id"], "doctor_id": one or r.get("doctor_id") or "",
+         "time": r["starts_at"].astimezone(eng.TZ).strftime("%H:%M"), "patient": r["name"] or ""}
+        for r in _seen_visits(rows)])
     m["minical"] = ppanel.minical(d, datetime.now(eng.TZ).date(), _RO_MONTHS,
                                   base=f"/admin/doctor/{doctor}" if doctor else "/admin/all",
                                   busy=await _busy_days(d, one))
@@ -231,10 +237,14 @@ async def _busy_days(d: date, doctor: str = "") -> set:
             and (not doctor or of_doctor(r, doctor))}
 
 
+def _seen_visits(rows: list) -> list:
+    """Визиты дня, о пациентах которых говорят факты и строка лаборатории: с пациентом, не заметки, не отменённые."""
+    return [r for r in rows if r.get("patient_id") and r["source"] != "note" and r["status"] != "cancelled"]
+
+
 async def _visit_facts(d: date, rows: list, dk: str) -> dict:
-    """Факты карточки визита дня врача `dk` по id визита: риски, анамнез, план, визиты, бланки, лаборатория."""
-    own = [r for r in rows if r.get("patient_id") and r["source"] != "note"
-           and r["status"] != "cancelled"]
+    """Факты карточки визита дня врача `dk` по id визита: риски, анамнез, план, визиты, бланки, неявки, лаборатория."""
+    own = _seen_visits(rows)
     if not own:
         return {}
     day_start = datetime(d.year, d.month, d.day, tzinfo=eng.TZ)
@@ -271,12 +281,25 @@ async def _visit_facts(d: date, rows: list, dk: str) -> dict:
             # то же правило, что у вкладки «Documente»: [{key, state none|stale, sign}], всё подписано — []
             "docs": forms.marks(f["docs"].get(pid, []), f["plan"].get(pid, []), anam, pdf_ok),
             # неявка позже этого визита — и в тот же день — ему счёт не портит
-            "noshow": [v["starts_at"].astimezone(eng.TZ).date().isoformat()
-                       for v in f["noshow"].get(pid, []) if v["starts_at"] < r["starts_at"]],
+            "noshow": _iso_days(v for v in f["noshow"].get(pid, []) if v["starts_at"] < r["starts_at"]),
+            "late_cancel": _iso_days(v for v in f["late"].get(pid, []) if v["starts_at"] < r["starts_at"]),
             # статус заказа — сегодняшний: на прошлом дне метка значит «до сих пор не в клинике»
-            "lab": clab.visit_marks(orders.get(pid, []), dk, d),
+            "lab": clab.visit_marks(orders.get(pid, []), r["id"], dk, d),
         }
     return out
+
+
+def _iso_days(rows) -> list[str]:
+    return [v["starts_at"].astimezone(eng.TZ).date().isoformat() for v in rows]
+
+
+async def _patient_marks(pid: int, d: date, dk: str = "") -> dict:
+    """Окну записи на день `d` к врачу `dk`: неявки, поздние отмены и заказы без связи с визитом — правила дня врача."""
+    day_start = datetime(d.year, d.month, d.day, tzinfo=eng.TZ)
+    m = await db.patient_misses(pid, day_start, day_start + timedelta(days=1))
+    orders = await clab.day_orders([pid])
+    return {"noshow": _iso_days(m["noshow"]), "late_cancel": _iso_days(m["late"]),
+            "lab": clab.visit_marks(orders.get(pid, []), None, dk, d)}
 
 
 async def _panel_live(d: date, now: datetime, scope: str | None = None) -> dict:
@@ -622,6 +645,9 @@ async def _move_appt(appt_id: int, mdate: str, mtime: str, mdoctor: str,
     # предупреждение о прошедшем дне важнее занятого кабинета — как у записи
     if not code and warn_past and other_day and eng.is_past_day(d):
         return "ok_move_past"
+    # работа лаборатории, привязанная к визиту, придёт позже нового дня; слово с датой — у маршрута `/move`
+    if not code and other_day and cur.get("patient_id") and await clab.move_vine(appt_id, cur["patient_id"], d):
+        return "ok_move_lab"
     if not code and await db.appt_room_busy(appt_id, plan):
         return "room_busy"
     return {"": "ok_move", "gone": "mv_gone",
@@ -700,9 +726,12 @@ async def _set_duration(appt_id: int, minutes: str) -> str:
             "closed": "dur_closed"}.get(code, code)
 
 
-async def _set_status(appt_id: int, to: str) -> str:
+async def _set_status(appt_id: int, to: str, by: str = "") -> str:
     """Смена исхода по ребру матрицы кнопок: «» — сделано (и повтор), иначе `bad`, `mv_gone`, `bad_step` или занятость."""
     if to not in {"waiting", "arrived", "done", "noshow", "cancelled", "confirmed"}:
+        return "bad"
+    # нет `by` — «не сообщали» (старая вкладка, заметка): отмена остаётся неизвестно чьей и в счёт не идёт
+    if by and by not in db.CANCEL_BY:
         return "bad"
     cur = await db.appointment_brief(appt_id)
     if cur is None:
@@ -717,7 +746,8 @@ async def _set_status(appt_id: int, to: str) -> str:
     # код отказа, а не «не получилось»: «занято у медика» и «у пациента уже
     # есть запись на этот час» чинятся по-разному, и регистратуре нужно
     # знать, ЧТО именно занято (см. db.set_status)
-    code = await db.set_status(appt_id, to, rooms=eng.room_plan(cur["doctor_id"]))
+    code = await db.set_status(appt_id, to, rooms=eng.room_plan(cur["doctor_id"]),
+                               by=(by or None) if to == "cancelled" and cur["source"] != "note" else None)
     if not code:
         # отмена живого визита освобождает его время; «не пришёл» — нет (место в прошлом)
         if to == "cancelled" and cur["status"] in db.ACTIVE_STATUSES and cur["source"] != "note":

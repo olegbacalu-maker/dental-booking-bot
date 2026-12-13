@@ -534,6 +534,10 @@ def suite_changed(res: Result) -> None:
             r = c.post_json(f"/api/gcal/events/{ch['Rotaru Ana']['id']}/cancel-appt", {})
             res.check("«Anulează programarea»", (r.msg, [x[1] for x in appts(s, "Rotaru Ana")]),
                       ("gc_a_cancelled", ["cancelled"]))
+            res.check("отмена из Google — «clinica»: пациенту счёт поздних отмен не портит",
+                      [x[0] for x in sql(s, "SELECT a.cancel_by FROM appointments a JOIN patients p "
+                                            "ON p.id = a.patient_id WHERE p.name = ?", "Rotaru Ana")],
+                      ["clinica"])
             r = c.post_json(f"/api/gcal/events/{ch['Ceban Maria']['id']}/keep", {})
             res.check("«Lasă cum e»: запись цела", (r.msg, [x[1] for x in appts(s, "Ceban Maria")]),
                       ("gc_a_kept", ["confirmed"]))

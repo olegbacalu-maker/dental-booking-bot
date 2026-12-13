@@ -30,6 +30,7 @@ SYSTEM = {"id": "sistem", "role": "", "name": "sistem", "doctor_id": ""}
 META_MOVES = "gcal_moves"
 META_SMS = "gcal_sms"
 MOVES_MAX = 30
+# удачи пробы записи; кодов переноса (`routes.MOVE_OK`) проба не даёт
 OK_PROBE = frozenset({"ok", "room_busy"})
 
 # Почему событие не переносится само; слова печатает экран как есть.
@@ -477,7 +478,7 @@ async def follow(eid: int) -> str:
         loc = begin.astimezone(eng.TZ)
         code = await sroutes._move_appt(row["appt_id"], loc.date().isoformat(), f"{loc:%H:%M}",
                                         a["doctor_id"], keep_sms_skip=True)
-        if code not in ("ok_move", "room_busy"):
+        if code not in sroutes.MOVE_OK:
             return code
         if mins != int(a["duration_min"] or 0):
             dur = await sroutes._set_duration(row["appt_id"], str(mins))
@@ -495,7 +496,8 @@ async def cancel_appt(eid: int) -> str:
             return code
         if not row["gstatus"] or touched(row, a):
             return "gc_a_touched"
-        code = await sroutes._set_status(row["appt_id"], "cancelled")
+        # событие сняли в календаре клиники — отменила клиника, пациенту счёт не портит
+        code = await sroutes._set_status(row["appt_id"], "cancelled", by=db.CANCEL_CLINIC)
         if code:
             return code
         await _ack(row)

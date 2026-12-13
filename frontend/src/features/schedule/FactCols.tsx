@@ -1,8 +1,8 @@
 import { AppLink } from '../../components/AppLink'
 import { Icon, iconName } from '../../components/Icon'
 import { dm } from '../../utils/date'
-import { roCount } from '../../utils/plural'
 import type { VisitDoc, VisitFacts, VisitLab } from './day'
+import { LAB, labAbout, labTail, labWhat, missRows, shortDay } from './marks'
 
 /* Факты в карточке визита дня врача: список стоит абсолютно, полоса — в строках имени и услуги; высоту блока
    не растят, лишние строки — в «+N» (`dashFx.fitFacts`). */
@@ -17,13 +17,6 @@ const T = {
   denies: 'Neagă afecțiunile din chestionar',
   filledOn: 'completat',
   noRisk: 'fără riscuri',
-  noshow: { one: '{n} neprezentare', few: '{n} neprezentări', many: '{n} de neprezentări' },
-  inYear: 'în 12 luni',
-  noshowOn: 'Nu a venit',
-  lab: 'Laborator',
-  labState: { vine: 'vine abia pe', neprimita: 'neprimită', gata: 'gata, de ridicat' },
-  labDue: 'termen',
-  labNr: 'Comanda nr.',
   noPlan: 'fără plan activ',
   inWork: 'în lucru',
   toSign: 'De semnat',
@@ -76,11 +69,6 @@ function daysBetween(from: string, to: string): number {
   return Math.round((t(to) - t(from)) / 86_400_000)
 }
 
-/** Дата визита: «12.08» в году экрана, «12.08.2025» — в другом. */
-function shortDay(iso: string, date: string): string {
-  return iso.slice(0, 4) === date.slice(0, 4) ? dm(iso) : `${dm(iso)}.${iso.slice(0, 4)}`
-}
-
 /** Дата опроса анамнеза — всегда с годом: опросник бывает старше года. */
 const dmy = (iso: string) => `${dm(iso)}.${iso.slice(0, 4)}`
 
@@ -97,25 +85,20 @@ function planGroups(x: VisitFacts) {
   return [...by.entries()]
 }
 
-/** Неявки за 12 месяцев: в полосе — без «în 12 luni»; подсказка полная — её же берёт «+N». */
-function noshowRow(x: VisitFacts, date: string, strip: boolean) {
-  if (!x.noshow.length) return null
-  const n = roCount(x.noshow.length, T.noshow)
-  const full = `${n} ${T.inYear}`
-  const on = `${T.noshowOn}: ${x.noshow.map((d) => shortDay(d, date)).join(', ')}`
-  return (
-    <span className="vf-chip amber vf-ns" title={`${full} · ${on}`}>
-      <Icon name="ban" />{strip ? n : full}
+/** Неявки и поздние отмены за 12 месяцев: в полосе — без «în 12 luni»; подсказка полная — её же берёт «+N». */
+function missChips(x: VisitFacts, date: string, strip: boolean) {
+  return missRows(x, date).map((m) => (
+    <span key={m.key} className={`vf-chip amber ${m.cls}`} title={m.title}>
+      <Icon name={m.icon} />{strip ? m.short : m.full}
     </span>
-  )
+  ))
 }
 
 /** Строка на заказ; срок у «neprimită» — только в списке, подсказка полная — её же берёт «+N». */
 function labRow(o: VisitLab, date: string, strip: boolean) {
-  const due = o.due ? shortDay(o.due, date) : ''
-  const text = `${T.lab}: ${o.state === 'vine' ? `${T.labState.vine} ${due}` : T.labState[o.state]}`
-  const tail = o.state === 'neprimita' && due ? ` · ${T.labDue} ${due}` : ''
-  const about = [`${T.labNr} ${o.nr}`, o.work, o.lab].filter(Boolean).join(' · ')
+  const text = `${LAB}: ${labWhat(o, date)}`
+  const tail = labTail(o, date)
+  const about = labAbout(o)
   return (
     <span key={o.nr} className="vf-chip amber vf-lab" title={`${text}${tail} · ${about}`}>
       <Icon name="box" />{text}{!strip && tail}
@@ -123,7 +106,7 @@ function labRow(o: VisitLab, date: string, strip: boolean) {
   )
 }
 
-/** Предупреждения: риски, неявки, лаборатория, затем серое состояние анамнеза. */
+/** Предупреждения: риски, неявки, поздние отмены, лаборатория, затем серое состояние анамнеза. */
 function riskRows(x: VisitFacts, date: string, strip: boolean) {
   return (
     <>
@@ -132,7 +115,7 @@ function riskRows(x: VisitFacts, date: string, strip: boolean) {
           {r.icon ? <Icon name={iconName(r.icon)} /> : null}{r.text}
         </span>
       ))}
-      {noshowRow(x, date, strip)}
+      {missChips(x, date, strip)}
       {x.lab.map((o) => labRow(o, date, strip))}
       {!x.anam && <span className="vf-chip grey">{T.noAnam}</span>}
       {x.anam && !x.risks.length && x.denies && (
@@ -224,7 +207,7 @@ function lineRows(comment: string, phone: string) {
   )
 }
 
-/** Строки по важности одним списком (риски, неявки, лаборатория, бланки, план, визиты, следующая, запись, ранние); `date` — день экрана. */
+/** Строки по важности одним списком (риски, неявки и отмены, лаборатория, бланки, план, визиты, следующая, запись, ранние); `date` — день экрана. */
 export function FactCols({ x, date, pid = null, comment = '', phone = '' }: {
   x: VisitFacts; date: string; pid?: number | null; comment?: string; phone?: string
 }) {
@@ -249,7 +232,8 @@ export function FactStrip({ x, date, line, comment = '', phone = '' }: {
   x: VisitFacts; date: string; line: 'name' | 'service'; comment?: string; phone?: string
 }) {
   /* без рисков и пояснений строке имени нечего нести: пустая полоса оставила бы черту за именем */
-  if (line === 'name' && x.anam && !x.risks.length && !x.denies && !x.noshow.length && !x.lab.length) return null
+  if (line === 'name' && x.anam && !x.risks.length && !x.denies && !x.noshow.length && !x.late_cancel.length
+    && !x.lab.length) return null
   return (
     <span className="vf-sl">
       {line === 'name'

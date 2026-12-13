@@ -1,3 +1,4 @@
+import type { Choice } from '../../components/confirm'
 import { api, type ApiResult } from '../../services/api'
 import type { GdocList, GdocView } from './gdoc'
 
@@ -52,6 +53,8 @@ export interface StatusAction {
   label: string
   /** Непусто — спросить подтверждение этими словами (возврат закрытой записи). */
   confirm: string
+  /** У отмены — кнопки «кто отменил» вместо одного согласия. */
+  by?: Choice[]
 }
 
 export interface TodayRow {
@@ -150,6 +153,6 @@ export const doctors = {
   deletePhoto: (dk: string): Promise<ApiResult<{ photo: string }>> =>
     api.post<{ photo: string }>(`/doctors/${encodeURIComponent(dk)}/photo/delete`, {}),
   /** Маршрут журнала: у состояния визита один владелец; день журнала в ответе фише врача не нужен. */
-  status: (id: number, to: string): Promise<ApiResult<undefined>> =>
-    api.post<undefined>(`/schedule/appointments/${id}/status?screen=med`, { to }),
+  status: (id: number, to: string, by?: string): Promise<ApiResult<undefined>> =>
+    api.post<undefined>(`/schedule/appointments/${id}/status?screen=med`, { to, ...(by ? { by } : {}) }),
 }

@@ -441,8 +441,8 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
       {menuL.shown !== null && menuCard && (
         <CardMenu at={menuL.shown} card={menuCard} actions={d.actions[menuCard.status] ?? []}
           busy={busy} onClose={closeMenu} leaving={menuL.leaving}
-          onStatus={async (to) => {
-            const ok = await act(() => dash.status(d.date, menuL.shown!.id, to))
+          onStatus={async (to, by) => {
+            const ok = await act(() => dash.status(d.date, menuL.shown!.id, to, by))
             if (ok) setMenu(null)
             return ok
           }}
@@ -457,7 +457,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
           onClose={() => setCard(null)}
           onComment={(text) => act(() => dash.comment(d.date, cardL.shown!.id, text))}
           /* закрывает ли исход окно, решает оно само: после «Finalizat» остаётся */
-          onStatus={(to) => act(() => dash.status(d.date, cardL.shown!.id, to))}
+          onStatus={(to, by) => act(() => dash.status(d.date, cardL.shown!.id, to, by))}
           wa={!gone}
           {...(gone ? {} : {
             onNext: (ask: NextAsk) => { setCard(null); setNextAsk(ask) },

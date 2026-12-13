@@ -45,8 +45,8 @@ SNAPSHOT = frozenset((
     # заказы в лабораторию: db/lab.py + LAB_DDL шага 13
     "LAB_DDL", "LAB_OPEN", "LAB_CLOSED", "LAB_STATUSES", "labs_all", "lab_get", "lab_by_name", "lab_save",
     "lab_delete", "lab_order_create", "lab_order_write", "lab_order_head", "lab_orders_rows", "lab_items",
-    "lab_events", "lab_order_ids", "lab_last_prices", "lab_next_appts", "lab_day_orders", "lab_plan_item",
-    "lab_appt_patient",
+    "lab_events", "lab_order_ids", "lab_last_prices", "lab_next_appts", "lab_day_orders", "lab_appts",
+    "lab_patient_appts", "lab_plan_item", "lab_appt_patient",
     # склад материалов: db/stock.py + STOCK_DDL шага 14
     "STOCK_DDL", "STOCK_KINDS", "STOCK_OUT_REASONS", "STOCK_FIX_REASONS", "STOCK_DOC_KINDS", "STOCK_DOC_OPEN",
     "STOCK_DOC_CLOSED", "STOCK_UNDOES", "stock_suppliers", "stock_supplier", "stock_supplier_save",
@@ -117,7 +117,9 @@ SNAPSHOT = frozenset((
     "_plink_forget_sql", "plink_codes_of", "plink_forget", "plink_last_want",
     "LINK_WANT", "LINK_STOP", "LINK_MOVED", "LINK_TAKEN", "LINK_MOVING", "LINK_CONFIRM", "LINK_OFFER",
     "LINK_RESULTS", "plink_hold", "plink_unhold", "plink_result", "plink_results_unsent", "plink_results_shut",
-    "plink_stop",
+    "plink_stop", "plink_no_at",
+    # кто отменил визит и поздние отмены пациента
+    "CANCEL_PATIENT", "CANCEL_CLINIC", "CANCEL_BY", "LATE_CANCEL", "_misses", "patient_misses",
     # колокольчик в шапке: отметки «прочитано» и ответы пациентов
     "NOTICE_DDL", "_READS", "notice_reads_load", "notice_reads", "notice_read_mark", "notice_cant_answers",
     # «Vrea mai devreme»: места, которые освободились, и переносы на них

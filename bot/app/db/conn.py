@@ -32,7 +32,7 @@ _DT_COLS = {"starts_at", "created_at", "uploaded_at", "updated_at", "at",
             "state_at", "until_at", "visit_at", "removed_at", "mkt_at",
             "undone_at", "edited_at", "answer_at", "shut_at", "call_at",
             "earlier_at", "slot_at", "moved_from", "settled_at", "wave_at", "send_at",
-            "pressed_at"}
+            "pressed_at", "cancelled_at"}
 
 
 def _rowdict(row) -> dict:

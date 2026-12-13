@@ -125,7 +125,7 @@ def _marks_rule(res: Result) -> None:
               set(clab.NOT_IN_CLINIC) <= set(appdb.LAB_OPEN), True)
     res.check("visit_wait и метка дня врача — один ответ на каждый статус",
               {st: (clab.order_row(_head(1, st), [], appt, td, False, False)["visit_wait"],
-                    bool(clab.visit_marks([_head(1, st)], "d2", day)))
+                    bool(clab.visit_marks([_head(1, st)], 5, "d2", day)))
                for st in appdb.LAB_STATUSES},
               {"trimis": (True, True), "gata": (True, True), "primit": (False, False),
                "proba": (False, False), "finalizat": (False, False), "anulat": (False, False)})
@@ -136,14 +136,34 @@ def _marks_rule(res: Result) -> None:
               _head(11, "trimis", due_on=None)]
     res.check("метки визита d2: срок после дня — vine, в день и раньше — neprimita, gata; "
               "primit, anulat, чужой врач и отправка в день визита и позже — без метки",
-              [(m["nr"], m["state"], m["due"]) for m in clab.visit_marks(orders, "d2", day)],
+              [(m["nr"], m["state"], m["due"]) for m in clab.visit_marks(orders, 5, "d2", day)],
               [(4, "gata", "2026-11-17"), (3, "neprimita", "2026-11-18"), (2, "neprimita", "2026-11-20"),
                (1, "vine", "2026-11-25"), (8, "vine", "2026-11-30"), (11, "neprimita", None)])
     res.check("в метке номер, работа и лаборатория, денег нет",
-              clab.visit_marks([_head(1, "trimis")], "d2", day),
+              clab.visit_marks([_head(1, "trimis")], 5, "d2", day),
               [{"nr": 1, "state": "vine", "due": "2026-11-25", "work": "Coroană", "lab": "Dental Lab Prim"}])
     res.check("визит без врача — только заказ без врача",
-              [m["nr"] for m in clab.visit_marks(orders, None, day)], [8])
+              [m["nr"] for m in clab.visit_marks(orders, 5, None, day)], [8])
+
+
+def _link_rule(res: Result) -> None:
+    """Связь с визитом: живая — только активный визит того же пациента; метка живой связи — только у её визита."""
+    a = {"patient_id": 1, "status": "confirmed", "source": "panel"}
+    res.check("связь жива у активного визита пациента; закрытый, заметка и чужой — мёртвая",
+              {k: clab.live_link({**a, **v}, 1) for k, v in {
+                  "confirmed": {}, "waiting": {"status": "waiting"}, "arrived": {"status": "arrived"},
+                  "done": {"status": "done"}, "cancelled": {"status": "cancelled"},
+                  "noshow": {"status": "noshow"}, "note": {"source": "note"}, "alt": {"patient_id": 2}}.items()},
+              {"confirmed": True, "waiting": True, "arrived": True, "done": False, "cancelled": False,
+               "noshow": False, "note": False, "alt": False})
+    res.check("визита нет — связи нет", clab.live_link(None, 1), False)
+    day = date(2026, 11, 20)
+    linked = {**_head(1, "trimis"), "link": 5}
+    res.check("живая связь: метка у своего визита — и у другого врача; у другого визита того же врача — нет",
+              ([m["nr"] for m in clab.visit_marks([linked], 5, "d3", day)],
+               clab.visit_marks([linked], 6, "d2", day)), ([1], []))
+    res.check("без живой связи — правило врача, как было",
+              [m["nr"] for m in clab.visit_marks([{**_head(1, "trimis"), "link": None}], 6, "d2", day)], [1])
 
 
 def _team(s: Server) -> tuple[Client, Client, Client]:
@@ -474,6 +494,137 @@ def suite_lists(res: Result) -> None:
         res.check("с настройкой готовая после срока — опоздание", rows[o_ready]["late"], True)
         res.check("prefs: неизвестное «кто в наряде» — поле who",
                   _field(c.post_json("/api/settings/lab/prefs", {"who": "idnp"})), ("lab_bad", "who"))
+
+
+_CODES_CODE = """
+import json, sys
+sys.path.insert(0, %r)
+from app.core import book
+from app.modules.schedule import api, gcal, gcal_api, gcal_auto, routes
+print(json.dumps({"move_ok": sorted(routes.MOVE_OK), "api": "ok_move_lab" in api._OK,
+                  "gcal_changed": "ok_move_lab" in gcal_api._CHANGED_OK, "book": "ok_move_lab" in book.OK_CODES,
+                  "gcal": "ok_move_lab" in gcal.OK_CODES, "probe": "ok_move_lab" in gcal_auto.OK_PROBE}))
+"""
+
+
+def _codes(s: Server) -> dict:
+    """Кто знает код удачи переноса — подпроцессом на конфиге сервера набора, как `_day_orders`."""
+    env = dict(os.environ, DATABASE_URL=f"sqlite:///{s.dir / 'dental.db'}", CLINIC_CONFIG=str(s.clinic))
+    p = subprocess.run([str(PYTHON), "-c", _CODES_CODE % str(BOT)], cwd=str(BOT), text=True,
+                       capture_output=True, env=env)
+    if p.returncode:
+        raise AssertionError(f"коды переноса: {p.stderr[-400:]}")
+    return json.loads(p.stdout.strip().splitlines()[-1])
+
+
+def suite_link(res: Result) -> None:
+    """Связь «заказ ↔ визит»: ожидание и метка по своему визиту, откат к ближайшему, строка дня, `ok_move_lab`."""
+    _link_rule(res)
+    fri, tue, wed, thu2, fri2 = "2026-11-13", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20"
+    with Clock(THU), Server() as s:
+        c = Client(s.url).login()
+        lid = _lab(c, "Dental Lab Prim", days=3)
+        pid = new_patient(c, "Radu Lazar", "069100401")
+        for day, hh, dk in ((fri, "10:00", "d2"), (thu2, "11:00", "d3"), (fri2, "10:00", "d2")):
+            r = add_appt(c, day, hh, "Radu Lazar", "069100401", doctor=dk)
+            res.ok(f"визит {day} {hh} у {dk}", r.msg.startswith("ok"), r.body[:200])
+        a1, a3, a2 = [x[0] for x in _sql(s, "SELECT id FROM appointments WHERE patient_id = ? ORDER BY starts_at",
+                                          pid)]
+        other = new_patient(c, "Dan Alt", "069100402")
+        add_appt(c, fri, "12:00", "Dan Alt", "069100402")
+        alien = _sql(s, "SELECT id FROM appointments WHERE patient_id = ?", other)[0][0]
+
+        form = _get(c, f"/api/lab/form?pid={pid}")
+        res.check("окно заказа: будущие визиты пациента по порядку — дата, час, врач",
+                  [(a["id"], a["date"], a["time"], a["doctor"]) for a in form["appts"]],
+                  [(a1, fri, "10:00", "Dr. Activ Doi"), (a3, thu2, "11:00", "Dr. Activ Trei"),
+                   (a2, fri2, "10:00", "Dr. Activ Doi")])
+        r = c.post_json("/api/lab/order", {"pid": pid, "lab_id": lid, "doctor_id": "d2", "appointment_id": alien,
+                                           "items": [{"work": "Coroană", "teeth": [26]}]})
+        res.check("визит другого пациента — отказ полем appointment", _field(r), ("lab_bad", "appointment"))
+        oid, nr = _order(c, pid, lid, sent_on="2026-11-09", due_on=wed, appointment_id=a2)
+
+        def order() -> dict:
+            return _get(c, f"/api/lab/order/{oid}")["order"]
+
+        def row() -> dict:
+            return {x["id"]: x for x in _get(c, "/api/lab?f=toate")["orders"]}[oid]
+
+        def marks(day: str, dk: str) -> dict:
+            ex = _get(c, f"/api/schedule/day?date={day}&doctor={dk}").get("extras") or {}
+            return {int(k): [m["nr"] for m in v["lab"]] for k, v in ex.items() if int(k) in (a1, a2, a3)}
+
+        def line(day: str, dk: str = "") -> dict | None:
+            return _get(c, f"/api/schedule/day?date={day}" + (f"&doctor={dk}" if dk else ""))["lab"]
+
+        def window(day: str, dk: str = "d2") -> list:
+            return _get(c, f"/api/schedule/patient/{pid}/marks?date={day}&doctor={dk}")["lab"]
+
+        def move(aid: int, day: str, hh: str, dk: str = "d2") -> tuple:
+            j = _j(c.post_json(f"/api/schedule/appointments/{aid}/move?date={day}",
+                               {"date": day, "time": hh, "doctor": dk}))
+            return j["code"], j["tone"], j["text"]
+
+        o = order()
+        res.check("заказ помнит визит: id, дата, связь жива",
+                  (o["appointment_id"], o["appt"]["id"], o["appt"]["date"], o["appt"]["live"]), (a2, a2, fri2, True))
+        x = row()
+        res.check("ожидание — по своему визиту, а не по завтрашнему ближайшему",
+                  (x["next_appt"]["id"], x["next_appt"]["day"], x["visit_wait"]), (a2, None, False))
+        res.check("метка — только у своего визита: завтра и у врача d3 её нет",
+                  (marks(fri, "d2"), marks(thu2, "d3"), marks(fri2, "d2")), ({a1: []}, {a3: []}, {a2: [nr]}))
+        res.check("окно записи: заказ со связью новой записи не относится — ни раньше срока, ни в день визита",
+                  (window(tue), window(fri2)), ([], []))
+        res.check("строка дня: только день своего визита; в общем дне и у его врача одно и то же",
+                  (line(fri), line(thu2), line(fri2), line(fri2, "d2"), line(fri2, "d4")),
+                  (None, None, {"n": 0, "of": 1, "out": [{"nr": nr, "time": "10:00", "patient": "Radu Lazar",
+                                                           "work": "Coroană", "state": "neprimita", "due": wed}]},
+                   {"n": 0, "of": 1, "out": [{"nr": nr, "time": "10:00", "patient": "Radu Lazar",
+                                              "work": "Coroană", "state": "neprimita", "due": wed}]}, None))
+
+        # перенос раньше срока работы — удача с предупреждением и датой; в срок и позже — обычный
+        code, tone, text = move(a2, tue, "10:00")
+        res.check("перенос на день раньше срока — ok_move_lab, тон warn", (code, tone), ("ok_move_lab", "warn"))
+        res.ok("слово называет заказ и день срока", f"comanda nr. {nr}" in text and "vine abia pe 18.11" in text,
+               repr(text))
+        res.check("в тот же день раньше на час — без предупреждения (день не менялся)",
+                  move(a2, tue, "09:00")[0], "ok_move")
+        res.check("на день срока — обычный перенос", move(a2, wed, "10:00")[0], "ok_move")
+        res.check("позже срока — обычный перенос", move(a2, fri2, "10:00")[0], "ok_move")
+        res.check("строка дня видит заказ на переехавшем визите",
+                  ((line(fri2) or {}).get("of"), line(tue)), (1, None))
+        res.check("визит без связи раньше срока — без предупреждения", move(a1, "2026-11-16", "10:00")[0], "ok_move")
+        res.check("прошедший день важнее работы лаборатории — ok_move_past",
+                  move(a2, "2026-11-10", "10:00")[0], "ok_move_past")
+        res.check("обратно в день визита связи", move(a2, fri2, "10:00")[0], "ok_move")
+        res.check("код знают все списки удач; проба записи — намеренно нет", _codes(s),
+                  {"move_ok": ["ok_move", "ok_move_lab", "ok_move_past", "room_busy"], "api": True,
+                   "gcal_changed": True, "book": True, "gcal": True, "probe": False})
+
+        # отменённый визит — связь мёртвая, заказ ведёт себя как без связи; «Redeschide» её возвращает
+        res.check("отмена визита связи", c.post_json(f"/api/schedule/appointments/{a2}/status",
+                                                     {"to": "cancelled"}).status, 200)
+        o, x = order(), row()
+        res.check("окно заказа: связь названа, но мёртвая", (o["appointment_id"], o["appt"]["live"]), (a2, False))
+        res.check("откат к ближайшему: ожидание — завтрашний визит",
+                  (x["next_appt"]["id"], x["next_appt"]["day"], x["visit_wait"]), (a1, None, False))
+        res.check("откат: метка по правилу врача — у визита d2, у d3 нет",
+                  (marks("2026-11-16", "d2"), marks(thu2, "d3")), ({a1: [nr]}, {a3: []}))
+        want = {"nr": nr, "state": "vine", "due": wed, "work": "Coroană", "lab": "Dental Lab Prim"}
+        res.check("окно записи: без связи — правило врача, срок к дню записи; другой врач и пустой — нет",
+                  (window(tue), window(thu2), window(tue, "d3"), window(tue, "")),
+                  ([want], [{**want, "state": "neprimita"}], [], []))
+        res.check("окно записи: в день отправки и раньше заказа ещё нет", window("2026-11-09"), [])
+        res.check("перенос визита после отмены связи — без предупреждения", move(a1, tue, "11:00")[0], "ok_move")
+        res.check("строка дня — по правилу врача", (line(tue) or {}).get("of"), 1)
+        res.check("Redeschide", c.post_json(f"/api/schedule/appointments/{a2}/status",
+                                            {"to": "confirmed"}).status, 200)
+        res.check("связь снова жива: ожидание и метка — её визит",
+                  (order()["appt"]["live"], row()["next_appt"]["id"], marks(tue, "d2"), marks(fri2, "d2")),
+                  (True, a2, {a1: []}, {a2: [nr]}))
+        r = c.post_json(f"/api/lab/order/{oid}", {"appointment_id": None})
+        res.check("связь снимается правкой: null", (r.msg, order()["appointment_id"], order()["appt"]),
+                  ("ok_lab_save", None, None))
 
 
 def suite_rights(res: Result) -> None:

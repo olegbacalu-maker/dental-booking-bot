@@ -195,7 +195,7 @@ async def move(offer_id: int, appt_id: int, how: str = db.MOVED_DESK) -> str:
     t = o["slot_at"].astimezone(eng.TZ)
     code = await routes._move_appt(appt_id, t.date().isoformat(), t.strftime("%H:%M"),
                                    o["doctor_id"], chain=offer_id)
-    if code not in ("ok_move", "room_busy"):
+    if code not in routes.MOVE_OK:
         if held:
             await db.plink_unhold(link, held)
         return _MOVE_REFUSAL.get(code, "wl_gone")

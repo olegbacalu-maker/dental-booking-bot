@@ -93,6 +93,8 @@ MSG_BANNER = {
     "ok_move": ("ok", "Programare mutată"),
     "ok_move_past": ("warn", "Programare mutată — atenție: este pe o zi trecută. "
                              "Verificați data dacă nu ați vrut asta"),
+    # маршрут `/move` печатает слово с номером и датой — `lab_move_text`; это — для прочих дверей переноса
+    "ok_move_lab": ("warn", "Programare mutată — atenție: lucrarea de la laborator vine abia după această zi"),
     # отказы переноса говорят, что делать: пока тянули визит по открытому журналу,
     # соседняя вкладка могла его отменить или завершить
     "mv_gone": ("err", "Programarea nu mai există — reîmprospătați pagina"),
@@ -816,6 +818,12 @@ def par_busy_text(n: int) -> str:
     return (f"În coloana Control este {_progr(n)} — mutați-o întâi în coloana principală sau la alt medic"
             if n == 1 else
             f"În coloana Control sunt {_progr(n)} — mutați-le întâi în coloana principală sau la alt medic")
+
+
+def lab_move_text(due: str, nr) -> str:
+    """Перенос раньше срока работы (`ok_move_lab`): `due` — ISO-дата срока заказа `nr`."""
+    return (f"Programare mutată — atenție: lucrarea de la laborator (comanda nr. {nr}) "
+            f"vine abia pe {due[8:10]}.{due[5:7]}")
 
 
 def busy_doctor_text(who: str, start: str, end: str) -> str:

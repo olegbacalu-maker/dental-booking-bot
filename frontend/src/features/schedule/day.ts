@@ -1,4 +1,5 @@
 import type { EarlierGone, EarlierMark } from './waitlist'
+import type { Choice } from '../../components/confirm'
 import type { ServerNotice } from '../../components/Notice'
 import { api } from '../../services/api'
 import type { DashCanvasModel, DashMiniCal } from './dash'
@@ -190,6 +191,8 @@ export interface StatusAction {
   label: string
   /** Непустое — спросить подтверждение этим текстом. */
   confirm: string
+  /** У отмены — кнопки «кто отменил» вместо одного согласия. */
+  by?: Choice[]
 }
 
 /** Что предлагает форма записи. `doctors` — НЕ колонки сетки: выключенный
@@ -279,6 +282,23 @@ export interface DayModel {
   notice?: ServerNotice | null
   /** Открыто не с ПК программы (`auth.LOCAL_ONLY`): слова сервера вместо кнопки выгрузки; нет — кнопка есть. */
   remote?: ServerNotice | null
+  lab?: DayLab | null
+}
+
+/** «Laborator: n din of primite» (`core/lab.day_line`, без заказов — `null`): `n` — в клинике, `out` — ещё нет. */
+export interface DayLab {
+  n: number
+  of: number
+  out: DayLabOut[]
+}
+
+export interface DayLabOut {
+  nr: number
+  time: string
+  patient: string
+  work: string
+  state: VisitLab['state']
+  due: string | null
 }
 
 /** Строка колонки рисков: atenționare фиши или часть анамнеза. Сведены без
@@ -308,8 +328,10 @@ export interface VisitFacts {
   plan: { tooth: number | null; proc: string; work: boolean }[]
   /** Неподписанные бланки — то же правило, что у вкладки «Documente» (`core/forms.marks`); всё подписано — []. */
   docs: VisitDoc[]
-  /** Неявки за 12 месяцев до дня экрана, раньше этого визита: ISO-даты, свежие первыми; отмены не считаются. */
+  /** Неявки за 12 месяцев до дня экрана, раньше этого визита: ISO-даты, свежие первыми. */
   noshow: string[]
+  /** Поздние отмены пациента (меньше суток до визита) за те же 12 месяцев; отмена клиникой и неизвестно чья — нет. */
+  late_cancel: string[]
   lab: VisitLab[]
   /* Денег здесь нет: долг — в фише и у статистики. */
 }
@@ -396,9 +418,9 @@ export const day = {
     api.post<DayModel>(
       `/schedule/appointments/${id}/comment${screen(at, doctor, f)}`, { comment }),
 
-  status: (at: string, doctor: string, f: string, id: number, to: string) =>
+  status: (at: string, doctor: string, f: string, id: number, to: string, by?: string) =>
     api.post<DayModel>(
-      `/schedule/appointments/${id}/status${screen(at, doctor, f)}`, { to }),
+      `/schedule/appointments/${id}/status${screen(at, doctor, f)}`, { to, ...(by ? { by } : {}) }),
 
   /** На какие услуги можно сменить процедуру (`visits.service_refusal`); правду при смене говорит POST под замком. */
   serviceOptions: (id: number, signal?: AbortSignal) =>

@@ -292,15 +292,29 @@ def work_summary(items: list) -> str:
     return " · ".join(w + (f" ×{n}" if n > 1 else "") for w, n in counts.values())
 
 
-def _appt_out(a: dict | None, td: date) -> dict | None:
-    if not a:
-        return None
-    st = a["starts_at"]
+def _local(st) -> datetime:
     if isinstance(st, str):
         st = datetime.fromisoformat(st)
     if st.tzinfo is None:
         st = st.replace(tzinfo=timezone.utc)
-    loc = st.astimezone(eng.TZ)
+    return st.astimezone(eng.TZ)
+
+
+def live_link(a: dict | None, pid) -> bool:
+    """Связь заказа с визитом жива: визит того же пациента, активный, не заметка; иначе заказ — как без связи."""
+    return bool(a and a["patient_id"] == pid and a["status"] in db.ACTIVE_STATUSES and a["source"] != "note")
+
+
+def _appt_brief(a: dict) -> dict:
+    loc = _local(a["starts_at"])
+    return {"id": a["id"], "date": loc.date().isoformat(), "time": loc.strftime("%H:%M"),
+            "doctor": a.get("doctor") or "", "service": a.get("service") or ""}
+
+
+def _appt_out(a: dict | None, td: date) -> dict | None:
+    if not a:
+        return None
+    loc = _local(a["starts_at"])
     d = loc.date()
     day = "azi" if d == td else "maine" if d == td + timedelta(days=1) else None
     return {"id": a["id"], "starts_at": loc.isoformat(timespec="minutes"), "date": d.isoformat(),
@@ -325,6 +339,7 @@ def order_row(o: dict, items: list, appt: dict | None, td: date, late_gata: bool
         "late": late, "days_late": (td - due).days if late else None,
         "due_in": (due - td).days if (due and st in NOT_IN_CLINIC) else None,
         "ready": st == "gata",
+        "in_lab": st in NOT_IN_CLINIC,
         "next_appt": nxt,
         "visit_wait": bool(nxt and nxt["day"] and st in NOT_IN_CLINIC),
     }
@@ -364,11 +379,16 @@ async def _rows(orders: list, me, td: date | None = None) -> list:
     items = await db.lab_items(ids)
     events = await db.lab_events(ids)
     appts = await db.lab_next_appts(sorted({o["patient_id"] for o in orders}), _day_start_utc(td))
+    links = await db.lab_appts([o.get("appointment_id") for o in orders])
     late_gata = (await prefs())["late_gata"]
     money = _money(me)
     out = []
     for o in orders:
-        row = order_row(o, items.get(o["id"], []), appts.get(o["patient_id"]), td, late_gata, money)
+        # живая связь с визитом не раньше дня — её визит; иначе ближайший, как у заказа без связи
+        link = links.get(o.get("appointment_id"))
+        appt = (link if live_link(link, o["patient_id"]) and _local(link["starts_at"]).date() >= td
+                else appts.get(o["patient_id"]))
+        row = order_row(o, items.get(o["id"], []), appt, td, late_gata, money)
         row["steps"] = steps(o["status"], replay(events.get(o["id"], []))[2] is not None)
         out.append(row)
     return out
@@ -465,11 +485,14 @@ async def form_model(me, pid: int | None, plan_item: int | None) -> dict:
                          "ordered": badges.get(str(it["id"]))})
             if plan_item and it["id"] == plan_item:
                 dk = k
+        appts = [_appt_brief(a) for a in await db.lab_patient_appts(pid, _day_start_utc(today()))]
+    else:
+        appts = []
     if not dk:
         own = str((me or {}).get("doctor_id") or "")
         dk = own if own in eng.DOCTORS else ""
     out = {
-        "today": today().isoformat(), "patient": patient, "plan": plan,
+        "today": today().isoformat(), "patient": patient, "plan": plan, "appts": appts,
         "labs": [lab_out(x) for x in await db.labs_all() if x["active"]],
         "doctors": _active_doctors(), "doctor_id": dk,
         "words": {"status": LAB_STATUS_LABEL, "kind": LAB_EVENT_LABEL, "cause": LAB_CAUSE,
@@ -505,7 +528,9 @@ async def order_model(me, oid: int) -> dict:
     row = (await _rows([o], me))[0]
     _, undone, target = replay(evs)
     money = _money(me)
+    link = (await db.lab_appts([o["appointment_id"]])).get(o["appointment_id"])
     row.update(appointment_id=o["appointment_id"], note=o["note"],
+               appt={**_appt_brief(link), "live": live_link(link, o["patient_id"])} if link else None,
                data={k: o["data"][k] for k in ("tech", "invoice") if k in (o.get("data") or {})},
                items=[item_out(it, money) for it in its],
                events=[event_out(e, undone) for e in evs])
@@ -539,29 +564,73 @@ async def dash_model(me, td: date, scope: str | None = None) -> dict:
 
 # ---------- метка карточки дня врача ----------
 
-async def day_orders(pids: list) -> dict[int, list]:
-    """Заказы пациентов дня, работы которых нет в клинике, со сводкой работы: {pid: [заказ]}."""
-    orders = await db.lab_day_orders(pids, NOT_IN_CLINIC)
+async def day_orders(pids: list, statuses: tuple = NOT_IN_CLINIC) -> dict[int, list]:
+    """Заказы пациентов дня в статусах `statuses` со сводкой работы и живой связью `link` (id визита): {pid: [...]}."""
+    orders = await db.lab_day_orders(pids, statuses)
     items = await db.lab_items([o["id"] for o in orders])
+    links = await db.lab_appts([o["appointment_id"] for o in orders])
     out: dict[int, list] = {}
     for o in orders:
-        out.setdefault(o["patient_id"], []).append({**o, "work": work_summary(items.get(o["id"], []))})
+        link = links.get(o["appointment_id"])
+        out.setdefault(o["patient_id"], []).append({
+            **o, "work": work_summary(items.get(o["id"], [])),
+            "link": link["id"] if live_link(link, o["patient_id"]) else None})
     return out
 
 
-def visit_marks(orders: list, dk: str | None, d: date) -> list:
-    """Метки визита дня `d` у врача `dk`: работы нет в клинике, заказ его или без врача, отправлен раньше дня."""
+def _fits(o: dict, visit_id: int | None, dk: str | None, d: date) -> bool:
+    """Заказ относится к визиту дня `d`: живая связь — к своему, иначе — врача `dk` или ничей; отправлен до дня."""
+    if o.get("link"):
+        if o["link"] != visit_id:
+            return False
+    elif (o.get("doctor_id") or "") not in ("", dk or ""):
+        return False
+    sent = _d(o.get("sent_on"))
+    return not (sent and sent >= d)
+
+
+def _state(o: dict, d: date) -> str:
+    due = _d(o.get("due_on"))
+    return "gata" if o["status"] == "gata" else "vine" if due and due > d else "neprimita"
+
+
+def _due(o: dict) -> str | None:
+    due = _d(o.get("due_on"))
+    return due.isoformat() if due else None
+
+
+def visit_marks(orders: list, visit_id: int | None, dk: str | None, d: date) -> list:
+    """Метки визита `visit_id` дня `d` у врача `dk`: работы нет в клинике и заказ относится к визиту (`_fits`)."""
     out = []
     for o in orders:
-        if o["status"] not in NOT_IN_CLINIC or (o.get("doctor_id") or "") not in ("", dk or ""):
+        if o["status"] not in NOT_IN_CLINIC or not _fits(o, visit_id, dk, d):
             continue
-        sent, due = _d(o.get("sent_on")), _d(o.get("due_on"))
-        if sent and sent >= d:
-            continue
-        state = "gata" if o["status"] == "gata" else "vine" if due and due > d else "neprimita"
-        out.append({"nr": o["nr"], "state": state, "due": due.isoformat() if due else None,
+        out.append({"nr": o["nr"], "state": _state(o, d), "due": _due(o),
                     "work": o.get("work") or "", "lab": o.get("lab") or ""})
     return sorted(out, key=lambda m: (m["due"] or "9999-12-31", m["nr"]))
+
+
+async def day_line(d: date, visits: list) -> dict | None:
+    """«Laborator: n din of primite» дня `d`: открытые заказы визитов дня (`_fits`); статус — сегодняшний."""
+    orders = await day_orders(sorted({v["pid"] for v in visits}), db.LAB_OPEN)
+    seen: dict[int, tuple] = {}
+    for v in visits:
+        for o in orders.get(v["pid"], []):
+            if o["id"] not in seen and _fits(o, v["id"], v["doctor_id"], d):
+                seen[o["id"]] = (o, v)
+    if not seen:
+        return None
+    out = [{"nr": o["nr"], "time": v["time"], "patient": v["patient"], "work": o["work"],
+            "state": _state(o, d), "due": _due(o)}
+           for o, v in seen.values() if o["status"] in NOT_IN_CLINIC]
+    out.sort(key=lambda r: (r["time"], r["nr"]))
+    return {"n": len(seen) - len(out), "of": len(seen), "out": out}
+
+
+async def move_vine(appt_id: int, pid: int, d: date) -> dict | None:
+    """Работа заказа, живо привязанного к визиту, придёт позже нового дня визита `d`: первая такая метка или None."""
+    orders = [o for o in (await day_orders([pid])).get(pid, []) if o["link"] == appt_id]
+    return next((m for m in visit_marks(orders, appt_id, None, d) if m["state"] == "vine"), None)
 
 
 # ---------- заказ из формы ----------

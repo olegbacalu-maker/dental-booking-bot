@@ -50,6 +50,15 @@ async def plink_codes_for(appt_ids: list[int]) -> dict:
     return {r["appt_id"]: r["code"] for r in rows}
 
 
+async def plink_no_at(appt_id: int) -> datetime | None:
+    """Самый ранний ответ «nu vin» ссылкой на нынешнее начало визита; None — пациент ссылкой не отказывался."""
+    rows = await _fetch(
+        f"""SELECT MIN(l.answer_at) AS answer_at FROM sms_links l JOIN appointments a ON a.id = l.appt_id
+            WHERE l.appt_id = ? AND l.kind = 'confirm' AND l.state = 'no'
+              AND l.starts_key = {_STARTS_SQL}""", appt_id)
+    return rows[0]["answer_at"] if rows else None
+
+
 async def plink_add(code: str, kind: str, appt_id: int, patient_id: int, starts_key: str,
                     until_at: datetime) -> bool:
     n = await _execute(

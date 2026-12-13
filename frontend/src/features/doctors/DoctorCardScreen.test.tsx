@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../../services/api'
 import { ApiError } from '../../types/api'
@@ -7,6 +7,7 @@ import type { GdocView } from './gdoc'
 import { GDOC_WORDS } from '../../test/gdocFixture'
 import { openScreen } from '../../test/openScreen'
 import { DoctorCardScreen, loadDoctorCard } from './DoctorCardScreen'
+import { ConfirmHost } from '../../components/ConfirmHost'
 
 /* Подмена слоя сети — ТОЛЬКО в этих проверках. */
 const { get, post, postForm } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), postForm: vi.fn() }))
@@ -253,6 +254,21 @@ describe('DoctorCardScreen', () => {
       '/schedule/appointments/7/status?screen=med', { to: 'waiting' }))
     expect(await screen.findByText('în așteptare')).toBeTruthy()
     expect(get).toHaveBeenCalledTimes(2)
+  })
+
+  it('отмена визита спрашивает, кто отменил; выбранный ответ уходит телом команды', async () => {
+    const by = [{ key: 'pacient', label: 'A anulat pacientul' }, { key: 'clinica', label: 'A anulat clinica' }]
+    get.mockResolvedValue(ok({ ...CARD, actions: { ...CARD.actions, confirmed: [
+      { to: 'cancelled', cls: 'b-cancel', label: 'Anulează', confirm: 'Anulați programarea?', by },
+    ] } }))
+    post.mockResolvedValueOnce(ok(undefined))
+    render(<ConfirmHost />)
+    open('d2')
+    await screen.findByText('Chirurgie')
+    fireEvent.click(screen.getByRole('button', { name: 'Anulează' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'A anulat pacientul' }))
+    await waitFor(() => expect(post).toHaveBeenCalledWith(
+      '/schedule/appointments/7/status?screen=med', { to: 'cancelled', by: 'pacient' }))
   })
 
   it('возврат закрытой записи спрашивают; отказ не шлёт ничего', async () => {

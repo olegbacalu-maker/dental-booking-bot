@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CardDialog } from './CardDialog'
+import { ConfirmHost } from '../../components/ConfirmHost'
 import type { ServiceOption, StatusAction, VisitCardView } from './day'
 
 /* Окно визита «три этажа»: исходы — матрица СЕРВЕРА, окно делит её по КЛАССУ кнопки;
@@ -24,22 +25,23 @@ const OPTIONS: ServiceOption[] = [
 const ASK_REOPEN = 'Redeschideți programarea (înapoi la «programată»)?'
 const ASK_CANCEL = 'Anulați programarea? Ea dispare din grila zilei; o puteți redeschide din «Lista zilei».'
 const REOPEN: StatusAction = { to: 'confirmed', cls: 'b-reopen', label: 'Redeschide', confirm: ASK_REOPEN }
+const BY = [{ key: 'pacient', label: 'A anulat pacientul' }, { key: 'clinica', label: 'A anulat clinica' }]
 const MATRIX: Record<'confirmed' | 'waiting' | 'arrived' | 'done' | 'noshow' | 'cancelled', StatusAction[]> = {
   confirmed: [
     { to: 'waiting', cls: 'b-waiting', label: 'A venit', confirm: '' },
     { to: 'arrived', cls: 'b-arrived', label: 'În cabinet', confirm: '' },
     { to: 'done', cls: 'b-done', label: 'Finalizat', confirm: '' },
     { to: 'noshow', cls: 'b-noshow', label: 'Nu a venit', confirm: '' },
-    { to: 'cancelled', cls: 'b-cancel', label: 'Anulează', confirm: ASK_CANCEL },
+    { to: 'cancelled', cls: 'b-cancel', label: 'Anulează', confirm: ASK_CANCEL, by: BY },
   ],
   waiting: [
     { to: 'arrived', cls: 'b-arrived', label: 'În cabinet', confirm: '' },
     { to: 'done', cls: 'b-done', label: 'Finalizat', confirm: '' },
-    { to: 'cancelled', cls: 'b-cancel', label: 'Anulează', confirm: ASK_CANCEL },
+    { to: 'cancelled', cls: 'b-cancel', label: 'Anulează', confirm: ASK_CANCEL, by: BY },
   ],
   arrived: [
     { to: 'done', cls: 'b-done', label: 'Finalizat', confirm: '' },
-    { to: 'cancelled', cls: 'b-cancel', label: 'Anulează', confirm: ASK_CANCEL },
+    { to: 'cancelled', cls: 'b-cancel', label: 'Anulează', confirm: ASK_CANCEL, by: BY },
   ],
   done: [REOPEN], noshow: [REOPEN], cancelled: [REOPEN],
 }
@@ -136,14 +138,31 @@ describe('окно визита: ряд исходов', () => {
     expect(q('dialog .banner.err')?.textContent).toBe('Programarea nu mai există.')
   })
 
+  it('«Anulează» спрашивает, кто отменил: выбранный ответ уходит вторым аргументом и закрывает окно', async () => {
+    const onStatus = vi.fn(async () => true)
+    render(<ConfirmHost />)
+    show(card(), { actions: MATRIX.confirmed, onStatus })
+    await act(async () => {
+      fireEvent.click(Array.from(document.querySelectorAll('dialog .dp-card-neg button'))
+        .find((b) => b.textContent === 'Anulează') as HTMLButtonElement)
+    })
+    const ask = document.querySelector('dialog.dp-ask') as HTMLDialogElement
+    await waitFor(() => expect(ask.open).toBe(true))
+    await act(async () => {
+      fireEvent.click(Array.from(ask.querySelectorAll('button')).find((b) => b.textContent === 'A anulat clinica')!)
+    })
+    await waitFor(() => expect(onStatus).toHaveBeenCalledWith('cancelled', 'clinica'))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+  })
+
   it('следующий шаг и ступень шлют свой `to` без вопроса; «Anulează» и «Redeschide» — с серверным словом', async () => {
     const onStatus = vi.fn(async () => true)
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     show(card(), { actions: MATRIX.confirmed, onStatus })
     await act(async () => { fireEvent.click(q('dialog .dp-card-next') as HTMLButtonElement) })
-    expect(onStatus).toHaveBeenLastCalledWith('waiting')
+    expect(onStatus).toHaveBeenLastCalledWith('waiting', undefined)
     await act(async () => { fireEvent.click(q('dialog .dp-card-step') as HTMLButtonElement) })
-    expect(onStatus).toHaveBeenLastCalledWith('arrived')
+    expect(onStatus).toHaveBeenLastCalledWith('arrived', undefined)
     expect(ask).not.toHaveBeenCalled()
     await act(async () => {
       fireEvent.click(Array.from(document.querySelectorAll('dialog .dp-card-neg button'))

@@ -1,7 +1,7 @@
 import { Icon } from '../../components/Icon'
 import { AppLink } from '../../components/AppLink'
-import { when } from '../../components/confirm'
-import type { DayListRow, DayModel } from './day'
+import { whenAct } from '../../components/confirm'
+import type { DayListRow, DayModel, StatusAction } from './day'
 
 /* «Lista zilei» — не сетка: здесь и отменённые записи, и заметки стойки (убрать и вернуть — только отсюда);
    кнопки — с сервера. Строка печатает обрезок комментария, правят полный — в окне визита. */
@@ -27,7 +27,7 @@ interface Props {
   /** Открыть карточку визита (у заметки её нет). */
   onCard: (id: number) => void
   onCardMenu?: ((id: number, x: number, y: number) => void) | undefined
-  onStatus: (id: number, to: string) => void
+  onStatus: (id: number, to: string, by?: string) => void
   /** Выйти из отбора плитки. */
   onAll: () => void
 }
@@ -78,12 +78,12 @@ export function DayList({ model, busy, onCard, onCardMenu, onStatus, onAll }: Pr
 
 interface RowProps {
   row: DayListRow
-  actions: { to: string; cls: string; label: string; confirm: string }[]
+  actions: StatusAction[]
   clickable: boolean
   busy: boolean
   onCard: (id: number) => void
   onCardMenu?: ((id: number, x: number, y: number) => void) | undefined
-  onStatus: (id: number, to: string) => void
+  onStatus: (id: number, to: string, by?: string) => void
 }
 
 function Row({ row, actions, clickable, busy, onCard, onCardMenu, onStatus }: RowProps) {
@@ -128,7 +128,7 @@ function Row({ row, actions, clickable, busy, onCard, onCardMenu, onStatus }: Ro
         {shown.map((a) => (
           <form key={a.to} className="act" onSubmit={(e) => {
             e.preventDefault()
-            void when(a.confirm, () => onStatus(row.id, a.to))
+            void whenAct(a, (to, by) => onStatus(row.id, to, by))
           }}>
             <button className={`${a.cls} dp-next`} disabled={busy}>
               {a.cls === 'b-reopen' ? <><Icon name="undo" /> </> : null}{a.label}
