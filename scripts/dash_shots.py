@@ -139,13 +139,20 @@ def _second_browser(origin: str, cookie: str) -> tuple:
     return proc2, cdp2, Page(cdp2, origin)
 
 
-def _drag(page: Page, appt: int, col_i: int, hour: int, half: bool) -> str:
-    """Перетащить визит в ячейку `hour` по её прямоугольнику; Edge не перехватил — событие в странице, вслух."""
+# Клиент ставит визит по ВЕРХУ блока: захват — от нажатия (6 px) до первого сдвига (18 px), курсор
+# ведём на линию минуты плюс середину этого разброса, чтобы верх лёг на линию при любом из них.
+GRAB_MID = 12
+
+
+def _drag(page: Page, appt: int, col_i: int, hour: int, minute: int) -> str:
+    """Перетащить визит верхом на линию `hour:minute` своей ячейки; Edge не перехватил — событие в странице, вслух."""
     xy = json.loads(page.js(
         "(() => { const c = document.querySelectorAll('.gridbody .gcol')[%d]"
         ".querySelector('.gcell[data-h=\"%d\"]'); const r = c.getBoundingClientRect();"
-        " return JSON.stringify([r.left + r.width / 2, r.top + r.height * %s]) })()"
-        % (col_i, hour, "0.75" if half else "0.25")))
+        " return JSON.stringify([r.left + r.width / 2, r.top + r.height * %d / 60 + %d, r.height]) })()"
+        % (col_i, hour, minute, GRAB_MID)))
+    print(f"    бросок: час {hour}:{minute:02d}, высота часа {round(xy[2])} px")
+    xy = xy[:2]
     src = json.loads(page.js(
         "(() => { const b = document.querySelector('.gridbody [data-appt=\"%d\"]');"
         " const r = b.getBoundingClientRect();"
@@ -337,7 +344,7 @@ def run(out: pathlib.Path) -> int:
                 " return JSON.stringify(b.getAttribute('data-appt')) })()")))
             was_a = json.loads(page.js(WHERE_JS % aid))
             was_b = json.loads(page_b.js(WHERE_JS % aid))
-            how = _drag(page, aid, 0, 11, half=True)
+            how = _drag(page, aid, 0, 11, 30)
             # диалог переноса обязателен (перетащить легко случайно); не открылся — сцена КРАСНАЯ,
             # а не падение стенда на исключении
             has_dlg = page.js("!!document.querySelector('dialog .mv-act')")
