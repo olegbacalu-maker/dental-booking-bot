@@ -885,11 +885,11 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .dp-card-cmt { display: flex; flex-direction: column; gap: 6px; }
 .dp-react-root .dp-card-cmt-b { display: flex; justify-content: flex-end; gap: 8px; }
 /* ход визита справа: следующий шаг крупно, остальные ступени контуром в ряд, исключения тихими словами внизу колонки */
-.dp-react-root .dlg-form .dp-card-next, .dp-react-root .dlg-form .dp-card-next:hover {
+.dp-react-root .dlg-form .dp-card-next {
   width: 100%; height: var(--h-ctl); padding: 0 14px; border: none; border-radius: var(--r-ctl); background: var(--teal-d);
   color: var(--on-teal-d); font: inherit; font-size: var(--fs-body); font-weight: 600; box-shadow: none; transform: none; cursor: pointer;
 }
-.dp-react-root .dlg-form .dp-card-next:hover { background: var(--teal-dd); }
+.dp-react-root .dlg-form .dp-card-next:hover { background: var(--teal-dd); color: var(--on-teal-d); }
 .dp-react-root .dp-card-steps { display: flex; gap: 6px; }
 .dp-react-root .dp-card-steps > .dp-card-step { flex: 1 1 0; min-width: 0; }
 .dp-react-root .dlg-form .dp-card-step, .dp-react-root .dlg-form .dp-card-step:hover,
