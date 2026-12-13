@@ -2365,7 +2365,7 @@ class Run:
 
     def wl_tick(self) -> None:
         """Галочка «vrea mai devreme»: окна записи (шапка и час) — высота и место одни до и после щелчка
-        галочки и «fără telefon»; окно визита — «Bifează» ↔ «Da» и тик канала, высота одна."""
+        галочки и «fără telefon»; окно визита — переключатель туда и обратно и тик канала, высота одна."""
         label = ("Array.from(document.querySelectorAll('dialog[open] label.nophone'))"
                  ".find((l) => l.textContent.includes('{t}')).querySelector('input')")
         for what, opener in (("окно записи", "document.querySelector('a.newbtn')"),
@@ -2392,7 +2392,7 @@ class Run:
         self.wl_go(f"/admin?date={wl_day(7)}")
         d = self.tap(TILE.format(id=self.wl["card"]), 1.2, self.WL_DLG)
         base = next((s for s in reversed(d["samples"]) if s), None)
-        btn = "document.querySelector('dialog[open] .dp-card-early .dp-card-seg-b')"
+        btn = "document.querySelector('dialog[open] .dp-card-early .dp-card-tog')"
         seen = []
         for _ in range(2):
             d = self.tap(btn, 1.5, self.WL_DLG, scroll=False)
@@ -2401,7 +2401,7 @@ class Run:
         self.cdp.drain(LIVE_S + 1.5)
         seen += [tuple(s) for s in self.take()["samples"] if s]
         self.ok(base is not None and bool(seen) and set(seen) == {tuple(base)},
-                "«Vrea mai devreme»: окно визита — «Bifează» ↔ «Da» и тик канала, высота и место окна одни"
+                "«Vrea mai devreme»: окно визита — переключатель туда и обратно и тик канала, высота и место окна одни"
                 f" ({sorted(set(seen) | ({tuple(base)} if base else set()))[:3]})")
         self.esc()
         time.sleep(0.6)
@@ -3038,7 +3038,7 @@ PAIRS = [
     ("bell", "полоса новой строки в потоке списка", {"css": ".dp-bell-more{position:static !important;transform:none !important}"}),
     ("bell", "непрочитанная строка выше прочитанной", {"css": ".dp-bell-row.new{padding-bottom:19px !important}"}),
     ("wl-tick", "подстрочник галочки окна визита есть только у стоящей",
-     {"css": ".dp-react-root .dp-card-early:has(.dp-card-seg-b:not(.on)) .dp-card-early-s{display:none !important}"}),
+     {"css": ".dp-react-root .dp-card-early:has(.dp-card-tog:not(.on)) .dp-card-early-s{display:none !important}"}),
     ("wl-tick", "ряд галочек окна записи ломается от галочки",
      {"css": ".dp-addrow:has(input:checked){flex-direction:column !important}"}),
     ("wl-section", "раскрытый раздел мест растёт со списком",

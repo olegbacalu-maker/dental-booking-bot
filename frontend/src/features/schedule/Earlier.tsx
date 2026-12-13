@@ -82,9 +82,7 @@ export function EarlierCheck({ checked, disabled, onChange }: {
   )
 }
 
-/** Строка окна визита под «Confirmare telefonică»: слово слева, сегмент справа,
- *  подстрочник — кто и с какого дня, или что будет. Нет галочки у записи, но есть
- *  слово сервера («снялась сама», «в паузе») — строка становится этим словом. */
+/** Переключатель окна визита с подстрочником; без галочки, но со словом сервера — строка этого слова. */
 export function EarlierRow({ mark, gone, busy, onSet }: {
   mark: EarlierMark | null | undefined; gone: EarlierGone | null | undefined; busy: boolean
   onSet?: ((on: boolean) => void) | undefined
@@ -93,15 +91,12 @@ export function EarlierRow({ mark, gone, busy, onSet }: {
     return gone ? <div className="dp-card-early off" role="status"><Icon name="alarm" /> {gone.text}</div> : null
   }
   return (
-    <div className="dp-card-early" role="group" aria-label={W.label}>
-      <span className="dp-card-call-l"><Icon name="alarm" /> {W.label}</span>
-      <span className="dp-card-seg">
-        <button type="button" className={`dp-card-seg-b ok${mark.on ? ' on' : ''}`} aria-pressed={mark.on}
-          disabled={busy || !onSet} title={mark.on ? W.undo : W.set}
-          onClick={() => onSet?.(!mark.on)}>
-          {mark.on ? <><Icon name="check" /> {W.on}</> : W.set}
-        </button>
-      </span>
+    <div className="dp-card-early">
+      <button type="button" role="switch" className={`dp-card-tog${mark.on ? ' on' : ''}`} aria-checked={mark.on}
+        disabled={busy || !onSet} title={mark.on ? W.undo : W.set}
+        onClick={() => onSet?.(!mark.on)}>
+        <i aria-hidden="true" />{W.label}
+      </button>
       {/* одна строка в любом состоянии — длинное слово «снялась сама» целиком в подсказке:
           иначе «Bifează» после него поменял бы высоту окна */}
       <small className="dp-card-early-s" title={!mark.on && gone?.kind === 'moved' ? gone.text : undefined}>

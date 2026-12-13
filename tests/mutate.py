@@ -640,6 +640,14 @@ MUTATIONS = [
      "\n.mut:hover{transform:translateY(-1px)}\n"),
     ("кольцо фокуса", "app/static/css/panel.css",
      "\n.mut:focus{box-shadow:0 0 0 3px var(--teal-ring)}\n"),
+    # кнопка окна визита без своей семьи — общая фирменная заливка; так стоял «+ Control în paralel»
+    ("кнопка окна визита — своей семьёй", "_frontend/features/schedule/CardDialog.tsx",
+     ("<button type=\"button\" onClick={onClose}",
+      "<button type=\"button\" className=\"dp-card-mut\" onClick={onClose}")),
+    # правило семьи списка действий снято с `.dlg-form` — специфичность общей заливки выше
+    ("кнопка окна визита — своей семьёй", "_frontend/app/app.css",
+     (".dp-react-root .dlg-form .dp-card-act, .dp-react-root .dlg-form .dp-card-act:hover,",
+      ".dp-react-root .dp-card-act, .dp-react-root .dp-card-act:hover,")),
     # пилюля числом и hex по месту — в app.css: оба правила обязаны читать клиентский файл
     ("радиус берётся ступенью", "_frontend/app/app.css",
      "\n.mut { border-radius: 999px; }\n"),
@@ -1196,6 +1204,10 @@ MUTATIONS = [
 # Законные правки, формат MUTATIONS: правило обязано остаться зелёным — красное на ровном
 # месте читают как поломку правила и отключают его целиком, вместе с настоящей проверкой.
 LEGAL = [
+    # новая кнопка окна визита в семье, у которой правило уже есть
+    ("кнопка окна визита — своей семьёй", "_frontend/features/schedule/CardDialog.tsx",
+     ("<button type=\"button\" onClick={onClose}",
+      "<button type=\"button\" className=\"dp-card-quiet dp-card-x\" onClick={onClose}")),
     # цвет клиники рамкой и контуром — не текст
     ("текст цветом клиники — __ACCENT_D__", "app/modules/stats/casa.py",
      (" .noprint{display:flex;", " .noprint{border-bottom:1px solid __ACCENT__;outline-color:__ACCENT__;display:flex;")),

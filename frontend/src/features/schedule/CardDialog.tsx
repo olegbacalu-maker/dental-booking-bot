@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { AppLink } from '../../components/AppLink'
 import { whenAct } from '../../components/confirm'
 import { Icon } from '../../components/Icon'
@@ -7,12 +7,13 @@ import { useDialogFromOrigin, useKeepTop } from '../patients/card/dialog'
 import { day, svcLabel, type ServiceOption, type StatusAction, type VisitCardView } from './day'
 import { CALL_WORDS, type CallResult } from './desk'
 import { EarlierRow } from './Earlier'
+import { labRows } from './marks'
 import type { Room } from './move'
 import { DurField, durOk, durRule, type DurRule } from './DurPick'
 import { copyText, next, type NextAsk, type NextBooked, type NextModel, type WaHint, type WaText } from './next'
 
-/* Окно визита: факты, связь, работа и ряд исходов. Комментарий правится полный (`cards`): в блоке сетки он
-   обрезан, и сохранение обрезанного укоротило бы текст; кнопки — матрица сервера, окно делит её по классу. */
+/* Окно визита в две колонки: слева факты, связь с пациентом и комментарий, справа ход визита и действия, внизу
+   шкала. Комментарий правится полный (`cards`): в блоке сетки он обрезан. Кнопки — матрица сервера по классу. */
 const T = {
   fisa: 'Fișa pacientului',
   visitNew: 'Completează consultația',
@@ -28,10 +29,23 @@ const T = {
   /* смена процедуры при длительности, заданной руками: процедура её
      не перебивает — сказать до «Schimbă», а не удивить после */
   durKept: (n: number) => `Durata rămâne ${n} min — aleasă manual.`,
+  doctor: 'Medic',
   room: 'Cabinet',
   roomChange: 'Schimbă cabinetul',
+  years: (n: number) => `${n} ani`,
+  facts: 'Detaliile vizitei',
+  visit: 'Vizita',
+  acts: 'Acțiuni',
+  scale: 'Etapele vizitei',
+  planned: 'Programat',
   move: 'Mută',
   moveHint: 'Mută programarea: altă zi, oră, medic sau cabinet',
+  control: 'Control în paralel',
+  controlHint: 'Încă un pacient la aceeași oră, în coloana Control a medicului',
+  add: 'Adaugă programare',
+  addHint: 'Programare nouă pentru acest pacient: peste 1, 2 sau 4 săptămâni sau altă dată',
+  addHead: 'Programare nouă peste',
+  addOther: 'Alt medic sau altă procedură — în fereastra următoare',
   close: 'Închide',
   done: 'Vizită finalizată.',
   nextHead: 'Următoarea vizită peste',
@@ -52,6 +66,7 @@ const T = {
 /* Исход, после которого окно остаётся открытым: у завершённого визита оно
    предлагает следующий. Остальные исходы окно закрывают. */
 const DONE = 'done'
+const PLANNED = 'confirmed'
 /* Сколько чип держит «Copiat» — и «Nu s-a copiat». */
 const WA_SAY_MS = 3000
 
@@ -67,11 +82,30 @@ export function splitActions(actions: StatusAction[]): {
   }
 }
 
+/** Ступени шкалы: «Programat» и шаги матрицы у запланированного визита, по порядку сервера. */
+export function ladderSteps(ladder: StatusAction[]): { to: string; label: string }[] {
+  return [{ to: PLANNED, label: T.planned }, ...splitActions(ladder).steps.map((a) => ({ to: a.to, label: a.label }))]
+}
+
+/** Отметка звонка в шапке: слово и тон; без отметки — ничего. */
+function callPill(c: VisitCardView): { cls: string; text: string; icon: 'check' | 'phone-off' } | null {
+  if (c.call === 'ok') return { cls: 'ok', text: c.call_via === 'sms' ? CALL_WORDS.okSms : CALL_WORDS.ok, icon: 'check' }
+  if (c.call === 'noanswer') return { cls: 'no', text: CALL_WORDS.no, icon: 'phone-off' }
+  if (c.call === 'cant') return { cls: 'no', text: CALL_WORDS.cantSms, icon: 'phone-off' }
+  return null
+}
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
 interface Props {
   open: boolean
   id: number
   card: VisitCardView & WaHint
   actions: StatusAction[]
+  /** Кнопки запланированного визита (`actions.confirmed`): из них шкала берёт ступени и их слова. */
+  ladder?: StatusAction[]
+  /** День экрана — год в датах строки лаборатории. */
+  date?: string
   /** Надгробие: непусто — запись исчезла, действовать не над чем; кнопок тогда не приходит. */
   note?: string
   /** Адрес возврата для дневника визита — та же страница того же дня. */
@@ -83,8 +117,7 @@ interface Props {
   onStatus: (to: string, by?: string) => Promise<boolean>
   /** Отметка звонка: сегмент — только при `callable` сервера; окно остаётся открытым, отметка приезжает каналом. */
   onCall?: (result: CallResult) => Promise<boolean>
-  /** Галочка «Vrea mai devreme» — строкой под отметкой звонка, когда сервер её положил
-   *  (`card.earlier`); окно остаётся открытым — отметка приезжает с каналом. */
+  /** Переключатель «Vrea mai devreme», когда сервер положил `card.earlier`; окно остаётся открытым. */
   onEarlier?: (on: boolean) => Promise<boolean>
   /** Смена процедуры: список окно спрашивает само при `service_edit`; `true` — сменено, отказ — словом в окне. */
   onService?: (serviceId: string, fail: (text: string) => void) => Promise<boolean>
@@ -94,14 +127,13 @@ interface Props {
    *  даёт перевести запись в другой (`onRoom`, тем же карандашом). */
   rooms?: readonly Room[]
   onRoom?: (room: string, fail: (text: string) => void) => Promise<boolean>
-  /** «+ Control în paralel» — окно часа этой записи в полосе Control её врача. */
+  /** «Control în paralel» — окно часа этой записи в полосе Control её врача. */
   onControl?: () => void
   /** «Mută» — окно переноса на другой день, час, врача или кабинет. Экран даёт
    *  его только записи, которую можно и перетащить: закрытая остаётся без кнопки. */
   onMove?: () => void
-  /** Следующий визит: у завершённой записи с пациентом окно показывает кнопки
-   *  «через 1, 2, 4 недели». Данные блока и место окно спрашивает само
-   *  (`next.model`, `next.place`); экран по нажатию открывает окно записи. */
+  /** Следующий визит: у завершённой записи окно показывает недели сразу, у прочих — по «Adaugă programare».
+   *  Данные блока и место окно спрашивает само (`next.model`, `next.place`); экран открывает окно записи. */
   onNext?: (ask: NextAsk) => void
   /** «Deschide în jurnal» у будущей записи пациента — экран уходит на её день. */
   onJournal?: (booked: NextBooked) => void
@@ -112,8 +144,9 @@ interface Props {
 }
 
 const NO_ROOMS: readonly Room[] = []
+const NO_STEPS: StatusAction[] = []
 
-export function CardDialog({ open, id, card, actions, note = '', back, busy,
+export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = '', note = '', back, busy,
   onClose, onComment, onStatus, onCall, onEarlier, onService, onDuration, rooms = NO_ROOMS, onRoom, onControl,
   onMove, onNext, onJournal, wa = false }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -153,9 +186,13 @@ export function CardDialog({ open, id, card, actions, note = '', back, busy,
      её не шлёт. У визита, открытого завершённым, блок тот же, строки нет. */
   const [justDone, setJustDone] = useState(false)
   const nextAsk = !!onNext && !note && card.status === DONE && !!card.pid
+  /* «Adaugă programare» у незавершённого визита: тот же блок недель на месте списка действий */
+  const [adding, setAdding] = useState(false)
+  const addable = !!onNext && !note && card.status !== DONE && !!card.pid
+  const nxWant = nextAsk || (adding && addable)
   /* блок следующего визита: `null` — ответ в пути (место под блок уже занято),
-     `m: null` — блока не будет (сервер отказал или не ответил) */
-  const [nx, setNx] = useState<{ m: NextModel | null } | null>(null)
+     `m: null` — блока не будет (сервер отказал или не ответил, `why` — его слово) */
+  const [nx, setNx] = useState<{ m: NextModel | null; why?: string } | null>(null)
   const [nxMore, setNxMore] = useState(false)
   const [nxBusy, setNxBusy] = useState(false)
   const [nxFail, setNxFail] = useState('')
@@ -197,17 +234,17 @@ export function CardDialog({ open, id, card, actions, note = '', back, busy,
     return () => ctl.abort()
   }, [svcAsk, id])
 
-  /* Блок следующего визита — тем же приёмом, что список услуг: один вопрос на
-     окно, когда запись завершена (в том числе только что, этим же окном). */
+  /* Блок следующего визита — тем же приёмом, что список услуг: один вопрос на окно, когда запись завершена
+     (в том числе только что, этим же окном) или попросили «Adaugă programare». */
   useEffect(() => {
-    if (!nextAsk) return
+    if (!nxWant) return
     const ctl = new AbortController()
     next.model(id, ctl.signal).then(
       (r) => { if (!ctl.signal.aborted) setNx({ m: r.data?.person ? r.data : null }) },
-      () => { if (!ctl.signal.aborted) setNx({ m: null }) },
+      (e) => { if (!ctl.signal.aborted) setNx({ m: null, why: asApiError(e).text }) },
     )
     return () => ctl.abort()
-  }, [nextAsk, id])
+  }, [nxWant, id])
 
   /* Текст для WhatsApp — заранее: по щелчку копируется готовая строка, а не
      ответ сети (запись в буфер после ожидания браузер может не пустить). Час
@@ -292,6 +329,10 @@ export function CardDialog({ open, id, card, actions, note = '', back, busy,
   function openDur() { closeSvc(); closeRoom(); setDurOpen(true) }
   function openRoom() { closeSvc(); closeDur(); setRoomOpen(true) }
 
+  /* человек сам попросил запись: недели сразу, даже если у пациента уже есть будущая */
+  function openAdd() { setNx(null); setNxFail(''); setNxMore(true); setAdding(true) }
+  function closeAdd() { setAdding(false); setNx(null); setNxFail(''); setNxMore(false) }
+
   /* сохранённый комментарий закрывает окно, как исход визита; отказ оставляет набранное. Отметка звонка
      окно держит — она часто идёт перед исходом */
   async function save(e: FormEvent) {
@@ -330,16 +371,15 @@ export function CardDialog({ open, id, card, actions, note = '', back, busy,
     void whenAct(a, (to, by) => {
       void onStatus(to, by).then((ok) => {
         if (!ok) return
-        if (a.to === DONE) setJustDone(true)
-        else onClose()
+        if (a.to === DONE) { setJustDone(true); setAdding(false) } else onClose()
       })
     })
   }
-  const nxModel = nextAsk ? nx?.m : null
+  const nxModel = nxWant ? nx?.m : null
   const nxOff = nxBusy || busy
-  /* Фирменная заливка блока — приглашение записать сразу после «Finalizat». У пациента
-     с будущей записью звать не к чему: блок тихий, пока не попросили «Încă o programare». */
-  const nxLoud = justDone && !(nxModel?.booked && !nxMore)
+  /* Фирменная заливка блока — приглашение записать: сразу после «Finalizat» или по «Adaugă programare». У пациента
+     с будущей записью после «Finalizat» звать не к чему: блок тихий, пока не попросили «Încă o programare». */
+  const nxLoud = (justDone || adding) && !(nxModel?.booked && !nxMore)
   const weekButtons = (m: NextModel) => (
     <div className={`dp-card-wks${nxBusy ? ' asking' : ''}`}>
       {m.targets.map((t) => (
@@ -357,68 +397,175 @@ export function CardDialog({ open, id, card, actions, note = '', back, busy,
   /* строка «без адреса» — из карточки, с первого кадра; с чипом она и уходит */
   const waWarn = waAsk && waText !== false ? card.wa_warn ?? '' : ''
   const [waLead, ...waRest] = waWarn.split(' — ')
+  const pill = callPill(card)
+  const sub = [card.age ? T.years(card.age) : '', card.phone].filter(Boolean).join(' · ')
+  const lab = card.lab?.length ? labRows(card.lab, date) : []
+  const labOk = !!card.lab?.length && card.lab.every((o) => o.state === 'gata')
+  const closed = card.closed ?? null
+  const nodes = ladderSteps(ladder)
+  const at = nodes.findIndex((n) => n.to === card.status)
+  /* у завершённого «Redeschide» — ход визита справа; у неявки и отмены — в строке исхода внизу */
+  const reopenSide = reopen && !closed ? reopen : null
+  const waShown = waAsk && waText !== false
+  const anyAct = addable || !!card.pid || waShown || canMove || !!onControl || nxWant
 
-  return (
-    <dialog ref={ref} onClose={onClose}>
-      <div className="dlg-head">
-        <span>{card.time} — {card.name}</span>
-        <button type="button" onClick={onClose} aria-label={T.close}><Icon name="close" /></button>
-      </div>
-      <div className="dlg-form">
-        {/* Надгробие: запись исчезла, пока диалог открыт. Слово взято у
-            легаси (`MSG_BANNER["mv_gone"]`), а не придумано. */}
-        {note && <div className="banner err" role="alert">{note}</div>}
-        <div className="dp-card-facts">
-          <div className="dp-card-fl">
-            <span className="dp-card-w">
-              {card.service}
-              {svcShown && !svcOpen && (
-                <button type="button" className="dp-card-pen" disabled={busy}
-                  title={T.svcChange} aria-label={T.svcChange}
-                  onClick={openSvc}><Icon name="pen" /></button>
-              )}
-              {/* место под карандаш с первого кадра: список услуг приходит позже окна, и карандаш
-                  толкал бы врача в строке и подращивал окно */}
-              {svcAsk && !!onService && svcOpts === null && <span className="dp-card-pen" aria-hidden="true" />}
-            </span>
-            {card.dur ? (
-              <span className="dp-card-w">
-                <span className="dp-card-dot">·</span>{card.dur} min
-                {durShown && !durOpen && (
-                  <button type="button" className="dp-card-pen" disabled={busy}
-                    title={T.durChange} aria-label={T.durChange}
-                    onClick={openDur}><Icon name="pen" /></button>
-                )}
-                {/* место под карандаш, пока ответ в пути — как у процедуры */}
-                {!!onDuration && svcAsk && durList === null && <span className="dp-card-pen" aria-hidden="true" />}
-              </span>
+  /* блок недель: после «Finalizat» — вместо списка действий, по «Adaugă programare» — поверх него */
+  const block: ReactNode = nxWant && nx?.m !== null ? (
+    <div className={`dp-card-nx${nxLoud ? '' : ' plain'}`} aria-busy={nxModel ? undefined : true}>
+      {nxModel?.booked ? (
+        <>
+          <div className="dp-card-nx-has">
+            <Icon name="cal" />
+            <span>{T.nextBooked} <b>{nxModel.booked.when}</b> · {nxModel.booked.doctor}</span>
+          </div>
+          <div className="dp-card-nx-b">
+            {onJournal && nxModel.booked.mine ? (
+              <button type="button" className="dp-card-chip" disabled={nxOff}
+                      onClick={() => onJournal(nxModel.booked!)}>
+                <Icon name="cal" /> {T.nextJournal}
+              </button>
             ) : null}
-            {card.doctor ? <span className="dp-card-w"><span className="dp-card-dot">·</span>{card.doctor}</span> : null}
-            {onControl
-              ? <button type="button" className="dp-card-ctl" onClick={onControl}
-                  title="Încă un pacient la aceeași oră, în coloana Control a medicului">+ Control în paralel</button>
-              : null}
-            {roomShown ? (
-              <span className="dp-card-w dp-card-room">
-                <span className="dp-card-dot">·</span><Icon name="door" /> {card.room}
-                {roomEdit && !roomOpen && (
-                  <button type="button" className="dp-card-pen" disabled={busy}
-                    title={T.roomChange} aria-label={T.roomChange}
-                    onClick={openRoom}><Icon name="pen" /></button>
-                )}
-              </span>
+            {nxModel.targets.length && !nxMore ? (
+              <button type="button" className="dp-card-quiet" disabled={nxOff}
+                      onClick={() => setNxMore(true)}>
+                <Icon name="plus" /> {T.nextMore}
+              </button>
             ) : null}
           </div>
-          {(card.phone || card.age) ? (
-            <div className="dp-card-fl dp-card-sub">
-              {card.phone ? <span>{card.phone}</span> : null}
-              {card.age ? (
-                <span className="dp-card-w">
-                  {card.phone ? <span className="dp-card-dot">·</span> : null}{card.age} ani
-                </span>
-              ) : null}
+        </>
+      ) : null}
+      {nxModel && nxModel.targets.length && (!nxModel.booked || nxMore) ? (
+        <>
+          <div className="dp-card-nx-h">
+            <Icon name="cal" /><span>{adding ? T.addHead : T.nextHead}</span>
+            <small>· {nxModel.doctor.name}, {nxModel.dur} min</small>
+          </div>
+          {weekButtons(nxModel)}
+        </>
+      ) : null}
+      {nxModel?.blocked ? (
+        <div className="dp-card-nx-off"><Icon name="excl" /><span>{nxModel.blocked.text}</span></div>
+      ) : null}
+      {nxFail ? <div className="banner err" role="alert">{nxFail}</div> : null}
+      {adding ? (
+        <div className="dp-card-nx-f">
+          <small>{T.addOther}</small>
+          <button type="button" className="dp-card-quiet" onClick={closeAdd}>{T.svcCancel}</button>
+        </div>
+      ) : null}
+    </div>
+  ) : adding && nx?.m === null ? (
+    <div className="dp-card-nx plain">
+      <div className="banner err" role="alert">{nx.why || T.offline}</div>
+      <div className="dp-card-nx-f">
+        <span />
+        <button type="button" className="dp-card-quiet" onClick={closeAdd}>{T.svcCancel}</button>
+      </div>
+    </div>
+  ) : null
+
+  const list = (
+    <div className={`dp-card-acts${adding ? ' under' : ''}`} inert={adding || undefined}
+         aria-hidden={adding || undefined}>
+      {addable ? (
+        <button type="button" className="dp-card-act dp-card-add" disabled={busy} title={T.addHint}
+                onClick={openAdd}>
+          <Icon name="plus" /> {T.add}
+        </button>
+      ) : null}
+      {card.pid ? (
+        <>
+          <AppLink className="dp-card-act dp-card-link" href={`/admin/patient/${card.pid}`}>
+            <Icon name="id" /> {T.fisa}
+          </AppLink>
+          <AppLink className="dp-card-act dp-card-link"
+             href={`/admin/visit/${id}?back=${encodeURIComponent(back)}`}>
+            <Icon name="med" /> {card.rec ? T.visitOld : T.visitNew}
+          </AppLink>
+        </>
+      ) : null}
+      {/* Три подписи лежат одна на другой, видна одна: ширина кнопки — по самой длинной с первого кадра. */}
+      {waShown ? (
+        <button type="button" title={T.waHint} disabled={busy || !waText}
+                className={`dp-card-act dp-card-wa${waSay === 'ok' ? ' strong' : ''}${waSay === 'fail' ? ' bad' : ''}`}
+                onClick={() => { void copyWa() }}>
+          <span aria-hidden={waSay !== ''}><Icon name="clipboard" /> {T.wa}</span>
+          <span aria-hidden={waSay !== 'ok'}><Icon name="check" /> {T.waDone}</span>
+          <span aria-hidden={waSay !== 'fail'}><Icon name="excl" /> {T.waFail}</span>
+        </button>
+      ) : null}
+      {canMove ? (
+        <button type="button" className="dp-card-act dp-card-move" disabled={busy}
+                title={T.moveHint} onClick={onMove}>
+          <Icon name="cal" /> {T.move}
+        </button>
+      ) : null}
+      {onControl ? (
+        <button type="button" className="dp-card-act dp-card-ctl" disabled={busy}
+                title={T.controlHint} onClick={onControl}>
+          <Icon name="users" /> {T.control}
+        </button>
+      ) : null}
+    </div>
+  )
+
+  return (
+    <dialog ref={ref} onClose={onClose} className="dp-card-dlg">
+      <div className="dlg-head dp-card-hd">
+        <div className="dp-card-t">
+          <span>{card.time} — {card.name}</span>
+          {sub ? <small>{sub}</small> : null}
+        </div>
+        {pill ? (
+          <span className={`dp-card-pill ${pill.cls}`}><Icon name={pill.icon} /> {pill.text}</span>
+        ) : null}
+        <button type="button" onClick={onClose} aria-label={T.close}><Icon name="close" /></button>
+      </div>
+      <div className="dlg-form dp-card-cols">
+        <div className="dp-card-main">
+          <dl className="dp-card-facts" aria-label={T.facts}>
+            <div>
+              <dt>{T.svc}</dt>
+              <dd>
+                <span>{card.service}</span>
+                {svcShown && !svcOpen && (
+                  <button type="button" className="dp-card-pen" disabled={busy}
+                    title={T.svcChange} aria-label={T.svcChange}
+                    onClick={openSvc}><Icon name="pen" /></button>
+                )}
+                {/* место под карандаш с первого кадра: список услуг приходит позже окна */}
+                {svcAsk && !!onService && svcOpts === null && <span className="dp-card-pen" aria-hidden="true" />}
+              </dd>
             </div>
-          ) : null}
+            {card.dur ? (
+              <div>
+                <dt>{T.dur}</dt>
+                <dd>
+                  <span>{card.dur} min</span>
+                  {durShown && !durOpen && (
+                    <button type="button" className="dp-card-pen" disabled={busy}
+                      title={T.durChange} aria-label={T.durChange}
+                      onClick={openDur}><Icon name="pen" /></button>
+                  )}
+                  {!!onDuration && svcAsk && durList === null && <span className="dp-card-pen" aria-hidden="true" />}
+                </dd>
+              </div>
+            ) : null}
+            {card.doctor ? <div><dt>{T.doctor}</dt><dd><span>{card.doctor}</span></dd></div> : null}
+            {roomShown ? (
+              <div>
+                <dt>{T.room}</dt>
+                <dd className="dp-card-room">
+                  <Icon name="door" /><span>{card.room}</span>
+                  {roomEdit && !roomOpen && (
+                    <button type="button" className="dp-card-pen" disabled={busy}
+                      title={T.roomChange} aria-label={T.roomChange}
+                      onClick={openRoom}><Icon name="pen" /></button>
+                  )}
+                </dd>
+              </div>
+            ) : null}
+          </dl>
           {svcShown && svcOpen && (
             <form onSubmit={saveSvc} className="dp-card-svc" aria-label={T.svc}>
               {svcFail ? <div className="banner err" role="alert">{svcFail}</div> : null}
@@ -459,170 +606,139 @@ export function CardDialog({ open, id, card, actions, note = '', back, busy,
               <button type="button" className="dp-card-quiet" onClick={closeRoom}>{T.svcCancel}</button>
             </form>
           )}
-        </div>
-        {card.pid || canMove ? (
-          <div className="dp-card-links">
-            {card.pid ? (
-              <>
-                <AppLink className="dp-card-link dp-card-chip" href={`/admin/patient/${card.pid}`}>
-                  <Icon name="id" /> {T.fisa}
-                </AppLink>
-                <AppLink className="dp-card-link dp-card-chip"
-                   href={`/admin/visit/${id}?back=${encodeURIComponent(back)}`}>
-                  <Icon name="med" /> {card.rec ? T.visitOld : T.visitNew}
-                </AppLink>
-              </>
-            ) : null}
-            {canMove ? (
-              <button type="button" className="dp-card-chip dp-card-move" disabled={busy}
-                      title={T.moveHint} onClick={onMove}>
-                <Icon name="cal" /> {T.move}
-              </button>
-            ) : null}
-            {/* Три подписи лежат одна на другой, видна одна: ширина чипа — по самой
-                длинной с первого кадра, и «Copiat» не переносит ряд и не двигает окно. */}
-            {waAsk && waText !== false ? (
-              <button type="button" title={T.waHint} disabled={busy || !waText}
-                      className={`dp-card-chip dp-card-wa${waSay === 'ok' ? ' strong' : ''}${waSay === 'fail' ? ' bad' : ''}`}
-                      onClick={() => { void copyWa() }}>
-                <span aria-hidden={waSay !== ''}><Icon name="clipboard" /> {T.wa}</span>
-                <span aria-hidden={waSay !== 'ok'}><Icon name="check" /> {T.waDone}</span>
-                <span aria-hidden={waSay !== 'fail'}><Icon name="excl" /> {T.waFail}</span>
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-        {waWarn ? (
-          <div className="dp-card-warn" role="note">
-            <Icon name="excl" />
-            <span><b>{waLead}</b>{waRest.length ? ` — ${waRest.join(' — ')}` : ''}</span>
-          </div>
-        ) : null}
-        {waAsk && waText && waManual ? (
-          <div className="dp-card-wa-txt" role="alert">
-            <small className="hint">{T.waManual}</small>
-            <p tabIndex={0}>{waText.text}</p>
-          </div>
-        ) : null}
-        {card.callable && onCall && !note && (
-          <div className="dp-card-call" role="group" aria-label={CALL_WORDS.call}>
-            <span className="dp-card-call-l"><Icon name="phone" /> {CALL_WORDS.call}</span>
-            <span className="dp-card-seg">
-              <button type="button" className={`dp-card-seg-b ok${card.call === 'ok' ? ' on' : ''}`}
-                aria-pressed={card.call === 'ok'} disabled={busy}
-                title={card.call === 'ok' ? CALL_WORDS.undo : CALL_WORDS.ok}
-                onClick={() => { void onCall(card.call === 'ok' ? '' : 'ok') }}>
-                <Icon name="check" /> {card.call === 'ok' && card.call_via === 'sms' ? CALL_WORDS.okSms : CALL_WORDS.ok}
-              </button>
-              <button type="button" className={`dp-card-seg-b no${card.call === 'noanswer' ? ' on' : ''}`}
-                aria-pressed={card.call === 'noanswer'} disabled={busy}
-                title={card.call === 'noanswer' ? CALL_WORDS.undo : CALL_WORDS.no}
-                onClick={() => { void onCall(card.call === 'noanswer' ? '' : 'noanswer') }}>
-                <Icon name="phone-off" /> {CALL_WORDS.no}
-              </button>
-            </span>
-            {/* Ответ пациента ссылкой (Premium): «Vin» горит в сегменте, строкой ниже — когда нажал;
-                «Nu pot veni» в сегменте не горит — полосой предупреждения: стойке звонить. Звонок
-                стойки поверх ответа сегментом, как всегда (сервер снимает `call_via`). */}
-            {card.call === 'ok' && card.call_via === 'sms' && card.call_at ? (
-              <div className="dp-card-when">{CALL_WORDS.okSmsWhen.replace('{at}', card.call_at)}</div>
-            ) : null}
-            {card.call === 'cant' ? (
-              <div className="dp-card-cant" role="status">
-                <Icon name="phone-off" />
-                <b>{CALL_WORDS.cantSms}</b>
-                <span>
-                  {card.call_at ? `${CALL_WORDS.cantSmsWhen.replace('{at}', card.call_at)} ` : ''}{CALL_WORDS.cantSay}
-                </span>
-              </div>
-            ) : null}
-          </div>
-        )}
-        {!note && (
-          <EarlierRow mark={card.earlier} gone={card.earlier_gone} busy={busy}
-            onSet={onEarlier ? (on) => { void onEarlier(on) } : undefined} />
-        )}
-        <form onSubmit={save} className="dp-card-cmt">
-          <textarea value={text} rows={2} maxLength={300} placeholder={T.comment}
-                    onChange={(e) => setCmt((c) => ({ ...c, text: e.target.value }))} />
-          {dirty && (
-            <div className="dp-card-cmt-b">
-              <button className="dp-card-chip strong" disabled={busy}><Icon name="chat" /> {T.save}</button>
+          {card.callable && onCall && !note && (
+            <div className="dp-card-call" role="group" aria-label={CALL_WORDS.call}>
+              <span className="dp-card-cap">{CALL_WORDS.call}</span>
+              <span className="dp-card-seg">
+                <button type="button" className={`dp-card-seg-b ok${card.call === 'ok' ? ' on' : ''}`}
+                  aria-pressed={card.call === 'ok'} disabled={busy}
+                  title={card.call === 'ok' ? CALL_WORDS.undo : CALL_WORDS.ok}
+                  onClick={() => { void onCall(card.call === 'ok' ? '' : 'ok') }}>
+                  <Icon name="check" /> {card.call === 'ok' && card.call_via === 'sms' ? CALL_WORDS.okSms : CALL_WORDS.ok}
+                </button>
+                <button type="button" className={`dp-card-seg-b no${card.call === 'noanswer' ? ' on' : ''}`}
+                  aria-pressed={card.call === 'noanswer'} disabled={busy}
+                  title={card.call === 'noanswer' ? CALL_WORDS.undo : CALL_WORDS.no}
+                  onClick={() => { void onCall(card.call === 'noanswer' ? '' : 'noanswer') }}>
+                  <Icon name="phone-off" /> {CALL_WORDS.no}
+                </button>
+              </span>
+              {/* Ответ пациента ссылкой (Premium): «Vin» горит в сегменте, строкой ниже — когда нажал;
+                  «Nu pot veni» в сегменте не горит — полосой предупреждения: стойке звонить. */}
+              {card.call === 'ok' && card.call_via === 'sms' && card.call_at ? (
+                <div className="dp-card-when">{CALL_WORDS.okSmsWhen.replace('{at}', card.call_at)}</div>
+              ) : null}
+              {card.call === 'cant' ? (
+                <div className="dp-card-cant" role="status">
+                  <Icon name="phone-off" />
+                  <b>{CALL_WORDS.cantSms}</b>
+                  <span>
+                    {card.call_at ? `${CALL_WORDS.cantSmsWhen.replace('{at}', card.call_at)} ` : ''}{CALL_WORDS.cantSay}
+                  </span>
+                </div>
+              ) : null}
             </div>
           )}
-        </form>
-        {justDone && card.status === DONE && !note ? (
-          <div className="dp-card-done" role="status"><Icon name="check" /> {T.done}</div>
-        ) : null}
-        {/* Место под блок занято, пока ответ в пути: блок приходит кадром позже окна
-            и иначе подращивал бы его под рукой. */}
-        {nextAsk && nx?.m !== null ? (
-          <div className={`dp-card-nx${nxLoud ? '' : ' plain'}`} aria-busy={nxModel ? undefined : true}>
-            {nxModel?.booked ? (
-              <>
-                <div className="dp-card-nx-has">
-                  <Icon name="cal" />
-                  <span>{T.nextBooked} <b>{nxModel.booked.when}</b> · {nxModel.booked.doctor}</span>
-                </div>
-                <div className="dp-card-nx-b">
-                  {onJournal && nxModel.booked.mine ? (
-                    <button type="button" className="dp-card-chip" disabled={nxOff}
-                            onClick={() => onJournal(nxModel.booked!)}>
-                      <Icon name="cal" /> {T.nextJournal}
-                    </button>
-                  ) : null}
-                  {nxModel.targets.length && !nxMore ? (
-                    <button type="button" className="dp-card-quiet" disabled={nxOff}
-                            onClick={() => setNxMore(true)}>
-                      <Icon name="plus" /> {T.nextMore}
-                    </button>
-                  ) : null}
-                </div>
-              </>
-            ) : null}
-            {nxModel && nxModel.targets.length && (!nxModel.booked || nxMore) ? (
-              <>
-                <div className="dp-card-nx-h">
-                  <Icon name="cal" /><span>{T.nextHead}</span>
-                  <small>· {nxModel.doctor.name}, {nxModel.dur} min</small>
-                </div>
-                {weekButtons(nxModel)}
-              </>
-            ) : null}
-            {nxModel?.blocked ? (
-              <div className="dp-card-nx-off"><Icon name="excl" /><span>{nxModel.blocked.text}</span></div>
-            ) : null}
-            {nxFail ? <div className="banner err" role="alert">{nxFail}</div> : null}
-          </div>
-        ) : null}
-      </div>
-      {(first || reopen) && (
-        <div className="dlg-status dp-card-foot">
-          {first && (
-            <button type="button" className="dp-card-next" disabled={busy} onClick={() => run(first)}>
-              {first.label}
-            </button>
-          )}
-          {rest.map((a) => (
-            <button key={a.to} type="button" className="dp-card-step" disabled={busy} onClick={() => run(a)}>
-              {a.label}
-            </button>
+          {waWarn ? (
+            <div className="dp-card-warn" role="note">
+              <Icon name="excl" />
+              <span><b>{waLead}</b>{waRest.length ? ` — ${waRest.join(' — ')}` : ''}</span>
+            </div>
+          ) : null}
+          {waAsk && waText && waManual ? (
+            <div className="dp-card-wa-txt" role="alert">
+              <small className="hint">{T.waManual}</small>
+              <p tabIndex={0}>{waText.text}</p>
+            </div>
+          ) : null}
+          {lab.map((r) => (
+            <div key={r.key} className={`dp-card-lab${labOk ? ' ok' : ''}`} title={r.title}>
+              <Icon name={r.icon} /><span>{r.full}</span>
+            </div>
           ))}
+          {/* Надгробие: запись исчезла, пока окно открыто. Слово взято у
+              легаси (`MSG_BANNER["mv_gone"]`), а не придумано. */}
+          {note && <div className="banner err" role="alert">{note}</div>}
+          {!note && (
+            <EarlierRow mark={card.earlier} gone={card.earlier_gone} busy={busy}
+              onSet={onEarlier ? (on) => { void onEarlier(on) } : undefined} />
+          )}
+          <form onSubmit={save} className="dp-card-cmt">
+            <textarea value={text} rows={2} maxLength={300} placeholder={T.comment}
+                      onChange={(e) => setCmt((c) => ({ ...c, text: e.target.value }))} />
+            {dirty && (
+              <div className="dp-card-cmt-b">
+                <button className="dp-card-chip strong" disabled={busy}><Icon name="chat" /> {T.save}</button>
+              </div>
+            )}
+          </form>
+        </div>
+        <div className="dp-card-side">
+          {first || reopenSide ? (
+            <div className="dp-card-grp" role="group" aria-label={T.visit}>
+              <span className="dp-card-cap">{T.visit}</span>
+              {first && (
+                <button type="button" className="dp-card-next" disabled={busy} onClick={() => run(first)}>
+                  {first.label}
+                </button>
+              )}
+              {rest.length ? (
+                <div className="dp-card-steps">
+                  {rest.map((a) => (
+                    <button key={a.to} type="button" className="dp-card-step" disabled={busy} onClick={() => run(a)}>
+                      {a.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              {reopenSide && (
+                <button type="button" className="dp-card-step reopen" disabled={busy} onClick={() => run(reopenSide)}>
+                  <Icon name="undo" /> {reopenSide.label}
+                </button>
+              )}
+            </div>
+          ) : null}
+          {justDone && card.status === DONE && !note ? (
+            <div className="dp-card-done" role="status"><Icon name="check" /> {T.done}</div>
+          ) : null}
+          {anyAct ? (
+            <div className="dp-card-grp" role="group" aria-label={T.acts}>
+              <span className="dp-card-cap">{T.acts}</span>
+              {/* «Adaugă programare»: блок встаёт поверх списка в ту же клетку — высота окна не прыгает ни туда,
+                  ни обратно; после «Finalizat» блок стоит над списком всегда, место под него занято */}
+              {nextAsk ? <>{block}{list}</> : <div className="dp-card-pile">{list}{block}</div>}
+            </div>
+          ) : null}
+          {neg.length > 0 && (
+            <div className="dp-card-neg">
+              {neg.map((a) => (
+                <button key={a.to} type="button" className={`dp-card-quiet ${a.cls}`} disabled={busy}
+                  onClick={() => run(a)}>{a.label}</button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+      {closed ? (
+        <div className={`dp-card-closed ${card.status}`} role="status">
+          <Icon name={card.status === 'noshow' ? 'ban' : 'close'} />
+          <span><b>{cap(closed.word)}</b>{closed.at ? ` · ${closed.at}` : ''}</span>
           {reopen && (
             <button type="button" className="dp-card-step reopen" disabled={busy} onClick={() => run(reopen)}>
               <Icon name="undo" /> {reopen.label}
             </button>
           )}
         </div>
-      )}
-      {neg.length > 0 && (
-        <div className="dp-card-neg">
-          {neg.map((a) => (
-            <button key={a.to} type="button" className={`dp-card-quiet ${a.cls}`} disabled={busy}
-              onClick={() => run(a)}>{a.label}</button>
+      ) : at >= 0 && nodes.length > 1 ? (
+        <ol className="dp-card-track" aria-label={T.scale}>
+          {nodes.map((n, i) => (
+            <li key={n.to} className={i < at ? 'done' : i === at ? 'done now' : i === at + 1 ? 'next' : undefined}
+                aria-current={i === at ? 'step' : undefined}>
+              {n.label}<small>{i <= at ? card.step_at?.[n.to] ?? '' : ''}</small>
+            </li>
           ))}
-        </div>
-      )}
+        </ol>
+      ) : null}
     </dialog>
   )
 }

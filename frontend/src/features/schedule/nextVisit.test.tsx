@@ -139,7 +139,7 @@ describe('окно визита: следующий визит (блок у за
     await waitFor(() => expect(texts('dialog .dp-card-wk b')).toHaveLength(4))
     expect(q('dialog .dp-card-done')?.textContent?.trim()).toBe('Vizită finalizată.')
     expect(block()?.classList.contains('plain')).toBe(false)
-    expect(texts('dialog .dp-card-foot button')).toEqual(['Redeschide'])
+    expect(texts('dialog .dp-card-next, dialog .dp-card-step')).toEqual(['Redeschide'])
     /* возврат закрывает окно */
     await act(async () => { fireEvent.click(btn('Redeschide')!) })
     expect(onClose).toHaveBeenCalledTimes(1)
@@ -243,7 +243,7 @@ describe('окно визита: следующий визит (блок у за
     show(card())
     await waitFor(() => expect(block()).toBeNull())
     expect(asked('/next')).toBe(1)
-    expect(texts('dialog .dp-card-foot button')).toEqual(['Redeschide'])
+    expect(texts('dialog .dp-card-next, dialog .dp-card-step')).toEqual(['Redeschide'])
   })
 })
 

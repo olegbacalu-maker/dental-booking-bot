@@ -89,18 +89,21 @@ const visit = (c: VisitCardView, onEarlier?: (on: boolean) => Promise<boolean>) 
 const row = () => document.querySelector('dialog .dp-card-early')
 
 describe('окно визита: «Vrea mai devreme»', () => {
-  it('стоит — «Da», подстрочник с днём и автором; щелчок снимает', async () => {
+  it('стоит — переключатель включён, подстрочник с днём и автором; щелчок снимает', async () => {
     const onEarlier = vi.fn(async () => true)
     visit(card({ earlier: { on: true, since: '27.11', by: 'Maria' } }), onEarlier)
-    expect(row()?.querySelector('button')?.textContent?.trim()).toBe('Da')
+    const sw = row()?.querySelector('button[role="switch"]')
+    expect([sw?.textContent, sw?.getAttribute('aria-checked'), sw?.getAttribute('title')])
+      .toEqual(['Vrea mai devreme', 'true', 'Scoate bifa'])
     expect(row()?.querySelector('.dp-card-early-s')?.textContent).toBe('din 27.11 · Maria')
     fireEvent.click(row()?.querySelector('button') as HTMLButtonElement)
     expect(onEarlier).toHaveBeenCalledWith(false)
   })
 
-  it('не стоит — «Bifează» и что будет; щелчок ставит', () => {
+  it('не стоит — переключатель выключен и что будет; щелчок ставит', () => {
     const onEarlier = vi.fn(async () => true)
     visit(card({ earlier: { on: false, since: '', by: '' } }), onEarlier)
+    expect(row()?.querySelector('button[role="switch"]')?.getAttribute('aria-checked')).toBe('false')
     expect(row()?.querySelector('.dp-card-early-s')?.textContent)
       .toBe('rândul apare la recepție când se eliberează un loc')
     fireEvent.click(row()?.querySelector('button') as HTMLButtonElement)

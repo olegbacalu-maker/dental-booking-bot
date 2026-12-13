@@ -647,7 +647,7 @@ describe('диалог визита', () => {
     const f = vi.fn(async () => reply(200, model()))
     vi.stubGlobal('fetch', f)
     await openFirst()
-    expect(document.querySelectorAll('dialog .dlg-status button').length)
+    expect(document.querySelectorAll('dialog .dp-card-next, dialog .dp-card-step').length)
       .toBeGreaterThan(0)
 
     const empty = model()
@@ -658,7 +658,7 @@ describe('диалог визита', () => {
     await waitFor(() =>
       expect(document.querySelector('dialog .banner.err')?.textContent)
         .toBe('Programarea nu mai există.'))
-    expect(document.querySelectorAll('dialog .dlg-status button').length).toBe(0)
+    expect(document.querySelectorAll('dialog .dp-card-next, dialog .dp-card-step').length).toBe(0)
     /* и то, что человек ОТКРЫВАЛ, на экране осталось */
     expect(document.querySelector('dialog .dlg-head span')?.textContent)
       .toContain('Ion Popa')
@@ -1388,7 +1388,7 @@ describe('«Mută» окна визита: перенос на другой де
     vi.stubGlobal('fetch', vi.fn(async () => reply(200, closed)) as unknown as typeof fetch)
     await show()
     fireEvent.click(document.querySelector('[data-appt="1"]') as HTMLElement)
-    await waitFor(() => expect(document.querySelector('dialog .dp-card-links')).toBeTruthy())
+    await waitFor(() => expect(document.querySelector('dialog .dp-card-acts')).toBeTruthy())
     expect(document.querySelector('dialog .dp-card-move')).toBeNull()
   })
 })
@@ -1816,7 +1816,7 @@ describe('окно визита: остаётся после «Finalizat», сл
     expect(document.querySelector('dialog[open] .dlg-head span')?.textContent).toBe('09:00 — Ion Popa')
     await waitFor(() => expect(inCard('2 săptămâni')).toBeTruthy())
     expect(document.querySelector('dialog .dp-card-nx')?.classList.contains('plain')).toBe(false)
-    expect(Array.from(document.querySelectorAll('dialog .dp-card-foot button')).map((b) => b.textContent?.trim()))
+    expect(Array.from(document.querySelectorAll('dialog .dp-card-next, dialog .dp-card-step')).map((b) => b.textContent?.trim()))
       .toEqual(['Redeschide'])
 
     fireEvent.click(inCard('2 săptămâni'))
@@ -1824,7 +1824,7 @@ describe('окно визита: остаётся после «Finalizat», сл
     expect(String(called(f, '/next/place')[0]![0])).toBe('/api/schedule/appointments/1/next/place?weeks=2')
     /* форма спрошена на день записи: у главной формы дня нет */
     expect(String(called(f, '/schedule/day')[0]![0])).toContain('date=2026-10-03')
-    expect(document.querySelector('dialog .dp-card-foot')).toBeNull()
+    expect(document.querySelector('dialog .dp-card-side')).toBeNull()
     expect(document.querySelector('dialog.dp-adddlg .dlg-head span')?.textContent?.trim()).toBe('Următoarea programare')
     expect(document.querySelector('dialog.dp-adddlg')?.textContent).toContain('Ion Popa')
     fireEvent.submit(document.querySelector('dialog.dp-adddlg form') as HTMLFormElement)

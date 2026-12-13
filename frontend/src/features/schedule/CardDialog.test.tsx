@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CardDialog } from './CardDialog'
 import { ConfirmHost } from '../../components/ConfirmHost'
 import type { ServiceOption, StatusAction, VisitCardView } from './day'
+import type { NextAsk } from './next'
+import { ApiError } from '../../types/api'
 
-/* Окно визита «три этажа»: исходы — матрица СЕРВЕРА, окно делит её по КЛАССУ кнопки;
+/* Окно визита в две колонки со шкалой: исходы — матрица СЕРВЕРА, окно делит её по КЛАССУ кнопки;
    «можно ли» сменить процедуру тоже решает сервер. Отказ печатается В ОКНЕ. */
 
 /* Подмена слоя сети — ТОЛЬКО в этих проверках (§26). */
@@ -59,6 +61,7 @@ const ok = async () => true
 
 interface ShowOpts {
   actions?: StatusAction[]
+  ladder?: StatusAction[]
   note?: string
   onService?: (sid: string, fail: (t: string) => void) => Promise<boolean>
   onDuration?: (minutes: number, fail: (t: string) => void) => Promise<boolean>
@@ -66,6 +69,7 @@ interface ShowOpts {
   onComment?: (text: string) => Promise<boolean>
   onCall?: (result: '' | 'ok' | 'noanswer') => Promise<boolean>
   onMove?: () => void
+  onNext?: (ask: NextAsk) => void
   busy?: boolean
 }
 
@@ -76,7 +80,9 @@ function show(c: VisitCardView, o: ShowOpts = {}) {
     {...(o.onService ? { onService: o.onService } : {})}
     {...(o.onDuration ? { onDuration: o.onDuration } : {})}
     {...(o.onCall ? { onCall: o.onCall } : {})}
-    {...(o.onMove ? { onMove: o.onMove } : {})} />)
+    {...(o.onMove ? { onMove: o.onMove } : {})}
+    {...(o.onNext ? { onNext: o.onNext } : {})}
+    {...(o.ladder ? { ladder: o.ladder } : {})} />)
 }
 
 const q = (sel: string) => document.querySelector(sel)
@@ -101,9 +107,9 @@ afterEach(() => { cleanup(); onClose.mockClear(); get.mockReset(); vi.restoreAll
 
 describe('окно визита: ряд исходов', () => {
   const foot = () => ({
-    next: texts('dialog .dp-card-foot .dp-card-next'),
-    steps: texts('dialog .dp-card-foot .dp-card-step:not(.reopen)'),
-    reopen: texts('dialog .dp-card-foot .dp-card-step.reopen'),
+    next: texts('dialog .dp-card-side .dp-card-next'),
+    steps: texts('dialog .dp-card-side .dp-card-step:not(.reopen)'),
+    reopen: texts('dialog .dp-card-step.reopen'),
     neg: texts('dialog .dp-card-neg button'),
   })
 
@@ -133,7 +139,7 @@ describe('окно визита: ряд исходов', () => {
 
   it('надгробие: кнопок не прислали — ни ряда, ни тихой строки', () => {
     show(card(), { actions: [], note: 'Programarea nu mai există.' })
-    expect(q('dialog .dp-card-foot')).toBeNull()
+    expect(q('dialog .dp-card-next, dialog .dp-card-step')).toBeNull()
     expect(q('dialog .dp-card-neg')).toBeNull()
     expect(q('dialog .banner.err')?.textContent).toBe('Programarea nu mai există.')
   })
@@ -184,37 +190,39 @@ describe('окно визита: ряд исходов', () => {
 
   it('пока команда в полёте — все кнопки исхода заперты', () => {
     show(card(), { actions: MATRIX.confirmed, busy: true })
-    expect(Array.from(document.querySelectorAll('dialog .dp-card-foot button, dialog .dp-card-neg button'))
+    expect(Array.from(document.querySelectorAll('dialog .dp-card-next, dialog .dp-card-step, dialog .dp-card-neg button'))
       .every((b) => (b as HTMLButtonElement).disabled)).toBe(true)
   })
 })
 
 describe('окно визита: факты, ссылки, звонок, комментарий', () => {
-  it('факты двумя строками: услуга · врач, под ними телефон · возраст; ссылки — чипы', () => {
+  it('факты — таблицей «Procedura / Medic», возраст и телефон — в шапке; ссылки — кнопки списка действий', () => {
     show(card())
-    expect(q('dialog .dp-card-fl')?.textContent).toBe('Consultație·Dr. Activ Doi')
-    expect(q('dialog .dp-card-sub')?.textContent).toBe('069000000·41 ani')
-    expect(Array.from(document.querySelectorAll('dialog .dp-card-links a.dp-card-chip'))
+    expect(Array.from(document.querySelectorAll('dialog .dp-card-facts > div'))
+      .map((r) => [r.querySelector('dt')?.textContent, r.querySelector('dd')?.textContent]))
+      .toEqual([['Procedura', 'Consultație'], ['Medic', 'Dr. Activ Doi']])
+    expect(q('dialog .dlg-head .dp-card-t')?.textContent).toBe('09:00 — Ion Popa41 ani · 069000000')
+    expect(Array.from(document.querySelectorAll('dialog .dp-card-acts a.dp-card-act'))
       .map((a) => [a.getAttribute('href'), a.textContent?.trim()]))
       .toEqual([['/admin/patient/7', 'Fișa pacientului'], ['/admin/visit/1?back=%2Fadmin%2Fall', 'Completează consultația']])
   })
 
   it('«Mută» — чип рядом со ссылками, только когда экран дал перенос; у надгробия — нет, в полёте — заперт', () => {
-    const moveBtn = () => q('dialog .dp-card-links button.dp-card-move') as HTMLButtonElement | null
+    const moveBtn = () => q('dialog .dp-card-acts button.dp-card-move') as HTMLButtonElement | null
     show(card())
     expect(moveBtn()).toBeNull()
     cleanup()
 
     const onMove = vi.fn()
     show(card(), { onMove })
-    expect(texts('dialog .dp-card-links > *')).toEqual(['Fișa pacientului', 'Completează consultația', 'Mută'])
+    expect(texts('dialog .dp-card-acts > *')).toEqual(['Fișa pacientului', 'Completează consultația', 'Mută'])
     fireEvent.click(moveBtn()!)
     expect(onMove).toHaveBeenCalledTimes(1)
     cleanup()
 
     /* запись без фиши: ссылок нет, а перенести её можно */
     show(card({ pid: null }), { onMove })
-    expect(texts('dialog .dp-card-links > *')).toEqual(['Mută'])
+    expect(texts('dialog .dp-card-acts > *')).toEqual(['Mută'])
     cleanup()
 
     show(card(), { onMove, note: 'Programarea nu mai există.' })
@@ -227,10 +235,12 @@ describe('окно визита: факты, ссылки, звонок, ком�
 
   it('дневник заполнен — «Consultația»; без пациента — ссылок нет вовсе', () => {
     show(card({ rec: true }))
-    expect(texts('dialog .dp-card-links a')[1]).toBe('Consultația')
+    expect(texts('dialog .dp-card-acts a')[1]).toBe('Consultația')
     cleanup()
     show(card({ pid: null }))
-    expect(document.querySelectorAll('dialog .dp-card-links').length).toBe(0)
+    /* без пациента и без переноса делать нечего — нет и подписи «Acțiuni» */
+    expect(document.querySelectorAll('dialog .dp-card-acts').length).toBe(0)
+    expect(q('dialog [role="group"][aria-label="Acțiuni"]')).toBeNull()
     expect(area()).toBeTruthy()
   })
 
@@ -454,7 +464,7 @@ describe('окно визита: длительность', () => {
   const durBtn = (word: string) => Array.from(document.querySelectorAll('dialog form.dp-card-dur button'))
     .find((b) => b.textContent?.trim() === word) as HTMLButtonElement
   const durBanner = () => q('dialog form[aria-label="Durată"] .banner.err')?.textContent ?? ''
-  const facts = () => q('dialog .dp-card-fl')?.textContent ?? ''
+  const facts = () => q('dialog .dp-card-facts')?.textContent ?? ''
   const withDur = (over: Record<string, unknown> = {}) => {
     get.mockResolvedValue({ data: { service_id: 'consult', options: OPTIONS, dur: 30,
       dur_set: false, durations: DURS, dur_step: 5, dur_max: 240, ...over }, code: '', text: '', tone: 'ok' })
@@ -581,5 +591,149 @@ describe('окно визита: длительность', () => {
     await act(async () => {})
     expect(facts()).not.toContain('min')
     expect(durPen()).toBeNull()
+  })
+})
+
+describe('окно визита: шкала и строка исхода', () => {
+  const track = () => Array.from(document.querySelectorAll('dialog .dp-card-track li'))
+    .map((li) => [li.firstChild?.textContent, li.className, li.querySelector('small')?.textContent])
+
+  it('ступени — «Programat» и шаги матрицы; пройденные закрашены, текущая с ореолом, время — сервера', () => {
+    show(card({ status: 'arrived', step_at: { waiting: '10:12', arrived: '10:21' } }),
+      { actions: MATRIX.arrived, ladder: MATRIX.confirmed })
+    expect(track()).toEqual([
+      ['Programat', 'done', ''], ['A venit', 'done', '10:12'], ['În cabinet', 'done now', '10:21'], ['Finalizat', 'next', ''],
+    ])
+    expect(q('dialog .dp-card-track li[aria-current="step"]')?.firstChild?.textContent).toBe('În cabinet')
+  })
+
+  it('programată: текущая — «Programat»; без матрицы ступеней шкалы нет', () => {
+    show(card(), { actions: MATRIX.confirmed, ladder: MATRIX.confirmed })
+    expect(track().map((x) => x[1])).toEqual(['done now', 'next', '', ''])
+    cleanup()
+    show(card(), { actions: MATRIX.confirmed })
+    expect(q('dialog .dp-card-track')).toBeNull()
+  })
+
+  it('отмена и неявка — строка исхода вместо шкалы: слово сервера с заглавной, когда, «Redeschide» в ней', () => {
+    show(card({ status: 'cancelled', closed: { word: 'anulată de pacient', at: '12.12, 10:40' } }),
+      { actions: MATRIX.cancelled, ladder: MATRIX.confirmed })
+    expect(q('dialog .dp-card-track')).toBeNull()
+    const line = q('dialog .dp-card-closed.cancelled') as HTMLElement
+    expect(line.querySelector('span')?.textContent).toBe('Anulată de pacient · 12.12, 10:40')
+    expect(texts('dialog .dp-card-closed .dp-card-step.reopen')).toEqual(['Redeschide'])
+    /* «Redeschide» не повторяется справа */
+    expect(q('dialog .dp-card-side .dp-card-step')).toBeNull()
+    cleanup()
+    show(card({ status: 'noshow', closed: { word: 'nu a venit', at: null } }),
+      { actions: MATRIX.noshow, ladder: MATRIX.confirmed })
+    expect(q('dialog .dp-card-closed.noshow span')?.textContent).toBe('Nu a venit')
+  })
+
+  it('завершённый — «Redeschide» справа, шкала целиком закрашена', () => {
+    show(card({ status: 'done', step_at: { done: '11:05' } }), { actions: MATRIX.done, ladder: MATRIX.confirmed })
+    expect(texts('dialog .dp-card-side .dp-card-step.reopen')).toEqual(['Redeschide'])
+    expect(track().at(-1)).toEqual(['Finalizat', 'done now', '11:05'])
+  })
+})
+
+describe('окно визита: шапка — только отметка звонка', () => {
+  const pill = () => q('dialog .dlg-head .dp-card-pill')
+  it('«Confirmat», «Confirmat · SMS», «Nu răspunde», «Nu poate veni · SMS»; без отметки пилюли нет', () => {
+    const seen: (string | undefined)[][] = []
+    for (const over of [{ call: 'ok' }, { call: 'ok', call_via: 'sms' }, { call: 'noanswer' }, { call: 'cant' }] as const) {
+      show(card(over))
+      seen.push([pill()?.className, pill()?.textContent?.trim()])
+      cleanup()
+    }
+    expect(seen).toEqual([
+      ['dp-card-pill ok', 'Confirmat'], ['dp-card-pill ok', 'Confirmat · SMS'],
+      ['dp-card-pill no', 'Nu răspunde'], ['dp-card-pill no', 'Nu poate veni · SMS'],
+    ])
+    show(card())
+    expect(pill()).toBeNull()
+    /* единственная кнопка шапки — крестик: стенды жмут `.dlg-head button` */
+    expect(document.querySelectorAll('dialog .dlg-head button').length).toBe(1)
+  })
+})
+
+describe('окно визита: «Adaugă programare»', () => {
+  const MODEL = {
+    doctor: { dk: 'd2', name: 'Dr. Activ Doi' }, dur: 30, service: 'consult',
+    person: { id: 7, name: 'Ion Popa', phone: '069000000', year: '1985', file_no: '', last: '' },
+    targets: [{ weeks: 1, date: '2026-12-20', label: 'du 20.12' }, { weeks: 2, date: '2026-12-27', label: 'du 27.12' },
+      { weeks: 4, date: '2027-01-10', label: 'du 10.01' }],
+    booked: null, blocked: null,
+  }
+  const PLACE = { date: '2026-12-20', time: '09:00', found: true, shifted: false, note: [] }
+  const add = () => Array.from(document.querySelectorAll('dialog .dp-card-act'))
+    .find((b) => b.textContent?.trim() === 'Adaugă programare') as HTMLButtonElement | undefined
+  beforeEach(() => {
+    get.mockImplementation(async (path: string) => ({
+      data: path.includes('/next/place') ? PLACE : path.endsWith('/next') ? MODEL : { service_id: 'consult', options: OPTIONS },
+      code: '', text: '', tone: 'ok' }))
+  })
+
+  it('у живого визита с пациентом — первая в списке; блок недель встаёт на место списка, «Renunță» возвращает', async () => {
+    const onNext = vi.fn()
+    show(card(), { actions: MATRIX.confirmed, onNext })
+    expect(texts('dialog .dp-card-acts > *')[0]).toBe('Adaugă programare')
+    expect(get.mock.calls.some(([p]) => String(p).endsWith('/next'))).toBe(false)
+    await act(async () => { fireEvent.click(add()!) })
+    await waitFor(() => expect(document.querySelectorAll('dialog .dp-card-wk').length).toBe(4))
+    expect(q('dialog .dp-card-nx-h span')?.textContent).toBe('Programare nouă peste')
+    /* список под блоком — та же клетка, недоступен и невидим */
+    const list = q('dialog .dp-card-acts') as HTMLElement
+    expect(list.hasAttribute('inert')).toBe(true)
+    expect(list.getAttribute('aria-hidden')).toBe('true')
+    expect(list.parentElement?.className).toBe('dp-card-pile')
+    await act(async () => {
+      fireEvent.click(Array.from(document.querySelectorAll('dialog .dp-card-wk')).find((b) => b.textContent?.includes('2 săptămâni'))!)
+    })
+    await waitFor(() => expect(onNext).toHaveBeenCalledWith({ id: 1, model: MODEL, place: PLACE }))
+  })
+
+  it('«Renunță» закрывает блок; без пациента, у надгробия и у завершённого кнопки нет', async () => {
+    show(card(), { actions: MATRIX.confirmed, onNext: vi.fn() })
+    await act(async () => { fireEvent.click(add()!) })
+    await waitFor(() => expect(q('dialog .dp-card-nx-f')).toBeTruthy())
+    await act(async () => {
+      fireEvent.click(Array.from(document.querySelectorAll('dialog .dp-card-nx-f button'))
+        .find((b) => b.textContent === 'Renunță') as HTMLButtonElement)
+    })
+    expect(q('dialog .dp-card-nx')).toBeNull()
+    expect(q('dialog .dp-card-acts')?.hasAttribute('inert')).toBe(false)
+    cleanup()
+    for (const [c, note] of [[card({ pid: null }), ''], [card(), 'Programarea nu mai există.'],
+      [card({ status: 'done' }), '']] as const) {
+      show(c, { actions: [], onNext: vi.fn(), note })
+      expect(add()).toBeUndefined()
+      cleanup()
+    }
+  })
+
+  it('отказ сервера — его слово в блоке, список остаётся под ним', async () => {
+    get.mockImplementation(async (path: string) => {
+      if (path.endsWith('/next')) throw new ApiError({ kind: 'conflict', code: 'next_closed', text: 'Nu se poate.' }, 'next_closed')
+      return { data: { service_id: 'consult', options: OPTIONS }, code: '', text: '', tone: 'ok' }
+    })
+    show(card(), { actions: MATRIX.confirmed, onNext: vi.fn() })
+    await act(async () => { fireEvent.click(add()!) })
+    await waitFor(() => expect(q('dialog .dp-card-nx .banner.err')?.textContent).toBe('Nu se poate.'))
+  })
+})
+
+describe('окно визита: строка лаборатории', () => {
+  it('заказ к визиту — строкой слева; вся работа готова — зелёная', () => {
+    show(card({ lab: [{ nr: 14, state: 'vine', due: '2026-12-20', work: 'Coroană', lab: 'Lab A' }] }))
+    const row = q('dialog .dp-card-main .dp-card-lab') as HTMLElement
+    expect(row.className).toBe('dp-card-lab')
+    expect(row.textContent).toContain('Coroană')
+    cleanup()
+    show(card({ lab: [{ nr: 14, state: 'gata', due: '2026-12-10', work: 'Coroană', lab: 'Lab A' }] }))
+    expect(q('dialog .dp-card-lab')?.className).toBe('dp-card-lab ok')
+    cleanup()
+    show(card())
+    expect(q('dialog .dp-card-lab')).toBeNull()
   })
 })

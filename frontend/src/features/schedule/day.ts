@@ -113,6 +113,17 @@ export interface VisitCardView {
   earlier?: EarlierMark | null
   /** Слово сервера: галочка больше не действует. */
   earlier_gone?: EarlierGone | null
+  /** Когда визит прошёл ступень (`visits.step_fields`), ключ — статус: «HH:MM» в день визита, иначе «dd.mm, HH:MM». */
+  step_at?: Readonly<Record<string, string>>
+  /** Неявка и отмена — строкой вместо шкалы: слово сервера и когда; у живого визита `null`. */
+  closed?: VisitClosed | null
+  /** Заказы лаборатории к визиту (`lab.visit_marks`); нет ключа — заказов нет. */
+  lab?: VisitLab[]
+}
+
+export interface VisitClosed {
+  word: string
+  at: string | null
 }
 
 /** Что нужно окну заметки стойки: узкий вид под `DashNote` и `DayNote`; поля правки нет — текст заметки не правится нигде. */

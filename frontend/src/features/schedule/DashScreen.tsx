@@ -452,6 +452,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
         <CardDialog key={cardL.shown.id} open={!cardL.leaving} id={cardL.shown.id} card={openCard}
           /* кнопки — с сервера по состоянию записи; у надгробия их нет */
           actions={gone ? [] : d.actions[openCard.status] ?? []}
+          ladder={d.actions.confirmed ?? []} date={d.date}
           note={gone ? T.gone : ''}
           back={`/admin?date=${d.date}`} busy={busy}
           onClose={() => setCard(null)}

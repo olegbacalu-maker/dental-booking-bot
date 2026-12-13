@@ -2242,6 +2242,31 @@ def suite(res: Result) -> None:
     res.ok("кольцо фокуса берётся ступенью", not bad,
            "0 0 0 3px var(--teal-ring) вместо var(--ring): " + "; ".join(bad[:8]))
 
+    # Общий `.dlg-form button` заливает любую кнопку окна фирменным цветом: кнопке окна визита с классом `dp-card-*`
+    # нужно своё базовое правило: под `.dlg-form`, с фоном, последнее звено — только её класс.
+    def _cls_count(s: str) -> int:
+        return s.count(".") + len(re.findall(r"(?<!:):(?!:)[a-z-]+", s))
+    owned = {c for name, sel, body in rules if name == "frontend/app/app.css" and "background" in body
+             for s in sel.split(",") if ".dlg-form" in s and _cls_count(s) >= 3
+             for c in re.findall(r"^(?:button)?\.(dp-card-[a-z-]+)(?::[a-z-]+)*$", s.split()[-1])}
+    card_dlg = FRONTEND / "features/schedule/CardDialog.tsx"
+    card_tsx = card_dlg.read_text(encoding="utf-8") if card_dlg.exists() else ""
+    def _attrs(text: str, at: int) -> str:
+        """Атрибуты JSX-элемента от `<` до его `>` вне фигурных скобок."""
+        depth = 0
+        for i in range(at, len(text)):
+            ch = text[i]
+            depth += (ch == "{") - (ch == "}")
+            if ch == ">" and depth == 0:
+                return text[at:i]
+        return text[at:]
+    btns = [(card_tsx.count("\n", 0, m.start()) + 1, re.findall(r"dp-card-[a-z-]+", cls.group(1)))
+            for m in re.finditer(r"<button\b", card_tsx)
+            for cls in [re.search(r"className=(\"[^\"]*\"|\{`[^`]*`\})", _attrs(card_tsx, m.start()))] if cls]
+    bad = [f"CardDialog.tsx:{line} {' '.join(names)}" for line, names in btns if names and not owned & set(names)]
+    res.ok("кнопка окна визита — своей семьёй, не общей заливкой", bool(btns) and not bad,
+           "нет правила `.dp-react-root .dlg-form .<класс>` с фоном: " + "; ".join(bad[:8]))
+
     # Цвет — именем из :root: hex по месту не достаёт ни строка темы, ни смена значения. Законны: образцы выбора
     # темы, подпись (чернила холста), образец дентина 3D (three/look.ts) и чёрный внутри color-mix — затемнение.
     hex_ok = (".th-c .pick", ".dp-sigpad", ".dp-react-root .odo-paro-leg .sw.rec")

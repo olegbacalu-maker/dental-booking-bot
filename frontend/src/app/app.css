@@ -746,12 +746,35 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 /* Карточка визита: один фирменный акцент — следующий шаг, остальное — контур (.dp-card-chip), сегмент или слово.
    Общий .dlg-form button красит любую кнопку окна фирменной заливкой: каждая семья задаёт вид селектором длиннее. */
 .dp-react-root .dp-card-info { font-size: var(--fs-body); color: var(--text2); }
-.dp-react-root .dp-card-facts { display: flex; flex-direction: column; gap: 3px; }
-.dp-react-root .dp-card-fl { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: var(--fs-body); color: var(--text); }
-.dp-react-root .dp-card-fl.dp-card-sub { font-size: var(--fs-m); color: var(--text3); }
-.dp-react-root .dp-card-dot { color: var(--text3); }
-/* слово с точкой-разделителем переносится целиком: точка не висит в конце строки */
-.dp-react-root .dp-card-w { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+/* окно визита: 720 px, слева факты, связь и комментарий, справа ход визита и действия, внизу шкала */
+.dp-react-root dialog.dp-card-dlg { width: min(720px, calc(100vw - 20px)); max-width: none; }
+.dp-react-root .dlg-head.dp-card-hd { align-items: center; gap: var(--sp-3); }
+.dp-react-root .dp-card-t { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dp-react-root .dp-card-t > span { font-size: var(--fs-l); font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+.dp-react-root .dp-card-t > small { font-size: var(--fs-m); font-weight: 500; color: var(--text3); }
+/* отметка звонка — единственная пилюля шапки; статус визита говорит шкала */
+.dp-react-root .dp-card-pill { display: inline-flex; align-items: center; gap: 5px; flex: none; height: 24px; padding: 0 10px;
+  border-radius: var(--r-pill); font-size: var(--fs-s); font-weight: 700; white-space: nowrap; }
+.dp-react-root .dp-card-pill.ok { background: var(--green-soft); color: var(--green-t); }
+.dp-react-root .dp-card-pill.no { background: var(--amber-soft); color: var(--amber-t); }
+.dp-react-root .dp-card-pill svg { width: 13px; height: 13px; }
+.dp-react-root .dlg-form.dp-card-cols { display: grid; grid-template-columns: minmax(0, 1fr) 268px; gap: 0; padding: 0; }
+.dp-react-root .dp-card-main { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; padding: 14px 16px 16px; }
+.dp-react-root .dp-card-side { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; padding: 14px 16px 12px;
+  background: var(--fill); border-left: 1px solid var(--line); }
+.dp-react-root .dp-card-grp { display: flex; flex-direction: column; gap: var(--sp-2); }
+.dp-react-root .dp-card-cap { font-size: var(--fs-xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); }
+@media (max-width: 759px) {
+  .dp-react-root .dlg-form.dp-card-cols { grid-template-columns: minmax(0, 1fr); }
+  .dp-react-root .dp-card-side { border-left: none; border-top: 1px solid var(--line); }
+}
+.dp-react-root .dp-card-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin: 0; padding: 10px 12px;
+  background: var(--fill); border: 1px solid var(--line2); border-radius: var(--r-block); font-size: var(--fs-m); }
+.dp-react-root .dp-card-facts > div { display: contents; }
+.dp-react-root .dp-card-facts dt { color: var(--text3); line-height: 24px; }
+.dp-react-root .dp-card-facts dd { display: flex; align-items: center; gap: 5px; min-width: 0; min-height: 24px; margin: 0;
+  color: var(--text); font-weight: 600; }
+.dp-react-root .dp-card-facts dd > span { min-width: 0; overflow-wrap: anywhere; }
 /* карандаш смены процедуры в строке фактов: тихая кнопка-значок */
 .dp-react-root .dlg-form .dp-card-pen, .dp-react-root .dlg-form .dp-card-pen:hover {
   width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: var(--r-xs); background: none;
@@ -812,7 +835,26 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .dlg-form .dp-card-chip.strong, .dp-react-root .dlg-form .dp-card-chip.strong:hover { border-color: var(--teal); color: var(--teal-d); background: var(--teal-soft); }
 .dp-react-root .dlg-form .dp-card-chip:disabled { opacity: .5; cursor: default; }
 .dp-react-root .dp-card-chip svg { width: 15px; height: 15px; flex: none; }
-.dp-react-root .dp-card-links { display: flex; flex-wrap: wrap; gap: 8px; }
+/* действия справа — список кнопок одной ширины; ни одно не прячется в меню */
+.dp-react-root .dp-card-acts { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.dp-react-root .dlg-form .dp-card-act, .dp-react-root .dlg-form .dp-card-act:hover, .dp-react-root .dlg-form a.dp-card-act {
+  display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; height: var(--h-ctl-s); padding: 0 12px;
+  border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel); color: var(--text2); font: inherit;
+  font-size: var(--fs-m); font-weight: 600; text-align: left; text-decoration: none; white-space: nowrap; box-shadow: none;
+  transform: none; cursor: pointer;
+}
+.dp-react-root .dlg-form .dp-card-act:hover { border-color: var(--teal); color: var(--teal-d); }
+.dp-react-root .dlg-form .dp-card-act.dp-card-add, .dp-react-root .dlg-form .dp-card-act.strong,
+.dp-react-root .dlg-form .dp-card-act.strong:hover { border-color: var(--teal-line); background: var(--teal-soft); color: var(--teal-d); }
+.dp-react-root .dlg-form .dp-card-act.dp-card-add:hover { border-color: var(--teal); background: var(--teal-soft); color: var(--teal-d); }
+.dp-react-root .dlg-form .dp-card-act:focus-visible { outline: none; box-shadow: var(--ring); }
+.dp-react-root .dlg-form .dp-card-act:disabled { opacity: .5; cursor: default; }
+.dp-react-root .dp-card-act svg { width: 15px; height: 15px; flex: none; }
+/* «Adaugă programare»: блок недель и список в одной клетке — высота стопки по большему из них, окно не прыгает */
+.dp-react-root .dp-card-pile { display: grid; }
+.dp-react-root .dp-card-pile > * { grid-area: 1 / 1; min-width: 0; }
+.dp-react-root .dp-card-pile > .dp-card-nx { align-self: start; }
+.dp-react-root .dp-card-acts.under { visibility: hidden; }
 /* окно «Mută» из визита не меняет высоту: место под слово (помеха, прошедший день, отказ) —
    всегда две строки невидимой плашки, настоящая лежит поверх и длинное слово листает в себе;
    строки «De la» / «La» — в одну строку с многоточием */
@@ -833,27 +875,65 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 }
 .dp-react-root .dlg-form .dp-card-quiet:hover, .dp-react-root .dp-card-neg .dp-card-quiet:hover { background: var(--fill); color: var(--text); }
 .dp-react-root .dp-card-neg .dp-card-quiet.b-noshow:hover { background: var(--red-soft); color: var(--red-t); }
+.dp-react-root .dlg-form .dp-card-neg .dp-card-quiet.b-cancel { color: var(--red-t); }
+.dp-react-root .dlg-form .dp-card-neg .dp-card-quiet.b-cancel:hover { background: var(--red-soft); color: var(--red-t); }
 .dp-react-root .dp-card-quiet:disabled { opacity: .5; cursor: default; }
 /* комментарий: кнопка сохранения появляется только у тронутого поля */
 .dp-react-root .dp-card-cmt { display: flex; flex-direction: column; gap: 6px; }
 .dp-react-root .dp-card-cmt-b { display: flex; justify-content: flex-end; gap: 8px; }
-/* подвал: ряд исходов — следующий шаг крупно, остальные ступени контуром, исключения тихой строкой */
-.dp-react-root .dp-card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 16px 16px; }
-.dp-react-root .dp-card-foot .dp-card-next {
-  flex: 1 1 140px; height: var(--h-ctl); padding: 0 14px; border: none; border-radius: var(--r-ctl); background: var(--teal-d);
-  color: var(--on-teal-d); font: inherit; font-size: var(--fs-body); font-weight: 600; cursor: pointer;
+/* ход визита справа: следующий шаг крупно, остальные ступени контуром в ряд, исключения тихими словами внизу колонки */
+.dp-react-root .dlg-form .dp-card-next, .dp-react-root .dlg-form .dp-card-next:hover {
+  width: 100%; height: var(--h-ctl); padding: 0 14px; border: none; border-radius: var(--r-ctl); background: var(--teal-d);
+  color: var(--on-teal-d); font: inherit; font-size: var(--fs-body); font-weight: 600; box-shadow: none; transform: none; cursor: pointer;
 }
-.dp-react-root .dp-card-foot .dp-card-next:hover { background: var(--teal-dd); color: var(--on-teal-d); }
-.dp-react-root .dp-card-foot .dp-card-step {
-  flex: 0 1 auto; height: var(--h-ctl); padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r-ctl);
-  background: var(--panel); color: var(--text2); font: inherit; font-size: var(--fs-m); font-weight: 600; cursor: pointer; white-space: nowrap;
+.dp-react-root .dlg-form .dp-card-next:hover { background: var(--teal-dd); }
+.dp-react-root .dp-card-steps { display: flex; gap: 6px; }
+.dp-react-root .dp-card-steps > .dp-card-step { flex: 1 1 0; min-width: 0; }
+.dp-react-root .dlg-form .dp-card-step, .dp-react-root .dlg-form .dp-card-step:hover,
+.dp-react-root .dp-card-closed .dp-card-step, .dp-react-root .dp-card-closed .dp-card-step:hover {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--h-ctl-s); padding: 0 12px;
+  border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel); color: var(--text2); font: inherit;
+  font-size: var(--fs-m); font-weight: 600; white-space: nowrap; box-shadow: none; transform: none; cursor: pointer;
 }
-.dp-react-root .dp-card-foot .dp-card-step:hover { border-color: var(--teal); color: var(--teal-d); }
-.dp-react-root .dp-card-foot .dp-card-step svg { width: 13px; height: 13px; vertical-align: -2px; }
-.dp-react-root .dp-card-foot .dp-card-step.reopen:hover { border-color: var(--amber); color: var(--amber-t); }
-.dp-react-root .dp-card-foot button:focus-visible { outline: none; box-shadow: var(--ring); }
-.dp-react-root .dp-card-foot button:disabled { opacity: .5; cursor: default; }
-.dp-react-root .dp-card-neg { display: flex; justify-content: flex-end; gap: 2px; padding: 0 12px 12px; margin-top: -8px; }
+.dp-react-root .dlg-form .dp-card-step:hover, .dp-react-root .dp-card-closed .dp-card-step:hover { border-color: var(--teal); color: var(--teal-d); }
+.dp-react-root .dlg-form .dp-card-step.reopen:hover, .dp-react-root .dp-card-closed .dp-card-step.reopen:hover {
+  border-color: var(--amber); color: var(--amber-t); }
+.dp-react-root .dp-card-step svg { width: 13px; height: 13px; flex: none; }
+.dp-react-root .dlg-form .dp-card-next:focus-visible, .dp-react-root .dlg-form .dp-card-step:focus-visible,
+.dp-react-root .dp-card-closed .dp-card-step:focus-visible { outline: none; box-shadow: var(--ring); }
+.dp-react-root .dp-card-side button:disabled, .dp-react-root .dp-card-closed button:disabled { opacity: .5; cursor: default; }
+.dp-react-root .dp-card-neg { display: flex; justify-content: space-between; gap: 4px; margin-top: auto; }
+.dp-react-root .dp-card-neg > :only-child { margin-left: auto; }
+/* шкала: пройденные ступени и линия закрашены, текущая с ореолом, следующая пустым кружком; под ступенью — её время */
+.dp-react-root .dp-card-track { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0;
+  padding: 14px 16px 12px; border-top: 1px solid var(--line); list-style: none; }
+.dp-react-root .dp-card-track li { position: relative; padding-top: 24px; text-align: center; font-size: var(--fs-s); font-weight: 600;
+  color: var(--text3); }
+.dp-react-root .dp-card-track li::before { content: ""; position: absolute; top: 2px; left: 50%; z-index: 1; box-sizing: border-box;
+  width: 16px; height: 16px; border: 2px solid var(--line); border-radius: 50%; background: var(--panel); transform: translateX(-50%); }
+.dp-react-root .dp-card-track li::after { content: ""; position: absolute; top: 9px; left: -50%; width: 100%; height: 3px; background: var(--line); }
+.dp-react-root .dp-card-track li:first-child::after { display: none; }
+.dp-react-root .dp-card-track li.done { color: var(--teal-d); }
+.dp-react-root .dp-card-track li.done::before { border-color: var(--teal-d); background: var(--teal-d); }
+.dp-react-root .dp-card-track li.done::after, .dp-react-root .dp-card-track li.next::after { background: var(--teal-d); }
+.dp-react-root .dp-card-track li.now::before { box-shadow: var(--ring); }
+.dp-react-root .dp-card-track li.next { color: var(--text); }
+.dp-react-root .dp-card-track li.next::before { border-color: var(--teal-d); }
+.dp-react-root .dp-card-track small { display: block; min-height: 16px; margin-top: 1px; font-size: var(--fs-xs); font-weight: 500;
+  color: var(--text3); font-variant-numeric: tabular-nums; }
+/* неявка и отмена: строка исхода вместо шкалы — что, когда, кто отменил — и «Redeschide» */
+.dp-react-root .dp-card-closed { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--line);
+  font-size: var(--fs-m); color: var(--text2); }
+.dp-react-root .dp-card-closed > svg { flex: none; width: 16px; height: 16px; color: var(--grey); }
+.dp-react-root .dp-card-closed > span { flex: 1 1 auto; min-width: 0; }
+.dp-react-root .dp-card-closed b { font-weight: 600; color: var(--text); }
+.dp-react-root .dp-card-closed.noshow > svg, .dp-react-root .dp-card-closed.noshow b { color: var(--red-t); }
+/* заказ лаборатории к визиту: янтарная строка, пока работы нет в клинике, зелёная — когда вся готова */
+.dp-react-root .dp-card-lab { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: var(--r-ctl);
+  background: var(--amber-soft); color: var(--amber-t); font-size: var(--fs-s); }
+.dp-react-root .dp-card-lab.ok { background: var(--green-soft); color: var(--green-t); }
+.dp-react-root .dp-card-lab svg { flex: none; width: 14px; height: 14px; margin-top: 1px; }
+.dp-react-root .dp-card-lab span { color: var(--text); }
 /* окно визита после «Finalizat»: строка итога (цвет смысла — зелёный, теме не отдаётся) и блок
    следующего визита. Блок держит высоту с первого кадра: его данные приходят кадром позже окна,
    и без запаса он подращивал бы окно под рукой. `.plain` — тот же блок у визита, открытого уже
@@ -889,12 +969,15 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 .dp-react-root .dp-card-nx-off { display: flex; align-items: flex-start; gap: 8px; font-size: var(--fs-s); color: var(--text); }
 .dp-react-root .dp-card-nx-off svg { flex: none; margin-top: 1px; color: var(--amber-t); }
 .dp-react-root .dp-card-nx .banner { margin: 0; }
-/* «Copiază pentru WhatsApp»: три подписи чипа лежат в одной ячейке, видна одна — ширина чипа от
-   подтверждения не меняется, ряд ссылок не переносится, окно не двигается */
-.dp-react-root .dlg-form .dp-card-chip.dp-card-wa, .dp-react-root .dlg-form .dp-card-chip.dp-card-wa:hover { display: inline-grid; }
-.dp-react-root .dp-card-wa > span { grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+/* в колонке действий недели — два ряда по две; «Adaugă programare» внизу блока — подсказка и «Renunță» */
+.dp-react-root .dp-card-side .dp-card-wks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.dp-react-root .dp-card-nx-f { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dp-react-root .dp-card-nx-f small { font-size: var(--fs-xs); color: var(--text2); }
+/* «Copiază pentru WhatsApp»: три подписи кнопки лежат в одной ячейке, видна одна — подтверждение ничего не двигает */
+.dp-react-root .dlg-form .dp-card-act.dp-card-wa, .dp-react-root .dlg-form .dp-card-act.dp-card-wa:hover { display: grid; }
+.dp-react-root .dp-card-wa > span { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .dp-react-root .dp-card-wa > span[aria-hidden="true"] { visibility: hidden; }
-.dp-react-root .dlg-form .dp-card-chip.dp-card-wa.bad, .dp-react-root .dlg-form .dp-card-chip.dp-card-wa.bad:hover {
+.dp-react-root .dlg-form .dp-card-act.dp-card-wa.bad, .dp-react-root .dlg-form .dp-card-act.dp-card-wa.bad:hover {
   border-color: var(--amber); color: var(--amber-t); background: var(--amber-soft); }
 .dp-react-root .dp-card-warn { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: var(--r-ctl);
   background: var(--amber-soft); color: var(--amber-t); font-size: var(--fs-s); }
@@ -1635,12 +1718,12 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 /* вид выключенной кнопки — с задержкой в ступень: команда панели выключает кнопки шага на кадр-два, и без
    задержки они мигали бы; разбор — panel.css › «движение» */
 .dk-btn:disabled, .dp-free-btn:disabled, .dp-cmenu-i:disabled,
-.dp-react-root .dp-card-foot button:disabled, .dp-react-root .dp-dl .act button.dp-next:disabled {
+.dp-react-root .dp-card-side button:disabled, .dp-react-root .dp-dl .act button.dp-next:disabled {
   transition: opacity var(--dur-fast) ease var(--dur);
 }
 @media (prefers-reduced-motion: reduce) {
   .dk-btn:disabled, .dp-free-btn:disabled, .dp-cmenu-i:disabled,
-  .dp-react-root .dp-card-foot button:disabled, .dp-react-root .dp-dl .act button.dp-next:disabled {
+  .dp-react-root .dp-card-side button:disabled, .dp-react-root .dp-dl .act button.dp-next:disabled {
     transition-duration: 0s;
   }
 }
@@ -2872,11 +2955,9 @@ dialog.dp-about { width: 460px; }
 .side .side-fold span { white-space: nowrap; }
 @media (max-width: 1000px) { .side .side-fold { display: none; } }
 
-/* Карточка визита: строка подтверждения звонком — сегмент без коробки; горит отмеченный исход (зелёный /
-   янтарный, цветами повестки), повторный щелчок по горящему снимает отметку. */
-.dp-react-root .dp-card-call { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: var(--fs-m); padding: 2px 0; }
-.dp-react-root .dp-card-call-l { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--text2); margin-right: auto; }
-.dp-react-root .dp-card-call-l svg { width: 14px; height: 14px; }
+/* Окно визита: подтверждение звонком — подпись над сегментом; горит отмеченный исход (зелёный / янтарный, цветами
+   повестки), повторный щелчок по горящему снимает отметку. */
+.dp-react-root .dp-card-call { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-m); }
 .dp-react-root .dp-card-seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-ctl); overflow: hidden; }
 .dp-react-root .dlg-form .dp-card-seg-b, .dp-react-root .dlg-form .dp-card-seg-b:hover {
   height: 32px; padding: 0 10px; border: none; border-radius: 0; background: var(--panel); color: var(--text2); font: inherit;
@@ -2889,8 +2970,8 @@ dialog.dp-about { width: 460px; }
 /* Ответ пациента ссылкой (Premium): «Confirmat · SMS» длиннее «Confirmat» — сегмент переносится под
    подпись (flex-wrap ряда), строка «когда нажал» — справа под ним; «Nu poate veni · SMS» — полоса
    предупреждения с кромкой (цвет смысла --amber, теме не отдаётся) во всю ширину ряда. */
-.dp-react-root .dp-card-when { flex: 0 0 100%; margin-top: -2px; text-align: right; color: var(--text2); font-size: var(--fs-s); }
-.dp-react-root .dp-card-cant { flex: 0 0 100%; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: start;
+.dp-react-root .dp-card-when { margin-top: -2px; color: var(--text2); font-size: var(--fs-s); }
+.dp-react-root .dp-card-cant { align-self: stretch; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: start;
   padding: 9px 12px; border-radius: var(--r-ctl); border-left: 3px solid var(--amber);
   background: var(--amber-soft); color: var(--amber-t); }
 .dp-react-root .dp-card-cant svg { width: 18px; height: 18px; grid-row: span 2; margin-top: 1px; }
@@ -4925,17 +5006,26 @@ dialog.st-cons .st-tc .rg-chip { white-space: nowrap; }
    Строка окна визита — тот же вид, что отметка звонка (слово слева, сегмент справа);
    подстрочник ОДНОЙ строкой в обоих состояниях: щелчок «Bifează» ↔ «Da» высоты не меняет.
    Слово «снялась сама» и «в паузе» приходят с карточкой — их высота известна с первого кадра. */
-.dp-react-root .dp-card-early {
-  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px;
-  font-size: var(--fs-m); padding: 2px 0;
+.dp-react-root .dp-card-early { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; font-size: var(--fs-m); }
+.dp-react-root .dlg-form .dp-card-tog, .dp-react-root .dlg-form .dp-card-tog:hover {
+  display: inline-flex; align-items: center; gap: 10px; height: auto; padding: 2px 4px 2px 0; border: none; border-radius: var(--r-xs);
+  background: none; color: var(--text2); font: inherit; font-size: var(--fs-m); font-weight: 600; box-shadow: none; transform: none;
+  cursor: pointer;
 }
-.dp-react-root .dp-card-early .dp-card-call-l { margin-right: 0; }
+.dp-react-root .dlg-form .dp-card-tog:focus-visible { outline: none; box-shadow: var(--ring); }
+.dp-react-root .dlg-form .dp-card-tog:disabled { opacity: .5; cursor: default; }
+/* дорожка и ручка — как у переключателей настроек (`.dp-sw`) */
+.dp-react-root .dp-card-tog i { position: relative; flex: none; width: 40px; height: 22px; border-radius: var(--r-pill); background: var(--text3); }
+.dp-react-root .dp-card-tog i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--on-solid); }
+.dp-react-root .dp-card-tog.on i { background: var(--teal); }
+.dp-react-root .dp-card-tog.on i::after { left: 21px; }
 .dp-react-root .dp-card-early-s {
-  grid-column: 1 / -1; font-size: var(--fs-xs); color: var(--text3);
+  max-width: 100%; font-size: var(--fs-xs); color: var(--text3);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.4em;
 }
 .dp-react-root .dp-card-early.off {
-  display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-s); color: var(--text3);
+  display: flex; flex-direction: row; align-items: flex-start; gap: 6px; font-size: var(--fs-s); color: var(--text3);
   padding: 6px 8px; background: var(--line2); border-radius: var(--r-s);
 }
 .dp-react-root .dp-card-early svg { width: 14px; height: 14px; flex: 0 0 14px; }

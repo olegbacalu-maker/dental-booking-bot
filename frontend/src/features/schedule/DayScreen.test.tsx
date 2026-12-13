@@ -934,7 +934,7 @@ describe('карточка визита', () => {
 
   it('кнопки исхода — те, что прислал сервер для этого состояния', async () => {
     await openCard(1)
-    expect(Array.from(document.querySelectorAll('.dlg-status button'))
+    expect(Array.from(document.querySelectorAll('.dp-card-next, .dp-card-step'))
       .map((b) => b.textContent?.trim())).toEqual(['A venit', 'Finalizat'])
   })
 
@@ -1023,7 +1023,7 @@ describe('карточка визита', () => {
     post.mockResolvedValue(ok(MODEL))
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await openCard(2)
-    fireEvent.click(document.querySelector('.dlg-status button') as HTMLButtonElement)
+    fireEvent.click(document.querySelector('.dp-card-step.reopen') as HTMLButtonElement)
     expect(ask).toHaveBeenCalledWith('Redeschideți programarea (înapoi la «confirmată»)?')
     expect(post).not.toHaveBeenCalled()
   })
@@ -1104,7 +1104,7 @@ describe('«Mută» окна визита: перенос на другой де
 
   it('окно открывается на месте записи: день, час и врач её; своё же место подтвердить нельзя', async () => {
     await openMove()
-    expect(document.querySelector('dialog .dp-card-links')).toBeNull()
+    expect(document.querySelector('dialog .dp-card-acts')).toBeNull()
     expect(dateField().value).toBe('2026-09-23')
     /* день и час — первыми: строка одна и режется с хвоста */
     expect(rows()).toEqual(['Ion Popa', 'miercuri, 23.09 · 09:00 · Dr. Activ Doi',
@@ -1719,7 +1719,7 @@ describe('длительность визита', () => {
     await show({ date: '2026-09-23' })
     fireEvent.click(blk(1))
     await waitFor(() => expect(durPen()).toBeTruthy())
-    expect(document.querySelector('dialog .dp-card-fl')?.textContent).toContain('15 min')
+    expect(document.querySelector('dialog .dp-card-facts')?.textContent).toContain('15 min')
     fireEvent.click(durPen() as HTMLButtonElement)
     fireEvent.change(durForm().querySelector('select') as HTMLSelectElement, { target: { value: '30' } })
     fireEvent.submit(durForm())
@@ -1827,13 +1827,13 @@ describe('окно визита: остаётся после «Finalizat», сл
       .toBe('Vizită finalizată.'))
     expect(document.querySelector('dialog[open] .dlg-head span')?.textContent).toBe('09:00 — Ion Popa')
     await waitFor(() => expect(inCard('1 săptămână')).toBeTruthy())
-    expect(Array.from(document.querySelectorAll('dialog .dp-card-foot button')).map((b) => b.textContent?.trim()))
+    expect(Array.from(document.querySelectorAll('dialog .dp-card-next, dialog .dp-card-step')).map((b) => b.textContent?.trim()))
       .toEqual(['Redeschide'])
 
     fireEvent.click(inCard('1 săptămână'))
     await waitFor(() => expect(document.querySelector('dialog.dp-adddlg')).not.toBeNull())
     /* окно визита закрыто, на экране одно окно — записи */
-    expect(document.querySelector('dialog .dp-card-foot')).toBeNull()
+    expect(document.querySelector('dialog .dp-card-side')).toBeNull()
     expect(document.querySelector('dialog.dp-adddlg .dlg-head span')?.textContent?.trim()).toBe('Următoarea programare')
     expect((document.querySelector('dialog.dp-adddlg input[type="date"]') as HTMLInputElement).value).toBe('2026-09-30')
     expect(document.querySelector('dialog.dp-adddlg .dp-addnote')?.textContent).toContain('miercuri, 30 septembrie')
@@ -1862,8 +1862,8 @@ describe('окно визита: остаётся после «Finalizat», сл
     fireEvent.click(blk(1))
     await waitFor(() => expect((document.querySelector('dialog .dp-card-wa') as HTMLButtonElement)?.disabled).toBe(false))
     expect(get).toHaveBeenCalledWith('/schedule/appointments/1/wa', expect.anything())
-    expect(Array.from(document.querySelectorAll('dialog .dp-card-links > *')).map((x) => x.className.split(' ').pop()))
-      .toEqual(['dp-card-chip', 'dp-card-chip', 'dp-card-move', 'dp-card-wa'])
+    expect(Array.from(document.querySelectorAll('dialog .dp-card-acts > *')).map((x) => x.className.split(' ').pop()))
+      .toEqual(['dp-card-add', 'dp-card-link', 'dp-card-link', 'dp-card-wa', 'dp-card-move'])
     /* у закрытой записи (`callable` снят) чипа нет и текст не спрашивается */
     fireEvent.click(document.querySelector('dialog[open] .dlg-head button') as HTMLElement)
     get.mockClear()
