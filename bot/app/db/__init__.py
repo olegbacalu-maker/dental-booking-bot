@@ -54,7 +54,7 @@ from .plink import (
     PLINK_DDL, LINK_OPEN, LINK_YES, LINK_NO, LINK_CLOSED, LINK_LIVE, _LIVE_SQL, PLINK_CLOSE_META, _CODE,
     _STARTS_SQL, plink_codes_for, plink_add, plink_get, plink_answer, plink_live_count, plink_last_no, plink_stale,
     plink_mark_closed, plink_unshut, plink_shut, plink_patient_rows, _plink_forget_sql, plink_codes_of,
-    plink_forget, plink_last_want,
+    plink_forget, plink_last_want, plink_no_at,
     LINK_WANT, LINK_STOP, LINK_MOVED, LINK_TAKEN, LINK_MOVING, LINK_CONFIRM, LINK_OFFER, LINK_RESULTS,
     plink_hold, plink_unhold, plink_result, plink_results_unsent, plink_results_shut, plink_stop,
 )
@@ -87,6 +87,7 @@ from .schedule import (
     backfill_ids, relink_doctor, seed, create_appointment, admin_add,
     add_visit_for_patient, add_note, _insert_note, busy_lanes, doctor_future_count, control_future_count, set_control_lane, busy_with,
     appt_patient_id, day_appointments, past_by_status, appointment_days, day_patient_facts, appt_calls,
+    _misses, patient_misses, CANCEL_PATIENT, CANCEL_CLINIC, CANCEL_BY, LATE_CANCEL,
     set_appt_call, set_comment, move_appointment, set_appt_service, set_appt_duration,
     set_status, set_appt_room, change_doctor_rooms, _rooms_plan, _sql_text, _own_room,
 )

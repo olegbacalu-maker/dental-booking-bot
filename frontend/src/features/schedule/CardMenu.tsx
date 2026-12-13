@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { AppLink } from '../../components/AppLink'
-import { when } from '../../components/confirm'
+import { when, whenAct } from '../../components/confirm'
 import { Icon } from '../../components/Icon'
 import { placeMenu, useMenuDismiss } from '../../components/menu'
 import { splitActions } from './CardDialog'
@@ -25,7 +25,7 @@ interface Props {
   card: VisitCardView
   actions: StatusAction[]
   busy: boolean
-  onStatus: (to: string) => Promise<boolean>
+  onStatus: (to: string, by?: string) => Promise<boolean>
   /** Отметка звонка — слова и правило `callable` те же, что у окна визита; после пункта меню закрывается. */
   onCall?: (result: CallResult) => Promise<boolean>
   onClose: () => void
@@ -67,7 +67,7 @@ export function CardMenu({ at, card, actions, busy, onStatus, onCall, onClose, l
           role="menuitem"
           className={`dp-cmenu-i dp-cmenu-${a.cls}${i === 0 ? ' dp-cmenu-next' : ''}`}
           disabled={busy}
-          onClick={() => { void when(a.confirm, () => { void onStatus(a.to) }) }}
+          onClick={() => { void whenAct(a, (to, by) => { void onStatus(to, by) }) }}
         >
           {a.label}
         </button>
@@ -88,7 +88,7 @@ export function CardMenu({ at, card, actions, busy, onStatus, onCall, onClose, l
               role="menuitem"
               className={`dp-cmenu-i dp-cmenu-${a.cls} dp-cmenu-neg`}
               disabled={busy}
-              onClick={() => { void when(a.confirm, () => { void onStatus(a.to) }) }}
+              onClick={() => { void whenAct(a, (to, by) => { void onStatus(to, by) }) }}
             >
               {a.label}
             </button>

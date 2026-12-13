@@ -8,6 +8,7 @@ from .. import db
 from .conn import _execute, _fetch, _fetchval, _iso, _utcnow_iso, log
 from .gcal import _gcal_erase_sql, gcal_erase, gcal_ids_with_phone, gcal_menu_refresh
 from .plink import _plink_forget_sql, plink_codes_of, plink_forget
+from .schedule import CANCEL_CLINIC
 from .slots import _ACT_SQL
 from .waitlist import waitlist_forget
 
@@ -124,14 +125,16 @@ async def anonymize_patient(pid: int) -> None:
     # платежи остаются (касса под номером фиши); заметки платежей и визитов — свободный текст
     # рецепции («сестра Иона Попеску»), то есть личность
     await _execute("UPDATE payments SET note = '' WHERE patient_id = ?", pid)
+    # «кто отменил и когда» — его поведение, а не лечение
     await _execute(
-        "UPDATE appointments SET comment = '' WHERE patient_id = ?", pid)
+        "UPDATE appointments SET comment = '', cancel_by = NULL, cancelled_at = NULL WHERE patient_id = ?", pid)
     # будущие живые записи отменяются: звонить некому, а час врача висел бы занятым в
     # «De confirmat — sunați»; прошлое — медицинская история под номером
+    now = _utcnow_iso()
     await _execute(
-        f"""UPDATE appointments SET status = 'cancelled'
+        f"""UPDATE appointments SET status = 'cancelled', cancel_by = ?, cancelled_at = ?
             WHERE patient_id = ? AND status IN {_ACT_SQL} AND starts_at > ?""",
-        pid, _utcnow_iso())
+        CANCEL_CLINIC, now, pid, now)
     # летопись эхом хранит тот же свободный текст (заметку платежа, имя файла) — строки пациента
     # уходят целиком; событие «erase» вызывающий пишет после, след стирания остаётся
     await _execute("DELETE FROM activity WHERE patient_id = ?", pid)

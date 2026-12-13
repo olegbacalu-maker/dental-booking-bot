@@ -195,6 +195,39 @@ def suite_export_full(res: Result) -> None:
                   len(data["programari"]), added)
 
 
+def suite_cancel_marks(res: Result) -> None:
+    """«Кто отменил и когда» — данные пациента: в выгрузке (JSON и лист), обезличивание их стирает."""
+    with Server() as s:
+        c = Client(s.url).login()
+        pid = _seed(c)
+        add_appt(c, _d(-3), "09:00", "Export Test", "022778899")
+        add_appt(c, _d(2), "09:00", "Export Test", "022778899")
+        gone = appt_id(c, _d(-3), "Export Test")
+        c.post_json(f"/api/schedule/appointments/{gone}/status", {"to": "cancelled", "by": "pacient"})
+
+        r = c.get(f"/admin/patient/{pid}/export")
+        z = zipfile.ZipFile(io.BytesIO(r.raw))
+        row = next(v for v in json.loads(z.read("date-pacient.json"))["programari"] if v["id"] == gone)
+        res.check("выгрузка: кто отменил и когда — в копии для переноса",
+                  (row["status"], row["cancel_by"], bool(row["cancelled_at"])), ("cancelled", "pacient", True))
+        page = z.read("fisa-pacient.html").decode("utf-8")
+        res.ok("выгрузка: в листе пациенту — словами", "anulată · de pacient, " in page,
+               "в листе нет «anulată · de pacient»")
+
+        r = c.post_json(f"/api/patients/{pid}/erase", {"confirm": "STERG"})
+        res.check("обезличивание прошло", r.msg, "ok_anon")
+        con = sqlite3.connect(str(s.dir / "dental.db"), timeout=5)
+        try:
+            got = {rid: (st, by, at is not None) for rid, st, by, at in con.execute(
+                "SELECT id, status, cancel_by, cancelled_at FROM appointments WHERE patient_id = ?", (int(pid),))}
+        finally:
+            con.close()
+        res.check("обезличивание: прежняя отмена — без «кто» и «когда»", got.get(gone), ("cancelled", None, False))
+        res.check("обезличивание: будущие визиты отменены клиникой — пациенту в счёт не идут",
+                  sorted(v for k, v in got.items() if k != gone),
+                  [("cancelled", "clinica", True), ("cancelled", "clinica", True)])
+
+
 def suite_erase(res: Result) -> None:
     """Право на стирание: ветку выбирает состояние фиши, не рецепция."""
     with Server() as s:

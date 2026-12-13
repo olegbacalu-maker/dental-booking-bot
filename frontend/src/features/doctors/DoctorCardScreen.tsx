@@ -102,9 +102,9 @@ export function DoctorCardScreen({ dk, navigate = defaultNavigate }: Props) {
   const said = useCallback((r: ApiResult<unknown>) => setToast({ tone: r.tone, text: r.text }), [])
 
   /** Команда состояния не возвращает — экран перечитывает себя; удача молчалива, ответ — сама строка. */
-  const onStatus = useCallback((id: number, to: string) => {
+  const onStatus = useCallback((id: number, to: string, by?: string) => {
     setBusy(true)
-    doctors.status(id, to).then(
+    doctors.status(id, to, by).then(
       (r) => {
         if (r.text) said(r)
         setBusy(false)

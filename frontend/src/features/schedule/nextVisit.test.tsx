@@ -131,7 +131,7 @@ describe('окно визита: следующий визит (блок у за
     expect(block()).toBeNull()
     expect(asked('/next')).toBe(0)
     await act(async () => { fireEvent.click(btn('Finalizat')!) })
-    expect(onStatus).toHaveBeenCalledWith('done')
+    expect(onStatus).toHaveBeenCalledWith('done', undefined)
     expect(onClose).not.toHaveBeenCalled()
     /* строки нет, пока статус не приехал: её показывает завершённая запись, а не нажатие */
     expect(q('dialog .dp-card-done')).toBeNull()
@@ -416,7 +416,9 @@ describe('окно записи следующего визита (`NextVisit`)'
     onAdd.mockClear(); onFail.mockClear()
     get.mockImplementation((path: string) => (String(path).includes('/schedule/day')
       ? Promise.resolve(reply({ date: /date=([\d-]+)/.exec(path)?.[1] ?? '', form: FORM }))
-      : Promise.resolve(reply(null))))
+      : String(path).includes('/marks')
+        ? Promise.resolve(reply({ noshow: [], late_cancel: [] }))
+        : Promise.resolve(reply(null))))
   })
 
   it('окно открыто заполненным: заголовок, строка «откуда запись», день и час сервера, врач и услуга визита, фиша выбрана', async () => {
@@ -432,8 +434,9 @@ describe('окно записи следующего визита (`NextVisit`)'
     expect(field('Serviciu').value).toBe('consult')
     expect(q('dialog .dp-when')?.textContent).toContain('10:00')
     expect(q('dialog')?.textContent).toContain('Ana Popescu')
-    /* день окна — день формы: второго вопроса о часах нет */
-    expect(get).toHaveBeenCalledTimes(1)
+    /* день окна — день формы: второго вопроса о часах нет; второй запрос — счёт неявок выбранной фиши */
+    expect(get.mock.calls.filter(([p]) => String(p).includes('/schedule/day'))).toHaveLength(1)
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/schedule/patient/7/marks?date=2026-12-12', expect.anything()))
   })
 
   it('длина визита не равна длине услуги (45 против 60) — уходит как заданная руками; запись — в фишу по номеру', async () => {

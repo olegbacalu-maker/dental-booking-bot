@@ -57,13 +57,13 @@ const PAVEL: VisitFacts = {
   ],
   plan: [{ tooth: 46, proc: 'Implant', work: true }, { tooth: 45, proc: 'Obturație compozit', work: false },
     { tooth: 44, proc: 'Obturație compozit', work: false }],
-  docs: [], noshow: [], lab: [],
+  docs: [], noshow: [], late_cancel: [], lab: [],
 }
-const ANA: VisitFacts = { nth: 1, last: [], next: null, anam: false, denies: null, risks: [], plan: [], docs: [], noshow: [], lab: [] }
+const ANA: VisitFacts = { nth: 1, last: [], next: null, anam: false, denies: null, risks: [], plan: [], docs: [], noshow: [], late_cancel: [], lab: [] }
 /* Maria: анамнез собран, заявила, что ничем из списка не болеет —
    третье состояние колонки, дата опроса из данных сервера. */
 const MARIA: VisitFacts = { nth: 2, last: [{ date: '2025-11-03', what: 'Consultație' }], next: null, anam: true,
-  denies: '2025-11-03', risks: [], plan: [], docs: [], noshow: [], lab: [] }
+  denies: '2025-11-03', risks: [], plan: [], docs: [], noshow: [], late_cancel: [], lab: [] }
 
 const withBlocks = (blocks: DashBlock[]): DashCanvasModel =>
   ({ ...MODEL, columns: [{ ...MODEL.columns[0]!, blocks }] })
@@ -300,6 +300,47 @@ describe('день врача: неявки за 12 месяцев', () => {
     expect(rows(strip(1, 'b')).map((c) => c.textContent)).toEqual(['2 neprezentări'])
     expect(ns(strip(1, 'b'))!.title).toBe('2 neprezentări în 12 luni · Nu a venit: 02.09, 15.07')
     expect(strip(1, 'small').querySelector('.vf-ns')).toBeNull()
+  })
+})
+
+/* «поздняя» и «чья» решил сервер (меньше суток, отменил пациент); экран только называет, даты — от дня DAY */
+const LATE = ['2026-08-30', '2025-11-04']
+const lc = (el: Element) => el.querySelector<HTMLElement>('.vf-lc')
+
+describe('день врача: поздние отмены за 12 месяцев', () => {
+  it('нет поздних отмен — строки нет ни в потоке, ни в полосе', () => {
+    show({ 1: { ...PAVEL, noshow: NOSHOW }, 2: ANA })
+    expect(document.querySelector('.vf-lc')).toBeNull()
+  })
+
+  it('число румынской формой, песочные часы, тон предупреждения; кто и за сколько — в подсказке, другой год — с годом', () => {
+    show({ 1: { ...PAVEL, late_cancel: LATE.slice(0, 1) }, 2: { ...ANA, late_cancel: LATE } })
+    expect([lc(flow(1))!.textContent, lc(flow(1))!.title]).toEqual(['1 anulare târzie în 12 luni',
+      '1 anulare târzie în 12 luni · Anulate de pacient cu mai puțin de 24 de ore înainte: 30.08'])
+    expect([lc(flow(2))!.textContent, lc(flow(2))!.title]).toEqual(['2 anulări târzii în 12 luni',
+      '2 anulări târzii în 12 luni · Anulate de pacient cu mai puțin de 24 de ore înainte: 30.08, 04.11.2025'])
+    expect(lc(flow(1))!.className).toBe('vf-chip amber vf-lc')
+    expect(lc(flow(1))!.querySelector('path')!.getAttribute('d')).toBe(/d='([^']+)'/.exec(ICONS.hourglass)![1])
+  })
+
+  it('двадцать и больше — с «de»', () => {
+    show({ 1: { ...PAVEL, late_cancel: Array<string>(20).fill('2026-08-30') } })
+    expect(lc(flow(1))!.textContent).toBe('20 de anulări târzii în 12 luni')
+  })
+
+  it('место — сразу после неявок, до лаборатории и серого состояния анамнеза', () => {
+    show({ 2: { ...ANA, noshow: NOSHOW.slice(0, 1), late_cancel: LATE.slice(0, 1),
+      lab: [{ nr: 33, state: 'neprimita', due: null, work: '', lab: '' }] } })
+    expect(rows(flow(2)).map((c) => c.textContent).slice(0, 4)).toEqual(['1 neprezentare în 12 luni',
+      '1 anulare târzie în 12 luni', 'Laborator: neprimită', 'Anamneză necompletată'])
+  })
+
+  it('полоса: в строке имени коротко, без «în 12 luni»; строка имени есть и с одними поздними отменами', () => {
+    show({ 1: { ...PAVEL, anam: true, risks: [], denies: null, late_cancel: LATE.slice(0, 1) } })
+    expect(rows(strip(1, 'b')).map((c) => c.textContent)).toEqual(['1 anulare târzie'])
+    expect(lc(strip(1, 'b'))!.title)
+      .toBe('1 anulare târzie în 12 luni · Anulate de pacient cu mai puțin de 24 de ore înainte: 30.08')
+    expect(strip(1, 'small').querySelector('.vf-lc')).toBeNull()
   })
 })
 

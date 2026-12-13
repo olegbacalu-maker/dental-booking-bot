@@ -1,6 +1,7 @@
 """Действия дня через JSON: модель несёт всё для диалогов; отказ — кодом, один на все входы, удача — свежим днём."""
 import json
-from datetime import datetime, timedelta
+import sqlite3
+from datetime import datetime, timedelta, timezone
 
 from harness import TZ, Client, Clock, Result, Server, add_appt, appt_id, clinic_today, pid_by_phone
 
@@ -405,3 +406,86 @@ def suite_move_day(res: Result) -> None:
             r, j = move(thu, "10:00")
             res.check("отменённая на другой день не переносится — 409 mv_closed",
                       (r.status, j["code"]), (409, "mv_closed"))
+
+
+def _sql(s: Server, sql: str, *args) -> list:
+    con = sqlite3.connect(str(s.dir / "dental.db"), timeout=5)
+    try:
+        rows = con.execute(sql, args).fetchall()
+        con.commit()
+        return rows
+    finally:
+        con.close()
+
+
+def suite_cancel_by(res: Result) -> None:
+    """Кто отменил: выбор пишется со временем, «Redeschide» снимает, без выбора — «неизвестно», чужое слово — 422."""
+    from app.core.labels import CANCEL_BY_ASK, CANCEL_BY_LABEL
+    from app.db.schedule import CANCEL_BY
+
+    res.check("слова «кто отменил» — на каждое значение колонки, и только на них",
+              (sorted(CANCEL_BY_LABEL), sorted(CANCEL_BY_ASK)), (sorted(CANCEL_BY), sorted(CANCEL_BY)))
+    day = (clinic_today() + timedelta(days=3)).isoformat()
+    people = ("Ana Pacient", "Ion Clinica", "Vlad Necunoscut", "Rita Gresit", "Nae Nuvine", "Lia Link")
+    with Server() as s:
+        c = Client(s.url).login()
+        for i, who in enumerate(people):
+            add_appt(c, day, f"{9 + i:02d}:00", who, f"06916500{i}")
+        ids = {who: appt_id(c, day, who) for who in people}
+
+        def status(who: str, body: dict):
+            r = c.post_json(f"/api/schedule/appointments/{ids[who]}/status?date={day}", body)
+            return r.status, _j(r)["code"]
+
+        def marks(who: str) -> tuple:
+            return tuple(_sql(s, "SELECT status, cancel_by, cancelled_at IS NOT NULL FROM appointments "
+                                 "WHERE id = ?", ids[who])[0])
+
+        acts = _j(c.get(f"/api/schedule/day?date={day}"))["data"]["actions"]["confirmed"]
+        res.check("матрица: у «Anulează» визита — выбор «кто отменил», у прочих кнопок его нет",
+                  {a["to"]: [b["key"] for b in a.get("by", [])] for a in acts},
+                  {"waiting": [], "arrived": [], "done": [], "noshow": [], "cancelled": list(CANCEL_BY)})
+        res.check("отмена пациентом: кто и когда записаны",
+                  (status("Ana Pacient", {"to": "cancelled", "by": "pacient"}), marks("Ana Pacient")),
+                  ((200, ""), ("cancelled", "pacient", 1)))
+        res.check("отмена клиникой",
+                  (status("Ion Clinica", {"to": "cancelled", "by": "clinica"}), marks("Ion Clinica")),
+                  ((200, ""), ("cancelled", "clinica", 1)))
+        res.check("без выбора (старая вкладка) — «неизвестно», время есть",
+                  (status("Vlad Necunoscut", {"to": "cancelled"}), marks("Vlad Necunoscut")),
+                  ((200, ""), ("cancelled", None, 1)))
+        res.check("чужое слово — 422 bad, визит не отменён",
+                  (status("Rita Gresit", {"to": "cancelled", "by": "cineva"}), marks("Rita Gresit")),
+                  ((422, "bad"), ("confirmed", None, 0)))
+        res.check("«кто» у неявки не пишется",
+                  (status("Nae Nuvine", {"to": "noshow", "by": "pacient"}), marks("Nae Nuvine")),
+                  ((200, ""), ("noshow", None, 0)))
+        texts = [r[0] for r in _sql(s, "SELECT e.text FROM activity e JOIN patients p ON p.id = e.patient_id "
+                                       "WHERE e.kind = 'appt_status' AND p.name IN (?, ?, ?) ORDER BY e.id",
+                                    "Ana Pacient", "Ion Clinica", "Vlad Necunoscut")]
+        res.check("летопись называет, кто отменил; без выбора — прежняя строка",
+                  [t.split(":")[0] for t in texts],
+                  ["Vizită anulată de pacient", "Vizită anulată de clinică", "Vizită anulată"])
+        res.check("«Redeschide» снимает и кто, и когда",
+                  (status("Ana Pacient", {"to": "confirmed"}), marks("Ana Pacient")),
+                  ((200, ""), ("confirmed", None, 0)))
+
+        # пациент ответил «nu vin» ссылкой за трое суток, стойка нажала «Anulează» позже: отмена — от ответа
+        start = datetime.fromisoformat(_sql(s, "SELECT starts_at FROM appointments WHERE id = ?",
+                                            ids["Lia Link"])[0][0])
+        said = (start - timedelta(days=3)).astimezone(timezone.utc).isoformat(timespec="seconds")
+        stale = (start - timedelta(days=9)).astimezone(timezone.utc).isoformat(timespec="seconds")
+        for code, key, at in (("NVLNK2", "strftime('%Y-%m-%dT%H:%M:%SZ', starts_at)", said),
+                              ("NVOLD3", "'2020-01-01T09:00:00Z'", stale)):
+            _sql(s, "INSERT INTO sms_links(code, kind, appt_id, patient_id, starts_key, state, until_at, "
+                    f"created_at, answer_at) SELECT ?, 'confirm', id, patient_id, {key}, 'no', starts_at, ?, ? "
+                    "FROM appointments WHERE id = ?", code, at, at, ids["Lia Link"])
+        status("Lia Link", {"to": "cancelled", "by": "pacient"})
+        got = _sql(s, "SELECT cancelled_at FROM appointments WHERE id = ?", ids["Lia Link"])[0][0]
+        res.check("ответ «nu vin» ссылкой — время отмены; ссылка на прежнее начало визита не в счёт",
+                  datetime.fromisoformat(got), datetime.fromisoformat(said))
+        status("Lia Link", {"to": "confirmed"})
+        status("Lia Link", {"to": "cancelled", "by": "clinica"})
+        got = _sql(s, "SELECT cancelled_at FROM appointments WHERE id = ?", ids["Lia Link"])[0][0]
+        res.ok("отмена клиникой ответ ссылкой не берёт — время нажатия",
+               abs(datetime.fromisoformat(got) - datetime.now(timezone.utc)) < timedelta(minutes=2), got)

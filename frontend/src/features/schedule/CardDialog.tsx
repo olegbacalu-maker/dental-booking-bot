@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { AppLink } from '../../components/AppLink'
-import { when } from '../../components/confirm'
+import { whenAct } from '../../components/confirm'
 import { Icon } from '../../components/Icon'
 import { asApiError } from '../../services/api'
 import { useDialogFromOrigin, useKeepTop } from '../patients/card/dialog'
@@ -80,7 +80,7 @@ interface Props {
   onClose: () => void
   /** `true` — сохранено, окно закрывается; `false` — отказ, набранное остаётся. */
   onComment: (text: string) => Promise<boolean>
-  onStatus: (to: string) => Promise<boolean>
+  onStatus: (to: string, by?: string) => Promise<boolean>
   /** Отметка звонка: сегмент — только при `callable` сервера; окно остаётся открытым, отметка приезжает каналом. */
   onCall?: (result: CallResult) => Promise<boolean>
   /** Галочка «Vrea mai devreme» — строкой под отметкой звонка, когда сервер её положил
@@ -327,8 +327,8 @@ export function CardDialog({ open, id, card, actions, note = '', back, busy,
   /* Исход закрывает окно, кроме «Finalizat»: после него окно остаётся и
      предлагает следующий визит. Отказ оставляет окно как было. */
   const run = (a: StatusAction) => {
-    void when(a.confirm, () => {
-      void onStatus(a.to).then((ok) => {
+    void whenAct(a, (to, by) => {
+      void onStatus(to, by).then((ok) => {
         if (!ok) return
         if (a.to === DONE) setJustDone(true)
         else onClose()

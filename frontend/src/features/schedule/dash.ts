@@ -4,6 +4,7 @@
 import type { EarlierMark } from './waitlist'
 import type { DashData as StockDash } from '../stock/stock'
 import type { DashData } from '../lab/lab'
+import type { Choice } from '../../components/confirm'
 import type { ServerNotice } from '../../components/Notice'
 import { api } from '../../services/api'
 import type { FormService, NewAppt, NewNote, NoteView, VisitCardView } from './day'
@@ -200,6 +201,8 @@ export type DashActions = Record<string, {
   label: string
   /** Непусто — спросить подтверждение этим текстом. */
   confirm: string
+  /** У отмены — кнопки «кто отменил» вместо одного согласия. */
+  by?: Choice[]
 }[]>
 
 /** Что нужно диалогу пустого часа; не `form`: у модели дня `form` несёт ещё врачей, их часы и предвыбор. */
@@ -351,8 +354,8 @@ export const dash = {
   comment: (date: string, id: number, text: string) =>
     api.post<void>(`/schedule/appointments/${id}/comment${cmdQuery(date)}`,
       { comment: text }),
-  status: (date: string, id: number, to: string) =>
-    api.post<void>(`/schedule/appointments/${id}/status${cmdQuery(date)}`, { to }),
+  status: (date: string, id: number, to: string, by?: string) =>
+    api.post<void>(`/schedule/appointments/${id}/status${cmdQuery(date)}`, { to, ...(by ? { by } : {}) }),
   /* смена процедуры: команда без состояния, как статус — длительность и подпись приезжают каналом */
   service: (date: string, id: number, serviceId: string) =>
     api.post<void>(`/schedule/appointments/${id}/service${cmdQuery(date)}`,

@@ -496,7 +496,8 @@ async def cancel_appt(eid: int) -> str:
             return code
         if not row["gstatus"] or touched(row, a):
             return "gc_a_touched"
-        code = await sroutes._set_status(row["appt_id"], "cancelled")
+        # событие сняли в календаре клиники — отменила клиника, пациенту счёт не портит
+        code = await sroutes._set_status(row["appt_id"], "cancelled", by=db.CANCEL_CLINIC)
         if code:
             return code
         await _ack(row)

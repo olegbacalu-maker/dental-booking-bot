@@ -51,6 +51,10 @@ STATUS_LABEL = {
     "cancelled": "anulată",
 }
 
+# кто отменил визит, ключи — `db.CANCEL_BY`: слово летописи и выгрузки и кнопка выбора в вопросе отмены
+CANCEL_BY_LABEL = {"pacient": "de pacient", "clinica": "de clinică"}
+CANCEL_BY_ASK = {"pacient": "A anulat pacientul", "clinica": "A anulat clinica"}
+
 # звонок поверх «programată» меняет вид и слово, а не статус в базе; «cant» — пациент
 # нажал «Nu pot veni» в ссылке из SMS, сама программа ничего не отменяет
 CALL_LABEL = {"ok": "confirmată", "noanswer": "nu răspunde", "cant": "nu poate veni"}

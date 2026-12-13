@@ -31,14 +31,14 @@ export function ConfirmHost() {
     if (!d) return
     if (req) {
       showDialog(d)
-      ;(req.agree ? agreeRef : req.danger ? noRef : okRef).current?.focus()
+      ;(req.agree ? agreeRef : req.danger || req.choices ? noRef : okRef).current?.focus()
     } else {
       hideDialog(d)
     }
   }, [req])
 
   return (
-    <dialog ref={ref} className={`dp-ask${shown?.wide ? ' wide' : ''}`} aria-labelledby="dp-ask-text"
+    <dialog ref={ref} className={`dp-ask${shown?.wide ? ' wide' : ''}${shown?.choices ? ' pick' : ''}`} aria-labelledby="dp-ask-text"
       onClose={() => settle(false)}>
       {shown && (
         <>
@@ -67,10 +67,14 @@ export function ConfirmHost() {
             <button ref={noRef} type="button" className="pl-btn" onClick={() => settle(false)}>
               {shown.cancel ?? T.cancel}
             </button>
-            <button ref={okRef} type="button" className={`savebtn${shown.danger ? ' dp-ask-danger' : ''}`}
-              disabled={!ok} onClick={() => { if (ok) settle(true) }}>
-              {shown.ok ?? (shown.danger ? T.okDanger : T.ok)}
-            </button>
+            {shown.choices ? shown.choices.map((c) => (
+              <button key={c.key} type="button" className="savebtn" onClick={() => settle(c.key)}>{c.label}</button>
+            )) : (
+              <button ref={okRef} type="button" className={`savebtn${shown.danger ? ' dp-ask-danger' : ''}`}
+                disabled={!ok} onClick={() => { if (ok) settle(true) }}>
+                {shown.ok ?? (shown.danger ? T.okDanger : T.ok)}
+              </button>
+            )}
           </div>
         </>
       )}

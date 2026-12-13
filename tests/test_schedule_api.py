@@ -1,6 +1,7 @@
 """JSON API журнала: неделя, день «Programări», живой канал панели, команды — буквально на известном засеве."""
 import json
 import pathlib
+import sqlite3
 import sys
 import time
 from datetime import datetime, timedelta
@@ -1211,10 +1212,11 @@ def suite_doctor_day(res: Result) -> None:
                     {"tooth": 45, "proc": "Obturație compozit", "work": False}], True))
         # набор ключей, а не «нет debt»: деньги вернулись бы и под другим
         # именем (balance, sold), а у Pavel долг 700 есть — было бы что везти.
-        res.check("денег в фактах нет: ни debt, ни ключа сверх десяти",
+        res.check("денег в фактах нет: ни debt, ни ключа сверх одиннадцати",
                   sorted({k for v in x.values() for k in v}),
-                  ["anam", "denies", "docs", "lab", "last", "next", "noshow", "nth", "plan", "risks"])
+                  ["anam", "denies", "docs", "lab", "last", "late_cancel", "next", "noshow", "nth", "plan", "risks"])
         res.check("Pavel: неявки за 12 месяцев — одна; отмена — не неявка", p.get("noshow"), [past(20)])
+        res.check("Pavel: отмена без «кто отменил» — неизвестно чья, в поздние не идёт", p.get("late_cancel"), [])
         mark = lambda tag, state, due: {"nr": nrs[tag], "state": state, "due": due,  # noqa: E731
                                         "work": "Coroană", "lab": "Dental Lab Prim"}
         res.check("лаборатория: работа не в клинике — у врача заказа или без врача; срок первым; d3, отменённый "
@@ -1329,6 +1331,44 @@ def suite_doctor_day(res: Result) -> None:
                   ((md.get("extras") or {}).get(dor_id(md)["11:00"], {}).get("nth"), len(nd["11:00"] or [])), (1, 3))
         res.ok("неявки: два одинаковых запроса — одни факты",
                day_model(c, dd.isoformat(), doctor="d2")["extras"] == md["extras"])
+
+        # поздние отмены — тот же день dd: в счёт только «a anulat pacientul» меньше чем за сутки до начала
+        lid, ltel = "Lidia Anulari", "069300307"
+        cancels = ((past(5), "pacient"), (past(6), "clinica"), (past(7), ""), (past(4), "pacient"),
+                   (past(400), "pacient"), ((d0 + timedelta(days=7)).isoformat(), "pacient"))
+        for when, by in cancels:
+            add_appt(c, when, "08:00", lid, ltel)
+        # past(4): «nu vin» ссылкой за трое суток до начала — стойка нажала «Anulează» позже, отмена не поздняя
+        con = sqlite3.connect(str(s.dir / "dental.db"), timeout=5)
+        try:
+            con.execute(
+                "INSERT INTO sms_links(code, kind, appt_id, patient_id, starts_key, state, until_at, created_at, "
+                "answer_at) SELECT 'LDNVN4', 'confirm', id, patient_id, strftime('%Y-%m-%dT%H:%M:%SZ', starts_at), "
+                "'no', starts_at, starts_at, strftime('%Y-%m-%dT%H:%M:%S+00:00', starts_at, '-3 days') "
+                "FROM appointments WHERE id = ?", (appt_id(c, past(4), lid),))
+            con.commit()
+        finally:
+            con.close()
+        for when, by in cancels:
+            r = c.post_json(f"/api/schedule/appointments/{appt_id(c, when, lid)}/status",
+                            {"to": "cancelled", **({"by": by} if by else {})})
+            res.check(f"засев: отмена {when} ({by or 'без выбора'})", r.status, 200)
+        add_appt(c, dd.isoformat(), "14:00", lid, ltel)
+        ml = day_model(c, dd.isoformat(), doctor="d2")
+        lb = next(b for b in _blocks(ml["canvas"]) if b["kind"] == "appt" and b["name"] == lid)
+        res.check("поздние отмены: только пациентом и меньше чем за сутки; клиникой, без выбора, ответ ссылкой "
+                  "заранее, за сутки и раньше, старше 365 дней — не в счёт",
+                  (ml.get("extras") or {}).get(str(lb["id"]), {}).get("late_cancel"), [past(5)])
+        res.ok("поздние отмены: два одинаковых запроса — одни факты",
+               day_model(c, dd.isoformat(), doctor="d2")["extras"] == ml["extras"])
+        marks = lambda pid_, d_: _j(c.get(f"/api/schedule/patient/{pid_}/marks?date={d_}"))["data"]  # noqa: E731
+        dpid = next(b["pid"] for b in _blocks(ml["canvas"]) if b["kind"] == "appt" and b["name"] == dor)
+        res.check("окно записи: тот же счёт на день записи — неявки дня записи в счёт, отмены по тому же правилу",
+                  (marks(lb["pid"], dd.isoformat()), marks(dpid, dd.isoformat())),
+                  ({"noshow": [], "late_cancel": [past(5)]},
+                   {"noshow": [dd.isoformat(), back(10), back(60), back(365)], "late_cancel": []}))
+        res.check("окно записи: без входа — 401",
+                  Client(s.url).get(f"/api/schedule/patient/{lb['pid']}/marks?date={day}").status, 401)
 
         general = day_model(c, day)
         live = _j(c.get(f"/api/schedule/live?screen=panel&date={day}"))["data"]

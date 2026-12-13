@@ -243,7 +243,7 @@ def _seen_visits(rows: list) -> list:
 
 
 async def _visit_facts(d: date, rows: list, dk: str) -> dict:
-    """Факты карточки визита дня врача `dk` по id визита: риски, анамнез, план, визиты, бланки, лаборатория."""
+    """Факты карточки визита дня врача `dk` по id визита: риски, анамнез, план, визиты, бланки, неявки, лаборатория."""
     own = _seen_visits(rows)
     if not own:
         return {}
@@ -281,12 +281,23 @@ async def _visit_facts(d: date, rows: list, dk: str) -> dict:
             # то же правило, что у вкладки «Documente»: [{key, state none|stale, sign}], всё подписано — []
             "docs": forms.marks(f["docs"].get(pid, []), f["plan"].get(pid, []), anam, pdf_ok),
             # неявка позже этого визита — и в тот же день — ему счёт не портит
-            "noshow": [v["starts_at"].astimezone(eng.TZ).date().isoformat()
-                       for v in f["noshow"].get(pid, []) if v["starts_at"] < r["starts_at"]],
+            "noshow": _iso_days(v for v in f["noshow"].get(pid, []) if v["starts_at"] < r["starts_at"]),
+            "late_cancel": _iso_days(v for v in f["late"].get(pid, []) if v["starts_at"] < r["starts_at"]),
             # статус заказа — сегодняшний: на прошлом дне метка значит «до сих пор не в клинике»
             "lab": clab.visit_marks(orders.get(pid, []), r["id"], dk, d),
         }
     return out
+
+
+def _iso_days(rows) -> list[str]:
+    return [v["starts_at"].astimezone(eng.TZ).date().isoformat() for v in rows]
+
+
+async def _patient_marks(pid: int, d: date) -> dict:
+    """Окну записи на день `d`: неявки и поздние отмены пациента за 365 дней до конца дня — правило фактов дня врача."""
+    day_start = datetime(d.year, d.month, d.day, tzinfo=eng.TZ)
+    m = await db.patient_misses(pid, day_start, day_start + timedelta(days=1))
+    return {"noshow": _iso_days(m["noshow"]), "late_cancel": _iso_days(m["late"])}
 
 
 async def _panel_live(d: date, now: datetime, scope: str | None = None) -> dict:
@@ -713,9 +724,12 @@ async def _set_duration(appt_id: int, minutes: str) -> str:
             "closed": "dur_closed"}.get(code, code)
 
 
-async def _set_status(appt_id: int, to: str) -> str:
+async def _set_status(appt_id: int, to: str, by: str = "") -> str:
     """Смена исхода по ребру матрицы кнопок: «» — сделано (и повтор), иначе `bad`, `mv_gone`, `bad_step` или занятость."""
     if to not in {"waiting", "arrived", "done", "noshow", "cancelled", "confirmed"}:
+        return "bad"
+    # нет `by` — «не сообщали» (старая вкладка, заметка): отмена остаётся неизвестно чьей и в счёт не идёт
+    if by and by not in db.CANCEL_BY:
         return "bad"
     cur = await db.appointment_brief(appt_id)
     if cur is None:
@@ -730,7 +744,8 @@ async def _set_status(appt_id: int, to: str) -> str:
     # код отказа, а не «не получилось»: «занято у медика» и «у пациента уже
     # есть запись на этот час» чинятся по-разному, и регистратуре нужно
     # знать, ЧТО именно занято (см. db.set_status)
-    code = await db.set_status(appt_id, to, rooms=eng.room_plan(cur["doctor_id"]))
+    code = await db.set_status(appt_id, to, rooms=eng.room_plan(cur["doctor_id"]),
+                               by=(by or None) if to == "cancelled" and cur["source"] != "note" else None)
     if not code:
         # отмена живого визита освобождает его время; «не пришёл» — нет (место в прошлом)
         if to == "cancelled" and cur["status"] in db.ACTIVE_STATUSES and cur["source"] != "note":
