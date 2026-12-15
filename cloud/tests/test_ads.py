@@ -180,6 +180,9 @@ def suite_policy(res: Result) -> None:
     res.ok("политика § 2: Google Ads за тем же согласием, _gcl_au/_gcl_aw 90 de zile, без remarketing",
            all(x in flat for x in ("Google Ads", 'id="reclama"', "_gcl_au", "_gcl_aw", "90 de zile",
                                    "Nu folosim reclama personalizată (remarketing)")))
+    res.ok("политика § 2: события сайта для Google Analytics названы — нажатие на скачивание и отправка формы",
+           "dacă s-a apăsat butonul de descărcare a programului și dacă s-a trimis formularul „Solicită o "
+           "prezentare” (doar faptul trimiterii, fără datele din formular)" in flat)
     res.ok("политика § 2: выбор — кука dp_consent на домене, 12 luni; localStorage больше не обещан",
            f"<code>{ads.CONSENT_COOKIE}</code>" in flat and ads.CONSENT_DAYS == 365
            and "se ține minte 12 luni" in flat and "(localStorage), fără cookie" not in flat)

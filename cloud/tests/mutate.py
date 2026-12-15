@@ -819,6 +819,9 @@ MUTATIONS = [
      "../docs/site/privacy.html", "cloud.dentpilot.md) cookie-ul <code>_gcl_au</code> și, dacă ați venit",
      "cloud.dentpilot.md) cookie-uri și, dacă ați venit",
      ["test_ads.suite_policy"], "политика § 2: Google Ads"),
+    ("политика молчит о нажатии на скачивание, а сайт сообщает о нём Google Analytics",
+     "../docs/site/privacy.html", "dacă s-a apăsat butonul\n    de descărcare a programului și ", "",
+     ["test_ads.suite_policy"], "политика § 2: события сайта"),
     # --- вход в кабинет по-русски: язык ссылкой, дальше формой и кукой входа Google (test_cont_lang) ---
     ("вход по-русски: у сообщения шага входа нет русского текста",
      "app/entry_text.py", "    \"bad_code\": \"Код неверный или истёк — проверьте почту или запросите новый код.\",\n", "",
