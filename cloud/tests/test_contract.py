@@ -59,7 +59,10 @@ def suite(res: Result) -> None:
                config.SUPPORT_PHONE in page and config.SUPPORT_EMAIL in page
                and f"https://{host}/proba" in page)
         res.ok(f"{name}: в стиле сайта, со ссылками на условия и политику",
-               all(x in page for x in ("@font-face", 'class="top"', "<footer", "termeni.html", "privacy.html")))
+               all(x in page for x in ("@font-face", 'class="topbar"', "<footer", "termeni.html", "privacy.html")))
+        res.ok(f"{name}: кнопка скачивания раньше текста закона, рядом с ней — ссылка на закон, текст на месте",
+               0 < page.find('class="btn pri big" href="https://' + host + '/descarca"') < page.find('href="#legea-195"')
+               < page.find('id="legea-195"') < page.find("<!-- legea-195 -->") < page.find("datepersonale.md"))
     # Декларация поставщика (закон 195): её подписанный PDF едет в каждое письмо о
     # лицензии (DP_DECLARATION). Говорит ровно то, что п. 9 условий и § 5 политики:
     # подписанная бумага, разошедшаяся с договором, хуже, чем никакой.
