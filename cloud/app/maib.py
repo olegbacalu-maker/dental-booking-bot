@@ -11,6 +11,7 @@ import json
 import logging
 import re
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -142,12 +143,19 @@ def _payer_ip(value: str) -> str:
     return "" if ip.is_loopback else str(ip)
 
 
+def plain(text: str) -> str:
+    """Описание заказа латиницей без диакритики: буквы, цифры, пробел, дефис; ≤ DESCRIPTION_MAX."""
+    # описание становится назначением платежа MIA QR: с «ă», «—», «:» и «,» приложения других банков платёж не проводят
+    text = "".join(c for c in unicodedata.normalize("NFKD", text or "") if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[^A-Za-z0-9-]+", " ", text).split())[:DESCRIPTION_MAX].strip()
+
+
 def create(amount: int, order_id: str, description: str, email: str = "",
            client_ip: str = "") -> tuple[str, str]:
     """Checkout у maib → (checkoutId, адрес hosted-страницы, живёт PAY_TTL); orderInfo.id — наш reference."""
     base = config.BASE_URL.rstrip("/")
     body: dict = {"amount": float(amount), "currency": "MDL", "language": "ro",
-                  "orderInfo": {"id": order_id, "description": description[:DESCRIPTION_MAX]},
+                  "orderInfo": {"id": order_id, "description": plain(description)},
                   "callbackUrl": base + CALLBACK_PATH, "successUrl": base + OK_PATH, "failUrl": base + FAIL_PATH}
     payer = {}
     email = (email or "").strip()

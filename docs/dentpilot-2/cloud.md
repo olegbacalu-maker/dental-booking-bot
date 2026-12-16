@@ -548,7 +548,9 @@ Checkout; Олег 30.10: «даже лучше, что оплата на стр
 `docs.maibmerchants.md/checkout` (у страниц есть `.md`-версии; там же OpenAPI
 `checkout-swagger.json` и коллекция Postman): `POST /v2/auth/token`
 (clientId/clientSecret), `POST /v2/checkouts` (amount, MDL, ro, `orderInfo.id` =
-reference, `orderInfo.description` ≤ 125 знаков, `payerInfo` — e-mail клиники и
+reference, `orderInfo.description` ≤ 125 знаков, только латиница без диакритики,
+цифры, пробел и дефис (`maib.plain`: оно же — назначение платежа MIA QR, а с
+«ă», «—», «:», «,» другие банки платёж не проводят, проба 16.12.2026), `payerInfo` — e-mail клиники и
 IP, если они годны; callbackUrl/successUrl/failUrl) → checkoutId, checkoutUrl;
 статус — `GET /v2/checkouts/{id}`; возврат — `POST /v2/payments/{paymentId}/refund`
 (amount и reason обязательны). Callback — плоский JSON (checkoutId, paymentId,

@@ -1194,8 +1194,18 @@ def suite_wire(res: Result) -> None:
         body = fake.bodies[-1]
         res.ok("create: maib принял, checkoutId и checkoutUrl", cid in fake.pays and url.startswith(HOST), body)
         res.ok("описание ≤ 125 знаков, IPv6 и длинный e-mail переданы как есть (у Checkout нет предела 15/40)",
-               len(body["orderInfo"]["description"]) == 125 and body["payerInfo"] == {"email": "x" * 50 + "@example.md",
+               100 < len(body["orderInfo"]["description"]) <= 125 and body["payerInfo"] == {"email": "x" * 50 + "@example.md",
                                                                                       "ip": long_ip}, body)
+        res.check("описание — назначение платежа MIA QR: латиница без диакритики, цифры, пробел и дефис",
+                  [maib.plain(x) for x in (
+                      "DentPilot DP-2026-000003: abonament DentPilot Basic, 1 lună — Clinica Exemplu",
+                      "DentPilot DP-2026-000020: abonament DentPilot, notă comună pentru 3 clinici — „Ţară & Știință” S.R.L.",
+                      "DentPilot DP-2026-000021: pachet 100 SMS — Стоматология", "")],
+                  ["DentPilot DP-2026-000003 abonament DentPilot Basic 1 luna Clinica Exemplu",
+                   "DentPilot DP-2026-000020 abonament DentPilot nota comuna pentru 3 clinici Tara Stiinta S R L",
+                   "DentPilot DP-2026-000021 pachet 100 SMS", ""])
+        res.ok("create: в maib уходит очищенное описание",
+               body["orderInfo"]["description"].startswith("DentPilot DP-2026-000001 Clinica Stefan Voda Clinica"), body)
         heads = fake.heads[-1][2]
         res.ok("create: Bearer-токен и Content-Type application/json",
                heads.get("authorization") == f"Bearer {fake.token_value}"

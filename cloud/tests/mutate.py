@@ -18,6 +18,13 @@ SKIP = shutil.ignore_patterns(".venv", "__pycache__", "*.pyc", ".pytest_cache")
 # (что ломается, файл в cloud/, было, стало, наборы, кусок названия проверки, которая обязана покраснеть);
 # «было» — точный текст, ровно один раз: сдвинутое место — поправить строку пары, а не удалять её
 MUTATIONS = [
+    # --- описание заказа maib — назначение платежа MIA QR (test_maib.suite_wire) ---
+    ("maib: описание уходит с диакритикой и тире — QR в других банках не проводится",
+     "app/maib.py", '"description": plain(description)}', '"description": description[:DESCRIPTION_MAX]}',
+     ["test_maib.suite_wire"], "create: в maib уходит очищенное описание"),
+    ("maib: в описании остаются двоеточие и запятая",
+     "app/maib.py", "[^A-Za-z0-9-]+", "[^A-Za-z0-9:,-]+",
+     ["test_maib.suite_wire"], "описание — назначение платежа MIA QR"),
     # --- вид SMS на сервере назван в документах (test_contract) ---
     ("SMS: DPA 3.2 не называет вид сообщения среди того, что остаётся",
      "../docs/dentpilot-2/contract/dpa.html",
