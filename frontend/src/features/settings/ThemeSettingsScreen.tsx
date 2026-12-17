@@ -18,9 +18,9 @@ const T = {
   cardWhere: 'Se aplică pe panoul principal și în Programări.',
   odo: 'Butonul odontogramei pe programări',
   odoHint:
-    'Dintele din colțul programării deschide odontograma pacientului. Fără bifă, ' +
-    'butonul nu apare pe panoul principal și în Programări; odontograma rămâne în ' +
-    'meniul programării (clic dreapta).',
+    'Dintele din colțul programării deschide odontograma pacientului, pe panoul principal și în ' +
+    'Programări. Pe tabletă și pe ecranele tactile, „La trecerea mouse-ului” înseamnă vizibil mereu. ' +
+    'Orice ați alege, odontograma rămâne în meniul programării (clic dreapta).',
   color: 'Culoare principală',
   customTitle: 'Culoare personalizată',
   hint:
@@ -60,6 +60,16 @@ function CardSample({ kind }: { kind: string }) {
   return kind === 'time'
     ? <span className="cv"><em>09:00–10:00</em><b>Ana Popescu</b><small>Control</small></span>
     : <span className="cv"><b>Ana Popescu</b><small>09:00 · 60′ · Control</small></span>
+}
+
+/** Образец кнопки зуба — той же карточкой; «при наведении» показывает её бледной, а под мышью целиком. */
+function OdoSample({ kind }: { kind: string }) {
+  return (
+    <span className={`cv odo-${kind}`}>
+      <b>Ana Popescu</b><small>09:00 · 60′</small>
+      {kind !== 'off' && <Icon name="tooth" />}
+    </span>
+  )
 }
 
 /** Живой предпросмотр: переменные :root — ровно те, что сервер посчитал. */
@@ -138,7 +148,7 @@ export function ThemeSettingsScreen({ navigate = defaultNavigate }: Props) {
          обновил бы только следующий документ, а сетки этой вкладки должны
          открыться уже в новом виде (перемер подписан на атрибут — dashFx) */
       document.documentElement.dataset.card = r.data.card
-      document.documentElement.dataset.odo = r.data.odo_btn ? 'on' : 'off'
+      document.documentElement.dataset.odo = r.data.odo_btn
       /* полоса меню окна Tauri — в новый цвет клиники сразу, не со следующего
          документа (без оболочки — ничего) */
       shellCtxChanged()
@@ -268,11 +278,21 @@ export function ThemeSettingsScreen({ navigate = defaultNavigate }: Props) {
               ))}
             </div>
             <p className="hint">{T.cardWhere}</p>
-            <label className="th-topbar">
-              <input type="checkbox" name="odo_btn" checked={f.odo_btn} disabled={busy}
-                onChange={(e) => change({ odo_btn: e.target.checked })} />
-              {T.odo}
-            </label>
+
+            <h3 className="th-h">{T.odo}</h3>
+            <div className="th-opts">
+              {data.odo_modes.map((o) => (
+                <label key={o.key} className="th-opt">
+                  <input type="radio" name="odo_btn" value={o.key} checked={f.odo_btn === o.key}
+                    disabled={busy} onChange={() => change({ odo_btn: o.key })} />
+                  <span className="th-box">
+                    <OdoSample kind={o.key} />
+                    <span>{o.label}</span>
+                  </span>
+                  <small>{o.hint}</small>
+                </label>
+              ))}
+            </div>
             <p className="hint">{T.odoHint}</p>
 
             <h3 className="th-h">{T.color}</h3>

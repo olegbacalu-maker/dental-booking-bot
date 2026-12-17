@@ -37,7 +37,12 @@ const THEME: ThemeData = {
     modern: { '#0E9F8A': { '--teal': '#0E9F8A' }, '#7C3AED': { '--teal': '#7C3AED' } },
     calm: { '#0E9F8A': { '--teal': '#0E9F8A' }, '#7C3AED': { '--teal': '#7C3AED' } },
   },
-  logo: null, logo_topbar: false, odo_btn: true, logo_max_mb: 2,
+  logo: null, logo_topbar: false, odo_btn: 'hover', logo_max_mb: 2,
+  odo_modes: [
+    { key: 'on', label: 'Mereu', hint: 'pe fiecare programare' },
+    { key: 'hover', label: 'La trecerea mouse-ului', hint: 'sub mouse' },
+    { key: 'off', label: 'Ascuns', hint: 'nu apare' },
+  ],
 }
 
 const ok = <T,>(data: T, code = '', text = ''): ApiResult<T> => ({ data, code, text, tone: 'ok' })
@@ -98,7 +103,7 @@ describe('ThemeSettingsScreen', () => {
     expect(await screen.findByText('Aspectul clinicii a fost salvat')).toBeTruthy()
     expect(post).toHaveBeenCalledWith('/settings/theme', {
       style: 'calm', primary: '#7C3AED', custom: '#0E9F8A', logo_topbar: false, menu: 'brand', font: 'inter',
-      card: 'name', odo_btn: true,
+      card: 'name', odo_btn: 'hover',
     })
   })
 
@@ -118,7 +123,7 @@ describe('ThemeSettingsScreen', () => {
     expect(await screen.findByText('Aspectul salvat')).toBeTruthy()
     expect(post).toHaveBeenCalledWith('/settings/theme', {
       style: 'modern', primary: '#0E9F8A', custom: '#0E9F8A', logo_topbar: false, menu: 'neutral', font: 'system',
-      card: 'name', odo_btn: true,
+      card: 'name', odo_btn: 'hover',
     })
   })
 
@@ -130,7 +135,7 @@ describe('ThemeSettingsScreen', () => {
     await screen.findByText('Modern')
     expect((screen.getByDisplayValue('name') as HTMLInputElement).checked).toBe(true)
     /* образец «времени впереди» несёт интервал, «имени впереди» — нет */
-    const samples = [...document.querySelectorAll('.th-box .cv')].map((s) => s.textContent)
+    const samples = [...document.querySelectorAll('.th-box .cv:not([class*="odo-"])')].map((s) => s.textContent)
     expect(samples).toEqual(['Ana Popescu09:00 · 60′ · Control', '09:00–10:00Ana PopescuControl'])
     fireEvent.click(screen.getByDisplayValue('time'))
     /* до сохранения сетки этой вкладки остаются в прежнем виде */
@@ -141,22 +146,30 @@ describe('ThemeSettingsScreen', () => {
     expect(document.documentElement.dataset.card).toBe('time')
   })
 
-  it('кнопка зуба на программах: галочка из ответа, снятие уезжает в сохранение и сразу ложится атрибутом документа', async () => {
+  it('кнопка зуба: три варианта из ответа, выбор уезжает в сохранение и сразу ложится атрибутом документа', async () => {
     get.mockResolvedValueOnce(ok(THEME))
-    post.mockResolvedValueOnce(ok({ ...THEME, odo_btn: false }, 'ok_theme', 'Aspectul salvat'))
-    document.documentElement.dataset.odo = 'on'
+    document.documentElement.dataset.odo = 'hover'
     open()
     await screen.findByText('Modern')
-    const box = screen.getByLabelText('Butonul odontogramei pe programări') as HTMLInputElement
-    expect(box.checked).toBe(true)
-    fireEvent.click(box)
-    /* до сохранения сетки этой вкладки остаются как были */
-    expect(document.documentElement.dataset.odo).toBe('on')
-    fireEvent.click(screen.getByRole('button', { name: 'Salvează' }))
-    expect(await screen.findByText('Aspectul salvat')).toBeTruthy()
-    expect(post).toHaveBeenCalledWith('/settings/theme', expect.objectContaining({ odo_btn: false }))
-    expect(document.documentElement.dataset.odo).toBe('off')
-    expect((screen.getByLabelText('Butonul odontogramei pe programări') as HTMLInputElement).checked).toBe(false)
+    const group = [...document.querySelectorAll<HTMLInputElement>('input[name="odo_btn"]')]
+    expect(group.map((i) => [i.type, i.value, i.checked])).toEqual(
+      [['radio', 'on', false], ['radio', 'hover', true], ['radio', 'off', false]])
+    /* образец: скрытая кнопка не нарисована, у двух других зуб есть */
+    expect(group.map((i) => document.querySelectorAll(`.cv.odo-${i.value} svg`).length)).toEqual([1, 1, 0])
+    const hint = screen.getByText(/Dintele din colțul programării/).textContent ?? ''
+    expect(hint).toContain('Pe tabletă')
+    expect(hint).toContain('clic dreapta')
+    for (const v of ['off', 'on', 'hover']) {
+      const was = document.documentElement.dataset.odo
+      post.mockResolvedValueOnce(ok({ ...THEME, odo_btn: v }, 'ok_theme', `Salvat ${v}`))
+      fireEvent.click(document.querySelector(`input[name="odo_btn"][value="${v}"]`)!)
+      /* до сохранения сетки этой вкладки остаются как были */
+      expect(document.documentElement.dataset.odo).toBe(was)
+      fireEvent.click(screen.getByRole('button', { name: 'Salvează' }))
+      expect(await screen.findByText(`Salvat ${v}`)).toBeTruthy()
+      expect(post).toHaveBeenLastCalledWith('/settings/theme', expect.objectContaining({ odo_btn: v }))
+      expect(document.documentElement.dataset.odo).toBe(v)
+    }
   })
 
   it('логотип: загрузка multipart, галочка шапки, удаление', async () => {
@@ -176,7 +189,7 @@ describe('ThemeSettingsScreen', () => {
     expect(await screen.findByText('Aspectul salvat')).toBeTruthy()
     expect(post).toHaveBeenCalledWith('/settings/theme', {
       style: 'modern', primary: '#0E9F8A', custom: '#0E9F8A', logo_topbar: true, menu: 'brand', font: 'inter',
-      card: 'name', odo_btn: true,
+      card: 'name', odo_btn: 'hover',
     })
     /* удаление логотипа спрашивает; без хоста окна — через confirm браузера */
     vi.spyOn(window, 'confirm').mockReturnValueOnce(true)

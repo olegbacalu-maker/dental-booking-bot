@@ -1702,6 +1702,10 @@
  .th-box .cv b{display:block;font-size:var(--fs-s);font-weight:600;color:var(--text)}
  .th-box .cv small{display:block;margin:0;font-size:var(--fs-micro);line-height:1.25;color:var(--text2);
    overflow:hidden;text-overflow:ellipsis}
+ .th-box .cv[class*="odo-"]{position:relative}
+ .th-box .cv>svg{position:absolute;right:6px;top:50%;width:18px;height:18px;margin-top:-9px;color:var(--teal-d)}
+ .th-box .cv.odo-hover>svg{opacity:.3;transition:opacity var(--dur-fast) ease}
+ .th-opt:hover .cv.odo-hover>svg{opacity:1}
  /* ---------- движение ----------
     Входные анимации — только под .anim (класс снимает панель дня); без .anim элемент в конечном виде. */
  @keyframes dp-bar{from{width:0}}
