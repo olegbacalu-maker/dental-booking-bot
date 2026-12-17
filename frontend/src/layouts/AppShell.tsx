@@ -246,7 +246,8 @@ function Topbar({ m, onNew, full }: TopbarProps) {
         )
         : <div style={{ flex: 1 }} />}
       {canAdd && (
-        <AppLink className="newbtn" href={addHref} onClick={click}>
+        <AppLink className="newbtn" href={addHref} onClick={click}
+          {...(full ? { title: T.newAppt, 'aria-label': T.newAppt } : {})}>
           <span className="plus">+</span><span className="nb-t">{T.newAppt}</span>
         </AppLink>
       )}

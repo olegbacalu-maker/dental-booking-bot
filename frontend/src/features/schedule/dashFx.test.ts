@@ -146,6 +146,28 @@ describe('dashFx — ступени сжатия блока', () => {
       createElement('div', { key: i, className: 'gappt', 'data-h': h })))
   }
 
+  it('раскладка вокруг сетки сменилась («Ecran complet»), модель та же — ступени перемерены', () => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true, get() { return (this as HTMLElement).classList.contains('gappt') ? NEED(this) : 0 },
+    })
+    let room = 26
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+      configurable: true, get() { return (this as HTMLElement).classList.contains('gappt') ? room : 0 },
+    })
+    const heights = [0]
+    function Grid({ refit }: { refit: unknown }) {
+      const body = useRef<HTMLDivElement>(null)
+      useFitAppts(body, 0, heights, '', null, null, 0, null, 'on', refit)
+      return createElement('div', { ref: body }, createElement('div', { className: 'gappt' }))
+    }
+    const { container, rerender } = render(createElement(Grid, { refit: null }))
+    const cls = () => (container.querySelector('.gappt') as HTMLElement).className
+    expect(cls()).toContain('slim')
+    room = 90
+    rerender(createElement(Grid, { refit: document.body }))
+    expect(cls()).not.toContain('slim')
+  })
+
   it('две строки — раньше одной: блок берёт самый полный вид, какой влез', () => {
     /* две строки — разновидность сжатого вида (`slim duo`), не своя ступень: правила `:not(.slim)` её не задевают */
     Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {

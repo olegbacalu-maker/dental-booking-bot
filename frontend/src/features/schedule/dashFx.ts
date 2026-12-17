@@ -211,7 +211,7 @@ const VF_LEGIBLE = 24
 /** Ступени сжатия блока мимо React (classList): всё, что меняет className без новой модели, — в зависимостях. */
 export function useFitAppts(
   body: React.RefObject<HTMLDivElement | null>, tick: number, deps: unknown, view = '',
-  marks: unknown = null, marks2: unknown = null, zoom = 0, marks3: unknown = null, odo: OdoMode = 'on',
+  marks: unknown = null, marks2: unknown = null, zoom = 0, marks3: unknown = null, odo: OdoMode = 'on', refit: unknown = null,
 ): void {
   useLayoutEffect(() => {
     const gb = body.current
@@ -231,7 +231,7 @@ export function useFitAppts(
         fitSteps(a)
       }
     }
-  }, [body, tick, deps, view, marks, marks2, zoom, marks3, odo])
+  }, [body, tick, deps, view, marks, marks2, zoom, marks3, odo, refit])
 }
 
 function fitSteps(a: HTMLElement): void {

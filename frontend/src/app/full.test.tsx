@@ -136,6 +136,8 @@ describe('«Ecran complet» дня журнала', () => {
     expect(top.filter((c) => /dp-fs-|newbtn|dp-bell/.test(c)))
       .toEqual(['dp-fs-sep', 'dp-fs-find', 'newbtn', 'dp-bell', 'dp-fs-out'])
     expect(document.querySelector('.dp-dh-r [aria-label="Excel"]')).toBeNull()
+    /* на узком окне от записи остаётся «+»: имя — у ссылки, не у спрятанной подписи */
+    expect(document.querySelector('.top .newbtn')?.getAttribute('aria-label')).toBe('Programare nouă')
     expect(inBtn()).toBeNull()
     expect(document.activeElement).toBe(outBtn())
     /* сетка та же: день не перечитывался */

@@ -2171,9 +2171,12 @@ dialog.dp-oss { width: 1060px; }
   height: var(--full-top); flex-basis: var(--full-top); padding: 0 var(--sp-3); gap: var(--sp-2);
   border-top-left-radius: 0; box-shadow: none;
 }
-.main.dp-full > .top > * { --h-ctl: var(--dh); }
+/* сжимается только строка дня — её сводка прячет невлезшее; кнопки справа держат размер */
+.main.dp-full > .top > * { --h-ctl: var(--dh); flex-shrink: 0; }
 .main.dp-full > .top > form.searchf, .main.dp-full > .top > .tb-logo, .main.dp-full > .top > .who { display: none; }
-.dp-react-root.dp-fs-slot > .nav.dp-daynav.dp-dayhead { flex: 1 1 auto; min-width: 0; margin: 0; }
+/* строка одна: перенесённый ряд вылез бы из строки режима поверх сетки; невлезшее прячет сводка */
+.dp-react-root.dp-fs-slot > .nav.dp-daynav.dp-dayhead { flex: 1 1 auto; min-width: 0; margin: 0; flex-wrap: nowrap; }
+.dp-fs-slot > .dp-dayhead .dp-dh-r { flex-wrap: nowrap; }
 .main.dp-full > .content { padding: var(--sp-2) var(--sp-3); }
 .main.dp-full > .content > h1, .main.dp-full > .content > .sub, .main.dp-full > .content > .nav,
 .main.dp-full .dp-react-root > .dp-dayhint, .main.dp-full .dp-react-root > .dp-dl { display: none; }
@@ -2193,6 +2196,11 @@ dialog.dp-oss { width: 1060px; }
 @media (max-width: 1700px) {
   .top .dp-fs-find { width: var(--h-ctl); padding: 0; justify-content: center; color: var(--text2); }
   .top .dp-fs-find span { display: none; }
+}
+/* на 1366 с меткой лаборатории подпись записи не влезает: «+», слова — в подсказке, как у поиска и колокольчика */
+@media (max-width: 1599px) {
+  .main.dp-full > .top .newbtn { width: var(--h-ctl); padding: 0; justify-content: center; }
+  .main.dp-full > .top .newbtn .nb-t { display: none; }
 }
 /* выход — языком неполного выбора врачей: экран сейчас не в обычном виде */
 .top .dp-fs-out {

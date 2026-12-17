@@ -119,8 +119,9 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
   useFitGrid(body, rail, model.hours.length, scale.cell, keep, refit)
   /* смена режима: час посреди окна запоминается до перекладки и остаётся посреди окна после */
   useEffect(() => beforeFull(() => { keep.current = midOf(body.current) }), [])
-  /* `fresh`, `moved` и `vin` меняют className блока без новой модели — и стёрли бы ступени */
-  useFitAppts(body, waits ? waitTick : 0, model, view, fresh, moved, zoom, vin, odo)
+  /* `fresh`, `moved` и `vin` меняют className блока без новой модели — и стёрли бы ступени; после `refit` колонки
+     другой ширины — ступени тоже */
+  useFitAppts(body, waits ? waitTick : 0, model, view, fresh, moved, zoom, vin, odo, refit)
   /* блок, сменивший место, доезжает сдвигом: только transform, ступень сжатия не трогает */
   useFlip(body, model, '.gappt', '--dur', settleTile)
   /* отклик блоков на курсор и перенос, очередь появления на открытии дня */
