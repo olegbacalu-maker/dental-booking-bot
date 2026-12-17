@@ -97,12 +97,14 @@ REASONS = {
     "tel_zero": "zero adăugat la începutul telefonului",
     "tel_foreign": "număr străin, păstrat cum este în fișier",
     "tel_bad": "telefon necitit („{}”), trecut în notițe",
+    "tel_excel": "telefon stricat de Excel („{}”) — luați numărul din fișierul original",
     "tel_more": "al doilea telefon trecut în notițe",
     "bd_bad": "data nașterii necitită („{}”)",
     "bd_year": "doar anul nașterii",
     "bd_serial": "data nașterii citită dintr-un număr Excel, verificați",
     "idnp_zero": "zero adăugat la începutul IDNP",
     "idnp_len": "IDNP nu are 13 cifre („{}”), lăsat gol",
+    "idnp_excel": "IDNP stricat de Excel („{}”), lăsat gol — luați-l din fișierul original",
     "idnp_check": "cifra de control a IDNP nu corespunde, verificați",
     "gender_bad": "genul necitit („{}”)",
     "doc_unknown": "medicul „{}” nu este în lista clinicii, trecut în notițe",
@@ -357,11 +359,17 @@ def _numbers(chunk: str) -> list[str]:
     return out
 
 
+# «3.73691E+10», «3,73691E+10»: хвост номера округлён, и цифры записи складываются в чужой номер
+_SCIENTIFIC = re.compile(r"(?<![\w.])\d{1,3}(?:[.,]\d+)?E\+?\d{1,2}(?!\w)", re.I)
+
+
 def phones(values: list) -> tuple[list[str], list[tuple]]:
     """Номера в виде клиники (`069123456`); два столбца с одним номером — один номер."""
     out, notes, seen = [], [], set()
     for raw in values:
-        parts = [p for chunk in re.split(r"[;,/\n]", str(raw)) for p in _numbers(chunk)]
+        text = str(raw)
+        notes += [("tel_excel", m) for m in _SCIENTIFIC.findall(text)]
+        parts = [p for chunk in re.split(r"[;,/\n]", _SCIENTIFIC.sub(";", text)) for p in _numbers(chunk)]
         for part in parts:
             d = db._digits(part)
             if not d:
@@ -562,10 +570,13 @@ def _record(line: int, raw: dict, doctors: Doctors, ctx: dict | None = None) -> 
     if raw.get("idnp"):
         src = one("idnp")
         idn = db._digits(src)
-        if len(idn) == 12:
+        damaged = _SCIENTIFIC.search(src)
+        if len(idn) == 12 and not damaged:
             idn = "0" + idn
             w.append(("idnp_zero", ""))
-        if len(idn) != 13:
+        if damaged:
+            w.append(("idnp_excel", src[:30]))
+        elif len(idn) != 13:
             w.append(("idnp_len", src[:30]))
         else:
             rec["idnp"] = idn

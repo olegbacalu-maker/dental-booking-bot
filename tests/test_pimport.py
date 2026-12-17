@@ -283,6 +283,29 @@ def suite_read(res: Result) -> None:
     res.check("непрочитанное остаётся непрочитанным", (ph(["12345"]), ph(["060 000"])),
               (([], [("tel_bad", "12345")]), ([], [("tel_bad", "060 000")])))
 
+    sci = ["3.73691112E+10", "3.73691E+10", "3,73691E+10", "3,73691112E+10", "3.73691E10", "3.73691e+10", "4E+10"]
+    res.check("номер, который Excel сохранил как «3.73691E+10», номером не становится — ни одной его цифры",
+              [ph([x]) for x in sci], [([], [("tel_excel", x)]) for x in sci])
+    res.check("испорчен один номер ячейки — второй прочитан",
+              [ph([x]) for x in ("3,73691E+10, 069555101", "069555101 / 3.73691E+10", "+3.73691E+10; 022555104")],
+              [(["069555101"], [("tel_excel", "3,73691E+10")]), (["069555101"], [("tel_excel", "3.73691E+10")]),
+               (["022555104"], [("tel_excel", "3.73691E+10")])])
+    whole = S.excel_book([("S", [["Nume", "Telefon", "IDNP"], ["Test Unu", 37369555101.0, 2001234567891.0],
+                                 ["Test Doi", "3.73691E+10", "2.0012345678E+12"],
+                                 ["Test Trei", "", "2.001234567E+12"]], [])])
+    _t, _r, recs = recs_of(whole)
+    res.check("то же число в ячейке .xlsx целое: телефон и IDNP читаются до последней цифры",
+              (recs[0]["phone"], recs[0]["idnp"], recs[0]["notes_w"]), ("069555101", "2001234567891", []))
+    res.check("испорченные телефон и IDNP: фиша без них, слова свои, в заметки цифры не уходят",
+              [(x["err"], x["phone"], x["idnp"], x["notes"], x["notes_w"]) for x in recs[1:]],
+              [("", "", "", "", [("tel_excel", "3.73691E+10"), ("idnp_excel", "2.0012345678E+12")]),
+               ("", "", "", "", [("idnp_excel", "2.001234567E+12")])])
+    _t, _r, recs = recs_of("Nume;Telefon\nTest Unu;3,73691E+10\n".encode(), "a.csv")
+    pi.analyse(recs, [], [])
+    res.check("строка с испорченным телефоном — «Cu observații», причина словами",
+              (pi.group_of(recs[0]), [pi.why(*n) for n in recs[0]["notes_w"]]),
+              ("noted", ["telefon stricat de Excel („3,73691E+10”) — luați numărul din fișierul original"]))
+
     res.check("шапка «как в жизни»: «Дата рожд.» и «Notă» узнаются, «Vârstă» и «Nr.» — нет",
               g(["Nr.", "ФИО", "Tel.", "Дата рожд.", "IDNP", "Пол", "Адрес", "Notă", "Vârstă"]),
               {1: "full", 2: "phone", 3: "birth", 4: "idnp", 5: "gender", 6: "address", 7: "notes"})
