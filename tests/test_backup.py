@@ -4,11 +4,14 @@
 import ast
 import io
 import json
+import os
 import pathlib
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
+import threading
 import time
 import zipfile
 from datetime import datetime, time as dtime, timedelta
@@ -607,6 +610,194 @@ def suite_failure(res: Result) -> None:
         _rmtree_settled(d)
         if dest.exists():
             _rmtree_settled(dest)
+
+
+# ---------- 5b. две копии разом: пишет одна ----------
+
+# Писателя архива держит проба: сколько их внутри разом, решает она, а не скорость машины.
+_WRITERS_CODE = """
+import asyncio, json, os, pathlib, sys, threading
+from app import db, engine as eng
+from app.core import backup, backup_loop as bl
+
+dest = pathlib.Path(sys.argv[1])
+eng.CONFIG = {**(eng.CONFIG or {}), "backup": {"folder": str(dest)}}
+os.environ[bl.PASS_KEY] = sys.argv[2]
+real, out = backup.write_encrypted, {}
+seen = {"live": 0, "peak": 0, "n": 0, "fail": False}
+entered, gate = threading.Event(), threading.Event()
+
+def writer(*a):
+    seen["live"] += 1
+    seen["n"] += 1
+    seen["peak"] = max(seen["peak"], seen["live"])
+    entered.set()
+    try:
+        gate.wait(20)
+        n = real(*a)
+        if seen["fail"]:
+            raise OSError("disc plin")
+        return n
+    finally:
+        seen["live"] -= 1
+
+async def inside():
+    while not entered.is_set():
+        await asyncio.sleep(0.01)
+
+async def press(limit=30):
+    try:
+        return await asyncio.wait_for(bl.run_external(), limit) or "ok"
+    except asyncio.TimeoutError:
+        return "silent"
+    except getattr(bl, "ExtBusy", ()):
+        return "busy"
+
+def files():
+    return {p.name: p.read_bytes().hex() for p in dest.iterdir()}
+
+async def main():
+    await db.init([])
+    try:
+        await probe()
+    finally:
+        await db.close()
+
+async def probe():
+    backup.write_encrypted = writer
+    bl._s["local_at"] = bl._now()
+    cycle = asyncio.create_task(bl.tick())
+    await inside()
+    button = asyncio.create_task(press())
+    await asyncio.sleep(0.5)
+    out["inside"] = seen["live"]
+    gate.set()
+    await asyncio.wait_for(asyncio.gather(cycle, button), 30)
+    out["follow"] = [button.result(), seen["n"], seen["peak"]]
+
+    entered.clear(); gate.clear()
+    bl.EXT_WAIT = 0.3
+    first = asyncio.create_task(press())
+    await inside()
+    out["busy"] = await press(10)
+    bl._s["ext_ok_at"] = bl._s["ext_try_at"] = None
+    n = seen["n"]
+    bl.EXT_WAIT = 30
+    cycle = asyncio.create_task(bl.tick())
+    await asyncio.wait([cycle], timeout=5)
+    out["cycle"] = [cycle.done(), seen["n"] - n]
+    gate.set()
+    await asyncio.wait_for(asyncio.gather(first, cycle), 30)
+    out["after"] = [first.result(), await press()]
+
+    before = files()
+    seen["fail"] = True
+    out["failed"] = await press()
+    left = files()
+    out["kept"] = bool(before) and all(left.get(k) == v for k, v in before.items())
+    out["extra"] = sorted(set(left) - set(before))
+    out["err"] = bl._s["ext_err"]
+    eng.CONFIG["backup"]["folder"] = ""
+    out["unset"] = await press()
+    print(json.dumps(out))
+
+asyncio.run(main())
+"""
+
+
+def suite_one_writer(res: Result) -> None:
+    """Внешний архив пишет кто-то один; кнопка ждёт цикл и делает свою копию, цикл кнопку не ждёт."""
+    d = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_one_"))
+    dest = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_onedest_"))
+    shutil.copy(FIXTURES / "clinic_test.json", d / "clinic.json")
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8", "CLINIC_CONFIG": str(d / "clinic.json"),
+           "DATABASE_URL": f"sqlite:///{d / 'dental.db'}", "DENTART_ENV_FILE": str(d / "dental.env")}
+    try:
+        p = subprocess.run([sys.executable, "-c", _WRITERS_CODE, str(dest), PW], cwd=BOT, env=env,
+                           capture_output=True, text=True, encoding="utf-8", timeout=120)
+        if not res.ok("якорь: проба дошла до конца", p.returncode == 0 and p.stdout.strip(),
+                      f"код {p.returncode}: {p.stderr[-600:]}"):
+            return
+        got = json.loads(p.stdout.strip().splitlines()[-1])
+        res.check("цикл пишет — кнопка ждёт снаружи", got["inside"], 1)
+        res.check("потом делает свою копию: удача, копий две, разом — одна", got["follow"], ["ok", 2, 1])
+        res.check("чужая копия дольше предела — ответ «занято», а не молчание", got["busy"], "busy")
+        res.check("цикл кнопку не ждёт и второй копии не начинает", got["cycle"], [True, 0])
+        res.check("после «занято» замок свободен", got["after"], ["ok", "ok"])
+        res.ok("неудачная копия называет причину", got["failed"] == got["err"] == "disc plin", repr(got["failed"]))
+        res.ok("и прежние архивы не тронуты", got["kept"], "архив пропал или переписан")
+        res.check("огрызков от неё нет", got["extra"], [])
+        res.ok("папку сняли, пока ждали, — не «готово»", got["unset"] not in ("ok", "busy"), got["unset"])
+    finally:
+        _rmtree_settled(d)
+        _rmtree_settled(dest)
+
+
+def _wrong(path: pathlib.Path, want: int) -> str:
+    """Чем плох архив; пусто — открывается, все записи целы, пациентов `want`."""
+    import pyzipper
+    tmp = path.with_suffix(".probe.db")
+    try:
+        with pyzipper.AESZipFile(path) as z:
+            z.setpassword(PW.encode())
+            if (bad := z.testzip()) is not None:
+                return f"запись {bad}"
+            tmp.write_bytes(z.read("data/dental.db"))
+        n = _count(tmp)
+        return "" if n == want else f"пациентов {n}, а не {want}"
+    except Exception as e:                      # noqa: BLE001 — битый архив падает чем угодно
+        return repr(e)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def suite_two_at_once(res: Result) -> None:
+    """Живыми запросами: кнопка посреди копии цикла и две проверки копии разом — обе просьбы исполнены."""
+    d = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_two_"))
+    dest = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_twodest_"))
+    shutil.copy(FIXTURES / "clinic_test.json", d / "clinic.json")
+    # несжимаемый снимок растягивает копию на секунды: вторая просьба заведомо попадает в её середину
+    big = d / "files" / "1" / "radiografie.bin"
+    big.parent.mkdir(parents=True)
+    big.write_bytes(os.urandom(30 * 1024 * 1024))
+    try:
+        with _env_server(d) as s:
+            c = Client(s.url, timeout=90).login()
+            _seed(c)
+            res.ok("локальная копия появилась", _wait(lambda: _local(d)))
+            c.post_json("/api/settings/backup/auto", {"folder": str(dest), "password": PW})
+            res.ok("якорь: цикл пишет архив", _wait(lambda: list(dest.glob("*.zip.tmp")), every=0.02)
+                   and not _ext(dest), f"{[p.name for p in dest.iterdir()]}")
+            new_patient(c, "Restaurare Patru", phone="069000009")
+            for _ in range(6):                  # под нагрузкой копия цикла длиннее предела: нажать ещё раз
+                r = c.post_json("/api/settings/backup/auto/run", {})
+                if r.msg != "bkp_busy":
+                    break
+            res.check("кнопка посреди копии цикла — удача", r.msg, "ok_bkp_run")
+            _wait(lambda: not list(dest.glob("*.tmp")))
+            arcs = _ext(dest)
+            res.check("архив цел, и пациент, записанный до нажатия, в нём",
+                      _wrong(arcs[-1], 4) if arcs else "архива нет", "")
+            res.check("отказа на экране нет", _auto(c)["ext_error"], "")
+
+            # -- две проверки копии разом: принятое — одна копия целиком --
+            got: list = []
+            full = threading.Thread(target=lambda: got.append(Client(s.url, timeout=90).login().post_json(
+                "/api/settings/backup/restore/stage",
+                {"kind": "archive", "name": arcs[-1].name, "password": PW}).msg))
+            stage = d / "restore-staging"
+            full.start()
+            res.ok("якорь: архив распаковывается", _wait(lambda: (stage / "data" / "files").is_dir(), every=0.02))
+            r = c.post_json("/api/settings/backup/restore/stage", {"kind": "local", "name": _local(d)[-1].name})
+            full.join(90)
+            res.check("обе проверки удались", [*got, r.msg], ["ok_rst_staged", "ok_rst_staged"])
+            sm = restore.summary(d) or {}
+            res.ok("принята последняя, без чужих файлов", sm.get("kind") == "local"
+                   and _count(stage / "data" / "dental.db") == sm.get("patients")
+                   and not (stage / "data" / "files").exists() and not (stage / "clinic.json").exists(), repr(sm))
+    finally:
+        _rmtree_settled(d)
+        _rmtree_settled(dest)
 
 
 # ---------- 6. папки вне компьютера нет: строка директору ----------

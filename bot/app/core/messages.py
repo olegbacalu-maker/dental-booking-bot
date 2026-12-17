@@ -288,6 +288,8 @@ MSG_BANNER = {
     "bad_bkp_unset": ("err", "Alegeți întâi folderul și parola copiei în afara "
                              "calculatorului"),
     "ok_bkp_run": ("ok", "Copia de rezervă externă a fost făcută"),
+    "bkp_busy": ("warn", "O copie externă este deja în curs și durează mai mult — reveniți pe "
+                         "această pagină peste câteva minute și verificați data ultimei copii"),
     # копии на одном диске с картотекой умирают вместе с ним — молчать нельзя; строка экранов
     # копий (`backup_loop.line`), не баннер; точки нет — ссылку дописывает Stare sistem
     "bkp_no_offsite": ("warn", "Copiile de rezervă sunt doar pe acest calculator — dacă "

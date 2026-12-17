@@ -22,6 +22,7 @@ TICK_ENV = "DENTART_BACKUP_TICK_S"            # стенд: секунды вм�
 LOCAL_EVERY = timedelta(hours=24)
 EXT_EVERY = timedelta(hours=24)
 RETRY = timedelta(minutes=30)                 # после отказа — не ждать сутки
+EXT_WAIT = 10.0                               # секунд кнопка ждёт копию, которая уже идёт
 STALE_DAYS = 3                                # внешняя копия старше — баннер
 KEEP_EXT = 7                                  # архивов в папке назначения
 PASS_KEY = "DENTART_BACKUP_PASS"              # dental.env, под DPAPI
@@ -36,6 +37,7 @@ EVENT_RESTORE = "restore"
 _task: asyncio.Task | None = None
 _wake: asyncio.Event | None = None
 _lock: asyncio.Lock | None = None
+_ext_lock = asyncio.Lock()                    # внешний архив пишет кто-то один: цикл или кнопка
 _s: dict = {"local_at": None, "local_err": "", "ext_ok_at": None, "ext_err": "",
             "ext_try_at": None, "local_try_at": None}
 
@@ -219,13 +221,29 @@ def _write_external(d: pathlib.Path, dest_dir: pathlib.Path, pw: str) -> pathlib
     return final
 
 
+class ExtBusy(Exception):
+    """Внешнюю копию уже делают, и за `EXT_WAIT` она не кончилась."""
+
+
 async def run_external() -> str | None:
-    """Внешняя копия сейчас. Возвращает текст отказа или None (удача либо
-    копия не настроена)."""
+    """Внешняя копия сейчас: текст отказа или None; чужая не кончилась за `EXT_WAIT` — `ExtBusy`."""
+    # идущую копию ждём и делаем свою: снимок той снят до просьбы, последних записей в нём может не быть
+    try:
+        async with asyncio.timeout(EXT_WAIT):
+            await _ext_lock.acquire()
+    except TimeoutError:
+        raise ExtBusy from None
+    try:
+        return await _copy_external()
+    finally:
+        _ext_lock.release()
+
+
+async def _copy_external() -> str | None:
     d = _data_dir()
     dest = folder()
     if d is None or not dest:
-        return None
+        return "folderul copiei nu este ales"
     pw = password()
     _s["ext_try_at"] = _now()
     if pw is None:
@@ -264,7 +282,8 @@ async def tick() -> None:
         now = _now()
         if _due(_local_last(), LOCAL_EVERY, _s["local_try_at"], now):
             await run_local()
-        if folder() and _due(_s["ext_ok_at"], EXT_EVERY, _s["ext_try_at"], now):
+        # идёт копия по кнопке — не ждать её: ожидание под `_lock` задержало бы местную
+        if folder() and not _ext_lock.locked() and _due(_s["ext_ok_at"], EXT_EVERY, _s["ext_try_at"], now):
             await run_external()
 
 

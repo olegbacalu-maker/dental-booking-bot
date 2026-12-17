@@ -793,6 +793,8 @@ SUITES = [
     ("Копии: расписание под поддельными часами", test_backup.suite_schedule),
     ("Копии: выключатель директора — выключенное молчит", test_backup.suite_switch),
     ("Копии: неудача — лента и баннер директора", test_backup.suite_failure),
+    ("Копии: внешний архив пишет кто-то один — цикл или кнопка", test_backup.suite_one_writer),
+    ("Копии: две просьбы разом — архив цел, приёмка не смешана", test_backup.suite_two_at_once),
     ("Копии: нет папки вне компьютера — строка директору", test_backup.suite_offsite),
     ("Копии: локальные хранятся по дням под поддельными часами", test_backup.suite_rotation_days),
     ("Копии: нет pyzipper или битый .pyd — плитки нет, хаб жив", test_backup.suite_available),

@@ -958,11 +958,17 @@ async def api_backup_auto_run(request: Request):
         return deny
     if not backup_loop.folder():
         return msg_json(False, "bad_bkp_unset", status=409)
-    err = await backup_loop.run_external()
+    try:
+        err = await backup_loop.run_external()
+    except backup_loop.ExtBusy:
+        return msg_json(True, "bkp_busy", data=_backup_data(request))
     if err:
         return msg_json(False, "bad_bkp_auto", status=500, data=_backup_data(request),
                         text=f"{msg_text('bad_bkp_auto')}: {err}")
     return msg_json(True, "ok_bkp_run", data=_backup_data(request))
+
+
+_stage_lock = asyncio.Lock()
 
 
 @router.post("/api/settings/backup/restore/stage")
@@ -979,6 +985,12 @@ async def api_restore_stage(request: Request):
     body = await api_body(request)
     if body is None or d is None:
         return msg_json(False, "bad_rst_src", status=422)
+    # папка приёмки одна: вторая проверка разом с первой стёрла бы её файлы посреди записи
+    async with _stage_lock:
+        return await _stage(request, d, body)
+
+
+async def _stage(request: Request, d: pathlib.Path, body: dict):
     kind = str(body.get("kind") or "")
     pw = str(body.get("password") or "")
     try:
