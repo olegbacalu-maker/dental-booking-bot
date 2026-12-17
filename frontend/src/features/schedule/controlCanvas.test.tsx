@@ -103,9 +103,9 @@ describe('канва: полоса Control', () => {
     expect(blk(1).querySelector('.groom')?.textContent).toBe('1')
   })
 
-  it('карандаш бланков — и у записи полосы Control, и у врача с кабинетами: фактов там нет, бланк есть', () => {
+  it('лист бланков — и у записи полосы Control, и у врача с кабинетами: фактов там нет, бланк есть', () => {
     const docs = [{ key: 'acord195', state: 'none' as const, sign: false }]
-    // факты дня врача бланков не несут: карандаш едет в блоке, у любой дорожки
+    // факты дня врача бланков не несут: лист едет в блоке, у любой дорожки
     const fact: VisitFacts = { nth: 1, last: [], next: null, anam: true, denies: null, risks: [], plan: [],
       docs: [], noshow: [], late_cancel: [], lab: [] }
     draw(canvas({ blocks: [appt({ room_id: 'r-cabinet-1', room: 'Cabinet 1', docs }), { ...two[1]!, docs }] }),
@@ -118,7 +118,7 @@ describe('канва: полоса Control', () => {
     expect([blk(1).classList.contains('has-vf'), blk(1).classList.contains('has-pen')]).toEqual([false, true])
   })
 
-  it('главная (фактов нет): карандаш у плитки и у Control — из блока; два бланка ведут во вкладку', () => {
+  it('главная (фактов нет): лист бланков у плитки и у Control — из блока; два бланка ведут во вкладку', () => {
     const two195 = [{ key: 'acord195', state: 'none' as const, sign: true },
       { key: 'chestionar', state: 'none' as const, sign: false }]
     draw(canvas({ blocks: [appt({ docs: two195 }),
@@ -129,7 +129,7 @@ describe('канва: полоса Control', () => {
     expect(blk(2).classList.contains('gctl')).toBe(true)
     expect(pen(2)?.getAttribute('href')).toBe('/admin/patient/17?tab=docs&form=acord_plan')
     expect(pen(2)?.getAttribute('title')).toBe('De semnat: Acord plan — semnează pe ecran')
-    // всё подписано — ключа нет, карандаша нет
+    // всё подписано — ключа нет, листа нет
     expect([pen(3), blk(3).classList.contains('has-pen')]).toEqual([null, false])
   })
 

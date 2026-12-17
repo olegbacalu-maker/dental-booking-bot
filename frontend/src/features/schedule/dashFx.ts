@@ -224,8 +224,8 @@ export function useFitAppts(
       a.classList.remove('odo-sm')
       a.classList.toggle('odo-free', odo !== 'on')
       fitSteps(a)
-      for (const step of odo === 'hover' ? ODO_STEPS : []) {
-        if (!toothCovers(a)) break
+      for (const step of odo === 'hover' ? ODO_STEPS : odo === 'on' ? [ODO_SMALL] : []) {
+        if (!toothCovers(a, odo === 'on')) break
         step(a.classList)
         fitSteps(a)
       }
@@ -236,7 +236,7 @@ export function useFitAppts(
 function fitSteps(a: HTMLElement): void {
   const over = () => a.scrollHeight > a.clientHeight
   a.classList.remove('slim', 'duo', 'tiny', 'micro', 'bare')
-  /* ступень — как без карандаша в строке: иначе она зависела бы от прошлого замера и прыгала на опросе */
+  /* ступень — как без листа бланков в строке: иначе она зависела бы от прошлого замера и прыгала на опросе */
   a.classList.toggle('pen-corner', a.classList.contains('has-pen'))
   if (over()) a.classList.add('slim', 'duo')
   if (over()) a.classList.remove('duo')
@@ -247,28 +247,30 @@ function fitSteps(a: HTMLElement): void {
   fitFacts(a)
 }
 
+const ODO_SMALL = (c: DOMTokenList) => c.add('odo-sm')
 /** Кнопка «при наведении» легла бы на занятое место: держать его под неё, как у «всегда»; уменьшить; не рисовать. */
 const ODO_STEPS: ((c: DOMTokenList) => void)[] = [
-  (c) => c.remove('odo-free'), (c) => c.add('odo-sm'), (c) => c.add('thin', 'odo-free'),
+  (c) => c.remove('odo-free'), ODO_SMALL, (c) => c.add('thin', 'odo-free'),
 ]
 
-/** Что всплывшая кнопка зуба накрыть не вправе: карандаш бланков, слово и значок статуса, предупреждения и «+N». */
+/** Что всплывшая кнопка зуба накрыть не вправе: лист бланков, слово и значок статуса, предупреждения и «+N». */
 const ODO_CLEAR = '.vf-pen, .stat, .chip, .stt, .vf-chip, .vf-more, .vf-doc'
 
-/** Ляжет ли кнопка зуба на занятое место; решается замером до наведения — при наведении не сдвигается ничего. */
-export function toothCovers(a: HTMLElement): boolean {
-  const t = a.querySelector(':scope > .apact')?.getBoundingClientRect()
+/** Ляжет ли кнопка зуба на занятое место; решается замером до наведения — при наведении не сдвигается ничего.
+ *  Видимая всегда стоит без фона: в счёт только рисунок зуба на листе бланков (`drawn`). */
+export function toothCovers(a: HTMLElement, drawn = false): boolean {
+  const t = a.querySelector(`:scope > .apact${drawn ? ' svg' : ''}`)?.getBoundingClientRect()
   if (!t?.width) return false
-  return Array.from(a.querySelectorAll(ODO_CLEAR)).some((e) => {
+  return Array.from(a.querySelectorAll(drawn ? '.vf-pen' : ODO_CLEAR)).some((e) => {
     const r = e.getBoundingClientRect()
     return r.width > 0 && r.right > t.left && r.left < t.right && r.bottom > t.top && r.top < t.bottom
   })
 }
 
-/** Имени рядом с карандашом бланков остаётся меньше этого (px) — карандаш уходит меткой в угол плитки. */
+/** Имени рядом с листом бланков остаётся меньше этого (px) — лист уходит меткой в угол плитки. */
 export const PEN_NAME_MIN = 20
 
-/** Карандаш бланков: в строке имени, пока имени хватает места и ступень та же, иначе меткой в углу (`pen-corner`). */
+/** Лист бланков: в строке имени, пока имени хватает места и ступень та же, иначе меткой в углу (`pen-corner`). */
 export function fitPen(a: HTMLElement): void {
   a.classList.remove('pen-corner')
   const b = a.querySelector<HTMLElement>(':scope > b')

@@ -38,13 +38,13 @@ export function docHref(pid: number, docs: VisitDoc[]): string {
    ссылку вместо блока */
 const stay = { draggable: false, onClick: (e: React.MouseEvent) => e.stopPropagation() }
 
-/** Карандаш после имени: неподписанные бланки видны на любой ступени карточки, кроме `bare`. */
+/** Лист с ручкой после имени: неподписанные бланки видны на любой ступени карточки, кроме `bare`. */
 export function DocPen({ docs, pid }: { docs: VisitDoc[]; pid: number }) {
   const one = docs.length === 1 ? docs[0] : undefined
   const what = `${T.toSign}: ${docs.map(docName).join(', ')} — ${one?.sign ? T.signHere : T.openDocs}`
   return (
     <AppLink className="vf-pen" href={docHref(pid, docs)} title={what} aria-label={what} {...stay}>
-      <Icon name="pen" />
+      <Icon name="doc-pen" />
     </AppLink>
   )
 }
@@ -134,11 +134,11 @@ function docRows(x: VisitFacts, pid: number | null, strip: boolean) {
   if (!x.docs.length) return null
   if (strip) {
     const names = `${T.toSign}: ${x.docs.map(docName).join(', ')}`
-    return <span className="vf-last vf-dsl" title={names}><Icon name="pen" />{names}</span>
+    return <span className="vf-last vf-dsl" title={names}><Icon name="doc-pen" />{names}</span>
   }
   return x.docs.map((d) => {
     const text = `${docName(d)} · ${T.docState[d.state]}`
-    const row = <><Icon name="pen" />{docName(d)} <i>· {T.docState[d.state]}</i></>
+    const row = <><Icon name="doc-pen" />{docName(d)} <i>· {T.docState[d.state]}</i></>
     return pid === null
       ? <span key={d.key} className="vf-last vf-doc" title={text}>{row}</span>
       : <AppLink key={d.key} className="vf-last vf-doc" href={docHref(pid, [d])} title={text} {...stay}>{row}</AppLink>

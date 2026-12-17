@@ -158,7 +158,7 @@ describe('dashFx — поток фактов или полоса', () => {
   })
 })
 
-describe('dashFx — карандаш бланков: в строке имени или меткой в углу', () => {
+describe('dashFx — лист бланков: в строке имени или меткой в углу', () => {
   afterEach(() => { vi.restoreAllMocks() })
 
   /* jsdom геометрию не считает: края узлов — `data-r` «левый,правый», ширина плитки — `data-w`, имя — `data-sw` /
@@ -186,7 +186,7 @@ describe('dashFx — карандаш бланков: в строке имени
     })
   }
 
-  it('имя урезано ниже порога или карандаш не влез — метка в углу; имя целиком или хватает — в строке', () => {
+  it('имя урезано ниже порога или лист не влез — метка в углу; имя целиком или хватает — в строке', () => {
     mock()
     const left = PEN_NAME_MIN - 8
     const { container } = render(createElement(Pens, { tiles: [
@@ -200,9 +200,9 @@ describe('dashFx — карандаш бланков: в строке имени
       .toEqual([true, false, false, true, false])
   })
 
-  it('ступень меряется как без карандаша в строке: блок, которому он стоил бы ступени, несёт метку', () => {
+  it('ступень меряется как без листа в строке: блок, которому он стоил бы ступени, несёт метку', () => {
     mock()
-    /* jsdom высоты не считает: блок «переполнен», пока карандаш в строке и ступень полная */
+    /* jsdom высоты не считает: блок «переполнен», пока лист в строке и ступень полная */
     vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function h(this: HTMLElement) {
       return this.classList.contains('gappt') && !this.classList.contains('pen-corner') && !this.classList.contains('slim')
         ? 99 : 0
@@ -218,7 +218,7 @@ describe('dashFx — карандаш бланков: в строке имени
     expect(cls()).toBe('gappt has-pen pen-corner')
   })
 
-  it('метка — тот же узел карандаша: новый замер возвращает его в строку', () => {
+  it('метка — тот же узел: новый замер возвращает его в строку', () => {
     mock()
     const narrow = { w: 100, b: '10,90', nm: '10,14', sw: 60, cw: 4, pen: '18,34' }
     const { container, rerender } = render(createElement(Pens, { tiles: [narrow] }))

@@ -80,7 +80,7 @@ export interface DashAppt extends BlockBase {
   room?: string
   /** «Vrea mai devreme» (`core.visits.earlier_fields`): будильник у имени на плитке. */
   earlier?: EarlierMark | null
-  /** Неподписанные бланки (`core.visits.docs_fields`) — карандаш после имени; всё подписано — ключа нет. */
+  /** Неподписанные бланки (`core.visits.docs_fields`) — лист с ручкой после имени; всё подписано — ключа нет. */
   docs?: VisitDoc[]
   clickable: boolean
   bg: string

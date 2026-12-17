@@ -861,12 +861,17 @@ describe('кнопка одонтограммы в блоке визита', () 
     }
   })
 
-  it('«при наведении» легла бы на карандаш: место держится, затем кнопка меньше, затем её нет', () => {
+  it('«при наведении» легла бы на лист бланков: место держится, затем кнопка меньше, затем её нет', () => {
     const rect = (left: number, top: number, w: number, h: number) => ({
       left, top, width: w, height: h, right: left + w, bottom: top + h, x: left, y: top, toJSON: () => '',
     })
     const real = HTMLElement.prototype.getBoundingClientRect
+    const realSvg = SVGElement.prototype.getBoundingClientRect
+    let drawn = rect(90, 30, 16, 16)
     let clear: (c: DOMTokenList) => boolean = () => true
+    SVGElement.prototype.getBoundingClientRect = function (this: SVGElement) {
+      return this.closest('.apact') ? drawn : rect(0, 0, 0, 0)
+    }
     HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
       if (this.classList.contains('apact')) return rect(80, 20, 36, 36)
       if (this.classList.contains('vf-pen')) return clear(this.closest('.gappt')!.classList) ? rect(60, 0, 16, 16) : rect(70, 10, 16, 16)
@@ -888,10 +893,14 @@ describe('кнопка одонтограммы в блоке визита', () 
       expect(got((c) => !c.contains('odo-free'))).toBe('')
       expect(got((c) => c.contains('odo-sm'))).toBe('odo-sm')
       expect(got(() => false)).toBe('odo-free odo-sm thin')
-      /* «всегда» остаётся прежней */
+      /* «всегда» стоит без фона: в счёт рисунок зуба, а не поле кнопки; место и ступень те же */
       expect(got(() => false, 'on')).toBe('')
+      drawn = rect(84, 24, 16, 16)
+      expect(got(() => false, 'on')).toBe('odo-sm')
+      expect(got(() => true, 'on')).toBe('')
     } finally {
       HTMLElement.prototype.getBoundingClientRect = real
+      SVGElement.prototype.getBoundingClientRect = realSvg
     }
   })
 

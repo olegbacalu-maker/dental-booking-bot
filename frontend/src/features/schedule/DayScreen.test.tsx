@@ -327,7 +327,7 @@ describe('день журнала: чтение', () => {
     await waitFor(() => expect(addr(router)).toBe('/admin/all?date=2026-09-22'))
   })
 
-  it('все врачи: карандаш бланков — из блока, без фактов; подпись видна после следующей загрузки дня', async () => {
+  it('все врачи: лист бланков — из блока, без фактов; подпись видна после следующей загрузки дня', async () => {
     const pen = (id: number) => blk(id)?.querySelector(':scope > b > .vf-pen')
     const signed = structuredClone(MODEL)
     const unsigned = structuredClone(MODEL)
