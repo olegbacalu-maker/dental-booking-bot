@@ -321,6 +321,23 @@ def suite_read(res: Result) -> None:
                  "Data nașterii", "Medic curant"]),
               {0: "full", 3: "notes", 4: "appt", 5: "birth", 6: "doctor"})
 
+    setmore = ["Name", "Email", "Email1", "Phone", "Phone1", "Company", "Address", "Notes"]
+    res.check("шапка Setmore: «Phone1» — второй телефон, «Email1» и «Company» не назначены",
+              g(setmore), {0: "full", 1: "email", 3: "phone", 4: "phone2", 6: "address", 7: "notes"})
+    res.check("второй телефон: цифра слитно и через пробел",
+              [g(["Nume", "Telefon", h]).get(2) for h in ("Phone1", "phone 1", "PHONE2", "Phone 2", "Phone_2",
+                                                          "Telefon 2", "telefon2", "Tel. 2", "tel2", "Тел2")],
+              ["phone2"] * 10)
+    res.check("«Phone1» без «Phone» — основной; число рядом со словом и чужая цифра — не телефон",
+              [g(["Name", h]).get(1) for h in ("Phone1", "Phone12", "Email1", "Notes1")], ["phone", None, None, None])
+    _t, r, recs = recs_of(S.CSV_SETMORE.encode(), "setmore.csv")
+    res.check("выгрузка Setmore: пустая «Phone1» молчит, второй номер — в заметки, один «Phone1» — телефон",
+              [(x["name"], x["phone"], x["email"], x["notes"], x["notes_w"]) for x in recs],
+              [("Proba Alina", "069555201", "alina@example.md", "", []),
+               ("Proba Boris", "069555202", "", "Tel. 2: 022555203; preferă dimineața", [("tel_more", "")]),
+               ("Proba Corina", "069555204", "", "", []),
+               ("Proba Denis", "069555205", "", "", [])])
+
     book = S.excel_book([("S", [["Nume", "Telefon", "Data nașterii", "Notă"],
                                 ["Ianuarie 2024"],
                                 ["Popescu Ion", "060 000 205", D(1985, 3, 14), "x"],

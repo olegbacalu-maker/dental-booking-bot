@@ -173,6 +173,10 @@ def fold(s) -> str:
     return re.sub(r"[^a-zа-я0-9]+", " ", s).strip()
 
 
+# «Phone1», «tel2»: номер колонки слит со словом, границы слова между ними нет
+_PHONE_NTH = re.compile(rf"\b(?:{'|'.join(_WORDS['phone'])})\d\b")
+
+
 def _head_key(title) -> str:
     """Шапка без скобок: «IDNP (demo)» узнаётся как «IDNP»."""
     return fold(re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", str(title or "")))
@@ -190,7 +194,7 @@ def _field_of(key: str) -> str:
                 continue
             if s > score:
                 best, score = f, s
-    return best
+    return best or ("phone" if _PHONE_NTH.search(key) else "")
 
 
 def guess_columns(header: list) -> dict[int, str]:
