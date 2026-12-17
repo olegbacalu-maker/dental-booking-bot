@@ -880,6 +880,100 @@ def suite_heavy_lock(res: Result) -> None:
                 dev._HELD.release()
 
 
+_STANDS_IN_LINE = ("import sys, time; sys.path.insert(0, sys.argv[1]); import dev; "
+                   "dev._Place('Heavy', 'heavy снимок'); print('стою', flush=True); time.sleep(120)")
+_WAITER = ("import pathlib, sys, time; sys.path.insert(0, sys.argv[1]); import dev; "
+           "lock = dev.take_heavy('heavy снимок'); time.sleep(float(sys.argv[3])); "
+           "pathlib.Path(sys.argv[2]).write_text('прошёл', encoding='utf-8'); lock.release()")
+_LAND_PROBE = ("import sys; sys.path.insert(0, sys.argv[1]); import dev; "
+               "print(type(dev.take_landing('land b', wait=False)).__name__)")
+
+
+def _stranger(code: str, *args, who: str = "сосед") -> subprocess.Popen:
+    """Процесс другой сессии: папка замков общая с набором, родства с держателем нет."""
+    env = {k: v for k, v in os.environ.items() if k != "DP_HEAVY_HELD"}
+    return subprocess.Popen([_PY, "-c", code, str(ROOT / "scripts"), *map(str, args)],
+                            env={**env, "DP_SESSION": who, "PYTHONIOENCODING": "utf-8"},
+                            stdout=subprocess.PIPE, text=True, encoding="utf-8")
+
+
+def _until(what, secs: float = 20.0) -> bool:
+    end = time.monotonic() + secs
+    while not what() and time.monotonic() < end:
+        time.sleep(0.05)
+    return bool(what())
+
+
+def suite_lock_queue(res: Result) -> None:
+    """К замку подходят по очереди: мёртвый и зависший её не держат, отпустивший встаёт в конец."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+
+    def take(**kw):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            got = dev.take_heavy("mutate", **kw)
+        return got, out.getvalue()
+
+    with _own_locks() as tmp:
+        procs = [_stranger(_STANDS_IN_LINE)]
+        lock = None
+        try:
+            res.check("якорь: сосед стоит в очереди, замок свободен",
+                      (procs[0].stdout.readline().strip(), len(dev.lock_queue()), dev.heavy_holder()),
+                      ("стою", 1, None))
+            got, out = take(wait=False)
+            res.ok("--no-wait при свободном замке, но с очередью — отказ", got is None, out)
+            res.ok("…и назван тот, кто впереди: сессия, команда, с какого времени",
+                   all(w in out for w in ("сосед", "heavy снимок", time.strftime("%d.%m"))), out)
+            got, out = take(tick=1, patience=2)
+            res.ok("пришедший позже не обходит очередь", got is None and "впереди 1" in out, out)
+            res.check("…а не дождавшись, освобождает своё место", len(dev.lock_queue()), 1)
+
+            place = dev.lock_queue()[0]
+            long_ago = time.time() - dev.PLACE_STALE - 5
+            os.utime(place, (long_ago, long_ago))
+            lock, out = take(patience=3)
+            res.ok("зависший, который место не подтверждает, очередь не держит", lock is not None, out)
+            if lock:
+                lock.release()
+            os.utime(place)
+            procs[0].kill()
+            procs[0].wait(10)
+            lock, out = take(patience=3)
+            res.ok("умерший в очереди её не держит", lock is not None, out)
+            res.ok("…и место его убрано", not place.exists())
+
+            done = tmp / "waiter.txt"
+            procs.append(_stranger(_WAITER, done, 0.5))
+            res.ok("якорь: ждущий занял место при занятом замке", _until(lambda: len(dev.lock_queue()) == 1))
+            place = dev.lock_queue()[0]
+            os.utime(place, (time.time() - 30, time.time() - 30))
+            res.ok("ждущий сам подтверждает место", _until(lambda: time.time() - place.stat().st_mtime < 5))
+            with contextlib.redirect_stdout(io.StringIO()):
+                lock = dev.pass_heavy(lock, "land x")
+            res.ok("отпустивший замок берёт его снова после ждавшего", done.exists())
+            res.ok("…и знает, сколько ждал и кого пропустил",
+                   lock.waited >= 0.5 and [i["who"] for i in lock.passed] == ["сосед"],
+                   (lock.waited, lock.passed))
+            res.check("после уступки держатель — снова этот процесс, и дети его узнают",
+                      ((dev.heavy_holder() or {}).get("pid"), os.environ.get("DP_HEAVY_HELD")),
+                      (os.getpid(), str(os.getpid())))
+            inner = dev.take_heavy("inner")
+            res.ok("вложенный вызов уступить чужой замок не может",
+                   dev.pass_heavy(inner, "inner") is inner and dev._HELD is lock)
+            lock.release()
+            lock = None
+            res.check("после всех — ни места, ни подписи", (dev.lock_queue(), dev.heavy_holder()), ([], None))
+        finally:
+            for p in procs:
+                if p.poll() is None:
+                    p.kill()
+                p.wait(10)
+            if dev._HELD is not None:
+                dev._HELD.release()
+
+
 def suite_heavy_who(res: Result) -> None:
     """Кто берёт замок: весь прогон, мутация, bench, vitest целиком, motion_check.
 
@@ -1883,6 +1977,98 @@ def suite_land(res: Result) -> None:
     res.check("версия ruff — из workflow CI", dev.ci_ruff(ROOT),
               re.search(r"ruff==(\d+(?:\.\d+)+)", (ROOT / ".github" / "workflows" / "tests.yml")
                         .read_text(encoding="utf-8")).group(1))
+
+
+def suite_land_queue(res: Result) -> None:
+    """Посадка отпускает замок между шагами: ждущий не ждёт её всю, но и она не голодает."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+
+    def land(*args, **kw) -> tuple[int, str]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = dev.land(*args, **kw)
+        return code, out.getvalue()
+
+    with _own_locks(), _git_repo(dev) as (tmp, repo, git, write, commit):
+        base = commit({"a.txt": "1\n"})
+        git("update-ref", "refs/remotes/origin/main", base)
+        git("checkout", "-q", "-b", "feat/a", "main")
+        commit({"a.txt": "2\n"})
+        git("checkout", "-q", "main")
+        procs, seen = [], {}
+        first, second = tmp / "first.txt", tmp / "second.txt"
+
+        def gate(key: str, does=None, secs: float = 0.0):
+            def fn(log: pathlib.Path):
+                seen[key] = (first.exists(), second.exists())
+                if does:
+                    does()
+                time.sleep(secs)
+                return True, f"{key} итог"
+            return key, fn
+
+        def waiter(mark: pathlib.Path, secs: float, who: str) -> None:
+            procs.append(_stranger(_WAITER, mark, secs, who=who))
+            res.ok(f"якорь: {who} ждёт, пока идёт шаг", _until(lambda: len(dev.lock_queue()) == 1))
+
+        def probe() -> None:
+            p = _stranger(_LAND_PROBE)
+            seen["probe"] = p.communicate(timeout=60)[0].strip().splitlines()[-1:]
+
+        try:
+            code, out = land(["feat/a"], "q", gates=[
+                gate("g1", lambda: waiter(first, 3.0, "короткий")),
+                gate("g2", lambda: waiter(second, 0.5, "следующий")),
+                gate("g3", probe, secs=4.0), gate("g4")])
+            rep = (tmp / "sandbox" / "land-q" / "report.md").read_text(encoding="utf-8")
+            res.check("посадка с ждущими — зелёная", code, 0)
+            res.check("ждавший первый шаг прошёл до второго", seen["g2"][0], True)
+            res.check("чужого прошло больше своего — следующий ждёт, посадка идёт дальше", seen["g3"],
+                      (True, False))
+            res.check("отработав своё, посадка пропускает и следующего", seen["g4"], (True, True))
+            rows = [ln for ln in rep.splitlines() if ln.startswith("| очередь |")]
+            res.ok("в таблице — кого пропустила и сколько ждала",
+                   len(rows) == 2 and "короткий" in rows[0] and "heavy снимок" in rows[0]
+                   and "следующий" in rows[1], rep)
+            res.check("вторая посадка между шаги первой не вклинивается", seen["probe"], ["NoneType"])
+            res.check("после посадки — ни замка, ни места",
+                      (dev.heavy_holder(), dev.heavy_holder("Land"), dev.lock_queue()), (None, None, []))
+
+            holder = _stranger(_HOLDER)
+            procs.append(holder)
+            holder.stdout.readline()
+            ran: list = []
+            code, out = land([], "q", resume=True, wait=False, gates=[gate("g1", lambda: ran.append(1))])
+            res.check("замок занят, --no-wait — код занятости, шаги не идут", (code, ran), (dev.BUSY, []))
+            res.check("…и посадку другим не занимает", dev.heavy_holder("Land"), None)
+            holder.kill()
+            holder.wait(10)
+
+            code, out = land([], "q", resume=True, start="g2", stop_before="g2",
+                             gates=[gate("g1"), gate("g2")])
+            res.check("пауза --stop-before отпускает и замок, и место посадки",
+                      (code, dev.heavy_holder(), dev.heavy_holder("Land")), (dev.LAND_PAUSED, None, None))
+
+            wt = tmp / "sandbox" / "land-q" / "wt"
+            for label, does, word, cmd in (
+                    ("незакоммиченное в дереве посадки", lambda: write({"a.txt": "чужое\n"}, wt),
+                     "незакоммиченное: a.txt", "--resume --name q --from g2"),
+                    ("чужой коммит в дереве посадки", lambda: commit({"a.txt": "чужое\n"}, wt),
+                     "вершина дерева посадки", "--resume --name q --from g2"),
+                    ("main ушёл вперёд", lambda: git("update-ref", "refs/heads/main", "feat/a"),
+                     "main ушёл", "--again feat/a --name q")):
+                seen.clear()
+                git("reset", "-q", "--hard", cwd=wt)
+                code, out = land([], "q", resume=True, gates=[gate("g1", does), gate("g2")])
+                res.check(f"{label} между шагами — стоп, следующий шаг не идёт",
+                          (code, sorted(seen)), (1, ["g1"]))
+                res.ok("…сказано, что сменилось и чем продолжить", word in out and cmd in out, out)
+        finally:
+            for p in procs:
+                if p.poll() is None:
+                    p.kill()
+                p.wait(10)
 
 
 def _land_cloud_checks(res: Result, dev, tmp, repo, git, commit, base) -> None:
