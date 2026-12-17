@@ -9,7 +9,7 @@ import { busyInfo, CONTROL, CONTROL_DUR, type BusyInfo } from './move'
 import { PatientName, PhoneHit, personRow, usePatientPick, type PickRow } from './PatientPick'
 import { SmsCheck, useSmsBox } from './SmsBox'
 import { EarlierCheck } from './Earlier'
-import { whenLine } from './when'
+import { firstHour, nowOf, whenLine } from './when'
 import { labRows, missLine, missRows, patientMarks, type MarkRow } from './marks'
 
 /* «Programare nouă» окном. Врачи и часы — из `form` даты окна, не из колонок канвы: там стоит и выключенный
@@ -97,6 +97,8 @@ export function AddDialog({
   const [doctorPick, setDoctorPick] = useState(preset?.doctor ?? '')
   const [timePick, setTimePick] = useState(seedTime ? `${seedTime.split(':')[0]}:00` : '')
   const [minute, setMinute] = useState(Number(seedTime.split(':')[1] ?? 0) || 0)
+  // момент открытия: с идущими часами нетронутый час перескочил бы под рукой человека
+  const [now] = useState(() => nowOf(form))
   const [roomPick, setRoomPick] = useState(preset?.room ?? '')
   const [service, setService] = useState(
     form.services.find((x) => x.id === preset?.service)?.id ?? form.services[0]?.id ?? '')
@@ -130,7 +132,7 @@ export function AddDialog({
   const doctor = f.times[doctorPick] ? doctorPick : f.doctor
   const noDoctor = !!askDoctor && f.doctors.length > 1 && !f.times[doctorPick]
   const times = f.times[doctor] ?? f.hours
-  const hour = times.includes(timePick) ? timePick : (times[0] ?? '')
+  const hour = times.includes(timePick) ? timePick : firstHour(times, at, now)
   const hh = hour.split(':')[0] ?? ''
   const time = hour ? `${hh}:${String(minute).padStart(2, '0')}` : ''
   const rooms = f.doctors.find((x) => x.id === doctor)?.rooms ?? []

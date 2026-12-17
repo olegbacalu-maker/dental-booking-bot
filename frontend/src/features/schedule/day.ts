@@ -1,7 +1,7 @@
 import type { EarlierGone, EarlierMark } from './waitlist'
 import type { Choice } from '../../components/confirm'
 import type { ServerNotice } from '../../components/Notice'
-import { api } from '../../services/api'
+import { api, type ApiResult } from '../../services/api'
 import type { DashCanvasModel, DashMiniCal } from './dash'
 import type { CallMark, CallResult } from './desk'
 
@@ -226,6 +226,10 @@ export interface DayForm {
   doctor: string
   time: string
   birth_max: string
+  /** Часы клиники в момент ответа, `YYYY-MM-DDTHH:MM:SS`; «сейчас» из них считает `when.nowOf`. */
+  now?: string
+  /** Приход ответа по часам браузера, мс: день журнала стоит открытым часами, и `now` устаревает. */
+  got?: number
   /** Рисовать ли галочку «SMS reminder» (`day.sms_box`: пакет работает и у
    *  вошедшего право SMS). Нет поля — галочки нет. */
   sms?: boolean
@@ -405,13 +409,20 @@ export interface NewNote {
   until: number
 }
 
+const dated = (reply: Promise<ApiResult<DayModel>>) => reply.then((r) => {
+  if (r.data.form) r.data.form.got = Date.now()
+  return r
+})
+
+const act = (path: string, body: unknown) => dated(api.post<DayModel>(path, body))
+
 export const day = {
   get: (date: string, doctor: string, f = '', signal?: AbortSignal) =>
-    api.get<DayModel>(`/schedule/day${screen(date, doctor, f)}`,
-      signal ? { signal } : {}),
+    dated(api.get<DayModel>(`/schedule/day${screen(date, doctor, f)}`,
+      signal ? { signal } : {})),
 
   add: (at: string, doctor: string, f: string, body: NewAppt) =>
-    api.post<DayModel>(`/schedule/appointments${screen(at, doctor, f)}`, body),
+    act(`/schedule/appointments${screen(at, doctor, f)}`, body),
 
   /** Запись из окна шапки вне дня журнала: дня экрана нет, ответ — код и слово; тело то же `NewAppt`. */
   record: (body: NewAppt) =>
@@ -423,15 +434,13 @@ export const day = {
     api.post<{ sms: boolean }>('/schedule/sms-of', { phone }, signal ? { signal } : {}),
 
   note: (at: string, doctor: string, f: string, body: NewNote) =>
-    api.post<DayModel>(`/schedule/notes${screen(at, doctor, f)}`, body),
+    act(`/schedule/notes${screen(at, doctor, f)}`, body),
 
   comment: (at: string, doctor: string, f: string, id: number, comment: string) =>
-    api.post<DayModel>(
-      `/schedule/appointments/${id}/comment${screen(at, doctor, f)}`, { comment }),
+    act(`/schedule/appointments/${id}/comment${screen(at, doctor, f)}`, { comment }),
 
   status: (at: string, doctor: string, f: string, id: number, to: string, by?: string) =>
-    api.post<DayModel>(
-      `/schedule/appointments/${id}/status${screen(at, doctor, f)}`, { to, ...(by ? { by } : {}) }),
+    act(`/schedule/appointments/${id}/status${screen(at, doctor, f)}`, { to, ...(by ? { by } : {}) }),
 
   /** На какие услуги можно сменить процедуру (`visits.service_refusal`); правду при смене говорит POST под замком. */
   serviceOptions: (id: number, signal?: AbortSignal) =>
@@ -440,27 +449,23 @@ export const day = {
 
   /** Смена процедуры у стоящей записи: ответ — свежий день, как у комментария. */
   service: (at: string, doctor: string, f: string, id: number, serviceId: string) =>
-    api.post<DayModel>(
-      `/schedule/appointments/${id}/service${screen(at, doctor, f)}`,
+    act(`/schedule/appointments/${id}/service${screen(at, doctor, f)}`,
       { service_id: serviceId }),
 
   /** Длительность визита руками: ответ — свежий день. */
   duration: (at: string, doctor: string, f: string, id: number, minutes: number) =>
-    api.post<DayModel>(
-      `/schedule/appointments/${id}/duration${screen(at, doctor, f)}`, { minutes }),
+    act(`/schedule/appointments/${id}/duration${screen(at, doctor, f)}`, { minutes }),
 
   room: (at: string, doctor: string, f: string, id: number, room: string) =>
-    api.post<DayModel>(
-      `/schedule/appointments/${id}/room${screen(at, doctor, f)}`, { room }),
+    act(`/schedule/appointments/${id}/room${screen(at, doctor, f)}`, { room }),
 
   move: (at: string, doctor: string, f: string, id: number,
          body: { date: string; time: string; doctor: string; room?: string }) =>
-    api.post<DayModel>(
-      `/schedule/appointments/${id}/move${screen(at, doctor, f)}`, body),
+    act(`/schedule/appointments/${id}/move${screen(at, doctor, f)}`, body),
 
   /** Отметка звонка из окна и меню — маршрут «De confirmat» главной; дню журнала он отвечает свежим днём. */
   call: (at: string, doctor: string, f: string, id: number, result: CallResult) =>
-    api.post<DayModel>(`/schedule/desk/call/${id}${screen(at, doctor, f)}`, { result }),
+    act(`/schedule/desk/call/${id}${screen(at, doctor, f)}`, { result }),
   earlier: (at: string, doctor: string, f: string, id: number, on: boolean) =>
-    api.post<DayModel>(`/schedule/appointments/${id}/earlier${screen(at, doctor, f)}`, { on }),
+    act(`/schedule/appointments/${id}/earlier${screen(at, doctor, f)}`, { on }),
 }

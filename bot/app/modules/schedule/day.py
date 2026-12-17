@@ -85,6 +85,8 @@ def form_spec(d: date, items: list, sel_doctor: str = "",
         "doctor": cur,
         "time": sel_time if _hour_of(sel_time) in times.get(cur, hours) else "",
         "birth_max": birth_max(),
+        # только здесь: `slot_form` едет в живом канале, и время меняло бы его отпечаток на каждом опросе
+        "now": datetime.now(eng.TZ).strftime("%Y-%m-%dT%H:%M:%S"),
         "sms": sms_box(),
     }
 

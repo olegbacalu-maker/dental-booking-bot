@@ -19,6 +19,19 @@ export function dayShort(iso: string): string {
   return `${WEEKDAYS[at.getUTCDay()]}, ${pad(d)}.${pad(mo)}`
 }
 
+/** «Сейчас» клиники: часы сервера из формы плюс то, что прошло с её прихода; сами часы браузера могут врать. */
+export function nowOf(form: { now?: string; got?: number }): string {
+  if (!form.now) return ''
+  const past = form.got === undefined ? 0 : Date.now() - form.got
+  return new Date(Date.parse(`${form.now}Z`) + past).toISOString().slice(0, 19)
+}
+
+/** Час, которого никто не назвал: первый ещё не начавшийся — граница `eng.is_past`, как у «Primul loc liber»;
+ *  все прошли (вечер, прошлая дата) — первый час дня. */
+export function firstHour(times: string[], date: string, now: string): string {
+  return times.find((t) => `${date}T${t}` > now) ?? times[0] ?? ''
+}
+
 /** `hour` — «HH» или «HH:00», пусто — час не выбран; `dur` ≤ 0 — длительности нет (поле не по
  *  правилу): тогда только начало. Конец за полночь — с пометкой, а не обрезанный по модулю. */
 export function whenLine(date: string, hour: string, minute: number, dur: number): string {

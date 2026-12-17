@@ -1,8 +1,8 @@
 """Договор дня «Programări» с экраном — данными модели дня (`GET /api/schedule/day`); правила расходятся молча."""
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
 
-from harness import Client, Result, Server, appt_id, clinic_today, day_model, pid_by_phone
+from harness import TZ, Client, Clock, Result, Server, appt_id, clinic_now, clinic_today, day_model, pid_by_phone
 
 
 def _blocks(m: dict) -> list:
@@ -95,6 +95,16 @@ def suite_form(res: Result) -> None:
         res.ok("обеденный час из списка выброшен",
                not any(t.startswith("13:") for t in times["d2"]),
                "форма предлагает записать в обед")
+
+    # за полночь в клинике день по UTC ещё вчерашний: окно берёт отсюда и «сегодня», и прошедшие часы
+    with Clock(datetime(2026, 12, 17, 0, 20, tzinfo=TZ)):
+        with Server() as s:
+            c = Client(s.url).login()
+            t0 = clinic_now()
+            now = day_model(c, "2026-12-17")["form"]["now"]
+            t1 = clinic_now()
+            res.ok("часы формы — время КЛИНИКИ с секундами, без пояса",
+                   t0.strftime("%Y-%m-%dT%H:%M:%S") <= now <= t1.strftime("%Y-%m-%dT%H:%M:%S"), now)
 
 
 # ---------------------------------------------------------- заметки стойки
