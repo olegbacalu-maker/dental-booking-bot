@@ -2359,6 +2359,14 @@ def suite_shot_base(res: Result) -> None:
         said("«до» старше основания ветки — отказ", sb.refuse(wave, repo, **shot), base[:8], "bot/app/b.py")
         said("…а названный нарочно коммит — можно", sb.refuse(wave, repo, commit=base[:10], **shot))
         said("…но только тот, с которого снято", sb.refuse(wave, repo, commit=newer, **shot), "а не с")
+        said("…и не выдуманный", sb.refuse(wave, repo, commit="nope", **shot), "а не с nope")
+        git("branch", "-q", "-m", "main", "trunk")
+        try:
+            sb.refuse(wave, repo, **shot)
+            res.ok("git не ответил — стоп словами, а не «сравнивать можно»", False)
+        except SystemExit as e:
+            res.ok("git не ответил — стоп словами, а не «сравнивать можно»", "merge-base" in str(e), e)
+        git("branch", "-q", "-m", "trunk", "main")
         git("checkout", "-q", "feat/a")
 
         for key, now, words in (("clock", "2026-12-18 11:40", ("часы", "12-17", "12-18")), ("grid", 15, ("сетке",)),

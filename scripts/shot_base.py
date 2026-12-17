@@ -21,7 +21,16 @@ def screen_paths() -> list[str]:
 
 
 def _git(root: pathlib.Path, *args: str) -> str:
-    return dev.git_run(*args, cwd=root).stdout.strip()
+    r = dev.git_run(*args, cwd=root)
+    if r.returncode != 0:          # промолчать — значит принять ошибку git за «чужих правок нет»
+        raise SystemExit(f"паспорт снимка: git {args[0]} не ответил — {(r.stderr or r.stdout).strip()[:200]}")
+    return r.stdout.strip()
+
+
+def _knows(root: pathlib.Path, ref: str) -> str:
+    """Полный хеш коммита или пусто, если такого здесь нет."""
+    r = dev.git_run("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", cwd=root)
+    return r.stdout.strip() if r.returncode == 0 else ""
 
 
 def _changed(root: pathlib.Path, *rng: str) -> list[str]:
@@ -89,10 +98,10 @@ def differs(before: dict | None, after: dict, root: pathlib.Path, commit: str = 
     if before["dirty"]:
         why.append(f"«до» снято с незакоммиченными правками: {_names(before['dirty'])}")
     why += [f"{who}: {card['bundle']}" for who, card in (("«до»", before), ("«после»", after)) if card["bundle"]]
-    if dev.git_run("cat-file", "-e", f"{at}^{{commit}}", cwd=root).returncode != 0:
+    if not _knows(root, at):
         why.append(f"коммита «до» {at[:8]} в этом репозитории нет")
     elif commit:
-        if not at.startswith(_git(root, "rev-parse", commit) or commit):
+        if at != _knows(root, commit):
             why.append(f"«до» снято с {at[:8]}, а не с {commit}")
     elif not _own_step(root, after["fork"], at, after["commit"]):
         files = _changed(root, at, after["fork"])
