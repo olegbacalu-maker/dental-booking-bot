@@ -181,11 +181,11 @@ const dayOfUrl = (url: string) => {
   return Promise.resolve(ok({ ...MODEL, date, day_label: `Zi ${date}`, day_long: `Zi ${date}` }))
 }
 /* Места ссылок в шапке дня при закрытом календаре: «‹ день», «день ›», «Azi», сегмент
-   «Zi | Săptămâna», потом Excel. */
+   «Zi | Săptămâna», потом Excel; за ним — кнопка «Ecran complet». */
 const PREV = 0, NEXT = 1, AZI = 2, DAY = 3, WEEK = 4
 const navLink = (i: number) => document.querySelectorAll('.nav a')[i] as HTMLElement
 const dayLabel = () => document.querySelector('.dp-dayhead .dp-daysub-date')?.textContent
-const excel = () => document.querySelector('.dp-dh-r > :last-child') as HTMLElement
+const excel = () => document.querySelector('.dp-dh-r > :nth-last-child(2)') as HTMLElement
 /* Канва: колонка врача, её час, блок записи. */
 const colOf = (dk: string) => document.querySelector(`.gridbody > .gcol[data-dk="${dk}"]`) as HTMLElement
 const cellOf = (dk: string, h: number) => colOf(dk)?.querySelector(`.gcell[data-h="${h}"]`) as HTMLElement
@@ -1531,13 +1531,13 @@ describe('адрес дня', () => {
   })
   const nav = (i: number) => fireEvent.click(navLink(i))
 
-  it('шапка — одна строка: дата, стрелки, «Azi», сводка, врач, вид, Excel; подзаголовка под ней нет', async () => {
+  it('шапка — одна строка: дата, стрелки, «Azi», сводка, врач, вид, Excel, «Ecran complet»; подзаголовка под ней нет', async () => {
     await show({ date: '2026-09-23' })
     const row = document.querySelector('.dp-react-root > .nav') as HTMLElement
     expect(document.querySelector('.dp-react-root > .sub')).toBeNull()
     expect(Array.from(row.children).map((e) => e.className || e.textContent))
       .toEqual(['dp-daysub-date', 'dp-ibtn', 'dp-ibtn', 'Azi', 'dp-dh-sum', 'dp-dh-r'])
-    expect(Array.from(row.querySelectorAll('.dp-dh-r > *')).map((e) => e.className)).toEqual(['dp-med', 'dp-seg', 'dp-ibtn'])
+    expect(Array.from(row.querySelectorAll('.dp-dh-r > *')).map((e) => e.className)).toEqual(['dp-med', 'dp-seg', 'dp-ibtn', 'dp-ibtn dp-fs-in'])
     /* врача называет кнопка выбора, а не сводка */
     cleanup()
     await show({ doctor: 'd2' })

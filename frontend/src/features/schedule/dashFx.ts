@@ -117,6 +117,7 @@ export function useFitGrid(
   hours: number,
   fixed = 0,
   keepRef?: React.RefObject<number | null>,
+  refit?: unknown,
 ): void {
   /* слой раскладки — час встаёт до первой отрисовки; результат — в CSS-переменную, а не в состояние:
      иначе лишний рендер на каждый resize */
@@ -139,7 +140,7 @@ export function useFitGrid(
       gb.style.setProperty('--cell', `${cellPx(avail, hours, over)}px`)
     }
     fit()
-    /* смена масштаба: час, стоявший посреди окна, остаётся посреди окна */
+    /* смена масштаба или режима: час, стоявший посреди окна, остаётся посреди окна */
     const gb = body.current
     if (gb && keepRef && keepRef.current !== null) {
       const r = gb.getBoundingClientRect()
@@ -148,7 +149,7 @@ export function useFitGrid(
     }
     window.addEventListener('resize', fit)
     return () => window.removeEventListener('resize', fit)
-  }, [body, rail, hours, fixed, keepRef])
+  }, [body, rail, hours, fixed, keepRef, refit])
 }
 
 /** Вид карточки `<html data-card>` — подпиской: голову чужого адреса оболочка кладёт после перемера ступеней. */

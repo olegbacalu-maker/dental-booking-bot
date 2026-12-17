@@ -2159,6 +2159,56 @@ dialog.dp-oss { width: 1060px; }
   .dp-dayhead .dp-daylab { order: 1; }
 }
 
+/* «Ecran complet» дня журнала (`app/full.ts`): меню, заголовок, подсказка и «Lista zilei» спрятаны, строка дня —
+   в верхней строке программы; колокольчик, запись и поиск остаются её узлами, а не копиями */
+.side.side-full { display: none; }
+.main.dp-full {
+  --dh: min(var(--h-ctl), 40px); --full-top: calc(var(--dh) + 2 * var(--sp-2));
+  border-top-left-radius: 0; box-shadow: none;
+}
+@media (pointer: coarse) { .main.dp-full { --dh: var(--h-ctl); } }
+.main.dp-full > .top {
+  height: var(--full-top); flex-basis: var(--full-top); padding: 0 var(--sp-3); gap: var(--sp-2);
+  border-top-left-radius: 0; box-shadow: none;
+}
+.main.dp-full > .top > * { --h-ctl: var(--dh); }
+.main.dp-full > .top > form.searchf, .main.dp-full > .top > .tb-logo, .main.dp-full > .top > .who { display: none; }
+.dp-react-root.dp-fs-slot > .nav.dp-daynav.dp-dayhead { flex: 1 1 auto; min-width: 0; margin: 0; }
+.main.dp-full > .content { padding: var(--sp-2) var(--sp-3); }
+.main.dp-full > .content > h1, .main.dp-full > .content > .sub, .main.dp-full > .content > .nav,
+.main.dp-full .dp-react-root > .dp-dayhint, .main.dp-full .dp-react-root > .dp-dl { display: none; }
+/* иначе липкая шапка врачей уходит под липкую строку режима */
+.main.dp-full .gridcard > .gridhead { top: var(--full-top); }
+.top .dp-fs-sep { flex: none; width: 1px; height: 24px; background: var(--line); }
+.top .dp-fs-find {
+  flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); width: 220px; height: var(--h-ctl);
+  padding: 0 10px 0 12px; border: 1px solid var(--line); border-bottom-color: var(--field-line-b);
+  border-radius: var(--r-ctl); background: var(--field); color: var(--text3); font-size: var(--fs-body);
+  cursor: pointer; transition: border-color var(--dur) ease, box-shadow var(--dur) ease;
+}
+.top .dp-fs-find:hover { border-color: var(--teal); }
+.top .dp-fs-find:focus-visible { outline: none; border-color: var(--focus-line); box-shadow: var(--ring); }
+.top .dp-fs-find svg { width: 17px; height: 17px; flex: none; }
+.top .dp-fs-find .kbd { margin-left: auto; }
+@media (max-width: 1700px) {
+  .top .dp-fs-find { width: var(--h-ctl); padding: 0; justify-content: center; color: var(--text2); }
+  .top .dp-fs-find span { display: none; }
+}
+/* выход — языком неполного выбора врачей: экран сейчас не в обычном виде */
+.top .dp-fs-out {
+  flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--h-ctl); padding: 0 12px;
+  border: 1px solid var(--teal); border-radius: var(--r-ctl); background: var(--teal-soft); color: var(--teal-d);
+  font-size: var(--fs-body); font-weight: 600; white-space: nowrap; cursor: pointer;
+  transition: box-shadow var(--dur) ease;
+}
+.top .dp-fs-out:hover { box-shadow: var(--sh-hover); }
+.top .dp-fs-out:focus-visible { outline: none; box-shadow: var(--ring); }
+.top .dp-fs-out svg { width: 18px; height: 18px; flex: none; }
+.top .dp-fs-out kbd {
+  font: inherit; font-size: var(--fs-xs); border: 1px solid var(--teal-line); border-radius: var(--r-xs);
+  padding: 1px 6px; background: var(--panel); color: var(--teal-d);
+}
+
 /* выбор врачей: кнопка шапки и окошко; неполный показ — фирменным цветом и с крестиком */
 .dp-med-b {
   display: flex; height: var(--h-ctl); border: 1px solid var(--line); border-radius: var(--r-ctl);

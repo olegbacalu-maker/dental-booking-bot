@@ -91,6 +91,9 @@ _I = {  # компактные stroke-иконки сайдбара
     "excl": "<path d='M12 5.5v9'/><path d='M12 18.5h.01'/>",
     "user": "<circle cx='12' cy='8' r='3.5'/><path d='M5 20.5c1.3-3.8 4-5.4 7-5.4s5.7 1.6 7 5.4'/>",
     "download": "<path d='M12 3.5v11'/><path d='m7.5 10.5 4.5 4.5 4.5-4.5'/><path d='M4.5 20h15'/>",
+    # «Ecran complet» журнала: уголки наружу — войти, внутрь — выйти
+    "full-in": "<path d='M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'/>",
+    "full-out": "<path d='M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5'/>",
     "clipboard": "<rect x='5' y='4.5' width='14' height='16' rx='2.5'/>"
                  "<path d='M9 4.5V3.2h6v1.3'/><path d='M8.5 11h7M8.5 15h5'/>",
     "close": "<path d='m6 6 12 12M18 6 6 18'/>",

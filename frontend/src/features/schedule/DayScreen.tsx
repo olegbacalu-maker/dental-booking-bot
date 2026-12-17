@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useCommand } from '../../app/bridge'
+import { enterFull, takeFocus, useFullSlot, useFullWide } from '../../app/full'
 import { AppLink } from '../../components/AppLink'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Icon } from '../../components/Icon'
@@ -49,6 +51,8 @@ const T = {
   excel: 'Excel',
   excelDay: 'Excel — ziua întreagă, toți medicii',
   excelAll: 'Excel — doar la «Toți medicii»',
+  full: 'Ecran complet',
+  fullTip: 'Ecran complet — doar programările (ieșire: Esc)',
   /* сводка: «1 programare · 3% ocupare» */
   one: 'programare',
   many: 'programări',
@@ -169,6 +173,9 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   const noRail = useRef<HTMLDivElement | null>(null)
   const lineTick = useClockTick(LINE_MS)
   const waitTick = useClockTick(WAIT_MS)
+  /* «Ecran complet»: место строки дня в верхней строке программы; нет — обычный вид */
+  const fullSlot = useFullSlot()
+  const fullWide = useFullWide()
 
   /* Одно действие на все формы и диалоги: удача подменяет день и показывает
      плашку сервера, отказ — только плашку. Возвращает «получилось ли», чтобы
@@ -403,49 +410,58 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
     else setTicks(null)
   }
 
+  const head = (
+    <div className="nav dp-daynav dp-dayhead">
+      {/* дата — кнопка календаря: тот же `MiniCal`, что на главной, с точками этого вида */}
+      {m.minical
+        ? <CalButton label={shortDay(m.day_long)} cal={m.minical} />
+        : <b className="dp-daysub-date">{shortDay(m.day_long)}</b>}
+      <AppLink className="dp-ibtn" href={`${base}?date=${shift(m.date, -1)}`}
+         title={`${T.prevDay} · ${dm(shift(m.date, -1))}`} aria-label={T.prevDay}
+         onClick={(e) => { e.preventDefault(); go(shift(m.date, -1)) }}><Icon name="chev-l" /></AppLink>
+      <AppLink className="dp-ibtn" href={`${base}?date=${shift(m.date, 1)}`}
+         title={`${T.nextDay} · ${dm(shift(m.date, 1))}`} aria-label={T.nextDay}
+         onClick={(e) => { e.preventDefault(); go(shift(m.date, 1)) }}><Icon name="chev-r" /></AppLink>
+      <AppLink href={base} onClick={(e) => { e.preventDefault(); go('') }}>{T.today}</AppLink>
+      {/* что не влезло, уходит целиком: части переносятся на строку, которую прячет высота */}
+      <span className="dp-dh-sum" title={`${count}${countOf} ${countWord} · ${occPct}% ${T.occ}`}>
+        <span><strong>{count}</strong>{countOf} {countWord}</span>
+        <span><strong>{occPct}%</strong> {T.occ}</span>
+      </span>
+      {src.lab ? <LabLine lab={src.lab} date={m.date} /> : null}
+      <span className="dp-dh-r">
+        {sees && (doctor || m.doctors.length > 0)
+          ? <DoctorPick rows={ticks && !ticks.next ? pickRows(ticks.whole ?? m) : null} ticked={ticks?.ids ?? ALL_DOCS}
+              one={doctor && !peek ? docName : ''}
+              some={src.doctors.filter((d) => ids.includes(d.id)).map((d) => d.name)} total={src.doctors.length}
+              busy={asks} onOpen={() => void openPick()} onClose={closePick} onTick={tick} onOnly={onlyOne}
+              onAll={showAll} />
+          : null}
+        {/* «Zi / Săptămâna» — как у панели: неделя живёт в этом же разделе */}
+        <span className="dp-seg" role="group" aria-label={T.period}>
+          <AppLink className="on" href={`${base}?date=${m.date}`} aria-current="page"
+             onClick={(e) => { e.preventDefault(); go(m.date) }}>{T.day}</AppLink>
+          <AppLink href={`/admin/week?date=${m.date}`}>{T.week}</AppLink>
+        </span>
+        {/* место кнопки занято и там, где выгрузки нет: иначе выбор врача уезжал бы из-под мыши;
+            в режиме выгрузка — командой окна */}
+        {fullSlot ? null : excelUrl
+          ? <AppLink className="dp-ibtn" href={excelUrl} title={part ? T.excelDay : T.excel} aria-label={T.excel}><Icon name="download" /></AppLink>
+          : <button type="button" className="dp-ibtn" disabled={!!doctor || !remote} aria-label={T.excel}
+              title={doctor ? T.excelAll : remote?.text ?? T.excel}
+              onClick={() => { if (remote) setToast({ tone: 'warn', text: remote.text }) }}><Icon name="download" /></button>}
+        {fullSlot || !fullWide ? null : (
+          <button type="button" className="dp-ibtn dp-fs-in" ref={takeFocus} aria-label={T.full} title={T.fullTip}
+            onClick={enterFull}><Icon name="full-in" /></button>
+        )}
+      </span>
+    </div>
+  )
+
   return (
     <section className="dp-react-root">
       {toast ? <Toast {...toast} onClose={closeToast} /> : null}
-      <div className="nav dp-daynav dp-dayhead">
-        {/* дата — кнопка календаря: тот же `MiniCal`, что на главной, с точками этого вида */}
-        {m.minical
-          ? <CalButton label={shortDay(m.day_long)} cal={m.minical} />
-          : <b className="dp-daysub-date">{shortDay(m.day_long)}</b>}
-        <AppLink className="dp-ibtn" href={`${base}?date=${shift(m.date, -1)}`}
-           title={`${T.prevDay} · ${dm(shift(m.date, -1))}`} aria-label={T.prevDay}
-           onClick={(e) => { e.preventDefault(); go(shift(m.date, -1)) }}><Icon name="chev-l" /></AppLink>
-        <AppLink className="dp-ibtn" href={`${base}?date=${shift(m.date, 1)}`}
-           title={`${T.nextDay} · ${dm(shift(m.date, 1))}`} aria-label={T.nextDay}
-           onClick={(e) => { e.preventDefault(); go(shift(m.date, 1)) }}><Icon name="chev-r" /></AppLink>
-        <AppLink href={base} onClick={(e) => { e.preventDefault(); go('') }}>{T.today}</AppLink>
-        {/* что не влезло, уходит целиком: части переносятся на строку, которую прячет высота */}
-        <span className="dp-dh-sum" title={`${count}${countOf} ${countWord} · ${occPct}% ${T.occ}`}>
-          <span><strong>{count}</strong>{countOf} {countWord}</span>
-          <span><strong>{occPct}%</strong> {T.occ}</span>
-        </span>
-        {src.lab ? <LabLine lab={src.lab} date={m.date} /> : null}
-        <span className="dp-dh-r">
-          {sees && (doctor || m.doctors.length > 0)
-            ? <DoctorPick rows={ticks && !ticks.next ? pickRows(ticks.whole ?? m) : null} ticked={ticks?.ids ?? ALL_DOCS}
-                one={doctor && !peek ? docName : ''}
-                some={src.doctors.filter((d) => ids.includes(d.id)).map((d) => d.name)} total={src.doctors.length}
-                busy={asks} onOpen={() => void openPick()} onClose={closePick} onTick={tick} onOnly={onlyOne}
-                onAll={showAll} />
-            : null}
-          {/* «Zi / Săptămâna» — как у панели: неделя живёт в этом же разделе */}
-          <span className="dp-seg" role="group" aria-label={T.period}>
-            <AppLink className="on" href={`${base}?date=${m.date}`} aria-current="page"
-               onClick={(e) => { e.preventDefault(); go(m.date) }}>{T.day}</AppLink>
-            <AppLink href={`/admin/week?date=${m.date}`}>{T.week}</AppLink>
-          </span>
-          {/* место кнопки занято и там, где выгрузки нет: иначе выбор врача уезжал бы из-под мыши */}
-          {excelUrl
-            ? <AppLink className="dp-ibtn" href={excelUrl} title={part ? T.excelDay : T.excel} aria-label={T.excel}><Icon name="download" /></AppLink>
-            : <button type="button" className="dp-ibtn" disabled={!!doctor || !remote} aria-label={T.excel}
-                title={doctor ? T.excelAll : remote?.text ?? T.excel}
-                onClick={() => { if (remote) setToast({ tone: 'warn', text: remote.text }) }}><Icon name="download" /></button>}
-        </span>
-      </div>
+      {fullSlot ? createPortal(head, fullSlot) : head}
       {/* учётка врача без привязки: пустой день и слова сервера */}
       <Notice n={m.notice} />
 
@@ -462,7 +478,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                       setSlot({ dk, name, hour, minute, ...(room ? { room } : {}) })}
                     onNote={openNote}
                     drag={drag} hover={hover} onDrag={setDrag} onHover={setHover} onDrop={onDrop}
-                    fresh={NO_FRESH} facts={peek ? undefined : m.extras}
+                    fresh={NO_FRESH} facts={peek ? undefined : m.extras} refit={fullSlot}
                     {...(part ? { emptyWord: T.noneShown } : {})} />
       </div>
       <p className="hint dp-dayhint">

@@ -2,7 +2,8 @@ import { act, render } from '@testing-library/react'
 import { createElement, useRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  CELL_MAX, CELL_MIN, PEN_NAME_MIN, VF_FLOW_W, cellPx, clinicNow, nowlineRows, useCardView, useFitAppts, waitLabel,
+  CELL_MAX, CELL_MIN, PEN_NAME_MIN, VF_FLOW_W, cellPx, clinicNow, nowlineRows, useCardView, useFitAppts, useFitGrid,
+  waitLabel,
 } from './dashFx'
 
 describe('dashFx — высота часа', () => {
@@ -23,6 +24,29 @@ describe('dashFx — высота часа', () => {
   it('поправка на переполнение не пробивает пол', () => {
     expect(cellPx(744, 9, 100_000)).toBe(CELL_MIN)
     expect(cellPx(744, 9, 0)).toBeGreaterThan(CELL_MIN)
+  })
+
+  it('раскладка вокруг сетки сменилась («Ecran complet») — час подогнан заново, час посреди окна остался посреди', () => {
+    let top = 400
+    const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
+    function Grid({ refit, keep }: { refit: unknown; keep: number | null }) {
+      const body = useRef<HTMLDivElement | null>(null)
+      const rail = useRef<HTMLDivElement | null>(null)
+      const k = useRef<number | null>(keep)
+      k.current = keep
+      useFitGrid(body, rail, 10, 0, k, refit)
+      return createElement('div', { ref: (el: HTMLDivElement | null) => {
+        body.current = el
+        if (el) el.getBoundingClientRect = () => ({ top, height: 640, bottom: top + 640 }) as DOMRect
+      } })
+    }
+    const { container, rerender } = render(createElement(Grid, { refit: null, keep: null }))
+    const cell = () => (container.firstChild as HTMLElement).style.getPropertyValue('--cell')
+    const before = cell()
+    top = 80
+    rerender(createElement(Grid, { refit: document.body, keep: 0.5 }))
+    expect(Number.parseInt(cell())).toBeGreaterThan(Number.parseInt(before))
+    expect(scroll).toHaveBeenCalledWith(0, 80 + 320 - window.innerHeight / 2)
   })
 })
 

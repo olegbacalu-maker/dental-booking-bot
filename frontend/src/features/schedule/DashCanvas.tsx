@@ -1,4 +1,5 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
+import { beforeFull } from '../../app/full'
 import { AppLink } from '../../components/AppLink'
 import { noteOrigin } from '../../components/dialog'
 import { useFlip } from '../../utils/flip'
@@ -86,6 +87,8 @@ interface Props {
   facts?: Record<string, VisitFacts> | undefined
   /** Слово карточки «записей нет», когда показаны не все врачи дня. */
   emptyWord?: string | undefined
+  /** Сменилось — раскладка вокруг сетки другая («Ecran complet»): час подгоняется заново. */
+  refit?: unknown
 }
 
 const p2 = (n: number) => String(n).padStart(2, '0')
@@ -94,8 +97,15 @@ const p2 = (n: number) => String(n).padStart(2, '0')
  *  перемер ступеней блоков. */
 const NO_MARKS: ReadonlySet<number> = new Set()
 
+/** Доля сетки посреди окна; вне сетки — `null`. */
+function midOf(el: HTMLElement | null): number | null {
+  const r = el?.getBoundingClientRect()
+  const mid = r && r.height > 0 ? (window.innerHeight / 2 - r.top) / r.height : -1
+  return mid >= 0 && mid <= 1 ? mid : null
+}
+
 export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu, onSlot, onNote,
-  drag, hover, onDrag, onHover, onDrop, fresh, moved = NO_MARKS, vin = NO_MARKS, facts, emptyWord }: Props) {
+  drag, hover, onDrag, onHover, onDrop, fresh, moved = NO_MARKS, vin = NO_MARKS, facts, emptyWord, refit }: Props) {
   const body = useRef<HTMLDivElement | null>(null)
   /* перемер — по тику, только пока ожидающие есть: «așteaptă N min» вписывается после замера;
      без них тик гонял бы мутации DOM вхолостую на неизменном дне */
@@ -106,7 +116,9 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
   const [zoom, setZoom] = useGridZoom()
   const scale = GRID_ZOOMS[zoom] ?? GRID_ZOOMS[0]
   const keep = useRef<number | null>(null)
-  useFitGrid(body, rail, model.hours.length, scale.cell, keep)
+  useFitGrid(body, rail, model.hours.length, scale.cell, keep, refit)
+  /* смена режима: час посреди окна запоминается до перекладки и остаётся посреди окна после */
+  useEffect(() => beforeFull(() => { keep.current = midOf(body.current) }), [])
   /* `fresh`, `moved` и `vin` меняют className блока без новой модели — и стёрли бы ступени */
   useFitAppts(body, waits ? waitTick : 0, model, view, fresh, moved, zoom, vin, odo)
   /* блок, сменивший место, доезжает сдвигом: только transform, ступень сжатия не трогает */
@@ -126,9 +138,7 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
      карточка лежит поверх сетки без событий мыши, ячейки под ней кликабельны. */
   const noAppts = !model.columns.some((c) => c.blocks.some((b) => b.kind === 'appt'))
   const pickZoom = (z: number) => {
-    const r = body.current?.getBoundingClientRect()
-    const mid = r && r.height > 0 ? (window.innerHeight / 2 - r.top) / r.height : -1
-    keep.current = mid >= 0 && mid <= 1 ? mid : null
+    keep.current = midOf(body.current)
     setZoom(z)
   }
   /* подпись :05 легла бы на подпись самого часа — её деление остаётся линией */
