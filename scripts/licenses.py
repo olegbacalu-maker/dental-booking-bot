@@ -59,9 +59,8 @@ STRICT = re.compile(r"(?<!previously distributed under the gnu )general public l
                     r"(?<!commercial or )non-?commercial|\bcc-by-n|business source licen")
 REVIEWED = {
     "option-ext": ("MPL-2.0", "исходник не меняли, адрес его стоит в списке"),
-    "validate-pyproject": ("MPL-2.0 AND BSD-3-Clause", "исходник не меняли, адрес его стоит в списке"),
     "PyInstaller": ("GPL-2.0-or-later WITH Bootloader-exception", "загрузчик разрешено вкладывать в любую программу"),
-    "Microsoft Visual C++ Runtime": ("Microsoft Distributable Code", "распространять можно, условия — в договоре"),
+    "Microsoft Visual C++ Runtime": ("Microsoft Distributable Code", "распространять можно: так сказано в лицензиях Python и Visual Studio"),
     "Microsoft Edge WebView2 Setup": ("Microsoft Software License", "вкладывать в установщик можно, файл не изменён"),
     "Microsoft WebView2 SDK": ("BSD-3-Clause", "LGPL названа в разрешении отлаживать такие библиотеки, самих их нет"),
     "Inno Setup": ("Inno Setup License", "продажа разрешена"),
@@ -308,7 +307,7 @@ def with_url(chosen: tuple[str, str], url: str) -> tuple[str, str, str]:
 
 # Пакеты, которые называют лицензию словами, а не кодом.
 PY_SPDX = {"aiosqlite": "MIT", "colorama": "BSD-3-Clause", "h11": "MIT", "pycryptodomex": "BSD-2-Clause AND Public-Domain",
-           "qrcode": "BSD-3-Clause", "tzdata": "Apache-2.0", "backports-tarfile": "MIT", "jaraco-text": "MIT",
+           "qrcode": "BSD-3-Clause", "tzdata": "Apache-2.0",
            "pyinstaller": "GPL-2.0-or-later WITH Bootloader-exception", "pyzipper": "MIT AND PSF-2.0",
            "sqlcipher3": "Zlib"}  # в описании пакета MIT, но приложенный текст — zlib
 PY_NAMES = {"pyinstaller": "PyInstaller", "pillow": "Pillow"}
@@ -321,8 +320,7 @@ def python_part(dist: metadata.Distribution) -> dict:
         raise Fail(f"{dist.name} {dist.version}: пакет не называет лицензию кодом — прочесть и занести в PY_SPDX")
     texts = {}
     for f in dist.files or []:
-        # у setuptools внутри чужие пакеты со своими текстами: они в описи отдельно
-        if LICENSE_FILE.match(f.name) and not f.parts[0] == "setuptools":
+        if LICENSE_FILE.match(f.name):
             texts[str(f)] = read(pathlib.Path(dist.locate_file(f)))
     if not texts:
         raise Fail(f"{dist.name} {dist.version}: в пакете нет текста лицензии")
@@ -448,16 +446,14 @@ def ui_parts(inputs: dict[str, str]) -> list[dict]:
 
 
 def dists() -> dict[str, metadata.Distribution]:
-    """Установленные пакеты по имени; вложенные в setuptools — под его именем: у них свои версии и лицензии."""
-    out = {norm(d.name): d for d in metadata.distributions(path=[str(SITE)])}
-    out |= {f"setuptools/{norm(d.name)}": d for d in metadata.distributions(path=[str(SITE / "setuptools" / "_vendor")])}
-    return out
+    """Установленные пакеты по имени."""
+    return {norm(d.name): d for d in metadata.distributions(path=[str(SITE)])}
 
 
 def dist_map() -> dict[str, str]:
     """Файл site-packages → имя пакета, который его поставил."""
     return {os.path.normcase(os.path.abspath(dist.locate_file(f))): key for key, dist in dists().items()
-            for f in dist.files or [] if "/" in key or "_vendor" not in f.parts}
+            for f in dist.files or []}
 
 
 def built_dists(build: pathlib.Path) -> dict[str, str]:
@@ -481,8 +477,6 @@ def built_dists(build: pathlib.Path) -> dict[str, str]:
                 lost.append(src)
             else:
                 found[key] = have[key].version
-                if "_validate_pyproject" in path:
-                    found["validate-pyproject"] = have[key].version
         elif path.startswith(base + os.sep):
             if path.endswith(".dll") and not PY_DLLS.fullmatch(pathlib.Path(path).stem):
                 lost.append(src)
@@ -513,7 +507,6 @@ def engine_inputs(old: dict, build: pathlib.Path | None) -> dict[str, str]:
         used = built_dists(build)
     else:
         have = {n: d.version for n, d in dists().items()}
-        have["validate-pyproject"] = have.get("setuptools")
         names = {k[3:] for k in old if k.startswith("py:")} | set(python_lock(ROOT))
         used = {n: have[n] for n in names if have.get(n)}
     con = cipher.connect(":memory:")
@@ -535,11 +528,7 @@ def engine_inputs(old: dict, build: pathlib.Path | None) -> dict[str, str]:
 def engine_parts(v: dict[str, str]) -> list[dict]:
     """Пакеты Python, сам Python и то, что вкомпилировано в их библиотеки без своего текста."""
     have = dists()
-    out = [python_part(have[k[3:]]) for k in v if k.startswith("py:") and k != "py:validate-pyproject"]
-    if "py:validate-pyproject" in v:
-        notice = SITE / "setuptools" / "config" / "_validate_pyproject" / "NOTICE"
-        out.append(part("validate-pyproject", f"setuptools {v['py:setuptools']}", "MPL-2.0 AND BSD-3-Clause",
-                        "https://github.com/abravalheri/validate-pyproject", read(notice)))
+    out = [python_part(have[k[3:]]) for k in v if k.startswith("py:")]
     py = v["python"]
     home = read(pathlib.Path(sys.base_prefix) / "LICENSE.txt")
     more = raw(f"python/cpython/v{py}/Doc/license.rst")
@@ -581,9 +570,6 @@ def engine_parts(v: dict[str, str]) -> list[dict]:
         out.append(part("QRCode for JavaScript", f"qrcode {v['py:qrcode']}", "MIT",
                         "https://github.com/kazuhikoarase/qrcode-generator",
                         raw("kazuhikoarase/qrcode-generator/517b9e6c3882f3ad28e4f776bbf1e1495869dc4c/LICENSE")))
-    if "py:cffi" in v:
-        out.append(part("libffi (cffi)", f"cffi {v['py:cffi']}", "MIT", "https://sourceware.org/libffi/",
-                        raw(f"python-cffi/cffi/v{v['py:cffi']}/src/c/libffi_x86_x64/LICENSE")))
     commit = v["pydantic-core-rust"]
     return out + pydantic_crates(v["py:pydantic-core"]) + [
         rust_std(raw(f"rust-lang/rust/{commit}/src/version").strip(), commit, "pydantic-core")]

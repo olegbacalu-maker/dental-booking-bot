@@ -664,6 +664,8 @@ def suite_engine_text(res: Result) -> None:
            and "--onefile" not in cmd and "--noconsole" not in cmd and "--windowed" not in cmd,
            "onefile порождает внука (sidecar.md), а оконный загрузчик рисует окно ошибки")
     res.ok("pywebview в движок не едет", "--exclude-module webview" in cmd, "")
+    back = [m for m in ("cffi", "setuptools", "packaging", "pycparser") if f"--exclude-module {m} " not in cmd]
+    res.ok("cffi и инструменты сборки в движок не едут", not back, f"не исключены: {', '.join(back)}")
     i = txt.find("engine_check.py")
     res.ok("сборка гоняет стенд протокола на собранном и читает код",
            i >= 0 and "$LASTEXITCODE -ne 0" in txt[i:i + 400],
