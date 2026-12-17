@@ -746,6 +746,7 @@ describe('кнопка одонтограммы в блоке визита', () 
     })],
   }
   const odo = (id: number) => document.querySelector(`[data-appt="${id}"] .apact`)
+  const block = (id: number) => document.querySelector(`[data-appt="${id}"]`) as HTMLElement
   /* jsdom геометрию не считает: «не влез» подставлен — полный вид переполнен,
      сжатый влезает, и блок встаёт в `slim duo`, как короткий визит. */
   const squeezed = () => Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
@@ -812,7 +813,89 @@ describe('кнопка одонтограммы в блоке визита', () 
     }
   })
 
-  it('смена галочки ложится на открытую канву без нового опроса и перемеряет ступени', async () => {
+  it('«при наведении»: кнопка в разметке скрытым видом, её место отдано тексту; «всегда» держит место', () => {
+    document.documentElement.dataset.odo = 'hover'
+    show(LANES)
+    expect(odo(21)?.className).toBe('apact on-hov')
+    expect(odo(21)?.getAttribute('href')).toBe('/admin/patient/17/odontograma')
+    expect(odo(23)).toBeNull()
+    expect(block(21).classList.contains('odo-free')).toBe(true)
+    cleanup()
+    document.documentElement.dataset.odo = 'on'
+    show(LANES)
+    expect(odo(21)?.className).toBe('apact')
+    expect(block(21).classList.contains('odo-free')).toBe(false)
+    cleanup()
+    document.documentElement.dataset.odo = 'off'
+    show(LANES)
+    expect(block(21).classList.contains('odo-free')).toBe(true)
+  })
+
+  it('нет мыши или есть сенсор — «при наведении» видна всегда и держит место; смена устройства ложится сразу', () => {
+    const asked: string[] = []
+    const subs = new Set<() => void>()
+    let touch = true
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      get matches() { asked.push(q); return q === '(hover: none), (any-pointer: coarse)' && touch },
+      addEventListener: (_: string, f: () => void) => { subs.add(f) },
+      removeEventListener: (_: string, f: () => void) => { subs.delete(f) },
+    }))
+    try {
+      document.documentElement.dataset.odo = 'hover'
+      show(LANES)
+      expect(asked).toContain('(hover: none), (any-pointer: coarse)')
+      expect(odo(21)?.className).toBe('apact')
+      expect(block(21).classList.contains('odo-free')).toBe(false)
+      touch = false
+      act(() => { subs.forEach((f) => f()) })
+      expect(odo(21)?.className).toBe('apact on-hov')
+      expect(block(21).classList.contains('odo-free')).toBe(true)
+      cleanup()
+      /* выключенную сенсор не возвращает */
+      touch = true
+      document.documentElement.dataset.odo = 'off'
+      show(LANES)
+      expect(odo(21)).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('«при наведении» легла бы на карандаш: место держится, затем кнопка меньше, затем её нет', () => {
+    const rect = (left: number, top: number, w: number, h: number) => ({
+      left, top, width: w, height: h, right: left + w, bottom: top + h, x: left, y: top, toJSON: () => '',
+    })
+    const real = HTMLElement.prototype.getBoundingClientRect
+    let clear: (c: DOMTokenList) => boolean = () => true
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      if (this.classList.contains('apact')) return rect(80, 20, 36, 36)
+      if (this.classList.contains('vf-pen')) return clear(this.closest('.gappt')!.classList) ? rect(60, 0, 16, 16) : rect(70, 10, 16, 16)
+      return rect(0, 0, 0, 0)
+    }
+    const WITH_PEN = { ...LANES, columns: [{ ...LANES.columns[0]!, blocks: [
+      appt({ id: 21, room_id: 'r-1', docs: [{ key: 'acord', state: 'none', sign: true }] })] }] } as DashCanvasModel
+    const got = (free: (c: DOMTokenList) => boolean, mode = 'hover') => {
+      clear = free
+      document.documentElement.dataset.odo = mode
+      show(WITH_PEN)
+      expect(document.querySelector('.vf-pen')).not.toBeNull()
+      const c = ['odo-free', 'odo-sm', 'thin'].filter((k) => block(21).classList.contains(k)).join(' ')
+      cleanup()
+      return c
+    }
+    try {
+      expect(got(() => true)).toBe('odo-free')
+      expect(got((c) => !c.contains('odo-free'))).toBe('')
+      expect(got((c) => c.contains('odo-sm'))).toBe('odo-sm')
+      expect(got(() => false)).toBe('odo-free odo-sm thin')
+      /* «всегда» остаётся прежней */
+      expect(got(() => false, 'on')).toBe('')
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = real
+    }
+  })
+
+  it('смена выбора ложится на открытую канву без нового опроса и перемеряет ступени', async () => {
     /* место под зуб освобождается — «не влез» подставлен зависящим от
        атрибута, чтобы проверка видела именно перемер на его смене */
     Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
@@ -827,8 +910,12 @@ describe('кнопка одонтограммы в блоке визита', () 
       await act(async () => { document.documentElement.dataset.odo = 'off' })
       expect(odo(21)).toBeNull()
       expect(a().classList.contains('slim')).toBe(false)
+      await act(async () => { document.documentElement.dataset.odo = 'hover' })
+      expect(odo(21)?.className).toBe('apact on-hov')
+      expect(a().classList.contains('odo-free')).toBe(true)
       await act(async () => { document.documentElement.dataset.odo = 'on' })
-      expect(odo(21)).not.toBeNull()
+      expect(odo(21)?.className).toBe('apact')
+      expect(a().classList.contains('odo-free')).toBe(false)
     } finally {
       unsqueeze()
     }

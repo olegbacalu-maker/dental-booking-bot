@@ -2101,6 +2101,18 @@ dialog.dp-about { width: 460px; }
 .gappt .apact:hover { background: rgba(255, 255, 255, .7); }
 .gappt .apact:focus-visible { outline: none; box-shadow: var(--ring); }
 .gappt .apact svg { width: 20px; height: 20px; }
+/* «La trecerea mouse-ului»: кнопка всплывает поверх строк — фон сплошной и у завершённой карточки Sticlă, а она
+   прозрачна; скрытая мышь не ловит, но фокус принимает */
+.gappt .apact.on-hov {
+  --lit: transparent; opacity: 0; pointer-events: none;
+  background: linear-gradient(var(--lit), var(--lit)), linear-gradient(var(--tile), var(--tile)),
+    color-mix(in srgb, var(--panel) 80%, var(--bg));
+}
+.gappt .apact.on-hov:hover { --lit: rgba(255, 255, 255, .7); }
+.gappt[data-hov] .apact.on-hov, .gappt .apact.on-hov:focus-visible { opacity: 1; pointer-events: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .gappt .apact.on-hov { transition: opacity var(--dur-fast) ease; }
+}
 .gappt.slim .apact, .gappt.tiny .apact, .gappt.bare .apact { display: none; }
 /* Сжатые виды на компьютере: зуб справа по центру строки, меньше; место держит padding строки в panel.css.
    Кнопка не выше блока: абсолютный потомок растит scrollHeight, и fitAppts счёл бы строку непоместившейся. */
@@ -2112,6 +2124,10 @@ dialog.dp-about { width: 460px; }
   .gappt.slim:not(.tiny) .apact svg { width: 16px; height: 16px; }
   .gappt.slim.duo:not(.tiny) .apact { width: 28px; height: 28px; }
   .gappt.slim.duo:not(.tiny) .apact svg { width: 18px; height: 18px; }
+  /* легла бы на карандаш или статус и при отданном ей месте (`dashFx.ODO_STEPS`) — меньше, ниже строки имени */
+  .gcol .gappt.gappt.odo-sm .apact { right: 2px; width: 20px; height: 20px; }
+  .gcol .gappt.gappt.odo-sm:not(.slim) .apact { bottom: 1px; }
+  .gcol .gappt.gappt.odo-sm .apact svg { width: 14px; height: 14px; }
 }
 
 /* Факты дня врача (FactCols, FactStrip): абсолютны или в строке и с overflow:hidden — высоту блока не растят, ступени
@@ -2130,9 +2146,9 @@ dialog.dp-about { width: 460px; }
     overflow: hidden; white-space: nowrap; line-height: 16px;
   }
   .gappt.has-vf.slim:not(.vf-strip):not(.tiny) .vf { top: 2px; bottom: 2px; right: 40px; }
-  /* справа поток держит место под кнопку зуба; выключена — до края */
-  [data-odo="off"] .gappt.has-vf:not(.vf-strip):not(.tiny):not(.bare) .vf,
-  [data-odo="off"] .gappt.has-vf.slim:not(.vf-strip):not(.tiny) .vf { right: 8px; }
+  /* справа поток держит место под кнопку зуба; место отдано — до края */
+  .gappt.odo-free.has-vf:not(.vf-strip):not(.tiny):not(.bare) .vf,
+  .gappt.odo-free.has-vf.slim:not(.vf-strip):not(.tiny) .vf { right: 8px; }
   /* полоса: узкая карточка несёт факты в строках имени и услуги, и они уступают место первыми */
   .gcol .gappt.vf-strip:not(.tiny):not(.bare):not(.thin):not(.gnote) > b,
   .gcol .gappt.vf-strip:not(.tiny):not(.bare):not(.thin):not(.gnote) > small {
