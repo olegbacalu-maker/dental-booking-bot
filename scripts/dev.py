@@ -23,7 +23,8 @@ r"""Рутина разработки одной командой. Звать ч
     .\dev wt add <имя> <ветка> [от] | rm <имя> | ls
                           worktree sandbox\<имя>\wt с junction'ами окружений
     .\dev land <ветка>…   свести ветки в land/<имя> (sandbox\land-<имя>\wt) и прогнать
-                          ворота по порядку под замком; таблица — там же, report.md;
+                          ворота по порядку под замком, между шагами пропуская ждущих;
+                          таблица — там же, report.md;
                           --resume [--from шаг], --again, --skip a,b, --name N;
                           --no-stands "причина" — без стендов экрана, если правка их не задевает
     .\dev ci [коммит]     прогоны CI коммита (по умолчанию origin/main) и итог, без перезапуска
@@ -32,8 +33,9 @@ r"""Рутина разработки одной командой. Звать ч
     .\dev ci-mutate [база] (для CI) гнать ли мутацию: тронуты ли сторожа с базы
 
 Тяжёлые (test без фильтра или с мутацией, mutate, bench, vitest целиком, motion)
-ждут друг друга через замок машины и раз в минуту пишут, кого ждут; --no-wait —
-не ждать, а отказать кодом 3. test <фильтр> --no-mutate — свой набор без мутации.
+ждут друг друга через замок машины по очереди и раз в минуту пишут, кого ждут;
+--no-wait — не ждать, а отказать кодом 3 (занято или уже есть очередь).
+test <фильтр> --no-mutate — свой набор без мутации.
 
 Зачем скрипт, если команды и так известны. Инструкция «в такой ситуации запусти
 это, в такой другое» — спецификация программы, а не документ для человека:
@@ -166,6 +168,7 @@ def _pop_opt(argv: list, opt: str) -> tuple[str | None, list]:
 
 LOCK_TICK = 60       # раз в столько секунд ждущий говорит, кого ждёт
 BUSY = 3             # код `--no-wait`: занято, а не сломано
+PLACE_STALE = 60     # место, которое столько секунд не подтверждали, очередь не держит
 
 
 def locks_dir() -> pathlib.Path:
@@ -280,16 +283,41 @@ def _who() -> str:
     return str(p)
 
 
-def _heavy_file() -> pathlib.Path:
-    return locks_dir() / "heavy.json"
+def _sign_file(kind: str = "Heavy") -> pathlib.Path:
+    return locks_dir() / f"{kind.lower()}.json"
 
 
-def heavy_holder() -> dict | None:
+def _read_sign(path: pathlib.Path) -> dict | None:
     import json
     try:
-        return json.loads(_heavy_file().read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+
+
+def _insist(do, secs: float = 2.0) -> None:
+    """Повторять, пока файл замка открыт у соседа на чтение: Windows его тогда ни заменит, ни удалит."""
+    end = time.monotonic() + secs
+    while True:
+        try:
+            return do()
+        except PermissionError:
+            if time.monotonic() >= end:
+                raise
+            time.sleep(0.01)
+
+
+def _write_sign(path: pathlib.Path, what: str) -> None:
+    import json
+    sign = {"pid": os.getpid(), "who": _who(), "cwd": str(ROOT), "what": what,
+            "since": time.strftime("%H:%M %d.%m"), "t": time.time()}
+    tmp = path.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(sign, ensure_ascii=False), encoding="utf-8")
+    _insist(lambda: os.replace(tmp, path))
+
+
+def heavy_holder(kind: str = "Heavy") -> dict | None:
+    return _read_sign(_sign_file(kind))
 
 
 def holder_text(info: dict | None) -> str:
@@ -301,21 +329,77 @@ def holder_text(info: dict | None) -> str:
             f"с {info.get('since')}, PID {pid}{dead}")
 
 
-class _Heavy:
-    def __init__(self, mutex: "_Mutex", prev_env: str | None):
-        self._m = mutex
+class _Place:
+    """Место ждущего в очереди замка: порядок — в имени файла, подтверждение — время файла."""
+
+    def __init__(self, kind: str, what: str):
+        self._what = what
+        box = _queue_dir(kind)
+        box.mkdir(parents=True, exist_ok=True)
+        self.path = box / f"{time.time_ns():020d}-{os.getpid()}.json"
+        _write_sign(self.path, what)
+
+    def confirm(self) -> None:
+        try:
+            os.utime(self.path)
+        except FileNotFoundError:
+            _write_sign(self.path, self._what)
+        except OSError:
+            pass
+
+    def leave(self) -> None:
+        with contextlib.suppress(OSError):
+            _insist(lambda: self.path.unlink(missing_ok=True))
+
+
+def _queue_dir(kind: str) -> pathlib.Path:
+    return locks_dir() / f"queue-{kind.lower()}"
+
+
+def lock_queue(kind: str = "Heavy") -> list[pathlib.Path]:
+    """Места живых ждущих по порядку; место умершего убирается, зависшего — пропускается."""
+    alive = []
+    for p in sorted(_queue_dir(kind).glob("*-*.json")):
+        pid = p.stem.rsplit("-", 1)[1]
+        try:
+            if not pid.isdigit() or not _pid_alive(int(pid)):
+                p.unlink(missing_ok=True)
+            elif time.time() - p.stat().st_mtime <= PLACE_STALE:
+                alive.append(p)
+        except OSError:
+            continue
+    return alive
+
+
+def _place_text(p: pathlib.Path) -> str:
+    info = _read_sign(p) or {}
+    return f"{info.get('who', '?')} — `.\\dev {info.get('what', '?')}` с {info.get('since', '?')}"
+
+
+class _Got:
+    """Взятый мьютекс: сколько секунд ждали и чьи прогоны за это время прошли."""
+
+    def __init__(self, mutex: "_Mutex", kind: str, waited: float, passed: list):
+        self._m, self._kind = mutex, kind
+        self.waited, self.passed = waited, passed
+
+    def release(self) -> None:
+        info = heavy_holder(self._kind)
+        if info and info.get("pid") == os.getpid():
+            with contextlib.suppress(OSError):
+                _insist(lambda: _sign_file(self._kind).unlink(missing_ok=True))
+        self._m.release()
+        self._m.close()
+
+
+class _Heavy(_Got):
+    def __init__(self, got: _Got, prev_env: str | None):
+        super().__init__(got._m, got._kind, got.waited, got.passed)
         self._prev = prev_env
 
     def release(self) -> None:
         global _HELD
-        info = heavy_holder()
-        if info and info.get("pid") == os.getpid():
-            try:
-                _heavy_file().unlink()
-            except OSError:
-                pass
-        self._m.release()
-        self._m.close()
+        super().release()
         _HELD = None
         if self._prev is None:
             os.environ.pop("DP_HEAVY_HELD", None)
@@ -325,12 +409,72 @@ class _Heavy:
 
 class _Nested:
     """Замок уже у этого процесса или у родителя: `test` зовёт мутацию, `land` — ворота."""
+    waited, passed = 0.0, ()
 
     def release(self) -> None:
         pass
 
 
 _HELD: _Heavy | None = None
+_LOCK_SAYS = {
+    "Heavy": ("Тяжёлый прогон уже идёт", "Жду замок тяжёлых прогонов",
+              "Прошлый держатель замка умер, не отпустив его, — замок снят сам."),
+    "Land": ("Посадка уже идёт", "Жду, пока закончится другая посадка",
+             "Прошлая посадка умерла, не закончив, — её место свободно."),
+}
+
+
+# Порядка мьютекс не обещает: отпустивший взял бы его снова первым. Поэтому к нему
+# подходят по местам, а не наперегонки.
+def _take(kind: str, what: str, wait: bool, tick: float, patience: float | None) -> _Got | None:
+    """Взять мьютекс в свою очередь: пока впереди есть живые места, к нему не подходить."""
+    busy, waiting, died = _LOCK_SAYS[kind]
+    m = _Mutex(kind)
+    place = _Place(kind, what) if wait else None
+    t0, said, passed = time.monotonic(), None, {}
+    try:
+        while True:
+            ahead = [p for p in lock_queue(kind) if place is None or p.name < place.path.name]
+            info = heavy_holder(kind)
+            if info and _pid_alive(int(info.get("pid") or 0)):
+                passed[(info.get("pid"), info.get("t"))] = info
+            got = None if ahead else m.acquire(1.0 if wait else 0)
+            if got:
+                break
+            now = time.monotonic()
+            who = holder_text(info) if info or not ahead else "замок переходит следующему"
+            if ahead:
+                who += f". В очереди впереди {len(ahead)}: {'; '.join(_place_text(p) for p in ahead)}"
+            if not wait or (patience is not None and now - t0 >= patience):
+                print(f"{busy}: {who}." + (" С --no-wait не жду." if not wait else ""), flush=True)
+                m.close()
+                return None
+            if said is None or now - said >= tick:
+                print(f"{waiting} ({int((now - t0) // 60)} мин): {who}", flush=True)
+                said = now
+            if ahead:
+                time.sleep(0.5)
+            place.confirm()
+        # Мьютекс без единого открытого описателя Windows уничтожает, и тогда смерть
+        # держателя видна не по WAIT_ABANDONED, а только по его оставшейся подписи.
+        old = heavy_holder(kind)
+        if got == "abandoned" or (old and old.get("pid") != os.getpid()
+                                  and not _pid_alive(int(old.get("pid") or 0))):
+            print(died)
+        _write_sign(_sign_file(kind), what)
+    finally:
+        if place:
+            place.leave()
+    return _Got(m, kind, time.monotonic() - t0, list(passed.values()))
+
+
+def _heavy_is_ours() -> bool:
+    """Замок держит этот процесс или его родитель (`DP_HEAVY_HELD` + подпись замка)."""
+    if _HELD is not None:
+        return True
+    held, info = os.environ.get("DP_HEAVY_HELD"), heavy_holder()
+    return bool(held and held.isdigit() and info and str(info.get("pid")) == held
+                and _pid_alive(int(held)))
 
 
 def take_heavy(what: str, wait: bool = True, tick: float = LOCK_TICK,
@@ -340,42 +484,27 @@ def take_heavy(what: str, wait: bool = True, tick: float = LOCK_TICK,
     печатает, кто держит. Ребёнок держателя узнаёт его по `DP_HEAVY_HELD` и
     подписи замка и второй раз не ждёт — иначе ждал бы сам себя."""
     global _HELD
-    if _HELD is not None:
+    if _heavy_is_ours():
         return _Nested()
-    held, info = os.environ.get("DP_HEAVY_HELD"), heavy_holder()
-    if held and held.isdigit() and info and str(info.get("pid")) == held and _pid_alive(int(held)):
-        return _Nested()
-    m = _Mutex("Heavy")
-    t0, said = time.monotonic(), None
-    while True:
-        got = m.acquire(1.0 if wait else 0)
-        if got:
-            break
-        waited = time.monotonic() - t0
-        if not wait or (patience is not None and waited >= patience):
-            print(f"Тяжёлый прогон уже идёт: {holder_text(heavy_holder())}."
-                  + (" С --no-wait не жду." if not wait else ""), flush=True)
-            m.close()
-            return None
-        if said is None or time.monotonic() - said >= tick:
-            print(f"Жду замок тяжёлых прогонов ({int(waited // 60)} мин): "
-                  f"{holder_text(heavy_holder())}", flush=True)
-            said = time.monotonic()
-    # Мьютекс без единого открытого описателя Windows уничтожает, и тогда смерть
-    # держателя видна не по WAIT_ABANDONED, а только по его оставшейся подписи.
-    old = heavy_holder()
-    if got == "abandoned" or (old and old.get("pid") != os.getpid()
-                              and not _pid_alive(int(old.get("pid") or 0))):
-        print("Прошлый держатель замка умер, не отпустив его, — замок снят сам.")
-    import json
-    stamp = {"pid": os.getpid(), "who": _who(), "cwd": str(ROOT), "what": what,
-             "since": time.strftime("%H:%M %d.%m"), "t": time.time()}
-    tmp = _heavy_file().with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(stamp, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, _heavy_file())
-    _HELD = _Heavy(m, os.environ.get("DP_HEAVY_HELD"))
+    got = _take("Heavy", what, wait, tick, patience)
+    if got is None:
+        return None
+    _HELD = _Heavy(got, os.environ.get("DP_HEAVY_HELD"))
     os.environ["DP_HEAVY_HELD"] = str(os.getpid())
     return _HELD
+
+
+def pass_heavy(lock, what: str, tick: float = LOCK_TICK):
+    """Пропустить вперёд тех, кто уже ждёт: отпустить замок и взять его снова с конца очереди."""
+    if isinstance(lock, _Nested):
+        return lock
+    lock.release()
+    return take_heavy(what, tick=tick)
+
+
+def take_landing(what: str, wait: bool = True, tick: float = LOCK_TICK):
+    """Посадки идут по одной: замок прогонов посадка между шагами отпускает, и вторая вклинилась бы."""
+    return _Nested() if _heavy_is_ours() else _take("Land", what, wait, tick, None)
 
 
 def heavy_run(what: str, wait: bool, fn) -> int:
@@ -1857,6 +1986,24 @@ def _land_names() -> list[str]:
 LAND_PAUSED = 5        # код паузы `--stop-before`: не зелёное и не красное
 
 
+def _land_shifted(wt: pathlib.Path, head: str, base: str) -> str | None:
+    """Что сменилось, пока посадка ждала: main или её дерево; None — проверяется то же самое."""
+    main_now = git("rev-parse", "main")
+    if main_now != base:
+        return f"main ушёл с {base[:8]} на {main_now[:8]}"
+    tip = _git_in(wt, "rev-parse", "HEAD").stdout.strip()
+    if tip != head:
+        return f"вершина дерева посадки сменилась с {head[:8]} на {tip[:8]}"
+    dirty = _git_in(wt, "diff", "--ignore-cr-at-eol", "--name-only", "HEAD").stdout.split()
+    if dirty:
+        return f"в дереве посадки незакоммиченное: {', '.join(dirty[:5])}"
+    return None
+
+
+def _passed_text(passed: list) -> str:
+    return "; ".join(f"{i.get('who')} — `.\\dev {i.get('what')}`" for i in passed)[:300]
+
+
 def land(branches: list, name: str, *, again: bool = False, resume: bool = False,
          skip: set | None = None, start: str | None = None, evening: str = LAND_EVENING,
          wait: bool = True, gates: list | None = None, stop_before: str | None = None,
@@ -1889,6 +2036,9 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
         return (f".\\dev land --resume --name {name} --from {key}"
                 + (f' --no-stands "{no_stands}"' if no_stands else ""))
 
+    redo_cmd = (f".\\dev land --again {' '.join(branches)} --name {name}"
+                + (f' --no-stands "{no_stands}"' if no_stands else ""))
+
     rep = _LandReport(home, f"Посадка land/{name}",
                       f"Ветки: {', '.join(branches) or '(продолжение)'} · основание main "
                       f"{(base or '?')[:8]} · начато {t_start} · дерево {wt}", branches)
@@ -1919,14 +2069,27 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
     else:
         rep.head += f" · вершина {head[:8]}"
     logs = home / "logs" / time.strftime("%Y%m%d-%H%M%S")
-    lock = take_heavy(f"land {name}", wait)
+    what = f"land {name}"
+    landing = take_landing(what, wait)
+    lock = take_heavy(what, wait) if landing else None
     if lock is None:
+        if landing:
+            landing.release()
         rep.write("Стоп: замок тяжёлых прогонов занят (--no-wait).")
         return BUSY
+
+    def queued(got) -> float:
+        if got.passed:
+            rep.add("очередь", "—", f"прошли вперёд: {_passed_text(got.passed)}", got.waited, None)
+        return got.waited
+
     # Стенды у посадки одних веток чистки пропускает только зелёный шаг same — в этом запуске
     # или в прошлом, если продолжение его не повторяет; пропущен он сам — стенды идут.
     stands_off = f"--no-stands: {no_stands}" if no_stands is not None and not prose else None
     try:
+        queued(landing)
+        queued(lock)
+        worked = yielded = 0.0
         started = start is None
         for n, (key, fn) in enumerate(gates, 1):
             started = started or key == start
@@ -1948,6 +2111,17 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
             if no_stands is not None and not prose and key in LAND_STANDS:
                 rep.add(key, "—", f"пропущено: {no_stands}", 0, None)
                 continue
+            # уступает, пока чужого прошло не больше своего: иначе при полной очереди посадка не кончится
+            if worked and yielded <= worked:
+                lock = pass_heavy(lock, what)
+                yielded += queued(lock)
+            moved = _land_shifted(wt, head, base)
+            if moved:
+                cmd = redo_cmd if moved.startswith("main") else again_cmd(key)
+                rep.add(key, "КРАСНОЕ", f"не запускался: {moved}", 0, None)
+                rep.write(f"Стоп перед «{key}»: {moved}. Заново: `{cmd}`.")
+                print(f"\nСтоп перед «{key}»: {moved}. Заново: `{cmd}`.\nОтчёт: {rep.path}")
+                return 1
             log = logs / f"{n:02d}-{key}.log"
             print(f"> {key} …", flush=True)
             t0 = time.monotonic()
@@ -1955,6 +2129,7 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
                 ok, why = fn(log)
             except Exception as e:                      # шаг упал сам — тоже красное
                 ok, why = False, f"шаг упал: {e!r}"[:140]
+            worked += time.monotonic() - t0
             rep.add(key, "—" if ok is None else "ок" if ok else "КРАСНОЕ", why,
                     time.monotonic() - t0, log if log.exists() else None)
             if ok is False:
@@ -1967,11 +2142,12 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
         return 130
     finally:
         lock.release()
+        landing.release()
     main_now = git("rev-parse", "main")
     summary = _land_summary(name, head, base, branches, rep.rows)
     if main_now != base:
         tail = (f"Ворота зелёные, но main ушёл вперёд с {base[:8]} на {main_now[:8]} — "
-                f"свести заново: `.\\dev land --again {' '.join(branches)}`.")
+                f"свести заново: `{redo_cmd}`.")
     else:
         # Перевод main и пуш — отдельными строками и руками: их решает человек, а режим
         # прав сессии режет их — обходить его изнутри посадки нельзя.
@@ -2007,8 +2183,10 @@ def cmd_land(argv: list) -> int:
     (`--name`, если посадок несколько), `--skip a,b`,
     `--stop-before шаг` (пауза: код 5), `--evening ЧЧ:ММ`, `--no-wait`,
     `--no-stands "<причина>"` — без стендов экрана, если правка не трогает того, что они видят
-    (`STAND_SEEN`); иначе отказ. Ветки чистки комментариев `cmt/…` проходят шаг same:
-    «только проза» пропускает стенды строкой отчёта, тронутый код останавливает посадку.
+    (`STAND_SEEN`); иначе отказ. Между шагами замок отпускается: кто ждал — проходит вперёд, пока
+    чужого времени ушло не больше, чем своего; вторая посадка ждёт конца первой. Ветки чистки
+    комментариев `cmt/…` проходят шаг same: «только проза» пропускает стенды строкой отчёта,
+    тронутый код останавливает посадку.
     Правка в `cloud/` — шаги cloud и cloud-mutate: прогон и мутация облака его окружением
     (`cloud\\.venv` дерева или главного репозитория; нет его — красное)."""
     no_stands, argv = _pop_opt(argv, "--no-stands")

@@ -17,6 +17,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -875,6 +876,122 @@ def suite_heavy_lock(res: Result) -> None:
         finally:
             if p.poll() is None:
                 p.kill()
+                p.wait(10)
+            if dev._HELD is not None:
+                dev._HELD.release()
+
+
+_STANDS_IN_LINE = ("import sys, time; sys.path.insert(0, sys.argv[1]); import dev; "
+                   "dev._Place('Heavy', 'heavy снимок'); print('стою', flush=True); time.sleep(120)")
+_WAITER = ("import pathlib, sys, time; sys.path.insert(0, sys.argv[1]); import dev; "
+           "lock = dev.take_heavy('heavy снимок'); time.sleep(float(sys.argv[3])); "
+           "pathlib.Path(sys.argv[2]).write_text('прошёл', encoding='utf-8'); lock.release()")
+_LAND_PROBE = ("import sys; sys.path.insert(0, sys.argv[1]); import dev; "
+               "print(type(dev.take_landing('land b', wait=False)).__name__)")
+_LANDING = ("import sys, time; sys.path.insert(0, sys.argv[1]); import dev; "
+            "got = dev.take_landing('land b', wait=False); print('сажаю', flush=True); time.sleep(1.5); got.release()")
+
+
+def _stranger(code: str, *args, who: str = "сосед") -> subprocess.Popen:
+    """Процесс другой сессии: папка замков общая с набором, родства с держателем нет."""
+    env = {k: v for k, v in os.environ.items() if k != "DP_HEAVY_HELD"}
+    return subprocess.Popen([_PY, "-c", code, str(ROOT / "scripts"), *map(str, args)],
+                            env={**env, "DP_SESSION": who, "PYTHONIOENCODING": "utf-8"},
+                            stdout=subprocess.PIPE, text=True, encoding="utf-8")
+
+
+def _until(what, secs: float = 20.0) -> bool:
+    end = time.monotonic() + secs
+    while not what() and time.monotonic() < end:
+        time.sleep(0.05)
+    return bool(what())
+
+
+def suite_lock_queue(res: Result) -> None:
+    """К замку подходят по очереди: мёртвый и зависший её не держат, отпустивший встаёт в конец."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+
+    def take(**kw):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            got = dev.take_heavy("mutate", **kw)
+        return got, out.getvalue()
+
+    with _own_locks() as tmp:
+        procs = [_stranger(_STANDS_IN_LINE)]
+        lock = None
+        try:
+            res.check("якорь: сосед стоит в очереди, замок свободен",
+                      (procs[0].stdout.readline().strip(), len(dev.lock_queue()), dev.heavy_holder()),
+                      ("стою", 1, None))
+            got, out = take(wait=False)
+            res.ok("--no-wait при свободном замке, но с очередью — отказ", got is None, out)
+            res.ok("…и назван тот, кто впереди: сессия, команда, с какого времени",
+                   all(w in out for w in ("сосед", "heavy снимок", time.strftime("%d.%m"))), out)
+            got, out = take(tick=1, patience=2)
+            res.ok("пришедший позже не обходит очередь", got is None and "впереди 1" in out, out)
+            res.check("…а не дождавшись, освобождает своё место", len(dev.lock_queue()), 1)
+
+            place = dev.lock_queue()[0]
+            long_ago = time.time() - dev.PLACE_STALE - 5
+            os.utime(place, (long_ago, long_ago))
+            lock, out = take(patience=3)
+            res.ok("зависший, который место не подтверждает, очередь не держит", lock is not None, out)
+            if lock:
+                lock.release()
+            os.utime(place)
+            procs[0].kill()
+            procs[0].wait(10)
+            lock, out = take(patience=3)
+            res.ok("умерший в очереди её не держит", lock is not None, out)
+            res.ok("…и место его убрано", not place.exists())
+
+            done = tmp / "waiter.txt"
+            procs.append(_stranger(_WAITER, done, 0.5))
+            res.ok("якорь: ждущий занял место при занятом замке", _until(lambda: len(dev.lock_queue()) == 1))
+            place = dev.lock_queue()[0]
+            os.utime(place, (time.time() - 30, time.time() - 30))
+            res.ok("ждущий сам подтверждает место", _until(lambda: time.time() - place.stat().st_mtime < 5))
+            with contextlib.redirect_stdout(io.StringIO()):
+                lock = dev.pass_heavy(lock, "land x")
+            res.ok("отпустивший замок берёт его снова после ждавшего", done.exists())
+            res.ok("…и знает, сколько ждал и кого пропустил",
+                   lock.waited >= 0.2 and [i["who"] for i in lock.passed] == ["сосед"],
+                   (lock.waited, lock.passed))
+            res.check("после уступки держатель — снова этот процесс, и дети его узнают",
+                      ((dev.heavy_holder() or {}).get("pid"), os.environ.get("DP_HEAVY_HELD")),
+                      (os.getpid(), str(os.getpid())))
+            inner = dev.take_heavy("inner")
+            res.ok("вложенный вызов уступить чужой замок не может",
+                   dev.pass_heavy(inner, "inner") is inner and dev._HELD is lock)
+            stop = threading.Event()
+
+            def reads() -> None:
+                while not stop.is_set():
+                    dev.heavy_holder()
+                    time.sleep(0.0005)
+
+            eyes = [threading.Thread(target=reads, daemon=True) for _ in range(3)]
+            for t in eyes:
+                t.start()
+            try:
+                for _ in range(30):
+                    lock = dev.pass_heavy(lock, "land x")
+                left = (dev.heavy_holder() or {}).get("pid")
+                lock.release()
+                lock = None
+            except PermissionError as e:
+                left = repr(e)
+            stop.set()
+            for t in eyes:
+                t.join()
+            res.check("подпись меняется и снимается, даже когда её читают соседи", left, os.getpid())
+            res.check("после всех — ни места, ни подписи", (dev.lock_queue(), dev.heavy_holder()), ([], None))
+        finally:
+            for p in procs:
+                if p.poll() is None:
+                    p.kill()
                 p.wait(10)
             if dev._HELD is not None:
                 dev._HELD.release()
@@ -1885,6 +2002,126 @@ def suite_land(res: Result) -> None:
                         .read_text(encoding="utf-8")).group(1))
 
 
+class _Stopwatch:
+    """Часы посадки в руках набора: запуск чужих процессов в её счёт не идёт."""
+
+    def __init__(self):
+        self.shift = 0.0
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+    def monotonic(self) -> float:
+        return time.monotonic() + self.shift
+
+    def lasts(self, secs: float, does) -> None:
+        """`does()` для посадки длится ровно `secs`."""
+        t0 = time.monotonic()
+        does()
+        self.shift += secs - (time.monotonic() - t0)
+
+
+def suite_land_queue(res: Result) -> None:
+    """Посадка отпускает замок между шагами: ждущий не ждёт её всю, но и она не голодает."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+
+    def land(*args, **kw) -> tuple[int, str]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = dev.land(*args, **kw)
+        return code, out.getvalue()
+
+    with _own_locks(), _git_repo(dev) as (tmp, repo, git, write, commit):
+        base = commit({"a.txt": "1\n"})
+        git("update-ref", "refs/remotes/origin/main", base)
+        git("checkout", "-q", "-b", "feat/a", "main")
+        commit({"a.txt": "2\n"})
+        git("checkout", "-q", "main")
+        procs, seen = [], {}
+        first, second = tmp / "first.txt", tmp / "second.txt"
+        watch = dev.time = _Stopwatch()
+
+        def gate(key: str, does=None, secs: float = 0.1):
+            def fn(log: pathlib.Path):
+                seen[key] = (first.exists(), second.exists())
+                watch.lasts(secs, does or (lambda: None))
+                return True, f"{key} итог"
+            return key, fn
+
+        def waiter(mark: pathlib.Path, secs: float, who: str) -> None:
+            procs.append(_stranger(_WAITER, mark, secs, who=who))
+            res.ok(f"якорь: {who} ждёт, пока идёт шаг", _until(lambda: len(dev.lock_queue()) == 1))
+
+        def probe() -> None:
+            p = _stranger(_LAND_PROBE)
+            seen["probe"] = p.communicate(timeout=60)[0].strip().splitlines()[-1:]
+
+        try:
+            code, out = land(["feat/a"], "q", gates=[
+                gate("g1", lambda: waiter(first, 1.0, "короткий")),
+                gate("g2", lambda: waiter(second, 0.5, "следующий")),
+                gate("g3", probe, secs=600.0), gate("g4")])
+            rep = (tmp / "sandbox" / "land-q" / "report.md").read_text(encoding="utf-8")
+            res.check("посадка с ждущими — зелёная", code, 0)
+            res.check("ждавший первый шаг прошёл до второго", seen["g2"][0], True)
+            res.check("чужого прошло больше своего — следующий ждёт, посадка идёт дальше", seen["g3"],
+                      (True, False))
+            res.check("отработав своё, посадка пропускает и следующего", seen["g4"], (True, True))
+            rows = [ln for ln in rep.splitlines() if ln.startswith("| очередь |")]
+            res.ok("в таблице — кого пропустила и сколько ждала",
+                   len(rows) == 2 and "короткий" in rows[0] and "heavy снимок" in rows[0]
+                   and "следующий" in rows[1], rep)
+            res.check("вторая посадка между шаги первой не вклинивается", seen["probe"], ["NoneType"])
+            res.check("после посадки — ни замка, ни места",
+                      (dev.heavy_holder(), dev.heavy_holder("Land"), dev.lock_queue()), (None, None, []))
+
+            holder = _stranger(_HOLDER)
+            procs.append(holder)
+            holder.stdout.readline()
+            ran: list = []
+            code, out = land([], "q", resume=True, wait=False, gates=[gate("g1", lambda: ran.append(1))])
+            res.check("замок занят, --no-wait — код занятости, шаги не идут", (code, ran), (dev.BUSY, []))
+            res.check("…и посадку другим не занимает", dev.heavy_holder("Land"), None)
+            holder.kill()
+            holder.wait(10)
+
+            other = _stranger(_LANDING, who="другая посадка")
+            procs.append(other)
+            other.stdout.readline()
+            code, out = land([], "q", resume=True, gates=[gate("g1")])
+            rep = (tmp / "sandbox" / "land-q" / "report.md").read_text(encoding="utf-8")
+            res.ok("ждала конца другой посадки — в таблице названо, чьей",
+                   code == 0 and any(ln.startswith("| очередь |") and "другая посадка" in ln and "land b" in ln
+                                     for ln in rep.splitlines()), rep)
+
+            code, out = land([], "q", resume=True, start="g2", stop_before="g2",
+                             gates=[gate("g1"), gate("g2")])
+            res.check("пауза --stop-before отпускает и замок, и место посадки",
+                      (code, dev.heavy_holder(), dev.heavy_holder("Land")), (dev.LAND_PAUSED, None, None))
+
+            wt = tmp / "sandbox" / "land-q" / "wt"
+            for label, does, word, cmd in (
+                    ("незакоммиченное в дереве посадки", lambda: write({"a.txt": "чужое\n"}, wt),
+                     "незакоммиченное: a.txt", "--resume --name q --from g2"),
+                    ("чужой коммит в дереве посадки", lambda: commit({"a.txt": "чужое\n"}, wt),
+                     "вершина дерева посадки", "--resume --name q --from g2"),
+                    ("main ушёл вперёд", lambda: git("update-ref", "refs/heads/main", "feat/a"),
+                     "main ушёл", "--again feat/a --name q")):
+                seen.clear()
+                git("reset", "-q", "--hard", cwd=wt)
+                code, out = land([], "q", resume=True, gates=[gate("g1", does), gate("g2")])
+                res.check(f"{label} между шагами — стоп, следующий шаг не идёт",
+                          (code, sorted(seen)), (1, ["g1"]))
+                res.ok("…сказано, что сменилось и чем продолжить", word in out and cmd in out, out)
+        finally:
+            dev.time = time
+            for p in procs:
+                if p.poll() is None:
+                    p.kill()
+                p.wait(10)
+
+
 def _land_cloud_checks(res: Result, dev, tmp, repo, git, commit, base) -> None:
     """Шаги cloud и cloud-mutate: только у правки в cloud/; нет окружения облака — красное словами."""
     steps = list(dev.LAND_STEPS)
@@ -2093,6 +2330,187 @@ def _land_prose_checks(res: Result, dev, tmp, repo, git, commit, gate, land, bas
     code, out = land(["feat/front", "cmt/ok"], "c5", gates=gates)
     rep = (tmp / "sandbox" / "land-c5" / "report.md").read_text(encoding="utf-8")
     res.ok("смешанная посадка — стенды идут и при зелёном same", code == 0 and "| bench | ок |" in rep, rep)
+
+
+def suite_shot_base(res: Result) -> None:
+    """Готовую папку «до» берут, только если кадры сравнимы; иначе отказ называет, что разошлось."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev, sb = importlib.import_module("dev"), importlib.import_module("shot_base")
+    res.check("файлы стенда, по которым сверяют, на месте", [f for f in sb.STAND if not (ROOT / f).is_file()], [])
+    shot = {"clock": "2026-12-17 11:40", "grid": 8, "styles": ["clar", "sticla"], "menu": "soft", "only": None}
+    with _git_repo(dev) as (tmp, repo, git, write, commit):
+        bundle = {"bot/app/static/js/bundle.js": "b\n"}
+
+        def at(ref: str, files: dict | None = None, branch: str = "") -> str:
+            git("checkout", "-q", *(["-b", branch] if branch else []), ref)
+            sha = commit(files) if files else git("rev-parse", "HEAD")
+            write(bundle)
+            return sha
+
+        def before(name: str, **over) -> pathlib.Path:
+            box = tmp / name
+            box.mkdir(exist_ok=True)
+            sb.write(box, sb.passport(repo, **{**shot, **over}))
+            return box
+
+        def said(label: str, why: list, *words: str) -> None:
+            ok = len(why) == (1 if words else 0) and all(w in "".join(why) for w in words)
+            res.ok(label, ok, why)
+
+        base = commit({".gitignore": "bundle.js\n", "bot/app/a.py": "1\n", "cloud/c.py": "1\n",
+                       "frontend/src/x.tsx": "x\n", "scripts/grid_seed.py": "1\n"})
+        write(bundle)
+        wave = before("wave")
+        at("main", {"bot/app/a.py": "моё\n"}, "feat/a")
+        said("«до» с основания ветки, правка моя — сравнивать можно", sb.refuse(wave, repo, **shot))
+        write({"bot/app/a.py": "ещё не в коммите\n"})
+        said("незакоммиченная правка у «после» — тоже можно", sb.refuse(wave, repo, **shot))
+        dirty = before("dirty")
+        git("checkout", "-q", "--", ".")
+        said("«до» с незакоммиченной правкой — отказ с файлом", sb.refuse(dirty, repo, **shot), "bot/app/a.py")
+        write({"bot/app/new.py": "новый файл\n"})
+        dirty = before("dirty")
+        (repo / "bot/app/new.py").unlink()
+        said("…и с новым файлом вне git — тоже", sb.refuse(dirty, repo, **shot), "bot/app/new.py")
+        mid = before("mid")
+        at("feat/a", {"bot/app/a.py": "второй шаг\n"})
+        said("«до» с прошлого шага своей ветки — можно", sb.refuse(mid, repo, **shot))
+
+        at("main", {"cloud/c.py": "2\n"})
+        cloud = before("cloud")
+        git("checkout", "-q", "feat/a")
+        said("main ушёл только облаком — кадры те же, можно", sb.refuse(cloud, repo, **shot))
+        newer = at("main", {"bot/app/b.py": "чужое\n", "frontend/src/x.test.tsx": "t\n"})
+        later = before("later")
+        git("checkout", "-q", "feat/a")
+        said("«до» с main новее основания — отказ: коммит и чужой файл, тест клиента не в счёт",
+             sb.refuse(later, repo, **shot), newer[:8], base[:8], "bot/app/b.py")
+        at("main", branch="feat/b")
+        said("«до» старше основания ветки — отказ", sb.refuse(wave, repo, **shot), base[:8], "bot/app/b.py")
+        said("…а названный нарочно коммит — можно", sb.refuse(wave, repo, commit=base[:10], **shot))
+        said("…но только тот, с которого снято", sb.refuse(wave, repo, commit=newer, **shot), "а не с")
+        said("…и не выдуманный", sb.refuse(wave, repo, commit="nope", **shot), "а не с nope")
+        git("branch", "-q", "-m", "main", "trunk")
+        try:
+            sb.refuse(wave, repo, **shot)
+            res.ok("git не ответил — стоп словами, а не «сравнивать можно»", False)
+        except SystemExit as e:
+            res.ok("git не ответил — стоп словами, а не «сравнивать можно»", "merge-base" in str(e), e)
+        git("branch", "-q", "-m", "trunk", "main")
+        git("checkout", "-q", "feat/a")
+
+        for key, now, words in (("clock", "2026-12-18 11:40", ("часы", "12-17", "12-18")), ("grid", 15, ("сетке",)),
+                                ("menu", "brand", ("меню",)), ("styles", ["clar", "calm"], ("стили", "calm"))):
+            said(f"другое условие съёмки ({key}) — отказ словами", sb.refuse(wave, repo, **{**shot, key: now}), *words)
+        said("часть стилей и экранов «до» — можно",
+             sb.refuse(wave, repo, **{**shot, "styles": ["clar"], "only": ["patients"]}))
+        said("«до» снято не по всем экранам — отказ", sb.refuse(before("few", only=["patients"]), repo, **shot), "экраны")
+
+        write({"scripts/grid_seed.py": "другой засев\n"})
+        said("засев в ветке другой — отказ с файлом и выходом", sb.refuse(wave, repo, **shot),
+             "grid_seed.py", "переснять")
+        git("checkout", "-q", "--", "scripts/grid_seed.py")
+        own = tmp / "stand.py"
+        own.write_text("1", encoding="utf-8")
+        sb.write(tmp / "mid", sb.passport(repo, (own,), **shot))
+        own.write_text("2", encoding="utf-8")
+        said("свой стенд сессии сменился — отказ", sb.refuse(tmp / "mid", repo, (own,), **shot), "stand.py")
+        old = time.time() - 3600
+        os.utime(repo / "bot/app/static/js/bundle.js", (old, old))
+        said("клиент не пересобран после правки — отказ: «после» было бы прежним",
+             sb.refuse(wave, repo, **shot), "«после»", "npm run build")
+        write(bundle)
+        sb.forget(wave)
+        said("папка без паспорта — отказ", sb.refuse(wave, repo, **shot), "нет паспорта")
+        lost = sb.read(cloud)
+        sb.write(cloud, {**lost, "commit": "0" * 40})
+        said("коммита «до» в репозитории нет — отказ", sb.refuse(cloud, repo, **shot), "00000000")
+        _look_sweep_checks(res, sb, repo, tmp)
+
+
+def _look_sweep_checks(res: Result, sb, repo: pathlib.Path, tmp: pathlib.Path) -> None:
+    """`look_sweep --against <папка>`: условия — из «до», отказ — до съёмки и до сравнения."""
+    import types
+    if "websocket" not in sys.modules:
+        sys.modules["websocket"] = types.ModuleType("websocket")
+    ls = importlib.import_module("look_sweep")
+    shot, shots = [], tmp / "shots"
+    saved = {n: getattr(ls, n) for n in ("ROOT", "audit", "_shoot", "compare")}
+
+    def call(*argv: str) -> tuple:
+        was, sys.argv = sys.argv, ["look_sweep", "--out", str(shots), *argv]
+        shot.clear()
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                return ls.main(), out.getvalue()
+        finally:
+            sys.argv = was
+
+    def fake(rows, out, styles, menu, font, grid, at, clock, port):
+        shot.append((grid, styles, menu, at.strftime("%Y-%m-%d %H:%M"), clock is not None, sb.read(out)))
+
+    try:
+        ls.ROOT, ls.audit, ls._shoot = repo, lambda: [{"path": "/admin", "screen": "day"}], fake
+        code, out = call("--tag", "before", "--grid", "8,15", "--styles", "clar,sticla", "--menu", "soft",
+                         "--clock", "2026-12-01 09:15")
+        ls.compare = lambda *a: 0
+        base = shots / "before"
+        res.check("«до»: паспорт у каждой сетки", (code, [f.name for f in sb.folders(base)]), (0, ["g15", "g8"]))
+        want = (["clar", "sticla"], "soft", "2026-12-01 09:15", True, None)
+        code, out = call("--tag", "after", "--against", str(base))
+        res.check("«после» без условий берёт их у «до»: сетки, стили, меню, часы с датой", (code, sorted(shot)),
+                  (0, [(8, *want), (15, *want)]))
+        code, out = call("--tag", "after2", "--against", str(base), "--clock", "10:00")
+        res.check("своё условие спорит с «до» — отказ до съёмки", (code, shot), (ls.REFUSED, []))
+        res.ok("…словами: часы «до» и свои", "2026-12-01 09:15" in out and "10:00" in out, out)
+        for tag in ("before", "before/g8"):
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                try:
+                    call("--tag", tag, "--against", str(base))
+                except SystemExit as e:
+                    res.check(f"«после» в папку «до» ({tag}) — отказ до съёмки", (e.code, shot), (2, []))
+            res.ok("…словами", "затёрла бы" in err.getvalue(), err.getvalue())
+        for name in ("after/g8/clar/old.png", "after/g8/calm/old.png", "before/g15/clar/day.png"):
+            (shots / name).parent.mkdir(parents=True, exist_ok=True)
+            (shots / name).write_bytes(b"")
+        call("--tag", "after", "--against", str(base))
+        res.check("кадр прошлой съёмки в снимаемом стиле убран", (shots / "after/g8/clar/old.png").exists(), False)
+        (shots / "after/g8/clar/day.png").write_bytes(b"")
+        res.check("кадры стиля, которого нет в паспорте, не сверяются",
+                  [p.relative_to(shots).as_posix() for p in ls.frames(shots / "after")], ["after/g8/clar/day.png"])
+        sb.forget(base / "g15")
+        code, out = call("--tag", "after4", "--against", str(base))
+        res.check("у «до» сетка недоснята — отказ, а не сверка одной второй", (code, shot), (ls.REFUSED, []))
+        res.ok("…названа сетка", "g15" in out, out)
+        sb.write(base / "g15", {**sb.read(base / "g8"), "shot": {**sb.read(base / "g8")["shot"], "grid": 15}})
+        code, out = call("--tag", "after3", "--against", str(tmp / "nothing"))
+        res.check("папки «до» нет — отказ до съёмки", (code, shot), (ls.REFUSED, []))
+
+        def broken(*a):
+            raise SystemExit("Edge не поднял страницу")
+
+        ls._shoot = broken
+        try:
+            call("--tag", "after", "--against", str(base))
+        except SystemExit:
+            pass
+        res.check("съёмка оборвалась — паспорта у папки больше нет", sb.read(shots / "after" / "g15"), None)
+        ls.compare = saved["compare"]
+        (shots / "after/g15/clar").mkdir(parents=True, exist_ok=True)
+        (shots / "after/g15/clar/day.png").write_bytes(b"")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            res.check("сетка «после» недоснята — отказ, хоть вторая и готова",
+                      ls.compare("before", "after", root=shots), ls.REFUSED)
+        res.ok("…названа", "g15: съёмка не закончена" in out.getvalue(), out.getvalue())
+        (shots / "after" / "g8").mkdir(parents=True, exist_ok=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            res.check("--compare с недоснятой папкой — отказ", ls.compare("after", "before", root=shots), ls.REFUSED)
+            (shots / "after" / "g8" / sb.NAME).unlink(missing_ok=True)
+            res.check("--compare недоснятой «после» — отказ", ls.compare("before", "after", root=shots), ls.REFUSED)
+    finally:
+        for n, v in saved.items():
+            setattr(ls, n, v)
 
 
 def suite_retry_ci_heavy(res: Result) -> None:
