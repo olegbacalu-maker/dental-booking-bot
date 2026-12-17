@@ -949,7 +949,7 @@ async def admin_backup_export(request: Request, parola: str = Form(...)):
     dest = tmp / "backup.zip"
     clinic = os.environ.get("CLINIC_CONFIG", "")
     # не только OSError: снимок бросает RuntimeError (ключ не читается), у драйвера свои классы (db._SQ);
-    # finally прибирает любой исход без архива — иначе в %TEMP% остался бы незашифрованный снимок
+    # finally прибирает папку при любом исходе без архива
     ok = False
     try:
         n = bkp.write_encrypted(d, pathlib.Path(clinic) if clinic else None,
