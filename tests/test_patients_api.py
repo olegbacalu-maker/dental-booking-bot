@@ -269,6 +269,24 @@ def suite_visits(res: Result) -> None:
         html = _j(c.get(f"/api/patients/{pid['viitor']}/peek"))["data"]["html"]
         res.ok("карточка: будущая запись — блоком «Următoarea vizită»", "Următoarea vizită" in html, html[:200])
 
+        # столько визитов окнами записи не засеять: дописываются в базу уже закрытыми
+        con, said, have = sqlite3.connect(str(s.dir / "dental.db")), {}, 0
+        try:
+            for n in (0, 1, 2, 19, 20, 21, 101, 120):
+                con.executemany("INSERT INTO appointments (patient_id, service, doctor, starts_at, status, source, created_at)"
+                                " VALUES (?, 'Consultație', 'Dr. Activ Doi', ?, 'done', 'manual', '2020-01-01')",
+                                [(pid["anulat"], f"2020-01-01T08:{k // 60:02d}:{k % 60:02d}+00:00") for k in range(have, n)])
+                con.commit()
+                have = n
+                html = _j(c.get(f"/api/patients/{pid['anulat']}/peek"))["data"]["html"]
+                said[n] = re.search(r"pp-foot'>([^<]+)<", html).group(1)
+        finally:
+            con.close()
+        res.check("карточка: число визитов по-румынски", said, {
+            0: "0 vizite în total", 1: "1 vizită în total", 2: "2 vizite în total", 19: "19 vizite în total",
+            20: "20 de vizite în total", 21: "21 de vizite în total", 101: "101 vizite în total",
+            120: "120 de vizite în total"})
+
 
 # Поиск стойки: номер в любом виде, имя в любом порядке
 # слов, IDNP с начала. Запрос → кого находит (ключи засева `suite_search_forms`).

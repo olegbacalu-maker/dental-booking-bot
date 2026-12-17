@@ -82,7 +82,6 @@ _p_age = pcard.age_of
 
 
 def _birth_year(p) -> str:
-    """Год рождения для подписи пациента в окне записи: свой или из даты."""
     return str(p["birth_year"] or "") or (str(p["birth_date"])[:4] if p["birth_date"] else "")
 
 
@@ -594,11 +593,15 @@ async def _edit_plan(pid: int, item_id: int, body: dict | None) -> tuple[str, st
     return ("plan_gone" if await db.plan_item_status(item_id, pid) is None else "bad_pedit"), ""
 
 
-def _ro_proceduri(n: int) -> str:
-    """«3 proceduri», «1 procedură», «20 de proceduri» — число строкой летописи."""
+def _ro_count(n: int, one: str, many: str) -> str:
+    """«1 vizită», «3 vizite», «20 de vizite» — правило то же, что у `roCount` клиента."""
     if n == 1:
-        return "1 procedură"
-    return f"{n} {'de ' if n >= 20 and not 1 <= n % 100 <= 19 else ''}proceduri"
+        return f"1 {one}"
+    return f"{n} {'de ' if n >= 20 and not 1 <= n % 100 <= 19 else ''}{many}"
+
+
+def _ro_proceduri(n: int) -> str:
+    return _ro_count(n, "procedură", "proceduri")
 
 
 async def _plan_from_template(pid: int, body: dict | None) -> tuple[str, str]:
@@ -1440,7 +1443,7 @@ async def _peek(pid: int) -> dict | None:
   <a class='pl-btn' href='/admin/patient/{pid}'>Profil complet ›</a></div>
 <div class='pp-info'>{info}</div>
 {next_block}{last_block}{plan_block}{notes_block}{docs_block}
-<div class='pp-foot'>{len(past)} vizite în total</div>"""}
+<div class='pp-foot'>{_ro_count(len(past), "vizită", "vizite")} în total</div>"""}
 
 
 @router.get("/admin/patients.xlsx")
