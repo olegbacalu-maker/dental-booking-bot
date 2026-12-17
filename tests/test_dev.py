@@ -897,7 +897,7 @@ def _stranger(code: str, *args, who: str = "сосед") -> subprocess.Popen:
     env = {k: v for k, v in os.environ.items() if k != "DP_HEAVY_HELD"}
     return subprocess.Popen([_PY, "-c", code, str(ROOT / "scripts"), *map(str, args)],
                             env={**env, "DP_SESSION": who, "PYTHONIOENCODING": "utf-8"},
-                            stdout=subprocess.PIPE, text=True, encoding="utf-8")
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
 
 
 def _until(what, secs: float = 20.0) -> bool:
@@ -905,6 +905,260 @@ def _until(what, secs: float = 20.0) -> bool:
     while not what() and time.monotonic() < end:
         time.sleep(0.05)
     return bool(what())
+
+
+_STAND = ("import sys; sys.path.insert(0, sys.argv[1]); import dev; "
+          "lock = dev.take_heavy('heavy ' + sys.argv[2], light=sys.argv[3] == 'light'); "
+          "print(type(lock).__name__, flush=True); sys.stdin.readline(); lock.release(); "
+          "print('рядом', (lock.mate or {}).get('who'), flush=True); sys.stdin.readline()")
+# dev.py до очереди и пар: знает один мьютекс, места не занимает, подпись — без «лёгкий»
+_OLD_DEV = ("import sys; sys.path.insert(0, sys.argv[1]); import dev; m = dev._Mutex('Heavy'); "
+            "print('пришёл', flush=True); m.acquire(120); dev._write_sign(dev._sign_file(), 'heavy старый'); "
+            "print('взял', flush=True); sys.stdin.readline(); dev._sign_file().unlink(); m.release()")
+# сосед, которого набор так и не отпустил, уходит сам: иначе сломанный замок не краснел бы, а вешал прогон
+_LEAVES = "import os, threading; t = threading.Timer(60, os._exit, (9,)); t.daemon = True; t.start(); "
+
+
+class _Neighbours:
+    """Соседи лёгкого стенда: каждый — свой процесс, заканчивает по строке в stdin."""
+
+    def __init__(self):
+        self.all: list = []
+
+    def come(self, code: str, *args, who: str) -> subprocess.Popen:
+        self.all.append(_stranger(_LEAVES + code, *args, who=who))
+        return self.all[-1]
+
+    def stand(self, who: str, kind: str = "light") -> tuple[subprocess.Popen, str]:
+        p = self.come(_STAND, f"стенд {who}", kind, who=who)
+        return p, p.stdout.readline().strip()
+
+    @staticmethod
+    def finish(p: subprocess.Popen) -> None:
+        p.stdin.write("\n")
+        p.stdin.flush()
+
+    def gone(self) -> None:
+        for p in self.all:
+            if p.poll() is None:
+                p.kill()
+            p.wait(10)
+        self.all.clear()
+
+
+def suite_light_pair(res: Result) -> None:
+    """Второе место — только лёгкому и только рядом с лёгким; для всех прочих замок занят, пока идут оба."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+
+    def take(light: bool, **kw):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            got = dev.take_heavy("heavy мой", light=light, **(kw or {"wait": False}))
+        return type(got).__name__, got, out.getvalue()
+
+    def refused(label: str, light: bool, **kw) -> str:
+        name, got, out = take(light, **kw)
+        if got:
+            got.release()
+        res.check(label, name, "NoneType")
+        return out
+
+    def old_gets() -> bool:
+        m = dev._Mutex("Heavy")
+        got = m.acquire(0)
+        m.release()
+        m.close()
+        return bool(got)
+
+    near, lock = _Neighbours(), None
+    with _own_locks():
+        try:
+            first, took = near.stand("первый")
+            res.check("якорь: лёгкий взял сам замок", took, "_Light")
+            name, lock, out = take(True)
+            res.check("второй лёгкий садится рядом и знает, с кем", (name, lock and (lock.mate or {}).get("who")),
+                      ("_Second", "первый"))
+            probe = subprocess.run([_PY, "-c", _PROBE, str(ROOT / "scripts")], env=dict(os.environ),
+                                   capture_output=True, text=True, encoding="utf-8", timeout=60).stdout
+            res.check("ребёнок второго замок не ждёт — иначе ждали бы друг друга", probe.strip(), "_Nested")
+            third = near.come(_PROBE.replace("wait=False", "wait=False, light=True"), who="третий")
+            said = third.communicate(timeout=60)[0]
+            res.ok("третьему лёгкому места нет, названы оба",
+                   said.strip().endswith("NoneType") and "первый" in said and str(os.getpid()) in said, said)
+
+            near.finish(first)
+            res.ok("первый закончил — замок закрыт для новых, но не отпущен",
+                   _until(lambda: (dev.heavy_holder() or {}).get("closed")) and not old_gets(), dev.heavy_holder())
+            said = first.stdout.readline()
+            res.ok("…и сказано, кого он ждёт", "Свой стенд закончен" in said and str(os.getpid()) in said, said)
+            lock.release()
+            lock = None
+            res.check("первый знает, с кем шёл", first.stdout.readline().strip(), f"рядом {dev._who()}")
+            res.check("ушли оба — замок свободен для всех", (old_gets(), dev.heavy_holder(), dev._beside()),
+                      (True, None, None))
+
+            first, _ = near.stand("первый")
+            second, took = near.stand("второй")
+            res.check("якорь: идут двое соседей", took, "_Second")
+            out = refused("тяжёлый при двух лёгких не начинает", False)
+            res.ok("…и названы оба", "стенд первый" in out and "стенд второй" in out, out)
+            near.finish(first)
+            res.ok("якорь: первый закончил и ждёт второго", _until(lambda: (dev.heavy_holder() or {}).get("closed")))
+            refused("тяжёлый ждёт и второго", False, patience=2)
+            near.finish(second)
+            name, lock, out = take(False, patience=20)
+            res.check("закончили оба — тяжёлый идёт", name, "_Heavy")
+            if lock:
+                lock.release()
+                lock = None
+
+            first, _ = near.stand("первый")
+            dead = dev.heavy_holder()
+            waits = near.come(_STAND, "стенд тяжёлый", "heavy", who="тяжёлый")
+            res.ok("якорь: тяжёлый ждёт в очереди", _until(lambda: len(dev.lock_queue()) == 1))
+            refused("тяжёлый уже ждёт — лёгкий рядом с идущим не садится", True)
+            refused("…и в очереди его не обходит", True, patience=2)
+            waits.kill()
+            waits.wait(10)
+            old = near.come(_OLD_DEV, who="старый")
+            old.stdout.readline()
+            refused("ждёт старый dev.py, места не занявший, — рядом не садятся", True)
+            old.kill()
+            old.wait(10)
+            dev._put_sign(dev._sign_file(), {**dev.heavy_holder(), "closed": True})
+            refused("первый уже закрыл замок — к нему не садятся", True)
+            dev._put_sign(dev._sign_file(), {**dev.heavy_holder(), "closed": False})
+            name, lock, out = take(True)
+            res.check("ждущих нет — место снова есть", name, "_Second")
+            if lock:
+                lock.release()
+                lock = None
+
+            second, took = near.stand("второй")
+            res.check("якорь: второй сел рядом", took, "_Second")
+            first.kill()
+            first.wait(10)
+            out = refused("первого убили — тяжёлый ждёт второго, он ещё идёт", False, patience=3)
+            res.ok("…и назван второй", "стенд второй" in out, out)
+            near.finish(second)
+            name, lock, out = take(False, patience=20)
+            res.check("второй закончил — тяжёлый идёт", name, "_Heavy")
+            if lock:
+                lock.release()
+                lock = None
+
+            old = near.come(_OLD_DEV, who="старый")
+            res.check("якорь: старый dev.py держит замок", [old.stdout.readline().strip() for _ in range(2)],
+                      ["пришёл", "взял"])
+            refused("рядом со старым dev.py лёгкий ждёт, как раньше", True)
+            dev._put_sign(dev._sign_file(), dead)
+            refused("подпись ещё от убитого лёгкого, а замок уже у старого — не садятся", True)
+            near.finish(old)
+            old.wait(10)
+            first, took = near.stand("новый", "heavy")
+            res.check("якорь: замок у тяжёлого", took, "_Heavy")
+            refused("рядом с тяжёлым лёгкий не начинает", True)
+        finally:
+            if lock:
+                lock.release()
+            near.gone()
+
+
+def suite_light_retry(res: Result) -> None:
+    """Лёгкий — только названный стенд своего дерева; красное в паре не исчезает: повтор один, в одиночку и вслух."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+    scripts = ROOT / "scripts"
+    res.check("лёгкие стенды на месте", [n for n in dev.LIGHT_STANDS if not (scripts / f"{n}.py").is_file()], [])
+    timed = {"motion_check", "loader_hold", "spa_shift", "perm_gate", "bench"}
+    res.check("меряющих время и не проверенных в паре среди лёгких нет", timed & set(dev.LIGHT_STANDS), set())
+    for label, cmd, want in (
+            ("относительный путь", ["python", "scripts/card_fit.py"], "card_fit"),
+            ("ключи python и стенда", ["C:/Py/python.exe", "-X", "utf8", "-u", scripts / "look_sweep.py", "--tag", "a"],
+             "look_sweep"),
+            ("motion_check", ["python", "scripts/motion_check.py", "--only", "menu"], None),
+            ("loader_hold", ["python", "scripts/loader_hold.py"], None),
+            ("стенд того же имени в чужой папке", ["python", "../card_fit.py"], None),
+            ("пара с поломкой", ["python", "scripts/card_fit.py", "--pair"], None),
+            ("код строкой", ["python", "-c", "scripts/card_fit.py"], None),
+            ("не python", ["bash", "scripts/card_fit.py"], None),
+            ("один python", ["python", "-X"], None)):
+        res.check(f"лёгкий или тяжёлый: {label}", dev.light_stand(cmd, ROOT), want)
+
+    near, tries = _Neighbours(), []
+
+    def go(codes: list, before=lambda: None, wait: bool = True) -> tuple:
+        tries.clear()
+
+        def fn(n: int) -> int:
+            tries.append((n, type(dev._HELD).__name__, dev._beside() is not None))
+            if n == 1:
+                before()
+            return codes[n - 1]
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            got = dev.light_run("heavy мой", wait, fn)
+        return got, out.getvalue()
+
+    with _own_locks() as tmp:
+        try:
+            first, _ = near.stand("сосед")
+            code, out = go([1, 0], lambda: near.finish(first))
+            res.check("красное в паре повторено один раз, в одиночку, под полным замком", tries,
+                      [(1, "_Second", True), (2, "_Heavy", False)])
+            res.check("…код — повтора", code, 0)
+            res.ok("…но красное названо: код, с кем шёл, чем кончился повтор",
+                   all(w in out for w in ("КРАСНОЕ В ПАРЕ, код 1", "сосед", "ИТОГ", "зелёный")), out)
+
+            def joined() -> None:
+                second, took = near.stand("подсевший")
+                res.check("якорь: сосед подсел к моему стенду", took, "_Second")
+                near.finish(second)
+                second.stdout.readline()
+
+            code, out = go([1, 5], joined)
+            res.check("красное у первого, к которому подсели, — тоже повтор", tries,
+                      [(1, "_Light", False), (2, "_Heavy", False)])
+            res.ok("повтор тоже красный — красное с его кодом", code == 5 and "тоже красный (код 5)" in out
+                   and "подсевший" in out, (code, out))
+            code, out = go([1, 0])
+            res.check("красное без соседа не повторяется", (code, len(tries)), (1, 1))
+
+            first, _ = near.stand("сосед")
+            code, out = go([dev.NOT_RUN, 0])
+            res.check("стенд отказался начинать — повторять нечего", (code, len(tries)), (dev.NOT_RUN, 1))
+            code, out = go([0, 1])
+            res.ok("зелёное в паре — без повтора, но сказано, с кем шёл", (code, len(tries)) == (0, 1)
+                   and "Шёл в паре: сосед" in out, (code, out))
+            code, out = go([1, 0], wait=False)
+            res.check("--no-wait, замок ещё занят — повтора нет, итог красный", (code, len(tries)), (1, 1))
+            res.ok("…и сказано, почему", "Повтора не было" in out, out)
+            near.gone()
+
+            saved, seen, was = dev.run, [], os.environ.get("DP_TEMP")
+            os.environ["DP_TEMP"] = str(tmp / "temp")
+
+            def run(cmd, cwd=None, env=None, tmp=None) -> int:
+                tmp.mkdir(parents=True)
+                seen.append((type(dev._HELD).__name__, tmp))
+                return 0
+
+            dev.run = run
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    code = dev.cmd_heavy(["python", str(scripts / "card_fit.py")])
+            finally:
+                dev.run = saved
+                os.environ.pop("DP_TEMP")
+                if was is not None:
+                    os.environ["DP_TEMP"] = was
+            res.check("dev heavy <лёгкий стенд> — на месте лёгкого", (code, seen and seen[0][0]), (0, "_Light"))
+            res.ok("…со своим TEMP: имя профиля Edge у стенда одно на всех; после зелёного он убран",
+                   seen and seen[0][1].is_relative_to(tmp / "temp" / "dev-light") and not seen[0][1].exists(), seen)
+        finally:
+            near.gone()
 
 
 def suite_lock_queue(res: Result) -> None:
