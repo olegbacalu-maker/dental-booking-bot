@@ -17,6 +17,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -962,8 +963,28 @@ def suite_lock_queue(res: Result) -> None:
             inner = dev.take_heavy("inner")
             res.ok("вложенный вызов уступить чужой замок не может",
                    dev.pass_heavy(inner, "inner") is inner and dev._HELD is lock)
-            lock.release()
-            lock = None
+            stop = threading.Event()
+
+            def reads() -> None:
+                while not stop.is_set():
+                    dev.heavy_holder()
+                    time.sleep(0.0005)
+
+            eyes = [threading.Thread(target=reads, daemon=True) for _ in range(3)]
+            for t in eyes:
+                t.start()
+            try:
+                for _ in range(30):
+                    lock = dev.pass_heavy(lock, "land x")
+                left = (dev.heavy_holder() or {}).get("pid")
+                lock.release()
+                lock = None
+            except PermissionError as e:
+                left = repr(e)
+            stop.set()
+            for t in eyes:
+                t.join()
+            res.check("подпись меняется и снимается, даже когда её читают соседи", left, os.getpid())
             res.check("после всех — ни места, ни подписи", (dev.lock_queue(), dev.heavy_holder()), ([], None))
         finally:
             for p in procs:

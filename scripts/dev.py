@@ -295,13 +295,25 @@ def _read_sign(path: pathlib.Path) -> dict | None:
         return None
 
 
+def _insist(do, secs: float = 2.0) -> None:
+    """Повторять, пока файл замка открыт у соседа на чтение: Windows его тогда ни заменит, ни удалит."""
+    end = time.monotonic() + secs
+    while True:
+        try:
+            return do()
+        except PermissionError:
+            if time.monotonic() >= end:
+                raise
+            time.sleep(0.01)
+
+
 def _write_sign(path: pathlib.Path, what: str) -> None:
     import json
     sign = {"pid": os.getpid(), "who": _who(), "cwd": str(ROOT), "what": what,
             "since": time.strftime("%H:%M %d.%m"), "t": time.time()}
     tmp = path.with_suffix(f".{os.getpid()}.tmp")
     tmp.write_text(json.dumps(sign, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, path)
+    _insist(lambda: os.replace(tmp, path))
 
 
 def heavy_holder(kind: str = "Heavy") -> dict | None:
@@ -336,13 +348,8 @@ class _Place:
             pass
 
     def leave(self) -> None:
-        # соседний процесс мог открыть файл на чтение — тогда Windows удаление на миг отклоняет
-        for _ in range(20):
-            try:
-                self.path.unlink(missing_ok=True)
-                return
-            except OSError:
-                time.sleep(0.05)
+        with contextlib.suppress(OSError):
+            _insist(lambda: self.path.unlink(missing_ok=True))
 
 
 def _queue_dir(kind: str) -> pathlib.Path:
@@ -379,10 +386,8 @@ class _Got:
     def release(self) -> None:
         info = heavy_holder(self._kind)
         if info and info.get("pid") == os.getpid():
-            try:
-                _sign_file(self._kind).unlink()
-            except OSError:
-                pass
+            with contextlib.suppress(OSError):
+                _insist(lambda: _sign_file(self._kind).unlink(missing_ok=True))
         self._m.release()
         self._m.close()
 
@@ -2177,7 +2182,8 @@ def cmd_land(argv: list) -> int:
     (`--name`, если посадок несколько), `--skip a,b`,
     `--stop-before шаг` (пауза: код 5), `--evening ЧЧ:ММ`, `--no-wait`,
     `--no-stands "<причина>"` — без стендов экрана, если правка не трогает того, что они видят
-    (`STAND_SEEN`); иначе отказ. Ветки чистки комментариев `cmt/…` проходят шаг same:
+    (`STAND_SEEN`); иначе отказ. Между шагами замок отпускается: кто ждал — проходит вперёд, пока
+    чужого времени ушло не больше, чем своего; вторая посадка ждёт конца первой. Ветки чистки комментариев `cmt/…` проходят шаг same:
     «только проза» пропускает стенды строкой отчёта, тронутый код останавливает посадку.
     Правка в `cloud/` — шаги cloud и cloud-mutate: прогон и мутация облака его окружением
     (`cloud\\.venv` дерева или главного репозитория; нет его — красное)."""
