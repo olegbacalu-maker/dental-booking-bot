@@ -158,8 +158,9 @@ Fișa — крошки `nav.sub.dp-crumbs` «Pacienți › Nume»; Medici — «
 statistici pe ultimele 30 de zile»; Statistici — «период · comparat cu
 săptămâna trecută» (`.stx-period b` остаётся — его читает `url_state_f5.py`).
 
-- **Programări:** инструменты дня — выбор врача `select.dp-sel` (адресом:
-  `/admin/doctor/{dk}` или `/admin/all`), стрелки `.dp-ibtn`, «Azi», сегмент
+- **Programări:** инструменты дня — выбор врачей кнопкой `.dp-med` с окошком
+  галочек (один врач — адресом `/admin/doctor/{dk}`, набор от двух — память
+  компьютера на `/admin/all`, отбирает браузер), стрелки `.dp-ibtn`, «Azi», сегмент
   `.dp-seg` «Zi | Săptămâna», «Excel»; «Panou» и «±7 zile» сняты. Подсказка
   одной строкой. «Lista zilei» — карточка `.dp-dl` без колонки «#»: Ora ·
   Pacient (ссылка + возраст) · Telefon («Fără telefon» курсивом) · Serviciu

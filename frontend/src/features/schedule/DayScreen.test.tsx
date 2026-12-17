@@ -1537,11 +1537,11 @@ describe('адрес дня', () => {
     expect(document.querySelector('.dp-react-root > .sub')).toBeNull()
     expect(Array.from(row.children).map((e) => e.className || e.textContent))
       .toEqual(['dp-daysub-date', 'dp-ibtn', 'dp-ibtn', 'Azi', 'dp-dh-sum', 'dp-dh-r'])
-    expect(Array.from(row.querySelectorAll('.dp-dh-r > *')).map((e) => e.className)).toEqual(['dp-sel', 'dp-seg', 'dp-ibtn'])
-    /* врача называет его список, а не сводка */
+    expect(Array.from(row.querySelectorAll('.dp-dh-r > *')).map((e) => e.className)).toEqual(['dp-med', 'dp-seg', 'dp-ibtn'])
+    /* врача называет кнопка выбора, а не сводка */
     cleanup()
     await show({ doctor: 'd2' })
-    expect((document.querySelector('.dp-dh-r .dp-sel') as HTMLSelectElement).title).toBe('Dr. Activ Doi')
+    expect((document.querySelector('.dp-dh-r .dp-med-m') as HTMLElement).title).toBe('Dr. Activ Doi')
     expect(document.querySelector('.dp-dh-sum')?.textContent).not.toContain('Dr.')
   })
 
@@ -1560,10 +1560,7 @@ describe('адрес дня', () => {
     const hrefs = [PREV, NEXT, AZI].map((i) => navLink(i).getAttribute('href'))
     expect(hrefs).toEqual(['/admin/all?date=2026-09-22', '/admin/all?date=2026-09-24', '/admin/all'])
     expect([navLink(PREV).title, navLink(NEXT).title]).toEqual(['Ziua precedentă · 22.09', 'Ziua următoare · 24.09'])
-    /* выбор врача — список, ведёт на день врача адресом */
-    const sel = document.querySelector('.dp-daynav select') as HTMLSelectElement
-    expect(sel.value).toBe('')
-    expect(Array.from(sel.options).map((o) => o.textContent)).toEqual(['Toți medicii', 'Dr. Activ Doi', 'Dr. Activ Trei'])
+    expect(document.querySelector('.dp-dh-r .dp-med-m')?.textContent).toBe('Toți medicii2')
   })
 
   /* Неделя — вкладка этого же раздела, рядом с днём. */

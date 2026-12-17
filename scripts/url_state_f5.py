@@ -27,9 +27,9 @@ ROOT_A = "[...document.querySelectorAll('.dp-react-root .nav a')]"
 NAV_B = "(document.querySelector('.dp-react-root .nav b')||{}).textContent||''"
 # Статистика пишет период строкой над карточками, а не в `.nav`.
 STATS_B = "(document.querySelector('.dp-react-root .stx-period b')||{}).textContent||''"
-# День: дата на кнопке календаря и выбранный в списке врач.
+# День: дата на кнопке календаря и слова кнопки выбора врачей.
 DAY_B = ("[(document.querySelector('.dp-dayhead .dp-daysub-date')||{}).textContent,"
-         " ((document.querySelector('.dp-dayhead .dp-sel')||{}).selectedOptions||[{}])[0].textContent]"
+         " (document.querySelector('.dp-dayhead .dp-med-m')||{}).textContent]"
          ".filter(Boolean).join(' · ')")
 
 # (имя, адрес, что нажать (JS → элемент) или None, ключ (JS → строка),

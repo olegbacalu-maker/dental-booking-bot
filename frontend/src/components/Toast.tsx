@@ -8,7 +8,7 @@ export interface ToastState {
   tone: Tone
   text: string
   /** Куда смотреть результат; щелчок закрывает плашку — она в оболочке и доехала бы до нового экрана. */
-  link?: { href: string; label: string }
+  link?: { href: string; label: string; onOpen?: (() => void) | undefined }
 }
 
 interface ToastProps extends ToastState {
@@ -60,7 +60,7 @@ export function Toast({ tone, text, link, onClose }: ToastProps) {
         {/* плашка — flex с зазором: ссылка отдельным элементом и одной
             строкой, сжимается текст, а не «Vezi în / jurnal ›» */}
         {link
-          ? <AppLink href={link.href} onClick={leave} style={{ whiteSpace: 'nowrap' }}>{link.label}</AppLink>
+          ? <AppLink href={link.href} onClick={() => { link.onOpen?.(); leave() }} style={{ whiteSpace: 'nowrap' }}>{link.label}</AppLink>
           : null}
         <button className="t-x" type="button" aria-label="Închide" onClick={leave}>
           <Icon name="close" />

@@ -2129,9 +2129,8 @@ dialog.dp-oss { width: 1060px; }
 /* ширины не зависят от дня и врача: стрелки и выбор врача стоят под мышью, пока листают */
 .dp-dayhead .dp-calbtn > button { min-width: 17.5em; }
 .dp-dayhead .dp-calbtn > button svg:last-child { margin-left: auto; }
-.dp-dayhead .dp-dh-r .dp-sel {
-  width: clamp(160px, calc(160px + (100vw - 1440px) * .25), 240px); padding-right: 8px; text-overflow: ellipsis;
-}
+/* шире 160px на 1366 нельзя: кнопка вытесняет из сводки «% ocupare» */
+.dp-med { position: relative; width: clamp(160px, calc(160px + (100vw - 1440px) * .25), 240px); }
 .dp-dh-r { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-left: auto; }
 .dp-dh-sum {
   flex: 1 1 0; min-width: 0; max-width: max-content; height: 20px; display: flex; flex-wrap: wrap;
@@ -2154,10 +2153,88 @@ dialog.dp-oss { width: 1060px; }
   .dp-dayhead .dp-calbtn > button { min-width: 0; width: 100%; }
   .dp-dayhead .dp-calbtn > button svg:first-child { display: none; }
   .dp-dayhead .dp-dh-r { width: 100%; }
-  .dp-dayhead .dp-dh-r .dp-sel { flex: 1; width: 0; }
+  .dp-med { flex: 1; width: 0; position: static; }
+  .dp-dh-r { position: relative; }
   .dp-dayhead .dp-dh-sum { max-width: none; order: 1; }
   .dp-dayhead .dp-daylab { order: 1; }
 }
+
+/* выбор врачей: кнопка шапки и окошко; неполный показ — фирменным цветом и с крестиком */
+.dp-med-b {
+  display: flex; height: var(--h-ctl); border: 1px solid var(--line); border-radius: var(--r-ctl);
+  background: var(--panel); color: var(--text); overflow: hidden;
+}
+.dp-med-b:hover, .dp-med-b.open { border-color: var(--teal); }
+.dp-med-b:has(:focus-visible), .dp-med-b.open { box-shadow: var(--ring); }
+.dp-med-b.part { background: var(--teal-soft); border-color: var(--teal); color: var(--teal-d); }
+.dp-med button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.dp-med button:focus-visible { outline: none; }
+.dp-med-m {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 0 8px 0 12px;
+  text-align: left; white-space: nowrap;
+}
+.dp-med .dp-med-m { font-size: var(--fs-body); font-weight: 600; }
+.dp-med-m .t { overflow: hidden; text-overflow: ellipsis; }
+.dp-med-m .n { color: var(--text2); font-variant-numeric: tabular-nums; }
+.dp-med-m svg { width: 17px; height: 17px; flex: none; color: var(--teal-d); }
+.dp-med-m svg:last-child { width: 12px; height: 12px; margin-left: auto; color: var(--text3); }
+.dp-med-x { flex: 0 0 30px; display: grid; place-items: center; padding: 0; }
+.dp-med .dp-med-x { border-left: 1px solid var(--teal-line); }
+.dp-med-x svg { width: 15px; height: 15px; }
+.dp-med-x:hover, .dp-med-x:focus-visible { background: color-mix(in srgb, var(--teal) 16%, transparent); }
+@media (max-width: 1440px) { .dp-med-m > svg:first-child { display: none; } }
+/* сплошной `--panel`: у Sticlă `--surface` прозрачен, и сетка просвечивала бы сквозь имена */
+.dp-med-pop {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 60; width: 356px; max-width: calc(100vw - 32px);
+  padding: 10px 10px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-card);
+  box-shadow: var(--sh3); color: var(--text); font-size: var(--fs-body);
+}
+.dp-med-h { display: flex; align-items: center; gap: 6px; padding: 0 2px 6px 8px; font-weight: 600; }
+.dp-med-h > :first-child { margin-right: auto; }
+.dp-med .dp-med-h button {
+  height: 28px; padding: 0 8px; border-radius: var(--r-s); color: var(--teal-d); font-size: var(--fs-m); font-weight: 600;
+}
+.dp-med .dp-med-h button:hover { background: var(--fill); }
+.dp-med .dp-med-h button:focus-visible, .dp-med .only:focus-visible { box-shadow: var(--ring); }
+.dp-med-l { display: grid; max-height: max(140px, calc(100vh - 290px)); overflow: hidden auto; }
+@media (min-width: 900px) {
+  .dp-med-pop.two { width: 676px; }
+  .two > .dp-med-l {
+    grid-template: repeat(var(--rows), auto) / 1fr 1fr; grid-auto-flow: column; column-gap: 12px;
+  }
+}
+.dp-med-r { position: relative; display: flex; align-items: center; min-width: 0; border-radius: var(--r-s); }
+.dp-med-r:hover { background: var(--fill); }
+.dp-med-r:has(input:focus-visible) { box-shadow: inset 0 0 0 2px var(--focus-line); }
+.dp-med-r label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 8px; cursor: pointer; }
+.dp-med-r input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--teal); }
+.dp-med-r input:focus-visible { outline: none; }
+.dp-med-r .av {
+  flex: none; width: 30px; height: 30px; display: grid; place-items: center; overflow: hidden; box-sizing: border-box;
+  border: 2px solid var(--line); border-radius: 50%; background: var(--panel); font-size: var(--fs-micro); font-weight: 700;
+}
+.dp-med-r .av img { width: 100%; height: 100%; object-fit: cover; }
+.dp-med-r .av svg { width: 16px; height: 16px; color: var(--text3); }
+.dp-med-r .txt { flex: 1; min-width: 0; line-height: 1.3; }
+.dp-med-r .nm, .dp-med-r small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dp-med-r .nm { font-weight: 600; }
+.dp-med-r small { color: var(--text2); font-size: var(--fs-s); }
+.dp-med-r small svg { width: 12px; height: 12px; margin-right: 2px; vertical-align: -2px; }
+.dp-med-r .hrs { color: var(--text2); font-size: var(--fs-s); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dp-med-r:not(.on) .nm { color: var(--text2); font-weight: 500; }
+.dp-med-r:not(.on) .av { opacity: .6; }
+.dp-med .only {
+  height: 28px; margin-right: 8px; padding: 0 12px; border: 1px solid var(--teal); border-radius: var(--r-s);
+  background: var(--panel); color: var(--teal-d); font-size: var(--fs-m); font-weight: 600;
+}
+.dp-med .only:hover { background: var(--teal-soft); }
+/* с мышью «Doar» встаёт на место часов; есть сенсор — видна всегда: невидимая кнопка ловила бы тапы */
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .dp-med .only { position: absolute; right: 0; opacity: 0; }
+  .dp-med-r:hover .only, .dp-med .only:focus-visible { opacity: 1; }
+  .dp-med-r:hover .hrs, .dp-med-r:has(.only:focus-visible) .hrs { visibility: hidden; }
+}
+.dp-med-f { margin: 8px 8px 0; padding: 9px 0 3px; border-top: 1px solid var(--line2); color: var(--text2); font-size: var(--fs-s); }
 
 /* пустой день: карточка поверх сетки без событий мыши — слоты под ней живые */
 .dp-empty-day {
