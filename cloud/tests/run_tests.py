@@ -23,6 +23,7 @@ import test_contract  # noqa: E402
 import test_contracts  # noqa: E402
 import test_cont_access  # noqa: E402
 import test_cont_lang  # noqa: E402
+import test_cont_msg  # noqa: E402
 import test_cont_tabs  # noqa: E402
 import test_contstats  # noqa: E402
 import test_deploy  # noqa: E402
@@ -235,6 +236,8 @@ SUITES = [
     ("Вход по-русски: повтор по IDNO — страница кода и отказ по-русски", test_cont_lang.suite_duplicate),
     ("Вход по-русски: Google — язык переживает поход, отказы на русский вход", test_cont_lang.suite_google),
     ("Вход по-русски: конверсия Google Ads после русской регистрации — как прежде", test_cont_lang.suite_ads),
+    ("Баннер кабинета: у каждого кода маршрутов есть слова, неизвестный код молчит", test_cont_msg.suite_codes),
+    ("Баннер кабинета: чужая фраза в ?msg= не показана ни на одной странице", test_cont_msg.suite_phrase),
     ("Флот: чистые правила — заголовки, версии", test_fleet.suite_rules),
     ("Флот: компьютеры из запросов программы, страница, карточка, JSON, кабинет", test_fleet.suite_devices),
     ("Флот: активация из программы и кодом привязывает компьютер", test_fleet.suite_activation),
