@@ -28,6 +28,8 @@ from app.core import plan_tpl  # noqa: E402
 
 API = "/api/settings/plan-templates"
 CONSULT = "/api/settings/templates"
+GROUPS = "/api/settings/doctor-groups"
+CHIR = {"name": "Chirurgie", "doctors": ["d2", "d3"]}
 PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00"
        b"\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8\xcf\xc0\x00\x00\x03\x01\x01\x00\xc9\xfe\x92"
        b"\xef\x00\x00\x00\x00IEND\xaeB`\x82")
@@ -300,6 +302,7 @@ def _writer_acts(c: Client) -> dict:
         S + "api.py:api_templates_save": [
             lambda: (c.post_json(CONSULT, {"templates": {"hygiene": {"diagnostic": "Depozite."}}}), "ok_set")],
         "app/core/plan_tpl.py:store": [lambda: (c.post_json(API, {}), "ok_set")],
+        "app/core/doctor_groups.py:store": [lambda: (c.post_json(GROUPS, {"groups": {"g1": CHIR}}), "ok_set")],
         "app/core/tarife.py:store": [
             lambda: (c.post_json("/api/tarife", {"cats_new": [{"key": "a", "name": "Terapie"}],
                                                  "new": [{"ro": "Restaurare", "price": "900", "cat": "a"}]}),
@@ -329,24 +332,28 @@ def _writer_acts(c: Client) -> dict:
 
 
 def suite_writers(res: Result) -> None:
-    """Каждый писатель `clinic.json` оставляет шаблоны плана и их счётчик как
-    были: профиль пишется целиком, и забытый раздел стирался бы молча."""
+    """Каждый писатель `clinic.json` оставляет шаблоны плана, группы врачей и их счётчики как были."""
     with Server() as s:
         c = Client(s.url).login()
         c.post_json(API, {"new": [IMPLANT, CANAL]})
         c.post_json(API, {"deleted": ["pt2"]})
+        c.post_json(GROUPS, {"new": [CHIR, {**CHIR, "name": "Etaj 1"}]})
+        c.post_json(GROUPS, {"deleted": ["g2"]})
         acts = _writer_acts(c)
         res.check("действие есть на каждого писателя из сторожа — и ни одного лишнего",
                   sorted(acts), sorted(test_structure._CFG_WRITERS))
         keep = copy.deepcopy((_cfg(s)["plan_templates"], _cfg(s)["seq"]["plan_tpl"]))
         res.check("засев: один шаблон, счётчик помнит удалённый", (len(keep[0]), keep[1]), (1, 2))
+        keep += copy.deepcopy((_cfg(s)["doctor_groups"], _cfg(s)["seq"]["doctor_group"]))
+        res.check("засев: одна группа, счётчик помнит удалённую", (len(keep[2]), keep[3]), (1, 2))
         for who, steps in acts.items():
             for i, step in enumerate(steps, 1):
                 r, want = step()
                 cfg = _cfg(s)
-                res.check(f"{who} #{i}: действие удалось ({want}), шаблоны плана и счётчик целы",
-                          (r.msg, cfg.get("plan_templates"), (cfg.get("seq") or {}).get("plan_tpl")),
-                          (want, *keep))
+                seq = cfg.get("seq") or {}
+                res.check(f"{who} #{i}: действие удалось ({want}), шаблоны плана, группы и счётчики целы",
+                          (r.msg, cfg.get("plan_templates"), seq.get("plan_tpl"), cfg.get("doctor_groups"),
+                           seq.get("doctor_group")), (want, *keep))
         res.check("после всех писателей новый шаблон получает следующий id, не занятый прежде",
                   _j(c.post_json(API, {"new": [CANAL]}))["data"]["created"], ["pt3"])
 
