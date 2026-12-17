@@ -55,7 +55,7 @@ CHECK_JS = """(() => {
        снимают ТЕМ ЖЕ кадром, каким заметили приезд. */
     marked: Array.from(document.querySelectorAll('.fresh'))
       .map(e => e.getAttribute('data-appt')),
-    /* карандаш бланков после имени: номера блоков, у которых он есть */
+    /* лист бланков после имени: номера блоков, у которых он есть */
     pens: Array.from(document.querySelectorAll('.gridbody [data-appt] > b > .vf-pen'))
       .map(p => p.closest('[data-appt]').getAttribute('data-appt')),
     /* ⚠️ КЛАССЫ, а не только тексты: за окно тишины визит законно уезжает в
@@ -264,7 +264,7 @@ def run(out: pathlib.Path) -> int:
             # --- 1. панель из одного конверта ---
             page.go(f"/admin?date={day}")
             cdp.drain(1.5)
-            # сканов в засеве нет: карандаш ждут оба визита, у заметки стойки его нет
+            # сканов в засеве нет: лист бланков ждут оба визита, у заметки стойки его нет
             visits = json.loads(page.js("JSON.stringify([...document.querySelectorAll("
                                         "'.gridbody .gappt:not(.gnote)[data-appt]')]"
                                         ".map(b => b.getAttribute('data-appt')))"))
@@ -396,12 +396,12 @@ def run(out: pathlib.Path) -> int:
                   f"кадров снято {len(frames)}")
             page_b.png(out / "05_two_clients_B.png")
 
-            # --- 6. подпись в фише со второго места: у B карандаш уходит следующим опросом, дальше 204 ---
+            # --- 6. подпись в фише со второго места: у B лист бланков уходит следующим опросом, дальше 204 ---
             day_m = json.loads(other.get(f"/api/schedule/day?date={day}").body)["data"]
             mar = next(b for col in day_m["canvas"]["columns"] for b in col["blocks"]
                        if b.get("name") == "Maria Rusu")
             was = json.loads(page_b.js(CHECK_JS))
-            bad = "" if str(mar["id"]) in was["pens"] else f"до подписи у B карандаша нет: {was['pens']!r}"
+            bad = "" if str(mar["id"]) in was["pens"] else f"до подписи у B листа бланков нет: {was['pens']!r}"
             cdp_b.events = []
             signed = [other.post_file(f"/api/patients/{mar['pid']}/documents", "file", f"{cat}.png", PNG,
                                       mime="image/png", category=cat).msg for cat in ("acord195", "chestionar")]
@@ -420,15 +420,15 @@ def run(out: pathlib.Path) -> int:
                      if e["method"] == "Network.responseReceived"
                      and "/api/schedule/live" in e["params"]["response"]["url"]]
             if gone_at is None:
-                bad += f" · у B карандаш Maria Rusu не ушёл за {TICK:.0f} с"
+                bad += f" · у B лист бланков Maria Rusu не ушёл за {TICK:.0f} с"
             if sorted(set(now_b["pens"]) ^ set(was["pens"])) != [str(mar["id"])]:
-                bad += f" · карандаши B: было {was['pens']!r}, стало {now_b['pens']!r} — ушёл не тот"
+                bad += f" · листы бланков B: было {was['pens']!r}, стало {now_b['pens']!r} — ушёл не тот"
             if codes.count(200) != 1 or codes.index(200) == len(codes) - 1 or set(codes[codes.index(200) + 1:]) != {204}:
                 bad += f" · коды канала B после подписи: {codes!r} (ждали один 200 и за ним 204)"
             if now_b["geom"] != was["geom"]:
                 bad += " · у B поехали блоки"
             scene(page_b, "06_sign_B", {}, bad)
-            print(f"    карандаш ушёл у B через {gone_at if gone_at is None else round(gone_at, 2)} с; "
+            print(f"    лист бланков ушёл у B через {gone_at if gone_at is None else round(gone_at, 2)} с; "
                   f"коды канала B: {codes}")
     finally:
         for p in (proc, proc_b):

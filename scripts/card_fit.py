@@ -74,6 +74,8 @@ DOC_CONTROL = ("09:00", "xray", "Proba Control Doi")
 # Узкие карточки обычной колонки: завершённый и сидящий в кресле в одном часе
 NARROW_DOC = "d4"
 NARROW_ROWS = [("12:00", "Proba Gata Ingusta", ("arrived", "done")), ("12:15", "Proba Ingusta", ("arrived",))]
+# Полчаса рядом в дорожке кабинета: срочный ждёт, имени места нет — лист бланков уходит меткой в угол, к знаку срочности
+URGENT_ROWS = [("16:00", "Proba Gata Urgenta", ("arrived", "done")), ("16:10", "Proba Urgenta", ())]
 
 # Обрезанный текст: за краем блока, внутри своей строки (у строчных высоты нет — только край) и наезд:
 # сетка ужимает строку, элемент вылезает в соседнюю, а края целы — поэтому строки сверяются попарно.
@@ -176,7 +178,7 @@ FACTS = r"""(() => {
         if (mr.right > cr.right + 1 || mr.bottom > cr.bottom + 0.5) cut.push(ln + ': «+N» срезан краем');
       } else if (hid) cut.push(ln + ': спрятано ' + hid + ', а «+N» нет');
     }
-    /* карандаш бланков (утверждение 19): значок виден, внутри блока, цветом карандаша — общее правило значков имени
+    /* лист бланков (утверждение 19): значок виден, внутри блока, своим цветом — общее правило значков имени
        красит svg серым; в строке — не срезан ею и имени оставил порог, в углу (абсолютный) — не на зубе и не на значке */
     const pn = b && b.querySelector(':scope > .vf-pen');
     let pen = null;
@@ -191,6 +193,18 @@ FACTS = r"""(() => {
         clip: pr.right > br.right + 0.5 || pr.left < br.left - 0.5, h: Math.round(ir ? ir.height : 0),
         ink: !!ico && getComputedStyle(ico).color === getComputedStyle(pn).color,
         corner: getComputedStyle(pn).position === 'absolute',
+        size: ir ? [ir.width, ir.height].map((v) => Math.round(v * 10) / 10) : null,
+        frame: getComputedStyle(pn).boxShadow !== 'none' || parseFloat(getComputedStyle(pn).borderTopWidth) > 0,
+        lines: !!ico && vis(ico.querySelector('path')),
+        grow: b.getBoundingClientRect().height > parseFloat(getComputedStyle(b).lineHeight) + 0.6,
+        sliced: !!ir && getComputedStyle(pn).position !== 'absolute' && getComputedStyle(b).overflowY !== 'visible'
+          && (ir.top < br.top - 0.3 || ir.bottom > br.bottom + 0.3),
+        art: !!ico && (() => { const t = a.querySelector(':scope > .apact'); if (!t || !vis(t)) return false;
+          /* рисунок, а не клетка значка: у обоих поля в 2–3 px */
+          const box = (s) => { const q = Array.from(s.querySelectorAll('path')).filter(vis).map((x) => x.getBoundingClientRect());
+            return [Math.min(...q.map((x) => x.left)), Math.min(...q.map((x) => x.top)), Math.max(...q.map((x) => x.right)), Math.max(...q.map((x) => x.bottom))]; };
+          const p1 = box(ico), p2 = box(t);
+          return Math.min(p1[2], p2[2]) > Math.max(p1[0], p2[0]) && Math.min(p1[3], p2[3]) > Math.max(p1[1], p2[1]); })(),
         nameCut: nm !== b && nm.scrollWidth > nm.clientWidth + 1,
         onTooth: on(a.querySelector(':scope > .apact')), onStt: on(a.querySelector(':scope > .stt')) };
     }
@@ -290,11 +304,25 @@ ODO = r"""((id) => {
   const at = (e) => { const q = e.getBoundingClientRect(); return [q.left - r.left, q.top - r.top, q.width, q.height].map((v) => Math.round(v * 10) / 10).join(' '); };
   const spots = {};
   for (const [nm, q] of [['имя', ':scope > b'], ['услуга', ':scope > small'], ['интервал', '.gtm'], ['статус', '.gl1 .stat, .gl1 .chip'],
-    ['ожидание', '.wait-min'], ['значок', '.stt'], ['карандаш', '.vf-pen'], ['поток', ':scope > .vf'], ['факты', '.vf-col > *, .vf-sl > *']]) {
+    ['ожидание', '.wait-min'], ['значок', '.stt'], ['бланки', '.vf-pen'], ['поток', ':scope > .vf'], ['факты', '.vf-col > *, .vf-sl > *']]) {
     const all = Array.from(a.querySelectorAll(q)).filter(vis).map(at);
     if (all.length) spots[nm] = all.join(' | ');
   }
   const step = a.className.split(' ').filter((c) => !['fresh', 'moved'].includes(c)).join(' ');
+  /* место нажатия листа бланков: сколько по горизонтали и вертикали от его середины отвечает ссылкой; знак срочности —
+     сколько от самого «!» до метки */
+  const p = a.querySelector('.vf-pen'), u = a.querySelector('.chip.urg');
+  let press = null, urg = null;
+  if (p && vis(p)) {
+    const q = p.getBoundingClientRect(), cx = q.left + q.width / 2, cy = q.top + q.height / 2;
+    const mine = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && e.closest('.vf-pen') === p; };
+    press = [0, 0];
+    for (let d = -20; d <= 20; d += 0.5) { if (mine(cx + d, cy)) press[0] += 0.5; if (mine(cx, cy + d)) press[1] += 0.5; }
+    if (u && vis(u) && a.classList.contains('pen-corner')) {
+      const z = u.getBoundingClientRect(), sign = Math.max(...Array.from(u.querySelectorAll('path')).map((x) => x.getBoundingClientRect().right));
+      urg = Math.round(((z.top < q.bottom && z.bottom > q.top ? q.left : r.right) - sign) * 10) / 10;
+    }
+  }
   const t = a.querySelector(':scope > .apact');
   let tooth = null;
   if (t && vis(t)) {
@@ -309,7 +337,7 @@ ODO = r"""((id) => {
       inside: q.left >= r.left - 0.5 && q.right <= r.right + 0.5 && q.top >= r.top - 0.5 && q.bottom <= r.bottom + 0.5 };
   }
   return JSON.stringify({ title: a.getAttribute('title') || '', step, h: Math.round(r.height * 10) / 10, w: Math.round(r.width * 10) / 10,
-    font: s.fontSize, spots, tooth });
+    font: s.fontSize, spots, tooth, press, urg });
 })"""
 
 
@@ -418,9 +446,9 @@ def hover_probe(page: Page) -> list[tuple[dict, dict]]:
     return out
 
 
-def verdict_hover(pairs: list[tuple[dict, dict]]) -> list[str]:
+def verdict_hover(pairs: list[tuple[dict, dict]], urgent: bool = False) -> list[str]:
     """Утверждения 21–24: до наведения зуба нет, при наведении он есть и никого не накрыл, а в блоке не сдвинулось ничего."""
-    bad, seen = [], 0
+    bad, seen, urg = [], 0, []
     for a, b in pairs:
         who = a["title"].split(" · ")[3] if a["title"].count(" · ") >= 3 else a["title"]
         step = a["step"].split()
@@ -430,6 +458,14 @@ def verdict_hover(pairs: list[tuple[dict, dict]]) -> list[str]:
                 bad.append(f"{where}: при наведении сдвинулось «{k}»: {a['spots'].get(k)} — {b['spots'].get(k)}")
         if (a["step"], a["h"], a["w"], a["font"]) != (b["step"], b["h"], b["w"], b["font"]):
             bad.append(f"{where}: при наведении сменились ступень или размер блока: {a['step']} {a['h']}px — {b['step']} {b['h']}px")
+        if b["press"]:
+            need = PRESS_SMALL if any(k in step for k in ("tiny", "micro")) else PRESS
+            if b["press"][0] < need[0] or b["press"][1] < need[1]:
+                bad.append(f"{where}: место нажатия листа бланков {b['press']} — меньше {need}")
+        if a["urg"] is not None:
+            urg.append(a["urg"])
+            if a["urg"] < URG_SEEN:
+                bad.append(f"{where}: знак срочности под меткой бланков — от «!» до неё {a['urg']}px")
         if any(k in step for k in ("tiny", "micro", "bare", "thin")):
             if a["tooth"] or b["tooth"]:
                 bad.append(f"{where}: зуб на ступени, где его нет")
@@ -452,6 +488,8 @@ def verdict_hover(pairs: list[tuple[dict, dict]]) -> list[str]:
             bad.append(f"{where}: зуб накрыл {', '.join(sorted(set(b['tooth']['over'])))}")
     if not seen:
         bad.append("нет ни одного блока, где зуб обязан быть, — случай не засеян")
+    if urgent and not urg:
+        bad.append("нет срочного блока с меткой бланков в углу — случай не засеян")
     return bad
 
 
@@ -469,7 +507,7 @@ def odo_pass(page: Page, c: Client, day: str, label: str, where: str, view: str,
         bad += [x for f in m["facts"] for x in pen_bad(f, f["title"].split(" · ")[3], dur_of(f))]
         bad += [f"{f['title'].split(' · ')[3]}: {x}" for f in m["facts"] for x in f["cut"]]
         pairs = hover_probe(page) if odo == "hover" else []
-        bad += verdict_hover(pairs) if odo == "hover" else []
+        bad += verdict_hover(pairs, where == "узкие") if odo == "hover" else []
         free = sum("odo-free" in a["step"].split() and bool(a["tooth"]) for a, _ in pairs)
         small = sum("odo-sm" in a["step"].split() and bool(a["tooth"]) for a, _ in pairs)
         note = f"  блоков {len(pairs)}, место тексту {free}, малых {small}, без зуба {sum(not a['tooth'] for a, _ in pairs)}" if pairs else ""
@@ -519,17 +557,22 @@ def verdict(view: str, m: dict, rows: list = ROWS) -> list[str]:
     return bad
 
 
-# у пациентов засева бланков нет: «Acord 195» ждут у всех, карандаш — у каждой карточки дня врача
-# какую ступень главной карандаш обязан пройти — по первому проходу стенда
+# у пациентов засева бланков нет: «Acord 195» ждут у всех, лист — у каждой карточки дня врача
+# какую ступень главной лист обязан пройти — по первому проходу стенда
 MAIN_PENS = ("penTiny",)
-NEED_WORD = {"flow": "потока", "strip": "полосы", "penTiny": "карандаша на ступени tiny основной дорожки",
-             "penCtl": "карандаша на полосе Control", "penCorner": "метки бланков в углу"}
-# `dashFx.PEN_NAME_MIN`: имени рядом с карандашом в строке не меньше
+NEED_WORD = {"flow": "потока", "strip": "полосы", "penTiny": "листа бланков на ступени tiny основной дорожки",
+             "penCtl": "листа бланков на полосе Control", "penCorner": "метки бланков в углу"}
+# Лист бланков: рисунок в строке, в углу и на ступенях `tiny`/`micro`; место нажатия — ширина и высота, не меньше
+PEN_SIZE, PEN_CORNER, PEN_SMALL = 18, 16, 12
+PRESS, PRESS_SMALL = (20, 16), (16, 13)
+# от «!» до метки в углу — не меньше половины толщины его черты
+URG_SEEN = 1
+# `dashFx.PEN_NAME_MIN`: имени рядом с листом бланков в строке не меньше
 PEN_NAME_MIN = 20
 
 
 def verdict_facts(m: dict, expect: int, need: tuple = ()) -> list[str]:
-    """Утверждения 9–11 и 16–20: факты дня врача, имя, полоса Control, метка кабинета, карандаш, подсказки строк."""
+    """Утверждения 9–11 и 16–20: факты дня врача, имя, полоса Control, метка кабинета, лист бланков, подсказки строк."""
     bad = []
     mine = [f for f in m["facts"] if f["has"]]
     if len(mine) != expect:
@@ -579,27 +622,41 @@ def verdict_facts(m: dict, expect: int, need: tuple = ()) -> list[str]:
 
 def pens_count(m: dict) -> list[str]:
     pens = sum(1 for f in m["facts"] if f["pen"])
-    return [] if pens == len(m["facts"]) else [f"карандаш у {pens} карточек из {len(m['facts'])} — бланки не приехали"]
+    return [] if pens == len(m["facts"]) else [f"лист бланков у {pens} карточек из {len(m['facts'])} — бланки не приехали"]
 
 
 def pen_bad(f: dict, who: str, dur: int) -> list[str]:
-    """Утверждение 19 у одного блока: карандаш в строке имени или меткой в углу — виден, в блоке, своим цветом."""
+    """Утверждение 19 у одного блока: лист бланков в строке имени или меткой в углу — виден, в блоке, своим цветом."""
     pen, bad = f["pen"], []
     if not pen or f["mode"] == "bare":
         return bad
     where = f"{who} ({dur}′, {f['mode']}{', Control' if f['ctl'] else ''}, {f['w']}px)"
     if not pen["shown"]:
-        bad.append(f"{where}: карандаш бланков не виден{' (метка в углу)' if pen['corner'] else ''}")
+        bad.append(f"{where}: лист бланков не виден{' (метка в углу)' if pen['corner'] else ''}")
     elif not pen["inside"]:
-        bad.append(f"{where}: карандаш за краем блока")
+        bad.append(f"{where}: лист бланков за краем блока")
     elif pen["corner"] and (pen["onTooth"] or pen["onStt"]):
         bad.append(f"{where}: метка бланков на {'кнопке зуба' if pen['onTooth'] else 'значке статуса'}")
     elif not pen["corner"] and pen["clip"]:
-        bad.append(f"{where}: карандаш срезан краем строки имени")
+        bad.append(f"{where}: лист бланков вышел за край строки имени")
     elif not pen["corner"] and pen["nameCut"] and f["nameW"] < PEN_NAME_MIN:
-        bad.append(f"{where}: карандаш в строке оставил имени {f['nameW']}px — нужна метка в углу")
+        bad.append(f"{where}: лист бланков в строке оставил имени {f['nameW']}px — нужна метка в углу")
     if pen["shown"] and not pen["ink"]:
-        bad.append(f"{where}: значок карандаша не его цветом")
+        bad.append(f"{where}: лист бланков не своим цветом")
+    small = f["mode"] in ("tiny", "micro")
+    want = PEN_SMALL if small else PEN_CORNER if pen["corner"] else PEN_SIZE
+    if pen["shown"] and pen["size"] != [want, want]:
+        bad.append(f"{where}: лист бланков {pen['size']} вместо {want}px")
+    if pen["shown"] and pen["lines"] == small:
+        bad.append(f"{where}: строки листа {'слились — в мелком их нет' if small else 'пропали'}")
+    if pen["frame"]:
+        bad.append(f"{where}: лист бланков снова в рамке")
+    if not pen["corner"] and pen["grow"]:
+        bad.append(f"{where}: лист бланков растит строку имени")
+    if pen["sliced"]:
+        bad.append(f"{where}: лист бланков срезан строкой имени")
+    if pen["art"]:
+        bad.append(f"{where}: рисунок зуба лёг на лист бланков")
     return bad
 
 
@@ -693,9 +750,10 @@ def seed_pair(c: Client, day: str) -> None:
 
 
 def seed_narrow(c: Client, day: str) -> None:
-    """Два визита рядом в обычной колонке: слово статуса доходит до угла, и зуб в полный размер лёг бы на него."""
-    for i, (at, name, steps) in enumerate(NARROW_ROWS):
-        r = c.post_json("/api/schedule/appointments", {"date": day, "time": at, "doctor": NARROW_DOC, "service": "pain",
+    """Пары рядом: час в обычной колонке — слово статуса доходит до угла, где стоял бы зуб; полчаса в дорожке — срочный."""
+    rows = [(NARROW_DOC, {}, *r) for r in NARROW_ROWS] + [(LANES_DOC, {"duration": "30"}, *r) for r in URGENT_ROWS]
+    for i, (dk, more, at, name, steps) in enumerate(rows):
+        r = c.post_json("/api/schedule/appointments", {"date": day, "time": at, "doctor": dk, "service": "pain", **more,
                                                        "name": name, "phone": f"06999820{i}"})
         if not r.msg.startswith("ok"):
             raise SystemExit(f"узкая пара не легла ({name}): {r.msg}")
@@ -857,7 +915,7 @@ _PAD_COL = """
 """
 
 
-# Пятая пара: значок карандаша на ступенях `tiny` и `micro` снят, как его снимает общее `.gappt.tiny b svg` без
+# Пятая пара: лист бланков на ступенях `tiny` и `micro` снят, как его снимает общее `.gappt.tiny b svg` без
 # исключения, а на остальных серый, как его красит общее `.gappt b svg`. Утверждение 19 обязано увидеть оба.
 _PEN_TINY = """
 .gappt.tiny b .vf-pen svg{display:none !important}
@@ -865,8 +923,8 @@ _PEN_TINY = """
 """
 
 
-# Седьмая и восьмая пары: метки в углу нет — снята, или карандаш оставлен в строке имени, как было до метки.
-# Утверждение 19 обязано увидеть и пропажу, и имя, съеденное карандашом.
+# Седьмая и восьмая пары: метки в углу нет — снята, или лист бланков оставлен в строке имени, как было до метки.
+# Утверждение 19 обязано увидеть и пропажу, и имя, съеденное листом.
 _PEN_CORNER = """
 .gappt.pen-corner > b > .vf-pen{display:none !important}
 """
@@ -883,19 +941,31 @@ _TIPS_OFF = """
 """
 
 
-# Пары зуба «при наведении» (утверждения 21–24): имя, поломка, слова своего утверждения.
+# Пары зуба «при наведении» и листа бланков (19, 21–24): имя, поломка, слова своего утверждения, часть прохода.
 _ODO_PAIRS = (
     ("зуб виден до наведения", ".gappt .apact.on-hov{opacity:1 !important}", "зуб виден до наведения"),
     ("скрытый зуб ловит щелчок", ".gappt .apact.on-hov{pointer-events:auto !important}", "скрытый зуб ловит щелчок"),
     ("зуб не всплывает", ".gappt .apact.on-hov{opacity:0 !important}", "при наведении зуб не виден"),
     ("зуб без фона", ".gappt .apact.on-hov{background:none !important}", "сквозь зуб просвечивают буквы"),
+    # размер меняется вместе с наведением: поломку, видную до него, обойдёт замер карточки
     ("зуб в полный размер на узкой карточке",
-     "@media (min-width:641px){.gcol .gappt.gappt.gappt.odo-sm:not(.slim) .apact{right:3px;bottom:3px;width:36px;height:36px}}",
+     ".gcol .gappt.gappt.gappt.odo-sm[data-hov]:not(.slim) .apact{right:3px;bottom:3px;width:36px;height:36px}",
      "зуб накрыл"),
     ("место под зуб берётся при наведении", ".gappt[data-hov]:not(.slim) b{padding-right:60px !important}"
      ".gappt[data-hov] .vf-pen{margin-left:9px !important}", "при наведении сдвинулось"),
     ("карточка при наведении выше", ".gappt[data-hov]{padding-bottom:9px !important;min-height:70px !important}",
      "при наведении сменились ступень или размер"),
+    ("лист бланков: мал, в рамке, срезан, растит строку, нажать некуда",
+     ".gappt:not(.slim) b .vf-pen svg{width:14px !important;height:14px !important}.gappt.tiny .vf-pen{box-shadow:0 0 0 1px red}"
+     ".gcol .gappt.slim.has-pen:not(.tiny) > b{overflow:hidden !important}.gappt.duo:not(.tiny) .vf-pen{height:17px !important}"
+     ".gappt.tiny .vf-pen path:first-child{display:inline !important}.gappt .vf-pen::after{display:none !important}",
+     ("вместо 18px", "снова в рамке", "срезан строкой имени", "растит строку имени", "слились", "место нажатия")),
+    ("знак срочности под меткой", "@media (min-width:641px){.gappt.slim .chip.urg{order:9 !important}}",
+     "знак срочности под меткой"),
+    # при «всегда»: там кнопка только уменьшается, и остаток наложения виден лишь стенду
+    ("рисунок зуба на листе бланков",
+     ".gcol .gappt.gappt.gappt .apact{top:1px !important;bottom:auto !important;right:0 !important;transform:none !important}",
+     "рисунок зуба лёг на лист", "base"),
 )
 
 
@@ -949,28 +1019,28 @@ def main(argv: list[str]) -> int:
     print(f"пара: отступ головы от колонки {'виден (красное)' if seen_pad else 'НЕ ВИДЕН — стенд слеп'}")
     copy = broken_tree(_PEN_TINY, b".vf-pen")
     try:
-        pen = run(copy, "без карандаша", "base")
+        pen = run(copy, "без листа", "base")
     finally:
         shutil.rmtree(copy.parent, ignore_errors=True)
-    # и на главной: там карандаш едет блоком канвы, не фактами дня врача
+    # и на главной: там бланки едут блоком канвы, не фактами дня врача
     seen_pen = all(any(w in p and (not main or " главная: " in p) for p in pen)
-                   for w in ("карандаш бланков не виден", "значок карандаша не его цветом") for main in (False, True))
-    print(f"пара: карандаш на tiny и его цвет {'видны (красное)' if seen_pen else 'НЕ ВИДНЫ — стенд слеп'}")
+                   for w in ("лист бланков не виден", "лист бланков не своим цветом") for main in (False, True))
+    print(f"пара: лист бланков на tiny и его цвет {'видны (красное)' if seen_pen else 'НЕ ВИДНЫ — стенд слеп'}")
     copy = broken_tree(_PEN_CORNER, b".pen-corner")
     try:
         corner = run(copy, "без метки", "base")
     finally:
         shutil.rmtree(copy.parent, ignore_errors=True)
     # Control micro на главной уходит в угол всегда — пропажа обязана быть видна там
-    seen_corner = any("карандаш бланков не виден (метка в углу)" in p and " Control: " in p for p in corner)
+    seen_corner = any("лист бланков не виден (метка в углу)" in p and " Control: " in p for p in corner)
     print(f"пара: метка в углу снята {'видна (красное)' if seen_corner else 'НЕ ВИДНА — стенд слеп'}")
     copy = broken_tree(_PEN_INLINE, b".pen-corner")
     try:
         inline = run(copy, "метка в строке", "base")
     finally:
         shutil.rmtree(copy.parent, ignore_errors=True)
-    seen_inline = any("нужна метка в углу" in p or "карандаш за краем блока" in p for p in inline)
-    print(f"пара: карандаш в строке вместо метки {'виден (красное)' if seen_inline else 'НЕ ВИДЕН — стенд слеп'}")
+    seen_inline = any("нужна метка в углу" in p or "лист бланков за краем блока" in p for p in inline)
+    print(f"пара: лист бланков в строке вместо метки {'виден (красное)' if seen_inline else 'НЕ ВИДЕН — стенд слеп'}")
     copy = broken_tree(_TIPS_OFF, b".vf-col")
     try:
         tips = run(copy, "поток без мыши", "base")
@@ -979,13 +1049,13 @@ def main(argv: list[str]) -> int:
     seen_tips = all(any(f"«{k}» (поток" in p and "подсказка блока" in p for p in tips) for k in TIP_KINDS)
     print(f"пара: подсказки строк потока под блоком {'видны (красное)' if seen_tips else 'НЕ ВИДНЫ — стенд слеп'}")
     seen_odo_all = True
-    for name, tail, word in _ODO_PAIRS:
+    for name, tail, word, *part in _ODO_PAIRS:
         copy = broken_tree("\n" + tail + "\n", b".on-hov")
         try:
-            got = run(copy, name, "odo")
+            got = run(copy, name, *(part or ["odo"]))
         finally:
             shutil.rmtree(copy.parent, ignore_errors=True)
-        hit = any(word in p for p in got)
+        hit = all(any(w in p for p in got) for w in ((word,) if isinstance(word, str) else word))
         seen_odo_all = seen_odo_all and hit
         print(f"пара: {name} — {'видно (красное)' if hit else 'НЕ ВИДНО — стенд слеп'}")
     return 1 if problems or not (seen_odo_all and seen and seen_cols and seen_odo and seen_pad and seen_pen and seen_corner
