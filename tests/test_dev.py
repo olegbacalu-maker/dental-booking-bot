@@ -888,6 +888,8 @@ _WAITER = ("import pathlib, sys, time; sys.path.insert(0, sys.argv[1]); import d
            "pathlib.Path(sys.argv[2]).write_text('прошёл', encoding='utf-8'); lock.release()")
 _LAND_PROBE = ("import sys; sys.path.insert(0, sys.argv[1]); import dev; "
                "print(type(dev.take_landing('land b', wait=False)).__name__)")
+_LANDING = ("import sys, time; sys.path.insert(0, sys.argv[1]); import dev; "
+            "got = dev.take_landing('land b'); print('сажаю', flush=True); time.sleep(1.5); got.release()")
 
 
 def _stranger(code: str, *args, who: str = "сосед") -> subprocess.Popen:
@@ -2000,6 +2002,25 @@ def suite_land(res: Result) -> None:
                         .read_text(encoding="utf-8")).group(1))
 
 
+class _Stopwatch:
+    """Часы посадки в руках набора: запуск чужих процессов в её счёт не идёт."""
+
+    def __init__(self):
+        self.shift = 0.0
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+    def monotonic(self) -> float:
+        return time.monotonic() + self.shift
+
+    def lasts(self, secs: float, does) -> None:
+        """`does()` для посадки длится ровно `secs`."""
+        t0 = time.monotonic()
+        does()
+        self.shift += secs - (time.monotonic() - t0)
+
+
 def suite_land_queue(res: Result) -> None:
     """Посадка отпускает замок между шагами: ждущий не ждёт её всю, но и она не голодает."""
     sys.path.insert(0, str(ROOT / "scripts"))
@@ -2019,13 +2040,12 @@ def suite_land_queue(res: Result) -> None:
         git("checkout", "-q", "main")
         procs, seen = [], {}
         first, second = tmp / "first.txt", tmp / "second.txt"
+        watch = dev.time = _Stopwatch()
 
-        def gate(key: str, does=None, secs: float = 0.0):
+        def gate(key: str, does=None, secs: float = 0.1):
             def fn(log: pathlib.Path):
                 seen[key] = (first.exists(), second.exists())
-                if does:
-                    does()
-                time.sleep(secs)
+                watch.lasts(secs, does or (lambda: None))
                 return True, f"{key} итог"
             return key, fn
 
@@ -2039,9 +2059,9 @@ def suite_land_queue(res: Result) -> None:
 
         try:
             code, out = land(["feat/a"], "q", gates=[
-                gate("g1", lambda: waiter(first, 3.0, "короткий")),
+                gate("g1", lambda: waiter(first, 1.0, "короткий")),
                 gate("g2", lambda: waiter(second, 0.5, "следующий")),
-                gate("g3", probe, secs=4.0), gate("g4")])
+                gate("g3", probe, secs=600.0), gate("g4")])
             rep = (tmp / "sandbox" / "land-q" / "report.md").read_text(encoding="utf-8")
             res.check("посадка с ждущими — зелёная", code, 0)
             res.check("ждавший первый шаг прошёл до второго", seen["g2"][0], True)
@@ -2066,6 +2086,15 @@ def suite_land_queue(res: Result) -> None:
             holder.kill()
             holder.wait(10)
 
+            other = _stranger(_LANDING, who="другая посадка")
+            procs.append(other)
+            other.stdout.readline()
+            code, out = land([], "q", resume=True, gates=[gate("g1")])
+            rep = (tmp / "sandbox" / "land-q" / "report.md").read_text(encoding="utf-8")
+            res.ok("ждала конца другой посадки — в таблице названо, чьей",
+                   code == 0 and any(ln.startswith("| очередь |") and "другая посадка" in ln and "land b" in ln
+                                     for ln in rep.splitlines()), rep)
+
             code, out = land([], "q", resume=True, start="g2", stop_before="g2",
                              gates=[gate("g1"), gate("g2")])
             res.check("пауза --stop-before отпускает и замок, и место посадки",
@@ -2086,6 +2115,7 @@ def suite_land_queue(res: Result) -> None:
                           (code, sorted(seen)), (1, ["g1"]))
                 res.ok("…сказано, что сменилось и чем продолжить", word in out and cmd in out, out)
         finally:
+            dev.time = time
             for p in procs:
                 if p.poll() is None:
                     p.kill()
