@@ -274,6 +274,7 @@ MSG_BANNER = {
     # внешняя копия по расписанию и восстановление (core/backup_loop, core/restore)
     "ok_bkp_auto": ("ok", "Folderul copiei a fost salvat — prima copie în afara "
                           "calculatorului se face în câteva minute"),
+    "ok_bkp_kept": ("ok", "Folderul copiei a fost salvat — ultima copie externă este deja în el"),
     "ok_bkp_off": ("ok", "Copia în afara calculatorului a fost oprită — rămâne "
                          "copia zilnică de pe acest calculator"),
     # выключатель «Copie zilnică automată»
@@ -297,6 +298,8 @@ MSG_BANNER = {
                                "un folder pe alt disc, un stick USB sau folderul cloud al "
                                "clinicii"),
     "bad_bkp_auto": ("err", "Copia de rezervă externă nu s-a făcut"),
+    # папку сменили, копия в новой ещё не легла: строка экранов копий, не баннер — цикл делает её сразу
+    "bkp_moved": ("warn", "Ultima copie externă nu este în folderul ales — una nouă se face în câteva minute"),
     "ok_rst_staged": ("ok", "Copia a fost verificată — confirmați restaurarea"),
     "bad_rst_pass": ("err", "Parola arhivei nu este corectă"),
     "bad_rst_file": ("err", "Fișierul nu este o copie de rezervă DentPilot sau este "

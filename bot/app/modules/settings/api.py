@@ -920,6 +920,7 @@ async def api_backup_auto(request: Request):
     if body is None:
         return msg_json(False, "bad_set", status=422)
     enabled = bool(body["enabled"]) if "enabled" in body else backup_loop.enabled()
+    was = backup_loop.folder()
     touched_folder = "folder" in body
     folder = (str(body.get("folder") or "").strip().strip("\"'") if touched_folder
               else backup_loop.folder())
@@ -942,9 +943,9 @@ async def api_backup_auto(request: Request):
             return msg_json(False, "bad_env", status=500)
     if eng.save_config(cfg) is not None:
         return msg_json(False, "save_err", status=500)
-    backup_loop.wake()
+    here = await backup_loop.saved(was)
     if touched_folder:
-        code = "ok_bkp_auto" if folder else "ok_bkp_off"
+        code = ("ok_bkp_kept" if here else "ok_bkp_auto") if folder else "ok_bkp_off"
     else:
         code = "ok_bkp_on" if enabled else "ok_bkp_stop"
     logging.getLogger("settings").warning("backup settings: daily %s, folder %r",

@@ -437,7 +437,8 @@ def suite_schedule(res: Result) -> None:
                 res.check("выключить — пустая папка", c.post_json(
                     "/api/settings/backup/auto", {"folder": "", "password": ""}).msg, "ok_bkp_off")
                 r = c.post_json("/api/settings/backup/auto", {"folder": str(dest), "password": ""})
-                res.check("включить снова без пароля — сохранённый остаётся", r.msg, "ok_bkp_auto")
+                # последняя копия уже в этой папке — плашка не обещает новой
+                res.check("включить снова без пароля — сохранённый остаётся", r.msg, "ok_bkp_kept")
 
             # память переживает перезапуск: дата и пароль
             with _env_server(d) as s:
@@ -979,6 +980,187 @@ def suite_bare_snapshot(res: Result) -> None:
     finally:
         _rmtree_settled(d)
         _rmtree_settled(dest)
+
+
+_MOVED_CODE = """
+import asyncio, json, os, pathlib, shutil, sys
+from datetime import timedelta
+from app import db, engine as eng
+from app.core import backup_loop as bl
+
+root = pathlib.Path(sys.argv[1])
+os.environ[bl.PASS_KEY] = sys.argv[2]
+conf = {"folder": "", "enabled": True}
+eng.CONFIG = {**(eng.CONFIG or {}), "backup": conf}
+out = {}
+FILE = getattr(bl, "META_EXT_FILE", "backup_ext_file")
+
+def zips(name):
+    return sorted(p.name for p in (root / name).glob("dentpilot-auto-*.zip"))
+
+def seen():
+    st = bl.state()
+    return [st["last"]["where"], st.get("ext_where"), bl.line(), bl.alert()]
+
+async def choose(path):
+    was, conf["folder"] = conf["folder"], str(path)
+    if not hasattr(bl, "saved"):
+        bl.wake()
+        return None
+    return await bl.saved(was)
+
+async def settle():
+    if hasattr(bl, "settle"):
+        await getattr(bl, "settle")()
+
+async def tick():
+    bl._s["local_at"] = bl._now() - timedelta(hours=1)
+    await bl.tick()
+
+async def restart():
+    bl._s.update({"ext_ok_at": None, "ext_dir": "", "ext_name": "", "ext_err": "", "ext_try_at": None})
+    await bl.startup()
+
+async def probe():
+    a, b = root / "A", root / "B"
+    await choose(a)
+    await tick()
+    out["a"] = [zips("A"), seen()]
+    (a / zips("A")[0]).rename(a / "dentpilot-auto-20250101_1000.zip")
+    out["to_b"] = [await choose(b), seen()]
+    await tick()
+    out["b"] = [zips("B"), seen()]
+    out["b_spelled"] = [await choose(str(b).upper().replace(os.sep, "/") + "/"), seen()]
+    await tick()
+    out["b_spelled_tick"] = zips("B")
+    (root / "C").mkdir()
+    for z in zips("B")[-1:]:
+        shutil.copy(b / z, root / "C")
+    out["c_same_archive"] = [await choose(root / "C"), seen()]
+    await tick()
+    out["c_tick"] = zips("C")
+    out["back_a"] = [await choose(a), seen()]
+    await tick()
+    out["back_a_tick"] = [len(zips("A")), seen()]
+
+    # -- запись прежней версии: папки в памяти нет --
+    await db.set_meta(FILE, "")
+    await restart()
+    out["old_guess"] = seen()
+    await settle()
+    out["old_found"] = [seen(), bl._s["ext_name"] == zips("A")[-1]]
+    (root / "D").mkdir()
+    conf["folder"] = str(root / "D")
+    await db.set_meta(FILE, "")
+    await restart()
+    await settle()
+    out["old_empty"] = [bl._s["ext_ok_at"] is None, seen()]
+    await tick()
+    out["old_empty_tick"] = [len(zips("D")), seen()]
+    (root / "E").mkdir()
+    shutil.copy(a / zips("A")[0], root / "E" / "dentpilot-auto-20200101_1000.zip")
+    conf["folder"] = str(root / "E")
+    await db.set_meta(FILE, "")
+    await restart()
+    await settle()
+    out["old_stale"] = [bl._s["ext_name"], bl.ext_stale()]
+
+    # -- флешку вынули: запись остаётся, отказ своими словами, как прежде --
+    conf["folder"] = str(root / "F")
+    await db.set_meta(FILE, "")
+    await db.set_meta(bl.META_EXT_OK, bl._iso(bl._now()))
+    await restart()
+    at = bl._s["ext_ok_at"]
+    await settle()
+    out["gone"] = [bl._s["ext_ok_at"] == at, seen()]
+    bl._s["ext_ok_at"] = at - timedelta(days=2)
+    await tick()
+    out["gone_tick"] = bl._s["ext_err"].startswith("folderul nu există")
+    out["gone_back"] = [await choose(a), bl._s["ext_err"], seen()[2:]]
+    print(json.dumps(out))
+
+async def main():
+    await db.init([])
+    try:
+        await probe()
+    finally:
+        await db.close()
+
+asyncio.run(main())
+"""
+
+
+def suite_moved(res: Result) -> None:
+    """Папку копии сменили: «последняя копия» говорит, где она правда лежит, а цикл сразу делает новую."""
+    d = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_mv_"))
+    root = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_mvdest_"))
+    shutil.copy(FIXTURES / "clinic_test.json", d / "clinic.json")
+    moved = _banner_text("bkp_moved")
+    res.ok("текст строки — в MSG_BANNER (bkp_moved)", bool(moved), "кода нет в словаре")
+    a, b = str(root / "A"), str(root / "B")
+    for n in "AB":
+        (root / n).mkdir()
+    try:
+        p = _probe(_MOVED_CODE, d, str(root), PW)
+        if not res.ok("якорь: проба дошла до конца", p.returncode == 0 and p.stdout.strip(),
+                      f"код {p.returncode}: {p.stderr[-600:]}"):
+            return
+        got = json.loads(p.stdout.strip().splitlines()[-1])
+        res.ok("якорь: копия в первой папке, строки чистые",
+               len(got["a"][0]) == 1 and got["a"][1] == [a, a, "", ""], repr(got["a"]))
+        res.check("сменили папку: копия названа там, где лежит; строка — правда, баннера нет",
+                  got["to_b"], [False, [a, a, moved, ""]])
+        res.ok("цикл сделал её сразу, и строки чистые", len(got["b"][0]) == 1 and got["b"][1] == [b, b, "", ""],
+               repr(got["b"]))
+        spelled = str(root / "B").upper().replace(os.sep, "/") + "/"
+        res.check("та же папка записана иначе — копия уже там, тревоги нет",
+                  got["b_spelled"], [True, [spelled, spelled, "", ""]])
+        res.check("и лишней копии не делается", got["b_spelled_tick"], got["b"][0])
+        c = str(root / "C")
+        res.check("папка с последним архивом (другая буква флешки) — копия там же",
+                  got["c_same_archive"], [True, [c, c, "", ""]])
+        res.check("и лишней копии нет", len(got["c_tick"]), 1)
+        res.check("вернулись к прежней папке после копии в другой — сказано честно",
+                  got["back_a"], [False, [c, c, moved, ""]])
+        res.check("и копия в ней сделана сразу", got["back_a_tick"], [2, [a, a, "", ""]])
+        res.check("запись прежней версии без папки: не пугать, папка — выбранная", got["old_guess"], [a, a, "", ""])
+        res.check("архив в папке есть — копия признана своей", got["old_found"], [[a, a, "", ""], True])
+        res.check("архива нет — записи нет, копия нужна", got["old_empty"][0], True)
+        dd = str(root / "D")
+        res.check("и цикл её сделал", got["old_empty_tick"], [1, [dd, dd, "", ""]])
+        res.check("архив прежних лет — дата по архиву, а не по записи",
+                  got["old_stale"], ["dentpilot-auto-20200101_1000.zip", True])
+        f = str(root / "F")
+        res.check("флешку вынули: запись старой версии та же, тревоги нет", got["gone"], [True, [f, f, "", ""]])
+        res.ok("копия на вынутую флешку отказывает своими словами", got["gone_tick"], "отказа нет")
+        res.check("вернулись к папке с архивами: отказ о вынутой флешке снят", got["gone_back"][:2], [True, ""])
+
+        # -- живые ответы: плашка, Stare sistem, справка --
+        with _env_server(d) as s:
+            c_ = Client(s.url).login()
+            first, new_b = root / "G", root / "H"
+            first.mkdir()
+            new_b.mkdir()
+            r = c_.post_json("/api/settings/backup/auto", {"folder": str(first), "password": PW})
+            res.check("якорь: папка сохранена", r.msg, "ok_bkp_auto")
+            res.ok("якорь: копия в ней легла", _wait(lambda: _auto(c_)["ext_where"] == str(first)))
+            r = c_.post_json("/api/settings/backup/auto", {"folder": str(new_b)})
+            where = _j(r)["data"]["auto"]["last"]["where"]
+            res.ok("ответ на смену папки не приписывает ей копию, которой там нет",
+                   r.msg == "ok_bkp_auto" and (where != str(new_b) or _ext(new_b)), f"{r.msg} {where!r}")
+            res.ok("копия в новой папке легла сама", _wait(lambda: _ext(new_b)))
+            _wait(lambda: _auto(c_)["last"]["where"] == str(new_b))
+            r = c_.post_json("/api/settings/backup/auto", {"folder": str(new_b).lower()})
+            res.check("та же папка иначе — плашка не обещает новой копии", r.msg, "ok_bkp_kept")
+            sysm = json.loads(c_.get("/api/settings/system").body)["data"]
+            res.ok("Stare sistem называет папку копии", sysm["backup"]["external"].endswith(f" în {str(new_b).lower()}"),
+                   repr(sysm["backup"]))
+            faq = json.loads(c_.get("/api/settings/faq").body)["data"]["items"]
+            seg = next((it["answer"] for it in faq if "copii de rezervă" in it["question"]), "")
+            res.ok("справка говорит, что после смены папки", "alegeți alt folder" in seg, "ответ о копиях молчит")
+    finally:
+        _rmtree_settled(d)
+        _rmtree_settled(root)
 
 
 # ---------- 6. папки вне компьютера нет: строка директору ----------
