@@ -1,7 +1,7 @@
 import { useRouteLoaderData } from 'react-router'
 import type { MountNode } from '../../app/doc'
 import type { DashCanvasModel, DashColumn } from './dash'
-import type { DayModel } from './day'
+import type { DayGroup, DayModel } from './day'
 
 /* Кого показывать на «Programări». Отбирает браузер: сервер всегда отдаёт весь день, и окна записи и переноса
    видят всех врачей, а не только показанных. */
@@ -13,21 +13,59 @@ export const PICKED = 'dp:docs'
 
 type Docs = readonly { id: string }[]
 
+/** Группа в памяти компьютера — номером: состав правят в настройках, и компьютер видит новый. */
+export interface GroupPick {
+  g: string
+  /** Добавленные к группе галочкой. */
+  plus: readonly string[]
+}
+
+/** Свой набор врачей или группа. */
+export type Pick = readonly string[] | GroupPick
+
+/** Группа на кнопке шапки. */
+export interface ShownGroup {
+  id: string
+  name: string
+  n: number
+  plus: number
+}
+
+export const NO_GROUPS: readonly DayGroup[] = []
+const strs = (v: unknown[]): string[] => v.filter((x): x is string => typeof x === 'string')
+const isGroup = (p: Pick): p is GroupPick => !Array.isArray(p)
+
 /** Набор врачей этого компьютера; пусто — все. Один врач здесь не хранится: он живёт в адресе своего дня. */
-export function readPick(): readonly string[] {
+export function readPick(): Pick {
   try {
     const v: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]')
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : NONE
+    if (Array.isArray(v)) return strs(v)
+    if (v && typeof v === 'object' && 'g' in v && typeof v.g === 'string') {
+      return { g: v.g, plus: 'plus' in v && Array.isArray(v.plus) ? strs(v.plus) : NONE }
+    }
+    return NONE
   } catch {
     return NONE
   }
 }
 
-export function savePick(ids: readonly string[]): void {
+export function savePick(p: Pick): void {
   try {
-    if (ids.length > 1) localStorage.setItem(KEY, JSON.stringify(ids))
+    if (isGroup(p)) localStorage.setItem(KEY, JSON.stringify({ g: p.g, plus: p.plus }))
+    else if (p.length > 1) localStorage.setItem(KEY, JSON.stringify(p))
     else localStorage.removeItem(KEY)
   } catch { /* приватный режим: выбор живёт до закрытия экрана */ }
+}
+
+/** Врачи группы, которые есть в этом дне, в порядке справочника. */
+export function members(g: DayGroup, docs: Docs): string[] {
+  return docs.filter((d) => g.doctors.includes(d.id)).map((d) => d.id)
+}
+
+function groupIn(p: Pick, docs: Docs, groups: readonly DayGroup[]): { g: DayGroup; base: string[] } | null {
+  const g = isGroup(p) ? groups.find((x) => x.id === p.g) : undefined
+  const base = g ? members(g, docs) : []
+  return g && base.length ? { g, base } : null
 }
 
 /** Отмеченные в порядке справочника; отмечены все — пусто, то есть «все». */
@@ -36,17 +74,34 @@ export function orAll(ids: readonly string[], docs: Docs): readonly string[] {
   return on.length === docs.length ? NONE : on
 }
 
-/** Набор из памяти на врачей этого дня: удалённые и выключенные выпали, осталось меньше двух — все. */
-export function remembered(ids: readonly string[], docs: Docs): readonly string[] {
-  const on = orAll(ids, docs)
+/** Набор из памяти на врачей этого дня: удалённые и выключенные выпали, осталось меньше двух — все; группы нет — все. */
+export function remembered(p: Pick, docs: Docs, groups: readonly DayGroup[] = NO_GROUPS): readonly string[] {
+  const at = groupIn(p, docs, groups)
+  if (isGroup(p) && !at) return NONE
+  const on = orAll([...at?.base ?? [], ...isGroup(p) ? p.plus : p], docs)
   return on.length > 1 ? on : NONE
 }
 
+/** Отмеченное — в память: группа держится, пока отмечены все её врачи, сверх них — добавленные. */
+export function pickOf(ids: readonly string[], docs: Docs, groups: readonly DayGroup[], was: Pick): Pick {
+  const on = orAll(ids, docs)
+  const at = on.length ? groupIn(was, docs, groups) : null
+  return at && at.base.every((id) => on.includes(id)) ? { g: at.g.id, plus: on.filter((id) => !at.base.includes(id)) } : on
+}
+
+/** Что сказать на кнопке шапки о показанных `ids`: группа и её число, или «+N» — сколько добавлено к ней галочкой. */
+export function groupOf(ids: readonly string[], p: Pick, docs: Docs, groups: readonly DayGroup[]): ShownGroup | null {
+  const at = ids.length ? groupIn(p, docs, groups) : null
+  if (!at || !at.base.every((id) => ids.includes(id))) return null
+  return { id: at.g.id, name: at.g.name, n: ids.length, plus: ids.length - at.base.length }
+}
+
 /** Запись врача, которого набор компьютера прячет: он добавляется в показ, иначе запись пропала бы с глаз. */
-export function showDoctor(dk: string, docs: Docs): void {
-  const now = remembered(readPick(), docs)
+export function showDoctor(dk: string, docs: Docs, groups: readonly DayGroup[] = NO_GROUPS): void {
+  const was = readPick()
+  const now = remembered(was, docs, groups)
   if (!now.length || now.includes(dk) || !docs.some((d) => d.id === dk)) return
-  savePick(orAll([...now, dk], docs))
+  savePick(pickOf([...now, dk], docs, groups, was))
   window.dispatchEvent(new Event(PICKED))
 }
 
@@ -94,4 +149,10 @@ export function pickRows(m: DayModel): PickRowView[] {
 export function useSeesAll(): boolean {
   const who = (useRouteLoaderData('doc') as MountNode | undefined)?.shell?.identity
   return !who || who.can.schedule_all
+}
+
+/** Правит ли вошедший группы врачей: тот, кто правит настройки клиники. */
+export function useEditsGroups(): boolean {
+  const who = (useRouteLoaderData('doc') as MountNode | undefined)?.shell?.identity
+  return !who || (who.can.clinic ?? who.can.settings)
 }
