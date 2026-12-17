@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../../services/api'
 import { ApiError } from '../../types/api'
+import type { DayForm } from '../schedule/day'
 import type { PatientsPage, PatientsSummary } from './patients'
 import { filtersFromParams, filtersToQuery } from './patients'
 import { nativeClick } from '../../test/nativeClick'
@@ -22,11 +23,12 @@ const SUMMARY: PatientsSummary = {
     { icon: 'cal', tone: 'v', value: '7', foot: '<span class=\'up\'>+7</span> față de luna trecută (0)', href: '/admin/stats' },
   ],
   doctors: ['Dr. Activ Doi', 'Dr. Activ Trei'],
-  channels: [{ id: 'manual', label: 'Recepție' }, { id: 'excel', label: 'Import Excel' }],
+  channels: [{ id: 'manual', label: 'Recepție' }, { id: 'excel', label: 'Import din fișier' }],
   statuses: [
     { id: 'arhivat', label: 'Arhivat', cls: 'arh' },
     { id: 'atentie', label: 'Necesită atenție', cls: 'att' },
     { id: 'tratament', label: 'În tratament', cls: 'trt' },
+    { id: 'fara_vizite', label: 'Fără vizite', cls: 'off' },
     { id: 'inactiv', label: 'Inactiv', cls: 'off' },
     { id: 'activ', label: 'Activ', cls: 'act' },
   ],
@@ -36,16 +38,22 @@ const SUMMARY: PatientsSummary = {
 
 const ROW = {
   id: 6, name: 'Avans Popescu', initials: 'AP', phone: '022220022', email: '', channel: 'manual',
-  birth: '', age: null, doctor: 'Dr. Activ Doi', doctor_own: false, last: '14.09.2026', next: '',
+  birth: '', year: '', file_no: '', age: null, doctor: 'Dr. Activ Doi', doctor_own: false, last: '14.09.2026', next: '',
   n_visits: 1, debt: -300, status: 'activ', archived: false,
 }
 const ROW2 = {
   id: 2, name: 'Dumitru Ganea', initials: 'DG', phone: '', email: 'dg@example.com', channel: 'excel',
-  birth: '01.01.2003', age: 23, doctor: 'Dr. Activ Trei', doctor_own: true, last: '12.09.2026',
+  birth: '01.01.2003', year: '2003', file_no: 'D-77', age: 23, doctor: 'Dr. Activ Trei', doctor_own: true, last: '12.09.2026',
   next: '20.09 10:00', n_visits: 2, debt: 1200, status: 'atentie', archived: false,
 }
 const PAGE: PatientsPage = {
   rows: [ROW, ROW2], total: 14, page: 1, pages: 2, per: 10, sort: 'last', hidden_arh: 1, n_arh: 1,
+}
+
+const FORM: DayForm = {
+  doctors: [{ id: 'd2', name: 'Dr. Activ Doi', spec: '' }], times: { d2: ['09:00', '10:00'] },
+  hours: ['09:00', '10:00'], services: [{ id: 'consult', label: 'Consultație' }],
+  doctor: 'd2', time: '09:30', birth_max: '2026-10-22',
 }
 
 const ok = <T,>(data: T, code = '', text = ''): ApiResult<T> => ({ data, code, text, tone: 'ok' })
@@ -159,13 +167,13 @@ describe('PatientsSearchScreen', () => {
     expect(await screen.findByText('Avans Popescu')).toBeTruthy()
     /* под именем «возраст · канал» словами сервера; e-mail остаётся в предпросмотре */
     expect(screen.getByText('Recepție', { selector: 'small' })).toBeTruthy()
-    expect(screen.getByText('23 ani · Import Excel', { selector: 'small' })).toBeTruthy()
+    expect(screen.getByText('23 ani · Import din fișier', { selector: 'small' })).toBeTruthy()
     expect(screen.queryByText('dg@example.com')).toBeNull()
     expect(screen.getByText('avans 300').className).toBe('chip ok')
     expect(screen.getByText('1 200 MDL').className).toBe('chip bad')
     expect(screen.getByText('Activ', { selector: 'span' }).className).toBe('chip ok')
     expect(screen.getByText('Necesită atenție', { selector: 'span' }).className).toBe('chip warn')
-    expect(screen.getByText('Dr. Activ Doi', { selector: 'td span' }).className).toBe('dim')
+    expect(screen.getByText('Dr. Activ Doi', { selector: 'td span' }).className).toBe('dp-pl-docn dim')
     expect(screen.getByText('› 20.09 10:00')).toBeTruthy()
     expect(screen.getByText('Fără telefon').tagName).toBe('I')
     /* подпись шапки — числа списка; кнопок «глаз»/«фиша» в строках нет */
@@ -181,6 +189,21 @@ describe('PatientsSearchScreen', () => {
     expect(screen.queryByText('Caută')).toBeNull()
     expect(screen.queryByText('Resetează')).toBeNull()
     expect(pageCalls()).toEqual(['/patients'])
+  })
+
+  it('«Fără vizite»: нейтральный бейдж словом сервера, дата записи рядом; свой пункт фильтра', async () => {
+    const never = { ...ROW, status: 'fara_vizite', last: '', next: '20.09 10:00', debt: 0 }
+    serve({ '': { ...PAGE, rows: [never] }, '?st=fara_vizite': { ...PAGE, rows: [never], total: 1, pages: 1 } })
+    open()
+    const row = (await screen.findByText('Avans Popescu')).closest('tr') as HTMLElement
+    expect(row.querySelector('.chip')?.className).toBe('chip mute')
+    expect(row.querySelector('.chip')?.textContent).toBe('Fără vizite')
+    expect(row.textContent).toContain('› 20.09 10:00')
+    const filter = screen.getByLabelText('Status', { selector: 'select' })
+    expect([...filter.querySelectorAll('option')].map((o) => o.textContent)).toEqual(
+      ['Toate statusurile', 'Arhivat', 'Necesită atenție', 'În tratament', 'Fără vizite', 'Inactiv', 'Activ'])
+    fireEvent.change(filter, { target: { value: 'fara_vizite' } })
+    await waitFor(() => expect(pageCalls()).toContain('/patients?st=fara_vizite'))
   })
 
   it('поиск: буква ждёт паузу и уезжает параметром q, адрес страницы повторяет отбор', async () => {
@@ -336,6 +359,25 @@ describe('PatientsSearchScreen', () => {
     }
   })
 
+  it('прежняя сводка ушла, новая в пути — место под ней держится прежней высоты', async () => {
+    serve()
+    const base = get.getMockImplementation()!
+    get.mockImplementation((path: string) => (
+      path === '/patients/6/peek' ? Promise.resolve(ok({ html: '<b>Sumar Avans</b>', person: null }))
+        : path === '/patients/2/peek' ? new Promise(() => undefined) : base(path)))
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 278, 321))
+    try {
+      open()
+      fireEvent.click(await screen.findByText('Avans Popescu'))
+      await screen.findByText('Sumar Avans')
+      fireEvent.click(document.querySelector('#plr2 button') as HTMLButtonElement)
+      const wait = (await screen.findByText('Se încarcă…')).closest('.pp-empty') as HTMLElement
+      expect(wait.style.minHeight).toBe('321px')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('предпросмотр исчезнувшей фиши — своя фраза', async () => {
     serve()
     const base = get.getMockImplementation()!
@@ -477,5 +519,123 @@ describe('PatientsSearchScreen', () => {
     fireEvent.change(screen.getByLabelText('Status', { selector: 'select' }), { target: { value: 'inactiv' } })
     expect(await screen.findByText(/Programul nu răspunde/)).toBeTruthy()
     expect(document.querySelector('section')?.getAttribute('aria-busy')).toBe('false')
+  })
+})
+
+describe('«Programează» из списка', () => {
+  const dlg = () => document.querySelector('dialog.dp-adddlg') as HTMLDialogElement | null
+  const peekOf = (p: typeof ROW | typeof ROW2, note = '') => ok({
+    html: `<div class='pp-btns'><button type='button' data-book>Programează</button><a href='/admin/patient/${p.id}'>Profil</a></div><i>${note}</i>`,
+    person: { id: p.id, name: p.name, phone: p.phone, year: p.year, file_no: p.file_no, last: p.last },
+  })
+
+  /** Сервер списка, сводки и формы дня; `peeks` и `lists` — ответы по очереди, последний остаётся. */
+  function serveBooking({ rows = [PAGE], peeks = [peekOf(ROW)] }: {
+    rows?: PatientsPage[]; peeks?: ApiResult<unknown>[]
+  } = {}) {
+    const next = <T,>(xs: T[]) => (xs.length > 1 ? xs.shift() : xs[0]) as T
+    const lists = [...rows]
+    const sums = [...peeks]
+    get.mockImplementation((path: string) => {
+      if (path === '/patients/summary') return Promise.resolve(ok(SUMMARY))
+      if (path.startsWith('/patients?') || path === '/patients') return Promise.resolve(ok(next(lists)))
+      if (path.endsWith('/peek')) return Promise.resolve(next(sums))
+      if (path === '/schedule/day?screen=new_appt') return Promise.resolve(ok({ date: '2026-10-22', form: FORM }))
+      return Promise.reject(new Error(`unexpected ${path}`))
+    })
+    post.mockImplementation((path: string) => (path.startsWith('/schedule/appointments')
+      ? Promise.resolve(ok(undefined, 'ok', 'Programare adăugată')) : Promise.reject(new Error(`unexpected ${path}`))))
+  }
+  const booked = () => post.mock.calls.filter((c) => (c[0] as string).startsWith('/schedule/appointments'))
+  const peeks = () => get.mock.calls.filter((c) => (c[0] as string).endsWith('/peek')).length
+  const send = () => act(async () => { fireEvent.submit(dlg()?.querySelector('form') as HTMLFormElement) })
+
+  it('кнопка сводки: окно с этим пациентом, запись по номеру фиши, человек остаётся в своём отборе', async () => {
+    const after = { ...PAGE, rows: [{ ...ROW, next: '22.10 09:30' }, ROW2] }
+    serveBooking({ rows: [PAGE, after], peeks: [peekOf(ROW), peekOf(ROW, 'Următoarea vizită')] })
+    const { router } = open('/admin/search?imp=7&page=1')
+    fireEvent.click(await screen.findByText('Avans Popescu'))
+    const from = await screen.findByText('Programează', { selector: '[data-book]' })
+    from.focus()
+    fireEvent.click(from)
+    await waitFor(() => expect(dlg()?.open).toBe(true))
+    expect(dlg()?.textContent).toContain('Avans Popescu')
+    expect((dlg()?.querySelector('input[placeholder="Telefon"]') as HTMLInputElement).value).toBe('022220022')
+    const before = document.getElementById('plr6')
+
+    await send()
+    expect(booked().length).toBe(1)
+    expect(booked()[0]?.[0]).toBe('/schedule/appointments?screen=new_appt')
+    expect(booked()[0]?.[1]).toMatchObject({ pid: 6, doctor: 'd2', date: '2026-10-22', time: '09:30', nophone: false })
+    expect(await screen.findByText(/22\.10 09:30/)).toBeTruthy()
+    /* строка обновлена на месте: тот же узел, тот же отбор, та же выбранная фиша */
+    expect(document.getElementById('plr6')).toBe(before)
+    expect(before?.className).toBe('on')
+    expect(router.state.location.search).toBe('?imp=7&page=1')
+    expect(pageCalls().filter((p) => !p.endsWith('/peek') && p.startsWith('/patients'))).toEqual(['/patients?imp=7', '/patients?imp=7'])
+    expect(await screen.findByText('Următoarea vizită')).toBeTruthy()
+    expect(document.activeElement).toBe(document.querySelector('[data-book]'))
+    const toast = document.querySelector('.toastbox')
+    expect(toast?.textContent).toContain('Programare adăugată')
+    expect(toast?.querySelector('a')?.getAttribute('href')).toBe('/admin/all?date=2026-10-22')
+    expect(toast?.querySelector('a')?.textContent).toBe('Vezi în jurnal ›')
+  })
+
+  it('пока свежий список в пути — прежний стоит, «занято» нет', async () => {
+    serveBooking()
+    open()
+    fireEvent.click(await screen.findByRole('button', { name: 'Programează: Avans Popescu' }))
+    await waitFor(() => expect(dlg()?.open).toBe(true))
+    const base = get.getMockImplementation()!
+    get.mockImplementation((path: string) => (path === '/patients' ? new Promise(() => undefined) : base(path)))
+    await send()
+    expect(pageCalls().filter((p) => p === '/patients').length).toBe(2)
+    expect(document.querySelectorAll('.dp-pl-tbl tbody tr').length).toBe(2)
+    expect(document.querySelector('section.dp-react-root')?.getAttribute('aria-busy')).toBe('false')
+  })
+
+  it('значок строки открывает окно, а не предпросмотр; у архивной фиши значка нет', async () => {
+    serveBooking({ rows: [{ ...PAGE, rows: [ROW2, { ...ROW, status: 'arhivat', archived: true }] }] })
+    open()
+    await screen.findByText('Avans Popescu')
+    const icons = screen.getAllByRole('button', { name: /^Programează/ })
+    expect(icons.map((b) => b.closest('tr')?.id)).toEqual(['plr2'])
+    fireEvent.click(icons[0] as HTMLElement)
+    await waitFor(() => expect(dlg()?.open).toBe(true))
+    expect(peeks()).toBe(0)
+    expect(document.querySelector('aside')?.className).toBe('ppanel')
+    expect(document.getElementById('plr2')?.className).toBe('')
+    /* пациент без телефона: запись уходит с отметкой «fără telefon» и номером фиши */
+    expect(dlg()?.textContent).toContain('Dumitru Ganea')
+    await send()
+    expect(booked()[0]?.[1]).toMatchObject({ pid: 2, phone: '', nophone: true })
+  })
+
+  it('Escape при открытом окне закрывает окно, а не панель под ним', async () => {
+    serveBooking()
+    open()
+    fireEvent.click(await screen.findByText('Avans Popescu'))
+    fireEvent.click(await screen.findByText('Programează', { selector: '[data-book]' }))
+    await waitFor(() => expect(dlg()?.open).toBe(true))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(document.querySelector('aside')?.className).toBe('ppanel open')
+    expect(document.getElementById('plr6')?.className).toBe('on')
+    fireEvent.click(dlg()?.querySelector('.dlg-head button') as HTMLButtonElement)
+    await waitFor(() => expect(dlg()).toBeNull())
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(document.querySelector('aside')?.className).toBe('ppanel')
+  })
+
+  it('отказ записи — в окне; список не перечитан', async () => {
+    serveBooking()
+    open()
+    fireEvent.click(await screen.findByRole('button', { name: 'Programează: Avans Popescu' }))
+    await waitFor(() => expect(dlg()?.open).toBe(true))
+    post.mockImplementation((path: string) => Promise.reject(path.startsWith('/schedule/appointments')
+      ? new ApiError({ kind: 'conflict', code: 'conflict', text: 'Medicul este ocupat' }, 'x') : new Error(path)))
+    await send()
+    expect(dlg()?.open).toBe(true)
+    expect(dlg()?.querySelector('[role=alert]')?.textContent).toBe('Medicul este ocupat')
+    expect(pageCalls().filter((p) => p === '/patients').length).toBe(1)
   })
 })

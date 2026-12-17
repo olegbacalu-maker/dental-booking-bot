@@ -35,7 +35,7 @@ from ...core import forms, plan_tpl, prices, shellopen, stock_tc, xlsx
 from ...core.auth import _guard, local_only, request_user
 from ...core.labels import ORIGIN_LABEL
 from ...core.visits import my_scope
-from ...core.layout import (ALERT_KINDS, LIVE_STATUSES, _ic, _initials, react_shell,
+from ...core.layout import (ALERT_KINDS, _ic, _initials, react_shell,
                             shell_model)
 from ...core.storage import _data_dir
 
@@ -79,6 +79,10 @@ def _files_dir(pid: int) -> pathlib.Path:
 # возраст считает card.age_of (одна арифметика на фишу, список и выгрузки);
 # имя здесь сохранено — его импортирует api.py и зовут страницы ниже
 _p_age = pcard.age_of
+
+
+def _birth_year(p) -> str:
+    return str(p["birth_year"] or "") or (str(p["birth_date"])[:4] if p["birth_date"] else "")
 
 
 @router.get("/admin/patient/{pid}", response_class=HTMLResponse)
@@ -589,11 +593,15 @@ async def _edit_plan(pid: int, item_id: int, body: dict | None) -> tuple[str, st
     return ("plan_gone" if await db.plan_item_status(item_id, pid) is None else "bad_pedit"), ""
 
 
-def _ro_proceduri(n: int) -> str:
-    """«3 proceduri», «1 procedură», «20 de proceduri» — число строкой летописи."""
+def _ro_count(n: int, one: str, many: str) -> str:
+    """«1 vizită», «3 vizite», «20 de vizite» — правило то же, что у `roCount` клиента."""
     if n == 1:
-        return "1 procedură"
-    return f"{n} {'de ' if n >= 20 and not 1 <= n % 100 <= 19 else ''}proceduri"
+        return f"1 {one}"
+    return f"{n} {'de ' if n >= 20 and not 1 <= n % 100 <= 19 else ''}{many}"
+
+
+def _ro_proceduri(n: int) -> str:
+    return _ro_count(n, "procedură", "proceduri")
 
 
 async def _plan_from_template(pid: int, body: dict | None) -> tuple[str, str]:
@@ -1190,6 +1198,7 @@ _PL_BADGE = {
     "arhivat": ("Arhivat", "arh"),
     "atentie": ("Necesită atenție", "att"),
     "tratament": ("În tratament", "trt"),
+    "fara_vizite": ("Fără vizite", "off"),
     "inactiv": ("Inactiv", "off"),
     "activ": ("Activ", "act"),
 }
@@ -1202,14 +1211,10 @@ def _pl_status(p: dict, now: datetime) -> str:
         return "atentie"
     if p["n_plan"]:
         return "tratament"
-    if _pl_stale(p, now):
-        return "inactiv"
-    return "activ"
-
-
-def _pl_stale(p: dict, now: datetime) -> bool:
     last = p.get("last_at")
-    return last is None or (now - last).days > _PL_INACTIVE_DAYS
+    if last is None:
+        return "fara_vizite"
+    return "inactiv" if (now - last).days > _PL_INACTIVE_DAYS else "activ"
 
 
 def _pl_digits(s) -> str:
@@ -1249,8 +1254,7 @@ def _pl_phone(digits: str) -> str:
 
 
 def _pl_stale_cut(now: datetime) -> datetime:
-    """Граница «неактивен» для SQL: `_pl_stale` считает `(now - last).days > 365`,
-    а это ровно «последний визит не позже, чем now − 366 дней»."""
+    """Граница «неактивен» для SQL: `(now - last).days > 365` — это последний визит не позже now − 366 дней."""
     return now - timedelta(days=_PL_INACTIVE_DAYS + 1)
 
 
@@ -1330,11 +1334,8 @@ async def admin_search(request: Request, q: str = "", med: str = "", st: str = "
                        params or None)
 
 
-async def _peek_html(pid: int) -> str | None:
-    """Кусок предпросмотра для `GET /api/patients/{pid}/peek`: экран списка
-    вставляет его как есть. Это сводка фиши словами сервера, все значения
-    экранированы здесь, поэтому второго рисовальщика у неё нет. None — фиши
-    нет."""
+async def _peek(pid: int) -> dict | None:
+    """Сводка для списка: `html` — готовая разметка, `person` — кого записывает её кнопка (у архивной — None)."""
     p = await db.get_patient(pid)
     if not p:
         return None
@@ -1345,11 +1346,8 @@ async def _peek_html(pid: int) -> str | None:
     docs = await db.documents(pid)
     visits = await db.patient_appointments(pid, 1000)
 
-    live = [v for v in visits if v["status"] != "cancelled"]
-    past = [v for v in live if v["starts_at"] <= now]
-    future = [v for v in visits if v["status"] in LIVE_STATUSES and v["starts_at"] > now]
-    lastv = max(past, key=lambda v: v["starts_at"]) if past else None
-    nextv = min(future, key=lambda v: v["starts_at"]) if future else None
+    vv = pcard.visits_view(visits, now)
+    live, past, lastv, nextv = vv["live"], vv["past"], vv["last"], vv["next"]
 
     row = {**p, "n_alerts": len(alerts),
            "n_plan": sum(1 for it in plan if it["status"] in db.PLAN_ACTIVE),
@@ -1364,13 +1362,14 @@ async def _peek_html(pid: int) -> str | None:
         return f"<div class='pp-row'><span class='ic'>{_ic(icon)}</span>{txt}</div>"
 
     birth = _pl_dmy(p.get("birth_date")) if p.get("birth_date") else (p.get("birth_year") or "")
+    # врач — правилом строки списка (`db._PL_DOCTOR`): его называют и неявка, и будущая запись
     info = (line("phone", p.get("phone"), f"tel:{e(p['phone'] or '')}")
             + line("mail", p.get("email"), f"mailto:{e(p['email'] or '')}")
             + line("cal", f"{birth}" + (f" ({age} ani)" if age else "") if birth else "")
             + line("pin", p.get("address"))
             + line("shield", p.get("insurance"))
             + line("med", p.get("primary_doctor")
-                   or (lastv["doctor"] if lastv else "")))
+                   or (max(live, key=lambda v: v["starts_at"])["doctor"] if live else "")))
 
     # `last` — экран React красит этот блок серым
     last_block = ("<div class='pp-b last'><div class='pp-t'>Ultima vizită"
@@ -1424,17 +1423,24 @@ async def _peek_html(pid: int) -> str | None:
         docs_block = (f"<div class='pp-b'><div class='pp-t'>Documente{more}</div>"
                       + "".join(items) + "</div>")
 
+    person = None if p["archived"] else {
+        "id": pid, "name": p["name"] or "", "phone": p["phone"] or "", "year": _birth_year(p),
+        "file_no": p["file_no"] or "", "last": _pl_dmy(lastv["starts_at"]) if lastv else ""}
+    book_btn = (f"<button type='button' class='pl-btn primary' data-book>{_ic('cal')} Programează</button>"
+                if person else "")
+    # кнопки — сразу под именем: под сводкой их место зависело бы от её длины
     # «Editează» — данные пациента с раскрытой формой, а не туда же, куда «Profil complet»
-    return f"""<div class='pp-head'>
+    return {"person": person, "html": f"""<div class='pp-head'>
   <span class='pp-av'>{e(_initials(p['name'] or '?'))}</span>
   <div class='pp-id'><b>{e(p['name'] or '—')}</b>
     <span class='pl-badge {cls}'>{label}</span></div>
 </div>
+<div class='pp-btns'>{book_btn}
+  <a class='pl-btn' href='/admin/patient/{pid}?tab=date&amp;edit=1'>{_ic('pen')} Editează</a>
+  <a class='pl-btn' href='/admin/patient/{pid}'>Profil complet ›</a></div>
 <div class='pp-info'>{info}</div>
 {next_block}{last_block}{plan_block}{notes_block}{docs_block}
-<div class='pp-foot'><span>{len(live)} vizite în total</span>
-  <div class='pp-btns'><a class='pl-btn' href='/admin/patient/{pid}?tab=date&amp;edit=1'>{_ic('pen')} Editează</a>
-  <a class='pl-btn primary' href='/admin/patient/{pid}'>Profil complet ›</a></div></div>"""
+<div class='pp-foot'>{_ro_count(len(past), "vizită", "vizite")} în total</div>"""}
 
 
 @router.get("/admin/patients.xlsx")

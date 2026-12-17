@@ -9,7 +9,7 @@ export interface DocHead {
   style: string
   /** `<html data-card>` — вид карточки визита на сетках (name | time). */
   card: string
-  /** `<html data-odo>` — кнопка одонтограммы в блоке визита на сетках (on | off). */
+  /** `<html data-odo>` — кнопка одонтограммы в блоке визита на сетках (on | hover | off). */
   odo: string
   /** `<meta name="theme-color">` — цвет полосы окна. */
   themeColor: string

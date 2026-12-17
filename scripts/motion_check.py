@@ -32,8 +32,9 @@ from odo_shots import CDP, Page, login_cookie, start_edge  # noqa: E402
 
 SIZE = (1366, 768)
 LIVE_S = 12            # период опроса живого канала (services/live.ts › LIVE_MS)
-SCENARIOS = ("idle", "dialog", "status", "menu", "toast", "reduce", "leave", "close", "move", "stats", "print", "plan",
+SCENARIOS = ("idle", "dialog", "status", "menu", "toast", "reduce", "leave", "close", "move", "stats", "print", "plan", "licente",
              "tile", "event", "agenda", "focus", "tarife", "picker", "pimport", "patient", "answer", "nextvisit", "nextvisit-busy", "wa", "wa-noaddr", "notices-row", "bell",
+             "list-book",
              "wl-tick", "wl-section", "wl-muta", "wl-screen", "wl-sms", "sms-accept")
 STYLE_SCENARIOS = ("dialog", "status", "menu", "toast", "close", "reduce")
 
@@ -168,6 +169,15 @@ PLAN_TPLS = [
                                       for i in range(1, 15)]},
 ]
 
+# сценарий licente: «Despre» есть только в окне программы — страница видит подставную оболочку
+LIC_SHELL = "window.dpShell = { v: 1, version: '0.0.0', send() {} };"
+LIC = "document.querySelector('dialog.dp-oss')"
+LIC_BOX = ("() => { const d = " + LIC + "; if (!d) return null;"
+           " const at = (s) => { const e = d.querySelector(s); return e ? [e.offsetLeft, e.offsetTop, e.offsetWidth, e.clientWidth, e.offsetHeight] : 0; };"
+           " return [d.offsetTop, d.offsetHeight, d.open, Number(getComputedStyle(d).opacity),"
+           " JSON.stringify([d.offsetLeft, d.offsetWidth, at('.dp-oss-two'), at('.dp-oss-side input'), at('.dp-oss-list')]),"
+           " d.querySelectorAll('.dp-oss-list button').length, (d.querySelector('.dp-oss-text pre') || {}).textContent ? 1 : 0]; }")
+
 
 # имя блока — текст строки имени; с карандашом бланков или фактами имя вложено в `.vf-nm`
 NAME_JS = ("(() => {{ const b = {tile}.querySelector('b'); const n = b.querySelector(':scope > .vf-nm') || b;"
@@ -187,7 +197,7 @@ COMMON = Own("Proba", "0697700")
 # растёт — новый сценарий заводит свой засев (OWN) или не сеет ничего (SEEDLESS).
 LEGACY = ("idle", "dialog", "status", "menu", "toast", "reduce", "leave", "close", "move", "stats", "print", "plan",
           "tile", "event", "agenda", "focus", "tarife", "picker", "pimport")
-SEEDLESS = ("notices-row", "sms-accept")
+SEEDLESS = ("notices-row", "sms-accept", "licente")
 # Семья сценариев делит один засев на сервер (места «Vrea mai devreme» — одни на все четыре).
 FAMILIES = {"wl": ("wl-tick", "wl-section", "wl-muta", "wl-screen")}
 # Свои засевы по семьям (сценарий без семьи — сам себе семья); первый — тот, что даёт `Run.own(семья)`.
@@ -204,6 +214,7 @@ OWN: dict[str, tuple[Own, ...]] = {
     "bell": (Own("Clopotelescu", "0697790"),),
     "wl": (Own("Elibereaza", "0697782"), Own("Doritorescu", "0697781"), Own("Fereastra", "0697783")),
     "wl-sms": (Own("Locsmsescu", "0697786"),),
+    "list-book": (Own("Listaescu", "0697759"),),
 }
 # Отказ записи, после которого помощник засева пробует следующий старт: место занято или вне часов.
 SLOT_TAKEN = ("conflict", "outside", "outside_doc")
@@ -283,6 +294,9 @@ PLACE = ("JSON.stringify(Object.fromEntries(Array.from(document.querySelectorAll
 # Подъём блока и пометка наведения по кадрам.
 LIFT = ("() => {{ const t = {tile}; const v = getComputedStyle(t).translate;"
         " return [v === 'none' ? 0 : parseFloat(v.split(' ')[1] || '0'), t.hasAttribute('data-hov') ? 1 : 0]; }}")
+# Кнопка одонтограммы блока: прозрачность, ловит ли мышь, нарисована ли.
+TOOTH = ("() => {{ const l = {tile}.querySelector('.apact'); if (!l) return null; const s = getComputedStyle(l);"
+         " return [Number(s.opacity), s.pointerEvents === 'none' ? 0 : 1, s.display === 'none' ? 0 : 1]; }}")
 # Окно на экране (открытое или гаснущее; окно подтверждения стоит в дереве всегда): масштаб
 # по экрану, прозрачность, открыто ли, и масштаб, к которому ведёт переход transform, — он
 # известен с первого кадра закрытия, а промежуточных кадров у headless-Edge на ступень один-три;
@@ -506,6 +520,50 @@ class Run:
                 + (f"({seen[0]} → {seen[-1]})" if seen else "(плашки нет)"))
         if self.js("!!document.querySelector('.toastbox .t-x')"):
             self.js("document.querySelector('.toastbox .t-x').click()")
+
+    def tooth_modes(self, tile: str, aid: str, base: str, mine) -> None:
+        """Кнопка одонтограммы блока: «при наведении» всплывает ступенью и гаснет, «всегда» стоит; место блоков то же."""
+        x, y, w, h = self.rect(tile)
+        see = TOOTH.format(tile=tile)
+
+        def over() -> dict:
+            self.move_to(5, 5)
+            time.sleep(0.5)
+            self.js(f"__mc.sample = {see}; __mc.reset(); __mc.samples.push(__mc.sample()); 1")
+            self.move_to(x + w * 0.3, y + h * 0.4)
+            self.cdp.drain(0.8)
+            return self.take()
+
+        def ran(d: dict) -> list[float]:
+            return [r["dur"] for r in d["runs"] if ".apact" in r["target"] and r["name"] == "opacity"]
+
+        self.ok(self.js("document.documentElement.dataset.odo") == "hover", "зубчик: у клиники без выбора — при наведении")
+        d = over()
+        ops = [s[0] for s in d["samples"] if s]
+        self.ok(bool(ops) and d["samples"][0] == [0, 0, 1], f"зубчик: до наведения не виден и мышь не ловит ({d['samples'][:1]})")
+        self.ok(bool(ops) and d["samples"][-1] == [1, 1, 1] and all(p <= q for p, q in zip(ops, ops[1:])),
+                f"зубчик: при наведении виден и ловит мышь ({d['samples'][-1:]})")
+        self.ok(len(ran(d)) == 1 and 0 < ran(d)[0] <= 200, f"зубчик: всплывает одной короткой ступенью ({ran(d)} мс)")
+        self.ok("rotate" in mine(d, aid), f"зубчик: всплывая, делает свой оборот ({mine(d, aid)})")
+        self.ok(self.js(LAYOUT) == base, "зубчик: всплыл — место, размер и ступени всех блоков те же")
+        self.move_to(5, 5)
+        time.sleep(0.5)
+        got = json.loads(self.js(f"JSON.stringify(({see})())"))
+        self.ok(got == [0, 0, 1], f"зубчик: курсор ушёл — погас ({got})")
+        self.cdp.cmd("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
+        try:
+            d = over()
+            self.ok(not ran(d) and d["samples"][-1] == [1, 1, 1],
+                    f"зубчик без движения: появляется сразу, без перехода ({ran(d)}, {d['samples'][-1:]})")
+        finally:
+            self.cdp.cmd("Emulation.setEmulatedMedia", features=[])
+        self.js("document.documentElement.dataset.odo = 'on'; 1")
+        d = over()
+        self.ok(d["samples"][0] == [1, 1, 1] and "rotate" in mine(d, aid),
+                f"зубчик «всегда»: виден до наведения, оборот цел ({d['samples'][:1]}, {mine(d, aid)})")
+        self.js("document.documentElement.dataset.odo = 'hover'; 1")
+        self.move_to(5, 5)
+        time.sleep(0.5)
 
     def reduce(self) -> None:
         if self.js("document.documentElement.classList.contains('anim')"):
@@ -875,6 +933,57 @@ class Run:
         time.sleep(0.4)
         self.ok(self.js(f"{TPL} === null"), "печать посреди закрытия: после неё окно из дерева ушло")
 
+    def licente(self) -> None:
+        """«Despre» › «Licențe»: окно проявляется, стоит на месте при ответе, поиске и выборе, гаснет за ступень."""
+        hook = self.cdp.cmd("Page.addScriptToEvaluateOnNewDocument", source=LIC_SHELL)["identifier"]
+        try:
+            self.page.go("/admin/settings")
+        finally:
+            self.cdp.cmd("Page.removeScriptToEvaluateOnNewDocument", identifier=hook)
+        time.sleep(1.0)
+        link = "document.querySelector('dialog.dp-about[open] .dp-about-lnk')"
+        self.js("window.dpRun('act:about')")
+        time.sleep(0.6)
+        if not self.js(f"!!{link}"):
+            raise SystemExit("стенд: в «Despre» нет строки «Licențe» — сценарий licente не прогнан")
+        step = self.js("getComputedStyle(document.documentElement).getPropertyValue('--dur-fast').trim()")
+        want = float(step.rstrip("ms").rstrip("s")) * (1 if step.endswith("ms") else 1000)
+        d = self.tap(link, 1.5, LIC_BOX)
+        seen = [s for s in d["samples"] if s]
+        ops = [s[3] for s in seen]
+        mine = [r for r in d["runs"] if r["target"].startswith("dialog") and r["name"] == "opacity" and not r["pseudo"]]
+        self.ok(bool(ops) and ops[0] < 0.2 and ops[-1] == 1 and ops == sorted(ops) and len(mine) == 1
+                and abs(mine[0]["dur"] - want) < 1,
+                f"лицензии: окно проявляется одним переходом в ступень ({ops[:1]} … {ops[-1:]}, {[r['dur'] for r in mine]} мс)")
+        self.ok(bool(seen) and seen[-1][5] > 100 and seen[-1][6] == 1, f"лицензии: список и текст пришли ({seen[-1][5:] if seen else ''})")
+        self.ok(not d["shifts"], f"лицензии: сдвигов раскладки после открытия нет ({d['shifts']})")
+        self.shot("licente")
+
+        rows = f"{LIC}.querySelectorAll('.dp-oss-list button')"
+        find = f"{LIC}.querySelector('.dp-oss-side input')"
+        total = seen[-1][5]
+        seen += self.tap(f"{rows}[3]", 0.6, LIC_BOX)["samples"]
+        seen += self.key("ArrowDown", 40, 0.6, LIC_BOX)["samples"]
+        self.ok(self.js(f"{rows}[4].classList.contains('on') && document.activeElement === {rows}[4]"),
+                "лицензии: стрелка вниз — следующая строка и её текст")
+        counts = []
+        for text in ("mit", "python", "zzzz", ""):
+            got = self.type_in(find, text, 0.6, LIC_BOX)["samples"]
+            seen += got
+            counts.append(got[-1][5])
+        self.ok(total > counts[0] > counts[1] > counts[2] == 0 and counts[3] == total, f"лицензии: поиск сужает список ({total} → {counts})")
+        looks = sorted({(s[0], s[1], s[4]) for s in seen if s and s[2]})
+        self.ok(len(looks) == 1, f"лицензии: окно, поле и список на месте при ответе, выборе и поиске ({looks[:3]})")
+
+        under = "document.querySelector('dialog.dp-about').open"
+        cross = f"{LIC}.querySelector('.dlg-head button')"
+        done = f"{LIC}.querySelector('.dp-ask-btns button')"
+        self.fades("лицензии, Esc", LIC, self.key("Escape", 27, 0.8, LIC_BOX))
+        for how, btn in (("крестик", cross), ("«Închide»", done)):
+            self.tap(link, 0.8)
+            self.fades(f"лицензии, {how}", LIC, self.tap(btn, 0.8, LIC_BOX))
+        self.ok(self.js(under), "лицензии: «Despre» под окном остаётся открытым")
+
     def move_to(self, x: float, y: float) -> None:
         self.cdp.cmd("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)
 
@@ -936,6 +1045,7 @@ class Run:
         self.move_to(x + w / 2, y + h / 2)
         time.sleep(0.9)
         self.ok(mine(self.take(), ids[0]) == want, "наведение: ушёл и вернулся — играет снова")
+        self.tooth_modes(a, ids[0], base, mine)
 
         # 2. нижняя кромка: курсор в полоске под поднятым блоком, рука дрожит в пределах пикселя
         self.move_to(5, 5)
@@ -2665,6 +2775,80 @@ class Run:
                     self.ok(not saves and on is False and gone,
                             f"окно согласия: «Renunță» — записи нет {saves}, галочка снята ({on}), окно ушло ({gone})")
 
+    def list_book(self) -> None:
+        """«Programează» из списка пациентов: наведение, карточка, окно и запись ничего не двигают."""
+        place = ("() => { const t = document.querySelector('.dp-pl-tbl'); if (!t) return 'списка нет';"
+                 " const r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]"
+                 ".map(Math.round).join(); }; return [scrollY, document.documentElement.clientWidth,"
+                 " ...Array.from(t.querySelectorAll('tr, th'), (e) => e.id + ':' + r(e))].join(' '); }")
+        btns = ("() => { const b = document.querySelector('.ppanel .pp-btns'); if (!b) return 'кнопок нет';"
+                " const r = b.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); }")
+        seen_by = "Number(getComputedStyle({book}).opacity)"
+        def still(frames: list) -> bool:
+            return len(frames) > 5 and len(set(frames)) == 1
+
+        was = self.js("document.documentElement.dataset.style") or "clar"
+        theme = {"primary": "#0E9F8A", "custom": "", "menu": "soft"}
+        try:
+            for k, style in enumerate(dict.fromkeys((was, "sticla"))):
+                if style != was:
+                    r = self.client.post_json("/api/settings/theme", {"style": style, **theme})
+                    self.ok(r.msg == "ok_theme", f"запись из списка: стиль {style} включён ({r.msg})")
+                with self.own("list-book") as seed:
+                    short, two_lines = seed.patient("Ana {n}"), seed.patient("Constantina Alexandrina {n}")
+                    row = f"document.querySelector('#plr{two_lines}')"
+                    book = row + ".querySelector('.dp-pl-book')"
+                    self.home()
+                    self.page.size(1500, 900)         # карточка пристыкована: строки рядом с ней доступны
+                    self.page.go(f"/admin/search?q={seed.own.prefix}&sort=name")
+                    time.sleep(1.2)
+                    hidden = self.js(seen_by.format(book=book))
+                    x, y = self.page.center(row)
+                    self.js(f"__mc.sample = {place}; __mc.reset(); __mc.samples.push(__mc.sample()); 1")
+                    self.move_to(x, y)
+                    self.cdp.drain(0.6)
+                    frames = self.take()["samples"]
+                    shown = self.js(seen_by.format(book=book))
+                    self.ok((hidden, shown) == (0, 1) and still(frames),
+                            f"запись из списка, {style}: наведение проявляет кнопку ({hidden} → {shown}), строки и колонки"
+                            f" стоят (видов {len(set(frames))})")
+
+                    self.tap(f"document.querySelector('#plr{short}')", 1.0)
+                    frames = self.tap(row, 1.0, btns, before=True)["samples"]
+                    name = self.js("document.querySelector('.ppanel .pp-id b').textContent")
+                    self.ok("Constantina" in name and still(frames),
+                            f"запись из списка, {style}: карточка другого человека — кнопки на месте ({sorted(set(frames))[:3]})")
+
+                    frames = self.tap(book, 0.9, place, before=True)["samples"]
+                    chip = self.js("(document.querySelector('dialog[open] .dp-pick-chip') || {}).textContent || ''")
+                    frames += self.key("Escape", 27, 0.7, place)["samples"]
+                    back = self.js(f"document.activeElement === {book} && !!document.querySelector('.ppanel.open')"
+                                   " && !document.querySelector('dialog[open]')")
+                    self.ok("Constantina" in chip and back and still(frames),
+                            f"запись из списка, {style}: окно с этим пациентом и Esc — список стоит (видов"
+                            f" {len(set(frames))}), карточка открыта, фокус на кнопке ({back})")
+
+                    day = seed.workday(after=15 + k).isoformat()
+                    self.tap("document.querySelector('.ppanel [data-book]')", 0.9)
+                    self.type_in("document.querySelector('dialog[open] input[type=date]')", day, 0.8)
+                    frames = self.tap("document.querySelector('dialog[open] .dp-addform > button:last-of-type')", 1.6,
+                                      place, scroll=False, before=True)["samples"]
+                    rows = json.loads(self.client.get(f"/api/schedule/day?date={day}").body)["data"]["list"]
+                    seed.ids += [int(x["id"]) for x in rows if str(x.get("name") or "").startswith(seed.own.prefix)]
+                    text = self.js(row + ".innerText")
+                    back = self.js("document.activeElement === document.querySelector('.ppanel [data-book]')")
+                    self.ok(len(seed.ids) == 1 and "›" in text and back and still(frames),
+                            f"запись из списка, {style}: после записи строка обновилась на месте (видов {len(set(frames))},"
+                            f" записей {len(seed.ids)}), фокус на кнопке ({back})")
+                    marks = self.js("(() => { const b = document.querySelector('.toastbox .banner'); if (!b) return -1;"
+                                    " const p = getComputedStyle(b, '::before');"
+                                    " return b.querySelectorAll(':scope > svg').length"
+                                    " + (p.display !== 'none' && p.content !== 'none' ? 1 : 0) })()")
+                    self.ok(marks == 1, f"запись из списка, {style}: у ответа один знак ({marks})")
+        finally:
+            if was != "sticla":
+                self.client.post_json("/api/settings/theme", {"style": was, **theme})
+
     def scenario(self, name: str, polls: int) -> None:
         print(f"[{self.label}] {name}")
         self.home()
@@ -2983,10 +3167,21 @@ PAIRS = [
                                                         ".dp-react-root .dp-plan-tpl .tp-warn[aria-hidden]{display:none !important}"}),
     ("plan", "подсказка прайса в окне правки без места", {"css": ".dp-react-root .dp-plan-edit .pe-note{min-height:0 !important}"}),
     ("plan", "гаснущее окно на листе", {"css": "@media print{dialog:not([open]){display:block !important}}"}),
+    ("licente", "окно лицензий снимается без затухания", {"css": "dialog.dp-oss{transition:none !important}"}),
+    ("licente", "высота окна лицензий по содержимому", {"css": ".dp-oss-two{height:auto !important;max-height:460px}"}),
     ("tile", "подъём на :hover вместо пометки", {"css": ".gappt:not(:hover){translate:none !important}"
                                                       ".gappt:hover{translate:0 var(--lift-block) !important}"}),
     ("tile", "блок не поднимается", {"css": ".gappt[data-hov]{translate:none !important}"}),
     ("tile", "в миг хвата блок не на своём месте", {"css": ".gridbody[data-dragging] .gappt{translate:0 -9px !important}"}),
+    ("tile", "зубчик виден до наведения", {"css": ".gappt .apact.on-hov{opacity:1 !important}"}),
+    ("tile", "зубчик при наведении не всплывает", {"css": ".gappt .apact.on-hov{opacity:0 !important}"}),
+    ("tile", "скрытый зубчик ловит мышь", {"css": ".gappt .apact.on-hov{pointer-events:auto !important}"}),
+    ("tile", "зубчик всплывает рывком", {"css": ".gappt .apact.on-hov{transition:none !important}"}),
+    ("tile", "зубчик снят из разметки до наведения — оборота нет",
+     {"css": ".gappt:not([data-hov]) .apact.on-hov{display:none !important}"}),
+    ("tile", "зубчик проявляется и без движения", {"css": ".gappt .apact.on-hov{transition:opacity .15s ease !important}"}),
+    ("tile", "место под зубчик берётся при наведении", {"css": ".gappt[data-hov]:not(.slim) b{padding-right:38px !important}"
+                                                        ".gappt[data-hov]{height:calc(var(--cell) * .8) !important}"}),
     ("tile", "окно не сворачивается в блок", {"css": "dialog[data-grow]:not([open]){transform:none !important}"}),
     ("tile", "окно уходит без своего перехода", {"css": "dialog[data-grow]:not([open]){transition:transform var(--dur-fast) ease !important}"}),
     ("tile", "клиенту сказано «движения нет»", {"js": "(() => { const real = window.matchMedia.bind(window);"
@@ -3058,6 +3253,12 @@ PAIRS = [
     ("wl-screen", "таблица экрана мест въезжает",
      {"css": "@keyframes mc-in{from{margin-top:60px}}.dp-places-scr .dp-pls-tab{animation:mc-in .6s ease both}"}),
     ("wl-sms", "слово человека без места заранее", {"css": ".dp-pl-wl[aria-hidden]{display:none !important}"}),
+    ("list-book", "кнопка строки занимает место только при наведении",
+     {"css": ".dp-react-root .dp-pl-tbl tr:not(:hover) .dp-pl-book{display:none !important}"}),
+    ("list-book", "место под имя в карточке — по имени", {"css": ".dp-react-root .ppanel .pp-head{min-height:0 !important}"}),
+    ("list-book", "колонка врача по содержимому",
+     {"css": ".dp-react-root .dp-pl-tbl .dp-pl-doc,.dp-react-root .dp-pl-docn{width:auto !important;min-width:0 !important}"}),
+    ("list-book", "у ответа две галочки", {"css": ".toastbox .banner.ok::before{display:inline-block !important}"}),
     ("sms-accept", "галочка согласия меняет высоту окна",
      {"css": ".dp-ask-agree:has(input:checked){padding-bottom:20px !important}"}),
 ]

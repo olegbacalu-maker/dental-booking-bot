@@ -211,7 +211,7 @@ MENUS: dict[str, dict[str, str]] = {
         "--side-hover": "rgba(255,255,255,.12)", "--side-on": "rgba(255,255,255,.16)",
         "--side-on-fg": "var(--on-teal-d)", "--side-on-sh": "none",
         "--side-line": "rgba(255,255,255,.16)", "--side-off": "rgba(255,255,255,.42)",
-        "--side-mark": "var(--on-teal-d)",
+        "--side-mark": "var(--on-teal-d)", "--side-ic": "#fff",
         "--side-tile": "rgba(255,255,255,.14)", "--side-tile-fg": "var(--on-teal-d)",
         "--layer-line": "transparent", "--layer-r": "0px",
     },
@@ -220,7 +220,7 @@ MENUS: dict[str, dict[str, str]] = {
         "--side-hover": "rgba(0,0,0,.04)", "--side-on": "rgba(0,0,0,.06)",
         "--side-on-fg": "var(--text)", "--side-on-sh": "none",
         "--side-line": "var(--line)", "--side-off": "var(--text3)",
-        "--side-mark": "var(--teal)",
+        "--side-mark": "var(--teal)", "--side-ic": "var(--teal)",
         "--side-tile": "var(--teal)", "--side-tile-fg": "var(--on-teal)",
         # слой содержимого отделяется от нейтрального меню кромкой и
         # скруглённым углом — иначе две одинаковые поверхности сливаются
@@ -233,7 +233,7 @@ MENUS: dict[str, dict[str, str]] = {
         # белом по построению палитры: --teal-d подобран под фон стиля)
         "--side-on-fg": "var(--teal-d)", "--side-on-sh": "var(--sh2)",
         "--side-line": "var(--teal-line)", "--side-off": "var(--text3)",
-        "--side-mark": "var(--teal)",
+        "--side-mark": "var(--teal)", "--side-ic": "var(--teal)",
         "--side-tile": "var(--teal)", "--side-tile-fg": "var(--on-teal)",
         "--layer-line": "var(--line)", "--layer-r": "0px",
     },
@@ -263,6 +263,22 @@ CARD_LABEL = {
     "name": ("Numele întâi", "Numele pacientului mare; dedesubt ora, durata și serviciul."),
     "time": ("Ora întâi", "Intervalul orar sus, colorat; dedesubt numele și serviciul."),
 }
+
+# кнопка одонтограммы на карточке визита — атрибут `<html data-odo>` с тем же ключом
+DEFAULT_ODO = "hover"
+ODO_LABEL = {
+    "on": ("Mereu", "Butonul se vede pe fiecare programare."),
+    "hover": ("La trecerea mouse-ului", "Butonul apare când treceți cu mouse-ul peste programare. Implicit."),
+    "off": ("Ascuns", "Butonul nu apare pe programări."),
+}
+
+
+def odo_mode(value: object) -> str | None:
+    """Выбор кнопки одонтограммы: ключ `ODO_LABEL`, прежнее да/нет галочки; чужое значение — None."""
+    if isinstance(value, bool):
+        return DEFAULT_ODO if value else "off"
+    return value if isinstance(value, str) and value in ODO_LABEL else None
+
 
 # Тёмный текст интерфейса — тот же --text, что в panel.css. Нужен здесь как
 # ЧИСЛО: по нему считается, чем писать на фирменной кнопке.
@@ -416,9 +432,7 @@ def current() -> dict:
         # логотип в шапке журнала (Setări › Aspect); выключен по умолчанию — существующие
         # клиники не должны проснуться с новой шапкой
         "logo_topbar": bool(raw.get("logo_topbar")),
-        # кнопка одонтограммы в блоке визита на сетках: выключает только явное
-        # `false` — у старого профиля поля нет, и после обновления зуб на месте
-        "odo_btn": raw.get("odo_btn") is not False,
+        "odo_btn": odo_mode(raw.get("odo_btn")) or DEFAULT_ODO,
     }
 
 

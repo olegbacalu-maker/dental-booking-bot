@@ -369,6 +369,11 @@ def scenario_pages(res: Result, exe: pathlib.Path, timing: dict) -> None:
     """Собранный: страницы открываются (`tests/smoke_exe.py`, фаза `wall`) —
     `/health` отвечает и без единого файла на диске, а потерянный `--add-data`
     виден только обходом. Своя лаборатория: свежая установка без demo.flag."""
+    rel = "app/static/licenses"
+    want = {p.name for p in (ROOT / "bot" / rel).iterdir()}
+    gone = sorted(want - {p.name for p in exe.parent.glob(f"_internal/{rel}/*")})
+    res.ok("тексты чужих лицензий едут в сборке", "index.json" in want and not gone,
+           f"в сборке нет {', '.join(gone) or 'описи'}: чужое ушло бы клинике без текста лицензии")
     lab = Lab(exe, smoke=True)
     e = Engine(lab, free_port())
     try:

@@ -37,6 +37,7 @@ import test_chair  # noqa: E402
 import test_rooms  # noqa: E402
 import test_db_names  # noqa: E402
 import test_layout_names  # noqa: E402
+import test_foreign  # noqa: E402
 import test_dbcrypt  # noqa: E402
 import test_orders  # noqa: E402
 import test_demo  # noqa: E402
@@ -354,6 +355,7 @@ SUITES = [
     # права врача: журнал — только свои визиты; ветка PIN-файла
     ("Права врача: правило schedule_scope", test_doctor_rights.suite_rule),
     ("Права врача: журнал только своих визитов", test_doctor_rights.suite_journal),
+    ("Права врача: день окна записи — по своим часам", test_doctor_rights.suite_open_day),
     ("Права врача: учётка без привязки к врачу", test_doctor_rights.suite_unlinked),
     ("Vrea mai devreme: галочка, место, «Mută», «Mutări»", test_waitlist.suite_flow),
     ("Vrea mai devreme: гонки, не влезает, другая запись, Control", test_waitlist.suite_races),
@@ -533,6 +535,7 @@ SUITES = [
     ("Настройки: состояние системы (JSON)", test_settings_api.suite_system),
     ("Настройки: React-экраны пачки A", test_settings_api.suite_switch),
     ("Пациенты: выдача списка по каждому отбору", test_patients_api.suite_list),
+    ("Пациенты: что считается визитом — список, карточка, Excel, фиша, окно записи", test_patients_api.suite_visits),
     ("Пациенты: JSON API списка", test_patients_api.suite_api),
     ("Пациенты: поиск — номер в любом виде, слова, IDNP", test_patients_api.suite_search_forms),
     ("Запись: выбранная фиша — визит по номеру, отказы, права врача", test_appt_pick.suite_book),
@@ -598,6 +601,7 @@ SUITES = [
     ("День врача: факты карточки и календарь шапки (A + H)", test_schedule_api.suite_doctor_day),
     ("Дневные экраны: узел React с параметрами адреса", test_schedule_api.suite_day_switch),
     ("День: окно записи — что оно предлагает (C25.5b)", test_day_forms.suite_form),
+    ("День: с какого дня записывают вне журнала", test_day_forms.suite_open_day),
     ("День: заметки стойки", test_day_forms.suite_slot),
     ("День: карточка визита и её кнопки", test_day_forms.suite_card),
     ("День: перенос «туда же» и перенос заметки", test_day_forms.suite_move),
@@ -673,6 +677,7 @@ SUITES = [
     ("Вид клиники: кнопка одонтограммы на программах", test_theme.suite_odo_button),
     ("Доступ из сети (LAN)", test_admin.suite_lan),
     ("Значок приложения (манифест)", test_admin.suite_pwa),
+    ("Чужие части программы: опись и тексты лицензий", test_foreign.suite_api),
     ("Закон 195: выгрузка данных пациента", test_privacy.suite_export),
     ("Закон 195: полнота выгрузки", test_privacy.suite_export_full),
     ("Закон 195: имена файлов в архиве", test_privacy.suite_export_names),

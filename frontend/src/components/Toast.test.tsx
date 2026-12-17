@@ -11,6 +11,13 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+describe('Toast: знак', () => {
+  it.each([['ok', 1], ['warn', 0], ['err', 0]] as const)('%s — значков в разметке: %i', (tone, n) => {
+    render(<Toast tone={tone} text="Salvat" onClose={vi.fn()} />)
+    expect(document.querySelectorAll('.banner > svg')).toHaveLength(n)
+  })
+})
+
 describe('Toast: уход', () => {
   it('без движения крестик снимает плашку сразу', () => {
     const onClose = vi.fn()

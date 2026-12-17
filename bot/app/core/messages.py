@@ -763,8 +763,9 @@ def msg_banner(msg: str) -> str:
     cls, text = MSG_BANNER[msg]
     # err — role=alert: экранный диктор объявляет отказ сразу, остальное — status
     role = "alert" if cls == "err" else "status"
+    mark = _ic("check") if cls == "ok" else ""
     return (f"<div class='toastbox' id='dp_toast' data-kind='{cls}' role='{role}'>"
-            f"<div class='banner {cls}'>{text}"
+            f"<div class='banner {cls}'>{mark}{text}"
             f"<button class='t-x' type='button' aria-label='Închide'>"
             f"{_ic('close')}</button></div></div>")
 

@@ -636,8 +636,7 @@ function railItems(card: PatientCard, L: PatientLabModel, todo: number, todoBad:
 /** Итог визитов под «Istoric vizite» на Rezumat. */
 function visitsSummary(card: PatientCard): string | undefined {
   const { kpi, hero } = card
-  if (!kpi.visits) return undefined
-  return [roCount(kpi.visits, T.visits),
+  return [kpi.visits ? roCount(kpi.visits, T.visits) : '',
     hero.last ? T.lastOn(hero.last.date, daysLabel(hero.days_ago)) : '',
-    kpi.done ? roCount(kpi.done, T.done) : ''].filter(Boolean).join(' · ')
+    kpi.done ? roCount(kpi.done, T.done) : ''].filter(Boolean).join(' · ') || undefined
 }

@@ -166,25 +166,36 @@ function onCardView(changed: () => void): () => void {
   return () => mo.disconnect()
 }
 
-/**
- * Кнопка одонтограммы в блоке визита (`clinic.json › theme.odo_btn`, галочка
- * в Setări › Aspect): едет атрибутом `<html data-odo>`, как вид карточки, и
- * по той же причине подписана на атрибут — сохранение в настройках и голова
- * чужого адреса меняют его без новой модели. Выключает только `off`: документ
- * без атрибута (старый сервер, проверки) рисует кнопку, как раньше.
- */
-export function useOdoButton(): boolean {
-  return useSyncExternalStore(onOdo, odoOn)
+export type OdoMode = 'on' | 'hover' | 'off'
+
+/** Навести нечем или есть сенсор: кнопка «при наведении» видна всегда. ПК с мышью и сенсором отвечает `hover: hover`. */
+const NO_HOVER = '(hover: none), (any-pointer: coarse)'
+
+/** Вид кнопки одонтограммы: выбор клиники `<html data-odo>` и устройство — подпиской, они меняются без новой модели. */
+export function useOdoButton(): OdoMode {
+  return useSyncExternalStore(onOdo, odoMode)
 }
 
-function odoOn(): boolean {
-  return document.documentElement.dataset.odo !== 'off'
+function noHover(): MediaQueryList | null {
+  return typeof window.matchMedia === 'function' ? window.matchMedia(NO_HOVER) : null
+}
+
+/* документ без атрибута (прежний сервер) рисует кнопку всегда */
+function odoMode(): OdoMode {
+  const v = document.documentElement.dataset.odo
+  if (v === 'off') return 'off'
+  return v === 'hover' && !noHover()?.matches ? 'hover' : 'on'
 }
 
 function onOdo(changed: () => void): () => void {
   const mo = new MutationObserver(changed)
   mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-odo'] })
-  return () => mo.disconnect()
+  const mq = noHover()
+  mq?.addEventListener('change', changed)
+  return () => {
+    mo.disconnect()
+    mq?.removeEventListener('change', changed)
+  }
 }
 
 /** Уже этой ширины (px) блок кнопку зуба не рисует: зуб в правом нижнем углу
@@ -199,36 +210,71 @@ const VF_LEGIBLE = 24
 /** Ступени сжатия блока мимо React (classList): всё, что меняет className без новой модели, — в зависимостях. */
 export function useFitAppts(
   body: React.RefObject<HTMLDivElement | null>, tick: number, deps: unknown, view = '',
-  marks: unknown = null, marks2: unknown = null, zoom = 0, marks3: unknown = null,
+  marks: unknown = null, marks2: unknown = null, zoom = 0, marks3: unknown = null, odo: OdoMode = 'on',
 ): void {
   useLayoutEffect(() => {
     const gb = body.current
     if (!gb) return
-    const over = (a: HTMLElement) => a.scrollHeight > a.clientHeight
     for (const a of gb.querySelectorAll<HTMLElement>('.gappt')) {
       /* блок уже кнопки зуба с полями (два визита рядом в дорожке кабинета)
          зуб не рисует: он закрыл бы весь блок. jsdom ширины не знает (0) —
          там ступени нет. Ставится ДО замера: без зуба место отдаётся тексту */
       a.classList.toggle('thin', a.clientWidth > 0 && a.clientWidth < THIN_W)
       a.classList.toggle('vf-strip', a.classList.contains('has-vf') && a.offsetWidth > 0 && a.offsetWidth < VF_FLOW_W)
-      a.classList.remove('slim', 'duo', 'tiny', 'micro', 'bare')
-      /* ступень — как без карандаша в строке: иначе она зависела бы от прошлого замера и прыгала на опросе */
-      a.classList.toggle('pen-corner', a.classList.contains('has-pen'))
-      if (over(a)) a.classList.add('slim', 'duo')
-      if (over(a)) a.classList.remove('duo')
-      if (over(a)) a.classList.add('tiny')
-      if (over(a)) a.classList.add('micro')
-      if (over(a)) a.classList.add('bare')
-      fitPen(a)
-      fitFacts(a)
+      a.classList.remove('odo-sm')
+      a.classList.toggle('odo-free', odo !== 'on')
+      fitSteps(a)
+      for (const step of odo === 'hover' ? ODO_STEPS : odo === 'on' ? [ODO_SMALL] : []) {
+        if (!toothCovers(a, odo === 'on')) break
+        step(a.classList)
+        fitSteps(a)
+      }
     }
-  }, [body, tick, deps, view, marks, marks2, zoom, marks3])
+  }, [body, tick, deps, view, marks, marks2, zoom, marks3, odo])
 }
 
-/** Имени рядом с карандашом бланков остаётся меньше этого (px) — карандаш уходит меткой в угол плитки. */
+function fitSteps(a: HTMLElement): void {
+  const over = () => a.scrollHeight > a.clientHeight
+  a.classList.remove('slim', 'duo', 'tiny', 'micro', 'bare')
+  /* ступень — как без листа бланков в строке: иначе она зависела бы от прошлого замера и прыгала на опросе */
+  a.classList.toggle('pen-corner', a.classList.contains('has-pen'))
+  if (over()) a.classList.add('slim', 'duo')
+  if (over()) a.classList.remove('duo')
+  if (over()) a.classList.add('tiny')
+  if (over()) a.classList.add('micro')
+  if (over()) a.classList.add('bare')
+  fitPen(a)
+  fitFacts(a)
+}
+
+const ODO_SMALL = (c: DOMTokenList) => c.add('odo-sm')
+/** Кнопка «при наведении» легла бы на занятое место: держать его под неё, как у «всегда»; уменьшить; не рисовать. */
+const ODO_STEPS: ((c: DOMTokenList) => void)[] = [
+  (c) => c.remove('odo-free'), ODO_SMALL, (c) => c.add('thin', 'odo-free'),
+]
+
+/** Что всплывшая кнопка зуба накрыть не вправе: лист бланков, слово и значок статуса, предупреждения и «+N». */
+const ODO_CLEAR = '.vf-pen, .stat, .chip, .stt, .vf-chip, .vf-more, .vf-doc'
+
+/** Ближе этого (px) рисунок зуба к листу бланков не стоит: два значка сливаются в один. */
+const ODO_GAP = 3
+
+/** Ляжет ли кнопка зуба на занятое место; решается замером до наведения — при наведении не сдвигается ничего.
+ *  Видимая всегда стоит без фона: в счёт только рисунок зуба у листа бланков (`drawn`). */
+export function toothCovers(a: HTMLElement, drawn = false): boolean {
+  const t = a.querySelector(`:scope > .apact${drawn ? ' svg' : ''}`)?.getBoundingClientRect()
+  if (!t?.width) return false
+  const gap = drawn ? ODO_GAP : 0
+  return Array.from(a.querySelectorAll(drawn ? '.vf-pen' : ODO_CLEAR)).some((e) => {
+    const r = e.getBoundingClientRect()
+    return r.width > 0 && r.right + gap > t.left && r.left - gap < t.right && r.bottom + gap > t.top && r.top - gap < t.bottom
+  })
+}
+
+/** Имени рядом с листом бланков остаётся меньше этого (px) — лист уходит меткой в угол плитки. */
 export const PEN_NAME_MIN = 20
 
-/** Карандаш бланков: в строке имени, пока имени хватает места и ступень та же, иначе меткой в углу (`pen-corner`). */
+/** Лист бланков: в строке имени, пока имени хватает места и ступень та же, иначе меткой в углу (`pen-corner`). */
 export function fitPen(a: HTMLElement): void {
   a.classList.remove('pen-corner')
   const b = a.querySelector<HTMLElement>(':scope > b')

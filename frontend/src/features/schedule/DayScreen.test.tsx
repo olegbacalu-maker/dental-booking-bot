@@ -7,7 +7,7 @@ import { openScreen } from '../../test/openScreen'
 import { ApiError } from '../../types/api'
 import { AddDialog } from './AddDialog'
 import { ConfirmHost } from '../../components/ConfirmHost'
-import { DayScreen, loadDay } from './DayScreen'
+import { DayScreen, loadDay, shortDay } from './DayScreen'
 import type { DashBlock, DashCanvasModel } from './dash'
 import type { DayForm, DayModel } from './day'
 
@@ -180,11 +180,12 @@ const dayOfUrl = (url: string) => {
   const date = /date=([\d-]+)/.exec(url)?.[1] ?? MODEL.date
   return Promise.resolve(ok({ ...MODEL, date, day_label: `Zi ${date}`, day_long: `Zi ${date}` }))
 }
-/* Места ссылок в шапке дня: «‹ день», «день ›», «Azi», сегмент
-   «Zi | Săptămâna», потом Excel. Подпись дня — в подзаголовке (.dp-daysub-date). */
+/* Места ссылок в шапке дня при закрытом календаре: «‹ день», «день ›», «Azi», сегмент
+   «Zi | Săptămâna», потом Excel. */
 const PREV = 0, NEXT = 1, AZI = 2, DAY = 3, WEEK = 4
 const navLink = (i: number) => document.querySelectorAll('.nav a')[i] as HTMLElement
-const dayLabel = () => document.querySelector('.dp-daysub-date')?.textContent
+const dayLabel = () => document.querySelector('.dp-dayhead .dp-daysub-date')?.textContent
+const excel = () => document.querySelector('.dp-dh-r > :last-child') as HTMLElement
 /* Канва: колонка врача, её час, блок записи. */
 const colOf = (dk: string) => document.querySelector(`.gridbody > .gcol[data-dk="${dk}"]`) as HTMLElement
 const cellOf = (dk: string, h: number) => colOf(dk)?.querySelector(`.gcell[data-h="${h}"]`) as HTMLElement
@@ -327,7 +328,7 @@ describe('день журнала: чтение', () => {
     await waitFor(() => expect(addr(router)).toBe('/admin/all?date=2026-09-22'))
   })
 
-  it('все врачи: карандаш бланков — из блока, без фактов; подпись видна после следующей загрузки дня', async () => {
+  it('все врачи: лист бланков — из блока, без фактов; подпись видна после следующей загрузки дня', async () => {
     const pen = (id: number) => blk(id)?.querySelector(':scope > b > .vf-pen')
     const signed = structuredClone(MODEL)
     const unsigned = structuredClone(MODEL)
@@ -351,20 +352,21 @@ describe('день журнала: чтение', () => {
     expect(get).toHaveBeenCalledWith('/schedule/day?doctor=d2', expect.anything())
   })
 
-  it('заказы лаборатории — строкой «n din of primite» вне сводки, чего нет — в подсказке; без ключа строки нет', async () => {
-    const line = () => document.querySelector('.dp-react-root > .dp-daylab')
+  it('заказы лаборатории — «n din of primite» в шапке вне сводки: сводка прячет невлезшее, чего нет — в подсказке; без ключа строки нет', async () => {
+    const line = () => document.querySelector('.dp-dayhead > .dp-daylab')
     get.mockResolvedValue(ok({ ...MODEL, lab: { n: 2, of: 3, out: [
       { nr: 14, time: '09:00', patient: 'Ion Popa', work: 'Coroană', state: 'vine', due: '2026-12-14' }] } }))
     await show()
-    expect(document.querySelector('.dp-daysub .dp-daylab')).toBeNull()
     expect(line()?.textContent).toBe(' Laborator: 2 din 3 primite')
+    expect(line()?.getAttribute('aria-label')).toBe('Laborator: 2 din 3 primite')
     expect(line()?.classList.contains('out')).toBe(true)
-    expect(line()?.getAttribute('title')).toBe('09:00 · Ion Popa · comanda nr. 14 (Coroană) — vine abia pe 14.12')
+    expect(line()?.getAttribute('title'))
+      .toBe('Laborator: 2 din 3 primite\n09:00 · Ion Popa · comanda nr. 14 (Coroană) — vine abia pe 14.12')
     cleanup()
     get.mockResolvedValue(ok({ ...MODEL, lab: { n: 1, of: 1, out: [] } }))
     await show()
     expect(line()?.classList.contains('out')).toBe(false)
-    expect(line()?.hasAttribute('title')).toBe(false)
+    expect(line()?.getAttribute('title')).toBe('Laborator: 1 din 1 primite')
     cleanup()
     get.mockResolvedValue(ok({ ...MODEL, lab: null }))
     await show()
@@ -398,14 +400,14 @@ describe('день врача: колонки фактов и календарь
       next: { date: '2026-10-01', href: '/admin/doctor/d2?date=2026-10-01' },
     },
   }
-  const btn = () => document.querySelector('.dp-daysub .dp-calbtn > button') as HTMLButtonElement
+  const btn = () => document.querySelector('.dp-dayhead .dp-calbtn > button') as HTMLButtonElement
   const pop = () => document.querySelector('.dp-calpop')
 
   it('общий день: колонок фактов нет; без календаря в модели дата — текстом', async () => {
     await show()
     expect(document.querySelector('.vf')).toBeNull()
     expect(btn()).toBeNull()
-    expect(dayLabel()).toBe('Miercuri, 23 septembrie 2026')
+    expect(dayLabel()).toBe('Miercuri, 23 sept. 2026')
   })
 
   it('общий день: дата — кнопка календаря, день открывается роутером на общем дне', async () => {
@@ -417,7 +419,7 @@ describe('день врача: колонки фактов и календарь
     get.mockImplementation((url: string) => Promise.resolve(ok({
       ...MODEL, minical: cal, date: /date=([\d-]+)/.exec(url)?.[1] ?? MODEL.date })))
     const { router } = await show()
-    expect(btn().textContent).toBe('Miercuri, 23 septembrie 2026')
+    expect(btn().textContent).toBe('Miercuri, 23 sept. 2026')
     /* с клавиатуры: кнопка настоящая, фокус на ней остаётся, Esc закрывает */
     btn().focus()
     fireEvent.click(btn())
@@ -444,7 +446,7 @@ describe('день врача: колонки фактов и календарь
   it('дата — кнопка: открывает календарь врача, Esc и щелчок мимо закрывают', async () => {
     get.mockResolvedValue(ok(DOC))
     await show({ doctor: 'd2' })
-    expect(btn().textContent).toBe('Miercuri, 23 septembrie 2026')
+    expect(btn().textContent).toBe('Miercuri, 23 sept. 2026')
     expect(pop()).toBeNull()
     fireEvent.click(btn())
     expect(btn().getAttribute('aria-expanded')).toBe('true')
@@ -1498,16 +1500,25 @@ describe('список дня', () => {
     await show()
     expect(document.querySelector('a[href*="export.xlsx"]')?.getAttribute('href'))
       .toBe('/admin/export.xlsx?from=2026-09-23&to=2026-09-23')
+    expect(excel().getAttribute('href')).toBe('/admin/export.xlsx?from=2026-09-23&to=2026-09-23')
+    expect(excel().getAttribute('aria-label')).toBe('Excel')
     cleanup()
+    /* у дня врача выгрузки нет, но место кнопки занято: выбор врача не уезжает */
     await show({ doctor: 'd2' })
     expect(document.querySelector('a[href*="export.xlsx"]')).toBeNull()
+    expect((excel() as HTMLButtonElement).disabled).toBe(true)
+    expect(excel().title).toBe('Excel — doar la «Toți medicii»')
   })
 
-  it('из сети: вместо Excel — слова сервера, журнал файлом только на ПК программы', async () => {
-    get.mockResolvedValue(ok({ ...MODEL, remote: { code: 'only_local', tone: 'warn', text: 'Această acțiune se face doar pe calculatorul principal al clinicii' } }))
+  it('из сети: кнопка Excel говорит слова сервера, журнал файлом только на ПК программы', async () => {
+    const text = 'Această acțiune se face doar pe calculatorul principal al clinicii'
+    get.mockResolvedValue(ok({ ...MODEL, remote: { code: 'only_local', tone: 'warn', text } }))
     await show()
     expect(document.querySelector('a[href*="export.xlsx"]')).toBeNull()
-    expect(screen.getByRole('note').textContent).toMatch(/doar pe calculatorul principal/)
+    expect(excel().title).toBe(text)
+    expect(document.querySelector('.banner')).toBeNull()
+    fireEvent.click(excel())
+    expect(document.querySelector('.banner.warn')?.textContent).toContain(text)
   })
 })
 
@@ -1520,10 +1531,32 @@ describe('адрес дня', () => {
   })
   const nav = (i: number) => fireEvent.click(navLink(i))
 
-  it('шапка: дата словами и сводка в подзаголовке, стрелки на день с датой в подсказке, «Azi»', async () => {
+  it('шапка — одна строка: дата, стрелки, «Azi», сводка, врач, вид, Excel; подзаголовка под ней нет', async () => {
     await show({ date: '2026-09-23' })
-    expect(dayLabel()).toBe('Miercuri, 23 septembrie 2026')
-    expect(document.querySelector('.dp-daysub')?.textContent).toContain('programări')
+    const row = document.querySelector('.dp-react-root > .nav') as HTMLElement
+    expect(document.querySelector('.dp-react-root > .sub')).toBeNull()
+    expect(Array.from(row.children).map((e) => e.className || e.textContent))
+      .toEqual(['dp-daysub-date', 'dp-ibtn', 'dp-ibtn', 'Azi', 'dp-dh-sum', 'dp-dh-r'])
+    expect(Array.from(row.querySelectorAll('.dp-dh-r > *')).map((e) => e.className)).toEqual(['dp-sel', 'dp-seg', 'dp-ibtn'])
+    /* врача называет его список, а не сводка */
+    cleanup()
+    await show({ doctor: 'd2' })
+    expect((document.querySelector('.dp-dh-r .dp-sel') as HTMLSelectElement).title).toBe('Dr. Activ Doi')
+    expect(document.querySelector('.dp-dh-sum')?.textContent).not.toContain('Dr.')
+  })
+
+  it('месяц даты сокращён, слова — сервера', () => {
+    const months = ['ianuarie', 'februarie', 'martie', 'aprilie', 'mai', 'iunie', 'iulie', 'august',
+      'septembrie', 'octombrie', 'noiembrie', 'decembrie']
+    expect(months.map((m) => shortDay(`Sâmbătă, 8 ${m} 2026`).split(' ')[2]))
+      .toEqual(['ian.', 'feb.', 'mar.', 'apr.', 'mai', 'iun.', 'iul.', 'aug.', 'sept.', 'oct.', 'nov.', 'dec.'])
+    expect(shortDay('Sâmbătă, 8 mai 2026')).toBe('Sâmbătă, 8 mai 2026')
+  })
+
+  it('шапка: дата словами и сводка, стрелки на день с датой в подсказке, «Azi»', async () => {
+    await show({ date: '2026-09-23' })
+    expect(dayLabel()).toBe('Miercuri, 23 sept. 2026')
+    expect((document.querySelector('.dp-dh-sum') as HTMLElement).title).toMatch(/^\d+ programări · \d+% ocupare$/)
     const hrefs = [PREV, NEXT, AZI].map((i) => navLink(i).getAttribute('href'))
     expect(hrefs).toEqual(['/admin/all?date=2026-09-22', '/admin/all?date=2026-09-24', '/admin/all'])
     expect([navLink(PREV).title, navLink(NEXT).title]).toEqual(['Ziua precedentă · 22.09', 'Ziua următoare · 24.09'])
@@ -1645,7 +1678,7 @@ describe('адрес дня', () => {
     await waitFor(() => expect(router.state.navigation.state).toBe('loading'))
     expect(document.querySelector('[aria-busy="true"]')).toBeNull()
     expect(canvasShown()).toBe(true)
-    expect(dayLabel()).toBe('Miercuri, 23 septembrie 2026')
+    expect(dayLabel()).toBe('Miercuri, 23 sept. 2026')
   })
 })
 

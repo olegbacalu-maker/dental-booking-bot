@@ -113,6 +113,12 @@ if ($SkipApp) {
     Write-Host "Sborka dvizhka (APP_VERSION $srcVersion) ..."
     & "$PSScriptRoot\Build-Engine.ps1"
     if ($LASTEXITCODE -ne 0) { Fail "sborka dvizhka ne prinyata (Build-Engine.ps1, sm. vyshe)" }
+    # derevo bylo chistym: izmenenie zdes - novye teksty litsenzii, i v tege ih eshche net
+    if (git status --porcelain -- bot/app/static/licenses) {
+        $msg = "teksty litsenzii obnovilis (bot\app\static\licenses): zakommitte, zapushte i soberite snova"
+        if ($signOn) { Fail $msg }
+        Write-Host "!! $msg" -ForegroundColor Yellow
+    }
 
     # 1b. obolochka Tauri. Rust stoit na D: (D:\Rust): prilozhenie Claude i staroe
     # okno terminala peremennyh polzovatelya ne vidyat - poetomu cargo i ego papki

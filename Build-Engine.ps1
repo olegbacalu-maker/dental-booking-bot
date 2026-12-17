@@ -17,6 +17,8 @@
 #  - pywebview v dvizhok ne edet: okno i storozha perezapuska risuet obolochka.
 #    --exclude-module webview ostaetsya strahovkoi: poka pywebview stoit v obshchem
 #    .venv-desktop, PyInstaller mog by ego podobrat.
+#  - cffi i instrumenty sborki (setuptools, packaging, pycparser) ne edut: pycryptodomex nazyvaet
+#    cffi, no na Windows s Python 3.12+ sam beret ctypes, a cffi tyanet za soboi ostalnye.
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
@@ -73,11 +75,17 @@ if (Test-Path $out) { Remove-Item $out -Recurse -Force }
     --hidden-import sqlcipher3 --hidden-import sqlcipher3.dbapi2 `
     --exclude-module webview --exclude-module clr --exclude-module clr_loader `
     --exclude-module pythonnet --exclude-module bottle --exclude-module proxy_tools `
+    --exclude-module cffi --exclude-module setuptools --exclude-module packaging --exclude-module pycparser `
     "$PSScriptRoot\bot\desktop.py"
 if ($LASTEXITCODE -ne 0) { Write-Host "PyInstaller exit $LASTEXITCODE"; exit 1 }
 
 $exe = "$out\DentPilot-Engine.exe"
 if (-not (Test-Path $exe)) { Write-Host "BUILD FAILED"; exit 1 }
+
+# Teksty litsenzii chuzhogo: sostav dvizhka - iz opisi samogo PyInstaller. Neznakomaya chast,
+# chast bez teksta ili s novoi litsenziei - stop; smenilas versiya - tekst sobiraetsya zanovo.
+& "$venv\Scripts\python.exe" -X utf8 "scripts\licenses.py" --build "build\engine\DentPilot-Engine" --into "$out\_internal\app\static\licenses"
+if ($LASTEXITCODE -ne 0) { Write-Host "SBORKA NE PRINYATA: litsenzii chuzhogo"; exit 1 }
 $size = [math]::Round(((Get-ChildItem $out -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB, 1)
 Write-Host "Sobrano: $out ($size MB papka). Dalshe - ZAPUSK pod obolochkoi-harnessom."
 

@@ -257,7 +257,7 @@ describe('панель дня — экран целиком', () => {
         .replace('1', '0'))
   })
 
-  it('карандаш бланков едет каналом: подпись со второго места снимает его на следующем опросе', async () => {
+  it('лист бланков едет каналом: подпись со второго места снимает его на следующем опросе', async () => {
     const unsigned = model()
     const blk = unsigned.canvas.columns[0]!.blocks[0]!
     if (blk.kind === 'appt') blk.docs = [{ key: 'acord195', state: 'none', sign: true }]

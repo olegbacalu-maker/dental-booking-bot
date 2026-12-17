@@ -448,6 +448,9 @@ def day_slots(d: date) -> list[datetime]:
 START_STEP = 5
 OFFER_STEP = 15
 
+# Сколько дней вперёд искать приём: одно число на «Primul loc liber» и день окна записи.
+FREE_DAYS = 10
+
 # Потолок не больше окна `pad`, в котором `db/slots.py` ищет соседей: визит
 # длиннее окна проверка занятости не увидит.
 DUR_STEP = 5
@@ -598,6 +601,16 @@ def is_past(dt: datetime) -> bool:
 def is_past_day(d: date) -> bool:
     """День закрыт — граница предупреждения; запрет — мгновенный is_past (schedule.md)."""
     return d < datetime.now(TZ).date()
+
+
+def open_day(dk: str) -> date:
+    """День, с которого записывают к врачу: ближайший, где есть ещё не начавшийся час приёма; не нашёлся — сегодня."""
+    today = datetime.now(TZ).date()
+    for i in range(FREE_DAYS):
+        d = today + timedelta(days=i)
+        if any(not is_past(datetime(d.year, d.month, d.day, h, tzinfo=TZ)) for h in doctor_hours(dk, d)):
+            return d
+    return today
 
 
 # Сколько минут визита обязано лежать в рабочем окне при переносе: клиника

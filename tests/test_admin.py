@@ -184,6 +184,9 @@ def suite_pages(res: Result) -> None:
                    "msg рисуется строкой в потоке — внизу страницы его не видно")
             res.ok(f"{path.split('?')[0]} — плашку можно закрыть",
                    "class='t-x'" in page_t, "нет крестика")
+            # знак один: у успеха — svg в разметке, остальным его ставит `.banner::before`
+            res.check(f"{path.split('?')[0]} — галочка в разметке только у успеха",
+                      "<div class='banner ok'><svg" in page_t, "msg=ok_" in path)
         res.ok("чужой файл через стили не вытащить",
                c.get("/static/css/..%2F..%2Fmain.py").status == 404,
                "отдал что-то постороннее")
@@ -714,6 +717,7 @@ def suite_patients_list(res: Result) -> None:
         res.check("фильтр «внимание» — только он", len(rows("st=atentie")), 1)
         res.check("фильтр «в лечении» — только план", len(rows("st=tratament")), 1)
         res.check("год без визита = «Inactiv»", by["Elena Bălan"]["status"], "inactiv")
+        res.check("фильтр «Inactiv» — только бывшие давно", _names(c, "st=inactiv"), ["Elena Bălan"])
         res.check("фильтр «архив» показывает архивного", len(rows("st=arhivat")), 1)
 
         res.check("фильтр по врачу", len(rows("med=Dr.+Activ+Trei")), 1)
@@ -805,6 +809,10 @@ def suite_patients_list(res: Result) -> None:
         res.ok("экспорт-книга слушается фильтров: шапка и один пациент",
                at.count("<row ") == 2 and "Dumitru Ganea" in at,
                f"строк {at.count('<row ')}")
+        never = book("st=fara_vizite")
+        res.ok("экспорт-книга: «Fără vizite» — словом в колонке и отбором, без «Inactiv»",
+               ">Fără vizite<" in never and ">Inactiv<" not in never and "Elena" not in never,
+               f"строк {never.count('<row ')}")
         full = book("")
         res.ok("книга без фильтра — все живые, архивный скрыт",
                full.count("<row ") == 15 and "Svetlana" not in full,

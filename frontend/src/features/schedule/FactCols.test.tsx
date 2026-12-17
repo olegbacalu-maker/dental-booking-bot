@@ -228,9 +228,9 @@ describe('день врача: бланки без подписи', () => {
     expect(onCard).not.toHaveBeenCalled()
   })
 
-  it('карандаш — сразу после имени: один бланк ведёт на него, два — во вкладку; подсказка называет бланки', () => {
+  it('лист с ручкой — сразу после имени: один бланк ведёт на него, два — во вкладку; подсказка называет бланки', () => {
     const onCard = vi.fn()
-    /* карандаш — из блока: сервер кладёт те же `docs` и в блок, и в факты */
+    /* лист — из блока: сервер кладёт те же `docs` и в блок, и в факты */
     const model = withBlocks([appt({ docs: DOCS }), appt({ id: 2, time: '10:30', min: 630, top: 1.5, height: 0.5,
       name: 'Ana Nouă', title: '10:30 · 30′ · Consultație · Ana Nouă', docs: [DOCS[0]!] })])
     show({ 1: { ...PAVEL, docs: DOCS }, 2: { ...ANA, docs: [DOCS[0]!] } }, model, onCard)
@@ -246,7 +246,19 @@ describe('день врача: бланки без подписи', () => {
     expect(onCard).not.toHaveBeenCalled()
   })
 
-  it('всё подписано — ни карандаша, ни строк, ни «De semnat»', () => {
+  it('значок у бланков один — в строке имени, в потоке и в полосе; строки листа — первым контуром', () => {
+    const drawn = (e: Element | null | undefined) => e?.querySelector('svg')?.innerHTML
+    const want = document.createElement('div')
+    want.innerHTML = `<svg>${ICONS['doc-pen']}</svg>`
+    show({ 1: { ...PAVEL, docs: DOCS } }, withBlocks([appt({ docs: DOCS })]))
+    const all = [pen(1), ...blk(1).querySelectorAll('.vf-doc, .vf-dsl')].map(drawn)
+    expect(all.length).toBeGreaterThan(2)
+    expect(new Set(all)).toEqual(new Set([want.firstElementChild!.innerHTML]))
+    /* app.css прячет первый контур на мелкой карточке: там обязаны быть строки, а не лист и не ручка */
+    expect(want.querySelector('path')!.getAttribute('d')).toMatch(/^(M[\d.]+ [\d.]+h[\d.]+)+$/)
+  })
+
+  it('всё подписано — ни листа, ни строк, ни «De semnat»', () => {
     show({ 1: PAVEL })
     expect(blk(1).querySelector('.vf-pen, .vf-doc, .vf-dsl')).toBeNull()
     expect(blk(1).classList.contains('has-pen')).toBe(false)

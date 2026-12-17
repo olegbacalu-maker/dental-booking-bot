@@ -621,12 +621,9 @@ def _val_theme(data: dict) -> dict:
     card = data.get("card") or cur.get("card") or theme.DEFAULT_CARD
     if card not in theme.CARD_LABEL:
         raise ValueError("card")
-    # кнопка одонтограммы на сетках — как меню и вид карточки: нет поля —
-    # прежний выбор (старый клиент не выключит её молча), не да/нет — отказ
     odo = data.get("odo_btn")
+    odo = theme.current()["odo_btn"] if odo is None else theme.odo_mode(odo)
     if odo is None:
-        odo = theme.current()["odo_btn"]
-    if not isinstance(odo, bool):
         raise ValueError("odo_btn")
     # галочка «логотип в шапке» приходит ИЗ ФОРМЫ каждый раз (флажок на
     # странице всегда нарисован, когда есть логотип): нет поля = снята

@@ -5,6 +5,11 @@ export function iconName(name: string): IconName {
   return (name in ICONS ? name : 'info') as IconName
 }
 
+/** Значок пункта меню: у открытого раздела — залитый рисунок `<имя>-on`. */
+export function navIcon(name: string, on: boolean): IconName {
+  return iconName(on ? `${name}-on` : name)
+}
+
 /**
  * Значок = иконка из layout._I, идущая currentColor: цвет клиники она берёт
  * сама (правило карты «ничего графического от Windows»). Атрибуты те же, что

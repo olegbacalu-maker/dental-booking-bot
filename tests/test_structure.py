@@ -25,6 +25,9 @@ _DEV_SCRIPT = "scripts/dev.py"
 # Edge стендов поднимается без прокси: правило ищет списки запуска во всех скриптах сразу, а не по списку файлов, —
 # новый пускач оно видит само. Мутация копирует их к файлам сборки.
 _STAND_SCRIPTS = "scripts/*.py"
+# Из чего выводится опись чужих лицензий: списки версий и файл Microsoft. Мутация копирует их к файлам сборки.
+LICENSE_INPUTS = ("bot/requirements-desktop.lock", "frontend/package-lock.json", "shell/Cargo.lock",
+                  "installer/MicrosoftEdgeWebView2Setup.exe")
 
 # Где ссылка между экранами обязана быть `AppLink`: всё, что рисуется внутри дерева роутера;
 # `app/`, `hooks/`, `services/`, `utils/` разметки ссылок не держат.
@@ -452,6 +455,8 @@ def _iss_texts(text: str) -> list[tuple[int, str]]:
 _VITE_NAMED = re.compile(r"""(['"`])((?:js|css)/[a-z0-9_-]+\.(?:js|css))\1""")
 _VITE_DIR = re.compile(
     r"""const\s+(\w+)\s*=\s*resolve\(\s*ENGINE_STATIC\s*,\s*['"]([a-z]+)['"]\s*\)""")
+# папка вне static — не выход сборки: клинике и образу демо она не едет
+_VITE_ASIDE = re.compile(r"""const\s+(\w+)\s*=\s*resolve\(\s*HERE\s*,\s*['"]\.\./build['"]\s*\)""")
 _VITE_WRITE = re.compile(
     r"""writeFileSync\(\s*resolve\(\s*(\w+)\s*,\s*['"]([^'"]+)['"]\s*\)""")
 # Любая запись файла в конфиге. Каждая обязана разобраться формой выше: имена —
@@ -466,6 +471,7 @@ def _vite_outputs(code: str) -> tuple[set[str], list[str]]:
     понял. `code` — конфиг без комментариев (`_client_code`): имя в пояснении
     файлом сборки не становится."""
     dirs = {"ENGINE_STATIC": "", **dict(_VITE_DIR.findall(code))}
+    aside = set(_VITE_ASIDE.findall(code))
     names = {m.group(2) for m in _VITE_NAMED.finditer(code)}
     blind = []
     for m in _VITE_ANY_WRITE.finditer(code):
@@ -474,6 +480,8 @@ def _vite_outputs(code: str) -> tuple[set[str], list[str]]:
         if w is None:
             blind.append(f"{where}: запись не вида writeFileSync(resolve(ПАПКА, "
                          "'имя')) — её файл выпал из сверки")
+        elif w.group(1) in aside:
+            continue
         elif w.group(1) not in dirs:
             blind.append(f"{where}: папка {w.group(1)} — не resolve(ENGINE_STATIC, "
                          "…), куда идёт файл, правило не знает")
@@ -1985,6 +1993,46 @@ def suite(res: Result) -> None:
         bad.append("icons.ts отстал от core/icons._I — python scripts/gen_icons.py")
     res.ok("icons.ts свежий: иконки клиента из core/icons._I", not bad,
            "React рисовал бы не те значки, что сервер: " + "; ".join(bad))
+
+    # ---- меню: у каждого раздела свой значок ----
+    # Свёрнутое меню — одни значки: два одинаковых неразличимы. Сверяется рисунок, а не только имя.
+    menu = [(d["key"], d["icon"]) for n in _walk(by_path.get(_LAY_SHELL) or ast.Module(body=[], type_ignores=[]))
+            if isinstance(n, ast.Dict)
+            for d in [{k.value: v.value for k, v in zip(n.keys, n.values)
+                       if isinstance(k, ast.Constant) and isinstance(v, ast.Constant)}]
+            if {"key", "href", "icon"} <= set(d)]
+    seen: dict[str, str] = {}
+    bad = []
+    for key, icon in menu:
+        for name in (icon, f"{icon}-on"):
+            art = (icons or {}).get(name)
+            if not art:
+                bad.append(f"{key}: в _I нет {name}")
+            elif art in seen:
+                bad.append(f"{key} и {seen[art]}: один рисунок")
+            else:
+                seen[art] = key
+    res.ok("у двух пунктов меню не бывает одного значка", len(menu) >= 13 and not bad,
+           f"пунктов найдено {len(menu)}: " + "; ".join(bad))
+
+    # ---- чужие рисунки едут с текстом своей лицензии ----
+    lic = BOT / "app" / "static" / "licenses" / "Phosphor-Icons-LICENSE.txt"
+    text = lic.read_text(encoding="utf-8") if lic.exists() else ""
+    res.ok("рисунки меню едут с лицензией Phosphor",
+           "Copyright (c) 2023 Phosphor Icons" in text and "Permission is hereby granted" in text
+           and "THE SOFTWARE IS PROVIDED" in text,
+           f"{lic.name}: MIT требует полный текст со строкой copyright в каждой копии программы")
+
+    # ---- у каждой чужой части — текст её лицензии ----
+    # Опись собирает scripts/licenses.py, а состав движка она берёт у PyInstaller: здесь сверка без сборки.
+    spec = importlib.util.spec_from_file_location("licenses", ROOT / "scripts" / "licenses.py")
+    licenses = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(licenses)
+    index, texts = licenses.load(BOT / "app" / "static" / "licenses")
+    missing = [f"нет {rel}" for rel in LICENSE_INPUTS if not (BUILD / rel).is_file()]
+    bad = missing or licenses.problems(index, texts, BUILD, BOT / "app", BUILD / "installer") + licenses.stale(index)
+    res.ok("у каждой чужой части — текст её лицензии", not bad,
+           "чужое ушло бы клинике без текста лицензии — .\\dev licenses: " + "; ".join(bad[:8]))
 
     # ---- ссылки экранов — AppLink ----
     # Голый `<a href>` в экране — переход перезагрузкой, окно гаснет целиком; файлы и `<AppLink` обязаны найтись.

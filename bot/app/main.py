@@ -18,6 +18,7 @@ from .core import plink_loop
 from .core import sms_loop as sms
 from .core.auth import current_user, host_allowed, request_user, set_request_user
 from .core.layout import msg_json
+from .modules.assets import api as assets_api
 from .modules.assets import routes as assets
 from .modules.doctors import api as doctors_api
 from .modules.doctors import gcal_sync as doctors_gcal_sync
@@ -96,6 +97,7 @@ app.include_router(recovery.router)       # режим восстановлен�
 app.include_router(license_routes.router)
 app.include_router(license_api.router)    # JSON API раздела
 app.include_router(assets.router)         # статика, значки, логотип
+app.include_router(assets_api.router)     # «Componente terțe»: чужие части программы и их тексты
 
 
 # ---------- посредники ----------
