@@ -2281,6 +2281,152 @@ def _land_prose_checks(res: Result, dev, tmp, repo, git, commit, gate, land, bas
     res.ok("смешанная посадка — стенды идут и при зелёном same", code == 0 and "| bench | ок |" in rep, rep)
 
 
+def suite_shot_base(res: Result) -> None:
+    """Готовую папку «до» берут, только если кадры сравнимы; иначе отказ называет, что разошлось."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev, sb = importlib.import_module("dev"), importlib.import_module("shot_base")
+    res.check("файлы стенда, по которым сверяют, на месте", [f for f in sb.STAND if not (ROOT / f).is_file()], [])
+    shot = {"clock": "2026-12-17 11:40", "grid": 8, "styles": ["clar", "sticla"], "menu": "soft", "only": None}
+    with _git_repo(dev) as (tmp, repo, git, write, commit):
+        bundle = {"bot/app/static/js/bundle.js": "b\n"}
+
+        def at(ref: str, files: dict | None = None, branch: str = "") -> str:
+            git("checkout", "-q", *(["-b", branch] if branch else []), ref)
+            sha = commit(files) if files else git("rev-parse", "HEAD")
+            write(bundle)
+            return sha
+
+        def before(name: str, **over) -> pathlib.Path:
+            box = tmp / name
+            box.mkdir(exist_ok=True)
+            sb.write(box, sb.passport(repo, **{**shot, **over}))
+            return box
+
+        def said(label: str, why: list, *words: str) -> None:
+            ok = len(why) == (1 if words else 0) and all(w in "".join(why) for w in words)
+            res.ok(label, ok, why)
+
+        base = commit({".gitignore": "bundle.js\n", "bot/app/a.py": "1\n", "cloud/c.py": "1\n",
+                       "frontend/src/x.tsx": "x\n", "scripts/grid_seed.py": "1\n"})
+        write(bundle)
+        wave = before("wave")
+        at("main", {"bot/app/a.py": "моё\n"}, "feat/a")
+        said("«до» с основания ветки, правка моя — сравнивать можно", sb.refuse(wave, repo, **shot))
+        write({"bot/app/a.py": "ещё не в коммите\n"})
+        said("незакоммиченная правка у «после» — тоже можно", sb.refuse(wave, repo, **shot))
+        dirty = before("dirty")
+        git("checkout", "-q", "--", ".")
+        said("«до» с незакоммиченной правкой — отказ с файлом", sb.refuse(dirty, repo, **shot), "bot/app/a.py")
+        write({"bot/app/new.py": "новый файл\n"})
+        dirty = before("dirty")
+        (repo / "bot/app/new.py").unlink()
+        said("…и с новым файлом вне git — тоже", sb.refuse(dirty, repo, **shot), "bot/app/new.py")
+        mid = before("mid")
+        at("feat/a", {"bot/app/a.py": "второй шаг\n"})
+        said("«до» с прошлого шага своей ветки — можно", sb.refuse(mid, repo, **shot))
+
+        at("main", {"cloud/c.py": "2\n"})
+        cloud = before("cloud")
+        git("checkout", "-q", "feat/a")
+        said("main ушёл только облаком — кадры те же, можно", sb.refuse(cloud, repo, **shot))
+        newer = at("main", {"bot/app/b.py": "чужое\n", "frontend/src/x.test.tsx": "t\n"})
+        later = before("later")
+        git("checkout", "-q", "feat/a")
+        said("«до» с main новее основания — отказ: коммит и чужой файл, тест клиента не в счёт",
+             sb.refuse(later, repo, **shot), newer[:8], base[:8], "bot/app/b.py")
+        at("main", branch="feat/b")
+        said("«до» старше основания ветки — отказ", sb.refuse(wave, repo, **shot), base[:8], "bot/app/b.py")
+        said("…а названный нарочно коммит — можно", sb.refuse(wave, repo, commit=base[:10], **shot))
+        said("…но только тот, с которого снято", sb.refuse(wave, repo, commit=newer, **shot), "а не с")
+        git("checkout", "-q", "feat/a")
+
+        for key, now, words in (("clock", "2026-12-18 11:40", ("часы", "12-17", "12-18")), ("grid", 15, ("сетке",)),
+                                ("menu", "brand", ("меню",)), ("styles", ["clar", "calm"], ("стили", "calm"))):
+            said(f"другое условие съёмки ({key}) — отказ словами", sb.refuse(wave, repo, **{**shot, key: now}), *words)
+        said("часть стилей и экранов «до» — можно",
+             sb.refuse(wave, repo, **{**shot, "styles": ["clar"], "only": ["patients"]}))
+        said("«до» снято не по всем экранам — отказ", sb.refuse(before("few", only=["patients"]), repo, **shot), "экраны")
+
+        write({"scripts/grid_seed.py": "другой засев\n"})
+        said("засев в ветке другой — отказ с файлом", sb.refuse(wave, repo, **shot), "grid_seed.py")
+        git("checkout", "-q", "--", "scripts/grid_seed.py")
+        own = tmp / "stand.py"
+        own.write_text("1", encoding="utf-8")
+        sb.write(tmp / "mid", sb.passport(repo, (own,), **shot))
+        own.write_text("2", encoding="utf-8")
+        said("свой стенд сессии сменился — отказ", sb.refuse(tmp / "mid", repo, (own,), **shot), "stand.py")
+        old = time.time() - 3600
+        os.utime(repo / "bot/app/static/js/bundle.js", (old, old))
+        said("клиент не пересобран после правки — отказ: «после» было бы прежним",
+             sb.refuse(wave, repo, **shot), "«после»", "npm run build")
+        write(bundle)
+        sb.forget(wave)
+        said("папка без паспорта — отказ", sb.refuse(wave, repo, **shot), "нет паспорта")
+        lost = sb.read(cloud)
+        sb.write(cloud, {**lost, "commit": "0" * 40})
+        said("коммита «до» в репозитории нет — отказ", sb.refuse(cloud, repo, **shot), "00000000")
+        _look_sweep_checks(res, sb, repo, tmp)
+
+
+def _look_sweep_checks(res: Result, sb, repo: pathlib.Path, tmp: pathlib.Path) -> None:
+    """`look_sweep --against <папка>`: условия — из «до», отказ — до съёмки и до сравнения."""
+    import types
+    if "websocket" not in sys.modules:
+        sys.modules["websocket"] = types.ModuleType("websocket")
+    ls = importlib.import_module("look_sweep")
+    shot, shots = [], tmp / "shots"
+    saved = {n: getattr(ls, n) for n in ("ROOT", "audit", "_shoot", "compare")}
+
+    def call(*argv: str) -> tuple:
+        was, sys.argv = sys.argv, ["look_sweep", "--out", str(shots), *argv]
+        shot.clear()
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                return ls.main(), out.getvalue()
+        finally:
+            sys.argv = was
+
+    def fake(rows, out, styles, menu, font, grid, at, clock, port):
+        shot.append((grid, styles, menu, at.strftime("%Y-%m-%d %H:%M"), clock is not None, sb.read(out)))
+
+    try:
+        ls.ROOT, ls.audit, ls._shoot = repo, lambda: [{"path": "/admin", "screen": "day"}], fake
+        code, out = call("--tag", "before", "--grid", "8,15", "--styles", "clar,sticla", "--menu", "soft",
+                         "--clock", "2026-12-01 09:15")
+        ls.compare = lambda *a: 0
+        base = shots / "before"
+        res.check("«до»: паспорт у каждой сетки", (code, [f.name for f in sb.folders(base)]), (0, ["g15", "g8"]))
+        want = (["clar", "sticla"], "soft", "2026-12-01 09:15", True, None)
+        code, out = call("--tag", "after", "--against", str(base))
+        res.check("«после» без условий берёт их у «до»: сетки, стили, меню, часы с датой", (code, sorted(shot)),
+                  (0, [(8, *want), (15, *want)]))
+        code, out = call("--tag", "after2", "--against", str(base), "--clock", "10:00")
+        res.check("своё условие спорит с «до» — отказ до съёмки", (code, shot), (ls.REFUSED, []))
+        res.ok("…словами: часы «до» и свои", "2026-12-01 09:15" in out and "10:00" in out, out)
+        code, out = call("--tag", "after3", "--against", str(tmp / "nothing"))
+        res.check("папки «до» нет — отказ до съёмки", (code, shot), (ls.REFUSED, []))
+
+        def broken(*a):
+            raise SystemExit("Edge не поднял страницу")
+
+        ls._shoot = broken
+        try:
+            call("--tag", "after", "--against", str(base))
+        except SystemExit:
+            pass
+        res.check("съёмка оборвалась — паспорта у папки больше нет", sb.read(shots / "after" / "g15"), None)
+        ls.compare = saved["compare"]
+        (shots / "after" / "g8").mkdir(parents=True, exist_ok=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            res.check("--compare с недоснятой папкой — отказ", ls.compare("after", "before", root=shots), ls.REFUSED)
+            (shots / "after" / "g8" / sb.NAME).unlink(missing_ok=True)
+            res.check("--compare недоснятой «после» — отказ", ls.compare("before", "after", root=shots), ls.REFUSED)
+    finally:
+        for n, v in saved.items():
+            setattr(ls, n, v)
+
+
 def suite_retry_ci_heavy(res: Result) -> None:
     """Повтор упавших наборов честен, `dev ci` не перезапускает, `dev heavy` — под замком.
 
