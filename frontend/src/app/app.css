@@ -2228,8 +2228,8 @@ dialog.dp-oss { width: 1060px; }
   background: var(--panel); color: var(--teal-d); font-size: var(--fs-m); font-weight: 600;
 }
 .dp-med .only:hover { background: var(--teal-soft); }
-/* с мышью «Doar» встаёт на место часов, на сенсоре видна всегда */
-@media (hover: hover) and (pointer: fine) {
+/* с мышью «Doar» встаёт на место часов; есть сенсор — видна всегда: невидимая кнопка ловила бы тапы */
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
   .dp-med .only { position: absolute; right: 0; opacity: 0; }
   .dp-med-r:hover .only, .dp-med .only:focus-visible { opacity: 1; }
   .dp-med-r:hover .hrs, .dp-med-r:has(.only:focus-visible) .hrs { visibility: hidden; }

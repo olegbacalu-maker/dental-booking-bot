@@ -335,6 +335,23 @@ describe('один врач — его день', () => {
   })
 })
 
+describe('переход перебили', () => {
+  it('один врач отмечен, и сразу «Programare nouă»: окно записи — над прежним видом, а не над одним врачом', async () => {
+    const router = await open()
+    await openPop()
+    btn('Niciunul')
+    fireEvent.click(box('d4'))
+    await act(async () => {
+      fireEvent.pointerDown(document.body)
+      await router.navigate(`/admin/all?date=${DAY}#addform`)
+    })
+    await waitFor(() => expect(document.querySelector('dialog form.dp-addform')).toBeTruthy())
+    expect(addr(router)).toBe(`/admin/all?date=${DAY}#addform`)
+    expect(cols()).toEqual(ALL)
+    expect(label()).toBe('Toți medicii6')
+  })
+})
+
 describe('память компьютера', () => {
   it('врача удалили: остальные из набора показаны, память цела', async () => {
     keep('d2', 'd9', 'd3')
@@ -485,6 +502,15 @@ describe('клавиатура и читалка', () => {
     press('ArrowUp')
     expect(document.activeElement).toBe(box('d1'))
     esc()
+    expect(pop()).toBeNull()
+    expect(document.activeElement).toBe(main())
+  })
+
+  it('Esc закрывает и после щелчка по пустому месту окошка, когда фокуса на кнопках нет', async () => {
+    await open()
+    await openPop()
+    ;(document.activeElement as HTMLElement).blur()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(pop()).toBeNull()
     expect(document.activeElement).toBe(main())
   })

@@ -55,18 +55,23 @@ export function DoctorPick({ rows, ticked, one, some, total, busy, onOpen, onClo
     const all = [...list.current?.querySelectorAll('input') ?? []]
     ;(all.find((x) => x.checked) ?? all[0])?.focus({ preventScroll: true })
     const off = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) shut.current() }
+    /* на документе: щелчок по пустому месту окошка уводит фокус с его кнопок */
+    const esc = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      shut.current()
+      main.current?.focus({ preventScroll: true })
+    }
     document.addEventListener('pointerdown', off)
-    return () => document.removeEventListener('pointerdown', off)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('pointerdown', off)
+      document.removeEventListener('keydown', esc)
+    }
   }, [open])
 
   const onKey = (e: KeyboardEvent) => {
     if (!open) return
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      onClose()
-      toMain()
-      return
-    }
     const all = boxes()
     const at = all.findIndex((x) => x.closest('.dp-med-r')?.contains(e.target as Node))
     const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[e.key]

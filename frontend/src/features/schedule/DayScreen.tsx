@@ -97,6 +97,8 @@ interface Ticks {
   was: readonly string[]
   /** Окошко закрыто, едет выбранный в нём день: его путь; пусто — окошко открыто. */
   next: string
+  /** Адрес, с которого уехали: сменился, а день прежний — переход перебили. */
+  key?: string
   /** Общий день: на дне одного врача остальных экран не знает. */
   whole: DayModel | null
 }
@@ -238,7 +240,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   const [asks, setAsks] = useState(false)
   const model = state.status === 'ready' ? state.data : null
   const here = model ? `${doctor}|${model.date}` : ''
-  const ticks = ticksOf?.at === here ? ticksOf : null
+  const ticks = ticksOf?.at === here && (!ticksOf.next || ticksOf.key === loc.key) ? ticksOf : null
   /* галочки меняют вид сразу; без единой отметки и с одним врачом этого дня вид прежний */
   const peek = !!ticks?.ids.length && !(doctor && ticks.ids.length === 1 && ticks.ids[0] === doctor)
   const source = peek ? ticks?.whole ?? model : model
@@ -347,7 +349,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   /* выбранное видно сразу, день врача или общий день приезжает следом */
   const leave = (dk: string, shown: readonly string[]) => {
     const path = pathOf(dk)
-    setTicks(ticks && { ...ticks, ids: shown, next: path })
+    setTicks(ticks && { ...ticks, ids: shown, next: path, key: loc.key })
     void to(`${path}?date=${m.date}`)
   }
   const openPick = async () => {
