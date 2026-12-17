@@ -122,7 +122,7 @@ ALERT_KINDS = {"allergy": "Alergie", "medication": "Medicație",
 SOURCE_LABEL = {"manual": "recepție", "bot": "online", "note": "notă"}
 # откуда пациент (фильтр «Canal», шапка фиши, Excel): ключи — ветки `db.ORIGIN_SQL`,
 # порядок — пунктов фильтра; SOURCE_LABEL — про запись журнала, не про фишу
-ORIGIN_LABEL = {"manual": "Recepție", "excel": "Import Excel",
+ORIGIN_LABEL = {"manual": "Recepție", "excel": "Import din fișier",
                 "google": "Google Calendar", "tg": "Telegram", "web": "Online (site)"}
 
 

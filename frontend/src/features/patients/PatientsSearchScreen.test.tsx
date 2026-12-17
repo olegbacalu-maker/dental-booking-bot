@@ -22,7 +22,7 @@ const SUMMARY: PatientsSummary = {
     { icon: 'cal', tone: 'v', value: '7', foot: '<span class=\'up\'>+7</span> față de luna trecută (0)', href: '/admin/stats' },
   ],
   doctors: ['Dr. Activ Doi', 'Dr. Activ Trei'],
-  channels: [{ id: 'manual', label: 'Recepție' }, { id: 'excel', label: 'Import Excel' }],
+  channels: [{ id: 'manual', label: 'Recepție' }, { id: 'excel', label: 'Import din fișier' }],
   statuses: [
     { id: 'arhivat', label: 'Arhivat', cls: 'arh' },
     { id: 'atentie', label: 'Necesită atenție', cls: 'att' },
@@ -159,7 +159,7 @@ describe('PatientsSearchScreen', () => {
     expect(await screen.findByText('Avans Popescu')).toBeTruthy()
     /* под именем «возраст · канал» словами сервера; e-mail остаётся в предпросмотре */
     expect(screen.getByText('Recepție', { selector: 'small' })).toBeTruthy()
-    expect(screen.getByText('23 ani · Import Excel', { selector: 'small' })).toBeTruthy()
+    expect(screen.getByText('23 ani · Import din fișier', { selector: 'small' })).toBeTruthy()
     expect(screen.queryByText('dg@example.com')).toBeNull()
     expect(screen.getByText('avans 300').className).toBe('chip ok')
     expect(screen.getByText('1 200 MDL').className).toBe('chip bad')

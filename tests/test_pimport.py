@@ -698,14 +698,14 @@ def suite_import(res: Result) -> None:
         res.check("канал фиши импорта: строка списка, шапка фиши, пункт фильтра словами",
                   (_find(c, "Testescu1 Ana")[0]["channel"], prof["channel"],
                    [(x["id"], x["label"]) for x in sm["channels"]]),
-                  ("excel", "Import Excel", [("manual", "Recepție"), ("excel", "Import Excel")]))
-        res.check("фильтр «Import Excel» — 19 фиш файла, «Recepție» — заведённая руками",
+                  ("excel", "Import din fișier", [("manual", "Recepție"), ("excel", "Import din fișier")]))
+        res.check("фильтр «Import din fișier» — 19 фиш файла, «Recepție» — заведённая руками",
                   (_j(c.get("/api/patients?ch=excel&per=50"))["data"]["total"],
                    [r["name"] for r in _j(c.get("/api/patients?ch=manual&per=50"))["data"]["rows"]]),
                   (19, ["Testescu0 Ana"]))
         sheet = _sheet_text(c.get("/admin/patients.xlsx").raw)
         res.ok("книга Excel: колонка «Canal» — подпись словаря целиком",
-               "Import Excel</t>" in sheet and "Recepție</t>" in sheet, sheet[:300])
+               "Import din fișier</t>" in sheet and "Recepție</t>" in sheet, sheet[:300])
         imp = _j(c.get("/api/pimport"))["data"]["imports"]
         res.check("запись об импорте: файл, счётчики, можно отменить",
                   [(x["file"], x["rows"], x["created"], x["skipped"], x["undone"], x["can_undo"])
