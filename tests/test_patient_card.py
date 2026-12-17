@@ -193,12 +193,12 @@ def suite_api(res: Result) -> None:
                    ("red", "De achitat: 300 MDL"), ("purple", "1 implant")])
         res.ok("пилюли несут имена значков", all(pl["icon"] for pl in d["hero"]["pills"]),
                f"{d['hero']['pills']}")
-        res.check("KPI: визиты без отменённого, активные, готово, отменённые, давность, "
+        res.check("KPI: состоявшиеся визиты, активные, готово, отменённые, давность, "
                   "следующий, последний",
                   (d["kpi"]["visits"], d["kpi"]["active"], d["kpi"]["done"], d["kpi"]["canc"],
                    d["hero"]["days_ago"], d["hero"]["next"]["date"][:5], d["hero"]["next"]["time"],
                    d["hero"]["last"]["date"], d["hero"]["last"]["service"]),
-                  (3, 3, 1, 1, 1, _dmy(2)[:5], "09:30", _dmy(-1), "Consultație"))
+                  (2, 3, 1, 1, 1, _dmy(2)[:5], "09:30", _dmy(-1), "Consultație"))
         pl = d["plan"]
         hidden = pl["items"] and [it["status"] not in d["options"]["tab_states"][pl["default_tab"]]
                                   for it in pl["items"]]
@@ -694,10 +694,10 @@ def suite_actions(res: Result) -> None:
         st, j = _act(c, pid, "/appoint", {"date": _d(3), "time": "23:00", "doctor": "d2", "service": "consult"})
         res.check("вне часов клиники — 422 outside", (st, j["code"]), (422, "outside"))
         st, j = _act(c, pid, "/appoint", {"date": _d(3), "time": "09:00", "doctor": "d2", "service": "consult"})
-        res.check("запись из фиши — ok, визит в истории и в KPI",
+        res.check("запись из фиши — ok, визит в истории, а в счёт ещё не идёт",
                   (st, j["code"], j["data"]["visits"]["n_total"], j["data"]["kpi"]["visits"],
                    j["data"]["hero"]["next"]["time"], j["data"]["visits"]["history"][0]["is_next"]),
-                  (200, "ok", 1, 1, "09:00", True))
+                  (200, "ok", 1, 0, "09:00", True))
         st, j = _act(c, pid, "/appoint", {"date": _d(3), "time": "09:00", "doctor": "d3", "service": "consult"})
         res.check("тот же час у пациента — 409 dup", (st, j["code"]), (409, "dup"))
         res.ok("визит виден в журнале дня",

@@ -230,15 +230,14 @@ def done_view(it: dict) -> str:
 # ---------- визиты ----------
 
 def visits_view(visits: list, now: datetime) -> dict:
-    """Следующий (ближайший живой в будущем), последний (прошлый, не
-    отменённый), живые (все, кроме отменённых) и число отменённых."""
+    """Следующий, последний и состоявшиеся (`db.NOT_VISIT`); `live` — все, кроме отменённых: ещё и неявки, и будущие."""
     future = [v for v in visits if v["status"] in LIVE_STATUSES and v["starts_at"] > now]
-    past = [v for v in visits if v["starts_at"] <= now and v["status"] != "cancelled"]
+    past = [v for v in visits if v["starts_at"] <= now and v["status"] not in db.NOT_VISIT]
     live = [v for v in visits if v["status"] != "cancelled"]
     return {
         "next": min(future, key=lambda v: v["starts_at"]) if future else None,
         "last": max(past, key=lambda v: v["starts_at"]) if past else None,
-        "live": live, "canc": len(visits) - len(live),
+        "past": past, "live": live, "canc": len(visits) - len(live),
     }
 
 

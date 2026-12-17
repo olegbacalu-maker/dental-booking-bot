@@ -1487,7 +1487,7 @@
  .pp-info{margin-bottom:12px}
  .pp-b{border-top:1px solid var(--line2);padding:14px 0}
  .pp-b.next{border:none;border-radius:var(--r-block);background:var(--teal-soft);
-   padding:12px 14px;margin-top:14px}
+   padding:12px 14px;margin:14px 0}
  .pp-t{display:flex;justify-content:space-between;gap:10px;align-items:baseline;
    font-size:var(--fs-m);font-weight:600;margin-bottom:6px}
  .pp-t span{font-size:var(--fs-s);font-weight:500;color:var(--text3)}

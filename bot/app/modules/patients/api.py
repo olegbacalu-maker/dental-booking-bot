@@ -372,7 +372,7 @@ async def _card(pid: int, p: dict, *, views: bool, log_view: bool) -> dict:
         # «Rechemări»: срок по услуге с отзывом считает тот же core/recall, что список,
         # клиент не считает; строку видит любая роль, снять «nu mai reamintim» — право
         "recall": rc,
-        "kpi": {"visits": len(vv["live"]), "active": pv["n_act"],
+        "kpi": {"visits": len(vv["past"]), "active": pv["n_act"],
                 "done": pv["cnt"]["finalizat"], "canc": vv["canc"]},
         "alerts": [{"id": a["id"], "kind": a["kind"],
                     "label": ALERT_KINDS.get(a["kind"], ""),

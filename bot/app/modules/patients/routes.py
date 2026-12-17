@@ -35,7 +35,7 @@ from ...core import forms, plan_tpl, prices, shellopen, stock_tc, xlsx
 from ...core.auth import _guard, local_only, request_user
 from ...core.labels import ORIGIN_LABEL
 from ...core.visits import my_scope
-from ...core.layout import (ALERT_KINDS, LIVE_STATUSES, _ic, _initials, react_shell,
+from ...core.layout import (ALERT_KINDS, _ic, _initials, react_shell,
                             shell_model)
 from ...core.storage import _data_dir
 
@@ -1346,11 +1346,8 @@ async def _peek(pid: int) -> dict | None:
     docs = await db.documents(pid)
     visits = await db.patient_appointments(pid, 1000)
 
-    live = [v for v in visits if v["status"] != "cancelled"]
-    past = [v for v in visits if v["starts_at"] <= now and v["status"] not in db.NOT_VISIT]
-    future = [v for v in visits if v["status"] in LIVE_STATUSES and v["starts_at"] > now]
-    lastv = max(past, key=lambda v: v["starts_at"]) if past else None
-    nextv = min(future, key=lambda v: v["starts_at"]) if future else None
+    vv = pcard.visits_view(visits, now)
+    live, past, lastv, nextv = vv["live"], vv["past"], vv["last"], vv["next"]
 
     row = {**p, "n_alerts": len(alerts),
            "n_plan": sum(1 for it in plan if it["status"] in db.PLAN_ACTIVE),

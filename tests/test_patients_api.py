@@ -212,7 +212,7 @@ def _xl_rows(blob: bytes) -> list[dict]:
 
 
 def suite_visits(res: Result) -> None:
-    """Визит — начался и не отменён, не неявка: строка, карточка, книга, фильтр и порядок говорят одно."""
+    """Визит — начался и не отменён, не неявка: список, карточка, книга, фиша и окно записи говорят одно."""
     with Server() as s:
         c = Client(s.url).login()
         pid = {}
@@ -258,6 +258,20 @@ def suite_visits(res: Result) -> None:
             res.check(f"{name}: врача называют все трое — и по неявке, и по будущей записи",
                       (r["doctor"], x["Medic"], r["doctor"] in html),
                       ("",) * 2 + (True,) if name == "anulat" else ("Dr. Activ Doi",) * 2 + (True,))
+            f = _j(c.get(f"/api/patients/{pid[name]}"))["data"]
+            res.check(f"{name}: фиша — последний визит, давность, счёт",
+                      ((f["hero"]["last"] or {}).get("date", ""), f["hero"]["days_ago"], f["kpi"]["visits"]),
+                      (dmy, None if day is None else -day, n))
+            had = [st for _, st in VISITS[name][0]]
+            res.check(f"{name}: история фиши — все записи, и неявка, и отменённая",
+                      (sorted(v["status"] for v in f["visits"]["history"]), f["visits"]["n_total"],
+                       len(f["visits"]["live"]), f["kpi"]["canc"]),
+                      (sorted(had), len(had), len(had) - had.count("cancelled"), had.count("cancelled")))
+            recent = _j(c.post_json("/api/schedule/pick/recent", {"here": pid[name]}))["data"]["rows"][0]
+            match = _j(c.post_json("/api/schedule/pick/match", {"phone": r["phone"], "name": name}))["data"]
+            res.check(f"{name}: окно записи — «Recenți» и совпадения по телефону и имени",
+                      [(x["id"], x["last"]) for x in (recent, match["phone"], *match["name"])],
+                      [(pid[name], dmy)] * 3)
         for st in word:
             res.check(f"фильтр {st}: ровно те, у кого такой бейдж",
                       {r["id"] for r in rows(f"?st={st}")}, {pid[n] for n, v in VISITS.items() if v[1] == st})
