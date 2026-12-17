@@ -154,7 +154,7 @@ a,button{margin:4px 6px 4px 0}code{background:#eef}</style></head><body>
 <input placeholder="câmp pentru clic dreapta"></p>
 <p><button onclick="fetch('/test-notice')">Trimite o notificare de test</button>
 <button onclick="dpShell.send('win/notifications')">Deschide setările Windows</button>
-<button onclick="dpShell.send('win/fullscreen')">Ecran complet</button></p>
+<button onclick="dpShell.send('win/fullscreen')">Fereastră pe tot ecranul</button></p>
 <p>Starea spusă de fereastră: <code id="st">(încă nimic)</code></p>
 <p id="log"></p>
 <script>
@@ -173,7 +173,7 @@ window.dpMenu=function(id){var m={
         {id:'win:datafolder',label:'Deschide dosarul cu datele',enabled:true},
         {id:'win:quit',label:'Închide DentPilot complet…',enabled:true}],
   edit:[{id:'key:c',label:'Copiază',accel:'Ctrl+C',enabled:true},{id:'key:v',label:'Lipește',accel:'Ctrl+V',enabled:true}],
-  view:[{id:'win:zoomin',label:'Mărește',accel:'Ctrl+=',enabled:true},{id:'win:fullscreen',label:'Ecran complet',accel:'F11',enabled:true}],
+  view:[{id:'win:zoomin',label:'Mărește',accel:'Ctrl+=',enabled:true},{id:'win:fullscreen',label:'Fereastră pe tot ecranul',accel:'F11',enabled:true}],
   go:[{id:'go:/admin?go=1',label:'Programări & azi',accel:'Ctrl+2',enabled:true}],
   help:[{id:'win:mail',label:'Scrie-ne o problemă',enabled:true},{id:'act:about',label:'Despre DentPilot',enabled:true}]};
   fetch('/ran?menu:'+id);return {v:1,items:m[id]||[]}};

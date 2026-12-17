@@ -101,6 +101,8 @@ describe('меню по правам вошедшего', () => {
     expect(ids(menuOf('file', s))).toEqual(['win:quit'])
     expect(ids(menuOf('go', s))).toEqual([])
     expect(ids(menuOf('view', s))).toEqual(['act:reload', '-', 'win:zoomin', 'win:zoomout', 'win:zoom0', 'win:fullscreen'])
+    /* F11 — окно Windows целиком; «Ecran complet» — режим сетки журнала: одно имя на два дела путало бы */
+    expect(find(menuOf('view', s), 'win:fullscreen')?.label).toBe('Fereastră pe tot ecranul')
     expect(ids(menuOf('edit', s))).not.toContain('act:quickfind')
     expect(ids(menuOf('help', s))).toEqual(['act:ghid', 'win:mail', '-', 'act:about'])
   })
