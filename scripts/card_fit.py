@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Стенд в Edge: карточка визита влезает в свой блок в обоих видах; `--pair` — шесть копий с поломкой обязаны краснеть."""
+"""Стенд в Edge: карточка визита влезает в свой блок в обоих видах; `--pair` — копии с поломкой обязаны краснеть."""
 from __future__ import annotations
 
 import json
@@ -71,6 +71,9 @@ DOC_ROOM = [{"name": "Cabinet 1"}]
 PAIR_ROWS = [(DOC, "10:45", "pain", "Proba Gata", "done"), (DOC, "11:15", "consult", "Proba Peste", ""),
              (DOC, "14:30", "xray", "Proba Sfert", "")]
 DOC_CONTROL = ("09:00", "xray", "Proba Control Doi")
+# Узкие карточки обычной колонки: завершённый и сидящий в кресле в одном часе
+NARROW_DOC = "d4"
+NARROW_ROWS = [("12:00", "Proba Gata Ingusta", ("arrived", "done")), ("12:15", "Proba Ingusta", ("arrived",))]
 
 # Обрезанный текст: за краем блока, внутри своей строки (у строчных высоты нет — только край) и наезд:
 # сетка ужимает строку, элемент вылезает в соседнюю, а края целы — поэтому строки сверяются попарно.
@@ -277,6 +280,39 @@ LANES = r"""(() => {
 })()"""
 
 
+# Кнопка зуба «при наведении» (утверждения 21–24): снимок блока до наведения и при нём. Места — от самого блока: он
+# под мышью поднимается целиком. Накрыть кнопка не вправе ничего из `ODO_CLEAR` клиента (dashFx).
+ODO_MODES = ("hover", "off")
+ODO = r"""((id) => {
+  const a = document.querySelector('.gappt[data-appt="' + id + '"]');
+  const r = a.getBoundingClientRect(), s = getComputedStyle(a);
+  const vis = (e) => getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0;
+  const at = (e) => { const q = e.getBoundingClientRect(); return [q.left - r.left, q.top - r.top, q.width, q.height].map((v) => Math.round(v * 10) / 10).join(' '); };
+  const spots = {};
+  for (const [nm, q] of [['имя', ':scope > b'], ['услуга', ':scope > small'], ['интервал', '.gtm'], ['статус', '.gl1 .stat, .gl1 .chip'],
+    ['ожидание', '.wait-min'], ['значок', '.stt'], ['карандаш', '.vf-pen'], ['поток', ':scope > .vf'], ['факты', '.vf-col > *, .vf-sl > *']]) {
+    const all = Array.from(a.querySelectorAll(q)).filter(vis).map(at);
+    if (all.length) spots[nm] = all.join(' | ');
+  }
+  const step = a.className.split(' ').filter((c) => !['fresh', 'moved'].includes(c)).join(' ');
+  const t = a.querySelector(':scope > .apact');
+  let tooth = null;
+  if (t && vis(t)) {
+    const q = t.getBoundingClientRect(), z = getComputedStyle(t);
+    const on = Array.from(a.querySelectorAll('.vf-pen, .stat, .chip, .stt, .vf-chip, .vf-more, .vf-doc')).filter(vis).filter((e) => {
+      const p = e.getBoundingClientRect();
+      return Math.min(p.right, q.right) - Math.max(p.left, q.left) > 0.5 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 0.5; });
+    const hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
+    const solid = !z.backgroundColor.startsWith('rgba') && !z.backgroundColor.includes('/');
+    tooth = { op: Number(z.opacity), solid, over: on.map((e) => e.className.baseVal || e.className),
+      hit: hit && hit.closest('.apact') === t ? 'зуб' : hit && hit.closest('.gappt') === a ? 'блок' : 'мимо',
+      inside: q.left >= r.left - 0.5 && q.right <= r.right + 0.5 && q.top >= r.top - 0.5 && q.bottom <= r.bottom + 0.5 };
+  }
+  return JSON.stringify({ title: a.getAttribute('title') || '', step, h: Math.round(r.height * 10) / 10, w: Math.round(r.width * 10) / 10,
+    font: s.fontSize, spots, tooth });
+})"""
+
+
 def prepare(dir_: pathlib.Path) -> None:
     """Профиль стенда: длительности услуг; пин наборов `ui` снят — мерится вид клиники по умолчанию."""
     p = dir_ / "clinic.json"
@@ -348,9 +384,9 @@ def seed_facts(c: Client, day: str, canvas: dict) -> None:
             raise SystemExit(f"заказ в лабораторию не лёг: {r.status} {r.msg!r}")
 
 
-def measure(page: Page, c: Client, view: str, day: str, doctor: str = "") -> dict:
+def measure(page: Page, c: Client, view: str, day: str, doctor: str = "", odo: str = "on") -> dict:
     r = c.post_json("/api/settings/theme", {"style": "fluent", "primary": "#0E9F8A",
-                                            "custom": "", "card": view})
+                                            "custom": "", "card": view, "odo_btn": odo})
     if r.msg != "ok_theme":
         raise SystemExit(f"вид {view} не сохранился: {r.msg}")
     page.go(f"/admin/doctor/{doctor}?date={day}" if doctor else f"/admin?date={day}")
@@ -358,7 +394,90 @@ def measure(page: Page, c: Client, view: str, day: str, doctor: str = "") -> dic
     m = json.loads(page.js(MEASURE))
     m["facts"] = json.loads(page.js(FACTS))
     m["tips"] = json.loads(page.js(TIPS)) if doctor else []
+    m["odo"] = page.js("document.documentElement.dataset.odo || ''")
     return m
+
+
+def hover_probe(page: Page) -> list[tuple[dict, dict]]:
+    """Каждый блок экрана: снимок без мыши и с мышью у левого края блока (там нет ни зуба, ни строк фактов)."""
+    ids = json.loads(page.js("JSON.stringify(Array.from(document.querySelectorAll('.gappt:not(.gnote)')).map((a) => a.dataset.appt))"))
+    move = lambda x, y: page.cdp.cmd("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)  # noqa: E731
+    out = []
+    for i in ids:
+        tile = f"document.querySelector('.gappt[data-appt=\"{i}\"]')"
+        page.js(f"{tile}.scrollIntoView({{ block: 'center' }})")
+        move(2, 2)
+        time.sleep(0.3)
+        before = json.loads(page.js(f"{ODO}('{i}')"))
+        x, y = json.loads(page.js(f"(() => {{ const r = {tile}.getBoundingClientRect();"
+                                  " return JSON.stringify([r.left + 9, r.top + r.height / 2]) })()"))
+        move(x, y)
+        time.sleep(0.4)
+        out.append((before, json.loads(page.js(f"{ODO}('{i}')"))))
+    move(2, 2)
+    return out
+
+
+def verdict_hover(pairs: list[tuple[dict, dict]]) -> list[str]:
+    """Утверждения 21–24: до наведения зуба нет, при наведении он есть и никого не накрыл, а в блоке не сдвинулось ничего."""
+    bad, seen = [], 0
+    for a, b in pairs:
+        who = a["title"].split(" · ")[3] if a["title"].count(" · ") >= 3 else a["title"]
+        step = a["step"].split()
+        where = f"{who} ({dur_of(a)}′, {' '.join(k for k in step if k in ('slim', 'duo', 'tiny', 'micro', 'bare', 'thin')) or 'full'}, {a['w']}px)"
+        for k in sorted(set(a["spots"]) | set(b["spots"])):
+            if a["spots"].get(k) != b["spots"].get(k):
+                bad.append(f"{where}: при наведении сдвинулось «{k}»: {a['spots'].get(k)} — {b['spots'].get(k)}")
+        if (a["step"], a["h"], a["w"], a["font"]) != (b["step"], b["h"], b["w"], b["font"]):
+            bad.append(f"{where}: при наведении сменились ступень или размер блока: {a['step']} {a['h']}px — {b['step']} {b['h']}px")
+        if any(k in step for k in ("tiny", "micro", "bare", "thin")):
+            if a["tooth"] or b["tooth"]:
+                bad.append(f"{where}: зуб на ступени, где его нет")
+            continue
+        seen += 1
+        if not a["tooth"] or not b["tooth"]:
+            bad.append(f"{where}: при наведении нет кнопки зуба")
+            continue
+        if a["tooth"]["op"] > 0.01:
+            bad.append(f"{where}: зуб виден до наведения")
+        if a["tooth"]["hit"] != "блок":
+            bad.append(f"{where}: скрытый зуб ловит щелчок ({a['tooth']['hit']})")
+        if b["tooth"]["op"] < 0.99 or b["tooth"]["hit"] != "зуб":
+            bad.append(f"{where}: при наведении зуб не виден или не нажимается ({b['tooth']['op']}, {b['tooth']['hit']})")
+        if not b["tooth"]["solid"]:
+            bad.append(f"{where}: сквозь зуб просвечивают буквы — фон не сплошной")
+        if not b["tooth"]["inside"]:
+            bad.append(f"{where}: при наведении зуб за краем блока")
+        if b["tooth"]["over"]:
+            bad.append(f"{where}: зуб накрыл {', '.join(sorted(set(b['tooth']['over'])))}")
+    if not seen:
+        bad.append("нет ни одного блока, где зуб обязан быть, — случай не засеян")
+    return bad
+
+
+def odo_pass(page: Page, c: Client, day: str, label: str, where: str, view: str, doctor: str = "") -> list[str]:
+    """Кнопка зуба «при наведении» и «скрыт» на той же сцене: текст влезает, зуб там и тогда, где обещан."""
+    problems = []
+    for odo in ODO_MODES:
+        m = measure(page, c, view, day, doctor, odo)
+        bad = [] if m["odo"] == odo else [f"документ несёт data-odo={m['odo']!r}, а выбран {odo!r}"]
+        for b in m["blocks"]:
+            if b["cut"]:
+                bad.append(f"{b['title'].split(' · ')[3]} ({dur_of(b)}′, {b['mode']}): текст обрезан — {', '.join(b['cut'])}")
+            if odo == "off" and b["odo"]:
+                bad.append(f"{b['title'].split(' · ')[3]}: зуб скрыт клиникой, а нарисован")
+        bad += [x for f in m["facts"] for x in pen_bad(f, f["title"].split(" · ")[3], dur_of(f))]
+        bad += [f"{f['title'].split(' · ')[3]}: {x}" for f in m["facts"] for x in f["cut"]]
+        pairs = hover_probe(page) if odo == "hover" else []
+        bad += verdict_hover(pairs) if odo == "hover" else []
+        free = sum("odo-free" in a["step"].split() and bool(a["tooth"]) for a, _ in pairs)
+        small = sum("odo-sm" in a["step"].split() and bool(a["tooth"]) for a, _ in pairs)
+        note = f"  блоков {len(pairs)}, место тексту {free}, малых {small}, без зуба {sum(not a['tooth'] for a, _ in pairs)}" if pairs else ""
+        print(f"{'OK ' if not bad else 'RED'} {label}: {view:<4} {where:<8} зуб «{odo}»{note}")
+        for b in bad:
+            print(f"    ✗ {b}")
+        problems += [f"{view} {where} зуб «{odo}»: {b}" for b in bad]
+    return problems
 
 
 def dur_of(block: dict) -> int:
@@ -573,6 +692,19 @@ def seed_pair(c: Client, day: str) -> None:
                 c.post_json(f"/api/schedule/appointments/{aid}/status", {"to": to})
 
 
+def seed_narrow(c: Client, day: str) -> None:
+    """Два визита рядом в обычной колонке: слово статуса доходит до угла, и зуб в полный размер лёг бы на него."""
+    for i, (at, name, steps) in enumerate(NARROW_ROWS):
+        r = c.post_json("/api/schedule/appointments", {"date": day, "time": at, "doctor": NARROW_DOC, "service": "pain",
+                                                       "name": name, "phone": f"06999820{i}"})
+        if not r.msg.startswith("ok"):
+            raise SystemExit(f"узкая пара не легла ({name}): {r.msg}")
+        canvas = json.loads(c.get(f"/api/schedule/canvas?date={day}").body)["data"]
+        aid = next(b["id"] for col in canvas["columns"] for b in col["blocks"] if b["kind"] == "appt" and b["name"] == name)
+        for to in steps:
+            c.post_json(f"/api/schedule/appointments/{aid}/status", {"to": to})
+
+
 def verdict_control(lanes: list) -> list[str]:
     """Утверждения 14–15: полоса Control рядом с дорожками кабинетов."""
     ctl = [b for b in lanes if b["ctl"]]
@@ -606,8 +738,9 @@ def doc_pass(page: Page, c: Client, day: str, label: str, where: str, rows: list
     return problems
 
 
-def run(bot: pathlib.Path | None, label: str) -> list[str]:
-    """Один проход: свой сервер (из дерева `bot` или настоящего), оба вида."""
+def run(bot: pathlib.Path | None, label: str, parts: str = "base odo") -> list[str]:
+    """Один проход: свой сервер (из дерева `bot` или настоящего), оба вида; `parts` — `base` (зуб виден всегда), `odo`."""
+    base, odo = (VIEWS if "base" in parts else ()), (VIEWS if "odo" in parts else ())
     day = (clinic_today() - timedelta(days=1)).isoformat()
     s1 = Server(keep_dir=True, **({"bot": bot} if bot else {}))
     prepare(s1.dir)
@@ -625,7 +758,7 @@ def run(bot: pathlib.Path | None, label: str) -> list[str]:
             cdp.cmd("Network.setCookie", name="admin_auth", value=login_cookie(s1.url), url=s1.url + "/")
             page = Page(cdp, s1.url)
             page.size(*SIZE)
-            for view in VIEWS:
+            for view in base:
                 for doctor in ("", DOC):
                     m = measure(page, c, view, day, doctor)
                     mine = [r for r in ROWS if r[0] == DOC]
@@ -639,9 +772,12 @@ def run(bot: pathlib.Path | None, label: str) -> list[str]:
                     for b in bad:
                         print(f"    ✗ {b}")
                     problems += [f"{view} {where}: {b}" for b in bad]
+            for view in odo:
+                problems += odo_pass(page, c, day, label, "главная", view)
+                problems += odo_pass(page, c, day, label, f"день {DOC}", view, DOC)
             # дорожки — последним: кабинеты меняют раскладку колонки врача
             lanes_on(c)
-            for view in VIEWS:
+            for view in base:
                 m = measure(page, c, view, day)
                 lanes = json.loads(page.js(LANES))
                 bad = verdict_lanes(lanes) + verdict_pens(m)
@@ -652,7 +788,7 @@ def run(bot: pathlib.Path | None, label: str) -> list[str]:
                     print(f"    ✗ {b}")
                 problems += [f"{view} дорожки: {b}" for b in bad]
             control_on(c, day)
-            for view in VIEWS:
+            for view in base:
                 m = measure(page, c, view, day)
                 lanes = json.loads(page.js(LANES))
                 bad = verdict_control(lanes) + verdict_pens(m, ("penCtl", "penCorner"))
@@ -663,13 +799,24 @@ def run(bot: pathlib.Path | None, label: str) -> list[str]:
                 for b in bad:
                     print(f"    ✗ {b}")
                 problems += [f"{view} Control: {b}" for b in bad]
+            # дорожки и полоса Control сразу: на главной узко, на «Programări» и дне врача кабинетов — шире
+            for view in odo:
+                problems += odo_pass(page, c, day, label, "Control", view)
+                problems += odo_pass(page, c, day, label, f"день {LANES_DOC}", view, LANES_DOC)
             # день врача с одним кабинетом: пара в часе, затем полоса Control — меняют колонку `DOC`
             seed_pair(c, day)
             mine = [r for r in ROWS if r[0] == DOC] + PAIR_ROWS
-            problems += doc_pass(page, c, day, label, "пара", mine, len(mine), ("flow", "penTiny"))
+            if base:
+                problems += doc_pass(page, c, day, label, "пара", mine, len(mine), ("flow", "penTiny"))
             control_on(c, day, DOC, DOC_CONTROL, "069999002")
             ctl = mine + [(DOC, *DOC_CONTROL, "")]
-            problems += doc_pass(page, c, day, label, "Control", ctl, len(mine), ("flow", "strip", "penTiny", "penCtl"))
+            if base:
+                problems += doc_pass(page, c, day, label, "Control", ctl, len(mine), ("flow", "strip", "penTiny", "penCtl"))
+            if odo:
+                seed_narrow(c, day)
+            for view in odo:
+                problems += odo_pass(page, c, day, label, "узкие", view)
+                problems += odo_pass(page, c, day, label, f"день {DOC} C", view, DOC)
     finally:
         if proc:
             proc.kill()
@@ -736,6 +883,22 @@ _TIPS_OFF = """
 """
 
 
+# Пары зуба «при наведении» (утверждения 21–24): имя, поломка, слова своего утверждения.
+_ODO_PAIRS = (
+    ("зуб виден до наведения", ".gappt .apact.on-hov{opacity:1 !important}", "зуб виден до наведения"),
+    ("скрытый зуб ловит щелчок", ".gappt .apact.on-hov{pointer-events:auto !important}", "скрытый зуб ловит щелчок"),
+    ("зуб не всплывает", ".gappt .apact.on-hov{opacity:0 !important}", "при наведении зуб не виден"),
+    ("зуб без фона", ".gappt .apact.on-hov{background:none !important}", "сквозь зуб просвечивают буквы"),
+    ("зуб в полный размер на узкой карточке",
+     "@media (min-width:641px){.gcol .gappt.gappt.gappt.odo-sm:not(.slim) .apact{right:3px;bottom:3px;width:36px;height:36px}}",
+     "зуб накрыл"),
+    ("место под зуб берётся при наведении", ".gappt[data-hov]:not(.slim) b{padding-right:60px !important}"
+     ".gappt[data-hov] .vf-pen{margin-left:9px !important}", "при наведении сдвинулось"),
+    ("карточка при наведении выше", ".gappt[data-hov]{padding-bottom:9px !important;min-height:70px !important}",
+     "при наведении сменились ступень или размер"),
+)
+
+
 def broken_tree(tail: str = _GRID, marker: bytes = b'[data-card="time"] .gappt') -> pathlib.Path:
     """Копия `bot/` с правилом поломки в конце panel.css; нет в стилях `marker` — стенд устарел вместе с CSS."""
     dst = pathlib.Path(tempfile.mkdtemp(prefix="dp_cardfit_")) / "bot"
@@ -757,14 +920,14 @@ def main(argv: list[str]) -> int:
         return 1 if problems else 0
     copy = broken_tree()
     try:
-        broken = run(copy, "сетка")
+        broken = run(copy, "сетка", "base")
     finally:
         shutil.rmtree(copy.parent, ignore_errors=True)
     seen = bool(broken)
     print(f"пара: раскладка сеткой {'видна (красное)' if seen else 'НЕ ВИДНА — стенд слеп'}")
     copy = broken_tree(_NO_MORE, b".vf-more")
     try:
-        cols = run(copy, "без +N")
+        cols = run(copy, "без +N", "base")
     finally:
         shutil.rmtree(copy.parent, ignore_errors=True)
     # красное — именно утверждением 10, а не случайным соседом
@@ -772,21 +935,21 @@ def main(argv: list[str]) -> int:
     print(f"пара: факты без «+N» {'видны (красное)' if seen_cols else 'НЕ ВИДНЫ — стенд слеп'}")
     copy = broken_tree(_NO_LANE_ODO, b".gcol[data-lanes]")
     try:
-        odo = run(copy, "без зуба")
+        odo = run(copy, "без зуба", "base")
     finally:
         shutil.rmtree(copy.parent, ignore_errors=True)
     seen_odo = any("нет кнопки зуба в дорожке" in p for p in odo)
     print(f"пара: дорожка без зуба {'видна (красное)' if seen_odo else 'НЕ ВИДНА — стенд слеп'}")
     copy = broken_tree(_PAD_COL, b".has-vf")
     try:
-        pad = run(copy, "отступ 67%")
+        pad = run(copy, "отступ 67%", "base")
     finally:
         shutil.rmtree(copy.parent, ignore_errors=True)
     seen_pad = any("имя стёрто" in p for p in pad)
     print(f"пара: отступ головы от колонки {'виден (красное)' if seen_pad else 'НЕ ВИДЕН — стенд слеп'}")
     copy = broken_tree(_PEN_TINY, b".vf-pen")
     try:
-        pen = run(copy, "без карандаша")
+        pen = run(copy, "без карандаша", "base")
     finally:
         shutil.rmtree(copy.parent, ignore_errors=True)
     # и на главной: там карандаш едет блоком канвы, не фактами дня врача
@@ -795,7 +958,7 @@ def main(argv: list[str]) -> int:
     print(f"пара: карандаш на tiny и его цвет {'видны (красное)' if seen_pen else 'НЕ ВИДНЫ — стенд слеп'}")
     copy = broken_tree(_PEN_CORNER, b".pen-corner")
     try:
-        corner = run(copy, "без метки")
+        corner = run(copy, "без метки", "base")
     finally:
         shutil.rmtree(copy.parent, ignore_errors=True)
     # Control micro на главной уходит в угол всегда — пропажа обязана быть видна там
@@ -803,19 +966,29 @@ def main(argv: list[str]) -> int:
     print(f"пара: метка в углу снята {'видна (красное)' if seen_corner else 'НЕ ВИДНА — стенд слеп'}")
     copy = broken_tree(_PEN_INLINE, b".pen-corner")
     try:
-        inline = run(copy, "метка в строке")
+        inline = run(copy, "метка в строке", "base")
     finally:
         shutil.rmtree(copy.parent, ignore_errors=True)
     seen_inline = any("нужна метка в углу" in p or "карандаш за краем блока" in p for p in inline)
     print(f"пара: карандаш в строке вместо метки {'виден (красное)' if seen_inline else 'НЕ ВИДЕН — стенд слеп'}")
     copy = broken_tree(_TIPS_OFF, b".vf-col")
     try:
-        tips = run(copy, "поток без мыши")
+        tips = run(copy, "поток без мыши", "base")
     finally:
         shutil.rmtree(copy.parent, ignore_errors=True)
     seen_tips = all(any(f"«{k}» (поток" in p and "подсказка блока" in p for p in tips) for k in TIP_KINDS)
     print(f"пара: подсказки строк потока под блоком {'видны (красное)' if seen_tips else 'НЕ ВИДНЫ — стенд слеп'}")
-    return 1 if problems or not (seen and seen_cols and seen_odo and seen_pad and seen_pen and seen_corner
+    seen_odo_all = True
+    for name, tail, word in _ODO_PAIRS:
+        copy = broken_tree("\n" + tail + "\n", b".on-hov")
+        try:
+            got = run(copy, name, "odo")
+        finally:
+            shutil.rmtree(copy.parent, ignore_errors=True)
+        hit = any(word in p for p in got)
+        seen_odo_all = seen_odo_all and hit
+        print(f"пара: {name} — {'видно (красное)' if hit else 'НЕ ВИДНО — стенд слеп'}")
+    return 1 if problems or not (seen_odo_all and seen and seen_cols and seen_odo and seen_pad and seen_pen and seen_corner
                                  and seen_inline and seen_tips) else 0
 
 

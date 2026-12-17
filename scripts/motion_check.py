@@ -283,6 +283,9 @@ PLACE = ("JSON.stringify(Object.fromEntries(Array.from(document.querySelectorAll
 # Подъём блока и пометка наведения по кадрам.
 LIFT = ("() => {{ const t = {tile}; const v = getComputedStyle(t).translate;"
         " return [v === 'none' ? 0 : parseFloat(v.split(' ')[1] || '0'), t.hasAttribute('data-hov') ? 1 : 0]; }}")
+# Кнопка одонтограммы блока: прозрачность, ловит ли мышь, нарисована ли.
+TOOTH = ("() => {{ const l = {tile}.querySelector('.apact'); if (!l) return null; const s = getComputedStyle(l);"
+         " return [Number(s.opacity), s.pointerEvents === 'none' ? 0 : 1, s.display === 'none' ? 0 : 1]; }}")
 # Окно на экране (открытое или гаснущее; окно подтверждения стоит в дереве всегда): масштаб
 # по экрану, прозрачность, открыто ли, и масштаб, к которому ведёт переход transform, — он
 # известен с первого кадра закрытия, а промежуточных кадров у headless-Edge на ступень один-три;
@@ -506,6 +509,50 @@ class Run:
                 + (f"({seen[0]} → {seen[-1]})" if seen else "(плашки нет)"))
         if self.js("!!document.querySelector('.toastbox .t-x')"):
             self.js("document.querySelector('.toastbox .t-x').click()")
+
+    def tooth_modes(self, tile: str, aid: str, base: str, mine) -> None:
+        """Кнопка одонтограммы блока: «при наведении» всплывает ступенью и гаснет, «всегда» стоит; место блоков то же."""
+        x, y, w, h = self.rect(tile)
+        see = TOOTH.format(tile=tile)
+
+        def over() -> dict:
+            self.move_to(5, 5)
+            time.sleep(0.5)
+            self.js(f"__mc.sample = {see}; __mc.reset(); __mc.samples.push(__mc.sample()); 1")
+            self.move_to(x + w * 0.3, y + h * 0.4)
+            self.cdp.drain(0.8)
+            return self.take()
+
+        def ran(d: dict) -> list[float]:
+            return [r["dur"] for r in d["runs"] if ".apact" in r["target"] and r["name"] == "opacity"]
+
+        self.ok(self.js("document.documentElement.dataset.odo") == "hover", "зубчик: у клиники без выбора — при наведении")
+        d = over()
+        ops = [s[0] for s in d["samples"] if s]
+        self.ok(bool(ops) and d["samples"][0] == [0, 0, 1], f"зубчик: до наведения не виден и мышь не ловит ({d['samples'][:1]})")
+        self.ok(bool(ops) and d["samples"][-1] == [1, 1, 1] and all(p <= q for p, q in zip(ops, ops[1:])),
+                f"зубчик: при наведении виден и ловит мышь ({d['samples'][-1:]})")
+        self.ok(len(ran(d)) == 1 and 0 < ran(d)[0] <= 200, f"зубчик: всплывает одной короткой ступенью ({ran(d)} мс)")
+        self.ok("rotate" in mine(d, aid), f"зубчик: всплывая, делает свой оборот ({mine(d, aid)})")
+        self.ok(self.js(LAYOUT) == base, "зубчик: всплыл — место, размер и ступени всех блоков те же")
+        self.move_to(5, 5)
+        time.sleep(0.5)
+        got = json.loads(self.js(f"JSON.stringify(({see})())"))
+        self.ok(got == [0, 0, 1], f"зубчик: курсор ушёл — погас ({got})")
+        self.cdp.cmd("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
+        try:
+            d = over()
+            self.ok(not ran(d) and d["samples"][-1] == [1, 1, 1],
+                    f"зубчик без движения: появляется сразу, без перехода ({ran(d)}, {d['samples'][-1:]})")
+        finally:
+            self.cdp.cmd("Emulation.setEmulatedMedia", features=[])
+        self.js("document.documentElement.dataset.odo = 'on'; 1")
+        d = over()
+        self.ok(d["samples"][0] == [1, 1, 1] and "rotate" in mine(d, aid),
+                f"зубчик «всегда»: виден до наведения, оборот цел ({d['samples'][:1]}, {mine(d, aid)})")
+        self.js("document.documentElement.dataset.odo = 'hover'; 1")
+        self.move_to(5, 5)
+        time.sleep(0.5)
 
     def reduce(self) -> None:
         if self.js("document.documentElement.classList.contains('anim')"):
@@ -936,6 +983,7 @@ class Run:
         self.move_to(x + w / 2, y + h / 2)
         time.sleep(0.9)
         self.ok(mine(self.take(), ids[0]) == want, "наведение: ушёл и вернулся — играет снова")
+        self.tooth_modes(a, ids[0], base, mine)
 
         # 2. нижняя кромка: курсор в полоске под поднятым блоком, рука дрожит в пределах пикселя
         self.move_to(5, 5)
@@ -2987,6 +3035,15 @@ PAIRS = [
                                                       ".gappt:hover{translate:0 var(--lift-block) !important}"}),
     ("tile", "блок не поднимается", {"css": ".gappt[data-hov]{translate:none !important}"}),
     ("tile", "в миг хвата блок не на своём месте", {"css": ".gridbody[data-dragging] .gappt{translate:0 -9px !important}"}),
+    ("tile", "зубчик виден до наведения", {"css": ".gappt .apact.on-hov{opacity:1 !important}"}),
+    ("tile", "зубчик при наведении не всплывает", {"css": ".gappt .apact.on-hov{opacity:0 !important}"}),
+    ("tile", "скрытый зубчик ловит мышь", {"css": ".gappt .apact.on-hov{pointer-events:auto !important}"}),
+    ("tile", "зубчик всплывает рывком", {"css": ".gappt .apact.on-hov{transition:none !important}"}),
+    ("tile", "зубчик снят из разметки до наведения — оборота нет",
+     {"css": ".gappt:not([data-hov]) .apact.on-hov{display:none !important}"}),
+    ("tile", "зубчик проявляется и без движения", {"css": ".gappt .apact.on-hov{transition:opacity .15s ease !important}"}),
+    ("tile", "место под зубчик берётся при наведении", {"css": ".gappt[data-hov]:not(.slim) b{padding-right:38px !important}"
+                                                        ".gappt[data-hov]{height:calc(var(--cell) * .8) !important}"}),
     ("tile", "окно не сворачивается в блок", {"css": "dialog[data-grow]:not([open]){transform:none !important}"}),
     ("tile", "окно уходит без своего перехода", {"css": "dialog[data-grow]:not([open]){transition:transform var(--dur-fast) ease !important}"}),
     ("tile", "клиенту сказано «движения нет»", {"js": "(() => { const real = window.matchMedia.bind(window);"
