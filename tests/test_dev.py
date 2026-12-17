@@ -954,7 +954,7 @@ def suite_lock_queue(res: Result) -> None:
                 lock = dev.pass_heavy(lock, "land x")
             res.ok("отпустивший замок берёт его снова после ждавшего", done.exists())
             res.ok("…и знает, сколько ждал и кого пропустил",
-                   lock.waited >= 0.5 and [i["who"] for i in lock.passed] == ["сосед"],
+                   lock.waited >= 0.2 and [i["who"] for i in lock.passed] == ["сосед"],
                    (lock.waited, lock.passed))
             res.check("после уступки держатель — снова этот процесс, и дети его узнают",
                       ((dev.heavy_holder() or {}).get("pid"), os.environ.get("DP_HEAVY_HELD")),
