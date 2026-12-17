@@ -84,6 +84,8 @@ interface Props {
   vin?: ReadonlySet<number> | undefined
   /** Факты визита по id — только у дня ОДНОГО врача (колонки справа от имени); нет — блок как на главной. */
   facts?: Record<string, VisitFacts> | undefined
+  /** Слово карточки «записей нет», когда показаны не все врачи дня. */
+  emptyWord?: string | undefined
 }
 
 const p2 = (n: number) => String(n).padStart(2, '0')
@@ -93,7 +95,7 @@ const p2 = (n: number) => String(n).padStart(2, '0')
 const NO_MARKS: ReadonlySet<number> = new Set()
 
 export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu, onSlot, onNote,
-  drag, hover, onDrag, onHover, onDrop, fresh, moved = NO_MARKS, vin = NO_MARKS, facts }: Props) {
+  drag, hover, onDrag, onHover, onDrop, fresh, moved = NO_MARKS, vin = NO_MARKS, facts, emptyWord }: Props) {
   const body = useRef<HTMLDivElement | null>(null)
   /* перемер — по тику, только пока ожидающие есть: «așteaptă N min» вписывается после замера;
      без них тик гонял бы мутации DOM вхолостую на неизменном дне */
@@ -262,7 +264,7 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
             style={{ top: `calc(${rows}*var(--cell))` }} />}
         {noAppts && (
           <div className="dp-empty-day" aria-hidden="true">
-            <div><b>{T.noAppts}</b><span>{T.noApptsHint}</span></div>
+            <div><b>{emptyWord ?? T.noAppts}</b><span>{T.noApptsHint}</span></div>
           </div>
         )}
       </div>

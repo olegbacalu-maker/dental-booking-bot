@@ -11,6 +11,7 @@ import { asApiError, loginUrl } from '../../services/api'
 import { roCount } from '../../utils/plural'
 import { AddDialog } from '../schedule/AddDialog'
 import { day, type DayForm, type NewAppt } from '../schedule/day'
+import { showDoctor } from '../schedule/docPick'
 import { CalButton, MiniCal } from '../schedule/MiniCal'
 import {
   dayTitle, fileSource, firstLine, gcalApi, minutesOf, presetOf, queryOf, shortWhen, spanOf, whereOf,
@@ -594,7 +595,8 @@ function MoveWindow({ row, where, navigate, onClose, onStale, onDone }: MoveProp
     setBusy(true)
     try {
       const r = await gcalApi.move(row.id, body, where)
-      onDone(r.data, { tone: r.tone, text: r.text, link: { href: `/admin/all?date=${body.date}`, label: T.see } })
+      onDone(r.data, { tone: r.tone, text: r.text, link: { href: `/admin/all?date=${body.date}`, label: T.see,
+        onOpen: () => showDoctor(body.doctor, got?.form.doctors ?? []) } })
       return true
     } catch (e) {
       const err = asApiError(e)

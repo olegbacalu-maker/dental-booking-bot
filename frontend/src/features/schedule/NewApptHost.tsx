@@ -6,6 +6,7 @@ import { defaultNavigate } from '../../hooks/useLoad'
 import { asApiError, loginUrl } from '../../services/api'
 import { AddDialog } from './AddDialog'
 import { day, type DayForm, type NewAppt } from './day'
+import { showDoctor } from './docPick'
 import type { PickRow } from './PatientPick'
 
 /* Запись вне дня журнала — окно поверх экрана, без перехода: смена адреса на фише перезапустила бы загрузчик
@@ -105,7 +106,8 @@ function NewApptWindow({ open, person, onClose, onDone, onBooked, navigate }: Wi
     try {
       const r = await day.record(body)
       /* слово и тон — сервера: `ok_past` и `ok_other` предупреждают и висят */
-      onDone({ tone: r.tone, text: r.text, link: { href: `/admin/all?date=${body.date}`, label: T.see } })
+      onDone({ tone: r.tone, text: r.text, link: { href: `/admin/all?date=${body.date}`, label: T.see,
+        onOpen: () => showDoctor(body.doctor, got?.form.doctors ?? []) } })
       onBooked?.()
       return true
     } catch (e) {

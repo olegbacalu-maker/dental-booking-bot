@@ -334,6 +334,8 @@ describe('GcalScreen: перенос окном записи', () => {
 
   it('удача: тело окна уходит на перенос, строка уходит из списка, плашка со ссылкой на день', async () => {
     await open(list())
+    get.mockImplementation(() => Promise.resolve(ok({ date: '2026-11-16',
+      form: { ...FORM, doctors: [...FORM.doctors, { id: 'd4', name: 'Dr. Activ Patru', spec: '' }] } })))
     await openMove(5)
     fireEvent.change(doctorSel(), { target: { value: 'd2' } })
     fireEvent.click(dialogForm()?.querySelector('.nophone input') as HTMLElement)
@@ -348,6 +350,10 @@ describe('GcalScreen: перенос окном записи', () => {
     const toast = document.querySelector('.toastbox') as HTMLElement
     expect(toast.textContent).toContain('Programare adăugată')
     expect(toast.querySelector('a')?.getAttribute('href')).toBe('/admin/all?date=2026-11-16')
+    /* журнал показывает двоих из трёх: ссылка добавляет врача записи, и видны снова все */
+    localStorage.setItem('dp_docs', '["d3","d4"]')
+    fireEvent.click(toast.querySelector('a')!)
+    expect(localStorage.getItem('dp_docs')).toBeNull()
   })
 
   it('отказ журнала («ocupat») — словом в окне, событие остаётся непереносённым', async () => {

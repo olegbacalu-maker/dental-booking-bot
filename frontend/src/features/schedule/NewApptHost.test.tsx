@@ -290,6 +290,27 @@ describe('«Programare nouă» с фиши — окно на месте', () => 
     expect(leave).not.toHaveBeenCalled()
   })
 
+  it('журнал показывает не всех врачей: ссылка плашки добавляет в показ врача записи, сама запись — нет', async () => {
+    localStorage.setItem('dp_docs', '["d3","d4"]')
+    try {
+      await onFisa()
+      get.mockImplementation((path: string) => path === OPENING
+        ? Promise.resolve(ok({ date: TODAY, form: { ...FORM, doctors: [...FORM.doctors, { id: 'd4', name: 'Dr. Activ Patru', spec: '' }] } }))
+        : Promise.reject(OFFLINE))
+      post.mockResolvedValue(ok(undefined, 'ok', 'Programare adăugată'))
+      fireEvent.click(newBtn())
+      await waitFor(() => expect(addDialog()?.open).toBe(true))
+      await fillAndSend()
+      const link = await screen.findByRole('link', { name: 'Vezi în jurnal ›' })
+      expect(localStorage.getItem('dp_docs')).toBe('["d3","d4"]')
+      fetchDoc.mockResolvedValue({ kind: 'page', node: node('schedule_all') })
+      await act(async () => { fireEvent.click(link) })
+      expect(localStorage.getItem('dp_docs')).toBeNull()
+    } finally {
+      localStorage.removeItem('dp_docs')
+    }
+  })
+
   it('предупреждение сервера (`ok_other`) — его словом и тоном: висит, пока не закроют', async () => {
     await onFisa()
     post.mockResolvedValue(ok(undefined, 'ok_other', 'Programare adăugată — dar la fișa unui pacient', 'warn'))

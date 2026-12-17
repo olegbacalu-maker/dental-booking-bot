@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useCommand } from '../../app/bridge'
 import { AppLink } from '../../components/AppLink'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
@@ -25,11 +25,14 @@ import { NextVisit } from './NextVisit'
 import { NoteDialog } from './NoteDialog'
 import { Reschedule } from './Reschedule'
 import { SlotDialog } from './SlotDialog'
-import { canvasBlocks, canvasColName, canvasDrag, canvasNote, canvasOpenHours, canvasOthers, canvasRooms,
+import { canvasBlocks, canvasColName, canvasColOf, canvasDrag, canvasNote, canvasOpenHours, canvasOthers, canvasRooms,
   canvasRoomsOf, controlSlot, type DashNote } from './dash'
 import { useClockTick } from './dashFx'
 import { useLastShown, useLingering, useOpening } from '../../utils/motion'
-import { day, type DayModel } from './day'
+import { day, type DayColumn, type DayModel, type NewAppt } from './day'
+import { orAll, pickCanvas, PICKED, pickRows, readPick, remembered, savePick, showDoctor,
+  useSeesAll } from './docPick'
+import { DoctorPick } from './DoctorPick'
 import type { Slot } from './slot'
 import { hhmm, sameSlot, type Drag, type Target } from './move'
 
@@ -43,14 +46,16 @@ const T = {
   period: 'Perioadă',
   day: 'Zi',
   week: 'Săptămâna',
-  all: 'Toți medicii',
-  doctorSel: 'Medic',
   excel: 'Excel',
+  excelDay: 'Excel — ziua întreagă, toți medicii',
   excelAll: 'Excel — doar la «Toți medicii»',
   /* сводка: «1 programare · 3% ocupare» */
   one: 'programare',
   many: 'programări',
   occ: 'ocupare',
+  /* показаны не все врачи: «31 din 60 programări» */
+  of: 'din',
+  noneShown: 'Medicii afișați nu au programări în această zi',
   /* «Laborator: 2 din 3 primite» — заказы визитов дня; подсказка — чего ещё нет, словами метки карточки */
   labOf: 'din',
   labIn: 'primite',
@@ -79,6 +84,22 @@ const ADD_HASH = '#addform'
 /* Окно визита по адресу: `#vizita-<id>` — сюда ведёт строка колокольчика «Deschide vizita»
    (ответ пациента «Nu pot veni»). Окно — то же, что по щелчку; закрытие снимает якорь. */
 const VISIT_HASH = /^#vizita-(\d+)$/
+
+const ALL_DOCS: readonly string[] = []
+const NO_DOCS: readonly DayColumn[] = []
+
+/** Галочки окошка выбора, пока оно открыто и пока едет выбранный в нём день. */
+interface Ticks {
+  /** Врач и день экрана, на которых окошко открыли: на другом экране галочки не в счёт. */
+  at: string
+  ids: readonly string[]
+  /** С чем открыли: тот же список — человек ничего не менял. */
+  was: readonly string[]
+  /** Окошко закрыто, едет выбранный в нём день: его путь; пусто — окошко открыто. */
+  next: string
+  /** Общий день: на дне одного врача остальных экран не знает. */
+  whole: DayModel | null
+}
 
 interface Props {
   /** Врач из ПУТИ (`/admin/doctor/:dk`): пусто — все. */
@@ -210,6 +231,41 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
     cardL.leaving)
   const menuAt = useOpening(menuL.shown, menuL.shown !== null ? cards?.[String(menuL.shown.id)] : undefined)
 
+  const sees = useSeesAll()
+  const [pick, setPick] = useState(readPick)
+  const [ticksOf, setTicks] = useState<Ticks | null>(null)
+  const asking = useRef<AbortController | null>(null)
+  const [asks, setAsks] = useState(false)
+  const model = state.status === 'ready' ? state.data : null
+  const here = model ? `${doctor}|${model.date}` : ''
+  const ticks = ticksOf?.at === here ? ticksOf : null
+  /* галочки меняют вид сразу; без единой отметки и с одним врачом этого дня вид прежний */
+  const peek = !!ticks?.ids.length && !(doctor && ticks.ids.length === 1 && ticks.ids[0] === doctor)
+  const source = peek ? ticks?.whole ?? model : model
+  const docs = source?.doctors ?? NO_DOCS
+  const tickIds = ticks?.ids ?? ALL_DOCS
+  const ids = useMemo(() => (!sees ? ALL_DOCS : peek ? orAll(tickIds, docs) : doctor ? ALL_DOCS : remembered(pick, docs)),
+    [sees, peek, tickIds, doctor, pick, docs])
+  /* одна ссылка, пока не сменились день или выбор: новая канва на каждый рендер перемеряла бы все блоки */
+  const canvas = useMemo(() => (source && ids.length ? pickCanvas(source.canvas, ids) : source?.canvas ?? null), [source, ids])
+
+  /* память компьютера идёт за состоянием; отмеченное в открытом окошке — тоже, иначе его терял бы F5 */
+  const kept = useMemo(() => (ticks && !ticks.next && ticks.ids.length > 1 ? orAll(ticks.ids, docs) : pick), [ticks, docs, pick])
+  useEffect(() => { if (sees) savePick(kept) }, [sees, kept])
+
+  useEffect(() => {
+    const reread = () => setPick(readPick())
+    window.addEventListener(PICKED, reread)
+    return () => window.removeEventListener(PICKED, reread)
+  }, [])
+  /* адрес открыл визит скрытого врача */
+  const asksFor = sees && !doctor && hashCard !== null ? canvasColOf(model?.canvas, hashCard)?.id ?? '' : ''
+  useEffect(() => { if (asksFor) showDoctor(asksFor, docs) }, [asksFor, docs])
+  useEffect(() => () => {
+    asking.current?.abort()
+    setTicks(null)
+  }, [here])
+
   if (state.status === 'leaving') return null
   if (state.status === 'failed') {
     return (
@@ -223,7 +279,9 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   }
 
   const m = state.data
-  const base = doctor ? `/admin/doctor/${doctor}` : '/admin/all'
+  const pathOf = (dk: string) => (dk ? `/admin/doctor/${dk}` : '/admin/all')
+  /* стрелка, нажатая сразу после окошка, листает уже выбранный в нём день */
+  const base = ticks?.next || pathOf(doctor)
   /* Отбор — ЭХО сервера, а не сырой `?f=`: чужой ключ сервер отбрасывает
      (`filter: null`), и в адрес и в действия дальше уходит только признанный. */
   const tile = m.filter?.key ?? ''
@@ -258,13 +316,90 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
 
   /* сводка подзаголовка: записи — по списку без заметок и отменённых, загрузка — по канве; те же цифры,
      что у шапок колонок */
-  const count = m.list.filter((r) => !r.is_note && r.status !== 'cancelled').length
-  const occ = m.canvas.columns.reduce((a, c) => ({
+  const src = source ?? m
+  const view = canvas ?? m.canvas
+  const part = ids.length > 0
+  const sum = (c: typeof view) => c.columns.reduce((n, x) => n + x.count, 0)
+  const count = part ? sum(view) : src.list.filter((r) => !r.is_note && r.status !== 'cancelled').length
+  const total = part ? sum(src.canvas) : count
+  const occ = view.columns.reduce((a, c) => ({
     busy: a.busy + (c.occupancy?.busy ?? 0), cap: a.cap + (c.occupancy?.cap ?? 0),
   }), { busy: 0, cap: 0 })
   const occPct = occ.cap ? Math.min(100, Math.round(100 * occ.busy / occ.cap)) : 0
   const docName = doctor ? m.doctors.find((d) => d.id === doctor)?.name ?? '' : ''
-  const countWord = count === 1 ? T.one : T.many
+  const countWord = total === 1 ? T.one : T.many
+  const countOf = part ? ` ${T.of} ${total}` : ''
+
+  /* запись легла сюда — её врач виден; на другой день или с дня врача к другому врачу ведёт плашка */
+  const placed = (dk: string, date: string) => {
+    const show = sees && !doctor ? () => showDoctor(dk, m.doctors) : undefined
+    if (date === m.date && (!doctor || dk === doctor)) show?.()
+    else {
+      setToast((t) => t && { ...t, link: {
+        href: `${pathOf(doctor && dk)}?date=${date}`, label: T.see, onOpen: show } })
+    }
+  }
+  const book = async (b: NewAppt, fail: (text: string, code?: string, data?: unknown) => void) => {
+    const ok = await act(() => day.add(at, doctor, tile, b), fail)
+    if (ok) placed(b.doctor, b.date)
+    return ok
+  }
+  /* выбранное видно сразу, день врача или общий день приезжает следом */
+  const leave = (dk: string, shown: readonly string[]) => {
+    const path = pathOf(dk)
+    setTicks(ticks && { ...ticks, ids: shown, next: path })
+    void to(`${path}?date=${m.date}`)
+  }
+  const openPick = async () => {
+    let whole: DayModel | null = null
+    if (doctor) {
+      if (asks) return
+      const ctl = new AbortController()
+      asking.current = ctl
+      setAsks(true)
+      try {
+        whole = (await day.get(m.date, '', '', ctl.signal)).data
+      } catch (e) {
+        const err = asApiError(e)
+        if (!ctl.signal.aborted && !leaveIfSignedOut(err)) setToast({ tone: 'err', text: err.text || T.offline })
+        return
+      } finally {
+        setAsks(false)
+      }
+      if (ctl.signal.aborted) return
+    }
+    const was = doctor ? [doctor] : ids.length ? ids : m.doctors.map((d) => d.id)
+    setTicks({ at: here, ids: was, was, next: '', whole })
+  }
+  const tick = (next: string[]) => {
+    if (!ticks) return
+    setTicks({ ...ticks, ids: next })
+  }
+  /* окошко закрыто: двое и больше — набор этого компьютера, один — его день, никого — прежний вид */
+  const closePick = () => {
+    if (!ticks || ticks.next) return
+    if (ticks.ids === ticks.was || !peek) {
+      setTicks(null)
+      return
+    }
+    const next = orAll(ticks.ids, src.doctors)
+    if (next.length === 1) {
+      leave(next[0]!, next)
+      return
+    }
+    setPick(next)
+    if (doctor) leave('', ticks.ids)
+    else setTicks(null)
+  }
+  const onlyOne = (dk: string) => {
+    if (dk === doctor) setTicks(null)
+    else leave(dk, [dk])
+  }
+  const showAll = () => {
+    setPick(ALL_DOCS)
+    if (doctor) leave('', src.doctors.map((d) => d.id))
+    else setTicks(null)
+  }
 
   return (
     <section className="dp-react-root">
@@ -282,21 +417,19 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
            onClick={(e) => { e.preventDefault(); go(shift(m.date, 1)) }}><Icon name="chev-r" /></AppLink>
         <AppLink href={base} onClick={(e) => { e.preventDefault(); go('') }}>{T.today}</AppLink>
         {/* что не влезло, уходит целиком: части переносятся на строку, которую прячет высота */}
-        <span className="dp-dh-sum" title={`${count} ${countWord} · ${occPct}% ${T.occ}`}>
-          <span><strong>{count}</strong> {countWord}</span>
+        <span className="dp-dh-sum" title={`${count}${countOf} ${countWord} · ${occPct}% ${T.occ}`}>
+          <span><strong>{count}</strong>{countOf} {countWord}</span>
           <span><strong>{occPct}%</strong> {T.occ}</span>
         </span>
-        {m.lab ? <LabLine lab={m.lab} date={m.date} /> : null}
+        {src.lab ? <LabLine lab={src.lab} date={m.date} /> : null}
         <span className="dp-dh-r">
-          {/* выбор врача — адресом: день одного врача живёт на `/admin/doctor/{dk}`, и F5 его сохраняет */}
-          <select className="dp-sel" aria-label={T.doctorSel} title={docName || undefined} value={doctor}
-            onChange={(e) => {
-              const dk = e.target.value
-              void to(`${dk ? `/admin/doctor/${dk}` : '/admin/all'}?date=${m.date}`)
-            }}>
-            <option value="">{T.all}</option>
-            {m.doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
+          {sees && (doctor || m.doctors.length > 0)
+            ? <DoctorPick rows={ticks && !ticks.next ? pickRows(ticks.whole ?? m) : null} ticked={ticks?.ids ?? ALL_DOCS}
+                one={doctor && !peek ? docName : ''}
+                some={src.doctors.filter((d) => ids.includes(d.id)).map((d) => d.name)} total={src.doctors.length}
+                busy={asks} onOpen={() => void openPick()} onClose={closePick} onTick={tick} onOnly={onlyOne}
+                onAll={showAll} />
+            : null}
           {/* «Zi / Săptămâna» — как у панели: неделя живёт в этом же разделе */}
           <span className="dp-seg" role="group" aria-label={T.period}>
             <AppLink className="on" href={`${base}?date=${m.date}`} aria-current="page"
@@ -305,7 +438,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
           </span>
           {/* место кнопки занято и там, где выгрузки нет: иначе выбор врача уезжал бы из-под мыши */}
           {excelUrl
-            ? <AppLink className="dp-ibtn" href={excelUrl} title={T.excel} aria-label={T.excel}><Icon name="download" /></AppLink>
+            ? <AppLink className="dp-ibtn" href={excelUrl} title={part ? T.excelDay : T.excel} aria-label={T.excel}><Icon name="download" /></AppLink>
             : <button type="button" className="dp-ibtn" disabled={!!doctor || !remote} aria-label={T.excel}
                 title={doctor ? T.excelAll : remote?.text ?? T.excel}
                 onClick={() => { if (remote) setToast({ tone: 'warn', text: remote.text }) }}><Icon name="download" /></button>}
@@ -321,13 +454,14 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
       {/* на телефоне сетка прокручивается внутри обёртки (как .dashmain на
           главной), а не растягивает страницу вбок */}
       <div className="dp-daymain">
-        <DashCanvas model={m.canvas} rail={noRail} waitTick={waitTick} lineTick={lineTick}
+        <DashCanvas model={view} rail={noRail} waitTick={waitTick} lineTick={lineTick}
                     onCard={setCard} onCardMenu={openMenu}
                     onSlot={(dk, name, hour, minute, room) =>
                       setSlot({ dk, name, hour, minute, ...(room ? { room } : {}) })}
                     onNote={openNote}
                     drag={drag} hover={hover} onDrag={setDrag} onHover={setHover} onDrop={onDrop}
-                    fresh={NO_FRESH} facts={m.extras} />
+                    fresh={NO_FRESH} facts={peek ? undefined : m.extras}
+                    {...(part ? { emptyWord: T.noneShown } : {})} />
       </div>
       <p className="hint dp-dayhint">
         <b>{T.hintFree}</b> — {T.hintFreeT} · <b>{T.hintAppt}</b> — {T.hintApptT} · {T.hintDrag}
@@ -340,7 +474,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
       {addL.shown && m.form
         ? <AddDialog key={m.date} open={!addL.leaving} form={m.form} date={m.date} of={doctor} busy={busy}
                      onClose={closeAdd}
-                     onAdd={(b, fail) => act(() => day.add(at, doctor, tile, b), fail)} />
+                     onAdd={book} />
         : null}
 
       {slotL.shown && m.form
@@ -351,7 +485,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                       rooms={canvasRooms(m.canvas, slotL.shown.dk)}
                       others={canvasOthers(m.canvas, slotL.shown.dk)}
                       onClose={() => setSlot(null)}
-                      onAdd={(b, fail) => act(() => day.add(at, doctor, tile, b), fail)}
+                      onAdd={book}
                       onNote={(b, fail) => act(() => day.note(at, doctor, tile, b), fail)} />
         : null}
 
@@ -381,6 +515,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                       onJournal={(b) => {
                         if (b.date === m.date && m.cards[String(b.id)]) { setCard(b.id); return }
                         shutCard()
+                        if (sees) showDoctor(m.doctors.find((d) => d.name === b.doctor)?.id ?? '', m.doctors)
                         void to(`/admin/all?date=${b.date}`)
                       }}
                       onCall={(result) => act(() => day.call(at, doctor, tile, cardL.shown!, result))}
@@ -433,10 +568,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                       onClose={() => setResched(null)}
                       onMove={async (body, fail) => {
                         const ok = await act(() => day.move(at, doctor, tile, reschedL.shown!.id, body), fail)
-                        /* запись ушла с этого дня: плашка ведёт туда, где она теперь */
-                        if (ok && body.date !== m.date) {
-                          setToast((t) => t && { ...t, link: { href: `${base}?date=${body.date}`, label: T.see } })
-                        }
+                        if (ok) placed(body.doctor, body.date)
                         return ok
                       }} />
         : null}
@@ -447,14 +579,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                      open={!nextL.leaving} ask={nextL.shown} of={doctor} busy={busy}
                      onClose={() => setNextAsk(null)}
                      onFail={(text) => setToast({ tone: 'err', text })}
-                     onAdd={async (b, fail) => {
-                       const ok = await act(() => day.add(at, doctor, tile, b), fail)
-                       /* запись легла на другой день: плашка ведёт туда */
-                       if (ok && b.date !== m.date) {
-                         setToast((t) => t && { ...t, link: { href: `${base}?date=${b.date}`, label: T.see } })
-                       }
-                       return ok
-                     }} />
+                     onAdd={book} />
         : null}
     </section>
   )
