@@ -37,6 +37,7 @@ import test_chair  # noqa: E402
 import test_rooms  # noqa: E402
 import test_db_names  # noqa: E402
 import test_layout_names  # noqa: E402
+import test_foreign  # noqa: E402
 import test_dbcrypt  # noqa: E402
 import test_orders  # noqa: E402
 import test_demo  # noqa: E402
@@ -670,6 +671,7 @@ SUITES = [
     ("Вид клиники: кнопка одонтограммы на программах", test_theme.suite_odo_button),
     ("Доступ из сети (LAN)", test_admin.suite_lan),
     ("Значок приложения (манифест)", test_admin.suite_pwa),
+    ("Чужие части программы: опись и тексты лицензий", test_foreign.suite_api),
     ("Закон 195: выгрузка данных пациента", test_privacy.suite_export),
     ("Закон 195: полнота выгрузки", test_privacy.suite_export_full),
     ("Закон 195: имена файлов в архиве", test_privacy.suite_export_names),

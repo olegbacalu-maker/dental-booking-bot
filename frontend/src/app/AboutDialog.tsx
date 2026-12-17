@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { AppLink } from '../components/AppLink'
 import { hideDialog, showDialog } from '../components/dialog'
 import { Icon } from '../components/Icon'
-import { shellNow, shellVersion, useCommand } from './bridge'
+import { shellLogged, shellNow, shellVersion, useCommand } from './bridge'
+import { LicensesDialog } from './LicensesDialog'
 
 /* «Despre DentPilot» (меню «Ajutor») — только в окне Tauri; всё здесь — факты модели оболочки, папка данных —
    та, куда программа пишет; пустое поле (облако, исходники, лицензия не проверяется) не рисуется. */
@@ -15,10 +16,13 @@ const T = {
   data: 'Dosarul cu datele',
   license: 'Licența valabilă până la',
   site: 'Site',
+  parts: 'Licențe',
+  partsOpen: 'Componentele altor autori',
 } as const
 
 export function AboutHost() {
   const [open, setOpen] = useState(false)
+  const [parts, setParts] = useState(false)
   const ref = useRef<HTMLDialogElement>(null)
   useCommand('act:about', () => setOpen(true))
 
@@ -49,11 +53,18 @@ export function AboutHost() {
               {m.frame.site.href.replace(/^https:\/\//, '')}
             </AppLink>
           </dd>
+          {shellLogged() && (
+            <>
+              <dt>{T.parts}</dt>
+              <dd><button type="button" className="dp-about-lnk" onClick={() => setParts(true)}>{T.partsOpen}</button></dd>
+            </>
+          )}
         </dl>
       )}
       <div className="dp-ask-btns">
         <button type="button" className="savebtn" onClick={close}>{T.close}</button>
       </div>
+      {parts && <LicensesDialog onClose={() => setParts(false)} />}
     </dialog>
   )
 }
