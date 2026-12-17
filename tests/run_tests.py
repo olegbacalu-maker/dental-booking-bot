@@ -530,6 +530,7 @@ SUITES = [
     ("Настройки: состояние системы (JSON)", test_settings_api.suite_system),
     ("Настройки: React-экраны пачки A", test_settings_api.suite_switch),
     ("Пациенты: выдача списка по каждому отбору", test_patients_api.suite_list),
+    ("Пациенты: что считается визитом — список, карточка, Excel", test_patients_api.suite_visits),
     ("Пациенты: JSON API списка", test_patients_api.suite_api),
     ("Пациенты: поиск — номер в любом виде, слова, IDNP", test_patients_api.suite_search_forms),
     ("Запись: выбранная фиша — визит по номеру, отказы, права врача", test_appt_pick.suite_book),

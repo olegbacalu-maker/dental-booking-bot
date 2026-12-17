@@ -22,21 +22,12 @@ async def all_patients() -> list:
 
 
 async def patients_visits(now: datetime) -> list:
-    """По пациенту: последний прошедший визит, ближайший будущий и сколько
-    всего (отменённые не в счёт). Один проход по таблице вместо запроса на
-    каждую строку списка — иначе страница пациентов стоила бы сотню запросов.
-    Заметки-блокировки сюда не попадают: у них patient_id = NULL."""
+    """Ближайшая будущая запись (`next_at`) каждого, у кого она есть, — одним проходом на всю картотеку."""
     return await _fetch(
-        f"""SELECT patient_id,
-                   MAX(CASE WHEN starts_at <= ? THEN starts_at END) AS last_at,
-                   MIN(CASE WHEN starts_at > ? AND status IN {_ACT_SQL}
-                            THEN starts_at END) AS next_at,
-                   COUNT(*) AS n_visits
+        f"""SELECT patient_id, MIN(starts_at) AS next_at
               FROM appointments
-             WHERE patient_id IS NOT NULL AND status <> 'cancelled'
-             GROUP BY patient_id""",
-        _iso(now), _iso(now),
-    )
+             WHERE patient_id IS NOT NULL AND status IN {_ACT_SQL} AND starts_at > ?
+             GROUP BY patient_id""", _iso(now))
 
 
 async def patients_debt() -> dict:
@@ -77,16 +68,21 @@ ORIGIN_SQL = ("(CASE WHEN p.import_id IS NOT NULL THEN 'excel' "
               "WHEN substr(p.session_key, 1, 3) = 'tg:' THEN 'tg' "
               "WHEN substr(p.session_key, 1, 7) = 'manual:' THEN 'manual' "
               "ELSE 'web' END)")
+# визит — начался и не отменён, не неявка; `done` не требуется: многие клиники «Finalizat» не нажимают
+NOT_VISIT = ("cancelled", "noshow")
+_PL_VISIT = f"status NOT IN {NOT_VISIT}"
 # pl — «в лечении»: активные статусы ПОИМЁННО (те же, что PLAN_ACTIVE), а не
 # «<> finalizat»: отказанная позиция закрыта, и пациент с одним отказом не
 # находится в лечении
 _PL_FROM = f"""
       FROM patients p
       LEFT JOIN (SELECT patient_id,
-                        MAX(CASE WHEN starts_at <= {{now1}} THEN starts_at END) AS last_at,
+                        MAX(CASE WHEN starts_at <= {{now1}} AND {_PL_VISIT}
+                                 THEN starts_at END) AS last_at,
                         MIN(CASE WHEN starts_at > {{now2}} AND status IN {_ACT_SQL}
                                  THEN starts_at END) AS next_at,
-                        COUNT(*) AS n_visits
+                        COUNT(CASE WHEN starts_at <= {{now3}} AND {_PL_VISIT}
+                                   THEN 1 END) AS n_visits
                    FROM appointments
                   WHERE patient_id IS NOT NULL AND status <> 'cancelled'
                   GROUP BY patient_id) v ON v.patient_id = p.id
@@ -136,7 +132,8 @@ class _PlQuery:
         self.args: list = []
         d = self.d
         self.base = _PL_FROM.format(now1=self.arg(f["now"], dt=True),
-                                    now2=self.arg(f["now"], dt=True))
+                                    now2=self.arg(f["now"], dt=True),
+                                    now3=self.arg(f["now"], dt=True))
         conds = []
         if not f.get("show_archived"):
             conds.append(f"NOT ({d['arch']})")

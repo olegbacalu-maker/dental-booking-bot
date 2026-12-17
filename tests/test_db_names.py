@@ -95,7 +95,7 @@ SNAPSHOT = frozenset((
     "PAY_METHODS", "payments", "payments_day", "payments_range", "perio_drop",
     "perio_exam", "perio_exams", "perio_last", "perio_new", "perio_rows", "perio_save",
     "ORIGIN_SQL", "_PL_COLS", "_PL_DEBT", "_PL_DIALECT", "_PL_DOCTOR", "_PL_FROM",
-    "_PL_LAST_DOC_OF", "_PL_ORDER", "PLAN_ACTIVE", "PLAN_CLOSED", "plan_item_status",
+    "_PL_LAST_DOC_OF", "_PL_ORDER", "_PL_VISIT", "NOT_VISIT", "PLAN_ACTIVE", "PLAN_CLOSED", "plan_item_status",
     "plan_item", "edit_plan_item", "PLAN_EDITABLE", "_PLAN_EDIT_COLS",
     "plan_items", "plan_open_summary", "_PLIST_COLS", "_PlQuery", "preview_teeth",
     "_put_tooth", "recall_auto_sent", "recall_bookings_since", "recall_contacts_since",

@@ -1,10 +1,14 @@
 """Список пациентов (`GET /api/patients`): отбор, порядок и страница считаются в базе; выдача записана буквально."""
+import io
 import json
 import re
 import sqlite3
 import urllib.parse
+import xml.etree.ElementTree as ET
+import zipfile
+from datetime import date
 
-from harness import Client, Result, Server, new_patient, pid_by_phone
+from harness import Client, Result, Server, add_appt, appt_id, new_patient, pid_by_phone
 from test_admin import _d
 from test_settings_api import NO_KEY, _j
 
@@ -184,6 +188,88 @@ def suite_list(res: Result) -> None:
                   (never.get(p["turcanu"]), never.get(p["marin"])), ("atentie", "fara_vizite"))
 
 
+# Кто что прожил: [(день, статус)], дальше — чего ждём: статус строки, день последнего визита, сколько визитов
+VISITS = {
+    "neprezentat": ([(-3, "noshow")], "fara_vizite", None, 0),
+    "anulat": ([(-3, "cancelled")], "fara_vizite", None, 0),
+    "viitor": ([(3, "confirmed")], "fara_vizite", None, 0),
+    "demult": ([(-400, "done"), (-4, "noshow")], "inactiv", -400, 1),
+    "nemarcat": ([(-5, "confirmed")], "activ", -5, 1),
+    "asteapta": ([(-6, "waiting")], "activ", -6, 1),
+    "cabinet": ([(-7, "arrived")], "activ", -7, 1),
+    "amestec": ([(-30, "done"), (-9, "confirmed"), (-2, "noshow"), (-1, "cancelled"), (4, "confirmed")],
+                "activ", -9, 2),
+}
+
+
+def _xl_rows(blob: bytes) -> list[dict]:
+    """Строки книги словарями «колонка → текст ячейки»."""
+    ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    tree = ET.fromstring(zipfile.ZipFile(io.BytesIO(blob)).read("xl/worksheets/sheet1.xml"))
+    rows = [{re.sub(r"\d", "", c.get("r")): "".join(c.itertext()) for c in r.iter(ns + "c")}
+            for r in tree.iter(ns + "row")]
+    return [{name: r.get(col, "") for col, name in rows[0].items()} for r in rows[1:]]
+
+
+def suite_visits(res: Result) -> None:
+    """Визит — начался и не отменён, не неявка: строка, карточка, книга, фильтр и порядок говорят одно."""
+    with Server() as s:
+        c = Client(s.url).login()
+        pid = {}
+        for i, (name, (visits, *_)) in enumerate(VISITS.items()):
+            phone = f"0697700{i:02d}"
+            for day, status in visits:
+                add_appt(c, _d(day), f"{9 + i}:00", name, phone)
+                if status != "confirmed":
+                    aid = appt_id(c, _d(day), name)
+                    c.post_json(f"/api/schedule/appointments/{aid}/status?screen=panel", {"to": status})
+            pid[name] = pid_by_phone(c, phone)
+        con = sqlite3.connect(str(s.dir / "dental.db"))
+        try:
+            got = con.execute("SELECT patient_id, status FROM appointments ORDER BY id").fetchall()
+        finally:
+            con.close()
+        if not res.check("якорь: статусы записей легли в базу", sorted(got),
+                         sorted((pid[n], st) for n, (v, *_) in VISITS.items() for _, st in v)):
+            return
+
+        def rows(qs: str = "") -> list[dict]:
+            return _j(c.get("/api/patients" + qs))["data"]["rows"]
+
+        line = {r["id"]: r for r in rows()}
+        book = {r["Nume"]: r for r in _xl_rows(c.get("/admin/patients.xlsx").raw)}
+        word = {"fara_vizite": "Fără vizite", "inactiv": "Inactiv", "activ": "Activ"}
+        for name, (_, status, day, n) in VISITS.items():
+            r, x = line[pid[name]], book[name]
+            when = date.fromisoformat(_d(day)) if day is not None else None
+            dmy = when.strftime("%d.%m.%Y") if when else ""
+            data = _j(c.get(f"/api/patients/{pid[name]}/peek"))["data"]
+            html = data["html"]
+            res.check(f"{name}: строка — статус, последний визит, счёт",
+                      (r["status"], r["last"], r["n_visits"]), (status, dmy, n))
+            res.check(f"{name}: карточка — то же",
+                      (re.search(r"pl-badge \w+'>([^<]+)<", html).group(1),
+                       (re.search(r"Ultima vizită<span>([^<]+)<", html) or ["", ""])[1],
+                       int(re.search(r"pp-foot'>(\d+) ", html).group(1)), data["person"]["last"]),
+                      (word[status], dmy, n, dmy))
+            res.check(f"{name}: книга — то же",
+                      (x["Status"], x["Ultima vizită"], x["Vizite"]),
+                      (word[status], str((when - date(1899, 12, 30)).days) if when else "", str(n)))
+            res.check(f"{name}: врача называют все трое — и по неявке, и по будущей записи",
+                      (r["doctor"], x["Medic"], r["doctor"] in html),
+                      ("",) * 2 + (True,) if name == "anulat" else ("Dr. Activ Doi",) * 2 + (True,))
+        for st in word:
+            res.check(f"фильтр {st}: ровно те, у кого такой бейдж",
+                      {r["id"] for r in rows(f"?st={st}")}, {pid[n] for n, v in VISITS.items() if v[1] == st})
+        order = sorted(VISITS, key=lambda n: (VISITS[n][2] is None, -(VISITS[n][2] or 0), pid[n]))
+        res.check("порядок «Ultima vizită»: по настоящему визиту, не бывшие — в конце",
+                  [r["id"] for r in rows("?sort=last")], [pid[n] for n in order])
+        res.check("будущая запись видна и у того, кто ещё не был",
+                  [bool(line[pid[n]]["next"]) for n in ("viitor", "amestec", "neprezentat")], [True, True, False])
+        html = _j(c.get(f"/api/patients/{pid['viitor']}/peek"))["data"]["html"]
+        res.ok("карточка: будущая запись — блоком «Următoarea vizită»", "Următoarea vizită" in html, html[:200])
+
+
 # Поиск стойки: номер в любом виде, имя в любом порядке
 # слов, IDNP с начала. Запрос → кого находит (ключи засева `suite_search_forms`).
 SEARCH_FORMS = {
@@ -246,7 +332,7 @@ def suite_api(res: Result) -> None:
         res.ok("ближайший визит — dd.mm HH:MM", re.fullmatch(r"\d\d\.\d\d \d\d:\d\d", mar["next"]),
                f"{mar['next']!r}")
         res.check("долг, без прошлого визита", (mar["debt"], mar["last"], mar["n_visits"]),
-                  (1200, "", 1))
+                  (1200, "", 0))
         tur = by[p["turcanu"]]
         res.check("медик курант из фиши — «свой», дата рождения и возраст",
                   (tur["doctor"], tur["doctor_own"], tur["birth"], tur["phone"], tur["channel"]),

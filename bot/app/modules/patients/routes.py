@@ -1344,7 +1344,7 @@ async def _peek(pid: int) -> dict | None:
     visits = await db.patient_appointments(pid, 1000)
 
     live = [v for v in visits if v["status"] != "cancelled"]
-    past = [v for v in live if v["starts_at"] <= now]
+    past = [v for v in visits if v["starts_at"] <= now and v["status"] not in db.NOT_VISIT]
     future = [v for v in visits if v["status"] in LIVE_STATUSES and v["starts_at"] > now]
     lastv = max(past, key=lambda v: v["starts_at"]) if past else None
     nextv = min(future, key=lambda v: v["starts_at"]) if future else None
@@ -1362,13 +1362,14 @@ async def _peek(pid: int) -> dict | None:
         return f"<div class='pp-row'><span class='ic'>{_ic(icon)}</span>{txt}</div>"
 
     birth = _pl_dmy(p.get("birth_date")) if p.get("birth_date") else (p.get("birth_year") or "")
+    # врач — правилом строки списка (`db._PL_DOCTOR`): его называют и неявка, и будущая запись
     info = (line("phone", p.get("phone"), f"tel:{e(p['phone'] or '')}")
             + line("mail", p.get("email"), f"mailto:{e(p['email'] or '')}")
             + line("cal", f"{birth}" + (f" ({age} ani)" if age else "") if birth else "")
             + line("pin", p.get("address"))
             + line("shield", p.get("insurance"))
             + line("med", p.get("primary_doctor")
-                   or (lastv["doctor"] if lastv else "")))
+                   or (max(live, key=lambda v: v["starts_at"])["doctor"] if live else "")))
 
     # `last` — экран React красит этот блок серым
     last_block = ("<div class='pp-b last'><div class='pp-t'>Ultima vizită"
@@ -1439,7 +1440,7 @@ async def _peek(pid: int) -> dict | None:
   <a class='pl-btn' href='/admin/patient/{pid}'>Profil complet ›</a></div>
 <div class='pp-info'>{info}</div>
 {next_block}{last_block}{plan_block}{notes_block}{docs_block}
-<div class='pp-foot'>{len(live)} vizite în total</div>"""}
+<div class='pp-foot'>{len(past)} vizite în total</div>"""}
 
 
 @router.get("/admin/patients.xlsx")
