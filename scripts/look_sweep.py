@@ -149,6 +149,8 @@ def shoot(tag: str, styles: list[str], only: set[str] | None, menu: str = "brand
     out.mkdir(parents=True, exist_ok=True)
     card = shot_base.passport(ROOT, **shot_of(styles, only, menu, font, grid, at))
     shot_base.forget(out)
+    for old in [p for s in styles for p in (out / s).glob("*.png")]:
+        old.unlink()
     # часы стоят: перед каждым кадром сервер и страница возвращаются на `at`, и минуты ожидания,
     # опоздания и «прошло» в повестке одни у любого прогона
     with Clock(at) if at else nullcontext() as clock:
@@ -237,13 +239,26 @@ def refused(why: list[str], base: pathlib.Path) -> int:
     return REFUSED
 
 
+def unfinished(shots: pathlib.Path) -> list[str]:
+    """Сетки, где кадры есть, а паспорта нет: съёмка оборвалась, и кадры могут быть прошлыми."""
+    boxes = {p.parent.parent for p in shots.rglob("*.png") if p.parent.name != "diff"}
+    return [f"{b}: съёмка не закончена, паспорта нет" for b in sorted(boxes) if not shot_base.read(b)]
+
+
+def frames(shots: pathlib.Path) -> list[pathlib.Path]:
+    """Кадры, за которые отвечают паспорта: стиль от прошлой съёмки в ту же папку не в счёт."""
+    return [p for box in shot_base.folders(shots) for s in shot_base.read(box)["shot"]["styles"]
+            for p in sorted((box / s).glob("*.png"))]
+
+
 def compare(base_tag: str, new_tag: str, root: pathlib.Path = OUT, commit: str = "") -> int:
     base, new = root / base_tag, root / new_tag
     if not base.is_dir() or not new.is_dir():
         raise SystemExit(f"нет папки снимков: {base if not base.is_dir() else new}")
     shots = [f.relative_to(new) for f in shot_base.folders(new)]
-    why = [w for rel in shots
-           for w in shot_base.differs(shot_base.read(base / rel), shot_base.read(new / rel), ROOT, commit)]
+    why = unfinished(new)
+    why += [w for rel in shots
+            for w in shot_base.differs(shot_base.read(base / rel), shot_base.read(new / rel), ROOT, commit)]
     if why or not shots:
         return refused(why or [f"у {new} нет паспорта: съёмка не закончена"], base)
 
@@ -252,9 +267,7 @@ def compare(base_tag: str, new_tag: str, root: pathlib.Path = OUT, commit: str =
 
     diff_dir = new / "diff"
     red, seen, missing = [], 0, []
-    for p in sorted(new.rglob("*.png")):
-        if p.parent.name == "diff":
-            continue
+    for p in frames(new):
         rel = p.relative_to(new)
         q = base / rel
         if not q.exists():
@@ -316,9 +329,15 @@ def main() -> int:
         return compare(*a.compare, root=root, commit=a.base_commit)
     if not a.tag:
         ap.error("нужен --tag или --compare")
+    if a.against:
+        here, there = (root / a.tag).resolve(), (root / a.against).resolve()
+        if here.is_relative_to(there) or there.is_relative_to(here):
+            ap.error(f"--tag и --against — одна папка {there}: съёмка затёрла бы «до»")
     ready = shot_base.folders(root / a.against) if a.against else []
     if a.against and not ready:
         return refused(shot_base.differs(None, {}, ROOT), root / a.against)
+    if ready and not a.grid and unfinished(root / a.against):
+        return refused(unfinished(root / a.against), root / a.against)
     like = shot_base.read(ready[0])["shot"] if ready else {}
     try:
         grids = ([int(x) for x in a.grid.split(",") if x]
@@ -338,8 +357,8 @@ def main() -> int:
                                          **shot_of(styles, only, menu, font, g, at))]
         if why:
             return refused(why, root / a.against)
-        print(f"«до» — {root / a.against}: сетка {grids}, стили {','.join(styles)}, меню {menu}, "
-              f"часы {at:%Y-%m-%d %H:%M}" if at else f"«до» — {root / a.against}: часы настоящие")
+        clock = f"{at:%Y-%m-%d %H:%M}" if at else "настоящие"
+        print(f"«до» — {root / a.against}: сетка {grids}, стили {','.join(styles)}, меню {menu}, часы {clock}")
     for grid in grids:
         shoot(a.tag, styles, only, menu=menu, font=font, grid=grid, at=at, port=a.debug_port, root=root)
     return compare(a.against, a.tag, root, a.base_commit) if a.against else 0

@@ -889,7 +889,7 @@ _WAITER = ("import pathlib, sys, time; sys.path.insert(0, sys.argv[1]); import d
 _LAND_PROBE = ("import sys; sys.path.insert(0, sys.argv[1]); import dev; "
                "print(type(dev.take_landing('land b', wait=False)).__name__)")
 _LANDING = ("import sys, time; sys.path.insert(0, sys.argv[1]); import dev; "
-            "got = dev.take_landing('land b'); print('сажаю', flush=True); time.sleep(1.5); got.release()")
+            "got = dev.take_landing('land b', wait=False); print('сажаю', flush=True); time.sleep(1.5); got.release()")
 
 
 def _stranger(code: str, *args, who: str = "сосед") -> subprocess.Popen:
@@ -2407,7 +2407,8 @@ def suite_shot_base(res: Result) -> None:
         said("«до» снято не по всем экранам — отказ", sb.refuse(before("few", only=["patients"]), repo, **shot), "экраны")
 
         write({"scripts/grid_seed.py": "другой засев\n"})
-        said("засев в ветке другой — отказ с файлом", sb.refuse(wave, repo, **shot), "grid_seed.py")
+        said("засев в ветке другой — отказ с файлом и выходом", sb.refuse(wave, repo, **shot),
+             "grid_seed.py", "переснять")
         git("checkout", "-q", "--", "scripts/grid_seed.py")
         own = tmp / "stand.py"
         own.write_text("1", encoding="utf-8")
@@ -2463,6 +2464,26 @@ def _look_sweep_checks(res: Result, sb, repo: pathlib.Path, tmp: pathlib.Path) -
         code, out = call("--tag", "after2", "--against", str(base), "--clock", "10:00")
         res.check("своё условие спорит с «до» — отказ до съёмки", (code, shot), (ls.REFUSED, []))
         res.ok("…словами: часы «до» и свои", "2026-12-01 09:15" in out and "10:00" in out, out)
+        for tag in ("before", "before/g8"):
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                try:
+                    call("--tag", tag, "--against", str(base))
+                except SystemExit as e:
+                    res.check(f"«после» в папку «до» ({tag}) — отказ до съёмки", (e.code, shot), (2, []))
+            res.ok("…словами", "затёрла бы" in err.getvalue(), err.getvalue())
+        for name in ("after/g8/clar/old.png", "after/g8/calm/old.png", "before/g15/clar/day.png"):
+            (shots / name).parent.mkdir(parents=True, exist_ok=True)
+            (shots / name).write_bytes(b"")
+        call("--tag", "after", "--against", str(base))
+        res.check("кадр прошлой съёмки в снимаемом стиле убран", (shots / "after/g8/clar/old.png").exists(), False)
+        (shots / "after/g8/clar/day.png").write_bytes(b"")
+        res.check("кадры стиля, которого нет в паспорте, не сверяются",
+                  [p.relative_to(shots).as_posix() for p in ls.frames(shots / "after")], ["after/g8/clar/day.png"])
+        sb.forget(base / "g15")
+        code, out = call("--tag", "after4", "--against", str(base))
+        res.check("у «до» сетка недоснята — отказ, а не сверка одной второй", (code, shot), (ls.REFUSED, []))
+        res.ok("…названа сетка", "g15" in out, out)
+        sb.write(base / "g15", {**sb.read(base / "g8"), "shot": {**sb.read(base / "g8")["shot"], "grid": 15}})
         code, out = call("--tag", "after3", "--against", str(tmp / "nothing"))
         res.check("папки «до» нет — отказ до съёмки", (code, shot), (ls.REFUSED, []))
 
@@ -2476,6 +2497,12 @@ def _look_sweep_checks(res: Result, sb, repo: pathlib.Path, tmp: pathlib.Path) -
             pass
         res.check("съёмка оборвалась — паспорта у папки больше нет", sb.read(shots / "after" / "g15"), None)
         ls.compare = saved["compare"]
+        (shots / "after/g15/clar").mkdir(parents=True, exist_ok=True)
+        (shots / "after/g15/clar/day.png").write_bytes(b"")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            res.check("сетка «после» недоснята — отказ, хоть вторая и готова",
+                      ls.compare("before", "after", root=shots), ls.REFUSED)
+        res.ok("…названа", "g15: съёмка не закончена" in out.getvalue(), out.getvalue())
         (shots / "after" / "g8").mkdir(parents=True, exist_ok=True)
         with contextlib.redirect_stdout(io.StringIO()):
             res.check("--compare с недоснятой папкой — отказ", ls.compare("after", "before", root=shots), ls.REFUSED)

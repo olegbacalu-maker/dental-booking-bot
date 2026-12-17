@@ -111,7 +111,7 @@ def differs(before: dict | None, after: dict, root: pathlib.Path, commit: str = 
     stand = sorted(n for n in before["stand"].keys() | after["stand"].keys()
                    if before["stand"].get(n) != after["stand"].get(n))
     if stand:
-        why.append(f"стенд или засев другой: {_names(stand)}")
+        why.append(f"стенд или засев другой: {_names(stand)} — переснять «до» кодом основания с файлами стенда ветки")
     for key in {**before["shot"], **after["shot"]}:
         said = _shot_differs(key, before["shot"].get(key), after["shot"].get(key))
         if said:
