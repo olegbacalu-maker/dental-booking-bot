@@ -385,6 +385,18 @@ describe('PatientCardScreen', () => {
     expect(opens()).toBe(1)
   })
 
+  it.each([
+    ['не был, но процедура закрыта', { visits: 0, done: 1 }, '1 procedură finalizată'],
+    ['один визит', { visits: 1, done: 0 }, '1 vizită · ultima 17.09.2026 (ieri)'],
+    ['не был и ничего не закрыто', { visits: 0, done: 0 }, undefined],
+  ])('итог визитов: %s', async (_, kpi, said) => {
+    const last = kpi.visits ? CARD.hero.last : null
+    serve({ ...CARD, kpi: { ...CARD.kpi, ...kpi }, hero: { ...CARD.hero, last, days_ago: last ? 1 : null } })
+    open()
+    await screen.findByText('Istoric vizite')
+    expect(document.querySelector('.dp-vsum')?.textContent).toBe(said)
+  })
+
   it('вкладки плана: Finalizate показывает закрытые, Toate — всё', async () => {
     serve()
     open('/admin/patient/5?tab=plan')

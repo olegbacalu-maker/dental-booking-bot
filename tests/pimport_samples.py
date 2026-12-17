@@ -171,6 +171,11 @@ CSV_RO_1250 = ("Nume;Prenume;Telefon\r\n"
                "Ţurcanu;Ştefan;069555115\r\n"
                "Bălan;Ion;079555116\r\n"
                "Râşcanu;Călin;068555117\r\n")
+CSV_SETMORE = ("Name,Email,Email1,Phone,Phone1,Company,Address,Notes\n"
+               "Proba Alina,alina@example.md,,+37369555201,,,\"str. Test 1, Chișinău\",\n"
+               "Proba Boris,,,+37369555202,+37322555203,,,preferă dimineața\n"
+               "Proba Corina,,,,+37369555204,,,\n"
+               "Proba Denis,,,+37369555205,,,,\n")
 
 
 # Стили книги со временем: (номер формата, свой код формата или "").

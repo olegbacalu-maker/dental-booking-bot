@@ -109,7 +109,7 @@ async def pick_rows(ids: list[int]) -> list[dict]:
     rows = await _fetch(
         f"""SELECT p.id, p.name, p.phone, p.birth_year, p.birth_date, p.file_no,
                    (SELECT MAX(a.starts_at) FROM appointments a
-                     WHERE a.patient_id = p.id AND a.status <> 'cancelled'
+                     WHERE a.patient_id = p.id AND a.{db._PL_VISIT}
                        AND a.starts_at <= ?) AS last_at
               FROM patients p
              WHERE p.id IN ({marks}) AND p.session_key NOT LIKE 'anon:%'""",

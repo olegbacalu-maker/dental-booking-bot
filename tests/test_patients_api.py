@@ -1,10 +1,14 @@
 """Список пациентов (`GET /api/patients`): отбор, порядок и страница считаются в базе; выдача записана буквально."""
+import io
 import json
 import re
 import sqlite3
 import urllib.parse
+import xml.etree.ElementTree as ET
+import zipfile
+from datetime import date
 
-from harness import Client, Result, Server, new_patient, pid_by_phone
+from harness import Client, Result, Server, add_appt, appt_id, new_patient, pid_by_phone
 from test_admin import _d
 from test_settings_api import NO_KEY, _j
 
@@ -78,7 +82,8 @@ QUERIES = {
     "st=atentie": (["ganea"], 1, 1), "st=tratament": (["ionescu"], 1, 1),
     "st=arhivat": (["ciobanu"], 1, 1),
     "st=activ": (["popescu", "ganea", "ionescu"], 3, 1),
-    "st=inactiv": (["balan", "marin", "turcanu", "mass"], 11, 1),
+    "st=inactiv": (["balan"], 1, 1),
+    "st=fara_vizite": (["marin", "turcanu", "mass"], 10, 1),
     "med=-": (["mass"], 8, 1),
     "med=Dr.+Activ+Trei": (["ganea", "turcanu"], 2, 1),
     "med=Dr.+Activ+Doi&sort=name": (["popescu", "balan", "ionescu", "marin"], 4, 1),
@@ -88,14 +93,14 @@ QUERIES = {
     "per=10&page=2": (["mass[4:]"], 14, 2), "per=10&page=99": (["mass[4:]"], 14, 2),
     "per=7": (_DEFAULT, 14, 1),
     "per=50&sort=debt": (["marin", "balan", "ganea", "ionescu", "turcanu", "mass", "popescu"], 14, 1),
-    "q=Pacient&st=inactiv&sort=name": (["mass"], 8, 1),
-    "st=inactiv&dat=da": (["marin"], 1, 1),
+    "q=Pacient&st=fara_vizite&sort=name": (["mass"], 8, 1), "q=Pacient&st=inactiv": ([], 0, 1),
+    "st=fara_vizite&dat=da": (["marin"], 1, 1),
     "med=-&per=10&page=2": (["mass"], 8, 1),
 }
 # статус строки выводится из данных (`_pl_status`): архив, предупреждение, план,
-# давность визита; у восьми «Pacient Masiv» визитов нет — неактивны
+# давность визита; у «Pacient Masiv» визитов нет, у Marin он только впереди
 STATUSES = {"balan": "inactiv", "ganea": "atentie", "ionescu": "tratament", "ciobanu": "arhivat",
-            "marin": "inactiv", "popescu": "activ", "turcanu": "inactiv", "mass": "inactiv"}
+            "marin": "fara_vizite", "popescu": "activ", "turcanu": "fara_vizite", "mass": "fara_vizite"}
 
 
 def _expand(p: dict, names: list) -> list[int]:
@@ -145,8 +150,16 @@ def suite_list(res: Result) -> None:
         res.check("статусы — порядок словаря и слова",
                   [(x["id"], x["label"]) for x in sm["statuses"]],
                   [("arhivat", "Arhivat"), ("atentie", "Necesită atenție"),
-                   ("tratament", "În tratament"), ("inactiv", "Inactiv"), ("activ", "Activ")])
-        peek = _j(c.get(f"/api/patients/{p['ionescu']}/peek"))["data"]["html"]
+                   ("tratament", "În tratament"), ("fara_vizite", "Fără vizite"), ("inactiv", "Inactiv"),
+                   ("activ", "Activ")])
+        marin = next(r for r in _j(c.get("/api/patients?q=Marin"))["data"]["rows"])
+        res.ok("записан, но ещё не был: «Fără vizite», а дата записи — в строке",
+               (marin["status"], marin["last"]) == ("fara_vizite", "") and marin["next"] != "", str(marin))
+        res.ok("предпросмотр: тот же статус, что у строки",
+               re.search(r"<span class='pl-badge off'>Fără vizite</span>",
+                         _j(c.get(f"/api/patients/{p['marin']}/peek"))["data"]["html"]) is not None)
+        data = _j(c.get(f"/api/patients/{p['ionescu']}/peek"))["data"]
+        peek = data["html"]
         res.ok("предпросмотр — сводка фиши словами сервера: имя, статус, план",
                "Maria Ionescu" in peek and "În tratament" in peek and "Plan de tratament" in peek,
                peek[:200])
@@ -157,6 +170,136 @@ def suite_list(res: Result) -> None:
                              peek, re.S),
                   [(f"/admin/patient/{pid}?tab=date&amp;edit=1", "Editează"),
                    (f"/admin/patient/{pid}", "Profil complet")])
+        res.check("предпросмотр: кнопка записи одна и раньше прочих",
+                  re.findall(r"(data-book|Editează|Profil complet)", peek),
+                  ["data-book", "Editează", "Profil complet"])
+        row = next(r for r in _j(c.get("/api/patients?q=Ionescu"))["data"]["rows"] if r["id"] == pid)
+        res.check("предпросмотр: пациент для окна записи — те же поля, что у строки списка",
+                  data["person"], {k: row[k] for k in ("id", "name", "phone", "year", "file_no", "last")})
+        res.check("предпросмотр: год рождения и пустой телефон",
+                  {k: _j(c.get(f"/api/patients/{p['turcanu']}/peek"))["data"]["person"][k]
+                   for k in ("phone", "year", "last")}, {"phone": "", "year": "2003", "last": ""})
+        arh = _j(c.get(f"/api/patients/{p['ciobanu']}/peek"))["data"]
+        res.ok("предпросмотр: у архивной фиши нет ни пациента, ни кнопки записи",
+               arh["person"] is None and "data-book" not in arh["html"] and "Editează" in arh["html"], str(arh["person"]))
+        c.post_json(f"/api/patients/{p['turcanu']}/alerts", {"kind": "allergy", "text": "Latex"})
+        never = {r["id"]: r["status"] for r in _j(c.get("/api/patients?st=fara_vizite"))["data"]["rows"]}
+        res.check("ни разу не был и с аллергией: бейдж «atenție», а под фильтром «Fără vizite» — есть",
+                  (never.get(p["turcanu"]), never.get(p["marin"])), ("atentie", "fara_vizite"))
+
+
+# Кто что прожил: [(день, статус)], дальше — чего ждём: статус строки, день последнего визита, сколько визитов
+VISITS = {
+    "neprezentat": ([(-3, "noshow")], "fara_vizite", None, 0),
+    "anulat": ([(-3, "cancelled")], "fara_vizite", None, 0),
+    "viitor": ([(3, "confirmed")], "fara_vizite", None, 0),
+    "demult": ([(-400, "done"), (-4, "noshow")], "inactiv", -400, 1),
+    "nemarcat": ([(-5, "confirmed")], "activ", -5, 1),
+    "asteapta": ([(-6, "waiting")], "activ", -6, 1),
+    "cabinet": ([(-7, "arrived")], "activ", -7, 1),
+    "amestec": ([(-30, "done"), (-9, "confirmed"), (-2, "noshow"), (-1, "cancelled"), (4, "confirmed")],
+                "activ", -9, 2),
+}
+
+
+def _xl_rows(blob: bytes) -> list[dict]:
+    """Строки книги словарями «колонка → текст ячейки»."""
+    ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    tree = ET.fromstring(zipfile.ZipFile(io.BytesIO(blob)).read("xl/worksheets/sheet1.xml"))
+    rows = [{re.sub(r"\d", "", c.get("r")): "".join(c.itertext()) for c in r.iter(ns + "c")}
+            for r in tree.iter(ns + "row")]
+    return [{name: r.get(col, "") for col, name in rows[0].items()} for r in rows[1:]]
+
+
+def suite_visits(res: Result) -> None:
+    """Визит — начался и не отменён, не неявка: список, карточка, книга, фиша и окно записи говорят одно."""
+    with Server() as s:
+        c = Client(s.url).login()
+        pid = {}
+        for i, (name, (visits, *_)) in enumerate(VISITS.items()):
+            phone = f"0697700{i:02d}"
+            for day, status in visits:
+                add_appt(c, _d(day), f"{9 + i}:00", name, phone)
+                if status != "confirmed":
+                    aid = appt_id(c, _d(day), name)
+                    c.post_json(f"/api/schedule/appointments/{aid}/status?screen=panel", {"to": status})
+            pid[name] = pid_by_phone(c, phone)
+        con = sqlite3.connect(str(s.dir / "dental.db"))
+        try:
+            got = con.execute("SELECT patient_id, status FROM appointments ORDER BY id").fetchall()
+        finally:
+            con.close()
+        if not res.check("якорь: статусы записей легли в базу", sorted(got),
+                         sorted((pid[n], st) for n, (v, *_) in VISITS.items() for _, st in v)):
+            return
+
+        def rows(qs: str = "") -> list[dict]:
+            return _j(c.get("/api/patients" + qs))["data"]["rows"]
+
+        line = {r["id"]: r for r in rows()}
+        book = {r["Nume"]: r for r in _xl_rows(c.get("/admin/patients.xlsx").raw)}
+        word = {"fara_vizite": "Fără vizite", "inactiv": "Inactiv", "activ": "Activ"}
+        for name, (_, status, day, n) in VISITS.items():
+            r, x = line[pid[name]], book[name]
+            when = date.fromisoformat(_d(day)) if day is not None else None
+            dmy = when.strftime("%d.%m.%Y") if when else ""
+            data = _j(c.get(f"/api/patients/{pid[name]}/peek"))["data"]
+            html = data["html"]
+            res.check(f"{name}: строка — статус, последний визит, счёт",
+                      (r["status"], r["last"], r["n_visits"]), (status, dmy, n))
+            res.check(f"{name}: карточка — то же",
+                      (re.search(r"pl-badge \w+'>([^<]+)<", html).group(1),
+                       (re.search(r"Ultima vizită<span>([^<]+)<", html) or ["", ""])[1],
+                       int(re.search(r"pp-foot'>(\d+) ", html).group(1)), data["person"]["last"]),
+                      (word[status], dmy, n, dmy))
+            res.check(f"{name}: книга — то же",
+                      (x["Status"], x["Ultima vizită"], x["Vizite"]),
+                      (word[status], str((when - date(1899, 12, 30)).days) if when else "", str(n)))
+            res.check(f"{name}: врача называют все трое — и по неявке, и по будущей записи",
+                      (r["doctor"], x["Medic"], r["doctor"] in html),
+                      ("",) * 2 + (True,) if name == "anulat" else ("Dr. Activ Doi",) * 2 + (True,))
+            f = _j(c.get(f"/api/patients/{pid[name]}"))["data"]
+            res.check(f"{name}: фиша — последний визит, давность, счёт",
+                      ((f["hero"]["last"] or {}).get("date", ""), f["hero"]["days_ago"], f["kpi"]["visits"]),
+                      (dmy, None if day is None else -day, n))
+            had = [st for _, st in VISITS[name][0]]
+            res.check(f"{name}: история фиши — все записи, и неявка, и отменённая",
+                      (sorted(v["status"] for v in f["visits"]["history"]), f["visits"]["n_total"],
+                       len(f["visits"]["live"]), f["kpi"]["canc"]),
+                      (sorted(had), len(had), len(had) - had.count("cancelled"), had.count("cancelled")))
+            recent = _j(c.post_json("/api/schedule/pick/recent", {"here": pid[name]}))["data"]["rows"][0]
+            match = _j(c.post_json("/api/schedule/pick/match", {"phone": r["phone"], "name": name}))["data"]
+            res.check(f"{name}: окно записи — «Recenți» и совпадения по телефону и имени",
+                      [(x["id"], x["last"]) for x in (recent, match["phone"], *match["name"])],
+                      [(pid[name], dmy)] * 3)
+        for st in word:
+            res.check(f"фильтр {st}: ровно те, у кого такой бейдж",
+                      {r["id"] for r in rows(f"?st={st}")}, {pid[n] for n, v in VISITS.items() if v[1] == st})
+        order = sorted(VISITS, key=lambda n: (VISITS[n][2] is None, -(VISITS[n][2] or 0), pid[n]))
+        res.check("порядок «Ultima vizită»: по настоящему визиту, не бывшие — в конце",
+                  [r["id"] for r in rows("?sort=last")], [pid[n] for n in order])
+        res.check("будущая запись видна и у того, кто ещё не был",
+                  [bool(line[pid[n]]["next"]) for n in ("viitor", "amestec", "neprezentat")], [True, True, False])
+        html = _j(c.get(f"/api/patients/{pid['viitor']}/peek"))["data"]["html"]
+        res.ok("карточка: будущая запись — блоком «Următoarea vizită»", "Următoarea vizită" in html, html[:200])
+
+        # столько визитов окнами записи не засеять: дописываются в базу уже закрытыми
+        con, said, have = sqlite3.connect(str(s.dir / "dental.db")), {}, 0
+        try:
+            for n in (0, 1, 2, 19, 20, 21, 101, 120):
+                con.executemany("INSERT INTO appointments (patient_id, service, doctor, starts_at, status, source, created_at)"
+                                " VALUES (?, 'Consultație', 'Dr. Activ Doi', ?, 'done', 'manual', '2020-01-01')",
+                                [(pid["anulat"], f"2020-01-01T08:{k // 60:02d}:{k % 60:02d}+00:00") for k in range(have, n)])
+                con.commit()
+                have = n
+                html = _j(c.get(f"/api/patients/{pid['anulat']}/peek"))["data"]["html"]
+                said[n] = re.search(r"pp-foot'>([^<]+)<", html).group(1)
+        finally:
+            con.close()
+        res.check("карточка: число визитов по-румынски", said, {
+            0: "0 vizite în total", 1: "1 vizită în total", 2: "2 vizite în total", 19: "19 vizite în total",
+            20: "20 de vizite în total", 21: "21 de vizite în total", 101: "101 vizite în total",
+            120: "120 de vizite în total"})
 
 
 # Поиск стойки: номер в любом виде, имя в любом порядке
@@ -221,7 +364,7 @@ def suite_api(res: Result) -> None:
         res.ok("ближайший визит — dd.mm HH:MM", re.fullmatch(r"\d\d\.\d\d \d\d:\d\d", mar["next"]),
                f"{mar['next']!r}")
         res.check("долг, без прошлого визита", (mar["debt"], mar["last"], mar["n_visits"]),
-                  (1200, "", 1))
+                  (1200, "", 0))
         tur = by[p["turcanu"]]
         res.check("медик курант из фиши — «свой», дата рождения и возраст",
                   (tur["doctor"], tur["doctor_own"], tur["birth"], tur["phone"], tur["channel"]),

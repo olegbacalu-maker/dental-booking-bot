@@ -1,5 +1,6 @@
 import type { ServerNotice } from '../../components/Notice'
 import { api, type ApiResult } from '../../services/api'
+import type { PickRow } from '../schedule/PatientPick'
 
 /* Формы ответов — bot/app/modules/patients/api.py. Даты уже в поясе клиники и
    в виде, в каком их читает стойка; статус, врач и инициалы выведены на
@@ -14,6 +15,9 @@ export interface PatientRow {
   email: string
   channel: string
   birth: string
+  /** Год рождения и номер дела — подписи пациента в окне записи. */
+  year: string
+  file_no: string
   age: number | null
   doctor: string
   /** Врач из фиши (true) или выведенный из последнего визита (false). */
@@ -140,6 +144,7 @@ export const patients = {
     api.get<PatientsPage>(`/patients${filtersToQuery(f)}`, signal ? { signal } : {}),
   summary: (signal?: AbortSignal) =>
     api.get<PatientsSummary>('/patients/summary', signal ? { signal } : {}),
-  peek: (id: number) => api.get<{ html: string }>(`/patients/${id}/peek`),
+  /** `person` — кого записывает «Programează» сводки; у архивной фиши `null`, кнопки в разметке нет. */
+  peek: (id: number) => api.get<{ html: string; person: PickRow | null }>(`/patients/${id}/peek`),
   create: (form: NewPatient) => api.post<{ id: number; url: string }>('/patients', form),
 }

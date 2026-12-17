@@ -385,10 +385,10 @@ describe('оболочка — сайдбар, крошки, шапка, пои�
 
   it('«+ Programare nouă» вне дня журнала — окно на месте, без перехода и без документа', async () => {
     const { router } = openClinic()
-    /* форма окна — день без даты («сегодня» сервера); отказ сети — плашка */
+    /* форма окна — день без даты (его выбирает сервер); отказ сети — плашка */
     await act(async () => { nativeClick(screen.getByText('Programare nouă')) })
     await waitFor(() => expect(document.querySelector('.toastbox[data-kind=err]')).not.toBeNull())
-    expect(get).toHaveBeenCalledWith('/schedule/day', expect.anything())
+    expect(get).toHaveBeenCalledWith('/schedule/day?screen=new_appt', expect.anything())
     expect(router.state.location.pathname + router.state.location.search + router.state.location.hash).toBe(CLINIC_URL)
     expect(fetchDoc).not.toHaveBeenCalled()
     expect(leave).not.toHaveBeenCalled()

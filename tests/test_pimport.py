@@ -283,6 +283,29 @@ def suite_read(res: Result) -> None:
     res.check("непрочитанное остаётся непрочитанным", (ph(["12345"]), ph(["060 000"])),
               (([], [("tel_bad", "12345")]), ([], [("tel_bad", "060 000")])))
 
+    sci = ["3.73691112E+10", "3.73691E+10", "3,73691E+10", "3,73691112E+10", "3.73691E10", "3.73691e+10", "4E+10"]
+    res.check("номер, который Excel сохранил как «3.73691E+10», номером не становится — ни одной его цифры",
+              [ph([x]) for x in sci], [([], [("tel_excel", x)]) for x in sci])
+    res.check("испорчен один номер ячейки — второй прочитан",
+              [ph([x]) for x in ("3,73691E+10, 069555101", "069555101 / 3.73691E+10", "+3.73691E+10; 022555104")],
+              [(["069555101"], [("tel_excel", "3,73691E+10")]), (["069555101"], [("tel_excel", "3.73691E+10")]),
+               (["022555104"], [("tel_excel", "3.73691E+10")])])
+    whole = S.excel_book([("S", [["Nume", "Telefon", "IDNP"], ["Test Unu", 37369555101.0, 2001234567891.0],
+                                 ["Test Doi", "3.73691E+10", "2.0012345678E+12"],
+                                 ["Test Trei", "", "2.001234567E+12"]], [])])
+    _t, _r, recs = recs_of(whole)
+    res.check("то же число в ячейке .xlsx целое: телефон и IDNP читаются до последней цифры",
+              (recs[0]["phone"], recs[0]["idnp"], recs[0]["notes_w"]), ("069555101", "2001234567891", []))
+    res.check("испорченные телефон и IDNP: фиша без них, слова свои, в заметки цифры не уходят",
+              [(x["err"], x["phone"], x["idnp"], x["notes"], x["notes_w"]) for x in recs[1:]],
+              [("", "", "", "", [("tel_excel", "3.73691E+10"), ("idnp_excel", "2.0012345678E+12")]),
+               ("", "", "", "", [("idnp_excel", "2.001234567E+12")])])
+    _t, _r, recs = recs_of("Nume;Telefon\nTest Unu;3,73691E+10\n".encode(), "a.csv")
+    pi.analyse(recs, [], [])
+    res.check("строка с испорченным телефоном — «Cu observații», причина словами",
+              (pi.group_of(recs[0]), [pi.why(*n) for n in recs[0]["notes_w"]]),
+              ("noted", ["telefon stricat de Excel („3,73691E+10”) — luați numărul din fișierul original"]))
+
     res.check("шапка «как в жизни»: «Дата рожд.» и «Notă» узнаются, «Vârstă» и «Nr.» — нет",
               g(["Nr.", "ФИО", "Tel.", "Дата рожд.", "IDNP", "Пол", "Адрес", "Notă", "Vârstă"]),
               {1: "full", 2: "phone", 3: "birth", 4: "idnp", 5: "gender", 6: "address", 7: "notes"})
@@ -297,6 +320,23 @@ def suite_read(res: Result) -> None:
               g(["Nume", "Locul nașterii", "Место рождения", "Nota medicului", "Data programării",
                  "Data nașterii", "Medic curant"]),
               {0: "full", 3: "notes", 4: "appt", 5: "birth", 6: "doctor"})
+
+    setmore = ["Name", "Email", "Email1", "Phone", "Phone1", "Company", "Address", "Notes"]
+    res.check("шапка Setmore: «Phone1» — второй телефон, «Email1» и «Company» не назначены",
+              g(setmore), {0: "full", 1: "email", 3: "phone", 4: "phone2", 6: "address", 7: "notes"})
+    res.check("второй телефон: цифра слитно и через пробел",
+              [g(["Nume", "Telefon", h]).get(2) for h in ("Phone1", "phone 1", "PHONE2", "Phone 2", "Phone_2",
+                                                          "Telefon 2", "telefon2", "Tel. 2", "tel2", "Тел2")],
+              ["phone2"] * 10)
+    res.check("«Phone1» без «Phone» — основной; число рядом со словом и чужая цифра — не телефон",
+              [g(["Name", h]).get(1) for h in ("Phone1", "Phone12", "Email1", "Notes1")], ["phone", None, None, None])
+    _t, r, recs = recs_of(S.CSV_SETMORE.encode(), "setmore.csv")
+    res.check("выгрузка Setmore: пустая «Phone1» молчит, второй номер — в заметки, один «Phone1» — телефон",
+              [(x["name"], x["phone"], x["email"], x["notes"], x["notes_w"]) for x in recs],
+              [("Proba Alina", "069555201", "alina@example.md", "", []),
+               ("Proba Boris", "069555202", "", "Tel. 2: 022555203; preferă dimineața", [("tel_more", "")]),
+               ("Proba Corina", "069555204", "", "", []),
+               ("Proba Denis", "069555205", "", "", [])])
 
     book = S.excel_book([("S", [["Nume", "Telefon", "Data nașterii", "Notă"],
                                 ["Ianuarie 2024"],
@@ -658,14 +698,14 @@ def suite_import(res: Result) -> None:
         res.check("канал фиши импорта: строка списка, шапка фиши, пункт фильтра словами",
                   (_find(c, "Testescu1 Ana")[0]["channel"], prof["channel"],
                    [(x["id"], x["label"]) for x in sm["channels"]]),
-                  ("excel", "Import Excel", [("manual", "Recepție"), ("excel", "Import Excel")]))
-        res.check("фильтр «Import Excel» — 19 фиш файла, «Recepție» — заведённая руками",
+                  ("excel", "Import din fișier", [("manual", "Recepție"), ("excel", "Import din fișier")]))
+        res.check("фильтр «Import din fișier» — 19 фиш файла, «Recepție» — заведённая руками",
                   (_j(c.get("/api/patients?ch=excel&per=50"))["data"]["total"],
                    [r["name"] for r in _j(c.get("/api/patients?ch=manual&per=50"))["data"]["rows"]]),
                   (19, ["Testescu0 Ana"]))
         sheet = _sheet_text(c.get("/admin/patients.xlsx").raw)
         res.ok("книга Excel: колонка «Canal» — подпись словаря целиком",
-               "Import Excel</t>" in sheet and "Recepție</t>" in sheet, sheet[:300])
+               "Import din fișier</t>" in sheet and "Recepție</t>" in sheet, sheet[:300])
         imp = _j(c.get("/api/pimport"))["data"]["imports"]
         res.check("запись об импорте: файл, счётчики, можно отменить",
                   [(x["file"], x["rows"], x["created"], x["skipped"], x["undone"], x["can_undo"])

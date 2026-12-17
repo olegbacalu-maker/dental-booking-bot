@@ -2687,6 +2687,19 @@ dialog.dp-about { width: 460px; }
 .dp-react-root .dp-pl-tbl tbody tr:last-child td { border-bottom: 0; }
 .dp-react-root .dp-pl-tbl .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dp-react-root .dp-pl-tbl .dim { color: var(--text3); }
+/* ширина не по содержимому: после записи у пациента появляется врач и меняется статус, а колонки стоят */
+.dp-react-root .dp-pl-tbl .dp-pl-doc { width: 150px; min-width: 150px; }
+.dp-react-root .dp-pl-tbl .dp-pl-st { min-width: 110px; white-space: nowrap; }
+.dp-react-root .dp-pl-docn {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; width: 118px;
+  line-height: 20px; overflow-wrap: anywhere;
+}
+/* место под кнопку записи взято у полей: на 1366 таблица по-прежнему входит без прокрутки вбок */
+@media (max-width: 1700px) {
+  .dp-react-root .dp-pl-tbl th, .dp-react-root .dp-pl-tbl td { padding-left: 10px; padding-right: 10px; }
+  .dp-react-root .dp-pl-tbl .dp-pl-doc { width: 128px; min-width: 128px; }
+  .dp-react-root .dp-pl-docn { width: 108px; }
+}
 .dp-react-root .dp-pl-tbl td small.nx { display: block; color: var(--teal-d); font-weight: 600; font-size: var(--fs-s); }
 .dp-react-root .dp-pl-tbl .chip { height: 22px; }
 .dp-react-root .dp-pl-who {
@@ -2698,8 +2711,24 @@ dialog.dp-about { width: 460px; }
   width: 40px; height: 40px; flex: 0 0 40px; border-radius: 50%; background: var(--teal); color: var(--on-teal);
   font-size: var(--fs-s); font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
 }
+.dp-react-root .dp-pl-cell { display: flex; align-items: center; gap: 8px; }
+.dp-react-root .dp-pl-cell .dp-pl-who { min-width: 0; }
+/* место кнопки записи занято всегда: появляясь, она не двигает ни имя, ни соседние колонки */
+.dp-react-root .dp-pl-book {
+  flex: 0 0 var(--h-ctl-s); width: var(--h-ctl-s); height: var(--h-ctl-s); margin-left: auto; padding: 0; display: inline-flex;
+  align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--r-ctl);
+  background: var(--panel); color: var(--teal-d); cursor: pointer; opacity: 0;
+  transition: opacity var(--dur-fast) ease, border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+.dp-react-root .dp-pl-book svg { width: 18px; height: 18px; }
+.dp-react-root .dp-pl-tbl tr:hover .dp-pl-book, .dp-react-root .dp-pl-book:focus-visible { opacity: 1; }
+.dp-react-root .dp-pl-book:hover { border-color: var(--teal); background: var(--teal-soft); }
+.dp-react-root .dp-pl-book:focus-visible { outline: none; box-shadow: var(--ring); }
+/* палец наводить не умеет, а ПК с мышью и сенсором отвечает `hover: hover`: невидимая кнопка ловила бы тапы */
+@media (hover: none), (any-pointer: coarse) { .dp-react-root .dp-pl-book { opacity: 1; } }
 .dp-react-root .dp-pl-nm { min-width: 0; line-height: 18px; }
 .dp-react-root .dp-pl-nm b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+@media (max-width: 1000px), (min-width: 1401px) and (max-width: 1700px) { .dp-react-root .dp-pl-nm b { max-width: 216px; } }
 .dp-react-root .dp-pl-nm small { display: block; font-size: var(--fs-m); color: var(--text3); }
 .dp-react-root .pl-empty .dp-btn { width: auto; margin-top: 6px; }
 /* KPI «Total pacienți» — маленькая карточка под предпросмотром */
@@ -2716,10 +2745,10 @@ dialog.dp-about { width: 460px; }
 .dp-react-root .dp-pl-kpi-v small { font-size: var(--fs-m); font-weight: 600; color: var(--text3); margin-left: 6px; }
 .dp-react-root .dp-pl-kpi-v small .up { color: var(--green-t); }
 .dp-react-root .dp-pl-kpi-v small .dn { color: var(--red-t); }
-/* предпросмотр — разметка сервера (_peek_html), вид по макету: аватар 56,
-   имя, чип, строки с иконками, «Ultima vizită» серым блоком, две кнопки */
+/* предпросмотр — разметка сервера (`routes._peek`); место имени — на две строки: кнопки под ним стоят
+   на одном месте у любого пациента */
 .dp-react-root .ppanel { padding: 20px; box-shadow: var(--sh); }
-.dp-react-root .ppanel .pp-head { gap: 14px; margin-bottom: 16px; }
+.dp-react-root .ppanel .pp-head { gap: 14px; margin-bottom: 14px; min-height: 81px; }
 .dp-react-root .ppanel .pp-av { width: 56px; height: 56px; flex-basis: 56px; font-size: var(--fs-l); font-weight: 700; background: var(--teal); }
 .dp-react-root .ppanel .pp-id b { font-size: var(--fs-h3); line-height: 27px; letter-spacing: 0; }
 .dp-react-root .ppanel .pl-badge {
@@ -2737,9 +2766,8 @@ dialog.dp-about { width: 460px; }
 }
 .dp-react-root .ppanel .pp-b.last b { font-size: var(--fs-l); font-weight: 600; margin-top: 6px; }
 .dp-react-root .ppanel .pp-b.last small { font-size: var(--fs-m); }
-.dp-react-root .ppanel .pp-foot { gap: 10px; }
 .dp-react-root .ppanel .pp-btns .pl-btn {
-  flex: 1 1 auto; height: var(--h-ctl); padding: 0 14px; border-radius: var(--r-ctl); font-size: var(--fs-body); font-weight: 600; color: var(--text);
+  height: var(--h-ctl); padding: 0 10px; border-radius: var(--r-ctl); font-size: var(--fs-body); font-weight: 600; color: var(--text);
 }
 .dp-react-root .ppanel .pp-btns .pl-btn.primary { background: var(--teal-d); border-color: var(--teal-d); color: var(--on-teal-d); }
 .dp-react-root .ppanel .pp-btns .pl-btn.primary:hover { background: var(--teal-dd); border-color: var(--teal-dd); color: var(--on-teal-d); }

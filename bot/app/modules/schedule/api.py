@@ -113,8 +113,8 @@ async def api_week(request: Request, date_q: str = Query("", alias="date")):
 
 @router.get("/api/schedule/day")
 async def api_day(request: Request, date_q: str = Query("", alias="date"),
-                  doctor: str = Query(""), f: str = Query("")):
-    """День «Programări»: все врачи или один (`?doctor=dk`) — тот же построитель, врачи и колонки списком."""
+                  doctor: str = Query(""), f: str = Query(""), screen: str = Query("")):
+    """День «Programări»: все врачи или один (`?doctor=dk`); окну записи вне журнала (`new_appt`) без даты — `open_day`."""
     if (deny := api_guard(request)) is not None:
         return deny
     scope = my_scope()
@@ -122,6 +122,9 @@ async def api_day(request: Request, date_q: str = Query("", alias="date"),
         # права врача: день чужого врача — отказ, а не пустой день
         return msg_json(False, "other_doctor", status=403)
     d = _screen(date_q)
+    if screen == "new_appt" and not date_q:
+        # врач — тот, с которым откроется форма: названный, свой или первый активный
+        d = eng.open_day(doctor or scope or next(iter(eng.ACTIVE_DOCTORS), ""))
     data = await _day_model(d, doctor, f, scope)
     if data is None:
         return msg_json(False, status=404)

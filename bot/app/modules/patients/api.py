@@ -30,9 +30,9 @@ from . import scan as pscan
 from . import sign as psign
 from . import visit as pvisit
 from .routes import (_PL_BADGE, _PL_PER, _PL_SORTS, _add_alert,
-                     _add_bridge, _add_pay, _add_plan, _appoint, _del_bridge,
+                     _add_bridge, _add_pay, _add_plan, _appoint, _birth_year, _del_bridge,
                      _doc_lang, _drop_doc, _edit_plan, _erase, _free_slots, _new_patient, _open_doc,
-                     _p_age, _peek_html, _perio_absent, _perio_ctx, _perio_del,
+                     _p_age, _peek, _perio_absent, _perio_ctx, _perio_del,
                      _pl_dmy, _pl_money, _pl_new_foot, _pl_select,
                      _pl_status, _pl_trend, _plan_del, _plan_from_template, _plan_status,
                      _plan_to_template,
@@ -71,7 +71,7 @@ def _row(p: dict, now: datetime) -> dict:
         "channel": p["origin"],
         "birth": _pl_dmy(p["birth_date"]) if p["birth_date"] else "",
         # год и номер дела — строке подсказки окна записи журнала (то же, что `/api/schedule/pick/*`)
-        "year": str(p["birth_year"] or "") or (str(p["birth_date"])[:4] if p["birth_date"] else ""),
+        "year": _birth_year(p),
         "file_no": p["file_no"] or "",
         "age": _p_age(p),
         "doctor": row["doctor"],
@@ -170,13 +170,13 @@ async def api_patients_summary(request: Request):
 
 @router.get("/api/patients/{pid}/peek")
 async def api_patient_peek(request: Request, pid: int):
-    """Предпросмотр фиши куском разметки сервера (см. `_peek_html`)."""
+    """Предпросмотр фиши куском разметки сервера и пациент для окна записи (см. `_peek`)."""
     if (deny := api_guard(request)) is not None:
         return deny
-    frag = await _peek_html(pid)
-    if frag is None:
+    peek = await _peek(pid)
+    if peek is None:
         return msg_json(False, status=404)
-    return msg_json(True, data={"html": frag})
+    return msg_json(True, data=peek)
 
 
 @router.post("/api/patients")
@@ -372,7 +372,7 @@ async def _card(pid: int, p: dict, *, views: bool, log_view: bool) -> dict:
         # «Rechemări»: срок по услуге с отзывом считает тот же core/recall, что список,
         # клиент не считает; строку видит любая роль, снять «nu mai reamintim» — право
         "recall": rc,
-        "kpi": {"visits": len(vv["live"]), "active": pv["n_act"],
+        "kpi": {"visits": len(vv["past"]), "active": pv["n_act"],
                 "done": pv["cnt"]["finalizat"], "canc": vv["canc"]},
         "alerts": [{"id": a["id"], "kind": a["kind"],
                     "label": ALERT_KINDS.get(a["kind"], ""),

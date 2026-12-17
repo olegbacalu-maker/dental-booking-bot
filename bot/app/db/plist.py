@@ -22,21 +22,12 @@ async def all_patients() -> list:
 
 
 async def patients_visits(now: datetime) -> list:
-    """По пациенту: последний прошедший визит, ближайший будущий и сколько
-    всего (отменённые не в счёт). Один проход по таблице вместо запроса на
-    каждую строку списка — иначе страница пациентов стоила бы сотню запросов.
-    Заметки-блокировки сюда не попадают: у них patient_id = NULL."""
+    """Ближайшая будущая запись (`next_at`) каждого, у кого она есть, — одним проходом на всю картотеку."""
     return await _fetch(
-        f"""SELECT patient_id,
-                   MAX(CASE WHEN starts_at <= ? THEN starts_at END) AS last_at,
-                   MIN(CASE WHEN starts_at > ? AND status IN {_ACT_SQL}
-                            THEN starts_at END) AS next_at,
-                   COUNT(*) AS n_visits
+        f"""SELECT patient_id, MIN(starts_at) AS next_at
               FROM appointments
-             WHERE patient_id IS NOT NULL AND status <> 'cancelled'
-             GROUP BY patient_id""",
-        _iso(now), _iso(now),
-    )
+             WHERE patient_id IS NOT NULL AND status IN {_ACT_SQL} AND starts_at > ?
+             GROUP BY patient_id""", _iso(now))
 
 
 async def patients_debt() -> dict:
@@ -77,16 +68,21 @@ ORIGIN_SQL = ("(CASE WHEN p.import_id IS NOT NULL THEN 'excel' "
               "WHEN substr(p.session_key, 1, 3) = 'tg:' THEN 'tg' "
               "WHEN substr(p.session_key, 1, 7) = 'manual:' THEN 'manual' "
               "ELSE 'web' END)")
+# визит — начался и не отменён, не неявка; `done` не требуется: многие клиники «Finalizat» не нажимают
+NOT_VISIT = ("cancelled", "noshow")
+_PL_VISIT = f"status NOT IN {NOT_VISIT}"
 # pl — «в лечении»: активные статусы ПОИМЁННО (те же, что PLAN_ACTIVE), а не
 # «<> finalizat»: отказанная позиция закрыта, и пациент с одним отказом не
 # находится в лечении
 _PL_FROM = f"""
       FROM patients p
       LEFT JOIN (SELECT patient_id,
-                        MAX(CASE WHEN starts_at <= {{now1}} THEN starts_at END) AS last_at,
+                        MAX(CASE WHEN starts_at <= {{now1}} AND {_PL_VISIT}
+                                 THEN starts_at END) AS last_at,
                         MIN(CASE WHEN starts_at > {{now2}} AND status IN {_ACT_SQL}
                                  THEN starts_at END) AS next_at,
-                        COUNT(*) AS n_visits
+                        COUNT(CASE WHEN starts_at <= {{now3}} AND {_PL_VISIT}
+                                   THEN 1 END) AS n_visits
                    FROM appointments
                   WHERE patient_id IS NOT NULL AND status <> 'cancelled'
                   GROUP BY patient_id) v ON v.patient_id = p.id
@@ -129,19 +125,15 @@ _PL_DIALECT = {"arch": "COALESCE(p.archived, 0) <> 0",
 
 
 class _PlQuery:
-    """Текст запроса списка и его аргументы по порядку.
-
-    `f` — отбор словарём (см. `patients_count`): q/terms, med, st, ch, dat,
-    show_archived, stale_cut, now. Каждое значение добавляется ровно там, где
-    стоит его заполнитель в тексте.
-    """
+    """Текст запроса списка и его аргументы по порядку; отбор `f` собирает `patients/routes._pl_select`."""
 
     def __init__(self, f: dict):
         self.d = _PL_DIALECT
         self.args: list = []
         d = self.d
         self.base = _PL_FROM.format(now1=self.arg(f["now"], dt=True),
-                                    now2=self.arg(f["now"], dt=True))
+                                    now2=self.arg(f["now"], dt=True),
+                                    now3=self.arg(f["now"], dt=True))
         conds = []
         if not f.get("show_archived"):
             conds.append(f"NOT ({d['arch']})")
@@ -181,8 +173,10 @@ class _PlQuery:
             conds.append("COALESCE(al.n, 0) > 0")
         elif st == "tratament":
             conds.append("COALESCE(pl.n, 0) > 0")
+        elif st == "fara_vizite":
+            conds.append("v.last_at IS NULL")
         elif st == "inactiv":
-            conds.append(f"(v.last_at IS NULL OR v.last_at <= "
+            conds.append(f"(v.last_at IS NOT NULL AND v.last_at <= "
                          f"{self.arg(f['stale_cut'], dt=True)})")
         elif st == "activ":
             conds.append(f"(v.last_at IS NOT NULL AND v.last_at > "
@@ -214,15 +208,7 @@ class _PlQuery:
 
 
 async def patients_count(f: dict) -> int:
-    """Сколько строк проходит отбор `f` — знаменатель страниц.
-
-    Отбор: `q` с разобранными кусками `terms` (fold / birth / digits — что
-    именно ищется, решает модуль, `_pl_terms`), `med` (имя врача или «-» =
-    без врача), `st` (arhivat / atentie / tratament / inactiv / activ,
-    включающий), `ch` (ключ `ORIGIN_LABEL`), `dat` (da / avans),
-    `show_archived`, `stale_cut` (последний визит не позже — неактивен),
-    `now` (граница прошлого и будущего визита).
-    """
+    """Сколько строк проходит отбор `f` (собирает `patients/routes._pl_select`) — знаменатель страниц."""
     q = _PlQuery(f)
     n = await _fetchval(f"SELECT COUNT(*){q.base}", *q.args)
     return int(n or 0)

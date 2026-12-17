@@ -354,6 +354,7 @@ SUITES = [
     # права врача: журнал — только свои визиты; ветка PIN-файла
     ("Права врача: правило schedule_scope", test_doctor_rights.suite_rule),
     ("Права врача: журнал только своих визитов", test_doctor_rights.suite_journal),
+    ("Права врача: день окна записи — по своим часам", test_doctor_rights.suite_open_day),
     ("Права врача: учётка без привязки к врачу", test_doctor_rights.suite_unlinked),
     ("Vrea mai devreme: галочка, место, «Mută», «Mutări»", test_waitlist.suite_flow),
     ("Vrea mai devreme: гонки, не влезает, другая запись, Control", test_waitlist.suite_races),
@@ -533,6 +534,7 @@ SUITES = [
     ("Настройки: состояние системы (JSON)", test_settings_api.suite_system),
     ("Настройки: React-экраны пачки A", test_settings_api.suite_switch),
     ("Пациенты: выдача списка по каждому отбору", test_patients_api.suite_list),
+    ("Пациенты: что считается визитом — список, карточка, Excel, фиша, окно записи", test_patients_api.suite_visits),
     ("Пациенты: JSON API списка", test_patients_api.suite_api),
     ("Пациенты: поиск — номер в любом виде, слова, IDNP", test_patients_api.suite_search_forms),
     ("Запись: выбранная фиша — визит по номеру, отказы, права врача", test_appt_pick.suite_book),
@@ -598,6 +600,7 @@ SUITES = [
     ("День врача: факты карточки и календарь шапки (A + H)", test_schedule_api.suite_doctor_day),
     ("Дневные экраны: узел React с параметрами адреса", test_schedule_api.suite_day_switch),
     ("День: окно записи — что оно предлагает (C25.5b)", test_day_forms.suite_form),
+    ("День: с какого дня записывают вне журнала", test_day_forms.suite_open_day),
     ("День: заметки стойки", test_day_forms.suite_slot),
     ("День: карточка визита и её кнопки", test_day_forms.suite_card),
     ("День: перенос «туда же» и перенос заметки", test_day_forms.suite_move),
