@@ -1028,6 +1028,8 @@ async def probe():
     out["a"] = [zips("A"), seen()]
     (a / zips("A")[0]).rename(a / "dentpilot-auto-20250101_1000.zip")
     out["to_b"] = [await choose(b), seen()]
+    from app.modules.settings import system
+    out["sys_moved"] = system.backup_state()["external"]
     await tick()
     out["b"] = [zips("B"), seen()]
     out["b_spelled"] = [await choose(str(b).upper().replace(os.sep, "/") + "/"), seen()]
@@ -1055,6 +1057,8 @@ async def probe():
     await restart()
     await settle()
     out["old_empty"] = [bl._s["ext_ok_at"] is None, seen()]
+    from app.core import notices
+    out["bell"] = (notices._backup_bell(bl._now()) or {}).get("title")
     await tick()
     out["old_empty_tick"] = [len(zips("D")), seen()]
     (root / "E").mkdir()
@@ -1077,6 +1081,13 @@ async def probe():
     await tick()
     out["gone_tick"] = bl._s["ext_err"].startswith("folderul nu există")
     out["gone_back"] = [await choose(a), bl._s["ext_err"], seen()[2:]]
+    conf["folder"] = str(root / "F")
+    await tick()
+    failed = bool(bl._s["ext_err"])
+    (root / "K").mkdir()
+    await choose(root / "K")
+    await tick()
+    out["after_fail"] = [failed, len(zips("K"))]
     print(json.dumps(out))
 
 async def main():
@@ -1110,6 +1121,7 @@ def suite_moved(res: Result) -> None:
                len(got["a"][0]) == 1 and got["a"][1] == [a, a, "", ""], repr(got["a"]))
         res.check("сменили папку: копия названа там, где лежит; строка — правда, баннера нет",
                   got["to_b"], [False, [a, a, moved, ""]])
+        res.ok("Stare sistem — тоже", got["sys_moved"].endswith(f" în {a}"), got["sys_moved"])
         res.ok("цикл сделал её сразу, и строки чистые", len(got["b"][0]) == 1 and got["b"][1] == [b, b, "", ""],
                repr(got["b"]))
         spelled = str(root / "B").upper().replace(os.sep, "/") + "/"
@@ -1126,6 +1138,8 @@ def suite_moved(res: Result) -> None:
         res.check("запись прежней версии без папки: не пугать, папка — выбранная", got["old_guess"], [a, a, "", ""])
         res.check("архив в папке есть — копия признана своей", got["old_found"], [[a, a, "", ""], True])
         res.check("архива нет — записи нет, копия нужна", got["old_empty"][0], True)
+        res.check("колокольчик не говорит «3 дня» о копии, которой не было",
+                  got["bell"], "Copia de rezervă externă încă nu s-a făcut")
         dd = str(root / "D")
         res.check("и цикл её сделал", got["old_empty_tick"], [1, [dd, dd, "", ""]])
         res.check("архив прежних лет — дата по архиву, а не по записи",
@@ -1133,6 +1147,7 @@ def suite_moved(res: Result) -> None:
         f = str(root / "F")
         res.check("флешку вынули: запись старой версии та же, тревоги нет", got["gone"], [True, [f, f, "", ""]])
         res.ok("копия на вынутую флешку отказывает своими словами", got["gone_tick"], "отказа нет")
+        res.check("после отказа выбрали другую папку — копия сразу, без получаса ожидания", got["after_fail"], [True, 1])
         res.check("вернулись к папке с архивами: отказ о вынутой флешке снят", got["gone_back"][:2], [True, ""])
 
         # -- живые ответы: плашка, Stare sistem, справка --
