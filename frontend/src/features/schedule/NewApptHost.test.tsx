@@ -45,6 +45,7 @@ const ok = <T,>(data: T, code = '', text = '', tone: 'ok' | 'warn' = 'ok'): ApiR
   ({ data, code, text, tone })
 
 const TODAY = '2026-10-22'
+const OPENING = '/schedule/day?screen=new_appt'
 const FORM: DayForm = {
   doctors: [{ id: 'd2', name: 'Dr. Activ Doi', spec: '' }, { id: 'd3', name: 'Dr. Activ Trei', spec: '' }],
   times: { d2: ['09:00', '10:00'], d3: ['10:00'] },
@@ -89,12 +90,12 @@ const SHELL: ShellModel = {
 
 const OFFLINE = new ApiError({ kind: 'network', detail: 'test' }, 'offline')
 
-/** Сервер: форма окна — день БЕЗ даты («сегодня» сервера), дневник визита;
+/** Сервер: форма окна — день БЕЗ даты (его выбирает сервер), дневник визита;
  *  остальное — отказ сети (экран с плашкой — законный конец перехода). */
 function serve() {
   fisaLoad.mockResolvedValue(ok({}))
   get.mockImplementation((path: string) => {
-    if (path === '/schedule/day') return Promise.resolve(ok({ date: TODAY, form: FORM }))
+    if (path === OPENING) return Promise.resolve(ok({ date: TODAY, form: FORM }))
     if (path.startsWith('/visits/3')) return Promise.resolve(ok(VPAGE))
     return Promise.reject(OFFLINE)
   })
@@ -159,8 +160,8 @@ describe('«Programare nouă» с фиши — окно на месте', () => 
     expect(fisaLoad).toHaveBeenCalledTimes(1)
     expect(mounts.n).toBe(1)
     expect(fisaNote().value).toBe('Dr. Doi: carie 26, revine joi')
-    /* форма — день БЕЗ даты: «сегодня» говорит сервер, не модель шапки */
-    expect(get).toHaveBeenCalledWith('/schedule/day', expect.anything())
+    /* форма — день БЕЗ даты: его выбирает сервер, не модель шапки */
+    expect(get).toHaveBeenCalledWith(OPENING, expect.anything())
     const d = addDialog() as HTMLDialogElement
     expect((d.querySelector('input[type=date]') as HTMLInputElement).value).toBe(TODAY)
     expect((d.querySelector('input[placeholder="Nume, telefon sau nr. fișei"]') as HTMLInputElement).value).toBe('')
@@ -185,7 +186,7 @@ describe('«Programare nouă» с фиши — окно на месте', () => 
 
   it('шапка окна оболочки показывает выбранное время и меняется на минуте', async () => {
     await onFisa()
-    get.mockImplementation((path: string) => path === '/schedule/day'
+    get.mockImplementation((path: string) => path === OPENING
       ? Promise.resolve(ok({ date: TODAY, form: { ...FORM, services: [{ id: 'consult', label: 'Consultație', dur: 30 }] } }))
       : Promise.reject(OFFLINE))
     fireEvent.click(newBtn())
@@ -196,6 +197,70 @@ describe('«Programare nouă» с фиши — окно на месте', () => 
     expect(when()).toBe('joi, 22.10 · 09:30–10:00')
     fireEvent.click(screen.getByRole('button', { name: '09:45' }))
     expect(when()).toBe('joi, 22.10 · 09:45–10:15')
+  })
+
+  describe('вечером сервер отвечает днём вперёд', () => {
+    const NEXT = '2026-10-23'
+    const EVENING: DayForm = { ...FORM, times: { d2: ['07:00', '08:00'], d3: ['10:00', '11:00'] }, time: '',
+      now: `${TODAY}T21:30:00` }
+
+    async function atNight() {
+      const r = await onFisa()
+      get.mockImplementation((path: string) => {
+        if (path === OPENING) return Promise.resolve(ok({ date: NEXT, form: EVENING }))
+        if (path === `/schedule/day?date=${TODAY}`) return Promise.resolve(ok({ date: TODAY, form: EVENING }))
+        return Promise.reject(OFFLINE)
+      })
+      get.mockClear()
+      return r
+    }
+    const days = () => get.mock.calls.map((c) => String(c[0])).filter((p) => p.startsWith('/schedule/day'))
+    const part = (css: string) => addDialog()?.querySelector(css) as HTMLInputElement | HTMLSelectElement
+    /** День, час и строка окна — вместе: разойтись им нельзя ни на одном кадре. */
+    const stands = () => [part('input[type=date]').value, part('.dp-hourpick select').value,
+      addDialog()?.querySelector('.dp-when')?.textContent?.replace(/\s+/g, ' ').trim().slice(0, 19)]
+
+    it('день, час и строка верны с первого кадра, запрос один', async () => {
+      await atNight()
+      const frames: unknown[] = []
+      const eye = new MutationObserver(() => { if (addDialog()) frames.push(stands()) })
+      eye.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true })
+      fireEvent.click(newBtn())
+      await waitFor(() => expect(addDialog()?.open).toBe(true))
+      await act(async () => {})
+      eye.disconnect()
+      const first = [NEXT, '07:00', 'vineri, 23.10 · 07:']
+      expect(stands()).toEqual(first)
+      expect(frames.length).toBeGreaterThan(0)
+      expect(new Set(frames.map((x) => JSON.stringify(x)))).toEqual(new Set([JSON.stringify(first)]))
+      expect(days()).toEqual([OPENING])
+    })
+
+    it('смена врача день не двигает; день, выбранный человеком, остаётся', async () => {
+      await atNight()
+      fireEvent.click(newBtn())
+      await waitFor(() => expect(addDialog()?.open).toBe(true))
+      const doctor = screen.getByLabelText('Medic')
+      fireEvent.change(doctor, { target: { value: 'd3' } })
+      expect(stands().slice(0, 2)).toEqual([NEXT, '10:00'])
+      await act(async () => { fireEvent.change(part('input[type=date]'), { target: { value: TODAY } }) })
+      expect(stands().slice(0, 2)).toEqual([TODAY, '10:00'])
+      await act(async () => { fireEvent.change(doctor, { target: { value: 'd2' } }) })
+      expect(stands().slice(0, 2)).toEqual([TODAY, '07:00'])
+      expect(days()).toEqual([OPENING, `/schedule/day?date=${TODAY}`])
+    })
+
+    it('запись и ссылка «Vezi în jurnal» — на день окна', async () => {
+      await atNight()
+      post.mockResolvedValue(ok(undefined, 'ok', 'Programare adăugată'))
+      fireEvent.click(newBtn())
+      await waitFor(() => expect(addDialog()?.open).toBe(true))
+      await fillAndSend()
+      expect(post.mock.calls[0]).toEqual(['/schedule/appointments?screen=new_appt',
+        expect.objectContaining({ date: NEXT, time: '07:00', doctor: 'd2' })])
+      expect((await screen.findByRole('link', { name: 'Vezi în jurnal ›' })).getAttribute('href'))
+        .toBe(`/admin/all?date=${NEXT}`)
+    })
   })
 
   it('запись: без состояния (`screen=new_appt`), окно закрыто, плашка со ссылкой в журнал; фиша не тронута', async () => {
@@ -334,6 +399,6 @@ describe('на дне журнала — своё окно дня', () => {
     await act(async () => { fireEvent.keyDown(document.body, { code: 'KeyN', key: 'n', ctrlKey: true }) })
     await waitFor(() => expect(here(router)).toBe('/admin/all?date=2026-10-23#addform'))
     /* форму дня берёт экран дня своим запросом; окно оболочки не спрашивало */
-    expect(get).not.toHaveBeenCalledWith('/schedule/day', expect.anything())
+    expect(get).not.toHaveBeenCalledWith(OPENING, expect.anything())
   })
 })

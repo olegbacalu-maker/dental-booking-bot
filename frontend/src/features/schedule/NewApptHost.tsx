@@ -9,7 +9,7 @@ import { day, type DayForm, type NewAppt } from './day'
 import type { PickRow } from './PatientPick'
 
 /* Запись вне дня журнала — окно поверх экрана, без перехода: смена адреса на фише перезапустила бы загрузчик
-   и записала лишнее «открыл фишу». «Сегодня» формы решает сервер. */
+   и записала лишнее «открыл фишу». День формы решает сервер. */
 
 const T = {
   see: 'Vezi în jurnal ›',
@@ -75,7 +75,7 @@ function NewApptWindow({ open, person, onClose, onDone, onBooked, navigate }: Wi
 
   useEffect(() => {
     const ctl = new AbortController()
-    day.get('', '', '', ctl.signal).then(
+    day.opening(ctl.signal).then(
       (r) => {
         if (ctl.signal.aborted) return
         if (r.data.form) {

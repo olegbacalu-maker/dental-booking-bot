@@ -248,7 +248,7 @@ describe('клавиши окна', () => {
   it('Ctrl+N — окно записи, как кнопка шапки: на месте, без перехода; при русской раскладке тоже', async () => {
     serve()
     const base = get.getMockImplementation()
-    get.mockImplementation((path: string) => (path === '/schedule/day'
+    get.mockImplementation((path: string) => (path === '/schedule/day?screen=new_appt'
       ? Promise.resolve(ok({ date: '2026-10-18', form: {
         doctors: [{ id: 'd2', name: 'Dr. Unu', spec: '' }], times: { d2: ['09:00'] }, hours: ['09:00'],
         services: [{ id: 'consult', label: 'Consultație' }], doctor: 'd2', time: '09:00', birth_max: '2026-10-18' } }))

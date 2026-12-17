@@ -6,9 +6,9 @@ import json
 import pathlib
 import sys
 import zipfile
-from datetime import timedelta
+from datetime import datetime, timedelta
 
-from harness import (Client, Result, Server, add_appt, appt_id, clinic_today,
+from harness import (TZ, Client, Clock, Result, Server, add_appt, appt_id, clinic_today,
                      day_model, panel_live, pid_by_phone, shell_model)
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "bot"))
@@ -259,6 +259,29 @@ def suite_journal(res: Result) -> None:
                                 {"comment": "ok"}).msg, "ok_comment")
         res.check("оболочка регистратуры: весь журнал",
                   shell_model(rec.get("/admin").body)["identity"]["can"]["schedule_all"], True)
+
+
+def suite_open_day(res: Result) -> None:
+    """Окно записи вне журнала у вошедшего врача: день — по его часам, а не по часам первого врача клиники."""
+    with Clock(datetime(2026, 12, 17, 12, 15, tzinfo=TZ)), Server(env=NO_KEY) as s:
+        boss = Client(s.url)
+        boss.post("/admin/setup", pin1="1111", pin2="1111")
+        boss.post_json("/api/settings/users",
+                       {"uid": "d3", "name": D3, "role": "medic", "doctor_id": "d3", "pin": "3333"})
+        res.check("якорь: врач d3 принимает до 12",
+                  boss.post_json("/api/doctors/d3", {"name": D3, "status": "activ", "work_from": 8, "work_to": 12}).status,
+                  200)
+        med = _login(s.url, "3333")
+
+        def opens(c: Client) -> tuple:
+            m = _j(c.get("/api/schedule/day?screen=new_appt"))["data"]
+            return m["date"], m["form"]["doctor"]
+
+        res.check("12:15: директору — сегодня, врачу, который уже закончил, — завтра",
+                  (opens(boss), opens(med)), (("2026-12-17", "d2"), ("2026-12-18", "d3")))
+        res.check("журнал врача стоит на сегодня", _j(med.get("/api/schedule/day"))["data"]["date"], "2026-12-17")
+        r = med.get("/api/schedule/day?screen=new_appt&doctor=d2")
+        res.check("окно на чужого врача — 403 other_doctor", (r.status, r.msg), (403, "other_doctor"))
 
 
 def suite_unlinked(res: Result) -> None:

@@ -540,7 +540,7 @@ describe('«Programează» из списка', () => {
       if (path === '/patients/summary') return Promise.resolve(ok(SUMMARY))
       if (path.startsWith('/patients?') || path === '/patients') return Promise.resolve(ok(next(lists)))
       if (path.endsWith('/peek')) return Promise.resolve(next(sums))
-      if (path === '/schedule/day') return Promise.resolve(ok({ date: '2026-10-22', form: FORM }))
+      if (path === '/schedule/day?screen=new_appt') return Promise.resolve(ok({ date: '2026-10-22', form: FORM }))
       return Promise.reject(new Error(`unexpected ${path}`))
     })
     post.mockImplementation((path: string) => (path.startsWith('/schedule/appointments')

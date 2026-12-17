@@ -421,6 +421,10 @@ export const day = {
     dated(api.get<DayModel>(`/schedule/day${screen(date, doctor, f)}`,
       signal ? { signal } : {})),
 
+  /** Форма окна вне журнала: даты никто не назвал, и день с непрошедшим часом выбирает сервер (`eng.open_day`). */
+  opening: (signal?: AbortSignal) =>
+    api.get<DayModel>('/schedule/day?screen=new_appt', signal ? { signal } : {}),
+
   add: (at: string, doctor: string, f: string, body: NewAppt) =>
     act(`/schedule/appointments${screen(at, doctor, f)}`, body),
 

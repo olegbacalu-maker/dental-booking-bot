@@ -2,7 +2,7 @@
 import json
 from datetime import datetime, timedelta
 
-from harness import TZ, Client, Clock, Result, Server, appt_id, clinic_now, clinic_today, day_model, pid_by_phone
+from harness import TZ, Client, Clock, Result, Server, appt_id, clinic_now, clinic_today, day_model, panel_live, pid_by_phone
 
 
 def _blocks(m: dict) -> list:
@@ -105,6 +105,60 @@ def suite_form(res: Result) -> None:
             t1 = clinic_now()
             res.ok("часы формы — время КЛИНИКИ с секундами, без пояса",
                    t0.strftime("%Y-%m-%dT%H:%M:%S") <= now <= t1.strftime("%Y-%m-%dT%H:%M:%S"), now)
+
+
+def suite_open_day(res: Result) -> None:
+    """День окна записи вне журнала: даты никто не назвал — ближайший с непрошедшим часом, по расписанию врача."""
+    week = {d: [7, 21] for d in ("mon", "tue", "wed", "thu", "fri")} | {"sat": None, "sun": None}
+    with Clock(datetime(2026, 12, 17, 12, 15, tzinfo=TZ)) as clock:
+        with Server() as s:
+            c = Client(s.url).login()
+
+            def doctor(dk: str, **body) -> None:
+                r = c.post_json(f"/api/doctors/{dk}", {"name": eng_name[dk], "status": "activ", **body})
+                res.check(f"якорь: врач {dk} сохранён {body}", r.status, 200)
+
+            def opens(tail: str = "") -> tuple:
+                m = json.loads(c.get(f"/api/schedule/day?screen=new_appt{tail}").body)["data"]
+                return m["date"], m["form"]["doctor"], m["form"]["times"][m["form"]["doctor"]][0]
+
+            def home(dk: str) -> str:
+                free = panel_live(c, clinic_today().isoformat())["desk"]["free"]
+                return next(x["href"] for x in free if x["dk"] == dk).split("date=")[1]
+
+            def at(d: int, h: int, m: int) -> None:
+                clock.set(datetime(2026, 12, d, h, m, tzinfo=TZ))
+
+            eng_name = {x["id"]: x["name"] for x in day_model(c, "2026-12-17")["form"]["doctors"]}
+            res.check("якорь: у клиники выходные",
+                      c.post_json("/api/settings/hours", {"hours": week}).status, 200)
+            doctor("d2", work_from=9, work_to=17)
+            res.check("четверг 12:15 — сегодня", opens(), ("2026-12-17", "d2", "09:00"))
+            at(17, 15, 50)
+            res.check("последний час врача ещё не начался — сегодня", opens()[0], "2026-12-17")
+            at(17, 16, 5)
+            res.check("идёт последний час врача, клиника и коллега работают до 21 — завтра",
+                      opens(), ("2026-12-18", "d2", "09:00"))
+            res.check("врач назван — день по его часам", opens("&doctor=d3")[:2], ("2026-12-17", "d3"))
+            at(17, 21, 30)
+            res.check("21:30 — завтра, и «Primul loc liber» говорит тот же день",
+                      (opens()[0], home("d2")), ("2026-12-18", "2026-12-18"))
+            res.check("названная дата остаётся",
+                      opens("&date=2026-12-17")[0], "2026-12-17")
+            res.check("журнал вечером стоит на сегодня",
+                      json.loads(c.get("/api/schedule/day").body)["data"]["date"], "2026-12-17")
+            at(18, 21, 30)
+            res.check("пятница вечером — понедельник, как на главной",
+                      (opens()[0], home("d2")), ("2026-12-21", "2026-12-21"))
+            at(19, 12, 15)
+            res.check("сегодня выходной — понедельник", (opens()[0], home("d2")), ("2026-12-21", "2026-12-21"))
+            at(21, 12, 15)
+            doctor("d2", status="concediu")
+            doctor("d3", work_from=8, work_to=12)
+            res.check("первый врач в отпуске — день по следующему, с кем откроется форма",
+                      opens(), ("2026-12-22", "d3", "08:00"))
+            doctor("d3", work_from=21, work_to=22)
+            res.check("у врача нет часов ни в один день — сегодня", opens()[0], "2026-12-21")
 
 
 # ---------------------------------------------------------- заметки стойки

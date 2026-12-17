@@ -17,7 +17,6 @@ _WD_FULL = ("luni", "marți", "miercuri", "joi", "vineri", "sâmbătă", "dumini
 _ST = ("confirmed", "waiting", "arrived", "done")
 SHOW = 8          # строк «Plan fără programare» в колонке; остальное — «încă N»
 SLOT_MIN = 30     # «primul loc liber» — под консультацию
-FREE_DAYS = 10    # сколько дней вперёд искать окно
 
 
 def _money(n: int) -> str:
@@ -221,7 +220,7 @@ async def _free(today: date, scope: str | None = None) -> list:
         if scope is not None and dk != scope:
             continue            # врачу — своё окно, учётке без врача — ничьё
         d, first = today, None
-        for _ in range(FREE_DAYS):
+        for _ in range(eng.FREE_DAYS):
             if eng.hours_for(d):
                 starts = await eng.free_starts(dk, d, SLOT_MIN)
                 if starts:
