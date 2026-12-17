@@ -264,6 +264,22 @@ CARD_LABEL = {
     "time": ("Ora întâi", "Intervalul orar sus, colorat; dedesubt numele și serviciul."),
 }
 
+# кнопка одонтограммы на карточке визита — атрибут `<html data-odo>` с тем же ключом
+DEFAULT_ODO = "hover"
+ODO_LABEL = {
+    "on": ("Mereu", "Butonul se vede pe fiecare programare."),
+    "hover": ("La trecerea mouse-ului", "Butonul apare când treceți cu mouse-ul peste programare. Implicit."),
+    "off": ("Ascuns", "Butonul nu apare pe programări."),
+}
+
+
+def odo_mode(value: object) -> str | None:
+    """Выбор кнопки одонтограммы: ключ `ODO_LABEL`, прежнее да/нет галочки; чужое значение — None."""
+    if isinstance(value, bool):
+        return DEFAULT_ODO if value else "off"
+    return value if isinstance(value, str) and value in ODO_LABEL else None
+
+
 # Тёмный текст интерфейса — тот же --text, что в panel.css. Нужен здесь как
 # ЧИСЛО: по нему считается, чем писать на фирменной кнопке.
 _TEXT_DARK = (0x16, 0x20, 0x33)
@@ -416,9 +432,7 @@ def current() -> dict:
         # логотип в шапке журнала (Setări › Aspect); выключен по умолчанию — существующие
         # клиники не должны проснуться с новой шапкой
         "logo_topbar": bool(raw.get("logo_topbar")),
-        # кнопка одонтограммы в блоке визита на сетках: выключает только явное
-        # `false` — у старого профиля поля нет, и после обновления зуб на месте
-        "odo_btn": raw.get("odo_btn") is not False,
+        "odo_btn": odo_mode(raw.get("odo_btn")) or DEFAULT_ODO,
     }
 
 

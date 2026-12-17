@@ -733,9 +733,7 @@ def suite_logo(res: Result) -> None:
 
 
 def suite_odo_button(res: Result) -> None:
-    """Галочка «кнопка одонтограммы на программах» (Setări › Aspect): у старого
-    профиля поля нет — включено; выключенная едет атрибутом `<html data-odo>`;
-    без поля в теле прежний выбор цел; замена логотипа её не сбрасывает."""
+    """Кнопка одонтограммы на карточке: on | hover | off в профиле, документе и ответе экрана; прежнее да/нет читается."""
     with Server() as s:
         c = Client(s.url).login()
 
@@ -743,40 +741,48 @@ def suite_odo_button(res: Result) -> None:
             m = re.search(r'<html[^>]* data-odo="([a-z]*)"', c.get("/admin").body)
             return m.group(1) if m else "нет атрибута"
 
-        def screen_odo():
-            return json.loads(c.get("/api/settings/theme").body)["data"]["odo_btn"]
+        def screen():
+            return json.loads(c.get("/api/settings/theme").body)["data"]
 
-        # апгрейд ≠ чистая установка: профиль клиники, обновлённой с версии без
-        # галочки, поля не несёт — зуб обязан остаться на месте
-        res.check("у профиля из прошлой версии поля нет (засев проверки честный)",
-                  "odo_btn" in _theme_of(s.clinic), False)
-        res.check("без поля в профиле кнопка включена: документ", odo_attr(), "on")
-        res.check("без поля в профиле кнопка включена: экран вида", screen_odo(), True)
+        # апгрейд ≠ чистая установка: профиль из версии до настройки поля не несёт
+        res.check("в профиле поля нет (засев проверки честный)", "odo_btn" in _theme_of(s.clinic), False)
+        res.check("без поля — при наведении: документ", odo_attr(), "hover")
+        res.check("без поля — при наведении: экран вида", screen()["odo_btn"], "hover")
+        res.check("экран вида получает три варианта по порядку, с подписью и подсказкой",
+                  [(o["key"], o["label"], bool(o["hint"])) for o in screen()["odo_modes"]],
+                  [("on", "Mereu", True), ("hover", "La trecerea mouse-ului", True), ("off", "Ascuns", True)])
 
         base = {"style": "calm", "primary": "#7C3AED", "custom": ""}
-        r = c.post_json("/api/settings/theme", {**base, "card": "time", "menu": "neutral",
-                                                "odo_btn": False})
-        res.check("снятая галочка сохраняется", r.msg, "ok_theme")
-        res.check("в профиле — явное false", _theme_of(s.clinic).get("odo_btn"), False)
-        res.check("выключенная едет атрибутом документа", odo_attr(), "off")
-        res.check("экрану вида приезжает снятая галочка", screen_odo(), False)
+        for sent, kept in (("on", "on"), ("hover", "hover"), ("off", "off"), (True, "hover"), (False, "off")):
+            r = c.post_json("/api/settings/theme", {**base, "card": "time", "menu": "neutral", "odo_btn": sent})
+            res.check(f"сохранено {sent!r}: ответ, профиль, документ",
+                      (r.msg, json.loads(r.body)["data"]["odo_btn"], _theme_of(s.clinic).get("odo_btn"), odo_attr()),
+                      ("ok_theme", kept, kept, kept))
 
         c.post_json("/api/settings/theme", base)
-        res.check("без поля в теле прежний выбор цел", _theme_of(s.clinic).get("odo_btn"), False)
-        r = c.post_json("/api/settings/theme", {**base, "odo_btn": "nu"})
-        res.check("не да/нет — отказ с полем", (r.msg, json.loads(r.body).get("field")),
-                  ("bad_set", "odo_btn"))
-        res.check("после отказа выбор цел", _theme_of(s.clinic).get("odo_btn"), False)
+        res.check("без поля в теле прежний выбор цел", _theme_of(s.clinic).get("odo_btn"), "off")
+        for alien in ("nu", "", 1, 0, ["on"], {"on": 1}):
+            r = c.post_json("/api/settings/theme", {**base, "odo_btn": alien})
+            res.check(f"чужое значение {alien!r} — отказ с полем", (r.msg, json.loads(r.body).get("field")),
+                      ("bad_set", "odo_btn"))
+        res.check("после отказа выбор цел", _theme_of(s.clinic).get("odo_btn"), "off")
 
-        # маршрут логотипа пишет секцию темы целиком: забытое поле молча
-        # включило бы кнопку обратно (и сбросило бы меню и вид карточки)
-        r = c.post_file("/api/settings/theme/logo", "file", "logo.png", PNG)
-        res.check("логотип принят", r.msg, "ok_logo")
-        th = _theme_of(s.clinic)
-        res.check("замена логотипа не трогает галочку, меню и вид карточки",
-                  (th.get("odo_btn"), th.get("menu"), th.get("card")), (False, "neutral", "time"))
-        c.post_json("/api/settings/theme/logo/delete", {})
-        res.check("удаление логотипа тоже", _theme_of(s.clinic).get("odo_btn"), False)
+        # маршрут логотипа пишет секцию темы целиком: забытое поле молча сбросило бы выбор
+        for mode in ("off", "on"):
+            c.post_json("/api/settings/theme", {**base, "odo_btn": mode})
+            r = c.post_file("/api/settings/theme/logo", "file", "logo.png", PNG)
+            th = _theme_of(s.clinic)
+            res.check(f"замена логотипа не трогает выбор «{mode}», меню и вид карточки",
+                      (r.msg, th.get("odo_btn"), th.get("menu"), th.get("card")), ("ok_logo", mode, "neutral", "time"))
+            c.post_json("/api/settings/theme/logo/delete", {})
+            res.check(f"удаление логотипа не трогает выбор «{mode}»", _theme_of(s.clinic).get("odo_btn"), mode)
 
-        r = c.post_json("/api/settings/theme", {**base, "odo_btn": True})
-        res.check("галочка ставится обратно", (r.msg, odo_attr()), ("ok_theme", "on"))
+    # профиль прошлых версий: галочка лежит да/нет, и после обновления выбор клиники обязан остаться её выбором
+    for old, want in ((True, "hover"), (False, "off"), ("чужое", "hover")):
+        srv = Server()
+        cfg = json.loads(srv.clinic.read_text(encoding="utf-8"))
+        cfg["theme"] = {**(cfg.get("theme") or {}), "odo_btn": old}
+        srv.clinic.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+        with srv as s:
+            html = Client(s.url).login().get("/admin").body
+            res.check(f"профиль с odo_btn={old!r}: документ", f'data-odo="{want}"' in html, True)

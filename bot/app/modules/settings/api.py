@@ -632,6 +632,8 @@ def _theme_data() -> dict:
                      for st in theme.STYLES},
         "logo": theme.logo_url(), "logo_topbar": th["logo_topbar"],
         "odo_btn": th["odo_btn"],
+        "odo_modes": [{"key": k, "label": v[0], "hint": v[1]}
+                      for k, v in theme.ODO_LABEL.items()],
         "logo_max_mb": theme.LOGO_MAX // (1024 * 1024),
     }
 

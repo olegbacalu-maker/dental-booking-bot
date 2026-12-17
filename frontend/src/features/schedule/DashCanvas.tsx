@@ -4,7 +4,7 @@ import { noteOrigin } from '../../components/dialog'
 import { useFlip } from '../../utils/flip'
 import { Icon, iconName } from '../../components/Icon'
 import { CELL_MIN, GRID_ZOOMS, clinicNow, clinicTz, nowlineRows, useCardView, useFitAppts, useFitGrid, useOdoButton,
-  useGridZoom, waitLabel } from './dashFx'
+  useGridZoom, waitLabel, type OdoMode } from './dashFx'
 import type { DashAppt, DashBlock, DashCanvasModel, DashColumn } from './dash'
 import { CALL_WORDS } from './desk'
 import type { VisitDoc, VisitFacts } from './day'
@@ -106,8 +106,7 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
   const keep = useRef<number | null>(null)
   useFitGrid(body, rail, model.hours.length, scale.cell, keep)
   /* `fresh`, `moved` и `vin` меняют className блока без новой модели — и стёрли бы ступени */
-  /* кнопка зуба освобождает место в сжатой строке — ступени перемеряются и на её смене */
-  useFitAppts(body, waits ? waitTick : 0, model, odo ? view : `${view}:no-odo`, fresh, moved, zoom, vin)
+  useFitAppts(body, waits ? waitTick : 0, model, view, fresh, moved, zoom, vin, odo)
   /* блок, сменивший место, доезжает сдвигом: только transform, ступень сжатия не трогает */
   useFlip(body, model, '.gappt', '--dur', settleTile)
   /* отклик блоков на курсор и перенос, очередь появления на открытии дня */
@@ -248,7 +247,7 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
                 {...(ctl ? { edges } : {})}
                 onCard={onCard} onCardMenu={onCardMenu} onNote={onNote} onDrag={onDrag}
                 fresh={fresh.has(b.id)} moved={moved.has(b.id)} vin={vin.has(b.id)} lanes={mains > 1} odo={odo}
-                /* полоса Control места у основной дорожки не отнимает: факты — пока основная одна; карандаш
+                /* полоса Control места у основной дорожки не отнимает: факты — пока основная одна; лист
                    бланков едет в блоке — у любой дорожки и на любой сетке */
                 facts={mains > 1 || (b.kind === 'appt' && b.room_id === CONTROL) ? undefined : facts?.[String(b.id)]}
                 docs={b.kind === 'appt' ? b.docs : undefined} date={model.date} />
@@ -497,7 +496,7 @@ function Block(
     moved: boolean
     vin: boolean
     lanes: boolean
-    odo: boolean
+    odo: OdoMode
     facts: VisitFacts | undefined
     docs: VisitDoc[] | undefined
     date: string
@@ -575,7 +574,7 @@ function ApptBlock(
     docs: VisitDoc[] | undefined
     date: string
     room: string
-    odo: boolean
+    odo: OdoMode
   },
 ) {
   /* срочность — чипом со значком (читается и без подложки) и только у ждущего визита, как в повестке */
@@ -594,14 +593,14 @@ function ApptBlock(
   const real = block.dur > 0 && block.height * 60 > block.dur + 0.5
     ? Math.round((block.dur / (block.height * 60)) * 100) : 0
   const pen = docs?.length && block.pid !== null ? <DocPen docs={docs} pid={block.pid} /> : null
-  /* с полосой фактов или карандашом строка — flex: имя и услуга одним узлом, иначе им не задать многоточие и
+  /* с полосой фактов или листом бланков строка — flex: имя и услуга одним узлом, иначе им не задать многоточие и
      наименьшую ширину */
   const nest = (n: React.ReactNode, on: unknown) => (on ? <span className="vf-nm">{n}</span> : n)
   return (
     <div className={`gappt${block.status === 'noshow' ? ' noshow' : ''}${done ? ' done' : ''}${urgent ? ' urg' : ''}${facts ? ' has-vf' : ''}${pen ? ' has-pen' : ''}${fx}`}
       data-appt={block.id} data-st={block.status}
       style={{ ...pos, background: bg, borderLeft: `5px solid ${bar}`,
-        '--bar': bar } as React.CSSProperties}
+        '--bar': bar, '--tile': bg } as React.CSSProperties}
       title={block.comment ? `${block.title}\n${T.comment}: ${block.comment}` : block.title}
       onClick={(e) => { noteOrigin(e.currentTarget); onCard(block.id) }}
       onContextMenu={(e) => { e.preventDefault(); onCardMenu?.(block.id, e.clientX, e.clientY) }}
@@ -623,8 +622,8 @@ function ApptBlock(
       {facts && <FactCols x={facts} date={date} pid={block.pid} comment={block.comment} phone={block.phone} />}
       {/* только у визита с пациентом (иначе ссылка на `/None/`); клик не всплывает — блок кликабелен
           целиком; `draggable=false` — иначе браузер тащил бы ссылку вместо блока */}
-      {odo && block.pid !== null && (
-        <AppLink className="apact" href={`/admin/patient/${block.pid}/odontograma`}
+      {odo !== 'off' && block.pid !== null && (
+        <AppLink className={odo === 'hover' ? 'apact on-hov' : 'apact'} href={`/admin/patient/${block.pid}/odontograma`}
           aria-label={`${T.odo}: ${block.name}`} title={T.odo} draggable={false}
           onClick={(e) => e.stopPropagation()}>
           <Icon name="tooth" />

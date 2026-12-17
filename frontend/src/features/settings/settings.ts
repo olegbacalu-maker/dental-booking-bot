@@ -211,8 +211,9 @@ export interface ThemeData {
   palettes: Record<string, Record<string, Record<string, string>>>
   logo: string | null
   logo_topbar: boolean
-  /** Кнопка одонтограммы в блоке визита на сетках (по умолчанию да). */
-  odo_btn: boolean
+  /** Кнопка одонтограммы в блоке визита на сетках: on | hover | off. */
+  odo_btn: string
+  odo_modes: ThemeCard[]
   logo_max_mb: number
 }
 
@@ -225,7 +226,7 @@ export interface ThemeForm {
   menu: string
   font: string
   card: string
-  odo_btn: boolean
+  odo_btn: string
 }
 
 export interface UserRow {
