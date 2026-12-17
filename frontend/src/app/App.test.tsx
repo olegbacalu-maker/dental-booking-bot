@@ -339,24 +339,55 @@ describe('оболочка — сайдбар, крошки, шапка, пои�
     expect(document.querySelector('aside nav a.on')?.getAttribute('title')).toBe('Medici')
   })
 
-  it('«Restrânge meniul» — узкий сайдбар тем же классом, что у одонтограммы; выбор помнит компьютер', async () => {
+  const aside = () => (document.querySelector('aside.side') as HTMLElement).className
+  const resize = (w: number) => act(() => { window.innerWidth = w; window.dispatchEvent(new Event('resize')) })
+  const fold = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })) })
+
+  it('меню: пока человек не выбирал — по ширине окна, на ходу и без записи', () => {
+    const was = window.innerWidth
     localStorage.removeItem('dp_side')
-    openClinic()
-    const aside = document.querySelector('aside.side') as HTMLElement
-    const btn = screen.getByRole('button', { name: 'Restrânge meniul' })
-    expect(aside.className).toBe('side')
-    expect(btn.getAttribute('aria-pressed')).toBe('false')
-    await act(async () => { fireEvent.click(btn) })
-    expect(aside.className).toBe('side side-rail')
-    expect(localStorage.getItem('dp_side')).toBe('rail')
-    expect(screen.getByRole('button', { name: 'Extinde meniul' }).getAttribute('aria-pressed')).toBe('true')
-    /* перезапуск окна: первый же кадр — узкий (выбор читается в первом рендере) */
-    cleanup()
-    openClinic()
-    expect((document.querySelector('aside.side') as HTMLElement).className).toBe('side side-rail')
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Extinde meniul' })) })
-    expect((document.querySelector('aside.side') as HTMLElement).className).toBe('side')
-    expect(localStorage.getItem('dp_side')).toBeNull()
+    try {
+      for (const [w, cls] of [[1366, 'side side-rail'], [1439, 'side side-rail'], [1440, 'side'], [1920, 'side'],
+        /* ниже 1001 px меню сужает медиазапрос: класс сломал бы нижнее меню телефона */
+        [1001, 'side side-rail'], [1000, 'side'], [390, 'side']] as const) {
+        window.innerWidth = w
+        openClinic()
+        expect([w, aside()]).toEqual([w, cls])
+        cleanup()
+      }
+      openClinic()
+      resize(1366)
+      expect(aside()).toBe('side side-rail')
+      expect(screen.getByRole('button', { name: 'Extinde meniul' }).getAttribute('aria-pressed')).toBe('true')
+      resize(1920)
+      expect(aside()).toBe('side')
+      expect(localStorage.getItem('dp_side')).toBeNull()
+    } finally { window.innerWidth = was }
+  })
+
+  it('меню: выбор человека помнит компьютер, и ширина окна его не отменяет', async () => {
+    const was = window.innerWidth
+    localStorage.removeItem('dp_side')
+    try {
+      window.innerWidth = 1920
+      openClinic()
+      await fold('Restrânge meniul')
+      expect([aside(), localStorage.getItem('dp_side')]).toEqual(['side side-rail', 'rail'])
+      cleanup()
+      openClinic()
+      expect(aside()).toBe('side side-rail')
+      await fold('Extinde meniul')
+      expect([aside(), localStorage.getItem('dp_side')]).toEqual(['side', 'open'])
+      resize(1366)
+      expect(aside()).toBe('side')
+      cleanup()
+      /* перезапуск на узком окне: развёрнутое самим человеком остаётся развёрнутым с первого кадра */
+      openClinic()
+      expect(aside()).toBe('side')
+    } finally {
+      window.innerWidth = was
+      localStorage.removeItem('dp_side')
+    }
   })
 
   it('на экране, где узость задал сервер (одонтограмма, `rail`), кнопки нет', () => {

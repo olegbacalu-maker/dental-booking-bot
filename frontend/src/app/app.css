@@ -2068,13 +2068,47 @@ dialog.dp-about { width: 460px; }
 /* подзаголовок панели: дата словами тёмным, сводка — цветом подписи */
 .dp-daysub { font-size: var(--fs-body); }
 .dp-daysub b { color: var(--text); font-weight: 600; }
-.dp-react-root > .dp-daylab { display: block; margin: 0 0 12px; white-space: nowrap; }
-.dp-daylab.out { color: var(--amber-t); font-weight: 600; }
+/* шапка «Programări» одной строкой; `h1` рисует оболочка, и поля ряда держат его на том же месте, что в других
+   разделах */
+.dp-dayhead { --dh: min(var(--h-ctl), 40px); }
+.dp-dayhead > * { --h-ctl: var(--dh); }
+.dp-react-root > .nav.dp-daynav.dp-dayhead {
+  grid-area: 1 / 2 / 2 / 3; align-self: start; justify-self: stretch;
+  margin: calc((var(--fs-h1) * 1.2 - var(--dh)) / 2) 0;
+}
+.content:has(> .dp-react-root > .dp-dayhead) > h1 { align-self: start; }
+.dp-react-root > .dp-dayhead + * { margin-top: var(--sp-4); }
+/* ширины не зависят от дня и врача: стрелки и выбор врача стоят под мышью, пока листают */
+.dp-dayhead .dp-calbtn > button { min-width: 17.5em; }
+.dp-dayhead .dp-calbtn > button svg:last-child { margin-left: auto; }
+.dp-dayhead .dp-dh-r .dp-sel {
+  width: clamp(160px, calc(160px + (100vw - 1440px) * .25), 240px); padding-right: 8px; text-overflow: ellipsis;
+}
+.dp-dh-r { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-left: auto; }
+.dp-dh-sum {
+  flex: 1 1 0; min-width: 0; max-width: max-content; height: 20px; display: flex; flex-wrap: wrap;
+  column-gap: var(--sp-4); overflow: hidden;
+  color: var(--text2); font-size: var(--fs-body); line-height: 20px; white-space: nowrap;
+}
+/* пустая первая часть: без неё одинокая широкая часть не уходила бы на спрятанную строку, а резалась краем */
+.dp-dh-sum::before { content: ""; width: 0; height: 20px; margin-right: calc(-1 * var(--sp-4)); }
+.dp-dh-sum strong { color: var(--text); font-weight: 600; }
+.dp-dayhead .dp-daylab { margin-left: var(--sp-2); font-size: var(--fs-body); color: var(--text2); white-space: nowrap; }
+.dp-daylab i { font-style: normal; }
+@media (max-width: 1759px) { .dp-daylab i { display: none; } }
+.dp-dayhead .dp-daylab.out { color: var(--amber-t); font-weight: 600; }
 .dp-daylab svg { width: 14px; height: 14px; vertical-align: -2px; }
-/* в сводке на 1366 места нет (кнопки дня уходят во второй ряд); отступ в 7 кеглей не пускает под заголовок */
-@media (min-width: 641px) {
-  .dp-react-root > .dp-daylab { grid-area: 1 / 1 / 2 / 2; justify-self: end; align-self: center;
-    margin: 0 0 0 calc(var(--fs-h1) * 7); }
+@media (max-width: 1000px) { .dp-dayhead .dp-dh-sum { flex-basis: 8em; } }
+@media (pointer: coarse) { .dp-dayhead { --dh: var(--h-ctl); } }
+@media (max-width: 640px) {
+  .dp-react-root > .nav.dp-daynav.dp-dayhead { margin: var(--sp-2) 0 0; }
+  .dp-dayhead .dp-calbtn { flex: 1; }
+  .dp-dayhead .dp-calbtn > button { min-width: 0; width: 100%; }
+  .dp-dayhead .dp-calbtn > button svg:first-child { display: none; }
+  .dp-dayhead .dp-dh-r { width: 100%; }
+  .dp-dayhead .dp-dh-r .dp-sel { flex: 1; width: 0; }
+  .dp-dayhead .dp-dh-sum { max-width: none; order: 1; }
+  .dp-dayhead .dp-daylab { order: 1; }
 }
 
 /* пустой день: карточка поверх сетки без событий мыши — слоты под ней живые */

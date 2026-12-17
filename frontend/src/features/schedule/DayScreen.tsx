@@ -4,7 +4,7 @@ import { AppLink } from '../../components/AppLink'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Icon } from '../../components/Icon'
 import { LoadFailed } from '../../components/LoadFailed'
-import { Notice, NoticeInline } from '../../components/Notice'
+import { Notice } from '../../components/Notice'
 import { Toast, type ToastState } from '../../components/Toast'
 import { defaultNavigate } from '../../hooks/useLoad'
 import {
@@ -46,7 +46,8 @@ const T = {
   all: 'Toți medicii',
   doctorSel: 'Medic',
   excel: 'Excel',
-  /* подзаголовок: «Joi, 8 octombrie 2026 · 1 programare · 3% ocupare» */
+  excelAll: 'Excel — doar la «Toți medicii»',
+  /* сводка: «1 programare · 3% ocupare» */
   one: 'programare',
   many: 'programări',
   occ: 'ocupare',
@@ -92,12 +93,19 @@ export const loadDay: ScreenData = {
   shouldRevalidate: hashChangeKeepsData,
 }
 
-/** Заказы визитов дня одной строкой в ряду заголовка; чего нет в клинике — в подсказке, по строке на заказ. */
+/* слова даты — сервера, здесь только сокращение месяца: в ряду шапки полная дата отнимает место у сводки */
+const MONTH_ABBR: Record<string, string> = { noi: 'nov', sep: 'sept' }
+export const shortDay = (long: string): string =>
+  long.replace(/(\p{L}{3})\p{L}{2,}(?= \d{4}$)/u, (_, m: string) => `${MONTH_ABBR[m] ?? m}.`)
+
+/** Заказы визитов дня рядом со сводкой; чего нет в клинике — в подсказке, по строке на заказ. */
 function LabLine({ lab, date }: { lab: NonNullable<DayModel['lab']>; date: string }) {
-  const tip = lab.out.map((o) => `${o.time} · ${o.patient} · ${labOrder(o, date)}`).join('\n')
+  const n = `${lab.n} ${T.labOf} ${lab.of}`
+  const full = `${LAB}: ${n} ${T.labIn}`
+  const tip = [full, ...lab.out.map((o) => `${o.time} · ${o.patient} · ${labOrder(o, date)}`)].join('\n')
   return (
-    <span className={`dp-daylab${lab.n < lab.of ? ' out' : ''}`} title={tip || undefined}>
-      <Icon name="box" /> {LAB}: {lab.n} {T.labOf} {lab.of} {T.labIn}
+    <span className={`dp-daylab${lab.n < lab.of ? ' out' : ''}`} role="note" aria-label={full} title={tip}>
+      <Icon name="box" /> <i>{LAB}: </i>{n}<i> {T.labIn}</i>
     </span>
   )
 }
@@ -256,20 +264,16 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   }), { busy: 0, cap: 0 })
   const occPct = occ.cap ? Math.min(100, Math.round(100 * occ.busy / occ.cap)) : 0
   const docName = doctor ? m.doctors.find((d) => d.id === doctor)?.name ?? '' : ''
+  const countWord = count === 1 ? T.one : T.many
 
   return (
     <section className="dp-react-root">
       {toast ? <Toast {...toast} onClose={closeToast} /> : null}
-      {/* выбор врача — адресом: день одного врача живёт на `/admin/doctor/{dk}`, и F5 его сохраняет */}
-      <div className="nav dp-daynav">
-        <select className="dp-sel" aria-label={T.doctorSel} value={doctor}
-          onChange={(e) => {
-            const dk = e.target.value
-            void to(`${dk ? `/admin/doctor/${dk}` : '/admin/all'}?date=${m.date}`)
-          }}>
-          <option value="">{T.all}</option>
-          {m.doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-        </select>
+      <div className="nav dp-daynav dp-dayhead">
+        {/* дата — кнопка календаря: тот же `MiniCal`, что на главной, с точками этого вида */}
+        {m.minical
+          ? <CalButton label={shortDay(m.day_long)} cal={m.minical} />
+          : <b className="dp-daysub-date">{shortDay(m.day_long)}</b>}
         <AppLink className="dp-ibtn" href={`${base}?date=${shift(m.date, -1)}`}
            title={`${T.prevDay} · ${dm(shift(m.date, -1))}`} aria-label={T.prevDay}
            onClick={(e) => { e.preventDefault(); go(shift(m.date, -1)) }}><Icon name="chev-l" /></AppLink>
@@ -277,27 +281,36 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
            title={`${T.nextDay} · ${dm(shift(m.date, 1))}`} aria-label={T.nextDay}
            onClick={(e) => { e.preventDefault(); go(shift(m.date, 1)) }}><Icon name="chev-r" /></AppLink>
         <AppLink href={base} onClick={(e) => { e.preventDefault(); go('') }}>{T.today}</AppLink>
-        {/* «Zi / Săptămâna» — как у панели: неделя живёт в этом же разделе */}
-        <span className="dp-seg" role="group" aria-label={T.period}>
-          <AppLink className="on" href={`${base}?date=${m.date}`} aria-current="page"
-             onClick={(e) => { e.preventDefault(); go(m.date) }}>{T.day}</AppLink>
-          <AppLink href={`/admin/week?date=${m.date}`}>{T.week}</AppLink>
+        {/* что не влезло, уходит целиком: части переносятся на строку, которую прячет высота */}
+        <span className="dp-dh-sum" title={`${count} ${countWord} · ${occPct}% ${T.occ}`}>
+          <span><strong>{count}</strong> {countWord}</span>
+          <span><strong>{occPct}%</strong> {T.occ}</span>
         </span>
-        {excelUrl && (
-          <AppLink href={excelUrl}>
-            <Icon name="download" /> {T.excel}
-          </AppLink>
-        )}
-        {!doctor && <NoticeInline n={remote} />}
+        {m.lab ? <LabLine lab={m.lab} date={m.date} /> : null}
+        <span className="dp-dh-r">
+          {/* выбор врача — адресом: день одного врача живёт на `/admin/doctor/{dk}`, и F5 его сохраняет */}
+          <select className="dp-sel" aria-label={T.doctorSel} title={docName || undefined} value={doctor}
+            onChange={(e) => {
+              const dk = e.target.value
+              void to(`${dk ? `/admin/doctor/${dk}` : '/admin/all'}?date=${m.date}`)
+            }}>
+            <option value="">{T.all}</option>
+            {m.doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+          {/* «Zi / Săptămâna» — как у панели: неделя живёт в этом же разделе */}
+          <span className="dp-seg" role="group" aria-label={T.period}>
+            <AppLink className="on" href={`${base}?date=${m.date}`} aria-current="page"
+               onClick={(e) => { e.preventDefault(); go(m.date) }}>{T.day}</AppLink>
+            <AppLink href={`/admin/week?date=${m.date}`}>{T.week}</AppLink>
+          </span>
+          {/* место кнопки занято и там, где выгрузки нет: иначе выбор врача уезжал бы из-под мыши */}
+          {excelUrl
+            ? <AppLink className="dp-ibtn" href={excelUrl} title={T.excel} aria-label={T.excel}><Icon name="download" /></AppLink>
+            : <button type="button" className="dp-ibtn" disabled={!!doctor || !remote} aria-label={T.excel}
+                title={doctor ? T.excelAll : remote?.text ?? T.excel}
+                onClick={() => { if (remote) setToast({ tone: 'warn', text: remote.text }) }}><Icon name="download" /></button>}
+        </span>
       </div>
-      {/* дата — кнопка календаря: тот же `MiniCal`, что на главной, с точками этого вида */}
-      <div className="sub dp-daysub">
-        {docName ? <><b>{docName}</b> · </> : null}
-        {m.minical
-          ? <CalButton label={m.day_long} cal={m.minical} />
-          : <b className="dp-daysub-date">{m.day_long}</b>} · {count} {count === 1 ? T.one : T.many} · {occPct}% {T.occ}
-      </div>
-      {m.lab ? <LabLine lab={m.lab} date={m.date} /> : null}
       {/* учётка врача без привязки: пустой день и слова сервера */}
       <Notice n={m.notice} />
 

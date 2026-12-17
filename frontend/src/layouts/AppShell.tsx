@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { Form, useLocation, useNavigate } from 'react-router'
 import { useCommand } from '../app/bridge'
 import { isJournalDay, newApptHref } from '../app/commands'
@@ -28,25 +28,33 @@ const T = t('shell', {
   unfold: 'Extinde meniul',
 } as const)
 
-/* Свёрнутое меню — выбор этого компьютера, читается в первом рендере: первый кадр уже узкий, без сдвига.
-   Узким делает тот же `side-rail`, что сервер ставит одонтограмме: второго набора правил нет. */
+/* Меню: выбор этого компьютера, а пока его нет — по ширине окна; читается в первом рендере: сдвига первого
+   кадра нет. Узким делает тот же `side-rail`, что сервер ставит одонтограмме: второго набора правил нет. */
 const SIDE_KEY = 'dp_side'
+type Side = 'rail' | 'open'
 
-function storedFold(): boolean {
+function storedSide(): Side | null {
   try {
-    return localStorage.getItem(SIDE_KEY) === 'rail'
+    const v = localStorage.getItem(SIDE_KEY)
+    return v === 'rail' || v === 'open' ? v : null
   } catch {
-    return false
+    return null
   }
 }
 
-function rememberFold(on: boolean): void {
+function rememberSide(v: Side): void {
   try {
-    if (on) localStorage.setItem(SIDE_KEY, 'rail')
-    else localStorage.removeItem(SIDE_KEY)
+    localStorage.setItem(SIDE_KEY, v)
   } catch {
     /* приватный режим: только до перезапуска */
   }
+}
+
+/* Нижняя граница: до 1000 px меню сужает медиазапрос, и класс поверх него сломал бы нижнее меню телефона. */
+const tightWindow = (): boolean => window.innerWidth > 1000 && window.innerWidth < 1440
+const onResize = (f: () => void): (() => void) => {
+  window.addEventListener('resize', f)
+  return () => window.removeEventListener('resize', f)
 }
 
 /** Пункт меню. Пустой `href` — строка без ссылки (см. модель). */
@@ -92,11 +100,13 @@ function Clock({ tz }: { tz: string }) {
 
 function Sidebar({ m }: { m: ShellModel }) {
   const { nav, clinic, runtime, frame } = m
-  const [folded, setFolded] = useState(storedFold)
+  const [side, setSide] = useState(storedSide)
+  const tight = useSyncExternalStore(onResize, tightWindow)
+  const folded = side ? side === 'rail' : tight
   const flip = () => {
-    const on = !folded
-    setFolded(on)
-    rememberFold(on)
+    const next: Side = folded ? 'open' : 'rail'
+    setSide(next)
+    rememberSide(next)
   }
   /* пункт «Vizualizare» окна Tauri — эта же кнопка и её же слова */
   useCommand('act:fold', !frame.rail && flip, folded ? T.unfold : T.fold)
