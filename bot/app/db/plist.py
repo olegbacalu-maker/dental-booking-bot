@@ -129,12 +129,7 @@ _PL_DIALECT = {"arch": "COALESCE(p.archived, 0) <> 0",
 
 
 class _PlQuery:
-    """Текст запроса списка и его аргументы по порядку.
-
-    `f` — отбор словарём (собирает `patients/routes._pl_select`): q/terms, med, st, ch, dat,
-    show_archived, stale_cut, now. Каждое значение добавляется ровно там, где
-    стоит его заполнитель в тексте.
-    """
+    """Текст запроса списка и его аргументы по порядку; отбор `f` собирает `patients/routes._pl_select`."""
 
     def __init__(self, f: dict):
         self.d = _PL_DIALECT
