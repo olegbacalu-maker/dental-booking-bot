@@ -376,7 +376,7 @@ describe('человек, вход, «Despre»', () => {
       ['Dosarul cu datele', 'C:\\ProgramData\\DentPilot'],
       ['Licența valabilă până la', '31.12.2026'],
       ['Site', 'dentpilot.md'],
-      ['Licențe', 'Componentele altor autori'],
+      ['Componente terțe', 'Licențe'],
     ])
     expect(dlg.querySelector('a')?.getAttribute('target')).toBe('_blank')
     fireEvent.click(screen.getAllByRole('button', { name: 'Închide' }).at(-1) as HTMLElement)
@@ -388,17 +388,17 @@ describe('человек, вход, «Despre»', () => {
     open('/admin/settings', node('settings_hub', { ...SHELL, about: { data: '', license_until: '' } }))
     act(() => { window.dpRun?.('act:about') })
     const dts = [...document.querySelectorAll('dialog.dp-about dt')].map((d) => d.textContent)
-    expect(dts).toEqual(['Versiunea programului', 'Versiunea ferestrei', 'Clinica', 'Site', 'Licențe'])
+    expect(dts).toEqual(['Versiunea programului', 'Versiunea ferestrei', 'Clinica', 'Site', 'Componente terțe'])
   })
 
-  it('«Licențe» открывается поверх «Despre», и закрывается одно оно; за экраном PIN строки нет', async () => {
+  it('«Componente terțe» открывается поверх «Despre», и закрывается одно оно; за экраном PIN строки нет', async () => {
     serve()
     get.mockImplementation((path: string) => Promise.resolve({ code: '', text: '', tone: 'ok', data: path === '/licenses'
       ? { groups: [{ key: 'ui', title: 'Interfața programului', parts: [{ name: 'react', version: '1', license: 'MIT', url: 'https://x.org', text: 0 }] }] }
       : { text: 'MIT License' } }))
     open('/admin/settings', node('settings_hub'))
     act(() => { window.dpRun?.('act:about') })
-    fireEvent.click(screen.getByRole('button', { name: 'Componentele altor autori' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Licențe' }))
     await screen.findByText('MIT License')
     fireEvent(document.querySelector('dialog.dp-oss') as HTMLElement, new Event('close'))
     expect(document.querySelector('dialog.dp-oss')).toBeNull()
@@ -407,7 +407,7 @@ describe('человек, вход, «Despre»', () => {
     await act(async () => { press('KeyL', { key: 'l', ctrlKey: true }) })
     expect(await screen.findByLabelText('PIN')).toBeTruthy()
     act(() => { window.dpRun?.('act:about') })
-    expect(screen.queryByRole('button', { name: 'Componentele altor autori' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Licențe' })).toBeNull()
   })
 
   it('новая модель того же человека — оболочку не дёргаем; другой человек — «ctx»', async () => {

@@ -39,6 +39,7 @@ GROUPS = {"ui": "Interfața programului", "engine": "Motorul programului",
 ALLOWED = {
     "MIT": "permission is hereby granted, free of charge",
     "MIT-0": "permission is hereby granted, free of charge",
+    "ISC": "permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that",
     "0BSD": "zero clause bsd",
     "BSD-2-Clause": "redistribution and use in source and binary forms",
     "BSD-3-Clause": "redistribution and use in source and binary forms",
@@ -78,7 +79,8 @@ FILES = {
     "static/fonts/inter-latin.woff2": "Inter",
     "installer/MicrosoftEdgeWebView2Setup.exe": "Microsoft Edge WebView2 Setup",
 }
-PHOSPHOR = ("2b75f3ad12b4", "static/licenses/Phosphor-Icons-LICENSE.txt")
+# Рисунки, перенесённые в core/icons._I: версия набора и коммит, с которого они взяты.
+DRAWN = {"Phosphor Icons": ("2.1.1", "2b75f3ad12b4"), "Lucide (bifa)": ("1.94.0", "")}
 # Своё: noise.png рисует scripts/make_noise.py, остальное кладёт сборка клиента.
 OWN_FILES = {"static/img/noise.png", "static/js/bundle.js", "static/js/bundle.js.map", "static/js/three.js",
              "static/js/three-core.js", "static/js/teeth.js"}
@@ -231,7 +233,9 @@ def choose(name: str, spdx: str, texts: dict[str, str]) -> tuple[str, str]:
     for ids in ranked:
         hits = {f: t for f, t in texts.items() if any(i not in ALLOWED or ALLOWED[i] in flat(t) for i in ids)}
         if hits and all(i not in ALLOWED or any(ALLOWED[i] in flat(t) for t in hits.values()) for i in ids):
-            notes = {f: t for f, t in texts.items() if re.search(r"notice|copyright", f, re.I)}
+            # имя автора бывает в отдельном коротком файле рядом с полным текстом лицензии
+            notes = {f: t for f, t in texts.items() if re.search(r"notice|copyright", f, re.I)
+                     or (re.search(r"copyright (\(c\)|©|\d)", flat(t)) and not any(s in flat(t) for s in ALLOWED.values()))}
             return " AND ".join(dict.fromkeys(ids)), glue({**hits, **notes})
     raise Fail(f"{name} ({spdx}): в пакете нет текста лицензии, файлы: {', '.join(texts) or 'ни одного'}")
 
@@ -244,7 +248,8 @@ def glue(texts: dict[str, str]) -> str:
 
 
 def clean(text: str) -> str:
-    return "\n".join(line.rstrip() for line in text.replace("\f", "").splitlines()).strip("\n")
+    """Текст как у автора; срезаны только пустые строки по краям."""
+    return text.strip("\n")
 
 
 def part(name: str, version: str, spdx: str, url: str, text: str) -> dict:
@@ -427,14 +432,18 @@ def ui_inputs(old: dict) -> dict[str, str]:
         npm = {n: json.loads(read(MODULES / n / "package.json"))["version"] for n in names}
     if not npm:
         raise Fail("нет build/bundle-parts.json — сначала npm run build в frontend")
-    return {f"npm:{n}": v for n, v in npm.items()}
+    return {f"npm:{n}": v for n, v in npm.items()} | {n: " ".join(v).strip() for n, v in DRAWN.items()}
 
 
 def ui_parts(inputs: dict[str, str]) -> list[dict]:
     out = [npm_part(k[4:], v) for k, v in inputs.items() if k.startswith("npm:")]
     out.append(part("Inter", INTER, "OFL-1.1", "https://rsms.me/inter/", raw(f"rsms/inter/v{INTER}/LICENSE.txt")))
-    commit, rel = PHOSPHOR
-    out.append(part("Phosphor Icons", commit, "MIT", "https://phosphoricons.com/", read(ROOT / "bot" / "app" / rel)))
+    version, commit = DRAWN["Phosphor Icons"]
+    out.append(part("Phosphor Icons", version, "MIT", "https://phosphoricons.com/",
+                    raw(f"phosphor-icons/core/{commit}/LICENSE")) | {"commit": commit})
+    version, _ = DRAWN["Lucide (bifa)"]
+    out.append(part("Lucide (bifa)", version, "ISC AND MIT", "https://lucide.dev/",
+                    raw(f"lucide-icons/lucide/{version}/LICENSE")))
     return out
 
 
@@ -692,7 +701,8 @@ def render(group: str, parts: list[dict]) -> tuple[str, list[dict]]:
     for body, same in bodies.items():
         head = "\n".join(f"{p['name']} {p['version']} | {p['license']} | {p['url']}" for p in same)
         out.append(f"\n{SEP}\n{head}\n{SEP}\n\n{body}\n")
-    rows = [{k: p[k] for k in ("name", "version", "license", "url")} | {"text": order.index(p["body"])} for p in parts]
+    rows = [{k: p[k] for k in ("name", "version", "license", "url", "commit") if k in p}
+            | {"text": order.index(p["body"])} for p in parts]
     return "".join(out), rows
 
 

@@ -28,7 +28,7 @@ const show = async () => {
   return onClose
 }
 
-describe('«Licențe»', () => {
+describe('«Componente terțe»', () => {
   it('группы с числом частей, текст первой части открыт сразу', async () => {
     await show()
     const heads = [...document.querySelectorAll('.dp-oss-list h4')].map((h) => h.textContent)

@@ -8,11 +8,11 @@ import { api, asApiError, loginUrl } from '../services/api'
 import type { ApiError } from '../types/api'
 import { fold } from '../utils/fold'
 
-/* «Licențe» из окна «Despre»: чужие части программы и тексты их лицензий — с движка, интернет не нужен. */
+/* «Componente terțe» из окна «Despre»: чужие части программы и тексты их лицензий — с движка, интернет не нужен. */
 const T = {
-  title: 'Licențele componentelor',
+  title: 'Licențele componentelor terțe',
   close: 'Închide',
-  intro: 'DentPilot folosește componente ale altor autori. Aici sunt toate, cu textul licenței fiecăreia.',
+  intro: 'DentPilot folosește componente ale altor autori. Aici este lista lor, cu textul licenței fiecăreia.',
   find: 'Caută o componentă',
   none: 'Nu s-a găsit nimic.',
 } as const

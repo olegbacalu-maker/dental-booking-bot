@@ -8,6 +8,8 @@
     "npm:react-router": "8.5.3",
     "npm:scheduler": "0.28.0",
     "npm:three": "0.180.0",
+    "Phosphor Icons": "2.1.1 2b75f3ad12b4",
+    "Lucide (bifa)": "1.94.0",
     "lock": "dcfedf128277e9fd24732a5337594742862375a6252b0cb51cc296d211560f3a",
     "static/fonts/inter-cyrillic-ext.woff2": "ca157063339ac4ad418f214f3abfed119b0798ab4d377386ce5c9e5a7a435ebd",
     "static/fonts/inter-cyrillic.woff2": "71d5ee93cc1e9f1d520a3a8b66456de18c7879d8df09d57fcd2eaff75fef0075",
@@ -23,46 +25,54 @@
      "text": 0
     },
     {
+     "name": "Lucide (bifa)",
+     "version": "1.94.0",
+     "license": "ISC AND MIT",
+     "url": "https://lucide.dev/",
+     "text": 1
+    },
+    {
      "name": "Phosphor Icons",
-     "version": "2b75f3ad12b4",
+     "version": "2.1.1",
      "license": "MIT",
      "url": "https://phosphoricons.com/",
-     "text": 1
+     "commit": "2b75f3ad12b4",
+     "text": 2
     },
     {
      "name": "react",
      "version": "19.3.0",
      "license": "MIT",
      "url": "https://www.npmjs.com/package/react/v/19.3.0",
-     "text": 2
+     "text": 3
     },
     {
      "name": "react-dom",
      "version": "19.3.0",
      "license": "MIT",
      "url": "https://www.npmjs.com/package/react-dom/v/19.3.0",
-     "text": 2
+     "text": 3
     },
     {
      "name": "react-router",
      "version": "8.5.3",
      "license": "MIT",
      "url": "https://www.npmjs.com/package/react-router/v/8.5.3",
-     "text": 3
+     "text": 4
     },
     {
      "name": "scheduler",
      "version": "0.28.0",
      "license": "MIT",
      "url": "https://www.npmjs.com/package/scheduler/v/0.28.0",
-     "text": 2
+     "text": 3
     },
     {
      "name": "three",
      "version": "0.180.0",
      "license": "MIT",
      "url": "https://www.npmjs.com/package/three/v/0.180.0",
-     "text": 4
+     "text": 5
     }
    ]
   },
@@ -838,7 +848,7 @@
      "version": "2026.3",
      "license": "Apache-2.0",
      "url": "https://pypi.org/project/tzdata/2026.3/",
-     "text": 51
+     "text": 72
     },
     {
      "name": "url",
@@ -852,49 +862,49 @@
      "version": "1.0.5",
      "license": "MIT",
      "url": "https://crates.io/crates/utf16_iter/1.0.5",
-     "text": 72
+     "text": 73
     },
     {
      "name": "utf8_iter",
      "version": "1.0.4",
      "license": "MIT",
      "url": "https://crates.io/crates/utf8_iter/1.0.4",
-     "text": 73
+     "text": 74
     },
     {
      "name": "uuid",
      "version": "1.23.0",
      "license": "MIT",
      "url": "https://crates.io/crates/uuid/1.23.0",
-     "text": 74
+     "text": 75
     },
     {
      "name": "uvicorn",
      "version": "0.52.0",
      "license": "BSD-3-Clause",
      "url": "https://pypi.org/project/uvicorn/0.52.0/",
-     "text": 75
+     "text": 76
     },
     {
      "name": "validate-pyproject",
      "version": "setuptools 83.0.0",
      "license": "MPL-2.0 AND BSD-3-Clause",
      "url": "https://github.com/abravalheri/validate-pyproject",
-     "text": 76
+     "text": 77
     },
     {
      "name": "wheel",
      "version": "0.46.3",
      "license": "MIT",
      "url": "https://pypi.org/project/wheel/0.46.3/",
-     "text": 77
+     "text": 78
     },
     {
      "name": "write16",
      "version": "1.0.0",
      "license": "MIT",
      "url": "https://crates.io/crates/write16/1.0.0",
-     "text": 78
+     "text": 79
     },
     {
      "name": "writeable",
@@ -922,7 +932,7 @@
      "version": "0.8.25",
      "license": "MIT",
      "url": "https://crates.io/crates/zerocopy/0.8.25",
-     "text": 79
+     "text": 80
     },
     {
      "name": "zerofrom",
@@ -943,7 +953,7 @@
      "version": "2.2.4",
      "license": "Zlib",
      "url": "https://github.com/zlib-ng/zlib-ng",
-     "text": 80
+     "text": 81
     },
     {
      "name": "zmij",

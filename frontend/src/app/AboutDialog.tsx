@@ -16,8 +16,8 @@ const T = {
   data: 'Dosarul cu datele',
   license: 'Licența valabilă până la',
   site: 'Site',
-  parts: 'Licențe',
-  partsOpen: 'Componentele altor autori',
+  parts: 'Componente terțe',
+  partsOpen: 'Licențe',
 } as const
 
 export function AboutHost() {

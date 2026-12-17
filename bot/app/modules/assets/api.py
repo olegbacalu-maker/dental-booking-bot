@@ -1,4 +1,4 @@
-"""JSON API «Licențe»: чужие части программы и тексты их лицензий; собирает всё `scripts/licenses.py`."""
+"""JSON API «Componente terțe»: чужие части программы и тексты их лицензий; собирает всё `scripts/licenses.py`."""
 from __future__ import annotations
 
 import json
@@ -20,7 +20,6 @@ def _groups() -> dict:
 
 @router.get("/api/licenses")
 async def licenses_api(request: Request) -> Response:
-    """Опись по группам; `text` части — номер её текста в группе."""
     if (deny := api_guard(request)) is not None:
         return deny
     return msg_json(True, data={"groups": [{"key": key, "title": g["title"], "parts": g["parts"]}
@@ -36,4 +35,5 @@ async def license_text_api(request: Request, group: str, n: int) -> Response:
     texts = _asset("licenses", f"{group}-LICENSE.txt").split(_RULE)[2::2] if group in _groups() else []
     if not 0 <= n < len(texts):
         return msg_json(False, status=404)
-    return msg_json(True, data={"text": texts[n].strip("\n")})
+    # разрыв страницы из старых текстов на экране был бы пустым квадратом
+    return msg_json(True, data={"text": texts[n].strip("\n").replace("\f", "")})

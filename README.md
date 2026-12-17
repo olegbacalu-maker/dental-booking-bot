@@ -826,6 +826,6 @@ and that grant is not withdrawn for them.
 Compiled releases are licensed to the clinic that installs them, for its own use.
 
 Parts written by others keep their own licences. `bot/app/static/licenses` lists every part that
-ships, with its text; the clinic sees the same list in the program, under Despre › Licențe.
+ships, with its text; the clinic sees the same list in the program, under Despre › Componente terțe.
 
 Permissions: dentpilotpro@gmail.com

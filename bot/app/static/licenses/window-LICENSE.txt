@@ -1966,7 +1966,7 @@ notice, this list of conditions and the following disclaimer.
 copyright notice, this list of conditions and the following disclaimer
 in the documentation and/or other materials provided with the
 distribution.
-   * The name of Microsoft Corporation, or the names of its contributors
+   * The name of Microsoft Corporation, or the names of its contributors 
 may not be used to endorse or promote products derived from this
 software without specific prior written permission.
 
@@ -2210,7 +2210,7 @@ Mozilla Public License Version 2.0
     means any form of the work other than Source Code Form.
 
 1.7. "Larger Work"
-    means a work that combines Covered Software with other material, in
+    means a work that combines Covered Software with other material, in 
     a separate file or files, that is not Covered Software.
 
 1.8. "License"
@@ -2805,6 +2805,8 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
+                
+
 --- cfg-if 1.0.4 LICENSE-MIT ---
 
 Copyright (c) 2014 Alex Crichton
@@ -2833,6 +2835,8 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
+                
+
 --- rustc-literal-escaper 0.0.8 LICENSE-MIT ---
 
 Permission is hereby granted, free of charge, to any
@@ -2859,6 +2863,8 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
+                
+
 --- windows-link 0.2.1 license-mit ---
 
     MIT License
@@ -2882,6 +2888,8 @@ DEALINGS IN THE SOFTWARE.
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE
+
+                
 
 ==============================================================================
 same-file 1.0.6 | MIT | https://crates.io/crates/same-file/1.0.6
@@ -3028,6 +3036,8 @@ SOFTWARE.
 siphasher 1.0.4 | MIT | https://crates.io/crates/siphasher/1.0.4
 ==============================================================================
 
+--- LICENSE-MIT ---
+
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights
@@ -3045,6 +3055,16 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+--- COPYING ---
+
+Copyright 2012-2016 The Rust Project Developers.
+Copyright 2016-2026 Frank Denis.
+
+Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
+<LICENSE-MIT or http://opensource.org/licenses/MIT>, at your
+option.
 
 ==============================================================================
 smallvec 1.16.3 | MIT | https://crates.io/crates/smallvec/1.16.3

@@ -97,7 +97,7 @@ app.include_router(recovery.router)       # режим восстановлен�
 app.include_router(license_routes.router)
 app.include_router(license_api.router)    # JSON API раздела
 app.include_router(assets.router)         # статика, значки, логотип
-app.include_router(assets_api.router)     # «Licențe»: чужие части программы и их тексты
+app.include_router(assets_api.router)     # «Componente terțe»: чужие части программы и их тексты
 
 
 # ---------- посредники ----------

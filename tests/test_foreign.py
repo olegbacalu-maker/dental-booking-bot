@@ -1,10 +1,10 @@
-"""«Licențe»: опись чужих частей и тексты их лицензий — `/api/licenses`; сама опись сверяется в test_structure."""
+"""«Componente terțe»: опись чужих частей и тексты их лицензий — `/api/licenses`; сама опись сверяется в test_structure."""
 import json
 
 from harness import Client, Result, Server
 
 PHRASE = {"MIT": "Permission is hereby granted, free of charge", "Apache-2.0": "Apache License",
-          "OFL-1.1": "SIL OPEN FONT LICENSE", "PSF-2.0": "PYTHON SOFTWARE FOUNDATION LICENSE"}
+          "OFL-1.1": "SIL OPEN FONT LICENSE", "PSF-2.0": "PYTHON SOFTWARE FOUNDATION LICENSE", "ISC AND MIT": "ISC License"}
 
 
 def _get(c: Client, path: str) -> tuple[int, dict]:
@@ -30,6 +30,10 @@ def suite_api(res: Result) -> None:
             for n in {p["text"] for p in g["parts"]}:
                 code, body = _get(c, f"/api/licenses/{key}/{n}")
                 texts[key, n] = (body.get("data") or {}).get("text", "") if code == 200 else ""
+        art = [p for p in groups["ui"]["parts"] if p.get("commit")] if groups else []
+        res.ok("у рисунков — версия набора, коммит отдельным полем",
+               bool(art) and all(p["version"].count(".") == 2 and p["commit"] not in p["version"] for p in art),
+               f"в колонке версии обрезок коммита: {[p['version'] for p in art]}")
         lost = [p["name"] for key, g in groups.items() for p in g["parts"] if len(texts[key, p["text"]]) < 60]
         res.ok("у каждой части открывается текст", bool(texts) and not lost, f"пусто у: {lost[:5]}")
         wrong = [f"{p['name']} ({p['license']})" for key, g in groups.items() for p in g["parts"]
