@@ -81,6 +81,11 @@ def _files_dir(pid: int) -> pathlib.Path:
 _p_age = pcard.age_of
 
 
+def _birth_year(p) -> str:
+    """Год рождения для подписи пациента в окне записи: свой или из даты."""
+    return str(p["birth_year"] or "") or (str(p["birth_date"])[:4] if p["birth_date"] else "")
+
+
 @router.get("/admin/patient/{pid}", response_class=HTMLResponse)
 async def admin_patient(request: Request, pid: int, msg: str = "", views: str = ""):
     if (deny := _guard(request)) is not None:
@@ -1330,11 +1335,9 @@ async def admin_search(request: Request, q: str = "", med: str = "", st: str = "
                        params or None)
 
 
-async def _peek_html(pid: int) -> str | None:
-    """Кусок предпросмотра для `GET /api/patients/{pid}/peek`: экран списка
-    вставляет его как есть. Это сводка фиши словами сервера, все значения
-    экранированы здесь, поэтому второго рисовальщика у неё нет. None — фиши
-    нет."""
+async def _peek(pid: int) -> dict | None:
+    """Предпросмотр `GET /api/patients/{pid}/peek`: `html` — сводка, экран вставляет её как есть (экранировано
+    здесь); `person` — кого записывает её кнопка, `None` у архивной фиши."""
     p = await db.get_patient(pid)
     if not p:
         return None
@@ -1424,17 +1427,24 @@ async def _peek_html(pid: int) -> str | None:
         docs_block = (f"<div class='pp-b'><div class='pp-t'>Documente{more}</div>"
                       + "".join(items) + "</div>")
 
+    person = None if p["archived"] else {
+        "id": pid, "name": p["name"] or "", "phone": p["phone"] or "", "year": _birth_year(p),
+        "file_no": p["file_no"] or "", "last": _pl_dmy(lastv["starts_at"]) if lastv else ""}
+    book_btn = (f"<button type='button' class='pl-btn primary' data-book>{_ic('cal')} Programează</button>"
+                if person else "")
+    # кнопки — сразу под именем: под сводкой их место зависело бы от её длины
     # «Editează» — данные пациента с раскрытой формой, а не туда же, куда «Profil complet»
-    return f"""<div class='pp-head'>
+    return {"person": person, "html": f"""<div class='pp-head'>
   <span class='pp-av'>{e(_initials(p['name'] or '?'))}</span>
   <div class='pp-id'><b>{e(p['name'] or '—')}</b>
     <span class='pl-badge {cls}'>{label}</span></div>
 </div>
+<div class='pp-btns'>{book_btn}
+  <a class='pl-btn' href='/admin/patient/{pid}?tab=date&amp;edit=1'>{_ic('pen')} Editează</a>
+  <a class='pl-btn' href='/admin/patient/{pid}'>Profil complet ›</a></div>
 <div class='pp-info'>{info}</div>
 {next_block}{last_block}{plan_block}{notes_block}{docs_block}
-<div class='pp-foot'><span>{len(live)} vizite în total</span>
-  <div class='pp-btns'><a class='pl-btn' href='/admin/patient/{pid}?tab=date&amp;edit=1'>{_ic('pen')} Editează</a>
-  <a class='pl-btn primary' href='/admin/patient/{pid}'>Profil complet ›</a></div></div>"""
+<div class='pp-foot'>{len(live)} vizite în total</div>"""}
 
 
 @router.get("/admin/patients.xlsx")

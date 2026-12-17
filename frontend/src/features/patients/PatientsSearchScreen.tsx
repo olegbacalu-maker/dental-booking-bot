@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { useCommand } from '../../app/bridge'
 import { AppLink } from '../../components/AppLink'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
@@ -12,6 +13,8 @@ import {
 } from '../../hooks/useRouteLoad'
 import { asApiError } from '../../services/api'
 import { roCount } from '../../utils/plural'
+import { NewApptHost } from '../schedule/NewApptHost'
+import type { PickRow } from '../schedule/PatientPick'
 import { NewPatientDialog } from './NewPatientDialog'
 import { PatientPeek, type PeekState } from './PatientPeek'
 import { PatientsTable } from './PatientsTable'
@@ -20,7 +23,7 @@ import {
   type Filters, type PatientsPage, type PatientsSummary,
 } from './patients'
 
-/* Числа, врачи и каналы фильтра, статусы — с сервера; предпросмотр — его же разметкой (`_peek_html`). */
+/* Числа, врачи и каналы фильтра, статусы — с сервера; предпросмотр — его же разметкой (`_peek`). */
 const T = {
   filters: 'Filtre pacienți',
   search: 'Caută pacient, telefon, e-mail…',
@@ -59,6 +62,8 @@ interface Data {
   page: PatientsPage
   /** Отбор, на который ОТВЕЧАЕТ `page` (номер страницы — как его поправил сервер). */
   filters: Filters
+  /** Поставлена запись: строки устарели, экран дочитывает их молча, прежние стоят до ответа. */
+  stale?: boolean
 }
 
 interface Props {
@@ -110,6 +115,8 @@ export function PatientsSearchScreen({ navigate = defaultNavigate, debounceMs = 
   const peek = pk.peek
   const panel = useRef<HTMLElement | null>(null)
   const [adding, setAdding] = useState(false)
+  const [booking, setBooking] = useState<PickRow | null>(null)
+  const closeBooking = useCallback(() => setBooking(null), [])
   const peekSeq = useRef(0)
   const closeToast = useCallback(() => setToast(null), [])
 
@@ -153,9 +160,12 @@ export function PatientsSearchScreen({ navigate = defaultNavigate, debounceMs = 
   const data = state.status === 'ready' ? state.data : null
   const key = filtersToQuery(filters)
   useEffect(() => {
-    if (!data || sameFilters(data.filters, filters)) return
+    if (!data || (!data.stale && sameFilters(data.filters, filters))) return
     const ctl = new AbortController()
-    patients.page(filters, ctl.signal).then((r) => {
+    Promise.all([
+      patients.page(filters, ctl.signal),
+      data.stale ? patients.summary(ctl.signal).then((s) => s.data) : data.summary,
+    ]).then(([r, summary]) => {
       if (ctl.signal.aborted) return
       if (r.data.page !== filters.page) {
         // сервер схлопнул страницу за пределом на последнюю — адрес за ним,
@@ -163,7 +173,7 @@ export function PatientsSearchScreen({ navigate = defaultNavigate, debounceMs = 
         go({ ...filters, page: r.data.page })
         return
       }
-      replace({ summary: data.summary, page: r.data, filters })
+      replace({ summary, page: r.data, filters })
     }, (e: unknown) => {
       if (ctl.signal.aborted) return
       setFailedFor(key)
@@ -182,13 +192,16 @@ export function PatientsSearchScreen({ navigate = defaultNavigate, debounceMs = 
     setPk((s) => ({
       peek: null,
       ghost: slides && s.peek && s.peek.html !== null && !s.peek.error
-        ? { id: s.peek.id, html: s.peek.html, error: '' } : null,
+        ? { id: s.peek.id, html: s.peek.html, person: s.peek.person ?? null, error: '' } : null,
     }))
   }, [])
   const ghostDone = useCallback(() => setPk((s) => (s.ghost ? { ...s, ghost: null } : s)), [])
 
   useEffect(() => {
-    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') closePeek() }
+    const onKey = (ev: KeyboardEvent) => {
+      // Esc принадлежит открытому окну: закрыв и его, и панель, человек терял бы выбранную строку
+      if (ev.key === 'Escape' && !document.querySelector('dialog[open]')) closePeek()
+    }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [closePeek])
@@ -203,12 +216,13 @@ export function PatientsSearchScreen({ navigate = defaultNavigate, debounceMs = 
     }))
     const slow = window.setTimeout(() => {
       if (seq !== peekSeq.current) return
-      setPk((s) => (s.peek?.pending ? { ...s, peek: { ...s.peek, html: null, slow: true } } : s))
+      const keep = panel.current?.lastElementChild?.getBoundingClientRect().height ?? 0
+      setPk((s) => (s.peek?.pending ? { ...s, peek: { ...s.peek, html: null, slow: true, keep } } : s))
     }, PEEK_WAIT_MS)
     try {
       const r = await patients.peek(id)
       if (seq !== peekSeq.current) return
-      setPk({ ghost: null, peek: { id, html: r.data.html, error: '' } })
+      setPk({ ghost: null, peek: { id, ...r.data, error: '' } })
     } catch (e) {
       if (seq !== peekSeq.current) return
       const err = asApiError(e)
@@ -218,6 +232,23 @@ export function PatientsSearchScreen({ navigate = defaultNavigate, debounceMs = 
     } finally {
       window.clearTimeout(slow)
     }
+  }
+
+  /* Сводка после записи — на месте прежней; отказ оставляет прежнюю. Разметка меняется целиком, и фокус,
+     вернувшийся из окна на «Programează», ушёл бы вместе со старым узлом. */
+  async function refreshPeek(id: number) {
+    const seq = ++peekSeq.current
+    const r = await patients.peek(id).catch(() => null)
+    if (!r || seq !== peekSeq.current) return
+    const held = panel.current?.contains(document.activeElement) && document.activeElement?.matches('[data-book]')
+    flushSync(() => setPk({ ghost: null, peek: { id, ...r.data, error: '' } }))
+    if (held) panel.current?.querySelector<HTMLElement>('[data-book]')?.focus({ preventScroll: true })
+  }
+
+  function booked() {
+    setToast(null)
+    if (data) replace({ ...data, stale: true })
+    if (peek && !peek.pending) void refreshPeek(peek.id)
   }
 
   function set(next: Partial<Filters>) {
@@ -346,13 +377,15 @@ export function PatientsSearchScreen({ navigate = defaultNavigate, debounceMs = 
               selected={peek?.id ?? null}
               onFilters={commit}
               onPeek={(id) => { void openPeek(id) }}
+              onBook={setBooking}
               onAdd={() => setAdding(true)}
             />
           )}
         </div>
         {/* Предпросмотр и KPI — правая колонка (шире 1400px); ниже колонка
             одна, предпросмотр — ящик, а KPI спрятан: те же числа в подписи. */}
-        <PatientPeek peek={peek} ghost={pk.ghost} onGhostDone={ghostDone} onClose={closePeek} panel={panel} />
+        <PatientPeek peek={peek} ghost={pk.ghost} onGhostDone={ghostDone} onClose={closePeek}
+          onBook={setBooking} panel={panel} />
         {kpi && (
           <div className="dp-card dp-pl-kpi">
             <span className="dp-pl-kpi-ic"><Icon name="users" /></span>
@@ -364,6 +397,7 @@ export function PatientsSearchScreen({ navigate = defaultNavigate, debounceMs = 
           </div>
         )}
       </div>
+      <NewApptHost open={booking !== null} person={booking} onClose={closeBooking} onBooked={booked} navigate={navigate} />
       <NewPatientDialog
         open={adding}
         doctors={data?.summary.clinic_doctors ?? []}

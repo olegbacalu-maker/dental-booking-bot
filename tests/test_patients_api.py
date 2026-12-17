@@ -146,7 +146,8 @@ def suite_list(res: Result) -> None:
                   [(x["id"], x["label"]) for x in sm["statuses"]],
                   [("arhivat", "Arhivat"), ("atentie", "Necesită atenție"),
                    ("tratament", "În tratament"), ("inactiv", "Inactiv"), ("activ", "Activ")])
-        peek = _j(c.get(f"/api/patients/{p['ionescu']}/peek"))["data"]["html"]
+        data = _j(c.get(f"/api/patients/{p['ionescu']}/peek"))["data"]
+        peek = data["html"]
         res.ok("предпросмотр — сводка фиши словами сервера: имя, статус, план",
                "Maria Ionescu" in peek and "În tratament" in peek and "Plan de tratament" in peek,
                peek[:200])
@@ -157,6 +158,18 @@ def suite_list(res: Result) -> None:
                              peek, re.S),
                   [(f"/admin/patient/{pid}?tab=date&amp;edit=1", "Editează"),
                    (f"/admin/patient/{pid}", "Profil complet")])
+        res.check("предпросмотр: кнопка записи одна и раньше прочих",
+                  re.findall(r"(data-book|Editează|Profil complet)", peek),
+                  ["data-book", "Editează", "Profil complet"])
+        row = next(r for r in _j(c.get("/api/patients?q=Ionescu"))["data"]["rows"] if r["id"] == pid)
+        res.check("предпросмотр: пациент для окна записи — те же поля, что у строки списка",
+                  data["person"], {k: row[k] for k in ("id", "name", "phone", "year", "file_no", "last")})
+        res.check("предпросмотр: год рождения и пустой телефон",
+                  {k: _j(c.get(f"/api/patients/{p['turcanu']}/peek"))["data"]["person"][k]
+                   for k in ("phone", "year", "last")}, {"phone": "", "year": "2003", "last": ""})
+        arh = _j(c.get(f"/api/patients/{p['ciobanu']}/peek"))["data"]
+        res.ok("предпросмотр: у архивной фиши нет ни пациента, ни кнопки записи",
+               arh["person"] is None and "data-book" not in arh["html"] and "Editează" in arh["html"], str(arh["person"]))
 
 
 # Поиск стойки: номер в любом виде, имя в любом порядке

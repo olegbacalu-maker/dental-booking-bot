@@ -1507,10 +1507,10 @@
  .pp-doc b{display:block;font-size:var(--fs-s);font-weight:500;white-space:nowrap;
    overflow:hidden;text-overflow:ellipsis;max-width:210px}
  .pp-doc small{display:block;font-size:var(--fs-xs);color:var(--text3)}
- .pp-foot{border-top:1px solid var(--line);margin-top:14px;padding-top:14px;
-   display:flex;flex-direction:column;gap:9px;font-size:var(--fs-s);color:var(--text3)}
- .pp-btns{display:flex;gap:8px;flex-wrap:wrap}
- .pp-btns .pl-btn{flex:1 1 auto;justify-content:center}
+ .pp-foot{border-top:1px solid var(--line);margin-top:14px;padding-top:14px;font-size:var(--fs-s);color:var(--text3)}
+ .pp-btns{display:grid;grid-template-columns:auto auto;gap:8px;margin-bottom:14px}
+ .pp-btns .pl-btn{justify-content:center;white-space:nowrap}
+ .pp-btns .pl-btn.primary{grid-column:1/-1}
  /* 1366×768 — рабочий экран клиники: на пристыкованную панель ширины не
     хватает (таблице осталось бы ~740px из семи колонок), поэтому ниже 1400
     она выезжает поверх списка, как ящик. Разметка одна и та же. */

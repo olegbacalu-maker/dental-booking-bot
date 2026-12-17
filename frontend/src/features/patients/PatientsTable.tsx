@@ -6,8 +6,8 @@ import {
   type PatientsSummary,
 } from './patients'
 
-/* Кнопок в строке нет: клик выделяет строку и открывает предпросмотр, в фишу ведёт его «Profil complet ›».
-   Цифры и статусы — с сервера. */
+/* Клик выделяет строку и открывает предпросмотр, в фишу ведёт его «Profil complet ›»; своя кнопка у строки
+   одна — запись пациента. Цифры и статусы — с сервера. */
 const T = {
   patient: 'Pacient',
   phone: 'Telefon',
@@ -40,6 +40,7 @@ const T = {
   hiddenMany: 'arhivați',
   show: 'arată',
   perPage: '/ pagină',
+  book: 'Programează',
 } as const
 
 /** Тон плашки по классу статуса сервера — цвет смысла, не темы. */
@@ -57,10 +58,11 @@ interface Props {
   selected: number | null
   onFilters: (f: Filters) => void
   onPeek: (id: number) => void
+  onBook: (p: PatientRow) => void
   onAdd: () => void
 }
 
-export function PatientsTable({ page, summary, filters, selected, onFilters, onPeek, onAdd }: Props) {
+export function PatientsTable({ page, summary, filters, selected, onFilters, onPeek, onBook, onAdd }: Props) {
   const statuses = new Map(summary.statuses.map((s) => [s.id, s]))
   const channels = new Map(summary.channels.map((c) => [c.id, c.label]))
   // Адрес — у роутера, а не `window.location`: второй источник
@@ -102,8 +104,8 @@ export function PatientsTable({ page, summary, filters, selected, onFilters, onP
 
   function doctor(p: PatientRow) {
     if (!p.doctor) return '—'
-    if (p.doctor_own) return p.doctor
-    return <span className="dim" title={T.derivedDoctor}>{p.doctor}</span>
+    if (p.doctor_own) return <span className="dp-pl-docn" title={p.doctor}>{p.doctor}</span>
+    return <span className="dp-pl-docn dim" title={T.derivedDoctor}>{p.doctor}</span>
   }
 
   function row(p: PatientRow) {
@@ -120,29 +122,42 @@ export function PatientsTable({ page, summary, filters, selected, onFilters, onP
         onClick={() => onPeek(p.id)}
       >
         <td>
-          {/* кнопка, а не голый текст: строку можно выбрать и с клавиатуры */}
-          <button
-            type="button"
-            className="dp-pl-who"
-            aria-pressed={on}
-            onClick={(e) => { e.stopPropagation(); onPeek(p.id) }}
-          >
-            <span className="dp-pl-av">{p.initials}</span>
-            <span className="dp-pl-nm">
-              <b>{p.name || '—'}</b>
-              <small>{line2}</small>
-            </span>
-          </button>
+          <div className="dp-pl-cell">
+            {/* кнопка, а не голый текст: строку можно выбрать и с клавиатуры */}
+            <button
+              type="button"
+              className="dp-pl-who"
+              aria-pressed={on}
+              onClick={(e) => { e.stopPropagation(); onPeek(p.id) }}
+            >
+              <span className="dp-pl-av">{p.initials}</span>
+              <span className="dp-pl-nm">
+                <b>{p.name || '—'}</b>
+                <small>{line2}</small>
+              </span>
+            </button>
+            {!p.archived && (
+              <button
+                type="button"
+                className="dp-pl-book"
+                title={T.book}
+                aria-label={`${T.book}: ${p.name}`}
+                onClick={(e) => { e.stopPropagation(); onBook(p) }}
+              >
+                <Icon name="cal" />
+              </button>
+            )}
+          </div>
         </td>
         <td className="num">{p.phone || <i className="dp-nophone">{T.noPhone}</i>}</td>
         <td className="num pl-hide">{p.birth || '—'}</td>
-        <td>{doctor(p)}</td>
+        <td className="dp-pl-doc">{doctor(p)}</td>
         <td className="num">
           {p.last || '—'}
           {p.next && <small className="nx" title={T.next}>› {p.next}</small>}
         </td>
         <td>{sold(p.debt)}</td>
-        <td><span className={`chip ${TONE[st?.cls ?? ''] ?? 'mute'}`}>{st?.label ?? p.status}</span></td>
+        <td className="dp-pl-st"><span className={`chip ${TONE[st?.cls ?? ''] ?? 'mute'}`}>{st?.label ?? p.status}</span></td>
       </tr>
     )
   }
@@ -157,10 +172,10 @@ export function PatientsTable({ page, summary, filters, selected, onFilters, onP
               {head('name', T.patient)}
               <th>{T.phone}</th>
               <th className="pl-hide">{T.birth}</th>
-              <th>{T.doctor}</th>
+              <th className="dp-pl-doc">{T.doctor}</th>
               {head('last', T.last)}
               {head('debt', T.sold)}
-              <th>{T.status}</th>
+              <th className="dp-pl-st">{T.status}</th>
             </tr>
           </thead>
           <tbody>{page.rows.map(row)}</tbody>
