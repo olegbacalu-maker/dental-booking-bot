@@ -1014,8 +1014,9 @@ def suite_light_pair(res: Result) -> None:
                 lock = None
 
             first, _ = near.stand("первый")
-            waits = near.come(_STANDS_IN_LINE, who="тяжёлый")
-            waits.stdout.readline()
+            dead = dev.heavy_holder()
+            waits = near.come(_STAND, "стенд тяжёлый", "heavy", who="тяжёлый")
+            res.ok("якорь: тяжёлый ждёт в очереди", _until(lambda: len(dev.lock_queue()) == 1))
             refused("тяжёлый уже ждёт — лёгкий рядом с идущим не садится", True)
             refused("…и в очереди его не обходит", True, patience=2)
             waits.kill()
@@ -1051,6 +1052,8 @@ def suite_light_pair(res: Result) -> None:
             res.check("якорь: старый dev.py держит замок", [old.stdout.readline().strip() for _ in range(2)],
                       ["пришёл", "взял"])
             refused("рядом со старым dev.py лёгкий ждёт, как раньше", True)
+            dev._put_sign(dev._sign_file(), dead)
+            refused("подпись ещё от убитого лёгкого, а замок уже у старого — не садятся", True)
             near.finish(old)
             old.wait(10)
             first, took = near.stand("новый", "heavy")
