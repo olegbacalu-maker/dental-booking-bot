@@ -2724,10 +2724,11 @@ dialog.dp-about { width: 460px; }
 .dp-react-root .dp-pl-tbl tr:hover .dp-pl-book, .dp-react-root .dp-pl-book:focus-visible { opacity: 1; }
 .dp-react-root .dp-pl-book:hover { border-color: var(--teal); background: var(--teal-soft); }
 .dp-react-root .dp-pl-book:focus-visible { outline: none; box-shadow: var(--ring); }
-@media (hover: none) { .dp-react-root .dp-pl-book { opacity: 1; } }
+/* палец наводить не умеет, а ПК с мышью и сенсором отвечает `hover: hover`: невидимая кнопка ловила бы тапы */
+@media (hover: none), (any-pointer: coarse) { .dp-react-root .dp-pl-book { opacity: 1; } }
 .dp-react-root .dp-pl-nm { min-width: 0; line-height: 18px; }
 .dp-react-root .dp-pl-nm b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
-@media (min-width: 1401px) and (max-width: 1700px) { .dp-react-root .dp-pl-nm b { max-width: 216px; } }
+@media (max-width: 1000px), (min-width: 1401px) and (max-width: 1700px) { .dp-react-root .dp-pl-nm b { max-width: 216px; } }
 .dp-react-root .dp-pl-nm small { display: block; font-size: var(--fs-m); color: var(--text3); }
 .dp-react-root .pl-empty .dp-btn { width: auto; margin-top: 6px; }
 /* KPI «Total pacienți» — маленькая карточка под предпросмотром */

@@ -2668,8 +2668,7 @@ class Run:
                             f"окно согласия: «Renunță» — записи нет {saves}, галочка снята ({on}), окно ушло ({gone})")
 
     def list_book(self) -> None:
-        """«Programează» из списка пациентов: наведение, карточка другого человека, окно и запись — строки,
-        колонки и прокрутка стоят, кнопки карточки на одном месте, фокус возвращается на нажатую кнопку."""
+        """«Programează» из списка пациентов: наведение, карточка, окно и запись ничего не двигают."""
         place = ("() => { const t = document.querySelector('.dp-pl-tbl'); if (!t) return 'списка нет';"
                  " const r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]"
                  ".map(Math.round).join(); }; return [scrollY, document.documentElement.clientWidth,"
