@@ -78,6 +78,11 @@ if ($LASTEXITCODE -ne 0) { Write-Host "PyInstaller exit $LASTEXITCODE"; exit 1 }
 
 $exe = "$out\DentPilot-Engine.exe"
 if (-not (Test-Path $exe)) { Write-Host "BUILD FAILED"; exit 1 }
+
+# Teksty litsenzii chuzhogo: sostav dvizhka - iz opisi samogo PyInstaller. Neznakomaya chast,
+# chast bez teksta ili s novoi litsenziei - stop; smenilas versiya - tekst sobiraetsya zanovo.
+& "$venv\Scripts\python.exe" -X utf8 "scripts\licenses.py" --build "build\engine\DentPilot-Engine" --into "$out\_internal\app\static\licenses"
+if ($LASTEXITCODE -ne 0) { Write-Host "SBORKA NE PRINYATA: litsenzii chuzhogo"; exit 1 }
 $size = [math]::Round(((Get-ChildItem $out -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB, 1)
 Write-Host "Sobrano: $out ($size MB papka). Dalshe - ZAPUSK pod obolochkoi-harnessom."
 

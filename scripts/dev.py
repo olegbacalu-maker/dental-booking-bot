@@ -15,6 +15,8 @@ r"""Рутина разработки одной командой. Звать ч
                           длиннее 2 строк, docstring длиннее 1, комментариев больше 20 %
                           добавленных строк файла от 20 строк); код 1 — есть находки;
                           --all [путь…] — по всем строкам, таблица по модулям (--files — список)
+    .\dev licenses        тексты лицензий всего чужого, что едет клинике: собрать заново то, что сменилось
+                          (пакет, шрифт, версия Rust или Inno); --force — всё. Сборка зовёт это сама
     .\dev same [осн | A..B] только ли проза изменилась: Python — дерево без docstring'ов,
                           TS — токены TypeScript, CSS/Rust/JS/PS1 — текст без комментариев;
                           код 1 — тронут код (ветки cmt/… land сверяет сам и стенды пропускает)
@@ -3721,11 +3723,17 @@ def cmd_motion(argv: list) -> int:
 
 # ---------- точка входа ----------
 
+def cmd_licenses(argv: list) -> int:
+    """Опись и тексты `static/licenses`: состав — из окружения сборки, поэтому Python тоже оттуда."""
+    return run([PYTHON, "-X", "utf8", ROOT / "scripts" / "licenses.py", *argv])
+
+
 COMMANDS = {"test": cmd_test, "mutate": cmd_mutate, "up": cmd_up,
             "check": cmd_check, "memory": cmd_memory, "bench": cmd_bench,
             "vitest": cmd_vitest, "motion": cmd_motion, "comments": cmd_comments,
             "port": cmd_port, "wt": cmd_wt, "land": cmd_land,
-            "ci": cmd_ci, "heavy": cmd_heavy, "ci-mutate": cmd_ci_mutate, "same": cmd_same}
+            "ci": cmd_ci, "heavy": cmd_heavy, "ci-mutate": cmd_ci_mutate, "same": cmd_same,
+            "licenses": cmd_licenses}
 
 
 def main(argv: list) -> int:
