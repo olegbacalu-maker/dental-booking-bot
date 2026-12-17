@@ -50,7 +50,7 @@ export function Toast({ tone, text, link, onClose }: ToastProps) {
     return () => window.clearTimeout(timer)
   }, [tone, leave, text])
 
-  /* галочка у успеха — значком: тон говорит и цветом, и формой */
+  /* значок только у успеха: отказу и предупреждению знак ставит `.banner::before` */
   return (
     <div className={`toastbox${out ? ' out' : ''}`} data-kind={tone} role={tone === 'err' ? 'alert' : 'status'}
       aria-live={tone === 'err' ? undefined : 'polite'}>

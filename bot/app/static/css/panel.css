@@ -315,6 +315,8 @@
  .toastbox .banner.err{border-left-color:var(--red)}
  .toastbox .banner.warn{border-left-color:var(--amber)}
  .toastbox .banner>svg{width:18px;height:18px;flex:0 0 18px;color:var(--green)}
+ /* у успеха знак — svg: маска ::before штрихом не рисуется */
+ .toastbox .banner.ok::before{display:none}
  .toastbox .banner a{color:var(--on-solid)}
  .toastbox .t-x{position:absolute;top:50%;right:4px;transform:translateY(-50%);
    width:44px;height:44px;padding:0;border:none;border-radius:var(--r-ctl);

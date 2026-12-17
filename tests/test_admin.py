@@ -184,6 +184,9 @@ def suite_pages(res: Result) -> None:
                    "msg рисуется строкой в потоке — внизу страницы его не видно")
             res.ok(f"{path.split('?')[0]} — плашку можно закрыть",
                    "class='t-x'" in page_t, "нет крестика")
+            # знак один: у успеха — svg в разметке, остальным его ставит `.banner::before`
+            res.check(f"{path.split('?')[0]} — галочка в разметке только у успеха",
+                      "<div class='banner ok'><svg" in page_t, "msg=ok_" in path)
         res.ok("чужой файл через стили не вытащить",
                c.get("/static/css/..%2F..%2Fmain.py").status == 404,
                "отдал что-то постороннее")

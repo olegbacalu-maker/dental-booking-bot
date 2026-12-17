@@ -2732,6 +2732,11 @@ class Run:
                     self.ok(len(seed.ids) == 1 and "›" in text and back and still(frames),
                             f"запись из списка, {style}: после записи строка обновилась на месте (видов {len(set(frames))},"
                             f" записей {len(seed.ids)}), фокус на кнопке ({back})")
+                    marks = self.js("(() => { const b = document.querySelector('.toastbox .banner'); if (!b) return -1;"
+                                    " const p = getComputedStyle(b, '::before');"
+                                    " return b.querySelectorAll(':scope > svg').length"
+                                    " + (p.display !== 'none' && p.content !== 'none' ? 1 : 0) })()")
+                    self.ok(marks == 1, f"запись из списка, {style}: у ответа один знак ({marks})")
         finally:
             if was != "sticla":
                 self.client.post_json("/api/settings/theme", {"style": was, **theme})
@@ -3134,6 +3139,7 @@ PAIRS = [
     ("list-book", "место под имя в карточке — по имени", {"css": ".dp-react-root .ppanel .pp-head{min-height:0 !important}"}),
     ("list-book", "колонка врача по содержимому",
      {"css": ".dp-react-root .dp-pl-tbl .dp-pl-doc,.dp-react-root .dp-pl-docn{width:auto !important;min-width:0 !important}"}),
+    ("list-book", "у ответа две галочки", {"css": ".toastbox .banner.ok::before{display:inline-block !important}"}),
     ("sms-accept", "галочка согласия меняет высоту окна",
      {"css": ".dp-ask-agree:has(input:checked){padding-bottom:20px !important}"}),
 ]
