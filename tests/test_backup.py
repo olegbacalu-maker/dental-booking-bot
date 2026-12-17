@@ -960,6 +960,22 @@ def suite_bare_snapshot(res: Result) -> None:
             res.check("следующая копия убрала освободившийся", ours(), [])
             res.ok("и снимок ручного экспорта прежних версий в %TEMP%", not temp.exists(), "остался")
             res.check("чужое цело и после копий", [n for n in _THEIRS if not (dest / n).is_file()], [])
+
+            # -- старый архив открыт другой программой: ротация его пропускает, копия удачна --
+            for f in _ext(dest):
+                if f.name not in _THEIRS:
+                    f.unlink()
+            old = [dest / f"dentpilot-auto-2025010{i}_1000.zip" for i in range(1, 9)]
+            for f in old:
+                f.write_bytes(b"PK")
+            with open(old[0], "rb"):
+                r = c.post_json("/api/settings/backup/auto/run", {})
+                res.check("занятый старый архив — копия всё равно удачна", (r.msg, _auto(c)["ext_error"]), ("ok_bkp_run", ""))
+                # 8 старых, чужой «dentpilot-auto-…zip» с тем же началом имени и новый: лишних три
+                res.check("остальные лишние сняты, занятый ждёт", [f.name for f in old if f.exists()],
+                          [f.name for f in old[:1] + old[3:]])
+            c.post_json("/api/settings/backup/auto/run", {})
+            res.ok("освободился — снят следующей копией", not old[0].exists(), "занятый остался навсегда")
     finally:
         _rmtree_settled(d)
         _rmtree_settled(dest)
