@@ -34,6 +34,7 @@ SIZE = (1366, 768)
 LIVE_S = 12            # период опроса живого канала (services/live.ts › LIVE_MS)
 SCENARIOS = ("idle", "dialog", "status", "menu", "toast", "reduce", "leave", "close", "move", "stats", "print", "plan",
              "tile", "event", "agenda", "focus", "tarife", "picker", "pimport", "patient", "answer", "nextvisit", "nextvisit-busy", "wa", "wa-noaddr", "notices-row", "bell",
+             "list-book",
              "wl-tick", "wl-section", "wl-muta", "wl-screen", "wl-sms", "sms-accept")
 STYLE_SCENARIOS = ("dialog", "status", "menu", "toast", "close", "reduce")
 
@@ -204,6 +205,7 @@ OWN: dict[str, tuple[Own, ...]] = {
     "bell": (Own("Clopotelescu", "0697790"),),
     "wl": (Own("Elibereaza", "0697782"), Own("Doritorescu", "0697781"), Own("Fereastra", "0697783")),
     "wl-sms": (Own("Locsmsescu", "0697786"),),
+    "list-book": (Own("Listaescu", "0697759"),),
 }
 # Отказ записи, после которого помощник засева пробует следующий старт: место занято или вне часов.
 SLOT_TAKEN = ("conflict", "outside", "outside_doc")
@@ -2665,6 +2667,76 @@ class Run:
                     self.ok(not saves and on is False and gone,
                             f"окно согласия: «Renunță» — записи нет {saves}, галочка снята ({on}), окно ушло ({gone})")
 
+    def list_book(self) -> None:
+        """«Programează» из списка пациентов: наведение, карточка другого человека, окно и запись — строки,
+        колонки и прокрутка стоят, кнопки карточки на одном месте, фокус возвращается на нажатую кнопку."""
+        place = ("() => { const t = document.querySelector('.dp-pl-tbl'); if (!t) return 'списка нет';"
+                 " const r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]"
+                 ".map(Math.round).join(); }; return [scrollY, document.documentElement.clientWidth,"
+                 " ...Array.from(t.querySelectorAll('tr, th'), (e) => e.id + ':' + r(e))].join(' '); }")
+        btns = ("() => { const b = document.querySelector('.ppanel .pp-btns'); if (!b) return 'кнопок нет';"
+                " const r = b.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); }")
+        seen_by = "Number(getComputedStyle({book}).opacity)"
+        def still(frames: list) -> bool:
+            return len(frames) > 5 and len(set(frames)) == 1
+
+        was = self.js("document.documentElement.dataset.style") or "clar"
+        theme = {"primary": "#0E9F8A", "custom": "", "menu": "soft"}
+        try:
+            for k, style in enumerate(dict.fromkeys((was, "sticla"))):
+                if style != was:
+                    r = self.client.post_json("/api/settings/theme", {"style": style, **theme})
+                    self.ok(r.msg == "ok_theme", f"запись из списка: стиль {style} включён ({r.msg})")
+                with self.own("list-book") as seed:
+                    short, two_lines = seed.patient("Ana {n}"), seed.patient("Constantina Alexandrina {n}")
+                    row = f"document.querySelector('#plr{two_lines}')"
+                    book = row + ".querySelector('.dp-pl-book')"
+                    self.home()
+                    self.page.size(1500, 900)         # карточка пристыкована: строки рядом с ней доступны
+                    self.page.go(f"/admin/search?q={seed.own.prefix}&sort=name")
+                    time.sleep(1.2)
+                    hidden = self.js(seen_by.format(book=book))
+                    x, y = self.page.center(row)
+                    self.js(f"__mc.sample = {place}; __mc.reset(); __mc.samples.push(__mc.sample()); 1")
+                    self.move_to(x, y)
+                    self.cdp.drain(0.6)
+                    frames = self.take()["samples"]
+                    shown = self.js(seen_by.format(book=book))
+                    self.ok((hidden, shown) == (0, 1) and still(frames),
+                            f"запись из списка, {style}: наведение проявляет кнопку ({hidden} → {shown}), строки и колонки"
+                            f" стоят (видов {len(set(frames))})")
+
+                    self.tap(f"document.querySelector('#plr{short}')", 1.0)
+                    frames = self.tap(row, 1.0, btns, before=True)["samples"]
+                    name = self.js("document.querySelector('.ppanel .pp-id b').textContent")
+                    self.ok("Constantina" in name and still(frames),
+                            f"запись из списка, {style}: карточка другого человека — кнопки на месте ({sorted(set(frames))[:3]})")
+
+                    frames = self.tap(book, 0.9, place, before=True)["samples"]
+                    chip = self.js("(document.querySelector('dialog[open] .dp-pick-chip') || {}).textContent || ''")
+                    frames += self.key("Escape", 27, 0.7, place)["samples"]
+                    back = self.js(f"document.activeElement === {book} && !!document.querySelector('.ppanel.open')"
+                                   " && !document.querySelector('dialog[open]')")
+                    self.ok("Constantina" in chip and back and still(frames),
+                            f"запись из списка, {style}: окно с этим пациентом и Esc — список стоит (видов"
+                            f" {len(set(frames))}), карточка открыта, фокус на кнопке ({back})")
+
+                    day = seed.workday(after=15 + k).isoformat()
+                    self.tap("document.querySelector('.ppanel [data-book]')", 0.9)
+                    self.type_in("document.querySelector('dialog[open] input[type=date]')", day, 0.8)
+                    frames = self.tap("document.querySelector('dialog[open] .dp-addform > button:last-of-type')", 1.6,
+                                      place, scroll=False, before=True)["samples"]
+                    rows = json.loads(self.client.get(f"/api/schedule/day?date={day}").body)["data"]["list"]
+                    seed.ids += [int(x["id"]) for x in rows if str(x.get("name") or "").startswith(seed.own.prefix)]
+                    text = self.js(row + ".innerText")
+                    back = self.js("document.activeElement === document.querySelector('.ppanel [data-book]')")
+                    self.ok(len(seed.ids) == 1 and "›" in text and back and still(frames),
+                            f"запись из списка, {style}: после записи строка обновилась на месте (видов {len(set(frames))},"
+                            f" записей {len(seed.ids)}), фокус на кнопке ({back})")
+        finally:
+            if was != "sticla":
+                self.client.post_json("/api/settings/theme", {"style": was, **theme})
+
     def scenario(self, name: str, polls: int) -> None:
         print(f"[{self.label}] {name}")
         self.home()
@@ -3058,6 +3130,11 @@ PAIRS = [
     ("wl-screen", "таблица экрана мест въезжает",
      {"css": "@keyframes mc-in{from{margin-top:60px}}.dp-places-scr .dp-pls-tab{animation:mc-in .6s ease both}"}),
     ("wl-sms", "слово человека без места заранее", {"css": ".dp-pl-wl[aria-hidden]{display:none !important}"}),
+    ("list-book", "кнопка строки занимает место только при наведении",
+     {"css": ".dp-react-root .dp-pl-tbl tr:not(:hover) .dp-pl-book{display:none !important}"}),
+    ("list-book", "место под имя в карточке — по имени", {"css": ".dp-react-root .ppanel .pp-head{min-height:0 !important}"}),
+    ("list-book", "колонка врача по содержимому",
+     {"css": ".dp-react-root .dp-pl-tbl .dp-pl-doc,.dp-react-root .dp-pl-docn{width:auto !important;min-width:0 !important}"}),
     ("sms-accept", "галочка согласия меняет высоту окна",
      {"css": ".dp-ask-agree:has(input:checked){padding-bottom:20px !important}"}),
 ]
