@@ -705,16 +705,23 @@ asyncio.run(main())
 """
 
 
+def _probe(code: str, d: pathlib.Path, *args: str) -> subprocess.CompletedProcess:
+    """Проба отдельным процессом на данных папки `d`, со своим %TEMP%: имена модуля подменяются там, не в прогоне."""
+    (temp := d / "temp").mkdir(exist_ok=True)
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8", "CLINIC_CONFIG": str(d / "clinic.json"),
+           "TEMP": str(temp), "TMP": str(temp), "TMPDIR": str(temp),
+           "DATABASE_URL": f"sqlite:///{d / 'dental.db'}", "DENTART_ENV_FILE": str(d / "dental.env")}
+    return subprocess.run([sys.executable, "-c", code, *args], cwd=BOT, env=env,
+                          capture_output=True, text=True, encoding="utf-8", timeout=120)
+
+
 def suite_one_writer(res: Result) -> None:
     """Внешний архив пишет кто-то один; кнопка ждёт цикл и делает свою копию, цикл кнопку не ждёт."""
     d = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_one_"))
     dest = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_onedest_"))
     shutil.copy(FIXTURES / "clinic_test.json", d / "clinic.json")
-    env = {**os.environ, "PYTHONIOENCODING": "utf-8", "CLINIC_CONFIG": str(d / "clinic.json"),
-           "DATABASE_URL": f"sqlite:///{d / 'dental.db'}", "DENTART_ENV_FILE": str(d / "dental.env")}
     try:
-        p = subprocess.run([sys.executable, "-c", _WRITERS_CODE, str(dest), PW], cwd=BOT, env=env,
-                           capture_output=True, text=True, encoding="utf-8", timeout=120)
+        p = _probe(_WRITERS_CODE, d, str(dest), PW)
         if not res.ok("якорь: проба дошла до конца", p.returncode == 0 and p.stdout.strip(),
                       f"код {p.returncode}: {p.stderr[-600:]}"):
             return
@@ -795,6 +802,164 @@ def suite_two_at_once(res: Result) -> None:
             res.ok("принята последняя, без чужих файлов", sm.get("kind") == "local"
                    and _count(stage / "data" / "dental.db") == sm.get("patients")
                    and not (stage / "data" / "files").exists() and not (stage / "clinic.json").exists(), repr(sm))
+    finally:
+        _rmtree_settled(d)
+        _rmtree_settled(dest)
+
+
+_TRACE_CODE = """
+import asyncio, json, os, pathlib, sqlite3, sys, tempfile, threading, time
+from app import db, engine as eng
+from app.core import backup, backup_loop as bl
+
+data, dest = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+conf = {"folder": str(dest), "enabled": False}
+eng.CONFIG = {**(eng.CONFIG or {}), "backup": conf}
+os.environ[bl.PASS_KEY] = sys.argv[3]
+temp, out = pathlib.Path(tempfile.gettempdir()), {"seen": []}
+manifest, snapshot = backup._manifest, backup._db_snapshot
+
+def bare(folder):
+    return sorted(p.name for p in folder.rglob("*") if p.is_file() and b"Restaurare Unu" in p.read_bytes())
+
+def extra():
+    return [n for n in bare(data / "backups") if not n.startswith("dental_")]
+
+def look(snap, files):
+    text = manifest(snap, files)
+    if sys.argv[4] == "die":
+        os._exit(9)
+    getattr(backup, "sweep", id)(data)
+    out["seen"].append([bare(dest), bare(temp), len(extra()), snap.exists()])
+    return text
+
+def half(src, dst):
+    snapshot(src, dst)
+    raise OSError("disc plin")
+
+def spill(n=20000):
+    big = sqlite3.connect(data / "mare.db")
+    big.executescript('''CREATE TABLE patients(id INTEGER PRIMARY KEY, name TEXT);
+        CREATE TABLE appointments(id INTEGER PRIMARY KEY);
+        CREATE TABLE documents(id INTEGER PRIMARY KEY, patient_id INT, stored_path TEXT, filename TEXT);''')
+    big.executemany("INSERT INTO patients VALUES(?, ?)", ((i, f"Restaurare Unu {i}") for i in range(n)))
+    big.executemany("INSERT INTO documents VALUES(?, ?, ?, ?)",
+                    ((i, i * 7919 % n, "C:/DentPilot/data/files/1/" + "x" * 40, "radiografie.jpg") for i in range(n)))
+    big.commit()
+    big.close()
+    files, stop = set(), threading.Event()
+    def watch():
+        while not stop.is_set():
+            files.update(p.name for p in temp.iterdir())
+            time.sleep(0.001)
+    eye = threading.Thread(target=watch)
+    eye.start()
+    rows = manifest(data / "mare.db", []).count("Restaurare Unu")
+    stop.set()
+    eye.join()
+    return [rows, sorted(files)]
+
+async def probe():
+    if sys.argv[4] == "look":
+        out["spill"] = spill()
+    backup._manifest = look
+    out["made"] = await bl.run_external() or "ok"
+    backup.write_encrypted(data, None, sys.argv[3], temp / "backup.zip")
+    out["left"] = extra() + bare(dest) + bare(temp)
+    backup._db_snapshot = half
+    out["failed"] = await bl.run_external()
+    out["left_failed"] = extra() + bare(dest) + [p.name for p in dest.glob("*.tmp")]
+    old = dest / "dentpilot-auto-20260101_1000.zip.db_snapshot"
+    old.write_bytes(b"Restaurare Unu")
+    async with bl._ext_lock:
+        loop = asyncio.create_task(bl._loop())
+        await asyncio.sleep(0.5)
+        out["locked"] = old.exists()
+    for _ in range(200):
+        if not old.exists():
+            break
+        await asyncio.sleep(0.05)
+    out["free"] = old.exists()
+    loop.cancel()
+    print(json.dumps(out))
+
+async def main():
+    await db.init([])
+    try:
+        await probe()
+    finally:
+        await db.close()
+
+asyncio.run(main())
+"""
+
+_OURS = ("dentpilot-auto-20260101_1000.zip.db_snapshot", "dentpilot-auto-20260101_1000.zip.db_snapshot-journal",
+         "dentpilot-auto-20260101_1000.zip.db_snapshot-wal", "dentpilot-auto-20260101_1000.zip.db_snapshot-shm",
+         "dentpilot-auto-20260102_1000.db_snapshot", "dentpilot-auto-20260102_1000.zip.tmp")
+_THEIRS = ("dentpilot-auto-20260101_1000.zip.db_snapshot.bak", "Copie dentpilot-auto-20260101_1000.zip.db_snapshot",
+           "dentpilot-auto-20260101_1000 (1).zip.tmp", "dentpilot-auto-2026_1000.zip.tmp",
+           "dentpilot-auto-20260101_1000.tmp", "dentpilot-auto-clinica.db_snapshot", "dentpilot-auto-20260101_1000.zip",
+           "dentpilot-backup-20260101_1000.zip", "backup.db_snapshot", "raport.zip.tmp",
+           "arhiva/dentpilot-auto-20260101_1000.zip.tmp", "dentpilot-auto-20260103_1000.zip.tmp/nota.txt")
+
+
+def suite_bare_snapshot(res: Result) -> None:
+    """Снимок без пароля живёт только в папке данных и не переживает ни сбоя, ни гибели программы."""
+    d = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_bare_"))
+    dest = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_baredest_"))
+    cfg = json.loads((FIXTURES / "clinic_test.json").read_text(encoding="utf-8"))
+    (d / "clinic.json").write_text(json.dumps(
+        {**cfg, "backup": {"folder": str(dest), "enabled": False}}, ensure_ascii=False), encoding="utf-8")
+    try:
+        with _env_server(d) as s:
+            _seed(Client(s.url).login())
+        p = _probe(_TRACE_CODE, d, str(d), str(dest), PW, "look")
+        if not res.ok("якорь: проба дошла до конца", p.returncode == 0 and p.stdout.strip(),
+                      f"код {p.returncode}: {p.stderr[-600:]}"):
+            return
+        got = json.loads(p.stdout.strip().splitlines()[-1])
+        res.check("якорь: внешняя копия и ручной экспорт сделаны", (got["made"], len(got["seen"])), ("ok", 2))
+        res.check("посреди копии имени пациента нет ни в папке назначения, ни у ручного архива",
+                  [x[:2] for x in got["seen"]], [[[], []], [[], []]])
+        res.check("снимок — в папке данных, и уборка не трогает тот, что в работе",
+                  [x[2:] for x in got["seen"]], [[1, True], [1, True]])
+        res.check("после копий открытого снимка нет", got["left"], [])
+        res.check("опись большой картотеки не сортирует имена через файл в %TEMP%", got["spill"], [20000, []])
+        res.check("сбой самого снимка следа не оставляет", (got["failed"], got["left_failed"]), ("disc plin", []))
+        res.check("старт ждёт идущую копию, потом убирает", (got["locked"], got["free"]), (True, False))
+
+        # -- программу погасили посреди копии; рядом — остатки прежних версий и чужие файлы --
+        for f in dest.iterdir():
+            f.unlink()
+        p = _probe(_TRACE_CODE, d, str(d), str(dest), PW, "die")
+        res.check("якорь: процесс погиб посреди копии, остатки есть",
+                  (p.returncode, len(list((d / "backups").glob("*.db_snapshot"))), len(list(dest.iterdir()))), (9, 1, 1))
+        res.ok("в папке назначения имени пациента нет и после гибели",
+               not any(NAMES[0].encode() in f.read_bytes() for f in dest.iterdir()), f"{[f.name for f in dest.iterdir()]}")
+        for n in (*_OURS, *_THEIRS):
+            (dest / n).parent.mkdir(exist_ok=True)
+            (dest / n).write_text(NAMES[0], encoding="utf-8")
+        ours = lambda: sorted(n for n in _OURS if (dest / n).exists())     # noqa: E731
+        with open(dest / _OURS[0], "rb") as busy, _env_server(d) as s:
+            c = Client(s.url).login()
+            _wait(lambda: ours() == [_OURS[0]] and not list((d / "backups").glob("*.db_snapshot")))
+            res.check("старт убрал свои остатки, кроме занятого", ours(), [_OURS[0]])
+            res.check("и снимок погибшего процесса", [f.name for f in (d / "backups").glob("export_*")], [])
+            res.check("недописанный архив тоже", sorted(f.name for f in dest.glob("*.zip.tmp") if f.is_file()),
+                      sorted(n for n in _THEIRS if n.endswith(".zip.tmp") and "/" not in n))
+            res.check("чужое с похожими именами цело",
+                      [n for n in _THEIRS if not (dest / n).is_file()], [])
+            c.post_json("/api/settings/backup/auto", {"password": PW})
+            res.check("занятый остаток копию не роняет",
+                      c.post_json("/api/settings/backup/auto/run", {}).msg, "ok_bkp_run")
+            busy.close()
+            temp = s.tmp / "dp_backup_abcd1234" / "backup.db_snapshot"
+            temp.parent.mkdir()
+            temp.write_text(NAMES[0], encoding="utf-8")
+            c.post_json("/api/settings/backup/auto/run", {})
+            res.check("следующая копия убрала освободившийся", ours(), [])
+            res.ok("и снимок ручного экспорта прежних версий в %TEMP%", not temp.exists(), "остался")
+            res.check("чужое цело и после копий", [n for n in _THEIRS if not (dest / n).is_file()], [])
     finally:
         _rmtree_settled(d)
         _rmtree_settled(dest)

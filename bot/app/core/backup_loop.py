@@ -5,6 +5,7 @@ import asyncio
 import logging
 import os
 import pathlib
+import re
 from datetime import datetime, timedelta, timezone
 
 from .. import dpapi, envfile
@@ -27,6 +28,9 @@ STALE_DAYS = 3                                # внешняя копия ста
 KEEP_EXT = 7                                  # архивов в папке назначения
 PASS_KEY = "DENTART_BACKUP_PASS"              # dental.env, под DPAPI
 AUTO_PREFIX = "dentpilot-auto-"               # ротация трогает только свои
+# недописанный архив и открытый снимок базы: до переезда в папку данных он лежал рядом с архивом
+_LEFTOVER = re.compile(re.escape(AUTO_PREFIX) + r"[0-9]{8}_[0-9]{4}"
+                       r"(\.zip\.tmp|(\.zip)?\.db_snapshot(-journal|-wal|-shm)?)")
 META_LOCAL = "backup_local_at"
 META_LOCAL_ERR = "backup_local_err"
 META_EXT_OK = "backup_ext_ok_at"
@@ -201,11 +205,27 @@ async def run_local() -> str | None:
     return None
 
 
+def _sweep(d: pathlib.Path | None, dest: str) -> None:
+    """Убрать остатки копий, оборванных вместе с программой; звать только под `_ext_lock` — иначе снесёт идущую."""
+    if d is not None:
+        bkp.sweep(d)
+    if not dest:
+        return
+    try:
+        left = [p for p in pathlib.Path(dest).iterdir() if _LEFTOVER.fullmatch(p.name) and p.is_file()]
+    except OSError as e:
+        log.warning("backup: sweep of %s: %r", dest, e)
+        return
+    for p in left:
+        bkp.drop(p)
+
+
 def _write_external(d: pathlib.Path, dest_dir: pathlib.Path, pw: str) -> pathlib.Path:
     """Архив в папку назначения: временное имя, замена по успеху, ротация
     своих. Любой сбой — исключением наверх."""
     if not dest_dir.is_dir():
         raise OSError(f"folderul nu există sau nu este accesibil: {dest_dir}")
+    _sweep(d, str(dest_dir))
     stamp = datetime.now(eng.TZ).strftime("%Y%m%d_%H%M")
     final = dest_dir / f"{AUTO_PREFIX}{stamp}.zip"
     tmp = final.with_name(final.name + ".tmp")
@@ -214,7 +234,7 @@ def _write_external(d: pathlib.Path, dest_dir: pathlib.Path, pw: str) -> pathlib
         bkp.write_encrypted(d, clinic if clinic.exists() else None, pw, tmp)
         os.replace(tmp, final)
     except BaseException:
-        tmp.unlink(missing_ok=True)
+        bkp.drop(tmp)
         raise
     for old in sorted(dest_dir.glob(f"{AUTO_PREFIX}*.zip"))[:-KEEP_EXT]:
         old.unlink(missing_ok=True)
@@ -297,6 +317,11 @@ def _tick_seconds() -> float:
 async def _loop() -> None:
     global _wake
     _wake = asyncio.Event()
+    try:
+        async with _ext_lock:
+            await asyncio.to_thread(_sweep, _data_dir(), folder())
+    except Exception as e:                      # noqa: BLE001 — уборка не роняет цикл
+        log.warning("backup: sweep failed: %r", e)
     while True:
         try:
             await tick()

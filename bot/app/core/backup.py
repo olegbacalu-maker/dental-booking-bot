@@ -2,11 +2,18 @@
 from __future__ import annotations
 
 import logging
+import os
 import pathlib
+import re
+import secrets
 import sqlite3
+import tempfile
+from contextlib import contextmanager
 from datetime import datetime
 
 from .. import paths
+
+log = logging.getLogger("backup")
 
 MIN_PASS = 10   # 4–8 цифр PIN здесь не годятся: архив уезжает с машины,
                 # то есть попадает ровно туда, где офлайн-перебор возможен
@@ -23,8 +30,50 @@ def available() -> bool:
         _load()
         return True
     except (ImportError, OSError) as e:
-        logging.getLogger("backup").warning("pyzipper недоступен: %r", e)
+        log.warning("pyzipper недоступен: %r", e)
         return False
+
+
+_SIDES = ("", "-journal", "-wal", "-shm")       # сам файл базы и то, что SQLite кладёт рядом
+_SNAP = re.compile(r"(export_[0-9]+_[0-9a-f]{8}\.db_snapshot)(-journal|-wal|-shm)?")
+_live: set[str] = set()                         # снимки, которые этот процесс пишет прямо сейчас
+
+
+def drop(path: pathlib.Path) -> None:
+    """Удалить файл; занятый — в лог и оставить до следующего раза: из-за уборки копия не отказывает."""
+    try:
+        path.unlink(missing_ok=True)
+    except OSError as e:
+        log.warning("backup: %s stays: %r", path.name, e)
+
+
+@contextmanager
+def _snapshot(data_dir: pathlib.Path):
+    """Имя открытого снимка базы на время одного архива."""
+    # снимок — вся картотека без пароля: рядом с местными копиями, а не у архива — та папка уходит
+    # в облако и на флешку; имя не по маске местных копий, чтобы его не предложило восстановление
+    snap = data_dir / "backups" / f"export_{os.getpid()}_{secrets.token_hex(4)}.db_snapshot"
+    _live.add(snap.name)
+    try:
+        yield snap
+    finally:
+        for tail in _SIDES:
+            drop(snap.with_name(snap.name + tail))
+        _live.discard(snap.name)
+
+
+def sweep(data_dir: pathlib.Path) -> None:
+    """Снимки, пережившие свой процесс: в папке данных и там, где их клали прежние версии, — в %TEMP%."""
+    bdir = data_dir / "backups"
+    try:
+        left = [p for p in (bdir.iterdir() if bdir.is_dir() else ())
+                if (m := _SNAP.fullmatch(p.name)) and m[1] not in _live]
+        left += pathlib.Path(tempfile.gettempdir()).glob("dp_backup_*/backup.db_snapshot*")
+    except OSError as e:
+        log.warning("backup: sweep: %r", e)
+        return
+    for p in left:
+        drop(p)
 
 
 def _db_snapshot(src: pathlib.Path, dst: pathlib.Path) -> None:
@@ -77,12 +126,18 @@ def _logo_files() -> list[tuple[pathlib.Path, str]]:
 def write_encrypted(data_dir: pathlib.Path, clinic_json: pathlib.Path | None,
                     password: str, dest: pathlib.Path) -> int:
     """Собрать архив клиники по белому списку (обход каталога — один, `data/files/`); вернуть число файлов."""
+    with _snapshot(data_dir) as snap:
+        return _pack(data_dir, clinic_json, password, dest, snap)
+
+
+def _pack(data_dir: pathlib.Path, clinic_json: pathlib.Path | None, password: str,
+          dest: pathlib.Path, snap: pathlib.Path) -> int:
     import pyzipper
 
     files: list[tuple[pathlib.Path, str]] = []
-    snap = dest.with_suffix(".db_snapshot")
     db_file = data_dir / "dental.db"
     if db_file.exists():
+        snap.parent.mkdir(exist_ok=True)
         _db_snapshot(db_file, snap)
         files.append((snap, "data/dental.db"))
     if clinic_json and clinic_json.exists():
@@ -104,21 +159,18 @@ def write_encrypted(data_dir: pathlib.Path, clinic_json: pathlib.Path | None,
             if f.is_file() and not f.name.endswith(".thumb.jpg"):
                 files.append((f, f"data/files/{f.relative_to(fdir).as_posix()}"))
 
-    try:
-        # два захода: CITESTE-MA.txt — без шифра (Проводник не умеет WinZip-AES, запертая инструкция
-        # не существует), а AESZipFile с WZ_AES требует пароль на каждую запись
-        with pyzipper.AESZipFile(dest, "w",
-                                 compression=pyzipper.ZIP_DEFLATED) as z:
-            z.writestr("CITESTE-MA.txt", _readme())
-        with pyzipper.AESZipFile(dest, "a", compression=pyzipper.ZIP_DEFLATED,
-                                 encryption=pyzipper.WZ_AES) as z:
-            z.setpassword(password.encode("utf-8"))
-            # опись — в ШИФРОВАННУЮ часть: в ней имена пациентов
-            z.writestr("CONTINUT.txt", _manifest(snap, files))
-            for src, arc in files:
-                z.write(src, arc)
-    finally:
-        snap.unlink(missing_ok=True)
+    # два захода: CITESTE-MA.txt — без шифра (Проводник не умеет WinZip-AES, запертая инструкция
+    # не существует), а AESZipFile с WZ_AES требует пароль на каждую запись
+    with pyzipper.AESZipFile(dest, "w",
+                             compression=pyzipper.ZIP_DEFLATED) as z:
+        z.writestr("CITESTE-MA.txt", _readme())
+    with pyzipper.AESZipFile(dest, "a", compression=pyzipper.ZIP_DEFLATED,
+                             encryption=pyzipper.WZ_AES) as z:
+        z.setpassword(password.encode("utf-8"))
+        # опись — в ШИФРОВАННУЮ часть: в ней имена пациентов
+        z.writestr("CONTINUT.txt", _manifest(snap, files))
+        for src, arc in files:
+            z.write(src, arc)
     return len(files)
 
 
@@ -133,6 +185,8 @@ def _manifest(snap: pathlib.Path, files: list[tuple[pathlib.Path, str]]) -> str:
         try:
             c = sqlite3.connect(str(snap))
             try:
+                # сортировка большой картотеки иначе пишет имена пациентов открытым файлом в %TEMP%
+                c.execute("PRAGMA temp_store = MEMORY")
                 pat = c.execute("SELECT COUNT(*) FROM patients").fetchone()[0]
                 appt = c.execute("SELECT COUNT(*) FROM appointments").fetchone()[0]
                 docs = c.execute("SELECT COUNT(*) FROM documents").fetchone()[0]
