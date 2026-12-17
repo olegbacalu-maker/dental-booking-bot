@@ -1986,6 +1986,35 @@ def suite(res: Result) -> None:
     res.ok("icons.ts свежий: иконки клиента из core/icons._I", not bad,
            "React рисовал бы не те значки, что сервер: " + "; ".join(bad))
 
+    # ---- меню: у каждого раздела свой значок ----
+    # Свёрнутое меню — одни значки: два одинаковых неразличимы. Сверяется рисунок, а не только имя.
+    menu = [(d["key"], d["icon"]) for n in _walk(by_path.get(_LAY_SHELL) or ast.Module(body=[], type_ignores=[]))
+            if isinstance(n, ast.Dict)
+            for d in [{k.value: v.value for k, v in zip(n.keys, n.values)
+                       if isinstance(k, ast.Constant) and isinstance(v, ast.Constant)}]
+            if {"key", "href", "icon"} <= set(d)]
+    seen: dict[str, str] = {}
+    bad = []
+    for key, icon in menu:
+        for name in (icon, f"{icon}-on"):
+            art = (icons or {}).get(name)
+            if not art:
+                bad.append(f"{key}: в _I нет {name}")
+            elif art in seen:
+                bad.append(f"{key} и {seen[art]}: один рисунок")
+            else:
+                seen[art] = key
+    res.ok("у двух пунктов меню не бывает одного значка", len(menu) >= 13 and not bad,
+           f"пунктов найдено {len(menu)}: " + "; ".join(bad))
+
+    # ---- чужие рисунки едут с текстом своей лицензии ----
+    lic = BOT / "app" / "static" / "licenses" / "Phosphor-Icons-LICENSE.txt"
+    text = lic.read_text(encoding="utf-8") if lic.exists() else ""
+    res.ok("рисунки меню едут с лицензией Phosphor",
+           "Copyright (c) 2023 Phosphor Icons" in text and "Permission is hereby granted" in text
+           and "THE SOFTWARE IS PROVIDED" in text,
+           f"{lic.name}: MIT требует полный текст со строкой copyright в каждой копии программы")
+
     # ---- ссылки экранов — AppLink ----
     # Голый `<a href>` в экране — переход перезагрузкой, окно гаснет целиком; файлы и `<AppLink` обязаны найтись.
     bad, found, links = [], 0, 0

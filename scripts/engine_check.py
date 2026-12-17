@@ -369,6 +369,9 @@ def scenario_pages(res: Result, exe: pathlib.Path, timing: dict) -> None:
     """Собранный: страницы открываются (`tests/smoke_exe.py`, фаза `wall`) —
     `/health` отвечает и без единого файла на диске, а потерянный `--add-data`
     виден только обходом. Своя лаборатория: свежая установка без demo.flag."""
+    res.ok("тексты чужих лицензий едут в сборке",
+           any(exe.parent.glob("_internal/app/static/licenses/*-LICENSE.txt")),
+           "нет static/licenses: чужое ушло бы клинике без текста лицензии")
     lab = Lab(exe, smoke=True)
     e = Engine(lab, free_port())
     try:

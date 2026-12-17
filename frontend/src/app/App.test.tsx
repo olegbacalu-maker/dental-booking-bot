@@ -339,6 +339,17 @@ describe('оболочка — сайдбар, крошки, шапка, пои�
     expect(document.querySelector('aside nav a.on')?.getAttribute('title')).toBe('Medici')
   })
 
+  it('значок меню: у открытого раздела — залитый рисунок, у остальных — двухтоновый', () => {
+    const icon = (name: string) => ({ key: name, href: `/admin/${name}`, icon: name, label: name })
+    open('/admin/settings/clinic', node('settings_clinic', {}, {
+      ...SHELL_FULL, nav: { active: 'nav-lab', items: [icon('nav-lab'), icon('nav-stoc')], sync: [] },
+    }))
+    const inner = (name: string) => screen.getByTitle(name).querySelector('svg g')?.childElementCount
+    const tinted = (name: string) => screen.getByTitle(name).querySelectorAll('.nav-in').length
+    expect([tinted('nav-lab'), inner('nav-lab')]).toEqual([0, 1])
+    expect([tinted('nav-stoc'), inner('nav-stoc')]).toEqual([1, 2])
+  })
+
   const aside = () => (document.querySelector('aside.side') as HTMLElement).className
   const resize = (w: number) => act(() => { window.innerWidth = w; window.dispatchEvent(new Event('resize')) })
   const fold = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })) })

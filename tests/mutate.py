@@ -585,6 +585,14 @@ MUTATIONS = [
     ("icons.ts свежий", test_structure._LAY_ICONS,
      ("\"home\": \"<path d='M3 10.5 12 3l9 7.5M5.5 9.5V21h13V9.5'/>\",",
       "\"home\": \"<path d='M3 10 12 3l9 7'/>\",")),
+    # один значок у двух разделов; нет залитой пары; имена разные, а рисунок один
+    ("не бывает одного значка", test_structure._LAY_SHELL, ('"icon": "nav-stoc"', '"icon": "nav-lab"')),
+    ("не бывает одного значка", test_structure._LAY_ICONS, ('"nav-stoc-on": ', '"nav-stoc-off": ')),
+    ("не бывает одного значка", test_structure._LAY_ICONS,
+     [('    "nav-lab": ', '    "nav-lab": "<path d=\'M0 0\'/>",\n    "nav-lab-x": '),
+      ('    "nav-stoc": ', '    "nav-stoc": "<path d=\'M0 0\'/>",\n    "nav-stoc-x": ')]),
+    ("едут с лицензией Phosphor", "app/static/licenses/Phosphor-Icons-LICENSE.txt",
+     ("Copyright (c) 2023 Phosphor Icons", "")),
     # ссылка экрана откатилась к `<a href>`: переход перезагрузит документ, окно мигнёт;
     # ссылку «к фише» рисует рабочий стол одонтограммы, а не экран
     ("ссылки экранов — AppLink", "_frontend/features/clinical/OdontogramWorkbench.tsx",

@@ -4,7 +4,7 @@ import { useCommand } from '../app/bridge'
 import { isJournalDay, newApptHref } from '../app/commands'
 import { useLock } from '../app/lock'
 import { AppLink, isPlainClick, useProseLinks } from '../components/AppLink'
-import { Icon, iconName } from '../components/Icon'
+import { Icon, iconName, navIcon } from '../components/Icon'
 import { ServerToast } from '../components/ServerToast'
 import { Bell } from '../features/notices/Bell'
 import { NewApptHost } from '../features/schedule/NewApptHost'
@@ -61,7 +61,7 @@ const onResize = (f: () => void): (() => void) => {
 function Item({ it, active }: { it: NavItem; active: string }) {
   const body = (
     <>
-      <Icon name={iconName(it.icon)} />
+      <Icon name={navIcon(it.icon, it.key === active)} />
       <span>{it.label}</span>
       {/* предупреждение (остаток SMS) — треугольник с подсказкой, а не баннер на каждом экране */}
       {it.alert
@@ -132,7 +132,7 @@ function Sidebar({ m }: { m: ShellModel }) {
       {!frame.rail && (
         <button type="button" className="side-fold" onClick={flip} aria-pressed={folded}
           title={folded ? T.unfold : T.fold} aria-label={folded ? T.unfold : T.fold}>
-          <Icon name={folded ? 'chevs-r' : 'chevs-l'} /><span>{T.fold}</span>
+          <Icon name={folded ? 'nav-fold-r' : 'nav-fold-l'} /><span>{T.fold}</span>
         </button>
       )}
       {/* сайт — только target=_blank: такую ссылку окно отдаёт системному браузеру, обычная увела бы

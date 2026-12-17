@@ -3007,7 +3007,6 @@ dialog.dp-about { width: 460px; }
   color: var(--side-fg); opacity: .7; font: inherit; font-size: var(--fs-m); cursor: pointer;
   text-align: left; transition: background-color var(--dur) ease, opacity var(--dur) ease;
 }
-.side .side-fold svg { flex: 0 0 16px; width: 16px; height: 16px; }
 .side .side-fold:hover { background: var(--side-hover); opacity: 1; }
 .side .side-fold:focus-visible { outline: none; box-shadow: var(--ring); }
 .side.side-rail .side-fold { justify-content: center; margin: 4px 8px 10px; padding: 9px 0; }

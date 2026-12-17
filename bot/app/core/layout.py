@@ -158,36 +158,36 @@ def shell_model(active: str, sub: str, rail: bool = False,
     show_prices = can(me, PERM_PRICES) or me is None
     th = theme.current()
 
-    items = [{"key": "dash", "href": "/admin", "icon": "home", "label": SECTION_TITLE["dash"]},
-             {"key": "prog", "href": "/admin/all", "icon": "cal", "label": SECTION_TITLE["prog"]},
-             {"key": "pat", "href": "/admin/search", "icon": "pat", "label": SECTION_TITLE["pat"]}]
+    items = [{"key": "dash", "href": "/admin", "icon": "nav-dash", "label": SECTION_TITLE["dash"]},
+             {"key": "prog", "href": "/admin/all", "icon": "nav-prog", "label": SECTION_TITLE["prog"]},
+             {"key": "pat", "href": "/admin/search", "icon": "nav-pat", "label": SECTION_TITLE["pat"]}]
     # заказы технику ведут и врач, и стойка — пункт у всех вошедших
-    items.append({"key": "lab", "href": "/admin/lab", "icon": "box", "label": SECTION_TITLE["lab"]})
+    items.append({"key": "lab", "href": "/admin/lab", "icon": "nav-lab", "label": SECTION_TITLE["lab"]})
     if show_recall:
-        items.append({"key": "rec", "href": "/admin/rechemari", "icon": "refresh",
+        items.append({"key": "rec", "href": "/admin/rechemari", "icon": "nav-rec",
                       "label": SECTION_TITLE["rec"]})
     # «Registre» пишут все вошедшие — ассистентка у кресла тоже
-    items.append({"key": "reg", "href": "/admin/registre", "icon": "shield",
+    items.append({"key": "reg", "href": "/admin/registre", "icon": "nav-reg",
                   "label": SECTION_TITLE["reg"]})
     if show_stock:
-        items.append({"key": "stoc", "href": "/admin/stoc", "icon": "box", "label": SECTION_TITLE["stoc"]})
+        items.append({"key": "stoc", "href": "/admin/stoc", "icon": "nav-stoc", "label": SECTION_TITLE["stoc"]})
     # прайс смотрят все вошедшие; без `PERM_PRICES` экран только для чтения
-    items.append({"key": "tarife", "href": "/admin/tarife", "icon": "cash", "label": SECTION_TITLE["tarife"]})
+    items.append({"key": "tarife", "href": "/admin/tarife", "icon": "nav-tarife", "label": SECTION_TITLE["tarife"]})
     if show_docs:
-        items.append({"key": "med", "href": "/admin/medici", "icon": "med",
+        items.append({"key": "med", "href": "/admin/medici", "icon": "nav-med",
                       "label": SECTION_TITLE["med"]})
     if show_money:
-        items.append({"key": "stat", "href": "/admin/stats", "icon": "stat",
+        items.append({"key": "stat", "href": "/admin/stats", "icon": "nav-stat",
                       "label": SECTION_TITLE["stat"]})
     if show_hub:
-        items.append({"key": "set", "href": "/admin/settings", "icon": "set",
+        items.append({"key": "set", "href": "/admin/settings", "icon": "nav-set",
                       "label": SECTION_TITLE["set"]})
     # секция «Sincronizări»: пустой список — секции нет вовсе
     sync = []
     # SMS-пакет — когда сервер его предлагает; врачу пункта нет (то же право, что у страницы SMS);
     # кто что меняет и платит, решает API, а не меню
     if sms_loop.offered() and show_sms:
-        item = {"key": "sms", "href": "/admin/settings/sms", "icon": "chat",
+        item = {"key": "sms", "href": "/admin/settings/sms", "icon": "nav-sms",
                 "label": SECTION_TITLE["sms"], "dot": "ok" if sms_loop.active() else "off"}
         # остаток на считанные дни — треугольник с подсказкой вместо точки
         if (alert := _sms_alert()):
@@ -196,7 +196,7 @@ def shell_model(active: str, sub: str, rail: bool = False,
     # Врачу пункта нет: в общем календаре пациенты всех врачей.
     gc = db.gcal_menu()
     if gc["on"] and show_sched and me is not None:
-        sync.append({"key": "gcal", "href": "/admin/google", "icon": "cal",
+        sync.append({"key": "gcal", "href": "/admin/google", "icon": "nav-gcal",
                      "label": SECTION_TITLE["gcal"], "count": gc["todo"]})
 
     def _sig(html_: str) -> dict:
