@@ -62,7 +62,7 @@ STATE = """(() => {
     tok: window.__dpTok || '',
     aside: !!(document.querySelector('aside.side') || {}).__dpMark,
     top: !!(document.querySelector('.main .top') || {}).__dpMark,
-    sub: (document.querySelector('.content .sub, .dp-dayhead') || {}).textContent || '',
+    sub: (document.querySelector('.dp-dayhead') || document.querySelector('.content .sub') || {}).textContent || '',
     active: (document.querySelector('aside nav a.on') || {getAttribute(){return ''}}).getAttribute('title'),
     busy: r ? r.getAttribute('aria-busy') : 'none',
     week: !!document.querySelector('.dp-react-root .week'),
