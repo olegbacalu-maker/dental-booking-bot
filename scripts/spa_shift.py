@@ -76,6 +76,8 @@ KNOWN = {
     "/admin/patient/{pid}/odontograma": "боковое меню сужается в полосу анимацией, и страница едет за ним (отложено)",
     "/admin/patient/{pid}/parodontograma": "боковое меню сужается в полосу анимацией, и страница едет за ним (отложено)",
 }
+# Уже этой ширины меню свёрнуто само: сужаться нечему, и прыжок там — поломка, а не известный.
+KNOWN_FROM = 1440
 # Вкладки «Registre» без адреса — по подписи кнопки, по порядку щелчков.
 REGISTRE_CLICKS = ["Istoric și tipar", "Curățenie generală", "Lămpi bactericide", "Luna trecută", "Luna următoare",
                    "Sterilizare", "Azi"]
@@ -312,7 +314,7 @@ def run(out: pathlib.Path | None, only: str, port: int = PORT) -> int:
                         time.sleep(1.0)
                         slow(True)
                         row = measure(cdp, page, "pop", to, f"ecran: /admin -> {to}", size)
-                        row["known"] = KNOWN.get(path, "")
+                        row["known"] = KNOWN.get(path, "") if w >= KNOWN_FROM else ""
                         rows.append(row)
             slow(False)
     finally:

@@ -126,6 +126,11 @@ export function shellNow(): ShellModel | null {
   return bridge?.model ?? null
 }
 
+/** Вошёл ли человек: за экраном PIN данных движка ещё нет. */
+export function shellLogged(): boolean {
+  return loggedIn(state())
+}
+
 /** Версия оболочки — для «Despre». */
 export function shellVersion(): string {
   return bridge?.shell.version ?? ''

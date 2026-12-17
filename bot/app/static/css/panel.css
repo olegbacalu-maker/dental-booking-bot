@@ -47,7 +47,7 @@
    --side-bg:var(--teal-d);--side-fg:var(--on-teal-d);
    --side-hover:rgba(255,255,255,.12);--side-on:rgba(255,255,255,.16);
    --side-line:rgba(255,255,255,.16);--side-off:rgba(255,255,255,.42);
-   --side-mark:var(--on-teal-d);--nav-mark:0px;--nav-fw:500;--nav-fw-on:600;
+   --side-mark:var(--on-teal-d);--side-ic:#fff;--nav-mark:0px;--nav-fw:500;--nav-fw-on:600;
    /* активный пункт: цвет текста и тень плашки; плитка знака в шапке меню (варианты — core/theme.MENUS) */
    --side-on-fg:var(--on-teal-d);--side-on-sh:none;
    --side-tile:rgba(255,255,255,.14);--side-tile-fg:var(--on-teal-d);
@@ -129,7 +129,9 @@
    height:var(--h-nav);border-radius:var(--r-ctl);text-decoration:none;position:relative;
    color:var(--side-fg);opacity:.86;
    font-size:var(--fs-body);font-weight:var(--nav-fw);transition:background-color var(--dur) ease,opacity var(--dur) ease}
- .side nav a svg{flex:0 0 16px}
+ /* поле -2px: рисунок 20px стоит в месте прежних 16 — ни центр значка, ни подпись не сдвигаются */
+ .side nav a>svg,.side .side-fold svg{flex:0 0 20px;width:20px;height:20px;margin:0 -2px}
+ .side .nav-in{fill:var(--side-ic);opacity:.36}
  /* opacity — снова 1 вместе с плашкой: иначе подсветка вышла бы бледнее покоя */
  .side nav a:hover{background:var(--side-hover);opacity:1}
  .side nav a.on{background:var(--side-on);color:var(--side-on-fg);box-shadow:var(--side-on-sh);
@@ -1894,10 +1896,12 @@
      height:calc(56px + env(safe-area-inset-bottom));flex:none;
      flex-direction:row;border-right:none;border-top:1px solid var(--line);
      padding-bottom:env(safe-area-inset-bottom);z-index:40;overflow:visible}
-   .side nav{display:flex;flex-direction:row;width:100%;align-items:center}
+   .side nav{display:flex;flex-direction:row;width:100%;min-width:0;align-items:center}
    .side nav a{flex:1 1 0;min-width:0;justify-content:center;margin:6px 3px;height:44px}
    /* «Setări» в строке таб-бара — обычный пункт, а не отжатый вниз */
    .side nav a[title="Setări"]{margin-top:6px}
+   /* пунктов до тринадцати в ряд: на узком экране значок ужимается, а не наезжает на соседа */
+   .side nav a>svg{flex-shrink:1;min-width:0;margin:0}
    /* шапка раздела на телефоне — обычным потоком: заголовок и навигация в
       один ряд на 375px не помещаются */
    .content{display:block}

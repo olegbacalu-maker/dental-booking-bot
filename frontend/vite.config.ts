@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config'
+import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -86,8 +87,37 @@ function copyTeeth() {
   }
 }
 
+// Чьи пакеты вошли в бандл и какой версии: по списку scripts/licenses.py собирает тексты лицензий.
+const PARTS_DIR = resolve(HERE, '../build')
+function bundleParts(): Plugin {
+  return {
+    name: 'dentpilot-bundle-parts',
+    generateBundle(_, bundle) {
+      const parts: Record<string, string> = {}
+      const add = (dir: string, name: string) => {
+        parts[name] = JSON.parse(readFileSync(`${dir}/package.json`, 'utf8')).version
+      }
+      add(resolve(HERE, 'node_modules/three'), 'three')
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== 'chunk') continue
+        for (const [id, mod] of Object.entries(chunk.modules)) {
+          if (mod.renderedLength === 0) continue
+          const path = id.replaceAll('\\', '/')
+          const own = /^.*\/node_modules\/((?:@[^/]+\/)?[^/]+)(?=\/)/.exec(path)
+          // «\0имя/…» — вставка самого сборщика (помощники Vite и Rolldown): это тоже чужой код
+          const tool = /^\0([\w-]+)/.exec(path)
+          if (own) add(own[0].replace(/^\0/, ''), own[1])
+          else if (tool) add(resolve(HERE, 'node_modules', tool[1]), tool[1])
+        }
+      }
+      mkdirSync(PARTS_DIR, { recursive: true })
+      writeFileSync(resolve(PARTS_DIR, 'bundle-parts.json'), JSON.stringify(parts, Object.keys(parts).sort(), 1) + '\n')
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), copyThree(), copyTeeth()],
+  plugins: [react(), copyThree(), copyTeeth(), bundleParts()],
 
   // Тесты компонентов: jsdom вместо браузера, только src/**/*.test.{ts,tsx}.
   // Подмена движка в них — фикстуры ТОЛЬКО тестов (§26): бандл ничего из

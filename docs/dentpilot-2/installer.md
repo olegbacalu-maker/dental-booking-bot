@@ -47,6 +47,11 @@ powershell -File Build-Installer.ps1 -SetupDir D:\DentProject\sandbox\handout   
   в `D:\DentProject\releases` не кладётся, а `release.py prerelease` проверяет
   подпись мастера сам — тем же, чем проверит программа клиники
   (`privileged.SIGNERS`), — и неподписанный не зальёт.
+- **Тексты чужих лицензий** — `bot/app/static/licenses` (опись `index.json` и файл на группу), их собирает
+  `scripts/licenses.py` (`.\dev licenses`). Состав движка — из описи самого PyInstaller, поэтому
+  `Build-Engine.ps1` зовёт скрипт после сборки папки: незнакомая часть, часть без текста или с лицензией не из
+  списка — стоп. Не сменилось ничего — в сеть не ходит и файлы не трогает. Сменилось — тексты обновлены, и
+  выпускная сборка встаёт: закоммитить, запушить, собрать снова (в теге их ещё нет).
 - **Версия одна** — `APP_VERSION` в `bot/app/version.py`. Движок — через
   `sync_version.py` (свойства exe) и `/health`; оболочка — `shell/build.rs`
   (свойства `DentPilot.exe` и `dpShell.version`); мастер — `/DAppVersion=` из

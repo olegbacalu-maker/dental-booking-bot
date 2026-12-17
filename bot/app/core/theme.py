@@ -211,7 +211,7 @@ MENUS: dict[str, dict[str, str]] = {
         "--side-hover": "rgba(255,255,255,.12)", "--side-on": "rgba(255,255,255,.16)",
         "--side-on-fg": "var(--on-teal-d)", "--side-on-sh": "none",
         "--side-line": "rgba(255,255,255,.16)", "--side-off": "rgba(255,255,255,.42)",
-        "--side-mark": "var(--on-teal-d)",
+        "--side-mark": "var(--on-teal-d)", "--side-ic": "#fff",
         "--side-tile": "rgba(255,255,255,.14)", "--side-tile-fg": "var(--on-teal-d)",
         "--layer-line": "transparent", "--layer-r": "0px",
     },
@@ -220,7 +220,7 @@ MENUS: dict[str, dict[str, str]] = {
         "--side-hover": "rgba(0,0,0,.04)", "--side-on": "rgba(0,0,0,.06)",
         "--side-on-fg": "var(--text)", "--side-on-sh": "none",
         "--side-line": "var(--line)", "--side-off": "var(--text3)",
-        "--side-mark": "var(--teal)",
+        "--side-mark": "var(--teal)", "--side-ic": "var(--teal)",
         "--side-tile": "var(--teal)", "--side-tile-fg": "var(--on-teal)",
         # слой содержимого отделяется от нейтрального меню кромкой и
         # скруглённым углом — иначе две одинаковые поверхности сливаются
@@ -233,7 +233,7 @@ MENUS: dict[str, dict[str, str]] = {
         # белом по построению палитры: --teal-d подобран под фон стиля)
         "--side-on-fg": "var(--teal-d)", "--side-on-sh": "var(--sh2)",
         "--side-line": "var(--teal-line)", "--side-off": "var(--text3)",
-        "--side-mark": "var(--teal)",
+        "--side-mark": "var(--teal)", "--side-ic": "var(--teal)",
         "--side-tile": "var(--teal)", "--side-tile-fg": "var(--on-teal)",
         "--layer-line": "var(--line)", "--layer-r": "0px",
     },

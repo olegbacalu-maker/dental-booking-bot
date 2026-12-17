@@ -235,11 +235,8 @@ TIPS = r"""(() => {
 })()"""
 
 
-# Зуб в дорожке кабинета (утверждения 12–13). Видимый текст — прямоугольники
-# текста (Range), обрезанные полем своего элемента и блоком: многоточие режет
-# строку её `overflow:hidden`, а Range отдаёт текст целиком. Сверяется значок
-# (svg), а не поле кнопки: поле 22px шире значка задевает строку над ним, не
-# закрывая букв.
+# Range отдаёт текст целиком, а многоточие стоит до правого отступа строки — хвост за ним не виден.
+# Сверяется значок, а не кнопка: её поле задевает строку над ним, не закрывая букв.
 LANES = r"""(() => {
   const cut = (p, q) => ({ left: Math.max(p.left, q.left), right: Math.min(p.right, q.right),
     top: Math.max(p.top, q.top), bottom: Math.min(p.bottom, q.bottom) });
@@ -260,7 +257,9 @@ LANES = r"""(() => {
       for (const k of a.querySelectorAll('b, .gtm, small, .stat')) {
         const s = getComputedStyle(k);
         if (s.display === 'none' || !k.getClientRects().length || !(k.textContent || '').trim()) continue;
-        const box = cut(k.getBoundingClientRect(), r);
+        const kb = k.getBoundingClientRect();
+        const pad = s.textOverflow === 'ellipsis' && s.overflowX === 'hidden' ? parseFloat(s.paddingRight) : 0;
+        const box = cut({ left: kb.left, right: kb.right - pad, top: kb.top, bottom: kb.bottom }, r);
         const rg = document.createRange();
         rg.selectNodeContents(k);
         for (const q of rg.getClientRects()) {

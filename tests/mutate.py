@@ -585,6 +585,28 @@ MUTATIONS = [
     ("icons.ts свежий", test_structure._LAY_ICONS,
      ("\"home\": \"<path d='M3 10.5 12 3l9 7.5M5.5 9.5V21h13V9.5'/>\",",
       "\"home\": \"<path d='M3 10 12 3l9 7'/>\",")),
+    # один значок у двух разделов; нет залитой пары; имена разные, а рисунок один
+    ("не бывает одного значка", test_structure._LAY_SHELL, ('"icon": "nav-stoc"', '"icon": "nav-lab"')),
+    ("не бывает одного значка", test_structure._LAY_ICONS, ('"nav-stoc-on": ', '"nav-stoc-off": ')),
+    ("не бывает одного значка", test_structure._LAY_ICONS,
+     [('    "nav-lab": ', '    "nav-lab": "<path d=\'M0 0\'/>",\n    "nav-lab-x": '),
+      ('    "nav-stoc": ', '    "nav-stoc": "<path d=\'M0 0\'/>",\n    "nav-stoc-x": ')]),
+    ("едут с лицензией Phosphor", "app/static/licenses/Phosphor-Icons-LICENSE.txt",
+     ("Copyright (c) 2023 Phosphor Icons", "")),
+    # новый пакет движка, новая версия пакета клиента, новый крейт окна — а тексты прежние
+    ("текст её лицензии", "_build/bot/requirements-desktop.lock", "newlib==1.0 \\\n    --hash=sha256:00\n"),
+    ("текст её лицензии", "_build/frontend/package-lock.json",
+     ('"node_modules/react": {\n      "version": "', '"node_modules/react": {\n      "version": "9')),
+    ("текст её лицензии", "_build/shell/Cargo.lock", '\n[[package]]\nname = "newcrate"\nversion = "1.0.0"\n'),
+    # шрифт подменили под тем же именем; часть показывает на пустое место; лицензия не из разрешённых
+    ("текст её лицензии", "app/static/licenses/index.json",
+     ('"static/fonts/inter-latin.woff2": "', '"static/fonts/inter-latin.woff2": "0')),
+    ("текст её лицензии", "app/static/licenses/index.json", ('"text": 0', '"text": 999')),
+    ("текст её лицензии", "app/static/licenses/index.json", ('"license": "OFL-1.1"', '"license": "CC-BY-NC-4.0"')),
+    # текст чужой или пропал; в разрешённом тексте появились строгие условия
+    ("текст её лицензии", "app/static/licenses/ui-LICENSE.txt", ("SIL OPEN FONT LICENSE Version", "LICENSE Version")),
+    ("текст её лицензии", "app/static/licenses/ui-LICENSE.txt",
+     ("SIL OPEN FONT LICENSE Version", "for non-commercial use only. SIL OPEN FONT LICENSE Version")),
     # ссылка экрана откатилась к `<a href>`: переход перезагрузит документ, окно мигнёт;
     # ссылку «к фише» рисует рабочий стол одонтограммы, а не экран
     ("ссылки экранов — AppLink", "_frontend/features/clinical/OdontogramWorkbench.tsx",
@@ -1406,6 +1428,9 @@ LEGAL = [
      "    lo = sms_loop.low()\n"
      "    left = int((sms_loop.account() or {}).get(\"balance\") or 0)\n"
      "    return f\"{left} SMS\" if lo else \"\"\n"),
+    # обновили средство сборки: клинике оно не едет, тексты прежние
+    ("текст её лицензии", "_build/frontend/package-lock.json",
+     ('"node_modules/vitest": {\n      "version": "', '"node_modules/vitest": {\n      "version": "9')),
     # Законно: ещё один путь, который в репозитории есть, и второй читатель списка.
     ("стенды экрана: один список путей", "_build/scripts/dev.py",
      ('STAND_SEEN = ("frontend/", ', 'STAND_SEEN = ("frontend/", "frontend/models/", ')),
@@ -1453,7 +1478,7 @@ def _copy(dst: pathlib.Path) -> pathlib.Path:
     # от корня репозитория: копируются ровно те, что читают правила, не корень.
     scripts = (p.relative_to(ROOT).as_posix() for p in ROOT.glob(test_structure._STAND_SCRIPTS))
     for rel in dict.fromkeys((*test_structure.BUILD_FILES, *test_structure._GDOC_DOCS, test_structure._DEV_SCRIPT,
-                              *scripts)):
+                              *test_structure.LICENSE_INPUTS, *scripts)):
         (dst / "_build" / rel).parent.mkdir(parents=True, exist_ok=True)
         link_or_copy(ROOT / rel, dst / "_build" / rel)
     return dst
