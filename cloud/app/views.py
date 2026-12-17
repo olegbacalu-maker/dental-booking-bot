@@ -2252,7 +2252,13 @@ _G = ("<svg width='18' height='18' viewBox='0 0 48 48' aria-hidden='true'>"
 
 
 def cont_text(code: str, lang: str = et.RO) -> str:
-    return (lang == et.RU and et.MSG_RU.get(code)) or CONT_MSG.get(code) or TRIAL_MSG.get(code) or code
+    """Слова кабинета по коду; кода нет — пусто: `msg` приходит из адреса, и чужая фраза говорила бы от нашего имени."""
+    return (lang == et.RU and et.MSG_RU.get(code)) or CONT_MSG.get(code) or TRIAL_MSG.get(code) or ""
+
+
+def _cont_banner(msg: str, lang: str = et.RO, said: str = "") -> str:
+    words = said or cont_text(msg, lang)
+    return f"<div class='banner {'ok' if msg in _CONT_OK else 'err'}'>{esc(words)}</div>" if words else ""
 
 
 def _ro(s: str | None) -> str:
@@ -2294,9 +2300,7 @@ def _cont_shell(title: str, inner: str, acc=None, msg: str = "", lead: str = "",
     `msg` (у кода остаётся цвет)."""
     w = et.W[lang]
     site = config.SITE_URL.rstrip("/")
-    banner = ""
-    if msg:
-        banner = f"<div class='banner {'ok' if msg in _CONT_OK else 'err'}'>{esc(said or cont_text(msg, lang))}</div>"
+    banner = _cont_banner(msg, lang, said)
     if acc is not None:
         who = (f"<div class='acc'><span class='av'>{esc(_initials(acc))}</span>"
                f"<span class='em' title='{esc(acc['email'])}'>{esc(acc['email'])}</span>"
@@ -2371,19 +2375,13 @@ def cont_login_page(msg: str = "", enabled: bool = True, values: dict | None = N
     brand = (f"<div class='brand'><span class='mark'>{_mark(_MARK_WHITE, 'dpca')}</span>"
              f"<h2>{w['brand_h']}</h2><p>{w['brand_p'].format(days=days)}</p>{_perks(w['perks'])}"
              f"<p class='fine'>{w['fine']}</p></div>")
-    form = (f"<div class='form'><h2>{w['form_h']}</h2>"
+    # баннер — над разворотом, в карточке формы, где глаз ищет ответ на свой клик
+    form = (f"<div class='form'>{_cont_banner(msg, lang)}<h2>{w['form_h']}</h2>"
             f"<p class='muted' style='margin:0'>{lead}</p>{entry}"
             f"<p class='muted'>{w['alt_q']} <a href='/proba'>{w['alt_a']}</a>{w['alt_tail']}</p>"
             f"<p class='muted' style='margin-bottom:0'>{w['pv']}"
             f"<a href='{esc(site)}/privacy.html'>{w['privacy']}</a>{w['pv_tail']}</p></div>")
-    if msg:
-        # баннер — над разворотом, в карточке формы, где глаз ищет ответ на свой клик
-        form = form.replace("<div class='form'>",
-                            f"<div class='form'><div class='banner {'ok' if msg in _CONT_OK else 'err'}'>"
-                            f"{esc(cont_text(msg, lang))}</div>", 1)
-        msg = ""
-    return _cont_shell(w["login_title"], f"<div class='auth'>{brand}{form}</div>", msg=msg, plain=True,
-                       lang=lang, switch="/cont/login")
+    return _cont_shell(w["login_title"], f"<div class='auth'>{brand}{form}</div>", plain=True, lang=lang, switch="/cont/login")
 
 
 def cont_email_code_page(vid: str, email: str, msg: str = "", lang: str = et.RO) -> str:
@@ -4049,7 +4047,7 @@ def _add_tier_pick(tier: str, months: str) -> str:
             f"le puteți schimba până la plată.</p>")
 
 
-def cont_add_page(acc, cur, msg: str = "", values: dict | None = None) -> str:
+def cont_add_page(acc, cur, msg: str = "", values: dict | None = None, said: str = "") -> str:
     """«Adaugă o clinică»: новая клиника кабинета сразу платная (пробный только у главной), нота — по выбору здесь."""
     v = values or {}
     site = config.SITE_URL.rstrip("/")
@@ -4089,7 +4087,7 @@ def cont_add_page(acc, cur, msg: str = "", values: dict | None = None) -> str:
             f"<p style='margin:18px 0 0'><button class='primary'>Adaugă clinica și primește codul</button></p></form>"
             f"<script>{_TOTAL_JS}</script></div>")
     side = f"<div class='card'>{_chead('list', 'Ce primește clinica nouă')}{perks}</div>"
-    return _cont_shell("Adaugă o clinică", f"<div class='split'>{form}{side}</div>", acc, msg,
+    return _cont_shell("Adaugă o clinică", f"<div class='split'>{form}{side}</div>", acc, msg, said=said,
                        eyebrow="Contul clinicii · clinică nouă",
                        lead=f"Filiala sau al doilea sediu se adaugă aici, ca o clinică nouă în același cont. "
                             f"<a href='/cont?c={esc(cur['id'])}'>Înapoi la clinicile mele</a>")

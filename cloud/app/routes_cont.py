@@ -1141,8 +1141,8 @@ def cont_add_form(request: Request, c: str = "", msg: str = "") -> Response:
         if cl is None:
             return RedirectResponse("/cont/inregistrare" if not account.clinics(con, acc) else "/cont",
                                     status_code=303)
-        msg = msg or _add_unpaid(con, cl)      # сразу на форме: не заполнять её зря
-    return HTMLResponse(views.cont_add_page(acc, cl, msg))
+        late = _add_unpaid(con, cl)            # сразу на форме: не заполнять её зря
+    return HTMLResponse(views.cont_add_page(acc, cl, msg, said=late))
 
 
 @router.post("/cont/clinica-noua", response_class=HTMLResponse)
@@ -1168,7 +1168,7 @@ def cont_add_submit(request: Request, c: str = "", name: str = Form(""), address
                                                 f), status_code=400)
     with db.connect() as con:
         if (late := _add_unpaid(con, cl)):
-            return HTMLResponse(views.cont_add_page(acc, cl, late, f), status_code=409)
+            return HTMLResponse(views.cont_add_page(acc, cl, values=f, said=late), status_code=409)
     if trial.limited(ip):
         return HTMLResponse(views.cont_add_page(acc, cl, "limited", f), status_code=429)
     trial.note(ip)

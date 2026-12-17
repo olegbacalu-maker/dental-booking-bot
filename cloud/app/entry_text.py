@@ -9,7 +9,8 @@ PARAM = "lang"
 
 
 def of(value: str | None) -> str:
-    return value if value in LANGS else RO
+    # константа, а не присланное значение: текст из адреса не идёт ни в страницу, ни в куку
+    return RU if value == RU else RO
 
 
 def q(lang: str, sep: str = "?") -> str:
