@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { AppLink } from '../components/AppLink'
-import { showDialog } from '../components/dialog'
+import { showDialog, useDialogLeave } from '../components/dialog'
 import { Icon } from '../components/Icon'
 import { LoadFailed } from '../components/LoadFailed'
 import { defaultNavigate } from '../hooks/useLoad'
@@ -53,6 +53,7 @@ export function LicensesDialog({ onClose }: { onClose: () => void }) {
   const { data, error, retry } = useAnswer<{ groups: Group[] }>('/licenses')
   const [find, setFind] = useState('')
   const [picked, setPicked] = useState('')
+  const { leave } = useDialogLeave(ref, onClose)
   useEffect(() => showDialog(ref.current), [])
 
   const groups = useMemo(() => {
@@ -76,10 +77,10 @@ export function LicensesDialog({ onClose }: { onClose: () => void }) {
 
   /* onClose у React всплывает, в отличие от события браузера: без остановки закрылось бы и «Despre» под окном */
   return (
-    <dialog ref={ref} className="dp-oss" aria-labelledby="dp-oss-t" onClose={(e) => { e.stopPropagation(); onClose() }}>
+    <dialog ref={ref} className="dp-oss" aria-labelledby="dp-oss-t" onClose={(e) => { e.stopPropagation(); leave() }}>
       <div className="dlg-head">
         <span id="dp-oss-t">{T.title}</span>
-        <button type="button" onClick={onClose} aria-label={T.close}><Icon name="close" /></button>
+        <button type="button" onClick={leave} aria-label={T.close}><Icon name="close" /></button>
       </div>
       <p className="dp-oss-intro">{T.intro}</p>
       {error ? <LoadFailed error={error} onRetry={retry} /> : (
@@ -122,7 +123,7 @@ export function LicensesDialog({ onClose }: { onClose: () => void }) {
         </div>
       )}
       <div className="dp-ask-btns">
-        <button type="button" className="savebtn" onClick={onClose}>{T.close}</button>
+        <button type="button" className="savebtn" onClick={leave}>{T.close}</button>
       </div>
     </dialog>
   )

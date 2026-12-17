@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { allowMotion, endTransition } from '../test/motion'
 import { ApiError } from '../types/api'
 import { LicensesDialog } from './LicensesDialog'
 
@@ -19,7 +20,7 @@ const ok = (data: unknown) => Promise.resolve({ data, code: '', text: '', tone: 
 beforeEach(() => {
   get.mockImplementation((path: string) => ok(path === '/licenses' ? { groups: GROUPS } : { text: `text ${path}` }))
 })
-afterEach(() => { cleanup(); get.mockReset() })
+afterEach(() => { cleanup(); get.mockReset(); vi.unstubAllGlobals() })
 
 const show = async () => {
   const onClose = vi.fn()
@@ -66,6 +67,20 @@ describe('«Componente terțe»', () => {
       expect(on()).toBe(want)
     }
     expect(document.activeElement).toBe(row())
+  })
+
+  it('«Închide» и крестик: окно гаснет, хозяин узнаёт о закрытии один раз, после перехода', async () => {
+    allowMotion()
+    for (const at of [0, 1]) {
+      const onClose = await show()
+      const win = document.querySelector('dialog') as HTMLDialogElement
+      fireEvent.click(screen.getAllByRole('button', { name: 'Închide' })[at] as HTMLElement)
+      expect(win.open).toBe(false)
+      expect(onClose).not.toHaveBeenCalled()
+      endTransition(win, 'opacity')
+      expect(onClose).toHaveBeenCalledTimes(1)
+      cleanup()
+    }
   })
 
   it('движок не ответил — причина и повтор', async () => {
