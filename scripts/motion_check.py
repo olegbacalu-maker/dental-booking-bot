@@ -34,7 +34,7 @@ SIZE = (1366, 768)
 LIVE_S = 12            # период опроса живого канала (services/live.ts › LIVE_MS)
 SCENARIOS = ("idle", "dialog", "status", "menu", "toast", "reduce", "leave", "close", "move", "stats", "print", "plan",
              "tile", "event", "agenda", "focus", "tarife", "picker", "pimport", "patient", "answer", "nextvisit", "nextvisit-busy", "wa", "wa-noaddr", "notices-row", "bell",
-             "wl-tick", "wl-section", "wl-muta", "wl-screen", "wl-sms", "sms-accept")
+             "wl-tick", "wl-section", "wl-muta", "wl-screen", "wl-sms", "sms-accept", "licente")
 STYLE_SCENARIOS = ("dialog", "status", "menu", "toast", "close", "reduce")
 
 # Замеры в странице: кадры, изменения узлов, сеть, сдвиги раскладки, запуски
@@ -168,6 +168,15 @@ PLAN_TPLS = [
                                       for i in range(1, 15)]},
 ]
 
+# сценарий licente: «Despre» есть только в окне программы — страница видит подставную оболочку
+LIC_SHELL = "window.dpShell = { v: 1, version: '0.0.0', send() {} };"
+LIC = "document.querySelector('dialog.dp-oss')"
+LIC_BOX = ("() => { const d = " + LIC + "; if (!d) return null;"
+           " const at = (s) => { const e = d.querySelector(s); return e ? [e.offsetLeft, e.offsetTop, e.offsetWidth, e.clientWidth, e.offsetHeight] : 0; };"
+           " return [d.offsetTop, d.offsetHeight, d.open, Number(getComputedStyle(d).opacity),"
+           " JSON.stringify([d.offsetLeft, d.offsetWidth, at('.dp-oss-two'), at('.dp-oss-side input'), at('.dp-oss-list')]),"
+           " d.querySelectorAll('.dp-oss-list button').length, (d.querySelector('.dp-oss-text pre') || {}).textContent ? 1 : 0]; }")
+
 
 # имя блока — текст строки имени; с карандашом бланков или фактами имя вложено в `.vf-nm`
 NAME_JS = ("(() => {{ const b = {tile}.querySelector('b'); const n = b.querySelector(':scope > .vf-nm') || b;"
@@ -187,7 +196,7 @@ COMMON = Own("Proba", "0697700")
 # растёт — новый сценарий заводит свой засев (OWN) или не сеет ничего (SEEDLESS).
 LEGACY = ("idle", "dialog", "status", "menu", "toast", "reduce", "leave", "close", "move", "stats", "print", "plan",
           "tile", "event", "agenda", "focus", "tarife", "picker", "pimport")
-SEEDLESS = ("notices-row", "sms-accept")
+SEEDLESS = ("notices-row", "sms-accept", "licente")
 # Семья сценариев делит один засев на сервер (места «Vrea mai devreme» — одни на все четыре).
 FAMILIES = {"wl": ("wl-tick", "wl-section", "wl-muta", "wl-screen")}
 # Свои засевы по семьям (сценарий без семьи — сам себе семья); первый — тот, что даёт `Run.own(семья)`.
@@ -2665,6 +2674,57 @@ class Run:
                     self.ok(not saves and on is False and gone,
                             f"окно согласия: «Renunță» — записи нет {saves}, галочка снята ({on}), окно ушло ({gone})")
 
+    def licente(self) -> None:
+        """«Despre» › «Licențe»: окно проявляется, стоит на месте при ответе, поиске и выборе, гаснет за ступень."""
+        hook = self.cdp.cmd("Page.addScriptToEvaluateOnNewDocument", source=LIC_SHELL)["identifier"]
+        try:
+            self.page.go("/admin/settings")
+        finally:
+            self.cdp.cmd("Page.removeScriptToEvaluateOnNewDocument", identifier=hook)
+        time.sleep(1.0)
+        link = "document.querySelector('dialog.dp-about[open] .dp-about-lnk')"
+        self.js("window.dpRun('act:about')")
+        time.sleep(0.6)
+        if not self.js(f"!!{link}"):
+            raise SystemExit("стенд: в «Despre» нет строки «Licențe» — сценарий licente не прогнан")
+        step = self.js("getComputedStyle(document.documentElement).getPropertyValue('--dur-fast').trim()")
+        want = float(step.rstrip("ms").rstrip("s")) * (1 if step.endswith("ms") else 1000)
+        d = self.tap(link, 1.5, LIC_BOX)
+        seen = [s for s in d["samples"] if s]
+        ops = [s[3] for s in seen]
+        mine = [r for r in d["runs"] if r["target"].startswith("dialog") and r["name"] == "opacity" and not r["pseudo"]]
+        self.ok(bool(ops) and ops[0] < 0.2 and ops[-1] == 1 and ops == sorted(ops) and len(mine) == 1
+                and abs(mine[0]["dur"] - want) < 1,
+                f"лицензии: окно проявляется одним переходом в ступень ({ops[:1]} … {ops[-1:]}, {[r['dur'] for r in mine]} мс)")
+        self.ok(bool(seen) and seen[-1][5] > 100 and seen[-1][6] == 1, f"лицензии: список и текст пришли ({seen[-1][5:] if seen else ''})")
+        self.ok(not d["shifts"], f"лицензии: сдвигов раскладки после открытия нет ({d['shifts']})")
+        self.shot("licente")
+
+        rows = f"{LIC}.querySelectorAll('.dp-oss-list button')"
+        find = f"{LIC}.querySelector('.dp-oss-side input')"
+        total = seen[-1][5]
+        seen += self.tap(f"{rows}[3]", 0.6, LIC_BOX)["samples"]
+        seen += self.key("ArrowDown", 40, 0.6, LIC_BOX)["samples"]
+        self.ok(self.js(f"{rows}[4].classList.contains('on') && document.activeElement === {rows}[4]"),
+                "лицензии: стрелка вниз — следующая строка и её текст")
+        counts = []
+        for text in ("mit", "python", "zzzz", ""):
+            got = self.type_in(find, text, 0.6, LIC_BOX)["samples"]
+            seen += got
+            counts.append(got[-1][5])
+        self.ok(total > counts[0] > counts[1] > counts[2] == 0 and counts[3] == total, f"лицензии: поиск сужает список ({total} → {counts})")
+        looks = sorted({(s[0], s[1], s[4]) for s in seen if s and s[2]})
+        self.ok(len(looks) == 1, f"лицензии: окно, поле и список на месте при ответе, выборе и поиске ({looks[:3]})")
+
+        under = "document.querySelector('dialog.dp-about').open"
+        cross = f"{LIC}.querySelector('.dlg-head button')"
+        done = f"{LIC}.querySelector('.dp-ask-btns button')"
+        self.fades("лицензии, Esc", LIC, self.key("Escape", 27, 0.8, LIC_BOX))
+        for how, btn in (("крестик", cross), ("«Închide»", done)):
+            self.tap(link, 0.8)
+            self.fades(f"лицензии, {how}", LIC, self.tap(btn, 0.8, LIC_BOX))
+        self.ok(self.js(under), "лицензии: «Despre» под окном остаётся открытым")
+
     def scenario(self, name: str, polls: int) -> None:
         print(f"[{self.label}] {name}")
         self.home()
@@ -3060,6 +3120,8 @@ PAIRS = [
     ("wl-sms", "слово человека без места заранее", {"css": ".dp-pl-wl[aria-hidden]{display:none !important}"}),
     ("sms-accept", "галочка согласия меняет высоту окна",
      {"css": ".dp-ask-agree:has(input:checked){padding-bottom:20px !important}"}),
+    ("licente", "окно лицензий снимается без затухания", {"css": "dialog.dp-oss{transition:none !important}"}),
+    ("licente", "высота окна лицензий по содержимому", {"css": ".dp-oss-two{height:auto !important;max-height:460px}"}),
 ]
 
 
