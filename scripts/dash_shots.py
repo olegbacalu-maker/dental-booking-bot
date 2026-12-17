@@ -27,6 +27,8 @@ TICK = 13.0
 # Окно тишины — больше минуты: линия «сейчас» движется только со сменой минуты, и на окне
 # короче проверка «линия жива» краснела бы через раз.
 QUIET = 95.0
+# Клиент сверяет линию с часами раз в 30 с (DashScreen.LINE_MS): на краю графика она отстаёт от часа.
+LINE_LAG = 32.0
 
 CHECK_JS = """(() => {
   const blocks = Array.from(document.querySelectorAll('.gridbody [data-appt]'));
@@ -39,16 +41,15 @@ CHECK_JS = """(() => {
       + '@' + (b.querySelector('b') || {}).textContent),
     geom: geom,
     nowlines: document.querySelectorAll('.nowline').length,
-    /* ⚠️ Линия «сейчас» есть ТОЛЬКО когда текущий час клиники попал в сетку
-       дня. Стенд гоняют и ночью, и тогда её законно нет — а проверка «линия
-       ровно одна» краснела бы по неверной причине (наступил 20.09, 00:24). */
+    /* Линия «сейчас» есть, только когда час клиники попал в сетку дня; пропала сама
+       колонка часов — линию ждём, иначе пустая сетка сошла бы за нерабочий час. */
     hour_in_grid: (() => {
       const tz = (document.getElementById('sf_clock') || {}).dataset;
       const hh = new Intl.DateTimeFormat('en-CA', {
         timeZone: (tz && tz.tz) || undefined, hourCycle: 'h23', hour: '2-digit',
       }).format(new Date());
-      return Array.from(document.querySelectorAll('.gcol-time > div'))
-        .some(d => d.textContent.slice(0, 2) === hh);
+      const hours = Array.from(document.querySelectorAll('.gcol-time > div'));
+      return !hours.length || hours.some(d => d.textContent.slice(0, 2) === hh);
     })(),
     /* Подсветка приехавшего (C26.5.4): пометка живёт 1.8 с, поэтому её
        снимают ТЕМ ЖЕ кадром, каким заметили приезд. */
@@ -139,13 +140,20 @@ def _second_browser(origin: str, cookie: str) -> tuple:
     return proc2, cdp2, Page(cdp2, origin)
 
 
-def _drag(page: Page, appt: int, col_i: int, hour: int, half: bool) -> str:
-    """Перетащить визит в ячейку `hour` по её прямоугольнику; Edge не перехватил — событие в странице, вслух."""
+# Клиент ставит визит по ВЕРХУ блока: захват — от нажатия (6 px) до первого сдвига (18 px), курсор
+# ведём на линию минуты плюс середину этого разброса, чтобы верх лёг на линию при любом из них.
+GRAB_MID = 12
+
+
+def _drag(page: Page, appt: int, col_i: int, hour: int, minute: int) -> str:
+    """Перетащить визит верхом на линию `hour:minute` своей ячейки; Edge не перехватил — событие в странице, вслух."""
     xy = json.loads(page.js(
         "(() => { const c = document.querySelectorAll('.gridbody .gcol')[%d]"
         ".querySelector('.gcell[data-h=\"%d\"]'); const r = c.getBoundingClientRect();"
-        " return JSON.stringify([r.left + r.width / 2, r.top + r.height * %s]) })()"
-        % (col_i, hour, "0.75" if half else "0.25")))
+        " return JSON.stringify([r.left + r.width / 2, r.top + r.height * %d / 60 + %d, r.height]) })()"
+        % (col_i, hour, minute, GRAB_MID)))
+    print(f"    бросок: час {hour}:{minute:02d}, высота часа {round(xy[2])} px")
+    xy = xy[:2]
     src = json.loads(page.js(
         "(() => { const b = document.querySelector('.gridbody [data-appt=\"%d\"]');"
         " const r = b.getBoundingClientRect();"
@@ -204,6 +212,12 @@ def run(out: pathlib.Path) -> int:
 
     def scene(page, name, expect, extra=""):
         st = json.loads(page.js(CHECK_JS))
+        if st["nowlines"] != int(st["hour_in_grid"]):
+            page.cdp.drain(LINE_LAG)
+            st = json.loads(page.js(CHECK_JS))
+        if not st["hour_in_grid"]:
+            print(f"    ⚠️  {name}: час вне графика клиники, линии «сейчас» быть не должно")
+        expect = {**expect, "nowlines": int(st["hour_in_grid"])}
         fails = []
         for k, v in expect.items():
             if st.get(k) != v:
@@ -250,18 +264,12 @@ def run(out: pathlib.Path) -> int:
             # --- 1. панель из одного конверта ---
             page.go(f"/admin?date={day}")
             cdp.drain(1.5)
-            probe = json.loads(page.js(CHECK_JS))
-            in_hours = bool(probe["hour_in_grid"])
-            if not in_hours:
-                print("⚠️  час вне графика клиники: проверки линии «сейчас» "
-                      "пропущены (стенд запущен не в рабочее время)")
-            line_n = 1 if in_hours else 0
             # сканов в засеве нет: карандаш ждут оба визита, у заметки стойки его нет
             visits = json.loads(page.js("JSON.stringify([...document.querySelectorAll("
                                         "'.gridbody .gappt:not(.gnote)[data-appt]')]"
                                         ".map(b => b.getAttribute('data-appt')))"))
             st = scene(page, "01_panel", {
-                "react": True, "live_wrap": False, "nowlines": line_n,
+                "react": True, "live_wrap": False,
                 "agenda_count": "2 programări",
                 "desk": True, "pens": visits,
             }, "" if len(visits) == 2 else f"визитов на сетке {len(visits)}, ждали 2")
@@ -299,8 +307,7 @@ def run(out: pathlib.Path) -> int:
                      if k in st["geom"] and st["geom"][k] != v]
             if moved:
                 bad += f" · поехали соседи: {moved!r}"
-            scene(page, "02_live_new", {"nowlines": line_n,
-                                        "agenda_count": "3 programări"}, bad)
+            scene(page, "02_live_new", {"agenda_count": "3 programări"}, bad)
 
             # --- 3. неизменный день: ни одной мутации ---
             page.js("(() => { window.__dpMut = 0; window.__dpLine = 0; return 1 })()")
@@ -320,10 +327,12 @@ def run(out: pathlib.Path) -> int:
                 quiet = (f"на неизменном дне {st['muts']} мутаций DOM — экран "
                          "подменяется на каждый опрос, мигание вернулось")
             # линия обязана ДВИГАТЬСЯ: иначе экран замер, а «ноль мутаций» зеленел бы по неверной причине
-            if in_hours and not st["line_moves"]:
+            if not was_quiet["hour_in_grid"]:
+                print("    ⚠️  час вне графика клиники: проверка «линия движется» пропущена")
+            elif not st["line_moves"]:
                 quiet += (" · линия «сейчас» не сдвинулась ни разу за "
                           f"{QUIET:.0f} с — экран замер")
-            scene(page, "03_quiet", {"nowlines": line_n}, quiet)
+            scene(page, "03_quiet", {}, quiet)
 
             # --- 5. два браузера: перенос у A приезжает к B ---
             # единственная проверка цепочки целиком: vitest не знает геометрии, прогон — браузера
@@ -337,7 +346,7 @@ def run(out: pathlib.Path) -> int:
                 " return JSON.stringify(b.getAttribute('data-appt')) })()")))
             was_a = json.loads(page.js(WHERE_JS % aid))
             was_b = json.loads(page_b.js(WHERE_JS % aid))
-            how = _drag(page, aid, 0, 11, half=True)
+            how = _drag(page, aid, 0, 11, 30)
             # диалог переноса обязателен (перетащить легко случайно); не открылся — сцена КРАСНАЯ,
             # а не падение стенда на исключении
             has_dlg = page.js("!!document.querySelector('dialog .mv-act')")
@@ -380,7 +389,7 @@ def run(out: pathlib.Path) -> int:
                 bad += " · был кадр с ДОКОМАНДНЫМ местом после переезда"
             cdp_b.drain(0.2)
             bad += "".join(f" · консоль B: {e}" for e in cdp_b.errors())
-            scene(page, "05_two_clients", {"nowlines": line_n}, bad
+            scene(page, "05_two_clients", {}, bad
                   if bad != f"перенос {how}" else "")
             print(f"    перенос {how}; A увидел новое место через "
                   f"{moved_at if moved_at is None else round(moved_at, 2)} с; "
@@ -418,7 +427,7 @@ def run(out: pathlib.Path) -> int:
                 bad += f" · коды канала B после подписи: {codes!r} (ждали один 200 и за ним 204)"
             if now_b["geom"] != was["geom"]:
                 bad += " · у B поехали блоки"
-            scene(page_b, "06_sign_B", {"nowlines": line_n}, bad)
+            scene(page_b, "06_sign_B", {}, bad)
             print(f"    карандаш ушёл у B через {gone_at if gone_at is None else round(gone_at, 2)} с; "
                   f"коды канала B: {codes}")
     finally:
