@@ -78,7 +78,8 @@ QUERIES = {
     "st=atentie": (["ganea"], 1, 1), "st=tratament": (["ionescu"], 1, 1),
     "st=arhivat": (["ciobanu"], 1, 1),
     "st=activ": (["popescu", "ganea", "ionescu"], 3, 1),
-    "st=inactiv": (["balan", "marin", "turcanu", "mass"], 11, 1),
+    "st=inactiv": (["balan"], 1, 1),
+    "st=fara_vizite": (["marin", "turcanu", "mass"], 10, 1),
     "med=-": (["mass"], 8, 1),
     "med=Dr.+Activ+Trei": (["ganea", "turcanu"], 2, 1),
     "med=Dr.+Activ+Doi&sort=name": (["popescu", "balan", "ionescu", "marin"], 4, 1),
@@ -88,14 +89,14 @@ QUERIES = {
     "per=10&page=2": (["mass[4:]"], 14, 2), "per=10&page=99": (["mass[4:]"], 14, 2),
     "per=7": (_DEFAULT, 14, 1),
     "per=50&sort=debt": (["marin", "balan", "ganea", "ionescu", "turcanu", "mass", "popescu"], 14, 1),
-    "q=Pacient&st=inactiv&sort=name": (["mass"], 8, 1),
-    "st=inactiv&dat=da": (["marin"], 1, 1),
+    "q=Pacient&st=fara_vizite&sort=name": (["mass"], 8, 1), "q=Pacient&st=inactiv": ([], 0, 1),
+    "st=fara_vizite&dat=da": (["marin"], 1, 1),
     "med=-&per=10&page=2": (["mass"], 8, 1),
 }
 # статус строки выводится из данных (`_pl_status`): архив, предупреждение, план,
-# давность визита; у восьми «Pacient Masiv» визитов нет — неактивны
+# давность визита; у «Pacient Masiv» визитов нет, у Marin он только впереди
 STATUSES = {"balan": "inactiv", "ganea": "atentie", "ionescu": "tratament", "ciobanu": "arhivat",
-            "marin": "inactiv", "popescu": "activ", "turcanu": "inactiv", "mass": "inactiv"}
+            "marin": "fara_vizite", "popescu": "activ", "turcanu": "fara_vizite", "mass": "fara_vizite"}
 
 
 def _expand(p: dict, names: list) -> list[int]:
@@ -145,7 +146,14 @@ def suite_list(res: Result) -> None:
         res.check("статусы — порядок словаря и слова",
                   [(x["id"], x["label"]) for x in sm["statuses"]],
                   [("arhivat", "Arhivat"), ("atentie", "Necesită atenție"),
-                   ("tratament", "În tratament"), ("inactiv", "Inactiv"), ("activ", "Activ")])
+                   ("tratament", "În tratament"), ("fara_vizite", "Fără vizite"), ("inactiv", "Inactiv"),
+                   ("activ", "Activ")])
+        marin = next(r for r in _j(c.get("/api/patients?q=Marin"))["data"]["rows"])
+        res.ok("записан, но ещё не был: «Fără vizite», а дата записи — в строке",
+               (marin["status"], marin["last"]) == ("fara_vizite", "") and marin["next"] != "", str(marin))
+        res.ok("предпросмотр: тот же статус, что у строки",
+               re.search(r"<span class='pl-badge off'>Fără vizite</span>",
+                         _j(c.get(f"/api/patients/{p['marin']}/peek"))["data"]["html"]) is not None)
         data = _j(c.get(f"/api/patients/{p['ionescu']}/peek"))["data"]
         peek = data["html"]
         res.ok("предпросмотр — сводка фиши словами сервера: имя, статус, план",
@@ -170,6 +178,10 @@ def suite_list(res: Result) -> None:
         arh = _j(c.get(f"/api/patients/{p['ciobanu']}/peek"))["data"]
         res.ok("предпросмотр: у архивной фиши нет ни пациента, ни кнопки записи",
                arh["person"] is None and "data-book" not in arh["html"] and "Editează" in arh["html"], str(arh["person"]))
+        c.post_json(f"/api/patients/{p['turcanu']}/alerts", {"kind": "allergy", "text": "Latex"})
+        never = {r["id"]: r["status"] for r in _j(c.get("/api/patients?st=fara_vizite"))["data"]["rows"]}
+        res.check("ни разу не был и с аллергией: бейдж «atenție», а под фильтром «Fără vizite» — есть",
+                  (never.get(p["turcanu"]), never.get(p["marin"])), ("atentie", "fara_vizite"))
 
 
 # Поиск стойки: номер в любом виде, имя в любом порядке

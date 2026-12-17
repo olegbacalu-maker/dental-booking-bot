@@ -28,6 +28,7 @@ const SUMMARY: PatientsSummary = {
     { id: 'arhivat', label: 'Arhivat', cls: 'arh' },
     { id: 'atentie', label: 'Necesită atenție', cls: 'att' },
     { id: 'tratament', label: 'În tratament', cls: 'trt' },
+    { id: 'fara_vizite', label: 'Fără vizite', cls: 'off' },
     { id: 'inactiv', label: 'Inactiv', cls: 'off' },
     { id: 'activ', label: 'Activ', cls: 'act' },
   ],
@@ -188,6 +189,21 @@ describe('PatientsSearchScreen', () => {
     expect(screen.queryByText('Caută')).toBeNull()
     expect(screen.queryByText('Resetează')).toBeNull()
     expect(pageCalls()).toEqual(['/patients'])
+  })
+
+  it('«Fără vizite»: нейтральный бейдж словом сервера, дата записи рядом; свой пункт фильтра', async () => {
+    const never = { ...ROW, status: 'fara_vizite', last: '', next: '20.09 10:00', debt: 0 }
+    serve({ '': { ...PAGE, rows: [never] }, '?st=fara_vizite': { ...PAGE, rows: [never], total: 1, pages: 1 } })
+    open()
+    const row = (await screen.findByText('Avans Popescu')).closest('tr') as HTMLElement
+    expect(row.querySelector('.chip')?.className).toBe('chip mute')
+    expect(row.querySelector('.chip')?.textContent).toBe('Fără vizite')
+    expect(row.textContent).toContain('› 20.09 10:00')
+    const filter = screen.getByLabelText('Status', { selector: 'select' })
+    expect([...filter.querySelectorAll('option')].map((o) => o.textContent)).toEqual(
+      ['Toate statusurile', 'Arhivat', 'Necesită atenție', 'În tratament', 'Fără vizite', 'Inactiv', 'Activ'])
+    fireEvent.change(filter, { target: { value: 'fara_vizite' } })
+    await waitFor(() => expect(pageCalls()).toContain('/patients?st=fara_vizite'))
   })
 
   it('поиск: буква ждёт паузу и уезжает параметром q, адрес страницы повторяет отбор', async () => {

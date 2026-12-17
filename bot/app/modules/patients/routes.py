@@ -1195,6 +1195,7 @@ _PL_BADGE = {
     "arhivat": ("Arhivat", "arh"),
     "atentie": ("Necesită atenție", "att"),
     "tratament": ("În tratament", "trt"),
+    "fara_vizite": ("Fără vizite", "off"),
     "inactiv": ("Inactiv", "off"),
     "activ": ("Activ", "act"),
 }
@@ -1207,14 +1208,10 @@ def _pl_status(p: dict, now: datetime) -> str:
         return "atentie"
     if p["n_plan"]:
         return "tratament"
-    if _pl_stale(p, now):
-        return "inactiv"
-    return "activ"
-
-
-def _pl_stale(p: dict, now: datetime) -> bool:
     last = p.get("last_at")
-    return last is None or (now - last).days > _PL_INACTIVE_DAYS
+    if last is None:
+        return "fara_vizite"
+    return "inactiv" if (now - last).days > _PL_INACTIVE_DAYS else "activ"
 
 
 def _pl_digits(s) -> str:
@@ -1254,8 +1251,7 @@ def _pl_phone(digits: str) -> str:
 
 
 def _pl_stale_cut(now: datetime) -> datetime:
-    """Граница «неактивен» для SQL: `_pl_stale` считает `(now - last).days > 365`,
-    а это ровно «последний визит не позже, чем now − 366 дней»."""
+    """Граница «неактивен» для SQL: `(now - last).days > 365` — это последний визит не позже now − 366 дней."""
     return now - timedelta(days=_PL_INACTIVE_DAYS + 1)
 
 
@@ -1336,8 +1332,7 @@ async def admin_search(request: Request, q: str = "", med: str = "", st: str = "
 
 
 async def _peek(pid: int) -> dict | None:
-    """Предпросмотр `GET /api/patients/{pid}/peek`: `html` — сводка, экран вставляет её как есть (экранировано
-    здесь); `person` — кого записывает её кнопка, `None` у архивной фиши."""
+    """Сводка для списка: `html` — готовая разметка, `person` — кого записывает её кнопка (у архивной — None)."""
     p = await db.get_patient(pid)
     if not p:
         return None

@@ -131,7 +131,7 @@ _PL_DIALECT = {"arch": "COALESCE(p.archived, 0) <> 0",
 class _PlQuery:
     """Текст запроса списка и его аргументы по порядку.
 
-    `f` — отбор словарём (см. `patients_count`): q/terms, med, st, ch, dat,
+    `f` — отбор словарём (собирает `patients/routes._pl_select`): q/terms, med, st, ch, dat,
     show_archived, stale_cut, now. Каждое значение добавляется ровно там, где
     стоит его заполнитель в тексте.
     """
@@ -181,8 +181,10 @@ class _PlQuery:
             conds.append("COALESCE(al.n, 0) > 0")
         elif st == "tratament":
             conds.append("COALESCE(pl.n, 0) > 0")
+        elif st == "fara_vizite":
+            conds.append("v.last_at IS NULL")
         elif st == "inactiv":
-            conds.append(f"(v.last_at IS NULL OR v.last_at <= "
+            conds.append(f"(v.last_at IS NOT NULL AND v.last_at <= "
                          f"{self.arg(f['stale_cut'], dt=True)})")
         elif st == "activ":
             conds.append(f"(v.last_at IS NOT NULL AND v.last_at > "
@@ -214,15 +216,7 @@ class _PlQuery:
 
 
 async def patients_count(f: dict) -> int:
-    """Сколько строк проходит отбор `f` — знаменатель страниц.
-
-    Отбор: `q` с разобранными кусками `terms` (fold / birth / digits — что
-    именно ищется, решает модуль, `_pl_terms`), `med` (имя врача или «-» =
-    без врача), `st` (arhivat / atentie / tratament / inactiv / activ,
-    включающий), `ch` (ключ `ORIGIN_LABEL`), `dat` (da / avans),
-    `show_archived`, `stale_cut` (последний визит не позже — неактивен),
-    `now` (граница прошлого и будущего визита).
-    """
+    """Сколько строк проходит отбор `f` (собирает `patients/routes._pl_select`) — знаменатель страниц."""
     q = _PlQuery(f)
     n = await _fetchval(f"SELECT COUNT(*){q.base}", *q.args)
     return int(n or 0)
