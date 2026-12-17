@@ -199,12 +199,13 @@ FACTS = r"""(() => {
         grow: b.getBoundingClientRect().height > parseFloat(getComputedStyle(b).lineHeight) + 0.6,
         sliced: !!ir && getComputedStyle(pn).position !== 'absolute' && getComputedStyle(b).overflowY !== 'visible'
           && (ir.top < br.top - 0.3 || ir.bottom > br.bottom + 0.3),
-        art: !!ico && (() => { const t = a.querySelector(':scope > .apact'); if (!t || !vis(t)) return false;
+        gap: !ico ? null : (() => { const t = a.querySelector(':scope > .apact'); if (!t || !vis(t)) return null;
           /* рисунок, а не клетка значка: у обоих поля в 2–3 px */
           const box = (s) => { const q = Array.from(s.querySelectorAll('path')).filter(vis).map((x) => x.getBoundingClientRect());
-            return [Math.min(...q.map((x) => x.left)), Math.min(...q.map((x) => x.top)), Math.max(...q.map((x) => x.right)), Math.max(...q.map((x) => x.bottom))]; };
-          const p1 = box(ico), p2 = box(t);
-          return Math.min(p1[2], p2[2]) > Math.max(p1[0], p2[0]) && Math.min(p1[3], p2[3]) > Math.max(p1[1], p2[1]); })(),
+            const k = s.getBoundingClientRect().width / 24 * parseFloat(getComputedStyle(s).strokeWidth) / 2;
+            return [Math.min(...q.map((x) => x.left)) - k, Math.min(...q.map((x) => x.top)) - k, Math.max(...q.map((x) => x.right)) + k, Math.max(...q.map((x) => x.bottom)) + k]; };
+          const p1 = box(ico), p2 = box(t.querySelector('svg'));
+          return Math.round(10 * Math.max(Math.max(p1[0], p2[0]) - Math.min(p1[2], p2[2]), Math.max(p1[1], p2[1]) - Math.min(p1[3], p2[3]))) / 10; })(),
         nameCut: nm !== b && nm.scrollWidth > nm.clientWidth + 1,
         onTooth: on(a.querySelector(':scope > .apact')), onStt: on(a.querySelector(':scope > .stt')) };
     }
@@ -565,6 +566,8 @@ NEED_WORD = {"flow": "потока", "strip": "полосы", "penTiny": "лис
 # Лист бланков: рисунок в строке, в углу и на ступенях `tiny`/`micro`; место нажатия — ширина и высота, не меньше
 PEN_SIZE, PEN_CORNER, PEN_SMALL = 18, 16, 12
 PRESS, PRESS_SMALL = (20, 16), (16, 13)
+# просвет между рисунками зуба и листа — не меньше (`dashFx.ODO_GAP`)
+PEN_GAP = 3
 # от «!» до метки в углу — не меньше половины толщины его черты
 URG_SEEN = 1
 # `dashFx.PEN_NAME_MIN`: имени рядом с листом бланков в строке не меньше
@@ -655,8 +658,8 @@ def pen_bad(f: dict, who: str, dur: int) -> list[str]:
         bad.append(f"{where}: лист бланков растит строку имени")
     if pen["sliced"]:
         bad.append(f"{where}: лист бланков срезан строкой имени")
-    if pen["art"]:
-        bad.append(f"{where}: рисунок зуба лёг на лист бланков")
+    if pen["gap"] is not None and pen["gap"] < PEN_GAP:
+        bad.append(f"{where}: рисунок зуба {'лёг на лист бланков' if pen['gap'] <= 0 else 'вплотную к листу бланков'} ({pen['gap']}px)")
     return bad
 
 
@@ -966,6 +969,10 @@ _ODO_PAIRS = (
     ("рисунок зуба на листе бланков",
      ".gcol .gappt.gappt.gappt .apact{top:1px !important;bottom:auto !important;right:0 !important;transform:none !important}",
      "рисунок зуба лёг на лист", "base"),
+    ("зуб в дорожке вплотную под листом бланков",
+     ".gcol[data-lanes] .gappt.gappt.gappt.odo-sm:not(.slim) .apact{width:22px;height:22px;bottom:2px}"
+     ".gcol[data-lanes] .gappt.gappt.gappt.odo-sm:not(.slim) .apact svg{width:16px;height:16px}",
+     "вплотную к листу бланков", "base"),
 )
 
 

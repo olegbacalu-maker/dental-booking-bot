@@ -897,6 +897,9 @@ describe('кнопка одонтограммы в блоке визита', () 
       expect(got(() => false, 'on')).toBe('')
       drawn = rect(84, 24, 16, 16)
       expect(got(() => false, 'on')).toBe('odo-sm')
+      /* не легла, но вплотную под листом */
+      drawn = rect(74, 28, 16, 16)
+      expect(got(() => false, 'on')).toBe('odo-sm')
       expect(got(() => true, 'on')).toBe('')
     } finally {
       HTMLElement.prototype.getBoundingClientRect = real

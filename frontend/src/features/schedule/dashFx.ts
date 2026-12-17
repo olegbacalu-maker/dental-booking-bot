@@ -256,14 +256,18 @@ const ODO_STEPS: ((c: DOMTokenList) => void)[] = [
 /** Что всплывшая кнопка зуба накрыть не вправе: лист бланков, слово и значок статуса, предупреждения и «+N». */
 const ODO_CLEAR = '.vf-pen, .stat, .chip, .stt, .vf-chip, .vf-more, .vf-doc'
 
+/** Ближе этого (px) рисунок зуба к листу бланков не стоит: два значка сливаются в один. */
+const ODO_GAP = 3
+
 /** Ляжет ли кнопка зуба на занятое место; решается замером до наведения — при наведении не сдвигается ничего.
- *  Видимая всегда стоит без фона: в счёт только рисунок зуба на листе бланков (`drawn`). */
+ *  Видимая всегда стоит без фона: в счёт только рисунок зуба у листа бланков (`drawn`). */
 export function toothCovers(a: HTMLElement, drawn = false): boolean {
   const t = a.querySelector(`:scope > .apact${drawn ? ' svg' : ''}`)?.getBoundingClientRect()
   if (!t?.width) return false
+  const gap = drawn ? ODO_GAP : 0
   return Array.from(a.querySelectorAll(drawn ? '.vf-pen' : ODO_CLEAR)).some((e) => {
     const r = e.getBoundingClientRect()
-    return r.width > 0 && r.right > t.left && r.left < t.right && r.bottom > t.top && r.top < t.bottom
+    return r.width > 0 && r.right + gap > t.left && r.left - gap < t.right && r.bottom + gap > t.top && r.top - gap < t.bottom
   })
 }
 
