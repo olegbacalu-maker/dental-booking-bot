@@ -153,6 +153,27 @@ export interface PlanTemplatesData {
 export type PlanTplRowForm = Pick<PlanTplRow, 'tooth' | 'price'> & Partial<Pick<PlanTplRow, 'procedure' | 'service_id'>>
 
 /** Только ТРОНУТОЕ: правка полей по id, новые шаблоны, удалённые. Строки — одно поле, целиком. */
+/** Группы врачей (`/api/settings/doctor-groups`): врачи — ключами справочника, архивных сервер не шлёт. */
+export interface DoctorGroup {
+  id: string
+  name: string
+  doctors: string[]
+}
+
+export interface DoctorGroupsData {
+  groups: DoctorGroup[]
+  /** id только что созданных, в порядке `new` тела записи */
+  created: string[]
+  max: { name: number; groups: number; doctors: number }
+}
+
+/** Тело записи — только тронутое. */
+export interface DoctorGroupsForm {
+  groups?: Record<string, { name?: string; doctors?: string[] }>
+  new?: { name: string; doctors: string[] }[]
+  deleted?: string[]
+}
+
 export interface PlanTemplatesForm {
   templates?: Record<string, { name?: string; note?: string; rows?: PlanTplRowForm[] }>
   new?: { name: string; note: string; rows: PlanTplRowForm[] }[]
@@ -705,6 +726,10 @@ export const settings = {
     api.get<TemplatesData>('/settings/templates', signal ? { signal } : {}),
   templatesSave: (templates: TemplatesForm): Promise<ApiResult<TemplatesData>> =>
     api.post<TemplatesData>('/settings/templates', { templates }),
+  doctorGroups: (signal?: AbortSignal): Promise<ApiResult<DoctorGroupsData>> =>
+    api.get<DoctorGroupsData>('/settings/doctor-groups', signal ? { signal } : {}),
+  doctorGroupsSave: (form: DoctorGroupsForm): Promise<ApiResult<DoctorGroupsData>> =>
+    api.post<DoctorGroupsData>('/settings/doctor-groups', form),
   planTemplates: (signal?: AbortSignal): Promise<ApiResult<PlanTemplatesData>> =>
     api.get<PlanTemplatesData>('/settings/plan-templates', signal ? { signal } : {}),
   planTemplatesSave: (form: PlanTemplatesForm): Promise<ApiResult<PlanTemplatesData>> =>

@@ -1,5 +1,6 @@
 import type { Choice } from '../../components/confirm'
 import { api, type ApiResult } from '../../services/api'
+import type { DoctorGroupsData } from '../settings/settings'
 import type { GdocList, GdocView } from './gdoc'
 
 /* Формы ответов — bot/app/modules/doctors/api.py. Цвета, инициалы, подписи
@@ -33,9 +34,11 @@ export interface DoctorsList {
   states: Record<string, string>
 }
 
-/** Экран Medici: список и блок календарей врачей в Google одним кадром (два запроса загрузчика). */
+/** Экран Medici: список, календари врачей в Google и группы — одним кадром (три запроса загрузчика). */
 export interface DoctorsScreen extends DoctorsList {
   gdoc: GdocList | null
+  /** `null` — блока групп нет: правит их тот, кто правит настройки клиники. */
+  groups: DoctorGroupsData | null
 }
 
 export interface WeekCell {

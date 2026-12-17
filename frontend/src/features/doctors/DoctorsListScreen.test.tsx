@@ -9,12 +9,15 @@ import { openScreen } from '../../test/openScreen'
 import { DoctorsListScreen, loadDoctorsList } from './DoctorsListScreen'
 
 /* Подмена слоя сети — ТОЛЬКО в этих проверках. */
-const { get, gget, post, postForm } = vi.hoisted(() => ({ get: vi.fn(), gget: vi.fn(), post: vi.fn(), postForm: vi.fn() }))
+const { get, gget, sget, post, postForm } = vi.hoisted(() => ({
+  get: vi.fn(), gget: vi.fn(), sget: vi.fn(), post: vi.fn(), postForm: vi.fn(),
+}))
 /* блок календарей врачей загрузчик просит своим запросом рядом со списком: у него своя очередь
    ответов, чтобы очередь списка, профиля и перечитывания осталась прежней */
 vi.mock('../../services/api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../services/api')>()
-  const route = (path: string, ...rest: unknown[]) => (path === '/gdoc' ? gget : get)(path, ...rest)
+  const route = (path: string, ...rest: unknown[]) =>
+    (path === '/gdoc' ? gget : path === '/settings/doctor-groups' ? sget : get)(path, ...rest)
   return { ...real, api: { get: route, post, postForm }, loginUrl: () => '/admin/login?next=x' }
 })
 
@@ -41,13 +44,16 @@ const open = (navigate?: (url: string) => void) => openScreen(
 
 beforeEach(() => {
   gget.mockResolvedValue(ok(null))
+  sget.mockRejectedValue(new ApiError({ kind: 'forbidden', code: 'no_access', text: 'Acces interzis' }, 'f'))
 })
 
 afterEach(() => {
   cleanup()
   get.mockReset()
   gget.mockReset()
+  sget.mockReset()
   post.mockReset()
+  vi.restoreAllMocks()
 })
 
 describe('DoctorsListScreen', () => {
@@ -325,5 +331,123 @@ describe('DoctorsListScreen › Google', () => {
     expect(strip()).toBeTruthy()
     expect(document.querySelector('.dp-doc[data-dk="d2"] .gd-chip')?.textContent?.trim()).toBe('Google conectat')
     expect(gget).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('DoctorsListScreen › Grupuri', () => {
+  const doc = (id: string, name: string, spec: string, status = 'activ') => ({
+    id, name, spec, status, room: '', phone: '', hours: 'ca al clinicii', color: '#3B82F6', initials: id.toUpperCase(),
+    photo: '', archived: status === 'arhivat', stats: { n: 0, pct: 0, noshow: 0 } })
+  const STAFF: DoctorsList = { ...LIST, doctors: [
+    doc('d2', 'Dr. Activ Doi', 'Chirurgie'), doc('d3', 'Dr. Activ Trei', 'Igienă'),
+    doc('d4', 'Dr. Activ Patru', 'Protetică', 'concediu'), doc('d5', 'Dr. Activ Cinci', 'Implant'),
+    doc('d1', 'Dr. Arhivat Unu', '', 'arhivat')] }
+  const MAX = { name: 24, groups: 12, doctors: 2 }
+  const CHIR = { id: 'g1', name: 'Chirurgie', doctors: ['d2', 'd4', 'd5'] }
+  const groups = (gs = [CHIR]) => ok({ groups: gs, created: [], max: MAX })
+  const block = () => document.querySelector<HTMLElement>('.dp-grp')
+  const pills = () => Array.from(block()!.querySelectorAll('.dp-grp-b')).map((b) => b.textContent)
+  const tickDoc = (name: string) => fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(name) }))
+  const saveBtn = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Salvează' })
+  const sent = () => post.mock.calls[0] as unknown[]
+  const openWith = async (list: DoctorsList = STAFF, gs = [CHIR]) => {
+    get.mockResolvedValueOnce(ok(list))
+    sget.mockResolvedValueOnce(groups(gs))
+    open()
+    await screen.findByText('Dr. Activ Doi', { selector: 'a' })
+  }
+
+  it('тем же кадром, что список: строка групп с лицами и числом, подсказка, где их выбирают', async () => {
+    await openWith()
+    expect(pills()).toEqual(['D2D4D5Chirurgie3'])
+    expect(block()!.querySelector('.dp-grp-hint')?.textContent).toContain('sub butonul „Toți medicii”')
+    expect(document.querySelector('.dp-grp + .dp-docs')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Grup nou/ })).toBeTruthy()
+  })
+
+  it('нет права на настройки клиники — блока нет, список цел', async () => {
+    get.mockResolvedValueOnce(ok(STAFF))
+    open()
+    await screen.findByText('Dr. Activ Doi', { selector: 'a' })
+    expect(block()).toBeNull()
+  })
+
+  it('два работающих врача и ни одной группы — блока нет; группа уже есть — есть', async () => {
+    const two = { ...LIST, doctors: STAFF.doctors.filter((d) => d.id !== 'd5') }
+    await openWith(two, [])
+    expect(block()).toBeNull()
+    cleanup()
+    await openWith(two, [{ ...CHIR, doctors: ['d2', 'd3'] }])
+    expect(block()).toBeTruthy()
+  })
+
+  it('«Grup nou»: в правке — врачи без архивного, отпускник с пометкой; меньше двух — «Salvează» заперта', async () => {
+    await openWith()
+    fireEvent.click(screen.getByRole('button', { name: /Grup nou/ }))
+    const names = Array.from(block()!.querySelectorAll('.dp-grp-doc .tx > span')).map((x) => x.textContent)
+    expect(names).toEqual(['Dr. Activ Doi', 'Dr. Activ Trei', 'Dr. Activ Patru', 'Dr. Activ Cinci'])
+    expect(block()!.querySelectorAll('.dp-grp-doc small')[2]?.textContent).toBe('Protetică · În concediu')
+    fireEvent.change(screen.getByLabelText('Numele grupului'), { target: { value: 'Etaj 1' } })
+    tickDoc('Dr. Activ Trei')
+    expect(saveBtn().disabled).toBe(true)
+    expect(block()!.textContent).toContain('Bifați cel puțin doi medici.')
+    expect(screen.queryByRole('button', { name: /Șterge grupul/ })).toBeNull()
+  })
+
+  it('новая группа уходит телом `new` в порядке клиники; ответ сервера рисует строку, правка закрыта', async () => {
+    await openWith()
+    post.mockResolvedValueOnce(ok({ groups: [CHIR, { id: 'g2', name: 'Etaj 1', doctors: ['d2', 'd3'] }], created: ['g2'], max: MAX },
+      'ok_set', 'Setări salvate'))
+    fireEvent.click(screen.getByRole('button', { name: /Grup nou/ }))
+    fireEvent.change(screen.getByLabelText('Numele grupului'), { target: { value: 'Etaj 1' } })
+    tickDoc('Dr. Activ Trei')
+    tickDoc('Dr. Activ Doi')
+    fireEvent.click(saveBtn())
+    expect(await screen.findByText('Setări salvate')).toBeTruthy()
+    expect(sent()).toEqual(['/settings/doctor-groups', { new: [{ name: 'Etaj 1', doctors: ['d2', 'd3'] }] }])
+    expect(pills()).toEqual(['D2D4D5Chirurgie3', 'D2D3Etaj 12'])
+    expect(block()!.querySelector('.dp-grp-edit')).toBeNull()
+  })
+
+  it('правка группы шлёт только тронутое; без перемен — ничего не шлёт', async () => {
+    await openWith()
+    const pill = () => screen.getByRole('button', { name: /Chirurgie/ })
+    fireEvent.click(pill())
+    expect(pill().getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(saveBtn())
+    expect(post).not.toHaveBeenCalled()
+    expect(block()!.querySelector('.dp-grp-edit')).toBeNull()
+    post.mockResolvedValueOnce(ok({ groups: [{ ...CHIR, doctors: ['d2', 'd3', 'd4', 'd5'] }], created: [], max: MAX }, 'ok_set', 'Setări salvate'))
+    fireEvent.click(pill())
+    tickDoc('Dr. Activ Trei')
+    fireEvent.click(saveBtn())
+    await screen.findByText('Setări salvate')
+    expect(sent()).toEqual(['/settings/doctor-groups', { groups: { g1: { doctors: ['d2', 'd3', 'd4', 'd5'] } } }])
+  })
+
+  it('отказ сервера — его слова, правка остаётся открытой', async () => {
+    await openWith()
+    post.mockRejectedValueOnce(new ApiError({ kind: 'validation', code: 'dup_grp', field: 'name',
+      text: 'Există deja un grup cu acest nume — alegeți alt nume' }, 'v'))
+    fireEvent.click(screen.getByRole('button', { name: /Chirurgie/ }))
+    fireEvent.change(screen.getByLabelText('Numele grupului'), { target: { value: 'Etaj 1' } })
+    fireEvent.click(saveBtn())
+    expect(await screen.findByText('Există deja un grup cu acest nume — alegeți alt nume')).toBeTruthy()
+    expect(block()!.querySelector('.dp-grp-edit')).toBeTruthy()
+  })
+
+  it('удаление — вопрос с именем группы; отказ ничего не шлёт, согласие — `deleted`', async () => {
+    await openWith()
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    post.mockResolvedValueOnce(ok({ groups: [], created: [], max: MAX }, 'ok_set', 'Setări salvate'))
+    fireEvent.click(screen.getByRole('button', { name: /Chirurgie/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Șterge grupul/ }))
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
+    expect(confirm.mock.calls[0]?.[0]).toBe('Ștergeți grupul „Chirurgie”?')
+    expect(post).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /Șterge grupul/ }))
+    await screen.findByText('Setări salvate')
+    expect(sent()).toEqual(['/settings/doctor-groups', { deleted: ['g1'] }])
+    expect(block()!.querySelector('.dp-grp-hint')?.textContent).toContain('Puneți medicii în grupuri')
   })
 })
