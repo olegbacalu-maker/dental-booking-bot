@@ -233,7 +233,7 @@ def _hub_tiles() -> list[dict]:
              # шаблоны клиники: дневника визита по услуге и плана лечения
              tile("/admin/settings/templates", "note", "v",
                   [{"t": _tpl_hint(cfg)}]),
-             tile("/admin/settings/lab", "box", "b",
+             tile("/admin/settings/lab", "flask", "b",
                   [{"t": "tehnică dentară · zile lucrătoare · fișa de comandă"}]),
              tile("/admin/settings/stoc", "box", "g",
                   [{"t": "furnizori · expiră în curând · nota „comandat”"}]),

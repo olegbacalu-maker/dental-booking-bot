@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { layerOpen } from './layer'
 
 /* «Ecran complet» журнала — состояние раскладки оболочки, не адрес и не окно Windows (F11 — другое).
    Помнит вкладка: F5 режим держит, новый запуск программы — нет; значение — чей режим. */
@@ -102,13 +103,9 @@ export function useFullWide(): boolean {
   return useSyncExternalStore(onResize, wide)
 }
 
-/* Открытый слой забирает Esc себе; поле ввода сперва теряет фокус. Панель колокольчика стоит в DOM и
-   закрытой — её открытость говорит кнопка (`aria-expanded`). */
-const LAYER = 'dialog[open], [role="dialog"]:not(.dp-bell-pop), [role="menu"], [aria-expanded="true"]'
-
-/** Esc режима: один слой за нажатие; `true` — нажатие ушло на выход из режима. */
+/** Esc режима: один слой за нажатие, поле ввода сперва теряет фокус; `true` — нажатие ушло на выход из режима. */
 export function escLeaves(): boolean {
-  if (document.querySelector(LAYER)) return false
+  if (layerOpen()) return false
   const a = document.activeElement
   if (a instanceof HTMLElement && a.matches('input, textarea, select, [contenteditable="true"]')) {
     a.blur()

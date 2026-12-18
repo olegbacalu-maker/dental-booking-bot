@@ -163,7 +163,7 @@ export function OrderDialog({ form, data, planItem, busy, onClose, onCreated, on
   return (
     <dialog ref={ref} className="rg-dlg wide lb-dlg" onClose={leave} aria-label="Comandă la laborator">
       <div className="dlg-head">
-        <span><Icon name="box" /> {order ? `Comanda nr. ${order.nr}` : 'Comandă nouă la laborator'}</span>
+        <span><Icon name="flask" /> {order ? `Comanda nr. ${order.nr}` : 'Comandă nouă la laborator'}</span>
         <button type="button" className="rg-x" onClick={leave} aria-label="Închide"><Icon name="close" /></button>
       </div>
       <div className="rg-dlg-b">

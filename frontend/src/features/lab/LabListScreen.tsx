@@ -14,7 +14,7 @@ import { COMENZI, isOpen, labApi, money, type Filter, type ListData } from './la
 import { Appt, Due, RowActs, StatusPill, teethText, UrgentTag } from './parts'
 
 const FILTERS: [Filter, string, SideItem<Filter>['icon']][] = [
-  ['lucru', 'În lucru', 'box'], ['intarziate', 'Întârziate', 'sos'], ['vizita', 'Programare fără lucrare', 'cal'],
+  ['lucru', 'În lucru', 'flask'], ['intarziate', 'Întârziate', 'sos'], ['vizita', 'Programare fără lucrare', 'cal'],
   ['ridicat', 'De ridicat', 'door'], ['primite', 'Primite / la probă', 'tooth'], ['finalizate', 'Finalizate', 'check'],
   ['anulate', 'Anulate', 'ban'], ['toate', 'Toate', 'clipboard'],
 ]
@@ -77,7 +77,7 @@ export function LabListScreen({ navigate = defaultNavigate }: { navigate?: (url:
 
       {empty ? (
         <div className="fcard rg-empty">
-          <span className="rg-empty-ico"><Icon name="box" /></span>
+          <span className="rg-empty-ico"><Icon name="flask" /></span>
           <b>Încă nu e nicio comandă la laborator</b>
           <p className="hint">Comanda se face din fișa pacientului, de la poziția din plan (coroană, punte, proteză, alignere):
             dinții, lucrarea și medicul se completează singure, iar fișa de comandă se tipărește pentru tehnician.

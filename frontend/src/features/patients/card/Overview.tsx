@@ -68,7 +68,7 @@ interface Go {
 /** Строки лаборатории: опаздывает или визит близко, а работы нет. */
 export function labTodo(L: PatientLabModel, go: Go): TodoRow[] {
   return (L.data?.orders ?? []).filter((o) => isOpen(o) && (o.late || o.visit_wait)).map((o) => ({
-    key: `lab-${o.id}`, tone: 'bad', icon: 'box',
+    key: `lab-${o.id}`, tone: 'bad', icon: 'flask',
     text: o.late ? T.labLate(o.work, o.lab, roCount(o.days_late ?? 0, T.days)) : T.labWait(o.work, o.lab),
     sub: T.labSub(dm(o.due_on), o.visit_wait ? o.next_appt : null),
     btn: T.openOrder, run: () => go.order(o.id),

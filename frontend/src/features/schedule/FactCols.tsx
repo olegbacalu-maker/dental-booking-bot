@@ -101,7 +101,7 @@ function labRow(o: VisitLab, date: string, strip: boolean) {
   const about = labAbout(o)
   return (
     <span key={o.nr} className="vf-chip amber vf-lab" title={`${text}${tail} · ${about}`}>
-      <Icon name="box" />{text}{!strip && tail}
+      <Icon name="flask" />{text}{!strip && tail}
     </span>
   )
 }

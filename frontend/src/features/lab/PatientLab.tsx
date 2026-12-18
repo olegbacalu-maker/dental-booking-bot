@@ -65,7 +65,7 @@ export function usePatientLab(card: PatientCard, say: (text: string, tone: 'ok' 
       const word = b.late ? 'întârziat' : b.status === 'trimis' ? `termen ${dm(b.due_on)}` : b.status_label.toLowerCase()
       return (
         <button type="button" className={`lb-chip ${b.late ? 'bad' : TONE[b.status]}`} title={`Comanda nr. ${b.nr}`} onClick={() => host.open(b.order_id)}>
-          <Icon name="box" /> Laborator · {word}
+          <Icon name="flask" /> Laborator · {word}
         </button>
       )
     }

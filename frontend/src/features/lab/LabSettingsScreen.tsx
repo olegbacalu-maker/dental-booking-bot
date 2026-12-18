@@ -66,7 +66,7 @@ export function LabSettingsScreen({ navigate = defaultNavigate }: { navigate?: (
       <div className="fcard rg-head">
         <div className="rg-ttl"><b>Laboratoare de tehnică dentară</b>
           <small>Din această listă se alege laboratorul în comandă; termenul se socotește în zilele lucrătoare ale laboratorului.</small></div>
-        <AppLink className="rg-btn" href="/admin/lab"><Icon name="box" /> Comenzi laborator</AppLink>
+        <AppLink className="rg-btn" href="/admin/lab"><Icon name="flask" /> Comenzi laborator</AppLink>
       </div>
       <div className="rg-set-grid">
         <div className="fcard rg-card wide lb-labs">

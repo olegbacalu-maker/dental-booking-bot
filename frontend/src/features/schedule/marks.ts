@@ -106,7 +106,7 @@ export function labRows(lab: VisitLab[], date: string): MarkRow[] {
   const top = all[0]
   if (!top) return []
   const end = ` — ${labWhat(top, date)}${labTail(top, date)}${all.length > 1 ? ` · +${all.length - 1}` : ''}`
-  return [{ key: 'lab', cls: 'vf-lab', icon: 'box', short: `${T.lab}: ${labWhat(top, date)}`, end,
+  return [{ key: 'lab', cls: 'vf-lab', icon: 'flask', short: `${T.lab}: ${labWhat(top, date)}`, end,
     full: `${T.lab}: ${top.work || `${T.labNr} ${top.nr}`}${end}`,
     title: [`${T.lab}:`, ...all.map((o) => labOrder(o, date))].join(all.length > 1 ? '\n' : ' ') }]
 }

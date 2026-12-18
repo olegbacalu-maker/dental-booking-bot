@@ -62,7 +62,7 @@ export function DashLab({ m }: { m: DashData | null | undefined }) {
   const red = m.counts.late > 0 || m.counts.visit > 0
   return (
     <div className={`lb-dash${red ? ' bad' : ''}`} role="status">
-      <Icon name={red ? 'sos' : 'box'} />
+      <Icon name={red ? 'sos' : 'flask'} />
       <span className="lb-dash-t">
         {m.counts.visit > 0 && (
           <span><b>Programare fără lucrare: {roCount(m.counts.visit, LUCRARI)}</b>
