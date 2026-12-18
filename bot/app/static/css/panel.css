@@ -682,7 +682,7 @@
  .gappt .gsn{font-weight:700}
  .gappt .gfn{font-weight:500;color:var(--text2)}
  .gappt.done b,.gappt.done .gsn,.gappt.done .gfn{font-weight:500;color:var(--text2)}
- .gappt.done .gtm{color:var(--text3)}
+ .gappt.done .gtm{color:var(--text2)}
  .gappt .gck{display:inline-flex;flex:none;color:var(--green-t)}
  .gappt .gck svg{width:12px;height:12px;stroke-width:3}
  .gappt .gt .gck{margin-left:3px;vertical-align:-1px}
@@ -1893,7 +1893,7 @@
    /* сменившийся статус виден и без движения: кольцо стоит, пока стоит пометка
       (её снимает таймер клиента, schedule/fresh.ts › MOVED_MS), и уходит одним кадром */
    .ag-i.moved{box-shadow:0 0 0 3px var(--teal-line)}
-   .gappt.moved{box-shadow:var(--g-edge,0 0 0 0 transparent),0 0 0 3px var(--teal-line)}
+   .gappt.moved{box-shadow:var(--g-edge,0 0 0 0 transparent),var(--g-drop,0 0 0 0 transparent),0 0 0 3px var(--teal-line)}
  }
  /* Заглушка #root невидима первую секунду, иначе вспышка чужого текста перед каждым переходом; не под .anim —
     класс бывает не всегда. Третий блок обязателен: reduced-motion гасит анимацию, без opacity:1 отказ не виден. */
