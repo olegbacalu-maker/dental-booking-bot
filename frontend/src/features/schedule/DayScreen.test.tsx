@@ -253,7 +253,9 @@ describe('день журнала: чтение', () => {
   it('сетка — канва панели: шапки врачей сервера, ссылка в их день, выключенный назван', async () => {
     await show()
     const heads = Array.from(document.querySelectorAll('.gridhead .gh-doc .nm a'))
-    expect(heads.map((h) => h.textContent)).toEqual(['Dr. Activ Doi', 'Dr. Activ Trei'])
+    expect(heads.map((h) => h.textContent)).toEqual(['Activ', 'Activ'])
+    expect(Array.from(document.querySelectorAll('.gridhead .gh-doc'), (h) => h.getAttribute('title')?.split(' · ')[0]))
+      .toEqual(['Dr. Activ Doi', 'Dr. Activ Trei'])
     expect(heads[0]?.getAttribute('href')).toBe('/admin/doctor/d2?date=2026-09-23')
     expect(document.querySelectorAll('.gridhead .gh-doc')[1]?.textContent).toContain('inactiv')
     /* шапка с цветом врача и загрузкой — как у панели */

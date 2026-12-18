@@ -9,7 +9,7 @@ import { closedLast, flowOf, type Flow } from './flow'
 import { FlowBar, FlowList, flowLabels, type FlowLabels, type FlowTab, type FlowTo } from './FlowTabs'
 import { MiniCal } from './MiniCal'
 import { PlacesSection } from './Earlier'
-import { freeSlots } from './free'
+import { freeSlots, freeStart } from './free'
 import { dm } from '../../utils/date'
 import type { DashActions, DashAgenda, DashCanvasModel, DashMiniCal } from './dash'
 import type { CallResult, Desk } from './desk'
@@ -77,7 +77,7 @@ interface Props {
   /** Матрица кнопок исхода: из неё — слова статусов на вкладках потока. */
   actions: DashActions
   /** «Programează» у первого свободного часа — тот же диалог, что у ячейки. */
-  onSlot: (dk: string, name: string, hour: string) => void
+  onSlot: (dk: string, name: string, hour: string, minute: number) => void
   /** Исход визита прошлого дня из «Nefinalizate» — та же команда статуса. */
   onStatus?: ((id: number, to: string) => void) | undefined
   /** После «Mută» и крестика раздела «Locuri eliberate» — спросить канал. */
@@ -238,10 +238,9 @@ function Agenda(
 /** «Primul loc liber»: свободный час врача по канве экрана, сегодня — по часам клиники; ниже — касса дня. */
 function FreeCard({ canvas, today, date, waitTick, desk, busy, onSlot }: {
   canvas: DashCanvasModel; today: boolean; date: string; waitTick: number; desk: Desk; busy: boolean
-  onSlot: (dk: string, name: string, hour: string) => void
+  onSlot: (dk: string, name: string, hour: string, minute: number) => void
 }) {
-  const now = today ? clinicNow(clinicTz(), new Date(waitTick)) : null
-  const rows = canvas.empty ? [] : freeSlots(canvas, now)
+  const rows = canvas.empty ? [] : freeSlots(canvas, freeStart(date, clinicNow(clinicTz(), new Date(waitTick))))
   const cash = desk.collect
   if (!rows.length && !cash) return null
   return (
@@ -258,7 +257,7 @@ function FreeCard({ canvas, today, date, waitTick, desk, busy, onSlot }: {
           </div>
           <button type="button" className="dp-free-btn" disabled={busy || r.hour === null}
             aria-label={`${T.book} ${r.name} ${r.hour ?? ''}`.trim()}
-            onClick={() => { if (r.hour !== null) onSlot(r.dk, r.name, r.hour) }}>
+            onClick={() => { if (r.hour !== null) onSlot(r.dk, r.name, `${r.hour.slice(0, 2)}:00`, Number(r.hour.slice(3))) }}>
             {T.book}
           </button>
         </div>

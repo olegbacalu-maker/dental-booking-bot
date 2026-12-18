@@ -12,6 +12,8 @@ import type { VisitDoc, VisitFacts } from './day'
 import { DocPen, FactCols, FactStrip } from './FactCols'
 import { settleTile, useTileFx } from './tileFx'
 import { freeSpans, hourLabel, spanAt, startIn, type FreeSpan } from './slot'
+import { freeFrom, freeStart } from './free'
+import { roomChip, splitName } from './docHead'
 import { cellAtY, CONTROL, dragOf, dropMinute, endOf, hasControl, hhmm, laneEdges, lanesOf, mainLanes, roomTag, type CellRect,
   type Drag, type Occupies, type Room, type Target } from './move'
 
@@ -25,8 +27,11 @@ const T = {
   outside: 'în afara listei',
   off: 'inactiv',
   offHours: 'Nelucrător',
-  full: 'Complet',
-  free: 'Liber de la',
+  full: 'complet',
+  free: 'liber',
+  freeNow: 'liber acum',
+  offToday: 'nu lucrează azi',
+  offDay: 'nu lucrează',
   one: 'programare',
   many: 'programări',
   minutes: 'minute de lucru',
@@ -134,7 +139,10 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
   }
 
   const at = clinicNow(clinicTz(), new Date(lineTick))
-  const rows = nowlineRows(model.hours.map((h) => h.h), model.date, at)
+  const hourList = model.hours.map((h) => h.h)
+  const rows = nowlineRows(hourList, model.date, at)
+  const today = at.day === model.date
+  const from = freeStart(model.date, at)
   /* Пустой день — ни одного ВИЗИТА (заметка стойки днём не считается);
      карточка лежит поверх сетки без событий мыши, ячейки под ней кликабельны. */
   const noAppts = !model.columns.some((c) => c.blocks.some((b) => b.kind === 'appt'))
@@ -160,7 +168,7 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
           </div>
         </div>
         {model.columns.map((col) => (
-          <DocCard key={col.key} col={col} date={model.date} />
+          <DocCard key={col.key} col={col} date={model.date} hours={hourList} from={from} today={today} />
         ))}
       </div>
       <Band band={model.bands.top} side="gb-top" />
@@ -176,6 +184,14 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
           ))}
         </div>
         {model.columns.map((col) => {
+          if (isStrip(col)) {
+            const { last, first } = splitName(col.name)
+            return (
+              <div key={col.key} className="gcol strip" aria-hidden="true" {...(col.id ? { 'data-dk': col.id } : {})}>
+                <span className="gc-strip">{`${last} ${first}`.trim()} · {today ? T.offToday : T.offDay}</span>
+              </div>
+            )
+          }
           /* у врача с несколькими кабинетами свободное, щелчок и бросок считаются внутри дорожки */
           const rooms = col.rooms ?? NO_ROOMS
           const n = rooms.length > 1 ? rooms.length : 1
@@ -423,61 +439,73 @@ function Band({ band, side }: { band: { from: string; to: string } | null; side:
   return <div className={`gband ${side}`} title={`${T.closed} · ${band.from} - ${band.to}`} />
 }
 
+/** Не работает в этот день: ни приёмного часа, ни записи — колонка сжимается в полосу. */
+function isStrip(col: DashColumn): boolean {
+  return !col.orphan && col.blocks.length === 0 && !col.cells.some(Boolean)
+}
+
 /** Шапка колонки врача; полоса обрезана сотней только шириной: «130%» подсказки — единственный признак перебронирования. */
-function DocCard({ col, date }: { col: DashColumn; date: string }) {
-  const spec = [col.spec || ' ', col.off && !col.orphan ? ` · ${T.off}` : ''].join('')
+function DocCard({ col, date, hours, from, today }: {
+  col: DashColumn; date: string; hours: number[]; from: number; today: boolean
+}) {
   const pct = col.occupancy ? Math.min(col.occupancy.pct, 100) : 0
   const href = col.id ? `/admin/doctor/${col.id}?date=${date}` : ''
   const face = col.photo ? <img src={col.photo} alt="" /> : col.initials
   const rooms = col.rooms ?? NO_ROOMS
   const ctl = hasControl(rooms)
   const edges = ctl ? laneEdges(rooms) : []
+  const { last, first } = splitName(col.name)
+  const visits = `${col.count} ${col.count === 1 ? T.one : T.many}`
+  const tip = [col.title || col.name, col.spec, col.off && !col.orphan ? T.off : '', visits].filter(Boolean).join(' · ')
+  if (isStrip(col)) {
+    return (
+      <div className="gh-doc strip" title={`${col.name} · ${today ? T.offToday : T.offDay}`}>
+        <span className="av" style={{ borderColor: col.hue }}>{face}</span>
+      </div>
+    )
+  }
+  const chip = roomChip(rooms)
+  const at = freeFrom(col, hours, from)
+  const free = col.off ? T.off : at === null ? T.full : today && at - from < 5 ? T.freeNow : `${T.free} ${hhmm(at)}`
   return (
-    <div className={`gh-doc${ctl ? ' has-ctl' : ''}`}>
+    <div className={`gh-doc${ctl ? ' has-ctl' : ''}`} title={tip}>
       <div className={`dcard${col.off ? ' off' : ''}`}>
         <div className="dc-top">
           {href
             ? <AppLink className="av" href={href} tabIndex={-1} aria-hidden="true" style={{ borderColor: col.hue }}>{face}</AppLink>
             : <span className="av" style={{ borderColor: col.hue }}>{face}</span>}
           <div className="nm">
-            {href
-              ? <AppLink href={href} title={col.title}>{col.name}</AppLink>
-              : <a>{col.name}</a>}
-            {/* плотный режим прячет строку; у строки с кабинетом — только `.dc-spec` (app.css) */}
-            <small className={!col.orphan && col.room ? 'has-room' : undefined}>{col.orphan
-              ? `${T.outside} · ${col.count} ${col.count === 1 ? T.one : T.many}`
-              : col.room
-                ? <><span className="dc-room" title={`${(col.rooms?.length ?? 0) > 1 ? T.rooms : T.room} ${col.room}`}><Icon name="door" />{col.room}</span>
-                    <span className="dc-spec">{' · '}{spec}</span></>
-                : spec}</small>
+            {href ? <AppLink href={href}>{last}</AppLink> : <a>{last}</a>}
+            <small className="dc-sub">
+              {chip && !col.orphan && <span className="dc-room" title={`${rooms.length > 1 ? T.rooms : T.room} ${col.room ?? ''}`}>{chip}</span>}
+              <span className="fn">{col.orphan ? T.outside : first}</span>
+            </small>
+            <small className="dc-load">
+              <span className="mt" title={visits}>{col.orphan ? visits : col.count}</span>
+              {!col.orphan && <span className={`dc-free${at === null ? ' full' : ''}`}>{free}</span>}
+            </small>
             {col.relink && <Relink relink={col.relink} date={date} />}
           </div>
         </div>
+        {/* подписи дорожек над колонкой: у врача с Control видно, где основная и где полоса */}
+        {ctl && (
+          <div className="dc-lanes" aria-hidden="true">
+            {rooms.map((r, i) => (
+              <span key={r.id} className={r.control ? 'ctl' : undefined}
+                style={{ left: `${(edges[i] ?? 0) * 100}%`, width: `${((edges[i + 1] ?? 1) - (edges[i] ?? 0)) * 100}%` }}>
+                {r.control ? T.control : r.id ? r.name : T.main}
+              </span>
+            ))}
+          </div>
+        )}
         {!col.orphan && (
-          <div className="dc-load">
-            <small className="mt">{col.count} {col.count === 1 ? T.one : T.many}</small>
-            <small className={`dc-free${col.free ? '' : ' full'}`}>
-              {col.free ? `${T.free} ${col.free}` : T.full}
-            </small>
-            <div className="track"
-              title={col.occupancy
-                ? `${col.occupancy.busy} din ${col.occupancy.cap} ${T.minutes} · ${col.occupancy.pct}%` : undefined}>
-              <i style={{ width: `${pct}%`, background: col.hue }} />
-            </div>
+          <div className="track"
+            title={col.occupancy
+              ? `${col.occupancy.busy} din ${col.occupancy.cap} ${T.minutes} · ${col.occupancy.pct}%` : undefined}>
+            <i style={{ width: `${pct}%`, background: col.hue }} />
           </div>
         )}
       </div>
-      {/* подписи дорожек над колонкой: у врача с Control видно, где основная и где полоса */}
-      {ctl && (
-        <div className="dc-lanes" aria-hidden="true">
-          {rooms.map((r, i) => (
-            <span key={r.id} className={r.control ? 'ctl' : undefined}
-              style={{ left: `${(edges[i] ?? 0) * 100}%`, width: `${((edges[i + 1] ?? 1) - (edges[i] ?? 0)) * 100}%` }}>
-              {r.control ? T.control : r.id ? r.name : T.main}
-            </span>
-          ))}
-        </div>
-      )}
     </div>
   )
 }

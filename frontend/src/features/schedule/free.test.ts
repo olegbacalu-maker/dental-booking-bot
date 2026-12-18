@@ -1,66 +1,96 @@
 import { describe, expect, it } from 'vitest'
-import { firstFreeHour, freeSlots } from './free'
+import { FREE_MIN, freeFrom, freeSlots, freeStart } from './free'
+import { CONTROL, hhmm } from './move'
 import type { DashBlock, DashCanvasModel, DashColumn } from './dash'
 
-/* «Primul loc liber» — первый свободный целый час по канве. */
+/* «Свободен с» — одна функция шапки колонки и «Primul loc liber». */
 
-function note(top: number, height: number): DashBlock {
-  return { id: 100 + top, kind: 'note', top, height, col: 0, of: 1, title: 'Pauză',
-    label: 'Pauză', status: 'confirmed', movable: true } as DashBlock
+let seq = 1
+function appt(at: string, dur: number, room_id?: string): DashBlock {
+  const [h, m] = at.split(':').map(Number)
+  return { id: seq++, kind: 'appt', min: h! * 60 + m!, dur, busy: true, top: 0, height: 1, col: 0, of: 1,
+    time: at, movable: true, title: '', label: '', status: 'confirmed', ...(room_id ? { room_id } : {}) } as unknown as DashBlock
 }
+
+function note(at: string, dur: number): DashBlock {
+  return { ...appt(at, dur), kind: 'note' } as DashBlock
+}
+
+const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
 
 function col(over: Partial<DashColumn> = {}): DashColumn {
   return {
-    key: 'd1', id: 'd1', name: 'Dr. Ion', orphan: false, spec: 'Terapie', off: false,
-    hue: '#2e8b57', photo: '', initials: 'DI', count: 0, free: null, occupancy: null,
-    title: 'Dr. Ion', cells: [true, true, true, true], blocks: [], relink: null, ...over,
+    key: 'd1', id: 'd1', name: 'Dr. Ion Rusu', orphan: false, spec: 'Terapie', off: false,
+    hue: '#2e8b57', photo: '', initials: 'IR', count: 0, free: null, occupancy: null,
+    title: '', cells: HOURS.map(() => true), blocks: [], relink: null, ...over,
   }
 }
 
-const HOURS = [9, 10, 11, 12]
-
-function canvas(columns: DashColumn[]): DashCanvasModel {
-  return { date: '2026-10-08', empty: false, base_min: 540, tight: false,
-    hours: HOURS.map((h) => ({ h, label: `${h}:00`, now: false })),
-    bands: { top: null, bottom: null }, columns }
+const at = (c: DashColumn, from: number) => {
+  const m = freeFrom(c, HOURS, from)
+  return m === null ? null : hhmm(m)
 }
 
-describe('firstFreeHour', () => {
-  it('первый открытый незанятый час; закрытая ячейка пропускается', () => {
-    expect(firstFreeHour(col({ cells: [false, true, true, true] }), HOURS, 0)).toBe(10)
+describe('freeFrom', () => {
+  it('завтра и дальше — с начала дня: 08:00', () => {
+    expect(at(col(), 0)).toBe('08:00')
   })
-  it('блок визита занимает свои часы, в том числе полуторачасовой — два ряда', () => {
-    const c = col({ blocks: [{ ...note(0, 1.5), kind: 'appt' } as DashBlock] })
-    expect(firstFreeHour(c, HOURS, 0)).toBe(11)
+  it('сегодня в 13:25 врач свободен с утра — 13:25, а не 08:00', () => {
+    expect(at(col(), 13 * 60 + 25)).toBe('13:25')
   })
-  it('заметка стойки тоже занимает час — записать в неё сервер не даст', () => {
-    expect(firstFreeHour(col({ blocks: [note(0, 1)] }), HOURS, 0)).toBe(10)
+  it('между делениями «сейчас» — ближайшие пять минут вперёд', () => {
+    expect(at(col(), 13 * 60 + 27)).toBe('13:30')
   })
-  it('нижняя граница: часы раньше `fromHour` не предлагаются', () => {
-    expect(firstFreeHour(col(), HOURS, 11)).toBe(11)
+  it('завтра утренний визит 08:00–09:00 — с его конца', () => {
+    expect(at(col({ blocks: [appt('08:00', 60)] }), 0)).toBe('09:00')
   })
-  it('ничего свободного — null', () => {
-    expect(firstFreeHour(col({ cells: [false, false, false, false] }), HOURS, 0)).toBeNull()
-    expect(firstFreeHour(col({ blocks: [note(0, 4)] }), HOURS, 0)).toBeNull()
+  it(`окно короче ${FREE_MIN} минут не в счёт`, () => {
+    expect(at(col({ blocks: [appt('08:00', 50), appt('09:00', 60)] }), 0)).toBe('10:00')
+  })
+  it('врач с Control: визит в полосе Control свободного времени не отнимает', () => {
+    const rooms = [{ id: 'r1', name: 'Cabinet 1' }, { id: CONTROL, name: 'Control', control: true }]
+    expect(at(col({ rooms, blocks: [appt('13:25', 15, CONTROL)] }), 13 * 60 + 25)).toBe('13:25')
+  })
+  it('врач с Control: основная занята — Control свободным не считается', () => {
+    const rooms = [{ id: 'r1', name: 'Cabinet 1' }, { id: CONTROL, name: 'Control', control: true }]
+    expect(at(col({ rooms, blocks: [appt('13:00', 60, 'r1')] }), 13 * 60)).toBe('14:00')
+  })
+  it('два кабинета: свободен, пока свободен хоть один', () => {
+    const rooms = [{ id: 'r1', name: 'Cabinet 1' }, { id: 'r2', name: 'Cabinet 2' }]
+    expect(at(col({ rooms, blocks: [appt('08:00', 120, 'r1')] }), 0)).toBe('08:00')
+  })
+  it('заметка стойки занимает все кабинеты', () => {
+    const rooms = [{ id: 'r1', name: 'Cabinet 1' }, { id: 'r2', name: 'Cabinet 2' }]
+    expect(at(col({ rooms, blocks: [note('08:00', 60)] }), 0)).toBe('09:00')
+  })
+  it('закрытые часы пропускаются, окно не заходит за конец приёма', () => {
+    const cells = HOURS.map((h) => h >= 10 && h < 12)
+    expect(at(col({ cells }), 0)).toBe('10:00')
+    expect(at(col({ cells }), 11 * 60 + 45)).toBeNull()
+  })
+  it('выключенный врач и сирота — нет', () => {
+    expect(at(col({ off: true }), 0)).toBeNull()
+    expect(at(col({ orphan: true, id: null }), 0)).toBeNull()
   })
 })
 
-describe('freeSlots', () => {
-  it('сегодня — от СЛЕДУЮЩЕГО целого часа: 11:01 → 12:00, 11:00 ровно → 11:00', () => {
-    expect(freeSlots(canvas([col()]), { hh: 11, mm: 1 })[0]!.hour).toBe('12:00')
-    expect(freeSlots(canvas([col()]), { hh: 11, mm: 0 })[0]!.hour).toBe('11:00')
+describe('freeStart', () => {
+  it('сегодня — минута «сейчас», другой день — полночь', () => {
+    expect(freeStart('2026-12-18', { day: '2026-12-18', hh: 13, mm: 25 })).toBe(13 * 60 + 25)
+    expect(freeStart('2026-12-19', { day: '2026-12-18', hh: 13, mm: 25 })).toBe(0)
   })
-  it('чужой день — с начала рабочего дня', () => {
-    expect(freeSlots(canvas([col()]), null)[0]!.hour).toBe('09:00')
-  })
-  it('сирота и неактивный врач: сироты в списке нет, у неактивного часа нет', () => {
+})
+
+describe('freeSlots («Primul loc liber»)', () => {
+  const canvas = (columns: DashColumn[]): DashCanvasModel => ({
+    date: '2026-12-18', empty: false, base_min: 480, tight: false,
+    hours: HOURS.map((h) => ({ h, label: `${h}:00`, now: false })), bands: { top: null, bottom: null }, columns })
+  it('та же функция, что у шапки: 13:25 сегодня, сирота не в списке, у выключенного часа нет', () => {
     const rows = freeSlots(canvas([
-      col({ key: 'x', id: null, orphan: true, cells: [] }),
+      col(),
+      col({ key: 'x', id: null, orphan: true }),
       col({ key: 'off', id: 'd9', off: true }),
-    ]), null)
-    expect(rows.map((r) => [r.dk, r.hour])).toEqual([['d9', null]])
-  })
-  it('после конца дня сегодня — свободных нет', () => {
-    expect(freeSlots(canvas([col()]), { hh: 12, mm: 30 })[0]!.hour).toBeNull()
+    ]), 13 * 60 + 25)
+    expect(rows.map((r) => [r.dk, r.hour])).toEqual([['d1', '13:25'], ['d9', null]])
   })
 })

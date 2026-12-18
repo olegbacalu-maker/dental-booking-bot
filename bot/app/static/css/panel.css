@@ -357,55 +357,54 @@
  .dashmain{flex:1;min-width:0}
  /* рельс 336px: семь клеток календаря по 40px с полями; на 1366 трём врачам остаётся ~230px на колонку */
  .rail{width:336px;flex:0 0 336px;display:flex;flex-direction:column;gap:16px}
- /* overflow:clip, не hidden: hidden сделал бы карточку контейнером прокрутки, и шапка врачей липла бы к ней */
- .gridcard{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);
-   box-shadow:var(--sh);overflow:clip}
- /* Шапка врачей — первая строка карточки сетки, липкая; ячейка стоит над своей колонкой (flex:1).
-    Цвет врача — инлайном из модели (hue). */
- .gridhead{display:flex;align-items:stretch;background:var(--surface-live);
-   border-bottom:1px solid var(--line)}
+ /* overflow:clip, не hidden: hidden сделал бы карточку контейнером прокрутки, и шапка врачей липла бы к ней.
+    Колонки врачей — отдельные дорожки на спокойном фоне; фон — из стиля (у Sticlă --fill прозрачный, стекло видно). */
+ .gridcard{--lane-gap:6px;--canvas:color-mix(in srgb,var(--line) 40%,var(--fill));
+   background:var(--canvas);border-radius:var(--r-card);overflow:clip}
+ /* Шапка врачей — первая строка карточки сетки, липкая; ячейка стоит над своей колонкой (flex:1). */
+ .gridhead{display:flex;align-items:stretch;gap:var(--lane-gap);padding:var(--lane-gap) var(--lane-gap) 0 0;
+   background:var(--canvas)}
  /* липнет под верхней строкой программы: на top:0 она закрыла бы имена врачей */
  .gridcard>.gridhead{position:sticky;top:var(--h-top);z-index:6}
  .gridhead .gh-time{width:56px;flex:0 0 56px}
- .gridhead .gh-doc{flex:1;min-width:0;display:flex;border-left:1px solid var(--line2)}
- .gh-doc .dcard{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px;padding:14px 16px}
+ .gridhead .gh-doc{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--surface-live);
+   border-radius:var(--r-card) var(--r-card) 0 0;overflow:hidden;container-type:inline-size}
+ .gh-doc .dcard{flex:1;min-width:0;display:flex;flex-direction:column}
  .gh-doc .dcard.off{opacity:.72}
- .gh-doc .dc-top{display:flex;gap:10px;align-items:center;min-width:0}
+ .gh-doc .dc-top{display:flex;gap:8px;align-items:center;min-width:0;padding:3px 8px 1px 4px;margin-bottom:auto}
  .gh-doc .av{width:44px;height:44px;border-radius:50%;border:3px solid var(--line);
    background:var(--panel);color:var(--text);display:flex;align-items:center;
-   justify-content:center;font-size:var(--fs-body);font-weight:700;flex:0 0 44px;overflow:hidden}
+   justify-content:center;font-size:var(--fs-m);font-weight:700;flex:0 0 44px;overflow:hidden}
  .gh-doc .av img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%}
- .gh-doc .nm{min-width:0;flex:1}
- .gh-doc .nm a{font-size:var(--fs-body);font-weight:600;color:var(--text);text-decoration:none;
-   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;line-height:1.35}
+ .gh-doc .nm{min-width:0;flex:1;display:flex;flex-direction:column}
+ .gh-doc .nm a{font-size:15px;font-weight:700;letter-spacing:-.01em;line-height:17px;color:var(--text);
+   text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .gh-doc .nm a:hover{color:var(--teal-d)}
- .gh-doc .nm small{display:block;font-size:var(--fs-m);color:var(--text2);white-space:nowrap;
-   overflow:hidden;text-overflow:ellipsis}
- .gh-doc .dc-load{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;
-   gap:0 8px;color:var(--text2)}
- .gh-doc .dc-load small{font-size:var(--fs-s);white-space:nowrap;line-height:1.4}
- .gh-doc .dc-free.full{color:var(--text3)}
- .gh-doc .track{flex:0 0 100%;height:4px;border-radius:2px;background:var(--line2);
-   overflow:hidden;margin-top:6px}
- .gh-doc .track i{display:block;height:100%;border-radius:2px;background:var(--teal)}
- /* Плотный режим — когда ячейка узкая: >4 врачей (класс ставит сервер, он
-    один знает их число) или окно уже 1440px (у клиники 1366×768, там на врача
-    ~230px). Специализация уходит первой — её роль берёт цвет кольца; имя
-    переносится на вторую строку вместо многоточия. */
- .gridhead.tight .dcard{gap:8px;padding:10px}
- .gridhead.tight .av{width:36px;height:36px;flex:0 0 36px;font-size:var(--fs-s)}
- .gridhead.tight .nm a{font-size:var(--fs-m);white-space:normal;line-height:1.22;
-   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
- .gridhead.tight .nm small{display:none}
- @media (max-width:1440px){
-   .gh-doc .dcard{gap:8px;padding:10px}
-   .gh-doc .av{width:36px;height:36px;flex:0 0 36px;font-size:var(--fs-s)}
-   .gh-doc .nm a{font-size:var(--fs-m);white-space:normal;line-height:1.22;
-     display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-   .gh-doc .nm small{display:none}
+ .gh-doc .nm small{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .gh-doc .dc-sub{display:flex;align-items:center;gap:5px;font-size:var(--fs-s);line-height:14px;color:var(--text2)}
+ .gh-doc .dc-sub .fn{min-width:0;overflow:hidden;text-overflow:ellipsis}
+ .gh-doc .dc-room{flex:none;padding:0 4px;border-radius:var(--r-xs);background:var(--fill);
+   box-shadow:inset 0 0 0 1px var(--line);font-size:var(--fs-xs);font-weight:600;line-height:14px;color:var(--text2)}
+ .gh-doc .dc-load{font-size:var(--fs-xs);line-height:13px;color:var(--text3)}
+ .gh-doc .track{flex:0 0 4px;background:var(--line2);overflow:hidden}
+ /* в узкой колонке фото съело бы фамилию, а число записей — время «liber»: цвет врача остаётся на полосе, число — в подсказке */
+ .gh-doc .dc-load .mt+.dc-free::before{content:' · '}
+ @container (max-width:129px){
+   .gh-doc .dc-top>.av,.gh-doc .dc-load .mt{display:none}
+   .gh-doc .dc-top{padding-left:8px}
+   .gh-doc .dc-load .mt+.dc-free::before{content:none}
  }
- .gridbody{display:flex;position:relative;--cell:56px}
- .gcol-time{width:56px;flex:0 0 56px;border-right:1px solid var(--line2);background:var(--fill)}
+ @container (max-width:89px){.gh-doc .nm a{font-size:13px}}
+ .gh-doc .track i{display:block;height:100%;background:var(--teal)}
+ /* не работает в этот день: полоса во всю высоту с подписью сверху вниз */
+ .gridhead .gh-doc.strip,.gridbody .gcol.strip{flex:0 0 36px}
+ .gh-doc.strip{align-items:center;justify-content:flex-start;padding-top:10px;background:transparent}
+ .gh-doc.strip .av{width:26px;height:26px;flex-basis:26px;border-width:2px;font-size:var(--fs-micro);opacity:.6}
+ .gcol.strip{background:transparent}
+ .gcol.strip .gc-strip{position:absolute;top:16px;left:50%;transform:translateX(-50%) rotate(180deg);
+   writing-mode:vertical-rl;font-size:var(--fs-s);color:var(--text3);white-space:nowrap}
+ .gridbody{display:flex;gap:var(--lane-gap);padding:0 var(--lane-gap) var(--lane-gap) 0;position:relative;--cell:56px}
+ .gcol-time{width:56px;flex:0 0 56px}
  .gcol-time div{height:var(--cell);font-size:var(--fs-s);color:var(--text3);text-align:right;padding:6px 8px 0;
    font-variant-numeric:tabular-nums;position:relative}
  /* подписи минут — только на крупных шагах масштаба; пятиминутные бледнее */
@@ -421,8 +420,7 @@
  .gzoom button:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--teal)}
  .gzoom button:disabled{opacity:.4;cursor:default}
  .gcol-time div.nowh{color:var(--text);font-weight:700}
- .gcol{flex:1;min-width:0;border-right:1px solid var(--line2);position:relative}
- .gcol:last-child{border-right:none}
+ .gcol{flex:1;min-width:0;position:relative;background:var(--surface);border-radius:0 0 var(--r-card) var(--r-card)}
  /* Свободный час — настоящая кнопка (сброс рамки, фона, шрифта); линия часа — рамка ячейки, деления по 15 минут —
     её фон без узлов в DOM, на самом крупном шаге под ними деления по 5 минут. */
  .gcell{display:block;width:100%;height:var(--cell);border:0;border-bottom:1px solid var(--line);
@@ -667,7 +665,7 @@
  .gappt.gnote{border:1px dashed var(--line);background:repeating-linear-gradient(135deg,var(--line2) 0 6px,transparent 6px 12px);color:var(--text2)}
  /* Полоска вместо срезанных закрытых рядов: штриховка та же, что у .gcell.off; отступ 56px — колонка времени.
     Модификаторы с префиксом, не .top/.bot: блок «стекло» в конце файла перекрашивает .top. */
- .gband{height:10px;margin-left:56px;
+ .gband{height:10px;margin-left:calc(56px + var(--lane-gap));
    background:repeating-linear-gradient(135deg,var(--line2) 0 5px,transparent 5px 11px)}
  .gband.gb-top{border-bottom:1px solid var(--line2)}
  .gband.gb-bot{border-top:1px solid var(--line2)}

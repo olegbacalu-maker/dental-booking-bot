@@ -492,7 +492,7 @@ describe('«La recepție» — списки стойки', () => {
     expect(screen.getByRole('button', { name: 'Confirmat: Ana Suna' })).toHaveProperty('disabled', true)
   })
 
-  it('Primul loc liber: по канве, сегодня от следующего целого часа; «Programează» — диалог часа', () => {
+  it('Primul loc liber: по канве, сегодня от «сейчас»; «Programează» — диалог часа с минутой', () => {
     /* сейчас 11:30: Dr. Ion занят в 11, свободен с 12; Dr. Ana занята весь день */
     show()
     const rows = Array.from(document.querySelectorAll('.dp-free-row')) as HTMLElement[]
@@ -500,11 +500,11 @@ describe('«La recepție» — списки стойки', () => {
       (r.querySelector('button') as HTMLButtonElement).disabled]))
       .toEqual([['Dr. Ion', 'azi 12:00', false], ['Dr. Ana', 'Fără intervale libere', true]])
     fireEvent.click(within(rows[0]!).getByRole('button', { name: 'Programează Dr. Ion 12:00' }))
-    expect(onSlot).toHaveBeenCalledWith('d2', 'Dr. Ion', '12:00')
+    expect(onSlot).toHaveBeenCalledWith('d2', 'Dr. Ion', '12:00', 0)
     /* чужой день — с начала рабочего дня, дата вместо «azi» */
     cleanup()
-    show({ agenda: { ...AGENDA, today: false } })
-    expect(document.querySelector('.dp-free-row small')?.textContent).toBe('19.09 09:00')
+    show({ agenda: { ...AGENDA, today: false }, date: '2026-09-20' })
+    expect(document.querySelector('.dp-free-row small')?.textContent).toBe('20.09 09:00')
   })
 
   it('Plan fără programare — «încă N», и пустые списки не рисуются', () => {

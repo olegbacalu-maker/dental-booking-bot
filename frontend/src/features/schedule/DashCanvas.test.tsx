@@ -291,22 +291,27 @@ describe('канва панели — колонки, часы и геометр
 })
 
 describe('канва панели — шапка врача', () => {
-  it('счётчик и ближайший свободный час — строкой под именем', () => {
-    show()
+  it('число записей и «свободен с» — строкой под именем; другой день считается с начала', () => {
+    show({ ...MODEL, date: '2026-09-21' })
     const first = cards()[0]!
-    expect(first.querySelector('.mt')?.textContent).toBe('2 programări')
-    expect(first.querySelector('.dc-free')?.textContent).toBe('Liber de la 11:00')
+    expect(first.querySelector('.mt')?.textContent).toBe('2')
+    expect(first.querySelector('.mt')?.getAttribute('title')).toBe('2 programări')
+    expect(first.querySelector('.dc-free')?.textContent).toBe('liber 10:00')
     expect(first.querySelector('.dc-free')?.className).toBe('dc-free')
     /* кольцо аватара — цветом врача, заливки нет */
     expect((first.querySelector('.av') as HTMLElement).style.borderColor).toBe('var(--teal)')
   })
 
-  it('полный день говорит «Complet» приглушённо', () => {
+  it('сегодня окна до конца приёма нет — «complet» приглушённо; выключенный врач — «inactiv»; свободен сейчас — «liber acum»', () => {
+    /* 11:30: у d2 час 11 закрыт, в 12 — заметка стойки; записать к выключенному сервер не даст */
     show()
-    const full = cards()[1]!
-    expect(full.querySelector('.mt')?.textContent).toBe('5 programări')
-    expect(full.querySelector('.dc-free')?.textContent).toBe('Complet')
+    const full = cards()[0]!
+    expect(full.querySelector('.dc-free')?.textContent).toBe('complet')
     expect(full.querySelector('.dc-free')?.className).toBe('dc-free full')
+    expect(cards()[1]!.querySelector('.dc-free')?.textContent).toBe('inactiv')
+    cleanup()
+    show({ ...MODEL, columns: [column({ cells: [true, true, true, true] })] })
+    expect(cards()[0]!.querySelector('.dc-free')?.textContent).toBe('liber acum')
   })
 
   it('перебронированный день показывает 130%, а сотней обрезана только ПОЛОСА', () => {
@@ -341,21 +346,15 @@ describe('канва панели — шапка врача', () => {
     expect(document.querySelector('.gh-doc span.av')).toBeTruthy()
   })
 
-  it('кабинет — значком двери в строке под именем; плотный режим прячет только специализацию', () => {
-    show()
-    const small = cards()[0]!.querySelector('.nm small') as HTMLElement
-    expect(small.className).toBe('has-room')
-    expect(small.querySelector('.dc-room svg')).toBeTruthy()
-    expect(small.querySelector('.dc-room')?.textContent).toBe('12')
-    expect(small.querySelector('.dc-room')?.getAttribute('title')).toBe('Cabinetul 12')
-    expect(small.querySelector('.dc-spec')?.textContent).toBe(' · Terapeut')
-    // врач без кабинета — строка без класса
+  it('кабинет — чипом во второй строке; телефон и специальность — в подсказке шапки', () => {
+    show({ ...MODEL, columns: [column({ rooms: [{ id: 'r-12', name: '12' }] })] })
+    const sub = cards()[0]!.querySelector('.nm .dc-sub') as HTMLElement
+    expect(sub.querySelector('.dc-room')?.textContent).toBe('C12')
+    expect(sub.querySelector('.dc-room')?.getAttribute('title')).toBe('Cabinetul 12')
+    expect(cards()[0]!.getAttribute('title')).toBe('Dr. Ion · 12 · 069111111 · Terapeut · 2 programări')
     cleanup()
-    show({ ...MODEL, columns: [column({ room: '' })] })
-    const plain = cards()[0]!.querySelector('.nm small') as HTMLElement
-    expect(plain.querySelector('.dc-room')).toBeNull()
-    expect(plain.className).toBe('')
-    expect(plain.textContent).toBe('Terapeut')
+    show({ ...MODEL, columns: [column({ room: '', rooms: [] })] })
+    expect(cards()[0]!.querySelector('.dc-room')).toBeNull()
   })
 })
 
@@ -400,7 +399,8 @@ describe('колонка-сирота — единственный вход в r
 
   it('и она подписана «в afara listei» со счётчиком', () => {
     show()
-    expect(cards()[2]!.querySelector('small')?.textContent).toBe('în afara listei · 1 programare')
+    expect(cards()[2]!.querySelector('.dc-sub')?.textContent).toBe('în afara listei')
+    expect(cards()[2]!.querySelector('.dc-load')?.textContent).toBe('1 programare')
     expect(cards()[2]!.querySelector('.track')).toBeNull()
     expect(cards()[2]!.querySelector('a')?.getAttribute('href')).toBeNull()
   })

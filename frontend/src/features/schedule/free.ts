@@ -1,35 +1,46 @@
 import type { DashCanvasModel, DashColumn } from './dash'
+import { clashAmong, hhmm, lanesOf } from './move'
 
-/** «Primul loc liber»: ближайший свободный целый час врача по канве на экране — подсказка, правду говорит сервер. */
+/** Порог строки «Liberi · 30 min». */
+export const FREE_MIN = 30
+const STEP = 5
+
+/** «Primul loc liber»: ближайшее свободное окно врача по канве на экране — подсказка, правду говорит сервер. */
 export interface FreeSlot {
   dk: string
   name: string
   initials: string
   hue: string
-  /** Час «HH:00» или `null` — свободных целых часов нет. */
   hour: string | null
 }
 
-/** Первый открытый час колонки, не ниже `fromHour`, не задетый блоками — и заметкой стойки: она тоже занимает кресло. */
-export function firstFreeHour(col: DashColumn, hours: number[], fromHour: number): number | null {
-  for (let i = 0; i < hours.length; i++) {
-    const h = hours[i]!
-    if (h < fromHour || !col.cells[i]) continue
-    const taken = col.blocks.some((b) => b.top < i + 1 && b.top + b.height > i)
-    if (!taken) return h
+/** Минута дня, с которой у врача окно в `need` минут: не раньше `from`, в его часах приёма, по основным дорожкам. */
+export function freeFrom(col: DashColumn, hours: number[], from: number, need = FREE_MIN): number | null {
+  if (col.off || col.orphan) return null
+  const open = new Set(hours.filter((_, i) => col.cells[i]))
+  const rooms = col.rooms ?? []
+  /* Control свободного времени не даёт: в него пишут только явным выбором */
+  const lanes = lanesOf(col.blocks, rooms).filter((_, i) => !rooms[i]?.control)
+  const inHours = (t: number) => {
+    for (let m = t; m < t + need; m += STEP) if (!open.has(Math.floor(m / 60))) return false
+    return true
+  }
+  for (let t = Math.ceil(from / STEP) * STEP; t < 24 * 60; t += STEP) {
+    if (inHours(t) && lanes.some((lane) => clashAmong(lane, t, need, -1) < 0)) return t
   }
   return null
 }
 
-/** По колонкам врачей, не сирот; `now` — часы клиники у сегодняшнего дня (в 11:01 — с 12:00), иначе `null`. */
-export function freeSlots(canvas: DashCanvasModel, now: { hh: number; mm: number } | null): FreeSlot[] {
-  const from = now === null ? 0 : now.mm > 0 ? now.hh + 1 : now.hh
+export function freeStart(date: string, now: { day: string; hh: number; mm: number }): number {
+  return now.day === date ? now.hh * 60 + now.mm : 0
+}
+
+export function freeSlots(canvas: DashCanvasModel, from: number): FreeSlot[] {
   const hours = canvas.hours.map((h) => h.h)
   return canvas.columns
     .filter((c) => c.id !== null && !c.orphan)
     .map((c) => {
-      const h = c.off ? null : firstFreeHour(c, hours, from)
-      return { dk: c.id!, name: c.name, initials: c.initials, hue: c.hue,
-        hour: h === null ? null : `${String(h).padStart(2, '0')}:00` }
+      const m = freeFrom(c, hours, from)
+      return { dk: c.id!, name: c.name, initials: c.initials, hue: c.hue, hour: m === null ? null : hhmm(m) }
     })
 }
