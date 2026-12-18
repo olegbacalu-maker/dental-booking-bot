@@ -5,7 +5,7 @@
 Пересобрать — `python scripts/screen_map.py`.
 
 
-Маршрутов **343** · наборов **107** · мест вызова `res.ok`/`res.check` в исходниках — **9166**.
+Маршрутов **343** · наборов **107** · мест вызова `res.ok`/`res.check` в исходниках — **9168**.
 
 
 ⚠️ Это статические МЕСТА ВЫЗОВА, а живой прогон даёт больше: часть
@@ -60,8 +60,8 @@
 | `GET /api/settings/crypt` | JSON | 4 | demo, pin, plan_tpl, settings_api, structure | 868 | — |
 | `POST /api/settings/crypt/off` | JSON | 15 | settings_api | 288 | — |
 | `POST /api/settings/crypt/prepare` | JSON | 12 | dbcrypt, settings_api | 365 | — |
-| `GET /api/settings/doctor-groups` | JSON | 4 | doctor_groups, plan_tpl | 80 | — |
-| `POST /api/settings/doctor-groups` | JSON | 18 | doctor_groups, plan_tpl | 80 | — |
+| `GET /api/settings/doctor-groups` | JSON | 4 | doctor_groups, plan_tpl | 82 | — |
+| `POST /api/settings/doctor-groups` | JSON | 18 | doctor_groups, plan_tpl | 82 | — |
 | `GET /api/settings/faq` | JSON | 4 | admin, backup, cont_link, dbcrypt, paylink, pin, plan_tpl, settings_api | 1342 | — |
 | `GET /api/settings/hours` | JSON | 4 | admin, day_forms, pin, plan_tpl, settings_api | 1078 | — |
 | `POST /api/settings/hours` | JSON | 17 | admin, day_forms, pin, plan_tpl, settings_api | 1078 | — |
@@ -74,7 +74,7 @@
 | `GET /api/settings/plan-templates` | JSON | 4 | plan_insert, plan_tpl, tarife | 200 | — |
 | `POST /api/settings/plan-templates` | JSON | 21 | plan_insert, plan_tpl, tarife | 200 | — |
 | `GET /api/settings/security` | JSON | 7 | demo, pin, plan_tpl, settings_api, structure | 868 | — |
-| `POST /api/settings/security/clinic-by` | JSON | 21 | doctor_groups, pin | 351 | — |
+| `POST /api/settings/security/clinic-by` | JSON | 21 | doctor_groups, pin | 353 | — |
 | `GET /api/settings/services` | JSON | 4 | admin, pin, plan_tpl, recall, review2, settings_api, tarife, visit_tpl | 1319 | — |
 | `POST /api/settings/services` | JSON | 33 | admin, pin, plan_tpl, recall, review2, settings_api, tarife, visit_tpl | 1319 | — |
 | `GET /api/settings/sms` | JSON | 6 | doctor_rights, notices, plan_tpl, plink, recall, sms | 790 | — |
@@ -108,15 +108,15 @@
 | `GET /admin/doctor-photo/{dk}` | FILE | 9 | doctors | 119 | — |
 | `GET /admin/medici` | HTML | 6 | admin, demo, doctors, pin, settings_api | 1127 | doctors_list |
 | `POST /admin/relink` | 303 | 12 | admin_canvas, doctors, license_page | 270 | — |
-| `GET /api/doctors` | JSON | 9 | admin, admin_canvas, doctor_groups, doctors, migrate, plan_tpl, rooms | 1035 | — |
-| `POST /api/doctors` | JSON | 10 | admin, admin_canvas, doctor_groups, doctors, migrate, plan_tpl, rooms | 1035 | — |
+| `GET /api/doctors` | JSON | 9 | admin, admin_canvas, doctor_groups, doctors, migrate, plan_tpl, rooms | 1037 | — |
+| `POST /api/doctors` | JSON | 10 | admin, admin_canvas, doctor_groups, doctors, migrate, plan_tpl, rooms | 1037 | — |
 | `POST /api/doctors/colors` | JSON | 4 | doctors, plan_tpl | 176 | — |
-| `GET /api/doctors/{dk}` | JSON | 6 | admin, admin_canvas, day_actions, day_forms, doctor_groups, doctor_rights, doctors, gcal_doctor, next_visit, perio_api, pin, plan_tpl, review3, rooms, tarife, waitlist | 1884 | — |
-| `POST /api/doctors/{dk}` | JSON | 29 | admin, admin_canvas, day_actions, day_forms, doctor_groups, doctor_rights, doctors, gcal_doctor, next_visit, perio_api, pin, plan_tpl, review3, rooms, tarife, waitlist | 1884 | — |
-| `POST /api/doctors/{dk}/parallel` | JSON | 15 | admin, admin_canvas, day_actions, day_forms, doctor_groups, doctor_rights, doctors, gcal_doctor, next_visit, perio_api, pin, plan_tpl, review3, rooms, tarife, waitlist | 1884 | — |
-| `POST /api/doctors/{dk}/photo` | JSON | 8 | admin, admin_canvas, day_actions, day_forms, doctor_groups, doctor_rights, doctors, gcal_doctor, next_visit, perio_api, pin, plan_tpl, review3, rooms, tarife, waitlist | 1884 | — |
-| `POST /api/doctors/{dk}/photo/delete` | JSON | 7 | admin, admin_canvas, day_actions, day_forms, doctor_groups, doctor_rights, doctors, gcal_doctor, next_visit, perio_api, pin, plan_tpl, review3, rooms, tarife, waitlist | 1884 | — |
-| `POST /api/doctors/{dk}/services` | JSON | 11 | admin, admin_canvas, day_actions, day_forms, demo, doctor_groups, doctor_rights, doctors, gcal_doctor, next_visit, perio_api, pin, plan_tpl, recall, review2, review3, rooms, settings_api, tarife, visit_tpl, waitlist | 2453 | — |
+| `GET /api/doctors/{dk}` | JSON | 6 | admin, admin_canvas, day_actions, day_forms, doctor_groups, doctor_rights, doctors, gcal_doctor, next_visit, perio_api, pin, plan_tpl, review3, rooms, tarife, waitlist | 1886 | — |
+| `POST /api/doctors/{dk}` | JSON | 29 | admin, admin_canvas, day_actions, day_forms, doctor_groups, doctor_rights, doctors, gcal_doctor, next_visit, perio_api, pin, plan_tpl, review3, rooms, tarife, waitlist | 1886 | — |
+| `POST /api/doctors/{dk}/parallel` | JSON | 15 | admin, admin_canvas, day_actions, day_forms, doctor_groups, doctor_rights, doctors, gcal_doctor, next_visit, perio_api, pin, plan_tpl, review3, rooms, tarife, waitlist | 1886 | — |
+| `POST /api/doctors/{dk}/photo` | JSON | 8 | admin, admin_canvas, day_actions, day_forms, doctor_groups, doctor_rights, doctors, gcal_doctor, next_visit, perio_api, pin, plan_tpl, review3, rooms, tarife, waitlist | 1886 | — |
+| `POST /api/doctors/{dk}/photo/delete` | JSON | 7 | admin, admin_canvas, day_actions, day_forms, doctor_groups, doctor_rights, doctors, gcal_doctor, next_visit, perio_api, pin, plan_tpl, review3, rooms, tarife, waitlist | 1886 | — |
+| `POST /api/doctors/{dk}/services` | JSON | 11 | admin, admin_canvas, day_actions, day_forms, demo, doctor_groups, doctor_rights, doctors, gcal_doctor, next_visit, perio_api, pin, plan_tpl, recall, review2, review3, rooms, settings_api, tarife, visit_tpl, waitlist | 2455 | — |
 | `GET /api/gdoc` | JSON | 5 | gcal_doctor | 79 | — |
 | `POST /api/gdoc/level` | JSON | 16 | gcal_doctor, pin | 407 | — |
 | `GET /api/gdoc/{dk}` | JSON | 7 | gcal_doctor, pin | 407 | — |
@@ -224,7 +224,7 @@
 
 | Маршрут | Тип | стр | Наборы | Проверок | Экран React |
 |---|---|---|---|---|---|
-| `GET /admin` | HTML | 7 | admin, admin_canvas, api, backup, cont_link, dbcrypt, demo, desk, dev, doctor_groups, doctor_rights, doctors, gcal, gcal_doctor, hardening, lab, lab_pages, license_email, license_existing, license_gate, license_page, license_renew, license_terms, migrate, notices, notices_api, orders, patient_card, patients_api, paylink, pimport, pin, plan_tpl, plink, react_default, recall, registre, review3_auth, schedule_api, settings_api, sms, split, stats_api, stock, stock_tc, structure, tarife, theme, update_server, visit_api, visit_tpl, waitlist | 5933 | schedule_dash |
+| `GET /admin` | HTML | 7 | admin, admin_canvas, api, backup, cont_link, dbcrypt, demo, desk, dev, doctor_groups, doctor_rights, doctors, gcal, gcal_doctor, hardening, lab, lab_pages, license_email, license_existing, license_gate, license_page, license_renew, license_terms, migrate, notices, notices_api, orders, patient_card, patients_api, paylink, pimport, pin, plan_tpl, plink, react_default, recall, registre, review3_auth, schedule_api, settings_api, sms, split, stats_api, stock, stock_tc, structure, tarife, theme, update_server, visit_api, visit_tpl, waitlist | 5935 | schedule_dash |
 | `GET /admin/all` | HTML | 12 | admin, admin_canvas, demo, doctor_rights, doctors, gcal, notices_api, pin, schedule_api, stats_api, visit_api | 1566 | schedule_all |
 | `GET /admin/cabinet` | HTML | 10 | chair, doctor_rights | 131 | chair |
 | `GET /admin/doctor/{dk}` | HTML | 15 | admin, doctor_rights, pin, schedule_api | 970 | schedule_doctor |
