@@ -4,11 +4,14 @@
 import ast
 import io
 import json
+import os
 import pathlib
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
+import threading
 import time
 import zipfile
 from datetime import datetime, time as dtime, timedelta
@@ -434,7 +437,8 @@ def suite_schedule(res: Result) -> None:
                 res.check("выключить — пустая папка", c.post_json(
                     "/api/settings/backup/auto", {"folder": "", "password": ""}).msg, "ok_bkp_off")
                 r = c.post_json("/api/settings/backup/auto", {"folder": str(dest), "password": ""})
-                res.check("включить снова без пароля — сохранённый остаётся", r.msg, "ok_bkp_auto")
+                # последняя копия уже в этой папке — плашка не обещает новой
+                res.check("включить снова без пароля — сохранённый остаётся", r.msg, "ok_bkp_kept")
 
             # память переживает перезапуск: дата и пароль
             with _env_server(d) as s:
@@ -607,6 +611,571 @@ def suite_failure(res: Result) -> None:
         _rmtree_settled(d)
         if dest.exists():
             _rmtree_settled(dest)
+
+
+# ---------- 5b. две копии разом: пишет одна ----------
+
+# Писателя архива держит проба: сколько их внутри разом, решает она, а не скорость машины.
+_WRITERS_CODE = """
+import asyncio, json, os, pathlib, sys, threading
+from app import db, engine as eng
+from app.core import backup, backup_loop as bl
+
+dest = pathlib.Path(sys.argv[1])
+eng.CONFIG = {**(eng.CONFIG or {}), "backup": {"folder": str(dest)}}
+os.environ[bl.PASS_KEY] = sys.argv[2]
+real, out = backup.write_encrypted, {}
+seen = {"live": 0, "peak": 0, "n": 0, "fail": False}
+entered, gate = threading.Event(), threading.Event()
+
+def writer(*a):
+    seen["live"] += 1
+    seen["n"] += 1
+    seen["peak"] = max(seen["peak"], seen["live"])
+    entered.set()
+    try:
+        gate.wait(20)
+        n = real(*a)
+        if seen["fail"]:
+            raise OSError("disc plin")
+        return n
+    finally:
+        seen["live"] -= 1
+
+async def inside():
+    while not entered.is_set():
+        await asyncio.sleep(0.01)
+
+async def press(limit=30):
+    try:
+        return await asyncio.wait_for(bl.run_external(), limit) or "ok"
+    except asyncio.TimeoutError:
+        return "silent"
+    except getattr(bl, "ExtBusy", ()):
+        return "busy"
+
+def files():
+    return {p.name: p.read_bytes().hex() for p in dest.iterdir()}
+
+async def main():
+    await db.init([])
+    try:
+        await probe()
+    finally:
+        await db.close()
+
+async def probe():
+    backup.write_encrypted = writer
+    bl._s["local_at"] = bl._now()
+    cycle = asyncio.create_task(bl.tick())
+    await inside()
+    button = asyncio.create_task(press())
+    await asyncio.sleep(0.5)
+    out["inside"] = seen["live"]
+    gate.set()
+    await asyncio.wait_for(asyncio.gather(cycle, button), 30)
+    out["follow"] = [button.result(), seen["n"], seen["peak"]]
+
+    entered.clear(); gate.clear()
+    bl.EXT_WAIT = 0.3
+    first = asyncio.create_task(press())
+    await inside()
+    out["busy"] = await press(10)
+    bl._s["ext_ok_at"] = bl._s["ext_try_at"] = None
+    n = seen["n"]
+    bl.EXT_WAIT = 30
+    cycle = asyncio.create_task(bl.tick())
+    await asyncio.wait([cycle], timeout=5)
+    out["cycle"] = [cycle.done(), seen["n"] - n]
+    gate.set()
+    await asyncio.wait_for(asyncio.gather(first, cycle), 30)
+    out["after"] = [first.result(), await press()]
+
+    before = files()
+    seen["fail"] = True
+    out["failed"] = await press()
+    left = files()
+    out["kept"] = bool(before) and all(left.get(k) == v for k, v in before.items())
+    out["extra"] = sorted(set(left) - set(before))
+    out["err"] = bl._s["ext_err"]
+    eng.CONFIG["backup"]["folder"] = ""
+    out["unset"] = await press()
+    print(json.dumps(out))
+
+asyncio.run(main())
+"""
+
+
+def _probe(code: str, d: pathlib.Path, *args: str) -> subprocess.CompletedProcess:
+    """Проба отдельным процессом на данных папки `d`, со своим %TEMP%: имена модуля подменяются там, не в прогоне."""
+    (temp := d / "temp").mkdir(exist_ok=True)
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8", "CLINIC_CONFIG": str(d / "clinic.json"),
+           "TEMP": str(temp), "TMP": str(temp), "TMPDIR": str(temp),
+           "DATABASE_URL": f"sqlite:///{d / 'dental.db'}", "DENTART_ENV_FILE": str(d / "dental.env")}
+    return subprocess.run([sys.executable, "-c", code, *args], cwd=BOT, env=env,
+                          capture_output=True, text=True, encoding="utf-8", timeout=120)
+
+
+def suite_one_writer(res: Result) -> None:
+    """Внешний архив пишет кто-то один; кнопка ждёт цикл и делает свою копию, цикл кнопку не ждёт."""
+    d = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_one_"))
+    dest = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_onedest_"))
+    shutil.copy(FIXTURES / "clinic_test.json", d / "clinic.json")
+    try:
+        p = _probe(_WRITERS_CODE, d, str(dest), PW)
+        if not res.ok("якорь: проба дошла до конца", p.returncode == 0 and p.stdout.strip(),
+                      f"код {p.returncode}: {p.stderr[-600:]}"):
+            return
+        got = json.loads(p.stdout.strip().splitlines()[-1])
+        res.check("цикл пишет — кнопка ждёт снаружи", got["inside"], 1)
+        res.check("потом делает свою копию: удача, копий две, разом — одна", got["follow"], ["ok", 2, 1])
+        res.check("чужая копия дольше предела — ответ «занято», а не молчание", got["busy"], "busy")
+        res.check("цикл кнопку не ждёт и второй копии не начинает", got["cycle"], [True, 0])
+        res.check("после «занято» замок свободен", got["after"], ["ok", "ok"])
+        res.ok("неудачная копия называет причину", got["failed"] == got["err"] == "disc plin", repr(got["failed"]))
+        res.ok("и прежние архивы не тронуты", got["kept"], "архив пропал или переписан")
+        res.check("огрызков от неё нет", got["extra"], [])
+        res.ok("папку сняли, пока ждали, — не «готово»", got["unset"] not in ("ok", "busy"), got["unset"])
+    finally:
+        _rmtree_settled(d)
+        _rmtree_settled(dest)
+
+
+def _wrong(path: pathlib.Path, want: int) -> str:
+    """Чем плох архив; пусто — открывается, все записи целы, пациентов `want`."""
+    import pyzipper
+    tmp = path.with_suffix(".probe.db")
+    try:
+        with pyzipper.AESZipFile(path) as z:
+            z.setpassword(PW.encode())
+            if (bad := z.testzip()) is not None:
+                return f"запись {bad}"
+            tmp.write_bytes(z.read("data/dental.db"))
+        n = _count(tmp)
+        return "" if n == want else f"пациентов {n}, а не {want}"
+    except Exception as e:                      # noqa: BLE001 — битый архив падает чем угодно
+        return repr(e)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def suite_two_at_once(res: Result) -> None:
+    """Живыми запросами: кнопка посреди копии цикла и две проверки копии разом — обе просьбы исполнены."""
+    d = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_two_"))
+    dest = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_twodest_"))
+    shutil.copy(FIXTURES / "clinic_test.json", d / "clinic.json")
+    # несжимаемый снимок растягивает копию на секунды: вторая просьба заведомо попадает в её середину
+    big = d / "files" / "1" / "radiografie.bin"
+    big.parent.mkdir(parents=True)
+    big.write_bytes(os.urandom(30 * 1024 * 1024))
+    try:
+        with _env_server(d) as s:
+            c = Client(s.url, timeout=90).login()
+            _seed(c)
+            res.ok("локальная копия появилась", _wait(lambda: _local(d)))
+            c.post_json("/api/settings/backup/auto", {"folder": str(dest), "password": PW})
+            res.ok("якорь: цикл пишет архив", _wait(lambda: list(dest.glob("*.zip.tmp")), every=0.02)
+                   and not _ext(dest), f"{[p.name for p in dest.iterdir()]}")
+            new_patient(c, "Restaurare Patru", phone="069000009")
+            for _ in range(6):                  # под нагрузкой копия цикла длиннее предела: нажать ещё раз
+                r = c.post_json("/api/settings/backup/auto/run", {})
+                if r.msg != "bkp_busy":
+                    break
+            res.check("кнопка посреди копии цикла — удача", r.msg, "ok_bkp_run")
+            _wait(lambda: not list(dest.glob("*.tmp")))
+            arcs = _ext(dest)
+            res.check("архив цел, и пациент, записанный до нажатия, в нём",
+                      _wrong(arcs[-1], 4) if arcs else "архива нет", "")
+            res.check("отказа на экране нет", _auto(c)["ext_error"], "")
+
+            # -- две проверки копии разом: принятое — одна копия целиком --
+            got: list = []
+            full = threading.Thread(target=lambda: got.append(Client(s.url, timeout=90).login().post_json(
+                "/api/settings/backup/restore/stage",
+                {"kind": "archive", "name": arcs[-1].name, "password": PW}).msg))
+            stage = d / "restore-staging"
+            full.start()
+            res.ok("якорь: архив распаковывается", _wait(lambda: (stage / "data" / "files").is_dir(), every=0.02))
+            r = c.post_json("/api/settings/backup/restore/stage", {"kind": "local", "name": _local(d)[-1].name})
+            full.join(90)
+            res.check("обе проверки удались", [*got, r.msg], ["ok_rst_staged", "ok_rst_staged"])
+            sm = restore.summary(d) or {}
+            res.ok("принята последняя, без чужих файлов", sm.get("kind") == "local"
+                   and _count(stage / "data" / "dental.db") == sm.get("patients")
+                   and not (stage / "data" / "files").exists() and not (stage / "clinic.json").exists(), repr(sm))
+    finally:
+        _rmtree_settled(d)
+        _rmtree_settled(dest)
+
+
+_TRACE_CODE = """
+import asyncio, json, os, pathlib, sqlite3, sys, tempfile, threading, time
+from app import db, engine as eng
+from app.core import backup, backup_loop as bl
+
+data, dest = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+conf = {"folder": str(dest), "enabled": False}
+eng.CONFIG = {**(eng.CONFIG or {}), "backup": conf}
+os.environ[bl.PASS_KEY] = sys.argv[3]
+temp, out = pathlib.Path(tempfile.gettempdir()), {"seen": []}
+manifest, snapshot = backup._manifest, backup._db_snapshot
+
+def bare(folder):
+    return sorted(p.name for p in folder.rglob("*") if p.is_file() and b"Restaurare Unu" in p.read_bytes())
+
+def extra():
+    return [n for n in bare(data / "backups") if not n.startswith("dental_")]
+
+def look(snap, files):
+    text = manifest(snap, files)
+    if sys.argv[4] == "die":
+        os._exit(9)
+    getattr(backup, "sweep", id)(data)
+    out["seen"].append([bare(dest), bare(temp), len(extra()), snap.exists()])
+    return text
+
+def half(src, dst):
+    snapshot(src, dst)
+    raise OSError("disc plin")
+
+def spill(n=20000):
+    big = sqlite3.connect(data / "mare.db")
+    big.executescript('''CREATE TABLE patients(id INTEGER PRIMARY KEY, name TEXT);
+        CREATE TABLE appointments(id INTEGER PRIMARY KEY);
+        CREATE TABLE documents(id INTEGER PRIMARY KEY, patient_id INT, stored_path TEXT, filename TEXT);''')
+    big.executemany("INSERT INTO patients VALUES(?, ?)", ((i, f"Restaurare Unu {i}") for i in range(n)))
+    big.executemany("INSERT INTO documents VALUES(?, ?, ?, ?)",
+                    ((i, i * 7919 % n, "C:/DentPilot/data/files/1/" + "x" * 40, "radiografie.jpg") for i in range(n)))
+    big.commit()
+    big.close()
+    files, stop = set(), threading.Event()
+    def watch():
+        while not stop.is_set():
+            files.update(p.name for p in temp.iterdir())
+            time.sleep(0.001)
+    eye = threading.Thread(target=watch)
+    eye.start()
+    rows = manifest(data / "mare.db", []).count("Restaurare Unu")
+    stop.set()
+    eye.join()
+    return [rows, sorted(files)]
+
+async def probe():
+    if sys.argv[4] == "look":
+        out["spill"] = spill()
+    backup._manifest = look
+    out["made"] = await bl.run_external() or "ok"
+    backup.write_encrypted(data, None, sys.argv[3], temp / "backup.zip")
+    out["left"] = extra() + bare(dest) + bare(temp)
+    backup._db_snapshot = half
+    out["failed"] = await bl.run_external()
+    out["left_failed"] = extra() + bare(dest) + [p.name for p in dest.glob("*.tmp")]
+    old = dest / "dentpilot-auto-20260101_1000.zip.db_snapshot"
+    old.write_bytes(b"Restaurare Unu")
+    async with bl._ext_lock:
+        loop = asyncio.create_task(bl._loop())
+        await asyncio.sleep(0.5)
+        out["locked"] = old.exists()
+    for _ in range(200):
+        if not old.exists():
+            break
+        await asyncio.sleep(0.05)
+    out["free"] = old.exists()
+    loop.cancel()
+    print(json.dumps(out))
+
+async def main():
+    await db.init([])
+    try:
+        await probe()
+    finally:
+        await db.close()
+
+asyncio.run(main())
+"""
+
+_OURS = ("dentpilot-auto-20260101_1000.zip.db_snapshot", "dentpilot-auto-20260101_1000.zip.db_snapshot-journal",
+         "dentpilot-auto-20260101_1000.zip.db_snapshot-wal", "dentpilot-auto-20260101_1000.zip.db_snapshot-shm",
+         "dentpilot-auto-20260102_1000.db_snapshot", "dentpilot-auto-20260102_1000.zip.tmp")
+_THEIRS = ("dentpilot-auto-20260101_1000.zip.db_snapshot.bak", "Copie dentpilot-auto-20260101_1000.zip.db_snapshot",
+           "dentpilot-auto-20260101_1000 (1).zip.tmp", "dentpilot-auto-2026_1000.zip.tmp",
+           "dentpilot-auto-20260101_1000.tmp", "dentpilot-auto-clinica.db_snapshot", "dentpilot-auto-20260101_1000.zip",
+           "dentpilot-backup-20260101_1000.zip", "backup.db_snapshot", "raport.zip.tmp",
+           "arhiva/dentpilot-auto-20260101_1000.zip.tmp", "dentpilot-auto-20260103_1000.zip.tmp/nota.txt")
+
+
+def suite_bare_snapshot(res: Result) -> None:
+    """Снимок без пароля живёт только в папке данных и не переживает ни сбоя, ни гибели программы."""
+    d = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_bare_"))
+    dest = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_baredest_"))
+    cfg = json.loads((FIXTURES / "clinic_test.json").read_text(encoding="utf-8"))
+    (d / "clinic.json").write_text(json.dumps(
+        {**cfg, "backup": {"folder": str(dest), "enabled": False}}, ensure_ascii=False), encoding="utf-8")
+    try:
+        with _env_server(d) as s:
+            _seed(Client(s.url).login())
+        p = _probe(_TRACE_CODE, d, str(d), str(dest), PW, "look")
+        if not res.ok("якорь: проба дошла до конца", p.returncode == 0 and p.stdout.strip(),
+                      f"код {p.returncode}: {p.stderr[-600:]}"):
+            return
+        got = json.loads(p.stdout.strip().splitlines()[-1])
+        res.check("якорь: внешняя копия и ручной экспорт сделаны", (got["made"], len(got["seen"])), ("ok", 2))
+        res.check("посреди копии имени пациента нет ни в папке назначения, ни у ручного архива",
+                  [x[:2] for x in got["seen"]], [[[], []], [[], []]])
+        res.check("снимок — в папке данных, и уборка не трогает тот, что в работе",
+                  [x[2:] for x in got["seen"]], [[1, True], [1, True]])
+        res.check("после копий открытого снимка нет", got["left"], [])
+        res.check("опись большой картотеки не сортирует имена через файл в %TEMP%", got["spill"], [20000, []])
+        res.check("сбой самого снимка следа не оставляет", (got["failed"], got["left_failed"]), ("disc plin", []))
+        res.check("старт ждёт идущую копию, потом убирает", (got["locked"], got["free"]), (True, False))
+
+        # -- программу погасили посреди копии; рядом — остатки прежних версий и чужие файлы --
+        for f in dest.iterdir():
+            f.unlink()
+        p = _probe(_TRACE_CODE, d, str(d), str(dest), PW, "die")
+        res.check("якорь: процесс погиб посреди копии, остатки есть",
+                  (p.returncode, len(list((d / "backups").glob("*.db_snapshot"))), len(list(dest.iterdir()))), (9, 1, 1))
+        res.ok("в папке назначения имени пациента нет и после гибели",
+               not any(NAMES[0].encode() in f.read_bytes() for f in dest.iterdir()), f"{[f.name for f in dest.iterdir()]}")
+        for n in (*_OURS, *_THEIRS):
+            (dest / n).parent.mkdir(exist_ok=True)
+            (dest / n).write_text(NAMES[0], encoding="utf-8")
+        ours = lambda: sorted(n for n in _OURS if (dest / n).exists())     # noqa: E731
+        with open(dest / _OURS[0], "rb") as busy, _env_server(d) as s:
+            c = Client(s.url).login()
+            _wait(lambda: ours() == [_OURS[0]] and not list((d / "backups").glob("*.db_snapshot")))
+            res.check("старт убрал свои остатки, кроме занятого", ours(), [_OURS[0]])
+            res.check("и снимок погибшего процесса", [f.name for f in (d / "backups").glob("export_*")], [])
+            res.check("недописанный архив тоже", sorted(f.name for f in dest.glob("*.zip.tmp") if f.is_file()),
+                      sorted(n for n in _THEIRS if n.endswith(".zip.tmp") and "/" not in n))
+            res.check("чужое с похожими именами цело",
+                      [n for n in _THEIRS if not (dest / n).is_file()], [])
+            c.post_json("/api/settings/backup/auto", {"password": PW})
+            res.check("занятый остаток копию не роняет",
+                      c.post_json("/api/settings/backup/auto/run", {}).msg, "ok_bkp_run")
+            busy.close()
+            temp = s.tmp / "dp_backup_abcd1234" / "backup.db_snapshot"
+            temp.parent.mkdir()
+            temp.write_text(NAMES[0], encoding="utf-8")
+            c.post_json("/api/settings/backup/auto/run", {})
+            res.check("следующая копия убрала освободившийся", ours(), [])
+            res.ok("и снимок ручного экспорта прежних версий в %TEMP%", not temp.exists(), "остался")
+            res.check("чужое цело и после копий", [n for n in _THEIRS if not (dest / n).is_file()], [])
+
+            # -- старый архив открыт другой программой: ротация его пропускает, копия удачна --
+            for f in _ext(dest):
+                if f.name not in _THEIRS:
+                    f.unlink()
+            old = [dest / f"dentpilot-auto-2025010{i}_1000.zip" for i in range(1, 9)]
+            for f in old:
+                f.write_bytes(b"PK")
+            with open(old[0], "rb"):
+                r = c.post_json("/api/settings/backup/auto/run", {})
+                res.check("занятый старый архив — копия всё равно удачна", (r.msg, _auto(c)["ext_error"]), ("ok_bkp_run", ""))
+                # 8 старых, чужой «dentpilot-auto-…zip» с тем же началом имени и новый: лишних три
+                res.check("остальные лишние сняты, занятый ждёт", [f.name for f in old if f.exists()],
+                          [f.name for f in old[:1] + old[3:]])
+            c.post_json("/api/settings/backup/auto/run", {})
+            res.ok("освободился — снят следующей копией", not old[0].exists(), "занятый остался навсегда")
+    finally:
+        _rmtree_settled(d)
+        _rmtree_settled(dest)
+
+
+_MOVED_CODE = """
+import asyncio, json, os, pathlib, shutil, sys
+from datetime import timedelta
+from app import db, engine as eng
+from app.core import backup_loop as bl
+
+root = pathlib.Path(sys.argv[1])
+os.environ[bl.PASS_KEY] = sys.argv[2]
+conf = {"folder": "", "enabled": True}
+eng.CONFIG = {**(eng.CONFIG or {}), "backup": conf}
+out = {}
+FILE = getattr(bl, "META_EXT_FILE", "backup_ext_file")
+
+def zips(name):
+    return sorted(p.name for p in (root / name).glob("dentpilot-auto-*.zip"))
+
+def seen():
+    st = bl.state()
+    return [st["last"]["where"], st.get("ext_where"), bl.line(), bl.alert()]
+
+async def choose(path):
+    was, conf["folder"] = conf["folder"], str(path)
+    if not hasattr(bl, "saved"):
+        bl.wake()
+        return None
+    return await bl.saved(was)
+
+async def settle():
+    if hasattr(bl, "settle"):
+        await getattr(bl, "settle")()
+
+async def tick():
+    bl._s["local_at"] = bl._now() - timedelta(hours=1)
+    await bl.tick()
+
+async def restart():
+    bl._s.update({"ext_ok_at": None, "ext_dir": "", "ext_name": "", "ext_err": "", "ext_try_at": None})
+    await bl.startup()
+
+async def probe():
+    a, b = root / "A", root / "B"
+    await choose(a)
+    await tick()
+    out["a"] = [zips("A"), seen()]
+    (a / zips("A")[0]).rename(a / "dentpilot-auto-20250101_1000.zip")
+    out["to_b"] = [await choose(b), seen()]
+    from app.modules.settings import system
+    out["sys_moved"] = system.backup_state()["external"]
+    await tick()
+    out["b"] = [zips("B"), seen()]
+    out["b_spelled"] = [await choose(str(b).upper().replace(os.sep, "/") + "/"), seen()]
+    await tick()
+    out["b_spelled_tick"] = zips("B")
+    (root / "C").mkdir()
+    for z in zips("B")[-1:]:
+        shutil.copy(b / z, root / "C")
+    out["c_same_archive"] = [await choose(root / "C"), seen()]
+    await tick()
+    out["c_tick"] = zips("C")
+    out["back_a"] = [await choose(a), seen()]
+    await tick()
+    out["back_a_tick"] = [len(zips("A")), seen()]
+
+    # -- запись прежней версии: папки в памяти нет --
+    await db.set_meta(FILE, "")
+    await restart()
+    out["old_guess"] = seen()
+    await settle()
+    out["old_found"] = [seen(), bl._s["ext_name"] == zips("A")[-1]]
+    (root / "D").mkdir()
+    conf["folder"] = str(root / "D")
+    await db.set_meta(FILE, "")
+    await restart()
+    await settle()
+    out["old_empty"] = [bl._s["ext_ok_at"] is None, seen()]
+    from app.core import notices
+    out["bell"] = (notices._backup_bell(bl._now()) or {}).get("title")
+    await tick()
+    out["old_empty_tick"] = [len(zips("D")), seen()]
+    (root / "E").mkdir()
+    shutil.copy(a / zips("A")[0], root / "E" / "dentpilot-auto-20200101_1000.zip")
+    conf["folder"] = str(root / "E")
+    await db.set_meta(FILE, "")
+    await restart()
+    await settle()
+    out["old_stale"] = [bl._s["ext_name"], bl.ext_stale()]
+
+    # -- флешку вынули: запись остаётся, отказ своими словами, как прежде --
+    conf["folder"] = str(root / "F")
+    await db.set_meta(FILE, "")
+    await db.set_meta(bl.META_EXT_OK, bl._iso(bl._now()))
+    await restart()
+    at = bl._s["ext_ok_at"]
+    await settle()
+    out["gone"] = [bl._s["ext_ok_at"] == at, seen()]
+    bl._s["ext_ok_at"] = at - timedelta(days=2)
+    await tick()
+    out["gone_tick"] = bl._s["ext_err"].startswith("folderul nu există")
+    out["gone_back"] = [await choose(a), bl._s["ext_err"], seen()[2:]]
+    conf["folder"] = str(root / "F")
+    await tick()
+    failed = bool(bl._s["ext_err"])
+    (root / "K").mkdir()
+    await choose(root / "K")
+    await tick()
+    out["after_fail"] = [failed, len(zips("K"))]
+    print(json.dumps(out))
+
+async def main():
+    await db.init([])
+    try:
+        await probe()
+    finally:
+        await db.close()
+
+asyncio.run(main())
+"""
+
+
+def suite_moved(res: Result) -> None:
+    """Папку копии сменили: «последняя копия» говорит, где она правда лежит, а цикл сразу делает новую."""
+    d = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_mv_"))
+    root = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_mvdest_"))
+    shutil.copy(FIXTURES / "clinic_test.json", d / "clinic.json")
+    moved = _banner_text("bkp_moved")
+    res.ok("текст строки — в MSG_BANNER (bkp_moved)", bool(moved), "кода нет в словаре")
+    a, b = str(root / "A"), str(root / "B")
+    for n in "AB":
+        (root / n).mkdir()
+    try:
+        p = _probe(_MOVED_CODE, d, str(root), PW)
+        if not res.ok("якорь: проба дошла до конца", p.returncode == 0 and p.stdout.strip(),
+                      f"код {p.returncode}: {p.stderr[-600:]}"):
+            return
+        got = json.loads(p.stdout.strip().splitlines()[-1])
+        res.ok("якорь: копия в первой папке, строки чистые",
+               len(got["a"][0]) == 1 and got["a"][1] == [a, a, "", ""], repr(got["a"]))
+        res.check("сменили папку: копия названа там, где лежит; строка — правда, баннера нет",
+                  got["to_b"], [False, [a, a, moved, ""]])
+        res.ok("Stare sistem — тоже", got["sys_moved"].endswith(f" în {a}"), got["sys_moved"])
+        res.ok("цикл сделал её сразу, и строки чистые", len(got["b"][0]) == 1 and got["b"][1] == [b, b, "", ""],
+               repr(got["b"]))
+        spelled = str(root / "B").upper().replace(os.sep, "/") + "/"
+        res.check("та же папка записана иначе — копия уже там, тревоги нет",
+                  got["b_spelled"], [True, [spelled, spelled, "", ""]])
+        res.check("и лишней копии не делается", got["b_spelled_tick"], got["b"][0])
+        c = str(root / "C")
+        res.check("папка с последним архивом (другая буква флешки) — копия там же",
+                  got["c_same_archive"], [True, [c, c, "", ""]])
+        res.check("и лишней копии нет", len(got["c_tick"]), 1)
+        res.check("вернулись к прежней папке после копии в другой — сказано честно",
+                  got["back_a"], [False, [c, c, moved, ""]])
+        res.check("и копия в ней сделана сразу", got["back_a_tick"], [2, [a, a, "", ""]])
+        res.check("запись прежней версии без папки: не пугать, папка — выбранная", got["old_guess"], [a, a, "", ""])
+        res.check("архив в папке есть — копия признана своей", got["old_found"], [[a, a, "", ""], True])
+        res.check("архива нет — записи нет, копия нужна", got["old_empty"][0], True)
+        res.check("колокольчик не говорит «3 дня» о копии, которой не было",
+                  got["bell"], "Copia de rezervă externă încă nu s-a făcut")
+        dd = str(root / "D")
+        res.check("и цикл её сделал", got["old_empty_tick"], [1, [dd, dd, "", ""]])
+        res.check("архив прежних лет — дата по архиву, а не по записи",
+                  got["old_stale"], ["dentpilot-auto-20200101_1000.zip", True])
+        f = str(root / "F")
+        res.check("флешку вынули: запись старой версии та же, тревоги нет", got["gone"], [True, [f, f, "", ""]])
+        res.ok("копия на вынутую флешку отказывает своими словами", got["gone_tick"], "отказа нет")
+        res.check("после отказа выбрали другую папку — копия сразу, без получаса ожидания", got["after_fail"], [True, 1])
+        res.check("вернулись к папке с архивами: отказ о вынутой флешке снят", got["gone_back"][:2], [True, ""])
+
+        # -- живые ответы: плашка, Stare sistem, справка --
+        with _env_server(d) as s:
+            c_ = Client(s.url).login()
+            first, new_b = root / "G", root / "H"
+            first.mkdir()
+            new_b.mkdir()
+            r = c_.post_json("/api/settings/backup/auto", {"folder": str(first), "password": PW})
+            res.check("якорь: папка сохранена", r.msg, "ok_bkp_auto")
+            res.ok("якорь: копия в ней легла", _wait(lambda: _auto(c_)["ext_where"] == str(first)))
+            r = c_.post_json("/api/settings/backup/auto", {"folder": str(new_b)})
+            where = _j(r)["data"]["auto"]["last"]["where"]
+            res.ok("ответ на смену папки не приписывает ей копию, которой там нет",
+                   r.msg == "ok_bkp_auto" and (where != str(new_b) or _ext(new_b)), f"{r.msg} {where!r}")
+            res.ok("копия в новой папке легла сама", _wait(lambda: _ext(new_b)))
+            _wait(lambda: _auto(c_)["last"]["where"] == str(new_b))
+            r = c_.post_json("/api/settings/backup/auto", {"folder": str(new_b).lower()})
+            res.check("та же папка иначе — плашка не обещает новой копии", r.msg, "ok_bkp_kept")
+            sysm = json.loads(c_.get("/api/settings/system").body)["data"]
+            res.ok("Stare sistem называет папку копии", sysm["backup"]["external"].endswith(f" în {str(new_b).lower()}"),
+                   repr(sysm["backup"]))
+            faq = json.loads(c_.get("/api/settings/faq").body)["data"]["items"]
+            seg = next((it["answer"] for it in faq if "copii de rezervă" in it["question"]), "")
+            res.ok("справка говорит, что после смены папки", "alegeți alt folder" in seg, "ответ о копиях молчит")
+    finally:
+        _rmtree_settled(d)
+        _rmtree_settled(root)
 
 
 # ---------- 6. папки вне компьютера нет: строка директору ----------

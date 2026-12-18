@@ -98,7 +98,7 @@ def backup_state() -> dict:
         # строка `alert` ниже уже ведёт ссылкой в настройку — не повторять
         ext = "nealeasă" if st["alert"] else "nealeasă (Setări › Copie de rezervă)"
     elif st["ext_at"]:
-        ext = f"{st['ext_at']} în {st['folder']}"
+        ext = f"{st['ext_at']} în {st['ext_where']}"
     else:
         ext = f"încă nu s-a făcut, în {st['folder']}"
     # копии выключены директором — тон warn без баннера (его нет намеренно), но факт назван;

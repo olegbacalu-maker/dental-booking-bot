@@ -5,6 +5,7 @@ import asyncio
 import logging
 import os
 import pathlib
+import re
 from datetime import datetime, timedelta, timezone
 
 from .. import dpapi, envfile
@@ -22,22 +23,29 @@ TICK_ENV = "DENTART_BACKUP_TICK_S"            # стенд: секунды вм�
 LOCAL_EVERY = timedelta(hours=24)
 EXT_EVERY = timedelta(hours=24)
 RETRY = timedelta(minutes=30)                 # после отказа — не ждать сутки
+EXT_WAIT = 10.0                               # секунд кнопка ждёт копию, которая уже идёт
 STALE_DAYS = 3                                # внешняя копия старше — баннер
 KEEP_EXT = 7                                  # архивов в папке назначения
 PASS_KEY = "DENTART_BACKUP_PASS"              # dental.env, под DPAPI
 AUTO_PREFIX = "dentpilot-auto-"               # ротация трогает только свои
+# недописанный архив и открытый снимок базы: до переезда в папку данных он лежал рядом с архивом
+_LEFTOVER = re.compile(re.escape(AUTO_PREFIX) + r"[0-9]{8}_[0-9]{4}"
+                       r"(\.zip\.tmp|(\.zip)?\.db_snapshot(-journal|-wal|-shm)?)")
 META_LOCAL = "backup_local_at"
 META_LOCAL_ERR = "backup_local_err"
 META_EXT_OK = "backup_ext_ok_at"
 META_EXT_ERR = "backup_ext_err"
+META_EXT_FILE = "backup_ext_file"             # путь последнего удачного архива: в какой папке копия
+_ARCHIVE = re.compile(re.escape(AUTO_PREFIX) + r"([0-9]{8}_[0-9]{4})\.zip")
 EVENT_FAIL = "backup_fail"                    # вид события ленты (card.ACT_ICON)
 EVENT_RESTORE = "restore"
 
 _task: asyncio.Task | None = None
 _wake: asyncio.Event | None = None
 _lock: asyncio.Lock | None = None
+_ext_lock = asyncio.Lock()                    # внешний архив пишет кто-то один: цикл или кнопка
 _s: dict = {"local_at": None, "local_err": "", "ext_ok_at": None, "ext_err": "",
-            "ext_try_at": None, "local_try_at": None}
+            "ext_try_at": None, "local_try_at": None, "ext_dir": "", "ext_name": ""}
 
 
 def _now() -> datetime:
@@ -124,6 +132,9 @@ async def startup() -> None:
     _s["local_err"] = (await db.get_meta(META_LOCAL_ERR)) or ""
     _s["ext_ok_at"] = _parse(await db.get_meta(META_EXT_OK))
     _s["ext_err"] = (await db.get_meta(META_EXT_ERR)) or ""
+    last = (await db.get_meta(META_EXT_FILE)) or ""
+    # прежние версии папку не помнили: считать её нынешней, пока `settle` не сверится с диском
+    _s["ext_dir"], _s["ext_name"] = (str(pathlib.Path(last).parent), pathlib.Path(last).name) if last else (folder(), "")
     done = restore.take_done(_data_dir())
     if done is not None:
         await db.log_clinic_event(
@@ -199,11 +210,27 @@ async def run_local() -> str | None:
     return None
 
 
+def _sweep(d: pathlib.Path | None, dest: str) -> None:
+    """Убрать остатки копий, оборванных вместе с программой; звать только под `_ext_lock` — иначе снесёт идущую."""
+    if d is not None:
+        bkp.sweep(d)
+    if not dest:
+        return
+    try:
+        left = [p for p in pathlib.Path(dest).iterdir() if _LEFTOVER.fullmatch(p.name) and p.is_file()]
+    except OSError as e:
+        log.warning("backup: sweep of %s: %r", dest, e)
+        return
+    for p in left:
+        bkp.drop(p)
+
+
 def _write_external(d: pathlib.Path, dest_dir: pathlib.Path, pw: str) -> pathlib.Path:
     """Архив в папку назначения: временное имя, замена по успеху, ротация
     своих. Любой сбой — исключением наверх."""
     if not dest_dir.is_dir():
         raise OSError(f"folderul nu există sau nu este accesibil: {dest_dir}")
+    _sweep(d, str(dest_dir))
     stamp = datetime.now(eng.TZ).strftime("%Y%m%d_%H%M")
     final = dest_dir / f"{AUTO_PREFIX}{stamp}.zip"
     tmp = final.with_name(final.name + ".tmp")
@@ -212,20 +239,37 @@ def _write_external(d: pathlib.Path, dest_dir: pathlib.Path, pw: str) -> pathlib
         bkp.write_encrypted(d, clinic if clinic.exists() else None, pw, tmp)
         os.replace(tmp, final)
     except BaseException:
-        tmp.unlink(missing_ok=True)
+        bkp.drop(tmp)
         raise
+    # занятый старый архив (его открыли, синхронизирует облако) — не отказ этой копии: уйдёт в следующий раз
     for old in sorted(dest_dir.glob(f"{AUTO_PREFIX}*.zip"))[:-KEEP_EXT]:
-        old.unlink(missing_ok=True)
+        bkp.drop(old)
     return final
 
 
+class ExtBusy(Exception):
+    """Внешнюю копию уже делают, и за `EXT_WAIT` она не кончилась."""
+
+
 async def run_external() -> str | None:
-    """Внешняя копия сейчас. Возвращает текст отказа или None (удача либо
-    копия не настроена)."""
+    """Внешняя копия сейчас: текст отказа или None; чужая не кончилась за `EXT_WAIT` — `ExtBusy`."""
+    # идущую копию ждём и делаем свою: снимок той снят до просьбы, последних записей в нём может не быть
+    try:
+        async with asyncio.timeout(EXT_WAIT):
+            await _ext_lock.acquire()
+    except TimeoutError:
+        raise ExtBusy from None
+    try:
+        return await _copy_external()
+    finally:
+        _ext_lock.release()
+
+
+async def _copy_external() -> str | None:
     d = _data_dir()
     dest = folder()
     if d is None or not dest:
-        return None
+        return "folderul copiei nu este ales"
     pw = password()
     _s["ext_try_at"] = _now()
     if pw is None:
@@ -245,13 +289,78 @@ async def run_external() -> str | None:
     # Сперва база, потом память. Наоборот экран уже говорил «отказ снят», а
     # программу, закрытую в этот миг, старт поднимал со старым отказом: следующий
     # такой же отказ считался той же полосой, и строки в ленте не было.
-    at = _now()
-    await _remember(META_EXT_OK, _iso(at))
+    await _keep_ok(_now(), str(made))
     await _remember(META_EXT_ERR, "")
-    _s["ext_ok_at"] = at
     _s["ext_err"] = ""
     log.warning("backup external: %s", made)
     return None
+
+
+async def _keep_ok(at: datetime | None, archive: str) -> None:
+    """Запомнить последнюю удачную копию и где она лежит; путь — первым: новая дата при старом пути назвала бы чужую папку."""
+    await _remember(META_EXT_FILE, archive)
+    await _remember(META_EXT_OK, _iso(at))
+    _s["ext_dir"], _s["ext_name"] = (str(pathlib.Path(archive).parent), pathlib.Path(archive).name) if archive else ("", "")
+    _s["ext_ok_at"] = at
+
+
+def _same(a: str, b: str) -> bool:
+    """Одна ли папка по записи: регистр, косые черты и разделитель в конце не в счёт."""
+    return bool(a and b) and os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
+
+
+def _here() -> bool:
+    """Последняя удачная внешняя копия лежит в папке, выбранной сейчас."""
+    return _s["ext_ok_at"] is not None and _same(_s["ext_dir"], folder())
+
+
+def _where() -> str:
+    return folder() if _here() else _s["ext_dir"]
+
+
+def _find(dest: str, name: str) -> str | None:
+    """Наш архив в папке: названный или, без имени, новейший; "" — такого нет, None — папка недоступна."""
+    try:
+        names = {p.name for p in pathlib.Path(dest).iterdir() if _ARCHIVE.fullmatch(p.name) and p.is_file()}
+    except OSError:
+        return None
+    return (name if name in names else "") if name else max(names, default="")
+
+
+def _made(name: str, ok: datetime) -> datetime:
+    """Дата копии по имени архива, но не позже записанной."""
+    try:
+        return min(ok, datetime.strptime(_ARCHIVE.fullmatch(name)[1], "%Y%m%d_%H%M").replace(tzinfo=eng.TZ))
+    except ValueError:
+        return ok
+
+
+async def settle() -> None:
+    """Сверить с диском, в выбранной ли папке последняя копия: прежние версии папку не помнили, а одну папку пишут по-разному."""
+    ok, dest, name = _s["ext_ok_at"], folder(), _s["ext_name"]
+    if ok is None or not dest or (name and _here()):
+        return
+    found = await asyncio.to_thread(_find, dest, name)
+    # недоступна (флешку вынули) — как раньше: запись остаётся, копия откажет своими словами
+    if found is None or dest != folder() or ok != _s["ext_ok_at"] or _ext_lock.locked():
+        return
+    async with _ext_lock:
+        if found:
+            # у записи прежней версии дата — не позже архива, который правда лежит в папке
+            await _keep_ok(ok if name else _made(found, ok), str(pathlib.Path(dest) / found))
+        elif not name:
+            await _keep_ok(None, "")
+
+
+async def saved(was: str) -> bool:
+    """Настройки копии сохранены: сверить папку и делать копию, не дожидаясь ни `RETRY`, ни минуты; лежит ли последняя в выбранной."""
+    _s["ext_try_at"] = None
+    if _s["ext_err"] and not _same(was, folder()):
+        await _remember(META_EXT_ERR, "")       # отказ был о прежней папке
+        _s["ext_err"] = ""
+    await settle()
+    wake()
+    return _here()
 
 
 async def tick() -> None:
@@ -264,7 +373,10 @@ async def tick() -> None:
         now = _now()
         if _due(_local_last(), LOCAL_EVERY, _s["local_try_at"], now):
             await run_local()
-        if folder() and _due(_s["ext_ok_at"], EXT_EVERY, _s["ext_try_at"], now):
+        await settle()
+        # идёт копия по кнопке — не ждать её: ожидание под `_lock` задержало бы местную
+        if folder() and not _ext_lock.locked() and _due(_s["ext_ok_at"] if _here() else None,
+                                                        EXT_EVERY, _s["ext_try_at"], now):
             await run_external()
 
 
@@ -278,12 +390,17 @@ def _tick_seconds() -> float:
 async def _loop() -> None:
     global _wake
     _wake = asyncio.Event()
+    try:
+        async with _ext_lock:
+            await asyncio.to_thread(_sweep, _data_dir(), folder())
+    except Exception as e:                      # noqa: BLE001 — уборка не роняет цикл
+        log.warning("backup: sweep failed: %r", e)
     while True:
+        _wake.clear()                           # до прохода: сохранённые посреди него настройки не ждут минуту
         try:
             await tick()
         except Exception as e:                  # noqa: BLE001 — фон не имеет права умереть
             log.warning("backup: tick failed: %r", e)
-        _wake.clear()
         try:
             await asyncio.wait_for(_wake.wait(), timeout=_tick_seconds())
         except asyncio.TimeoutError:
@@ -342,12 +459,14 @@ def alert() -> str:
 
 
 def line() -> str:
-    """Строка экранов копий, не баннер: авария или нет папки вне компьютера; `layout` импортирует нас — импорт внутри."""
+    """Строка экранов копий, не баннер: авария, нет папки вне компьютера или копии в ней; `layout` импортирует нас — импорт внутри."""
     txt = alert()
-    if txt or not enabled() or folder():
+    if txt or not enabled():
         return txt
     from . import layout
-    return layout.msg_text("bkp_no_offsite")
+    if not folder():
+        return layout.msg_text("bkp_no_offsite")
+    return "" if _here() else layout.msg_text("bkp_moved")
 
 
 def state() -> dict:
@@ -358,7 +477,7 @@ def state() -> dict:
     # новейшая из двух; `where` пусто = на этом компьютере
     last_at, where = local_last, ""
     if _s["ext_ok_at"] and (last_at is None or _s["ext_ok_at"] > last_at):
-        last_at, where = _s["ext_ok_at"], folder()
+        last_at, where = _s["ext_ok_at"], _where()
     return {
         "enabled": enabled(),
         "folder": folder(),
@@ -368,6 +487,7 @@ def state() -> dict:
         "local_at": _fmt(local_last),
         "local_error": _s["local_err"],
         "ext_at": _fmt(_s["ext_ok_at"]),
+        "ext_where": _where(),
         "ext_error": _s["ext_err"],
         "ext_stale": ext_stale(),
         "stale_days": STALE_DAYS,

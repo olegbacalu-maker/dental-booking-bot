@@ -517,7 +517,8 @@ def _backup_bell(now: datetime) -> dict | None:
     else:
         ok = s["ext_ok_at"]
         nid = f"backup:old:{_stamp(ok) if ok else 'none'}"
-        title = f"Copia de rezervă externă nu s-a mai făcut de {backup_loop.STALE_DAYS} zile"
+        title = (f"Copia de rezervă externă nu s-a mai făcut de {backup_loop.STALE_DAYS} zile" if ok
+                 else "Copia de rezervă externă încă nu s-a făcut")
         at = ok + timedelta(days=backup_loop.STALE_DAYS) if ok else None
     return {"id": nid, "title": title, "text": f"{txt}.", "open": OPEN_BACKUP,
             "act": "Copie de rezervă", "at": at or _since(nid, now)}
