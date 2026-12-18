@@ -9,7 +9,8 @@ r"""Рутина разработки одной командой. Звать ч
     .\dev bench [фильтр]  стенды в живом Edge: переходы, сдвиги, ожидание, F5, монтаж, права,
                           карточка визита
     .\dev vitest [арг]    vitest клиента, --maxWorkers=4; без фильтра — под замком
-    .\dev motion [арг]    motion_check с аргументами стенда; --clock ЧЧ:ММ — поддельный час
+    .\dev motion [арг]    motion_check с аргументами стенда; --clock ЧЧ:ММ — поддельный час;
+                          --together [папка] — днём, вечером и стили разом, как на посадке
     .\dev comments [осн]  комментарии добавленных строк с основания (origin/main):
                           знаки, имена, даты, коды этапов, многословие (комментарий подряд
                           длиннее 2 строк, docstring длиннее 1, комментариев больше 20 %
@@ -28,7 +29,11 @@ r"""Рутина разработки одной командой. Звать ч
                           ворота по порядку под замком, между шагами пропуская ждущих;
                           таблица — там же, report.md;
                           --resume [--from шаг], --again, --skip a,b, --name N;
-                          --no-stands "причина" — без стендов экрана, если правка их не задевает
+                          --no-stands "причина" — без стендов экрана, если правка их не задевает;
+                          стенды и мутация — по тронутому, --full — весь набор
+    .\dev full           весь набор перед сборкой: клиент, мутация целиком, движение разом, все стенды;
+                          зелёный — отметка коммита, без неё Build-Installer не собирает;
+                          --verify [коммит] — есть ли отметка (код 0 / 1)
     .\dev ci [коммит]     прогоны CI коммита (по умолчанию origin/main) и итог, без перезапуска
     .\dev heavy <команда> любая команда под замком тяжёлых прогонов (пробник, свой стенд);
                           лёгкий стенд (`LIGHT_STANDS`) пускает рядом ещё один лёгкий
@@ -1002,22 +1007,69 @@ def _summary(parts: list, expected: list[str], wall: float, retried: dict | None
     return 1 if bad else 0
 
 
+def touched_since(base: str, cwd: pathlib.Path | None = None) -> list[str] | None:
+    """Файлы, тронутые с точки расхождения с `base`, и правки рабочего дерева; None — разница не считается."""
+    r = git_run("diff", "--name-only", "--no-renames", f"{base}...HEAD", cwd=cwd)
+    if r.returncode != 0:
+        return None
+    tree = tree_paths() if cwd is None else []
+    return sorted({p.replace("\\", "/") for p in (*r.stdout.splitlines(), *tree) if p})
+
+
+def _mutation_targets() -> tuple[list[str], list] | None:
+    """(входы всей мутации, [ключ, кусок названия, мишень]) из `mutate.py --list --targets`."""
+    r = subprocess.run([str(PYTHON), str(TESTS / "mutate.py"), "--list", "--targets"], cwd=str(ROOT),
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", env=child_env())
+    if r.returncode != 0:
+        print((r.stdout + r.stderr).strip())
+        return None
+    import json
+    got = json.loads(r.stdout.strip().splitlines()[-1])
+    return list(got["inputs"]), got["jobs"]
+
+
+def mutation_pick(base: str) -> tuple[list[str] | None, str]:
+    """Прогоны мутации правки с `base`: те, чья мишень тронута (None — все), и почему."""
+    files = touched_since(base)
+    if files is None:
+        return None, f"разница с {base} не считается — мутация целиком"
+    got = _mutation_targets()
+    if got is None:
+        return None, "мишени мутации не прочитаны — мутация целиком"
+    inputs, jobs = got
+    hit = [f for f in files if f in inputs]
+    if hit:
+        return None, f"тронуты входы мутации ({', '.join(hit)}) — мутация целиком"
+    # прогон без мишени — пустое дерево: сторож «исходники нашлись» гонится всегда
+    keys = [key for key, _e, f in jobs if f is None or f in files]
+    by = collections.Counter(f for _k, _e, f in jobs if f in files)
+    where = ", ".join(f"{f} ({n})" for f, n in by.most_common())
+    return keys, (f"{len(keys)} из {len(jobs)}: мишени тронуты — {where}" if by else
+                  f"{len(keys)} из {len(jobs)}: мишени не тронуты, только дерево без правок и сверка списков")
+
+
 def cmd_mutate(argv: list) -> int:
     """Мутация сторожей. `-j N` — сколько частей гнать разом (по умолчанию
     `default_jobs()`); `-j 1` — по-старому, одним процессом и живым выводом.
     Прочие аргументы (`--part k/N`) уходят в mutate.py как есть, одним процессом.
     Всегда под замком тяжёлых прогонов (`--no-wait` — не ждать)."""
     nowait, argv = _pop_flag(argv, "--no-wait")
-    what = " ".join(["mutate", *map(str, argv)])
+    since, argv = _pop_opt(argv, "--since")
+    what = " ".join(["mutate", *([f"--since {since}"] if since else []), *map(str, argv)])
     try:
         jobs, argv = _parse_jobs(argv)
     except ValueError as e:
         print(e)
         return 2
     jobs = default_jobs() if jobs is None else jobs
+    keys = None
+    if since:
+        keys, why = mutation_pick(since)
+        print(f"Мутация по тронутому с {since}: {why}\n")
     if jobs == 1 or argv:
-        return heavy_run(what, not nowait, lambda: run([PYTHON, TESTS / "mutate.py", *argv]))
-    return heavy_run(what, not nowait, lambda: run_mutate_parts(jobs))
+        pick = ["--keys", ",".join(keys)] if keys is not None else []
+        return heavy_run(what, not nowait, lambda: run([PYTHON, TESTS / "mutate.py", *pick, *argv]))
+    return heavy_run(what, not nowait, lambda: run_mutate_parts(jobs, keys))
 
 
 # ---------- mutate: части разом ----------
@@ -1053,20 +1105,22 @@ def _list_mutations() -> list[str] | None:
     return json.loads(r.stdout.strip().splitlines()[-1])
 
 
-def run_mutate_parts(jobs: int) -> int:
+def run_mutate_parts(jobs: int, keys: list[str] | None = None) -> int:
     """Мутация частями разом. Красная, если красна любая часть, упала без
     отчёта или если хоть одна мутация не прошла ни в одной части или прошла
     дважды (сверка по `mutate.py --list`)."""
-    expected = _list_mutations()
-    if expected is None:
+    every = _list_mutations()
+    if every is None:
         return 2
+    expected = every if keys is None else [k for k in every if k in set(keys)]
+    pick = [] if keys is None else ["--keys", ",".join(expected)]
     n = max(1, min(jobs, len(expected)))
     run_dir = _runs_dir("dev-mutate")
-    print(f"Мутация: {len(expected)} прогонов в {n} частях разом. Логи: {run_dir}\n")
+    print(f"Мутация: {len(expected)} прогонов из {len(every)} в {n} частях разом. Логи: {run_dir}\n")
     t0 = time.monotonic()
     parts: list = []
     try:
-        parts = [_MutPart(f"часть {k}/{n}", ["--part", f"{k}/{n}"], run_dir, f"part{k}")
+        parts = [_MutPart(f"часть {k}/{n}", [*pick, "--part", f"{k}/{n}"], run_dir, f"part{k}")
                  for k in range(1, n + 1)]
         _wait(parts)
     except KeyboardInterrupt:
@@ -1074,10 +1128,11 @@ def run_mutate_parts(jobs: int) -> int:
             p.kill()
         print("\nПрервано.")
         return 130
-    return _mutate_summary(parts, expected, time.monotonic() - t0)
+    return _mutate_summary(parts, expected, time.monotonic() - t0,
+                           "" if keys is None else f" (по тронутому: {len(expected)} из {len(every)})")
 
 
-def _mutate_summary(parts: list, expected: list[str], wall: float) -> int:
+def _mutate_summary(parts: list, expected: list[str], wall: float, chosen: str = "") -> int:
     """Итог частей. Молчание — красное: упавшая часть и потерянная мутация не
     присылают ничего, и «красного нет» в сумме отчётов значило бы лишь «не
     прислали». Одинаковые находки частей (сверка списков у каждой своя)
@@ -1118,7 +1173,7 @@ def _mutate_summary(parts: list, expected: list[str], wall: float) -> int:
         print(f"  ✗ {line}")
     print(f"\nпрогонов {len(set(seen))} из {len(expected)} в {len(parts)} частях; "
           f"за {wall:.0f} с (по очереди было бы около {work:.0f} с)")
-    print("все сторожа краснеют" if not bad else f"красных частей и пропусков: {bad}")
+    print(f"все сторожа краснеют{chosen}" if not bad else f"красных частей и пропусков: {bad}{chosen}")
     return 1 if bad else 0
 
 
@@ -1588,10 +1643,10 @@ def cmd_wt(argv: list) -> int:
 # журналом, красный шаг — стоп. Main не переводится: это решение человека.
 
 LAND_STEPS = ("comments", "same", "mutate", "test", "vitest", "typecheck", "lint", "build", "cargo",
-              "ruff", "cloud", "cloud-mutate", "motion-day", "motion-evening", "motion-styles", "bench")
+              "ruff", "cloud", "cloud-mutate", "motion", "bench")
 # Стенды экрана — больше половины времени посадки, а правку сервера мимо экрана они не
 # проверяют. `--no-stands "<причина>"` пропускает их строкой отчёта, а не зелёным «ок».
-LAND_STANDS = ("motion-day", "motion-evening", "motion-styles", "bench")
+LAND_STANDS = ("motion", "bench")
 LAND_EVENING = "22:30"
 # Ветки чистки комментариев узнаются по имени: у них шаг `same` обязан сказать «только проза»,
 # и тогда стенды экрана не нужны — комментарий не рисуется.
@@ -1648,6 +1703,32 @@ def _land_stands(ranges: list[str], cwd: pathlib.Path | None, no_stands: str | N
               f"{', '.join(files[:5])}{more}. Посадка — только полным набором, без ключа.")
         return False
     return True
+
+
+PICK_ROW = "выбор стендов"
+
+
+def _land_pick(wt: pathlib.Path, base: str, full: bool, home: pathlib.Path) -> tuple[list | None, tuple]:
+    """Стенды посадки по тронутому с основания (None — все) и строка отчёта: (итог, 0 с, журнал)."""
+    names = [n for n, _ in BENCHES]
+    log = home / "logs" / "stands-pick.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    if full:
+        log.write_text("--full: весь набор и мутация целиком\n", encoding="utf-8")
+        return None, ("--full: весь набор стендов, мутация целиком", 0, log)
+    r = _git_in(wt, "diff", "--name-only", "--no-renames", f"{base}..HEAD")
+    if r.returncode != 0:
+        log.write_text(f"git diff {base[:8]}..HEAD: {r.stderr.strip()}\n", encoding="utf-8")
+        return None, ("разница с основанием не считается — весь набор", 0, log)
+    files = [f for f in r.stdout.splitlines() if f]
+    pick, why = stand_pick(files, wt)
+    log.write_text("\n".join([f"файлов {len(files)}; стенды: {', '.join(pick) or 'ни одного'}", *why]) + "\n",
+                   encoding="utf-8")
+    if len(pick) == len(names):
+        return None, (f"весь набор: {why[0] if why else '—'}", 0, log)
+    rest = [n for n in names if n not in pick]
+    return pick, (f"{len(pick)} из {len(names)}: {', '.join(pick) or 'ни одного'}; мимо правки: {', '.join(rest)}"
+                  f" — весь набор перед сборкой (.\\dev full)", 0, log)
 
 
 def land_no_stands_reason(reason: str | None, argv: list) -> str | None:
@@ -1788,8 +1869,8 @@ def _run_logged(cmd: list, cwd: pathlib.Path, log: pathlib.Path, env: dict | Non
 
 
 def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path,
-                branches: list | tuple = ()) -> list:
-    """Ворота посадки: (ключ, функция(log) -> (ок | None — пропуск, итог))."""
+                branches: list | tuple = (), stands: list | None = None, full: bool = True) -> list:
+    """Ворота посадки: (ключ, функция(log) -> (ок | None — пропуск, итог)); `stands` — выбор стендов (None — все)."""
     py = wt / ".venv-desktop" / "Scripts" / "python.exe"
     if not py.is_file():
         py = pathlib.Path(sys.executable)
@@ -1853,7 +1934,8 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path,
     mutated: dict = {}
 
     def mutate(log: pathlib.Path):
-        ok, why = sh([py, devpy, "mutate"])(log)
+        since = [] if full or not knows('_pop_opt(argv, "--since")') else ["--since", base]
+        ok, why = sh([py, devpy, "mutate", *since])(log)
         if ok:
             mutated["at"] = head()
         return ok, why
@@ -1929,26 +2011,29 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path,
             return False, f"нет node или {entry}"
         return sh([node, entry, "run", f"--maxWorkers={VITEST_WORKERS}"], cwd=front)(log)
 
-    def motion(*args: str, clock: str | None = None):
-        def gate(log: pathlib.Path):
-            python = shutil.which("python") or shutil.which("py")
-            if not python:
-                return False, "системный Python не найден"
-            stand = wt / "scripts" / "motion_check.py"
-            if clock and mc_knows_clock(wt):
-                return sh([python, stand, "--clock", clock, *args])(log)
-            if clock:
-                wrap = mc_clock_path()
-                if not wrap.is_file():
-                    return None, f"нет обёртки часа {wrap}"
-                return sh([python, wrap, wt, clock, *args])(log)
-            return sh([python, stand, *args])(log)
-        return gate
+    def motion(log: pathlib.Path):
+        if stands is not None and "motion_check" not in stands:
+            return None, "правка мимо того, что видит motion_check (выбор по файлам)"
+        python = shutil.which("python") or shutil.which("py")
+        if not python:
+            return False, "системный Python не найден"
+        logs = {key: log.with_name(f"{log.stem}-{key}.log") for key, *_ in MOTION_RUNS}
+        got = motion_together(wt, python, logs, evening)
+        log.write_text("\n".join(f"{key}: код {code}, {secs:.0f} с — {said} ({logs[key]})"
+                                 for key, code, said, secs in got) + "\n", encoding="utf-8")
+        words = {key: word for key, word, *_ in MOTION_RUNS}
+        said = " · ".join(f"{words[key]} {'ок' if code == 0 else 'КРАСНОЕ'}: {said}" for key, code, said, _s in got)
+        return all(code == 0 for _k, code, *_ in got), f"разом — {said}"
 
     def bench(log: pathlib.Path):
+        names = [n for n, _ in BENCHES if n != "motion_check"]
+        todo = names if stands is None else [n for n in names if n in stands]
+        if not todo:
+            return None, "правка мимо того, что видят стенды bench (выбор по файлам)"
         # motion_check уже прошёл своими воротами
-        skip = ["--skip", "motion_check"] if knows("--skip") else []
-        return sh([py, devpy, "bench", *skip])(log)
+        skip = ["motion_check", *(n for n in names if n not in todo)]
+        ok, why = sh([py, devpy, "bench", "--skip", ",".join(skip)] if knows("--skip") else [py, devpy, "bench"])(log)
+        return ok, why if len(todo) == len(names) else f"{why} (по файлам: {', '.join(todo)})"
 
     return [
         ("comments", comments),
@@ -1964,9 +2049,7 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path,
         ("cloud", cloud("tests/run_tests.py", _log_verdict)),
         # итог мутации — её последняя строка: строки пар тоже похожи на итог («красных 3»)
         ("cloud-mutate", cloud("tests/mutate.py", _log_tail)),
-        ("motion-day", motion()),
-        ("motion-evening", motion(clock=evening)),
-        ("motion-styles", motion("--styles", "clar,sticla")),
+        ("motion", motion),
         ("bench", bench),
     ]
 
@@ -2087,7 +2170,7 @@ def _passed_text(passed: list) -> str:
 def land(branches: list, name: str, *, again: bool = False, resume: bool = False,
          skip: set | None = None, start: str | None = None, evening: str = LAND_EVENING,
          wait: bool = True, gates: list | None = None, stop_before: str | None = None,
-         no_stands: str | None = None) -> int:
+         no_stands: str | None = None, full: bool = False) -> int:
     skip = skip or set()
     t_start = time.strftime("%H:%M %d.%m")
     rows: list = []
@@ -2111,13 +2194,13 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
             return 2
         wt, base = _land_prepare(branches, name, again, rows)
 
-    def again_cmd(key: str) -> str:
-        # продолжение без того же ключа погнало бы стенды, которых посадка не просила
-        return (f".\\dev land --resume --name {name} --from {key}"
-                + (f' --no-stands "{no_stands}"' if no_stands else ""))
+    keep = (f' --no-stands "{no_stands}"' if no_stands else "") + (" --full" if full else "")
 
-    redo_cmd = (f".\\dev land --again {' '.join(branches)} --name {name}"
-                + (f' --no-stands "{no_stands}"' if no_stands else ""))
+    def again_cmd(key: str) -> str:
+        # продолжение без тех же ключей погнало бы не тот набор стендов
+        return f".\\dev land --resume --name {name} --from {key}{keep}"
+
+    redo_cmd = f".\\dev land --again {' '.join(branches)} --name {name}{keep}"
 
     rep = _LandReport(home, f"Посадка land/{name}",
                       f"Ветки: {', '.join(branches) or '(продолжение)'} · основание main "
@@ -2137,7 +2220,10 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
             rep.write("Стоп: карта экранов.")
             return 1
     head = _git_in(wt, "rev-parse", "HEAD").stdout.strip()
-    gates = gates if gates is not None else _land_gates(wt, base, evening, home, branches)
+    stands, picked = None, None
+    if gates is None:
+        stands, picked = _land_pick(wt, base, full, home)
+        gates = _land_gates(wt, base, evening, home, branches, stands, full)
     keys = [k for k, _ in gates]
     for opt, key in (("--from", start), ("--stop-before", stop_before)):
         if key and key not in keys:
@@ -2145,9 +2231,11 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
             return 2
     if resume:
         rerun = set(keys[keys.index(start):]) if start else set(keys)
-        rep.carry(lambda step: step not in rerun)
+        rep.carry(lambda step: step not in rerun and step != PICK_ROW)
     else:
         rep.head += f" · вершина {head[:8]}"
+    if picked:
+        rep.add(PICK_ROW, "—", *picked)
     logs = home / "logs" / time.strftime("%Y%m%d-%H%M%S")
     what = f"land {name}"
     landing = take_landing(what, wait)
@@ -2233,6 +2321,8 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
         # прав сессии режет их — обходить его изнутри посадки нельзя.
         green = ("Ворота зелёные" if stands_off is None else
                  f"Ворота зелёные без стендов экрана ({stands_off})")
+        if stands_off is None and _land_whole(rep.rows):
+            green += f"; весь набор — отметка для сборки {full_mark_write(head, f'land {name}', rep.rows)}"
         tail = "\n".join([
             f"{green}. Дальше — руками, по строке (main и пуш решает человек):", "",
             f"    cd {main_repo()}",
@@ -2243,6 +2333,13 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
     rep.write(tail + "\n\n" + summary)
     print(f"\n{tail}\n\n{summary}\nОтчёт: {rep.path}")
     return 0
+
+
+def _land_whole(rows: list) -> bool:
+    """Прошёл ли весь набор: мутация целиком, движение и все стенды bench — зелёные, без выбора по файлам."""
+    got = {r[0]: r for r in rows}
+    return (all(got.get(k, ("", ""))[1] == "ок" for k in ("mutate", "motion", "bench"))
+            and "по тронутому" not in got["mutate"][2] and "по файлам" not in got["bench"][2])
 
 
 def _land_summary(name: str, head: str, base: str, branches: list, rows: list) -> str:
@@ -2268,7 +2365,11 @@ def cmd_land(argv: list) -> int:
     комментариев `cmt/…` проходят шаг same: «только проза» пропускает стенды строкой отчёта,
     тронутый код останавливает посадку.
     Правка в `cloud/` — шаги cloud и cloud-mutate: прогон и мутация облака его окружением
-    (`cloud\\.venv` дерева или главного репозитория; нет его — красное)."""
+    (`cloud\\.venv` дерева или главного репозитория; нет его — красное).
+    Стенды и мутация — по тронутому с main: стенд гонится, если правка задевает то, что он видит
+    (`stand_pick`, незнакомый файл — весь набор), мутация — прогоны с тронутой мишенью; движение — днём,
+    вечером и стили разом. `--full` — весь набор и мутация целиком; зелёный полный набор пишет отметку
+    для сборки (`.\\dev full --verify`)."""
     no_stands, argv = _pop_opt(argv, "--no-stands")
     bad_reason = land_no_stands_reason(no_stands, argv)
     if bad_reason:
@@ -2276,6 +2377,7 @@ def cmd_land(argv: list) -> int:
         return 2
     no_stands = no_stands.strip() if no_stands is not None else None
     nowait, argv = _pop_flag(argv, "--no-wait")
+    full, argv = _pop_flag(argv, "--full")
     again, argv = _pop_flag(argv, "--again")
     resume, argv = _pop_flag(argv, "--resume")
     name, argv = _pop_opt(argv, "--name")
@@ -2311,7 +2413,7 @@ def cmd_land(argv: list) -> int:
         return 2
     return land(argv, name, again=again, resume=resume, skip=skip_set, start=start,
                 evening=evening or LAND_EVENING, wait=not nowait, stop_before=stop_before,
-                no_stands=no_stands)
+                no_stands=no_stands, full=full)
 
 
 # ---------- ci ----------
@@ -2472,6 +2574,57 @@ STAND_SEEN = ("frontend/", "shell/", "bot/app/static/", "bot/app/core/layout*", 
               "bot/app/core/messages.py", "bot/app/core/labels.py")
 
 
+# Стенд видит то, что импортирует из `scripts/` и `tests/` (`stand_closure`); мимо всех — `STAND_BLIND`; прочее —
+# весь набор: лишний прогон дешевле пропущенного прыжка. Других скриптов стенды не запускают.
+STAND_BLIND = ("cloud/**", "docs/**", ".github/**", "*.md", *CLIENT_TESTS, "tests/*.py", "scripts/*.py")
+# Запускает стенды сам: его правка проверяется полным набором.
+STAND_RUNNER = ("scripts/dev.py",)
+
+
+def stand_closure(root: pathlib.Path = ROOT) -> dict[str, set[str]]:
+    """{стенд `BENCHES`: файлы `scripts/` и `tests/`, которые он импортирует, с ним самим}."""
+    local = {p.stem: f"{p.parent.name}/{p.name}" for d in ("tests", "scripts") for p in (root / d).glob("*.py")}
+    edges: dict[str, set[str]] = {}
+    for rel in local.values():
+        try:
+            tree = ast.parse((root / rel).read_text(encoding="utf-8"))
+        except (OSError, SyntaxError, ValueError):
+            edges[rel] = set(local.values())            # не разобрать — видит всё
+            continue
+        names = set()
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Import):
+                names.update(a.name.split(".")[0] for a in n.names)
+            elif isinstance(n, ast.ImportFrom) and n.module and not n.level:
+                names.add(n.module.split(".")[0])
+        edges[rel] = {local[x] for x in names if x in local}
+    out = {}
+    for name, _ in BENCHES:
+        seen, todo = set(), [f"scripts/{name}.py"]
+        while todo:
+            rel = todo.pop()
+            if rel not in seen:
+                seen.add(rel)
+                todo += edges.get(rel, ())
+        out[name] = seen
+    return out
+
+
+def stand_pick(files: list[str], root: pathlib.Path = ROOT) -> tuple[list[str], list[str]]:
+    """Стенды `BENCHES`, которые видят `files`, и строки «почему»; незнакомый файл — весь набор."""
+    names = [n for n, _ in BENCHES]
+    seen = stand_closure(root)
+    pick, why = set(), []
+    for f in files:
+        own = [n for n in names if f in seen[n]]
+        if f in STAND_RUNNER or not own and not any(pathlib.PurePosixPath(f).full_match(p) for p in STAND_BLIND):
+            return names, [f"{f} — весь набор"]
+        if own:
+            pick.update(own)
+            why.append(f"{f} — {', '.join(own)}")
+    return [n for n in names if n in pick], why
+
+
 def stand_files(ranges: list[str], cwd: pathlib.Path | None = None) -> tuple[list[str], str]:
     """Файлы диапазонов git, которые видят стенды экрана, и ошибка git ("" — её нет)."""
     seen: list[str] = []
@@ -2497,16 +2650,17 @@ def shipped_change(base: str, head: str = "HEAD") -> tuple[list[str], int, set, 
     """Что едет в exe с `base`: строки `numstat`, сколько тестов вычтено, файлы подъёма
     версии и «только проза» — правка одних комментариев выпуска не просит, код тот же."""
     stat, tests = shipped_since(base, head)
-    # подъём версии — строка в version.py и её эхо в package.json (sync_version):
-    # сам по себе он не содержание
-    bump_files = {"bot/app/version.py", "frontend/package.json"}
     bumped = {l.split("\t")[2].replace("\\", "/") for l in stat
-              if l.split("\t")[2].replace("\\", "/") in bump_files and l.split("\t")[:2] == ["1", "1"]}
+              if l.split("\t")[2].replace("\\", "/") in BUMP_FILES and l.split("\t")[:2] == ["1", "1"]}
     prose = False
     if len(bumped) < len(stat):
         verdicts = prose_only(base, head, paths=shipped_pathspecs(), skip=frozenset(bumped), stop=True)
         prose = bool(verdicts) and all(ok for _p, ok, _w in verdicts)
     return stat, tests, bumped, prose
+
+
+# Подъём версии — строка в version.py и её эхо в package.json (sync_version): сам по себе он не содержание.
+BUMP_FILES = ("bot/app/version.py", "frontend/package.json")
 
 
 def shipped_since(base: str, head: str = "HEAD") -> tuple[list[str], int]:
@@ -2517,6 +2671,102 @@ def shipped_since(base: str, head: str = "HEAD") -> tuple[list[str], int]:
     tests = git("diff", "--name-only", f"{base}..{head}", "--",
                 *(f":(glob){p}" for p in skip))
     return [l for l in stat.splitlines() if l.strip()], len(tests.splitlines())
+
+
+# ---------- full ----------
+
+# Посадка гонит стенды и мутацию по тронутому, весь набор — перед сборкой: отметку коммиту пишет только зелёный
+# полный набор (`full` или посадка, которой выбор дал всё), и `Build-Installer.ps1` без неё не собирает.
+
+FULL_STEPS = ("build", "mutate", "motion", "bench")
+
+
+def full_marks() -> pathlib.Path:
+    return _main_parent() / "sandbox" / "full-gates"
+
+
+def full_mark_write(commit: str, by: str, rows: list) -> pathlib.Path:
+    import json
+    path = full_marks() / f"{commit}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"commit": commit, "by": by, "when": time.strftime("%Y-%m-%d %H:%M"),
+                                "steps": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
+    return path
+
+
+def bump_only(old: str, new: str) -> bool:
+    """Между коммитами — только подъём версии (строка в каждом из `BUMP_FILES`)."""
+    stat = [l.split("\t") for l in git("diff", "--numstat", old, new).splitlines() if l.strip()]
+    return bool(stat) and all(s[:2] == ["1", "1"] and s[2].replace("\\", "/") in BUMP_FILES for s in stat)
+
+
+def full_covers(ref: str = "HEAD") -> tuple[bool, str]:
+    """Прошёл ли коммит `ref` весь набор: своя отметка или отметка предка, от которого — только подъём версии."""
+    import json
+    sha = git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+    if not sha:
+        return False, f"коммита {ref} нет"
+    marks = sorted(full_marks().glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+    for mark in marks:
+        old = mark.stem
+        if old != sha and (git_run("merge-base", "--is-ancestor", old, sha).returncode != 0
+                           or not bump_only(old, sha)):
+            continue
+        try:
+            got = json.loads(mark.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        tail = "" if old == sha else f"; дальше до {sha[:8]} — только подъём версии"
+        return True, f"весь набор стендов и мутация пройдены на {old[:8]} ({got.get('by')}, {got.get('when')}){tail}"
+    return False, (f"весь набор стендов и мутация на {sha[:8]} не пройдены — `.\\dev full` "
+                   f"(~1 ч под замком; посадка гонит только тронутое)")
+
+
+def cmd_full(argv: list) -> int:
+    """Весь набор перед сборкой; каждый шаг берёт замок сам, зелёный — отметка коммита."""
+    verify, argv = _pop_flag(argv, "--verify")
+    if verify:
+        ok, why = full_covers(argv[0] if argv else "HEAD")
+        print(why)
+        return 0 if ok else 1
+    nowait, argv = _pop_flag(argv, "--no-wait")
+    if git("status", "--porcelain", "--untracked-files=no"):
+        print("Дерево грязное: отметка ставится коммиту, а проверялось бы не то, что в нём.")
+        return 2
+    python, npm = system_python(), shutil.which("npm")
+    if not python or not npm:
+        print("Нужны системный Python и npm.")
+        return 2
+    head = git("rev-parse", "HEAD")
+    folder = full_marks() / "logs" / f"{head[:8]}-{time.strftime('%Y%m%d-%H%M%S')}"
+    names = [n for n, _ in BENCHES if n != "motion_check"]
+    logs = {key: folder / f"motion-{key}.log" for key, *_ in MOTION_RUNS}
+
+    def motion() -> int:
+        got = motion_together(ROOT, python, logs, LAND_EVENING)
+        for key, code, said, secs in got:
+            print(f"  {'OK ' if code == 0 else 'RED'} {key:<8} {secs:>5.0f} с  {said}")
+        return 0 if all(code == 0 for _k, code, *_ in got) else 1
+
+    steps = {"build": lambda: run([npm, "run", "build"], cwd=ROOT / "frontend"),
+             "mutate": lambda: run_mutate_parts(default_jobs()),
+             "motion": motion,
+             "bench": lambda: _bench_body(python, [(n, d) for n, d in BENCHES if n in names])}
+    rows = []
+    for key in FULL_STEPS:
+        print(f"\n> {key} …", flush=True)
+        t0 = time.monotonic()
+        code = heavy_run(f"full {key} {head[:8]}", not nowait, steps[key])
+        rows.append((key, code == 0, round(time.monotonic() - t0)))
+        if code != 0:
+            print(f"\nКРАСНОЕ на «{key}» (код {code}) — отметки нет.")
+            return 1
+    if git("rev-parse", "HEAD") != head or git("status", "--porcelain", "--untracked-files=no"):
+        print("Пока шёл набор, коммит или дерево сменились — отметки нет.")
+        return 1
+    mark = full_mark_write(head, "dev full", rows)
+    print("\n" + "; ".join(f"{k} {s} с" for k, _ok, s in rows) + f"\nВесь набор зелёный: отметка {mark}")
+    return 0
 
 
 def cmd_check(argv: list) -> int:
@@ -2540,6 +2790,9 @@ def cmd_check(argv: list) -> int:
     three = bool(re.fullmatch(r"\d+\.\d+\.\d+", ver))
     ok &= say(three, f"APP_VERSION = {ver}" if three else
               f"APP_VERSION = {ver!r} — нужны ровно три числа")
+
+    covered, said = full_covers()
+    ok &= say(covered, said + ("" if covered else " — Build-Installer откажет"))
 
     # версию дублируют package.json и ресурс свойств exe: разъезд не мешает ни сборке, ни прогону,
     # он виден только в свойствах файла
@@ -4016,16 +4269,79 @@ def mc_clock_path() -> pathlib.Path:
     return _main_parent() / "sandbox" / "fix-mc-stand" / "mc_clock.py"
 
 
+def motion_cmd(root: pathlib.Path, python: str, args: tuple = (), clock: str | None = None) -> list | str:
+    """Команда motion_check дерева `root` (с часом — ключом стенда или обёрткой) или почему её нет."""
+    stand = root / "scripts" / "motion_check.py"
+    if clock and mc_knows_clock(root):
+        return [python, stand, "--clock", clock, *args]
+    if clock:
+        wrap = mc_clock_path()
+        if not wrap.is_file():
+            return f"нет обёртки часа {wrap}"
+        return [python, wrap, root, clock, *args]
+    return [python, stand, *args]
+
+
+# Свои у каждого прогона Edge, порт, профиль, серверы и файл часов, а время уходит на паузы и кадры, не на ядра.
+MOTION_RUNS = (("day", "днём", (), None), ("evening", "вечером", (), "evening"),
+               ("styles", "стили", ("--styles", "clar,sticla"), None))
+
+
+def motion_together(root: pathlib.Path, python: str, logs: dict, evening: str) -> list:
+    """Прогоны `MOTION_RUNS` разом; красный повторяется один раз в одиночку. [(ключ, код, итог, секунды)]."""
+    procs, out = [], []
+    for key, _word, args, clock in MOTION_RUNS:
+        cmd = motion_cmd(root, python, args, evening if clock else None)
+        if isinstance(cmd, str):
+            out.append((key, 2, cmd, 0.0))
+            continue
+        log = logs[key]
+        log.parent.mkdir(parents=True, exist_ok=True)
+        f = log.open("wb")
+        f.write(f"$ {' '.join(map(str, cmd))}\n(в {root}, разом с {len(MOTION_RUNS) - 1} другими)\n\n".encode())
+        f.flush()
+        procs.append((key, cmd, log, f, time.monotonic(), subprocess.Popen(
+            [str(c) for c in cmd], cwd=str(root), stdout=f, stderr=subprocess.STDOUT,
+            env=child_env({**os.environ, "NO_COLOR": "1", "PYTHONIOENCODING": "utf-8"}))))
+    for key, cmd, log, f, t0, p in procs:
+        code = p.wait()
+        f.close()
+        secs = time.monotonic() - t0
+        said = _log_tail(log)
+        if code not in (0, NOT_RUN):
+            again = log.with_name(log.stem + "-alone.log")
+            code2 = _run_logged(cmd, root, again)
+            said = (f"разом красное ({said}); в одиночку — "
+                    + ("зелёное: красное разом в журнале, сосед или шаткость" if code2 == 0
+                       else f"тоже красное ({_log_tail(again)})"))
+            code = code2
+        out.append((key, code, said, secs))
+    return out
+
+
 def cmd_motion(argv: list) -> int:
     """motion_check с аргументами стенда (`--styles`, `--only`, `--pair`…) под
     замком тяжёлых прогонов: стенд меряет время, и чужая нагрузка красит его зря.
     `--clock ЧЧ:ММ` — под поддельным часом сегодня: ключом самого стенда, а у стенда
     без него — обёрткой `mc_clock_path()`."""
     nowait, argv = _pop_flag(argv, "--no-wait")
+    together, argv = _pop_flag(argv, "--together")
     clock, argv = _pop_opt(argv, "--clock")
     python = system_python()
     if not python or not _need_bundle():
         return 2
+    if together:
+        folder = pathlib.Path(argv[0]) if argv else _runs_dir("dev-motion")
+        logs = {key: folder / f"motion-{key}.log" for key, *_ in MOTION_RUNS}
+
+        def trio() -> int:
+            t0 = time.monotonic()
+            got = motion_together(ROOT, python, logs, clock or LAND_EVENING)
+            for key, code, said, secs in got:
+                print(f"{'OK ' if code == 0 else 'RED'} {key:<8} {secs:>5.0f} с  {said}")
+            print(f"\nразом за {time.monotonic() - t0:.0f} с; журналы: {folder}")
+            return 0 if all(code == 0 for _k, code, *_ in got) else 1
+        return heavy_run(f"motion --together {folder}", not nowait, trio)
     if clock and mc_knows_clock(ROOT):
         cmd = [python, ROOT / "scripts" / "motion_check.py", "--clock", clock, *argv]
     elif clock:
@@ -4050,7 +4366,7 @@ def cmd_licenses(argv: list) -> int:
 COMMANDS = {"test": cmd_test, "mutate": cmd_mutate, "up": cmd_up,
             "check": cmd_check, "memory": cmd_memory, "bench": cmd_bench,
             "vitest": cmd_vitest, "motion": cmd_motion, "comments": cmd_comments,
-            "port": cmd_port, "wt": cmd_wt, "land": cmd_land,
+            "port": cmd_port, "wt": cmd_wt, "land": cmd_land, "full": cmd_full,
             "ci": cmd_ci, "heavy": cmd_heavy, "ci-mutate": cmd_ci_mutate, "same": cmd_same,
             "licenses": cmd_licenses}
 
