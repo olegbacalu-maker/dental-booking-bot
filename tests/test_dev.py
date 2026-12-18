@@ -10,10 +10,12 @@ import collections
 import contextlib
 import importlib
 import io
+import json
 import os
 import pathlib
 import posixpath
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -2307,6 +2309,37 @@ def _quiet(fn, *args, **kw):
     with contextlib.redirect_stdout(out):
         code = fn(*args, **kw)
     return code, out.getvalue()
+
+
+def suite_dev_ps1_lists(res: Result) -> None:
+    """dev.ps1: список через запятую без кавычек PowerShell делает массивом — до dev.py он доходит одним словом."""
+    with tempfile.TemporaryDirectory() as tmp:
+        box = pathlib.Path(tmp)
+        (box / "scripts").mkdir()
+        (box / "scripts" / "dev.py").write_text("import json, sys\nprint(json.dumps(sys.argv[1:]))\n", encoding="utf-8")
+        shutil.copy2(ROOT / "dev.ps1", box / "dev.ps1")
+        # python.exe из venv ищет pyvenv.cfg уровнем выше Scripts: связать весь venv, иначе — одну папку
+        venv = sys.prefix != sys.base_prefix
+        link = box / ".venv-desktop" / ("" if venv else "Scripts")
+        link.parent.mkdir(exist_ok=True)
+        target = sys.prefix if venv else str(pathlib.Path(sys.executable).parent)
+        made = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), target], capture_output=True, text=True)
+        try:
+            res.ok("якорь: python.exe копии на месте", made.returncode == 0 and (
+                box / ".venv-desktop" / "Scripts" / "python.exe").is_file(), made.stdout + made.stderr)
+            cmd = f"& '{box / 'dev.ps1'}' heavy x --styles clar,sticla --grid 8,15 'a b' 'c,d' -j 4"
+            r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", cmd],
+                               capture_output=True, text=True, encoding="utf-8", errors="replace")
+            got = json.loads(r.stdout.strip().splitlines()[-1]) if r.stdout.strip() else r.stderr
+            res.check("`--styles clar,sticla` и `--grid 8,15` — одним словом, прочее как было", got,
+                      ["heavy", "x", "--styles", "clar,sticla", "--grid", "8,15", "a b", "c,d", "-j", "4"])
+            r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(box / "dev.ps1"),
+                                "bench", "--skip", "a,b"], capture_output=True, text=True, encoding="utf-8")
+            res.check("через -File (строки) — как было", json.loads(r.stdout.strip() or "null"),
+                      ["bench", "--skip", "a,b"])
+        finally:
+            if link.exists():
+                os.rmdir(link)                  # снять саму связь: обход rmtree ушёл бы внутрь Python
 
 
 def suite_land_pick(res: Result) -> None:

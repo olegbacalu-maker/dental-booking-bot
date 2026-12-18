@@ -202,6 +202,7 @@ SUITES = [
      test_dev.suite_land_no_stands),
     ("Рутина: dev land выбирает стенды и мутацию по тронутому, движение разом, весь набор — отметкой перед сборкой",
      test_dev.suite_land_pick),
+    ("Рутина: dev.ps1 склеивает список через запятую, разбитый PowerShell", test_dev.suite_dev_ps1_lists),
     ("Рутина: повтор упавших наборов честен, dev ci без перезапуска, dev heavy под замком",
      test_dev.suite_retry_ci_heavy),
     # Сервера нет, секунды: CI делит движок на части и гонит мутацию по правилу —
