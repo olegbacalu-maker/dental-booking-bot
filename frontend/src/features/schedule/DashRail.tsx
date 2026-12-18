@@ -103,7 +103,7 @@ export function DashRail(
       <Agenda agenda={agenda} date={date} waitTick={waitTick} onCard={onCard}
         onCardMenu={onCardMenu} fresh={fresh} moved={moved} flow={flow} labels={labels}
         busy={busy} onFlow={onFlow} />
-      <FreeCard canvas={canvas} today={agenda.today} date={date} waitTick={waitTick}
+      <FreeCard canvas={canvas} date={date} waitTick={waitTick}
         desk={desk} busy={busy} onSlot={onSlot} />
       <DeskCard desk={desk} busy={busy} onCall={onCall} onStatus={onStatus} />
     </>
@@ -236,11 +236,12 @@ function Agenda(
 }
 
 /** «Primul loc liber»: свободный час врача по канве экрана, сегодня — по часам клиники; ниже — касса дня. */
-function FreeCard({ canvas, today, date, waitTick, desk, busy, onSlot }: {
-  canvas: DashCanvasModel; today: boolean; date: string; waitTick: number; desk: Desk; busy: boolean
+function FreeCard({ canvas, date, waitTick, desk, busy, onSlot }: {
+  canvas: DashCanvasModel; date: string; waitTick: number; desk: Desk; busy: boolean
   onSlot: (dk: string, name: string, hour: string, minute: number) => void
 }) {
-  const rows = canvas.empty ? [] : freeSlots(canvas, freeStart(date, clinicNow(clinicTz(), new Date(waitTick))))
+  const now = clinicNow(clinicTz(), new Date(waitTick))
+  const rows = canvas.empty ? [] : freeSlots(canvas, freeStart(date, now))
   const cash = desk.collect
   if (!rows.length && !cash) return null
   return (
@@ -253,7 +254,7 @@ function FreeCard({ canvas, today, date, waitTick, desk, busy, onSlot }: {
           <span className="av sm" style={{ borderColor: r.hue }}>{r.initials}</span>
           <div className="dp-free-b">
             <b>{r.name}</b>
-            <small>{r.hour === null ? T.noFree : `${today ? T.today : dm(date)} ${r.hour}`}</small>
+            <small>{r.hour === null ? T.noFree : `${now.day === date ? T.today : dm(date)} ${r.hour}`}</small>
           </div>
           <button type="button" className="dp-free-btn" disabled={busy || r.hour === null}
             aria-label={`${T.book} ${r.name} ${r.hour ?? ''}`.trim()}
