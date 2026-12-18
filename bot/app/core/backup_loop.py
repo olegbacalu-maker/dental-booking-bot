@@ -241,9 +241,11 @@ def _write_external(d: pathlib.Path, dest_dir: pathlib.Path, pw: str) -> pathlib
     except BaseException:
         bkp.drop(tmp)
         raise
-    # занятый старый архив (его открыли, синхронизирует облако) — не отказ этой копии: уйдёт в следующий раз
-    for old in sorted(dest_dir.glob(f"{AUTO_PREFIX}*.zip"))[:-KEEP_EXT]:
-        bkp.drop(old)
+    # только имена, которые пишет программа, старые по штампу; занятый (открыт, синхронизирует облако) —
+    # не отказ этой копии: уйдёт в следующий раз
+    mine = sorted(p.name for p in dest_dir.glob(f"{AUTO_PREFIX}*.zip") if _ARCHIVE.fullmatch(p.name) and p.is_file())
+    for name in mine[:-KEEP_EXT]:
+        bkp.drop(dest_dir / name)
     return final
 
 

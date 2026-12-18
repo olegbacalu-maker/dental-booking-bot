@@ -6,6 +6,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -345,6 +346,11 @@ def _ext(dest: pathlib.Path) -> list:
     return sorted(dest.glob("dentpilot-auto-*.zip"))
 
 
+def _own(dest: pathlib.Path) -> list:
+    """Архивы, которые пишет программа: ровно `dentpilot-auto-<дата>_<время>.zip`, файлы."""
+    return [p for p in _ext(dest) if re.fullmatch(r"dentpilot-auto-[0-9]{8}_[0-9]{4}\.zip", p.name) and p.is_file()]
+
+
 def _ext_shown(c: Client) -> str:
     """Дата внешней копии на экране: архив ложится раньше, чем цикл запомнит дату."""
     return _wait(lambda: _auto(c)["ext_at"])
@@ -423,16 +429,29 @@ def suite_schedule(res: Result) -> None:
                 for i in range(10):
                     (dest / f"dentpilot-auto-2020010{i}_0000.zip").write_bytes(b"old")
                 (dest / "dentpilot-backup-manual.zip").write_bytes(b"manual")
+                # файлы человека, облака или Windows с тем же началом имени: и старые, и «новее» своих
+                alike = ("dentpilot-auto-vechi.zip", "dentpilot-auto-20200101_0000 (1).zip",
+                         "dentpilot-auto-20200101_0000 - Copie.zip", "dentpilot-auto-2019 decembrie.zip",
+                         "dentpilot-auto-0-important.zip", "dentpilot-auto-20200101_0000.zip.zip")
+                for n in alike:
+                    (dest / n).write_bytes(b"al meu")
+                (dest / "dentpilot-auto-20991231_2359.zip").mkdir()
+                before = {p.name for p in _own(dest)}
                 clock.set(start + timedelta(hours=50))
                 # ждать ТОГО, что проверяется: ротация удаляет лишние по одному, и ожидание ухода
                 # самого старого попадало в её середину; число — один раз
                 def _rotated() -> int:
-                    n = len(_ext(dest))        # меньше 7 не бывает: 0 = «ещё идёт»
+                    n = len(_own(dest))        # меньше 7 не бывает: 0 = «ещё идёт»
                     return n if n <= 7 else 0
-                n_rot = _wait(_rotated) or len(_ext(dest))
-                res.ok("ротация держит не больше KEEP_EXT своих архивов", n_rot <= 7, f"{n_rot}")
+                n_rot = _wait(_rotated) or len(_own(dest))
+                res.check("ротация держит ровно KEEP_EXT своих архивов: чужое места не занимает", n_rot, 7)
                 res.ok("ручной архив в той же папке ротация не трогает",
                        (dest / "dentpilot-backup-manual.zip").exists())
+                res.check("чужое с тем же началом имени ротация не трогает",
+                          [n for n in alike if not (dest / n).is_file()], [])
+                kept = {p.name for p in _own(dest)}
+                res.ok("ушли самые старые по штампу", max(before - kept) < min(kept), f"ушли {sorted(before - kept)}, остались {sorted(kept)}")
+                (dest / "dentpilot-auto-20991231_2359.zip").rmdir()
                 # -- выключение --
                 res.check("выключить — пустая папка", c.post_json(
                     "/api/settings/backup/auto", {"folder": "", "password": ""}).msg, "ok_bkp_off")
