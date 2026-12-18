@@ -32,6 +32,7 @@ from odo_shots import CDP, Page, login_cookie, start_edge  # noqa: E402
 
 SIZE = (1366, 768)
 LIVE_S = 12            # период опроса живого канала (services/live.ts › LIVE_MS)
+EDGE_MIN = 15          # шаг стартов «Primul loc liber» (eng.OFFER_STEP): на его границе конверт меняется законно
 SCENARIOS = ("idle", "dialog", "status", "menu", "toast", "reduce", "leave", "close", "move", "stats", "print", "plan", "licente",
              "tile", "event", "agenda", "focus", "tarife", "picker", "pimport", "patient", "answer", "nextvisit", "nextvisit-busy", "wa", "wa-noaddr", "notices-row", "bell",
              "list-book",
@@ -393,7 +394,10 @@ class Run:
     def js(self, expr: str):
         return self.page.js(expr)
 
+    loaded: datetime | None = None
+
     def home(self) -> None:
+        self.loaded = datetime.now(TZ)
         self.cdp.cmd("Network.setCookie", name="admin_auth", value=login_cookie(self.url), url=self.url + "/")
         self.page.size(*SIZE)
         self.page.go("/admin")
@@ -432,10 +436,16 @@ class Run:
     def idle(self, polls: int) -> None:
         span = polls * LIVE_S + 3
         now = datetime.now(TZ)
-        left = (30 - now.minute % 30) * 60 - now.second
+        ago = (now.minute % EDGE_MIN) * 60 + now.second + now.microsecond / 1e6
+        left = EDGE_MIN * 60 - ago
         if left < span + 5:
-            print(f"  … до границы получаса {left} с — жду её: на ней сервер законно меняет конверт")
+            print(f"  … до границы четверти часа {int(left)} с — жду её: на ней сервер законно меняет конверт")
             time.sleep(left + 3)
+            self.home()
+        elif self.loaded and now - timedelta(seconds=ago) >= self.loaded:
+            # страница открыта до границы: первый опрос после неё законно принесёт новый конверт
+            print(f"  … граница четверти часа прошла {int(ago)} с назад, страница старше — открываю заново")
+            time.sleep(max(0.0, 3 - ago))
             self.home()
         self.js("__mc.sample = null; __mc.reset(); 1")
         self.cdp.drain(span)
