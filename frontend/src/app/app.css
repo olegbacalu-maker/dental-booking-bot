@@ -2234,6 +2234,7 @@ dialog.dp-oss { width: 1060px; }
 .dp-med .dp-med-m { font-size: var(--fs-body); font-weight: 600; }
 .dp-med-m .t { overflow: hidden; text-overflow: ellipsis; }
 .dp-med-m .n { color: var(--text2); font-variant-numeric: tabular-nums; }
+.dp-med-b.part .dp-med-m .n { color: inherit; font-weight: 500; }
 .dp-med-m svg { width: 17px; height: 17px; flex: none; color: var(--teal-d); }
 .dp-med-m svg:last-child { width: 12px; height: 12px; margin-left: auto; color: var(--text3); }
 .dp-med-x { flex: 0 0 30px; display: grid; place-items: center; padding: 0; }
@@ -2254,6 +2255,17 @@ dialog.dp-oss { width: 1060px; }
 }
 .dp-med .dp-med-h button:hover { background: var(--fill); }
 .dp-med .dp-med-h button:focus-visible, .dp-med .only:focus-visible { box-shadow: var(--ring); }
+.dp-med-g { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 8px 10px; margin-bottom: 6px; border-bottom: 1px solid var(--line2); }
+.dp-med .dp-med-g button {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 30px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--panel); font-size: var(--fs-m); font-weight: 600;
+}
+.dp-med-g .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dp-med-g .n { color: var(--text3); font-weight: 500; font-variant-numeric: tabular-nums; }
+.dp-med .dp-med-g button:hover { border-color: var(--teal); }
+.dp-med .dp-med-g button:focus-visible { box-shadow: var(--ring); }
+.dp-med .dp-med-g button.on { background: var(--teal-soft); border-color: var(--teal); color: var(--teal-d); }
+.dp-med-g .on .n { color: inherit; }
 .dp-med-l { display: grid; max-height: max(140px, calc(100vh - 290px)); overflow: hidden auto; }
 @media (min-width: 900px) {
   .dp-med-pop.two { width: 676px; }
@@ -2292,7 +2304,17 @@ dialog.dp-oss { width: 1060px; }
   .dp-med-r:hover .only, .dp-med .only:focus-visible { opacity: 1; }
   .dp-med-r:hover .hrs, .dp-med-r:has(.only:focus-visible) .hrs { visibility: hidden; }
 }
-.dp-med-f { margin: 8px 8px 0; padding: 9px 0 3px; border-top: 1px solid var(--line2); color: var(--text2); font-size: var(--fs-s); }
+.dp-med-f {
+  display: flex; align-items: baseline; gap: 12px; margin: 8px 8px 0; padding: 9px 0 3px; border-top: 1px solid var(--line2);
+  color: var(--text2); font-size: var(--fs-s);
+}
+/* ссылка подвала — текстом, а не кнопкой ряда `.nav a` */
+.nav .dp-med-f a, .nav .dp-med-f a:hover {
+  height: auto; margin-left: auto; padding: 0; border: 0; background: none; box-shadow: none; transform: none;
+  color: var(--teal-d); font-size: inherit; font-weight: 600;
+}
+.nav .dp-med-f a:hover { text-decoration: underline; }
+.nav .dp-med-f a:focus-visible { border-radius: var(--r-s); box-shadow: var(--ring); }
 
 /* пустой день: карточка поверх сетки без событий мыши — слоты под ней живые */
 .dp-empty-day {
@@ -2897,6 +2919,56 @@ dialog.dp-oss { width: 1060px; }
 .dp-react-root .dp-doc-addbtn { width: auto; flex: none; }
 .dp-react-root .dp-doc-hint { margin: 0; font-size: var(--fs-m); line-height: 19px; color: var(--text2); }
 .dp-react-root .dp-doc-hint b { color: var(--text); }
+/* группы врачей: строка групп, правка под ней */
+.dp-react-root .dp-grp { padding: 16px 20px; margin-bottom: 20px; }
+.dp-react-root .dp-grp-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.dp-react-root .dp-grp-top h2 { margin: 0 6px 0 0; font-size: var(--fs-h3); font-weight: 600; }
+.dp-react-root .dp-grp-top .dp-btn { width: auto; }
+.dp-react-root .dp-grp-top .dp-btn.on { border-color: var(--teal); color: var(--teal-d); background: var(--teal-soft); }
+.dp-react-root .dp-grp-b {
+  display: inline-flex; align-items: center; gap: 8px; max-width: 100%; height: 40px; padding: 0 12px 0 8px;
+  border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--panel); color: var(--text);
+  font: inherit; font-size: var(--fs-body); font-weight: 600; cursor: pointer;
+}
+.dp-react-root .dp-grp-b:hover { border-color: var(--teal); }
+.dp-react-root .dp-grp-b:focus-visible { outline: none; box-shadow: var(--ring); }
+.dp-react-root .dp-grp-b:disabled { opacity: .5; cursor: default; }
+.dp-react-root .dp-grp-b .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dp-react-root .dp-grp-b .n { color: var(--text2); font-weight: 500; font-variant-numeric: tabular-nums; }
+.dp-react-root .dp-grp-b > svg { flex: none; width: 15px; height: 15px; color: var(--text3); }
+.dp-react-root .dp-grp-b.on { background: var(--teal-soft); border-color: var(--teal); color: var(--teal-d); }
+.dp-react-root .dp-grp-b.on .n, .dp-react-root .dp-grp-b.on > svg { color: inherit; }
+.dp-react-root .dp-grp-faces { display: inline-flex; flex: none; }
+.dp-react-root .dp-grp-av {
+  flex: none; width: 26px; height: 26px; display: grid; place-items: center; overflow: hidden; box-sizing: border-box;
+  border: 2px solid var(--line); border-radius: 50%; background: var(--panel); color: var(--text);
+  font-size: var(--fs-micro); font-weight: 700;
+}
+.dp-react-root .dp-grp-av img { width: 100%; height: 100%; object-fit: cover; }
+.dp-react-root .dp-grp-faces .dp-grp-av + .dp-grp-av { margin-left: -6px; }
+.dp-react-root .dp-grp-av.more { border-color: var(--panel); background: var(--fill); color: var(--text2); }
+.dp-react-root .dp-grp-hint { margin: 10px 0 0; font-size: var(--fs-m); line-height: 19px; color: var(--text2); }
+.dp-react-root .dp-grp-edit { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line2); }
+.dp-react-root .dp-grp-f { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; padding: 0; border: 0; font-size: var(--fs-m); color: var(--text2); }
+.dp-react-root .dp-grp-f .dp-fld { max-width: 280px; }
+.dp-react-root .dp-grp-f legend { padding: 0; margin-bottom: 4px; }
+.dp-react-root .dp-grp-docs { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.dp-react-root .dp-grp-doc {
+  display: flex; align-items: center; gap: 10px; min-width: 0; height: 46px; padding: 0 10px; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel); color: var(--text); cursor: pointer;
+}
+.dp-react-root .dp-grp-doc:has(input:focus-visible) { box-shadow: var(--ring); }
+.dp-react-root .dp-grp-doc input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--teal); }
+.dp-react-root .dp-grp-doc input:focus-visible { outline: none; }
+.dp-react-root .dp-grp-doc .tx { min-width: 0; line-height: 1.25; }
+.dp-react-root .dp-grp-doc .tx > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dp-react-root .dp-grp-doc .tx > span { font-size: var(--fs-body); font-weight: 600; }
+.dp-react-root .dp-grp-doc .tx > small { font-size: var(--fs-s); color: var(--text2); }
+.dp-react-root .dp-grp-doc.on { background: var(--teal-soft); border-color: var(--teal-line); }
+.dp-react-root .dp-grp-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dp-react-root .dp-grp-acts .dp-btn { width: auto; }
+.dp-react-root .dp-grp-need { font-size: var(--fs-s); color: var(--text2); }
+.dp-react-root .dp-grp-acts .dp-grp-del { margin-left: auto; border-color: var(--red); color: var(--red-t); }
 
 /* ---- Pacienți: шапка, карточка фильтров, таблица, предпросмотр, KPI ----
    .pl-search, .pl-empty, .pl-pag и .pp-* описаны в panel.css — здесь они дорисовываются под экран. */

@@ -8,8 +8,8 @@ import { screenRoute } from '../../hooks/useRouteLoad'
 import { ApiError } from '../../types/api'
 import { DayScreen, loadDay } from './DayScreen'
 import type { DashBlock, DashCanvasModel } from './dash'
-import type { DayModel } from './day'
-import { orAll, pickCanvas, pickRows, readPick, remembered, savePick, showDoctor } from './docPick'
+import type { DayGroup, DayModel } from './day'
+import { groupOf, orAll, pickCanvas, pickOf, pickRows, readPick, remembered, savePick, showDoctor } from './docPick'
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
 vi.mock('../../services/api', async (importOriginal) => {
@@ -45,6 +45,7 @@ const column = (dk: string, more = 0): DashCanvasModel['columns'][number] => {
 /** Сервер дня: общий — все колонки, день врача — одна; лишние записи врачей — `more`. */
 let more: Record<string, number> = {}
 let staff = ALL
+let groups: DayGroup[] = []
 const dayModel = (date: string, only = ''): DayModel => {
   const dks = only ? [only] : staff
   const columns = dks.map((dk) => column(dk, more[dk]))
@@ -63,7 +64,7 @@ const dayModel = (date: string, only = ''): DayModel => {
     list: dks.filter((dk) => dk !== 'd6').map((dk) => ({ id: Number(dk[1]), is_note: false, time: '09:00', name: `Pacient ${dk[1]}`, age: 40,
       phone: '', service: '', urgent: false, comment: '', comment_cut: '', doctor: NAMES[dk]!, source: 'panel', source_label: '',
       status: 'confirmed', status_view: 'confirmed', status_label: 'Confirmat', reminded: false, reminded_sms: false, rec: false })),
-    filter: null,
+    filter: null, groups,
   } as unknown as DayModel
 }
 const ok = <T,>(data: T) => ({ data, code: 'ok', text: 'Programare adăugată', tone: 'ok' as const })
@@ -75,6 +76,7 @@ const serve = (url: string) => {
 beforeEach(() => {
   more = {}
   staff = ALL
+  groups = []
   localStorage.clear()
   get.mockImplementation((url: string) => (url.startsWith('/schedule/day?') || url === '/schedule/day'
     ? serve(url) : Promise.reject(new ApiError({ kind: 'network', detail: '' }, 'net'))))
@@ -84,8 +86,8 @@ afterEach(() => { cleanup(); get.mockReset(); post.mockReset(); vi.restoreAllMoc
 
 /* оба адреса дня — одним деревом и одним компонентом, как в App: переход между ними экран не пересоздаёт */
 const Day = () => <DayScreen doctor={useParams().dk ?? ''} navigate={() => {}} />
-const open = async (url = `/admin/all?date=${DAY}`, sees = true) => {
-  const node = { shell: { identity: { can: { schedule_all: sees }, doctor: sees ? '' : 'd2' } } } as unknown as MountNode
+const open = async (url = `/admin/all?date=${DAY}`, sees = true, clinic = false) => {
+  const node = { shell: { identity: { can: { schedule_all: sees, settings: false, clinic }, doctor: sees ? '' : 'd2' } } } as unknown as MountNode
   const router = createMemoryRouter([{
     id: 'doc', loader: () => node, hydrateFallbackElement: <i />,
     children: [screenRoute('/admin/all', <Day />, loadDay), screenRoute('/admin/doctor/:dk', <Day />, loadDay)],
@@ -480,6 +482,168 @@ describe('запись скрытому врачу', () => {
     keep('d1', 'd2', 'd3', 'd4', 'd5')
     showDoctor('d6', docs)
     expect(localStorage.getItem('dp_docs')).toBeNull()
+  })
+})
+
+describe('группы клиники', () => {
+  const CHIR = { id: 'g1', name: 'Chirurgie', doctors: ['d5', 'd2', 'd3'] }
+  const ETAJ = { id: 'g2', name: 'Etaj 1', doctors: ['d1', 'd2', 'd9'] }
+  beforeEach(() => { groups = [CHIR, ETAJ, { id: 'g3', name: 'Nimeni', doctors: ['d9'] }] })
+  const chips = () => Array.from(pop()!.querySelectorAll('.dp-med-g button')).map((b) => b.textContent)
+  const chip = (name: string) => fireEvent.click(within(pop()!).getByRole('button', { name: new RegExp(`^${name}`) }))
+  const keepGroup = (g: string, ...plus: string[]) => localStorage.setItem('dp_docs', JSON.stringify({ g, plus }))
+
+  it('в окошке — кнопки групп с числом врачей этого дня; группы без них нет', async () => {
+    await open()
+    await openPop()
+    expect(chips()).toEqual(['Chirurgie3', 'Etaj 12'])
+    expect(within(pop()!).getByRole('group', { name: 'Grupuri de medici' })).toBeTruthy()
+  })
+
+  it('щелчок по группе: её врачи сразу, окошко закрыто, на кнопке имя и число, память — номер группы', async () => {
+    await open()
+    await openPop()
+    get.mockClear()
+    chip('Chirurgie')
+    expect(pop()).toBeNull()
+    expect(cols()).toEqual(['d2', 'd3', 'd5'])
+    expect(label()).toBe('Chirurgie3')
+    expect(main()?.title).toBe('Dr. Doi, Dr. Trei, Dr. Cinci')
+    expect(cross()).toBeTruthy()
+    expect(document.activeElement).toBe(main())
+    expect(readPick()).toEqual({ g: 'g1', plus: [] })
+    expect(get).not.toHaveBeenCalled()
+    await openPop()
+    expect(within(pop()!).getByRole('button', { name: /^Chirurgie/ }).getAttribute('aria-pressed')).toBe('true')
+    expect(ticked()).toBe(3)
+  })
+
+  it('F5 — та же группа; состав сменили в настройках — экран показывает новый', async () => {
+    keepGroup('g1')
+    await open()
+    expect(cols()).toEqual(['d2', 'd3', 'd5'])
+    cleanup()
+    groups = [{ ...CHIR, doctors: ['d1', 'd4'] }]
+    await open()
+    expect(cols()).toEqual(['d1', 'd4'])
+    expect(label()).toBe('Chirurgie2')
+  })
+
+  it('галочка сверх группы — «Chirurgie +1»; снятая галочка врача группы — свой набор', async () => {
+    keepGroup('g1')
+    await open()
+    await openPop()
+    fireEvent.click(box('d6'))
+    expect(label()).toBe('Chirurgie+1')
+    expect(within(pop()!).getByRole('button', { name: /^Chirurgie/ }).getAttribute('aria-pressed')).toBe('true')
+    esc()
+    expect(cols()).toEqual(['d2', 'd3', 'd5', 'd6'])
+    expect(readPick()).toEqual({ g: 'g1', plus: ['d6'] })
+    cleanup()
+    await open()
+    expect(label()).toBe('Chirurgie+1')
+    await openPop()
+    fireEvent.click(box('d2'))
+    expect(label()).toBe('3 din 6 medici')
+    esc()
+    expect(readPick()).toEqual(['d3', 'd5', 'd6'])
+  })
+
+  it('крестик — все врачи, группа забыта', async () => {
+    keepGroup('g1', 'd6')
+    await open()
+    fireEvent.click(cross()!)
+    expect(cols()).toEqual(ALL)
+    expect(localStorage.getItem('dp_docs')).toBeNull()
+  })
+
+  it.each([['удалили', 'g7'], ['ушли все её врачи', 'g3']])('группу %s — «Toți medicii», сетка не пустеет', async (_, g) => {
+    keepGroup(g, 'd2', 'd3')
+    await open()
+    expect(cols()).toEqual(ALL)
+    expect(label()).toBe('Toți medicii6')
+  })
+
+  it('в группе один врач этого дня — щелчок открывает его день', async () => {
+    groups = [{ id: 'g4', name: 'Ortodonție', doctors: ['d6', 'd9'] }]
+    const router = await open()
+    await openPop()
+    chip('Ortodonție')
+    await went(router, `/admin/doctor/d6?date=${DAY}`, ['d6'])
+    expect(localStorage.getItem('dp_docs')).toBeNull()
+  })
+
+  it('со дня врача: щелчок по группе — общий день с группой', async () => {
+    const router = await open(`/admin/doctor/d4?date=${DAY}`)
+    await openPop()
+    chip('Etaj 1')
+    expect(cols()).toEqual(['d1', 'd2'])
+    await went(router, `/admin/all?date=${DAY}`, ['d1', 'd2'])
+    expect(label()).toBe('Etaj 12')
+    expect(readPick()).toEqual({ g: 'g2', plus: [] })
+  })
+
+  it('«Grupuri ›» — только тому, кто правит настройки клиники', async () => {
+    await open()
+    await openPop()
+    expect(within(pop()!).queryByRole('link')).toBeNull()
+    cleanup()
+    await open(`/admin/all?date=${DAY}`, true, true)
+    await openPop()
+    expect(within(pop()!).getByRole('link', { name: 'Grupuri ›' }).getAttribute('href')).toBe('/admin/medici')
+  })
+
+  it('без групп у клиники окошко прежнее', async () => {
+    groups = []
+    await open()
+    await openPop()
+    expect(pop()!.querySelector('.dp-med-g')).toBeNull()
+  })
+
+  it('учётка без права на весь журнал: память группы не тронута', async () => {
+    keepGroup('g1')
+    await open(`/admin/all?date=${DAY}`, false)
+    expect(cols()).toEqual(ALL)
+    expect(readPick()).toEqual({ g: 'g1', plus: [] })
+  })
+
+  it('запись врачу вне группы с другого экрана — «+1»', () => {
+    const docs = ALL.map((id) => ({ id }))
+    keepGroup('g1')
+    showDoctor('d6', docs, groups)
+    expect(readPick()).toEqual({ g: 'g1', plus: ['d6'] })
+    showDoctor('d2', docs, groups)
+    expect(readPick()).toEqual({ g: 'g1', plus: ['d6'] })
+  })
+
+  it('окно записи без групп: врач ложится к группе, день его показывает', () => {
+    const docs = ALL.map((id) => ({ id }))
+    keepGroup('g1')
+    showDoctor('d6', docs)
+    expect(readPick()).toEqual({ g: 'g1', plus: ['d6'] })
+    expect(remembered(readPick(), docs, groups)).toContain('d6')
+    showDoctor('d6', docs)
+    showDoctor('d9', docs)
+    expect(readPick()).toEqual({ g: 'g1', plus: ['d6'] })
+  })
+
+  it('правила: память, набор из группы, надпись', () => {
+    const docs = ALL.map((id) => ({ id }))
+    expect(remembered({ g: 'g1', plus: ['d1', 'd9'] }, docs, groups)).toEqual(['d1', 'd2', 'd3', 'd5'])
+    expect(remembered({ g: 'g1', plus: [] }, docs)).toEqual([])
+    expect(pickOf(['d2', 'd3'], docs, groups, { g: 'g1', plus: [] })).toEqual(['d2', 'd3'])
+    expect(pickOf(ALL, docs, groups, { g: 'g1', plus: [] })).toEqual([])
+    expect(pickOf(['d5', 'd2', 'd3', 'd4'], docs, groups, ['d2'])).toEqual(['d2', 'd3', 'd4', 'd5'])
+    expect(groupOf(['d2', 'd3', 'd5'], { g: 'g1', plus: [] }, docs, groups)).toEqual({ id: 'g1', name: 'Chirurgie', n: 3, plus: 0 })
+    expect(groupOf([], { g: 'g1', plus: [] }, docs, groups)).toBeNull()
+    for (const raw of ['{"g":5}', '{"plus":["d1"]}']) {
+      localStorage.setItem('dp_docs', raw)
+      expect(readPick()).toEqual([])
+    }
+    localStorage.setItem('dp_docs', '{"g":"g1","plus":"d2"}')
+    expect(readPick()).toEqual({ g: 'g1', plus: [] })
+    savePick({ g: 'g1', plus: [] })
+    expect(localStorage.getItem('dp_docs')).toBe('{"g":"g1","plus":[]}')
   })
 })
 

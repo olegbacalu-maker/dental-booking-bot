@@ -18,6 +18,7 @@ from ... import update as upd
 from ...core import backup_loop, dbkey, notices, plink_loop, restore, sms_loop, theme
 from ...core import recall as crecall
 from ...core import sms_plan as splan
+from ...core import doctor_groups as dgroups
 from ...core import plan_tpl as ptpl
 from ...core import prices
 from ...core import clinic_log
@@ -601,6 +602,39 @@ async def api_plan_templates_save(request: Request):
     if err is not None:
         return msg_json(False, "save_err", status=500)
     return msg_json(True, "ok_set", data=_plan_templates_data(created))
+
+
+def _groups_data(created: list[str] | None = None) -> dict:
+    return {"groups": dgroups.catalog(), "created": created or [],
+            "max": {"name": dgroups.NAME_MAX, "groups": dgroups.GROUPS_MAX, "doctors": dgroups.DOCS_MIN}}
+
+
+@router.get("/api/settings/doctor-groups")
+async def api_doctor_groups_get(request: Request):
+    if (deny := api_require(request, PERM_CLINIC)) is not None:
+        return deny
+    return msg_json(True, data=_groups_data())
+
+
+@router.post("/api/settings/doctor-groups")
+async def api_doctor_groups_save(request: Request):
+    """Тело — только тронутое: `groups: {id: {name?, doctors?}}`, `new: [{name, doctors}]`, `deleted: [id]`."""
+    if (deny := api_require(request, PERM_CLINIC)) is not None:
+        return deny
+    body = await api_body(request)
+    if body is None:
+        return msg_json(False, "bad_grp", status=422)
+    try:
+        err, created = dgroups.store(body)
+    except ValueError as e:
+        if str(e) == "dup":
+            return msg_json(False, "dup_grp", status=422, field="name")
+        return msg_json(False, "bad_grp", status=422, field=str(e) if str(e) in ("name", "doctors") else "")
+    except (KeyError, TypeError, AttributeError):
+        return msg_json(False, "bad_grp", status=422)
+    if err is not None:
+        return msg_json(False, "save_err", status=500)
+    return msg_json(True, "ok_set", data=_groups_data(created))
 
 
 # ---------- вид клиники ----------

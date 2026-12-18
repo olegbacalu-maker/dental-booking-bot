@@ -269,7 +269,7 @@ _CFG_WRITERS = {
     "app/modules/settings/api.py:api_backup_auto", "app/modules/settings/api.py:api_sms_save",
     "app/modules/settings/routes.py:_logo_action",
     "app/modules/doctors/routes.py:_save_cfg", "app/modules/doctors/routes.py:_save_doctor",
-    "app/core/tarife.py:store",
+    "app/core/tarife.py:store", "app/core/doctor_groups.py:store",
 }
 
 # Летопись правки профиля (`core/clinic_log.chronicle`): кто кладёт в профиль шапку, часы или

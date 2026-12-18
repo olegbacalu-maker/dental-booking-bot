@@ -90,6 +90,7 @@ import test_perio  # noqa: E402
 import test_pimport  # noqa: E402
 import test_perio_api  # noqa: E402
 import test_pin  # noqa: E402
+import test_doctor_groups  # noqa: E402
 import test_plan_tpl  # noqa: E402
 import test_tarife  # noqa: E402
 import test_plan_insert  # noqa: E402
@@ -575,6 +576,9 @@ SUITES = [
     ("Шаблоны плана: экран настроек — тронутое, отказы, id, прайс", test_plan_tpl.suite_settings),
     ("Шаблоны плана: ни один писатель clinic.json их не стирает", test_plan_tpl.suite_writers),
     ("Шаблоны плана: права — директор и регистратура, хаб по своим плиткам", test_plan_tpl.suite_rights),
+    ("Группы врачей: дверь настроек, отказы, номер, права", test_doctor_groups.suite_door),
+    ("Группы врачей: в модели дня — работающие врачи, архивный переживает правку", test_doctor_groups.suite_day),
+    ("Группы врачей: профиль, правленный руками", test_doctor_groups.suite_hand_edited),
     ("Прайс: профиль 2.20.0 читается и пересохраняется тождественно", test_tarife.suite_identity),
     ("Прайс: два экрана одного списка, агенда не берёт строк только прайса", test_tarife.suite_views),
     ("Прайс: импорт таблицы с предпросмотром, выгрузка обратно", test_tarife.suite_import),

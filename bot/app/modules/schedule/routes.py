@@ -12,6 +12,7 @@ from ... import db
 from ... import engine as eng
 from ...core.auth import _guard, local_only, request_user
 from ...core import book, forms, pdf
+from ...core import doctor_groups as dgroups
 from ...core import lab as clab
 from ...core import stock as cstock
 from ...core import waitlist as cwait
@@ -225,6 +226,8 @@ async def _day_model(d: date, doctor: str = "", f: str = "",
                                   base=f"/admin/doctor/{doctor}" if doctor else "/admin/all",
                                   busy=await _busy_days(d, one))
     m["notice"] = _notice(scope)
+    # группы выбирает тот, кто видит весь журнал: врачу выбирать не из кого
+    m["groups"] = dgroups.live() if scope is None else []
     return m
 
 
