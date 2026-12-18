@@ -2,7 +2,7 @@ import { createRef } from 'react'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DashCanvas } from './DashCanvas'
-import { STAT_W, TIME_W, clinicNow, statCut, timeEndYields, toothCovers } from './dashFx'
+import { STAT_W, TIME_W, checkLost, clinicNow, statCut, timeEndYields, toothCovers } from './dashFx'
 import type { DashBlock, DashCanvasModel } from './dash'
 
 /* Плитка визита вида C: палочка категории внутри, фамилия отдельно от имени, галочка вместо «finalizată»,
@@ -174,6 +174,87 @@ describe('плитка C — замер', () => {
       <span class="stat">a venit</span></span><b>Popa Ion</b></div>`)
     expect(statCut(a)).toBe(false)
     expect(timeEndYields(a)).toBe(false)
+  })
+
+  it('галочку после начала съело многоточие строки услуги — она потеряна; влезла с местом под «…» — нет', () => {
+    geometry()
+    const svc = (ck: string, sw = 120) => el(`<div class="gappt done" data-w="70"><small data-w="60" data-sw="${sw}"
+      data-r="0,60,16,32" style="text-overflow:ellipsis;font-size:13px"><span class="gt">08:00<span class="gck"
+      data-w="10" ${ck}></span> · 60′ · </span>Igienizare</small></div>`)
+    expect(checkLost(svc('data-r="40,50,16,32"'))).toBe(true)
+    expect(checkLost(svc('data-r="30,40,16,32"'))).toBe(false)
+    expect(checkLost(svc('data-r="40,50,16,32"', 60))).toBe(false)
+  })
+
+  it('многоточие прячет значок по его полю: правое поле галочки — в счёт', () => {
+    geometry()
+    const svc = (mr: string) => el(`<div class="gappt done" data-w="70"><small data-w="60" data-sw="120"
+      data-r="0,60,16,32" style="text-overflow:ellipsis;font-size:13px"><span class="gt">08:00<span class="gck"
+      data-w="10" data-r="36,46,16,32" style="margin-right:${mr}"></span> · 60′ · </span>Igienizare</small></div>`)
+    expect(checkLost(svc('4px'))).toBe(true)
+    expect(checkLost(svc('0px'))).toBe(false)
+  })
+
+  it('галочку унёс перенос строки интервала или она за краем строки — потеряна', () => {
+    geometry()
+    const head = (ck: string) => el(`<div class="gappt done" data-w="70"><span class="gl1" data-w="52"
+      data-r="12,64,0,16"><span class="gtm" data-w="40">08:00</span><span class="gck" data-w="10" ${ck}></span></span></div>`)
+    expect(checkLost(head('data-r="56,66,0,16"'))).toBe(true)
+    expect(checkLost(head('data-r="12,22,16,32"'))).toBe(true)
+    expect(checkLost(head('data-r="52,62,0,16"'))).toBe(false)
+  })
+
+  it('без галочки, у одной строки (slim) и в jsdom без ширин — нечего переносить', () => {
+    geometry()
+    expect(checkLost(el('<div class="gappt" data-w="70"><span class="gl1" data-w="52" data-r="12,64,0,16"></span></div>')))
+      .toBe(false)
+    expect(checkLost(el(`<div class="gappt done slim" data-w="70"><span class="gl1" data-r="0,0,0,0"><span class="gck"
+      data-w="10" data-r="80,90,0,16"></span></span></div>`))).toBe(false)
+    vi.restoreAllMocks()
+    expect(checkLost(el('<div class="gappt done"><span class="gl1"><span class="gck"></span></span></div>'))).toBe(false)
+  })
+
+  /* галочка за краем строки, пока плитка не в `ck-low` (`below` — и в ней); `tall` — в `ck-low` блок переполнен */
+  function ckGeometry(o: { lost: boolean, below?: boolean, tall?: boolean }) {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function r(this: Element) {
+      const ck = this.classList.contains('gck')
+      const off = o.lost && (o.below || !this.closest('.ck-low'))
+      const right = ck ? (off ? 70 : 40) : this.matches('.gappt > .gl1, .gappt > small') ? 60 : 0
+      return { left: ck ? right - 10 : 0, right, top: 0, bottom: 16, width: ck ? 10 : right, height: 16, x: 0, y: 0,
+        toJSON: () => ({}) }
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function w(this: HTMLElement) {
+      return this.classList.contains('gck') ? 10 : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function h(this: HTMLElement) {
+      const c = this.classList
+      return o.tall && c.contains('gappt') && c.contains('ck-low') && !c.contains('slim') ? 70 : 0
+    })
+  }
+  const done = () => show([appt({ status: 'done', status_label: 'finalizată' })])
+  const low = () => tile(1).classList.contains('ck-low')
+
+  it('потерянная галочка уводит плитку в `ck-low`, найденная — нет', () => {
+    ckGeometry({ lost: true })
+    done()
+    expect(low()).toBe(true)
+    cleanup()
+    vi.restoreAllMocks()
+    ckGeometry({ lost: false })
+    done()
+    expect(low()).toBe(false)
+  })
+
+  it('`ck-low` не держится, если внизу галочки тоже не видно или плитка из-за неё ушла на ступень ниже', () => {
+    ckGeometry({ lost: true, below: true })
+    done()
+    expect(low()).toBe(false)
+    cleanup()
+    vi.restoreAllMocks()
+    ckGeometry({ lost: true, tall: true })
+    done()
+    expect(low()).toBe(false)
+    expect(tile(1).classList.contains('slim')).toBe(false)
   })
 
   it('галочку завершённого всплывший зуб не накрывает, как и слово статуса', () => {

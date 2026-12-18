@@ -702,6 +702,13 @@
    .gappt.thin:not(.slim):not(.gnote){--pl-c:12px}
    .gappt.st-dot .gl1{column-gap:4px}
    .gappt.thin .gck svg{width:10px;height:10px}
+   /* `ck-low` (замер): после времени галочке места нет — «имя впереди» ставит её в строку статуса, «время впереди» —
+      в начало строки услуги; высота строки у `.gt` — ноль, иначе её 16 px растят строку на 4 px */
+   html:not([data-card="time"]) .gappt.ck-low:not(.slim):not(.tiny):not(.bare):not(.gnote) .gl1 .gck{display:inline-flex;margin:0}
+   html:not([data-card="time"]) .gappt.ck-low:not(.slim):not(.tiny):not(.bare):not(.gnote) .gt .gck,
+   [data-card="time"] .gappt.ck-low:not(.slim):not(.tiny):not(.bare):not(.gnote) .gl1 .gck{display:none}
+   [data-card="time"] .gappt.ck-low:not(.slim):not(.tiny):not(.bare):not(.gnote) .gt{display:inline;font-size:0;line-height:0}
+   [data-card="time"] .gappt.ck-low:not(.slim):not(.tiny):not(.bare):not(.gnote) .gt .gck{margin:0 4px 0 0}
    /* метка бланков в углу стоит над текстом: её место в строке держится полем */
    html .gcol .gappt.gappt.gappt.slim.pen-corner:not(.tiny):not(.gnote){padding-right:22px}
    html .gcol .gappt.gappt.gappt.slim.pen-corner:not(.tiny):not(.thin):not(.gnote):has(> .stt){padding-right:42px}
