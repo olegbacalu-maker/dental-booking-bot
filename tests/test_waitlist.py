@@ -686,6 +686,11 @@ def _offer_sends(stand: OfferStand, oid: int) -> dict:
     return out
 
 
+def _wave(d: pathlib.Path, oid: int) -> int:
+    """Номер волны места в базе: он ложится после последней SMS волны, а облако видит SMS раньше."""
+    return ts._rows(d, "SELECT wave FROM slot_offers WHERE id = ?", oid)[0]["wave"]
+
+
 def _moved_sends(stand: OfferStand) -> list:
     return [(x["json"]["idem"], x["json"]["text"]) for x in stand.sends if x["json"].get("kind") == "changed"]
 
@@ -754,7 +759,8 @@ def suite_sms(res: Result) -> None:
             time.sleep(1.0)
             res.ok("до конца паузы ни кода, ни SMS", not stand.issued and not stand.sends, repr(stand.issued))
             clock.set(T0.replace(minute=11))
-            res.ok("пауза прошла — три SMS", ts._wait(lambda: len(_offer_sends(stand, oid)) >= 3), repr(stand.sends))
+            res.ok("пауза прошла — три SMS", ts._wait(lambda: len(_offer_sends(stand, oid)) >= 3 and _wave(d, oid) == 1),
+                   repr(stand.sends))
             new = [q for q in stand.issued if q.get("kind") == "offer"]
             res.ok("коды: один запрос волны, slot = until = начало места, подпись и телефон клиники",
                    len(new) == 1 and new[0]["slot"] == new[0]["until"] == "2026-12-02T12:00:00Z"
@@ -850,7 +856,7 @@ def suite_sms(res: Result) -> None:
             oid2 = next(q["id"] for q in _wl(c)["places"] if q["when"] == thu)
             r = c.post_json(f"/api/schedule/places/{oid2}/send", {})
             res.check("«Trimite acum»", (r.status, r.msg), (200, "ok_wl_send"))
-            res.ok("волна без паузы", ts._wait(lambda: len(_offer_sends(stand, oid2)) >= 3))
+            res.ok("волна без паузы", ts._wait(lambda: len(_offer_sends(stand, oid2)) >= 3 and _wave(d, oid2) == 1))
             res.check("волна: Doi, Patru, Cinci (Trei отказался от предложений)", sorted(_offer_sends(stand, oid2)),
                       sorted([who["Sms Doi"], who["Sms Patru"], who["Sms Cinci"]]))
             r = c.post_json(f"/api/schedule/places/{oid2}/send", {})
@@ -906,14 +912,16 @@ def suite_sms(res: Result) -> None:
             res.check("стоп-кран не спрашивают каждый тик", len(stand.issued), n)
             stand.link_mode = "ok"
             clock.set(day3 + timedelta(minutes=16))
-            res.ok("через 15 минут — повтор, волна ушла", ts._wait(lambda: len(_offer_sends(stand, oid3)) >= 3))
+            res.ok("через 15 минут — повтор, волна ушла",
+                   ts._wait(lambda: len(_offer_sends(stand, oid3)) >= 3 and _wave(d, oid3) == 1))
             first = sorted(_offer_sends(stand, oid3))
             res.check("первая рассылка: Doi, Cinci, Sase", first, sorted([who["Sms Doi"], who["Sms Cinci"], who["Sms Sase"]]))
             codes3 = _codes(d, "2026-12-04T14:00:00")
             for n_, name in enumerate(("Sms Doi", "Sms Cinci", "Sms Sase")):
                 stand.answer(codes3[who[name]]["code"], "no", day3 + timedelta(minutes=17 + n_))
             res.ok("все сказали «Nu» — вторая волна сразу",
-                   ts._wait(lambda: who["Sms Sapte"] in _offer_sends(stand, oid3)), repr(_offer_sends(stand, oid3)))
+                   ts._wait(lambda: who["Sms Sapte"] in _offer_sends(stand, oid3) and _wave(d, oid3) == 2),
+                   repr(_offer_sends(stand, oid3)))
             res.check("место: вторая рассылка", _sms_of(c, fri)[0]["wave"], 2)
             sapte = _codes(d, "2026-12-04T14:00:00")[who["Sms Sapte"]]["code"]
             res.check("галочку сняли руками", _earlier(c, who["Sms Sapte"], False).status, 200)
