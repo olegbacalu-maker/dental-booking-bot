@@ -8,6 +8,7 @@ import { DashScreen, loadDash } from './DashScreen'
 import { clinicNow } from './dashFx'
 import { allowMotion } from '../../test/motion'
 import { ConfirmHost } from '../../components/ConfirmHost'
+import { Bell } from '../notices/Bell'
 import type { DashAppt, DashModel } from './dash'
 
 /* Панель дня целиком: ОДИН конверт кормит пять блоков, и экран живой.
@@ -1758,6 +1759,21 @@ describe('клавиши главной: T, ← / →, N, «/»', () => {
     dlg.remove()
     await vi.advanceTimersByTimeAsync(50)
     expect(router.state.location.search).toBe(`?date=${TODAY}`)
+  })
+
+  it('закрытая панель колокольчика стоит в DOM — клавиши живы; открытая — слой, стрелка остаётся ей', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (u: RequestInfo | URL) => String(u).includes('/notices') ? reply(204, null) : reply(200, model())))
+    const { router } = mount()
+    render(<Bell initial={0} tz="Europe/Chisinau" />)
+    await waitFor(() => expect(document.querySelector('.gridbody')).toBeTruthy())
+    expect(document.querySelector('.dp-bell-pop[role="dialog"]')).not.toBeNull()
+    fireEvent.keyDown(document.body, { key: 'ArrowRight', code: 'ArrowRight' })
+    await waitFor(() => expect(router.state.location.search).toBe(`?date=${shift(TODAY, 1)}`))
+    fireEvent.click(screen.getByRole('button', { name: 'Notificări' }))
+    expect(screen.getByRole('button', { name: 'Notificări' }).getAttribute('aria-expanded')).toBe('true')
+    fireEvent.keyDown(document.body, { key: 'ArrowRight', code: 'ArrowRight' })
+    await vi.advanceTimersByTimeAsync(50)
+    expect(router.state.location.search).toBe(`?date=${shift(TODAY, 1)}`)
   })
 })
 

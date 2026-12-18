@@ -1,5 +1,6 @@
 import { DashLab } from '../lab/DashLab'
 import { DashStock } from '../stock/DashStock'
+import { layerOpen } from '../../app/layer'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { AppLink } from '../../components/AppLink'
@@ -626,7 +627,7 @@ function useDayKeys(on: string): void {
       if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return
       const t = e.target as HTMLElement | null
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
-      if (document.querySelector('dialog[open], .qf-overlay, [role="dialog"]')) return
+      if (layerOpen()) return
       if (e.code === 'KeyT') to('/admin')
       else if (e.code === 'ArrowLeft') to(`/admin?date=${shift(on, -1)}`)
       else if (e.code === 'ArrowRight') to(`/admin?date=${shift(on, 1)}`)
