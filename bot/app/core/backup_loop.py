@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import os
 import pathlib
+import platform
 import re
 from datetime import datetime, timedelta, timezone
 
@@ -13,6 +15,7 @@ from .. import engine as eng
 from .. import db
 from . import autobackup
 from . import backup as bkp
+from . import license as lic
 from . import restore
 from .storage import _data_dir
 
@@ -29,14 +32,14 @@ KEEP_EXT = 7                                  # архивов в папке н�
 PASS_KEY = "DENTART_BACKUP_PASS"              # dental.env, под DPAPI
 AUTO_PREFIX = "dentpilot-auto-"               # ротация трогает только свои
 # недописанный архив и открытый снимок базы: до переезда в папку данных он лежал рядом с архивом
-_LEFTOVER = re.compile(re.escape(AUTO_PREFIX) + r"[0-9]{8}_[0-9]{4}"
+_LEFTOVER = re.compile(re.escape(AUTO_PREFIX) + r"[0-9]{8}_[0-9]{4}(?:-(?P<tag>[0-9a-f]{4}))?"
                        r"(\.zip\.tmp|(\.zip)?\.db_snapshot(-journal|-wal|-shm)?)")
 META_LOCAL = "backup_local_at"
 META_LOCAL_ERR = "backup_local_err"
 META_EXT_OK = "backup_ext_ok_at"
 META_EXT_ERR = "backup_ext_err"
 META_EXT_FILE = "backup_ext_file"             # путь последнего удачного архива: в какой папке копия
-_ARCHIVE = re.compile(re.escape(AUTO_PREFIX) + r"([0-9]{8}_[0-9]{4})\.zip")
+_ARCHIVE = re.compile(re.escape(AUTO_PREFIX) + r"([0-9]{8}_[0-9]{4})(?:-(?P<tag>[0-9a-f]{4}))?\.zip")
 EVENT_FAIL = "backup_fail"                    # вид события ленты (card.ACT_ICON)
 EVENT_RESTORE = "restore"
 
@@ -45,7 +48,7 @@ _wake: asyncio.Event | None = None
 _lock: asyncio.Lock | None = None
 _ext_lock = asyncio.Lock()                    # внешний архив пишет кто-то один: цикл или кнопка
 _s: dict = {"local_at": None, "local_err": "", "ext_ok_at": None, "ext_err": "",
-            "ext_try_at": None, "local_try_at": None, "ext_dir": "", "ext_name": ""}
+            "ext_try_at": None, "local_try_at": None, "ext_dir": "", "ext_name": "", "tag": ""}
 
 
 def _now() -> datetime:
@@ -210,6 +213,20 @@ async def run_local() -> str | None:
     return None
 
 
+def tag() -> str:
+    """Метка этого компьютера в имени архива: четыре знака от личности из лицензии."""
+    if not _s["tag"]:
+        # личность не завелась (папка не пишется) — имя компьютера: метка не меняется от копии к копии
+        who = lic.device_id() or f"host:{platform.node()}"
+        _s["tag"] = hashlib.sha256(who.encode()).hexdigest()[:4]
+    return _s["tag"]
+
+
+def _mine(m: re.Match | None) -> bool:
+    """Наше имя: с меткой этого компьютера или без метки (прежние версии)."""
+    return bool(m) and m["tag"] in (None, tag())
+
+
 def _sweep(d: pathlib.Path | None, dest: str) -> None:
     """Убрать остатки копий, оборванных вместе с программой; звать только под `_ext_lock` — иначе снесёт идущую."""
     if d is not None:
@@ -217,7 +234,7 @@ def _sweep(d: pathlib.Path | None, dest: str) -> None:
     if not dest:
         return
     try:
-        left = [p for p in pathlib.Path(dest).iterdir() if _LEFTOVER.fullmatch(p.name) and p.is_file()]
+        left = [p for p in pathlib.Path(dest).iterdir() if _mine(_LEFTOVER.fullmatch(p.name)) and p.is_file()]
     except OSError as e:
         log.warning("backup: sweep of %s: %r", dest, e)
         return
@@ -232,7 +249,7 @@ def _write_external(d: pathlib.Path, dest_dir: pathlib.Path, pw: str) -> pathlib
         raise OSError(f"folderul nu există sau nu este accesibil: {dest_dir}")
     _sweep(d, str(dest_dir))
     stamp = datetime.now(eng.TZ).strftime("%Y%m%d_%H%M")
-    final = dest_dir / f"{AUTO_PREFIX}{stamp}.zip"
+    final = dest_dir / f"{AUTO_PREFIX}{stamp}-{tag()}.zip"
     tmp = final.with_name(final.name + ".tmp")
     clinic = eng.config_path()
     try:
@@ -241,9 +258,10 @@ def _write_external(d: pathlib.Path, dest_dir: pathlib.Path, pw: str) -> pathlib
     except BaseException:
         bkp.drop(tmp)
         raise
-    # занятый старый архив (его открыли, синхронизирует облако) — не отказ этой копии: уйдёт в следующий раз
-    for old in sorted(dest_dir.glob(f"{AUTO_PREFIX}*.zip"))[:-KEEP_EXT]:
-        bkp.drop(old)
+    # занятый старый (открыт, синхронизирует облако) — не отказ этой копии: уйдёт в следующий раз
+    mine = sorted(p.name for p in dest_dir.glob(f"{AUTO_PREFIX}*.zip") if _mine(_ARCHIVE.fullmatch(p.name)) and p.is_file())
+    for name in mine[:-KEEP_EXT]:
+        bkp.drop(dest_dir / name)
     return final
 
 
@@ -321,7 +339,7 @@ def _where() -> str:
 def _find(dest: str, name: str) -> str | None:
     """Наш архив в папке: названный или, без имени, новейший; "" — такого нет, None — папка недоступна."""
     try:
-        names = {p.name for p in pathlib.Path(dest).iterdir() if _ARCHIVE.fullmatch(p.name) and p.is_file()}
+        names = {p.name for p in pathlib.Path(dest).iterdir() if _mine(_ARCHIVE.fullmatch(p.name)) and p.is_file()}
     except OSError:
         return None
     return (name if name in names else "") if name else max(names, default="")

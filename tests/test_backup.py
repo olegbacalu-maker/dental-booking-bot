@@ -6,6 +6,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -345,6 +346,12 @@ def _ext(dest: pathlib.Path) -> list:
     return sorted(dest.glob("dentpilot-auto-*.zip"))
 
 
+def _own(dest: pathlib.Path) -> list:
+    """Архивы, которые пишет программа: `dentpilot-auto-<дата>_<время>[-<метка>].zip`, файлы."""
+    return [p for p in _ext(dest) if re.fullmatch(r"dentpilot-auto-[0-9]{8}_[0-9]{4}(-[0-9a-f]{4})?\.zip", p.name)
+            and p.is_file()]
+
+
 def _ext_shown(c: Client) -> str:
     """Дата внешней копии на экране: архив ложится раньше, чем цикл запомнит дату."""
     return _wait(lambda: _auto(c)["ext_at"])
@@ -423,16 +430,29 @@ def suite_schedule(res: Result) -> None:
                 for i in range(10):
                     (dest / f"dentpilot-auto-2020010{i}_0000.zip").write_bytes(b"old")
                 (dest / "dentpilot-backup-manual.zip").write_bytes(b"manual")
+                # файлы человека, облака или Windows с тем же началом имени: и старые, и «новее» своих
+                alike = ("dentpilot-auto-vechi.zip", "dentpilot-auto-20200101_0000 (1).zip",
+                         "dentpilot-auto-20200101_0000 - Copie.zip", "dentpilot-auto-2019 decembrie.zip",
+                         "dentpilot-auto-0-important.zip", "dentpilot-auto-20200101_0000.zip.zip")
+                for n in alike:
+                    (dest / n).write_bytes(b"al meu")
+                (dest / "dentpilot-auto-20991231_2359.zip").mkdir()
+                before = {p.name for p in _own(dest)}
                 clock.set(start + timedelta(hours=50))
                 # ждать ТОГО, что проверяется: ротация удаляет лишние по одному, и ожидание ухода
                 # самого старого попадало в её середину; число — один раз
                 def _rotated() -> int:
-                    n = len(_ext(dest))        # меньше 7 не бывает: 0 = «ещё идёт»
+                    n = len(_own(dest))        # меньше 7 не бывает: 0 = «ещё идёт»
                     return n if n <= 7 else 0
-                n_rot = _wait(_rotated) or len(_ext(dest))
-                res.ok("ротация держит не больше KEEP_EXT своих архивов", n_rot <= 7, f"{n_rot}")
+                n_rot = _wait(_rotated) or len(_own(dest))
+                res.check("ротация держит ровно KEEP_EXT своих архивов: чужое места не занимает", n_rot, 7)
                 res.ok("ручной архив в той же папке ротация не трогает",
                        (dest / "dentpilot-backup-manual.zip").exists())
+                res.check("чужое с тем же началом имени ротация не трогает",
+                          [n for n in alike if not (dest / n).is_file()], [])
+                kept = {p.name for p in _own(dest)}
+                res.ok("ушли самые старые по штампу", max(before - kept) < min(kept), f"ушли {sorted(before - kept)}, остались {sorted(kept)}")
+                (dest / "dentpilot-auto-20991231_2359.zip").rmdir()
                 # -- выключение --
                 res.check("выключить — пустая папка", c.post_json(
                     "/api/settings/backup/auto", {"folder": "", "password": ""}).msg, "ok_bkp_off")
@@ -706,13 +726,16 @@ asyncio.run(main())
 """
 
 
+def _probe_env(d: pathlib.Path) -> dict:
+    (temp := d / "temp").mkdir(exist_ok=True)
+    return {**os.environ, "PYTHONIOENCODING": "utf-8", "CLINIC_CONFIG": str(d / "clinic.json"),
+            "TEMP": str(temp), "TMP": str(temp), "TMPDIR": str(temp),
+            "DATABASE_URL": f"sqlite:///{d / 'dental.db'}", "DENTART_ENV_FILE": str(d / "dental.env")}
+
+
 def _probe(code: str, d: pathlib.Path, *args: str) -> subprocess.CompletedProcess:
     """Проба отдельным процессом на данных папки `d`, со своим %TEMP%: имена модуля подменяются там, не в прогоне."""
-    (temp := d / "temp").mkdir(exist_ok=True)
-    env = {**os.environ, "PYTHONIOENCODING": "utf-8", "CLINIC_CONFIG": str(d / "clinic.json"),
-           "TEMP": str(temp), "TMP": str(temp), "TMPDIR": str(temp),
-           "DATABASE_URL": f"sqlite:///{d / 'dental.db'}", "DENTART_ENV_FILE": str(d / "dental.env")}
-    return subprocess.run([sys.executable, "-c", code, *args], cwd=BOT, env=env,
+    return subprocess.run([sys.executable, "-c", code, *args], cwd=BOT, env=_probe_env(d),
                           capture_output=True, text=True, encoding="utf-8", timeout=120)
 
 
@@ -1173,10 +1196,171 @@ def suite_moved(res: Result) -> None:
             faq = json.loads(c_.get("/api/settings/faq").body)["data"]["items"]
             seg = next((it["answer"] for it in faq if "copii de rezervă" in it["question"]), "")
             res.ok("справка говорит, что после смены папки", "alegeți alt folder" in seg, "ответ о копиях молчит")
+            res.ok("и что архивы прежнего компьютера удаляют рукой", "schimbați calculatorul" in seg, "молчит")
     finally:
         _rmtree_settled(d)
         _rmtree_settled(root)
 
+
+
+# ---------- 5b. две программы пишут копии в одну папку ----------
+
+_TWO_CODE = """
+import asyncio, json, pathlib, sys, time
+from datetime import datetime as _dt
+from app import db, engine as eng
+from app.core import backup, backup_loop as bl, license as lic
+
+d, dest, at, pw, gate, mode = (pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), _dt.fromisoformat(sys.argv[3]),
+                               sys.argv[4], sys.argv[5], sys.argv[6])
+tag = getattr(bl, "tag", lambda: "")
+
+
+class Fixed(_dt):
+    @classmethod
+    def now(cls, tz=None):
+        return at.replace(tzinfo=tz)
+
+
+bl.datetime = Fixed
+if mode == "nodev":
+    lic.device_id = lambda: ""
+if gate:
+    real = backup.write_encrypted
+
+    def held(*a):
+        n = real(*a)
+        pathlib.Path(gate + ".in").write_text("1")
+        while not pathlib.Path(gate).exists():
+            time.sleep(0.05)
+        return n
+    backup.write_encrypted = held
+
+
+async def main():
+    await db.init([])
+    try:
+        if mode == "settle":
+            eng.CONFIG = {**(eng.CONFIG or {}), "backup": {"folder": str(dest)}}
+            await db.set_meta(bl.META_EXT_OK, "2030-01-01T00:00:00+00:00")
+            await bl.startup()
+            await bl.settle()
+            print(json.dumps(["ok", bl._s["ext_name"], tag()]))
+        elif mode == "nodev":
+            print(json.dumps(["ok", "", tag()]))
+        else:
+            print(json.dumps(["ok", bl._write_external(d, dest, pw).name, tag()]))
+    except Exception as e:
+        print(json.dumps(["err", repr(e), tag()]))
+    finally:
+        await db.close()
+
+asyncio.run(main())
+"""
+
+
+def suite_two_computers(res: Result) -> None:
+    """Две программы пишут копии в одну папку: у каждой свои 7, чужие архивы и недописанное не трогаются."""
+    import pyzipper
+
+    root = pathlib.Path(tempfile.mkdtemp(prefix="dp_bk_two_"))
+    dest = root / "dest"
+    dest.mkdir()
+    pcs = {}
+    for who in ("A", "B"):
+        pcs[who] = root / who
+        pcs[who].mkdir()
+        cfg = json.loads((FIXTURES / "clinic_test.json").read_text(encoding="utf-8"))
+        cfg["name"] = f"Clinica {who}"
+        (pcs[who] / "clinic.json").write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+
+    def args(who: str, at: datetime, gate: str, mode: str) -> tuple:
+        return str(pcs[who]), str(dest), at.isoformat(), PW, gate, mode
+
+    def answer(code: int, out: str, err: str) -> list:
+        lines = out.strip().splitlines()
+        return json.loads(lines[-1]) if code == 0 and lines else ["crash", err[-400:], ""]
+
+    def copy(who: str, at: datetime, mode: str = "") -> list:
+        p = _probe(_TWO_CODE, pcs[who], *args(who, at, "", mode))
+        return answer(p.returncode, p.stdout, p.stderr)
+
+    def whose(name: str) -> str:
+        try:
+            with pyzipper.AESZipFile(dest / name) as f:
+                f.setpassword(PW.encode())
+                return json.loads(f.read("clinic.json"))["name"]
+        except Exception as e:                    # noqa: BLE001
+            return repr(e)[:80]
+
+    def tagged(t: str) -> list:
+        return sorted(p.name for p in dest.iterdir() if re.fullmatch(rf"dentpilot-auto-[0-9]{{8}}_[0-9]{{4}}-{t}\.zip", p.name))
+
+    try:
+        t0 = datetime(2026, 12, 1, 9, 0)
+        ra, rb = copy("A", t0), copy("B", t0)
+        if not res.ok("якорь: обе копии легли", ra[0] == rb[0] == "ok", f"{ra} {rb}"):
+            return
+        ta, tb = ra[2], rb[2]
+        res.ok("у каждого компьютера своя метка из четырёх знаков",
+               ta != tb and all(re.fullmatch("[0-9a-f]{4}", t) for t in (ta, tb)), f"{ta!r} {tb!r}")
+        res.check("одна минута — два архива, каждый со своей картотекой",
+                  [ra[1] != rb[1], whose(ra[1]), whose(rb[1])], [True, "Clinica A", "Clinica B"])
+
+        # -- в папке: по 9 старых у каждого, архивы прежних версий без метки, чужое, оборванное --
+        for day in range(20, 29):
+            for t in (ta, tb):
+                (dest / f"dentpilot-auto-202611{day}_0900-{t}.zip").write_bytes(b"PK")
+        legacy = [f"dentpilot-auto-2026100{day}_0900.zip" for day in range(1, 6)]
+        third = next(t for t in ("0000", "0001", "0002") if t not in (ta, tb))
+        theirs = [f"dentpilot-auto-20251201_0900-{third}.zip", f"dentpilot-auto-20261130_0900-{third}.zip.tmp",
+                  "dentpilot-auto-vechi.zip", f"dentpilot-auto-20251201_0900-{ta}.zip.bak"]
+        crashed, old_tmp = f"dentpilot-auto-20261130_0900-{ta}.zip.tmp", "dentpilot-auto-20261001_0800.zip.tmp"
+        for n in (*legacy, *theirs, crashed, old_tmp):
+            (dest / n).write_bytes(b"PK")
+
+        rb2 = copy("B", t0 + timedelta(days=1))
+        res.check("B держит свои 7, архивы без метки ушли вместе с его старыми",
+                  [rb2[0], len(tagged(tb)), [n for n in legacy if (dest / n).exists()]], ["ok", 7, []])
+        res.check("архивы A при этом целы", len(tagged(ta)), 10)
+        res.check("оборванный архив A и чужое целы, оборванный без метки убран",
+                  [(dest / crashed).exists(), [n for n in theirs if not (dest / n).exists()], (dest / old_tmp).exists()],
+                  [True, [], False])
+
+        # -- одна минута разом: A дописал архив и ещё не переименовал, B копирует --
+        t2 = t0 + timedelta(days=2)
+        gate = root / "gate"
+        pa = subprocess.Popen([sys.executable, "-c", _TWO_CODE, *args("A", t2, str(gate), "")], cwd=BOT,
+                              env=_probe_env(pcs["A"]), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              text=True, encoding="utf-8")
+        try:
+            _wait(lambda: pathlib.Path(f"{gate}.in").exists(), timeout=60)
+            rb3 = copy("B", t2)
+            unfinished = [p.name for p in dest.glob("*.zip.tmp") if p.name != f"dentpilot-auto-20261130_0900-{third}.zip.tmp"]
+        finally:
+            gate.write_text("go")
+            out, err = pa.communicate(timeout=120)
+        ra3 = answer(pa.returncode, out, err)
+        res.check("B копирует, пока A дописывает архив той же минуты: недописанное A цело",
+                  [rb3[0], unfinished], ["ok", [f"dentpilot-auto-{t2:%Y%m%d_%H%M}-{ta}.zip.tmp"]])
+        res.check("A дописал: оба архива той минуты целы, каждый со своей картотекой",
+                  [ra3[0], whose(ra3[1]), whose(rb3[1])], ["ok", "Clinica A", "Clinica B"])
+        res.check("метка A та же от копии к копии", ra3[2], ta)
+        res.check("A убрал свой оборванный и держит свои 7, B — свои 7",
+                  [(dest / crashed).exists(), len(tagged(ta)), len(tagged(tb))], [False, 7, 7])
+
+        # -- запись прежней версии без пути сверяется по своим архивам, не по чужому, который новее --
+        rb4 = copy("B", t0 + timedelta(days=3))
+        rs = copy("A", t0, "settle")
+        res.check("«Ultima copie» у A — его новейший архив, а не более свежий архив B",
+                  [rb4[0], rs[1]], ["ok", ra3[1]])
+
+        # -- лицензия личность не завела: метка всё равно одна и та же --
+        n1, n2 = copy("A", t0, "nodev"), copy("A", t0, "nodev")
+        res.ok("без личности компьютера метка стабильна", n1[2] == n2[2] and re.fullmatch("[0-9a-f]{4}", n1[2] or ""),
+               f"{n1} {n2}")
+    finally:
+        _rmtree_settled(root)
 
 # ---------- 6. папки вне компьютера нет: строка директору ----------
 

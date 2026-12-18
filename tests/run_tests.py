@@ -809,6 +809,7 @@ SUITES = [
     ("Копии: две просьбы разом — архив цел, приёмка не смешана", test_backup.suite_two_at_once),
     ("Копии: снимок без пароля — только в папке данных, остатки сняты", test_backup.suite_bare_snapshot),
     ("Копии: сменили папку — последняя копия названа там, где лежит", test_backup.suite_moved),
+    ("Копии: две программы с одной папкой — у каждой свои архивы", test_backup.suite_two_computers),
     ("Копии: нет папки вне компьютера — строка директору", test_backup.suite_offsite),
     ("Копии: локальные хранятся по дням под поддельными часами", test_backup.suite_rotation_days),
     ("Копии: нет pyzipper или битый .pyd — плитки нет, хаб жив", test_backup.suite_available),
