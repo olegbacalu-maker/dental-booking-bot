@@ -7,7 +7,7 @@ r"""Рутина разработки одной командой. Звать ч
     .\dev up [порт]       песочница из исходников на своей базе (по умолчанию 8099)
     .\dev check           готов ли к релизу: дерево, пуш, версия, тег
     .\dev bench [фильтр]  стенды в живом Edge: переходы, сдвиги, ожидание, F5, монтаж, права,
-                          карточка визита
+                          карточка визита; --lanes — spa_shift рядом с лёгкими, --logs папка
     .\dev vitest [арг]    vitest клиента, --maxWorkers=4; без фильтра — под замком
     .\dev motion [арг]    motion_check с аргументами стенда; --clock ЧЧ:ММ — поддельный час;
                           --together [папка] — днём, вечером и стили разом, как на посадке
@@ -71,6 +71,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
@@ -2577,7 +2578,7 @@ STAND_SEEN = ("frontend/", "shell/", "bot/app/static/", "bot/app/core/layout*", 
 
 # Стенд видит то, что импортирует из `scripts/` и `tests/` (`stand_closure`); мимо всех — `STAND_BLIND`; прочее —
 # весь набор: лишний прогон дешевле пропущенного прыжка. Других скриптов стенды не запускают.
-STAND_BLIND = ("cloud/**", "docs/**", ".github/**", "**/*.md", *CLIENT_TESTS, "tests/*.py", "scripts/*.py")
+STAND_BLIND = ("cloud/**", "docs/**", ".github/**", "*.md", *CLIENT_TESTS, "tests/*.py", "scripts/*.py")
 # Запускает стенды сам: его правка проверяется полным набором.
 STAND_RUNNER = ("scripts/dev.py",)
 
@@ -4202,8 +4203,10 @@ def red_report(lines: list, tail: int = 15) -> list:
 
 
 def cmd_bench(argv: list) -> int:
-    """Стенды подряд под замком, по строке на каждый; `--skip a,b` — без этих, `--no-wait` — не ждать."""
+    """Стенды под замком: `--lanes` — дорожками, `--skip a,b`, `--logs папка` — весь вывод, `--no-wait`."""
     nowait, argv = _pop_flag(argv, "--no-wait")
+    lanes, argv = _pop_flag(argv, "--lanes")
+    logs, argv = _pop_opt(argv, "--logs")
     skip, argv = _pop_opt(argv, "--skip")
     skip_set = {s.strip() for s in (skip or "").split(",") if s.strip()}
     unknown = skip_set - {n for n, _ in BENCHES}
@@ -4218,8 +4221,8 @@ def cmd_bench(argv: list) -> int:
     python = system_python()
     if not python or not _need_bundle():
         return 2
-    return heavy_run(" ".join(["bench", *map(str, argv)]), not nowait,
-                     lambda: _bench_body(python, todo))
+    return heavy_run(" ".join(["bench", *(["--lanes"] if lanes else []), *map(str, argv)]), not nowait,
+                     lambda: _bench_body(python, todo, lanes, pathlib.Path(logs) if logs else None))
 
 
 def bundle_state(root: pathlib.Path | None = None) -> tuple[bool | None, str]:
@@ -4257,24 +4260,61 @@ def system_python() -> str | None:
     return python
 
 
-def _bench_body(python: str, todo: list) -> int:
+# spa_shift считает сдвиги кадров, а не время: своя дорожка рядом с лёгкими стендами; прочие — после, по одному.
+BENCH_LANE = "spa_shift"
+
+
+def _bench_run(python: str, name: str, log: pathlib.Path | None = None) -> tuple:
+    """(код, строки вывода, stderr, секунды) одного стенда; `log` — весь вывод в файл."""
+    t0 = time.time()
+    r = subprocess.run([python, str(ROOT / "scripts" / f"{name}.py")], cwd=str(ROOT),
+                       capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       env=child_env())     # профили Edge — туда же, не на C
+    if log:
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text((r.stdout or "") + (r.stderr or ""), encoding="utf-8")
+    return r.returncode, [ln for ln in (r.stdout or "").splitlines() if ln.strip()], r.stderr or "", time.time() - t0
+
+
+def _bench_say(name: str, got: tuple, tag: str = "") -> bool:
+    code, lines, err, secs = got
+    last = lines[-1] if lines else (err.strip().splitlines()[-1:] or ["(пусто)"])[0]
+    print(f"{'OK ' if code == 0 else 'RED'} {name:<13} {int(secs):>4} с  {tag}{last}")
+    if code != 0:
+        for ln in red_report(lines):
+            print("      " + ln)
+        if err.strip():
+            print("      stderr: " + err.strip().splitlines()[-1])
+    return code == 0
+
+
+def _bench_body(python: str, todo: list, lanes: bool = False, logs: pathlib.Path | None = None) -> int:
+    names = [n for n, _ in todo]
+    side = [n for n in names if n in LIGHT_STANDS]
+
+    def go(n: str, tail: str = "") -> tuple:
+        return _bench_run(python, n, logs / f"{n}{tail}.log" if logs else None)
+    if not (lanes and BENCH_LANE in names and side):
+        bad = sum(not _bench_say(n, go(n)) for n in names)
+        print(f"\n{len(todo) - bad}/{len(todo)} стендов зелёные")
+        return 1 if bad else 0
+    box: dict = {}
+    t0 = time.time()
+    lane = threading.Thread(target=lambda: box.update(got=go(BENCH_LANE)))
+    lane.start()
+    got = {n: go(n) for n in side}
+    lane.join()
+    got[BENCH_LANE] = box["got"]
+    print(f"дорожки: {BENCH_LANE} рядом с {', '.join(side)} — {int(time.time() - t0)} с")
     bad = 0
-    for name, what in todo:
-        t0 = time.time()
-        r = subprocess.run([python, str(ROOT / "scripts" / f"{name}.py")], cwd=str(ROOT),
-                           capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           env=child_env())     # профили Edge — туда же, не на C
-        lines = [ln for ln in (r.stdout or "").splitlines() if ln.strip()]
-        last = lines[-1] if lines else (r.stderr or "").strip().splitlines()[-1:] or ["(пусто)"]
-        last = last if isinstance(last, str) else last[0]
-        ok = r.returncode == 0
-        bad += not ok
-        print(f"{'OK ' if ok else 'RED'} {name:<13} {int(time.time() - t0):>4} с  {last}")
-        if not ok:
-            for ln in red_report(lines):
-                print("      " + ln)
-            if r.stderr and r.stderr.strip():
-                print("      stderr: " + r.stderr.strip().splitlines()[-1])
+    for n in [BENCH_LANE, *side]:
+        if _bench_say(n, got[n], "дорожкой: ") or got[n][0] == NOT_RUN:
+            bad += got[n][0] != 0
+            continue
+        # красное рядом с соседом повторяется после обеих дорожек, в одиночку; итог — одиночный
+        bad += not _bench_say(n, go(n, "-alone"), "в одиночку: ")
+    rest = [n for n in names if n != BENCH_LANE and n not in side]
+    bad += sum(not _bench_say(n, go(n)) for n in rest)
     print(f"\n{len(todo) - bad}/{len(todo)} стендов зелёные")
     return 1 if bad else 0
 

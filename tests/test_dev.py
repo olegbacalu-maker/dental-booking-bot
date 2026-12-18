@@ -2315,10 +2315,86 @@ def suite_land_pick(res: Result) -> None:
     dev = importlib.import_module("dev")
     _stand_pick_checks(res, dev)
     _motion_together_checks(res, dev)
+    _bench_lanes_checks(res, dev)
+    _old_step_names_checks(res, dev)
     with _own_locks(), _git_repo(dev) as (tmp, repo, git, write, commit):
         _mutation_pick_checks(res, dev, git, write, commit)
         _full_mark_checks(res, dev, git, write, commit)
         _land_pick_checks(res, dev, tmp, repo, git, commit)
+
+
+def _bench_lanes_checks(res: Result, dev) -> None:
+    """Дорожки bench: spa_shift рядом с лёгкими, красное — ещё раз в одиночку после обеих, прочие — потом."""
+    todo = [(n, d) for n, d in dev.BENCHES if n != "motion_check"]
+    lane, side = dev.BENCH_LANE, [n for n, _ in todo if n in dev.LIGHT_STANDS]
+    rest = [n for n, _ in todo if n != lane and n not in side]
+    res.ok("якорь: у дорожки spa_shift есть лёгкие соседи и стенды после", lane in dict(todo) and side and rest,
+           (side, rest))
+    spans: dict = {}
+    guard = threading.Lock()
+
+    def fake(red: dict):
+        def run(python, name, log=None):
+            t0 = time.time()
+            time.sleep(0.8 if name == lane else 0.1)
+            with guard:
+                spans.setdefault(name, []).append((t0, time.time()))
+                n = len(spans[name])
+            if log:
+                log.parent.mkdir(parents=True, exist_ok=True)
+                log.write_text(name, encoding="utf-8")
+            return (red.get(name, {}).get(n, 0), [f"{name} итог {n}"], "", time.time() - t0)
+        return run
+
+    real = dev._bench_run
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            dev._bench_run = fake({side[-1]: {1: 1}, rest[0]: {1: 1}})
+            code, out = _quiet(dev._bench_body, "py", todo, True, pathlib.Path(tmp))
+            first = min(spans[side[0]])
+            res.ok("spa_shift идёт рядом с первым лёгким стендом",
+                   spans[lane][0][0] < first[1] and first[0] < spans[lane][0][1], spans)
+            res.ok("лёгкие — по одному друг за другом",
+                   all(spans[a][0][1] <= spans[b][0][0] for a, b in zip(side, side[1:])), spans)
+            res.ok("красное дорожкой — ещё раз в одиночку, после обеих дорожек",
+                   len(spans[side[-1]]) == 2 and spans[side[-1]][1][0] >= spans[lane][0][1], spans)
+            res.ok("…оба итога в выводе, решает одиночный", f"дорожкой: {side[-1]} итог 1" in out
+                   and f"в одиночку: {side[-1]} итог 2" in out and "/" in out, out)
+            res.ok("прочие стенды — после дорожек, без повтора", all(
+                spans[n][0][0] >= spans[lane][0][1] for n in rest) and len(spans[rest[0]]) == 1, spans)
+            res.check("красный из прочих красит итог", code, 1)
+            res.ok("--logs: вывод каждого прогона своим файлом", {f"{side[-1]}.log", f"{side[-1]}-alone.log",
+                   f"{lane}.log"} <= {p.name for p in pathlib.Path(tmp).iterdir()}, sorted(os.listdir(tmp)))
+        spans.clear()
+        dev._bench_run = fake({lane: {1: 1, 2: 1}, side[0]: {1: dev.NOT_RUN}})
+        code, out = _quiet(dev._bench_body, "py", todo, True)
+        res.ok("красное и в одиночку — красное; «не начинал» не повторяется",
+               code == 1 and len(spans[lane]) == 2 and len(spans[side[0]]) == 1 and "RED spa_shift" in out, out)
+        spans.clear()
+        dev._bench_run = fake({side[-1]: {1: 1}})
+        code, out = _quiet(dev._bench_body, "py", todo)
+        order = sorted(spans, key=lambda n: spans[n][0][0])
+        res.ok("без --lanes — подряд, по списку, без повтора", code == 1 and order == [n for n, _ in todo]
+               and all(len(v) == 1 for v in spans.values()) and all(
+                   spans[a][0][1] <= spans[b][0][0] for a, b in zip(order, order[1:])), (order, out))
+    finally:
+        dev._bench_run = real
+
+
+def _old_step_names_checks(res: Result, dev) -> None:
+    """Прежние шаги motion-day/-evening/-styles — синонимы шага motion, со строкой об этом."""
+    got = {}
+    real = dev.land
+    dev.land = lambda argv, name, **kw: got.update(kw) or 0
+    try:
+        code, out = _quiet(dev.cmd_land, ["--skip", "motion-day,motion-styles", "feat/a"])
+        res.ok("--skip motion-day — шаг motion, сказано словами",
+               code == 0 and got.get("skip") == {"motion"} and "один шаг motion" in out, (got, out))
+        code, out = _quiet(dev.cmd_land, ["--name", "x", "--from", "motion-evening", "--stop-before", "motion-day"])
+        res.ok("--from / --stop-before по прежнему имени — motion",
+               code == 0 and got.get("start") == "motion" and got.get("stop_before") == "motion", got)
+    finally:
+        dev.land = real
 
 
 def _stand_pick_checks(res: Result, dev) -> None:
@@ -2334,15 +2410,21 @@ def _stand_pick_checks(res: Result, dev) -> None:
     owner = [n for n in names if f in seen[n]]
     res.ok("якорь: файл тестов, который импортирует один стенд", len(owner) == 1, seen)
     res.check(f"{f} — только {owner}", dev.stand_pick([f]), (owner, [f"{f} — {', '.join(owner)}"]))
-    blind = ["cloud/app/x.py", "docs/a.md", "frontend/src/hooks/README.md", ".github/workflows/t.yml",
+    blind = ["cloud/app/x.py", "docs/a.md", "README.md", ".github/workflows/t.yml",
              "frontend/src/a.test.tsx", "tests/test_nostand.py", "scripts/nostand.py"]
     res.check("мимо всех стендов (облако, документы, тесты клиента, наборы) — ни одного",
               dev.stand_pick(blind), ([], []))
     res.check("…и рядом с файлом стенда — только он", dev.stand_pick([*blind, f])[0], owner)
     for other in ("bot/app/core/pdf.py", "frontend/src/x.ts", "shell/src/main.rs", "installer/x.iss",
-                  "tests/fixtures/x.json", "scripts/dev.py"):
+                  "tests/fixtures/x.json", "scripts/dev.py", "frontend/src/hooks/README.md", "new_dir/new.file"):
         res.check(f"{other} — весь набор, сказано почему", dev.stand_pick([f, other]),
                   (names, [f"{other} — весь набор"]))
+    # что едет клинике или видно стенду, ни одним шаблоном слепоты не накрыто — кроме тестов клиента
+    seen_files = set(dev.git_run("ls-files", "--", *dev.STAND_SEEN, *dev.SHIPPED).stdout.split("\n")) - {""}
+    tests = set(dev.git_run("ls-files", "--", *(f":(glob){g}" for g in dev.CLIENT_TESTS)).stdout.split("\n"))
+    res.ok("якорь: файлы выпуска и стендов нашлись", len(seen_files - tests) > 300, len(seen_files))
+    lost = sorted(f for f in seen_files - tests if dev.stand_pick([f])[0] != names)
+    res.check("файл выпуска или стендов без стенда — весь набор (ни один не выпал из выбора)", lost[:8], [])
     with tempfile.TemporaryDirectory() as tmp:
         root = pathlib.Path(tmp)
         files = {f"scripts/{n}.py": "import helper\n" for n in names}
