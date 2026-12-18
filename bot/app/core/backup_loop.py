@@ -39,7 +39,6 @@ META_LOCAL_ERR = "backup_local_err"
 META_EXT_OK = "backup_ext_ok_at"
 META_EXT_ERR = "backup_ext_err"
 META_EXT_FILE = "backup_ext_file"             # путь последнего удачного архива: в какой папке копия
-# штамп и метка компьютера: две программы с одной папкой не трогают архивы друг друга; без метки — версии до неё
 _ARCHIVE = re.compile(re.escape(AUTO_PREFIX) + r"([0-9]{8}_[0-9]{4})(?:-(?P<tag>[0-9a-f]{4}))?\.zip")
 EVENT_FAIL = "backup_fail"                    # вид события ленты (card.ACT_ICON)
 EVENT_RESTORE = "restore"
@@ -259,8 +258,7 @@ def _write_external(d: pathlib.Path, dest_dir: pathlib.Path, pw: str) -> pathlib
     except BaseException:
         bkp.drop(tmp)
         raise
-    # свои и без метки, старые по штампу; занятый (открыт, синхронизирует облако) —
-    # не отказ этой копии: уйдёт в следующий раз
+    # занятый старый (открыт, синхронизирует облако) — не отказ этой копии: уйдёт в следующий раз
     mine = sorted(p.name for p in dest_dir.glob(f"{AUTO_PREFIX}*.zip") if _mine(_ARCHIVE.fullmatch(p.name)) and p.is_file())
     for name in mine[:-KEEP_EXT]:
         bkp.drop(dest_dir / name)
