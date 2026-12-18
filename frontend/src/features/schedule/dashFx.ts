@@ -204,6 +204,11 @@ function onOdo(changed: () => void): () => void {
  *  (два кабинета и полоса Control) — накрывает, 108px (два кабинета) — нет. */
 export const THIN_W = 96
 
+/** Уже этой ширины (px) статус «a venit», «în cabinet» на плитке — точкой, а не словом. */
+export const STAT_W = 150
+/** Уже этой ширины (px) у времени остаётся только начало. */
+export const TIME_W = 130
+
 /** Уже этой ширины (px) карточка несёт факты полосой: справа от головы потоку не осталось бы колонки. */
 export const VF_FLOW_W = 480
 const VF_LEGIBLE = 24
@@ -221,6 +226,8 @@ export function useFitAppts(
          зуб не рисует: он закрыл бы весь блок. jsdom ширины не знает (0) —
          там ступени нет. Ставится ДО замера: без зуба место отдаётся тексту */
       a.classList.toggle('thin', a.clientWidth > 0 && a.clientWidth < THIN_W)
+      a.classList.toggle('st-dot', a.clientWidth > 0 && a.clientWidth < STAT_W)
+      a.classList.toggle('t-short', a.clientWidth > 0 && a.clientWidth < TIME_W)
       a.classList.toggle('vf-strip', a.classList.contains('has-vf') && a.offsetWidth > 0 && a.offsetWidth < VF_FLOW_W)
       a.classList.remove('odo-sm')
       a.classList.toggle('odo-free', odo !== 'on')
@@ -230,6 +237,8 @@ export function useFitAppts(
         step(a.classList)
         fitSteps(a)
       }
+      if (statCut(a)) a.classList.add('st-dot')
+      if (!a.classList.contains('t-short') && timeEndYields(a)) a.classList.add('t-short')
     }
   }, [body, tick, deps, view, marks, marks2, zoom, marks3, odo, refit])
 }
@@ -255,7 +264,31 @@ const ODO_STEPS: ((c: DOMTokenList) => void)[] = [
 ]
 
 /** Что всплывшая кнопка зуба накрыть не вправе: лист бланков, слово и значок статуса, предупреждения и «+N». */
-const ODO_CLEAR = '.vf-pen, .stat, .chip, .stt, .vf-chip, .vf-more, .vf-doc'
+const ODO_CLEAR = '.vf-pen, .stat, .gck, .chip, .stt, .vf-chip, .vf-more, .vf-doc'
+
+/** Слово статуса урезано или вытеснено из строки: тогда — точкой, обрубка слова не бывает ни на какой ширине. */
+export function statCut(a: HTMLElement): boolean {
+  const st = a.querySelector<HTMLElement>(':scope > .gl1 > .stat')
+  if (!st || !st.offsetWidth || a.classList.contains('st-dot')) return false
+  if (st.scrollWidth > st.clientWidth + 1) return true
+  const r = st.getBoundingClientRect()
+  const g = st.parentElement!.getBoundingClientRect()
+  return g.width > 0 && (r.right > g.right + 0.5 || r.top >= g.bottom - 0.5)
+}
+
+/** Конец интервала времени уходит раньше фамилии и знака статуса: им в строке не хватило места. */
+export function timeEndYields(a: HTMLElement): boolean {
+  if (!a.querySelector<HTMLElement>(':scope > .gl1 .gte')?.offsetWidth) return false
+  const b = a.querySelector<HTMLElement>(':scope > b')
+  if (b && b.offsetWidth < PEN_NAME_MIN && b.scrollWidth > b.clientWidth + 1) return true
+  const sg = a.querySelector<HTMLElement>(':scope > .gl1 > .gck, :scope.st-dot > .gl1 > .stat')
+  if (!sg?.offsetWidth) return false
+  const r = sg.getBoundingClientRect()
+  const ar = a.getBoundingClientRect()
+  const g = sg.parentElement!.getBoundingClientRect()
+  const edge = ar.right - parseFloat(getComputedStyle(a).paddingRight || '0')
+  return r.right > edge + 0.5 || (g.width > 0 && r.top >= g.bottom - 0.5)
+}
 
 /** Ближе этого (px) рисунок зуба к листу бланков не стоит: два значка сливаются в один. */
 const ODO_GAP = 3

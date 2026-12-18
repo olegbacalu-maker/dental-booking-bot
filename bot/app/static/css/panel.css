@@ -665,6 +665,47 @@
    }
  }
  .gappt.gnote{border:1px dashed var(--line);background:repeating-linear-gradient(135deg,var(--line2) 0 6px,transparent 6px 12px);color:var(--text2)}
+ /* Плитка визита: палочка категории лежит в левом поле, поэтому поле и угол ставит плитка — над ступенями и дорожками.
+    Тень однослойная: плиток на сетке до сотни, двухслойная в «Sticlă» стоила половину растра кадра. */
+ .gappt:not(.gnote){--tile-r:12px;--st-l:5px;--st-y:5px;--st-w:4px;--pl-c:14px;
+   --g-edge:inset 0 0 0 1px color-mix(in srgb,var(--bar) 22%,transparent);
+   --g-drop:0 1px 3px rgba(23,36,44,.13);--g-lift:0 6px 16px rgba(23,36,44,.18);
+   box-shadow:var(--g-edge),var(--g-drop)}
+ .gappt:not(.gnote):hover{--g-drop:var(--g-lift)}
+ .gappt.slim{--st-y:4px;--pl-c:13px;--tile-r:8px}
+ .gappt.tiny{--st-l:4px;--st-y:3px;--st-w:3px;--pl-c:11px;--tile-r:4px}
+ .gappt.micro{--st-l:3px;--st-y:2px;--st-w:3px;--pl-c:9px;--tile-r:3px}
+ .gappt.bare{--st-l:0px;--st-y:0px;--pl-c:0px;--tile-r:2px}
+ .gappt.gappt.gappt.gappt:not(.gnote){padding-left:var(--pl-c);border-radius:var(--tile-r)}
+ .gappt:not(.gnote)::before{content:'';position:absolute;left:var(--st-l);top:var(--st-y);bottom:var(--st-y);
+   width:var(--st-w);border-radius:2px;background:var(--bar);pointer-events:none}
+ .gappt .gsn{font-weight:700}
+ .gappt .gfn{font-weight:500;color:var(--text2)}
+ .gappt.done b,.gappt.done .gsn,.gappt.done .gfn{font-weight:500;color:var(--text2)}
+ .gappt.done .gtm{color:var(--text3)}
+ .gappt .gck{display:inline-flex;flex:none;color:var(--green-t)}
+ .gappt .gck svg{width:12px;height:12px;stroke-width:3}
+ .gappt .gt .gck{margin-left:3px;vertical-align:-1px}
+ .gappt .gl1 .gck{margin-left:-2px}
+ .gappt.st-dot .gl1 .gck{margin-left:0}
+ /* «имя впереди»: галочка — после начала в строке услуги; интервал с ней виден только у «времени впереди» */
+ html:not([data-card="time"]) .gappt .gl1 .gck{display:none}
+ .gappt.t-short .gte{display:none}
+ .gappt.gappt.gappt.gappt.st-dot .stat{font-size:0;line-height:0;width:8px;height:8px;min-width:8px;padding:0;
+   border-radius:50%;flex:none;background:currentColor}
+ @media (min-width:641px){
+   html:not([data-card="time"]) .gappt.slim:not(.tiny):not(.gnote) .gl1 .gck{display:inline-flex;order:3;margin:0}
+   [data-card="time"] .gappt.slim:not(.tiny):not(.gnote) .gl1 .gck{order:1;margin:0}
+   .gappt.slim:not(.tiny):not(.gnote) .gt .gck{display:none}
+   /* не влезшее в строку интервала уходит в невидимую вторую строку целиком, а не обрубком */
+   .gappt:not(.slim):not(.tiny):not(.bare):not(.gnote) .gl1{flex-wrap:wrap;max-height:16px}
+   .gappt.thin:not(.slim):not(.gnote){--pl-c:12px}
+   .gappt.st-dot .gl1{column-gap:4px}
+   .gappt.thin .gck svg{width:10px;height:10px}
+   /* метка бланков в углу стоит над текстом: её место в строке держится полем */
+   html .gcol .gappt.gappt.gappt.slim.pen-corner:not(.tiny):not(.gnote){padding-right:22px}
+   html .gcol .gappt.gappt.gappt.slim.pen-corner:not(.tiny):not(.thin):not(.gnote):has(> .stt){padding-right:42px}
+ }
  /* Полоска вместо срезанных закрытых рядов: штриховка та же, что у .gcell.off; отступ 56px — колонка времени.
     Модификаторы с префиксом, не .top/.bot: блок «стекло» в конце файла перекрашивает .top. */
  .gband{height:10px;margin-left:56px;
@@ -1776,24 +1817,20 @@
  .gappt .gfx>i{position:absolute;top:-20%;bottom:-20%;left:0;width:45%;opacity:0;
    background:linear-gradient(100deg,transparent 0,rgba(255,255,255,.78) 50%,transparent 100%)}
  @media (prefers-reduced-motion:no-preference){
-   /* Тень блока собрана из трёх слоёв в одном порядке (полоска внутрь, кромка,
-      тень наружу): между покоем и наведением переходит каждый слой, а не весь
-      вид скачком. */
-   .gappt:not(.gnote){--g-edge:inset 0 0 0 1px color-mix(in srgb,var(--bar) 40%,transparent);
-     box-shadow:inset var(--g-bar,0px) 0 0 0 var(--bar),var(--g-edge),var(--g-drop,0 0 0 0 transparent,0 0 0 0 transparent);
+   /* Тень блока — кромка и тень наружу в одном порядке и по слою в покое и при наведении: переходит каждый слой,
+      а не весь вид скачком. */
+   .gappt:not(.gnote){
      transition:background-color var(--dur) ease,opacity var(--dur) ease,translate var(--dur-fast) ease,
        scale var(--dur-fast) ease,box-shadow var(--dur-fast) ease}
    .gappt.gnote{transition:translate var(--dur-fast) ease,scale var(--dur-fast) ease,box-shadow var(--dur-fast) ease}
-   .gappt:not(.gnote):hover{--g-drop:var(--sh2)}
    /* Наведение — пометкой data-hov, а не :hover. Поднятый блок открывает под
       собой полоску в высоту подъёма: курсор в ней уже не над блоком, :hover
       гаснет, блок опускается под курсор и поднимается снова — дрожь. Пометку
       держит schedule/tileFx, пока курсор не ушёл дальше этой полоски. */
    .gappt[data-hov]{translate:0 var(--lift-block);z-index:3}
-   .gappt[data-hov]:not(.gnote){--g-bar:4px;--g-drop:var(--sh3)}
+   .gappt[data-hov]:not(.gnote){--g-drop:var(--g-lift)}
    .gappt.gnote[data-hov]{box-shadow:var(--sh3)}
    .gappt.micro[data-hov],.gappt.bare[data-hov]{translate:0 calc(var(--lift-block)/2)}
-   .gappt.thin[data-hov]:not(.gnote),.gappt.micro[data-hov]:not(.gnote){--g-bar:2px}
    .gappt:active{scale:.975}
    /* Перенос. Под курсором — наклонённая копия блока (schedule/tileFx отдаёт её
       браузеру картинкой переноса), блок на старом месте бледнеет, место броска
@@ -1811,8 +1848,9 @@
       пометки (schedule/fresh.ts › MOVED_MS). */
    .gappt.moved[data-st="waiting"] .gfx{animation:g-flash 1.2s ease-out both}
    .gappt.moved[data-st="waiting"] .gfx>i{animation:g-sweep .9s ease-out .1s both}
-   .gappt.moved[data-st="arrived"] .gfx::before{content:'';position:absolute;left:0;top:0;bottom:0;width:6px;
-     background:var(--bar);transform-origin:left center;animation:g-beat .44s ease-in-out 3 both}
+   .gappt.moved[data-st="arrived"] .gfx::before{content:'';position:absolute;left:var(--st-l);top:var(--st-y);
+     bottom:var(--st-y);width:calc(var(--st-w) + 2px);border-radius:2px;background:var(--bar);transform-origin:left center;
+     animation:g-beat .44s ease-in-out 3 both}
    /* завершённый визит переворачивается: смена цвета на приглушённый приходится
       на середину оборота. Кольцо пометки остаётся. */
    .gappt.moved[data-st="done"]{animation:dp-moved-g 1.2s ease,g-flip .6s cubic-bezier(.45,.05,.3,1);z-index:6}
@@ -1855,7 +1893,7 @@
    /* сменившийся статус виден и без движения: кольцо стоит, пока стоит пометка
       (её снимает таймер клиента, schedule/fresh.ts › MOVED_MS), и уходит одним кадром */
    .ag-i.moved{box-shadow:0 0 0 3px var(--teal-line)}
-   .gappt.moved{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--bar) 40%,transparent),0 0 0 3px var(--teal-line)}
+   .gappt.moved{box-shadow:var(--g-edge,0 0 0 0 transparent),0 0 0 3px var(--teal-line)}
  }
  /* Заглушка #root невидима первую секунду, иначе вспышка чужого текста перед каждым переходом; не под .anim —
     класс бывает не всегда. Третий блок обязателен: reduced-motion гасит анимацию, без opacity:1 отказ не виден. */
