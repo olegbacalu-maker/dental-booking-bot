@@ -2662,7 +2662,9 @@ def _rule_hits(seg: str) -> list[str]:
 
 _C_LIKE = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".rs", ".css"}
 _HASH = {".ps1", ".psm1", ".yml", ".yaml", ".toml", ".sh", ".cfg", ".ini"}
-_JS_TEST = re.compile(r"\b(?:it|test|describe)(?:\.\w+)*\s*\(\s*(['\"`])((?:\\.|(?!\1).)*)\1")
+# обратная косая — только началом пары `\\.`: иначе её съедают обе ветви, и строка без закрывающей кавычки
+# разбирается экспонентой (CodeQL py/redos)
+_JS_TEST = re.compile(r"\b(?:it|test|describe)(?:\.\w+)*\s*\(\s*(['\"`])((?:\\.|(?!\1)[^\\\n])*)\1")
 
 
 def _py_text(node) -> bool:
