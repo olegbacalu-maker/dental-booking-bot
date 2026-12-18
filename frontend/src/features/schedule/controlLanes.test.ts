@@ -184,16 +184,19 @@ describe('высота плитки Control', () => {
     expect(m.tiles.get(1)).toMatchObject({ from: at('12:30'), to: at('12:45') })
   })
 
-  it('два Control подряд ближе 34 px: первая — до начала второй, как пол сервера', () => {
+  it('два Control подряд ближе 34 px: первая — до начала второй, как пол сервера; 34 px тут НАМЕРЕННО нет', () => {
     const m = controlLanes([ctl(1, '10:00', 15), ctl(2, '10:15', 15)], ONE, 64, DAY)
     expect(m.tiles.get(1)).toMatchObject({ to: at('10:15') })
     expect(m.tiles.get(2)).toMatchObject({ to: at('10:53') })
+    /* рядом по 24 % ширины — ~38 px на 1366, фамилия не читается; короче, но целиком — лучше */
+    expect(seen(m, 1, 64)).toBeLessThan(CONTROL_MIN_PX)
     whole(m)
   })
 
-  it('у конца сетки Control не тянется за последний час', () => {
+  it('у конца сетки Control не тянется за последний час; 34 px тут НАМЕРЕННО нет', () => {
     const m = controlLanes([ctl(1, '17:50', 10)], ONE, 64, DAY)
     expect(m.tiles.get(1)).toMatchObject({ to: at('18:00') })
+    expect(seen(m, 1, 64)).toBeLessThan(CONTROL_MIN_PX)
     whole(m)
   })
 })
