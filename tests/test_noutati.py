@@ -1,4 +1,5 @@
 """«Ce e nou»: файл описаний, описание выпуска туда и обратно, «увидел» у каждой учётки (ветка PIN-файла)."""
+import asyncio
 import contextlib
 import importlib
 import io
@@ -12,7 +13,7 @@ import tempfile
 import types
 from datetime import datetime
 
-from harness import BOT, ROOT, Client, Result, Server, TZ, _rmtree_settled
+from harness import BOT, ROOT, Client, Result, Server, TZ
 
 sys.path.insert(0, str(BOT))
 
@@ -105,7 +106,10 @@ def suite_view(res: Result) -> None:
     res.check("врачу — без пункта директора", _titles(noutati_seen.view(E, "2.31.0", "2.30.0", None, med)["unseen"]),
               [("2.31.0", ["a", "c", "d"])])
     res.check("отметка на нынешней — окна нет", noutati_seen.view(E, "2.31.0", "2.29.0", "2.31.0", boss)["show"], False)
-    res.check("отметка ниже порога старого не открывает", noutati_seen.view(E, "2.31.0", "2.31.0", "2.29.0", boss)["show"],
+    res.check("своя отметка важнее порога: отметивший 2.29 видит 2.30 и 2.31",
+              _titles(noutati_seen.view(E, "2.31.0", "2.31.0", "2.29.0", boss)["unseen"]),
+              [("2.31.0", ["a", "b", "c", "d"]), ("2.30.0", ["e", "g"])])
+    res.check("отметка новее программы (откат) — окна нет", noutati_seen.view(E, "2.30.0", "2.29.0", "2.31.0", boss)["show"],
               False)
     res.check("отметка между версиями — только новее неё", _titles(noutati_seen.view(E, "2.31.0", "2.29.0", "2.30.0",
                                                                                      boss)["unseen"]),
@@ -126,6 +130,49 @@ def suite_view(res: Result) -> None:
     res.check("тот же запуск — порог прежний", fa("2.31.0", "2.30.0", "2.31.0", True, E), "2.30.0")
     res.check("откат на старую — порог не выше её", fa("2.33.0", "2.33.0", "2.31.0", True, E), "2.31.0")
     res.check("порог не читается — как на нынешней", fa("2.31.0", "x", "2.31.0", True, E), "2.31.0")
+    _startups(res)
+
+
+def _startup(meta: dict, people: list, current: str, broken: bool = False) -> str:
+    """`noutati_seen.startup` на словаре вместо schema_meta; ответ — порог этого запуска."""
+    async def get(k):
+        return meta.get(k)
+
+    async def put(k, v):
+        if broken:
+            raise OSError("database is locked")
+        meta[k] = v
+
+    saved = (noutati_seen.db.get_meta, noutati_seen.db.set_meta, noutati_seen.all_users, noutati.entries,
+             eng.APP_VERSION, noutati_seen._floor["v"])
+    try:
+        noutati_seen.db.get_meta, noutati_seen.db.set_meta = get, put
+        noutati_seen.all_users, noutati.entries = (lambda: [{"id": u} for u in people]), (lambda: E)
+        eng.APP_VERSION = current
+        asyncio.run(noutati_seen.startup())
+        return noutati_seen._floor["v"]
+    finally:
+        (noutati_seen.db.get_meta, noutati_seen.db.set_meta, noutati_seen.all_users, noutati.entries,
+         eng.APP_VERSION, noutati_seen._floor["v"]) = saved
+
+
+def _startups(res: Result) -> None:
+    boss = lambda p: True  # noqa: E731
+    meta: dict = {}
+    _startup(meta, ["dir", "ana"], "2.30.0")
+    meta[noutati_seen.META_SEEN + "dir"] = "2.30.0"
+    floor = _startup(meta, ["dir", "ana"], "2.31.0")
+
+    def seen(uid: str) -> list:
+        return _titles(noutati_seen.view(E, "2.31.0", floor, meta.get(noutati_seen.META_SEEN + uid), boss)["unseen"])
+
+    res.check("обновление 2.30 → 2.31: директор закрыл 2.30 — видит 2.31", seen("dir"), [("2.31.0", ["a", "b", "c", "d"])])
+    res.check("…регистратура окна 2.30 не открывала — видит 2.31 и 2.30, ничего не пропало", seen("ana"),
+              [("2.31.0", ["a", "b", "c", "d"]), ("2.30.0", ["e", "g"])])
+    res.check("…новая учётка после обновления — только 2.31", seen("nou"), [("2.31.0", ["a", "b", "c", "d"])])
+    meta = {}
+    res.check("база не пишется на старте — старт идёт дальше, окна нет", _startup(meta, ["dir"], "2.31.0", broken=True),
+              "2.31.0")
 
 
 # ---------- до обновления: «Nou: …» ----------
@@ -279,9 +326,42 @@ def _api(res: Result, s1: Server) -> None:
         med.post_json("/api/noutati/seen", {"version": CUR})
         res.check("отметка врача — его: у регистратуры окно осталось", (_get(med)["show"], _get(ana)["show"]),
                   (False, True))
+    con = sqlite3.connect(s1.dir / "dental.db")
+    rows = dict(con.execute("SELECT key, value FROM schema_meta WHERE key LIKE 'noutati%'").fetchall())
+    con.close()
+    res.check("порог поднялся до прошлой версии, регистратура сохранила прежний своей отметкой",
+              (rows.get(noutati_seen.META_FLOOR), rows.get(noutati_seen.META_SEEN + "ana"),
+               sorted(v for k, v in rows.items() if k.startswith(noutati_seen.META_SEEN))),
+              ("0.0.1", noutati_seen.ZERO, sorted([CUR, CUR, noutati_seen.ZERO])))
 
 
 # ---------- выпуск без сети ----------
+
+
+def _repo(tmp: pathlib.Path):
+    """Пустой репозиторий git без чужих настроек: (папка, git, commit)."""
+    repo = tmp / "repo"
+    repo.mkdir()
+    empty = tmp / "empty.gitconfig"
+    empty.write_text("", encoding="utf-8")
+    env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": str(empty),
+           "GIT_AUTHOR_NAME": "dp", "GIT_AUTHOR_EMAIL": "dp@example.invalid",
+           "GIT_COMMITTER_NAME": "dp", "GIT_COMMITTER_EMAIL": "dp@example.invalid"}
+
+    def git(*args: str) -> str:
+        return subprocess.run(["git", *args], cwd=repo, env=env, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def commit(files: dict) -> str:
+        for rel, text in files.items():
+            (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            (repo / rel).write_text(text, encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", "x")
+        return git("rev-parse", "HEAD")
+
+    git("init", "-q")
+    return repo, git, commit
 
 
 class _GitHub:
@@ -302,6 +382,8 @@ class _GitHub:
         self.calls.append((method, url.split("/repos/", 1)[-1], payload))
         if url.endswith(f"/git/ref/tags/v{self.ver}"):
             return {}
+        if url.endswith("/releases/latest"):
+            return {"tag_name": f"v{self.ver}" if not self.rel["prerelease"] else "v0.0.0"}
         if url.startswith("https://uploads.example/"):
             self.rel["assets"] = [{"id": 1, "name": self.zip, "size": len(body), "state": "uploaded"}]
             return {"name": self.zip, "state": "uploaded"}
@@ -321,11 +403,29 @@ def suite_release(res: Result) -> None:
     with contextlib.redirect_stdout(io.StringIO()):
         mod = importlib.import_module("release")
     want = noutati.body(noutati.entry(CUR))
-    res.check("описание выпуска — из записи файла", mod.notes_for(CUR), want)
-    res.check("записи нет — описания нет", mod.notes_for("0.0.1"), None)
-    saved = (mod.call, mod.nodes_by_tag, mod.setup_problems, mod.ci_state, mod.DIST, mod.subprocess)
-    tmp = pathlib.Path(tempfile.mkdtemp(prefix="dp_noutati_rel_"))
+    saved = (mod.call, mod.nodes_by_tag, mod.setup_problems, mod.ci_state, mod.DIST, mod.subprocess, mod.ROOT,
+             mod.tag_entries)
+    with tempfile.TemporaryDirectory(prefix="dp_noutati_rel_") as t:
+        _release(res, mod, want, saved, pathlib.Path(t))
+
+
+def _release(res: Result, mod, want: str, saved: tuple, tmp: pathlib.Path) -> None:
     try:
+        repo, git, commit = _repo(tmp)
+        line = '[{"version": "1.0.0", "date": "2026-12-18", "main": "%s", "items": [{"icon": "check", ' \
+               '"title": "T", "text": "t", "where": "/admin", "perm": null}]}]'
+        commit({"bot/app/noutati.json": line % "La tag"})
+        git("tag", "v1.0.0")
+        (repo / "bot/app/noutati.json").write_text(line % "Dupa tag", encoding="utf-8")
+        mod.ROOT = repo
+        res.check("запись берётся у тега — из того, что собрано в exe, не из рабочего дерева",
+                  [e["main"] for e in mod.tag_entries("1.0.0")], ["La tag"])
+        res.check("тега нет — записей нет", mod.tag_entries("9.9.9"), [])
+        mod.ROOT = saved[6]
+
+        mod.tag_entries = lambda v: noutati.read()
+        res.check("описание выпуска — из записи файла", mod.notes_for(CUR), want)
+        res.check("записи нет — описания нет", mod.notes_for("0.0.1"), None)
         (tmp / mod.setup_zip(CUR)).write_bytes(b"zip")
         mod.DIST, mod.setup_problems, mod.ci_state = tmp, (lambda v: []), (lambda tag: ("green", []))
 
@@ -354,6 +454,14 @@ def suite_release(res: Result) -> None:
         res.check("нет записи — prerelease не идёт и GitHub не трогает", (code, gh.calls), (1, []))
         res.ok("…и говорит, где писать", "noutati.json" in out and "шаг 2" in out, out)
 
+        for why, body, expect, patched in (("совпадает", want, 0, 1), ("другое", "altceva", 1, 0),
+                                           ("пустое", "", 1, 0)):
+            gh = _GitHub(CUR, body)
+            gh.rel["assets"] = [{"id": 1, "name": gh.zip, "size": 3, "state": "uploaded"}]
+            code, out = run(gh, mod.cmd_publish, CUR)
+            res.check(f"publish: описание {why} — код {expect}, снятие метки {patched}",
+                      (code, len([m for m, _u, _p in gh.calls if m == "PATCH"])), (expect, patched))
+
         mod.subprocess = types.SimpleNamespace(run=lambda *a, **k: types.SimpleNamespace(returncode=0))
         for why, body, expect in (("совпадает", want, 0), ("пустое", "", 1), ("другое", "altceva", 1),
                                   ("с переводами строк Windows", want.replace("\n", "\r\n"), 0)):
@@ -362,8 +470,8 @@ def suite_release(res: Result) -> None:
         code, out = run(_GitHub(CUR, None), mod.cmd_check, CUR)
         res.check("check: выпуска нет — код 1", code, 1)
     finally:
-        mod.call, mod.nodes_by_tag, mod.setup_problems, mod.ci_state, mod.DIST, mod.subprocess = saved
-        _rmtree_settled(tmp)
+        (mod.call, mod.nodes_by_tag, mod.setup_problems, mod.ci_state, mod.DIST, mod.subprocess, mod.ROOT,
+         mod.tag_entries) = saved
 
 
 def suite_dev_check(res: Result) -> None:
@@ -374,27 +482,7 @@ def suite_dev_check(res: Result) -> None:
     res.ok("записи нет — [!!] и названо, где писать", not ok and "noutati.json" in line and "шаг 2" in line, line)
 
     with tempfile.TemporaryDirectory() as tmp:
-        repo = pathlib.Path(tmp) / "repo"
-        repo.mkdir()
-        empty = pathlib.Path(tmp) / "empty.gitconfig"
-        empty.write_text("", encoding="utf-8")
-        env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": str(empty),
-               "GIT_AUTHOR_NAME": "dp", "GIT_AUTHOR_EMAIL": "dp@example.invalid",
-               "GIT_COMMITTER_NAME": "dp", "GIT_COMMITTER_EMAIL": "dp@example.invalid"}
-
-        def git(*args: str) -> str:
-            return subprocess.run(["git", *args], cwd=repo, env=env, check=True,
-                                  capture_output=True, text=True).stdout.strip()
-
-        def commit(files: dict) -> str:
-            for rel, text in files.items():
-                (repo / rel).parent.mkdir(parents=True, exist_ok=True)
-                (repo / rel).write_text(text, encoding="utf-8")
-            git("add", "-A")
-            git("commit", "-q", "-m", "x")
-            return git("rev-parse", "HEAD")
-
-        git("init", "-q")
+        repo, _git, commit = _repo(pathlib.Path(tmp))
         base = commit({"bot/app/version.py": 'APP_VERSION = "1.0.0"\n', "bot/app/m.py": "x = 1\n",
                        "bot/app/noutati.json": "[]\n"})
         paper = commit({"bot/app/version.py": 'APP_VERSION = "1.0.1"\n',

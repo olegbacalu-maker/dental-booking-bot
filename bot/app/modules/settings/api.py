@@ -273,7 +273,7 @@ async def api_noutati_seen(request: Request):
     body = await api_body(request)
     v = (body or {}).get("version")
     if noutati.ver(v) is None or noutati.ver(v) > noutati.ver(eng.APP_VERSION):
-        return msg_json(False, "bad_set", status=422, field="version")
+        return msg_json(False, "bad", status=422, field="version")
     me = request_user()
     await noutati_seen.mark_seen(me, v)
     return msg_json(True, data=await noutati_seen.data(me))

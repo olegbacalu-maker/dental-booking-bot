@@ -3936,7 +3936,9 @@ def _news_problems(by_path: dict) -> list[str]:
             continue
         seen.add(ver)
         try:
-            datetime.date.fromisoformat(e.get("date") or "")
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", e.get("date")):
+                raise ValueError
+            datetime.date.fromisoformat(e["date"])
         except (TypeError, ValueError):
             bad.append(f"{ver}: дата {e.get('date')!r} — не ГГГГ-ММ-ДД")
         text(f"{ver}: главное", e.get("main"), limits["MAIN_MAX"])

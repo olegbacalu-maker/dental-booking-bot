@@ -65,12 +65,18 @@ def _item(raw) -> dict | None:
 
 def read(path: pathlib.Path | None = None) -> list[dict]:
     """Записи файла, новее выше; негодный пункт или запись пропускаются. Битый JSON — исключение."""
-    raw = json.loads((path or paths.resource(FILE)).read_text(encoding="utf-8"))
+    return parse((path or paths.resource(FILE)).read_text(encoding="utf-8"))
+
+
+def parse(text: str) -> list[dict]:
+    """Записи из текста файла описаний (`read`); release.py разбирает так же файл у тега выпуска."""
+    raw = json.loads(text)
     out = []
     for e in raw if isinstance(raw, list) else []:
         if not isinstance(e, dict) or ver(e.get("version")) is None or not isinstance(e.get("main"), str):
             continue
-        items = [it for it in map(_item, e.get("items") or []) if it is not None]
+        items = e.get("items")
+        items = [it for it in map(_item, items if isinstance(items, list) else []) if it is not None]
         out.append({"version": e["version"], "date": str(e.get("date") or ""), "main": e["main"],
                     "items": items[:ITEMS_MAX]})
     return sorted(out, key=lambda e: ver(e["version"]), reverse=True)

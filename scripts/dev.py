@@ -2878,7 +2878,7 @@ def cmd_check(argv: list) -> int:
               if not drift else "версии разошлись:\n"
               + "\n".join("          " + x for x in drift))
 
-    # запись пишется вместе с номером (RELEASE.md, шаг 1): из неё окно «Ce e nou» и описание выпуска
+    # запись пишется вместе с номером (RELEASE.md, шаг 2): из неё окно «Ce e nou» и описание выпуска
     if three:
         ok &= say(*notes_entry(ver))
 

@@ -49,7 +49,7 @@
       {
         "icon": "tooth",
         "title": "Butonul odontogramei",
-        "text": "Pe programări apare la trecerea mouse-ului; «Mereu» sau «Ascuns» — în Setări › Aspect.",
+        "text": "Pe programări apare la trecerea mouse-ului; în setările clinicii poate fi lăsat mereu vizibil sau ascuns.",
         "where": "/admin/all",
         "perm": null
       },

@@ -17,8 +17,8 @@ Publish создаёт черновик-двойник с тем же тегом
 Тег создаёт git, а не скрипт: иначе релиз описал бы не тот код, из которого собран бинарник.
 Ассет один — dist\DentPilot-Setup-X.Y.Z.zip с одним подписанным exe; .exe рядом старая сборка выбрала бы по имени.
 Мастер проверяется до заливки тем же, чем программа клиники (`setup_problems`): пробная `-NoSign` здесь стоп.
-Описание выпуска — из записи версии в `bot/app/noutati.json` (`noutati.body`): по нему старая версия у клиники
-пишет «Nou: …» ещё до обновления; без записи `prerelease` не идёт, `check` сверяет описание с файлом.
+Описание выпуска — из записи версии в `bot/app/noutati.json` у тега (`noutati.body`): по нему старая версия у
+клиники пишет «Nou: …» ещё до обновления; без записи `prerelease` и `publish` не идут, `check` сверяет описание.
 """
 from __future__ import annotations
 
@@ -95,9 +95,15 @@ def find_token() -> str:
 TOKEN = ""
 
 
+def tag_entries(ver: str) -> list[dict]:
+    """Записи файла описаний у тега выпуска: окно в exe читает их, а не рабочее дерево; тега или файла нет — пусто."""
+    r = subprocess.run(["git", "show", f"v{ver}:bot/app/{noutati.FILE}"], cwd=ROOT, capture_output=True)
+    return noutati.parse(r.stdout.decode("utf-8")) if r.returncode == 0 else []
+
+
 def notes_for(ver: str) -> str | None:
-    """Описание выпуска из записи версии в файле описаний; None — записи нет или она пуста."""
-    e = noutati.entry(ver, noutati.read())
+    """Описание выпуска из записи версии у тега; None — записи нет или она пуста."""
+    e = noutati.entry(ver, tag_entries(ver))
     return noutati.body(e) if e and e["main"] and e["items"] else None
 
 
@@ -105,12 +111,12 @@ def notes_problem(ver: str, rel: dict) -> str:
     """Чем описание выпуска на GitHub расходится с файлом; пусто — совпадает."""
     want = notes_for(ver)
     if want is None:
-        return f"в {noutati.FILE} нет записи {ver} с главным и пунктами"
+        return f"у тега v{ver} в {noutati.FILE} нет записи {ver} с главным и пунктами"
     got = (rel.get("body") or "").replace("\r\n", "\n")
     if not got.strip():
         return "описание выпуска пустое — старые версии клиник не скажут «Nou: …»"
     if got != want:
-        return (f"описание выпуска не совпадает с записью {ver} в {noutati.FILE} — "
+        return (f"описание выпуска не совпадает с записью {ver} в {noutati.FILE} у тега — "
                 f"python scripts/release.py prerelease {ver} перепишет его, пока выпуск не опубликован")
     return ""
 
@@ -215,8 +221,8 @@ def cmd_prerelease(ver: str) -> int:
     assets = [DIST / setup_zip(ver)]
     notes = notes_for(ver)
     if notes is None:
-        print(f"✗ в {noutati.FILE} нет записи {ver} с главным и пунктами — описание выпуска берётся оттуда "
-              f"(RELEASE.md, шаг 2)")
+        print(f"✗ у тега v{ver} в bot/app/{noutati.FILE} нет записи {ver} с главным и пунктами — описание "
+              f"выпуска берётся оттуда (RELEASE.md, шаг 2)")
         return 1
     try:
         call(f"{API}/git/ref/tags/{tag}")
@@ -399,6 +405,9 @@ def cmd_publish(ver: str, allow_red: bool = False) -> int:
         print(f"✗ не публикую: у {tag} файлы {names} — а нужен ровно один "
               f"{setup_zip(ver)} и ни одного .exe. Почините pre-release сначала: "
               f"python scripts/release.py prerelease {ver}")
+        return 1
+    if told := notes_problem(ver, rel):
+        print(f"✗ не публикую: {told}")
         return 1
     rel = call(f"{API}/releases/{real['databaseId']}", "PATCH", json.dumps({
         "prerelease": False, "make_latest": "true",
