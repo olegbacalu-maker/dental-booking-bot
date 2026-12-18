@@ -2291,7 +2291,7 @@ runs = pathlib.Path(__file__).with_name(kind + ".runs")
 n = int(runs.read_text()) + 1 if runs.exists() else 1
 runs.write_text(str(n))
 t0 = time.time()
-time.sleep({"day": 2.0, "evening": 3.0, "styles": 0.6}[kind])
+time.sleep({"day": 3.0, "evening": 4.0, "styles": 0.5}[kind])
 with open(pathlib.Path(__file__).with_name("spans.txt"), "a") as f:
     f.write(f"{kind} {n} {t0} {time.time()}\\n")
 red = os.environ.get("DP_FAKE_RED", "").split(",")
@@ -2497,7 +2497,7 @@ def _motion_together_checks(res: Result, dev) -> None:
         first = {k: (t0, t1) for k, n, t0, t1 in rows if n == 1}
         res.ok("шли разом: каждый начался до конца дневного",
                len(first) == 3 and all(t0 < first["day"][1] for t0, _t1 in first.values()), first)
-        res.ok("время — своё у каждого: стили короче дня", got["styles"][2] + 0.8 < got["day"][2],
+        res.ok("время — своё у каждого: стили короче дня", got["styles"][2] + 1.2 < got["day"][2],
                {k: round(v[2], 2) for k, v in got.items()})
         got, rows = go("day")
         alone = [t0 for k, n, t0, _t1 in rows if n == 2]
@@ -2519,6 +2519,9 @@ def _land_pick_checks(res: Result, dev, tmp, repo, git, commit) -> None:
     for br, rel in (("feat/helper", "scripts/helper.py"), ("feat/docs", "docs/a.md"), ("feat/bot", "bot/x.py")):
         git("checkout", "-q", "-b", br, base)
         commit({rel: "2\n"})
+    git("checkout", "-q", "-b", "feat/del", base)
+    git("rm", "-q", "scripts/helper.py")
+    git("commit", "-q", "-m", "del")
     git("checkout", "-q", "main")
     verdict = {"mutate": "все сторожа краснеют", "motion": "разом — днём ок", "bench": "стендов 9"}
 
@@ -2544,6 +2547,9 @@ def _land_pick_checks(res: Result, dev, tmp, repo, git, commit) -> None:
            not ok and "не пройдены: mutate" in why, why)
     code, out = _quiet(dev.land, ["feat/docs"], "p2", gates=gates)
     res.ok("правка мимо стендов — «ни одного»", code == 0 and "ни одного" in row("p2"), row("p2"))
+    code, out = _quiet(dev.land, ["feat/del"], "p5", gates=gates)
+    res.ok("удалённый модуль, который стенд ещё импортирует, — весь набор",
+           code == 0 and "scripts/helper.py удалён — весь набор" in row("p5"), row("p5"))
     verdict["mutate"] = "все сторожа краснеют"
     code, out = _quiet(dev.land, ["feat/bot"], "p3", gates=gates)
     res.ok("незнакомый файл — весь набор, файл назван", code == 0 and "весь набор: bot/x.py" in row("p3"),

@@ -1722,7 +1722,10 @@ def _land_pick(wt: pathlib.Path, base: str, full: bool, home: pathlib.Path) -> t
         log.write_text(f"git diff {base[:8]}..HEAD: {r.stderr.strip()}\n", encoding="utf-8")
         return None, ("разница с основанием не считается — весь набор", 0, log)
     files = [f for f in r.stdout.splitlines() if f]
-    pick, why = stand_pick(files, wt)
+    gone = _git_in(wt, "diff", "--name-only", "--no-renames", "--diff-filter=D", f"{base}..HEAD").stdout.splitlines()
+    # удалённый модуль замыкание дерева уже не видит, а стенд мог его импортировать
+    gone = [f for f in gone if f.endswith(".py") and f.count("/") == 1 and f.split("/")[0] in ("scripts", "tests")]
+    pick, why = (([n for n, _ in BENCHES], [f"{gone[0]} удалён — весь набор"]) if gone else stand_pick(files, wt))
     log.write_text("\n".join([f"файлов {len(files)}; стенды: {', '.join(pick) or 'ни одного'}", *why]) + "\n",
                    encoding="utf-8")
     if len(pick) == len(names):
@@ -2379,7 +2382,11 @@ def cmd_land(argv: list) -> int:
     start, argv = _pop_opt(argv, "--from")
     evening, argv = _pop_opt(argv, "--evening")
     stop_before, argv = _pop_opt(argv, "--stop-before")
-    skip_set = {s.strip() for s in (skip or "").split(",") if s.strip()}
+    old = {k: "motion" for k in ("motion-day", "motion-evening", "motion-styles")}
+    if {start, stop_before, *(skip or "").split(",")} & set(old):
+        print("Шаги motion-day, motion-evening и motion-styles теперь один шаг motion (тройка разом).")
+    start, stop_before = old.get(start, start), old.get(stop_before, stop_before)
+    skip_set = {old.get(s.strip(), s.strip()) for s in (skip or "").split(",") if s.strip()}
     bad = skip_set - set(LAND_STEPS)
     if bad:
         print(f"--skip: нет шагов {', '.join(sorted(bad))}. Есть: {', '.join(LAND_STEPS)}")
@@ -2731,7 +2738,8 @@ def full_done(ref: str = "HEAD") -> tuple[dict, str]:
     if not sha:
         return {}, ""
     done: dict = {}
-    for mark in full_marks().glob("*.json"):
+    marks = sorted(full_marks().glob("*.json"), key=lambda m: (m.stem != sha, -m.stat().st_mtime))
+    for mark in marks:
         old = mark.stem
         if old != sha and (git_run("merge-base", "--is-ancestor", old, sha).returncode != 0
                            or not bump_only(old, sha)):
