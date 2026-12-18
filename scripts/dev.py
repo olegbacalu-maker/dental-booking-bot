@@ -31,9 +31,10 @@ r"""Рутина разработки одной командой. Звать ч
                           --resume [--from шаг], --again, --skip a,b, --name N;
                           --no-stands "причина" — без стендов экрана, если правка их не задевает;
                           стенды и мутация — по тронутому, --full — весь набор
-    .\dev full           весь набор перед сборкой: клиент, мутация целиком, движение разом, все стенды;
-                          зелёный — отметка коммита, без неё Build-Installer не собирает;
-                          --verify [коммит] — есть ли отметка (код 0 / 1)
+    .\dev full           весь набор перед сборкой: мутация целиком, движение разом, все стенды —
+                          только части, которых нет в отметке коммита (посадка пишет туда
+                          пройденные целиком); без всех частей Build-Installer не собирает;
+                          --verify [коммит] — все ли части есть (код 0 / 1)
     .\dev ci [коммит]     прогоны CI коммита (по умолчанию origin/main) и итог, без перезапуска
     .\dev heavy <команда> любая команда под замком тяжёлых прогонов (пробник, свой стенд);
                           лёгкий стенд (`LIGHT_STANDS`) пускает рядом ещё один лёгкий
@@ -2220,9 +2221,8 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
             rep.write("Стоп: карта экранов.")
             return 1
     head = _git_in(wt, "rev-parse", "HEAD").stdout.strip()
-    stands, picked = None, None
+    stands, picked = _land_pick(wt, base, full, home)
     if gates is None:
-        stands, picked = _land_pick(wt, base, full, home)
         gates = _land_gates(wt, base, evening, home, branches, stands, full)
     keys = [k for k, _ in gates]
     for opt, key in (("--from", start), ("--stop-before", stop_before)):
@@ -2234,8 +2234,7 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
         rep.carry(lambda step: step not in rerun and step != PICK_ROW)
     else:
         rep.head += f" · вершина {head[:8]}"
-    if picked:
-        rep.add(PICK_ROW, "—", *picked)
+    rep.add(PICK_ROW, "—", *picked)
     logs = home / "logs" / time.strftime("%Y%m%d-%H%M%S")
     what = f"land {name}"
     landing = take_landing(what, wait)
@@ -2321,8 +2320,10 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
         # прав сессии режет их — обходить его изнутри посадки нельзя.
         green = ("Ворота зелёные" if stands_off is None else
                  f"Ворота зелёные без стендов экрана ({stands_off})")
-        if stands_off is None and _land_whole(rep.rows):
-            green += f"; весь набор — отметка для сборки {full_mark_write(head, f'land {name}', rep.rows)}"
+        whole = _land_whole(rep.rows)
+        if whole:
+            full_mark_write(head, f"land {name}", whole)
+            green += f"; целиком пройдены {', '.join(whole)} — в отметку для сборки"
         tail = "\n".join([
             f"{green}. Дальше — руками, по строке (main и пуш решает человек):", "",
             f"    cd {main_repo()}",
@@ -2333,13 +2334,6 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
     rep.write(tail + "\n\n" + summary)
     print(f"\n{tail}\n\n{summary}\nОтчёт: {rep.path}")
     return 0
-
-
-def _land_whole(rows: list) -> bool:
-    """Прошёл ли весь набор: мутация целиком, движение и все стенды bench — зелёные, без выбора по файлам."""
-    got = {r[0]: r for r in rows}
-    return (all(got.get(k, ("", ""))[1] == "ок" for k in ("mutate", "motion", "bench"))
-            and "по тронутому" not in got["mutate"][2] and "по файлам" not in got["bench"][2])
 
 
 def _land_summary(name: str, head: str, base: str, branches: list, rows: list) -> str:
@@ -2576,14 +2570,27 @@ STAND_SEEN = ("frontend/", "shell/", "bot/app/static/", "bot/app/core/layout*", 
 
 # Стенд видит то, что импортирует из `scripts/` и `tests/` (`stand_closure`); мимо всех — `STAND_BLIND`; прочее —
 # весь набор: лишний прогон дешевле пропущенного прыжка. Других скриптов стенды не запускают.
-STAND_BLIND = ("cloud/**", "docs/**", ".github/**", "*.md", *CLIENT_TESTS, "tests/*.py", "scripts/*.py")
+STAND_BLIND = ("cloud/**", "docs/**", ".github/**", "**/*.md", *CLIENT_TESTS, "tests/*.py", "scripts/*.py")
 # Запускает стенды сам: его правка проверяется полным набором.
 STAND_RUNNER = ("scripts/dev.py",)
 
 
+_CLOSURES: dict = {}
+
+
 def stand_closure(root: pathlib.Path = ROOT) -> dict[str, set[str]]:
     """{стенд `BENCHES`: файлы `scripts/` и `tests/`, которые он импортирует, с ним самим}."""
-    local = {p.stem: f"{p.parent.name}/{p.name}" for d in ("tests", "scripts") for p in (root / d).glob("*.py")}
+    paths = sorted(p for d in ("tests", "scripts") for p in (root / d).glob("*.py"))
+    # разбор всех файлов — секунды; ключ — имена, время и размер, правка файла его меняет
+    key = (str(root), tuple((str(p), p.stat().st_mtime_ns, p.stat().st_size) for p in paths))
+    if key not in _CLOSURES:
+        _CLOSURES.clear()
+        _CLOSURES[key] = _closure(root, paths)
+    return {k: set(v) for k, v in _CLOSURES[key].items()}
+
+
+def _closure(root: pathlib.Path, paths: list) -> dict[str, set[str]]:
+    local = {p.stem: f"{p.parent.name}/{p.name}" for p in paths}
     edges: dict[str, set[str]] = {}
     for rel in local.values():
         try:
@@ -2675,23 +2682,41 @@ def shipped_since(base: str, head: str = "HEAD") -> tuple[list[str], int]:
 
 # ---------- full ----------
 
-# Посадка гонит стенды и мутацию по тронутому, весь набор — перед сборкой: отметку коммиту пишет только зелёный
-# полный набор (`full` или посадка, которой выбор дал всё), и `Build-Installer.ps1` без неё не собирает.
+# Посадка гонит стенды и мутацию по тронутому, весь набор — перед сборкой: отметка коммита помнит, какие части
+# прошли целиком (посадка, которой выбор дал всё, или `full`), и `Build-Installer.ps1` без всех частей не собирает.
 
-FULL_STEPS = ("build", "mutate", "motion", "bench")
+FULL_PARTS = ("mutate", "motion", "bench")
 
 
 def full_marks() -> pathlib.Path:
     return _main_parent() / "sandbox" / "full-gates"
 
 
-def full_mark_write(commit: str, by: str, rows: list) -> pathlib.Path:
+def _full_mark(path: pathlib.Path) -> dict:
+    import json
+    try:
+        got = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return got if isinstance(got, dict) and isinstance(got.get("parts"), dict) else {}
+
+
+def full_mark_write(commit: str, by: str, parts: list) -> pathlib.Path:
+    """Дописать коммиту части, прошедшие целиком; прежние части отметки остаются."""
     import json
     path = full_marks() / f"{commit}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"commit": commit, "by": by, "when": time.strftime("%Y-%m-%d %H:%M"),
-                                "steps": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
+    got = _full_mark(path).get("parts", {})
+    got.update({k: f"{by}, {time.strftime('%Y-%m-%d %H:%M')}" for k in parts})
+    path.write_text(json.dumps({"commit": commit, "parts": got}, ensure_ascii=False, indent=1), encoding="utf-8")
     return path
+
+
+def _land_whole(rows: list) -> list[str]:
+    """Части `FULL_PARTS`, которые посадка прошла целиком: зелёные и без выбора по тронутому."""
+    got = {r[0]: r for r in rows}
+    part = {"mutate": "по тронутому", "motion": "", "bench": "по файлам"}
+    return [k for k in FULL_PARTS if k in got and got[k][1] == "ок" and not (part[k] and part[k] in got[k][2])]
 
 
 def bump_only(old: str, new: str) -> bool:
@@ -2700,30 +2725,40 @@ def bump_only(old: str, new: str) -> bool:
     return bool(stat) and all(s[:2] == ["1", "1"] and s[2].replace("\\", "/") in BUMP_FILES for s in stat)
 
 
-def full_covers(ref: str = "HEAD") -> tuple[bool, str]:
-    """Прошёл ли коммит `ref` весь набор: своя отметка или отметка предка, от которого — только подъём версии."""
-    import json
+def full_done(ref: str = "HEAD") -> tuple[dict, str]:
+    """{часть: кто и когда} для коммита `ref` — его отметки и отметки предков, от которых только подъём версии."""
     sha = git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
     if not sha:
-        return False, f"коммита {ref} нет"
-    marks = sorted(full_marks().glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
-    for mark in marks:
+        return {}, ""
+    done: dict = {}
+    for mark in full_marks().glob("*.json"):
         old = mark.stem
         if old != sha and (git_run("merge-base", "--is-ancestor", old, sha).returncode != 0
                            or not bump_only(old, sha)):
             continue
-        try:
-            got = json.loads(mark.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        tail = "" if old == sha else f"; дальше до {sha[:8]} — только подъём версии"
-        return True, f"весь набор стендов и мутация пройдены на {old[:8]} ({got.get('by')}, {got.get('when')}){tail}"
-    return False, (f"весь набор стендов и мутация на {sha[:8]} не пройдены — `.\\dev full` "
-                   f"(~1 ч под замком; посадка гонит только тронутое)")
+        for k, v in _full_mark(mark).get("parts", {}).items():
+            done.setdefault(k, f"{v} на {old[:8]}")
+    return done, sha
+
+
+def full_covers(ref: str = "HEAD") -> tuple[bool, str]:
+    """Прошёл ли коммит `ref` весь набор: каждая часть `FULL_PARTS` — на нём или на предке до подъёма версии."""
+    done, sha = full_done(ref)
+    if not sha:
+        return False, f"коммита {ref} нет"
+    miss = [k for k in FULL_PARTS if k not in done]
+    if not miss:
+        return True, "весь набор пройден: " + "; ".join(f"{k} — {done[k]}" for k in FULL_PARTS)
+    return False, (f"на {sha[:8]} целиком не пройдены: {', '.join(miss)} — `.\\dev full` "
+                   f"(гонит только их; посадка гонит только тронутое)")
+
+
+def _full_tools() -> tuple[str | None, str | None]:
+    return system_python(), shutil.which("npm")
 
 
 def cmd_full(argv: list) -> int:
-    """Весь набор перед сборкой; каждый шаг берёт замок сам, зелёный — отметка коммита."""
+    """Весь набор перед сборкой: недостающие части отметки, каждая под замком; зелёная — в отметку коммита."""
     verify, argv = _pop_flag(argv, "--verify")
     if verify:
         ok, why = full_covers(argv[0] if argv else "HEAD")
@@ -2733,11 +2768,17 @@ def cmd_full(argv: list) -> int:
     if git("status", "--porcelain", "--untracked-files=no"):
         print("Дерево грязное: отметка ставится коммиту, а проверялось бы не то, что в нём.")
         return 2
-    python, npm = system_python(), shutil.which("npm")
-    if not python or not npm:
-        print("Нужны системный Python и npm.")
+    done, head = full_done()
+    todo = [k for k in FULL_PARTS if k not in done]
+    python, npm = _full_tools()
+    if {"motion", "bench"} & set(todo) and (not python or not npm):
+        print("Стендам нужны системный Python и npm (сборка клиента).")
         return 2
-    head = git("rev-parse", "HEAD")
+    for k in FULL_PARTS:
+        print(f"  {k}: " + (f"пройдено — {done[k]}" if k in done else "гнать"))
+    if not todo:
+        print("Весь набор уже пройден на этом коммите.")
+        return 0
     folder = full_marks() / "logs" / f"{head[:8]}-{time.strftime('%Y%m%d-%H%M%S')}"
     names = [n for n, _ in BENCHES if n != "motion_check"]
     logs = {key: folder / f"motion-{key}.log" for key, *_ in MOTION_RUNS}
@@ -2752,20 +2793,24 @@ def cmd_full(argv: list) -> int:
              "mutate": lambda: run_mutate_parts(default_jobs()),
              "motion": motion,
              "bench": lambda: _bench_body(python, [(n, d) for n, d in BENCHES if n in names])}
-    rows = []
-    for key in FULL_STEPS:
+    # стенды смотрят собранный клиент: сборка — перед ними, сама в отметку не идёт
+    plan = (["build"] if {"motion", "bench"} & set(todo) else []) + todo
+    secs = []
+    for key in plan:
         print(f"\n> {key} …", flush=True)
         t0 = time.monotonic()
         code = heavy_run(f"full {key} {head[:8]}", not nowait, steps[key])
-        rows.append((key, code == 0, round(time.monotonic() - t0)))
+        secs.append(f"{key} {time.monotonic() - t0:.0f} с")
         if code != 0:
-            print(f"\nКРАСНОЕ на «{key}» (код {code}) — отметки нет.")
+            print(f"\nКРАСНОЕ на «{key}» (код {code}) — в отметку не идёт.")
             return 1
-    if git("rev-parse", "HEAD") != head or git("status", "--porcelain", "--untracked-files=no"):
-        print("Пока шёл набор, коммит или дерево сменились — отметки нет.")
-        return 1
-    mark = full_mark_write(head, "dev full", rows)
-    print("\n" + "; ".join(f"{k} {s} с" for k, _ok, s in rows) + f"\nВесь набор зелёный: отметка {mark}")
+        if key == "build":
+            continue
+        if git("rev-parse", "HEAD") != head or git("status", "--porcelain", "--untracked-files=no"):
+            print("Пока шёл набор, коммит или дерево сменились — отметки нет.")
+            return 1
+        full_mark_write(head, "dev full", [key])
+    print("\n" + "; ".join(secs) + f"\nВесь набор зелёный: отметка {full_marks() / (head + '.json')}")
     return 0
 
 
@@ -4303,10 +4348,16 @@ def motion_together(root: pathlib.Path, python: str, logs: dict, evening: str) -
         procs.append((key, cmd, log, f, time.monotonic(), subprocess.Popen(
             [str(c) for c in cmd], cwd=str(root), stdout=f, stderr=subprocess.STDOUT,
             env=child_env({**os.environ, "NO_COLOR": "1", "PYTHONIOENCODING": "utf-8"}))))
-    for key, cmd, log, f, t0, p in procs:
-        code = p.wait()
-        f.close()
-        secs = time.monotonic() - t0
+    done: dict = {}
+    while len(done) < len(procs):
+        for key, _cmd, _log, f, t0, p in procs:
+            if key not in done and p.poll() is not None:
+                f.close()
+                done[key] = (p.returncode, time.monotonic() - t0)
+        time.sleep(0.2)
+    # повтор — после всех: «в одиночку» значит без соседей
+    for key, cmd, log, _f, _t0, _p in procs:
+        code, secs = done[key]
         said = _log_tail(log)
         if code not in (0, NOT_RUN):
             again = log.with_name(log.stem + "-alone.log")

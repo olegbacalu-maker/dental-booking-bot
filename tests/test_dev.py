@@ -745,7 +745,7 @@ def suite_mutate_parts(res: Result) -> None:
     locks.__enter__()
     try:
         dev.run = lambda cmd, *a, **k: calls.append(("run", [str(c) for c in cmd])) or 0
-        dev.run_mutate_parts = lambda jobs: calls.append(("parts", jobs)) or 0
+        dev.run_mutate_parts = lambda jobs, keys=None: calls.append(("parts", jobs)) or 0
         with contextlib.redirect_stdout(io.StringIO()):
             dev.cmd_mutate(["-j", "1"])
             dev.cmd_mutate(["-j", "4"])
@@ -1412,6 +1412,12 @@ def suite_comments(res: Result) -> None:
     """
     sys.path.insert(0, str(ROOT / "scripts"))
     dev = importlib.import_module("dev")
+    t0 = time.monotonic()
+    m = dev._JS_TEST.search('it("' + "\\a" * 24)
+    res.ok("имя теста без закрывающей кавычки — без экспоненты (CodeQL py/redos)",
+           m is None and time.monotonic() - t0 < 0.5, f"{time.monotonic() - t0:.2f} с")
+    m = dev._JS_TEST.search('it("a\\"b", () => {})')
+    res.check("…экранированная кавычка — внутри имени", m and m.group(2), 'a\\"b')
     with _git_repo(dev) as (_tmp, repo, git, write, commit):
         base = commit({"bot/old.py": _OLD_PY, "bot/notes.md": "x\n"})
         commit({"tests/test_x.py": _TEST_PY, "shell/src/main.rs": _RS})
@@ -2238,7 +2244,7 @@ def suite_land(res: Result) -> None:
         write({"scripts/motion_check.py": 'ap.add_argument("--clock", default="")\n'})
         res.check("стенд со своим --clock — ключом стенда", dev.mc_knows_clock(repo), True)
         steps = list(dev.LAND_STEPS)
-        res.ok("сборка клиента — до стендов", steps.index("build") < steps.index("motion-day"))
+        res.ok("сборка клиента — до стендов", steps.index("build") < steps.index("motion"))
         bundle = repo / "bot" / "app" / "static" / "js" / "bundle.js"
         write({"frontend/src/x.ts": "x\n"})
         res.check("бандла нет — False", dev.bundle_state(repo)[0], False)
@@ -2273,6 +2279,280 @@ class _Stopwatch:
         t0 = time.monotonic()
         does()
         self.shift += secs - (time.monotonic() - t0)
+
+
+_FAKE_MC = '''import argparse, os, pathlib, sys, time
+ap = argparse.ArgumentParser()
+ap.add_argument("--clock", default="")
+ap.add_argument("--styles", default="")
+a = ap.parse_args()
+kind = "styles" if a.styles else "evening" if a.clock else "day"
+runs = pathlib.Path(__file__).with_name(kind + ".runs")
+n = int(runs.read_text()) + 1 if runs.exists() else 1
+runs.write_text(str(n))
+t0 = time.time()
+time.sleep({"day": 2.0, "evening": 3.0, "styles": 0.6}[kind])
+with open(pathlib.Path(__file__).with_name("spans.txt"), "a") as f:
+    f.write(f"{kind} {n} {t0} {time.time()}\\n")
+red = os.environ.get("DP_FAKE_RED", "").split(",")
+if kind in red and (n == 1 or "always" in red):
+    print(f"RED {kind}: прыжок")
+    sys.exit(1)
+print(f"OK {kind}: движение 3/3")
+'''
+
+
+def _quiet(fn, *args, **kw):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = fn(*args, **kw)
+    return code, out.getvalue()
+
+
+def suite_land_pick(res: Result) -> None:
+    """Посадка гонит стенды и мутацию по тронутому, движение тройкой разом, весь набор — отметкой перед сборкой."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+    _stand_pick_checks(res, dev)
+    _motion_together_checks(res, dev)
+    with _own_locks(), _git_repo(dev) as (tmp, repo, git, write, commit):
+        _mutation_pick_checks(res, dev, git, write, commit)
+        _full_mark_checks(res, dev, git, write, commit)
+        _land_pick_checks(res, dev, tmp, repo, git, commit)
+
+
+def _stand_pick_checks(res: Result, dev) -> None:
+    """Файл → стенды, которые его импортируют; мимо всех — ни одного; прочее и сам dev.py — весь набор."""
+    names = [n for n, _ in dev.BENCHES]
+    seen = dev.stand_closure()
+    res.ok("якорь: у каждого стенда bench замыкание со своим файлом",
+           all(f"scripts/{n}.py" in seen[n] and (ROOT / "scripts" / f"{n}.py").is_file() for n in names), seen)
+    res.ok("файл стенда — его стенд в выборе", all(n in dev.stand_pick([f"scripts/{n}.py"])[0] for n in names))
+    solo = sorted(f for f in set().union(*seen.values())
+                  if f.startswith("tests/") and sum(f in s for s in seen.values()) == 1)
+    f = solo[0] if solo else "tests/нет_такого.py"
+    owner = [n for n in names if f in seen[n]]
+    res.ok("якорь: файл тестов, который импортирует один стенд", len(owner) == 1, seen)
+    res.check(f"{f} — только {owner}", dev.stand_pick([f]), (owner, [f"{f} — {', '.join(owner)}"]))
+    blind = ["cloud/app/x.py", "docs/a.md", "frontend/src/hooks/README.md", ".github/workflows/t.yml",
+             "frontend/src/a.test.tsx", "tests/test_nostand.py", "scripts/nostand.py"]
+    res.check("мимо всех стендов (облако, документы, тесты клиента, наборы) — ни одного",
+              dev.stand_pick(blind), ([], []))
+    res.check("…и рядом с файлом стенда — только он", dev.stand_pick([*blind, f])[0], owner)
+    for other in ("bot/app/core/pdf.py", "frontend/src/x.ts", "shell/src/main.rs", "installer/x.iss",
+                  "tests/fixtures/x.json", "scripts/dev.py"):
+        res.check(f"{other} — весь набор, сказано почему", dev.stand_pick([f, other]),
+                  (names, [f"{other} — весь набор"]))
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        files = {f"scripts/{n}.py": "import helper\n" for n in names}
+        files.update({"scripts/helper.py": "from harness import x\n", "tests/harness.py": "RUN = 'lone.py'\n",
+                      "tests/lone.py": "y = 1\n", "scripts/lone2.py": "import os\n"})
+        for rel, text in files.items():
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text(text, encoding="utf-8")
+        got = dev.stand_closure(root)
+        res.ok("импорт — ребро, и через соседа: helper и harness видят все стенды",
+               all({"scripts/helper.py", "tests/harness.py"} <= got[n] for n in names), got)
+        res.ok("имя файла в строке — не импорт", not any("tests/lone.py" in got[n] for n in names), got)
+        (root / f"scripts/{names[0]}.py").write_text("import (\n", encoding="utf-8")
+        res.ok("стенд не разобрать — видит все файлы", {"tests/lone.py", "scripts/lone2.py"}
+               <= dev.stand_closure(root)[names[0]])
+
+
+def _mutation_pick_checks(res: Result, dev, git, write, commit) -> None:
+    """Прогоны мутации — те, чья мишень тронута, и пустое дерево; тронуты входы — целиком."""
+    inputs, jobs = dev._mutation_targets()
+    target = next((t for _k, _e, t in jobs if t), "")
+    mine = {k for k, _e, t in jobs if t == target}
+    bare = {k for k, _e, t in jobs if t is None}
+    res.ok("якорь: мишени мутации прочитаны, прогон пустого дерева есть",
+           bool(target) and bool(bare) and "tests/mutate.py" in inputs, (target, bare, inputs))
+    res.ok("каждая мишень — файл живого дерева", all((ROOT / t).is_file() for _k, _e, t in jobs if t),
+           [t for _k, _e, t in jobs if t and not (ROOT / t).is_file()][:5])
+    base = commit({target: "1\n", "docs/a.md": "1\n", "tests/mutate.py": "1\n"})
+    git("checkout", "-q", "-b", "feat/mut")
+    commit({"docs/a.md": "2\n"})
+    keys, why = dev.mutation_pick(base)
+    res.ok("мишени не тронуты — только пустое дерево, сказано словами",
+           set(keys or ()) == bare and "не тронуты" in why, (keys, why))
+    write({target: "2\n"})
+    keys, why = dev.mutation_pick(base)
+    res.ok("мишень тронута в дереве — её мутации и пустое дерево, файл и число названы",
+           set(keys or ()) == mine | bare and f"{target} ({len(mine)})" in why, (keys, why))
+    commit({target: "2\n"})
+    res.check("…и в коммите ветки", set(dev.mutation_pick(base)[0] or ()), mine | bare)
+    commit({"tests/mutate.py": "2\n"})
+    keys, why = dev.mutation_pick(base)
+    res.ok("тронут вход мутации — целиком, вход назван", keys is None and "tests/mutate.py" in why, why)
+    keys, why = dev.mutation_pick("нет-такой-ветки")
+    res.ok("разница не считается — целиком", keys is None and "целиком" in why, why)
+    py = [str(dev.PYTHON), str(ROOT / "tests" / "mutate.py")]
+    r = subprocess.run([*py, "--keys", ",".join(sorted(mine | bare)), "--list"], capture_output=True,
+                       text=True, encoding="utf-8", errors="replace")
+    res.check("mutate.py --keys … --list — ровно они", sorted(re.findall(r'"(\w+)"', r.stdout)),
+              sorted(mine | bare))
+    r = subprocess.run([*py, "--keys", "M0,Q9", "--list"], capture_output=True, text=True, encoding="utf-8",
+                       errors="replace")
+    res.ok("неизвестный ключ — отказ, ключ назван", r.returncode == 2 and "Q9" in r.stdout + r.stderr,
+           r.stdout + r.stderr)
+    git("checkout", "-q", "main")
+
+
+def _full_mark_checks(res: Result, dev, git, write, commit) -> None:
+    """Отметка коммита по частям: full гонит недостающие, подъём версии её не снимает, правка — снимает."""
+    ver = {"bot/app/version.py": 'APP_VERSION = "1.0.0"\n', "frontend/package.json": '{\n "version": "1.0.0"\n}\n'}
+    git("checkout", "-q", "-b", "rel/a")
+    a = commit({**ver, "bot/x.py": "1\n"})
+    ok, why = dev.full_covers()
+    res.ok("отметки нет — не пройдено, части и команда названы",
+           not ok and "mutate, motion, bench" in why and "dev full" in why, why)
+    dev.full_mark_write(a, "land x", ["mutate"])
+    ok, why = dev.full_covers()
+    res.ok("одна часть — мало, недостающие названы", not ok and "не пройдены: motion, bench" in why, why)
+    dev.full_mark_write(a, "land y", ["motion", "bench"])
+    res.check("вторая отметка того же коммита дописывает части", dev.full_covers()[0], True)
+    b = commit({k: v.replace("1.0.0", "1.0.1") for k, v in ver.items()})
+    ok, why = dev.full_covers()
+    res.ok("подъём версии одной строкой — отметка предка в силе", ok and a[:8] in why, why)
+    c = commit({"bot/x.py": "2\n"})
+    res.check("правка после отметки — не пройдено", dev.full_covers()[0], False)
+    git("checkout", "-q", "-b", "rel/b", a)
+    commit({"bot/app/version.py": 'APP_VERSION = "1.0.1"\n# и ещё\n'})
+    res.check("подъём версии с лишней строкой — не пройдено", dev.full_covers()[0], False)
+    (dev.full_marks() / f"{c}.json").write_text("{", encoding="utf-8")
+    res.check("битая отметка — не пройдено, без падения", dev.full_covers(c)[0], False)
+    res.check("full --verify: 0 со всеми частями, 1 без", (_quiet(dev.cmd_full, ["--verify", b])[0],
+                                                          _quiet(dev.cmd_full, ["--verify", c])[0]), (0, 1))
+    res.check("посадка: целиком — все три части",
+              dev._land_whole([("mutate", "ок", "все сторожа краснеют", "", ""), ("motion", "ок", "разом", "", ""),
+                               ("bench", "ок", "стендов 9", "", "")]), list(dev.FULL_PARTS))
+    res.check("…по тронутому, по файлам, пропуск и красное — не целиком; движение целиком",
+              dev._land_whole([("mutate", "ок", "все сторожа краснеют (по тронутому: 4 из 443)", "", ""),
+                               ("motion", "ок", "разом", "", ""),
+                               ("bench", "ок", "стендов 1 (по файлам: card_fit)", "", "")]), ["motion"])
+    res.check("…пропуск и красное — не целиком",
+              dev._land_whole([("mutate", "КРАСНОЕ", "x", "", ""), ("motion", "—", "мимо", "", ""),
+                               ("bench", "—", "пропущено", "", "")]), [])
+    names = ("heavy_run", "run", "run_mutate_parts", "motion_together", "_bench_body", "_full_tools")
+    saved = {n: getattr(dev, n) for n in names}
+    ran: list = []
+    bench = [0]
+    try:
+        dev.heavy_run = lambda what, wait, fn: (ran.append(what.split()[1]), fn())[1]
+        dev.run = lambda *a, **k: 0
+        dev.run_mutate_parts = lambda jobs, keys=None: 0
+        dev.motion_together = lambda *a: [("day", 0, "OK", 1.0)]
+        dev._bench_body = lambda *a: bench[0]
+        dev._full_tools = lambda: ("python", "npm")
+        git("checkout", "-q", "-b", "rel/c", c)
+        code, out = _quiet(dev.cmd_full, [])
+        res.check("нет отметки — сборка клиента и три части", (code, ran), (0, ["build", *dev.FULL_PARTS]))
+        res.ok("…и все части в отметке", dev.full_covers()[0], out)
+        ran.clear()
+        res.check("второй раз — ничего", (_quiet(dev.cmd_full, [])[0], ran), (0, []))
+        e = commit({"bot/x.py": "3\n"})
+        dev.full_mark_write(e, "land z", ["motion", "bench"])
+        ran.clear()
+        _quiet(dev.cmd_full, [])
+        res.check("посадка прошла стенды целиком — только мутация, без сборки клиента", ran, ["mutate"])
+        commit({"bot/x.py": "4\n"})
+        bench[0] = 1
+        code, out = _quiet(dev.cmd_full, [])
+        res.ok("красный bench — код 1, bench не в отметке, прошедшие части — в ней",
+               code == 1 and set(dev.full_done()[0]) == {"mutate", "motion"}, out)
+        write({"bot/x.py": "грязь\n"})
+        res.check("грязное дерево — отказ", _quiet(dev.cmd_full, [])[0], 2)
+        git("checkout", "--", "bot/x.py")
+    finally:
+        for n, v in saved.items():
+            setattr(dev, n, v)
+    git("checkout", "-q", "main")
+
+
+def _motion_together_checks(res: Result, dev) -> None:
+    """Тройка движения: три процесса разом, своё время у каждого, красный — повтор после всех, в одиночку."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        (root / "scripts").mkdir()
+        (root / "scripts" / "motion_check.py").write_text(_FAKE_MC, encoding="utf-8")
+        logs = {key: root / "logs" / f"{key}.log" for key, *_ in dev.MOTION_RUNS}
+        spans = root / "scripts" / "spans.txt"
+
+        def go(red: str) -> tuple[dict, list]:
+            for p in (root / "scripts").glob("*.runs"):
+                p.unlink()
+            spans.unlink(missing_ok=True)
+            os.environ["DP_FAKE_RED"] = red
+            try:
+                got = {k: (code, said, secs) for k, code, said, secs in
+                       dev.motion_together(root, sys.executable, logs, dev.LAND_EVENING)}
+            finally:
+                os.environ.pop("DP_FAKE_RED", None)
+            rows = [line.split() for line in spans.read_text(encoding="utf-8").splitlines()]
+            return got, [(k, int(n), float(t0), float(t1)) for k, n, t0, t1 in rows]
+
+        got, rows = go("")
+        res.check("три прогона, все зелёные", {k: v[0] for k, v in got.items()}, {"day": 0, "evening": 0, "styles": 0})
+        first = {k: (t0, t1) for k, n, t0, t1 in rows if n == 1}
+        res.ok("шли разом: каждый начался до конца дневного",
+               len(first) == 3 and all(t0 < first["day"][1] for t0, _t1 in first.values()), first)
+        res.ok("время — своё у каждого: стили короче дня", got["styles"][2] + 0.8 < got["day"][2],
+               {k: round(v[2], 2) for k, v in got.items()})
+        got, rows = go("day")
+        alone = [t0 for k, n, t0, _t1 in rows if n == 2]
+        res.ok("красное разом, зелёное в одиночку — зелёный, оба итога в словах",
+               got["day"][0] == 0 and "разом красное" in got["day"][1] and "зелёное" in got["day"][1], got["day"])
+        res.ok("…повтор — после всех трёх, а не рядом с идущими", len(alone) == 1
+               and alone[0] >= max(t1 for _k, n, _t0, t1 in rows if n == 1), rows)
+        got, _rows = go("styles,always")
+        res.ok("красное и в одиночку — красный, сказано «тоже красное»",
+               got["styles"][0] != 0 and "тоже красное" in got["styles"][1], got["styles"])
+
+
+def _land_pick_checks(res: Result, dev, tmp, repo, git, commit) -> None:
+    """Строка выбора в отчёте посадки, --full в командах продолжения, отметка частей, прошедших целиком."""
+    names = [n for n, _ in dev.BENCHES]
+    stand = {f"scripts/{n}.py": ("import helper\n" if n == names[0] else "x = 1\n") for n in names}
+    base = commit({**stand, "scripts/helper.py": "y = 1\n", "bot/x.py": "1\n", "docs/a.md": "1\n"})
+    git("update-ref", "refs/remotes/origin/main", base)
+    for br, rel in (("feat/helper", "scripts/helper.py"), ("feat/docs", "docs/a.md"), ("feat/bot", "bot/x.py")):
+        git("checkout", "-q", "-b", br, base)
+        commit({rel: "2\n"})
+    git("checkout", "-q", "main")
+    verdict = {"mutate": "все сторожа краснеют", "motion": "разом — днём ок", "bench": "стендов 9"}
+
+    def gate(key: str):
+        def fn(log: pathlib.Path):
+            log.parent.mkdir(parents=True, exist_ok=True)
+            log.write_text(f"{key}\n", encoding="utf-8")
+            return True, verdict.get(key, "ок")
+        return key, fn
+
+    gates = [gate(k) for k in ("test", *dev.FULL_PARTS)]
+
+    def row(name: str) -> str:
+        rep = (tmp / "sandbox" / f"land-{name}" / "report.md").read_text(encoding="utf-8")
+        return next((ln for ln in rep.splitlines() if ln.startswith(f"| {dev.PICK_ROW} |")), rep)
+
+    verdict["mutate"] = "все сторожа краснеют (по тронутому: 4 из 443)"
+    code, out = _quiet(dev.land, ["feat/helper"], "p1", gates=gates)
+    res.ok("правка помощника одного стенда — в отчёте он один и «весь набор перед сборкой»",
+           code == 0 and f"1 из {len(names)}: {names[0]};" in row("p1") and "dev full" in row("p1"), row("p1"))
+    ok, why = dev.full_covers(git("rev-parse", "land/p1"))
+    res.ok("мутация по тронутому — в отметке только стенды, мутация названа недостающей",
+           not ok and "не пройдены: mutate" in why, why)
+    code, out = _quiet(dev.land, ["feat/docs"], "p2", gates=gates)
+    res.ok("правка мимо стендов — «ни одного»", code == 0 and "ни одного" in row("p2"), row("p2"))
+    verdict["mutate"] = "все сторожа краснеют"
+    code, out = _quiet(dev.land, ["feat/bot"], "p3", gates=gates)
+    res.ok("незнакомый файл — весь набор, файл назван", code == 0 and "весь набор: bot/x.py" in row("p3"),
+           row("p3"))
+    ok, why = dev.full_covers(git("rev-parse", "land/p3"))
+    res.ok("зелёная посадка всех трёх частей целиком — отметка её вершины", ok, why)
+    code, out = _quiet(dev.land, ["feat/bot"], "p4", gates=gates, full=True, stop_before="bench")
+    res.ok("--full: строка выбора и ключ в команде продолжения",
+           code == dev.LAND_PAUSED and "--full" in row("p4") and "--from bench --full" in out, out)
 
 
 def suite_land_queue(res: Result) -> None:
@@ -2380,7 +2660,7 @@ def _land_cloud_checks(res: Result, dev, tmp, repo, git, commit, base) -> None:
     """Шаги cloud и cloud-mutate: только у правки в cloud/; нет окружения облака — красное словами."""
     steps = list(dev.LAND_STEPS)
     res.ok("шаги облака — после ruff, до стендов",
-           steps.index("ruff") < steps.index("cloud") < steps.index("cloud-mutate") < steps.index("motion-day"),
+           steps.index("ruff") < steps.index("cloud") < steps.index("cloud-mutate") < steps.index("motion"),
            steps)
     venv = tmp / "tree" / "cloud" / ".venv" / "Scripts" / "python.exe"
     venv.parent.mkdir(parents=True)
