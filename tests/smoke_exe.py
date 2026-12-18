@@ -271,6 +271,14 @@ def _pages(c: Client, check, password: str, *, grace: bool) -> None:
     except ValueError:
         api_ok = False
     check("JSON API пациентов подключён", api_ok, f"код {r.status}")
+    # описания версий — файл рядом с кодом: потерянный `--add-data` оставляет окно «Ce e nou» пустым при целых страницах
+    r = c.get("/api/noutati?all=1")
+    try:
+        versions = [h.get("version") for h in (json.loads(r.body).get("data") or {}).get("history") or []]
+    except ValueError:
+        versions = []
+    check("описания версий «Ce e nou» в сборке", r.status == 200 and bool(versions),
+          f"код {r.status}, версий {len(versions)} (пусто = noutati.json не попал в сборку)")
     r = c.get("/admin/visit/999999")
     check("дневник визита (consultația) подключён", r.status in (200, 303),
           f"код {r.status} (404 = visit.py не попал в сборку)")

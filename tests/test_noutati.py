@@ -19,7 +19,7 @@ sys.path.insert(0, str(BOT))
 
 from app import engine as eng  # noqa: E402
 from app import update as upd  # noqa: E402
-from app.core import notices, noutati, noutati_seen  # noqa: E402
+from app.core import dbkey, notices, noutati, noutati_seen  # noqa: E402
 from app.core.auth import PERMS, ROLE_MEDIC, ROLE_RECEPTIE  # noqa: E402
 from app.modules.settings import system  # noqa: E402
 
@@ -53,6 +53,8 @@ def suite_file(res: Result) -> None:
                   noutati.parse_body(noutati.body(x)),
                   {"main": x["main"], "items": [{"title": i["title"], "text": i["text"]} for i in x["items"]]})
     res.ok("вшитая запись — та же, что читает окно", noutati.entries() == found)
+    spec = (ROOT / "Build-Engine.ps1").read_text(encoding="utf-8")
+    res.ok("файл едет в собранную программу: строка --add-data", f'\\bot\\app\\{noutati.FILE};app"' in spec)
 
 
 def suite_parse(res: Result) -> None:
@@ -78,6 +80,11 @@ def suite_parse(res: Result) -> None:
               ["A"] + [f"T{i}" for i in range(7)])
     res.check("пустое описание старых выпусков — описания нет", noutati.parse_body(""), None)
     res.check("предложение получает точку один раз", (noutati.sentence("a"), noutati.sentence("a.")), ("a.", "a."))
+    res.ok("версии сравниваются числами: 2.10.0 новее 2.9.0", noutati.ver("2.10.0") > noutati.ver("2.9.0"))
+    for bad in ("2.31.0\n", " 2.31.0", "2.31.0 ", "v2.31.0", "2.31", "2.31.0.1", "\u0662.\u0663\u0661.\u0660", ""):
+        res.check(f"не версия: {bad!r}", noutati.ver(bad), None)
+    nine = json.dumps([{"version": v, "main": v, "items": [_it(v)]} for v in ("2.9.0", "2.10.0")])
+    res.check("записи по номеру: 2.10.0 выше 2.9.0", [e["version"] for e in noutati.parse(nine)], ["2.10.0", "2.9.0"])
 
 
 # ---------- окно: что не видел, по правам ----------
@@ -98,6 +105,9 @@ def suite_view(res: Result) -> None:
     res.check("через две версии — одно окно, новее выше, не больше шести пунктов", _titles(v["unseen"]),
               [("2.31.0", ["a", "b", "c", "d"]), ("2.30.0", ["e", "g"])])
     res.check("не влезшее — числом", v["more"], 2)
+    nine = noutati.parse(json.dumps([{"version": x, "main": x, "items": [_it(x)]} for x in ("2.9.0", "2.10.0")]))
+    res.check("окно числами: отметивший 2.9.0 на 2.10.0 видит 2.10.0",
+              _titles(noutati_seen.view(nine, "2.10.0", "2.9.0", "2.9.0", boss)["unseen"]), [("2.10.0", ["2.10.0"])])
     res.check("окно показать", v["show"], True)
     res.ok("версия новее программы в окно не попадает", all(e["version"] != "2.33.0" for e in v["unseen"]))
     res.ok("право пункта клиенту не уезжает",
@@ -219,21 +229,39 @@ def suite_lines(res: Result) -> None:
             res.check(f"GitHub: описание {why} — описания нет", upd.STATE["notes"], None)
 
         upd._from_server = saved[1]
-        page = "https://github.com/x/releases/tag/v9.9.9"
-        upd.us.ask = lambda *a, **k: (upd.us.NEWER, {"tag": "v9.9.9", "page": page, "prerelease": False,
-                                                     "setup": None, "notes": BODY})
-        upd._check()
-        res.check("сервер DentPilot: поле notes, когда провод его пропустит", upd.STATE["notes"], noutati.parse_body(BODY))
-        upd.us.ask = lambda *a, **k: (upd.us.NEWER, {"tag": "v9.9.9", "page": page, "prerelease": False,
-                                                     "setup": None})
-        upd._check()
-        res.check("сервер без поля notes (сегодня) — описания нет, строки прежние", upd.STATE["notes"], None)
+        _wire(res, t)
     finally:
         upd._schedule, upd._from_server, upd._api, upd.us.ask = saved
         upd.STATE.clear()
         upd.STATE.update(keep)
         if fake is not None:
             os.environ["DENTART_FAKE_UPDATE_URL"] = fake
+
+
+def _wire(res: Result, t: datetime) -> None:
+    us, tag, name = upd.us, "v9.9.9", "DentPilot-Setup-9.9.9.zip"
+    setup = {"name": name, "url": f"https://github.com/{upd.REPO}/releases/download/{tag}/{name}",
+             "sha256": "a" * 64, "size": 10_000_000}
+    page = f"https://github.com/{upd.REPO}/releases/tag/{tag}"
+    wire = {"ok": True, "tag": tag, "page": page, "prerelease": False, "setup": setup}
+    today = {"tag": tag, "version": "9.9.9", "prerelease": False, "page": page, "exe": None, "setup": setup}
+    res.check("провод: поля notes нет — ответ прежний, слово в слово", us.check(wire, upd.REPO, CUR), today)
+    res.check("провод: notes есть — едет как есть", us.check({**wire, "notes": BODY}, upd.REPO, CUR),
+              {**today, "notes": BODY})
+    for why, val in (("не строка", ["x"]), ("число", 7), ("null", None), ("длиннее потолка", "a" * (us.MAX_NOTES + 1))):
+        res.check(f"провод: notes {why} — ответ прежний", us.check({**wire, "notes": val}, upd.REPO, CUR), today)
+    res.check("потолок провода — потолок описания", us.MAX_NOTES, noutati.BODY_MAX)
+    for why, sent, want in (("годное", {**wire, "notes": BODY}, noutati.parse_body(BODY)),
+                            ("с HTML", {**wire, "notes": "<b>Nou</b>"}, None),
+                            ("с управляющим знаком", {**wire, "notes": "Nou\x07"}, None),
+                            ("без поля (сегодня)", wire, None)):
+        us.ask = lambda *a, _s=sent, **k: (us.NEWER, us.check(_s, upd.REPO, CUR))
+        upd._check()
+        res.check(f"сервер DentPilot: описание {why} — {'«Nou: …»' if want else 'строки прежние'}",
+                  upd.STATE["notes"], want)
+    it = notices.update_item(t)
+    res.check("сервер без описания: уведомление прежними словами", (it["title"], it["body"]),
+              ("Versiune nouă DentPilot", "DentPilot 9.9.9 este gata — actualizați în Setări › Stare sistem."))
 
 
 # ---------- двери и «увидел» по учётке ----------
@@ -311,7 +339,8 @@ def _api(res: Result, s1: Server) -> None:
                   (200, False))
         res.check("…а у регистратуры окно осталось", _get(ana)["show"], True)
         for why, payload in (("версия новее программы", {"version": "99.0.0"}), ("не версия", {"version": "x"}),
-                             ("без версии", {}), ("число", {"version": 2})):
+                             ("без версии", {}), ("число", {"version": 2}),
+                             ("перевод строки в конце", {"version": CUR + "\n"})):
             res.check(f"«увидел»: {why} — 422", boss.post_json("/api/noutati/seen", payload).status, 422)
         res.check("«увидел» без входа — 401", Client(s.url).post_json("/api/noutati/seen", {"version": CUR}).status, 401)
         res.check("отметка только растёт: закрыть старое окно — новое не открывается",
@@ -333,6 +362,71 @@ def _api(res: Result, s1: Server) -> None:
               (rows.get(noutati_seen.META_FLOOR), rows.get(noutati_seen.META_SEEN + "ana"),
                sorted(v for k, v in rows.items() if k.startswith(noutati_seen.META_SEEN))),
               ("0.0.1", noutati_seen.ZERO, sorted([CUR, CUR, noutati_seen.ZERO])))
+
+
+# ---------- ключ картотеки не читается ----------
+
+
+def _cipher(folder: pathlib.Path, key: bytes, sql: str) -> list:
+    import sqlcipher3.dbapi2 as sq
+    con = sq.connect(str(folder / "dental.db"))
+    try:
+        con.execute(f"PRAGMA key = {dbkey.pragma_value(key)}")
+        rows = con.execute(sql).fetchall()
+        con.commit()
+        return rows
+    finally:
+        con.close()
+
+
+def _plain_reads(folder: pathlib.Path) -> bool:
+    con = sqlite3.connect(folder / "dental.db")
+    try:
+        con.execute("SELECT 1 FROM schema_meta").fetchone()
+        return True
+    except sqlite3.DatabaseError:
+        return False
+    finally:
+        con.close()
+
+
+def suite_recover(res: Result) -> None:
+    s1 = Server(env=NO_KEY, keep_dir=True)
+    try:
+        _recover(res, s1)
+    finally:
+        s1.drop()
+
+
+def _recover(res: Result, s1: Server) -> None:
+    key, marks = dbkey.generate(), "SELECT key, value FROM schema_meta WHERE key LIKE 'noutati%'"
+    if not res.ok("якорь: ключ картотеки записан", dbkey.store(key, s1.dir)):
+        return
+    with s1 as s:
+        boss = Client(s.url)
+        boss.post("/admin/setup", pin1="1111", pin2="1111")
+        res.check("учётка регистратуры заведена", boss.post_json(
+            "/api/settings/users", {"uid": "ana", "name": "Ana R", "role": "receptie", "pin": "4444"}).msg, "ok_user")
+    if not res.ok("якорь: картотека зашифрована — штатный sqlite3 её не читает", not _plain_reads(s1.dir)):
+        return
+    _cipher(s1.dir, key, "DELETE FROM schema_meta WHERE key LIKE 'noutati%'")
+    good = (s1.dir / dbkey.KEY_FILE).read_text(encoding="utf-8")
+    (s1.dir / dbkey.KEY_FILE).write_text("dpapi:AAAA", encoding="utf-8")
+    with Server(env=NO_KEY, dir_=s1.dir) as s:
+        c = Client(s.url)
+        r = c.get("/admin")
+        res.ok("якорь: ключ не читается — режим восстановления", r.status == 303 and "/admin/recover" in r.location,
+               f"код {r.status}, {r.location!r}")
+        res.check("окно в режиме восстановления — 401, не ошибка", c.get("/api/noutati").status, 401)
+        res.check("«увидел» в режиме восстановления — 401", c.post_json("/api/noutati/seen", {"version": CUR}).status, 401)
+    (s1.dir / dbkey.KEY_FILE).write_text(good, encoding="utf-8")
+    res.check("старт в режиме восстановления меток окна не пишет", _cipher(s1.dir, key, marks), [])
+    with Server(env=NO_KEY, dir_=s1.dir) as s:
+        seen = [_get(_login(s.url, pin)) for pin in ("1111", "4444")]
+        res.check("следующий обычный старт решает как всегда: обновление — окно нынешней версии обоим",
+                  [(d.get("show"), [g["version"] for g in d.get("unseen", [])]) for d in seen], [(True, [CUR])] * 2)
+    res.check("метки — в зашифрованной картотеке: версия запуска записана",
+              dict(_cipher(s1.dir, key, marks)).get(noutati_seen.META_RAN), CUR)
 
 
 # ---------- выпуск без сети ----------

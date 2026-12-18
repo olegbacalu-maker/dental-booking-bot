@@ -21,7 +21,7 @@ NOTE_MAIN_MAX = 140
 NOTE_LINE_MAX = 200
 BODY_MAX = 16 * 1024
 
-_VER = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+_VER = re.compile(r"([0-9]+)\.([0-9]+)\.([0-9]+)")
 _BULLET = "- "
 _SEP = " — "
 # блоки правила test_structure «интерфейс не просит знаки у Windows»: эти знаки рисует система, не Inter
@@ -32,7 +32,7 @@ _loaded: dict = {}
 
 def ver(text) -> tuple[int, int, int] | None:
     """`X.Y.Z` → (X, Y, Z); всё остальное — None."""
-    m = _VER.match(text) if isinstance(text, str) else None
+    m = _VER.fullmatch(text) if isinstance(text, str) else None
     return (int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else None
 
 

@@ -301,6 +301,7 @@ SUITES = [
     ("Ce e nou: окно — что не видел, по правам, не больше шести", test_noutati.suite_view),
     ("Ce e nou: «Nou: …» до обновления, без описания — прежние слова", test_noutati.suite_lines),
     ("Ce e nou: двери, чистая установка и обновление, «увидел» у каждого (PIN)", test_noutati.suite_api),
+    ("Ce e nou: ключ картотеки не читается — меток нет, следующий старт как всегда", test_noutati.suite_recover),
     ("Ce e nou: release.py пишет и сверяет описание (без сети)", test_noutati.suite_release),
     ("Ce e nou: dev check — запись к версии, запись не повод выпускать", test_noutati.suite_dev_check),
     # Сервера нет, доли секунды: фикстуры лицензии держатся схемы.

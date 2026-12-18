@@ -72,6 +72,7 @@ if (Test-Path $out) { Remove-Item $out -Recurse -Force }
     --add-data "$PSScriptRoot\bot\app\static;app\static" `
     --add-data "$PSScriptRoot\bot\app\clinic.json;app" `
     --add-data "$PSScriptRoot\bot\app\clinic_new.json;app" `
+    --add-data "$PSScriptRoot\bot\app\noutati.json;app" `
     --hidden-import sqlcipher3 --hidden-import sqlcipher3.dbapi2 `
     --exclude-module webview --exclude-module clr --exclude-module clr_loader `
     --exclude-module pythonnet --exclude-module bottle --exclude-module proxy_tools `
