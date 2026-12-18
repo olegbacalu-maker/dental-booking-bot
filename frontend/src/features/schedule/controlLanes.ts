@@ -103,7 +103,7 @@ export function controlLanes(tiles: readonly LaneTile[], rooms: readonly Room[],
   for (const e of ext) {
     if (group && e.from < group.to) {
       group.to = Math.max(group.to, e.to)
-      group.ctl ||= inControl(e.t)
+      group.ctl ||= ctl && inControl(e.t)
     } else {
       close()
       group = { from: e.from, to: e.to, ctl: ctl && inControl(e.t) }
