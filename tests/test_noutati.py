@@ -143,27 +143,29 @@ def suite_view(res: Result) -> None:
     _startups(res)
 
 
-def _startup(meta: dict, people: list, current: str, broken: bool = False) -> str:
-    """`noutati_seen.startup` на словаре вместо schema_meta; ответ — порог этого запуска."""
-    async def get(k):
-        return meta.get(k)
+def _startup(meta: dict, people: list, current: str) -> str:
+    """Решение старта на словаре вместо schema_meta; ответ — порог этого запуска."""
+    marks = {u: meta.get(noutati_seen.META_SEEN + u) for u in people}
+    new, writes = noutati_seen.plan(meta.get(noutati_seen.META_RAN), meta.get(noutati_seen.META_FLOOR), current,
+                                    people, marks, E)
+    meta.update(writes)
+    return new
 
-    async def put(k, v):
-        if broken:
-            raise OSError("database is locked")
-        meta[k] = v
 
-    saved = (noutati_seen.db.get_meta, noutati_seen.db.set_meta, noutati_seen.all_users, noutati.entries,
-             eng.APP_VERSION, noutati_seen._floor["v"])
+def _broken_start() -> str | None:
+    """Старт, у которого база не пишется: ответ — порог после него или текст исключения."""
+    async def fail():
+        raise OSError("database is locked")
+
+    saved = noutati_seen._startup, noutati_seen._floor["v"]
     try:
-        noutati_seen.db.get_meta, noutati_seen.db.set_meta = get, put
-        noutati_seen.all_users, noutati.entries = (lambda: [{"id": u} for u in people]), (lambda: E)
-        eng.APP_VERSION = current
+        noutati_seen._startup = fail
         asyncio.run(noutati_seen.startup())
         return noutati_seen._floor["v"]
+    except Exception as e:  # noqa: BLE001 — исключение и есть ответ набору
+        return repr(e)
     finally:
-        (noutati_seen.db.get_meta, noutati_seen.db.set_meta, noutati_seen.all_users, noutati.entries,
-         eng.APP_VERSION, noutati_seen._floor["v"]) = saved
+        noutati_seen._startup, noutati_seen._floor["v"] = saved
 
 
 def _startups(res: Result) -> None:
@@ -180,9 +182,10 @@ def _startups(res: Result) -> None:
     res.check("…регистратура окна 2.30 не открывала — видит 2.31 и 2.30, ничего не пропало", seen("ana"),
               [("2.31.0", ["a", "b", "c", "d"]), ("2.30.0", ["e", "g"])])
     res.check("…новая учётка после обновления — только 2.31", seen("nou"), [("2.31.0", ["a", "b", "c", "d"])])
-    meta = {}
-    res.check("база не пишется на старте — старт идёт дальше, окна нет", _startup(meta, ["dir"], "2.31.0", broken=True),
-              "2.31.0")
+    _, writes = noutati_seen.plan("2.30.0", noutati_seen.ZERO, "2.31.0", ["dir", "ana"], {"dir": "2.30.0"}, E)
+    res.check("запись по порядку: сперва отметка регистратуры, потом порог — обрыв между ними ничего не теряет",
+              list(writes), [noutati_seen.META_SEEN + "ana", noutati_seen.META_FLOOR, noutati_seen.META_RAN])
+    res.check("база не пишется на старте — старт идёт дальше, окна нет", _broken_start(), eng.APP_VERSION)
 
 
 # ---------- до обновления: «Nou: …» ----------

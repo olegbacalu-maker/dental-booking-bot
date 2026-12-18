@@ -35,6 +35,21 @@ def floor_after(ran: str | None, floor: str | None, current: str, had_people: bo
     return min(old, current, key=noutati.ver)
 
 
+def plan(ran: str | None, floor: str | None, current: str, uids: list[str], marks: dict,
+         found: list[dict]) -> tuple[str, dict]:
+    """Порог этого запуска и что записать в schema_meta, по порядку: отметки, порог, версия запуска."""
+    new = floor_after(ran, floor, current, bool(uids), found)
+    writes = {}
+    if noutati.ver(floor) is not None and noutati.ver(new) > noutati.ver(floor):
+        # порог поднялся с обновлением: кто окна ещё не закрывал, сохраняет прежний — непросмотренное не пропадает
+        writes.update({META_SEEN + uid: floor for uid in uids if marks.get(uid) is None})
+    if new != floor:
+        writes[META_FLOOR] = new
+    if ran != current:
+        writes[META_RAN] = current
+    return new, writes
+
+
 async def startup() -> None:
     """После `db.init`, до первого запроса: учётки в auth.json на этот миг — от прошлых запусков."""
     try:
@@ -45,18 +60,12 @@ async def startup() -> None:
 
 
 async def _startup() -> None:
+    uids = [uid for uid in (str(u.get("id") or "") for u in all_users()) if uid]
     ran, floor = await db.get_meta(META_RAN), await db.get_meta(META_FLOOR)
-    cur, people = eng.APP_VERSION, all_users()
-    new = floor_after(ran, floor, cur, bool(people), noutati.entries())
-    if noutati.ver(floor) is not None and noutati.ver(new) > noutati.ver(floor):
-        # порог поднялся с обновлением: кто окна ещё не закрывал, сохраняет прежний — непросмотренное не пропадает
-        for uid in (str(u.get("id") or "") for u in people):
-            if uid and await db.get_meta(META_SEEN + uid) is None:
-                await db.set_meta(META_SEEN + uid, floor)
-    if new != floor:
-        await db.set_meta(META_FLOOR, new)
-    if ran != cur:
-        await db.set_meta(META_RAN, cur)
+    marks = {uid: await db.get_meta(META_SEEN + uid) for uid in uids}
+    new, writes = plan(ran, floor, eng.APP_VERSION, uids, marks, noutati.entries())
+    for key, value in writes.items():
+        await db.set_meta(key, value)
     _floor["v"] = new
 
 
