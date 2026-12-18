@@ -1,0 +1,65 @@
+[
+  {
+    "version": "2.31.0",
+    "date": "2026-12-18",
+    "main": "Ecran complet, medicii pe ecran și grupuri de medici în «Programări»",
+    "items": [
+      {
+        "icon": "full-in",
+        "title": "Ecran complet",
+        "text": "În «Programări» rămâne doar grila zilei. Ieșiți cu Esc sau cu «Ieși din ecran complet».",
+        "where": "/admin/all",
+        "perm": null
+      },
+      {
+        "icon": "med",
+        "title": "Medici pe ecran",
+        "text": "Butonul «Toți medicii» alege cine se vede în zi: «Toți», «Niciunul» sau «Doar» un medic.",
+        "where": "/admin/all",
+        "perm": "schedule_all"
+      },
+      {
+        "icon": "users",
+        "title": "Grupuri de medici",
+        "text": "Faceți în «Medici» un grup, de exemplu „Chirurgie”, și puneți-l pe ecran dintr-un clic.",
+        "where": "/admin/medici",
+        "perm": "doctors"
+      },
+      {
+        "icon": "cal",
+        "title": "Ziua pe un singur rând",
+        "text": "Data, «Azi» și comenzile zilei stau pe un rând; numele medicilor rămân sus la derulare.",
+        "where": "/admin/all",
+        "perm": null
+      },
+      {
+        "icon": "clock",
+        "title": "Ora propusă la programare",
+        "text": "«Programare nouă» propune prima oră care n-a început sau următoarea zi de lucru a medicului.",
+        "where": "/admin/all",
+        "perm": null
+      },
+      {
+        "icon": "pat",
+        "title": "Programare din lista pacienților",
+        "text": "Pe rândul pacientului, butonul «Programează» deschide direct programarea lui.",
+        "where": "/admin/search",
+        "perm": null
+      },
+      {
+        "icon": "tooth",
+        "title": "Butonul odontogramei",
+        "text": "Pe programări apare la trecerea mouse-ului; «Mereu» sau «Ascuns» — în Setări › Aspect.",
+        "where": "/admin/all",
+        "perm": null
+      },
+      {
+        "icon": "upload",
+        "title": "«Fără vizite» și «Inactiv»",
+        "text": "În lista pacienților cei fără nicio vizită sunt separați de cei care n-au venit de peste un an.",
+        "where": "/admin/search",
+        "perm": null
+      }
+    ]
+  }
+]

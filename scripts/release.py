@@ -17,6 +17,8 @@ Publish создаёт черновик-двойник с тем же тегом
 Тег создаёт git, а не скрипт: иначе релиз описал бы не тот код, из которого собран бинарник.
 Ассет один — dist\DentPilot-Setup-X.Y.Z.zip с одним подписанным exe; .exe рядом старая сборка выбрала бы по имени.
 Мастер проверяется до заливки тем же, чем программа клиники (`setup_problems`): пробная `-NoSign` здесь стоп.
+Описание выпуска — из записи версии в `bot/app/noutati.json` (`noutati.body`): по нему старая версия у клиники
+пишет «Nou: …» ещё до обновления; без записи `prerelease` не идёт, `check` сверяет описание с файлом.
 """
 from __future__ import annotations
 
@@ -34,6 +36,7 @@ import zipfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from bot.app import authenticode, privileged  # noqa: E402 — те же проверки, что у клиники
+from bot.app.core import noutati  # noqa: E402 — тот же разбор описания, что у клиники
 from bot.app.repo import REPO  # noqa: E402 — один адрес на весь проект
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -90,6 +93,26 @@ def find_token() -> str:
 # Ищется в main(), а не при импорте: прогон берёт отсюда `setup_problems`, и
 # импорт не должен ходить в git credential.
 TOKEN = ""
+
+
+def notes_for(ver: str) -> str | None:
+    """Описание выпуска из записи версии в файле описаний; None — записи нет или она пуста."""
+    e = noutati.entry(ver, noutati.read())
+    return noutati.body(e) if e and e["main"] and e["items"] else None
+
+
+def notes_problem(ver: str, rel: dict) -> str:
+    """Чем описание выпуска на GitHub расходится с файлом; пусто — совпадает."""
+    want = notes_for(ver)
+    if want is None:
+        return f"в {noutati.FILE} нет записи {ver} с главным и пунктами"
+    got = (rel.get("body") or "").replace("\r\n", "\n")
+    if not got.strip():
+        return "описание выпуска пустое — старые версии клиник не скажут «Nou: …»"
+    if got != want:
+        return (f"описание выпуска не совпадает с записью {ver} в {noutati.FILE} — "
+                f"python scripts/release.py prerelease {ver} перепишет его, пока выпуск не опубликован")
+    return ""
 
 
 def setup_problems(ver: str, dist: pathlib.Path = DIST) -> list[str]:
@@ -190,6 +213,11 @@ def cmd_prerelease(ver: str) -> int:
             print(f"  - {b}")
         return 1
     assets = [DIST / setup_zip(ver)]
+    notes = notes_for(ver)
+    if notes is None:
+        print(f"✗ в {noutati.FILE} нет записи {ver} с главным и пунктами — описание выпуска берётся оттуда "
+              f"(RELEASE.md, шаг 2)")
+        return 1
     try:
         call(f"{API}/git/ref/tags/{tag}")
     except urllib.error.HTTPError as e:
@@ -209,11 +237,13 @@ def cmd_prerelease(ver: str) -> int:
     if real:
         rel = call(f"{API}/releases/{real['databaseId']}")
         print(f"Pre-release {tag} уже есть (id {rel['id']}) — дополняю его.")
+        if (rel.get("body") or "").replace("\r\n", "\n") != notes:
+            rel = call(f"{API}/releases/{rel['id']}", "PATCH", json.dumps({"body": notes}).encode())
+            print(f"  описание выпуска — из {noutati.FILE}")
     else:
         print(f"Создаю pre-release {tag} …")
-        # name/body пустые — как у всех релизов проекта: клиника видит ассеты
         rel = call(f"{API}/releases", "POST", json.dumps({
-            "tag_name": tag, "name": "", "body": "",
+            "tag_name": tag, "name": "", "body": notes,
             "draft": False, "prerelease": True,
         }).encode())
         print(f"  создан, id {rel['id']}")
@@ -242,13 +272,15 @@ def cmd_prerelease(ver: str) -> int:
 
     got = call(f"{API}/releases/{rel['id']}")
     names = [(a["name"], a.get("size"), a.get("state")) for a in got["assets"]]
+    told = notes_problem(ver, got)
     ok = (got["prerelease"] and not got["draft"]
           and [n for n, _s, _st in names] == [setup_zip(ver)]
-          and all(st == "uploaded" for _n, _s, st in names))
+          and all(st == "uploaded" for _n, _s, st in names) and not told)
     print(f"\n{'✓' if ok else '✗'} {tag}: prerelease={got['prerelease']} "
           f"draft={got['draft']}, файлы:")
     for n, s, st in names:
         print(f"   {n}  {s} б  {st}")
+    print(f"   описание: {told or 'из ' + noutati.FILE}")
     print(f"   {got['html_url']}")
     if ok:
         # pre-release безопасен по построению (`latest` не двигается), поэтому
@@ -380,12 +412,15 @@ def cmd_publish(ver: str, allow_red: bool = False) -> int:
 
 
 def cmd_check(ver: str) -> int:
-    """check_release.py и так есть — сюда он позван с токеном, чтобы не
-    упираться в анонимные 60/час и видеть черновики."""
+    """check_release.py с токеном (без потолка 60/час, с черновиками) и сверка описания выпуска с записью."""
     env = dict(os.environ, GITHUB_TOKEN=TOKEN)
-    return subprocess.run(
+    code = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "check_release.py"), ver],
         env=env).returncode
+    real = next((n for n in nodes_by_tag() if n["tagName"] == f"v{ver}" and not n["isDraft"]), None)
+    told = notes_problem(ver, call(f"{API}/releases/{real['databaseId']}")) if real else f"выпуска v{ver} нет"
+    print(f"{'✗ ' + told if told else '✓ описание выпуска — из ' + noutati.FILE}")
+    return code or (1 if told else 0)
 
 
 def main() -> int:

@@ -114,6 +114,7 @@ import test_schedule_api  # noqa: E402
 import test_settings_api  # noqa: E402
 import test_notices  # noqa: E402
 import test_notices_api  # noqa: E402
+import test_noutati  # noqa: E402
 import test_plink  # noqa: E402
 import test_sms  # noqa: E402
 import test_sms_rule  # noqa: E402
@@ -295,6 +296,13 @@ SUITES = [
     ("Tauri: запуск вместе с Windows — галочка из реестра", test_notices.suite_autostart),
     ("Колокольчик: реестр поводов и две двери", test_notices_api.suite_registry),
     ("Колокольчик: три роли, «прочитано» у каждого, 7 дней, 204", test_notices_api.suite_roles),
+    ("Ce e nou: файл описаний и описание выпуска туда и обратно", test_noutati.suite_file),
+    ("Ce e nou: описание выпуска — только простой текст", test_noutati.suite_parse),
+    ("Ce e nou: окно — что не видел, по правам, не больше шести", test_noutati.suite_view),
+    ("Ce e nou: «Nou: …» до обновления, без описания — прежние слова", test_noutati.suite_lines),
+    ("Ce e nou: двери, чистая установка и обновление, «увидел» у каждого (PIN)", test_noutati.suite_api),
+    ("Ce e nou: release.py пишет и сверяет описание (без сети)", test_noutati.suite_release),
+    ("Ce e nou: dev check — запись к версии, запись не повод выпускать", test_noutati.suite_dev_check),
     # Сервера нет, доли секунды: фикстуры лицензии держатся схемы.
     ("Лицензия: формат файла и фикстуры", test_license_format.suite),
     ("Лицензия: подпись RSA через pow", test_license_verify.suite_math),

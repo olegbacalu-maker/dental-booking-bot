@@ -23,6 +23,7 @@ from . import restartwatch
 from . import brand
 from . import sidecar
 from . import update_server as us
+from .core import noutati
 
 log = logging.getLogger("update")
 
@@ -31,7 +32,9 @@ REPO = repo.REPO
 STATE = {"latest": "", "url": "", "checked": False, "error": "",
          "channel": "stable", "draft": False, "prerelease": False,
          # установщик выпуска (zip): им обновляется программа из Program Files
-         "setup_url": "", "setup_size": 0, "setup_digest": ""}
+         "setup_url": "", "setup_size": 0, "setup_digest": "",
+         # главное и пункты из описания выпуска (`noutati.parse_body`); None — описания нет
+         "notes": None}
 
 # Как называется установщик внутри выпуска: zip, потому что второй .exe в
 # выпуске запрещён (клиника выбрала бы его вместо программы, release.py).
@@ -156,6 +159,11 @@ def installer_mode() -> bool:
 
 def can_self_update() -> bool:
     return is_desktop() and newer_available() and installer_mode()
+
+
+def notes() -> dict | None:
+    """Что нового в версии новее этой (из описания выпуска); None — новее нет или описания нет."""
+    return STATE["notes"] if newer_available() else None
 
 
 def asset_pending() -> bool:
@@ -285,13 +293,14 @@ def _from_server(ch: str) -> dict | None:
         return None
     if outcome == us.SAME:
         return {"tag": f"v{eng.APP_VERSION}", "url": f"https://github.com/{REPO}/releases",
-                "prerelease": False, "setup_url": "", "setup_size": 0, "setup_digest": ""}
+                "prerelease": False, "setup_url": "", "setup_size": 0, "setup_digest": "", "notes": None}
     if outcome != us.NEWER:
         return None
     setup = rel["setup"] or {}
     return {"tag": rel["tag"], "url": rel["page"], "prerelease": rel["prerelease"],
             "setup_url": setup.get("url", ""), "setup_size": setup.get("size", 0),
-            "setup_digest": f"sha256:{setup['sha256']}" if setup else ""}
+            "setup_digest": f"sha256:{setup['sha256']}" if setup else "",
+            "notes": noutati.parse_body(rel.get("notes"))}
 
 
 # цепочка проверок — одна на процесс: «Verifică acum» добавлял бы вечную вторую, и при шаге 5 минут
@@ -340,7 +349,8 @@ def _check() -> None:
         # тест-хук: размера и контрольной суммы нет — обновление ими откажет
         STATE.update(latest="v9.9.9", setup_url=fake, setup_size=0, setup_digest="",
                      url=f"https://github.com/{REPO}/releases", checked=True, error="",
-                     channel=channel(), draft=False, prerelease=False)
+                     channel=channel(), draft=False, prerelease=False,
+                     notes=noutati.parse_body(os.environ.get("DENTART_FAKE_UPDATE_BODY", "")))
         _checked()
         return
     try:
@@ -350,7 +360,7 @@ def _check() -> None:
         if srv is not None:
             STATE.update(latest=srv["tag"], url=srv["url"], checked=True, error="", channel=ch, draft=False,
                          prerelease=srv["prerelease"], setup_url=srv["setup_url"],
-                         setup_size=srv["setup_size"], setup_digest=srv["setup_digest"])
+                         setup_size=srv["setup_size"], setup_digest=srv["setup_digest"], notes=srv["notes"])
             return
         if ch == "stable":
             # КЛИНИКА. Ровно один запрос, и именно тот, который по устройству
@@ -407,7 +417,8 @@ def _check() -> None:
                      checked=True, error="",
                      channel=ch, draft=bool(data.get("draft")),
                      prerelease=bool(data.get("prerelease")), setup_url=setup_url,
-                     setup_size=setup_size, setup_digest=setup_digest)
+                     setup_size=setup_size, setup_digest=setup_digest,
+                     notes=noutati.parse_body(data.get("body")))
     except Exception as e:  # noqa: BLE001 — оффлайн/404 не должны ничего ломать
         # текст ошибки уходит в интерфейс и лог — токен туда попасть не должен
         err = _scrub(str(e))
@@ -425,7 +436,7 @@ def _check() -> None:
             # сторона за UAC — уже после окна UAC
             STATE.update(latest=fb["tag"], url=fb["url"], checked=True, error="",
                          channel=channel(), draft=False, prerelease=False,
-                         setup_url="", setup_size=0, setup_digest="")
+                         setup_url="", setup_size=0, setup_digest="", notes=None)
         else:
             STATE.update(checked=True, error=err, channel=channel())
     finally:

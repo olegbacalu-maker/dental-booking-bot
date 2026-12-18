@@ -2663,12 +2663,17 @@ def shipped_pathspecs() -> list[str]:
     return [*SHIPPED, *(f":(exclude,glob){p}" for p in (*CLIENT_TESTS, *SHELL_STANDS))]
 
 
+NOTES_JSON = "bot/app/noutati.json"
+
+
 def shipped_change(base: str, head: str = "HEAD") -> tuple[list[str], int, set, bool]:
     """Что едет в exe с `base`: строки `numstat`, сколько тестов вычтено, файлы подъёма
     версии и «только проза» — правка одних комментариев выпуска не просит, код тот же."""
     stat, tests = shipped_since(base, head)
     bumped = {l.split("\t")[2].replace("\\", "/") for l in stat
               if l.split("\t")[2].replace("\\", "/") in BUMP_FILES and l.split("\t")[:2] == ["1", "1"]}
+    # запись «Ce e nou» пишется к каждому выпуску вместе с номером: повода выпускать она не даёт
+    bumped |= {NOTES_JSON for l in stat if l.split("\t")[2].replace("\\", "/") == NOTES_JSON}
     prose = False
     if len(bumped) < len(stat):
         verdicts = prose_only(base, head, paths=shipped_pathspecs(), skip=frozenset(bumped), stop=True)
@@ -2825,6 +2830,21 @@ def cmd_full(argv: list) -> int:
     return 0
 
 
+def notes_entry(ver: str) -> tuple[bool, str]:
+    """Есть ли в файле описаний запись версии с главным и пунктами — и строка для `say`."""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from bot.app.core import noutati
+    try:
+        e = noutati.entry(ver, noutati.read())
+    except (OSError, ValueError) as err:
+        return False, f"{NOTES_JSON} не читается: {err}"
+    if e and e["main"] and e["items"]:
+        return True, f"«Ce e nou» {ver}: главное и пунктов {len(e['items'])}"
+    return False, (f"в {NOTES_JSON} нет записи {ver} с главным и пунктами — окно «Ce e nou» "
+                   f"и описание выпуска берутся оттуда (RELEASE.md, шаг 2)")
+
+
 def cmd_check(argv: list) -> int:
     """Предполётная проверка релизной лестницы. Отвечает «чего не хватает»
     ДО сборки, а не на третьем её шаге."""
@@ -2857,6 +2877,10 @@ def cmd_check(argv: list) -> int:
     ok &= say(not drift, "версия одна у движка, клиента и свойств exe"
               if not drift else "версии разошлись:\n"
               + "\n".join("          " + x for x in drift))
+
+    # запись пишется вместе с номером (RELEASE.md, шаг 1): из неё окно «Ce e nou» и описание выпуска
+    if three:
+        ok &= say(*notes_entry(ver))
 
     # теги без «v» безобидны, пока `git push --tags` не утащит их на origin; [ок] с оговоркой, а не [!!]:
     # красное на необязательном перестают читать
@@ -2898,7 +2922,8 @@ def cmd_check(argv: list) -> int:
         skipped = f" (тесты клиента и стенды оболочки не в счёт: {tests})" if tests else ""
         areas = shipped_areas()
         say(True, (f"в содержании выпуска ({areas}) с {base} изменений нет" if not stat else
-                   f"с {base} только подъём версии" if only_bump else
+                   f"с {base} только подъём версии"
+                   + (" и запись «Ce e nou»" if NOTES_JSON in bumped else "") if only_bump else
                    f"в содержании выпуска ({areas}) с {base} изменено файлов: {len(stat)} — "
                    f"только проза, код тот же (`.\\dev same {base}..HEAD`)" if prose else
                    f"в содержании выпуска ({areas}) с {base} изменено файлов: {len(stat)}")

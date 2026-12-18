@@ -15,7 +15,7 @@ from ... import db, paths
 from ... import engine as eng
 from ... import privileged
 from ... import update as upd
-from ...core import backup_loop, dbkey, notices, plink_loop, restore, sms_loop, theme
+from ...core import backup_loop, dbkey, notices, noutati, noutati_seen, plink_loop, restore, sms_loop, theme
 from ...core import recall as crecall
 from ...core import sms_plan as splan
 from ...core import doctor_groups as dgroups
@@ -252,6 +252,31 @@ def api_uninstall_sync(request: Request):
         return msg_json(False, "bad_set", data=system.data(request))
     # итог UAC серверу не виден: не «готово», а свежая модель — экран перечитает факт
     return msg_json(True, data=system.data(request))
+
+
+# ---------- «Ce e nou» ----------
+
+@router.get("/api/noutati")
+async def api_noutati(request: Request):
+    """Что нового вошедшему: непросмотренное по его правам и `show`; `?all=1` — ещё история версий."""
+    if (deny := api_guard(request)) is not None:
+        return deny
+    data = await noutati_seen.data(request_user(), history=request.query_params.get("all") == "1")
+    return msg_json(True, data=data)
+
+
+@router.post("/api/noutati/seen")
+async def api_noutati_seen(request: Request):
+    """«Am înțeles»: `{"version": версия из ответа GET}` — отметка вошедшего; ответ — свежая модель."""
+    if (deny := api_guard(request)) is not None:
+        return deny
+    body = await api_body(request)
+    v = (body or {}).get("version")
+    if noutati.ver(v) is None or noutati.ver(v) > noutati.ver(eng.APP_VERSION):
+        return msg_json(False, "bad_set", status=422, field="version")
+    me = request_user()
+    await noutati_seen.mark_seen(me, v)
+    return msg_json(True, data=await noutati_seen.data(me))
 
 
 @router.post("/api/settings/autostart")

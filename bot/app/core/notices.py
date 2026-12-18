@@ -15,6 +15,7 @@ from .. import sidecar
 from .. import update as upd
 from . import backup_loop, demo
 from . import license as lic
+from . import noutati, noutati_seen
 from . import plink_loop
 from . import sms_loop
 from . import waitlist as cwait
@@ -60,9 +61,15 @@ def update_item(now: datetime | None = None) -> dict | None:
     if day is None:
         return None
     ver = upd.STATE["latest"].lstrip("vV")
-    return {"id": f"update:{ver}:{day}", "title": "Versiune nouă DentPilot",
-            "body": f"DentPilot {ver} este gata — actualizați în Setări › Stare sistem.",
-            "open": OPEN_UPDATE, "again": True}
+    title, body = "Versiune nouă DentPilot", f"DentPilot {ver} este gata — actualizați în Setări › Stare sistem."
+    if (main := _news(upd.notes())):
+        title, body = f"DentPilot {ver} este gata", f"{main} Actualizați în Setări › Stare sistem."
+    return {"id": f"update:{ver}:{day}", "title": title, "body": body, "open": OPEN_UPDATE, "again": True}
+
+
+def _news(notes: dict | None) -> str:
+    """«Nou: …» из описания выпуска; описания нет — пусто, и строка остаётся прежней."""
+    return f"Nou: {noutati.sentence(notes['main'])}" if notes else ""
 
 
 def license_step(left: timedelta) -> int:
@@ -473,8 +480,9 @@ def _update_bell(now: datetime) -> dict | None:
         return None
     ver = upd.STATE["latest"].lstrip("vV")
     nid = f"update:{ver}"
+    text = "Gata de instalat. Programul se închide aproximativ 20 de secunde."
     return {"id": nid, "title": f"Versiune nouă DentPilot {ver}",
-            "text": "Gata de instalat. Programul se închide aproximativ 20 de secunde.",
+            "text": f"{main} {text}" if (main := _news(upd.notes())) else text,
             "open": OPEN_UPDATE, "act": "Actualizați în Stare sistem", "at": _since(nid, now)}
 
 
@@ -606,6 +614,7 @@ async def refresh(now: datetime | None = None) -> None:
 
 async def startup(now: datetime | None = None) -> None:
     await db.notice_reads_load(_clock(now) - READ_KEPT)
+    await noutati_seen.startup()
     await refresh(now)
 
 
