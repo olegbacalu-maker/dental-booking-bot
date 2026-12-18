@@ -68,9 +68,15 @@ def _docs(raw, kept: list[str]) -> list[str]:
     return _ordered(picked | {d for d in kept if d in eng.DOCTORS and not _editable(d)})
 
 
+def _seqs() -> dict:
+    raw = eng.CONFIG.get("seq")
+    return dict(raw) if isinstance(raw, dict) else {}
+
+
 def _next_seq() -> int:
     """Номер только растёт: компьютер, помнящий удалённую группу, не должен показать под ним новую."""
-    n = int((eng.CONFIG.get("seq") or {}).get(SEQ) or 0)
+    n = _seqs().get(SEQ)
+    n = n if isinstance(n, int) and not isinstance(n, bool) and n > 0 else 0
     for g in _stored():
         n = max(n, int(_ID_RE.fullmatch(g["id"]).group(1)))
     return n
@@ -93,7 +99,7 @@ def apply(body: dict) -> tuple[list[dict], dict, list[str]]:
             raise ValueError("")
         out.append({"id": g["id"], "name": _name(e["name"]) if "name" in e else g["name"],
                     "doctors": _docs(e["doctors"], g["doctors"]) if "doctors" in e else g["doctors"]})
-    seqs = dict(eng.CONFIG.get("seq") or {})
+    seqs = _seqs()
     n = _next_seq()
     created = []
     for raw in new:
@@ -102,7 +108,7 @@ def apply(body: dict) -> tuple[list[dict], dict, list[str]]:
         n += 1
         created.append(f"g{n}")
         out.append({"id": created[-1], "name": _name(raw.get("name")), "doctors": _docs(raw.get("doctors"), [])})
-    if created:
+    if n:
         seqs[SEQ] = n
     if len(out) > GROUPS_MAX:
         raise ValueError("")
@@ -117,6 +123,7 @@ def store(body: dict) -> tuple[str | None, list[str]]:
     groups, seqs, created = apply(body)
     cfg = dict(eng.CONFIG)
     cfg["doctor_groups"] = groups
-    if created:
+    # номер группы, заведённой руками, переживает её удаление
+    if seqs != _seqs():
         cfg["seq"] = seqs
     return eng.save_config(cfg), created

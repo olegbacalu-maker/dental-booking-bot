@@ -99,6 +99,13 @@ export function groupOf(ids: readonly string[], p: Pick, docs: Docs, groups: rea
 /** Запись врача, которого набор компьютера прячет: он добавляется в показ, иначе запись пропала бы с глаз. */
 export function showDoctor(dk: string, docs: Docs, groups: readonly DayGroup[] = NO_GROUPS): void {
   const was = readPick()
+  /* окна записи групп не знают: врач ложится к группе, а покажет его день, если группа жива */
+  if (isGroup(was) && !groups.some((g) => g.id === was.g)) {
+    if (was.plus.includes(dk) || !docs.some((d) => d.id === dk)) return
+    savePick({ g: was.g, plus: [...was.plus, dk] })
+    window.dispatchEvent(new Event(PICKED))
+    return
+  }
   const now = remembered(was, docs, groups)
   if (!now.length || now.includes(dk) || !docs.some((d) => d.id === dk)) return
   savePick(pickOf([...now, dk], docs, groups, was))

@@ -616,6 +616,17 @@ describe('группы клиники', () => {
     expect(readPick()).toEqual({ g: 'g1', plus: ['d6'] })
   })
 
+  it('окно записи без групп: врач ложится к группе, день его показывает', () => {
+    const docs = ALL.map((id) => ({ id }))
+    keepGroup('g1')
+    showDoctor('d6', docs)
+    expect(readPick()).toEqual({ g: 'g1', plus: ['d6'] })
+    expect(remembered(readPick(), docs, groups)).toContain('d6')
+    showDoctor('d6', docs)
+    showDoctor('d9', docs)
+    expect(readPick()).toEqual({ g: 'g1', plus: ['d6'] })
+  })
+
   it('правила: память, набор из группы, надпись', () => {
     const docs = ALL.map((id) => ({ id }))
     expect(remembered({ g: 'g1', plus: ['d1', 'd9'] }, docs, groups)).toEqual(['d1', 'd2', 'd3', 'd5'])

@@ -152,7 +152,6 @@ export interface PlanTemplatesData {
 /** Строка в теле записи: услуга по ключу или текст; цена числом или null. */
 export type PlanTplRowForm = Pick<PlanTplRow, 'tooth' | 'price'> & Partial<Pick<PlanTplRow, 'procedure' | 'service_id'>>
 
-/** Только ТРОНУТОЕ: правка полей по id, новые шаблоны, удалённые. Строки — одно поле, целиком. */
 /** Группы врачей (`/api/settings/doctor-groups`): врачи — ключами справочника, архивных сервер не шлёт. */
 export interface DoctorGroup {
   id: string
@@ -174,6 +173,7 @@ export interface DoctorGroupsForm {
   deleted?: string[]
 }
 
+/** Только ТРОНУТОЕ: правка полей по id, новые шаблоны, удалённые. Строки — одно поле, целиком. */
 export interface PlanTemplatesForm {
   templates?: Record<string, { name?: string; note?: string; rows?: PlanTplRowForm[] }>
   new?: { name: string; note: string; rows: PlanTplRowForm[] }[]

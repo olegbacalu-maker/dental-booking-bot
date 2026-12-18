@@ -149,3 +149,16 @@ def suite_hand_edited(res: Result) -> None:
     with s:
         c = Client(s.url).login()
         res.check("раздел не списком — групп нет, программа работает", (_groups(c), day_model(c)["groups"]), ([], []))
+
+    s = Server()
+    cfg = _cfg(s)
+    cfg["seq"] = {"doctor_group": "x"}
+    cfg["doctor_groups"] = [{"id": "g9", "name": "Pusă de mână", "doctors": ["d2", "d3"]}]
+    s.clinic.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+    with s:
+        c = Client(s.url).login()
+        r = c.post_json(API, {"deleted": ["g9"]})
+        res.check("кривой счётчик не мешает; удалённый номер, заведённый руками, остаётся в счётчике",
+                  (r.msg, _cfg(s)["seq"]), ("ok_set", {"doctor_group": 9}))
+        r = c.post_json(API, {"new": [{"name": "Etaj 1", "doctors": ["d2", "d3"]}]})
+        res.check("новая группа не получает номер удалённой", _j(r)["data"]["created"], ["g10"])
