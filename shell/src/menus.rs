@@ -48,7 +48,7 @@ pub fn fallback(id: &str) -> Vec<Item> {
             entry("win:zoomout", "Micșorează", Some("Ctrl+-")),
             entry("win:zoom0", "Mărime normală", Some("Ctrl+0")),
             Item::Sep,
-            entry("win:fullscreen", "Ecran complet", Some("F11")),
+            entry("win:fullscreen", "Fereastră pe tot ecranul", Some("F11")),
         ],
         _ => Vec::new(),
     }

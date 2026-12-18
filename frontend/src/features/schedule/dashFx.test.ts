@@ -2,7 +2,8 @@ import { act, render } from '@testing-library/react'
 import { createElement, useRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  CELL_MAX, CELL_MIN, PEN_NAME_MIN, VF_FLOW_W, cellPx, clinicNow, nowlineRows, useCardView, useFitAppts, waitLabel,
+  CELL_MAX, CELL_MIN, PEN_NAME_MIN, VF_FLOW_W, cellPx, clinicNow, nowlineRows, useCardView, useFitAppts, useFitGrid,
+  waitLabel,
 } from './dashFx'
 
 describe('dashFx — высота часа', () => {
@@ -23,6 +24,29 @@ describe('dashFx — высота часа', () => {
   it('поправка на переполнение не пробивает пол', () => {
     expect(cellPx(744, 9, 100_000)).toBe(CELL_MIN)
     expect(cellPx(744, 9, 0)).toBeGreaterThan(CELL_MIN)
+  })
+
+  it('раскладка вокруг сетки сменилась («Ecran complet») — час подогнан заново, час посреди окна остался посреди', () => {
+    let top = 400
+    const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
+    function Grid({ refit, keep }: { refit: unknown; keep: number | null }) {
+      const body = useRef<HTMLDivElement | null>(null)
+      const rail = useRef<HTMLDivElement | null>(null)
+      const k = useRef<number | null>(keep)
+      k.current = keep
+      useFitGrid(body, rail, 10, 0, k, refit)
+      return createElement('div', { ref: (el: HTMLDivElement | null) => {
+        body.current = el
+        if (el) el.getBoundingClientRect = () => ({ top, height: 640, bottom: top + 640 }) as DOMRect
+      } })
+    }
+    const { container, rerender } = render(createElement(Grid, { refit: null, keep: null }))
+    const cell = () => (container.firstChild as HTMLElement).style.getPropertyValue('--cell')
+    const before = cell()
+    top = 80
+    rerender(createElement(Grid, { refit: document.body, keep: 0.5 }))
+    expect(Number.parseInt(cell())).toBeGreaterThan(Number.parseInt(before))
+    expect(scroll).toHaveBeenCalledWith(0, 80 + 320 - window.innerHeight / 2)
   })
 })
 
@@ -121,6 +145,28 @@ describe('dashFx — ступени сжатия блока', () => {
     return createElement('div', { ref: body }, heights.map((h, i) =>
       createElement('div', { key: i, className: 'gappt', 'data-h': h })))
   }
+
+  it('раскладка вокруг сетки сменилась («Ecran complet»), модель та же — ступени перемерены', () => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true, get() { return (this as HTMLElement).classList.contains('gappt') ? NEED(this) : 0 },
+    })
+    let room = 26
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+      configurable: true, get() { return (this as HTMLElement).classList.contains('gappt') ? room : 0 },
+    })
+    const heights = [0]
+    function Grid({ refit }: { refit: unknown }) {
+      const body = useRef<HTMLDivElement>(null)
+      useFitAppts(body, 0, heights, '', null, null, 0, null, 'on', refit)
+      return createElement('div', { ref: body }, createElement('div', { className: 'gappt' }))
+    }
+    const { container, rerender } = render(createElement(Grid, { refit: null }))
+    const cls = () => (container.querySelector('.gappt') as HTMLElement).className
+    expect(cls()).toContain('slim')
+    room = 90
+    rerender(createElement(Grid, { refit: document.body }))
+    expect(cls()).not.toContain('slim')
+  })
 
   it('две строки — раньше одной: блок берёт самый полный вид, какой влез', () => {
     /* две строки — разновидность сжатого вида (`slim duo`), не своя ступень: правила `:not(.slim)` её не задевают */

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { Form, useLocation, useNavigate } from 'react-router'
 import { useCommand } from '../app/bridge'
 import { isJournalDay, newApptHref } from '../app/commands'
+import { dropFull, escLeaves, leaveFull, setFullSlot, takeFocus, useFull, useFullWide } from '../app/full'
 import { useLock } from '../app/lock'
 import { AppLink, isPlainClick, useProseLinks } from '../components/AppLink'
 import { Icon, iconName, navIcon } from '../components/Icon'
@@ -26,6 +27,10 @@ const T = t('shell', {
   feedback: 'Feedback',
   fold: 'Restrânge meniul',
   unfold: 'Extinde meniul',
+  find: 'Caută pacient…',
+  findTip: 'Caută pacient (Ctrl K)',
+  fullOut: 'Ieși din ecran complet',
+  fullOutTip: 'Ieși din ecran complet (Esc)',
 } as const)
 
 /* Меню: выбор этого компьютера, а пока его нет — по ширине окна; читается в первом рендере: сдвига первого
@@ -98,7 +103,7 @@ function Clock({ tz }: { tz: string }) {
   return <span id="sf_clock" data-tz={tz}>{txt}</span>
 }
 
-function Sidebar({ m }: { m: ShellModel }) {
+function Sidebar({ m, full }: { m: ShellModel; full: boolean }) {
   const { nav, clinic, runtime, frame } = m
   const [side, setSide] = useState(storedSide)
   const tight = useSyncExternalStore(onResize, tightWindow)
@@ -111,7 +116,7 @@ function Sidebar({ m }: { m: ShellModel }) {
   /* пункт «Vizualizare» окна Tauri — эта же кнопка и её же слова */
   useCommand('act:fold', !frame.rail && flip, folded ? T.unfold : T.fold)
   return (
-    <aside className={frame.rail || folded ? 'side side-rail' : 'side'}>
+    <aside className={`side${frame.rail || folded ? ' side-rail' : ''}${full ? ' side-full' : ''}`}>
       <div className="brand">
         {/* знак — строка сервера: второй его владелец не нужен; плитка под ним — вариант меню */}
         <span className="mk" dangerouslySetInnerHTML={{ __html: clinic.mark }} />
@@ -159,6 +164,7 @@ function LeaveButton({ m }: { m: ShellModel }) {
   const leave = async () => {
     if (!lock) return
     setLeaving(true)
+    dropFull()
     try {
       await auth.logout()
     } catch (e) {
@@ -191,9 +197,14 @@ interface TopbarProps {
   m: ShellModel
   /** Открыть окно записи оболочки (вне дня журнала). */
   onNew: () => void
+  /** «Ecran complet» дня журнала: строка дня экрана встаёт сюда, поиск — кнопкой, справа — выход. */
+  full: boolean
 }
 
-function Topbar({ m, onNew }: TopbarProps) {
+/* тот же быстрый поиск, что Ctrl+K: поле шапки в режиме спрятано */
+const findPatient = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))
+
+function Topbar({ m, onNew, full }: TopbarProps) {
   const { identity, clinic, frame } = m
   const loc = useLocation()
   const to = useNavigate()
@@ -213,6 +224,8 @@ function Topbar({ m, onNew }: TopbarProps) {
   }
   return (
     <div className="top">
+      {/* узлы ниже на своих местах и в режиме: колокольчик и команды окна живут, не перемонтируясь */}
+      {full && <div className="dp-react-root dp-fs-slot" ref={setFullSlot} />}
       {/* поиск — переход роутером: `Form` с GET собирает `?q=`; в разметке это та же форма, Enter работает */}
       <Form className="searchf" method="get" action="/admin/search">
         <input id="topq" name="q" placeholder={T.search} autoComplete="off" />
@@ -222,9 +235,19 @@ function Topbar({ m, onNew }: TopbarProps) {
       {clinic.logo_topbar && (
         <AppLink className="tb-logo" href="/admin"><img src={clinic.logo_topbar} alt="" /></AppLink>
       )}
-      <div style={{ flex: 1 }} />
+      {full
+        ? (
+          <>
+            <span className="dp-fs-sep" />
+            <button type="button" className="dp-fs-find" title={T.findTip} aria-label={T.findTip} onClick={findPatient}>
+              <Icon name="search" /><span>{T.find}</span><span className="kbd">{T.kbd}</span>
+            </button>
+          </>
+        )
+        : <div style={{ flex: 1 }} />}
       {canAdd && (
-        <AppLink className="newbtn" href={addHref} onClick={click}>
+        <AppLink className="newbtn" href={addHref} onClick={click}
+          {...(full ? { title: T.newAppt, 'aria-label': T.newAppt } : {})}>
           <span className="plus">+</span><span className="nb-t">{T.newAppt}</span>
         </AppLink>
       )}
@@ -241,6 +264,12 @@ function Topbar({ m, onNew }: TopbarProps) {
           <LeaveButton m={m} />
         </div>
       )}
+      {full && (
+        <button type="button" className="dp-fs-out" ref={takeFocus} title={T.fullOutTip} aria-label={T.fullOut}
+          onClick={leaveFull}>
+          <Icon name="full-out" /><span>{T.fullOut}</span><kbd>Esc</kbd>
+        </button>
+      )}
     </div>
   )
 }
@@ -248,6 +277,23 @@ function Topbar({ m, onNew }: TopbarProps) {
 /** Каркас страницы: экран приезжает детьми внутрь `.content`, после заголовка, подписи и баннеров. */
 export function AppShell({ m, children }: { m: ShellModel; children: React.ReactNode }) {
   const sig = m.signals
+  const loc = useLocation()
+  /* режим — только на дне журнала и только у того, кто его включил (вошёл другой — обычный экран) */
+  const who = m.identity ? `${m.identity.role}:${m.identity.name}` : ''
+  const on = useFull(who)
+  const wide = useFullWide()
+  const full = on && wide && isJournalDay(loc.pathname)
+  /* фаза захвата: открытое окно, меню или календарь закрывают свои обработчики, режим ждёт следующего Esc */
+  useEffect(() => {
+    if (!full) return
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || !escLeaves()) return
+      e.preventDefault()
+      leaveFull()
+    }
+    window.addEventListener('keydown', esc, true)
+    return () => window.removeEventListener('keydown', esc, true)
+  }, [full])
   /* Ссылки в серверной прозе (баннеры, плашка) — тем же
      переходом, что и `AppLink`: обработчик на контейнере прозы. */
   const prose = useProseLinks()
@@ -258,9 +304,9 @@ export function AppShell({ m, children }: { m: ShellModel; children: React.React
   const closeAdd = useCallback(() => setAdding(false), [])
   return (
     <>
-      <Sidebar m={m} />
-      <div className="main">
-        <Topbar m={m} onNew={openAdd} />
+      <Sidebar m={m} full={full} />
+      <div className={full ? 'main dp-full' : 'main'}>
+        <Topbar m={m} onNew={openAdd} full={full} />
         <div className="content">
           {/* заголовок — имя раздела из модели: текст меняется, узел тот же */}
           <h1>{m.frame.title}</h1>

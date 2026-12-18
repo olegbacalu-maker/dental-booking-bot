@@ -6,6 +6,8 @@ import { Toast, type ToastState } from '../../components/Toast'
 import { defaultNavigate } from '../../hooks/useLoad'
 import { useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
 import { asApiError } from '../../services/api'
+import { settings, type DoctorGroupsForm } from '../settings/settings'
+import { DoctorGroups } from './DoctorGroups'
 import { doctors, type DoctorsScreen, type DoctorSummary } from './doctors'
 import { DoctorGoogleChip, DoctorGoogleLevel } from './DoctorGoogleLevel'
 import { gdoc, type GdocLevelCode, type GdocList, type GdocListWords, type GdocRow } from './gdoc'
@@ -49,13 +51,14 @@ interface Props {
   navigate?: (url: string) => void
 }
 
-/** Календари врачей — тем же кадром (свой запрос сдвинул бы карточки); их отказ список не роняет. */
+/** Календари врачей и группы — тем же кадром (свой запрос сдвинул бы карточки); их отказ список не роняет. */
 export const loadDoctorsList: RouteLoad<DoctorsScreen> = async (signal) => {
-  const [list, g] = await Promise.all([
+  const [list, g, groups] = await Promise.all([
     doctors.list(signal),
     gdoc.list(signal).then((r) => r.data ?? null, () => null),
+    settings.doctorGroups(signal).then((r) => r.data, () => null),
   ])
-  return { ...list, data: { ...list.data, gdoc: g } }
+  return { ...list, data: { ...list.data, gdoc: g, groups } }
 }
 
 export function DoctorsListScreen({ navigate = defaultNavigate }: Props) {
@@ -67,8 +70,11 @@ export function DoctorsListScreen({ navigate = defaultNavigate }: Props) {
   const [busy, setBusy] = useState(false)
   const closeToast = useCallback(() => setToast(null), [])
 
-  /* список перечитывается без блока Google: он не зависит от состояния и цвета врача */
-  const relist = async (g: GdocList | null) => replace({ ...(await doctors.list()).data, gdoc: g })
+  /* список перечитывается без блоков Google и групп: они не зависят от состояния и цвета врача */
+  const relist = async (g: GdocList | null) => {
+    const groups = state.status === 'ready' ? state.data.groups : null
+    replace({ ...(await doctors.list()).data, gdoc: g, groups })
+  }
 
   function fail(e: unknown) {
     const err = asApiError(e)
@@ -126,6 +132,21 @@ export function DoctorsListScreen({ navigate = defaultNavigate }: Props) {
 
   const gnow = () => (state.status === 'ready' ? state.data.gdoc : null)
 
+  async function onGroups(form: DoctorGroupsForm): Promise<boolean> {
+    setBusy(true)
+    try {
+      const r = await settings.doctorGroupsSave(form)
+      if (state.status === 'ready') replace({ ...state.data, groups: r.data })
+      if (r.text) setToast({ tone: r.tone, text: r.text })
+      return true
+    } catch (err) {
+      fail(err)
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
   /* Уровень подробности: ответ приносит новый выбор; отказ (нет галочки, второй ПК) — словами сервера. */
   async function onLevel(code: GdocLevelCode, ack: boolean): Promise<boolean> {
     if (state.status !== 'ready' || !state.data.gdoc) return false
@@ -167,6 +188,8 @@ export function DoctorsListScreen({ navigate = defaultNavigate }: Props) {
   const arch = data?.doctors.filter((d) => d.archived) ?? []
   const states = data?.states ?? {}
   const active = live.filter((d) => d.status === 'activ').length
+  /* клинике с двумя врачами группы ни к чему; заведённые видны всегда */
+  const groups = data?.groups && (data.groups.groups.length > 0 || active >= 3) ? data.groups : null
 
   return (
     <section className="dp-react-root" aria-busy={data === null}>
@@ -181,6 +204,7 @@ export function DoctorsListScreen({ navigate = defaultNavigate }: Props) {
         </div>
       )}
       {data?.gdoc ? <DoctorGoogleLevel g={data.gdoc} busy={busy} onSet={onLevel} /> : null}
+      {groups ? <DoctorGroups data={groups} doctors={live} busy={busy} onSave={onGroups} /> : null}
       <div className="dp-docs">
         {[...live, ...arch].map((d) => (
           /* архивного врача не подключить: плашка звала бы к невозможному */

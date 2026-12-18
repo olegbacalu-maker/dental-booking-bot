@@ -117,7 +117,7 @@ export function menuOf(id: MenuId, s: CmdState): MenuEntry[] {
       v.push(item('win:zoomin', 'Mărește', 'Ctrl+='))
       v.push(item('win:zoomout', 'Micșorează', 'Ctrl+-'))
       v.push(item('win:zoom0', 'Mărime normală', 'Ctrl+0'))
-      v.push(item('win:fullscreen', 'Ecran complet', 'F11'))
+      v.push(item('win:fullscreen', 'Fereastră pe tot ecranul', 'F11'))
       if (m) {
         v.push(SEP)
         v.push(item('go:/admin/all', 'Programări: ziua'))

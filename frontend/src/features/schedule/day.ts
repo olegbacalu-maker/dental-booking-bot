@@ -298,6 +298,15 @@ export interface DayModel {
   /** Открыто не с ПК программы (`auth.LOCAL_ONLY`): слова сервера вместо кнопки выгрузки; нет — кнопка есть. */
   remote?: ServerNotice | null
   lab?: DayLab | null
+  /** Группы врачей для выбора на экране; у того, кто весь журнал не видит, — пусто. */
+  groups?: DayGroup[]
+}
+
+/** Группа врачей клиники (`core/doctor_groups.live`): только работающие врачи, в порядке справочника. */
+export interface DayGroup {
+  id: string
+  name: string
+  doctors: string[]
 }
 
 /** «Laborator: n din of primite» (`core/lab.day_line`, без заказов — `null`): `n` — в клинике, `out` — ещё нет. */
