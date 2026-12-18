@@ -125,7 +125,7 @@ ACT_ICON = {"appt_new": "cal", "appt_status": "check", "appt_cancel": "ban",
             # отметка обзвона «Rechemări»
             "recall": "refresh",
             # заказ в лабораторию и печать наряда — передача данных лаборатории
-            "lab": "box", "lab_print": "print",
+            "lab": "flask", "lab_print": "print",
             # материал со склада, списанный на пациента (лот импланта)
             "stock": "box",
             # SMS-напоминание: ушло / доставлено / не дошло или не ушло;

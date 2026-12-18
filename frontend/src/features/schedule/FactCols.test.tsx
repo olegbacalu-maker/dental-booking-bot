@@ -385,11 +385,11 @@ describe('день врача: работа лаборатории не в кл�
     ])
   })
 
-  it('тон предупреждения на мягкой заливке и значок посылки', () => {
+  it('тон предупреждения на мягкой заливке и значок колбы, как у лаборатории в меню', () => {
     show({ 1: { ...PAVEL, lab: LAB.slice(0, 1) } })
     const row = labs(flow(1))[0]!
     expect(row.className).toBe('vf-chip amber vf-lab')
-    expect(row.querySelector('path')!.getAttribute('d')).toBe(/d='([^']+)'/.exec(ICONS.box)![1])
+    expect(row.querySelector('path')!.getAttribute('d')).toBe(/d='([^']+)'/.exec(ICONS.flask)![1])
   })
 
   it('место — последним в предупреждениях: после неявок, до серого состояния анамнеза и бланков', () => {

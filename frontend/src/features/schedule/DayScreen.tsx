@@ -132,7 +132,7 @@ function LabLine({ lab, date }: { lab: NonNullable<DayModel['lab']>; date: strin
   const tip = [full, ...lab.out.map((o) => `${o.time} · ${o.patient} · ${labOrder(o, date)}`)].join('\n')
   return (
     <span className={`dp-daylab${lab.n < lab.of ? ' out' : ''}`} role="note" aria-label={full} title={tip}>
-      <Icon name="box" /> <i>{LAB}: </i>{n}<i> {T.labIn}</i>
+      <Icon name="flask" /> <i>{LAB}: </i>{n}<i> {T.labIn}</i>
     </span>
   )
 }
