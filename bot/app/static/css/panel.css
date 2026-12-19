@@ -457,29 +457,72 @@
  .gcol[data-lanes="3"]::before{background:
    linear-gradient(90deg,transparent calc(33.33% - .5px),var(--line2) 0,var(--line2) calc(33.33% + .5px),transparent 0),
    linear-gradient(90deg,transparent calc(66.67% - .5px),var(--line2) 0,var(--line2) calc(66.67% + .5px),transparent 0)}
- /* дорожка Control врача: дорожки неравные, линии и подложку полосы рисует разметка
-    (`LaneLines`), прежние равные линии `data-lanes` здесь не годятся */
+ /* Врач с Control: колонка делится по времени (`DashCanvas.ctlGeo`) — отрезки `.gctl-span` несут кромку Control
+    и линии кабинетов; прежние равные линии `data-lanes` здесь не годятся */
  .gcol[data-ctl]::before{background:none}
- .gcol .glane-line{position:absolute;top:0;bottom:0;width:1px;margin-left:-.5px;z-index:1;
-   pointer-events:none;background:var(--line2)}
- .gcol .gctl-bg{position:absolute;top:0;bottom:0;right:0;z-index:0;pointer-events:none;
-   background:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,var(--line2) 45%,transparent) 6px 7px)}
- .gh-doc.has-ctl{flex-direction:column}
- .gh-doc .dc-lanes{position:relative;height:18px;border-top:1px solid var(--line2);flex:0 0 18px}
- .gh-doc .dc-lanes span{position:absolute;top:0;bottom:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
-   padding:0 4px;font-size:var(--fs-micro);line-height:18px;color:var(--text3);text-align:center;
-   border-left:1px solid var(--line2)}
- .gh-doc .dc-lanes span:first-child{border-left:0}
- .gh-doc .dc-lanes span.ctl{color:var(--text2);font-weight:600;background:var(--line2)}
+ .gcol .gctl-span{position:absolute;left:0;right:0;z-index:0;pointer-events:none}
+ .gcol .glane-line{position:absolute;top:0;bottom:0;width:1px;margin-left:-1.5px;background:var(--line2)}
+ .gcol .gctl-edge{position:absolute;top:0;bottom:0;border-left:1px dashed var(--line);
+   background:repeating-linear-gradient(135deg,transparent 0 4px,var(--line2) 4px 5px)}
+ .gcol .gctl-span.split .gctl-edge{border-left:0;background:none}
+ .gcol .gctl-span.split .gctl-edge::after{content:'';position:absolute;top:0;bottom:0;right:0;width:8px;
+   border-left:1px dashed var(--line);background:repeating-linear-gradient(135deg,transparent 0 4px,var(--line2) 4px 5px)}
+ /* рамка свободного отрезка — края дорожки в отрезке под курсором (`laneVars`); на кромке — сама кромка */
+ .gcol[data-ctl] .gcell[data-free="part"]:hover::after,.gcol[data-ctl] .gcell[data-free="part"]:focus-visible::after{
+   left:calc(var(--fl,0)*(100% - 8px) + var(--flp,0)*1px + 4px);right:calc(var(--fr,0)*(100% - 8px) + var(--frp,0)*1px + 4px)}
+ .gcol[data-ctl] .gcell[data-edge]:hover::after,.gcol[data-ctl] .gcell[data-edge]:focus-visible::after{content:'';border-width:1.5px}
  /* блок полосы Control уже кнопки зуба (`thin`) — значок статуса тоже не рисуется:
     он ложился поверх имени; слово статуса остаётся в подсказке */
  .gcol[data-ctl] .gappt.thin .stt{display:none}
  .dp-asctl{display:flex;flex-direction:column;gap:4px}
  .dp-asctl-b{display:flex;gap:8px;flex-wrap:wrap}
  .dp-asctl .btn-next{background:var(--panel);color:var(--teal-d);box-shadow:inset 0 0 0 1px var(--line)}
- /* запись полосы Control отличается с первого взгляда: значок «C» и пунктирная кромка */
- .gappt.gctl{outline:1px dashed var(--text3);outline-offset:-1px}
- .gappt .gctl-tag{background:var(--text2);color:var(--panel);box-shadow:none}
+ /* в узкой плитке Control фамилия уступает последней: сперва «C», затем имя; палочка отдала место «C»,
+    цвет визита несёт пунктир */
+ .gappt.gctl{outline:1px dashed color-mix(in srgb,var(--bar) 70%,transparent);outline-offset:-1px}
+ .gappt.gctl:not(.gnote)::before{display:none}
+ .gappt .groom.gctl-tag{display:inline-grid;place-items:center;flex:none;width:14px;height:14px;margin:0;padding:0;
+   border-radius:4px;background:var(--text2);color:var(--panel);box-shadow:none;font-size:var(--fs-micro);font-weight:700;line-height:14px}
+ .gappt.gctl.noshow{text-decoration:none;opacity:1;outline-color:var(--red)}
+ .gappt.gctl.noshow .gtm{color:var(--red-t)}
+ .gappt.gctl.noshow .gsn{color:var(--red-t);text-decoration:line-through}
+ .gappt.gctl.noshow .gfn{text-decoration:line-through}
+ .gappt.gctl.noshow .gl1 .stat{display:none}
+ @media (min-width:641px){
+   .gcol .gappt.gctl.gctl.gctl:not(.gnote){--pl-c:5px;padding-right:3px}
+   .gcol .gappt.gctl.gctl.gctl:not(.slim):not(.tiny):not(.bare){justify-content:center;padding-top:2px;padding-bottom:2px}
+   .gcol .gappt.gctl.gctl.gctl:not(.slim):not(.tiny):not(.bare) .gl1{order:1;flex-direction:row-reverse;
+     justify-content:flex-end;column-gap:2px;line-height:14px;max-height:14px}
+   .gcol .gappt.gctl.gctl.gctl.has-pen:not(.slim):not(.tiny):not(.bare) .gl1{padding-right:15px}
+   .gcol .gappt.gctl.gctl.gctl:not(.slim):not(.tiny):not(.bare) .gl1 .gtm{display:inline;order:1;font-size:var(--fs-xs);font-weight:600;font-variant-numeric:normal}
+   .gcol .gappt.gctl.gctl.gctl:not(.slim):not(.tiny):not(.bare) .gl1 .gctl-tag{order:2}
+   .gcol .gappt.gctl.gctl.gctl:not(.slim):not(.tiny):not(.bare) b{order:2;font-size:var(--fs-s);line-height:16px;
+     padding-right:0}
+   .gcol .gappt.gctl.gctl.gctl:not(.slim):not(.tiny):not(.bare) small{display:none}
+   .gcol .gappt.gctl.has-pen:not(.bare) > b > .vf-pen{position:absolute;z-index:2;top:2px;right:2px;width:16px;height:16px;margin:0}
+   /* зуб в плитке Control — по центру справа, малый: полный в 34 px лёг бы на «C» и лист бланков */
+   .gcol .gappt.gctl.gctl:not(.slim):not(.tiny):not(.bare):not(.thin) > .apact{top:50%;bottom:auto;right:2px;
+     transform:translateY(-50%);width:22px;height:22px}
+   .gcol .gappt.gctl.gctl:not(.slim):not(.tiny):not(.bare):not(.thin) > .apact svg{width:16px;height:16px}
+   .gcol .gappt.gctl.has-pen:not(.slim):not(.tiny):not(.bare):not(.thin):has(> .apact) > b > .vf-pen{right:26px}
+   .gcol .gappt.gctl.gctl.gctl:not(.slim):not(.tiny):not(.bare):not(.thin):has(> .apact) :is(.gl1,b){padding-right:24px}
+   .gcol .gappt.gctl.gctl.gctl.has-pen:not(.slim):not(.tiny):not(.bare):not(.thin):has(> .apact) .gl1{padding-right:41px}
+   /* короче двух строк (рядом следующий Control) — одна строка «C» и фамилия: пустой пунктир хуже обрывка */
+   html .gcol .gappt.gctl.gctl.gctl.gctl.slim:not(.bare){display:flex;flex-direction:row;align-items:center;column-gap:2px;
+     padding-top:0;padding-bottom:0}
+   html .gcol .gappt.gctl.gctl.gctl.gctl.slim.has-pen:not(.bare){padding-right:17px}
+   .gcol .gappt.gctl.gctl.gctl.slim:not(.bare) .gl1{display:flex;flex:none;order:1;max-height:14px;padding:0}
+   .gcol .gappt.gctl.slim > .apact{display:none}
+   .gcol .gappt.gctl.gctl.gctl.slim:not(.bare) .gl1 > :not(.gctl-tag),.gcol .gappt.gctl.gctl.gctl.slim:not(.bare) > :is(small,.stt){display:none}
+   .gcol .gappt.gctl.gctl.gctl.slim:not(.bare) b{display:flex;order:2;flex:1 1 auto;min-width:0;max-height:14px;
+     font-size:var(--fs-xs);line-height:14px;padding:0}
+   .gcol .gappt.gctl.slim.has-pen:not(.bare) > b > .vf-pen{top:0;width:14px;height:14px}
+   .gcol .gappt.gctl.has-pen:not(.bare) > b > .vf-pen svg{width:16px;height:16px}
+   .gcol .gappt.gctl.slim.has-pen:not(.bare) > b > .vf-pen svg{width:14px;height:14px}
+   .gcol .gappt.gctl:not(.bare) b:not(:has(> .vf-nm)),.gcol .gappt.gctl:not(.bare) b > .vf-nm{display:flex;
+     flex-wrap:wrap;column-gap:.3em;max-height:16px;overflow:hidden}
+   .gcol .gappt.gctl:not(.bare) .gsn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+ }
  .ag-b .ag-ctl{font-weight:600;color:var(--text2)}
  .gappt .groom{display:inline-block;margin-right:4px;padding:0 4px;border-radius:var(--r-xs);
    background:var(--panel);box-shadow:inset 0 0 0 1px var(--line);color:var(--text2);

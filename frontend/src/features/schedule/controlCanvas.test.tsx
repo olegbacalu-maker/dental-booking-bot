@@ -62,11 +62,10 @@ const blk = (id: number) => document.querySelector(`[data-appt="${id}"]`) as HTM
 describe('канва: полоса Control', () => {
   const two = [appt({}), appt({ id: 2, col: 1, room_id: CONTROL, room: 'Control', name: 'Ana Rusu', dur: 15 })]
 
-  it('колонка размечена, в шапке подписи дорожек, у записи полосы — «C» и пунктир', () => {
+  it('колонка размечена, у записи полосы — «C» и пунктир; подписей дорожек в шапке нет — их место у кромки', () => {
     draw(canvas({ blocks: two }))
     expect(document.querySelector('.gcol')?.hasAttribute('data-ctl')).toBe(true)
-    expect(Array.from(document.querySelectorAll('.dc-lanes span')).map((x) => x.textContent))
-      .toEqual(['Principal', 'Control'])
+    expect(document.querySelector('.dc-lanes')).toBeNull()
     const ctl = Array.from(document.querySelectorAll('.gappt')).find((x) => x.textContent?.includes('Ana Rusu'))
     expect(ctl?.classList.contains('gctl')).toBe(true)
     expect(ctl?.querySelector('.gctl-tag')?.textContent).toBe('C')
@@ -74,9 +73,9 @@ describe('канва: полоса Control', () => {
     expect(main?.classList.contains('gctl')).toBe(false)
   })
 
-  it('щелчок по полосе — окно с Control; по основной занятой — основная, не Control', () => {
+  it('щелчок по кромке Control — окно с Control; по основной занятой — основная, не Control', () => {
     const onSlot = draw(canvas({ blocks: [appt({})] }))
-    fireEvent.click(cell(9), { clientX: 280, clientY: 30, detail: 1 })
+    fireEvent.click(cell(9), { clientX: 295, clientY: 30, detail: 1 })
     expect(onSlot).toHaveBeenLastCalledWith('d2', 'Dr. Ion', '09:00', 30, CONTROL)
     fireEvent.click(cell(9), { clientX: 60, clientY: 30, detail: 1 })
     expect(onSlot.mock.lastCall?.[4]).toBe('')
@@ -89,7 +88,7 @@ describe('канва: полоса Control', () => {
     expect(main.classList.contains('has-vf')).toBe(true)
     expect(main.querySelector('.vf .vf-col')).not.toBeNull()
     /* голова фактов меряется от ширины блока: та же доля колонки, что и `width` */
-    expect(main.style.getPropertyValue('--vf-w')).toMatch(/^calc\(0\.666\d*\*\(100% - 8px\) - 2px\)$/)
+    expect(main.style.getPropertyValue('--vf-w')).toBe('calc(0.52*(100% - 8px) + -2px)')
     expect(main.querySelector('.groom')).toBeNull()
     expect(ctl.classList.contains('has-vf')).toBe(false)
     expect(ctl.querySelector('.vf, .vf-sl')).toBeNull()

@@ -98,12 +98,12 @@ describe('шапка колонки врача', () => {
     expect(head().querySelector('.dc-free')?.textContent).toBe(`liber ${row?.hour}`)
   })
 
-  it('врач с Control: запись полосы окна не занимает, подписи дорожек — над колонкой', () => {
+  it('врач с Control: запись полосы окна не занимает, строки подписей дорожек в шапке нет', () => {
     const rooms = [{ id: 'r-cabinet-1', name: 'Cabinet 1' }, { id: CONTROL, name: 'Control', control: true }]
     show(model([column({ rooms, blocks: [appt('11:30', 15, CONTROL)] })]))
     expect(head().querySelector('.dc-free')?.textContent).toBe('liber acum')
     expect(head().querySelector('.dc-room')?.textContent).toBe('C1')
-    expect(Array.from(head().querySelectorAll('.dc-lanes span'), (s) => s.textContent)).toEqual(['Cabinet 1', 'Control'])
+    expect(head().querySelector('.dc-lanes')).toBeNull()
   })
 
   it('не работает в этот день — полоса с подписью; выключенный с записями — полная колонка', () => {
