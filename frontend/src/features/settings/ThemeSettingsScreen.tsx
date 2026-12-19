@@ -21,6 +21,11 @@ const T = {
     'Dintele din colțul programării deschide odontograma pacientului, pe panoul principal și în ' +
     'Programări. Pe tabletă și pe ecranele tactile, „La trecerea mouse-ului” înseamnă vizibil mereu. ' +
     'Orice ați alege, odontograma rămâne în meniul programării (clic dreapta).',
+  cols: 'Medici în rând',
+  colsHint:
+    'Câți medici se văd unul lângă altul pe panoul principal și în Programări; la ceilalți se ajunge cu ' +
+    'săgețile de lângă antete. „Automat” alege după lățimea ecranului. Coloanele nu se îngustează sub o ' +
+    'lățime ușor de citit: dacă numărul ales nu încape pe ecran, se văd câți încap.',
   color: 'Culoare principală',
   customTitle: 'Culoare personalizată',
   hint:
@@ -52,6 +57,7 @@ function formOf(d: ThemeData): ThemeForm {
     font: d.font,
     card: d.card,
     odo_btn: d.odo_btn,
+    cols: d.cols,
   }
 }
 
@@ -149,6 +155,7 @@ export function ThemeSettingsScreen({ navigate = defaultNavigate }: Props) {
          открыться уже в новом виде (перемер подписан на атрибут — dashFx) */
       document.documentElement.dataset.card = r.data.card
       document.documentElement.dataset.odo = r.data.odo_btn
+      document.documentElement.dataset.cols = r.data.cols
       /* полоса меню окна Tauri — в новый цвет клиники сразу, не со следующего
          документа (без оболочки — ничего) */
       shellCtxChanged()
@@ -294,6 +301,18 @@ export function ThemeSettingsScreen({ navigate = defaultNavigate }: Props) {
               ))}
             </div>
             <p className="hint">{T.odoHint}</p>
+
+            <h3 className="th-h" id="th-cols">{T.cols}</h3>
+            <div className="th-seg" role="radiogroup" aria-labelledby="th-cols">
+              {data.cols_modes.map((o) => (
+                <label key={o.key}>
+                  <input type="radio" name="cols" value={o.key} checked={f.cols === o.key}
+                    disabled={busy} onChange={() => change({ cols: o.key })} />
+                  <span>{o.label}</span>
+                </label>
+              ))}
+            </div>
+            <p className="hint">{T.colsHint}</p>
 
             <h3 className="th-h">{T.color}</h3>
             <div className="th-colors">

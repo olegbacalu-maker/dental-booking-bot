@@ -100,7 +100,7 @@ type Router = Awaited<ReturnType<typeof open>>
 /** Адрес роутера; сверять вместе с экраном (`went`): роутер впереди кадра. */
 const addr = (r: Router) => r.state.location.pathname + r.state.location.search + r.state.location.hash
 
-const cols = () => Array.from(document.querySelectorAll<HTMLElement>('.gridbody > .gcol[data-dk]')).map((c) => c.dataset.dk)
+const cols = () => Array.from(document.querySelectorAll<HTMLElement>('.gscroll > .gcol[data-dk]')).map((c) => c.dataset.dk)
 const went = (r: Router, url: string, shown: string[]) => waitFor(() => {
   expect(addr(r)).toBe(url)
   expect(cols()).toEqual(shown)
@@ -238,7 +238,7 @@ describe('несколько врачей', () => {
   it('свежий день после действия: счёт скрытого врача обновился, показанные колонки — те же узлы', async () => {
     keep('d2', 'd3')
     await open()
-    const before = Array.from(document.querySelectorAll('.gridbody > .gcol'))
+    const before = Array.from(document.querySelectorAll('.gscroll > .gcol'))
     more = { d5: 4 }
     fireEvent.contextMenu(document.querySelector('[data-appt="2"]')!)
     const called = await waitFor(() => {
@@ -249,7 +249,7 @@ describe('несколько врачей', () => {
     })
     fireEvent.click(called)
     await waitFor(() => expect(sum()).toContain('5 din 19 programări'))
-    expect(Array.from(document.querySelectorAll('.gridbody > .gcol'))).toEqual(before)
+    expect(Array.from(document.querySelectorAll('.gscroll > .gcol'))).toEqual(before)
     expect(cols()).toEqual(['d2', 'd3'])
   })
 })

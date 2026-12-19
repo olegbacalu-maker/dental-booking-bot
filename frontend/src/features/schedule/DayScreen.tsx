@@ -487,8 +487,6 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
           полный список — внизу */}
       {m.filter ? listNode : null}
 
-      {/* на телефоне сетка прокручивается внутри обёртки (как .dashmain на
-          главной), а не растягивает страницу вбок */}
       <div className="dp-daymain">
         <DashCanvas model={view} rail={noRail} waitTick={waitTick} lineTick={lineTick}
                     onCard={setCard} onCardMenu={openMenu}
@@ -496,7 +494,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                       setSlot({ dk, name, hour, minute, ...(room ? { room } : {}) })}
                     onNote={openNote}
                     drag={drag} hover={hover} onDrag={setDrag} onHover={setHover} onDrop={onDrop}
-                    fresh={NO_FRESH} facts={peek ? undefined : m.extras} refit={fullSlot}
+                    fresh={NO_FRESH} facts={peek ? undefined : m.extras} refit={fullSlot} row="day"
                     {...(part ? { emptyWord: T.noneShown } : {})} />
       </div>
       <p className="hint dp-dayhint">

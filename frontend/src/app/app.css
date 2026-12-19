@@ -2847,7 +2847,6 @@ dialog.dp-oss { width: 1060px; }
 /* ---- Programări: подзаголовок, подсказка, «Lista zilei» карточкой ---- */
 .dp-react-root .dp-dayhint { margin: -4px 0 0; font-size: var(--fs-m); color: var(--text2); }
 .dp-react-root .dp-daymain { min-width: 0; }
-@media (max-width: 640px) { .dp-react-root .dp-daymain { overflow-x: auto; } }
 .dp-react-root .dp-dayhint b { color: var(--text); font-weight: 600; }
 .dp-react-root .dp-dl { padding: 0; overflow: clip; }
 .dp-react-root .dp-dl-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 16px 20px 8px; }

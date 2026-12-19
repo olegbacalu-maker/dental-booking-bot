@@ -7,6 +7,9 @@ import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore
 export const CELL_MIN = 64
 /* потолок: у клиники с коротким днём час раздулся бы до сотен пикселей */
 export const CELL_MAX = 96
+/** Врачей в ряд — сколько влезает колонок не уже `COL_MIN` (px), но не больше `COLS_MAX` или выбора клиники; остальные — за стрелкой. */
+export const COLS_MAX = 5
+export const COL_MIN = 200
 
 /**
  * Шаги масштаба сетки: `cell` — высота часа (0 — подгон под окно), `snap` —
@@ -118,6 +121,7 @@ export function useFitGrid(
   fixed = 0,
   keepRef?: React.RefObject<number | null>,
   refit?: unknown,
+  foot = false,
 ): void {
   /* слой раскладки — час встаёт до первой отрисовки; результат — в CSS-переменную, а не в состояние:
      иначе лишний рендер на каждый resize */
@@ -131,7 +135,8 @@ export function useFitGrid(
       const top0 = gb.getBoundingClientRect().top + sy
       const last = rail.current?.lastElementChild ?? rail.current
       const railEnd = last ? last.getBoundingClientRect().bottom + sy : 0
-      const avail = Math.max(window.innerHeight - top0 - 24, railEnd - top0)
+      const bar = foot ? gb.parentElement?.querySelector<HTMLElement>(':scope > .grow-bar')?.offsetHeight ?? 0 : 0
+      const avail = Math.max(window.innerHeight - top0 - 24, railEnd - top0) - bar
       gb.style.setProperty('--cell', `${cellPx(avail, hours)}px`)
       /* ужимать час имеет смысл, только если страницу распирает САМА сетка */
       const railLower = rail.current
@@ -149,7 +154,7 @@ export function useFitGrid(
     }
     window.addEventListener('resize', fit)
     return () => window.removeEventListener('resize', fit)
-  }, [body, rail, hours, fixed, keepRef, refit])
+  }, [body, rail, hours, fixed, keepRef, refit, foot])
 }
 
 /** Вид карточки `<html data-card>` — подпиской: голову чужого адреса оболочка кладёт после перемера ступеней. */
@@ -203,6 +208,8 @@ function onOdo(changed: () => void): () => void {
  *  накрыл бы строку услуги и слово статуса. Замер `card_fit` на 1366: блок 86px
  *  (два кабинета и полоса Control) — накрывает, 108px (два кабинета) — нет. */
 export const THIN_W = 96
+/** Уже этой ширины (px) плитка не рисует ни зуба, ни листа бланков: значок — в полный рост или никак. */
+export const ICON_W = 120
 
 /** Уже этой ширины (px) статус «a venit», «în cabinet» на плитке — точкой, а не словом. */
 export const STAT_W = 150
@@ -217,6 +224,7 @@ const VF_LEGIBLE = 24
 export function useFitAppts(
   body: React.RefObject<HTMLDivElement | null>, tick: number, deps: unknown, view = '',
   marks: unknown = null, marks2: unknown = null, zoom = 0, marks3: unknown = null, odo: OdoMode = 'on', refit: unknown = null,
+  width = 0,
 ): void {
   useLayoutEffect(() => {
     const gb = body.current
@@ -237,20 +245,24 @@ export function useFitAppts(
         }
       }
     }
-  }, [body, tick, deps, view, marks, marks2, zoom, marks3, odo, refit])
+  }, [body, tick, deps, view, marks, marks2, zoom, marks3, odo, refit, width])
 }
 
 function fitOne(a: HTMLElement, odo: OdoMode): void {
   /* блок уже кнопки зуба с полями зуб не рисует — закрыл бы весь блок; ставится ДО замера, чтобы место ушло тексту.
      jsdom ширины не знает (0) — там ступени нет */
+  const noIc = a.clientWidth > 0 && a.clientWidth < ICON_W
+  a.classList.toggle('no-ic', noIc)
+  /* место под лист бланков (`has-pen`) в узкой плитке отдаётся имени; шире — возвращается по самому листу */
+  a.classList.toggle('has-pen', !noIc && !!a.querySelector(':scope > b > .vf-pen'))
   a.classList.toggle('thin', a.clientWidth > 0 && a.clientWidth < THIN_W)
   a.classList.toggle('st-dot', a.clientWidth > 0 && a.clientWidth < STAT_W)
   a.classList.toggle('t-short', a.clientWidth > 0 && a.clientWidth < TIME_W)
   a.classList.toggle('vf-strip', a.classList.contains('has-vf') && a.offsetWidth > 0 && a.offsetWidth < VF_FLOW_W)
   a.classList.remove('odo-sm')
-  a.classList.toggle('odo-free', odo !== 'on')
+  a.classList.toggle('odo-free', odo !== 'on' || noIc)
   fitSteps(a)
-  for (const step of odo === 'hover' ? ODO_STEPS : odo === 'on' ? [ODO_SMALL] : []) {
+  for (const step of noIc ? [] : odo === 'hover' ? ODO_STEPS : odo === 'on' ? [ODO_SMALL] : []) {
     if (!toothCovers(a, odo === 'on')) break
     step(a.classList)
     fitSteps(a)
@@ -327,7 +339,7 @@ function fitDepth(a: HTMLElement): [number, number] {
   const c = a.classList
   const step = c.contains('bare') ? 5 : c.contains('micro') ? 4 : c.contains('tiny') ? 3
     : c.contains('slim') ? (c.contains('duo') ? 1 : 2) : 0
-  return [step, c.contains('thin') ? 2 : c.contains('odo-sm') ? 1 : 0]
+  return [step, c.contains('thin') || c.contains('no-ic') ? 2 : c.contains('odo-sm') ? 1 : 0]
 }
 
 /** Ближе этого (px) рисунок зуба к листу бланков не стоит: два значка сливаются в один. */
@@ -353,7 +365,7 @@ export function fitPen(a: HTMLElement): void {
   a.classList.remove('pen-corner')
   const b = a.querySelector<HTMLElement>(':scope > b')
   const pen = b?.querySelector<HTMLElement>(':scope > .vf-pen')
-  if (!b || !pen || !a.clientWidth || a.classList.contains('bare')) return
+  if (!b || !pen || !a.clientWidth || a.classList.contains('bare') || a.classList.contains('no-ic')) return
   const nm = b.querySelector<HTMLElement>(':scope > .vf-nm')
   const br = b.getBoundingClientRect()
   const nr = nm?.getBoundingClientRect()

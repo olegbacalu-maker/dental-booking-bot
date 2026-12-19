@@ -43,6 +43,11 @@ const THEME: ThemeData = {
     { key: 'hover', label: 'La trecerea mouse-ului', hint: 'sub mouse' },
     { key: 'off', label: 'Ascuns', hint: 'nu apare' },
   ],
+  cols: 'auto',
+  cols_modes: [
+    { key: 'auto', label: 'Automat' }, { key: '3', label: '3' }, { key: '4', label: '4' },
+    { key: '5', label: '5' }, { key: '6', label: '6' },
+  ],
 }
 
 const ok = <T,>(data: T, code = '', text = ''): ApiResult<T> => ({ data, code, text, tone: 'ok' })
@@ -60,6 +65,7 @@ afterEach(() => {
   document.documentElement.removeAttribute('style')
   document.documentElement.removeAttribute('data-card')
   document.documentElement.removeAttribute('data-odo')
+  document.documentElement.removeAttribute('data-cols')
 })
 
 describe('ThemeSettingsScreen', () => {
@@ -103,7 +109,7 @@ describe('ThemeSettingsScreen', () => {
     expect(await screen.findByText('Aspectul clinicii a fost salvat')).toBeTruthy()
     expect(post).toHaveBeenCalledWith('/settings/theme', {
       style: 'calm', primary: '#7C3AED', custom: '#0E9F8A', logo_topbar: false, menu: 'brand', font: 'inter',
-      card: 'name', odo_btn: 'hover',
+      card: 'name', odo_btn: 'hover', cols: 'auto',
     })
   })
 
@@ -123,7 +129,7 @@ describe('ThemeSettingsScreen', () => {
     expect(await screen.findByText('Aspectul salvat')).toBeTruthy()
     expect(post).toHaveBeenCalledWith('/settings/theme', {
       style: 'modern', primary: '#0E9F8A', custom: '#0E9F8A', logo_topbar: false, menu: 'neutral', font: 'system',
-      card: 'name', odo_btn: 'hover',
+      card: 'name', odo_btn: 'hover', cols: 'auto',
     })
   })
 
@@ -172,6 +178,29 @@ describe('ThemeSettingsScreen', () => {
     }
   })
 
+  it('врачей в ряд: «Automat» и 3–6 из ответа, выбор уезжает в сохранение и сразу ложится атрибутом документа', async () => {
+    get.mockResolvedValueOnce(ok(THEME))
+    document.documentElement.dataset.cols = 'auto'
+    open()
+    await screen.findByText('Modern')
+    const group = [...document.querySelectorAll<HTMLInputElement>('input[name="cols"]')]
+    expect(group.map((i) => [i.value, i.checked, i.parentElement?.textContent])).toEqual([
+      ['auto', true, 'Automat'], ['3', false, '3'], ['4', false, '4'], ['5', false, '5'], ['6', false, '6']])
+    expect(screen.getByRole('radiogroup', { name: 'Medici în rând' })).toBeTruthy()
+    expect(screen.getByText(/Câți medici se văd unul lângă altul/).textContent).toContain('câți încap')
+    for (const v of ['6', '3', 'auto']) {
+      const was = document.documentElement.dataset.cols
+      post.mockResolvedValueOnce(ok({ ...THEME, cols: v }, 'ok_theme', `Salvat ${v}`))
+      fireEvent.click(document.querySelector(`input[name="cols"][value="${v}"]`)!)
+      /* до сохранения сетки этой вкладки остаются как были */
+      expect(document.documentElement.dataset.cols).toBe(was)
+      fireEvent.click(screen.getByRole('button', { name: 'Salvează' }))
+      expect(await screen.findByText(`Salvat ${v}`)).toBeTruthy()
+      expect(post).toHaveBeenLastCalledWith('/settings/theme', expect.objectContaining({ cols: v }))
+      expect(document.documentElement.dataset.cols).toBe(v)
+    }
+  })
+
   it('логотип: загрузка multipart, галочка шапки, удаление', async () => {
     get.mockResolvedValueOnce(ok(THEME))
     postForm.mockResolvedValueOnce(ok({ ...THEME, logo: '/clinic-logo?v=1' }, 'ok_logo', 'Logo salvat'))
@@ -189,7 +218,7 @@ describe('ThemeSettingsScreen', () => {
     expect(await screen.findByText('Aspectul salvat')).toBeTruthy()
     expect(post).toHaveBeenCalledWith('/settings/theme', {
       style: 'modern', primary: '#0E9F8A', custom: '#0E9F8A', logo_topbar: true, menu: 'brand', font: 'inter',
-      card: 'name', odo_btn: 'hover',
+      card: 'name', odo_btn: 'hover', cols: 'auto',
     })
     /* удаление логотипа спрашивает; без хоста окна — через confirm браузера */
     vi.spyOn(window, 'confirm').mockReturnValueOnce(true)

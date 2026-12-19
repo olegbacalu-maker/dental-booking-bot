@@ -2941,9 +2941,9 @@ class Run:
                 r = self.client.post_json(f"/api/schedule/appointments/{cab}/status?screen=panel", {"to": to})
                 if r.status != 200:
                     raise SystemExit(f"стенд: приём засева late не стал «{to}» ({r.status} {r.msg}) — сценарий не прогнан")
-            head = ("(() => {{ const i = Array.from(document.querySelectorAll('.gridbody > .gcol'))"
+            head = ("(() => {{ const i = Array.from(document.querySelectorAll('.gscroll > .gcol'))"
                     ".findIndex((c) => c.dataset.dk === '{dk}');"
-                    " return i < 0 ? null : document.querySelectorAll('.gridhead > .gh-doc')[i]; }})()")
+                    " return i < 0 ? null : document.querySelectorAll('.ghrow > .gh-doc')[i]; }})()")
             label = f"{head.format(dk=dk)}.querySelector('.dc-late')"
             ann = f"document.querySelector('.fl-row[data-appt=\"{cab}\"] .fl-late')"
             h_label = -1
@@ -3040,7 +3040,7 @@ class Run:
             self.home()
             ask = f"{head.format(dk=dk1)}.querySelector('.dc-late-ask')"
             if not self.js(f"!!{ask}"):
-                col = (f"(() => {{ const c = document.querySelector('.gridbody > .gcol[data-dk=\"{dk1}\"]');"
+                col = (f"(() => {{ const c = document.querySelector('.gscroll > .gcol[data-dk=\"{dk1}\"]');"
                        " const h = " + head.format(dk=dk1) + ";"
                        " if (!c || !h) return 'колонки нет';"
                        " return h.querySelector('.dc-load').textContent + ' | ' + Array.from(c.querySelectorAll('.gappt'))"

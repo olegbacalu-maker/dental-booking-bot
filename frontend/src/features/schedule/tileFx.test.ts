@@ -115,6 +115,20 @@ describe('наведение — пометкой data-hov', () => {
     ptr(a, 'pointerover', 200, 130)
     expect(a.hasAttribute('data-hov')).toBe(false)
   })
+
+  it('ряд врачей уехал вбок под стоящим курсором — пометка снята: плитки под ним уже нет', () => {
+    const { body, a } = canvas()
+    const row = document.createElement('div')
+    row.className = 'gscroll'
+    body.append(row)
+    row.append(a.parentElement!)
+    attachTileFx(body)
+    ptr(a, 'pointerover', 200, 130)
+    expect(a.hasAttribute('data-hov')).toBe(true)
+    /* `scroll` не всплывает: канва слушает его с захватом */
+    row.dispatchEvent(new Event('scroll'))
+    expect(a.hasAttribute('data-hov')).toBe(false)
+  })
 })
 
 describe('оборот зубчика и блик — один раз за наведение', () => {

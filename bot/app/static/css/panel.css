@@ -410,6 +410,8 @@
  .gh-doc:hover .dc-late-ask,.gh-doc .dc-late-ask:focus-visible{opacity:1}
  @container (max-width:129px){.gh-doc .dc-load .mt~.dc-late::before{content:none}.gh-doc .dc-late-u{display:none}
    .gh-doc .dc-late svg{display:none}}
+ /* в узкой шапке время «liber» важнее значка (как и число записей): невидимый, он съедал 16 px строки */
+ @container (max-width:129px){.gh-doc .dc-late-ask{display:none}}
  dialog.dp-late{width:500px}
  .dp-late .lt-how{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp-2);font-weight:600}
  .dp-late .lt-how small{font-size:var(--fs-s);color:var(--amber-t)}
@@ -482,6 +484,45 @@
  .gzoom button:disabled{opacity:.4;cursor:default}
  .gcol-time div.nowh{color:var(--text);font-weight:700}
  .gcol{flex:1;min-width:0;position:relative;background:var(--surface);border-radius:0 0 var(--r-card) var(--r-card)}
+ /* Ряд врачей (docScroll.ts): шапки в .ghrow, колонки в .gscroll; пока все влезают, колонки делят ширину как раньше.
+    Не влезают — колонка --colw, тело прокручивается с остановкой на колонке, шапка едет за ним из обработчика. */
+ .ghbox,.gsbox{flex:1;min-width:0;display:flex;position:relative}
+ .ghrow,.gscroll{flex:1;min-width:0;display:flex;gap:var(--lane-gap)}
+ .ghrow{overflow:hidden}
+ .gridcard.rolls .ghrow>.gh-doc:not(.strip),.gridcard.rolls .gscroll>.gcol:not(.strip){flex:0 0 var(--colw)}
+ .gridcard.rolls .gscroll{overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;
+   overscroll-behavior-x:contain}
+ .gridcard.rolls .gscroll::-webkit-scrollbar{display:none}
+ .gridcard.rolls .gscroll>.gcol{scroll-snap-align:start}
+ .gridcard.rolls .gscroll>.gcol:last-child{scroll-snap-align:end}
+ /* визит в руке: ряд двигает только край с именем — автопрокрутка браузера у края дала бы второй шаг */
+ .gridcard.rolls .gscroll.held{overflow-x:hidden}
+ .grow-arr{position:absolute;top:calc(50% - 12px);z-index:2;width:24px;height:24px;padding:0;display:grid;
+   place-items:center;cursor:pointer;border:1px solid var(--line);border-radius:50%;background:var(--panel);
+   color:var(--text2);box-shadow:var(--sh2)}
+ .grow-arr.l{left:-6px}
+ .grow-arr.r{right:-6px}
+ .grow-arr svg{width:14px;height:14px}
+ .grow-arr:hover{border-color:var(--teal);color:var(--teal-d)}
+ .grow-arr:focus-visible{outline:none;box-shadow:var(--ring)}
+ .gh-doc.arr-l .dc-top{padding-left:22px}
+ .gh-doc.arr-r .dc-top{padding-right:22px}
+ /* край ряда, пока визит в руке: подпись липнет к окну, иначе на длинном дне она осталась бы над экраном */
+ .grow-edge{position:absolute;top:0;bottom:0;width:34px;z-index:5;border-radius:var(--r-s);
+   background:color-mix(in srgb,var(--teal) 14%,transparent);box-shadow:inset 0 0 0 1px var(--teal)}
+ .grow-edge.l{left:0}
+ .grow-edge.r{right:0}
+ .grow-edge>span{position:sticky;top:calc(var(--h-top) + 90px);display:flex;flex-direction:column;align-items:center;
+   gap:6px;padding-top:12px;color:var(--teal-d);pointer-events:none}
+ .grow-edge svg{width:16px;height:16px}
+ .grow-edge b{writing-mode:vertical-rl;transform:rotate(180deg);font-size:var(--fs-s);white-space:nowrap}
+ .grow-bar{position:sticky;bottom:0;z-index:6;display:flex;align-items:center;gap:10px;height:26px;
+   padding:0 calc(var(--lane-gap) + 2px) 0 8px;background:var(--canvas)}
+ .grow-n{flex:none;font-size:var(--fs-xs);color:var(--text2);font-variant-numeric:tabular-nums;white-space:nowrap}
+ .grow-track{position:relative;flex:1;height:14px;cursor:pointer;touch-action:none;border-radius:var(--r-pill);
+   background:linear-gradient(var(--line2),var(--line2)) center/100% 6px no-repeat}
+ .grow-track:focus-visible{outline:none;box-shadow:var(--ring)}
+ .grow-track i{position:absolute;top:4px;bottom:4px;border-radius:var(--r-pill);background:var(--teal)}
  /* Свободный час — настоящая кнопка (сброс рамки, фона, шрифта); линия часа — рамка ячейки, деления по 15 минут —
     её фон без узлов в DOM, на самом крупном шаге под ними деления по 5 минут. */
  .gcell{display:block;width:100%;height:var(--cell);border:0;border-bottom:1px solid var(--line);
@@ -568,7 +609,7 @@
      transform:translateY(-50%);width:22px;height:22px}
    .gcol .gappt.gctl.gctl:not(.slim):not(.tiny):not(.bare):not(.thin) > .apact svg{width:16px;height:16px}
    .gcol .gappt.gctl.has-pen:not(.slim):not(.tiny):not(.bare):not(.thin):has(> .apact) > b > .vf-pen{right:26px}
-   .gcol .gappt.gctl.gctl.gctl:not(.slim):not(.tiny):not(.bare):not(.thin):has(> .apact) :is(.gl1,b){padding-right:24px}
+   .gcol .gappt.gctl.gctl.gctl:not(.slim):not(.tiny):not(.bare):not(.thin):not(.no-ic):has(> .apact) :is(.gl1,b){padding-right:24px}
    .gcol .gappt.gctl.gctl.gctl.has-pen:not(.slim):not(.tiny):not(.bare):not(.thin):has(> .apact) .gl1{padding-right:41px}
    /* короче двух строк (рядом следующий Control) — одна строка «C» и фамилия: пустой пунктир хуже обрывка;
       в узкой «C» уступает фамилии — Control видно по пунктиру */
@@ -624,6 +665,8 @@
  /* блок уже кнопки с полями (`thin` ставит замер ступеней — dashFx.THIN_W):
     зуб закрыл бы весь блок, его там нет, и место отдаётся тексту */
  .gcol .gappt.gappt.thin .apact{display:none}
+ /* уже dashFx.ICON_W ни зуба, ни листа бланков: значок — в полный рост или никак, место отдаётся имени */
+ .gcol .gappt.gappt.no-ic .apact,.gcol .gappt.no-ic > b > .vf-pen{display:none}
  @media (min-width:641px){
    .gcol .gappt.gappt.thin:not(.slim):not(.tiny):not(.bare):not(.gnote) b,
    .gcol .gappt.gappt.thin:not(.slim):not(.tiny):not(.bare):not(.gnote) small:not(.stw),
@@ -1862,6 +1905,17 @@
  .th-box .cv>svg{position:absolute;right:6px;top:50%;width:18px;height:18px;margin-top:-9px;color:var(--teal-d)}
  .th-box .cv.odo-hover>svg{opacity:.3;transition:opacity var(--dur-fast) ease}
  .th-opt:hover .cv.odo-hover>svg{opacity:1}
+ /* врачей в ряд: пять коротких вариантов — сегментами, не карточками; радио настоящие, как у соседей */
+ .th-seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;margin-bottom:6px;background:var(--fill);
+   border:1px solid var(--line);border-radius:var(--r-ctl)}
+ .th-seg label{position:relative;cursor:pointer}
+ .th-seg input{position:absolute;opacity:0;pointer-events:none}
+ .th-seg span{display:flex;align-items:center;justify-content:center;min-width:48px;height:calc(var(--h-ctl) - 8px);
+   padding:0 14px;border-radius:var(--r-s);font-size:var(--fs-m);color:var(--text2)}
+ .th-seg label:hover span{color:var(--text)}
+ .th-seg input:checked + span{background:var(--teal);color:var(--on-teal);font-weight:600}
+ .th-seg input:focus-visible + span{box-shadow:var(--ring)}
+ .th-seg input:disabled + span{opacity:.5;cursor:default}
  /* ---------- движение ----------
     Входные анимации — только под .anim (класс снимает панель дня); без .anim элемент в конечном виде. */
  @keyframes dp-bar{from{width:0}}
@@ -2075,10 +2129,9 @@
    .nav{gap:6px}
    .nav a{height:40px;padding:0 12px;font-size:var(--fs-m)}
    /* сетка дня: узкая колонка времени, подписи мельче */
-   /* сетка в прокручиваемом контейнере, не уже 640px; шапка врачей не липкая — четыре колонки в 375px наезжали бы */
-   .dashmain{overflow-x:auto}
-   .gridcard{min-width:640px}
+   /* ряд врачей листается сам (колонка не уже 200px); шапка не липкая, полоса ряда — над таб-баром */
    .gridcard>.gridhead{position:static}
+   .grow-bar{bottom:calc(56px + env(safe-area-inset-bottom))}
    .gridbody{--cell:52px}
    .gcol-time,.gridhead .gh-time{width:42px;flex:0 0 42px}
    .gcol-time div{font-size:var(--fs-micro);padding:3px 5px 0}
@@ -2130,7 +2183,7 @@
    .kpi{box-shadow:var(--surface-sh)}
    .kpi:hover{box-shadow:var(--sh3)}
    /* висящее над прокруткой */
-   .gridcard>.gridhead,dialog,.ppanel,.toastbox .banner{
+   .gridcard>.gridhead,.gridcard>.grow-bar,dialog,.ppanel,.toastbox .banner{
      -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
    /* меню — через группу (--side-bg), доля заливки — ключ стиля; при 100% это
       тот же цвет (test_theme читает первое правило .side выше — оно и красит) */

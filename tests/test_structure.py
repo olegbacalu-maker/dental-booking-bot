@@ -2441,7 +2441,7 @@ def suite(res: Result) -> None:
            "blur(…) числом вместо var(--glass-blur): " + "; ".join(bad[:8]))
     # Карточки в потоке и ячейки сетки размывать нельзя: blur считается на каждом кадре прокрутки. Размытие —
     # только тому, под чем содержимое едет (список — здесь и в блоке «Sticlă» panel.css); новый — осознанно.
-    live = {".top", "dialog", "dialog::backdrop", ".pp-veil", ".side", ".gridcard>.gridhead",
+    live = {".top", "dialog", "dialog::backdrop", ".pp-veil", ".side", ".gridcard>.gridhead", ".gridcard>.grow-bar",
             ".ppanel", ".toastbox .banner", ".dp-cmenu", ".dp-svc-list", ".dp-qf", ".dp-qf-back", ".dp-lock-card",
             ".dp-react-root .odop[data-sel] .odop-side", ".dp-bell-pop"}
     blurred = {(name, s.strip()) for name, sel, body in rules
