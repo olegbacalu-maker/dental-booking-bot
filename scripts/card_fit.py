@@ -998,6 +998,18 @@ _ODO_PAIRS = (
 )
 
 
+# правила, к которым пары дописывают поломку (`broken_tree`): `--ready` сверяет их до Edge
+PAIR_MARKS = (b'[data-card="time"] .gappt', b".vf-more", b".gcol[data-lanes]", b".has-vf", b".vf-pen",
+              b".pen-corner", b".vf-col", b".on-hov")
+
+
+def stale_marks(bot: pathlib.Path = BOT) -> list[str]:
+    """Правила пар, которых нет в стилях дерева `bot`: такая пара отказала бы после прогона дерева."""
+    css = bot / "app" / "static" / "css"
+    text = b"".join((css / n).read_bytes() for n in ("panel.css", "bundle.css") if (css / n).exists())
+    return [m.decode() for m in PAIR_MARKS if m not in text]
+
+
 def broken_tree(tail: str = _GRID, marker: bytes = b'[data-card="time"] .gappt') -> pathlib.Path:
     """Копия `bot/` с правилом поломки в конце panel.css; нет в стилях `marker` — стенд устарел вместе с CSS."""
     dst = pathlib.Path(tempfile.mkdtemp(prefix="dp_cardfit_")) / "bot"
@@ -1012,6 +1024,13 @@ def broken_tree(tail: str = _GRID, marker: bytes = b'[data-card="time"] .gappt')
 
 
 def main(argv: list[str]) -> int:
+    if "--ready" in argv:
+        stale = stale_marks() if "--pair" in argv else []
+        if stale:
+            print(f"пара: правил {', '.join(stale)} нет — стенд устарел вместе с CSS")
+            return 2
+        print("условия стенда сошлись" + (": правила пар на месте" if "--pair" in argv else ""))
+        return 0
     problems = run(None, "дерево")
     print(f"\n{'0 расхождений' if not problems else f'{len(problems)} расхождений'}: "
           f"карточка влезает в блок в обоих видах" + ("" if not problems else " — НЕТ"))

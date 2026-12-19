@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import ast
 import collections
 import contextlib
 import importlib
@@ -1147,12 +1148,14 @@ def suite_light_retry(res: Result) -> None:
                 seen.append((type(dev._HELD).__name__, tmp))
                 return 0
 
-            dev.run = run
+            dev.run, ready = run, dev.stand_ready
+            # условия стенда (бандл, `--ready`) — свой набор; здесь — только место лёгкого
+            dev.stand_ready = lambda cmd, cwd: None
             try:
                 with contextlib.redirect_stdout(io.StringIO()):
                     code = dev.cmd_heavy(["python", str(scripts / "card_fit.py")])
             finally:
-                dev.run = saved
+                dev.run, dev.stand_ready = saved, ready
                 os.environ.pop("DP_TEMP")
                 if was is not None:
                     os.environ["DP_TEMP"] = was
@@ -1264,15 +1267,22 @@ def suite_heavy_who(res: Result) -> None:
     dev = importlib.import_module("dev")
     seen: list = []
     names = ("run", "run_parts", "run_mutate_parts", "_bench_body", "system_python",
-             "test_mutation_needed", "tree_paths", "bundle_state")
+             "test_mutation_needed", "tree_paths", "bundle_state", "stand_ready")
     saved = {n: getattr(dev, n) for n in names}
+    asked: list = []
 
     def mark(*a, **k):
         seen.append(dev._HELD is not None)
         return 0
 
+    def ready(cmd, cwd):
+        # голый «python» из .venv-desktop Windows ищет сперва в папке своего exe — там Python без пакетов
+        # стендов; сами условия держит свой набор
+        asked.append((pathlib.Path(str(cmd[1])).stem, dev._HELD is None))
+
     def call(fn, argv, mutation=False) -> tuple[int, str]:
         seen.clear()
+        asked.clear()
         dev.test_mutation_needed = lambda *a, **k: (mutation, ["тронуты" if mutation else "нет"])
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -1284,6 +1294,8 @@ def suite_heavy_who(res: Result) -> None:
             dev.run = dev.run_parts = dev.run_mutate_parts = dev._bench_body = mark
             dev.system_python = lambda: "python"
             dev.bundle_state = lambda *a: (True, "бандл свежий")
+            dev.stand_ready = ready
+            before: dict = {}
             for label, fn, argv, heavy in (
                     ("test без фильтра", dev.cmd_test, ["-j", "2"], [True]),
                     ("test с фильтром, сторожа не тронуты", dev.cmd_test, ["-j", "2", "Рутина"],
@@ -1293,6 +1305,10 @@ def suite_heavy_who(res: Result) -> None:
                     ("motion", dev.cmd_motion, ["--only", "menu"], [True])):
                 call(fn, argv)
                 res.check(f"{label}: {'под замком' if heavy[0] else 'без замка'}", seen, heavy)
+                before[label] = list(asked)
+            res.check("bench и motion: условия каждого стенда — до замка",
+                      (before["bench"], before["motion"]),
+                      ([(n, True) for n, _ in dev.BENCHES], [("motion_check", True)]))
             if (dev.FRONTEND / "node_modules" / "vitest" / "vitest.mjs").is_file():
                 call(dev.cmd_vitest, [])
                 res.check("vitest целиком — под замком", seen, [True])
@@ -2288,10 +2304,11 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--clock", default="")
 ap.add_argument("--styles", default="")
 a = ap.parse_args()
-kind = "styles" if a.styles else "evening" if a.clock else "day"
+kind = "styles" if a.styles else "evening" if a.clock == "22:30" else "day"
 runs = pathlib.Path(__file__).with_name(kind + ".runs")
 n = int(runs.read_text()) + 1 if runs.exists() else 1
 runs.write_text(str(n))
+pathlib.Path(__file__).with_name(kind + ".clock").write_text(a.clock)
 t0 = time.time()
 time.sleep({"day": 3.0, "evening": 4.0, "styles": 0.5}[kind])
 with open(pathlib.Path(__file__).with_name("spans.txt"), "a") as f:
@@ -2649,6 +2666,12 @@ def _motion_together_checks(res: Result, dev) -> None:
         got, _rows = go("styles,always")
         res.ok("красное и в одиночку — красный, сказано «тоже красное»",
                got["styles"][0] != 0 and "тоже красное" in got["styles"][1], got["styles"])
+        clock = {k: (root / "scripts" / f"{k}.clock").read_text(encoding="utf-8") for k in ("day", "evening", "styles")}
+        res.check("днём и стили — свой час посадки, вечер — вечерний", clock,
+                  {"day": dev.LAND_DAY, "evening": dev.LAND_EVENING, "styles": dev.LAND_DAY})
+        dev.motion_together(root, sys.executable, logs, dev.LAND_EVENING, dev.NOW)
+        res.check("`now` — настоящий час: днём без --clock",
+                  (root / "scripts" / "day.clock").read_text(encoding="utf-8"), "")
 
 
 def _land_pick_checks(res: Result, dev, tmp, repo, git, commit) -> None:
@@ -2700,6 +2723,184 @@ def _land_pick_checks(res: Result, dev, tmp, repo, git, commit) -> None:
     code, out = _quiet(dev.land, ["feat/bot"], "p4", gates=gates, full=True, stop_before="bench")
     res.ok("--full: строка выбора и ключ в команде продолжения",
            code == dev.LAND_PAUSED and "--full" in row("p4") and "--from bench --full" in out, out)
+
+
+_READY_STUB = """import sys
+if "--ready" in sys.argv:
+    print("паспорт «до» не сошёлся" if "--bad" in sys.argv else "сошлись")
+    sys.exit(2 if "--bad" in sys.argv else 0)
+"""
+# импорт тестового файла из исходника клиента: тогда тест ехал бы в бандл, и его правка старила бы бандл
+_TEST_IMPORT = re.compile(r"""(?:from|import)\s*\(?\s*['"][^'"]*(?:\.test(?:\.[jt]sx?)?|/test/[^'"]*)['"]""")
+
+
+def suite_stand_ready(res: Result) -> None:
+    """Стенд экрана сверяет бандл и свои условия до очереди: отказ, известный заранее, — сразу, а не после ожидания."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+    for n in ("look_sweep", "motion_check", "card_fit", "loader_hold", "mount_sweep"):
+        res.ok(f"якорь: {n} знает {dev.READY}", f'"{dev.READY}"' in (ROOT / "scripts" / f"{n}.py").read_text(encoding="utf-8"))
+    src = ROOT / "frontend" / "src"
+    files = [f for f in src.rglob("*.ts*") if not dev.client_test(f, ROOT)]
+    res.ok("якорь: исходники клиента нашлись", len(files) > 50, len(files))
+    res.check("исходник клиента не импортирует тест: правка теста бандл не старит",
+              [str(f.relative_to(ROOT)) for f in files if _TEST_IMPORT.search(f.read_text(encoding="utf-8"))], [])
+    card = ast.parse((ROOT / "scripts" / "card_fit.py").read_text(encoding="utf-8"))
+    listed = {e.value for n in ast.walk(card) if isinstance(n, ast.Assign)
+              and any(getattr(t, "id", "") == "PAIR_MARKS" for t in n.targets) for e in n.value.elts}
+    used = {a.value for n in ast.walk(card) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "broken_tree"
+            for a in n.args[1:2] if isinstance(a, ast.Constant)}
+    used |= {d.value for n in ast.walk(card) if isinstance(n, ast.FunctionDef) and n.name == "broken_tree"
+             for d in n.args.defaults if isinstance(d, ast.Constant) and isinstance(d.value, bytes)}
+    res.ok("якорь: метки пар card_fit нашлись", len(used) >= 5, used)
+    res.check("каждая метка пары card_fit — в PAIR_MARKS: её сверяет --ready до очереди", sorted(used - listed), [])
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        stub = root / "scripts" / "look_sweep.py"
+        stub.parent.mkdir()
+        stub.write_text(_READY_STUB, encoding="utf-8")
+        (root / "scripts" / "helper.py").write_text(_READY_STUB, encoding="utf-8")
+        (root / "frontend" / "src").mkdir(parents=True)
+        (root / "frontend" / "src" / "main.tsx").write_text("x\n", encoding="utf-8")
+        bundle = root / "bot" / "app" / "static" / "js" / "bundle.js"
+        cmd = [sys.executable, "scripts/look_sweep.py", "--tag", "a"]
+        res.check("не стенд экрана — не его дело", _quiet(dev.stand_ready, [sys.executable, "scripts/helper.py"], root)[0],
+                  None)
+        code, out = _quiet(dev.stand_ready, cmd, root)
+        res.ok("бандла нет — отказ до очереди", code == dev.NOT_RUN and "не встаёт в очередь" in out, out)
+        bundle.parent.mkdir(parents=True)
+        bundle.write_text("b\n", encoding="utf-8")
+        old = time.time() - 3600
+        os.utime(bundle, (old, old))
+        code, out = _quiet(dev.stand_ready, cmd, root)
+        res.ok("бандл старше исходников — отказ до очереди, а не предупреждение", code == dev.NOT_RUN and "старше" in out, out)
+        os.utime(root / "frontend" / "src" / "main.tsx", (old - 60, old - 60))
+        test = root / "frontend" / "src" / "x" / "late.test.tsx"
+        test.parent.mkdir()
+        test.write_text("t\n", encoding="utf-8")
+        code, out = _quiet(dev.stand_ready, cmd, root)
+        res.ok("тест клиента новее бандла — бандл свежий, условия сошлись", code is None and "сошлись" in out, out)
+        code, out = _quiet(dev.stand_ready, [*cmd, "--bad"], root)
+        res.ok("условия стенда не сошлись — его код и его слова", code == 2 and "не сошёлся" in out, out)
+        saved, queued = (dev.heavy_run, dev.light_run), []
+        dev.heavy_run = dev.light_run = lambda *a, **k: queued.append(a) or 0
+        was = pathlib.Path.cwd()
+        os.chdir(root)
+        try:
+            code, out = _quiet(dev.cmd_heavy, [*cmd, "--bad"])
+            res.check("dev heavy: отказ условий — код стенда, в очередь не встал", (code, len(queued)), (2, 0))
+            code, out = _quiet(dev.cmd_heavy, cmd)
+            res.check("dev heavy: условия сошлись — в очередь", (code, len(queued)), (0, 1))
+        finally:
+            os.chdir(was)
+            dev.heavy_run, dev.light_run = saved
+    for hour, bad in (("11:40", False), ("now", False), (None, False), ("25:00", True), ("1140", True)):
+        res.check(f"час прогона {hour!r}", bool(dev.motion_hour_error(hour)), bad)
+
+
+def _affected_gates(ran: list, red: set):
+    """Подставные ворота с именами шагов посадки: красные — из `red`."""
+    def gate(key: str):
+        def fn(log: pathlib.Path):
+            ran.append(key)
+            log.parent.mkdir(parents=True, exist_ok=True)
+            log.write_text(f"{key}\n", encoding="utf-8")
+            return key not in red, f"{key} итог"
+        return key, fn
+    return [gate(k) for k in ("comments", "mutate", "test", "vitest", "build", "motion", "bench")]
+
+
+_FAKE_MUTATE = """import json, sys
+print(json.dumps({"inputs": ["tests/mutate.py"], "jobs": [["M0", "x", "bot/x.py"], ["L0", "bare", None]]}))
+"""
+
+
+def suite_land_affected(res: Result) -> None:
+    """После починки в ветке — свести заново и повторить только задетое; сомнение — весь набор; отметка — не от неполного."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+    ran: list = []
+    with _own_locks(), _git_repo(dev) as (tmp, repo, git, write, commit):
+        names = [n for n, _ in dev.BENCHES]
+        stand = {f"scripts/{n}.py": "x = 1\n" for n in names}
+        base = commit({**stand, "tests/mutate.py": _FAKE_MUTATE, "bot/x.py": "1\n", "docs/a.md": "1\n",
+                       "frontend/src/a.ts": "1\n"})
+        git("update-ref", "refs/remotes/origin/main", base)
+        git("checkout", "-q", "-b", "feat/x", base)
+        commit({"bot/x.py": "2\n", "frontend/src/a.ts": "2\n"})
+        git("checkout", "-q", "main")
+        home = tmp / "sandbox" / "land-af"
+
+        def rows() -> dict:
+            rep = (home / "report.md").read_text(encoding="utf-8")
+            return {ln.split(" | ")[0][2:]: ln for ln in rep.splitlines() if ln.startswith("| ")}
+
+        code, out = _quiet(dev.land, ["feat/x"], "af", gates=_affected_gates(ran, {"motion"}))
+        res.check("якорь: первый запуск красный на motion, до него — зелёные", (code, ran),
+                  (1, ["comments", "mutate", "test", "vitest", "build", "motion"]))
+        res.ok("стоп называет повтор задетого", "--again --affected --name af" in out, out)
+        git("checkout", "-q", "feat/x")
+        commit({"frontend/src/late.test.tsx": "t\n", f"scripts/{names[0]}.py": "x = 2\n"})
+        git("checkout", "-q", "main")
+        ran.clear()
+        code, out = _quiet(dev.land, [], "af", again=True, affected=True, gates=_affected_gates(ran, set()))
+        got = rows()
+        res.check("починка мимо мутации: мутация не повторяется, прочее — да", (code, ran),
+                  (0, ["comments", "test", "vitest", "build", "motion", "bench"]))
+        res.ok("строка мутации — «не задет», с чего и прошлый итог", "| mutate | — | не задет с " in got.get("mutate", "")
+               and "там ок — mutate итог" in got.get("mutate", ""), got.get("mutate"))
+        res.ok("строка «повтор задетого» — что не повторяется", "не повторяются mutate" in got.get(dev.AFFECTED_ROW, ""),
+               got.get(dev.AFFECTED_ROW))
+        tip = git("rev-parse", "land/af")
+        res.check("мутация не прошла здесь — в отметку она не идёт", "mutate" in dev.full_done(tip)[0], False)
+        res.ok("ветки — из прошлого отчёта", "feat/x" in out, out)
+
+        git("checkout", "-q", "feat/x")
+        commit({"docs/a.md": "2\n"})
+        git("checkout", "-q", "main")
+        ran.clear()
+        code, out = _quiet(dev.land, [], "af", again=True, affected=True, gates=_affected_gates(ran, set()))
+        res.check("правка мимо всего: повторяется только то, что видит всё дерево", (code, ran),
+                  (0, ["comments", "test", "build"]))
+        tip = git("rev-parse", "land/af")
+        res.check("неполный набор — full --verify не зеленеет", _quiet(dev.cmd_full, ["--verify", tip])[0], 1)
+        plan, _said, _lines = dev._land_affected(dev._land_prev(home), home / "wt", base, tip, [dev.LAND_DAY,
+                                                 dev.LAND_EVENING], None)
+        res.check("мутация не задета — прогон движка её не повторит (её вершина — эта)", plan["mutated_at"], tip)
+        plan, _said, lines = dev._land_affected(dev._land_prev(home), home / "wt", base, tip, ["now", dev.LAND_EVENING],
+                                                None)
+        res.ok("другой час днём — движение повторяется", "motion" not in plan["skip"], lines)
+
+        old = json.loads((home / "report.json").read_text(encoding="utf-8"))
+        for g in old["green"].values():
+            g["t"] -= 2 * 86400
+        (home / "report.json").write_text(json.dumps(old, ensure_ascii=False), encoding="utf-8")
+        ran.clear()
+        _quiet(dev.land, [], "af", again=True, affected=True, gates=_affected_gates(ran, set()))
+        res.check("зелёное не сегодняшнее — весь набор", ran, ["comments", "mutate", "test", "vitest", "build", "motion",
+                                                             "bench"])
+        moved = commit({"docs/b.md": "1\n"})
+        git("update-ref", "refs/remotes/origin/main", moved)
+        ran.clear()
+        code, out = _quiet(dev.land, [], "af", again=True, affected=True, gates=_affected_gates(ran, set()))
+        res.ok("main ушёл — весь набор, словами", len(ran) == 7 and "main ушёл" in rows().get(dev.AFFECTED_ROW, ""),
+               (ran, rows().get(dev.AFFECTED_ROW)))
+
+        ran.clear()
+        code, out = _quiet(dev.land, ["feat/x"], "kg", gates=_affected_gates(ran, {"test", "build"}), keep_going=True)
+        rep = (tmp / "sandbox" / "land-kg" / "report.md").read_text(encoding="utf-8")
+        res.check("--keep-going: после красного шаги идут, стенды — нет при красной сборке", (code, ran),
+                  (1, ["comments", "mutate", "test", "vitest", "build"]))
+        res.ok("…стенды строкой «не запускался: build красный», итог красный с повтором задетого",
+               "| motion | — | не запускался: build красный" in rep and "--again --affected --name kg" in rep, rep)
+        ran.clear()
+        _quiet(dev.land, ["feat/x"], "kg", again=True, gates=_affected_gates(ran, {"test"}), keep_going=True)
+        res.check("--keep-going: красный прогон движка стендов не останавливает", ran,
+                  ["comments", "mutate", "test", "vitest", "build", "motion", "bench"])
+    with contextlib.redirect_stdout(io.StringIO()):
+        for argv in (["--affected", "--resume", "--name", "af"], ["--affected", "--full", "--name", "af"],
+                     ["--day", "99:99", "feat/x"]):
+            res.check(f"dev land {' '.join(argv)} — отказ", dev.cmd_land(argv), 2)
 
 
 def suite_land_queue(res: Result) -> None:

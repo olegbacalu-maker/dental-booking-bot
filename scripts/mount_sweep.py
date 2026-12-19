@@ -122,10 +122,16 @@ def http_failures(events: list) -> list[str]:
     return bad
 
 
-def run(out: pathlib.Path, only: set[str] | None) -> int:
+def screens(only: set[str] | None) -> list[dict]:
+    """Экраны прохода из аудита исходников; пусто — отказ словами."""
     rows = [r for r in audit() if r["path"] and (not only or r["screen"] in only)]
     if not rows:
         raise SystemExit("нечего открывать: аудит не дал ни одного экрана с адресом")
+    return rows
+
+
+def run(out: pathlib.Path, only: set[str] | None) -> int:
+    rows = screens(only)
     out.mkdir(parents=True, exist_ok=True)
 
     day = clinic_today().isoformat()
@@ -211,6 +217,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(ROOT / "build" / "shots" / "mount"))
     ap.add_argument("--only", default="", help="через запятую, для разбора красного")
+    ap.add_argument("--ready", action="store_true", help="только сверить список экранов, без браузера")
     a = ap.parse_args()
-    sys.exit(run(pathlib.Path(a.out),
-                 {s.strip() for s in a.only.split(",") if s.strip()} or None))
+    only = {s.strip() for s in a.only.split(",") if s.strip()} or None
+    if a.ready:
+        print(f"условия стенда сошлись: экранов {len(screens(only))}")
+        sys.exit(0)
+    sys.exit(run(pathlib.Path(a.out), only))

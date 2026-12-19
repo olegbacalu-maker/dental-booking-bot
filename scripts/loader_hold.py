@@ -182,6 +182,9 @@ def main(argv: list[str]) -> int:
     pair = "--pair" in argv
     paths = [a for a in argv if a.startswith("/")] or loaded_paths()
     ceil = limit()
+    if "--ready" in argv:
+        print(f"условия стенда сошлись: экранов {len(paths)}, потолок {ceil:.1f} с")
+        return 0
     day = clinic_today().isoformat()
     s1 = Server(keep_dir=True)
     # Предусловия и засев — те же, что у mount_sweep: без них «Rețea» и

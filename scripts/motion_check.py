@@ -2910,12 +2910,28 @@ class Run:
                 had.update(seed.used)
                 return t, k
 
+            # Врач значка выбирается до метки: соседи оставляют приёмы «În cabinet», а врач в кабинете значка не
+            # получает — иначе в полном наборе значок молча не проверялся. Метке — врач со свободным окном.
+            cols = json.loads(self.client.get(f"/api/schedule/canvas?date={self.day}").body)["data"]["columns"]
+            taken = {c["id"]: [(int(b["time"][:2]) * 60 + int(b["time"][3:]), int(b["dur"])) for b in c["blocks"]]
+                     for c in cols if c.get("id")}
+            inside = {c["id"] for c in cols if any(b.get("status") == "arrived" for b in c["blocks"])}
+
+            def free(k: str, m: int, span: int) -> bool:
+                return all(a + d <= m or a >= m + span for a, d in taken.get(k, ()))
+
+            soon = (t_now + 34) // 5 * 5
+            ask_dk = next((k for k in ("d3", "d4", "d2") if k not in inside and free(k, soon, 30)), None)
+            if fits(soon, 30) and ask_dk is None:
+                raise SystemExit(f"стенд: у каждого из d2–d4 приём «În cabinet» ({sorted(inside)}) или занят {hhmm(soon)}"
+                                 " — значку «врач не пришёл» некого дать, сценарий late не прогнан")
             # приём затянулся на ~20 минут; не втиснуть его в часы клиники до «сейчас» — приём с утра, незакрытый
             start = (t_now - 50) // 5 * 5
+            pool = [k for k in ("d2", "d3", "d4") if k != ask_dk]
             if fits(start, 105):
-                cab = one(start, ("d2", "d3", "d4"), "Cabinet")
+                cab = one(start, tuple([k for k in pool if free(k, start, 105)] or pool), "Cabinet")
             else:
-                cab = seed.book(self.day, minutes=30, step=30, away=0.75, tag="Cabinet")
+                cab = seed.book(self.day, doctors=tuple(pool), minutes=30, step=30, away=0.75, tag="Cabinet")
             t0, dk = new_dk()
             start = int(t0[:2]) * 60 + int(t0[3:])
             over = t_now - (start + 30)
@@ -3010,25 +3026,16 @@ class Run:
                 self.tap("document.querySelectorAll('.fl-tab')[0]", 0.3)
 
             # 6. значок «врач ещё не пришёл»: у врача, чей приём через полчаса, — место занято до наведения
-            soon = (t_now + 34) // 5 * 5
             if not fits(soon, 30):
                 none = self.js("!document.querySelector('.gridhead .dc-late-ask')")
                 if hours and t_now >= hours[1] * 60:
                     self.ok(bool(none), "значок: клиника закрыта, приёмов впереди нет — значка нет ни у одного врача")
                 print(f"  … значок «врач не пришёл» проверяется в часы клиники: приём на {hhmm(soon)} не втиснуть")
                 return
-            # по отметке «În cabinet» врач в кабинете, «не пришёл» ему не положено (общий засев оставляет такой приём
-            # кнопкой шага повестки): значок — у врача без отметки, правило отмеченного держит late.test
-            inside = set(json.loads(self.js(
-                "JSON.stringify(Array.from(document.querySelectorAll('.gridbody > .gcol .gappt[data-st=\"arrived\"]'))"
-                ".map((a) => a.closest('.gcol').dataset.dk))"))) - {dk}
-            clean = tuple(k for k in ("d3", "d4", "d2") if k != dk and k not in inside)
-            if inside:
-                print(f"  … значок не у {sorted(inside)}: по отметке «În cabinet» врач в кабинете")
-            if not clean:
-                print("  … значок «врач не пришёл» не проверен: у каждого врача есть приём «În cabinet»")
-                return
-            one(soon, clean, "Curand")
+            # врач в кабинете значка не получает — правило отмеченного держит late.test
+            print(f"  … значок — у {ask_dk} (без «În cabinet»); метка — у {dk}"
+                  + (f"; «În cabinet» у соседей: {sorted(inside)}" if inside else ""))
+            one(soon, (ask_dk,), "Curand")
             t1, dk1 = new_dk()
             self.home()
             ask = f"{head.format(dk=dk1)}.querySelector('.dc-late-ask')"
@@ -3692,10 +3699,19 @@ def main(argv: list[str]) -> int:
     # порт отладки Edge: названный — только он (занят — отказ словами), без ключа — любой свободный
     ap.add_argument("--debug-port", type=int, default=None, metavar="N")
     ap.add_argument("--clock", default="", metavar="HH:MM")
+    ap.add_argument("--ready", action="store_true")
     a = ap.parse_args(argv)
     # порт 0 система принимает как «любой», и Edge поднимался без отладки: стенд падал «Edge не поднял страницу»
     if a.debug_port is not None and not 1024 <= a.debug_port <= 65535:
         raise SystemExit(f"--debug-port: нужен порт 1024–65535, а не {a.debug_port}")
+    if a.ready:
+        if a.clock:
+            clock_at(a.clock)
+        why = refusal(a)
+        if why:
+            raise SystemExit(why)
+        print("условия стенда сошлись: ключи, засев" + (", пары" if a.pair else ""))
+        return 0
     if not a.clock:
         return run_all(a, "")
     real = datetime
@@ -3714,11 +3730,51 @@ def main(argv: list[str]) -> int:
             datetime = real
 
 
-def run_all(a: argparse.Namespace, clock_js: str) -> int:
+def stale_pairs(names: list[str]) -> list[str]:
+    """Пары сценариев `names`, которым нечего ломать (`broken_tree` отказал бы посреди прогона)."""
+    try:
+        css = (BOT / "app" / "static" / "css" / "panel.css").read_text(encoding="utf-8")
+    except OSError:
+        css = ""
+    out = []
+    for name, what, how in PAIRS:
+        swap, patch = how.get("swap"), how.get("patch")
+        if name not in names:
+            continue
+        if swap and swap[0] not in css:
+            out.append(f"{name} · {what}: в panel.css нет {swap[0]!r}")
+        if patch:
+            try:
+                text = (BOT / patch[0]).read_text(encoding="utf-8")
+            except OSError:
+                text = ""
+            if patch[1] not in text:
+                said = patch[1][1:] if patch[1].startswith("\0") else f"нет {patch[1]!r}"
+                out.append(f"{name} · {what}: в {patch[0]} {said}")
+    return out
+
+
+def refusal(a: argparse.Namespace) -> str | None:
+    """Отказ, известный до Edge: засев, незнакомый сценарий `--only`, пара без поломки; None — запускать."""
     broken = check_seeds()
     if broken:
-        raise SystemExit("стенд не запущен — правило засева нарушено:\n  " + "\n  ".join(broken)
-                         + "\n  (как завести свой засев — «Новый сценарий за 10 минут» в начале файла)")
+        return ("стенд не запущен — правило засева нарушено:\n  " + "\n  ".join(broken)
+                + "\n  (как завести свой засев — «Новый сценарий за 10 минут» в начале файла)")
+    only = [n for n in a.only.split(",") if n]
+    unknown = [n for n in only if n not in SCENARIOS]
+    if unknown:
+        # незнакомое имя отсеялось бы молча, и прогон без сценария вышел бы зелёным
+        return f"--only: сценариев {', '.join(unknown)} нет; есть: {', '.join(SCENARIOS)}"
+    stale = stale_pairs([n for n in SCENARIOS if not only or n in only]) if a.pair else []
+    if stale:
+        return "стенд не запущен — паре нечего ломать, стенд устарел вместе с кодом:\n  " + "\n  ".join(stale)
+    return None
+
+
+def run_all(a: argparse.Namespace, clock_js: str) -> int:
+    why = refusal(a)
+    if why:
+        raise SystemExit(why)
     names = [n for n in SCENARIOS if not a.only or n in a.only.split(",")]
     styles = [s for s in a.styles.split(",") if s]
     # профиль свой у процесса: два запуска с одним профилем делят один Edge, как и с одним портом
