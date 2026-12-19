@@ -10,7 +10,8 @@ r"""Рутина разработки одной командой. Звать ч
                           карточка визита; --lanes — spa_shift рядом с лёгкими, --logs папка
     .\dev vitest [арг]    vitest клиента, --maxWorkers=4; без фильтра — под замком
     .\dev motion [арг]    motion_check с аргументами стенда; --clock ЧЧ:ММ — поддельный час;
-                          --together [папка] — днём, вечером и стили разом, как на посадке
+                          --together [папка] — днём (--day, по умолчанию 11:40; now — настоящий
+                          час), вечером и стили разом, как на посадке
     .\dev comments [осн]  комментарии добавленных строк с основания (origin/main):
                           знаки, имена, даты, коды этапов, многословие (комментарий подряд
                           длиннее 2 строк, docstring длиннее 1, комментариев больше 20 %
@@ -29,6 +30,8 @@ r"""Рутина разработки одной командой. Звать ч
                           ворота по порядку под замком, между шагами пропуская ждущих;
                           таблица — там же, report.md;
                           --resume [--from шаг], --again, --skip a,b, --name N;
+                          --keep-going — после красного шага гнать остальные; --again --affected —
+                          после починки в ветке повторить только задетое (строка «повтор задетого»);
                           --no-stands "причина" — без стендов экрана, если правка их не задевает;
                           стенды и мутация — по тронутому, bench — дорожками; --full — весь набор
     .\dev full           весь набор перед сборкой: мутация целиком, движение разом, bench дорожками —
@@ -37,7 +40,8 @@ r"""Рутина разработки одной командой. Звать ч
                           --verify [коммит] — все ли части есть (код 0 / 1)
     .\dev ci [коммит]     прогоны CI коммита (по умолчанию origin/main) и итог, без перезапуска
     .\dev heavy <команда> любая команда под замком тяжёлых прогонов (пробник, свой стенд);
-                          лёгкий стенд (`LIGHT_STANDS`) пускает рядом ещё один лёгкий
+                          лёгкий стенд (`LIGHT_STANDS`) пускает рядом ещё один лёгкий; стенд экрана
+                          сверяет бандл и свои условия (`--ready`) до очереди, отказ — сразу
     .\dev memory          сколько памяти грузится в КАЖДУЮ сессию и не пора ли резать
     .\dev ci-mutate [база] (для CI) гнать ли мутацию: тронуты ли сторожа с базы
 
@@ -1009,19 +1013,20 @@ def _summary(parts: list, expected: list[str], wall: float, retried: dict | None
     return 1 if bad else 0
 
 
-def touched_since(base: str, cwd: pathlib.Path | None = None) -> list[str] | None:
-    """Файлы, тронутые с точки расхождения с `base`, и правки рабочего дерева; None — разница не считается."""
-    r = git_run("diff", "--name-only", "--no-renames", f"{base}...HEAD", cwd=cwd)
+def touched_since(base: str, cwd: pathlib.Path | None = None, dots: str = "...") -> list[str] | None:
+    """Файлы, тронутые с точки расхождения с `base` (`".."` — с него самого) и в дереве; None — не считается."""
+    r = git_run("diff", "--name-only", "--no-renames", f"{base}{dots}HEAD", cwd=cwd)
     if r.returncode != 0:
         return None
     tree = tree_paths() if cwd is None else []
     return sorted({p.replace("\\", "/") for p in (*r.stdout.splitlines(), *tree) if p})
 
 
-def _mutation_targets() -> tuple[list[str], list] | None:
-    """(входы всей мутации, [ключ, кусок названия, мишень]) из `mutate.py --list --targets`."""
-    r = subprocess.run([str(PYTHON), str(TESTS / "mutate.py"), "--list", "--targets"], cwd=str(ROOT),
-                       capture_output=True, text=True, encoding="utf-8", errors="replace", env=child_env())
+def _mutation_targets(root: pathlib.Path = ROOT) -> tuple[list[str], list] | None:
+    """(входы всей мутации, [ключ, кусок названия, мишень]) из `mutate.py --list --targets` дерева `root`."""
+    py = root / ".venv-desktop" / "Scripts" / "python.exe"
+    r = subprocess.run([str(py if py.is_file() else PYTHON), str(root / "tests" / "mutate.py"), "--list", "--targets"],
+                       cwd=str(root), capture_output=True, text=True, encoding="utf-8", errors="replace", env=child_env())
     if r.returncode != 0:
         print((r.stdout + r.stderr).strip())
         return None
@@ -1030,9 +1035,9 @@ def _mutation_targets() -> tuple[list[str], list] | None:
     return list(got["inputs"]), got["jobs"]
 
 
-def mutation_pick(base: str) -> tuple[list[str] | None, str]:
+def mutation_pick(base: str, dots: str = "...") -> tuple[list[str] | None, str]:
     """Прогоны мутации правки с `base`: те, чья мишень тронута (None — все), и почему."""
-    files = touched_since(base)
+    files = touched_since(base, dots=dots)
     if files is None:
         return None, f"разница с {base} не считается — мутация целиком"
     got = _mutation_targets()
@@ -1057,7 +1062,13 @@ def cmd_mutate(argv: list) -> int:
     Всегда под замком тяжёлых прогонов (`--no-wait` — не ждать)."""
     nowait, argv = _pop_flag(argv, "--no-wait")
     since, argv = _pop_opt(argv, "--since")
-    what = " ".join(["mutate", *([f"--since {since}"] if since else []), *map(str, argv)])
+    # с коммита, на котором мутация прошла: точка расхождения двух вершин посадки — не он
+    changed, argv = _pop_opt(argv, "--changed")
+    if since and changed:
+        print("--since и --changed вместе не бывают: точка отсчёта одна.")
+        return 2
+    what = " ".join(["mutate", *([f"--since {since}"] if since else []),
+                     *([f"--changed {changed}"] if changed else []), *map(str, argv)])
     try:
         jobs, argv = _parse_jobs(argv)
     except ValueError as e:
@@ -1065,9 +1076,9 @@ def cmd_mutate(argv: list) -> int:
         return 2
     jobs = default_jobs() if jobs is None else jobs
     keys = None
-    if since:
-        keys, why = mutation_pick(since)
-        print(f"Мутация по тронутому с {since}: {why}\n")
+    if since or changed:
+        keys, why = mutation_pick(since or changed, "..." if since else "..")
+        print(f"Мутация по тронутому с {since or changed}: {why}\n")
     if jobs == 1 or argv:
         pick = ["--keys", ",".join(keys)] if keys is not None else []
         return heavy_run(what, not nowait, lambda: run([PYTHON, TESTS / "mutate.py", *pick, *argv]))
@@ -1650,6 +1661,10 @@ LAND_STEPS = ("comments", "same", "mutate", "test", "vitest", "typecheck", "lint
 # проверяют. `--no-stands "<причина>"` пропускает их строкой отчёта, а не зелёным «ок».
 LAND_STANDS = ("motion", "bench")
 LAND_EVENING = "22:30"
+# «Днём» по настоящему часу итог посадки зависел от того, когда она дошла до шага; 11:40 — час снимков сетки
+# (`look_sweep.GRID_CLOCK`): засев с 07:00 позади, до закрытия в 21:00 далеко. `NOW` — настоящий час, руками.
+LAND_DAY = "11:40"
+NOW = "now"
 # Ветки чистки комментариев узнаются по имени: у них шаг `same` обязан сказать «только проза»,
 # и тогда стенды экрана не нужны — комментарий не рисуется.
 PROSE_BRANCH = "cmt/"
@@ -1658,6 +1673,13 @@ PROSE_STANDS = "только проза (dev same)"
 
 def prose_branch(branch: str) -> bool:
     return branch.removeprefix("refs/heads/").startswith(PROSE_BRANCH)
+
+
+def motion_hour_error(hour: str | None, key: str = "--day") -> str | None:
+    """Почему час прогона не годится (None — годится или не задан): «ЧЧ:ММ» сегодня или `now`."""
+    if hour is None or hour == NOW or re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hour):
+        return None
+    return f"{key} {hour!r}: нужен час вида {LAND_DAY} или {NOW} (настоящий час)"
 
 
 def cloud_python(tree: pathlib.Path) -> pathlib.Path | None:
@@ -1798,10 +1820,22 @@ class _LandReport:
         self.path = home / "report.md"
         self.title, self.head, self.rows = title, head, []
         self.branches = list(branches or [])
+        # {шаг: {sha, t, hours}} — где и когда шаг прошёл зелёным: повтор задетого считает правку от него
+        self.green: dict = {}
+        self.tip = self.base = ""
+        self.hours: list = []
 
-    def add(self, step: str, mark: str, summary: str, secs: float, log: pathlib.Path | None) -> None:
+    def add(self, step: str, mark: str, summary: str, secs: float, log: pathlib.Path | str | None,
+            carried: dict | None = None, extra: dict | None = None) -> None:
         self.rows.append((step, mark, summary.replace("|", "/"), f"{secs:.0f} с",
                           str(log) if log else ""))
+        if mark == "ок" and self.tip:
+            self.green[step] = {"sha": self.tip, "t": time.time(), "hours": self.hours, "log": str(log or ""),
+                                "said": summary, **(extra or {})}
+        elif carried:
+            self.green[step] = carried
+        else:
+            self.green.pop(step, None)
         print(f"  {mark:<8} {step:<22} {secs:>5.0f} с  {summary}")
         self.write()
 
@@ -1815,20 +1849,30 @@ class _LandReport:
         self.path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         import json
         self.path.with_suffix(".json").write_text(
-            json.dumps({"head": self.head, "rows": self.rows, "branches": self.branches},
-                       ensure_ascii=False),
+            json.dumps({"head": self.head, "rows": self.rows, "branches": self.branches, "tip": self.tip,
+                        "base": self.base, "green": self.green}, ensure_ascii=False),
             encoding="utf-8")
 
     def carry(self, keep) -> None:
         """Строки прошлого запуска, которые `keep(шаг)` оставляет: продолжение посадки
         дописывает таблицу, а не начинает её заново."""
-        import json
-        try:
-            old = json.loads(self.path.with_suffix(".json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        old = _land_prev(self.path.parent)
+        if not old:
             return
         self.head = old.get("head") or self.head
         self.rows = [tuple(r) for r in old.get("rows", []) if keep(r[0])]
+        green = old.get("green") if isinstance(old.get("green"), dict) else {}
+        self.green = {k: v for k, v in green.items() if keep(k)}
+
+
+def _land_prev(home: pathlib.Path) -> dict | None:
+    """`report.json` прошлого запуска посадки или None."""
+    import json
+    try:
+        got = json.loads((home / "report.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return got if isinstance(got, dict) else None
 
 
 def _land_saved_branches(home: pathlib.Path) -> list:
@@ -1874,7 +1918,8 @@ def _run_logged(cmd: list, cwd: pathlib.Path, log: pathlib.Path, env: dict | Non
 
 
 def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path,
-                branches: list | tuple = (), stands: list | None = None, full: bool = True) -> list:
+                branches: list | tuple = (), stands: list | None = None, full: bool = True,
+                day: str = LAND_DAY, mutate_from: str | None = None, mutated_at: str | None = None) -> list:
     """Ворота посадки: (ключ, функция(log) -> (ок | None — пропуск, итог)); `stands` — выбор стендов (None — все)."""
     py = wt / ".venv-desktop" / "Scripts" / "python.exe"
     if not py.is_file():
@@ -1936,10 +1981,13 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path,
     def head() -> str:
         return wtgit("rev-parse", "HEAD")
 
-    mutated: dict = {}
+    # мутация, не задетая правкой с её зелёного прогона, верна и здесь: прогон второй раз её не гонит
+    mutated: dict = {"at": mutated_at} if mutated_at else {}
 
     def mutate(log: pathlib.Path):
         since = [] if full or not knows('_pop_opt(argv, "--since")') else ["--since", base]
+        if mutate_from and knows('_pop_opt(argv, "--changed")'):
+            since = ["--changed", mutate_from]
         ok, why = sh([py, devpy, "mutate", *since])(log)
         if ok:
             mutated["at"] = head()
@@ -2023,10 +2071,11 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path,
         if not python:
             return False, "системный Python не найден"
         logs = {key: log.with_name(f"{log.stem}-{key}.log") for key, *_ in MOTION_RUNS}
-        got = motion_together(wt, python, logs, evening)
+        got = motion_together(wt, python, logs, evening, day)
         log.write_text("\n".join(f"{key}: код {code}, {secs:.0f} с — {said} ({logs[key]})"
                                  for key, code, said, secs in got) + "\n", encoding="utf-8")
-        words = {key: word for key, word, *_ in MOTION_RUNS}
+        hours = {"day": day, "evening": evening}
+        words = {key: f"{word} ({hours[clock]})" for key, word, _a, clock in MOTION_RUNS}
         said = " · ".join(f"{words[key]} {'ок' if code == 0 else 'КРАСНОЕ'}: {said}" for key, code, said, _s in got)
         return all(code == 0 for _k, code, *_ in got), f"разом — {said}"
 
@@ -2059,6 +2108,85 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path,
         ("motion", motion),
         ("bench", bench),
     ]
+
+
+# Что видит шаг, кроме всего дерева: правка мимо этих путей его итог не меняет. Прогон движка, сборка,
+# комментарии и ruff читают всё дерево и повторяются всегда; мутация и стенды — по своим выборам.
+LAND_SEES = {"vitest": ("frontend/**",), "typecheck": ("frontend/**",), "lint": ("frontend/**",),
+             "cargo": ("shell/**",), "cloud": ("cloud/**",), "cloud-mutate": ("cloud/**",)}
+AFFECTED_ROW = "повтор задетого"
+
+
+def _land_affected(prev: dict | None, wt: pathlib.Path, base: str, head: str, hours: list,
+                   stands: list | None) -> tuple[dict | None, str, list[str]]:
+    """План повтора задетого (None — весь набор), итог строкой и «почему» по шагам."""
+    if not prev or not isinstance(prev.get("green"), dict) or not prev.get("tip"):
+        return None, "в прошлом отчёте нет зелёных шагов с вершиной — весь набор", []
+    if prev.get("base") != base:
+        return None, f"main ушёл с {str(prev.get('base'))[:8]} на {base[:8]} — весь набор", []
+    today, names = time.strftime("%Y-%m-%d"), [n for n, _ in BENCHES if n != "motion_check"]
+    plan: dict = {"skip": {}, "mutate_from": None, "mutated_at": None, "bench": None, "cover": None}
+    lines: list[str] = []
+    deltas: dict = {}
+    for key in LAND_STEPS:
+        g = prev["green"].get(key)
+        if not isinstance(g, dict) or not g.get("sha"):
+            lines.append(f"{key}: повтор — в прошлый раз не зелёный")
+            continue
+        # наборы и стенды читают «сегодня»: зелёное вчерашнего дня сегодня ничего не доказывает
+        if time.strftime("%Y-%m-%d", time.localtime(g.get("t", 0))) != today:
+            lines.append(f"{key}: повтор — зелёный не сегодня")
+            continue
+        sha = g["sha"]
+        if sha not in deltas:
+            r = _git_in(wt, "diff", "--name-only", "--no-renames", f"{sha}..{head}")
+            deltas[sha] = [f for f in r.stdout.splitlines() if f] if r.returncode == 0 else None
+        files, since = deltas[sha], f"с {sha[:8]}"
+        if files is None:
+            lines.append(f"{key}: повтор — разница {since} не считается")
+            continue
+        why, again = None, ""
+        if key in LAND_SEES:
+            hit = [f for f in files if any(pathlib.PurePosixPath(f).full_match(p) for p in LAND_SEES[key])]
+            why = None if hit else f"не задет {since}: правка мимо {', '.join(LAND_SEES[key])}"
+            again = f"тронут {hit[0]}" if hit else ""
+        elif key == "mutate":
+            got = _mutation_targets(wt)
+            hit_in = [f for f in files if got and f in got[0]]
+            hit_t = sorted({t for _k, _e, t in (got[1] if got else []) if t and t in files})
+            if got is None:
+                again = "мишени мутации не прочитаны"
+            elif hit_in:
+                again = f"тронуты входы мутации ({', '.join(hit_in)})"
+            elif hit_t:
+                plan["mutate_from"], again = sha, f"мишени тронуты {since}: {', '.join(hit_t)} — `mutate --changed`"
+            else:
+                why, plan["mutated_at"] = f"не задет {since}: ни входов, ни мишеней мутации", head
+        elif key == "motion":
+            if g.get("hours") != hours:
+                again = f"часы другие: было {g.get('hours')}, сейчас {hours}"
+            elif "motion_check" in stand_pick(files, wt)[0]:
+                again = "правка задевает то, что видит motion_check"
+            else:
+                why = f"не задет {since}: правка мимо того, что видит motion_check"
+        elif key == "bench":
+            need = names if stands is None else [n for n in names if n in stands]
+            cover, pick = g.get("stands") or names, set(stand_pick(files, wt)[0])
+            todo = [n for n in need if n in pick or n not in cover]
+            if todo:
+                plan["bench"], plan["cover"] = todo, sorted({*cover, *todo})
+                again = f"задеты или не пройдены там: {', '.join(todo)}"
+            else:
+                why = f"не задет {since}: стенды {', '.join(need) or '—'} мимо правки"
+        else:
+            again = "видит всё дерево"
+        if why:
+            plan["skip"][key] = (why, g)
+        lines.append(f"{key}: {why or 'повтор — ' + again}")
+    kept = [k for k in LAND_STEPS if k in plan["skip"]]
+    said = (f"с {str(prev['tip'])[:8]}: не повторяются {', '.join(kept) or 'ни одного'}; "
+            f"повторяются {', '.join(k for k in LAND_STEPS if k not in plan['skip'])}")
+    return plan, said, lines
 
 
 def _git_in(wt: pathlib.Path, *args: str) -> subprocess.CompletedProcess:
@@ -2177,12 +2305,17 @@ def _passed_text(passed: list) -> str:
 def land(branches: list, name: str, *, again: bool = False, resume: bool = False,
          skip: set | None = None, start: str | None = None, evening: str = LAND_EVENING,
          wait: bool = True, gates: list | None = None, stop_before: str | None = None,
-         no_stands: str | None = None, full: bool = False) -> int:
+         no_stands: str | None = None, full: bool = False, day: str = LAND_DAY, affected: bool = False,
+         keep_going: bool = False) -> int:
     skip = skip or set()
     t_start = time.strftime("%H:%M %d.%m")
     rows: list = []
     home = land_home(name)
-    branches = list(branches) or (_land_saved_branches(home) if resume else [])
+    prev = _land_prev(home) if affected else None
+    branches = list(branches) or (_land_saved_branches(home) if resume or affected else [])
+    if affected and not branches:
+        print(f"--affected: в прошлом отчёте {home / 'report.json'} нет веток — назови их.")
+        return 2
     prose = bool(branches) and all(prose_branch(b) for b in branches)
     if resume:
         wt = home / "wt"
@@ -2201,13 +2334,17 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
             return 2
         wt, base = _land_prepare(branches, name, again, rows)
 
-    keep = (f' --no-stands "{no_stands}"' if no_stands else "") + (" --full" if full else "")
+    keep = ((f' --no-stands "{no_stands}"' if no_stands else "") + (" --full" if full else "")
+            + (f" --day {day}" if day != LAND_DAY else "") + (f" --evening {evening}" if evening != LAND_EVENING else "")
+            + (" --keep-going" if keep_going else ""))
 
     def again_cmd(key: str) -> str:
         # продолжение без тех же ключей погнало бы не тот набор стендов
         return f".\\dev land --resume --name {name} --from {key}{keep}"
 
     redo_cmd = f".\\dev land --again {' '.join(branches)} --name {name}{keep}"
+    # починка в ветке: свести заново и повторить только то, что она могла задеть
+    fix_cmd = f".\\dev land --again --affected --name {name}{keep.replace(' --full', '')}"
 
     rep = _LandReport(home, f"Посадка land/{name}",
                       f"Ветки: {', '.join(branches) or '(продолжение)'} · основание main "
@@ -2227,9 +2364,19 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
             rep.write("Стоп: карта экранов.")
             return 1
     head = _git_in(wt, "rev-parse", "HEAD").stdout.strip()
+    rep.tip, rep.base, rep.hours = head, base, [day, evening]
     stands, picked = _land_pick(wt, base, full, home)
+    plan, planned, why_steps = (_land_affected(prev, wt, base, head, rep.hours, stands) if affected
+                                else (None, "", []))
+    bench_names = [n for n, _ in BENCHES if n != "motion_check"]
+    if plan and plan["bench"] is not None:
+        gate_stands, cover = [*plan["bench"], "motion_check"], plan["cover"]
+    else:
+        gate_stands, cover = stands, None if stands is None else [n for n in bench_names if n in stands]
+    cover = None if cover is not None and set(cover) >= set(bench_names) else cover
     if gates is None:
-        gates = _land_gates(wt, base, evening, home, branches, stands, full)
+        gates = _land_gates(wt, base, evening, home, branches, gate_stands, full, day,
+                            plan["mutate_from"] if plan else None, plan["mutated_at"] if plan else None)
     keys = [k for k, _ in gates]
     for opt, key in (("--from", start), ("--stop-before", stop_before)):
         if key and key not in keys:
@@ -2241,6 +2388,11 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
     else:
         rep.head += f" · вершина {head[:8]}"
     rep.add(PICK_ROW, "—", *picked)
+    if affected:
+        alog = home / "logs" / "affected.log"
+        alog.parent.mkdir(parents=True, exist_ok=True)
+        alog.write_text("\n".join([planned, *why_steps]) + "\n", encoding="utf-8")
+        rep.add(AFFECTED_ROW, "—", planned, 0, alog)
     logs = home / "logs" / time.strftime("%Y%m%d-%H%M%S")
     what = f"land {name}"
     landing = take_landing(what, wait)
@@ -2259,6 +2411,7 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
     # Стенды у посадки одних веток чистки пропускает только зелёный шаг same — в этом запуске
     # или в прошлом, если продолжение его не повторяет; пропущен он сам — стенды идут.
     stands_off = f"--no-stands: {no_stands}" if no_stands is not None and not prose else None
+    failed: list[str] = []
     try:
         queued(landing)
         queued(lock)
@@ -2284,6 +2437,13 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
             if no_stands is not None and not prose and key in LAND_STANDS:
                 rep.add(key, "—", f"пропущено: {no_stands}", 0, None)
                 continue
+            if plan and key in plan["skip"]:
+                why, g = plan["skip"][key]
+                rep.add(key, "—", f"{why}; там ок — {g.get('said', '')}"[:300], 0, g.get("log"), carried=g)
+                continue
+            if key in LAND_STANDS and "build" in failed:
+                rep.add(key, "—", "не запускался: build красный, а стенды смотрят собранный клиент", 0, None)
+                continue
             # уступает, пока чужого прошло не больше своего: иначе при полной очереди посадка не кончится
             if worked and yielded <= worked:
                 lock = pass_heavy(lock, what)
@@ -2304,10 +2464,15 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
                 ok, why = False, f"шаг упал: {e!r}"[:140]
             worked += time.monotonic() - t0
             rep.add(key, "—" if ok is None else "ок" if ok else "КРАСНОЕ", why,
-                    time.monotonic() - t0, log if log.exists() else None)
+                    time.monotonic() - t0, log if log.exists() else None,
+                    extra={"stands": cover} if key == "bench" else None)
+            if ok is False and keep_going:
+                failed.append(key)
+                continue
             if ok is False:
-                rep.write(f"Стоп на «{key}». Журнал: {log}. После починки: `{again_cmd(key)}`.")
-                print(f"\nКРАСНОЕ на «{key}». Журнал: {log}\nОтчёт: {rep.path}")
+                rep.write(f"Стоп на «{key}». Журнал: {log}. После починки в ветке — только задетое: `{fix_cmd}`; "
+                          f"в дереве посадки: `{again_cmd(key)}`.")
+                print(f"\nКРАСНОЕ на «{key}». Журнал: {log}\nПосле починки в ветке: {fix_cmd}\nОтчёт: {rep.path}")
                 return 1
     except KeyboardInterrupt:
         rep.write("Прервано.")
@@ -2316,6 +2481,12 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
     finally:
         lock.release()
         landing.release()
+    if failed:
+        tail = (f"КРАСНОЕ: {', '.join(failed)}; остальные шаги прогнаны (--keep-going). После починки в ветке — "
+                f"только задетое: `{fix_cmd}`; всё заново: `{redo_cmd}`.")
+        rep.write(tail)
+        print(f"\n{tail}\nОтчёт: {rep.path}")
+        return 1
     main_now = git("rev-parse", "main")
     summary = _land_summary(name, head, base, branches, rep.rows)
     if main_now != base:
@@ -2358,7 +2529,11 @@ def cmd_land(argv: list) -> int:
     и прогнать ворота. `--name N` (по умолчанию — хвост первой ветки), `--again` —
     пересвести существующую, `--resume [--from шаг]` — ворота на том, что уже сведено
     (`--name`, если посадок несколько), `--skip a,b`,
-    `--stop-before шаг` (пауза: код 5), `--evening ЧЧ:ММ`, `--no-wait`,
+    `--stop-before шаг` (пауза: код 5), `--day ЧЧ:ММ` (`now` — настоящий час; по умолчанию `LAND_DAY`),
+    `--evening ЧЧ:ММ`, `--no-wait`, `--keep-going` — после красного шага гнать остальные (стенды — если
+    сборка зелёная), `--again --affected` — после починки в ветке свести заново и повторить только шаги,
+    которые правка с их зелёного прогона могла задеть (`LAND_SEES`, выборы мутации и стендов; main ушёл,
+    отчёта нет или он не сегодняшний — весь набор),
     `--no-stands "<причина>"` — без стендов экрана, если правка не трогает того, что они видят
     (`STAND_SEEN`); иначе отказ. Между шагами замок отпускается: кто ждал — проходит вперёд, пока
     чужого времени ушло не больше, чем своего; вторая посадка ждёт конца первой. Ветки чистки
@@ -2384,7 +2559,18 @@ def cmd_land(argv: list) -> int:
     skip, argv = _pop_opt(argv, "--skip")
     start, argv = _pop_opt(argv, "--from")
     evening, argv = _pop_opt(argv, "--evening")
+    day, argv = _pop_opt(argv, "--day")
+    affected, argv = _pop_flag(argv, "--affected")
+    keep_going, argv = _pop_flag(argv, "--keep-going")
     stop_before, argv = _pop_opt(argv, "--stop-before")
+    for bad_hour in (motion_hour_error(day), motion_hour_error(evening, "--evening")):
+        if bad_hour:
+            print(bad_hour)
+            return 2
+    if affected and (resume or start or full):
+        print("--affected сводит ветки заново и повторяет задетое: с --resume, --from и --full не бывает.")
+        return 2
+    again = again or affected
     old = {k: "motion" for k in ("motion-day", "motion-evening", "motion-styles")}
     if {start, stop_before, *(skip or "").split(",")} & set(old):
         print("Шаги motion-day, motion-evening и motion-styles теперь один шаг motion (тройка разом).")
@@ -2396,7 +2582,7 @@ def cmd_land(argv: list) -> int:
         return 2
     if start and not resume:
         resume = True
-    if not argv and not resume:
+    if not argv and not resume and not (affected and name):
         print(cmd_land.__doc__)
         return 2
     if resume and argv:
@@ -2417,7 +2603,7 @@ def cmd_land(argv: list) -> int:
         return 2
     return land(argv, name, again=again, resume=resume, skip=skip_set, start=start,
                 evening=evening or LAND_EVENING, wait=not nowait, stop_before=stop_before,
-                no_stands=no_stands, full=full)
+                no_stands=no_stands, full=full, day=day or LAND_DAY, affected=affected, keep_going=keep_going)
 
 
 # ---------- ci ----------
@@ -2488,20 +2674,60 @@ LIGHT_STANDS = ("card_fit", "dash_shots", "look_sweep", "mount_sweep", "profile_
 NOT_RUN = 2          # код стенда «не начинал»: отказ или ошибка в ключах, повторять нечего
 
 
-def light_stand(cmd: list, cwd: pathlib.Path) -> str | None:
-    """Имя лёгкого стенда ЭТОГО дерева, если команда — он и ничего больше; всё неузнанное — тяжёлое."""
-    words = [str(c) for c in cmd]
+def _script_at(words: list[str]) -> int | None:
+    """Место скрипта в команде `python [-u] [-X …] <скрипт> …`; не такая команда — None."""
     if not words or not re.fullmatch(r"py(thon)?[\d.]*(\.exe)?", pathlib.Path(words[0]).name.lower()):
         return None
     at = 1
     while at < len(words) and words[at] in ("-u", "-X"):
         at += 2 if words[at] == "-X" else 1
+    return at if at < len(words) and not words[at].startswith("-") else None
+
+
+def light_stand(cmd: list, cwd: pathlib.Path) -> str | None:
+    """Имя лёгкого стенда ЭТОГО дерева, если команда — он и ничего больше; всё неузнанное — тяжёлое."""
+    words = [str(c) for c in cmd]
+    at = _script_at(words)
     # `--pair` ломает копию программы и ждёт красного: в паре со вторым стендом это не проверено
-    if at >= len(words) or words[at].startswith("-") or "--pair" in words:
+    if at is None or "--pair" in words:
         return None
     script = (cwd / words[at]).resolve()
     known = script.stem in LIGHT_STANDS and script == (ROOT / "scripts" / f"{script.stem}.py").resolve()
     return script.stem if known else None
+
+
+# Стенд с этим ключом сверяет свои условия (ключи, паспорт «до», засев, правила пар) и выходит, не поднимая Edge:
+# отказ, известный заранее, приходит до очереди, а не после часа ожидания.
+READY = "--ready"
+
+
+def stand_ready(cmd: list, cwd: pathlib.Path) -> int | None:
+    """Код отказа стенда экрана до очереди (клиент, условия `--ready`); None — готов или это не стенд."""
+    words = [str(c) for c in cmd]
+    at = _script_at(words)
+    if at is None:
+        return None
+    script = (cwd / words[at]).resolve()
+    if script.parent.name != "scripts" or script.stem not in {*(n for n, _ in BENCHES), *LIGHT_STANDS}:
+        return None
+    if not _need_bundle(script.parents[1]):
+        return NOT_RUN
+    try:
+        own = f'"{READY}"' in script.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    if not own:
+        return None
+    t0 = time.monotonic()
+    r = subprocess.run([*words, READY], cwd=str(cwd), capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", env=child_env({**os.environ, "PYTHONIOENCODING": "utf-8"}))
+    secs = time.monotonic() - t0
+    if r.returncode != 0:
+        print(f"Стенд {script.stem} не встаёт в очередь — условия не сошлись (код {r.returncode}, {secs:.0f} с):")
+        print((r.stdout + r.stderr).rstrip())
+        return r.returncode
+    print(f"Условия стенда {script.stem} сошлись ({secs:.0f} с).")
+    return None
 
 
 def light_run(what: str, wait: bool, fn) -> int:
@@ -2544,6 +2770,9 @@ def cmd_heavy(argv: list) -> int:
         print(cmd_heavy.__doc__)
         return 2
     what, cwd = " ".join(["heavy", *map(str, argv)]), pathlib.Path.cwd()
+    refused = stand_ready(argv, cwd)
+    if refused is not None:
+        return refused
     if not light_stand(argv, cwd):
         return heavy_run(what, not nowait, lambda: run(list(argv), cwd=cwd))
     # имя профиля Edge у стенда постоянное: два одинаковых в одном TEMP вели бы один браузер
@@ -4250,6 +4479,10 @@ def cmd_bench(argv: list) -> int:
     python = system_python()
     if not python or not _need_bundle():
         return 2
+    for n, _d in todo:
+        refused = stand_ready([python, ROOT / "scripts" / f"{n}.py"], ROOT)
+        if refused is not None:
+            return refused
     return heavy_run(" ".join(["bench", *(["--lanes"] if lanes else []), *map(str, argv)]), not nowait,
                      lambda: _bench_body(python, todo, lanes, pathlib.Path(logs) if logs else None))
 
@@ -4264,20 +4497,28 @@ def bundle_state(root: pathlib.Path | None = None) -> tuple[bool | None, str]:
     if not bundle.is_file():
         return False, f"нет {bundle} — собрать: cd {root / 'frontend'}; npm run build"
     src = root / "frontend" / "src"
-    newest = max((f.stat().st_mtime for f in src.rglob("*") if f.is_file()), default=0)
+    # тесты клиента в бандл не едут (вход сборки — main.tsx): их правка старым бандл не делает
+    newest = max((f.stat().st_mtime for f in src.rglob("*") if f.is_file() and not client_test(f, root)), default=0)
     if newest > bundle.stat().st_mtime:
         return None, "бандл старше исходников frontend/src — стенд проверит старый клиент: npm run build"
     return True, "бандл свежий"
 
 
-def _need_bundle() -> bool:
-    ok, why = bundle_state()
-    if ok is False:
-        print(f"Стенду нужен собранный клиент: {why}")
+def client_test(path: pathlib.Path, root: pathlib.Path) -> bool:
+    """Файл `path` дерева `root` — тест клиента (`CLIENT_TESTS`)."""
+    try:
+        rel = pathlib.PurePosixPath(path.relative_to(root).as_posix())
+    except ValueError:
         return False
-    if ok is None:
-        print(f"Внимание: {why}")
-    return True
+    return any(rel.full_match(p) for p in CLIENT_TESTS)
+
+
+def _need_bundle(root: pathlib.Path | None = None) -> bool:
+    """Свежий ли клиент у стенда: нет или старше исходников — отказ до очереди, а не после."""
+    ok, why = bundle_state(root)
+    if not ok:
+        print(f"Стенд не встаёт в очередь: {why}.")
+    return bool(ok)
 
 
 def system_python() -> str | None:
@@ -4412,15 +4653,14 @@ def motion_cmd(root: pathlib.Path, python: str, args: tuple = (), clock: str | N
 
 
 # Свои у каждого прогона Edge, порт, профиль, серверы и файл часов, а время уходит на паузы и кадры, не на ядра.
-MOTION_RUNS = (("day", "днём", (), None), ("evening", "вечером", (), "evening"),
-               ("styles", "стили", ("--styles", "clar,sticla"), None))
-
-
-def motion_together(root: pathlib.Path, python: str, logs: dict, evening: str) -> list:
+MOTION_RUNS = (("day", "днём", (), "day"), ("evening", "вечером", (), "evening"),
+               ("styles", "стили", ("--styles", "clar,sticla"), "day"))
+def motion_together(root: pathlib.Path, python: str, logs: dict, evening: str, day: str = LAND_DAY) -> list:
     """Прогоны `MOTION_RUNS` разом; красный повторяется один раз в одиночку. [(ключ, код, итог, секунды)]."""
     procs, out = [], []
     for key, _word, args, clock in MOTION_RUNS:
-        cmd = motion_cmd(root, python, args, evening if clock else None)
+        hour = {"day": day, "evening": evening}[clock]
+        cmd = motion_cmd(root, python, args, None if hour == NOW else hour)
         if isinstance(cmd, str):
             out.append((key, 2, cmd, 0.0))
             continue
@@ -4462,16 +4702,27 @@ def cmd_motion(argv: list) -> int:
     nowait, argv = _pop_flag(argv, "--no-wait")
     together, argv = _pop_flag(argv, "--together")
     clock, argv = _pop_opt(argv, "--clock")
+    day, argv = _pop_opt(argv, "--day")
     python = system_python()
     if not python or not _need_bundle():
         return 2
+    if day and not together:
+        print("--day — час дневных прогонов тройки (--together); один прогон — --clock ЧЧ:ММ.")
+        return 2
     if together:
+        bad = motion_hour_error(day)
+        if bad:
+            print(bad)
+            return 2
+        refused = stand_ready([python, ROOT / "scripts" / "motion_check.py"], ROOT)
+        if refused is not None:
+            return refused
         folder = pathlib.Path(argv[0]) if argv else _runs_dir("dev-motion")
         logs = {key: folder / f"motion-{key}.log" for key, *_ in MOTION_RUNS}
 
         def trio() -> int:
             t0 = time.monotonic()
-            got = motion_together(ROOT, python, logs, clock or LAND_EVENING)
+            got = motion_together(ROOT, python, logs, clock or LAND_EVENING, day or LAND_DAY)
             for key, code, said, secs in got:
                 print(f"{'OK ' if code == 0 else 'RED'} {key:<8} {secs:>5.0f} с  {said}")
             print(f"\nразом за {time.monotonic() - t0:.0f} с; журналы: {folder}")
@@ -4487,6 +4738,10 @@ def cmd_motion(argv: list) -> int:
         cmd = [python, wrap, ROOT, clock, *argv]
     else:
         cmd = [python, ROOT / "scripts" / "motion_check.py", *argv]
+    stand = [python, ROOT / "scripts" / "motion_check.py", *(["--clock", clock] if clock else []), *argv]
+    refused = stand_ready(stand, ROOT)
+    if refused is not None:
+        return refused
     what = " ".join(["motion", *([f"--clock {clock}"] if clock else []), *map(str, argv)])
     return heavy_run(what, not nowait, lambda: run(cmd))
 

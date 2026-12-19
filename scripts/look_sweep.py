@@ -323,8 +323,11 @@ def main() -> int:
                          f"с --grid — {GRID_CLOCK}")
     ap.add_argument("--out", default=str(OUT), help="папка снимков")
     ap.add_argument("--debug-port", type=int, default=PORT, metavar="N", help="порт отладки Edge")
+    ap.add_argument("--ready", action="store_true", help="только сверить условия и паспорт «до», без съёмки")
     a = ap.parse_args()
     root = pathlib.Path(a.out)
+    if a.compare and a.ready:
+        return 0
     if a.compare:
         return compare(*a.compare, root=root, commit=a.base_commit)
     if not a.tag:
@@ -359,6 +362,8 @@ def main() -> int:
             return refused(why, root / a.against)
         clock = f"{at:%Y-%m-%d %H:%M}" if at else "настоящие"
         print(f"«до» — {root / a.against}: сетка {grids}, стили {','.join(styles)}, меню {menu}, часы {clock}")
+    if a.ready:
+        return 0
     for grid in grids:
         shoot(a.tag, styles, only, menu=menu, font=font, grid=grid, at=at, port=a.debug_port, root=root)
     return compare(a.against, a.tag, root, a.base_commit) if a.against else 0
