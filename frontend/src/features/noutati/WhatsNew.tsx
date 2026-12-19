@@ -105,7 +105,11 @@ function WhatsNewDialog({ mode, model, nav, onClose }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const next = useRef<Mode | null>(null)
   const { leave } = useDialogLeave(ref, () => onClose(next.current))
-  useEffect(() => showDialog(ref.current), [])
+  useEffect(() => {
+    showDialog(ref.current)
+    /* фокус на главной кнопке, как у окна подтверждения: Enter закрывает, крестик без кольца */
+    ref.current?.querySelector<HTMLElement>('.dp-nou-foot .savebtn')?.focus()
+  }, [])
   const go = (to: Mode | null) => {
     next.current = to
     leave()

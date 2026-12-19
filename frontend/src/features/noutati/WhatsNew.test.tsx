@@ -80,6 +80,7 @@ describe('окно «Ce e nou» после обновления', () => {
     const links = within(d).getAllByRole('link')
     expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([['Programări', '/admin/all?full=1']])
     expect(d.querySelector('h3')).toBeNull()
+    expect(document.activeElement).toBe(within(d).getByRole('button', { name: 'Am înțeles' }))
   })
 
   it('без вошедшего (ключ сервера, демо) не спрашивает и не встаёт', async () => {
@@ -206,6 +207,7 @@ describe('окно «Ce e nou» после обновления', () => {
     await wait(10)
     const d = screen.getByRole('dialog', { name: 'Ce e nou în DentPilot' })
     expect(d.classList.contains('all')).toBe(true)
+    expect(document.activeElement).toBe(within(d).getAllByRole('button', { name: 'Închide' }).at(-1))
     expect(get).toHaveBeenLastCalledWith('/noutati?all=1', expect.anything())
     const rows = [...d.querySelectorAll('.dp-nou-side button')]
     expect(rows.map((b) => b.textContent)).toEqual(['2.31.0instalată18 decembrie 2026', '2.30.013 decembrie 2026'])
