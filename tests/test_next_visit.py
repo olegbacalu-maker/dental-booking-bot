@@ -261,8 +261,8 @@ def _clinic(c: Client, **over) -> str:
 def suite_wa(res: Result) -> None:
     """Текст для WhatsApp: оба языка, адрес по языку, без адреса, кому кнопка, права врача."""
     when = datetime(2026, 12, 3, 14, 30, tzinfo=TZ)                    # четверг
-    res.check("словарь: подстановки — клиника, день, дата, час, адрес, телефон",
-              wa_text.PLACEHOLDERS, ("clinica", "ziua", "data", "ora", "adresa", "telefon"))
+    res.check("словарь: подстановки — клиника, день, дата, час, новый час опоздания, адрес, телефон",
+              wa_text.PLACEHOLDERS, ("clinica", "ziua", "data", "ora", "ora_noua", "adresa", "telefon"))
     m = wa_text.message("ro", "Zâmbet Dent", {"ro": "str. Ștefan cel Mare 12", "ru": ""}, "", when)
     res.check("чистая сборка: «Clinica» дописана, телефона клиники нет — строки «Telefon» нет",
               (m["text"], m["no_address"]),

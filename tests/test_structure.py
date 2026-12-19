@@ -3048,7 +3048,7 @@ def suite(res: Result) -> None:
     # дописали бы строкой мимо словаря.
     bad, allowed, holes, found = [], set(), [], set()
     wa_tree = by_path.get("app/core/wa_text.py")
-    wa_dicts = {"TEXTS", "ADDRESS_LINE", "PHONE_LINE"}
+    wa_dicts = {"TEXTS", "ADDRESS_LINE", "PHONE_LINE", "LATE_TEXTS"}
     for n in _walk(wa_tree) if wa_tree else ():
         if not isinstance(n, ast.Assign):
             continue
@@ -3075,11 +3075,14 @@ def suite(res: Result) -> None:
     hit = sorted(allowed & forbidden)
     res.ok("белый список WhatsApp без врача, услуги и имени", bool(allowed) and not hit,
            "PLACEHOLDERS текста WhatsApp легализует данные о здоровье: " + ", ".join(hit))
-    wa_args = {"lang", "clinic", "address", "phone", "start"}
-    build = [n for n in _walk(wa_tree) if isinstance(n, ast.FunctionDef) and n.name == "message"] if wa_tree else []
-    extra = sorted({a.arg for f in build for a in f.args.args + f.args.kwonlyargs} - wa_args)
-    res.ok("сборка текста WhatsApp знает о визите только время", bool(build) and not extra,
-           "wa_text.message не найдена или принимает лишнее о визите: " + ", ".join(extra))
+    wa_args = {"message": {"lang", "clinic", "address", "phone", "start"},
+               "late_message": {"lang", "clinic", "phone", "start", "late"}}
+    build = {n.name: n for n in _walk(wa_tree) if isinstance(n, ast.FunctionDef) and n.name in wa_args} if wa_tree else {}
+    extra = sorted(f"{name}({a.arg})" for name, f in build.items() for a in f.args.args + f.args.kwonlyargs
+                   if a.arg not in wa_args[name])
+    lost = sorted(set(wa_args) - set(build))
+    res.ok("сборка текста WhatsApp знает о визите только время", not lost and not extra,
+           "wa_text: сборки не найдены " + ", ".join(lost) + "; принимают лишнее о визите: " + ", ".join(extra))
 
     # ---- «мало SMS» — одно правило по штукам ----
     # Два порога одного состояния расходятся молча: пороги читает только `sms_loop.low_limit`, состояние — `low`.

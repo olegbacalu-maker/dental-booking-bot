@@ -396,6 +396,67 @@
  }
  @container (max-width:89px){.gh-doc .nm a{font-size:var(--fs-m)}}
  .gh-doc .track i{display:block;height:100%;background:var(--teal)}
+ /* врач опаздывает: «+N min» на месте «liber HH:MM» — пока он не нагнал, свободного часа у него нет */
+ .gh-doc .dc-load:has(.dc-late) .dc-free{display:none}
+ .gh-doc .dc-late{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:2px;white-space:nowrap;
+   color:var(--amber-t);font-weight:700;border-radius:var(--r-xs)}
+ .gh-doc .dc-late svg{width:11px;height:11px;flex:none}
+ .gh-doc .dc-late:hover{text-decoration:underline}
+ .gh-doc .dc-late:focus-visible,.gh-doc .dc-late-ask:focus-visible{box-shadow:var(--ring)}
+ .gh-doc .dc-load .mt~.dc-late::before{content:'· ';color:var(--text3);font-weight:400}
+ .gh-doc .dc-late-ask{all:unset;cursor:pointer;display:inline-flex;vertical-align:-2px;margin-left:4px;color:var(--text3);
+   opacity:0;border-radius:var(--r-xs)}
+ .gh-doc .dc-late-ask svg{width:12px;height:12px}
+ .gh-doc:hover .dc-late-ask,.gh-doc .dc-late-ask:focus-visible{opacity:1}
+ @container (max-width:129px){.gh-doc .dc-load .mt~.dc-late::before{content:none}.gh-doc .dc-late-u{display:none}
+   .gh-doc .dc-late svg{display:none}}
+ dialog.dp-late{width:500px}
+ .dp-late .lt-how{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp-2);font-weight:600}
+ .dp-late .lt-how small{font-size:var(--fs-s);color:var(--amber-t)}
+ .dp-late .lt-steps{display:flex;flex-wrap:wrap;gap:6px}
+ .dlg-form .lt-steps button,.dlg-form .lt-steps button:hover{height:30px;padding:0 12px;border:1px solid var(--line);
+   border-radius:var(--r-pill);background:var(--panel);color:var(--text2);box-shadow:none;transform:none;
+   font-size:var(--fs-s);font-weight:600;font-variant-numeric:tabular-nums}
+ .dlg-form .lt-steps button:hover{border-color:var(--teal)}
+ .dlg-form .lt-steps button[aria-pressed="true"]{border-color:var(--teal-d);background:var(--teal-soft);color:var(--teal-d)}
+ .dp-late .lt-h{margin:4px 0 0;font-size:var(--fs-xs);font-weight:600;letter-spacing:.04em;text-transform:uppercase;
+   color:var(--text3)}
+ .dp-late .lt-h b{color:var(--text)}
+ /* высота списка постоянна: смена ступени меняет число строк, окно под рукой не прыгает */
+ .dp-late .lt-list{display:flex;flex-direction:column;height:186px;overflow-y:auto;border:1px solid var(--line);
+   border-radius:var(--r-ctl)}
+ .dp-late .lt-row{flex:none;display:flex;align-items:center;gap:var(--sp-2);height:46px;box-sizing:border-box;
+   padding:0 8px;border-top:1px solid var(--line2)}
+ .dp-late .lt-row:first-child{border-top:0}
+ .dp-late .lt-t{flex:0 0 40px;font-weight:600;font-variant-numeric:tabular-nums}
+ .dp-late .lt-b{flex:1;min-width:0;display:flex;flex-direction:column}
+ .dp-late .lt-b b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .dp-late .lt-b small{font-size:var(--fs-xs);color:var(--text2);font-variant-numeric:tabular-nums}
+ .dp-late .lt-at{flex:none;color:var(--amber-t);font-weight:600;font-variant-numeric:tabular-nums}
+ .dlg-form button.lt-copy,.dlg-form button.lt-copy:hover{flex:none;height:30px;padding:0 10px;border:1px solid var(--line);
+   border-radius:var(--r-pill);background:var(--panel);color:var(--text);box-shadow:none;transform:none;
+   display:inline-grid;align-items:center;font-size:var(--fs-s);font-weight:600}
+ .dlg-form button.lt-copy:hover:not(:disabled){border-color:var(--teal)}
+ .dlg-form button.lt-copy:disabled{cursor:default}
+ .dlg-form button.lt-copy.ok{border-color:var(--green-t);color:var(--green-t)}
+ .dlg-form button.lt-copy.fail{border-color:var(--red-t);color:var(--red-t)}
+ /* три подписи друг на друге: ширина по самой длинной с первого кадра — «Copiat» не двигает строку */
+ .dlg-form button.lt-copy>span{grid-area:1/1;display:inline-flex;align-items:center;justify-content:center;gap:4px}
+ .dlg-form button.lt-copy>span:not(.on){visibility:hidden}
+ .dlg-form button.lt-copy svg{width:14px;height:14px}
+ .dp-late .lt-here{flex:none;font-size:var(--fs-xs);font-weight:600;color:var(--amber-t)}
+ .dp-late .lt-nopid{flex:none;font-size:var(--fs-xs);color:var(--text3)}
+ .dp-late .lt-note{margin:0;min-height:1.45em;font-size:var(--fs-s);line-height:1.45;color:var(--text2)}
+ .dp-late .lt-empty{margin:auto;padding:0 var(--sp-3);text-align:center;font-size:var(--fs-s);color:var(--text2)}
+ .dp-late .lt-msg{padding:8px 10px;border-radius:var(--r-ctl);background:var(--fill)}
+ .dp-late .lt-msg.off{visibility:hidden}
+ .dp-late .lt-msg small{font-size:var(--fs-xs);color:var(--text3)}
+ .dp-late .lt-msg p{margin:2px 0 0;height:5.8em;overflow-y:auto;white-space:pre-line;font-size:var(--fs-s);line-height:1.45}
+ .dp-late .lt-keep{margin:0;font-size:var(--fs-xs);color:var(--text3)}
+ .fl-note .fl-late{all:unset;cursor:pointer;margin-left:6px;padding:0 6px;border-radius:var(--r-pill);
+   background:var(--amber-t);color:var(--on-solid);font-weight:700;font-size:var(--fs-xs);line-height:16px}
+ .fl-note .fl-late:hover{filter:brightness(.92)}
+ .fl-note .fl-late:focus-visible{box-shadow:var(--ring)}
  /* не работает в этот день: полоса во всю высоту с подписью сверху вниз */
  .gridhead .gh-doc.strip,.gridbody .gcol.strip{flex:0 0 36px}
  .gh-doc.strip{align-items:center;justify-content:flex-start;padding-top:10px;background:transparent}

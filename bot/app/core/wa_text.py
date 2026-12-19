@@ -13,16 +13,23 @@
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from .sms_plan import clinic_label, render
 
-PLACEHOLDERS = ("clinica", "ziua", "data", "ora", "adresa", "telefon")
+PLACEHOLDERS = ("clinica", "ziua", "data", "ora", "ora_noua", "adresa", "telefon")
 LANGS = ("ro", "ru")
 
 TEXTS = {
     "ro": "Bună ziua! Vă așteptăm la {clinica} {ziua}, {data}, la ora {ora}.",
     "ru": "Здравствуйте! {clinica} ждёт вас {ziua}, {data}, в {ora}.",
+}
+# врач опаздывает: новый час «около», а не число минут — точной цифры клиника не знает
+LATE_TEXTS = {
+    "ro": "Bună ziua! Programarea dvs. de azi la {clinica}, ora {ora}, va începe cu o mică întârziere — "
+          "în jurul orei {ora_noua}. Ne cerem scuze!",
+    "ru": "Здравствуйте! Ваш приём сегодня в {clinica} в {ora} начнётся немного позже — около {ora_noua}. "
+          "Приносим извинения!",
 }
 # адрес и телефон — своими строками: WhatsApp делает их нажимаемыми
 ADDRESS_LINE = {"ro": "\nAdresa: {adresa}", "ru": "\nАдрес: {adresa}"}
@@ -82,3 +89,17 @@ def message(lang, clinic: str, address, phone: str, start: datetime) -> dict:
         "telefon": tel,
     })
     return {"text": text, "lang": lang, "no_address": not addr}
+
+
+def late_message(lang, clinic: str, phone: str, start: datetime, late: int) -> dict:
+    """Сообщение «визит в `start` начнётся около `start` + `late` минут»; адреса нет — человек уже в пути."""
+    lang = lang_of(lang)
+    tel = " ".join((phone or "").split())
+    text = render(LATE_TEXTS[lang] + (PHONE_LINE[lang] if tel else ""), {
+        "clinica": clinic_label(clinic, lang),
+        "ora": start.strftime("%H:%M"),
+        "ora_noua": (start + timedelta(minutes=late)).strftime("%H:%M"),
+        "telefon": tel,
+    })
+    return {"text": text, "lang": lang}
+

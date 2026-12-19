@@ -14,6 +14,7 @@ import { settleTile, useTileFx } from './tileFx'
 import { freeSpans, hourLabel, spanAt, startIn, type FreeSpan } from './slot'
 import { freeFrom, freeStart } from './free'
 import { roomChip, splitName } from './docHead'
+import { LateMark } from './Late'
 import { cellAtY, CONTROL, dragOf, dropMinute, endOf, hasControl, hhmm, laneEdges, lanesOf, mainLanes, ROOM_TAG_W, roomTag, type CellRect,
   type Drag, type Occupies, type Room, type Target } from './move'
 import { controlLanes, isControlLane, laneAtCol, laneCss, laneVars, spanAt as laneSpanAt, tileBox, wholeSpan,
@@ -621,6 +622,7 @@ function DocCard({ col, date, hours, from, today }: {
             <small className="dc-load">
               <span className="mt" title={visits}>{col.orphan ? visits : col.count}</span>
               {!col.orphan && <span className={`dc-free${at === null ? ' full' : ''}`}>{free}</span>}
+              {today && col.id && !col.orphan && <LateMark dk={col.id} who={last} blocks={col.blocks} now={from} />}
             </small>
             {col.relink && <Relink relink={col.relink} date={date} />}
           </div>
