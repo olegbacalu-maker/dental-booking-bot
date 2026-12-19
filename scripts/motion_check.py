@@ -3683,13 +3683,7 @@ def clock_at(hhmm: str) -> datetime:
 
 
 def main(argv: list[str]) -> int:
-    """Разбор ключей; с `--clock` весь прогон — под поддельными часами.
-
-    Часы одни у трёх сторон, иначе они разойдутся и проверка увидит не тот час: серверы —
-    `harness.Clock` (каждый `Server`, стартовавший внутри блока, читает сдвиг из файла),
-    стенд — своё имя `datetime` модуля (граница шага стартов, «сейчас» засева, день записи),
-    Edge — подмена `Date` на каждой новой странице (минуты потока, линия «сейчас»).
-    Сдвиг от настоящих часов постоянный: часы идут, начавшись с назначенного часа."""
+    """Разбор ключей; `--clock` — одни часы у серверов, стенда и Edge, иначе проверка увидит не тот час."""
     global datetime
     ap = argparse.ArgumentParser()
     ap.add_argument("--pair", action="store_true")
@@ -3698,7 +3692,8 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--only", default="")
     # порт отладки Edge: названный — только он (занят — отказ словами), без ключа — любой свободный
     ap.add_argument("--debug-port", type=int, default=None, metavar="N")
-    ap.add_argument("--clock", default="", metavar="HH:MM")
+    ap.add_argument("--clock", default="", metavar="HH:MM",
+                    help="поддельный час сегодня у серверов, стенда и Edge; часы идут от него")
     ap.add_argument("--ready", action="store_true")
     a = ap.parse_args(argv)
     # порт 0 система принимает как «любой», и Edge поднимался без отладки: стенд падал «Edge не поднял страницу»
