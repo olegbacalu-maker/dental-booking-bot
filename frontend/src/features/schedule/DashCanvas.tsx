@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { beforeFull } from '../../app/full'
 import { AppLink } from '../../components/AppLink'
 import { noteOrigin } from '../../components/dialog'
@@ -14,8 +14,10 @@ import { settleTile, useTileFx } from './tileFx'
 import { freeSpans, hourLabel, spanAt, startIn, type FreeSpan } from './slot'
 import { freeFrom, freeStart } from './free'
 import { roomChip, splitName } from './docHead'
-import { cellAtY, CONTROL, dragOf, dropMinute, endOf, hasControl, hhmm, laneEdges, lanesOf, mainLanes, roomTag, type CellRect,
+import { cellAtY, CONTROL, dragOf, dropMinute, endOf, hasControl, hhmm, laneEdges, lanesOf, mainLanes, ROOM_TAG_W, roomTag, type CellRect,
   type Drag, type Occupies, type Room, type Target } from './move'
+import { controlLanes, isControlLane, laneAtCol, laneCss, laneVars, spanAt as laneSpanAt, tileBox, wholeSpan,
+  type LaneBox, type LaneSpan, type LaneTileAt, type LaneX } from './controlLanes'
 
 /* Канва панели дня. Тащится любой блок с `movable` сервера: одни визиты отняли бы перенос блокировки обеда.
    Классы `.gridbody`, `.gcol`, `.gcell`, `.gappt`, `.nowline` держат перенос, пересчёт высоты и стенды. */
@@ -43,7 +45,7 @@ const T = {
   noAppts: 'Nicio programare în această zi',
   room: 'Cabinetul',
   control: 'Control',
-  main: 'Principal',
+  ctlEdge: 'Control — a doua programare în paralel',
   rooms: 'Cabinetele',
   zoom: 'Scara grilei',
   zoomIn: 'Mărește grila',
@@ -131,6 +133,9 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
   useFlip(body, model, '.gappt', '--dur', settleTile)
   /* отклик блоков на курсор и перенос, очередь появления на открытии дня */
   useTileFx(body, model.empty ? '' : model.date)
+  const cellH = useCellPx(body, model.hours.length, scale.cell, refit)
+  const colPx = useColPx(body, model.columns.map((c) => (isStrip(c) ? 's' : 'c')).join(''))
+  const whole = useWhole(drag !== null)
 
   if (model.empty) {
     return (
@@ -195,12 +200,14 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
           /* у врача с несколькими кабинетами свободное, щелчок и бросок считаются внутри дорожки */
           const rooms = col.rooms ?? NO_ROOMS
           const n = rooms.length > 1 ? rooms.length : 1
-          /* у врача с дорожкой Control дорожки неравные: края — доли ширины колонки */
           const ctl = hasControl(rooms)
           const mains = mainLanes(rooms).length
           const edges = laneEdges(rooms)
+          /* у врача с Control колонка делится по времени: где плитки совпали — 52/48, иначе Control — кромка */
+          const geo = ctl && model.base_min !== null
+            ? ctlGeo(col.blocks, rooms, cellH, model.base_min, model.hours.length, whole) : null
           const realBy = lanesOf(col.blocks, rooms)
-          const seenBy = lanesOf(drawn(col.blocks), rooms)
+          const seenBy = lanesOf(drawn(col.blocks, geo), rooms)
           /* щелчок по занятой основной дорожке ищет свободную среди ОСНОВНЫХ: в Control
              запись попадает только щелчком по самой полосе Control */
           const mainIdx = rooms.map((r, i) => (r.control ? -1 : i)).filter((i) => i >= 0)
@@ -208,8 +215,8 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
           <div key={col.key} className="gcol" {...(col.id ? { 'data-dk': col.id } : {})}
             {...(n > 1 ? { 'data-lanes': n } : {})}
             {...(ctl ? { 'data-ctl': '' } : {})}
-            {...(drag && col.id ? dropZone(col.id, drag.grab ?? 0, scale.snap, rooms, onHover, onDrop) : {})}>
-            {ctl && <LaneLines edges={edges} rooms={rooms} />}
+            {...(drag && col.id ? dropZone(col.id, drag.grab ?? 0, scale.snap, rooms, onHover, onDrop, geo) : {})}>
+            {geo && <CtlLanes geo={geo} base={model.base_min ?? 0} />}
             {col.cells.map((open, i) => {
               /* закрытая — без `data-h` (куда не записать, туда не перенести): признак один на класс, data-h и
                  нажатие, иначе ячейка выглядит открытой и молчит; у сироты врача нет — `cells` пусты и у сервера */
@@ -234,19 +241,26 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
               const li = seen.findIndex((s) => s.length > 0)
               const first = li >= 0 ? seen[li]![0] : undefined
               const low = first ? thin(first, scale.cell || CELL_MIN) : ''
+              const frame = first && geo ? geo.frame(h * 60 + first.from, li) : null
               return (
                 <button key={h} type="button" data-h={h} data-hh={hh}
                   data-free={!first ? 'none' : n === 1 && first.to - first.from === 60 ? 'all' : 'part'}
                   {...(low ? { 'data-thin': low } : {})}
-                  className="gcell" style={first ? spanVars(first, li, edges) : undefined}
+                  {...(frame?.edge ? { 'data-edge': '' } : {})}
+                  className="gcell"
+                  style={first ? (frame ? frameVars(first, frame.box) : spanVars(first, li, edges)) : undefined}
                   aria-label={`${T.book} ${col.name} ${T.at} ${hh}`}
                   disabled={real.every((s) => !s.length)}
-                  onMouseMove={n > 1 || (seen[0]?.length ?? 0) > 1
-                    ? (e) => aim(e.currentTarget, e.clientX, e.clientY, seen, edges) : undefined}
+                  onMouseMove={geo
+                    ? (e) => aimCtl(e.currentTarget, e.clientX, e.clientY, seen, h, geo)
+                    : n > 1 || (seen[0]?.length ?? 0) > 1
+                      ? (e) => aim(e.currentTarget, e.clientX, e.clientY, seen, edges) : undefined}
                   onClick={(e) => {
                     const at = e.detail ? minuteIn(e.currentTarget, e.clientY) : null
                     /* дорожка под щелчком; в занятой и с клавиатуры — первая свободная */
-                    let lane = e.detail && n > 1 ? laneIn(e.currentTarget, e.clientX, edges) : -1
+                    let lane = !e.detail || n < 2 ? -1
+                      : geo ? geo.laneAt(e.currentTarget, e.clientX, h * 60 + (at ?? 0))
+                        : laneIn(e.currentTarget, e.clientX, edges)
                     if (ctl) {
                       if (lane < 0 || (!rooms[lane]?.control && !real[lane]?.length)) {
                         lane = mainIdx.find((i) => (real[i]?.length ?? 0) > 0) ?? mainIdx[0] ?? 0
@@ -268,19 +282,23 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
               <div className="gdrop" data-at={hhmm(Number(dropAt))} style={{
                 top: `calc(${(Number(dropAt) - model.base_min) / 60}*var(--cell))`,
                 height: `calc(${drag.dur / 60}*var(--cell))`,
-                ...(n > 1 && dropLane ? laneBox(Number(dropLane), edges) : {}),
+                ...(n > 1 && dropLane
+                  ? geo ? laneCss(geo.whole.lanes[Number(dropLane)]!) : laneBox(Number(dropLane), edges) : {}),
               }} />
             )}
-            {col.blocks.map((b) => (
-              <Block key={b.id} block={b} waitTick={waitTick} dk={col.id ?? ''}
-                {...(ctl ? { edges } : {})}
+            {col.blocks.map((b) => {
+              const at = geo?.place(b)
+              const w = at ? at.w.f * (colPx - 8) + at.w.px : (colPx - 8) / Math.max(1, b.of) - 2
+              return <Block key={b.id} block={b} waitTick={waitTick} dk={col.id ?? ''}
+                box={at?.box} hmin={at?.hmin}
                 onCard={onCard} onCardMenu={onCardMenu} onNote={onNote} onDrag={onDrag}
-                fresh={fresh.has(b.id)} moved={moved.has(b.id)} vin={vin.has(b.id)} lanes={mains > 1} odo={odo}
+                fresh={fresh.has(b.id)} moved={moved.has(b.id)} vin={vin.has(b.id)}
+                tagged={mains > 1 && (colPx <= 0 || w >= ROOM_TAG_W)} odo={odo}
                 /* полоса Control места у основной дорожки не отнимает: факты — пока основная одна; лист
                    бланков едет в блоке — у любой дорожки и на любой сетке */
                 facts={mains > 1 || (b.kind === 'appt' && b.room_id === CONTROL) ? undefined : facts?.[String(b.id)]}
                 docs={b.kind === 'appt' ? b.docs : undefined} date={model.date} />
-            ))}
+            })}
           </div>
           )
         })}
@@ -302,15 +320,104 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
 
 /** Блоки колонки с длиной, какой они НАРИСОВАНЫ: короткий визит дотянут ниже
  *  своих минут, и ячейка под хвостом щелчка не получит. */
-function drawn(blocks: DashBlock[]): Occupies[] {
-  return blocks.map((b) => ({
-    id: b.id, min: b.min, busy: b.busy,
-    dur: Math.max(b.dur || 60, Math.round(b.height * 60)),
-    ...(b.kind === 'appt' && b.room_id !== undefined ? { room_id: b.room_id } : {}),
-  }))
+function drawn(blocks: DashBlock[], geo: CtlGeo | null = null): Occupies[] {
+  return blocks.map((b) => {
+    const t = geo?.tiles.get(b.id)
+    return {
+      id: b.id, min: b.min, busy: b.busy,
+      dur: t && geo!.ctlTile(b) ? t.to - t.from : Math.max(b.dur || 60, Math.round(b.height * 60)),
+      ...(b.kind === 'appt' && b.room_id !== undefined ? { room_id: b.room_id } : {}),
+    }
+  })
 }
 
 const NO_ROOMS: readonly Room[] = []
+
+/** Геометрия колонки врача с Control на этот рендер: отрезки по времени, место плитки, дорожка под курсором. */
+interface CtlGeo {
+  spans: LaneSpan[]
+  tiles: Map<number, LaneTileAt>
+  /** Весь день делением: по нему решают бросок и его рамка. */
+  whole: LaneSpan
+  ctlTile: (b: DashBlock) => boolean
+  /** `w` — ширина плитки в краях `LaneX` (f·W + px), для решений по пикселям. */
+  place: (b: DashBlock) => { box: { left: string; width: string }; w: LaneX; hmin?: number }
+  laneAt: (el: HTMLElement, x: number, min: number) => number
+  frame: (min: number, lane: number) => { box: LaneBox; edge: boolean } | null
+}
+
+function ctlGeo(blocks: DashBlock[], rooms: readonly Room[], cellPx: number, base: number, hours: number,
+  whole: boolean): CtlGeo {
+  const day = { from: base, to: base + hours * 60 }
+  const m = controlLanes(blocks, rooms, cellPx, day)
+  const all = wholeSpan(rooms, day)
+  const spans = whole ? [all] : m.spans
+  const spanOf = (min: number) => (whole ? 0 : laneSpanAt(spans, Math.min(Math.max(min, day.from), day.to - 1)))
+  const ctlTile = (b: DashBlock) => b.kind === 'appt' && b.room_id === CONTROL
+  return {
+    spans, tiles: m.tiles, whole: all, ctlTile,
+    place: (b) => {
+      const t = m.tiles.get(b.id)
+      const span = spans[t ? (whole ? 0 : t.span) : spanOf(b.min)] ?? all
+      const tb = tileBox(span, b.col, b.of)
+      const box = laneCss(tb)
+      const w = { f: tb.to.f - tb.from.f, px: tb.to.px - tb.from.px - 2 }
+      return t && ctlTile(b) ? { box, w, hmin: t.to - t.from } : { box, w }
+    },
+    laneAt: (el, x, min) => {
+      const r = el.getBoundingClientRect()
+      const span = spans[spanOf(min)]
+      return span && r.width > 0 ? laneAtCol(span, x - r.left, r.width) : -1
+    },
+    frame: (min, lane) => {
+      const box = spans[spanOf(min)]?.lanes[lane]
+      if (!box) return null
+      return { box, edge: isControlLane(box) && !(spans[spanOf(min)]?.split ?? false) }
+    },
+  }
+}
+
+/** Высота часа в пикселях: при подгоне под окно её знает только CSS (`useFitGrid` ставит `--cell`). */
+function useCellPx(body: React.RefObject<HTMLDivElement | null>, hours: number, fixed: number, refit: unknown): number {
+  const [px, setPx] = useState(fixed || CELL_MIN)
+  useLayoutEffect(() => {
+    const read = () => {
+      const v = parseFloat(body.current?.style.getPropertyValue('--cell') ?? '')
+      if (v > 0) setPx(v)
+    }
+    read()
+    window.addEventListener('resize', read)
+    return () => window.removeEventListener('resize', read)
+  }, [body, hours, fixed, refit])
+  return fixed || px
+}
+
+/** Ширина колонки врача с кабинетами (они одной ширины); 0 — не измерена, метки кабинетов остаются. */
+function useColPx(body: React.RefObject<HTMLDivElement | null>, layout: string): number {
+  const [px, setPx] = useState(0)
+  /* число колонок и полосы выходных врачей меняют ширину колонок при том же окне */
+  useLayoutEffect(() => {
+    const read = () => setPx(body.current?.querySelector<HTMLElement>('.gcol[data-lanes]')?.clientWidth ?? 0)
+    read()
+    const el = body.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(read)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [body, layout])
+  return px
+}
+
+/* дорожка Control встаёт целиком кадром позже хвата: в сам миг хвата плитка под курсором и её копия не меняются */
+function useWhole(on: boolean): boolean {
+  const [whole, setWhole] = useState(false)
+  useEffect(() => {
+    if (!on) return
+    const id = requestAnimationFrame(() => setWhole(true))
+    return () => { cancelAnimationFrame(id); setWhole(false) }
+  }, [on])
+  return on && whole
+}
 
 function spanVars(s: FreeSpan, lane: number, edges: number[]): React.CSSProperties {
   return { '--ft': s.from / 60, '--fb': 1 - s.to / 60,
@@ -327,6 +434,30 @@ function laneIn(el: HTMLElement, x: number, edges: number[]): number {
   return Math.max(0, Math.min(n - 1, i < 0 ? n - 1 : i))
 }
 
+function frameVars(s: FreeSpan, box: LaneBox): React.CSSProperties {
+  return { '--ft': s.from / 60, '--fb': 1 - s.to / 60, ...laneVars(box) } as React.CSSProperties
+}
+
+/* `aim` колонки с Control: дорожка под курсором — в отрезке времени под ним; на кромке рамка — сама кромка */
+function aimCtl(el: HTMLElement, x: number, y: number, lanes: FreeSpan[][], h: number, geo: CtlGeo): void {
+  const at = minuteIn(el, y)
+  if (at === null) return
+  let lane = geo.laneAt(el, x, h * 60 + at)
+  if (lane < 0 || !lanes[lane]?.length) lane = lanes.findIndex((s) => s.length > 0)
+  const s = lane < 0 ? null : spanAt(lanes[lane] ?? [], at)
+  const f = s ? geo.frame(h * 60 + s.from, lane) : null
+  if (!s || !f) return
+  el.style.setProperty('--ft', String(s.from / 60))
+  el.style.setProperty('--fb', String(1 - s.to / 60))
+  for (const [k, v] of Object.entries(laneVars(f.box))) el.style.setProperty(k, String(v))
+  el.toggleAttribute('data-edge', f.edge)
+  if (f.edge) el.title = T.ctlEdge
+  else el.removeAttribute('title')
+  const low = thin(s, el.offsetHeight)
+  if (low) el.dataset.thin = low
+  else delete el.dataset.thin
+}
+
 function laneBox(lane: number, edges: number[]): React.CSSProperties {
   const n = edges.length - 1
   const a = edges[lane] ?? 0
@@ -340,17 +471,21 @@ function laneBox(lane: number, edges: number[]): React.CSSProperties {
     width: `calc(${w}*(100% - 8px) - 2px)` }
 }
 
-/** Линии между дорожками и подложка полосы Control (у колонки с Control). */
-function LaneLines({ edges, rooms }: { edges: number[]; rooms: readonly Room[] }) {
+/** Кромка Control вне совпадений и линии между кабинетами — по отрезкам времени колонки. */
+function CtlLanes({ geo, base }: { geo: CtlGeo; base: number }) {
   return (
     <>
-      {rooms.map((r, i) => (r.control
-        ? <i key={r.id} className="gctl-bg" aria-hidden="true"
-            style={{ left: `${(edges[i] ?? 0) * 100}%` }} />
-        : null))}
-      {edges.slice(1, -1).map((e) => (
-        <i key={e} className="glane-line" aria-hidden="true" style={{ left: `${e * 100}%` }} />
-      ))}
+      {geo.spans.map((s) => {
+        const v = { top: `calc(${(s.from - base) / 60}*var(--cell))`, height: `calc(${(s.to - s.from) / 60}*var(--cell))` }
+        const ctl = s.lanes.find(isControlLane)
+        return (
+          <span key={s.from} className={`gctl-span${s.split ? ' split' : ''}`} aria-hidden="true" style={v}>
+            {ctl && <i className="gctl-edge" style={laneCss(ctl, 0)} />}
+            {s.lanes.slice(1).map((l) => (isControlLane(l) ? null
+              : <i key={l.room} className="glane-line" style={{ left: laneCss(l, 0).left }} />))}
+          </span>
+        )
+      })}
     </>
   )
 }
@@ -398,11 +533,16 @@ function aim(el: HTMLElement, x: number, y: number, lanes: FreeSpan[][], edges: 
  * указатель места стоит СНАРУЖИ этого условия.
  */
 function dropZone(dk: string, grab: number, snap: number, rooms: readonly Room[],
-  onHover: (key: string) => void, onDrop: (t: Target) => void) {
+  onHover: (key: string) => void, onDrop: (t: Target) => void, geo: CtlGeo | null) {
   const n = rooms.length > 1 ? rooms.length : 1
   const edges = laneEdges(rooms)
-  const lane = (e: React.DragEvent<HTMLDivElement>) =>
-    n > 1 ? laneIn(e.currentTarget, e.clientX, edges) : -1
+  /* у врача с Control бросок решается по дорожке целиком: она видна, пока визит в руке */
+  const lane = (e: React.DragEvent<HTMLDivElement>) => {
+    if (n < 2) return -1
+    if (!geo) return laneIn(e.currentTarget, e.clientX, edges)
+    const r = e.currentTarget.getBoundingClientRect()
+    return r.width > 0 ? laneAtCol(geo.whole, e.clientX - r.left, r.width) : -1
+  }
   const at = (e: React.DragEvent<HTMLDivElement>) => {
     const rects: CellRect[] = Array.from(
       e.currentTarget.querySelectorAll<HTMLElement>('.gcell[data-h]'),
@@ -452,8 +592,6 @@ function DocCard({ col, date, hours, from, today }: {
   const href = col.id ? `/admin/doctor/${col.id}?date=${date}` : ''
   const face = col.photo ? <img src={col.photo} alt="" /> : col.initials
   const rooms = col.rooms ?? NO_ROOMS
-  const ctl = hasControl(rooms)
-  const edges = ctl ? laneEdges(rooms) : []
   const { last, first } = splitName(col.name)
   const visits = `${col.count} ${col.count === 1 ? T.one : T.many}`
   const tip = [col.title || col.name, col.spec, col.off && !col.orphan ? T.off : '', visits].filter(Boolean).join(' · ')
@@ -468,7 +606,7 @@ function DocCard({ col, date, hours, from, today }: {
   const at = freeFrom(col, hours, from)
   const free = col.off ? T.off : at === null ? T.full : today && at - from < 5 ? T.freeNow : `${T.free} ${hhmm(at)}`
   return (
-    <div className={`gh-doc${ctl ? ' has-ctl' : ''}`} title={tip}>
+    <div className="gh-doc" title={tip}>
       <div className={`dcard${col.off ? ' off' : ''}`}>
         <div className="dc-top">
           {href
@@ -487,17 +625,6 @@ function DocCard({ col, date, hours, from, today }: {
             {col.relink && <Relink relink={col.relink} date={date} />}
           </div>
         </div>
-        {/* подписи дорожек над колонкой: у врача с Control видно, где основная и где полоса */}
-        {ctl && (
-          <div className="dc-lanes" aria-hidden="true">
-            {rooms.map((r, i) => (
-              <span key={r.id} className={r.control ? 'ctl' : undefined}
-                style={{ left: `${(edges[i] ?? 0) * 100}%`, width: `${((edges[i + 1] ?? 1) - (edges[i] ?? 0)) * 100}%` }}>
-                {r.control ? T.control : r.id ? r.name : T.main}
-              </span>
-            ))}
-          </div>
-        )}
         {!col.orphan && (
           <div className="track"
             title={col.occupancy
@@ -525,18 +652,21 @@ function Relink({ relink, date }: { relink: NonNullable<DashColumn['relink']>; d
 }
 
 function Block(
-  { block, waitTick, dk, onCard, onCardMenu, onNote, onDrag, fresh, moved, vin, lanes, odo, facts, docs, date, edges }:
+  { block, waitTick, dk, onCard, onCardMenu, onNote, onDrag, fresh, moved, vin, tagged, odo, facts, docs, date, box, hmin }:
   {
     block: DashBlock; waitTick: number; dk: string
-    /** Края неравных дорожек (колонка с Control); нет — дорожки равные. */
-    edges?: number[] | undefined
+    /** Место в колонке с Control (`ctlGeo`); нет — равные доли `col`/`of`. */
+    box?: { left: string; width: string } | undefined
+    /** Нарисованная длина плитки Control в минутах: не ниже читаемой высоты. */
+    hmin?: number | undefined
     onCard: (id: number) => void; onNote: (id: number) => void
     onCardMenu?: ((id: number, x: number, y: number) => void) | undefined
     onDrag: (d: Drag | null) => void
     fresh: boolean
     moved: boolean
     vin: boolean
-    lanes: boolean
+    /** Метка кабинета: у врача с кабинетами и плитки не уже `ROOM_TAG_W`. */
+    tagged: boolean
     odo: OdoMode
     facts: VisitFacts | undefined
     docs: VisitDoc[] | undefined
@@ -547,15 +677,16 @@ function Block(
   const fx = (fresh ? ' fresh' : '') + (moved ? ' moved' : '') + (vin ? ' vin' : '')
   /* позиция — долями ячейки от сервера (`base_min`), не от индекса часа; у блока короче получаса зазор уже —
      при зазоре длинного от пяти минут не осталось бы ничего */
-  const tight = block.height < 0.5
-  const place = edges ? unequal(block.col, block.of, edges) : {
+  const height = hmin !== undefined ? hmin / 60 : block.height
+  const tight = height < 0.5
+  const place = box ?? {
     left: `calc(${block.col}*(100% - 8px)/${block.of} + 4px)`,
     width: `calc((100% - 8px)/${block.of} - 2px)`,
   }
   /* проценты отступа блока считаются от колонки, как и его ширина: голова фактов меряется от ширины блока */
   const pos = {
     top: `calc(${block.top}*var(--cell) + ${tight ? 1 : 2}px)`,
-    height: `calc(${block.height}*var(--cell) - ${tight ? 2 : 6}px)`,
+    height: `calc(${height}*var(--cell) - ${tight ? 2 : 6}px)`,
     ...place,
     ...(facts ? { '--vf-w': place.width } : {}),
   } as React.CSSProperties
@@ -585,21 +716,8 @@ function Block(
   return <ApptBlock block={block} pos={pos} waitTick={waitTick} onCard={onCard}
     onCardMenu={onCardMenu} grab={grab} fx={fx + (block.room_id === CONTROL ? ' gctl' : '')} facts={facts} docs={docs}
     date={date} vin={vin}
-    /* в полосе Control метка лишняя: полоса подписана в шапке, слово — в подсказке */
-    room={lanes && block.room_id !== CONTROL ? block.room ?? '' : ''} odo={odo} />
-}
-
-
-/** Место блока в неравных дорожках: сервер даёт `col` из `of` равных долей
- *  (`canvas._lane_places`: дорожка × одновременные в ней), здесь — по краям. */
-function unequal(col: number, of: number, edges: number[]): React.CSSProperties {
-  const lanes = edges.length - 1
-  const per = Math.max(1, Math.round(of / lanes))
-  const i = Math.min(lanes - 1, Math.floor(col / per))
-  const j = col - i * per
-  const a = edges[i] ?? 0
-  const w = ((edges[i + 1] ?? 1) - a) / per
-  return { left: `calc(${a + j * w}*(100% - 8px) + 4px)`, width: `calc(${w}*(100% - 8px) - 2px)` }
+    /* у плитки полосы метка кабинета лишняя: «C» уже в строке времени */
+    room={tagged && block.room_id !== CONTROL ? block.room ?? '' : ''} odo={odo} />
 }
 
 
@@ -654,6 +772,7 @@ function ApptBlock(
       {real > 0 && <i className="gtail" style={{ top: `${real}%` }} />}
       {/* обе раскладки сразу, вид выбирает panel.css по `<html data-card>` */}
       <span className="gl1">
+        {block.room_id === CONTROL && <span className="groom gctl-tag" title={T.control}>C</span>}
         <span className="gtm">{block.time}<span className="gte">–{endOf(block.time, block.dur)}</span></span>
         {ck}
         {urgent && <span className="chip urg"><Icon name="excl" />{T.urgent}</span>}
@@ -662,7 +781,7 @@ function ApptBlock(
       </span>
       {ico && <span className="stt"><Icon name={iconName(ico)} /></span>}
       {/* значок «есть комментарий»: текст — в подсказке блока и в карточке */}
-      <b data-t={block.time}>{nest(<>{fx.includes(' gctl') && <span className="groom gctl-tag" title={T.control}>C</span>}{room && <span className="groom" title={`${T.room} ${room}`}>{roomTag(room)}</span>}{nm}{block.earlier?.on && <> <span className="g-early" title={T.early}><Icon name="alarm" /></span></>}{block.source === 'bot' && <> <Icon name="bot" /></>}
+      <b data-t={block.time}>{nest(<>{room &&<span className="groom" title={`${T.room} ${room}`}>{roomTag(room)}</span>}{nm}{block.earlier?.on && <> <span className="g-early" title={T.early}><Icon name="alarm" /></span></>}{block.source === 'bot' && <> <Icon name="bot" /></>}
         {block.comment && <> <Icon name="chat" /></>}</>, facts || pen)}{pen}{facts && <FactStrip x={facts} date={date} line="name" />}</b>
       <small>{nest(<><span className="gt">{block.time}{ck} · {block.dur}′ · </span>{block.service}</>, facts)}{facts && (
         <FactStrip x={facts} date={date} line="service" comment={block.comment} phone={block.phone} />)}</small>

@@ -65,17 +65,20 @@ LANE_ROOMS = [{"name": "Cabinet 1"}, {"name": "Cabinet 2"}]
 # Полоса Control: контроль поверх первого визита врача дорожек
 CONTROL = "~control"
 CONTROL_ROW = ("08:00", "xray", "Proba Control")
-# День врача с одним кабинетом: завершённый визит и новый поверх него делят основную дорожку пополам,
-# с полосой Control — ещё уже (полоса фактов); контроль — поверх визита 09:00; четверть часа — ступень tiny
+CONTROL_MIN_PX, CONTROL_EDGE_PX, ROOM_TAG_W = 34, 8, 128  # controlLanes.ts и move.ts
+# День врача с одним кабинетом: завершённый визит и новый поверх него делят основную дорожку пополам; контроль
+# в их часе делит колонку 52/48 — пара ещё уже (полоса фактов); четверть часа — ступень tiny
 DOC_ROOM = [{"name": "Cabinet 1"}]
 PAIR_ROWS = [(DOC, "10:45", "pain", "Proba Gata", "done"), (DOC, "11:15", "consult", "Proba Peste", ""),
              (DOC, "14:30", "xray", "Proba Sfert", "")]
-DOC_CONTROL = ("09:00", "xray", "Proba Control Doi")
+DOC_CONTROL = ("11:00", "xray", "Proba Control Doi")
 # Узкие карточки обычной колонки: завершённый и сидящий в кресле в одном часе
 NARROW_DOC = "d4"
 NARROW_ROWS = [("12:00", "Proba Gata Ingusta", ("arrived", "done")), ("12:15", "Proba Ingusta", ("arrived",))]
-# Полчаса рядом в дорожке кабинета: срочный ждёт, имени места нет — лист бланков уходит меткой в угол, к знаку срочности
+# Полчаса рядом в дорожке кабинета, контроль в их часе делит колонку: срочный ждёт, имени места нет — лист бланков
+# уходит меткой в угол, к знаку срочности
 URGENT_ROWS = [("16:00", "Proba Gata Urgenta", ("arrived", "done")), ("16:10", "Proba Urgenta", ())]
+URGENT_CONTROL = ("16:00", "xray", "Proba Control Trei")
 
 # Обрезанный текст: за краем блока, внутри своей строки (у строчных высоты нет — только край) и наезд:
 # сетка ужимает строку, элемент вылезает в соседнюю, а края целы — поэтому строки сверяются попарно.
@@ -111,7 +114,7 @@ MEASURE = r"""(() => {
     const gtm = a.querySelector('.gtm'), b = a.querySelector('b');
     const gtmShown = !!gtm && getComputedStyle(gtm).display !== 'none';
     out.push({
-      title: a.getAttribute('title') || '', mode, h: Math.round(r.height * 10) / 10, cut,
+      title: a.getAttribute('title') || '', mode, h: Math.round(r.height * 10) / 10, cut, ctl: a.classList.contains('gctl'),
       odo: shown('.apact'), icon: shown('.stt'), word: shown('.gl1 .stat'),
       nameW: nb && shown('b') ? Math.round(nb.getBoundingClientRect().width) : 0,
       startsWithTime: gtmShown && !!b && gtm.getBoundingClientRect().left <= b.getBoundingClientRect().left,
@@ -286,9 +289,14 @@ LANES = r"""(() => {
       }
     }
     const col = a.closest('.gcol').getBoundingClientRect();
+    const seen = (k) => { if (!k) return false; const s = getComputedStyle(k), b = k.getBoundingClientRect();
+      return s.display !== 'none' && s.visibility !== 'hidden' && b.width > 1
+        && b.left >= r.left - 0.5 && b.right <= r.right + 0.5 && b.top >= r.top - 0.5 && b.bottom <= r.bottom + 0.5; };
+    const sn = a.querySelector('.gsn');
     out.push({ title: a.getAttribute('title') || '', mode, pid: !!t, odo, inside, over,
       ctl: a.classList.contains('gctl'), thin: a.classList.contains('thin'), left: r.left, right: r.right, top: r.top, bottom: r.bottom,
-      cl: col.left, cr: col.right });
+      cl: col.left, cr: col.right, tag: seen(a.querySelector('.gctl-tag')), time: seen(a.querySelector('.gl1 .gtm')),
+      sn: seen(sn) && sn.scrollWidth <= sn.clientWidth + 0.5, room: seen(a.querySelector('b .groom')) });
   }
   return JSON.stringify(out);
 })()"""
@@ -537,7 +545,8 @@ def verdict(view: str, m: dict, rows: list = ROWS) -> list[str]:
             bad.append(f"{who} ({dur}′, {b['mode']}): текст обрезан — {', '.join(b['cut'])}")
         if dur >= 60 and b["mode"] != "full":
             bad.append(f"{who} ({dur}′): сжат в {b['mode']} — полный вид не влез в блок {b['h']}px")
-        if dur <= 30 and b["mode"] == "full":
+        # «полный» Control — две строки в 34 px: его читаемость — утверждения 14–15
+        if dur <= 30 and b["mode"] == "full" and not b["ctl"]:
             bad.append(f"{who} ({dur}′): «полный» в блоке {b['h']}px — сжатие не сработало")
         if view == "time" and b["mode"] in ("slim", "duo") and not b["startsWithTime"]:
             bad.append(f"{who} ({dur}′): сжатая строка «времени впереди» не начинается интервалом")
@@ -763,10 +772,15 @@ def seed_narrow(c: Client, day: str) -> None:
         aid = next(b["id"] for col in canvas["columns"] for b in col["blocks"] if b["kind"] == "appt" and b["name"] == name)
         for to in steps:
             c.post_json(f"/api/schedule/appointments/{aid}/status", {"to": to})
+    at, svc, name = URGENT_CONTROL
+    r = c.post_json("/api/schedule/appointments", {"date": day, "time": at, "doctor": LANES_DOC, "service": svc,
+                                                   "name": name, "phone": "069999003", "room": CONTROL})
+    if not r.msg.startswith("ok"):
+        raise SystemExit(f"контроль узкой пары не лёг: {r.msg}")
 
 
 def verdict_control(lanes: list) -> list[str]:
-    """Утверждения 14–15: полоса Control рядом с дорожками кабинетов."""
+    """Утверждения 14–15: полоса Control рядом с дорожками кабинетов — деление, кромка, плитка 34 px."""
     ctl = [b for b in lanes if b["ctl"]]
     main = [b for b in lanes if not b["ctl"]]
     if len(ctl) != 1:
@@ -775,12 +789,21 @@ def verdict_control(lanes: list) -> list[str]:
     bad = [f"кабинеты: {x}" for x in verdict_lanes(main)]
     if c["left"] < c["cl"] - 0.5 or c["right"] > c["cr"] + 0.5:
         bad.append("блок Control за краем колонки")
+    if c["bottom"] - c["top"] < CONTROL_MIN_PX - 0.5:
+        bad.append(f"плитка Control ниже {CONTROL_MIN_PX} px ({c['bottom'] - c['top']:.1f})")
+    if not (c["tag"] and c["time"] and c["sn"]):
+        bad.append(f"плитка Control не читается: «C» {c['tag']}, время {c['time']}, фамилия целиком {c['sn']}")
+    edge = c["cr"] - 4 - CONTROL_EDGE_PX
     for b in main:
         if b.get("thin") and b["odo"]:
             bad.append(f"{dur_of(b)}′: блок уже кнопки зуба, а зуб нарисован")
+        who = b["title"].split(" · ")[3] if b["title"].count(" · ") >= 3 else b["title"]
         if b["right"] > c["left"] + 0.5 and b["top"] < c["bottom"] and c["top"] < b["bottom"]:
-            who = b["title"].split(" · ")[3] if b["title"].count(" · ") >= 3 else b["title"]
             bad.append(f"блок кабинета {who} наезжает на полосу Control")
+        if b["right"] > edge + 0.5:
+            bad.append(f"блок кабинета {who} заходит на кромку Control ({b['right'] - edge:.1f} px)")
+        if b["room"] and b["right"] - b["left"] < ROOM_TAG_W - 0.5:
+            bad.append(f"{who}: блок уже {ROOM_TAG_W} px, а метка кабинета отнимает место у фамилии")
     return bad
 
 

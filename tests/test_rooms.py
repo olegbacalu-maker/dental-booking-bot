@@ -766,6 +766,26 @@ def suite_control_lane(res: Result) -> None:
                   (_save_rooms(c, "d2", "1").msg, _blocks(c, day)["Ctl Doi Med"]["room_id"]),
                   ("ok_med", CTL))
 
+        # заметка стойки поверх неявки у врача с Control: клиент читает `col`/`of` дорожками —
+        # без дорожек заметка (её ставят после неактивной) встала бы в полосу Control
+        day3 = _d(3)
+        c.post_json("/api/doctors/d4/parallel", {"on": True})
+        _add(c, day3, "09:15", "Nota Lipsa", "022750016", "d4", duration=60)
+        res.check("неявка", _post(c, appt_id(c, day3, "Nota Lipsa"), "status", {"to": "noshow"}, day3), "")
+        note = c.post_json(f"/api/schedule/notes?date={day3}",
+                           {"date": day3, "time": "09:00", "doctor": "d4", "text": "Sterilizare"})
+
+        def lane(x: dict) -> int:
+            return x["col"] // max(1, round(x["of"] / 2))
+        b = _blocks(c, day3, "d4")
+        res.check("заметка и неявка в одном кластере — обе в основной дорожке",
+                  (note.msg, lane(b["Sterilizare"]), lane(b["Nota Lipsa"])), ("ok_note", 0, 0))
+        # заметка (час) занимает и полосу: Control — после неё, в том же кластере через неявку
+        _add(c, day3, "10:00", "Nota Ctl", "022750017", "d4", room=CTL, duration=15)
+        b = _blocks(c, day3, "d4")
+        res.check("с записью Control в кластере — она в полосе, заметка и неявка в основной",
+                  (lane(b["Sterilizare"]), lane(b["Nota Lipsa"]), lane(b["Nota Ctl"])), (0, 0, 1))
+
 
 def suite_control_refusal(res: Result) -> None:
     """Отказ «врач занят» у врача с Control называет, кто занимает, до какого часа и

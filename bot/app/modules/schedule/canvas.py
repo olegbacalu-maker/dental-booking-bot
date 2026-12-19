@@ -189,9 +189,12 @@ def _in_lane(r: dict, rid: str, lanes: tuple) -> bool:
 
 
 def _lane_places(cluster: list, own: tuple) -> dict | None:
-    """Место блока (`col`, `of`) в дорожке кабинета; `None` — раскладка прежняя (кабинет
-    один или в кластере заметка стойки: она занимает врача целиком)."""
-    if len(own) < 2 or any(r["source"] == "note" for r in cluster):
+    """Место блока (`col`, `of`) в дорожке кабинета; `None` — прежняя раскладка во всю колонку."""
+    if len(own) < 2:
+        return None
+    # заметка занимает врача целиком — во всю колонку, кроме врача с Control: там клиент читает `col`/`of`
+    # только дорожками, и заметка (первая дорожка) иначе встала бы в полосу
+    if db.CONTROL_LANE not in own and any(r["source"] == "note" for r in cluster):
         return None
     lanes = [[r for r in cluster if _in_lane(r, rid, own)] for rid in own]
     out: dict = {}

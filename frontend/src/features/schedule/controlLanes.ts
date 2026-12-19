@@ -148,3 +148,29 @@ export function tileBox(span: LaneSpan, col: number, of: number): { from: LaneX;
   const lane = span.lanes[i]!
   return { from: lerp(lane.from, lane.to, j / per), to: lerp(lane.from, lane.to, (j + 1) / per) }
 }
+
+/** Весь день одним делением: на время переноса дорожка Control видна целиком. */
+export function wholeSpan(rooms: readonly Room[], day: { from: number; to: number }): LaneSpan {
+  return { from: day.from, to: day.to, split: true, lanes: splitLanes(rooms) }
+}
+
+/** Место в колонке канвы: края по W = `100% - 8px`, поля 4 px, у плитки — зазор 2 px справа. */
+export function laneCss(box: { from: LaneX; to: LaneX }, gap = 2): { left: string; width: string } {
+  const { from: a, to: b } = box
+  return {
+    left: `calc(${a.f}*(100% - 8px) + ${a.px + 4}px)`,
+    width: `calc(${b.f - a.f}*(100% - 8px) + ${b.px - a.px - gap}px)`,
+  }
+}
+
+/** Рамка свободного отрезка в ячейке — те же края переменными (`panel.css` › `.gcol[data-ctl] .gcell`). */
+export function laneVars(box: { from: LaneX; to: LaneX }): Record<string, number> {
+  return { '--fl': box.from.f, '--flp': box.from.px, '--fr': 1 - box.to.f, '--frp': -box.to.px }
+}
+
+/** Дорожка под точкой ячейки: `x` — от левого края колонки, `w` — её ширина. */
+export function laneAtCol(span: LaneSpan, x: number, w: number): number {
+  return laneAtX(span, x - 4, w - 8)
+}
+
+export const isControlLane = (box: LaneBox | undefined): boolean => box?.room === CONTROL

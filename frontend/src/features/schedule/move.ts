@@ -159,6 +159,9 @@ export function laneOf(items: Occupies[], room: string): Occupies[] {
   return items.filter((it) => it.room_id === undefined || it.room_id === room)
 }
 
+/** Плитка уже этого (px) метку кабинета не несёт: фамилия важнее, кабинет — её дорожка и подсказка. */
+export const ROOM_TAG_W = 128
+
 /** Короткая метка кабинета для блока сетки: «Cabinet 2» → «2», «Chirurgie» → «Chi». */
 export function roomTag(name: string): string {
   const rest = name.replace(/^\s*cab(inet(ul)?)?\.?\s*/i, '').trim() || name.trim()
