@@ -237,32 +237,62 @@
   width: auto;
 }
 
-/* «Setări › Servicii»: строка в покое — плитка. Значение — в коробке поля таблицы (`table.set input`: отступ
-   7×9, рамка 1 px — здесь прозрачная), галочки врачей — те же, выключенные: плитка ↔ правка не меняет высоту. */
-/* width 0 + min-width 100%: колонку меряет поле правки, а не длина текста плитки (иначе таблица шире окна) */
-.dp-react-root table.set .sv-val { display: block; box-sizing: border-box; width: 0; min-width: 100%; padding: 7px 9px; border: 1px solid transparent;
-  font-size: var(--fs-m); line-height: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dp-react-root table.set .sv-val.none { color: var(--text3); }
+/* «Setări › Servicii»: строка — сводка текстом (название RO, под ним RU; цена и длительность; врачи; значки), правка —
+   фишей под строкой (`tr.sv-panel`). Ширины колонок — числами, название забирает остаток. */
 .dp-react-root table.set.sv-tbl { table-layout: fixed; }
-.dp-react-root table.set.sv-tbl select { width: 100%; }
-.dp-react-root table.set.sv-tbl .dp-durf { display: flex; }
-.dp-react-root table.set.sv-tbl .dp-durf .dp-dur, .dp-react-root table.set.sv-tbl .dp-durf.open .dp-dur { flex: 1 1 100%; width: 100%; }
-.dp-react-root table.set.sv-tbl .dp-svc-docs label { overflow: hidden; text-overflow: ellipsis; }
-.dp-react-root table.set .sv-val.dp-rc-set { color: var(--teal-d); font-weight: 600; }
+.dp-react-root table.set.sv-tbl th small { font-size: var(--fs-m); font-weight: 500; color: var(--text3); }
+.dp-react-root table.set.sv-tbl .sv-w-pd { width: 140px; }
+.dp-react-root table.set.sv-tbl .sv-w-docs { width: 168px; }
+.dp-react-root table.set.sv-tbl .sv-w-det { width: 156px; }
+.dp-react-root table.set.sv-tbl.has-mat .sv-w-det { width: 192px; }
+.dp-react-root table.set.sv-tbl .sv-w-act { width: 60px; }
+.dp-react-root table.set.sv-tbl tr.sv-sum > td { vertical-align: middle; overflow-wrap: anywhere; }
+.dp-react-root table.set.sv-tbl tr.sv-sum.on > td { background: var(--teal-soft); border-bottom-color: transparent; }
+.dp-react-root table.set.sv-tbl .sv-name b { display: block; font-weight: 600; color: var(--text); }
+.dp-react-root table.set.sv-tbl .sv-pd span { display: block; color: var(--text); }
+.dp-react-root table.set.sv-tbl :is(.sv-name, .sv-pd) small { display: block; margin-top: 2px; font-size: var(--fs-s); color: var(--text2); }
+.dp-react-root table.set.sv-tbl td.sv-docs { font-size: var(--fs-s); color: var(--text); }
+.dp-react-root table.set.sv-tbl :is(.sv-name b, .sv-pd span, td.sv-docs).none { color: var(--text3); font-weight: 400; }
+.dp-react-root table.set.sv-tbl td.sv-det > * { vertical-align: middle; margin: 2px var(--sp-1) 2px 0; }
+.dp-react-root table.set.sv-tbl td.sv-det .tf-chip { height: 24px; }
+.dp-react-root table.set.sv-tbl td.sv-det .dp-svc-mat { height: 28px; min-width: 0; padding: 0 var(--sp-2); }
+.dp-react-root table.set.sv-tbl .sv-rc { color: var(--teal-d); font-weight: 600; }
 .dp-react-root table.set .sv-sos { display: inline-flex; color: var(--red-t); }
 .dp-react-root table.set .sv-sos svg { width: 16px; height: 16px; }
-.dp-react-root table.set .dp-svc-docs input:disabled { opacity: 1; cursor: default; }
 .dp-react-root table.set td.sv-act { white-space: nowrap; text-align: right; font-size: 0; }
 .dp-react-root table.set td.sv-act > * { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
   width: 36px; height: 34px; font-size: var(--fs-m); }
-.dp-react-root table.set td.sv-act > * + * { margin-left: 4px; }
 .dp-react-root table.set .sv-ib { padding: 0; border: 0; border-radius: var(--r-s); background: none; color: var(--text2); cursor: pointer; }
 .dp-react-root table.set .sv-ib:hover:not(:disabled) { background: var(--fill); color: var(--text); }
 .dp-react-root table.set .sv-ib:focus-visible { outline: none; box-shadow: var(--ring); }
 .dp-react-root table.set .sv-ib.on { background: var(--teal-soft); color: var(--teal-d); }
-.dp-react-root table.set .sv-ib.bad { background: var(--red-soft); color: var(--red-t); }
 .dp-react-root table.set .sv-ib svg { width: 16px; height: 16px; }
 @media (pointer: coarse) { .dp-react-root table.set td.sv-act > * { width: 44px; height: 44px; } }
+/* фиша: поля с подписями сеткой, названия — по половине ширины, чтобы длинное читалось целиком */
+.dp-react-root table.set.sv-tbl tr.sv-panel > td { background: var(--fill); padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+.dp-react-root table.set.sv-tbl .sv-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); align-items: start; }
+.dp-react-root table.set.sv-tbl .sv-f { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.dp-react-root table.set.sv-tbl .sv-f.w2 { grid-column: span 2; }
+.dp-react-root table.set.sv-tbl .sv-l { font-size: var(--fs-s); font-weight: 600; color: var(--text2); }
+.dp-react-root table.set.sv-tbl .sv-f select { width: 100%; }
+.dp-react-root table.set.sv-tbl .sv-f .dp-durf { display: flex; }
+.dp-react-root table.set.sv-tbl .sv-f .dp-durf .dp-dur { flex: 1 1 0; width: auto; min-width: 0; }
+.dp-react-root table.set.sv-tbl :is(.sv-ticks, .sv-docrow) { display: flex; flex-flow: row wrap; align-items: center; gap: var(--sp-1) var(--sp-4);
+  min-height: 34px; font-size: var(--fs-m); color: var(--text); }
+.dp-react-root table.set.sv-tbl .sv-ticks label { display: inline-flex; align-items: center; gap: var(--sp-2); white-space: nowrap; }
+.dp-react-root table.set.sv-tbl .sv-ticks input { width: auto; }
+.dp-react-root table.set.sv-tbl .sv-ticks svg { width: 14px; height: 14px; color: var(--red-t); }
+.dp-react-root table.set.sv-tbl .sv-fdel { grid-column: 1 / -1; }
+.dp-react-root table.set.sv-tbl .sv-del { display: inline-flex; align-items: center; gap: var(--sp-2); height: 34px; padding: 0 var(--sp-3); border: 0;
+  border-radius: var(--r-ctl); background: var(--red-soft); color: var(--red-t); font: inherit; font-size: var(--fs-m); cursor: pointer; }
+.dp-react-root table.set.sv-tbl .sv-del:hover:not(:disabled) { filter: brightness(.95); }
+.dp-react-root table.set.sv-tbl .sv-del:focus-visible { outline: none; box-shadow: var(--ring); }
+.dp-react-root table.set.sv-tbl .sv-del svg { width: 14px; height: 14px; }
+@media (max-width: 1000px) { .dp-react-root table.set.sv-tbl .sv-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: no-preference) {
+  .dp-react-root table.set.sv-tbl tr.sv-panel > td { transition: opacity var(--dur-fast) ease; }
+  @starting-style { .dp-react-root table.set.sv-tbl tr.sv-panel > td { opacity: 0; } }
+}
 
 /* Логотип клиники: кнопки рядом с выбором файла. */
 .dp-logo-actions {

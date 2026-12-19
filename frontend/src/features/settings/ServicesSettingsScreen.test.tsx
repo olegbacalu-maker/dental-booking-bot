@@ -28,7 +28,7 @@ const DATA: ServicesData = {
 
 const ok = <T,>(data: T, code = '', text = ''): ApiResult<T> => ({ data, code, text, tone: 'ok' })
 const input = (label: string) => screen.getByLabelText(label) as HTMLInputElement
-/** Дождаться таблицы и открыть все строки карандашом: в покое строка — плитка без полей. */
+/** Дождаться таблицы и открыть все строки карандашом: в покое строка — сводка без полей, поля — в фише под ней. */
 async function openAll() {
   await screen.findByText('Consultație')
   for (const b of screen.queryAllByRole('button', { name: /^Editează: / })) fireEvent.click(b)
@@ -56,9 +56,10 @@ describe('ServicesSettingsScreen', () => {
     expect(input('urgent 2').checked).toBe(true)
     expect(input('urgent 1').checked).toBe(false)
     expect(screen.getAllByText('gol = toți').length).toBe(1)
-    const rows = document.querySelectorAll('tbody tr')
-    expect(rows.length).toBe(2)
-    const docs2 = rows[1]?.querySelectorAll('.dp-svc-docs input') as NodeListOf<HTMLInputElement>
+    expect(document.querySelectorAll('tbody tr.sv-sum').length).toBe(2)
+    const panels = document.querySelectorAll('tbody tr.sv-panel')
+    expect(panels.length).toBe(2)
+    const docs2 = panels[1]?.querySelectorAll('.dp-svc-docs input') as NodeListOf<HTMLInputElement>
     expect(docs2[0]?.checked).toBe(true)
     expect(docs2[1]?.checked).toBe(false)
   })
@@ -73,9 +74,9 @@ describe('ServicesSettingsScreen', () => {
     fireEvent.change(input('Preț 3'), { target: { value: '1500 MDL' } })
     fireEvent.change(screen.getByLabelText('Durată 3'), { target: { value: '90' } })
     fireEvent.change(screen.getByLabelText('Culoare 3'), { target: { value: 'green' } })
-    const docs3 = document.querySelectorAll('tbody tr')[2]?.querySelectorAll('.dp-svc-docs input') as NodeListOf<HTMLInputElement>
+    const docs3 = document.querySelectorAll('tbody tr.sv-panel')[2]?.querySelectorAll('.dp-svc-docs input') as NodeListOf<HTMLInputElement>
     fireEvent.click(docs3[1] as HTMLInputElement)
-    fireEvent.click(screen.getByRole('button', { name: 'Șterge rândul 1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Șterge serviciul 1' }))
     fireEvent.click(screen.getByRole('button', { name: /Salvează serviciile/ }))
     expect(await screen.findByText('Setări salvate')).toBeTruthy()
     expect(post).toHaveBeenCalledWith('/settings/services', { services: [
@@ -96,14 +97,14 @@ describe('ServicesSettingsScreen', () => {
     open()
     await openAll()
     expect(screen.queryByText('Coroană zirconiu')).toBeNull()
-    expect(document.querySelectorAll('tbody tr').length).toBe(2)
+    expect(document.querySelectorAll('tbody tr.sv-sum').length).toBe(2)
     const w1 = input('În plan 1')
     expect(w1.checked).toBe(true)
     expect(input('În plan 2').checked).toBe(false)
     fireEvent.click(w1)
     fireEvent.click(screen.getByRole('button', { name: '+ Adaugă serviciu' }))
     expect(input('În plan 3').checked).toBe(false)
-    fireEvent.click(screen.getByRole('button', { name: 'Șterge rândul 3' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Șterge serviciul 3' }))
     expect(screen.getByRole('link', { name: 'Servicii și tarife' }).getAttribute('href')).toBe('/admin/tarife')
     fireEvent.click(screen.getByRole('button', { name: /Salvează serviciile/ }))
     expect(await screen.findByText('Setări salvate')).toBeTruthy()
@@ -112,7 +113,7 @@ describe('ServicesSettingsScreen', () => {
     ], scope: 'agenda' })
     /* ответ несёт и прайс — экран снова показывает только агенду */
     expect(screen.queryByText('Coroană zirconiu')).toBeNull()
-    expect(document.querySelectorAll('tbody tr')[0]!.textContent).not.toContain('Plan')
+    expect(document.querySelector('tbody tr.sv-sum')!.textContent).not.toContain('Plan')
   })
 
   it('колонка «Rechemare» — белый список сервера, заданный срок бирюзой, значение переживает соседнюю правку', async () => {
@@ -127,7 +128,7 @@ describe('ServicesSettingsScreen', () => {
     const rc2 = screen.getByLabelText('Rechemare 2') as HTMLSelectElement
     expect(rc2.value).toBe('0')
     expect(rc2.className).not.toContain('dp-rc-set')
-    expect(screen.getByText(/Coloana «Rechemare»/)).toBeTruthy()
+    expect(screen.getByText(/«Rechemare»: după cât timp/)).toBeTruthy()
     /* соседняя правка цены — срок в теле запроса остаётся; у второй строки ключа не было, и его нет */
     fireEvent.change(input('Preț 1'), { target: { value: '1200 MDL' } })
     fireEvent.change(rc2, { target: { value: '12' } })
@@ -161,34 +162,62 @@ describe('ServicesSettingsScreen', () => {
     expect(sent.services[0]?.duration).toBe(25)
   })
 
-  it('плитки — в покое ни полей, ни удаления; карандаш открывает строку, «Gata» закрывает с правкой', async () => {
+  it('сводка — в покое ни полей, ни удаления; карандаш раскрывает фишу под строкой, «Gata» закрывает с правкой', async () => {
     get.mockResolvedValueOnce(ok({ ...DATA, services: [{ ...DATA.services[0]!, recall: 6 }, DATA.services[1]!] }))
     post.mockResolvedValueOnce(ok(DATA, 'ok_set', 'Setări salvate'))
     open()
     await screen.findByText('Consultație')
-    expect(document.querySelectorAll('tbody input[type=text], tbody select')).toHaveLength(0)
-    expect(screen.queryByRole('button', { name: /^Șterge rândul/ })).toBeNull()
-    const tile = screen.getByText('Durere acută').closest('tr')!
-    expect(tile.textContent).toContain('60 min')
-    expect(tile.textContent).toContain('roșu')
-    expect(within(tile).getByRole('img', { name: 'urgent' })).toBeTruthy()
-    expect(within(screen.getByText('Consultație').closest('tr')!).getByText('6 luni')).toBeTruthy()
-    /* врачи — те же галочки, выключенные: высота строки та же, что в правке */
-    const docs = tile.querySelectorAll('.dp-svc-docs input') as NodeListOf<HTMLInputElement>
-    expect([...docs].map((d) => [d.checked, d.disabled])).toEqual([[true, true], [false, true]])
-    /* у каждой строки два места в конце — и в плитке, и в правке */
-    expect(tile.querySelector('td.sv-act')!.children).toHaveLength(2)
+    expect(document.querySelectorAll('tbody input, tbody select')).toHaveLength(0)
+    expect(document.querySelectorAll('tbody tr.sv-panel')).toHaveLength(0)
+    expect(screen.queryByRole('button', { name: /^Șterge serviciul/ })).toBeNull()
+    /* название RO, под ним RU; цена, под ней длительность; врачи именами; значки */
+    const sum = screen.getByText('Durere acută').closest('tr')!
+    expect(sum.querySelector('.sv-name small')?.textContent).toBe('Острая боль')
+    expect(sum.querySelector('.sv-pd')?.textContent).toBe('—60 min')
+    expect(sum.querySelector('.sv-docs')?.textContent).toBe('Doi')
+    expect(sum.textContent).toContain('roșu')
+    expect(within(sum).getByRole('img', { name: 'urgent' })).toBeTruthy()
+    const consult = screen.getByText('Consultație').closest('tr')!
+    expect(within(consult).getByText('6 luni')).toBeTruthy()
+    expect(consult.querySelector('.sv-docs')?.textContent).toBe('toți medicii')
+    /* одно место в конце строки — и в покое, и в правке */
+    expect(sum.querySelector('td.sv-act')!.children).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: 'Editează: Durere acută' }))
-    const row = input('Denumire (RO) 2').closest('tr')!
-    expect(row.querySelector('td.sv-act')!.children).toHaveLength(2)
-    expect(row.children.length).toBe(tile.children.length)
+    const panel = sum.nextElementSibling!
+    expect(panel.classList.contains('sv-panel')).toBe(true)
+    expect(panel.contains(input('Denumire (RO) 2'))).toBe(true)
+    expect(panel.contains(screen.getByRole('button', { name: 'Șterge serviciul 2' }))).toBe(true)
+    expect(sum.classList.contains('on')).toBe(true)
+    expect(sum.querySelector('td.sv-act')!.children).toHaveLength(1)
+    expect(within(sum).getByRole('button', { name: 'Gata: Durere acută' })).toBeTruthy()
     fireEvent.change(input('Preț 2'), { target: { value: '700' } })
+    expect(sum.querySelector('.sv-pd span')?.textContent).toBe('700')
     fireEvent.click(screen.getByRole('button', { name: 'Gata: Durere acută' }))
     expect(document.querySelectorAll('tbody input[type=text]')).toHaveLength(0)
+    expect(document.querySelector('tbody tr.sv-panel')).toBeNull()
     expect(screen.getByText('700')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Salvează serviciile/ }))
     expect(await screen.findByText('Setări salvate')).toBeTruthy()
     expect((post.mock.calls[0]?.[1] as { services: { price: string }[] }).services[1]?.price).toBe('700')
+  })
+
+  it('новая услуга — фиша открыта сразу, вместо «Gata» пустое место; врачи — короткие имена, совпавшие — полными', async () => {
+    get.mockResolvedValueOnce(ok({ ...DATA,
+      services: [{ ...DATA.services[0]!, docs: ['a1', 'a2', 'e1'] }],
+      doctors: [{ id: 'a1', name: 'Dr. Ana Rusu' }, { id: 'a2', name: 'Dr. Andrei Rusu' }, { id: 'e1', name: 'Dr. Elena Maria Popa' }] }))
+    open()
+    await screen.findByText('Consultație')
+    const docs = document.querySelector('tbody tr.sv-sum .sv-docs')!
+    expect(docs.textContent).toBe('Ana Rusu, Andrei Rusu, E. M. Popa')
+    expect(docs.getAttribute('title')).toBe('Dr. Ana Rusu, Dr. Andrei Rusu, Dr. Elena Maria Popa')
+    fireEvent.click(screen.getByRole('button', { name: '+ Adaugă serviciu' }))
+    const sums = document.querySelectorAll('tbody tr.sv-sum')
+    const fresh = sums[1]!
+    expect(fresh.querySelector('.sv-name b')?.textContent).toBe('Serviciu nou')
+    expect(fresh.querySelector('td.sv-act .sv-slot')).toBeTruthy()
+    expect(fresh.nextElementSibling?.classList.contains('sv-panel')).toBe(true)
+    fireEvent.change(input('Denumire (RO) 2'), { target: { value: 'Albire' } })
+    expect(fresh.querySelector('.sv-name b')?.textContent).toBe('Albire')
   })
 
   it('отказ сервера — текст в плашке, правки остаются', async () => {

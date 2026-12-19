@@ -1,4 +1,4 @@
-import { useCallback, useState, type FormEvent } from 'react'
+import { Fragment, useCallback, useState, type FormEvent } from 'react'
 import { AppLink } from '../../components/AppLink'
 import { Icon } from '../../components/Icon'
 import { LoadFailed } from '../../components/LoadFailed'
@@ -13,28 +13,33 @@ import { settings, type ServiceEntry, type ServicesData } from './settings'
 
 const T = {
   title: 'Servicii',
-  cols: { ro: 'Denumire (RO)', ru: 'Denumire (RU)', price: 'Preț', dur: 'Durată',
-    color: 'Culoare', docs: 'Medici', recall: 'Rechemare', plan: 'În plan' },
+  cols: { name: 'Denumire', ro: 'Denumire (RO)', ru: 'Denumire (RU)', price: 'Preț', dur: 'Durată', durShort: 'durată',
+    color: 'Culoare', docs: 'Medici', recall: 'Rechemare', plan: 'În plan', det: 'Detalii', opts: 'Opțiuni' },
   planTip: 'Serviciul se alege și în planul de tratament',
-  hintW: 'Coloana «În plan»: bifat — tipul de programare se alege și în planul de tratament; nebifat — doar la programare. '
+  hintW: '«În plan»: bifat — tipul de programare se alege și în planul de tratament; nebifat — doar la programare. '
     + 'Prețurile pentru plan, pe categorii, sunt în ',
   tarife: 'Servicii și tarife',
   noRecall: '—',
   months: 'luni',
-  hintR: 'Coloana «Rechemare»: după cât timp pacientul cu serviciul finalizat apare în '
+  hintR: '«Rechemare»: după cât timp pacientul cu serviciul finalizat apare în '
     + '«Rechemări» (de sunat sau de scris). «—» = serviciul nu se urmărește.',
   auto: 'auto',
   allDocs: 'gol = toți',
+  allDocsLong: 'toți medicii',
   add: '+ Adaugă serviciu',
-  hintA: 'Coloana «Medici»: bifați medicii care fac serviciul; niciunul bifat = toți medicii. ',
+  hintA: '«Medici»: bifați medicii care fac serviciul; niciunul bifat = toți medicii. ',
   hintB: ' = flux urgent (fără alegerea medicului, sloturi din ziua curentă).',
   save: 'Salvează serviciile',
-  remove: 'Șterge rândul',
+  remove: 'Șterge serviciul',
   editRow: 'Editează',
   doneRow: 'Gata',
-  doneTip: 'Închide rândul; modificarea rămâne până la «Salvează serviciile»',
+  doneTip: 'Închide fișa; modificarea rămâne până la «Salvează serviciile»',
   planChip: 'Plan',
   min: 'min',
+  urgent: 'Urgent',
+  newName: 'Serviciu nou',
+  noPrice: '—',
+  hintM: '«Materiale» (butonul cu cutie din «Detalii»): ce se scade din stoc la «Finalizată» în planul pacientului.',
   phRo: 'Serviciu',
   phRu: 'Услуга',
   phPrice: '500 MDL',
@@ -65,7 +70,7 @@ export const loadServicesSettings: RouteLoad<ServicesModel> = async (signal) => 
 /** Ключ строки экрана: id услуги; у новой (ещё без id) — место в списке. */
 const keyOf = (s: ServiceEntry, i: number) => s.id || `new-${i}`
 
-/** Таблица услуг: проверяет сервер (_val_services), правки при отказе живут в состоянии экрана; строка в покое — плитка. */
+/** Таблица услуг: проверяет сервер (_val_services), правки при отказе живут в состоянии экрана; строка в покое — сводка. */
 export function ServicesSettingsScreen({ navigate = defaultNavigate }: Props) {
   const { state, retry, replace, leaveIfSignedOut } = useRouteLoad<ServicesModel>(navigate)
   /* техкарты приходят только с загрузкой; ответ сохранения прайса их не несёт — держим прежние */
@@ -122,128 +127,126 @@ export function ServicesSettingsScreen({ navigate = defaultNavigate }: Props) {
     return <section className="dp-react-root">{head}<LoadFailed error={state.error} onRetry={retry} /></section>
   }
 
+  const docName = shortDocNames(data?.doctors ?? [])
+  const ncol = 5
+
   return (
     <section className="dp-react-root" aria-busy={data === null}>
       {head}
       <form onSubmit={onSubmit}>
-        {/* Колонки — фиксированной ширины (`sv-tbl`): иначе открытая карандашом строка со своими полями
-            перераспределяла бы ширины, и вся таблица ехала бы вбок. Числа — ширина колонки с отступами ячейки. */}
-        <table className="set set-wide sv-tbl">
+        {/* Колонки — фиксированной ширины (`sv-tbl`), название забирает остаток: в 1100 px с раскрытым меню ему
+            остаётся ~280 px. Поля правки — фишей под строкой, а не колонками: девять колонок полей окну не влезали. */}
+        <table className={`set set-wide sv-tbl${tc ? ' has-mat' : ''}`}>
           <thead>
             <tr>
-              <th>{T.cols.ro}</th><th>{T.cols.ru}</th><th style={{ width: 150 }}>{T.cols.price}</th>
-              <th style={{ width: 132 }}>{T.cols.dur}</th><th style={{ width: 96 }}>{T.cols.recall}</th>
-              <th style={{ width: 104 }}>{T.cols.color}</th>
-              <th style={{ width: 44 }}><Icon name="sos" /></th><th style={{ width: 154 }}>{T.cols.docs}</th>
-              <th style={{ width: 70 }} title={T.planTip}>{T.cols.plan}</th>
-              {tc && <th style={{ width: 80 }} title="Materiale care se scad la finalizare">Materiale</th>}<th style={{ width: 100 }} />
+              <th>{T.cols.name} <small>RO · RU</small></th>
+              <th className="sv-w-pd">{T.cols.price} <small>· {T.cols.durShort}</small></th>
+              <th className="sv-w-docs">{T.cols.docs}</th>
+              <th className="sv-w-det">{T.cols.det}</th>
+              <th className="sv-w-act" />
             </tr>
           </thead>
           <tbody>
-            {data && list.map((s, i) => !s.id || open.has(keyOf(s, i)) ? (
-              <tr key={keyOf(s, i)} className="sv-open">
-                <td><input type="text" value={s.ro} placeholder={T.phRo} aria-label={`${T.cols.ro} ${i + 1}`}
-                  maxLength={60} disabled={saving} onChange={(e) => patch(i, { ro: e.target.value })} /></td>
-                <td><input type="text" value={s.ru} placeholder={T.phRu} aria-label={`${T.cols.ru} ${i + 1}`}
-                  maxLength={60} disabled={saving} onChange={(e) => patch(i, { ru: e.target.value })} /></td>
-                <td><input type="text" value={s.price} placeholder={T.phPrice} aria-label={`${T.cols.price} ${i + 1}`}
-                  maxLength={60} disabled={saving} onChange={(e) => patch(i, { price: e.target.value })} /></td>
-                <td>
-                  <DurField rule={rule} value={s.duration} label={`${T.cols.dur} ${i + 1}`}
-                    disabled={saving} onPick={(n) => patch(i, { duration: n })} />
-                </td>
-                <td>
-                  {/* заданный срок — бирюзой; белый список — сервера */}
-                  <select value={s.recall ?? 0} aria-label={`${T.cols.recall} ${i + 1}`} disabled={saving}
-                    className={s.recall ? 'dp-rc-set' : ''}
-                    onChange={(e) => patch(i, { recall: Number(e.target.value) })}>
-                    {data.recalls.map((m) => <option key={m} value={m}>{m ? `${m} ${T.months}` : T.noRecall}</option>)}
-                  </select>
-                </td>
-                <td>
-                  <select value={s.color} aria-label={`${T.cols.color} ${i + 1}`} disabled={saving}
-                    onChange={(e) => patch(i, { color: e.target.value })}>
-                    <option value="">{T.auto}</option>
-                    {Object.entries(data.palette).map(([k, name]) => <option key={k} value={k}>{name}</option>)}
-                  </select>
-                </td>
-                <td style={{ textAlign: 'center' }}>
-                  <input type="checkbox" checked={s.urgent} aria-label={`urgent ${i + 1}`} disabled={saving}
-                    onChange={(e) => patch(i, { urgent: e.target.checked })} />
-                </td>
-                <td>
-                  <div className="dp-svc-docs">
-                    {data.doctors.map((d) => (
-                      <label key={d.id}>
-                        <input type="checkbox" checked={s.docs.includes(d.id)} disabled={saving}
-                          onChange={() => toggleDoc(i, d.id)} />
-                        {d.name}
-                      </label>
-                    ))}
-                    {s.docs.length === 0 && <small>{T.allDocs}</small>}
-                  </div>
-                </td>
-                <td style={{ textAlign: 'center' }}>
-                  <input type="checkbox" checked={s.where !== 'agenda'} aria-label={`${T.cols.plan} ${i + 1}`} title={T.planTip} disabled={saving}
-                    onChange={(e) => patch(i, { where: e.target.checked ? 'both' : 'agenda' })} />
-                </td>
-                {tc && (
-                  <td>
-                    <button type="button" className="dp-svc-mat" disabled={!s.id || saving}
-                      aria-label={cardOf(s.id).length ? `${cardOf(s.id).length} materiale: ${s.ro}` : `Adaugă materiale: ${s.ro}`}
-                      title={s.id ? 'Materialele care se scad la finalizarea serviciului' : 'Salvați serviciul întâi'}
-                      onClick={() => setTcOpen({ svc: s.id, name: s.ro || s.id })}>
-                      <Icon name="box" /> {cardOf(s.id).length || <Icon name="plus" />}
-                      {cardOf(s.id).some((l) => !l.active) && <i className="st-dot" title="un material e în arhivă" />}
-                    </button>
-                  </td>
-                )}
-                <td className="sv-act">
-                  {s.id ? <button type="button" className="sv-ib on" aria-label={`${T.doneRow}: ${s.ro}`} title={T.doneTip} disabled={saving}
-                    onClick={() => openRow(keyOf(s, i), false)}><Icon name="check" /></button> : <span className="sv-slot" />}
-                  {/* удаление — только в правке, как «Șterge» в окне лаборатории: в плитке его не задеть */}
-                  <button type="button" className="sv-ib bad" aria-label={`${T.remove} ${i + 1}`} title={T.remove} disabled={saving}
-                    onClick={() => { openRow(keyOf(s, i), false); remove(i) }}><Icon name="close" /></button>
-                </td>
-              </tr>
-            ) : (
-              <tr key={keyOf(s, i)}>
-                <td><Val text={s.ro} /></td>
-                <td><Val text={s.ru} /></td>
-                <td><Val text={s.price} /></td>
-                <td><Val text={`${s.duration} ${T.min}`} /></td>
-                <td><Val text={s.recall ? `${s.recall} ${T.months}` : ''} empty={T.noRecall} cls={s.recall ? 'dp-rc-set' : ''} /></td>
-                <td><Val text={s.color ? data.palette[s.color] ?? s.color : ''} empty={T.auto} /></td>
-                <td style={{ textAlign: 'center' }}>{s.urgent && <span className="sv-sos" role="img" aria-label="urgent"><Icon name="sos" /></span>}</td>
-                <td>
-                  <div className="dp-svc-docs">
-                    {/* те же галочки, что в правке, только выключены: высота строки не меняется */}
-                    {data.doctors.map((d) => (
-                      <label key={d.id}><input type="checkbox" checked={s.docs.includes(d.id)} disabled tabIndex={-1} />{d.name}</label>
-                    ))}
-                    {s.docs.length === 0 && <small>{T.allDocs}</small>}
-                  </div>
-                </td>
-                <td style={{ textAlign: 'center' }}>{s.where !== 'agenda' ? <span className="tf-chip on">{T.planChip}</span> : <Val text="" />}</td>
-                {tc && (
-                  <td>
-                    <button type="button" className="dp-svc-mat" disabled={saving}
-                      aria-label={cardOf(s.id).length ? `${cardOf(s.id).length} materiale: ${s.ro}` : `Adaugă materiale: ${s.ro}`}
-                      title="Materialele care se scad la finalizarea serviciului"
-                      onClick={() => setTcOpen({ svc: s.id, name: s.ro || s.id })}>
-                      <Icon name="box" /> {cardOf(s.id).length || <Icon name="plus" />}
-                      {cardOf(s.id).some((l) => !l.active) && <i className="st-dot" title="un material e în arhivă" />}
-                    </button>
-                  </td>
-                )}
-                <td className="sv-act">
-                  {/* два постоянных места, как в правке: карандаш стоит там же, где «Gata» */}
-                  <button type="button" className="sv-ib" aria-label={`${T.editRow}: ${s.ro}`} title={T.editRow} disabled={saving}
-                    onClick={() => openRow(keyOf(s, i), true)}><Icon name="pen" /></button>
-                  <span className="sv-slot" />
-                </td>
-              </tr>
-            ))}
+            {data && list.map((s, i) => {
+              const k = keyOf(s, i)
+              const on = !s.id || open.has(k)
+              const n = i + 1
+              const docs = data.doctors.filter((d) => s.docs.includes(d.id))
+              const mats = cardOf(s.id)
+              return (
+                <Fragment key={k}>
+                  <tr className={`sv-sum${on ? ' on' : ''}`}>
+                    <td className="sv-name">
+                      <b className={s.ro ? '' : 'none'}>{s.ro || T.newName}</b>
+                      {s.ru && <small>{s.ru}</small>}
+                    </td>
+                    <td className="sv-pd"><span className={s.price ? '' : 'none'}>{s.price || T.noPrice}</span><small>{s.duration} {T.min}</small></td>
+                    <td className={`sv-docs${docs.length ? '' : ' none'}`} title={docs.map((d) => d.name).join(', ') || undefined}>
+                      {docs.length ? docs.map((d) => docName[d.id]).join(', ') : T.allDocsLong}
+                    </td>
+                    <td className="sv-det">
+                      {!!s.recall && <span className="tf-chip sv-rc">{s.recall} {T.months}</span>}
+                      {s.color && <span className="tf-chip mute">{data.palette[s.color] ?? s.color}</span>}
+                      {s.urgent && <span className="sv-sos" role="img" aria-label="urgent" title="urgent"><Icon name="sos" /></span>}
+                      {s.where !== 'agenda' && <span className="tf-chip on" title={T.planTip}>{T.planChip}</span>}
+                      {tc && (
+                        <button type="button" className="dp-svc-mat" disabled={!s.id || saving}
+                          aria-label={mats.length ? `${mats.length} materiale: ${s.ro}` : `Adaugă materiale: ${s.ro}`}
+                          title={s.id ? 'Materialele care se scad la finalizarea serviciului' : 'Salvați serviciul întâi'}
+                          onClick={() => setTcOpen({ svc: s.id, name: s.ro || s.id })}>
+                          <Icon name="box" /> {mats.length || <Icon name="plus" />}
+                          {mats.some((l) => !l.active) && <i className="st-dot" title="un material e în arhivă" />}
+                        </button>
+                      )}
+                    </td>
+                    <td className="sv-act">
+                      {/* одно место в конце строки: карандаш открывает фишу, «Gata» встаёт на его место */}
+                      {!s.id ? <span className="sv-slot" /> : on
+                        ? <button type="button" className="sv-ib on" aria-label={`${T.doneRow}: ${s.ro}`} title={T.doneTip} disabled={saving}
+                          onClick={() => openRow(k, false)}><Icon name="check" /></button>
+                        : <button type="button" className="sv-ib" aria-label={`${T.editRow}: ${s.ro}`} title={T.editRow} disabled={saving}
+                          onClick={() => openRow(k, true)}><Icon name="pen" /></button>}
+                    </td>
+                  </tr>
+                  {on && (
+                    <tr className="sv-panel">
+                      <td colSpan={ncol}>
+                        <div className="sv-form">
+                          <label className="sv-f w2"><span className="sv-l">{T.cols.ro}</span>
+                            <input type="text" value={s.ro} placeholder={T.phRo} aria-label={`${T.cols.ro} ${n}`}
+                              maxLength={60} disabled={saving} onChange={(e) => patch(i, { ro: e.target.value })} /></label>
+                          <label className="sv-f w2"><span className="sv-l">{T.cols.ru}</span>
+                            <input type="text" value={s.ru} placeholder={T.phRu} aria-label={`${T.cols.ru} ${n}`}
+                              maxLength={60} disabled={saving} onChange={(e) => patch(i, { ru: e.target.value })} /></label>
+                          <label className="sv-f"><span className="sv-l">{T.cols.price}</span>
+                            <input type="text" value={s.price} placeholder={T.phPrice} aria-label={`${T.cols.price} ${n}`}
+                              maxLength={60} disabled={saving} onChange={(e) => patch(i, { price: e.target.value })} /></label>
+                          <div className="sv-f"><span className="sv-l">{T.cols.dur}</span>
+                            <DurField rule={rule} value={s.duration} label={`${T.cols.dur} ${n}`}
+                              disabled={saving} onPick={(m) => patch(i, { duration: m })} /></div>
+                          <label className="sv-f"><span className="sv-l">{T.cols.recall}</span>
+                            {/* заданный срок — бирюзой; белый список — сервера */}
+                            <select value={s.recall ?? 0} aria-label={`${T.cols.recall} ${n}`} disabled={saving}
+                              className={s.recall ? 'dp-rc-set' : ''}
+                              onChange={(e) => patch(i, { recall: Number(e.target.value) })}>
+                              {data.recalls.map((m) => <option key={m} value={m}>{m ? `${m} ${T.months}` : T.noRecall}</option>)}
+                            </select></label>
+                          <label className="sv-f"><span className="sv-l">{T.cols.color}</span>
+                            <select value={s.color} aria-label={`${T.cols.color} ${n}`} disabled={saving}
+                              onChange={(e) => patch(i, { color: e.target.value })}>
+                              <option value="">{T.auto}</option>
+                              {Object.entries(data.palette).map(([c, name]) => <option key={c} value={c}>{name}</option>)}
+                            </select></label>
+                          <div className="sv-f w2"><span className="sv-l">{T.cols.opts}</span>
+                            <div className="sv-ticks">
+                              <label><input type="checkbox" checked={s.urgent} aria-label={`urgent ${n}`} disabled={saving}
+                                onChange={(e) => patch(i, { urgent: e.target.checked })} /><Icon name="sos" /> {T.urgent}</label>
+                              <label title={T.planTip}><input type="checkbox" checked={s.where !== 'agenda'} aria-label={`${T.cols.plan} ${n}`} disabled={saving}
+                                onChange={(e) => patch(i, { where: e.target.checked ? 'both' : 'agenda' })} />{T.cols.plan}</label>
+                            </div></div>
+                          <div className="sv-f w2"><span className="sv-l">{T.cols.docs}</span>
+                            <div className="dp-svc-docs sv-docrow">
+                              {data.doctors.map((d) => (
+                                <label key={d.id}>
+                                  <input type="checkbox" checked={s.docs.includes(d.id)} disabled={saving}
+                                    onChange={() => toggleDoc(i, d.id)} />
+                                  {d.name}
+                                </label>
+                              ))}
+                              {s.docs.length === 0 && <small>{T.allDocs}</small>}
+                            </div></div>
+                          {/* удаление — только в фише: в сводке его не задеть случайно */}
+                          <div className="sv-fdel">
+                            <button type="button" className="sv-del" aria-label={`${T.remove} ${n}`} disabled={saving}
+                              onClick={() => { openRow(k, false); remove(i) }}><Icon name="close" /> {T.remove}</button>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              )
+            })}
           </tbody>
         </table>
         <button type="button" className="addrow" onClick={add} disabled={data === null || saving}>{T.add}</button>
@@ -251,7 +254,7 @@ export function ServicesSettingsScreen({ navigate = defaultNavigate }: Props) {
         <p className="hint">{T.hintR}</p>
         <p className="hint">{T.hintW}<AppLink className="dp-link" href="/admin/tarife">{T.tarife}</AppLink>.</p>
         {tc && (
-          <p className="hint dp-svc-tc">Coloana «Materiale»: ce se scade din stoc la «Finalizată» în planul pacientului.
+          <p className="hint dp-svc-tc">{T.hintM}
             {tc.services.some((x) => x.lines.length) && (
               <button type="button" className="dp-link" onClick={() => setReplacing(true)}>Înlocuiește materialul în toate serviciile</button>
             )}
@@ -273,7 +276,14 @@ export function ServicesSettingsScreen({ navigate = defaultNavigate }: Props) {
   )
 }
 
-/** Значение плитки — в коробке поля правки (отступы, шрифт, прозрачная рамка): строка не прыгает. */
-function Val({ text, empty = '—', cls = '' }: { text: string; empty?: string; cls?: string }) {
-  return <span className={`sv-val${text ? '' : ' none'}${cls ? ` ${cls}` : ''}`} title={text || undefined}>{text || empty}</span>
+/** Врач в сводке строки — «E. Rusu»; совпавшие короткие имена остаются полными. */
+function shortDocNames(doctors: { id: string; name: string }[]): Record<string, string> {
+  const bare = (n: string) => n.replace(/^Dr\.?\s+/i, '').trim()
+  const short = (n: string) => {
+    const w = bare(n).split(/\s+/)
+    return w.length < 2 ? w.join(' ') : `${w.slice(0, -1).map((x) => `${x[0]}.`).join(' ')} ${w[w.length - 1]}`
+  }
+  const count = new Map<string, number>()
+  for (const d of doctors) count.set(short(d.name), (count.get(short(d.name)) ?? 0) + 1)
+  return Object.fromEntries(doctors.map((d) => [d.id, (count.get(short(d.name)) ?? 0) > 1 ? bare(d.name) : short(d.name)]))
 }

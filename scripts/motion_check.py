@@ -1835,23 +1835,32 @@ class Run:
         finally:
             m("Emulation.setEmulatedMedia", features=[])
 
-        # 10. «Setări › Servicii»: плитка ↔ правка карандашом — строка той же высоты, соседняя на месте, «Gata» там же
+        # 10. «Setări › Servicii»: карандаш раскрывает фишу под сводкой — сводка той же высоты, кнопка на месте,
+        #     фиша сразу под строкой и проявляется ступенью; «Gata» её уносит, соседняя строка возвращается
         self.page.go("/admin/settings/services")
         time.sleep(1.2)
-        srow = "document.querySelectorAll('.dp-react-root table.set tbody tr')[1]"
-        snext = f"{srow}.nextElementSibling"
+        sums = "document.querySelectorAll('.dp-react-root table.sv-tbl tbody tr.sv-sum')"
+        srow, snext = f"{sums}[1]", f"{sums}[2]"
+        spanel = f"(() => {{ const n = {srow}.nextElementSibling; return n && n.matches('tr.sv-panel') ? n : null }})()"
         spen = f"{srow}.querySelector('td.sv-act .sv-ib')"
         self.js(f"{spen}.scrollIntoView({{block: 'center'}}); 1")   # `tap` ставит кнопку в центр сам — до замера
         time.sleep(0.3)
         s0, t0, b0 = self.at(srow), self.at(snext), self.at(spen)
+        step = self.js("getComputedStyle(document.documentElement).getPropertyValue('--dur-fast').trim()")
+        want = float(step.rstrip("ms").rstrip("s")) * (1 if step.endswith("ms") else 1000) if step else -1
         d = self.tap(spen, 0.6)
-        opened = self.js(f"!!{srow}.querySelector('input[type=text]')")
-        self.ok(opened and self.at(srow) == s0 and self.at(snext) == t0 and self.at(spen) == b0 and not d["shifts"],
-                f"Setări › Servicii, карандаш: строка открыта той же высоты, соседняя и кнопка на месте ({s0} → {self.at(srow)},"
-                f" {t0} → {self.at(snext)}, {b0} → {self.at(spen)}, сдвиги {d['shifts']})")
+        pan = self.at(spanel)
+        fields = self.js(f"(() => {{ const p = {spanel}; return p ? p.querySelectorAll('input[type=text]').length : 0 }})()")
+        fade = [r["dur"] for r in d["runs"] if r["name"] == "opacity" and r["target"].startswith("td")]
+        under = bool(pan) and abs(pan[1] - (s0[1] + s0[3])) <= 1
+        moved = bool(pan) and abs(self.at(snext)[1] - (t0[1] + pan[3])) <= 1
+        self.ok(fields >= 2 and under and moved and self.at(srow) == s0 and self.at(spen) == b0,
+                f"Setări › Servicii, карандаш: фиша под сводкой, сводка той же высоты, кнопка на месте ({s0} → {self.at(srow)},"
+                f" фиша {pan}, полей {fields}, соседняя {t0} → {self.at(snext)}, кнопка {b0} → {self.at(spen)})")
+        self.ok(len(fade) == 1 and abs(fade[0] - want) < 1, f"Setări › Servicii: фиша проявляется ступенью ({fade} мс, ступень {want})")
         d = self.tap(spen, 0.6)
-        self.ok(self.js(f"!{srow}.querySelector('input[type=text]')") and self.at(srow) == s0 and not d["shifts"],
-                f"Setări › Servicii, «Gata»: строка снова плитка той же высоты ({self.at(srow)}, сдвиги {d['shifts']})")
+        self.ok(self.js(f"{spanel} === null") and self.at(srow) == s0 and self.at(snext) == t0 and self.at(spen) == b0,
+                f"Setări › Servicii, «Gata»: фиши нет, сводка и соседняя на прежнем месте ({self.at(srow)}, {self.at(snext)})")
         self.round += 1
 
     def picker(self) -> None:
@@ -3433,7 +3442,8 @@ PAIRS = [
     ("tarife", "плитка ниже строки правки", {"css": ".tf .tf-val{height:auto !important;line-height:1.2 !important}"
                                               ".tf .tf-tbl tr:not(.tf-open) td.tf-act>*{height:22px !important}"}),
     ("tarife", "в правке у строки одна кнопка вместо двух мест", {"css": ".tf .tf-tbl tr.tf-open td.tf-act>.tf-pen{display:none !important}"}),
-    ("tarife", "плитка Setări без галочек врачей", {"css": "table.set .dp-svc-docs input:disabled{display:none !important}"}),
+    ("tarife", "сводка Setări выше в правке", {"css": ".dp-react-root table.sv-tbl tr.sv-sum.on>td{padding-block:14px !important}"}),
+    ("tarife", "фиша Setări без проявления", {"css": ".dp-react-root table.sv-tbl tr.sv-panel>td{transition:none !important}"}),
     ("tarife", "строка отказа окна категории без места", {"css": "dialog.tf-dlg .st-err:empty{display:none !important}"}),
     ("tarife", "полоса записи проявляется и без движения", {"css": ".tf .tf-save{transition:opacity .15s ease !important}"}),
     ("picker", "подсказка прайса в окне с зуба без места", {"css": "dialog.dp-plan-dlg .pd-note{min-height:0 !important}"}),
