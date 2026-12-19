@@ -377,7 +377,7 @@
    justify-content:center;font-size:var(--fs-m);font-weight:700;flex:0 0 44px;overflow:hidden}
  .gh-doc .av img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%}
  .gh-doc .nm{min-width:0;flex:1;display:flex;flex-direction:column}
- .gh-doc .nm a{font-size:15px;font-weight:700;letter-spacing:-.01em;line-height:17px;color:var(--text);
+ .gh-doc .nm a{font-size:var(--fs-body);font-weight:700;letter-spacing:-.01em;line-height:17px;color:var(--text);
    text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .gh-doc .nm a:hover{color:var(--teal-d)}
  .gh-doc .nm small{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -394,7 +394,7 @@
    .gh-doc .dc-top{padding-left:8px}
    .gh-doc .dc-load .mt+.dc-free::before{content:none}
  }
- @container (max-width:89px){.gh-doc .nm a{font-size:13px}}
+ @container (max-width:89px){.gh-doc .nm a{font-size:var(--fs-m)}}
  .gh-doc .track i{display:block;height:100%;background:var(--teal)}
  /* не работает в этот день: полоса во всю высоту с подписью сверху вниз */
  .gridhead .gh-doc.strip,.gridbody .gcol.strip{flex:0 0 36px}
