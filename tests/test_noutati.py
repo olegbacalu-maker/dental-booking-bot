@@ -593,5 +593,7 @@ def suite_dev_check(res: Result) -> None:
                    len(stat) == 2 and bumped == {"bot/app/version.py", dev.NOTES_JSON}, (stat, bumped))
             stat, _t, bumped, _p = dev.shipped_change(paper, code)
             res.ok("правка кода — есть что выпускать", len(stat) == 1 and not bumped, (stat, bumped))
+            res.check("отметка всего набора переживает подъём версии с записью, но не правку кода",
+                      (dev.bump_only(base, paper), dev.bump_only(paper, code)), (True, False))
         finally:
             dev.ROOT = real

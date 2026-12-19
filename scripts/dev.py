@@ -2735,9 +2735,11 @@ def _land_whole(rows: list) -> list[str]:
 
 
 def bump_only(old: str, new: str) -> bool:
-    """Между коммитами — только подъём версии (строка в каждом из `BUMP_FILES`)."""
+    """Между коммитами — только подъём версии (строка в каждом из `BUMP_FILES`) и запись «Ce e nou»."""
     stat = [l.split("\t") for l in git("diff", "--numstat", old, new).splitlines() if l.strip()]
-    return bool(stat) and all(s[:2] == ["1", "1"] and s[2].replace("\\", "/") in BUMP_FILES for s in stat)
+    # запись идёт тем же коммитом, что номер (RELEASE.md, шаг 2), а сторожей и стендов текст не меняет
+    return bool(stat) and all(s[2].replace("\\", "/") == NOTES_JSON
+                              or s[:2] == ["1", "1"] and s[2].replace("\\", "/") in BUMP_FILES for s in stat)
 
 
 def full_done(ref: str = "HEAD") -> tuple[dict, str]:
