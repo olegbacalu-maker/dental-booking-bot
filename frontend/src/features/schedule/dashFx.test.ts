@@ -256,7 +256,8 @@ describe('dashFx — лист бланков: в строке имени или 
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function h(this: HTMLElement) {
       return this.classList.contains('gappt') ? 58 : 0
     })
-    const wide = { w: 100, b: '10,90', nm: '10,60', sw: 50, cw: 50, pen: '64,80' }
+    /* шире STAT_W: слово статуса и интервал здесь ни при чём */
+    const wide = { w: 200, b: '10,90', nm: '10,60', sw: 50, cw: 50, pen: '64,80' }
     const { container, rerender } = render(createElement(Pens, { tiles: [wide] }))
     const cls = () => container.querySelector('.gappt')!.className
     expect(cls()).toBe('gappt has-pen pen-corner')

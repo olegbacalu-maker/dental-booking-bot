@@ -204,6 +204,11 @@ function onOdo(changed: () => void): () => void {
  *  (два кабинета и полоса Control) — накрывает, 108px (два кабинета) — нет. */
 export const THIN_W = 96
 
+/** Уже этой ширины (px) статус «a venit», «în cabinet» на плитке — точкой, а не словом. */
+export const STAT_W = 150
+/** Уже этой ширины (px) у времени остаётся только начало. */
+export const TIME_W = 130
+
 /** Уже этой ширины (px) карточка несёт факты полосой: справа от головы потоку не осталось бы колонки. */
 export const VF_FLOW_W = 480
 const VF_LEGIBLE = 24
@@ -217,21 +222,41 @@ export function useFitAppts(
     const gb = body.current
     if (!gb) return
     for (const a of gb.querySelectorAll<HTMLElement>('.gappt')) {
-      /* блок уже кнопки зуба с полями (два визита рядом в дорожке кабинета)
-         зуб не рисует: он закрыл бы весь блок. jsdom ширины не знает (0) —
-         там ступени нет. Ставится ДО замера: без зуба место отдаётся тексту */
-      a.classList.toggle('thin', a.clientWidth > 0 && a.clientWidth < THIN_W)
-      a.classList.toggle('vf-strip', a.classList.contains('has-vf') && a.offsetWidth > 0 && a.offsetWidth < VF_FLOW_W)
-      a.classList.remove('odo-sm')
-      a.classList.toggle('odo-free', odo !== 'on')
-      fitSteps(a)
-      for (const step of odo === 'hover' ? ODO_STEPS : odo === 'on' ? [ODO_SMALL] : []) {
-        if (!toothCovers(a, odo === 'on')) break
-        step(a.classList)
-        fitSteps(a)
+      a.classList.remove('ck-low')
+      fitOne(a, odo)
+      /* галочке не нашлось места после времени: нижняя строка — только если там она видна и плитка не теряет ни
+         ступени, ни зуба; иначе завершённый узнаётся по серой плитке */
+      if (checkLost(a)) {
+        const [step, tooth] = fitDepth(a)
+        a.classList.add('ck-low')
+        fitOne(a, odo)
+        const [step2, tooth2] = fitDepth(a)
+        if (checkLost(a) || step2 > step || tooth2 > tooth) {
+          a.classList.remove('ck-low')
+          fitOne(a, odo)
+        }
       }
     }
   }, [body, tick, deps, view, marks, marks2, zoom, marks3, odo, refit])
+}
+
+function fitOne(a: HTMLElement, odo: OdoMode): void {
+  /* блок уже кнопки зуба с полями зуб не рисует — закрыл бы весь блок; ставится ДО замера, чтобы место ушло тексту.
+     jsdom ширины не знает (0) — там ступени нет */
+  a.classList.toggle('thin', a.clientWidth > 0 && a.clientWidth < THIN_W)
+  a.classList.toggle('st-dot', a.clientWidth > 0 && a.clientWidth < STAT_W)
+  a.classList.toggle('t-short', a.clientWidth > 0 && a.clientWidth < TIME_W)
+  a.classList.toggle('vf-strip', a.classList.contains('has-vf') && a.offsetWidth > 0 && a.offsetWidth < VF_FLOW_W)
+  a.classList.remove('odo-sm')
+  a.classList.toggle('odo-free', odo !== 'on')
+  fitSteps(a)
+  for (const step of odo === 'hover' ? ODO_STEPS : odo === 'on' ? [ODO_SMALL] : []) {
+    if (!toothCovers(a, odo === 'on')) break
+    step(a.classList)
+    fitSteps(a)
+  }
+  if (statCut(a)) a.classList.add('st-dot')
+  if (!a.classList.contains('t-short') && timeEndYields(a)) a.classList.add('t-short')
 }
 
 function fitSteps(a: HTMLElement): void {
@@ -255,7 +280,55 @@ const ODO_STEPS: ((c: DOMTokenList) => void)[] = [
 ]
 
 /** Что всплывшая кнопка зуба накрыть не вправе: лист бланков, слово и значок статуса, предупреждения и «+N». */
-const ODO_CLEAR = '.vf-pen, .stat, .chip, .stt, .vf-chip, .vf-more, .vf-doc'
+const ODO_CLEAR = '.vf-pen, .stat, .gck, .chip, .stt, .vf-chip, .vf-more, .vf-doc'
+
+/** Слово статуса урезано или вытеснено из строки: тогда — точкой, обрубка слова не бывает ни на какой ширине. */
+export function statCut(a: HTMLElement): boolean {
+  const st = a.querySelector<HTMLElement>(':scope > .gl1 > .stat')
+  if (!st || !st.offsetWidth || a.classList.contains('st-dot')) return false
+  if (st.scrollWidth > st.clientWidth + 1) return true
+  const r = st.getBoundingClientRect()
+  const g = st.parentElement!.getBoundingClientRect()
+  return g.width > 0 && (r.right > g.right + 0.5 || r.top >= g.bottom - 0.5)
+}
+
+/** Конец интервала времени уходит раньше фамилии и знака статуса: им в строке не хватило места. */
+export function timeEndYields(a: HTMLElement): boolean {
+  if (!a.querySelector<HTMLElement>(':scope > .gl1 .gte')?.offsetWidth) return false
+  const b = a.querySelector<HTMLElement>(':scope > b')
+  if (b && b.offsetWidth < PEN_NAME_MIN && b.scrollWidth > b.clientWidth + 1) return true
+  const sg = a.querySelector<HTMLElement>(':scope > .gl1 > .gck, :scope.st-dot > .gl1 > .stat')
+  if (!sg?.offsetWidth) return false
+  const r = sg.getBoundingClientRect()
+  const ar = a.getBoundingClientRect()
+  const g = sg.parentElement!.getBoundingClientRect()
+  const edge = ar.right - parseFloat(getComputedStyle(a).paddingRight || '0')
+  return r.right > edge + 0.5 || (g.width > 0 && r.top >= g.bottom - 0.5)
+}
+
+/** Галочки завершённого не видно там, где она стоит: её съело многоточие строки услуги или перенос строки интервала. */
+export function checkLost(a: HTMLElement): boolean {
+  const ck = Array.from(a.querySelectorAll<HTMLElement>(':scope > .gl1 > .gck, :scope > small .gt > .gck'))
+    .find((e) => e.offsetWidth > 0)
+  if (!ck) return false
+  const line = ck.closest<HTMLElement>('.gl1, small')!
+  const g = line.getBoundingClientRect()
+  if (!g.width) return false
+  const cs = getComputedStyle(line)
+  /* многоточие встаёт в конец строки и прячет значок, чьё поле на него легло; само оно не шире кегля */
+  const ell = cs.textOverflow === 'ellipsis' && line.scrollWidth > line.clientWidth + 1 ? parseFloat(cs.fontSize) || 0 : 0
+  const r = ck.getBoundingClientRect()
+  const right = r.right + (parseFloat(getComputedStyle(ck).marginRight) || 0)
+  return right > g.right - (parseFloat(cs.paddingRight) || 0) - ell + 0.5 || r.top >= g.bottom - 0.5
+}
+
+/** Глубина сжатия плитки: ступень (полный 0 … пустой 5) и зуб (полный 0, малый 1, нет 2). */
+function fitDepth(a: HTMLElement): [number, number] {
+  const c = a.classList
+  const step = c.contains('bare') ? 5 : c.contains('micro') ? 4 : c.contains('tiny') ? 3
+    : c.contains('slim') ? (c.contains('duo') ? 1 : 2) : 0
+  return [step, c.contains('thin') ? 2 : c.contains('odo-sm') ? 1 : 0]
+}
 
 /** Ближе этого (px) рисунок зуба к листу бланков не стоит: два значка сливаются в один. */
 const ODO_GAP = 3

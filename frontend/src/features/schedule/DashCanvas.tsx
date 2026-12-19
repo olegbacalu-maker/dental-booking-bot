@@ -624,12 +624,17 @@ function ApptBlock(
   /* значок — через `iconName`, неизвестный не роняет экран; слово — только у не подтверждённого (место решает,
      влезет ли имя), кроме «nu poate veni» ответом ссылкой: это сигнал стойке */
   const cant = block.status === 'confirmed' && block.call === 'cant'
-  const word = cant ? CALL_WORDS.cantWord : block.status === 'confirmed' ? '' : block.status_label
-  const wait = block.wait_since ? waitLabel(block.wait_since, waitTick) : null
-  /* завершённый — приглушённый, без цвета категории: цвет — про то, что визита ждут */
+  /* завершённый — приглушённый, без цвета категории: цвет — про то, что визита ждут; вместо слова — галочка */
   const done = block.status === 'done'
+  const word = cant ? CALL_WORDS.cantWord : block.status === 'confirmed' || done ? '' : block.status_label
+  const wait = block.wait_since ? waitLabel(block.wait_since, waitTick) : null
   const bg = done ? 'var(--line2)' : block.bg
-  const bar = done ? 'var(--text3)' : block.bar
+  const bar = done ? 'var(--grey)' : block.bar
+  const ck = done && <span className="gck" role="img" aria-label={block.status_label} title={block.status_label}><Icon name="check" /></span>
+  const sp = block.name.indexOf(' ')
+  const nm = sp > 0
+    ? <><span className="gsn">{block.name.slice(0, sp)}</span><span className="gfn">{block.name.slice(sp)}</span></>
+    : block.name
   /* блок дотянут ниже своей длины — хвост под настоящим концом бледнее */
   const real = block.dur > 0 && block.height * 60 > block.dur + 0.5
     ? Math.round((block.dur / (block.height * 60)) * 100) : 0
@@ -640,7 +645,7 @@ function ApptBlock(
   return (
     <div className={`gappt${block.status === 'noshow' ? ' noshow' : ''}${done ? ' done' : ''}${urgent ? ' urg' : ''}${facts ? ' has-vf' : ''}${pen ? ' has-pen' : ''}${fx}`}
       data-appt={block.id} data-st={block.status}
-      style={{ ...pos, background: bg, borderLeft: `5px solid ${bar}`,
+      style={{ ...pos, background: bg,
         '--bar': bar, '--tile': bg } as React.CSSProperties}
       title={block.comment ? `${block.title}\n${T.comment}: ${block.comment}` : block.title}
       onClick={(e) => { noteOrigin(e.currentTarget); onCard(block.id) }}
@@ -649,16 +654,17 @@ function ApptBlock(
       {real > 0 && <i className="gtail" style={{ top: `${real}%` }} />}
       {/* обе раскладки сразу, вид выбирает panel.css по `<html data-card>` */}
       <span className="gl1">
-        <span className="gtm">{block.time}–{endOf(block.time, block.dur)}</span>
+        <span className="gtm">{block.time}<span className="gte">–{endOf(block.time, block.dur)}</span></span>
+        {ck}
         {urgent && <span className="chip urg"><Icon name="excl" />{T.urgent}</span>}
         {word && <span className={`stat s-${cant ? 'cant' : block.status}`}>{word}</span>}
         {wait && <span className={`wait-min${wait.long ? ' long' : ''}`}>{wait.text}</span>}
       </span>
       {ico && <span className="stt"><Icon name={iconName(ico)} /></span>}
       {/* значок «есть комментарий»: текст — в подсказке блока и в карточке */}
-      <b data-t={block.time}>{nest(<>{fx.includes(' gctl') && <span className="groom gctl-tag" title={T.control}>C</span>}{room && <span className="groom" title={`${T.room} ${room}`}>{roomTag(room)}</span>}{block.name}{block.earlier?.on && <> <span className="g-early" title={T.early}><Icon name="alarm" /></span></>}{block.source === 'bot' && <> <Icon name="bot" /></>}
+      <b data-t={block.time}>{nest(<>{fx.includes(' gctl') && <span className="groom gctl-tag" title={T.control}>C</span>}{room && <span className="groom" title={`${T.room} ${room}`}>{roomTag(room)}</span>}{nm}{block.earlier?.on && <> <span className="g-early" title={T.early}><Icon name="alarm" /></span></>}{block.source === 'bot' && <> <Icon name="bot" /></>}
         {block.comment && <> <Icon name="chat" /></>}</>, facts || pen)}{pen}{facts && <FactStrip x={facts} date={date} line="name" />}</b>
-      <small>{nest(<><span className="gt">{block.time} · {block.dur}′ · </span>{block.service}</>, facts)}{facts && (
+      <small>{nest(<><span className="gt">{block.time}{ck} · {block.dur}′ · </span>{block.service}</>, facts)}{facts && (
         <FactStrip x={facts} date={date} line="service" comment={block.comment} phone={block.phone} />)}</small>
       {facts && <FactCols x={facts} date={date} pid={block.pid} comment={block.comment} phone={block.phone} />}
       {/* только у визита с пациентом (иначе ссылка на `/None/`); клик не всплывает — блок кликабелен
