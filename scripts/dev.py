@@ -30,8 +30,8 @@ r"""Рутина разработки одной командой. Звать ч
                           таблица — там же, report.md;
                           --resume [--from шаг], --again, --skip a,b, --name N;
                           --no-stands "причина" — без стендов экрана, если правка их не задевает;
-                          стенды и мутация — по тронутому, --full — весь набор
-    .\dev full           весь набор перед сборкой: мутация целиком, движение разом, все стенды —
+                          стенды и мутация — по тронутому, bench — дорожками; --full — весь набор
+    .\dev full           весь набор перед сборкой: мутация целиком, движение разом, bench дорожками —
                           только части, которых нет в отметке коммита (посадка пишет туда
                           пройденные целиком); без всех частей Build-Installer не собирает;
                           --verify [коммит] — все ли части есть (код 0 / 1)
@@ -2037,7 +2037,9 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path,
             return None, "правка мимо того, что видят стенды bench (выбор по файлам)"
         # motion_check уже прошёл своими воротами
         skip = ["motion_check", *(n for n in names if n not in todo)]
-        ok, why = sh([py, devpy, "bench", "--skip", ",".join(skip)] if knows("--skip") else [py, devpy, "bench"])(log)
+        lanes = ["--lanes"] if knows("--lanes") else []
+        ok, why = sh([py, devpy, "bench", *lanes, "--skip", ",".join(skip)] if knows("--skip")
+                     else [py, devpy, "bench"])(log)
         return ok, why if len(todo) == len(names) else f"{why} (по файлам: {', '.join(todo)})"
 
     return [
@@ -2801,7 +2803,7 @@ def cmd_full(argv: list) -> int:
     steps = {"build": lambda: run([npm, "run", "build"], cwd=ROOT / "frontend"),
              "mutate": lambda: run_mutate_parts(default_jobs()),
              "motion": motion,
-             "bench": lambda: _bench_body(python, [(n, d) for n, d in BENCHES if n in names])}
+             "bench": lambda: _bench_body(python, [(n, d) for n, d in BENCHES if n in names], True)}
     # стенды смотрят собранный клиент: сборка — перед ними, сама в отметку не идёт
     plan = (["build"] if {"motion", "bench"} & set(todo) else []) + todo
     secs = []

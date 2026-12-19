@@ -2412,6 +2412,16 @@ def _bench_lanes_checks(res: Result, dev) -> None:
                    spans[a][0][1] <= spans[b][0][0] for a, b in zip(order, order[1:])), (order, out))
     finally:
         dev._bench_run = real
+    with tempfile.TemporaryDirectory() as tmp:
+        tree, got = pathlib.Path(tmp), {}
+        (tree / "scripts").mkdir()
+        for new in (True, False):
+            keys = '"--skip", "--lanes"' if new else '"--skip"'
+            (tree / "scripts" / "dev.py").write_text(f"import sys\nprint('7/7', *sys.argv[1:])  # {keys}\n",
+                                                     encoding="utf-8")
+            got[new] = dict(dev._land_gates(tree, "x", "22:30", tree / "home"))["bench"](tree / "bench.log")
+        res.ok("посадка гонит bench дорожками; сводимый dev.py без --lanes — подряд",
+               got[True][0] and "--lanes" in got[True][1] and got[False][0] and "--lanes" not in got[False][1], got)
 
 
 def _old_step_names_checks(res: Result, dev) -> None:
@@ -2552,17 +2562,18 @@ def _full_mark_checks(res: Result, dev, git, write, commit) -> None:
     names = ("heavy_run", "run", "run_mutate_parts", "motion_together", "_bench_body", "_full_tools")
     saved = {n: getattr(dev, n) for n in names}
     ran: list = []
-    bench = [0]
+    bench, lanes = [0], []
     try:
         dev.heavy_run = lambda what, wait, fn: (ran.append(what.split()[1]), fn())[1]
         dev.run = lambda *a, **k: 0
         dev.run_mutate_parts = lambda jobs, keys=None: 0
         dev.motion_together = lambda *a: [("day", 0, "OK", 1.0)]
-        dev._bench_body = lambda *a: bench[0]
+        dev._bench_body = lambda python, todo, lane=False, *a: (lanes.append(lane), bench[0])[1]
         dev._full_tools = lambda: ("python", "npm")
         git("checkout", "-q", "-b", "rel/c", c)
         code, out = _quiet(dev.cmd_full, [])
         res.check("нет отметки — сборка клиента и три части", (code, ran), (0, ["build", *dev.FULL_PARTS]))
+        res.check("…bench — дорожками", lanes, [True])
         res.ok("…и все части в отметке", dev.full_covers()[0], out)
         ran.clear()
         res.check("второй раз — ничего", (_quiet(dev.cmd_full, [])[0], ran), (0, []))
