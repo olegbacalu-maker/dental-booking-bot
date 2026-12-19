@@ -138,6 +138,7 @@ def main() -> int:
     try:
         with s2:
             cookie = pin_cookie(s2.url)
+            pin_cookie(s2.url, PIN_ANA)          # и у регистратуры окно «Ce e nou» закрыто
             proc, ws = start_edge(profile, port=PORT)
             cdp = CDP(ws)
             for dom in ("Page", "Runtime", "Network", "Log"):

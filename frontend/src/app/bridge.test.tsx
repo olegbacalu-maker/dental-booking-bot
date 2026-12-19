@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter } from 'react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { ShellModel } from '../layouts/shell'
@@ -381,6 +381,28 @@ describe('человек, вход, «Despre»', () => {
     expect(dlg.querySelector('a')?.getAttribute('target')).toBe('_blank')
     fireEvent.click(screen.getAllByRole('button', { name: 'Închide' }).at(-1) as HTMLElement)
     expect(dlg.hasAttribute('open')).toBe(false)
+  })
+
+  it('«Ce e nou în DentPilot» — окно с историей версий поверх любого экрана; за экраном PIN пункта нет', async () => {
+    serve()
+    const V = { version: '9.9.9', date: '2026-12-18', main: 'Totul nou',
+      items: [{ icon: 'cal', title: 'Ecran complet', text: 'Doar grila zilei.', where: '/admin/all' }] }
+    get.mockImplementation((path: string) => (path.startsWith('/noutati')
+      ? Promise.resolve(ok({ version: '9.9.9', show: false, unseen: [], more: 0, history: [V] }))
+      : Promise.reject(OFFLINE)))
+    open('/admin/settings', node('settings_hub'))
+    expect(item('act:whatsNew', 'help')).toMatchObject({ label: 'Ce e nou în DentPilot', enabled: true })
+    act(() => { expect(window.dpRun?.('act:whatsNew')).toBe(true) })
+    const dlg = screen.getByRole('dialog', { name: 'Ce e nou în DentPilot' })
+    expect(await within(dlg).findByRole('region', { name: 'Versiunea 9.9.9' })).toBeTruthy()
+    expect(within(dlg).getByRole('link', { name: 'Programări' }).getAttribute('href')).toBe('/admin/all')
+    fireEvent.click(within(dlg).getAllByRole('button', { name: 'Închide' }).at(-1) as HTMLElement)
+    expect(document.querySelector('dialog.dp-nou')).toBeNull()
+    expect(post).not.toHaveBeenCalledWith('/noutati/seen', expect.anything())
+    post.mockResolvedValue({ data: null, code: '', text: '', tone: 'ok' })
+    await act(async () => { press('KeyL', { key: 'l', ctrlKey: true }) })
+    expect(await screen.findByLabelText('PIN')).toBeTruthy()
+    expect(item('act:whatsNew', 'help')).toBeUndefined()
   })
 
   it('пустые факты (облако, исходники) не рисуются', () => {

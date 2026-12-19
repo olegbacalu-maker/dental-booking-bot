@@ -63,7 +63,7 @@ def preconditions(dir_: pathlib.Path) -> None:
         encoding="utf-8")
 
 
-def pin_cookie(origin: str) -> str:
+def pin_cookie(origin: str, pin: str = PIN) -> str:
     """Кука входа ПИНом. `odo_shots.login_cookie` заходит по `ADMIN_KEY`, а он
     здесь уже не действует."""
     import http.client
@@ -71,7 +71,7 @@ def pin_cookie(origin: str) -> str:
     import urllib.parse as _up
     host, port = origin.replace("http://", "").split(":")
     conn = http.client.HTTPConnection(host, int(port), timeout=10)
-    conn.request("POST", "/admin/login", _up.urlencode({"password": PIN}),
+    conn.request("POST", "/admin/login", _up.urlencode({"password": pin}),
                  {"Content-Type": "application/x-www-form-urlencoded"})
     resp = conn.getresponse()
     got = resp.getheader("Set-Cookie") or ""
@@ -80,7 +80,26 @@ def pin_cookie(origin: str) -> str:
     m = _re.search(r"admin_auth=([^;]+)", got)
     if not m:
         raise SystemExit(f"вход ПИНом не удался: HTTP {resp.status}, {got!r}")
+    noutati_seen(origin, m.group(1))
     return m.group(1)
+
+
+def noutati_seen(origin: str, cookie: str) -> None:
+    """Окно «Ce e nou» закрыто, как закрыл бы его человек."""
+    # учётки в `auth.json` до первого старта — для программы обновление: окно встало бы поверх экранов стенда
+    import http.client
+    host, port = origin.replace("http://", "").split(":")
+    head = {"Cookie": f"admin_auth={cookie}", "Origin": origin}
+    conn = http.client.HTTPConnection(host, int(port), timeout=10)
+    conn.request("GET", "/api/noutati", headers=head)
+    model = json.loads(conn.getresponse().read())["data"]
+    conn.request("POST", "/api/noutati/seen", json.dumps({"version": model["version"]}),
+                 {**head, "Content-Type": "application/json"})
+    resp = conn.getresponse()
+    shown = json.loads(resp.read()).get("data", {}).get("show")
+    conn.close()
+    if resp.status != 200 or shown:
+        raise SystemExit(f"окно «Ce e nou» не закрылось: HTTP {resp.status}, show={shown}")
 
 
 def seed(c: Client, day: str) -> dict:

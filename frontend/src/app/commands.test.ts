@@ -64,7 +64,8 @@ describe('меню по правам вошедшего', () => {
       'act:backupNow', 'win:datafolder', '-', 'act:switchUser', 'win:quit',
     ])
     expect(ids(menuOf('help', s))).toEqual([
-      'act:ghid', 'go:/admin/settings/faq', 'act:checkUpdate', 'go:/admin/license', 'win:mail', '-', 'act:about',
+      'act:ghid', 'go:/admin/settings/faq', 'act:whatsNew', 'act:checkUpdate', 'go:/admin/license', 'win:mail', '-',
+      'act:about',
     ])
   })
 
@@ -78,7 +79,7 @@ describe('меню по правам вошедшего', () => {
     const help = ids(menuOf('help', s))
     expect(help).not.toContain('go:/admin/settings/faq')
     expect(help).not.toContain('act:checkUpdate')
-    expect(help).toEqual(['act:ghid', 'go:/admin/license', 'win:mail', '-', 'act:about'])
+    expect(help).toEqual(['act:ghid', 'act:whatsNew', 'go:/admin/license', 'win:mail', '-', 'act:about'])
   })
 
   it('регистратура с настройками клиники от директора: справка есть, проверки обновлений нет', () => {
@@ -87,6 +88,14 @@ describe('меню по правам вошедшего', () => {
     const help = ids(menuOf('help', s))
     expect(help).toContain('go:/admin/settings/faq')
     expect(help).not.toContain('act:checkUpdate')
+  })
+
+  it('«Ce e nou în DentPilot» — у каждого вошедшего, серый, пока окно его не заявило; за замком нет', () => {
+    for (const m of [model(), RECEPTIE]) {
+      expect(find(menuOf('help', st(m)), 'act:whatsNew')).toMatchObject({ label: 'Ce e nou în DentPilot', enabled: false })
+      expect(find(menuOf('help', st(m, ['act:whatsNew'])), 'act:whatsNew')?.enabled).toBe(true)
+    }
+    expect(find(menuOf('help', st(model(), ['act:whatsNew'], true)), 'act:whatsNew')).toBeUndefined()
   })
 
   it('вход по PIN-файлу — «Schimbă persoana…» (Ctrl+L); без него — «Ieșire din cont» ссылкой', () => {

@@ -1,5 +1,6 @@
 import { api, type ApiResult } from '../../services/api'
 import type { ServerNotice } from '../../components/Notice'
+import type { NoutNotes } from '../noutati/noutati'
 
 /* Формы ответов — bot/app/modules/settings/api.py. HTML здесь (справка FAQ, проза
    «Acces din rețea») — текст СЕРВЕРА, не данные пользователя. */
@@ -355,6 +356,8 @@ export interface SystemUpdate {
   latest: string
   /** Адрес страницы релиза; непуст только когда скачивать надо руками. */
   url: string
+  /** Что нового в новой версии (описание выпуска); null — новее нет или описания нет. */
+  notes?: NoutNotes | null
 }
 
 /** Ответ под кнопкой «Trimite o notificare de test». `pending` — Windows ещё

@@ -1949,6 +1949,79 @@ dialog.dp-oss { width: 1060px; }
   .dp-oss-two { grid-template-columns: 1fr; grid-template-rows: 45% 1fr; }
   .dp-oss-side { border-right: 0; border-bottom: 1px solid var(--line); }
 }
+
+/* «Ce e nou» (features/noutati): окно рядом с роутером, вне `.dp-react-root` — классы свои, без контейнера.
+   История — твёрдой высоты: выбор версии окно не меняет. */
+dialog.dp-nou { width: min(580px, calc(100vw - 40px)); max-width: none; }
+dialog.dp-nou.all { width: min(920px, calc(100vw - 40px)); }
+.dp-nou-body { padding: 14px 18px 2px; overflow-y: auto; max-height: calc(100vh - 200px); }
+.dp-nou-lead { margin: 0 0 12px; font-size: var(--fs-m); color: var(--text2); line-height: 1.45; }
+.dp-nou-ver { margin: 14px 0 8px; font-size: var(--fs-s); font-weight: 600; color: var(--teal-d); }
+.dp-nou-body section:first-of-type .dp-nou-ver { margin-top: 0; }
+.dp-nou-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.dp-nou-list.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 22px; }
+.dp-nou-it { display: flex; gap: 12px; align-items: flex-start; min-width: 0; }
+.dp-nou-ico {
+  flex: 0 0 32px; width: 32px; height: 32px; border-radius: var(--r-chip);
+  background: var(--teal-soft); color: var(--teal-d); display: flex; align-items: center; justify-content: center;
+}
+.dp-nou-ico svg { width: 16px; height: 16px; }
+.dp-nou-it > div { min-width: 0; flex: 1; }
+.dp-nou-it b { display: block; font-size: var(--fs-m); font-weight: 600; color: var(--text); }
+.dp-nou-it p { margin: 2px 0 0; font-size: var(--fs-s); line-height: 1.45; color: var(--text2); overflow-wrap: anywhere; }
+.dp-nou-where, .dp-nou-lnk {
+  display: inline-flex; align-items: center; gap: 3px; color: var(--teal-d); font-size: var(--fs-s); text-decoration: none;
+}
+.dp-nou-where { margin-top: 3px; }
+.dp-nou-lnk { padding: 0; border: 0; background: none; font-family: inherit; cursor: pointer; }
+.dp-nou-where:hover, .dp-nou-lnk:hover { text-decoration: underline; }
+.dp-nou-where svg, .dp-nou-lnk svg { width: 12px; height: 12px; }
+.dp-nou-where:focus-visible, .dp-nou-lnk:focus-visible, .dp-nou-side button:focus-visible, .dp-nou-pane:focus-visible {
+  outline: 2px solid var(--teal); outline-offset: 2px; border-radius: var(--r-s);
+}
+.dp-nou-more { margin: 14px 0 0; font-size: var(--fs-s); color: var(--text3); }
+.dp-nou-foot { display: flex; align-items: center; gap: 8px; padding: 14px 18px 18px; }
+.dp-nou-foot .savebtn { min-width: 104px; justify-content: center; margin-left: auto; }
+.dp-nou-two {
+  display: grid; grid-template-columns: 210px minmax(0, 1fr); height: min(500px, calc(100vh - 190px));
+  margin: 14px 18px 0; border: 1px solid var(--line); border-radius: var(--r-ctl); overflow: hidden;
+}
+.dp-nou-side { display: flex; flex-direction: column; gap: 2px; padding: 6px; overflow-y: auto; border-right: 1px solid var(--line); }
+.dp-nou-side button {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 1px 8px; width: 100%;
+  padding: 7px 9px; border: 0; border-radius: var(--r-s); background: none; color: var(--text);
+  font: inherit; font-size: var(--fs-m); text-align: left; cursor: pointer;
+}
+.dp-nou-side button:hover { background: var(--fill); }
+.dp-nou-side button.on { background: var(--teal-soft); }
+.dp-nou-side b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.dp-nou-side small { grid-column: 1 / -1; font-size: var(--fs-xs); color: var(--text3); }
+.dp-nou-tag {
+  justify-self: start; padding: 0 6px; border-radius: var(--r-s); background: var(--teal-soft);
+  color: var(--teal-d); font-size: var(--fs-xs); font-weight: 600;
+}
+.dp-nou-side button.on .dp-nou-tag { background: var(--surface); }
+.dp-nou-pane { min-width: 0; padding: 16px 18px; overflow-y: auto; }
+.dp-nou-pane h3 { margin: 0; font-size: var(--fs-l); color: var(--text); }
+.dp-nou-date { margin: 2px 0 16px; font-size: var(--fs-s); color: var(--text3); }
+.dp-nou-none { margin: 0; font-size: var(--fs-m); color: var(--text3); }
+@media (max-width: 760px) {
+  .dp-nou-list.grid { grid-template-columns: 1fr; }
+  .dp-nou-two { grid-template-columns: 1fr; grid-template-rows: 30% 1fr; }
+  .dp-nou-side { border-right: 0; border-bottom: 1px solid var(--line); }
+}
+
+/* «Ce aduce X» в «Stare sistem» (до обновления): описание выпуска — простой текст, пункты строкой */
+.dp-nou-notes {
+  max-width: 640px; margin: 10px 0 8px; padding: 10px 14px 12px;
+  border: 1px solid var(--teal-line); border-radius: var(--r-chip); background: var(--teal-soft);
+}
+.dp-nou-notes > b { display: block; font-size: var(--fs-m); font-weight: 600; color: var(--text); }
+.dp-nou-notes > p { margin: 2px 0 6px; font-size: var(--fs-s); color: var(--text2); }
+.dp-nou-notes ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-s); color: var(--text2); line-height: 1.4; }
+.dp-nou-notes li::marker { color: var(--teal-d); }
+.dp-nou-notes li b { font-weight: 600; color: var(--text); }
+.dp-nou-notes .dp-nou-lnk { margin-top: 6px; }
 .stx-pct { display: flex; align-items: center; gap: 8px; min-width: 110px; }
 .stx-pct em {
   min-width: 36px;

@@ -34,7 +34,7 @@ export interface CmdState {
 /** Пункты, которые без экрана не исполнить: серые, пока их не заявит экран, накладка или кнопка, где они живут. */
 export const DECLARED: ReadonlySet<string> = new Set([
   'act:print', 'act:export', 'act:quickfind', 'act:switchUser', 'act:about', 'act:fold',
-  'act:newAppt',
+  'act:newAppt', 'act:whatsNew',
 ])
 
 /**
@@ -147,6 +147,7 @@ export function menuOf(id: MenuId, s: CmdState): MenuEntry[] {
         /* справка — за правом настроек клиники (`/api/settings/faq`; регистратуре — по
            выбору директора), проверка обновлений — за правом настроек (`/api/settings/system`) */
         if (can.clinic ?? can.settings) v.push(item('go:/admin/settings/faq', 'Întrebări frecvente', 'F1'))
+        v.push(item('act:whatsNew', 'Ce e nou în DentPilot'))
         if (can.settings) v.push(item('act:checkUpdate', 'Verifică actualizări'))
         v.push(item('go:/admin/license', 'Licența'))
       }

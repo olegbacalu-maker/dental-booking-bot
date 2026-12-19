@@ -7,6 +7,7 @@ import { NoticeInline, type ServerNotice } from '../../components/Notice'
 import { Toast, type ToastState } from '../../components/Toast'
 import { defaultNavigate } from '../../hooks/useLoad'
 import { useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
+import { UpdateNotes } from '../noutati/UpdateNotes'
 import { asApiError } from '../../services/api'
 import { t } from '../../utils/i18n'
 import { settings, type SystemData, type SystemModel, type SystemUpdate } from './settings'
@@ -112,6 +113,7 @@ function UpdateCell({ up, remote, starting, onStart }: {
         </form>
       ))}
       {starting && <p className="hint">{T.runningHint}</p>}
+      {up.notes && <UpdateNotes notes={up.notes} latest={up.latest} />}
     </>
   )
 }
