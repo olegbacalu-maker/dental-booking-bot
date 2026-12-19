@@ -433,7 +433,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
             onCall={(id, result) => { void act(() => dash.call(d.date, id, result)) }}
             onFlow={(id, to) => { void act(() => dash.status(d.date, id, to)) }}
             actions={d.actions}
-            onSlot={(dk, name, hour) => setSlot({ dk, name, hour })}
+            onSlot={(dk, name, hour, minute) => setSlot({ dk, name, hour, minute })}
             onStatus={(id, to) => { void act(() => dash.status(d.date, id, to)) }}
             onPlaces={refresh} placesHash={hash} placesAsk={placesAsk} />
         </div>

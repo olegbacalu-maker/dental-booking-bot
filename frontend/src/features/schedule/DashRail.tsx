@@ -9,7 +9,7 @@ import { closedLast, flowOf, type Flow } from './flow'
 import { FlowBar, FlowList, flowLabels, type FlowLabels, type FlowTab, type FlowTo } from './FlowTabs'
 import { MiniCal } from './MiniCal'
 import { PlacesSection } from './Earlier'
-import { freeSlots } from './free'
+import { freeSlots, freeStart } from './free'
 import { dm } from '../../utils/date'
 import type { DashActions, DashAgenda, DashCanvasModel, DashMiniCal } from './dash'
 import type { CallResult, Desk } from './desk'
@@ -77,7 +77,7 @@ interface Props {
   /** Матрица кнопок исхода: из неё — слова статусов на вкладках потока. */
   actions: DashActions
   /** «Programează» у первого свободного часа — тот же диалог, что у ячейки. */
-  onSlot: (dk: string, name: string, hour: string) => void
+  onSlot: (dk: string, name: string, hour: string, minute: number) => void
   /** Исход визита прошлого дня из «Nefinalizate» — та же команда статуса. */
   onStatus?: ((id: number, to: string) => void) | undefined
   /** После «Mută» и крестика раздела «Locuri eliberate» — спросить канал. */
@@ -103,7 +103,7 @@ export function DashRail(
       <Agenda agenda={agenda} date={date} waitTick={waitTick} onCard={onCard}
         onCardMenu={onCardMenu} fresh={fresh} moved={moved} flow={flow} labels={labels}
         busy={busy} onFlow={onFlow} />
-      <FreeCard canvas={canvas} today={agenda.today} date={date} waitTick={waitTick}
+      <FreeCard canvas={canvas} date={date} waitTick={waitTick}
         desk={desk} busy={busy} onSlot={onSlot} />
       <DeskCard desk={desk} busy={busy} onCall={onCall} onStatus={onStatus} />
     </>
@@ -236,12 +236,12 @@ function Agenda(
 }
 
 /** «Primul loc liber»: свободный час врача по канве экрана, сегодня — по часам клиники; ниже — касса дня. */
-function FreeCard({ canvas, today, date, waitTick, desk, busy, onSlot }: {
-  canvas: DashCanvasModel; today: boolean; date: string; waitTick: number; desk: Desk; busy: boolean
-  onSlot: (dk: string, name: string, hour: string) => void
+function FreeCard({ canvas, date, waitTick, desk, busy, onSlot }: {
+  canvas: DashCanvasModel; date: string; waitTick: number; desk: Desk; busy: boolean
+  onSlot: (dk: string, name: string, hour: string, minute: number) => void
 }) {
-  const now = today ? clinicNow(clinicTz(), new Date(waitTick)) : null
-  const rows = canvas.empty ? [] : freeSlots(canvas, now)
+  const now = clinicNow(clinicTz(), new Date(waitTick))
+  const rows = canvas.empty ? [] : freeSlots(canvas, freeStart(date, now))
   const cash = desk.collect
   if (!rows.length && !cash) return null
   return (
@@ -254,11 +254,11 @@ function FreeCard({ canvas, today, date, waitTick, desk, busy, onSlot }: {
           <span className="av sm" style={{ borderColor: r.hue }}>{r.initials}</span>
           <div className="dp-free-b">
             <b>{r.name}</b>
-            <small>{r.hour === null ? T.noFree : `${today ? T.today : dm(date)} ${r.hour}`}</small>
+            <small>{r.hour === null ? T.noFree : `${now.day === date ? T.today : dm(date)} ${r.hour}`}</small>
           </div>
           <button type="button" className="dp-free-btn" disabled={busy || r.hour === null}
             aria-label={`${T.book} ${r.name} ${r.hour ?? ''}`.trim()}
-            onClick={() => { if (r.hour !== null) onSlot(r.dk, r.name, r.hour) }}>
+            onClick={() => { if (r.hour !== null) onSlot(r.dk, r.name, `${r.hour.slice(0, 2)}:00`, Number(r.hour.slice(3))) }}>
             {T.book}
           </button>
         </div>

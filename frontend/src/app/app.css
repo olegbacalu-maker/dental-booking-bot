@@ -3298,17 +3298,6 @@ dialog.dp-oss { width: 1060px; }
 /* тень-ступень, не кольцо: кольцо — фокус (`--ring`), у наведения свой знак */
 .gh-doc a.av:hover { box-shadow: var(--sh2); }
 .gh-doc .dc-top:has(a.av:hover) .nm a { color: var(--teal-d); }
-/* кабинет — значком двери в начале строки под именем */
-.gh-doc .dc-room { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; color: var(--text); }
-.gh-doc .dc-room svg { width: 13px; height: 13px; flex: 0 0 13px; }
-/* плотный режим panel.css прячет строку под именем целиком; строка с кабинетом остаётся, уходит только
-   специализация — селекторы на класс длиннее перебивают оба правила */
-.gridhead.tight .nm small.has-room { display: block; }
-.gridhead.tight .nm small.has-room .dc-spec { display: none; }
-@media (max-width: 1440px) {
-  .gh-doc .nm small.has-room { display: block; }
-  .gh-doc .nm small.has-room .dc-spec { display: none; }
-}
 
 /* Кнопка «Restrânge / Extinde meniul» — внизу меню, вид пункта меню.
    Узкое окно (≤1000) сужает меню само — там кнопка не нужна. */
