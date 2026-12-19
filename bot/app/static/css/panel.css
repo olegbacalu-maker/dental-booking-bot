@@ -496,6 +496,8 @@
    .gcol .gappt.gctl.gctl.gctl.has-pen:not(.slim):not(.tiny):not(.bare) .gl1{padding-right:15px}
    .gcol .gappt.gctl.gctl.gctl:not(.slim):not(.tiny):not(.bare) .gl1 .gtm{display:inline;order:1;font-size:var(--fs-xs);font-weight:600;font-variant-numeric:normal}
    .gcol .gappt.gctl.gctl.gctl:not(.slim):not(.tiny):not(.bare) .gl1 .gctl-tag{order:2}
+   /* нулевой первый в строке: время, что не влезает до листа бланков, уходит переносом целиком, а не под лист */
+   .gcol .gappt.gctl.gctl.gctl:not(.slim):not(.tiny):not(.bare) .gl1::before{content:'';flex:none;width:0;height:14px;margin-left:-2px}
    .gcol .gappt.gctl.gctl.gctl:not(.slim):not(.tiny):not(.bare) b{order:2;font-size:var(--fs-s);line-height:16px;
      padding-right:0}
    .gcol .gappt.gctl.gctl.gctl:not(.slim):not(.tiny):not(.bare) small{display:none}
@@ -507,12 +509,14 @@
    .gcol .gappt.gctl.has-pen:not(.slim):not(.tiny):not(.bare):not(.thin):has(> .apact) > b > .vf-pen{right:26px}
    .gcol .gappt.gctl.gctl.gctl:not(.slim):not(.tiny):not(.bare):not(.thin):has(> .apact) :is(.gl1,b){padding-right:24px}
    .gcol .gappt.gctl.gctl.gctl.has-pen:not(.slim):not(.tiny):not(.bare):not(.thin):has(> .apact) .gl1{padding-right:41px}
-   /* короче двух строк (рядом следующий Control) — одна строка «C» и фамилия: пустой пунктир хуже обрывка */
+   /* короче двух строк (рядом следующий Control) — одна строка «C» и фамилия: пустой пунктир хуже обрывка;
+      в узкой «C» уступает фамилии — Control видно по пунктиру */
    html .gcol .gappt.gctl.gctl.gctl.gctl.slim:not(.bare){display:flex;flex-direction:row;align-items:center;column-gap:2px;
      padding-top:0;padding-bottom:0}
    html .gcol .gappt.gctl.gctl.gctl.gctl.slim.has-pen:not(.bare){padding-right:17px}
    .gcol .gappt.gctl.gctl.gctl.slim:not(.bare) .gl1{display:flex;flex:none;order:1;max-height:14px;padding:0}
    .gcol .gappt.gctl.slim > .apact{display:none}
+   .gcol .gappt.gctl.gctl.gctl.slim.thin:not(.bare) .gl1{display:none}
    .gcol .gappt.gctl.gctl.gctl.slim:not(.bare) .gl1 > :not(.gctl-tag),.gcol .gappt.gctl.gctl.gctl.slim:not(.bare) > :is(small,.stt){display:none}
    .gcol .gappt.gctl.gctl.gctl.slim:not(.bare) b{display:flex;order:2;flex:1 1 auto;min-width:0;max-height:14px;
      font-size:var(--fs-xs);line-height:14px;padding:0}
