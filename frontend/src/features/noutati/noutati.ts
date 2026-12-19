@@ -15,7 +15,7 @@ export interface NoutEntry {
   items: NoutItem[]
 }
 
-/** `unseen` — новее выше, всего ≤ 6 пунктов, `more` — сколько не влезло; `history` — только с `?all=1`. */
+/** `unseen` — новее выше, всего ≤ 5 пунктов, `more` — сколько не влезло; `history` — только с `?all=1`. */
 export interface NoutModel {
   version: string
   show: boolean

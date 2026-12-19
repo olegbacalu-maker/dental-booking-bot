@@ -12,7 +12,7 @@ from .auth import all_users, can
 META_RAN = "noutati_ran"           # версия прошлого запуска на этих данных
 META_FLOOR = "noutati_floor"       # до неё включительно — «видели все», у кого нет своей отметки
 META_SEEN = "noutati_seen:"        # + uid: последняя версия, окно которой человек закрыл
-WINDOW_MAX = 6                     # пунктов в окне за раз; остальное — в истории меню
+WINDOW_MAX = 5                     # пунктов в окне за раз; остальное — в истории меню
 ZERO = "0.0.0"
 
 log = logging.getLogger("noutati")

@@ -102,9 +102,9 @@ E = [
 def suite_view(res: Result) -> None:
     boss, med = (lambda p: True), (lambda p: False)
     v = noutati_seen.view(E, "2.31.0", "2.29.0", None, boss)
-    res.check("через две версии — одно окно, новее выше, не больше шести пунктов", _titles(v["unseen"]),
-              [("2.31.0", ["a", "b", "c", "d"]), ("2.30.0", ["e", "g"])])
-    res.check("не влезшее — числом", v["more"], 2)
+    res.check("через две версии — одно окно, новее выше, не больше пяти пунктов", _titles(v["unseen"]),
+              [("2.31.0", ["a", "b", "c", "d"]), ("2.30.0", ["e"])])
+    res.check("не влезшее — числом", v["more"], 3)
     nine = noutati.parse(json.dumps([{"version": x, "main": x, "items": [_it(x)]} for x in ("2.9.0", "2.10.0")]))
     res.check("окно числами: отметивший 2.9.0 на 2.10.0 видит 2.10.0",
               _titles(noutati_seen.view(nine, "2.10.0", "2.9.0", "2.9.0", boss)["unseen"]), [("2.10.0", ["2.10.0"])])
@@ -118,7 +118,7 @@ def suite_view(res: Result) -> None:
     res.check("отметка на нынешней — окна нет", noutati_seen.view(E, "2.31.0", "2.29.0", "2.31.0", boss)["show"], False)
     res.check("своя отметка важнее порога: отметивший 2.29 видит 2.30 и 2.31",
               _titles(noutati_seen.view(E, "2.31.0", "2.31.0", "2.29.0", boss)["unseen"]),
-              [("2.31.0", ["a", "b", "c", "d"]), ("2.30.0", ["e", "g"])])
+              [("2.31.0", ["a", "b", "c", "d"]), ("2.30.0", ["e"])])
     res.check("отметка новее программы (откат) — окна нет", noutati_seen.view(E, "2.30.0", "2.29.0", "2.31.0", boss)["show"],
               False)
     res.check("отметка между версиями — только новее неё", _titles(noutati_seen.view(E, "2.31.0", "2.29.0", "2.30.0",
@@ -180,7 +180,7 @@ def _startups(res: Result) -> None:
 
     res.check("обновление 2.30 → 2.31: директор закрыл 2.30 — видит 2.31", seen("dir"), [("2.31.0", ["a", "b", "c", "d"])])
     res.check("…регистратура окна 2.30 не открывала — видит 2.31 и 2.30, ничего не пропало", seen("ana"),
-              [("2.31.0", ["a", "b", "c", "d"]), ("2.30.0", ["e", "g"])])
+              [("2.31.0", ["a", "b", "c", "d"]), ("2.30.0", ["e"])])
     res.check("…новая учётка после обновления — только 2.31", seen("nou"), [("2.31.0", ["a", "b", "c", "d"])])
     _, writes = noutati_seen.plan("2.30.0", noutati_seen.ZERO, "2.31.0", ["dir", "ana"], {"dir": "2.30.0"}, E)
     res.check("запись по порядку: сперва отметка регистратуры, потом порог — обрыв между ними ничего не теряет",
@@ -334,7 +334,7 @@ def _api(res: Result, s1: Server) -> None:
         d = _get(boss)
         res.check("обновление с версии без окна: директору окно нынешней версии",
                   (d.get("show"), [g["version"] for g in d.get("unseen", [])]), (True, [CUR]))
-        res.check("директору — первые шесть пунктов, остальное числом", shown(d), want("director"))
+        res.check("директору — первые пять пунктов, остальное числом", shown(d), want("director"))
         res.check("регистратуре — по её правам", shown(_get(ana)), want(ROLE_RECEPTIE))
         res.check("врачу — по его правам", shown(_get(med)), want(ROLE_MEDIC))
         r = boss.post_json("/api/noutati/seen", {"version": CUR})
