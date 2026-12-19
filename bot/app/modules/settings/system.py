@@ -33,7 +33,12 @@ def bitlocker_state() -> dict:
 
 
 def update_state() -> dict:
-    """Что программа знает про обновление; слово — сервера: в нём номер версии и причина, почему файла ещё нет."""
+    """Что программа знает про обновление; `notes` — что нового в той версии, из описания выпуска."""
+    return {**_update_line(), "notes": upd.notes()}
+
+
+def _update_line() -> dict:
+    """Строка обновления; слово — сервера: в нём номер версии и причина, почему файла ещё нет."""
     latest = upd.STATE["latest"]
     if upd.can_self_update():
         return {"state": "self", "icon": "refresh", "latest": latest,

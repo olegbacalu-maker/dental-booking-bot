@@ -17,6 +17,8 @@ MAX_BODY = 64 * 1024
 # (`privileged.MIN_EXE/MAX_EXE`): обрубок и мусор не проходят и здесь.
 MIN_SIZE, MAX_SIZE = 5_000_000, 300_000_000
 EXE_NAME = "DentPilot.exe"
+# потолок описания выпуска — `noutati.BODY_MAX`: длиннее программа его всё равно не читает
+MAX_NOTES = 16 * 1024
 
 NEWER = "newer"       # 200: выпуск новее, ответ прошёл проверку
 SAME = "same"         # 204: новее нет
@@ -55,8 +57,7 @@ def _asset(a: object, prefix: str, name: str) -> dict | None:
 
 
 def check(data: object, repo: str, current: str) -> dict | None:
-    """Проверенный ответ сервера → {tag, version, prerelease, page, exe, setup};
-    чужое, старое или без единого годного файла — None."""
+    """Проверенный ответ сервера → {tag, version, prerelease, page, exe, setup[, notes]}; чужое, старое или без файла — None."""
     if not isinstance(data, dict) or data.get("ok") is not True:
         return None
     tag = str(data.get("tag") or "")
@@ -72,8 +73,13 @@ def check(data: object, repo: str, current: str) -> dict | None:
     page = str(data.get("page") or "")
     if not page.startswith(f"https://github.com/{repo}/releases/"):
         page = f"https://github.com/{repo}/releases/tag/{tag}"
-    return {"tag": tag, "version": version, "prerelease": bool(data.get("prerelease")),
-            "page": page, "exe": exe, "setup": setup}
+    rel = {"tag": tag, "version": version, "prerelease": bool(data.get("prerelease")),
+           "page": page, "exe": exe, "setup": setup}
+    # описание выпуска необязательно и едет как есть: разбор и чистка — `noutati.parse_body`, как у описания GitHub
+    notes = data.get("notes")
+    if isinstance(notes, str) and len(notes) <= MAX_NOTES:
+        rel["notes"] = notes
+    return rel
 
 
 def ask(server: str, channel: str, current: str, repo: str, timeout: float = TIMEOUT,

@@ -5,7 +5,7 @@
 Пересобрать — `python scripts/screen_map.py`.
 
 
-Маршрутов **343** · наборов **107** · мест вызова `res.ok`/`res.check` в исходниках — **9254**.
+Маршрутов **345** · наборов **108** · мест вызова `res.ok`/`res.check` в исходниках — **9360**.
 
 
 ⚠️ Это статические МЕСТА ВЫЗОВА, а живой прогон даёт больше: часть
@@ -33,23 +33,25 @@
 |---|---|---|---|---|---|
 | `POST /admin/backup/export` | FILE | 37 | backup, dbcrypt, demo, license_existing, pin, privacy, settings_api | 1130 | — |
 | `GET /admin/settings` | HTML | 7 | admin, api, demo, pimport, pin, plan_tpl, settings_api | 1390 | settings_hub |
-| `GET /admin/settings/backup` | HTML | 7 | backup, demo, pin, plan_tpl, settings_api, structure | 1083 | settings_backup |
+| `GET /admin/settings/backup` | HTML | 7 | backup, demo, pin, plan_tpl, settings_api, structure | 1084 | settings_backup |
 | `GET /admin/settings/clinic` | HTML | 6 | admin, api, demo, pin, plan_tpl, settings_api | 1133 | settings_clinic |
-| `GET /admin/settings/crypt` | HTML | 6 | demo, pin, plan_tpl, restart, settings_api, structure | 904 | settings_crypt |
+| `GET /admin/settings/crypt` | HTML | 6 | demo, pin, plan_tpl, restart, settings_api, structure | 905 | settings_crypt |
 | `POST /admin/settings/crypt/confirm` | 303 | 12 | dbcrypt, demo, settings_api | 422 | — |
 | `GET /admin/settings/crypt/sheet` | HTML | 58 | dbcrypt, pin, settings_api | 693 | — |
 | `GET /admin/settings/faq` | HTML | 7 | admin, demo, paylink, pin, plan_tpl, settings_api | 1103 | settings_faq |
 | `GET /admin/settings/hours` | HTML | 5 | admin, demo, pin, plan_tpl, settings_api | 1065 | settings_hours |
-| `GET /admin/settings/lan` | HTML | 7 | admin, demo, pin, settings_api, structure | 1146 | settings_lan |
-| `GET /admin/settings/security` | HTML | 7 | demo, pin, plan_tpl, settings_api, structure | 868 | settings_security |
+| `GET /admin/settings/lan` | HTML | 7 | admin, demo, pin, settings_api, structure | 1147 | settings_lan |
+| `GET /admin/settings/security` | HTML | 7 | demo, pin, plan_tpl, settings_api, structure | 869 | settings_security |
 | `GET /admin/settings/services` | HTML | 5 | admin, demo, pin, plan_tpl, settings_api | 1065 | settings_services |
 | `GET /admin/settings/sms` | HTML | 10 | doctor_rights, notices, sms | 500 | settings_sms |
-| `GET /admin/settings/system` | HTML | 7 | admin, backup, demo, notices, notices_api, pin, plan_tpl, settings_api, structure, update_server | 1621 | settings_system |
+| `GET /admin/settings/system` | HTML | 7 | admin, backup, demo, notices, notices_api, pin, plan_tpl, settings_api, structure, update_server | 1622 | settings_system |
 | `GET /admin/settings/templates` | HTML | 5 | plan_tpl, settings_api, visit_tpl | 386 | settings_templates |
 | `GET /admin/settings/theme` | HTML | 6 | demo, pin, plan_tpl, settings_api, theme | 869 | settings_theme |
 | `POST /admin/update/run` | HTML | 49 | demo, pin | 385 | — |
-| `POST /api/settings/autostart` | JSON | 17 | notices, pin, structure | 606 | — |
-| `GET /api/settings/backup` | JSON | 9 | backup, demo, pin, plan_tpl, settings_api, structure | 1083 | — |
+| `GET /api/noutati` | JSON | 6 | noutati | 105 | — |
+| `POST /api/noutati/seen` | JSON | 11 | noutati | 105 | — |
+| `POST /api/settings/autostart` | JSON | 17 | notices, pin, structure | 607 | — |
+| `GET /api/settings/backup` | JSON | 9 | backup, demo, pin, plan_tpl, settings_api, structure | 1084 | — |
 | `POST /api/settings/backup/auto` | JSON | 41 | backup, plan_tpl, settings_api | 560 | — |
 | `POST /api/settings/backup/auto/run` | JSON | 15 | backup | 215 | — |
 | `POST /api/settings/backup/restore/cancel` | JSON | 7 | backup | 215 | — |
@@ -57,7 +59,7 @@
 | `POST /api/settings/backup/restore/stage` | JSON | 16 | backup, pin | 543 | — |
 | `GET /api/settings/clinic` | JSON | 4 | admin, api, next_visit, pin, plan_tpl, privacy | 1011 | — |
 | `POST /api/settings/clinic` | JSON | 26 | admin, api, next_visit, pin, plan_tpl, privacy | 1011 | — |
-| `GET /api/settings/crypt` | JSON | 4 | demo, pin, plan_tpl, settings_api, structure | 868 | — |
+| `GET /api/settings/crypt` | JSON | 4 | demo, pin, plan_tpl, settings_api, structure | 869 | — |
 | `POST /api/settings/crypt/off` | JSON | 15 | settings_api | 288 | — |
 | `POST /api/settings/crypt/prepare` | JSON | 12 | dbcrypt, settings_api | 365 | — |
 | `GET /api/settings/doctor-groups` | JSON | 4 | doctor_groups, plan_tpl | 82 | — |
@@ -66,25 +68,25 @@
 | `GET /api/settings/hours` | JSON | 4 | admin, day_forms, pin, plan_tpl, settings_api | 1078 | — |
 | `POST /api/settings/hours` | JSON | 17 | admin, day_forms, pin, plan_tpl, settings_api | 1078 | — |
 | `GET /api/settings/hub` | JSON | 8 | admin, api, backup, demo, gcal, lab_pages, paylink, pimport, pin, plan_tpl, settings_api, sms, theme, update_server, visit_tpl | 2291 | — |
-| `GET /api/settings/lan` | JSON | 8 | admin, pin, settings_api, structure | 1089 | — |
-| `POST /api/settings/lan` | JSON | 20 | admin, pin, settings_api, structure | 1089 | — |
+| `GET /api/settings/lan` | JSON | 8 | admin, pin, settings_api, structure | 1090 | — |
+| `POST /api/settings/lan` | JSON | 20 | admin, pin, settings_api, structure | 1090 | — |
 | `POST /api/settings/lan/firewall` | JSON | 9 | settings_api | 288 | — |
 | `POST /api/settings/notices/test` | JSON | 12 | notices, pin, settings_api | 756 | — |
 | `POST /api/settings/pin` | JSON | 15 | demo, pin, review3_auth, settings_api | 703 | — |
 | `GET /api/settings/plan-templates` | JSON | 4 | plan_insert, plan_tpl, tarife | 200 | — |
 | `POST /api/settings/plan-templates` | JSON | 21 | plan_insert, plan_tpl, tarife | 200 | — |
-| `GET /api/settings/security` | JSON | 7 | demo, pin, plan_tpl, settings_api, structure | 868 | — |
+| `GET /api/settings/security` | JSON | 7 | demo, pin, plan_tpl, settings_api, structure | 869 | — |
 | `POST /api/settings/security/clinic-by` | JSON | 21 | doctor_groups, pin | 353 | — |
 | `GET /api/settings/services` | JSON | 4 | admin, pin, plan_tpl, recall, review2, settings_api, tarife, visit_tpl | 1319 | — |
 | `POST /api/settings/services` | JSON | 33 | admin, pin, plan_tpl, recall, review2, settings_api, tarife, visit_tpl | 1319 | — |
 | `GET /api/settings/sms` | JSON | 6 | doctor_rights, notices, plan_tpl, plink, recall, sms | 790 | — |
 | `POST /api/settings/sms` | JSON | 30 | doctor_rights, notices, plan_tpl, plink, recall, sms | 790 | — |
-| `POST /api/settings/sms/order` | JSON | 21 | pin, sms, structure | 746 | — |
+| `POST /api/settings/sms/order` | JSON | 21 | pin, sms, structure | 747 | — |
 | `POST /api/settings/sms/refresh` | JSON | 11 | doctor_rights, notices, recall, sms | 666 | — |
-| `POST /api/settings/sms/sender` | JSON | 12 | pin, sms, structure | 746 | — |
-| `POST /api/settings/sms/test` | JSON | 13 | pin, sms, structure | 746 | — |
-| `GET /api/settings/system` | JSON | 6 | admin, backup, demo, notices, pin, plan_tpl, privileged, settings_api, structure | 1670 | — |
-| `POST /api/settings/system/check` | JSON | 6 | notices, notices_api, settings_api | 471 | — |
+| `POST /api/settings/sms/sender` | JSON | 12 | pin, sms, structure | 747 | — |
+| `POST /api/settings/sms/test` | JSON | 13 | pin, sms, structure | 747 | — |
+| `GET /api/settings/system` | JSON | 6 | admin, backup, demo, notices, noutati, pin, plan_tpl, privileged, settings_api, structure | 1776 | — |
+| `POST /api/settings/system/check` | JSON | 6 | notices, notices_api, noutati, settings_api | 576 | — |
 | `POST /api/settings/system/uninstall-sync` | JSON | 15 | privileged | 112 | — |
 | `POST /api/settings/system/updaters` | JSON | 21 | pin | 328 | — |
 | `GET /api/settings/templates` | JSON | 4 | plan_tpl, tarife, visit_tpl | 185 | — |
@@ -94,7 +96,7 @@
 | `POST /api/settings/theme/logo` | JSON | 9 | backup, plan_tpl, privacy, settings_api, theme | 841 | — |
 | `POST /api/settings/theme/logo/delete` | JSON | 7 | pin, plan_tpl, settings_api, theme | 812 | — |
 | `GET /api/settings/theme/palette` | JSON | 10 | pin, settings_api, theme | 755 | — |
-| `POST /api/settings/users` | JSON | 18 | api, backup, cont_link, demo, desk, doctor_rights, doctors, gcal, gcal_doctor, lab, lab_pages, license_email, license_renew, migrate, notices_api, patient_card, patients_api, paylink, pimport, pin, plan_tpl, recall, registre, review2, review3_auth, settings_api, sms, stats_api, stock, stock_tc, structure, tarife, visit_api, visit_tpl, waitlist | 4063 | — |
+| `POST /api/settings/users` | JSON | 18 | api, backup, cont_link, demo, desk, doctor_rights, doctors, gcal, gcal_doctor, lab, lab_pages, license_email, license_renew, migrate, notices_api, noutati, patient_card, patients_api, paylink, pimport, pin, plan_tpl, recall, registre, review2, review3_auth, settings_api, sms, stats_api, stock, stock_tc, structure, tarife, visit_api, visit_tpl, waitlist | 4169 | — |
 | `POST /api/settings/users/{uid}/delete` | JSON | 9 | activity, admin, doctors, hardening, lab, license_gate, migrate, odontogram_api, patient_card, perio, perio_api, pin, plan_acord, plan_tpl, registre, settings_api, stock, teeth, theme | 2803 | — |
 | `GET /shell/notices` | JSON | 8 | launcher, notices, notices_api, plink, waitlist | 551 | — |
 | `POST /shell/notices/state` | JSON | 16 | launcher, license_gate, notices | 282 | — |
@@ -121,7 +123,7 @@
 | `POST /api/gdoc/level` | JSON | 16 | gcal_doctor, pin | 407 | — |
 | `GET /api/gdoc/{dk}` | JSON | 7 | gcal_doctor, pin | 407 | — |
 | `POST /api/gdoc/{dk}/cancel` | JSON | 7 | backup, gcal_doctor, gcal_link, lab, pin, scan, schedule_api, stock, waitlist | 1456 | — |
-| `POST /api/gdoc/{dk}/check` | JSON | 10 | gcal_auto, gcal_doctor, gcal_link, notices, notices_api, pimport, pin, settings_api, stock, tarife | 1537 | — |
+| `POST /api/gdoc/{dk}/check` | JSON | 10 | gcal_auto, gcal_doctor, gcal_link, notices, notices_api, noutati, pimport, pin, settings_api, stock, tarife | 1642 | — |
 | `POST /api/gdoc/{dk}/connect` | JSON | 12 | gcal_doctor, gcal_link, pin | 494 | — |
 | `POST /api/gdoc/{dk}/disconnect` | JSON | 13 | gcal_auto, gcal_doctor, gcal_link, pin | 600 | — |
 | `GET /google/back/medic` | HTML | 6 | gcal_doctor, gwrite | 149 | — |
@@ -204,7 +206,7 @@
 | `POST /api/patients/{pid}/scan/cancel` | JSON | 5 | activity, admin, admin_canvas, anamneza, appt_pick, backup, booking, day_actions, day_forms, demo, desk, doctor_rights, gcal, hardening, lab, license_existing, license_gate, migrate, mkt, ocluzie, odontogram_api, patient_card, patients_api, perio, perio_api, pimport, pin, plan_acord, plan_insert, plink, privacy, react_default, recall, review2, rooms, scan, schedule_api, sign, sms, stats_api, stock, stock_tc, tarife, teeth, visit, visit_api, visit_tpl, waitlist | 5283 | — |
 | `POST /api/patients/{pid}/scan/finish` | JSON | 25 | activity, admin, admin_canvas, anamneza, appt_pick, backup, booking, day_actions, day_forms, demo, desk, doctor_rights, gcal, hardening, lab, license_existing, license_gate, migrate, mkt, ocluzie, odontogram_api, patient_card, patients_api, perio, perio_api, pimport, pin, plan_acord, plan_insert, plink, privacy, react_default, recall, review2, rooms, scan, schedule_api, sign, sms, stats_api, stock, stock_tc, tarife, teeth, visit, visit_api, visit_tpl, waitlist | 5283 | — |
 | `POST /api/patients/{pid}/scan/page` | JSON | 13 | activity, admin, admin_canvas, anamneza, appt_pick, backup, booking, day_actions, day_forms, demo, desk, doctor_rights, gcal, hardening, lab, license_existing, license_gate, migrate, mkt, ocluzie, odontogram_api, patient_card, patients_api, perio, perio_api, pimport, pin, plan_acord, plan_insert, plink, privacy, react_default, recall, review2, rooms, scan, schedule_api, sign, sms, stats_api, stock, stock_tc, tarife, teeth, visit, visit_api, visit_tpl, waitlist | 5283 | — |
-| `GET /api/patients/{pid}/slots` | JSON | 9 | activity, admin, admin_canvas, anamneza, appt_pick, backup, booking, day_actions, day_forms, demo, desk, doctor_rights, gcal, hardening, lab, license_existing, license_gate, migrate, mkt, ocluzie, odontogram_api, patient_card, patients_api, perio, perio_api, pimport, pin, plan_acord, plan_insert, plink, privacy, react_default, recall, review2, rooms, scan, schedule_api, sign, sms, stats_api, stock, stock_tc, structure, tarife, teeth, visit, visit_api, visit_tpl, waitlist | 5421 | — |
+| `GET /api/patients/{pid}/slots` | JSON | 9 | activity, admin, admin_canvas, anamneza, appt_pick, backup, booking, day_actions, day_forms, demo, desk, doctor_rights, gcal, hardening, lab, license_existing, license_gate, migrate, mkt, ocluzie, odontogram_api, patient_card, patients_api, perio, perio_api, pimport, pin, plan_acord, plan_insert, plink, privacy, react_default, recall, review2, rooms, scan, schedule_api, sign, sms, stats_api, stock, stock_tc, structure, tarife, teeth, visit, visit_api, visit_tpl, waitlist | 5422 | — |
 | `POST /api/patients/{pid}/sms-off` | JSON | 12 | activity, admin, admin_canvas, anamneza, appt_pick, backup, booking, day_actions, day_forms, demo, desk, doctor_rights, gcal, hardening, lab, license_existing, license_gate, migrate, mkt, ocluzie, odontogram_api, patient_card, patients_api, perio, perio_api, pimport, pin, plan_acord, plan_insert, plink, privacy, react_default, recall, review2, rooms, scan, schedule_api, sign, sms, stats_api, stock, stock_tc, tarife, teeth, visit, visit_api, visit_tpl, waitlist | 5283 | — |
 | `POST /api/patients/{pid}/teeth` | JSON | 16 | activity, admin, admin_canvas, anamneza, appt_pick, backup, booking, day_actions, day_forms, demo, desk, doctor_rights, gcal, hardening, lab, license_existing, license_gate, migrate, mkt, ocluzie, odontogram_api, patient_card, patients_api, perio, perio_api, pimport, pin, plan_acord, plan_insert, plink, privacy, react_default, recall, review2, rooms, scan, schedule_api, sign, sms, stats_api, stock, stock_tc, tarife, teeth, visit, visit_api, visit_tpl, waitlist | 5283 | — |
 | `POST /api/patients/{pid}/teeth/{tooth}` | JSON | 14 | activity, admin, admin_canvas, anamneza, appt_pick, backup, booking, day_actions, day_forms, demo, desk, doctor_rights, gcal, hardening, lab, license_existing, license_gate, migrate, mkt, ocluzie, odontogram_api, patient_card, patients_api, perio, perio_api, pimport, pin, plan_acord, plan_insert, plink, privacy, react_default, recall, review2, rooms, scan, schedule_api, sign, sms, stats_api, stock, stock_tc, tarife, teeth, visit, visit_api, visit_tpl, waitlist | 5283 | — |
@@ -224,7 +226,7 @@
 
 | Маршрут | Тип | стр | Наборы | Проверок | Экран React |
 |---|---|---|---|---|---|
-| `GET /admin` | HTML | 7 | admin, admin_canvas, api, backup, cont_link, dbcrypt, demo, desk, dev, doctor_groups, doctor_rights, doctors, gcal, gcal_doctor, hardening, lab, lab_pages, license_email, license_existing, license_gate, license_page, license_renew, license_terms, migrate, notices, notices_api, orders, patient_card, patients_api, paylink, pimport, pin, plan_tpl, plink, react_default, recall, registre, review3_auth, schedule_api, settings_api, sms, split, stats_api, stock, stock_tc, structure, tarife, theme, update_server, visit_api, visit_tpl, waitlist | 6021 | schedule_dash |
+| `GET /admin` | HTML | 7 | admin, admin_canvas, api, backup, cont_link, dbcrypt, demo, desk, dev, doctor_groups, doctor_rights, doctors, gcal, gcal_doctor, hardening, lab, lab_pages, license_email, license_existing, license_gate, license_page, license_renew, license_terms, migrate, notices, notices_api, noutati, orders, patient_card, patients_api, paylink, pimport, pin, plan_tpl, plink, react_default, recall, registre, review3_auth, schedule_api, settings_api, sms, split, stats_api, stock, stock_tc, structure, tarife, theme, update_server, visit_api, visit_tpl, waitlist | 6127 | schedule_dash |
 | `GET /admin/all` | HTML | 12 | admin, admin_canvas, demo, doctor_rights, doctors, gcal, notices_api, pin, schedule_api, stats_api, visit_api | 1566 | schedule_all |
 | `GET /admin/cabinet` | HTML | 10 | chair, doctor_rights | 131 | chair |
 | `GET /admin/doctor/{dk}` | HTML | 15 | admin, doctor_rights, pin, schedule_api | 970 | schedule_doctor |
@@ -290,8 +292,8 @@
 
 | Маршрут | Тип | стр | Наборы | Проверок | Экран React |
 |---|---|---|---|---|---|
-| `GET /admin/license` | HTML | 7 | cont_link, demo, gcal_doctor, gcal_link, license_email, license_existing, license_page, license_renew, license_terms, notices, paylink, structure | 838 | — |
-| `POST /admin/license` | 303 | 22 | cont_link, demo, gcal_doctor, gcal_link, license_email, license_existing, license_page, license_renew, license_terms, notices, paylink, structure | 838 | — |
+| `GET /admin/license` | HTML | 7 | cont_link, demo, gcal_doctor, gcal_link, license_email, license_existing, license_page, license_renew, license_terms, notices, paylink, structure | 839 | — |
+| `POST /admin/license` | 303 | 22 | cont_link, demo, gcal_doctor, gcal_link, license_email, license_existing, license_page, license_renew, license_terms, notices, paylink, structure | 839 | — |
 | `POST /admin/license/email/change` | other | 3 | license_email | 39 | — |
 | `POST /admin/license/email/code` | other | 3 | license_email | 39 | — |
 | `POST /admin/license/email/confirm` | other | 3 | license_email | 39 | — |
@@ -300,18 +302,18 @@
 | `POST /admin/license/request` | 303 | 15 | license_page, license_renew, license_terms | 218 | — |
 | `POST /admin/license/terms` | 303 | 10 | license_terms | 46 | — |
 | `POST /admin/license/verify` | 303 | 9 | license_renew | 117 | — |
-| `GET /admin/login` | HTML | 41 | admin, api, backup, chair, cont_link, demo, desk, doctor_rights, doctors, gcal, gcal_doctor, hardening, lab, lab_pages, license_email, license_gate, license_page, license_renew, migrate, netcheck, notices_api, patient_card, patients_api, paylink, pimport, pin, plan_tpl, recall, registre, review3_auth, settings_api, sms, stats_api, stock, stock_tc, tarife, theme, visit_api, visit_tpl, waitlist | 4636 | — |
-| `POST /admin/login` | 303 | 27 | admin, api, backup, chair, cont_link, demo, desk, doctor_rights, doctors, gcal, gcal_doctor, hardening, lab, lab_pages, license_email, license_gate, license_page, license_renew, migrate, netcheck, notices_api, patient_card, patients_api, paylink, pimport, pin, plan_tpl, recall, registre, review3_auth, settings_api, sms, stats_api, stock, stock_tc, tarife, theme, visit_api, visit_tpl, waitlist | 4636 | — |
+| `GET /admin/login` | HTML | 41 | admin, api, backup, chair, cont_link, demo, desk, doctor_rights, doctors, gcal, gcal_doctor, hardening, lab, lab_pages, license_email, license_gate, license_page, license_renew, migrate, netcheck, notices_api, noutati, patient_card, patients_api, paylink, pimport, pin, plan_tpl, recall, registre, review3_auth, settings_api, sms, stats_api, stock, stock_tc, tarife, theme, visit_api, visit_tpl, waitlist | 4741 | — |
+| `POST /admin/login` | 303 | 27 | admin, api, backup, chair, cont_link, demo, desk, doctor_rights, doctors, gcal, gcal_doctor, hardening, lab, lab_pages, license_email, license_gate, license_page, license_renew, migrate, netcheck, notices_api, noutati, patient_card, patients_api, paylink, pimport, pin, plan_tpl, recall, registre, review3_auth, settings_api, sms, stats_api, stock, stock_tc, tarife, theme, visit_api, visit_tpl, waitlist | 4741 | — |
 | `GET /admin/logout` | 303 | 6 | demo, pin | 385 | — |
-| `GET /admin/recover` | HTML | 12 | dbcrypt, hardening | 149 | — |
-| `POST /admin/recover` | HTML | 17 | dbcrypt, hardening | 149 | — |
+| `GET /admin/recover` | HTML | 12 | dbcrypt, hardening, noutati | 254 | — |
+| `POST /admin/recover` | HTML | 17 | dbcrypt, hardening, noutati | 254 | — |
 | `POST /admin/security/ack` | 303 | 8 | orders, pin | 390 | — |
-| `GET /admin/setup` | HTML | 14 | api, backup, desk, doctor_rights, doctors, gcal, gcal_doctor, hardening, lab, lab_pages, migrate, notices_api, patient_card, patients_api, pimport, pin, plan_tpl, recall, registre, review2, review3_auth, settings_api, sms, stats_api, stock, stock_tc, tarife, visit_api, visit_tpl, waitlist | 3727 | — |
-| `POST /admin/setup` | HTML | 29 | api, backup, desk, doctor_rights, doctors, gcal, gcal_doctor, hardening, lab, lab_pages, migrate, notices_api, patient_card, patients_api, pimport, pin, plan_tpl, recall, registre, review2, review3_auth, settings_api, sms, stats_api, stock, stock_tc, tarife, visit_api, visit_tpl, waitlist | 3727 | — |
+| `GET /admin/setup` | HTML | 14 | api, backup, desk, doctor_rights, doctors, gcal, gcal_doctor, hardening, lab, lab_pages, migrate, notices_api, noutati, patient_card, patients_api, pimport, pin, plan_tpl, recall, registre, review2, review3_auth, settings_api, sms, stats_api, stock, stock_tc, tarife, visit_api, visit_tpl, waitlist | 3832 | — |
+| `POST /admin/setup` | HTML | 29 | api, backup, desk, doctor_rights, doctors, gcal, gcal_doctor, hardening, lab, lab_pages, migrate, notices_api, noutati, patient_card, patients_api, pimport, pin, plan_tpl, recall, registre, review2, review3_auth, settings_api, sms, stats_api, stock, stock_tc, tarife, visit_api, visit_tpl, waitlist | 3832 | — |
 | `POST /admin/setup/ask` | 303 | 13 | pin | 328 | — |
-| `POST /api/auth/login` | JSON | 25 | hardening, license_gate, pin, structure | 560 | — |
+| `POST /api/auth/login` | JSON | 25 | hardening, license_gate, pin, structure | 561 | — |
 | `POST /api/auth/logout` | JSON | 8 | license_gate, pin | 350 | — |
-| `GET /api/license` | JSON | 6 | demo, license_existing, license_page, license_renew, license_state, structure | 477 | — |
+| `GET /api/license` | JSON | 6 | demo, license_existing, license_page, license_renew, license_state, structure | 478 | — |
 | `POST /api/license/terms` | JSON | 10 | license_terms, pin | 374 | — |
 | `GET /api/licenses` | JSON | 5 | foreign | 6 | — |
 | `GET /api/licenses/{group}/{n}` | JSON | 10 | foreign | 6 | — |
@@ -322,7 +324,7 @@
 | `GET /icon-{px}.png` | other | 11 | admin, demo | 392 | — |
 | `GET /manifest.webmanifest` | other | 19 | admin, demo | 392 | — |
 | `GET /plata/{ticket}` | HTML | 9 | cont_link, paylink, sms | 337 | — |
-| `GET /static/{kind}/{name}` | other | 19 | admin, api, demo, dev, doctors, odontogram_api, patient_card, patients_api, perio_api, schedule_api, settings_api, split, structure, theme, visit_api | 2490 | — |
+| `GET /static/{kind}/{name}` | other | 19 | admin, api, demo, dev, doctors, odontogram_api, patient_card, patients_api, perio_api, schedule_api, settings_api, split, structure, theme, visit_api | 2491 | — |
 
 ## Прочее — не мигрирует
 
@@ -360,7 +362,7 @@
 | `POST /api/lab/order/{oid}/step` | other | 4 | lab, schedule_api, waitlist | 600 | — |
 | `POST /api/lab/order/{oid}/undo` | other | 4 | gcal_auto, lab, pimport, schedule_api, stock, stock_tc, waitlist | 1130 | — |
 | `GET /api/lab/patient/{pid}` | other | 4 | lab | 192 | — |
-| `GET /api/notices` | JSON | 7 | notices_api, pin | 371 | — |
+| `GET /api/notices` | JSON | 7 | notices_api, noutati, pin | 476 | — |
 | `POST /api/notices/read` | JSON | 20 | notices_api | 43 | — |
 | `GET /api/recall` | JSON | 21 | demo, migrate, pimport, recall | 726 | — |
 | `POST /api/recall/mark` | JSON | 26 | recall | 166 | — |
@@ -442,5 +444,5 @@
 | 45 | `GET /admin/export.xlsx` | 4 |
 | 43 | `GET /admin/migration` | 2 |
 | 42 | `POST /api/pimport/check` | 1 |
-| 41 | `GET /admin/login` | 40 |
+| 41 | `GET /admin/login` | 41 |
 | 41 | `POST /api/settings/backup/auto` | 3 |

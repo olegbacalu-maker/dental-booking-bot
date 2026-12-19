@@ -1,6 +1,8 @@
 """Правила раскладки из карты — разбором исходников модулем `ast`, без сервера: то, чего не видит HTTP-запрос."""
 import ast
+import datetime
 import importlib.util
+import json
 import pathlib
 import re
 
@@ -228,6 +230,11 @@ _SIDE_MENU_KNOWN = {"patient_card", "lab", "stock", "tarife"}
 _LAY_SHELL = "app/core/layout.py"     # shell_model, REACT_SCREENS, SECTION_TITLE
 _LAY_ICONS = "app/core/icons.py"      # _I, _ic
 _LAY_MSG = "app/core/messages.py"     # MSG_BANNER и его читатели (msg_*)
+# «Ce e nou»: файл описаний, его потолки (`noutati.py`) и адреса экранов (карта экранов, копируется к файлам сборки)
+_NEWS_FILE = "app/noutati.json"
+_NEWS_MODULE = "app/core/noutati.py"
+_NEWS_LIMITS = ("MAIN_MAX", "TITLE_MAX", "TEXT_MAX", "ITEMS_MAX")
+_SCREEN_MAP = "scripts/screen_map.py"
 # Кому можно читать MSG_BANNER прямо; остальным — msg_text / msg_view / msg_json.
 _LAY_BANNERS = "app/core/banners.py"  # баннеры-сигналы оболочки, _sms_alert
 _LAY_LICENSE = "app/core/license_pages.py"  # страницы лицензии
@@ -3868,3 +3875,89 @@ def suite(res: Result) -> None:
     if "odo_shots.py" not in seen:
         bad.append("scripts/odo_shots.py: нет списка запуска Edge с --headless — якорь правила пропал")
     res.ok("Edge стендов — без прокси", not bad, "; ".join(bad))
+
+    # ---- «Ce e nou»: пункт с чужим значком, правом или адресом окно пропустило бы или показало не тому ----
+    # Знак Windows ушёл бы в системный шрифт; потолки — из noutati.py, права — PERMS, адреса — FLAG карты экранов.
+    res.ok("«Ce e nou»: запись — простой текст, значок из _I, право из PERMS, адрес экрана из карты",
+           not (bad := _news_problems(by_path)), "; ".join(bad))
+
+
+def _icon_names(tree: ast.Module | None) -> list[str]:
+    """Имена значков — ключи литерала `_I` в core/icons.py."""
+    return [k.value for n in _walk(tree or ast.Module(body=[], type_ignores=[])) if isinstance(n, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "_I" for t in n.targets) and isinstance(n.value, ast.Dict)
+            for k in n.value.keys if isinstance(k, ast.Constant) and isinstance(k.value, str)]
+
+
+def _news_problems(by_path: dict) -> list[str]:
+    """Нарушения формы `noutati.json`; пустой список — запись годна."""
+    bad: list[str] = []
+    empty = ast.Module(body=[], type_ignores=[])
+    limits = {n.targets[0].id: n.value.value for n in (by_path.get(_NEWS_MODULE) or empty).body
+              if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)
+              and n.targets[0].id in _NEWS_LIMITS and isinstance(n.value, ast.Constant)}
+    icons = set(_icon_names(by_path.get(_LAY_ICONS)))
+    auth = by_path.get(_AUTH_MODULE) or empty
+    consts = {n.targets[0].id: n.value.value for n in auth.body
+              if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)
+              and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str)}
+    perms = {consts.get(x.id) for n in auth.body if isinstance(n, ast.Assign)
+             and any(isinstance(t, ast.Name) and t.id == "PERMS" for t in n.targets)
+             for x in _walk(n.value) if isinstance(x, ast.Name) and x.id.startswith("PERM_")} - {None}
+    screens: set = set()
+    if (BUILD / _SCREEN_MAP).exists():
+        screens = {k.value for n in ast.parse((BUILD / _SCREEN_MAP).read_text(encoding="utf-8")).body
+                   if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "FLAG" for t in n.targets)
+                   and isinstance(n.value, ast.Dict) for k in n.value.keys if isinstance(k, ast.Constant)}
+    for what, got in (("потолки noutati.py", len(limits) == len(_NEWS_LIMITS)), ("значки _I", icons),
+                      ("права PERMS", perms), (f"адреса FLAG в {_SCREEN_MAP}", screens)):
+        if not got:
+            bad.append(f"не нашлись {what} — якорь правила пропал")
+    if bad:
+        return bad
+    try:
+        found = json.loads((BOT / _NEWS_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as err:
+        return [f"{_NEWS_FILE} не читается: {err}"]
+    if not isinstance(found, list) or not found:
+        return [f"{_NEWS_FILE}: не список записей или пустой — якорь правила пропал"]
+
+    def text(where: str, value, cap: int) -> None:
+        if not isinstance(value, str) or not value.strip() or len(value) > cap:
+            bad.append(f"{where}: строка от 1 до {cap} знаков, а не {value!r}")
+        elif value != value.strip() or any(c in value for c in "<>\n\r\t") or _SYSGLYPH.search(value):
+            bad.append(f"{where}: {value!r} — пробел по краю, разметка, перенос или знак Windows")
+
+    seen: set = set()
+    for e in found:
+        ver = e.get("version") if isinstance(e, dict) else None
+        if not isinstance(ver, str) or not re.fullmatch(r"\d+\.\d+\.\d+", ver) or ver in seen:
+            bad.append(f"{_NEWS_FILE}: версия {ver!r} — не три числа или повтор")
+            continue
+        seen.add(ver)
+        try:
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", e.get("date")):
+                raise ValueError
+            datetime.date.fromisoformat(e["date"])
+        except (TypeError, ValueError):
+            bad.append(f"{ver}: дата {e.get('date')!r} — не ГГГГ-ММ-ДД")
+        text(f"{ver}: главное", e.get("main"), limits["MAIN_MAX"])
+        if str(e.get("main", "")).endswith("."):
+            bad.append(f"{ver}: главное без точки в конце — её ставит описание выпуска")
+        items = e.get("items")
+        if not isinstance(items, list) or not 1 <= len(items) <= limits["ITEMS_MAX"]:
+            bad.append(f"{ver}: пунктов от 1 до {limits['ITEMS_MAX']}")
+            continue
+        for i in items:
+            if not isinstance(i, dict) or set(i) != {"icon", "title", "text", "where", "perm"}:
+                bad.append(f"{ver}: пункт {i!r} — поля icon, title, text, where, perm")
+                continue
+            text(f"{ver} «{i['title']}»: заголовок", i["title"], limits["TITLE_MAX"])
+            text(f"{ver} «{i['title']}»: строка", i["text"], limits["TEXT_MAX"])
+            if i["icon"] not in icons:
+                bad.append(f"{ver} «{i['title']}»: значка {i['icon']!r} нет в core/icons._I")
+            if i["perm"] is not None and i["perm"] not in perms:
+                bad.append(f"{ver} «{i['title']}»: права {i['perm']!r} нет в PERMS")
+            if not isinstance(i["where"], str) or re.split(r"[?#]", i["where"])[0] not in screens:
+                bad.append(f"{ver} «{i['title']}»: адреса {i['where']!r} нет в карте экранов")
+    return bad

@@ -1221,6 +1221,23 @@ MUTATIONS = [
     # Флаг headless ушёл в имя — правило не нашло бы ни одного запуска и позеленело.
     ("Edge стендов — без прокси", "_build/scripts/odo_shots.py",
      ('edge, "--headless=new", f"--remote', 'edge, HEADLESS, f"--remote')),
+    # «Ce e nou»: значок, право и адрес пункта — из программы, а не придуманы; текст — простой, в потолках.
+    ("«Ce e nou»: запись", "app/noutati.json", ('"icon": "full-in"', '"icon": "fullscreen"')),
+    ("«Ce e nou»: запись", "app/noutati.json", ('"perm": "schedule_all"', '"perm": "schedule-all"')),
+    ("«Ce e nou»: запись", "app/noutati.json", ('"where": "/admin/medici"', '"where": "/admin/doctori"')),
+    ("«Ce e nou»: запись", "app/noutati.json", ('"title": "Ecran complet"', '"title": "Ecran complet \u2192"')),
+    ("«Ce e nou»: запись", "app/noutati.json", ('"title": "Medici pe ecran"', '"title": "<b>Medici</b> pe ecran"')),
+    ("«Ce e nou»: запись", "app/noutati.json", ('în «Programări»"', 'în «Programări»."')),
+    ("«Ce e nou»: запись", "app/noutati.json", ('"date": "2026-12-18"', '"date": "18.12.2026"')),
+    ("«Ce e nou»: запись", "app/noutati.json", ('"version": "2.31.0"', '"version": "2.31"')),
+    ("«Ce e nou»: запись", "app/noutati.json", ('"perm": null', '"perm": null, "extra": 1')),
+    ("«Ce e nou»: запись", "app/noutati.json", "\n,"),
+    # потолки читаются из noutati.py: тот же предел, что у окна и описания выпуска
+    ("«Ce e nou»: запись", "app/core/noutati.py", ("TITLE_MAX = 40", "TITLE_MAX = 12")),
+    ("«Ce e nou»: запись", "app/core/noutati.py", ("ITEMS_MAX = 8", "ITEMS_MAX = 7")),
+    # якоря: карта экранов и словарь значков пропали — правило не позеленеет над пустотой
+    ("«Ce e nou»: запись", "_build/scripts/screen_map.py", ("FLAG = {", "FLAGS = {")),
+    ("«Ce e nou»: запись", "app/core/icons.py", ("_I = {", "_ICONS = {")),
 ]
 
 # Законные правки, формат MUTATIONS: правило обязано остаться зелёным — красное на ровном
@@ -1236,6 +1253,8 @@ LEGAL = [
     # белый текст на своей сплошной заливке поверх подложки
     ("текст страницы на подложке standalone()", "app/modules/entry/pages.py",
      (" p{max-width:520px;line-height:1.55}", " p{max-width:520px;line-height:1.55}\n .tag{background:#B91C1C;color:#fff}")),
+    # адрес пункта с параметрами экрана — тот же экран карты
+    ("«Ce e nou»: запись", "app/noutati.json", ('"where": "/admin/medici"', '"where": "/admin/medici?tab=grupuri"')),
     # внутренняя функция, которую зовёт только дверь под замком, — тот же замок
     ("один замок на перенос по одному", "app/modules/schedule/gcal_auto.py",
      "\nasync def _mut2(p):\n    async with gcal.move_lock():\n        return await _apply(p, 'batch', 'consult', False)\n"),
