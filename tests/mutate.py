@@ -1494,6 +1494,22 @@ def jobs() -> list[tuple[str, str, object, object]]:
             + [(f"L{i}", *m) for i, m in enumerate(LEGAL)])
 
 
+# Кроме мишени правки, мутацию читают сами сторожа, их копия дерева и числа, вписанные в правки (`_VER`,
+# `_SYNC_MIN`): тронут любой из них — посадка гонит мутацию целиком.
+INPUTS = ("tests/test_structure.py", "tests/mutate.py", "tests/harness.py", f"bot/{test_structure._DB_SCHEMA}",
+          f"bot/{test_structure._GSYNC}")
+
+
+def repo_path(rel: str | None) -> str | None:
+    """Путь мишени от корня репозитория: копия кладёт клиент в `_frontend`, мастер — в `_installer`, сборку — в `_build`."""
+    if rel is None:
+        return None
+    for copy, real in (("_frontend/", "frontend/src/"), ("_installer/", "installer/"), ("_build/", "")):
+        if rel.startswith(copy):
+            return real + rel[len(copy):]
+    return f"bot/{rel}"
+
+
 def part(items: list, k: int, n: int) -> list:
     """Часть `k` из `n` (с единицы): прогоны с номером i, где i % n == k - 1.
 
@@ -1507,14 +1523,16 @@ def part(items: list, k: int, n: int) -> list:
 
 
 def _args(argv: list) -> dict:
-    """`[--part k/N] [--report путь] [--list [--parts N]]`."""
-    opts = {"part": None, "report": None, "list": False, "parts": None}
+    """`[--keys K,…] [--part k/N] [--report путь] [--list [--parts N | --targets]]`."""
+    opts = {"part": None, "report": None, "list": False, "parts": None, "keys": None, "targets": False}
     i = 0
     while i < len(argv):
         a = argv[i]
-        if a in ("--part", "--report", "--parts") and i + 1 < len(argv):
+        if a in ("--part", "--report", "--parts", "--keys") and i + 1 < len(argv):
             v = argv[i + 1]
-            if a == "--part":
+            if a == "--keys":
+                opts["keys"] = [k for k in v.split(",") if k]
+            elif a == "--part":
                 k, _, n = v.partition("/")
                 try:
                     opts["part"] = (int(k), int(n))
@@ -1528,11 +1546,11 @@ def _args(argv: list) -> dict:
                 opts["report"] = v
             i += 2
             continue
-        if a == "--list":
-            opts["list"] = True
+        if a in ("--list", "--targets"):
+            opts[a[2:]] = True
         else:
             raise ValueError(f"не знаю аргумента {a!r}: "
-                             "[--part k/N] [--report путь] [--list [--parts N]]")
+                             "[--keys K,…] [--part k/N] [--report путь] [--list [--parts N | --targets]]")
         i += 1
     if opts["part"]:
         part([], *opts["part"])            # 0/3, 4/3 — отказ до работы
@@ -1546,6 +1564,18 @@ def main(argv: list | None = None) -> int:
         print(e)
         return 2
     every = jobs()
+    if opts["keys"] is not None:
+        unknown = sorted(set(opts["keys"]) - {key for key, *_ in every})
+        if unknown:
+            print(f"--keys: нет прогонов {', '.join(unknown)}")
+            return 2
+        every = [j for j in every if j[0] in opts["keys"]]
+    if opts["list"] and opts["targets"]:
+        # выбор посадки: мишень каждого прогона от корня репозитория и входы всей мутации
+        import json
+        print(json.dumps({"inputs": INPUTS, "jobs": [[key, expect, repo_path(rel)] for key, expect, rel, _ in every]},
+                         ensure_ascii=False))
+        return 0
     if opts["list"]:
         # для `.\dev mutate -j` и сторожа частей: ключи всех прогонов, а с
         # `--parts N` — ключи каждой из N частей тем же делением, что у прогона

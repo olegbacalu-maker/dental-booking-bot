@@ -102,6 +102,12 @@ if ($SkipApp) {
             Write-Host "!! $upstream operezhaet vas na $behind kommit(ov) - sobiraete NE poslednii kod" -ForegroundColor Yellow
         }
     }
+    # Posadka gonit stendy i mutaciyu tolko po tronutomu: ves nabor obyazan proiti na etom kommite (.\dev full).
+    & ".venv-desktop\Scripts\python.exe" "scripts\dev.py" full --verify
+    if ($LASTEXITCODE -ne 0) {
+        if ($signOn) { Fail "ves nabor stendov i mutacii ne proiden na etom kommite - snachala: .\dev full" }
+        Write-Host "!! probnaya sborka bez polnogo nabora stendov" -ForegroundColor Yellow
+    }
     # Starye artefakty - DO sborki: upavshaya sborka ne dolzhna ostavit proshlye
     # na meste (i staryi odnofailovyi dist\DentPilot.exe tozhe uhodit).
     Get-ChildItem "dist" -Filter "*.exe" -EA SilentlyContinue | Remove-Item -Force

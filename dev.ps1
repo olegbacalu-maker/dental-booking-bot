@@ -4,5 +4,7 @@
 # nativnoi komandy (git!) stanovitsya oshibkoi, net operatora &&, a $_ vnutri
 # -Command "..." s'edaetsya vneshnei obolochkoi - tri grabli iz CLAUDE.md.
 # Iz Pythona ni odna iz nih ne strelyaet.
-& "$PSScriptRoot\.venv-desktop\Scripts\python.exe" "$PSScriptRoot\scripts\dev.py" @args
+# a,b bez kavychek PowerShell delaet massivom, i @args otdal by ego otdelnymi slovami: skleit obratno.
+$argv = @(foreach ($a in $args) { if ($a -is [array]) { $a -join ',' } else { $a } })
+& "$PSScriptRoot\.venv-desktop\Scripts\python.exe" "$PSScriptRoot\scripts\dev.py" @argv
 exit $LASTEXITCODE
