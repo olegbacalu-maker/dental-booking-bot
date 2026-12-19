@@ -258,6 +258,14 @@ describe('late: метка в шапке врача', () => {
       .toBe('Anunță întârzierea pacienților următori')
   })
 
+  it('забытое с утра «În cabinet»: по отметкам врач в кабинете — при визите через 45 минут ни значка, ни метки', () => {
+    const forgot = [appt(30, '09:00', 30, 'arrived'), appt(31, '09:30', 30, 'waiting'), appt(32, '10:00', 30, 'done'),
+      appt(33, '12:15', 30, 'confirmed')]
+    show(model([column('d2', 'Dr. Ion Rusu', [appt(34, '12:15', 30, 'confirmed')]), column('d3', 'Dr. Ana Lungu', forgot)]))
+    expect(head('d3').querySelector('.dc-late, .dc-late-ask')).toBeNull()
+    expect(head('d2').querySelector('.dc-late-ask')).not.toBeNull()
+  })
+
   it('не сегодня — ни метки, ни значка: опоздание бывает только сейчас', () => {
     show(model([column('d2', 'Dr. Ion Rusu', LATE_DAY)], '2026-09-20'))
     expect(document.querySelector('.dc-late, .dc-late-ask')).toBeNull()

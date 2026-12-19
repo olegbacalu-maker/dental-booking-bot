@@ -3017,12 +3017,29 @@ class Run:
                     self.ok(bool(none), "значок: клиника закрыта, приёмов впереди нет — значка нет ни у одного врача")
                 print(f"  … значок «врач не пришёл» проверяется в часы клиники: приём на {hhmm(soon)} не втиснуть")
                 return
-            one(soon, tuple(k for k in ("d3", "d4", "d2") if k != dk), "Curand")
+            # по отметке «În cabinet» врач в кабинете, «не пришёл» ему не положено (общий засев оставляет такой приём
+            # кнопкой шага повестки): значок — у врача без отметки, правило отмеченного держит late.test
+            inside = set(json.loads(self.js(
+                "JSON.stringify(Array.from(document.querySelectorAll('.gridbody > .gcol .gappt[data-st=\"arrived\"]'))"
+                ".map((a) => a.closest('.gcol').dataset.dk))"))) - {dk}
+            clean = tuple(k for k in ("d3", "d4", "d2") if k != dk and k not in inside)
+            if inside:
+                print(f"  … значок не у {sorted(inside)}: по отметке «În cabinet» врач в кабинете")
+            if not clean:
+                print("  … значок «врач не пришёл» не проверен: у каждого врача есть приём «În cabinet»")
+                return
+            one(soon, clean, "Curand")
             t1, dk1 = new_dk()
             self.home()
             ask = f"{head.format(dk=dk1)}.querySelector('.dc-late-ask')"
             if not self.js(f"!!{ask}"):
-                raise SystemExit(f"стенд: у врача {dk1} с приёмом на {t1} нет значка «врач не пришёл» — сценарий late не прогнан")
+                col = (f"(() => {{ const c = document.querySelector('.gridbody > .gcol[data-dk=\"{dk1}\"]');"
+                       " const h = " + head.format(dk=dk1) + ";"
+                       " if (!c || !h) return 'колонки нет';"
+                       " return h.querySelector('.dc-load').textContent + ' | ' + Array.from(c.querySelectorAll('.gappt'))"
+                       ".map((a) => a.dataset.st + ' ' + (a.getAttribute('title') || '').slice(0, 24)).join('; '); })()")
+                raise SystemExit(f"стенд: у врача {dk1} с приёмом на {t1} нет значка «врач не пришёл» ({self.js(col)})"
+                                 " — сценарий late не прогнан")
             look = (f"(() => {{ const a = {ask}; const r = a.getBoundingClientRect();"
                     " const row = Array.from(a.parentElement.children).map((c) => { const q = c.getBoundingClientRect();"
                     " return [Math.round(q.left), Math.round(q.top), Math.round(q.width)]; });"
