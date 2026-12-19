@@ -1267,15 +1267,22 @@ def suite_heavy_who(res: Result) -> None:
     dev = importlib.import_module("dev")
     seen: list = []
     names = ("run", "run_parts", "run_mutate_parts", "_bench_body", "system_python",
-             "test_mutation_needed", "tree_paths", "bundle_state")
+             "test_mutation_needed", "tree_paths", "bundle_state", "stand_ready")
     saved = {n: getattr(dev, n) for n in names}
+    asked: list = []
 
     def mark(*a, **k):
         seen.append(dev._HELD is not None)
         return 0
 
+    def ready(cmd, cwd):
+        # голый «python» из .venv-desktop Windows ищет сперва в папке своего exe — там Python без пакетов
+        # стендов; сами условия держит свой набор
+        asked.append((pathlib.Path(str(cmd[1])).stem, dev._HELD is None))
+
     def call(fn, argv, mutation=False) -> tuple[int, str]:
         seen.clear()
+        asked.clear()
         dev.test_mutation_needed = lambda *a, **k: (mutation, ["тронуты" if mutation else "нет"])
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -1287,6 +1294,8 @@ def suite_heavy_who(res: Result) -> None:
             dev.run = dev.run_parts = dev.run_mutate_parts = dev._bench_body = mark
             dev.system_python = lambda: "python"
             dev.bundle_state = lambda *a: (True, "бандл свежий")
+            dev.stand_ready = ready
+            before: dict = {}
             for label, fn, argv, heavy in (
                     ("test без фильтра", dev.cmd_test, ["-j", "2"], [True]),
                     ("test с фильтром, сторожа не тронуты", dev.cmd_test, ["-j", "2", "Рутина"],
@@ -1296,6 +1305,10 @@ def suite_heavy_who(res: Result) -> None:
                     ("motion", dev.cmd_motion, ["--only", "menu"], [True])):
                 call(fn, argv)
                 res.check(f"{label}: {'под замком' if heavy[0] else 'без замка'}", seen, heavy)
+                before[label] = list(asked)
+            res.check("bench и motion: условия каждого стенда — до замка",
+                      (before["bench"], before["motion"]),
+                      ([(n, True) for n, _ in dev.BENCHES], [("motion_check", True)]))
             if (dev.FRONTEND / "node_modules" / "vitest" / "vitest.mjs").is_file():
                 call(dev.cmd_vitest, [])
                 res.check("vitest целиком — под замком", seen, [True])
