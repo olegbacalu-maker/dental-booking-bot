@@ -180,9 +180,11 @@ LIC_BOX = ("() => { const d = " + LIC + "; if (!d) return null;"
            " d.querySelectorAll('.dp-oss-list button').length, (d.querySelector('.dp-oss-text pre') || {}).textContent ? 1 : 0]; }")
 
 
-# имя блока — текст строки имени; с карандашом бланков или фактами имя вложено в `.vf-nm`
+# имя блока — текст строки имени (фамилия `.gsn`, остальное `.gfn`) без меток и значков;
+# с карандашом бланков или фактами имя вложено в `.vf-nm`
 NAME_JS = ("(() => {{ const b = {tile}.querySelector('b'); const n = b.querySelector(':scope > .vf-nm') || b;"
-           " return Array.from(n.childNodes).filter((x) => x.nodeType === 3).map((x) => x.textContent).join('').trim() }})()")
+           " return Array.from(n.childNodes).filter((x) => x.nodeType === 3 || (x.nodeType === 1 && x.matches('.gsn, .gfn')))"
+           ".map((x) => x.textContent).join('').trim() }})()")
 
 
 class Own(NamedTuple):
