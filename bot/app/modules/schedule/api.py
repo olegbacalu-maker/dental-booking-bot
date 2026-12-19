@@ -14,7 +14,7 @@ from ...core.layout import msg_json, msg_view
 from ...core import lab as clab
 from ...core.messages import busy_doctor_text, lab_move_text
 from ...core.visits import (_collect_cards, _parse_date, all_status_actions, mine, my_scope,
-                            of_doctor, service_options, wa_message)
+                            of_doctor, service_options, wa_late, wa_message)
 from . import chair as pchair
 from . import day as pday
 from . import next_visit as pnext
@@ -437,7 +437,7 @@ async def api_next_place(request: Request, appt_id: int, weeks: str = Query(""))
 
 
 @router.get("/api/schedule/appointments/{appt_id}/wa")
-async def api_wa(request: Request, appt_id: int):
+async def api_wa(request: Request, appt_id: int, late: str = Query("")):
     """Текст напоминания для WhatsApp: {text, lang, warn}. Окно визита
     спрашивает его при открытии, чтобы по щелчку копировать готовую строку:
     запись в буфер после ожидания сети браузер может не пустить.
@@ -446,13 +446,18 @@ async def api_wa(request: Request, appt_id: int):
     """
     if (deny := api_guard(request)) is not None:
         return deny
+    lag = int(late) if late.isascii() and late.isdigit() else -1
+    # задержка — та же мера, что длительность визита: шаг и потолок у них одни
+    if late and not eng.dur_ok(lag):
+        return msg_json(False, "bad", field="late", status=422)
     if (deny := await api_own_appt(appt_id)) is not None:
         return deny
     cur = await db.appointment_brief(appt_id)
     if cur is None:
         return msg_json(False, "mv_gone", status=409)
     p = await db.get_patient(cur["patient_id"]) if cur["patient_id"] else None
-    msg = wa_message(cur, p["lang"] if p else "")
+    lang = p["lang"] if p else ""
+    msg = wa_late(cur, lang, lag) if late else wa_message(cur, lang)
     if msg is None:
         return msg_json(False, "wa_closed", status=409)
     return msg_json(True, data={"text": msg["text"], "lang": msg["lang"]})

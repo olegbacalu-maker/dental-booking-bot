@@ -225,6 +225,14 @@ def wa_message(r, lang) -> dict | None:
                            eng.CLINIC_PHONE, r["starts_at"].astimezone(eng.TZ))
 
 
+def wa_late(r, lang, late: int) -> dict | None:
+    """Сообщение «визит начнётся около …» (`wa_text.late_message`); None — кнопка не положена или визит не сегодня."""
+    st = r["starts_at"].astimezone(eng.TZ)
+    if not call_fields(r)["callable"] or st.date() != datetime.now(eng.TZ).date():
+        return None
+    return wa_text.late_message(lang, eng.CLINIC_NAME, eng.CLINIC_PHONE, st, late)
+
+
 def _visit_refusal(r) -> str:
     """Можно ли менять процедуру этого визита вообще («» — да, иначе код `MSG_BANNER`); общее с `service_fields`."""
     if r["source"] == "note":

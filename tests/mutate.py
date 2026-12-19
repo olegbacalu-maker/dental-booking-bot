@@ -961,12 +961,25 @@ MUTATIONS = [
      ("\nTEXTS = {", "\nTEXTS_ = {")),
     # Список расширили именем пациента — первое правило довольно, второе краснеет.
     ("белый список WhatsApp без врача", "app/core/wa_text.py",
-     ('PLACEHOLDERS = ("clinica", "ziua", "data", "ora", "adresa", "telefon")',
-      'PLACEHOLDERS = ("clinica", "ziua", "data", "ora", "adresa", "telefon", "nume")')),
+     ('PLACEHOLDERS = ("clinica", "ziua", "data", "ora", "ora_noua", "adresa", "telefon")',
+      'PLACEHOLDERS = ("clinica", "ziua", "data", "ora", "ora_noua", "adresa", "telefon", "nume")')),
     # Врач дописан строкой мимо словаря: сборке пришлось бы его принять.
     ("сборка текста WhatsApp знает о визите только время", "app/core/wa_text.py",
      ("def message(lang, clinic: str, address, phone: str, start: datetime) -> dict:",
       "def message(lang, clinic: str, address, phone: str, start: datetime, doctor: str = \"\") -> dict:")),
+    # Врач в тексте опоздания — тот же белый список, свой словарь.
+    ("подстановки текста WhatsApp — белый список", "app/core/wa_text.py",
+     ('"în jurul orei {ora_noua}. Ne cerem scuze!"', '"în jurul orei {ora_noua}. {medic} își cere scuze!"')),
+    # ЯКОРЬ: словарь опоздания переименовали — текст ушёл бы из-под правила.
+    ("подстановки текста WhatsApp — белый список", "app/core/wa_text.py",
+     ("\nLATE_TEXTS = {", "\nLATE_TEXTS_ = {")),
+    # Услуга пришла в сборку опоздания аргументом.
+    ("сборка текста WhatsApp знает о визите только время", "app/core/wa_text.py",
+     ("def late_message(lang, clinic: str, phone: str, start: datetime, late: int) -> dict:",
+      "def late_message(lang, clinic: str, phone: str, start: datetime, late: int, service=\"\") -> dict:")),
+    # ЯКОРЬ: сборку опоздания переименовали — правило перестало бы её видеть.
+    ("сборка текста WhatsApp знает о визите только время", "app/core/wa_text.py",
+     ("def late_message(", "def late_message_(")),
     # подсказка меню решает «мало SMS» сама, своим порогом
     ("«мало SMS» — одно правило", test_structure._LAY_BANNERS,
      ("    lo = sms_loop.low()\n",

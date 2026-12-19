@@ -6,7 +6,8 @@ import type { IconName } from '../../components/icons'
 import { useFlip } from '../../utils/flip'
 import { motionOk, stepMs } from '../../utils/motion'
 import type { DashActions } from './dash'
-import { dur, JUST_CAME_MIN, type Flow, type FlowKind, type FlowRow } from './flow'
+import { dur, JUST_CAME_MIN, LATE_AFTER_MIN, type Flow, type FlowKind, type FlowRow } from './flow'
+import { askLate, useLateHere } from './Late'
 
 /* Поток пациента над «Agenda zilei»: строка — человек и одно следующее действие. Слова статусов — из
    матрицы `actions` сервера («Toate», «Întârzie» — слова вида); цвета — смысла, не темы. */
@@ -27,6 +28,8 @@ const W = {
   nextWaits: (n: string, t: string, m: number) => `${n} (${t}) așteaptă deja ${dur(m)}`,
   nextWill: (n: string, t: string) => `${n} (${t}) va aștepta`,
   noNext: 'nu mai are pacienți azi',
+  announce: 'Anunță',
+  announceTip: 'Anunță întârzierea pacienților următori ai medicului',
   empty: { late: 'Nimeni nu întârzie', waiting: 'Nimeni nu așteaptă', incab: 'Nimeni în cabinet' },
 } as const
 
@@ -124,12 +127,15 @@ export function FlowList({ kind, rows, labels, busy, onCard, onFlow, moved }: Li
     return () => window.clearTimeout(t)
   }, [ghosts])
   useFlip(box, rows, '.fl-row')
+  /* в кабинете — последний заведённый: ранний `arrived` того же кабинета — забытое «Finalizează», окну опоздания он не в счёт */
+  const stale = (r: FlowRow) => kind === 'incab' && rows.some((x) => x.it.doctor_id === r.it.doctor_id
+    && (x.it.room_id ?? '') === (r.it.room_id ?? '') && x.it.start_ms > r.it.start_ms)
   if (!rows.length && !ghosts.length) return <p className="fl-empty">{W.empty[kind]}</p>
   return (
     <div className="fl-list" ref={box}>
       {rows.map((r) => (
         <Row key={r.it.id} kind={kind} r={r} labels={labels} busy={busy} onCard={onCard} onFlow={onFlow}
-          moved={moved?.has(r.it.id) ?? false} tops={tops} />
+          moved={moved?.has(r.it.id) ?? false} tops={tops} stale={stale(r)} />
       ))}
       {!rows.length && <p className="fl-empty">{W.empty[kind]}</p>}
       {ghosts.map((g) => (
@@ -140,8 +146,10 @@ export function FlowList({ kind, rows, labels, busy, onCard, onFlow, moved }: Li
   )
 }
 
-function Row({ kind, r, labels, busy, onCard, onFlow, moved, tops, leaving }:
+function Row({ kind, r, labels, busy, onCard, onFlow, moved, tops, leaving, stale }:
   { kind: FlowKind; r: FlowRow; moved: boolean
+    /** в том же кабинете заведён пациент позже: этот — забытое «Finalizează» */
+    stale?: boolean
     /** куда строка записывает своё место (для призрака после ухода) */
     tops?: React.RefObject<Map<number, number>>
     /** призрак ушедшей строки (место ставит список по `data-gone`) */
@@ -183,6 +191,8 @@ function Row({ kind, r, labels, busy, onCard, onFlow, moved, tops, leaving }:
     }
   }
   const over = kind === 'incab' && r.min > 0
+  const here = useLateHere(it.doctor_id)
+  const late = over && r.min >= LATE_AFTER_MIN && here && !leaving && !stale
   return (
     <div ref={self} className={`fl-row${over ? ' over' : ''}${moved ? ' moved' : ''}${leaving ? ' leaving' : ''}`}
       data-appt={leaving ? undefined : it.id} data-gone={leaving ? it.id : undefined}
@@ -200,6 +210,12 @@ function Row({ kind, r, labels, busy, onCard, onFlow, moved, tops, leaving }:
         {note && (
           <small className={`fl-note ${note.cls}`}>
             {note.icon && <><Icon name={note.icon} />{' '}</>}{note.text}
+            {late && (
+              <button type="button" className="fl-late" title={W.announceTip}
+                onClick={(e) => { e.stopPropagation(); noteOrigin(e.currentTarget); askLate(it.doctor_id) }}>
+                {W.announce}
+              </button>
+            )}
           </small>
         )}
       </div>

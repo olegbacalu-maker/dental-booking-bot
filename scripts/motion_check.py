@@ -36,7 +36,7 @@ EDGE_MIN = 15          # шаг стартов «Primul loc liber» (eng.OFFER_S
 SCENARIOS = ("idle", "dialog", "status", "menu", "toast", "reduce", "leave", "close", "move", "stats", "print", "plan", "licente",
              "tile", "event", "agenda", "focus", "tarife", "picker", "pimport", "patient", "answer", "nextvisit", "nextvisit-busy", "wa", "wa-noaddr", "notices-row", "bell",
              "list-book",
-             "wl-tick", "wl-section", "wl-muta", "wl-screen", "wl-sms", "sms-accept")
+             "wl-tick", "wl-section", "wl-muta", "wl-screen", "wl-sms", "sms-accept", "late")
 STYLE_SCENARIOS = ("dialog", "status", "menu", "toast", "close", "reduce")
 
 # Замеры в странице: кадры, изменения узлов, сеть, сдвиги раскладки, запуски
@@ -218,6 +218,7 @@ OWN: dict[str, tuple[Own, ...]] = {
     "wl": (Own("Elibereaza", "0697782"), Own("Doritorescu", "0697781"), Own("Fereastra", "0697783")),
     "wl-sms": (Own("Locsmsescu", "0697786"),),
     "list-book": (Own("Listaescu", "0697759"),),
+    "late": (Own("Intarziescu", "0697760"),),
 }
 # Отказ записи, после которого помощник засева пробует следующий старт: место занято или вне часов.
 SLOT_TAKEN = ("conflict", "outside", "outside_doc")
@@ -2866,6 +2867,185 @@ class Run:
         self.home()
         self.idle(polls) if name == "idle" else getattr(self, name.replace("-", "_"))()
 
+    def late(self) -> None:
+        """«Anunță întârzierea»: окно от метки, значка и вкладки не двигается от текстов, ступеней и «Copiat»."""
+        dlg = "document.querySelector('dialog.dp-late')"
+        box = ("() => { const d = document.querySelector('dialog.dp-late'); if (!d) return null;"
+               " const b = d.querySelector('.lt-copy'), l = d.querySelector('.lt-list'), m = d.querySelector('.lt-msg');"
+               " return [d.offsetTop, d.offsetHeight, d.open, Number(getComputedStyle(d).opacity),"
+               " l ? l.offsetHeight : -1, m ? m.offsetTop : -1, d.querySelectorAll('.lt-row').length,"
+               " b ? [b.offsetLeft, b.offsetTop, b.offsetWidth, b.disabled] : null,"
+               " b ? (b.querySelector('span.on') || {textContent: ''}).textContent : '']; }")
+
+        def place(s: list) -> tuple:
+            """Место и высота окна, высота списка, место образца текста."""
+            return (s[0], s[1], s[4], s[5])
+
+        step = "Array.from({dlg}.querySelectorAll('.lt-steps button')).find((b) => b.textContent === '{m} min')"
+        copy = f"{dlg}.querySelector('.lt-copy')"
+        try:
+            self.cdp.cmd("Browser.grantPermissions", origin=self.url,
+                         permissions=["clipboardReadWrite", "clipboardSanitizedWrite"])
+        except Exception as e:  # noqa: BLE001 — без разрешения остаётся запасной путь, итог тот же
+            print(f"  … разрешение буфера не выдано ({str(e)[:80]}) — копия пойдёт запасным путём")
+        with self.own("late") as seed:
+            had = set(seed.used)
+            now = datetime.now(TZ)
+            t_now = now.hour * 60 + now.minute
+            hours = seed.week().get(DAYS[date.fromisoformat(self.day).weekday()])
+
+            def hhmm(m: int) -> str:
+                return f"{m // 60:02d}:{m % 60:02d}"
+
+            def fits(m: int, span: int) -> bool:
+                return bool(hours) and hours[0] * 60 <= m and m + span <= hours[1] * 60
+
+            def one(m: int, doctors: tuple, tag: str) -> int:
+                """Запись ровно на минуту `m` дня (или громкий отказ засева) — 30 минут."""
+                return seed.book(self.day, doctors=doctors, minutes=30, at=hhmm(m), minute=m - hours[0] * 60,
+                                 step=24 * 60, away=0, tag=tag)
+
+            def new_dk() -> tuple[str, str]:
+                ((_, t, k),) = seed.used - had
+                had.update(seed.used)
+                return t, k
+
+            # приём затянулся на ~20 минут; не втиснуть его в часы клиники до «сейчас» — приём с утра, незакрытый
+            start = (t_now - 50) // 5 * 5
+            if fits(start, 105):
+                cab = one(start, ("d2", "d3", "d4"), "Cabinet")
+            else:
+                cab = seed.book(self.day, minutes=30, step=30, away=0.75, tag="Cabinet")
+            t0, dk = new_dk()
+            start = int(t0[:2]) * 60 + int(t0[3:])
+            over = t_now - (start + 30)
+            nxt = [one(start + 30, (dk,), "Urmator {n}"), one(start + 75, (dk,), "Urmator {n}")]
+            had.update(seed.used)
+            for to in ("waiting", "arrived"):
+                r = self.client.post_json(f"/api/schedule/appointments/{cab}/status?screen=panel", {"to": to})
+                if r.status != 200:
+                    raise SystemExit(f"стенд: приём засева late не стал «{to}» ({r.status} {r.msg}) — сценарий не прогнан")
+            head = ("(() => {{ const i = Array.from(document.querySelectorAll('.gridbody > .gcol'))"
+                    ".findIndex((c) => c.dataset.dk === '{dk}');"
+                    " return i < 0 ? null : document.querySelectorAll('.gridhead > .gh-doc')[i]; }})()")
+            label = f"{head.format(dk=dk)}.querySelector('.dc-late')"
+            ann = f"document.querySelector('.fl-row[data-appt=\"{cab}\"] .fl-late')"
+            h_label = -1
+            self.home()
+            if over > 95:
+                # незакрытый приём: новые часы следующих пациентов прошли — предупреждать некого, метки нет
+                bare = self.js(f"(() => {{ const h = {head.format(dk=dk)}; return !!h && !h.querySelector('.dc-late, .dc-late-ask'); }})()")
+                self.ok(bool(bare), f"незакрытый приём {t0} (+{over} мин по часам стенда): в шапке врача {dk}"
+                                    " ни «+N min», ни значка — новые часы следующих прошли, предупреждать некого")
+                self.tap("document.querySelectorAll('.fl-tab')[3]", 0.5)
+                row = self.js(f"!!document.querySelector('.fl-row[data-appt=\"{cab}\"]')")
+                self.ok(bool(row) and not self.js(f"!!{ann}"),
+                        f"вкладка «În cabinet»: приём {t0} в ней есть, кнопки «Anunță» у него нет (строка {bool(row)})")
+                self.tap("document.querySelectorAll('.fl-tab')[0]", 0.3)
+                print("  … окно метки, ступени, «Copiat» и «Anunță» проверяются в часы клиники: сейчас приём не втиснуть"
+                      " до «сейчас»")
+            elif over < 10 or over > 60:
+                print(f"  … пропуск метки: приём {t0} затянулся на {over} мин — ни опоздания (10…60), ни незакрытого"
+                      " приёма; окно проверяется от значка")
+            else:
+                said = self.js(f"(() => {{ const l = {label}; return l ? l.textContent : ''; }})()") or ""
+                shown = int(said[1:].split(" ")[0]) if said.startswith("+") else -1
+                self.ok(abs(shown - over) <= 1,
+                        f"метка: «{said}» в шапке врача {dk}, чей приём {t0} затянулся (по часам стенда +{over})")
+
+                # 1. окно от метки: тексты пациентам в пути и пришли — окно, список и образец на месте
+                d = self.tap(label, 1.0, box, before=True)
+                seen = [s for s in d["samples"] if s]
+                for _ in range(30):
+                    if self.js(f"(() => {{ const b = {copy}; return !!b && !b.disabled; }})()"):
+                        break
+                    time.sleep(0.1)
+                seen += [s for s in self.tap(f"{dlg}.querySelector('.lt-h')", 0.4, box, scroll=False)["samples"] if s]
+                self.ok(bool(seen) and seen[0][2] and len({place(s) for s in seen}) == 1,
+                        "окно метки: от первого кадра до прихода текстов окно, список и образец на месте"
+                        f" ({sorted({place(s) for s in seen})[:3]})")
+                self.ok(bool(seen) and seen[-1][7] is not None and not seen[-1][7][3],
+                        f"окно метки: «Copiază» включилась, когда пришёл текст с сервера ({seen[-1][7] if seen else '—'})")
+                h_label = seen[-1][1] if seen else -1
+
+                # 2. ступени задержки: задето разное число людей — высота окна и списка та же
+                by = {}
+                for m in (10, 60, 10, 60):
+                    got = [s for s in self.tap(step.format(dlg=dlg, m=m), 0.5, box, scroll=False)["samples"] if s]
+                    by.setdefault(m, set()).update(s[6] for s in got)
+                    seen += got
+                self.ok(len(by.get(10, ())) == 1 and len(by.get(60, ())) == 1 and by[10] != by[60],
+                        f"ступени: на 10 и 60 минутах задето разное число людей ({by}; записи {nxt})")
+                self.ok(len({place(s) for s in seen}) == 1,
+                        f"ступени: окно, список и образец не двигаются ({sorted({place(s) for s in seen})[:4]})")
+                self.tap(step.format(dlg=dlg, m=60), 0.3, box, scroll=False)
+
+                # 3. «Copiat»: ширина кнопки и место окна те же
+                for _ in range(30):
+                    if self.js(f"(() => {{ const b = {copy}; return !!b && !b.disabled; }})()"):
+                        break
+                    time.sleep(0.1)
+                base = [s for s in self.take()["samples"] if s] or seen[-1:]
+                got = [s for s in self.tap(copy, 1.0, box, scroll=False)["samples"] if s]
+                words = [s[8] for s in got]
+                self.ok(bool(words) and words[-1] == "Copiat",
+                        f"«Copiază» → «Copiat» и остаётся: кому скопировано, видно ({sorted(set(words))})")
+                looks = {(place(s), tuple(s[7][:3]) if s[7] else None) for s in got + base}
+                self.ok(len(looks) == 1, f"«Copiat»: кнопка той же ширины, окно на месте (видов {len(looks)})")
+
+                # 4. «Închide» — окно гаснет ступенью и уходит из дерева
+                self.fades("окно опоздания, «Închide»", dlg,
+                           self.tap(f"{dlg}.querySelector('.dlg-head button')", 0.8, box, scroll=False))
+
+                # 5. вкладка «În cabinet»: «Anunță» открывает то же окно
+                self.tap("document.querySelectorAll('.fl-tab')[3]", 0.5)
+                has = self.js(f"!!{ann}")
+                self.ok(has, "вкладка «În cabinet»: у затянувшегося приёма кнопка «Anunță»")
+                if has:
+                    got = [s for s in self.tap(ann, 1.0, box)["samples"] if s]
+                    self.ok(bool(got) and got[-1][2] and {s[1] for s in got} == {h_label},
+                            f"«Anunță»: окно открылось, высота та же, что от метки ({sorted({s[1] for s in got})} и {h_label})")
+                    self.esc()
+                    time.sleep(0.6)
+                self.tap("document.querySelectorAll('.fl-tab')[0]", 0.3)
+
+            # 6. значок «врач ещё не пришёл»: у врача, чей приём через полчаса, — место занято до наведения
+            soon = (t_now + 34) // 5 * 5
+            if not fits(soon, 30):
+                none = self.js("!document.querySelector('.gridhead .dc-late-ask')")
+                if hours and t_now >= hours[1] * 60:
+                    self.ok(bool(none), "значок: клиника закрыта, приёмов впереди нет — значка нет ни у одного врача")
+                print(f"  … значок «врач не пришёл» проверяется в часы клиники: приём на {hhmm(soon)} не втиснуть")
+                return
+            one(soon, tuple(k for k in ("d3", "d4", "d2") if k != dk), "Curand")
+            t1, dk1 = new_dk()
+            self.home()
+            ask = f"{head.format(dk=dk1)}.querySelector('.dc-late-ask')"
+            if not self.js(f"!!{ask}"):
+                raise SystemExit(f"стенд: у врача {dk1} с приёмом на {t1} нет значка «врач не пришёл» — сценарий late не прогнан")
+            look = (f"(() => {{ const a = {ask}; const r = a.getBoundingClientRect();"
+                    " const row = Array.from(a.parentElement.children).map((c) => { const q = c.getBoundingClientRect();"
+                    " return [Math.round(q.left), Math.round(q.top), Math.round(q.width)]; });"
+                    " return JSON.stringify([Math.round(r.width), Number(getComputedStyle(a).opacity), row]); })()")
+            m = self.cdp.cmd
+            m("Input.dispatchMouseEvent", type="mouseMoved", x=SIZE[0] - 4, y=SIZE[1] - 4)
+            time.sleep(0.3)
+            cold = json.loads(self.js(look))
+            x, y = self.page.center(f"{ask}.closest('.gh-doc')")
+            m("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)
+            time.sleep(0.3)
+            warm = json.loads(self.js(look))
+            self.ok(cold[0] > 0 and cold[1] == 0,
+                    f"значок: до наведения невидим, но место занято (ширина {cold[0]}, прозрачность {cold[1]})")
+            self.ok(warm[1] == 1 and warm[2] == cold[2],
+                    f"значок: наведение проявляет его, строка шапки не двигается ({cold[2]} → {warm[2]})")
+            got = [s for s in self.tap(ask, 1.0, box, scroll=False, before=True)["samples"] if s]
+            want = h_label if h_label > 0 else (got[-1][1] if got else -1)
+            self.ok(bool(got) and got[0][2] and len({place(s) for s in got}) == 1 and got[-1][1] == want,
+                    f"окно значка: с первого кадра на месте, высота та же, что у окна метки ({sorted({place(s) for s in got})[:3]},"
+                    f" от метки {h_label})")
+            self.esc()
+            time.sleep(0.6)
 
 def seed_start(now: datetime, day: list[int] | None, hours: int) -> int:
     """Самое раннее окно дня клиники не ближе двух часов от `now` (у верха сетки щелчок не прокручивает); нет — отказ."""
@@ -3273,6 +3453,13 @@ PAIRS = [
     ("list-book", "у ответа две галочки", {"css": ".toastbox .banner.ok::before{display:inline-block !important}"}),
     ("sms-accept", "галочка согласия меняет высоту окна",
      {"css": ".dp-ask-agree:has(input:checked){padding-bottom:20px !important}"}),
+    ("late", "список окна опоздания по содержимому", {"css": ".dp-late .lt-list{height:auto !important}"}),
+    ("late", "подписи «Copiază» и «Copiat» сняты из потока",
+     {"css": ".dlg-form button.lt-copy>span:not(.on){display:none !important}"}),
+    ("late", "место образца текста без строк снято", {"css": ".dp-late .lt-msg.off{display:none !important}"}),
+    ("late", "значок «врач не пришёл» без места до наведения",
+     {"css": ".gh-doc .dc-late-ask{display:none !important}.gh-doc:hover .dc-late-ask{display:inline-flex !important}"}),
+    ("late", "окно опоздания без перехода", {"css": "dialog.dp-late{transition:none !important}"}),
 ]
 
 
