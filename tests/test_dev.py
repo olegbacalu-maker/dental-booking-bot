@@ -2410,6 +2410,21 @@ def _bench_lanes_checks(res: Result, dev) -> None:
         res.ok("без --lanes — подряд, по списку, без повтора", code == 1 and order == [n for n, _ in todo]
                and all(len(v) == 1 for v in spans.values()) and all(
                    spans[a][0][1] <= spans[b][0][0] for a, b in zip(order, order[1:])), (order, out))
+        spans.clear()
+        ok_run = fake({})
+
+        def broken(python, name, log=None):
+            if name == lane and lane not in spans:
+                spans[lane] = [(time.time(), time.time())]
+                raise OSError("python пропал")
+            return ok_run(python, name, log)
+        dev._bench_run = broken
+        try:
+            code, out = _quiet(dev._bench_body, "py", todo, True)
+        except Exception as e:
+            code, out = None, f"{type(e).__name__}: {e}"
+        res.ok("упавшая дорожка — красное со своей ошибкой, решает повтор в одиночку",
+               code == 0 and "OSError: python пропал" in out and len(spans[lane]) == 2, out)
     finally:
         dev._bench_run = real
     with tempfile.TemporaryDirectory() as tmp:

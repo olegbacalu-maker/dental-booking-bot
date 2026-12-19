@@ -4302,7 +4302,14 @@ def _bench_body(python: str, todo: list, lanes: bool = False, logs: pathlib.Path
         return 1 if bad else 0
     box: dict = {}
     t0 = time.time()
-    lane = threading.Thread(target=lambda: box.update(got=go(BENCH_LANE)))
+
+    def lane_run() -> None:
+        try:
+            box["got"] = go(BENCH_LANE)
+        except Exception as e:
+            # исключение потока до сводки не доходит: без итога дорожки вместо причины был бы KeyError
+            box["got"] = (1, [], f"{type(e).__name__}: {e}", time.time() - t0)
+    lane = threading.Thread(target=lane_run)
     lane.start()
     got = {n: go(n) for n in side}
     lane.join()
@@ -4313,7 +4320,7 @@ def _bench_body(python: str, todo: list, lanes: bool = False, logs: pathlib.Path
         if _bench_say(n, got[n], "дорожкой: ") or got[n][0] == NOT_RUN:
             bad += got[n][0] != 0
             continue
-        # красное рядом с соседом повторяется после обеих дорожек, в одиночку; итог — одиночный
+        # сосед делит машину, и красное рядом с ним может быть от него: решает прогон в одиночку после дорожек
         bad += not _bench_say(n, go(n, "-alone"), "в одиночку: ")
     rest = [n for n in names if n != BENCH_LANE and n not in side]
     bad += sum(not _bench_say(n, go(n)) for n in rest)
