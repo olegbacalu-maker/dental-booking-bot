@@ -135,7 +135,7 @@ export function ServicesSettingsScreen({ navigate = defaultNavigate }: Props) {
       {head}
       <form onSubmit={onSubmit}>
         {/* Колонки — фиксированной ширины (`sv-tbl`), название забирает остаток: в 1100 px с раскрытым меню ему
-            остаётся ~280 px. Поля правки — фишей под строкой, а не колонками: девять колонок полей окну не влезали. */}
+            остаётся ~270 px. Поля правки — фишей под строкой, а не колонками: девять колонок полей окну не влезали. */}
         <table className={`set set-wide sv-tbl${tc ? ' has-mat' : ''}`}>
           <thead>
             <tr>

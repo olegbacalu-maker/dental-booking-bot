@@ -7,6 +7,7 @@ from harness import BOT, Client, Result, Server, clinic_today, day_model
 CSS = BOT / "app" / "static" / "css" / "panel.css"
 SERVICES_TSX = (BOT.parent / "frontend" / "src" / "features" / "settings"
                 / "ServicesSettingsScreen.tsx")
+APP_CSS = BOT.parent / "frontend" / "src" / "app" / "app.css"
 
 # Знаки, которые рисует система: те же диапазоны, что стережёт
 # test_structure._SYSGLYPH в питоновских литералах. Вшитый Inter их не
@@ -159,10 +160,13 @@ _FILL_OK = (".docgrid", ".anbox")
 # если бы разбор перестал их находить
 _GRIDS_MIN = 4
 
-# Колонка «Preț» в таблице услуг. 150px — это 106px текста при самой длинной
-# настоящей цене в 97px («1000–1200 MDL»); на прежних 120px влезало 78px, и
-# вилка цен резалась одинаково на 2560 и на рабочем 1366.
+# «Preț» в таблице услуг: 150px — 126px текста при отступах ячейки; длиннее всех пятизначная вилка
+# «10000–15000 MDL», 115px (Inter 13px). На прежних 120px вилка резалась и на 2560, и на рабочем 1366.
 _PRET_MIN = 150
+
+# Разрыв слова посреди в сводке услуг — только у названия и врачей: цене он сломал бы вилку посреди числа
+_WRAP_OK = ("sv-name", "sv-docs")
+_BREAK = re.compile(r"overflow-wrap:\s*(?:anywhere|break-word)|word-break:\s*break-all|word-wrap:\s*break-word")
 
 
 def _sel(raw: str) -> str:
@@ -307,16 +311,37 @@ def suite_grids(res: Result) -> None:
 
 
 def suite_svc_table(res: Result) -> None:
-    """Колонка «Preț» показывает вилку цен; ширина набрана числом в разметке, поэтому сторож смотрит туда."""
+    """Колонка «Preț» держит вилку цен одной строкой: ширина — классом колонки в app.css, перенос — только по пробелу."""
     src = SERVICES_TSX.read_text(encoding="utf-8")
-    m = (re.search(r"<th style=\{\{ width: (\d+) \}\}>\{T\.cols\.price\}</th>", src)
-         if "price: 'Preț'" in src else None)
-    res.ok("колонка «Preț» вообще размечена шириной", bool(m),
-           "в таблице услуг не нашлось <th> с шириной для «Preț» — либо "
-           "колонку переименовали, либо ширину сняли, и проверка ниже "
+    css = re.sub(r"/\*.*?\*/", "", APP_CSS.read_text(encoding="utf-8"), flags=re.S)
+    th = (re.search(r'<th className="([\w-]+)">\{T\.cols\.price\}', src)
+          if "price: 'Preț'" in src else None)
+    widths = [int(x) for x in re.findall(r"\." + re.escape(th.group(1)) + r"\s*\{\s*width:\s*(\d+)px", css)] if th else []
+    res.ok("колонка «Preț» вообще размечена шириной", bool(widths),
+           "в таблице услуг не нашлось <th> «Preț» с классом, которому app.css даёт "
+           "ширину, — либо колонку переименовали, либо ширину сняли, и проверка ниже "
            "зеленеет вхолостую")
-    if m:
-        res.ok("вилка цен помещается в свою колонку", int(m.group(1)) >= _PRET_MIN,
-               f"«Preț» шириной {m.group(1)}px при нужных {_PRET_MIN}px: "
-               "«1000–1200 MDL» обрежется на любом экране, включая рабочий "
-               "1366 — ширина таблицы тут ни при чём")
+    if widths:
+        res.ok("вилка цен помещается в свою колонку", min(widths) >= _PRET_MIN,
+               f"«Preț» шириной {min(widths)}px при нужных {_PRET_MIN}px: "
+               "«10000–15000 MDL» обрежется или переломится на любом экране, включая "
+               "рабочий 1366 — ширина таблицы тут ни при чём")
+
+    cell = re.search(r'<td className="([\w-]+)"><span[^>]*>\{s\.price\b', src)
+    res.ok("ячейка цены сводки нашлась", bool(cell),
+           "в строке-сводке нет <td> с ценой — проверки переноса ниже зеленеют вхолостую")
+    if not cell:
+        return
+    pd = cell.group(1)
+    rules = [(m.group(1).strip(), m.group(2)) for m in _RULE.finditer(css)]
+    own = [body for sel, body in rules if re.search(rf"td\.{pd}$", sel)]
+    res.ok("цена переносится только по пробелу",
+           any("overflow-wrap: normal" in b for b in own) and any("word-break: normal" in b for b in own),
+           f"у td.{pd} нет своих overflow-wrap: normal и word-break: normal — разрыв "
+           "слова, объявленный строке или таблице, наследуется, и вилка цен ломается "
+           "посреди числа")
+    loose = [sel for sel, body in rules if "sv-tbl" in sel and _BREAK.search(body)
+             and (pd in sel or not any(k in sel.split()[-1] for k in _WRAP_OK))]
+    res.ok("разрыв слова в сводке — только у названия и врачей", not loose,
+           f"разрыв слова посреди объявлен шире названия и врачей: {loose} — он "
+           "доходит до ячейки цены")

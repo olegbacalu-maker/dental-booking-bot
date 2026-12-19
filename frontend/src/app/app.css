@@ -241,12 +241,15 @@
    фишей под строкой (`tr.sv-panel`). Ширины колонок — числами, название забирает остаток. */
 .dp-react-root table.set.sv-tbl { table-layout: fixed; }
 .dp-react-root table.set.sv-tbl th small { font-size: var(--fs-m); font-weight: 500; color: var(--text3); }
-.dp-react-root table.set.sv-tbl .sv-w-pd { width: 140px; }
+.dp-react-root table.set.sv-tbl .sv-w-pd { width: 150px; }
 .dp-react-root table.set.sv-tbl .sv-w-docs { width: 168px; }
 .dp-react-root table.set.sv-tbl .sv-w-det { width: 156px; }
 .dp-react-root table.set.sv-tbl.has-mat .sv-w-det { width: 192px; }
 .dp-react-root table.set.sv-tbl .sv-w-act { width: 60px; }
-.dp-react-root table.set.sv-tbl tr.sv-sum > td { vertical-align: middle; overflow-wrap: anywhere; }
+.dp-react-root table.set.sv-tbl tr.sv-sum > td { vertical-align: middle; }
+/* длинное название и список врачей переносятся где угодно; цена — только по пробелу, вилка не ломается посреди числа */
+.dp-react-root table.set.sv-tbl :is(td.sv-name, td.sv-docs) { overflow-wrap: anywhere; }
+.dp-react-root table.set.sv-tbl td.sv-pd { overflow-wrap: normal; word-break: normal; }
 .dp-react-root table.set.sv-tbl tr.sv-sum.on > td { background: var(--teal-soft); border-bottom-color: transparent; }
 .dp-react-root table.set.sv-tbl .sv-name b { display: block; font-weight: 600; color: var(--text); }
 .dp-react-root table.set.sv-tbl .sv-pd span { display: block; color: var(--text); }
