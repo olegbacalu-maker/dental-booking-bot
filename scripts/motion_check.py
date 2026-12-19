@@ -1188,9 +1188,9 @@ class Run:
     def event(self) -> None:
         m = self.cdp.cmd
         now = datetime.now(TZ)
-        left = (30 - now.minute % 30) * 60 - now.second
+        left = (EDGE_MIN - now.minute % EDGE_MIN) * 60 - now.second
         if left < 75:
-            print(f"  … до границы получаса {left} с — жду её: на ней сервер законно меняет конверт")
+            print(f"  … до границы шага стартов {left} с — жду её: на ней сервер законно меняет конверт")
             time.sleep(left + 3)
             self.home()
         ids = json.loads(self.js("JSON.stringify(Array.from(document.querySelectorAll('.gappt[data-st=\"confirmed\"]'))"
@@ -1299,9 +1299,9 @@ class Run:
         if self.data_dir is None:
             raise SystemExit("стенд: сценарий answer без засева права sms_link")
         now = datetime.now(TZ)
-        left = (30 - now.minute % 30) * 60 - now.second
+        left = (EDGE_MIN - now.minute % EDGE_MIN) * 60 - now.second
         if left < 110:
-            print(f"  … до границы получаса {left} с — жду её: на ней сервер законно меняет конверт")
+            print(f"  … до границы шага стартов {left} с — жду её: на ней сервер законно меняет конверт")
             time.sleep(left + 3)
         own = self.answer_seed()
         self.home()
@@ -3687,7 +3687,7 @@ def main(argv: list[str]) -> int:
 
     Часы одни у трёх сторон, иначе они разойдутся и проверка увидит не тот час: серверы —
     `harness.Clock` (каждый `Server`, стартовавший внутри блока, читает сдвиг из файла),
-    стенд — своё имя `datetime` модуля (граница получаса, «сейчас» засева, день записи),
+    стенд — своё имя `datetime` модуля (граница шага стартов, «сейчас» засева, день записи),
     Edge — подмена `Date` на каждой новой странице (минуты потока, линия «сейчас»).
     Сдвиг от настоящих часов постоянный: часы идут, начавшись с назначенного часа."""
     global datetime
