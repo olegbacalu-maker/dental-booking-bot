@@ -3003,6 +3003,56 @@ class Run:
         finally:
             self.js(f"document.documentElement.dataset.cols = {json.dumps(was)}; 1" if was
                     else "delete document.documentElement.dataset.cols; 1")
+        self.row_after_free()
+
+    def row_after_free(self) -> None:
+        """Выходной снимает сетку с экрана: на рабочем дне после него шапка едет за колонками, полоса и ‹ меняются."""
+        got = json.loads(self.client.get("/api/settings/hours").body)["data"]["hours"]
+        day, today = None, datetime.now(TZ).date()
+        for k in range(8, 22):
+            d = today + timedelta(days=k)
+            if d.weekday() != today.weekday() and got[DAYS[(d + timedelta(days=1)).weekday()]]:
+                r = self.client.post_json("/api/settings/hours", {"hours": {**got, DAYS[d.weekday()]: None}})
+                free = json.loads(self.client.get(f"/api/schedule/canvas?date={d}").body)["data"]["empty"]
+                if r.status == 200 and free:
+                    day = d
+                    break
+        try:
+            if day is None:
+                raise SystemExit("стенд: за три недели нет дня без записей под выходной — сценарий row не прогнан")
+            for path, where in (("/admin", "главная"), ("/admin/all", "«Programări»")):
+                self.page.go(f"{path}?date={day}")
+                time.sleep(1.2)
+                self.row_step(f"{where}, выходной → рабочий")
+                self.tap("document.querySelector('[aria-label=\"Ziua precedentă\"]')", 1.2)
+                self.row_step(f"{where}, рабочий → выходной → рабочий")
+        finally:
+            self.client.post_json("/api/settings/hours", {"hours": got})
+
+    def row_step(self, way: str) -> None:
+        """С выходного — на следующий день и › : левый край каждой видимой шапки — на краю своей колонки."""
+        if not self.js("!!document.querySelector('.dp-freeday')"):
+            raise SystemExit(f"стенд: {way} — выходного на экране нет, сценарий row не прогнан")
+        self.tap("document.querySelector('[aria-label=\"Ziua următoare\"]')", 1.2)
+        # потолок на два меньше работающих: у ряда две остановки — вторая для захода, где первую уже помнит память
+        self.js("(() => { const n = document.querySelectorAll('.gscroll > .gcol:not(.strip)').length;"
+                " document.documentElement.dataset.cols = String(Math.max(1, n - 2)); return 1 })()")
+        time.sleep(0.4)
+        if not self.js("!!document.querySelector('.grow-arr.r')"):
+            raise SystemExit(f"стенд: {way} — стрелки › нет, ряду нечего прокручивать, сценарий row не прогнан")
+        state = ("(() => { const s = document.querySelector('.gscroll'), b = s.getBoundingClientRect();"
+                 " const heads = document.querySelectorAll('.ghrow > .gh-doc'), x = (e) => Math.round(e.getBoundingClientRect().left);"
+                 " const seen = [...s.children].map((c, i) => [c, heads[i]]).filter(([c]) => {"
+                 " const r = c.getBoundingClientRect(); return r.right > b.left + 2 && r.left < b.right - 2 });"
+                 " return JSON.stringify({ at: Math.round(s.scrollLeft), n: seen.length,"
+                 " off: seen.map(([c, h]) => x(h) - x(c)).filter((d) => Math.abs(d) > 1),"
+                 " bar: document.querySelector('.grow-n').textContent, back: !!document.querySelector('.grow-arr.l') }) })()")
+        was = json.loads(self.js(state))
+        self.tap("document.querySelector('.grow-arr.r')", 1.5)
+        now = json.loads(self.js(state))
+        self.ok(now["at"] > was["at"] and now["n"] > 0 and not now["off"] and now["back"] and now["bar"] != was["bar"],
+                f"ряд врачей, {way}: › сдвинула колонки ({was['at']} → {now['at']} px), шапки над своими колонками"
+                f" (видимых {now['n']}, мимо на {now['off']} px), полоса «{was['bar']}» → «{now['bar']}», ‹ есть ({now['back']})")
 
     def scenario(self, name: str, polls: int) -> None:
         print(f"[{self.label}] {name}")
@@ -3507,6 +3557,13 @@ PAIRS = [
                                              " const m = i && /translateX\\(([-\\d.e]+)%\\)/.exec(i.style.transform); if (!m) return;"
                                              " i.style.transform = ''; i.style.left = (parseFloat(m[1]) * parseFloat(i.style.width) / 100) + '%';"
                                              " }).observe(document, { subtree: true, attributes: true, attributeFilter: ['style'] });"}),
+    ("row", "слушатель ряда не возвращается после выходного",
+     {"js": "(() => { let free = false; const add = EventTarget.prototype.addEventListener;"
+            " new MutationObserver(() => { if (document.querySelector('.dp-freeday')) free = true; })"
+            ".observe(document, { subtree: true, childList: true });"
+            " EventTarget.prototype.addEventListener = function (type, ...rest) {"
+            " if (free && type === 'scroll' && this instanceof Element && this.matches('.gscroll')) return;"
+            " return add.call(this, type, ...rest); }; })();"}),
     ("answer", "галочка «Vin» без движения", {"css": ".gappt.vin .gvin{animation:none !important}"}),
     ("answer", "плашка ответа без затухания", {"css": ".toastbox .dp-ans-w{transition:none !important}"}),
     ("status", "вид выключенной кнопки без задержки", {"css": ".savebtn.ag-next:disabled,.dk-btn:disabled,.dp-free-btn:disabled{transition:none !important}"}),

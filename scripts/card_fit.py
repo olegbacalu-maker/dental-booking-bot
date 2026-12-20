@@ -848,6 +848,42 @@ def verdict_control(lanes: list, need: bool = True) -> list[str]:
     return bad
 
 
+# окна выше обычных: четырнадцать часов засева держат час на полу, и полоса ряда его не меняла бы
+ROW_SIZES = ((1920, 1320), (1500, 1180))
+
+
+def control_rolls(page: Page, day: str, label: str) -> list[str]:
+    """Утверждение 26: ряд врачей листается — полоса ряда сжала час, а плитка Control не ниже 34 px, и после смены окна."""
+    problems, cells = [], set()
+    page.size(*ROW_SIZES[0])
+    try:
+        page.go(f"/admin?date={day}")
+        time.sleep(1.0)
+        cells.add(page.js("document.querySelector('.gridbody').style.getPropertyValue('--cell')"))
+        page.js("document.documentElement.dataset.cols = '2'; 1")
+        for size in ROW_SIZES:
+            page.size(*size)
+            time.sleep(0.8)
+            h, cell, rolls = json.loads(page.js(
+                "(() => { const c = document.querySelector('.gcol .gappt.gctl'), g = document.querySelector('.gridbody');"
+                " return JSON.stringify([c ? c.getBoundingClientRect().height : 0, g.style.getPropertyValue('--cell'),"
+                " !!document.querySelector('.gridcard.rolls > .grow-bar')]) })()"))
+            cells.add(cell)
+            bad = [] if rolls and h else ["ряд не листается или плитки Control нет — случай не засеян"]
+            if rolls and h and h < CONTROL_MIN_PX - 0.5:
+                bad.append(f"при прокрутке ряда плитка Control ниже {CONTROL_MIN_PX} px ({h:.1f})")
+            print(f"{'OK ' if not bad else 'RED'} {label}: ряд листается, окно {size[0]}×{size[1]}  --cell={cell}  Control {h:.1f}px")
+            for b in bad:
+                print(f"    ✗ {b}")
+            problems += [f"ряд листается, окно {size[0]}×{size[1]}: {b}" for b in bad]
+        if len(cells) < 3:
+            problems.append(f"полоса ряда и окно час не меняли ({sorted(cells)}) — случай не засеян")
+            print(f"RED {label}: {problems[-1]}")
+    finally:
+        page.size(*SIZE)
+    return problems
+
+
 def doc_pass(page: Page, c: Client, day: str, label: str, where: str, rows: list, expect: int,
              need: tuple) -> list[str]:
     """День врача `DOC` в обоих видах: утверждения 1–8 по его записям и факты."""
@@ -926,6 +962,8 @@ def run(bot: pathlib.Path | None, label: str, parts: str = "base odo") -> list[s
                     if k not in kinds:
                         print(f"RED {label}: {view:<4} Control  ни на главной, ни на «Programări» нет {NEED_WORD[k]}")
                         problems.append(f"{view} Control: нет {NEED_WORD[k]} — случай не засеян")
+            if base:
+                problems += control_rolls(page, day, label)
             # дорожки и полоса Control сразу: на главной узко, на «Programări» и дне врача кабинетов — шире
             for view in odo:
                 problems += odo_pass(page, c, day, label, "Control", view)
@@ -1039,6 +1077,8 @@ _ODO_PAIRS = (
      ".gcol[data-lanes] .gappt.gappt.gappt.odo-sm:not(.slim) .apact{width:22px;height:22px;bottom:2px}"
      ".gcol[data-lanes] .gappt.gappt.gappt.odo-sm:not(.slim) .apact svg{width:16px;height:16px}",
      "вплотную к листу бланков", "base"),
+    ("плитка Control ниже пола, только когда ряд листается", ".gridcard.rolls .gappt.gctl{max-height:32px !important}",
+     "при прокрутке ряда плитка Control ниже", "base"),
 )
 
 
