@@ -34,6 +34,7 @@ SIZE = (1366, 768)
 LIVE_S = 12            # период опроса живого канала (services/live.ts › LIVE_MS)
 EDGE_MIN = 15          # шаг стартов «Primul loc liber» (eng.OFFER_STEP): на его границе конверт меняется законно
 SCENARIOS = ("idle", "dialog", "status", "menu", "toast", "reduce", "leave", "close", "move", "stats", "print", "plan", "licente",
+             "noutati",
              "tile", "event", "agenda", "focus", "tarife", "picker", "pimport", "patient", "answer", "nextvisit", "nextvisit-busy", "wa", "wa-noaddr", "notices-row", "bell",
              "list-book",
              "wl-tick", "wl-section", "wl-muta", "wl-screen", "wl-sms", "sms-accept", "late")
@@ -178,6 +179,13 @@ LIC_BOX = ("() => { const d = " + LIC + "; if (!d) return null;"
            " return [d.offsetTop, d.offsetHeight, d.open, Number(getComputedStyle(d).opacity),"
            " JSON.stringify([d.offsetLeft, d.offsetWidth, at('.dp-oss-two'), at('.dp-oss-side input'), at('.dp-oss-list')]),"
            " d.querySelectorAll('.dp-oss-list button').length, (d.querySelector('.dp-oss-text pre') || {}).textContent ? 1 : 0]; }")
+# сценарий noutati: «Ajutor › Ce e nou în DentPilot» — тоже только в окне программы, та же подставная оболочка
+NOU = "document.querySelector('dialog.dp-nou')"
+NOU_BOX = ("() => { const d = " + NOU + "; if (!d) return null;"
+           " const at = (s) => { const e = d.querySelector(s); return e ? [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight] : 0; };"
+           " return [d.offsetTop, d.offsetHeight, d.open, Number(getComputedStyle(d).opacity),"
+           " JSON.stringify([d.offsetLeft, d.offsetWidth, at('.dp-nou-two'), at('.dp-nou-side'), at('.dp-nou-foot')]),"
+           " d.querySelectorAll('.dp-nou-side button').length, d.querySelectorAll('.dp-nou-pane .dp-nou-it').length]; }")
 
 
 # имя блока — текст строки имени (фамилия `.gsn`, остальное `.gfn`) без меток и значков;
@@ -200,7 +208,7 @@ COMMON = Own("Proba", "0697700")
 # растёт — новый сценарий заводит свой засев (OWN) или не сеет ничего (SEEDLESS).
 LEGACY = ("idle", "dialog", "status", "menu", "toast", "reduce", "leave", "close", "move", "stats", "print", "plan",
           "tile", "event", "agenda", "focus", "tarife", "picker", "pimport")
-SEEDLESS = ("notices-row", "sms-accept", "licente")
+SEEDLESS = ("notices-row", "sms-accept", "licente", "noutati")
 # Семья сценариев делит один засев на сервер (места «Vrea mai devreme» — одни на все четыре).
 FAMILIES = {"wl": ("wl-tick", "wl-section", "wl-muta", "wl-screen")}
 # Свои засевы по семьям (сценарий без семьи — сам себе семья); первый — тот, что даёт `Run.own(семья)`.
@@ -996,6 +1004,49 @@ class Run:
             self.tap(link, 0.8)
             self.fades(f"лицензии, {how}", LIC, self.tap(btn, 0.8, LIC_BOX))
         self.ok(self.js(under), "лицензии: «Despre» под окном остаётся открытым")
+
+    def noutati_open(self, wait: float) -> dict:
+        """Пункт меню окна — как его зовёт оболочка; замеры с момента вызова."""
+        self.js(f"__mc.sample = {NOU_BOX}; __mc.reset(); window.dpRun('act:whatsNew'); 1")
+        self.cdp.drain(wait)
+        return self.take()
+
+    def noutati(self) -> None:
+        """«Ce e nou» из меню: окно проявляется за ступень, стоит на месте при ответе и выборе версии, гаснет за ступень."""
+        hook = self.cdp.cmd("Page.addScriptToEvaluateOnNewDocument", source=LIC_SHELL)["identifier"]
+        try:
+            self.page.go("/admin/settings")
+        finally:
+            self.cdp.cmd("Page.removeScriptToEvaluateOnNewDocument", identifier=hook)
+        time.sleep(1.0)
+        if not self.js("!!window.dpRun && window.dpMenu('help').items.some((i) => i.id === 'act:whatsNew' && i.enabled)"):
+            raise SystemExit("стенд: в меню «Ajutor» нет «Ce e nou în DentPilot» — сценарий noutati не прогнан")
+        step = self.js("getComputedStyle(document.documentElement).getPropertyValue('--dur-fast').trim()")
+        want = float(step.rstrip("ms").rstrip("s")) * (1 if step.endswith("ms") else 1000)
+        d = self.noutati_open(1.5)
+        seen = [s for s in d["samples"] if s]
+        ops = [s[3] for s in seen]
+        mine = [r for r in d["runs"] if r["target"].startswith("dialog") and r["name"] == "opacity" and not r["pseudo"]]
+        self.ok(bool(ops) and ops[0] < 0.2 and ops[-1] == 1 and ops == sorted(ops) and len(mine) == 1
+                and abs(mine[0]["dur"] - want) < 1,
+                f"ce e nou: окно проявляется одним переходом в ступень ({ops[:1]} … {ops[-1:]}, {[r['dur'] for r in mine]} мс)")
+        self.ok(bool(seen) and seen[-1][5] >= 1 and seen[-1][6] >= 1,
+                f"ce e nou: версии и пункты пришли ({seen[-1][5:] if seen else ''})")
+        self.ok(not d["shifts"], f"ce e nou: сдвигов раскладки после открытия нет ({d['shifts']})")
+        self.shot("noutati")
+
+        rows = f"{NOU}.querySelectorAll('.dp-nou-side button')"
+        seen += self.tap(f"{rows}[0]", 0.6, NOU_BOX)["samples"]
+        seen += self.key("ArrowDown", 40, 0.6, NOU_BOX)["samples"]
+        looks = sorted({(s[0], s[1], s[4]) for s in seen if s and s[2]})
+        self.ok(len(looks) == 1, f"ce e nou: окно, список версий и низ на месте при ответе и выборе ({looks[:3]})")
+
+        cross = f"{NOU}.querySelector('.dlg-head button')"
+        done = f"{NOU}.querySelector('.dp-nou-foot .savebtn')"
+        self.fades("ce e nou, Esc", NOU, self.key("Escape", 27, 0.8, NOU_BOX))
+        for how, btn in (("крестик", cross), ("«Închide»", done)):
+            self.noutati_open(0.8)
+            self.fades(f"ce e nou, {how}", NOU, self.tap(btn, 0.8, NOU_BOX))
 
     def move_to(self, x: float, y: float) -> None:
         self.cdp.cmd("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)
@@ -3484,6 +3535,8 @@ PAIRS = [
     ("late", "значок «врач не пришёл» без места до наведения",
      {"css": ".gh-doc .dc-late-ask{display:none !important}.gh-doc:hover .dc-late-ask{display:inline-flex !important}"}),
     ("late", "окно опоздания без перехода", {"css": "dialog.dp-late{transition:none !important}"}),
+    ("noutati", "окно «Ce e nou» без перехода", {"css": "dialog.dp-nou{transition:none !important}"}),
+    ("noutati", "история версий растёт с ответом", {"css": ".dp-nou-two{height:auto !important}"}),
 ]
 
 

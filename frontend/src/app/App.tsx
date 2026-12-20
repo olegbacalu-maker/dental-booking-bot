@@ -45,6 +45,7 @@ import { DayScreen, loadDay } from '../features/schedule/DayScreen'
 import { loadWeek, WeekScreen } from '../features/schedule/WeekScreen'
 import { PinScreen } from '../features/entry/PinScreen'
 import { QuickFind } from '../features/quickfind/QuickFind'
+import { WhatsNewHost } from '../features/noutati/WhatsNew'
 import { ConfirmHost } from '../components/ConfirmHost'
 import { defaultNavigate } from '../hooks/useLoad'
 import { screenRoute, type ScreenData } from '../hooks/useRouteLoad'
@@ -248,7 +249,8 @@ function Frame() {
      идут раньше родителя — к этой строке заказ исполнен или исполнить его некому. */
   useEffect(() => { shellArrived() }, [pathname])
   const body = <><ScrollRestoration getKey={scrollKey} /><ScrollTop /><Outlet /></>
-  return node.shell ? <AppShell m={node.shell}>{body}</AppShell> : body
+  /* «Ce e nou» — в дереве роутера: ссылки «где» идут роутером, а за экраном PIN окна нет */
+  return node.shell ? <><AppShell m={node.shell}>{body}</AppShell><WhatsNewHost m={node.shell} /></> : body
 }
 
 /**

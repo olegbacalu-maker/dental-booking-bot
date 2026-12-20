@@ -178,7 +178,7 @@ window.dpShell = { v: 1, version: '<версия оболочки>', send(path) 
 ### Пространства имён пунктов
 | Префикс | Исполняет | Примеры |
 |---|---|---|
-| `act:` | страница | `act:newAppt`, `act:newPatient`, `act:print`, `act:export`, `act:backupNow`, `act:quickfind`, `act:reload`, `act:back`, `act:forward`, `act:switchUser`, `act:about` |
+| `act:` | страница | `act:newAppt`, `act:newPatient`, `act:print`, `act:export`, `act:backupNow`, `act:quickfind`, `act:reload`, `act:back`, `act:forward`, `act:switchUser`, `act:about`, `act:whatsNew` |
 | `go:` | страница (роутер) | `go:/admin/all` |
 | `win:` | оболочка | `win:zoomin`, `win:zoomout`, `win:zoom0`, `win:fullscreen`, `win:datafolder`, `win:mail`, `win:quit`, `win:notifications` (страница уведомлений в «Параметрах» Windows) |
 | `key:` | оболочка (нажатие в поле с курсором) | `key:z`, `key:y`, `key:x`, `key:c`, `key:v`, `key:a` |
@@ -192,6 +192,8 @@ window.dpShell = { v: 1, version: '<версия оболочки>', send(path) 
   уходит в `dpShell.send('win/<имя>')`. Ctrl+Z/Y/X/C/V/A в поле — родные.
 - «Despre DentPilot» — окно страницы (`act:about`): версия программы, версия
   оболочки (`dpShell.version`), клиника, папка данных, лицензия до.
+- «Ce e nou în DentPilot» — окно страницы (`act:whatsNew`, `features/noutati`): версии слева, пункты справа;
+  без правки оболочки — пункт приходит списком страницы.
 
 ## 4. Уведомления (Т8 → Т6)
 

@@ -131,6 +131,25 @@ describe('SystemSettingsScreen', () => {
     expect(screen.queryByRole('button', { name: /Actualizează acum/ })).toBeNull()
   })
 
+  it('«Ce aduce X»: описание новой версии под строкой обновления — у директора и у регистратуры с правом', async () => {
+    const notes = { main: 'Ecran complet și grupuri de medici', items: [{ title: 'Ecran complet', text: 'Doar grila zilei.' }] }
+    const up: SystemUpdate = { state: 'self', icon: 'refresh', text: 'disponibilă v1.29.0', latest: 'v1.29.0', url: '', notes }
+    get.mockResolvedValueOnce(ok({ ...FRESH, update: up }))
+    open(vi.fn())
+    const block = (await screen.findByText('Ce aduce versiunea 1.29.0')).closest('section') as HTMLElement
+    expect(block.closest('td')?.querySelector('.dp-upd-btn')).toBeTruthy()
+    expect(block.textContent).toContain('Ecran complet — Doar grila zilei.')
+    cleanup()
+    get.mockResolvedValueOnce(ok({ scope: 'update', version: '1.28.0', update: up, remote: null } satisfies SystemUpdateOnly))
+    open(vi.fn())
+    expect(await screen.findByText('Ce aduce versiunea 1.29.0')).toBeTruthy()
+    cleanup()
+    get.mockResolvedValueOnce(ok({ ...FRESH, update: { ...up, notes: null } }))
+    open(vi.fn())
+    await screen.findByRole('button', { name: /Actualizează acum/ })
+    expect(document.querySelector('.dp-nou-notes')).toBeNull()
+  })
+
   it('файл не публикуется — только ссылка на релиз, без кнопки', async () => {
     get.mockResolvedValueOnce(ok({
       ...FRESH,
