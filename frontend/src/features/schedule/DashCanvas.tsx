@@ -125,7 +125,13 @@ function midOf(el: HTMLElement | null): number | null {
   return mid >= 0 && mid <= 1 ? mid : null
 }
 
-export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu, onSlot, onNote,
+/** Канва дня. Сетка — отдельным компонентом: выходной снимает её узлы, и слушатели с замерами обязаны уйти и встать с ними. */
+export function DashCanvas(props: Props) {
+  if (props.model.empty) return <div className="gridcard dp-freeday">{T.empty}</div>
+  return <DayGrid {...props} />
+}
+
+function DayGrid({ model, rail, waitTick, lineTick, onCard, onCardMenu, onSlot, onNote,
   drag, hover, onDrag, onHover, onDrop, fresh, moved = NO_MARKS, vin = NO_MARKS, facts, emptyWord, refit, row = undefined,
   rowSlot = null }: Props) {
   const body = useRef<HTMLDivElement | null>(null)
@@ -163,16 +169,10 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
   /* блок, сменивший место, доезжает сдвигом: только transform, ступень сжатия не трогает */
   useFlip(body, model, '.gappt', '--dur', settleTile)
   /* отклик блоков на курсор и перенос, очередь появления на открытии дня */
-  useTileFx(body, model.empty ? '' : model.date)
+  useTileFx(body, model.date)
   const cellH = useCellPx(body, model.hours.length, scale.cell, refit)
   const colPx = useColPx(body, `${model.columns.map((c) => (isStrip(c) ? 's' : 'c')).join('')}${colw}`)
   const whole = useWhole(drag !== null)
-
-  if (model.empty) {
-    return (
-      <div className="gridcard dp-freeday">{T.empty}</div>
-    )
-  }
 
   const at = clinicNow(clinicTz(), new Date(lineTick))
   const hourList = model.hours.map((h) => h.h)

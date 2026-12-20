@@ -1123,6 +1123,32 @@ describe('ряд врачей: потолок, стрелки, полоса, п�
     expect(document.querySelector('.grow-arr.l')!.getAttribute('title')).toBe('Medicul anterior: Medic2')
   })
 
+  /* выходной клиники снимает сетку с экрана: слушатель прокрутки обязан встать на новую, иначе колонки едут без шапки */
+  it.each([['выходной → рабочий', false], ['рабочий → выходной → рабочий, врачи те же', true]] as const)(
+    '%s: стрелка везёт и шапку, счётчик и ‹ меняются', (_path, opened) => {
+      wide()
+      const closed: DashCanvasModel = { ...MODEL, empty: true, hours: [], columns: [], bands: { top: null, bottom: null } }
+      const day = many(8)
+      const r = showRow(opened ? day : closed, 'day')
+      if (opened) {
+        slide()
+        fireEvent.click(document.querySelector('.grow-arr.r')!)
+        expect(label()).toBe('Medici 2–5 din 9')
+        r.again(closed)
+      }
+      expect(document.querySelector('.dp-freeday')).not.toBeNull()
+      expect(scroller()).toBeNull()
+      r.again(day)
+      const from = opened ? 1 : 0
+      expect(label()).toBe(`Medici ${from + 1}–${from + 4} din 9`)
+      slide()
+      fireEvent.click(document.querySelector('.grow-arr.r')!)
+      expect(scroller().scrollLeft).toBe((from + 1) * AREA / 4)
+      expect(headRow().scrollLeft).toBe((from + 1) * AREA / 4)
+      expect(label()).toBe(`Medici ${from + 2}–${from + 5} din 9`)
+      expect(document.querySelector('.grow-arr.l')).not.toBeNull()
+    })
+
   it('полоса неработающего правее последнего экрана — ещё одна остановка: стрелка доводит до конца ряда', () => {
     wide()
     /* ширина содержимого: 8 колонок по AREA / 4 и полоса 36 */
