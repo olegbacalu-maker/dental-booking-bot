@@ -33,6 +33,9 @@ describe('roomChip', () => {
     expect(roomChip([{ id: 'r1', name: 'Cabinet 3' }, { id: CONTROL, name: 'Control', control: true }])).toBe('C3')
     expect(roomChip([])).toBe('')
   })
+  it('врач с Control и без кабинетов: основная дорожка «Principal» без id — не кабинет', () => {
+    expect(roomChip([{ id: '', name: 'Principal' }, { id: CONTROL, name: 'Control', control: true }])).toBe('')
+  })
 })
 
 /* Шапка колонки на канве: что видно в 52 px и что уходит в подсказку. Сейчас 11:30. */

@@ -24,9 +24,9 @@ export function splitName(full: string): { last: string; first: string } {
   return { last: words[0]!, first: words.slice(1).join(' ') }
 }
 
-/** Чип кабинетов шапки: «Cabinet 1» → «C1», «Chirurgie» → «Chi»; Control — не кабинет. */
+/** Чип кабинетов шапки: «Cabinet 1» → «C1», «Chirurgie» → «Chi»; Control и дорожка без id («Principal») — не кабинет. */
 export function roomChip(rooms: readonly Room[]): string {
-  return rooms.filter((r) => !r.control && r.name)
+  return rooms.filter((r) => r.id && !r.control && r.name)
     .map((r) => { const t = roomTag(r.name); return /^\d+$/.test(t) ? `C${t}` : t })
     .join(' · ')
 }
