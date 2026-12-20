@@ -1244,6 +1244,79 @@ describe('ряд врачей: потолок, стрелки, полоса, п�
     expect(document.querySelector('.grow-track')!.getAttribute('aria-valuenow')).toBe('6')
   })
 
+  describe('конец ряда за несколькими полосами неработающих', () => {
+    const W = AREA / 4
+    /* полоса 36 px и промежуток 6: в jsdom промежутка нет, он — в ширине полосы */
+    const STRIP = 42
+    const off = (i: number) => column({ key: `k:off${i}`, id: `off${i}`, name: `Dr. Liber${i} Ana`, cells: [false, false, false, false] })
+    /* `n` работающих и `s` полос; ряд доведён стрелками до конца */
+    const toEnd = (n: number, s: number, slot: HTMLElement | null = null) => {
+      wide()
+      vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function w(this: HTMLElement) {
+        return this.classList.contains('gscroll') ? n * W + s * STRIP : 0
+      })
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function w(this: HTMLElement) {
+        return this.classList.contains('strip') ? STRIP : 0
+      })
+      const el = <DashCanvas model={many(n, Array.from({ length: s - 1 }, (_, i) => off(i)))} rail={rail} waitTick={NOW}
+        lineTick={NOW} onCard={onCard} onSlot={onSlot} onNote={onNote} drag={null} hover="" onDrag={onDrag} onHover={onHover}
+        onDrop={onDrop} fresh={new Set()} row="dash" rowSlot={slot} />
+      render(el)
+      slide()
+      for (let i = 0; i < 20 && document.querySelector('.grow-arr.r'); i++) {
+        act(() => { fireEvent.click(document.querySelector('.grow-arr.r')!) })
+      }
+      expect(scroller().scrollLeft).toBe((n - 4) * W + s * STRIP)
+    }
+    const slotOf = () => {
+      const slot = document.body.appendChild(document.createElement('div'))
+      slot.className = 'drow-slot'
+      return slot
+    }
+    afterEach(() => { document.querySelectorAll('.drow-slot').forEach((s) => s.remove()) })
+
+    it('врача, ушедшего за левый край, не называют ни подпись, ни рамка лиц, ни слова «pe ecran»', () => {
+      const slot = slotOf()
+      toEnd(7, 5, slot)
+      expect(label()).toBe('Medici 5–12 din 12')
+      expect(firstShown()).toBe('Medic5')
+      const row = slot.querySelector<HTMLElement>('.drow-faces')!
+      expect([row.style.getPropertyValue('--fr'), row.style.getPropertyValue('--k')]).toEqual(['4', '3'])
+      expect(Array.from(slot.querySelectorAll('.drow-av')).map((f) => f.getAttribute('aria-label')!.endsWith(' · pe ecran')))
+        .toEqual([false, false, false, false, true, true, true, false, false, false, false, false])
+    })
+
+    it('край колонки — мерка та же, что между остановками: видна меньше половины — врача нет', () => {
+      toEnd(7, 2)
+      expect(label()).toBe('Medici 4–9 din 9')
+      cleanup()
+      toEnd(7, 3)
+      expect(label()).toBe('Medici 5–10 din 10')
+    })
+
+    it('шаг назад и память — прежние: последний экран работающих целиком', () => {
+      toEnd(7, 5)
+      expect(document.querySelector('.grow-arr.l')!.getAttribute('title')).toBe('Medicul anterior: Medic4')
+      act(() => { fireEvent.click(document.querySelector('.grow-arr.l')!) })
+      expect(scroller().scrollLeft).toBe(3 * W)
+      expect(label()).toBe('Medici 4–7 din 12')
+      cleanup()
+      toEnd(7, 5)
+      cleanup()
+      wide()
+      showRow(many(7), 'dash')
+      expect(scroller().scrollLeft).toBe(3 * W)
+    })
+
+    it('на экране одни полосы — подпись с первой видимой, рамки лиц нет', () => {
+      const slot = slotOf()
+      toEnd(5, 22, slot)
+      /* 22 полосы по 42 шире ряда 838: две первые — за левым краем */
+      expect(label()).toBe('Medici 8–27 din 27')
+      expect(slot.querySelector<HTMLElement>('.drow-frame')!.hidden).toBe(true)
+    })
+  })
+
   it('у конца ряда — последний экран с полосой неработающего, правой стрелки нет', () => {
     wide()
     showRow(many(8))

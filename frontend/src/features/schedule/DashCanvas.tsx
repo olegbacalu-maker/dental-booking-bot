@@ -194,8 +194,8 @@ function DayGrid({ model, rail, waitTick, lineTick, onCard, onCardMenu, onSlot, 
   const canPrev = rolls && docs.at > 0
   const canNext = rolls && docs.at < docs.last
   const nameAt = (i: number) => splitName(columns[i]?.name ?? '').last
-  /* с конца ряда шаг назад возвращает целиком первого видимого: он стоял урезанным */
-  const prevName = nameAt(docs.at > first ? first : first - 1)
+  /* с конца ряда шаг назад ставит первым врача последнего экрана: полосы урезали его или увели за край */
+  const prevName = nameAt(docs.at - 1)
 
   return (
     <div className={`gridcard${rolls ? ' rolls' : ''}`}

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { COL_MIN, COLS_MAX } from './dashFx'
 import {
-  edgeStop, endOf, firstAt, firstOf, fitFaces, forgetRows, lastFirst, lastStop, leftOf, recall, remember, rowOf, shownRange,
+  edgeStop, endOf, firstAt, firstAtEnd, firstOf, fitFaces, forgetRows, lastFirst, lastStop, leftOf, recall, remember, rowOf, shownRange,
   stopAt, stopLeft, stopToward,
 } from './docScroll'
 
@@ -97,6 +97,13 @@ describe('docScroll — первый видимый и сдвиг ряда', () 
     /* jsdom: ширины содержимого нет — конец ряда там, где последний экран */
     expect(endOf(-838, 205, GAP, 7, 4)).toBe(633)
     expect(lastStop(-838, 205, GAP, 7, 4)).toBe(3)
+  })
+
+  it('первый видимый у конца ряда: колонка — пока видна хотя бы половина, дальше полосы', () => {
+    const end = (strips: number) => leftOf(3, 205, GAP) + strips * (36 + GAP)
+    expect([0, 1, 2, 3, 4, 5].map((s) => firstAtEnd(end(s), 205, GAP, 7, 36))).toEqual([3, 3, 3, 4, 4, 4])
+    /* все семеро за краем: ряд 838 шире двадцати полос — первая видимая из 22 — третья */
+    expect(firstAtEnd(end(22), 205, GAP, 7, 36)).toBe(7 + 2)
   })
 })
 

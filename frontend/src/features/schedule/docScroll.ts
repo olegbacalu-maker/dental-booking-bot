@@ -66,6 +66,13 @@ export function lastStop(max: number, colw: number, gap: number, n: number, k: n
   return endOf(max, colw, gap, n, k) > leftOf(lf, colw, gap) + 1 ? lf + 1 : lf
 }
 
+/** Первый видимый у конца ряда — той же ближайшей остановкой, но без предела `lastFirst`: полосы шириной `strip` сдвигают
+ *  за левый край и работающих последнего экрана; ушли все — номер первой видимой полосы. */
+export function firstAtEnd(left: number, colw: number, gap: number, n: number, strip: number): number {
+  const over = left - leftOf(n, colw, gap)
+  return over > 0 ? n + Math.round(over / (strip + gap)) : Math.round(left / (colw + gap))
+}
+
 /** Остановка по сдвигу `left`; `max` — наибольший сдвиг прокрутки. */
 export function stopAt(left: number, max: number, colw: number, gap: number, n: number, k: number): number {
   const last = lastStop(max, colw, gap, n, k)
@@ -163,7 +170,7 @@ function stampOf(row: string): string {
 
 export interface DocRow {
   row: Row
-  /** номер первого видимого работающего */
+  /** номер первого видимого; у конца ряда за полосами — и не меньше числа работающих, когда на экране одни полосы */
   first: number
   /** остановка ряда и последняя из них: за последним экраном работающих может быть ещё конец с полосами */
   at: number
@@ -201,12 +208,20 @@ function slide(el: HTMLElement, left: number, now: boolean): void {
   else el.scrollLeft = left
 }
 
-interface Pos { at: number; last: number; end: boolean }
+function stripOf(el: HTMLElement): number {
+  return el.querySelector<HTMLElement>(':scope > .strip')?.offsetWidth ?? 0
+}
+
+interface Pos { first: number; at: number; last: number; end: boolean }
+
+const START: Pos = { first: 0, at: 0, last: 0, end: false }
 
 function posOf(el: HTMLElement, r: Row, n: number): Pos {
   const gap = gapOf(el), max = maxOf(el)
-  return { at: stopAt(el.scrollLeft, max, r.colw, gap, n, r.k), last: lastStop(max, r.colw, gap, n, r.k),
-    end: el.scrollLeft >= endOf(max, r.colw, gap, n, r.k) - 1 }
+  const at = stopAt(el.scrollLeft, max, r.colw, gap, n, r.k)
+  const end = el.scrollLeft >= endOf(max, r.colw, gap, n, r.k) - 1
+  return { first: end ? firstAtEnd(el.scrollLeft, r.colw, gap, n, stripOf(el)) : at, at,
+    last: lastStop(max, r.colw, gap, n, r.k), end }
 }
 
 /** Ряд на остановку `i`; он уже там — цели нет: события прокрутки не будет, и снять её было бы некому. */
@@ -218,13 +233,13 @@ function run(el: HTMLElement, r: Row, n: number, aim: { current: number }, i: nu
   slide(el, left, now)
 }
 
-const samePos = (a: Pos, b: Pos) => a.at === b.at && a.last === b.last && a.end === b.end
+const samePos = (a: Pos, b: Pos) => a.first === b.first && a.at === b.at && a.last === b.last && a.end === b.end
 
 /** Ряд врачей: `keys` — работающие по порядку, `strips` — полос в конце, `row` — чья память, пусто — без памяти. */
 export function useDocRow(scroller: RefObject<HTMLDivElement | null>, head: RefObject<HTMLDivElement | null>,
   keys: readonly string[], strips: number, row: string, cap = COLS_MAX): DocRow {
   const [r, setRow] = useState<Row>(FIT)
-  const [pos, setPos] = useState<Pos>({ at: 0, last: 0, end: false })
+  const [pos, setPos] = useState<Pos>(START)
   const n = keys.length
   const seen = useRef<{ r: Row; keys: readonly string[]; row: string }>({ r: FIT, keys: [], row: '' })
   /* цель шага, пока он едет: второе нажатие идёт от неё, а не от того, что успело доехать */
@@ -238,8 +253,7 @@ export function useDocRow(scroller: RefObject<HTMLDivElement | null>, head: RefO
     const el = scroller.current
     if (!el) return
     const measure = () => {
-      const strip = el.querySelector<HTMLElement>(':scope > .strip')?.offsetWidth ?? 0
-      const next = rowOf(el.clientWidth, n, gapOf(el), strips, strip, cap)
+      const next = rowOf(el.clientWidth, n, gapOf(el), strips, stripOf(el), cap)
       setRow((was) => (was.k === next.k && Math.abs(was.colw - next.colw) < 0.01 ? was : next))
     }
     measure()
@@ -260,7 +274,7 @@ export function useDocRow(scroller: RefObject<HTMLDivElement | null>, head: RefO
       const i = colw ? firstOf(ks, row ? recall(row, stampOf(row)) : null, k) : 0
       place(el, head.current, laid, colw ? leftOf(i, colw, gapOf(el)) : 0)
       aim.current = -1
-      const next = colw ? posOf(el, { k, colw }, ks.length) : { at: 0, last: 0, end: false }
+      const next = colw ? posOf(el, { k, colw }, ks.length) : START
       setPos((was) => (samePos(was, next) ? was : next))
     }
     restore()
@@ -333,6 +347,6 @@ export function useDocRow(scroller: RefObject<HTMLDivElement | null>, head: RefO
   }
 
   const rolls = colw > 0
-  return { row: r, first: rolls ? Math.min(pos.at, lastFirst(n, k)) : 0, at: rolls ? pos.at : 0,
+  return { row: r, first: rolls ? pos.first : 0, at: rolls ? pos.at : 0,
     last: rolls ? pos.last : 0, end: rolls && pos.end, step, go }
 }
