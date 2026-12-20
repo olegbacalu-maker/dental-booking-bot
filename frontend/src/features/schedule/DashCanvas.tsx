@@ -170,7 +170,7 @@ function DayGrid({ model, rail, waitTick, lineTick, onCard, onCardMenu, onSlot, 
   useFlip(body, model, '.gappt', '--dur', settleTile)
   /* отклик блоков на курсор и перенос, очередь появления на открытии дня */
   useTileFx(body, model.date)
-  const cellH = useCellPx(body, model.hours.length, scale.cell, refit)
+  const cellH = useCellPx(body, model.hours.length, scale.cell, refit, rolls)
   const colPx = useColPx(body, `${model.columns.map((c) => (isStrip(c) ? 's' : 'c')).join('')}${colw}`)
   const whole = useWhole(drag !== null)
 
@@ -503,8 +503,10 @@ function ctlGeo(blocks: DashBlock[], rooms: readonly Room[], cellPx: number, bas
   }
 }
 
-/** Высота часа в пикселях: при подгоне под окно её знает только CSS (`useFitGrid` ставит `--cell`). */
-function useCellPx(body: React.RefObject<HTMLDivElement | null>, hours: number, fixed: number, refit: unknown): number {
+/** Высота часа в пикселях: при подгоне под окно её знает только CSS (`useFitGrid` ставит `--cell`), оттого и зависимости
+ *  те же: полоса ряда (`foot`) меняет час, а слушатель окна обязан стоять после слушателя `useFitGrid`. */
+function useCellPx(body: React.RefObject<HTMLDivElement | null>, hours: number, fixed: number, refit: unknown,
+  foot: boolean): number {
   const [px, setPx] = useState(fixed || CELL_MIN)
   useLayoutEffect(() => {
     const read = () => {
@@ -514,7 +516,7 @@ function useCellPx(body: React.RefObject<HTMLDivElement | null>, hours: number, 
     read()
     window.addEventListener('resize', read)
     return () => window.removeEventListener('resize', read)
-  }, [body, hours, fixed, refit])
+  }, [body, hours, fixed, refit, foot])
   return fixed || px
 }
 
