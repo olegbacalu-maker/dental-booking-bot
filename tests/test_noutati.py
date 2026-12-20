@@ -349,8 +349,10 @@ def _api(res: Result, s1: Server) -> None:
         res.check("отметка только растёт: закрыть старое окно — новое не открывается",
                   json.loads(boss.post_json("/api/noutati/seen", {"version": "0.0.1"}).body)["data"]["show"], False)
 
-    # следующий запуск — уже на новой версии: прошлая записана меньше нынешней
+    # следующий запуск — уже на новой версии: прошлая записана меньше нынешней, порог — ещё ниже, как у живых данных
+    # (первый запуск ставит его по записям файла: со второй записью он выше подставленной версии)
     _meta(s1.dir, "UPDATE schema_meta SET value = '0.0.1' WHERE key = 'noutati_ran'")
+    _meta(s1.dir, "UPDATE schema_meta SET value = ? WHERE key = 'noutati_floor'", noutati_seen.ZERO)
     with Server(env=NO_KEY, dir_=s1.dir) as s:
         boss, med, ana = (_login(s.url, p) for p in ("1111", "2222", "4444"))
         res.check("«увидел» переживает перезапуск и обновление: у директора окна нет", _get(boss)["show"], False)
