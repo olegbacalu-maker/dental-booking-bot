@@ -175,7 +175,7 @@ function onCardView(changed: () => void): () => void {
 export type OdoMode = 'on' | 'hover' | 'off'
 
 /** Навести нечем или есть сенсор: кнопка «при наведении» видна всегда. ПК с мышью и сенсором отвечает `hover: hover`. */
-const NO_HOVER = '(hover: none), (any-pointer: coarse)'
+export const NO_HOVER = '(hover: none), (any-pointer: coarse)'
 
 /** Вид кнопки одонтограммы: выбор клиники `<html data-odo>` и устройство — подпиской, они меняются без новой модели. */
 export function useOdoButton(): OdoMode {

@@ -88,6 +88,49 @@ export function shownRange(first: number, k: number, n: number, total: number, e
   return [first + 1, end ? total : Math.min(first + k, n)]
 }
 
+/** Остановка, при которой врач `i` (работающие, за ними полосы) виден: за правым краем встаёт последним, за левым
+ *  или урезанный у конца ряда — первым, видимый — на месте, полоса неработающего — конец ряда. */
+export function edgeStop(i: number, at: number, k: number, n: number, last: number): number {
+  if (i >= n) return last
+  const first = Math.min(at, lastFirst(n, k))
+  if (i < first || (i === first && at > first)) return i
+  if (i >= first + k) return i - k + 1
+  return at
+}
+
+/** Ряд лиц шапки (`.drow` в app.css): лицо и «+N» по 30 px через 8, черта перед неработающими 1 px, поля 16 и 4. */
+const FACE_W = 30
+const FACE_GAP = 8
+const SEP_W = 1
+const ROW_PAD = 20
+
+/** Какие лица видны: работающие `from…to-1` и первые `greys` неработающих; остальные — в «+N». */
+export interface Faces { from: number; to: number; greys: number }
+
+function rowWidth(items: number, sep: boolean): number {
+  return ROW_PAD + items * FACE_W + (items - 1) * FACE_GAP + (sep ? SEP_W + FACE_GAP : 0)
+}
+
+/** Окно лиц длины `w` с рамкой `first…first+k-1` внутри: окна идут страницами, чтобы щелчок внутри окна его не двигал. */
+function pageOf(first: number, w: number, k: number, n: number): number {
+  const p = w - k + 1
+  return Math.max(0, Math.min(n - w, Math.floor(first / p) * p))
+}
+
+/** Сколько лиц влезает в `avail` px: сперва в «+N» уходят неработающие, потом работающие, видимые на экране — никогда. */
+export function fitFaces(avail: number, n: number, s: number, first: number, k: number): Faces {
+  if (avail <= 0 || rowWidth(n + s, s > 0) <= avail) return { from: 0, to: n, greys: s }
+  for (let g = s - 1; g >= 0; g--) if (rowWidth(n + g + 1, g > 0) <= avail) return { from: 0, to: n, greys: g }
+  const kk = Math.max(1, Math.min(k, n))
+  for (let w = n - 1; w > kk; w--) {
+    const from = pageOf(first, w, kk, n)
+    const chips = (from > 0 ? 1 : 0) + (from + w < n || s > 0 ? 1 : 0)
+    if (rowWidth(w + chips, false) <= avail) return { from, to: from + w, greys: 0 }
+  }
+  const from = Math.max(0, Math.min(first, n - kk))
+  return { from, to: from + kk, greys: 0 }
+}
+
 /* память позиции — на окно программы: после перезапуска ряд снова с первого; у главной ещё и каждое утро */
 const memory = new Map<string, { key: string; day: string }>()
 

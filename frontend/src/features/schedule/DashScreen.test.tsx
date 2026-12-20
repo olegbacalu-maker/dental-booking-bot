@@ -200,6 +200,41 @@ describe('панель дня — экран целиком', () => {
     }
   })
 
+  it('ряд лиц — последним в строке заголовка, после «Zi · Săptămâna» и квадратов стадий; щелчок по лицу запроса не шлёт', async () => {
+    const col = model().canvas.columns[0]!
+    const m = model({ canvas: { ...model().canvas, fill: [{ key: 'conf', label: 'confirmată' }],
+      columns: Array.from({ length: 8 }, (_, i) => ({
+        ...col, key: `k:x${i}`, id: `x${i}`, name: `Dr. Medic${i} Ion`, initials: `M${i}`, blocks: [] })) } })
+    document.documentElement.dataset.fill = 'status'
+    const f = vi.fn(async () => reply(200, m))
+    vi.stubGlobal('fetch', f)
+    /* jsdom ширины не знает: ряд на 838 px — четверо врачей видны, ряд прокручивается */
+    const spy = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(function w(this: HTMLElement) { return this.classList.contains('gscroll') ? 838 : 0 })
+    try {
+      await show()
+      const nav = document.querySelector('.dp-daynav')!
+      const slot = nav.querySelector<HTMLElement>('.drow-slot')!
+      expect(nav.lastElementChild).toBe(slot)
+      expect(slot.previousElementSibling?.classList.contains('dp-fill-dots')).toBe(true)
+      expect(slot.previousElementSibling?.previousElementSibling?.classList.contains('dp-seg')).toBe(true)
+      await waitFor(() => expect(slot.querySelectorAll('.drow-av')).toHaveLength(8))
+      const before = f.mock.calls.length
+      fireEvent.click(slot.querySelectorAll('.drow-av')[6]!)
+      expect(f.mock.calls.length).toBe(before)
+      expect(document.querySelector('.gscroll > .gcol.lit')!.getAttribute('data-dk')).toBe('x6')
+    } finally {
+      spy.mockRestore()
+      document.documentElement.removeAttribute('data-fill')
+    }
+  })
+
+  it('ряд не прокручивается — слот в строке пуст', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => reply(200, model())))
+    await show()
+    expect(document.querySelector('.dp-daynav .drow-slot')!.childElementCount).toBe(0)
+  })
+
   it('отметка звонка — командой панели без состояния, потом опрос канала', async () => {
     const f = vi.fn(async (url: string) => (String(url).includes('/desk/call/')
       ? cmdReply('', '')

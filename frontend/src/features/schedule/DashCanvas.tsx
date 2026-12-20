@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { beforeFull } from '../../app/full'
 import { AppLink } from '../../components/AppLink'
 import { noteOrigin } from '../../components/dialog'
@@ -13,10 +14,11 @@ import { DocPen, FactCols, FactStrip } from './FactCols'
 import { useTileFill } from './tileFill'
 import { settleTile, useTileFx } from './tileFx'
 import { freeSpans, hourLabel, spanAt, startIn, type FreeSpan } from './slot'
-import { freeFrom, freeStart } from './free'
+import { freeLabel, freeStart } from './free'
 import { roomChip, splitName } from './docHead'
 import { LateMark } from './Late'
-import { shownRange, useDocRow, useRowCap, type DocRow } from './docScroll'
+import { shownRange, useDocRow, useRowCap, type DocRow as RowState } from './docScroll'
+import { DocRow } from './DocRow'
 import { cellAtY, CONTROL, dragOf, dropMinute, endOf, hasControl, hhmm, laneEdges, lanesOf, mainLanes, ROOM_TAG_W, roomTag, type CellRect,
   type Drag, type Occupies, type Room, type Target } from './move'
 import { controlLanes, isControlLane, laneAtCol, laneCss, laneVars, spanAt as laneSpanAt, tileBox, wholeSpan,
@@ -32,9 +34,6 @@ const T = {
   outside: 'în afara listei',
   off: 'inactiv',
   offHours: 'Nelucrător',
-  full: 'complet',
-  free: 'liber',
-  freeNow: 'liber acum',
   offToday: 'nu lucrează azi',
   offDay: 'nu lucrează',
   one: 'programare',
@@ -106,7 +105,12 @@ interface Props {
   refit?: unknown
   /** Чей ряд врачей помнит позицию прокрутки вбок: `dash` — главная (до конца дня клиники), `day` — «Programări». */
   row?: 'dash' | 'day' | undefined
+  /** Слот строки заголовка экрана: туда канва рисует ряд лиц, пока врачи не влезают. */
+  rowSlot?: HTMLElement | null | undefined
 }
+
+/** Сколько горит колонка врача, выбранного в ряду лиц. */
+const LIT_MS = 1000
 
 const p2 = (n: number) => String(n).padStart(2, '0')
 
@@ -122,7 +126,8 @@ function midOf(el: HTMLElement | null): number | null {
 }
 
 export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu, onSlot, onNote,
-  drag, hover, onDrag, onHover, onDrop, fresh, moved = NO_MARKS, vin = NO_MARKS, facts, emptyWord, refit, row = undefined }: Props) {
+  drag, hover, onDrag, onHover, onDrop, fresh, moved = NO_MARKS, vin = NO_MARKS, facts, emptyWord, refit, row = undefined,
+  rowSlot = null }: Props) {
   const body = useRef<HTMLDivElement | null>(null)
   const scroller = useRef<HTMLDivElement | null>(null)
   const head = useRef<HTMLDivElement | null>(null)
@@ -134,6 +139,12 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
   const docs = useDocRow(scroller, head, work, columns.length - work.length, row ?? '', cap)
   const { k, colw } = docs.row
   const rolls = colw > 0
+  const [lit, setLit] = useState({ i: -1, seq: 0 })
+  useEffect(() => {
+    if (lit.i < 0) return
+    const t = window.setTimeout(() => setLit((was) => (was.seq === lit.seq ? { i: -1, seq: was.seq } : was)), LIT_MS)
+    return () => window.clearTimeout(t)
+  }, [lit])
   /* перемер — по тику, только пока ожидающие есть: «așteaptă N min» вписывается после замера;
      без них тик гонял бы мутации DOM вхолостую на неизменном дне */
   const waits = model.columns.some(
@@ -203,7 +214,8 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
           <div className="ghrow" ref={head}>
             {columns.map((col, i) => (
               <DocCard key={col.key} col={col} date={model.date} hours={hourList} from={from} today={today}
-                edge={canPrev && i === first ? 'l' : canNext && i === Math.min(first + k, work.length) - 1 ? 'r' : ''} />
+                edge={canPrev && i === first ? 'l' : canNext && i === Math.min(first + k, work.length) - 1 ? 'r' : ''}
+                lit={lit.i === i} />
             ))}
           </div>
           {canPrev && (
@@ -230,11 +242,12 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
         </div>
         <div className="gsbox">
           <div className={`gscroll${drag ? ' held' : ''}`} ref={scroller}>
-            {columns.map((col) => {
+            {columns.map((col, ci) => {
               if (isStrip(col)) {
                 const { last, first } = splitName(col.name)
                 return (
-                  <div key={col.key} className="gcol strip" aria-hidden="true" {...(col.id ? { 'data-dk': col.id } : {})}>
+                  <div key={col.key} className={`gcol strip${lit.i === ci ? ' lit' : ''}`} aria-hidden="true"
+                    {...(col.id ? { 'data-dk': col.id } : {})}>
                     <span className="gc-strip">{`${last} ${first}`.trim()} · {today ? T.offToday : T.offDay}</span>
                   </div>
                 )
@@ -254,7 +267,7 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
                  запись попадает только щелчком по самой полосе Control */
               const mainIdx = rooms.map((r, i) => (r.control ? -1 : i)).filter((i) => i >= 0)
               return (
-              <div key={col.key} className="gcol" {...(col.id ? { 'data-dk': col.id } : {})}
+              <div key={col.key} className={`gcol${lit.i === ci ? ' lit' : ''}`} {...(col.id ? { 'data-dk': col.id } : {})}
                 {...(n > 1 ? { 'data-lanes': n } : {})}
                 {...(ctl ? { 'data-ctl': '' } : {})}
                 {...(drag && col.id ? dropZone(col.id, drag.grab ?? 0, scale.snap, rooms, onHover, onDrop, geo) : {})}>
@@ -360,6 +373,9 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
       </div>
       <Band band={model.bands.bottom} side="gb-bot" />
       {rolls && <RowBar docs={docs} n={work.length} total={columns.length} />}
+      {rolls && rowSlot && createPortal(
+        <DocRow columns={columns} n={work.length} docs={docs} box={rowSlot} hours={hourList} today={today} from={from}
+          onLit={(i) => setLit((was) => ({ i, seq: was.seq + 1 }))} />, rowSlot)}
     </div>
   )
 }
@@ -385,13 +401,15 @@ function RowEdge({ dir, name, step }: { dir: -1 | 1; name: string; step: (d: num
 }
 
 /** Своя полоса ряда внизу, липкая к низу окна: родная ушла бы под край окна вместе с концом сетки. */
-function RowBar({ docs, n, total }: { docs: DocRow; n: number; total: number }) {
+function RowBar({ docs, n, total }: { docs: RowState; n: number; total: number }) {
   const track = useRef<HTMLDivElement | null>(null)
   const held = useRef(false)
   const { first, at, last, go, row: { k } } = docs
   const [x, y] = shownRange(first, k, n, total, docs.end)
   const label = `${T.medici} ${x}–${y} ${T.of} ${total}`
   const width = (k / (k + last)) * 100
+  /* бегунок едет transform-ом, в долях своей ширины: `left` двигал раскладку на каждом шаге ряда */
+  const shift = last ? ((at / last) * (100 - width) / width) * 100 : 0
   const stopOf = (cx: number) => {
     const r = track.current?.getBoundingClientRect()
     if (!r || r.width <= 0) return at
@@ -420,7 +438,7 @@ function RowBar({ docs, n, total }: { docs: DocRow; n: number; total: number }) 
           e.preventDefault()
           go(to)
         }}>
-        <i style={{ width: `${width}%`, left: `${last ? (at / last) * (100 - width) : 0}%` }} />
+        <i style={{ width: `${width}%`, transform: `translateX(${shift}%)` }} />
       </div>
     </div>
   )
@@ -693,10 +711,12 @@ function isStrip(col: DashColumn): boolean {
 }
 
 /** Шапка колонки врача; полоса обрезана сотней только шириной: «130%» подсказки — единственный признак перебронирования. */
-function DocCard({ col, date, hours, from, today, edge = '' }: {
+function DocCard({ col, date, hours, from, today, edge = '', lit = false }: {
   col: DashColumn; date: string; hours: number[]; from: number; today: boolean
   /** под стрелкой ряда: содержимое шапки отступает от неё */
   edge?: 'l' | 'r' | ''
+  /** врача только что выбрали в ряду лиц */
+  lit?: boolean
 }) {
   const pct = col.occupancy ? Math.min(col.occupancy.pct, 100) : 0
   const href = col.id ? `/admin/doctor/${col.id}?date=${date}` : ''
@@ -707,16 +727,15 @@ function DocCard({ col, date, hours, from, today, edge = '' }: {
   const tip = [col.title || col.name, col.spec, col.off && !col.orphan ? T.off : '', visits].filter(Boolean).join(' · ')
   if (isStrip(col)) {
     return (
-      <div className="gh-doc strip" title={`${col.name} · ${today ? T.offToday : T.offDay}`}>
+      <div className={`gh-doc strip${lit ? ' lit' : ''}`} title={`${col.name} · ${today ? T.offToday : T.offDay}`}>
         <span className="av" style={{ borderColor: col.hue }}>{face}</span>
       </div>
     )
   }
   const chip = roomChip(rooms)
-  const at = freeFrom(col, hours, from)
-  const free = col.off ? T.off : at === null ? T.full : today && at - from < 5 ? T.freeNow : `${T.free} ${hhmm(at)}`
+  const { at, text: free } = freeLabel(col, hours, from, today)
   return (
-    <div className={`gh-doc${edge ? ` arr-${edge}` : ''}`} title={tip}>
+    <div className={`gh-doc${edge ? ` arr-${edge}` : ''}${lit ? ' lit' : ''}`} title={tip}>
       <div className={`dcard${col.off ? ' off' : ''}`}>
         <div className="dc-top">
           {href

@@ -2219,6 +2219,77 @@ dialog.dp-nou.all { width: min(920px, calc(100vw - 40px)); }
 .dp-seg a:hover { border: 0; box-shadow: none; transform: none; color: var(--text); }
 .dp-seg a.on { background: var(--teal); color: var(--on-teal); font-weight: 600; }
 .dp-seg a.on:hover { color: var(--on-teal); }
+/* ряд лиц главной (`DocRow`): строка заголовка на всю колонку, иначе её ширина ходила бы за числом лиц, а число — за
+   шириной; размеры лиц, черты и полей — те же, что в `docScroll.fitFaces` */
+.dp-react-root > .nav.dp-daynav:has(> .drow-slot):not(.nav ~ .nav) { justify-self: stretch; }
+.drow-slot { flex: 1 1 0; min-width: 0; }
+.drow { position: relative; display: flex; align-items: center; gap: var(--sp-2); height: 38px; padding: 0 var(--sp-1) 0 var(--sp-4); }
+.drow::before { content: ""; position: absolute; left: 0; top: var(--sp-2); bottom: var(--sp-2); width: 1px; background: var(--line); }
+.drow-faces { position: relative; display: flex; gap: var(--sp-2); }
+.drow-frame {
+  position: absolute; top: -4px; bottom: -4px; left: -4px; width: calc(var(--k) * 38px);
+  transform: translateX(calc(var(--fr) * 38px)); border: 2px solid var(--teal); border-radius: var(--r-pill);
+  background: var(--teal-soft); pointer-events: none;
+}
+.drow-av, .drow-more {
+  position: relative; flex: none; box-sizing: border-box; width: 30px; height: 30px; margin: 0; padding: 0;
+  display: inline-grid; place-items: center; overflow: hidden; border-radius: 50%; border: 2px solid var(--line);
+  background: var(--surface-live); color: var(--text2); font-size: var(--fs-micro); font-weight: 600; line-height: 1;
+}
+button.drow-av, .drow-more { cursor: pointer; }
+.drow-av img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+button.drow-av:hover { box-shadow: 0 0 0 3px var(--teal-soft); }
+.drow-av:focus-visible, .drow-more:focus-visible { outline: none; box-shadow: var(--ring); }
+.drow-av.off { border-style: dashed; filter: grayscale(1); opacity: .55; }
+.drow-more { border-color: transparent; background: var(--teal-soft); color: var(--teal-d); font-size: var(--fs-xs); font-weight: 700; }
+.drow-more:hover, .drow-more[aria-expanded="true"] { border-color: var(--teal); }
+.drow-sep { flex: none; width: 1px; height: 22px; background: var(--line); }
+/* карточка и список — над сеткой и её липкой шапкой; фон как у меню карточки визита: в Sticlă поверхность прозрачная */
+.drow-tip, .drow-list {
+  position: fixed; z-index: 70; box-sizing: border-box; border: 1px solid var(--glass-edge); border-radius: var(--r-ctl);
+  background: var(--surface-live); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: var(--sh3); color: var(--text); font-size: var(--fs-s); line-height: 1.45; text-align: left;
+}
+.drow-tip { width: 290px; padding: var(--sp-3); pointer-events: none; }
+.drow-tip p { margin: 0; }
+.drow-tip .dt-hd { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.drow-tip .dt-hd .drow-av { width: 38px; height: 38px; }
+.drow-tip .dt-hd strong { display: block; font-size: var(--fs-body); font-weight: 600; }
+.drow-tip small { display: block; color: var(--text3); font-size: var(--fs-xs); }
+.drow-tip .dt-room {
+  display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: var(--r-s); background: var(--line2);
+  font-size: var(--fs-xs); font-weight: 600;
+}
+.drow-tip .dt-now { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line2); }
+.drow-tip .dt-now strong { font-weight: 600; }
+.drow-tip .dt-now.none, .drow-tip .dt-off { color: var(--text3); }
+.drow-tip .dt-ft {
+  margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line2); color: var(--teal-d); font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.drow-list { width: 330px; max-height: calc(100vh - 140px); overflow: auto; padding: var(--sp-1); }
+.drow-li {
+  display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 8px; border: 0; border-radius: var(--r-s);
+  background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.drow-li:hover, .drow-li:focus-visible { outline: none; background: var(--teal-soft); }
+.drow-li .drow-av { width: 28px; height: 28px; }
+.drow-li > span:last-child { flex: 1; min-width: 0; }
+.drow-li strong { font-weight: 600; }
+.drow-li small {
+  display: block; overflow: hidden; color: var(--text3); font-size: var(--fs-xs); white-space: nowrap; text-overflow: ellipsis;
+}
+.drow-lh {
+  padding: 6px 8px 2px; color: var(--text3); font-size: var(--fs-xs); font-weight: 700; letter-spacing: .04em;
+  text-transform: uppercase;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .drow-frame { transition: transform var(--dur) ease; }
+  .drow-tip, .drow-list { transition: opacity var(--dur-fast) ease; }
+  @starting-style { .drow-tip, .drow-list { opacity: 0; } }
+}
+/* телефон: видна одна колонка — ряд становится переключателем врачей своей строкой */
+@media (max-width: 640px) { .drow-slot { flex-basis: 100%; } .drow { padding-left: var(--sp-1); } .drow::before { content: none; } }
 /* подзаголовок панели: дата словами тёмным, сводка — цветом подписи */
 .dp-daysub { font-size: var(--fs-body); }
 .dp-daysub b { color: var(--text); font-weight: 600; }

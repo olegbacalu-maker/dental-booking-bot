@@ -352,6 +352,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
   /* шапка — по эху канала, и при отказе (уйти с упавшего канала): без данных — от дня адреса, без подписи;
      клавиши листают от дня адреса: второе нажатие до ответа топталось бы на месте */
   useDayKeys(linkDay(at))
+  const [rowSlot, setRowSlot] = useState<HTMLDivElement | null>(null)
 
   const navNode = () => {
     const m = state.data
@@ -373,6 +374,8 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
           <AppLink href={`/admin/week?date=${on}`}>{T.week}</AppLink>
         </span>
         {m && <FillDots canvas={m.canvas} />}
+        {/* ряд лиц рисует канва (состояние ряда у неё одно); слот — последним в строке, ширина его — остаток строки */}
+        <div className="drow-slot" ref={setRowSlot} />
       </div>
     )
   }
@@ -425,7 +428,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
               setSlot({ dk, name, hour, minute, ...(room ? { room } : {}) })}
             onNote={(id) => openNoteById(d, id)}
             drag={drag} hover={hover} onDrag={startDrag} onHover={setHover}
-            onDrop={onDrop} fresh={fresh} moved={moved} vin={vin} row="dash" />
+            onDrop={onDrop} fresh={fresh} moved={moved} vin={vin} row="dash" rowSlot={rowSlot} />
         </div>
         <div className="rail" ref={rail}>
           <DashRail minical={d.minical} agenda={d.agenda} canvas={d.canvas}
