@@ -1250,7 +1250,7 @@ describe('ряд врачей: потолок, стрелки, полоса, п�
     const STRIP = 42
     const off = (i: number) => column({ key: `k:off${i}`, id: `off${i}`, name: `Dr. Liber${i} Ana`, cells: [false, false, false, false] })
     /* `n` работающих и `s` полос; ряд доведён стрелками до конца */
-    const toEnd = (n: number, s: number, slot: HTMLElement | null = null) => {
+    const toEnd = (n: number, s: number, slot: HTMLElement | null = null, swap: DashColumn | null = null) => {
       wide()
       vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function w(this: HTMLElement) {
         return this.classList.contains('gscroll') ? n * W + s * STRIP : 0
@@ -1258,7 +1258,9 @@ describe('ряд врачей: потолок, стрелки, полоса, п�
       vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function w(this: HTMLElement) {
         return this.classList.contains('strip') ? STRIP : 0
       })
-      const el = <DashCanvas model={many(n, Array.from({ length: s - 1 }, (_, i) => off(i)))} rail={rail} waitTick={NOW}
+      const model = many(n, Array.from({ length: s - 1 }, (_, i) => off(i)))
+      const el = <DashCanvas rail={rail} waitTick={NOW}
+        model={{ ...model, columns: model.columns.map((x) => (x.id === swap?.id ? swap! : x)) }}
         lineTick={NOW} onCard={onCard} onSlot={onSlot} onNote={onNote} drag={null} hover="" onDrag={onDrag} onHover={onHover}
         onDrop={onDrop} fresh={new Set()} row="dash" rowSlot={slot} />
       render(el)
@@ -1306,6 +1308,55 @@ describe('ряд врачей: потолок, стрелки, полоса, п�
       wide()
       showRow(many(7), 'dash')
       expect(scroller().scrollLeft).toBe(3 * W)
+    })
+
+    describe('щелчок по метке «+N min» врача, урезанного у конца ряда', () => {
+      const late = column({ key: 'k:x4', id: 'x4', name: 'Dr. Medic4 Ion', initials: 'M4', blocks: [
+        appt({ id: 41, time: '10:45', min: 645, dur: 30, status: 'arrived', pid: 17 }),
+        appt({ id: 42, time: '11:45', min: 705, dur: 30, status: 'confirmed', pid: 18, name: 'Ana Rusu' })] })
+      const mark = () => document.querySelector<HTMLElement>('.ghrow .dc-late')!
+      /* как браузер: нажатие, фокус в той же задаче, а щелчок — только если элемент не уехал из-под мыши */
+      const mouse = (el: HTMLElement) => {
+        const was = scroller().scrollLeft
+        fireEvent.mouseDown(el)
+        act(() => el.focus())
+        const stays = scroller().scrollLeft === was
+        fireEvent.mouseUp(stays ? el : el.closest('.gh-doc')!)
+        fireEvent.click(stays ? el : el.closest('.gh-doc')!)
+      }
+      const open = () => document.querySelector('dialog.dp-late') !== null
+      const cut = () => {
+        toEnd(7, 1, null, late)
+        expect(scroller().scrollLeft).toBe(3 * W + STRIP)
+      }
+
+      it.each([['с анимацией', false], ['без анимации', true]])('окно открывается с первого щелчка, ряд стоит (%s)', (_, still) => {
+        vi.stubGlobal('matchMedia', () => ({ matches: still, addEventListener: () => {}, removeEventListener: () => {} }))
+        cut()
+        mouse(mark())
+        expect(open()).toBe(true)
+        expect(scroller().scrollLeft).toBe(3 * W + STRIP)
+        vi.unstubAllGlobals()
+      })
+
+      it('после щелчка фокус с клавиатуры и возврат из окна ряд по-прежнему ведут', async () => {
+        cut()
+        mouse(mark())
+        await act(async () => { await new Promise((r) => setTimeout(r)) })
+        /* окно закрыто: браузер возвращает фокус метке сам, без нажатия по шапке */
+        act(() => { mark().blur(); mark().focus() })
+        expect(scroller().scrollLeft).toBe(3 * W)
+      })
+
+      it('нажатие по уже сфокусированной метке не отнимает ход у следующего Tab', async () => {
+        cut()
+        mouse(mark())
+        fireEvent.mouseDown(mark())
+        fireEvent.mouseUp(mark())
+        await act(async () => { await new Promise((r) => setTimeout(r)) })
+        act(() => document.querySelectorAll<HTMLElement>('.ghrow > .gh-doc .nm a')[2]!.focus())
+        expect(scroller().scrollLeft).toBe(2 * W)
+      })
     })
 
     it('на экране одни полосы — подпись с первой видимой, рамки лиц нет', () => {

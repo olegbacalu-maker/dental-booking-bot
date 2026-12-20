@@ -306,11 +306,17 @@ export function useDocRow(scroller: RefObject<HTMLDivElement | null>, head: RefO
     /* окно программы теряет фокус, а врач под ним — нет: возврат в окно ряд не двигает */
     let kept: Element | null = null
     const onBlur = () => { kept = document.activeElement }
+    /* фокус от нажатия мышью приходит в той же задаче: врач уже под ней, а уехавший ряд увёл бы его из-под отпускания */
+    let pressed = false
+    const onPress = () => {
+      pressed = true
+      setTimeout(() => { pressed = false })
+    }
     /* фокус приходит раньше, чем браузер сдвинет шапку: остановка — та же, что у щелчка по лицу */
     const onFocus = (e: FocusEvent) => {
       const back = kept === e.target
       kept = null
-      if (back) return
+      if (back || pressed) return
       const { r: cur, keys: ks } = seen.current
       const i = Array.from(top.children).findIndex((c) => e.target instanceof Node && c.contains(e.target))
       if (!cur.colw || i < 0) return
@@ -322,12 +328,14 @@ export function useDocRow(scroller: RefObject<HTMLDivElement | null>, head: RefO
     el.addEventListener('scroll', onScroll, { passive: true })
     el.addEventListener('scrollend', settled)
     top.addEventListener('scroll', onHead, { passive: true })
+    top.addEventListener('mousedown', onPress, true)
     top.addEventListener('focusin', onFocus)
     top.addEventListener('focusout', onBlur)
     return () => {
       el.removeEventListener('scroll', onScroll)
       el.removeEventListener('scrollend', settled)
       top.removeEventListener('scroll', onHead)
+      top.removeEventListener('mousedown', onPress, true)
       top.removeEventListener('focusin', onFocus)
       top.removeEventListener('focusout', onBlur)
     }
