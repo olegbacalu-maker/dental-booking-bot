@@ -224,7 +224,7 @@ const VF_LEGIBLE = 24
 export function useFitAppts(
   body: React.RefObject<HTMLDivElement | null>, tick: number, deps: unknown, view = '',
   marks: unknown = null, marks2: unknown = null, zoom = 0, marks3: unknown = null, odo: OdoMode = 'on', refit: unknown = null,
-  width = 0,
+  size = '',
 ): void {
   useLayoutEffect(() => {
     const gb = body.current
@@ -245,7 +245,7 @@ export function useFitAppts(
         }
       }
     }
-  }, [body, tick, deps, view, marks, marks2, zoom, marks3, odo, refit, width])
+  }, [body, tick, deps, view, marks, marks2, zoom, marks3, odo, refit, size])
 }
 
 function fitOne(a: HTMLElement, odo: OdoMode): void {

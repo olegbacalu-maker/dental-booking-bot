@@ -242,4 +242,37 @@ describe('щелчок, наведение и бросок у врача с Cont
     expect(document.querySelector('.gcol.strip')).not.toBeNull()
     expect(blk(1).querySelector('.groom:not(.gctl-tag)')?.textContent).toBe('1')
   })
+
+  /* высота — из стиля плитки и `--cell`; текст просит 34 px, одной строкой 20, метка кабинета — ещё 60 */
+  const heights = (width = () => 300) => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(width)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function h(this: HTMLElement) {
+      const [, f, off] = /calc\((-?[\d.]+) ?\* ?var\(--cell\) - (\d+)px\)/.exec(this.style.height) ?? ['', '0', '0']
+      return this.classList.contains('gappt') ? Math.round(Number(f) * cellPx() - Number(off)) : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function h(this: HTMLElement) {
+      if (!this.classList.contains('gappt')) return 0
+      return (this.classList.contains('slim') ? 20 : 34) + (this.querySelector('.groom:not(.gctl-tag)') ? 60 : 0)
+    })
+  }
+
+  it('масштаб вернули — плитка Control с новой высотой перемерена сразу, а не по тику минуты', () => {
+    heights()
+    draw(canvas([ctl(1, '09:00', 15)]))
+    const steps = () => blk(1).className
+    const open = steps()
+    expect(open).not.toContain('slim')
+    const zoom = document.querySelectorAll<HTMLButtonElement>('.gzoom button')
+    fireEvent.click(zoom[1]!)
+    fireEvent.click(zoom[0]!)
+    expect(blk(1).clientHeight).toBeGreaterThanOrEqual(CONTROL_MIN_PX)
+    expect(steps()).toBe(open)
+  })
+
+  it('ширина колонки измерена — метка кабинета ушла, и плитка перемерена без неё', () => {
+    heights(() => 250)
+    draw(canvas([appt(1, '09:00', 60, { of: 3 }), appt(2, '09:00', 60, { col: 1, of: 3, room_id: 'r-2', room: 'Cabinet 2' })], TWO))
+    expect(blk(1).querySelector('.groom')).toBeNull()
+    expect(blk(1).className).not.toContain('slim')
+  })
 })

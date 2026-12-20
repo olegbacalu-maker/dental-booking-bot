@@ -163,15 +163,15 @@ function DayGrid({ model, rail, waitTick, lineTick, onCard, onCardMenu, onSlot, 
   useFitGrid(body, rail, model.hours.length, scale.cell, keep, refit, rolls)
   /* смена режима: час посреди окна запоминается до перекладки и остаётся посреди окна после */
   useEffect(() => beforeFull(() => { keep.current = midOf(body.current) }), [])
+  const cellH = useCellPx(body, model.hours.length, scale.cell, refit, rolls)
+  const colPx = useColPx(body, `${model.columns.map((c) => (isStrip(c) ? 's' : 'c')).join('')}${colw}`)
   /* `fresh`, `moved` и `vin` меняют className блока без новой модели — и стёрли бы ступени; после `refit` колонки
-     другой ширины — ступени тоже */
-  useFitAppts(body, waits ? waitTick : 0, model, view, fresh, moved, zoom, vin, odo, refit, colw)
+     другой ширины — ступени тоже; `cellH` и `colPx` вторым рендером меняют высоту Control и метку кабинета */
+  useFitAppts(body, waits ? waitTick : 0, model, view, fresh, moved, zoom, vin, odo, refit, `${colw}|${cellH}|${colPx}`)
   /* блок, сменивший место, доезжает сдвигом: только transform, ступень сжатия не трогает */
   useFlip(body, model, '.gappt', '--dur', settleTile)
   /* отклик блоков на курсор и перенос, очередь появления на открытии дня */
   useTileFx(body, model.date)
-  const cellH = useCellPx(body, model.hours.length, scale.cell, refit, rolls)
-  const colPx = useColPx(body, `${model.columns.map((c) => (isStrip(c) ? 's' : 'c')).join('')}${colw}`)
   const whole = useWhole(drag !== null)
 
   const at = clinicNow(clinicTz(), new Date(lineTick))
