@@ -1149,6 +1149,82 @@ describe('ряд врачей: потолок, стрелки, полоса, п�
       expect(document.querySelector('.grow-arr.l')).not.toBeNull()
     })
 
+  describe('шапку сдвинул браузер (фокус, поиск по странице)', () => {
+    const at = (i: number) => i * AREA / 4
+    const link = (i: number) => document.querySelectorAll<HTMLElement>('.ghrow > .gh-doc .nm a')[i]!
+    const nudge = (left: number) => {
+      headRow().scrollLeft = left
+      headRow().dispatchEvent(new Event('scroll'))
+    }
+    /* плавный шаг едет отдельно от вызова: `calls` — куда послали, `arrive` — ряд доехал */
+    const glide = () => {
+      const sc = scroller()
+      const calls: number[] = []
+      sc.scrollTo = ((o: ScrollToOptions) => { calls.push(o.left ?? 0) }) as typeof sc.scrollTo
+      return { calls, arrive: () => act(() => { sc.scrollLeft = calls.at(-1)!; sc.dispatchEvent(new Event('scroll')) }) }
+    }
+
+    it('фокус на врача за краем: ряд едет на остановку, где он последний, шапка — за рядом, а не за браузером', () => {
+      wide()
+      showRow(many(8), 'day')
+      const g = glide()
+      act(() => link(4).focus())
+      expect(g.calls).toEqual([at(1)])
+      act(() => nudge(at(2) + 40))
+      expect(headRow().scrollLeft).toBe(0)
+      expect(g.calls).toHaveLength(1)
+      g.arrive()
+      expect(headRow().scrollLeft).toBe(at(1))
+      expect(label()).toBe('Medici 2–5 din 9')
+    })
+
+    it('фокус назад, за левый край, — врач встаёт первым; на видимого — ряд стоит', () => {
+      wide()
+      showRow(many(8), 'day')
+      const g = glide()
+      act(() => link(6).focus())
+      g.arrive()
+      expect(label()).toBe('Medici 4–7 din 9')
+      act(() => link(4).focus())
+      expect(g.calls).toHaveLength(1)
+      act(() => link(2).focus())
+      g.arrive()
+      expect(g.calls).toEqual([at(3), at(2)])
+      expect(label()).toBe('Medici 3–6 din 9')
+      expect(headRow().scrollLeft).toBe(scroller().scrollLeft)
+    })
+
+    it('окно программы потеряло и вернуло фокус — ряд, который тем временем увели, стоит', () => {
+      wide()
+      showRow(many(8), 'day')
+      const g = glide()
+      act(() => link(0).focus())
+      fireEvent.focusOut(link(0))
+      act(() => { scroller().scrollLeft = at(3); scroller().dispatchEvent(new Event('scroll')) })
+      fireEvent.focusIn(link(0))
+      expect(g.calls).toEqual([])
+      /* а настоящий уход и возврат фокуса — ведёт ряд */
+      act(() => { link(0).blur(); link(0).focus() })
+      expect(g.calls).toEqual([0])
+    })
+
+    it('сдвиг без фокуса: шапка сразу возвращается к колонкам, ряд едет в ту же сторону; свой сдвиг петли не даёт', () => {
+      wide()
+      showRow(many(8), 'day')
+      const g = glide()
+      act(() => nudge(at(1) + 30))
+      expect(headRow().scrollLeft).toBe(0)
+      expect(g.calls).toEqual([at(2)])
+      g.arrive()
+      act(() => { headRow().dispatchEvent(new Event('scroll')) })
+      expect(g.calls).toHaveLength(1)
+      act(() => nudge(at(1) + 30))
+      g.arrive()
+      expect(g.calls).toEqual([at(2), at(1)])
+      expect(headRow().scrollLeft).toBe(at(1))
+    })
+  })
+
   it('полоса неработающего правее последнего экрана — ещё одна остановка: стрелка доводит до конца ряда', () => {
     wide()
     /* ширина содержимого: 8 колонок по AREA / 4 и полоса 36 */
@@ -1166,6 +1242,130 @@ describe('ряд врачей: потолок, стрелки, полоса, п�
     expect(document.querySelector('.grow-arr.r')).toBeNull()
     expect(document.querySelector('.grow-arr.l')!.getAttribute('title')).toBe('Medicul anterior: Medic5')
     expect(document.querySelector('.grow-track')!.getAttribute('aria-valuenow')).toBe('6')
+  })
+
+  describe('конец ряда за несколькими полосами неработающих', () => {
+    const W = AREA / 4
+    /* полоса 36 px и промежуток 6: в jsdom промежутка нет, он — в ширине полосы */
+    const STRIP = 42
+    const off = (i: number) => column({ key: `k:off${i}`, id: `off${i}`, name: `Dr. Liber${i} Ana`, cells: [false, false, false, false] })
+    /* `n` работающих и `s` полос; ряд доведён стрелками до конца */
+    const toEnd = (n: number, s: number, slot: HTMLElement | null = null, swap: DashColumn | null = null) => {
+      wide()
+      vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function w(this: HTMLElement) {
+        return this.classList.contains('gscroll') ? n * W + s * STRIP : 0
+      })
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function w(this: HTMLElement) {
+        return this.classList.contains('strip') ? STRIP : 0
+      })
+      const model = many(n, Array.from({ length: s - 1 }, (_, i) => off(i)))
+      const el = <DashCanvas rail={rail} waitTick={NOW}
+        model={{ ...model, columns: model.columns.map((x) => (x.id === swap?.id ? swap! : x)) }}
+        lineTick={NOW} onCard={onCard} onSlot={onSlot} onNote={onNote} drag={null} hover="" onDrag={onDrag} onHover={onHover}
+        onDrop={onDrop} fresh={new Set()} row="dash" rowSlot={slot} />
+      render(el)
+      slide()
+      for (let i = 0; i < 20 && document.querySelector('.grow-arr.r'); i++) {
+        act(() => { fireEvent.click(document.querySelector('.grow-arr.r')!) })
+      }
+      expect(scroller().scrollLeft).toBe((n - 4) * W + s * STRIP)
+    }
+    const slotOf = () => {
+      const slot = document.body.appendChild(document.createElement('div'))
+      slot.className = 'drow-slot'
+      return slot
+    }
+    afterEach(() => { document.querySelectorAll('.drow-slot').forEach((s) => s.remove()) })
+
+    it('врача, ушедшего за левый край, не называют ни подпись, ни рамка лиц, ни слова «pe ecran»', () => {
+      const slot = slotOf()
+      toEnd(7, 5, slot)
+      expect(label()).toBe('Medici 5–12 din 12')
+      expect(firstShown()).toBe('Medic5')
+      const row = slot.querySelector<HTMLElement>('.drow-faces')!
+      expect([row.style.getPropertyValue('--fr'), row.style.getPropertyValue('--k')]).toEqual(['4', '3'])
+      expect(Array.from(slot.querySelectorAll('.drow-av')).map((f) => f.getAttribute('aria-label')!.endsWith(' · pe ecran')))
+        .toEqual([false, false, false, false, true, true, true, false, false, false, false, false])
+    })
+
+    it('край колонки — мерка та же, что между остановками: видна меньше половины — врача нет', () => {
+      toEnd(7, 2)
+      expect(label()).toBe('Medici 4–9 din 9')
+      cleanup()
+      toEnd(7, 3)
+      expect(label()).toBe('Medici 5–10 din 10')
+    })
+
+    it('шаг назад и память — прежние: последний экран работающих целиком', () => {
+      toEnd(7, 5)
+      expect(document.querySelector('.grow-arr.l')!.getAttribute('title')).toBe('Medicul anterior: Medic4')
+      act(() => { fireEvent.click(document.querySelector('.grow-arr.l')!) })
+      expect(scroller().scrollLeft).toBe(3 * W)
+      expect(label()).toBe('Medici 4–7 din 12')
+      cleanup()
+      toEnd(7, 5)
+      cleanup()
+      wide()
+      showRow(many(7), 'dash')
+      expect(scroller().scrollLeft).toBe(3 * W)
+    })
+
+    describe('щелчок по метке «+N min» врача, урезанного у конца ряда', () => {
+      const late = column({ key: 'k:x4', id: 'x4', name: 'Dr. Medic4 Ion', initials: 'M4', blocks: [
+        appt({ id: 41, time: '10:45', min: 645, dur: 30, status: 'arrived', pid: 17 }),
+        appt({ id: 42, time: '11:45', min: 705, dur: 30, status: 'confirmed', pid: 18, name: 'Ana Rusu' })] })
+      const mark = () => document.querySelector<HTMLElement>('.ghrow .dc-late')!
+      /* как браузер: нажатие, фокус в той же задаче, а щелчок — только если элемент не уехал из-под мыши */
+      const mouse = (el: HTMLElement) => {
+        const was = scroller().scrollLeft
+        fireEvent.mouseDown(el)
+        act(() => el.focus())
+        const stays = scroller().scrollLeft === was
+        fireEvent.mouseUp(stays ? el : el.closest('.gh-doc')!)
+        fireEvent.click(stays ? el : el.closest('.gh-doc')!)
+      }
+      const open = () => document.querySelector('dialog.dp-late') !== null
+      const cut = () => {
+        toEnd(7, 1, null, late)
+        expect(scroller().scrollLeft).toBe(3 * W + STRIP)
+      }
+
+      it.each([['с анимацией', false], ['без анимации', true]])('окно открывается с первого щелчка, ряд стоит (%s)', (_, still) => {
+        vi.stubGlobal('matchMedia', () => ({ matches: still, addEventListener: () => {}, removeEventListener: () => {} }))
+        cut()
+        mouse(mark())
+        expect(open()).toBe(true)
+        expect(scroller().scrollLeft).toBe(3 * W + STRIP)
+        vi.unstubAllGlobals()
+      })
+
+      it('после щелчка фокус с клавиатуры и возврат из окна ряд по-прежнему ведут', async () => {
+        cut()
+        mouse(mark())
+        await act(async () => { await new Promise((r) => setTimeout(r)) })
+        /* окно закрыто: браузер возвращает фокус метке сам, без нажатия по шапке */
+        act(() => { mark().blur(); mark().focus() })
+        expect(scroller().scrollLeft).toBe(3 * W)
+      })
+
+      it('нажатие по уже сфокусированной метке не отнимает ход у следующего Tab', async () => {
+        cut()
+        mouse(mark())
+        fireEvent.mouseDown(mark())
+        fireEvent.mouseUp(mark())
+        await act(async () => { await new Promise((r) => setTimeout(r)) })
+        act(() => document.querySelectorAll<HTMLElement>('.ghrow > .gh-doc .nm a')[2]!.focus())
+        expect(scroller().scrollLeft).toBe(2 * W)
+      })
+    })
+
+    it('на экране одни полосы — подпись с первой видимой, рамки лиц нет', () => {
+      const slot = slotOf()
+      toEnd(5, 22, slot)
+      /* 22 полосы по 42 шире ряда 838: две первые — за левым краем */
+      expect(label()).toBe('Medici 8–27 din 27')
+      expect(slot.querySelector<HTMLElement>('.drow-frame')!.hidden).toBe(true)
+    })
   })
 
   it('у конца ряда — последний экран с полосой неработающего, правой стрелки нет', () => {

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { COL_MIN, COLS_MAX } from './dashFx'
 import {
-  edgeStop, endOf, firstAt, firstOf, fitFaces, forgetRows, lastFirst, lastStop, leftOf, recall, remember, rowOf, shownRange,
-  stopAt, stopLeft,
+  edgeStop, endOf, firstAt, firstAtEnd, firstOf, fitFaces, forgetRows, lastFirst, lastStop, leftOf, recall, remember, rowOf, shownRange,
+  stopAt, stopLeft, stopToward,
 } from './docScroll'
 
 /* Ряд врачей: сколько видно, ключ первого видимого ↔ сдвиг ряда, счётчик, память. Ширины рядов — замер стенда сессии
@@ -97,6 +97,43 @@ describe('docScroll — первый видимый и сдвиг ряда', () 
     /* jsdom: ширины содержимого нет — конец ряда там, где последний экран */
     expect(endOf(-838, 205, GAP, 7, 4)).toBe(633)
     expect(lastStop(-838, 205, GAP, 7, 4)).toBe(3)
+  })
+
+  it('первый видимый у конца ряда: колонка — пока видна хотя бы половина, дальше полосы', () => {
+    const end = (strips: number) => leftOf(3, 205, GAP) + strips * (36 + GAP)
+    expect([0, 1, 2, 3, 4, 5].map((s) => firstAtEnd(end(s), 205, GAP, 7, 36))).toEqual([3, 3, 3, 4, 4, 4])
+    /* все семеро за краем: ряд 838 шире двадцати полос — первая видимая из 22 — третья */
+    expect(firstAtEnd(end(22), 205, GAP, 7, 36)).toBe(7 + 2)
+  })
+})
+
+describe('docScroll — шапку сдвинул браузер: куда ехать ряду', () => {
+  const W = 200
+  const step = W + GAP
+  const leftEdge = (i: number) => i * step + 22
+  const rightEdge = (i: number) => i * step + 150
+  const seen = (i: number, s: number, k: number) => s * step <= leftEdge(i) && rightEdge(i) <= s * step + k * step - GAP
+
+  it('врач виден целиком и когда его подвели к краю, и когда поставили в середину — в обе стороны', () => {
+    for (const k of [2, 3, 5]) {
+      const area = k * step - GAP
+      const mid = (i: number) => (leftEdge(i) + rightEdge(i)) / 2 - area / 2
+      for (const i of [5, 6, 7]) {
+        expect(seen(i, stopToward(rightEdge(i) - area, 0, W, GAP, k), k)).toBe(true)
+        expect(seen(i, stopToward(mid(i), 0, W, GAP, k), k)).toBe(true)
+      }
+      for (const i of [1, 2]) {
+        const from = 8 * step
+        expect(seen(i, stopToward(leftEdge(i), from, W, GAP, k), k)).toBe(true)
+        expect(seen(i, Math.max(0, stopToward(mid(i), from, W, GAP, k)), k)).toBe(true)
+      }
+    }
+  })
+
+  it('одна колонка — ближайшая; ровно на остановке — она сама', () => {
+    expect(stopToward(3 * step - 14, 6 * step, W, GAP, 1)).toBe(3)
+    expect(stopToward(3 * step, 0, W, GAP, 3)).toBe(3)
+    expect(stopToward(3 * step, 6 * step, W, GAP, 3)).toBe(3)
   })
 })
 

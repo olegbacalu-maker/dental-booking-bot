@@ -65,7 +65,7 @@ LANE_ROOMS = [{"name": "Cabinet 1"}, {"name": "Cabinet 2"}]
 # Полоса Control: контроль поверх первого визита врача дорожек
 CONTROL = "~control"
 CONTROL_ROW = ("08:00", "xray", "Proba Control")
-CONTROL_MIN_PX, CONTROL_EDGE_PX, ROOM_TAG_W = 34, 8, 128  # controlLanes.ts и move.ts
+CONTROL_MIN_PX, CONTROL_EDGE_PX, ROOM_TAG_W = 34, 16, 128  # controlLanes.ts и move.ts
 # День врача с одним кабинетом: завершённый визит и новый поверх него делят основную дорожку пополам; контроль
 # в их часе делит колонку 52/48 — пара ещё уже (полоса фактов); четверть часа — ступень tiny
 DOC_ROOM = [{"name": "Cabinet 1"}]

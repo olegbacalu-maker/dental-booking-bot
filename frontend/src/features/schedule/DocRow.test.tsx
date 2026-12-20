@@ -192,6 +192,14 @@ describe('ряд лиц: «+N» — кто не влез', () => {
     expect(frame().getPropertyValue('--k')).toBe('4')
   })
 
+  it('пациент в кабинете дольше своей записи — в карточке «în cabinet», как в шапке врача', () => {
+    const columns = cols(7)
+    columns[1] = doc(1, { blocks: [arrived({ min: 510, dur: 15 })] })
+    show(columns, 7, state())
+    pointer(faces()[1]!, 'mouse')
+    expect(screen.getByRole('tooltip').textContent).toContain('2 programări · în cabinet')
+  })
+
   it('рамка ушла за окно лиц — окно идёт следом страницей, спрятанные слева — своим «+N»', () => {
     show(cols(13, 2), 13, state({ first: 6, at: 6, last: 10 }), 330)
     const shown = faces().map((f) => f.textContent)

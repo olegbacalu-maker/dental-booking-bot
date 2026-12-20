@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CONTROL_EDGE_PX, CONTROL_MIN_PX, CONTROL_SPLIT, controlLanes, edgeLanes, laneAtX, spanAt, splitLanes, TILE_GAP_PX,
-  tileBox, type LaneBox, type LaneModel, type LaneTile,
+  CONTROL_EDGE_PX, CONTROL_MIN_PX, CONTROL_SPLIT, controlLanes, edgeLanes, laneAtX, reach, spanAt, splitLanes,
+  TILE_GAP_PX, tileBox, type LaneBox, type LaneModel, type LaneTile,
 } from './controlLanes'
 import { CELL_MAX, CELL_MIN, GRID_ZOOMS } from './dashFx'
 import { CONTROL, type Room } from './move'
@@ -44,11 +44,9 @@ function whole(m: LaneModel, day = DAY): void {
   }
 }
 
+const hm = (x: number) => `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`
 /** Отрезки как «HH:MM–HH:MM:деление|кромка» — читается в отказе теста. */
-const spans = (m: LaneModel) => m.spans.map((s) => {
-  const h = (x: number) => `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`
-  return `${h(s.from)}–${h(s.to)}:${s.split ? 'split' : 'edge'}`
-})
+const spans = (m: LaneModel) => m.spans.map((s) => `${hm(s.from)}–${hm(s.to)}:${s.split ? 'split' : 'edge'}`)
 
 /** Края дорожек одной строкой на дорожку, дроби до четырёх знаков: `[кабинет, f от, px от, f до, px до]`. */
 const geo = (lanes: readonly LaneBox[]) => lanes.map((l) => [l.room, ...[l.from.f, l.from.px, l.to.f, l.to.px]
@@ -61,7 +59,7 @@ const seen = (m: LaneModel, id: number, cell: number) => {
 }
 
 describe('края дорожек: деление и кромка', () => {
-  it('одна основная и Control: в делении 52/48, на кромке основная до W − 8 px', () => {
+  it('одна основная и Control: в делении 52/48, на кромке основная — до неё', () => {
     expect(geo(splitLanes(ONE))).toEqual([['r-1', 0, 0, 1 - CONTROL_SPLIT, 0], [CONTROL, 1 - CONTROL_SPLIT, 0, 1, 0]])
     expect(geo(edgeLanes(ONE))).toEqual([['r-1', 0, 0, 1, -CONTROL_EDGE_PX], [CONTROL, 1, -CONTROL_EDGE_PX, 1, 0]])
   })
@@ -205,18 +203,20 @@ describe('два кабинета и Control', () => {
   const tiles = [tile(1, '09:00', 60), tile(2, '09:00', 60, 'r-2'), ctl(3, '09:30', 15), tile(4, '11:00', 60, 'r-2')]
   const m = controlLanes(tiles, TWO, CELL_MIN, DAY)
 
-  it('в делении кабинеты и Control — 52 : 52 : 48; на кромке кабинеты делят W − 8 px', () => {
+  it('в делении кабинеты и Control — 52 : 52 : 48; на кромке кабинеты делят ширину без неё', () => {
     expect(spans(m)).toEqual(['08:00–09:00:edge', '09:00–10:08:split', '10:08–18:00:edge'])
     expect(geo(m.spans[1]!.lanes)).toEqual([['r-1', 0, 0, 0.3421, 0], ['r-2', 0.3421, 0, 0.6842, 0],
       [CONTROL, 0.6842, 0, 1, 0]])
-    expect(geo(m.spans[2]!.lanes)).toEqual([['r-1', 0, 0, 0.5, -4], ['r-2', 0.5, -4, 1, -8], [CONTROL, 1, -8, 1, 0]])
+    expect(geo(m.spans[2]!.lanes)).toEqual([['r-1', 0, 0, 0.5, -CONTROL_EDGE_PX / 2], ['r-2', 0.5, -CONTROL_EDGE_PX / 2, 1, -CONTROL_EDGE_PX],
+      [CONTROL, 1, -CONTROL_EDGE_PX, 1, 0]])
     whole(m)
   })
 
-  it('дорожка под курсором — по краям отрезка: кромка 8 px — Control', () => {
+  it('дорожка под курсором — по краям отрезка: кромка — Control', () => {
     const W = 300
     const edge = m.spans[2]!
-    expect([0, 145, 147, 291, 293, 299, 400].map((x) => laneAtX(edge, x, W))).toEqual([0, 0, 1, 1, 2, 2, 2])
+    const mid = (W - CONTROL_EDGE_PX) / 2, end = W - CONTROL_EDGE_PX
+    expect([0, mid - 1, mid + 1, end - 1, end + 1, 299, 400].map((x) => laneAtX(edge, x, W))).toEqual([0, 0, 1, 1, 2, 2, 2])
     const split = m.spans[1]!
     /* 52/152 · 300 = 102.6; 104/152 · 300 = 205.3 */
     expect([-5, 102, 103, 205, 206].map((x) => laneAtX(split, x, W))).toEqual([0, 0, 1, 1, 2])
@@ -232,13 +232,29 @@ describe('место плитки в отрезке', () => {
     /* завершённый и новый в основной дорожке: of = 2 дорожки × 2 одновременных */
     expect(box(tileBox(split, 1, 4))).toEqual([0.26, 0, 0.52, 0])
     const edge = { from: 0, to: 60, split: false, lanes: edgeLanes(ONE) }
-    expect(box(tileBox(edge, 0, 2))).toEqual([0, 0, 1, -8])
-    expect(box(tileBox(edge, 1, 4))).toEqual([0.5, -4, 1, -8])
+    expect(box(tileBox(edge, 0, 2))).toEqual([0, 0, 1, -CONTROL_EDGE_PX])
+    expect(box(tileBox(edge, 1, 4))).toEqual([0.5, -CONTROL_EDGE_PX / 2, 1, -CONTROL_EDGE_PX])
   })
 
   it('минута вне дня — не в отрезке', () => {
     const m = controlLanes([ctl(1, '10:00', 10)], ONE, CELL_MIN, DAY)
     expect([at('07:59'), at('08:00'), at('10:00'), at('17:59'), at('18:00')].map((x) => spanAt(m.spans, x)))
       .toEqual([-1, 0, 1, 2, -1])
+  })
+})
+
+describe('докуда по времени тянется место дорожки', () => {
+  const m = controlLanes([tile(1, '10:05', 60), ctl(2, '11:00', 10)], ONE, 64, DAY)
+  const span = (i: number, lane: number) => { const r = reach(m.spans, i, lane); return [hm(r.from), hm(r.to)] }
+
+  it('кромка и половина основной есть и в соседних отрезках — место тянется через них', () => {
+    expect(spans(m)).toEqual(['08:00–10:05:edge', '10:05–11:38:split', '11:38–18:00:edge'])
+    expect(span(2, 1)).toEqual(['08:00', '18:00'])
+    expect(span(1, 0)).toEqual(['08:00', '18:00'])
+  })
+
+  it('половина Control и вся ширина основной — только в своём отрезке', () => {
+    expect(span(1, 1)).toEqual(['10:05', '11:38'])
+    expect(span(2, 0)).toEqual(['11:38', '18:00'])
   })
 })

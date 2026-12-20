@@ -3004,6 +3004,7 @@ class Run:
             self.js(f"document.documentElement.dataset.cols = {json.dumps(was)}; 1" if was
                     else "delete document.documentElement.dataset.cols; 1")
         self.row_after_free()
+        self.row_keys()
 
     def row_after_free(self) -> None:
         """Выходной снимает сетку с экрана: на рабочем дне после него шапка едет за колонками, полоса и ‹ меняются."""
@@ -3040,19 +3041,66 @@ class Run:
         time.sleep(0.4)
         if not self.js("!!document.querySelector('.grow-arr.r')"):
             raise SystemExit(f"стенд: {way} — стрелки › нет, ряду нечего прокручивать, сценарий row не прогнан")
-        state = ("(() => { const s = document.querySelector('.gscroll'), b = s.getBoundingClientRect();"
-                 " const heads = document.querySelectorAll('.ghrow > .gh-doc'), x = (e) => Math.round(e.getBoundingClientRect().left);"
-                 " const seen = [...s.children].map((c, i) => [c, heads[i]]).filter(([c]) => {"
-                 " const r = c.getBoundingClientRect(); return r.right > b.left + 2 && r.left < b.right - 2 });"
-                 " return JSON.stringify({ at: Math.round(s.scrollLeft), n: seen.length,"
-                 " off: seen.map(([c, h]) => x(h) - x(c)).filter((d) => Math.abs(d) > 1),"
-                 " bar: document.querySelector('.grow-n').textContent, back: !!document.querySelector('.grow-arr.l') }) })()")
-        was = json.loads(self.js(state))
+        was = self.row_state()
         self.tap("document.querySelector('.grow-arr.r')", 1.5)
-        now = json.loads(self.js(state))
+        now = self.row_state()
         self.ok(now["at"] > was["at"] and now["n"] > 0 and not now["off"] and now["back"] and now["bar"] != was["bar"],
                 f"ряд врачей, {way}: › сдвинула колонки ({was['at']} → {now['at']} px), шапки над своими колонками"
                 f" (видимых {now['n']}, мимо на {now['off']} px), полоса «{was['bar']}» → «{now['bar']}», ‹ есть ({now['back']})")
+
+    def row_state(self) -> dict:
+        """Ряд врачей на экране: сдвиг, шапки мимо своих колонок, полоса; врач под фокусом — виден ли его столбец целиком."""
+        return json.loads(self.js(
+            "(() => { const s = document.querySelector('.gscroll'), b = s.getBoundingClientRect();"
+            " const heads = [...document.querySelectorAll('.ghrow > .gh-doc')], x = (e) => Math.round(e.getBoundingClientRect().left);"
+            " const seen = [...s.children].map((c, i) => [c, heads[i]]).filter(([c]) => {"
+            " const r = c.getBoundingClientRect(); return r.right > b.left + 2 && r.left < b.right - 2 });"
+            " const f = heads.findIndex((h) => h.contains(document.activeElement)), c = f < 0 ? null : s.children[f].getBoundingClientRect();"
+            " return JSON.stringify({ at: Math.round(s.scrollLeft), n: seen.length,"
+            " off: seen.map(([c, h]) => x(h) - x(c)).filter((d) => Math.abs(d) > 1),"
+            " bar: document.querySelector('.grow-n').textContent, back: !!document.querySelector('.grow-arr.l'),"
+            " who: f, whole: !!c && c.left >= b.left - 1 && c.right <= b.right + 1 }) })()"))
+
+    def row_keys(self) -> None:
+        """Шапку двигает и сам браузер: Tab, Shift+Tab, показ элемента — колонки едут за ней, врозь ни кадра."""
+        both = "() => [document.querySelector('.gscroll').scrollLeft, document.querySelector('.ghrow').scrollLeft]"
+        names = "[...document.querySelectorAll('.ghrow > .gh-doc:not(.strip) .nm a[href]')]"
+        for path, where in (("/admin", "главная"), ("/admin/all", "«Programări»")):
+            self.page.go(path)
+            time.sleep(1.2)
+            n = self.js(f"{names}.length")
+            self.js(f"document.documentElement.dataset.cols = '{max(1, n - 2)}'; 1")
+            time.sleep(0.4)
+            if n < 3 or not self.js("!!document.querySelector('.grow-arr.r')"):
+                raise SystemExit(f"стенд: {where} — врачей {n}, ряду нечего прокручивать, сценарий row не прогнан")
+            for shift, way in ((0, "Tab"), (8, "Shift+Tab")):
+                end = n - 1 if not shift else 0
+                self.js(f"{names}[{n - 1 - end}].focus({{ preventScroll: true }}); 1")
+                was, apart, lost = self.row_state(), [], []
+                for _ in range(4 * n):
+                    if self.row_state()["who"] == end:
+                        break
+                    self.js(f"__mc.sample = {both}; __mc.reset(); 1")
+                    for kind in ("keyDown", "keyUp"):
+                        self.cdp.cmd("Input.dispatchKeyEvent", type=kind, key="Tab", code="Tab", windowsVirtualKeyCode=9, modifiers=shift)
+                    self.cdp.drain(0.9)
+                    apart += [round(h - s) for s, h in (x for x in self.take()["samples"] if x) if abs(h - s) > 1]
+                    got = self.row_state()
+                    if got["who"] >= 0 and (got["off"] or not got["whole"]):
+                        lost.append((got["who"], got["off"], got["whole"]))
+                now = self.row_state()
+                self.ok(now["who"] == end and now["at"] != was["at"] and not lost and not apart and not now["off"],
+                        f"ряд врачей, {where}, {way} до края: колонки едут за фокусом ({was['at']} → {now['at']} px), врач под"
+                        f" фокусом виден целиком (мимо: {lost[:2]}), шапка и колонки врозь — кадров {len(apart)} {sorted(set(apart))[:3]}")
+            self.js("document.activeElement.blur(); 1")
+            was = self.row_state()
+            self.js(f"__mc.sample = {both}; __mc.reset(); {names}[{n - 1}].scrollIntoView({{ block: 'nearest', inline: 'nearest' }}); 1")
+            self.cdp.drain(1.2)
+            apart = [round(h - s) for s, h in (x for x in self.take()["samples"] if x) if abs(h - s) > 1]
+            now = self.row_state()
+            self.ok(now["at"] > was["at"] and not now["off"] and not apart,
+                    f"ряд врачей, {where}, браузер подвёл к фамилии за краем: колонки едут туда же ({was['at']} → {now['at']} px),"
+                    f" шапка и колонки врозь — кадров {len(apart)} {sorted(set(apart))[:3]}")
 
     def scenario(self, name: str, polls: int) -> None:
         print(f"[{self.label}] {name}")
@@ -3563,6 +3611,11 @@ PAIRS = [
             ".observe(document, { subtree: true, childList: true });"
             " EventTarget.prototype.addEventListener = function (type, ...rest) {"
             " if (free && type === 'scroll' && this instanceof Element && this.matches('.gscroll')) return;"
+            " return add.call(this, type, ...rest); }; })();"}),
+    ("row", "шапка едет за фокусом без колонок",
+     {"js": "(() => { const add = EventTarget.prototype.addEventListener;"
+            " EventTarget.prototype.addEventListener = function (type, ...rest) {"
+            " if (this instanceof Element && this.matches('.ghrow')) return;"
             " return add.call(this, type, ...rest); }; })();"}),
     ("answer", "галочка «Vin» без движения", {"css": ".gappt.vin .gvin{animation:none !important}"}),
     ("answer", "плашка ответа без затухания", {"css": ".toastbox .dp-ans-w{transition:none !important}"}),

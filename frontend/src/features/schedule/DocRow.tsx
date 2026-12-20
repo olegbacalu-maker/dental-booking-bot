@@ -110,7 +110,7 @@ export function DocRow({ columns, n, docs, box, hours, today, from, onLit }: Pro
   const fit = fitFaces(avail, n, s, docs.first, k)
   const left = range(0, fit.from)
   const right = [...range(fit.to, n), ...range(n + fit.greys, n + s)]
-  const shown = (i: number) => (i < n ? i >= docs.first && i < docs.first + k : docs.end)
+  const shown = (i: number) => i >= docs.first && (i < n ? i < docs.first + k : docs.end)
 
   const pick = (i: number) => {
     docs.go(edgeStop(i, docs.at, k, n, docs.last))
@@ -155,8 +155,8 @@ export function DocRow({ columns, n, docs, box, hours, today, from, onLit }: Pro
     <div className="drow" role="group" aria-label={T.row}>
       {left.length > 0 && more('l', left)}
       <span className="drow-faces"
-        style={{ '--fr': docs.first - fit.from, '--k': Math.min(k, n - docs.first) } as React.CSSProperties}>
-        <i className="drow-frame" aria-hidden="true" />
+        style={{ '--fr': docs.first - fit.from, '--k': Math.max(0, Math.min(k, n - docs.first)) } as React.CSSProperties}>
+        <i className="drow-frame" aria-hidden="true" hidden={docs.first >= n} />
         {range(fit.from, fit.to).map(face)}
       </span>
       {fit.greys > 0 && <i className="drow-sep" aria-hidden="true" />}

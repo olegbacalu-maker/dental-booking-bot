@@ -6,7 +6,7 @@ import { CONTROL, hasControl, type Room } from './move'
 /** Доля Control рядом с одной основной дорожкой там, где визиты совпали. */
 export const CONTROL_SPLIT = 0.48
 /** Кромка Control вне совпадений: место, куда ставить второй визит. */
-export const CONTROL_EDGE_PX = 8
+export const CONTROL_EDGE_PX = 16
 /** Плитка Control не ниже этого даже на 10 минут: иначе фамилию не прочесть. */
 export const CONTROL_MIN_PX = 34
 /** Сколько высоты плитка теряет на зазоры сверху и снизу (`Block` канвы). */
@@ -137,6 +137,21 @@ export function spanAt(spans: readonly LaneSpan[], min: number): number {
 export function laneAtX(span: LaneSpan, px: number, w: number): number {
   const i = span.lanes.findIndex((l) => px < l.to.f * w + l.to.px)
   return i < 0 ? span.lanes.length - 1 : i
+}
+
+const before = (a: LaneX, b: LaneX) => a.f < b.f || (a.f === b.f && a.px <= b.px)
+
+/** Пока место дорожки `lane` из отрезка `i` остаётся в той же дорожке: соседние отрезки, где она не у́же. */
+export function reach(spans: readonly LaneSpan[], i: number, lane: number): { from: number; to: number } {
+  const box = spans[i]!.lanes[lane]!
+  const holds = (s: LaneSpan | undefined) => {
+    const l = s?.lanes[lane]
+    return !!l && before(l.from, box.from) && before(box.to, l.to)
+  }
+  let a = i, b = i
+  while (holds(spans[a - 1])) a--
+  while (holds(spans[b + 1])) b++
+  return { from: spans[a]!.from, to: spans[b]!.to }
 }
 
 /** Место плитки по `col`/`of` сервера (`canvas._lane_places`: дорожка × одновременные в ней). */

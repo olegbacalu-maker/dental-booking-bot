@@ -31,13 +31,20 @@ export function freeFrom(col: DashColumn, hours: number[], from: number, need = 
   return null
 }
 
-const WORDS = { off: 'inactiv', full: 'complet', now: 'liber acum', free: 'liber' } as const
+const WORDS = { off: 'inactiv', full: 'complet', now: 'liber acum', inside: 'în cabinet', free: 'liber' } as const
+
+/** Пациент в кабинете держит свою дорожку, пока не ушёл: и после конца записи, и раньше её начала. */
+function seated(col: DashColumn): DashColumn {
+  return { ...col, blocks: col.blocks.map((b) => (
+    b.kind === 'appt' && b.status === 'arrived' ? { ...b, min: 0, dur: 24 * 60, busy: true } : b)) }
+}
 
 /** Слово «свободен с» — одно у шапки врача и у карточки ряда лиц; `at` — минута окна или `null`. */
 export function freeLabel(col: DashColumn, hours: number[], from: number, today: boolean): { at: number | null; text: string } {
   const at = freeFrom(col, hours, from)
-  const text = col.off ? WORDS.off : at === null ? WORDS.full : today && at - from < 5 ? WORDS.now : `${WORDS.free} ${hhmm(at)}`
-  return { at, text }
+  if (at === null) return { at, text: col.off ? WORDS.off : WORDS.full }
+  if (!today || at - from >= 5) return { at, text: `${WORDS.free} ${hhmm(at)}` }
+  return { at, text: freeFrom(seated(col), hours, from) === at ? WORDS.now : WORDS.inside }
 }
 
 export function freeStart(date: string, now: { day: string; hh: number; mm: number }): number {
