@@ -1149,6 +1149,82 @@ describe('ряд врачей: потолок, стрелки, полоса, п�
       expect(document.querySelector('.grow-arr.l')).not.toBeNull()
     })
 
+  describe('шапку сдвинул браузер (фокус, поиск по странице)', () => {
+    const at = (i: number) => i * AREA / 4
+    const link = (i: number) => document.querySelectorAll<HTMLElement>('.ghrow > .gh-doc .nm a')[i]!
+    const nudge = (left: number) => {
+      headRow().scrollLeft = left
+      headRow().dispatchEvent(new Event('scroll'))
+    }
+    /* плавный шаг едет отдельно от вызова: `calls` — куда послали, `arrive` — ряд доехал */
+    const glide = () => {
+      const sc = scroller()
+      const calls: number[] = []
+      sc.scrollTo = ((o: ScrollToOptions) => { calls.push(o.left ?? 0) }) as typeof sc.scrollTo
+      return { calls, arrive: () => act(() => { sc.scrollLeft = calls.at(-1)!; sc.dispatchEvent(new Event('scroll')) }) }
+    }
+
+    it('фокус на врача за краем: ряд едет на остановку, где он последний, шапка — за рядом, а не за браузером', () => {
+      wide()
+      showRow(many(8), 'day')
+      const g = glide()
+      act(() => link(4).focus())
+      expect(g.calls).toEqual([at(1)])
+      act(() => nudge(at(2) + 40))
+      expect(headRow().scrollLeft).toBe(0)
+      expect(g.calls).toHaveLength(1)
+      g.arrive()
+      expect(headRow().scrollLeft).toBe(at(1))
+      expect(label()).toBe('Medici 2–5 din 9')
+    })
+
+    it('фокус назад, за левый край, — врач встаёт первым; на видимого — ряд стоит', () => {
+      wide()
+      showRow(many(8), 'day')
+      const g = glide()
+      act(() => link(6).focus())
+      g.arrive()
+      expect(label()).toBe('Medici 4–7 din 9')
+      act(() => link(4).focus())
+      expect(g.calls).toHaveLength(1)
+      act(() => link(2).focus())
+      g.arrive()
+      expect(g.calls).toEqual([at(3), at(2)])
+      expect(label()).toBe('Medici 3–6 din 9')
+      expect(headRow().scrollLeft).toBe(scroller().scrollLeft)
+    })
+
+    it('окно программы потеряло и вернуло фокус — ряд, который тем временем увели, стоит', () => {
+      wide()
+      showRow(many(8), 'day')
+      const g = glide()
+      act(() => link(0).focus())
+      fireEvent.focusOut(link(0))
+      act(() => { scroller().scrollLeft = at(3); scroller().dispatchEvent(new Event('scroll')) })
+      fireEvent.focusIn(link(0))
+      expect(g.calls).toEqual([])
+      /* а настоящий уход и возврат фокуса — ведёт ряд */
+      act(() => { link(0).blur(); link(0).focus() })
+      expect(g.calls).toEqual([0])
+    })
+
+    it('сдвиг без фокуса: шапка сразу возвращается к колонкам, ряд едет в ту же сторону; свой сдвиг петли не даёт', () => {
+      wide()
+      showRow(many(8), 'day')
+      const g = glide()
+      act(() => nudge(at(1) + 30))
+      expect(headRow().scrollLeft).toBe(0)
+      expect(g.calls).toEqual([at(2)])
+      g.arrive()
+      act(() => { headRow().dispatchEvent(new Event('scroll')) })
+      expect(g.calls).toHaveLength(1)
+      act(() => nudge(at(1) + 30))
+      g.arrive()
+      expect(g.calls).toEqual([at(2), at(1)])
+      expect(headRow().scrollLeft).toBe(at(1))
+    })
+  })
+
   it('полоса неработающего правее последнего экрана — ещё одна остановка: стрелка доводит до конца ряда', () => {
     wide()
     /* ширина содержимого: 8 колонок по AREA / 4 и полоса 36 */

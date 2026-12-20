@@ -1,5 +1,5 @@
-/* Шапка стоит вне прокрутки (иначе не липла бы к окну) и сдвигается за телом в том же обработчике. Позиция — ключ
-   первого видимого врача, не номер: конверт, выбор и ширина меняют номер, а врач остаётся; в канал она не едет. */
+/* Шапка вне прокрутки (иначе не липла бы к окну) и едет за телом; сдвинул её сам браузер — тело едет туда же. Позиция —
+   ключ первого видимого врача, не номер: конверт, выбор и ширина меняют номер, а врач остаётся; в канал она не едет. */
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { motionOk } from '../../utils/motion'
 import { clinicNow, clinicTz, COL_MIN, COLS_MAX } from './dashFx'
@@ -98,6 +98,13 @@ export function edgeStop(i: number, at: number, k: number, n: number, last: numb
   return at
 }
 
+/** Остановка, на которой видно то, к чему браузер сам сдвинул шапку с `from` до `left`: открывшееся с этой стороны
+ *  остаётся на экране и когда он подвёл к краю, и когда поставил в середину; при одной колонке — ближайшая. */
+export function stopToward(left: number, from: number, colw: number, gap: number, k: number): number {
+  const s = left / (colw + gap)
+  return k === 1 ? Math.round(s) : left > from ? Math.ceil(s - 0.01) : Math.floor(s + 0.01)
+}
+
 /** Ряд лиц шапки (`.drow` в app.css): лицо и «+N» по 30 px через 8, черта перед неработающими 1 px, поля 16 и 4. */
 const FACE_W = 30
 const FACE_GAP = 8
@@ -177,14 +184,16 @@ function maxOf(el: HTMLElement): number {
   return el.scrollWidth - el.clientWidth
 }
 
-/** Шапка едет за телом: она стоит вне прокрутки. */
-function follow(el: HTMLElement, head: HTMLElement | null): void {
-  if (head) head.scrollLeft = el.scrollLeft
+/** Шапка едет за телом. `laid` — куда она встала на самом деле: сдвиг, отличный от него, сделали не мы. */
+function follow(el: HTMLElement, head: HTMLElement | null, laid: { current: number }): void {
+  if (!head) return
+  head.scrollLeft = el.scrollLeft
+  laid.current = head.scrollLeft
 }
 
-function place(el: HTMLElement, head: HTMLElement | null, left: number): void {
+function place(el: HTMLElement, head: HTMLElement | null, laid: { current: number }, left: number): void {
   el.scrollLeft = left
-  follow(el, head)
+  follow(el, head, laid)
 }
 
 function slide(el: HTMLElement, left: number, now: boolean): void {
@@ -200,6 +209,15 @@ function posOf(el: HTMLElement, r: Row, n: number): Pos {
     end: el.scrollLeft >= endOf(max, r.colw, gap, n, r.k) - 1 }
 }
 
+/** Ряд на остановку `i`; он уже там — цели нет: события прокрутки не будет, и снять её было бы некому. */
+function run(el: HTMLElement, r: Row, n: number, aim: { current: number }, i: number, now = false): void {
+  const gap = gapOf(el), max = maxOf(el)
+  const to = Math.max(0, Math.min(lastStop(max, r.colw, gap, n, r.k), i))
+  const left = stopLeft(to, max, r.colw, gap, n, r.k)
+  aim.current = Math.abs(left - el.scrollLeft) < 1 ? -1 : to
+  slide(el, left, now)
+}
+
 const samePos = (a: Pos, b: Pos) => a.at === b.at && a.last === b.last && a.end === b.end
 
 /** Ряд врачей: `keys` — работающие по порядку, `strips` — полос в конце, `row` — чья память, пусто — без памяти. */
@@ -211,6 +229,7 @@ export function useDocRow(scroller: RefObject<HTMLDivElement | null>, head: RefO
   const seen = useRef<{ r: Row; keys: readonly string[]; row: string }>({ r: FIT, keys: [], row: '' })
   /* цель шага, пока он едет: второе нажатие идёт от неё, а не от того, что успело доехать */
   const aim = useRef(-1)
+  const laid = useRef(0)
   useLayoutEffect(() => {
     seen.current = { r, keys, row }
   })
@@ -239,7 +258,7 @@ export function useDocRow(scroller: RefObject<HTMLDivElement | null>, head: RefO
     const restore = () => {
       const ks = sig ? sig.split('\n') : []
       const i = colw ? firstOf(ks, row ? recall(row, stampOf(row)) : null, k) : 0
-      place(el, head.current, colw ? leftOf(i, colw, gapOf(el)) : 0)
+      place(el, head.current, laid, colw ? leftOf(i, colw, gapOf(el)) : 0)
       aim.current = -1
       const next = colw ? posOf(el, { k, colw }, ks.length) : { at: 0, last: 0, end: false }
       setPos((was) => (samePos(was, next) ? was : next))
@@ -248,35 +267,62 @@ export function useDocRow(scroller: RefObject<HTMLDivElement | null>, head: RefO
   }, [scroller, head, sig, k, colw, row, strips])
 
   useEffect(() => {
-    const el = scroller.current
-    if (!el) return
+    const el = scroller.current, top = head.current
+    if (!el || !top) return
     const onScroll = () => {
-      follow(el, head.current)
+      follow(el, top, laid)
       const { r: cur, keys: ks, row: rk } = seen.current
       if (!cur.colw) return
       const next = posOf(el, cur, ks.length)
       setPos((was) => (samePos(was, next) ? was : next))
-      if (aim.current === next.at) aim.current = -1
+      if (aim.current >= 0 && Math.abs(stopLeft(aim.current, maxOf(el), cur.colw, gapOf(el), ks.length, cur.k) - el.scrollLeft) < 1)
+        aim.current = -1
       const key = ks[Math.min(next.at, lastFirst(ks.length, cur.k))]
       if (rk && key !== undefined) remember(rk, key, stampOf(rk))
     }
     const settled = () => { aim.current = -1 }
+    /* шапку сдвинули не мы: она возвращается к телу до отрисовки, а ряд едет туда, куда её подвинули */
+    const onHead = () => {
+      const left = top.scrollLeft
+      if (left === laid.current) return
+      follow(el, top, laid)
+      const { r: cur, keys: ks } = seen.current
+      if (cur.colw && aim.current < 0) run(el, cur, ks.length, aim, stopToward(left, laid.current, cur.colw, gapOf(el), cur.k))
+    }
+    /* окно программы теряет фокус, а врач под ним — нет: возврат в окно ряд не двигает */
+    let kept: Element | null = null
+    const onBlur = () => { kept = document.activeElement }
+    /* фокус приходит раньше, чем браузер сдвинет шапку: остановка — та же, что у щелчка по лицу */
+    const onFocus = (e: FocusEvent) => {
+      const back = kept === e.target
+      kept = null
+      if (back) return
+      const { r: cur, keys: ks } = seen.current
+      const i = Array.from(top.children).findIndex((c) => e.target instanceof Node && c.contains(e.target))
+      if (!cur.colw || i < 0) return
+      const { at, last } = posOf(el, cur, ks.length)
+      const base = aim.current >= 0 ? aim.current : at
+      const to = edgeStop(i, base, cur.k, ks.length, last)
+      if (to !== base) run(el, cur, ks.length, aim, to)
+    }
     el.addEventListener('scroll', onScroll, { passive: true })
     el.addEventListener('scrollend', settled)
+    top.addEventListener('scroll', onHead, { passive: true })
+    top.addEventListener('focusin', onFocus)
+    top.addEventListener('focusout', onBlur)
     return () => {
       el.removeEventListener('scroll', onScroll)
       el.removeEventListener('scrollend', settled)
+      top.removeEventListener('scroll', onHead)
+      top.removeEventListener('focusin', onFocus)
+      top.removeEventListener('focusout', onBlur)
     }
   }, [scroller, head])
 
   const go = (i: number, now = false) => {
     const el = scroller.current
-    const cur = seen.current.r
-    if (!el || !cur.colw) return
-    const nn = seen.current.keys.length, gap = gapOf(el), max = maxOf(el)
-    const to = Math.max(0, Math.min(lastStop(max, cur.colw, gap, nn, cur.k), i))
-    aim.current = to
-    slide(el, stopLeft(to, max, cur.colw, gap, nn, cur.k), now)
+    const { r: cur, keys: ks } = seen.current
+    if (el && cur.colw) run(el, cur, ks.length, aim, i, now)
   }
 
   const step = (d: number) => {
