@@ -6,7 +6,7 @@ import { CONTROL, hasControl, type Room } from './move'
 /** Доля Control рядом с одной основной дорожкой там, где визиты совпали. */
 export const CONTROL_SPLIT = 0.48
 /** Кромка Control вне совпадений: место, куда ставить второй визит. */
-export const CONTROL_EDGE_PX = 8
+export const CONTROL_EDGE_PX = 16
 /** Плитка Control не ниже этого даже на 10 минут: иначе фамилию не прочесть. */
 export const CONTROL_MIN_PX = 34
 /** Сколько высоты плитка теряет на зазоры сверху и снизу (`Block` канвы). */

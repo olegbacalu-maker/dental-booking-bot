@@ -6,7 +6,7 @@ import type { DashBlock, DashCanvasModel, DashColumn } from './dash'
 import { CONTROL_EDGE_PX, CONTROL_MIN_PX } from './controlLanes'
 import { CONTROL, type Drag, type Room } from './move'
 
-/* Вид Control на канве: колонка делится 52/48 только там, где плитки совпали; иначе Control — кромка 8 px.
+/* Вид Control на канве: колонка делится 52/48 только там, где плитки совпали; иначе Control — кромка 16 px.
    Геометрию решает `controlLanes` (своя проверка), здесь — что канва рисует и куда ведут щелчок и бросок. */
 
 const ONE: Room[] = [{ id: 'r-1', name: 'Cabinet 1' }, { id: CONTROL, name: 'Control', control: true }]
@@ -48,7 +48,7 @@ function canvas(blocks: DashBlock[], rooms: Room[] = ONE): DashCanvasModel {
 
 interface Hooks { onSlot: ReturnType<typeof vi.fn>; onHover: ReturnType<typeof vi.fn>; onDrop: ReturnType<typeof vi.fn> }
 
-/** Ячейка часа — 300×60 в (0, 0); колонка той же ширины: W = 292, кромка Control — x от 288 до 296. */
+/** Ячейка часа — 300×60 в (0, 0); колонка той же ширины: W = 292, кромка Control — x от 280 до 296. */
 function draw(model: DashCanvasModel, drag: Drag | null = null, hover = ''): Hooks & { rerender: (d: Drag | null, h?: string) => void } {
   const hooks = { onSlot: vi.fn(), onHover: vi.fn(), onDrop: vi.fn() }
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
@@ -96,13 +96,14 @@ function aimed(el: HTMLElement): { l: number; r: number; t: number; b: number } 
 }
 
 describe('вид Control: кромка и деление по времени', () => {
-  it('нет совпадений: основная — во всю ширину без кромки, Control — кромка 8 px весь день', () => {
+  it('нет совпадений: основная — во всю ширину без кромки, Control — кромка 16 px весь день', () => {
+    expect(CONTROL_EDGE_PX).toBe(16)
     draw(canvas([appt(1, '09:00', 60, { of: 1, col: 0 })]))
-    expect([left(blk(1)), width(blk(1))]).toEqual([{ f: 0, px: 4 }, { f: 1, px: -10 }])
+    expect([left(blk(1)), width(blk(1))]).toEqual([{ f: 0, px: 4 }, { f: 1, px: -2 - CONTROL_EDGE_PX }])
     const spans = Array.from(document.querySelectorAll<HTMLElement>('.gctl-span'))
     expect(spans.map((s) => s.classList.contains('split'))).toEqual([false])
     const edge = spans[0]!.querySelector<HTMLElement>('.gctl-edge')!
-    expect([left(edge), width(edge)]).toEqual([{ f: 1, px: -4 }, { f: 0, px: 8 }])
+    expect([left(edge), width(edge)]).toEqual([{ f: 1, px: 4 - CONTROL_EDGE_PX }, { f: 0, px: CONTROL_EDGE_PX }])
   })
 
   it('совпали: основная 52 %, Control 48 % — только на время цепочки; до и после — кромка', () => {
@@ -110,9 +111,12 @@ describe('вид Control: кромка и деление по времени', (
     expect(width(blk(1))).toEqual({ f: 0.52, px: -2 })
     expect([left(blk(2)), width(blk(2))]).toEqual([{ f: 0.52, px: 4 }, { f: 0.48, px: -2 }])
     // после цепочки — снова во всю ширину без кромки
-    expect(width(blk(3))).toEqual({ f: 1, px: -10 })
+    expect(width(blk(3))).toEqual({ f: 1, px: -2 - CONTROL_EDGE_PX })
     expect(Array.from(document.querySelectorAll('.gctl-span'), (s) => s.classList.contains('split')))
       .toEqual([true, false])
+    // штриховка одной ширины: вне совпадения её несёт сама кромка, в совпадении — panel.css по `--ctl-edge`
+    const [pair, free] = Array.from(document.querySelectorAll<HTMLElement>('.gctl-span'))
+    expect(pair!.style.getPropertyValue('--ctl-edge')).toBe(`${width(free!.querySelector('.gctl-edge')!).px}px`)
   })
 
   it('плитка Control на 10 минут — не ниже 34 px; основная — высотой сервера', () => {
@@ -125,20 +129,20 @@ describe('вид Control: кромка и деление по времени', (
     draw(canvas([appt(1, '09:00', 60, { of: 3 }), appt(2, '09:00', 60, { col: 1, of: 3, room_id: 'r-2' }),
       ctl(3, '09:15', 15, { col: 2, of: 3 }), appt(4, '11:00', 60, { col: 1, of: 3, room_id: 'r-2' })], TWO))
     expect([1, 2, 3].map((id) => +width(blk(id)).f.toFixed(4))).toEqual([0.3421, 0.3421, 0.3158])
-    // 11:00 — Control рядом нет: кабинеты делят W − 8 px пополам, кромка остаётся
-    expect([left(blk(4)), width(blk(4))]).toEqual([{ f: 0.5, px: 0 }, { f: 0.5, px: -6 }])
+    // 11:00 — Control рядом нет: кабинеты делят ширину без кромки пополам, кромка остаётся
+    expect([left(blk(4)), width(blk(4))]).toEqual([{ f: 0.5, px: 4 - CONTROL_EDGE_PX / 2 }, { f: 0.5, px: -2 - CONTROL_EDGE_PX / 2 }])
   })
 
   it('заметка стойки и неявка в одном кластере — обе в основной дорожке, не в полосе', () => {
     const note: DashBlock = { kind: 'note', id: 5, min: 540, dur: 60, busy: true, movable: true, top: 0, height: 1,
       col: 0, of: 4, title: 'Sterilizare', label: 'Sterilizare', text: 'Sterilizare' } as DashBlock
     draw(canvas([note, appt(6, '09:15', 60, { col: 1, of: 4, status: 'noshow', busy: false })]))
-    // правый край обеих — левее кромки Control (W − 8 px)
+    // правый край обеих — левее кромки Control
     for (const id of [5, 6]) {
       const [l, w] = [left(blk(id)), width(blk(id))]
-      expect(l.f + w.f + (l.px + w.px - 4) / 292, `блок ${id}`).toBeLessThanOrEqual(1 - 8 / 292 + 1e-9)
+      expect(l.f + w.f + (l.px + w.px - 4) / 292, `блок ${id}`).toBeLessThanOrEqual(1 - CONTROL_EDGE_PX / 292 + 1e-9)
     }
-    expect([left(blk(5)), left(blk(6))]).toEqual([{ f: 0, px: 4 }, { f: 0.5, px: 0 }])
+    expect([left(blk(5)), left(blk(6))]).toEqual([{ f: 0, px: 4 }, { f: 0.5, px: 4 - CONTROL_EDGE_PX / 2 }])
   })
 })
 
@@ -186,11 +190,11 @@ describe('щелчок, наведение и бросок у врача с Cont
     fireEvent.mouseMove(cell(9), { clientX: 294, clientY: 45 })
     expect(cell(9).hasAttribute('data-edge')).toBe(true)
     expect(cell(9).title).toBe('Control — a doua programare în paralel')
-    expect([cell(9).style.getPropertyValue('--fl'), cell(9).style.getPropertyValue('--flp')]).toEqual(['1', '-8'])
+    expect([cell(9).style.getPropertyValue('--fl'), cell(9).style.getPropertyValue('--flp')]).toEqual(['1', `${-CONTROL_EDGE_PX}`])
     fireEvent.mouseMove(cell(9), { clientX: 100, clientY: 45 })
     expect(cell(9).hasAttribute('data-edge')).toBe(false)
     expect(cell(9).hasAttribute('title')).toBe(false)
-    expect([cell(9).style.getPropertyValue('--fr'), cell(9).style.getPropertyValue('--frp')]).toEqual(['0', '8'])
+    expect([cell(9).style.getPropertyValue('--fr'), cell(9).style.getPropertyValue('--frp')]).toEqual(['0', `${CONTROL_EDGE_PX}`])
   })
 
   it('совпадение кончилось посреди часа: рамка кромки — кромка, а не половина колонки', () => {
@@ -245,7 +249,7 @@ describe('щелчок, наведение и бросок у врача с Cont
   it('пока визит в руке — дорожка Control целиком: плитки 52 %, бросок справа идёт в Control', async () => {
     const drag: Drag = { id: 1, dk: 'd2', min: 540, dur: 60, nm: 'Pacient1 Ion', room: 'r-1', grab: 0 }
     const h = draw(canvas([appt(1, '09:00', 60, { of: 1 }), appt(2, '10:30', 30, { of: 1 })]))
-    expect(width(blk(2))).toEqual({ f: 1, px: -10 })
+    expect(width(blk(2))).toEqual({ f: 1, px: -2 - CONTROL_EDGE_PX })
     h.rerender(drag)
     await act(async () => { await new Promise((r) => requestAnimationFrame(() => r(null))) })
     expect(width(blk(2))).toEqual({ f: 0.52, px: -2 })
@@ -261,7 +265,7 @@ describe('щелчок, наведение и бросок у врача с Cont
     const gd = document.querySelector('.gdrop') as HTMLElement
     expect([left(gd), width(gd)]).toEqual([{ f: 0.52, px: 4 }, { f: 0.48, px: -2 }])
     h.rerender(null)
-    expect(width(blk(2))).toEqual({ f: 1, px: -10 })
+    expect(width(blk(2))).toEqual({ f: 1, px: -2 - CONTROL_EDGE_PX })
   })
 
   it('метка кабинета — у плитки не уже 128 px: у узкой фамилия важнее метки', () => {

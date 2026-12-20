@@ -21,7 +21,7 @@ import { shownRange, useDocRow, useRowCap, type DocRow as RowState } from './doc
 import { DocRow } from './DocRow'
 import { cellAtY, CONTROL, dragOf, dropMinute, endOf, hasControl, hhmm, laneEdges, lanesOf, mainLanes, ROOM_TAG_W, roomTag, type CellRect,
   type Drag, type Occupies, type Room, type Target } from './move'
-import { controlLanes, isControlLane, laneAtCol, laneCss, laneVars, reach, spanAt as laneSpanAt, tileBox, wholeSpan,
+import { CONTROL_EDGE_PX, controlLanes, isControlLane, laneAtCol, laneCss, laneVars, reach, spanAt as laneSpanAt, tileBox, wholeSpan,
   type LaneBox, type LaneSpan, type LaneTileAt, type LaneX } from './controlLanes'
 
 /* Канва панели дня. Тащится любой блок с `movable` сервера: одни визиты отняли бы перенос блокировки обеда.
@@ -611,7 +611,8 @@ function CtlLanes({ geo, base }: { geo: CtlGeo; base: number }) {
   return (
     <>
       {geo.spans.map((s) => {
-        const v = { top: `calc(${(s.from - base) / 60}*var(--cell))`, height: `calc(${(s.to - s.from) / 60}*var(--cell))` }
+        const v = { top: `calc(${(s.from - base) / 60}*var(--cell))`, height: `calc(${(s.to - s.from) / 60}*var(--cell))`,
+          '--ctl-edge': `${CONTROL_EDGE_PX}px` } as React.CSSProperties
         const ctl = s.lanes.find(isControlLane)
         return (
           <span key={s.from} className={`gctl-span${s.split ? ' split' : ''}`} aria-hidden="true" style={v}>

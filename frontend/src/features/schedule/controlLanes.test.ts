@@ -59,7 +59,7 @@ const seen = (m: LaneModel, id: number, cell: number) => {
 }
 
 describe('края дорожек: деление и кромка', () => {
-  it('одна основная и Control: в делении 52/48, на кромке основная до W − 8 px', () => {
+  it('одна основная и Control: в делении 52/48, на кромке основная — до неё', () => {
     expect(geo(splitLanes(ONE))).toEqual([['r-1', 0, 0, 1 - CONTROL_SPLIT, 0], [CONTROL, 1 - CONTROL_SPLIT, 0, 1, 0]])
     expect(geo(edgeLanes(ONE))).toEqual([['r-1', 0, 0, 1, -CONTROL_EDGE_PX], [CONTROL, 1, -CONTROL_EDGE_PX, 1, 0]])
   })
@@ -203,18 +203,20 @@ describe('два кабинета и Control', () => {
   const tiles = [tile(1, '09:00', 60), tile(2, '09:00', 60, 'r-2'), ctl(3, '09:30', 15), tile(4, '11:00', 60, 'r-2')]
   const m = controlLanes(tiles, TWO, CELL_MIN, DAY)
 
-  it('в делении кабинеты и Control — 52 : 52 : 48; на кромке кабинеты делят W − 8 px', () => {
+  it('в делении кабинеты и Control — 52 : 52 : 48; на кромке кабинеты делят ширину без неё', () => {
     expect(spans(m)).toEqual(['08:00–09:00:edge', '09:00–10:08:split', '10:08–18:00:edge'])
     expect(geo(m.spans[1]!.lanes)).toEqual([['r-1', 0, 0, 0.3421, 0], ['r-2', 0.3421, 0, 0.6842, 0],
       [CONTROL, 0.6842, 0, 1, 0]])
-    expect(geo(m.spans[2]!.lanes)).toEqual([['r-1', 0, 0, 0.5, -4], ['r-2', 0.5, -4, 1, -8], [CONTROL, 1, -8, 1, 0]])
+    expect(geo(m.spans[2]!.lanes)).toEqual([['r-1', 0, 0, 0.5, -CONTROL_EDGE_PX / 2], ['r-2', 0.5, -CONTROL_EDGE_PX / 2, 1, -CONTROL_EDGE_PX],
+      [CONTROL, 1, -CONTROL_EDGE_PX, 1, 0]])
     whole(m)
   })
 
-  it('дорожка под курсором — по краям отрезка: кромка 8 px — Control', () => {
+  it('дорожка под курсором — по краям отрезка: кромка — Control', () => {
     const W = 300
     const edge = m.spans[2]!
-    expect([0, 145, 147, 291, 293, 299, 400].map((x) => laneAtX(edge, x, W))).toEqual([0, 0, 1, 1, 2, 2, 2])
+    const mid = (W - CONTROL_EDGE_PX) / 2, end = W - CONTROL_EDGE_PX
+    expect([0, mid - 1, mid + 1, end - 1, end + 1, 299, 400].map((x) => laneAtX(edge, x, W))).toEqual([0, 0, 1, 1, 2, 2, 2])
     const split = m.spans[1]!
     /* 52/152 · 300 = 102.6; 104/152 · 300 = 205.3 */
     expect([-5, 102, 103, 205, 206].map((x) => laneAtX(split, x, W))).toEqual([0, 0, 1, 1, 2])
@@ -230,8 +232,8 @@ describe('место плитки в отрезке', () => {
     /* завершённый и новый в основной дорожке: of = 2 дорожки × 2 одновременных */
     expect(box(tileBox(split, 1, 4))).toEqual([0.26, 0, 0.52, 0])
     const edge = { from: 0, to: 60, split: false, lanes: edgeLanes(ONE) }
-    expect(box(tileBox(edge, 0, 2))).toEqual([0, 0, 1, -8])
-    expect(box(tileBox(edge, 1, 4))).toEqual([0.5, -4, 1, -8])
+    expect(box(tileBox(edge, 0, 2))).toEqual([0, 0, 1, -CONTROL_EDGE_PX])
+    expect(box(tileBox(edge, 1, 4))).toEqual([0.5, -CONTROL_EDGE_PX / 2, 1, -CONTROL_EDGE_PX])
   })
 
   it('минута вне дня — не в отрезке', () => {

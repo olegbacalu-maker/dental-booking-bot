@@ -579,7 +579,7 @@
  .gcol .gctl-edge{position:absolute;top:0;bottom:0;border-left:1px dashed var(--line);
    background:repeating-linear-gradient(135deg,transparent 0 4px,var(--line2) 4px 5px)}
  .gcol .gctl-span.split .gctl-edge{border-left:0;background:none}
- .gcol .gctl-span.split .gctl-edge::after{content:'';position:absolute;top:0;bottom:0;right:0;width:8px;
+ .gcol .gctl-span.split .gctl-edge::after{content:'';position:absolute;top:0;bottom:0;right:0;width:var(--ctl-edge);
    border-left:1px dashed var(--line);background:repeating-linear-gradient(135deg,transparent 0 4px,var(--line2) 4px 5px)}
  /* рамка свободного отрезка — края дорожки в отрезке под курсором (`laneVars`); на кромке — сама кромка */
  .gcol[data-ctl] .gcell[data-free="part"]:hover::after,.gcol[data-ctl] .gcell[data-free="part"]:focus-visible::after{
