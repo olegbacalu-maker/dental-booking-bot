@@ -1100,7 +1100,7 @@ describe('ряд врачей: потолок, стрелки, полоса, п�
     expect(document.querySelector('.grow-track')!.getAttribute('aria-valuenow')).toBe('1')
   })
 
-  it('стрелка — ровно одна колонка; шапка едет за телом; второе нажатие до конца шага идёт от цели', () => {
+  it('стрелка — ровно одна колонка; шапка едет за телом, бегунок — transform-ом; второе нажатие до конца шага идёт от цели', () => {
     wide()
     showRow(many(8))
     const calls: number[] = []
@@ -1115,6 +1115,9 @@ describe('ряд врачей: потолок, стрелки, полоса, п�
     })
     expect(headRow().scrollLeft).toBe(2 * AREA / 4)
     expect(label()).toBe('Medici 3–6 din 9')
+    const thumb = document.querySelector<HTMLElement>('.grow-track i')!
+    expect(thumb.style.left).toBe('')
+    expect(Number(/translateX\(([\d.]+)%\)/.exec(thumb.style.transform)?.[1])).toBeCloseTo(50)
     expect(firstShown()).toBe('Medic3')
     expect(document.querySelector('.gh-doc.arr-r .nm a')!.textContent).toBe('Medic6')
     expect(document.querySelector('.grow-arr.l')!.getAttribute('title')).toBe('Medicul anterior: Medic2')

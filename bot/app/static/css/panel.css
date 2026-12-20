@@ -505,7 +505,9 @@
  .grow-arr svg{width:14px;height:14px}
  .grow-arr:hover{border-color:var(--teal);color:var(--teal-d)}
  .grow-arr:focus-visible{outline:none;box-shadow:var(--ring)}
- .gh-doc.arr-l .dc-top{padding-left:22px}
+ /* место под стрелку ‹ — у каждой шапки прокручиваемого ряда: у одной первой видимой оно переезжало бы к соседу
+    на каждом шаге, и фото с фамилией прыгали */
+ .gridcard.rolls .ghrow>.gh-doc:not(.strip) .dc-top{padding-left:22px}
  .gh-doc.arr-r .dc-top{padding-right:22px}
  /* край ряда, пока визит в руке: подпись липнет к окну, иначе на длинном дне она осталась бы над экраном */
  .grow-edge{position:absolute;top:0;bottom:0;width:34px;z-index:5;border-radius:var(--r-s);
@@ -522,7 +524,7 @@
  .grow-track{position:relative;flex:1;height:14px;cursor:pointer;touch-action:none;border-radius:var(--r-pill);
    background:linear-gradient(var(--line2),var(--line2)) center/100% 6px no-repeat}
  .grow-track:focus-visible{outline:none;box-shadow:var(--ring)}
- .grow-track i{position:absolute;top:4px;bottom:4px;border-radius:var(--r-pill);background:var(--teal)}
+ .grow-track i{position:absolute;top:4px;bottom:4px;left:0;border-radius:var(--r-pill);background:var(--teal)}
  /* врач, выбранный в ряду лиц (DocRow): колонка и шапка горят секунду контуром; рамка сдвинула бы содержимое,
     а у колонки контур закрыли бы ячейки часов — у неё слой поверх (ниже стрелок и краёв переноса) */
  .ghrow>.gh-doc{outline:2px solid transparent;outline-offset:-2px}

@@ -408,6 +408,8 @@ function RowBar({ docs, n, total }: { docs: RowState; n: number; total: number }
   const [x, y] = shownRange(first, k, n, total, docs.end)
   const label = `${T.medici} ${x}–${y} ${T.of} ${total}`
   const width = (k / (k + last)) * 100
+  /* бегунок едет transform-ом, в долях своей ширины: `left` двигал раскладку на каждом шаге ряда */
+  const shift = last ? ((at / last) * (100 - width) / width) * 100 : 0
   const stopOf = (cx: number) => {
     const r = track.current?.getBoundingClientRect()
     if (!r || r.width <= 0) return at
@@ -436,7 +438,7 @@ function RowBar({ docs, n, total }: { docs: RowState; n: number; total: number }
           e.preventDefault()
           go(to)
         }}>
-        <i style={{ width: `${width}%`, left: `${last ? (at / last) * (100 - width) : 0}%` }} />
+        <i style={{ width: `${width}%`, transform: `translateX(${shift}%)` }} />
       </div>
     </div>
   )

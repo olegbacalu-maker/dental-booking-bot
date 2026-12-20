@@ -2963,12 +2963,13 @@ class Run:
             sample = ("() => { const s = document.querySelector('.gscroll'), f = document.querySelector('.drow-frame');"
                       " return [s ? Math.round(s.scrollLeft) : -1, f ? getComputedStyle(f).transform : '',"
                       " document.querySelectorAll('.gcol.lit, .gh-doc.lit').length]; }")
-            # чей сдвиг: внутри сетки двигаются шапки и бегунок ряда (стрелки, полоса) — ряд лиц мерится снаружи
+            # чей сдвиг — словом: шапка врача (место под стрелку ‹), бегунок полосы, строка заголовка, прочее
             self.js("(() => { window.__rowls = []; if (window.__rowpo) window.__rowpo.disconnect();"
                     " window.__rowpo = new PerformanceObserver((l) => { for (const e of l.getEntries()) for (const s of e.sources || []) {"
                     " const n = s.node && (s.node.nodeType === 1 ? s.node : s.node.parentElement);"
-                    " window.__rowls.push(!n ? 'gone' : n.closest('.gridcard') ? 'grid' : n.closest('.dp-daynav') ? 'nav'"
-                    " : 'page:' + n.tagName.toLowerCase() + '.' + String(n.className).trim().split(/\\s+/).join('.')); } });"
+                    " window.__rowls.push(!n ? 'gone' : n.closest('.gh-doc') ? 'head' : n.closest('.grow-track') ? 'thumb'"
+                    " : n.closest('.dp-daynav') ? 'nav'"
+                    " : n.tagName.toLowerCase() + '.' + String(n.className).trim().split(/\\s+/).join('.')); } });"
                     " window.__rowpo.observe({ type: 'layout-shift', buffered: false }); return 1 })()")
             d = self.tap(target, 1.7, sample, scroll=False, before=True)
             moved = json.loads(self.js("(() => { window.__rowpo.disconnect(); return JSON.stringify(window.__rowls) })()"))
@@ -2990,9 +2991,8 @@ class Run:
                     f"ряд лиц: колонка и шапка загораются и гаснут переходом (горело кадров {lit.count(2)},"
                     f" в конце {lit[-1:]}, переходов {len(glow)})")
             own = [r["name"] for r in d["res"] if "/api/schedule/live" not in r["name"]]
-            out = [m for m in moved if m != "grid"]
-            self.ok(not own and not out, f"ряд лиц: без своих запросов ({own[:2]}) и без сдвигов вне сетки ({out[:3]};"
-                                         f" в сетке — {moved.count('grid')} узлов шапок и бегунка ряда)")
+            self.ok(not own and not moved, f"ряд лиц: без своих запросов ({own[:2]}) и без сдвигов раскладки"
+                                           f" ({sorted(set(moved))[:4]}, узлов {len(moved)})")
 
             self.move_to(5, 5)
             time.sleep(0.4)
@@ -3501,6 +3501,12 @@ PAIRS = [
     ("row", "колонка гаснет без перехода", {"css": ".gscroll>.gcol::after{transition:none !important}"}),
     ("row", "лица ряда пульсируют в покое", {"css": "@keyframes mc-row{50%{opacity:.8}}.drow-av{animation:mc-row 1s infinite}"}),
     ("row", "подсветка сдвигает ряд лиц в строке заголовка", {"css": "body:has(.gcol.lit) .drow{margin-top:8px}"}),
+    ("row", "место под стрелку переезжает к первому видимому",
+     {"css": ".gridcard.rolls .ghrow>.gh-doc:not(.arr-l) .dc-top{padding-left:4px !important}"}),
+    ("row", "бегунок ряда едет раскладкой", {"js": "new MutationObserver(() => { const i = document.querySelector('.grow-track i');"
+                                             " const m = i && /translateX\\(([-\\d.e]+)%\\)/.exec(i.style.transform); if (!m) return;"
+                                             " i.style.transform = ''; i.style.left = (parseFloat(m[1]) * parseFloat(i.style.width) / 100) + '%';"
+                                             " }).observe(document, { subtree: true, attributes: true, attributeFilter: ['style'] });"}),
     ("answer", "галочка «Vin» без движения", {"css": ".gappt.vin .gvin{animation:none !important}"}),
     ("answer", "плашка ответа без затухания", {"css": ".toastbox .dp-ans-w{transition:none !important}"}),
     ("status", "вид выключенной кнопки без задержки", {"css": ".savebtn.ag-next:disabled,.dk-btn:disabled,.dp-free-btn:disabled{transition:none !important}"}),
