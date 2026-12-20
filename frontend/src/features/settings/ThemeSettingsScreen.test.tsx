@@ -48,6 +48,11 @@ const THEME: ThemeData = {
     { key: 'auto', label: 'Automat' }, { key: '3', label: '3' }, { key: '4', label: '4' },
     { key: '5', label: '5' }, { key: '6', label: '6' },
   ],
+  tile_fill: 'service',
+  fill_modes: [
+    { key: 'service', label: 'După serviciu', hint: 'ce lucrare e' },
+    { key: 'status', label: 'După stare', hint: 'unde e pacientul' },
+  ],
 }
 
 const ok = <T,>(data: T, code = '', text = ''): ApiResult<T> => ({ data, code, text, tone: 'ok' })
@@ -66,6 +71,7 @@ afterEach(() => {
   document.documentElement.removeAttribute('data-card')
   document.documentElement.removeAttribute('data-odo')
   document.documentElement.removeAttribute('data-cols')
+  document.documentElement.removeAttribute('data-fill')
 })
 
 describe('ThemeSettingsScreen', () => {
@@ -109,7 +115,7 @@ describe('ThemeSettingsScreen', () => {
     expect(await screen.findByText('Aspectul clinicii a fost salvat')).toBeTruthy()
     expect(post).toHaveBeenCalledWith('/settings/theme', {
       style: 'calm', primary: '#7C3AED', custom: '#0E9F8A', logo_topbar: false, menu: 'brand', font: 'inter',
-      card: 'name', odo_btn: 'hover', cols: 'auto',
+      card: 'name', odo_btn: 'hover', cols: 'auto', tile_fill: 'service',
     })
   })
 
@@ -129,7 +135,7 @@ describe('ThemeSettingsScreen', () => {
     expect(await screen.findByText('Aspectul salvat')).toBeTruthy()
     expect(post).toHaveBeenCalledWith('/settings/theme', {
       style: 'modern', primary: '#0E9F8A', custom: '#0E9F8A', logo_topbar: false, menu: 'neutral', font: 'system',
-      card: 'name', odo_btn: 'hover', cols: 'auto',
+      card: 'name', odo_btn: 'hover', cols: 'auto', tile_fill: 'service',
     })
   })
 
@@ -201,6 +207,36 @@ describe('ThemeSettingsScreen', () => {
     }
   })
 
+  it('заливка плитки: два варианта из ответа, образцы, выбор уезжает в сохранение и сразу ложится атрибутом документа', async () => {
+    get.mockResolvedValueOnce(ok(THEME))
+    document.documentElement.dataset.fill = 'service'
+    open()
+    await screen.findByText('Modern')
+    expect(screen.getByText('Culoarea programărilor')).toBeTruthy()
+    const group = [...document.querySelectorAll<HTMLInputElement>('input[name="tile_fill"]')]
+    expect(group.map((i) => [i.type, i.value, i.checked])).toEqual([['radio', 'service', true], ['radio', 'status', false]])
+    expect(screen.getByText('După stare')).toBeTruthy()
+    /* образец «după stare» — квадраты легенды сетки: не sunat (пунктир), confirmat, în cabinet */
+    const box = (v: string) => document.querySelector(`input[name="tile_fill"][value="${v}"]`)!.nextElementSibling!
+    expect([...box('status').querySelectorAll('.dp-fill-sq')].map((i) => i.className))
+      .toEqual(['dp-fill-sq f-nec', 'dp-fill-sq f-conf', 'dp-fill-sq f-cab'])
+    expect(box('service').querySelectorAll('.dp-fill-sq').length).toBe(0)
+    const hint = screen.getByText(/Pentru toată clinica/).textContent ?? ''
+    expect(hint).toContain('Săptămâna')
+    expect(hint).toContain('Urgent')
+    for (const v of ['status', 'service']) {
+      const was = document.documentElement.dataset.fill
+      post.mockResolvedValueOnce(ok({ ...THEME, tile_fill: v }, 'ok_theme', `Salvat ${v}`))
+      fireEvent.click(document.querySelector(`input[name="tile_fill"][value="${v}"]`)!)
+      /* до сохранения сетки этой вкладки остаются как были */
+      expect(document.documentElement.dataset.fill).toBe(was)
+      fireEvent.click(screen.getByRole('button', { name: 'Salvează' }))
+      expect(await screen.findByText(`Salvat ${v}`)).toBeTruthy()
+      expect(post).toHaveBeenLastCalledWith('/settings/theme', expect.objectContaining({ tile_fill: v }))
+      expect(document.documentElement.dataset.fill).toBe(v)
+    }
+  })
+
   it('логотип: загрузка multipart, галочка шапки, удаление', async () => {
     get.mockResolvedValueOnce(ok(THEME))
     postForm.mockResolvedValueOnce(ok({ ...THEME, logo: '/clinic-logo?v=1' }, 'ok_logo', 'Logo salvat'))
@@ -218,7 +254,7 @@ describe('ThemeSettingsScreen', () => {
     expect(await screen.findByText('Aspectul salvat')).toBeTruthy()
     expect(post).toHaveBeenCalledWith('/settings/theme', {
       style: 'modern', primary: '#0E9F8A', custom: '#0E9F8A', logo_topbar: true, menu: 'brand', font: 'inter',
-      card: 'name', odo_btn: 'hover', cols: 'auto',
+      card: 'name', odo_btn: 'hover', cols: 'auto', tile_fill: 'service',
     })
     /* удаление логотипа спрашивает; без хоста окна — через confirm браузера */
     vi.spyOn(window, 'confirm').mockReturnValueOnce(true)

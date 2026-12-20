@@ -374,6 +374,24 @@ describe('день журнала: чтение', () => {
     await show()
     expect(line()).toBeNull()
   })
+
+  it('«După stare»: строка стадий со словами и числами — над сеткой, квадратов главной здесь нет; по услуге — ничего', async () => {
+    get.mockResolvedValue(ok({ ...MODEL, canvas: { ...CANVAS, fill: [
+      { key: 'nec', label: 'programată' }, { key: 'conf', label: 'confirmată' }] } }))
+    await show()
+    expect(document.querySelector('.dp-fill-lgd')).toBeNull()
+    cleanup()
+    document.documentElement.dataset.fill = 'status'
+    try {
+      await show()
+      const lgd = document.querySelector('.dp-fill-lgd')
+      expect(lgd?.nextElementSibling?.classList.contains('dp-daymain')).toBe(true)
+      expect(Array.from(lgd?.querySelectorAll('.lg') ?? [], (i) => i.textContent)).toEqual(['programată 0', 'confirmată 0'])
+      expect(document.querySelector('.dp-fill-dots')).toBeNull()
+    } finally {
+      document.documentElement.removeAttribute('data-fill')
+    }
+  })
 })
 
 /* Факты карточки визита (`extras`) приходят ТОЛЬКО в модели дня одного врача; календарь кнопкой

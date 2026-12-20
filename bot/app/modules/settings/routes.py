@@ -629,12 +629,16 @@ def _val_theme(data: dict) -> dict:
     cols = theme.current()["cols"] if cols is None else theme.cols_mode(cols)
     if cols is None:
         raise ValueError("cols")
+    fill = data.get("tile_fill")
+    fill = theme.current()["tile_fill"] if fill is None else theme.fill_mode(fill)
+    if fill is None:
+        raise ValueError("tile_fill")
     # галочка «логотип в шапке» приходит ИЗ ФОРМЫ каждый раз (флажок на
     # странице всегда нарисован, когда есть логотип): нет поля = снята
     return {"style": style, "primary": theme.to_hex(rgb),
             "menu": menu, "font": font, "card": card,
             "logo": keep if keep in theme.LOGO_NAMES.values() else None,
-            "logo_topbar": bool(data.get("logo_topbar")), "odo_btn": odo, "cols": cols}
+            "logo_topbar": bool(data.get("logo_topbar")), "odo_btn": odo, "cols": cols, "tile_fill": fill}
 
 
 def _val_hours(data: dict) -> dict:

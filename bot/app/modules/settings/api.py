@@ -695,6 +695,9 @@ def _theme_data() -> dict:
                       for k, v in theme.ODO_LABEL.items()],
         "cols": th["cols"],
         "cols_modes": [{"key": k, "label": v} for k, v in theme.COLS_LABEL.items()],
+        "tile_fill": th["tile_fill"],
+        "fill_modes": [{"key": k, "label": v[0], "hint": v[1]}
+                       for k, v in theme.FILL_LABEL.items()],
         "logo_max_mb": theme.LOGO_MAX // (1024 * 1024),
     }
 
@@ -721,7 +724,7 @@ async def api_theme_palette(request: Request, c: str = "", style: str = ""):
 
 @router.post("/api/settings/theme")
 async def api_theme_save(request: Request):
-    """Поля темы (`style`, `primary`/`custom`, `menu`, `font`, `card`, `logo_topbar`, `odo_btn`, `cols`) — `_val_theme`."""
+    """Поля темы (`style`, `primary`/`custom`, `menu`, `font`, `card`, `logo_topbar`, `odo_btn`, `cols`, `tile_fill`) — `_val_theme`."""
     if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     body = await api_body(request)
@@ -734,9 +737,10 @@ async def api_theme_save(request: Request):
             "menu": str(body.get("menu") or ""), "font": str(body.get("font") or ""),
             "card": str(body.get("card") or ""),
             "logo_topbar": bool(body.get("logo_topbar")),
-            "odo_btn": body.get("odo_btn"), "cols": body.get("cols")}))
+            "odo_btn": body.get("odo_btn"), "cols": body.get("cols"), "tile_fill": body.get("tile_fill")}))
     except ValueError as e:
-        field = str(e) if str(e) in ("style", "primary", "menu", "font", "card", "odo_btn", "cols") else ""
+        field = str(e) if str(e) in ("style", "primary", "menu", "font", "card", "odo_btn", "cols",
+                                     "tile_fill") else ""
         return msg_json(False, "bad_set", status=422, field=field)
     except (KeyError, TypeError):
         return msg_json(False, "bad_set", status=422)

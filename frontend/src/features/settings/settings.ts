@@ -239,6 +239,9 @@ export interface ThemeData {
   /** Врачей в ряд на сетках: auto | 3–6. */
   cols: string
   cols_modes: { key: string; label: string }[]
+  /** Заливка плитки на сетках: service | status. */
+  tile_fill: string
+  fill_modes: ThemeCard[]
   logo_max_mb: number
 }
 
@@ -253,6 +256,7 @@ export interface ThemeForm {
   card: string
   odo_btn: string
   cols: string
+  tile_fill: string
 }
 
 export interface UserRow {

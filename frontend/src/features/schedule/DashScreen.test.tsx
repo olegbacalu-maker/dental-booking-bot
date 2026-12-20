@@ -184,6 +184,22 @@ describe('панель дня — экран целиком', () => {
     expect(document.querySelector('.desk')?.textContent).toContain('Dr. Ion')
   })
 
+  it('«După stare»: квадраты стадий — сразу за «Zi · Săptămâna», строки слов на главной нет', async () => {
+    const m = model()
+    vi.stubGlobal('fetch', vi.fn(async () => reply(200,
+      { ...m, canvas: { ...m.canvas, fill: [{ key: 'conf', label: 'confirmată' }] } })))
+    document.documentElement.dataset.fill = 'status'
+    try {
+      await show()
+      const dots = document.querySelector('.dp-daynav > .dp-fill-dots')
+      expect(dots?.previousElementSibling?.classList.contains('dp-seg')).toBe(true)
+      expect(dots?.querySelector('.dp-fill-sq')?.getAttribute('title')).toBe('confirmată · 0')
+      expect(document.querySelector('.dp-fill-lgd')).toBeNull()
+    } finally {
+      document.documentElement.removeAttribute('data-fill')
+    }
+  })
+
   it('отметка звонка — командой панели без состояния, потом опрос канала', async () => {
     const f = vi.fn(async (url: string) => (String(url).includes('/desk/call/')
       ? cmdReply('', '')

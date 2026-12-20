@@ -10,6 +10,7 @@ import type { DashAppt, DashBlock, DashCanvasModel, DashColumn } from './dash'
 import { CALL_WORDS } from './desk'
 import type { VisitDoc, VisitFacts } from './day'
 import { DocPen, FactCols, FactStrip } from './FactCols'
+import { useTileFill } from './tileFill'
 import { settleTile, useTileFx } from './tileFx'
 import { freeSpans, hourLabel, spanAt, startIn, type FreeSpan } from './slot'
 import { freeFrom, freeStart } from './free'
@@ -858,6 +859,8 @@ function ApptBlock(
   const wait = block.wait_since ? waitLabel(block.wait_since, waitTick) : null
   const bg = done ? 'var(--line2)' : block.bg
   const bar = done ? 'var(--grey)' : block.bar
+  /* «După stare»: стадия — атрибутом, не классом (класс стёр бы ступени замера); цвет красит panel.css */
+  const stage = useTileFill() === 'status' ? block.fill ?? '' : ''
   const ck = done && <span className="gck" role="img" aria-label={block.status_label} title={block.status_label}><Icon name="check" /></span>
   const sp = block.name.indexOf(' ')
   const nm = sp > 0
@@ -872,9 +875,9 @@ function ApptBlock(
   const nest = (n: React.ReactNode, on: unknown) => (on ? <span className="vf-nm">{n}</span> : n)
   return (
     <div className={`gappt${block.status === 'noshow' ? ' noshow' : ''}${done ? ' done' : ''}${urgent ? ' urg' : ''}${facts ? ' has-vf' : ''}${pen ? ' has-pen' : ''}${fx}`}
-      data-appt={block.id} data-st={block.status}
-      style={{ ...pos, background: bg,
-        '--bar': bar, '--tile': bg } as React.CSSProperties}
+      data-appt={block.id} data-st={block.status} data-fill={stage || undefined}
+      style={{ ...pos, ...(stage ? {} : { background: bg,
+        '--bar': bar, '--tile': bg }) } as React.CSSProperties}
       title={block.comment ? `${block.title}\n${T.comment}: ${block.comment}` : block.title}
       onClick={(e) => { noteOrigin(e.currentTarget); onCard(block.id) }}
       onContextMenu={(e) => { e.preventDefault(); onCardMenu?.(block.id, e.clientX, e.clientY) }}

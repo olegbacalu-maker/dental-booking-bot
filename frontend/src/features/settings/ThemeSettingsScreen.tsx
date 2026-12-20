@@ -26,6 +26,11 @@ const T = {
     'Câți medici se văd unul lângă altul pe panoul principal și în Programări; la ceilalți se ajunge cu ' +
     'săgețile de lângă antete. „Automat” alege după lățimea ecranului. Coloanele nu se îngustează sub o ' +
     'lățime ușor de citit: dacă numărul ales nu încape pe ecran, se văd câți încap.',
+  fill: 'Culoarea programărilor',
+  fillHint:
+    'Pentru toată clinica, pe panoul principal și în Programări. Cu „După stare”, deasupra grilei din Programări ' +
+    'se vede câte programări are fiecare stare, iar pe panoul principal — pătrățele colorate lângă „Săptămâna”: ' +
+    'numele și numărul apar când treceți cu mouse-ul. Eticheta roșie „Urgent” rămâne în ambele moduri.',
   color: 'Culoare principală',
   customTitle: 'Culoare personalizată',
   hint:
@@ -58,6 +63,7 @@ function formOf(d: ThemeData): ThemeForm {
     card: d.card,
     odo_btn: d.odo_btn,
     cols: d.cols,
+    tile_fill: d.tile_fill,
   }
 }
 
@@ -76,6 +82,13 @@ function OdoSample({ kind }: { kind: string }) {
       {kind !== 'off' && <Icon name="tooth" />}
     </span>
   )
+}
+
+/** Образец заливки — три плитки: по услуге палочкой цвета работы, по стадии — квадратами легенды сетки. */
+function FillSample({ kind }: { kind: string }) {
+  return kind === 'status'
+    ? <span className="fl">{['nec', 'conf', 'cab'].map((k) => <i key={k} className={`dp-fill-sq f-${k}`} />)}</span>
+    : <span className="fl">{['g', 'b', 'v'].map((k) => <i key={k} className={`sv ${k}`} />)}</span>
 }
 
 /** Живой предпросмотр: переменные :root — ровно те, что сервер посчитал. */
@@ -156,6 +169,7 @@ export function ThemeSettingsScreen({ navigate = defaultNavigate }: Props) {
       document.documentElement.dataset.card = r.data.card
       document.documentElement.dataset.odo = r.data.odo_btn
       document.documentElement.dataset.cols = r.data.cols
+      document.documentElement.dataset.fill = r.data.tile_fill
       /* полоса меню окна Tauri — в новый цвет клиники сразу, не со следующего
          документа (без оболочки — ничего) */
       shellCtxChanged()
@@ -313,6 +327,22 @@ export function ThemeSettingsScreen({ navigate = defaultNavigate }: Props) {
               ))}
             </div>
             <p className="hint">{T.colsHint}</p>
+
+            <h3 className="th-h">{T.fill}</h3>
+            <div className="th-opts">
+              {data.fill_modes.map((o) => (
+                <label key={o.key} className="th-opt">
+                  <input type="radio" name="tile_fill" value={o.key} checked={f.tile_fill === o.key}
+                    disabled={busy} onChange={() => change({ tile_fill: o.key })} />
+                  <span className="th-box">
+                    <FillSample kind={o.key} />
+                    <span>{o.label}</span>
+                  </span>
+                  <small>{o.hint}</small>
+                </label>
+              ))}
+            </div>
+            <p className="hint">{T.fillHint}</p>
 
             <h3 className="th-h">{T.color}</h3>
             <div className="th-colors">

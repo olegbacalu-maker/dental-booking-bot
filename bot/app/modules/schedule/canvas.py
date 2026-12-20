@@ -5,6 +5,7 @@ from datetime import date, datetime
 
 from ... import db
 from ... import engine as eng
+from ...core.labels import FILL_LEGEND
 from ...core.layout import LIVE_STATUSES, STATUS_LABEL, _initials
 from ...core.visits import _doc_hue, photo_url
 from . import day as pday
@@ -341,4 +342,6 @@ def model(d: date, rows: list, cards: dict | None, colors, only: str = "") -> di
         "hours": [{"h": h, "label": f"{h:02d}:00", "now": h == nh} for h in hours],
         "bands": {"top": _band(band_l), "bottom": _band(band_r)},
         "columns": cols,
+        # слова легенды «După stare» — из словаря статусов, по порядку стадий
+        "fill": FILL_LEGEND,
     }

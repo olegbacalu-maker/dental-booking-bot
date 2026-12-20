@@ -837,3 +837,122 @@ def suite_row_cols(res: Result) -> None:
         with srv as s:
             html = Client(s.url).login().get("/admin").body
             res.check(f"профиль с cols={old!r}: документ", f'data-cols="{want}"' in html, True)
+
+
+def suite_tile_fill(res: Result) -> None:
+    """Заливка плитки на сетках: service | status в профиле, документе и ответе экрана; обновление — «по услуге»."""
+    with Server() as s:
+        c = Client(s.url).login()
+
+        def fill_attr() -> str:
+            m = re.search(r'<html[^>]* data-fill="([a-z]*)"', c.get("/admin").body)
+            return m.group(1) if m else "нет атрибута"
+
+        def screen():
+            return json.loads(c.get("/api/settings/theme").body)["data"]
+
+        res.check("в профиле поля нет (засев проверки честный)", "tile_fill" in _theme_of(s.clinic), False)
+        res.check("без поля — по услуге: документ и экран вида", (fill_attr(), screen()["tile_fill"]),
+                  ("service", "service"))
+        res.check("экран вида получает выбор по порядку, с подписью и пояснением",
+                  [(o["key"], o["label"], bool(o["hint"])) for o in screen()["fill_modes"]],
+                  [("service", "După serviciu", True), ("status", "După stare", True)])
+
+        base = {"style": "calm", "primary": "#7C3AED", "custom": "", "card": "time", "odo_btn": "off", "cols": "4"}
+        for sent in ("status", "service", "status"):
+            r = c.post_json("/api/settings/theme", {**base, "tile_fill": sent})
+            res.check(f"сохранено {sent!r}: ответ, профиль, документ",
+                      (r.msg, json.loads(r.body)["data"]["tile_fill"], _theme_of(s.clinic).get("tile_fill"), fill_attr()),
+                      ("ok_theme", sent, sent, sent))
+
+        c.post_json("/api/settings/theme", base)
+        res.check("без поля в теле прежний выбор цел", _theme_of(s.clinic).get("tile_fill"), "status")
+        r = c.post_json("/api/settings/theme", {**{k: v for k, v in base.items() if k != "cols"}, "tile_fill": "service"})
+        res.check("выбор заливки без поля врачей в ряд: тот цел", (r.msg, _theme_of(s.clinic).get("cols")), ("ok_theme", "4"))
+        c.post_json("/api/settings/theme", {**base, "tile_fill": "status"})
+        for alien in ("", "Status", "După stare", True, ["status"], 1):
+            r = c.post_json("/api/settings/theme", {**base, "tile_fill": alien})
+            res.check(f"чужое значение {alien!r} — отказ с полем", (r.msg, json.loads(r.body).get("field")),
+                      ("bad_set", "tile_fill"))
+        res.check("после отказа выбор цел", _theme_of(s.clinic).get("tile_fill"), "status")
+
+        r = c.post_file("/api/settings/theme/logo", "file", "logo.png", PNG)
+        res.check("замена логотипа не трогает заливку", (r.msg, _theme_of(s.clinic).get("tile_fill")), ("ok_logo", "status"))
+        c.post_json("/api/settings/theme/logo/delete", {})
+        res.check("удаление логотипа не трогает заливку", _theme_of(s.clinic).get("tile_fill"), "status")
+
+    for old, want in (("status", "status"), (True, "service"), ("culoare", "service")):
+        srv = Server()
+        cfg = json.loads(srv.clinic.read_text(encoding="utf-8"))
+        cfg["theme"] = {**(cfg.get("theme") or {}), "tile_fill": old}
+        srv.clinic.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+        with srv as s:
+            html = Client(s.url).login().get("/admin").body
+            res.check(f"профиль с tile_fill={old!r}: документ", f'data-fill="{want}"' in html, True)
+
+
+_STAGES = r"""
+import json, sys
+sys.path.insert(0, r"{bot}")
+from app.core.labels import CALL_LABEL, FILL_OF_VIEW, STATUS_LABEL, status_view
+views = {{status_view(s, c)[0] for s in STATUS_LABEL for c in ("", *CALL_LABEL)}}
+print("@@" + json.dumps({{"views": sorted(views), "stages": FILL_OF_VIEW}}))
+"""
+
+
+def suite_tile_stage(res: Result) -> None:
+    """Стадия плитки «După stare»: ключ блока канвы и строки дня — по слову статуса и звонку; легенда — словами сервера."""
+    from datetime import timedelta
+
+    from harness import add_appt, appt_id, clinic_today, day_model, panel_live
+
+    p = subprocess.run([str(PYTHON), "-c", _STAGES.format(bot=str(BOT))], capture_output=True, text=True,
+                       encoding="utf-8", cwd=str(BOT))
+    if "@@" not in p.stdout:
+        res.failed.append(("набор стадий не запустился", p.stderr[-1500:]))
+        return
+    got = json.loads(p.stdout.split("@@", 1)[1])
+    res.check("у каждого вида живого визита есть стадия; у отменённого — нет",
+              sorted(v for v in got["views"] if v not in got["stages"]), ["cancelled"])
+    res.check("«nu răspunde» и «nu poate veni» — одна стадия «требует звонка»",
+              (got["stages"]["noanswer"], got["stages"]["cant"]), ("pb", "pb"))
+
+    day = clinic_today() + timedelta(days=1)
+    while day.weekday() >= 5:
+        day += timedelta(days=1)
+    day = day.isoformat()
+    # имя, врач, час, шаги статуса по рёбрам матрицы, отметка звонка стойкой, ожидаемая стадия
+    plan = [("Stadiu Nesunat", "d2", "10:00", (), "", "nec"),
+            ("Stadiu Nuraspunde", "d2", "11:00", (), "noanswer", "pb"),
+            ("Stadiu Confirmat", "d2", "12:00", (), "ok", "conf"),
+            ("Stadiu Venit", "d2", "13:00", ("waiting",), "", "ven"),
+            ("Stadiu Cabinet", "d3", "10:00", ("waiting", "arrived"), "", "cab"),
+            ("Stadiu Final", "d3", "11:00", ("waiting", "arrived", "done"), "", "fin"),
+            ("Stadiu Absent", "d3", "12:00", ("noshow",), "", "nu"),
+            ("Stadiu Anulat", "d3", "13:00", ("cancelled",), "", "")]
+    with Server() as s:
+        c = Client(s.url).login()
+        for i, (name, dk, hh, steps, call, _) in enumerate(plan):
+            r = add_appt(c, day, hh, name, f"06970{i:04d}", doctor=dk)
+            if not res.check(f"якорь: «{name}» записан", r.msg, "ok"):
+                return
+            aid = appt_id(c, day, name)
+            for to in steps:
+                res.check(f"«{name}» → {to}", c.post_json(f"/api/schedule/appointments/{aid}/status", {"to": to}).status, 200)
+            if call:
+                c.post_json(f"/api/schedule/desk/call/{aid}?screen=panel", {"result": call})
+
+        m = day_model(c, day)
+        res.check("якорь: отменённая есть в списке дня",
+                  any(r["name"] == "Stadiu Anulat" and r["status"] == "cancelled" for r in m["list"]), True)
+        blocks = {b["name"]: b.get("fill") for col in m["canvas"]["columns"] for b in col["blocks"] if b["kind"] == "appt"}
+        res.check("блок канвы «Programări» — та же стадия; отменённой на канве нет",
+                  {n: blocks.get(n) for n, *_ in plan}, {n: (want or None) for n, *_, want in plan})
+        live = panel_live(c, day)["canvas"]
+        res.check("канва живой главной того же дня — те же стадии и та же легенда",
+                  ({b["name"]: b.get("fill") for col in live["columns"] for b in col["blocks"] if b["kind"] == "appt"},
+                   live.get("fill")), (blocks, m["canvas"].get("fill")))
+        res.check("легенда — семь стадий по порядку, слова — из словаря статусов и звонка",
+                  [(f["key"], f["label"]) for f in m["canvas"].get("fill") or []],
+                  [("nec", "programată"), ("pb", "nu răspunde / nu poate veni"), ("conf", "confirmată"),
+                   ("ven", "a venit"), ("cab", "în cabinet"), ("fin", "finalizată"), ("nu", "nu a venit")])

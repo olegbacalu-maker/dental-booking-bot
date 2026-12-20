@@ -11,6 +11,7 @@ import type { FormService, NewAppt, NewNote, NoteView, VisitCardView, VisitDoc }
 import type { CallMark, CallResult, Desk } from './desk'
 import { CONTROL, dragOf, type Drag, type Occupies, type Room } from './move'
 import type { Slot, SlotFormView } from './slot'
+import type { FillKey } from './tileFill'
 
 /** Полоска «закрыто» вместо срезанных крайних часов. */
 export interface DashBand {
@@ -85,6 +86,8 @@ export interface DashAppt extends BlockBase {
   clickable: boolean
   bg: string
   bar: string
+  /** Стадия для заливки «După stare» (`core.visits.fill_fields`); старый сервер ключа не шлёт. */
+  fill?: FillKey | ''
   /** Только отметка времени: минуты считает браузер, иначе строка меняла бы отпечаток каждую минуту. */
   wait_since: number | null
 }
@@ -130,6 +133,8 @@ export interface DashCanvasModel {
   hours: { h: number; label: string; now: boolean }[]
   bands: { top: DashBand | null; bottom: DashBand | null }
   columns: DashColumn[]
+  /** Слова легенды «După stare» по порядку стадий (`labels.FILL_LEGEND`); у пустого дня ключа нет. */
+  fill?: { key: FillKey; label: string }[]
 }
 
 

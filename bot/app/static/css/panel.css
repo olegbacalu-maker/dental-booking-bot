@@ -862,6 +862,34 @@
    html .gcol .gappt.gappt.gappt.slim.pen-corner:not(.tiny):not(.gnote){padding-right:22px}
    html .gcol .gappt.gappt.gappt.slim.pen-corner:not(.tiny):not(.thin):not(.gnote):has(> .stt){padding-right:42px}
  }
+ /* «După stare»: `--tile` сплошной — его берут фоны значков поверх плитки; штриховка неявки — `--fill-bg` */
+ .gappt[data-fill],.dp-fill-sq{--fill-c:var(--grey);--tile:var(--panel)}
+ .gappt[data-fill]{--bar:var(--fill-c);background:var(--fill-bg,var(--tile))}
+ :is(.gappt[data-fill="pb"],.dp-fill-sq.f-pb){--fill-c:var(--amber)}
+ :is(.gappt[data-fill="conf"],.dp-fill-sq.f-conf){--fill-c:var(--blue);--tile:var(--blue-soft)}
+ :is(.gappt[data-fill="ven"],.dp-fill-sq.f-ven){--fill-c:var(--violet);--tile:color-mix(in srgb,var(--violet) 13%,var(--panel))}
+ :is(.gappt[data-fill="cab"],.dp-fill-sq.f-cab){--fill-c:var(--green-t);--tile:var(--green-t)}
+ :is(.gappt[data-fill="fin"],.dp-fill-sq.f-fin){--fill-c:color-mix(in srgb,var(--grey) 55%,var(--panel))}
+ :is(.gappt[data-fill="nu"],.dp-fill-sq.f-nu){--fill-c:var(--red);--tile:var(--red-soft);
+   --fill-bg:repeating-linear-gradient(135deg,var(--red-soft) 0 5px,color-mix(in srgb,var(--red) 14%,var(--panel)) 5px 9px)}
+ .gappt[data-fill="nec"],.gappt[data-fill="pb"]{outline:1.5px dashed var(--fill-c);outline-offset:-1.5px}
+ /* Control в этом виде узнают по «C»: пунктир у него, как у всех, значит «не подтверждён» */
+ .gappt.gctl[data-fill]:not([data-fill="nec"]):not([data-fill="pb"]){outline:none}
+ .gappt[data-fill="cab"]{--bar:color-mix(in srgb,var(--on-solid) 80%,transparent);background:var(--green-t);color:var(--on-solid)}
+ .gappt[data-fill="cab"] :is(b,.gsn,.gfn,small,.gl1 .gtm,.gte,.gt,.gck){color:var(--on-solid)}
+ .gappt[data-fill="cab"] .gl1 .stat{background:color-mix(in srgb,var(--on-solid) 20%,transparent);color:var(--on-solid);box-shadow:none}
+ .gappt[data-fill="cab"] > .apact{color:var(--on-solid)}
+ .dp-fill-sq{display:inline-block;flex:none;width:16px;height:16px;box-sizing:border-box;border-radius:4px;
+   background:var(--fill-bg,var(--tile));border:1.5px solid var(--fill-c)}
+ .dp-fill-sq.f-nec,.dp-fill-sq.f-pb{border-style:dashed}
+ .dp-fill-dots{display:inline-flex;flex:none;align-items:center;gap:6px;height:var(--h-ctl);padding:0 11px;
+   border-radius:var(--r-ctl);background:var(--panel);box-shadow:inset 0 0 0 1px var(--line)}
+ .dp-fill-dots .dp-fill-sq{cursor:default}
+ .dp-fill-lgd{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:0 0 8px;font-size:var(--fs-s);color:var(--text2)}
+ .dp-fill-lgd .lg{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px 0 6px;white-space:nowrap;
+   border-radius:var(--r-pill);background:var(--panel);box-shadow:inset 0 0 0 1px var(--line)}
+ .dp-fill-lgd .lg b{color:var(--text);font-variant-numeric:tabular-nums}
+ .dp-fill-lgd .dp-fill-sq{width:14px;height:14px}
  /* Полоска вместо срезанных закрытых рядов: штриховка та же, что у .gcell.off; отступ 56px — колонка времени.
     Модификаторы с префиксом, не .top/.bot: блок «стекло» в конце файла перекрашивает .top. */
  .gband{height:10px;margin-left:calc(56px + var(--lane-gap));
@@ -1905,6 +1933,13 @@
  .th-box .cv>svg{position:absolute;right:6px;top:50%;width:18px;height:18px;margin-top:-9px;color:var(--teal-d)}
  .th-box .cv.odo-hover>svg{opacity:.3;transition:opacity var(--dur-fast) ease}
  .th-opt:hover .cv.odo-hover>svg{opacity:1}
+ .th-box .fl{display:grid;gap:4px;flex:0 0 76px;padding:6px 8px;border-radius:var(--r-s);background:var(--line2)}
+ .th-box .fl i{display:block;width:58px;height:12px;box-sizing:border-box;border-radius:4px}
+ .th-box .fl i:nth-child(2){width:44px}
+ .th-box .fl i:nth-child(3){width:52px}
+ .th-box .fl .sv{--svc:var(--green);border-left:3px solid var(--svc);background:color-mix(in srgb,var(--svc) 14%,var(--panel))}
+ .th-box .fl .sv.b{--svc:var(--blue)}
+ .th-box .fl .sv.v{--svc:var(--violet)}
  /* врачей в ряд: пять коротких вариантов — сегментами, не карточками; радио настоящие, как у соседей */
  .th-seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;margin-bottom:6px;background:var(--fill);
    border:1px solid var(--line);border-radius:var(--r-ctl)}

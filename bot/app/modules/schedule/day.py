@@ -8,8 +8,8 @@ from ... import engine as eng
 from ...core import sms_loop
 from ...core.auth import PERM_SMS, can, request_user
 from ...core.layout import _DOW_FULL, _DOW_ORDER, STATUS_LABEL
-from ...core.visits import (_age, all_status_actions, call_fields, docs_fields, earlier_fields, lab_fields,
-                            list_rows, room_fields, service_fields, step_fields)
+from ...core.visits import (_age, all_status_actions, call_fields, docs_fields, earlier_fields, fill_fields,
+                            lab_fields, list_rows, room_fields, service_fields, step_fields)
 
 
 def day_title(d: date) -> str:
@@ -160,6 +160,7 @@ def appt_view(r, dk: str, cards: dict | None, colors) -> dict:
         "rec": bool(r.get("has_rec")),
         # отметка звонка и «можно ли её ставить» — тем же правилом, что у карточки дня
         **call_fields(r),
+        **fill_fields(r),
         # «Vrea mai devreme»: будильник у имени на плитке, строка окна визита
         **earlier_fields(r),
         # процедура и на что её сменить — тем же правилом, что у карточки дня: окно визита одно

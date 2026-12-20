@@ -292,6 +292,21 @@ def cols_mode(value: object) -> str | None:
     return value if isinstance(value, str) and value in COLS_LABEL else None
 
 
+# заливка плитки визита на сетках — атрибут `<html data-fill>`; стадию визита кладёт сервер (`visits.fill_fields`)
+DEFAULT_FILL = "service"
+FILL_LABEL = {
+    "service": ("După serviciu", "Culoarea spune ce lucrare e: tratament, chirurgie, igienă. "
+                                 "Starea se vede pe programare."),
+    "status": ("După stare", "Culoarea spune unde e pacientul: nesunat, confirmat, a venit, în cabinet, "
+                             "finalizat. Serviciul rămâne scris pe programare."),
+}
+
+
+def fill_mode(value: object) -> str | None:
+    """Заливка плитки: ключ `FILL_LABEL`; чужое значение — None."""
+    return value if isinstance(value, str) and value in FILL_LABEL else None
+
+
 # Тёмный текст интерфейса — тот же --text, что в panel.css. Нужен здесь как
 # ЧИСЛО: по нему считается, чем писать на фирменной кнопке.
 _TEXT_DARK = (0x16, 0x20, 0x33)
@@ -446,6 +461,7 @@ def current() -> dict:
         "logo_topbar": bool(raw.get("logo_topbar")),
         "odo_btn": odo_mode(raw.get("odo_btn")) or DEFAULT_ODO,
         "cols": cols_mode(raw.get("cols")) or DEFAULT_COLS,
+        "tile_fill": fill_mode(raw.get("tile_fill")) or DEFAULT_FILL,
     }
 
 

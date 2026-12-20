@@ -17,6 +17,7 @@ import { defaultReload, useLive, type LiveSeed } from '../../hooks/useLive'
 import { queryParam, useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
 import { DashCanvas } from './DashCanvas'
 import { DashRail } from './DashRail'
+import { FillDots } from './FillLegend'
 import { MoveDialog } from './MoveDialog'
 import type { NextAsk } from './next'
 import { NextVisit } from './NextVisit'
@@ -371,6 +372,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
           <AppLink className="on" href={`/admin?date=${on}`} aria-current="page">{T.day}</AppLink>
           <AppLink href={`/admin/week?date=${on}`}>{T.week}</AppLink>
         </span>
+        {m && <FillDots canvas={m.canvas} />}
       </div>
     )
   }

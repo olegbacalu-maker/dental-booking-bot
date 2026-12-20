@@ -68,6 +68,21 @@ def status_view(status: str, call: str | None = "") -> tuple[str, str]:
     return status, STATUS_LABEL.get(status, status)
 
 
+# заливка плитки «După stare»: стадия по ключу вида; «nu răspunde» и «nu poate veni» — одна стадия
+# «требует звонка», иначе янтарный значил бы две разные вещи
+FILL_OF_VIEW = {"confirmed": "nec", "noanswer": "pb", "cant": "pb", "called": "conf",
+                "waiting": "ven", "arrived": "cab", "done": "fin", "noshow": "nu"}
+FILL_LEGEND = [
+    {"key": "nec", "label": STATUS_LABEL["confirmed"]},
+    {"key": "pb", "label": f'{CALL_LABEL["noanswer"]} / {CALL_LABEL["cant"]}'},
+    {"key": "conf", "label": CALL_LABEL["ok"]},
+    {"key": "ven", "label": STATUS_LABEL["waiting"]},
+    {"key": "cab", "label": STATUS_LABEL["arrived"]},
+    {"key": "fin", "label": STATUS_LABEL["done"]},
+    {"key": "nu", "label": STATUS_LABEL["noshow"]},
+]
+
+
 # Заказ в лабораторию: статус, событие истории, причина переделки, кто за неё
 # платит, как снят оттиск. Экран берёт слова из ответов сервера, своих не держит.
 LAB_STATUS_LABEL = {

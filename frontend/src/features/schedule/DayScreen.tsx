@@ -18,6 +18,7 @@ import { AddDialog } from './AddDialog'
 import { CardDialog } from './CardDialog'
 import { CardMenu, type CardMenuAt } from './CardMenu'
 import { DashCanvas } from './DashCanvas'
+import { FillChips } from './FillLegend'
 import { DayList } from './DayList'
 import { LAB, labOrder } from './marks'
 import { CalButton } from './MiniCal'
@@ -487,6 +488,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
           полный список — внизу */}
       {m.filter ? listNode : null}
 
+      <FillChips canvas={view} />
       <div className="dp-daymain">
         <DashCanvas model={view} rail={noRail} waitTick={waitTick} lineTick={lineTick}
                     onCard={setCard} onCardMenu={openMenu}
