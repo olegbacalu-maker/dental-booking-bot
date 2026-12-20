@@ -22,7 +22,7 @@ export function rowOf(area: number, n: number, gap: number, s = 0, strip = 0, ca
   return { k, colw: (area - (k - 1) * gap) / k }
 }
 
-/** Потолок ряда: выбор клиники `<html data-cols>` (Setări › Aspect), «auto» и прежний сервер — `COLS_MAX`. */
+/** Потолок ряда: выбор клиники `<html data-cols>` (Setări › Aspectul clinicii), «auto» и прежний сервер — `COLS_MAX`. */
 export function useRowCap(): number {
   return useSyncExternalStore(onCap, capOf)
 }

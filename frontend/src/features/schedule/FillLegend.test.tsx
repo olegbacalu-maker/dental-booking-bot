@@ -71,7 +71,7 @@ describe('легенда стадий', () => {
       'programată 1', 'nu răspunde / nu poate veni 1', 'confirmată 3', 'a venit 0', 'în cabinet 1', 'finalizată 0',
       'nu a venit 0'])
     expect(items.every((i) => i.querySelector('.dp-fill-sq'))).toBe(true)
-    expect(screen.getByRole('list').getAttribute('title')).toContain('Setări › Aspect')
+    expect(screen.getByRole('list').getAttribute('title')).toContain('Setări › Aspectul clinicii')
   })
 
   it('смена выбора в настройках показывает и прячет легенду без нового документа', async () => {

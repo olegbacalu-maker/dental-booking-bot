@@ -3,7 +3,7 @@ import { fillRows, useTileFill } from './tileFill'
 
 const T = {
   label: 'Culoarea programării arată starea vizitei',
-  where: 'Culoarea programării arată starea vizitei · Setări › Aspect',
+  where: 'Culoarea programării arată starea vizitei · Setări › Aspectul clinicii',
 } as const
 
 /** «Programări»: строка над сеткой — квадрат стадии, слово и число; только при заливке «După stare». */
