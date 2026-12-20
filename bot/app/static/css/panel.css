@@ -585,6 +585,8 @@
  .gcol[data-ctl] .gcell[data-free="part"]:hover::after,.gcol[data-ctl] .gcell[data-free="part"]:focus-visible::after{
    left:calc(var(--fl,0)*(100% - 8px) + var(--flp,0)*1px + 4px);right:calc(var(--fr,0)*(100% - 8px) + var(--frp,0)*1px + 4px)}
  .gcol[data-ctl] .gcell[data-edge]:hover::after,.gcol[data-ctl] .gcell[data-edge]:focus-visible::after{content:'';border-width:1.5px}
+ /* в дорожке под мышью свободного нет: рамка в соседней обещала бы место, куда щелчок не ведёт */
+ .gcol[data-ctl] .gcell[data-mute]:hover::after{content:none}
  /* блок полосы Control уже кнопки зуба (`thin`) — значок статуса тоже не рисуется:
     он ложился поверх имени; слово статуса остаётся в подсказке */
  .gcol[data-ctl] .gappt.thin .stt{display:none}

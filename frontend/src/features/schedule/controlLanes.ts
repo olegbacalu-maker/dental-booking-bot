@@ -139,6 +139,21 @@ export function laneAtX(span: LaneSpan, px: number, w: number): number {
   return i < 0 ? span.lanes.length - 1 : i
 }
 
+const before = (a: LaneX, b: LaneX) => a.f < b.f || (a.f === b.f && a.px <= b.px)
+
+/** Пока место дорожки `lane` из отрезка `i` остаётся в той же дорожке: соседние отрезки, где она не у́же. */
+export function reach(spans: readonly LaneSpan[], i: number, lane: number): { from: number; to: number } {
+  const box = spans[i]!.lanes[lane]!
+  const holds = (s: LaneSpan | undefined) => {
+    const l = s?.lanes[lane]
+    return !!l && before(l.from, box.from) && before(box.to, l.to)
+  }
+  let a = i, b = i
+  while (holds(spans[a - 1])) a--
+  while (holds(spans[b + 1])) b++
+  return { from: spans[a]!.from, to: spans[b]!.to }
+}
+
 /** Место плитки по `col`/`of` сервера (`canvas._lane_places`: дорожка × одновременные в ней). */
 export function tileBox(span: LaneSpan, col: number, of: number): { from: LaneX; to: LaneX } {
   const n = span.lanes.length

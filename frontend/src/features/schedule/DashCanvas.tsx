@@ -21,7 +21,7 @@ import { shownRange, useDocRow, useRowCap, type DocRow as RowState } from './doc
 import { DocRow } from './DocRow'
 import { cellAtY, CONTROL, dragOf, dropMinute, endOf, hasControl, hhmm, laneEdges, lanesOf, mainLanes, ROOM_TAG_W, roomTag, type CellRect,
   type Drag, type Occupies, type Room, type Target } from './move'
-import { controlLanes, isControlLane, laneAtCol, laneCss, laneVars, spanAt as laneSpanAt, tileBox, wholeSpan,
+import { controlLanes, isControlLane, laneAtCol, laneCss, laneVars, reach, spanAt as laneSpanAt, tileBox, wholeSpan,
   type LaneBox, type LaneSpan, type LaneTileAt, type LaneX } from './controlLanes'
 
 /* Канва панели дня. Тащится любой блок с `movable` сервера: одни визиты отняли бы перенос блокировки обеда.
@@ -263,9 +263,6 @@ function DayGrid({ model, rail, waitTick, lineTick, onCard, onCardMenu, onSlot, 
                 ? ctlGeo(col.blocks, rooms, cellH, model.base_min, model.hours.length, whole) : null
               const realBy = lanesOf(col.blocks, rooms)
               const seenBy = lanesOf(drawn(col.blocks, geo), rooms)
-              /* щелчок по занятой основной дорожке ищет свободную среди ОСНОВНЫХ: в Control
-                 запись попадает только щелчком по самой полосе Control */
-              const mainIdx = rooms.map((r, i) => (r.control ? -1 : i)).filter((i) => i >= 0)
               return (
               <div key={col.key} className={`gcol${lit.i === ci ? ' lit' : ''}`} {...(col.id ? { 'data-dk': col.id } : {})}
                 {...(n > 1 ? { 'data-lanes': n } : {})}
@@ -294,19 +291,19 @@ function DayGrid({ model, rail, waitTick, lineTick, onCard, onCardMenu, onSlot, 
                   const seen = seenBy.map((lane) => freeSpans(lane, h))
                   const li = seen.findIndex((s) => s.length > 0)
                   const first = li >= 0 ? seen[li]![0] : undefined
-                  const low = first ? thin(first, scale.cell || CELL_MIN) : ''
-                  const frame = first && geo ? geo.frame(h * 60 + first.from, li) : null
+                  const frame = first && geo ? geo.frame(h, first.from, li, first) : null
+                  const low = first ? thin(frame?.free ?? first, scale.cell || CELL_MIN) : ''
                   return (
                     <button key={h} type="button" data-h={h} data-hh={hh}
                       data-free={!first ? 'none' : n === 1 && first.to - first.from === 60 ? 'all' : 'part'}
                       {...(low ? { 'data-thin': low } : {})}
                       {...(frame?.edge ? { 'data-edge': '' } : {})}
                       className="gcell"
-                      style={first ? (frame ? frameVars(first, frame.box) : spanVars(first, li, edges)) : undefined}
+                      style={first ? (frame ? frameVars(frame.free, frame.box) : spanVars(first, li, edges)) : undefined}
                       aria-label={`${T.book} ${col.name} ${T.at} ${hh}`}
                       disabled={real.every((s) => !s.length)}
                       onMouseMove={geo
-                        ? (e) => aimCtl(e.currentTarget, e.clientX, e.clientY, seen, h, geo)
+                        ? (e) => aimCtl(e.currentTarget, e.clientX, e.clientY, real, seen, h, geo, rooms)
                         : n > 1 || (seen[0]?.length ?? 0) > 1
                           ? (e) => aim(e.currentTarget, e.clientX, e.clientY, seen, edges) : undefined}
                       onClick={(e) => {
@@ -315,11 +312,8 @@ function DayGrid({ model, rail, waitTick, lineTick, onCard, onCardMenu, onSlot, 
                         let lane = !e.detail || n < 2 ? -1
                           : geo ? geo.laneAt(e.currentTarget, e.clientX, h * 60 + (at ?? 0))
                             : laneIn(e.currentTarget, e.clientX, edges)
-                        if (ctl) {
-                          if (lane < 0 || (!rooms[lane]?.control && !real[lane]?.length)) {
-                            lane = mainIdx.find((i) => (real[i]?.length ?? 0) > 0) ?? mainIdx[0] ?? 0
-                          }
-                        } else if (lane < 0 || !real[lane]?.length) lane = real.findIndex((s) => s.length > 0)
+                        if (ctl) lane = ctlLane(lane, real, rooms)
+                        else if (lane < 0 || !real[lane]?.length) lane = real.findIndex((s) => s.length > 0)
                         /* основная дорожка врача с Control занята весь час — окно всё равно
                            открывается: оно скажет «nu are început liber» и предложит Control */
                         const busyMain = ctl && !rooms[lane]?.control
@@ -469,7 +463,8 @@ interface CtlGeo {
   /** `w` — ширина плитки в краях `LaneX` (f·W + px), для решений по пикселям. */
   place: (b: DashBlock) => { box: { left: string; width: string }; w: LaneX; hmin?: number }
   laneAt: (el: HTMLElement, x: number, min: number) => number
-  frame: (min: number, lane: number) => { box: LaneBox; edge: boolean } | null
+  /** Рамка дорожки `lane` в минуту `at` часа `h`; `free` — часть свободного отрезка, где вся она ведёт туда же. */
+  frame: (h: number, at: number, lane: number, s: FreeSpan) => { box: LaneBox; edge: boolean; free: FreeSpan } | null
 }
 
 function ctlGeo(blocks: DashBlock[], rooms: readonly Room[], cellPx: number, base: number, hours: number,
@@ -495,10 +490,14 @@ function ctlGeo(blocks: DashBlock[], rooms: readonly Room[], cellPx: number, bas
       const span = spans[spanOf(min)]
       return span && r.width > 0 ? laneAtCol(span, x - r.left, r.width) : -1
     },
-    frame: (min, lane) => {
-      const box = spans[spanOf(min)]?.lanes[lane]
-      if (!box) return null
-      return { box, edge: isControlLane(box) && !(spans[spanOf(min)]?.split ?? false) }
+    frame: (h, at, lane, s) => {
+      const i = spanOf(h * 60 + at)
+      const span = spans[i]
+      const box = span?.lanes[lane]
+      if (!span || !box) return null
+      const r = reach(spans, i, lane)
+      return { box, edge: isControlLane(box) && !span.split,
+        free: { from: Math.max(s.from, r.from - h * 60), to: Math.min(s.to, r.to - h * 60) } }
     },
   }
 }
@@ -566,22 +565,30 @@ function frameVars(s: FreeSpan, box: LaneBox): React.CSSProperties {
   return { '--ft': s.from / 60, '--fb': 1 - s.to / 60, ...laneVars(box) } as React.CSSProperties
 }
 
-/* `aim` колонки с Control: дорожка под курсором — в отрезке времени под ним; на кромке рамка — сама кромка */
-function aimCtl(el: HTMLElement, x: number, y: number, lanes: FreeSpan[][], h: number, geo: CtlGeo): void {
+/* Занятая основная дорожка уступает свободной основной, но не Control: туда ведёт только щелчок по самой Control. */
+function ctlLane(lane: number, real: FreeSpan[][], rooms: readonly Room[]): number {
+  if (lane >= 0 && (rooms[lane]?.control || real[lane]?.length)) return lane
+  const free = rooms.findIndex((r, i) => !r.control && (real[i]?.length ?? 0) > 0)
+  return free >= 0 ? free : Math.max(0, rooms.findIndex((r) => !r.control))
+}
+
+/* `aim` колонки с Control: рамка — место, куда ведёт щелчок в этой точке; в дорожке свободного нет — нет и рамки */
+function aimCtl(el: HTMLElement, x: number, y: number, real: FreeSpan[][], seen: FreeSpan[][], h: number, geo: CtlGeo,
+  rooms: readonly Room[]): void {
   const at = minuteIn(el, y)
   if (at === null) return
-  let lane = geo.laneAt(el, x, h * 60 + at)
-  if (lane < 0 || !lanes[lane]?.length) lane = lanes.findIndex((s) => s.length > 0)
-  const s = lane < 0 ? null : spanAt(lanes[lane] ?? [], at)
-  const f = s ? geo.frame(h * 60 + s.from, lane) : null
-  if (!s || !f) return
-  el.style.setProperty('--ft', String(s.from / 60))
-  el.style.setProperty('--fb', String(1 - s.to / 60))
-  for (const [k, v] of Object.entries(laneVars(f.box))) el.style.setProperty(k, String(v))
-  el.toggleAttribute('data-edge', f.edge)
-  if (f.edge) el.title = T.ctlEdge
+  const lane = ctlLane(geo.laneAt(el, x, h * 60 + at), real, rooms)
+  const s = spanAt(seen[lane] ?? [], at)
+  const f = s ? geo.frame(h, Math.max(s.from, Math.min(at, s.to - 0.1)), lane, s) : null
+  el.toggleAttribute('data-mute', !f)
+  el.toggleAttribute('data-edge', !!f?.edge)
+  if (f?.edge) el.title = T.ctlEdge
   else el.removeAttribute('title')
-  const low = thin(s, el.offsetHeight)
+  if (!f) return
+  el.style.setProperty('--ft', String(f.free.from / 60))
+  el.style.setProperty('--fb', String(1 - f.free.to / 60))
+  for (const [k, v] of Object.entries(laneVars(f.box))) el.style.setProperty(k, String(v))
+  const low = thin(f.free, el.offsetHeight)
   if (low) el.dataset.thin = low
   else delete el.dataset.thin
 }

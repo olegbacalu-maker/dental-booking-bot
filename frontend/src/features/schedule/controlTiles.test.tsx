@@ -3,7 +3,7 @@ import { act, cleanup, createEvent, fireEvent, render } from '@testing-library/r
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DashCanvas } from './DashCanvas'
 import type { DashBlock, DashCanvasModel, DashColumn } from './dash'
-import { CONTROL_MIN_PX } from './controlLanes'
+import { CONTROL_EDGE_PX, CONTROL_MIN_PX } from './controlLanes'
 import { CONTROL, type Drag, type Room } from './move'
 
 /* Вид Control на канве: колонка делится 52/48 только там, где плитки совпали; иначе Control — кромка 8 px.
@@ -85,6 +85,14 @@ function heightPx(el: HTMLElement): number {
   const m = /^calc\(([\d.]+)\*var\(--cell\) - (\d+)px\)$/.exec(el.style.height)
   expect(m, el.style.height).not.toBeNull()
   return Number(m![1]) * cellPx() - Number(m![2])
+}
+
+/** Рамка подсказки в точках ячейки 300×60 — по переменным, из которых её строит panel.css; `null` — рамки нет. */
+function aimed(el: HTMLElement): { l: number; r: number; t: number; b: number } | null {
+  if (el.hasAttribute('data-mute')) return null
+  const v = (k: string) => Number(el.style.getPropertyValue(k) || 0)
+  return { l: v('--fl') * 292 + v('--flp') + 4, r: 296 - v('--fr') * 292 - v('--frp'),
+    t: v('--ft') * 60, b: 60 - v('--fb') * 60 }
 }
 
 describe('вид Control: кромка и деление по времени', () => {
@@ -183,6 +191,55 @@ describe('щелчок, наведение и бросок у врача с Cont
     expect(cell(9).hasAttribute('data-edge')).toBe(false)
     expect(cell(9).hasAttribute('title')).toBe(false)
     expect([cell(9).style.getPropertyValue('--fr'), cell(9).style.getPropertyValue('--frp')]).toEqual(['0', '8'])
+  })
+
+  it('совпадение кончилось посреди часа: рамка кромки — кромка, а не половина колонки', () => {
+    const { onSlot } = draw(canvas([appt(1, '09:00', 70), ctl(2, '09:10', 15)]))
+    fireEvent.mouseMove(cell(10), { clientX: 294, clientY: 45 })
+    expect(cell(10).hasAttribute('data-edge')).toBe(true)
+    expect(cell(10).title).toBe('Control — a doua programare în paralel')
+    const f = aimed(cell(10))!
+    expect([f.l, f.r]).toEqual([296 - CONTROL_EDGE_PX, 296])
+    fireEvent.click(cell(10), { clientX: (f.l + f.r) / 2, clientY: (f.t + f.b) / 2, detail: 1 })
+    expect(onSlot.mock.lastCall?.[4]).toBe(CONTROL)
+  })
+
+  it.each([
+    ['цепочка кончается в часе', ONE, [appt(1, '09:30', 35), ctl(2, '09:50', 20)], 10],
+    ['Control кончился раньше основного', ONE, [appt(1, '09:30', 60), ctl(2, '09:30', 10)], 10],
+    ['цепочка начинается в часе', ONE, [appt(1, '10:30', 60), ctl(2, '10:40', 15)], 10],
+    ['две цепочки в одном часе', ONE, [appt(1, '09:50', 15), ctl(2, '09:30', 15), appt(3, '10:45', 30), ctl(4, '10:50', 10)], 10],
+    ['основная занята весь час', ONE, [appt(1, '10:00', 60, { of: 1 })], 10],
+    ['два кабинета, один занят', TWO, [appt(1, '10:00', 60, { of: 3 }), ctl(2, '10:00', 15, { col: 2, of: 3 })], 10],
+  ] as [string, Room[], Appt[], number][])('рамка — место щелчка: любая её точка ведёт туда же (%s)', (_, rooms, blocks, h) => {
+    const { onSlot } = draw(canvas(blocks, rooms))
+    const el = cell(h)
+    const go = (x: number, y: number) => {
+      fireEvent.click(el, { clientX: x, clientY: y, detail: 1 })
+      return onSlot.mock.lastCall?.[4] as string
+    }
+    const seen = new Set<string>()
+    for (let y = 1; y < 60; y += 2) {
+      for (const x of [2, 40, 100, 150, 170, 220, 280, 290, 294, 298]) {
+        fireEvent.mouseMove(el, { clientX: x, clientY: y })
+        const f = aimed(el)
+        const at = `мышь ${x}:${y}, рамка ${JSON.stringify(f)}`
+        const edge = el.hasAttribute('data-edge')
+        expect(el.hasAttribute('title'), at).toBe(edge)
+        const to = go(x, y)
+        if (!f) { expect(edge, at).toBe(false); continue }
+        seen.add(`${to}${edge ? ' кромка' : ''}`)
+        // два кабинета: занятый уводит щелчок в свободный, рамка — там же
+        if (rooms === ONE && y >= f.t && y < f.b) expect(x >= f.l - 4 && x <= f.r + 4, at).toBe(true)
+        if (edge) expect(to, at).toBe(CONTROL)
+        for (const fx of [0.02, 0.5, 0.98]) {
+          for (const fy of [0.02, 0.5, 0.98]) {
+            expect(go(f.l + fx * (f.r - f.l), f.t + fy * (f.b - f.t)), `${at}, точка ${fx}:${fy}`).toBe(to)
+          }
+        }
+      }
+    }
+    expect(seen.size).toBeGreaterThan(0)
   })
 
   it('пока визит в руке — дорожка Control целиком: плитки 52 %, бросок справа идёт в Control', async () => {
