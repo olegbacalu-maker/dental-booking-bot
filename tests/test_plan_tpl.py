@@ -279,7 +279,8 @@ def _writer_acts(c: Client) -> dict:
     def theme() -> dict:
         d = get("/api/settings/theme")
         return {"style": d["style"], "primary": d["primary"], "menu": d["menu"], "font": d["font"],
-                "card": d["card"], "logo_topbar": True, "odo_btn": False, "cols": "4"}
+                "card": d["card"], "logo_topbar": True, "odo_btn": False, "cols": "4",
+                "tile_fill": "status"}
 
     def services(change) -> dict:
         return {"services": change(get("/api/settings/services")["services"])}

@@ -934,6 +934,61 @@ describe('кнопка одонтограммы в блоке визита', () 
   })
 })
 
+describe('заливка «După stare»', () => {
+  afterEach(() => document.documentElement.removeAttribute('data-fill'))
+  const STAGED: DashCanvasModel = {
+    ...MODEL,
+    columns: [column({
+      blocks: [
+        appt({ id: 31, fill: 'conf', urgent: true }),
+        appt({ id: 32, time: '10:00', top: 1, status: 'done', status_label: 'finalizată', fill: 'fin' }),
+      ],
+    })],
+  }
+  const tile = (id: number) => document.querySelector(`[data-appt="${id}"]`) as HTMLElement
+
+  it('по услуге (умолчание и прежний документ) — цвет услуги инлайном, стадии на плитке нет', () => {
+    show(STAGED)
+    expect(tile(31).hasAttribute('data-fill')).toBe(false)
+    expect(tile(31).style.background).toBe('var(--green-soft)')
+    expect(tile(31).style.getPropertyValue('--bar')).toBe('var(--green)')
+    expect(tile(32).style.background).toBe('var(--line2)')
+  })
+
+  it('по стадии — атрибут стадии, цвета услуги инлайном нет; «Urgent» и галочка завершённого остаются', () => {
+    document.documentElement.dataset.fill = 'status'
+    show(STAGED)
+    expect(tile(31).dataset.fill).toBe('conf')
+    expect(tile(32).dataset.fill).toBe('fin')
+    for (const id of [31, 32]) {
+      expect(tile(id).style.background).toBe('')
+      expect(tile(id).style.getPropertyValue('--bar')).toBe('')
+      expect(tile(id).style.getPropertyValue('--tile')).toBe('')
+    }
+    expect(tile(31).classList.contains('urg')).toBe(true)
+    expect(tile(32).classList.contains('done')).toBe(true)
+    expect(tile(32).querySelector('.gck')).not.toBeNull()
+  })
+
+  it('смена выбора ложится на открытую канву без нового опроса', async () => {
+    show(STAGED)
+    await act(async () => { document.documentElement.dataset.fill = 'status' })
+    expect(tile(31).dataset.fill).toBe('conf')
+    expect(tile(31).style.background).toBe('')
+    await act(async () => { document.documentElement.dataset.fill = 'service' })
+    expect(tile(31).hasAttribute('data-fill')).toBe(false)
+    expect(tile(31).style.background).toBe('var(--green-soft)')
+  })
+
+  it('визит без стадии (прежний сервер) и заметка стойки — как по услуге', () => {
+    document.documentElement.dataset.fill = 'status'
+    show()
+    expect(tile(1).hasAttribute('data-fill')).toBe(false)
+    expect(tile(1).style.background).toBe('var(--green-soft)')
+    expect(document.querySelector('.gappt.gnote')?.hasAttribute('data-fill')).toBe(false)
+  })
+})
+
 describe('блок визита: статус и слой эффектов для движения', () => {
   it('блок несёт статус записи (по нему играет событие статуса) и слой эффектов; у заметки слоя нет', () => {
     show()

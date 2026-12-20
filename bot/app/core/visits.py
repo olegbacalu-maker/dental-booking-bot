@@ -10,7 +10,7 @@ from .. import db
 from .. import engine as eng
 from . import wa_text
 from .auth import request_user, schedule_scope
-from .labels import CANCEL_BY_ASK, CANCEL_BY_LABEL, STATUS_LABEL
+from .labels import CANCEL_BY_ASK, CANCEL_BY_LABEL, FILL_OF_VIEW, STATUS_LABEL
 from .layout import _age, msg_text, status_view
 from .messages import earlier_moved_text
 from .storage import _data_dir
@@ -134,6 +134,11 @@ def list_rows(rows: list) -> list[dict]:
             "rec": bool(r.get("has_rec")),
         })
     return out
+
+
+def fill_fields(r) -> dict:
+    """Стадия визита для заливки «După stare» — по ключу вида, как слово статуса; закрытой стадии у отменённой нет."""
+    return {"fill": FILL_OF_VIEW.get(status_view(r["status"], r.get("call_result"))[0], "")}
 
 
 def call_fields(r) -> dict:

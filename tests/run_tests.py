@@ -702,6 +702,8 @@ SUITES = [
     ("Вид клиники: логотип", test_theme.suite_logo),
     ("Вид клиники: кнопка одонтограммы на программах", test_theme.suite_odo_button),
     ("Вид клиники: врачей в ряд на сетках", test_theme.suite_row_cols),
+    ("Вид клиники: заливка плитки по услуге или по статусу", test_theme.suite_tile_fill),
+    ("Вид клиники: стадия плитки «După stare» и легенда", test_theme.suite_tile_stage),
     ("Доступ из сети (LAN)", test_admin.suite_lan),
     ("Значок приложения (манифест)", test_admin.suite_pwa),
     ("Чужие части программы: опись и тексты лицензий", test_foreign.suite_api),

@@ -13,6 +13,8 @@ export interface DocHead {
   odo: string
   /** `<html data-cols>` — врачей в ряд на сетках (auto | 3–6). */
   cols: string
+  /** `<html data-fill>` — заливка плитки на сетках (service | status). */
+  fill: string
   /** `<meta name="theme-color">` — цвет полосы окна. */
   themeColor: string
   /** `<style>` темы: переменные `:root`, посчитанные сервером. */
@@ -50,6 +52,7 @@ export function readHead(doc: Document): DocHead {
     card: doc.documentElement.dataset.card ?? '',
     odo: doc.documentElement.dataset.odo ?? '',
     cols: doc.documentElement.dataset.cols ?? '',
+    fill: doc.documentElement.dataset.fill ?? '',
     themeColor: doc.querySelector('meta[name="theme-color"]')?.getAttribute('content') ?? '',
     themeCss: doc.head.querySelector('style')?.textContent ?? '',
   }
@@ -62,6 +65,7 @@ export function applyHead(h: DocHead, doc: Document = document): void {
   if (h.card && doc.documentElement.dataset.card !== h.card) doc.documentElement.dataset.card = h.card
   if (h.odo && doc.documentElement.dataset.odo !== h.odo) doc.documentElement.dataset.odo = h.odo
   if (h.cols && doc.documentElement.dataset.cols !== h.cols) doc.documentElement.dataset.cols = h.cols
+  if (h.fill && doc.documentElement.dataset.fill !== h.fill) doc.documentElement.dataset.fill = h.fill
   const meta = doc.querySelector('meta[name="theme-color"]')
   if (meta && h.themeColor && meta.getAttribute('content') !== h.themeColor) {
     meta.setAttribute('content', h.themeColor)
