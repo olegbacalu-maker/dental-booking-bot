@@ -1,5 +1,68 @@
 [
   {
+    "version": "2.32.0",
+    "date": "2026-12-20",
+    "main": "Medicii pe rând cu săgeți, ora liberă, anunțul de întârziere și culori după stare",
+    "items": [
+      {
+        "icon": "med",
+        "title": "Medicii pe rând",
+        "text": "Coloanele nu se mai îngustează: se văd câți medici încap, la ceilalți ajungeți cu săgețile de lângă antete.",
+        "where": "/admin/all",
+        "perm": "schedule_all"
+      },
+      {
+        "icon": "cal",
+        "title": "Când e liber medicul",
+        "text": "Sub numele medicului: câte programări are și «liber acum», «liber 14:10» sau «complet».",
+        "where": "/admin/all",
+        "perm": null
+      },
+      {
+        "icon": "clock",
+        "title": "Anunță întârzierea",
+        "text": "Când medicul întârzie, în capul coloanei apare «+N min»: un clic arată pe cine anunțați și copiază mesajul.",
+        "where": "/admin",
+        "perm": null
+      },
+      {
+        "icon": "palette",
+        "title": "Culoarea programărilor",
+        "text": "Cu «După stare» culoarea spune unde e pacientul: nesunat, confirmat, a venit, în cabinet, finalizat.",
+        "where": "/admin/settings/theme",
+        "perm": "clinic"
+      },
+      {
+        "icon": "users",
+        "title": "Medicii zilei pe panoul principal",
+        "text": "Când nu încap toți, lângă «Săptămâna» apare rândul medicilor: un clic aduce coloana medicului pe ecran.",
+        "where": "/admin",
+        "perm": "schedule_all"
+      },
+      {
+        "icon": "check",
+        "title": "Programarea pe grilă",
+        "text": "Numele de familie e îngroșat, bara din stânga arată serviciul, iar vizita finalizată e gri, cu bifă.",
+        "where": "/admin/all",
+        "perm": null
+      },
+      {
+        "icon": "layers",
+        "title": "Programări paralele (Control)",
+        "text": "La medicii cu «Programări paralele» a doua programare stă alături, cu litera «C»; o mutați trăgând-o.",
+        "where": "/admin/all",
+        "perm": null
+      },
+      {
+        "icon": "pen",
+        "title": "Servicii mai ușor de citit",
+        "text": "În «Setări» › «Servicii» fiecare rând e un rezumat; creionul deschide fișa serviciului sub rând.",
+        "where": "/admin/settings/services",
+        "perm": "clinic"
+      }
+    ]
+  },
+  {
     "version": "2.31.0",
     "date": "2026-12-18",
     "main": "Ecran complet, medicii pe ecran și grupuri de medici în «Programări»",
