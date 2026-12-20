@@ -109,6 +109,13 @@ describe('шапка колонки врача', () => {
     expect(head().querySelector('.dc-lanes')).toBeNull()
   })
 
+  it('пациент в кабинете дольше своей записи — «în cabinet», а не «liber acum»; «Primul loc liber» — по расписанию', () => {
+    const m = model([column({ blocks: [{ ...appt('11:00', 15), status: 'arrived' }] })])
+    show(m)
+    expect(head().querySelector('.dc-free')?.textContent).toBe('în cabinet')
+    expect(freeSlots(m, freeStart(m.date, clinicNow('', new Date(NOW))))[0]?.hour).toBe('11:30')
+  })
+
   it('не работает в этот день — полоса с подписью; выключенный с записями — полная колонка', () => {
     const popa = column({ key: 'k:d7', id: 'd7', name: 'Dr. Sergiu Popa', cells: [false, false, false, false], blocks: [] })
     show(model([column(), popa]))

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FREE_MIN, freeFrom, freeSlots, freeStart } from './free'
+import { FREE_MIN, freeFrom, freeLabel, freeSlots, freeStart } from './free'
 import { CONTROL, hhmm } from './move'
 import type { DashBlock, DashCanvasModel, DashColumn } from './dash'
 
@@ -71,6 +71,36 @@ describe('freeFrom', () => {
   it('выключенный врач и сирота — нет', () => {
     expect(at(col({ off: true }), 0)).toBeNull()
     expect(at(col({ orphan: true, id: null }), 0)).toBeNull()
+  })
+})
+
+describe('freeLabel: пациент в кабинете', () => {
+  const NOW = 11 * 60 + 40
+  const inside = (t: string, dur: number, room_id?: string) => ({ ...appt(t, dur, room_id), status: 'arrived' }) as DashBlock
+  const word = (c: DashColumn, from = NOW, today = true) => freeLabel(c, HOURS, from, today).text
+  const CTL = { id: CONTROL, name: 'Control', control: true }
+
+  it('визит 11:00–11:30 затянулся, следующий в 12:30 — «în cabinet»; ушёл — «liber acum»', () => {
+    expect(word(col({ blocks: [inside('11:00', 30), appt('12:30', 30)] }))).toBe('în cabinet')
+    expect(word(col({ blocks: [{ ...inside('11:00', 30), status: 'done' } as DashBlock, appt('12:30', 30)] }))).toBe('liber acum')
+  })
+  it('два кабинета: вторая дорожка пуста — «liber acum», заняты обе — «în cabinet»', () => {
+    const rooms = [{ id: 'r1', name: 'Cabinet 1' }, { id: 'r2', name: 'Cabinet 2' }]
+    expect(word(col({ rooms, blocks: [inside('11:00', 30, 'r1')] }))).toBe('liber acum')
+    expect(word(col({ rooms, blocks: [inside('11:00', 30, 'r1'), inside('11:00', 30, 'r2')] }))).toBe('în cabinet')
+  })
+  it('пациент Control основную дорожку не держит, а пациент основной — держит и при пустом Control', () => {
+    const rooms = [{ id: 'r1', name: 'Cabinet 1' }, CTL]
+    expect(word(col({ rooms, blocks: [inside('11:00', 15, CONTROL)] }))).toBe('liber acum')
+    expect(word(col({ rooms, blocks: [inside('11:00', 30, 'r1')] }))).toBe('în cabinet')
+  })
+  it('пришёл раньше своей записи и уже в кабинете — «în cabinet»', () => {
+    expect(word(col({ blocks: [inside('14:00', 30)] }))).toBe('în cabinet')
+  })
+  it('другой день, час по расписанию и «Primul loc liber» — без изменений', () => {
+    expect(word(col({ blocks: [inside('11:00', 30)] }), 0, false)).toBe('liber 08:00')
+    expect(word(col({ blocks: [inside('11:30', 30)] }))).toBe('liber 12:00')
+    expect(at(col({ blocks: [inside('11:00', 30)] }), NOW)).toBe('11:40')
   })
 })
 
