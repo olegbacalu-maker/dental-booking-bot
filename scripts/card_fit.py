@@ -75,8 +75,8 @@ DOC_CONTROL = ("11:00", "xray", "Proba Control Doi")
 # Узкие карточки обычной колонки: завершённый и сидящий в кресле в одном часе
 NARROW_DOC = "d4"
 NARROW_ROWS = [("12:00", "Proba Gata Ingusta", ("arrived", "done")), ("12:15", "Proba Ingusta", ("arrived",))]
-# Полчаса рядом в дорожке кабинета, контроль в их часе делит колонку: срочный ждёт, имени места нет — лист бланков
-# уходит меткой в угол, к знаку срочности
+# Полчаса рядом в дорожке кабинета, контроль в их часе делит колонку: срочный ждёт в плитке уже порога значков —
+# листа бланков нет, знак срочности накрыть нечем
 URGENT_ROWS = [("16:00", "Proba Gata Urgenta", ("arrived", "done")), ("16:10", "Proba Urgenta", ())]
 URGENT_CONTROL = ("16:00", "xray", "Proba Control Trei")
 
@@ -214,7 +214,8 @@ FACTS = r"""(() => {
     }
     const ctl = a.classList.contains('gctl');
     out.push({ title: a.getAttribute('title') || '', mode, has: a.classList.contains('has-vf'), flow,
-      strip: strips.length > 0, ctl, thin: a.classList.contains('thin'),
+      strip: strips.length > 0, ctl, thin: a.classList.contains('thin'), noIc: a.classList.contains('no-ic'),
+      tooth: vis(a.querySelector(':scope > .apact')), penShown: !!pen && pen.shown,
       w: Math.round(r.width), nameW, cut, more, ell, tag: !!(b && b.querySelector('.groom:not(.gctl-tag)')),
       pen, penTiny: !!pn && mode === 'tiny' && !ctl, penCtl: !!pn && ctl, penCorner: !!pen && pen.corner,
       lab: a.querySelectorAll('.vf-lab').length });
@@ -294,7 +295,7 @@ LANES = r"""(() => {
         && b.left >= r.left - 0.5 && b.right <= r.right + 0.5 && b.top >= r.top - 0.5 && b.bottom <= r.bottom + 0.5; };
     const sn = a.querySelector('.gsn');
     out.push({ title: a.getAttribute('title') || '', mode, pid: !!t, odo, inside, over,
-      ctl: a.classList.contains('gctl'), thin: a.classList.contains('thin'), left: r.left, right: r.right, top: r.top, bottom: r.bottom,
+      ctl: a.classList.contains('gctl'), thin: a.classList.contains('thin'), noIc: a.classList.contains('no-ic'), left: r.left, right: r.right, top: r.top, bottom: r.bottom,
       cl: col.left, cr: col.right, tag: seen(a.querySelector('.gctl-tag')), time: seen(a.querySelector('.gl1 .gtm')),
       sn: seen(sn) && sn.scrollWidth <= sn.clientWidth + 0.5, room: seen(a.querySelector('b .groom')) });
   }
@@ -420,12 +421,13 @@ def seed_facts(c: Client, day: str, canvas: dict) -> None:
             raise SystemExit(f"заказ в лабораторию не лёг: {r.status} {r.msg!r}")
 
 
-def measure(page: Page, c: Client, view: str, day: str, doctor: str = "", odo: str = "on") -> dict:
+def measure(page: Page, c: Client, view: str, day: str, doctor: str = "", odo: str = "on", wide: bool = False) -> dict:
+    """Замер экрана: день врача `doctor`, иначе главная; `wide` — «Programări» (колонки шире, дорожки — с зубом)."""
     r = c.post_json("/api/settings/theme", {"style": "fluent", "primary": "#0E9F8A",
-                                            "custom": "", "card": view, "odo_btn": odo})
+                                            "custom": "", "card": view, "odo_btn": odo, "cols": "auto"})
     if r.msg != "ok_theme":
         raise SystemExit(f"вид {view} не сохранился: {r.msg}")
-    page.go(f"/admin/doctor/{doctor}?date={day}" if doctor else f"/admin?date={day}")
+    page.go(f"/admin/doctor/{doctor}?date={day}" if doctor else f"/admin/all?date={day}" if wide else f"/admin?date={day}")
     time.sleep(1.0)
     m = json.loads(page.js(MEASURE))
     m["facts"] = json.loads(page.js(FACTS))
@@ -460,7 +462,7 @@ def verdict_hover(pairs: list[tuple[dict, dict]], urgent: bool = False) -> list[
     for a, b in pairs:
         who = a["title"].split(" · ")[3] if a["title"].count(" · ") >= 3 else a["title"]
         step = a["step"].split()
-        where = f"{who} ({dur_of(a)}′, {' '.join(k for k in step if k in ('slim', 'duo', 'tiny', 'micro', 'bare', 'thin')) or 'full'}, {a['w']}px)"
+        where = f"{who} ({dur_of(a)}′, {' '.join(k for k in step if k in ('slim', 'duo', 'tiny', 'micro', 'bare', 'thin', 'no-ic')) or 'full'}, {a['w']}px)"
         for k in sorted(set(a["spots"]) | set(b["spots"])):
             if a["spots"].get(k) != b["spots"].get(k):
                 bad.append(f"{where}: при наведении сдвинулось «{k}»: {a['spots'].get(k)} — {b['spots'].get(k)}")
@@ -474,7 +476,7 @@ def verdict_hover(pairs: list[tuple[dict, dict]], urgent: bool = False) -> list[
             urg.append(a["urg"])
             if a["urg"] < URG_SEEN:
                 bad.append(f"{where}: знак срочности под меткой бланков — от «!» до неё {a['urg']}px")
-        if any(k in step for k in ("tiny", "micro", "bare", "thin")):
+        if any(k in step for k in ("tiny", "micro", "bare", "thin", "no-ic")):
             if a["tooth"] or b["tooth"]:
                 bad.append(f"{where}: зуб на ступени, где его нет")
             continue
@@ -496,8 +498,13 @@ def verdict_hover(pairs: list[tuple[dict, dict]], urgent: bool = False) -> list[
             bad.append(f"{where}: зуб накрыл {', '.join(sorted(set(b['tooth']['over'])))}")
     if not seen:
         bad.append("нет ни одного блока, где зуб обязан быть, — случай не засеян")
-    if urgent and not urg:
-        bad.append("нет срочного блока с меткой бланков в углу — случай не засеян")
+    # срочный уже порога: листа бланков нет вовсе, и знак срочности им не накрыть
+    narrow = [a for a, _ in pairs if "urg" in a["step"].split() and 0 < a["w"] < ICON_W]
+    if urgent and not narrow:
+        bad.append(f"нет срочного блока уже {ICON_W} px — случай не засеян")
+    for a in narrow:
+        if "no-ic" not in a["step"].split() or a["press"] is not None:
+            bad.append(f"срочный блок {a['w']}px уже порога значков, а лист бланков на месте — знак срочности под меткой")
     return bad
 
 
@@ -580,6 +587,9 @@ PEN_GAP = 3
 URG_SEEN = 1
 # `dashFx.PEN_NAME_MIN`: имени рядом с листом бланков в строке не меньше
 PEN_NAME_MIN = 20
+# `dashFx.ICON_W`: уже этой ширины плитка не рисует ни зуба, ни листа бланков
+ICON_W = int(re.search(r"export const ICON_W = (\d+)", (ROOT / "frontend/src/features/schedule/dashFx.ts")
+                       .read_text(encoding="utf-8")).group(1))
 
 
 def verdict_facts(m: dict, expect: int, need: tuple = ()) -> list[str]:
@@ -632,14 +642,28 @@ def verdict_facts(m: dict, expect: int, need: tuple = ()) -> list[str]:
 
 
 def pens_count(m: dict) -> list[str]:
-    pens = sum(1 for f in m["facts"] if f["pen"])
-    return [] if pens == len(m["facts"]) else [f"лист бланков у {pens} карточек из {len(m['facts'])} — бланки не приехали"]
+    wide = [f for f in m["facts"] if not f["noIc"]]
+    pens = sum(1 for f in wide if f["pen"])
+    bad = [] if pens == len(wide) else [f"лист бланков у {pens} карточек из {len(wide)} — бланки не приехали"]
+    return bad + icon_bad(m["facts"])
+
+
+def icon_bad(facts: list) -> list[str]:
+    """Утверждение 25: плитка уже ICON_W — без зуба и без листа бланков, шире — порог её не трогает."""
+    bad = []
+    for f in facts:
+        who = f"{f['title'].split(' · ')[3] if f['title'].count(' · ') >= 3 else f['title']} ({f['mode']}, {f['w']}px)"
+        if f["noIc"] != (0 < f["w"] < ICON_W):
+            bad.append(f"{who}: порог значков {ICON_W} px не сработал (no-ic={f['noIc']})")
+        if f["noIc"] and (f["tooth"] or f["penShown"]):
+            bad.append(f"{who}: уже {ICON_W} px, а {'зуб' if f['tooth'] else 'лист бланков'} нарисован")
+    return bad
 
 
 def pen_bad(f: dict, who: str, dur: int) -> list[str]:
     """Утверждение 19 у одного блока: лист бланков в строке имени или меткой в углу — виден, в блоке, своим цветом."""
     pen, bad = f["pen"], []
-    if not pen or f["mode"] == "bare":
+    if not pen or f["mode"] == "bare" or f["noIc"]:
         return bad
     where = f"{who} ({dur}′, {f['mode']}{', Control' if f['ctl'] else ''}, {f['w']}px)"
     if not pen["shown"]:
@@ -696,6 +720,18 @@ def facts_line(m: dict) -> str:
     return f"{tips_note(m)}  {cards}"
 
 
+def control_line(label: str, view: str, wide: bool, lanes: list, bad: list[str]) -> list[str]:
+    """Строка прохода полосы Control: ширины блоков, ступени, зуб; находки — с местом."""
+    modes = "  ".join(f"{dur_of(b)}′={b['mode']}:{round(b['right'] - b['left'])}px{'/C' if b['ctl'] else ''}"
+                      f"{'/thin' if b['thin'] else ''}{'/no-ic' if b['noIc'] else ''}"
+                      f"{'' if b['odo'] else '/без зуба'}" for b in lanes)
+    where = "Control Programări" if wide else "Control"
+    print(f"{'OK ' if not bad else 'RED'} {label}: {view:<4} {where}  {modes}")
+    for b in bad:
+        print(f"    ✗ {b}")
+    return [f"{view} {where}: {b}" for b in bad]
+
+
 def lanes_on(c: Client, dk: str = LANES_DOC, rooms: list = LANE_ROOMS) -> None:
     """Врачу — кабинеты из его фиши (как заводит клиника)."""
     card = json.loads(c.get(f"/api/doctors/{dk}").body)["data"]
@@ -706,24 +742,29 @@ def lanes_on(c: Client, dk: str = LANES_DOC, rooms: list = LANE_ROOMS) -> None:
         raise SystemExit(f"кабинеты врачу {dk} не завелись: {r.msg}")
 
 
-def verdict_lanes(lanes: list) -> list[str]:
-    """Утверждения 12–13: зуб в дорожке кабинета."""
+def verdict_lanes(lanes: list, need: bool = True) -> list[str]:
+    """Утверждения 12–13: зуб в дорожке кабинета; `need` — хоть один блок обязан быть шире порога значков."""
     mine = [r for r in ROWS if r[0] == LANES_DOC]
     if len(lanes) != len(mine):
         return [f"в дорожках {len(lanes)} блоков из {len(mine)} — дорожек нет, стенд мерил не то"]
-    bad = []
+    bad, seen = [], 0
     for b in lanes:
         dur = dur_of(b)
         who = b["title"].split(" · ")[3] if b["title"].count(" · ") >= 3 else b["title"]
-        # `thin` — блок уже кнопки зуба (`dashFx.THIN_W`): зуба нет по правилу
-        if b["mode"] not in ("full", "slim", "duo") or not b["pid"] or b.get("thin"):
+        # `thin` и `no-ic` — блок уже кнопки зуба (`dashFx.THIN_W`, `dashFx.ICON_W`): зуба нет по правилу
+        if b["mode"] not in ("full", "slim", "duo") or not b["pid"] or b.get("thin") or b.get("noIc"):
+            if b.get("noIc") and b["odo"]:
+                bad.append(f"{who} ({dur}′, {b['mode']}): блок уже {ICON_W} px, а зуб нарисован")
             continue
+        seen += 1
         if not b["odo"]:
             bad.append(f"{who} ({dur}′, {b['mode']}): нет кнопки зуба в дорожке кабинета")
         elif not b["inside"]:
             bad.append(f"{who} ({dur}′, {b['mode']}): кнопка зуба за краем блока")
         for x in b["over"]:
             bad.append(f"{who} ({dur}′, {b['mode']}): зуб накрывает текст ({x})")
+    if need and not seen:
+        bad.append(f"ни один блок дорожки не шире {ICON_W} px — зуб в дорожке не проверен")
     if not any(b["mode"] == "full" for b in lanes) or not any(b["mode"] in ("slim", "duo") for b in lanes):
         bad.append("в дорожке нет полного или сжатого блока — случай не засеян: "
                    + "  ".join(f"{dur_of(b)}′={b['mode']}" for b in lanes))
@@ -779,14 +820,14 @@ def seed_narrow(c: Client, day: str) -> None:
         raise SystemExit(f"контроль узкой пары не лёг: {r.msg}")
 
 
-def verdict_control(lanes: list) -> list[str]:
+def verdict_control(lanes: list, need: bool = True) -> list[str]:
     """Утверждения 14–15: полоса Control рядом с дорожками кабинетов — деление, кромка, плитка 34 px."""
     ctl = [b for b in lanes if b["ctl"]]
     main = [b for b in lanes if not b["ctl"]]
     if len(ctl) != 1:
         return [f"блоков полосы Control {len(ctl)}, а не один — полосы нет, стенд мерил не то"]
     c = ctl[0]
-    bad = [f"кабинеты: {x}" for x in verdict_lanes(main)]
+    bad = [f"кабинеты: {x}" for x in verdict_lanes(main, need)]
     if c["left"] < c["cl"] - 0.5 or c["right"] > c["cr"] + 0.5:
         bad.append("блок Control за краем колонки")
     if c["bottom"] - c["top"] < CONTROL_MIN_PX - 0.5:
@@ -860,28 +901,31 @@ def run(bot: pathlib.Path | None, label: str, parts: str = "base odo") -> list[s
                 problems += odo_pass(page, c, day, label, f"день {DOC}", view, DOC)
             # дорожки — последним: кабинеты меняют раскладку колонки врача
             lanes_on(c)
-            for view in base:
-                m = measure(page, c, view, day)
+            # на главной дорожки уже порога значков (утв. 25), зуб дорожки — на «Programări»
+            for view, wide in ((v, w) for v in base for w in (False, True)):
+                m = measure(page, c, view, day, wide=wide)
                 lanes = json.loads(page.js(LANES))
-                bad = verdict_lanes(lanes) + verdict_pens(m)
+                bad = verdict_lanes(lanes, wide) + verdict_pens(m)
                 modes = "  ".join(f"{dur_of(b)}′={b['mode']}:{round(b['right'] - b['left'])}px{'' if b['odo'] else '/без зуба'}"
                                   for b in lanes)
-                print(f"{'OK ' if not bad else 'RED'} {label}: {view:<4} дорожки  {modes}")
+                where = "дорожки Programări" if wide else "дорожки"
+                print(f"{'OK ' if not bad else 'RED'} {label}: {view:<4} {where}  {modes}")
                 for b in bad:
                     print(f"    ✗ {b}")
-                problems += [f"{view} дорожки: {b}" for b in bad]
+                problems += [f"{view} {where}: {b}" for b in bad]
             control_on(c, day)
+            # лист на полосе Control и метка в углу — на главной или на «Programări»: узкие плитки главной без значков
             for view in base:
-                m = measure(page, c, view, day)
-                lanes = json.loads(page.js(LANES))
-                bad = verdict_control(lanes) + verdict_pens(m, ("penCtl", "penCorner"))
-                modes = "  ".join(f"{dur_of(b)}′={b['mode']}:{round(b['right'] - b['left'])}px{'/C' if b['ctl'] else ''}"
-                                  f"{'/thin' if b['thin'] else ''}"
-                                  f"{'' if b['odo'] else '/без зуба'}" for b in lanes)
-                print(f"{'OK ' if not bad else 'RED'} {label}: {view:<4} Control  {modes}")
-                for b in bad:
-                    print(f"    ✗ {b}")
-                problems += [f"{view} Control: {b}" for b in bad]
+                kinds = set()
+                for wide in (False, True):
+                    m = measure(page, c, view, day, wide=wide)
+                    lanes = json.loads(page.js(LANES))
+                    kinds |= {k for k in ("penCtl", "penCorner") if any(f[k] for f in m["facts"])}
+                    problems += control_line(label, view, wide, lanes, verdict_control(lanes, wide) + verdict_pens(m))
+                for k in ("penCtl", "penCorner"):
+                    if k not in kinds:
+                        print(f"RED {label}: {view:<4} Control  ни на главной, ни на «Programări» нет {NEED_WORD[k]}")
+                        problems.append(f"{view} Control: нет {NEED_WORD[k]} — случай не засеян")
             # дорожки и полоса Control сразу: на главной узко, на «Programări» и дне врача кабинетов — шире
             for view in odo:
                 problems += odo_pass(page, c, day, label, "Control", view)
@@ -985,7 +1029,7 @@ _ODO_PAIRS = (
      ".gcol .gappt.slim.has-pen:not(.tiny) > b{overflow:hidden !important}.gappt.duo:not(.tiny) .vf-pen{height:17px !important}"
      ".gappt.tiny .vf-pen path:first-child{display:inline !important}.gappt .vf-pen::after{display:none !important}",
      ("вместо 18px", "снова в рамке", "срезан строкой имени", "растит строку имени", "слились", "место нажатия")),
-    ("знак срочности под меткой", "@media (min-width:641px){.gappt.slim .chip.urg{order:9 !important}}",
+    ("лист бланков на срочной плитке уже порога", ".gcol .gappt.gappt.no-ic > b > .vf-pen{display:inline-flex !important}",
      "знак срочности под меткой"),
     # при «всегда»: там кнопка только уменьшается, и остаток наложения виден лишь стенду
     ("рисунок зуба на листе бланков",

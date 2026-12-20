@@ -380,6 +380,7 @@ _ON_TEAL_OK = {
     ".dp-react-root .hero-bar-av", ".dp-react-root .dp-sms-tag", ".side nav a .nav-count",
     ".dp-react-root .dp-sfl-r.on:not(.has) .l", ".dp-react-root .rc-n.hot", ".dp-react-root .gdl-sb.on",
     ".dp-sign .dp-seg button.on", ".pi .pi-steps .on span", ".lb-t.on", ".lb-go:hover", ".dp-bell-n",
+    ".th-seg input:checked + span",
 }
 
 # серый ниже 4.5 — только здесь, со значением: правка значения снимает исключение
@@ -786,3 +787,53 @@ def suite_odo_button(res: Result) -> None:
         with srv as s:
             html = Client(s.url).login().get("/admin").body
             res.check(f"профиль с odo_btn={old!r}: документ", f'data-odo="{want}"' in html, True)
+
+
+def suite_row_cols(res: Result) -> None:
+    """Врачей в ряд на сетках: auto | 3–6 в профиле, документе и ответе экрана; число из файла читается."""
+    with Server() as s:
+        c = Client(s.url).login()
+
+        def cols_attr() -> str:
+            m = re.search(r'<html[^>]* data-cols="([a-z0-9]*)"', c.get("/admin").body)
+            return m.group(1) if m else "нет атрибута"
+
+        def screen():
+            return json.loads(c.get("/api/settings/theme").body)["data"]
+
+        res.check("в профиле поля нет (засев проверки честный)", "cols" in _theme_of(s.clinic), False)
+        res.check("без поля — по ширине экрана: документ и экран вида", (cols_attr(), screen()["cols"]), ("auto", "auto"))
+        res.check("экран вида получает выбор по порядку, с подписью",
+                  [(o["key"], o["label"]) for o in screen()["cols_modes"]],
+                  [("auto", "Automat"), ("3", "3"), ("4", "4"), ("5", "5"), ("6", "6")])
+
+        base = {"style": "calm", "primary": "#7C3AED", "custom": "", "card": "time", "odo_btn": "off"}
+        for sent, kept in (("3", "3"), ("6", "6"), (4, "4"), ("auto", "auto"), ("5", "5")):
+            r = c.post_json("/api/settings/theme", {**base, "cols": sent})
+            res.check(f"сохранено {sent!r}: ответ, профиль, документ",
+                      (r.msg, json.loads(r.body)["data"]["cols"], _theme_of(s.clinic).get("cols"), cols_attr()),
+                      ("ok_theme", kept, kept, kept))
+
+        c.post_json("/api/settings/theme", base)
+        res.check("без поля в теле прежний выбор цел", _theme_of(s.clinic).get("cols"), "5")
+        for alien in ("2", "7", 7, "", True, ["4"], "Automat"):
+            r = c.post_json("/api/settings/theme", {**base, "cols": alien})
+            res.check(f"чужое значение {alien!r} — отказ с полем", (r.msg, json.loads(r.body).get("field")),
+                      ("bad_set", "cols"))
+        res.check("после отказа выбор цел", _theme_of(s.clinic).get("cols"), "5")
+
+        # маршрут логотипа пишет секцию темы целиком: забытое поле молча сбросило бы выбор
+        r = c.post_file("/api/settings/theme/logo", "file", "logo.png", PNG)
+        res.check("замена логотипа не трогает выбор врачей в ряд", (r.msg, _theme_of(s.clinic).get("cols")), ("ok_logo", "5"))
+        c.post_json("/api/settings/theme/logo/delete", {})
+        res.check("удаление логотипа не трогает выбор врачей в ряд", _theme_of(s.clinic).get("cols"), "5")
+
+    # профиль, поправленный руками: число вместо строки читается, чужое — по ширине экрана
+    for old, want in ((4, "4"), ("6", "6"), (9, "auto"), ("multi", "auto")):
+        srv = Server()
+        cfg = json.loads(srv.clinic.read_text(encoding="utf-8"))
+        cfg["theme"] = {**(cfg.get("theme") or {}), "cols": old}
+        srv.clinic.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+        with srv as s:
+            html = Client(s.url).login().get("/admin").body
+            res.check(f"профиль с cols={old!r}: документ", f'data-cols="{want}"' in html, True)

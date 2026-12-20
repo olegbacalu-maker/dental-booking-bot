@@ -423,7 +423,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
               setSlot({ dk, name, hour, minute, ...(room ? { room } : {}) })}
             onNote={(id) => openNoteById(d, id)}
             drag={drag} hover={hover} onDrag={startDrag} onHover={setHover}
-            onDrop={onDrop} fresh={fresh} moved={moved} vin={vin} />
+            onDrop={onDrop} fresh={fresh} moved={moved} vin={vin} row="dash" />
         </div>
         <div className="rail" ref={rail}>
           <DashRail minical={d.minical} agenda={d.agenda} canvas={d.canvas}

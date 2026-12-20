@@ -2,7 +2,7 @@ import { act, render } from '@testing-library/react'
 import { createElement, useRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  CELL_MAX, CELL_MIN, PEN_NAME_MIN, VF_FLOW_W, cellPx, clinicNow, nowlineRows, useCardView, useFitAppts, useFitGrid,
+  CELL_MAX, CELL_MIN, ICON_W, PEN_NAME_MIN, VF_FLOW_W, cellPx, clinicNow, nowlineRows, useCardView, useFitAppts, useFitGrid,
   waitLabel,
 } from './dashFx'
 
@@ -236,10 +236,10 @@ describe('dashFx — лист бланков: в строке имени или 
     mock()
     const left = PEN_NAME_MIN - 8
     const { container } = render(createElement(Pens, { tiles: [
-      { w: 100, b: '10,90', nm: `10,${10 + left}`, sw: 60, cw: left, pen: '26,42' },
-      { w: 100, b: '10,90', nm: '10,40', sw: 60, cw: 30, pen: '44,60' },
-      { w: 100, b: '10,90', nm: '10,25', sw: 15, cw: 15, pen: '29,45' },
-      { w: 42, b: '10,30', nm: '10,10', sw: 0, cw: 0, pen: '40,50' },
+      { w: ICON_W, b: '10,90', nm: `10,${10 + left}`, sw: 60, cw: left, pen: '26,42' },
+      { w: ICON_W, b: '10,90', nm: '10,40', sw: 60, cw: 30, pen: '44,60' },
+      { w: ICON_W, b: '10,90', nm: '10,25', sw: 15, cw: 15, pen: '29,45' },
+      { w: ICON_W, b: '10,90', nm: '10,10', sw: 0, cw: 0, pen: '100,116' },
       { w: 0, b: '0,0', nm: '0,0', sw: 60, cw: 0, pen: '0,0' },
     ] }))
     expect([...container.querySelectorAll('.gappt')].map((a) => a.classList.contains('pen-corner')))
@@ -267,11 +267,23 @@ describe('dashFx — лист бланков: в строке имени или 
 
   it('метка — тот же узел: новый замер возвращает его в строку', () => {
     mock()
-    const narrow = { w: 100, b: '10,90', nm: '10,14', sw: 60, cw: 4, pen: '18,34' }
+    const narrow = { w: ICON_W, b: '10,90', nm: '10,14', sw: 60, cw: 4, pen: '18,34' }
     const { container, rerender } = render(createElement(Pens, { tiles: [narrow] }))
     expect(container.querySelector('.gappt')!.classList.contains('pen-corner')).toBe(true)
     rerender(createElement(Pens, { tiles: [{ ...narrow, nm: '10,60', cw: 50, pen: '64,80' }] }))
     expect(container.querySelector('.gappt')!.classList.contains('pen-corner')).toBe(false)
+    expect(container.querySelectorAll('.vf-pen')).toHaveLength(1)
+  })
+
+  it('уже ICON_W листа нет вовсе: ни метки, ни места под неё; шире — лист возвращается тем же узлом', () => {
+    mock()
+    const thin = { w: ICON_W - 1, b: '10,90', nm: '10,14', sw: 60, cw: 4, pen: '18,34' }
+    const { container, rerender } = render(createElement(Pens, { tiles: [thin] }))
+    const a = () => container.querySelector('.gappt')!.classList
+    expect([a().contains('no-ic'), a().contains('has-pen'), a().contains('pen-corner'), a().contains('odo-free')])
+      .toEqual([true, false, false, true])
+    rerender(createElement(Pens, { tiles: [{ ...thin, w: ICON_W }] }))
+    expect([a().contains('no-ic'), a().contains('has-pen'), a().contains('pen-corner')]).toEqual([false, true, true])
     expect(container.querySelectorAll('.vf-pen')).toHaveLength(1)
   })
 })

@@ -73,6 +73,29 @@ ZERO_TIME_JS = """(() => {
 # сетка и «Lista zilei» под остановленными часами показывают только часы засева — их видно глазами
 GRID_KEEP = ".gridcard, .dp-dl"
 
+# Кадр всей страницы Edge снимает, на миг сжав окно до 1×1: без придержки замеры страницы видят нулевую ширину,
+# и React перестраивает экран под неё прямо в кадр (ряд врачей — без стрелок и полосы).
+HOLD_JS = """(() => {
+  const RO = window.ResizeObserver;
+  window.__dpLookHold = false;
+  if (RO) window.ResizeObserver = class ResizeObserver extends RO {
+    constructor(cb) { super((entries, ob) => { if (!window.__dpLookHold) cb(entries, ob); }); }
+  };
+  window.addEventListener('resize', (e) => { if (window.__dpLookHold) e.stopImmediatePropagation(); }, true);
+})()"""
+# засев сетки в окно стенда не влезает: на этих экранах ряд врачей листается — и в самом кадре тоже
+ROLLS = ("schedule_all", "schedule_dash")
+ROW_JS = """(() => {
+  const g = document.querySelector('.gridcard');
+  if (!g || !g.querySelector('.gscroll')) return null;
+  const shown = (s) => { const e = g.querySelector(s); return !!e && e.getClientRects().length > 0; };
+  const on = () => g.classList.contains('rolls') && shown('.grow-arr') && shown(':scope > .grow-bar');
+  const row = window.__dpLookRow = { was: on(), lost: 0 };
+  new MutationObserver(() => { if (on() !== row.was) row.lost++; })
+    .observe(g, { attributes: true, childList: true, subtree: true });
+  return row.was;
+})()"""
+
 # Час «сейчас» колонки часов выглядит как соседние: у снимков из разных часов он расходился законно.
 # Класс снимается после отрисовки — React вернёт его, только если сменится сам час.
 NOWH_JS = "document.querySelectorAll('.nowh').forEach((e) => e.classList.remove('nowh'))"
@@ -108,6 +131,23 @@ def settle(page: Page, timeout: float = 8.0, keep: str = "") -> None:
     page.js(NOWH_JS)
     page.js(ZERO_TIME_JS % json.dumps(keep))
     page.cdp.drain(0.2)
+
+
+def frame(page: Page, path: pathlib.Path, url: str, rolls: bool, said: set) -> None:
+    """Кадр всей страницы, какой она стоит в окне; `rolls` — ряд врачей этого экрана обязан листаться."""
+    row = page.js(ROW_JS)
+    if rolls and row is None and "row" not in said:
+        said.add("row")
+        print("  ряда врачей с прокруткой в этой сборке нет — стрелки и полоса не проверяются")
+    elif rolls and row is False:
+        raise SystemExit(f"{url}: ряд врачей не листается в окне {WIDE[0]} px — нет стрелок и полосы «Medici … din …»")
+    page.js("window.__dpLookHold = true")
+    try:
+        page.png(path)
+    finally:
+        page.js("window.__dpLookHold = false")
+    if row is not None and page.js("window.__dpLookRow.lost"):
+        raise SystemExit(f"{url}: ряд врачей перестроился во время кадра — снят не тот экран, что стоит в окне")
 
 
 def clock_at(hhmm: str) -> datetime | None:
@@ -197,10 +237,12 @@ def _shoot(rows: list, out: pathlib.Path, styles: list[str], menu: str, font: st
             for dom in ("Network", "Runtime", "Page"):
                 cdp.cmd(f"{dom}.enable")
             cdp.cmd("Page.addScriptToEvaluateOnNewDocument", source=MASK_JS)
+            cdp.cmd("Page.addScriptToEvaluateOnNewDocument", source=HOLD_JS)
             cdp.cmd("Network.setCookie", name="admin_auth", value=cookie, url=origin + "/")
             page = Page(cdp, origin)
             page.size(*WIDE)
             pin = ""
+            said: set = set()
 
             for style in styles:
                 r = api.post_json("/api/settings/theme",
@@ -221,7 +263,8 @@ def _shoot(rows: list, out: pathlib.Path, styles: list[str], menu: str, font: st
                         settle(page, keep=GRID_KEEP if clock else "")
                         if clock and not 0 <= page.js(f"Date.now() - {int(at.timestamp() * 1000)}") < DRIFT_MS:
                             raise SystemExit(f"{url}: часы страницы не на {at:%H:%M} или кадр дольше {DRIFT_MS} мс")
-                        page.png(sdir / f"{row['screen']}{suffix}.png")
+                        frame(page, sdir / f"{row['screen']}{suffix}.png", url,
+                              bool(grid) and row["screen"] in ROLLS, said)
                         n += 1
                 print(f"  {style}: {n} кадров, {time.time() - t0:.0f} с")
     finally:

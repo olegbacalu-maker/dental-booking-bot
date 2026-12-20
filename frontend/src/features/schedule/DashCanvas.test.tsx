@@ -112,7 +112,7 @@ function stubRects() {
     })
 }
 
-const cols = () => Array.from(document.querySelectorAll('.gridbody > .gcol'))
+const cols = () => Array.from(document.querySelectorAll('.gscroll > .gcol'))
 const cards = () => Array.from(document.querySelectorAll('.gridhead .gh-doc'))
 
 const onCard = vi.fn()
@@ -956,5 +956,230 @@ describe('блок визита: статус и слой эффектов дл�
     onCard.mockClear()
     fireEvent.click(block.querySelector('.apact')!)
     expect(onCard).not.toHaveBeenCalled()
+  })
+})
+
+describe('ряд врачей: потолок, стрелки, полоса, перенос через край', () => {
+  /* jsdom ширины не знает: ряд «шириной» AREA, промежутка нет (стилей нет) — колонка ровно AREA / k */
+  const AREA = 838
+  const doc = (i: number) => column({ key: `k:x${i}`, id: `x${i}`, name: `Dr. Medic${i} Ion`, initials: `M${i}` })
+  const strip = column({ key: 'k:off', id: 'off', name: 'Dr. Liber Ana', cells: [false, false, false, false] })
+  const many = (n: number, extra: DashColumn[] = []): DashCanvasModel => ({
+    ...MODEL, bands: { top: null, bottom: null },
+    columns: [strip, ...Array.from({ length: n }, (_, i) => doc(i + 1)), ...extra],
+  })
+  const wide = (area = AREA) => vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+    .mockImplementation(function w(this: HTMLElement) { return this.classList.contains('gscroll') ? area : 0 })
+  const showRow = (model: DashCanvasModel, row?: 'dash' | 'day', drag: Drag | null = null) => {
+    const el = <DashCanvas model={model} rail={rail} waitTick={NOW} lineTick={NOW} onCard={onCard} onSlot={onSlot}
+      onNote={onNote} drag={drag} hover="" onDrag={onDrag} onHover={onHover} onDrop={onDrop} fresh={new Set()} row={row} />
+    const r = render(el)
+    return { ...r, again: (m: DashCanvasModel, d: Drag | null = drag) => r.rerender(
+      <DashCanvas model={m} rail={rail} waitTick={NOW} lineTick={NOW} onCard={onCard} onSlot={onSlot}
+        onNote={onNote} drag={d} hover="" onDrag={onDrag} onHover={onHover} onDrop={onDrop} fresh={new Set()} row={row} />) }
+  }
+  const scroller = () => document.querySelector<HTMLElement>('.gscroll')!
+  const headRow = () => document.querySelector<HTMLElement>('.ghrow')!
+  /* прокрутка «доезжает» сразу и шлёт событие, как браузер после шага */
+  const slide = () => {
+    const sc = scroller()
+    sc.scrollTo = ((o: ScrollToOptions) => {
+      sc.scrollLeft = o.left ?? 0
+      sc.dispatchEvent(new Event('scroll'))
+    }) as typeof sc.scrollTo
+  }
+  const label = () => document.querySelector('.grow-n')?.textContent
+  const firstShown = () => document.querySelector('.gh-doc.arr-l, .gh-doc.arr-r') && document.querySelector('.gh-doc.arr-l .nm a')?.textContent
+
+  afterEach(async () => {
+    const { forgetRows } = await import('./docScroll')
+    forgetRows()
+    vi.useRealTimers()
+    document.documentElement.removeAttribute('data-cols')
+  })
+
+  it('не работающие сегодня — в конце ряда, остальные — порядком клиники', () => {
+    wide(3000)
+    showRow(many(3))
+    expect(cols().map((c) => (c as HTMLElement).dataset.dk)).toEqual(['x1', 'x2', 'x3', 'off'])
+    expect(cards().at(-1)!.classList.contains('strip')).toBe(true)
+  })
+
+  it('выбор клиники «Medici în rând» — потолок вместо COLS_MAX, но колонка не уже COL_MIN; меняется без новой модели', async () => {
+    const spy = wide(1300)
+    document.documentElement.dataset.cols = '3'
+    showRow(many(8))
+    expect(label()).toBe('Medici 1–3 din 9')
+    expect(document.querySelector<HTMLElement>('.gridcard')!.style.getPropertyValue('--colw')).toBe(`${1300 / 3}px`)
+    /* шесть влезают на 1300 — больше прежнего потолка */
+    await act(async () => { document.documentElement.dataset.cols = '6' })
+    expect(label()).toBe('Medici 1–6 din 9')
+    await act(async () => { document.documentElement.dataset.cols = 'auto' })
+    expect(label()).toBe('Medici 1–5 din 9')
+    cleanup()
+    /* на 838 шесть не влезают — видно, сколько влезает, сетка не сжимается */
+    spy.mockRestore()
+    wide()
+    document.documentElement.dataset.cols = '6'
+    showRow(many(8))
+    expect(label()).toBe('Medici 1–4 din 9')
+    expect(document.querySelector<HTMLElement>('.gridcard')!.style.getPropertyValue('--colw')).toBe(`${AREA / 4}px`)
+  })
+
+  it('все влезают — ни прокрутки, ни стрелок, ни полосы: экран как был', () => {
+    wide()
+    showRow(many(4))
+    expect(document.querySelector('.gridcard')!.classList.contains('rolls')).toBe(false)
+    expect(document.querySelector('.grow-arr, .grow-bar')).toBeNull()
+  })
+
+  it('не влезают — видно k колонок ширины --colw, стрелка вправо и полоса «Medici 1–4 din 9»', () => {
+    wide()
+    showRow(many(8))
+    const card = document.querySelector<HTMLElement>('.gridcard')!
+    expect(card.classList.contains('rolls')).toBe(true)
+    expect(card.style.getPropertyValue('--colw')).toBe(`${AREA / 4}px`)
+    expect(document.querySelector('.grow-arr.l')).toBeNull()
+    expect(document.querySelector('.grow-arr.r')!.getAttribute('title')).toBe('Medicul următor: Medic5')
+    expect(label()).toBe('Medici 1–4 din 9')
+    expect(document.querySelector('.grow-track')!.getAttribute('aria-valuenow')).toBe('1')
+  })
+
+  it('стрелка — ровно одна колонка; шапка едет за телом; второе нажатие до конца шага идёт от цели', () => {
+    wide()
+    showRow(many(8))
+    const calls: number[] = []
+    const sc = scroller()
+    sc.scrollTo = ((o: ScrollToOptions) => { calls.push(o.left ?? 0) }) as typeof sc.scrollTo
+    fireEvent.click(document.querySelector('.grow-arr.r')!)
+    fireEvent.click(document.querySelector('.grow-arr.r')!)
+    expect(calls).toEqual([AREA / 4, 2 * AREA / 4])
+    act(() => {
+      sc.scrollLeft = 2 * AREA / 4
+      sc.dispatchEvent(new Event('scroll'))
+    })
+    expect(headRow().scrollLeft).toBe(2 * AREA / 4)
+    expect(label()).toBe('Medici 3–6 din 9')
+    expect(firstShown()).toBe('Medic3')
+    expect(document.querySelector('.gh-doc.arr-r .nm a')!.textContent).toBe('Medic6')
+    expect(document.querySelector('.grow-arr.l')!.getAttribute('title')).toBe('Medicul anterior: Medic2')
+  })
+
+  it('полоса неработающего правее последнего экрана — ещё одна остановка: стрелка доводит до конца ряда', () => {
+    wide()
+    /* ширина содержимого: 8 колонок по AREA / 4 и полоса 36 */
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function w(this: HTMLElement) {
+      return this.classList.contains('gscroll') ? 8 * AREA / 4 + 36 : 0
+    })
+    showRow(many(8))
+    slide()
+    act(() => { fireEvent.keyDown(document.querySelector('.grow-track')!, { key: 'PageDown' }) })
+    expect(label()).toBe('Medici 5–8 din 9')
+    expect(document.querySelector('.grow-arr.r')!.getAttribute('title')).toBe('Medicul următor: Liber')
+    act(() => { fireEvent.click(document.querySelector('.grow-arr.r')!) })
+    expect(scroller().scrollLeft).toBe(4 * AREA / 4 + 36)
+    expect(label()).toBe('Medici 5–9 din 9')
+    expect(document.querySelector('.grow-arr.r')).toBeNull()
+    expect(document.querySelector('.grow-arr.l')!.getAttribute('title')).toBe('Medicul anterior: Medic5')
+    expect(document.querySelector('.grow-track')!.getAttribute('aria-valuenow')).toBe('6')
+  })
+
+  it('у конца ряда — последний экран с полосой неработающего, правой стрелки нет', () => {
+    wide()
+    showRow(many(8))
+    slide()
+    act(() => { fireEvent.keyDown(document.querySelector('.grow-track')!, { key: 'End' }) })
+    expect(scroller().scrollLeft).toBe(4 * AREA / 4)
+    expect(label()).toBe('Medici 5–9 din 9')
+    expect(document.querySelector('.grow-arr.r')).toBeNull()
+  })
+
+  it('полоса: стрелки клавиатуры, Home и щелчок ставят первым нужного врача', () => {
+    wide()
+    showRow(many(8))
+    slide()
+    const track = document.querySelector<HTMLElement>('.grow-track')!
+    act(() => { fireEvent.keyDown(track, { key: 'ArrowRight' }) })
+    expect(label()).toBe('Medici 2–5 din 9')
+    act(() => { fireEvent.keyDown(track, { key: 'Home' }) })
+    expect(label()).toBe('Medici 1–4 din 9')
+    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(
+      { left: 0, right: 400, width: 400, top: 0, bottom: 14, height: 14, x: 0, y: 0, toJSON: () => ({}) } as DOMRect)
+    act(() => { fireEvent.pointerDown(track, { clientX: 400, pointerId: 1 }) })
+    expect(label()).toBe('Medici 5–9 din 9')
+  })
+
+  it('позиция — ключ врача: новый врач в начале ряда не сдвигает первого; пропавший из дня — с первого', () => {
+    wide()
+    const { again } = showRow(many(8), 'day')
+    slide()
+    act(() => { fireEvent.keyDown(document.querySelector('.grow-track')!, { key: 'ArrowRight' }) })
+    act(() => { fireEvent.keyDown(document.querySelector('.grow-track')!, { key: 'ArrowRight' }) })
+    expect(firstShown()).toBe('Medic3')
+    const fresh = many(8)
+    again({ ...fresh, columns: [column({ key: 'k:x0', id: 'x0', name: 'Dr. Medic0 Ion' }), ...fresh.columns] })
+    expect(firstShown()).toBe('Medic3')
+    expect(scroller().scrollLeft).toBe(3 * AREA / 4)
+    again({ ...fresh, columns: fresh.columns.filter((c) => c.key !== 'k:x3') })
+    expect(scroller().scrollLeft).toBe(0)
+    expect(label()).toBe('Medici 1–4 din 8')
+  })
+
+  it('опрос канала без перемен ряда не трогает: позиция ставится только при смене врачей или ширины', () => {
+    wide()
+    const { again } = showRow(many(8))
+    slide()
+    act(() => { fireEvent.click(document.querySelector('.grow-arr.r')!) })
+    again(many(8))
+    expect(scroller().scrollLeft).toBe(AREA / 4)
+    expect(label()).toBe('Medici 2–5 din 9')
+  })
+
+  it('«Programări» помнит позицию между днями и экранами; главная — только до конца дня клиники', () => {
+    wide()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 19, 18, 0))
+    const day = showRow(many(8), 'day')
+    slide()
+    act(() => { fireEvent.keyDown(document.querySelector('.grow-track')!, { key: 'ArrowRight' }) })
+    day.unmount()
+    const dash = showRow(many(8), 'dash')
+    slide()
+    expect(label()).toBe('Medici 1–4 din 9')
+    act(() => { fireEvent.keyDown(document.querySelector('.grow-track')!, { key: 'End' }) })
+    dash.unmount()
+    showRow(many(8), 'day')
+    expect(label()).toBe('Medici 2–5 din 9')
+    cleanup()
+    showRow(many(8), 'dash')
+    expect(label()).toBe('Medici 5–9 din 9')
+    cleanup()
+    vi.setSystemTime(new Date(2026, 11, 20, 8, 0))
+    showRow(many(8), 'dash')
+    expect(label()).toBe('Medici 1–4 din 9')
+  })
+
+  it('перенос через край: край — только с визитом в руке; полсекунды над ним — шаг, и дальше, пока визит там', () => {
+    wide()
+    vi.useFakeTimers()
+    const { again } = showRow(many(8))
+    slide()
+    expect(document.querySelector('.grow-edge')).toBeNull()
+    again(many(8), DRAG)
+    expect(document.querySelector('.grow-edge.l')).toBeNull()
+    const edge = document.querySelector<HTMLElement>('.grow-edge.r')!
+    expect(edge.textContent).toBe('Medic5')
+    expect(scroller().classList.contains('held')).toBe(true)
+    fireEvent.dragEnter(edge)
+    act(() => { vi.advanceTimersByTime(499) })
+    expect(scroller().scrollLeft).toBe(0)
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(label()).toBe('Medici 2–5 din 9')
+    act(() => { vi.advanceTimersByTime(500) })
+    expect(label()).toBe('Medici 3–6 din 9')
+    fireEvent.dragLeave(document.querySelector('.grow-edge.r')!)
+    act(() => { vi.advanceTimersByTime(2000) })
+    expect(label()).toBe('Medici 3–6 din 9')
+    expect(document.querySelector('.grow-edge.l')!.textContent).toBe('Medic2')
   })
 })

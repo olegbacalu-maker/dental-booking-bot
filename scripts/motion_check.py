@@ -1188,9 +1188,9 @@ class Run:
     def event(self) -> None:
         m = self.cdp.cmd
         now = datetime.now(TZ)
-        left = (30 - now.minute % 30) * 60 - now.second
+        left = (EDGE_MIN - now.minute % EDGE_MIN) * 60 - now.second
         if left < 75:
-            print(f"  … до границы получаса {left} с — жду её: на ней сервер законно меняет конверт")
+            print(f"  … до границы шага стартов {left} с — жду её: на ней сервер законно меняет конверт")
             time.sleep(left + 3)
             self.home()
         ids = json.loads(self.js("JSON.stringify(Array.from(document.querySelectorAll('.gappt[data-st=\"confirmed\"]'))"
@@ -1299,9 +1299,9 @@ class Run:
         if self.data_dir is None:
             raise SystemExit("стенд: сценарий answer без засева права sms_link")
         now = datetime.now(TZ)
-        left = (30 - now.minute % 30) * 60 - now.second
+        left = (EDGE_MIN - now.minute % EDGE_MIN) * 60 - now.second
         if left < 110:
-            print(f"  … до границы получаса {left} с — жду её: на ней сервер законно меняет конверт")
+            print(f"  … до границы шага стартов {left} с — жду её: на ней сервер законно меняет конверт")
             time.sleep(left + 3)
         own = self.answer_seed()
         self.home()
@@ -2941,9 +2941,9 @@ class Run:
                 r = self.client.post_json(f"/api/schedule/appointments/{cab}/status?screen=panel", {"to": to})
                 if r.status != 200:
                     raise SystemExit(f"стенд: приём засева late не стал «{to}» ({r.status} {r.msg}) — сценарий не прогнан")
-            head = ("(() => {{ const i = Array.from(document.querySelectorAll('.gridbody > .gcol'))"
+            head = ("(() => {{ const i = Array.from(document.querySelectorAll('.gscroll > .gcol'))"
                     ".findIndex((c) => c.dataset.dk === '{dk}');"
-                    " return i < 0 ? null : document.querySelectorAll('.gridhead > .gh-doc')[i]; }})()")
+                    " return i < 0 ? null : document.querySelectorAll('.ghrow > .gh-doc')[i]; }})()")
             label = f"{head.format(dk=dk)}.querySelector('.dc-late')"
             ann = f"document.querySelector('.fl-row[data-appt=\"{cab}\"] .fl-late')"
             h_label = -1
@@ -3040,7 +3040,7 @@ class Run:
             self.home()
             ask = f"{head.format(dk=dk1)}.querySelector('.dc-late-ask')"
             if not self.js(f"!!{ask}"):
-                col = (f"(() => {{ const c = document.querySelector('.gridbody > .gcol[data-dk=\"{dk1}\"]');"
+                col = (f"(() => {{ const c = document.querySelector('.gscroll > .gcol[data-dk=\"{dk1}\"]');"
                        " const h = " + head.format(dk=dk1) + ";"
                        " if (!c || !h) return 'колонки нет';"
                        " return h.querySelector('.dc-load').textContent + ' | ' + Array.from(c.querySelectorAll('.gappt'))"
@@ -3683,13 +3683,7 @@ def clock_at(hhmm: str) -> datetime:
 
 
 def main(argv: list[str]) -> int:
-    """Разбор ключей; с `--clock` весь прогон — под поддельными часами.
-
-    Часы одни у трёх сторон, иначе они разойдутся и проверка увидит не тот час: серверы —
-    `harness.Clock` (каждый `Server`, стартовавший внутри блока, читает сдвиг из файла),
-    стенд — своё имя `datetime` модуля (граница получаса, «сейчас» засева, день записи),
-    Edge — подмена `Date` на каждой новой странице (минуты потока, линия «сейчас»).
-    Сдвиг от настоящих часов постоянный: часы идут, начавшись с назначенного часа."""
+    """Разбор ключей; `--clock` — одни часы у серверов, стенда и Edge, иначе проверка увидит не тот час."""
     global datetime
     ap = argparse.ArgumentParser()
     ap.add_argument("--pair", action="store_true")
@@ -3698,7 +3692,8 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--only", default="")
     # порт отладки Edge: названный — только он (занят — отказ словами), без ключа — любой свободный
     ap.add_argument("--debug-port", type=int, default=None, metavar="N")
-    ap.add_argument("--clock", default="", metavar="HH:MM")
+    ap.add_argument("--clock", default="", metavar="HH:MM",
+                    help="поддельный час сегодня у серверов, стенда и Edge; часы идут от него")
     ap.add_argument("--ready", action="store_true")
     a = ap.parse_args(argv)
     # порт 0 система принимает как «любой», и Edge поднимался без отладки: стенд падал «Edge не поднял страницу»

@@ -187,7 +187,7 @@ const navLink = (i: number) => document.querySelectorAll('.nav a')[i] as HTMLEle
 const dayLabel = () => document.querySelector('.dp-dayhead .dp-daysub-date')?.textContent
 const excel = () => document.querySelector('.dp-dh-r > :nth-last-child(2)') as HTMLElement
 /* Канва: колонка врача, её час, блок записи. */
-const colOf = (dk: string) => document.querySelector(`.gridbody > .gcol[data-dk="${dk}"]`) as HTMLElement
+const colOf = (dk: string) => document.querySelector(`.gscroll > .gcol[data-dk="${dk}"]`) as HTMLElement
 const cellOf = (dk: string, h: number) => colOf(dk)?.querySelector(`.gcell[data-h="${h}"]`) as HTMLElement
 const blk = (id: number) => document.querySelector(`.gridbody [data-appt="${id}"]`) as HTMLElement
 const canvasShown = () => !!document.querySelector('.gridbody')

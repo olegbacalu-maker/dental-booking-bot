@@ -1,0 +1,249 @@
+/* Шапка стоит вне прокрутки (иначе не липла бы к окну) и сдвигается за телом в том же обработчике. Позиция — ключ
+   первого видимого врача, не номер: конверт, выбор и ширина меняют номер, а врач остаётся; в канал она не едет. */
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { motionOk } from '../../utils/motion'
+import { clinicNow, clinicTz, COL_MIN, COLS_MAX } from './dashFx'
+
+export interface Row {
+  /** сколько колонок видно */
+  k: number
+  /** ширина колонки в ряду с прокруткой; 0 — прокрутки нет, колонки делят ширину как раньше */
+  colw: number
+}
+
+const FIT: Row = { k: 0, colw: 0 }
+
+/** Ряд на ширину `area` (px): `n` работающих, `s` полос неработающих шириной `strip`; `gap` — промежуток, `cap` — потолок. */
+export function rowOf(area: number, n: number, gap: number, s = 0, strip = 0, cap = COLS_MAX): Row {
+  if (area <= 0) return FIT
+  const k = Math.max(1, Math.min(cap, Math.floor((area + gap) / (COL_MIN + gap))))
+  /* полосы тоже отнимают ширину: четверо работающих при дюжине выходных не сжимаются уже COL_MIN */
+  if (n <= k && (s === 0 || (area - s * (strip + gap) - (n - 1) * gap) / n >= COL_MIN)) return FIT
+  return { k, colw: (area - (k - 1) * gap) / k }
+}
+
+/** Потолок ряда: выбор клиники `<html data-cols>` (Setări › Aspect), «auto» и прежний сервер — `COLS_MAX`. */
+export function useRowCap(): number {
+  return useSyncExternalStore(onCap, capOf)
+}
+
+function capOf(): number {
+  const v = Number(document.documentElement.dataset.cols)
+  return Number.isInteger(v) && v > 0 ? v : COLS_MAX
+}
+
+function onCap(changed: () => void): () => void {
+  const mo = new MutationObserver(changed)
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-cols'] })
+  return () => mo.disconnect()
+}
+
+/** Наибольший номер первого видимого: дальше справа пусто. */
+export function lastFirst(n: number, k: number): number {
+  return Math.max(0, n - k)
+}
+
+/** Сдвиг ряда, при котором первым стоит `i`-й работающий. */
+export function leftOf(i: number, colw: number, gap: number): number {
+  return i * (colw + gap)
+}
+
+/** Первый видимый по сдвигу: ближайшая остановка. Полосы неработающих в конце номера не дают. */
+export function firstAt(left: number, colw: number, gap: number, n: number, k: number): number {
+  const step = colw + gap
+  if (step <= 0) return 0
+  return Math.max(0, Math.min(lastFirst(n, k), Math.round(left / step)))
+}
+
+/** Сдвиг, у которого ряд кончается: полосы неработающих правее последнего экрана работающих — ещё одна остановка. */
+export function endOf(max: number, colw: number, gap: number, n: number, k: number): number {
+  return Math.max(max, leftOf(lastFirst(n, k), colw, gap))
+}
+
+/** Последняя остановка: `lastFirst` или, если за ней ещё полосы, — конец ряда. */
+export function lastStop(max: number, colw: number, gap: number, n: number, k: number): number {
+  const lf = lastFirst(n, k)
+  return endOf(max, colw, gap, n, k) > leftOf(lf, colw, gap) + 1 ? lf + 1 : lf
+}
+
+/** Остановка по сдвигу `left`; `max` — наибольший сдвиг прокрутки. */
+export function stopAt(left: number, max: number, colw: number, gap: number, n: number, k: number): number {
+  const last = lastStop(max, colw, gap, n, k)
+  return last > lastFirst(n, k) && left >= max - 1 ? last : firstAt(left, colw, gap, n, k)
+}
+
+/** Сдвиг остановки `s`. */
+export function stopLeft(s: number, max: number, colw: number, gap: number, n: number, k: number): number {
+  return s > lastFirst(n, k) ? endOf(max, colw, gap, n, k) : leftOf(s, colw, gap)
+}
+
+/** Первый видимый по ключу памяти; врача нет среди работающих этого дня — с первого. */
+export function firstOf(keys: readonly string[], key: string | null, k: number): number {
+  const i = key === null ? -1 : keys.indexOf(key)
+  return i < 0 ? 0 : Math.min(i, lastFirst(keys.length, k))
+}
+
+/** Номера видимых для счётчика «Medici 3–6 din 8», с единицы; полосы в конце — когда ряд дошёл до конца. */
+export function shownRange(first: number, k: number, n: number, total: number, end: boolean): [number, number] {
+  return [first + 1, end ? total : Math.min(first + k, n)]
+}
+
+/* память позиции — на окно программы: после перезапуска ряд снова с первого; у главной ещё и каждое утро */
+const memory = new Map<string, { key: string; day: string }>()
+
+/** Ключ первого видимого врача ряда `row`; у ряда главной (`day` — день клиники) — только сегодняшний. */
+export function recall(row: string, day = ''): string | null {
+  const m = memory.get(row)
+  return m && m.day === day ? m.key : null
+}
+
+export function remember(row: string, key: string, day = ''): void {
+  memory.set(row, { key, day })
+}
+
+/** Для проверок: окно программы заново. */
+export function forgetRows(): void {
+  memory.clear()
+}
+
+/** Ряд главной помнит позицию только до конца дня клиники. */
+function stampOf(row: string): string {
+  return row === 'dash' ? clinicNow(clinicTz(), new Date()).day : ''
+}
+
+export interface DocRow {
+  row: Row
+  /** номер первого видимого работающего */
+  first: number
+  /** остановка ряда и последняя из них: за последним экраном работающих может быть ещё конец с полосами */
+  at: number
+  last: number
+  /** ряд дошёл до конца: видны и полосы неработающих */
+  end: boolean
+  /** сдвинуть ряд на `d` остановок (стрелка, перенос через край) */
+  step: (d: number) => void
+  /** поставить ряд на остановку `i` (полоса внизу); `now` — без плавности, пока ползунок в руке */
+  go: (i: number, now?: boolean) => void
+}
+
+function gapOf(el: HTMLElement): number {
+  return parseFloat(getComputedStyle(el).columnGap) || 0
+}
+
+function maxOf(el: HTMLElement): number {
+  return el.scrollWidth - el.clientWidth
+}
+
+/** Шапка едет за телом: она стоит вне прокрутки. */
+function follow(el: HTMLElement, head: HTMLElement | null): void {
+  if (head) head.scrollLeft = el.scrollLeft
+}
+
+function place(el: HTMLElement, head: HTMLElement | null, left: number): void {
+  el.scrollLeft = left
+  follow(el, head)
+}
+
+function slide(el: HTMLElement, left: number, now: boolean): void {
+  if (typeof el.scrollTo === 'function') el.scrollTo({ left, behavior: !now && motionOk() ? 'smooth' : 'auto' })
+  else el.scrollLeft = left
+}
+
+interface Pos { at: number; last: number; end: boolean }
+
+function posOf(el: HTMLElement, r: Row, n: number): Pos {
+  const gap = gapOf(el), max = maxOf(el)
+  return { at: stopAt(el.scrollLeft, max, r.colw, gap, n, r.k), last: lastStop(max, r.colw, gap, n, r.k),
+    end: el.scrollLeft >= endOf(max, r.colw, gap, n, r.k) - 1 }
+}
+
+const samePos = (a: Pos, b: Pos) => a.at === b.at && a.last === b.last && a.end === b.end
+
+/** Ряд врачей: `keys` — работающие по порядку, `strips` — полос в конце, `row` — чья память, пусто — без памяти. */
+export function useDocRow(scroller: RefObject<HTMLDivElement | null>, head: RefObject<HTMLDivElement | null>,
+  keys: readonly string[], strips: number, row: string, cap = COLS_MAX): DocRow {
+  const [r, setRow] = useState<Row>(FIT)
+  const [pos, setPos] = useState<Pos>({ at: 0, last: 0, end: false })
+  const n = keys.length
+  const seen = useRef<{ r: Row; keys: readonly string[]; row: string }>({ r: FIT, keys: [], row: '' })
+  /* цель шага, пока он едет: второе нажатие идёт от неё, а не от того, что успело доехать */
+  const aim = useRef(-1)
+  useLayoutEffect(() => {
+    seen.current = { r, keys, row }
+  })
+
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const measure = () => {
+      const strip = el.querySelector<HTMLElement>(':scope > .strip')?.offsetWidth ?? 0
+      const next = rowOf(el.clientWidth, n, gapOf(el), strips, strip, cap)
+      setRow((was) => (was.k === next.k && Math.abs(was.colw - next.colw) < 0.01 ? was : next))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [scroller, n, strips, cap])
+
+  /* по ключу — до отрисовки и только когда ряд правда сменился: живой канал не дёргает ряд каждым опросом */
+  const sig = keys.join('\n')
+  const { k, colw } = r
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const restore = () => {
+      const ks = sig ? sig.split('\n') : []
+      const i = colw ? firstOf(ks, row ? recall(row, stampOf(row)) : null, k) : 0
+      place(el, head.current, colw ? leftOf(i, colw, gapOf(el)) : 0)
+      aim.current = -1
+      const next = colw ? posOf(el, { k, colw }, ks.length) : { at: 0, last: 0, end: false }
+      setPos((was) => (samePos(was, next) ? was : next))
+    }
+    restore()
+  }, [scroller, head, sig, k, colw, row, strips])
+
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const onScroll = () => {
+      follow(el, head.current)
+      const { r: cur, keys: ks, row: rk } = seen.current
+      if (!cur.colw) return
+      const next = posOf(el, cur, ks.length)
+      setPos((was) => (samePos(was, next) ? was : next))
+      if (aim.current === next.at) aim.current = -1
+      const key = ks[Math.min(next.at, lastFirst(ks.length, cur.k))]
+      if (rk && key !== undefined) remember(rk, key, stampOf(rk))
+    }
+    const settled = () => { aim.current = -1 }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    el.addEventListener('scrollend', settled)
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      el.removeEventListener('scrollend', settled)
+    }
+  }, [scroller, head])
+
+  const go = (i: number, now = false) => {
+    const el = scroller.current
+    const cur = seen.current.r
+    if (!el || !cur.colw) return
+    const nn = seen.current.keys.length, gap = gapOf(el), max = maxOf(el)
+    const to = Math.max(0, Math.min(lastStop(max, cur.colw, gap, nn, cur.k), i))
+    aim.current = to
+    slide(el, stopLeft(to, max, cur.colw, gap, nn, cur.k), now)
+  }
+
+  const step = (d: number) => {
+    const el = scroller.current
+    const cur = seen.current.r
+    if (!el || !cur.colw) return
+    go((aim.current >= 0 ? aim.current : posOf(el, cur, seen.current.keys.length).at) + d)
+  }
+
+  const rolls = colw > 0
+  return { row: r, first: rolls ? Math.min(pos.at, lastFirst(n, k)) : 0, at: rolls ? pos.at : 0,
+    last: rolls ? pos.last : 0, end: rolls && pos.end, step, go }
+}

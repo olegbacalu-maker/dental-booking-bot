@@ -235,6 +235,9 @@ export interface ThemeData {
   /** Кнопка одонтограммы в блоке визита на сетках: on | hover | off. */
   odo_btn: string
   odo_modes: ThemeCard[]
+  /** Врачей в ряд на сетках: auto | 3–6. */
+  cols: string
+  cols_modes: { key: string; label: string }[]
   logo_max_mb: number
 }
 
@@ -248,6 +251,7 @@ export interface ThemeForm {
   font: string
   card: string
   odo_btn: string
+  cols: string
 }
 
 export interface UserRow {

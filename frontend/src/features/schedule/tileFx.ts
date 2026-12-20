@@ -201,6 +201,8 @@ export function attachTileFx(body: HTMLElement): () => void {
 
   const leave = () => setHov(null)
   body.addEventListener('pointerover', onOver)
+  /* ряд врачей уехал вбок под стоящим курсором: поднятой осталась бы плитка, которой под ним уже нет */
+  body.addEventListener('scroll', leave, true)
   body.addEventListener('pointerout', onOut)
   body.addEventListener('pointermove', onMove)
   body.addEventListener('pointerleave', leave)
@@ -209,6 +211,7 @@ export function attachTileFx(body: HTMLElement): () => void {
   body.addEventListener('drop', dragOver)
   return () => {
     body.removeEventListener('pointerover', onOver)
+    body.removeEventListener('scroll', leave, true)
     body.removeEventListener('pointerout', onOut)
     body.removeEventListener('pointermove', onMove)
     body.removeEventListener('pointerleave', leave)

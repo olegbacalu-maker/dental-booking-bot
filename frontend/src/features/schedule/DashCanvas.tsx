@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { beforeFull } from '../../app/full'
 import { AppLink } from '../../components/AppLink'
 import { noteOrigin } from '../../components/dialog'
@@ -15,6 +15,7 @@ import { freeSpans, hourLabel, spanAt, startIn, type FreeSpan } from './slot'
 import { freeFrom, freeStart } from './free'
 import { roomChip, splitName } from './docHead'
 import { LateMark } from './Late'
+import { shownRange, useDocRow, useRowCap, type DocRow } from './docScroll'
 import { cellAtY, CONTROL, dragOf, dropMinute, endOf, hasControl, hhmm, laneEdges, lanesOf, mainLanes, ROOM_TAG_W, roomTag, type CellRect,
   type Drag, type Occupies, type Room, type Target } from './move'
 import { controlLanes, isControlLane, laneAtCol, laneCss, laneVars, spanAt as laneSpanAt, tileBox, wholeSpan,
@@ -48,6 +49,11 @@ const T = {
   control: 'Control',
   ctlEdge: 'Control — a doua programare în paralel',
   rooms: 'Cabinetele',
+  prev: 'Medicul anterior',
+  next: 'Medicul următor',
+  medici: 'Medici',
+  of: 'din',
+  onScreen: 'Medicii de pe ecran',
   zoom: 'Scara grilei',
   zoomIn: 'Mărește grila',
   zoomOut: 'Micșorează grila',
@@ -97,6 +103,8 @@ interface Props {
   emptyWord?: string | undefined
   /** Сменилось — раскладка вокруг сетки другая («Ecran complet»): час подгоняется заново. */
   refit?: unknown
+  /** Чей ряд врачей помнит позицию прокрутки вбок: `dash` — главная (до конца дня клиники), `day` — «Programări». */
+  row?: 'dash' | 'day' | undefined
 }
 
 const p2 = (n: number) => String(n).padStart(2, '0')
@@ -113,8 +121,18 @@ function midOf(el: HTMLElement | null): number | null {
 }
 
 export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu, onSlot, onNote,
-  drag, hover, onDrag, onHover, onDrop, fresh, moved = NO_MARKS, vin = NO_MARKS, facts, emptyWord, refit }: Props) {
+  drag, hover, onDrag, onHover, onDrop, fresh, moved = NO_MARKS, vin = NO_MARKS, facts, emptyWord, refit, row = undefined }: Props) {
   const body = useRef<HTMLDivElement | null>(null)
+  const scroller = useRef<HTMLDivElement | null>(null)
+  const head = useRef<HTMLDivElement | null>(null)
+  /* порядок клиники, не работающие сегодня — в конце: ряд с прокруткой останавливается на колонках одной ширины */
+  const columns = useMemo(() => [...model.columns.filter((c) => !isStrip(c)), ...model.columns.filter(isStrip)],
+    [model.columns])
+  const work = useMemo(() => columns.filter((c) => !isStrip(c)).map((c) => c.key), [columns])
+  const cap = useRowCap()
+  const docs = useDocRow(scroller, head, work, columns.length - work.length, row ?? '', cap)
+  const { k, colw } = docs.row
+  const rolls = colw > 0
   /* перемер — по тику, только пока ожидающие есть: «așteaptă N min» вписывается после замера;
      без них тик гонял бы мутации DOM вхолостую на неизменном дне */
   const waits = model.columns.some(
@@ -124,18 +142,18 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
   const [zoom, setZoom] = useGridZoom()
   const scale = GRID_ZOOMS[zoom] ?? GRID_ZOOMS[0]
   const keep = useRef<number | null>(null)
-  useFitGrid(body, rail, model.hours.length, scale.cell, keep, refit)
+  useFitGrid(body, rail, model.hours.length, scale.cell, keep, refit, rolls)
   /* смена режима: час посреди окна запоминается до перекладки и остаётся посреди окна после */
   useEffect(() => beforeFull(() => { keep.current = midOf(body.current) }), [])
   /* `fresh`, `moved` и `vin` меняют className блока без новой модели — и стёрли бы ступени; после `refit` колонки
      другой ширины — ступени тоже */
-  useFitAppts(body, waits ? waitTick : 0, model, view, fresh, moved, zoom, vin, odo, refit)
+  useFitAppts(body, waits ? waitTick : 0, model, view, fresh, moved, zoom, vin, odo, refit, colw)
   /* блок, сменивший место, доезжает сдвигом: только transform, ступень сжатия не трогает */
   useFlip(body, model, '.gappt', '--dur', settleTile)
   /* отклик блоков на курсор и перенос, очередь появления на открытии дня */
   useTileFx(body, model.empty ? '' : model.date)
   const cellH = useCellPx(body, model.hours.length, scale.cell, refit)
-  const colPx = useColPx(body, model.columns.map((c) => (isStrip(c) ? 's' : 'c')).join(''))
+  const colPx = useColPx(body, `${model.columns.map((c) => (isStrip(c) ? 's' : 'c')).join('')}${colw}`)
   const whole = useWhole(drag !== null)
 
   if (model.empty) {
@@ -160,9 +178,16 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
   const marks: number[] = []
   for (let m = scale.marks; scale.marks && m < 60; m += scale.marks) if (m > 5) marks.push(m)
   const [dropDk, dropAt, dropLane] = drag && hover ? hover.split('|') : []
+  const first = docs.first
+  const canPrev = rolls && docs.at > 0
+  const canNext = rolls && docs.at < docs.last
+  const nameAt = (i: number) => splitName(columns[i]?.name ?? '').last
+  /* с конца ряда шаг назад возвращает целиком первого видимого: он стоял урезанным */
+  const prevName = nameAt(docs.at > first ? first : first - 1)
 
   return (
-    <div className="gridcard">
+    <div className={`gridcard${rolls ? ' rolls' : ''}`}
+      style={rolls ? { '--colw': `${colw}px` } as React.CSSProperties : undefined}>
       {/* `.gridcard` — overflow:clip, не hidden: иначе липкая шапка прилипала бы к карточке, а не к окну */}
       <div className={`gridhead${model.tight ? ' tight' : ''}`}>
         <div className="gh-time">
@@ -173,9 +198,22 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
               disabled={zoom === GRID_ZOOMS.length - 1} onClick={() => pickZoom(zoom + 1)}><Icon name="plus" /></button>
           </div>
         </div>
-        {model.columns.map((col) => (
-          <DocCard key={col.key} col={col} date={model.date} hours={hourList} from={from} today={today} />
-        ))}
+        <div className="ghbox">
+          <div className="ghrow" ref={head}>
+            {columns.map((col, i) => (
+              <DocCard key={col.key} col={col} date={model.date} hours={hourList} from={from} today={today}
+                edge={canPrev && i === first ? 'l' : canNext && i === Math.min(first + k, work.length) - 1 ? 'r' : ''} />
+            ))}
+          </div>
+          {canPrev && (
+            <button type="button" className="grow-arr l" aria-label={T.prev} title={`${T.prev}: ${prevName}`}
+              onClick={() => docs.step(-1)}><Icon name="chev-l" /></button>
+          )}
+          {canNext && (
+            <button type="button" className="grow-arr r" aria-label={T.next} title={`${T.next}: ${nameAt(first + k)}`}
+              onClick={() => docs.step(1)}><Icon name="chev-r" /></button>
+          )}
+        </div>
       </div>
       <Band band={model.bands.top} side="gb-top" />
       <div className="gridbody" data-day={model.date} data-zoom={zoom} ref={body}>
@@ -189,120 +227,125 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
             </div>
           ))}
         </div>
-        {model.columns.map((col) => {
-          if (isStrip(col)) {
-            const { last, first } = splitName(col.name)
-            return (
-              <div key={col.key} className="gcol strip" aria-hidden="true" {...(col.id ? { 'data-dk': col.id } : {})}>
-                <span className="gc-strip">{`${last} ${first}`.trim()} · {today ? T.offToday : T.offDay}</span>
-              </div>
-            )
-          }
-          /* у врача с несколькими кабинетами свободное, щелчок и бросок считаются внутри дорожки */
-          const rooms = col.rooms ?? NO_ROOMS
-          const n = rooms.length > 1 ? rooms.length : 1
-          const ctl = hasControl(rooms)
-          const mains = mainLanes(rooms).length
-          const edges = laneEdges(rooms)
-          /* у врача с Control колонка делится по времени: где плитки совпали — 52/48, иначе Control — кромка */
-          const geo = ctl && model.base_min !== null
-            ? ctlGeo(col.blocks, rooms, cellH, model.base_min, model.hours.length, whole) : null
-          const realBy = lanesOf(col.blocks, rooms)
-          const seenBy = lanesOf(drawn(col.blocks, geo), rooms)
-          /* щелчок по занятой основной дорожке ищет свободную среди ОСНОВНЫХ: в Control
-             запись попадает только щелчком по самой полосе Control */
-          const mainIdx = rooms.map((r, i) => (r.control ? -1 : i)).filter((i) => i >= 0)
-          return (
-          <div key={col.key} className="gcol" {...(col.id ? { 'data-dk': col.id } : {})}
-            {...(n > 1 ? { 'data-lanes': n } : {})}
-            {...(ctl ? { 'data-ctl': '' } : {})}
-            {...(drag && col.id ? dropZone(col.id, drag.grab ?? 0, scale.snap, rooms, onHover, onDrop, geo) : {})}>
-            {geo && <CtlLanes geo={geo} base={model.base_min ?? 0} />}
-            {col.cells.map((open, i) => {
-              /* закрытая — без `data-h` (куда не записать, туда не перенести): признак один на класс, data-h и
-                 нажатие, иначе ячейка выглядит открытой и молчит; у сироты врача нет — `cells` пусты и у сервера */
-              const h = model.hours[i]!.h
-              const dk = open ? col.id : null
-              if (!dk) {
-                /* подпись «Nelucrător» — на ПЕРВОЙ ячейке закрытого ряда, а не
-                   на каждой: ряд читается одним куском; у сироты ряда нет */
-                const first = !col.orphan && (i === 0 || col.cells[i - 1] === true)
+        <div className="gsbox">
+          <div className={`gscroll${drag ? ' held' : ''}`} ref={scroller}>
+            {columns.map((col) => {
+              if (isStrip(col)) {
+                const { last, first } = splitName(col.name)
                 return (
-                  <div key={h} className="gcell off" aria-hidden="true">
-                    {first && <span className="gc-off">{T.offHours}</span>}
+                  <div key={col.key} className="gcol strip" aria-hidden="true" {...(col.id ? { 'data-dk': col.id } : {})}>
+                    <span className="gc-strip">{`${last} ${first}`.trim()} · {today ? T.offToday : T.offDay}</span>
                   </div>
                 )
               }
-              const hh = hourLabel(h)
-              /* «+ Programare» — только на свободном отрезке часа. Подсказка меряет
-                 отрезки по НАРИСОВАННЫМ блокам (короткий дотянут ниже своей длины), а
-                 «занят ли час» и минута записи — по настоящим минутам. */
-              const real = realBy.map((lane) => freeSpans(lane, h))
-              const seen = seenBy.map((lane) => freeSpans(lane, h))
-              const li = seen.findIndex((s) => s.length > 0)
-              const first = li >= 0 ? seen[li]![0] : undefined
-              const low = first ? thin(first, scale.cell || CELL_MIN) : ''
-              const frame = first && geo ? geo.frame(h * 60 + first.from, li) : null
+              /* у врача с несколькими кабинетами свободное, щелчок и бросок считаются внутри дорожки */
+              const rooms = col.rooms ?? NO_ROOMS
+              const n = rooms.length > 1 ? rooms.length : 1
+              const ctl = hasControl(rooms)
+              const mains = mainLanes(rooms).length
+              const edges = laneEdges(rooms)
+              /* у врача с Control колонка делится по времени: где плитки совпали — 52/48, иначе Control — кромка */
+              const geo = ctl && model.base_min !== null
+                ? ctlGeo(col.blocks, rooms, cellH, model.base_min, model.hours.length, whole) : null
+              const realBy = lanesOf(col.blocks, rooms)
+              const seenBy = lanesOf(drawn(col.blocks, geo), rooms)
+              /* щелчок по занятой основной дорожке ищет свободную среди ОСНОВНЫХ: в Control
+                 запись попадает только щелчком по самой полосе Control */
+              const mainIdx = rooms.map((r, i) => (r.control ? -1 : i)).filter((i) => i >= 0)
               return (
-                <button key={h} type="button" data-h={h} data-hh={hh}
-                  data-free={!first ? 'none' : n === 1 && first.to - first.from === 60 ? 'all' : 'part'}
-                  {...(low ? { 'data-thin': low } : {})}
-                  {...(frame?.edge ? { 'data-edge': '' } : {})}
-                  className="gcell"
-                  style={first ? (frame ? frameVars(first, frame.box) : spanVars(first, li, edges)) : undefined}
-                  aria-label={`${T.book} ${col.name} ${T.at} ${hh}`}
-                  disabled={real.every((s) => !s.length)}
-                  onMouseMove={geo
-                    ? (e) => aimCtl(e.currentTarget, e.clientX, e.clientY, seen, h, geo)
-                    : n > 1 || (seen[0]?.length ?? 0) > 1
-                      ? (e) => aim(e.currentTarget, e.clientX, e.clientY, seen, edges) : undefined}
-                  onClick={(e) => {
-                    const at = e.detail ? minuteIn(e.currentTarget, e.clientY) : null
-                    /* дорожка под щелчком; в занятой и с клавиатуры — первая свободная */
-                    let lane = !e.detail || n < 2 ? -1
-                      : geo ? geo.laneAt(e.currentTarget, e.clientX, h * 60 + (at ?? 0))
-                        : laneIn(e.currentTarget, e.clientX, edges)
-                    if (ctl) {
-                      if (lane < 0 || (!rooms[lane]?.control && !real[lane]?.length)) {
-                        lane = mainIdx.find((i) => (real[i]?.length ?? 0) > 0) ?? mainIdx[0] ?? 0
-                      }
-                    } else if (lane < 0 || !real[lane]?.length) lane = real.findIndex((s) => s.length > 0)
-                    /* основная дорожка врача с Control занята весь час — окно всё равно
-                       открывается: оно скажет «nu are început liber» и предложит Control */
-                    const busyMain = ctl && !rooms[lane]?.control
-                    const m = startIn(real[lane] ?? [], at, scale.snap)
-                      ?? (busyMain ? Math.floor((at ?? 0) / scale.snap) * scale.snap : null)
-                    if (m === null) return
-                    noteOrigin(e.currentTarget)
-                    if (n > 1) onSlot(dk, col.name, hh, m, rooms[lane]?.id)
-                    else onSlot(dk, col.name, hh, m)
+              <div key={col.key} className="gcol" {...(col.id ? { 'data-dk': col.id } : {})}
+                {...(n > 1 ? { 'data-lanes': n } : {})}
+                {...(ctl ? { 'data-ctl': '' } : {})}
+                {...(drag && col.id ? dropZone(col.id, drag.grab ?? 0, scale.snap, rooms, onHover, onDrop, geo) : {})}>
+                {geo && <CtlLanes geo={geo} base={model.base_min ?? 0} />}
+                {col.cells.map((open, i) => {
+                  /* закрытая — без `data-h` (куда не записать, туда не перенести): признак один на класс, data-h и
+                     нажатие, иначе ячейка выглядит открытой и молчит; у сироты врача нет — `cells` пусты и у сервера */
+                  const h = model.hours[i]!.h
+                  const dk = open ? col.id : null
+                  if (!dk) {
+                    /* подпись «Nelucrător» — на ПЕРВОЙ ячейке закрытого ряда, а не
+                       на каждой: ряд читается одним куском; у сироты ряда нет */
+                    const first = !col.orphan && (i === 0 || col.cells[i - 1] === true)
+                    return (
+                      <div key={h} className="gcell off" aria-hidden="true">
+                        {first && <span className="gc-off">{T.offHours}</span>}
+                      </div>
+                    )
+                  }
+                  const hh = hourLabel(h)
+                  /* «+ Programare» — только на свободном отрезке часа: подсказка меряет НАРИСОВАННЫЕ блоки (короткий
+                     дотянут ниже своей длины), а «занят ли час» и минута записи — настоящие минуты. */
+                  const real = realBy.map((lane) => freeSpans(lane, h))
+                  const seen = seenBy.map((lane) => freeSpans(lane, h))
+                  const li = seen.findIndex((s) => s.length > 0)
+                  const first = li >= 0 ? seen[li]![0] : undefined
+                  const low = first ? thin(first, scale.cell || CELL_MIN) : ''
+                  const frame = first && geo ? geo.frame(h * 60 + first.from, li) : null
+                  return (
+                    <button key={h} type="button" data-h={h} data-hh={hh}
+                      data-free={!first ? 'none' : n === 1 && first.to - first.from === 60 ? 'all' : 'part'}
+                      {...(low ? { 'data-thin': low } : {})}
+                      {...(frame?.edge ? { 'data-edge': '' } : {})}
+                      className="gcell"
+                      style={first ? (frame ? frameVars(first, frame.box) : spanVars(first, li, edges)) : undefined}
+                      aria-label={`${T.book} ${col.name} ${T.at} ${hh}`}
+                      disabled={real.every((s) => !s.length)}
+                      onMouseMove={geo
+                        ? (e) => aimCtl(e.currentTarget, e.clientX, e.clientY, seen, h, geo)
+                        : n > 1 || (seen[0]?.length ?? 0) > 1
+                          ? (e) => aim(e.currentTarget, e.clientX, e.clientY, seen, edges) : undefined}
+                      onClick={(e) => {
+                        const at = e.detail ? minuteIn(e.currentTarget, e.clientY) : null
+                        /* дорожка под щелчком; в занятой и с клавиатуры — первая свободная */
+                        let lane = !e.detail || n < 2 ? -1
+                          : geo ? geo.laneAt(e.currentTarget, e.clientX, h * 60 + (at ?? 0))
+                            : laneIn(e.currentTarget, e.clientX, edges)
+                        if (ctl) {
+                          if (lane < 0 || (!rooms[lane]?.control && !real[lane]?.length)) {
+                            lane = mainIdx.find((i) => (real[i]?.length ?? 0) > 0) ?? mainIdx[0] ?? 0
+                          }
+                        } else if (lane < 0 || !real[lane]?.length) lane = real.findIndex((s) => s.length > 0)
+                        /* основная дорожка врача с Control занята весь час — окно всё равно
+                           открывается: оно скажет «nu are început liber» и предложит Control */
+                        const busyMain = ctl && !rooms[lane]?.control
+                        const m = startIn(real[lane] ?? [], at, scale.snap)
+                          ?? (busyMain ? Math.floor((at ?? 0) / scale.snap) * scale.snap : null)
+                        if (m === null) return
+                        noteOrigin(e.currentTarget)
+                        if (n > 1) onSlot(dk, col.name, hh, m, rooms[lane]?.id)
+                        else onSlot(dk, col.name, hh, m)
+                      }} />
+                  )
+                })}
+                {dropDk === col.id && dropAt && model.base_min !== null && drag && (
+                  <div className="gdrop" data-at={hhmm(Number(dropAt))} style={{
+                    top: `calc(${(Number(dropAt) - model.base_min) / 60}*var(--cell))`,
+                    height: `calc(${drag.dur / 60}*var(--cell))`,
+                    ...(n > 1 && dropLane
+                      ? geo ? laneCss(geo.whole.lanes[Number(dropLane)]!) : laneBox(Number(dropLane), edges) : {}),
                   }} />
+                )}
+                {col.blocks.map((b) => {
+                  const at = geo?.place(b)
+                  const w = at ? at.w.f * (colPx - 8) + at.w.px : (colPx - 8) / Math.max(1, b.of) - 2
+                  return <Block key={b.id} block={b} waitTick={waitTick} dk={col.id ?? ''}
+                    box={at?.box} hmin={at?.hmin}
+                    onCard={onCard} onCardMenu={onCardMenu} onNote={onNote} onDrag={onDrag}
+                    fresh={fresh.has(b.id)} moved={moved.has(b.id)} vin={vin.has(b.id)}
+                    tagged={mains > 1 && (colPx <= 0 || w >= ROOM_TAG_W)} odo={odo}
+                    /* полоса Control места у основной дорожки не отнимает: факты — пока основная одна; лист
+                       бланков едет в блоке — у любой дорожки и на любой сетке */
+                    facts={mains > 1 || (b.kind === 'appt' && b.room_id === CONTROL) ? undefined : facts?.[String(b.id)]}
+                    docs={b.kind === 'appt' ? b.docs : undefined} date={model.date} />
+                })}
+              </div>
               )
             })}
-            {dropDk === col.id && dropAt && model.base_min !== null && drag && (
-              <div className="gdrop" data-at={hhmm(Number(dropAt))} style={{
-                top: `calc(${(Number(dropAt) - model.base_min) / 60}*var(--cell))`,
-                height: `calc(${drag.dur / 60}*var(--cell))`,
-                ...(n > 1 && dropLane
-                  ? geo ? laneCss(geo.whole.lanes[Number(dropLane)]!) : laneBox(Number(dropLane), edges) : {}),
-              }} />
-            )}
-            {col.blocks.map((b) => {
-              const at = geo?.place(b)
-              const w = at ? at.w.f * (colPx - 8) + at.w.px : (colPx - 8) / Math.max(1, b.of) - 2
-              return <Block key={b.id} block={b} waitTick={waitTick} dk={col.id ?? ''}
-                box={at?.box} hmin={at?.hmin}
-                onCard={onCard} onCardMenu={onCardMenu} onNote={onNote} onDrag={onDrag}
-                fresh={fresh.has(b.id)} moved={moved.has(b.id)} vin={vin.has(b.id)}
-                tagged={mains > 1 && (colPx <= 0 || w >= ROOM_TAG_W)} odo={odo}
-                /* полоса Control места у основной дорожки не отнимает: факты — пока основная одна; лист
-                   бланков едет в блоке — у любой дорожки и на любой сетке */
-                facts={mains > 1 || (b.kind === 'appt' && b.room_id === CONTROL) ? undefined : facts?.[String(b.id)]}
-                docs={b.kind === 'appt' ? b.docs : undefined} date={model.date} />
-            })}
           </div>
-          )
-        })}
+          {drag && canPrev && <RowEdge dir={-1} name={prevName} step={docs.step} />}
+          {drag && canNext && <RowEdge dir={1} name={nameAt(first + k)} step={docs.step} />}
+        </div>
         {/* линии «сейчас» нет в модели (отпечаток канала); время — атрибутом: стенд считает мутации `.nowline`
             отдельно, а текст вложенного узла лёг бы в «мигание» */}
         {rows !== null
@@ -315,6 +358,69 @@ export function DashCanvas({ model, rail, waitTick, lineTick, onCard, onCardMenu
         )}
       </div>
       <Band band={model.bands.bottom} side="gb-bot" />
+      {rolls && <RowBar docs={docs} n={work.length} total={columns.length} />}
+    </div>
+  )
+}
+
+/** Полсекунды с визитом в руке над краем ряда — ряд сдвигается на одну колонку, и дальше, пока визит над краем. */
+const EDGE_MS = 500
+
+/** Край ряда, пока визит в руке: имя того, кто за краем; бросить сюда нельзя — только подержать. */
+function RowEdge({ dir, name, step }: { dir: -1 | 1; name: string; step: (d: number) => void }) {
+  const timer = useRef<number | null>(null)
+  const stop = () => {
+    if (timer.current !== null) window.clearInterval(timer.current)
+    timer.current = null
+  }
+  useEffect(() => stop, [])
+  return (
+    <div className={`grow-edge ${dir < 0 ? 'l' : 'r'}`} title={name}
+      onDragEnter={() => { if (timer.current === null) timer.current = window.setInterval(() => step(dir), EDGE_MS) }}
+      onDragLeave={stop} onDrop={stop}>
+      <span><Icon name={dir < 0 ? 'chev-l' : 'chev-r'} /><b>{name}</b></span>
+    </div>
+  )
+}
+
+/** Своя полоса ряда внизу, липкая к низу окна: родная ушла бы под край окна вместе с концом сетки. */
+function RowBar({ docs, n, total }: { docs: DocRow; n: number; total: number }) {
+  const track = useRef<HTMLDivElement | null>(null)
+  const held = useRef(false)
+  const { first, at, last, go, row: { k } } = docs
+  const [x, y] = shownRange(first, k, n, total, docs.end)
+  const label = `${T.medici} ${x}–${y} ${T.of} ${total}`
+  const width = (k / (k + last)) * 100
+  const stopOf = (cx: number) => {
+    const r = track.current?.getBoundingClientRect()
+    if (!r || r.width <= 0) return at
+    const thumb = (r.width * width) / 100
+    const f = (cx - r.left - thumb / 2) / Math.max(1, r.width - thumb)
+    return Math.round(Math.max(0, Math.min(1, f)) * last)
+  }
+  const keys: Record<string, number> = { ArrowLeft: at - 1, ArrowRight: at + 1, PageUp: at - k, PageDown: at + k,
+    Home: 0, End: last }
+  return (
+    <div className="grow-bar">
+      <span className="grow-n">{label}</span>
+      <div className="grow-track" ref={track} role="slider" tabIndex={0} aria-label={T.onScreen}
+        aria-valuemin={1} aria-valuemax={last + 1} aria-valuenow={at + 1} aria-valuetext={label}
+        onPointerDown={(e) => {
+          held.current = true
+          e.currentTarget.setPointerCapture?.(e.pointerId)
+          go(stopOf(e.clientX), true)
+        }}
+        onPointerMove={(e) => { if (held.current) go(stopOf(e.clientX), true) }}
+        onPointerUp={() => { held.current = false }}
+        onPointerCancel={() => { held.current = false }}
+        onKeyDown={(e) => {
+          const to = keys[e.key]
+          if (to === undefined) return
+          e.preventDefault()
+          go(to)
+        }}>
+        <i style={{ width: `${width}%`, left: `${last ? (at / last) * (100 - width) : 0}%` }} />
+      </div>
     </div>
   )
 }
@@ -586,8 +692,10 @@ function isStrip(col: DashColumn): boolean {
 }
 
 /** Шапка колонки врача; полоса обрезана сотней только шириной: «130%» подсказки — единственный признак перебронирования. */
-function DocCard({ col, date, hours, from, today }: {
+function DocCard({ col, date, hours, from, today, edge = '' }: {
   col: DashColumn; date: string; hours: number[]; from: number; today: boolean
+  /** под стрелкой ряда: содержимое шапки отступает от неё */
+  edge?: 'l' | 'r' | ''
 }) {
   const pct = col.occupancy ? Math.min(col.occupancy.pct, 100) : 0
   const href = col.id ? `/admin/doctor/${col.id}?date=${date}` : ''
@@ -607,7 +715,7 @@ function DocCard({ col, date, hours, from, today }: {
   const at = freeFrom(col, hours, from)
   const free = col.off ? T.off : at === null ? T.full : today && at - from < 5 ? T.freeNow : `${T.free} ${hhmm(at)}`
   return (
-    <div className="gh-doc" title={tip}>
+    <div className={`gh-doc${edge ? ` arr-${edge}` : ''}`} title={tip}>
       <div className={`dcard${col.off ? ' off' : ''}`}>
         <div className="dc-top">
           {href

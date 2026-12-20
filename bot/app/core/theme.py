@@ -280,6 +280,18 @@ def odo_mode(value: object) -> str | None:
     return value if isinstance(value, str) and value in ODO_LABEL else None
 
 
+# врачей в ряд на сетках — атрибут `<html data-cols>`; «auto» — по ширине экрана (`docScroll.rowOf`)
+DEFAULT_COLS = "auto"
+COLS_LABEL = {"auto": "Automat", "3": "3", "4": "4", "5": "5", "6": "6"}
+
+
+def cols_mode(value: object) -> str | None:
+    """Врачей в ряд: ключ `COLS_LABEL`, число из файла — тем же ключом; чужое значение — None."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        value = str(value)
+    return value if isinstance(value, str) and value in COLS_LABEL else None
+
+
 # Тёмный текст интерфейса — тот же --text, что в panel.css. Нужен здесь как
 # ЧИСЛО: по нему считается, чем писать на фирменной кнопке.
 _TEXT_DARK = (0x16, 0x20, 0x33)
@@ -433,6 +445,7 @@ def current() -> dict:
         # клиники не должны проснуться с новой шапкой
         "logo_topbar": bool(raw.get("logo_topbar")),
         "odo_btn": odo_mode(raw.get("odo_btn")) or DEFAULT_ODO,
+        "cols": cols_mode(raw.get("cols")) or DEFAULT_COLS,
     }
 
 
