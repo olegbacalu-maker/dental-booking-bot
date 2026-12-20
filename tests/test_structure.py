@@ -2443,7 +2443,7 @@ def suite(res: Result) -> None:
     # только тому, под чем содержимое едет (список — здесь и в блоке «Sticlă» panel.css); новый — осознанно.
     live = {".top", "dialog", "dialog::backdrop", ".pp-veil", ".side", ".gridcard>.gridhead", ".gridcard>.grow-bar",
             ".ppanel", ".toastbox .banner", ".dp-cmenu", ".dp-svc-list", ".dp-qf", ".dp-qf-back", ".dp-lock-card",
-            ".dp-react-root .odop[data-sel] .odop-side", ".dp-bell-pop"}
+            ".dp-react-root .odop[data-sel] .odop-side", ".dp-bell-pop", ".drow-tip", ".drow-list"}
     blurred = {(name, s.strip()) for name, sel, body in rules
                if "backdrop-filter" in body for s in sel.split(",")}
     bad = [f"{name}: {s}" for name, s in sorted(blurred) if s not in live]

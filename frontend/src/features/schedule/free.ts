@@ -31,6 +31,15 @@ export function freeFrom(col: DashColumn, hours: number[], from: number, need = 
   return null
 }
 
+const WORDS = { off: 'inactiv', full: 'complet', now: 'liber acum', free: 'liber' } as const
+
+/** Слово «свободен с» — одно у шапки врача и у карточки ряда лиц; `at` — минута окна или `null`. */
+export function freeLabel(col: DashColumn, hours: number[], from: number, today: boolean): { at: number | null; text: string } {
+  const at = freeFrom(col, hours, from)
+  const text = col.off ? WORDS.off : at === null ? WORDS.full : today && at - from < 5 ? WORDS.now : `${WORDS.free} ${hhmm(at)}`
+  return { at, text }
+}
+
 export function freeStart(date: string, now: { day: string; hh: number; mm: number }): number {
   return now.day === date ? now.hh * 60 + now.mm : 0
 }

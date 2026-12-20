@@ -1237,4 +1237,62 @@ describe('ряд врачей: потолок, стрелки, полоса, п�
     expect(label()).toBe('Medici 3–6 din 9')
     expect(document.querySelector('.grow-edge.l')!.textContent).toBe('Medic2')
   })
+
+  describe('ряд лиц в шапке главной (DocRow)', () => {
+    const withSlot = (model: DashCanvasModel) => {
+      const slot = document.body.appendChild(document.createElement('div'))
+      slot.className = 'drow-slot'
+      render(<DashCanvas model={model} rail={rail} waitTick={NOW} lineTick={NOW} onCard={onCard} onSlot={onSlot}
+        onNote={onNote} drag={null} hover="" onDrag={onDrag} onHover={onHover} onDrop={onDrop} fresh={new Set()}
+        row="dash" rowSlot={slot} />)
+      return slot
+    }
+    const faces = (slot: HTMLElement) => Array.from(slot.querySelectorAll<HTMLElement>('.drow-av'))
+    afterEach(() => { document.querySelectorAll('.drow-slot').forEach((s) => s.remove()) })
+
+    it('ряд прокручивается — лица в слоте шапки: работающие, потом выходной; все влезают — ряда нет', () => {
+      wide()
+      const slot = withSlot(many(8))
+      expect(faces(slot).map((f) => f.textContent)).toEqual(['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'DI'])
+      expect(faces(slot).at(-1)!.classList.contains('off')).toBe(true)
+      expect(slot.querySelector<HTMLElement>('.drow-faces')!.style.getPropertyValue('--k')).toBe('4')
+      cleanup()
+      const slot2 = withSlot(many(4))
+      expect(slot2.querySelector('.drow')).toBeNull()
+    })
+
+    it('щелчок по лицу за краем — ряд встаёт так, что врач последний видимый; колонка и шапка горят секунду', () => {
+      wide()
+      vi.useFakeTimers()
+      const slot = withSlot(many(8))
+      slide()
+      act(() => { fireEvent.click(faces(slot)[6]!) })
+      expect(label()).toBe('Medici 4–7 din 9')
+      expect(slot.querySelector<HTMLElement>('.drow-faces')!.style.getPropertyValue('--fr')).toBe('3')
+      /* шапка — по имени, колонка — по ключу врача */
+      const lit = () => Array.from(document.querySelectorAll<HTMLElement>('.lit'))
+        .map((e) => e.dataset.dk ?? e.querySelector('.nm a')?.textContent)
+      expect(lit()).toEqual(['Medic7', 'x7'])
+      act(() => { vi.advanceTimersByTime(999) })
+      expect(lit()).toHaveLength(2)
+      /* второй щелчок до конца секунды — новая секунда другому врачу, прежний гаснет сразу */
+      act(() => { fireEvent.click(faces(slot)[0]!) })
+      expect(lit()).toEqual(['Medic1', 'x1'])
+      act(() => { vi.advanceTimersByTime(999) })
+      expect(lit()).toHaveLength(2)
+      act(() => { vi.advanceTimersByTime(1) })
+      expect(lit()).toEqual([])
+      expect(label()).toBe('Medici 1–4 din 9')
+    })
+
+    it('выходной в ряду — конец ряда; его полоса тоже горит', () => {
+      wide()
+      vi.useFakeTimers()
+      const slot = withSlot(many(8))
+      slide()
+      act(() => { fireEvent.click(faces(slot).at(-1)!) })
+      expect(label()).toBe('Medici 5–9 din 9')
+      expect(document.querySelector('.gcol.strip')!.classList.contains('lit')).toBe(true)
+    })
+  })
 })

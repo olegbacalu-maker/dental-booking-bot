@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { COL_MIN, COLS_MAX } from './dashFx'
 import {
-  endOf, firstAt, firstOf, forgetRows, lastFirst, lastStop, leftOf, recall, remember, rowOf, shownRange, stopAt, stopLeft,
+  edgeStop, endOf, firstAt, firstOf, fitFaces, forgetRows, lastFirst, lastStop, leftOf, recall, remember, rowOf, shownRange,
+  stopAt, stopLeft,
 } from './docScroll'
 
 /* Ряд врачей: сколько видно, ключ первого видимого ↔ сдвиг ряда, счётчик, память. Ширины рядов — замер стенда сессии
@@ -96,6 +97,56 @@ describe('docScroll — первый видимый и сдвиг ряда', () 
     /* jsdom: ширины содержимого нет — конец ряда там, где последний экран */
     expect(endOf(-838, 205, GAP, 7, 4)).toBe(633)
     expect(lastStop(-838, 205, GAP, 7, 4)).toBe(3)
+  })
+})
+
+describe('docScroll — ряд лиц: куда встать по щелчку', () => {
+  /* 8 работающих, видно 4, полоса неработающего — ещё одна остановка (last = 5) */
+  it('за правым краем — встаёт последним видимым, за левым — первым, видимый — на месте', () => {
+    expect(edgeStop(6, 0, 4, 8, 5)).toBe(3)
+    expect(edgeStop(7, 2, 4, 8, 5)).toBe(4)
+    expect(edgeStop(1, 3, 4, 8, 5)).toBe(1)
+    for (const i of [3, 4, 5, 6]) expect(edgeStop(i, 3, 4, 8, 5)).toBe(3)
+  })
+
+  it('неработающий — конец ряда; урезанный первый у конца ряда — целиком', () => {
+    expect(edgeStop(8, 0, 4, 8, 5)).toBe(5)
+    expect(edgeStop(9, 2, 4, 8, 5)).toBe(5)
+    /* у конца ряда первый видимый (4) стоит урезанным: щелчок по нему ставит его первым целиком */
+    expect(edgeStop(4, 5, 4, 8, 5)).toBe(4)
+    expect(edgeStop(6, 5, 4, 8, 5)).toBe(5)
+  })
+})
+
+describe('docScroll — ряд лиц: сколько влезает', () => {
+  /* ширина ряда: поля 20, лицо 30 через 8, черта перед неработающими 1 + 8 */
+  it('все влезают — все лица, без «+N»', () => {
+    expect(fitFaces(500, 7, 1, 0, 4)).toEqual({ from: 0, to: 7, greys: 1 })
+    /* 7 + 1 лицо: 20 + 8·30 + 7·8 + 9 = 325 */
+    expect(fitFaces(325, 7, 1, 0, 4)).toEqual({ from: 0, to: 7, greys: 1 })
+    /* jsdom и кадр всей страницы: ширины нет — ряд как есть */
+    expect(fitFaces(0, 13, 2, 0, 4)).toEqual({ from: 0, to: 13, greys: 2 })
+  })
+
+  it('не влезают — сперва в «+N» уходят неработающие, потом хвост работающих', () => {
+    expect(fitFaces(324, 7, 1, 0, 4)).toEqual({ from: 0, to: 7, greys: 0 })
+    expect(fitFaces(330, 13, 2, 0, 4)).toEqual({ from: 0, to: 7, greys: 0 })
+  })
+
+  it('видимые на экране — всегда лицами: окно лиц идёт страницами и держит рамку внутри', () => {
+    for (let first = 0; first <= 9; first++) {
+      const f = fitFaces(330, 13, 2, first, 4)
+      expect(f.to - f.from).toBe(f.from > 0 ? 6 : 7)
+      expect(f.from).toBeLessThanOrEqual(first)
+      expect(f.to).toBeGreaterThanOrEqual(first + 4)
+    }
+    /* щелчок внутри окна окно не двигает: рамка 0…3 и 3…6 — одно окно */
+    expect(fitFaces(330, 13, 2, 0, 4).from).toBe(fitFaces(330, 13, 2, 3, 4).from)
+  })
+
+  it('совсем тесно — только рамка, остальное в «+N»', () => {
+    expect(fitFaces(150, 13, 2, 5, 4)).toEqual({ from: 5, to: 9, greys: 0 })
+    expect(fitFaces(150, 13, 2, 11, 4)).toEqual({ from: 9, to: 13, greys: 0 })
   })
 })
 

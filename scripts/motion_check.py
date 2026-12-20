@@ -37,7 +37,7 @@ SCENARIOS = ("idle", "dialog", "status", "menu", "toast", "reduce", "leave", "cl
              "noutati",
              "tile", "event", "agenda", "focus", "tarife", "picker", "pimport", "patient", "answer", "nextvisit", "nextvisit-busy", "wa", "wa-noaddr", "notices-row", "bell",
              "list-book",
-             "wl-tick", "wl-section", "wl-muta", "wl-screen", "wl-sms", "sms-accept", "late")
+             "wl-tick", "wl-section", "wl-muta", "wl-screen", "wl-sms", "sms-accept", "late", "row")
 STYLE_SCENARIOS = ("dialog", "status", "menu", "toast", "close", "reduce")
 
 # Замеры в странице: кадры, изменения узлов, сеть, сдвиги раскладки, запуски
@@ -208,7 +208,7 @@ COMMON = Own("Proba", "0697700")
 # растёт — новый сценарий заводит свой засев (OWN) или не сеет ничего (SEEDLESS).
 LEGACY = ("idle", "dialog", "status", "menu", "toast", "reduce", "leave", "close", "move", "stats", "print", "plan",
           "tile", "event", "agenda", "focus", "tarife", "picker", "pimport")
-SEEDLESS = ("notices-row", "sms-accept", "licente", "noutati")
+SEEDLESS = ("notices-row", "sms-accept", "licente", "noutati", "row")
 # Семья сценариев делит один засев на сервер (места «Vrea mai devreme» — одни на все четыре).
 FAMILIES = {"wl": ("wl-tick", "wl-section", "wl-muta", "wl-screen")}
 # Свои засевы по семьям (сценарий без семьи — сам себе семья); первый — тот, что даёт `Run.own(семья)`.
@@ -2922,6 +2922,88 @@ class Run:
             if was != "sticla":
                 self.client.post_json("/api/settings/theme", {"style": was, **theme})
 
+    def row(self) -> None:
+        """Ряд лиц главной: в покое не шевелится; щелчок за краем — ряд и рамка едут, колонка горит секунду и гаснет."""
+        faces = "Array.from(document.querySelectorAll('.drow-faces > .drow-av'))"
+        work = self.js("document.querySelectorAll('.gscroll > .gcol:not(.strip)').length")
+        if work < 3:
+            raise SystemExit(f"стенд: в сетке {work} работающих — ряду лиц нечего прокручивать, сценарий row не прогнан")
+        # потолок клиники на одного меньше работающих — ряд прокручивается (выбор едет атрибутом, как из Setări)
+        was = self.js("document.documentElement.dataset.cols || ''")
+        self.js(f"document.documentElement.dataset.cols = '{work - 1}'; 1")
+        try:
+            for _ in range(30):
+                if self.js(f"{faces}.length") >= work:
+                    break
+                time.sleep(0.1)
+            n = self.js(f"{faces}.length")
+            if n < work:
+                raise SystemExit(f"стенд: в ряду лиц {n} лиц из {work} — сценарий row не прогнан")
+            mine = re.compile(r"drow|\.lit\b|gcol.*@class")
+
+            def quiet(d: dict) -> list[str]:
+                return [m for m in d["muts"] if mine.search(m)] + [f"{r['kind']} {r['name']} {r['target']}"
+                                                                   for r in d["runs"] if mine.search(r["target"])]
+
+            self.move_to(5, 5)
+            self.js("__mc.sample = null; __mc.reset(); 1")
+            self.cdp.drain(LIVE_S + 1.5)
+            d = self.take()
+            self.ok(not quiet(d), f"ряд лиц: в покое (опрос канала прошёл) ряд и колонки не шевелятся ({quiet(d)[:3]})")
+
+            target = f"{faces}[{work - 1}]"
+            spots = f"JSON.stringify({faces}.map((f) => {{ const r = f.getBoundingClientRect(); return [r.left, r.top] }}))"
+            before = self.js(spots)
+            x, y = self.page.center(target)
+            self.move_to(x, y)
+            time.sleep(0.5)
+            tip = self.js("(() => { const t = document.querySelector('.drow-tip[role=tooltip]'); return t ? t.textContent : '' })()")
+            self.ok(bool(tip) and self.js(spots) == before, f"ряд лиц: наведение — карточка врача, лица на месте ({tip[:40]!r})")
+
+            sample = ("() => { const s = document.querySelector('.gscroll'), f = document.querySelector('.drow-frame');"
+                      " return [s ? Math.round(s.scrollLeft) : -1, f ? getComputedStyle(f).transform : '',"
+                      " document.querySelectorAll('.gcol.lit, .gh-doc.lit').length]; }")
+            # чей сдвиг: внутри сетки двигаются шапки и бегунок ряда (стрелки, полоса) — ряд лиц мерится снаружи
+            self.js("(() => { window.__rowls = []; if (window.__rowpo) window.__rowpo.disconnect();"
+                    " window.__rowpo = new PerformanceObserver((l) => { for (const e of l.getEntries()) for (const s of e.sources || []) {"
+                    " const n = s.node && (s.node.nodeType === 1 ? s.node : s.node.parentElement);"
+                    " window.__rowls.push(!n ? 'gone' : n.closest('.gridcard') ? 'grid' : n.closest('.dp-daynav') ? 'nav'"
+                    " : 'page:' + n.tagName.toLowerCase() + '.' + String(n.className).trim().split(/\\s+/).join('.')); } });"
+                    " window.__rowpo.observe({ type: 'layout-shift', buffered: false }); return 1 })()")
+            d = self.tap(target, 1.7, sample, scroll=False, before=True)
+            moved = json.loads(self.js("(() => { window.__rowpo.disconnect(); return JSON.stringify(window.__rowls) })()"))
+            ss = [s for s in d["samples"] if s]
+            lefts = [s[0] for s in ss]
+            self.ok(len(set(lefts)) >= 4 and lefts == sorted(lefts) and lefts[-1] > lefts[0],
+                    f"ряд лиц: щелчок за краем — ряд едет плавно и в одну сторону ({lefts[:1]} … {lefts[-1:]}, видов {len(set(lefts))})")
+            said, first = (self.js(f"{faces}[{i}].getAttribute('aria-label')") for i in (work - 1, 0))
+            self.ok(said.endswith(" · pe ecran") and not first.endswith(" · pe ecran"),
+                    f"ряд лиц: врач встал последним видимым, первый ушёл за край ({said!r}, {first!r})")
+            frames = {s[1] for s in ss}
+            runs = [(r["name"], r["target"], r["pseudo"]) for r in d["runs"] if r["kind"] == "transition"]
+            self.ok(len(frames) >= 3 and any(n == "transform" and "drow-frame" in t for n, t, _p in runs),
+                    f"ряд лиц: рамка «на экране» едет за рядом ({len(frames)} видов)")
+            lit = [s[2] for s in ss]
+            glow = [(n, t) for n, t, p in runs if (n == "box-shadow" and "gcol" in t and p == "::after")
+                    or (n == "outline-color" and "gh-doc" in t)]
+            self.ok(2 in lit and lit[-1] == 0 and len(glow) >= 4,
+                    f"ряд лиц: колонка и шапка загораются и гаснут переходом (горело кадров {lit.count(2)},"
+                    f" в конце {lit[-1:]}, переходов {len(glow)})")
+            own = [r["name"] for r in d["res"] if "/api/schedule/live" not in r["name"]]
+            out = [m for m in moved if m != "grid"]
+            self.ok(not own and not out, f"ряд лиц: без своих запросов ({own[:2]}) и без сдвигов вне сетки ({out[:3]};"
+                                         f" в сетке — {moved.count('grid')} узлов шапок и бегунка ряда)")
+
+            self.move_to(5, 5)
+            time.sleep(0.4)
+            self.js("__mc.sample = null; __mc.reset(); 1")
+            self.cdp.drain(1.5)
+            d = self.take()
+            self.ok(not quiet(d), f"ряд лиц: после подсветки — покой ({quiet(d)[:3]})")
+        finally:
+            self.js(f"document.documentElement.dataset.cols = {json.dumps(was)}; 1" if was
+                    else "delete document.documentElement.dataset.cols; 1")
+
     def scenario(self, name: str, polls: int) -> None:
         print(f"[{self.label}] {name}")
         self.home()
@@ -3415,6 +3497,10 @@ PAIRS = [
         'out = {"screen": screen, "date": d.isoformat(), "live": state is not None, "now": __import__("time").time()}')}),
     ("idle", "бесконечный пульс цифры вкладки", {"css": "@keyframes mc-pulse{50%{opacity:.6}}.fl-tab b{animation:mc-pulse 1s infinite}"}),
     ("dialog", "окно без перехода", {"css": "dialog[open]{transition:none !important}"}),
+    ("row", "рамка ряда лиц прыгает без перехода", {"css": ".drow-frame{transition:none !important}"}),
+    ("row", "колонка гаснет без перехода", {"css": ".gscroll>.gcol::after{transition:none !important}"}),
+    ("row", "лица ряда пульсируют в покое", {"css": "@keyframes mc-row{50%{opacity:.8}}.drow-av{animation:mc-row 1s infinite}"}),
+    ("row", "подсветка сдвигает ряд лиц в строке заголовка", {"css": "body:has(.gcol.lit) .drow{margin-top:8px}"}),
     ("answer", "галочка «Vin» без движения", {"css": ".gappt.vin .gvin{animation:none !important}"}),
     ("answer", "плашка ответа без затухания", {"css": ".toastbox .dp-ans-w{transition:none !important}"}),
     ("status", "вид выключенной кнопки без задержки", {"css": ".savebtn.ag-next:disabled,.dk-btn:disabled,.dp-free-btn:disabled{transition:none !important}"}),

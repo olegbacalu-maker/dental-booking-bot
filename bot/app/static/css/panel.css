@@ -523,6 +523,16 @@
    background:linear-gradient(var(--line2),var(--line2)) center/100% 6px no-repeat}
  .grow-track:focus-visible{outline:none;box-shadow:var(--ring)}
  .grow-track i{position:absolute;top:4px;bottom:4px;border-radius:var(--r-pill);background:var(--teal)}
+ /* врач, выбранный в ряду лиц (DocRow): колонка и шапка горят секунду контуром; рамка сдвинула бы содержимое,
+    а у колонки контур закрыли бы ячейки часов — у неё слой поверх (ниже стрелок и краёв переноса) */
+ .ghrow>.gh-doc{outline:2px solid transparent;outline-offset:-2px}
+ .ghrow>.gh-doc.lit{outline-color:var(--teal)}
+ .gscroll>.gcol::after{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;border-radius:inherit;
+   box-shadow:inset 0 0 0 2px transparent}
+ .gscroll>.gcol.lit::after{box-shadow:inset 0 0 0 2px var(--teal)}
+ @media (prefers-reduced-motion:no-preference){
+   .ghrow>.gh-doc{transition:outline-color var(--dur) ease}
+   .gscroll>.gcol::after{transition:box-shadow var(--dur) ease}}
  /* Свободный час — настоящая кнопка (сброс рамки, фона, шрифта); линия часа — рамка ячейки, деления по 15 минут —
     её фон без узлов в DOM, на самом крупном шаге под ними деления по 5 минут. */
  .gcell{display:block;width:100%;height:var(--cell);border:0;border-bottom:1px solid var(--line);
