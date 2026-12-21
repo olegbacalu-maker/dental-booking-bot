@@ -23,27 +23,26 @@ holds patient data.
 
 ## Screenshots
 
-**Main screen** — the day on one canvas with the desk's rail beside it: a column per doctor
-headed by the photo or initials, that day's count, the hour the doctor is free from and a
-chair-occupancy bar; every visit drawn to scale by duration, coloured by the kind of work
-(acute pain and a no-show in red); the red "now" line. Eight doctors do not fit at a
-readable width, so five stand on screen and the title line carries a **row of faces**: the
-framed ones are on screen, a click brings any other into view, a grey dashed face does not
-work that day. The first column's header reads *+15 min*: the visit in the cabinet has run
-a quarter of an hour past its end. In the rail, the month with busy days dotted, today's
-agenda filtered by where the patient is, and the first free slot. The page keeps itself
-current without reloading:
-
-![Main screen](screenshots/admin-dashboard.png)
-
-**Programări** — the same grid on its own page, here with the clinic's tile colour set to
-the **stage of the visit** (*Aspectul clinicii*) instead of the kind of work; the legend
-above the grid counts the day's visits per stage. Five doctors of eight stand in a row and
-the bar under the grid (*Medici 1–5 din 8*) moves it. The second doctor keeps a narrow
-**Control** lane beside the column for a short check-up that comes in during another
-visit, each such visit marked with a "C" plate:
+**Programări** — the day on one canvas: a column per doctor headed by the photo or
+initials, that day's count, the hour the doctor is free from and a chair-occupancy bar;
+every visit drawn to scale by duration; the red "now" line. Eight doctors do not fit at a
+readable width, so five stand in a row and the bar under the grid (*Medici 1–5 din 8*)
+moves it. Here the clinic's tile colour is set to the **stage of the visit** (*Aspectul
+clinicii*), and the legend above the grid counts the day's visits per stage. The second
+doctor keeps a narrow **Control** lane beside the column for a short check-up that comes
+in during another visit, each such visit marked with a "C" plate:
 
 ![Programări](screenshots/schedule-day.png)
+
+**Main screen** — the same grid with the desk's rail beside it, here coloured by the kind
+of work (acute pain and a no-show in red). When not every doctor fits, the title line
+carries a **row of faces**: the framed ones are on screen, a click brings any other into
+view, a grey dashed face does not work that day. The first column's header reads
+*+15 min*: the visit in the cabinet has run a quarter of an hour past its end. In the
+rail, the month with busy days dotted, today's agenda filtered by where the patient is,
+and the first free slot. The page keeps itself current without reloading:
+
+![Main screen](screenshots/admin-dashboard.png)
 
 **Patient card** — one header for the whole card (status, allergy and insurance badges, the
 next visit and the doctor in charge), the risks from the anamnesis in a red strip, the
