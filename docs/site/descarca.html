@@ -73,6 +73,15 @@ header{position:sticky;top:0;z-index:30;background:rgba(246,248,247,.92);backdro
 .nav{display:flex;gap:2px;margin-left:8px;flex:none}
 .nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;font-size:15px;color:var(--text-2);border-radius:8px;white-space:nowrap}
 .nav a:hover{color:var(--text);background:#fff}
+.nav a[aria-current=page]{color:var(--deep);background:#fff}
+@media (min-width:1401px){.nav a{padding:0 8px}}
+.hdr-link{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;font-size:15px;font-weight:600;color:var(--text-2);white-space:nowrap}
+.hdr-link:hover{color:var(--accent-d)}
+.topbar{background:#fff;border-bottom:1px solid var(--line);font-size:14px}
+.topbar .wrap{display:flex;justify-content:flex-end;gap:4px 22px;min-height:32px}
+.topbar a{display:inline-flex;align-items:center;gap:7px;min-height:32px;color:var(--text-2);font-weight:600}
+.topbar a:hover{color:var(--accent-d)}
+.topbar svg{flex:none;color:var(--accent)}
 .grow{flex:1}
 .seg{display:inline-flex;background:#fff;border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px}
 .seg a,.seg button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:0 14px;border:0;border-radius:8px;background:none;font-size:15px;font-weight:600;color:var(--text-2)}
@@ -89,7 +98,6 @@ header{position:sticky;top:0;z-index:30;background:rgba(246,248,247,.92);backdro
 #menu .social{display:flex;gap:4px}
 #menu .social a{gap:10px}
 #menu .social svg{color:var(--accent)}
-.hdr-cta.dl,.hdr-cta.acc{position:relative}
 
 .hero{padding:80px 0 0}
 .hero-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px 56px;align-items:end;margin-top:36px}
@@ -182,8 +190,6 @@ header{position:sticky;top:0;z-index:30;background:rgba(246,248,247,.92);backdro
 .gcard b{display:block;font-family:var(--disp);font-size:clamp(20px,2vw,24px);font-weight:700;color:var(--deep)}
 .gcard span.t{display:block;margin-top:6px;font-size:16px;color:var(--text-2)}
 .hero-guide{display:inline-flex;align-items:center;gap:8px;margin-top:10px;font-size:15px;font-weight:600;color:var(--accent-d);text-decoration:underline;text-underline-offset:3px}
-.nav a.ng{color:var(--accent-d);font-weight:600}
-.nav a.ng[aria-current]{background:#fff}
 .faq-more{display:inline-block;margin-top:6px;font-weight:600;color:var(--accent-d);text-decoration:underline;text-underline-offset:3px}
 .req{margin-top:72px;scroll-margin-top:72px}
 .req .h3{margin-bottom:12px}
@@ -292,8 +298,14 @@ footer{padding:48px 0 32px;background:var(--bg)}
 .fb .pay img{display:block;height:24px;width:auto}
 .fb .langs a{padding:4px 6px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .fb .langs a.on{color:var(--accent-d)}
+.pg{padding:40px 0 72px}
+.crumb{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:15px;color:var(--text-2)}
+.crumb a{font-weight:600;color:var(--accent-d);text-decoration:underline;text-underline-offset:3px}
+.pg .phead{margin-top:22px}
+.pg h1{font-size:clamp(36px,4.4vw,60px);margin-top:14px}
 
-@media (max-width:1400px){.nav a{padding:0 6px;font-size:14.5px}.hdr-cta.dl,.hdr-cta.acc{padding:0 12px}.hdr-cta.dl span,.hdr-cta.acc span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
+@media (max-width:1400px){.nav a{padding:0 6px;font-size:14.5px}}
+@media (max-width:1180px){.hdr-link{display:none}}
 @media (max-width:1247px){.pp{white-space:normal}.per{display:block;margin-top:4px}}
 @media (max-width:1020px){
 .nav,.hdr-cta{display:none}.mobmenu{display:inline-flex}
@@ -313,6 +325,7 @@ footer{padding:48px 0 32px;background:var(--bg)}
 .law .two .scheme{order:2}
 .tabs{flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.tabs button{padding:4px 8px;line-height:1.25}.tabs button:last-child{grid-column:span 2}
 }
+@media (min-width:641px) and (max-width:1020px){.hdr-cta.dlh{display:inline-flex}}
 @media (max-width:640px){
 .wrap{padding:0 18px}
 .sec{padding:64px 0}.hero{padding:40px 0 0}
@@ -347,17 +360,11 @@ footer{padding:48px 0 32px;background:var(--bg)}
 .ptrial .go,.ptrial .btn{width:100%}
 .ft nav{grid-template-columns:minmax(0,1fr)}
 .hdr{gap:8px}.brand{font-size:18px}
+.topbar .wrap{gap:4px 6px}.topbar .tl{display:none}.topbar a{min-width:40px;justify-content:center}
+.topbar a:first-child{margin-right:auto}
 .gcard{grid-template-columns:auto minmax(0,1fr);padding:20px}.gcard .btn{grid-column:1/-1;width:100%}
 }
 
-@media (min-width:1401px){.nav a{padding:0 8px}}
-.hdr-link{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;font-size:15px;font-weight:600;color:var(--text-2);white-space:nowrap}
-.hdr-link:hover{color:var(--accent-d)}
-.topbar{background:#fff;border-bottom:1px solid var(--line);font-size:14px}
-.topbar .wrap{display:flex;justify-content:flex-end;gap:4px 22px;min-height:32px}
-.topbar a{display:inline-flex;align-items:center;gap:7px;min-height:32px;color:var(--text-2);font-weight:600}
-.topbar a:hover{color:var(--accent-d)}
-.topbar svg{flex:none;color:var(--accent)}
 .hero-r{min-width:0}
 .amdm{display:flex;align-items:center;gap:14px;margin-top:14px;padding:12px 16px;border-radius:14px;background:#fff;border:1px solid #cde4e6;color:var(--text-2);line-height:1.4}
 .amdm:hover{border-color:var(--accent)}
@@ -524,6 +531,7 @@ footer{padding:48px 0 32px;background:var(--bg)}
 .more{margin:16px 0 0}
 .more a{font-weight:600;color:var(--accent-d);text-decoration:underline;text-underline-offset:3px}
 .more a svg{margin-left:4px;vertical-align:-3px}
+.dark .more a{color:var(--mint)}
 .phead .more{margin:0}
 .pcards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:32px}
 .pcard{position:relative;display:flex;flex-direction:column;padding:26px 26px 24px;border-radius:24px;background:#fff;border:1px solid var(--line)}
@@ -561,9 +569,7 @@ footer{padding:48px 0 32px;background:var(--bg)}
 .wf span{font-size:15px;line-height:1.5;color:var(--text-2)}
 .who-ph{margin:0;max-width:460px;aspect-ratio:4/5;border-radius:24px;overflow:hidden;background:var(--accent-soft)}
 .who-ph img{display:block;width:100%;height:100%;object-fit:cover}
-@media (max-width:1180px){.hdr-link{display:none}}
 @media (min-width:1021px) and (max-height:760px){.hero{padding-top:28px}.hero h1{font-size:clamp(34px,3.05vw,44px);margin-top:12px}.hero-grid .lead{margin-top:14px}}
-@media (min-width:641px) and (max-width:1020px){.hdr-cta.dlh{display:inline-flex}}
 @media (max-width:1020px){
 .hero-grid,.roles,.split,.split.rev,.duo{grid-template-columns:minmax(0,1fr)}
 .hero .show{margin-top:8px}
@@ -592,8 +598,6 @@ footer{padding:48px 0 32px;background:var(--bg)}
 .ptab .rd{font-size:13.5px}
 .hero{padding:28px 0 0}
 .hero .eb{font-size:13px}.eb-x{display:none}
-.topbar .wrap{gap:4px 6px}.topbar .tl{display:none}.topbar a{min-width:40px;justify-content:center}
-.topbar a:first-child{margin-right:auto}
 .hero h1{font-size:clamp(32px,9vw,40px);margin-top:14px}
 .hero-grid .lead{font-size:16.5px;margin-top:16px}
 .offer{margin-top:18px;font-size:15.5px;padding:11px 12px 11px 14px}
@@ -681,21 +685,21 @@ a.dlc:hover{background:var(--accent-softer)}
 <header>
   <div class="wrap hdr">
     <a class="brand" href="/" aria-label="DentPilot, pagina principală"><svg style="flex:none;display:block" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 284 220" width="36" height="28" role="img" aria-label="DentPilot"><defs><mask id="lg1k" maskUnits="userSpaceOnUse" x="0" y="0" width="284" height="220"><rect width="284" height="220" fill="#fff"/><path d="M4.0 160.0 L6.6 160.0 L9.1 159.9 L11.7 159.7 L14.3 159.5 L16.9 159.3 L19.5 159.0 L22.2 158.8 L24.8 158.5 L27.5 158.1 L30.1 157.8 L32.8 157.4 L35.5 157.1 L38.1 156.6 L40.8 156.2 L43.5 155.8 L46.3 155.3 L49.0 154.8 L51.7 154.3 L54.4 153.8 L57.2 153.2 L59.9 152.7 L62.6 152.1 L65.4 151.5 L68.2 150.9 L70.9 150.2 L73.7 149.6 L76.5 148.9 L79.2 148.2 L82.0 147.4 L84.8 146.7 L87.6 145.9 L90.4 145.2 L93.2 144.4 L95.9 143.6 L98.7 142.7 L101.5 141.9 L104.3 141.0 L107.1 140.1 L109.9 139.2 L112.7 138.3 L115.5 137.3 L118.3 136.4 L121.1 135.4 L123.9 134.4 L126.6 133.4 L129.4 132.4 L132.2 131.3 L135.0 130.2 L137.8 129.2 L140.5 128.1 L143.3 126.9 L146.1 125.8 L148.8 124.6 L151.6 123.5 L154.3 122.3 L157.1 121.1 L159.8 119.8 L162.5 118.6 L165.3 117.3 L168.0 116.1 L170.7 114.8 L173.4 113.4 L176.1 112.1 L178.8 110.8 L181.4 109.4 L184.1 108.0 L186.8 106.6 L189.4 105.2 L192.1 103.8 L194.7 102.3 L197.3 100.9 L199.9 99.4 L202.5 97.9 L205.1 96.4 L207.7 94.8 L210.2 93.3 L212.8 91.7 L215.3 90.1 L217.8 88.5 L220.4 86.9 L222.9 85.3 L225.3 83.7 L227.8 82.0 L230.3 80.3 L232.7 78.6 L235.1 76.9 L237.5 75.2 L239.9 73.4 L242.3 71.7 L244.7 69.9 L235.3 58.1 L233.1 59.9 L230.9 61.7 L228.7 63.5 L226.5 65.3 L224.2 67.0 L221.9 68.8 L219.6 70.5 L217.3 72.2 L215.0 73.9 L212.6 75.6 L210.3 77.2 L207.9 78.9 L205.5 80.5 L203.1 82.2 L200.7 83.8 L198.3 85.4 L195.8 86.9 L193.4 88.5 L190.9 90.1 L188.4 91.6 L185.9 93.1 L183.4 94.6 L180.9 96.1 L178.4 97.6 L175.8 99.1 L173.3 100.5 L170.7 102.0 L168.2 103.4 L165.6 104.8 L163.0 106.2 L160.4 107.5 L157.8 108.9 L155.2 110.2 L152.6 111.6 L149.9 112.9 L147.3 114.2 L144.7 115.4 L142.0 116.7 L139.4 118.0 L136.7 119.2 L134.1 120.4 L131.4 121.6 L128.7 122.8 L126.0 124.0 L123.4 125.1 L120.7 126.2 L118.0 127.4 L115.3 128.5 L112.6 129.5 L109.9 130.6 L107.2 131.7 L104.5 132.7 L101.8 133.7 L99.1 134.7 L96.4 135.7 L93.7 136.7 L91.0 137.6 L88.3 138.6 L85.6 139.5 L82.9 140.4 L80.2 141.3 L77.5 142.2 L74.8 143.0 L72.1 143.9 L69.4 144.7 L66.7 145.5 L64.1 146.3 L61.4 147.0 L58.7 147.8 L56.0 148.5 L53.4 149.2 L50.7 149.9 L48.1 150.6 L45.4 151.3 L42.8 151.9 L40.1 152.6 L37.5 153.2 L34.9 153.8 L32.2 154.4 L29.6 155.0 L27.0 155.5 L24.4 156.0 L21.8 156.6 L19.3 157.1 L16.7 157.6 L14.1 158.1 L11.6 158.5 L9.0 159.0 L6.5 159.5 L4.0 160.0Z" fill="#000" stroke="#000" stroke-width="14.0" stroke-linejoin="round"/></mask><linearGradient id="lg1t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2ED3BF"/><stop offset=".55" stop-color="#0E9F8A"/><stop offset="1" stop-color="#0A7480"/></linearGradient><linearGradient id="lg1s" gradientUnits="userSpaceOnUse" x1="4" y1="160" x2="272.9" y2="37.9"><stop offset="0" stop-color="#0A7480"/><stop offset=".6" stop-color="#0E9F8A"/><stop offset="1" stop-color="#2ED3BF"/></linearGradient></defs><g mask="url(#lg1k)"><path d="M8.2 3.8C5.9 3.8 4 5.7 4 8.2c0 1.9.8 3.2 1.4 4.7.7 1.7 1 4.4 1.8 6.6.3.9 1.5.9 1.8 0 .6-1.9.8-4 1.6-5.2.6-.9 1.7-.9 2.3 0 .8 1.2 1 3.3 1.6 5.2.3.9 1.5.9 1.8 0 .8-2.2 1.1-4.9 1.8-6.6.6-1.5 1.4-2.8 1.4-4.7 0-2.5-1.9-4.4-4.2-4.4-1.1 0-1.9.5-3.1.5s-2-.5-3.2-.5z" transform="translate(4.0 6.0) scale(9.6)" fill="none" stroke="url(#lg1t)" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M4.0 160.0 L6.6 160.0 L9.1 159.9 L11.7 159.7 L14.3 159.5 L16.9 159.3 L19.5 159.0 L22.2 158.8 L24.8 158.5 L27.5 158.1 L30.1 157.8 L32.8 157.4 L35.5 157.1 L38.1 156.6 L40.8 156.2 L43.5 155.8 L46.3 155.3 L49.0 154.8 L51.7 154.3 L54.4 153.8 L57.2 153.2 L59.9 152.7 L62.6 152.1 L65.4 151.5 L68.2 150.9 L70.9 150.2 L73.7 149.6 L76.5 148.9 L79.2 148.2 L82.0 147.4 L84.8 146.7 L87.6 145.9 L90.4 145.2 L93.2 144.4 L95.9 143.6 L98.7 142.7 L101.5 141.9 L104.3 141.0 L107.1 140.1 L109.9 139.2 L112.7 138.3 L115.5 137.3 L118.3 136.4 L121.1 135.4 L123.9 134.4 L126.6 133.4 L129.4 132.4 L132.2 131.3 L135.0 130.2 L137.8 129.2 L140.5 128.1 L143.3 126.9 L146.1 125.8 L148.8 124.6 L151.6 123.5 L154.3 122.3 L157.1 121.1 L159.8 119.8 L162.5 118.6 L165.3 117.3 L168.0 116.1 L170.7 114.8 L173.4 113.4 L176.1 112.1 L178.8 110.8 L181.4 109.4 L184.1 108.0 L186.8 106.6 L189.4 105.2 L192.1 103.8 L194.7 102.3 L197.3 100.9 L199.9 99.4 L202.5 97.9 L205.1 96.4 L207.7 94.8 L210.2 93.3 L212.8 91.7 L215.3 90.1 L217.8 88.5 L220.4 86.9 L222.9 85.3 L225.3 83.7 L227.8 82.0 L230.3 80.3 L232.7 78.6 L235.1 76.9 L237.5 75.2 L239.9 73.4 L242.3 71.7 L244.7 69.9 L235.3 58.1 L233.1 59.9 L230.9 61.7 L228.7 63.5 L226.5 65.3 L224.2 67.0 L221.9 68.8 L219.6 70.5 L217.3 72.2 L215.0 73.9 L212.6 75.6 L210.3 77.2 L207.9 78.9 L205.5 80.5 L203.1 82.2 L200.7 83.8 L198.3 85.4 L195.8 86.9 L193.4 88.5 L190.9 90.1 L188.4 91.6 L185.9 93.1 L183.4 94.6 L180.9 96.1 L178.4 97.6 L175.8 99.1 L173.3 100.5 L170.7 102.0 L168.2 103.4 L165.6 104.8 L163.0 106.2 L160.4 107.5 L157.8 108.9 L155.2 110.2 L152.6 111.6 L149.9 112.9 L147.3 114.2 L144.7 115.4 L142.0 116.7 L139.4 118.0 L136.7 119.2 L134.1 120.4 L131.4 121.6 L128.7 122.8 L126.0 124.0 L123.4 125.1 L120.7 126.2 L118.0 127.4 L115.3 128.5 L112.6 129.5 L109.9 130.6 L107.2 131.7 L104.5 132.7 L101.8 133.7 L99.1 134.7 L96.4 135.7 L93.7 136.7 L91.0 137.6 L88.3 138.6 L85.6 139.5 L82.9 140.4 L80.2 141.3 L77.5 142.2 L74.8 143.0 L72.1 143.9 L69.4 144.7 L66.7 145.5 L64.1 146.3 L61.4 147.0 L58.7 147.8 L56.0 148.5 L53.4 149.2 L50.7 149.9 L48.1 150.6 L45.4 151.3 L42.8 151.9 L40.1 152.6 L37.5 153.2 L34.9 153.8 L32.2 154.4 L29.6 155.0 L27.0 155.5 L24.4 156.0 L21.8 156.6 L19.3 157.1 L16.7 157.6 L14.1 158.1 L11.6 158.5 L9.0 159.0 L6.5 159.5 L4.0 160.0Z" fill="url(#lg1s)"/><path d="M210.7 52.8 L272.9 37.9 L240.0 64.0Z" fill="#2ED3BF"/><path d="M240.0 64.0 L272.9 37.9 L244.3 95.1Z" fill="#0A7480"/></svg><span><span class="d">Dent</span><span class="p">Pilot</span><span class="tm">™</span></span></a>
-    <nav class="nav" aria-label="Secțiuni"><a href="/#pierderi">De ce</a><a href="/#functii">Funcții</a><a href="/#trecere">Trecerea</a><a href="/#legea-195">Date și Legea 195</a><a href="preturi.html">Prețuri</a><a href="/#ajutor">Ajutor</a></nav>
+    <nav class="nav" aria-label="Secțiuni"><a href="/#functii">Funcții</a><a href="preturi.html">Prețuri</a><a href="trecerea.html">Trecerea</a><a href="legea-195.html">Legea 195</a><a href="/#ajutor">Ajutor</a><a href="/#cine-face">Despre noi</a></nav>
     <div class="grow"></div>
-    <div class="seg" role="group" aria-label="Limba"><a class="on" href="descarca.html" aria-current="page" hreflang="ro" lang="ro">RO</a><a href="descarca-ru.html" hreflang="ru" lang="ru">RU</a></div>
+    <div class="seg" role="group" aria-label="Limba"><a class="on" href="descarca.html" aria-current="page" hreflang="ro">RO</a><a href="descarca-ru.html" hreflang="ru" lang="ru">RU</a></div>
     <a class="hdr-link hdr-cta" href="https://cloud.dentpilot.md/cont">Contul clinicii</a>
     <a class="btn sm pri hdr-cta dlh" href="https://cloud.dentpilot.md/descarca"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M4 17v2a1 1 0 001 1h14a1 1 0 001-1v-2"/></svg>Descarcă</a>
     <button type="button" class="btn sm mobmenu" aria-label="Meniu" aria-expanded="false" aria-controls="menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   </div>
   <div id="menu" hidden>
     <div class="wrap">
-      <a href="/#pierderi">De ce</a>
       <a href="/#functii">Funcții</a>
-      <a href="/#trecere">Trecerea</a>
-      <a href="/#legea-195">Date și Legea 195</a>
       <a href="preturi.html">Prețuri</a>
+      <a href="trecerea.html">Trecerea</a>
+      <a href="legea-195.html">Legea 195</a>
       <a href="/#ajutor">Ajutor</a>
+      <a href="/#cine-face">Despre noi</a>
       <a href="descarca.html">Descarcă</a>
       <a href="https://cloud.dentpilot.md/cont">Logare / Înregistrare</a>
       <div class="social" role="group" aria-label="Rețele sociale"><a href="https://www.facebook.com/profile.php?id=61595243975922" target="_blank" rel="noopener" aria-label="DentPilot pe Facebook (se deschide într-o filă nouă)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 2h-3a5 5 0 00-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 011-1h3z"/></svg>Facebook</a><a href="https://www.instagram.com/dentpilot.md/" target="_blank" rel="noopener" aria-label="DentPilot pe Instagram (se deschide într-o filă nouă)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10a4 4 0 014 4v10a4 4 0 01-4 4H7a4 4 0 01-4-4V7a4 4 0 014-4zM12 16a4 4 0 100-8 4 4 0 000 8zM17.5 6.5h.01"/></svg>Instagram</a></div>
@@ -866,6 +870,7 @@ a.dlc:hover{background:var(--accent-softer)}
 </div></div></section>
 </main>
 
+
 <footer>
   <div class="wrap">
     <div class="ft">
@@ -875,7 +880,7 @@ a.dlc:hover{background:var(--accent-softer)}
       </div>
       <nav aria-label="Linkuri subsol"><a href="privacy.html">Politica de confidențialitate</a><a href="termeni.html">Termeni și condiții</a><a href="primii-pasi.html">Primii pași</a><a href="ghid.html">Ghid de utilizare</a><a href="/#cerinte">Cerințe de sistem</a><a href="descarca.html">Descarcă programul</a><a href="https://cloud.dentpilot.md/cont">Contul clinicii</a><a href="#" data-dp-consent hidden>Setări cookie</a></nav>
     </div>
-    <div class="fb"><span>Oleg Bacalu, antreprenor independent · IDNO 1026023148339 · MD-3909, or. Cahul, str. Stejarilor 30 · © 2026</span><span class="langs"><a class="on" href="descarca.html" aria-current="page" hreflang="ro" lang="ro">RO</a> / <a href="descarca-ru.html" hreflang="ru" lang="ru">RU</a></span></div>
+    <div class="fb"><span>Oleg Bacalu, antreprenor independent · IDNO 1026023148339 · MD-3909, or. Cahul, str. Stejarilor 30 · © 2026</span><span class="pay"><img src="shots/pay/maib.png" alt="maib" width="156" height="44"><img src="shots/pay/visa.png" alt="Visa" width="80" height="26"><img src="shots/pay/mastercard.png" alt="Mastercard" width="74" height="46"><img src="shots/pay/google-pay.svg" alt="Google Pay" width="1094" height="742" style="height:44.52px;margin:-10.20px -10.28px -10.32px -10.24px"><img src="shots/pay/apple-pay.svg" alt="Apple Pay" width="166" height="106"></span><span class="langs"><a class="on" href="descarca.html" aria-current="page" hreflang="ro">RO</a> / <a href="descarca-ru.html" hreflang="ru" lang="ru">RU</a></span></div>
   </div>
 </footer>
 <script>
