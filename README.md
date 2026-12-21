@@ -18,68 +18,87 @@ holds patient data.
 
 > Screenshots and `clinic.json` in this repo use synthetic data — invented patients,
 > invented doctors. Phone numbers, e-mail addresses and national ID numbers are masked in
-> the screenshots. One `clinic.json` = one clinic. The shots below are **v1.40.1**, taken
-> on a staged clinic with two months of work behind it.
+> the screenshots. One `clinic.json` = one clinic. The shots below are **v2.32.1**, taken
+> on a staged clinic of eight doctors with two months of work behind it.
 
 ## Screenshots
 
-**Patient card** — one header for the whole card (alerts, insurance, balance, the risks
-from the anamnesis in a red strip, the next visit) over seven tabs: summary, odontogram,
-periodontal chart, plan and payments, visits, documents, patient data. On the odontogram
-tab here 25 is missing and 24/26 carry the abutments of a metal-ceramic **bridge**, drawn
-as the brace a dentist would put on paper:
+**Main screen** — the day on one canvas with the desk's rail beside it: a column per doctor
+headed by the photo or initials, that day's count, the hour the doctor is free from and a
+chair-occupancy bar; every visit drawn to scale by duration, coloured by the kind of work
+(acute pain and a no-show in red); the red "now" line. Eight doctors do not fit at a
+readable width, so five stand on screen and the title line carries a **row of faces**: the
+framed ones are on screen, a click brings any other into view, a grey dashed face does not
+work that day. The first column's header reads *+15 min*: the visit in the cabinet has run
+a quarter of an hour past its end. In the rail, the month with busy days dotted, today's
+agenda filtered by where the patient is, and the first free slot. The page keeps itself
+current without reloading:
+
+![Main screen](screenshots/admin-dashboard.png)
+
+**Programări** — the same grid on its own page, here with the clinic's tile colour set to
+the **stage of the visit** (*Aspectul clinicii*) instead of the kind of work; the legend
+above the grid counts the day's visits per stage. Five doctors of eight stand in a row and
+the bar under the grid (*Medici 1–5 din 8*) moves it. The second doctor keeps a narrow
+**Control** lane beside the column for a short check-up that comes in during another
+visit, each such visit marked with a "C" plate:
+
+![Programări](screenshots/schedule-day.png)
+
+**Patient card** — one header for the whole card (status, allergy and insurance badges, the
+next visit and the doctor in charge), the risks from the anamnesis in a red strip, the
+recall line (last professional cleaning and when the next one is due), and seven tabs in
+the side menu: summary, odontogram, periodontal chart, plan and payments, visits,
+documents, patient data. On the odontogram tab the findings filter by kind; 36 is selected,
+its occlusal and distal caries show on the drawing and in the inspector:
 
 ![Patient card](screenshots/patient-card.png)
 
 **The same odontogram in 3D** — both arches in three.js on the same server data, with
-side and occlusal views, layers (roots, numbers, either arch, occlusion) and a camera
-that flies to the selected tooth. Here the right side: 16 is selected, its mesial and
-occlusal fillings show on the crown and in the inspector, 45 carries caries and 47 has
-been extracted. It is a render of the model, never a source of clinical truth, and it
-prints nothing:
+side and occlusal views, layers (roots, numbers, either arch, occlusion, rotation) and a
+camera that flies to the selected tooth. Here the right side: 16 is selected, and the
+caries on its mesial and occlusal surfaces shows on the crown and in the inspector. The
+3D view draws the chart and keeps nothing of its own; printed from this view, the sheet
+carries a still picture of the scene:
 
 ![3D odontogram](screenshots/odontogram-3d.png)
 
 **Form 043/e, printed from the card** — letterhead, general data, a numeric odontogram
-with its legend, the plan and the visit journal come from the database; the yellow gaps
-and the blank rows at the bottom stay for the pen. The bridge prints twice: as codes in
-the formula (`Co Cor` / `D A` / `Co Cor`) and as its own line under the grid:
+with its legend, the latest periodontal examination in one line, the plan and the visit
+journal come from the database; the yellow gaps and the blank rows at the bottom stay for
+the pen. The bridge on 45–47 prints twice: as codes in the formula (`Co Cor` / `D A` /
+`Co Cor`) and as its own line under the grid:
 
 <img src="screenshots/fisa-043e.png" width="620" alt="Printed 043/e form">
 
-**Dashboard** — the day on one canvas: a column per doctor headed by that day's count, the
-hour the doctor is free from and a chair-occupancy bar; every visit drawn to scale by
-duration and read in three lines (who · when and how long and what · the status in words),
-coloured by the kind of work, with a no-show and acute pain in red; the "now" line; and in
-the right rail the month with busy days dotted and today's agenda, filtered by where the
-patient is — late, arrived, in the cabinet. The page keeps itself current without
-reloading:
-
-![Dashboard](screenshots/admin-dashboard.png)
-
-**Patient list** — filters by doctor, status, channel and balance, derived statuses, a side
-preview that opens a patient without leaving the list, and Excel export:
+**Patient list** — filters by doctor, status, channel and balance, derived statuses, the
+next visit under the last one, a side preview that opens a patient without leaving the
+list, and the filtered list exported as an Excel workbook:
 
 ![Patient list](screenshots/patient-search.png)
 
 **Periodontal chart** — six points per tooth (probing depth, recession,
 bleeding) plus mobility and furcation, stored as a dated examination rather
-than as a state, so two examinations can be compared. The numbers on the right
-are computed, not typed: bleeding on probing, mean depth, pockets of 4 mm and
-deeper:
+than as a state, so earlier examinations stay as they were taken. The numbers on
+the right are computed, not typed: bleeding on probing, mean depth, pockets of
+4 mm and deeper, teeth measured and the mean attachment level (depth plus
+recession):
 
 ![Periodontal chart](screenshots/perio.png)
 
-**Doctors** — one card per doctor with state, load and 30-day figures; the doctor's own
-page holds the working window, the services performed and the calendar colour:
+**Doctors** — one card per doctor with state, working hours and 30-day figures, and groups
+that *Programări* shows in one click; the doctor's own page holds the photo, the cabinets,
+the working window, the switch for the Control lane, the services performed, the calendar
+colour, the next seven days and today's visits:
 
 ![Doctors](screenshots/doctors.png)
 
 ![Doctor card](screenshots/doctor-card.png)
 
-**Owner stats** — money actually taken at the desk kept apart from price-list estimates,
-per-doctor occupancy measured in busy minutes rather than in a count of slots, and every
-comparison made against the preceding period of the same length:
+**Owner stats** — money actually taken at the desk kept apart from price-list estimates and
+from what no-shows cost, occupancy measured in busy hours against working hours rather
+than in a count of slots, and every comparison made against the preceding period of the
+same length:
 
 ![Stats](screenshots/stats.png)
 
@@ -87,28 +106,63 @@ comparison made against the preceding period of the same length:
 
 Four views of the schedule:
 
-1. **Dashboard** — the day timeline: one column per doctor, every visit drawn to scale by
-   its duration, a red "now" line on today, and overlapping visits split side by side so
-   nothing hides behind anything. A visit reads in **three lines** — the patient first,
-   then hour · duration · service, then the status as a word — because the name is what
-   the desk looks for, and a patient marked *a venit* carries how long they have been
-   waiting (silent for the first five minutes, amber from fifteen: "a venit and was called
-   in at once" is not waiting, and a counter that shows zero on every arrival stops being
-   read). A free hour says what a click will do (*+ Programare*) rather than showing a bare
-   "+"; a block is coloured by the *kind* of work, with a no-show and acute pain overriding
-   that to red; and the navigation rail alongside wears the clinic's own colour end to end.
-   Each doctor's header carries the day's count, the hour that doctor is free from and a
-   **chair-occupancy bar** — busy minutes over that doctor's working minutes, the same
-   formula and the same `work_minutes()` the *Stats* page uses, so the two screens can
-   never quote different percentages for the same doctor. The right rail holds the month
-   calendar with busy days dotted and **today's agenda**, split by the patient's flow:
-   *Întârzie* (late for the hour), *A venit*, *În cabinet*.
-2. **Doctor day view** — single-column schedule, add-form locked to that doctor.
-3. **Full grid** — all doctors side by side.
+1. **Main screen** (`/admin`) — the day grid with the desk's rail beside it: one column per
+   doctor, every visit drawn to scale by its duration, a red "now" line on today, and
+   overlapping visits split side by side so nothing hides behind anything. A visit leads
+   with the patient's **surname in bold**, because the name is what the desk looks for,
+   then the hour and the service, then the status as a word — or as a dot where the word
+   would not fit whole: a status is never cut in half. A finished visit turns grey with a
+   check mark instead of a word, and a patient marked *a venit* carries how long they have
+   been waiting (silent for the first five minutes, amber from fifteen: "a venit and was
+   called in at once" is not waiting, and a counter that shows zero on every arrival stops
+   being read). A free part of an hour says what a click will do (*+ Programare*) rather
+   than showing a bare "+". A visit is coloured by the *kind* of work, with a no-show and
+   acute pain overriding that to red — or, if the clinic picks it in *Aspectul clinicii*,
+   by the **stage of the visit**: not called yet, no answer or cannot come, confirmed,
+   arrived, in the cabinet, finished, no-show. The stage is worked out on the server from
+   the same status the tile prints as a word, so the colour and the word cannot disagree.
+
+   Each doctor's header carries the photo, the surname (a link to that doctor's day), the
+   cabinet, the day's count, when the doctor is next free and a **chair-occupancy bar** —
+   busy minutes over that doctor's working minutes, the same formula and the same
+   `work_minutes()` the *Stats* page uses, so the two screens can never quote different
+   percentages for the same doctor. "Next free" is the first window of half an hour —
+   *liber 13:45*, *liber acum*, *complet* — found by the same function as *Primul loc
+   liber* in the rail, so the header and the rail never name two different minutes; while
+   a patient is still in the chair it reads *în cabinet*. A doctor who does not work that
+   day shrinks to a narrow strip at the end of the row.
+
+   **A row of doctors rather than a squeeze.** Until 2.32 every doctor shared the width,
+   and a clinic of eight doctors on a 1366-px laptop got columns of 109 px — too narrow for
+   a surname and an hour. Now a row holds as many columns as fit at 200 px, five at most
+   unless the clinic chooses three to six (*Medici în rând*); the rest are a step away — by
+   the arrows, by the *Medici 1–5 din 8* bar under the hours (drag it, or use the arrow
+   keys), or by holding a visit being moved against the edge of the row. The row remembers
+   the first doctor on screen by who it is rather than by position, so a new doctor or a
+   narrower window never shifts it. When not everyone fits, the main screen adds a **row of
+   faces** to the title line, with a frame around the doctors on screen: a click brings a
+   doctor into view, a hover shows their hours and when they are free.
+
+   **A doctor running late.** When the visit in the cabinet runs five minutes past its
+   end, the header shows *+N min* in place of the free time, and a click opens *Anunță
+   întârzierea*: the next patients of that cabinet, each with a new hour (the delay is
+   absorbed by the doctor's pauses), and for each a message to copy, built on the server
+   the way the reminder texts are. A patient already in the clinic is marked
+   "tell them in person", one without a card "call them". The hours in the journal do not
+   move: the window warns the patients, it does not reschedule them.
+
+   The right rail holds the month calendar with busy days dotted, *Primul loc liber*,
+   and **today's agenda**, split by the patient's flow: *Întârzie* (late for the hour),
+   *A venit*, *În cabinet*.
+2. **Programări** (`/admin/all`) — the same grid without the rail, with the day's list,
+   a choice of which doctors are shown, and *Ecran complet*: the grid alone, with the
+   menu and the top bar folded away.
+3. **Doctor day view** (`/admin/doctor/{id}`) — single-column schedule, add-form locked to
+   that doctor.
 4. **Week view** (`/admin/week`) — seven columns of compact chips with a per-week total.
 
-Clicking **"+"** on any free slot opens a modal: *book a patient* or *leave a note / block
-the slot* ("lunch break", "seminar") — a note blocks a whole range. Clicking **any
+Clicking a **free part of an hour** opens a dialog: *book a patient* or *leave a note /
+block the hours* ("lunch break", "seminar") — a note blocks a whole range. Clicking **any
 appointment** opens its card: patient info with age, an editable **reception comment**
 (allergies, call-back notes — never visible to patients), a link to the full patient card,
 and the status buttons the visit's current status allows — *arrived*, *in the cabinet*,
@@ -121,7 +175,7 @@ Returning a cancelled visit to an active status is refused if the interval has m
 been taken: the journal shows an "interval occupied" banner instead of silently
 double-booking.
 
-Only the dashboard keeps itself current, and it does not *reload*: the screen asks the
+Only the main screen keeps itself current, and it does not *reload*: the screen asks the
 data channel `/api/schedule/live` every 12 seconds and gets **204 when the fingerprint of
 the state has not changed**, redrawing only when it has. The pilot clinic reported the
 reason: a whole page reloading every twelve seconds flickers all day, and it took the
@@ -175,15 +229,16 @@ reload lands on the same tab.
   the dialog lists that tooth's own history. The doctor's name is stored as a snapshot, so
   renaming a doctor never rewrites tooth history. All teeth are generated from one
   description rather than drawn — see *Design decisions*.
-  A third view, **3D**, shows both arches in three.js on the same server data (sizes, states,
-  colours) — a render of the same model, never a source of clinical truth; it loads on
-  demand and prints nothing. The camera flies to the selected tooth (F, the *Apropie*
-  button or a double-click) and a view button brings it back. The legend under either
-  view is a filter: press *Carie* and every tooth that is not about caries fades, in 2D
-  and in 3D alike, with a count next to each item; the filter is the screen's own and
-  never reaches a save or a print. A tooth's menu and its inspector offer *Adaugă în
-  plan*: a plan item with that tooth's number, posted to the same plan route as the form
-  in the card.
+  A third view, **3D**, shows both arches in three.js on the same server data (sizes,
+  states, colours) — a render of the same model, never a source of clinical truth; it loads
+  on demand, and the chart printed from this view carries a still picture of the scene,
+  taken once the bite has settled, in place of the live canvas. The camera flies to the
+  selected tooth (F, the *Camera la dinte* button or a double-click) and a view button
+  brings it back. The legend under either view is a filter: press *Carie* and every tooth
+  that is not about caries fades, in 2D and in 3D alike, with a count next to each item;
+  the filter is the screen's own and never reaches a save or a print. A tooth's menu and
+  its inspector offer *Adaugă în plan*: a plan item with that tooth's number, posted to the
+  same plan route as the form in the card.
 
   Three things there answer three *different* questions, and each of them used to be one
   column too few:
@@ -493,7 +548,8 @@ and the `portable.flag` USB mode were removed on 22.10.2026). Build with
   clinic is a *second* bundled profile, chosen only when the installer's demo checkbox left a
   `demo.flag` next to the exe. An invented "Dr. Elena Rusu" in a real journal is worse than a
   demo patient: a live person can be booked to a doctor who does not exist.
-- **A PIN of 4–6 digits** per employee, PBKDF2 with 600k iterations in `data\auth.json`.
+- **A PIN of 4–8 digits** per employee (6–8 once the journal is open to the clinic's
+  network), PBKDF2 with 600k iterations in `data\auth.json`.
   Stretching the hash and counting the attempts cure two different attacks and neither
   replaces the other: iterations do nothing against a script hammering the login form, and an
   attempt counter means nothing to someone who already has the file. Failed attempts walk up
