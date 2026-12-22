@@ -19,6 +19,9 @@ CHANNELS = ("stable", "beta")
 TIMEOUT = 8
 MAX_BODY = 1024 * 1024
 EXE_NAME = "DentPilot.exe"
+# описание длиннее программа не читает (`update_server.MAX_NOTES`), а ответ тяжелее её потолка отвергает целиком
+NOTES_MAX = 16 * 1024
+NOTES_WIRE_MAX = 48 * 1024
 _TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 _SETUP = re.compile(r"^DentPilot-Setup-(\d+\.\d+\.\d+)\.zip$")
 _DIGEST = re.compile(r"^sha256:([0-9a-f]{64})$")
@@ -43,11 +46,13 @@ class Release:
     page: str
     exe: Asset | None
     setup: Asset | None
+    notes: str | None = None
 
     def as_dict(self) -> dict:
-        return {"tag": self.tag, "version": self.version, "prerelease": self.prerelease,
-                "page": self.page, "exe": asdict(self.exe) if self.exe else None,
-                "setup": asdict(self.setup) if self.setup else None}
+        out = {"tag": self.tag, "version": self.version, "prerelease": self.prerelease,
+               "page": self.page, "exe": asdict(self.exe) if self.exe else None,
+               "setup": asdict(self.setup) if self.setup else None}
+        return out if self.notes is None else {**out, "notes": self.notes}
 
 
 def ver(text: str) -> tuple[int, int, int] | None:
@@ -79,6 +84,17 @@ def _asset(a: dict, tag: str) -> Asset | None:
     return Asset(str(a.get("name") or ""), url, size, m.group(1))
 
 
+def _notes(body: object) -> str | None:
+    """Описание выпуска как есть — разбирает и чистит его программа; пустое, не текст и сверх пределов — None."""
+    if not isinstance(body, str) or not body.strip() or len(body) > NOTES_MAX:
+        return None
+    try:
+        wire = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError:
+        return None
+    return body if len(wire) <= NOTES_WIRE_MAX else None
+
+
 def parse(data: object) -> Release | None:
     """Ответ API GitHub о выпуске → Release; чужое и неполное — None."""
     if not isinstance(data, dict) or data.get("draft"):
@@ -100,7 +116,7 @@ def parse(data: object) -> Release | None:
     page = str(data.get("html_url") or "")
     if not page.startswith("https://github.com/"):
         page = config.RELEASES_PAGE
-    return Release(tag, version, bool(data.get("prerelease")), page, exe, setup)
+    return Release(tag, version, bool(data.get("prerelease")), page, exe, setup, _notes(data.get("body")))
 
 
 def _json(url: str) -> object:

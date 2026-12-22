@@ -1403,6 +1403,25 @@ MUTATIONS = [
     ("«клиника отказалась»: «Ждёт вас» зовёт выставить ноту отказавшейся",
      "app/views.py", "    elif renounce.since(sub):\n", "    elif False:\n",
      ["test_jobs.suite_renounce"], "в «Ждёт вас» строки о сроке нет"),
+    # --- сервер обновлений: описание выпуска (test_update.suite_notes) ---
+    ("описание выпуска: до ответа не доезжает",
+     "app/updates.py", '        return out if self.notes is None else {**out, "notes": self.notes}\n', "        return out\n",
+     ["test_update.suite_notes"], "описание выпуска едет как есть"),
+    ("описание выпуска: пустое едет пустой строкой",
+     "app/updates.py", "or not body.strip() or len(", "or len(",
+     ["test_update.suite_notes"], "описание пустое"),
+    ("описание выпуска: не текст пересказан текстом",
+     "app/updates.py", '_notes(data.get("body")))', '_notes(str(data.get("body") or "")))',
+     ["test_update.suite_notes"], "описание число"),
+    ("описание выпуска: предел знаков снят",
+     "app/updates.py", "not body.strip() or len(body) > NOTES_MAX:", "not body.strip():",
+     ["test_update.suite_notes"], "длиннее потолка знаков"),
+    ("описание выпуска: предел веса снят — программа отвергает ответ целиком",
+     "app/updates.py", "    return body if len(wire) <= NOTES_WIRE_MAX else None\n", "    return body\n",
+     ["test_update.suite_notes"], "тяжелее потолка ответа"),
+    ("описание выпуска: кривой текст роняет ответ",
+     "app/updates.py", "    except UnicodeEncodeError:\n", "    except KeyError:\n",
+     ["test_update.suite_notes"], "оборванный суррогат"),
 ]
 
 RUNNER = ("import importlib, sys\n"
