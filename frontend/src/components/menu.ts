@@ -17,13 +17,15 @@ export function useMenuDismiss(ref: RefObject<HTMLElement | null>, onClose: () =
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     document.addEventListener('pointerdown', down)
     document.addEventListener('keydown', key)
+    /* прокрутка внутри самого меню его места не сдвигает: многострочное поле листает свой текст */
+    const scroll = (e: Event) => { if (!(e.target instanceof Node && ref.current?.contains(e.target))) onClose() }
     window.addEventListener('resize', onClose)
-    window.addEventListener('scroll', onClose, true)
+    window.addEventListener('scroll', scroll, true)
     return () => {
       document.removeEventListener('pointerdown', down)
       document.removeEventListener('keydown', key)
       window.removeEventListener('resize', onClose)
-      window.removeEventListener('scroll', onClose, true)
+      window.removeEventListener('scroll', scroll, true)
     }
   }, [ref, onClose])
 }

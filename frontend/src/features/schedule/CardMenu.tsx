@@ -6,7 +6,7 @@ import { placeMenu, useMenuDismiss } from '../../components/menu'
 import { splitActions } from './CardDialog'
 import type { StatusAction, VisitCardView } from './day'
 import { CALL_WORDS, type CallResult } from './desk'
-import { T as TRAY, WhenField } from './TrayShelf'
+import { T as TRAY, WhenField, whenRows } from './TrayShelf'
 
 /* Меню правой кнопки по записи; не единственный путь — то же есть в окне визита (касание, клавиатура).
    Кнопки исхода и вопросы — с сервера той же матрицей, что у окна: свой список разошёлся бы молча. */
@@ -42,6 +42,8 @@ const WIDTH = 240
 /* строка на экране 33,5 px: оценка ниже настоящей высоты выпускала длинное меню за низ окна */
 const ROW = 34
 const WISH = 34
+/* строка поля сверх первой: `line-height` текста в `.dp-wish-line` */
+const WISH_LINE = 18
 
 export function CardMenu({ at, card, actions, busy, onStatus, onCall, onClose, onMoveDay, onCopyDay,
   leaving = false }: Props) {
@@ -63,7 +65,8 @@ export function CardMenu({ at, card, actions, busy, onStatus, onCall, onClose, o
   /* фиша и одонтограмма — два пункта под чертой; звонок — своей группой под исходами */
   const height = 40 + actions.length * ROW + (neg.length && steps.length ? 9 : 0)
     + (calls.length ? ROW * calls.length + 9 : 0)
-    + (onMoveDay ? ROW + WISH : 0) + (onCopyDay ? ROW : 0) + (onMoveDay || onCopyDay ? 9 : 0)
+    + (onMoveDay ? ROW + WISH + (whenRows(card.comment) - 1) * WISH_LINE : 0) + (onCopyDay ? ROW : 0)
+    + (onMoveDay || onCopyDay ? 9 : 0)
     + (fisa ? ROW * 2 + 9 : 0) + 12
   const { left, top } = placeMenu(at.x, at.y, WIDTH, height)
   return (

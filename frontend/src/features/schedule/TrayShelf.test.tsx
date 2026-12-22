@@ -177,8 +177,11 @@ describe('комментарий и поле «Când dorește pacientul?»', () 
     render(<Host onDock={(d) => { out.dock = d }} onNote={onNote} />)
     await waitFor(() => expect(chip()).toBeTruthy())
     act(() => out.dock!.show(keyOf(item(1)), true))
-    const input = document.querySelector<HTMLInputElement>('.dp-tray-when input')!
+    const input = document.querySelector<HTMLTextAreaElement>('.dp-tray-when textarea')!
     expect(input.value).toBe('sună mama')
+    /* дописывают в конец: курсор стоит за прежним текстом */
+    expect(document.activeElement).toBe(input)
+    expect(input.selectionStart).toBe('sună mama'.length)
     expect(input.maxLength).toBe(WHEN_MAX)
     fireEvent.change(input, { target: { value: ' sună mama; după 10 ianuarie ' } })
     fireEvent.keyDown(input, { key: 'Enter' })
@@ -202,7 +205,7 @@ describe('комментарий и поле «Când dorește pacientul?»', () 
     expect(shelf()).toBeNull()
 
     act(() => out.dock!.show(keyOf(item(1)), true))
-    const input = () => document.querySelector<HTMLInputElement>('.dp-tray-when input')!
+    const input = () => document.querySelector<HTMLTextAreaElement>('.dp-tray-when textarea')!
     fireEvent.change(input(), { target: { value: 'doar dimineața' } })
     /* набирают — таймер поле не закрывает */
     act(() => { vi.advanceTimersByTime(PEEK_MS + 10) })
@@ -213,6 +216,42 @@ describe('комментарий и поле «Când dorește pacientul?»', () 
     fireEvent.keyDown(input(), { key: 'Escape' })
     expect(document.querySelector('.dp-tray-when')).toBeNull()
     expect(onNote).toHaveBeenCalledTimes(1)
+  })
+
+  const field = () => document.querySelector<HTMLTextAreaElement>('.dp-tray-when textarea')!
+  const opened = async (it: TrayItem, onNote: (id: number, text: string) => Promise<boolean>) => {
+    seed([it])
+    const out: Out = { dock: null }
+    render(<Host onDock={(d) => { out.dock = d }} onNote={onNote} />)
+    await waitFor(() => expect(cards()).toHaveLength(1))
+    act(() => out.dock!.show(keyOf(it), true))
+    return out
+  }
+
+  it('комментарий в две строки: поле держит переносы, дописанное в конец уходит с прежними строками', async () => {
+    const TWO = 'Alergie la lidocaină\nSună după 17'
+    const onNote = vi.fn(() => Promise.resolve(true))
+    await opened(item(1, { comment: TWO }), onNote)
+    expect(field().value).toBe(TWO)
+    expect(field().rows).toBe(2)
+    /* Shift+Enter — новая строка, не сохранение */
+    fireEvent.keyDown(field(), { key: 'Enter', shiftKey: true })
+    expect(onNote).not.toHaveBeenCalled()
+    fireEvent.change(field(), { target: { value: `${TWO} joi` } })
+    fireEvent.keyDown(field(), { key: 'Enter' })
+    await waitFor(() => expect(document.querySelector('.dp-tray-when')).toBeNull())
+    expect(onNote).toHaveBeenCalledWith(1, `${TWO} joi`)
+  })
+
+  it('поле растёт до трёх строк, дальше текст листается внутри; прокрутка внутри поля его не закрывает', async () => {
+    const onNote = vi.fn(() => Promise.resolve(true))
+    await opened(item(1), onNote)
+    expect(field().rows).toBe(1)
+    fireEvent.change(field(), { target: { value: 'a\nb\nc\nd\ne' } })
+    expect(field().rows).toBe(3)
+    fireEvent.scroll(field())
+    expect(field()).toBeTruthy()
+    expect(onNote).not.toHaveBeenCalled()
   })
 
   it('щелчок по карточке открывает то же поле — дописать можно и позже', async () => {

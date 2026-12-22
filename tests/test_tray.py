@@ -119,6 +119,10 @@ def suite_hold(res: Result) -> None:
         res.check("состояние лотка говорит новое место", [it.get(k) for k in ("date", "time", "dk")],
                   [other, "14:30", "d3"])
         res.check("комментарий «когда хочет» переехал с визитом", it.get("comment"), "doar după-amiază")
+        two = "Alergie la lidocaină\nSună după 17 joi"
+        ana.post_json(f"/api/schedule/appointments/{aid}/comment", {"comment": two})
+        res.check("комментарий в две строки: перенос строки цел и в базе, и в состоянии лотка",
+                  _item(ana, aid).get("comment"), two)
         res.check("прежний час свободен", add_appt(ana, day, "10:00", "Alt Pacient", "069200002", doctor="d2").msg, "ok")
 
         r = ana.post_json(f"/api/schedule/appointments/{aid}/move", {"date": other, "time": "14:30", "doctor": "d3"})

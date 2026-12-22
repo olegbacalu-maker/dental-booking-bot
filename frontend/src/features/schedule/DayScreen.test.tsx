@@ -2058,7 +2058,7 @@ describe('лоток «De mutat»', () => {
     post.mockResolvedValue(ok(MODEL))
     await show({ date: '2026-09-23' })
     fireEvent.contextMenu(blk(1), { clientX: 120, clientY: 140 })
-    const wish = document.querySelector('.dp-cmenu .dp-wish-line input') as HTMLInputElement
+    const wish = document.querySelector('.dp-cmenu .dp-wish-line textarea') as HTMLTextAreaElement
     expect(wish.value).toBe(LONG)
     fireEvent.change(wish, { target: { value: 'după 10 ianuarie' } })
     fireEvent.click(menuBtn('Mută în altă zi'))
@@ -2083,7 +2083,7 @@ describe('лоток «De mutat»', () => {
     await waitFor(() => expect(document.querySelector('dialog .dp-card-tray')).toBeTruthy())
     fireEvent.click(document.querySelector('dialog .dp-card-tray') as HTMLElement)
     await waitFor(() => expect(blk(1).hasAttribute('data-tray')).toBe(true))
-    expect((document.querySelector('.dp-tray-when input') as HTMLInputElement).value).toBe(LONG)
+    expect((document.querySelector('.dp-tray-when textarea') as HTMLTextAreaElement).value).toBe(LONG)
     expect(post).not.toHaveBeenCalled()
   })
 
@@ -2187,7 +2187,7 @@ describe('лоток «De mutat»', () => {
     await show({ date: '2026-09-23' })
     await waitFor(() => expect(cards()).toHaveLength(1))
     fireEvent.contextMenu(blk(1), { clientX: 120, clientY: 140 })
-    fireEvent.change(document.querySelector('.dp-cmenu .dp-wish-line input') as HTMLInputElement, { target: { value: 'joi' } })
+    fireEvent.change(document.querySelector('.dp-cmenu .dp-wish-line textarea') as HTMLTextAreaElement, { target: { value: 'joi' } })
     await waitFor(() => { fireEvent.click(menuBtn('Mută în altă zi')); expect(document.querySelector('.toastbox')).toBeTruthy() })
     expect(document.querySelector('.toastbox')?.textContent).toContain('regim de citire')
     expect(stored().map((i) => i.id)).toEqual([55])

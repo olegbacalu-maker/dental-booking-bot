@@ -5861,8 +5861,13 @@ dialog.st-cons .st-tc .rg-chip { white-space: nowrap; }
   border-radius: var(--r-s); background: var(--panel);
 }
 .dp-tray-list .find:focus-within, .dp-wish-line:focus-within { border-color: var(--teal); }
+/* поле многострочное, но строку не переносит: одна строка комментария выглядит как прежде, две — двумя */
+.dp-wish textarea, .dp-wish-line textarea {
+  display: block; margin: 0; resize: none; white-space: pre; overflow-x: hidden; overflow-y: auto; font: inherit;
+  line-height: 18px; color: var(--text);
+}
 .dp-tray-list .find svg { width: 14px; height: 14px; flex: none; color: var(--text3); }
-.dp-tray-list .find input, .dp-wish-line input {
+.dp-tray-list .find input, .dp-wish-line textarea {
   flex: 1; min-width: 0; height: auto; padding: 0; border: 0; border-radius: 0; outline: 0; background: none; box-shadow: none;
   font: inherit; font-size: var(--fs-m); color: var(--text);
 }
@@ -5891,19 +5896,19 @@ dialog.st-cons .st-tc .rg-chip { white-space: nowrap; }
 .dp-wish label > span { display: flex; align-items: center; gap: 6px; font-size: var(--fs-m); font-weight: 600; color: var(--text); }
 .dp-wish label > span svg { width: 15px; height: 15px; flex: none; color: var(--teal-d); }
 .dp-wish label > span i { margin-left: auto; font-style: normal; font-weight: 400; font-size: var(--fs-xs); color: var(--text3); }
-.dp-wish input {
-  width: 100%; box-sizing: border-box; height: var(--h-ctl-s); padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-s);
-  background: var(--panel); font: inherit; font-size: var(--fs-m); color: var(--text);
+.dp-wish textarea {
+  width: 100%; box-sizing: border-box; min-height: var(--h-ctl-s); padding: 8px 10px; border: 1px solid var(--line);
+  border-radius: var(--r-s); background: var(--panel); font-size: var(--fs-m);
 }
-.dp-wish input:focus { outline: none; border-color: var(--teal); box-shadow: var(--ring); }
+.dp-wish textarea:focus { outline: none; border-color: var(--teal); box-shadow: var(--ring); }
 .dp-wish .hint { margin: 6px 0 0; font-size: var(--fs-xs); color: var(--text3); }
 /* то же поле строкой меню под «Mută în altă zi» */
 .dp-wish-line {
-  display: flex; align-items: center; gap: 6px; box-sizing: border-box; height: 30px; margin: 0 6px 4px 10px; padding: 0 8px;
+  display: flex; align-items: flex-start; gap: 6px; box-sizing: border-box; min-height: 30px; margin: 0 6px 4px 10px; padding: 5px 8px;
   border: 1px solid var(--line); border-radius: var(--r-s); background: var(--panel);
 }
-.dp-wish-line svg { width: 14px; height: 14px; flex: none; color: var(--text3); }
-.dp-wish-line input { font-size: var(--fs-s); }
+.dp-wish-line svg { width: 14px; height: 14px; flex: none; margin-top: 2px; color: var(--text3); }
+.dp-wish-line textarea { font-size: var(--fs-s); line-height: 18px; }
 .dp-react-root .mv-copy { margin: 0; }
 /* телефон: перенос мышью пальцем не работает — лотка и его дверей там нет */
 @media (max-width: 640px) {

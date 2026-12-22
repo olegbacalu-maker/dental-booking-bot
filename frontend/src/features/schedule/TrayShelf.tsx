@@ -41,7 +41,7 @@ export const T = {
   optional: 'opțional',
   whenHolder: 'ex.: după 10 ianuarie, doar dimineața',
   whenLine: 'când dorește pacientul?',
-  whenHint: 'Enter — salvează · Esc — închide. Rămâne în comentariul programării.',
+  whenHint: 'Enter — salvează · Shift+Enter — rând nou · Esc — închide. Rămâne în comentariul programării.',
   moveOther: 'Mută în altă zi',
   copyOther: 'Copiază în altă zi',
   moveOtherTip: 'Programarea rămâne la ora ei până o puneți în altă zi',
@@ -49,6 +49,9 @@ export const T = {
 
 /** Предел комментария визита — тот же, что режет сервер (`routes._set_comment`). */
 export const WHEN_MAX = 300
+const WHEN_ROWS = 3
+/** Строк у поля: сколько в тексте, но не больше трёх — дальше он листается внутри. */
+export const whenRows = (text: string): number => Math.min(WHEN_ROWS, text.split('\n').length)
 /** Сколько полка, раскрывшаяся сама, ждёт нетронутой. */
 export const PEEK_MS = 8000
 const CARD_W = 200
@@ -120,12 +123,22 @@ interface FieldProps {
 /** Поле «Când dorește pacientul?» — одно на меню правого щелчка и на карточку полки. */
 export function WhenField({ value, busy = false, line = false, focus = false, onSave, onCancel, onTouch, onText }: FieldProps) {
   const [text, setText] = useState(value)
+  const area = useRef<HTMLTextAreaElement>(null)
+  /* дописывают в конец: курсор и прокрутка встают туда, где кончается прежний текст */
+  useEffect(() => {
+    const el = area.current
+    if (!focus || !el) return
+    el.focus()
+    el.setSelectionRange(el.value.length, el.value.length)
+    el.scrollTop = el.scrollHeight
+  }, [focus])
+  /* комментарий визита многострочный: однострочное поле склеило бы его строки. Строка меню высоту не меняет */
   const input = (
-    <input type="text" value={text} maxLength={WHEN_MAX} disabled={busy} autoFocus={focus}
+    <textarea ref={area} value={text} rows={whenRows(line ? value : text)} wrap="off" maxLength={WHEN_MAX} disabled={busy}
       aria-label={T.when} placeholder={line ? T.whenLine : T.whenHolder}
       onChange={(e) => { setText(e.target.value); onText?.(e.target.value); onTouch?.() }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') { e.preventDefault(); onSave(text.trim()) }
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onSave(text.trim()) }
         else if (e.key === 'Escape' && onCancel) { e.preventDefault(); e.stopPropagation(); onCancel() }
       }} />
   )
