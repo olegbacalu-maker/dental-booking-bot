@@ -449,8 +449,9 @@ export const day = {
   note: (at: string, doctor: string, f: string, body: NewNote) =>
     act(`/schedule/notes${screen(at, doctor, f)}`, body),
 
-  comment: (at: string, doctor: string, f: string, id: number, comment: string) =>
-    act(`/schedule/appointments/${id}/comment${screen(at, doctor, f)}`, { comment }),
+  /** `was` — текст, с которого правили: в базе уже другой — отказ `comment_stale`, чужая правка цела. */
+  comment: (at: string, doctor: string, f: string, id: number, comment: string, was?: string) =>
+    act(`/schedule/appointments/${id}/comment${screen(at, doctor, f)}`, was === undefined ? { comment } : { comment, was }),
 
   status: (at: string, doctor: string, f: string, id: number, to: string, by?: string) =>
     act(`/schedule/appointments/${id}/status${screen(at, doctor, f)}`, { to, ...(by ? { by } : {}) }),

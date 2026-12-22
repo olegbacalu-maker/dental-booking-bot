@@ -455,11 +455,16 @@ async def set_appt_call(aid: int, result: str, via: str = "", actor: str | None 
         aid, result, actor if actor is not None else _actor_now(), _iso(when), via)
 
 
-async def set_comment(appt_id: int, text: str) -> None:
-    await _execute(
-        "UPDATE appointments SET comment = ? WHERE id = ?",
-        text, appt_id,
+async def set_comment(appt_id: int, text: str, was: str | None = None) -> bool:
+    """Комментарий записи; `was` — текст, с которого начинали правку: в базе уже другой — не пишется, ответ False."""
+    if was is None:
+        await _execute("UPDATE appointments SET comment = ? WHERE id = ?", text, appt_id)
+        return True
+    n = await _execute(
+        "UPDATE appointments SET comment = ? WHERE id = ? AND COALESCE(comment, '') = ?",
+        text, appt_id, was,
     )
+    return n > 0 or not await _fetch("SELECT 1 FROM appointments WHERE id = ?", appt_id)
 
 
 async def move_appointment(appt_id: int, doctor_id: str, doctor: str,

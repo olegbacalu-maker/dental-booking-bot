@@ -219,6 +219,30 @@ def suite_hold(res: Result) -> None:
                   copy(pid_by_phone(ana, "069200010"), "hygiene", "10:00").msg, "svc_not_agenda")
         res.check("копия с услугой журнала — удача", copy(pid_by_phone(ana, "069200010"), "consult", "10:00").msg, "ok")
 
+        # карточка лежит часами: комментарий, с которого начали правку, мог устареть — дверь с `was` чужого не затирает
+        def say(c, aid, text, was=None):
+            return c.post_json(f"/api/schedule/appointments/{aid}/comment?screen=panel",
+                               {"comment": text} if was is None else {"comment": text, "was": was})
+
+        alien = "NOU: alergie la penicilină"
+        res.check("якорь: комментарий пишется прежней дверью", (say(ana, old, "vechi").msg, _item(ana, old)["comment"]),
+                  ("ok_comment", "vechi"))
+        res.check("с другого входа комментарий заменили", say(boss, old, alien).msg, "ok_comment")
+        late = say(ana, old, "vechi + joi", was="vechi")
+        res.check("правка от устаревшего текста — отказ своим словом",
+                  (late.status, late.msg, json.loads(late.body).get("text")),
+                  (409, "comment_stale", "Comentariul a fost schimbat între timp — verificați textul"))
+        res.check("чужой текст в базе цел", _item(ana, old)["comment"], alien)
+        res.check("правка от свежего текста ложится",
+                  (say(ana, old, alien + " + joi", was=alien).msg, _item(ana, old)["comment"]),
+                  ("ok_comment", alien + " + joi"))
+        res.check("без `was` дверь пишет как раньше — окно визита и фиша",
+                  (say(boss, old, "din fișă").msg, _item(ana, old)["comment"]), ("ok_comment", "din fișă"))
+        res.check("у визита без комментария `was` пуст — запись ложится",
+                  (say(ana, off, "prima", was="").msg, _item(ana, off)["comment"]), ("ok_comment", "prima"))
+        res.check("стирают комментарий от свежего текста",
+                  (say(ana, off, "", was="prima").msg, _item(ana, off)["comment"]), ("ok_comment", ""))
+
 
 def suite_readonly(res: Result) -> None:
     """Режим чтения лицензии: состояние лотка открыто и несёт слово отказа, перенос закрыт теми же воротами."""

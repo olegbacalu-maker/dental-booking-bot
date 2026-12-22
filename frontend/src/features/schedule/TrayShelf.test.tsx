@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Drag } from './move'
 import { PEEK_MS, TrayChip, TrayShelf, WHEN_MAX, useTrayDock, type TrayDock } from './TrayShelf'
-import { keyOf, readTray, useTray, writeTray, type TrayItem, type TrayState } from './tray'
+import { FRESH_MS, keyOf, readTray, useTray, writeTray, type TrayItem, type TrayState } from './tray'
 
 /* Полка «De mutat»: что видно, когда она открыта, и что уходит наружу. Сеть — только состояние визитов лотка. */
 const { get } = vi.hoisted(() => ({ get: vi.fn() }))
@@ -34,7 +34,8 @@ interface Out { dock: TrayDock | null }
 function Host({ onDock, canTake = false, onNote = () => Promise.resolve(true), onDrag = () => {}, onTake = () => {},
   onRefuse = () => {} }: {
   onDock?: (d: TrayDock) => void; canTake?: boolean
-  onNote?: (id: number, text: string) => Promise<boolean>; onDrag?: (d: Drag | null) => void; onTake?: () => void
+  onNote?: (id: number, text: string, was: string) => Promise<boolean>; onDrag?: (d: Drag | null) => void
+  onTake?: () => void
   onRefuse?: (text: string) => void
 }) {
   const tray = useTray(0)
@@ -222,7 +223,7 @@ describe('комментарий и поле «Când dorește pacientul?»', () 
     fireEvent.change(input, { target: { value: ' sună mama; după 10 ianuarie ' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     await waitFor(() => expect(document.querySelector('.dp-tray-when')).toBeNull())
-    expect(onNote).toHaveBeenCalledWith(1, 'sună mama; după 10 ianuarie')
+    expect(onNote).toHaveBeenCalledWith(1, 'sună mama; după 10 ianuarie', 'sună mama')
     expect(cards()[0]!.textContent).toContain('sună mama; după 10 ianuarie')
     expect(localStorage.getItem('dp_tray')).not.toContain('sună')
   })
@@ -247,7 +248,7 @@ describe('комментарий и поле «Când dorește pacientul?»', () 
     act(() => { vi.advanceTimersByTime(PEEK_MS + 10) })
     fireEvent.keyDown(input(), { key: 'Enter' })
     await act(async () => { await Promise.resolve() })
-    expect(onNote).toHaveBeenCalledWith(1, 'doar dimineața')
+    expect(onNote).toHaveBeenCalledWith(1, 'doar dimineața', '')
     expect(input().value).toBe('doar dimineața')
     fireEvent.keyDown(input(), { key: 'Escape' })
     expect(document.querySelector('.dp-tray-when')).toBeNull()
@@ -255,7 +256,7 @@ describe('комментарий и поле «Când dorește pacientul?»', () 
   })
 
   const field = () => document.querySelector<HTMLTextAreaElement>('.dp-tray-when textarea')!
-  const opened = async (it: TrayItem, onNote: (id: number, text: string) => Promise<boolean>) => {
+  const opened = async (it: TrayItem, onNote: (id: number, text: string, was: string) => Promise<boolean>) => {
     seed([it])
     const out: Out = { dock: null }
     render(<Host onDock={(d) => { out.dock = d }} onNote={onNote} />)
@@ -263,6 +264,62 @@ describe('комментарий и поле «Când dorește pacientul?»', () 
     act(() => out.dock!.show(keyOf(it), true))
     return out
   }
+
+  it('поле открывается на свежем комментарии: пока ответ едет — прежний текст и писать нельзя', async () => {
+    const onNote = vi.fn(() => Promise.resolve(true))
+    seed([item(1, { comment: 'vechi' })])
+    render(<Host onNote={onNote} />)
+    await waitFor(() => expect(cards()).toHaveLength(1))
+    let reply: (v: unknown) => void = () => {}
+    get.mockImplementationOnce(() => new Promise((r) => { reply = r }))
+    fireEvent.click(cards()[0]!)
+    expect(field().value).toBe('vechi')
+    expect(field().readOnly).toBe(true)
+    expect(get.mock.calls.at(-1)?.[0]).toBe('/schedule/tray?ids=1')
+    await act(async () => { reply({ data: named([item(1, { comment: 'NOU: alergie' })]) }); await Promise.resolve() })
+    await waitFor(() => expect(field().readOnly).toBe(false))
+    expect(field().value).toBe('NOU: alergie')
+    expect(document.querySelector('.dp-wish .hint.now')).toBeNull()
+    fireEvent.change(field(), { target: { value: 'NOU: alergie + joi' } })
+    fireEvent.keyDown(field(), { key: 'Enter' })
+    await waitFor(() => expect(document.querySelector('.dp-tray-when')).toBeNull())
+    expect(onNote).toHaveBeenCalledWith(1, 'NOU: alergie + joi', 'NOU: alergie')
+  })
+
+  it('сервер молчит: поле даёт писать по прежнему тексту, запись несёт его как начало правки', async () => {
+    vi.useFakeTimers()
+    const onNote = vi.fn(() => Promise.resolve(true))
+    seed([item(1, { comment: 'vechi' })])
+    render(<Host onNote={onNote} />)
+    await act(async () => { await Promise.resolve() })
+    get.mockImplementation(() => new Promise(() => {}))
+    fireEvent.click(cards()[0]!)
+    expect(field().readOnly).toBe(true)
+    act(() => { vi.advanceTimersByTime(FRESH_MS + 10) })
+    expect(field().readOnly).toBe(false)
+    fireEvent.change(field(), { target: { value: 'vechi + joi' } })
+    fireEvent.keyDown(field(), { key: 'Enter' })
+    await act(async () => { await Promise.resolve() })
+    expect(onNote).toHaveBeenCalledWith(1, 'vechi + joi', 'vechi')
+  })
+
+  it('отказ «комментарий сменили»: набранное остаётся, поле называет свежий текст, вторая запись идёт от него', async () => {
+    const onNote = vi.fn<(id: number, text: string, was: string) => Promise<boolean>>()
+      .mockResolvedValueOnce(false).mockResolvedValue(true)
+    await opened(item(1, { comment: 'vechi' }), onNote)
+    await waitFor(() => expect(field().readOnly).toBe(false))
+    get.mockResolvedValue({ data: named([item(1, { comment: 'NOU: alergie' })]) })
+    fireEvent.change(field(), { target: { value: 'vechi + joi' } })
+    fireEvent.keyDown(field(), { key: 'Enter' })
+    await waitFor(() => expect(document.querySelector('.dp-wish .hint.now')?.textContent).toContain('„NOU: alergie”'))
+    expect(onNote).toHaveBeenLastCalledWith(1, 'vechi + joi', 'vechi')
+    expect(field().value).toBe('vechi + joi')
+    expect(cards()[0]!.textContent).toContain('NOU: alergie')
+    fireEvent.change(field(), { target: { value: 'NOU: alergie + joi' } })
+    fireEvent.keyDown(field(), { key: 'Enter' })
+    await waitFor(() => expect(document.querySelector('.dp-tray-when')).toBeNull())
+    expect(onNote).toHaveBeenLastCalledWith(1, 'NOU: alergie + joi', 'NOU: alergie')
+  })
 
   it('комментарий в две строки: поле держит переносы, дописанное в конец уходит с прежними строками', async () => {
     const TWO = 'Alergie la lidocaină\nSună după 17'
@@ -276,7 +333,7 @@ describe('комментарий и поле «Când dorește pacientul?»', () 
     fireEvent.change(field(), { target: { value: `${TWO} joi` } })
     fireEvent.keyDown(field(), { key: 'Enter' })
     await waitFor(() => expect(document.querySelector('.dp-tray-when')).toBeNull())
-    expect(onNote).toHaveBeenCalledWith(1, `${TWO} joi`)
+    expect(onNote).toHaveBeenCalledWith(1, `${TWO} joi`, TWO)
   })
 
   it('поле растёт до трёх строк, дальше текст листается внутри; прокрутка внутри поля его не закрывает', async () => {
@@ -298,7 +355,7 @@ describe('комментарий и поле «Când dorește pacientul?»', () 
       fireEvent.change(field(), { target: { value: 'sună mama; după 10 ianuarie ' } })
       leave()
       await waitFor(() => expect(document.querySelector('.dp-tray-when')).toBeNull())
-      expect(onNote).toHaveBeenCalledWith(1, 'sună mama; după 10 ianuarie')
+      expect(onNote).toHaveBeenCalledWith(1, 'sună mama; după 10 ianuarie', 'sună mama')
       expect(cards()[0]!.textContent).toContain('după 10 ianuarie')
       cleanup()
       localStorage.clear()
@@ -316,7 +373,7 @@ describe('комментарий и поле «Când dorește pacientul?»', () 
     fireEvent.change(field(), { target: { value: 'doar dimineața' } })
     fireEvent.pointerDown(document.body)
     await act(async () => { await Promise.resolve() })
-    expect(onNote).toHaveBeenCalledWith(1, 'doar dimineața')
+    expect(onNote).toHaveBeenCalledWith(1, 'doar dimineața', 'sună mama')
     expect(field().value).toBe('doar dimineața')
     fireEvent.keyDown(field(), { key: 'Escape' })
     expect(document.querySelector('.dp-tray-when')).toBeNull()
@@ -334,7 +391,7 @@ describe('комментарий и поле «Când dorește pacientul?»', () 
     fireEvent.change(field(), { target: { value: 'doar dimineața' } })
     fireEvent.pointerDown(card(2))
     fireEvent.click(card(2))
-    expect(onNote).toHaveBeenCalledWith(1, 'doar dimineața')
+    expect(onNote).toHaveBeenCalledWith(1, 'doar dimineața', '')
     await act(async () => { done(true); await Promise.resolve() })
     expect(field()).toBeTruthy()
     expect(field().value).toBe('')

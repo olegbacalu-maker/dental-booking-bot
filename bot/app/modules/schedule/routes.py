@@ -635,7 +635,6 @@ async def _add_note(ndate: str, ntime: str, ndoctor: str, ntext: str,
     return msg
 
 
-# потолок лотка: адрес запроса и выборка `IN (…)` не растут без предела
 TRAY_MAX = 50
 _ROWID_MAX = 2 ** 63 - 1
 
@@ -662,8 +661,7 @@ async def _tray_state(ids: list[int], scope: str | None) -> dict:
             "min": st.hour * 60 + st.minute, "dur": int(r["duration_min"] or 60),
             "dk": dk, "doctor": r["doctor"] or "", "name": r["name"] or "—",
             "service": r["service"] or "", "service_id": r["service_id"] or "",
-            # копию ставит дверь записи, а она берёт только услугу журнала: старый визит без ключа и услуга,
-            # убранная из журнала, копии не годятся — окно копии даёт выбрать другую
+            # дверь записи берёт только услугу журнала: копии иного визита услугу выбирают в окне
             "svc_ok": eng.in_agenda(r["service_id"] or ""),
             "comment": r["comment"] or "", "pid": r["patient_id"], "status": r["status"],
             # то же правило, что у блока канвы (`day.appt_view`): активный визит из колонки врача
@@ -674,11 +672,12 @@ async def _tray_state(ids: list[int], scope: str | None) -> dict:
     return {"items": items, "gone": [i for i in ids if i not in found]}
 
 
-async def _set_comment(appt_id: int, comment: str) -> str:
+async def _set_comment(appt_id: int, comment: str, was: str | None = None) -> str:
     """Комментарий ресепшена. 300 знаков режет СЕРВЕР, а не только поле:
     `maxlength` у устаревшей вкладки может быть другим, а в фишу и в 043/e
     уезжает то, что легло в базу."""
-    await db.set_comment(appt_id, comment.strip()[:300])
+    if not await db.set_comment(appt_id, comment.strip()[:300], was):
+        return "comment_stale"
     return "ok_comment"
 
 

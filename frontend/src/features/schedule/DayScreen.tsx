@@ -390,8 +390,8 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
     setHover('')
     if (d) toTray(d.id, false, true)
   }
-  const trayNote = async (id: number, text: string) => {
-    const ok = await act(() => day.comment(at, doctor, tile, id, text))
+  const trayNote = async (id: number, text: string, was?: string) => {
+    const ok = await act(() => day.comment(at, doctor, tile, id, text, was))
     if (ok) tray.note(id, text)
     return ok
   }
@@ -597,12 +597,13 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                       return ok
                     }}
                     onCall={(result) => act(() => day.call(at, doctor, tile, menuL.shown!.id, result))}
-                    onMoveDay={canvasAppt(m.canvas, menuL.shown.id)?.movable ? (text) => {
+                    onMoveDay={canvasAppt(m.canvas, menuL.shown.id)?.movable ? (text, was) => {
                       const id = menuL.shown!.id
                       setMenu(null)
-                      if (toTray(id, false, text === undefined) && text !== undefined) void trayNote(id, text)
+                      if (toTray(id, false, text === undefined) && text !== undefined) void trayNote(id, text, was)
                     } : undefined}
-                    onWish={(text) => { void trayNote(menuL.shown!.id, text) }}
+                    wishId={canvasAppt(m.canvas, menuL.shown.id)?.movable ? menuL.shown.id : undefined}
+                    onWish={(text, was) => { void trayNote(menuL.shown!.id, text, was) }}
                     onCopyDay={menuCard.pid !== null && canvasAppt(m.canvas, menuL.shown.id) ? () => {
                       const id = menuL.shown!.id
                       setMenu(null)

@@ -1,10 +1,16 @@
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CardMenu } from './CardMenu'
 import type { VisitCardView } from './day'
 
+const { get } = vi.hoisted(() => ({ get: vi.fn() }))
+vi.mock('../../services/api', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../services/api')>()
+  return { ...real, api: { get, post: vi.fn() } }
+})
+
 /* Двери лотка «De mutat» в меню правой кнопки: два пункта и поле «când dorește pacientul?» под первым. */
-afterEach(cleanup)
+afterEach(() => { cleanup(); get.mockReset() })
 
 describe('меню визита', () => {
   const card: VisitCardView = {
@@ -23,6 +29,23 @@ describe('меню визита', () => {
   const wish = () => document.querySelector<HTMLTextAreaElement>('.dp-cmenu .dp-wish-line textarea')!
   const TWO = 'Alergie la lidocaină\nSună după 17'
 
+  it('поле меню открывается на свежем комментарии визита; дописанное уходит от него', async () => {
+    get.mockResolvedValue({ data: { items: [{ id: 1, comment: 'NOU: alergie' }], gone: [] } })
+    const onMoveDay = vi.fn()
+    render(<CardMenu at={{ id: 1, x: 10, y: 10 }} card={card} actions={[]} busy={false} wishId={1}
+      onStatus={() => Promise.resolve(true)} onClose={vi.fn()} onMoveDay={onMoveDay} onWish={vi.fn()} />)
+    expect(wish().value).toBe('sună mama')
+    expect(wish().readOnly).toBe(true)
+    expect(get.mock.calls[0]?.[0]).toBe('/schedule/tray?ids=1')
+    await waitFor(() => expect(wish().readOnly).toBe(false))
+    expect(wish().value).toBe('NOU: alergie')
+    fireEvent.click(btn('Mută în altă zi'))
+    expect(onMoveDay).toHaveBeenLastCalledWith(undefined)
+    fireEvent.change(wish(), { target: { value: 'NOU: alergie; joi' } })
+    fireEvent.keyDown(wish(), { key: 'Enter' })
+    expect(onMoveDay).toHaveBeenLastCalledWith('NOU: alergie; joi', 'NOU: alergie')
+  })
+
   it('поле под «Mută în altă zi» открыто с прежним комментарием; нетронутое комментарий не трогает', () => {
     const { onMoveDay, onCopyDay } = menu()
     expect(wish().value).toBe('sună mama')
@@ -36,10 +59,10 @@ describe('меню визита', () => {
     const { onMoveDay } = menu()
     fireEvent.change(wish(), { target: { value: 'sună mama; după 10 ianuarie ' } })
     fireEvent.click(btn('Mută în altă zi'))
-    expect(onMoveDay).toHaveBeenLastCalledWith('sună mama; după 10 ianuarie')
+    expect(onMoveDay).toHaveBeenLastCalledWith('sună mama; după 10 ianuarie', 'sună mama')
     fireEvent.change(wish(), { target: { value: 'doar dimineața' } })
     fireEvent.keyDown(wish(), { key: 'Enter' })
-    expect(onMoveDay).toHaveBeenLastCalledWith('doar dimineața')
+    expect(onMoveDay).toHaveBeenLastCalledWith('doar dimineața', 'sună mama')
   })
 
   it('комментарий в две строки: поле держит переносы, дописанное в конец уходит с прежними строками', () => {
@@ -50,7 +73,7 @@ describe('меню визита', () => {
     expect(onMoveDay).toHaveBeenLastCalledWith(undefined)
     fireEvent.change(wish(), { target: { value: `${wish().value} joi` } })
     fireEvent.keyDown(wish(), { key: 'Enter' })
-    expect(onMoveDay).toHaveBeenLastCalledWith(`${TWO} joi`)
+    expect(onMoveDay).toHaveBeenLastCalledWith(`${TWO} joi`, TWO)
   })
 
   it('Shift+Enter — новая строка, не сохранение; прокрутка текста внутри поля меню не закрывает', () => {
@@ -69,7 +92,7 @@ describe('меню визита', () => {
       const { onWish, onClose, onMoveDay } = menu()
       fireEvent.change(wish(), { target: { value: 'sună mama; după 10 ianuarie ' } })
       leave()
-      expect(onWish).toHaveBeenCalledWith('sună mama; după 10 ianuarie')
+      expect(onWish).toHaveBeenCalledWith('sună mama; după 10 ianuarie', 'sună mama')
       expect(onClose).toHaveBeenCalledTimes(1)
       /* в лоток визит при этом не уходит: его туда никто не клал; второй уход текст второй раз не шлёт */
       expect(onMoveDay).not.toHaveBeenCalled()
@@ -95,7 +118,7 @@ describe('меню визита', () => {
     fireEvent.change(wish(), { target: { value: 'doar dimineața' } })
     fireEvent.click(btn('Mută în altă zi'))
     fireEvent.pointerDown(document.body)
-    expect(c.onMoveDay).toHaveBeenCalledWith('doar dimineața')
+    expect(c.onMoveDay).toHaveBeenCalledWith('doar dimineața', 'sună mama')
     expect(c.onWish).not.toHaveBeenCalled()
   })
 
