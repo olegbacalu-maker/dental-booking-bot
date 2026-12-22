@@ -305,6 +305,30 @@ describe('комментарий и поле «Când dorește pacientul?»', () 
     expect(card(1).textContent).toContain('doar dimineața')
   })
 
+  it('у карточки-копии поля нет: ни само, ни по щелчку, ни с клавиатуры — пожелание не пишется в чужой визит', async () => {
+    const onNote = vi.fn(() => Promise.resolve(true))
+    const copy = item(1, { copy: true, comment: 'sună mama' })
+    await opened(copy, onNote)
+    expect(document.querySelector('.dp-tray-when')).toBeNull()
+    fireEvent.click(cards()[0]!)
+    fireEvent.keyDown(cards()[0]!, { key: 'Enter' })
+    expect(document.querySelector('.dp-tray-when')).toBeNull()
+    /* комментарий оригинала на копии виден: он подсказывает, чей это визит, но не правится */
+    expect(cards()[0]!.textContent).toContain('sună mama')
+    expect(onNote).not.toHaveBeenCalled()
+  })
+
+  it('перенос и копия одного визита лежат рядом: поле есть только у переноса', async () => {
+    seed([item(1), item(1, { copy: true, at: 2 })])
+    render(<Host />)
+    await waitFor(() => expect(cards()).toHaveLength(2))
+    const [copy, move] = [cards().find((c) => c.hasAttribute('data-copy'))!, cards().find((c) => !c.hasAttribute('data-copy'))!]
+    fireEvent.click(copy)
+    expect(document.querySelector('.dp-tray-when')).toBeNull()
+    fireEvent.click(move)
+    expect(document.querySelector('.dp-tray-when')).toBeTruthy()
+  })
+
   it('щелчок по карточке открывает то же поле — дописать можно и позже', async () => {
     seed([item(1)])
     render(<Host />)

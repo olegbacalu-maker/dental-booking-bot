@@ -214,7 +214,7 @@ export function TrayShelf({ tray, dock, today, canTake, busy, onDrag, onTake, on
   /* только что положенная карточка: спросить у неё «когда хочет» или просто показать, куда она легла */
   useLayoutEffect(() => {
     if (!open || !peek?.ask) return
-    const el = root.current?.querySelector(`[data-key="${peek.key}"]`) ?? null
+    const el = root.current?.querySelector(`[data-key="${peek.key}"]:not([data-copy])`) ?? null
     if (el) setField({ key: peek.key, at: spotOver(el, 340), auto: true })
   }, [open, peek])
   const touched = useRef(false)
@@ -262,7 +262,7 @@ export function TrayShelf({ tray, dock, today, canTake, busy, onDrag, onTake, on
           {shown.map((it) => (
             <TrayCard key={keyOf(it)} it={it} today={today} onDrag={onDrag} refuse={refuse}
               onOff={() => tray.remove(keyOf(it))}
-              onOpen={(el) => setField({ key: keyOf(it), at: spotOver(el, 340), auto: false })} />
+              onOpen={it.copy ? null : (el) => setField({ key: keyOf(it), at: spotOver(el, 340), auto: false })} />
           ))}
           {!items.length && !canTake && <p className="dp-tray-hint">{T.empty}</p>}
         </div>
@@ -284,7 +284,7 @@ export function TrayShelf({ tray, dock, today, canTake, busy, onDrag, onTake, on
           onFirst={(it) => { if (tray.put({ ...it, at: Date.now() }) === 'locked') refuse?.(); closeList() }}
           onOff={(it) => tray.remove(keyOf(it))} />
       )}
-      {field && asked && (
+      {field && asked && !asked.copy && (
         <FieldPop key={field.key} at={field.at} value={asked.comment} busy={busy} onClose={closeField}
           onTouch={() => { touched.current = true }}
           onSave={async (text) => {
@@ -322,16 +322,19 @@ function Name({ nm }: { nm: string }) {
 }
 
 function TrayCard({ it, today, onDrag, onOff, onOpen, refuse }: {
-  it: TrayItem; today: string; onDrag: (d: Drag | null) => void; onOff: () => void; onOpen: (el: Element) => void
+  it: TrayItem; today: string; onDrag: (d: Drag | null) => void; onOff: () => void
+  /** Поле «когда хочет»; у копии его нет: её комментарий — комментарий оригинала, чужого и, бывает, закрытого визита. */
+  onOpen: ((el: Element) => void) | null
   refuse: Refuse
 }) {
   return (
-    <div className="dp-tray-card" data-key={keyOf(it)} draggable tabIndex={0} title={tipOf(it, today, T.comment)}
+    <div className="dp-tray-card" data-key={keyOf(it)} data-copy={it.copy || undefined} draggable tabIndex={0}
+      title={tipOf(it, today, T.comment)}
       style={{ '--cbar': it.bar } as React.CSSProperties}
       onDragStart={(e) => lift(e, it, onDrag, refuse)}
       onDragEnd={() => onDrag(null)}
-      onClick={(e) => onOpen(e.currentTarget)}
-      onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen(e.currentTarget) }}>
+      onClick={(e) => onOpen?.(e.currentTarget)}
+      onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen?.(e.currentTarget) }}>
       <b><Name nm={it.nm} />{it.copy ? <span className="cp">{T.tag}</span> : null}</b>
       <small>{it.dur}′ · {it.comment ? <><Icon name="chat" /><span className="nt">{it.comment}</span></> : `${whenWord(it, today)} · ${docLast(it.doctor)}`}</small>
       <button type="button" className="x" title={T.offTip} aria-label={T.off}
