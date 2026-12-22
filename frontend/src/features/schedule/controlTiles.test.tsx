@@ -355,6 +355,22 @@ describe('щелчок, наведение и бросок у врача с Cont
     expect(steps()).toBe(open)
   })
 
+  it('час под фокусом заняли целиком — фокус не теряется, а уходит на ближайший свободный час колонки', () => {
+    const solo: Room[] = [{ id: 'r-1', name: 'Cabinet 1' }]
+    const el = (m: DashCanvasModel) => (
+      <DashCanvas model={m} rail={createRef<HTMLDivElement>()} waitTick={0} lineTick={0} onCard={() => {}}
+        onSlot={() => {}} onNote={() => {}} drag={null} hover="" onDrag={() => {}} onHover={() => {}} onDrop={() => {}}
+        fresh={new Set()} />
+    )
+    const r = render(el(canvas([], solo)))
+    cell(10).focus()
+    r.rerender(el(canvas([appt(1, '10:30', 15)], solo)))
+    expect(document.activeElement).toBe(cell(10))
+    r.rerender(el(canvas([appt(1, '10:00', 60)], solo)))
+    expect(cell(10).disabled).toBe(true)
+    expect(document.activeElement).toBe(cell(11))
+  })
+
   it('блок правой колонки свернули — час подогнан под окно сразу, Control остаётся не ниже 34 px', () => {
     const tall = window.innerHeight
     Object.defineProperty(window, 'innerHeight', { value: 230, configurable: true })

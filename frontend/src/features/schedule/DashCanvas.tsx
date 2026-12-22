@@ -5,8 +5,8 @@ import { AppLink } from '../../components/AppLink'
 import { noteOrigin } from '../../components/dialog'
 import { useFlip } from '../../utils/flip'
 import { Icon, iconName } from '../../components/Icon'
-import { CELL_MIN, GRID_ZOOMS, clinicNow, clinicTz, nowlineRows, onFold, useCardView, useFitAppts, useFitGrid, useOdoButton,
-  useGridZoom, waitLabel, type OdoMode } from './dashFx'
+import { CELL_MIN, GRID_ZOOMS, clinicNow, clinicTz, focusHour, nowlineRows, onFold, useCardView, useFitAppts, useFitGrid,
+  useGridZoom, useOdoButton, waitLabel, type OdoMode } from './dashFx'
 import type { DashAppt, DashBlock, DashCanvasModel, DashColumn } from './dash'
 import { CALL_WORDS } from './desk'
 import type { VisitDoc, VisitFacts } from './day'
@@ -173,6 +173,11 @@ function DayGrid({ model, rail, waitTick, lineTick, onCard, onCardMenu, onSlot, 
   /* отклик блоков на курсор и перенос, очередь появления на открытии дня */
   useTileFx(body, model.date)
   const whole = useWhole(drag !== null)
+  /* час под фокусом заняли целиком (запись на весь час с клавиатуры): выключенная кнопка отдала бы фокус документу */
+  useLayoutEffect(() => {
+    const a = document.activeElement
+    if (a instanceof HTMLButtonElement && a.disabled && a.classList.contains('gcell') && body.current?.contains(a)) focusHour(a)
+  }, [model])
 
   const at = clinicNow(clinicTz(), new Date(lineTick))
   const hourList = model.hours.map((h) => h.h)
