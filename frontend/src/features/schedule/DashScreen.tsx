@@ -510,6 +510,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
             setMenu(null)
             if (toTray(id, false, text === undefined) && text !== undefined) void trayNote(id, text)
           } : undefined}
+          onWish={(text) => { void trayNote(menuL.shown!.id, text) }}
           onCopyDay={menuCard.pid !== null && findAppt(d, menuL.shown.id) ? () => {
             const id = menuL.shown!.id
             setMenu(null)

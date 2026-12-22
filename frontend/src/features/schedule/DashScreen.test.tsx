@@ -2058,6 +2058,19 @@ describe('лоток «De mutat» на главной', () => {
     await waitFor(() => expect(urls(f, '/schedule/tray')).toEqual(['/api/schedule/tray?ids=1']))
   })
 
+  it('набрали в меню и щёлкнули мимо: текст уходит командой комментария, визит в лоток не кладётся', async () => {
+    const f = net()
+    await show()
+    fireEvent.contextMenu(document.querySelector('.gappt[data-appt="1"]') as HTMLElement, { clientX: 120, clientY: 140 })
+    fireEvent.change(document.querySelector('.dp-cmenu .dp-wish-line textarea') as HTMLTextAreaElement, { target: { value: 'după 10 ianuarie' } })
+    fireEvent.pointerDown(document.body)
+    await waitFor(() => expect(urls(f, '/comment')).toHaveLength(1))
+    const sent = f.mock.calls.find((c) => String(c[0]).includes('/comment')) as unknown as [string, RequestInit]
+    expect(JSON.parse(String(sent[1].body))).toEqual({ comment: 'după 10 ianuarie' })
+    expect(localStorage.getItem('dp_tray')).toBeNull()
+    expect(document.querySelector('.gappt[data-appt="1"]')?.hasAttribute('data-tray')).toBe(false)
+  })
+
   it('карточку с полки ставят на сегодня: команда панели с днём экрана, состояние приезжает каналом, полка пустеет', async () => {
     localStorage.setItem('dp_tray', JSON.stringify([HELD]))
     localStorage.setItem('dp_tray_open', '1')

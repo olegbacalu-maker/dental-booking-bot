@@ -254,6 +254,57 @@ describe('комментарий и поле «Când dorește pacientul?»', () 
     expect(onNote).not.toHaveBeenCalled()
   })
 
+  it('набранное не пропадает: щелчок мимо, размер окна и прокрутка страницы сохраняют его, как Enter', async () => {
+    for (const leave of [() => fireEvent.pointerDown(document.body), () => fireEvent(window, new Event('resize')),
+      () => fireEvent.scroll(document)]) {
+      const onNote = vi.fn(() => Promise.resolve(true))
+      await opened(item(1, { comment: 'sună mama' }), onNote)
+      fireEvent.change(field(), { target: { value: 'sună mama; după 10 ianuarie ' } })
+      leave()
+      await waitFor(() => expect(document.querySelector('.dp-tray-when')).toBeNull())
+      expect(onNote).toHaveBeenCalledWith(1, 'sună mama; după 10 ianuarie')
+      expect(cards()[0]!.textContent).toContain('după 10 ianuarie')
+      cleanup()
+      localStorage.clear()
+    }
+  })
+
+  it('нетронутое поле щелчок мимо закрывает без записи; Esc набранное бросает; отказ сервера оставляет поле с текстом', async () => {
+    const onNote = vi.fn(() => Promise.resolve(false))
+    const out = await opened(item(1, { comment: 'sună mama' }), onNote)
+    fireEvent.pointerDown(document.body)
+    expect(document.querySelector('.dp-tray-when')).toBeNull()
+    expect(onNote).not.toHaveBeenCalled()
+
+    act(() => out.dock!.show(keyOf(item(1)), true))
+    fireEvent.change(field(), { target: { value: 'doar dimineața' } })
+    fireEvent.pointerDown(document.body)
+    await act(async () => { await Promise.resolve() })
+    expect(onNote).toHaveBeenCalledWith(1, 'doar dimineața')
+    expect(field().value).toBe('doar dimineața')
+    fireEvent.keyDown(field(), { key: 'Escape' })
+    expect(document.querySelector('.dp-tray-when')).toBeNull()
+    expect(onNote).toHaveBeenCalledTimes(1)
+  })
+
+  it('набрали и щёлкнули по другой карточке: текст первой сохранён, поле второй остаётся открытым', async () => {
+    let done: (ok: boolean) => void = () => {}
+    const onNote = vi.fn(() => new Promise<boolean>((r) => { done = r }))
+    seed([item(1), item(2)])
+    render(<Host onNote={onNote} />)
+    await waitFor(() => expect(cards()).toHaveLength(2))
+    const card = (id: number) => cards().find((c) => c.dataset.key === keyOf(item(id)))!
+    fireEvent.click(card(1))
+    fireEvent.change(field(), { target: { value: 'doar dimineața' } })
+    fireEvent.pointerDown(card(2))
+    fireEvent.click(card(2))
+    expect(onNote).toHaveBeenCalledWith(1, 'doar dimineața')
+    await act(async () => { done(true); await Promise.resolve() })
+    expect(field()).toBeTruthy()
+    expect(field().value).toBe('')
+    expect(card(1).textContent).toContain('doar dimineața')
+  })
+
   it('щелчок по карточке открывает то же поле — дописать можно и позже', async () => {
     seed([item(1)])
     render(<Host />)

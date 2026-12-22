@@ -2181,6 +2181,47 @@ describe('лоток «De mutat»', () => {
     expect(posted('/comment')).toHaveLength(0)
   })
 
+  it('набрали в меню и щёлкнули мимо: текст сохранён комментарием, визит в лоток не ушёл', async () => {
+    post.mockResolvedValue(ok(MODEL))
+    await show({ date: '2026-09-23' })
+    fireEvent.contextMenu(blk(1), { clientX: 120, clientY: 140 })
+    fireEvent.change(document.querySelector('.dp-cmenu .dp-wish-line textarea') as HTMLTextAreaElement,
+      { target: { value: `${LONG}; după 10 ianuarie` } })
+    fireEvent.pointerDown(document.body)
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments/1/comment?date=2026-09-23',
+      { comment: `${LONG}; după 10 ianuarie` }))
+    expect(posted('/comment')).toHaveLength(1)
+    expect(stored()).toEqual([])
+    expect(blk(1).hasAttribute('data-tray')).toBe(false)
+    /* Esc набранное бросает */
+    post.mockClear()
+    fireEvent.contextMenu(blk(1), { clientX: 120, clientY: 140 })
+    fireEvent.change(document.querySelector('.dp-cmenu .dp-wish-line textarea') as HTMLTextAreaElement, { target: { value: 'joi' } })
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await act(async () => { await Promise.resolve() })
+    expect(posted('/comment')).toHaveLength(0)
+  })
+
+  it('набрали, щёлкнули мимо и ушли на другой день: поздний ответ команды новый день не подменяет', async () => {
+    let done: (r: ApiResult<DayModel>) => void = () => {}
+    post.mockReturnValue(new Promise<ApiResult<DayModel>>((r) => { done = r }))
+    net([])
+    const { router } = await show({ date: '2026-09-23' })
+    fireEvent.contextMenu(blk(1), { clientX: 120, clientY: 140 })
+    fireEvent.change(document.querySelector('.dp-cmenu .dp-wish-line textarea') as HTMLTextAreaElement, { target: { value: 'joi' } })
+    fireEvent.pointerDown(document.body)
+    await waitFor(() => expect(posted('/comment')).toHaveLength(1))
+    await act(async () => { await router.navigate('/admin/all?date=2026-09-24') })
+    await waitFor(() => expect(dayLabel()).toContain('2026-09-24'))
+    await act(async () => {
+      done({ ...ok({ ...MODEL, date: '2026-09-23', day_label: 'Zi 2026-09-23', day_long: 'Zi 2026-09-23' }), text: 'Comentariu salvat' })
+      await Promise.resolve()
+    })
+    expect(dayLabel()).toContain('2026-09-24')
+    /* слово сервера о сохранённом — на экране и на новом дне */
+    expect(document.querySelector('.toastbox')?.textContent).toContain('Comentariu salvat')
+  })
+
   it('режим чтения: лежащее в лотке видно, а положить нельзя ни из меню, ни из окна визита — со словом сервера', async () => {
     seed([HELD])
     net([nowOf(HELD)], [], 'Programul este în regim de citire.')

@@ -181,6 +181,8 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   const fullSlot = useFullSlot()
   const fullWide = useFullWide()
 
+  const shownDay = useRef('')
+  useEffect(() => { shownDay.current = state.status === 'ready' ? state.data.date : '' })
   /* Одно действие на все формы и диалоги: удача подменяет день и показывает
      плашку сервера, отказ — только плашку. Возвращает «получилось ли», чтобы
      диалог закрывался лишь на удаче. */
@@ -189,7 +191,8 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
     setBusy(true)
     try {
       const r = await run()
-      replace(r.data)
+      /* ответ команды прежнего дня, пришедший после перехода на другой, новый день не подменяет */
+      if (!shownDay.current || r.data.date === shownDay.current) replace(r.data)
       if (r.text) setToast({ tone: r.tone, text: r.text })
       return true
     } catch (e) {
@@ -596,6 +599,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                       setMenu(null)
                       if (toTray(id, false, text === undefined) && text !== undefined) void trayNote(id, text)
                     } : undefined}
+                    onWish={(text) => { void trayNote(menuL.shown!.id, text) }}
                     onCopyDay={menuCard.pid !== null && canvasAppt(m.canvas, menuL.shown.id) ? () => {
                       const id = menuL.shown!.id
                       setMenu(null)

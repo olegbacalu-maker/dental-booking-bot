@@ -13,9 +13,10 @@ describe('меню визита', () => {
   }
   const menu = (onMoveDay = vi.fn(), onCopyDay = vi.fn(), over: Partial<VisitCardView> = {}) => {
     const onClose = vi.fn()
+    const onWish = vi.fn()
     render(<CardMenu at={{ id: 1, x: 10, y: 10 }} card={{ ...card, ...over }} actions={[]} busy={false}
-      onStatus={() => Promise.resolve(true)} onClose={onClose} onMoveDay={onMoveDay} onCopyDay={onCopyDay} />)
-    return { onMoveDay, onCopyDay, onClose }
+      onStatus={() => Promise.resolve(true)} onClose={onClose} onMoveDay={onMoveDay} onCopyDay={onCopyDay} onWish={onWish} />)
+    return { onMoveDay, onCopyDay, onClose, onWish }
   }
   const btn = (text: string) => Array.from(document.querySelectorAll<HTMLElement>('.dp-cmenu button'))
     .find((b) => b.textContent?.trim() === text)!
@@ -60,6 +61,42 @@ describe('меню визита', () => {
     expect(onClose).not.toHaveBeenCalled()
     fireEvent.scroll(document)
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('набранное не пропадает: щелчок мимо меню, размер окна и прокрутка страницы сохраняют его комментарием', () => {
+    for (const leave of [() => fireEvent.pointerDown(document.body), () => fireEvent(window, new Event('resize')),
+      () => fireEvent.scroll(document)]) {
+      const { onWish, onClose, onMoveDay } = menu()
+      fireEvent.change(wish(), { target: { value: 'sună mama; după 10 ianuarie ' } })
+      leave()
+      expect(onWish).toHaveBeenCalledWith('sună mama; după 10 ianuarie')
+      expect(onClose).toHaveBeenCalledTimes(1)
+      /* в лоток визит при этом не уходит: его туда никто не клал; второй уход текст второй раз не шлёт */
+      expect(onMoveDay).not.toHaveBeenCalled()
+      leave()
+      expect(onWish).toHaveBeenCalledTimes(1)
+      cleanup()
+    }
+  })
+
+  it('нетронутое поле при щелчке мимо ничего не пишет; Esc набранное бросает; отправленное пунктом второй раз не уходит', () => {
+    const a = menu()
+    fireEvent.pointerDown(document.body)
+    expect(a.onWish).not.toHaveBeenCalled()
+    expect(a.onClose).toHaveBeenCalledTimes(1)
+    cleanup()
+    const b = menu()
+    fireEvent.change(wish(), { target: { value: 'doar dimineața' } })
+    fireEvent.keyDown(wish(), { key: 'Escape' })
+    expect(b.onWish).not.toHaveBeenCalled()
+    expect(b.onClose).toHaveBeenCalledTimes(1)
+    cleanup()
+    const c = menu()
+    fireEvent.change(wish(), { target: { value: 'doar dimineața' } })
+    fireEvent.click(btn('Mută în altă zi'))
+    fireEvent.pointerDown(document.body)
+    expect(c.onMoveDay).toHaveBeenCalledWith('doar dimineața')
+    expect(c.onWish).not.toHaveBeenCalled()
   })
 
   it('без дверей лотка меню прежнее: ни пунктов, ни поля', () => {

@@ -230,6 +230,9 @@ export function TrayShelf({ tray, dock, today, canTake, busy, onDrag, onTake, on
   }, [peek, hush])
 
   const closeField = useCallback(() => { setField(null); hush() }, [hush])
+  /* сохранение идёт, пока человек уже щёлкнул по другой карточке: закрыть можно только то поле, что сохраняли */
+  const fieldKey = useRef<string | null>(null)
+  useEffect(() => { fieldKey.current = field?.key ?? null })
   const closeList = useCallback(() => { setList(null); setLifting(false) }, [])
 
   if (!open) return null
@@ -285,8 +288,12 @@ export function TrayShelf({ tray, dock, today, canTake, busy, onDrag, onTake, on
         <FieldPop key={field.key} at={field.at} value={asked.comment} busy={busy} onClose={closeField}
           onTouch={() => { touched.current = true }}
           onSave={async (text) => {
+            const key = field.key
             if (text === asked.comment.trim()) { closeField(); return }
-            if (await onNote(asked.id, text)) { tray.note(asked.id, text); closeField() }
+            if (await onNote(asked.id, text)) {
+              tray.note(asked.id, text)
+              if (fieldKey.current === key) closeField()
+            }
           }} />
       )}
     </>
@@ -297,10 +304,14 @@ function FieldPop({ at, value, busy, onSave, onClose, onTouch }: {
   at: Spot; value: string; busy: boolean; onSave: (text: string) => void; onClose: () => void; onTouch: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  useMenuDismiss(ref, onClose)
+  const typed = useRef(value)
+  /* щелчок мимо, прокрутка и размер окна сохраняют набранное, как Enter: бросает его только Esc */
+  const leave = useCallback(() => { if (!busy) onSave(typed.current.trim()) }, [busy, onSave])
+  useMenuDismiss(ref, leave, onClose)
   return (
     <div ref={ref} className="dp-cmenu dp-tray-when" role="dialog" aria-label={T.when} style={{ left: at.left, bottom: at.bottom }}>
-      <WhenField value={value} busy={busy} focus onSave={onSave} onCancel={onClose} onTouch={onTouch} />
+      <WhenField value={value} busy={busy} focus onSave={onSave} onCancel={onClose} onTouch={onTouch}
+        onText={(text) => { typed.current = text }} />
     </div>
   )
 }

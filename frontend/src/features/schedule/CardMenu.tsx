@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { AppLink } from '../../components/AppLink'
 import { when, whenAct } from '../../components/confirm'
 import { Icon } from '../../components/Icon'
@@ -34,6 +34,8 @@ interface Props {
   onMoveDay?: ((text?: string) => void) | undefined
   /** «Copiază în altă zi»: в лоток ложится копия, визит остаётся как был. */
   onCopyDay?: (() => void) | undefined
+  /** Меню закрыли мимо, а в поле под «Mută în altă zi» дописано: текст уходит комментарием, визит остаётся на месте. */
+  onWish?: ((text: string) => void) | undefined
   /** Меню уходит: родитель держит его ещё ступень, вид — класс `out`. */
   leaving?: boolean | undefined
 }
@@ -45,13 +47,26 @@ const WISH = 34
 /* строка поля сверх первой: `line-height` текста в `.dp-wish-line` */
 const WISH_LINE = 18
 
-export function CardMenu({ at, card, actions, busy, onStatus, onCall, onClose, onMoveDay, onCopyDay,
+export function CardMenu({ at, card, actions, busy, onStatus, onCall, onClose, onMoveDay, onCopyDay, onWish,
   leaving = false }: Props) {
   const ref = useRef<HTMLDivElement>(null)
-  useMenuDismiss(ref, onClose)
   const [wish, setWish] = useState(card.comment)
+  const sent = useRef(false)
   /* дописанное уходит дверью комментария; нетронутое поле комментарий не трогает */
-  const moveDay = (text: string) => onMoveDay?.(text.trim() !== card.comment.trim() ? text.trim() : undefined)
+  const moveDay = (text: string) => {
+    sent.current = true
+    onMoveDay?.(text.trim() !== card.comment.trim() ? text.trim() : undefined)
+  }
+  /* щелчок мимо, прокрутка и размер окна набранное сохраняют; бросает его только Esc */
+  const leave = useCallback(() => {
+    const text = wish.trim()
+    if (!leaving && !sent.current && text !== card.comment.trim()) {
+      sent.current = true
+      onWish?.(text)
+    }
+    onClose()
+  }, [wish, card.comment, leaving, onWish, onClose])
+  useMenuDismiss(ref, leave, onClose)
   const fisa = card.pid !== null
   const { steps, neg, reopen } = splitActions(actions)
   const calls: { result: CallResult; label: string; icon: 'check' | 'phone-off' | 'undo' }[] =
