@@ -39,7 +39,8 @@ interface Props {
 }
 
 const WIDTH = 240
-const ROW = 32
+/* строка на экране 33,5 px: оценка ниже настоящей высоты выпускала длинное меню за низ окна */
+const ROW = 34
 const WISH = 34
 
 export function CardMenu({ at, card, actions, busy, onStatus, onCall, onClose, onMoveDay, onCopyDay,
