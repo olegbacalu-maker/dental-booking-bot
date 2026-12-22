@@ -5770,8 +5770,8 @@ dialog.st-cons .st-tc .rg-chip { white-space: nowrap; }
 }
 .dp-react-root .dp-tray-h svg { width: 16px; height: 16px; color: var(--teal-d); }
 .dp-react-root .dp-tray-h b, .dp-react-root .dp-tray-chip b {
-  box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r-pill); background: var(--teal);
-  color: var(--on-teal); font-size: var(--fs-xs); font-weight: 600; line-height: 20px; text-align: center;
+  box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r-pill); background: var(--teal-d);
+  color: var(--on-teal-d); font-size: var(--fs-xs); font-weight: 600; line-height: 20px; text-align: center;
   font-variant-numeric: tabular-nums;
 }
 .dp-react-root .dp-tray-cards { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 8px; overflow: hidden; }

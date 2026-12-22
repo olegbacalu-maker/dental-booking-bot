@@ -2027,7 +2027,7 @@
  /* зуб и лист бланков спрятаны, но место держат: замер ступеней плитки не меняется */
  .gappt[data-tray]>.apact,.gappt[data-tray] .vf-pen{visibility:hidden}
  .gappt .gtray{position:absolute;top:4px;right:5px;z-index:2;display:inline-flex;align-items:center;gap:3px;height:16px;
-   padding:0 6px 0 4px;border-radius:var(--r-xs);background:var(--teal);color:var(--on-teal);font-size:var(--fs-xs);
+   padding:0 6px 0 4px;border-radius:var(--r-xs);background:var(--teal-d);color:var(--on-teal-d);font-size:var(--fs-xs);
    font-weight:600;font-style:normal;line-height:16px;white-space:nowrap;pointer-events:none}
  .gappt .gtray svg{width:11px;height:11px;stroke-width:2.2}
  .gappt .gtray.ico{width:18px;height:18px;padding:0;justify-content:center;border-radius:50%}
