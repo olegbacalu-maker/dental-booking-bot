@@ -572,14 +572,15 @@ function ctlLane(lane: number, real: FreeSpan[][], rooms: readonly Room[]): numb
   return free >= 0 ? free : Math.max(0, rooms.findIndex((r) => !r.control))
 }
 
-/* `aim` колонки с Control: рамка — место, куда ведёт щелчок в этой точке; в дорожке свободного нет — нет и рамки */
+/* `aim` колонки с Control: рамка — свободное место дорожки под самой мышью. Ближайший отрезок не годится: у плитки,
+   дотянутой ниже своих минут, он показал бы соседнее время, а щелчок считает по настоящим минутам. */
 function aimCtl(el: HTMLElement, x: number, y: number, real: FreeSpan[][], seen: FreeSpan[][], h: number, geo: CtlGeo,
   rooms: readonly Room[]): void {
   const at = minuteIn(el, y)
   if (at === null) return
   const lane = ctlLane(geo.laneAt(el, x, h * 60 + at), real, rooms)
-  const s = spanAt(seen[lane] ?? [], at)
-  const f = s ? geo.frame(h, Math.max(s.from, Math.min(at, s.to - 0.1)), lane, s) : null
+  const s = (seen[lane] ?? []).find((v) => at >= v.from && at < v.to)
+  const f = s ? geo.frame(h, at, lane, s) : null
   el.toggleAttribute('data-mute', !f)
   el.toggleAttribute('data-edge', !!f?.edge)
   if (f?.edge) el.title = T.ctlEdge

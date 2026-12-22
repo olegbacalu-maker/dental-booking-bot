@@ -215,6 +215,8 @@ describe('щелчок, наведение и бросок у врача с Cont
     ['две цепочки в одном часе', ONE, [appt(1, '09:50', 15), ctl(2, '09:30', 15), appt(3, '10:45', 30), ctl(4, '10:50', 10)], 10],
     ['основная занята весь час', ONE, [appt(1, '10:00', 60, { of: 1 })], 10],
     ['два кабинета, один занят', TWO, [appt(1, '10:00', 60, { of: 3 }), ctl(2, '10:00', 15, { col: 2, of: 3 })], 10],
+    ['короткий Control дотянут ниже своих минут', ONE, [appt(1, '10:00', 60), ctl(2, '10:30', 15)], 10],
+    ['два коротких Control подряд', ONE, [ctl(2, '09:45', 15, { of: 1, col: 0 }), ctl(3, '10:30', 15, { of: 1, col: 0 })], 10],
   ] as [string, Room[], Appt[], number][])('рамка — место щелчка: любая её точка ведёт туда же (%s)', (_, rooms, blocks, h) => {
     const { onSlot } = draw(canvas(blocks, rooms))
     const el = cell(h)
@@ -232,6 +234,7 @@ describe('щелчок, наведение и бросок у врача с Cont
         expect(el.hasAttribute('title'), at).toBe(edge)
         const to = go(x, y)
         if (!f) { expect(edge, at).toBe(false); continue }
+        expect(y >= f.t && y < f.b, at).toBe(true)
         seen.add(`${to}${edge ? ' кромка' : ''}`)
         // два кабинета: занятый уводит щелчок в свободный, рамка — там же
         if (rooms === ONE && y >= f.t && y < f.b) expect(x >= f.l - 4 && x <= f.r + 4, at).toBe(true)
@@ -244,6 +247,28 @@ describe('щелчок, наведение и бросок у врача с Cont
       }
     }
     expect(seen.size).toBeGreaterThan(0)
+  })
+
+  it('короткий Control дотянут ниже своих минут: под его хвостом рамки нет, щелчок открывает настоящую минуту', () => {
+    const { onSlot } = draw(canvas([appt(1, '09:00', 60), ctl(2, '09:30', 15)]))
+    const el = cell(9)
+    const tail = Number(/^calc\(([\d.]+)\*/.exec(blk(2).style.height)![1]) * 60
+    expect(tail).toBeGreaterThan(15)
+    // выше плитки — рамка свободного получаса
+    fireEvent.mouseMove(el, { clientX: 290, clientY: 20 })
+    expect(aimed(el)).toMatchObject({ t: 0, b: 30 })
+    // полоска справа от плитки и щель под ней: по минутам 09:45 свободно, на экране там хвост плитки
+    for (const y of [38, 42, 30 + tail - 1]) {
+      fireEvent.mouseMove(el, { clientX: 295, clientY: y })
+      expect(aimed(el), `мышь на ${y}-й минуте`).toBeNull()
+      fireEvent.click(el, { clientX: 295, clientY: y, detail: 1 })
+      expect(onSlot.mock.lastCall?.slice(2), `щелчок на ${y}-й минуте`).toEqual(['09:00', 45, CONTROL])
+    }
+    // ниже хвоста — рамка того, что видно свободным
+    fireEvent.mouseMove(el, { clientX: 290, clientY: 58 })
+    const low = aimed(el)!
+    expect(low.t).toBeGreaterThanOrEqual(30 + tail)
+    expect([low.t <= 58, low.b]).toEqual([true, 60])
   })
 
   it('пока визит в руке — дорожка Control целиком: плитки 52 %, бросок справа идёт в Control', async () => {
