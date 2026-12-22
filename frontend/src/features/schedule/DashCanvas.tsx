@@ -5,7 +5,7 @@ import { AppLink } from '../../components/AppLink'
 import { noteOrigin } from '../../components/dialog'
 import { useFlip } from '../../utils/flip'
 import { Icon, iconName } from '../../components/Icon'
-import { CELL_MIN, GRID_ZOOMS, clinicNow, clinicTz, nowlineRows, useCardView, useFitAppts, useFitGrid, useOdoButton,
+import { CELL_MIN, GRID_ZOOMS, clinicNow, clinicTz, nowlineRows, onFold, useCardView, useFitAppts, useFitGrid, useOdoButton,
   useGridZoom, waitLabel, type OdoMode } from './dashFx'
 import type { DashAppt, DashBlock, DashCanvasModel, DashColumn } from './dash'
 import { CALL_WORDS } from './desk'
@@ -163,7 +163,7 @@ function DayGrid({ model, rail, waitTick, lineTick, onCard, onCardMenu, onSlot, 
   useFitGrid(body, rail, model.hours.length, scale.cell, keep, refit, rolls)
   /* смена режима: час посреди окна запоминается до перекладки и остаётся посреди окна после */
   useEffect(() => beforeFull(() => { keep.current = midOf(body.current) }), [])
-  const cellH = useCellPx(body, model.hours.length, scale.cell, refit, rolls)
+  const cellH = useCellPx(body, rail, model.hours.length, scale.cell, refit, rolls)
   const colPx = useColPx(body, `${model.columns.map((c) => (isStrip(c) ? 's' : 'c')).join('')}${colw}`)
   /* `fresh`, `moved` и `vin` меняют className блока без новой модели — и стёрли бы ступени; после `refit` колонки
      другой ширины — ступени тоже; `cellH` и `colPx` вторым рендером меняют высоту Control и метку кабинета */
@@ -503,9 +503,9 @@ function ctlGeo(blocks: DashBlock[], rooms: readonly Room[], cellPx: number, bas
 }
 
 /** Высота часа в пикселях: при подгоне под окно её знает только CSS (`useFitGrid` ставит `--cell`), оттого и зависимости
- *  те же: полоса ряда (`foot`) меняет час, а слушатель окна обязан стоять после слушателя `useFitGrid`. */
-function useCellPx(body: React.RefObject<HTMLDivElement | null>, hours: number, fixed: number, refit: unknown,
-  foot: boolean): number {
+ *  те же: полоса ряда (`foot`) меняет час, а слушатели окна и колонки обязаны стоять после слушателей `useFitGrid`. */
+function useCellPx(body: React.RefObject<HTMLDivElement | null>, rail: React.RefObject<HTMLDivElement | null>,
+  hours: number, fixed: number, refit: unknown, foot: boolean): number {
   const [px, setPx] = useState(fixed || CELL_MIN)
   useLayoutEffect(() => {
     const read = () => {
@@ -514,8 +514,12 @@ function useCellPx(body: React.RefObject<HTMLDivElement | null>, hours: number, 
     }
     read()
     window.addEventListener('resize', read)
-    return () => window.removeEventListener('resize', read)
-  }, [body, hours, fixed, refit, foot])
+    const off = onFold(rail, read)
+    return () => {
+      window.removeEventListener('resize', read)
+      off()
+    }
+  }, [body, rail, hours, fixed, refit, foot])
   return fixed || px
 }
 

@@ -113,6 +113,16 @@ export function useClockTick(everyMs: number): number {
   return now
 }
 
+/** Блок правой колонки свернули или раскрыли: её низ — опора часа. `toggle` не всплывает, а колонка монтируется
+ *  позже сетки — слушатель на документе, на спуске. */
+export function onFold(rail: React.RefObject<HTMLElement | null>, run: () => void): () => void {
+  const on = (e: Event) => {
+    if (e.target instanceof Node && rail.current?.contains(e.target)) run()
+  }
+  document.addEventListener('toggle', on, true)
+  return () => document.removeEventListener('toggle', on, true)
+}
+
 /** Час под окно до низа правой колонки; опоры — до растяжения, от документа, по содержимому рельса: иначе час растёт сам. */
 export function useFitGrid(
   body: React.RefObject<HTMLDivElement | null>,
@@ -153,7 +163,11 @@ export function useFitGrid(
       keepRef.current = null
     }
     window.addEventListener('resize', fit)
-    return () => window.removeEventListener('resize', fit)
+    const off = onFold(rail, fit)
+    return () => {
+      window.removeEventListener('resize', fit)
+      off()
+    }
   }, [body, rail, hours, fixed, keepRef, refit, foot])
 }
 

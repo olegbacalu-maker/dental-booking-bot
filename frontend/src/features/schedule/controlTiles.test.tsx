@@ -355,6 +355,36 @@ describe('щелчок, наведение и бросок у врача с Cont
     expect(steps()).toBe(open)
   })
 
+  it('блок правой колонки свернули — час подогнан под окно сразу, Control остаётся не ниже 34 px', () => {
+    const tall = window.innerHeight
+    Object.defineProperty(window, 'innerHeight', { value: 230, configurable: true })
+    try {
+      let railEnd = 288
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        const bottom = this.closest('.rail') ? railEnd : 60
+        return { left: 0, top: 0, width: 300, height: bottom, right: 300, bottom, x: 0, y: 0, toJSON: () => ({}) }
+      })
+      const rail = createRef<HTMLDivElement>()
+      render(<>
+        <DashCanvas model={canvas([ctl(1, '09:00', 15)])} rail={rail} waitTick={0} lineTick={0} onCard={() => {}}
+          onSlot={() => {}} onNote={() => {}} drag={null} hover="" onDrag={() => {}} onHover={() => {}} onDrop={() => {}}
+          fresh={new Set()} />
+        <div className="rail" ref={rail}><details open><summary>Agenda zilei</summary></details></div>
+        <details id="alien"><summary>x</summary></details>
+      </>)
+      act(() => { window.dispatchEvent(new Event('resize')) })
+      expect(cellPx()).toBe(96)
+      railEnd = 100
+      fireEvent(document.getElementById('alien')!, new Event('toggle'))
+      expect(cellPx()).toBe(96)
+      fireEvent(document.querySelector('.rail details')!, new Event('toggle'))
+      expect(cellPx()).toBe(68)
+      expect(Math.floor(heightPx(blk(1)))).toBe(CONTROL_MIN_PX)
+    } finally {
+      Object.defineProperty(window, 'innerHeight', { value: tall, configurable: true })
+    }
+  })
+
   it('ширина колонки измерена — метка кабинета ушла, и плитка перемерена без неё', () => {
     heights(() => 250)
     draw(canvas([appt(1, '09:00', 60, { of: 3 }), appt(2, '09:00', 60, { col: 1, of: 3, room_id: 'r-2', room: 'Cabinet 2' })], TWO))
