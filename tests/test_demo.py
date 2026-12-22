@@ -281,6 +281,14 @@ def suite_seed(res: Result) -> None:
                counts["patients"] > 200 and counts["appointments"] > 400
                and counts["plan_items"] > 100 and counts["payments"] > 100, str(counts))
         res.ok("засев: сегодня есть визиты", sum(counts["today"].values()) > 0, str(counts["today"]))
+        # плитка журнала выделяет первое слово имени: фамилия должна стоять первой, как в поле «Nume și prenume»
+        db = sqlite3.connect(work / "dental.db")
+        try:
+            names = [r[0] for r in db.execute("SELECT name FROM patients")]
+        finally:
+            db.close()
+        wrong = [n for n in names if n.split()[0] not in dseed.LAST or n.split()[-1] not in dseed.FIRST]
+        res.ok("засев: пациент записан «Nume Prenume»", len(names) > 200 and not wrong, f"{len(wrong)} из {len(names)}: {wrong[:4]}")
         with Server(env=DEMO, dir_=work) as s:
             c = Client(s.url).login()
             res.check("журнал открывается на засеве", c.get("/admin").status, 200)
@@ -300,12 +308,12 @@ def suite_seed(res: Result) -> None:
                    + str([(r["name"], r["booked"], r["mark"]) for r in rc["rows"]])[:300])
             pats = _j(c.get("/api/patients?q=Popescu"))["data"]
             rows = pats.get("rows") or pats.get("patients") or pats.get("items") or []
-            pid = next((r["id"] for r in rows if r.get("name") == "Maria Popescu"), None)
+            pid = next((r["id"] for r in rows if r.get("name") == "Popescu Maria"), None)
             res.ok("витринный пациент находится поиском", pid is not None, str(pats)[:200])
             if pid is not None:
                 card = _j(c.get(f"/api/patients/{pid}"))
                 res.ok("фиша витринного пациента отдаётся", card.get("ok") is True
-                       and "Maria Popescu" in json.dumps(card, ensure_ascii=False), str(card)[:200])
+                       and "Popescu Maria" in json.dumps(card, ensure_ascii=False), str(card)[:200])
                 odo = _j(c.get(f"/api/patients/{pid}/odontogram"))
                 res.ok("одонтограмма с состояниями", odo.get("ok") is True
                        and "carie" in json.dumps(odo), str(odo)[:200])
@@ -317,7 +325,7 @@ def suite_seed(res: Result) -> None:
                 res.ok("прикус витринного пациента записан (слой «Ocluzie»)",
                        oz.get("recorded") is True and "Angle" in (oz.get("summary") or ""), str(oz)[:200])
                 page = c.get(f"/admin/patient/{pid}/fisa043").body
-                res.ok("043/e печатается с данными", "Maria Popescu" in page and "2003078140017" in page,
+                res.ok("043/e печатается с данными", "Popescu Maria" in page and "2003078140017" in page,
                        "в 043/e нет пациента или IDNP")
                 res.ok("acord печатается с юрлицом демо", "Clinica Demo SRL" in c.get(f"/admin/patient/{pid}/acord").body,
                        "acord без юрлица")

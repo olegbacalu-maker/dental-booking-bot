@@ -70,17 +70,17 @@ LABS = {
 # позиция с "plan" привязывается к позиции плана пациента с этим текстом
 ORDERS = [
     # просрочен: 10 рабочих дней прошли, работы нет
-    ("Vasile Lungu", "plus", "d4", 18, [], True, "amprenta",
+    ("Lungu Vasile", "plus", "d4", 18, [], True, "amprenta",
      [{"work": "Coroană", "material": "Metalo-ceramică", "shade": "A3", "teeth": [26], "price_bani": 320000,
        "plan": "Coroană metalo-ceramică"}]),
     # готов к выдаче в лаборатории
-    ("Maria Popescu", "nord", "d4", 9, [("gata", 1)], False, "scanare",
+    ("Popescu Maria", "nord", "d4", 9, [("gata", 1)], False, "scanare",
      [{"work": "Coroană", "material": "Zirconiu", "shade": "A2", "teeth": [36], "price_bani": 180000,
        "plan": "Coroană zirconiu"}]),
     (3, "zircon", "d2", 7, [("gata", 2)], False, "scanare",
      [{"work": "Coroană pe implant", "material": "Zirconiu", "shade": "A3", "teeth": [46], "price_bani": 220000}]),
     # в работе, срок впереди
-    ("Elena Rotaru", "nord", "d3", 2, [], False, "amprenta",
+    ("Rotaru Elena", "nord", "d3", 2, [], False, "amprenta",
      [{"work": "Gutieră de albire", "material": "", "shade": "", "teeth": [], "price_bani": 60000,
        "plan": "Albire dentară"}]),
     (5, "zircon", "d2", 1, [], True, "scanare",
@@ -95,7 +95,7 @@ ORDERS = [
      [{"work": "Proteză parțială scheletată", "material": "Crom-cobalt", "shade": "A3", "teeth": [35, 36, 37],
        "price_bani": 450000}]),
     # закрыт
-    ("Sergiu Balan", "nord", "d4", 32, [("gata", 25), ("primit", 24), ("finalizat", 23)], False, "scanare",
+    ("Balan Sergiu", "nord", "d4", 32, [("gata", 25), ("primit", 24), ("finalizat", 23)], False, "scanare",
      [{"work": "Coroane", "material": "Disilicat de litiu", "shade": "A1", "teeth": [11, 12], "price_bani": 360000}]),
 ]
 
@@ -186,13 +186,13 @@ OUTS = [
     ("Articaină 4% 1:100 000, carpule", 42, "pacient", 2), ("Articaină 4% 1:100 000, carpule", 96, "pacient", 4),
     ("Compozit nanohibrid A3", 13, "pacient", 7), ("Compozit fluid A2", 3, "pacient", 6),
     ("Adeziv universal", 4.2, "pacient", 6), ("Gel de gravare 37%", 5, "pacient", 7),
-    ("Ciment ionomer de sticlă", 18, "pacient", "Vasile Lungu"), ("Ace K-file 25 mm", 11, "pacient", "Maria Popescu"),
-    ("Hipoclorit de sodiu 3%", 340, "pacient", "Maria Popescu"), ("Conuri de gutapercă 0.04", 24, "pacient", 9),
-    ("Silicon de adiție putty", 310, "pacient", "Vasile Lungu"),
-    ("Compozit nanohibrid A2", 9.5, "pacient", "Dumitru Moraru"), ("Articaină 4% 1:100 000, carpule", 2, "pacient", 10),
-    ("Alginat cu priză rapidă", 620, "pacient", "Elena Rotaru"), ("Implant dentar 4.0×10 mm", 2, "pacient", 11),
-    ("Implant dentar 4.0×10 mm", 1, "pacient", "Sergiu Balan"), ("Pastă profilactică", 92, "pacient", 12),
-    ("Pulbere air-flow", 240, "pacient", "Natalia Guțu"), ("Mănuși nitril M", 7, "deschis", None),
+    ("Ciment ionomer de sticlă", 18, "pacient", "Lungu Vasile"), ("Ace K-file 25 mm", 11, "pacient", "Popescu Maria"),
+    ("Hipoclorit de sodiu 3%", 340, "pacient", "Popescu Maria"), ("Conuri de gutapercă 0.04", 24, "pacient", 9),
+    ("Silicon de adiție putty", 310, "pacient", "Lungu Vasile"),
+    ("Compozit nanohibrid A2", 9.5, "pacient", "Moraru Dumitru"), ("Articaină 4% 1:100 000, carpule", 2, "pacient", 10),
+    ("Alginat cu priză rapidă", 620, "pacient", "Rotaru Elena"), ("Implant dentar 4.0×10 mm", 2, "pacient", 11),
+    ("Implant dentar 4.0×10 mm", 1, "pacient", "Balan Sergiu"), ("Pastă profilactică", 92, "pacient", 12),
+    ("Pulbere air-flow", 240, "pacient", "Guțu Natalia"), ("Mănuși nitril M", 7, "deschis", None),
     ("Măști chirurgicale", 3, "deschis", None), ("Lidocaină spray 10%", 22, "pacient", 13),
     ("Dezinfectant suprafețe", 1400, "deschis", None),
 ]
