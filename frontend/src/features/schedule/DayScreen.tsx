@@ -38,7 +38,7 @@ import { groupOf, members, NO_GROUPS, orAll, pickCanvas, PICKED, pickOf, pickRow
 import { DoctorPick } from './DoctorPick'
 import type { Slot } from './slot'
 import { hhmm, sameSlot, type Drag, type Target } from './move'
-import { TrayChip, TrayShelf, useTrayDock } from './TrayShelf'
+import { T as TRAY, TrayChip, TrayShelf, useTrayDock } from './TrayShelf'
 import { itemOf, keyOf, useTray, type TrayItem } from './tray'
 
 /* День журнала «Programări»: общий день и день одного врача — один экран, та же канва, что у главной. Экран
@@ -211,7 +211,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   const sees = useSeesAll()
   const shown = state.status === 'ready' ? state.data.date : ''
   /* лоток спрашивает сервер заново с каждым свежим днём: место и комментарий визита могли смениться */
-  const tray = useTray(state.status === 'ready' ? state.data : null, sees)
+  const tray = useTray(state.status === 'ready' ? state.data : null, (text) => setToast({ tone: 'err', text }))
   const dock = useTrayDock(tray.items.length, drag !== null)
 
   const onDrop = useCallback((t: Target) => {
@@ -369,10 +369,15 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   const toTray = (id: number, copy: boolean, asks: boolean) => {
     const b = canvasAppt(m.canvas, id)
     const dk = canvasColOf(m.canvas, id)?.id
-    if (!b || !dk) return
+    if (!b || !dk) return false
     const it = itemOf(b, dk, m.date, copy, Date.now())
-    tray.put(it)
+    const no = tray.put(it)
+    if (no) {
+      setToast(no === 'full' ? { tone: 'warn', text: TRAY.full } : { tone: 'err', text: tray.locked })
+      return false
+    }
     dock.show(keyOf(it), asks)
+    return true
   }
   const trayNote = async (id: number, text: string) => {
     const ok = await act(() => day.comment(at, doctor, tile, id, text))
@@ -550,7 +555,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                    setHover('')
                    if (d) toTray(d.id, false, true)
                  }}
-                 onNote={trayNote} />
+                 onNote={trayNote} onRefuse={(text) => setToast({ tone: 'err', text })} />
       <p className="hint dp-dayhint">
         <b>{T.hintFree}</b> — {T.hintFreeT} · <b>{T.hintAppt}</b> — {T.hintApptT} · {T.hintDrag}
       </p>
@@ -589,8 +594,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                     onMoveDay={canvasAppt(m.canvas, menuL.shown.id)?.movable ? (text) => {
                       const id = menuL.shown!.id
                       setMenu(null)
-                      toTray(id, false, text === undefined)
-                      if (text !== undefined) void trayNote(id, text)
+                      if (toTray(id, false, text === undefined) && text !== undefined) void trayNote(id, text)
                     } : undefined}
                     onCopyDay={menuCard.pid !== null && canvasAppt(m.canvas, menuL.shown.id) ? () => {
                       const id = menuL.shown!.id

@@ -2,8 +2,8 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sameSlot } from './move'
 import {
-  byDay, byDoctor, dragOfItem, found, keyOf, put, readTray, synced, tipOf, TRAY_MAX, useTray, whenWord, without,
-  writeTray, type TrayItem, type TrayNow,
+  byDay, byDoctor, dragOfItem, fits, found, infoOf, keyOf, put, readTray, synced, tipOf, TRAY_MAX, useTray, whenWord,
+  without, writeTray, type TrayItem, type TrayNow, type TrayRef,
 } from './tray'
 
 const TODAY = '2026-12-22'
@@ -15,8 +15,10 @@ const item = (over: Partial<TrayItem> = {}): TrayItem => ({
 
 const now = (over: Partial<TrayNow> = {}): TrayNow => ({
   id: 1, date: TODAY, min: 765, dur: 60, dk: 'd2', doctor: 'Dr. Ciobanu Andrei', name: 'Morari Sergiu',
-  service: 'Consultație', service_id: 'consult', comment: '', pid: 7, movable: true, ...over,
+  service: 'Consultație', service_id: 'consult', comment: '', pid: 7, movable: true, bar: 'var(--green)', ...over,
 })
+
+const ref = (id: number, over: Partial<TrayRef> = {}): TrayRef => ({ id, copy: false, at: 100, ...over })
 
 const reply = (data: unknown) => new Response(JSON.stringify({ ok: true, code: '', tone: '', text: '', data }),
   { status: 200, headers: { 'Content-Type': 'application/json' } })
@@ -44,19 +46,29 @@ describe('лоток: память компьютера', () => {
     expect(without(t, 'c1').map(keyOf)).toEqual(['m1'])
   })
 
-  it('сверх потолка сервера уходят самые старые', () => {
-    let t: TrayItem[] = []
-    for (let n = 1; n <= TRAY_MAX + 3; n++) t = put(t, item({ id: n, at: n }))
-    expect(t).toHaveLength(TRAY_MAX)
-    expect(t[0]!.id).toBe(TRAY_MAX + 3)
-    expect(t.some((i) => i.id === 1)).toBe(false)
+  it('в память уходят только номер, способ и время: карточка, отданная целиком, имени на диск не несёт', () => {
+    writeTray(put([], item({ nm: 'Morari Sergiu', comment: 'vrea joi', doctor: 'Dr. Ciobanu Andrei' })))
+    const raw = localStorage.getItem('dp_tray')!
+    expect(JSON.parse(raw)).toEqual([{ id: 1, copy: false, at: 100 }])
+    expect(raw).not.toMatch(/Morari|vrea|Ciobanu|Consult/)
   })
 
-  it('мусор в памяти лоток не роняет', () => {
+  it('потолок: полный лоток новый визит не берёт, лежащий — переставляет; хвост молча не режется', () => {
+    let t: TrayRef[] = []
+    for (let n = 1; n <= TRAY_MAX; n++) t = put(t, ref(n, { at: n }))
+    expect(t).toHaveLength(TRAY_MAX)
+    expect(fits(t, ref(TRAY_MAX + 1))).toBe(false)
+    expect(fits(t, ref(3))).toBe(true)
+    expect(fits(t, ref(3, { copy: true }))).toBe(false)
+    expect(fits(t.slice(1), ref(TRAY_MAX + 1))).toBe(true)
+    expect(put(t, ref(TRAY_MAX + 1))).toHaveLength(TRAY_MAX + 1)
+  })
+
+  it('мусор в памяти лоток не роняет; запись прежнего вида читается номером, без имени', () => {
     localStorage.setItem('dp_tray', '{"не":"список"}')
     expect(readTray()).toEqual([])
     localStorage.setItem('dp_tray', JSON.stringify([{ id: 'x' }, item({ id: 5 })]))
-    expect(readTray().map((i) => i.id)).toEqual([5])
+    expect(readTray()).toEqual([{ id: 5, copy: false, at: 100 }])
   })
 })
 
@@ -68,16 +80,16 @@ describe('лоток: ответ сервера', () => {
   })
 
   it('визит, которого сервер вошедшему не назвал, лежит как был', () => {
-    const t = [item({ id: 9, nm: 'Alt Pacient' })]
+    const t = [ref(9)]
     expect(synced(t, { items: [], gone: [] })).toEqual(t)
   })
 
-  it('место, комментарий и кабинет — нынешние: визит перенесли в другом окне', () => {
-    const [it0] = synced([item({ room: 'r-1' })],
-      { items: [now({ date: '2026-12-28', min: 600, dk: 'd3', doctor: 'Dr. Rusu', comment: 'vrea 02.01' })], gone: [] })
-    expect(it0).toMatchObject({ date: '2026-12-28', min: 600, dk: 'd3', doctor: 'Dr. Rusu', comment: 'vrea 02.01' })
-    expect(it0).not.toHaveProperty('room')
-    expect(it0!.at).toBe(100)
+  it('место, комментарий, цвет и кабинет карточки — из ответа сервера', () => {
+    const i = infoOf(now({ date: '2026-12-28', min: 600, dk: 'd3', doctor: 'Dr. Rusu', comment: 'vrea 02.01', bar: 'var(--red)' }))
+    expect(i).toMatchObject({ date: '2026-12-28', min: 600, dk: 'd3', doctor: 'Dr. Rusu', nm: 'Morari Sergiu',
+      comment: 'vrea 02.01', bar: 'var(--red)', sid: 'consult' })
+    expect(i).not.toHaveProperty('room')
+    expect(infoOf(now({ room_id: 'r-1' })).room).toBe('r-1')
   })
 })
 
@@ -146,54 +158,113 @@ describe('лоток: хук экрана', () => {
   it('пустой лоток сервер не спрашивает', async () => {
     const f = vi.fn(async () => reply({ items: [], gone: [] }))
     vi.stubGlobal('fetch', f as unknown as typeof fetch)
-    const { result } = renderHook(() => useTray(1, true))
+    const { result } = renderHook(() => useTray(1))
     await Promise.resolve()
     expect(f).not.toHaveBeenCalled()
     expect(result.current.items).toEqual([])
   })
 
-  it('положили — бледным считается перенос, не копия; сервер спрошен по номерам', async () => {
+  it('положили — карточка видна сразу, бледным считается перенос, не копия; сервер спрошен по номерам', async () => {
     const f = vi.fn(async () => reply({ items: [now({ id: 1 }), now({ id: 2 })], gone: [] }))
     vi.stubGlobal('fetch', f as unknown as typeof fetch)
-    const { result } = renderHook(() => useTray(1, true))
+    const { result } = renderHook(() => useTray(1))
     act(() => {
-      result.current.put(item({ id: 1, at: 1 }))
-      result.current.put(item({ id: 2, copy: true, at: 2 }))
+      expect(result.current.put(item({ id: 1, at: 1 }))).toBe('')
+      expect(result.current.put(item({ id: 2, copy: true, at: 2 }))).toBe('')
     })
     expect(result.current.items.map(keyOf)).toEqual(['c2', 'm1'])
+    expect(result.current.items[1]!.nm).toBe('Morari Sergiu')
     expect([...result.current.held]).toEqual([1])
     await waitFor(() => expect(f).toHaveBeenCalled())
     expect(String((f.mock.calls.at(-1) as unknown as [string])[0])).toContain('/schedule/tray?ids=1,2')
   })
 
   it('сервер назвал визит закрытым — карточка ушла сама и из памяти', async () => {
-    writeTray([item({ id: 1 }), item({ id: 2 })])
+    writeTray([ref(1), ref(2)])
     vi.stubGlobal('fetch', vi.fn(async () => reply({ items: [now({ id: 1, movable: false })], gone: [2] })) as unknown as typeof fetch)
-    const { result } = renderHook(() => useTray(1, true))
-    await waitFor(() => expect(result.current.items).toEqual([]))
-    expect(readTray()).toEqual([])
+    const { result } = renderHook(() => useTray(1))
+    await waitFor(() => expect(readTray()).toEqual([]))
+    expect(result.current.items).toEqual([])
   })
 
-  it('без права на всех врачей карточки не видны, пока сервер не назвал свои; чужая остаётся в памяти', async () => {
-    writeTray([item({ id: 1, nm: 'Al Meu' }), item({ id: 2, nm: 'Al Altuia', at: 50 })])
+  it('открытый визит прошедшего дня лежит: пропущенный приём как раз переносят', async () => {
+    writeTray([ref(1)])
+    vi.stubGlobal('fetch', vi.fn(async () => reply({ items: [now({ id: 1, date: '2026-12-01' })], gone: [] })) as unknown as typeof fetch)
+    const { result } = renderHook(() => useTray(1))
+    await waitFor(() => expect(result.current.items.map((i) => i.date)).toEqual(['2026-12-01']))
+    expect(readTray()).toHaveLength(1)
+  })
+
+  it('имён в памяти нет: до ответа сервера полка пуста, после — только названные вошедшему; чужая лежит', async () => {
+    writeTray([ref(1), ref(2, { at: 50 })])
     let free!: () => void
     const wait = new Promise<void>((r) => { free = r })
     vi.stubGlobal('fetch', vi.fn(async () => { await wait; return reply({ items: [now({ id: 1, name: 'Al Meu' })], gone: [] }) }) as unknown as typeof fetch)
-    const { result } = renderHook(() => useTray(1, false))
+    const { result } = renderHook(() => useTray(1))
     expect(result.current.items).toEqual([])
     free()
     await waitFor(() => expect(result.current.items.map((i) => i.nm)).toEqual(['Al Meu']))
     expect(readTray()).toHaveLength(2)
     act(() => result.current.clear())
-    expect(readTray().map((i) => i.nm)).toEqual(['Al Altuia'])
+    expect(readTray().map((i) => i.id)).toEqual([2])
+  })
+
+  it('вошёл другой человек: экран смонтирован заново, имя прежнего с полки не показано', async () => {
+    const f = vi.fn(async () => reply({ items: [now({ id: 1, name: 'Popa Ion' })], gone: [] }))
+    vi.stubGlobal('fetch', f as unknown as typeof fetch)
+    const desk = renderHook(() => useTray(1))
+    act(() => { desk.result.current.put(item({ id: 1, nm: 'Popa Ion' })) })
+    await waitFor(() => expect(f).toHaveBeenCalled())
+    desk.unmount()
+    vi.stubGlobal('fetch', vi.fn(async () => reply({ items: [], gone: [] })) as unknown as typeof fetch)
+    const med = renderHook(() => useTray(1))
+    expect(med.result.current.items).toEqual([])
+    await act(async () => { await Promise.resolve(); await Promise.resolve() })
+    expect(med.result.current.items).toEqual([])
+    expect(readTray().map((i) => i.id)).toEqual([1])
+    expect(localStorage.getItem('dp_tray')).not.toContain('Popa')
+  })
+
+  it('полный лоток: пятьдесят первый не ложится и отказ назван; лежащий встаёт первым', () => {
+    writeTray(Array.from({ length: TRAY_MAX }, (_, n) => ref(n + 1, { at: n + 1 })))
+    vi.stubGlobal('fetch', vi.fn(async () => reply({ items: [], gone: [] })) as unknown as typeof fetch)
+    const { result } = renderHook(() => useTray(1))
+    act(() => { expect(result.current.put(item({ id: 900, at: 999 }))).toBe('full') })
+    expect(readTray()).toHaveLength(TRAY_MAX)
+    expect(readTray().some((i) => i.id === 900)).toBe(false)
+    act(() => { expect(result.current.put(item({ id: 1, at: 999 }))).toBe('') })
+    expect(readTray()[0]!.id).toBe(1)
+    expect(readTray()).toHaveLength(TRAY_MAX)
+  })
+
+  it('запись закрыта (режим чтения): лежащее видно, новое не ложится — со словом сервера', async () => {
+    writeTray([ref(1)])
+    vi.stubGlobal('fetch', vi.fn(async () => reply({ items: [now({ id: 1 })], gone: [], locked: 'Regim de citire.' })) as unknown as typeof fetch)
+    const { result } = renderHook(() => useTray(1))
+    await waitFor(() => expect(result.current.locked).toBe('Regim de citire.'))
+    expect(result.current.items.map((i) => i.id)).toEqual([1])
+    act(() => { expect(result.current.put(item({ id: 2, at: 200 }))).toBe('locked') })
+    expect(readTray().map((i) => i.id)).toEqual([1])
+  })
+
+  it('запись закрыта, а лоток был пуст: первый положенный визит возвращается со словом, не молча', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => reply({ items: [now({ id: 1 })], gone: [], locked: 'Regim de citire.' })) as unknown as typeof fetch)
+    const said: string[] = []
+    const { result } = renderHook(() => useTray(1, (t) => said.push(t)))
+    act(() => { expect(result.current.put(item({ id: 1 }))).toBe('') })
+    await waitFor(() => expect(said).toEqual(['Regim de citire.']))
+    expect(readTray()).toEqual([])
+    await waitFor(() => expect(result.current.items).toEqual([]))
+    expect(result.current.held.size).toBe(0)
   })
 
   it('данные экрана сменились — состояние спрошено заново; комментарий виден сразу', async () => {
-    writeTray([item({ id: 1 })])
+    writeTray([ref(1)])
     const f = vi.fn(async () => reply({ items: [now({ id: 1 })], gone: [] }))
     vi.stubGlobal('fetch', f as unknown as typeof fetch)
-    const { result, rerender } = renderHook(({ s }) => useTray(s, true), { initialProps: { s: 1 } })
+    const { result, rerender } = renderHook(({ s }) => useTray(s), { initialProps: { s: 1 } })
     await waitFor(() => expect(f).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(result.current.items).toHaveLength(1))
     rerender({ s: 2 })
     await waitFor(() => expect(f).toHaveBeenCalledTimes(2))
     act(() => result.current.note(1, 'vrea joi'))

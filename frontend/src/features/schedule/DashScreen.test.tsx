@@ -2012,10 +2012,9 @@ describe('окно визита: остаётся после «Finalizat», сл
 
 /* Лоток «De mutat» на главной: состояние компьютера, в канал панели не едет; положить — те же команды панели. */
 describe('лоток «De mutat» на главной', () => {
-  const HELD = { id: 55, copy: false, date: shift(TODAY, -1), min: 600, dur: 30, dk: 'd2', doctor: 'Dr. Ion',
-    nm: 'Rusu Maria', service: 'Consultație', sid: 'consult', comment: '', pid: 8, bar: 'var(--green)', at: 1 }
-  const NOW_55 = { id: 55, date: HELD.date, min: 600, dur: 30, dk: 'd2', doctor: 'Dr. Ion', name: 'Rusu Maria',
-    service: 'Consultație', service_id: 'consult', comment: '', pid: 8, movable: true }
+  const HELD = { id: 55, copy: false, at: 1 }
+  const NOW_55 = { id: 55, date: shift(TODAY, -1), min: 600, dur: 30, dk: 'd2', doctor: 'Dr. Ion', name: 'Rusu Maria',
+    service: 'Consultație', service_id: 'consult', comment: '', pid: 8, movable: true, bar: 'var(--green)' }
   const net = (cmd: (url: string) => Response | null = () => null) => {
     const f = vi.fn(async (url: string) => {
       const u = String(url)
@@ -2053,6 +2052,7 @@ describe('лоток «De mutat» на главной', () => {
       .find((x) => x.textContent?.trim() === 'Mută în altă zi') as HTMLElement)
     await waitFor(() => expect(document.querySelector('.gappt[data-appt="1"]')?.hasAttribute('data-tray')).toBe(true))
     expect(document.querySelectorAll('.dp-tray-card')).toHaveLength(1)
+    expect(JSON.parse(localStorage.getItem('dp_tray')!)).toEqual([{ id: 1, copy: false, at: expect.any(Number) }])
     expect(f.mock.calls.some((c) => (c as unknown as [string, RequestInit?])[1]?.method === 'POST')).toBe(false)
     /* о лотке спрашивают отдельным адресом, канал панели тот же */
     await waitFor(() => expect(urls(f, '/schedule/tray')).toEqual(['/api/schedule/tray?ids=1']))

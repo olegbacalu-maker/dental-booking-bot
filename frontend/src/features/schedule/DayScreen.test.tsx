@@ -2017,14 +2017,15 @@ describe('лоток «De mutat»', () => {
   const HELD = { id: 55, copy: false, date: '2026-09-22', min: 600, dur: 30, dk: 'd2', doctor: 'Dr. Activ Doi',
     nm: 'Rusu Maria', service: 'Consultație', sid: 'consult', comment: '', pid: 8, bar: 'var(--green)', at: 1 }
   const ONE = { id: 1, date: '2026-09-23', min: 540, dur: 60, dk: 'd2', doctor: 'Dr. Activ Doi', name: 'Ion Popa',
-    service: 'Consultație', service_id: 'consult', comment: LONG, pid: 7, movable: true }
+    service: 'Consultație', service_id: 'consult', comment: LONG, pid: 7, movable: true, bar: 'var(--green)' }
   const nowOf = (i: typeof HELD) => ({ id: i.id, date: i.date, min: i.min, dur: i.dur, dk: i.dk, doctor: i.doctor,
-    name: i.nm, service: i.service, service_id: i.sid, comment: i.comment, pid: i.pid, movable: true })
-  /* сервер называет визиты лотка; `gone` — тех, которых больше нет */
-  const net = (items: unknown[], gone: number[] = []) => get.mockImplementation((url: string) => (
-    url.startsWith('/schedule/tray') ? Promise.resolve({ data: { items, gone } }) : dayOfUrl(url)))
+    name: i.nm, service: i.service, service_id: i.sid, comment: i.comment, pid: i.pid, movable: true, bar: i.bar })
+  /* сервер называет визиты лотка; `gone` — тех, которых больше нет; `locked` — слово закрытой записи */
+  const net = (items: unknown[], gone: number[] = [], locked = '') => get.mockImplementation((url: string) => (
+    url.startsWith('/schedule/tray') ? Promise.resolve({ data: { items, gone, locked } }) : dayOfUrl(url)))
+  const refs = (items: { id: number; copy: boolean; at: number }[]) => items.map(({ id, copy, at }) => ({ id, copy, at }))
   const seed = (items: (typeof HELD)[]) => {
-    localStorage.setItem('dp_tray', JSON.stringify(items))
+    localStorage.setItem('dp_tray', JSON.stringify(refs(items)))
     localStorage.setItem('dp_tray_open', '1')
     net(items.map(nowOf))
   }
@@ -2063,7 +2064,10 @@ describe('лоток «De mutat»', () => {
     fireEvent.click(menuBtn('Mută în altă zi'))
     await waitFor(() => expect(blk(1).hasAttribute('data-tray')).toBe(true))
     expect(cards().map((c) => c.querySelector('b')?.textContent)).toEqual(['Ion Popa'])
-    expect(stored()[0]).toMatchObject({ id: 1, copy: false, date: '2026-09-23', min: 540, dk: 'd2', pid: 7 })
+    /* в памяти компьютера — номер визита, без имени и комментария */
+    expect(Object.keys(stored()[0]!).sort()).toEqual(['at', 'copy', 'id'])
+    expect(stored()[0]).toMatchObject({ id: 1, copy: false })
+    expect(localStorage.getItem('dp_tray')).not.toMatch(/Popa|ianuarie/)
     await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments/1/comment?date=2026-09-23',
       { comment: 'după 10 ianuarie' }))
     expect(document.querySelector('.dp-tray-when')).toBeNull()
@@ -2156,11 +2160,54 @@ describe('лоток «De mutat»', () => {
 
   it('сервер говорит, что визита нет или он закрыт, — карточка уходит сама; новый комментарий приезжает на карточку', async () => {
     const other = { ...HELD, id: 56, nm: 'Lupu Vasile', at: 2 }
-    localStorage.setItem('dp_tray', JSON.stringify([HELD, other, { ...HELD, id: 57, at: 3 }]))
+    localStorage.setItem('dp_tray', JSON.stringify(refs([HELD, other, { ...HELD, id: 57, at: 3 }])))
     localStorage.setItem('dp_tray_open', '1')
     net([{ ...nowOf(other), comment: 'doar dimineața' }, { ...nowOf(HELD), id: 57, movable: false }], [55])
     await show({ date: '2026-09-23' })
     await waitFor(() => expect(stored().map((i) => i.id)).toEqual([56]))
     expect(cards()[0]?.querySelector('.nt')?.textContent).toBe('doar dimineața')
+  })
+
+  it('полный лоток: пятьдесят первый визит не ложится, плитка не бледнеет, отказ назван по-румынски', async () => {
+    localStorage.setItem('dp_tray', JSON.stringify(Array.from({ length: 50 }, (_, n) => ({ id: 100 + n, copy: false, at: n + 1 }))))
+    net([])
+    await show({ date: '2026-09-23' })
+    fireEvent.contextMenu(blk(1), { clientX: 120, clientY: 140 })
+    fireEvent.click(menuBtn('Mută în altă zi'))
+    await waitFor(() => expect(document.querySelector('.toastbox')?.textContent).toContain('cel mult 50 de programări'))
+    expect(stored()).toHaveLength(50)
+    expect(stored().some((i) => i.id === 1)).toBe(false)
+    expect(blk(1).hasAttribute('data-tray')).toBe(false)
+    expect(posted('/comment')).toHaveLength(0)
+  })
+
+  it('режим чтения: лежащее в лотке видно, а положить нельзя ни из меню, ни из окна визита — со словом сервера', async () => {
+    seed([HELD])
+    net([nowOf(HELD)], [], 'Programul este în regim de citire.')
+    await show({ date: '2026-09-23' })
+    await waitFor(() => expect(cards()).toHaveLength(1))
+    fireEvent.contextMenu(blk(1), { clientX: 120, clientY: 140 })
+    fireEvent.change(document.querySelector('.dp-cmenu .dp-wish-line input') as HTMLInputElement, { target: { value: 'joi' } })
+    await waitFor(() => { fireEvent.click(menuBtn('Mută în altă zi')); expect(document.querySelector('.toastbox')).toBeTruthy() })
+    expect(document.querySelector('.toastbox')?.textContent).toContain('regim de citire')
+    expect(stored().map((i) => i.id)).toEqual([55])
+    expect(blk(1).hasAttribute('data-tray')).toBe(false)
+    expect(posted('/comment')).toHaveLength(0)
+    /* и с полки карточку не унести: рука пустая, окна переноса нет */
+    fireEvent.dragStart(cards()[0] as HTMLElement)
+    dropAt(colOf('d2'), 'dragover', 300)
+    dropAt(colOf('d2'), 'drop', 300)
+    expect(document.querySelector('.mv-rows')).toBeNull()
+    expect(posted('/move')).toHaveLength(0)
+  })
+
+  it('режим чтения при пустом лотке: первый положенный визит возвращается на место со словом сервера', async () => {
+    net([{ ...ONE }], [], 'Programul este în regim de citire.')
+    await show({ date: '2026-09-23' })
+    fireEvent.contextMenu(blk(1), { clientX: 120, clientY: 140 })
+    fireEvent.click(menuBtn('Copiază în altă zi'))
+    await waitFor(() => expect(document.querySelector('.toastbox')?.textContent).toContain('regim de citire'))
+    await waitFor(() => expect(localStorage.getItem('dp_tray')).toBeNull())
+    expect(cards()).toHaveLength(0)
   })
 })

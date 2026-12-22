@@ -4,7 +4,8 @@ import { Icon } from '../../components/Icon'
 import { useMenuDismiss } from '../../components/menu'
 import type { Drag } from './move'
 import {
-  byDay, byDoctor, docLast, dragOfItem, found, keyOf, readPinned, surname, tipOf, TRAY, whenWord, writePinned,
+  byDay, byDoctor, docLast, dragOfItem, found, keyOf, readPinned, surname, tipOf, TRAY, TRAY_MAX, whenWord,
+  writePinned,
   type Tray, type TrayItem,
 } from './tray'
 
@@ -22,6 +23,7 @@ export const T = {
   clearAsk: 'Scoateți toate programările din lista „De mutat”?',
   clearNote: 'Programările rămân la orele lor.',
   clearYes: 'Golește',
+  full: `În lista „De mutat” încap cel mult ${TRAY_MAX} de programări. Puneți-le în jurnal sau scoateți din listă, apoi adăugați altele.`,
   fold: 'Restrânge',
   open: 'Deschide lista „De mutat”',
   off: 'Scoate din listă',
@@ -149,6 +151,16 @@ interface ShelfProps {
   onTake: () => void
   /** Комментарий визита — дверью экрана; удача — карточка показывает новый текст. */
   onNote: (id: number, text: string) => Promise<boolean>
+  /** Запись закрыта: карточку с полки не унести — экран говорит слово сервера. */
+  onRefuse: (text: string) => void
+}
+
+type Refuse = (() => void) | null
+
+function lift(e: React.DragEvent, it: TrayItem, onDrag: (d: Drag | null) => void, refuse: Refuse): void {
+  if (refuse) { e.preventDefault(); refuse(); return }
+  e.dataTransfer?.setData('text/plain', it.nm)
+  onDrag(dragOfItem(it))
 }
 
 /** Где висит окошко над полкой: от левого края окна и от его низа. */
@@ -163,7 +175,8 @@ function spotOver(el: Element | null, width: number): Spot {
   }
 }
 
-export function TrayShelf({ tray, dock, today, canTake, busy, onDrag, onTake, onNote }: ShelfProps) {
+export function TrayShelf({ tray, dock, today, canTake, busy, onDrag, onTake, onNote, onRefuse }: ShelfProps) {
+  const refuse: Refuse = tray.locked ? () => onRefuse(tray.locked) : null
   const root = useRef<HTMLDivElement | null>(null)
   const box = useRef<HTMLDivElement | null>(null)
   const [width, setWidth] = useState(0)
@@ -231,7 +244,7 @@ export function TrayShelf({ tray, dock, today, canTake, busy, onDrag, onTake, on
         <div className="dp-tray-cards" ref={box}>
           {canTake && <div className={`dp-tray-zone${items.length ? '' : ' wide'}`}><Icon name="pin" />{items.length ? T.drop : T.dropEmpty}</div>}
           {shown.map((it) => (
-            <TrayCard key={keyOf(it)} it={it} today={today} onDrag={onDrag}
+            <TrayCard key={keyOf(it)} it={it} today={today} onDrag={onDrag} refuse={refuse}
               onOff={() => tray.remove(keyOf(it))}
               onOpen={(el) => setField({ key: keyOf(it), at: spotOver(el, 340), auto: false })} />
           ))}
@@ -250,9 +263,9 @@ export function TrayShelf({ tray, dock, today, canTake, busy, onDrag, onTake, on
         <button type="button" className="dp-tray-fold" title={T.fold} aria-label={T.fold} onClick={dock.fold}><Icon name="caret-d" /></button>
       </div>
       {list && (
-        <TrayList items={items} today={today} at={list} hidden={lifting} onClose={closeList}
+        <TrayList items={items} today={today} at={list} hidden={lifting} onClose={closeList} refuse={refuse}
           onDrag={(d) => { setLifting(d !== null); onDrag(d); if (!d) closeList() }}
-          onFirst={(it) => { tray.put({ ...it, at: Date.now() }); closeList() }}
+          onFirst={(it) => { if (tray.put({ ...it, at: Date.now() }) === 'locked') refuse?.(); closeList() }}
           onOff={(it) => tray.remove(keyOf(it))} />
       )}
       {field && asked && (
@@ -284,13 +297,14 @@ function Name({ nm }: { nm: string }) {
   return <>{last}{rest ? <i> {rest}</i> : null}</>
 }
 
-function TrayCard({ it, today, onDrag, onOff, onOpen }: {
+function TrayCard({ it, today, onDrag, onOff, onOpen, refuse }: {
   it: TrayItem; today: string; onDrag: (d: Drag | null) => void; onOff: () => void; onOpen: (el: Element) => void
+  refuse: Refuse
 }) {
   return (
     <div className="dp-tray-card" data-key={keyOf(it)} draggable tabIndex={0} title={tipOf(it, today, T.comment)}
       style={{ '--cbar': it.bar } as React.CSSProperties}
-      onDragStart={(e) => { e.dataTransfer?.setData('text/plain', it.nm); onDrag(dragOfItem(it)) }}
+      onDragStart={(e) => lift(e, it, onDrag, refuse)}
       onDragEnd={() => onDrag(null)}
       onClick={(e) => onOpen(e.currentTarget)}
       onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen(e.currentTarget) }}>
@@ -302,12 +316,12 @@ function TrayCard({ it, today, onDrag, onOff, onOpen }: {
   )
 }
 
-function TrayList({ items, today, at, hidden, onClose, onDrag, onFirst, onOff }: {
+function TrayList({ items, today, at, hidden, onClose, onDrag, onFirst, onOff, refuse }: {
   items: readonly TrayItem[]; today: string; at: Spot
   /** Строку взяли тащить: список спрятан, но не снят — снятый источник оборвал бы бросок. */
   hidden: boolean
   onClose: () => void; onDrag: (d: Drag | null) => void
-  onFirst: (it: TrayItem) => void; onOff: (it: TrayItem) => void
+  onFirst: (it: TrayItem) => void; onOff: (it: TrayItem) => void; refuse: Refuse
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const rows = useRef<HTMLDivElement>(null)
@@ -362,7 +376,7 @@ function TrayList({ items, today, at, hidden, onClose, onDrag, onFirst, onOff }:
             {g.items.map((it) => (
               <div key={keyOf(it)} className="row" draggable tabIndex={0} title={tipOf(it, today, T.comment)}
                 style={{ '--cbar': it.bar } as React.CSSProperties}
-                onDragStart={(e) => { e.dataTransfer?.setData('text/plain', it.nm); onDrag(dragOfItem(it)) }}
+                onDragStart={(e) => lift(e, it, onDrag, refuse)}
                 onDragEnd={() => onDrag(null)}
                 onClick={() => onFirst(it)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onFirst(it) }}>

@@ -39,8 +39,7 @@ import { AnswerToasts } from './AnswerToasts'
 import type { DeskAnswer } from './desk'
 import { useLastShown, useLingering, useOpening } from '../../utils/motion'
 import { hhmm, sameSlot, type Drag, type Target } from './move'
-import { useSeesAll } from './docPick'
-import { TrayChip, TrayShelf, useTrayDock } from './TrayShelf'
+import { T as TRAY, TrayChip, TrayShelf, useTrayDock } from './TrayShelf'
 import { itemOf, keyOf, useTray, type TrayItem } from './tray'
 
 /** Панель дня (`/admin`) — единственный живой экран: о бронях второго места узнаёт сам (`useLive`), команды без состояния. */
@@ -156,7 +155,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
     livePath(at), version,
     { hold: () => flying.current || dragging.current, seed })
   /* лоток «De mutat» — состояние компьютера: в канал не едет, сервер спрашивается с каждым новым конвертом */
-  const tray = useTray(state.data ?? null, useSeesAll())
+  const tray = useTray(state.data ?? null, (text) => setToast({ tone: 'err', text }))
   const dock = useTrayDock(tray.items.length, drag !== null)
   /* автоповтор отказа — тот же `retry`; таймер на смене признака, а не интервал: повтор гасит признак и таймер,
      два повтора внахлёст невозможны */
@@ -423,10 +422,15 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
   const toTray = (id: number, copy: boolean, asks: boolean) => {
     const b = findAppt(d, id)
     const dk = canvasColOf(d.canvas, id)?.id
-    if (!b || !dk) return
+    if (!b || !dk) return false
     const it = itemOf(b, dk, d.date, copy, Date.now())
-    tray.put(it)
+    const no = tray.put(it)
+    if (no) {
+      setToast(no === 'full' ? { tone: 'warn', text: TRAY.full } : { tone: 'err', text: tray.locked })
+      return false
+    }
     dock.show(keyOf(it), asks)
+    return true
   }
   const trayNote = async (id: number, text: string) => {
     const ok = await act(() => dash.comment(d.date, id, text))
@@ -490,7 +494,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
           setHover('')
           if (what) toTray(what.id, false, true)
         }}
-        onNote={trayNote} />
+        onNote={trayNote} onRefuse={(text) => setToast({ tone: 'err', text })} />
 
       {menuL.shown !== null && menuCard && (
         <CardMenu at={menuL.shown} card={menuCard} actions={d.actions[menuCard.status] ?? []}
@@ -504,8 +508,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
           onMoveDay={findAppt(d, menuL.shown.id)?.movable ? (text) => {
             const id = menuL.shown!.id
             setMenu(null)
-            toTray(id, false, text === undefined)
-            if (text !== undefined) void trayNote(id, text)
+            if (toTray(id, false, text === undefined) && text !== undefined) void trayNote(id, text)
           } : undefined}
           onCopyDay={menuCard.pid !== null && findAppt(d, menuL.shown.id) ? () => {
             const id = menuL.shown!.id

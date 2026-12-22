@@ -20,29 +20,31 @@ const item = (id: number, over: Partial<TrayItem> = {}): TrayItem => ({
 /* сервер называет каждый визит полки таким, какой он в лотке: спрятанных и пропавших нет */
 const named = (items: readonly TrayItem[]): TrayState => ({
   items: items.map((i) => ({ id: i.id, date: i.date, min: i.min, dur: i.dur, dk: i.dk, doctor: i.doctor, name: i.nm,
-    service: i.service, service_id: i.sid, comment: i.comment, pid: i.pid, movable: true,
+    service: i.service, service_id: i.sid, comment: i.comment, pid: i.pid, movable: true, bar: i.bar,
     ...(i.room ? { room_id: i.room } : {}) })),
   gone: [],
 })
 const seed = (items: TrayItem[], pinned = true) => {
-  localStorage.setItem('dp_tray', JSON.stringify(items))
+  localStorage.setItem('dp_tray', JSON.stringify(items.map(({ id, copy, at }) => ({ id, copy, at }))))
   if (pinned) localStorage.setItem('dp_tray_open', '1')
   get.mockResolvedValue({ data: named(items) })
 }
 
 interface Out { dock: TrayDock | null }
-function Host({ onDock, carried = false, canTake = false, onNote = () => Promise.resolve(true), onDrag = () => {}, onTake = () => {} }: {
+function Host({ onDock, carried = false, canTake = false, onNote = () => Promise.resolve(true), onDrag = () => {}, onTake = () => {},
+  onRefuse = () => {} }: {
   onDock?: (d: TrayDock) => void; carried?: boolean; canTake?: boolean
   onNote?: (id: number, text: string) => Promise<boolean>; onDrag?: (d: Drag | null) => void; onTake?: () => void
+  onRefuse?: (text: string) => void
 }) {
-  const tray = useTray(0, true)
+  const tray = useTray(0)
   const dock = useTrayDock(tray.items.length, carried)
   useEffect(() => { onDock?.(dock) })
   return (
     <section className="dp-react-root">
       <TrayChip n={tray.items.length} dock={dock} />
       <TrayShelf tray={tray} dock={dock} today={TODAY} canTake={canTake} busy={false}
-        onDrag={onDrag} onTake={onTake} onNote={onNote} />
+        onDrag={onDrag} onTake={onTake} onNote={onNote} onRefuse={onRefuse} />
     </section>
   )
 }
@@ -116,6 +118,20 @@ describe('полка и кнопка', () => {
     expect(shelf()).toBeNull()
   })
 
+  it('запись закрыта (режим чтения): карточки видны, но с полки не уходят — экрану слово сервера', async () => {
+    const onDrag = vi.fn()
+    const onRefuse = vi.fn()
+    seed([item(1), item(2, { copy: true })])
+    get.mockResolvedValue({ data: { ...named([item(1), item(2, { copy: true })]), locked: 'Programul este în regim de citire.' } })
+    render(<Host onDrag={onDrag} onRefuse={onRefuse} />)
+    await waitFor(() => expect(cards()).toHaveLength(2))
+    await waitFor(() => { fireEvent.dragStart(cards()[1]!); expect(onRefuse).toHaveBeenCalled() })
+    expect(onRefuse).toHaveBeenLastCalledWith('Programul este în regim de citire.')
+    fireEvent.dragStart(cards()[0]!)
+    expect(onDrag).not.toHaveBeenCalled()
+    expect(readTray()).toHaveLength(2)
+  })
+
   it('карточку с полки несут: наружу уходят визит, его день и место «откуда»; копия — с признаком', async () => {
     const onDrag = vi.fn()
     seed([item(1, { date: '2026-12-21', min: 615, room: 'r-2' }), item(2, { copy: true })])
@@ -156,7 +172,7 @@ describe('комментарий и поле «Când dorește pacientul?»', () 
 
   it('у только что положенной карточки поле открыто с прежним текстом; Enter сохраняет дверью экрана', async () => {
     const onNote = vi.fn(() => Promise.resolve(true))
-    seed([item(1, { comment: 'sună mama' })], false)
+    seed([item(1, { comment: 'sună mama' })])
     const out: Out = { dock: null }
     render(<Host onDock={(d) => { out.dock = d }} onNote={onNote} />)
     await waitFor(() => expect(chip()).toBeTruthy())
@@ -168,7 +184,8 @@ describe('комментарий и поле «Când dorește pacientul?»', () 
     fireEvent.keyDown(input, { key: 'Enter' })
     await waitFor(() => expect(document.querySelector('.dp-tray-when')).toBeNull())
     expect(onNote).toHaveBeenCalledWith(1, 'sună mama; după 10 ianuarie')
-    expect(readTray()[0]?.comment).toBe('sună mama; după 10 ianuarie')
+    expect(cards()[0]!.textContent).toContain('sună mama; după 10 ianuarie')
+    expect(localStorage.getItem('dp_tray')).not.toContain('sună')
   })
 
   it('нетронутое поле закрывается само вместе с полкой; Enter без правки ничего не шлёт; отказ оставляет поле', async () => {
