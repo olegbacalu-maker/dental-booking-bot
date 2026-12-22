@@ -21,7 +21,7 @@ from ...core.layout import msg_view, react_shell, shell_model
 from ...core.risks import denied_since, merge as merge_risks
 from ...core.visits import (SVC_PALETTE, _collect_cards, _parse_date,
                             all_status_actions, duration_refusal, earlier_able, mine, my_scope,
-                            of_doctor, service_refusal, status_actions)
+                            of_doctor, room_fields, service_refusal, status_actions)
 from . import canvas as pcanvas
 from . import chair as pchair
 from . import day as pday
@@ -633,6 +633,33 @@ async def _add_note(ndate: str, ntime: str, ndoctor: str, ntext: str,
     else:
         msg = "conflict"
     return msg
+
+
+# потолок лотка: адрес запроса и выборка `IN (…)` не растут без предела
+TRAY_MAX = 50
+
+
+async def _tray_state(ids: list[int], scope: str | None) -> dict:
+    """Что сейчас с визитами лотка «De mutat»: чужие вошедшему не называются, исчезнувшие и заметки — в `gone`."""
+    rows = [r for r in await db.appointments_by_ids(ids) if r["source"] != "note"]
+    found = {r["id"] for r in rows}
+    items = []
+    for r in rows:
+        if not mine(r, scope):
+            continue
+        st = r["starts_at"].astimezone(eng.TZ)
+        dk = r["doctor_id"] if r["doctor_id"] in eng.DOCTORS else ""
+        items.append({
+            "id": r["id"], "date": st.date().isoformat(), "time": st.strftime("%H:%M"),
+            "min": st.hour * 60 + st.minute, "dur": int(r["duration_min"] or 60),
+            "dk": dk, "doctor": r["doctor"] or "", "name": r["name"] or "—",
+            "service": r["service"] or "", "service_id": r["service_id"] or "",
+            "comment": r["comment"] or "", "pid": r["patient_id"], "status": r["status"],
+            # то же правило, что у блока канвы (`day.appt_view`): активный визит из колонки врача
+            "movable": bool(dk) and r["status"] in db.ACTIVE_STATUSES,
+            **room_fields(r),
+        })
+    return {"items": items, "gone": [i for i in ids if i not in found]}
 
 
 async def _set_comment(appt_id: int, comment: str) -> str:

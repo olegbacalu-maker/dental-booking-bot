@@ -105,6 +105,7 @@ import test_panel_model  # noqa: E402
 import test_patient_card  # noqa: E402
 import test_patients_api  # noqa: E402
 import test_appt_pick  # noqa: E402
+import test_tray  # noqa: E402
 import test_next_visit  # noqa: E402
 import test_late  # noqa: E402
 import test_paylink  # noqa: E402
@@ -561,6 +562,8 @@ SUITES = [
     ("Пациенты: поиск — номер в любом виде, слова, IDNP", test_patients_api.suite_search_forms),
     ("Запись: выбранная фиша — визит по номеру, отказы, права врача", test_appt_pick.suite_book),
     ("Запись: «Recenți» и совпадения номера и имени", test_appt_pick.suite_hints),
+    ("Лоток «De mutat»: состояние визитов полки, права врача", test_tray.suite_state),
+    ("Лоток «De mutat»: визит держит час, перенос на другой день, копия", test_tray.suite_hold),
     ("Окно визита: следующий визит — блок, место по нажатию, права врача", test_next_visit.suite_block),
     ("Окно визита: текст для WhatsApp — языки, адрес, кому кнопка", test_next_visit.suite_wa),
     ("Опоздание врача: сборка текста WhatsApp", test_late.suite_text),

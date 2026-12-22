@@ -295,6 +295,21 @@ async def day_appointments(day_start: datetime, day_end: datetime) -> list:
     )
 
 
+async def appointments_by_ids(ids: list[int]) -> list:
+    """Визиты по номерам с именем пациента — лотку «De mutat»; порядок по номеру."""
+    if not ids:
+        return []
+    marks = ",".join("?" * len(ids))
+    return await _fetch(
+        f"""SELECT a.id, a.patient_id, a.service, a.service_id, a.doctor, a.doctor_id, a.starts_at,
+                   a.duration_min, a.status, a.source, a.comment, a.room_id, p.name
+              FROM appointments a LEFT JOIN patients p ON p.id = a.patient_id
+             WHERE a.id IN ({marks})
+             ORDER BY a.id""",
+        *ids,
+    )
+
+
 async def past_by_status(start: datetime, end: datetime, statuses: tuple[str, ...]) -> list:
     """Визиты окна в перечисленных статусах — узкая выборка для списков стойки; порядок постоянный для канала."""
     marks = ",".join("?" * len(statuses))
