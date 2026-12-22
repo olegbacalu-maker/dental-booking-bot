@@ -30,6 +30,9 @@ const T = {
   noHours: 'Medicul nu are program în ziua aleasă.',
   offHour: (at: string) => `Medicul nu are program la ora ${at}.`,
   past: 'Atenție: data aleasă este în trecut.',
+  copyTitle: 'Copiere programare',
+  copyYes: 'Da, copiază',
+  copyNote: (at: string) => `Programarea de la ${at} rămâne pe loc. Copia este o programare nouă: neconfirmată, fără SMS trimis.`,
 } as const
 
 const NO_ROOMS: readonly Room[] = []
@@ -75,13 +78,15 @@ interface Props {
   step?: number | undefined
   busy: boolean
   pick?: MovePick | undefined
+  /** День экрана: карточку принесли с лотка, и строки «De la» и «La» называют день. */
+  day?: string | undefined
   onClose: () => void
   /** Минута от полуночи и кабинет, если его выбрали; без него кабинет ставит сервер. */
   onMove: (min: number, room?: string) => void
 }
 
 export function MoveDialog({ open, drag, target, fromName, toName, taken, rooms = NO_ROOMS,
-  others = NO_BLOCKS, hours, step = 5, busy, pick, onClose, onMove }: Props) {
+  others = NO_BLOCKS, hours, step = 5, busy, pick, day = '', onClose, onMove }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const dropped = `${String(Math.floor(target.min / 60)).padStart(2, '0')}:00`
   const [hourPick, setHourPick] = useState(dropped)
@@ -98,26 +103,28 @@ export function MoveDialog({ open, drag, target, fromName, toName, taken, rooms 
   /* выбор держится, пока он есть у врача: другой врач — снова как решит сервер */
   const roomPick = many && rooms.some((r) => r.id === roomChoice) ? roomChoice : ''
   const scope = roomPick ? [laneOf(taken, roomPick)] : lanesOf(taken, mainLanes(rooms))
-  const off = takenMinutes(scope, hour, drag.dur, step, drag.id)
-  const busyAt = clashLanes(scope, min, drag.dur, drag.id)
+  /* копия своему оригиналу мешает, как любой другой визит: себя исключает только перенос */
+  const self = drag.copy ? 0 : drag.id
+  const off = takenMinutes(scope, hour, drag.dur, step, self)
+  const busyAt = clashLanes(scope, min, drag.dur, self)
   /* без выбора — как решит сервер: у того же врача запись остаётся в своём
      кабинете, пока он свободен, иначе первый свободный */
   const own = target.dk === drag.dk && drag.room && rooms.some((r) => r.id === drag.room)
-    && clashLanes([laneOf(taken, drag.room)], min, drag.dur, drag.id) < 0 ? drag.room : ''
-  const room = roomPick || (own === CONTROL ? '' : own) || freeRoom(taken, mainLanes(rooms), min, drag.dur, drag.id)
+    && clashLanes([laneOf(taken, drag.room)], min, drag.dur, self) < 0 ? drag.room : ''
+  const room = roomPick || (own === CONTROL ? '' : own) || freeRoom(taken, mainLanes(rooms), min, drag.dur, self)
     || rooms[0]?.id || ''
   const shared = busyAt < 0
-    && roomShared(others.filter((it) => it.id !== drag.id), room, min, drag.dur)
+    && roomShared(others.filter((it) => it.id !== self), room, min, drag.dur)
   const nameOf = (id?: string) => {
     const name = rooms.find((r) => r.id === id)?.name
     return name ? ` · ${name}` : ''
   }
   /* основная занята, а полоса Control врача-цели свободна — выход явным нажатием */
   const ctlFree = busyAt >= 0 && roomPick !== CONTROL && rooms.some((r) => r.control)
-    && clashLanes([laneOf(taken, CONTROL)], min, drag.dur, drag.id) < 0
+    && clashLanes([laneOf(taken, CONTROL)], min, drag.dur, self) < 0
   const otherDay = !!pick && pick.date !== pick.from
   /* своё же место: сервер такой перенос принял бы и записал в летопись */
-  const same = !otherDay && sameSlot(drag, { dk: target.dk, min, ...(many ? { room } : {}) })
+  const same = !otherDay && sameSlot(drag, { dk: target.dk, min, ...(many ? { room } : {}) }, day)
   /* часы дня известны, а выбранного среди них нет — сервер ответил бы отказом */
   const noHour = !!pick && !pick.pending && !hours.includes(hourPick)
   const wait = !!pick && (pick.pending || noHour)
@@ -130,10 +137,14 @@ export function MoveDialog({ open, drag, target, fromName, toName, taken, rooms 
      кабинет — после (они же видны в полях ниже) */
   const place = (iso: string, at: number, who: string, lane: string) =>
     [dayShort(iso), hhmm(at), who].filter(Boolean).join(' · ') + lane
+  /* с лотка визит несут из другого дня: день называется в обеих строках, иначе «De la 10:00» читалось бы про сегодня */
+  const carried = !pick && !!drag.date && !!day
   const fromLine = pick ? place(pick.from, drag.min, fromName, many ? nameOf(drag.room) : '')
-    : `${fromName} · ${hhmm(drag.min)}${many ? nameOf(drag.room) : ''}`
+    : carried ? place(drag.date ?? '', drag.min, fromName, many ? nameOf(drag.room) : '')
+      : `${fromName} · ${hhmm(drag.min)}${many ? nameOf(drag.room) : ''}`
   const toLine = pick ? place(pick.date, min, toName, many ? nameOf(room) : '')
-    : `${toName} · ${hhmm(min)}${many ? nameOf(room) : ''}`
+    : carried ? place(day, min, toName, many ? nameOf(room) : '')
+      : `${toName} · ${hhmm(min)}${many ? nameOf(room) : ''}`
   /* что окно говорит, по важности: сперва то, что запирает кнопку */
   const says: { tone: 'err' | 'warn'; text: string }[] = []
   if (pick?.fail) says.push({ tone: 'err', text: pick.fail })
@@ -154,7 +165,7 @@ export function MoveDialog({ open, drag, target, fromName, toName, taken, rooms 
   return (
     <dialog ref={ref} onClose={onClose}>
       <div className="dlg-head">
-        <span>{T.title}</span>
+        <span>{drag.copy ? T.copyTitle : T.title}</span>
         <button type="button" onClick={onClose} aria-label={T.close}><Icon name="close" /></button>
       </div>
       <div className="dlg-form" aria-busy={pick?.pending || undefined}>
@@ -194,13 +205,14 @@ export function MoveDialog({ open, drag, target, fromName, toName, taken, rooms 
             {says[0] ? say(says[0]) : null}
           </div>
         ) : says.map(say)}
+        {drag.copy ? <p className="hint mv-copy">{T.copyNote(hhmm(drag.min))}</p> : null}
         {/* в окне с датой отдельной кнопки нет: Control выбирают в поле кабинета */}
         {ctlFree && !pick ? <AsControl label={T.asControl} disabled={busy} onClick={() => onMove(min, CONTROL)} /> : null}
         <div className="mv-act">
           <button type="button" className="mv-no" onClick={onClose}>{T.no}</button>
           <button type="button" onClick={() => onMove(min, roomPick || undefined)}
                   disabled={busy || busyAt >= 0 || same || wait}>
-            {T.yes}
+            {drag.copy ? T.copyYes : T.yes}
           </button>
         </div>
       </div>
