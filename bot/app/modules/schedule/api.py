@@ -12,6 +12,7 @@ from ...core.api import (api_body, api_guard, api_own_appt, api_own_doctor, api_
 from ...core.auth import PERM_PLACES, PERM_SMS, remote_notice
 from ...core.layout import msg_json, msg_view
 from ...core import lab as clab
+from ...core import license as lic
 from ...core.messages import busy_doctor_text, lab_move_text
 from ...core.visits import (_collect_cards, _parse_date, all_status_actions, mine, my_scope,
                             of_doctor, service_options, wa_late, wa_message)
@@ -167,7 +168,9 @@ async def api_tray(request: Request, ids: str = Query("")):
     if (deny := api_guard(request)) is not None:
         return deny
     nums = list(dict.fromkeys(int(x) for x in ids.split(",") if x.isdigit()))[:TRAY_MAX]
-    return msg_json(True, data=await _tray_state(nums, my_scope()))
+    # те же ворота, что закрыли бы перенос: слово — заранее, чтобы в лоток не клали то, что не поставить
+    code = lic.refuses("/api/schedule/appointments/0/move", "POST")
+    return msg_json(True, data={**await _tray_state(nums, my_scope()), "locked": msg_view(code)["text"] if code else ""})
 
 
 @router.post("/api/schedule/appointments")

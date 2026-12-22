@@ -1,11 +1,17 @@
 """Лоток «De mutat»: состояние визитов полки (`GET /api/schedule/tray`), визит на полке держит свой час, перенос и копия."""
 import json
+import pathlib
+import shutil
+import sqlite3
+import tempfile
 from datetime import timedelta
 
-from harness import Client, Result, Server, add_appt, appt_id, clinic_today, pid_by_phone
+from harness import ROOT, Client, Result, Server, _rmtree_settled, add_appt, appt_id, clinic_today, pid_by_phone
 import test_stock
 
 NO_KEY = {"ADMIN_KEY": ""}
+FIX = ROOT / "tests" / "fixtures" / "license"
+KEY_ENV = {"DENTART_LICENSE_KEYS": str(FIX / "test-key.json")}
 
 
 def _workday(ahead: int) -> str:
@@ -22,6 +28,10 @@ def _tray(c: Client, *ids) -> dict:
 
 def _item(c: Client, aid: int) -> dict:
     return next((x for x in _tray(c, aid).get("items", []) if x["id"] == aid), {})
+
+
+def _row(day: dict, aid: int) -> dict:
+    return next((x for x in day["list"] if int(x["id"]) == aid), {})
 
 
 def suite_state(res: Result) -> None:
@@ -44,6 +54,9 @@ def suite_state(res: Result) -> None:
                and it.get("service_id") == "consult", str(it))
         res.check("комментарий визита — целиком", it.get("comment"), "vrea 02.01.2027")
         res.check("фиша визита — номером", it.get("pid"), pid_by_phone(ana, "069100001"))
+        res.ok("цвет плитки — переменной темы: в памяти компьютера его нет", str(it.get("bar", "")).startswith("var(--"),
+               str(it.get("bar")))
+        res.check("запись открыта — слова отказа нет", _tray(ana, a2).get("locked"), "")
 
         st = _tray(ana, a3, a2, 999999)
         res.check("несколько номеров: порядок по номеру, исчезнувший — в `gone`",
@@ -57,11 +70,16 @@ def suite_state(res: Result) -> None:
         st = _tray(med, a2, a3)
         res.check("врач с правом «только свой журнал»: чужой визит не назван и не объявлен исчезнувшим",
                   ([x["id"] for x in st["items"]], st["gone"]), ([a3], []))
+        body = med.get(f"/api/schedule/tray?ids={a2},{a3}").body
+        res.ok("и имени чужого пациента в ответе врачу нет: лоток регистратуры на том же компьютере ему не виден",
+               "Popa Ion" not in body and "vrea 02.01.2027" not in body and "Rusu Ana" in body, body[:200])
+        res.check("регистратура после врача видит оба визита: вход врача её лоток не трогает",
+                  [x["id"] for x in _tray(ana, a2, a3)["items"]], sorted([a2, a3]))
 
         ana.post_json("/api/schedule/notes", {"date": day, "time": "15:00", "doctor": "d2", "text": "Pauză", "until": 16})
         note = next(int(r["id"]) for r in json.loads(ana.get(f"/api/schedule/day?date={day}").body)["data"]["list"]
                     if r["is_note"])
-        res.check("заметка стойки визитом не считается — в `gone`", _tray(ana, note), {"items": [], "gone": [note]})
+        res.check("заметка стойки визитом не считается — в `gone`", _tray(ana, note), {"items": [], "gone": [note], "locked": ""})
 
         ana.post_json(f"/api/schedule/appointments/{a3}/status", {"to": "cancelled", "by": "pacient"})
         it = _item(ana, a3)
@@ -97,6 +115,18 @@ def suite_hold(res: Result) -> None:
 
         # копия: запись той же фише дверью записи — услуга и длительность оригинала, остальное с нуля
         ana.post_json(f"/api/schedule/desk/call/{aid}", {"result": "ok"})
+        base = s.dir / "dental.db"
+        res.ok("исходники нашлись: картотека прогона на месте", base.is_file(), str(base))
+        con = sqlite3.connect(str(base), timeout=5)
+        try:
+            con.execute("UPDATE appointments SET reminded_day = 1, reminded_2h = 1 WHERE id = ?", (aid,))
+            con.commit()
+        finally:
+            con.close()
+        was = json.loads(ana.get(f"/api/schedule/day?date={other}").body)["data"]
+        res.ok("у оригинала отметки есть: звонок и напоминание",
+               bool(was["cards"][str(aid)].get("call")) and _row(was, aid).get("reminded") is True,
+               str((was["cards"][str(aid)].get("call"), _row(was, aid).get("reminded"))))
         r = ana.post_json("/api/schedule/appointments",
                           {"date": day, "time": "12:00", "doctor": "d2", "service": it["service_id"], "name": "",
                            "phone": "", "nophone": False, "birth": "", "pid": pid, "duration": it["dur"]})
@@ -109,6 +139,24 @@ def suite_hold(res: Result) -> None:
         res.check("копия: статус с нуля, комментария оригинала нет", (cp.get("status"), cp.get("comment")),
                   ("confirmed", ""))
         res.check("копия: отметки звонка оригинала нет", rows["cards"][str(cid)].get("call") or "", "")
+        res.check("копия: отметки напоминания оригинала нет",
+                  (_row(rows, cid).get("reminded"), _row(rows, cid).get("reminded_sms")), (False, False))
+        con = sqlite3.connect(str(base), timeout=5)
+        try:
+            flags = con.execute("SELECT reminded_day, reminded_2h, status FROM appointments WHERE id = ?", (cid,)).fetchone()
+        finally:
+            con.close()
+        res.check("копия в базе: флаги напоминаний нулевые, статус — запись", tuple(flags), (0, 0, "confirmed"))
+
+        # копия в прошедший день: обычное предупреждение двери записи; открытый визит прошлого дня лотку годится
+        past = _workday(-3)
+        r = ana.post_json("/api/schedule/appointments",
+                          {"date": past, "time": "11:00", "doctor": "d2", "service": it["service_id"], "name": "",
+                           "phone": "", "nophone": False, "birth": "", "pid": pid, "duration": it["dur"]})
+        res.check("копия в прошедший день — удача с предупреждением двери", (r.status, r.msg), (200, "ok_past"))
+        old = appt_id(ana, past, "Morari Sergiu")
+        res.check("открытый визит прошедшего дня лотку годится: его как раз переносят",
+                  [_item(ana, old).get(k) for k in ("date", "status", "movable")], [past, "confirmed", True])
         res.check("оригинал после копии на своём месте", [_item(ana, aid).get(k) for k in ("date", "time")],
                   [other, "14:30"])
 
@@ -117,3 +165,25 @@ def suite_hold(res: Result) -> None:
                f"{r.status} {r.msg} {_item(ana, aid)}")
         r = ana.post_json(f"/api/schedule/appointments/{aid}/move", {"date": day, "time": "16:00", "doctor": "d2"})
         res.check("и сервер его не переносит", (r.status, r.msg), (409, "mv_closed"))
+
+
+def suite_readonly(res: Result) -> None:
+    """Режим чтения лицензии: состояние лотка открыто и несёт слово отказа, перенос закрыт теми же воротами."""
+    d = pathlib.Path(tempfile.mkdtemp(prefix="dp_tray_ro_"))
+    try:
+        shutil.copy(FIX / "expired.json", d / "license.json")
+        with Server(dir_=d, env=KEY_ENV) as s:
+            res.ok("исходники нашлись: сервер в режиме чтения", "license: state=readonly" in
+                   s._log_path.read_text(encoding="utf-8", errors="replace"))
+            c = Client(s.url).login()
+            r = c.get("/api/schedule/tray?ids=7")
+            data = json.loads(r.body).get("data") or {}
+            res.check("состояние лотка в режиме чтения открыто", (r.status, data.get("gone")), (200, [7]))
+            res.ok("и несёт слово отказа: в лоток не кладут то, что не поставить",
+                   "regim de citire" in (data.get("locked") or ""), repr(data.get("locked")))
+            mv = c.post_json("/api/schedule/appointments/7/move", {"date": _workday(2), "time": "10:00", "doctor": "d2"})
+            res.check("перенос закрыт воротами лицензии", (mv.status, json.loads(mv.body).get("code")),
+                      (423, "license_readonly"))
+            res.check("слово лотка — слово этого отказа", data.get("locked"), json.loads(mv.body).get("text"))
+    finally:
+        _rmtree_settled(d)

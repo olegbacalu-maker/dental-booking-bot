@@ -564,6 +564,7 @@ SUITES = [
     ("Запись: «Recenți» и совпадения номера и имени", test_appt_pick.suite_hints),
     ("Лоток «De mutat»: состояние визитов полки, права врача", test_tray.suite_state),
     ("Лоток «De mutat»: визит держит час, перенос на другой день, копия", test_tray.suite_hold),
+    ("Лоток «De mutat»: режим чтения лицензии — видно, но не положить", test_tray.suite_readonly),
     ("Окно визита: следующий визит — блок, место по нажатию, права врача", test_next_visit.suite_block),
     ("Окно визита: текст для WhatsApp — языки, адрес, кому кнопка", test_next_visit.suite_wa),
     ("Опоздание врача: сборка текста WhatsApp", test_late.suite_text),

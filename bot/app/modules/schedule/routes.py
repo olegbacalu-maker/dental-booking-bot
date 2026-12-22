@@ -657,6 +657,7 @@ async def _tray_state(ids: list[int], scope: str | None) -> dict:
             "comment": r["comment"] or "", "pid": r["patient_id"], "status": r["status"],
             # то же правило, что у блока канвы (`day.appt_view`): активный визит из колонки врача
             "movable": bool(dk) and r["status"] in db.ACTIVE_STATUSES,
+            "bar": _svc_colors(r)[1],
             **room_fields(r),
         })
     return {"items": items, "gone": [i for i in ids if i not in found]}
