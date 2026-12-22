@@ -20,7 +20,7 @@ const item = (id: number, over: Partial<TrayItem> = {}): TrayItem => ({
 /* сервер называет каждый визит полки таким, какой он в лотке: спрятанных и пропавших нет */
 const named = (items: readonly TrayItem[]): TrayState => ({
   items: items.map((i) => ({ id: i.id, date: i.date, min: i.min, dur: i.dur, dk: i.dk, doctor: i.doctor, name: i.nm,
-    service: i.service, service_id: i.sid, comment: i.comment, pid: i.pid, movable: true, bar: i.bar,
+    service: i.service, service_id: i.sid, svc_ok: true, comment: i.comment, pid: i.pid, movable: true, bar: i.bar,
     ...(i.room ? { room_id: i.room } : {}) })),
   gone: [],
 })
@@ -31,18 +31,18 @@ const seed = (items: TrayItem[], pinned = true) => {
 }
 
 interface Out { dock: TrayDock | null }
-function Host({ onDock, carried = false, canTake = false, onNote = () => Promise.resolve(true), onDrag = () => {}, onTake = () => {},
+function Host({ onDock, canTake = false, onNote = () => Promise.resolve(true), onDrag = () => {}, onTake = () => {},
   onRefuse = () => {} }: {
-  onDock?: (d: TrayDock) => void; carried?: boolean; canTake?: boolean
+  onDock?: (d: TrayDock) => void; canTake?: boolean
   onNote?: (id: number, text: string) => Promise<boolean>; onDrag?: (d: Drag | null) => void; onTake?: () => void
   onRefuse?: (text: string) => void
 }) {
   const tray = useTray(0)
-  const dock = useTrayDock(tray.items.length, carried)
+  const dock = useTrayDock(tray.items.length)
   useEffect(() => { onDock?.(dock) })
   return (
     <section className="dp-react-root">
-      <TrayChip n={tray.items.length} dock={dock} />
+      <TrayChip n={tray.items.length} dock={dock} aim={canTake} onTake={onTake} />
       <TrayShelf tray={tray} dock={dock} today={TODAY} canTake={canTake} busy={false}
         onDrag={onDrag} onTake={onTake} onNote={onNote} onRefuse={onRefuse} />
     </section>
@@ -85,37 +85,73 @@ describe('полка и кнопка', () => {
     expect(localStorage.getItem('dp_tray_open')).toBeNull()
   })
 
-  it('раскрылась сама — сама и свернётся; раскрытую кнопкой таймер не трогает', async () => {
+  it('только что положили: полка сама не встаёт — кнопка отмечает число, поле «когда хочет» открывается у кнопки', async () => {
     vi.useFakeTimers()
     seed([item(1)], false)
     const out: Out = { dock: null }
     render(<Host onDock={(d) => { out.dock = d }} />)
     await act(async () => { await Promise.resolve() })
     act(() => out.dock!.show(keyOf(item(1)), false))
-    expect(cards()).toHaveLength(1)
-    act(() => { vi.advanceTimersByTime(PEEK_MS + 10) })
     expect(shelf()).toBeNull()
+    expect(chip()?.classList.contains('new')).toBe(true)
+    expect(document.querySelector('.dp-tray-when')).toBeNull()
+    act(() => { vi.advanceTimersByTime(PEEK_MS + 10) })
+    expect(chip()?.classList.contains('new')).toBe(false)
 
+    act(() => out.dock!.show(keyOf(item(1)), true))
+    expect(shelf()).toBeNull()
+    expect(document.querySelector('.dp-tray-when textarea')).toBeTruthy()
+    act(() => { vi.advanceTimersByTime(PEEK_MS + 10) })
+    expect(document.querySelector('.dp-tray-when')).toBeNull()
+    expect(localStorage.getItem('dp_tray_open')).toBeNull()
+
+    /* раскрытую кнопкой ничто не сворачивает, поле спрашивают у карточки */
     fireEvent.click(chip()!)
-    act(() => out.dock!.show(keyOf(item(1)), false))
+    act(() => out.dock!.show(keyOf(item(1)), true))
+    expect(document.querySelector('.dp-tray-when textarea')).toBeTruthy()
     act(() => { vi.advanceTimersByTime(PEEK_MS + 10) })
     expect(cards()).toHaveLength(1)
   })
 
-  it('визит в руке раскрывает полку кадром позже хвата и показывает, куда бросать; бросок — наружу', async () => {
+  it('плитка в руке: полка не встаёт, цель броска — кнопка, и при пустом лотке; бросок — наружу', async () => {
     const onTake = vi.fn()
-    const frames: FrameRequestCallback[] = []
-    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((f) => { frames.push(f); return frames.length })
     const { rerender } = render(<Host onTake={onTake} />)
-    rerender(<Host carried canTake onTake={onTake} />)
+    expect(chip()).toBeNull()
+    rerender(<Host canTake onTake={onTake} />)
     expect(shelf()).toBeNull()
-    act(() => { frames.forEach((f) => f(0)) })
-    expect(document.querySelector('.dp-tray-zone')?.textContent).toContain('Trageți aici')
+    expect(chip()?.classList.contains('aim')).toBe(true)
+    expect(chip()?.textContent).toBe('Trageți aici — pentru altă zi')
+    /* пустую полку щелчком не закрепить: первый положенный визит раскрыл бы её сам */
+    fireEvent.click(chip()!)
+    expect(localStorage.getItem('dp_tray_open')).toBeNull()
+    fireEvent.dragOver(chip()!)
+    expect(chip()?.classList.contains('over')).toBe(true)
+    fireEvent.drop(chip()!)
+    expect(onTake).toHaveBeenCalledTimes(1)
+    /* отпустили мимо или несут заметку стойки — кнопки пустого лотка нет */
+    rerender(<Host onTake={onTake} />)
+    expect(chip()).toBeNull()
+  })
+
+  it('плитка в руке, в лотке уже лежат визиты: кнопка зовёт словом и держит число, полка свёрнута', async () => {
+    seed([item(1), item(2)], false)
+    const { rerender } = render(<Host />)
+    await waitFor(() => expect(chip()?.querySelector('b')?.textContent).toBe('2'))
+    rerender(<Host canTake />)
+    expect(shelf()).toBeNull()
+    expect(chip()?.classList.contains('aim')).toBe(true)
+    expect(chip()?.textContent).toBe('Trageți aici — pentru altă zi2')
+  })
+
+  it('раскрытая полка — цель сама: на ней зона «Trageți aici», кнопка не целится', async () => {
+    const onTake = vi.fn()
+    seed([item(1)])
+    render(<Host canTake onTake={onTake} />)
+    await waitFor(() => expect(cards()).toHaveLength(1))
+    expect(chip()?.classList.contains('aim')).toBe(false)
+    expect(document.querySelector('.dp-tray-zone')?.textContent).toBe('Trageți aici')
     fireEvent.drop(shelf()!)
     expect(onTake).toHaveBeenCalledTimes(1)
-    /* отпустили мимо — полка, раскрывшаяся сама, уходит */
-    rerender(<Host onTake={onTake} />)
-    expect(shelf()).toBeNull()
   })
 
   it('запись закрыта (режим чтения): карточки видны, но с полки не уходят — экрану слово сервера', async () => {
@@ -177,8 +213,11 @@ describe('комментарий и поле «Când dorește pacientul?»', () 
     render(<Host onDock={(d) => { out.dock = d }} onNote={onNote} />)
     await waitFor(() => expect(chip()).toBeTruthy())
     act(() => out.dock!.show(keyOf(item(1)), true))
-    const input = document.querySelector<HTMLInputElement>('.dp-tray-when input')!
+    const input = document.querySelector<HTMLTextAreaElement>('.dp-tray-when textarea')!
     expect(input.value).toBe('sună mama')
+    /* дописывают в конец: курсор стоит за прежним текстом */
+    expect(document.activeElement).toBe(input)
+    expect(input.selectionStart).toBe('sună mama'.length)
     expect(input.maxLength).toBe(WHEN_MAX)
     fireEvent.change(input, { target: { value: ' sună mama; după 10 ianuarie ' } })
     fireEvent.keyDown(input, { key: 'Enter' })
@@ -202,7 +241,7 @@ describe('комментарий и поле «Când dorește pacientul?»', () 
     expect(shelf()).toBeNull()
 
     act(() => out.dock!.show(keyOf(item(1)), true))
-    const input = () => document.querySelector<HTMLInputElement>('.dp-tray-when input')!
+    const input = () => document.querySelector<HTMLTextAreaElement>('.dp-tray-when textarea')!
     fireEvent.change(input(), { target: { value: 'doar dimineața' } })
     /* набирают — таймер поле не закрывает */
     act(() => { vi.advanceTimersByTime(PEEK_MS + 10) })
@@ -213,6 +252,117 @@ describe('комментарий и поле «Când dorește pacientul?»', () 
     fireEvent.keyDown(input(), { key: 'Escape' })
     expect(document.querySelector('.dp-tray-when')).toBeNull()
     expect(onNote).toHaveBeenCalledTimes(1)
+  })
+
+  const field = () => document.querySelector<HTMLTextAreaElement>('.dp-tray-when textarea')!
+  const opened = async (it: TrayItem, onNote: (id: number, text: string) => Promise<boolean>) => {
+    seed([it])
+    const out: Out = { dock: null }
+    render(<Host onDock={(d) => { out.dock = d }} onNote={onNote} />)
+    await waitFor(() => expect(cards()).toHaveLength(1))
+    act(() => out.dock!.show(keyOf(it), true))
+    return out
+  }
+
+  it('комментарий в две строки: поле держит переносы, дописанное в конец уходит с прежними строками', async () => {
+    const TWO = 'Alergie la lidocaină\nSună după 17'
+    const onNote = vi.fn(() => Promise.resolve(true))
+    await opened(item(1, { comment: TWO }), onNote)
+    expect(field().value).toBe(TWO)
+    expect(field().rows).toBe(2)
+    /* Shift+Enter — новая строка, не сохранение */
+    fireEvent.keyDown(field(), { key: 'Enter', shiftKey: true })
+    expect(onNote).not.toHaveBeenCalled()
+    fireEvent.change(field(), { target: { value: `${TWO} joi` } })
+    fireEvent.keyDown(field(), { key: 'Enter' })
+    await waitFor(() => expect(document.querySelector('.dp-tray-when')).toBeNull())
+    expect(onNote).toHaveBeenCalledWith(1, `${TWO} joi`)
+  })
+
+  it('поле растёт до трёх строк, дальше текст листается внутри; прокрутка внутри поля его не закрывает', async () => {
+    const onNote = vi.fn(() => Promise.resolve(true))
+    await opened(item(1), onNote)
+    expect(field().rows).toBe(1)
+    fireEvent.change(field(), { target: { value: 'a\nb\nc\nd\ne' } })
+    expect(field().rows).toBe(3)
+    fireEvent.scroll(field())
+    expect(field()).toBeTruthy()
+    expect(onNote).not.toHaveBeenCalled()
+  })
+
+  it('набранное не пропадает: щелчок мимо, размер окна и прокрутка страницы сохраняют его, как Enter', async () => {
+    for (const leave of [() => fireEvent.pointerDown(document.body), () => fireEvent(window, new Event('resize')),
+      () => fireEvent.scroll(document)]) {
+      const onNote = vi.fn(() => Promise.resolve(true))
+      await opened(item(1, { comment: 'sună mama' }), onNote)
+      fireEvent.change(field(), { target: { value: 'sună mama; după 10 ianuarie ' } })
+      leave()
+      await waitFor(() => expect(document.querySelector('.dp-tray-when')).toBeNull())
+      expect(onNote).toHaveBeenCalledWith(1, 'sună mama; după 10 ianuarie')
+      expect(cards()[0]!.textContent).toContain('după 10 ianuarie')
+      cleanup()
+      localStorage.clear()
+    }
+  })
+
+  it('нетронутое поле щелчок мимо закрывает без записи; Esc набранное бросает; отказ сервера оставляет поле с текстом', async () => {
+    const onNote = vi.fn(() => Promise.resolve(false))
+    const out = await opened(item(1, { comment: 'sună mama' }), onNote)
+    fireEvent.pointerDown(document.body)
+    expect(document.querySelector('.dp-tray-when')).toBeNull()
+    expect(onNote).not.toHaveBeenCalled()
+
+    act(() => out.dock!.show(keyOf(item(1)), true))
+    fireEvent.change(field(), { target: { value: 'doar dimineața' } })
+    fireEvent.pointerDown(document.body)
+    await act(async () => { await Promise.resolve() })
+    expect(onNote).toHaveBeenCalledWith(1, 'doar dimineața')
+    expect(field().value).toBe('doar dimineața')
+    fireEvent.keyDown(field(), { key: 'Escape' })
+    expect(document.querySelector('.dp-tray-when')).toBeNull()
+    expect(onNote).toHaveBeenCalledTimes(1)
+  })
+
+  it('набрали и щёлкнули по другой карточке: текст первой сохранён, поле второй остаётся открытым', async () => {
+    let done: (ok: boolean) => void = () => {}
+    const onNote = vi.fn(() => new Promise<boolean>((r) => { done = r }))
+    seed([item(1), item(2)])
+    render(<Host onNote={onNote} />)
+    await waitFor(() => expect(cards()).toHaveLength(2))
+    const card = (id: number) => cards().find((c) => c.dataset.key === keyOf(item(id)))!
+    fireEvent.click(card(1))
+    fireEvent.change(field(), { target: { value: 'doar dimineața' } })
+    fireEvent.pointerDown(card(2))
+    fireEvent.click(card(2))
+    expect(onNote).toHaveBeenCalledWith(1, 'doar dimineața')
+    await act(async () => { done(true); await Promise.resolve() })
+    expect(field()).toBeTruthy()
+    expect(field().value).toBe('')
+    expect(card(1).textContent).toContain('doar dimineața')
+  })
+
+  it('у карточки-копии поля нет: ни само, ни по щелчку, ни с клавиатуры — пожелание не пишется в чужой визит', async () => {
+    const onNote = vi.fn(() => Promise.resolve(true))
+    const copy = item(1, { copy: true, comment: 'sună mama' })
+    await opened(copy, onNote)
+    expect(document.querySelector('.dp-tray-when')).toBeNull()
+    fireEvent.click(cards()[0]!)
+    fireEvent.keyDown(cards()[0]!, { key: 'Enter' })
+    expect(document.querySelector('.dp-tray-when')).toBeNull()
+    /* комментарий оригинала на копии виден: он подсказывает, чей это визит, но не правится */
+    expect(cards()[0]!.textContent).toContain('sună mama')
+    expect(onNote).not.toHaveBeenCalled()
+  })
+
+  it('перенос и копия одного визита лежат рядом: поле есть только у переноса', async () => {
+    seed([item(1), item(1, { copy: true, at: 2 })])
+    render(<Host />)
+    await waitFor(() => expect(cards()).toHaveLength(2))
+    const [copy, move] = [cards().find((c) => c.hasAttribute('data-copy'))!, cards().find((c) => !c.hasAttribute('data-copy'))!]
+    fireEvent.click(copy)
+    expect(document.querySelector('.dp-tray-when')).toBeNull()
+    fireEvent.click(move)
+    expect(document.querySelector('.dp-tray-when')).toBeTruthy()
   })
 
   it('щелчок по карточке открывает то же поле — дописать можно и позже', async () => {

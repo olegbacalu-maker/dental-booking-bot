@@ -2014,7 +2014,8 @@ describe('окно визита: остаётся после «Finalizat», сл
 describe('лоток «De mutat» на главной', () => {
   const HELD = { id: 55, copy: false, at: 1 }
   const NOW_55 = { id: 55, date: shift(TODAY, -1), min: 600, dur: 30, dk: 'd2', doctor: 'Dr. Ion', name: 'Rusu Maria',
-    service: 'Consultație', service_id: 'consult', comment: '', pid: 8, movable: true, bar: 'var(--green)' }
+    service: 'Consultație', service_id: 'consult', svc_ok: true, comment: '', pid: 8, movable: true,
+    bar: 'var(--green)' }
   const net = (cmd: (url: string) => Response | null = () => null) => {
     const f = vi.fn(async (url: string) => {
       const u = String(url)
@@ -2043,7 +2044,7 @@ describe('лоток «De mutat» на главной', () => {
   beforeEach(() => { localStorage.removeItem('dp_tray'); localStorage.removeItem('dp_tray_open') })
   afterEach(() => { localStorage.removeItem('dp_tray'); localStorage.removeItem('dp_tray_open'); vi.restoreAllMocks() })
 
-  it('пустой лоток сервер не спрашивает; «Mută în altă zi» кладёт визит на полку без команды', async () => {
+  it('пустой лоток сервер не спрашивает; «Mută în altă zi» кладёт визит в лоток без команды, полка сама не встаёт', async () => {
     const f = net()
     await show()
     expect(urls(f, '/schedule/tray')).toHaveLength(0)
@@ -2051,11 +2052,25 @@ describe('лоток «De mutat» на главной', () => {
     fireEvent.click(Array.from(document.querySelectorAll<HTMLElement>('.dp-cmenu button'))
       .find((x) => x.textContent?.trim() === 'Mută în altă zi') as HTMLElement)
     await waitFor(() => expect(document.querySelector('.gappt[data-appt="1"]')?.hasAttribute('data-tray')).toBe(true))
-    expect(document.querySelectorAll('.dp-tray-card')).toHaveLength(1)
+    expect(document.querySelector('.dp-tray')).toBeNull()
+    expect(document.querySelector('.dp-tray-chip b')?.textContent).toBe('1')
     expect(JSON.parse(localStorage.getItem('dp_tray')!)).toEqual([{ id: 1, copy: false, at: expect.any(Number) }])
     expect(f.mock.calls.some((c) => (c as unknown as [string, RequestInit?])[1]?.method === 'POST')).toBe(false)
     /* о лотке спрашивают отдельным адресом, канал панели тот же */
     await waitFor(() => expect(urls(f, '/schedule/tray')).toEqual(['/api/schedule/tray?ids=1']))
+  })
+
+  it('набрали в меню и щёлкнули мимо: текст уходит командой комментария, визит в лоток не кладётся', async () => {
+    const f = net()
+    await show()
+    fireEvent.contextMenu(document.querySelector('.gappt[data-appt="1"]') as HTMLElement, { clientX: 120, clientY: 140 })
+    fireEvent.change(document.querySelector('.dp-cmenu .dp-wish-line textarea') as HTMLTextAreaElement, { target: { value: 'după 10 ianuarie' } })
+    fireEvent.pointerDown(document.body)
+    await waitFor(() => expect(urls(f, '/comment')).toHaveLength(1))
+    const sent = f.mock.calls.find((c) => String(c[0]).includes('/comment')) as unknown as [string, RequestInit]
+    expect(JSON.parse(String(sent[1].body))).toEqual({ comment: 'după 10 ianuarie' })
+    expect(localStorage.getItem('dp_tray')).toBeNull()
+    expect(document.querySelector('.gappt[data-appt="1"]')?.hasAttribute('data-tray')).toBe(false)
   })
 
   it('карточку с полки ставят на сегодня: команда панели с днём экрана, состояние приезжает каналом, полка пустеет', async () => {

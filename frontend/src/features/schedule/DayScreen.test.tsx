@@ -2017,9 +2017,12 @@ describe('лоток «De mutat»', () => {
   const HELD = { id: 55, copy: false, date: '2026-09-22', min: 600, dur: 30, dk: 'd2', doctor: 'Dr. Activ Doi',
     nm: 'Rusu Maria', service: 'Consultație', sid: 'consult', comment: '', pid: 8, bar: 'var(--green)', at: 1 }
   const ONE = { id: 1, date: '2026-09-23', min: 540, dur: 60, dk: 'd2', doctor: 'Dr. Activ Doi', name: 'Ion Popa',
-    service: 'Consultație', service_id: 'consult', comment: LONG, pid: 7, movable: true, bar: 'var(--green)' }
+    service: 'Consultație', service_id: 'consult', svc_ok: true, comment: LONG, pid: 7, movable: true,
+    bar: 'var(--green)' }
+  /* услуга вне списка окна записи — та, которую дверь записи не возьмёт */
   const nowOf = (i: typeof HELD) => ({ id: i.id, date: i.date, min: i.min, dur: i.dur, dk: i.dk, doctor: i.doctor,
-    name: i.nm, service: i.service, service_id: i.sid, comment: i.comment, pid: i.pid, movable: true, bar: i.bar })
+    name: i.nm, service: i.service, service_id: i.sid, svc_ok: i.sid === 'consult', comment: i.comment, pid: i.pid,
+    movable: true, bar: i.bar })
   /* сервер называет визиты лотка; `gone` — тех, которых больше нет; `locked` — слово закрытой записи */
   const net = (items: unknown[], gone: number[] = [], locked = '') => get.mockImplementation((url: string) => (
     url.startsWith('/schedule/tray') ? Promise.resolve({ data: { items, gone, locked } }) : dayOfUrl(url)))
@@ -2031,6 +2034,7 @@ describe('лоток «De mutat»', () => {
   }
   const stored = () => JSON.parse(localStorage.getItem('dp_tray') ?? '[]') as (typeof HELD)[]
   const cards = () => Array.from(document.querySelectorAll<HTMLElement>('.dp-tray-card'))
+  const chip = () => document.querySelector<HTMLElement>('.dp-tray-chip')
   const menuBtn = (text: string) => Array.from(document.querySelectorAll<HTMLElement>('.dp-cmenu button'))
     .find((x) => x.textContent?.trim() === text) as HTMLElement
   const yes = () => document.querySelector('dialog .mv-act button:last-child') as HTMLButtonElement
@@ -2058,12 +2062,14 @@ describe('лоток «De mutat»', () => {
     post.mockResolvedValue(ok(MODEL))
     await show({ date: '2026-09-23' })
     fireEvent.contextMenu(blk(1), { clientX: 120, clientY: 140 })
-    const wish = document.querySelector('.dp-cmenu .dp-wish-line input') as HTMLInputElement
+    const wish = document.querySelector('.dp-cmenu .dp-wish-line textarea') as HTMLTextAreaElement
     expect(wish.value).toBe(LONG)
     fireEvent.change(wish, { target: { value: 'după 10 ianuarie' } })
     fireEvent.click(menuBtn('Mută în altă zi'))
     await waitFor(() => expect(blk(1).hasAttribute('data-tray')).toBe(true))
-    expect(cards().map((c) => c.querySelector('b')?.textContent)).toEqual(['Ion Popa'])
+    /* полка сама не встаёт: визит — под кнопкой с числом */
+    expect(document.querySelector('.dp-tray')).toBeNull()
+    expect(chip()?.querySelector('b')?.textContent).toBe('1')
     /* в памяти компьютера — номер визита, без имени и комментария */
     expect(Object.keys(stored()[0]!).sort()).toEqual(['at', 'copy', 'id'])
     expect(stored()[0]).toMatchObject({ id: 1, copy: false })
@@ -2074,16 +2080,20 @@ describe('лоток «De mutat»', () => {
     /* визит никуда не переехал: на сервер ушёл только комментарий */
     expect(posted('/move')).toHaveLength(0)
     expect(blk(1).getAttribute('draggable')).toBe('true')
+    fireEvent.click(chip()!)
+    expect(cards().map((c) => c.querySelector('b')?.textContent)).toEqual(['Ion Popa'])
   })
 
-  it('«Mută în altă zi» в окне визита: окно закрывается, у карточки открыто поле с прежним комментарием', async () => {
+  it('«Mută în altă zi» в окне визита: окно закрывается, у кнопки лотка открыто поле с прежним комментарием, полка свёрнута', async () => {
     net([ONE])
     await show({ date: '2026-09-23' })
     fireEvent.click(blk(1))
     await waitFor(() => expect(document.querySelector('dialog .dp-card-tray')).toBeTruthy())
     fireEvent.click(document.querySelector('dialog .dp-card-tray') as HTMLElement)
     await waitFor(() => expect(blk(1).hasAttribute('data-tray')).toBe(true))
-    expect((document.querySelector('.dp-tray-when input') as HTMLInputElement).value).toBe(LONG)
+    expect((document.querySelector('.dp-tray-when textarea') as HTMLTextAreaElement).value).toBe(LONG)
+    expect(document.querySelector('.dp-tray')).toBeNull()
+    expect(chip()?.classList.contains('new')).toBe(true)
     expect(post).not.toHaveBeenCalled()
   })
 
@@ -2092,23 +2102,56 @@ describe('лоток «De mutat»', () => {
     await show({ date: '2026-09-23' })
     fireEvent.contextMenu(blk(1), { clientX: 120, clientY: 140 })
     fireEvent.click(menuBtn('Copiază în altă zi'))
-    await waitFor(() => expect(cards()).toHaveLength(1))
+    await waitFor(() => expect(chip()?.querySelector('b')?.textContent).toBe('1'))
+    fireEvent.click(chip()!)
+    expect(cards()).toHaveLength(1)
     expect(cards()[0]?.querySelector('.cp')?.textContent).toBe('copie')
     expect(stored()[0]).toMatchObject({ id: 1, copy: true })
     expect(blk(1).hasAttribute('data-tray')).toBe(false)
     expect(document.querySelector('.dp-tray-when')).toBeNull()
   })
 
-  it('плитку бросили на полку: визит в лотке, на сервер ничего не ушло', async () => {
+  it('плитку бросили на кнопку «De mutat»: она видна и при пустом лотке; визит в лотке, полка свёрнута, на сервер ничего не ушло', async () => {
+    net([ONE])
+    await show({ date: '2026-09-23' })
+    expect(chip()).toBeNull()
+    fireEvent.dragStart(blk(1))
+    await waitFor(() => expect(chip()?.classList.contains('aim')).toBe(true))
+    expect(document.querySelector('.dp-tray')).toBeNull()
+    fireEvent.drop(chip()!)
+    await waitFor(() => expect(blk(1).hasAttribute('data-tray')).toBe(true))
+    expect(chip()?.classList.contains('aim')).toBe(false)
+    expect(chip()?.querySelector('b')?.textContent).toBe('1')
+    expect(document.querySelector('.dp-tray')).toBeNull()
+    expect(document.querySelector('.dp-tray-when textarea')).toBeTruthy()
+    expect(post).not.toHaveBeenCalled()
+    expect(document.querySelector('.mv-rows')).toBeNull()
+  })
+
+  it('плитка в руке — сетка свободна до самого низа: полки нет, бросок в последний час — перенос, а не лоток', async () => {
     net([ONE])
     await show({ date: '2026-09-23' })
     fireEvent.dragStart(blk(1))
-    await waitFor(() => expect(document.querySelector('.dp-tray-zone')).toBeTruthy())
-    fireEvent.drop(document.querySelector('.dp-tray') as HTMLElement)
-    await waitFor(() => expect(blk(1).hasAttribute('data-tray')).toBe(true))
-    expect(cards()).toHaveLength(1)
-    expect(post).not.toHaveBeenCalled()
-    expect(document.querySelector('.mv-rows')).toBeNull()
+    await waitFor(() => expect(chip()?.classList.contains('aim')).toBe(true))
+    expect(document.querySelector('.dp-tray')).toBeNull()
+    /* последний открытый час сетки, вторая его половина */
+    const last = 100 + (HOURS.length - 1) * 40 + 21
+    dropAt(colOf('d3'), 'dragover', last)
+    dropAt(colOf('d3'), 'drop', last)
+    await waitFor(() => expect(document.querySelector('.mv-rows')).toBeTruthy())
+    expect(Array.from(document.querySelectorAll('.mv-rows b')).map((x) => x.textContent).join(' ')).toContain('12:')
+    expect(localStorage.getItem('dp_tray')).toBeNull()
+    expect(blk(1).hasAttribute('data-tray')).toBe(false)
+  })
+
+  it('заметку стойки несут: кнопка пустого лотка не появляется', async () => {
+    await show({ date: '2026-09-23' })
+    const note = document.querySelector('.gridbody .gnote[draggable="true"]') as HTMLElement
+    expect(note).toBeTruthy()
+    fireEvent.dragStart(note)
+    await act(async () => { await Promise.resolve() })
+    expect(chip()).toBeNull()
+    expect(document.querySelector('.dp-tray')).toBeNull()
   })
 
   it('карточку с полки бросили в сетку другого дня: окно называет оба дня, перенос — прежней дверью, полка пустеет', async () => {
@@ -2140,6 +2183,32 @@ describe('лоток «De mutat»', () => {
       birth: '', duration: 30, pid: 8 }))
     await waitFor(() => expect(localStorage.getItem('dp_tray')).toBeNull())
     expect(posted('/move')).toHaveLength(0)
+  })
+
+  it('копия визита, чью услугу дверь записи не возьмёт: окно называет причину и ждёт выбора услуги', async () => {
+    seed([{ ...HELD, copy: true, sid: '', service: 'Proteză veche' }])
+    post.mockResolvedValue(ok(MODEL))
+    await show({ date: '2026-09-23' })
+    await carry(141)
+    const pick = document.querySelector('dialog .mv-svc select') as HTMLSelectElement
+    expect(document.querySelector('dialog .mv-svc-why')?.textContent).toContain('„Proteză veche”')
+    expect(Array.from(pick.options).map((o) => o.value)).toEqual(['', 'consult', 'pain'])
+    expect(yes().disabled).toBe(true)
+    fireEvent.change(pick, { target: { value: 'pain' } })
+    expect(yes().disabled).toBe(false)
+    fireEvent.click(yes())
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments?date=2026-09-23', {
+      date: '2026-09-23', time: '10:00', doctor: 'd2', service: 'pain', name: '', phone: '', nophone: false,
+      birth: '', duration: 30, pid: 8 }))
+    await waitFor(() => expect(localStorage.getItem('dp_tray')).toBeNull())
+  })
+
+  it('перенос того же визита и копия с услугой журнала услугу не спрашивают', async () => {
+    seed([{ ...HELD, sid: '', service: 'Proteză veche' }])
+    await show({ date: '2026-09-23' })
+    await carry(141)
+    expect(document.querySelector('dialog .mv-svc')).toBeNull()
+    expect(yes().disabled).toBe(false)
   })
 
   it('отказ «ocupat» оставляет карточку на полке; «визита больше нет» — снимает', async () => {
@@ -2181,13 +2250,54 @@ describe('лоток «De mutat»', () => {
     expect(posted('/comment')).toHaveLength(0)
   })
 
+  it('набрали в меню и щёлкнули мимо: текст сохранён комментарием, визит в лоток не ушёл', async () => {
+    post.mockResolvedValue(ok(MODEL))
+    await show({ date: '2026-09-23' })
+    fireEvent.contextMenu(blk(1), { clientX: 120, clientY: 140 })
+    fireEvent.change(document.querySelector('.dp-cmenu .dp-wish-line textarea') as HTMLTextAreaElement,
+      { target: { value: `${LONG}; după 10 ianuarie` } })
+    fireEvent.pointerDown(document.body)
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments/1/comment?date=2026-09-23',
+      { comment: `${LONG}; după 10 ianuarie` }))
+    expect(posted('/comment')).toHaveLength(1)
+    expect(stored()).toEqual([])
+    expect(blk(1).hasAttribute('data-tray')).toBe(false)
+    /* Esc набранное бросает */
+    post.mockClear()
+    fireEvent.contextMenu(blk(1), { clientX: 120, clientY: 140 })
+    fireEvent.change(document.querySelector('.dp-cmenu .dp-wish-line textarea') as HTMLTextAreaElement, { target: { value: 'joi' } })
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await act(async () => { await Promise.resolve() })
+    expect(posted('/comment')).toHaveLength(0)
+  })
+
+  it('набрали, щёлкнули мимо и ушли на другой день: поздний ответ команды новый день не подменяет', async () => {
+    let done: (r: ApiResult<DayModel>) => void = () => {}
+    post.mockReturnValue(new Promise<ApiResult<DayModel>>((r) => { done = r }))
+    net([])
+    const { router } = await show({ date: '2026-09-23' })
+    fireEvent.contextMenu(blk(1), { clientX: 120, clientY: 140 })
+    fireEvent.change(document.querySelector('.dp-cmenu .dp-wish-line textarea') as HTMLTextAreaElement, { target: { value: 'joi' } })
+    fireEvent.pointerDown(document.body)
+    await waitFor(() => expect(posted('/comment')).toHaveLength(1))
+    await act(async () => { await router.navigate('/admin/all?date=2026-09-24') })
+    await waitFor(() => expect(dayLabel()).toContain('2026-09-24'))
+    await act(async () => {
+      done({ ...ok({ ...MODEL, date: '2026-09-23', day_label: 'Zi 2026-09-23', day_long: 'Zi 2026-09-23' }), text: 'Comentariu salvat' })
+      await Promise.resolve()
+    })
+    expect(dayLabel()).toContain('2026-09-24')
+    /* слово сервера о сохранённом — на экране и на новом дне */
+    expect(document.querySelector('.toastbox')?.textContent).toContain('Comentariu salvat')
+  })
+
   it('режим чтения: лежащее в лотке видно, а положить нельзя ни из меню, ни из окна визита — со словом сервера', async () => {
     seed([HELD])
     net([nowOf(HELD)], [], 'Programul este în regim de citire.')
     await show({ date: '2026-09-23' })
     await waitFor(() => expect(cards()).toHaveLength(1))
     fireEvent.contextMenu(blk(1), { clientX: 120, clientY: 140 })
-    fireEvent.change(document.querySelector('.dp-cmenu .dp-wish-line input') as HTMLInputElement, { target: { value: 'joi' } })
+    fireEvent.change(document.querySelector('.dp-cmenu .dp-wish-line textarea') as HTMLTextAreaElement, { target: { value: 'joi' } })
     await waitFor(() => { fireEvent.click(menuBtn('Mută în altă zi')); expect(document.querySelector('.toastbox')).toBeTruthy() })
     expect(document.querySelector('.toastbox')?.textContent).toContain('regim de citire')
     expect(stored().map((i) => i.id)).toEqual([55])

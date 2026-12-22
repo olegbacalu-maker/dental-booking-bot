@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { hideDialog, showDialog } from '../patients/card/dialog'
+import { svcLabel, type FormService } from './day'
 import { HourSelect, MinPick } from './MinPick'
 import { clashLanes, CONTROL, freeRoom, hhmm, laneOf, lanesOf, mainLanes, roomShared, sameSlot, type Drag, type Occupies,
   type Room, type Target } from './move'
@@ -32,6 +33,10 @@ const T = {
   past: 'Atenție: data aleasă este în trecut.',
   copyTitle: 'Copiere programare',
   copyYes: 'Da, copiază',
+  svc: 'Procedură',
+  svcPick: 'alegeți procedura',
+  svcGone: (was: string) => (was ? `Procedura „${was}” nu mai este în lista de programări — alegeți alta pentru copie.`
+    : 'Programarea nu are o procedură din listă — alegeți una pentru copie.'),
   copyNote: (at: string) => `Programarea de la ${at} rămâne pe loc. Copia este o programare nouă: neconfirmată, fără SMS trimis.`,
 } as const
 
@@ -81,13 +86,16 @@ interface Props {
   /** День экрана: карточку принесли с лотка, и строки «De la» и «La» называют день. */
   day?: string | undefined
   onClose: () => void
-  /** Минута от полуночи и кабинет, если его выбрали; без него кабинет ставит сервер. */
-  onMove: (min: number, room?: string) => void
+  /** Копии нужна другая услуга: услугу оригинала (`was`) дверь записи не возьмёт. */
+  service?: { was: string; list: readonly FormService[] } | undefined
+  /** Минута от полуночи, кабинет, если его выбрали (без него ставит сервер), и услуга, если её выбирали. */
+  onMove: (min: number, room?: string, service?: string) => void
 }
 
 export function MoveDialog({ open, drag, target, fromName, toName, taken, rooms = NO_ROOMS,
-  others = NO_BLOCKS, hours, step = 5, busy, pick, day = '', onClose, onMove }: Props) {
+  others = NO_BLOCKS, hours, step = 5, busy, pick, day = '', service, onClose, onMove }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
+  const [svc, setSvc] = useState('')
   const dropped = `${String(Math.floor(target.min / 60)).padStart(2, '0')}:00`
   const [hourPick, setHourPick] = useState(dropped)
   const [minute, setMinute] = useState(target.min % 60)
@@ -205,13 +213,23 @@ export function MoveDialog({ open, drag, target, fromName, toName, taken, rooms 
             {says[0] ? say(says[0]) : null}
           </div>
         ) : says.map(say)}
+        {service ? (
+          <label className="dlab mv-svc">{T.svc}
+            <select value={svc} required onChange={(e) => setSvc(e.target.value)}>
+              <option value="">{T.svcPick}</option>
+              {service.list.map((x) => <option key={x.id} value={x.id}>{svcLabel(x)}</option>)}
+            </select>
+          </label>
+        ) : null}
+        {service ? <p className="hint mv-copy mv-svc-why">{T.svcGone(service.was)}</p> : null}
         {drag.copy ? <p className="hint mv-copy">{T.copyNote(hhmm(drag.min))}</p> : null}
         {/* в окне с датой отдельной кнопки нет: Control выбирают в поле кабинета */}
         {ctlFree && !pick ? <AsControl label={T.asControl} disabled={busy} onClick={() => onMove(min, CONTROL)} /> : null}
         <div className="mv-act">
           <button type="button" className="mv-no" onClick={onClose}>{T.no}</button>
-          <button type="button" onClick={() => onMove(min, roomPick || undefined)}
-                  disabled={busy || busyAt >= 0 || same || wait}>
+          <button type="button"
+                  onClick={() => (service ? onMove(min, roomPick || undefined, svc) : onMove(min, roomPick || undefined))}
+                  disabled={busy || busyAt >= 0 || same || wait || (!!service && !svc)}>
             {drag.copy ? T.copyYes : T.yes}
           </button>
         </div>

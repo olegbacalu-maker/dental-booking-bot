@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { AppLink } from '../../components/AppLink'
 import { when, whenAct } from '../../components/confirm'
 import { Icon } from '../../components/Icon'
@@ -6,7 +6,7 @@ import { placeMenu, useMenuDismiss } from '../../components/menu'
 import { splitActions } from './CardDialog'
 import type { StatusAction, VisitCardView } from './day'
 import { CALL_WORDS, type CallResult } from './desk'
-import { T as TRAY, WhenField } from './TrayShelf'
+import { T as TRAY, WhenField, whenRows } from './TrayShelf'
 
 /* Меню правой кнопки по записи; не единственный путь — то же есть в окне визита (касание, клавиатура).
    Кнопки исхода и вопросы — с сервера той же матрицей, что у окна: свой список разошёлся бы молча. */
@@ -34,6 +34,8 @@ interface Props {
   onMoveDay?: ((text?: string) => void) | undefined
   /** «Copiază în altă zi»: в лоток ложится копия, визит остаётся как был. */
   onCopyDay?: (() => void) | undefined
+  /** Меню закрыли мимо, а в поле под «Mută în altă zi» дописано: текст уходит комментарием, визит остаётся на месте. */
+  onWish?: ((text: string) => void) | undefined
   /** Меню уходит: родитель держит его ещё ступень, вид — класс `out`. */
   leaving?: boolean | undefined
 }
@@ -41,15 +43,31 @@ interface Props {
 const WIDTH = 240
 /* строка на экране 33,5 px: оценка ниже настоящей высоты выпускала длинное меню за низ окна */
 const ROW = 34
-const WISH = 34
+/* поле (30 + 4) и подпись над ним (14 + 5) */
+const WISH = 53
+/* строка поля сверх первой: `line-height` текста в `.dp-wish-line` */
+const WISH_LINE = 18
 
-export function CardMenu({ at, card, actions, busy, onStatus, onCall, onClose, onMoveDay, onCopyDay,
+export function CardMenu({ at, card, actions, busy, onStatus, onCall, onClose, onMoveDay, onCopyDay, onWish,
   leaving = false }: Props) {
   const ref = useRef<HTMLDivElement>(null)
-  useMenuDismiss(ref, onClose)
   const [wish, setWish] = useState(card.comment)
+  const sent = useRef(false)
   /* дописанное уходит дверью комментария; нетронутое поле комментарий не трогает */
-  const moveDay = (text: string) => onMoveDay?.(text.trim() !== card.comment.trim() ? text.trim() : undefined)
+  const moveDay = (text: string) => {
+    sent.current = true
+    onMoveDay?.(text.trim() !== card.comment.trim() ? text.trim() : undefined)
+  }
+  /* щелчок мимо, прокрутка и размер окна набранное сохраняют; бросает его только Esc */
+  const leave = useCallback(() => {
+    const text = wish.trim()
+    if (!leaving && !sent.current && text !== card.comment.trim()) {
+      sent.current = true
+      onWish?.(text)
+    }
+    onClose()
+  }, [wish, card.comment, leaving, onWish, onClose])
+  useMenuDismiss(ref, leave, onClose)
   const fisa = card.pid !== null
   const { steps, neg, reopen } = splitActions(actions)
   const calls: { result: CallResult; label: string; icon: 'check' | 'phone-off' | 'undo' }[] =
@@ -63,7 +81,8 @@ export function CardMenu({ at, card, actions, busy, onStatus, onCall, onClose, o
   /* фиша и одонтограмма — два пункта под чертой; звонок — своей группой под исходами */
   const height = 40 + actions.length * ROW + (neg.length && steps.length ? 9 : 0)
     + (calls.length ? ROW * calls.length + 9 : 0)
-    + (onMoveDay ? ROW + WISH : 0) + (onCopyDay ? ROW : 0) + (onMoveDay || onCopyDay ? 9 : 0)
+    + (onMoveDay ? ROW + WISH + (whenRows(card.comment) - 1) * WISH_LINE : 0) + (onCopyDay ? ROW : 0)
+    + (onMoveDay || onCopyDay ? 9 : 0)
     + (fisa ? ROW * 2 + 9 : 0) + 12
   const { left, top } = placeMenu(at.x, at.y, WIDTH, height)
   return (

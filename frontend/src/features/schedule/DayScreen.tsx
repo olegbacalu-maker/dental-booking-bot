@@ -181,6 +181,8 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   const fullSlot = useFullSlot()
   const fullWide = useFullWide()
 
+  const shownDay = useRef('')
+  useEffect(() => { shownDay.current = state.status === 'ready' ? state.data.date : '' })
   /* Одно действие на все формы и диалоги: удача подменяет день и показывает
      плашку сервера, отказ — только плашку. Возвращает «получилось ли», чтобы
      диалог закрывался лишь на удаче. */
@@ -189,7 +191,8 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
     setBusy(true)
     try {
       const r = await run()
-      replace(r.data)
+      /* ответ команды прежнего дня, пришедший после перехода на другой, новый день не подменяет */
+      if (!shownDay.current || r.data.date === shownDay.current) replace(r.data)
       if (r.text) setToast({ tone: r.tone, text: r.text })
       return true
     } catch (e) {
@@ -212,7 +215,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   const shown = state.status === 'ready' ? state.data.date : ''
   /* лоток спрашивает сервер заново с каждым свежим днём: место и комментарий визита могли смениться */
   const tray = useTray(state.status === 'ready' ? state.data : null, (text) => setToast({ tone: 'err', text }))
-  const dock = useTrayDock(tray.items.length, drag !== null)
+  const dock = useTrayDock(tray.items.length)
 
   const onDrop = useCallback((t: Target) => {
     setHover('')
@@ -379,13 +382,21 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
     dock.show(keyOf(it), asks)
     return true
   }
+  /* в руке плитка этого дня — её можно положить в лоток; заметку стойки и карточку с полки — нет */
+  const canTake = drag !== null && !drag.date && canvasAppt(m.canvas, drag.id) !== null
+  const takeDrag = () => {
+    const d = drag
+    setDrag(null)
+    setHover('')
+    if (d) toTray(d.id, false, true)
+  }
   const trayNote = async (id: number, text: string) => {
     const ok = await act(() => day.comment(at, doctor, tile, id, text))
     if (ok) tray.note(id, text)
     return ok
   }
   /* карточку лотка поставили: перенос — прежней дверью, копия — дверью записи с фишей оригинала */
-  const place = (d: Drag, t: Target, min: number, room: string | undefined, item: TrayItem | undefined) => {
+  const place = (d: Drag, t: Target, min: number, room: string | undefined, item: TrayItem | undefined, svc?: string) => {
     const where = { date: m.date, time: hhmm(min), doctor: t.dk, ...(room ? { room } : {}) }
     const key = item ? keyOf(item) : ''
     /* визита больше нет или он закрыт — карточке на полке делать нечего */
@@ -394,7 +405,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
       if (key && (code === 'mv_gone' || code === 'mv_closed' || code === 'pick_gone')) tray.remove(key)
     }
     const run = d.copy && item
-      ? () => day.add(at, doctor, tile, { ...where, service: item.sid, name: '', phone: '', nophone: false, birth: '',
+      ? () => day.add(at, doctor, tile, { ...where, service: svc ?? item.sid, name: '', phone: '', nophone: false, birth: '',
         duration: d.dur, ...(item.pid !== null ? { pid: item.pid } : {}) })
       : () => day.move(at, doctor, tile, d.id, where)
     void act(run, fail).then((ok) => {
@@ -543,18 +554,13 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                     onNote={openNote}
                     drag={drag} hover={hover} onDrag={setDrag} onHover={setHover} onDrop={onDrop}
                     fresh={NO_FRESH} facts={peek ? undefined : m.extras} refit={fullSlot} row="day"
-                    held={tray.held} tray={tray.items.length ? <TrayChip n={tray.items.length} dock={dock} /> : null}
+                    held={tray.held} shelf={dock.open}
+                    tray={tray.items.length || canTake
+                      ? <TrayChip n={tray.items.length} dock={dock} aim={canTake} onTake={takeDrag} /> : null}
                     {...(part ? { emptyWord: T.noneShown } : {})} />
       </div>
-      <TrayShelf tray={tray} dock={dock} today={m.form?.birth_max ?? ''} busy={busy}
-                 canTake={drag !== null && !drag.date && canvasAppt(m.canvas, drag.id) !== null}
-                 onDrag={(d) => { setDrag(d); if (!d) setHover('') }}
-                 onTake={() => {
-                   const d = drag
-                   setDrag(null)
-                   setHover('')
-                   if (d) toTray(d.id, false, true)
-                 }}
+      <TrayShelf tray={tray} dock={dock} today={m.form?.birth_max ?? ''} busy={busy} canTake={canTake}
+                 onDrag={(d) => { setDrag(d); if (!d) setHover('') }} onTake={takeDrag}
                  onNote={trayNote} onRefuse={(text) => setToast({ tone: 'err', text })} />
       <p className="hint dp-dayhint">
         <b>{T.hintFree}</b> — {T.hintFreeT} · <b>{T.hintAppt}</b> — {T.hintApptT} · {T.hintDrag}
@@ -596,6 +602,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                       setMenu(null)
                       if (toTray(id, false, text === undefined) && text !== undefined) void trayNote(id, text)
                     } : undefined}
+                    onWish={(text) => { void trayNote(menuL.shown!.id, text) }}
                     onCopyDay={menuCard.pid !== null && canvasAppt(m.canvas, menuL.shown.id) ? () => {
                       const id = menuL.shown!.id
                       setMenu(null)
@@ -659,11 +666,13 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                       hours={canvasOpenHours(m.canvas, moveL.shown.target.dk)}
                       rooms={canvasRooms(m.canvas, moveL.shown.target.dk)}
                       others={canvasOthers(m.canvas, moveL.shown.target.dk)}
+                      service={moveL.shown.drag.copy && moveL.shown.item?.pickSvc
+                        ? { was: moveL.shown.item.service, list: m.form?.services ?? [] } : undefined}
                       onClose={() => setMove(null)}
-                      onMove={(min, room) => {
+                      onMove={(min, room, svc) => {
                         const { drag: d, target: t, item } = moveL.shown!
                         setMove(null)
-                        if (d.date) place(d, t, min, room, item)
+                        if (d.date) place(d, t, min, room, item, svc)
                         else {
                           void act(() => day.move(at, doctor, tile, d.id,
                             { date: m.date, time: hhmm(min), doctor: t.dk, ...(room ? { room } : {}) }))

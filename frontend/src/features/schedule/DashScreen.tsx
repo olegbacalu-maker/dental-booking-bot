@@ -156,7 +156,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
     { hold: () => flying.current || dragging.current, seed })
   /* лоток «De mutat» — состояние компьютера: в канал не едет, сервер спрашивается с каждым новым конвертом */
   const tray = useTray(state.data ?? null, (text) => setToast({ tone: 'err', text }))
-  const dock = useTrayDock(tray.items.length, drag !== null)
+  const dock = useTrayDock(tray.items.length)
   /* автоповтор отказа — тот же `retry`; таймер на смене признака, а не интервал: повтор гасит признак и таймер,
      два повтора внахлёст невозможны */
   const down = state.status === 'failed' || state.status === 'stopped'
@@ -432,13 +432,21 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
     dock.show(keyOf(it), asks)
     return true
   }
+  /* в руке плитка этого дня — её можно положить в лоток; заметку стойки и карточку с полки — нет */
+  const canTake = drag !== null && !drag.date && findAppt(d, drag.id) !== null
+  const takeDrag = () => {
+    const what = drag
+    startDrag(null)
+    setHover('')
+    if (what) toTray(what.id, false, true)
+  }
   const trayNote = async (id: number, text: string) => {
     const ok = await act(() => dash.comment(d.date, id, text))
     if (ok) tray.note(id, text)
     return ok
   }
   /* карточку лотка поставили: перенос — прежней дверью, копия — дверью записи с фишей оригинала */
-  const place = (what: Drag, to: Target, min: number, room: string | undefined, item: TrayItem | undefined) => {
+  const place = (what: Drag, to: Target, min: number, room: string | undefined, item: TrayItem | undefined, svc?: string) => {
     const where = { date: d.date, time: hhmm(min), doctor: to.dk, ...(room ? { room } : {}) }
     const key = item ? keyOf(item) : ''
     /* визита больше нет или он закрыт — карточке на полке делать нечего */
@@ -447,7 +455,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
       if (key && (code === 'mv_gone' || code === 'mv_closed' || code === 'pick_gone')) tray.remove(key)
     }
     const run = what.copy && item
-      ? () => dash.add(d.date, { ...where, service: item.sid, name: '', phone: '', nophone: false, birth: '',
+      ? () => dash.add(d.date, { ...where, service: svc ?? item.sid, name: '', phone: '', nophone: false, birth: '',
         duration: what.dur, ...(item.pid !== null ? { pid: item.pid } : {}) })
       : () => dash.move(d.date, what.id, where)
     void act(run, fail).then((ok) => { if (ok && key) tray.remove(key) })
@@ -470,7 +478,9 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
             onNote={(id) => openNoteById(d, id)}
             drag={drag} hover={hover} onDrag={startDrag} onHover={setHover}
             onDrop={onDrop} fresh={fresh} moved={moved} vin={vin} row="dash" rowSlot={rowSlot}
-            held={tray.held} tray={tray.items.length ? <TrayChip n={tray.items.length} dock={dock} /> : null} />
+            held={tray.held} shelf={dock.open}
+            tray={tray.items.length || canTake
+              ? <TrayChip n={tray.items.length} dock={dock} aim={canTake} onTake={takeDrag} /> : null} />
         </div>
         <div className="rail" ref={rail}>
           <DashRail minical={d.minical} agenda={d.agenda} canvas={d.canvas}
@@ -485,15 +495,8 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
             onPlaces={refresh} placesHash={hash} placesAsk={placesAsk} />
         </div>
       </div>
-      <TrayShelf tray={tray} dock={dock} today={d.slotform.birth_max} busy={busy}
-        canTake={drag !== null && !drag.date && findAppt(d, drag.id) !== null}
-        onDrag={(what) => { startDrag(what); if (!what) setHover('') }}
-        onTake={() => {
-          const what = drag
-          startDrag(null)
-          setHover('')
-          if (what) toTray(what.id, false, true)
-        }}
+      <TrayShelf tray={tray} dock={dock} today={d.slotform.birth_max} busy={busy} canTake={canTake}
+        onDrag={(what) => { startDrag(what); if (!what) setHover('') }} onTake={takeDrag}
         onNote={trayNote} onRefuse={(text) => setToast({ tone: 'err', text })} />
 
       {menuL.shown !== null && menuCard && (
@@ -510,6 +513,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
             setMenu(null)
             if (toTray(id, false, text === undefined) && text !== undefined) void trayNote(id, text)
           } : undefined}
+          onWish={(text) => { void trayNote(menuL.shown!.id, text) }}
           onCopyDay={menuCard.pid !== null && findAppt(d, menuL.shown.id) ? () => {
             const id = menuL.shown!.id
             setMenu(null)
@@ -589,12 +593,14 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
           hours={canvasOpenHours(d.canvas, moveL.shown.target.dk)}
           rooms={canvasRooms(d.canvas, moveL.shown.target.dk)}
           others={canvasOthers(d.canvas, moveL.shown.target.dk)}
+          service={moveL.shown.drag.copy && moveL.shown.item?.pickSvc
+            ? { was: moveL.shown.item.service, list: d.slotform.services } : undefined}
           onClose={() => setMove(null)}
-          onMove={(min, room) => {
+          onMove={(min, room, svc) => {
             /* окно закрывается до ответа: набранного нет, ответ — сам блок, переехавший или оставшийся */
             const { drag: what, target: to, item } = moveL.shown!
             setMove(null)
-            if (what.date) place(what, to, min, room, item)
+            if (what.date) place(what, to, min, room, item, svc)
             else {
               void act(() => dash.move(d.date, what.id,
                 { date: d.date, time: hhmm(min), doctor: to.dk, ...(room ? { room } : {}) }))

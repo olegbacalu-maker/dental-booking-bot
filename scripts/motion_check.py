@@ -322,6 +322,17 @@ WIN = ("() => { const d = Array.from(document.querySelectorAll('dialog:not(.dp-a
        " const from = up ? up.effect.getKeyframes()[0].transform : '';"
        " return [Math.round(a(cs.transform) * 1000) / 1000, Number(cs.opacity), d.open ? 1 : 0,"
        " to ? Math.round(a(to) * 1000) / 1000 : null, from ? Math.round(a(from) * 1000) / 1000 : null]; }")
+# Пока плитка в руке: полки нет, кнопка «De mutat» зовёт бросить, а у видимого низа сетки под курсором — сетка.
+# Прежняя полка (60 px во всю ширину сетки) закрывала от 60 000 px².
+AIM_COVER = 12000
+AIM_JS = ("(() => { const g = document.querySelector('.gridbody').getBoundingClientRect();"
+          " const c = document.querySelector('.dp-tray-chip.aim'); const r = c ? c.getBoundingClientRect() : null;"
+          " const bar = document.querySelector('.grow-bar'); const low = Math.min(g.bottom, innerHeight - (bar ? bar.offsetHeight : 0)) - 6;"
+          " const el = document.elementFromPoint(g.left + 90, low);"
+          " const w = r ? Math.max(0, Math.min(r.right, g.right) - Math.max(r.left, g.left)) : 0;"
+          " const h = r ? Math.max(0, Math.min(r.bottom, g.bottom) - Math.max(r.top, g.top)) : 0;"
+          " return JSON.stringify({ shelf: !!document.querySelector('.dp-tray'), aim: !!r && r.height >= 22 && r.width > 100,"
+          " cover: Math.round(w * h), low: !!el && !!el.closest('.gridbody') && !el.closest('.dp-tray-chip') }) })()")
 # Что видит обработчик блока в миг хвата: сдвиг блока от места раскладки, пометки канвы и источника.
 GRAB = ("window.__ds = null; document.addEventListener('dragstart', (e) => { const t = e.target.closest('.gappt');"
         " const r = t.getBoundingClientRect(); let top = 0, n = t;"
@@ -1220,6 +1231,10 @@ class Run:
                                      " drop: g ? getComputedStyle(g).animationName : '', at: g ? g.dataset.at : '' }) })()"))
             self.ok(mid["src"] and mid["op"] < 0.5, f"перенос: блок на старом месте бледнеет, пока его несут (opacity {mid['op']})")
             self.ok(mid["drop"] == "g-droppulse" and bool(mid["at"]), f"перенос: место броска светится ({mid['drop']}, {mid['at']})")
+            aim = json.loads(self.js(AIM_JS))
+            self.ok(not aim["shelf"] and aim["aim"], f"перенос: полка «De mutat» сама не встаёт, цель броска — её кнопка ({aim})")
+            self.ok(aim["low"] and aim["cover"] <= AIM_COVER,
+                    f"перенос: низ сетки свободен для броска, кнопка закрывает не больше {AIM_COVER} px² ({aim})")
             if data is not None:
                 m("Input.dispatchDragEvent", type="drop", x=px, y=ty, data=data)
             m("Input.dispatchMouseEvent", type="mouseReleased", x=px, y=ty, button="left", clickCount=1)
@@ -3660,6 +3675,10 @@ PAIRS = [
     ("tile", "зубчик проявляется и без движения", {"css": ".gappt .apact.on-hov{transition:opacity .15s ease !important}"}),
     ("tile", "место под зубчик берётся при наведении", {"css": ".gappt[data-hov]:not(.slim) b{padding-right:38px !important}"
                                                         ".gappt[data-hov]{height:calc(var(--cell) * .8) !important}"}),
+    ("tile", "цель броска «De mutat» накрывает низ сетки, как прежняя полка",
+     {"css": ".dp-tray-chip.aim{position:fixed !important;left:0 !important;right:0 !important;bottom:0 !important;"
+             "height:60px !important}"}),
+    ("tile", "кнопка «De mutat» не зовёт бросить", {"css": ".dp-tray-chip.aim{display:none !important}"}),
     ("tile", "окно не сворачивается в блок", {"css": "dialog[data-grow]:not([open]){transform:none !important}"}),
     ("tile", "окно уходит без своего перехода", {"css": "dialog[data-grow]:not([open]){transition:transform var(--dur-fast) ease !important}"}),
     ("tile", "клиенту сказано «движения нет»", {"js": "(() => { const real = window.matchMedia.bind(window);"

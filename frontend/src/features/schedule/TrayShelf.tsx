@@ -9,15 +9,15 @@ import {
   type Tray, type TrayItem,
 } from './tray'
 
-/* Полка «De mutat» внизу сетки, кнопка свёрнутой полки, список «Toate» и поле «Când dorește pacientul?».
+/* Полка «De mutat» под сеткой, её кнопка (она же цель броска «в лоток»), список «Toate» и поле «Când dorește pacientul?».
    Положить визит на новое место — тем же броском и тем же окном, что перенос внутри дня. */
 export const T = {
   name: 'De mutat',
   tag: 'copie',
   comment: 'Comentariu',
   drop: 'Trageți aici',
-  dropEmpty: 'Trageți aici — programarea rămâne la ora ei până o puneți în altă zi',
-  empty: 'Nimic de mutat. Trageți aici o programare sau alegeți „Mută în altă zi” din meniul ei.',
+  aim: 'Trageți aici — pentru altă zi',
+  aimTip: 'Programarea rămâne la ora ei până o puneți în altă zi',
   all: 'Toate',
   clear: 'Golește',
   clearAsk: 'Scoateți toate programările din lista „De mutat”?',
@@ -40,8 +40,8 @@ export const T = {
   when: 'Când dorește pacientul?',
   optional: 'opțional',
   whenHolder: 'ex.: după 10 ianuarie, doar dimineața',
-  whenLine: 'când dorește pacientul?',
-  whenHint: 'Enter — salvează · Esc — închide. Rămâne în comentariul programării.',
+  whenLine: 'ex.: după 10 ianuarie',
+  whenHint: 'Enter — salvează · Shift+Enter — rând nou · Esc — închide. Rămâne în comentariul programării.',
   moveOther: 'Mută în altă zi',
   copyOther: 'Copiază în altă zi',
   moveOtherTip: 'Programarea rămâne la ora ei până o puneți în altă zi',
@@ -49,18 +49,19 @@ export const T = {
 
 /** Предел комментария визита — тот же, что режет сервер (`routes._set_comment`). */
 export const WHEN_MAX = 300
-/** Сколько полка, раскрывшаяся сама, ждёт нетронутой. */
+const WHEN_ROWS = 3
+/** Строк у поля: сколько в тексте, но не больше трёх — дальше он листается внутри. */
+export const whenRows = (text: string): number => Math.min(WHEN_ROWS, text.split('\n').length)
+/** Сколько поле у только что положенного визита и отметка на кнопке ждут нетронутыми. */
 export const PEEK_MS = 8000
 const CARD_W = 200
 const ZONE_W = 150
 const GAP = 8
 
 export interface TrayDock {
-  /** Полка на экране. */
+  /** Полка на экране: раскрывают её только кнопкой, и она остаётся, пока её не свернут или лоток не опустеет. */
   open: boolean
-  /** Раскрыта кнопкой: остаётся, пока её не свернут или лоток не опустеет. */
-  pinned: boolean
-  /** Карточка, которую только что положили: `ask` — спросить у неё, когда хочет пациент. */
+  /** Визит, который только что положили: `ask` — спросить, когда хочет пациент. */
   peek: { key: string; ask: boolean } | null
   toggle: () => void
   fold: () => void
@@ -68,37 +69,46 @@ export interface TrayDock {
   hush: () => void
 }
 
-/** Раскрылась сама — сама свернётся; раскрыли кнопкой — остаётся. `carried` — визит в руке. */
-export function useTrayDock(count: number, carried: boolean): TrayDock {
+/** Сама полка не встаёт ни при хвате плитки, ни после броска: она накрывала бы низ сетки, куда плитку несут. */
+export function useTrayDock(count: number): TrayDock {
   const [pinned, setPinned] = useState(readPinned)
   const [peek, setPeek] = useState<TrayDock['peek']>(null)
-  /* полка встаёт кадром позже хвата: в сам миг хвата под курсором ничего не меняется */
-  const [carrying, setCarrying] = useState(false)
-  useEffect(() => {
-    if (!carried) return
-    const id = requestAnimationFrame(() => setCarrying(true))
-    return () => { cancelAnimationFrame(id); setCarrying(false) }
-  }, [carried])
   const pin = useCallback((on: boolean) => { writePinned(on); setPinned(on) }, [])
   useEffect(() => {
     const reread = () => setPinned(readPinned())
     window.addEventListener(TRAY, reread)
     return () => window.removeEventListener(TRAY, reread)
   }, [])
-  const toggle = useCallback(() => { pin(!pinned); setPeek(null) }, [pin, pinned])
+  /* пустую полку не закрепить: иначе первый же положенный визит раскрыл бы её сам */
+  const toggle = useCallback(() => { if (count > 0) { pin(!pinned); setPeek(null) } }, [pin, pinned, count])
   const fold = useCallback(() => { pin(false); setPeek(null) }, [pin])
   const show = useCallback((key: string, asks: boolean) => setPeek({ key, ask: asks }), [])
   const hush = useCallback(() => setPeek(null), [])
-  return { open: (pinned && count > 0) || (carried && carrying) || peek !== null, pinned, peek, toggle, fold, show, hush }
+  return { open: pinned && count > 0, peek, toggle, fold, show, hush }
 }
 
-/** Кнопка свёрнутой полки с числом: стоит и при раскрытой, чтобы полоса ряда не меняла ширину. */
-export function TrayChip({ n, dock }: { n: number; dock: TrayDock }) {
-  if (!n) return null
+/** Кнопка полки с числом: стоит и при раскрытой, чтобы полоса ряда не меняла ширину. `aim` — в руке плитка сетки:
+ *  кнопка видна и при пустом лотке и принимает бросок. */
+export function TrayChip({ n, dock, aim = false, onTake }: { n: number; dock: TrayDock; aim?: boolean; onTake?: () => void }) {
+  const [over, setOver] = useState(false)
+  /* у раскрытой полки цель броска — она сама */
+  const aims = aim && !dock.open && onTake !== undefined
+  if (!n && !aims) return null
+  const take = aims ? {
+    onDragOver: (e: React.DragEvent) => {
+      e.preventDefault()
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+      setOver(true)
+    },
+    onDragLeave: () => setOver(false),
+    onDrop: (e: React.DragEvent) => { e.preventDefault(); setOver(false); onTake() },
+  } : {}
+  const cls = `dp-tray-chip${aims ? ' aim' : ''}${aims && over ? ' over' : ''}${dock.peek && !aims ? ' new' : ''}`
   return (
-    <button type="button" className="dp-tray-chip" aria-expanded={dock.open} title={dock.open ? T.fold : T.open}
-      onClick={dock.toggle}>
-      <Icon name="pin" />{T.name}<b>{n}</b><Icon name={dock.open ? 'caret-d' : 'caret-u'} />
+    <button type="button" className={cls} aria-expanded={dock.open}
+      title={aims ? T.aimTip : dock.open ? T.fold : T.open} onClick={dock.toggle} {...take}>
+      <Icon name="pin" />{aims ? T.aim : T.name}{n ? <b>{n}</b> : null}
+      {aims ? null : <Icon name={dock.open ? 'caret-d' : 'caret-u'} />}
     </button>
   )
 }
@@ -107,7 +117,7 @@ interface FieldProps {
   /** Нынешний комментарий визита: к нему дописывают, сервер заменяет текст целиком. */
   value: string
   busy?: boolean
-  /** Строка меню: только поле, без заголовка и подсказки. */
+  /** Строка меню: поле с малой подписью, без подсказки. */
   line?: boolean
   focus?: boolean
   onSave: (text: string) => void
@@ -120,16 +130,34 @@ interface FieldProps {
 /** Поле «Când dorește pacientul?» — одно на меню правого щелчка и на карточку полки. */
 export function WhenField({ value, busy = false, line = false, focus = false, onSave, onCancel, onTouch, onText }: FieldProps) {
   const [text, setText] = useState(value)
+  const area = useRef<HTMLTextAreaElement>(null)
+  /* дописывают в конец: курсор и прокрутка встают туда, где кончается прежний текст */
+  useEffect(() => {
+    const el = area.current
+    if (!focus || !el) return
+    el.focus()
+    el.setSelectionRange(el.value.length, el.value.length)
+    el.scrollTop = el.scrollHeight
+  }, [focus])
+  /* комментарий визита многострочный: однострочное поле склеило бы его строки. Строка меню высоту не меняет */
   const input = (
-    <input type="text" value={text} maxLength={WHEN_MAX} disabled={busy} autoFocus={focus}
+    <textarea ref={area} value={text} rows={whenRows(line ? value : text)} wrap="off" maxLength={WHEN_MAX} disabled={busy}
       aria-label={T.when} placeholder={line ? T.whenLine : T.whenHolder}
       onChange={(e) => { setText(e.target.value); onText?.(e.target.value); onTouch?.() }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') { e.preventDefault(); onSave(text.trim()) }
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onSave(text.trim()) }
         else if (e.key === 'Escape' && onCancel) { e.preventDefault(); e.stopPropagation(); onCancel() }
       }} />
   )
-  if (line) return <label className="dp-wish-line"><Icon name="chat" />{input}</label>
+  /* подпись стоит всегда: поле с прежним комментарием без неё — безымянная строка с чужим текстом */
+  if (line) {
+    return (
+      <>
+        <span className="dp-wish-cap" aria-hidden="true">{T.when}</span>
+        <label className="dp-wish-line"><Icon name="chat" />{input}</label>
+      </>
+    )
+  }
   return (
     <div className="dp-wish">
       <label><span><Icon name="chat" />{T.when} <i>{T.optional}</i></span>{input}</label>
@@ -143,7 +171,7 @@ interface ShelfProps {
   dock: TrayDock
   /** «Сегодня» клиники — слову «azi» на карточке. */
   today: string
-  /** В руке плитка сетки, которую можно положить на полку. */
+  /** В руке плитка сетки, которую можно положить на раскрытую полку. */
   canTake: boolean
   busy: boolean
   onDrag: (d: Drag | null) => void
@@ -198,10 +226,11 @@ export function TrayShelf({ tray, dock, today, canTake, busy, onDrag, onTake, on
     return () => ro.disconnect()
   }, [open])
 
-  /* только что положенная карточка: спросить у неё «когда хочет» или просто показать, куда она легла */
+  /* только что положили: «когда хочет» спрашивают у карточки, а у свёрнутой полки — у её кнопки */
   useLayoutEffect(() => {
-    if (!open || !peek?.ask) return
-    const el = root.current?.querySelector(`[data-key="${peek.key}"]`) ?? null
+    if (!peek?.ask) return
+    const el = open ? root.current?.querySelector(`[data-key="${peek.key}"]:not([data-copy])`) ?? null
+      : document.querySelector('.dp-react-root .dp-tray-chip')
     if (el) setField({ key: peek.key, at: spotOver(el, 340), auto: true })
   }, [open, peek])
   const touched = useRef(false)
@@ -217,13 +246,28 @@ export function TrayShelf({ tray, dock, today, canTake, busy, onDrag, onTake, on
   }, [peek, hush])
 
   const closeField = useCallback(() => { setField(null); hush() }, [hush])
+  /* сохранение идёт, пока человек уже щёлкнул по другой карточке: закрыть можно только то поле, что сохраняли */
+  const fieldKey = useRef<string | null>(null)
+  useEffect(() => { fieldKey.current = field?.key ?? null })
   const closeList = useCallback(() => { setList(null); setLifting(false) }, [])
 
-  if (!open) return null
+  const asked = field ? items.find((i) => keyOf(i) === field.key) : undefined
+  const pop = field && asked && !asked.copy && (
+    <FieldPop key={field.key} at={field.at} value={asked.comment} busy={busy} onClose={closeField}
+      onTouch={() => { touched.current = true }}
+      onSave={async (text) => {
+        const key = field.key
+        if (text === asked.comment.trim()) { closeField(); return }
+        if (await onNote(asked.id, text)) {
+          tray.note(asked.id, text)
+          if (fieldKey.current === key) closeField()
+        }
+      }} />
+  )
+  if (!open) return pop || null
   const zone = canTake ? ZONE_W + GAP : 0
   const fit = width > 0 ? Math.max(1, Math.floor((width - zone + GAP) / (CARD_W + GAP))) : items.length
   const shown = items.slice(0, fit)
-  const asked = field ? items.find((i) => keyOf(i) === field.key) : undefined
   const take = canTake ? {
     onDragOver: (e: React.DragEvent) => {
       e.preventDefault()
@@ -240,15 +284,14 @@ export function TrayShelf({ tray, dock, today, canTake, busy, onDrag, onTake, on
   return (
     <>
       <div className={`dp-tray${over && canTake ? ' over' : ''}`} ref={root} role="region" aria-label={T.name} {...take}>
-        <span className="dp-tray-h"><Icon name="pin" />{T.name}{items.length ? <b>{items.length}</b> : null}</span>
+        <span className="dp-tray-h"><Icon name="pin" />{T.name}<b>{items.length}</b></span>
         <div className="dp-tray-cards" ref={box}>
-          {canTake && <div className={`dp-tray-zone${items.length ? '' : ' wide'}`}><Icon name="pin" />{items.length ? T.drop : T.dropEmpty}</div>}
+          {canTake && <div className="dp-tray-zone"><Icon name="pin" />{T.drop}</div>}
           {shown.map((it) => (
             <TrayCard key={keyOf(it)} it={it} today={today} onDrag={onDrag} refuse={refuse}
               onOff={() => tray.remove(keyOf(it))}
-              onOpen={(el) => setField({ key: keyOf(it), at: spotOver(el, 340), auto: false })} />
+              onOpen={it.copy ? null : (el) => setField({ key: keyOf(it), at: spotOver(el, 340), auto: false })} />
           ))}
-          {!items.length && !canTake && <p className="dp-tray-hint">{T.empty}</p>}
         </div>
         {items.length > shown.length && (
           <button type="button" className={`dp-tray-all${list ? ' on' : ''}`} aria-expanded={list !== null} aria-haspopup="dialog"
@@ -259,7 +302,7 @@ export function TrayShelf({ tray, dock, today, canTake, busy, onDrag, onTake, on
               setList({ left: Math.max(GAP, r.right - 470), bottom: window.innerHeight - top + GAP })
             }}>{T.all} ({items.length})<Icon name="caret-u" /></button>
         )}
-        {items.length > 0 && <button type="button" className="dp-tray-q" disabled={busy} onClick={() => { void clear() }}>{T.clear}</button>}
+        <button type="button" className="dp-tray-q" disabled={busy} onClick={() => { void clear() }}>{T.clear}</button>
         <button type="button" className="dp-tray-fold" title={T.fold} aria-label={T.fold} onClick={dock.fold}><Icon name="caret-d" /></button>
       </div>
       {list && (
@@ -268,14 +311,7 @@ export function TrayShelf({ tray, dock, today, canTake, busy, onDrag, onTake, on
           onFirst={(it) => { if (tray.put({ ...it, at: Date.now() }) === 'locked') refuse?.(); closeList() }}
           onOff={(it) => tray.remove(keyOf(it))} />
       )}
-      {field && asked && (
-        <FieldPop key={field.key} at={field.at} value={asked.comment} busy={busy} onClose={closeField}
-          onTouch={() => { touched.current = true }}
-          onSave={async (text) => {
-            if (text === asked.comment.trim()) { closeField(); return }
-            if (await onNote(asked.id, text)) { tray.note(asked.id, text); closeField() }
-          }} />
-      )}
+      {pop}
     </>
   )
 }
@@ -284,10 +320,14 @@ function FieldPop({ at, value, busy, onSave, onClose, onTouch }: {
   at: Spot; value: string; busy: boolean; onSave: (text: string) => void; onClose: () => void; onTouch: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  useMenuDismiss(ref, onClose)
+  const typed = useRef(value)
+  /* щелчок мимо, прокрутка и размер окна сохраняют набранное, как Enter: бросает его только Esc */
+  const leave = useCallback(() => { if (!busy) onSave(typed.current.trim()) }, [busy, onSave])
+  useMenuDismiss(ref, leave, onClose)
   return (
     <div ref={ref} className="dp-cmenu dp-tray-when" role="dialog" aria-label={T.when} style={{ left: at.left, bottom: at.bottom }}>
-      <WhenField value={value} busy={busy} focus onSave={onSave} onCancel={onClose} onTouch={onTouch} />
+      <WhenField value={value} busy={busy} focus onSave={onSave} onCancel={onClose} onTouch={onTouch}
+        onText={(text) => { typed.current = text }} />
     </div>
   )
 }
@@ -298,16 +338,19 @@ function Name({ nm }: { nm: string }) {
 }
 
 function TrayCard({ it, today, onDrag, onOff, onOpen, refuse }: {
-  it: TrayItem; today: string; onDrag: (d: Drag | null) => void; onOff: () => void; onOpen: (el: Element) => void
+  it: TrayItem; today: string; onDrag: (d: Drag | null) => void; onOff: () => void
+  /** Поле «когда хочет»; у копии его нет: её комментарий — комментарий оригинала, чужого и, бывает, закрытого визита. */
+  onOpen: ((el: Element) => void) | null
   refuse: Refuse
 }) {
   return (
-    <div className="dp-tray-card" data-key={keyOf(it)} draggable tabIndex={0} title={tipOf(it, today, T.comment)}
+    <div className="dp-tray-card" data-key={keyOf(it)} data-copy={it.copy || undefined} draggable tabIndex={0}
+      title={tipOf(it, today, T.comment)}
       style={{ '--cbar': it.bar } as React.CSSProperties}
       onDragStart={(e) => lift(e, it, onDrag, refuse)}
       onDragEnd={() => onDrag(null)}
-      onClick={(e) => onOpen(e.currentTarget)}
-      onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen(e.currentTarget) }}>
+      onClick={(e) => onOpen?.(e.currentTarget)}
+      onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen?.(e.currentTarget) }}>
       <b><Name nm={it.nm} />{it.copy ? <span className="cp">{T.tag}</span> : null}</b>
       <small>{it.dur}′ · {it.comment ? <><Icon name="chat" /><span className="nt">{it.comment}</span></> : `${whenWord(it, today)} · ${docLast(it.doctor)}`}</small>
       <button type="button" className="x" title={T.offTip} aria-label={T.off}
