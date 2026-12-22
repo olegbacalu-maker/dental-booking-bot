@@ -24,12 +24,14 @@ function remember(id: string, open: boolean): void {
   }
 }
 
+/** Колонка отпустила удержанную высоту: низ страницы другой, час сетки подгоняется заново. */
+export const FOLD_FREE = 'dp-fold-free'
+
 /** Колонка, которую держим, и её проверка «можно отпускать». */
 const held = new WeakMap<HTMLElement, () => void>()
 
-/** Отпустить удержанную высоту, если от этого ничего не сдвинется на экране:
- *  освобождённая полоса целиком ниже окна, или страницу и так держит соседняя
- *  колонка (сетка длиннее). Иначе — ждать прокрутки. */
+/** Отпустить удержанную высоту, если на экране ничего не сдвинется: страница наверху, освобождённое ниже окна
+ *  или страницу держит соседняя колонка (сетка длиннее). Иначе — ждать прокрутки. */
 function settle(col: HTMLElement): boolean {
   const last = col.lastElementChild ?? col
   const natural = last.getBoundingClientRect().bottom
@@ -37,8 +39,9 @@ function settle(col: HTMLElement): boolean {
   const others = Array.from(col.parentElement?.children ?? [])
     .filter((c) => c !== col)
     .reduce((m, c) => Math.max(m, c.getBoundingClientRect().bottom), -Infinity)
-  if (natural >= window.innerHeight - 1 || others >= heldEnd - 1) {
+  if (window.scrollY < 1 || natural >= window.innerHeight - 1 || others >= heldEnd - 1) {
     col.style.minHeight = ''
+    col.dispatchEvent(new Event(FOLD_FREE))
     return true
   }
   return false

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DashCanvas } from './DashCanvas'
 import type { DashBlock, DashCanvasModel, DashColumn } from './dash'
 import { CONTROL_EDGE_PX, CONTROL_MIN_PX } from './controlLanes'
+import { FOLD_FREE } from './Fold'
 import { CONTROL, type Drag, type Room } from './move'
 
 /* Вид Control на канве: колонка делится 52/48 только там, где плитки совпали; иначе Control — кромка 16 px.
@@ -396,6 +397,10 @@ describe('щелчок, наведение и бросок у врача с Cont
       fireEvent(document.querySelector('.rail details')!, new Event('toggle'))
       expect(cellPx()).toBe(68)
       expect(Math.floor(heightPx(blk(1)))).toBe(CONTROL_MIN_PX)
+      /* колонка отпустила удержанную высоту (`Fold`): низ страницы другой — час подогнан ещё раз */
+      railEnd = 288
+      fireEvent(document.querySelector('.rail')!, new Event(FOLD_FREE))
+      expect(cellPx()).toBe(96)
     } finally {
       Object.defineProperty(window, 'innerHeight', { value: tall, configurable: true })
     }

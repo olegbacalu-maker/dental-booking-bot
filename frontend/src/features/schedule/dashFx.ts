@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { FOLD_FREE } from './Fold'
 
 /* Считается в браузере: высоту часа и ступени сжатия решает окно (правило — «влез ли текст», не порог числом);
    линия «сейчас» и минуты ожидания меняются непрерывно — серверная строка меняла бы отпечаток канала. */
@@ -129,7 +130,11 @@ export function onFold(rail: React.RefObject<HTMLElement | null>, run: () => voi
     if (e.target instanceof Node && rail.current?.contains(e.target)) run()
   }
   document.addEventListener('toggle', on, true)
-  return () => document.removeEventListener('toggle', on, true)
+  document.addEventListener(FOLD_FREE, on, true)
+  return () => {
+    document.removeEventListener('toggle', on, true)
+    document.removeEventListener(FOLD_FREE, on, true)
+  }
 }
 
 /** Час под окно до низа правой колонки; опоры — до растяжения, от документа, по содержимому рельса: иначе час растёт сам. */
