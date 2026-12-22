@@ -215,7 +215,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   const shown = state.status === 'ready' ? state.data.date : ''
   /* лоток спрашивает сервер заново с каждым свежим днём: место и комментарий визита могли смениться */
   const tray = useTray(state.status === 'ready' ? state.data : null, (text) => setToast({ tone: 'err', text }))
-  const dock = useTrayDock(tray.items.length, drag !== null)
+  const dock = useTrayDock(tray.items.length)
 
   const onDrop = useCallback((t: Target) => {
     setHover('')
@@ -382,6 +382,14 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
     dock.show(keyOf(it), asks)
     return true
   }
+  /* в руке плитка этого дня — её можно положить в лоток; заметку стойки и карточку с полки — нет */
+  const canTake = drag !== null && !drag.date && canvasAppt(m.canvas, drag.id) !== null
+  const takeDrag = () => {
+    const d = drag
+    setDrag(null)
+    setHover('')
+    if (d) toTray(d.id, false, true)
+  }
   const trayNote = async (id: number, text: string) => {
     const ok = await act(() => day.comment(at, doctor, tile, id, text))
     if (ok) tray.note(id, text)
@@ -546,18 +554,13 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                     onNote={openNote}
                     drag={drag} hover={hover} onDrag={setDrag} onHover={setHover} onDrop={onDrop}
                     fresh={NO_FRESH} facts={peek ? undefined : m.extras} refit={fullSlot} row="day"
-                    held={tray.held} tray={tray.items.length ? <TrayChip n={tray.items.length} dock={dock} /> : null}
+                    held={tray.held} shelf={dock.open}
+                    tray={tray.items.length || canTake
+                      ? <TrayChip n={tray.items.length} dock={dock} aim={canTake} onTake={takeDrag} /> : null}
                     {...(part ? { emptyWord: T.noneShown } : {})} />
       </div>
-      <TrayShelf tray={tray} dock={dock} today={m.form?.birth_max ?? ''} busy={busy}
-                 canTake={drag !== null && !drag.date && canvasAppt(m.canvas, drag.id) !== null}
-                 onDrag={(d) => { setDrag(d); if (!d) setHover('') }}
-                 onTake={() => {
-                   const d = drag
-                   setDrag(null)
-                   setHover('')
-                   if (d) toTray(d.id, false, true)
-                 }}
+      <TrayShelf tray={tray} dock={dock} today={m.form?.birth_max ?? ''} busy={busy} canTake={canTake}
+                 onDrag={(d) => { setDrag(d); if (!d) setHover('') }} onTake={takeDrag}
                  onNote={trayNote} onRefuse={(text) => setToast({ tone: 'err', text })} />
       <p className="hint dp-dayhint">
         <b>{T.hintFree}</b> — {T.hintFreeT} · <b>{T.hintAppt}</b> — {T.hintApptT} · {T.hintDrag}

@@ -2043,7 +2043,7 @@ describe('лоток «De mutat» на главной', () => {
   beforeEach(() => { localStorage.removeItem('dp_tray'); localStorage.removeItem('dp_tray_open') })
   afterEach(() => { localStorage.removeItem('dp_tray'); localStorage.removeItem('dp_tray_open'); vi.restoreAllMocks() })
 
-  it('пустой лоток сервер не спрашивает; «Mută în altă zi» кладёт визит на полку без команды', async () => {
+  it('пустой лоток сервер не спрашивает; «Mută în altă zi» кладёт визит в лоток без команды, полка сама не встаёт', async () => {
     const f = net()
     await show()
     expect(urls(f, '/schedule/tray')).toHaveLength(0)
@@ -2051,7 +2051,8 @@ describe('лоток «De mutat» на главной', () => {
     fireEvent.click(Array.from(document.querySelectorAll<HTMLElement>('.dp-cmenu button'))
       .find((x) => x.textContent?.trim() === 'Mută în altă zi') as HTMLElement)
     await waitFor(() => expect(document.querySelector('.gappt[data-appt="1"]')?.hasAttribute('data-tray')).toBe(true))
-    expect(document.querySelectorAll('.dp-tray-card')).toHaveLength(1)
+    expect(document.querySelector('.dp-tray')).toBeNull()
+    expect(document.querySelector('.dp-tray-chip b')?.textContent).toBe('1')
     expect(JSON.parse(localStorage.getItem('dp_tray')!)).toEqual([{ id: 1, copy: false, at: expect.any(Number) }])
     expect(f.mock.calls.some((c) => (c as unknown as [string, RequestInit?])[1]?.method === 'POST')).toBe(false)
     /* о лотке спрашивают отдельным адресом, канал панели тот же */

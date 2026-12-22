@@ -406,6 +406,37 @@ describe('щелчок, наведение и бросок у врача с Cont
     }
   })
 
+  it('полку «De mutat» раскрыли — час подогнан под окно, свернули — вернулся; плитка в руке час не трогает', () => {
+    const tall = window.innerHeight
+    Object.defineProperty(window, 'innerHeight', { value: 230, configurable: true })
+    try {
+      let page = 230
+      vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(() => page)
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+        () => ({ left: 0, top: 0, width: 300, height: 60, right: 300, bottom: 60, x: 0, y: 0, toJSON: () => ({}) }))
+      const rail = createRef<HTMLDivElement>()
+      const grid = (shelf: boolean, held = false) => (
+        <DashCanvas model={canvas([ctl(1, '09:00', 15)])} rail={rail} waitTick={0} lineTick={0} onCard={() => {}}
+          onSlot={() => {}} onNote={() => {}} drag={held ? { id: 1, dk: 'd1', min: 540, dur: 15, nm: 'Popa Ion' } : null}
+          hover="" onDrag={() => {}} onHover={() => {}} onDrop={() => {}} fresh={new Set()} shelf={shelf} />
+      )
+      const { rerender } = render(grid(false))
+      expect(cellPx()).toBe(68)
+      /* документ длиннее окна на высоту полки; пока её не раскрыли кнопкой, час стоит — и с плиткой в руке */
+      page = 242
+      rerender(grid(false, true))
+      expect(cellPx()).toBe(68)
+      rerender(grid(true))
+      expect(cellPx()).toBe(64)
+      expect(Math.floor(heightPx(blk(1)))).toBe(CONTROL_MIN_PX)
+      page = 230
+      rerender(grid(false))
+      expect(cellPx()).toBe(68)
+    } finally {
+      Object.defineProperty(window, 'innerHeight', { value: tall, configurable: true })
+    }
+  })
+
   it('ширина колонки измерена — метка кабинета ушла, и плитка перемерена без неё', () => {
     heights(() => 250)
     draw(canvas([appt(1, '09:00', 60, { of: 3 }), appt(2, '09:00', 60, { col: 1, of: 3, room_id: 'r-2', room: 'Cabinet 2' })], TWO))

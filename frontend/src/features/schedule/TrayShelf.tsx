@@ -9,15 +9,15 @@ import {
   type Tray, type TrayItem,
 } from './tray'
 
-/* Полка «De mutat» внизу сетки, кнопка свёрнутой полки, список «Toate» и поле «Când dorește pacientul?».
+/* Полка «De mutat» под сеткой, её кнопка (она же цель броска «в лоток»), список «Toate» и поле «Când dorește pacientul?».
    Положить визит на новое место — тем же броском и тем же окном, что перенос внутри дня. */
 export const T = {
   name: 'De mutat',
   tag: 'copie',
   comment: 'Comentariu',
   drop: 'Trageți aici',
-  dropEmpty: 'Trageți aici — programarea rămâne la ora ei până o puneți în altă zi',
-  empty: 'Nimic de mutat. Trageți aici o programare sau alegeți „Mută în altă zi” din meniul ei.',
+  aim: 'Trageți aici — pentru altă zi',
+  aimTip: 'Programarea rămâne la ora ei până o puneți în altă zi',
   all: 'Toate',
   clear: 'Golește',
   clearAsk: 'Scoateți toate programările din lista „De mutat”?',
@@ -52,18 +52,16 @@ export const WHEN_MAX = 300
 const WHEN_ROWS = 3
 /** Строк у поля: сколько в тексте, но не больше трёх — дальше он листается внутри. */
 export const whenRows = (text: string): number => Math.min(WHEN_ROWS, text.split('\n').length)
-/** Сколько полка, раскрывшаяся сама, ждёт нетронутой. */
+/** Сколько поле у только что положенного визита и отметка на кнопке ждут нетронутыми. */
 export const PEEK_MS = 8000
 const CARD_W = 200
 const ZONE_W = 150
 const GAP = 8
 
 export interface TrayDock {
-  /** Полка на экране. */
+  /** Полка на экране: раскрывают её только кнопкой, и она остаётся, пока её не свернут или лоток не опустеет. */
   open: boolean
-  /** Раскрыта кнопкой: остаётся, пока её не свернут или лоток не опустеет. */
-  pinned: boolean
-  /** Карточка, которую только что положили: `ask` — спросить у неё, когда хочет пациент. */
+  /** Визит, который только что положили: `ask` — спросить, когда хочет пациент. */
   peek: { key: string; ask: boolean } | null
   toggle: () => void
   fold: () => void
@@ -71,37 +69,46 @@ export interface TrayDock {
   hush: () => void
 }
 
-/** Раскрылась сама — сама свернётся; раскрыли кнопкой — остаётся. `carried` — визит в руке. */
-export function useTrayDock(count: number, carried: boolean): TrayDock {
+/** Сама полка не встаёт ни при хвате плитки, ни после броска: она накрывала бы низ сетки, куда плитку несут. */
+export function useTrayDock(count: number): TrayDock {
   const [pinned, setPinned] = useState(readPinned)
   const [peek, setPeek] = useState<TrayDock['peek']>(null)
-  /* полка встаёт кадром позже хвата: в сам миг хвата под курсором ничего не меняется */
-  const [carrying, setCarrying] = useState(false)
-  useEffect(() => {
-    if (!carried) return
-    const id = requestAnimationFrame(() => setCarrying(true))
-    return () => { cancelAnimationFrame(id); setCarrying(false) }
-  }, [carried])
   const pin = useCallback((on: boolean) => { writePinned(on); setPinned(on) }, [])
   useEffect(() => {
     const reread = () => setPinned(readPinned())
     window.addEventListener(TRAY, reread)
     return () => window.removeEventListener(TRAY, reread)
   }, [])
-  const toggle = useCallback(() => { pin(!pinned); setPeek(null) }, [pin, pinned])
+  /* пустую полку не закрепить: иначе первый же положенный визит раскрыл бы её сам */
+  const toggle = useCallback(() => { if (count > 0) { pin(!pinned); setPeek(null) } }, [pin, pinned, count])
   const fold = useCallback(() => { pin(false); setPeek(null) }, [pin])
   const show = useCallback((key: string, asks: boolean) => setPeek({ key, ask: asks }), [])
   const hush = useCallback(() => setPeek(null), [])
-  return { open: (pinned && count > 0) || (carried && carrying) || peek !== null, pinned, peek, toggle, fold, show, hush }
+  return { open: pinned && count > 0, peek, toggle, fold, show, hush }
 }
 
-/** Кнопка свёрнутой полки с числом: стоит и при раскрытой, чтобы полоса ряда не меняла ширину. */
-export function TrayChip({ n, dock }: { n: number; dock: TrayDock }) {
-  if (!n) return null
+/** Кнопка полки с числом: стоит и при раскрытой, чтобы полоса ряда не меняла ширину. `aim` — в руке плитка сетки:
+ *  кнопка видна и при пустом лотке и принимает бросок. */
+export function TrayChip({ n, dock, aim = false, onTake }: { n: number; dock: TrayDock; aim?: boolean; onTake?: () => void }) {
+  const [over, setOver] = useState(false)
+  /* у раскрытой полки цель броска — она сама */
+  const aims = aim && !dock.open && onTake !== undefined
+  if (!n && !aims) return null
+  const take = aims ? {
+    onDragOver: (e: React.DragEvent) => {
+      e.preventDefault()
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+      setOver(true)
+    },
+    onDragLeave: () => setOver(false),
+    onDrop: (e: React.DragEvent) => { e.preventDefault(); setOver(false); onTake() },
+  } : {}
+  const cls = `dp-tray-chip${aims ? ' aim' : ''}${aims && over ? ' over' : ''}${dock.peek && !aims ? ' new' : ''}`
   return (
-    <button type="button" className="dp-tray-chip" aria-expanded={dock.open} title={dock.open ? T.fold : T.open}
-      onClick={dock.toggle}>
-      <Icon name="pin" />{T.name}<b>{n}</b><Icon name={dock.open ? 'caret-d' : 'caret-u'} />
+    <button type="button" className={cls} aria-expanded={dock.open}
+      title={aims ? T.aimTip : dock.open ? T.fold : T.open} onClick={dock.toggle} {...take}>
+      <Icon name="pin" />{aims ? T.aim : T.name}{n ? <b>{n}</b> : null}
+      {aims ? null : <Icon name={dock.open ? 'caret-d' : 'caret-u'} />}
     </button>
   )
 }
@@ -164,7 +171,7 @@ interface ShelfProps {
   dock: TrayDock
   /** «Сегодня» клиники — слову «azi» на карточке. */
   today: string
-  /** В руке плитка сетки, которую можно положить на полку. */
+  /** В руке плитка сетки, которую можно положить на раскрытую полку. */
   canTake: boolean
   busy: boolean
   onDrag: (d: Drag | null) => void
@@ -219,10 +226,11 @@ export function TrayShelf({ tray, dock, today, canTake, busy, onDrag, onTake, on
     return () => ro.disconnect()
   }, [open])
 
-  /* только что положенная карточка: спросить у неё «когда хочет» или просто показать, куда она легла */
+  /* только что положили: «когда хочет» спрашивают у карточки, а у свёрнутой полки — у её кнопки */
   useLayoutEffect(() => {
-    if (!open || !peek?.ask) return
-    const el = root.current?.querySelector(`[data-key="${peek.key}"]:not([data-copy])`) ?? null
+    if (!peek?.ask) return
+    const el = open ? root.current?.querySelector(`[data-key="${peek.key}"]:not([data-copy])`) ?? null
+      : document.querySelector('.dp-react-root .dp-tray-chip')
     if (el) setField({ key: peek.key, at: spotOver(el, 340), auto: true })
   }, [open, peek])
   const touched = useRef(false)
@@ -243,11 +251,23 @@ export function TrayShelf({ tray, dock, today, canTake, busy, onDrag, onTake, on
   useEffect(() => { fieldKey.current = field?.key ?? null })
   const closeList = useCallback(() => { setList(null); setLifting(false) }, [])
 
-  if (!open) return null
+  const asked = field ? items.find((i) => keyOf(i) === field.key) : undefined
+  const pop = field && asked && !asked.copy && (
+    <FieldPop key={field.key} at={field.at} value={asked.comment} busy={busy} onClose={closeField}
+      onTouch={() => { touched.current = true }}
+      onSave={async (text) => {
+        const key = field.key
+        if (text === asked.comment.trim()) { closeField(); return }
+        if (await onNote(asked.id, text)) {
+          tray.note(asked.id, text)
+          if (fieldKey.current === key) closeField()
+        }
+      }} />
+  )
+  if (!open) return pop || null
   const zone = canTake ? ZONE_W + GAP : 0
   const fit = width > 0 ? Math.max(1, Math.floor((width - zone + GAP) / (CARD_W + GAP))) : items.length
   const shown = items.slice(0, fit)
-  const asked = field ? items.find((i) => keyOf(i) === field.key) : undefined
   const take = canTake ? {
     onDragOver: (e: React.DragEvent) => {
       e.preventDefault()
@@ -264,15 +284,14 @@ export function TrayShelf({ tray, dock, today, canTake, busy, onDrag, onTake, on
   return (
     <>
       <div className={`dp-tray${over && canTake ? ' over' : ''}`} ref={root} role="region" aria-label={T.name} {...take}>
-        <span className="dp-tray-h"><Icon name="pin" />{T.name}{items.length ? <b>{items.length}</b> : null}</span>
+        <span className="dp-tray-h"><Icon name="pin" />{T.name}<b>{items.length}</b></span>
         <div className="dp-tray-cards" ref={box}>
-          {canTake && <div className={`dp-tray-zone${items.length ? '' : ' wide'}`}><Icon name="pin" />{items.length ? T.drop : T.dropEmpty}</div>}
+          {canTake && <div className="dp-tray-zone"><Icon name="pin" />{T.drop}</div>}
           {shown.map((it) => (
             <TrayCard key={keyOf(it)} it={it} today={today} onDrag={onDrag} refuse={refuse}
               onOff={() => tray.remove(keyOf(it))}
               onOpen={it.copy ? null : (el) => setField({ key: keyOf(it), at: spotOver(el, 340), auto: false })} />
           ))}
-          {!items.length && !canTake && <p className="dp-tray-hint">{T.empty}</p>}
         </div>
         {items.length > shown.length && (
           <button type="button" className={`dp-tray-all${list ? ' on' : ''}`} aria-expanded={list !== null} aria-haspopup="dialog"
@@ -283,7 +302,7 @@ export function TrayShelf({ tray, dock, today, canTake, busy, onDrag, onTake, on
               setList({ left: Math.max(GAP, r.right - 470), bottom: window.innerHeight - top + GAP })
             }}>{T.all} ({items.length})<Icon name="caret-u" /></button>
         )}
-        {items.length > 0 && <button type="button" className="dp-tray-q" disabled={busy} onClick={() => { void clear() }}>{T.clear}</button>}
+        <button type="button" className="dp-tray-q" disabled={busy} onClick={() => { void clear() }}>{T.clear}</button>
         <button type="button" className="dp-tray-fold" title={T.fold} aria-label={T.fold} onClick={dock.fold}><Icon name="caret-d" /></button>
       </div>
       {list && (
@@ -292,18 +311,7 @@ export function TrayShelf({ tray, dock, today, canTake, busy, onDrag, onTake, on
           onFirst={(it) => { if (tray.put({ ...it, at: Date.now() }) === 'locked') refuse?.(); closeList() }}
           onOff={(it) => tray.remove(keyOf(it))} />
       )}
-      {field && asked && !asked.copy && (
-        <FieldPop key={field.key} at={field.at} value={asked.comment} busy={busy} onClose={closeField}
-          onTouch={() => { touched.current = true }}
-          onSave={async (text) => {
-            const key = field.key
-            if (text === asked.comment.trim()) { closeField(); return }
-            if (await onNote(asked.id, text)) {
-              tray.note(asked.id, text)
-              if (fieldKey.current === key) closeField()
-            }
-          }} />
-      )}
+      {pop}
     </>
   )
 }

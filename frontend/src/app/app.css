@@ -5761,7 +5761,7 @@ dialog.st-cons .st-tc .rg-chip { white-space: nowrap; }
   .dp-react-root .dp-tray { transition: opacity var(--dur-fast) ease, translate var(--dur-fast) ease; }
   @starting-style { .dp-react-root .dp-tray { opacity: 0; translate: 0 12px; } }
 }
-/* полоса ряда врачей липнет к тому же низу окна: при открытой полке — над ней */
+/* полоса ряда врачей липнет к тому же низу окна: при раскрытой полке — над ней */
 .dp-react-root:has(> .dp-tray) .grow-bar { bottom: 60px; }
 .dp-react-root:has(> .dp-tray) .gtray-foot { display: none; }
 .dp-react-root .dp-tray-h {
@@ -5780,10 +5780,8 @@ dialog.st-cons .st-tc .rg-chip { white-space: nowrap; }
   padding: 0 10px; border: 1.5px dashed var(--teal); border-radius: var(--r-chip); background: var(--teal-soft); color: var(--teal-d);
   font-size: var(--fs-s); font-weight: 600; white-space: nowrap; overflow: hidden; pointer-events: none;
 }
-.dp-react-root .dp-tray-zone.wide { flex: 1 1 auto; }
 .dp-react-root .dp-tray-zone svg { width: 14px; height: 14px; flex: none; }
 .dp-react-root .dp-tray.over .dp-tray-zone { background: color-mix(in srgb, var(--teal) 22%, transparent); }
-.dp-react-root .dp-tray-hint { margin: 0; font-size: var(--fs-s); color: var(--text2); }
 .dp-react-root .dp-tray-card {
   position: relative; flex: 0 0 200px; box-sizing: border-box; min-width: 0; height: 44px; display: flex; flex-direction: column;
   justify-content: center; padding: 4px 26px 4px 14px; border: 1px solid var(--line); border-radius: var(--r-chip);
@@ -5848,6 +5846,20 @@ dialog.st-cons .st-tc .rg-chip { white-space: nowrap; }
   padding-right: 8px; pointer-events: none;
 }
 .dp-react-root .gtray-foot > .dp-tray-chip { pointer-events: auto; margin-bottom: 8px; background: var(--panel); box-shadow: var(--sh2); }
+/* плитка в руке: кнопка — цель броска «в лоток». В полосе ряда цель — вся полоса: она под сеткой и не закрывает ни минуты */
+.dp-react-root .dp-tray-chip.aim { border-style: dashed; border-color: var(--teal); }
+.dp-react-root .grow-bar > .dp-tray-chip.aim::before {
+  content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--teal) 10%, transparent);
+}
+.dp-react-root .grow-bar > .dp-tray-chip.aim.over::before { background: color-mix(in srgb, var(--teal) 24%, transparent); }
+.dp-react-root .gtray-foot > .dp-tray-chip.aim { height: 32px; padding: 0 12px 0 10px; gap: 7px; font-size: var(--fs-s); }
+.dp-react-root .gtray-foot > .dp-tray-chip.aim svg { width: 14px; height: 14px; }
+.dp-react-root .gtray-foot > .dp-tray-chip.aim.over { background: color-mix(in srgb, var(--teal) 22%, var(--panel)); }
+/* только что положили: число на кнопке коротко вздрагивает */
+@media (prefers-reduced-motion: no-preference) {
+  .dp-react-root .dp-tray-chip.new b { animation: dp-tray-bump .5s ease 2; }
+}
+@keyframes dp-tray-bump { 50% { scale: 1.35; } }
 /* список «Toate» и поле висят над полкой; стекло — общее с меню визита (`.dp-cmenu`) */
 .dp-tray-list {
   width: 470px; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 10px; display: flex; flex-direction: column; gap: 8px;

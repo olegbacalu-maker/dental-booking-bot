@@ -105,6 +105,8 @@ interface Props {
   emptyWord?: string | undefined
   /** Сменилось — раскладка вокруг сетки другая («Ecran complet»): час подгоняется заново. */
   refit?: unknown
+  /** Полка «De mutat» раскрыта под сеткой: час подгоняется на раскрытии и на сворачивании, сетка встаёт над полкой. */
+  shelf?: boolean | undefined
   /** Чей ряд врачей помнит позицию прокрутки вбок: `dash` — главная (до конца дня клиники), `day` — «Programări». */
   row?: 'dash' | 'day' | undefined
   /** Слот строки заголовка экрана: туда канва рисует ряд лиц, пока врачи не влезают. */
@@ -144,8 +146,9 @@ export function DashCanvas(props: Props) {
 }
 
 function DayGrid({ model, rail, waitTick, lineTick, onCard, onCardMenu, onSlot, onNote,
-  drag, hover, onDrag, onHover, onDrop, fresh, moved = NO_MARKS, vin = NO_MARKS, facts, emptyWord, refit, row = undefined,
-  rowSlot = null, held = NO_MARKS, tray = null }: Props) {
+  drag, hover, onDrag, onHover, onDrop, fresh, moved = NO_MARKS, vin = NO_MARKS, facts, emptyWord, refit: around, shelf = false,
+  row = undefined, rowSlot = null, held = NO_MARKS, tray = null }: Props) {
+  const refit = useMemo(() => [around, shelf], [around, shelf])
   const body = useRef<HTMLDivElement | null>(null)
   const scroller = useRef<HTMLDivElement | null>(null)
   const head = useRef<HTMLDivElement | null>(null)

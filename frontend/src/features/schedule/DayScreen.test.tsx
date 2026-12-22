@@ -2031,6 +2031,7 @@ describe('лоток «De mutat»', () => {
   }
   const stored = () => JSON.parse(localStorage.getItem('dp_tray') ?? '[]') as (typeof HELD)[]
   const cards = () => Array.from(document.querySelectorAll<HTMLElement>('.dp-tray-card'))
+  const chip = () => document.querySelector<HTMLElement>('.dp-tray-chip')
   const menuBtn = (text: string) => Array.from(document.querySelectorAll<HTMLElement>('.dp-cmenu button'))
     .find((x) => x.textContent?.trim() === text) as HTMLElement
   const yes = () => document.querySelector('dialog .mv-act button:last-child') as HTMLButtonElement
@@ -2063,7 +2064,9 @@ describe('лоток «De mutat»', () => {
     fireEvent.change(wish, { target: { value: 'după 10 ianuarie' } })
     fireEvent.click(menuBtn('Mută în altă zi'))
     await waitFor(() => expect(blk(1).hasAttribute('data-tray')).toBe(true))
-    expect(cards().map((c) => c.querySelector('b')?.textContent)).toEqual(['Ion Popa'])
+    /* полка сама не встаёт: визит — под кнопкой с числом */
+    expect(document.querySelector('.dp-tray')).toBeNull()
+    expect(chip()?.querySelector('b')?.textContent).toBe('1')
     /* в памяти компьютера — номер визита, без имени и комментария */
     expect(Object.keys(stored()[0]!).sort()).toEqual(['at', 'copy', 'id'])
     expect(stored()[0]).toMatchObject({ id: 1, copy: false })
@@ -2074,9 +2077,11 @@ describe('лоток «De mutat»', () => {
     /* визит никуда не переехал: на сервер ушёл только комментарий */
     expect(posted('/move')).toHaveLength(0)
     expect(blk(1).getAttribute('draggable')).toBe('true')
+    fireEvent.click(chip()!)
+    expect(cards().map((c) => c.querySelector('b')?.textContent)).toEqual(['Ion Popa'])
   })
 
-  it('«Mută în altă zi» в окне визита: окно закрывается, у карточки открыто поле с прежним комментарием', async () => {
+  it('«Mută în altă zi» в окне визита: окно закрывается, у кнопки лотка открыто поле с прежним комментарием, полка свёрнута', async () => {
     net([ONE])
     await show({ date: '2026-09-23' })
     fireEvent.click(blk(1))
@@ -2084,6 +2089,8 @@ describe('лоток «De mutat»', () => {
     fireEvent.click(document.querySelector('dialog .dp-card-tray') as HTMLElement)
     await waitFor(() => expect(blk(1).hasAttribute('data-tray')).toBe(true))
     expect((document.querySelector('.dp-tray-when textarea') as HTMLTextAreaElement).value).toBe(LONG)
+    expect(document.querySelector('.dp-tray')).toBeNull()
+    expect(chip()?.classList.contains('new')).toBe(true)
     expect(post).not.toHaveBeenCalled()
   })
 
@@ -2092,23 +2099,56 @@ describe('лоток «De mutat»', () => {
     await show({ date: '2026-09-23' })
     fireEvent.contextMenu(blk(1), { clientX: 120, clientY: 140 })
     fireEvent.click(menuBtn('Copiază în altă zi'))
-    await waitFor(() => expect(cards()).toHaveLength(1))
+    await waitFor(() => expect(chip()?.querySelector('b')?.textContent).toBe('1'))
+    fireEvent.click(chip()!)
+    expect(cards()).toHaveLength(1)
     expect(cards()[0]?.querySelector('.cp')?.textContent).toBe('copie')
     expect(stored()[0]).toMatchObject({ id: 1, copy: true })
     expect(blk(1).hasAttribute('data-tray')).toBe(false)
     expect(document.querySelector('.dp-tray-when')).toBeNull()
   })
 
-  it('плитку бросили на полку: визит в лотке, на сервер ничего не ушло', async () => {
+  it('плитку бросили на кнопку «De mutat»: она видна и при пустом лотке; визит в лотке, полка свёрнута, на сервер ничего не ушло', async () => {
+    net([ONE])
+    await show({ date: '2026-09-23' })
+    expect(chip()).toBeNull()
+    fireEvent.dragStart(blk(1))
+    await waitFor(() => expect(chip()?.classList.contains('aim')).toBe(true))
+    expect(document.querySelector('.dp-tray')).toBeNull()
+    fireEvent.drop(chip()!)
+    await waitFor(() => expect(blk(1).hasAttribute('data-tray')).toBe(true))
+    expect(chip()?.classList.contains('aim')).toBe(false)
+    expect(chip()?.querySelector('b')?.textContent).toBe('1')
+    expect(document.querySelector('.dp-tray')).toBeNull()
+    expect(document.querySelector('.dp-tray-when textarea')).toBeTruthy()
+    expect(post).not.toHaveBeenCalled()
+    expect(document.querySelector('.mv-rows')).toBeNull()
+  })
+
+  it('плитка в руке — сетка свободна до самого низа: полки нет, бросок в последний час — перенос, а не лоток', async () => {
     net([ONE])
     await show({ date: '2026-09-23' })
     fireEvent.dragStart(blk(1))
-    await waitFor(() => expect(document.querySelector('.dp-tray-zone')).toBeTruthy())
-    fireEvent.drop(document.querySelector('.dp-tray') as HTMLElement)
-    await waitFor(() => expect(blk(1).hasAttribute('data-tray')).toBe(true))
-    expect(cards()).toHaveLength(1)
-    expect(post).not.toHaveBeenCalled()
-    expect(document.querySelector('.mv-rows')).toBeNull()
+    await waitFor(() => expect(chip()?.classList.contains('aim')).toBe(true))
+    expect(document.querySelector('.dp-tray')).toBeNull()
+    /* последний открытый час сетки, вторая его половина */
+    const last = 100 + (HOURS.length - 1) * 40 + 21
+    dropAt(colOf('d3'), 'dragover', last)
+    dropAt(colOf('d3'), 'drop', last)
+    await waitFor(() => expect(document.querySelector('.mv-rows')).toBeTruthy())
+    expect(Array.from(document.querySelectorAll('.mv-rows b')).map((x) => x.textContent).join(' ')).toContain('12:')
+    expect(localStorage.getItem('dp_tray')).toBeNull()
+    expect(blk(1).hasAttribute('data-tray')).toBe(false)
+  })
+
+  it('заметку стойки несут: кнопка пустого лотка не появляется', async () => {
+    await show({ date: '2026-09-23' })
+    const note = document.querySelector('.gridbody .gnote[draggable="true"]') as HTMLElement
+    expect(note).toBeTruthy()
+    fireEvent.dragStart(note)
+    await act(async () => { await Promise.resolve() })
+    expect(chip()).toBeNull()
+    expect(document.querySelector('.dp-tray')).toBeNull()
   })
 
   it('карточку с полки бросили в сетку другого дня: окно называет оба дня, перенос — прежней дверью, полка пустеет', async () => {

@@ -101,7 +101,7 @@ export function writeTray(items: readonly TrayRef[]): void {
     if (items.length) localStorage.setItem(KEY, JSON.stringify(items.map(bare)))
     else {
       localStorage.removeItem(KEY)
-      /* опустевшая полка сворачивается: следующий визит снова покажет её сам и сам уберёт */
+      /* опустевшая полка сворачивается: следующий визит ляжет под кнопку, а не раскроет полку сам */
       localStorage.removeItem(OPEN)
     }
   } catch { /* приватный режим: лоток живёт до закрытия экрана */ }

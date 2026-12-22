@@ -156,7 +156,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
     { hold: () => flying.current || dragging.current, seed })
   /* лоток «De mutat» — состояние компьютера: в канал не едет, сервер спрашивается с каждым новым конвертом */
   const tray = useTray(state.data ?? null, (text) => setToast({ tone: 'err', text }))
-  const dock = useTrayDock(tray.items.length, drag !== null)
+  const dock = useTrayDock(tray.items.length)
   /* автоповтор отказа — тот же `retry`; таймер на смене признака, а не интервал: повтор гасит признак и таймер,
      два повтора внахлёст невозможны */
   const down = state.status === 'failed' || state.status === 'stopped'
@@ -432,6 +432,14 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
     dock.show(keyOf(it), asks)
     return true
   }
+  /* в руке плитка этого дня — её можно положить в лоток; заметку стойки и карточку с полки — нет */
+  const canTake = drag !== null && !drag.date && findAppt(d, drag.id) !== null
+  const takeDrag = () => {
+    const what = drag
+    startDrag(null)
+    setHover('')
+    if (what) toTray(what.id, false, true)
+  }
   const trayNote = async (id: number, text: string) => {
     const ok = await act(() => dash.comment(d.date, id, text))
     if (ok) tray.note(id, text)
@@ -470,7 +478,9 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
             onNote={(id) => openNoteById(d, id)}
             drag={drag} hover={hover} onDrag={startDrag} onHover={setHover}
             onDrop={onDrop} fresh={fresh} moved={moved} vin={vin} row="dash" rowSlot={rowSlot}
-            held={tray.held} tray={tray.items.length ? <TrayChip n={tray.items.length} dock={dock} /> : null} />
+            held={tray.held} shelf={dock.open}
+            tray={tray.items.length || canTake
+              ? <TrayChip n={tray.items.length} dock={dock} aim={canTake} onTake={takeDrag} /> : null} />
         </div>
         <div className="rail" ref={rail}>
           <DashRail minical={d.minical} agenda={d.agenda} canvas={d.canvas}
@@ -485,15 +495,8 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
             onPlaces={refresh} placesHash={hash} placesAsk={placesAsk} />
         </div>
       </div>
-      <TrayShelf tray={tray} dock={dock} today={d.slotform.birth_max} busy={busy}
-        canTake={drag !== null && !drag.date && findAppt(d, drag.id) !== null}
-        onDrag={(what) => { startDrag(what); if (!what) setHover('') }}
-        onTake={() => {
-          const what = drag
-          startDrag(null)
-          setHover('')
-          if (what) toTray(what.id, false, true)
-        }}
+      <TrayShelf tray={tray} dock={dock} today={d.slotform.birth_max} busy={busy} canTake={canTake}
+        onDrag={(what) => { startDrag(what); if (!what) setHover('') }} onTake={takeDrag}
         onNote={trayNote} onRefuse={(text) => setToast({ tone: 'err', text })} />
 
       {menuL.shown !== null && menuCard && (
