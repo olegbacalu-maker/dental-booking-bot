@@ -87,7 +87,11 @@ export function readTray(): TrayItem[] {
 export function writeTray(items: readonly TrayItem[]): void {
   try {
     if (items.length) localStorage.setItem(KEY, JSON.stringify(items))
-    else localStorage.removeItem(KEY)
+    else {
+      localStorage.removeItem(KEY)
+      /* опустевшая полка сворачивается: следующий визит снова покажет её сам и сам уберёт */
+      localStorage.removeItem(OPEN)
+    }
   } catch { /* приватный режим: лоток живёт до закрытия экрана */ }
   window.dispatchEvent(new Event(TRAY))
 }
