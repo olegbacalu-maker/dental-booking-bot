@@ -635,7 +635,6 @@ async def _add_note(ndate: str, ntime: str, ndoctor: str, ntext: str,
     return msg
 
 
-# потолок лотка: адрес запроса и выборка `IN (…)` не растут без предела
 TRAY_MAX = 50
 _ROWID_MAX = 2 ** 63 - 1
 
@@ -662,8 +661,7 @@ async def _tray_state(ids: list[int], scope: str | None) -> dict:
             "min": st.hour * 60 + st.minute, "dur": int(r["duration_min"] or 60),
             "dk": dk, "doctor": r["doctor"] or "", "name": r["name"] or "—",
             "service": r["service"] or "", "service_id": r["service_id"] or "",
-            # копию ставит дверь записи, а она берёт только услугу журнала: старый визит без ключа и услуга,
-            # убранная из журнала, копии не годятся — окно копии даёт выбрать другую
+            # дверь записи берёт только услугу журнала: копии иного визита услугу выбирают в окне
             "svc_ok": eng.in_agenda(r["service_id"] or ""),
             "comment": r["comment"] or "", "pid": r["patient_id"], "status": r["status"],
             # то же правило, что у блока канвы (`day.appt_view`): активный визит из колонки врача
