@@ -509,6 +509,11 @@
     на каждом шаге, и фото с фамилией прыгали */
  .gridcard.rolls .ghrow>.gh-doc:not(.strip) .dc-top{padding-left:22px}
  .gh-doc.arr-r .dc-top{padding-right:22px}
+ /* колонка, урезанная левым краем ряда (конец ряда за полосами): строки шапки держатся правее стрелки, пока им есть
+    куда ехать; clip вместо hidden — иначе они липли бы к самой шапке */
+ .gridcard.rolls .ghrow>.gh-doc:not(.strip){overflow:clip}
+ .gridcard.rolls .ghrow>.gh-doc:not(.strip) .nm{align-items:flex-start}
+ .gridcard.rolls .ghrow>.gh-doc:not(.strip) .nm>:not(form){position:sticky;left:22px;max-width:100%}
  /* край ряда, пока визит в руке: подпись липнет к окну, иначе на длинном дне она осталась бы над экраном */
  .grow-edge{position:absolute;top:0;bottom:0;width:34px;z-index:5;border-radius:var(--r-s);
    background:color-mix(in srgb,var(--teal) 14%,transparent);box-shadow:inset 0 0 0 1px var(--teal)}
