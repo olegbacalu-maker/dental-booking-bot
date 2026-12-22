@@ -396,7 +396,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
     return ok
   }
   /* карточку лотка поставили: перенос — прежней дверью, копия — дверью записи с фишей оригинала */
-  const place = (d: Drag, t: Target, min: number, room: string | undefined, item: TrayItem | undefined) => {
+  const place = (d: Drag, t: Target, min: number, room: string | undefined, item: TrayItem | undefined, svc?: string) => {
     const where = { date: m.date, time: hhmm(min), doctor: t.dk, ...(room ? { room } : {}) }
     const key = item ? keyOf(item) : ''
     /* визита больше нет или он закрыт — карточке на полке делать нечего */
@@ -405,7 +405,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
       if (key && (code === 'mv_gone' || code === 'mv_closed' || code === 'pick_gone')) tray.remove(key)
     }
     const run = d.copy && item
-      ? () => day.add(at, doctor, tile, { ...where, service: item.sid, name: '', phone: '', nophone: false, birth: '',
+      ? () => day.add(at, doctor, tile, { ...where, service: svc ?? item.sid, name: '', phone: '', nophone: false, birth: '',
         duration: d.dur, ...(item.pid !== null ? { pid: item.pid } : {}) })
       : () => day.move(at, doctor, tile, d.id, where)
     void act(run, fail).then((ok) => {
@@ -666,11 +666,13 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                       hours={canvasOpenHours(m.canvas, moveL.shown.target.dk)}
                       rooms={canvasRooms(m.canvas, moveL.shown.target.dk)}
                       others={canvasOthers(m.canvas, moveL.shown.target.dk)}
+                      service={moveL.shown.drag.copy && moveL.shown.item?.pickSvc
+                        ? { was: moveL.shown.item.service, list: m.form?.services ?? [] } : undefined}
                       onClose={() => setMove(null)}
-                      onMove={(min, room) => {
+                      onMove={(min, room, svc) => {
                         const { drag: d, target: t, item } = moveL.shown!
                         setMove(null)
-                        if (d.date) place(d, t, min, room, item)
+                        if (d.date) place(d, t, min, room, item, svc)
                         else {
                           void act(() => day.move(at, doctor, tile, d.id,
                             { date: m.date, time: hhmm(min), doctor: t.dk, ...(room ? { room } : {}) }))

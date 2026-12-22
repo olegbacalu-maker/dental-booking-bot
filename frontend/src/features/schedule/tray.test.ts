@@ -15,7 +15,8 @@ const item = (over: Partial<TrayItem> = {}): TrayItem => ({
 
 const now = (over: Partial<TrayNow> = {}): TrayNow => ({
   id: 1, date: TODAY, min: 765, dur: 60, dk: 'd2', doctor: 'Dr. Ciobanu Andrei', name: 'Morari Sergiu',
-  service: 'Consultație', service_id: 'consult', comment: '', pid: 7, movable: true, bar: 'var(--green)', ...over,
+  service: 'Consultație', service_id: 'consult', svc_ok: true, comment: '', pid: 7, movable: true, bar: 'var(--green)',
+  ...over,
 })
 
 const ref = (id: number, over: Partial<TrayRef> = {}): TrayRef => ({ id, copy: false, at: 100, ...over })
@@ -107,6 +108,8 @@ describe('лоток: ответ сервера', () => {
       comment: 'vrea 02.01', bar: 'var(--red)', sid: 'consult' })
     expect(i).not.toHaveProperty('room')
     expect(infoOf(now({ room_id: 'r-1' })).room).toBe('r-1')
+    expect('pickSvc' in infoOf(now())).toBe(false)
+    expect(infoOf(now({ service_id: 'albire', svc_ok: false })).pickSvc).toBe(true)
   })
 })
 

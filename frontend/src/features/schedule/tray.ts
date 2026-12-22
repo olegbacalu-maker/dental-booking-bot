@@ -36,6 +36,8 @@ export interface TrayItem extends TrayRef {
   nm: string
   service: string
   sid: string
+  /** Услугу оригинала дверь записи не возьмёт (нет ключа, убрана из журнала): копии выбирают другую. */
+  pickSvc?: boolean
   room?: string
   comment: string
   pid: number | null
@@ -56,6 +58,7 @@ export interface TrayNow {
   name: string
   service: string
   service_id: string
+  svc_ok: boolean
   comment: string
   pid: number | null
   movable: boolean
@@ -134,7 +137,8 @@ export function writePinned(on: boolean): void {
 export function itemOf(b: DashAppt, dk: string, date: string, copy: boolean, at: number): TrayItem {
   return {
     id: b.id, copy, date, min: b.min, dur: b.dur || 60, dk, doctor: b.doctor, nm: b.name, service: b.service,
-    sid: b.service_id, ...(b.room_id ? { room: b.room_id } : {}), comment: b.comment, pid: b.pid, bar: b.bar, at,
+    sid: b.service_id, ...(b.service_id ? {} : { pickSvc: true }), ...(b.room_id ? { room: b.room_id } : {}),
+    comment: b.comment, pid: b.pid, bar: b.bar, at,
   }
 }
 
@@ -163,7 +167,8 @@ export function synced(items: readonly TrayRef[], st: TrayState): TrayRef[] {
 export function infoOf(s: TrayNow): TrayInfo {
   return {
     date: s.date, min: s.min, dur: s.dur, dk: s.dk, doctor: s.doctor, nm: s.name, service: s.service,
-    sid: s.service_id, ...(s.room_id ? { room: s.room_id } : {}), comment: s.comment, pid: s.pid, bar: s.bar,
+    sid: s.service_id, ...(s.svc_ok ? {} : { pickSvc: true }), ...(s.room_id ? { room: s.room_id } : {}),
+    comment: s.comment, pid: s.pid, bar: s.bar,
   }
 }
 

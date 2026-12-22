@@ -2017,9 +2017,12 @@ describe('лоток «De mutat»', () => {
   const HELD = { id: 55, copy: false, date: '2026-09-22', min: 600, dur: 30, dk: 'd2', doctor: 'Dr. Activ Doi',
     nm: 'Rusu Maria', service: 'Consultație', sid: 'consult', comment: '', pid: 8, bar: 'var(--green)', at: 1 }
   const ONE = { id: 1, date: '2026-09-23', min: 540, dur: 60, dk: 'd2', doctor: 'Dr. Activ Doi', name: 'Ion Popa',
-    service: 'Consultație', service_id: 'consult', comment: LONG, pid: 7, movable: true, bar: 'var(--green)' }
+    service: 'Consultație', service_id: 'consult', svc_ok: true, comment: LONG, pid: 7, movable: true,
+    bar: 'var(--green)' }
+  /* услуга вне списка окна записи — та, которую дверь записи не возьмёт */
   const nowOf = (i: typeof HELD) => ({ id: i.id, date: i.date, min: i.min, dur: i.dur, dk: i.dk, doctor: i.doctor,
-    name: i.nm, service: i.service, service_id: i.sid, comment: i.comment, pid: i.pid, movable: true, bar: i.bar })
+    name: i.nm, service: i.service, service_id: i.sid, svc_ok: i.sid === 'consult', comment: i.comment, pid: i.pid,
+    movable: true, bar: i.bar })
   /* сервер называет визиты лотка; `gone` — тех, которых больше нет; `locked` — слово закрытой записи */
   const net = (items: unknown[], gone: number[] = [], locked = '') => get.mockImplementation((url: string) => (
     url.startsWith('/schedule/tray') ? Promise.resolve({ data: { items, gone, locked } }) : dayOfUrl(url)))
@@ -2180,6 +2183,32 @@ describe('лоток «De mutat»', () => {
       birth: '', duration: 30, pid: 8 }))
     await waitFor(() => expect(localStorage.getItem('dp_tray')).toBeNull())
     expect(posted('/move')).toHaveLength(0)
+  })
+
+  it('копия визита, чью услугу дверь записи не возьмёт: окно называет причину и ждёт выбора услуги', async () => {
+    seed([{ ...HELD, copy: true, sid: '', service: 'Proteză veche' }])
+    post.mockResolvedValue(ok(MODEL))
+    await show({ date: '2026-09-23' })
+    await carry(141)
+    const pick = document.querySelector('dialog .mv-svc select') as HTMLSelectElement
+    expect(document.querySelector('dialog .mv-svc-why')?.textContent).toContain('„Proteză veche”')
+    expect(Array.from(pick.options).map((o) => o.value)).toEqual(['', 'consult', 'pain'])
+    expect(yes().disabled).toBe(true)
+    fireEvent.change(pick, { target: { value: 'pain' } })
+    expect(yes().disabled).toBe(false)
+    fireEvent.click(yes())
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments?date=2026-09-23', {
+      date: '2026-09-23', time: '10:00', doctor: 'd2', service: 'pain', name: '', phone: '', nophone: false,
+      birth: '', duration: 30, pid: 8 }))
+    await waitFor(() => expect(localStorage.getItem('dp_tray')).toBeNull())
+  })
+
+  it('перенос того же визита и копия с услугой журнала услугу не спрашивают', async () => {
+    seed([{ ...HELD, sid: '', service: 'Proteză veche' }])
+    await show({ date: '2026-09-23' })
+    await carry(141)
+    expect(document.querySelector('dialog .mv-svc')).toBeNull()
+    expect(yes().disabled).toBe(false)
   })
 
   it('отказ «ocupat» оставляет карточку на полке; «визита больше нет» — снимает', async () => {

@@ -446,7 +446,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
     return ok
   }
   /* карточку лотка поставили: перенос — прежней дверью, копия — дверью записи с фишей оригинала */
-  const place = (what: Drag, to: Target, min: number, room: string | undefined, item: TrayItem | undefined) => {
+  const place = (what: Drag, to: Target, min: number, room: string | undefined, item: TrayItem | undefined, svc?: string) => {
     const where = { date: d.date, time: hhmm(min), doctor: to.dk, ...(room ? { room } : {}) }
     const key = item ? keyOf(item) : ''
     /* визита больше нет или он закрыт — карточке на полке делать нечего */
@@ -455,7 +455,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
       if (key && (code === 'mv_gone' || code === 'mv_closed' || code === 'pick_gone')) tray.remove(key)
     }
     const run = what.copy && item
-      ? () => dash.add(d.date, { ...where, service: item.sid, name: '', phone: '', nophone: false, birth: '',
+      ? () => dash.add(d.date, { ...where, service: svc ?? item.sid, name: '', phone: '', nophone: false, birth: '',
         duration: what.dur, ...(item.pid !== null ? { pid: item.pid } : {}) })
       : () => dash.move(d.date, what.id, where)
     void act(run, fail).then((ok) => { if (ok && key) tray.remove(key) })
@@ -593,12 +593,14 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
           hours={canvasOpenHours(d.canvas, moveL.shown.target.dk)}
           rooms={canvasRooms(d.canvas, moveL.shown.target.dk)}
           others={canvasOthers(d.canvas, moveL.shown.target.dk)}
+          service={moveL.shown.drag.copy && moveL.shown.item?.pickSvc
+            ? { was: moveL.shown.item.service, list: d.slotform.services } : undefined}
           onClose={() => setMove(null)}
-          onMove={(min, room) => {
+          onMove={(min, room, svc) => {
             /* окно закрывается до ответа: набранного нет, ответ — сам блок, переехавший или оставшийся */
             const { drag: what, target: to, item } = moveL.shown!
             setMove(null)
-            if (what.date) place(what, to, min, room, item)
+            if (what.date) place(what, to, min, room, item, svc)
             else {
               void act(() => dash.move(d.date, what.id,
                 { date: d.date, time: hhmm(min), doctor: to.dk, ...(room ? { room } : {}) }))

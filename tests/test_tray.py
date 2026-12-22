@@ -101,7 +101,7 @@ def suite_state(res: Result) -> None:
 def suite_hold(res: Result) -> None:
     """Визит на полке держит свой час; положить — перенос на другой день; копия — новая запись той же фише."""
     with Server(env=NO_KEY) as s:
-        _boss, ana, _med = test_stock._team(s)
+        boss, ana, _med = test_stock._team(s)
         day, other = _workday(2), _workday(5)
         add_appt(ana, day, "10:00", "Morari Sergiu", "069200001", doctor="d2")
         aid = appt_id(ana, day, "Morari Sergiu")
@@ -180,6 +180,44 @@ def suite_hold(res: Result) -> None:
                f"{r.status} {r.msg} {_item(ana, aid)}")
         r = ana.post_json(f"/api/schedule/appointments/{aid}/move", {"date": day, "time": "16:00", "doctor": "d2"})
         res.check("и сервер его не переносит", (r.status, r.msg), (409, "mv_closed"))
+
+        # копия визита, чью услугу дверь записи не возьмёт: лоток говорит это заранее, экран даёт выбрать другую
+        add_appt(ana, day, "15:00", "Vechi Ion", "069200009", doctor="d2")
+        add_appt(ana, day, "16:00", "Plan Ana", "069200010", doctor="d2", service="hygiene")
+        old, off = appt_id(ana, day, "Vechi Ion"), appt_id(ana, day, "Plan Ana")
+        con = sqlite3.connect(str(base), timeout=5)
+        try:
+            con.execute("UPDATE appointments SET service_id = NULL, service = 'Proteză veche' WHERE id = ?", (old,))
+            con.commit()
+        finally:
+            con.close()
+        res.check("услуга первого оригинала в журнале есть: копию ставят как есть", _item(ana, cid).get("svc_ok"), True)
+        lg = _item(ana, old)
+        res.check("визит без ключа услуги: лоток называет текст и говорит, что услугу копии надо выбрать",
+                  (lg.get("service"), lg.get("service_id"), lg.get("svc_ok")), ("Proteză veche", "", False))
+
+        def copy(pid, sid, at):
+            return ana.post_json("/api/schedule/appointments",
+                                 {"date": other, "time": at, "doctor": "d2", "service": sid, "name": "", "phone": "",
+                                  "nophone": False, "birth": "", "pid": pid, "duration": 30})
+
+        res.check("дверь записи без ключа услуги не ставит", copy(pid_by_phone(ana, "069200009"), "", "09:00").msg, "bad")
+        res.check("та же копия с выбранной услугой — удача",
+                  copy(pid_by_phone(ana, "069200009"), "consult", "09:00").msg, "ok")
+        got = _item(ana, appt_id(ana, other, "Vechi Ion"))
+        res.check("копия несёт выбранную услугу, а не текст оригинала",
+                  (got.get("service_id"), got.get("svc_ok")), ("consult", True))
+
+        rows = json.loads(boss.get("/api/settings/services").body)["data"]["services"]
+        r = boss.post_json("/api/settings/services",
+                           {"services": [{**x, "where": "plan"} if x["id"] == "hygiene" else x for x in rows]})
+        res.ok("исходники нашлись: услугу убрали из журнала", r.msg == "ok_set", f"{r.status} {r.msg} {r.body[:200]}")
+        pl = _item(ana, off)
+        res.check("услуга ушла из журнала: ключ у визита прежний, но копии её не поставить",
+                  (pl.get("service_id"), pl.get("svc_ok")), ("hygiene", False))
+        res.check("дверь записи такую услугу не ставит и говорит почему",
+                  copy(pid_by_phone(ana, "069200010"), "hygiene", "10:00").msg, "svc_not_agenda")
+        res.check("копия с услугой журнала — удача", copy(pid_by_phone(ana, "069200010"), "consult", "10:00").msg, "ok")
 
 
 def suite_readonly(res: Result) -> None:

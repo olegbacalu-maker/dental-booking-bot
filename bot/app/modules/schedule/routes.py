@@ -662,6 +662,9 @@ async def _tray_state(ids: list[int], scope: str | None) -> dict:
             "min": st.hour * 60 + st.minute, "dur": int(r["duration_min"] or 60),
             "dk": dk, "doctor": r["doctor"] or "", "name": r["name"] or "—",
             "service": r["service"] or "", "service_id": r["service_id"] or "",
+            # копию ставит дверь записи, а она берёт только услугу журнала: старый визит без ключа и услуга,
+            # убранная из журнала, копии не годятся — окно копии даёт выбрать другую
+            "svc_ok": eng.in_agenda(r["service_id"] or ""),
             "comment": r["comment"] or "", "pid": r["patient_id"], "status": r["status"],
             # то же правило, что у блока канвы (`day.appt_view`): активный визит из колонки врача
             "movable": bool(dk) and r["status"] in db.ACTIVE_STATUSES,

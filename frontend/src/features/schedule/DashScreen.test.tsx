@@ -2014,7 +2014,8 @@ describe('окно визита: остаётся после «Finalizat», сл
 describe('лоток «De mutat» на главной', () => {
   const HELD = { id: 55, copy: false, at: 1 }
   const NOW_55 = { id: 55, date: shift(TODAY, -1), min: 600, dur: 30, dk: 'd2', doctor: 'Dr. Ion', name: 'Rusu Maria',
-    service: 'Consultație', service_id: 'consult', comment: '', pid: 8, movable: true, bar: 'var(--green)' }
+    service: 'Consultație', service_id: 'consult', svc_ok: true, comment: '', pid: 8, movable: true,
+    bar: 'var(--green)' }
   const net = (cmd: (url: string) => Response | null = () => null) => {
     const f = vi.fn(async (url: string) => {
       const u = String(url)

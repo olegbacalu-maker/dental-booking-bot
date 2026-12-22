@@ -20,7 +20,7 @@ const item = (id: number, over: Partial<TrayItem> = {}): TrayItem => ({
 /* сервер называет каждый визит полки таким, какой он в лотке: спрятанных и пропавших нет */
 const named = (items: readonly TrayItem[]): TrayState => ({
   items: items.map((i) => ({ id: i.id, date: i.date, min: i.min, dur: i.dur, dk: i.dk, doctor: i.doctor, name: i.nm,
-    service: i.service, service_id: i.sid, comment: i.comment, pid: i.pid, movable: true, bar: i.bar,
+    service: i.service, service_id: i.sid, svc_ok: true, comment: i.comment, pid: i.pid, movable: true, bar: i.bar,
     ...(i.room ? { room_id: i.room } : {}) })),
   gone: [],
 })
