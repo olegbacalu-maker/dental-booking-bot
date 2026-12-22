@@ -15,6 +15,10 @@ export interface Drag {
   /** За какое место блок взяли: px от его верха. */
   grab?: number
   room?: string
+  /** День, где визит стоит сейчас: карточку несут с лотка; нет — тащат плитку дня экрана. */
+  date?: string
+  /** С лотка несут копию: оригинал остаётся, на место ляжет новая запись. */
+  copy?: boolean
 }
 
 export interface Target {
@@ -89,7 +93,8 @@ export function dragOf(item: DayItem, dk: string): Drag | null {
 }
 
 /** Своё же место: сервер такой перенос принял бы и записал в летопись — охрана здесь; другая дорожка — уже перенос. */
-export function sameSlot(d: Drag, t: Target): boolean {
+export function sameSlot(d: Drag, t: Target, day = ''): boolean {
+  if (d.copy || (d.date && day && d.date !== day)) return false
   return d.dk === t.dk && d.min === t.min && (!d.room || !t.room || d.room === t.room)
 }
 
