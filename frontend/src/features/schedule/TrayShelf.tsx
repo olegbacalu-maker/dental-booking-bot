@@ -40,7 +40,7 @@ export const T = {
   when: 'Când dorește pacientul?',
   optional: 'opțional',
   whenHolder: 'ex.: după 10 ianuarie, doar dimineața',
-  whenLine: 'când dorește pacientul?',
+  whenLine: 'ex.: după 10 ianuarie',
   whenHint: 'Enter — salvează · Shift+Enter — rând nou · Esc — închide. Rămâne în comentariul programării.',
   moveOther: 'Mută în altă zi',
   copyOther: 'Copiază în altă zi',
@@ -110,7 +110,7 @@ interface FieldProps {
   /** Нынешний комментарий визита: к нему дописывают, сервер заменяет текст целиком. */
   value: string
   busy?: boolean
-  /** Строка меню: только поле, без заголовка и подсказки. */
+  /** Строка меню: поле с малой подписью, без подсказки. */
   line?: boolean
   focus?: boolean
   onSave: (text: string) => void
@@ -142,7 +142,15 @@ export function WhenField({ value, busy = false, line = false, focus = false, on
         else if (e.key === 'Escape' && onCancel) { e.preventDefault(); e.stopPropagation(); onCancel() }
       }} />
   )
-  if (line) return <label className="dp-wish-line"><Icon name="chat" />{input}</label>
+  /* подпись стоит всегда: поле с прежним комментарием без неё — безымянная строка с чужим текстом */
+  if (line) {
+    return (
+      <>
+        <span className="dp-wish-cap" aria-hidden="true">{T.when}</span>
+        <label className="dp-wish-line"><Icon name="chat" />{input}</label>
+      </>
+    )
+  }
   return (
     <div className="dp-wish">
       <label><span><Icon name="chat" />{T.when} <i>{T.optional}</i></span>{input}</label>

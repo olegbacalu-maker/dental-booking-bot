@@ -99,10 +99,24 @@ describe('меню визита', () => {
     expect(c.onWish).not.toHaveBeenCalled()
   })
 
+  it('у поля постоянная подпись — и когда в нём прежний комментарий; высота меню её считает', () => {
+    const was = window.innerHeight
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 300 })
+    render(<CardMenu at={{ id: 1, x: 10, y: 290 }} card={card} actions={[]} busy={false}
+      onStatus={() => Promise.resolve(true)} onClose={() => {}} onMoveDay={vi.fn()} />)
+    expect(wish().value).toBe('sună mama')
+    expect(document.querySelector('.dp-cmenu .dp-wish-cap')?.textContent).toBe('Când dorește pacientul?')
+    expect(wish().getAttribute('aria-label')).toBe('Când dorește pacientul?')
+    /* заголовок 40 + пункт 34 + поле с подписью 53 + черта 9 + фиша 2 × 34 + 9 + низ 12 = 225: меню целиком в окне */
+    expect((document.querySelector('.dp-cmenu') as HTMLElement).style.top).toBe('71px')
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: was })
+  })
+
   it('без дверей лотка меню прежнее: ни пунктов, ни поля', () => {
     render(<CardMenu at={{ id: 1, x: 10, y: 10 }} card={card} actions={[]} busy={false}
       onStatus={() => Promise.resolve(true)} onClose={() => {}} />)
     expect(document.querySelector('.dp-cmenu-tray')).toBeNull()
     expect(document.querySelector('.dp-wish-line')).toBeNull()
+    expect(document.querySelector('.dp-wish-cap')).toBeNull()
   })
 })

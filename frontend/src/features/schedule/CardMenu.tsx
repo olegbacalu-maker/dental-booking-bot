@@ -43,7 +43,8 @@ interface Props {
 const WIDTH = 240
 /* строка на экране 33,5 px: оценка ниже настоящей высоты выпускала длинное меню за низ окна */
 const ROW = 34
-const WISH = 34
+/* поле (30 + 4) и подпись над ним (14 + 5) */
+const WISH = 53
 /* строка поля сверх первой: `line-height` текста в `.dp-wish-line` */
 const WISH_LINE = 18
 
