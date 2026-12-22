@@ -4,7 +4,7 @@ import { Icon } from '../../components/Icon'
 import { useMenuDismiss } from '../../components/menu'
 import type { Drag } from './move'
 import {
-  byDay, byDoctor, docLast, dragOfItem, found, keyOf, readPinned, surname, tipOf, TRAY, TRAY_MAX, whenWord,
+  byDay, byDoctor, docLast, dragOfItem, found, FRESH_MS, freshComment, idOfKey, keyOf, readPinned, surname, tipOf, TRAY, TRAY_MAX, whenWord,
   writePinned,
   type Tray, type TrayItem,
 } from './tray'
@@ -42,6 +42,8 @@ export const T = {
   whenHolder: 'ex.: după 10 ianuarie, doar dimineața',
   whenLine: 'ex.: după 10 ianuarie',
   whenHint: 'Enter — salvează · Shift+Enter — rând nou · Esc — închide. Rămâne în comentariul programării.',
+  changed: (now: string) => (now ? `Comentariul a fost schimbat între timp. Acum: „${now}”`
+    : 'Comentariul a fost șters între timp.'),
   moveOther: 'Mută în altă zi',
   copyOther: 'Copiază în altă zi',
   moveOtherTip: 'Programarea rămâne la ora ei până o puneți în altă zi',
@@ -117,19 +119,32 @@ interface FieldProps {
   /** Нынешний комментарий визита: к нему дописывают, сервер заменяет текст целиком. */
   value: string
   busy?: boolean
+  /** Свежий комментарий ещё едет с сервера: поле показывает прежний и писать не даёт. */
+  wait?: boolean
   /** Строка меню: поле с малой подписью, без подсказки. */
   line?: boolean
   focus?: boolean
-  onSave: (text: string) => void
+  /** `was` — текст, с которого правили: дверь комментария не пишет поверх другого. */
+  onSave: (text: string, was: string) => void
   onCancel?: () => void
   onTouch?: () => void
-  /** Что набрано сейчас — пункту меню рядом с полем. */
-  onText?: (text: string) => void
+  /** Что набрано сейчас и с какого текста — тому, кто сохраняет мимо Enter. */
+  onText?: (text: string, was: string) => void
 }
 
 /** Поле «Când dorește pacientul?» — одно на меню правого щелчка и на карточку полки. */
-export function WhenField({ value, busy = false, line = false, focus = false, onSave, onCancel, onTouch, onText }: FieldProps) {
+export function WhenField({ value, busy = false, wait = false, line = false, focus = false, onSave, onCancel, onTouch,
+  onText }: FieldProps) {
   const [text, setText] = useState(value)
+  const [seed, setSeed] = useState(value)
+  const [moved, setMoved] = useState(false)
+  /* комментарий сменился под открытым полем: нетронутое берёт новый, набранное остаётся и видит новый рядом */
+  if (seed !== value) {
+    setSeed(value)
+    if (text === seed) setText(value)
+    else if (text.trim() !== value.trim()) setMoved(true)
+  }
+  useEffect(() => { onText?.(text, seed) }, [text, seed, onText])
   const area = useRef<HTMLTextAreaElement>(null)
   /* дописывают в конец: курсор и прокрутка встают туда, где кончается прежний текст */
   useEffect(() => {
@@ -142,10 +157,10 @@ export function WhenField({ value, busy = false, line = false, focus = false, on
   /* комментарий визита многострочный: однострочное поле склеило бы его строки. Строка меню высоту не меняет */
   const input = (
     <textarea ref={area} value={text} rows={whenRows(line ? value : text)} wrap="off" maxLength={WHEN_MAX} disabled={busy}
-      aria-label={T.when} placeholder={line ? T.whenLine : T.whenHolder}
-      onChange={(e) => { setText(e.target.value); onText?.(e.target.value); onTouch?.() }}
+      readOnly={wait} aria-label={T.when} placeholder={line ? T.whenLine : T.whenHolder}
+      onChange={(e) => { setText(e.target.value); onTouch?.() }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onSave(text.trim()) }
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onSave(text.trim(), seed) }
         else if (e.key === 'Escape' && onCancel) { e.preventDefault(); e.stopPropagation(); onCancel() }
       }} />
   )
@@ -161,7 +176,7 @@ export function WhenField({ value, busy = false, line = false, focus = false, on
   return (
     <div className="dp-wish">
       <label><span><Icon name="chat" />{T.when} <i>{T.optional}</i></span>{input}</label>
-      <p className="hint">{T.whenHint}</p>
+      {moved ? <p className="hint now" role="status">{T.changed(value)}</p> : <p className="hint">{T.whenHint}</p>}
     </div>
   )
 }
@@ -177,8 +192,8 @@ interface ShelfProps {
   onDrag: (d: Drag | null) => void
   /** Плитку бросили на полку. */
   onTake: () => void
-  /** Комментарий визита — дверью экрана; удача — карточка показывает новый текст. */
-  onNote: (id: number, text: string) => Promise<boolean>
+  /** Комментарий визита — дверью экрана, `was` — текст, с которого правили; удача — карточка показывает новый. */
+  onNote: (id: number, text: string, was: string) => Promise<boolean>
   /** Запись закрыта: карточку с полки не унести — экран говорит слово сервера. */
   onRefuse: (text: string) => void
 }
@@ -245,6 +260,23 @@ export function TrayShelf({ tray, dock, today, canTake, busy, onDrag, onTake, on
     return () => window.clearTimeout(t)
   }, [peek, hush])
 
+  /* карточка лежит часами: поле открывается на свежем комментарии визита, а не на том, что помнит экран */
+  const { note } = tray
+  const [ready, setReady] = useState<object | null>(null)
+  const refresh = useCallback(async (id: number, signal?: AbortSignal) => {
+    const now = await freshComment(id, signal)
+    if (now !== null && !signal?.aborted) note(id, now)
+  }, [note])
+  const asking = useRef<AbortController | null>(null)
+  useEffect(() => {
+    if (!field) return
+    const ctl = new AbortController()
+    asking.current = ctl
+    void refresh(idOfKey(field.key), ctl.signal).then(() => { if (!ctl.signal.aborted) setReady(field) })
+    const t = window.setTimeout(() => setReady(field), FRESH_MS)
+    return () => { ctl.abort(); window.clearTimeout(t) }
+  }, [field, refresh])
+
   const closeField = useCallback(() => { setField(null); hush() }, [hush])
   /* сохранение идёт, пока человек уже щёлкнул по другой карточке: закрыть можно только то поле, что сохраняли */
   const fieldKey = useRef<string | null>(null)
@@ -253,15 +285,18 @@ export function TrayShelf({ tray, dock, today, canTake, busy, onDrag, onTake, on
 
   const asked = field ? items.find((i) => keyOf(i) === field.key) : undefined
   const pop = field && asked && !asked.copy && (
-    <FieldPop key={field.key} at={field.at} value={asked.comment} busy={busy} onClose={closeField}
+    <FieldPop key={field.key} at={field.at} value={asked.comment} busy={busy} wait={ready !== field} onClose={closeField}
       onTouch={() => { touched.current = true }}
-      onSave={async (text) => {
+      onSave={async (text, was) => {
         const key = field.key
-        if (text === asked.comment.trim()) { closeField(); return }
-        if (await onNote(asked.id, text)) {
+        if (text === was.trim()) { closeField(); return }
+        /* ответ, спрошенный до записи, пришёл бы после неё и вернул карточке прежний текст */
+        asking.current?.abort()
+        setReady(field)
+        if (await onNote(asked.id, text, was)) {
           tray.note(asked.id, text)
           if (fieldKey.current === key) closeField()
-        }
+        } else void refresh(asked.id)
       }} />
   )
   if (!open) return pop || null
@@ -316,18 +351,20 @@ export function TrayShelf({ tray, dock, today, canTake, busy, onDrag, onTake, on
   )
 }
 
-function FieldPop({ at, value, busy, onSave, onClose, onTouch }: {
-  at: Spot; value: string; busy: boolean; onSave: (text: string) => void; onClose: () => void; onTouch: () => void
+function FieldPop({ at, value, busy, wait, onSave, onClose, onTouch }: {
+  at: Spot; value: string; busy: boolean; wait: boolean; onSave: (text: string, was: string) => void
+  onClose: () => void; onTouch: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  const typed = useRef(value)
+  const typed = useRef({ text: value, was: value })
+  const keep = useCallback((text: string, was: string) => { typed.current = { text, was } }, [])
   /* щелчок мимо, прокрутка и размер окна сохраняют набранное, как Enter: бросает его только Esc */
-  const leave = useCallback(() => { if (!busy) onSave(typed.current.trim()) }, [busy, onSave])
+  const leave = useCallback(() => { if (!busy) onSave(typed.current.text.trim(), typed.current.was) }, [busy, onSave])
   useMenuDismiss(ref, leave, onClose)
   return (
     <div ref={ref} className="dp-cmenu dp-tray-when" role="dialog" aria-label={T.when} style={{ left: at.left, bottom: at.bottom }}>
-      <WhenField value={value} busy={busy} focus onSave={onSave} onCancel={onClose} onTouch={onTouch}
-        onText={(text) => { typed.current = text }} />
+      <WhenField value={value} busy={busy} wait={wait} focus onSave={onSave} onCancel={onClose} onTouch={onTouch}
+        onText={keep} />
     </div>
   )
 }

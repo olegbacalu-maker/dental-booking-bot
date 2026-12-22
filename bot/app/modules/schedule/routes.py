@@ -672,11 +672,12 @@ async def _tray_state(ids: list[int], scope: str | None) -> dict:
     return {"items": items, "gone": [i for i in ids if i not in found]}
 
 
-async def _set_comment(appt_id: int, comment: str) -> str:
+async def _set_comment(appt_id: int, comment: str, was: str | None = None) -> str:
     """Комментарий ресепшена. 300 знаков режет СЕРВЕР, а не только поле:
     `maxlength` у устаревшей вкладки может быть другим, а в фишу и в 043/e
     уезжает то, что легло в базу."""
-    await db.set_comment(appt_id, comment.strip()[:300])
+    if not await db.set_comment(appt_id, comment.strip()[:300], was):
+        return "comment_stale"
     return "ok_comment"
 
 

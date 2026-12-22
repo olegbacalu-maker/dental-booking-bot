@@ -2075,7 +2075,7 @@ describe('лоток «De mutat»', () => {
     expect(stored()[0]).toMatchObject({ id: 1, copy: false })
     expect(localStorage.getItem('dp_tray')).not.toMatch(/Popa|ianuarie/)
     await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments/1/comment?date=2026-09-23',
-      { comment: 'după 10 ianuarie' }))
+      { comment: 'după 10 ianuarie', was: LONG }))
     expect(document.querySelector('.dp-tray-when')).toBeNull()
     /* визит никуда не переехал: на сервер ушёл только комментарий */
     expect(posted('/move')).toHaveLength(0)
@@ -2258,7 +2258,7 @@ describe('лоток «De mutat»', () => {
       { target: { value: `${LONG}; după 10 ianuarie` } })
     fireEvent.pointerDown(document.body)
     await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments/1/comment?date=2026-09-23',
-      { comment: `${LONG}; după 10 ianuarie` }))
+      { comment: `${LONG}; după 10 ianuarie`, was: LONG }))
     expect(posted('/comment')).toHaveLength(1)
     expect(stored()).toEqual([])
     expect(blk(1).hasAttribute('data-tray')).toBe(false)

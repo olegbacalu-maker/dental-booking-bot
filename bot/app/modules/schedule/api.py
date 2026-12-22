@@ -33,7 +33,7 @@ router = APIRouter()
 # пустой код — удача: так отвечает смена статуса, у которой баннера нет
 _OK = {"", "ok", "ok_note", "part_note", "ok_comment", "ok_past",
        "ok_past_done", "ok_other", "ok_svc", "ok_dur", "ok_room", "room_busy", *MOVE_OK}
-_CONFLICT = {"conflict", "dup", "bad_off", "mv_gone", "mv_closed", "past", "bad_step",
+_CONFLICT = {"conflict", "dup", "bad_off", "mv_gone", "mv_closed", "past", "bad_step", "comment_stale",
              "svc_closed", "svc_doc", "dur_closed", "room_closed", "pick_gone",
              "wl_not", "wl_closed", "wl_past", "wl_taken", "wl_fit", "wl_dup", "wl_gone"}
 # какое поле формы подсветить при 422; отказ без поля оставляет его пустым
@@ -317,7 +317,7 @@ async def api_comment(request: Request, appt_id: int,
                       date_q: str = Query("", alias="date"),
                       doctor: str = Query(""), f: str = Query(""),
                       screen: str = Query("")):
-    """Комментарий ресепшена: {comment}; пустая строка стирает его."""
+    """Комментарий ресепшена: {comment, was?}; пустая строка стирает его, `was` — текст, с которого правили."""
     if (deny := api_guard(request)) is not None:
         return deny
     if (deny := await api_own_appt(appt_id)) is not None:
@@ -325,7 +325,8 @@ async def api_comment(request: Request, appt_id: int,
     body = await api_body(request)
     if body is None:
         return msg_json(False, "bad", field="comment", status=422)
-    return await _done(await _set_comment(appt_id, _s(body, "comment")),
+    was = body.get("was")
+    return await _done(await _set_comment(appt_id, _s(body, "comment"), was if isinstance(was, str) else None),
                        _screen(date_q), doctor, f=f, screen=screen)
 
 

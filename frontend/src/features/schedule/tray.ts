@@ -79,6 +79,14 @@ export const trayApi = {
 }
 
 export const keyOf = (i: Pick<TrayRef, 'id' | 'copy'>): string => `${i.copy ? 'c' : 'm'}${i.id}`
+export const idOfKey = (key: string): number => Number(key.slice(1))
+
+/** Сколько поле ждёт свежего комментария, прежде чем дать писать по тому, что есть: чужую правку стережёт сервер. */
+export const FRESH_MS = 1500
+
+/** Комментарий визита, каков он сейчас на сервере; `null` — ответа нет или визит вошедшему не назван. */
+export const freshComment = (id: number, signal?: AbortSignal): Promise<string | null> =>
+  trayApi.state([id], signal).then((r) => r.data.items.find((x) => x.id === id)?.comment ?? null).catch(() => null)
 
 const isRef = (v: unknown): v is TrayRef => {
   const i = v as Partial<TrayRef> | null

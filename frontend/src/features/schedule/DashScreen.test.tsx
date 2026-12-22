@@ -2056,8 +2056,9 @@ describe('лоток «De mutat» на главной', () => {
     expect(document.querySelector('.dp-tray-chip b')?.textContent).toBe('1')
     expect(JSON.parse(localStorage.getItem('dp_tray')!)).toEqual([{ id: 1, copy: false, at: expect.any(Number) }])
     expect(f.mock.calls.some((c) => (c as unknown as [string, RequestInit?])[1]?.method === 'POST')).toBe(false)
-    /* о лотке спрашивают отдельным адресом, канал панели тот же */
-    await waitFor(() => expect(urls(f, '/schedule/tray')).toEqual(['/api/schedule/tray?ids=1']))
+    /* о лотке спрашивают отдельным адресом, канал панели тот же; поле спрашивает свежий комментарий тем же адресом */
+    await waitFor(() => expect(urls(f, '/schedule/tray').length).toBeGreaterThan(0))
+    expect(urls(f, '/schedule/tray').every((u) => u === '/api/schedule/tray?ids=1')).toBe(true)
   })
 
   it('набрали в меню и щёлкнули мимо: текст уходит командой комментария, визит в лоток не кладётся', async () => {
@@ -2068,7 +2069,7 @@ describe('лоток «De mutat» на главной', () => {
     fireEvent.pointerDown(document.body)
     await waitFor(() => expect(urls(f, '/comment')).toHaveLength(1))
     const sent = f.mock.calls.find((c) => String(c[0]).includes('/comment')) as unknown as [string, RequestInit]
-    expect(JSON.parse(String(sent[1].body))).toEqual({ comment: 'după 10 ianuarie' })
+    expect(JSON.parse(String(sent[1].body))).toEqual({ comment: 'după 10 ianuarie', was: '' })
     expect(localStorage.getItem('dp_tray')).toBeNull()
     expect(document.querySelector('.gappt[data-appt="1"]')?.hasAttribute('data-tray')).toBe(false)
   })

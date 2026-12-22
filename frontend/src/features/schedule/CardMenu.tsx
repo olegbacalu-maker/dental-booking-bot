@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppLink } from '../../components/AppLink'
 import { when, whenAct } from '../../components/confirm'
 import { Icon } from '../../components/Icon'
@@ -6,6 +6,7 @@ import { placeMenu, useMenuDismiss } from '../../components/menu'
 import { splitActions } from './CardDialog'
 import type { StatusAction, VisitCardView } from './day'
 import { CALL_WORDS, type CallResult } from './desk'
+import { FRESH_MS, freshComment } from './tray'
 import { T as TRAY, WhenField, whenRows } from './TrayShelf'
 
 /* Меню правой кнопки по записи; не единственный путь — то же есть в окне визита (касание, клавиатура).
@@ -30,12 +31,15 @@ interface Props {
   /** Отметка звонка — слова и правило `callable` те же, что у окна визита; после пункта меню закрывается. */
   onCall?: (result: CallResult) => Promise<boolean>
   onClose: () => void
-  /** «Mută în altă zi»: визит — в лоток «De mutat»; `text` — комментарий, если его дописали в поле под пунктом. */
-  onMoveDay?: ((text?: string) => void) | undefined
+  /** «Mută în altă zi»: визит — в лоток «De mutat»; `text` — комментарий, если его дописали в поле под пунктом,
+   *  `was` — текст, с которого дописывали. */
+  onMoveDay?: ((text?: string, was?: string) => void) | undefined
+  /** Номер визита поля под «Mută în altă zi»: поле открывается на свежем комментарии, а не на том, что помнит экран. */
+  wishId?: number | undefined
   /** «Copiază în altă zi»: в лоток ложится копия, визит остаётся как был. */
   onCopyDay?: (() => void) | undefined
   /** Меню закрыли мимо, а в поле под «Mută în altă zi» дописано: текст уходит комментарием, визит остаётся на месте. */
-  onWish?: ((text: string) => void) | undefined
+  onWish?: ((text: string, was: string) => void) | undefined
   /** Меню уходит: родитель держит его ещё ступень, вид — класс `out`. */
   leaving?: boolean | undefined
 }
@@ -48,25 +52,40 @@ const WISH = 53
 /* строка поля сверх первой: `line-height` текста в `.dp-wish-line` */
 const WISH_LINE = 18
 
-export function CardMenu({ at, card, actions, busy, onStatus, onCall, onClose, onMoveDay, onCopyDay, onWish,
+export function CardMenu({ at, card, actions, busy, onStatus, onCall, onClose, onMoveDay, onCopyDay, onWish, wishId,
   leaving = false }: Props) {
   const ref = useRef<HTMLDivElement>(null)
-  const [wish, setWish] = useState(card.comment)
+  const [base, setBase] = useState(card.comment)
+  const [fresh, setFresh] = useState(wishId === undefined)
+  useEffect(() => {
+    if (wishId === undefined) return
+    const ctl = new AbortController()
+    void freshComment(wishId, ctl.signal).then((now) => {
+      if (ctl.signal.aborted) return
+      if (now !== null) setBase(now)
+      setFresh(true)
+    })
+    const t = window.setTimeout(() => setFresh(true), FRESH_MS)
+    return () => { ctl.abort(); window.clearTimeout(t) }
+  }, [wishId])
+  const [wish, setWish] = useState({ text: card.comment, was: card.comment })
+  const keep = useCallback((text: string, was: string) => setWish({ text, was }), [])
   const sent = useRef(false)
   /* дописанное уходит дверью комментария; нетронутое поле комментарий не трогает */
-  const moveDay = (text: string) => {
+  const moveDay = (text: string, was: string) => {
     sent.current = true
-    onMoveDay?.(text.trim() !== card.comment.trim() ? text.trim() : undefined)
+    if (text.trim() !== was.trim()) onMoveDay?.(text.trim(), was)
+    else onMoveDay?.(undefined)
   }
   /* щелчок мимо, прокрутка и размер окна набранное сохраняют; бросает его только Esc */
   const leave = useCallback(() => {
-    const text = wish.trim()
-    if (!leaving && !sent.current && text !== card.comment.trim()) {
+    const text = wish.text.trim()
+    if (!leaving && !sent.current && text !== wish.was.trim()) {
       sent.current = true
-      onWish?.(text)
+      onWish?.(text, wish.was)
     }
     onClose()
-  }, [wish, card.comment, leaving, onWish, onClose])
+  }, [wish, leaving, onWish, onClose])
   useMenuDismiss(ref, leave, onClose)
   const fisa = card.pid !== null
   const { steps, neg, reopen } = splitActions(actions)
@@ -144,10 +163,10 @@ export function CardMenu({ at, card, actions, busy, onStatus, onCall, onClose, o
           {onMoveDay && (
             <>
               <button type="button" role="menuitem" className="dp-cmenu-i dp-cmenu-tray" disabled={busy}
-                title={TRAY.moveOtherTip} onClick={() => moveDay(wish)}>
+                title={TRAY.moveOtherTip} onClick={() => moveDay(wish.text, wish.was)}>
                 <Icon name="pin" /> {TRAY.moveOther}
               </button>
-              <WhenField line value={card.comment} busy={busy} onText={setWish} onSave={moveDay} />
+              <WhenField line value={base} busy={busy} wait={!fresh} onText={keep} onSave={moveDay} />
             </>
           )}
           {onCopyDay && (

@@ -113,6 +113,7 @@ MSG_BANNER = {
                          "fișa și mutați programarea, sau adăugați pacientul "
                          "separat din Pacienți"),
     "ok_comment": ("ok", "Comentariu salvat"),
+    "comment_stale": ("err", "Comentariul a fost schimbat între timp — verificați textul"),
     # смена процедуры у стоящей записи (окно визита): отказы говорят,
     # что делать дальше, — как у переноса
     "ok_svc": ("ok", "Procedura a fost schimbată"),

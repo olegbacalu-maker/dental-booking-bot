@@ -440,8 +440,8 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
     setHover('')
     if (what) toTray(what.id, false, true)
   }
-  const trayNote = async (id: number, text: string) => {
-    const ok = await act(() => dash.comment(d.date, id, text))
+  const trayNote = async (id: number, text: string, was?: string) => {
+    const ok = await act(() => dash.comment(d.date, id, text, was))
     if (ok) tray.note(id, text)
     return ok
   }
@@ -508,12 +508,13 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
             return ok
           }}
           onCall={(result) => act(() => dash.call(d.date, menuL.shown!.id, result))}
-          onMoveDay={findAppt(d, menuL.shown.id)?.movable ? (text) => {
+          onMoveDay={findAppt(d, menuL.shown.id)?.movable ? (text, was) => {
             const id = menuL.shown!.id
             setMenu(null)
-            if (toTray(id, false, text === undefined) && text !== undefined) void trayNote(id, text)
+            if (toTray(id, false, text === undefined) && text !== undefined) void trayNote(id, text, was)
           } : undefined}
-          onWish={(text) => { void trayNote(menuL.shown!.id, text) }}
+          wishId={findAppt(d, menuL.shown.id)?.movable ? menuL.shown.id : undefined}
+          onWish={(text, was) => { void trayNote(menuL.shown!.id, text, was) }}
           onCopyDay={menuCard.pid !== null && findAppt(d, menuL.shown.id) ? () => {
             const id = menuL.shown!.id
             setMenu(null)

@@ -358,9 +358,9 @@ export const dash = {
     api.post<void>(`/schedule/appointments/${id}/move${cmdQuery(date)}`, body),
   room: (date: string, id: number, room: string) =>
     api.post<void>(`/schedule/appointments/${id}/room${cmdQuery(date)}`, { room }),
-  comment: (date: string, id: number, text: string) =>
+  comment: (date: string, id: number, text: string, was?: string) =>
     api.post<void>(`/schedule/appointments/${id}/comment${cmdQuery(date)}`,
-      { comment: text }),
+      was === undefined ? { comment: text } : { comment: text, was }),
   status: (date: string, id: number, to: string, by?: string) =>
     api.post<void>(`/schedule/appointments/${id}/status${cmdQuery(date)}`, { to, ...(by ? { by } : {}) }),
   /* смена процедуры: команда без состояния, как статус — длительность и подпись приезжают каналом */
