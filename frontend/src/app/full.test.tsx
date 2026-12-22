@@ -187,6 +187,32 @@ describe('«Ecran complet» дня журнала', () => {
     expect(full()).toBe(false)
   })
 
+  it('полка «De mutat» раскрыта — Esc выходит из режима; открытое поле карточки закрывается первым', async () => {
+    const held = { id: 55, date: '2026-09-22', min: 600, dur: 30, dk: 'd2', doctor: 'Dr. Doi', name: 'Rusu Maria',
+      service: 'Consultație', service_id: 'consult', svc_ok: true, comment: '', pid: 8, movable: true, bar: 'var(--green)' }
+    localStorage.setItem('dp_tray', JSON.stringify([{ id: 55, copy: false, at: 1 }]))
+    localStorage.setItem('dp_tray_open', '1')
+    try {
+      openDay()
+      get.mockImplementation((path: string) => Promise.resolve({ code: '', text: '', tone: 'ok',
+        data: path.startsWith('/schedule/tray') ? { items: [held], gone: [] } : DAY }))
+      await enter()
+      await waitFor(() => expect(document.querySelectorAll('.dp-tray .dp-tray-card')).toHaveLength(1))
+      fireEvent.click(document.querySelector('.dp-tray-card') as HTMLElement)
+      expect(document.querySelector('.dp-tray-when textarea')).not.toBeNull()
+      await act(() => { fireEvent.keyDown(document.querySelector('.dp-tray-when textarea') as HTMLElement, { key: 'Escape' }) })
+      expect(document.querySelector('.dp-tray-when')).toBeNull()
+      expect(full()).toBe(true)
+      expect(document.querySelector('.dp-tray')).not.toBeNull()
+      await esc()
+      expect(full()).toBe(false)
+      expect(document.querySelector('.dp-tray')).not.toBeNull()
+    } finally {
+      localStorage.removeItem('dp_tray')
+      localStorage.removeItem('dp_tray_open')
+    }
+  })
+
   it('Esc в поле ввода сперва снимает фокус, а режим ждёт следующего', () => {
     const q = document.createElement('input')
     document.body.append(q)

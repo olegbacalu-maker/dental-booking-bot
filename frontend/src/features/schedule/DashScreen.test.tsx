@@ -2073,6 +2073,37 @@ describe('лоток «De mutat» на главной', () => {
     expect(document.querySelector('.gappt[data-appt="1"]')?.hasAttribute('data-tray')).toBe(false)
   })
 
+  it('полка раскрыта — клавиши главной живы; открытое поле карточки забирает их, Esc закрывает его первым', async () => {
+    localStorage.setItem('dp_tray', JSON.stringify([HELD]))
+    localStorage.setItem('dp_tray_open', '1')
+    net()
+    const { router } = mount()
+    await waitFor(() => expect(document.querySelectorAll('.dp-tray .dp-tray-card')).toHaveLength(1))
+    const add = vi.fn()
+    const btn = document.createElement('a')
+    btn.className = 'newbtn'
+    btn.addEventListener('click', (e) => { e.preventDefault(); add() })
+    document.body.appendChild(btn)
+    fireEvent.keyDown(document.body, { key: 'n', code: 'KeyN' })
+    btn.remove()
+    expect(add).toHaveBeenCalledTimes(1)
+    fireEvent.keyDown(document.body, { key: 'ArrowRight', code: 'ArrowRight' })
+    await waitFor(() => expect(router.state.location.search).toBe(`?date=${shift(TODAY, 1)}`))
+    await waitFor(() => expect(document.querySelectorAll('.dp-tray .dp-tray-card')).toHaveLength(1))
+
+    fireEvent.click(document.querySelector('.dp-tray-card') as HTMLElement)
+    expect(document.querySelector('.dp-tray-when textarea')).toBeTruthy()
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft', code: 'ArrowLeft' })
+    fireEvent.keyDown(document.body, { key: 't', code: 'KeyT' })
+    await vi.advanceTimersByTimeAsync(50)
+    expect(router.state.location.search).toBe(`?date=${shift(TODAY, 1)}`)
+    fireEvent.keyDown(document.querySelector('.dp-tray-when textarea') as HTMLElement, { key: 'Escape' })
+    expect(document.querySelector('.dp-tray-when')).toBeNull()
+    expect(document.querySelector('.dp-tray')).toBeTruthy()
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft', code: 'ArrowLeft' })
+    await waitFor(() => expect(router.state.location.search).toBe(`?date=${TODAY}`))
+  })
+
   it('карточку с полки ставят на сегодня: команда панели с днём экрана, состояние приезжает каналом, полка пустеет', async () => {
     localStorage.setItem('dp_tray', JSON.stringify([HELD]))
     localStorage.setItem('dp_tray_open', '1')
