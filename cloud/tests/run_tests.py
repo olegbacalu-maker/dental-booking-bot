@@ -196,6 +196,7 @@ SUITES = [
     ("Оплата из программы: ссылка по токену, страница /plata, нота, карта через стенд maib, IDNO, срок", test_paylink.suite_paylink),
     ("Лимиты в памяти: ключи ушедших адресов выметаются, лимит в час прежний", test_paylink.suite_hits_sweep),
     ("Сервер обновлений: /v1/update — каналы, файлы, кэш, GitHub лёг; провод программы", test_update.suite_update),
+    ("Сервер обновлений: описание выпуска — как есть, в пределах, у каждого канала своё", test_update.suite_notes),
     ("Кабинет: регистрация, файл, нота, продление, админка, отвязка, вход по ящику", test_account.suite_cabinet),
     ("Кабинет: клиника из админки, повтор по IDNO, approve, скрытые", test_account.suite_link_and_duplicate),
     ("Сайт: /descarca — установщик последнего выпуска, память, API молчит", test_account.suite_download),
