@@ -985,7 +985,8 @@ describe('карточка визита', () => {
     fireEvent.contextMenu(blk(1), { clientX: 200, clientY: 200 })
     const menu = document.querySelector('.dp-cmenu') as HTMLElement
     expect(Array.from(menu.querySelectorAll('button')).map((b) => b.textContent?.trim()))
-      .toEqual(['A venit', 'Finalizat', 'Confirmat', 'Nu răspunde'])  // + звонок (`callable`)
+      .toEqual(['A venit', 'Finalizat', 'Confirmat', 'Nu răspunde',  // + звонок (`callable`)
+        'Mută în altă zi', 'Copiază în altă zi'])  // + лоток «De mutat»
     expect(Array.from(menu.querySelectorAll('a')).map((a) => a.getAttribute('href')))
       .toEqual(['/admin/patient/7/odontograma', '/admin/patient/7'])
     fireEvent.click(Array.from(menu.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Finalizat') as HTMLButtonElement)
@@ -1455,7 +1456,8 @@ describe('список дня', () => {
     fireEvent.click(list()[0]?.querySelector('.dp-more') as HTMLElement)
     const menu = document.querySelector('.dp-cmenu') as HTMLElement
     expect(Array.from(menu.querySelectorAll('button')).map((b) => b.textContent?.trim()))
-      .toEqual(['A venit', 'Finalizat', 'Confirmat', 'Nu răspunde'])  // + звонок (`callable`)
+      .toEqual(['A venit', 'Finalizat', 'Confirmat', 'Nu răspunde',  // + звонок (`callable`)
+        'Mută în altă zi', 'Copiază în altă zi'])  // + лоток «De mutat»
     expect(Array.from(menu.querySelectorAll('a')).map((a) => a.getAttribute('href')))
       .toEqual(['/admin/patient/7/odontograma', '/admin/patient/7'])
     fireEvent.click(Array.from(menu.querySelectorAll('button'))
@@ -1932,7 +1934,7 @@ describe('окно визита: остаётся после «Finalizat», сл
     await waitFor(() => expect((document.querySelector('dialog .dp-card-wa') as HTMLButtonElement)?.disabled).toBe(false))
     expect(get).toHaveBeenCalledWith('/schedule/appointments/1/wa', expect.anything())
     expect(Array.from(document.querySelectorAll('dialog .dp-card-acts > *')).map((x) => x.className.split(' ').pop()))
-      .toEqual(['dp-card-add', 'dp-card-link', 'dp-card-link', 'dp-card-wa', 'dp-card-move'])
+      .toEqual(['dp-card-add', 'dp-card-link', 'dp-card-link', 'dp-card-wa', 'dp-card-move', 'dp-card-tray'])
     /* у закрытой записи (`callable` снят) чипа нет и текст не спрашивается */
     fireEvent.click(document.querySelector('dialog[open] .dlg-head button') as HTMLElement)
     get.mockClear()
@@ -2006,5 +2008,159 @@ describe('окно визита: остаётся после «Finalizat», сл
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+})
+
+/* Лоток «De mutat» на дне журнала: три двери внутрь, бросок карточки наружу. Сеть — день и состояние визитов
+   лотка; сам лоток — память компьютера. */
+describe('лоток «De mutat»', () => {
+  const HELD = { id: 55, copy: false, date: '2026-09-22', min: 600, dur: 30, dk: 'd2', doctor: 'Dr. Activ Doi',
+    nm: 'Rusu Maria', service: 'Consultație', sid: 'consult', comment: '', pid: 8, bar: 'var(--green)', at: 1 }
+  const ONE = { id: 1, date: '2026-09-23', min: 540, dur: 60, dk: 'd2', doctor: 'Dr. Activ Doi', name: 'Ion Popa',
+    service: 'Consultație', service_id: 'consult', comment: LONG, pid: 7, movable: true }
+  const nowOf = (i: typeof HELD) => ({ id: i.id, date: i.date, min: i.min, dur: i.dur, dk: i.dk, doctor: i.doctor,
+    name: i.nm, service: i.service, service_id: i.sid, comment: i.comment, pid: i.pid, movable: true })
+  /* сервер называет визиты лотка; `gone` — тех, которых больше нет */
+  const net = (items: unknown[], gone: number[] = []) => get.mockImplementation((url: string) => (
+    url.startsWith('/schedule/tray') ? Promise.resolve({ data: { items, gone } }) : dayOfUrl(url)))
+  const seed = (items: (typeof HELD)[]) => {
+    localStorage.setItem('dp_tray', JSON.stringify(items))
+    localStorage.setItem('dp_tray_open', '1')
+    net(items.map(nowOf))
+  }
+  const stored = () => JSON.parse(localStorage.getItem('dp_tray') ?? '[]') as (typeof HELD)[]
+  const cards = () => Array.from(document.querySelectorAll<HTMLElement>('.dp-tray-card'))
+  const menuBtn = (text: string) => Array.from(document.querySelectorAll<HTMLElement>('.dp-cmenu button'))
+    .find((x) => x.textContent?.trim() === text) as HTMLElement
+  const yes = () => document.querySelector('dialog .mv-act button:last-child') as HTMLButtonElement
+  const carry = async (y: number) => {
+    await waitFor(() => expect(cards()).toHaveLength(1))
+    fireEvent.dragStart(cards()[0] as HTMLElement)
+    dropAt(colOf('d2'), 'dragover', y)
+    dropAt(colOf('d2'), 'drop', y)
+    await waitFor(() => expect(document.querySelector('.mv-rows')).toBeTruthy())
+  }
+  const posted = (part: string) => post.mock.calls.filter((c) => String(c[0]).includes(part))
+
+  beforeEach(() => { localStorage.removeItem('dp_tray'); localStorage.removeItem('dp_tray_open') })
+  afterEach(() => { localStorage.removeItem('dp_tray'); localStorage.removeItem('dp_tray_open') })
+
+  it('пустой лоток: ни полки, ни кнопки, ни запроса о нём', async () => {
+    await show({ date: '2026-09-23' })
+    expect(document.querySelector('.dp-tray')).toBeNull()
+    expect(document.querySelector('.dp-tray-chip')).toBeNull()
+    expect(get.mock.calls.some((c) => String(c[0]).includes('/schedule/tray'))).toBe(false)
+  })
+
+  it('«Mută în altă zi» из меню: плитка бледнеет на своём времени, визит на полке; дописанное в меню уходит комментарием и у карточки не переспрашивается', async () => {
+    net([{ ...ONE, comment: 'după 10 ianuarie' }])
+    post.mockResolvedValue(ok(MODEL))
+    await show({ date: '2026-09-23' })
+    fireEvent.contextMenu(blk(1), { clientX: 120, clientY: 140 })
+    const wish = document.querySelector('.dp-cmenu .dp-wish-line input') as HTMLInputElement
+    expect(wish.value).toBe(LONG)
+    fireEvent.change(wish, { target: { value: 'după 10 ianuarie' } })
+    fireEvent.click(menuBtn('Mută în altă zi'))
+    await waitFor(() => expect(blk(1).hasAttribute('data-tray')).toBe(true))
+    expect(cards().map((c) => c.querySelector('b')?.textContent)).toEqual(['Ion Popa'])
+    expect(stored()[0]).toMatchObject({ id: 1, copy: false, date: '2026-09-23', min: 540, dk: 'd2', pid: 7 })
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments/1/comment?date=2026-09-23',
+      { comment: 'după 10 ianuarie' }))
+    expect(document.querySelector('.dp-tray-when')).toBeNull()
+    /* визит никуда не переехал: на сервер ушёл только комментарий */
+    expect(posted('/move')).toHaveLength(0)
+    expect(blk(1).getAttribute('draggable')).toBe('true')
+  })
+
+  it('«Mută în altă zi» в окне визита: окно закрывается, у карточки открыто поле с прежним комментарием', async () => {
+    net([ONE])
+    await show({ date: '2026-09-23' })
+    fireEvent.click(blk(1))
+    await waitFor(() => expect(document.querySelector('dialog .dp-card-tray')).toBeTruthy())
+    fireEvent.click(document.querySelector('dialog .dp-card-tray') as HTMLElement)
+    await waitFor(() => expect(blk(1).hasAttribute('data-tray')).toBe(true))
+    expect((document.querySelector('.dp-tray-when input') as HTMLInputElement).value).toBe(LONG)
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it('«Copiază în altă zi»: на полке копия, плитка оригинала не бледнеет', async () => {
+    net([ONE])
+    await show({ date: '2026-09-23' })
+    fireEvent.contextMenu(blk(1), { clientX: 120, clientY: 140 })
+    fireEvent.click(menuBtn('Copiază în altă zi'))
+    await waitFor(() => expect(cards()).toHaveLength(1))
+    expect(cards()[0]?.querySelector('.cp')?.textContent).toBe('copie')
+    expect(stored()[0]).toMatchObject({ id: 1, copy: true })
+    expect(blk(1).hasAttribute('data-tray')).toBe(false)
+    expect(document.querySelector('.dp-tray-when')).toBeNull()
+  })
+
+  it('плитку бросили на полку: визит в лотке, на сервер ничего не ушло', async () => {
+    net([ONE])
+    await show({ date: '2026-09-23' })
+    fireEvent.dragStart(blk(1))
+    await waitFor(() => expect(document.querySelector('.dp-tray-zone')).toBeTruthy())
+    fireEvent.drop(document.querySelector('.dp-tray') as HTMLElement)
+    await waitFor(() => expect(blk(1).hasAttribute('data-tray')).toBe(true))
+    expect(cards()).toHaveLength(1)
+    expect(post).not.toHaveBeenCalled()
+    expect(document.querySelector('.mv-rows')).toBeNull()
+  })
+
+  it('карточку с полки бросили в сетку другого дня: окно называет оба дня, перенос — прежней дверью, полка пустеет', async () => {
+    seed([HELD])
+    post.mockResolvedValue({ ...ok(MODEL), code: 'ok_move', text: 'Programare mutată' })
+    await show({ date: '2026-09-23' })
+    /* то же время у того же врача, но день другой — это перенос, а не «своё же место» */
+    await carry(141)
+    expect(Array.from(document.querySelectorAll('.mv-rows b')).map((x) => x.textContent)).toEqual([
+      'Rusu Maria', 'marți, 22.09 · 10:00 · Dr. Activ Doi', 'miercuri, 23.09 · 10:00 · Dr. Activ Doi'])
+    fireEvent.click(yes())
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments/55/move?date=2026-09-23',
+      { date: '2026-09-23', time: '10:00', doctor: 'd2' }))
+    await waitFor(() => expect(localStorage.getItem('dp_tray')).toBeNull())
+    expect(document.querySelector('.dp-tray')).toBeNull()
+    expect(localStorage.getItem('dp_tray_open')).toBeNull()
+  })
+
+  it('копию ставят дверью записи: фиша, услуга и длительность оригинала; оригинал не трогают', async () => {
+    seed([{ ...HELD, copy: true }])
+    post.mockResolvedValue(ok(MODEL))
+    await show({ date: '2026-09-23' })
+    await carry(141)
+    expect(document.querySelector('dialog .dlg-head span')?.textContent).toBe('Copiere programare')
+    expect(yes().textContent?.trim()).toBe('Da, copiază')
+    fireEvent.click(yes())
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments?date=2026-09-23', {
+      date: '2026-09-23', time: '10:00', doctor: 'd2', service: 'consult', name: '', phone: '', nophone: false,
+      birth: '', duration: 30, pid: 8 }))
+    await waitFor(() => expect(localStorage.getItem('dp_tray')).toBeNull())
+    expect(posted('/move')).toHaveLength(0)
+  })
+
+  it('отказ «ocupat» оставляет карточку на полке; «визита больше нет» — снимает', async () => {
+    seed([HELD])
+    post.mockRejectedValueOnce(new ApiError({ kind: 'conflict', code: 'conflict', text: 'Intervalul este ocupat' }, 'c'))
+    await show({ date: '2026-09-23' })
+    await carry(141)
+    fireEvent.click(yes())
+    await waitFor(() => expect(screen.getByText('Intervalul este ocupat')).toBeTruthy())
+    expect(stored()).toHaveLength(1)
+
+    post.mockRejectedValueOnce(new ApiError({ kind: 'conflict', code: 'mv_gone', text: 'Programarea nu mai există' }, 'c'))
+    await carry(141)
+    fireEvent.click(yes())
+    await waitFor(() => expect(localStorage.getItem('dp_tray')).toBeNull())
+    expect(screen.getByText('Programarea nu mai există')).toBeTruthy()
+  })
+
+  it('сервер говорит, что визита нет или он закрыт, — карточка уходит сама; новый комментарий приезжает на карточку', async () => {
+    const other = { ...HELD, id: 56, nm: 'Lupu Vasile', at: 2 }
+    localStorage.setItem('dp_tray', JSON.stringify([HELD, other, { ...HELD, id: 57, at: 3 }]))
+    localStorage.setItem('dp_tray_open', '1')
+    net([{ ...nowOf(other), comment: 'doar dimineața' }, { ...nowOf(HELD), id: 57, movable: false }], [55])
+    await show({ date: '2026-09-23' })
+    await waitFor(() => expect(stored().map((i) => i.id)).toEqual([56]))
+    expect(cards()[0]?.querySelector('.nt')?.textContent).toBe('doar dimineața')
   })
 })

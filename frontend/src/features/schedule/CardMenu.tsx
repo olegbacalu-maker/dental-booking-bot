@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { AppLink } from '../../components/AppLink'
 import { when, whenAct } from '../../components/confirm'
 import { Icon } from '../../components/Icon'
@@ -6,6 +6,7 @@ import { placeMenu, useMenuDismiss } from '../../components/menu'
 import { splitActions } from './CardDialog'
 import type { StatusAction, VisitCardView } from './day'
 import { CALL_WORDS, type CallResult } from './desk'
+import { T as TRAY, WhenField } from './TrayShelf'
 
 /* Меню правой кнопки по записи; не единственный путь — то же есть в окне визита (касание, клавиатура).
    Кнопки исхода и вопросы — с сервера той же матрицей, что у окна: свой список разошёлся бы молча. */
@@ -29,16 +30,25 @@ interface Props {
   /** Отметка звонка — слова и правило `callable` те же, что у окна визита; после пункта меню закрывается. */
   onCall?: (result: CallResult) => Promise<boolean>
   onClose: () => void
+  /** «Mută în altă zi»: визит — в лоток «De mutat»; `text` — комментарий, если его дописали в поле под пунктом. */
+  onMoveDay?: ((text?: string) => void) | undefined
+  /** «Copiază în altă zi»: в лоток ложится копия, визит остаётся как был. */
+  onCopyDay?: (() => void) | undefined
   /** Меню уходит: родитель держит его ещё ступень, вид — класс `out`. */
   leaving?: boolean | undefined
 }
 
 const WIDTH = 240
 const ROW = 32
+const WISH = 34
 
-export function CardMenu({ at, card, actions, busy, onStatus, onCall, onClose, leaving = false }: Props) {
+export function CardMenu({ at, card, actions, busy, onStatus, onCall, onClose, onMoveDay, onCopyDay,
+  leaving = false }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   useMenuDismiss(ref, onClose)
+  const [wish, setWish] = useState(card.comment)
+  /* дописанное уходит дверью комментария; нетронутое поле комментарий не трогает */
+  const moveDay = (text: string) => onMoveDay?.(text.trim() !== card.comment.trim() ? text.trim() : undefined)
   const fisa = card.pid !== null
   const { steps, neg, reopen } = splitActions(actions)
   const calls: { result: CallResult; label: string; icon: 'check' | 'phone-off' | 'undo' }[] =
@@ -52,6 +62,7 @@ export function CardMenu({ at, card, actions, busy, onStatus, onCall, onClose, l
   /* фиша и одонтограмма — два пункта под чертой; звонок — своей группой под исходами */
   const height = 40 + actions.length * ROW + (neg.length && steps.length ? 9 : 0)
     + (calls.length ? ROW * calls.length + 9 : 0)
+    + (onMoveDay ? ROW + WISH : 0) + (onCopyDay ? ROW : 0) + (onMoveDay || onCopyDay ? 9 : 0)
     + (fisa ? ROW * 2 + 9 : 0) + 12
   const { left, top } = placeMenu(at.x, at.y, WIDTH, height)
   return (
@@ -107,9 +118,28 @@ export function CardMenu({ at, card, actions, busy, onStatus, onCall, onClose, l
           ))}
         </>
       )}
-      {fisa && (
+      {(onMoveDay || onCopyDay) && (
         <>
           {(actions.length > 0 || calls.length > 0) && <div className="dp-cmenu-sep" />}
+          {onMoveDay && (
+            <>
+              <button type="button" role="menuitem" className="dp-cmenu-i dp-cmenu-tray" disabled={busy}
+                title={TRAY.moveOtherTip} onClick={() => moveDay(wish)}>
+                <Icon name="pin" /> {TRAY.moveOther}
+              </button>
+              <WhenField line value={card.comment} busy={busy} onText={setWish} onSave={moveDay} />
+            </>
+          )}
+          {onCopyDay && (
+            <button type="button" role="menuitem" className="dp-cmenu-i dp-cmenu-tray" disabled={busy} onClick={onCopyDay}>
+              <Icon name="layers" /> {TRAY.copyOther}
+            </button>
+          )}
+        </>
+      )}
+      {fisa && (
+        <>
+          {(actions.length > 0 || calls.length > 0 || onMoveDay || onCopyDay) && <div className="dp-cmenu-sep" />}
           <AppLink role="menuitem" className="dp-cmenu-i" href={`/admin/patient/${card.pid}/odontograma`} onClick={onClose}>
             <Icon name="tooth" /> {T.odo}
           </AppLink>

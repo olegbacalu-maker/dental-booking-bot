@@ -39,6 +39,8 @@ const T = {
   scale: 'Etapele vizitei',
   planned: 'Programat',
   move: 'Mută',
+  tray: 'Mută în altă zi',
+  trayHint: 'Programarea rămâne la ora ei până o puneți în altă zi',
   moveHint: 'Mută programarea: altă zi, oră, medic sau cabinet',
   control: 'Control în paralel',
   controlHint: 'Încă un pacient la aceeași oră, în coloana Control a medicului',
@@ -132,6 +134,8 @@ interface Props {
   /** «Mută» — окно переноса на другой день, час, врача или кабинет. Экран даёт
    *  его только записи, которую можно и перетащить: закрытая остаётся без кнопки. */
   onMove?: () => void
+  /** «Mută în altă zi»: визит ложится в лоток «De mutat» и держит своё время, пока его не поставят. */
+  onTray?: () => void
   /** Следующий визит: у завершённой записи окно показывает недели сразу, у прочих — по «Adaugă programare».
    *  Данные блока и место окно спрашивает само (`next.model`, `next.place`); экран открывает окно записи. */
   onNext?: (ask: NextAsk) => void
@@ -148,7 +152,7 @@ const NO_STEPS: StatusAction[] = []
 
 export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = '', note = '', back, busy,
   onClose, onComment, onStatus, onCall, onEarlier, onService, onDuration, rooms = NO_ROOMS, onRoom, onControl,
-  onMove, onNext, onJournal, wa = false }: Props) {
+  onMove, onTray, onNext, onJournal, wa = false }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   /* Черновик и то, чем его засеяли, — ОДНИМ состоянием: «тронут ли» решается
      сравнением этих двух, и оба нужны на рендере (кнопка сохранения), где
@@ -502,6 +506,12 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
         <button type="button" className="dp-card-act dp-card-move" disabled={busy}
                 title={T.moveHint} onClick={onMove}>
           <Icon name="cal" /> {T.move}
+        </button>
+      ) : null}
+      {canMove && onTray ? (
+        <button type="button" className="dp-card-act dp-card-tray" disabled={busy}
+                title={T.trayHint} onClick={onTray}>
+          <Icon name="pin" /> {T.tray}
         </button>
       ) : null}
       {onControl ? (
