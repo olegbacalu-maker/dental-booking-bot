@@ -1074,7 +1074,7 @@ describe('диалог заметки стойки', () => {
     expect(document.querySelector('dialog[open]')).toBeNull()
     /* исходы сервера, потом звонок (запись programată сегодня — `callable`) */
     expect(Array.from(menu.querySelectorAll('button')).map((b) => b.textContent?.trim()))
-      .toEqual(['A venit', 'Confirmat', 'Nu răspunde'])
+      .toEqual(['A venit', 'Confirmat', 'Nu răspunde', 'Mută în altă zi', 'Copiază în altă zi'])
     /* две ссылки под чертой: одонтограмма и фиша */
     expect(Array.from(menu.querySelectorAll('a')).map((x) => x.getAttribute('href')))
       .toEqual(['/admin/patient/17/odontograma', '/admin/patient/17'])
@@ -2007,5 +2007,72 @@ describe('окно визита: остаётся после «Finalizat», сл
     const frames = seen()
     expect(frames.some((f) => !f.open)).toBe(true)
     expect(frames.filter((f) => !f.nx || f.fin)).toEqual([])
+  })
+})
+
+/* Лоток «De mutat» на главной: состояние компьютера, в канал панели не едет; положить — те же команды панели. */
+describe('лоток «De mutat» на главной', () => {
+  const HELD = { id: 55, copy: false, at: 1 }
+  const NOW_55 = { id: 55, date: shift(TODAY, -1), min: 600, dur: 30, dk: 'd2', doctor: 'Dr. Ion', name: 'Rusu Maria',
+    service: 'Consultație', service_id: 'consult', comment: '', pid: 8, movable: true, bar: 'var(--green)' }
+  const net = (cmd: (url: string) => Response | null = () => null) => {
+    const f = vi.fn(async (url: string) => {
+      const u = String(url)
+      if (u.includes('/schedule/tray')) {
+        return reply(200, { items: [NOW_55, { ...NOW_55, id: 1, date: TODAY, min: 540, name: 'Ion Popa' }], gone: [] })
+      }
+      return cmd(u) ?? reply(200, model())
+    })
+    vi.stubGlobal('fetch', f as unknown as typeof fetch)
+    return f
+  }
+  const urls = (f: ReturnType<typeof net>, part: string) => f.mock.calls.map((c) => String(c[0])).filter((u) => u.includes(part))
+  const stubRects = () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+      function rect(this: Element) {
+        const h = (this as HTMLElement).dataset?.h
+        const i = h === undefined ? -1 : [9, 10].indexOf(Number(h))
+        const top = i < 0 ? 0 : 100 + i * 40
+        return { top, height: i < 0 ? 0 : 40, bottom: top + 40, left: 0, right: 0,
+          width: 0, x: 0, y: top, toJSON: () => ({}) } as DOMRect
+      })
+  }
+  const drop = (y: number) => fireEvent(document.querySelector('.gridbody .gcol') as HTMLElement,
+    new MouseEvent('drop', { bubbles: true, cancelable: true, clientY: y }))
+
+  beforeEach(() => { localStorage.removeItem('dp_tray'); localStorage.removeItem('dp_tray_open') })
+  afterEach(() => { localStorage.removeItem('dp_tray'); localStorage.removeItem('dp_tray_open'); vi.restoreAllMocks() })
+
+  it('пустой лоток сервер не спрашивает; «Mută în altă zi» кладёт визит на полку без команды', async () => {
+    const f = net()
+    await show()
+    expect(urls(f, '/schedule/tray')).toHaveLength(0)
+    fireEvent.contextMenu(document.querySelector('.gappt[data-appt="1"]') as HTMLElement, { clientX: 120, clientY: 140 })
+    fireEvent.click(Array.from(document.querySelectorAll<HTMLElement>('.dp-cmenu button'))
+      .find((x) => x.textContent?.trim() === 'Mută în altă zi') as HTMLElement)
+    await waitFor(() => expect(document.querySelector('.gappt[data-appt="1"]')?.hasAttribute('data-tray')).toBe(true))
+    expect(document.querySelectorAll('.dp-tray-card')).toHaveLength(1)
+    expect(JSON.parse(localStorage.getItem('dp_tray')!)).toEqual([{ id: 1, copy: false, at: expect.any(Number) }])
+    expect(f.mock.calls.some((c) => (c as unknown as [string, RequestInit?])[1]?.method === 'POST')).toBe(false)
+    /* о лотке спрашивают отдельным адресом, канал панели тот же */
+    await waitFor(() => expect(urls(f, '/schedule/tray')).toEqual(['/api/schedule/tray?ids=1']))
+  })
+
+  it('карточку с полки ставят на сегодня: команда панели с днём экрана, состояние приезжает каналом, полка пустеет', async () => {
+    localStorage.setItem('dp_tray', JSON.stringify([HELD]))
+    localStorage.setItem('dp_tray_open', '1')
+    const f = net((u) => (u.includes('/move') ? cmdReply('ok_move', 'Programare mutată') : null))
+    await show()
+    await waitFor(() => expect(document.querySelectorAll('.dp-tray-card')).toHaveLength(1))
+    stubRects()
+    fireEvent.dragStart(document.querySelector('.dp-tray-card') as HTMLElement)
+    drop(141)
+    await waitFor(() => expect(document.querySelector('dialog .mv-rows')).toBeTruthy())
+    expect(document.querySelectorAll('dialog .mv-rows b')[1]?.textContent).toContain('10:00 · Dr. Ion')
+    fireEvent.click(document.querySelectorAll('dialog .mv-act button')[1] as HTMLElement)
+    await waitFor(() => expect(urls(f, '/move')).toEqual([`/api/schedule/appointments/55/move?screen=panel&date=${TODAY}`]))
+    expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/move')))).toEqual({ date: TODAY, time: '10:00', doctor: 'd2' })
+    await waitFor(() => expect(localStorage.getItem('dp_tray')).toBeNull())
+    expect(document.querySelector('.dp-tray')).toBeNull()
   })
 })

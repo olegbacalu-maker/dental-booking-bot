@@ -72,7 +72,7 @@ SNAPSHOT = frozenset((
     "add_bridge", "add_document", "add_note", "add_payment", "add_plan_item", "add_plan_items",
     "add_recall_mark", "add_visit_for_patient", "admin_add", "all_patients",
     "anamneza", "ANAMNEZA_FIELDS", "anonymize_patient", "_apply_uq_indexes",
-    "appointment_brief", "appointment_days", "appt_calls", "appt_patient_id",
+    "appointment_brief", "appointment_days", "appointments_by_ids", "appt_calls", "appt_patient_id",
     "_backfill_activity", "backfill_ids", "_book", "_BOOK_LOCK", "_book_locked",
     "busy_lanes", "_bridge_words", "bridges", "bridges_at",
     "bridges_removed_rows", "close", "_conflicts", "_CONN", "create_appointment",

@@ -5749,3 +5749,164 @@ dialog.st-cons .st-tc .rg-chip { white-space: nowrap; }
 .dp-react-root .dp-sms-seg button.on { background: var(--teal-soft); color: var(--teal-d); font-weight: 600; }
 .dp-react-root input.dp-sms-num { width: 64px; }
 .dp-react-root .dp-sms-go { margin-top: 4px; }
+/* ---------- лоток «De mutat»: полка под сеткой, кнопка свёрнутой полки, список «Toate», поле «Când dorește» ---------- */
+/* полка стоит в потоке сразу под сеткой и липнет к низу окна, пока область над ней длиннее окна */
+.dp-react-root .dp-tray {
+  position: sticky; bottom: 0; z-index: 15; display: flex; align-items: center; gap: 12px; box-sizing: border-box; height: 60px;
+  margin-top: var(--sp-2); padding: 0 12px 0 16px; border: 1px solid var(--glass-edge); border-bottom: 0;
+  border-radius: var(--r-block) var(--r-block) 0 0; background: var(--surface-live);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: 0 -6px 18px rgba(23, 36, 44, .12);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dp-react-root .dp-tray { transition: opacity var(--dur-fast) ease, translate var(--dur-fast) ease; }
+  @starting-style { .dp-react-root .dp-tray { opacity: 0; translate: 0 12px; } }
+}
+/* полоса ряда врачей липнет к тому же низу окна: при открытой полке — над ней */
+.dp-react-root:has(> .dp-tray) .grow-bar { bottom: 60px; }
+.dp-react-root:has(> .dp-tray) .gtray-foot { display: none; }
+.dp-react-root .dp-tray-h {
+  flex: none; display: inline-flex; align-items: center; gap: 7px; font-size: var(--fs-body); font-weight: 600; color: var(--text);
+  white-space: nowrap;
+}
+.dp-react-root .dp-tray-h svg { width: 16px; height: 16px; color: var(--teal-d); }
+.dp-react-root .dp-tray-h b, .dp-react-root .dp-tray-chip b {
+  box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r-pill); background: var(--teal-d);
+  color: var(--on-teal-d); font-size: var(--fs-xs); font-weight: 600; line-height: 20px; text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.dp-react-root .dp-tray-cards { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 8px; overflow: hidden; }
+.dp-react-root .dp-tray-zone {
+  flex: 0 0 150px; box-sizing: border-box; height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 0 10px; border: 1.5px dashed var(--teal); border-radius: var(--r-chip); background: var(--teal-soft); color: var(--teal-d);
+  font-size: var(--fs-s); font-weight: 600; white-space: nowrap; overflow: hidden; pointer-events: none;
+}
+.dp-react-root .dp-tray-zone.wide { flex: 1 1 auto; }
+.dp-react-root .dp-tray-zone svg { width: 14px; height: 14px; flex: none; }
+.dp-react-root .dp-tray.over .dp-tray-zone { background: color-mix(in srgb, var(--teal) 22%, transparent); }
+.dp-react-root .dp-tray-hint { margin: 0; font-size: var(--fs-s); color: var(--text2); }
+.dp-react-root .dp-tray-card {
+  position: relative; flex: 0 0 200px; box-sizing: border-box; min-width: 0; height: 44px; display: flex; flex-direction: column;
+  justify-content: center; padding: 4px 26px 4px 14px; border: 1px solid var(--line); border-radius: var(--r-chip);
+  background: var(--panel); cursor: grab;
+}
+.dp-react-root .dp-tray-card:hover { border-color: var(--teal-line); }
+.dp-react-root .dp-tray-card:focus-visible, .dp-tray-list .row:focus-visible { outline: none; box-shadow: var(--ring); }
+.dp-react-root .dp-tray-card::before, .dp-tray-list .row::before {
+  content: ""; position: absolute; left: 5px; top: 6px; bottom: 6px; width: 3px; border-radius: var(--r-pill);
+  background: var(--cbar, var(--grey));
+}
+.dp-react-root .dp-tray-card b {
+  font-size: var(--fs-m); line-height: 16px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dp-react-root .dp-tray-card b i, .dp-tray-list .row b i { font-style: normal; font-weight: 400; color: var(--text2); }
+.dp-react-root .dp-tray-card small {
+  display: flex; align-items: center; gap: 4px; font-size: var(--fs-xs); line-height: 14px; color: var(--text2); white-space: nowrap;
+  overflow: hidden;
+}
+.dp-react-root .dp-tray-card small svg { width: 12px; height: 12px; flex: none; color: var(--teal-d); }
+.dp-react-root .dp-tray-card small .nt { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.dp-react-root .dp-tray-card .cp, .dp-tray-list .row .cp {
+  margin-left: 5px; padding: 0 4px; border-radius: var(--r-xs); background: var(--line2); color: var(--text2);
+  font-size: var(--fs-micro); font-weight: 600; vertical-align: 1px;
+}
+.dp-react-root .dp-tray-card .x, .dp-tray-list .row .x {
+  position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; display: grid; place-items: center; padding: 0; border: 0;
+  border-radius: 50%; background: none; color: var(--text3); cursor: pointer;
+}
+.dp-tray-list .row .x { top: 4px; }
+.dp-react-root .dp-tray-card .x:hover, .dp-tray-list .row .x:hover { background: var(--fill); color: var(--text); }
+.dp-react-root .dp-tray-card .x:focus-visible, .dp-tray-list .row .x:focus-visible { outline: none; box-shadow: var(--ring); }
+.dp-react-root .dp-tray-card .x svg, .dp-tray-list .row .x svg { width: 12px; height: 12px; }
+.dp-react-root .dp-tray-all, .dp-react-root .dp-tray-q {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 1px solid var(--line);
+  border-radius: var(--r-s); background: var(--panel); color: var(--text2); font: inherit; font-size: var(--fs-s); font-weight: 600;
+  white-space: nowrap; cursor: pointer;
+}
+.dp-react-root .dp-tray-q { border-color: transparent; background: none; font-weight: 400; }
+.dp-react-root .dp-tray-all:hover, .dp-react-root .dp-tray-all.on, .dp-react-root .dp-tray-q:hover { border-color: var(--teal); color: var(--teal-d); }
+.dp-react-root .dp-tray-q:disabled { opacity: .5; cursor: default; }
+.dp-react-root .dp-tray-fold {
+  flex: none; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-s);
+  background: none; color: var(--text2); cursor: pointer;
+}
+.dp-react-root .dp-tray-fold:hover { background: var(--fill); color: var(--text); }
+.dp-react-root .dp-tray-all svg, .dp-react-root .dp-tray-fold svg { width: 14px; height: 14px; }
+.dp-react-root .dp-tray-all:focus-visible, .dp-react-root .dp-tray-q:focus-visible, .dp-react-root .dp-tray-fold:focus-visible,
+.dp-react-root .dp-tray-chip:focus-visible { outline: none; box-shadow: var(--ring); }
+/* кнопка свёрнутой полки: в полосе ряда врачей, а без полосы — в нижнем правом углу сетки */
+.dp-react-root .dp-tray-chip {
+  flex: none; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 6px 0 7px; border: 1px solid var(--teal-line);
+  border-radius: var(--r-pill); background: var(--teal-soft); color: var(--teal-d); font: inherit; font-size: var(--fs-xs);
+  font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.dp-react-root .dp-tray-chip:hover { border-color: var(--teal); }
+.dp-react-root .dp-tray-chip svg { width: 12px; height: 12px; }
+.dp-react-root .dp-tray-chip b { min-width: 16px; height: 16px; padding: 0 4px; font-size: var(--fs-micro); line-height: 16px; }
+.dp-react-root .gtray-foot {
+  position: sticky; bottom: 8px; z-index: 6; height: 0; display: flex; align-items: flex-end; justify-content: flex-end;
+  padding-right: 8px; pointer-events: none;
+}
+.dp-react-root .gtray-foot > .dp-tray-chip { pointer-events: auto; margin-bottom: 8px; background: var(--panel); box-shadow: var(--sh2); }
+/* список «Toate» и поле висят над полкой; стекло — общее с меню визита (`.dp-cmenu`) */
+.dp-tray-list {
+  width: 470px; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 10px; display: flex; flex-direction: column; gap: 8px;
+  transform-origin: bottom right;
+}
+/* строку взяли тащить: список не мешает броску, но источник переноса остаётся в документе */
+.dp-tray-list.lifting { opacity: 0; pointer-events: none; }
+.dp-tray-list .lt { display: flex; align-items: center; gap: 8px; }
+.dp-tray-list .find {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border: 1px solid var(--line);
+  border-radius: var(--r-s); background: var(--panel);
+}
+.dp-tray-list .find:focus-within, .dp-wish-line:focus-within { border-color: var(--teal); }
+.dp-tray-list .find svg { width: 14px; height: 14px; flex: none; color: var(--text3); }
+.dp-tray-list .find input, .dp-wish-line input {
+  flex: 1; min-width: 0; height: auto; padding: 0; border: 0; border-radius: 0; outline: 0; background: none; box-shadow: none;
+  font: inherit; font-size: var(--fs-m); color: var(--text);
+}
+.dp-tray-list .find .cnt { flex: none; font-size: var(--fs-xs); color: var(--text2); white-space: nowrap; }
+.dp-tray-list .rows { position: relative; max-height: 300px; overflow-y: auto; }
+.dp-tray-list .gh {
+  display: flex; justify-content: space-between; padding: 6px 6px 2px; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .3px;
+  text-transform: uppercase; color: var(--text3);
+}
+.dp-tray-list .row {
+  position: relative; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 26px 0 14px; border-radius: var(--r-xs);
+  font-size: var(--fs-s); color: var(--text); white-space: nowrap; cursor: grab;
+}
+.dp-tray-list .row:hover { background: var(--teal-soft); }
+.dp-tray-list .row .tm { flex: none; min-width: 34px; color: var(--text2); font-variant-numeric: tabular-nums; }
+.dp-tray-list .row b { flex: 0 1 auto; min-width: 70px; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.dp-tray-list .row .sv { flex: 0 2 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text2); }
+.dp-tray-list .row .nt { flex: 1 3 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dp-tray-list .row .nt svg { width: 12px; height: 12px; margin-right: 3px; vertical-align: -2px; color: var(--teal-d); }
+.dp-tray-list .row .dc { flex: none; margin-left: auto; color: var(--text3); }
+.dp-tray-list .none { margin: 12px 6px; font-size: var(--fs-s); color: var(--text2); }
+.dp-tray-list .more { font-size: var(--fs-xs); color: var(--text3); text-align: center; }
+.dp-tray-list .ft { padding-top: 6px; border-top: 1px solid var(--line2); font-size: var(--fs-xs); color: var(--text3); }
+.dp-tray-when { width: 340px; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 10px 12px; transform-origin: bottom left; }
+.dp-wish label { display: flex; flex-direction: column; gap: 6px; }
+.dp-wish label > span { display: flex; align-items: center; gap: 6px; font-size: var(--fs-m); font-weight: 600; color: var(--text); }
+.dp-wish label > span svg { width: 15px; height: 15px; flex: none; color: var(--teal-d); }
+.dp-wish label > span i { margin-left: auto; font-style: normal; font-weight: 400; font-size: var(--fs-xs); color: var(--text3); }
+.dp-wish input {
+  width: 100%; box-sizing: border-box; height: var(--h-ctl-s); padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-s);
+  background: var(--panel); font: inherit; font-size: var(--fs-m); color: var(--text);
+}
+.dp-wish input:focus { outline: none; border-color: var(--teal); box-shadow: var(--ring); }
+.dp-wish .hint { margin: 6px 0 0; font-size: var(--fs-xs); color: var(--text3); }
+/* то же поле строкой меню под «Mută în altă zi» */
+.dp-wish-line {
+  display: flex; align-items: center; gap: 6px; box-sizing: border-box; height: 30px; margin: 0 6px 4px 10px; padding: 0 8px;
+  border: 1px solid var(--line); border-radius: var(--r-s); background: var(--panel);
+}
+.dp-wish-line svg { width: 14px; height: 14px; flex: none; color: var(--text3); }
+.dp-wish-line input { font-size: var(--fs-s); }
+.dp-react-root .mv-copy { margin: 0; }
+/* телефон: перенос мышью пальцем не работает — лотка и его дверей там нет */
+@media (max-width: 640px) {
+  .dp-react-root .dp-tray, .dp-react-root .dp-tray-chip, .dp-react-root .gtray-foot, .dp-cmenu .dp-cmenu-tray, .dp-cmenu .dp-wish-line,
+  .dp-react-root .dlg-form .dp-card-act.dp-card-tray { display: none; }
+}

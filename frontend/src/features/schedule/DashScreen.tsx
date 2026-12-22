@@ -26,7 +26,7 @@ import { Reschedule } from './Reschedule'
 import { SlotDialog } from './SlotDialog'
 import { clinicNow, clinicTz, useClockTick } from './dashFx'
 import {
-  canvasAppt, canvasBlocks, canvasColName, canvasDrag, canvasNote, canvasOpenHours, canvasOthers, canvasRooms,
+  canvasAppt, canvasBlocks, canvasColName, canvasColOf, canvasDrag, canvasNote, canvasOpenHours, canvasOthers, canvasRooms,
   canvasRoomsOf, controlSlot, dash, livePath,
   type DashAppt, type DashModel, type DashNote,
 } from './dash'
@@ -39,6 +39,8 @@ import { AnswerToasts } from './AnswerToasts'
 import type { DeskAnswer } from './desk'
 import { useLastShown, useLingering, useOpening } from '../../utils/motion'
 import { hhmm, sameSlot, type Drag, type Target } from './move'
+import { T as TRAY, TrayChip, TrayShelf, useTrayDock } from './TrayShelf'
+import { itemOf, keyOf, useTray, type TrayItem } from './tray'
 
 /** Панель дня (`/admin`) — единственный живой экран: о бронях второго места узнаёт сам (`useLive`), команды без состояния. */
 const T = {
@@ -127,7 +129,8 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
   /* между `dragstart` и `drop` — намерение, не состояние: канал придерживается только на время броска */
   const [drag, setDrag] = useState<Drag | null>(null)
   const [hover, setHover] = useState('')
-  const [move, setMove] = useState<{ drag: Drag; target: Target } | null>(null)
+  /* `item` — карточка лотка, которую несут: у неё день и врач «откуда», а копии — фиша и услуга */
+  const [move, setMove] = useState<{ drag: Drag; target: Target; item?: TrayItem } | null>(null)
   /* «Mută» окна визита: запись, снятая с канвы в момент нажатия */
   const [resched, setResched] = useState<Drag | null>(null)
   /* следующий визит: что окно завершённого визита отдало по кнопке блока */
@@ -151,6 +154,9 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
   const { state, retry, refresh } = useLive<DashModel>(
     livePath(at), version,
     { hold: () => flying.current || dragging.current, seed })
+  /* лоток «De mutat» — состояние компьютера: в канал не едет, сервер спрашивается с каждым новым конвертом */
+  const tray = useTray(state.data ?? null, (text) => setToast({ tone: 'err', text }))
+  const dock = useTrayDock(tray.items.length, drag !== null)
   /* автоповтор отказа — тот же `retry`; таймер на смене признака, а не интервал: повтор гасит признак и таймер,
      два повтора внахлёст невозможны */
   const down = state.status === 'failed' || state.status === 'stopped'
@@ -345,9 +351,10 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
     setHover('')
     const d = drag
     startDrag(null)
-    if (!d || sameSlot(d, t)) return
-    setMove({ drag: d, target: t })
-  }, [drag, startDrag])
+    if (!d || sameSlot(d, t, state.data?.date ?? '')) return
+    const item = d.date ? tray.items.find((i) => i.id === d.id && i.copy === !!d.copy) : undefined
+    setMove({ drag: d, target: t, ...(item ? { item } : {}) })
+  }, [drag, startDrag, state.data?.date, tray.items])
 
   /* шапка — по эху канала, и при отказе (уйти с упавшего канала): без данных — от дня адреса, без подписи;
      клавиши листают от дня адреса: второе нажатие до ответа топталось бы на месте */
@@ -411,6 +418,40 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
   }
 
   const d = state.data
+  /* визит — в лоток «De mutat»: на сервере ничего не меняется, плитка бледнеет и держит своё время */
+  const toTray = (id: number, copy: boolean, asks: boolean) => {
+    const b = findAppt(d, id)
+    const dk = canvasColOf(d.canvas, id)?.id
+    if (!b || !dk) return false
+    const it = itemOf(b, dk, d.date, copy, Date.now())
+    const no = tray.put(it)
+    if (no) {
+      setToast(no === 'full' ? { tone: 'warn', text: TRAY.full } : { tone: 'err', text: tray.locked })
+      return false
+    }
+    dock.show(keyOf(it), asks)
+    return true
+  }
+  const trayNote = async (id: number, text: string) => {
+    const ok = await act(() => dash.comment(d.date, id, text))
+    if (ok) tray.note(id, text)
+    return ok
+  }
+  /* карточку лотка поставили: перенос — прежней дверью, копия — дверью записи с фишей оригинала */
+  const place = (what: Drag, to: Target, min: number, room: string | undefined, item: TrayItem | undefined) => {
+    const where = { date: d.date, time: hhmm(min), doctor: to.dk, ...(room ? { room } : {}) }
+    const key = item ? keyOf(item) : ''
+    /* визита больше нет или он закрыт — карточке на полке делать нечего */
+    const fail = (text: string, code?: string) => {
+      setToast({ tone: 'err', text })
+      if (key && (code === 'mv_gone' || code === 'mv_closed' || code === 'pick_gone')) tray.remove(key)
+    }
+    const run = what.copy && item
+      ? () => dash.add(d.date, { ...where, service: item.sid, name: '', phone: '', nophone: false, birth: '',
+        duration: what.dur, ...(item.pid !== null ? { pid: item.pid } : {}) })
+      : () => dash.move(d.date, what.id, where)
+    void act(run, fail).then((ok) => { if (ok && key) tray.remove(key) })
+  }
   return (
     <section className="dp-react-root">
       {navNode()}
@@ -428,7 +469,8 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
               setSlot({ dk, name, hour, minute, ...(room ? { room } : {}) })}
             onNote={(id) => openNoteById(d, id)}
             drag={drag} hover={hover} onDrag={startDrag} onHover={setHover}
-            onDrop={onDrop} fresh={fresh} moved={moved} vin={vin} row="dash" rowSlot={rowSlot} />
+            onDrop={onDrop} fresh={fresh} moved={moved} vin={vin} row="dash" rowSlot={rowSlot}
+            held={tray.held} tray={tray.items.length ? <TrayChip n={tray.items.length} dock={dock} /> : null} />
         </div>
         <div className="rail" ref={rail}>
           <DashRail minical={d.minical} agenda={d.agenda} canvas={d.canvas}
@@ -443,6 +485,16 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
             onPlaces={refresh} placesHash={hash} placesAsk={placesAsk} />
         </div>
       </div>
+      <TrayShelf tray={tray} dock={dock} today={d.slotform.birth_max} busy={busy}
+        canTake={drag !== null && !drag.date && findAppt(d, drag.id) !== null}
+        onDrag={(what) => { startDrag(what); if (!what) setHover('') }}
+        onTake={() => {
+          const what = drag
+          startDrag(null)
+          setHover('')
+          if (what) toTray(what.id, false, true)
+        }}
+        onNote={trayNote} onRefuse={(text) => setToast({ tone: 'err', text })} />
 
       {menuL.shown !== null && menuCard && (
         <CardMenu at={menuL.shown} card={menuCard} actions={d.actions[menuCard.status] ?? []}
@@ -452,7 +504,17 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
             if (ok) setMenu(null)
             return ok
           }}
-          onCall={(result) => act(() => dash.call(d.date, menuL.shown!.id, result))} />
+          onCall={(result) => act(() => dash.call(d.date, menuL.shown!.id, result))}
+          onMoveDay={findAppt(d, menuL.shown.id)?.movable ? (text) => {
+            const id = menuL.shown!.id
+            setMenu(null)
+            if (toTray(id, false, text === undefined) && text !== undefined) void trayNote(id, text)
+          } : undefined}
+          onCopyDay={menuCard.pid !== null && findAppt(d, menuL.shown.id) ? () => {
+            const id = menuL.shown!.id
+            setMenu(null)
+            toTray(id, true, false)
+          } : undefined} />
       )}
       {cardL.shown !== null && openCard && (
         <CardDialog key={cardL.shown.id} open={!cardL.leaving} id={cardL.shown.id} card={openCard}
@@ -489,7 +551,9 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
             controlSlot(d.canvas, cardL.shown.id, openCard.time))}
           onRoom={(room, fail) => act(() => dash.room(d.date, cardL.shown!.id, room), fail)}
           {...((what) => (what && !gone ? { onMove: () => { setCard(null); setResched(what) } } : {}))(
-            canvasDrag(d.canvas, cardL.shown.id))} />
+            canvasDrag(d.canvas, cardL.shown.id))}
+          {...(!gone && findAppt(d, cardL.shown.id)?.movable
+            ? { onTray: () => { const id = cardL.shown!.id; setCard(null); toTray(id, false, true) } } : {})} />
       )}
       {noteL.shown !== null && openNote && (
         /* кнопка — с сервера по состоянию заметки, матрицей списка дня; у надгробия и чужого статуса её нет */
@@ -519,7 +583,8 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
       {moveL.shown && (
         /* помеху считает экран по своей канве (окно одно на день и панель, модели разные); правду говорит сервер */
         <MoveDialog open={!moveL.leaving} drag={moveL.shown.drag} target={moveL.shown.target} busy={busy}
-          fromName={colName(d, moveL.shown.drag.dk)} toName={colName(d, moveL.shown.target.dk)}
+          day={moveL.shown.drag.date ? d.date : undefined}
+          fromName={moveL.shown.item?.doctor || colName(d, moveL.shown.drag.dk)} toName={colName(d, moveL.shown.target.dk)}
           taken={blocksOf(d, moveL.shown.target.dk)} step={d.slotform.step}
           hours={canvasOpenHours(d.canvas, moveL.shown.target.dk)}
           rooms={canvasRooms(d.canvas, moveL.shown.target.dk)}
@@ -527,10 +592,13 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
           onClose={() => setMove(null)}
           onMove={(min, room) => {
             /* окно закрывается до ответа: набранного нет, ответ — сам блок, переехавший или оставшийся */
-            const { drag: what, target: to } = moveL.shown!
+            const { drag: what, target: to, item } = moveL.shown!
             setMove(null)
-            void act(() => dash.move(d.date, what.id,
-              { date: d.date, time: hhmm(min), doctor: to.dk, ...(room ? { room } : {}) }))
+            if (what.date) place(what, to, min, room, item)
+            else {
+              void act(() => dash.move(d.date, what.id,
+                { date: d.date, time: hhmm(min), doctor: to.dk, ...(room ? { room } : {}) }))
+            }
           }} />
       )}
       {reschedL.shown && (

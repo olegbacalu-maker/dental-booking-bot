@@ -12,6 +12,7 @@ from ...core.api import (api_body, api_guard, api_own_appt, api_own_doctor, api_
 from ...core.auth import PERM_PLACES, PERM_SMS, remote_notice
 from ...core.layout import msg_json, msg_view
 from ...core import lab as clab
+from ...core import license as lic
 from ...core.messages import busy_doctor_text, lab_move_text
 from ...core.visits import (_collect_cards, _parse_date, all_status_actions, mine, my_scope,
                             of_doctor, service_options, wa_late, wa_message)
@@ -24,7 +25,7 @@ from . import waitlist as pwait
 from .routes import (MOVE_OK, _AG_CLS, _add_appt, _book_pick, _add_note, _canvas_model, _chair_doctor,
                      _day_model, _move_appt, _notice, _panel_live, _patient_marks, _set_comment, _set_earlier,
                      _set_duration, _set_room, _set_service, _set_status,
-                     _svc_colors, _week_model)
+                     _svc_colors, _tray_ids, _tray_state, _week_model)
 
 router = APIRouter()
 
@@ -159,6 +160,16 @@ async def api_canvas(request: Request, date_q: str = Query("", alias="date")):
     if (deny := api_guard(request)) is not None:
         return deny
     return msg_json(True, data=await _canvas_model(_screen(date_q), my_scope()))
+
+
+@router.get("/api/schedule/tray")
+async def api_tray(request: Request, ids: str = Query("")):
+    """Лоток «De mutat»: нынешнее состояние визитов `ids=1,2,3`; только чтение — работает и без права записи."""
+    if (deny := api_guard(request)) is not None:
+        return deny
+    # те же ворота, что закрыли бы перенос: слово — заранее, чтобы в лоток не клали то, что не поставить
+    code = lic.refuses("/api/schedule/appointments/0/move", "POST")
+    return msg_json(True, data={**await _tray_state(_tray_ids(ids), my_scope()), "locked": msg_view(code)["text"] if code else ""})
 
 
 @router.post("/api/schedule/appointments")

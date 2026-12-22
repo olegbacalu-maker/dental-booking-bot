@@ -2017,6 +2017,20 @@
    display:flex;align-items:center;justify-content:center;pointer-events:none;
    background:var(--green-t);color:var(--on-solid);box-shadow:0 0 0 2px var(--panel)}
  .gappt .gvin svg{width:13px;height:13px;stroke-width:2.6}
+ /* визит ждёт места в лотке «De mutat»: плитка бледная и на своём времени; рамка сплошная — пунктир занят Control.
+    Фон плитки задан в самой разметке, поэтому здесь important */
+ .gappt[data-tray]{--g-edge:inset 0 0 0 1.5px color-mix(in srgb,var(--bar,var(--grey)) 50%,transparent);
+   background:color-mix(in srgb,var(--tile,var(--line2)) 30%,var(--surface)) !important}
+ .gappt[data-tray][data-fill="cab"]{background:var(--green-t) !important}
+ .gappt[data-tray]>:not(.gtray):not(.gfx){opacity:.5}
+ .gappt[data-tray]::before{opacity:.4}
+ /* зуб и лист бланков спрятаны, но место держат: замер ступеней плитки не меняется */
+ .gappt[data-tray]>.apact,.gappt[data-tray] .vf-pen{visibility:hidden}
+ .gappt .gtray{position:absolute;top:4px;right:5px;z-index:2;display:inline-flex;align-items:center;gap:3px;height:16px;
+   padding:0 6px 0 4px;border-radius:var(--r-xs);background:var(--teal-d);color:var(--on-teal-d);font-size:var(--fs-xs);
+   font-weight:600;font-style:normal;line-height:16px;white-space:nowrap;pointer-events:none}
+ .gappt .gtray svg{width:11px;height:11px;stroke-width:2.2}
+ .gappt .gtray.ico{width:18px;height:18px;padding:0;justify-content:center;border-radius:50%}
  @keyframes dp-vin{0%{opacity:0;scale:.4}22%{opacity:1;scale:1.15}34%{scale:1}78%{opacity:1;scale:1}100%{opacity:0;scale:1}}
  .gappt.vin .gvin{animation:dp-vin 1.6s ease both}
  /* Смена статуса без рывка: вид :disabled приходит с задержкой в ступень (сама кнопка выключена сразу),

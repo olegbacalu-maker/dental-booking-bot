@@ -40,6 +40,8 @@ const T = {
   many: 'programări',
   minutes: 'minute de lucru',
   comment: 'Comentariu',
+  trayTag: 'de mutat',
+  trayTip: 'De mutat — programarea rămâne la ora ei până o puneți în altă zi',
   book: 'Programează',
   at: 'la',
   urgent: 'Urgent',
@@ -107,7 +109,15 @@ interface Props {
   row?: 'dash' | 'day' | undefined
   /** Слот строки заголовка экрана: туда канва рисует ряд лиц, пока врачи не влезают. */
   rowSlot?: HTMLElement | null | undefined
+  /** Визиты, ждущие места в лотке «De mutat»: плитка бледная, время держит. */
+  held?: ReadonlySet<number> | undefined
+  /** Кнопка свёрнутого лотка: в полосе ряда врачей, а без полосы — в нижнем правом углу сетки. */
+  tray?: React.ReactNode
 }
+
+/** Метка «de mutat» словом — плитке не уже и не ниже этого; меньшей — значок. */
+export const TRAY_TAG_W = 150
+export const TRAY_TAG_H = 50
 
 /** Сколько горит колонка врача, выбранного в ряду лиц. */
 const LIT_MS = 1000
@@ -127,13 +137,15 @@ function midOf(el: HTMLElement | null): number | null {
 
 /** Канва дня. Сетка — отдельным компонентом: выходной снимает её узлы, и слушатели с замерами обязаны уйти и встать с ними. */
 export function DashCanvas(props: Props) {
-  if (props.model.empty) return <div className="gridcard dp-freeday">{T.empty}</div>
+  if (props.model.empty) {
+    return <div className="gridcard dp-freeday">{T.empty}{props.tray ? <div className="gtray-foot">{props.tray}</div> : null}</div>
+  }
   return <DayGrid {...props} />
 }
 
 function DayGrid({ model, rail, waitTick, lineTick, onCard, onCardMenu, onSlot, onNote,
   drag, hover, onDrag, onHover, onDrop, fresh, moved = NO_MARKS, vin = NO_MARKS, facts, emptyWord, refit, row = undefined,
-  rowSlot = null }: Props) {
+  rowSlot = null, held = NO_MARKS, tray = null }: Props) {
   const body = useRef<HTMLDivElement | null>(null)
   const scroller = useRef<HTMLDivElement | null>(null)
   const head = useRef<HTMLDivElement | null>(null)
@@ -342,7 +354,9 @@ function DayGrid({ model, rail, waitTick, lineTick, onCard, onCardMenu, onSlot, 
                 {col.blocks.map((b) => {
                   const at = geo?.place(b)
                   const w = at ? at.w.f * (colPx - 8) + at.w.px : (colPx - 8) / Math.max(1, b.of) - 2
-                  return <Block key={b.id} block={b} waitTick={waitTick} dk={col.id ?? ''}
+                  const tall = ((at?.hmin ?? b.height * 60) / 60) * cellH - 6
+                  const mark = !held.has(b.id) ? '' : colPx <= 0 || (w >= TRAY_TAG_W && tall >= TRAY_TAG_H) ? 'tag' : 'ico'
+                  return <Block key={b.id} block={b} waitTick={waitTick} dk={col.id ?? ''} held={mark}
                     box={at?.box} hmin={at?.hmin}
                     onCard={onCard} onCardMenu={onCardMenu} onNote={onNote} onDrag={onDrag}
                     fresh={fresh.has(b.id)} moved={moved.has(b.id)} vin={vin.has(b.id)}
@@ -371,7 +385,8 @@ function DayGrid({ model, rail, waitTick, lineTick, onCard, onCardMenu, onSlot, 
         )}
       </div>
       <Band band={model.bands.bottom} side="gb-bot" />
-      {rolls && <RowBar docs={docs} n={work.length} total={columns.length} />}
+      {rolls ? <RowBar docs={docs} n={work.length} total={columns.length} tray={tray} />
+        : tray ? <div className="gtray-foot">{tray}</div> : null}
       {rolls && rowSlot && createPortal(
         <DocRow columns={columns} n={work.length} docs={docs} box={rowSlot} hours={hourList} today={today} from={from}
           onLit={(i) => setLit((was) => ({ i, seq: was.seq + 1 }))} />, rowSlot)}
@@ -400,7 +415,7 @@ function RowEdge({ dir, name, step }: { dir: -1 | 1; name: string; step: (d: num
 }
 
 /** Своя полоса ряда внизу, липкая к низу окна: родная ушла бы под край окна вместе с концом сетки. */
-function RowBar({ docs, n, total }: { docs: RowState; n: number; total: number }) {
+function RowBar({ docs, n, total, tray }: { docs: RowState; n: number; total: number; tray: React.ReactNode }) {
   const track = useRef<HTMLDivElement | null>(null)
   const held = useRef(false)
   const { first, at, last, go, row: { k } } = docs
@@ -439,6 +454,7 @@ function RowBar({ docs, n, total }: { docs: RowState; n: number; total: number }
         }}>
         <i style={{ width: `${width}%`, transform: `translateX(${shift}%)` }} />
       </div>
+      {tray}
     </div>
   )
 }
@@ -802,9 +818,11 @@ function Relink({ relink, date }: { relink: NonNullable<DashColumn['relink']>; d
 }
 
 function Block(
-  { block, waitTick, dk, onCard, onCardMenu, onNote, onDrag, fresh, moved, vin, tagged, odo, facts, docs, date, box, hmin }:
+  { block, waitTick, dk, onCard, onCardMenu, onNote, onDrag, fresh, moved, vin, tagged, odo, facts, docs, date, box, hmin, held }:
   {
     block: DashBlock; waitTick: number; dk: string
+    /** Ждёт места в лотке: `tag` — метка словом, `ico` — плитке слова не уместить. */
+    held: '' | 'tag' | 'ico'
     /** Место в колонке с Control (`ctlGeo`); нет — равные доли `col`/`of`. */
     box?: { left: string; width: string } | undefined
     /** Нарисованная длина плитки Control в минутах: не ниже читаемой высоты. */
@@ -865,16 +883,17 @@ function Block(
   }
   return <ApptBlock block={block} pos={pos} waitTick={waitTick} onCard={onCard}
     onCardMenu={onCardMenu} grab={grab} fx={fx + (block.room_id === CONTROL ? ' gctl' : '')} facts={facts} docs={docs}
-    date={date} vin={vin}
+    date={date} vin={vin} held={held}
     /* у плитки полосы метка кабинета лишняя: «C» уже в строке времени */
     room={tagged && block.room_id !== CONTROL ? block.room ?? '' : ''} odo={odo} />
 }
 
 
 function ApptBlock(
-  { block, pos, waitTick, onCard, onCardMenu, grab, fx, facts, docs, date, room, odo, vin }: {
+  { block, pos, waitTick, onCard, onCardMenu, grab, fx, facts, docs, date, room, odo, vin, held }: {
     block: DashAppt; pos: React.CSSProperties; waitTick: number
     vin: boolean
+    held: '' | 'tag' | 'ico'
     onCard: (id: number) => void
     onCardMenu?: ((id: number, x: number, y: number) => void) | undefined
     grab: Record<string, unknown>
@@ -914,10 +933,10 @@ function ApptBlock(
   const nest = (n: React.ReactNode, on: unknown) => (on ? <span className="vf-nm">{n}</span> : n)
   return (
     <div className={`gappt${block.status === 'noshow' ? ' noshow' : ''}${done ? ' done' : ''}${urgent ? ' urg' : ''}${facts ? ' has-vf' : ''}${pen ? ' has-pen' : ''}${fx}`}
-      data-appt={block.id} data-st={block.status} data-fill={stage || undefined}
+      data-appt={block.id} data-st={block.status} data-fill={stage || undefined} data-tray={held ? '' : undefined}
       style={{ ...pos, ...(stage ? {} : { background: bg,
         '--bar': bar, '--tile': bg }) } as React.CSSProperties}
-      title={block.comment ? `${block.title}\n${T.comment}: ${block.comment}` : block.title}
+      title={[block.title, block.comment ? `${T.comment}: ${block.comment}` : '', held ? T.trayTip : ''].filter(Boolean).join('\n')}
       onClick={(e) => { noteOrigin(e.currentTarget); onCard(block.id) }}
       onContextMenu={(e) => { e.preventDefault(); onCardMenu?.(block.id, e.clientX, e.clientY) }}
       {...grab}>
@@ -952,6 +971,8 @@ function ApptBlock(
       {/* «Vin» ссылкой только что (пометка `vin`, таймер экрана): галочка в углу на миг. Стоит
           абсолютно — ни места, ни ступени блока не меняет */}
       {vin && <i className="gvin" title={CALL_WORDS.vinHint} aria-hidden="true"><Icon name="check" /></i>}
+      {/* метка лотка стоит абсолютно, а состояние — атрибутом: класс стёр бы ступени замера */}
+      {held && <i className={`gtray${held === 'ico' ? ' ico' : ''}`} aria-hidden="true"><Icon name="pin" />{held === 'tag' && T.trayTag}</i>}
     </div>
   )
 }
