@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { COL_MIN, COLS_MAX } from './dashFx'
 import {
   edgeStop, endOf, firstAt, firstAtEnd, firstOf, fitFaces, forgetRows, lastFirst, lastStop, leftOf, recall, remember, rowOf, shownRange,
-  stopAt, stopLeft, stopToward,
+  stopAt, stopLeft, stopToward, wholeFrom,
 } from './docScroll'
 
 /* Ряд врачей: сколько видно, ключ первого видимого ↔ сдвиг ряда, счётчик, память. Ширины рядов — замер стенда сессии
@@ -152,6 +152,19 @@ describe('docScroll — ряд лиц: куда встать по щелчку',
     /* у конца ряда первый видимый (4) стоит урезанным: щелчок по нему ставит его первым целиком */
     expect(edgeStop(4, 5, 4, 8, 5)).toBe(4)
     expect(edgeStop(6, 5, 4, 8, 5)).toBe(5)
+  })
+
+  /* 7 работающих по 205 px через 6, видно 4, девять полос: конец ряда на 1011 px — трое ушли целиком, четвёртый
+     виден на пятую часть (замер стенда, главная 1366) */
+  it('несколько полос увели за край и работающих последнего экрана — ряд возвращается к каждому из них', () => {
+    const whole = wholeFrom(1011, 205, GAP)
+    expect(whole).toBe(5)
+    expect(edgeStop(4, 4, 4, 7, 4, whole)).toBe(3)
+    expect(edgeStop(3, 4, 4, 7, 4, whole)).toBe(3)
+    expect(edgeStop(2, 4, 4, 7, 4, whole)).toBe(2)
+    for (const i of [5, 6]) expect(edgeStop(i, 4, 4, 7, 4, whole)).toBe(4)
+    /* не у конца ряда урезанных нет: остановка — целая колонка */
+    expect(wholeFrom(leftOf(3, 205, GAP), 205, GAP)).toBe(3)
   })
 })
 
