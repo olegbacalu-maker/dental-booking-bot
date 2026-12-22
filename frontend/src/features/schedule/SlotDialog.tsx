@@ -1,6 +1,7 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Icon } from '../../components/Icon'
 import { useDialogFromOrigin } from '../patients/card/dialog'
+import { focusHour } from './dashFx'
 import { svcLabel, type NewAppt, type NewNote } from './day'
 import { DurSelect, useDurPick } from './DurPick'
 import { MinPick } from './MinPick'
@@ -57,9 +58,21 @@ interface Props {
 const NO_ROOMS: readonly Room[] = []
 const NO_BLOCKS: Occupies[] = []
 
+/** Кто держал фокус с рамкой клавиатуры, когда окно попросили: открывшему мышью возвращать нечего (`components/dialog`). */
+function keyboardOpener(): HTMLElement | null {
+  const a = document.activeElement
+  if (!(a instanceof HTMLElement) || a === document.body) return null
+  try {
+    return a.matches(':focus-visible') ? a : null
+  } catch {
+    return a
+  }
+}
+
 export function SlotDialog({ open, slot, date, form, noteEnds, taken, rooms = NO_ROOMS,
   others = NO_BLOCKS, busy, onClose, onAdd, onNote }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
+  const [back] = useState(keyboardOpener)
   const [tab, setTab] = useState<'a' | 'n'>('a')
   const [fail, setFail] = useState('')
   const [failCode, setFailCode] = useState('')
@@ -107,6 +120,13 @@ export function SlotDialog({ open, slot, date, form, noteEnds, taken, rooms = NO
   const shared = !none && !tight && roomShared(others, room, start, span)
 
   useDialogFromOrigin(ref, open)
+  /* Кнопка записи на время запроса выключена, и браузер уводит с неё фокус в документ: закрытое окно его уже не
+     возвращает. Пришедшему с клавиатуры фокус возвращается на час, с которого он открыл окно. */
+  useEffect(() => {
+    if (open || !back?.isConnected) return
+    const a = document.activeElement
+    if (!a || a === document.body) focusHour(back)
+  }, [open, back])
 
   const failWith: Fail = (text, code) => { setFail(text); setFailCode(code ?? '') }
 

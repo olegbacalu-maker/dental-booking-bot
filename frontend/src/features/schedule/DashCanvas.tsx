@@ -5,8 +5,8 @@ import { AppLink } from '../../components/AppLink'
 import { noteOrigin } from '../../components/dialog'
 import { useFlip } from '../../utils/flip'
 import { Icon, iconName } from '../../components/Icon'
-import { CELL_MIN, GRID_ZOOMS, clinicNow, clinicTz, nowlineRows, useCardView, useFitAppts, useFitGrid, useOdoButton,
-  useGridZoom, waitLabel, type OdoMode } from './dashFx'
+import { CELL_MIN, GRID_ZOOMS, clinicNow, clinicTz, focusHour, nowlineRows, onFold, useCardView, useFitAppts, useFitGrid,
+  useGridZoom, useOdoButton, waitLabel, type OdoMode } from './dashFx'
 import type { DashAppt, DashBlock, DashCanvasModel, DashColumn } from './dash'
 import { CALL_WORDS } from './desk'
 import type { VisitDoc, VisitFacts } from './day'
@@ -163,7 +163,7 @@ function DayGrid({ model, rail, waitTick, lineTick, onCard, onCardMenu, onSlot, 
   useFitGrid(body, rail, model.hours.length, scale.cell, keep, refit, rolls)
   /* смена режима: час посреди окна запоминается до перекладки и остаётся посреди окна после */
   useEffect(() => beforeFull(() => { keep.current = midOf(body.current) }), [])
-  const cellH = useCellPx(body, model.hours.length, scale.cell, refit, rolls)
+  const cellH = useCellPx(body, rail, model.hours.length, scale.cell, refit, rolls)
   const colPx = useColPx(body, `${model.columns.map((c) => (isStrip(c) ? 's' : 'c')).join('')}${colw}`)
   /* `fresh`, `moved` и `vin` меняют className блока без новой модели — и стёрли бы ступени; после `refit` колонки
      другой ширины — ступени тоже; `cellH` и `colPx` вторым рендером меняют высоту Control и метку кабинета */
@@ -173,6 +173,11 @@ function DayGrid({ model, rail, waitTick, lineTick, onCard, onCardMenu, onSlot, 
   /* отклик блоков на курсор и перенос, очередь появления на открытии дня */
   useTileFx(body, model.date)
   const whole = useWhole(drag !== null)
+  /* час под фокусом заняли целиком (запись на весь час с клавиатуры): выключенная кнопка отдала бы фокус документу */
+  useLayoutEffect(() => {
+    const a = document.activeElement
+    if (a instanceof HTMLButtonElement && a.disabled && a.classList.contains('gcell') && body.current?.contains(a)) focusHour(a)
+  }, [model])
 
   const at = clinicNow(clinicTz(), new Date(lineTick))
   const hourList = model.hours.map((h) => h.h)
@@ -503,9 +508,9 @@ function ctlGeo(blocks: DashBlock[], rooms: readonly Room[], cellPx: number, bas
 }
 
 /** Высота часа в пикселях: при подгоне под окно её знает только CSS (`useFitGrid` ставит `--cell`), оттого и зависимости
- *  те же: полоса ряда (`foot`) меняет час, а слушатель окна обязан стоять после слушателя `useFitGrid`. */
-function useCellPx(body: React.RefObject<HTMLDivElement | null>, hours: number, fixed: number, refit: unknown,
-  foot: boolean): number {
+ *  те же: полоса ряда (`foot`) меняет час, а слушатели окна и колонки обязаны стоять после слушателей `useFitGrid`. */
+function useCellPx(body: React.RefObject<HTMLDivElement | null>, rail: React.RefObject<HTMLDivElement | null>,
+  hours: number, fixed: number, refit: unknown, foot: boolean): number {
   const [px, setPx] = useState(fixed || CELL_MIN)
   useLayoutEffect(() => {
     const read = () => {
@@ -514,8 +519,12 @@ function useCellPx(body: React.RefObject<HTMLDivElement | null>, hours: number, 
     }
     read()
     window.addEventListener('resize', read)
-    return () => window.removeEventListener('resize', read)
-  }, [body, hours, fixed, refit, foot])
+    const off = onFold(rail, read)
+    return () => {
+      window.removeEventListener('resize', read)
+      off()
+    }
+  }, [body, rail, hours, fixed, refit, foot])
   return fixed || px
 }
 
@@ -572,14 +581,15 @@ function ctlLane(lane: number, real: FreeSpan[][], rooms: readonly Room[]): numb
   return free >= 0 ? free : Math.max(0, rooms.findIndex((r) => !r.control))
 }
 
-/* `aim` колонки с Control: рамка — место, куда ведёт щелчок в этой точке; в дорожке свободного нет — нет и рамки */
+/* `aim` колонки с Control: рамка — свободное место дорожки под самой мышью. Ближайший отрезок не годится: у плитки,
+   дотянутой ниже своих минут, он показал бы соседнее время, а щелчок считает по настоящим минутам. */
 function aimCtl(el: HTMLElement, x: number, y: number, real: FreeSpan[][], seen: FreeSpan[][], h: number, geo: CtlGeo,
   rooms: readonly Room[]): void {
   const at = minuteIn(el, y)
   if (at === null) return
   const lane = ctlLane(geo.laneAt(el, x, h * 60 + at), real, rooms)
-  const s = spanAt(seen[lane] ?? [], at)
-  const f = s ? geo.frame(h, Math.max(s.from, Math.min(at, s.to - 0.1)), lane, s) : null
+  const s = (seen[lane] ?? []).find((v) => at >= v.from && at < v.to)
+  const f = s ? geo.frame(h, at, lane, s) : null
   el.toggleAttribute('data-mute', !f)
   el.toggleAttribute('data-edge', !!f?.edge)
   if (f?.edge) el.title = T.ctlEdge

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { FOLD_FREE } from './Fold'
 
 /* Считается в браузере: высоту часа и ступени сжатия решает окно (правило — «влез ли текст», не порог числом);
    линия «сейчас» и минуты ожидания меняются непрерывно — серверная строка меняла бы отпечаток канала. */
@@ -113,6 +114,29 @@ export function useClockTick(everyMs: number): number {
   return now
 }
 
+/** Фокус на час сетки; занятый целиком (кнопка выключена) — на ближайший свободный час той же колонки, сперва ниже. */
+export function focusHour(cell: HTMLElement): void {
+  const cells = Array.from(cell.parentElement?.querySelectorAll<HTMLButtonElement>('button.gcell') ?? [])
+  const i = cells.findIndex((c) => c === cell)
+  const free = (c: HTMLButtonElement) => !c.disabled
+  const to = i < 0 || free(cells[i]!) ? cell : cells.slice(i + 1).find(free) ?? cells.slice(0, i).reverse().find(free)
+  to?.focus()
+}
+
+/** Блок правой колонки свернули или раскрыли: её низ — опора часа. `toggle` не всплывает, а колонка монтируется
+ *  позже сетки — слушатель на документе, на спуске. */
+export function onFold(rail: React.RefObject<HTMLElement | null>, run: () => void): () => void {
+  const on = (e: Event) => {
+    if (e.target instanceof Node && rail.current?.contains(e.target)) run()
+  }
+  document.addEventListener('toggle', on, true)
+  document.addEventListener(FOLD_FREE, on, true)
+  return () => {
+    document.removeEventListener('toggle', on, true)
+    document.removeEventListener(FOLD_FREE, on, true)
+  }
+}
+
 /** Час под окно до низа правой колонки; опоры — до растяжения, от документа, по содержимому рельса: иначе час растёт сам. */
 export function useFitGrid(
   body: React.RefObject<HTMLDivElement | null>,
@@ -153,7 +177,11 @@ export function useFitGrid(
       keepRef.current = null
     }
     window.addEventListener('resize', fit)
-    return () => window.removeEventListener('resize', fit)
+    const off = onFold(rail, fit)
+    return () => {
+      window.removeEventListener('resize', fit)
+      off()
+    }
   }, [body, rail, hours, fixed, keepRef, refit, foot])
 }
 

@@ -2302,6 +2302,8 @@ button.drow-av:hover { box-shadow: 0 0 0 3px var(--teal-soft); }
   margin: calc((var(--fs-h1) * 1.2 - var(--dh)) / 2) 0;
 }
 .content:has(> .dp-react-root > .dp-dayhead) > h1 { align-self: start; }
+/* баннер оболочки встаёт сразу под строкой заголовка, а ряд дня выше её и выступает вниз: баннеру — отступ сетки */
+.content:has(> .dp-react-root > .dp-dayhead) > h1 + div:not(.nav) { margin-top: var(--sp-4); }
 .dp-react-root > .dp-dayhead + * { margin-top: var(--sp-4); }
 /* ширины не зависят от дня и врача: стрелки и выбор врача стоят под мышью, пока листают */
 .dp-dayhead .dp-calbtn > button { min-width: 17.5em; }

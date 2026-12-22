@@ -32,7 +32,7 @@ const cols = (n: number, s = 0) => [...Array.from({ length: n }, (_, i) => doc(i
   ...Array.from({ length: s }, (_, i) => off(n + i))]
 
 const state = (over: Partial<RowState> = {}): RowState => ({
-  row: { k: 4, colw: 205 }, first: 0, at: 0, last: 4, end: false, step: vi.fn(), go: vi.fn(), ...over,
+  row: { k: 4, colw: 205 }, first: 0, at: 0, last: 4, whole: over.at ?? 0, end: false, step: vi.fn(), go: vi.fn(), ...over,
 })
 
 function slot(width: number): HTMLElement {
@@ -95,6 +95,14 @@ describe('ряд лиц: щелчок — прыжок', () => {
     expect(vi.mocked(docs.go).mock.calls.map((c) => c[0])).toEqual([3, 0, 2, 4])
     /* подсветка колонки — по номеру колонки канвы */
     expect(onLit.mock.calls.map((c) => c[0])).toEqual([6, 0, 3, 7])
+  })
+
+  it('у конца ряда за несколькими полосами урезанный врач — ряд возвращается к нему, целый — на месте', () => {
+    const docs = state({ first: 5, at: 4, last: 4, whole: 5, end: true })
+    show(cols(7, 9), 7, docs)
+    fireEvent.click(faces()[4]!)
+    fireEvent.click(faces()[5]!)
+    expect(vi.mocked(docs.go).mock.calls.map((c) => c[0])).toEqual([3, 4])
   })
 
   it('Enter на лице — тот же прыжок (кнопка)', () => {

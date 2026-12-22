@@ -63,7 +63,7 @@ STATE_RO = {"ok": "Sănătos", "carie": "Carie", "obturatie": "Obturație",
 # Витринные пациенты: фиша «как у живой клиники». Поля — те, что печатают
 # 043/e и acord (IDNP, адрес, дата рождения). Все данные вымышленные.
 SHOWCASE = [
-    {"name": "Maria Popescu", "gender": "f", "born": "1978-03-14", "phone": "069 123 456",
+    {"name": "Popescu Maria", "gender": "f", "born": "1978-03-14", "phone": "069 123 456",
      "idnp": "2003078140017", "email": "maria.popescu@example.md",
      "address": "str. Ștefan cel Mare 24, ap. 7, Cahul", "insurance": "CNAM activă",
      "doc": "d1", "lang": "ro",
@@ -83,7 +83,7 @@ SHOWCASE = [
                  "Control peste 7 zile; evitarea alimentelor dure pe partea stângă"),
                 ("Control planificat", "Obturație 16 integră, gingie fără semne de inflamație",
                  "Carie 16 — tratată", "Finisarea obturației 16", "Igienizare peste 6 luni")]},
-    {"name": "Andrei Cebotari", "gender": "m", "born": "1985-11-02", "phone": "068 234 567",
+    {"name": "Cebotari Andrei", "gender": "m", "born": "1985-11-02", "phone": "068 234 567",
      "idnp": "2001085110024", "email": "", "address": "str. Mihai Eminescu 5, Cahul",
      "insurance": "", "doc": "d2", "lang": "ro",
      "teeth": [(18, "extras", "", "", ""), (28, "extras", "", "", ""),
@@ -94,7 +94,7 @@ SHOWCASE = [
      "visits": [("Durere acută 28, umflătură", "Molar de minte 28 parțial erupt, pericoronarită",
                  "Pericoronarită 28", "Extracția 28 sub anestezie locală, sutură",
                  "Antibiotic 5 zile, clătiri cu clorhexidină, control la 7 zile")]},
-    {"name": "Elena Rotaru", "gender": "f", "born": "1992-06-21", "phone": "079 345 678",
+    {"name": "Rotaru Elena", "gender": "f", "born": "1992-06-21", "phone": "079 345 678",
      "idnp": "2004092062018", "email": "elena.rotaru@example.md",
      "address": "str. Independenței 12, Cahul", "insurance": "CNAM activă", "doc": "d3",
      "lang": "ro",
@@ -105,7 +105,7 @@ SHOWCASE = [
      "visits": [("Igienizare periodică", "Depuneri de tartru supragingival, sângerare ușoară la sondare",
                  "Gingivită marginală", "Detartraj ultrasonic, periaj profesional, fluorizare",
                  "Periaj de 2 ori pe zi, ață dentară; control peste 6 luni")]},
-    {"name": "Vasile Lungu", "gender": "m", "born": "1961-01-30", "phone": "060 456 789",
+    {"name": "Lungu Vasile", "gender": "m", "born": "1961-01-30", "phone": "060 456 789",
      "idnp": "2000061013031", "email": "", "address": "s. Crihana Veche, r. Cahul",
      "insurance": "CNAM activă", "doc": "d4", "lang": "ro",
      "teeth": [(36, "lipsa", "", "", ""), (37, "lipsa", "", "", ""), (46, "lipsa", "", "", ""),
@@ -124,14 +124,14 @@ SHOWCASE = [
                  "Analize: glicemie, INR înainte de implantare"),
                 ("Durere 26 la rece", "Carie ocluzală 26, test la rece pozitiv de scurtă durată",
                  "Carie medie 26", "Preparare, obturație provizorie", "Coroană după tratament")]},
-    {"name": "Natalia Guțu", "gender": "f", "born": "2001-09-09", "phone": "061 567 890",
+    {"name": "Guțu Natalia", "gender": "f", "born": "2001-09-09", "phone": "061 567 890",
      "idnp": "2005001090042", "email": "natalia.gutu@example.md",
      "address": "str. 31 August 3, ap. 12, Cahul", "insurance": "", "doc": "d3", "lang": "ru",
      "teeth": [(14, "obturatie", "O", "", "")],
      "alerts": [], "anam": ("", "", "", "", ""), "perio": False,
      "plan_active": [], "visits": [("Dorește albire", "Dinți fără carii active, colorație extrinsecă",
                                     "Discromie dentară", "Igienizare profesională", "Albire în ședință separată")]},
-    {"name": "Dumitru Moraru", "gender": "m", "born": "1975-04-18", "phone": "067 678 901",
+    {"name": "Moraru Dumitru", "gender": "m", "born": "1975-04-18", "phone": "067 678 901",
      "idnp": "2002075041855", "email": "", "address": "str. Alexei Mateevici 40, Cahul",
      "insurance": "", "doc": "d1", "lang": "ro",
      "teeth": [(15, "carie", "O", "", ""), (24, "carie", "MO", "", ""), (25, "carie", "D", "", ""),
@@ -144,7 +144,7 @@ SHOWCASE = [
                      ("Obturație compozit", 25, 1300, "d1", "planificat")],
      "visits": [("Sensibilitate la dulce 24", "Carii multiple 15, 24, 25, 44; igienă deficitară",
                  "Carii multiple", "Obturație 44 (în două ședințe)", "Igienizare, periaj corect, renunțare la fumat")]},
-    {"name": "Cristina Țurcanu", "gender": "f", "born": "1988-12-05", "phone": "078 789 012",
+    {"name": "Țurcanu Cristina", "gender": "f", "born": "1988-12-05", "phone": "078 789 012",
      "idnp": "2003088120563", "email": "cristina.turcanu@example.md",
      "address": "str. Păcii 18, Cahul", "insurance": "CNAM activă", "doc": "d1", "lang": "ro",
      "teeth": [(36, "obturatie", "MO", "", ""), (27, "carie", "O", "", "")],
@@ -153,7 +153,7 @@ SHOWCASE = [
      "plan_active": [("Obturație compozit", 27, 1300, "d1", "planificat")],
      "visits": [("Gingii sângerânde", "Gingivită de sarcină, placă bacteriană",
                  "Gingivită", "Igienizare blândă, instruire periaj", "Control lunar pe durata sarcinii")]},
-    {"name": "Sergiu Balan", "gender": "m", "born": "1969-07-23", "phone": "069 890 123",
+    {"name": "Balan Sergiu", "gender": "m", "born": "1969-07-23", "phone": "069 890 123",
      "idnp": "2001069072377", "email": "", "address": "str. Bogdan Petriceicu Hasdeu 7, Cahul",
      "insurance": "", "doc": "d4", "lang": "ro",
      "teeth": [(11, "coroana", "", "", ""), (12, "coroana", "", "", ""), (21, "implant_fc", "", "", ""),
@@ -231,7 +231,8 @@ def seed(db_path, clinic_json, now: datetime | None = None) -> dict:
         show_ids.append(cur.lastrowid)
     pats = list(show_ids)
     for i in range(232):
-        name = f"{rnd.choice(FIRST)} {rnd.choice(LAST)}"
+        first, last = rnd.choice(FIRST), rnd.choice(LAST)
+        name = f"{last} {first}"
         phone = (f"0{rnd.choice([60, 61, 62, 67, 68, 69, 78, 79])} "
                  f"{rnd.randint(100, 999)} {rnd.randint(100, 999)}")
         created = local(start - timedelta(days=rnd.randint(0, 400)), 10)

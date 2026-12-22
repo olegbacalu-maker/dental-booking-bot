@@ -113,7 +113,7 @@ export function DocRow({ columns, n, docs, box, hours, today, from, onLit }: Pro
   const shown = (i: number) => i >= docs.first && (i < n ? i < docs.first + k : docs.end)
 
   const pick = (i: number) => {
-    docs.go(edgeStop(i, docs.at, k, n, docs.last))
+    docs.go(edgeStop(i, docs.at, k, n, docs.last, docs.whole))
     onLit(i)
   }
   const hide = (i: number) => setTip((t) => (t?.i === i ? null : t))

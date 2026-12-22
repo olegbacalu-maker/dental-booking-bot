@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Occupies } from './move'
 import { SlotDialog, type Fail } from './SlotDialog'
@@ -239,5 +240,64 @@ describe('окно пустого часа: «Durată»', () => {
   it('сервер не прислал список — поля нет, запись идёт без него', () => {
     show(FREE)
     expect(durSel()).toBeNull()
+  })
+})
+
+describe('окно пустого часа: фокус после записи с клавиатуры', () => {
+  /* кнопка записи на время запроса выключена — браузер уводит с неё фокус в документ, и закрытое окно его не возвращает */
+  function Host({ onAdd }: { onAdd: (body: unknown, fail: Fail) => Promise<boolean> }) {
+    const [open, setOpen] = useState(true)
+    return <SlotDialog open={open} slot={SLOT} date="2026-10-17" form={FORM} noteEnds={[11, 12]} taken={FREE}
+      busy={false} onClose={() => setOpen(false)} onAdd={onAdd} onNote={onNote} />
+  }
+  /* в jsdom `:focus-visible` не считается — ответ подставлен: `ringed` — пришли ли на час с клавиатуры */
+  const hours = (ringed = true) => {
+    const col = document.createElement('div')
+    col.innerHTML = [9, 10, 11].map((h) => `<button class="gcell" data-h="${h}"></button>`).join('')
+    document.body.append(col)
+    return Array.from(col.querySelectorAll('button'), (b) => {
+      const real = b.matches.bind(b)
+      b.matches = (sel: string) => (sel === ':focus-visible' ? ringed : real(sel))
+      return b
+    })
+  }
+  const book = async () => {
+    fill()
+    submit().focus()
+    await act(async () => { fireEvent.click(submit()) })
+  }
+  const lose = async () => { (document.activeElement as HTMLElement).blur(); return true }
+  afterEach(() => { document.body.querySelectorAll('.gcell').forEach((c) => c.parentElement?.remove()) })
+
+  it('возвращается на час, с которого окно открыли', async () => {
+    const [, ten] = hours()
+    ten!.focus()
+    render(<Host onAdd={lose} />)
+    await book()
+    expect(document.activeElement).toBe(ten)
+  })
+
+  it('час уже занят целиком — на ближайший свободный час колонки, сперва ниже', async () => {
+    const [, ten, eleven] = hours()
+    ten!.focus()
+    render(<Host onAdd={async () => { ten!.disabled = true; return lose() }} />)
+    await book()
+    expect(document.activeElement).toBe(eleven)
+  })
+
+  it('фокус ушёл по делу (не в документ) — окно его не перехватывает', async () => {
+    const [nine, ten] = hours()
+    ten!.focus()
+    render(<Host onAdd={async () => { nine!.focus(); return true }} />)
+    await book()
+    expect(document.activeElement).toBe(nine)
+  })
+
+  it('час открыли мышью (рамки клавиатуры не было) — возвращать нечего', async () => {
+    const [, ten] = hours(false)
+    ten!.focus()
+    render(<Host onAdd={lose} />)
+    await book()
+    expect(document.activeElement).toBe(document.body)
   })
 })

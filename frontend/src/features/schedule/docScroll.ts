@@ -95,12 +95,19 @@ export function shownRange(first: number, k: number, n: number, total: number, e
   return [first + 1, end ? total : Math.min(first + k, n)]
 }
 
+/** Первый работающий, чья колонка при сдвиге `left` на экране целиком. */
+export function wholeFrom(left: number, colw: number, gap: number): number {
+  return Math.ceil((left - 1) / (colw + gap))
+}
+
 /** Остановка, при которой врач `i` (работающие, за ними полосы) виден: за правым краем встаёт последним, за левым
  *  или урезанный у конца ряда — первым, видимый — на месте, полоса неработающего — конец ряда. */
-export function edgeStop(i: number, at: number, k: number, n: number, last: number): number {
+export function edgeStop(i: number, at: number, k: number, n: number, last: number, whole = at): number {
   if (i >= n) return last
-  const first = Math.min(at, lastFirst(n, k))
-  if (i < first || (i === first && at > first)) return i
+  const lf = lastFirst(n, k)
+  const first = Math.min(at, lf)
+  if (i < first) return i
+  if (at > first && i < whole) return Math.min(i, lf)
   if (i >= first + k) return i - k + 1
   return at
 }
@@ -175,6 +182,8 @@ export interface DocRow {
   /** остановка ряда и последняя из них: за последним экраном работающих может быть ещё конец с полосами */
   at: number
   last: number
+  /** первый работающий, видимый целиком: у конца ряда за полосами он правее остановки */
+  whole: number
   /** ряд дошёл до конца: видны и полосы неработающих */
   end: boolean
   /** сдвинуть ряд на `d` остановок (стрелка, перенос через край) */
@@ -212,16 +221,16 @@ function stripOf(el: HTMLElement): number {
   return el.querySelector<HTMLElement>(':scope > .strip')?.offsetWidth ?? 0
 }
 
-interface Pos { first: number; at: number; last: number; end: boolean }
+interface Pos { first: number; at: number; last: number; whole: number; end: boolean }
 
-const START: Pos = { first: 0, at: 0, last: 0, end: false }
+const START: Pos = { first: 0, at: 0, last: 0, whole: 0, end: false }
 
 function posOf(el: HTMLElement, r: Row, n: number): Pos {
   const gap = gapOf(el), max = maxOf(el)
   const at = stopAt(el.scrollLeft, max, r.colw, gap, n, r.k)
   const end = el.scrollLeft >= endOf(max, r.colw, gap, n, r.k) - 1
   return { first: end ? firstAtEnd(el.scrollLeft, r.colw, gap, n, stripOf(el)) : at, at,
-    last: lastStop(max, r.colw, gap, n, r.k), end }
+    last: lastStop(max, r.colw, gap, n, r.k), whole: end ? wholeFrom(el.scrollLeft, r.colw, gap) : at, end }
 }
 
 /** Ряд на остановку `i`; он уже там — цели нет: события прокрутки не будет, и снять её было бы некому. */
@@ -233,7 +242,8 @@ function run(el: HTMLElement, r: Row, n: number, aim: { current: number }, i: nu
   slide(el, left, now)
 }
 
-const samePos = (a: Pos, b: Pos) => a.first === b.first && a.at === b.at && a.last === b.last && a.end === b.end
+const samePos = (a: Pos, b: Pos) =>
+  a.first === b.first && a.at === b.at && a.last === b.last && a.whole === b.whole && a.end === b.end
 
 /** Ряд врачей: `keys` — работающие по порядку, `strips` — полос в конце, `row` — чья память, пусто — без памяти. */
 export function useDocRow(scroller: RefObject<HTMLDivElement | null>, head: RefObject<HTMLDivElement | null>,
@@ -320,9 +330,9 @@ export function useDocRow(scroller: RefObject<HTMLDivElement | null>, head: RefO
       const { r: cur, keys: ks } = seen.current
       const i = Array.from(top.children).findIndex((c) => e.target instanceof Node && c.contains(e.target))
       if (!cur.colw || i < 0) return
-      const { at, last } = posOf(el, cur, ks.length)
+      const { at, last, whole } = posOf(el, cur, ks.length)
       const base = aim.current >= 0 ? aim.current : at
-      const to = edgeStop(i, base, cur.k, ks.length, last)
+      const to = edgeStop(i, base, cur.k, ks.length, last, aim.current >= 0 ? base : whole)
       if (to !== base) run(el, cur, ks.length, aim, to)
     }
     el.addEventListener('scroll', onScroll, { passive: true })
@@ -356,5 +366,5 @@ export function useDocRow(scroller: RefObject<HTMLDivElement | null>, head: RefO
 
   const rolls = colw > 0
   return { row: r, first: rolls ? pos.first : 0, at: rolls ? pos.at : 0,
-    last: rolls ? pos.last : 0, end: rolls && pos.end, step, go }
+    last: rolls ? pos.last : 0, whole: rolls ? pos.whole : 0, end: rolls && pos.end, step, go }
 }
