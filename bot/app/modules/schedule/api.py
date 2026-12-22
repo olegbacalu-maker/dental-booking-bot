@@ -22,10 +22,10 @@ from . import next_visit as pnext
 from . import offer as poffer
 from . import panel as ppanel
 from . import waitlist as pwait
-from .routes import (MOVE_OK, TRAY_MAX, _AG_CLS, _add_appt, _book_pick, _add_note, _canvas_model, _chair_doctor,
+from .routes import (MOVE_OK, _AG_CLS, _add_appt, _book_pick, _add_note, _canvas_model, _chair_doctor,
                      _day_model, _move_appt, _notice, _panel_live, _patient_marks, _set_comment, _set_earlier,
                      _set_duration, _set_room, _set_service, _set_status,
-                     _svc_colors, _tray_state, _week_model)
+                     _svc_colors, _tray_ids, _tray_state, _week_model)
 
 router = APIRouter()
 
@@ -167,10 +167,9 @@ async def api_tray(request: Request, ids: str = Query("")):
     """Лоток «De mutat»: нынешнее состояние визитов `ids=1,2,3`; только чтение — работает и без права записи."""
     if (deny := api_guard(request)) is not None:
         return deny
-    nums = list(dict.fromkeys(int(x) for x in ids.split(",") if x.isdigit()))[:TRAY_MAX]
     # те же ворота, что закрыли бы перенос: слово — заранее, чтобы в лоток не клали то, что не поставить
     code = lic.refuses("/api/schedule/appointments/0/move", "POST")
-    return msg_json(True, data={**await _tray_state(nums, my_scope()), "locked": msg_view(code)["text"] if code else ""})
+    return msg_json(True, data={**await _tray_state(_tray_ids(ids), my_scope()), "locked": msg_view(code)["text"] if code else ""})
 
 
 @router.post("/api/schedule/appointments")

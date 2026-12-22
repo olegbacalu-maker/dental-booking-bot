@@ -79,7 +79,8 @@ export const keyOf = (i: Pick<TrayRef, 'id' | 'copy'>): string => `${i.copy ? 'c
 
 const isRef = (v: unknown): v is TrayRef => {
   const i = v as Partial<TrayRef> | null
-  return !!i && typeof i.id === 'number' && typeof i.at === 'number'
+  /* номер визита — целое, которое браузер держит точно: иное сервер не назовёт ни своим, ни исчезнувшим */
+  return !!i && Number.isSafeInteger(i.id) && (i.id as number) > 0 && typeof i.at === 'number' && Number.isFinite(i.at)
 }
 
 const lastFirst = (a: TrayRef, b: TrayRef) => b.at - a.at
@@ -105,6 +106,16 @@ export function writeTray(items: readonly TrayRef[]): void {
     }
   } catch { /* приватный режим: лоток живёт до закрытия экрана */ }
   window.dispatchEvent(new Event(TRAY))
+}
+
+/** С диска уходит всё, чего лоток не читает: мусор и поля записи прежнего вида. */
+export function tidyTray(): void {
+  try {
+    const raw = localStorage.getItem(KEY)
+    if (raw === null) return
+    const clean = readTray()
+    if (raw !== JSON.stringify(clean)) writeTray(clean)
+  } catch { /* приватный режим */ }
 }
 
 /** Полку раскрыли кнопкой: она остаётся, пока её не свернут. */
@@ -257,6 +268,7 @@ export function useTray(stamp: unknown, bounce?: (text: string) => void): Tray {
   useEffect(() => { say.current = bounce })
 
   useEffect(() => {
+    tidyTray()
     const reread = () => setRefs((was) => { const now = readTray(); return same(was, now) ? was : now })
     window.addEventListener(TRAY, reread)
     window.addEventListener('storage', reread)

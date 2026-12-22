@@ -637,6 +637,14 @@ async def _add_note(ndate: str, ntime: str, ndoctor: str, ntext: str,
 
 # потолок лотка: адрес запроса и выборка `IN (…)` не растут без предела
 TRAY_MAX = 50
+_ROWID_MAX = 2 ** 63 - 1
+
+
+def _tray_ids(raw: str) -> list[int]:
+    """Номера визитов лотка из адреса: что не номер строки базы — отброшено, повторы сняты, не больше потолка."""
+    # номера приходят из памяти браузера: `isdigit` верен и для «²», а число длиннее целого базы драйвер не примет
+    nums = (int(x) for x in raw.split(",") if x.isascii() and x.isdigit() and len(x) <= 19)
+    return list(dict.fromkeys(n for n in nums if n <= _ROWID_MAX))[:TRAY_MAX]
 
 
 async def _tray_state(ids: list[int], scope: str | None) -> dict:

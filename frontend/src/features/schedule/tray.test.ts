@@ -70,6 +70,23 @@ describe('лоток: память компьютера', () => {
     localStorage.setItem('dp_tray', JSON.stringify([{ id: 'x' }, item({ id: 5 })]))
     expect(readTray()).toEqual([{ id: 5, copy: false, at: 100 }])
   })
+
+  it('не номер визита (дробь, минус, ноль, число за пределом точного целого) в лоток не читается', () => {
+    localStorage.setItem('dp_tray', '[{"id":1e30,"copy":false,"at":1},{"id":-3,"at":2},{"id":1.5,"at":3},{"id":0,"at":4},'
+      + '{"id":9007199254740993,"at":5},{"id":8,"at":null},{"id":7,"copy":false,"at":6}]')
+    expect(readTray()).toEqual([{ id: 7, copy: false, at: 6 }])
+  })
+
+  it('экран с лотком убирает с диска мусор и поля записи прежнего вида: хвоста в памяти не остаётся', () => {
+    localStorage.setItem('dp_tray', JSON.stringify([item({ id: 5, nm: 'Morari Sergiu' }), { id: 1e30, copy: false, at: 1 }]))
+    vi.stubGlobal('fetch', vi.fn(async () => reply({ items: [now({ id: 5 })], gone: [] })) as unknown as typeof fetch)
+    const { result } = renderHook(() => useTray(1))
+    expect(localStorage.getItem('dp_tray')).toBe('[{"id":5,"copy":false,"at":100}]')
+    expect(result.current.held.has(5)).toBe(true)
+    localStorage.setItem('dp_tray', '[{"id":1e30,"copy":false,"at":1}]')
+    renderHook(() => useTray(1))
+    expect(localStorage.getItem('dp_tray')).toBeNull()
+  })
 })
 
 describe('лоток: ответ сервера', () => {
