@@ -159,3 +159,18 @@ describe('права врача: подсказка учётки без врач
     expect(document.querySelectorAll('.wcol .wchip').length).toBe(0)
   })
 })
+
+describe('лоток «De mutat» и неделя', () => {
+  afterEach(() => { localStorage.removeItem('dp_tray'); localStorage.removeItem('dp_tray_open') })
+
+  it('непустой лоток неделю не ломает: ни полки, ни кнопки, ни запроса о нём — он живёт на экранах дня', async () => {
+    localStorage.setItem('dp_tray', JSON.stringify([{ id: 55, copy: false, at: 1 }, { id: 56, copy: true, at: 2 }]))
+    localStorage.setItem('dp_tray_open', '1')
+    await show()
+    expect(cols()).toHaveLength(MODEL.days.length)
+    expect(document.querySelector('.dp-tray')).toBeNull()
+    expect(document.querySelector('.dp-tray-chip')).toBeNull()
+    expect(get.mock.calls.some((c) => String(c[0]).includes('/schedule/tray'))).toBe(false)
+    expect(JSON.parse(localStorage.getItem('dp_tray')!)).toHaveLength(2)
+  })
+})
