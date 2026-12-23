@@ -258,6 +258,34 @@ def suite_two_files(res: Result) -> None:
         res.check("и следующий файл Munteanu их не забирает", todo(), everyone)
 
 
+def suite_no_uid(res: Result) -> None:
+    """События без UID и с одинаковым UID видны все и переживают повторную загрузку."""
+    def bare(n, hhmm, title):
+        return "\r\n".join(x for x in ev("x", n, hhmm, 30, title).split("\r\n") if not x.startswith("UID:"))
+    raw = cal([bare(3, "09:00", "Fara unu"), bare(3, "10:00", "Fara doi"), bare(3, "11:00", "Fara trei"),
+               bare(3, "11:00", "Fara trei"),
+               ev("rep", 4, "09:00", 30, "Rep unu"), ev("rep", 4, "10:00", 30, "Rep doi"),
+               ev("rep", 4, "11:00", 30, "Rep trei"), ev("rep", 4, "09:00", 30, "Rep unu")])
+    with Server() as s:
+        c = Client(s.url).login()
+        def seen():
+            return (sorted(x["title"] for x in rows(listing(c))),
+                    sorted(x["title"] for x in rows(listing(c, "nerecunoscut"))))
+        loaded(res, c, raw, "без UID")
+        want = (["Rep unu"], ["Fara doi", "Fara trei", "Fara unu", "Rep doi", "Rep trei"])
+        res.check("видны все, точная копия — один раз", seen(), want)
+        got = loaded(res, c, raw, "ещё раз")
+        res.check("повторная загрузка того же файла ничего не меняет", (got["gone"], seen()), (0, want))
+        eid = row(c, "Fara doi", "nerecunoscut")["id"]
+        r = c.post_json(f"/api/gcal/events/{eid}/move", move_body(3, "10:00", "Doi Pacient", "069000111"))
+        res.check("перенос руками", r.msg, "ok")
+        # строка 2.33.0: ключ события без UID был пустым
+        con = sqlite3.connect(str(s.dir / "dental.db"))
+        con.execute("UPDATE gcal_events SET ext_key = '' WHERE id = ?", (eid,))
+        con.commit()
+        con.close()
+        loaded(res, c, raw, "после переноса")
+        res.check("перенесённое не вернулось новым", seen()[1], [x for x in want[1] if x != "Fara doi"])
 
 
 def suite_move(res: Result) -> None:

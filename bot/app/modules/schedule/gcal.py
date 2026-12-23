@@ -4,9 +4,10 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta, timezone
 from urllib.parse import quote
 
@@ -142,13 +143,24 @@ def _item(occ: ics.Occurrence, now: datetime, until: datetime) -> Item | str:
                 stamp=gimport.stamp(start, 0, d.title) if start else "", **base)
 
 
+def _own_key(occ: ics.Occurrence) -> str:
+    """Ключ события без UID или с повторённым: от содержания, чтобы повторная загрузка его узнала."""
+    raw = "|".join((occ.start.astimezone(timezone.utc).isoformat() if occ.start else "",
+                    occ.day.isoformat() if occ.day else "", str(occ.minutes), occ.title))
+    return f"{occ.key}|~{hashlib.sha256(raw.encode('utf-8')).hexdigest()[:16]}"
+
+
 def collect(occs, now: datetime, until: datetime) -> dict:
     """События одного календаря → строки для слияния и ключи. Один путь у файла и у аккаунта
     Google: иначе одно событие из двух источников разошлось бы отпечатком. Без базы."""
     items: dict = {}
     present: set = set()
     dropped = {gimport.PAST: 0, gimport.BEYOND: 0}
+    first: dict = {}
     for occ in occs:
+        what = (occ.start, occ.day, occ.minutes, occ.title)
+        if not occ.key or first.setdefault(occ.key, what) != what:
+            occ = replace(occ, key=_own_key(occ))
         present.add(occ.key)
         it = _item(occ, now, until)
         if isinstance(it, str):
@@ -219,7 +231,15 @@ async def absorb(kind: str, name: str, items: list, present: set, *,
     включая прошедшие: по ним «пропало» отличается от «прошло». `ext_id` — id календаря Google:
     источник аккаунта узнаётся по нему, а не по имени."""
     sid = await db.gcal_source_put(kind, name, actor, ext_id=ext_id)
-    have = await db.gcal_events_by_keys([it.key for it in items])
+    have = await db.gcal_events_by_keys(["", *(it.key for it in items)])
+    # до 2.33.1 ключ события без UID был пустым — на весь файл хранилось одно такое
+    bare = have.pop("", None)
+    if bare is not None and bare["stamp"] and bare["state"] != db.GCAL_ERASED:
+        it = next((x for x in items if x.stamp == bare["stamp"] and x.key.startswith("|~")
+                   and x.key not in have), None)
+        if it is not None:
+            have[it.key] = bare
+            present.add("")
     now = db._utcnow_iso()
     count = dict.fromkeys(COUNTED, 0)
     inserts, updates, deletes = [], [], []
@@ -244,14 +264,14 @@ async def absorb(kind: str, name: str, items: list, present: set, *,
         if row["source_id"] != sid:
             renamed.add(row["source_id"])
         if row["state"] == db.GCAL_MOVED:
-            upd = dict(source_id=sid, seen_at=now, gstatus=gstatus)
+            upd = dict(source_id=sid, ext_key=it.key, seen_at=now, gstatus=gstatus)
             if it.stamp:
                 upd.update(stamp=it.stamp, starts_at=start, minutes=it.minutes)
             was = changed(row)
             updates.append((row["id"], upd))
             count["changed"] += changed({**row, **upd}) and not was
             continue
-        upd = dict(source_id=sid, starts_at=start, minutes=it.minutes, title=it.title,
+        upd = dict(source_id=sid, ext_key=it.key, starts_at=start, minutes=it.minutes, title=it.title,
                    body=it.body, series=int(it.series), gstatus=gstatus, why=it.why,
                    stamp=it.stamp, seen_at=now)
         if not row["by_hand"]:
