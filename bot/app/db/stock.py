@@ -477,6 +477,13 @@ async def stock_inventory_docs_after(item_ids: list[int], after_iso: str) -> int
               AND l.qty_milli IS NOT NULL AND l.item_id IN ({marks})""", after_iso, *item_ids) or 0)
 
 
+async def stock_last_counts() -> dict[int, str]:
+    """Когда материал последний раз пересчитан закрытой инвентаризацией."""
+    return {r["item_id"]: r["counted"] for r in await _fetch(
+        """SELECT l.item_id, MAX(d.closed_at) AS counted FROM stock_docs d JOIN stock_doc_lines l ON l.doc_id = d.id
+           WHERE d.kind = 'inventar' AND d.status = 'inchis' AND l.qty_milli IS NOT NULL GROUP BY l.item_id""")}
+
+
 # ---------- техкарта и списание по позиции плана ----------
 
 STOCK_TC_MODES = ("fara", "confirmare", "automat")

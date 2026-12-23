@@ -691,6 +691,7 @@ MSG_BANNER = {
     "stock_has_moves": ("err", "Materialul are mișcări și nu se poate șterge — marcați-l „Scos din uz”"),
     "stock_supplier_used": ("err", "Furnizorul are materiale sau facturi și nu se poate șterge — dezactivați-l"),
     "stock_no_undo": ("err", "Această mișcare nu se poate anula — corectați prin inventariere"),
+    "stock_counted": ("err", "După această scoatere a fost o inventariere — corectați prin inventariere, nu prin anulare"),
     "stock_doc_closed": ("err", "Documentul este deja înregistrat și nu se mai modifică"),
     "stock_inv_after": ("err", "După factură a fost o inventariere — corectați prin inventariere, nu prin anulare"),
     "stock_empty": ("err", "Nu este niciun rând cu cantitate"),
@@ -726,6 +727,8 @@ MSG_BANNER = {
     "ok_stock_tc_undo": ("ok", "Materialele poziției s-au întors în stoc"),
     "ok_stock_tc_auto": ("ok", "Poziția este finalizată — materialele din fișa tehnologică sunt scoase din stoc"),
     "ok_stock_tc_back": ("ok", "Poziția este redeschisă — materialele ei s-au întors în stoc"),
+    "ok_stock_tc_kept": ("warn", "Poziția este redeschisă. Materialele nu s-au întors în stoc: după ele a fost "
+                                 "o inventariere — corectați prin inventariere"),
     "ok_stock_tc_pending": ("ok", "Poziția este finalizată — confirmați materialele folosite"),
     "stock_service_gone": ("err", "Serviciul nu mai este în lista de prețuri — reîncărcați pagina"),
     "stock_plan_gone": ("err", "Poziția din plan nu mai există — reîncărcați pagina"),

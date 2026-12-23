@@ -367,6 +367,42 @@ def suite_flow(res: Result) -> None:
                   _sql(s, "SELECT COUNT(*) = MAX(id) FROM stock_moves")[0][0], 1)
 
 
+def _count(c: Client, shelf: dict[int, int], **kw) -> int:
+    """Закрытая инвентаризация: на полке `shelf`, прочие строки не посчитаны."""
+    inv = _ok(c.post_json("/api/stock/doc", {"kind": "inventar", **kw}), "ok_stock_doc")["id"]
+    lines = [{"id": ln["id"], "item_id": ln["item_id"], "qty_milli": shelf.get(ln["item_id"])}
+             for ln in _get(c, f"/api/stock/doc/{inv}")["doc"]["lines"]]
+    _ok(c.post_json(f"/api/stock/doc/{inv}", {"lines": lines}), "ok_stock_doc")
+    _ok(c.post_json(f"/api/stock/doc/{inv}/close", {}), "ok_stock_inventory")
+    return inv
+
+
+def suite_undo_counted(res: Result) -> None:
+    """Списание до инвентаризации материала не отменяется: остаток уже сверен с полкой."""
+    with Clock(AT) as clock, Server() as s:
+        c = Client(s.url).login()
+        a, b = _item(c, "Ace 27G", shelf_milli=20000), _item(c, "Rulouri", shelf_milli=20000)
+        old, other = (_ok(c.post_json("/api/stock/out", {"item_id": i, "qty_milli": 5000, "reason": "expirat"}),
+                          "ok_stock_out")["id"] for i in (a, b))
+        clock.set(AT + timedelta(hours=1))
+        _count(c, {a: 10000})
+        clock.set(AT + timedelta(hours=2))
+        new = _ok(c.post_json("/api/stock/out", {"item_id": a, "qty_milli": 1000, "reason": "expirat"}),
+                  "ok_stock_out")["id"]
+        can = {m["id"]: m["undoable"] for m in _get(c, "/api/stock/moves?kind=casare")["moves"]}
+        res.check("«Anulează» есть у нового и у непосчитанного материала, у списания до инвентаризации — нет",
+                  (can[old], can[other], can[new]), (False, True, True))
+        res.check("в карточке материала — то же", {m["id"]: m["undoable"] for m in _get(
+            c, f"/api/stock/item/{a}")["moves"] if m["kind"] == "casare"}, {old: False, new: True})
+        r = c.post_json(f"/api/stock/move/{old}/undo", {})
+        res.check("отмена старого — отказ словами, остаток прежний", (r.status, r.msg, _row(c, a)["qty_milli"]),
+                  (409, "stock_counted", 9000))
+        res.check("новое отменяется — остаток как на полке", (
+            c.post_json(f"/api/stock/move/{new}/undo", {}).msg, _row(c, a)["qty_milli"]), ("ok_stock_undo", 10000))
+        res.check("материал вне инвентаризации отменяется", (
+            c.post_json(f"/api/stock/move/{other}/undo", {}).msg, _row(c, b)["qty_milli"]), ("ok_stock_undo", 20000))
+
+
 # ---------- списки и плашка ----------
 
 def suite_lists(res: Result) -> None:

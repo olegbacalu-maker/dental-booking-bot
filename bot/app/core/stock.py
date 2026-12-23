@@ -339,7 +339,13 @@ def _fisa(r: dict) -> str | None:
     return (r.get("file_no") or "").strip() or str(r["patient_id"])
 
 
-def move_out(m: dict, money: bool, undone: set, done_by_fix: set, td: date | None = None) -> dict:
+def counted_since(m: dict, counts: dict[int, str]) -> bool:
+    """Материал пересчитан после движения: остаток уже сверен с полкой, отмена его сдвинула бы."""
+    made = _dt(m["created_at"])
+    return bool(made) and counts.get(m["item_id"], "") >= made.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def move_out(m: dict, money: bool, undone: set, done_by_fix: set, counts: dict[int, str]) -> dict:
     on = _local_day(m["at"])
     row = {
         "id": m["id"], "at": _iso(m["at"]), "on": on.isoformat() if on else None,
@@ -355,7 +361,7 @@ def move_out(m: dict, money: bool, undone: set, done_by_fix: set, td: date | Non
         "note": m["note"], "actor": m["actor"], "source": m["source"], "fixes": m["fixes"],
         "undone": m["id"] in undone,
         "undoable": (m["kind"] in _UNDOABLE and m["doc_id"] is None and m["source"] == "manual"
-                     and m["id"] not in done_by_fix),
+                     and m["id"] not in done_by_fix and not counted_since(m, counts)),
     }
     if money:
         row["cost_bani"] = m["cost_bani"]
@@ -375,9 +381,9 @@ async def item_model(me, item_id: int) -> dict:
     td, p, money = today(), await prefs(), _money(me)
     lv = (await levels([item_id]))[item_id]
     undone, fixed = await _fix_sets()
-    moves = await db.stock_moves_query(item=item_id, limit=30)
+    moves, counts = await db.stock_moves_query(item=item_id, limit=30), await db.stock_last_counts()
     out = {"item": item_row(it, lv, money, td, p),
-           "moves": [move_out(m, money, undone, fixed) for m in moves], "can": can_map(me)}
+           "moves": [move_out(m, money, undone, fixed, counts) for m in moves], "can": can_map(me)}
     if money:
         prices, fixmap = [], await db.stock_fixed()
         for m in await db.stock_moves_query(item=item_id, kind="intrare", limit=200):
@@ -415,8 +421,8 @@ async def moves_model(me, q: dict) -> dict:
                                       actor=q.get("actor") or "", supplier=num("supplier"), pid=num("pid"),
                                       limit=limit + 1)
     undone, fixed = await _fix_sets()
-    money = _money(me)
-    return {"moves": [move_out(m, money, undone, fixed) for m in rows[:limit]], "more": len(rows) > limit,
+    money, counts = _money(me), await db.stock_last_counts()
+    return {"moves": [move_out(m, money, undone, fixed, counts) for m in rows[:limit]], "more": len(rows) > limit,
             "actors": await db.stock_actors(), "can": can_map(me)}
 
 
@@ -737,6 +743,8 @@ async def undo_move(me, mid: int, body: dict) -> None:
     if (m["kind"] not in _UNDOABLE or m["doc_id"] is not None or m["source"] != "manual"
             or mid in await db.stock_fixed()):
         raise StockError("stock_no_undo", status=409)
+    if counted_since(m, await db.stock_last_counts()):
+        raise StockError("stock_counted", status=409)
     actor, aid = who(me)
     await db.stock_move_add({
         "kind": "corectie", "item_id": m["item_id"], "item_name": m["item_name"], "qty_milli": -m["qty_milli"],
