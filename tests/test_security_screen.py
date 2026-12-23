@@ -1,4 +1,5 @@
 """Setări › Securitate и вход: след о правах, свой PIN в своей строке, слова отказов, срок блокировки."""
+import json
 import re
 import time
 
@@ -12,6 +13,37 @@ def _boss(s: Server) -> Client:
     c = Client(s.url)
     c.post("/admin/setup", pin1="4321", pin2="4321")
     return c
+
+
+def _lines(c: Client) -> list[tuple[str, str]]:
+    return [(r["who"], r["text"]) for r in _j(c.get(SEC))["data"]["changes"]["rows"]]
+
+
+def suite_access_log(res: Result) -> None:
+    """Создание, роль, врач, PIN и удаление учётки — строками «Modificări în setări»; без правки — ни одной."""
+    with Server(env=NO_KEY) as s:
+        c = _boss(s)
+        res.check("до правок список пуст", _lines(c), [])
+        c.post_json(USERS, {"new": True, "name": "Ana R", "role": "receptie", "pin": "5555"})
+        c.post_json(USERS, {"uid": "ana-r", "role": "medic", "doctor_id": "d2",
+                            "was": {"role": "receptie", "doctor_id": ""}})
+        c.post_json(USERS, {"uid": "ana-r", "pin": "6666", "was": {}})
+        before = len(_lines(c))
+        # старая вкладка шлёт строку целиком: без правки следа нет
+        c.post_json(USERS, {"uid": "ana-r", "name": "Ana R", "role": "medic", "doctor_id": "d2", "pin": ""})
+        res.check("пересохранили без правки — строки не прибавилось", len(_lines(c)), before)
+        res.check("отказ следа не оставляет", (c.post_json(USERS, {"uid": "ana-r", "pin": "4321", "was": {}}).msg,
+                                              len(_lines(c))), ("dup_user", before))
+        r = c.post_json(f"{USERS}/ana-r/delete", {})
+        doc = next(d["name"] for d in _j(c.get(SEC))["data"]["doctors"] if d["id"] == "d2")
+        res.check("строки: завели, роль, врач, PIN, удалили — свежие первыми, с именем директора",
+                  _lines(c), [("Director", t) for t in (
+                      "Utilizator șters: „Ana R”, rol: Medic", "Utilizator „Ana R”: PIN schimbat",
+                      f"Utilizator „Ana R”, medic: „{doc}” (înainte: necompletat)",
+                      "Utilizator „Ana R”, rol: Medic (înainte: Recepție)",
+                      "Utilizator nou: „Ana R”, rol: Recepție")])
+        res.check("удаление говорит «șters», а не «salvat»", (r.msg, _j(r)["text"]), ("ok_user_del", "Utilizator șters"))
+        res.ok("самих PIN в летописи нет", not re.search(r"5555|6666", json.dumps(_lines(c))))
 
 
 def suite_pin_words(res: Result) -> None:

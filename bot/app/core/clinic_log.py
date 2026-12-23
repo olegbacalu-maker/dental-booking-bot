@@ -17,12 +17,13 @@ from datetime import datetime, timedelta, timezone
 
 from .. import db
 from .. import engine as eng
+from .auth import ROLE_LABEL
 from .labels import _DOW_FULL, _DOW_ORDER
 from .visits import SVC_PALETTE
 
 KIND = "settings"
-# выборы директора «кто что меняет» («Cine actualizează programul», «Setările clinicii le
-# schimbă») — пишет `settings/api` этим именем, а не строкой: список ниже ищет по нему
+# выборы директора «кто что меняет» и учётки людей (`user_lines`) — пишет `settings/api`
+# этим именем, а не строкой: список ниже ищет по нему
 ACCESS = "access"
 KINDS = (KIND, ACCESS)
 DAYS = 90
@@ -174,6 +175,28 @@ async def chronicle(old: dict | None, new: dict | None) -> list[str]:
     for line in out:
         await db.log_clinic_event(KIND, line, actor)
     return out
+
+
+def user_lines(old: dict | None, new: dict | None, pin: bool = False) -> list[str]:
+    """Учётка сотрудника: завели, удалили, сменили роль, врача или PIN; без правки — пусто."""
+    def role(u: dict) -> str:
+        return ROLE_LABEL.get(u["role"], u["role"])
+
+    def doctor(u: dict) -> str:
+        return _q(eng.DOCTORS.get(u["doctor_id"], u["doctor_id"]))
+
+    if new is None:
+        return [f"Utilizator șters: {_q(old['name'])}, rol: {role(old)}"] if old else []
+    if old is None:
+        tail = f", medic: {doctor(new)}" if new["doctor_id"] else ""
+        return [f"Utilizator nou: {_q(new['name'])}, rol: {role(new)}{tail}"]
+    who = f"Utilizator {_q(new['name'])}"
+    out = []
+    if old["role"] != new["role"]:
+        out.append(f"{who}, rol: {_was(role(new), role(old))}")
+    if old["doctor_id"] != new["doctor_id"]:
+        out.append(f"{who}, medic: {_was(doctor(new), doctor(old))}")
+    return out + ([f"{who}: PIN schimbat"] if pin else [])
 
 
 async def changes() -> dict:

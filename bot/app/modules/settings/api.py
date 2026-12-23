@@ -903,12 +903,24 @@ async def api_user_save(request: Request):
             return msg_json(False, "set_stale", status=409)
         body = {**now, **body}
     s = lambda k: str(body.get(k) or "")  # noqa: E731 — три вызова, не функция
+    before = {u["id"]: u for u in all_users()}
     code = await _apply_user(s("uid"), name=s("name"), role=s("role"),
                              doctor_id=s("doctor_id"), pin=s("pin"),
                              new=body.get("new") is True)
     if code != "ok_user":
         return msg_json(False, code, status=_USER_HTTP.get(code, 422))
+    pin = bool(s("pin").strip())
+    for u in all_users():
+        if u["id"] == s("uid").strip().lower() or u["id"] not in before:
+            await _log_access(clinic_log.user_lines(before.get(u["id"]), u, pin))
     return msg_json(True, code, data=await _security_data(request))
+
+
+async def _log_access(lines: list[str]) -> None:
+    """Права людей — в летопись клиники, её читает «Modificări în setări»."""
+    actor = (request_user() or {}).get("name") or "director"
+    for line in lines:
+        await db.log_clinic_event(clinic_log.ACCESS, line, actor=actor)
 
 
 @router.post("/api/settings/security/clinic-by")
@@ -930,8 +942,7 @@ async def api_security_clinic_by(request: Request):
     if mode != clinic_by():
         set_clinic_by(mode)
         await remember_auth_file()
-        await db.log_clinic_event(clinic_log.ACCESS, f"{CLINIC_BY_TITLE}: {CLINIC_LABEL[mode]}",
-                                  actor=(request_user() or {}).get("name") or "director")
+        await _log_access([f"{CLINIC_BY_TITLE}: {CLINIC_LABEL[mode]}"])
     return msg_json(True, "ok_set", data=await _security_data(request))
 
 
@@ -941,9 +952,11 @@ async def api_user_delete(request: Request, uid: str):
         return deny
     if (deny := local_only(request)) is not None:
         return deny
+    gone = next((u for u in all_users() if u["id"] == uid), None)
     code = await _drop_user(_me(request), uid)
     if code != "ok_user_del":
         return msg_json(False, code, status=_USER_HTTP.get(code, 422))
+    await _log_access(clinic_log.user_lines(gone, None))
     return msg_json(True, code, data=await _security_data(request))
 
 
