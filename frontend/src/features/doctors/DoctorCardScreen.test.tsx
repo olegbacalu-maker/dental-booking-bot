@@ -28,7 +28,7 @@ const CARD: DoctorCard = {
     { date: '2026-09-17', label: 'Azi', dm: '17.09', count: 2, open: true },
     { date: '2026-09-18', label: 'Vi', dm: '18.09', count: 0, open: true },
     { date: '2026-09-19', label: 'Sâ', dm: '19.09', count: 0, open: false },
-    { date: '2026-09-20', label: 'Du', dm: '20.09', count: 0, open: false },
+    { date: '2026-09-20', label: 'Du', dm: '20.09', count: 4, open: false },
     { date: '2026-09-21', label: 'Lu', dm: '21.09', count: 1, open: true },
     { date: '2026-09-22', label: 'Ma', dm: '22.09', count: 0, open: true },
     { date: '2026-09-23', label: 'Mi', dm: '23.09', count: 0, open: true },
@@ -95,6 +95,8 @@ describe('DoctorCardScreen', () => {
     expect(cells.length).toBe(7)
     expect(cells[0]?.getAttribute('href')).toBe('/admin/doctor/d2?date=2026-09-17')
     expect(cells[2]?.textContent).toContain('—')
+    // закрытый день с записями: число видно, их надо перенести
+    expect(cells[3]?.textContent).toContain('4')
     // сегодня: пациент ссылкой на фишу, заметка без ссылки
     expect(screen.getByText('Astăzi, 17.09.2026')).toBeTruthy()
     expect((screen.getByText('Ion Pop') as HTMLAnchorElement).getAttribute('href')).toBe('/admin/patient/3')
