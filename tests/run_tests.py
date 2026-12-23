@@ -464,6 +464,7 @@ SUITES = [
     ("Rechemări: DDL шага 8 = схема", test_recall.suite_schema),
     ("Registre: шаг 9 — таблицы san_* без пациентов", test_registre.suite_schema),
     ("Registre: автоклав, уборка, лампа — подпись сервера, закрытие, исправление, удаление", test_registre.suite_flow),
+    ("Registre: исправление на «Pus la incubare» принимает результат", test_registre.suite_bio_refix),
     ("Registre: удаление среднего исправления не оживляет исходную", test_registre.suite_fix_chain),
     ("Registre: права — меню у всех, каталог и удаление у директора", test_registre.suite_rights),
     ("Registre: лист 257/e, 502/e, 501/e и Excel за месяц", test_registre.suite_print),

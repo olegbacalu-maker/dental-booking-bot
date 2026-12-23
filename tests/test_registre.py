@@ -232,6 +232,18 @@ def _cycle(c: Client, clock: Clock, ster: int, at: datetime, bio: str) -> int:
     if r.msg != "ok_san_finish":
         raise AssertionError(f"цикл не закрыт: {r.status} {r.body[:200]}")
     return cid
+def suite_bio_refix(res: Result) -> None:
+    """Цикл с внесённым результатом исправлен на «Pus la incubare» — результат снова можно внести."""
+    with Clock(AT) as clock, Server(env=NO_KEY) as s:
+        boss, ana, _ = _team(s)
+        old = _cycle(ana, clock, _catalog(boss)["ster"][0]["id"], AT, "wait")
+        ana.post_json(f"{API}/257/{old}/bio", {"bio": "ok"})
+        res.check("цикл с результатом исправлен на «Pus la incubare»",
+                  ana.post_json(f"{API}/257/{old}/fix", {"why": "rezultatul altui ciclu", "bio": "wait"}).msg, "ok_san_fix")
+        new = _sql(s, "SELECT id, bio, bio_actor, bio_at FROM san_cycles WHERE fixes = ?", old)[0]
+        res.check("подпись старого результата не переехала", new[1:], ("wait", "", None))
+        res.check("результат вносится", ana.post_json(f"{API}/257/{new[0]}/bio", {"bio": "fail"}).msg, "ok_san_bio")
+        res.check("результат в базе", _sql(s, "SELECT bio, bio_actor FROM san_cycles WHERE id = ?", new[0]), [("fail", "Ana Rusu")])
 
 
 def suite_fix_chain(res: Result) -> None:
