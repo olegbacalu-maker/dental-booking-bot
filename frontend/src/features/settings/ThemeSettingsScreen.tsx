@@ -1,4 +1,4 @@
-import { useCallback, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { shellCtxChanged } from '../../app/bridge'
 import { ask } from '../../components/confirm'
 import { Icon } from '../../components/Icon'
@@ -91,9 +91,23 @@ function FillSample({ kind }: { kind: string }) {
     : <span className="fl">{['g', 'b', 'v'].map((k) => <i key={k} className={`sv ${k}`} />)}</span>
 }
 
-/** Живой предпросмотр: переменные :root — ровно те, что сервер посчитал. */
-function put(vars: Record<string, string>) {
-  for (const [k, v] of Object.entries(vars)) document.documentElement.style.setProperty(k, v)
+/** Живой предпросмотр: переменные :root — ровно те, что сервер посчитал; прежние запоминает `was`. */
+function put(vars: Record<string, string>, was: Map<string, string>) {
+  const { style } = document.documentElement
+  for (const [k, v] of Object.entries(vars)) {
+    if (!was.has(k)) was.set(k, style.getPropertyValue(k))
+    style.setProperty(k, v)
+  }
+}
+
+/** Вернуть, как было до примерки: пустое — в `style` переменной не стояло, решает таблица стилей. */
+function putBack(was: Map<string, string>) {
+  const { style } = document.documentElement
+  for (const [k, v] of was) {
+    if (v) style.setProperty(k, v)
+    else style.removeProperty(k)
+  }
+  was.clear()
 }
 
 interface Props {
@@ -117,6 +131,16 @@ export function ThemeSettingsScreen({ navigate = defaultNavigate }: Props) {
   const [toast, setToast] = useState<ToastState | null>(null)
   const closeToast = useCallback(() => setToast(null), [])
 
+  /* что стояло до примерки, номер последней (ответ прежней палитры может опоздать) и её конец */
+  const trial = useRef({ was: new Map<string, string>(), n: 0, done: Promise.resolve() })
+  useEffect(() => {
+    const t = trial.current
+    return () => {
+      t.n += 1
+      putBack(t.was)
+    }
+  }, [])
+
   const data: ThemeData | null = state.status === 'ready' ? state.data : null
   const f = form ?? (data ? formOf(data) : null)
 
@@ -130,21 +154,23 @@ export function ThemeSettingsScreen({ navigate = defaultNavigate }: Props) {
    *  цвет — из набора или с сервера. */
   async function preview(next: ThemeForm) {
     if (!data) return
+    const n = ++trial.current.n
+    const { was } = trial.current
     const st = data.styles.find((s) => s.key === next.style)
-    if (st) put(st.vars)
+    if (st) put(st.vars, was)
     const mn = data.menus.find((m) => m.key === next.menu)
-    if (mn) put(mn.vars)
+    if (mn) put(mn.vars, was)
     const ft = data.fonts.find((x) => x.key === next.font)
-    if (ft) put({ '--font': ft.stack })
+    if (ft) put({ '--font': ft.stack }, was)
     const hex = (next.primary === 'custom' ? next.custom : next.primary).toUpperCase()
     const known = data.palettes[next.style]?.[hex]
     if (known) {
-      put(known)
+      put(known, was)
       return
     }
     try {
       const r = await settings.themePalette(hex, next.style)
-      put(r.data)
+      if (n === trial.current.n) put(r.data, was)
     } catch {
       /* предпросмотр — не данные: без палитры экран остаётся как есть */
     }
@@ -154,7 +180,7 @@ export function ThemeSettingsScreen({ navigate = defaultNavigate }: Props) {
     if (!f) return
     const next = { ...f, ...patch }
     setForm(next)
-    void preview(next)
+    trial.current.done = preview(next)
   }
 
   async function save(next: ThemeForm) {
@@ -163,6 +189,8 @@ export function ThemeSettingsScreen({ navigate = defaultNavigate }: Props) {
       const r = await settings.themeSave(next)
       replace(r.data)
       setForm(formOf(r.data))
+      /* примерка стала видом клиники: возвращать нечего */
+      void trial.current.done.then(() => trial.current.was.clear())
       /* вид карточки — атрибут документа, а не переменная: голову окна
          обновил бы только следующий документ, а сетки этой вкладки должны
          открыться уже в новом виде (перемер подписан на атрибут — dashFx) */
