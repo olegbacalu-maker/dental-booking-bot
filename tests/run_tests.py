@@ -115,6 +115,7 @@ import test_license_terms  # noqa: E402
 import test_cont_link  # noqa: E402
 import test_schedule_api  # noqa: E402
 import test_settings_api  # noqa: E402
+import test_settings_stale  # noqa: E402
 import test_notices  # noqa: E402
 import test_notices_api  # noqa: E402
 import test_noutati  # noqa: E402
@@ -553,6 +554,7 @@ SUITES = [
     ("Настройки: справка (JSON)", test_settings_api.suite_faq),
     ("Настройки: часы (JSON)", test_settings_api.suite_hours),
     ("Настройки: услуги (JSON)", test_settings_api.suite_services),
+    ("Настройки: вход истёк на кнопке-форме", test_settings_stale.suite_signed_out_action),
     ("Настройки: вид клиники (JSON)", test_settings_api.suite_theme),
     ("Настройки: учётки и PIN (JSON)", test_settings_api.suite_security),
     ("Настройки: копия (JSON)", test_settings_api.suite_backup),

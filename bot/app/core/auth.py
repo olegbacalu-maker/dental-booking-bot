@@ -16,6 +16,7 @@ import urllib.parse
 
 from fastapi import Request
 from fastapi.responses import RedirectResponse
+from starlette.routing import Match
 
 from .. import db, privileged, relocate
 from .storage import _data_dir
@@ -422,6 +423,27 @@ def _as_user(u: dict) -> dict:
             "doctor_id": u.get("doctor_id", "")}
 
 
+def _back_page(request: Request) -> str:
+    """Куда вернуться после входа."""
+    def full(u) -> str:
+        return str(u.path) + (f"?{u.query}" if u.query else "")
+
+    if request.method in ("GET", "HEAD"):
+        return full(request.url)
+    # GET по адресу действия — «Method Not Allowed» на белой странице; Referer бывает таким же
+    ref = urllib.parse.urlsplit(request.headers.get("referer", ""))
+    if (ref.netloc.lower() == request.headers.get("host", "").lower()
+            and ref.path.startswith("/admin") and _opens(request, ref.path)):
+        return full(ref)
+    return "/admin"
+
+
+def _opens(request: Request, path: str) -> bool:
+    """Есть ли у адреса страница (маршрут GET)."""
+    scope = {"type": "http", "method": "GET", "path": path, "root_path": "", "headers": []}
+    return any(r.matches(scope)[0] is Match.FULL for r in request.app.routes)
+
+
 def _guard(request: Request) -> RedirectResponse | None:
     sec = _secret()
     if not sec:
@@ -433,7 +455,7 @@ def _guard(request: Request) -> RedirectResponse | None:
         return RedirectResponse("/admin/setup", status_code=303)
     if current_user(request) is not None:
         return None
-    q = str(request.url.path) + (f"?{request.url.query}" if request.url.query else "")
+    q = _back_page(request)
     return RedirectResponse(
         f"/admin/login?next={urllib.parse.quote(q, safe='')}", status_code=303)
 
