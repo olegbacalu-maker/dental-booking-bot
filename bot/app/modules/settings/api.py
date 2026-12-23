@@ -539,7 +539,7 @@ def _services_merge(body: dict) -> list[dict] | None:
     # удалённую и здесь, и там сравнивать не с чем: желаемое уже достигнуто
     if any(_stale(old, now[sid], edits.get(sid, {})) for sid, old in was.items() if sid in now):
         return None
-    out = [{"id": sid, "ro": s["ro"], "ru": s["ru"], **edits.get(sid, {}), "id": sid}
+    out = [{"ro": s["ro"], "ru": s["ru"], **edits.get(sid, {}), "id": sid}
            for sid, s in now.items() if sid not in removed]
     return out + [{**row, "id": ""} for row in new]
 
