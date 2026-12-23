@@ -592,6 +592,28 @@ def suite_follow_whole(res: Result) -> None:
                r.msg in ("outside", "outside_doc") and appts(s, "Rotaru Ana")[0][2:4] == was[2:4], r.msg)
 
 
+def suite_reconnect(res: Result) -> None:
+    """Повторное подключение того же аккаунта: календарь и «Mută automat» остаются."""
+    with _box(res, "снова", [gev("q1", 3, "10:00", 30, "Rotaru Ana 079555111 Dr. Trei")]) as (g, s, c):
+        run(c, preview(c, auto=True), auto=True)
+        res.check("автоперенос включён", google(c)["auto"]["on"], True)
+        _url, back = login(res, s, c, g, "снова")
+        b = google(c)
+        res.check("подключили снова — календарь тот же, автоперенос включён",
+                  (back.status, (b["calendar"] or {}).get("id"), b["auto"]["on"]), (200, CAL, True))
+        g.api_reply["/calendar/v3/users/me/calendarList"] = (503, {"error": {"code": 503}}, {})
+        _url, back = login(res, s, c, g, "снова")
+        g.api_reply.clear()
+        b = google(c)
+        res.check("Google не отдал список календарей — выбор и автоперенос на месте",
+                  (back.status, (b["calendar"] or {}).get("id"), b["auto"]["on"]), (200, CAL, True))
+        g.calendars = [x for x in g.calendars if x["id"] != CAL]
+        login(res, s, c, g, "другой")
+        b = google(c)
+        res.check("прежнего календаря в аккаунте нет — автоперенос выключен",
+                  ((b["calendar"] or {}).get("id"), b["auto"]["on"]), (MAIN, False))
+
+
 # ---------- изменилось в Google ----------
 
 
