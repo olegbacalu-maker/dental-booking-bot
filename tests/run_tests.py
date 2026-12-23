@@ -566,6 +566,7 @@ SUITES = [
     ("Securitate: след о правах людей", test_security_screen.suite_access_log),
     ("Securitate: свой PIN в своей строке", test_security_screen.suite_own_pin_row),
     ("Securitate: слова отказов смены PIN", test_security_screen.suite_pin_words),
+    ("Страницы входа и лицензии: строка версии", test_security_screen.suite_version_line),
     ("Вход: срок блокировки убывает и уходит", test_security_screen.suite_lock_page),
     ("Настройки: вид клиники (JSON)", test_settings_api.suite_theme),
     ("Настройки: учётки и PIN (JSON)", test_settings_api.suite_security),

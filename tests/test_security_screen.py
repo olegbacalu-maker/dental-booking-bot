@@ -79,6 +79,19 @@ def suite_pin_words(res: Result) -> None:
         res.check("PIN прежний", c.post_json(PIN, {"old_pin": "4321", "new1": "5678", "new2": "5678"}).msg, "ok_pin")
 
 
+def suite_version_line(res: Result) -> None:
+    """Строка «DentPilot v…» стоит под карточкой, в своём месте внизу документа, а не поверх текста окна."""
+    with Server(env=NO_KEY) as s:
+        c = _boss(s)
+        for path in ("/admin/license", "/admin/login"):
+            css = c.get(path).body.split("</style>")[0].replace(" ", "")
+            line = re.search(r"\.dp-by\{([^}]*)\}", css)
+            room = re.findall(r"padding-bottom:(\d+)px!important", css)
+            res.ok(f"{path}: строка версии не закреплена за окном, место под неё оставлено",
+                   bool(line) and "position:absolute" in line[1] and bool(room) and int(room[0]) >= 48,
+                   f"{line and line[1]} / {room}")
+
+
 def suite_lock_page(res: Result) -> None:
     """Страница запертого входа: срок этого устройства убывает с F5 и уходит вместе с блокировкой."""
     def left(c: Client, url: str) -> int | None:
