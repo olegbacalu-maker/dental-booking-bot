@@ -1013,9 +1013,9 @@ async def unorder(item_id: int) -> None:
 
 # ---------- лист «De cumpărat» ----------
 
-def parse_pick(q: str) -> dict[int, int] | None:
-    """`q=12:3,15:1` — материал:упаковок, отмеченное на экране. None — весь список."""
-    if not q:
+def parse_pick(q: str | None) -> dict[int, int] | None:
+    """`q=12:3,15:1` — материал:упаковок, отмеченное на экране; пусто — ничего. None — весь список."""
+    if q is None:
         return None
     out = {}
     for part in q.split(","):
@@ -1034,13 +1034,14 @@ async def buy_sheet(me, pick: dict[int, int] | None) -> dict:
             if pick is not None:
                 if r["item_id"] not in pick:
                     continue
-                r = {**r, "buy_packs": pick[r["item_id"]]}
-                if "est_bani" in r:
-                    r["est_bani"] = None
+                packs = pick[r["item_id"]]
+                if r.get("est_bani") is not None:
+                    r = {**r, "est_bani": round(r["est_bani"] * packs / r["buy_packs"])}
+                r = {**r, "buy_packs": packs}
             rows.append(r)
         if rows:
             groups.append({**g, "rows": rows})
-    return {"today": model["today"], "groups": groups, "money": _money(me), "clinic": eng.CLINIC_NAME}
+    return {"today": model["today"], "groups": groups, "picked": pick is not None, "money": _money(me), "clinic": eng.CLINIC_NAME}
 
 
 # ---------- Excel движений за месяц ----------

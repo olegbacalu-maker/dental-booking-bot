@@ -512,6 +512,11 @@ def suite_lists(res: Result) -> None:
         res.check("лист: отмеченное с количеством экрана, чужой «back» заменён",
                   (sheet.status, "Alginat" in sheet.body, "Ac 27G" in sheet.body, "<b>5</b>" in sheet.body,
                    "evil.example" in sheet.body), (200, True, False, True, False))
+        res.check("лист отмеченного: оценка на число упаковок с экрана (2 упаковки — 500 lei)",
+                  "1 250,00" in sheet.body.replace("\xa0", " "), True)
+        none = c.get("/admin/stoc/cumparat/tipar?q=&back=/admin/stoc").body
+        res.check("ничего не отмечено — лист пуст и говорит об этом, а не весь список",
+                  ("Alginat" in none, "Ac 27G" in none, "Nu este bifat niciun material." in none), (False, False, True))
         full = c.get("/admin/stoc/cumparat/tipar").body
         res.check("лист без отбора — весь список, телефон поставщика", ("Ac 27G" in full, "079" in full), (True, True))
         x = c.get(f"/admin/stoc/miscari.xlsx?month={AT.strftime('%Y-%m')}")

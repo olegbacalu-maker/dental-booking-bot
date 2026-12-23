@@ -39,7 +39,8 @@ export function BuyView({ data }: { data: BuyData | null }) {
           <b>De cumpărat · {roCount(counts.low, MATERIALE)} sub prag{counts.ordered > 0 && <span className="st-mute"> · din care comandate: {counts.ordered}</span>}</b>
           <small>propunerea aduce restul la dublul pragului, în ambalaje întregi; „Comandat” e doar o notă — dispare singură la factura materialului</small>
         </span>
-        <AppLink className="rg-btn" href={buyPrintHref(printed)}><Icon name="print" /> Tipărește</AppLink>
+        {printed.length > 0 ? <AppLink className="rg-btn" href={buyPrintHref(printed)}><Icon name="print" /> Tipărește</AppLink>
+          : <button type="button" className="rg-btn st-noprint" disabled title="Bifați ce se tipărește"><Icon name="print" /> Tipărește</button>}
       </div>
       {groups.map((g) => {
         const open = g.rows.filter((r) => orderState(r.ordered) !== 'on' && !off.includes(r.item_id))

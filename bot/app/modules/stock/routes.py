@@ -22,7 +22,7 @@ _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 @router.get("/admin/stoc/cumparat/tipar", response_class=HTMLResponse)
-async def admin_stock_buy_print(request: Request, q: str = "", back: str = ""):
+async def admin_stock_buy_print(request: Request, q: str | None = None, back: str = ""):
     if (deny := require(request, PERM_STOCK)) is not None:
         return deny
     data = await cs.buy_sheet(request_user(), cs.parse_pick(q))

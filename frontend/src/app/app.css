@@ -4586,6 +4586,7 @@ dialog.dp-sign {
 .rg .rg-btn { display: inline-flex; align-items: center; gap: 8px; height: var(--h-ctl); padding: 0 14px; border: 1px solid var(--line);
   border-radius: var(--r-ctl); background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-body); font-weight: 600; cursor: pointer; white-space: nowrap; text-decoration: none; }
 .rg .rg-btn:hover { background: var(--fill); }
+.rg .rg-btn.st-noprint:disabled { opacity: .45; cursor: default; background: none; }
 .rg .rg-btn.pri { background: var(--teal-d); border-color: var(--teal-d); color: var(--on-teal-d); }
 .rg .rg-btn.sm { height: 34px; padding: 0 10px; font-size: var(--fs-m); }
 .rg .rg-btn svg, .rg .rg-ib svg { width: 16px; height: 16px; }
