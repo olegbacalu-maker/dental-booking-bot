@@ -19,7 +19,12 @@ vi.mock('../services/api', async (importOriginal) => {
 })
 
 const Q = 'Părăsiți pagina fără să le salvați?'
-const field = (label: string | RegExp) => screen.findByLabelText(label)
+/* пока данные едут, поле на экране есть, но выключено: человек в него не напишет, а fireEvent — напишет */
+const field = async (label: string | RegExp) => {
+  const el = await screen.findByLabelText<HTMLInputElement>(label)
+  await waitFor(() => expect(el.disabled).toBe(false))
+  return el
+}
 const type = (label: string | RegExp, value: string) => async () => {
   fireEvent.change(await field(label), { target: { value } })
 }
