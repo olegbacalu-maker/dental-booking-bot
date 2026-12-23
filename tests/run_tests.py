@@ -561,6 +561,7 @@ SUITES = [
     ("Настройки с двух ПК: часы", test_settings_stale.suite_hours),
     ("Настройки с двух ПК: услуги", test_settings_stale.suite_services),
     ("Настройки с двух ПК: стёртое имя услуги", test_settings_stale.suite_service_name),
+    ("Настройки: русское имя услуги едет за румынским", test_settings_stale.suite_service_ru_copy),
     ("Настройки с двух ПК: учётки и роли", test_settings_stale.suite_users),
     ("Настройки: вход истёк на кнопке-форме", test_settings_stale.suite_signed_out_action),
     ("Securitate: след о правах людей", test_security_screen.suite_access_log),

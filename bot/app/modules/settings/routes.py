@@ -709,7 +709,12 @@ def _val_services(data: dict) -> tuple[list, dict]:
     sused: set[str] = set()
     for s in data.get("services", []):
         ro = str(s.get("ro", "")).strip()[:60]
-        ru = str(s.get("ru", "")).strip()[:60] or ro
+        ru = str(s.get("ru", "")).strip()
+        named = prev_by_id.get(str(s.get("id", "")).strip(), {})
+        # русское имя не писали — в файле стоит копия румынского, она едет за ним
+        if ru == named.get("ro") and (named.get("ru") or ru) == ru:
+            ru = ""
+        ru = ru[:60] or ro
         if not ro:
             # пустая строка, которую только что добавили; у остальных стёртое имя — не удаление
             if not s.get("id") and not ru and not str(s.get("price", "")).strip():

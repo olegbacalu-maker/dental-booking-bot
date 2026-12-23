@@ -123,6 +123,54 @@ def suite_service_name(res: Result) -> None:
                   (r.msg, len(_cfg(s)["services"])), ("ok_set", len(rows)))
 
 
+def suite_service_ru_copy(res: Result) -> None:
+    """Русское имя, которого не писали, едет за румынским и не держит старое; своё — остаётся."""
+    with Server() as s:
+        c = Client(s.url).login()
+
+        def rows() -> list[dict]:
+            return _j(c.get(SERVICES))["data"]["services"]
+
+        def touch(services: dict, was: dict, new=()):
+            return c.post_json(SERVICES, {"scope": "agenda", "services": services, "was": was,
+                                          "new": list(new), "removed": []})
+
+        def whole(edit: dict, *extra: dict):
+            return c.post_json(SERVICES, {"scope": "agenda", "services": [
+                {**x, **edit.get(x["id"], {})} for x in rows()] + list(extra)})
+
+        def fresh(ro: str, ru: str = "") -> dict:
+            return {"ro": ro, "ru": ru, "price": "500", "duration": 60}
+
+        def names(sid: str) -> tuple:
+            return _svc(s, sid).get("ro"), _svc(s, sid).get("ru")
+
+        res.check("две услуги без русского имени и одна со своим", touch({}, {}, [
+            fresh("Albire"), fresh("Sigilare"), fresh("Fațete", "Виниры")]).msg, "ok_set")
+        a, b, own = (next(x["id"] for x in rows() if x["ro"] == n) for n in ("Albire", "Sigilare", "Fațete"))
+
+        r = touch({a: {"ro": "Albire laser"}}, {a: {"ro": "Albire"}})
+        res.check("тронутое: копия поехала за румынским", (r.msg, names(a)), ("ok_set", ("Albire laser",) * 2))
+        res.check("…и старое имя свободно", touch({}, {}, [fresh("Albire")]).msg, "ok_set")
+
+        r = whole({b: {"ro": "Sigilare fisuri"}})
+        res.check("список старой вкладки с прежним ru: то же", (r.msg, names(b)), ("ok_set", ("Sigilare fisuri",) * 2))
+        res.check("…и старое имя свободно", whole({}, {"id": "", **fresh("Sigilare")}).msg, "ok_set")
+
+        touch({own: {"ro": "Fațete ceramice"}}, {own: {"ro": "Fațete"}})
+        res.check("тронутое: своё русское имя не трогается", names(own), ("Fațete ceramice", "Виниры"))
+        whole({own: {"ro": "Fațete E-max"}})
+        res.check("список: своё русское имя не трогается", names(own), ("Fațete E-max", "Виниры"))
+
+        touch({a: {"ro": "Albire LED", "ru": "Отбеливание"}}, {a: {"ro": "Albire laser", "ru": "Albire laser"}})
+        res.check("оба имени написали сразу — как написали", names(a), ("Albire LED", "Отбеливание"))
+        touch({a: {"ru": ""}}, {a: {"ru": "Отбеливание"}})
+        res.check("русское стёрли — снова копия", names(a), ("Albire LED",) * 2)
+        before = {x["id"]: x for x in _cfg(s)["services"]}
+        whole({})
+        res.check("пересохранили без правки — байт в байт", {x["id"]: x for x in _cfg(s)["services"]}, before)
+
+
 def _boss(s: Server) -> Client:
     boss = Client(s.url)
     boss.post("/admin/setup", pin1="1111", pin2="1111")
