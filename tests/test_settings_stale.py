@@ -136,6 +136,34 @@ def _user(s: Server, uid: str) -> dict:
     return next((u for u in _rec(s)["users"] if u["id"] == uid), {})
 
 
+def suite_users(res: Result) -> None:
+    """Права: старая вкладка меняет только тронутое и не возвращает снятую роль."""
+    with Server(env=NO_KEY) as s:
+        boss = _boss(s)
+        # другая вкладка: снята роль, сменён врач
+        boss.post_json(USERS, {"uid": "ana", "name": "Ana R", "role": "receptie", "doctor_id": "", "pin": ""})
+        boss.post_json(USERS, {"uid": "d2", "name": "Dr. Liviu", "role": "medic", "doctor_id": "d3", "pin": ""})
+        r = boss.post_json(USERS, {"uid": "ana", "was": {}, "pin": "4545"})
+        res.ok("старая вкладка меняет PIN — снятая роль не вернулась",
+               r.msg == "ok_user" and _user(s, "ana")["role"] == "receptie", f"{r!r} {_user(s, 'ana')}")
+        res.ok("новый PIN действует", Client(s.url).login("4545").get("/admin").status == 200, "")
+        boss.post_json(USERS, {"uid": "d2", "was": {}, "pin": "4646"})
+        res.check("и врач остался новый", _user(s, "d2")["doctor_id"], "d3")
+        r = boss.post_json(USERS, {"uid": "ana", "was": {"role": "director"}, "role": "medic"})
+        res.ok("ту же роль успел сменить другой — 409 словами",
+               r.status == 409 and r.msg == "set_stale" and _user(s, "ana")["role"] == "receptie", r.body[:200])
+        r = boss.post_json(USERS, {"uid": "ana", "was": {"role": "receptie"}, "role": "medic"})
+        res.ok("свежая вкладка роль меняет, имя цело",
+               r.msg == "ok_user" and (_user(s, "ana")["role"], _user(s, "ana")["name"]) == ("medic", "Ana R"),
+               f"{r!r}")
+        boss.post_json(f"{USERS}/ana/delete", {})
+        r = boss.post_json(USERS, {"uid": "ana", "was": {}, "pin": "4747"})
+        res.ok("PIN уже удалённой учётке — отказ, а не новая учётка",
+               r.status == 409 and r.msg == "set_stale" and not _user(s, "ana"), r.body[:200])
+        r = boss.post_json(USERS, {"uid": "clinic", "was": {"role": "director"}, "role": "medic"})
+        res.check("последний директор по-прежнему не снимается", (r.status, r.msg), (409, "last_dir"))
+
+
 def suite_signed_out_action(res: Result) -> None:
     """Вход истёк — кнопка-форма ведёт после PIN на страницу, где её нажали, а не на адрес действия."""
     with Server(env=NO_KEY) as s:

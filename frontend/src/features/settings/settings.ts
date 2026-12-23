@@ -317,13 +317,13 @@ export interface ClinicBy {
   remote: ServerNotice | null
 }
 
-/** Те же поля, что у формы учётки: pin пустой = не менять. */
+/** Правка сотрудника: только тронутое; `was` — роль и врач, какими их показывала строка. */
 export interface UserForm {
   uid: string
-  name: string
-  role: string
-  doctor_id: string
-  pin: string
+  role?: string
+  doctor_id?: string
+  pin?: string
+  was: { role?: string; doctor_id?: string }
 }
 
 /** Новая учётка: id выбирает сервер по имени, у врача имя — из каталога

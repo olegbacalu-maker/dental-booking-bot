@@ -893,6 +893,15 @@ async def api_user_save(request: Request):
     body = await api_body(request)
     if body is None:
         return msg_json(False, "bad_user", status=422)
+    if "was" in body:
+        # строка сотрудника шлёт только тронутое: иначе старая вкладка вернула бы снятую роль,
+        # а PIN, сохранённый удалённой учётке, завёл бы её заново
+        now = next((u for u in all_users() if u["id"] == body.get("uid")), None)
+        if not isinstance(body["was"], dict):
+            return msg_json(False, "bad_user", status=422)
+        if now is None or _stale(body["was"], now, body):
+            return msg_json(False, "set_stale", status=409)
+        body = {**now, **body}
     s = lambda k: str(body.get(k) or "")  # noqa: E731 — три вызова, не функция
     code = await _apply_user(s("uid"), name=s("name"), role=s("role"),
                              doctor_id=s("doctor_id"), pin=s("pin"),

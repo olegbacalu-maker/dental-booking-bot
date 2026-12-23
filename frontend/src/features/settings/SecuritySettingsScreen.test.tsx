@@ -119,8 +119,24 @@ describe('SecuritySettingsScreen', () => {
     fireEvent.change(screen.getByLabelText('PIN ana'), { target: { value: '7777' } })
     fireEvent.click(screen.getAllByRole('button', { name: 'Salvează' })[1] as HTMLButtonElement)
     expect(await screen.findByText('Cont salvat')).toBeTruthy()
-    expect(post).toHaveBeenCalledWith('/settings/users', { uid: 'ana', name: 'Ana R', role: 'medic', doctor_id: 'd2', pin: '7777' })
+    expect(post).toHaveBeenCalledWith('/settings/users', { uid: 'ana', role: 'medic', doctor_id: 'd2', pin: '7777', was: { role: 'receptie', doctor_id: '' } })
     expect((screen.getByLabelText('PIN ana') as HTMLInputElement).value).toBe('')
+  })
+
+  it('только PIN — роль и врач не уходят; отказ оставляет набранное, строка после чужой правки свежая', async () => {
+    get.mockResolvedValueOnce(ok(SEC))
+    post.mockRejectedValueOnce(new ApiError({ kind: 'conflict', code: 'dup_user', text: 'Parola este deja folosită' }, 'c'))
+    post.mockResolvedValueOnce(ok({ ...SEC, users: [SEC.users[0]!, { ...SEC.users[1]!, role: 'medic' }] }, 'ok_user', 'Cont salvat'))
+    open()
+    await screen.findByText('Director')
+    fireEvent.change(await screen.findByLabelText('PIN ana'), { target: { value: '7777' } })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Salvează' })[1] as HTMLButtonElement)
+    expect(await screen.findByText('Parola este deja folosită')).toBeTruthy()
+    expect((screen.getByLabelText('PIN ana') as HTMLInputElement).value).toBe('7777')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Salvează' })[1] as HTMLButtonElement)
+    expect(await screen.findByText('Cont salvat')).toBeTruthy()
+    expect(post).toHaveBeenLastCalledWith('/settings/users', { uid: 'ana', pin: '7777', was: {} })
+    expect((screen.getByLabelText('rol ana') as HTMLSelectElement).value).toBe('medic')
   })
 
   it('новая учётка: id не спрашивают — уезжает new без uid, id приходит с сервера, форма чистится', async () => {
@@ -170,7 +186,7 @@ describe('SecuritySettingsScreen', () => {
     fireEvent.change(await screen.findByLabelText('medic ana'), { target: { value: 'd2' } })
     fireEvent.click(screen.getAllByRole('button', { name: 'Salvează' })[1] as HTMLButtonElement)
     expect(await screen.findByText('Cont salvat')).toBeTruthy()
-    expect(post).toHaveBeenCalledWith('/settings/users', { uid: 'ana', name: 'Ana R', role: 'receptie', doctor_id: 'd2', pin: '' })
+    expect(post).toHaveBeenCalledWith('/settings/users', { uid: 'ana', doctor_id: 'd2', was: { doctor_id: '' } })
   })
 
   it('удаление: подтверждение, POST по id, отказ «последний директор» словами', async () => {
