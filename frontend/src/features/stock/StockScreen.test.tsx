@@ -145,6 +145,21 @@ describe('StockScreen', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/stock/order/2/cancel', {}))
   })
 
+  it('«De cumpărat»: сняли все галочки — печатать нечего, кнопка выключена', async () => {
+    open('/admin/stoc?v=cumparat', { '/stock/buy': buy([buyRow()]) })
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'În listă: Filtek Z550 A2' }))
+    expect(screen.queryByRole('link', { name: /Tipărește/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /Tipărește/ })).toHaveProperty('disabled', true)
+  })
+
+  it('инвентаризация «Fără categorie» — серверу уходит пустая категория', async () => {
+    post.mockResolvedValueOnce(ok({ id: 9 }))
+    open('/admin/stoc?v=inventar&doc=nou', { '/stock/docs': { docs: [], can: CAN_DESK }, '/stock': list({ items: [item({ cat: '' })] }) })
+    fireEvent.click(await screen.findByRole('button', { name: /^Fără categorie/, pressed: false }))
+    fireEvent.click(screen.getByRole('button', { name: /Începe numărarea/ }))
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/stock/doc', { kind: 'inventar', cats: [''], note: 'Fără categorie' }))
+  })
+
   it('накладная: упаковки уходят единицами расхода, регистратура сумм не видит и не шлёт', async () => {
     post.mockResolvedValueOnce(ok({ id: 31 })).mockResolvedValueOnce(ok({}))
     open('/admin/stoc?v=intrari&doc=nou', { '/stock/docs': { docs: [], can: CAN_DESK }, '/stock': list({ can: CAN_DESK }) })

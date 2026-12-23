@@ -55,17 +55,19 @@ export function InventoryView({ docs: data, doc }: { docs: DocsData | null; doc:
   )
 }
 
+const NO_CAT = 'Fără categorie'
+
 /** Что считать: весь склад или категории; «în program» сервер ставит в строки сам. */
 function Start({ list, onCancel, onMade }: { list: ListData; onCancel: () => void; onMade: (id: number) => void }) {
   const [pick, setPick] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const live = list.items.filter((x) => x.active)
-  const cats = [...new Set(live.map((x) => x.cat || 'Fără categorie'))]
+  const cats = [...new Set(live.map((x) => x.cat || NO_CAT))]
   async function start() {
     setBusy(true)
     try {
-      const r = await stockApi.createDoc({ kind: 'inventar', cats: pick, note: pick.join(', ') })
+      const r = await stockApi.createDoc({ kind: 'inventar', cats: pick.map((c) => (c === NO_CAT ? '' : c)), note: pick.join(', ') })
       onMade(r.data.id)
     } catch (e) { setErr(asApiError(e).text || 'Nu s-a început.') } finally { setBusy(false) }
   }
@@ -81,7 +83,7 @@ function Start({ list, onCancel, onMade }: { list: ListData; onCancel: () => voi
           {cats.map((c) => (
             <button key={c} type="button" className={`rg-chip${pick.includes(c) ? ' on' : ''}`} aria-pressed={pick.includes(c)}
               onClick={() => setPick(pick.includes(c) ? pick.filter((x) => x !== c) : [...pick, c])}>
-              {c} <small>{live.filter((x) => (x.cat || 'Fără categorie') === c).length}</small>
+              {c} <small>{live.filter((x) => (x.cat || NO_CAT) === c).length}</small>
             </button>
           ))}
         </div>
