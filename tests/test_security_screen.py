@@ -14,6 +14,20 @@ def _boss(s: Server) -> Client:
     return c
 
 
+def suite_pin_words(res: Result) -> None:
+    """«Schimbă PIN»: неверный старый, несовпавший новый и не та длина — три разных отказа."""
+    with Server(env=NO_KEY) as s:
+        c = _boss(s)
+        for body, code, word in (
+                ({"old_pin": "9999", "new1": "5678", "new2": "5678"}, "bad_pin", "vechi"),
+                ({"old_pin": "4321", "new1": "5678", "new2": "5679"}, "pin_diff", "nu coincid"),
+                ({"old_pin": "4321", "new1": "12", "new2": "12"}, "pin_len", "numărul de cifre")):
+            r = c.post_json(PIN, body)
+            res.ok(f"{body} — {code}", (r.status, r.msg) == (422, code) and word in _j(r)["text"]
+                   and ("vechi" in _j(r)["text"]) == (code == "bad_pin"), r.body[:200])
+        res.check("PIN прежний", c.post_json(PIN, {"old_pin": "4321", "new1": "5678", "new2": "5678"}).msg, "ok_pin")
+
+
 def suite_lock_page(res: Result) -> None:
     """Страница запертого входа: срок этого устройства убывает с F5 и уходит вместе с блокировкой."""
     def left(c: Client, url: str) -> int | None:

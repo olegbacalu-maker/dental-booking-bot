@@ -928,14 +928,14 @@ async def _apply_user(uid: str, *, name: str, role: str, doctor_id: str,
 
 async def _drop_user(me_id: str, uid: str) -> str:
     """Удаление учётки (зовёт JSON API, `api.py`). Код ответа:
-    self_user / last_dir / ok_user."""
+    self_user / last_dir / ok_user_del."""
     if me_id and me_id == uid:
         return "self_user"
     if n_directors(excluding=uid) == 0:
         return "last_dir"
     delete_user(uid)
     await remember_auth_file()
-    return "ok_user"
+    return "ok_user_del"
 
 
 @router.post("/admin/backup/export")

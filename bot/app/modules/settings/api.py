@@ -942,7 +942,7 @@ async def api_user_delete(request: Request, uid: str):
     if (deny := local_only(request)) is not None:
         return deny
     code = await _drop_user(_me(request), uid)
-    if code != "ok_user":
+    if code != "ok_user_del":
         return msg_json(False, code, status=_USER_HTTP.get(code, 422))
     return msg_json(True, code, data=await _security_data(request))
 

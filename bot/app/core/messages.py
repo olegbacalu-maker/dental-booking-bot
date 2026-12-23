@@ -210,8 +210,9 @@ MSG_BANNER = {
     "ok_pin": ("ok", "PIN schimbat"),
     # границы не называются: минимум зависит от сети (`auth.pin_min`), а словарь импортом
     # заморозил бы старое; диапазон показывает поле формы
-    "bad_pin": ("err", "PIN-ul vechi e greșit sau cel nou nu are numărul de "
-                       "cifre cerut (vezi câmpul) ori cele două nu coincid"),
+    "bad_pin": ("err", "PIN-ul vechi este greșit"),
+    "pin_len": ("err", "PIN-ul nou nu are numărul de cifre cerut (vezi câmpul)"),
+    "pin_diff": ("err", "PIN-ul nou și repetarea lui nu coincid"),
     "lock_pin": ("warn", "Prea multe încercări greșite — așteptați câteva minute"),
     # включение сети задержано учётками: список — на самой странице
     "lan_pins": ("err", f"Accesul din rețea nu se poate porni: unele PIN-uri au "
@@ -388,6 +389,7 @@ MSG_BANNER = {
     "no_doctor_link": ("warn", "Contul nu e legat de un medic, de aceea registrul este "
                                "gol. Directorul alege medicul în Setări › Utilizatori."),
     "ok_user": ("ok", "Utilizator salvat"),
+    "ok_user_del": ("ok", "Utilizator șters"),
     # без диапазона числами: минимум зависит от сети (`auth.pin_min`), а словарь — импорт
     "bad_user": ("err", "Date invalide — verificați numele, rolul și parola "
                         "(numărul de cifre cerut e scris în câmp)"),

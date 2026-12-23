@@ -636,7 +636,7 @@ def verify_pin(pin: str, uid: str = "") -> dict | None:
 
 async def change_pin(old_pin: str, new1: str, new2: str,
                      peer: str = "", uid: str = "") -> tuple[str, dict | None]:
-    """Смена своего PIN: (lock_pin / bad_pin / dup_user / ok_pin, запись для свежей куки)."""
+    """Смена своего PIN: (lock_pin / bad_pin / pin_diff / pin_len / dup_user / ok_pin, запись для свежей куки)."""
     if not _pin_rec():
         return "bad_pin", None
     # своё сообщение, а не bad_pin: «старый PIN неверен» при блокировке — ровно
@@ -651,8 +651,10 @@ async def change_pin(old_pin: str, new1: str, new2: str,
         return "bad_pin", None
     note_ok(peer)
     n1, n2 = new1.strip(), new2.strip()
-    if n1 != n2 or not pin_len_ok(n1):
-        return "bad_pin", None
+    if n1 != n2:
+        return "pin_diff", None
+    if not pin_len_ok(n1):
+        return "pin_len", None
     # verify_pin отдаёт первого совпавшего, а сменивший пароль ложится в конец списка:
     # директор со следующего входа получил бы куку регистратуры
     if not await asyncio.to_thread(pin_free, n1, who.get("id", "clinic")):

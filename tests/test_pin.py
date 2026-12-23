@@ -552,7 +552,7 @@ def suite_change(res: Result) -> None:
         # --- потолок длины — 8 цифр ---
         r = new.post_json("/api/settings/pin", {"old_pin": "5678", "new1": "123456789",
                                                "new2": "123456789"})
-        res.check("9 цифр не принимаются", r.msg, "bad_pin")
+        res.check("9 цифр не принимаются", r.msg, "pin_len")
         r = new.post_json("/api/settings/pin", {"old_pin": "5678", "new1": "87654321",
                                                "new2": "87654321"})
         res.check("8 цифр принимаются", r.msg, "ok_pin")
@@ -780,7 +780,7 @@ def suite_lan_pin(res: Result) -> None:
         res.check("учётка с 4 цифрами при сети — bad_user", r.msg, "bad_user")
         r = c.post_json("/api/settings/pin", {"old_pin": "654321", "new1": "4321",
                                               "new2": "4321"})
-        res.check("свой PIN на 4 цифры при сети — bad_pin", r.msg, "bad_pin")
+        res.check("свой PIN на 4 цифры при сети — pin_len", r.msg, "pin_len")
         r = c.post_json("/api/settings/users", {"uid": "ana", "name": "Ana R",
                                                 "role": "receptie", "pin": "333333"})
         res.check("6 цифр у учётки проходят", r.msg, "ok_user")
