@@ -1347,7 +1347,7 @@ async def _peek(pid: int) -> dict | None:
     visits = await db.patient_appointments(pid, 1000)
 
     vv = pcard.visits_view(visits, now)
-    live, past, lastv, nextv = vv["live"], vv["past"], vv["last"], vv["next"]
+    past, lastv, nextv = vv["past"], vv["last"], vv["next"]
 
     row = {**p, "n_alerts": len(alerts),
            "n_plan": sum(1 for it in plan if it["status"] in db.PLAN_ACTIVE),

@@ -345,8 +345,7 @@ async def _set_parallel(dk: str, on: bool) -> tuple[str, int]:
 
 
 def _set_services(dk: str, picked: set, touched: set | None = None) -> str:
-    """Галочки услуг врача (зовёт JSON API): svc_empty / save_err / ok_svc_med. `touched` — услуги, чью
-    галочку меняли; None — не сообщили (прежняя вкладка), список берётся целиком."""
+    """Галочки услуг врача (зовёт JSON API): svc_empty / save_err / ok_svc_med. Без `touched` (прежняя вкладка) — целиком."""
     all_ids = [d["id"] for d in eng.CONFIG["doctors"]]
     services = []
     for s in eng.CONFIG["services"]:
