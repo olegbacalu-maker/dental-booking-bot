@@ -827,7 +827,9 @@ MUTATIONS = [
     # Проверка есть, но ПОСЛЕ работы: учётка уже удалена, отказ — для вида.
     ("опасное из сети — только с этого ПК", "app/modules/settings/api.py",
      ("    if (deny := local_only(request)) is not None:\n        return deny\n"
+      "    gone = next((u for u in all_users() if u[\"id\"] == uid), None)\n"
       "    code = await _drop_user(_me(request), uid)\n",
+      "    gone = next((u for u in all_users() if u[\"id\"] == uid), None)\n"
       "    code = await _drop_user(_me(request), uid)\n"
       "    if (deny := local_only(request)) is not None:\n        return deny\n")),
     # выгрузка картотеки файлом без проверки сети: книга пациентов уйдёт на любой телефон с кукой
@@ -1405,9 +1407,11 @@ LEGAL = [
     ("опасное из сети — только с этого ПК", "app/modules/settings/api.py",
      ("    if (deny := api_require(request, PERM_USERS)) is not None:\n        return deny\n"
       "    if (deny := local_only(request)) is not None:\n        return deny\n"
+      "    gone = next((u for u in all_users() if u[\"id\"] == uid), None)\n"
       "    code = await _drop_user(",
       "    if (deny := local_only(request)) is not None:\n        return deny\n"
       "    if (deny := api_require(request, PERM_USERS)) is not None:\n        return deny\n"
+      "    gone = next((u for u in all_users() if u[\"id\"] == uid), None)\n"
       "    code = await _drop_user(")),
     # JSON в файле без `<script` — обычный ответ API, правило не про него
     ("JSON рядом с <script>", "app/modules/qr/routes.py",
