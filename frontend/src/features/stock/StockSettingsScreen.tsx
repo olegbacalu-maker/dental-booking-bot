@@ -4,9 +4,11 @@ import { ask } from '../../components/confirm'
 import { Icon } from '../../components/Icon'
 import { LoadFailed } from '../../components/LoadFailed'
 import { Toast, type ToastState } from '../../components/Toast'
+import { useAskOnLeave } from '../../hooks/useAskOnLeave'
 import { defaultNavigate } from '../../hooks/useLoad'
 import { useRouteLoad, type ScreenData } from '../../hooks/useRouteLoad'
 import { asApiError } from '../../services/api'
+import { isTouched, touched } from '../../utils/touched'
 import { stockApi, type ConsumeMode, type ListData, type Supplier } from './stock'
 import { F } from './parts'
 
@@ -21,8 +23,14 @@ export function StockSettingsScreen({ navigate = defaultNavigate }: { navigate?:
   const [toast, setToast] = useState<ToastState | null>(null)
   const [days, setDays] = useState<{ exp: string; ord: string; mode: ConsumeMode } | null>(null)
   const [edit, setEdit] = useState<Draft | null>(null)
+  /* каким поставщика открыли: открытая форма без правки — ещё не правка */
+  const [from, setFrom] = useState<Draft>(NEW)
   const [bad, setBad] = useState<{ field: string; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  const prefs = state.status === 'ready' ? state.data.prefs : null
+  const daysDirty = Boolean(days && prefs && (days.exp !== String(prefs.exp_days) || days.ord !== String(prefs.order_days)
+    || days.mode !== (prefs.tc_mode ?? 'confirmare')))
+  useAskOnLeave(daysDirty || (edit && isTouched(touched(from, edit))) ? 'Setările stocului au modificări nesalvate.' : null)
   if (state.status === 'leaving') return null
   if (state.status === 'failed') return <section className="dp-react-root"><LoadFailed error={state.error} onRetry={retry} /></section>
   if (state.status !== 'ready') return <section className="dp-react-root" aria-busy="true"><div className="fcard" /></section>
@@ -55,6 +63,7 @@ export function StockSettingsScreen({ navigate = defaultNavigate }: { navigate?:
     if (!(await ask({ text: `Ștergeți furnizorul „${s.name}”?`, danger: true, ok: 'Șterge' }))) return
     try { await stockApi.dropSupplier(s.id); retry(); say('Furnizorul șters.') } catch (e) { say(asApiError(e).text || 'Nu s-a șters.', 'err') }
   }
+  const openSup = (x: Draft) => { setFrom(x); setEdit(x); setBad(null) }
   const b = (f: string) => (bad && bad.field === f ? bad.text : undefined)
   const up = (p: Partial<Draft>) => { setEdit((x) => (x ? { ...x, ...p } : x)); setBad(null) }
 
@@ -95,7 +104,7 @@ export function StockSettingsScreen({ navigate = defaultNavigate }: { navigate?:
 
       <div className="fcard rg-body">
         <div className="rg-bar"><span className="rg-ttl"><b>Furnizori</b><small>numele, IDNO și telefonul — pe facturi și în lista „De cumpărat”</small></span>
-          <button type="button" className="rg-btn pri" onClick={() => { setEdit({ ...NEW }); setBad(null) }}><Icon name="plus" /> Furnizor nou</button></div>
+          <button type="button" className="rg-btn pri" onClick={() => openSup({ ...NEW })}><Icon name="plus" /> Furnizor nou</button></div>
         {edit && (
           <div className="st-inv-b st-supedit">
             <div className="st-two">
@@ -126,7 +135,7 @@ export function StockSettingsScreen({ navigate = defaultNavigate }: { navigate?:
                     <td className="num">{s.items}</td>
                     <td className="num">{s.docs}</td>
                     <td className="st-act-c">
-                      <button type="button" className="rg-ib" aria-label={`Editează ${s.name}`} onClick={() => { setEdit({ id: s.id, name: s.name, idno: s.idno, phone: s.phone, email: s.email, note: s.note, active: s.active }); setBad(null) }}><Icon name="pen" /></button>
+                      <button type="button" className="rg-ib" aria-label={`Editează ${s.name}`} onClick={() => openSup({ id: s.id, name: s.name, idno: s.idno, phone: s.phone, email: s.email, note: s.note, active: s.active })}><Icon name="pen" /></button>
                       {!s.items && !s.docs && <button type="button" className="rg-ib" aria-label={`Șterge ${s.name}`} onClick={() => { void dropSup(s) }}><Icon name="trash" /></button>}
                     </td>
                   </tr>

@@ -4,6 +4,7 @@ import { ask } from '../../components/confirm'
 import { Icon } from '../../components/Icon'
 import { LoadFailed } from '../../components/LoadFailed'
 import { Toast, type ToastState } from '../../components/Toast'
+import { useAskOnLeave } from '../../hooks/useAskOnLeave'
 import { defaultNavigate } from '../../hooks/useLoad'
 import { useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
 import { asApiError, type ApiResult } from '../../services/api'
@@ -22,6 +23,7 @@ const T = {
   title: 'SMS pentru pacienți',
   sub: 'memento-uri despre vizita programată, trimise în numele clinicii',
   offline: 'Programul nu răspunde. Reîncercați.',
+  unsaved: 'Pe pagină sunt date completate, dar netrimise.',
   unavailable: 'Memento-urile SMS sunt disponibile doar în programul activat cu licență.',
   notOffered: 'Modulul SMS nu este disponibil acum pentru clinica dvs.',
   offBasic: 'Modulul SMS este oprit: el face parte din DentPilot Plus.',
@@ -189,6 +191,7 @@ export function SmsSettingsScreen({ navigate = defaultNavigate }: Props) {
   const [order, setOrder] = useState<SmsOrder | null>(null)
   const closeToast = useCallback(() => setToast(null), [])
 
+  useAskOnLeave(sender.trim() || phone.trim() ? T.unsaved : null)
   function fail(e: unknown) {
     const err = asApiError(e)
     if (leaveIfSignedOut(err)) return

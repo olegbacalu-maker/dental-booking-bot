@@ -2,10 +2,11 @@ import { useCallback, useState, type FormEvent } from 'react'
 import { Icon } from '../../components/Icon'
 import { LoadFailed } from '../../components/LoadFailed'
 import { Toast, type ToastState } from '../../components/Toast'
+import { useAskOnLeave } from '../../hooks/useAskOnLeave'
 import { defaultNavigate } from '../../hooks/useLoad'
 import { useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
 import { asApiError } from '../../services/api'
-import { touched } from '../../utils/touched'
+import { isTouched, touched } from '../../utils/touched'
 import { settings, type DayHours, type HoursData } from './settings'
 
 const T = {
@@ -18,6 +19,7 @@ const T = {
     'peste programul clinicii.',
   save: 'Salvează programul',
   offline: 'Programul nu răspunde. Reîncercați.',
+  unsaved: 'Programul de lucru are modificări nesalvate.',
 } as const
 
 /** Строка редактора: закрытый день помнит 9–18. */
@@ -74,6 +76,7 @@ export function HoursSettingsScreen({ navigate = defaultNavigate }: Props) {
   const data = state.status === 'ready' ? state.data : null
   const base = draft?.base ?? (data ? rowsOf(data) : null)
   const table = draft?.rows ?? base
+  useAskOnLeave(base && table && isTouched(touched(base, table)) ? T.unsaved : null)
   const set = (key: string, patch: Partial<Row>) =>
     setDraft({ base: base ?? {}, rows: { ...(table ?? {}), [key]: { ...(table?.[key] as Row), ...patch } } })
 

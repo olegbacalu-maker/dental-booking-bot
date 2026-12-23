@@ -3,6 +3,7 @@ import { AppLink } from '../../components/AppLink'
 import { Icon } from '../../components/Icon'
 import { LoadFailed } from '../../components/LoadFailed'
 import { Toast, type ToastState } from '../../components/Toast'
+import { useAskOnLeave } from '../../hooks/useAskOnLeave'
 import { defaultNavigate } from '../../hooks/useLoad'
 import { useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
 import { asApiError } from '../../services/api'
@@ -45,6 +46,7 @@ const T = {
   phRu: 'Услуга',
   phPrice: '500 MDL',
   offline: 'Programul nu răspunde. Reîncercați.',
+  unsaved: 'Serviciile au modificări nesalvate.',
 } as const
 
 /* Новый тип записи — только агенда: прайс плана правится на своём экране («Servicii și tarife») */
@@ -124,6 +126,8 @@ export function ServicesSettingsScreen({ navigate = defaultNavigate }: Props) {
   const data: ServicesModel | null = state.status === 'ready' ? state.data : null
   const base = draft?.base ?? agendaOf(data?.services ?? [])
   const list = draft?.rows ?? base
+  const body = saveBody(base, list)
+  useAskOnLeave(Object.keys(body.services).length > 0 || body.new.length > 0 || body.removed.length > 0 ? T.unsaved : null)
   const setRows = (rows: ServiceEntry[]) => setDraft({ base, rows })
   const patch = (i: number, p: Partial<ServiceEntry>) =>
     setRows(list.map((r, k) => (k === i ? { ...r, ...p } : r)))
@@ -139,7 +143,7 @@ export function ServicesSettingsScreen({ navigate = defaultNavigate }: Props) {
     setSaving(true)
     setNoName(false)
     try {
-      const r = await settings.servicesSave(saveBody(base, list))
+      const r = await settings.servicesSave(body)
       replace(r.data)
       setDraft(null)
       setOpen(new Set())

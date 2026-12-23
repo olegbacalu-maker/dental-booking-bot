@@ -1,6 +1,7 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { Icon } from '../../components/Icon'
 import { Toast, type ToastState } from '../../components/Toast'
+import { useAskOnLeave } from '../../hooks/useAskOnLeave'
 import { defaultNavigate } from '../../hooks/useLoad'
 import { useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
 import { asApiError } from '../../services/api'
@@ -29,6 +30,7 @@ const T = {
     'necompletate — rămân un spațiu galben, de completat cu ștampila.',
   /* Единственный текст, которого сервер дать не может: его самого не было. */
   offline: 'Programul nu răspunde. Reîncercați.',
+  unsaved: 'Datele clinicii au modificări nesalvate.',
   retry: 'Reîncearcă',
 } as const
 
@@ -71,6 +73,7 @@ export function ClinicSettingsScreen({ navigate = defaultNavigate }: Props) {
   const data = load.status === 'ready' ? load.data : null
   const base = draft?.base ?? (data ? toForm(data) : EMPTY)
   const form = draft?.form ?? base
+  useAskOnLeave(isTouched(touched(base, form)) ? T.unsaved : null)
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
