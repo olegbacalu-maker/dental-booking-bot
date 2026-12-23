@@ -53,7 +53,7 @@ export function LabListScreen({ navigate = defaultNavigate }: { navigate?: (url:
   const rows = data?.orders ?? []
   const withMoney = data?.can.money ?? false
   const sum = rows.reduce((s, o) => s + (o.total_bani ?? 0), 0)
-  const empty = data !== null && data.counts.toate === 0
+  const empty = data !== null && data.total === 0
 
   return (
     <section className="dp-react-root rg lb" aria-busy={state.status === 'loading' || reloading || undefined}>

@@ -459,6 +459,14 @@ def suite_lists(res: Result) -> None:
         res.check("поиск без диакритики и регистра", [x["id"] for x in _get(c, "/api/lab?f=toate&q=elena%20cara")["orders"]],
                   [o_ready])
         res.check("поиск по № заказа", len(_get(c, f"/api/lab?f=toate&q={rows[o_late]['nr']}")["orders"]) >= 1, True)
+        art = _lab(c, "ArtDent", days=3)
+        o_art, _ = _order(c, late_p, art)
+        got = {q: (lambda x: (x["counts"]["lucru"], x["counts"]["ridicat"], x["counts"]["toate"], len(x["orders"]), x["total"]))(
+            _get(c, "/api/lab?" + q)) for q in ("", f"lab={lid}", f"lab={art}", "q=elena", "q=nimeni")}
+        res.check("числа меню — по выбранной лаборатории и поиску; total — все заказы", got,
+                  {"": (4, 1, 4, 4, 4), f"lab={lid}": (3, 1, 3, 3, 4), f"lab={art}": (1, 0, 1, 1, 4),
+                   "q=elena": (1, 1, 1, 1, 4), "q=nimeni": (0, 0, 0, 0, 4)})
+        c.post_json(f"/api/lab/order/{o_art}/step", {"to": "primit"})
         res.check("отдельной двери плашки нет — она в конверте панели", c.get("/api/lab/dash").status, 404)
         d = panel_live(c)["lab"]
         res.check("плашка в конверте: опоздание и готовая",

@@ -410,16 +410,17 @@ def _order_key(r: dict):
 async def list_model(me, f: str = "", q: str = "", lab: str = "") -> dict:
     f = f if f in FILTERS else "lucru"
     rows = await _rows(await db.lab_orders_rows(), me)
-    counts = {k: sum(1 for r in rows if _match(r, k)) for k in FILTERS}
-    shown = [r for r in rows if _match(r, f)]
+    total = len(rows)
     if lab and str(lab).isdigit():
-        shown = [r for r in shown if r["lab_id"] == int(lab)]
+        rows = [r for r in rows if r["lab_id"] == int(lab)]
     if q.strip():
         needle = db.fold(q.strip())
-        shown = [r for r in shown
-                 if needle in db.fold(" ".join((r["patient"], r["fisa"], str(r["nr"]), r["work"], r["lab"])))]
+        rows = [r for r in rows
+                if needle in db.fold(" ".join((r["patient"], r["fisa"], str(r["nr"]), r["work"], r["lab"])))]
+    counts = {k: sum(1 for r in rows if _match(r, k)) for k in FILTERS}
+    shown = [r for r in rows if _match(r, f)]
     shown.sort(key=_order_key)
-    return {"today": today().isoformat(), "f": f, "counts": counts, "orders": shown,
+    return {"today": today().isoformat(), "f": f, "counts": counts, "total": total, "orders": shown,
             "labs": [lab_out(x) for x in await db.labs_all()], "can": can_map(me)}
 
 

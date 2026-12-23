@@ -168,6 +168,14 @@ describe('LabListScreen', () => {
     expect(body).not.toHaveProperty('appointment_id')
   })
 
+  it('поиск без находок — «Nimic în acest filtru», а не «ещё нет ни одного заказа»', async () => {
+    const zero = { lucru: 0, intarziate: 0, ridicat: 0, primite: 0, vizita: 0, finalizate: 0, anulate: 0, toate: 0 }
+    get.mockResolvedValue(ok(list([], { total: 3, counts: zero })))
+    open('/admin/lab?q=nimeni')
+    expect(await screen.findByText('Nimic în acest filtru.')).toBeTruthy()
+    expect(screen.queryByText(/Încă nu e nicio comandă/)).toBeNull()
+  })
+
   const openPriced = async () => {
     get.mockImplementation((url: string) => Promise.resolve(url.startsWith('/lab/order/')
       ? ok({ order: order({ status: 'trimis', status_label: 'Trimis la laborator' }), steps: [], can: CAN })

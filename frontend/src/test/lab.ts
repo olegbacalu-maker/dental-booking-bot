@@ -23,7 +23,7 @@ export const LABS = [
 ]
 
 export const list = (orders: OrderRow[], p: Partial<ListData> = {}): ListData => ({
-  today: '2026-11-14', f: 'lucru', orders, labs: LABS, can: CAN,
+  today: '2026-11-14', f: 'lucru', total: orders.length, orders, labs: LABS, can: CAN,
   counts: { lucru: orders.length, intarziate: orders.filter((o) => o.late).length, ridicat: 0, primite: 0, vizita: orders.filter((o) => o.visit_wait).length,
     finalizate: 0, anulate: 0, toate: orders.length },
   ...p,
