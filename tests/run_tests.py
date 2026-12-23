@@ -288,6 +288,7 @@ SUITES = [
     ("SMS: места SMS-ом — настройки, права, «Am citit și accept»", test_sms.suite_offer_settings),
     ("Ответ ссылкой из SMS: провод к серверу", test_plink.suite_wire),
     ("Ответ ссылкой из SMS: код накануне, ответы в журнал, перенос, стирание", test_plink.suite_live),
+    ("Ответ ссылкой из SMS: «Nu pot veni» — напоминание больше не уходит", test_plink.suite_cant),
     ("Ответ ссылкой из SMS: без права Premium — текст без ссылки", test_plink.suite_rights),
     ("Ответ ссылкой из SMS: сервер молчит до 20:00 — Detaliat без ссылки; телефон, забор частями",
      test_plink.suite_late),

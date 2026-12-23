@@ -474,8 +474,8 @@ async def _send_queued(base: str, token: str, now: datetime) -> int:
     for r in await db.sms_queue(QUEUE_BATCH):
         if r["until_at"] <= now:
             continue                        # истечёт следующим проходом _expire
-        if r["appt_status"] != "confirmed" or r["sms_off"] or r["archived"] or _stale(r):
-            await db.sms_delete(r["id"])    # визит отменён, перенесён или пациент отказался — тихо
+        if r["appt_status"] != "confirmed" or r["sms_off"] or r["archived"] or r["cant"] or _stale(r):
+            await db.sms_delete(r["id"])    # отменён, перенесён, пациент отказался от SMS или от визита — тихо
             continue
         outcome, body = await asyncio.to_thread(wire.send, base, token, r["phone"], r["text"],
                                                 r["kind"], r["idem"], wire.TIMEOUT, _agent(),

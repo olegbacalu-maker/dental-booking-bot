@@ -52,7 +52,8 @@ from .sms import (
 )
 from .plink import (
     PLINK_DDL, LINK_OPEN, LINK_YES, LINK_NO, LINK_CLOSED, LINK_LIVE, _LIVE_SQL, PLINK_CLOSE_META, _CODE,
-    _STARTS_SQL, plink_codes_for, plink_add, plink_get, plink_answer, plink_live_count, plink_last_no, plink_stale,
+    _STARTS_SQL, _CANT_SQL, plink_codes_for, plink_add, plink_get, plink_answer, plink_live_count, plink_last_no,
+    plink_stale,
     plink_mark_closed, plink_unshut, plink_shut, plink_patient_rows, _plink_forget_sql, plink_codes_of,
     plink_forget, plink_last_want, plink_no_at,
     LINK_WANT, LINK_STOP, LINK_MOVED, LINK_TAKEN, LINK_MOVING, LINK_CONFIRM, LINK_OFFER, LINK_RESULTS,

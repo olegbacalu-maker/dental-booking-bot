@@ -5,6 +5,7 @@ from datetime import datetime
 
 from .conn import _execute, _fetch, _fetchval, _iso, _utcnow_iso
 from .patients import _patient_ids_by_digits, manual_key, patient_id_by_key
+from .plink import _CANT_SQL
 
 
 # «кому и когда» решает core/sms_loop.py; здесь только выборки и записи
@@ -16,9 +17,9 @@ _SMS_REMINDED_SQL = "('sent','delivered')"
 
 
 async def sms_candidates(now: datetime, horizon: datetime) -> list:
-    """Визиты `confirmed` в окне с телефоном и без отказа от SMS; годность номера решает вызывающий."""
+    """Визиты `confirmed` в окне с телефоном, без отказа от SMS и без «Nu pot veni»; годность номера решает вызывающий."""
     return await _fetch(
-        """SELECT a.id, a.starts_at, a.created_at, a.patient_id,
+        f"""SELECT a.id, a.starts_at, a.created_at, a.patient_id,
                   p.phone, p.lang, p.session_key
            FROM appointments a JOIN patients p ON p.id = a.patient_id
            WHERE a.status = 'confirmed' AND a.source <> 'note'
@@ -26,6 +27,7 @@ async def sms_candidates(now: datetime, horizon: datetime) -> list:
              AND a.starts_at > ? AND a.starts_at < ?
              AND p.phone IS NOT NULL AND p.phone <> ''
              AND COALESCE(p.archived, 0) = 0 AND COALESCE(p.sms_off, 0) = 0
+             AND NOT {_CANT_SQL}
            ORDER BY a.starts_at, a.id""",
         _iso(now), _iso(horizon))
 
@@ -53,7 +55,7 @@ async def sms_enqueue(appt_id: int, patient_id: int, kind: str, phone: str, text
 async def sms_queue(limit: int = 50) -> list:
     """Очередь на отправку — с визитом и пациентом, какими они стали к моменту отправки, а не постановки."""
     return await _fetch(
-        """SELECT s.*, a.status AS appt_status, a.starts_at AS visit_at,
+        f"""SELECT s.*, a.status AS appt_status, a.starts_at AS visit_at, {_CANT_SQL} AS cant,
                   COALESCE(p.sms_off, 0) AS sms_off, COALESCE(p.archived, 0) AS archived
            FROM sms_log s JOIN appointments a ON a.id = s.appt_id
                 JOIN patients p ON p.id = s.patient_id
