@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
 import { AppLink } from '../../../components/AppLink'
 import type { PatientCard, Visit } from './card'
@@ -7,10 +8,11 @@ const T = {
   next: 'Următoarea vizită',
   title: 'Istoric vizite',
   last: 'ultimele',
+  count: 'în total',
   empty: '— încă fără vizite —',
   consult: 'Consultație',
   invite: '+ Consultație',
-  all: 'Vezi tot istoricul ›',
+  all: 'Vezi tot istoricul',
 } as const
 
 /** Тон чипа состояния визита — цвет смысла (слово — с сервера). */
@@ -40,11 +42,14 @@ export function NextVisitCard({ card }: Props) {
 }
 
 export function VisitsCard({ card, hrefOf, summary }: Props) {
-  const hist = card.visits.history
+  const [all, setAll] = useState(false)
+  const { history, shown } = card.visits
+  const full = all || history.length <= shown
+  const hist = full ? history : history.slice(0, shown)
   const href = (v: Visit) => (hrefOf ? hrefOf(v) : v.url)
   return (
     <div className="fcard">
-      <h3>{T.title} <small>· {T.last} {hist.length}</small></h3>
+      <h3>{T.title} <small>· {full ? T.count : T.last} {hist.length}</small></h3>
       {summary && <p className="dp-vsum">{summary}</p>}
       {hist.length ? (
         <div className="dp-vlist">
@@ -66,7 +71,9 @@ export function VisitsCard({ card, hrefOf, summary }: Props) {
           ))}
         </div>
       ) : <p className="hint dp-m0">{T.empty}</p>}
-      <AppLink href={`/admin/search?q=${encodeURIComponent(card.name)}`} className="dp-hist-all">{T.all}</AppLink>
+      {!full && (
+        <button type="button" className="actmore" onClick={() => setAll(true)}>{T.all} ({history.length})</button>
+      )}
     </div>
   )
 }

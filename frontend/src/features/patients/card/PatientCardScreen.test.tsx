@@ -162,7 +162,7 @@ const CARD: PatientCard = {
       { id: 3, when: '17.09.2026 12:00', status: 'confirmed', status_label: 'confirmată', service: 'Consultație', doctor: 'Dr. Activ Doi', is_next: false, consult: 'invite', diag: '', url: '/admin/visit/3?back=/admin/patient/5' },
       { id: 1, when: '08.09.2026 10:00', status: 'done', status_label: 'finalizată', service: 'Consultație', doctor: 'Dr. Activ Doi', is_next: false, consult: 'rec', diag: 'Pulpită 26', url: '/admin/visit/1?back=/admin/patient/5' },
     ],
-    live: [],
+    shown: 8, live: [],
     n_total: 4,
   },
   activity: {
@@ -401,6 +401,28 @@ describe('PatientCardScreen', () => {
     open()
     await screen.findByText('Istoric vizite')
     expect(document.querySelector('.dp-vsum')?.textContent).toBe(said)
+  })
+
+  it('визитов больше восьми: видны последние, «Vezi tot istoricul» раскрывает все на месте', async () => {
+    const history = Array.from({ length: 11 }, (_, i) => ({ ...CARD.visits.history[2]!, id: 100 + i, service: `Vizita ${i + 1}` }))
+    serve({ ...CARD, visits: { ...CARD.visits, history, n_total: 11 } })
+    open('/admin/patient/5?tab=vizite')
+    await screen.findByText('Istoric vizite')
+    expect(document.querySelectorAll('.dp-vlist .tline').length).toBe(8)
+    expect(screen.getByText('· ultimele 8')).toBeTruthy()
+    fireEvent.click(screen.getByText('Vezi tot istoricul (11)'))
+    expect(document.querySelectorAll('.dp-vlist .tline').length).toBe(11)
+    expect(screen.getByText('Vizita 11')).toBeTruthy()
+    expect(screen.getByText('· în total 11')).toBeTruthy()
+    expect(screen.queryByText(/Vezi tot istoricul/)).toBeNull()
+  })
+
+  it('визитов восемь и меньше: кнопки «Vezi tot istoricul» нет', async () => {
+    serve()
+    open('/admin/patient/5?tab=vizite')
+    await screen.findByText('Istoric vizite')
+    expect(document.querySelectorAll('.dp-vlist .tline').length).toBe(3)
+    expect(screen.queryByText(/Vezi tot istoricul/)).toBeNull()
   })
 
   it('вкладки плана: Finalizate показывает закрытые, Toate — всё', async () => {

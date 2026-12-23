@@ -523,7 +523,7 @@ export function PatientCardScreen({ pid, navigate = defaultNavigate }: Props) {
                 <LabSummary lab={L} onOpen={() => goTab('plan')} />
                 <AlertsCard card={card} a={a} onAnamneza={() => { setAnTick((t) => t + 1); goTab('date') }}
                   collapsed={!alertOpen} onExpand={() => setAlertOpen(true)} />
-                <VisitsCard card={card} hrefOf={visitHref} summary={visitsSummary(card)} />
+                <VisitsCard key={card.id} card={card} hrefOf={visitHref} summary={visitsSummary(card)} />
               </div>
             </div>
           </>
@@ -559,7 +559,7 @@ export function PatientCardScreen({ pid, navigate = defaultNavigate }: Props) {
         )}
         {tab === 'vizite' && sub === null && (
           <div className="pv2">
-            <div className="pv2-main"><VisitsCard card={card} hrefOf={visitHref} /></div>
+            <div className="pv2-main"><VisitsCard key={card.id} card={card} hrefOf={visitHref} /></div>
             <div className="pv2-side"><NextVisitCard card={card} /></div>
           </div>
         )}

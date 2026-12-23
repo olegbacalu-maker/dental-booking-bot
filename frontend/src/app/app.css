@@ -534,7 +534,6 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 
 .dp-tb-svc { font-size: var(--fs-s); }
 .dp-consult { overflow-wrap: anywhere; }
-.dp-hist-all { font-size: var(--fs-s); }
 .dp-views { font-size: var(--fs-s); font-weight: 400; }
 
 /* кусок одонтограммы: пока едет — место под него, чтобы страница не прыгала */
@@ -3441,8 +3440,6 @@ button.drow-av:hover { box-shadow: 0 0 0 3px var(--teal-soft); }
 .dp-react-root .tline .tl-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: var(--fs-m); color: var(--text2); }
 .dp-react-root .tline .dp-tb-svc { font-size: var(--fs-body); font-weight: 600; margin-top: 4px; }
 .dp-react-root .tline small { font-size: var(--fs-m); color: var(--text2); }
-.dp-react-root .dp-hist-all { display: inline-block; margin-top: 12px; font-size: var(--fs-body); font-weight: 600; color: var(--teal-d); text-decoration: none; }
-.dp-react-root .dp-hist-all:hover { text-decoration: underline; }
 
 /* ---- главная: сворачиваемые блоки, шапка врача, сворачивание меню ---- */
 /* блоки правой колонки (Fold): summary без маркера браузера, шеврон справа — свёрнутый вправо, открытый вниз */

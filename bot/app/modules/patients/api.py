@@ -423,7 +423,8 @@ async def _card(pid: int, p: dict, *, views: bool, log_view: bool) -> dict:
         # «De făcut» на Rezumat — коды и числа из уже посчитанного выше
         "todo": pcard.todo_view(bool(p.get("archived")), form_rows, pv["n_act"], nextv, sv, rc),
         "visits": {
-            "history": [_visit_row(v, base, nextv, recs, now) for v in visits[:pcard.HIST_SHOWN]],
+            "history": [_visit_row(v, base, nextv, recs, now) for v in visits],
+            "shown": pcard.HIST_SHOWN,
             "live": [_visit_row(v, base, nextv, recs, now) for v in vv["live"]],
             "n_total": len(visits),
         },

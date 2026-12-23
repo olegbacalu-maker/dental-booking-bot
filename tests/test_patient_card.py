@@ -798,6 +798,20 @@ def suite_actions(res: Result) -> None:
         res.ok("регистратуре фиша открыта", _card(rec, pid)["name"] == "Bani Test", "закрыта")
 
 
+def suite_long_history(res: Result) -> None:
+    """История визитов едет целиком: старый визит и его консультация открываются из фиши."""
+    with Server() as s:
+        c = Client(s.url).login()
+        for i in range(11):
+            c.post_json("/api/schedule/appointments", {
+                "date": _d(-7 * (i + 1)), "time": "10:00", "doctor": "d2", "service": "consult",
+                "name": "Istoric Lung", "phone": "069000222"})
+        v = _card(c, _pid(c, "069000222"))["visits"]
+        res.check("одиннадцать визитов — одиннадцать строк, до кнопки видно восемь",
+                  (len(v["history"]), v["n_total"], v.get("shown")), (11, 11, 8))
+        res.check("последняя строка — самый старый визит", v["history"][-1]["when"], f"{_dmy(-77)} 10:00")
+
+
 def suite_two_pc(res: Result) -> None:
     """Два ПК: форма со старыми значениями пишет только тронутое; то же поле изменил другой — отказ словами."""
     with Server() as s:

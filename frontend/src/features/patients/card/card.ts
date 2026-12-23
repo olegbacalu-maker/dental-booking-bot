@@ -321,7 +321,8 @@ export interface PatientCard {
   documents: Doc[]
   forms: Form[]
   todo: TodoItem[]
-  visits: { history: Visit[]; live: Visit[]; n_total: number }
+  /** `history` — все визиты; `shown` — сколько строк видно до «Vezi tot istoricul». */
+  visits: { history: Visit[]; shown: number; live: Visit[]; n_total: number }
   activity: Activity
   appoint: Appoint
   /** Услуги прайса для плана (`in_plan`): по порядку категорий, «Fără categorie» последней. */
