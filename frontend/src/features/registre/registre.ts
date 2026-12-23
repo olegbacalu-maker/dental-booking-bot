@@ -75,6 +75,8 @@ export interface RegData {
   lamps: (Lamp & { on: UvRow | null })[]
   rooms: (Item & { next: string; last: string; due: boolean; late: boolean; done_azi: boolean; done_ieri: boolean })[]
   waiting: CleanRow[]
+  /** Биотесты без результата — за всё время, не за месяц истории. */
+  bio_wait: CycleRow[]
   /** «Personal pentru registre» — включённые люди каталога. */
   staff: Person[]
   solutions: string[]

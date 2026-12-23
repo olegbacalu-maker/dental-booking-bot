@@ -4,6 +4,7 @@ import { ask } from '../../components/confirm'
 import { Toast, type ToastState } from '../../components/Toast'
 import { asApiError } from '../../services/api'
 import type { ApiError } from '../../types/api'
+import { toLei, typeLei } from '../../utils/money'
 import { roCount } from '../../utils/plural'
 import { ServicePicker } from '../patients/card/ServicePicker'
 import {
@@ -54,6 +55,7 @@ const T = {
   badName: 'Scrieți numele șablonului.',
   badRows: 'Șablonul are nevoie de cel puțin o procedură.',
   badProc: 'Alegeți procedura la fiecare rând sau ștergeți rândul gol.',
+  badPrice: 'Prețul se scrie în lei întregi, de exemplu 1800.',
   dupName: 'Există deja un șablon cu acest nume — alegeți alt nume.',
   offline: 'Programul nu răspunde. Reîncercați.',
 } as const
@@ -75,7 +77,7 @@ interface Draft {
   rows: RowDraft[]
 }
 
-type BadField = 'name' | 'rows' | 'proc'
+type BadField = 'name' | 'rows' | 'proc' | 'price'
 
 let rowKey = 0
 const newRow = (): RowDraft => ({ key: ++rowKey, procedure: '', service_id: '', tooth: true, price: '' })
@@ -86,8 +88,9 @@ const toDraft = (t: Pick<PlanTemplate, 'name' | 'note' | 'rows'>): Draft => ({
 })
 const rowForm = (r: RowDraft): PlanTplRowForm => ({
   ...(r.service_id ? { service_id: r.service_id } : { procedure: r.procedure }),
-  tooth: r.tooth, price: r.price ? Number(r.price) : null,
+  tooth: r.tooth, price: toLei(r.price),
 })
+const badPrice = (r: RowDraft) => Number.isNaN(toLei(r.price))
 const fold = (s: string) => s.trim().replace(/\s+/g, ' ')
 
 /** Что изменилось против сохранённого — только эти поля уйдут на запись; null — ничего. */
@@ -96,7 +99,7 @@ function changes(base: Draft, d: Draft): NonNullable<PlanTemplatesForm['template
   if (fold(d.name) !== fold(base.name)) out.name = fold(d.name)
   if (fold(d.note) !== fold(base.note)) out.note = fold(d.note)
   const rows = d.rows.map(rowForm)
-  if (JSON.stringify(rows) !== JSON.stringify(base.rows.map(rowForm))) out.rows = rows
+  if (d.rows.some(badPrice) || JSON.stringify(rows) !== JSON.stringify(base.rows.map(rowForm))) out.rows = rows
   return Object.keys(out).length ? out : null
 }
 
@@ -104,6 +107,7 @@ function firstBad(d: Draft): BadField | null {
   if (!fold(d.name)) return 'name'
   if (d.rows.length === 0) return 'rows'
   if (d.rows.some((r) => !r.service_id && !r.procedure.trim())) return 'proc'
+  if (d.rows.some(badPrice)) return 'price'
   return null
 }
 
@@ -188,7 +192,7 @@ export function PlanTemplatesTab({ data, onSaved, leaveIfSignedOut, onDirty }: P
         setSel(it.id)
         setBad({ id: it.id, field: field ?? 'dup' })
         setToast({ tone: 'err', text: field === 'name' ? T.badName : field === 'rows' ? T.badRows
-          : field === 'proc' ? T.badProc : T.dupName })
+          : field === 'proc' ? T.badProc : field === 'price' ? T.badPrice : T.dupName })
         return
       }
     }
@@ -323,10 +327,11 @@ export function PlanTemplatesTab({ data, onSaved, leaveIfSignedOut, onDirty }: P
                         <td>
                           <input className="dp-fld pt-price" inputMode="numeric" aria-label={`${T.rowPrice} ${n}`}
                             value={r.price} placeholder={r.service_id ? T.fromList : T.noPrice} disabled={saving}
-                            maxLength={String(data.max.price).length}
+                            maxLength={String(data.max.price).length + 4}
+                            aria-invalid={(badHere('price') && badPrice(r)) || undefined}
                             onChange={(e) => {
-                              const digits = e.target.value.replace(/\D/g, '')
-                              const v = digits && Number(digits) > data.max.price ? String(data.max.price) : digits
+                              const text = typeLei(e.target.value)
+                              const v = (toLei(text) || 0) > data.max.price ? String(data.max.price) : text
                               patchRow(cur.id, r.key, (x) => ({ ...x, price: v }))
                             }} />
                           {lp && <small className="pt-lp">{T.inList} {lp}</small>}

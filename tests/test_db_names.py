@@ -34,13 +34,13 @@ SNAPSHOT = frozenset((
     "GCAL_DDL", "GCAL_NEW", "GCAL_MOVED", "GCAL_SKIPPED", "GCAL_UNPARSED", "GCAL_ERASED",
     "GCAL_STATES", "gcal_menu", "gcal_menu_refresh", "gcal_sources", "gcal_source_put",
     "gcal_source_settings", "gcal_sources_prune", "gcal_events_by_keys", "gcal_source_future",
-    "gcal_write", "gcal_rows", "gcal_event", "gcal_set_state", "gcal_mark_moved", "gcal_unmove",
+    "gcal_write", "gcal_rows", "gcal_event", "gcal_set_state", "gcal_mark_moved", "gcal_unmove", "gcal_unlink",
     "gcal_linked",
     "gcal_expire", "gcal_clear", "gcal_journal", "gcal_patients",
     "gcal_phone_keys", "gcal_ids_with_phone", "gcal_erase", "gcal_source_merge",
     # «Registre»: санитарные регистры, db/registre.py + SAN_DDL шага 9
     "SAN_DDL", "SAN_PEOPLE_DDL", "SAN_TABLES", "SAN_KINDS", "san_items", "san_item", "san_item_save", "san_insert",
-    "san_close", "san_delete", "san_row", "san_rows", "san_open", "san_fixed_ids", "san_lamp_minutes",
+    "san_close", "san_delete", "san_row", "san_rows", "san_open", "san_bio_wait", "san_fixed_ids", "san_lamp_minutes",
     "san_last_clean", "san_last_cycle",
     # заказы в лабораторию: db/lab.py + LAB_DDL шага 13
     "LAB_DDL", "LAB_OPEN", "LAB_CLOSED", "LAB_STATUSES", "labs_all", "lab_get", "lab_by_name", "lab_save",
@@ -50,12 +50,12 @@ SNAPSHOT = frozenset((
     # склад материалов: db/stock.py + STOCK_DDL шага 14
     "STOCK_DDL", "STOCK_KINDS", "STOCK_OUT_REASONS", "STOCK_FIX_REASONS", "STOCK_DOC_KINDS", "STOCK_DOC_OPEN",
     "STOCK_DOC_CLOSED", "STOCK_UNDOES", "stock_suppliers", "stock_supplier", "stock_supplier_save",
-    "stock_supplier_delete", "stock_items", "stock_item", "stock_item_save", "stock_item_delete",
+    "stock_supplier_delete", "stock_items", "stock_item", "stock_item_save", "stock_item_delete", "stock_drafted",
     "stock_order_mark", "stock_order_clear", "stock_move_add", "stock_moves_all", "stock_move",
     "stock_moves_query", "stock_fixed", "stock_actors", "stock_moves_patient", "stock_moves_range", "stock_docs",
     "stock_doc", "stock_doc_lines", "stock_doc_create", "stock_doc_write", "stock_doc_delete", "stock_doc_close",
     "stock_doc_sums", "stock_doc_undo", "stock_import_write", "stock_import_doc_by_print", "stock_import_items",
-    "stock_import_suppliers", "stock_import_foreign_moves", "stock_inventory_docs_after",
+    "stock_import_suppliers", "stock_import_foreign_moves", "stock_inventory_docs_after", "stock_last_counts",
     # склад, ступень 2: техкарта и списание по позиции плана
     "STOCK_TC_MODES", "stock_tc_rows", "stock_tc_services", "stock_tc_put", "stock_tc_replace", "stock_plan_item",
     "stock_plan_finalized", "stock_moves_plan", "stock_plan_marked", "stock_plan_mark", "stock_plan_unmark",

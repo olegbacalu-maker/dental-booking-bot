@@ -477,6 +477,7 @@ async def fix(reg: str, user: dict | None, row_id: int, b: dict) -> int:
         e_dt = datetime.combine(start.date(), e_t, tzinfo=eng.TZ)
         if e_dt < s_dt:
             e_dt += timedelta(days=1)
+        bio = _choice(b.get("bio", old["bio"]), BIO, "bio")
         return await db.san_insert("257", {
             **base, "ster_id": old["ster_id"], "ster": old["ster"],
             "program": _text(b.get("program", old["program"]), "program", need=False, cap=60),
@@ -487,8 +488,9 @@ async def fix(reg: str, user: dict | None, row_id: int, b: dict) -> int:
             "end_doer": old.get("end_doer") or old.get("end_actor") or doer,
             "chem": _choice(b.get("chem", old["chem"]), TESTS, "chem"),
             "term": _choice(b.get("term", old["term"]), TESTS, "term"),
-            "bio": _choice(b.get("bio", old["bio"]), BIO, "bio"),
-            **({"bio_actor": old["bio_actor"], "bio_at": old["bio_at"]} if old.get("bio_at") else {})})
+            "bio": bio,
+            # тест снова ждёт: прежняя подпись закрыла бы дверь результату
+            **({"bio_actor": old["bio_actor"], "bio_at": old["bio_at"]} if old.get("bio_at") and bio != "wait" else {})})
     if reg == "502":
         room_id, room = old["room_id"], old["room"]
         if b.get("room_id") and int(b["room_id"]) != int(old["room_id"] or 0):
@@ -613,6 +615,7 @@ async def model(month: str | None, user: dict | None, can_delete: bool, can_sett
                       "done_azi": t.isoformat() in near.get(r["id"], set()),
                       "done_ieri": yday.isoformat() in near.get(r["id"], set())})
     waiting = [row_out("502", r, f502) for r in await db.san_open("502")]
+    bio_wait = [row_out("257", r, f257) for r in await db.san_bio_wait()]
     m = month_of(month)
     d1, d2 = m, next_month(m)
     feed = []
@@ -625,7 +628,7 @@ async def model(month: str | None, user: dict | None, can_delete: bool, can_sett
         "prev": date(m.year - (m.month == 1), (m.month - 2) % 12 + 1, 1).strftime("%Y-%m"),
         "next": next_month(m).strftime("%Y-%m"),
         "me": {"name": name, "id": uid}, "can": {"delete": can_delete, "settings": can_settings},
-        "sters": sters, "lamps": lamps, "rooms": rooms, "waiting": waiting,
+        "sters": sters, "lamps": lamps, "rooms": rooms, "waiting": waiting, "bio_wait": bio_wait,
         "staff": [{"name": x["name"], "func": (x["data"] or {}).get("func") or "",
                    "sup": bool((x["data"] or {}).get("sup"))} for x in items["staff"] if x["active"]],
         "solutions": [x["name"] for x in items["solution"] if x["active"]],

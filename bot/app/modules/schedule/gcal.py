@@ -4,9 +4,10 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta, timezone
 from urllib.parse import quote
 
@@ -142,13 +143,24 @@ def _item(occ: ics.Occurrence, now: datetime, until: datetime) -> Item | str:
                 stamp=gimport.stamp(start, 0, d.title) if start else "", **base)
 
 
+def _own_key(occ: ics.Occurrence) -> str:
+    """Ключ события без UID или с повторённым: от содержания, чтобы повторная загрузка его узнала."""
+    raw = "|".join((occ.start.astimezone(timezone.utc).isoformat() if occ.start else "",
+                    occ.day.isoformat() if occ.day else "", str(occ.minutes), occ.title))
+    return f"{occ.key}|~{hashlib.sha256(raw.encode('utf-8')).hexdigest()[:16]}"
+
+
 def collect(occs, now: datetime, until: datetime) -> dict:
     """События одного календаря → строки для слияния и ключи. Один путь у файла и у аккаунта
     Google: иначе одно событие из двух источников разошлось бы отпечатком. Без базы."""
     items: dict = {}
     present: set = set()
     dropped = {gimport.PAST: 0, gimport.BEYOND: 0}
+    first: dict = {}
     for occ in occs:
+        what = (occ.start, occ.day, occ.minutes, occ.title)
+        if not occ.key or first.setdefault(occ.key, what) != what:
+            occ = replace(occ, key=_own_key(occ))
         present.add(occ.key)
         it = _item(occ, now, until)
         if isinstance(it, str):
@@ -219,7 +231,15 @@ async def absorb(kind: str, name: str, items: list, present: set, *,
     включая прошедшие: по ним «пропало» отличается от «прошло». `ext_id` — id календаря Google:
     источник аккаунта узнаётся по нему, а не по имени."""
     sid = await db.gcal_source_put(kind, name, actor, ext_id=ext_id)
-    have = await db.gcal_events_by_keys([it.key for it in items])
+    have = await db.gcal_events_by_keys(["", *(it.key for it in items)])
+    # до 2.33.1 ключ события без UID был пустым — на весь файл хранилось одно такое
+    bare = have.pop("", None)
+    if bare is not None and bare["stamp"] and bare["state"] != db.GCAL_ERASED:
+        it = next((x for x in items if x.stamp == bare["stamp"] and x.key.startswith("|~")
+                   and x.key not in have), None)
+        if it is not None:
+            have[it.key] = bare
+            present.add("")
     now = db._utcnow_iso()
     count = dict.fromkeys(COUNTED, 0)
     inserts, updates, deletes = [], [], []
@@ -244,14 +264,14 @@ async def absorb(kind: str, name: str, items: list, present: set, *,
         if row["source_id"] != sid:
             renamed.add(row["source_id"])
         if row["state"] == db.GCAL_MOVED:
-            upd = dict(source_id=sid, seen_at=now, gstatus=gstatus)
+            upd = dict(source_id=sid, ext_key=it.key, seen_at=now, gstatus=gstatus)
             if it.stamp:
                 upd.update(stamp=it.stamp, starts_at=start, minutes=it.minutes)
             was = changed(row)
             updates.append((row["id"], upd))
             count["changed"] += changed({**row, **upd}) and not was
             continue
-        upd = dict(source_id=sid, starts_at=start, minutes=it.minutes, title=it.title,
+        upd = dict(source_id=sid, ext_key=it.key, starts_at=start, minutes=it.minutes, title=it.title,
                    body=it.body, series=int(it.series), gstatus=gstatus, why=it.why,
                    stamp=it.stamp, seen_at=now)
         if not row["by_hand"]:
@@ -266,7 +286,16 @@ async def absorb(kind: str, name: str, items: list, present: set, *,
     olds = [r for r in await db.gcal_sources()
             if r["id"] in renamed and r["kind"] == kind and not ext_id and r["name"] not in names]
     for old in olds:
-        await db.gcal_source_merge(old["id"], sid)
+        # Переименованный календарь принёс свои события почти целиком, чужой — только общую встречу.
+        # Пропавшие не в счёт: их мог увести сюда прежний файл другого врача.
+        theirs = [r for r in await db.gcal_source_future(old["id"]) if r["gstatus"] != G_GONE]
+        shared = {r["id"] for r in theirs if r["ext_key"] in present}
+        if len(theirs) - len(shared) < max(1, len(shared)):
+            await db.gcal_source_merge(old["id"], sid)
+            continue
+        for rid, upd in updates:
+            if rid in shared:
+                upd["source_id"] = old["id"]
     for row in await db.gcal_source_future(sid):
         if row["ext_key"] in present or row["gstatus"] == G_GONE:
             continue
@@ -353,14 +382,17 @@ class _People:
         self.by_phone: dict = {}
         self.by_name: dict = {}
         for p in patients:
-            brief = {"id": p["id"], "name": p["name"] or "", "phone": p["phone"] or ""}
-            for k in db.gcal_phone_keys(p["phone"] or ""):
-                self.by_phone.setdefault(k, []).append(brief)
-                # Чужой номер разбор отдаёт с плюсом, в фише он бывает без.
-                self.by_phone.setdefault("+" + k.lstrip("+"), []).append(brief)
-            words = frozenset(gimport.fold(p["name"] or "").split())
-            if len(words) >= 2:
-                self.by_name.setdefault(words, []).append(brief)
+            self.add(p)
+
+    def add(self, p: dict) -> None:
+        brief = {"id": p["id"], "name": p["name"] or "", "phone": p["phone"] or ""}
+        for k in db.gcal_phone_keys(p["phone"] or ""):
+            self.by_phone.setdefault(k, []).append(brief)
+            # Чужой номер разбор отдаёт с плюсом, в фише он бывает без.
+            self.by_phone.setdefault("+" + k.lstrip("+"), []).append(brief)
+        words = frozenset(gimport.fold(p["name"] or "").split())
+        if len(words) >= 2:
+            self.by_name.setdefault(words, []).append(brief)
 
     def find(self, phones: tuple, name: str) -> list:
         out, seen = [], set()

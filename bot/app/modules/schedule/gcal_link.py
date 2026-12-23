@@ -454,12 +454,16 @@ async def finish(request) -> tuple[str, int]:
     async with _lockd():
         old = _read() or {}
         keep = _calendar(old)
-        chosen = keep if keep and any(c["id"] == keep["id"] for c in cals) else (
-            cals[0] if len(cals) == 1 else None)
+        # пустой список — Google его не отдал; недоступный этому аккаунту календарь снимет первый проход
+        kept = keep is not None and (not cals or any(c["id"] == keep["id"] for c in cals))
+        chosen = keep if kept else (cals[0] if len(cals) == 1 else None)
         link = {"v": 1, "device": lic.device_id(), "token": protected, "account": account,
                 "calendars": cals, "calendar": _cal_ref(chosen), "paused": False, "dead": "",
                 "last_ok": "", "connected_at": _iso(datetime.now(timezone.utc)),
                 "connected_by": entry["user"]["name"]}
+        # согласие на автоперенос дано на этот календарь, а не на вход
+        if kept and old.get("auto"):
+            link["auto"] = old["auto"]
         if not _write(link):
             return "gc_g_none", 409
         _access.update(token=grant.access, until=time.monotonic() + grant.expires_in - ACCESS_MARGIN)

@@ -145,6 +145,21 @@ describe('StockScreen', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/stock/order/2/cancel', {}))
   })
 
+  it('«De cumpărat»: сняли все галочки — печатать нечего, кнопка выключена', async () => {
+    open('/admin/stoc?v=cumparat', { '/stock/buy': buy([buyRow()]) })
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'În listă: Filtek Z550 A2' }))
+    expect(screen.queryByRole('link', { name: /Tipărește/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /Tipărește/ })).toHaveProperty('disabled', true)
+  })
+
+  it('инвентаризация «Fără categorie» — серверу уходит пустая категория', async () => {
+    post.mockResolvedValueOnce(ok({ id: 9 }))
+    open('/admin/stoc?v=inventar&doc=nou', { '/stock/docs': { docs: [], can: CAN_DESK }, '/stock': list({ items: [item({ cat: '' })] }) })
+    fireEvent.click(await screen.findByRole('button', { name: /^Fără categorie/, pressed: false }))
+    fireEvent.click(screen.getByRole('button', { name: /Începe numărarea/ }))
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/stock/doc', { kind: 'inventar', cats: [''], note: 'Fără categorie' }))
+  })
+
   it('накладная: упаковки уходят единицами расхода, регистратура сумм не видит и не шлёт', async () => {
     post.mockResolvedValueOnce(ok({ id: 31 })).mockResolvedValueOnce(ok({}))
     open('/admin/stoc?v=intrari&doc=nou', { '/stock/docs': { docs: [], can: CAN_DESK }, '/stock': list({ can: CAN_DESK }) })
@@ -159,6 +174,34 @@ describe('StockScreen', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/stock/doc/31/close', {}))
     expect(post.mock.calls[0]).toEqual(['/stock/doc', { kind: 'factura', nr: 'DMD 1', doc_date: '2026-11-14', supplier_id: 1,
       lines: [{ item_id: 3, qty_milli: 12000, lot: '', exp_on: '2027-09-30' }] }])
+  })
+
+  const invoice = async (sum: string) => {
+    open('/admin/stoc?v=intrari&doc=nou', { '/stock/docs': { docs: [], can: list().can }, '/stock': list() })
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Furnizorul' }), { target: { value: '1' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Nr. facturii' }), { target: { value: 'DMD 2' } })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Materialul, rândul 1' }), { target: { value: '3' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Ambalaje, rândul 1' }), { target: { value: '3' } })
+    fireEvent.change(screen.getByLabelText('Termen, rândul 1'), { target: { value: '2027-09-30' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Suma, rândul 1' }), { target: { value: sum } })
+  }
+
+  it.each([['1.800', 180000], ['1 800,50', 180050], ['12,50', 1250], ['1680.5', 168050], ['', null]])(
+    'накладная: сумма набором «%s» уходит как %s бань', async (typed, bani) => {
+      post.mockResolvedValueOnce(ok({ id: 32 })).mockResolvedValueOnce(ok({}))
+      await invoice(typed)
+      fireEvent.click(screen.getByRole('button', { name: /Înregistrează/ }))
+      await waitFor(() => expect(post).toHaveBeenCalledWith('/stock/doc/32/close', {}))
+      expect((post.mock.calls[0]![1] as { lines: { cost_bani: number | null }[] }).lines[0]!.cost_bani).toBe(bani)
+    })
+
+  it.each([/Înregistrează/, /Salvează ciorna/])('накладная: непонятная сумма не уходит и не теряется — %s', async (name) => {
+    post.mockResolvedValue(ok({ id: 33 }))
+    await invoice('1,800')
+    fireEvent.click(screen.getByRole('button', { name }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Suma — un număr, ex. 1680 sau 1680,50.')
+    expect(screen.getByRole('textbox', { name: 'Suma, rândul 1' }).className).toContain('st-badf')
+    expect(post).not.toHaveBeenCalled()
   })
 
   it('импорт: «похоже на…» — выбор «același» уходит в `choices` и проверяется заново', async () => {

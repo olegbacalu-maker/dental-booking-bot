@@ -823,6 +823,7 @@ describe('GcalScreen: перенос пачкой и автоматом', () => 
     fireEvent.click(within(bar() as HTMLElement).getByRole('button', { name: /Anulează mutarea/ }))
     await waitFor(() => expect(calls('/gcal/moves/undo')).toHaveLength(1))
     expect(confirm.mock.calls[0]?.[0]).toContain('Anulați mutarea din 22.11.2026 10:32? Se șterg din jurnal 2 programări')
+    expect(confirm.mock.calls[0]?.[0]).toContain('Programările care erau deja în jurnal rămân.')
     expect(calls('/gcal/moves/undo')[0]?.[1]).toEqual({ key: 'batch:1' })
     await waitFor(() => expect(bar()?.dataset.bar).toBe('idle'))
   })
@@ -904,14 +905,17 @@ describe('GcalScreen: перенос пачкой и автоматом', () => 
       { key: 'auto:2', when: '22.11.2026 10:40', how: 'auto' as const, by: 'sistem', n: 3, fresh: 1, undone: null },
       { key: 'batch:1', when: '21.11.2026 18:20', how: 'batch' as const, by: 'Ana', n: 1, fresh: 0,
         undone: { when: '21.11.2026 18:30', removed: 1, kept: 0, cards: 0 } },
+      { key: 'batch:0', when: '20.11.2026 18:20', how: 'batch' as const, by: 'Ana', n: 3, fresh: 0,
+        undone: { when: '20.11.2026 18:30', removed: 1, unlinked: 2, kept: 0, cards: 0 } },
     ]
     await open(list({ google: { ...ON, auto: { ...AUTO, on: true, can_off: true } },
       automove: am({ last: { when: 'azi, 10:40', n: 3 }, moves }) }))
     expect(document.querySelector('.gl-autot')?.textContent).toBe('Ultima: azi, 10:40 — 3 programări.')
     fireEvent.click(within(document.querySelector('.gl-auto') as HTMLElement)
       .getByRole('button', { name: /Istoricul mutărilor/ }))
-    await waitFor(() => expect(dlg()?.querySelectorAll('.gcb-hist li')).toHaveLength(2))
+    await waitFor(() => expect(dlg()?.querySelectorAll('.gcb-hist li')).toHaveLength(3))
     const items = Array.from(dlg()?.querySelectorAll('.gcb-hist li') ?? [])
+    expect(items[2]?.textContent).toContain('anulată: 1 șterse, 2 dezlegate de Google')
     expect(items[0]?.textContent).toContain('22.11.2026 10:40 · automat')
     expect(within(items[0] as HTMLElement).getByRole('button', { name: /Anulează mutarea/ })).toBeTruthy()
     expect(items[1]?.textContent).toContain('anulată: 1 șterse')

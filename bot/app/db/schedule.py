@@ -470,8 +470,9 @@ async def set_comment(appt_id: int, text: str, was: str | None = None) -> bool:
 async def move_appointment(appt_id: int, doctor_id: str, doctor: str,
                            starts_at: datetime, when: str = "",
                            rooms: dict | None = None,
-                           room: str | None = None, keep_sms_skip: bool = False) -> str:
-    """Перенос визита; код: '' — перенесено, conflict — занято у врача, dup — у пациента, gone, closed."""
+                           room: str | None = None, keep_sms_skip: bool = False,
+                           minutes: int | None = None) -> str:
+    """Перенос визита, с `minutes` — и новая длительность одной записью; код: '' — перенесено, conflict — занято у врача, dup — у пациента, gone, closed."""
     # `when` — новый старт строкой в часах клиники, для летописи: db пояса не знает
     async with _slot_lock():
         rows = await _fetch(
@@ -483,7 +484,8 @@ async def move_appointment(appt_id: int, doctor_id: str, doctor: str,
         r = rows[0]
         if r["status"] not in ACTIVE_STATUSES:
             return "closed"
-        dur = int(r["duration_min"] or 60)
+        was = int(r["duration_min"] or 60)
+        dur = minutes or was
         own = tuple((rooms or {}).get("own") or ())
         stay = _lane(r["room_id"], own) if r["doctor_id"] == doctor_id else None
         # из Control запись без явного выбора уходит в основную дорожку: перенос на
@@ -512,6 +514,8 @@ async def move_appointment(appt_id: int, doctor_id: str, doctor: str,
             gone = json.dumps({"from": _iso(r["starts_at"]), "by": _actor_now(),
                                "at": _utcnow_iso()}, ensure_ascii=False)
             rem_lite += ", earlier_at = NULL, earlier_gone = ?"
+        if dur != was:
+            rem_lite += f", duration_min = {int(dur)}, duration_set = 1"
         room_lite, room_args = "", ()
         if rooms is not None:
             room_lite = ", room_id = ?, room = ?"
@@ -530,6 +534,9 @@ async def move_appointment(appt_id: int, doctor_id: str, doctor: str,
         if r["patient_id"]:
             await log_event(r["patient_id"], "appt_move",
                             f"Vizită mutată: {when} · {doctor} — {r['service']}")
+            if dur != was:
+                await log_event(r["patient_id"], "appt_duration",
+                                f"Durata schimbată: {was} › {dur} min — {r['service']}")
             if gone:
                 await log_event(r["patient_id"], "earlier", EARLIER_EVENT["gone"])
         return ""

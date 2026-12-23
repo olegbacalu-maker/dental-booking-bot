@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../types/api'
-import { CAN_DOC, form, list, ok, order, row } from '../../test/lab'
+import { CAN, CAN_DOC, form, list, ok, order, row } from '../../test/lab'
 import { allowMotion, endTransition } from '../../test/motion'
 import { openScreen } from '../../test/openScreen'
 import { LabListScreen, loadLabList } from './LabListScreen'
@@ -166,6 +166,79 @@ describe('LabListScreen', () => {
     expect(body).not.toHaveProperty('sent_on')
     expect(body.items).toEqual([{ id: 11, plan_item_id: 3, work: 'Coroană', material: 'Metalo-ceramică', shade: 'A2', teeth: [26], qty: 1, grp: null }])
     expect(body).not.toHaveProperty('appointment_id')
+  })
+
+  it('поиск без находок — «Nimic în acest filtru», а не «ещё нет ни одного заказа»', async () => {
+    const zero = { lucru: 0, intarziate: 0, ridicat: 0, primite: 0, vizita: 0, finalizate: 0, anulate: 0, toate: 0 }
+    get.mockResolvedValue(ok(list([], { total: 3, counts: zero })))
+    open('/admin/lab?q=nimeni')
+    expect(await screen.findByText('Nimic în acest filtru.')).toBeTruthy()
+    expect(screen.queryByText(/Încă nu e nicio comandă/)).toBeNull()
+  })
+
+  const openPriced = async () => {
+    get.mockImplementation((url: string) => Promise.resolve(url.startsWith('/lab/order/')
+      ? ok({ order: order({ status: 'trimis', status_label: 'Trimis la laborator' }), steps: [], can: CAN })
+      : url.startsWith('/lab/form') ? ok(form()) : ok(list([row()]))))
+    post.mockResolvedValue(ok(null, 'ok_lab_save', 'Comanda e salvată'))
+    open()
+    fireEvent.click(within((await screen.findByText('Ion Popescu')).closest('tr')!).getByRole('button', { name: /Deschide comanda/ }))
+    const dlg = await screen.findByRole('dialog', { name: 'Comandă la laborator' })
+    const price = dlg.querySelector<HTMLInputElement>('.lb-price')!
+    /* по знаку, как с клавиатуры: ошибка была в том, что поле само переписывало недописанное */
+    const type = (s: string) => {
+      fireEvent.change(price, { target: { value: '' } })
+      for (const ch of s) fireEvent.change(price, { target: { value: price.value + ch } })
+    }
+    const sent = () => (post.mock.calls.at(-1)![1] as { items: { price_bani: number | null }[] }).items[0]!.price_bani
+    return { dlg, price, type, sent }
+  }
+
+  it.each([['12,50', 1250], ['12.5', 1250], ['0,05', 5], ['1.800', 180000], ['1.800,50', 180050], ['12,', 1200], ['', null]])(
+    'цена набором «%s» — в поле как набрано, уходит %s бань', async (typed, bani) => {
+      const { dlg, price, type, sent } = await openPriced()
+      expect(price.value).toBe('1800')
+      type(typed)
+      expect(price.value).toBe(typed)
+      fireEvent.click(within(dlg).getByRole('button', { name: /^Salvează$/ }))
+      await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+      expect(sent()).toBe(bani)
+    })
+
+  it.each(['Esc', 'крестик'])('несохранённая правка: %s спрашивает, «нет» оставляет окно с правкой, «да» закрывает', async (how) => {
+    const { dlg, price, type } = await openPriced()
+    const shut = () => (how === 'Esc' ? fireEvent.keyDown(price, { key: 'Escape' }) : fireEvent.click(within(dlg).getByRole('button', { name: 'Închide' })))
+    const no = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    type('2000')
+    shut()
+    await waitFor(() => expect(no).toHaveBeenCalledWith('Comanda are modificări nesalvate. Închideți fără să le salvați?'))
+    expect((dlg as HTMLDialogElement).open).toBe(true)
+    expect(price.value).toBe('2000')
+    no.mockReturnValue(true)
+    shut()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Comandă la laborator' })).toBeNull())
+  })
+
+  it('без правки и после возврата к прежнему окно закрывается без вопроса; лист по несохранённому — с вопросом', async () => {
+    const { dlg, type } = await openPriced()
+    const no = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    type('2000')
+    fireEvent.click(within(dlg).getByRole('button', { name: /Fișa de comandă/ }))
+    await waitFor(() => expect(no).toHaveBeenCalledWith('Pe fișa de comandă ajunge doar ce e salvat. Continuați fără să salvați modificările?'))
+    expect(nav).not.toHaveBeenCalled()
+    type('1800')
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Închide' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Comandă la laborator' })).toBeNull())
+    expect(no).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['12,5,0', '12 50'])('цена «%s», которую не прочесть, не уходит: поле помечено, слова рядом', async (typed) => {
+    const { dlg, price, type } = await openPriced()
+    type(typed)
+    fireEvent.click(within(dlg).getByRole('button', { name: /^Salvează$/ }))
+    expect((await within(dlg).findByRole('alert')).textContent).toBe('Prețul nu e clar. Scrieți, de exemplu, 1800 sau 12,50')
+    expect(price.closest('.rg-f')!.className).toContain('lb-bad')
+    expect(post).not.toHaveBeenCalled()
   })
 
   const APPTS = [

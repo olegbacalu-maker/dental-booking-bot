@@ -15,6 +15,7 @@ from datetime import date, timedelta
 
 from .. import db
 from . import stock as cs
+from . import tabfile
 from .labels import STOCK_UNITS
 
 MAX_ROWS = 2000
@@ -27,7 +28,7 @@ _FIELD_IDS = {f for f, _ in FIELDS}
 
 ERR_TEXT = {"no_name": "fără denumire", "name_long": "denumirea e prea lungă", "unit": "unitate necunoscută",
             "qty": "restul nu e număr", "pack_qty": "cantitatea în ambalaj nu e număr",
-            "min": "pragul nu e număr", "price": "prețul nu e număr", "date": "data nu e zi.lună.an"}
+            "min": "pragul nu e număr", "price": "preț neclar — ex. 1800 sau 12,50", "date": "data nu e zi.lună.an"}
 
 _UNIT_ALIAS = {"buc": "buc", "bucata": "buc", "bucati": "buc", "bc": "buc", "pcs": "buc", "шт": "buc",
                "g": "g", "gr": "g", "gram": "g", "grame": "g", "ml": "ml", "cm": "cm", "cutie": "cutie",
@@ -139,6 +140,16 @@ def _num(s: str) -> float | None:
     return float(t) if re.fullmatch(r"-?\d*\.?\d+", t) else None
 
 
+def _lei(v) -> float | None:
+    """Цена: ячейка-число — как есть, текст — правилом `utils/money.ts`; непонятное — None."""
+    t = _text(v).replace("'", " ")
+    if isinstance(v, tabfile.Num):
+        return _num(t)
+    if re.fullmatch(r"[1-9]\d{0,2}(?:(?: \d{3})+(?:[.,]\d{0,2})?|(?:\.\d{3})+(?:,\d{0,2})?)", t):
+        t = re.sub(r"[ .](?=\d{3}(?!\d))", "", t)
+    return float(t.replace(",", ".")) if re.fullmatch(r"\d+(?:[.,]\d{0,2})?|[.,]\d{1,2}", t) else None
+
+
 def _milli(v: float) -> int:
     return int(round(v * 1000))
 
@@ -187,7 +198,7 @@ def build(table, res: dict, money: bool) -> list:
         qty = _num(g["qty"]) if g.get("qty") else 0.0
         pq = _num(g["pack_qty"]) if g.get("pack_qty") else 1.0
         mn = _num(g["min"]) if g.get("min") else None
-        price = _num(g["price"]) if g.get("price") else None
+        price = _lei(cell["price"]) if g.get("price") else None
         exp = parse_date(cell.get("exp"))
         err = ""
         if not name:
@@ -349,7 +360,7 @@ async def history(me) -> list:
     for d in await db.stock_docs(kind="import"):
         data = d["data"]
         ids = await db.stock_import_items(d["id"])
-        used = await db.stock_import_foreign_moves(d["id"], ids)
+        used = await db.stock_import_foreign_moves(d["id"], ids) or await db.stock_drafted(ids)
         out.append({"id": d["id"], "at": cs._iso(d["created_at"]), "actor": d["actor"],
                     "file": data.get("file") or d["nr"], "rows": data.get("rows", 0),
                     "created": data.get("created", 0), "rests": data.get("rests", 0),
@@ -366,6 +377,8 @@ async def undo(me, doc_id: int) -> None:
     ids = await db.stock_import_items(doc_id)
     if await db.stock_import_foreign_moves(doc_id, ids):
         raise cs.StockError("stock_import_used", status=409)
+    if await db.stock_drafted(ids):
+        raise cs.StockError("stock_in_draft", status=409)
     actor, aid = cs.who(me)
     rev = [{"kind": "corectie", "item_id": m["item_id"], "item_name": m["item_name"], "qty_milli": -m["qty_milli"],
             "cost_bani": None if m["cost_bani"] is None else -m["cost_bani"], "lot": m["lot"],

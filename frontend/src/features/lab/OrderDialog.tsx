@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppLink } from '../../components/AppLink'
+import { ask } from '../../components/confirm'
 import { showDialog, useDialogLeave } from '../../components/dialog'
 import { Icon } from '../../components/Icon'
 import { asApiError } from '../../services/api'
+import { toBani } from '../../utils/money'
 import {
   dm, dmy, guess, labApi, money, teethOf,
   type Act, type FormData, type FormPlan, type Impression, type Item, type LinkAppt, type OrderBody, type OrderData, type OrderRow,
@@ -16,9 +18,15 @@ const T = {
   apptDead: 'Programarea nu mai e activă — comanda ține de cea mai apropiată programare a pacientului.',
   apptEarly: (due: string) => `Lucrarea vine abia pe ${due} — după această programare.`,
   apptNone: 'Pacientul nu are programări viitoare — comanda ține de cea mai apropiată, când apare.',
+  badPrice: 'Prețul nu e clar. Scrieți, de exemplu, 1800 sau 12,50',
+  close: 'Comanda are modificări nesalvate. Închideți fără să le salvați?',
+  closeOk: 'Închide',
+  print: 'Pe fișa de comandă ajunge doar ce e salvat. Continuați fără să salvați modificările?',
+  printOk: 'Continuă',
 }
 
-interface Line extends Item { key: number }
+/** `price` — как набрано: число из недописанного «12,» съедало бы запятую. */
+interface Line extends Item { key: number; price: string }
 
 interface Draft {
   lines: Line[]
@@ -40,7 +48,7 @@ let seq = 0
 const lineOf = (p: FormPlan | null): Line => {
   const g = p ? guess(p.procedure) : { work: '', material: '' }
   return { key: ++seq, plan_item_id: p?.id ?? null, plan: p ? { id: p.id, procedure: p.procedure, tooth: p.tooth, status: p.status } : null,
-    work: g.work, material: g.material, shade: '', teeth: p ? teethOf(p.tooth, p.procedure) : [], qty: 1, grp: null, price_bani: null }
+    work: g.work, material: g.material, shade: '', teeth: p ? teethOf(p.tooth, p.procedure) : [], qty: 1, grp: null, price: '' }
 }
 
 function fresh(f: FormData, planItem: number | null): Draft {
@@ -52,15 +60,18 @@ function fresh(f: FormData, planItem: number | null): Draft {
 
 function of(d: OrderData): Draft {
   const o = d.order
-  const lines = o.items.map((it) => ({ ...it, key: ++seq }))
+  const lines = o.items.map((it) => ({ ...it, key: ++seq, price: lei(it.price_bani) }))
   return { lines, active: lines[0]?.key ?? 0, doctor: o.doctor_id, lab: o.lab_id ?? 0, labName: '', sent: o.sent_on, due: o.due_on,
     dueTouched: true, urgent: o.urgent, impression: o.impression, note: o.note, appt: o.appointment_id, apptTouched: false }
 }
 
+/** Что человек мог изменить: без открытой вкладки, ключей строк и срока, который подставила программа. */
+const mark = (d: Draft) => JSON.stringify([d.lines.map((l) => ({ ...l, key: 0 })), d.doctor, d.lab, d.labName, d.sent, d.dueTouched && d.due,
+  d.urgent, d.impression, d.note, d.appt])
+
 const apptLabel = (a: LinkAppt) => [`${dm(a.date)} · ${a.time}`, a.doctor, a.service].filter(Boolean).join(' · ')
 
-const lei = (b: number | null | undefined) => (b == null ? '' : String(b / 100))
-const toBani = (s: string): number | null => (s.trim() === '' ? null : Math.round(Number(s.replace(',', '.')) * 100))
+const lei = (b: number | null | undefined) => (b == null ? '' : (b / 100).toFixed(2).replace('.', ',').replace(/,00$/, ''))
 
 /** Окно заказа: новый (из плана или из списка) или открытый — тогда с шагами и историей. */
 export function OrderDialog({ form, data, planItem, busy, onClose, onCreated, onSaved, onPrint, onAct }: {
@@ -78,6 +89,7 @@ export function OrderDialog({ form, data, planItem, busy, onClose, onCreated, on
   const { leave } = useDialogLeave(ref, onClose)
   const can = data?.can ?? form.can
   const [d, setD] = useState<Draft>(() => (data ? of(data) : fresh(form, planItem)))
+  const [was] = useState(() => mark(d))
   const [field, setField] = useState('')
   const [err, setErr] = useState('')
   const [saving, setSaving] = useState(false)
@@ -115,9 +127,20 @@ export function OrderDialog({ form, data, planItem, busy, onClose, onCreated, on
     return () => ctl.abort()
   }, [d.lab, d.sent, d.dueTouched])
 
+  const dirty = !closed && !saving && mark(d) !== was
+  const close = async () => { if (!dirty || await ask({ text: T.close, ok: T.closeOk, danger: true })) leave() }
+  const sheet = async () => { if (!dirty || await ask({ text: T.print, ok: T.printOk, danger: true })) onPrint(order!.id) }
+
   async function save(print: boolean) {
     setErr('')
     setField('')
+    const wrong = can.money ? d.lines.findIndex((l) => Number.isNaN(toBani(l.price))) : -1
+    if (wrong >= 0) {
+      up({ active: d.lines[wrong]!.key })
+      setErr(T.badPrice)
+      setField(`items.${wrong}.price`)
+      return
+    }
     const body: OrderBody = {
       lab_id: typing ? null : d.lab || null,
       lab_name: typing ? d.labName.trim() : '',
@@ -130,7 +153,7 @@ export function OrderDialog({ form, data, planItem, busy, onClose, onCreated, on
       items: d.lines.map((l) => {
         const it: Item = { plan_item_id: l.plan_item_id, work: l.work.trim(), material: l.material.trim(), shade: l.shade.trim(),
           teeth: l.teeth, qty: l.qty, grp: l.grp, ...(l.id ? { id: l.id } : {}) }
-        return can.money ? { ...it, price_bani: l.price_bani ?? null } : it
+        return can.money ? { ...it, price_bani: toBani(l.price) } : it
       }),
       ...(d.apptTouched ? { appointment_id: d.appt } : {}),
     }
@@ -161,10 +184,11 @@ export function OrderDialog({ form, data, planItem, busy, onClose, onCreated, on
   const who = order ? order.patient : form.patient?.name ?? ''
   const off = closed || saving || busy
   return (
-    <dialog ref={ref} className="rg-dlg wide lb-dlg" onClose={leave} aria-label="Comandă la laborator">
+    <dialog ref={ref} className="rg-dlg wide lb-dlg" onClose={leave} aria-label="Comandă la laborator"
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); void close() } }}>
       <div className="dlg-head">
         <span><Icon name="flask" /> {order ? `Comanda nr. ${order.nr}` : 'Comandă nouă la laborator'}</span>
-        <button type="button" className="rg-x" onClick={leave} aria-label="Închide"><Icon name="close" /></button>
+        <button type="button" className="rg-x" onClick={() => { void close() }} aria-label="Închide"><Icon name="close" /></button>
       </div>
       <div className="rg-dlg-b">
         <p className="lb-who">
@@ -229,8 +253,8 @@ export function OrderDialog({ form, data, planItem, busy, onClose, onCreated, on
         {can.money && (
           <F label="Preț laborator, MDL" bad={field === `items.${idx}.price`}
             hint={`${line.qty > 1 ? 'pentru toate bucățile · ' : ''}${last ? `ultima dată la acest laborator: ${money(last.price_bani)} MDL (nr. ${last.nr})` : 'nu apare pe fișa de comandă'}`}>
-            <input className="dp-fld lb-price" inputMode="decimal" value={lei(line.price_bani)} placeholder={last ? money(last.price_bani) : '—'} disabled={closed}
-              onChange={(e) => upLine(line.key, { price_bani: toBani(e.target.value.replace(/[^\d.,]/g, '').slice(0, 9)) })} />
+            <input className="dp-fld lb-price" inputMode="decimal" value={line.price} placeholder={last ? money(last.price_bani) : '—'} disabled={closed}
+              onChange={(e) => upLine(line.key, { price: e.target.value.replace(/[^\d.,\s]/g, '').slice(0, 12) })} />
           </F>
         )}
         {!closed && (
@@ -328,7 +352,7 @@ export function OrderDialog({ form, data, planItem, busy, onClose, onCreated, on
         {err && <p className="lb-err-box" role="alert">{err}</p>}
       </div>
       <div className="rg-dlg-f">
-        {order && <button type="button" className="dp-btn" onClick={() => onPrint(order.id)}><Icon name="print" /> Fișa de comandă</button>}
+        {order && <button type="button" className="dp-btn" onClick={() => { void sheet() }}><Icon name="print" /> Fișa de comandă</button>}
         {!closed && (
           <>
             <button type="button" className="dp-btn" disabled={off} onClick={() => { void save(false) }}><Icon name="save" /> Salvează</button>

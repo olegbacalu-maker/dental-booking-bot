@@ -17,6 +17,7 @@ from .. import engine as eng
 from . import stock as cs
 from .auth import PERM_MONEY, can
 from .labels import TC_MODE_LABEL
+from .messages import msg_text
 
 LINES_MAX = 40
 REPORT_BY = ("doctor", "service", "patient", "item")
@@ -160,9 +161,11 @@ async def plan_model(me, plan_item_id: int) -> dict:
     lines = await _proposal(p, money)
     moves, live = await _plan_moves(plan_item_id)
     undone, fixed = await cs._fix_sets()
+    counts = await db.stock_last_counts()
     return {"plan": _plan_out(p), "mode": await mode(),
             "state": _state(p, lines, live, await db.stock_plan_marked(plan_item_id)),
-            "lines": lines, "moves": [cs.move_out(m, money, undone, fixed) for m in moves if m["kind"] == "consum"],
+            "lines": lines, "moves": [cs.move_out(m, money, undone, fixed, counts) for m in moves if m["kind"] == "consum"],
+            "undo_no": msg_text("stock_counted") if any(cs.counted_since(m, counts) for m in live) else "",
             "can": cs.can_map(me)}
 
 
@@ -247,6 +250,9 @@ async def skip(me, plan_item_id: int) -> None:
 async def undo(me, plan_item_id: int, why: str = "") -> int:
     p = await _plan(plan_item_id)
     _, live = await _plan_moves(plan_item_id)
+    counts = await db.stock_last_counts() if live else {}
+    if any(cs.counted_since(m, counts) for m in live):
+        raise cs.StockError("stock_counted", status=409)
     await db.stock_plan_unmark(plan_item_id)
     if not live:
         return 0
@@ -267,11 +273,16 @@ async def on_plan_status(me, item_id: int, old: str | None, new: str) -> str:
     Никогда не роняет переход: позиция уже записана, склад — следствие."""
     try:
         if old == "finalizat" and new != "finalizat":
-            return "ok_stock_tc_back" if await undo(me, item_id, "poziția din plan redeschisă") else ""
+            try:
+                return "ok_stock_tc_back" if await undo(me, item_id, "poziția din plan redeschisă") else ""
+            except cs.StockError as e:
+                return "ok_stock_tc_kept" if e.code == "stock_counted" else ""
         if new != "finalizat" or old == "finalizat":
             return ""
         m = await mode()
         if m == "fara":
+            return ""
+        if (await _plan_moves(item_id))[1]:
             return ""
         p = await _plan(item_id)
         lines = await _proposal(p, False)

@@ -66,8 +66,9 @@ def _dt(v) -> datetime | None:
 
 
 def _iso(v) -> str | None:
+    """Отметка для экрана — в поясе клиники: клиент печатает её часы как есть."""
     d = _dt(v)
-    return d.isoformat(timespec="seconds") if d else None
+    return d.astimezone(eng.TZ).isoformat(timespec="seconds") if d else None
 
 
 def _local_day(v) -> date | None:
@@ -339,7 +340,13 @@ def _fisa(r: dict) -> str | None:
     return (r.get("file_no") or "").strip() or str(r["patient_id"])
 
 
-def move_out(m: dict, money: bool, undone: set, done_by_fix: set, td: date | None = None) -> dict:
+def counted_since(m: dict, counts: dict[int, str]) -> bool:
+    """Материал пересчитан после движения: остаток уже сверен с полкой, отмена его сдвинула бы."""
+    made = _dt(m["created_at"])
+    return bool(made) and counts.get(m["item_id"], "") >= made.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def move_out(m: dict, money: bool, undone: set, done_by_fix: set, counts: dict[int, str]) -> dict:
     on = _local_day(m["at"])
     row = {
         "id": m["id"], "at": _iso(m["at"]), "on": on.isoformat() if on else None,
@@ -355,7 +362,7 @@ def move_out(m: dict, money: bool, undone: set, done_by_fix: set, td: date | Non
         "note": m["note"], "actor": m["actor"], "source": m["source"], "fixes": m["fixes"],
         "undone": m["id"] in undone,
         "undoable": (m["kind"] in _UNDOABLE and m["doc_id"] is None and m["source"] == "manual"
-                     and m["id"] not in done_by_fix),
+                     and m["id"] not in done_by_fix and not counted_since(m, counts)),
     }
     if money:
         row["cost_bani"] = m["cost_bani"]
@@ -375,9 +382,9 @@ async def item_model(me, item_id: int) -> dict:
     td, p, money = today(), await prefs(), _money(me)
     lv = (await levels([item_id]))[item_id]
     undone, fixed = await _fix_sets()
-    moves = await db.stock_moves_query(item=item_id, limit=30)
+    moves, counts = await db.stock_moves_query(item=item_id, limit=30), await db.stock_last_counts()
     out = {"item": item_row(it, lv, money, td, p),
-           "moves": [move_out(m, money, undone, fixed) for m in moves], "can": can_map(me)}
+           "moves": [move_out(m, money, undone, fixed, counts) for m in moves], "can": can_map(me)}
     if money:
         prices, fixmap = [], await db.stock_fixed()
         for m in await db.stock_moves_query(item=item_id, kind="intrare", limit=200):
@@ -415,8 +422,8 @@ async def moves_model(me, q: dict) -> dict:
                                       actor=q.get("actor") or "", supplier=num("supplier"), pid=num("pid"),
                                       limit=limit + 1)
     undone, fixed = await _fix_sets()
-    money = _money(me)
-    return {"moves": [move_out(m, money, undone, fixed) for m in rows[:limit]], "more": len(rows) > limit,
+    money, counts = _money(me), await db.stock_last_counts()
+    return {"moves": [move_out(m, money, undone, fixed, counts) for m in rows[:limit]], "more": len(rows) > limit,
             "actors": await db.stock_actors(), "can": can_map(me)}
 
 
@@ -463,6 +470,8 @@ async def doc_model(me, doc_id: int) -> dict:
     lv = await levels(list({ln["item_id"] for ln in lines}))
     out_lines = []
     for ln in lines:
+        if d["kind"] == "inventar" and d["status"] == "ciorna" and ln["item_deleted"]:
+            continue
         x = {"id": ln["id"], "item_id": ln["item_id"], "item": ln["item_name"] or "", "unit": ln["unit"] or "",
              "pack_qty_milli": ln["pack_qty_milli"], "qty_milli": ln["qty_milli"], "lot": ln["lot"],
              "exp_on": ln["expiry"], "note": ln["note"]}
@@ -626,6 +635,8 @@ async def delete_item(me, item_id: int) -> None:
     if it is None:
         raise StockError("stock_item_gone", status=404)
     if not await db.stock_item_delete(item_id, who(me)[0]):
+        if not it["moves"] and await db.stock_drafted([item_id]):
+            raise StockError("stock_in_draft", status=409)
         raise StockError("stock_has_moves", status=409)
 
 
@@ -737,6 +748,8 @@ async def undo_move(me, mid: int, body: dict) -> None:
     if (m["kind"] not in _UNDOABLE or m["doc_id"] is not None or m["source"] != "manual"
             or mid in await db.stock_fixed()):
         raise StockError("stock_no_undo", status=409)
+    if counted_since(m, await db.stock_last_counts()):
+        raise StockError("stock_counted", status=409)
     actor, aid = who(me)
     await db.stock_move_add({
         "kind": "corectie", "item_id": m["item_id"], "item_name": m["item_name"], "qty_milli": -m["qty_milli"],
@@ -770,6 +783,8 @@ async def _lines_in(raw, kind: str, money: bool, old: dict[int, dict]) -> list:
         if lid is not None and (not isinstance(lid, int) or lid not in old):
             raise StockError("stock_bad", "lines")
         iid = x.get("item_id")
+        if kind == "inventar" and lid is not None and iid == old[lid]["item_id"] and iid not in items:
+            continue
         if not isinstance(iid, int) or iid not in items:
             raise StockError("stock_bad", "lines")
         if not items[iid]["active"] and (lid is None or old[lid]["item_id"] != iid):
@@ -888,6 +903,8 @@ async def close_doc(me, doc_id: int) -> str:
         for ln in lines:
             if not ln["qty_milli"]:
                 continue
+            if ln["item_deleted"]:
+                raise StockError("stock_line_gone", "lines", 409)
             moves.append({**base, "at": at, "kind": "intrare", "item_id": ln["item_id"],
                           "item_name": ln["item_name"], "qty_milli": ln["qty_milli"], "cost_bani": ln["cost_bani"],
                           "line_id": ln["id"], "lot": ln["lot"], "expiry": ln["expiry"], "note": ln["note"]})
@@ -901,7 +918,7 @@ async def close_doc(me, doc_id: int) -> str:
     else:
         lv = await levels(list({ln["item_id"] for ln in lines}))
         for ln in lines:
-            if ln["qty_milli"] is None:
+            if ln["qty_milli"] is None or ln["item_deleted"]:
                 continue
             cur = lv[ln["item_id"]]
             prog[ln["id"]] = cur["qty_milli"]
@@ -996,9 +1013,9 @@ async def unorder(item_id: int) -> None:
 
 # ---------- лист «De cumpărat» ----------
 
-def parse_pick(q: str) -> dict[int, int] | None:
-    """`q=12:3,15:1` — материал:упаковок, отмеченное на экране. None — весь список."""
-    if not q:
+def parse_pick(q: str | None) -> dict[int, int] | None:
+    """`q=12:3,15:1` — материал:упаковок, отмеченное на экране; пусто — ничего. None — весь список."""
+    if q is None:
         return None
     out = {}
     for part in q.split(","):
@@ -1017,13 +1034,14 @@ async def buy_sheet(me, pick: dict[int, int] | None) -> dict:
             if pick is not None:
                 if r["item_id"] not in pick:
                     continue
-                r = {**r, "buy_packs": pick[r["item_id"]]}
-                if "est_bani" in r:
-                    r["est_bani"] = None
+                packs = pick[r["item_id"]]
+                if r.get("est_bani") is not None:
+                    r = {**r, "est_bani": round(r["est_bani"] * packs / r["buy_packs"])}
+                r = {**r, "buy_packs": packs}
             rows.append(r)
         if rows:
             groups.append({**g, "rows": rows})
-    return {"today": model["today"], "groups": groups, "money": _money(me), "clinic": eng.CLINIC_NAME}
+    return {"today": model["today"], "groups": groups, "picked": pick is not None, "money": _money(me), "clinic": eng.CLINIC_NAME}
 
 
 # ---------- Excel движений за месяц ----------

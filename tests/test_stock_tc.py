@@ -9,10 +9,11 @@
 import json
 import sqlite3
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from harness import BOT, Client, Clock, Result, Server, TZ, add_appt, new_patient, panel_live
 from test_api import NO_KEY
+from test_stock import _count
 
 sys.path.insert(0, str(BOT))
 from app import db as appdb  # noqa: E402
@@ -191,6 +192,34 @@ def suite_confirm(res: Result) -> None:
         res.check("не finalizat — consume 409 stock_tc_open", (_to(c, pid, iid, "in_lucru"), c.post_json(
             f"/api/stock/plan/{iid}/consume", {"lines": []}).msg), ("", "stock_tc_open"))
         res.check("журнал только дописывался", _sql(s, "SELECT COUNT(*) = MAX(id) FROM stock_moves")[0][0], 1)
+
+
+def suite_reopen_counted(res: Result) -> None:
+    """Материалы позиции посчитаны инвентаризацией: «Redeschide» проходит, на склад ничего не возвращается."""
+    with Clock(AT) as clock, Server() as s:
+        c = Client(s.url).login()
+        glv, _, _, _ = _setup(c)
+        pid = new_patient(c, "Ion Inventar", "069500101")
+        iid = _plan(c, s, pid)
+        _to(c, pid, iid, "in_lucru")
+        _to(c, pid, iid, "finalizat")
+        _ok(c.post_json(f"/api/stock/plan/{iid}/consume", {"lines": [{"item_id": glv, "qty_milli": 2000}]}),
+            "ok_stock_tc_consume")
+        before = _get(c, f"/api/stock/plan/{iid}").get("undo_no")
+        clock.set(AT + timedelta(hours=1))
+        _count(c, {glv: 5000})
+        clock.set(AT + timedelta(hours=2))
+        res.check("причина отказа известна до вопроса: до инвентаризации пусто, после — слова отказа",
+                  (before, _get(c, f"/api/stock/plan/{iid}").get("undo_no")), ("", "După această scoatere a fost o inventariere — corectați prin inventariere, "
+                                        "nu prin anulare"))
+        r = c.post_json(f"/api/stock/plan/{iid}/undo", {})
+        res.check("«Anulează materialele» — отказ словами, остаток как на полке", (r.status, r.msg, _stock(c, glv)),
+                  (409, "stock_counted", 5000))
+        res.check("«Redeschide»: позиция открыта, склад прежний, об этом сказано",
+                  (_to(c, pid, iid, "in_lucru"), _stock(c, glv)), ("ok_stock_tc_kept", 5000))
+        res.check("снова finalizat: материалы уже списаны, второй раз не спрашивает и не списывает",
+                  (_to(c, pid, iid, "finalizat"), _get(c, f"/api/stock/plan/{iid}")["state"],
+                   _get(c, f"/api/stock/plan-pending?pid={pid}")["rows"], _stock(c, glv)), ("", "done", [], 5000))
 
 
 def suite_auto(res: Result) -> None:

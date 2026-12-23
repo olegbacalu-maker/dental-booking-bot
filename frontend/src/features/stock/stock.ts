@@ -190,6 +190,8 @@ export interface PlanProposal {
   state: PlanState
   lines: PropLine[]
   moves: Move[]
+  /** почему списанное уже не вернуть; пусто — можно */
+  undo_no: string
   can: Can
 }
 
@@ -331,11 +333,6 @@ export function parseQty(s: string): number {
   const t = s.trim().replace(/\s/g, '').replace(',', '.')
   if (!t || !/^-?\d*\.?\d+$/.test(t)) return NaN
   return Math.round(Number(t) * 1000)
-}
-export function parseLei(s: string): number {
-  const t = s.trim().replace(/\s/g, '').replace(',', '.')
-  if (!t || !/^\d*\.?\d+$/.test(t)) return NaN
-  return Math.round(Number(t) * 100)
 }
 export const leiInput = (bani: number | null | undefined) => (bani == null ? '' : nf(2).format(bani / 100).replace(/\./g, ''))
 export function dmy(s: string | null | undefined): string {

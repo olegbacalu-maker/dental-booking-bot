@@ -158,6 +158,20 @@ describe('PlanTemplatesTab — вкладка «Plan de tratament»', () => {
     ] } } })
   })
 
+  it('цена с копейками не превращается в другую сумму: «12,50» остаётся на экране, сохранение отказывает словами', async () => {
+    serve()
+    open()
+    await screen.findByLabelText('Nume')
+    fireEvent.change(price(1), { target: { value: '12,50' } })
+    expect(price(1).value).toBe('12,50')
+    fireEvent.click(saveBtn())
+    expect(await screen.findByText('Prețul se scrie în lei întregi, de exemplu 1800.')).toBeTruthy()
+    expect(price(1).getAttribute('aria-invalid')).toBe('true')
+    expect(post).not.toHaveBeenCalled()
+    fireEvent.change(price(1), { target: { value: '1.800' } })
+    expect(price(1).value).toBe('1800')
+  })
+
   it('новый шаблон и копия: уходят в `new`, после записи выбран созданный', async () => {
     serve()
     const made = { id: 'pt3', name: 'Implant + coroană (copie)', note: 'pentru molari', rows: IMPLANT.rows }

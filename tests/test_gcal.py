@@ -227,6 +227,67 @@ def suite_load(res: Result) -> None:
                    if x["title"].startswith("Balan")], ["gone"])
 
 
+def suite_two_files(res: Result) -> None:
+    """Два календаря врачей с одной общей встречей: файл второго не убирает события первого."""
+    def rusu(*uids):
+        return cal([ev(u, 3 + i, "09:00", 30, f"Rusu pacient {u}") for i, u in enumerate(uids)]
+                   + [ev("comun", 8, "13:00", 60, "Ședință comună")], "Dr. Rusu")
+    munt = cal([ev("m1", 3, "10:00", 30, "Munteanu pacient m1"), ev("comun", 8, "13:00", 60, "Ședință comună")],
+               "Dr. Munteanu")
+    with Server() as s:
+        c = Client(s.url).login()
+        def todo():
+            return sorted(x["title"] for x in rows(listing(c)))
+        everyone = ["Munteanu pacient m1", "Rusu pacient r1", "Rusu pacient r2", "Ședință comună"]
+        loaded(res, c, rusu("r1", "r2"), "календарь Rusu")
+        got = loaded(res, c, munt, "календарь Munteanu")
+        res.check("второй календарь никого не убрал", (got["gone"], todo()), (0, everyone))
+        res.check("источников два", sorted(x["name"] for x in listing(c)["sources"]), ["Dr. Munteanu", "Dr. Rusu"])
+        got = loaded(res, c, rusu("r1"), "календарь Rusu без r2")
+        res.check("пропало только событие самого Rusu", (got["gone"], todo()),
+                  (1, [x for x in everyone if x != "Rusu pacient r2"]))
+        # как оставляла 2.33.0: строки Rusu слиты в источник Munteanu и помечены пропавшими
+        con = sqlite3.connect(str(s.dir / "dental.db"))
+        con.execute("UPDATE gcal_events SET source_id = (SELECT id FROM gcal_sources WHERE name = 'Dr. Munteanu')")
+        con.execute("UPDATE gcal_events SET state = 'omis', why = 'gone', gstatus = 'gone' WHERE title LIKE 'Rusu%'")
+        con.commit()
+        con.close()
+        loaded(res, c, rusu("r1", "r2"), "Rusu заново")
+        res.check("файл Rusu ещё раз возвращает его события, Munteanu на месте", todo(), everyone)
+        loaded(res, c, munt, "Munteanu заново")
+        res.check("и следующий файл Munteanu их не забирает", todo(), everyone)
+
+
+def suite_no_uid(res: Result) -> None:
+    """События без UID и с одинаковым UID видны все и переживают повторную загрузку."""
+    def bare(n, hhmm, title):
+        return "\r\n".join(x for x in ev("x", n, hhmm, 30, title).split("\r\n") if not x.startswith("UID:"))
+    raw = cal([bare(3, "09:00", "Fara unu"), bare(3, "10:00", "Fara doi"), bare(3, "11:00", "Fara trei"),
+               bare(3, "11:00", "Fara trei"),
+               ev("rep", 4, "09:00", 30, "Rep unu"), ev("rep", 4, "10:00", 30, "Rep doi"),
+               ev("rep", 4, "11:00", 30, "Rep trei"), ev("rep", 4, "09:00", 30, "Rep unu")])
+    with Server() as s:
+        c = Client(s.url).login()
+        def seen():
+            return (sorted(x["title"] for x in rows(listing(c))),
+                    sorted(x["title"] for x in rows(listing(c, "nerecunoscut"))))
+        loaded(res, c, raw, "без UID")
+        want = (["Rep unu"], ["Fara doi", "Fara trei", "Fara unu", "Rep doi", "Rep trei"])
+        res.check("видны все, точная копия — один раз", seen(), want)
+        got = loaded(res, c, raw, "ещё раз")
+        res.check("повторная загрузка того же файла ничего не меняет", (got["gone"], seen()), (0, want))
+        eid = row(c, "Fara doi", "nerecunoscut")["id"]
+        r = c.post_json(f"/api/gcal/events/{eid}/move", move_body(3, "10:00", "Doi Pacient", "069000111"))
+        res.check("перенос руками", r.msg, "ok")
+        # строка 2.33.0: ключ события без UID был пустым
+        con = sqlite3.connect(str(s.dir / "dental.db"))
+        con.execute("UPDATE gcal_events SET ext_key = '' WHERE id = ?", (eid,))
+        con.commit()
+        con.close()
+        loaded(res, c, raw, "после переноса")
+        res.check("перенесённое не вернулось новым", seen()[1], [x for x in want[1] if x != "Fara doi"])
+
+
 def suite_move(res: Result) -> None:
     with Server() as s:
         c = Client(s.url).login()

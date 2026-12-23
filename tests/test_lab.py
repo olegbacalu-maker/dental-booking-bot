@@ -459,6 +459,14 @@ def suite_lists(res: Result) -> None:
         res.check("поиск без диакритики и регистра", [x["id"] for x in _get(c, "/api/lab?f=toate&q=elena%20cara")["orders"]],
                   [o_ready])
         res.check("поиск по № заказа", len(_get(c, f"/api/lab?f=toate&q={rows[o_late]['nr']}")["orders"]) >= 1, True)
+        art = _lab(c, "ArtDent", days=3)
+        o_art, _ = _order(c, late_p, art)
+        got = {q: (lambda x: (x["counts"]["lucru"], x["counts"]["ridicat"], x["counts"]["toate"], len(x["orders"]), x["total"]))(
+            _get(c, "/api/lab?" + q)) for q in ("", f"lab={lid}", f"lab={art}", "q=elena", "q=nimeni")}
+        res.check("числа меню — по выбранной лаборатории и поиску; total — все заказы", got,
+                  {"": (4, 1, 4, 4, 4), f"lab={lid}": (3, 1, 3, 3, 4), f"lab={art}": (1, 0, 1, 1, 4),
+                   "q=elena": (1, 1, 1, 1, 4), "q=nimeni": (0, 0, 0, 0, 4)})
+        c.post_json(f"/api/lab/order/{o_art}/step", {"to": "primit"})
         res.check("отдельной двери плашки нет — она в конверте панели", c.get("/api/lab/dash").status, 404)
         d = panel_live(c)["lab"]
         res.check("плашка в конверте: опоздание и готовая",
@@ -660,6 +668,10 @@ def suite_rights(res: Result) -> None:
              "price_bani": 150000}]}).msg, "ok_lab_save")
         o_boss = _get(boss, f"/api/lab/order/{oid}")["order"]
         o_ana = _get(ana, f"/api/lab/order/{oid}")["order"]
+        ev = {who: [(e["kind"], e["note"]) for e in o["events"] if e["kind"] == "pret"] for who, o in (("boss", o_boss), ("ana", o_ana))}
+        res.check("смена цены в истории: директору — с суммами, регистратуре — шаг без сумм", ev,
+                  {"boss": [("pret", "0 lei › 1500 lei")], "ana": [("pret", "")]})
+        res.ok("врачу сумм в заказе нет нигде", "1500" not in med.get(f"/api/lab/order/{oid}").body, "")
         res.check("директор видит цену и сумму", (o_boss["items"][0]["price_bani"], o_boss["total_bani"]), (150000, 150000))
         res.check("регистратура цены не видит", ("price_bani" in o_ana["items"][0], "total_bani" in o_ana), (False, False))
         res.check("подсказка прошлой цены — только директору",
@@ -779,6 +791,7 @@ def suite_195(res: Result) -> None:
         pid = new_patient(c, "Pavel Lungu", "069100700")
         lid = _lab(c, "Dental Lab Prim")
         oid, _ = _order(c, pid, lid, note="Indicații")
+        c.post_json(f"/api/lab/order/{oid}", {"items": [{"work": "Coroană", "price_bani": 98700}]})
         c.post_json(f"/api/lab/order/{oid}/cancel", {"why": "amânat"})
         r = c.get(f"/admin/patient/{pid}/export")
         z = zipfile.ZipFile(io.BytesIO(r.raw))
@@ -787,6 +800,8 @@ def suite_195(res: Result) -> None:
         res.check("машинная копия: заказ словами, без цены",
                   (lab[0].get("nr"), lab[0].get("stare"), lab[0].get("laborator"), "price_bani" in json.dumps(lab)),
                   (1, "Anulat", "Dental Lab Prim", False))
+        res.check("…и в истории смена цены — шаг без сумм",
+                  [x["nota"] for x in lab[0]["istoric"] if x["pas"] == "Preț schimbat"], [""])
         html = z.read("fisa-pacient.html").decode("utf-8")
         res.ok("читаемая копия — раздел заказов", "Comenzi la laboratorul dentar (1)" in html, "")
         res.check("отменённый заказ тоже держит фишу — обезличивание, не удаление",

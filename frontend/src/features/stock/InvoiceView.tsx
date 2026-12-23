@@ -3,15 +3,17 @@ import { useSearchParams } from 'react-router'
 import { ask } from '../../components/confirm'
 import { Icon } from '../../components/Icon'
 import { asApiError } from '../../services/api'
+import { toBani } from '../../utils/money'
 import { ItemDialog } from './ItemDialog'
 import {
-  dmy, lei, leiInput, num, packWord, parseLei, parseQty, stockApi,
+  dmy, lei, leiInput, num, packWord, parseQty, stockApi,
   type Doc, type DocData, type DocsData, type Item, type LineIn, type ListData,
 } from './stock'
 import { Empty, F } from './parts'
 import { useStockCtx } from './StockScreen'
 
 interface Row { id?: number; item_id: number; packs: string; sum: string; exp_on: string; lot: string }
+const BAD_SUM = { field: 'sum', text: 'Suma — un număr, ex. 1680 sau 1680,50.' }
 const EMPTY: Row = { item_id: 0, packs: '', sum: '', exp_on: '', lot: '' }
 
 /** Приход по накладной: список и редактор черновика (адрес `?v=intrari&doc=`). */
@@ -91,19 +93,21 @@ function Form({ doc, list, onDone, reload }: { doc: Doc | null; list: ListData; 
   const up = (i: number, p: Partial<Row>) => { setRows((ls) => ls.map((l, j) => (j === i ? { ...l, ...p } : l))); setBad(null) }
   const filled = rows.filter((l) => l.item_id)
   const qtyOf = (r: Row) => { const it = itemOf(r.item_id); const p = parseQty(r.packs); return it && p > 0 ? Math.round((p / 1000) * it.pack_qty_milli) : null }
-  const total = filled.reduce((s, l) => s + (Number.isNaN(parseLei(l.sum)) ? 0 : parseLei(l.sum)), 0)
+  const total = filled.reduce((s, l) => s + (toBani(l.sum) || 0), 0)
+  const badSum = money && filled.some((r) => Number.isNaN(toBani(r.sum)))
   const editSums = ro && sumsMode
 
   function body() {
     const lines: LineIn[] = filled.map((r) => ({
       ...(r.id ? { id: r.id } : {}), item_id: r.item_id, qty_milli: qtyOf(r), lot: r.lot.trim(), exp_on: r.exp_on || null,
-      ...(money ? { cost_bani: r.sum.trim() && !Number.isNaN(parseLei(r.sum)) ? parseLei(r.sum) : null } : {}),
+      ...(money ? { cost_bani: toBani(r.sum) } : {}),
     }))
     const sup = newSup?.name.trim()
       ? { supplier_name: newSup.name.trim(), supplier_idno: newSup.idno.trim() } : { supplier_id: supplier || null }
     return { nr: nr.trim(), doc_date: date, ...sup, lines }
   }
   async function run(final: boolean) {
+    if (badSum) { setBad(BAD_SUM); return }
     if (final) {
       if (!supplier && !newSup?.name.trim()) { setBad({ field: 'supplier_id', text: 'Alegeți furnizorul.' }); return }
       if (!nr.trim()) { setBad({ field: 'nr', text: 'Scrieți numărul de pe factură.' }); return }
@@ -141,8 +145,8 @@ function Form({ doc, list, onDone, reload }: { doc: Doc | null; list: ListData; 
     } catch (e) { setBad({ field: '', text: asApiError(e).text || 'Nu s-a șters.' }) }
   }
   async function saveSums() {
-    const lines = rows.filter((r) => r.id && r.sum.trim()).map((r) => ({ id: r.id!, cost_bani: parseLei(r.sum) }))
-    if (lines.some((l) => Number.isNaN(l.cost_bani))) { setBad({ field: 'lines', text: 'Suma — un număr, ex. 1680 sau 1680,50.' }); return }
+    if (badSum) { setBad(BAD_SUM); return }
+    const lines = rows.filter((r) => r.id && r.sum.trim()).map((r) => ({ id: r.id!, cost_bani: toBani(r.sum)! }))
     setBusy(true)
     try {
       await stockApi.sums(docId, lines)
@@ -210,8 +214,8 @@ function Form({ doc, list, onDone, reload }: { doc: Doc | null; list: ListData; 
                 const line = lineOf(r)
                 const qty = qtyOf(r) ?? line?.qty_milli ?? null
                 const unit = it?.unit ?? line?.unit ?? ''
-                const sum = parseLei(r.sum)
-                const unitPrice = qty && !Number.isNaN(sum) ? Math.round(sum / (qty / 1000)) : line?.unit_bani ?? 0
+                const sum = toBani(r.sum)
+                const unitPrice = qty && sum !== null && !Number.isNaN(sum) ? Math.round(sum / (qty / 1000)) : line?.unit_bani ?? 0
                 const avg = line?.avg_bani ?? it?.avg_bani ?? 0
                 const jump = unitPrice && avg && unitPrice > avg * 1.15 ? Math.round((unitPrice / avg - 1) * 100) : 0
                 return (
@@ -232,8 +236,8 @@ function Form({ doc, list, onDone, reload }: { doc: Doc | null; list: ListData; 
                         aria-label={`Ambalaje, rândul ${i + 1}`} onChange={(e) => up(i, { packs: e.target.value })} />{it && <small className="st-mute">× {packWord(it)}</small>}</span>
                     )}</td>
                     <td className="num">{qty ? <b>+{num(qty)} {unit}</b> : <span className="st-mute">—</span>}</td>
-                    {money && <td>{ro && !editSums ? (r.sum ? lei(parseLei(r.sum)) : <span className="st-warnt">fără sumă</span>) : (
-                      <input className="dp-fld st-n" inputMode="decimal" value={r.sum} placeholder="0,00" aria-label={`Suma, rândul ${i + 1}`} onChange={(e) => up(i, { sum: e.target.value })} />
+                    {money && <td>{ro && !editSums ? (r.sum ? lei(toBani(r.sum) || 0) : <span className="st-warnt">fără sumă</span>) : (
+                      <input className={`dp-fld st-n${b('sum') && Number.isNaN(sum) ? ' st-badf' : ''}`} inputMode="decimal" value={r.sum} placeholder="0,00" aria-label={`Suma, rândul ${i + 1}`} onChange={(e) => up(i, { sum: e.target.value })} />
                     )}</td>}
                     {money && <td className="num">{unitPrice ? <>{lei(unitPrice)}{jump ? <small className="st-warnt">+{jump}% față de medie</small> : null}</> : <span className="st-mute">—</span>}</td>}
                     <td>{it?.track_expiry || r.exp_on ? (ro ? dmy(r.exp_on) : <input className="dp-fld st-date" type="date" value={r.exp_on} aria-label={`Termen, rândul ${i + 1}`} onChange={(e) => up(i, { exp_on: e.target.value })} />) : <span className="st-mute">—</span>}</td>

@@ -70,11 +70,12 @@ export const W = {
   hBatch: 'din listă',
   hUndone: 'anulată',
   hRemoved: '{n} șterse',
+  hUnlinked: '{n} dezlegate de Google',
   hHint: 'Anularea șterge din jurnal doar programările pe care nu le-a schimbat nimeni (ora, medicul, starea, plata, fișa de '
-    + 'tratament, SMS trimis) și fișele noi rămase goale. Evenimentele revin în «De mutat» și nu se mai mută singure.',
+    + 'tratament, SMS trimis) și fișele noi rămase goale. Programările care erau deja în jurnal rămân. Evenimentele revin în «De mutat» și nu se mai mută singure.',
   hEmpty: 'Încă nu s-a mutat nimic deodată.',
   undoAsk: 'Anulați mutarea din {when}? Se șterg din jurnal {n}, dacă nu le-a schimbat nimeni, și fișele noi rămase goale. '
-    + 'Evenimentele revin în «De mutat» și nu se mai mută singure.',
+    + 'Programările care erau deja în jurnal rămân. Evenimentele revin în «De mutat» și nu se mai mută singure.',
   stayPill: 'nu se mută singur: {why}',
   autoPill: 'mutat automat',
   follow: 'Mută și programarea',
@@ -421,7 +422,7 @@ export function HistoryDialog({ open, moves, can, busy, onUndo, onClose }: Histo
                   <span><b>{m.when}</b> · {m.how === 'auto' ? W.hAuto : `${m.by}, ${W.hBatch}`}</span>
                   <small>
                     {cnt(m.n, W.apptN)}{m.fresh ? `, ${cnt(m.fresh, W.freshN)}` : ''}
-                    {m.undone ? ` · ${W.hUndone}: ${W.hRemoved.replace('{n}', String(m.undone.removed))}` : ''}
+                    {m.undone ? ` · ${W.hUndone}: ${undoneText(m.undone)}` : ''}
                   </small>
                 </span>
                 {m.undone ? <span className="rc-pill grey">{W.hUndone}</span> : can ? (
@@ -437,6 +438,11 @@ export function HistoryDialog({ open, moves, can, busy, onUndo, onClose }: Histo
       </div>
     </dialog>
   )
+}
+
+function undoneText(u: NonNullable<GcalMove['undone']>): string {
+  const off = W.hRemoved.replace('{n}', String(u.removed))
+  return u.unlinked ? `${off}, ${W.hUnlinked.replace('{n}', String(u.unlinked))}` : off
 }
 
 export function undoAsk(m: GcalMove): string {

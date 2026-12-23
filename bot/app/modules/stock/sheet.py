@@ -60,8 +60,9 @@ def _group(g: dict, money: bool) -> str:
 
 def render(d: dict, back: str) -> str:
     day = date.fromisoformat(d["today"]).strftime("%d.%m.%Y")
-    body = "".join(_group(g, d["money"]) for g in d["groups"]) or \
-        "<p class='empty'>Nu este nimic de cumpărat: toate materialele sunt peste prag.</p>"
+    empty = ("Nu este bifat niciun material." if d["picked"]
+             else "Nu este nimic de cumpărat: toate materialele sunt peste prag.")
+    body = "".join(_group(g, d["money"]) for g in d["groups"]) or f"<p class='empty'>{empty}</p>"
     return f"""<!doctype html><html lang="ro"><head><meta charset="utf-8">
 <title>De cumpărat — {_e(day)}</title>
 <style>{_CSS}{theme.PRINT_PAGE_CSS}</style></head><body>

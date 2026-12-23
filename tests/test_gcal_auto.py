@@ -5,6 +5,7 @@
 файлом лицензии. Журнал, фиши, летопись и метка SMS читаются из базы набора (`sql`)."""
 from __future__ import annotations
 
+import contextlib
 import json
 import pathlib
 import sqlite3
@@ -17,6 +18,11 @@ from test_gcal import _day, cal, ev, listing, rows, sql, upload
 from test_gcal_link import CAL, MAIN, client_file, env, google, login, put_license, wait_until
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "bot" / "app" / "modules" / "schedule" / "gcal_auto.py"
+
+# отпечаток записи, каким его ставит перенос (`db/pimport._APPT_SIG`)
+SIG = ("(status || '|' || starts_at || '|' || COALESCE(duration_min, '') || '|' || COALESCE(doctor_id, '') || '|' "
+       "|| COALESCE(service_id, '') || '|' || COALESCE(room_id, '') || '|' || COALESCE(comment, '') || '|' "
+       "|| COALESCE(waiting_at, '') || '|' || COALESCE(arrived_at, '') || '|' || COALESCE(patient_id, ''))")
 
 
 def _j(r) -> dict:
@@ -472,6 +478,158 @@ def suite_undo(res: Result) -> None:
     finally:
         g.close()
         _rmtree_settled(work)
+
+
+@contextlib.contextmanager
+def _box(res: Result, tag: str, events: list):
+    """Программа с подключённым поддельным Google и фишами `seed`."""
+    g = stand(events)
+    work = pathlib.Path(tempfile.mkdtemp(prefix="dp_gauto_"))
+    try:
+        client = client_file(work)
+        d = work / "data"
+        d.mkdir()
+        put_license(d, 1, 30)
+        with Server(dir_=d, env=env(g, client)) as s:
+            c = Client(s.url).login()
+            seed(c)
+            connect(res, s, c, g, tag)
+            yield g, s, c
+    finally:
+        g.close()
+        _rmtree_settled(work)
+
+
+def suite_undo_linked(res: Result) -> None:
+    """Пачка привязала событие к записи, заведённой руками: отмена снимает связь, запись остаётся."""
+    with _box(res, "связь", []) as (g, s, c):
+        for name, phone, hhmm in (("Ursu Mihai", "079222333", "10:00"), ("Grosu Ion", "069800900", "11:00")):
+            r = c.post_json("/api/schedule/appointments", {"date": _day(4), "time": hhmm, "doctor": "d2",
+                                                           "service": "consult", "name": name, "phone": phone})
+            res.check(f"засев: запись {name} руками", r.msg, "ok")
+        g.events[CAL] = [gev("k1", 4, "10:00", 30, "Ursu Mihai 079222333 dr Doi"),
+                         gev("k2", 4, "11:00", 30, "Grosu Ion 069800900 dr Doi"),
+                         gev("k3", 4, "12:00", 30, "Lungu Petru 069111222 - dr Doi")]
+        c.post_json("/api/gcal/google/check", {})
+        got = _j(run(c, preview(c)))["data"]["batch"]
+        res.check("пачка: две связи и одна новая запись", (got["n"], got["fresh"]), (3, 1))
+        # Grosu — как привязывала 2.33.0: отпечаток записи и давняя запись, другой метки нет
+        write(s, "UPDATE appointments SET created_at = '2026-01-05T08:00:00+00:00' WHERE id = ?",
+              appts(s, "Grosu Ion")[0][0])
+        write(s, f"UPDATE gcal_events SET appt_sig = (SELECT {SIG} FROM appointments WHERE id = appt_id) "
+                 "WHERE appt_id = ?", appts(s, "Grosu Ion")[0][0])
+        r = c.post_json("/api/gcal/moves/undo", {"key": got["key"]})
+        u = _j(r)["data"]["undo"]
+        res.check("отмена: заведённые руками записи на месте, созданная пачкой снята",
+                  (r.msg, len(appts(s, "Ursu Mihai")), len(appts(s, "Grosu Ion")), len(appts(s, "Lungu Petru"))),
+                  ("gc_a_undone", 1, 1, 0))
+        res.check("ответ: снята одна, развязаны две, осталось ноль",
+                  (u["removed"], u.get("unlinked"), u["kept"]), (1, 2, 0))
+        res.check("связей с журналом нет, все три — в «De mutat» решением человека",
+                  (sql(s, "SELECT COUNT(*) FROM gcal_events WHERE appt_id IS NOT NULL")[0][0],
+                   sorted((v["auto"]["why"] or {}).get("code") for v in rows(listing(c)))),
+                  (0, ["a_hand"] * 3))
+
+
+def suite_family(res: Result) -> None:
+    """Двое новых с одним номером в одной пачке — как по одному: второй ждёт человека."""
+    events = [gev("m1", 3, "09:00", 30, "Lungu Petru 069111222 - dr Doi"),
+              gev("m2", 3, "10:00", 30, "Lungu Daria 069111222 - dr Doi"),
+              gev("m3", 4, "09:00", 30, "Lungu Petru 069111222 - dr Doi"),
+              gev("m4", 4, "10:00", 30, "Lungu Petru 069333444 - dr Doi")]
+    for auto in (False, True):
+        tag = "семья, автоперенос" if auto else "семья, пачка"
+        with _box(res, tag, events) as (g, s, c):
+            pv = preview(c, auto=auto)
+            stay = {x["title"]: x["why"] for x in pv["stay"]}
+            res.check(f"{tag}: второй человек номера остаётся с именем первого",
+                      stay.get("Lungu Daria 069111222 - dr Doi"),
+                      {"code": "a_other", "text": "telefonul este al fișei Lungu Petru"})
+            res.check(f"{tag}: тёзка с другим номером остаётся",
+                      stay.get("Lungu Petru 069333444 - dr Doi", {}).get("code"), "a_name_phone")
+            run(c, pv, auto=auto)
+            if auto:
+                c.post_json("/api/gcal/google/check", {})
+            res.check(f"{tag}: у первого оба его визита, фиша одна",
+                      (len(appts(s, "Lungu Petru")),
+                       sql(s, "SELECT COUNT(*) FROM patients WHERE name LIKE 'Lungu %'")[0][0]), (2, 1))
+
+
+def suite_undo_none(res: Result) -> None:
+    """Снимать нечего: ответ говорит, что всё осталось, и мутация не числится отменённой."""
+    with _box(res, "нечего снимать", [gev("z1", 3, "10:00", 30, "Rotaru Ana 079555111 Dr. Trei")]) as (g, s, c):
+        key = _j(run(c, preview(c)))["data"]["batch"]["key"]
+        aid = appts(s, "Rotaru Ana")[0][0]
+        c.post_json(f"/api/schedule/appointments/{aid}/comment", {"comment": "vine cu mama"})
+        r = c.post_json("/api/gcal/moves/undo", {"key": key})
+        res.check("ответ — предупреждение, не «anulată»", (r.status, r.msg, _j(r).get("tone")),
+                  (200, "gc_a_undo_none", "warn"))
+        res.check("запись на месте, в истории мутация не отменена",
+                  (len(appts(s, "Rotaru Ana")), listing(c)["automove"]["moves"][0]["undone"]), (1, None))
+        c.post_json(f"/api/schedule/appointments/{aid}/comment",
+                    {"comment": "Google: Rotaru Ana 079555111 Dr. Trei"})
+        r = c.post_json("/api/gcal/moves/undo", {"key": key})
+        res.check("запись снова как после переноса — отмена проходит", (r.msg, appts(s, "Rotaru Ana")),
+                  ("gc_a_undone", []))
+
+
+def suite_follow_whole(res: Result) -> None:
+    """«Mută și programarea» — час и длина вместе: отказ не оставляет визит на полпути."""
+    with _box(res, "следом", [gev("f1", 3, "10:00", 30, "Rotaru Ana 079555111 Dr. Trei")]) as (g, s, c):
+        run(c, preview(c))
+        r = c.post_json("/api/schedule/appointments", {"date": _day(3), "time": "11:30", "doctor": "d3",
+                                                       "service": "consult", "name": "Jurnal Ion",
+                                                       "phone": "069500600"})
+        res.check("сосед в 11:30", r.msg, "ok")
+        was = appts(s, "Rotaru Ana")[0]
+        g.events[CAL] = [gev("f1", 3, "11:00", 60, "Rotaru Ana 079555111 Dr. Trei")]
+        c.post_json("/api/gcal/google/check", {})
+        eid = rows(listing(c, "schimbat"))[0]["id"]
+        r = c.post_json(f"/api/gcal/events/{eid}/follow", {})
+        now = appts(s, "Rotaru Ana")[0]
+        res.check("места на новую длину нет — отказ, визит на прежнем часе и длине",
+                  (r.status, r.msg, now[2:4]), (409, "conflict", was[2:4]))
+        g.events[CAL] = [gev("f1", 3, "13:00", 60, "Rotaru Ana 079555111 Dr. Trei")]
+        c.post_json("/api/gcal/google/check", {})
+        r = c.post_json(f"/api/gcal/events/{eid}/follow", {})
+        now = appts(s, "Rotaru Ana")[0]
+        res.check("место есть — новый час и новая длина", (r.msg, datetime.fromisoformat(now[2]).astimezone(TZ)
+                                                          .strftime("%H:%M"), now[3]), ("gc_a_followed", "13:00", 60))
+        res.check("летопись называет и перенос, и длину", {k for (k,) in sql(
+            s, "SELECT kind FROM activity WHERE kind IN ('appt_move', 'appt_duration')")},
+            {"appt_move", "appt_duration"})
+        g.events[CAL] = [gev("f1", 3, "14:00", 30, "Rotaru Ana 079555111 Dr. Trei")]
+        c.post_json("/api/gcal/google/check", {})
+        r = c.post_json(f"/api/gcal/events/{eid}/follow", {})
+        res.check("короче — тоже вместе с часом", (r.msg, appts(s, "Rotaru Ana")[0][3]), ("gc_a_followed", 30))
+        g.events[CAL] = [gev("f1", 3, "20:00", 240, "Rotaru Ana 079555111 Dr. Trei")]
+        c.post_json("/api/gcal/google/check", {})
+        was = appts(s, "Rotaru Ana")[0]
+        r = c.post_json(f"/api/gcal/events/{eid}/follow", {})
+        res.ok("не влезает в часы клиники — отказ, визит не тронут",
+               r.msg in ("outside", "outside_doc") and appts(s, "Rotaru Ana")[0][2:4] == was[2:4], r.msg)
+
+
+def suite_reconnect(res: Result) -> None:
+    """Повторное подключение того же аккаунта: календарь и «Mută automat» остаются."""
+    with _box(res, "снова", [gev("q1", 3, "10:00", 30, "Rotaru Ana 079555111 Dr. Trei")]) as (g, s, c):
+        run(c, preview(c, auto=True), auto=True)
+        res.check("автоперенос включён", google(c)["auto"]["on"], True)
+        _url, back = login(res, s, c, g, "снова")
+        b = google(c)
+        res.check("подключили снова — календарь тот же, автоперенос включён",
+                  (back.status, (b["calendar"] or {}).get("id"), b["auto"]["on"]), (200, CAL, True))
+        g.api_reply["/calendar/v3/users/me/calendarList"] = (503, {"error": {"code": 503}}, {})
+        _url, back = login(res, s, c, g, "снова")
+        g.api_reply.clear()
+        b = google(c)
+        res.check("Google не отдал список календарей — выбор и автоперенос на месте",
+                  (back.status, (b["calendar"] or {}).get("id"), b["auto"]["on"]), (200, CAL, True))
+        g.calendars = [x for x in g.calendars if x["id"] != CAL]
+        login(res, s, c, g, "другой")
+        b = google(c)
+        res.check("прежнего календаря в аккаунте нет — автоперенос выключен",
+                  ((b["calendar"] or {}).get("id"), b["auto"]["on"]), (MAIN, False))
 
 
 # ---------- изменилось в Google ----------

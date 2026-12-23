@@ -70,7 +70,8 @@ export interface GcalMove {
   by: string
   n: number
   fresh: number
-  undone: { when: string; removed: number; kept: number; cards: number } | null
+  /** `unlinked` — записи, стоявшие в журнале до переноса: снята только связь. Нет у отмен до 2.33.1. */
+  undone: { when: string; removed: number; unlinked?: number; kept: number; cards: number } | null
 }
 
 export interface GcalAutomove {
@@ -190,7 +191,7 @@ export interface GcalList {
   automove?: GcalAutomove
   /** Ответ пачки и отмены мутации. */
   batch?: { key: string; n: number; fresh: number; refused: number }
-  undo?: { removed: number; kept: number; cards: number }
+  undo?: { removed: number; unlinked?: number; kept: number; cards: number }
 }
 
 /** В каком отборе стоит экран; это же — параметры его адреса. */

@@ -139,6 +139,7 @@ export function useConsume(say: (text: string, tone: 'ok' | 'warn' | 'err') => v
   const undo = useCallback(async (t: Target, onUndone: (id: number) => void) => {
     try {
       const d = (await stockApi.planProposal(t.id)).data
+      if (d.undo_no) { say(d.undo_no, 'err'); return }
       const live = d.moves.filter((m) => !m.undone && m.qty_milli < 0)
       const list = live.map((m) => `${m.item} ${qtyText(-m.qty_milli, m.unit)}${m.lot ? ` (lot ${m.lot})` : ''}`).join(', ')
       if (!(await askBox({ title: 'Anulează materialele', ok: 'Anulează materialele',
@@ -152,7 +153,7 @@ export function useConsume(say: (text: string, tone: 'ok' | 'warn' | 'err') => v
     }
   }, [say])
   const undoBtn = (t: Target, onUndone: (id: number) => void): ReactNode => (
-    <button type="button" className="st-undo-btn" title="Materialele scăzute pentru această poziție se întorc în stoc"
+    <button type="button" className="st-undo-btn" title="Anulează scăderea materialelor pentru această poziție"
       aria-label={`Anulează materialele: ${t.what}`} onClick={() => { void undo(t, onUndone) }}>
       <Icon name="undo" /> Anulează materialele
     </button>

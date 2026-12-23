@@ -58,7 +58,9 @@ export interface LabBrief { id: number; name: string; days: number; workdays: st
 export interface ListData {
   today: string
   f: Filter
+  /** Числа меню — по выбранной лаборатории и поиску; `total` — все заказы клиники. */
   counts: Record<Filter, number>
+  total: number
   orders: OrderRow[]
   labs: LabBrief[]
   can: Can

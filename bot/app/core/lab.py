@@ -361,12 +361,16 @@ def item_out(it: dict, money: bool) -> dict:
     return out
 
 
-def event_out(e: dict, undone: set) -> dict:
+def _event_note(e: dict, money: bool) -> str:
+    return (e.get("note") or "") if money or e["kind"] != "pret" else ""
+
+
+def event_out(e: dict, undone: set, money: bool) -> dict:
     return {"id": e["id"], "kind": e["kind"], "kind_label": LAB_EVENT_LABEL.get(e["kind"], e["kind"]),
             "on_date": e.get("on_date"), "due_on": e.get("due_on"),
             "cause": e.get("cause") or None, "cause_label": LAB_CAUSE.get(e.get("cause") or "", ""),
             "payer": e.get("payer") or None, "payer_label": LAB_PAYER.get(e.get("payer") or "", ""),
-            "note": e.get("note") or "", "actor": e.get("actor") or "", "doer": e.get("doer") or "",
+            "note": _event_note(e, money), "actor": e.get("actor") or "", "doer": e.get("doer") or "",
             "at": e["at"].isoformat() if isinstance(e["at"], datetime) else e["at"],
             "undone": e["id"] in undone}
 
@@ -410,16 +414,17 @@ def _order_key(r: dict):
 async def list_model(me, f: str = "", q: str = "", lab: str = "") -> dict:
     f = f if f in FILTERS else "lucru"
     rows = await _rows(await db.lab_orders_rows(), me)
-    counts = {k: sum(1 for r in rows if _match(r, k)) for k in FILTERS}
-    shown = [r for r in rows if _match(r, f)]
+    total = len(rows)
     if lab and str(lab).isdigit():
-        shown = [r for r in shown if r["lab_id"] == int(lab)]
+        rows = [r for r in rows if r["lab_id"] == int(lab)]
     if q.strip():
         needle = db.fold(q.strip())
-        shown = [r for r in shown
-                 if needle in db.fold(" ".join((r["patient"], r["fisa"], str(r["nr"]), r["work"], r["lab"])))]
+        rows = [r for r in rows
+                if needle in db.fold(" ".join((r["patient"], r["fisa"], str(r["nr"]), r["work"], r["lab"])))]
+    counts = {k: sum(1 for r in rows if _match(r, k)) for k in FILTERS}
+    shown = [r for r in rows if _match(r, f)]
     shown.sort(key=_order_key)
-    return {"today": today().isoformat(), "f": f, "counts": counts, "orders": shown,
+    return {"today": today().isoformat(), "f": f, "counts": counts, "total": total, "orders": shown,
             "labs": [lab_out(x) for x in await db.labs_all()], "can": can_map(me)}
 
 
@@ -533,7 +538,7 @@ async def order_model(me, oid: int) -> dict:
                appt={**_appt_brief(link), "live": live_link(link, o["patient_id"])} if link else None,
                data={k: o["data"][k] for k in ("tech", "invoice") if k in (o.get("data") or {})},
                items=[item_out(it, money) for it in its],
-               events=[event_out(e, undone) for e in evs])
+               events=[event_out(e, undone, money) for e in evs])
     return {"order": row, "steps": steps(o["status"], target is not None), "can": can_map(me)}
 
 
@@ -1035,7 +1040,7 @@ async def export_rows(pid: int) -> list:
                         for it in items.get(o["id"], [])],
             "istoric": [{"pas": LAB_EVENT_LABEL.get(e["kind"], e["kind"]), "data": e.get("on_date"),
                          "termen": e.get("due_on"), "cauza": LAB_CAUSE.get(e.get("cause") or "", ""),
-                         "plateste": LAB_PAYER.get(e.get("payer") or "", ""), "nota": e.get("note") or "",
+                         "plateste": LAB_PAYER.get(e.get("payer") or "", ""), "nota": _event_note(e, False),
                          "cine": e.get("actor") or "", "anulat": e["id"] in undone,
                          "la": e["at"].isoformat() if isinstance(e["at"], datetime) else e["at"]}
                         for e in evs],

@@ -207,10 +207,17 @@ async def plan(rows: list) -> list[Pick]:
     out = []
     # пересечения внутри самой пачки: проба видит только журнал, а не соседние строки
     taken: dict = {}
+    # фиши, которые заведёт сама пачка: следующие строки решаются так, будто они уже есть
+    coming: dict = {}
     for v in rows:
         pk = _static(v, people, svc, drop)
         if pk is None:
             continue
+        if pk.pid in coming:
+            first = coming[pk.pid]
+            pk.pid, pk.fresh, pk.name, pk.phone = None, True, first.name, first.phone
+        elif pk.ok and pk.fresh:
+            coming[-pk.eid] = pk
         if pk.ok and (ex := (v["hint"] or {}).get("exists")):
             a = await db.appointment_brief(ex["appt_id"])
             if a is not None and a["patient_id"] == pk.pid and a["doctor_id"] == pk.doctor:
@@ -223,6 +230,8 @@ async def plan(rows: list) -> list[Pick]:
                 pk.stay(code)
             else:
                 _clash(pk, taken, svc)
+        if pk.ok and -pk.eid in coming:
+            people.add({"id": -pk.eid, "name": pk.name, "phone": pk.phone})
         out.append(pk)
     return out
 
@@ -296,7 +305,7 @@ async def _apply(picks: list[Pick], how: str, svc: str, sms: bool) -> dict:
                 continue
             if not (a["comment"] or "").strip():
                 await db.set_comment(pk.link, gcal._comment(row))
-            if await db.gcal_mark_moved(pk.eid, pk.link, actor, how=how, key=key):
+            if await db.gcal_mark_moved(pk.eid, pk.link, actor, how=how, key=key, linked=True):
                 moved += 1
             continue
         body = {"date": pk.date, "time": pk.time, "doctor": pk.doctor, "service": svc,
@@ -397,33 +406,37 @@ async def auto_pass(source_id: int) -> dict | None:
 
 
 async def undo(key: str) -> tuple[str, dict | None]:
-    """Отмена мутации: снимаются нетронутые записи без детей и пустые фиши, заведённые ею."""
+    """Отмена мутации: снимаются заведённые ею нетронутые записи и пустые фиши, у прежних записей — лишь связь."""
     async with gcal.move_lock():
         recs = await moves()
         rec = next((r for r in recs if r.get("key") == key), None)
         if rec is None or rec.get("undone"):
             return "gc_a_undo_gone", None
         rows = [r for r in await db.gcal_rows() if r.get("move_key") == key and r["appt_id"]]
-        removed, kept, pids = 0, 0, set()
+        removed, unlinked, pids = 0, 0, set()
+        since = key.split(":", 1)[-1].rsplit(":", 1)[0]
         for r in rows:
-            if await db.gcal_unmove(r["id"], r["appt_id"]):
+            if await db.gcal_unlink(r["id"], r["appt_id"], since):
+                unlinked += 1
+            elif await db.gcal_unmove(r["id"], r["appt_id"]):
                 removed += 1
                 if r.get("move_pid"):
                     pids.add(int(r["move_pid"]))
-            else:
-                kept += 1
         cards = 0
         for pid in sorted(pids):
             if await db.erasure_kind(pid) == "delete" and await db.import_untouched(pid):
                 await db.delete_patient_fully(pid)
                 cards += 1
         # событие, чья дата прошла, в список не попадает — его запись остаётся
-        kept = max(kept, int(rec.get("n") or 0) - removed)
-        rec["undone"] = {"at": db._utcnow_iso(), "removed": removed, "kept": kept, "cards": cards}
+        kept = max(0, max(len(rows), int(rec.get("n") or 0)) - removed - unlinked)
+        if not removed and not unlinked:
+            return "gc_a_undo_none", {"removed": 0, "unlinked": 0, "kept": kept, "cards": 0}
+        rec["undone"] = {"at": db._utcnow_iso(), "removed": removed, "unlinked": unlinked, "kept": kept,
+                         "cards": cards}
         await _save_moves(recs)
         await db.log_clinic_event(
             "gcal", f"Google Calendar: mutarea din {_when(rec['at'])} anulată — {removed} programări "
-                    f"șterse, {kept} rămase", gcal._actor())
+                    f"șterse, {kept + unlinked} rămase", gcal._actor())
     return "gc_a_undone", rec["undone"]
 
 
@@ -477,13 +490,9 @@ async def follow(eid: int) -> str:
         begin, mins = gimport.round_slot(*slot)
         loc = begin.astimezone(eng.TZ)
         code = await sroutes._move_appt(row["appt_id"], loc.date().isoformat(), f"{loc:%H:%M}",
-                                        a["doctor_id"], keep_sms_skip=True)
+                                        a["doctor_id"], keep_sms_skip=True, minutes=mins)
         if code not in sroutes.MOVE_OK:
             return code
-        if mins != int(a["duration_min"] or 0):
-            dur = await sroutes._set_duration(row["appt_id"], str(mins))
-            if dur not in ("ok_dur", ""):
-                return dur
         await _ack(row)
     return "gc_a_followed" if code == "ok_move" else code
 

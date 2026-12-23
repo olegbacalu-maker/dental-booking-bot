@@ -79,7 +79,7 @@ const line = (p: Partial<PlanProposal['lines'][number]>): PlanProposal['lines'][
 })
 const PROP: PlanProposal = {
   plan: { id: 41, pid: 4, procedure: 'Implant', tooth: 36, status: 'finalizat', service_id: 'impl', service: 'Implant', doctor: 'Dr. Elena Rusu' },
-  mode: 'confirmare', state: 'pending', moves: [], can: CAN,
+  mode: 'confirmare', state: 'pending', moves: [], undo_no: '', can: CAN,
   lines: [
     line({ item_id: 16, item: 'Implant Osstem 4.0', costly: true, stock_milli: 2000, lot: 'TS-2405',
       lots: [{ lot: 'TS-2405', exp_on: '2029-04-12', qty_milli: 1000 }, { lot: 'TS-2311', exp_on: '2029-05-02', qty_milli: 1000 }] }),
