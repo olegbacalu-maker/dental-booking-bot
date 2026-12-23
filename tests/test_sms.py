@@ -547,6 +547,12 @@ def _log(s: Server) -> str:
     return s.log_text()
 
 
+def _day_counts(c: Client) -> tuple[int, int]:
+    """Цифры экрана «Setări › SMS»: доставлено и «nereușite» сегодня."""
+    n = _j(c.get("/api/settings/sms"))["data"]["counts"]
+    return n["delivered"], n["failed"]
+
+
 def suite_live(res: Result) -> None:
     """Накануне в час X, кому нет, без дубля, перенос, повтор, тишина, истечение,
     доставка, летопись, колокольчик; затем «в день визита»; затем «не предлагается»."""
@@ -679,6 +685,9 @@ def suite_live(res: Result) -> None:
                     [r for r in _sms_log(d) if r["cloud_id"] in (1, 2) and r["state"] != "sent"]))
                 res.ok("опрос доставки: 1 — delivered, 2 — undelivered",
                        rows and {r["cloud_id"]: r["state"] for r in rows} == {1: "delivered", 2: "undelivered"}, repr(rows))
+                counts = lambda: _day_counts(c)  # noqa: E731
+                res.ok("экран SMS: «nereușite» — и недоставленная, и истёкшая; доставлена одна",
+                       _wait(lambda: counts() == (1, 2)), repr(counts()))
                 ev = _wait(lambda: [t for t in _events(d, a_pid) if t.startswith(("SMS livrat", "SMS nelivrat"))] or None)
                 res.ok("летопись A: «SMS livrat» и «SMS nelivrat»",
                        ev and any(t.startswith("SMS livrat") for t in ev) and any(t.startswith("SMS nelivrat") for t in ev),

@@ -142,12 +142,12 @@ async def sms_states_by_kind(kind: str, patient_id: int | None = None) -> list:
 
 
 async def sms_counts(day_start: datetime) -> dict:
-    """Цифры экрана Setări › SMS: в очереди; ушло и доставлено с начала дня."""
+    """Цифры экрана Setări › SMS: в очереди; с начала дня ушло, доставлено и не дошло до пациента."""
     row = await _fetch(
         """SELECT SUM(state = 'queued') AS queued,
                   SUM(state IN ('sent','delivered','undelivered') AND created_at >= ?) AS today,
                   SUM(state = 'delivered' AND created_at >= ?) AS delivered,
-                  SUM(state IN ('failed','expired') AND created_at >= ?) AS failed
+                  SUM(state IN ('failed','expired','undelivered') AND created_at >= ?) AS failed
            FROM sms_log""", _iso(day_start), _iso(day_start), _iso(day_start))
     r = row[0] if row else {}
     return {k: int(r.get(k) or 0) for k in ("queued", "today", "delivered", "failed")}
