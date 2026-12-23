@@ -116,6 +116,7 @@ export function ServicesSettingsScreen({ navigate = defaultNavigate }: Props) {
   /* строки, открытые карандашом (ключ — `keyOf`); новая строка открыта всегда */
   const [open, setOpen] = useState<Set<string>>(new Set())
   const openRow = (k: string, on: boolean) => setOpen((o) => { const n = new Set(o); if (on) n.add(k); else n.delete(k); return n })
+  const [noName, setNoName] = useState(false)
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState<ToastState | null>(null)
   const closeToast = useCallback(() => setToast(null), [])
@@ -136,6 +137,7 @@ export function ServicesSettingsScreen({ navigate = defaultNavigate }: Props) {
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setSaving(true)
+    setNoName(false)
     try {
       const r = await settings.servicesSave(saveBody(base, list))
       replace(r.data)
@@ -145,6 +147,11 @@ export function ServicesSettingsScreen({ navigate = defaultNavigate }: Props) {
     } catch (err) {
       const apiErr = asApiError(err)
       if (leaveIfSignedOut(apiErr)) return
+      if (apiErr.field === 'ro') {
+        /* строку могли свернуть: поле, которого не хватает, показать */
+        setNoName(true)
+        setOpen((o) => new Set([...o, ...list.filter((s) => !s.ro.trim()).map((s) => s.id)]))
+      }
       setToast({ tone: 'err', text: apiErr.text || T.offline })
     } finally {
       setSaving(false)
@@ -227,7 +234,7 @@ export function ServicesSettingsScreen({ navigate = defaultNavigate }: Props) {
                       <td colSpan={ncol}>
                         <div className="sv-form">
                           <label className="sv-f w2"><span className="sv-l">{T.cols.ro}</span>
-                            <input type="text" value={s.ro} placeholder={T.phRo} aria-label={`${T.cols.ro} ${n}`}
+                            <input type="text" value={s.ro} placeholder={T.phRo} aria-label={`${T.cols.ro} ${n}`} aria-invalid={(noName && !s.ro.trim()) || undefined}
                               maxLength={60} disabled={saving} onChange={(e) => patch(i, { ro: e.target.value })} /></label>
                           <label className="sv-f w2"><span className="sv-l">{T.cols.ru}</span>
                             <input type="text" value={s.ru} placeholder={T.phRu} aria-label={`${T.cols.ru} ${n}`}

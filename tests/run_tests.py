@@ -557,6 +557,7 @@ SUITES = [
     ("Настройки с двух ПК: клиника", test_settings_stale.suite_clinic),
     ("Настройки с двух ПК: часы", test_settings_stale.suite_hours),
     ("Настройки с двух ПК: услуги", test_settings_stale.suite_services),
+    ("Настройки с двух ПК: стёртое имя услуги", test_settings_stale.suite_service_name),
     ("Настройки: вход истёк на кнопке-форме", test_settings_stale.suite_signed_out_action),
     ("Настройки: вид клиники (JSON)", test_settings_api.suite_theme),
     ("Настройки: учётки и PIN (JSON)", test_settings_api.suite_security),

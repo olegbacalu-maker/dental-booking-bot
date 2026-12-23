@@ -711,7 +711,10 @@ def _val_services(data: dict) -> tuple[list, dict]:
         ro = str(s.get("ro", "")).strip()[:60]
         ru = str(s.get("ru", "")).strip()[:60] or ro
         if not ro:
-            continue
+            # пустая строка, которую только что добавили; у остальных стёртое имя — не удаление
+            if not s.get("id") and not ru and not str(s.get("price", "")).strip():
+                continue
+            raise ValueError("ro")
         _label_free(ro, ru)
         sid = str(s.get("id", "")).strip()
         if not re.fullmatch(r"[a-z0-9_]{1,20}", sid) or sid in sused:

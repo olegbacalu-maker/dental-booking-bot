@@ -159,6 +159,20 @@ describe('ServicesSettingsScreen', () => {
     expect(sent.services.consult?.duration).toBe(25)
   })
 
+  it('имя стёрто, строка свёрнута — отказ открывает её и подсвечивает поле', async () => {
+    get.mockResolvedValueOnce(ok(DATA))
+    post.mockRejectedValueOnce(new ApiError({ kind: 'validation', code: 'svc_name', text: 'Completați denumirea', field: 'ro' }, 'v'))
+    open()
+    await openAll()
+    fireEvent.change(input('Denumire (RO) 1'), { target: { value: '' } })
+    for (const b of screen.getAllByRole('button', { name: /^Gata/ })) fireEvent.click(b)
+    expect(screen.queryByLabelText('Denumire (RO) 1')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Salvează serviciile/ }))
+    expect(await screen.findByText('Completați denumirea')).toBeTruthy()
+    expect(input('Denumire (RO) 1').getAttribute('aria-invalid')).toBe('true')
+    expect(screen.queryByLabelText('Denumire (RO) 2')).toBeNull()
+  })
+
   it('сводка — в покое ни полей, ни удаления; карандаш раскрывает фишу под строкой, «Gata» закрывает с правкой', async () => {
     get.mockResolvedValueOnce(ok({ ...DATA, services: [{ ...DATA.services[0]!, recall: 6 }, DATA.services[1]!] }))
     post.mockResolvedValueOnce(ok(DATA, 'ok_set', 'Setări salvate'))

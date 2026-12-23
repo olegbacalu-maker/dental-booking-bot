@@ -99,6 +99,30 @@ def suite_services(res: Result) -> None:
             res.check(f"кривое тело {bad} — 422", save(**bad).status, 422)
 
 
+def suite_service_name(res: Result) -> None:
+    """Стёртое название — отказ словами, а не удаление услуги."""
+    with Server() as s:
+        c = Client(s.url).login()
+        rows = _j(c.get(SERVICES))["data"]["services"]
+        before = s.clinic.read_bytes()
+        r = c.post_json(SERVICES, {"scope": "agenda", "services": [
+            {**x, "ro": " "} if x["id"] == "hygiene" else x for x in rows]})
+        res.ok("весь список, имя стёрто — 422 svc_name с полем",
+               (r.status, r.msg, _j(r).get("field")) == (422, "svc_name", "ro")
+               and "denumirea" in _j(r)["text"], r.body[:200])
+        r = c.post_json(SERVICES, {"scope": "agenda", "services": {"hygiene": {"ro": ""}},
+                                   "was": {"hygiene": {"ro": "Igienizare"}}, "new": [], "removed": []})
+        res.ok("тронутое, имя стёрто — отказ", r.status in (409, 422), f"{r!r}")
+        r = c.post_json(SERVICES, {"scope": "agenda", "services": rows + [
+            {"id": "", "ro": "", "ru": "", "price": "100", "duration": 60}]})
+        res.check("новая строка с ценой и без имени — отказ", (r.status, r.msg), (422, "svc_name"))
+        res.ok("профиль не тронут", s.clinic.read_bytes() == before, "")
+        r = c.post_json(SERVICES, {"scope": "agenda", "services": rows + [
+            {"id": "", "ro": "", "ru": "", "price": "", "duration": 60}]})
+        res.check("совсем пустая новая строка — не ошибка, её нет",
+                  (r.msg, len(_cfg(s)["services"])), ("ok_set", len(rows)))
+
+
 def _boss(s: Server) -> Client:
     boss = Client(s.url)
     boss.post("/admin/setup", pin1="1111", pin2="1111")

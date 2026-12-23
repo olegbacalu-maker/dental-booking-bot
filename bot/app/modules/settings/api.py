@@ -561,6 +561,8 @@ async def _services_save(rows: list[dict], scope: str | None):
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         if isinstance(e, ValueError) and str(e) == "duration":
             return msg_json(False, "bad_dur", status=422, field="duration")
+        if isinstance(e, ValueError) and str(e) == "ro":
+            return msg_json(False, "svc_name", status=422, field="ro")
         if isinstance(e, ValueError) and str(e) == "agenda":
             return msg_json(False, "svc_agenda_empty", status=422, field="where")
         if isinstance(e, ValueError) and str(e) in ("where", "cat"):
