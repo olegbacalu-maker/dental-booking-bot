@@ -2,6 +2,7 @@
 import colorsys
 import json
 import sqlite3
+import urllib.parse
 
 import pathlib
 import sys
@@ -367,6 +368,34 @@ def suite_api(res: Result) -> None:
 # всей палитры перекрасились бы все такие врачи клиники.
 _HUES_BEFORE = ["#10B981", "#3B82F6", "#8B5CF6", "#F59E0B", "#DC2626", "#0891B2", "#6366F1", "#DB2777"]
 _SWAPPED = (3, 4)
+
+
+def suite_rename(res: Result) -> None:
+    """Врача переименовали — в «Pacienți» он один: под новым именем все его пациенты, прежнего имени нет."""
+    with Server() as s:
+        c = Client(s.url).login()
+        old, new = "Dr. Activ Doi", "Dr. Doi Rusu"
+        seen = new_patient(c, "Ion Vizitat", "069100201")
+        own = new_patient(c, "Ana Curanta", "069100202", primary_doctor=old)
+        gone = new_patient(c, "Petru Vechi", "069100203")
+        starts = f"{clinic_today().isoformat()}T07:00:00+00:00"
+        _insert_appt(s, seen, old, "d2", starts)
+        _insert_appt(s, gone, "Dr. Plecat", "d77", starts)
+
+        def ids(med: str) -> list[int]:
+            return sorted(r["id"] for r in _j(c.get("/api/patients?med=" + urllib.parse.quote(med)))["data"]["rows"])
+
+        res.check("якорь: до переименования оба — его", ids(old), sorted([seen, own]))
+        res.check("переименован", c.post_json("/api/doctors/d2", {"name": new, "status": "activ"}).status, 200)
+        res.check("под новым именем — те же пациенты", ids(new), sorted([seen, own]))
+        res.check("под прежним — никого", ids(old), [])
+        names = _j(c.get("/api/patients/summary"))["data"]["doctors"]
+        res.ok("в фильтре врач один", new in names and old not in names, f"{names}")
+        row = {r["id"]: r["doctor"] for r in _j(c.get("/api/patients"))["data"]["rows"]}
+        res.check("колонка «Medic»", (row[seen], row[own]), (new, new))
+        html = _j(c.get(f"/api/patients/{seen}/peek"))["data"]["html"]
+        res.ok("строка врача в карточке-сводке", f"</span>{new}</div>" in html, html)
+        res.check("врач вне профиля остаётся со своим именем", ids("Dr. Plecat"), [gone])
 
 
 def _hue_deg(hexv: str) -> float:

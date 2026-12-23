@@ -25,9 +25,9 @@ from .slots import (
 )
 from .patients import (
     patients_total, _upsert_patient, manual_key, _patient_ids_by_digits,
-    patient_name_by_phone, _digits, patient_id_by_key, create_patient, set_archived, _DIA,
+    patient_name_by_phone, _digits, _doctor_now, patient_id_by_key, create_patient, set_archived, _DIA,
     _fold, fold, patient_appointments, PATIENT_FIELDS, get_patient, update_patient,
-    set_primary_doctor, set_birth_year, patient_alerts, add_alert, delete_alert,
+    set_primary_doctor, rename_primary_doctor, set_birth_year, patient_alerts, add_alert, delete_alert,
     MKT_SOURCES, MKT_EVENT, set_mkt, phone_key, CREATED_EVENT,
     pick_rows, patients_named, recent_booked,
 )
@@ -40,7 +40,7 @@ from .pimport import (
 from .plist import (
     _PLIST_COLS, all_patients, patients_visits, patients_debt, _PL_LAST_DOC_OF, _PL_DOCTOR, NOT_VISIT, _PL_VISIT,
     _PL_DEBT, ORIGIN_SQL, _PL_FROM, _PL_COLS, _PL_ORDER, _PL_DIALECT, _PlQuery,
-    patients_count, patients_rows, patients_doctors, patients_archived, patients_origins, patient_origin,
+    patients_count, patients_rows, patients_doctors, patients_archived, patients_origins, patient_origin, patient_last_doctor,
     patients_counts,
 )
 from .sms import (

@@ -49,7 +49,8 @@ async def patients_debt() -> dict:
 # а не оконная функция по всей таблице — на 20 000 записей она стоила ~50 мс
 # на КАЖДЫЙ запрос списка, а нужна двадцати строкам страницы (и всем — только
 # под фильтром по врачу)
-_PL_LAST_DOC_OF = ("(SELECT a.doctor FROM appointments a WHERE a.patient_id = p.id "
+# имя — нынешнее (`dp_doctor`): в записи снимок, и переименованный врач жил бы в списке под двумя именами
+_PL_LAST_DOC_OF = ("(SELECT dp_doctor(a.doctor_id, a.doctor) FROM appointments a WHERE a.patient_id = p.id "
                    "AND a.status <> 'cancelled' ORDER BY a.starts_at DESC LIMIT 1)")
 # врач строки: медик курант из фиши, а если его не проставили — тот, кто вёл
 # последний визит (так его показывают экран и книга Excel): `primary_doctor`
@@ -245,6 +246,11 @@ async def patients_origins() -> dict[str, int]:
     rows = await _fetch(f"SELECT {ORIGIN_SQL} AS origin, COUNT(*) AS n "
                         f"FROM patients p GROUP BY 1")
     return {r["origin"]: int(r["n"]) for r in rows}
+
+
+async def patient_last_doctor(pid: int) -> str:
+    """Врач последнего визита одной фиши — тем же правилом, что колонка «Medic»."""
+    return await _fetchval(f"SELECT {_PL_LAST_DOC_OF} FROM patients p WHERE p.id = ?", pid) or ""
 
 
 async def patient_origin(pid: int) -> str:

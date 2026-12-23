@@ -289,6 +289,7 @@ async def _save_doctor(dk: str, *, name: str, spec: str = "", room: str = "",
     fields = dict(name=nm, spec=spec.strip()[:60], phone=phone.strip()[:30],
                   email=email.strip()[:80], color=col, work_from=wf, work_to=wt, status=st)
     was = eng.doctor_rooms(dk)
+    old_name = eng.DOCTORS[dk]
     before: list = []
 
     def catalog_now() -> list:
@@ -322,6 +323,8 @@ async def _save_doctor(dk: str, *, name: str, spec: str = "", room: str = "",
         return "rooms_busy"
     if res["code"] != "ok":
         return "save_err"
+    if nm != old_name:
+        await db.rename_primary_doctor(old_name, nm)
     # переименование (кабинетов не меньше) и снятие всех — говорить «в оставшийся» не о чем
     return "ok_med_moved" if res["moves"] and 0 < len(ids) < len(was) else "ok_med"
 

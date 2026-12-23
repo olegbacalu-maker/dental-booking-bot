@@ -1368,8 +1368,7 @@ async def _peek(pid: int) -> dict | None:
             + line("cal", f"{birth}" + (f" ({age} ani)" if age else "") if birth else "")
             + line("pin", p.get("address"))
             + line("shield", p.get("insurance"))
-            + line("med", p.get("primary_doctor")
-                   or (max(live, key=lambda v: v["starts_at"])["doctor"] if live else "")))
+            + line("med", p.get("primary_doctor") or await db.patient_last_doctor(pid)))
 
     # `last` — экран React красит этот блок серым
     last_block = ("<div class='pp-b last'><div class='pp-t'>Ultima vizită"

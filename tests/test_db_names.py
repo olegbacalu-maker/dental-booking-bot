@@ -90,7 +90,7 @@ SNAPSHOT = frozenset((
     "_PATIENT_GRAND_CHILDREN", "patient_id_by_key", "_patient_ids_by_digits",
     "patient_name_by_phone", "patient_visit_records", "patients_archived",
     "patients_count", "patients_counts", "patients_debt", "patients_doctors",
-    "patients_origins", "patient_origin", "patients_rows", "patients_total", "patients_visits",
+    "patients_origins", "patient_origin", "patient_last_doctor", "rename_primary_doctor", "patients_rows", "patients_total", "patients_visits",
     "pick_rows", "patients_named", "recent_booked",
     "PAY_METHODS", "payments", "payments_day", "payments_range", "perio_drop",
     "perio_exam", "perio_exams", "perio_last", "perio_new", "perio_rows", "perio_save",
