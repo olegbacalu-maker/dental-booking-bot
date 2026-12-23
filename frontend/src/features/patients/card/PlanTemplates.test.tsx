@@ -224,6 +224,17 @@ describe('план: «Adaugă din șablon»', () => {
     await waitFor(() => expect(form).toHaveBeenLastCalledWith('planTpl', false))
   })
 
+  it('цена с копейками не превращается в другую сумму: окно отказывает словами и ничего не шлёт', async () => {
+    await openInsert()
+    fireEvent.change(price('Bont protetic'), { target: { value: '12,50' } })
+    expect(price('Bont protetic').value).toBe('12,50')
+    post.mockResolvedValue(ok(card(), 'ok_ptpl_ins', 'ok'))
+    fireEvent.click(go())
+    expect((await inDlg().findByRole('alert')).textContent).toContain('Prețul se scrie în lei întregi, de exemplu 1800.')
+    expect(price('Bont protetic').getAttribute('aria-invalid')).toBe('true')
+    expect(post).not.toHaveBeenCalled()
+  })
+
   it('отказ сервера — словами в окне; шаблон переписали — окно берёт свежий список', async () => {
     await openInsert()
     post.mockRejectedValueOnce(new ApiError({ kind: 'validation', code: 'bad_card', text: 'Date invalide', field: 'price' }, 'v'))

@@ -3,6 +3,7 @@ import { AppLink } from '../../../components/AppLink'
 import { ask } from '../../../components/confirm'
 import { Icon } from '../../../components/Icon'
 import { fold } from '../../../utils/fold'
+import { toLei, typeLei } from '../../../utils/money'
 import { roCount } from '../../../utils/plural'
 import type { ApiError } from '../../../types/api'
 import { patientCard, type PlanFromTpl, type PlanTplCatalog, type PlanTplRow } from './card'
@@ -56,6 +57,7 @@ const T = {
   cancel: 'Renunță',
   go: { one: 'Adaugă 1 procedură în plan', few: 'Adaugă {n} proceduri în plan', many: 'Adaugă {n} de proceduri în plan' },
   goNone: 'Adaugă în plan',
+  badPrice: 'Prețul se scrie în lei întregi, de exemplu 1800.',
   askLeave: 'Renunțați la șablon? Procedurile nu se adaugă în plan.',
   askOk: 'Renunță',
   askKeep: 'Continuă',
@@ -155,10 +157,11 @@ export function PlanTemplateDialog({
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     if (!cur || picked.length === 0) return
+    if (picked.some((v) => Number.isNaN(toLei(v.price)))) { setErr(T.badPrice); return }
     setErr('')
     const failed = await submit({
       template_id: cur.id, tooth, doctor,
-      rows: picked.map((v) => ({ i: v.i, procedure: v.r.procedure, ...(v.r.tooth ? { tooth: v.tooth } : {}), price: v.price })),
+      rows: picked.map((v) => ({ i: v.i, procedure: v.r.procedure, ...(v.r.tooth ? { tooth: v.tooth } : {}), price: String(toLei(v.price) ?? '') })),
     })
     if (failed) {
       setErr(failed.text)
@@ -262,9 +265,10 @@ export function PlanTemplateDialog({
                         <td>
                           {v.on ? (
                             <>
-                              <input className="dp-fld tp-price" inputMode="numeric" value={v.price} maxLength={7}
+                              <input className="dp-fld tp-price" inputMode="numeric" value={v.price} maxLength={11}
+                                aria-invalid={(err === T.badPrice && Number.isNaN(toLei(v.price))) || undefined}
                                 aria-label={`${T.rowPrice}: ${v.r.procedure}`}
-                                onChange={(e) => patch(v.i, { price: e.target.value.replace(/\D/g, '') })} />
+                                onChange={(e) => patch(v.i, { price: typeLei(e.target.value) })} />
                               {v.r.price !== null && v.price === String(v.r.price)
                                 ? <span className="dp-price-note">{T.fromTpl}</span>
                                 : <PriceNote id={`tp-price-${v.i}`} services={services} procedure={v.r.procedure} price={v.price} />}
