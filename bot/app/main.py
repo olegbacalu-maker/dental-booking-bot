@@ -16,7 +16,7 @@ from .core import backup_loop
 from .core import notices
 from .core import plink_loop
 from .core import sms_loop as sms
-from .core.auth import current_user, host_allowed, request_user, set_request_user
+from .core.auth import client_is_local, current_user, host_allowed, request_user, set_request_user
 from .core.layout import msg_json
 from .modules.assets import api as assets_api
 from .modules.assets import routes as assets
@@ -103,15 +103,6 @@ app.include_router(assets_api.router)     # «Componente terțe»: чужие ч
 # ---------- посредники ----------
 
 @app.middleware("http")
-async def _api_no_store(request: Request, call_next):
-    """Ответ JSON API не хранится: иначе «назад» отдаёт загрузчику прежний ответ из кэша; свой заголовок не трогаем."""
-    response = await call_next(request)
-    if request.url.path.startswith("/api/"):
-        response.headers.setdefault("Cache-Control", "no-store")
-    return response
-
-
-@app.middleware("http")
 async def _limit_body_size(request: Request, call_next):
     """Отсекает гигантские POST-тела ДО того, как Starlette спулит multipart
     во временный файл (сам по себе роут-кап 25MB срабатывает уже после)."""
@@ -147,6 +138,19 @@ async def _own_host(request: Request, call_next):
 
 
 @app.middleware("http")
+async def _no_store(request: Request, call_next):
+    """JSON API и страницы окна не хранятся: «назад» отдаёт их из кэша, не спросив сервер; свой заголовок не трогаем."""
+    response = await call_next(request)
+    # лист ответом на POST (перезапуск) — без запрета: «назад» на него дал бы ошибку «повторите отправку формы»
+    page = request.method == "GET" and response.headers.get("content-type", "").startswith("text/html")
+    # чужому браузеру (второй ПК, посетитель демо за шлюзом) — без запрета: с ним «назад» не оживляет документ,
+    # и набранное в нём пропадает
+    if request.url.path.startswith("/api/") or (page and client_is_local(request) and not demo.on()):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
+
+@app.middleware("http")
 async def _recovery_gate(request: Request, call_next):
     """Шлюз режимов (битый профиль, восстановление, демо, лицензия): база не открыта — отказ всем адресам журнала."""
     # /health не трогаем: по нему лаунчер ждёт сервер, иначе окна с полем кода не будет; статику тоже —
@@ -154,7 +158,8 @@ async def _recovery_gate(request: Request, call_next):
     p = request.url.path
     if eng.CONFIG_BROKEN:
         if p.startswith("/admin"):
-            return HTMLResponse(recovery.config_broken_page(), status_code=503)
+            return HTMLResponse(recovery.config_broken_page(), status_code=503,
+                                headers={"Cache-Control": "no-store"})
     if recovery.active() and p.startswith("/admin") and not p.startswith("/admin/recover"):
         return RedirectResponse("/admin/recover", status_code=303)
     # Демо (core/demo.py): адресов, меняющих машину и учётки, нет — отказ

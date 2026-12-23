@@ -108,6 +108,7 @@ import test_appt_pick  # noqa: E402
 import test_tray  # noqa: E402
 import test_next_visit  # noqa: E402
 import test_late  # noqa: E402
+import test_page_cache  # noqa: E402
 import test_paylink  # noqa: E402
 import test_license_email  # noqa: E402
 import test_license_terms  # noqa: E402
@@ -574,6 +575,7 @@ SUITES = [
     ("Фиша: JSON API — цифры и слова фиши", test_patient_card.suite_api),
     ("Фиша: действия через JSON", test_patient_card.suite_actions),
     ("Фиша: ответ JSON API не кэшируется браузером (no-store)", test_patient_card.suite_api_no_store),
+    ("Кэш браузера: страницы окна — no-store, второй ПК и файлы — без запрета", test_page_cache.suite_pages),
     ("Фиша: ключ услуги и врач у позиции плана", test_patient_card.suite_plan_keys),
     ("Фиша: правка позиции плана и цена из прайса", test_patient_card.suite_plan_edit),
     ("Фиша: документ переживает закрытие оболочки (стенд задания)",
