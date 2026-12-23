@@ -143,8 +143,9 @@ async def _no_store(request: Request, call_next):
     response = await call_next(request)
     # лист ответом на POST (перезапуск) — без запрета: «назад» на него дал бы ошибку «повторите отправку формы»
     page = request.method == "GET" and response.headers.get("content-type", "").startswith("text/html")
-    # браузеру второго ПК страницы без запрета: с ним «назад» не оживляет документ, и набранное в нём пропадает
-    if request.url.path.startswith("/api/") or (page and client_is_local(request)):
+    # чужому браузеру (второй ПК, посетитель демо за шлюзом) — без запрета: с ним «назад» не оживляет документ,
+    # и набранное в нём пропадает
+    if request.url.path.startswith("/api/") or (page and client_is_local(request) and not demo.on()):
         response.headers.setdefault("Cache-Control", "no-store")
     return response
 

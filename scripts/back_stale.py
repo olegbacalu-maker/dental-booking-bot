@@ -25,7 +25,7 @@ from odo_shots import CDP, Page, login_cookie, start_edge  # noqa: E402
 
 OLD = "0.0.1"
 BACK_TRIES = 4
-NO_STORE = 'if request.url.path.startswith("/api/") or (page and client_is_local(request)):'
+NO_STORE = 'if request.url.path.startswith("/api/") or (page and client_is_local(request) and not demo.on()):'
 API_ONLY = 'if request.url.path.startswith("/api/"):'
 LAN = NO_STORE.replace("client_is_local(request)", "False")     # соединение стенда — всегда «этот компьютер»
 NO_LEAVE = ("app/static/js/bundle.js", 'addEventListener("pagehide",()=>{fetch(', 'addEventListener("dp-off",()=>{fetch(')

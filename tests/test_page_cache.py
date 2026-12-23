@@ -89,6 +89,9 @@ def _worker_pages(tmpdir: str) -> None:
         special = {"чужое имя": await call("GET", "/admin", host=b"x.atacator.example"),
                    "лист на POST": await call("POST", "/admin", host=b"x.atacator.example"),
                    "стили": await call("GET", "/static/css/panel.css")}
+        os.environ["DENTART_DEMO"] = "1"
+        special["демо за шлюзом"] = await call("GET", "/admin/settings/clinic")
+        del os.environ["DENTART_DEMO"]
         recovery.enter()
         special["восстановление"] = await call("GET", "/admin/recover")
         eng.CONFIG_BROKEN = "проба"
@@ -135,13 +138,15 @@ def suite_pages(res: Result) -> None:
     res.check("страница окну — no-store, и отказ тоже",
               {p: v["desk"] for p, v in html.items() if v["desk"][2] != "no-store"}, {})
     res.check("и страницы посредников: чужое имя, восстановление, битый профиль",
-              {k: v for k, v in special.items() if k not in ("стили", "лист на POST")},
+              {k: v for k, v in special.items() if k not in ("стили", "лист на POST", "демо за шлюзом")},
               {"чужое имя": [421, "text/html", "no-store"], "восстановление": [200, "text/html", "no-store"],
                "битый профиль": [503, "text/html", "no-store"]})
     # с запретом «назад» на такой лист — ошибка браузера «повторите отправку формы», а не лист
     res.check("лист ответом на POST — без запрета", special["лист на POST"], [421, "text/html", ""])
     # с запретом браузер не держит документ живым: набранное до «назад» на втором ПК пропадало бы
     res.check("браузеру второго ПК страницы без запрета", {p for p, v in html.items() if v["lan"][2]}, OWN)
+    # шлюз демо ходит к копии с 127.0.0.1, а браузер посетителя — чужой
+    res.check("посетителю демо страница без запрета", special["демо за шлюзом"], [200, "text/html", ""])
     res.check("файлы, значки, манифест и статика под запрет не попали",
               {p: v["desk"] for p, v in {**routes, "стили": {"desk": special["стили"]}}.items()
                if not p.startswith("/api/") and v["desk"][1] != "text/html" and "no-store" in v["desk"][2]}, {})
