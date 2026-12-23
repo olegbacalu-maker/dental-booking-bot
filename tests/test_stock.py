@@ -444,6 +444,25 @@ def suite_drafted(res: Result) -> None:
                   "stock_in_draft")
 
 
+def suite_screen_values(res: Result) -> None:
+    """Часы — клиники, не UTC; инвентаризация материалов без категории находит их."""
+    late = datetime(2026, 11, 14, 0, 47, tzinfo=TZ)
+    with Clock(late), Server() as s:
+        c = Client(s.url).login()
+        a, b = _item(c, "Fără raft", shelf_milli=5000), _item(c, "Septanest", cat="Anestezice")
+        m = _get(c, "/api/stock/moves")["moves"][0]
+        res.check("«Mișcări»: день и час клиники", (m["on"], m["at"][:16]), ("2026-11-14", "2026-11-14T00:47"))
+        inv = _ok(c.post_json("/api/stock/doc", {"kind": "inventar", "cats": [""]}), "ok_stock_doc")["id"]
+        doc = _get(c, f"/api/stock/doc/{inv}")["doc"]
+        res.check("«Fără categorie» — материалы без категории", [x["item_id"] for x in doc["lines"]], [a])
+        _ok(c.post_json(f"/api/stock/doc/{inv}", {"lines": [{"id": doc["lines"][0]["id"], "item_id": a,
+                                                             "qty_milli": 5000}]}), "ok_stock_doc")
+        _ok(c.post_json(f"/api/stock/doc/{inv}/close", {}), "ok_stock_inventory")
+        res.check("закрыта — днём клиники", _get(c, f"/api/stock/doc/{inv}")["doc"]["closed_at"][:16], "2026-11-14T00:47")
+        _ok(c.post_json("/api/stock/order", {"ids": [b]}), "ok_stock_order")
+        res.check("«Comandat» — тоже", _row(c, b)["ordered"]["at"][:16], "2026-11-14T00:47")
+
+
 # ---------- списки и плашка ----------
 
 def suite_lists(res: Result) -> None:

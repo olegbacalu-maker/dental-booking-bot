@@ -489,6 +489,7 @@ SUITES = [
     ("Stoc: накладная, списание в минус, Deschis, инвентаризация, суммы позже, сторно", test_stock.suite_flow),
     ("Stoc: списание до инвентаризации не отменяется", test_stock.suite_undo_counted),
     ("Stoc: материал из черновика не удаляется", test_stock.suite_drafted),
+    ("Stoc: часы клиники, инвентаризация без категории", test_stock.suite_screen_values),
     ("Stoc: De cumpărat, Comandat, сроки, плашка, лист и Excel", test_stock.suite_lists),
     ("Stoc: права — врачу нет, суммы только директору", test_stock.suite_rights),
     ("Stoc: импорт каталога из файла — проверка, повтор, отмена", test_stock.suite_import),

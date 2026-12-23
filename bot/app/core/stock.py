@@ -66,8 +66,9 @@ def _dt(v) -> datetime | None:
 
 
 def _iso(v) -> str | None:
+    """Отметка для экрана — в поясе клиники: клиент печатает её часы как есть."""
     d = _dt(v)
-    return d.isoformat(timespec="seconds") if d else None
+    return d.astimezone(eng.TZ).isoformat(timespec="seconds") if d else None
 
 
 def _local_day(v) -> date | None:
