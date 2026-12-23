@@ -2,7 +2,7 @@
 import json
 from datetime import date, datetime, timedelta
 
-from harness import TZ, Client, Clock, Result, Server, add_appt, appt_id, clinic_today
+from harness import TZ, Client, Clock, Result, Server, add_appt, appt_id, clinic_today, panel_live
 
 
 
@@ -261,6 +261,64 @@ def suite_presets(res: Result) -> None:
                   presets(c)["luna_trecuta"], ("2028-02-01", "2028-02-29"))
         res.ok("сегодня берётся у клиники", date(2028, 3, 5).isoformat()
                == presets(c)["azi"][0], presets(c)["azi"])
+
+
+def suite_price_text(res: Result) -> None:
+    """Цена, как её пишет клиника, — в «Estimat» той же суммой; диапазон — серединой."""
+    with Server() as s:
+        c = Client(s.url).login()
+        add_appt(c, clinic_today().isoformat(), "09:00", "Pret Unu", "069000041")
+        for text, want in (("1200 MDL", "1 200 MDL"), ("1 200 MDL", "1 200 MDL"), ("1.200", "1 200 MDL"),
+                           ("1\u00a0200 lei", "1 200 MDL"), ("1200,00", "1 200 MDL"), ("1200.50 MDL", "1 200 MDL"),
+                           ("1200–1800 MDL", "1 500 MDL"), ("1 200–1 800", "1 500 MDL"),
+                           ("500 MDL (60 min)", "500 MDL"), ("30 min - 500 MDL", "500 MDL"),
+                           ("de la 500", "500 MDL"), ("gratuit", "0 MDL"), ("", "0 MDL")):
+            r = c.post_json("/api/tarife", {"services": {"consult": {"price": text}}})
+            got = _j(c.get("/api/stats"))["data"]
+            res.check(f"цена «{text}»", (r.status, got["board"]["money"]["estimated"]), (200, want))
+
+
+def suite_occupancy(res: Result) -> None:
+    """Загрузка дня: «Panou» и «Statistici» — одно число, и когда врач с записями в отпуске."""
+    with Clock(datetime(2026, 11, 11, 8, 0, tzinfo=TZ)), Server() as s:
+        c = Client(s.url).login()
+        day = "2026-11-11"
+        for i, t in enumerate(("09:00", "10:00", "11:00", "12:00")):
+            add_appt(c, day, t, f"Ocup {i}", f"06900005{i}", doctor="d2")
+        add_appt(c, day, "09:00", "Ocup Trei", "069000059", doctor="d3")
+
+        def both() -> tuple:
+            st = _j(c.get(f"/api/stats?from={day}&to={day}"))["data"]["board"]["kpis"]
+            return (panel_live(c, day)["occupancy"]["value"],
+                    next(x["value"] for x in st if x["key"] == "ocupare"))
+
+        a, b = both()
+        res.ok("все работают — числа равны и не ноль", a == b > 0, (a, b))
+        r = c.post_json("/api/doctors/d2", {"name": "Dr. Activ Doi", "status": "concediu"})
+        res.check("врач ушёл в отпуск", r.status, 200)
+        a2, b2 = both()
+        res.ok("врач с записями в отпуске — числа по-прежнему равны", a2 == b2 > 0, (a2, b2))
+        res.ok("его записи загрузку остальных не поднимают", a2 < a, (a, a2))
+
+
+def suite_whole_month(res: Result) -> None:
+    """Полный месяц сравнивается с предыдущим календарным месяцем, а не с куском той же длины."""
+    with Clock(datetime(2026, 11, 11, 12, 0, tzinfo=TZ)), Server() as s:
+        c = Client(s.url).login()
+        # сентябрь: 1-е и 30-е; кусок в 31 день перед октябрём начался бы с 31 августа
+        for i, d in enumerate(("2026-08-31", "2026-09-01", "2026-09-30", "2026-10-05")):
+            add_appt(c, d, "10:00", f"Luna {i}", f"06900006{i}")
+
+        def cmp(a: str, b: str) -> tuple:
+            k = next(x for x in _j(c.get(f"/api/stats?from={a}&to={b}"))["data"]["board"]["kpis"]
+                     if x["key"] == "programari")
+            return k["value"], k["prev"], k["trend"]["label"]
+
+        res.check("октябрь — с сентябрём целиком", cmp("2026-10-01", "2026-10-31"),
+                  (1, "2", "față de luna precedentă"))
+        res.check("30 дней не с первого числа — не «месяц», а число дней", cmp("2026-10-13", "2026-11-11"),
+                  (0, "2", "față de precedentele 30 zile"))
+        res.check("неделя — как была", cmp("2026-10-05", "2026-10-11")[2], "față de săptămâna trecută")
 
 
 def suite_switch(res: Result) -> None:

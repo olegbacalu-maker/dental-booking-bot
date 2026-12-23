@@ -146,6 +146,18 @@ def suite_views(res: Result) -> None:
                   {k: now.get(k) for k in ("duration", "color", "docs", "recall", "tpl", "where", "ru")},
                   {k: hyg.get(k) for k in ("duration", "color", "docs", "recall", "tpl", "where", "ru")})
 
+        # переименование: русское имя, которого не писали, едет за румынским; написанное — нет
+        r = c.post_json(API, {"services": {"s1": {"ro": "Plombă mică"}, "s2": {"ro": "Plombă mare"}}})
+        res.check("переименовали: у первой RU — копия RO, у второй своё",
+                  (r.msg, [(_svc(s, x)["ro"], _svc(s, x)["ru"]) for x in ("s1", "s2")]),
+                  ("ok_tarife", [("Plombă mică", "Plombă mică"), ("Plombă mare", "Пломба 2")]))
+        r = c.post_json(API, {"new": [{"ro": "Restaurare 1 suprafață", "price": "900", "cat": "c1"}]})
+        res.check("освободившееся имя можно дать новой услуге", (r.status, r.msg), (200, "ok_tarife"))
+        c.post_json(API, {"services": {"s4": {"plan": False}}})
+        r = c.post_json(API, {"services": {"s1": {"ro": "Restaurare 1 suprafață"},
+                                           "s2": {"ro": "Restaurare 2 suprafețe"}}})
+        res.check("имена вернули", (r.msg, _svc(s, "s1")["ru"]), ("ok_tarife", "Restaurare 1 suprafață"))
+
         # пересохранение «Setări › Servicii» видом агенды прайс не трогает
         before = _cfg(s)
         view = _agenda_view(c)

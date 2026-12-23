@@ -115,7 +115,7 @@ interface Props {
   busy: boolean
   onClose: () => void
   /** `true` — сохранено, окно закрывается; `false` — отказ, набранное остаётся. */
-  onComment: (text: string) => Promise<boolean>
+  onComment: (text: string, was?: string, fail?: (text: string) => void) => Promise<boolean>
   onStatus: (to: string, by?: string) => Promise<boolean>
   /** Отметка звонка: сегмент — только при `callable` сервера; окно остаётся открытым, отметка приезжает каналом. */
   onCall?: (result: CallResult) => Promise<boolean>
@@ -157,9 +157,13 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
   /* Черновик и то, чем его засеяли, — ОДНИМ состоянием: «тронут ли» решается
      сравнением этих двух, и оба нужны на рендере (кнопка сохранения), где
      ref читать нельзя. */
-  const [cmt, setCmt] = useState({ text: card.comment, seeded: card.comment })
+  const [cmt, setCmt] = useState<{ text: string; seeded: string; saved?: string }>(
+    { text: card.comment, seeded: card.comment })
   const text = cmt.text
-  const dirty = cmt.text !== cmt.seeded
+  /* `saved` — записано этим окном, а карточка ещё едет каналом с прежним текстом */
+  const base = cmt.saved ?? cmt.seeded
+  const dirty = text !== base
+  const [cmtFail, setCmtFail] = useState('')
   /* выбор процедуры — по правилу черновика: нетронутый пересевается сменой со второго места, тронутый
      остаётся; закрытый список — нетронутый выбор */
   const [svc, setSvc] = useState(card.service_id)
@@ -291,11 +295,28 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
      убрали из clinic.json): тогда она стоит первой строкой, выбрать её нельзя. */
   const svcKnown = svcList.some((s) => s.id === card.service_id)
 
+  /* Набранный комментарий пишется вместе с командой окна, которая его закроет. Его отказ команду не
+     отменяет, но окно с текстом остаётся открытым. */
+  async function keepText(): Promise<boolean> {
+    if (!dirty || note) return true
+    setCmtFail('')
+    const ok = await onComment(text, base, setCmtFail)
+    if (ok) setCmt((c) => ({ ...c, saved: text }))
+    return ok
+  }
+
+  /* Окно уступает место другому: сперва текст, при отказе остаёмся здесь. */
+  const leave = (go: () => void) => () => {
+    if (!dirty || note) go()
+    else void keepText().then((ok) => { if (ok) go() })
+  }
+
   async function saveSvc(e: FormEvent) {
     e.preventDefault()
     if (!onService) return
     setSvcFail('')
-    if (await onService(svc, setSvcFail)) onClose()
+    const kept = await keepText()
+    if (await onService(svc, setSvcFail) && kept) onClose()
   }
 
   function closeSvc() {
@@ -309,7 +330,8 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
     e.preventDefault()
     if (!onDuration) return
     setDurFail('')
-    if (await onDuration(durVal, setDurFail)) onClose()
+    const kept = await keepText()
+    if (await onDuration(durVal, setDurFail) && kept) onClose()
   }
 
   function closeDur() {
@@ -322,7 +344,8 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
     e.preventDefault()
     if (!onRoom) return
     setRoomFail('')
-    if (await onRoom(roomVal, setRoomFail)) onClose()
+    const kept = await keepText()
+    if (await onRoom(roomVal, setRoomFail) && kept) onClose()
   }
 
   function closeRoom() {
@@ -344,6 +367,7 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
      окно держит — она часто идёт перед исходом */
   async function save(e: FormEvent) {
     e.preventDefault()
+    setCmtFail('')
     if (await onComment(text)) onClose()
   }
 
@@ -360,6 +384,7 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
     setNxFail('')
     setNxBusy(true)
     try {
+      if (!await keepText()) return
       const r = await next.place(id, weeks)
       handOff.current = true
       onNext({ id, model: m, place: r.data })
@@ -376,9 +401,9 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
      предлагает следующий визит. Отказ оставляет окно как было. */
   const run = (a: StatusAction) => {
     void whenAct(a, (to, by) => {
-      void onStatus(to, by).then((ok) => {
-        if (!ok) return
-        if (a.to === DONE) { setJustDone(true); setAdding(false); setNxMore(false) } else onClose()
+      void keepText().then(async (kept) => {
+        if (!await onStatus(to, by)) return
+        if (a.to === DONE) { setJustDone(true); setAdding(false); setNxMore(false) } else if (kept) onClose()
       })
     })
   }
@@ -429,7 +454,7 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
           {!nxMore ? <div className="dp-card-nx-b">
             {onJournal && nxModel.booked.mine ? (
               <button type="button" className="dp-card-chip" disabled={nxOff}
-                      onClick={() => onJournal(nxModel.booked!)}>
+                      onClick={leave(() => onJournal(nxModel.booked!))}>
                 <Icon name="cal" /> {T.nextJournal}
               </button>
             ) : null}
@@ -504,19 +529,19 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
       ) : null}
       {canMove ? (
         <button type="button" className="dp-card-act dp-card-move" disabled={busy}
-                title={T.moveHint} onClick={onMove}>
+                title={T.moveHint} onClick={leave(onMove)}>
           <Icon name="cal" /> {T.move}
         </button>
       ) : null}
       {canMove && onTray ? (
         <button type="button" className="dp-card-act dp-card-tray" disabled={busy}
-                title={T.trayHint} onClick={onTray}>
+                title={T.trayHint} onClick={leave(onTray)}>
           <Icon name="pin" /> {T.tray}
         </button>
       ) : null}
       {onControl ? (
         <button type="button" className="dp-card-act dp-card-ctl" disabled={busy}
-                title={T.controlHint} onClick={onControl}>
+                title={T.controlHint} onClick={leave(onControl)}>
           <Icon name="users" /> {T.control}
         </button>
       ) : null}
@@ -678,8 +703,9 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
               onSet={onEarlier ? (on) => { void onEarlier(on) } : undefined} />
           )}
           <form onSubmit={save} className="dp-card-cmt">
+            {cmtFail ? <div className="banner err" role="alert">{cmtFail}</div> : null}
             <textarea value={text} rows={2} maxLength={300} placeholder={T.comment}
-                      onChange={(e) => setCmt((c) => ({ ...c, text: e.target.value }))} />
+                      onChange={(e) => { setCmtFail(''); setCmt((c) => ({ ...c, text: e.target.value })) }} />
             {dirty && (
               <div className="dp-card-cmt-b">
                 <button className="dp-card-chip strong" disabled={busy}><Icon name="chat" /> {T.save}</button>

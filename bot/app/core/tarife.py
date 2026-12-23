@@ -193,7 +193,11 @@ def _cat_of(v, live: set, keys: dict, removed: set) -> str:
 def _set_fields(entry: dict, ch: dict, live: set, keys: dict, removed: set) -> None:
     """Поля прайса у строки: ключа нет — не сообщали."""
     if "ro" in ch:
+        # русское имя не писали — в файле стоит копия румынского, она едет за ним
+        same = (entry.get("ru") or entry.get("ro")) == entry.get("ro")
         entry["ro"] = _text(ch["ro"], "ro", NAME_MAX)
+        if same:
+            entry["ru"] = entry["ro"]
     if "ru" in ch:
         entry["ru"] = _text(ch["ru"], "ru", NAME_MAX, empty_ok=True) or entry["ro"]
     if "price" in ch:

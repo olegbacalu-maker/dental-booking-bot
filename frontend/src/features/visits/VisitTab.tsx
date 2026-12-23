@@ -62,8 +62,11 @@ export function VisitTab({ pid, aid, onClose, say, onFail, onSaved, onDirty }: P
       setGot({ aid, page: r.data, error: null })
       if (r.text) say({ tone: r.tone, text: r.text })
       onSavedRef.current?.(r.code)
+      return null
     } catch (e) {
-      onFailRef.current(asApiError(e))
+      const err = asApiError(e)
+      onFailRef.current(err)
+      return err
     } finally {
       setSaving(false)
     }

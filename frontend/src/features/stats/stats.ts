@@ -86,7 +86,7 @@ export interface Kpi {
   value: number | null
   badge: Badge
   trend: Trend
-  /** Значение прошлого периода той же длины — «luna trecută: 295 850 MDL». */
+  /** Значение прошлого периода той же длины — «luna precedentă: 295 850 MDL». */
   prev: string
   sub: string
   /** Ряд по дням — спарклайн. */
@@ -113,7 +113,7 @@ export interface BoardSummaryPart {
 }
 
 export interface Board {
-  /** Имя прошлого периода: «luna trecută», «săptămâna trecută». */
+  /** Имя прошлого периода: «luna precedentă», «săptămâna trecută». */
   prev_name: string
   kpis: Kpi[]
   /** Способы оплаты — полоса долей в карточке «Bani». */

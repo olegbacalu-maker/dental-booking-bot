@@ -101,6 +101,39 @@ PDF_MIME = {"application/pdf"}
 # красное. Баннер «Date invalide» без этого заставлял искать ошибку перебором
 BAD_FIELD = {"bad_card": "name", "bad_bd": "birth_date", "bad_idnp": "idnp"}
 
+PROFILE_LABEL = {"name": "Nume", "phone": "Telefon", "birth_date": "Data nașterii", "gender": "Gen",
+                 "idnp": "IDNP", "email": "E-mail", "address": "Adresă", "insurance": "Asigurare",
+                 "primary_doctor": "Medic curant", "file_no": "Nr. dosar", "notes": "Notițe interne",
+                 "lang": "Limba documentelor"}
+
+
+def touched(sent: dict, was, now: dict) -> tuple[dict, dict]:
+    """Форма поверх записи: тронутое (`was` — что показал экран) и поля, которые успел изменить другой."""
+    # вкладка прежней версии `was` не шлёт — её форма пишется целиком
+    if not isinstance(was, dict):
+        return sent, {}
+    keys = [k for k in now if k in was]
+    stale = {k: now[k] for k in keys
+             if now[k].strip() not in (str(was[k] or "").strip(), sent[k].strip())}
+    return {**now, **{k: sent[k] for k in keys}}, stale
+
+
+def touched_flags(sent: set, was, now: set) -> set:
+    """Флажки сливаются по одному: чужая отметка остаётся, своя добавляется или снимается."""
+    if not isinstance(was, list):
+        return now
+    old = {str(x) for x in was}
+    return (now - (old - sent)) | (sent - old)
+
+
+def stale_text(stale: dict, labels: dict) -> str:
+    """Поля с новыми значениями: «Adresă — „str. X”; Telefon — gol»."""
+    def val(v: str) -> str:
+        v = " ".join(v.split())
+        return f"„{v[:80]}{'…' if len(v) > 80 else ''}”" if v else "gol"
+    return "; ".join(f"{labels.get(k, k)} — {val(v)}" for k, v in stale.items())
+
+
 # Значки и тона atenționări — в core/risks: их берёт и журнал, у карточки визита дня врача.
 DOC_ICON = {"radiografie": "xray", "acord": "note", "trimitere": "mail", "alt": "file",
             "acord195": "clipboard", "acord_plan": "clipboard", "deviz": "clipboard",
@@ -143,7 +176,7 @@ ACT_ICON = {"appt_new": "cal", "appt_status": "check", "appt_cancel": "ban",
 
 # сколько строк летописи фиша показывает сразу; остальные — за кнопкой
 ACT_SHOWN = 10
-# сколько визитов рисует история в правой колонке
+# сколько визитов история показывает сразу; остальные — за кнопкой
 HIST_SHOWN = 8
 
 

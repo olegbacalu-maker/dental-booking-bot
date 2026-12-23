@@ -535,7 +535,6 @@ dialog.dp-plan-dlg .pd-note { margin-top: -4px; min-height: 1lh; font-size: var(
 
 .dp-tb-svc { font-size: var(--fs-s); }
 .dp-consult { overflow-wrap: anywhere; }
-.dp-hist-all { font-size: var(--fs-s); }
 .dp-views { font-size: var(--fs-s); font-weight: 400; }
 
 /* кусок одонтограммы: пока едет — место под него, чтобы страница не прыгала */
@@ -3442,8 +3441,6 @@ button.drow-av:hover { box-shadow: 0 0 0 3px var(--teal-soft); }
 .dp-react-root .tline .tl-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: var(--fs-m); color: var(--text2); }
 .dp-react-root .tline .dp-tb-svc { font-size: var(--fs-body); font-weight: 600; margin-top: 4px; }
 .dp-react-root .tline small { font-size: var(--fs-m); color: var(--text2); }
-.dp-react-root .dp-hist-all { display: inline-block; margin-top: 12px; font-size: var(--fs-body); font-weight: 600; color: var(--teal-d); text-decoration: none; }
-.dp-react-root .dp-hist-all:hover { text-decoration: underline; }
 
 /* ---- главная: сворачиваемые блоки, шапка врача, сворачивание меню ---- */
 /* блоки правой колонки (Fold): summary без маркера браузера, шеврон справа — свёрнутый вправо, открытый вниз */
@@ -5169,7 +5166,7 @@ dialog.lb-dlg .lb-steps-box { display: flex; flex-wrap: wrap; gap: 8px; padding:
 /* 300 строк прайса: поля строки ниже обычного контрола, на 1366×768 видно вдвое больше строк */
 .tf .tf-tbl td .dp-fld, .tf .tf-tbl td .dp-sel { width: 100%; min-width: 0; height: 34px; min-height: 34px; padding-inline: 10px; font-size: var(--fs-m); }
 .tf .tf-tbl.ed { table-layout: fixed; min-width: 780px; }
-.tf .tf-tbl.ed th:nth-child(3) { width: 104px; }
+.tf .tf-tbl.ed th:nth-child(3) { width: 160px; }
 .tf .tf-tbl.ed th:nth-child(4) { width: 150px; }
 .tf .tf-tbl.ed th:nth-child(5) { width: 142px; }
 .tf .tf-tbl.ed th:nth-child(6) { width: 90px; }
@@ -5178,7 +5175,9 @@ dialog.lb-dlg .lb-steps-box { display: flex; flex-wrap: wrap; gap: 8px; padding:
 .tf .tf-val { display: block; box-sizing: border-box; height: 34px; padding-inline: 10px; border: 1px solid transparent;
   line-height: 32px; font-size: var(--fs-m); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tf .tf-val.none { color: var(--text3); }
-.tf .tf-val.num { text-align: right; font-variant-numeric: tabular-nums; }
+/* цена видна целиком: вилка — одной строкой, длинная — переносом по пробелу; у одной строки высота та же */
+.tf .tf-val.num { height: auto; min-height: 34px; padding-block: 6px; line-height: 20px; white-space: normal; overflow-wrap: anywhere;
+  text-align: right; font-variant-numeric: tabular-nums; }
 .tf .tf-tbl tr.tf-gone .tf-val { text-decoration: line-through; color: var(--text3); }
 /* два постоянных места в конце строки: карандаш/«Gata» и корзина/отмена — одной ширины в обоих видах */
 .tf .tf-tbl td.tf-act { white-space: nowrap; text-align: right; font-size: 0; }
@@ -5223,6 +5222,7 @@ dialog.lb-dlg .lb-steps-box { display: flex; flex-wrap: wrap; gap: 8px; padding:
 @media (pointer: coarse) {
   .tf .tf-tbl td .dp-fld, .tf .tf-tbl td .dp-sel { height: 44px; min-height: 44px; }
   .tf .tf-val { height: 44px; line-height: 42px; }
+  .tf .tf-val.num { min-height: 44px; padding-block: 11px; line-height: 20px; }
   .tf .tf-tbl td.tf-act > .rg-ib, .tf .tf-tbl td.tf-act > .tf-slot { width: 44px; min-width: 44px; height: 44px; }
 }
 .tf .tf-save { position: sticky; bottom: 12px; z-index: 3; display: flex; align-items: center; gap: 10px;

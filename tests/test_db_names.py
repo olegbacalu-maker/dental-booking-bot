@@ -90,7 +90,7 @@ SNAPSHOT = frozenset((
     "_PATIENT_GRAND_CHILDREN", "patient_id_by_key", "_patient_ids_by_digits",
     "patient_name_by_phone", "patient_visit_records", "patients_archived",
     "patients_count", "patients_counts", "patients_debt", "patients_doctors",
-    "patients_origins", "patient_origin", "patients_rows", "patients_total", "patients_visits",
+    "patients_origins", "patient_origin", "patient_last_doctor", "rename_primary_doctor", "patients_rows", "patients_total", "patients_visits",
     "pick_rows", "patients_named", "recent_booked",
     "PAY_METHODS", "payments", "payments_day", "payments_range", "perio_drop",
     "perio_exam", "perio_exams", "perio_last", "perio_new", "perio_rows", "perio_save",
@@ -112,7 +112,7 @@ SNAPSHOT = frozenset((
     "SMS_EXPIRED", "SMS_FAILED", "sms_known_idems", "sms_log_sent", "SMS_OFF_EVENT",
     # ответ пациента ссылкой из SMS (Premium)
     "PLINK_DDL", "LINK_OPEN", "LINK_YES", "LINK_NO", "LINK_CLOSED", "LINK_LIVE", "_LIVE_SQL", "PLINK_CLOSE_META",
-    "_CODE", "_STARTS_SQL", "plink_codes_for", "plink_add", "plink_get", "plink_answer", "plink_live_count",
+    "_CODE", "_STARTS_SQL", "_CANT_SQL", "plink_codes_for", "plink_add", "plink_get", "plink_answer", "plink_live_count",
     "plink_last_no", "plink_stale", "plink_mark_closed", "plink_unshut", "plink_shut", "plink_patient_rows",
     "_plink_forget_sql", "plink_codes_of", "plink_forget", "plink_last_want",
     "LINK_WANT", "LINK_STOP", "LINK_MOVED", "LINK_TAKEN", "LINK_MOVING", "LINK_CONFIRM", "LINK_OFFER",

@@ -616,7 +616,8 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                       actions={m.actions[openCard.status] ?? []} ladder={m.actions.confirmed ?? []} date={m.date}
                       back={`${base}?date=${m.date}`} busy={busy}
                       onClose={() => shutCard()}
-                      onComment={(text) => act(() => day.comment(at, doctor, tile, cardL.shown!, text))}
+                      onComment={(text, was, fail) =>
+                        act(() => day.comment(at, doctor, tile, cardL.shown!, text, was), fail)}
                       /* закрывает ли исход окно, решает оно само: после «Finalizat» остаётся */
                       onStatus={(to, by) => act(() => day.status(at, doctor, tile, cardL.shown!, to, by))}
                       wa

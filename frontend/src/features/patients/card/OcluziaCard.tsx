@@ -3,6 +3,7 @@ import type { OclSave } from '../../clinical/OcluziaRecord'
 import { Icon } from '../../../components/Icon'
 import type { CardActions } from './actions'
 import { patientCard, type Ocluzie, type PatientCard } from './card'
+import { isTouched, overlay, rebase, staleOf, touch, touchedBody, UNTOUCHED, type Touched } from '../../../utils/draft'
 
 /* Никаких норм: пусто = «не записано», а не «нет» и не «норма» — поэтому прикусы словами, а не галочкой.
    Черновик — у экрана фиши (`OcDraft`): вкладки размонтируются, и набранное пропадало бы. */
@@ -33,25 +34,22 @@ const T = {
   doctorNone: '— fără medic —',
 } as const
 
-/** Черновик формы, привязанный к записи, с которой начат: свежая фиша
- *  (другой объект `oc`) даёт форме свои значения. */
+/** Черновик формы — тронутое, у своего пациента: экран переживает переход на фишу другого. */
 export interface OcDraft {
-  oc: Ocluzie
-  fields: Record<string, string>
+  pid: number
+  t: Touched
 }
 
 /** Есть ли в черновике то, чего нет в сохранённой записи этой фиши. */
-export function ocDirty(draft: OcDraft | null, oc: Ocluzie): boolean {
-  if (!draft || draft.oc !== oc) return false
-  const keys = new Set([...Object.keys(draft.fields), ...Object.keys(oc.fields)])
-  return [...keys].some((k) => (draft.fields[k] ?? '').trim() !== (oc.fields[k] ?? '').trim())
+export function ocDirty(draft: OcDraft | null, pid: number, oc: Ocluzie): boolean {
+  return draft?.pid === pid && isTouched(draft.t, oc.fields)
 }
 
 interface Props {
   card: PatientCard
   a: CardActions
   draft: OcDraft | null
-  onDraft: (d: OcDraft) => void
+  onDraft: (d: OcDraft | null) => void
   /** чем записать (панель одонтограммы — `?odo=1`); без него — действием фиши */
   save?: OclSave | undefined
   /** раскрыта ли форма сначала; без него — раскрыта, пока прикус не записан.
@@ -66,10 +64,11 @@ const MM_FIELDS = new Set(['overjet', 'overbite', 'mediana_mm'])
 export function OcluziaCard({ card, a, draft, onDraft, save, startOpen }: Props) {
   const oc = card.ocluzie
   const opts = card.options.ocluzie
-  const cur: OcDraft = draft && draft.oc === oc ? draft : { oc, fields: oc.fields }
-  const f = cur.fields
-  const set = (k: string, v: string) => onDraft({ ...cur, fields: { ...f, [k]: v } })
-  const dirty = ocDirty(draft, oc)
+  const t = draft?.pid === card.id ? draft.t : UNTOUCHED
+  const f = overlay(oc.fields, t)
+  const put = (next: Touched) => onDraft({ pid: card.id, t: next })
+  const set = (k: string, v: string) => put(touch(t, k, v, oc.fields[k] ?? ''))
+  const dirty = ocDirty(draft, card.id, oc)
   /* раскрыта, пока прикус не записан (как опросник анамнеза) */
   const [open, setOpen] = useState(startOpen ?? !oc.filled)
   /* поле, которое сервер назвал в отказе (`error.field`) — подсветка */
@@ -79,17 +78,17 @@ export function OcluziaCard({ card, a, draft, onDraft, save, startOpen }: Props)
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
-    if (save) {
-      setSaving(true)
-      try {
-        setBad((await save(f))?.field ?? '')
-      } finally {
-        setSaving(false)
-      }
-      return
+    const body = touchedBody(t)
+    setSaving(true)
+    try {
+      const err = await (save ? save(body) : a.act(() => patientCard.saveOcluzie(a.pid, a.views, body)))
+      setBad(err?.field ?? '')
+      const now = staleOf(err)
+      if (now) put(rebase(t, now))
+      else if (!err) onDraft(null)
+    } finally {
+      setSaving(false)
     }
-    const err = await a.act(() => patientCard.saveOcluzie(a.pid, a.views, f))
-    setBad(err?.field ?? '')
   }
 
   const head = !oc.filled

@@ -22,6 +22,19 @@ const T = {
     + 'dacă o alegeți voi.',
 } as const
 
+/** Правки формы поверх карточки: нетронутое поле всегда показывает то, что в карточке сейчас. */
+export type ProfileEdits = Partial<DoctorProfile>
+
+/* пустые строки списка — не кабинеты */
+const roomsOf = (p: DoctorProfile) => (p.rooms ?? []).map((r) => ({ name: r.name.trim() })).filter((r) => r.name)
+
+export function profileDirty(c: DoctorCard, edits: ProfileEdits): boolean {
+  const was = profileOf(c)
+  const now = { ...was, ...edits }
+  return (Object.keys(edits) as (keyof DoctorProfile)[]).some((k) => (k === 'rooms'
+    ? JSON.stringify(roomsOf(now)) !== JSON.stringify(roomsOf(was)) : now[k] !== was[k]))
+}
+
 function profileOf(c: DoctorCard): DoctorProfile {
   const rooms = c.rooms?.length ? c.rooms.map((r) => ({ name: r.name }))
     : c.room ? [{ name: c.room }] : []
@@ -38,18 +51,25 @@ function range(from: number, to: number): number[] {
   return out
 }
 
-interface Props {
+interface BoxProps {
   card: DoctorCard
   onSaved: (r: ApiResult<DoctorCard>) => void
   onFail: (e: unknown) => void
 }
 
+interface Props extends BoxProps {
+  edits: ProfileEdits
+  onEdit: (patch: ProfileEdits) => void
+  /** Записано: ответ — свежая карточка, правок больше нет. */
+  onProfile: (r: ApiResult<DoctorCard>) => void
+}
+
 /** Данные и программа врача; правила — у сервера (_save_doctor). */
-export function DoctorProfileForm({ card, onSaved, onFail }: Props) {
-  const [form, setForm] = useState<DoctorProfile>(() => profileOf(card))
+export function DoctorProfileForm({ card, edits, onEdit, onProfile, onSaved, onFail }: Props) {
+  const form: DoctorProfile = { ...profileOf(card), ...edits }
   const [saving, setSaving] = useState(false)
   const [invalid, setInvalid] = useState<string | undefined>(undefined)
-  const set = (patch: Partial<DoctorProfile>) => setForm((f) => ({ ...f, ...patch }))
+  const set = onEdit
   const hour = (v: string): number | null => (v === '' ? null : Number(v))
 
   async function onSubmit(e: FormEvent) {
@@ -57,12 +77,10 @@ export function DoctorProfileForm({ card, onSaved, onFail }: Props) {
     setSaving(true)
     setInvalid(undefined)
     try {
-      /* пустые строки списка — не кабинеты; `room` едет именем первого, как
-         его читает прежняя версия программы */
-      const rooms = (form.rooms ?? []).map((r) => ({ name: r.name.trim() })).filter((r) => r.name)
+      // `room` едет именем первого, как его читает прежняя версия программы
+      const rooms = roomsOf(form)
       const r = await doctors.save(card.id, { ...form, rooms, room: rooms[0]?.name ?? '' })
-      setForm(profileOf(r.data))
-      onSaved(r)
+      onProfile(r)
     } catch (err) {
       const apiErr = asApiError(err)
       if (apiErr.field) setInvalid(apiErr.field)
@@ -179,7 +197,7 @@ export function DoctorProfileForm({ card, onSaved, onFail }: Props) {
 }
 
 /** Галочка дорожки Control: сохраняется сразу, своим маршрутом — поля формы она не трогает. */
-function ParallelBox({ card, onSaved, onFail }: Props) {
+function ParallelBox({ card, onSaved, onFail }: BoxProps) {
   const [busy, setBusy] = useState(false)
   async function toggle(on: boolean) {
     setBusy(true)

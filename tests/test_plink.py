@@ -423,6 +423,72 @@ def suite_live(res: Result) -> None:
         _rmtree_settled(d)
 
 
+def suite_cant(res: Result) -> None:
+    """«Nu pot veni» ссылкой: напоминание «în ziua vizitei» не уходит; передумал, дозвонились, перенесли — уходит."""
+    stand = LinkStand()
+    d = pathlib.Path(tempfile.mkdtemp(prefix="dp_plink4_"))
+    env = {**ts.KEY_ENV, **ts.TICK, "DENTART_PLINK_TICK_S": "0.3"}
+    fri, mon, day = (2026, 11, 6), (2026, 11, 9), "2026-11-09"
+    try:
+        ts._clinic_weekdays(d, {"day_before": {"on": True, "hour": 10, "variant": "standard"},
+                                "same_day": {"on": True, "hours": 2, "variant": "standard"},
+                                "phone_line": True, "link": {"confirm": True}})
+        _license(d, {"url": stand.url, "token": ts.TOKEN}, {"sms_link": 400})
+        with Clock(ts._at(*fri, 9, 0)) as clock, Server(dir_=d, env=env) as s:
+            c = Client(s.url).login()
+            aid = {}
+            for name, hh, doc, phone in (("Cant Alfa", "12:00", "d2", "069400111"), ("Cant Beta", "12:00", "d3", "069400222"),
+                                         ("Cant Gamma", "12:00", "d4", "069400333"), ("Cant Delta", "13:00", "d2", "069400444"),
+                                         ("Cant Eps", "15:00", "d3", "069400555")):
+                res.check(f"визит {name} записан", add_appt(c, day, hh, name, phone, doctor=doc).msg, "ok")
+                aid[name] = appt_id(c, day, name)
+            a, b, g, dl, e = aid.values()
+            clock.set(ts._at(*fri, 10, 0, 30))
+            res.ok("накануне — пять SMS со ссылкой", ts._wait(lambda: all(_sent_for(stand, x) for x in aid.values())),
+                   repr(stand.sends))
+            code = {x: _code_of(_sent_for(stand, x)[0]) for x in aid.values()}
+            for x in (a, b, g, dl):
+                stand.answer(code[x], "no", ts._at(*fri, 10, 5))
+            res.ok("четверо ответили «Nu pot veni»",
+                   ts._wait(lambda: all(_call(d, x).get("result") == "cant" for x in (a, b, g, dl))))
+            clock.set(ts._at(*fri, 10, 20))
+            stand.answer(code[b], "yes", ts._at(*fri, 10, 15))
+            res.ok("Beta передумал — «Vin»", ts._wait(lambda: _call(d, b).get("result") == "ok"))
+            r = c.post_json(f"/api/schedule/desk/call/{dl}?screen=panel", {"result": "ok"})
+            res.check("стойка дозвонилась Delta — придёт", (r.status, _call(d, dl).get("result")), (200, "ok"))
+            r = c.post_json(f"/api/schedule/appointments/{g}/move?date={day}", {"date": day, "time": "14:00", "doctor": "d4"})
+            res.check("Gamma перенесён на 14:00", r.msg, "ok_move")
+            res.ok("перенесённому — новое напоминание накануне", ts._wait(lambda: len(_sent_for(stand, g)) >= 2),
+                   repr(_sent_for(stand, g)))
+
+            clock.set(ts._at(*mon, 10, 0, 30))
+            res.ok("понедельник: передумавшему Beta — «în ziua vizitei»",
+                   ts._wait(lambda: _sent_for(stand, b, "same_day")), repr(stand.sends[-2:]))
+            time.sleep(1.0)
+            res.check("ответившему «Nu pot veni» напоминание о визите не уходит", _sent_for(stand, a, "same_day"), [])
+            clock.set(ts._at(*mon, 12, 0, 30))
+            res.ok("дозвонившемуся и перенесённому — уходит",
+                   ts._wait(lambda: _sent_for(stand, dl, "same_day") and _sent_for(stand, g, "same_day")),
+                   repr(stand.sends[-3:]))
+
+            # ---- SMS уже в очереди, сервер SMS молчит, и тут приходит отказ ----
+            stand.send_mode = "down"
+            clock.set(ts._at(*mon, 13, 0, 30))
+            queued = lambda: ts._rows(d, "SELECT state FROM sms_log WHERE appt_id = ? AND kind = 'same_day'", e)  # noqa: E731
+            res.ok("Eps: строка ждёт в очереди", ts._wait(lambda: queued() == [{"state": "queued"}]), repr(queued()))
+            stand.answer(code[e], "no", ts._at(*mon, 13, 1))
+            res.ok("Eps ответил «Nu pot veni»", ts._wait(lambda: _call(d, e).get("result") == "cant"))
+            n = len(_sent_for(stand, e, "same_day"))
+            stand.send_mode = "ok"
+            res.ok("строка снята из очереди без отправки", ts._wait(lambda: queued() == []), repr(queued()))
+            time.sleep(1.0)
+            res.ok("и после ожившего сервера SMS не ушла", len(_sent_for(stand, e, "same_day")) <= n + 1 and queued() == [],
+                   repr(queued()))
+    finally:
+        stand.close()
+        _rmtree_settled(d)
+
+
 def suite_late(res: Result) -> None:
     """Сервер ссылок молчит весь вечер: до последнего часа окна SMS нет, в 20:00 — «Detaliat» без
     ссылки, ровно одна, кода не просят и потом. Сервер ожил в 19:30 — SMS со ссылкой. Телефон

@@ -75,12 +75,9 @@ def occupancy_pct(day: date, rows: list, active_dks: list) -> int:
     """Загрузка кресел за день: занятые минуты / рабочие минуты АКТИВНЫХ врачей, не выше 100."""
     # ёмкость — та же, что у карточки врача и «Statistici»; потолок — у сводной величины («130%»
     # в подзаголовке читалось бы ошибкой), у шапки врача на канве его нет
-    cap = sum(eng.work_minutes(dk, day) for dk in active_dks)
-    if not cap:
-        return 0
-    busy = eng.busy_minutes(r for r in rows
-                            if r["status"] != "cancelled" and r["source"] != "note")
-    return min(round(100 * busy / cap), 100)
+    busy, cap = eng.day_load((r for r in rows if r["status"] != "cancelled" and r["source"] != "note"),
+                             [day], active_dks)
+    return min(round(100 * busy / cap), 100) if cap else 0
 
 
 # ---- мини-календарь месяца --------------------------------------------------

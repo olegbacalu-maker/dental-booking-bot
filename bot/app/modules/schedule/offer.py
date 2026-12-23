@@ -48,7 +48,7 @@ PER_APPT = 3                         # предложений на одну за
 SEND_DAYS = 14                       # дальше открытие клиники не ищем: отпуск
 RETRY = timedelta(minutes=15)        # после отказа сервера или тишины
 RETRY_HOLDS = ("offline", "stop", "balance", "refused")
-MOVED_WINDOW = timedelta(days=1)     # «mutată», не ушедшая за сутки, уже не новость
+MOVED_WINDOW = sms_loop.MOVED_WINDOW
 TICK = 60.0
 TICK_ENV = "DENTART_OFFER_TICK_S"    # стенд: секунды вместо минуты
 
@@ -108,7 +108,6 @@ _MOVED_STATE = {db.SMS_QUEUED: "sent", db.SMS_SENT: "sent", db.SMS_DELIVERED: "d
 _task: asyncio.Task | None = None
 _wake: asyncio.Event | None = None
 _lock: asyncio.Lock | None = None
-_moved_failed: set = set()           # «mutată», которую сервер отверг навсегда: не повторять до перезапуска
 
 
 def settings() -> dict:
@@ -296,27 +295,32 @@ async def _send_moved(now: datetime) -> int:
         return 0
     sent = 0
     for r in await db.invites_moved_unsent(now - MOVED_WINDOW, splan.MOVED_PREFIX):
-        if (r["id"] in _moved_failed or r["status"] != "confirmed" or r["starts_at"] != r["slot_at"]
+        if (r["id"] in sms_loop.moved_failed or not _on_place(r["status"], r["starts_at"], r["slot_at"])
                 or r["sms_off"] or r["archived"]):
             continue
         got = await sms_loop.send_moved(r)
         if got == sms_loop.OFFER_SENT:
             sent += 1
-        elif got == "fail":
-            _moved_failed.add(r["id"])
-        else:
+        elif got != "fail":
             break                        # уровень клиники или тишина сервера — следующий тик
     return sent
 
 
-def moved_sms(state: str | None, wave: int, invite_id: int, settled_at: datetime, now: datetime) -> str:
-    """Состояние SMS «mutată» переноса по месту (ключ `MOVED_SMS_WORDS`): по строке `sms_log`,
-    без неё — ждёт таймера, пока не прошли сутки, потом «не ушла»."""
-    if not int(wave or 0):
+def _on_place(status: str | None, starts_at: datetime | None, slot_at: datetime) -> bool:
+    """Запись всё ещё стоит на месте и ждёт приёма: отменённой и сдвинутой снова «mutată» не уходит."""
+    return status == "confirmed" and starts_at == slot_at
+
+
+def moved_sms(r: dict, invite_id: int, now: datetime) -> str:
+    """Состояние SMS «mutată» переноса по месту (ключ `MOVED_SMS_WORDS`); говорить уже не о чем — пусто."""
+    if not int(r["won_wave"] or 0):
         return ""
-    if state:
-        return _MOVED_STATE.get(state, "sent")
-    if invite_id in _moved_failed or now - settled_at >= MOVED_WINDOW:
+    if r["moved_sms"]:
+        return _MOVED_STATE.get(r["moved_sms"], "sent")
+    if not _on_place(r["appt_status"], r["visit_at"], r["slot_at"]):
+        return ""
+    if (invite_id in sms_loop.moved_failed or r["sms_off"] or r["archived"]
+            or now - r["settled_at"] >= MOVED_WINDOW):
         return "none"
     return "wait"
 

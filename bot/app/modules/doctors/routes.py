@@ -289,6 +289,7 @@ async def _save_doctor(dk: str, *, name: str, spec: str = "", room: str = "",
     fields = dict(name=nm, spec=spec.strip()[:60], phone=phone.strip()[:30],
                   email=email.strip()[:80], color=col, work_from=wf, work_to=wt, status=st)
     was = eng.doctor_rooms(dk)
+    old_name = eng.DOCTORS[dk]
     before: list = []
 
     def catalog_now() -> list:
@@ -322,6 +323,8 @@ async def _save_doctor(dk: str, *, name: str, spec: str = "", room: str = "",
         return "rooms_busy"
     if res["code"] != "ok":
         return "save_err"
+    if nm != old_name:
+        await db.rename_primary_doctor(old_name, nm)
     # переименование (кабинетов не меньше) и снятие всех — говорить «в оставшийся» не о чем
     return "ok_med_moved" if res["moves"] and 0 < len(ids) < len(was) else "ok_med"
 
@@ -341,18 +344,17 @@ async def _set_parallel(dk: str, on: bool) -> tuple[str, int]:
     return ("ok_par_on" if on else "ok_par_off"), 0
 
 
-def _set_services(dk: str, picked: set) -> str:
-    """Галочки услуг врача (зовёт JSON API). Возвращает
-    код ответа: svc_empty / save_err / ok_svc_med."""
+def _set_services(dk: str, picked: set, touched: set | None = None) -> str:
+    """Галочки услуг врача (зовёт JSON API): svc_empty / save_err / ok_svc_med. Без `touched` (прежняя вкладка) — целиком."""
     all_ids = [d["id"] for d in eng.CONFIG["doctors"]]
     services = []
     for s in eng.CONFIG["services"]:
         sid = s["id"]
         docs = list(s.get("docs") or [])
         entry = dict(s)
-        if not eng.in_agenda(sid):
-            # строку только прайса экран врача не показывает и не шлёт: её
-            # врачи переезжают как есть, иначе снятая «галочка» убрала бы врача
+        if not eng.in_agenda(sid) or (touched is not None and sid not in touched):
+            # строку только прайса экран врача не показывает и не шлёт, нетронутую мог изменить другой
+            # компьютер: врачи переезжают как есть, иначе «снятая галочка» убрала бы врача
             services.append(entry)
             continue
         if sid in picked:

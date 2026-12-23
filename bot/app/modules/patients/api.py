@@ -423,7 +423,8 @@ async def _card(pid: int, p: dict, *, views: bool, log_view: bool) -> dict:
         # «De făcut» на Rezumat — коды и числа из уже посчитанного выше
         "todo": pcard.todo_view(bool(p.get("archived")), form_rows, pv["n_act"], nextv, sv, rc),
         "visits": {
-            "history": [_visit_row(v, base, nextv, recs, now) for v in visits[:pcard.HIST_SHOWN]],
+            "history": [_visit_row(v, base, nextv, recs, now) for v in visits],
+            "shown": pcard.HIST_SHOWN,
             "live": [_visit_row(v, base, nextv, recs, now) for v in vv["live"]],
             "n_total": len(visits),
         },
@@ -456,6 +457,12 @@ def _doc_row(d: dict) -> dict:
             "icon": pcard.DOC_ICON.get(d["category"], "file"),
             "category_label": pcard.DOC_CATEGORIES.get(d["category"], ""),
             "view": pcard.doc_view(d["mime"])}
+
+
+def _stale(now: dict, labels: dict, text: dict | None = None):
+    """409: тронутое поле успел изменить другой — слова с новым значением и `now` для повторной записи."""
+    return msg_json(False, "card_stale", status=409, data={"now": now},
+                    text=msg_text("card_stale").format(list=pcard.stale_text(text or now, labels)))
 
 
 async def _card_reply(request: Request, pid: int, code: str, field: str = "", *,
@@ -520,7 +527,11 @@ async def api_patient_profile(request: Request, pid: int):
     body = await api_body(request)
     if body is None:
         return _reply("bad_card", field="name")
-    code = await _save_profile(pid, p, lambda f: _s(body, f))
+    now = {**{f: str(p.get(f) or "") for f in db.PATIENT_FIELDS}, "lang": p.get("lang") or "ro"}
+    form, stale = pcard.touched({f: _s(body, f) for f in now}, body.get("was"), now)
+    if stale:
+        return _stale(stale, pcard.PROFILE_LABEL)
+    code = await _save_profile(pid, p, form.__getitem__)
     return await _card_reply(request, pid, code, pcard.BAD_FIELD.get(code, ""))
 
 
@@ -632,7 +643,7 @@ async def api_patient_alert_del(request: Request, pid: int, aid: int):
 
 @router.post("/api/patients/{pid}/anamneza")
 async def api_patient_anamneza(request: Request, pid: int):
-    """{flags: [...], boli, medicamente, alergii, anestezie}."""
+    """{flags: [...], boli, medicamente, alergii, anestezie, was?} — `was`: прежние значения тронутого."""
     if (deny := api_guard(request)) is not None:
         return deny
     deny, p = await _owned(pid)
@@ -641,7 +652,22 @@ async def api_patient_anamneza(request: Request, pid: int):
     body = await api_body(request)
     raw = (body or {}).get("flags")
     checked = {str(x) for x in raw} if isinstance(raw, list) else set()
-    code = await _save_anamneza(pid, checked, {k: _s(body, k) for k, *_ in panam.TEXTS})
+    was = (body or {}).get("was")
+    texts = {k: _s(body, k) for k, *_ in panam.TEXTS}
+    if isinstance(was, dict):
+        rec = await db.anamneza(pid) or {}
+        texts, stale = pcard.touched(texts, was, {k: rec.get(k) or "" for k in texts})
+        have = panam.keys(rec.get("flags"))
+        mine, checked = checked, pcard.touched_flags(checked, was.get("flags"), have)
+        shown = {}
+        # «ничем не болею» и чужая отметка вместе не живут: решает человек, а не порядок записи
+        if panam.conflict(checked) and not panam.conflict(mine):
+            stale["flags"] = sorted(have)
+            names = {**panam.FLAGS["ro"], panam.NONE_KEY: panam.NONE_LABEL["card"]}
+            shown["flags"] = ", ".join(names.get(k, k) for k in stale["flags"])
+        if stale:
+            return _stale(stale, {**panam.TEXT_LABELS["ro"], "flags": "Chestionar"}, {**stale, **shown})
+    code = await _save_anamneza(pid, checked, texts)
     return await _card_reply(request, pid, code)
 
 
@@ -654,6 +680,14 @@ async def api_patient_ocluzie(request: Request, pid: int):
     if deny is not None:
         return deny
     body = await api_body(request)
+    if isinstance(body, dict) and isinstance(body.get("was"), dict):
+        rec = await db.ocluzie(pid) or {}
+        now = {k: rec.get(k) or "" for k in db.OCLUZIE_FIELDS}
+        # миллиметры лежат в базе нормой: «3,5» и «3.5» — одно и то же, а не чужая правка
+        sent = {k: (poccl.norm_mm(_s(body, k)) if k in poccl.MM else None) or _s(body, k) for k in now}
+        body, stale = pcard.touched(sent, body["was"], now)
+        if stale:
+            return _stale(stale, poccl.LABEL)
     code, field = await _save_ocluzie(pid, body if isinstance(body, dict) else None)
     if request.query_params.get("odo") == "1":
         return await _odo_reply(pid, code, ok={"ok_occl"}, field=field,
@@ -1039,21 +1073,23 @@ async def api_visit_template(request: Request, aid: int, done: str = ""):
 
 @router.post("/api/visits/{aid}")
 async def api_visit_save(request: Request, aid: int):
-    """{acuze, examen, diagnostic, tratament, recomandari, done: [id…], back}.
-    Отменённому/неявившемуся — 409 bad_vst; пустая запись — 422 bad_visit;
-    удача — ok_visit и свежая страница."""
+    """Графы, `was` — их прежние значения, `done: [id…]`, `back`; отменённому визиту — 409, пустой записи — 422."""
     if (deny := api_guard(request)) is not None:
         return deny
     ctx = await _visit_ctx(aid)
     if ctx is None:
         return msg_json(False, status=404)
-    a = ctx[0]
+    a, rec, _items = ctx
     body = await api_body(request)
     if body is None:
         return msg_json(False, "bad_visit", status=422)
     raw = body.get("done")
     done = [str(x) for x in raw] if isinstance(raw, list) else []
-    code = await _save_visit(aid, a, {k: _s(body, k) for k in db.VISIT_FIELDS}, done)
+    fields, stale = pcard.touched({k: _s(body, k) for k in db.VISIT_FIELDS}, body.get("was"),
+                                  {k: (rec or {}).get(k) or "" for k in db.VISIT_FIELDS})
+    if stale and a["status"] not in pvisit.NO_FORM_STATUSES:
+        return _stale(stale, {f["id"]: f["label"] for f in pvisit.fields()})
+    code = await _save_visit(aid, a, fields, done)
     if code == "bad_vst":
         return msg_json(False, code, status=409)
     if code == "bad_visit":

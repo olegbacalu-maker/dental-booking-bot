@@ -300,8 +300,10 @@ async def invites_won_since(since: datetime, prefix: str) -> list:
     return await _fetch(
         """SELECT i.id, i.offer_id, i.appt_id, i.patient_id, i.moved_how, i.moved_by, i.moved_from,
                   i.settled_at, i.wave AS won_wave, o.doctor_id, o.doctor, o.slot_at, o.slot_min, p.name,
+                  a.status AS appt_status, a.starts_at AS visit_at, p.sms_off, p.archived,
                   (SELECT s.state FROM sms_log s WHERE s.idem = ? || i.id) AS moved_sms
              FROM slot_invites i JOIN slot_offers o ON o.id = i.offer_id
+                  LEFT JOIN appointments a ON a.id = i.appt_id
                   LEFT JOIN patients p ON p.id = i.patient_id
             WHERE i.state = ? AND i.settled_at >= ?
             ORDER BY i.settled_at, i.id""", prefix, INVITE_WON, _iso(since))
@@ -313,9 +315,11 @@ async def offers_since(since: datetime, prefix: str) -> list:
         f"""SELECT o.{_OFFER_COLS.replace(', ', ', o.')},
                    i.id AS invite_id, i.patient_id, i.appt_id AS won_appt, i.moved_how, i.moved_by,
                    i.moved_from, i.settled_at, i.wave AS won_wave, p.name,
+                   a.status AS appt_status, a.starts_at AS visit_at, p.sms_off, p.archived,
                    (SELECT s.state FROM sms_log s WHERE s.idem = ? || i.id) AS moved_sms
               FROM slot_offers o
                    LEFT JOIN slot_invites i ON i.offer_id = o.id AND i.state = ?
+                   LEFT JOIN appointments a ON a.id = i.appt_id
                    LEFT JOIN patients p ON p.id = i.patient_id
              WHERE o.slot_at >= ?
              ORDER BY o.slot_at DESC, o.id DESC""", prefix, INVITE_WON, _iso(since))

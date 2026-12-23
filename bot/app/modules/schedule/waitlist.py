@@ -124,7 +124,7 @@ async def _desk_place(o, people: list, now: datetime) -> dict:
 
 def _moved_sms(r, invite_id: int, now: datetime) -> dict:
     from . import offer
-    st = offer.moved_sms(r["moved_sms"], r["won_wave"], invite_id, r["settled_at"], now)
+    st = offer.moved_sms(r, invite_id, now)
     return {"sms": st, "sms_text": offer.MOVED_SMS_WORDS[st]}
 
 

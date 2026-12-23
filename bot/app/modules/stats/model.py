@@ -1,16 +1,4 @@
-"""Аналитика директора ДАННЫМИ: все цифры раздела, без единой строки разметки.
-
-JSON API (`api.py`) отдаёт эту модель React-экрану как есть. Считать цифры
-где-то ещё нельзя: второй экземпляр расчётов разошёлся бы с первым молча —
-цифры выглядят правдоподобно всегда.
-
-В `db` агрегатов нет: всё собирается из дневных выборок и прайса из
-`clinic.json`, поэтому «выручка» — ОЦЕНКА ПО ПРАЙСУ. Настоящие деньги — только
-`Încasări`, их пишет регистратура.
-
-Каждый период сравнивается с таким же по длине куском сразу перед ним (у
-недели — прошлая неделя, у «сегодня» — вчера): периоды разной длины несравнимы.
-"""
+"""Аналитика директора данными: единственное место, где считают цифры раздела."""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
@@ -57,15 +45,21 @@ def period_ok(d1: date, d2: date, today: date) -> bool:
                 or (d2 - d1).days + 1 > MAX_DAYS)
 
 
-def compare_label(span: int) -> str:
+def whole_month(d1: date, d2: date) -> bool:
+    """Период — ровно один календарный месяц."""
+    return d1.day == 1 and (d1 + timedelta(days=32)).replace(day=1) == d2 + timedelta(days=1)
+
+
+def compare_label(d1: date, d2: date) -> str:
     """Прошлый период — по имени, а не «perioada trecută»: с безымянным
     сравнением непонятно, с чем сравнивают."""
+    span = (d2 - d1).days + 1
     if span == 1:
         return "față de ziua precedentă"
     if span == 7:
         return "față de săptămâna trecută"
-    if 28 <= span <= 31:
-        return "față de luna trecută"
+    if whole_month(d1, d2):
+        return "față de luna precedentă"
     return f"față de precedentele {span} zile"
 
 
@@ -209,14 +203,8 @@ def _occupancy(rows: list, days: list) -> tuple[int, int, int]:
     """Загрузка активных врачей: (процент, занятые минуты, рабочие минуты).
     Одна формула на текущий и прошлый период — иначе метка сравнения
     сравнивала бы разное."""
-    cap_all = busy_all = 0
-    for dk, name in eng.DOCTORS.items():
-        if not eng.DOCTOR_META.get(dk, {}).get("active", True):
-            continue
-        mine = [r for r in rows if r.get("doctor_id") == dk
-                or (not r.get("doctor_id") and r["doctor"] == name)]
-        cap_all += sum(eng.work_minutes(dk, day) for day in days)
-        busy_all += eng.busy_minutes(mine)
+    busy_all, cap_all = eng.day_load(rows, days, [dk for dk in eng.DOCTORS
+                                                  if eng.DOCTOR_META.get(dk, {}).get("active", True)])
     return (round(100 * busy_all / cap_all) if cap_all else 0), busy_all, cap_all
 
 
@@ -246,15 +234,15 @@ async def build(d1: date, d2: date, now: datetime) -> dict:
     days = [d1 + timedelta(days=i) for i in range((d2 - d1).days + 1)]
     span = len(days)
 
-    # период + такой же по длине кусок ПЕРЕД ним — одним запросом
-    p1 = d1 - timedelta(days=span)
+    # период + кусок ПЕРЕД ним (такой же по длине, у полного месяца — прошлый месяц) — одним запросом
+    p1 = (d1 - timedelta(days=1)).replace(day=1) if whole_month(d1, d2) else d1 - timedelta(days=span)
     start_all = datetime(p1.year, p1.month, p1.day, tzinfo=eng.TZ)
     end = datetime(d2.year, d2.month, d2.day, tzinfo=eng.TZ) + timedelta(days=1)
     all_rows = await db.day_appointments(start_all, end)
     split = datetime(d1.year, d1.month, d1.day, tzinfo=eng.TZ)
     cur = agg([r for r in all_rows if r["starts_at"] >= split], now)
     prev = agg([r for r in all_rows if r["starts_at"] < split], now)
-    plabel = compare_label(span)
+    plabel = compare_label(d1, d2)
 
     # ряд записей по дням текущего периода — карточка «Programări»
     idx = {x: i for i, x in enumerate(days)}
@@ -336,7 +324,7 @@ async def build(d1: date, d2: date, now: datetime) -> dict:
 
     # ---- раскладка экрана: те же агрегаты, собранные под карточки ----
     # Ни одной новой формулы денег или визитов: всё ниже — из cur/prev/pays выше.
-    prev_days = [p1 + timedelta(days=i) for i in range(span)]
+    prev_days = [p1 + timedelta(days=i) for i in range((d1 - p1).days)]
     prev_present = presence(prev["finished"], prev["noshow"])
     # незакрытые визиты периода — числом и ссылкой на ПОСЛЕДНИЙ такой день
     # журнала: там их закрывают, и после закрытия ссылка уходит на предыдущий
@@ -345,7 +333,7 @@ async def build(d1: date, d2: date, now: datetime) -> dict:
                   "href": f"/admin/all?date={open_days[-1].isoformat()}"}
                  if cur["open"] else None)
     prev_occ = _occupancy(prev["act"], prev_days)[0]
-    # имя прошлого периода без «față de»: «luna trecută: 295 850 MDL»
+    # имя прошлого периода без «față de»: «luna precedentă: 295 850 MDL»
     prev_name = plabel.removeprefix("față de ")
     inc_by_day = [0] * span
     n_pays = 0

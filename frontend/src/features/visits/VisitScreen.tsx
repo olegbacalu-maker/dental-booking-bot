@@ -80,9 +80,11 @@ export function VisitScreen({ aid, navigate = defaultNavigate }: Props) {
       const r = await visits.save(aid, form)
       replace(r.data)
       if (r.text) setToast({ tone: r.tone, text: r.text })
+      return null
     } catch (err) {
       const ae = asApiError(err)
       if (!leaveIfSignedOut(ae)) setToast({ tone: 'err', text: ae.text || T.offline })
+      return ae
     } finally {
       setSaving(false)
     }

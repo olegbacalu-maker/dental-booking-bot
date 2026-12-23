@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../../services/api'
 import { openScreen } from '../../test/openScreen'
 import { ApiError } from '../../types/api'
-import type { VisitPage } from './visits'
+import type { VisitForm, VisitPage } from './visits'
 import { loadVisit, VisitScreen } from './VisitScreen'
 
 /* Подмена слоя сети — ТОЛЬКО в этих проверках. */
@@ -184,12 +184,29 @@ describe('VisitScreen', () => {
     expect(await screen.findByText('Consultația a fost salvată')).toBeTruthy()
     expect(asked).toHaveBeenCalledWith(PRICE_ONE)
     expect(post).toHaveBeenCalledWith('/visits/7', {
-      acuze: 'Durere la rece', examen: '', diagnostic: 'Pulpită 26', tratament: 'Detartraj efectuat', recomandari: '',
+      tratament: 'Detartraj efectuat', was: { tratament: PAGE.record!.tratament },
       done: [2], back: '/admin/all?date=2026-09-16',
     })
     expect(screen.getByText(/actualizat: 18.09.2026 12:30/)).toBeTruthy()
     expect(screen.getAllByText('Detartraj · 300 MDL').length).toBe(1)
     expect(screen.queryByLabelText(/Detartraj · 300 MDL/)).toBeNull()
+  })
+
+  it('графу изменил другой ПК: слова сервера, набранное на месте, повторная запись сверяется с новым текстом', async () => {
+    get.mockResolvedValueOnce(ok(PAGE))
+    post.mockRejectedValueOnce(new ApiError({ kind: 'conflict', code: 'card_stale', text: 'S-a modificat: Diagnostic',
+      data: { now: { diagnostic: 'Carie 26' } } }, 'c'))
+    open(url(7))
+    await screen.findByText(/vizita #7/)
+    fireEvent.change(area('Diagnostic'), { target: { value: 'Pulpită 27' } })
+    fireEvent.click(screen.getByText('Salvează consultația'))
+    expect(await screen.findByText('S-a modificat: Diagnostic')).toBeTruthy()
+    expect((area('Diagnostic') as HTMLTextAreaElement).value).toBe('Pulpită 27')
+    post.mockResolvedValueOnce(ok(PAGE, 'ok_visit', 'Consultația a fost salvată'))
+    fireEvent.click(screen.getByText('Salvează consultația'))
+    await screen.findByText('Consultația a fost salvată')
+    expect(post.mock.calls.map((c) => [(c[1] as VisitForm).diagnostic, (c[1] as VisitForm).was]))
+      .toEqual([['Pulpită 27', { diagnostic: 'Pulpită 26' }], ['Pulpită 27', { diagnostic: 'Carie 26' }]])
   })
 
   it('отмеченная позиция с ценой: вопрос о сольде; «нет» — ничего не ушло, отметка осталась', async () => {

@@ -229,6 +229,18 @@ async def update_patient(pid: int, data: dict, *, log: bool = True) -> None:
     )
 
 
+def _doctor_now(doctor_id: str | None, name: str | None) -> str | None:
+    """Имя врача из нынешнего профиля; врача там нет — снимок из записи (SQL-функция `dp_doctor`)."""
+    # импорт отложенный: engine импортирует db
+    from .. import engine as eng
+    return eng.DOCTORS.get(doctor_id or "") or name
+
+
+async def rename_primary_doctor(old: str, new: str) -> None:
+    """Врача переименовали: медик курант хранится в фише именем и иначе остался бы прежним человеком."""
+    await _execute("UPDATE patients SET primary_doctor = ? WHERE primary_doctor = ?", new, old)
+
+
 async def set_primary_doctor(pid: int, name: str | None) -> None:
     """Медик курант одним полем — мимо `update_patient`: тот пишет все поля профиля; None — снять."""
     await log_event(pid, "profile", f"Medic curant: {name}" if name else "Medic curant scos")

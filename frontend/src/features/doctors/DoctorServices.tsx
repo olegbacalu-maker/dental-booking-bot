@@ -8,34 +8,24 @@ const T = { save: 'Salvează serviciile' } as const
 interface Props {
   dk: string
   services: ServiceRow[]
+  /** Галочки, которые изменил человек; остальные показывают список сервера. */
+  touched: Record<string, boolean>
+  onTouch: (id: string, on: boolean) => void
   onSaved: (services: ServiceRow[], r: ApiResult<unknown>) => void
   onFail: (e: unknown) => void
 }
 
-/**
- * Галочки услуг врача. Правило «услуга не остаётся без активного врача» живёт
- * на сервере (_set_services) — здесь только выбор и отправка. Родитель
- * перемонтирует блок по key, когда сервер вернул новый список.
- */
-export function DoctorServices({ dk, services, onSaved, onFail }: Props) {
-  const [picked, setPicked] = useState<Set<string>>(
-    () => new Set(services.filter((s) => s.checked).map((s) => s.id)),
-  )
+/** Галочки услуг врача; «услуга не остаётся без активного врача» держит сервер (`_set_services`). */
+export function DoctorServices({ dk, services, touched, onTouch, onSaved, onFail }: Props) {
+  const on = (s: ServiceRow) => touched[s.id] ?? s.checked
   const [saving, setSaving] = useState(false)
-
-  const toggle = (id: string) =>
-    setPicked((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setSaving(true)
     try {
-      const r = await doctors.setServices(dk, [...picked])
+      const r = await doctors.setServices(dk, services.filter(on).map((s) => s.id),
+        services.filter((s) => on(s) !== s.checked).map((s) => s.id))
       onSaved(r.data.services, r)
     } catch (err) {
       onFail(err)
@@ -51,8 +41,8 @@ export function DoctorServices({ dk, services, onSaved, onFail }: Props) {
           <label key={s.id}>
             <input
               type="checkbox"
-              checked={picked.has(s.id)}
-              onChange={() => toggle(s.id)}
+              checked={on(s)}
+              onChange={(e) => onTouch(s.id, e.target.checked)}
               disabled={saving}
             />{' '}
             {s.name}<small>{s.note}</small>

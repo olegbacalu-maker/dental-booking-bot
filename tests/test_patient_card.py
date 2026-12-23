@@ -798,6 +798,115 @@ def suite_actions(res: Result) -> None:
         res.ok("регистратуре фиша открыта", _card(rec, pid)["name"] == "Bani Test", "закрыта")
 
 
+def suite_long_history(res: Result) -> None:
+    """История визитов едет целиком: старый визит и его консультация открываются из фиши."""
+    with Server() as s:
+        c = Client(s.url).login()
+        for i in range(11):
+            c.post_json("/api/schedule/appointments", {
+                "date": _d(-7 * (i + 1)), "time": "10:00", "doctor": "d2", "service": "consult",
+                "name": "Istoric Lung", "phone": "069000222"})
+        v = _card(c, _pid(c, "069000222"))["visits"]
+        res.check("одиннадцать визитов — одиннадцать строк, до кнопки видно восемь",
+                  (len(v["history"]), v["n_total"], v.get("shown")), (11, 11, 8))
+        res.check("последняя строка — самый старый визит", v["history"][-1]["when"], f"{_dmy(-77)} 10:00")
+
+
+def suite_two_pc(res: Result) -> None:
+    """Два ПК: форма со старыми значениями пишет только тронутое; то же поле изменил другой — отказ словами."""
+    with Server() as s:
+        c = Client(s.url).login()
+        c.post_json("/api/patients", {"name": "Doua Pc", "phone": "069555700"})
+        pid = _pid(c, "069555700")
+
+        # ---- профиль ----
+        base = {"name": "Doua Pc", "phone": "069555700", "notes": "", "address": "", "lang": "ro"}
+        _act(c, pid, "/profile", {**base, "address": "str. Alta 2"})
+        st, j = _act(c, pid, "/profile", {**base, "notes": "sună seara", "was": {"notes": ""}})
+        pr = _card(c, pid)["profile"]
+        res.check("профиль: тронута заметка — адрес второго ПК цел",
+                  (st, j["code"], pr["address"], pr["notes"]), (200, "ok_card", "str. Alta 2", "sună seara"))
+        st, j = _act(c, pid, "/profile", {"address": "str. Mea 1", "notes": "x", "was": {"address": "", "notes": "sună seara"}})
+        res.check("профиль: адрес изменил другой — 409, назван с новым значением, фиши в ответе нет",
+                  (st, j["code"], j["data"], "Adresă" in j["text"], "str. Alta 2" in j["text"], "Notițe" in j["text"]),
+                  (409, "card_stale", {"now": {"address": "str. Alta 2"}}, True, True, False))
+        res.check("отказ не записал и соседнее поле", _card(c, pid)["profile"]["notes"], "sună seara")
+        st, j = _act(c, pid, "/profile", {"address": "str. Mea 1", "was": {"address": "str. Alta 2"}})
+        res.check("со свежим значением — записано", (st, _card(c, pid)["profile"]["address"]), (200, "str. Mea 1"))
+        res.check("своё же повторное сохранение — не «устарело»",
+                  _act(c, pid, "/profile", {"address": " str. Mea 1", "was": {"address": "str. Alta 2"}})[1]["code"], "ok_card")
+        _act(c, pid, "/profile", {"birth_date": "1990-05-06", "lang": "ru", "was": {"birth_date": "", "lang": "ro"}})
+        st, j = _act(c, pid, "/profile", {"notes": "", "was": {"notes": "sună seara"}})
+        res.check("стёртое поле стирается, дата, возраст и язык целы",
+                  [j["data"]["profile"][k] for k in ("notes", "birth", "lang", "address")],
+                  ["", "06.05.1990", "ru", "str. Mea 1"])
+        st, j = _act(c, pid, "/profile", {"name": "", "was": {"name": "Doua Pc"}})
+        res.check("тронутое имя стёрто — прежний отказ", (st, j["code"]), (422, "bad_card"))
+        st, j = _act(c, pid, "/profile", {**base})
+        res.check("старая вкладка без `was` — форма целиком, как прежде",
+                  (st, _card(c, pid)["profile"]["address"]), (200, ""))
+
+        # ---- анамнез ----
+        _act(c, pid, "/anamneza", {"flags": ["cardio"], "alergii": "Lidocaină"})
+        st, j = _act(c, pid, "/anamneza", {"flags": ["diabet"], "alergii": "", "boli": "ulcer", "was": {"flags": [], "boli": ""}})
+        an = _card(c, pid)["anamneza"]
+        res.check("анамнез: аллергия и «cardio» второго ПК целы, своё добавлено",
+                  (st, sorted(an["flags"]), an["texts"]["alergii"], an["texts"]["boli"]),
+                  (200, ["cardio", "diabet"], "Lidocaină", "ulcer"))
+        st, j = _act(c, pid, "/anamneza", {"flags": ["diabet"], "alergii": "latex", "was": {"alergii": ""}})
+        res.check("анамнез: ту же аллергию изменил другой — 409 с её текстом",
+                  (st, j["code"], j["data"], "Lidocaină" in j["text"]),
+                  (409, "card_stale", {"now": {"alergii": "Lidocaină"}}, True))
+        st, j = _act(c, pid, "/anamneza", {"flags": ["cardio"], "was": {"flags": ["cardio", "diabet"]}})
+        res.check("снятый флажок снят", _card(c, pid)["anamneza"]["flags"], ["cardio"])
+        st, j = _act(c, pid, "/anamneza", {"flags": ["niciuna"], "was": {"flags": []}})
+        res.check("«ничем не болею» поверх чужого «cardio» — 409, запись цела",
+                  (st, j["code"], j["data"], "cardiovasculare" in j["text"], _card(c, pid)["anamneza"]["flags"]),
+                  (409, "card_stale", {"now": {"flags": ["cardio"]}}, True, ["cardio"]))
+        st, j = _act(c, pid, "/anamneza", {"flags": ["niciuna"], "was": {"flags": ["cardio"]}})
+        res.check("то же со свежими флажками — записано", _card(c, pid)["anamneza"]["flags"], ["niciuna"])
+        st, j = _act(c, pid, "/anamneza", {"flags": ["niciuna", "hiv"], "was": {"flags": ["niciuna"]}})
+        res.check("«ничем» вместе со своим флажком — прежний отказ", (st, j["code"]), (422, "bad_anam_none"))
+
+        # ---- прикус ----
+        _act(c, pid, "/ocluzie", {"angle_dr": "I", "overjet": "3,5"})
+        st, j = _act(c, pid, "/ocluzie", {"nota": "abraziune", "was": {"nota": ""}})
+        oc = j["data"]["ocluzie"]["fields"]
+        res.check("прикус: запись второго ПК цела", (st, oc["angle_dr"], oc["nota"]), (200, "I", "abraziune"))
+        now_mm = oc["overjet"]
+        for path in ("/ocluzie", "/ocluzie?odo=1&card=1"):
+            st, j = _act(c, pid, path, {"overjet": "5", "was": {"overjet": ""}})
+            res.check(f"прикус: то же поле изменил другой — 409 ({path})",
+                      (st, j["code"], j["data"]), (409, "card_stale", {"now": {"overjet": now_mm}}))
+        st, j = _act(c, pid, "/ocluzie", {"overjet": "3,5", "was": {"overjet": ""}})
+        res.check("прикус: то же число другой записью — не «устарело»", st, 200)
+
+        # ---- дневник визита ----
+        c.post_json("/api/schedule/appointments", {"date": _d(1), "time": "09:00", "doctor": "d2", "service": "consult",
+                                                  "name": "Doua Pc", "phone": "069555700"})
+        aid = _aid(c, _d(1))
+
+        def visit(body: dict):
+            r = c.post_json(f"/api/visits/{aid}", body)
+            return r.status, _j(r)
+
+        def record() -> dict:
+            return _j(c.get(f"/api/visits/{aid}"))["data"]["record"]
+
+        visit({"diagnostic": "Pulpită 26", "acuze": "Durere"})
+        st, j = visit({"acuze": "", "diagnostic": "", "tratament": "Obturație", "was": {"tratament": ""}})
+        res.check("дневник: диагноз второго ПК цел",
+                  (st, j["code"], record()["diagnostic"], record()["acuze"], record()["tratament"]),
+                  (200, "ok_visit", "Pulpită 26", "Durere", "Obturație"))
+        st, j = visit({"diagnostic": "Carie 26", "was": {"diagnostic": ""}})
+        res.check("дневник: ту же графу изменил другой — 409, не записано",
+                  (st, j["code"], j["data"], "Pulpită 26" in j["text"], record()["diagnostic"]),
+                  (409, "card_stale", {"now": {"diagnostic": "Pulpită 26"}}, True, "Pulpită 26"))
+        st, j = visit({"acuze": "", "diagnostic": "", "tratament": "", "was": {
+            "acuze": "Durere", "diagnostic": "Pulpită 26", "tratament": "Obturație"}})
+        res.check("дневник: стёрто всё — прежний отказ", (st, j["code"]), (422, "bad_visit"))
+
+
 def suite_plan_keys(res: Result) -> None:
     """Позиция плана хранит ключ услуги прайса и врача по id (по ним считаются
     техкарта, лаборатория и % врача): ключ — только у позиции, взятой из прайса

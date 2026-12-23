@@ -270,7 +270,7 @@ async def _save_ocluzie(pid: int, body: dict | None) -> tuple[str, str]:
         elif k == "mediana_spre":
             if v and v not in poccl.SIDES:
                 return "bad_occl_val", k
-        elif k in ("overjet", "overbite", "mediana_mm"):
+        elif k in poccl.MM:
             v = poccl.norm_mm(v)
             if v is None:
                 return "bad_occl_val", k
@@ -1347,7 +1347,7 @@ async def _peek(pid: int) -> dict | None:
     visits = await db.patient_appointments(pid, 1000)
 
     vv = pcard.visits_view(visits, now)
-    live, past, lastv, nextv = vv["live"], vv["past"], vv["last"], vv["next"]
+    past, lastv, nextv = vv["past"], vv["last"], vv["next"]
 
     row = {**p, "n_alerts": len(alerts),
            "n_plan": sum(1 for it in plan if it["status"] in db.PLAN_ACTIVE),
@@ -1368,8 +1368,7 @@ async def _peek(pid: int) -> dict | None:
             + line("cal", f"{birth}" + (f" ({age} ani)" if age else "") if birth else "")
             + line("pin", p.get("address"))
             + line("shield", p.get("insurance"))
-            + line("med", p.get("primary_doctor")
-                   or (max(live, key=lambda v: v["starts_at"])["doctor"] if live else "")))
+            + line("med", p.get("primary_doctor") or await db.patient_last_doctor(pid)))
 
     # `last` — экран React красит этот блок серым
     last_block = ("<div class='pp-b last'><div class='pp-t'>Ultima vizită"

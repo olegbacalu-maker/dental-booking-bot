@@ -60,6 +60,12 @@ FORM = {
 }
 
 
+# Поля в миллиметрах и подписи полей для отказа «запись изменилась» — словами формы
+MM = ("overjet", "overbite", "mediana_mm")
+LABEL = {"angle_dr": "Clasa Angle, dreapta", "angle_st": "Clasa Angle, stânga", "overjet": "Overjet",
+         "overbite": "Overbite", "incrucisata": "Ocluzie încrucișată", "deschisa": "Ocluzie deschisă",
+         "mediana_mm": "Linia mediană, mm", "mediana_spre": "Linia mediană, spre", "nota": "Notă", "doctor": "Medic"}
+
 # Поля СОДЕРЖАНИЯ записи: по ним решается «пусто» и собирается строка; «все ключи»
 # перебирать нельзя — строка базы несёт и patient_id, и даты
 CONTENT = ("angle_dr", "angle_st", "overjet", "overbite", "incrucisata",

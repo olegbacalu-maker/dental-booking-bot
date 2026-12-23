@@ -37,6 +37,13 @@ _CODE = re.compile(r"^[A-HJ-NP-Z2-9]{6}$")
 _STARTS_SQL = "strftime('%Y-%m-%dT%H:%M:%SZ', a.starts_at)"
 
 
+# пациент ответил «Nu pot veni» про нынешнее начало визита `a`, и отметка стоит: звонок стойки, новый ответ и
+# перенос её снимают
+_CANT_SQL = f"""EXISTS(SELECT 1 FROM appt_calls ac JOIN sms_links l ON l.appt_id = ac.appointment_id
+                WHERE ac.appointment_id = a.id AND ac.result = 'cant'
+                  AND l.kind = 'confirm' AND l.state = 'no' AND l.starts_key = {_STARTS_SQL})"""
+
+
 async def plink_codes_for(appt_ids: list[int]) -> dict:
     """Живые коды подтверждения при нынешнем начале визита; код места в напоминании ответил бы «хочу место»."""
     if not appt_ids:

@@ -45,7 +45,7 @@ export function DoctorWeek({ dk, week, today, actions, noteActions, busy, onStat
               style={{ background: c.open ? (c.count ? 'var(--teal-soft)' : 'var(--bg)') : 'var(--line2)' }}
             >
               <div className="dp-daycell-l">{c.label} {c.dm}</div>
-              <div className="dp-daycell-n">{c.open ? c.count : '—'}</div>
+              <div className="dp-daycell-n">{c.open || c.count ? c.count : '—'}</div>
             </AppLink>
           ))}
         </div>

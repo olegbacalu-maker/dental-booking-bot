@@ -1,4 +1,5 @@
 import { api } from '../../services/api'
+import type { TouchedBody } from '../../utils/draft'
 
 /* Формы ответов — bot/app/modules/patients/api.py (`_visit_payload`).
    Графы дневника и шаблоны-заготовки — тексты сервера; можно ли писать
@@ -58,15 +59,8 @@ export interface VisitPage {
   back: string
 }
 
-export interface VisitForm {
-  acuze: string
-  examen: string
-  diagnostic: string
-  tratament: string
-  recomandari: string
-  done: number[]
-  back: string
-}
+/** Тронутые графы, их прежние значения и отметки плана. */
+export type VisitForm = TouchedBody & { done: number[]; back: string }
 
 export const visits = {
   get: (aid: number, back: string, signal?: AbortSignal) =>

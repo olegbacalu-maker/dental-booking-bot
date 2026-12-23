@@ -240,6 +240,9 @@ MSG_BANNER = {
                           "câmpurile de date; intervalul poate fi de cel mult "
                           "un an și nu mai vechi de anul 2000"),
     "ok_card": ("ok", "Fișa pacientului a fost actualizată"),
+    # `{list}` — поля с новыми значениями, подставляет `patients.card.stale_text`
+    "card_stale": ("err", "Între timp, pe alt calculator s-a modificat: {list}. "
+                          "Nimic nu a fost salvat — verificați și salvați din nou."),
     "ok_punte": ("ok", "Puntea a fost salvată"),
     "ok_punte_del": ("ok", "Puntea a fost ștearsă"),
     "bad_punte": ("err", "Puntea nu este validă — dinți învecinați de pe "

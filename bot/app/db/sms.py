@@ -5,6 +5,7 @@ from datetime import datetime
 
 from .conn import _execute, _fetch, _fetchval, _iso, _utcnow_iso
 from .patients import _patient_ids_by_digits, manual_key, patient_id_by_key
+from .plink import _CANT_SQL
 
 
 # «кому и когда» решает core/sms_loop.py; здесь только выборки и записи
@@ -15,19 +16,25 @@ SMS_STATES = (SMS_QUEUED, SMS_SENT, SMS_DELIVERED, SMS_UNDELIVERED, SMS_FAILED, 
 _SMS_REMINDED_SQL = "('sent','delivered')"
 
 
-async def sms_candidates(now: datetime, horizon: datetime) -> list:
-    """Визиты `confirmed` в окне с телефоном и без отказа от SMS; годность номера решает вызывающий."""
+async def sms_candidates(now: datetime, horizon: datetime, moved_prefix: str) -> list:
+    """Визиты `confirmed` в окне с телефоном, без отказа от SMS и без «Nu pot veni»; `moved_id` — на этот час встал по SMS."""
     return await _fetch(
-        """SELECT a.id, a.starts_at, a.created_at, a.patient_id,
-                  p.phone, p.lang, p.session_key
+        f"""SELECT a.id, a.starts_at, a.created_at, a.patient_id,
+                  p.phone, p.lang, p.session_key,
+                  w.id AS moved_id, w.settled_at, s.state AS moved_sms, s.created_at AS moved_sms_at
            FROM appointments a JOIN patients p ON p.id = a.patient_id
+                LEFT JOIN slot_invites w ON w.id = (
+                     SELECT MAX(i.id) FROM slot_invites i JOIN slot_offers o ON o.id = i.offer_id
+                      WHERE i.appt_id = a.id AND i.state = 'won' AND i.wave > 0 AND o.slot_at = a.starts_at)
+                LEFT JOIN sms_log s ON s.idem = ? || w.id
            WHERE a.status = 'confirmed' AND a.source <> 'note'
              AND COALESCE(a.sms_skip, 0) = 0
              AND a.starts_at > ? AND a.starts_at < ?
              AND p.phone IS NOT NULL AND p.phone <> ''
              AND COALESCE(p.archived, 0) = 0 AND COALESCE(p.sms_off, 0) = 0
+             AND NOT {_CANT_SQL}
            ORDER BY a.starts_at, a.id""",
-        _iso(now), _iso(horizon))
+        moved_prefix, _iso(now), _iso(horizon))
 
 
 async def sms_known_idems(now: datetime, horizon: datetime) -> set:
@@ -53,7 +60,7 @@ async def sms_enqueue(appt_id: int, patient_id: int, kind: str, phone: str, text
 async def sms_queue(limit: int = 50) -> list:
     """Очередь на отправку — с визитом и пациентом, какими они стали к моменту отправки, а не постановки."""
     return await _fetch(
-        """SELECT s.*, a.status AS appt_status, a.starts_at AS visit_at,
+        f"""SELECT s.*, a.status AS appt_status, a.starts_at AS visit_at, {_CANT_SQL} AS cant,
                   COALESCE(p.sms_off, 0) AS sms_off, COALESCE(p.archived, 0) AS archived
            FROM sms_log s JOIN appointments a ON a.id = s.appt_id
                 JOIN patients p ON p.id = s.patient_id
@@ -142,12 +149,12 @@ async def sms_states_by_kind(kind: str, patient_id: int | None = None) -> list:
 
 
 async def sms_counts(day_start: datetime) -> dict:
-    """Цифры экрана Setări › SMS: в очереди; ушло и доставлено с начала дня."""
+    """Цифры экрана Setări › SMS: в очереди; с начала дня ушло, доставлено и не дошло до пациента."""
     row = await _fetch(
         """SELECT SUM(state = 'queued') AS queued,
                   SUM(state IN ('sent','delivered','undelivered') AND created_at >= ?) AS today,
                   SUM(state = 'delivered' AND created_at >= ?) AS delivered,
-                  SUM(state IN ('failed','expired') AND created_at >= ?) AS failed
+                  SUM(state IN ('failed','expired','undelivered') AND created_at >= ?) AS failed
            FROM sms_log""", _iso(day_start), _iso(day_start), _iso(day_start))
     r = row[0] if row else {}
     return {k: int(r.get(k) or 0) for k in ("queued", "today", "delivered", "failed")}
