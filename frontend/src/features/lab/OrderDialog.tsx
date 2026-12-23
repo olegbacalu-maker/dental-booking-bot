@@ -16,9 +16,11 @@ const T = {
   apptDead: 'Programarea nu mai e activă — comanda ține de cea mai apropiată programare a pacientului.',
   apptEarly: (due: string) => `Lucrarea vine abia pe ${due} — după această programare.`,
   apptNone: 'Pacientul nu are programări viitoare — comanda ține de cea mai apropiată, când apare.',
+  badPrice: 'Prețul nu e clar. Scrieți, de exemplu, 1800 sau 12,50',
 }
 
-interface Line extends Item { key: number }
+/** `price` — как набрано: число из недописанного «12,» съедало бы запятую. */
+interface Line extends Item { key: number; price: string }
 
 interface Draft {
   lines: Line[]
@@ -40,7 +42,7 @@ let seq = 0
 const lineOf = (p: FormPlan | null): Line => {
   const g = p ? guess(p.procedure) : { work: '', material: '' }
   return { key: ++seq, plan_item_id: p?.id ?? null, plan: p ? { id: p.id, procedure: p.procedure, tooth: p.tooth, status: p.status } : null,
-    work: g.work, material: g.material, shade: '', teeth: p ? teethOf(p.tooth, p.procedure) : [], qty: 1, grp: null, price_bani: null }
+    work: g.work, material: g.material, shade: '', teeth: p ? teethOf(p.tooth, p.procedure) : [], qty: 1, grp: null, price: '' }
 }
 
 function fresh(f: FormData, planItem: number | null): Draft {
@@ -52,15 +54,21 @@ function fresh(f: FormData, planItem: number | null): Draft {
 
 function of(d: OrderData): Draft {
   const o = d.order
-  const lines = o.items.map((it) => ({ ...it, key: ++seq }))
+  const lines = o.items.map((it) => ({ ...it, key: ++seq, price: lei(it.price_bani) }))
   return { lines, active: lines[0]?.key ?? 0, doctor: o.doctor_id, lab: o.lab_id ?? 0, labName: '', sent: o.sent_on, due: o.due_on,
     dueTouched: true, urgent: o.urgent, impression: o.impression, note: o.note, appt: o.appointment_id, apptTouched: false }
 }
 
 const apptLabel = (a: LinkAppt) => [`${dm(a.date)} · ${a.time}`, a.doctor, a.service].filter(Boolean).join(' · ')
 
-const lei = (b: number | null | undefined) => (b == null ? '' : String(b / 100))
-const toBani = (s: string): number | null => (s.trim() === '' ? null : Math.round(Number(s.replace(',', '.')) * 100))
+const lei = (b: number | null | undefined) => (b == null ? '' : (b / 100).toFixed(2).replace('.', ',').replace(/,00$/, ''))
+/** «1800», «12,50», «1.800,50» → баны; пусто — `null`; не прочесть — NaN. */
+function toBani(s: string): number | null {
+  const t = s.trim()
+  if (t === '') return null
+  const plain = /^\d{1,3}(\.\d{3})+(,\d{0,2})?$/.test(t) ? t.replace(/\./g, '') : t
+  return /^\d+([.,]\d{0,2})?$/.test(plain) ? Math.round(Number(plain.replace(',', '.')) * 100) : NaN
+}
 
 /** Окно заказа: новый (из плана или из списка) или открытый — тогда с шагами и историей. */
 export function OrderDialog({ form, data, planItem, busy, onClose, onCreated, onSaved, onPrint, onAct }: {
@@ -118,6 +126,13 @@ export function OrderDialog({ form, data, planItem, busy, onClose, onCreated, on
   async function save(print: boolean) {
     setErr('')
     setField('')
+    const wrong = can.money ? d.lines.findIndex((l) => Number.isNaN(toBani(l.price))) : -1
+    if (wrong >= 0) {
+      up({ active: d.lines[wrong]!.key })
+      setErr(T.badPrice)
+      setField(`items.${wrong}.price`)
+      return
+    }
     const body: OrderBody = {
       lab_id: typing ? null : d.lab || null,
       lab_name: typing ? d.labName.trim() : '',
@@ -130,7 +145,7 @@ export function OrderDialog({ form, data, planItem, busy, onClose, onCreated, on
       items: d.lines.map((l) => {
         const it: Item = { plan_item_id: l.plan_item_id, work: l.work.trim(), material: l.material.trim(), shade: l.shade.trim(),
           teeth: l.teeth, qty: l.qty, grp: l.grp, ...(l.id ? { id: l.id } : {}) }
-        return can.money ? { ...it, price_bani: l.price_bani ?? null } : it
+        return can.money ? { ...it, price_bani: toBani(l.price) } : it
       }),
       ...(d.apptTouched ? { appointment_id: d.appt } : {}),
     }
@@ -229,8 +244,8 @@ export function OrderDialog({ form, data, planItem, busy, onClose, onCreated, on
         {can.money && (
           <F label="Preț laborator, MDL" bad={field === `items.${idx}.price`}
             hint={`${line.qty > 1 ? 'pentru toate bucățile · ' : ''}${last ? `ultima dată la acest laborator: ${money(last.price_bani)} MDL (nr. ${last.nr})` : 'nu apare pe fișa de comandă'}`}>
-            <input className="dp-fld lb-price" inputMode="decimal" value={lei(line.price_bani)} placeholder={last ? money(last.price_bani) : '—'} disabled={closed}
-              onChange={(e) => upLine(line.key, { price_bani: toBani(e.target.value.replace(/[^\d.,]/g, '').slice(0, 9)) })} />
+            <input className="dp-fld lb-price" inputMode="decimal" value={line.price} placeholder={last ? money(last.price_bani) : '—'} disabled={closed}
+              onChange={(e) => upLine(line.key, { price: e.target.value.replace(/[^\d.,]/g, '').slice(0, 12) })} />
           </F>
         )}
         {!closed && (

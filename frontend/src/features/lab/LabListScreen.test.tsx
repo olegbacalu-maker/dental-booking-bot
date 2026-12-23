@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../types/api'
-import { CAN_DOC, form, list, ok, order, row } from '../../test/lab'
+import { CAN, CAN_DOC, form, list, ok, order, row } from '../../test/lab'
 import { allowMotion, endTransition } from '../../test/motion'
 import { openScreen } from '../../test/openScreen'
 import { LabListScreen, loadLabList } from './LabListScreen'
@@ -166,6 +166,44 @@ describe('LabListScreen', () => {
     expect(body).not.toHaveProperty('sent_on')
     expect(body.items).toEqual([{ id: 11, plan_item_id: 3, work: 'Coroană', material: 'Metalo-ceramică', shade: 'A2', teeth: [26], qty: 1, grp: null }])
     expect(body).not.toHaveProperty('appointment_id')
+  })
+
+  const openPriced = async () => {
+    get.mockImplementation((url: string) => Promise.resolve(url.startsWith('/lab/order/')
+      ? ok({ order: order({ status: 'trimis', status_label: 'Trimis la laborator' }), steps: [], can: CAN })
+      : url.startsWith('/lab/form') ? ok(form()) : ok(list([row()]))))
+    post.mockResolvedValue(ok(null, 'ok_lab_save', 'Comanda e salvată'))
+    open()
+    fireEvent.click(within((await screen.findByText('Ion Popescu')).closest('tr')!).getByRole('button', { name: /Deschide comanda/ }))
+    const dlg = await screen.findByRole('dialog', { name: 'Comandă la laborator' })
+    const price = dlg.querySelector<HTMLInputElement>('.lb-price')!
+    /* по знаку, как с клавиатуры: ошибка была в том, что поле само переписывало недописанное */
+    const type = (s: string) => {
+      fireEvent.change(price, { target: { value: '' } })
+      for (const ch of s) fireEvent.change(price, { target: { value: price.value + ch } })
+    }
+    const sent = () => (post.mock.calls.at(-1)![1] as { items: { price_bani: number | null }[] }).items[0]!.price_bani
+    return { dlg, price, type, sent }
+  }
+
+  it.each([['12,50', 1250], ['12.5', 1250], ['0,05', 5], ['1.800', 180000], ['1.800,50', 180050], ['12,', 1200], ['', null]])(
+    'цена набором «%s» — в поле как набрано, уходит %s бань', async (typed, bani) => {
+      const { dlg, price, type, sent } = await openPriced()
+      expect(price.value).toBe('1800')
+      type(typed)
+      expect(price.value).toBe(typed)
+      fireEvent.click(within(dlg).getByRole('button', { name: /^Salvează$/ }))
+      await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+      expect(sent()).toBe(bani)
+    })
+
+  it('цена, которую не прочесть, не уходит: поле помечено, слова рядом', async () => {
+    const { dlg, price, type } = await openPriced()
+    type('12,5,0')
+    fireEvent.click(within(dlg).getByRole('button', { name: /^Salvează$/ }))
+    expect((await within(dlg).findByRole('alert')).textContent).toBe('Prețul nu e clar. Scrieți, de exemplu, 1800 sau 12,50')
+    expect(price.closest('.rg-f')!.className).toContain('lb-bad')
+    expect(post).not.toHaveBeenCalled()
   })
 
   const APPTS = [
