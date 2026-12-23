@@ -270,7 +270,7 @@ async def _save_ocluzie(pid: int, body: dict | None) -> tuple[str, str]:
         elif k == "mediana_spre":
             if v and v not in poccl.SIDES:
                 return "bad_occl_val", k
-        elif k in ("overjet", "overbite", "mediana_mm"):
+        elif k in poccl.MM:
             v = poccl.norm_mm(v)
             if v is None:
                 return "bad_occl_val", k

@@ -574,6 +574,7 @@ SUITES = [
     ("Фиша: правило бланков — одно на «Documente» и день врача", test_patient_card.suite_forms_rule),
     ("Фиша: JSON API — цифры и слова фиши", test_patient_card.suite_api),
     ("Фиша: действия через JSON", test_patient_card.suite_actions),
+    ("Фиша: два ПК — пишется только тронутое", test_patient_card.suite_two_pc),
     ("Фиша: ответ JSON API не кэшируется браузером (no-store)", test_patient_card.suite_api_no_store),
     ("Кэш браузера: страницы окна — no-store, второй ПК и файлы — без запрета", test_page_cache.suite_pages),
     ("Фиша: ключ услуги и врач у позиции плана", test_patient_card.suite_plan_keys),
