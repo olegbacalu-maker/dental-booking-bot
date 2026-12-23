@@ -687,7 +687,7 @@ def _offer_sends(stand: OfferStand, oid: int) -> dict:
 
 
 def suite_sms_moved(res: Result) -> None:
-    """После «Vreau acest loc» — одна SMS «am mutat», без напоминания следом."""
+    """После «Vreau acest loc» — одна SMS «am mutat», без напоминания следом; отменённой записи её не обещают."""
     stand = OfferStand()
     d = pathlib.Path(tempfile.mkdtemp(prefix="dp_offer3_"))
     env = {**ts.KEY_ENV, **ts.TICK, "DENTART_PLINK_TICK_S": "600", "DENTART_OFFER_TICK_S": "0.3"}
@@ -721,6 +721,10 @@ def suite_sms_moved(res: Result) -> None:
             def reminders(aid: int, kind: str) -> list:
                 return tp._sent_for(stand, aid, kind)
 
+            def moved_row(name: str) -> tuple:
+                m = next((m for m in _wl(c)["moved"] if m["name"] == name), {})
+                return m.get("sms"), m.get("sms_text")
+
             # ---- вторник: место на завтра, обе SMS могли бы уйти сразу ----
             unu = take("Mut Unu", 1, "14:00", T0 + timedelta(minutes=5), T0 + timedelta(minutes=15))
             res.ok("«am mutat» ушла", ts._wait(lambda: len(_moved_sends(stand)) == 1), repr(stand.sends))
@@ -739,6 +743,19 @@ def suite_sms_moved(res: Result) -> None:
             clock.set(wed + timedelta(minutes=30))
             res.ok("«am mutat» не дошла — напоминание накануне уходит", ts._wait(lambda: reminders(trei, "day_before")),
                    repr(ts._rows(d, "SELECT kind, state FROM sms_log")))
+
+            # ---- четверг: нажали вечером, «am mutat» ждёт утра, запись отменили ----
+            thu = T0 + timedelta(days=2)
+            doi = take("Mut Doi", 3, "16:00", thu, thu.replace(hour=21, minute=30))
+            res.ok("ночью «am mutat» ждёт часов клиники",
+                   ts._wait(lambda: moved_row("Mut Doi") == ("wait", "SMS pleacă în orele clinicii")), repr(moved_row("Mut Doi")))
+            res.check("запись отменена", _status(c, doi, "cancelled").status, 200)
+            res.check("главная: SMS отменённой записи больше не обещают", moved_row("Mut Doi"), ("", ""))
+            clock.set((thu + timedelta(days=1)).replace(hour=9))
+            time.sleep(1.0)
+            won = {x["moved"]["name"]: x["moved"]["sms"] for x in _places(c, "kind=won")["rows"]}
+            res.check("экран «Locuri eliberate» на другой день — тоже", won.get("Mut Doi"), "")
+            res.check("и «am mutat» об отменённой не ушла", len(_moved_sends(stand)), 2)
     finally:
         stand.close()
         _rmtree_settled(d)
