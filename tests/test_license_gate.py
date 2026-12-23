@@ -128,6 +128,28 @@ def suite_readonly(res: Result) -> None:
     finally:
         _rmtree_settled(d)
     _readonly_pin_door(res)
+    _readonly_backup(res)
+
+
+def _readonly_backup(res: Result) -> None:
+    """Копии в readonly идут: папку выбрать и копию снять можно; восстановление картотеки закрыто."""
+    d, out = (pathlib.Path(tempfile.mkdtemp(prefix=p)) for p in ("dp_gate_bkp_", "dp_gate_out_"))
+    try:
+        shutil.copy(FIX / "expired.json", d / "license.json")
+        with Server(dir_=d, env={**KEY_ENV, "DENTART_ENV_FILE": str(d / "dental.env")}) as s:
+            c = Client(s.url).login()
+            r = c.post_json("/api/settings/backup/auto", {"folder": str(out), "password": "parola-lunga-10"})
+            res.ok("readonly: папка копий сохранена", r.status == 200
+                   and json.loads(r.body)["data"]["auto"]["folder"] == str(out), f"{r!r} {r.body[:200]}")
+            r = c.post_json("/api/settings/backup/auto/run", {})
+            res.ok("readonly: «Fă o copie acum» снимает копию, архив лежит в папке",
+                   r.status == 200 and list(out.glob("*.zip")), f"{r!r} {r.body[:200]}")
+            for step in ("stage", "confirm"):
+                res.ok(f"readonly: восстановление ({step}) закрыто",
+                       _refused(c.post_json(f"/api/settings/backup/restore/{step}", {})))
+    finally:
+        _rmtree_settled(d)
+        _rmtree_settled(out)
 
 
 def _readonly_pin_door(res: Result) -> None:
