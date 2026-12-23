@@ -683,8 +683,9 @@ async def _set_comment(appt_id: int, comment: str, was: str | None = None) -> st
 
 async def _move_appt(appt_id: int, mdate: str, mtime: str, mdoctor: str,
                      mroom: str = "", keep_sms_skip: bool = False,
-                     warn_past: bool = False, chain: int | None = None) -> str:
-    """Перенос визита (перетаскивание и окно «Mută»); `chain` — место, на которое переносит «Mută»."""
+                     warn_past: bool = False, chain: int | None = None, minutes: int | None = None) -> str:
+    """Перенос визита (перетаскивание и окно «Mută»); `chain` — место, на которое переносит «Mută»;
+    `minutes` — новая длительность вместе с часом: проходит всё или ничего."""
     try:
         d = date.fromisoformat(mdate)
         hh, mm = mtime.split(":")
@@ -698,7 +699,15 @@ async def _move_appt(appt_id: int, mdate: str, mtime: str, mdoctor: str,
     cur = await db.appointment_brief(appt_id)
     dur = int((cur or {}).get("duration_min") or 60)
     # проверяет сервер: браузер не кладёт блок в закрытую ячейку, но вкладка живёт долго, а часы меняют на другом экране
-    if code := eng.place_refusal(mdoctor, dt, dur, moving=True):
+    if minutes is not None and minutes != dur:
+        if not eng.dur_ok(minutes):
+            return "bad_dur"
+        if cur is not None and (code := duration_refusal(cur)):
+            return code
+        # длиннее — влезает целиком, как у `_set_duration`; короче — правило переноса
+        if code := eng.place_refusal(mdoctor, dt, minutes, moving=minutes < dur):
+            return code
+    elif code := eng.place_refusal(mdoctor, dt, dur, moving=True):
         return code
     if mroom and not eng.room_allowed(mdoctor, mroom):
         return "bad_room"
@@ -708,7 +717,7 @@ async def _move_appt(appt_id: int, mdate: str, mtime: str, mdoctor: str,
     code = await db.move_appointment(appt_id, mdoctor, doctor, dt,
                                      when=dt.strftime("%d.%m.%Y %H:%M" if other_day else "%H:%M"),
                                      rooms=plan, room=mroom or None,
-                                     keep_sms_skip=keep_sms_skip)
+                                     keep_sms_skip=keep_sms_skip, minutes=minutes)
     if not code and cur is not None and cur["source"] != "note" and (
             cur["starts_at"] != dt or cur["doctor_id"] != mdoctor):
         await _freed(cur, "chain" if chain else "move", chain)

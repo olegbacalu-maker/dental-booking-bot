@@ -555,6 +555,43 @@ def suite_family(res: Result) -> None:
                        sql(s, "SELECT COUNT(*) FROM patients WHERE name LIKE 'Lungu %'")[0][0]), (2, 1))
 
 
+def suite_follow_whole(res: Result) -> None:
+    """«Mută și programarea» — час и длина вместе: отказ не оставляет визит на полпути."""
+    with _box(res, "следом", [gev("f1", 3, "10:00", 30, "Rotaru Ana 079555111 Dr. Trei")]) as (g, s, c):
+        run(c, preview(c))
+        r = c.post_json("/api/schedule/appointments", {"date": _day(3), "time": "11:30", "doctor": "d3",
+                                                       "service": "consult", "name": "Jurnal Ion",
+                                                       "phone": "069500600"})
+        res.check("сосед в 11:30", r.msg, "ok")
+        was = appts(s, "Rotaru Ana")[0]
+        g.events[CAL] = [gev("f1", 3, "11:00", 60, "Rotaru Ana 079555111 Dr. Trei")]
+        c.post_json("/api/gcal/google/check", {})
+        eid = rows(listing(c, "schimbat"))[0]["id"]
+        r = c.post_json(f"/api/gcal/events/{eid}/follow", {})
+        now = appts(s, "Rotaru Ana")[0]
+        res.check("места на новую длину нет — отказ, визит на прежнем часе и длине",
+                  (r.status, r.msg, now[2:4]), (409, "conflict", was[2:4]))
+        g.events[CAL] = [gev("f1", 3, "13:00", 60, "Rotaru Ana 079555111 Dr. Trei")]
+        c.post_json("/api/gcal/google/check", {})
+        r = c.post_json(f"/api/gcal/events/{eid}/follow", {})
+        now = appts(s, "Rotaru Ana")[0]
+        res.check("место есть — новый час и новая длина", (r.msg, datetime.fromisoformat(now[2]).astimezone(TZ)
+                                                          .strftime("%H:%M"), now[3]), ("gc_a_followed", "13:00", 60))
+        res.check("летопись называет и перенос, и длину", {k for (k,) in sql(
+            s, "SELECT kind FROM activity WHERE kind IN ('appt_move', 'appt_duration')")},
+            {"appt_move", "appt_duration"})
+        g.events[CAL] = [gev("f1", 3, "14:00", 30, "Rotaru Ana 079555111 Dr. Trei")]
+        c.post_json("/api/gcal/google/check", {})
+        r = c.post_json(f"/api/gcal/events/{eid}/follow", {})
+        res.check("короче — тоже вместе с часом", (r.msg, appts(s, "Rotaru Ana")[0][3]), ("gc_a_followed", 30))
+        g.events[CAL] = [gev("f1", 3, "20:00", 240, "Rotaru Ana 079555111 Dr. Trei")]
+        c.post_json("/api/gcal/google/check", {})
+        was = appts(s, "Rotaru Ana")[0]
+        r = c.post_json(f"/api/gcal/events/{eid}/follow", {})
+        res.ok("не влезает в часы клиники — отказ, визит не тронут",
+               r.msg in ("outside", "outside_doc") and appts(s, "Rotaru Ana")[0][2:4] == was[2:4], r.msg)
+
+
 # ---------- изменилось в Google ----------
 
 

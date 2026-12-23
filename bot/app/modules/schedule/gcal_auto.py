@@ -489,13 +489,9 @@ async def follow(eid: int) -> str:
         begin, mins = gimport.round_slot(*slot)
         loc = begin.astimezone(eng.TZ)
         code = await sroutes._move_appt(row["appt_id"], loc.date().isoformat(), f"{loc:%H:%M}",
-                                        a["doctor_id"], keep_sms_skip=True)
+                                        a["doctor_id"], keep_sms_skip=True, minutes=mins)
         if code not in sroutes.MOVE_OK:
             return code
-        if mins != int(a["duration_min"] or 0):
-            dur = await sroutes._set_duration(row["appt_id"], str(mins))
-            if dur not in ("ok_dur", ""):
-                return dur
         await _ack(row)
     return "gc_a_followed" if code == "ok_move" else code
 
