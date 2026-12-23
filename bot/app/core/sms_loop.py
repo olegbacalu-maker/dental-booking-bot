@@ -558,6 +558,17 @@ async def tick() -> str:
         return "none"
     if _lock is None:
         _lock = asyncio.Lock()
+async def recount(checked: bool = False) -> None:
+    """Прогноз и счётчики — к ответу команды экрана; `checked` — человек только что сверил счёт у сервера."""
+    now = _now()
+    await _refresh_forecast(now, settings())
+    if checked:
+        _last["at"] = now
+        # отказ связи прошлого прохода рядом со свежим часом сверки был бы неправдой
+        if _last["error"] in (wire.OFFLINE, wire.REFUSED):
+            _last["error"] = ""
+
+
     async with _lock:
         base, token = t
         s = settings()

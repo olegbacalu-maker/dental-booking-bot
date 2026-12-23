@@ -294,6 +294,7 @@ SUITES = [
      test_plink.suite_late),
     ("SMS: пакет не предлагается, файл без renew", test_sms.suite_not_offered),
     ("SMS: экран Setări › SMS, фиша, acord, баннер остатка", test_sms.suite_screen),
+    ("SMS: свежие прогноз и час сверки в ответе, год имени", test_sms.suite_screen_fresh),
     ("SMS: галочка «SMS reminder» окна записи — пакет, право, sms_off", test_sms.suite_box),
     ("Tauri: пороги уведомлений и дверь /shell/notices", test_notices.suite_rules),
     ("Tauri: /shell/notices — 404 без токена, обновление", test_notices.suite_route),

@@ -1301,6 +1301,7 @@ async def api_sms_save(request: Request):
     for line in lines:
         await db.log_clinic_event("offer", line, db._actor_now())
     sms_loop.wake()
+    await sms_loop.recount()
     return msg_json(True, "ok_sms", data=await _sms_data())
 
 
@@ -1313,6 +1314,7 @@ async def api_sms_refresh(request: Request):
         return msg_json(False, "sms_unavailable", status=409)
     outcome = await sms_loop.refresh_account(force=True)
     sms_loop.wake()
+    await sms_loop.recount(checked=outcome == sms_loop.wire.OK)
     if outcome in (sms_loop.wire.OK, sms_loop.wire.DENIED):
         return msg_json(True, data=await _sms_data())
     return _sms_fail(outcome, {})
