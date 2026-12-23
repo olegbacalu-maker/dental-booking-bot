@@ -4,6 +4,7 @@ import { ask } from '../../components/confirm'
 import { showDialog, useDialogLeave } from '../../components/dialog'
 import { Icon } from '../../components/Icon'
 import { asApiError } from '../../services/api'
+import { toBani } from '../../utils/money'
 import {
   dm, dmy, guess, labApi, money, teethOf,
   type Act, type FormData, type FormPlan, type Impression, type Item, type LinkAppt, type OrderBody, type OrderData, type OrderRow,
@@ -71,13 +72,6 @@ const mark = (d: Draft) => JSON.stringify([d.lines.map((l) => ({ ...l, key: 0 })
 const apptLabel = (a: LinkAppt) => [`${dm(a.date)} · ${a.time}`, a.doctor, a.service].filter(Boolean).join(' · ')
 
 const lei = (b: number | null | undefined) => (b == null ? '' : (b / 100).toFixed(2).replace('.', ',').replace(/,00$/, ''))
-/** «1800», «12,50», «1.800,50» → баны; пусто — `null`; не прочесть — NaN. */
-function toBani(s: string): number | null {
-  const t = s.trim()
-  if (t === '') return null
-  const plain = /^\d{1,3}(\.\d{3})+(,\d{0,2})?$/.test(t) ? t.replace(/\./g, '') : t
-  return /^\d+([.,]\d{0,2})?$/.test(plain) ? Math.round(Number(plain.replace(',', '.')) * 100) : NaN
-}
 
 /** Окно заказа: новый (из плана или из списка) или открытый — тогда с шагами и историей. */
 export function OrderDialog({ form, data, planItem, busy, onClose, onCreated, onSaved, onPrint, onAct }: {
@@ -260,7 +254,7 @@ export function OrderDialog({ form, data, planItem, busy, onClose, onCreated, on
           <F label="Preț laborator, MDL" bad={field === `items.${idx}.price`}
             hint={`${line.qty > 1 ? 'pentru toate bucățile · ' : ''}${last ? `ultima dată la acest laborator: ${money(last.price_bani)} MDL (nr. ${last.nr})` : 'nu apare pe fișa de comandă'}`}>
             <input className="dp-fld lb-price" inputMode="decimal" value={line.price} placeholder={last ? money(last.price_bani) : '—'} disabled={closed}
-              onChange={(e) => upLine(line.key, { price: e.target.value.replace(/[^\d.,]/g, '').slice(0, 12) })} />
+              onChange={(e) => upLine(line.key, { price: e.target.value.replace(/[^\d.,\s]/g, '').slice(0, 12) })} />
           </F>
         )}
         {!closed && (

@@ -232,9 +232,9 @@ describe('LabListScreen', () => {
     expect(no).toHaveBeenCalledTimes(1)
   })
 
-  it('цена, которую не прочесть, не уходит: поле помечено, слова рядом', async () => {
+  it.each(['12,5,0', '12 50'])('цена «%s», которую не прочесть, не уходит: поле помечено, слова рядом', async (typed) => {
     const { dlg, price, type } = await openPriced()
-    type('12,5,0')
+    type(typed)
     fireEvent.click(within(dlg).getByRole('button', { name: /^Salvează$/ }))
     expect((await within(dlg).findByRole('alert')).textContent).toBe('Prețul nu e clar. Scrieți, de exemplu, 1800 sau 12,50')
     expect(price.closest('.rg-f')!.className).toContain('lb-bad')

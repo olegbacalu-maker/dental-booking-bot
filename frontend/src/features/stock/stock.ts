@@ -332,11 +332,6 @@ export function parseQty(s: string): number {
   if (!t || !/^-?\d*\.?\d+$/.test(t)) return NaN
   return Math.round(Number(t) * 1000)
 }
-export function parseLei(s: string): number {
-  const t = s.trim().replace(/\s/g, '').replace(',', '.')
-  if (!t || !/^\d*\.?\d+$/.test(t)) return NaN
-  return Math.round(Number(t) * 100)
-}
 export const leiInput = (bani: number | null | undefined) => (bani == null ? '' : nf(2).format(bani / 100).replace(/\./g, ''))
 export function dmy(s: string | null | undefined): string {
   if (!s) return '—'
