@@ -19,6 +19,8 @@ const T = {
     'peste programul clinicii.',
   save: 'Salvează programul',
   offline: 'Programul nu răspunde. Reîncercați.',
+  breakEnd: '{day}: alegeți și ora de sfârșit a pauzei',
+  breakStart: '{day}: alegeți și ora de început a pauzei',
   unsaved: 'Programul de lucru are modificări nesalvate.',
 } as const
 
@@ -42,7 +44,13 @@ function rowsOf(d: HoursData): Record<string, Row> {
   return out
 }
 
-/** Тело запроса: пауза — только когда заданы оба края. */
+/** Задан один край паузы: в теле запроса места ему нет, и пауза пропала бы молча. Один край прежней паузы
+ *  стёрт, второй не тронут — её снимают. */
+function halfBreak(r: Row, old: Row): boolean {
+  if (r.closed || (r.bf === null) === (r.bt === null)) return false
+  return old.bf === null || (r.bf ?? old.bf) !== old.bf || (r.bt ?? old.bt) !== old.bt
+}
+
 function payloadOf(rows: Record<string, Row>): Record<string, DayHours> {
   const out: Record<string, DayHours> = {}
   for (const [k, r] of Object.entries(rows)) {
@@ -70,6 +78,7 @@ export function HoursSettingsScreen({ navigate = defaultNavigate }: Props) {
   const { state, retry, replace, leaveIfSignedOut } = useRouteLoad<HoursData>(navigate)
   const [draft, setDraft] = useState<{ base: Record<string, Row>; rows: Record<string, Row> } | null>(null)
   const [saving, setSaving] = useState(false)
+  const [half, setHalf] = useState(false)
   const [toast, setToast] = useState<ToastState | null>(null)
   const closeToast = useCallback(() => setToast(null), [])
 
@@ -82,7 +91,14 @@ export function HoursSettingsScreen({ navigate = defaultNavigate }: Props) {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
-    if (!table || !base) return
+    if (!table || !base || !data) return
+    const day = data.days.find(({ key }) => halfBreak(table[key] as Row, base[key] as Row))
+    setHalf(day !== undefined)
+    if (day) {
+      const text = (table[day.key] as Row).bf === null ? T.breakStart : T.breakEnd
+      setToast({ tone: 'err', text: text.replace('{day}', day.label) })
+      return
+    }
     const t = touched(payloadOf(base), payloadOf(table))
     setSaving(true)
     try {
@@ -119,6 +135,7 @@ export function HoursSettingsScreen({ navigate = defaultNavigate }: Props) {
             {data && table && data.days.map(({ key, label }) => {
               const r = table[key] as Row
               const dis = saving || r.closed
+              const lacks = half && halfBreak(r, base?.[key] as Row)
               return (
                 <tr key={key}>
                   <td>{label}</td>
@@ -143,6 +160,7 @@ export function HoursSettingsScreen({ navigate = defaultNavigate }: Props) {
                   </td>
                   <td>
                     <select aria-label={`${label}: ${T.cols[4]}`} value={r.bf ?? ''} disabled={dis}
+                      aria-invalid={(lacks && r.bf === null) || undefined}
                       onChange={(e) => set(key, { bf: e.target.value === '' ? null : Number(e.target.value) })}>
                       <option value="">—</option>
                       {range(min, max).map(opt)}
@@ -150,6 +168,7 @@ export function HoursSettingsScreen({ navigate = defaultNavigate }: Props) {
                   </td>
                   <td>
                     <select aria-label={`${label}: ${T.cols[5]}`} value={r.bt ?? ''} disabled={dis}
+                      aria-invalid={(lacks && r.bt === null) || undefined}
                       onChange={(e) => set(key, { bt: e.target.value === '' ? null : Number(e.target.value) })}>
                       <option value="">—</option>
                       {range(min, max).map(opt)}

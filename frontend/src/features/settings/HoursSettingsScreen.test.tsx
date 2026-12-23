@@ -71,6 +71,26 @@ describe('HoursSettingsScreen', () => {
     expect(sel('Miercuri: De la').value).toBe('8')
   })
 
+  it('один край паузы — отказ с названием дня и поля, запроса нет; второй край задан — уходит', async () => {
+    get.mockResolvedValueOnce(ok(HOURS))
+    post.mockResolvedValueOnce(ok(HOURS, 'ok_set', 'Setări salvate'))
+    open()
+    await screen.findByText('Luni')
+    fireEvent.change(sel('Luni: Pauză de la'), { target: { value: '13' } })
+    fireEvent.click(screen.getByRole('button', { name: /Salvează programul/ }))
+    expect(await screen.findByText('Luni: alegeți și ora de sfârșit a pauzei')).toBeTruthy()
+    expect(post).not.toHaveBeenCalled()
+    expect(sel('Luni: Pauză până la').getAttribute('aria-invalid')).toBe('true')
+    fireEvent.change(sel('Luni: Pauză de la'), { target: { value: '' } })
+    fireEvent.change(sel('Luni: Pauză până la'), { target: { value: '14' } })
+    fireEvent.click(screen.getByRole('button', { name: /Salvează programul/ }))
+    expect(await screen.findByText('Luni: alegeți și ora de început a pauzei')).toBeTruthy()
+    fireEvent.change(sel('Luni: Pauză de la'), { target: { value: '13' } })
+    fireEvent.click(screen.getByRole('button', { name: /Salvează programul/ }))
+    await screen.findByText('Setări salvate')
+    expect(post).toHaveBeenCalledWith('/settings/hours', { hours: { mon: [9, 18, 13, 14] }, was: { mon: [9, 18] } })
+  })
+
   it('нетронутый день не уходит', async () => {
     get.mockResolvedValueOnce(ok(HOURS))
     post.mockResolvedValueOnce(ok(HOURS, 'ok_set', 'Setări salvate'))

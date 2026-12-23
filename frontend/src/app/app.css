@@ -2,7 +2,8 @@
   --on-teal и --on-teal-d оба белые, ошибку увидит только клиника со своим цветом. Общий вид — классы panel.css. */
 
 /* Поле, которое отверг сервер (422 с field): цвет смысла, теме не отдаётся. */
-.dp-react-root input[aria-invalid='true'] {
+.dp-react-root input[aria-invalid='true'],
+.dp-react-root select[aria-invalid='true'] {
   border-color: var(--red-t);
   box-shadow: 0 0 0 3px var(--red-soft);
 }
