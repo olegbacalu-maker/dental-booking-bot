@@ -2155,12 +2155,15 @@ def suite_clinic_rights(res: Result) -> None:
         ch = got["boss_changes"] or {}
         res.check("директор видит список за 90 дней, целиком", [ch.get("days"), ch.get("cut")], [90, False])
         rows = ch.get("rows") or []
-        res.check("список: правки и выборы, свежие первыми; 89 дней — в нём, 91 и 95 — нет; "
+        res.check("список: правки, выборы и люди, свежие первыми; 89 дней — в нём, 91 и 95 — нет; "
                   "визиты, оплаты, обновление, входы и строки фиш — мимо",
                   [[r.get("who"), r.get("text")] for r in rows],
-                  [[boss_name, "Setările clinicii le schimbă: Doar directorul"]]
+                  [[boss_name, "Setările clinicii le schimbă: Doar directorul"],
+                   [boss_name, f"Utilizator „{ana_name}”: PIN schimbat"]]
                   + [list(x) for x in reversed(got["log_lines"])]
                   + [[boss_name, "Setările clinicii le schimbă: Directorul și recepția"],
+                     [boss_name, "Utilizator nou: „Dr. Activ Doi”, rol: Medic, medic: „Dr. Activ Doi”"],
+                     [boss_name, f"Utilizator nou: „{ana_name}”, rol: Recepție"],
                      [ana_name, "Program de lucru, Marți: închis (înainte: 9:00–18:00)"]])
         res.check("время строки — по часам клиники", rows[-1].get("at") if rows else None, got["seeded_89_at"])
         from datetime import datetime
