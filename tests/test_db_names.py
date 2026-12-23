@@ -34,7 +34,7 @@ SNAPSHOT = frozenset((
     "GCAL_DDL", "GCAL_NEW", "GCAL_MOVED", "GCAL_SKIPPED", "GCAL_UNPARSED", "GCAL_ERASED",
     "GCAL_STATES", "gcal_menu", "gcal_menu_refresh", "gcal_sources", "gcal_source_put",
     "gcal_source_settings", "gcal_sources_prune", "gcal_events_by_keys", "gcal_source_future",
-    "gcal_write", "gcal_rows", "gcal_event", "gcal_set_state", "gcal_mark_moved", "gcal_unmove",
+    "gcal_write", "gcal_rows", "gcal_event", "gcal_set_state", "gcal_mark_moved", "gcal_unmove", "gcal_unlink",
     "gcal_linked",
     "gcal_expire", "gcal_clear", "gcal_journal", "gcal_patients",
     "gcal_phone_keys", "gcal_ids_with_phone", "gcal_erase", "gcal_source_merge",

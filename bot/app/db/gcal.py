@@ -155,8 +155,13 @@ async def gcal_set_state(eid: int, state: str, was: tuple) -> bool:
     return n > 0
 
 
+# Вместо отпечатка у привязанной записи: она стояла до переноса, отмена её не удаляет.
+_GCAL_LINKED = "legat"
+
+
 async def gcal_mark_moved(eid: int, appt_id: int, actor: str, *, how: str = "", key: str = "",
-                          new_pid: int | None = None, sms_skip: bool | None = None) -> bool:
+                          new_pid: int | None = None, sms_skip: bool | None = None,
+                          linked: bool = False) -> bool:
     """Событие связано с записью, его текст стёрт; уже перенесённое не перевязывается.
     `sms_skip` — метка «без SMS» у записи пачки и автопереноса; отпечаток записи для отмены
     снимается здесь же, после комментария, который ей поставил перенос."""
@@ -166,10 +171,28 @@ async def gcal_mark_moved(eid: int, appt_id: int, actor: str, *, how: str = "", 
         f"""UPDATE gcal_events SET state = ?, appt_id = ?, title = '', body = '',
                   stamp_moved = stamp, gstatus = '', ack = '', auto_why = '', moved_at = ?,
                   moved_by = ?, moved_how = ?, move_key = ?, move_pid = ?,
-                  appt_sig = COALESCE((SELECT {_APPT_SIG} FROM appointments WHERE id = ?), '')
+                  appt_sig = COALESCE(?, (SELECT {_APPT_SIG} FROM appointments WHERE id = ?), '')
            WHERE id = ? AND state NOT IN (?, ?)""",
-        GCAL_MOVED, appt_id, _utcnow_iso(), actor, how, key, new_pid, appt_id, eid,
+        GCAL_MOVED, appt_id, _utcnow_iso(), actor, how, key, new_pid,
+        _GCAL_LINKED if linked else None, appt_id, eid,
         GCAL_MOVED, GCAL_ERASED)
+    await gcal_menu_refresh()
+    return n > 0
+
+
+_GCAL_BACK = (f"state = '{GCAL_NEW}', by_hand = 1, appt_id = NULL, stamp_moved = '', moved_at = NULL, "
+              "moved_by = '', moved_how = '', move_key = '', move_pid = NULL, appt_sig = '', ack = '', auto_why = ''")
+
+
+async def gcal_unlink(eid: int, appt_id: int, since: str) -> bool:
+    """Отмена переноса, который лишь привязал событие: связь снята, запись не тронута. Переносы до
+    метки `_GCAL_LINKED` узнаются по записи старше `since` — начала переноса."""
+    n = await _execute(
+        f"""UPDATE gcal_events SET {_GCAL_BACK}
+             WHERE id = ? AND appt_id = ? AND state = ? AND move_key != ''
+               AND (appt_sig = ? OR (appt_sig != ''
+                    AND EXISTS (SELECT 1 FROM appointments WHERE id = ? AND created_at < ?)))""",
+        eid, appt_id, GCAL_MOVED, _GCAL_LINKED, appt_id, since)
     await gcal_menu_refresh()
     return n > 0
 
@@ -184,8 +207,7 @@ async def gcal_unmove(eid: int, appt_id: int) -> bool:
     free = " AND ".join(f"NOT EXISTS (SELECT 1 FROM {t} WHERE {c} = {aid})"
                         for t, c in _APPT_CHILDREN if t != "gcal_events")
     script = f"""BEGIN IMMEDIATE;
-UPDATE gcal_events SET state = '{GCAL_NEW}', by_hand = 1, appt_id = NULL, stamp_moved = '', moved_at = NULL,
-       moved_by = '', moved_how = '', move_key = '', move_pid = NULL, appt_sig = '', ack = '', auto_why = ''
+UPDATE gcal_events SET {_GCAL_BACK}
  WHERE id = {eid} AND appt_id = {aid} AND state = '{GCAL_MOVED}' AND move_key != ''
    AND appt_sig = (SELECT {_APPT_SIG} FROM appointments WHERE id = {aid})
    AND NOT EXISTS (SELECT 1 FROM gcal_events WHERE appt_id = {aid} AND id != {eid})

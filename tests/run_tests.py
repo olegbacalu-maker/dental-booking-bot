@@ -275,6 +275,7 @@ SUITES = [
     ("Google Calendar: автоперенос — опрос, «sistem», Basic, режим чтения, смена календаря",
      test_gcal_auto.suite_auto),
     ("Google Calendar: отмена мутации — только нетронутое", test_gcal_auto.suite_undo),
+    ("Google Calendar: отмена мутации — привязанная запись остаётся", test_gcal_auto.suite_undo_linked),
     ("Google Calendar: изменилось в Google — «Mută și programarea», «Anulează», «Lasă cum e»",
      test_gcal_auto.suite_changed),
     ("Google Calendar: пачка — демо, Basic с файлом", test_gcal_auto.suite_rights),

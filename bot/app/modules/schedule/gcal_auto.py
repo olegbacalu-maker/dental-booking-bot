@@ -296,7 +296,7 @@ async def _apply(picks: list[Pick], how: str, svc: str, sms: bool) -> dict:
                 continue
             if not (a["comment"] or "").strip():
                 await db.set_comment(pk.link, gcal._comment(row))
-            if await db.gcal_mark_moved(pk.eid, pk.link, actor, how=how, key=key):
+            if await db.gcal_mark_moved(pk.eid, pk.link, actor, how=how, key=key, linked=True):
                 moved += 1
             continue
         body = {"date": pk.date, "time": pk.time, "doctor": pk.doctor, "service": svc,
@@ -397,33 +397,36 @@ async def auto_pass(source_id: int) -> dict | None:
 
 
 async def undo(key: str) -> tuple[str, dict | None]:
-    """Отмена мутации: снимаются нетронутые записи без детей и пустые фиши, заведённые ею."""
+    """Отмена мутации: снимаются нетронутые записи без детей и пустые фиши, заведённые ею; у записи,
+    стоявшей в журнале до неё, снимается только связь с событием."""
     async with gcal.move_lock():
         recs = await moves()
         rec = next((r for r in recs if r.get("key") == key), None)
         if rec is None or rec.get("undone"):
             return "gc_a_undo_gone", None
         rows = [r for r in await db.gcal_rows() if r.get("move_key") == key and r["appt_id"]]
-        removed, kept, pids = 0, 0, set()
+        removed, unlinked, pids = 0, 0, set()
+        since = key.split(":", 1)[-1].rsplit(":", 1)[0]
         for r in rows:
-            if await db.gcal_unmove(r["id"], r["appt_id"]):
+            if await db.gcal_unlink(r["id"], r["appt_id"], since):
+                unlinked += 1
+            elif await db.gcal_unmove(r["id"], r["appt_id"]):
                 removed += 1
                 if r.get("move_pid"):
                     pids.add(int(r["move_pid"]))
-            else:
-                kept += 1
         cards = 0
         for pid in sorted(pids):
             if await db.erasure_kind(pid) == "delete" and await db.import_untouched(pid):
                 await db.delete_patient_fully(pid)
                 cards += 1
         # событие, чья дата прошла, в список не попадает — его запись остаётся
-        kept = max(kept, int(rec.get("n") or 0) - removed)
-        rec["undone"] = {"at": db._utcnow_iso(), "removed": removed, "kept": kept, "cards": cards}
+        kept = max(0, max(len(rows), int(rec.get("n") or 0)) - removed - unlinked)
+        rec["undone"] = {"at": db._utcnow_iso(), "removed": removed, "unlinked": unlinked, "kept": kept,
+                         "cards": cards}
         await _save_moves(recs)
         await db.log_clinic_event(
             "gcal", f"Google Calendar: mutarea din {_when(rec['at'])} anulată — {removed} programări "
-                    f"șterse, {kept} rămase", gcal._actor())
+                    f"șterse, {kept + unlinked} rămase", gcal._actor())
     return "gc_a_undone", rec["undone"]
 
 

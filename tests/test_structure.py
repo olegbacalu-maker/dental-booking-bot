@@ -309,7 +309,7 @@ _GCAL = "app/modules/schedule/gcal.py"
 _DB_GCAL = "app/db/gcal.py"
 # Что пишет журнал или связь события с записью из вкладки: зовущий обязан быть под замком переноса
 # сам или зваться только из-под него. Окно регистратора и проход опроса иначе поставили бы событие дважды.
-_GCAL_WRITES = {"_journal_add", "gcal_mark_moved", "gcal_unmove", "_move_appt", "_set_status"}
+_GCAL_WRITES = {"_journal_add", "gcal_mark_moved", "gcal_unmove", "gcal_unlink", "_move_appt", "_set_status"}
 # Двери, которые берут замок сами (включающий список: пропавшее имя выключило бы правило молча).
 _GCAL_LOCKED = {f"{_GCAL}:move", f"{_GCAL}:link", f"{_GAUTO}:run", f"{_GAUTO}:auto_pass", f"{_GAUTO}:undo",
                 f"{_GAUTO}:keep", f"{_GAUTO}:follow", f"{_GAUTO}:cancel_appt"}

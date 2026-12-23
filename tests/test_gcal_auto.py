@@ -5,6 +5,7 @@
 файлом лицензии. Журнал, фиши, летопись и метка SMS читаются из базы набора (`sql`)."""
 from __future__ import annotations
 
+import contextlib
 import json
 import pathlib
 import sqlite3
@@ -17,6 +18,11 @@ from test_gcal import _day, cal, ev, listing, rows, sql, upload
 from test_gcal_link import CAL, MAIN, client_file, env, google, login, put_license, wait_until
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "bot" / "app" / "modules" / "schedule" / "gcal_auto.py"
+
+# отпечаток записи, каким его ставит перенос (`db/pimport._APPT_SIG`)
+SIG = ("(status || '|' || starts_at || '|' || COALESCE(duration_min, '') || '|' || COALESCE(doctor_id, '') || '|' "
+       "|| COALESCE(service_id, '') || '|' || COALESCE(room_id, '') || '|' || COALESCE(comment, '') || '|' "
+       "|| COALESCE(waiting_at, '') || '|' || COALESCE(arrived_at, '') || '|' || COALESCE(patient_id, ''))")
 
 
 def _j(r) -> dict:
@@ -472,6 +478,81 @@ def suite_undo(res: Result) -> None:
     finally:
         g.close()
         _rmtree_settled(work)
+
+
+@contextlib.contextmanager
+def _box(res: Result, tag: str, events: list):
+    """Программа с подключённым поддельным Google и фишами `seed`."""
+    g = stand(events)
+    work = pathlib.Path(tempfile.mkdtemp(prefix="dp_gauto_"))
+    try:
+        client = client_file(work)
+        d = work / "data"
+        d.mkdir()
+        put_license(d, 1, 30)
+        with Server(dir_=d, env=env(g, client)) as s:
+            c = Client(s.url).login()
+            seed(c)
+            connect(res, s, c, g, tag)
+            yield g, s, c
+    finally:
+        g.close()
+        _rmtree_settled(work)
+
+
+def suite_undo_linked(res: Result) -> None:
+    """Пачка привязала событие к записи, заведённой руками: отмена снимает связь, запись остаётся."""
+    with _box(res, "связь", []) as (g, s, c):
+        for name, phone, hhmm in (("Ursu Mihai", "079222333", "10:00"), ("Grosu Ion", "069800900", "11:00")):
+            r = c.post_json("/api/schedule/appointments", {"date": _day(4), "time": hhmm, "doctor": "d2",
+                                                           "service": "consult", "name": name, "phone": phone})
+            res.check(f"засев: запись {name} руками", r.msg, "ok")
+        g.events[CAL] = [gev("k1", 4, "10:00", 30, "Ursu Mihai 079222333 dr Doi"),
+                         gev("k2", 4, "11:00", 30, "Grosu Ion 069800900 dr Doi"),
+                         gev("k3", 4, "12:00", 30, "Lungu Petru 069111222 - dr Doi")]
+        c.post_json("/api/gcal/google/check", {})
+        got = _j(run(c, preview(c)))["data"]["batch"]
+        res.check("пачка: две связи и одна новая запись", (got["n"], got["fresh"]), (3, 1))
+        # Grosu — как привязывала 2.33.0: отпечаток записи и давняя запись, другой метки нет
+        write(s, "UPDATE appointments SET created_at = '2026-01-05T08:00:00+00:00' WHERE id = ?",
+              appts(s, "Grosu Ion")[0][0])
+        write(s, f"UPDATE gcal_events SET appt_sig = (SELECT {SIG} FROM appointments WHERE id = appt_id) "
+                 "WHERE appt_id = ?", appts(s, "Grosu Ion")[0][0])
+        r = c.post_json("/api/gcal/moves/undo", {"key": got["key"]})
+        u = _j(r)["data"]["undo"]
+        res.check("отмена: заведённые руками записи на месте, созданная пачкой снята",
+                  (r.msg, len(appts(s, "Ursu Mihai")), len(appts(s, "Grosu Ion")), len(appts(s, "Lungu Petru"))),
+                  ("gc_a_undone", 1, 1, 0))
+        res.check("ответ: снята одна, развязаны две, осталось ноль",
+                  (u["removed"], u.get("unlinked"), u["kept"]), (1, 2, 0))
+        res.check("связей с журналом нет, все три — в «De mutat» решением человека",
+                  (sql(s, "SELECT COUNT(*) FROM gcal_events WHERE appt_id IS NOT NULL")[0][0],
+                   sorted((v["auto"]["why"] or {}).get("code") for v in rows(listing(c)))),
+                  (0, ["a_hand"] * 3))
+
+
+def suite_family(res: Result) -> None:
+    """Двое новых с одним номером в одной пачке — как по одному: второй ждёт человека."""
+    events = [gev("m1", 3, "09:00", 30, "Lungu Petru 069111222 - dr Doi"),
+              gev("m2", 3, "10:00", 30, "Lungu Daria 069111222 - dr Doi"),
+              gev("m3", 4, "09:00", 30, "Lungu Petru 069111222 - dr Doi"),
+              gev("m4", 4, "10:00", 30, "Lungu Petru 069333444 - dr Doi")]
+    for auto in (False, True):
+        tag = "семья, автоперенос" if auto else "семья, пачка"
+        with _box(res, tag, events) as (g, s, c):
+            pv = preview(c, auto=auto)
+            stay = {x["title"]: x["why"] for x in pv["stay"]}
+            res.check(f"{tag}: второй человек номера остаётся с именем первого",
+                      stay.get("Lungu Daria 069111222 - dr Doi"),
+                      {"code": "a_other", "text": "telefonul este al fișei Lungu Petru"})
+            res.check(f"{tag}: тёзка с другим номером остаётся",
+                      stay.get("Lungu Petru 069333444 - dr Doi", {}).get("code"), "a_name_phone")
+            run(c, pv, auto=auto)
+            if auto:
+                c.post_json("/api/gcal/google/check", {})
+            res.check(f"{tag}: у первого оба его визита, фиша одна",
+                      (len(appts(s, "Lungu Petru")),
+                       sql(s, "SELECT COUNT(*) FROM patients WHERE name LIKE 'Lungu %'")[0][0]), (2, 1))
 
 
 # ---------- изменилось в Google ----------
