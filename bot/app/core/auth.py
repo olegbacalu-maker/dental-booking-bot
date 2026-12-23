@@ -850,9 +850,14 @@ def auth_file_fp() -> str:
         return ""
 
 
+# Отпечаток в базе, когда файл был и пропал: пустой значил бы «PIN не ставили никогда»
+# и открывал бы первую установку любому, кто удалил файл и перезапустил программу.
+AUTH_GONE = "gone"
+
+
 async def remember_auth_file() -> None:
     """Запомнить отпечаток после своей записи auth.json."""
-    await db.set_meta("auth_fp", auth_file_fp())
+    await db.set_meta("auth_fp", auth_file_fp() or AUTH_GONE)
 
 
 # --- защита от подбора через форму ---

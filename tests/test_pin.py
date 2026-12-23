@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import pathlib
+import sqlite3
 import sys
 import tempfile
 import time
@@ -411,17 +412,21 @@ def suite_tamper(res: Result) -> None:
             res.ok("подтверждение переживает рестарт",
                    marker not in c.get("/admin").body,
                    "погашенная тревога вернулась")
-        # удаление файла — наш же путь «забыл PIN», но теперь он оставляет след
+        # удаление файла оставляет след, а новый PIN ставится с разрешением администратора
         p.unlink()
         with Server(env=NO_KEY, dir_=base) as s:
             c = Client(s.url)
             res.ok("без файла — снова экран установки",
                    "/admin/setup" in c.get("/admin").location, "не увёл на setup")
+            if sys.platform == "win32":
+                _reset_stamp(str(int(time.time())))
             c.post("/admin/setup", pin1="2222", pin2="2222")
             body = c.get("/admin").body
             res.ok("сброс через удаление файла виден",
                    marker in body and "șters" in body, "тихий сброс остался тихим")
     finally:
+        if sys.platform == "win32":
+            _reset_stamp(None)
         _rmtree_settled(base)
 
 
@@ -1029,6 +1034,112 @@ def suite_reset_gate(res: Result) -> None:
                       Client(s.url).get("/admin/setup").status, 200)
     finally:
         _reset_stamp(None)
+        _rmtree_settled(base)
+
+
+def _fp_meta(base: pathlib.Path, *value) -> str | None:
+    """Отпечаток auth.json в базе остановленного сервера; с аргументом — записать (None — убрать)."""
+    con = sqlite3.connect(str(base / "dental.db"))
+    try:
+        if value:
+            con.execute("DELETE FROM schema_meta WHERE key = 'auth_fp'")
+            if value[0] is not None:
+                con.execute("INSERT INTO schema_meta (key, value) VALUES ('auth_fp', ?)", value)
+            con.commit()
+        row = con.execute("SELECT value FROM schema_meta WHERE key = 'auth_fp'").fetchone()
+        return row[0] if row else None
+    finally:
+        con.close()
+
+
+def suite_reset_restart(res: Result) -> None:
+    """Замок «новый PIN — с администратором Windows» держит и после перезапуска программы."""
+    if sys.platform != "win32":
+        res.ok("не Windows — реестр не проверяется", True, "")
+        return
+    _reset_stamp(None)
+    base = pathlib.Path(tempfile.mkdtemp(prefix="dp_resetre_"))
+    f = base / "auth.json"
+    try:
+        with Server(env=NO_KEY, dir_=base) as s:
+            res.check("новая клиника: установка открыта",
+                      Client(s.url).get("/admin/setup").status, 200)
+        with Server(env=NO_KEY, dir_=base) as s:
+            c = Client(s.url)
+            res.check("новая клиника перезапущена до установки PIN: всё ещё открыта",
+                      c.get("/admin/setup").status, 200)
+            r = c.post("/admin/setup", pin1="4321", pin2="4321")
+            res.ok("первый PIN принят без администратора",
+                   r.status == 303 and f.exists() and c.get("/admin").status == 200, f"{r!r}")
+        kept = f.read_bytes()
+        f.unlink()
+        for n in (1, 2):
+            with Server(env=NO_KEY, dir_=base) as s:
+                c = Client(s.url)
+                page = c.get("/admin/setup")
+                res.ok(f"файл удалён, перезапуск {n}: экран закрыт",
+                       page.status == 403 and "administrator Windows" in page.body,
+                       f"код {page.status}")
+                r = c.post("/admin/setup", pin1="9999", pin2="9999")
+                res.ok(f"файл удалён, перезапуск {n}: чужой PIN не принят",
+                       r.status == 403 and not f.exists(), f"{r!r}")
+                res.check(f"файл удалён, перезапуск {n}: пациенты закрыты",
+                          c.get("/api/patients?q=").status, 401)
+        # файл вернули из копии: вход прежними PIN, тревога директору
+        f.write_bytes(kept)
+        with Server(env=NO_KEY, dir_=base) as s:
+            c = Client(s.url).login("4321")
+            body = c.get("/admin").body
+            res.ok("файл вернули — вход прежним PIN, тревога видна",
+                   "în afara programului" in body, body[:200])
+            c.post("/admin/security/ack")
+        with Server(env=NO_KEY, dir_=base) as s:
+            c = Client(s.url).login("4321")
+            res.ok("после подтверждения перезапуск тих",
+                   "în afara programului" not in c.get("/admin").body, "ложная тревога")
+        f.unlink()
+        with Server(env=NO_KEY, dir_=base) as s:
+            c = Client(s.url)
+            _reset_stamp(str(int(time.time())))
+            r = c.post("/admin/setup", pin1="5555", pin2="5555")
+            body = c.get("/admin").body
+            res.ok("разрешение администратора после перезапуска открывает",
+                   r.status == 303 and f.exists(), f"{r!r}")
+            res.ok("тревога «файл удалён» жива", "șters" in body, body[:200])
+            res.ok("лента: кто подтвердил", "confirmarea administratorului Windows" in _feed(c), "")
+        f.unlink()
+        with Server(env=NO_KEY, dir_=base) as s:
+            res.check("разрешение потрачено: после перезапуска закрыто",
+                      Client(s.url).get("/admin/setup").status, 403)
+    finally:
+        _reset_stamp(None)
+        _rmtree_settled(base)
+
+
+def suite_reset_upgrade(res: Result) -> None:
+    """База прежней версии (отпечаток пуст или его нет) работающую клинику не запирает."""
+    base = pathlib.Path(tempfile.mkdtemp(prefix="dp_resetup_"))
+    f = base / "auth.json"
+    try:
+        with Server(env=NO_KEY, dir_=base) as s:
+            Client(s.url).post("/admin/setup", pin1="4321", pin2="4321")
+        for label, old in (("отпечатка нет", None), ("отпечаток пуст", "")):
+            _fp_meta(base, old)
+            with Server(env=NO_KEY, dir_=base) as s:
+                c = Client(s.url).login("4321")
+                res.check(f"{label}, файл на месте: клиника входит своим PIN",
+                          c.get("/admin").status, 200)
+                res.ok(f"{label}: установка поверх живых учёток закрыта",
+                       c.get("/admin/setup").location == "/admin", "")
+            res.ok(f"{label}: после старта база помнит файл",
+                   len(_fp_meta(base) or "") == 64, repr(_fp_meta(base)))
+        f.unlink()
+        for label, old in (("отпечатка нет", None), ("отпечаток пуст", "")):
+            _fp_meta(base, old)
+            with Server(env=NO_KEY, dir_=base) as s:
+                res.check(f"{label}, файла нет: установка открыта, как в прежней версии",
+                          Client(s.url).get("/admin/setup").status, 200)
+    finally:
         _rmtree_settled(base)
 
 

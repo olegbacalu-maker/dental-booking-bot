@@ -400,6 +400,8 @@ SUITES = [
     ("PIN: срок и отзыв сессии", test_pin.suite_session),
     ("PIN: новый первый PIN поверх исчезнувшего auth.json — за UAC",
      test_pin.suite_reset_gate),
+    ("PIN: пропавший auth.json и перезапуск — замок держит", test_pin.suite_reset_restart),
+    ("PIN: пропавший auth.json — база прежней версии не запирает", test_pin.suite_reset_upgrade),
     ("Hardening: установка PIN только локально", test_hardening.suite_setup_local),
     ("Hardening: битый clinic.json не подменяется демо",
      test_hardening.suite_config_fallback),
@@ -869,8 +871,10 @@ def part(suites: list, k: int, n: int) -> list:
 # одному».
 SERIAL = (
     # метка разрешения администратора — ОДНО значение `HKCU\Software\DentPilot`
-    # (`privileged.RESET_KEY`): оба набора стирают и ставят его
+    # (`privileged.RESET_KEY`): эти наборы стирают и ставят его
     test_pin.suite_reset_gate,
+    test_pin.suite_reset_restart,
+    test_pin.suite_tamper,
     test_privileged.suite_auth_reset,
 )
 

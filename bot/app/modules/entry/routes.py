@@ -13,7 +13,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from ... import db, privileged
 from ... import engine as eng
-from ...core.auth import (ADMIN_KEY, FAIL_DELAY, LOCK_STEP_COUNTS, NET_STEP_COUNTS,
+from ...core.auth import (ADMIN_KEY, AUTH_GONE, FAIL_DELAY, LOCK_STEP_COUNTS, NET_STEP_COUNTS,
                           login_people,
                           PEER_LOCAL,
                           PERM_SETTINGS, _as_user, _pin_rec, _secret,
@@ -287,7 +287,7 @@ async def check_auth_file() -> None:
         # первый запуск с этой проверкой: судить прошлое не по чему
         await db.set_meta("auth_fp", now_fp)
         return
-    if stored == now_fp:
+    if stored in (now_fp, now_fp or AUTH_GONE):
         return
     when = datetime.now(eng.TZ).strftime("%d.%m.%Y %H:%M")
     what = ("șters" if not now_fp else "modificat")
@@ -295,7 +295,8 @@ async def check_auth_file() -> None:
             f"— sesizat la pornirea din {when}")
     await db.log_clinic_event("auth_tamper", text)
     await db.set_meta("auth_alert", text)
-    await db.set_meta("auth_fp", now_fp)   # один сигнал на одно вмешательство
+    # один сигнал на одно вмешательство
+    await db.set_meta("auth_fp", now_fp or AUTH_GONE)
     set_tamper_alert(text)
     logging.getLogger("auth").warning("auth.json tampered: %s", what)
 
