@@ -398,6 +398,30 @@ def suite_rename(res: Result) -> None:
         res.check("врач вне профиля остаётся со своим именем", ids("Dr. Plecat"), [gone])
 
 
+def suite_services_touched(res: Result) -> None:
+    """Услуги врача: экран сообщает тронутое; услуга, которой он не показывал, остаётся как была."""
+    with Server() as s:
+        c = Client(s.url).login()
+        rows = _j(c.get("/api/doctors/d2"))["data"]["services"]
+        shown = [x["id"] for x in rows if x["checked"]]
+        rest = [x["id"] for x in rows]
+        res.ok("якорь: услуга «toți medicii» на экране есть", "consult" in shown, f"{rows}")
+        # экран открыт до появления «consult»: он о ней не знает и в списке не называет
+        old_tab = [i for i in shown if i != "consult"]
+        pick = next(i for i in rest if i != "consult" and i not in shown)
+        r = c.post_json("/api/doctors/d2/services", {"services": [*old_tab, pick], "touched": [pick]})
+        res.check("записано", (r.status, r.msg), (200, "ok_svc_med"))
+        res.ok("непоказанная услуга не тронута", not _svc(s, "consult").get("docs"), f"{_svc(s, 'consult')}")
+        res.ok("отмеченная — у врача", "d2" in _svc(s, pick)["docs"], f"{_svc(s, pick)}")
+        r = c.post_json("/api/doctors/d2/services", {"services": old_tab, "touched": [pick]})
+        res.ok("снятая тронутая снята", r.status == 200 and "d2" not in (_svc(s, pick).get("docs") or []), r.body)
+        r = c.post_json("/api/doctors/d2/services", {"services": old_tab})
+        res.ok("старая вкладка без «touched» — список целиком, как раньше",
+               r.status == 200 and "d2" not in (_svc(s, "consult").get("docs") or ["d2"]), r.body)
+        res.check("«touched» не список — отказ",
+                  c.post_json("/api/doctors/d2/services", {"services": old_tab, "touched": "consult"}).status, 422)
+
+
 def _hue_deg(hexv: str) -> float:
     r, g, b = (int(hexv[i:i + 2], 16) / 255 for i in (1, 3, 5))
     return colorsys.rgb_to_hls(r, g, b)[0] * 360

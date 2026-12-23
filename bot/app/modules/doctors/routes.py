@@ -344,18 +344,18 @@ async def _set_parallel(dk: str, on: bool) -> tuple[str, int]:
     return ("ok_par_on" if on else "ok_par_off"), 0
 
 
-def _set_services(dk: str, picked: set) -> str:
-    """Галочки услуг врача (зовёт JSON API). Возвращает
-    код ответа: svc_empty / save_err / ok_svc_med."""
+def _set_services(dk: str, picked: set, touched: set | None = None) -> str:
+    """Галочки услуг врача (зовёт JSON API): svc_empty / save_err / ok_svc_med. `touched` — услуги, чью
+    галочку меняли; None — не сообщили (прежняя вкладка), список берётся целиком."""
     all_ids = [d["id"] for d in eng.CONFIG["doctors"]]
     services = []
     for s in eng.CONFIG["services"]:
         sid = s["id"]
         docs = list(s.get("docs") or [])
         entry = dict(s)
-        if not eng.in_agenda(sid):
-            # строку только прайса экран врача не показывает и не шлёт: её
-            # врачи переезжают как есть, иначе снятая «галочка» убрала бы врача
+        if not eng.in_agenda(sid) or (touched is not None and sid not in touched):
+            # строку только прайса экран врача не показывает и не шлёт, нетронутую мог изменить другой
+            # компьютер: врачи переезжают как есть, иначе «снятая галочка» убрала бы врача
             services.append(entry)
             continue
         if sid in picked:

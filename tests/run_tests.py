@@ -528,6 +528,7 @@ SUITES = [
     ("Врачи: добавление, цвета, перепривязка", test_doctors.suite_actions),
     ("Врачи: JSON API", test_doctors.suite_api),
     ("Врачи: переименованный — один в списке пациентов", test_doctors.suite_rename),
+    ("Врачи: услуги — только тронутые", test_doctors.suite_services_touched),
     ("Врачи: палитра без выбранного цвета", test_doctors.suite_auto_palette),
     ("Врачи: React-экраны без старых страниц", test_doctors.suite_switch),
     ("Кресло: кто в кресле — правило", test_chair.suite_rule),

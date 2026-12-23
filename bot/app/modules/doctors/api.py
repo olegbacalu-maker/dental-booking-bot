@@ -220,9 +220,10 @@ async def api_doctor_services(request: Request, dk: str):
         return msg_json(False, status=404)
     body = await api_body(request)
     ids = body.get("services") if body else None
-    if not isinstance(ids, list):
+    touched = body.get("touched") if body else None
+    if not isinstance(ids, list) or not (touched is None or isinstance(touched, list)):
         return _reply("bad_med")
-    code = _set_services(dk, {str(x) for x in ids})
+    code = _set_services(dk, {str(x) for x in ids}, None if touched is None else {str(x) for x in touched})
     return _reply(code, data={"services": _service_rows(dk)} if code in _OK else None)
 
 
