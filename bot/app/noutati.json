@@ -1,5 +1,40 @@
 [
   {
+    "version": "2.33.1",
+    "date": "2026-12-24",
+    "main": "Îmbunătățiri tehnice pentru o funcționare mai bună a programului",
+    "items": [
+      {
+        "icon": "check",
+        "title": "Mai sigur în lucrul de zi cu zi",
+        "text": "Am verificat toate ecranele programului și am făcut peste 50 de îmbunătățiri.",
+        "where": "/admin",
+        "perm": null
+      },
+      {
+        "icon": "users",
+        "title": "Mai multe calculatoare",
+        "text": "Când doi colegi completează aceeași fișă, datele salvate de unul nu se mai pierd.",
+        "where": "/admin/search",
+        "perm": null
+      },
+      {
+        "icon": "chat",
+        "title": "Comentariul rămâne salvat",
+        "text": "Comentariul scris în fereastra programării se salvează și când apăsați direct «A venit».",
+        "where": "/admin/all",
+        "perm": null
+      },
+      {
+        "icon": "phone",
+        "title": "Reamintiri SMS",
+        "text": "Dacă pacientul a răspuns «Nu pot veni», nu mai primește reamintirea acelei vizite.",
+        "where": "/admin/all",
+        "perm": null
+      }
+    ]
+  },
+  {
     "version": "2.33.0",
     "date": "2026-12-23",
     "main": "Lista «De mutat»: mutați o programare în altă zi fără să o pierdeți din vedere",
