@@ -689,6 +689,9 @@ MSG_BANNER = {
     "stock_item_off": ("err", "Materialul este scos din uz — reactivați-l mai întâi"),
     "stock_unit_locked": ("err", "Unitatea nu se schimbă: materialul are deja mișcări în această unitate"),
     "stock_has_moves": ("err", "Materialul are mișcări și nu se poate șterge — marcați-l „Scos din uz”"),
+    "stock_in_draft": ("err", "Materialul este într-o ciornă de factură sau de inventariere — înregistrați sau ștergeți "
+                              "mai întâi ciorna"),
+    "stock_line_gone": ("err", "În ciornă este un material șters — scoateți rândul lui"),
     "stock_supplier_used": ("err", "Furnizorul are materiale sau facturi și nu se poate șterge — dezactivați-l"),
     "stock_no_undo": ("err", "Această mișcare nu se poate anula — corectați prin inventariere"),
     "stock_counted": ("err", "După această scoatere a fost o inventariere — corectați prin inventariere, nu prin anulare"),

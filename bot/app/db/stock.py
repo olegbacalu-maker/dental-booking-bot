@@ -136,13 +136,26 @@ async def stock_item_save(it: dict, first: dict | None = None) -> int:
     return await _st_tx(work)
 
 
+# строка черновика, которая станет движением: любая накладной, посчитанная — инвентаризации
+_ST_DRAFTED = """SELECT 1 FROM stock_doc_lines l JOIN stock_docs d ON d.id = l.doc_id WHERE l.item_id = stock_items.id
+                 AND d.status = 'ciorna' AND (d.kind = 'factura' OR l.qty_milli IS NOT NULL)"""
+
+
 async def stock_item_delete(item_id: int, by: str) -> bool:
-    """Мягко и только без движений: строка журнала держит материал ссылкой."""
+    """Мягко и только без движений и черновиков: их строки держат материал ссылкой."""
     n = await _execute(
-        """UPDATE stock_items SET deleted_at = ?, deleted_by = ? WHERE id = ? AND deleted_at IS NULL
-           AND NOT EXISTS (SELECT 1 FROM stock_moves WHERE item_id = ?)""",
+        f"""UPDATE stock_items SET deleted_at = ?, deleted_by = ? WHERE id = ? AND deleted_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM stock_moves WHERE item_id = ?) AND NOT EXISTS ({_ST_DRAFTED})""",
         _utcnow_iso(), by, item_id, item_id)
     return n == 1
+
+
+async def stock_drafted(item_ids: list[int]) -> bool:
+    if not item_ids:
+        return False
+    marks = ",".join("?" for _ in item_ids)
+    return bool(await _fetchval(f"SELECT COUNT(*) FROM stock_items WHERE id IN ({marks}) AND EXISTS ({_ST_DRAFTED})",
+                                *item_ids))
 
 
 async def stock_order_mark(ids: list[int], by: str) -> int:
@@ -267,7 +280,7 @@ async def stock_doc(doc_id: int) -> dict | None:
 async def stock_doc_lines(doc_id: int) -> list:
     return await _fetch(
         """SELECT l.*, i.name AS item_name, i.unit AS unit, i.pack_qty_milli AS pack_qty_milli,
-                  i.active AS item_active
+                  i.active AS item_active, i.deleted_at AS item_deleted
            FROM stock_doc_lines l LEFT JOIN stock_items i ON i.id = l.item_id
            WHERE l.doc_id = ? ORDER BY l.sort, l.id""", doc_id)
 

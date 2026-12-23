@@ -469,6 +469,8 @@ async def doc_model(me, doc_id: int) -> dict:
     lv = await levels(list({ln["item_id"] for ln in lines}))
     out_lines = []
     for ln in lines:
+        if d["kind"] == "inventar" and d["status"] == "ciorna" and ln["item_deleted"]:
+            continue
         x = {"id": ln["id"], "item_id": ln["item_id"], "item": ln["item_name"] or "", "unit": ln["unit"] or "",
              "pack_qty_milli": ln["pack_qty_milli"], "qty_milli": ln["qty_milli"], "lot": ln["lot"],
              "exp_on": ln["expiry"], "note": ln["note"]}
@@ -632,6 +634,8 @@ async def delete_item(me, item_id: int) -> None:
     if it is None:
         raise StockError("stock_item_gone", status=404)
     if not await db.stock_item_delete(item_id, who(me)[0]):
+        if not it["moves"] and await db.stock_drafted([item_id]):
+            raise StockError("stock_in_draft", status=409)
         raise StockError("stock_has_moves", status=409)
 
 
@@ -778,6 +782,8 @@ async def _lines_in(raw, kind: str, money: bool, old: dict[int, dict]) -> list:
         if lid is not None and (not isinstance(lid, int) or lid not in old):
             raise StockError("stock_bad", "lines")
         iid = x.get("item_id")
+        if kind == "inventar" and lid is not None and iid == old[lid]["item_id"] and iid not in items:
+            continue
         if not isinstance(iid, int) or iid not in items:
             raise StockError("stock_bad", "lines")
         if not items[iid]["active"] and (lid is None or old[lid]["item_id"] != iid):
@@ -896,6 +902,8 @@ async def close_doc(me, doc_id: int) -> str:
         for ln in lines:
             if not ln["qty_milli"]:
                 continue
+            if ln["item_deleted"]:
+                raise StockError("stock_line_gone", "lines", 409)
             moves.append({**base, "at": at, "kind": "intrare", "item_id": ln["item_id"],
                           "item_name": ln["item_name"], "qty_milli": ln["qty_milli"], "cost_bani": ln["cost_bani"],
                           "line_id": ln["id"], "lot": ln["lot"], "expiry": ln["expiry"], "note": ln["note"]})
@@ -909,7 +917,7 @@ async def close_doc(me, doc_id: int) -> str:
     else:
         lv = await levels(list({ln["item_id"] for ln in lines}))
         for ln in lines:
-            if ln["qty_milli"] is None:
+            if ln["qty_milli"] is None or ln["item_deleted"]:
                 continue
             cur = lv[ln["item_id"]]
             prog[ln["id"]] = cur["qty_milli"]

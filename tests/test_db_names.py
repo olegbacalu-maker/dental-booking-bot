@@ -50,7 +50,7 @@ SNAPSHOT = frozenset((
     # склад материалов: db/stock.py + STOCK_DDL шага 14
     "STOCK_DDL", "STOCK_KINDS", "STOCK_OUT_REASONS", "STOCK_FIX_REASONS", "STOCK_DOC_KINDS", "STOCK_DOC_OPEN",
     "STOCK_DOC_CLOSED", "STOCK_UNDOES", "stock_suppliers", "stock_supplier", "stock_supplier_save",
-    "stock_supplier_delete", "stock_items", "stock_item", "stock_item_save", "stock_item_delete",
+    "stock_supplier_delete", "stock_items", "stock_item", "stock_item_save", "stock_item_delete", "stock_drafted",
     "stock_order_mark", "stock_order_clear", "stock_move_add", "stock_moves_all", "stock_move",
     "stock_moves_query", "stock_fixed", "stock_actors", "stock_moves_patient", "stock_moves_range", "stock_docs",
     "stock_doc", "stock_doc_lines", "stock_doc_create", "stock_doc_write", "stock_doc_delete", "stock_doc_close",

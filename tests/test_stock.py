@@ -43,7 +43,9 @@ def _field(r) -> tuple:
 def _sql(s: Server, sql: str, *args) -> list:
     con = sqlite3.connect(str(s.dir / "dental.db"))
     try:
-        return con.execute(sql, args).fetchall()
+        rows = con.execute(sql, args).fetchall()
+        con.commit()
+        return rows
     finally:
         con.close()
 
@@ -403,6 +405,45 @@ def suite_undo_counted(res: Result) -> None:
             c.post_json(f"/api/stock/move/{other}/undo", {}).msg, _row(c, b)["qty_milli"]), ("ok_stock_undo", 20000))
 
 
+def suite_drafted(res: Result) -> None:
+    """Материал из черновика не удаляется; черновик с уже удалённым материалом не проводится молча."""
+    with Clock(AT), Server() as s:
+        c = Client(s.url).login()
+        a, b, free = _item(c, "Alginat nou"), _item(c, "Ceară"), _item(c, "Fără urme")
+        names = lambda: {x["name"] for x in _get(c, "/api/stock")["items"]}  # noqa: E731
+        did = _ok(c.post_json("/api/stock/doc", {"kind": "factura", "nr": "F-9", "lines": [
+            {"item_id": a, "qty_milli": 3000, "cost_bani": 9000}, {"item_id": b, "qty_milli": 1000}]}), "ok_stock_doc")["id"]
+        r = c.post_json(f"/api/stock/item/{a}/delete", {})
+        res.check("материал в черновике накладной — отказ словами, он на месте", (r.status, r.msg, "Alginat nou" in names()),
+                  (409, "stock_in_draft", True))
+        _sql(s, "UPDATE stock_items SET deleted_at = '2026-11-14T08:00:00+00:00' WHERE id = ?", a)
+        r = c.post_json(f"/api/stock/doc/{did}/close", {})
+        res.check("черновик прежней версии с удалённым материалом не проводится, склад прежний", (
+            r.status, r.msg, _sql(s, "SELECT COUNT(*) FROM stock_moves")[0][0]), (409, "stock_line_gone", 0))
+        keep = next(x for x in _get(c, f"/api/stock/doc/{did}")["doc"]["lines"] if x["item_id"] == b)
+        _ok(c.post_json(f"/api/stock/doc/{did}", {"lines": [{"id": keep["id"], "item_id": b, "qty_milli": 1000}]}),
+            "ok_stock_doc")
+        res.check("строку убрали — накладная проводится", (c.post_json(f"/api/stock/doc/{did}/close", {}).msg,
+                                                           _row(c, b)["qty_milli"]), ("ok_stock_invoice", 1000))
+
+        inv = _ok(c.post_json("/api/stock/doc", {"kind": "inventar"}), "ok_stock_doc")["id"]
+        lines = _get(c, f"/api/stock/doc/{inv}")["doc"]["lines"]
+        stale = [{"id": x["id"], "item_id": x["item_id"], "qty_milli": 4000 if x["item_id"] == b else None} for x in lines]
+        res.check("не посчитанная строка инвентаризации удалению не мешает", (
+            c.post_json(f"/api/stock/item/{free}/delete", {}).msg, "Fără urme" in names()), ("ok_stock_item_del", False))
+        res.check("…и её в черновике больше нет", [x["item_id"] for x in _get(c, f"/api/stock/doc/{inv}")["doc"]["lines"]], [b])
+        res.check("окно, открытое до удаления, сохраняется и применяется", (
+            c.post_json(f"/api/stock/doc/{inv}", {"lines": stale}).msg, c.post_json(f"/api/stock/doc/{inv}/close", {}).msg,
+            _row(c, b)["qty_milli"]), ("ok_stock_doc", "ok_stock_inventory", 4000))
+        new = _item(c, "Numărat")
+        inv = _ok(c.post_json("/api/stock/doc", {"kind": "inventar"}), "ok_stock_doc")["id"]
+        _ok(c.post_json(f"/api/stock/doc/{inv}", {"lines": [{"id": x["id"], "item_id": x["item_id"], "qty_milli": 2000}
+                                                            for x in _get(c, f"/api/stock/doc/{inv}")["doc"]["lines"]]}),
+            "ok_stock_doc")
+        res.check("посчитанный в черновике инвентаризации — отказ", c.post_json(f"/api/stock/item/{new}/delete", {}).msg,
+                  "stock_in_draft")
+
+
 # ---------- списки и плашка ----------
 
 def suite_lists(res: Result) -> None:
@@ -582,6 +623,13 @@ def suite_import(res: Result) -> None:
         c = Client(s.url).login()
         tok = _j(_upload(c, "/api/stock/import/check", blob))["data"]["token"]
         got = _ok(_upload(c, "/api/stock/import/run", blob, token=tok), "ok_stock_import")
+        one = _get(c, "/api/stock")["items"][0]["id"]
+        did = _ok(c.post_json("/api/stock/doc", {"kind": "factura", "lines": [{"item_id": one, "qty_milli": 1000}]}),
+                  "ok_stock_doc")["id"]
+        res.check("материал импорта в черновике накладной — импорт не отменяется", (
+            _get(c, "/api/stock/import")["imports"][0]["can_undo"],
+            c.post_json(f"/api/stock/import/{got['id']}/undo", {}).msg), (False, "stock_in_draft"))
+        _ok(c.post_json(f"/api/stock/doc/{did}/delete", {}), "ok_stock_doc_del")
         _ok(c.post_json(f"/api/stock/import/{got['id']}/undo", {}), "ok_stock_import_undo")
         res.check("отмена импорта: материалов, остатков и поставщиков нет, документ «Anulat»",
                   (len(_get(c, "/api/stock")["items"]), len(_get(c, "/api/stock")["suppliers"]),
