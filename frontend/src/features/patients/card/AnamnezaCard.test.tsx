@@ -80,13 +80,13 @@ describe('опросник: «Niciuna dintre afecțiunile de mai sus»', () => {
     expect(checked()).toEqual([NONE.label])
   })
 
-  it('сохранение шлёт один ключ «niciuna» и свободные поля как есть', async () => {
+  it('сохранение шлёт отмеченное и снятое; свободные поля не тронуты — не едут', async () => {
     const save = vi.spyOn(patientCard, 'saveAnamneza')
       .mockResolvedValue({ data: card(DENIES), code: 'ok_anam', text: 'Anamneza a fost salvată', tone: 'ok' })
     render(<Host an={ANAM} />)
     fireEvent.click(box(NONE.label))
     fireEvent.click(screen.getByRole('button', { name: /Salvează anamneza/ }))
-    await waitFor(() => expect(save).toHaveBeenCalledWith(5, false, ['niciuna'], { alergii: '' }))
+    await waitFor(() => expect(save).toHaveBeenCalledWith(5, false, { flags: ['niciuna'], was: { flags: ['cardio', 'diabet'] } }))
   })
 
   it('сохранённый ответ: пилюля «fără riscuri», серый чип словами медзаписи, дата в «Completat»; черновика нет', () => {

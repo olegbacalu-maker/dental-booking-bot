@@ -4,6 +4,8 @@ import { ask } from '../../components/confirm'
 import { Icon } from '../../components/Icon'
 import { asApiError } from '../../services/api'
 import { mdl } from '../patients/card/card'
+import type { ApiError } from '../../types/api'
+import { staleOf } from '../../utils/touched'
 import { visits, type VisitForm, type VisitPage } from './visits'
 
 /* Один дневник на два места; загрузка и запись — у владельца, черновик привязан к странице, с которой начат.
@@ -56,16 +58,20 @@ function meta(p: VisitPage): string {
 interface Draft {
   page: VisitPage
   vals: Vals
+  /** с чем сверяется запись: графы страницы, после отказа «запись изменилась» — новые значения сервера */
+  base: Vals
   done: number[]
   /** слово «Din șablon», когда клик ничего не вписал (или отказ); правка его снимает */
   note?: string
 }
 
+const freshOf = (page: VisitPage): Draft => ({ page, vals: valsOf(page), base: valsOf(page), done: [] })
+
 interface Props {
   page: VisitPage
   saving: boolean
-  /** запись дневника: владелец шлёт форму серверу и подменяет страницу ответом */
-  onSave: (form: VisitForm) => void | Promise<void>
+  /** запись дневника: владелец шлёт форму серверу и подменяет страницу ответом; отказ возвращает */
+  onSave: (form: VisitForm) => Promise<ApiError | null>
   /** внутри фиши: имя пациента текстом, а не ссылкой на неё же */
   embedded?: boolean
   /** черновик тронут / снова чист: он живёт здесь и умирает с уходом, поэтому
@@ -75,7 +81,7 @@ interface Props {
 
 export function VisitWorkbench({ page, saving, onSave, embedded = false, onDirty }: Props) {
   const [draft, setDraft] = useState<Draft | null>(null)
-  const cur: Draft = draft && draft.page === page ? draft : { page, vals: valsOf(page), done: [] }
+  const cur: Draft = draft && draft.page === page ? draft : freshOf(page)
   /* записанная страница приезжает новой — черновик отпадает сам, вопроса нет */
   const saved = valsOf(page)
   const dirty = draft !== null && draft.page === page
@@ -83,7 +89,7 @@ export function VisitWorkbench({ page, saving, onSave, embedded = false, onDirty
   useEffect(() => { onDirty?.(dirty) }, [dirty, onDirty])
   useEffect(() => () => onDirty?.(false), [onDirty])
   const edit = (patch: Partial<Draft>) =>
-    setDraft((d) => ({ ...(d && d.page === page ? d : { page, vals: valsOf(page), done: [] }), note: '', ...patch }))
+    setDraft((d) => ({ ...(d && d.page === page ? d : freshOf(page)), note: '', ...patch }))
   const setVal = (k: FieldId, v: string) => edit({ vals: { ...cur.vals, [k]: v } })
   const [tplBusy, setTplBusy] = useState(false)
   /* «Din șablon» — когда шаблон есть у услуги визита или у открытой позиции плана */
@@ -104,7 +110,7 @@ export function VisitWorkbench({ page, saving, onSave, embedded = false, onDirty
      Черновик берётся СВЕЖИЙ (функцией): пока шёл запрос, врач мог печатать. */
   async function fromTpl() {
     setTplBusy(true)
-    const fresh = (d: Draft | null): Draft => (d && d.page === page ? d : { page, vals: valsOf(page), done: [] })
+    const fresh = (d: Draft | null): Draft => (d && d.page === page ? d : freshOf(page))
     try {
       const r = await visits.template(page.appt.id, cur.done)
       const got = r.data.values
@@ -138,7 +144,10 @@ export function VisitWorkbench({ page, saving, onSave, embedded = false, onDirty
         .replace('{sum}', mdl(sum))
       if (!await ask({ text, ok: T.finOk })) return
     }
-    void onSave({ ...cur.vals, done: cur.done, back: page.back })
+    const ks = FIELD_IDS.filter((k) => cur.vals[k] !== cur.base[k])
+    const of = (v: Vals) => Object.fromEntries(ks.map((k) => [k, v[k]]))
+    const now = staleOf(await onSave({ ...of(cur.vals), was: of(cur.base), done: cur.done, back: page.back }))
+    if (now) setDraft((d) => (d && d.page === page ? { ...d, base: { ...d.base, ...now } as Vals } : d))
   }
 
   const a = page.appt

@@ -1,4 +1,5 @@
 import { api, type ApiResult } from '../../../services/api'
+import type { TouchedBody } from '../../../utils/touched'
 import type { ServiceOption } from './planService'
 import type { Sheet } from './print'
 
@@ -382,9 +383,9 @@ export const patientCard = {
     api.get<{ html: string }>(`${P(pid)}/teeth`, signal ? { signal } : {}),
   activity: (pid: number, views: boolean) =>
     api.get<Activity>(`${P(pid)}/activity${V(views)}`),
-  saveProfile: (pid: number, views: boolean, form: ProfileForm) =>
-    api.post<PatientCard>(`${P(pid)}/profile${V(views)}`, form),
-  /** Медик курант одним полем: `saveProfile` пишет все поля, и неприсланное сервер стирает. */
+  saveProfile: (pid: number, views: boolean, body: TouchedBody) =>
+    api.post<PatientCard>(`${P(pid)}/profile${V(views)}`, body),
+  /** Медик курант одним полем — своим маршрутом: в летописи он назван именем. */
   setDoctor: (pid: number, views: boolean, doctor: string) =>
     api.post<PatientCard>(`${P(pid)}/doctor${V(views)}`, { doctor }),
   archive: (pid: number, views: boolean, on: boolean) =>
@@ -401,11 +402,10 @@ export const patientCard = {
     api.post<PatientCard>(`${P(pid)}/alerts${V(views)}`, { kind, text }),
   delAlert: (pid: number, views: boolean, aid: number) =>
     api.post<PatientCard>(`${P(pid)}/alerts/${aid}/delete${V(views)}`, {}),
-  saveAnamneza: (pid: number, views: boolean, flags: string[], texts: Record<string, string>) =>
-    api.post<PatientCard>(`${P(pid)}/anamneza${V(views)}`, { flags, ...texts }),
-  /** Все поля формы разом: отсутствующий ключ сервер читает как «не сообщали». */
-  saveOcluzie: (pid: number, views: boolean, fields: Record<string, string>) =>
-    api.post<PatientCard>(`${P(pid)}/ocluzie${V(views)}`, fields),
+  saveAnamneza: (pid: number, views: boolean, body: TouchedBody) =>
+    api.post<PatientCard>(`${P(pid)}/anamneza${V(views)}`, body),
+  saveOcluzie: (pid: number, views: boolean, body: TouchedBody) =>
+    api.post<PatientCard>(`${P(pid)}/ocluzie${V(views)}`, body),
   addPlan: (pid: number, views: boolean, form: PlanForm) =>
     api.post<PatientCard>(`${P(pid)}/plan${V(views)}`, form),
   editPlan: (pid: number, views: boolean, iid: number, body: PlanEdit) =>

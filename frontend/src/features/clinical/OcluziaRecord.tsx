@@ -1,13 +1,14 @@
 import { AppLink } from '../../components/AppLink'
 import { Icon } from '../../components/Icon'
 import type { ApiError } from '../../types/api'
+import type { TouchedBody } from '../../utils/touched'
 import type { OdontogramOcluzie } from './chart'
 
 /* Прикус только для чтения: форме нужны словари фиши, а GET фиши — открытие («Fișa deschisă» по
    закону 195), тянуть его ради формы здесь нельзя. Никаких слов о норме: пусто — «не записано». */
 
 /** Запись прикуса из панели; отказ возвращается — форма подсвечивает поле. */
-export type OclSave = (fields: Record<string, string>) => Promise<ApiError | null>
+export type OclSave = (fields: TouchedBody) => Promise<ApiError | null>
 
 const T = {
   title: 'Ocluzia',

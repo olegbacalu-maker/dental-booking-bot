@@ -7,7 +7,7 @@ import { OcluziaCard, ocDirty, type OcDraft } from './OcluziaCard'
 import type { OclSave } from '../../clinical/OcluziaRecord'
 import { patientCard, type Ocluzie, type PatientCard } from './card'
 
-/* Сохранение шлёт ВСЕ поля: отсутствующий ключ сервер читал бы как «не сообщали».
+/* Сохранение шлёт тронутое и прежние значения (`was`): неприсланное сервер не меняет.
    Сервер и бумага — `test_ocluzie`. */
 
 const EMPTY_FIELDS = { angle_dr: '', angle_st: '', overjet: '', overbite: '', incrucisata: '', deschisa: '', mediana_mm: '', mediana_spre: '', nota: '', doctor: '' }
@@ -69,7 +69,7 @@ describe('OcluziaCard — графа «Ocluzia» 043/e', () => {
     expect(document.querySelector('.ocsum')).toBeNull()
   })
 
-  it('правка — «modificări nesalvate»; сохранение шлёт ВСЕ поля формы разом', async () => {
+  it('правка — «modificări nesalvate»; сохранение шлёт тронутое и что было до правки', async () => {
     const save = vi.spyOn(patientCard, 'saveOcluzie')
       .mockResolvedValue({ data: card(FULL), code: 'ok_occl', text: 'Ocluzia a fost salvată', tone: 'ok' })
     render(<Host oc={FULL} />)
@@ -78,14 +78,15 @@ describe('OcluziaCard — графа «Ocluzia» 043/e', () => {
     expect(screen.getByText('modificări nesalvate')).toBeTruthy()
     fireEvent.change(screen.getByLabelText(/Ocluzie deschisă/), { target: { value: 'frontal' } })
     fireEvent.click(screen.getByRole('button', { name: /Salvează ocluzia/ }))
-    await waitFor(() => expect(save).toHaveBeenCalledWith(5, false, { ...FULL.fields, overjet: '4,5', deschisa: 'frontal' }))
+    await waitFor(() => expect(save).toHaveBeenCalledWith(5, false, { overjet: '4,5', deschisa: 'frontal', was: { overjet: '3', deschisa: '' } }))
   })
 
-  it('ocDirty: черновик привязан к записи — другая запись (свежая фиша) черновик не считает', () => {
-    const d: OcDraft = { oc: FULL, fields: { ...FULL.fields, nota: 'x' } }
-    expect(ocDirty(d, FULL)).toBe(true)
-    expect(ocDirty(d, { ...FULL })).toBe(false)
-    expect(ocDirty({ oc: FULL, fields: { ...FULL.fields, nota: ' ' } }, FULL)).toBe(false)
+  it('ocDirty: черновик переживает свежую фишу своего пациента, чужому не достаётся', () => {
+    const d: OcDraft = { pid: 5, t: { was: { nota: '' }, now: { nota: 'x' } } }
+    expect(ocDirty(d, 5, FULL)).toBe(true)
+    expect(ocDirty(d, 5, { ...FULL })).toBe(true)
+    expect(ocDirty(d, 6, FULL)).toBe(false)
+    expect(ocDirty({ pid: 5, t: { was: { nota: '' }, now: { nota: ' ' } } }, 5, FULL)).toBe(false)
   })
 
   it('отказ сервера с полем — поле подсвечено; не число в мм подсвечено ещё до отправки', async () => {
@@ -110,7 +111,7 @@ describe('OcluziaCard — графа «Ocluzia» 043/e', () => {
     fireEvent.change(screen.getByLabelText('Overbite (mm)'), { target: { value: '-2' } })
     const btn = screen.getByRole('button', { name: /Salvează ocluzia/ }) as HTMLButtonElement
     fireEvent.click(btn)
-    await waitFor(() => expect(save).toHaveBeenCalledWith({ ...FULL.fields, overbite: '-2' }))
+    await waitFor(() => expect(save).toHaveBeenCalledWith({ overbite: '-2', was: { overbite: '2.5' } }))
     expect(act).not.toHaveBeenCalled()
     expect(btn.disabled).toBe(true)
     done(new ApiError({ kind: 'validation', code: 'bad_occl_val', text: 'verificați câmpul', field: 'overbite' }, 'verificați câmpul'))

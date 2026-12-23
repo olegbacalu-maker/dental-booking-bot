@@ -6,6 +6,7 @@ import type { IconName } from '../../../components/icons'
 import { useFormTouched, type CardActions } from './actions'
 import { patientCard, type PatientCard, type ProfileForm } from './card'
 import { printHref } from './print'
+import { isTouched, overlay, rebase, staleOf, touch, touchedBody, UNTOUCHED, type Touched } from '../../../utils/touched'
 
 /* Правила (имя обязательно, дата не в будущем, IDNP из 13 цифр, чужой номер называется вслух) живут на сервере. */
 const T = {
@@ -80,27 +81,26 @@ interface Props {
 }
 
 interface Draft {
-  card: PatientCard
-  form: ProfileForm
-  noPhone: boolean
+  pid: number
+  t: Touched
+  /** `null` — галочку не трогали: она следует за телефоном записи */
+  noPhone: boolean | null
 }
 
-const fresh = (card: PatientCard): Draft => ({ card, form: formOf(card), noPhone: !card.profile.phone })
+const blank = (pid: number): Draft => ({ pid, t: UNTOUCHED, noPhone: null })
 
 export function ProfileCard({ card, a, editOpen, onEditOpen, noteFocus, onNoteFocused, navigate, onFail }: Props) {
   const goTo = useAppNavigate(navigate)
   const p = card.profile
-  /* Черновик формы привязан к ФИШЕ, с которой начат: свежая фиша после
-     удачи даёт форме свои значения (сервер мог срезать длину и
-     нормализовать дату), при отказе ввод человека не пропадает. Выводится
-     при отрисовке, без эффекта — так велит правило хуков. */
-  const [draft, setDraft] = useState<Draft>(() => fresh(card))
-  const cur = draft.card === card ? draft : fresh(card)
-  const { form, noPhone } = cur
+  /* Черновик — только тронутые поля и только этого пациента: действие соседней карточки приносит свежую
+     фишу, а набранное остаётся. Снимает его удачная запись самого профиля. */
+  const [draft, setDraft] = useState<Draft>(() => blank(card.id))
+  const cur = draft.pid === card.id ? draft : blank(card.id)
+  const saved = formOf(card)
+  const form = overlay(saved, cur.t)
+  const noPhone = cur.noPhone ?? !p.phone
   /* тронута — только раскрытая форма: свёрнутая значит «не правлю» */
-  const base = fresh(card)
-  useFormTouched(a, 'profile', editOpen && (noPhone !== base.noPhone
-    || (Object.keys(form) as (keyof ProfileForm)[]).some((k) => form[k] !== base.form[k])))
+  useFormTouched(a, 'profile', editOpen && (noPhone !== !p.phone || isTouched(cur.t, saved)))
   const [invalid, setInvalid] = useState('')
   const [confirm, setConfirm] = useState('')
   const [erasing, setErasing] = useState(false)
@@ -108,10 +108,12 @@ export function ProfileCard({ card, a, editOpen, onEditOpen, noteFocus, onNoteFo
   const cardRef = useRef<HTMLDivElement>(null)
   /* низ карточки в окне ДО схлопывания формы — якорь удачи (эффект ниже) */
   const keepBottom = useRef<number | null>(null)
-  const set = (patch: Partial<ProfileForm>) =>
-    setDraft((d) => { const b = d.card === card ? d : fresh(card); return { ...b, form: { ...b.form, ...patch } } })
-  const setNoPhone = (on: boolean) =>
-    setDraft((d) => { const b = d.card === card ? d : fresh(card); return { ...b, noPhone: on, form: on ? { ...b.form, phone: '' } : b.form } })
+  const set = (patch: Partial<ProfileForm>, over: Partial<Draft> = {}) => setDraft((d) => {
+    const b = d.pid === card.id ? d : blank(card.id)
+    const t = (Object.keys(patch) as (keyof ProfileForm)[]).reduce((x, k) => touch(x, k, patch[k] ?? '', saved[k]), b.t)
+    return { ...b, ...over, t }
+  })
+  const setNoPhone = (on: boolean) => set(on ? { phone: '' } : {}, { noPhone: on })
 
   useEffect(() => {
     if (!noteFocus) return
@@ -134,12 +136,15 @@ export function ProfileCard({ card, a, editOpen, onEditOpen, noteFocus, onNoteFo
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setInvalid('')
-    const err = await a.act(() => patientCard.saveProfile(a.pid, a.views, { ...form, phone: noPhone ? '' : form.phone }))
-    if (err?.field) setInvalid(err.field)
+    const err = await a.act(() => patientCard.saveProfile(a.pid, a.views, touchedBody(cur.t)))
+    const now = staleOf(err)
+    if (now) setDraft({ ...cur, t: rebase(cur.t, now) })
+    else if (err?.field) setInvalid(err.field)
     else if (!err) {
       /* снимок до схлопывания: свежая фиша и скрытая форма рисуются одним
          кадром, эффект сверит с ним положение после */
       keepBottom.current = cardRef.current?.getBoundingClientRect().bottom ?? null
+      setDraft(blank(card.id))
       onEditOpen(false)
     }
   }
@@ -158,6 +163,7 @@ export function ProfileCard({ card, a, editOpen, onEditOpen, noteFocus, onNoteFo
       }
       /* обезличено: фиша осталась — показываем её через тот же путь, что и
          любое действие (свежая фиша + плашка) */
+      setDraft(blank(card.id))
       await a.act(() => Promise.resolve({ ...r, data: r.data as PatientCard }))
     } catch (err) {
       onFail(err)

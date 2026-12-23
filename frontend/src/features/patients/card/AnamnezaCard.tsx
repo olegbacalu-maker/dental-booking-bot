@@ -4,6 +4,7 @@ import { Icon } from '../../../components/Icon'
 import type { CardActions } from './actions'
 import { patientCard, type Anamneza, type PatientCard } from './card'
 import { printHref } from './print'
+import { isTouched, overlay, rebase, staleOf, touch, touchedBody, UNTOUCHED, type Touched } from '../../../utils/touched'
 
 /* Свёрнутая секция показывает САМО содержимое: врач смотрит на неё перед анестезией и раскрывать не будет.
    Черновик — у экрана фиши: вкладки размонтируются, и галочки до «Salvează» пропадали бы молча. */
@@ -21,29 +22,25 @@ const T = {
   save: 'Salvează anamneza',
 } as const
 
-/** Черновик опросника, привязанный к анамнезу, с которого начат: свежая
- *  фиша (другой объект `an`) даёт форме свои значения. */
+/** Черновик опросника — тронутое, у своего пациента: экран переживает переход на фишу другого.
+ *  `flags` — отмеченное и снятое человеком, прочие флажки — из записи. */
 export interface AnDraft {
-  an: Anamneza
-  flags: string[]
-  texts: Record<string, string>
+  pid: number
+  flags: Record<string, boolean>
+  texts: Touched
 }
 
-const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x))
-
 /** Есть ли в черновике то, чего нет в сохранённом анамнезе этой фиши. */
-export function anDirty(draft: AnDraft | null, an: Anamneza): boolean {
-  if (!draft || draft.an !== an) return false
-  if (!same(draft.flags, an.flags)) return true
-  const keys = new Set([...Object.keys(draft.texts), ...Object.keys(an.texts)])
-  return [...keys].some((k) => (draft.texts[k] ?? '').trim() !== (an.texts[k] ?? '').trim())
+export function anDirty(draft: AnDraft | null, pid: number, an: Anamneza): boolean {
+  return draft?.pid === pid && (Object.entries(draft.flags).some(([k, on]) => on !== an.flags.includes(k))
+    || isTouched(draft.texts, an.texts))
 }
 
 interface Props {
   card: PatientCard
   a: CardActions
   draft: AnDraft | null
-  onDraft: (d: AnDraft) => void
+  onDraft: (d: AnDraft | null) => void
   /** Просьба показать опросник (кнопка «Anamneză» в шапке): раскрыть. */
   focusTick: number
 }
@@ -51,10 +48,20 @@ interface Props {
 export function AnamnezaCard({ card, a, draft, onDraft, focusTick }: Props) {
   const an = card.anamneza
   const opts = card.options
-  const cur: AnDraft = draft && draft.an === an ? draft : { an, flags: an.flags, texts: an.texts }
-  const { flags, texts } = cur
-  const edit = (patch: Partial<AnDraft>) => onDraft({ ...cur, ...patch })
-  const dirty = anDirty(draft, an)
+  const none = opts.anamneza_none
+  const cur: AnDraft = draft?.pid === card.id ? draft : { pid: card.id, flags: {}, texts: UNTOUCHED }
+  const flags = [...an.flags.filter((k) => cur.flags[k] !== false),
+    ...Object.keys(cur.flags).filter((k) => cur.flags[k] && !an.flags.includes(k))]
+  const texts = overlay(an.texts, cur.texts)
+  /* «Niciuna…» и болезни исключают друг друга: другую сторону снимает тот же щелчок */
+  const mark = (id: string, on: boolean) => {
+    const next = { ...cur.flags }
+    const put = (k: string, v: boolean) => { if (v === an.flags.includes(k)) delete next[k]; else next[k] = v }
+    if (on) for (const k of flags) if ((k === none.id) !== (id === none.id)) put(k, false)
+    put(id, on)
+    onDraft({ ...cur, flags: next })
+  }
+  const dirty = anDirty(draft, card.id, an)
   /* раскрыт, пока опросник не собран — или когда его попросили из шапки
      (карточка монтируется уже с просьбой: вкладка была другой) */
   const [open, setOpen] = useState(!an.filled || focusTick > 0)
@@ -68,7 +75,17 @@ export function AnamnezaCard({ card, a, draft, onDraft, focusTick }: Props) {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
-    await a.act(() => patientCard.saveAnamneza(a.pid, a.views, flags, texts))
+    const ids = Object.keys(cur.flags)
+    const body = touchedBody(cur.texts)
+    const off = ids.filter((k) => !cur.flags[k])
+    const err = await a.act(() => patientCard.saveAnamneza(a.pid, a.views, ids.length
+      ? { ...body, flags: ids.filter((k) => cur.flags[k]), was: { ...body.was, flags: off } } : body))
+    const now = staleOf(err)
+    if (now) {
+      const theirs = Array.isArray(now.flags) ? now.flags.filter((k) => !(String(k) in cur.flags)) : []
+      onDraft({ ...cur, texts: rebase(cur.texts, now),
+        flags: { ...cur.flags, ...Object.fromEntries(theirs.map((k) => [String(k), false])) } })
+    } else if (!err) onDraft(null)
   }
 
   const head = an.state === 'none'
@@ -76,7 +93,6 @@ export function AnamnezaCard({ card, a, draft, onDraft, focusTick }: Props) {
     : an.state === 'risk'
       ? <span className="pill orange">{an.n_risk} {T.risk}</span>
       : <span className="pill green">{T.noRisk}</span>
-  const none = opts.anamneza_none
   const chips = [
     ...(an.denies ? [{ icon: 'check' as const, text: T.denies, cls: 'none' }] : []),
     ...an.marked.map((m) => ({ icon: 'sos' as const, text: m, cls: '' })),
@@ -106,23 +122,21 @@ export function AnamnezaCard({ card, a, draft, onDraft, focusTick }: Props) {
             {opts.anamneza_flags.map((f) => (
               <label key={f.id}>
                 <input type="checkbox" checked={flags.includes(f.id)}
-                       onChange={(e) => edit({ flags: e.target.checked
-                         ? [...flags.filter((x) => x !== none.id), f.id]
-                         : flags.filter((x) => x !== f.id) })} />
+                       onChange={(e) => mark(f.id, e.target.checked)} />
                 {' '}{f.label}
               </label>
             ))}
             {/* ответ на весь список — последней строкой, на всю ширину */}
             <label className="annone">
               <input type="checkbox" checked={flags.includes(none.id)}
-                     onChange={(e) => edit({ flags: e.target.checked ? [none.id] : flags.filter((x) => x !== none.id) })} />
+                     onChange={(e) => mark(none.id, e.target.checked)} />
               {' '}{none.label}
             </label>
           </div>
           {opts.anamneza_texts.map((t) => (
             <label key={t.id} className="dlab">{t.label}
               <textarea rows={2} maxLength={500} placeholder={t.placeholder} value={texts[t.id] ?? ''}
-                        onChange={(e) => edit({ texts: { ...texts, [t.id]: e.target.value } })} />
+                        onChange={(e) => onDraft({ ...cur, texts: touch(cur.texts, t.id, e.target.value, an.texts[t.id] ?? '') })} />
             </label>
           ))}
           <button disabled={a.busy}><Icon name="save" /> {T.save}</button>

@@ -270,8 +270,8 @@ export function PatientCardScreen({ pid, navigate = defaultNavigate }: Props) {
   const [docsPick, setDocsPick] = useState<DocsPick | null>(null)
   /* форма пометки на Rezumat свёрнута; раскрывают её кнопка карточки и «Adaugă › Atenționare» шапки */
   const [alertOpen, setAlertOpen] = useState(false)
-  const anIsDirty = state.status === 'ready' && anDirty(anDraft, state.data.anamneza)
-  const ocIsDirty = state.status === 'ready' && ocDirty(ocDraft, state.data.ocluzie)
+  const anIsDirty = state.status === 'ready' && anDirty(anDraft, state.data.id, state.data.anamneza)
+  const ocIsDirty = state.status === 'ready' && ocDirty(ocDraft, state.data.id, state.data.ocluzie)
   /* Зубы, лист пародонтограммы, дневник визита и короткие формы живут во вкладке; их охраняет ЭТОТ же блокер:
      роутер держит один, и второй во вкладке молча выключил бы вопрос анамнеза. */
   const [odoDirty, setOdoDirty] = useState<number[]>([])

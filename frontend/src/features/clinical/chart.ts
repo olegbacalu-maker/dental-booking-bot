@@ -1,4 +1,5 @@
 import { api } from '../../services/api'
+import type { TouchedBody } from '../../utils/touched'
 import type { PlanFromTpl } from '../patients/card/card'
 import type { ServiceOption } from '../patients/card/planService'
 
@@ -326,7 +327,7 @@ export const chart = {
   planFromTemplate: (pid: number, body: PlanFromTpl, q = '') =>
     api.post<Odontogram>(`${P(pid)}/plan/from-template?odo=1${q ? `&${q.replace(/^\?/, '')}` : ''}`, body),
   /** Прикус из панели — маршрут фиши с `?odo=1`: в ответе МОДЕЛЬ, сцена берёт позу сразу; `q` — как у записи. */
-  saveOcluzie: (pid: number, fields: Record<string, string>, q = '') =>
+  saveOcluzie: (pid: number, fields: TouchedBody, q = '') =>
     api.post<Odontogram>(`${P(pid)}/ocluzie?odo=1${q ? `&${q.replace(/^\?/, '')}` : ''}`, fields),
 }
 

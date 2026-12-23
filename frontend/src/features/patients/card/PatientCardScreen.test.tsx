@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { useParams } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../../../services/api'
 import { allowMotion, endTransition } from '../../../test/motion'
@@ -229,6 +230,11 @@ const rowOf = (text: string) => screen.getByText(text, { selector: '.pp' }).clos
 const open = (url = '/admin/patient/5', navigate?: (url: string) => void) => openScreen(
   '/admin/patient/:pid', url, <PatientCardScreen pid={5} {...(navigate ? { navigate } : {})} />,
   loadPatientCard, navigate)
+
+/** Экран по номеру из адреса — как таблица экранов App.tsx. */
+function AnyPatient() {
+  return <PatientCardScreen pid={Number(useParams().pid)} />
+}
 
 /** Сколько раз фиша ОТКРЫВАЛАСЬ (полная загрузка — на сервере это запись «Fișa deschisă»). */
 const opens = () => get.mock.calls.filter(([p]) => p === '/patients/5' || p === '/patients/5?views=1').length
@@ -694,11 +700,7 @@ describe('PatientCardScreen', () => {
     fireEvent.click(screen.getByText('Salvează profilul'))
     expect(await screen.findByText('IDNP trebuie să aibă exact 13 cifre')).toBeTruthy()
     expect(screen.getByLabelText('IDNP (opțional)').getAttribute('aria-invalid')).toBe('true')
-    expect(post).toHaveBeenCalledWith('/patients/5/profile', {
-      name: 'Pin Test', phone: '069000111', birth_date: '1985-03-07', gender: 'f', idnp: '12',
-      email: 'pin@example.com', address: 'str. Pin 1', insurance: 'CNAM activă',
-      primary_doctor: 'Dr. Activ Doi', file_no: 'D-5', notes: 'nota internă', lang: 'ro',
-    })
+    expect(post).toHaveBeenCalledWith('/patients/5/profile', { idnp: '12', was: { idnp: CARD.profile.idnp } })
     expect((document.querySelector('.dp-pedit') as HTMLElement).style.display).toBe('flex')
   })
 
@@ -1879,6 +1881,100 @@ describe('PatientCardScreen', () => {
     expect(rowOf('Coroană zirconiu').querySelector('.pt')?.textContent).toBe('11')
   })
 
+  describe('набранное в одной форме переживает действие в другой', () => {
+    const val = (l: string | RegExp) => (screen.getByLabelText(l) as HTMLInputElement).value
+    const type = (l: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(l), { target: { value } })
+    /* ответ действия — фиша целиком, новым объектом, как у сервера */
+    const again = (over: Partial<PatientCard> = {}): PatientCard => ({ ...structuredClone(CARD), ...over })
+
+    async function typed() {
+      serve()
+      open('/admin/patient/5?tab=date')
+      await settled()
+      fireEvent.click(screen.getByText('Editează profilul'))
+      type('Adresă', 'str. Nouă 7')
+      type(/Alergii/, 'Lidocaină')
+      fireEvent.click(screen.getByLabelText('Diabet zaharat'))
+    }
+
+    it('галочка SMS, маркетинг: адрес и анамнез на месте, пометка «nesalvate» горит', async () => {
+      await typed()
+      post.mockResolvedValue(ok(again({ profile: { ...CARD.profile, sms_off: true } }), 'ok_card', 'Fișa pacientului a fost actualizată'))
+      fireEvent.click(screen.getByRole('checkbox', { name: /se trimit/ }))
+      await screen.findByText('Fără remindere SMS')
+      expect([val('Adresă'), val(/Alergii/), (screen.getByLabelText('Diabet zaharat') as HTMLInputElement).checked])
+        .toEqual(['str. Nouă 7', 'Lidocaină', false])
+      expect(screen.getByText('modificări nesalvate')).toBeTruthy()
+    })
+
+    it('«Salvează profilul»: шлёт только адрес, анамнез остаётся набранным, форма профиля закрыта и чиста', async () => {
+      await typed()
+      post.mockResolvedValueOnce(ok(again({ profile: { ...CARD.profile, address: 'str. Nouă 7' } }), 'ok_card', 'Fișa pacientului a fost actualizată'))
+      fireEvent.click(screen.getByText('Salvează profilul'))
+      await screen.findByText('Fișa pacientului a fost actualizată')
+      expect(post).toHaveBeenCalledWith('/patients/5/profile', { address: 'str. Nouă 7', was: { address: 'str. Pin 1' } })
+      expect((document.querySelector('.dp-pedit') as HTMLElement).style.display).toBe('none')
+      expect(val(/Alergii/)).toBe('Lidocaină')
+      post.mockResolvedValueOnce(ok(again(), 'ok_anam', 'Anamneza a fost salvată'))
+      fireEvent.click(screen.getByRole('button', { name: /Salvează anamneza/ }))
+      await screen.findByText('Anamneza a fost salvată')
+      expect(post).toHaveBeenLastCalledWith('/patients/5/anamneza',
+        { alergii: 'Lidocaină', flags: [], was: { alergii: CARD.anamneza.texts.alergii, flags: ['diabet'] } })
+      expect(screen.queryByText('modificări nesalvate')).toBeNull()
+    })
+
+    it('нетронутое поле берёт свежее значение фиши, тронутое — нет', async () => {
+      await typed()
+      post.mockResolvedValue(ok(again({ profile: { ...CARD.profile, address: 'str. Alta 2', email: 'nou@example.com' } }), 'ok_card', 'Gata'))
+      fireEvent.click(screen.getByRole('checkbox', { name: /se trimit/ }))
+      await screen.findByText('Gata')
+      expect([val('Adresă'), val('E-mail')]).toEqual(['str. Nouă 7', 'nou@example.com'])
+    })
+
+    it('отказ «запись изменилась»: слова сервера, набранное на месте, повторная запись сверяется с новым значением', async () => {
+      await typed()
+      const stale = (now: Record<string, unknown>) => new ApiError({ kind: 'conflict', code: 'card_stale',
+        text: 'Între timp, pe alt calculator s-a modificat', data: { now } }, 'c')
+      post.mockRejectedValueOnce(stale({ address: 'str. Alta 2' }))
+      fireEvent.click(screen.getByText('Salvează profilul'))
+      expect(await screen.findByText('Între timp, pe alt calculator s-a modificat')).toBeTruthy()
+      expect(val('Adresă')).toBe('str. Nouă 7')
+      expect((document.querySelector('.dp-pedit') as HTMLElement).style.display).toBe('flex')
+      post.mockResolvedValueOnce(ok(again(), 'ok_card', 'Gata'))
+      fireEvent.click(screen.getByText('Salvează profilul'))
+      await screen.findByText('Gata')
+      expect(post).toHaveBeenLastCalledWith('/patients/5/profile', { address: 'str. Nouă 7', was: { address: 'str. Alta 2' } })
+      /* «Niciuna» против чужой отметки: вторая запись снимает её уже по слову человека */
+      fireEvent.click(screen.getByLabelText('Niciuna dintre afecțiunile de mai sus'))
+      post.mockRejectedValueOnce(stale({ flags: ['hiv'] }))
+      fireEvent.click(screen.getByRole('button', { name: /Salvează anamneza/ }))
+      await waitFor(() => expect(post).toHaveBeenCalledTimes(3))
+      await waitFor(() => expect(screen.getByRole('button', { name: /Salvează anamneza/ })).toHaveProperty('disabled', false))
+      post.mockResolvedValueOnce(ok(again(), 'ok_anam', 'Anamneza a fost salvată'))
+      fireEvent.click(screen.getByRole('button', { name: /Salvează anamneza/ }))
+      await screen.findByText('Anamneza a fost salvată')
+      expect(post).toHaveBeenLastCalledWith('/patients/5/anamneza',
+        { alergii: 'Lidocaină', flags: ['niciuna'], was: { alergii: CARD.anamneza.texts.alergii, flags: ['diabet', 'cardio', 'hiv'] } })
+    })
+
+    it('переход на фишу другого пациента: набранное первому второму не достаётся', async () => {
+      serve()
+      const base = get.getMockImplementation()!
+      const other = again({ id: 6, name: 'Alt Pacient' })
+      get.mockImplementation((path: string, ...r: unknown[]) => (path === '/patients/6' ? Promise.resolve(ok(other))
+        : (base as (p: string, ...x: unknown[]) => unknown)(path.replace('/patients/6', '/patients/5'), ...r)) as never)
+      const { router } = openScreen('/admin/patient/:pid', '/admin/patient/5?tab=date', <AnyPatient />, loadPatientCard)
+      await settled()
+      fireEvent.click(screen.getByText('Editează profilul'))
+      type('Adresă', 'str. Nouă 7')
+      type(/Alergii/, 'Lidocaină')
+      await act(() => router.navigate('/admin/patient/6?tab=date'))
+      await screen.findByText('Alt Pacient', { selector: 'h2' })
+      expect([val('Adresă'), val(/Alergii/)]).toEqual(['str. Pin 1', CARD.anamneza.texts.alergii])
+      expect(screen.queryByText('modificări nesalvate')).toBeNull()
+    })
+  })
+
   it('анамнез: черновик переживает смену вкладки, вкладка помечена, уход с фиши спрашивает', async () => {
     serve()
     const { router } = open()
@@ -1904,7 +2000,7 @@ describe('PatientCardScreen', () => {
     post.mockResolvedValueOnce(ok({ ...CARD, anamneza: { ...CARD.anamneza, flags: ['cardio'] } }, 'ok_anam', 'Anamneza a fost salvată'))
     fireEvent.click(screen.getByRole('button', { name: /Salvează anamneza/ }))
     expect(await screen.findByText('Anamneza a fost salvată')).toBeTruthy()
-    expect(post).toHaveBeenCalledWith('/patients/5/anamneza', expect.objectContaining({ flags: ['cardio'] }))
+    expect(post).toHaveBeenCalledWith('/patients/5/anamneza', { flags: [], was: { flags: ['diabet'] } })
     expect(screen.queryByText('modificări nesalvate')).toBeNull()
     expect(strip().getByRole('tab', { name: /Date pacient/ }).querySelector('.rg-n.dot')).toBeNull()
   })
@@ -1949,7 +2045,7 @@ describe('PatientCardScreen', () => {
     fireEvent.click(screen.getByRole('link', { name: /Pacienți/ }))
     await waitFor(() => expect(confirm).toHaveBeenLastCalledWith(
       'Anamneza are modificări nesalvate. Ocluzia are modificări nesalvate. Părăsiți fișa fără să le salvați?'))
-    /* сохранили прикус из панели — ВСЕ поля разом, маршрутом прикуса с ?odo=1 и
+    /* сохранили прикус из панели — тронутым, маршрутом прикуса с ?odo=1 и
        хвостом записи зуба: в ответе модель (сцена берёт запись сразу) и фиша */
     await tabTo('Odontogramă')
     const saved = { ...CARD.ocluzie, filled: true, fields: { ...CARD.ocluzie.fields, overjet: '3' }, summary: 'overjet 3 mm', when: '26.10.2026', author: 'Director' }
@@ -1957,7 +2053,7 @@ describe('PatientCardScreen', () => {
     post.mockResolvedValueOnce(ok({ ...ODO, ocluzie: odoOcl, card: { ...CARD, ocluzie: saved } }, 'ok_occl', 'Ocluzia a fost salvată'))
     fireEvent.click(await screen.findByRole('button', { name: /Salvează ocluzia/ }))
     expect(await screen.findByText('Ocluzia a fost salvată')).toBeTruthy()
-    expect(post).toHaveBeenCalledWith('/patients/5/ocluzie?odo=1&card=1', { ...CARD.ocluzie.fields, overjet: '3' })
+    expect(post).toHaveBeenCalledWith('/patients/5/ocluzie?odo=1&card=1', { overjet: '3', was: { overjet: '' } })
     await waitFor(() => expect(document.querySelector('#ocluzia .ocsum')?.textContent).toBe('overjet 3 mm'))
     expect(within(document.querySelector('#ocluzia') as HTMLElement).queryByText('modificări nesalvate')).toBeNull()
     /* прикус записан — точки на Odontogramă нет; анамнез всё ещё грязен — на Date pacient есть */
