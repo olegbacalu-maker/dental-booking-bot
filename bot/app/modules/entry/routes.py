@@ -103,24 +103,22 @@ def _wait_text(lock: int) -> str:
 
 
 @router.get("/admin/login", response_class=HTMLResponse)
-async def admin_login_page(request: Request, next: str = "/admin", err: str = "",
-                           s: str = "", u: str = ""):
+async def admin_login_page(request: Request, next: str = "/admin", err: str = "", u: str = ""):
     # auth_blocked, как в _guard: при заполненном ADMIN_KEY вход исправен, и речь
     # о битом файле увела бы чинить то, что беде не мешает
     broken = auth_blocked()
     if not _secret() and not broken:
         return RedirectResponse("/admin", status_code=303)
     pin_mode = _pin_rec() is not None
+    # срок — этого устройства и сейчас: вышел — страница снова просто вход
+    left = lock_left(client_peer(request)) if err == "lock" else 0
     if broken:
         # битый auth.json: состояние ошибки, а не «PIN не установлен» — setup
         # закрыт (_setup_allowed), и человеку важно знать, ЧТО делать. Файл
         # не трогаем: учётки восстановимы только из копии. Слова — из
         # MSG_BANNER: те же, что получает JSON-дверь (`api.py`).
         err_html = f"<div class='err'>{html.escape(msg_text('auth_broken'))}</div>"
-    elif err == "lock":
-        # `s` — срок из редиректа сразу после неудачи; lock_left() свежее, но
-        # к моменту перезагрузки страницы уже мог утечь до нуля
-        left = lock_left() or (int(s) if s.isdigit() else 0)
+    elif left > 0:
         wait = f"{left} sec." if left < 60 else f"{(left + 59) // 60} min."
         # вторая фраза — выход, а не упрёк: после смены пароля коллегой человек
         # попадает сюда с ВЕРНЫМ по его памяти PIN-ом и не знает, что делать
@@ -130,7 +128,7 @@ async def admin_login_page(request: Request, next: str = "/admin", err: str = ""
                     "și utilizatori, pe calculatorul cu programul.</small></div>")
     elif err == "pick":
         err_html = f"<div class='err'>{html.escape(msg_text('login_pick'))}</div>"
-    elif err:
+    elif err and err != "lock":
         err_html = (f"<div class='err'>{html.escape(msg_text('login_bad'))}</div>"
                     if pin_mode else "<div class='err'>Parolă greșită</div>")
     else:
@@ -167,9 +165,7 @@ async def admin_login(request: Request, password: str = Form(...),
         # кука ставится ПОСЛЕ try_login: миграция v1→v2 меняет ключ подписи,
         # а запись пользователя — свой sid
         return _set_auth_cookie(RedirectResponse(target, status_code=303), who)
-    # `s` — срок блокировки: и у запертого входа, и у неудачи, которая его
-    # заперла; страница входа подставит его в «Încercați peste …»
-    q = f"err=lock&s={lock}" if lock else "err=1"
+    q = "err=lock" if lock else "err=1"
     # выбранный из сети человек остаётся выбранным при повторе
     if uid.strip():
         q += "&u=" + urllib.parse.quote(uid.strip().lower()[:32], safe="")

@@ -145,7 +145,7 @@ def suite_throttle(res: Result) -> None:
                "err=lock" in Client(s.url).post(
                    "/admin/login", password="4321", next="/admin").location,
                "новая сессия обходит блокировку")
-        lock_page = c.get("/admin/login?err=lock&s=30").body
+        lock_page = c.get("/admin/login?err=lock").body
         res.ok("экран объясняет блокировку, а не врёт про неверный PIN",
                "încercări" in lock_page, "нет текста о превышении попыток")
         # вторая фраза — выход: после смены пароля коллегой человек попадает

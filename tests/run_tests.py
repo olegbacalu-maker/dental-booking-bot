@@ -116,6 +116,7 @@ import test_cont_link  # noqa: E402
 import test_schedule_api  # noqa: E402
 import test_settings_api  # noqa: E402
 import test_settings_stale  # noqa: E402
+import test_security_screen  # noqa: E402
 import test_notices  # noqa: E402
 import test_notices_api  # noqa: E402
 import test_noutati  # noqa: E402
@@ -561,6 +562,7 @@ SUITES = [
     ("Настройки с двух ПК: стёртое имя услуги", test_settings_stale.suite_service_name),
     ("Настройки с двух ПК: учётки и роли", test_settings_stale.suite_users),
     ("Настройки: вход истёк на кнопке-форме", test_settings_stale.suite_signed_out_action),
+    ("Вход: срок блокировки убывает и уходит", test_security_screen.suite_lock_page),
     ("Настройки: вид клиники (JSON)", test_settings_api.suite_theme),
     ("Настройки: учётки и PIN (JSON)", test_settings_api.suite_security),
     ("Настройки: копия (JSON)", test_settings_api.suite_backup),
