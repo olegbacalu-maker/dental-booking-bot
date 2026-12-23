@@ -310,6 +310,15 @@ def suite_grids(res: Result) -> None:
            "них ищет несуществующее имя")
 
 
+def suite_tarif_price(res: Result) -> None:
+    """Прайс: вилка цен помещается в колонку, цена длиннее переносится, а не обрезается многоточием."""
+    css = re.sub(r"/\*.*?\*/", "", APP_CSS.read_text(encoding="utf-8"), flags=re.S)
+    m = re.search(r"\.tf-tbl\.ed th:nth-child\(3\)\s*\{\s*width:\s*(\d+)px", css)
+    res.ok("вилка цен помещается в свою колонку", bool(m) and int(m.group(1)) >= _PRET_MIN, m and m.group(0))
+    own = [m.group(2) for m in _RULE.finditer(css) if m.group(1).strip() == ".tf .tf-val.num"]
+    res.ok("длинная цена растит строку", any("white-space: normal" in b and "height: auto" in b for b in own), own)
+
+
 def suite_svc_table(res: Result) -> None:
     """Колонка «Preț» держит вилку цен одной строкой: ширина — классом колонки в app.css, перенос — только по пробелу."""
     src = SERVICES_TSX.read_text(encoding="utf-8")

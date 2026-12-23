@@ -692,6 +692,7 @@ SUITES = [
     ("Ширина: окно странице, потолок строке", test_review3.suite_width),
     ("Ширина: сетки без мёртвых колонок", test_review3.suite_grids),
     ("Ширина: колонка цены в услугах", test_review3.suite_svc_table),
+    ("Ширина: колонка цены в прайсе", test_review3.suite_tarif_price),
     ("Ревью-3: смена PIN на чужой", test_review3_auth.suite_pin_dup),
     ("Ревью-3: ID при входе и регистр", test_review3_auth.suite_login_uid_case),
     ("Ревью-3: битый auth.json при ADMIN_KEY",
