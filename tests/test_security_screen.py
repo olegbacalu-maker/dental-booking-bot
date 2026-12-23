@@ -46,6 +46,25 @@ def suite_access_log(res: Result) -> None:
         res.ok("самих PIN в летописи нет", not re.search(r"5555|6666", json.dumps(_lines(c))))
 
 
+def suite_own_pin_row(res: Result) -> None:
+    """Директор меняет PIN себе в своей строке: эта вкладка остаётся, прочие его сессии закрыты."""
+    with Server(env=NO_KEY) as s:
+        c = _boss(s)
+        other = Client(s.url)
+        other.post("/admin/login", password="4321", next="/admin")
+        me = _j(c.get(SEC))["data"]["me"]
+        r = c.post_json(USERS, {"uid": me, "pin": "8765", "was": {}})
+        res.check("сохранено, и экран знает, кто я", (r.msg, _j(r)["data"]["me"]), ("ok_user", me))
+        res.check("та же вкладка работает дальше", (c.get("/admin").status, c.get(SEC).status), (200, 200))
+        res.check("вкладка на другом ПК со старым PIN закрыта", other.get("/admin").status, 303)
+        new = Client(s.url)
+        new.post("/admin/login", password="8765", next="/admin")
+        res.check("новый PIN пускает", new.get("/admin").status, 200)
+        c.post_json(USERS, {"new": True, "name": "Ana R", "role": "receptie", "pin": "5555"})
+        r = c.post_json(USERS, {"uid": "ana-r", "pin": "6666", "was": {}})
+        res.ok("чужой PIN куки не выдаёт", "admin_auth=" not in r.header("Set-Cookie"), r.header("Set-Cookie"))
+
+
 def suite_pin_words(res: Result) -> None:
     """«Schimbă PIN»: неверный старый, несовпавший новый и не та длина — три разных отказа."""
     with Server(env=NO_KEY) as s:

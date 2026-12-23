@@ -563,6 +563,7 @@ SUITES = [
     ("Настройки с двух ПК: учётки и роли", test_settings_stale.suite_users),
     ("Настройки: вход истёк на кнопке-форме", test_settings_stale.suite_signed_out_action),
     ("Securitate: след о правах людей", test_security_screen.suite_access_log),
+    ("Securitate: свой PIN в своей строке", test_security_screen.suite_own_pin_row),
     ("Securitate: слова отказов смены PIN", test_security_screen.suite_pin_words),
     ("Вход: срок блокировки убывает и уходит", test_security_screen.suite_lock_page),
     ("Настройки: вид клиники (JSON)", test_settings_api.suite_theme),

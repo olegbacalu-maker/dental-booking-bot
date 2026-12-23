@@ -28,7 +28,7 @@ from ...core import waitlist as cwait
 from ...core.api import api_body, api_guard, api_require
 from ...core.auth import (CLINIC_LABEL, CLINIC_ROLES, HUB_PERMS, PERM_CLINIC, PERM_PLACES, PERM_SETTINGS,
                           PERM_SMS, PERM_TEMPLATES, PERM_UPDATE, PERM_USERS, PIN_MAX, PIN_MIN_LAN, ROLE_LABEL,
-                          UPD_LABEL, UPD_ROLES, _pin_rec, _set_auth_cookie, all_users, can, change_pin,
+                          UPD_LABEL, UPD_ROLES, _pin_rec, _set_auth_cookie, all_users, can, change_pin, find_user,
                           client_peer, clinic_by, current_user, local_only, pin_min, remember_auth_file,
                           remote_notice, pin_readiness, request_user, set_clinic_by, set_update_by,
                           update_by)
@@ -903,7 +903,8 @@ async def api_user_save(request: Request):
             return msg_json(False, "set_stale", status=409)
         body = {**now, **body}
     s = lambda k: str(body.get(k) or "")  # noqa: E731 — три вызова, не функция
-    before = {u["id"]: u for u in all_users()}
+    # до записи: новый PIN меняет `sid`, и кука этого же запроса перестаёт узнаваться
+    me, before = _me(request), {u["id"]: u for u in all_users()}
     code = await _apply_user(s("uid"), name=s("name"), role=s("role"),
                              doctor_id=s("doctor_id"), pin=s("pin"),
                              new=body.get("new") is True)
@@ -913,7 +914,10 @@ async def api_user_save(request: Request):
     for u in all_users():
         if u["id"] == s("uid").strip().lower() or u["id"] not in before:
             await _log_access(clinic_log.user_lines(before.get(u["id"]), u, pin))
-    return msg_json(True, code, data=await _security_data(request))
+    resp = msg_json(True, code, data={**await _security_data(request), "me": me})
+    if pin and me and me == s("uid").strip().lower():
+        return _set_auth_cookie(resp, find_user(me))
+    return resp
 
 
 async def _log_access(lines: list[str]) -> None:
