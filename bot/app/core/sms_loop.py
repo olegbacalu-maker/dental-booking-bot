@@ -326,7 +326,6 @@ def _gifts(raw) -> dict | None:
 
 
 def _when(raw) -> datetime | None:
-    """Время облака `…Z`; кривое — None."""
     s = _utc(raw)
     return datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) if s else None
 

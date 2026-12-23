@@ -424,7 +424,6 @@ def _as_user(u: dict) -> dict:
 
 
 def _back_page(request: Request) -> str:
-    """Куда вернуться после входа."""
     def full(u) -> str:
         return str(u.path) + (f"?{u.query}" if u.query else "")
 
