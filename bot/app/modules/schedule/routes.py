@@ -684,8 +684,7 @@ async def _set_comment(appt_id: int, comment: str, was: str | None = None) -> st
 async def _move_appt(appt_id: int, mdate: str, mtime: str, mdoctor: str,
                      mroom: str = "", keep_sms_skip: bool = False,
                      warn_past: bool = False, chain: int | None = None, minutes: int | None = None) -> str:
-    """Перенос визита (перетаскивание и окно «Mută»); `chain` — место, на которое переносит «Mută»;
-    `minutes` — новая длительность вместе с часом: проходит всё или ничего."""
+    """Перенос визита (перетаскивание и окно «Mută»); `chain` — место «Mută», `minutes` — новая длительность."""
     try:
         d = date.fromisoformat(mdate)
         hh, mm = mtime.split(":")

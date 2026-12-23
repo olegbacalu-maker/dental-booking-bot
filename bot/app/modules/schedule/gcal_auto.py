@@ -406,8 +406,7 @@ async def auto_pass(source_id: int) -> dict | None:
 
 
 async def undo(key: str) -> tuple[str, dict | None]:
-    """Отмена мутации: снимаются нетронутые записи без детей и пустые фиши, заведённые ею; у записи,
-    стоявшей в журнале до неё, снимается только связь с событием."""
+    """Отмена мутации: снимаются заведённые ею нетронутые записи и пустые фиши, у прежних записей — лишь связь."""
     async with gcal.move_lock():
         recs = await moves()
         rec = next((r for r in recs if r.get("key") == key), None)

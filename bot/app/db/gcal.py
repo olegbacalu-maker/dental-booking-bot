@@ -185,8 +185,7 @@ _GCAL_BACK = (f"state = '{GCAL_NEW}', by_hand = 1, appt_id = NULL, stamp_moved =
 
 
 async def gcal_unlink(eid: int, appt_id: int, since: str) -> bool:
-    """Отмена переноса, который лишь привязал событие: связь снята, запись не тронута. Переносы до
-    метки `_GCAL_LINKED` узнаются по записи старше `since` — начала переноса."""
+    """Снять связь события, не трогая запись; переносы до метки `_GCAL_LINKED` — по записи старше `since`."""
     n = await _execute(
         f"""UPDATE gcal_events SET {_GCAL_BACK}
              WHERE id = ? AND appt_id = ? AND state = ? AND move_key != ''
