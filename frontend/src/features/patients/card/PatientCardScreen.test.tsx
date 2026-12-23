@@ -2235,7 +2235,7 @@ describe('«Anulează materialele» в строке плана', () => {
       note: '', actor: 'Dr. Activ Doi', undone: false, plan_item_id: 2, source: 'tehcard' },
   ]
   const PLAN = { plan: { id: 2, pid: 5, procedure: 'Detartraj', tooth: null, status: 'finalizat', service_id: 'hygiene', service: 'Igienizare', doctor: '' },
-    mode: 'confirmare', state: 'done', lines: [], can: { stock: false, money: false, settings: false },
+    mode: 'confirmare', state: 'done', lines: [], undo_no: '', can: { stock: false, money: false, settings: false },
     moves: [{ id: 8, at: '', on: '', kind: 'consum', kind_label: 'Pe pacient', item_id: 3, item: 'Pastă profilactică', unit: 'g', qty_milli: -5000,
       doc: null, lot: '', exp_on: null, pid: 5, patient: '', fisa: '', reason: 'pacient', reason_label: '', note: '', actor: '', source: 'manual',
       fixes: null, undone: false, undoable: false }] }
@@ -2258,6 +2258,23 @@ describe('«Anulează materialele» в строке плана', () => {
     expect(await screen.findByText('Materialele poziției s-au întors în stoc')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Anulează materialele: Detartraj/ })).toBeNull()
     expect(screen.getByRole('button', { name: /Materiale de confirmat/ })).toBeTruthy()
+  })
+
+  it('после инвентаризации — причина вместо вопроса, который обещал бы возврат', async () => {
+    serve()
+    const base = get.getMockImplementation()!
+    const undo_no = 'După această scoatere a fost o inventariere — corectați prin inventariere, nu prin anulare'
+    get.mockImplementation((path: string) => (path === '/stock/patient/5' ? Promise.resolve(ok({ rows: ROWS }))
+      : path === '/stock/plan/2' ? Promise.resolve(ok({ ...PLAN, undo_no })) : base(path)))
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    open('/admin/patient/5?tab=plan')
+    fireEvent.click(await screen.findByRole('button', { name: /^Finalizate/ }))
+    const btn = await screen.findByRole('button', { name: 'Anulează materialele: Detartraj' })
+    fireEvent.click(btn)
+    expect(await screen.findByText(undo_no)).toBeTruthy()
+    expect(confirm).not.toHaveBeenCalled()
+    expect(post).not.toHaveBeenCalled()
+    expect(btn.title).not.toMatch(/întorc/)
   })
 })
 

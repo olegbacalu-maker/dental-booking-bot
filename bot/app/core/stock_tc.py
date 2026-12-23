@@ -17,6 +17,7 @@ from .. import engine as eng
 from . import stock as cs
 from .auth import PERM_MONEY, can
 from .labels import TC_MODE_LABEL
+from .messages import msg_text
 
 LINES_MAX = 40
 REPORT_BY = ("doctor", "service", "patient", "item")
@@ -164,6 +165,7 @@ async def plan_model(me, plan_item_id: int) -> dict:
     return {"plan": _plan_out(p), "mode": await mode(),
             "state": _state(p, lines, live, await db.stock_plan_marked(plan_item_id)),
             "lines": lines, "moves": [cs.move_out(m, money, undone, fixed, counts) for m in moves if m["kind"] == "consum"],
+            "undo_no": msg_text("stock_counted") if any(cs.counted_since(m, counts) for m in live) else "",
             "can": cs.can_map(me)}
 
 

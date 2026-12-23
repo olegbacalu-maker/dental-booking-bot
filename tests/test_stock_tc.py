@@ -205,9 +205,13 @@ def suite_reopen_counted(res: Result) -> None:
         _to(c, pid, iid, "finalizat")
         _ok(c.post_json(f"/api/stock/plan/{iid}/consume", {"lines": [{"item_id": glv, "qty_milli": 2000}]}),
             "ok_stock_tc_consume")
+        before = _get(c, f"/api/stock/plan/{iid}").get("undo_no")
         clock.set(AT + timedelta(hours=1))
         _count(c, {glv: 5000})
         clock.set(AT + timedelta(hours=2))
+        res.check("причина отказа известна до вопроса: до инвентаризации пусто, после — слова отказа",
+                  (before, _get(c, f"/api/stock/plan/{iid}").get("undo_no")), ("", "După această scoatere a fost o inventariere — corectați prin inventariere, "
+                                        "nu prin anulare"))
         r = c.post_json(f"/api/stock/plan/{iid}/undo", {})
         res.check("«Anulează materialele» — отказ словами, остаток как на полке", (r.status, r.msg, _stock(c, glv)),
                   (409, "stock_counted", 5000))

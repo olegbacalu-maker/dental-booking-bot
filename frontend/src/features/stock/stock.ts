@@ -190,6 +190,8 @@ export interface PlanProposal {
   state: PlanState
   lines: PropLine[]
   moves: Move[]
+  /** почему списанное уже не вернуть; пусто — можно */
+  undo_no: string
   can: Can
 }
 
