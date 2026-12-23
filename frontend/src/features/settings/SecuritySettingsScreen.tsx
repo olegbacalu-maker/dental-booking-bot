@@ -1,13 +1,15 @@
-import { useCallback, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ask } from '../../components/confirm'
 import { Icon } from '../../components/Icon'
 import { LoadFailed } from '../../components/LoadFailed'
 import { Notice, NoticeInline } from '../../components/Notice'
 import { Toast, type ToastState } from '../../components/Toast'
+import { useAskOnLeave } from '../../hooks/useAskOnLeave'
 import { defaultNavigate } from '../../hooks/useLoad'
 import { useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
 import { asApiError, type ApiResult } from '../../services/api'
 import { roCount } from '../../utils/plural'
+import { isTouched, touched } from '../../utils/touched'
 import {
   settings, type ClinicBy, type NewUserForm, type SecurityData, type SettingsChanges, type UserForm, type UserRow,
 } from './settings'
@@ -62,6 +64,7 @@ const T = {
     many: 'Se arată cele mai noi {n} de modificări.',
   },
   offline: 'Programul nu răspunde. Reîncercați.',
+  unsaved: 'PIN-ul sau conturile au modificări nesalvate.',
 } as const
 
 /* id новой учётки выбирает сервер по имени: при входе его не спрашивают */
@@ -85,6 +88,14 @@ export function SecuritySettingsScreen({ navigate = defaultNavigate }: Props) {
   const [pins, setPins] = useState({ old_pin: '', new1: '', new2: '' })
   const [fresh, setFresh] = useState<NewUserForm>(NEW_USER)
   const closeToast = useCallback(() => setToast(null), [])
+  /* строки с правкой: черновик живёт в самой строке, вопрос при уходе задаёт экран */
+  const [dirty, setDirty] = useState<readonly string[]>([])
+  const onDirty = useCallback((id: string, on: boolean) => setDirty((d) => {
+    if (d.includes(id) === on) return d
+    return on ? [...d, id] : d.filter((x) => x !== id)
+  }), [])
+  const typed = Boolean(pins.old_pin || pins.new1 || pins.new2 || fresh.name.trim() || fresh.doctor_id || fresh.pin)
+  useAskOnLeave(typed || dirty.length > 0 ? T.unsaved : null)
 
   function fail(e: unknown) {
     const err = asApiError(e)
@@ -107,15 +118,17 @@ export function SecuritySettingsScreen({ navigate = defaultNavigate }: Props) {
     }
   }
 
-  async function saveUser(form: UserForm | NewUserForm, after?: () => void) {
+  /** Удалось ли: при отказе набранное остаётся на экране. */
+  async function saveUser(form: UserForm | NewUserForm): Promise<boolean> {
     setBusy(true)
     try {
       const r = await settings.userSave(form)
       replace(r.data)
       said(r)
-      after?.()
+      return true
     } catch (err) {
       fail(err)
+      return false
     } finally {
       setBusy(false)
     }
@@ -194,11 +207,11 @@ export function SecuritySettingsScreen({ navigate = defaultNavigate }: Props) {
         <tbody>
           {data?.users.map((u) => (
             <UserRowForm key={u.id} user={u} data={data} busy={busy} locked={Boolean(data.remote)}
-              onSave={(f) => saveUser(f)} onRemove={() => removeUser(u)} />
+              onSave={saveUser} onDirty={onDirty} onRemove={() => removeUser(u)} />
           ))}
         </tbody>
       </table>
-      {!data?.remote && <form className="add" onSubmit={(e) => { e.preventDefault(); void saveUser({ ...fresh, name: freshName }, () => setFresh(NEW_USER)) }}>
+      {!data?.remote && <form className="add" onSubmit={(e) => { e.preventDefault(); void saveUser({ ...fresh, name: freshName }).then((yes) => { if (yes) setFresh(NEW_USER) }) }}>
         <select value={fresh.doctor_id} aria-label="medic" disabled={busy || !data}
           onChange={(e) => setFresh({ ...fresh, doctor_id: e.target.value })}>
           <option value="">{T.noDoctor}</option>
@@ -227,21 +240,36 @@ export function SecuritySettingsScreen({ navigate = defaultNavigate }: Props) {
   )
 }
 
+type UserAccess = Pick<UserRow, 'role' | 'doctor_id'>
+
 interface RowProps {
   user: UserRow
   data: SecurityData
   busy: boolean
   /** Открыто не с ПК программы: строка только читается. */
   locked: boolean
-  onSave: (form: UserForm) => void
+  onSave: (form: UserForm) => Promise<boolean>
+  onDirty: (id: string, on: boolean) => void
   onRemove: () => void
 }
 
 /** Строка сотрудника: роль, врач, новый PIN (не обязателен) и сохранение. */
-function UserRowForm({ user, data, busy, locked, onSave, onRemove }: RowProps) {
-  const [form, setForm] = useState<UserForm>({
-    uid: user.id, name: user.name, role: user.role, doctor_id: user.doctor_id, pin: '',
-  })
+function UserRowForm({ user, data, busy, locked, onSave, onDirty, onRemove }: RowProps) {
+  /* только правка поверх свежей строки: `base` — роль и врач, какими их видели, начиная правку */
+  const [draft, setDraft] = useState<{ base: UserAccess; form: UserAccess & { pin: string } } | null>(null)
+  const base = draft?.base ?? { role: user.role, doctor_id: user.doctor_id }
+  const form = draft?.form ?? { ...base, pin: '' }
+  const set = (patch: Partial<typeof form>) => setDraft({ base, form: { ...form, ...patch } })
+  const { pin, ...access } = form
+  const t = touched(base, access)
+  const dirty = isTouched(t) || pin !== ''
+  useEffect(() => {
+    onDirty(user.id, dirty)
+    return () => onDirty(user.id, false)
+  }, [onDirty, user.id, dirty])
+  const save = async () => {
+    if (await onSave({ uid: user.id, ...t.now, ...(pin ? { pin } : {}), was: t.was })) setDraft(null)
+  }
   return (
     <tr>
       <td>
@@ -250,19 +278,19 @@ function UserRowForm({ user, data, busy, locked, onSave, onRemove }: RowProps) {
         <small className="dp-muted">{T.lastLogin}{user.last_login || '—'}</small>
       </td>
       {locked ? <><td>{data.roles[user.role] ?? user.role}</td><td /></> : <><td>
-        <form className="dp-user-row" onSubmit={(e) => { e.preventDefault(); onSave(form); setForm({ ...form, pin: '' }) }}>
+        <form className="dp-user-row" onSubmit={(e) => { e.preventDefault(); void save() }}>
           <select value={form.role} aria-label={`rol ${user.id}`} disabled={busy}
-            onChange={(e) => setForm({ ...form, role: e.target.value })}>
+            onChange={(e) => set({ role: e.target.value })}>
             {Object.entries(data.roles).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
           <select value={form.doctor_id} aria-label={`medic ${user.id}`} disabled={busy}
-            onChange={(e) => setForm({ ...form, doctor_id: e.target.value })}>
+            onChange={(e) => set({ doctor_id: e.target.value })}>
             <option value="">{T.noDoctor}</option>
             {data.doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
           <input type="password" value={form.pin} placeholder={T.pinOptional} aria-label={`PIN ${user.id}`}
             inputMode="numeric" maxLength={data.pin.max} style={{ width: 150 }} disabled={busy}
-            onChange={(e) => setForm({ ...form, pin: e.target.value })} />
+            onChange={(e) => set({ pin: e.target.value })} />
           <button disabled={busy}>{T.save}</button>
         </form>
       </td>

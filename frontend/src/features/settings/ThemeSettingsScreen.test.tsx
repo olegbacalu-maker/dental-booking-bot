@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../../services/api'
 import { openScreen } from '../../test/openScreen'
@@ -62,6 +62,12 @@ const open = (navigate?: (url: string) => void) => openScreen(
   '/admin/settings/theme', '/admin/settings/theme',
   <ThemeSettingsScreen {...(navigate ? { navigate } : {})} />, loadThemeSettings, navigate)
 
+/** Уйти с экрана на соседний, не перезагружая документ. */
+const leave = async (router: ReturnType<typeof open>['router']) => {
+  await act(() => router.navigate('/admin/settings'))
+  await waitFor(() => expect(document.querySelector('.dp-react-root')).toBeNull())
+}
+
 afterEach(() => {
   cleanup()
   get.mockReset()
@@ -75,6 +81,35 @@ afterEach(() => {
 })
 
 describe('ThemeSettingsScreen', () => {
+  it('примерили и ушли без сохранения — вид прежний, и опоздавшая палитра его не меняет', async () => {
+    document.documentElement.style.setProperty('--side-bg', 'red')
+    get.mockResolvedValue(ok(THEME))
+    const { router } = open()
+    fireEvent.click(await screen.findByRole('radio', { name: /Neutru/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /Calm/ }))
+    fireEvent.click(screen.getByDisplayValue('#7C3AED'))
+    expect(teal()).toBe('#7C3AED')
+    let late: (r: ApiResult<Record<string, string>>) => void = () => {}
+    get.mockReturnValueOnce(new Promise((r) => { late = r }))
+    fireEvent.change(document.querySelector('input[type=color]')!, { target: { value: '#112233' } })
+    await leave(router)
+    await act(async () => late(ok({ '--teal': '#112233' })))
+    expect(teal()).toBe('')
+    expect(document.documentElement.style.getPropertyValue('--side-bg')).toBe('red')
+    expect(document.documentElement.style.getPropertyValue('--r-card')).toBe('')
+  })
+
+  it('сохранили и ушли — остаётся сохранённый вид', async () => {
+    get.mockResolvedValue(ok(THEME))
+    post.mockResolvedValueOnce(ok({ ...THEME, primary: '#7C3AED' }, 'ok_theme', 'Aspect salvat'))
+    const { router } = open()
+    fireEvent.click(await screen.findByDisplayValue('#7C3AED'))
+    fireEvent.click(screen.getByRole('button', { name: /Salvează/ }))
+    await screen.findByText('Aspect salvat')
+    await leave(router)
+    expect(teal()).toBe('#7C3AED')
+  })
+
   it('стили и цвета из ответа, текущий выбор отмечен, без логотипа', async () => {
     get.mockResolvedValueOnce(ok(THEME))
     open()

@@ -80,7 +80,7 @@ describe('ClinicSettingsScreen', () => {
     expect(screen.queryByText('Programul încă are datele de exemplu.')).toBeNull()
   })
 
-  it('сохранение: шлёт форму, показывает текст сервера, берёт данные из ответа', async () => {
+  it('сохранение: шлёт тронутое и прежнее значение, показывает текст сервера, берёт данные из ответа', async () => {
     get.mockResolvedValueOnce(ok(SAMPLE))
     post.mockResolvedValueOnce(ok({ ...SAMPLE, name: 'Clinica Nouă' }, 'ok_set', 'Setări salvate'))
     open()
@@ -94,13 +94,22 @@ describe('ClinicSettingsScreen', () => {
     expect(await screen.findByText('Setări salvate')).toBeTruthy()
     expect(post).toHaveBeenCalledWith('/settings/clinic', {
       name: '  Clinica Nouă  ',
-      phone: '+373 60 000 000',
-      address: { ro: 'str. Test 1, Cahul', ru: '' },
-      legal_name: 'Dent Art SRL',
-      idno: '1003600012345',
+      was: { name: 'Clinica Test' },
     })
     expect(input('Nume').value).toBe('Clinica Nouă')
     expect(screen.getByRole('status').getAttribute('data-kind')).toBe('ok')
+  })
+
+  it('адрес — тоже по одному полю; отказ «изменил другой» оставляет набранное', async () => {
+    get.mockResolvedValueOnce(ok(SAMPLE))
+    post.mockRejectedValueOnce(new ApiError({ kind: 'conflict', code: 'set_stale', text: 'Datele au fost schimbate' }, 'c'))
+    open()
+    await screen.findByDisplayValue('Clinica Test')
+    fireEvent.change(input('Adresa (RO)'), { target: { value: 'str. Nouă 2' } })
+    fireEvent.click(screen.getByRole('button', { name: /Salvează/ }))
+    expect(await screen.findByText('Datele au fost schimbate')).toBeTruthy()
+    expect(post).toHaveBeenCalledWith('/settings/clinic', { address: { ro: 'str. Nouă 2' }, was: { address: { ro: 'str. Test 1, Cahul' } } })
+    expect(input('Adresa (RO)').value).toBe('str. Nouă 2')
   })
 
   it('плашка закрывается крестиком', async () => {

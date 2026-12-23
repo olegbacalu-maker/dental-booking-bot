@@ -296,7 +296,10 @@ def _writer_acts(c: Client) -> dict:
         S + "api.py:api_hours_save": [
             lambda: (c.post_json("/api/settings/hours", {"hours": {
                 **get("/api/settings/hours")["hours"], "sun": None}}), "ok_set")],
-        S + "api.py:api_services_save": [
+        S + "api.py:_services_save": [
+            lambda: (c.post_json("/api/settings/services", {
+                "services": {"consult": {"price": "350"}}, "new": [], "removed": [],
+                "was": {}, "scope": "agenda"}), "ok_set"),
             lambda: (c.post_json("/api/settings/services", services(lambda rows: rows)), "ok_set"),
             lambda: (c.post_json("/api/settings/services", services(
                 lambda rows: [*rows, {"ro": "Serviciu nou", "ru": "", "price": "500"}])), "ok_set")],

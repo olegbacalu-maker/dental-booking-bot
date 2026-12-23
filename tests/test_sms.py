@@ -1401,6 +1401,49 @@ def suite_screen(res: Result) -> None:
         _rmtree_settled(d)
 
 
+def suite_screen_fresh(res: Result) -> None:
+    """Ответ «Verifică acum» и сохранения несёт свежие прогноз и час сверки; год имени — день и «кончился»."""
+    stand = Stand()
+    d = pathlib.Path(tempfile.mkdtemp(prefix="dp_sms6_"))
+    try:
+        _clinic_weekdays(d)
+        (d / "license.json").write_text(lr._file(5, {"url": stand.url, "token": TOKEN}), encoding="utf-8")
+        # проход раз в 10 минут, как у клиники: свежее может принести только сам ответ
+        with Clock(_at(2026, 11, 6, 9, 0)) as clock, Server(dir_=d, env={**KEY_ENV, "DENTART_SMS_TICK_S": "600"}) as s:
+            c = Client(s.url).login()
+            get = lambda: _j(c.get("/api/settings/sms"))["data"]  # noqa: E731 — три вызова, не функция
+            refresh = lambda: _j(c.post_json("/api/settings/sms/refresh", {}))["data"]  # noqa: E731
+            _wait(lambda: get()["last"]["at"])
+            for i in range(3):
+                add_appt(c, "2026-10-30", f"{9 + i:02d}:00", f"Sms Vechi {i}", f"06900010{i}", doctor="d2")
+            clock.set(_at(2026, 11, 6, 9, 47))
+            data = refresh()
+            res.check("«Verifică acum»: прогноз и час сверки — в самом ответе",
+                      (data["forecast"]["visits"], data["forecast"]["month"], data["last"]["when"]),
+                      (3, 3, "06.11.2026 09:47"))
+            data = _j(c.post_json("/api/settings/sms", {**data["settings"], "same_day": {
+                "on": True, "hours": 2, "variant": "standard"}}))["data"]
+            res.check("включили второе напоминание — прогноз в ответе уже по нему",
+                      (data["forecast"]["month"], data["forecast"]["parts"]), (6, {"day_before": 1, "same_day": 1}))
+            for until, year, want in (
+                    ("2027-10-31T22:30:00Z", "on", ("01.11.2027", False)),
+                    ("2026-10-31T22:30:00Z", "over", ("01.11.2026", True)),
+                    ("2026-10-31T22:30:00Z", None, ("01.11.2026", True)),      # облако без `name_year`
+                    ("2026-10-31T22:30:00Z", "free", ("01.11.2026", False)),
+                    ("позавчера", "on", ("", False))):
+                stand.account.update(sender="ZambetDent", sender_state="active", sender_until=until, name_year=year)
+                acc = refresh()["account"]
+                res.check(f"год имени до {until}, у облака «{year}»", (acc["sender_day"], acc["sender_over"]), want)
+            stand.account_reply = (503, {"ok": False, "code": "x"})
+            was = get()["last"]["when"]
+            clock.set(_at(2026, 11, 6, 10, 20))
+            res.ok("сервер не ответил — час сверки не двигается сам от нажатия",
+                   c.post_json("/api/settings/sms/refresh", {}).status == 503 and was == "06.11.2026 09:47", was)
+    finally:
+        stand.close()
+        _rmtree_settled(d)
+
+
 def _off(d: pathlib.Path, pid: int) -> int:
     return _rows(d, "SELECT COALESCE(sms_off, 0) AS v FROM patients WHERE id = ?", pid)[0]["v"]
 

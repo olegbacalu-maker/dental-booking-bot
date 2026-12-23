@@ -5,6 +5,7 @@ import { Icon } from '../../components/Icon'
 import { LoadFailed } from '../../components/LoadFailed'
 import { Notice } from '../../components/Notice'
 import { Toast, type ToastState } from '../../components/Toast'
+import { useAskOnLeave } from '../../hooks/useAskOnLeave'
 import { defaultNavigate } from '../../hooks/useLoad'
 import { useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
 import { asApiError } from '../../services/api'
@@ -16,6 +17,7 @@ const T = {
   title: 'Copie de rezervă',
   unavailable: 'Copia de rezervă există doar în ediția instalată pe calculatorul clinicii.',
   offline: 'Programul nu răspunde. Reîncercați.',
+  unsaved: 'Dosarul și parola copiei au modificări nesalvate.',
 
   daily: 'Copie zilnică automată',
   dailyOn: 'Programul face singur o copie a evidenței o dată pe zi, cât timp este pornit.',
@@ -173,6 +175,7 @@ export function BackupSettingsScreen({ navigate = defaultNavigate }: Props) {
   /* «Fă o copie de rezervă acum» меню окна Tauri — кнопка «Fă o copie acum»
      ниже: есть, пока ежедневная копия включена и папка задана */
   const now = state.status === 'ready' ? state.data.auto : null
+  useAskOnLeave(now && (autoPass || (folder !== null && folder.trim() !== now.folder)) ? T.unsaved : null)
   useCommand('act:backupNow', Boolean(now?.enabled && now.folder) && !busy
     && (() => void call(() => settings.backupRun())))
 

@@ -3,13 +3,15 @@ import { AppLink } from '../../components/AppLink'
 import { Icon } from '../../components/Icon'
 import { LoadFailed } from '../../components/LoadFailed'
 import { Toast, type ToastState } from '../../components/Toast'
+import { useAskOnLeave } from '../../hooks/useAskOnLeave'
 import { defaultNavigate } from '../../hooks/useLoad'
 import { useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
 import { asApiError } from '../../services/api'
 import { DurField, durOk, durRule } from '../schedule/DurPick'
 import { ReplaceDialog, TechCardDialog } from '../stock/TechCard'
 import { stockApi, type TechCards } from '../stock/stock'
-import { settings, type ServiceEntry, type ServicesData } from './settings'
+import { isTouched, touched } from '../../utils/touched'
+import { settings, type ServiceEntry, type ServicesData, type ServicesForm } from './settings'
 
 const T = {
   title: 'Servicii',
@@ -44,6 +46,7 @@ const T = {
   phRu: 'Услуга',
   phPrice: '500 MDL',
   offline: 'Programul nu răspunde. Reîncercați.',
+  unsaved: 'Serviciile au modificări nesalvate.',
 } as const
 
 /* Новый тип записи — только агенда: прайс плана правится на своём экране («Servicii și tarife») */
@@ -51,6 +54,36 @@ const EMPTY: ServiceEntry = { id: '', ro: '', ru: '', price: '', duration: 60, c
 
 /** Вид агенды: строки «только plan» живут на экране прайса, сюда не попадают. */
 const agendaOf = (all: ServiceEntry[]) => all.filter((s) => s.where !== 'plan')
+
+const newOnly = (s: ServiceEntry) => {
+  const { id, ...rest } = s
+  void id
+  return rest
+}
+const isBlank = (s: ServiceEntry) => !isTouched(touched(EMPTY, s))
+
+/** Тело записи: нетронутые услуги в него не входят, поэтому чужую свежую правку оно не затирает. */
+function saveBody(base: ServiceEntry[], rows: ServiceEntry[]): ServicesForm {
+  const out: ServicesForm = { services: {}, new: [], removed: [], was: {} }
+  const left = new Map(base.map((s) => [s.id, s]))
+  for (const s of rows) {
+    const old = left.get(s.id)
+    if (!s.id || !old) {
+      if (!isBlank(s)) out.new.push(newOnly(s))
+      continue
+    }
+    left.delete(s.id)
+    const t = touched(old, s)
+    if (!isTouched(t)) continue
+    out.services[s.id] = t.now
+    out.was[s.id] = t.was
+  }
+  for (const [id, s] of left) {
+    out.removed.push(id)
+    out.was[id] = s
+  }
+  return out
+}
 
 interface Props {
   navigate?: (url: string) => void
@@ -80,16 +113,22 @@ export function ServicesSettingsScreen({ navigate = defaultNavigate }: Props) {
   const [tcOpen, setTcOpen] = useState<{ svc: string; name: string } | null>(null)
   const [replacing, setReplacing] = useState(false)
   const cardOf = (svc: string) => tc?.services.find((x) => x.id === svc)?.lines ?? []
-  const [rows, setRows] = useState<ServiceEntry[] | null>(null)
+  /* `base` — строки, с которых начата правка: перечитанный под ней список сравнивать не с чем */
+  const [draft, setDraft] = useState<{ base: ServiceEntry[]; rows: ServiceEntry[] } | null>(null)
   /* строки, открытые карандашом (ключ — `keyOf`); новая строка открыта всегда */
   const [open, setOpen] = useState<Set<string>>(new Set())
   const openRow = (k: string, on: boolean) => setOpen((o) => { const n = new Set(o); if (on) n.add(k); else n.delete(k); return n })
+  const [noName, setNoName] = useState(false)
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState<ToastState | null>(null)
   const closeToast = useCallback(() => setToast(null), [])
 
   const data: ServicesModel | null = state.status === 'ready' ? state.data : null
-  const list = rows ?? agendaOf(data?.services ?? [])
+  const base = draft?.base ?? agendaOf(data?.services ?? [])
+  const list = draft?.rows ?? base
+  const body = saveBody(base, list)
+  useAskOnLeave(Object.keys(body.services).length > 0 || body.new.length > 0 || body.removed.length > 0 ? T.unsaved : null)
+  const setRows = (rows: ServiceEntry[]) => setDraft({ base, rows })
   const patch = (i: number, p: Partial<ServiceEntry>) =>
     setRows(list.map((r, k) => (k === i ? { ...r, ...p } : r)))
   const remove = (i: number) => setRows(list.filter((_, k) => k !== i))
@@ -102,15 +141,21 @@ export function ServicesSettingsScreen({ navigate = defaultNavigate }: Props) {
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setSaving(true)
+    setNoName(false)
     try {
-      const r = await settings.servicesSave(list)
+      const r = await settings.servicesSave(body)
       replace(r.data)
-      setRows(null)
+      setDraft(null)
       setOpen(new Set())
       setToast({ tone: r.tone, text: r.text })
     } catch (err) {
       const apiErr = asApiError(err)
       if (leaveIfSignedOut(apiErr)) return
+      if (apiErr.field === 'ro') {
+        /* строку могли свернуть: поле, которого не хватает, показать */
+        setNoName(true)
+        setOpen((o) => new Set([...o, ...list.filter((s) => !s.ro.trim()).map((s) => s.id)]))
+      }
       setToast({ tone: 'err', text: apiErr.text || T.offline })
     } finally {
       setSaving(false)
@@ -193,7 +238,7 @@ export function ServicesSettingsScreen({ navigate = defaultNavigate }: Props) {
                       <td colSpan={ncol}>
                         <div className="sv-form">
                           <label className="sv-f w2"><span className="sv-l">{T.cols.ro}</span>
-                            <input type="text" value={s.ro} placeholder={T.phRo} aria-label={`${T.cols.ro} ${n}`}
+                            <input type="text" value={s.ro} placeholder={T.phRo} aria-label={`${T.cols.ro} ${n}`} aria-invalid={(noName && !s.ro.trim()) || undefined}
                               maxLength={60} disabled={saving} onChange={(e) => patch(i, { ro: e.target.value })} /></label>
                           <label className="sv-f w2"><span className="sv-l">{T.cols.ru}</span>
                             <input type="text" value={s.ru} placeholder={T.phRu} aria-label={`${T.cols.ru} ${n}`}

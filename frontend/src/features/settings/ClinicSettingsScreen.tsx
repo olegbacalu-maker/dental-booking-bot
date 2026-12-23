@@ -1,10 +1,12 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { Icon } from '../../components/Icon'
 import { Toast, type ToastState } from '../../components/Toast'
+import { useAskOnLeave } from '../../hooks/useAskOnLeave'
 import { defaultNavigate } from '../../hooks/useLoad'
 import { useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
 import { asApiError } from '../../services/api'
-import { clinicSettings, type ClinicForm, type ClinicSettings } from './clinicSettings'
+import { isTouched, touched } from '../../utils/touched'
+import { clinicSettings, type ClinicForm, type ClinicSave, type ClinicSettings } from './clinicSettings'
 
 /* Подписи ЭТОГО экрана — здесь; коды и тексты ответов, названия статусов — с сервера в конверте,
    клиент их не переводит и не дублирует. */
@@ -28,6 +30,7 @@ const T = {
     'necompletate — rămân un spațiu galben, de completat cu ștampila.',
   /* Единственный текст, которого сервер дать не может: его самого не было. */
   offline: 'Programul nu răspunde. Reîncercați.',
+  unsaved: 'Datele clinicii au modificări nesalvate.',
   retry: 'Reîncearcă',
 } as const
 
@@ -38,6 +41,14 @@ function toForm(d: ClinicSettings): ClinicForm {
     name: d.name, phone: d.phone, address: { ro: d.address.ro, ru: d.address.ru },
     legal_name: d.legal_name, idno: d.idno,
   }
+}
+
+function saveBody(base: ClinicForm, form: ClinicForm): ClinicSave {
+  const { address: a0, ...rest0 } = base
+  const { address: a1, ...rest1 } = form
+  const t = touched(rest0, rest1)
+  const a = touched(a0, a1)
+  return isTouched(a) ? { ...t.now, address: a.now, was: { ...t.was, address: a.was } } : { ...t.now, was: t.was }
 }
 
 interface Props {
@@ -52,7 +63,7 @@ export function ClinicSettingsScreen({ navigate = defaultNavigate }: Props) {
   const { state: load, retry, replace, leaveIfSignedOut } = useRouteLoad<ClinicSettings>(navigate)
   /* Правка поверх данных загрузчика: `null` — полей не трогали, и форма
      показывает то, что пришло (или что вернуло сохранение). */
-  const [draft, setDraft] = useState<ClinicForm | null>(null)
+  const [draft, setDraft] = useState<{ base: ClinicForm; form: ClinicForm } | null>(null)
   const [saving, setSaving] = useState(false)
   const [invalid, setInvalid] = useState<string | undefined>(undefined)
   const [toast, setToast] = useState<ToastState | null>(null)
@@ -60,14 +71,16 @@ export function ClinicSettingsScreen({ navigate = defaultNavigate }: Props) {
   const closeToast = useCallback(() => setToast(null), [])
 
   const data = load.status === 'ready' ? load.data : null
-  const form = draft ?? (data ? toForm(data) : EMPTY)
+  const base = draft?.base ?? (data ? toForm(data) : EMPTY)
+  const form = draft?.form ?? base
+  useAskOnLeave(isTouched(touched(base, form)) ? T.unsaved : null)
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setSaving(true)
     setInvalid(undefined)
     try {
-      const r = await clinicSettings.save(form)
+      const r = await clinicSettings.save(saveBody(base, form))
       replace(r.data)
       setDraft(null)
       setToast({ tone: r.tone, text: r.text })
@@ -101,7 +114,7 @@ export function ClinicSettingsScreen({ navigate = defaultNavigate }: Props) {
   }
 
   const busy = data === null || saving
-  const set = (patch: Partial<ClinicForm>) => setDraft({ ...form, ...patch })
+  const set = (patch: Partial<ClinicForm>) => setDraft({ base, form: { ...form, ...patch } })
 
   return (
     <section className="dp-react-root" aria-busy={data === null}>

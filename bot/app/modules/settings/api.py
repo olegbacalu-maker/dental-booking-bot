@@ -28,7 +28,7 @@ from ...core import waitlist as cwait
 from ...core.api import api_body, api_guard, api_require
 from ...core.auth import (CLINIC_LABEL, CLINIC_ROLES, HUB_PERMS, PERM_CLINIC, PERM_PLACES, PERM_SETTINGS,
                           PERM_SMS, PERM_TEMPLATES, PERM_UPDATE, PERM_USERS, PIN_MAX, PIN_MIN_LAN, ROLE_LABEL,
-                          UPD_LABEL, UPD_ROLES, _pin_rec, _set_auth_cookie, all_users, can, change_pin,
+                          UPD_LABEL, UPD_ROLES, _pin_rec, _set_auth_cookie, all_users, can, change_pin, find_user,
                           client_peer, clinic_by, current_user, local_only, pin_min, remember_auth_file,
                           remote_notice, pin_readiness, request_user, set_clinic_by, set_update_by,
                           update_by)
@@ -45,6 +45,13 @@ from .routes import (CLINIC_BY_NOTE, CLINIC_BY_TITLE, RESTART_NOTE, _PALETTE_RO,
 
 # без prefix: карта экранов и сторож раскладки читают полный адрес из декоратора
 router = APIRouter()
+
+
+def _stale(was, now: dict, new: dict) -> bool:
+    """Поле, которое экран видел прежним (`was`), уже сменил другой — и не на то же значение."""
+    if not isinstance(was, dict):
+        raise ValueError("was")
+    return any(now.get(k) != v and now.get(k) != new.get(k, v) for k, v in was.items())
 
 
 # ---------- клиника ----------
@@ -75,7 +82,7 @@ async def api_clinic_get(request: Request):
 
 @router.post("/api/settings/clinic")
 async def api_clinic_save(request: Request):
-    """Проверка, слияние с профилем, атомарная запись; ответ — JSON."""
+    """Экран шлёт тронутое и `was` — что видел до правки; тело без `was` — форма целиком (старая вкладка)."""
     if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     body = await api_body(request)
@@ -83,6 +90,14 @@ async def api_clinic_save(request: Request):
         return msg_json(False, "bad_set", status=422)
     addr = body.get("address") if isinstance(body.get("address"), dict) else {}
     try:
+        if "was" in body:
+            now, was = _clinic_data(), body["was"]
+            was_addr = was.get("address", {}) if isinstance(was, dict) else {}
+            if (_stale(was_addr, now["address"], addr)
+                    or _stale(was, {**now, "address": was_addr}, body)):
+                return msg_json(False, "set_stale", status=409)
+            addr = {**now["address"], **addr}
+            body = {**now, **body}
         cfg = _finish_cfg(**_val_clinic({
             "name": body.get("name", ""), "phone": body.get("phone", ""),
             "address": {"ro": addr.get("ro", ""), "ru": addr.get("ru", "")},
@@ -425,14 +440,18 @@ async def api_hours_get(request: Request):
 
 @router.post("/api/settings/hours")
 async def api_hours_save(request: Request):
-    """Тело `{hours: {день: null | [от, до] | [от, до, пауза от, пауза до]}}`,
-    проверка — `_val_hours`."""
+    """Тело `{hours: {день: null | [от, до] | [от, до, пауза от, пауза до]}}`; с `was` — только тронутые дни."""
     if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     body = await api_body(request)
     if body is None or not isinstance(body.get("hours"), dict):
         return msg_json(False, "bad_set", status=422)
     try:
+        if "was" in body:
+            now = _hours_data()["hours"]
+            if _stale(body["was"], now, body["hours"]):
+                return msg_json(False, "set_stale", status=409)
+            body = {"hours": {**now, **body["hours"]}}
         cfg = _finish_cfg(hours=_val_hours(body))
     except (ValueError, KeyError, TypeError):
         return msg_json(False, "bad_set", status=422)
@@ -488,13 +507,45 @@ async def api_services_get(request: Request):
 
 @router.post("/api/settings/services")
 async def api_services_save(request: Request):
-    """`_val_services` ждёт врачей и длительность строками — тело приводится к ним; нет ключа = не сообщали."""
+    """`services` словарём — тронутое (`_services_merge`), списком — таблица старой вкладки целиком."""
     if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     body = await api_body(request)
     rows = body.get("services") if body else None
+    if isinstance(rows, dict):
+        try:
+            rows = _services_merge(body)
+        except ValueError:
+            return msg_json(False, "bad_set", status=422)
+        if rows is None:
+            return msg_json(False, "set_stale", status=409)
+        return await _services_save(rows, eng.WHERE_AGENDA)
     if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
         return msg_json(False, "bad_set", status=422)
+    return await _services_save(rows, body.get("scope"))
+
+
+def _services_merge(body: dict) -> list[dict] | None:
+    """Строки агенды для `_val_services` из тронутого; None — услугу успел сменить или удалить другой."""
+    edits, was = body["services"], body.get("was", {})
+    new, removed = body.get("new", []), body.get("removed", [])
+    if (not isinstance(was, dict) or not isinstance(new, list) or not isinstance(removed, list)
+            or not all(isinstance(x, dict) for x in [*edits.values(), *new])
+            or not all(isinstance(x, str) for x in removed)):
+        raise ValueError("services")
+    now = {s["id"]: s for s in _services_data()["services"] if s["where"] != eng.WHERE_PLAN}
+    if any(sid not in now for sid in edits):
+        return None
+    # удалённую и здесь, и там сравнивать не с чем: желаемое уже достигнуто
+    if any(_stale(old, now[sid], edits.get(sid, {})) for sid, old in was.items() if sid in now):
+        return None
+    out = [{"ro": s["ro"], "ru": s["ru"], **edits.get(sid, {}), "id": sid}
+           for sid, s in now.items() if sid not in removed]
+    return out + [{**row, "id": ""} for row in new]
+
+
+async def _services_save(rows: list[dict], scope: str | None):
+    """Проверка, запись и летопись списка услуг — одна на оба вида тела."""
     prepared = []
     for r in rows:
         row = dict(r)
@@ -505,11 +556,13 @@ async def api_services_save(request: Request):
             row["duration"] = "" if dur in (None, "") else str(dur)
         prepared.append(row)
     try:
-        services, seq = _val_services({"services": prepared, "scope": body.get("scope")})
+        services, seq = _val_services({"services": prepared, "scope": scope})
         cfg = _finish_cfg(services=services, seq=seq)
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         if isinstance(e, ValueError) and str(e) == "duration":
             return msg_json(False, "bad_dur", status=422, field="duration")
+        if isinstance(e, ValueError) and str(e) == "ro":
+            return msg_json(False, "svc_name", status=422, field="ro")
         if isinstance(e, ValueError) and str(e) == "agenda":
             return msg_json(False, "svc_agenda_empty", status=422, field="where")
         if isinstance(e, ValueError) and str(e) in ("where", "cat"):
@@ -840,13 +893,38 @@ async def api_user_save(request: Request):
     body = await api_body(request)
     if body is None:
         return msg_json(False, "bad_user", status=422)
+    if "was" in body:
+        # строка сотрудника шлёт только тронутое: иначе старая вкладка вернула бы снятую роль,
+        # а PIN, сохранённый удалённой учётке, завёл бы её заново
+        now = next((u for u in all_users() if u["id"] == body.get("uid")), None)
+        if not isinstance(body["was"], dict):
+            return msg_json(False, "bad_user", status=422)
+        if now is None or _stale(body["was"], now, body):
+            return msg_json(False, "set_stale", status=409)
+        body = {**now, **body}
     s = lambda k: str(body.get(k) or "")  # noqa: E731 — три вызова, не функция
+    # до записи: новый PIN меняет `sid`, и кука этого же запроса перестаёт узнаваться
+    me, before = _me(request), {u["id"]: u for u in all_users()}
     code = await _apply_user(s("uid"), name=s("name"), role=s("role"),
                              doctor_id=s("doctor_id"), pin=s("pin"),
                              new=body.get("new") is True)
     if code != "ok_user":
         return msg_json(False, code, status=_USER_HTTP.get(code, 422))
-    return msg_json(True, code, data=await _security_data(request))
+    pin = bool(s("pin").strip())
+    for u in all_users():
+        if u["id"] == s("uid").strip().lower() or u["id"] not in before:
+            await _log_access(clinic_log.user_lines(before.get(u["id"]), u, pin))
+    resp = msg_json(True, code, data={**await _security_data(request), "me": me})
+    if pin and me and me == s("uid").strip().lower():
+        return _set_auth_cookie(resp, find_user(me))
+    return resp
+
+
+async def _log_access(lines: list[str]) -> None:
+    """Права людей — в летопись клиники, её читает «Modificări în setări»."""
+    actor = (request_user() or {}).get("name") or "director"
+    for line in lines:
+        await db.log_clinic_event(clinic_log.ACCESS, line, actor=actor)
 
 
 @router.post("/api/settings/security/clinic-by")
@@ -868,8 +946,7 @@ async def api_security_clinic_by(request: Request):
     if mode != clinic_by():
         set_clinic_by(mode)
         await remember_auth_file()
-        await db.log_clinic_event(clinic_log.ACCESS, f"{CLINIC_BY_TITLE}: {CLINIC_LABEL[mode]}",
-                                  actor=(request_user() or {}).get("name") or "director")
+        await _log_access([f"{CLINIC_BY_TITLE}: {CLINIC_LABEL[mode]}"])
     return msg_json(True, "ok_set", data=await _security_data(request))
 
 
@@ -879,9 +956,11 @@ async def api_user_delete(request: Request, uid: str):
         return deny
     if (deny := local_only(request)) is not None:
         return deny
+    gone = next((u for u in all_users() if u["id"] == uid), None)
     code = await _drop_user(_me(request), uid)
-    if code != "ok_user":
+    if code != "ok_user_del":
         return msg_json(False, code, status=_USER_HTTP.get(code, 422))
+    await _log_access(clinic_log.user_lines(gone, None))
     return msg_json(True, code, data=await _security_data(request))
 
 
@@ -1239,6 +1318,7 @@ async def api_sms_save(request: Request):
     for line in lines:
         await db.log_clinic_event("offer", line, db._actor_now())
     sms_loop.wake()
+    await sms_loop.recount()
     return msg_json(True, "ok_sms", data=await _sms_data())
 
 
@@ -1251,6 +1331,7 @@ async def api_sms_refresh(request: Request):
         return msg_json(False, "sms_unavailable", status=409)
     outcome = await sms_loop.refresh_account(force=True)
     sms_loop.wake()
+    await sms_loop.recount(checked=outcome == sms_loop.wire.OK)
     if outcome in (sms_loop.wire.OK, sms_loop.wire.DENIED):
         return msg_json(True, data=await _sms_data())
     return _sms_fail(outcome, {})

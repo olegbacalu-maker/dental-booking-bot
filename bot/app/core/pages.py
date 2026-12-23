@@ -71,8 +71,11 @@ def _backdrop(tmpl: str, color: str) -> str:
         return tmpl
     css = (f"body{{--dp-c:{color};background:{brand.tint(color, .06)}!important}}"
            f"{brand.BACKDROP_CSS}"
+           # подпись — внизу документа, под своё место: у окна высотой 768 она ложилась на текст карточки
+           "body{position:relative;box-sizing:border-box!important;height:auto!important;min-height:100vh!important;"
+           "padding-top:58px!important;padding-bottom:58px!important}"
            "body>:not(.dp-bg){position:relative;z-index:1}"
-           ".dp-by{position:fixed!important;left:0;right:0;bottom:18px;display:flex;"
+           ".dp-by{position:absolute!important;left:0;right:0;bottom:18px;display:flex;"
            "justify-content:center;align-items:center;gap:8px;font-size:12.5px;color:#6B7C85}"
            ".dp-by svg{width:30px;height:auto}")
     by = (f'<div class="dp-by">{brand.mark_svg(30, "dpby", flat=True)}'

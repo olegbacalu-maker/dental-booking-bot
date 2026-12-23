@@ -201,6 +201,8 @@ READONLY_ALLOW = (
     "/admin/license/email/later",
     "/admin/security/ack",
     "/admin/backup/export",
+    # папка копий и копия сейчас: данные остаются клинике и в режиме чтения; восстановление — нет
+    "/api/settings/backup/auto", "/api/settings/backup/auto/run",
     "/admin/settings/crypt/confirm",
     "/admin/update/run",
     "/admin/migration/confirm",

@@ -115,6 +115,8 @@ import test_license_terms  # noqa: E402
 import test_cont_link  # noqa: E402
 import test_schedule_api  # noqa: E402
 import test_settings_api  # noqa: E402
+import test_settings_stale  # noqa: E402
+import test_security_screen  # noqa: E402
 import test_notices  # noqa: E402
 import test_notices_api  # noqa: E402
 import test_noutati  # noqa: E402
@@ -293,6 +295,7 @@ SUITES = [
      test_plink.suite_late),
     ("SMS: пакет не предлагается, файл без renew", test_sms.suite_not_offered),
     ("SMS: экран Setări › SMS, фиша, acord, баннер остатка", test_sms.suite_screen),
+    ("SMS: свежие прогноз и час сверки в ответе, год имени", test_sms.suite_screen_fresh),
     ("SMS: галочка «SMS reminder» окна записи — пакет, право, sms_off", test_sms.suite_box),
     ("Tauri: пороги уведомлений и дверь /shell/notices", test_notices.suite_rules),
     ("Tauri: /shell/notices — 404 без токена, обновление", test_notices.suite_route),
@@ -302,6 +305,7 @@ SUITES = [
     ("Tauri: «мало SMS» по штукам — меню, экран и часы одним правилом", test_notices.suite_sms),
     ("Tauri: запуск вместе с Windows — галочка из реестра", test_notices.suite_autostart),
     ("Колокольчик: реестр поводов и две двери", test_notices_api.suite_registry),
+    ("Колокольчик: конец абонемента — день в заголовке", test_notices_api.suite_license_bell),
     ("Колокольчик: три роли, «прочитано» у каждого, 7 дней, 204", test_notices_api.suite_roles),
     ("Ce e nou: файл описаний и описание выпуска туда и обратно", test_noutati.suite_file),
     ("Ce e nou: описание выпуска — только простой текст", test_noutati.suite_parse),
@@ -400,6 +404,8 @@ SUITES = [
     ("PIN: срок и отзыв сессии", test_pin.suite_session),
     ("PIN: новый первый PIN поверх исчезнувшего auth.json — за UAC",
      test_pin.suite_reset_gate),
+    ("PIN: пропавший auth.json и перезапуск — замок держит", test_pin.suite_reset_restart),
+    ("PIN: пропавший auth.json — база прежней версии не запирает", test_pin.suite_reset_upgrade),
     ("Hardening: установка PIN только локально", test_hardening.suite_setup_local),
     ("Hardening: битый clinic.json не подменяется демо",
      test_hardening.suite_config_fallback),
@@ -551,6 +557,18 @@ SUITES = [
     ("Настройки: справка (JSON)", test_settings_api.suite_faq),
     ("Настройки: часы (JSON)", test_settings_api.suite_hours),
     ("Настройки: услуги (JSON)", test_settings_api.suite_services),
+    ("Настройки с двух ПК: клиника", test_settings_stale.suite_clinic),
+    ("Настройки с двух ПК: часы", test_settings_stale.suite_hours),
+    ("Настройки с двух ПК: услуги", test_settings_stale.suite_services),
+    ("Настройки с двух ПК: стёртое имя услуги", test_settings_stale.suite_service_name),
+    ("Настройки: русское имя услуги едет за румынским", test_settings_stale.suite_service_ru_copy),
+    ("Настройки с двух ПК: учётки и роли", test_settings_stale.suite_users),
+    ("Настройки: вход истёк на кнопке-форме", test_settings_stale.suite_signed_out_action),
+    ("Securitate: след о правах людей", test_security_screen.suite_access_log),
+    ("Securitate: свой PIN в своей строке", test_security_screen.suite_own_pin_row),
+    ("Securitate: слова отказов смены PIN", test_security_screen.suite_pin_words),
+    ("Страницы входа и лицензии: строка версии", test_security_screen.suite_version_line),
+    ("Вход: срок блокировки убывает и уходит", test_security_screen.suite_lock_page),
     ("Настройки: вид клиники (JSON)", test_settings_api.suite_theme),
     ("Настройки: учётки и PIN (JSON)", test_settings_api.suite_security),
     ("Настройки: копия (JSON)", test_settings_api.suite_backup),
@@ -869,8 +887,10 @@ def part(suites: list, k: int, n: int) -> list:
 # одному».
 SERIAL = (
     # метка разрешения администратора — ОДНО значение `HKCU\Software\DentPilot`
-    # (`privileged.RESET_KEY`): оба набора стирают и ставят его
+    # (`privileged.RESET_KEY`): эти наборы стирают и ставят его
     test_pin.suite_reset_gate,
+    test_pin.suite_reset_restart,
+    test_pin.suite_tamper,
     test_privileged.suite_auth_reset,
 )
 

@@ -4,6 +4,7 @@ import { ask } from '../../components/confirm'
 import { Icon } from '../../components/Icon'
 import { LoadFailed } from '../../components/LoadFailed'
 import { Toast, type ToastState } from '../../components/Toast'
+import { useAskOnLeave } from '../../hooks/useAskOnLeave'
 import { defaultNavigate } from '../../hooks/useLoad'
 import { useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
 import { asApiError, type ApiResult } from '../../services/api'
@@ -22,6 +23,7 @@ const T = {
   title: 'SMS pentru pacienți',
   sub: 'memento-uri despre vizita programată, trimise în numele clinicii',
   offline: 'Programul nu răspunde. Reîncercați.',
+  unsaved: 'Pe pagină sunt date completate, dar netrimise.',
   unavailable: 'Memento-urile SMS sunt disponibile doar în programul activat cu licență.',
   notOffered: 'Modulul SMS nu este disponibil acum pentru clinica dvs.',
   offBasic: 'Modulul SMS este oprit: el face parte din DentPilot Plus.',
@@ -125,6 +127,7 @@ const T = {
   senderActive: 'activ',
   senderRejected: 'respins',
   senderUntil: 'plătit până la {date}',
+  senderOver: 'anul plătit s-a încheiat{date}; acum SMS-urile pleacă de la „{from}”',
   senderPh: 'Numele (ex. ZambetDent)',
   senderBtn: 'Cere numele',
   senderRule: 'Maximum {max} caractere: litere latine, cifre, spațiu, punct sau cratimă.',
@@ -188,6 +191,7 @@ export function SmsSettingsScreen({ navigate = defaultNavigate }: Props) {
   const [phone, setPhone] = useState('')
   const [order, setOrder] = useState<SmsOrder | null>(null)
   const closeToast = useCallback(() => setToast(null), [])
+  useAskOnLeave(sender.trim() || phone.trim() ? T.unsaved : null)
 
   function fail(e: unknown) {
     const err = asApiError(e)
@@ -280,6 +284,7 @@ export function SmsSettingsScreen({ navigate = defaultNavigate }: Props) {
   const giftSms = Boolean(gifts && gifts.bonus_units > 0 && gifts.bonus_day)
   /* имя в Premium: облако говорит состоянием года (`free`) и сроком в подарках — любое из двух */
   const nameFree = acc?.name_year === 'free' || Boolean(gifts?.name_free)
+  const over = Boolean(acc?.sender_over) && !nameFree
   const link = data?.link
   const lf = s?.link
   const seg = (n: number) => (n <= 1 ? T.segments1 : T.segmentsN.replace('{n}', String(n)))
@@ -515,9 +520,11 @@ export function SmsSettingsScreen({ navigate = defaultNavigate }: Props) {
         <p className="hint">{T.senderNone}</p>
       ) : (
         <p className="hint">
-          <b>{acc.sender}</b> — {SENDER[acc.sender_state] ?? acc.sender_state}
+          <b>{acc.sender}</b> — {over
+            ? T.senderOver.replace('{date}', acc.sender_day ? ` la ${acc.sender_day}` : '').replace('{from}', acc.from || 'DentPilot')
+            : SENDER[acc.sender_state] ?? acc.sender_state}
           {acc.sender_note ? ` (${acc.sender_note})` : ''}
-          {acc.sender_until && !nameFree ? ` · ${T.senderUntil.replace('{date}', acc.sender_until.slice(0, 10))}` : ''}
+          {acc.sender_day && !nameFree && !over ? ` · ${T.senderUntil.replace('{date}', acc.sender_day)}` : ''}
           {nameFree ? ` · ${T.senderFree}` : ''}
         </p>
       )}

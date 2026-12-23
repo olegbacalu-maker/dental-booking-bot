@@ -21,6 +21,7 @@ import secrets
 import sqlite3
 import sys
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 from harness import BOT, Client, Clock, Result, Server, TZ, add_appt, appt_id, clinic_now, shell_model
 
@@ -121,6 +122,24 @@ def suite_roles(res: Result) -> None:
         _roles(res, t0, s1)
     finally:
         s1.drop()
+
+
+def suite_license_bell(res: Result) -> None:
+    """Конец абонемента в колокольчике: в заголовке — день, один и тот же за 7 дней, за 5 и за 1."""
+    until = datetime(2026, 12, 28, 12, 0, tzinfo=TZ)
+    keep = notices.lic.applies, notices.lic.current
+    try:
+        notices.lic.applies = lambda: True
+        for days in (7, 5, 2, 1):
+            now = until - timedelta(days=days)
+            for plan, word in (("standard", "Abonamentul"), ("trial", "Perioada de probă")):
+                notices.lic.current = lambda: SimpleNamespace(  # noqa: B023 — зовётся в этом же круге
+                    state=notices.lic.st.ACTIVE, valid_until=until, now=now, claim=SimpleNamespace(plan=plan))
+                it = notices._license_bell(now) or {}
+                res.check(f"до конца {days} дн., {plan}: заголовок с днём, без «peste 7 zile»",
+                          it.get("title"), f"{word} se termină la 28.12.2026")
+    finally:
+        notices.lic.applies, notices.lic.current = keep
 
 
 def _roles(res: Result, t0: datetime, s1: Server) -> None:

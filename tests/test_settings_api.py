@@ -830,7 +830,7 @@ def suite_security(res: Result) -> None:
         res.ok("сам себя не удаляет — 409 self_user",
                r.status == 409 and _j(r)["code"] == "self_user", r.body)
         r = boss.post_json("/api/settings/users/r8/delete", {})
-        res.ok("удаление — ok_user, r8 исчез", _j(r)["code"] == "ok_user"
+        res.ok("удаление — ok_user_del, r8 исчез", _j(r)["code"] == "ok_user_del"
                and "r8" not in [u["id"] for u in _j(r)["data"]["users"]], r.body[:160])
 
         # форма добавления шлёт new без uid — id выбирает сервер по имени;

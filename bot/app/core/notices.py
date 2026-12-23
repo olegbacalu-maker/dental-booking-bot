@@ -493,9 +493,11 @@ def _license_bell(now: datetime) -> dict | None:
     if it is None:
         return None
     step = int(it["id"].rsplit(":", 1)[1])
-    return {"id": it["id"], "title": f"{it['title']} peste {step} {'zi' if step == 1 else 'zile'}",
+    until = lic.current().valid_until
+    # день, а не «peste 7 zile»: 7 — порог, и заголовок стоял бы с ним и за два дня до конца
+    return {"id": it["id"], "title": f"{it['title']} la {until.astimezone(eng.TZ):%d.%m.%Y}",
             "text": it["body"], "open": OPEN_LICENSE, "act": "Licența",
-            "at": lic.current().valid_until - timedelta(days=step)}
+            "at": until - timedelta(days=step)}
 
 
 def _sms_bell(now: datetime) -> dict | None:

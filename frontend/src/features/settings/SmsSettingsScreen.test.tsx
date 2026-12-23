@@ -71,6 +71,20 @@ afterEach(() => {
 })
 
 describe('SmsSettingsScreen', () => {
+  it('год имени: идёт — день клиники, кончился — не «activ», а с какого имени уходят SMS сейчас', async () => {
+    const acc = { ...BASE.account!, sender: 'ZambetDent', sender_state: 'active', sender_until: '2026-10-31T22:30:00Z',
+      sender_day: '01.11.2026' }
+    get.mockResolvedValueOnce(ok({ ...BASE, account: { ...acc, from: 'ZambetDent', sender_over: false } }))
+    open()
+    expect((await screen.findByText('ZambetDent', { selector: 'p b' })).parentElement!.textContent)
+      .toBe('ZambetDent — activ · plătit până la 01.11.2026')
+    cleanup()
+    get.mockResolvedValueOnce(ok({ ...BASE, account: { ...acc, sender_over: true } }))
+    open()
+    expect((await screen.findByText('ZambetDent', { selector: 'p b' })).parentElement!.textContent)
+      .toBe('ZambetDent — anul plătit s-a încheiat la 01.11.2026; acum SMS-urile pleacă de la „DentPilot”')
+  })
+
   it('пакет включён: остаток, события, предпросмотр со своим названием и числом SMS', async () => {
     get.mockResolvedValueOnce(ok(BASE))
     open()

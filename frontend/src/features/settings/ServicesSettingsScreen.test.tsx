@@ -64,7 +64,7 @@ describe('ServicesSettingsScreen', () => {
     expect(docs2[1]?.checked).toBe(false)
   })
 
-  it('добавить, поправить, удалить, сохранить: тело запроса как у старой таблицы', async () => {
+  it('добавить, поправить, удалить, сохранить: в теле только тронутое', async () => {
     get.mockResolvedValueOnce(ok(DATA))
     post.mockResolvedValueOnce(ok({ ...DATA, services: [DATA.services[1]!, { id: 's1', ro: 'Albire', ru: 'Albire', price: '1500 MDL', duration: 90, color: 'green', urgent: false, docs: ['d3'] }] }, 'ok_set', 'Setări salvate'))
     open()
@@ -79,10 +79,9 @@ describe('ServicesSettingsScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Șterge serviciul 1' }))
     fireEvent.click(screen.getByRole('button', { name: /Salvează serviciile/ }))
     expect(await screen.findByText('Setări salvate')).toBeTruthy()
-    expect(post).toHaveBeenCalledWith('/settings/services', { services: [
-      DATA.services[1],
-      { id: '', ro: 'Albire', ru: '', price: '1500 MDL', duration: 90, color: 'green', urgent: false, docs: ['d3'], recall: 0, where: 'agenda' },
-    ], scope: 'agenda' })
+    expect(post).toHaveBeenCalledWith('/settings/services', { services: {}, removed: ['consult'],
+      new: [{ ro: 'Albire', ru: '', price: '1500 MDL', duration: 90, color: 'green', urgent: false, docs: ['d3'], recall: 0, where: 'agenda' }],
+      was: { consult: DATA.services[0] }, scope: 'agenda' })
     expect(screen.getAllByText('Albire').length).toBeGreaterThan(0)
     expect(screen.queryByText('Consultație')).toBeNull()
     expect(document.querySelectorAll('tbody input[type=text]')).toHaveLength(0)
@@ -108,9 +107,8 @@ describe('ServicesSettingsScreen', () => {
     expect(screen.getByRole('link', { name: 'Servicii și tarife' }).getAttribute('href')).toBe('/admin/tarife')
     fireEvent.click(screen.getByRole('button', { name: /Salvează serviciile/ }))
     expect(await screen.findByText('Setări salvate')).toBeTruthy()
-    expect(post).toHaveBeenCalledWith('/settings/services', { services: [
-      { ...DATA.services[0], where: 'agenda' }, { ...DATA.services[1], where: 'agenda' },
-    ], scope: 'agenda' })
+    expect(post).toHaveBeenCalledWith('/settings/services', { services: { consult: { where: 'agenda' } }, new: [], removed: [],
+      was: { consult: { where: 'both' } }, scope: 'agenda' })
     /* ответ несёт и прайс — экран снова показывает только агенду */
     expect(screen.queryByText('Coroană zirconiu')).toBeNull()
     expect(document.querySelector('tbody tr.sv-sum')!.textContent).not.toContain('Plan')
@@ -129,15 +127,14 @@ describe('ServicesSettingsScreen', () => {
     expect(rc2.value).toBe('0')
     expect(rc2.className).not.toContain('dp-rc-set')
     expect(screen.getByText(/«Rechemare»: după cât timp/)).toBeTruthy()
-    /* соседняя правка цены — срок в теле запроса остаётся; у второй строки ключа не было, и его нет */
+    /* соседняя правка цены срок не шлёт; у второй строки ключа не было — в `was` его нет */
     fireEvent.change(input('Preț 1'), { target: { value: '1200 MDL' } })
     fireEvent.change(rc2, { target: { value: '12' } })
     fireEvent.click(screen.getByRole('button', { name: /Salvează serviciile/ }))
     expect(await screen.findByText('Setări salvate')).toBeTruthy()
-    expect(post).toHaveBeenCalledWith('/settings/services', { services: [
-      { ...DATA.services[0], price: '1200 MDL', recall: 6 },
-      { ...DATA.services[1], recall: 12 },
-    ], scope: 'agenda' })
+    expect(post).toHaveBeenCalledWith('/settings/services', {
+      services: { consult: { price: '1200 MDL' }, pain: { recall: 12 } }, new: [], removed: [],
+      was: { consult: { price: 'gratuit' }, pain: {} }, scope: 'agenda' })
   })
 
   it('длительность: быстрые значения и «Altă durată…»; 25 уходит числом, 7 запирает сохранение', async () => {
@@ -158,8 +155,22 @@ describe('ServicesSettingsScreen', () => {
     expect(save.disabled).toBe(false)
     fireEvent.click(save)
     await waitFor(() => expect(post).toHaveBeenCalled())
-    const sent = post.mock.calls[0]?.[1] as { services: { duration: number }[] }
-    expect(sent.services[0]?.duration).toBe(25)
+    const sent = post.mock.calls[0]?.[1] as { services: Record<string, { duration: number }> }
+    expect(sent.services.consult?.duration).toBe(25)
+  })
+
+  it('имя стёрто, строка свёрнута — отказ открывает её и подсвечивает поле', async () => {
+    get.mockResolvedValueOnce(ok(DATA))
+    post.mockRejectedValueOnce(new ApiError({ kind: 'validation', code: 'svc_name', text: 'Completați denumirea', field: 'ro' }, 'v'))
+    open()
+    await openAll()
+    fireEvent.change(input('Denumire (RO) 1'), { target: { value: '' } })
+    for (const b of screen.getAllByRole('button', { name: /^Gata/ })) fireEvent.click(b)
+    expect(screen.queryByLabelText('Denumire (RO) 1')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Salvează serviciile/ }))
+    expect(await screen.findByText('Completați denumirea')).toBeTruthy()
+    expect(input('Denumire (RO) 1').getAttribute('aria-invalid')).toBe('true')
+    expect(screen.queryByLabelText('Denumire (RO) 2')).toBeNull()
   })
 
   it('сводка — в покое ни полей, ни удаления; карандаш раскрывает фишу под строкой, «Gata» закрывает с правкой', async () => {
@@ -198,7 +209,7 @@ describe('ServicesSettingsScreen', () => {
     expect(screen.getByText('700')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Salvează serviciile/ }))
     expect(await screen.findByText('Setări salvate')).toBeTruthy()
-    expect((post.mock.calls[0]?.[1] as { services: { price: string }[] }).services[1]?.price).toBe('700')
+    expect((post.mock.calls[0]?.[1] as { services: Record<string, { price: string }> }).services.pain?.price).toBe('700')
   })
 
   it('новая услуга — фиша открыта сразу, вместо «Gata» пустое место; врачи — короткие имена, совпавшие — полными', async () => {

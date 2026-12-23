@@ -17,10 +17,14 @@ export interface ClinicSettings {
 /** Что принимает POST. */
 export type ClinicForm = Pick<ClinicSettings, 'name' | 'phone' | 'address' | 'legal_name' | 'idno'>
 
+/** Тело записи — только тронутое; `was` — значения, которые экран показывал до правки. */
+export type ClinicTouched = Partial<Omit<ClinicForm, 'address'>> & { address?: Partial<ClinicForm['address']> }
+export type ClinicSave = ClinicTouched & { was: ClinicTouched }
+
 /** Слой данных экрана: только адреса и типы, никакой логики. */
 export const clinicSettings = {
   load: (signal?: AbortSignal): Promise<ApiResult<ClinicSettings>> =>
     api.get<ClinicSettings>('/settings/clinic', signal ? { signal } : {}),
-  save: (form: ClinicForm): Promise<ApiResult<ClinicSettings>> =>
+  save: (form: ClinicSave): Promise<ApiResult<ClinicSettings>> =>
     api.post<ClinicSettings>('/settings/clinic', form),
 }

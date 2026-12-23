@@ -16,6 +16,7 @@ import urllib.parse
 
 from fastapi import Request
 from fastapi.responses import RedirectResponse
+from starlette.routing import Match
 
 from .. import db, privileged, relocate
 from .storage import _data_dir
@@ -422,6 +423,26 @@ def _as_user(u: dict) -> dict:
             "doctor_id": u.get("doctor_id", "")}
 
 
+def _back_page(request: Request) -> str:
+    def full(u) -> str:
+        return str(u.path) + (f"?{u.query}" if u.query else "")
+
+    if request.method in ("GET", "HEAD"):
+        return full(request.url)
+    # GET по адресу действия — «Method Not Allowed» на белой странице; Referer бывает таким же
+    ref = urllib.parse.urlsplit(request.headers.get("referer", ""))
+    if (ref.netloc.lower() == request.headers.get("host", "").lower()
+            and ref.path.startswith("/admin") and _opens(request, ref.path)):
+        return full(ref)
+    return "/admin"
+
+
+def _opens(request: Request, path: str) -> bool:
+    """Есть ли у адреса страница (маршрут GET)."""
+    scope = {"type": "http", "method": "GET", "path": path, "root_path": "", "headers": []}
+    return any(r.matches(scope)[0] is Match.FULL for r in request.app.routes)
+
+
 def _guard(request: Request) -> RedirectResponse | None:
     sec = _secret()
     if not sec:
@@ -433,7 +454,7 @@ def _guard(request: Request) -> RedirectResponse | None:
         return RedirectResponse("/admin/setup", status_code=303)
     if current_user(request) is not None:
         return None
-    q = str(request.url.path) + (f"?{request.url.query}" if request.url.query else "")
+    q = _back_page(request)
     return RedirectResponse(
         f"/admin/login?next={urllib.parse.quote(q, safe='')}", status_code=303)
 
@@ -614,7 +635,7 @@ def verify_pin(pin: str, uid: str = "") -> dict | None:
 
 async def change_pin(old_pin: str, new1: str, new2: str,
                      peer: str = "", uid: str = "") -> tuple[str, dict | None]:
-    """Смена своего PIN: (lock_pin / bad_pin / dup_user / ok_pin, запись для свежей куки)."""
+    """Смена своего PIN: (lock_pin / bad_pin / pin_diff / pin_len / dup_user / ok_pin, запись для свежей куки)."""
     if not _pin_rec():
         return "bad_pin", None
     # своё сообщение, а не bad_pin: «старый PIN неверен» при блокировке — ровно
@@ -629,8 +650,10 @@ async def change_pin(old_pin: str, new1: str, new2: str,
         return "bad_pin", None
     note_ok(peer)
     n1, n2 = new1.strip(), new2.strip()
-    if n1 != n2 or not pin_len_ok(n1):
-        return "bad_pin", None
+    if n1 != n2:
+        return "pin_diff", None
+    if not pin_len_ok(n1):
+        return "pin_len", None
     # verify_pin отдаёт первого совпавшего, а сменивший пароль ложится в конец списка:
     # директор со следующего входа получил бы куку регистратуры
     if not await asyncio.to_thread(pin_free, n1, who.get("id", "clinic")):
@@ -850,9 +873,14 @@ def auth_file_fp() -> str:
         return ""
 
 
+# Отпечаток в базе, когда файл был и пропал: пустой значил бы «PIN не ставили никогда»
+# и открывал бы первую установку любому, кто удалил файл и перезапустил программу.
+AUTH_GONE = "gone"
+
+
 async def remember_auth_file() -> None:
     """Запомнить отпечаток после своей записи auth.json."""
-    await db.set_meta("auth_fp", auth_file_fp())
+    await db.set_meta("auth_fp", auth_file_fp() or AUTH_GONE)
 
 
 # --- защита от подбора через форму ---
