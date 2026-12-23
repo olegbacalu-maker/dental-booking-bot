@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppLink } from '../../components/AppLink'
+import { ask } from '../../components/confirm'
 import { showDialog, useDialogLeave } from '../../components/dialog'
 import { Icon } from '../../components/Icon'
 import { asApiError } from '../../services/api'
@@ -17,6 +18,10 @@ const T = {
   apptEarly: (due: string) => `Lucrarea vine abia pe ${due} — după această programare.`,
   apptNone: 'Pacientul nu are programări viitoare — comanda ține de cea mai apropiată, când apare.',
   badPrice: 'Prețul nu e clar. Scrieți, de exemplu, 1800 sau 12,50',
+  close: 'Comanda are modificări nesalvate. Închideți fără să le salvați?',
+  closeOk: 'Închide',
+  print: 'Pe fișa de comandă ajunge doar ce e salvat. Continuați fără să salvați modificările?',
+  printOk: 'Continuă',
 }
 
 /** `price` — как набрано: число из недописанного «12,» съедало бы запятую. */
@@ -59,6 +64,10 @@ function of(d: OrderData): Draft {
     dueTouched: true, urgent: o.urgent, impression: o.impression, note: o.note, appt: o.appointment_id, apptTouched: false }
 }
 
+/** Что человек мог изменить: без открытой вкладки, ключей строк и срока, который подставила программа. */
+const mark = (d: Draft) => JSON.stringify([d.lines.map((l) => ({ ...l, key: 0 })), d.doctor, d.lab, d.labName, d.sent, d.dueTouched && d.due,
+  d.urgent, d.impression, d.note, d.appt])
+
 const apptLabel = (a: LinkAppt) => [`${dm(a.date)} · ${a.time}`, a.doctor, a.service].filter(Boolean).join(' · ')
 
 const lei = (b: number | null | undefined) => (b == null ? '' : (b / 100).toFixed(2).replace('.', ',').replace(/,00$/, ''))
@@ -86,6 +95,7 @@ export function OrderDialog({ form, data, planItem, busy, onClose, onCreated, on
   const { leave } = useDialogLeave(ref, onClose)
   const can = data?.can ?? form.can
   const [d, setD] = useState<Draft>(() => (data ? of(data) : fresh(form, planItem)))
+  const [was] = useState(() => mark(d))
   const [field, setField] = useState('')
   const [err, setErr] = useState('')
   const [saving, setSaving] = useState(false)
@@ -122,6 +132,10 @@ export function OrderDialog({ form, data, planItem, busy, onClose, onCreated, on
     labApi.due(d.lab, d.sent, ctl.signal).then((r) => setD((x) => (x.dueTouched ? x : { ...x, due: r.data.due_on })), () => { /* срок — руками */ })
     return () => ctl.abort()
   }, [d.lab, d.sent, d.dueTouched])
+
+  const dirty = !closed && !saving && mark(d) !== was
+  const close = async () => { if (!dirty || await ask({ text: T.close, ok: T.closeOk, danger: true })) leave() }
+  const sheet = async () => { if (!dirty || await ask({ text: T.print, ok: T.printOk, danger: true })) onPrint(order!.id) }
 
   async function save(print: boolean) {
     setErr('')
@@ -176,10 +190,11 @@ export function OrderDialog({ form, data, planItem, busy, onClose, onCreated, on
   const who = order ? order.patient : form.patient?.name ?? ''
   const off = closed || saving || busy
   return (
-    <dialog ref={ref} className="rg-dlg wide lb-dlg" onClose={leave} aria-label="Comandă la laborator">
+    <dialog ref={ref} className="rg-dlg wide lb-dlg" onClose={leave} aria-label="Comandă la laborator"
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); void close() } }}>
       <div className="dlg-head">
         <span><Icon name="flask" /> {order ? `Comanda nr. ${order.nr}` : 'Comandă nouă la laborator'}</span>
-        <button type="button" className="rg-x" onClick={leave} aria-label="Închide"><Icon name="close" /></button>
+        <button type="button" className="rg-x" onClick={() => { void close() }} aria-label="Închide"><Icon name="close" /></button>
       </div>
       <div className="rg-dlg-b">
         <p className="lb-who">
@@ -343,7 +358,7 @@ export function OrderDialog({ form, data, planItem, busy, onClose, onCreated, on
         {err && <p className="lb-err-box" role="alert">{err}</p>}
       </div>
       <div className="rg-dlg-f">
-        {order && <button type="button" className="dp-btn" onClick={() => onPrint(order.id)}><Icon name="print" /> Fișa de comandă</button>}
+        {order && <button type="button" className="dp-btn" onClick={() => { void sheet() }}><Icon name="print" /> Fișa de comandă</button>}
         {!closed && (
           <>
             <button type="button" className="dp-btn" disabled={off} onClick={() => { void save(false) }}><Icon name="save" /> Salvează</button>

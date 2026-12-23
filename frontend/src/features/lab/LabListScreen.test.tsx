@@ -205,6 +205,33 @@ describe('LabListScreen', () => {
       expect(sent()).toBe(bani)
     })
 
+  it.each(['Esc', 'крестик'])('несохранённая правка: %s спрашивает, «нет» оставляет окно с правкой, «да» закрывает', async (how) => {
+    const { dlg, price, type } = await openPriced()
+    const shut = () => (how === 'Esc' ? fireEvent.keyDown(price, { key: 'Escape' }) : fireEvent.click(within(dlg).getByRole('button', { name: 'Închide' })))
+    const no = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    type('2000')
+    shut()
+    await waitFor(() => expect(no).toHaveBeenCalledWith('Comanda are modificări nesalvate. Închideți fără să le salvați?'))
+    expect((dlg as HTMLDialogElement).open).toBe(true)
+    expect(price.value).toBe('2000')
+    no.mockReturnValue(true)
+    shut()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Comandă la laborator' })).toBeNull())
+  })
+
+  it('без правки и после возврата к прежнему окно закрывается без вопроса; лист по несохранённому — с вопросом', async () => {
+    const { dlg, type } = await openPriced()
+    const no = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    type('2000')
+    fireEvent.click(within(dlg).getByRole('button', { name: /Fișa de comandă/ }))
+    await waitFor(() => expect(no).toHaveBeenCalledWith('Pe fișa de comandă ajunge doar ce e salvat. Continuați fără să salvați modificările?'))
+    expect(nav).not.toHaveBeenCalled()
+    type('1800')
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Închide' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Comandă la laborator' })).toBeNull())
+    expect(no).toHaveBeenCalledTimes(1)
+  })
+
   it('цена, которую не прочесть, не уходит: поле помечено, слова рядом', async () => {
     const { dlg, price, type } = await openPriced()
     type('12,5,0')
