@@ -599,6 +599,17 @@ def busy_minutes(rows) -> int:
                if r.get("room_id") != db.CONTROL_LANE)
 
 
+def day_load(rows, days, dks) -> tuple[int, int]:
+    """(занятые, рабочие) минуты врачей `dks` за дни. Записи остальных не в счёт: их минут нет и в ёмкости."""
+    rows = list(rows)
+    busy = cap = 0
+    for dk in dks:
+        busy += busy_minutes(r for r in rows if r.get("doctor_id") == dk
+                             or (not r.get("doctor_id") and r["doctor"] == DOCTORS.get(dk)))
+        cap += sum(work_minutes(dk, d) for d in days)
+    return busy, cap
+
+
 def is_past(dt: datetime) -> bool:
     """Старт уже прошёл. Одна граница на всех: free_starts предлагает только
     t > now, и всё, что принимает выбранный час, обязано отказывать по тому же

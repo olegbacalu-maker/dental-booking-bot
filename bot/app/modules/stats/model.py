@@ -209,14 +209,8 @@ def _occupancy(rows: list, days: list) -> tuple[int, int, int]:
     """Загрузка активных врачей: (процент, занятые минуты, рабочие минуты).
     Одна формула на текущий и прошлый период — иначе метка сравнения
     сравнивала бы разное."""
-    cap_all = busy_all = 0
-    for dk, name in eng.DOCTORS.items():
-        if not eng.DOCTOR_META.get(dk, {}).get("active", True):
-            continue
-        mine = [r for r in rows if r.get("doctor_id") == dk
-                or (not r.get("doctor_id") and r["doctor"] == name)]
-        cap_all += sum(eng.work_minutes(dk, day) for day in days)
-        busy_all += eng.busy_minutes(mine)
+    busy_all, cap_all = eng.day_load(rows, days, [dk for dk in eng.DOCTORS
+                                                  if eng.DOCTOR_META.get(dk, {}).get("active", True)])
     return (round(100 * busy_all / cap_all) if cap_all else 0), busy_all, cap_all
 
 

@@ -278,6 +278,29 @@ def suite_price_text(res: Result) -> None:
             res.check(f"цена «{text}»", (r.status, got["board"]["money"]["estimated"]), (200, want))
 
 
+def suite_occupancy(res: Result) -> None:
+    """Загрузка дня: «Panou» и «Statistici» — одно число, и когда врач с записями в отпуске."""
+    with Clock(datetime(2026, 11, 11, 8, 0, tzinfo=TZ)), Server() as s:
+        c = Client(s.url).login()
+        day = "2026-11-11"
+        for i, t in enumerate(("09:00", "10:00", "11:00", "12:00")):
+            add_appt(c, day, t, f"Ocup {i}", f"06900005{i}", doctor="d2")
+        add_appt(c, day, "09:00", "Ocup Trei", "069000059", doctor="d3")
+
+        def both() -> tuple:
+            st = _j(c.get(f"/api/stats?from={day}&to={day}"))["data"]["board"]["kpis"]
+            return (panel_live(c, day)["occupancy"]["value"],
+                    next(x["value"] for x in st if x["key"] == "ocupare"))
+
+        a, b = both()
+        res.ok("все работают — числа равны и не ноль", a == b > 0, (a, b))
+        r = c.post_json("/api/doctors/d2", {"name": "Dr. Activ Doi", "status": "concediu"})
+        res.check("врач ушёл в отпуск", r.status, 200)
+        a2, b2 = both()
+        res.ok("врач с записями в отпуске — числа по-прежнему равны", a2 == b2 > 0, (a2, b2))
+        res.ok("его записи загрузку остальных не поднимают", a2 < a, (a, a2))
+
+
 def suite_switch(res: Result) -> None:
     """Страница — узел React; право PERM_MONEY."""
     s = Server(env={"ADMIN_KEY": ""})
