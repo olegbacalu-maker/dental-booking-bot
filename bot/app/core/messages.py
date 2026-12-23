@@ -144,6 +144,9 @@ MSG_BANNER = {
     "bad_rooms": ("err", "Lista cabinetelor nu este validă — un medic poate avea "
                          "cel mult 3 cabinete, fiecare cu nume"),
     "ok_set": ("ok", "Setări salvate"),
+    # экран открыт давно, и то же поле уже сменил другой: набранное остаётся на экране
+    "set_stale": ("err", "Datele au fost schimbate între timp de altcineva — reîncărcați pagina "
+                         "și repetați modificarea"),
     # «Rechemări»: отметка обзвона (`/api/recall/mark`) и визит с бумаги
     "ok_recall": ("ok", "Marcaj salvat"),
     "bad_recall": ("err", "Marcajul nu a putut fi salvat — verificați data și încercați din nou"),

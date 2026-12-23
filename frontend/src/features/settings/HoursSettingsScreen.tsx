@@ -5,6 +5,7 @@ import { Toast, type ToastState } from '../../components/Toast'
 import { defaultNavigate } from '../../hooks/useLoad'
 import { useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
 import { asApiError } from '../../services/api'
+import { touched } from '../../utils/touched'
 import { settings, type DayHours, type HoursData } from './settings'
 
 const T = {
@@ -65,24 +66,26 @@ export const loadHoursSettings: RouteLoad<HoursData> = (signal) => settings.hour
 
 export function HoursSettingsScreen({ navigate = defaultNavigate }: Props) {
   const { state, retry, replace, leaveIfSignedOut } = useRouteLoad<HoursData>(navigate)
-  const [rows, setRows] = useState<Record<string, Row> | null>(null)
+  const [draft, setDraft] = useState<{ base: Record<string, Row>; rows: Record<string, Row> } | null>(null)
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState<ToastState | null>(null)
   const closeToast = useCallback(() => setToast(null), [])
 
   const data = state.status === 'ready' ? state.data : null
-  const table = rows ?? (data ? rowsOf(data) : null)
+  const base = draft?.base ?? (data ? rowsOf(data) : null)
+  const table = draft?.rows ?? base
   const set = (key: string, patch: Partial<Row>) =>
-    setRows({ ...(table ?? {}), [key]: { ...(table?.[key] as Row), ...patch } })
+    setDraft({ base: base ?? {}, rows: { ...(table ?? {}), [key]: { ...(table?.[key] as Row), ...patch } } })
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
-    if (!table) return
+    if (!table || !base) return
+    const t = touched(payloadOf(base), payloadOf(table))
     setSaving(true)
     try {
-      const r = await settings.hoursSave(payloadOf(table))
+      const r = await settings.hoursSave(t.now as Record<string, DayHours>, t.was as Record<string, DayHours>)
       replace(r.data)
-      setRows(rowsOf(r.data))
+      setDraft(null)
       setToast({ tone: r.tone, text: r.text })
     } catch (err) {
       const apiErr = asApiError(err)

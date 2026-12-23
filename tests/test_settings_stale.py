@@ -14,6 +14,91 @@ def _svc(s: Server, sid: str) -> dict:
     return next((x for x in _cfg(s)["services"] if x["id"] == sid), {})
 
 
+def suite_clinic(res: Result) -> None:
+    with Server() as s:
+        c = Client(s.url).login()
+        old = _j(c.get(CLINIC))["data"]
+        res.check("другой ПК меняет телефон", c.post_json(CLINIC, {**old, "phone": "+373 11"}).msg, "ok_set")
+        r = c.post_json(CLINIC, {"was": {"address": {"ro": old["address"]["ro"]}},
+                                 "address": {"ro": "str. Nouă 2"}})
+        cfg = _cfg(s)
+        res.ok("старая вкладка правит адрес — чужой телефон цел",
+               r.msg == "ok_set" and cfg["phone"] == "+373 11" and cfg["address"]["ro"] == "str. Nouă 2"
+               and cfg["address"]["ru"] == old["address"]["ru"], f"{r!r} {cfg['phone']}")
+        before = s.clinic.read_bytes()
+        r = c.post_json(CLINIC, {"was": {"phone": old["phone"]}, "phone": "+373 22"})
+        res.ok("то же поле успел сменить другой — 409 словами", r.status == 409 and r.msg == "set_stale"
+               and "între timp" in _j(r)["text"], r.body)
+        res.ok("отказ профиль не тронул", s.clinic.read_bytes() == before, "")
+        r = c.post_json(CLINIC, {"was": {"phone": old["phone"]}, "phone": "+373 11"})
+        res.check("оба написали одно и то же — не спор", r.msg, "ok_set")
+        r = c.post_json(CLINIC, {"was": {"name": old["name"]}, "name": " "})
+        res.check("пустое имя — отказ с полем", (r.status, _j(r).get("field")), (422, "name"))
+        r = c.post_json(CLINIC, {"was": "x", "phone": "1"})
+        res.check("«было» не объектом — 422", r.status, 422)
+        c.post_json(CLINIC, old)
+        res.check("прежняя вкладка шлёт всё — работает, как раньше", _cfg(s)["phone"], old["phone"])
+
+
+def suite_hours(res: Result) -> None:
+    with Server() as s:
+        c = Client(s.url).login()
+        old = _j(c.get(HOURS))["data"]["hours"]
+        c.post_json(HOURS, {"hours": {**old, "mon": [8, 16]}})
+        r = c.post_json(HOURS, {"was": {"tue": old["tue"]}, "hours": {"tue": [9, 18, 13, 14]}})
+        h = _cfg(s)["hours"]
+        res.ok("старая вкладка правит вторник — чужой понедельник цел",
+               r.msg == "ok_set" and h["mon"] == [8, 16] and h["tue"] == [9, 18, 13, 14]
+               and h["wed"] == old["wed"], f"{r!r} {h}")
+        r = c.post_json(HOURS, {"was": {"mon": old["mon"]}, "hours": {"mon": [10, 12]}})
+        res.check("тот же день успел сменить другой — 409", (r.status, r.msg), (409, "set_stale"))
+        res.check("понедельник цел", _cfg(s)["hours"]["mon"], [8, 16])
+
+
+def suite_services(res: Result) -> None:
+    with Server() as s:
+        c = Client(s.url).login()
+        rows = _j(c.get(SERVICES))["data"]["services"]
+        old = {x["id"]: x for x in rows}
+        # другой ПК: цена и новая услуга
+        c.post_json(SERVICES, {"services": [{**x, "price": "900 MDL"} if x["id"] == "hygiene" else x
+                                            for x in rows]
+                               + [{"id": "", "ro": "Albire", "ru": "", "price": "1500", "duration": 60}]})
+        new_id = next(x["id"] for x in _cfg(s)["services"] if x["ro"] == "Albire")
+        untouched = {x["id"]: x for x in _cfg(s)["services"]}
+
+        def save(**kw):
+            return c.post_json(SERVICES, {"scope": "agenda", "services": {}, "new": [], "removed": [],
+                                          "was": {}, **kw})
+        r = save(services={"long": {"duration": 90}}, was={"long": {"duration": old["long"]["duration"]}})
+        res.ok("старая вкладка правит длительность — чужая цена и чужая услуга целы",
+               r.msg == "ok_set" and _svc(s, "long")["duration"] == 90
+               and _svc(s, "hygiene")["price"] == "900 MDL" and _svc(s, new_id).get("ro") == "Albire",
+               f"{r!r}")
+        res.check("нетронутые строки — байт в байт",
+                  {k: _svc(s, k) for k in untouched if k != "long"},
+                  {k: v for k, v in untouched.items() if k != "long"})
+        r = save(services={"hygiene": {"price": "700 MDL"}}, was={"hygiene": {"price": old["hygiene"]["price"]}})
+        res.ok("ту же цену успел сменить другой — 409 словами",
+               r.status == 409 and r.msg == "set_stale" and _svc(s, "hygiene")["price"] == "900 MDL", r.body[:200])
+        r = save(removed=["hygiene"], was={"hygiene": old["hygiene"]})
+        res.check("удалить услугу, которую успели изменить, — 409", (r.status, bool(_svc(s, "hygiene"))),
+                  (409, True))
+        fresh = {x["id"]: x for x in _j(c.get(SERVICES))["data"]["services"]}
+        r = save(removed=["orphan"], was={"orphan": fresh["orphan"]},
+                 new=[{"ro": "Sigilare", "ru": "", "price": "300", "duration": 30}])
+        res.ok("удаление и новая строка одним сохранением",
+               r.msg == "ok_set" and any(x["ro"] == "Sigilare" and x["duration"] == 30
+                                         for x in _cfg(s)["services"]), f"{r!r}")
+        r = save(services={new_id: {"ro": "X"}}, was={new_id: {"ro": "Albire"}},
+                 removed=["pain"])
+        res.check("удаление без «было» принимается (сравнивать не с чем)", r.msg, "ok_set")
+        r = save(services={"nu-exista": {"ro": "X"}}, was={"nu-exista": {"ro": "Y"}})
+        res.check("услугу уже удалили на другом ПК — 409", (r.status, r.msg), (409, "set_stale"))
+        for bad in ({"services": {"long": "x"}}, {"new": "x"}, {"new": ["x"]}, {"removed": [1]}, {"was": []}):
+            res.check(f"кривое тело {bad} — 422", save(**bad).status, 422)
+
+
 def _boss(s: Server) -> Client:
     boss = Client(s.url)
     boss.post("/admin/setup", pin1="1111", pin2="1111")

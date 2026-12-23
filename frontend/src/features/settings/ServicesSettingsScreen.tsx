@@ -9,7 +9,8 @@ import { asApiError } from '../../services/api'
 import { DurField, durOk, durRule } from '../schedule/DurPick'
 import { ReplaceDialog, TechCardDialog } from '../stock/TechCard'
 import { stockApi, type TechCards } from '../stock/stock'
-import { settings, type ServiceEntry, type ServicesData } from './settings'
+import { isTouched, touched } from '../../utils/touched'
+import { settings, type ServiceEntry, type ServicesData, type ServicesForm } from './settings'
 
 const T = {
   title: 'Servicii',
@@ -52,6 +53,36 @@ const EMPTY: ServiceEntry = { id: '', ro: '', ru: '', price: '', duration: 60, c
 /** Вид агенды: строки «только plan» живут на экране прайса, сюда не попадают. */
 const agendaOf = (all: ServiceEntry[]) => all.filter((s) => s.where !== 'plan')
 
+const newOnly = (s: ServiceEntry) => {
+  const { id, ...rest } = s
+  void id
+  return rest
+}
+const isBlank = (s: ServiceEntry) => !isTouched(touched(EMPTY, s))
+
+/** Тело записи: нетронутые услуги в него не входят, поэтому чужую свежую правку оно не затирает. */
+function saveBody(base: ServiceEntry[], rows: ServiceEntry[]): ServicesForm {
+  const out: ServicesForm = { services: {}, new: [], removed: [], was: {} }
+  const left = new Map(base.map((s) => [s.id, s]))
+  for (const s of rows) {
+    const old = left.get(s.id)
+    if (!s.id || !old) {
+      if (!isBlank(s)) out.new.push(newOnly(s))
+      continue
+    }
+    left.delete(s.id)
+    const t = touched(old, s)
+    if (!isTouched(t)) continue
+    out.services[s.id] = t.now
+    out.was[s.id] = t.was
+  }
+  for (const [id, s] of left) {
+    out.removed.push(id)
+    out.was[id] = s
+  }
+  return out
+}
+
 interface Props {
   navigate?: (url: string) => void
 }
@@ -80,7 +111,8 @@ export function ServicesSettingsScreen({ navigate = defaultNavigate }: Props) {
   const [tcOpen, setTcOpen] = useState<{ svc: string; name: string } | null>(null)
   const [replacing, setReplacing] = useState(false)
   const cardOf = (svc: string) => tc?.services.find((x) => x.id === svc)?.lines ?? []
-  const [rows, setRows] = useState<ServiceEntry[] | null>(null)
+  /* `base` — строки, с которых начата правка: перечитанный под ней список сравнивать не с чем */
+  const [draft, setDraft] = useState<{ base: ServiceEntry[]; rows: ServiceEntry[] } | null>(null)
   /* строки, открытые карандашом (ключ — `keyOf`); новая строка открыта всегда */
   const [open, setOpen] = useState<Set<string>>(new Set())
   const openRow = (k: string, on: boolean) => setOpen((o) => { const n = new Set(o); if (on) n.add(k); else n.delete(k); return n })
@@ -89,7 +121,9 @@ export function ServicesSettingsScreen({ navigate = defaultNavigate }: Props) {
   const closeToast = useCallback(() => setToast(null), [])
 
   const data: ServicesModel | null = state.status === 'ready' ? state.data : null
-  const list = rows ?? agendaOf(data?.services ?? [])
+  const base = draft?.base ?? agendaOf(data?.services ?? [])
+  const list = draft?.rows ?? base
+  const setRows = (rows: ServiceEntry[]) => setDraft({ base, rows })
   const patch = (i: number, p: Partial<ServiceEntry>) =>
     setRows(list.map((r, k) => (k === i ? { ...r, ...p } : r)))
   const remove = (i: number) => setRows(list.filter((_, k) => k !== i))
@@ -103,9 +137,9 @@ export function ServicesSettingsScreen({ navigate = defaultNavigate }: Props) {
     e.preventDefault()
     setSaving(true)
     try {
-      const r = await settings.servicesSave(list)
+      const r = await settings.servicesSave(saveBody(base, list))
       replace(r.data)
-      setRows(null)
+      setDraft(null)
       setOpen(new Set())
       setToast({ tone: r.tone, text: r.text })
     } catch (err) {

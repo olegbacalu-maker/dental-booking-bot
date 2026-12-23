@@ -271,7 +271,7 @@ _DIRECTOR_FNS = ("_offer_link",)
 # требует действие. Новый писатель сюда = новое действие там.
 _CFG_WRITERS = {
     "app/modules/settings/api.py:api_clinic_save", "app/modules/settings/api.py:api_hours_save",
-    "app/modules/settings/api.py:api_services_save", "app/modules/settings/api.py:api_templates_save",
+    "app/modules/settings/api.py:_services_save", "app/modules/settings/api.py:api_templates_save",
     "app/core/plan_tpl.py:store", "app/modules/settings/api.py:api_theme_save",
     "app/modules/settings/api.py:api_backup_auto", "app/modules/settings/api.py:api_sms_save",
     "app/modules/settings/routes.py:_logo_action",

@@ -47,6 +47,13 @@ from .routes import (CLINIC_BY_NOTE, CLINIC_BY_TITLE, RESTART_NOTE, _PALETTE_RO,
 router = APIRouter()
 
 
+def _stale(was, now: dict, new: dict) -> bool:
+    """Поле, которое экран видел прежним (`was`), уже сменил другой — и не на то же значение."""
+    if not isinstance(was, dict):
+        raise ValueError("was")
+    return any(now.get(k) != v and now.get(k) != new.get(k, v) for k, v in was.items())
+
+
 # ---------- клиника ----------
 
 def _clinic_data() -> dict:
@@ -75,7 +82,7 @@ async def api_clinic_get(request: Request):
 
 @router.post("/api/settings/clinic")
 async def api_clinic_save(request: Request):
-    """Проверка, слияние с профилем, атомарная запись; ответ — JSON."""
+    """Экран шлёт тронутое и `was` — что видел до правки; тело без `was` — форма целиком (старая вкладка)."""
     if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     body = await api_body(request)
@@ -83,6 +90,14 @@ async def api_clinic_save(request: Request):
         return msg_json(False, "bad_set", status=422)
     addr = body.get("address") if isinstance(body.get("address"), dict) else {}
     try:
+        if "was" in body:
+            now, was = _clinic_data(), body["was"]
+            was_addr = was.get("address", {}) if isinstance(was, dict) else {}
+            if (_stale(was_addr, now["address"], addr)
+                    or _stale(was, {**now, "address": was_addr}, body)):
+                return msg_json(False, "set_stale", status=409)
+            addr = {**now["address"], **addr}
+            body = {**now, **body}
         cfg = _finish_cfg(**_val_clinic({
             "name": body.get("name", ""), "phone": body.get("phone", ""),
             "address": {"ro": addr.get("ro", ""), "ru": addr.get("ru", "")},
@@ -425,14 +440,18 @@ async def api_hours_get(request: Request):
 
 @router.post("/api/settings/hours")
 async def api_hours_save(request: Request):
-    """Тело `{hours: {день: null | [от, до] | [от, до, пауза от, пауза до]}}`,
-    проверка — `_val_hours`."""
+    """Тело `{hours: {день: null | [от, до] | [от, до, пауза от, пауза до]}}`; с `was` — только тронутые дни."""
     if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     body = await api_body(request)
     if body is None or not isinstance(body.get("hours"), dict):
         return msg_json(False, "bad_set", status=422)
     try:
+        if "was" in body:
+            now = _hours_data()["hours"]
+            if _stale(body["was"], now, body["hours"]):
+                return msg_json(False, "set_stale", status=409)
+            body = {"hours": {**now, **body["hours"]}}
         cfg = _finish_cfg(hours=_val_hours(body))
     except (ValueError, KeyError, TypeError):
         return msg_json(False, "bad_set", status=422)
@@ -488,13 +507,45 @@ async def api_services_get(request: Request):
 
 @router.post("/api/settings/services")
 async def api_services_save(request: Request):
-    """`_val_services` ждёт врачей и длительность строками — тело приводится к ним; нет ключа = не сообщали."""
+    """`services` словарём — тронутое (`_services_merge`), списком — таблица старой вкладки целиком."""
     if (deny := api_require(request, PERM_CLINIC)) is not None:
         return deny
     body = await api_body(request)
     rows = body.get("services") if body else None
+    if isinstance(rows, dict):
+        try:
+            rows = _services_merge(body)
+        except ValueError:
+            return msg_json(False, "bad_set", status=422)
+        if rows is None:
+            return msg_json(False, "set_stale", status=409)
+        return await _services_save(rows, eng.WHERE_AGENDA)
     if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
         return msg_json(False, "bad_set", status=422)
+    return await _services_save(rows, body.get("scope"))
+
+
+def _services_merge(body: dict) -> list[dict] | None:
+    """Строки агенды для `_val_services` из тронутого; None — услугу успел сменить или удалить другой."""
+    edits, was = body["services"], body.get("was", {})
+    new, removed = body.get("new", []), body.get("removed", [])
+    if (not isinstance(was, dict) or not isinstance(new, list) or not isinstance(removed, list)
+            or not all(isinstance(x, dict) for x in [*edits.values(), *new])
+            or not all(isinstance(x, str) for x in removed)):
+        raise ValueError("services")
+    now = {s["id"]: s for s in _services_data()["services"] if s["where"] != eng.WHERE_PLAN}
+    if any(sid not in now for sid in edits):
+        return None
+    # удалённую и здесь, и там сравнивать не с чем: желаемое уже достигнуто
+    if any(_stale(old, now[sid], edits.get(sid, {})) for sid, old in was.items() if sid in now):
+        return None
+    out = [{"id": sid, "ro": s["ro"], "ru": s["ru"], **edits.get(sid, {}), "id": sid}
+           for sid, s in now.items() if sid not in removed]
+    return out + [{**row, "id": ""} for row in new]
+
+
+async def _services_save(rows: list[dict], scope: str | None):
+    """Проверка, запись и летопись списка услуг — одна на оба вида тела."""
     prepared = []
     for r in rows:
         row = dict(r)
@@ -505,7 +556,7 @@ async def api_services_save(request: Request):
             row["duration"] = "" if dur in (None, "") else str(dur)
         prepared.append(row)
     try:
-        services, seq = _val_services({"services": prepared, "scope": body.get("scope")})
+        services, seq = _val_services({"services": prepared, "scope": scope})
         cfg = _finish_cfg(services=services, seq=seq)
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         if isinstance(e, ValueError) and str(e) == "duration":

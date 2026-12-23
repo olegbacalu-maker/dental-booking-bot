@@ -49,7 +49,7 @@ describe('HoursSettingsScreen', () => {
     expect(sel('Luni: De la').options.length).toBe(15)
   })
 
-  it('сохранение: тот же payload, что у старой страницы; ответ подменяет таблицу', async () => {
+  it('сохранение: тронутые дни и какими они были; ответ подменяет таблицу', async () => {
     get.mockResolvedValueOnce(ok(HOURS))
     post.mockResolvedValueOnce(ok({ ...HOURS, hours: { mon: [10, 18, 13, 14], tue: [9, 18], wed: [8, 12] } }, 'ok_set', 'Setări salvate'))
     open()
@@ -65,9 +65,21 @@ describe('HoursSettingsScreen', () => {
     expect(await screen.findByText('Setări salvate')).toBeTruthy()
     expect(post).toHaveBeenCalledWith('/settings/hours', {
       hours: { mon: [10, 18, 13, 14], tue: [9, 18], wed: [8, 12] },
+      was: { mon: [9, 18], tue: [9, 18, 13, 14], wed: null },
     })
     expect(sel('Marți: Pauză de la').value).toBe('')
     expect(sel('Miercuri: De la').value).toBe('8')
+  })
+
+  it('нетронутый день не уходит', async () => {
+    get.mockResolvedValueOnce(ok(HOURS))
+    post.mockResolvedValueOnce(ok(HOURS, 'ok_set', 'Setări salvate'))
+    open()
+    await screen.findByText('Luni')
+    fireEvent.change(sel('Luni: De la'), { target: { value: '10' } })
+    fireEvent.click(screen.getByRole('button', { name: /Salvează programul/ }))
+    await screen.findByText('Setări salvate')
+    expect(post).toHaveBeenCalledWith('/settings/hours', { hours: { mon: [10, 18] }, was: { mon: [9, 18] } })
   })
 
   it('отказ проверки — текст сервера, таблица остаётся', async () => {

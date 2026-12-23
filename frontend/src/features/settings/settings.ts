@@ -91,6 +91,14 @@ export interface ServiceEntry {
   cat?: string
 }
 
+/** Тело записи: только тронутое. `was` — прежние значения тронутых полей, у удалённой — вся строка. */
+export interface ServicesForm {
+  services: Record<string, Partial<ServiceEntry>>
+  new: Omit<ServiceEntry, 'id'>[]
+  removed: string[]
+  was: Record<string, Partial<ServiceEntry>>
+}
+
 export interface ServicesData {
   /** ВСЕ услуги профиля, и строки «только plan» тоже: экран показывает вид агенды */
   services: ServiceEntry[]
@@ -731,8 +739,8 @@ export const settings = {
   services: (signal?: AbortSignal): Promise<ApiResult<ServicesData>> =>
     api.get<ServicesData>('/settings/services', signal ? { signal } : {}),
   /** Вид агенды (`scope: "agenda"`): строки «только plan», которых нет в теле, сервер переносит как есть. */
-  servicesSave: (services: ServiceEntry[]): Promise<ApiResult<ServicesData>> =>
-    api.post<ServicesData>('/settings/services', { services, scope: 'agenda' }),
+  servicesSave: (form: ServicesForm): Promise<ApiResult<ServicesData>> =>
+    api.post<ServicesData>('/settings/services', { ...form, scope: 'agenda' }),
   templates: (signal?: AbortSignal): Promise<ApiResult<TemplatesData>> =>
     api.get<TemplatesData>('/settings/templates', signal ? { signal } : {}),
   templatesSave: (templates: TemplatesForm): Promise<ApiResult<TemplatesData>> =>
@@ -795,6 +803,7 @@ export const settings = {
     api.get<FaqData>('/settings/faq', signal ? { signal } : {}),
   hours: (signal?: AbortSignal): Promise<ApiResult<HoursData>> =>
     api.get<HoursData>('/settings/hours', signal ? { signal } : {}),
-  hoursSave: (hours: Record<string, DayHours>): Promise<ApiResult<HoursData>> =>
-    api.post<HoursData>('/settings/hours', { hours }),
+  /** Только тронутые дни; `was` — какими экран их видел. */
+  hoursSave: (hours: Record<string, DayHours>, was: Record<string, DayHours>): Promise<ApiResult<HoursData>> =>
+    api.post<HoursData>('/settings/hours', { hours, was }),
 }
