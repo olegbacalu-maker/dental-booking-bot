@@ -435,6 +435,7 @@ SUITES = [
     ("Аналитика: готовые периоды по дню клиники", test_stats_api.suite_presets),
     ("Аналитика: цена словами клиники", test_stats_api.suite_price_text),
     ("Аналитика: загрузка дня — одно число", test_stats_api.suite_occupancy),
+    ("Аналитика: полный месяц — с прошлым месяцем", test_stats_api.suite_whole_month),
     ("Аналитика: React-экран и право", test_stats_api.suite_switch),
     ("Бот удалён: ни следа на экранах, данные целы", test_admin.suite_bot_ui),
     ("Карточка пациента", test_admin.suite_patient_card),

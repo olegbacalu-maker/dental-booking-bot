@@ -301,6 +301,26 @@ def suite_occupancy(res: Result) -> None:
         res.ok("его записи загрузку остальных не поднимают", a2 < a, (a, a2))
 
 
+def suite_whole_month(res: Result) -> None:
+    """Полный месяц сравнивается с предыдущим календарным месяцем, а не с куском той же длины."""
+    with Clock(datetime(2026, 11, 11, 12, 0, tzinfo=TZ)), Server() as s:
+        c = Client(s.url).login()
+        # сентябрь: 1-е и 30-е; кусок в 31 день перед октябрём начался бы с 31 августа
+        for i, d in enumerate(("2026-08-31", "2026-09-01", "2026-09-30", "2026-10-05")):
+            add_appt(c, d, "10:00", f"Luna {i}", f"06900006{i}")
+
+        def cmp(a: str, b: str) -> tuple:
+            k = next(x for x in _j(c.get(f"/api/stats?from={a}&to={b}"))["data"]["board"]["kpis"]
+                     if x["key"] == "programari")
+            return k["value"], k["prev"], k["trend"]["label"]
+
+        res.check("октябрь — с сентябрём целиком", cmp("2026-10-01", "2026-10-31"),
+                  (1, "2", "față de luna precedentă"))
+        res.check("30 дней не с первого числа — не «месяц», а число дней", cmp("2026-10-13", "2026-11-11"),
+                  (0, "2", "față de precedentele 30 zile"))
+        res.check("неделя — как была", cmp("2026-10-05", "2026-10-11")[2], "față de săptămâna trecută")
+
+
 def suite_switch(res: Result) -> None:
     """Страница — узел React; право PERM_MONEY."""
     s = Server(env={"ADMIN_KEY": ""})
