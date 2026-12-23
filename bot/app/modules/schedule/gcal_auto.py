@@ -430,6 +430,8 @@ async def undo(key: str) -> tuple[str, dict | None]:
                 cards += 1
         # событие, чья дата прошла, в список не попадает — его запись остаётся
         kept = max(0, max(len(rows), int(rec.get("n") or 0)) - removed - unlinked)
+        if not removed and not unlinked:
+            return "gc_a_undo_none", {"removed": 0, "unlinked": 0, "kept": kept, "cards": 0}
         rec["undone"] = {"at": db._utcnow_iso(), "removed": removed, "unlinked": unlinked, "kept": kept,
                          "cards": cards}
         await _save_moves(recs)

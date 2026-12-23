@@ -564,6 +564,7 @@ MSG_BANNER = {
     "gc_a_auto_off": ("ok", "Mutarea automată este oprită"),
     "gc_a_auto_no": ("err", "Mutarea automată pornește doar cu contul Google conectat și verificarea în lucru"),
     "gc_a_undone": ("ok", "Mutarea a fost anulată"),
+    "gc_a_undo_none": ("warn", "Nimic de anulat: programările au fost schimbate între timp și rămân în jurnal"),
     "gc_a_undo_gone": ("err", "Această mutare nu mai poate fi anulată"),
     "gc_a_sms_on": ("ok", "Programările mutate din Google vor primi SMS de reamintire"),
     "gc_a_sms_off": ("ok", "Pentru programările mutate din Google nu se trimit SMS"),

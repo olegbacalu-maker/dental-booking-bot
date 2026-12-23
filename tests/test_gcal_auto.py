@@ -555,6 +555,24 @@ def suite_family(res: Result) -> None:
                        sql(s, "SELECT COUNT(*) FROM patients WHERE name LIKE 'Lungu %'")[0][0]), (2, 1))
 
 
+def suite_undo_none(res: Result) -> None:
+    """Снимать нечего: ответ говорит, что всё осталось, и мутация не числится отменённой."""
+    with _box(res, "нечего снимать", [gev("z1", 3, "10:00", 30, "Rotaru Ana 079555111 Dr. Trei")]) as (g, s, c):
+        key = _j(run(c, preview(c)))["data"]["batch"]["key"]
+        aid = appts(s, "Rotaru Ana")[0][0]
+        c.post_json(f"/api/schedule/appointments/{aid}/comment", {"comment": "vine cu mama"})
+        r = c.post_json("/api/gcal/moves/undo", {"key": key})
+        res.check("ответ — предупреждение, не «anulată»", (r.status, r.msg, _j(r).get("tone")),
+                  (200, "gc_a_undo_none", "warn"))
+        res.check("запись на месте, в истории мутация не отменена",
+                  (len(appts(s, "Rotaru Ana")), listing(c)["automove"]["moves"][0]["undone"]), (1, None))
+        c.post_json(f"/api/schedule/appointments/{aid}/comment",
+                    {"comment": "Google: Rotaru Ana 079555111 Dr. Trei"})
+        r = c.post_json("/api/gcal/moves/undo", {"key": key})
+        res.check("запись снова как после переноса — отмена проходит", (r.msg, appts(s, "Rotaru Ana")),
+                  ("gc_a_undone", []))
+
+
 def suite_follow_whole(res: Result) -> None:
     """«Mută și programarea» — час и длина вместе: отказ не оставляет визит на полпути."""
     with _box(res, "следом", [gev("f1", 3, "10:00", 30, "Rotaru Ana 079555111 Dr. Trei")]) as (g, s, c):

@@ -279,6 +279,7 @@ SUITES = [
     ("Google Calendar: отмена мутации — только нетронутое", test_gcal_auto.suite_undo),
     ("Google Calendar: отмена мутации — привязанная запись остаётся", test_gcal_auto.suite_undo_linked),
     ("Google Calendar: двое новых с одним номером — второй ждёт человека", test_gcal_auto.suite_family),
+    ("Google Calendar: отмена, когда снимать нечего, — честный ответ", test_gcal_auto.suite_undo_none),
     ("Google Calendar: «Mută și programarea» — час и длина вместе", test_gcal_auto.suite_follow_whole),
     ("Google Calendar: повторное подключение не выключает автоперенос", test_gcal_auto.suite_reconnect),
     ("Google Calendar: изменилось в Google — «Mută și programarea», «Anulează», «Lasă cum e»",
