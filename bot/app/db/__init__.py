@@ -130,8 +130,8 @@ from .erasure import (
 )
 from .registre import (
     SAN_TABLES, SAN_KINDS, san_items, san_item, _san_insert_id, san_item_save, san_insert, san_close,
-    san_delete, san_row, san_rows, san_open, san_fixed_ids, san_lamp_minutes, san_last_clean,
-    san_last_cycle, _SAN_COLS, _SAN_CLOSE, _SAN_WHEN, _san_table,
+    san_delete, san_row, san_rows, san_open, san_bio_wait, san_fixed_ids, san_lamp_minutes, san_last_clean,
+    san_last_cycle, _san_fixed, _SAN_COLS, _SAN_CLOSE, _SAN_WHEN, _san_table,
 )
 from .lab import (
     LAB_OPEN, LAB_CLOSED, LAB_STATUSES, _LAB_COLS, _ORDER_COLS, _HEAD_COLS, _ITEM_COLS, _js,

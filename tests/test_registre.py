@@ -221,6 +221,61 @@ def suite_flow(res: Result) -> None:
         res.check("без входа — 401", Client(s.url).get(API).status, 401)
 
 
+def _cycle(c: Client, clock: Clock, ster: int, at: datetime, bio: str) -> int:
+    """Закрытый цикл: пуск в `at`, конец через 45 минут."""
+    clock.set(at)
+    c.post_json("/api/registre/257", {"ster_id": ster, "program": 0, "doer": "Maria Lungu",
+                                      "arts": [{"name": "Instrumentar", "qty": 12, "pack": "Pungă"}]})
+    cid = _model(c)["sters"][0]["running"]["id"]
+    clock.set(at + timedelta(minutes=45))
+    r = c.post_json(f"{API}/257/{cid}/finish", {"chem": "ok", "term": "ok", "bio": bio, "doer": "Maria Lungu"})
+    if r.msg != "ok_san_finish":
+        raise AssertionError(f"цикл не закрыт: {r.status} {r.body[:200]}")
+    return cid
+
+
+def suite_fix_chain(res: Result) -> None:
+    """Исправление исправления: удалили среднее — неверная исходная не оживает; удалили последнее — свободна."""
+    with Clock(AT) as clock, Server(env=NO_KEY) as s:
+        boss, ana, _ = _team(s)
+        items = _catalog(boss)
+        a = _cycle(ana, clock, items["ster"][0]["id"], AT, "")
+        lamp, room = items["lamp"][0]["id"], items["room"][0]["id"]
+        ana.post_json(f"{API}/501", {"lamp_id": lamp, "cond": "fara", "doer": "Maria Lungu"})
+        u = _model(ana)["lamps"][0]["on"]["id"]
+        clock.set(AT + timedelta(minutes=45 + 180))
+        ana.post_json(f"{API}/501/{u}/off", {})
+        ana.post_json(f"{API}/502", {"room_id": room, "solution": "Septodor", "doer": "Ion Cebotari"})
+        k = _model(ana)["rows"]["502"][0]["id"]
+
+        def chain(reg: str, first: int, *bodies) -> list:
+            ids = [first]
+            for b in bodies:
+                r = ana.post_json(f"{API}/{reg}/{ids[-1]}/fix", {"why": "greșit", **b})
+                if r.msg != "ok_san_fix":
+                    raise AssertionError(f"{reg}: исправление отвергнуто {r.body[:200]}")
+                ids.append(_model(ana)["rows"][reg][-1]["id"])
+            return ids
+
+        def live(reg: str) -> list:
+            return [x["id"] for x in _model(ana)["rows"][reg] if not x["fixed_by"]]
+        c3 = chain("257", a, {"temp": "121"}, {"temp": "134"})
+        u3 = chain("501", u, {"minutes": 120}, {"minutes": 60})
+        k3 = chain("502", k, {"solution": "Clor"}, {"solution": "Clorantoin"})
+        for reg, ids in (("257", c3), ("501", u3), ("502", k3)):
+            res.check(f"{reg}: удалено среднее — ok", boss.post_json(f"{API}/{reg}/{ids[1]}/delete", {}).msg, "ok_san_del")
+        res.check("действует только последнее исправление", (live("257"), live("501"), live("502")), ([c3[2]], [u3[2]], [k3[2]]))
+        res.check("исходная зачёркнута последним", _model(ana)["rows"]["257"][0]["fixed_by"], c3[2])
+        res.check("исходную второй раз не исправить", ana.post_json(f"{API}/257/{a}/fix", {"why": "x"}).msg, "san_fixed")
+        m = _model(ana)
+        res.check("часы лампы — по последнему исправлению: 60 + 1", m["lamps"][0]["used"], 61)
+        res.check("проверки ждёт одна уборка", [w["id"] for w in m["waiting"]], [k3[2]])
+        page = ana.get("/admin/registre/tipar/257?month=2026-11").body
+        res.check("на листе исходная зачёркнута", f"corectată prin nr. {c3[2]}" in page, True)
+        boss.post_json(f"{API}/257/{c3[2]}/delete", {})
+        res.check("удалено и последнее — исходная свободна", live("257"), [a])
+
+
 def suite_rights(res: Result) -> None:
     """Меню у всех вошедших; каталог и удаление — только директор."""
     with Clock(AT), Server(env=NO_KEY) as s:

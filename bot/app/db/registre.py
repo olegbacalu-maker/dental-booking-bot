@@ -148,30 +148,41 @@ async def san_rows(reg: str, since: str, until: str) -> list:
                         "ORDER BY id", since, until)
 
 
+def _san_fixed(t: str) -> str:
+    """Пары (исправленная, живое исправление); удалённое звено цепочки пропускается — исходную держит следующее за ним."""
+    return (f"WITH RECURSIVE fx(old, by) AS (SELECT fixes, id FROM {t} WHERE fixes IS NOT NULL AND deleted_at IS NULL "
+            f"UNION SELECT m.fixes, fx.by FROM fx JOIN {t} m ON m.id = fx.old "
+            "WHERE m.deleted_at IS NOT NULL AND m.fixes IS NOT NULL) ")
+
+
 async def san_open(reg: str) -> list:
     """Открытые записи: идущие циклы, включённые лампы, уборки без проверки."""
     t = _san_table(reg)
     lock = {"san_cycles": "ended_at", "san_uv": "off_at", "san_cleanings": "sup_at"}[t]
-    return await _fetch(f"SELECT * FROM {t} WHERE deleted_at IS NULL AND {lock} IS NULL "
-                        f"AND id NOT IN (SELECT fixes FROM {t} WHERE fixes IS NOT NULL "
-                        "AND deleted_at IS NULL) ORDER BY id")
+    return await _fetch(_san_fixed(t) + f"SELECT * FROM {t} WHERE deleted_at IS NULL AND {lock} IS NULL "
+                        "AND id NOT IN (SELECT old FROM fx) ORDER BY id")
+
+
+async def san_bio_wait() -> list:
+    """Циклы, чей биотест ждёт результата, — за всё время."""
+    return await _fetch(_san_fixed("san_cycles") + "SELECT * FROM san_cycles WHERE bio = 'wait' AND deleted_at IS NULL "
+                        "AND id NOT IN (SELECT old FROM fx) ORDER BY id")
 
 
 async def san_fixed_ids(reg: str) -> dict:
     """{id исправленной: id исправления} — живые исправления журнала."""
     t = _san_table(reg)
-    rows = await _fetch(f"SELECT id, fixes FROM {t} WHERE fixes IS NOT NULL AND deleted_at IS NULL")
-    return {int(r["fixes"]): int(r["id"]) for r in rows}
+    rows = await _fetch(_san_fixed(t) + "SELECT old, by FROM fx ORDER BY by")
+    return {int(r["old"]): int(r["by"]) for r in rows}
 
 
 async def san_lamp_minutes(lamp_id: int, since: str) -> int:
     """Минуты работы лампы с момента `since` (UTC ISO) по закрытым сеансам —
     исправленные считаются по исправлению, удалённые не считаются."""
     v = await _fetchval(
-        """SELECT COALESCE(SUM(minutes), 0) FROM san_uv
+        _san_fixed("san_uv") + """SELECT COALESCE(SUM(minutes), 0) FROM san_uv
             WHERE lamp_id = ? AND on_at >= ? AND off_at IS NOT NULL AND deleted_at IS NULL
-              AND id NOT IN (SELECT fixes FROM san_uv WHERE fixes IS NOT NULL
-                             AND deleted_at IS NULL)""", lamp_id, since)
+              AND id NOT IN (SELECT old FROM fx)""", lamp_id, since)
     return int(v or 0)
 
 
