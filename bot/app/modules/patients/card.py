@@ -101,7 +101,6 @@ PDF_MIME = {"application/pdf"}
 # красное. Баннер «Date invalide» без этого заставлял искать ошибку перебором
 BAD_FIELD = {"bad_card": "name", "bad_bd": "birth_date", "bad_idnp": "idnp"}
 
-# Подписи полей профиля для отказа «запись изменилась» — теми же словами, что в форме фиши
 PROFILE_LABEL = {"name": "Nume", "phone": "Telefon", "birth_date": "Data nașterii", "gender": "Gen",
                  "idnp": "IDNP", "email": "E-mail", "address": "Adresă", "insurance": "Asigurare",
                  "primary_doctor": "Medic curant", "file_no": "Nr. dosar", "notes": "Notițe interne",

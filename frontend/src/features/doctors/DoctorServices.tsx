@@ -15,10 +15,7 @@ interface Props {
   onFail: (e: unknown) => void
 }
 
-/**
- * Галочки услуг врача. Правило «услуга не остаётся без активного врача» живёт
- * на сервере (_set_services) — здесь только выбор и отправка.
- */
+/** Галочки услуг врача; «услуга не остаётся без активного врача» держит сервер (`_set_services`). */
 export function DoctorServices({ dk, services, touched, onTouch, onSaved, onFail }: Props) {
   const on = (s: ServiceRow) => touched[s.id] ?? s.checked
   const [saving, setSaving] = useState(false)
