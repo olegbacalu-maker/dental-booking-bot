@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useBlocker } from 'react-router'
 import { AppLink } from '../../components/AppLink'
 import { ask } from '../../components/confirm'
 import { Avatar } from '../../components/Avatar'
@@ -7,10 +8,11 @@ import { LoadFailed } from '../../components/LoadFailed'
 import { Toast, type ToastState } from '../../components/Toast'
 import { defaultNavigate } from '../../hooks/useLoad'
 import { useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
+import { useUnsavedPage } from '../../hooks/useUnsavedPage'
 import { asApiError, type ApiResult } from '../../services/api'
 import { DoctorGoogle } from './DoctorGoogle'
 import { DoctorPhoto } from './DoctorPhoto'
-import { DoctorProfileForm } from './DoctorProfileForm'
+import { DoctorProfileForm, profileDirty, type ProfileEdits } from './DoctorProfileForm'
 import { DoctorServices } from './DoctorServices'
 import { DoctorWeek } from './DoctorWeek'
 import { doctors, type DoctorCard, type ServiceRow } from './doctors'
@@ -34,6 +36,9 @@ const T = {
   statsLink: 'Statistica întregii clinici',
   notFound: 'Medicul nu există sau a fost șters din profilul clinicii.',
   offline: 'Programul nu răspunde. Reîncercați.',
+  unsaved: 'Fișa medicului are modificări nesalvate.',
+  leaveAsk: 'Părăsiți pagina fără să le salvați?',
+  leave: 'Părăsește',
 } as const
 
 /** Пока браузер Windows не вернулся со входа врача: окно программы о нём само не узнаёт. */
@@ -44,11 +49,17 @@ interface Props {
   navigate?: (url: string) => void
 }
 
+/** Несохранённое карточки. Врач назван: правка не должна лечь в карточку другого. */
+interface Draft { dk: string; edits: ProfileEdits; touched: Record<string, boolean> }
+
 /** Данные экрана грузит роутер, App.tsx › LOADS. */
 export const loadDoctorCard: RouteLoad<DoctorCard> = (signal, params) => doctors.card(params.dk ?? '', signal)
 
 export function DoctorCardScreen({ dk, navigate = defaultNavigate }: Props) {
-  const { state, retry, replace, leaveIfSignedOut } = useRouteLoad<DoctorCard>(navigate)
+  const { state, reloading, retry, replace, leaveIfSignedOut } = useRouteLoad<DoctorCard>(navigate, { keep: true })
+  const [own, setOwn] = useState<Draft>({ dk, edits: {}, touched: {} })
+  const draft: Draft = own.dk === dk ? own : { dk, edits: {}, touched: {} }
+  const edit = (patch: Partial<Draft>) => setOwn((d) => ({ dk, edits: {}, touched: {}, ...(d.dk === dk ? d : {}), ...patch }))
   const [toast, setToast] = useState<ToastState | null>(null)
   const [busy, setBusy] = useState(false)
   const closeToast = useCallback(() => setToast(null), [])
@@ -57,6 +68,18 @@ export function DoctorCardScreen({ dk, navigate = defaultNavigate }: Props) {
   /* Блок Google живёт внутри модели карточки: ответ команды и опрос подменяют только его, а формы
      карточки читают модель один раз при монтировании и правок не теряют. */
   const card0 = state.status === 'ready' ? state.data : null
+  const dirty = card0 !== null && (profileDirty(card0, draft.edits)
+    || card0.services.some((s) => (draft.touched[s.id] ?? s.checked) !== s.checked))
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname)
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return
+    if (!dirty) { blocker.proceed(); return }
+    void ask({ text: `${T.unsaved} ${T.leaveAsk}`, ok: T.leave, danger: true }).then((yes) => {
+      if (yes) blocker.proceed()
+      else blocker.reset()
+    })
+  }, [blocker, dirty])
+  useUnsavedPage(dirty ? T.unsaved : null)
   const latest = useRef(card0)
   useLayoutEffect(() => { latest.current = card0 })
   const putView = useCallback((v: GdocView | null) => {
@@ -174,11 +197,16 @@ export function DoctorCardScreen({ dk, navigate = defaultNavigate }: Props) {
   }
   const onServices = (services: ServiceRow[], r: ApiResult<unknown>) => {
     replace({ ...card, services })
+    edit({ touched: {} })
     said(r)
   }
   const onSaved = (r: ApiResult<DoctorCard>) => {
     replace(r.data)
     said(r)
+  }
+  const onProfile = (r: ApiResult<DoctorCard>) => {
+    edit({ edits: {} })
+    onSaved(r)
   }
   const g = card.google ?? null
   async function connect() {
@@ -225,7 +253,8 @@ export function DoctorCardScreen({ dk, navigate = defaultNavigate }: Props) {
           ) : null}
           <div className="fcard">
             <h3>{T.contact}</h3>
-            <DoctorProfileForm card={card} onSaved={onSaved} onFail={fail} />
+            <DoctorProfileForm card={card} edits={draft.edits} onEdit={(p) => edit({ edits: { ...draft.edits, ...p } })}
+              onProfile={onProfile} onSaved={onSaved} onFail={fail} />
             <p className="hint" style={{ margin: '8px 0 0' }}>
               {T.hintA}{T.hintB}<b>{card.future}</b>).
             </p>
@@ -234,15 +263,16 @@ export function DoctorCardScreen({ dk, navigate = defaultNavigate }: Props) {
         <div className="fcol-c">
           <DoctorWeek dk={dk} week={card.week} today={card.today}
             actions={card.actions} noteActions={card.note_actions}
-            busy={busy} onStatus={onStatus} />
+            busy={busy || reloading} onStatus={onStatus} />
         </div>
         <div className="fcol-r">
           <div className="fcard">
             <h3>{T.services}</h3>
             <DoctorServices
-              key={card.services.map((s) => `${s.id}:${s.checked ? 1 : 0}`).join(',')}
               dk={dk}
               services={card.services}
+              touched={draft.touched}
+              onTouch={(id, on) => edit({ touched: { ...draft.touched, [id]: on } })}
               onSaved={onServices}
               onFail={fail}
             />

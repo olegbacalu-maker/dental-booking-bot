@@ -1,11 +1,14 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryRouter } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
 import type { ApiResult } from '../../services/api'
 import { ApiError } from '../../types/api'
 import type { DoctorCard } from './doctors'
 import type { GdocView } from './gdoc'
 import { GDOC_WORDS } from '../../test/gdocFixture'
 import { openScreen } from '../../test/openScreen'
+import { screenRoute } from '../../hooks/useRouteLoad'
 import { DoctorCardScreen, loadDoctorCard } from './DoctorCardScreen'
 import { ConfirmHost } from '../../components/ConfirmHost'
 
@@ -174,7 +177,7 @@ describe('DoctorCardScreen', () => {
     fireEvent.click(screen.getByLabelText(/Igienizare/))
     fireEvent.click(screen.getByRole('button', { name: 'Salvează serviciile' }))
     expect(await screen.findByText('Serviciile medicului au fost actualizate')).toBeTruthy()
-    expect(post).toHaveBeenCalledWith('/doctors/d2/services', { services: ['consult', 'hygiene'] })
+    expect(post).toHaveBeenCalledWith('/doctors/d2/services', { services: ['consult', 'hygiene'], touched: ['hygiene'] })
     expect(screen.getByText('2 medici')).toBeTruthy()
   })
 
@@ -281,6 +284,101 @@ describe('DoctorCardScreen', () => {
     await screen.findByText('Chirurgie')
     fireEvent.click(screen.getByRole('button', { name: /Redeschide/ }))
     expect(post).not.toHaveBeenCalled()
+  })
+
+  const reopen = async () => {
+    fireEvent.click(screen.getByRole('button', { name: /A venit/ }))
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2))
+  }
+
+  it('исход визита не стирает набранное: поля и галочки целы, нетронутое — свежее', async () => {
+    get.mockResolvedValueOnce(ok(CARD))
+    get.mockResolvedValueOnce(ok({ ...CARD, phone: '202', services: [...CARD.services,
+      { id: 'nou', name: 'Serviciu nou', checked: true, note: 'toți medicii' }] }))
+    post.mockResolvedValue(ok(null))
+    open('d2')
+    await screen.findByText('Chirurgie')
+    fireEvent.change(input('Nume'), { target: { value: 'Dr. Scris' } })
+    fireEvent.click(screen.getByLabelText(/Igienizare/))
+    await reopen()
+    await screen.findByText('Serviciu nou')
+    expect(input('Nume').value).toBe('Dr. Scris')
+    expect(input('Telefon intern').value).toBe('202')
+    expect((screen.getByLabelText(/Igienizare/) as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('перечитать не вышло: «Reîncearcă» возвращает карточку с набранным', async () => {
+    get.mockResolvedValueOnce(ok(CARD))
+    get.mockRejectedValueOnce(new ApiError({ kind: 'network', detail: '' }, 'n'))
+    get.mockResolvedValueOnce(ok(CARD))
+    post.mockResolvedValue(ok(null))
+    open('d2')
+    await screen.findByText('Chirurgie')
+    fireEvent.change(input('Nume'), { target: { value: 'Dr. Scris' } })
+    await reopen()
+    fireEvent.click(await screen.findByRole('button', { name: /Reîncearcă/ }))
+    await screen.findByText('Chirurgie')
+    expect(input('Nume').value).toBe('Dr. Scris')
+  })
+
+  describe('несохранённое', () => {
+    const show = async () => {
+      get.mockResolvedValue(ok(CARD))
+      const router = createMemoryRouter([
+        screenRoute('/admin/doctor-card/:dk', <DoctorCardScreen dk="d2" />, loadDoctorCard),
+        { path: '/admin/medici', element: <p>lista</p> },
+      ], { initialEntries: ['/admin/doctor-card/d2'] })
+      render(<RouterProvider router={router} />)
+      await screen.findByText('Chirurgie')
+      return router
+    }
+    const unload = () => {
+      const e = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(e)
+      return e.defaultPrevented
+    }
+
+    it('поле изменено — уход по меню спрашивает; «нет» оставляет, «да» уводит', async () => {
+      const sure = vi.spyOn(window, 'confirm').mockReturnValue(false)
+      const router = await show()
+      fireEvent.change(input('Specializare'), { target: { value: 'Ortodonție' } })
+      expect(unload()).toBe(true)
+      fireEvent.click(screen.getByRole('link', { name: /Toți medicii/ }))
+      await waitFor(() => expect(sure).toHaveBeenCalledTimes(1))
+      expect(sure.mock.calls[0]?.[0]).toContain('Fișa medicului are modificări nesalvate.')
+      expect(router.state.location.pathname).toBe('/admin/doctor-card/d2')
+      expect(input('Specializare').value).toBe('Ortodonție')
+      sure.mockReturnValue(true)
+      fireEvent.click(screen.getByRole('link', { name: /Toți medicii/ }))
+      expect(await screen.findByText('lista')).toBeTruthy()
+      sure.mockRestore()
+    })
+
+    it('галочка услуги — тоже правка', async () => {
+      await show()
+      fireEvent.click(screen.getByLabelText(/Igienizare/))
+      expect(unload()).toBe(true)
+      fireEvent.click(screen.getByLabelText(/Igienizare/))
+      expect(unload()).toBe(false)
+    })
+
+    it('чистая карточка, возвращённое поле и записанное — без вопроса', async () => {
+      const sure = vi.spyOn(window, 'confirm').mockReturnValue(false)
+      await show()
+      fireEvent.change(input('Nume'), { target: { value: 'X' } })
+      fireEvent.change(input('Nume'), { target: { value: CARD.name } })
+      fireEvent.click(screen.getByRole('button', { name: 'Adaugă cabinet' }))
+      expect(unload()).toBe(false)
+      fireEvent.change(input('Nume'), { target: { value: 'Dr. Nou' } })
+      post.mockResolvedValueOnce(ok({ ...CARD, name: 'Dr. Nou' }, 'ok_med', 'salvat'))
+      fireEvent.click(screen.getByRole('button', { name: 'Salvează' }))
+      await screen.findByText('salvat')
+      expect(unload()).toBe(false)
+      fireEvent.click(screen.getByRole('link', { name: /Toți medicii/ }))
+      expect(await screen.findByText('lista')).toBeTruthy()
+      expect(sure).not.toHaveBeenCalled()
+      sure.mockRestore()
+    })
   })
 
   it('401 при сохранении — на вход', async () => {

@@ -144,9 +144,10 @@ export const doctors = {
     api.post<DoctorCard>(`/doctors/${encodeURIComponent(dk)}`, profile),
   setParallel: (dk: string, on: boolean): Promise<ApiResult<DoctorCard>> =>
     api.post<DoctorCard>(`/doctors/${encodeURIComponent(dk)}/parallel`, { on }),
-  setServices: (dk: string, ids: string[]): Promise<ApiResult<{ services: ServiceRow[] }>> =>
+  /** `touched` — чьи галочки меняли: услугу, которой экран не показывал, сервер не тронет. */
+  setServices: (dk: string, ids: string[], touched: string[]): Promise<ApiResult<{ services: ServiceRow[] }>> =>
     api.post<{ services: ServiceRow[] }>(`/doctors/${encodeURIComponent(dk)}/services`, {
-      services: ids,
+      services: ids, touched,
     }),
   uploadPhoto: (dk: string, file: File): Promise<ApiResult<{ photo: string }>> => {
     const form = new FormData()
