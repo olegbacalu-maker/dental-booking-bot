@@ -6,6 +6,7 @@ import { createBrowserRouter } from 'react-router'
 import { App, appHydration, appRoutes } from './app/App'
 import { installShellBridge } from './app/bridge'
 import { readNode } from './app/doc'
+import { freshenOnLeave } from './app/leave'
 import './app/app.css'
 
 const host = document.getElementById('root')
@@ -25,6 +26,7 @@ if (!host) {
   // Окно оболочки Tauri: меню, клавиши и «Despre» — только при
   // `window.dpShell`; в браузере (второй ПК, телефон) эта строка ничего не делает.
   installShellBridge(router, node.shell)
+  freshenOnLeave()
   createRoot(host).render(
     <StrictMode>
       <App router={router} />
