@@ -14,9 +14,6 @@ from .. import engine as eng
 
 PRICE_MAX = 1_000_000
 
-# пробел, неразрывный пробел или точка между цифрами перед ровно тремя цифрами —
-# разделитель тысяч («1 200», «9.000»), а не граница двух чисел
-_THOUSANDS = re.compile(r"(?<=\d)[   .](?=\d{3}(?!\d))")
 # одна сумма: число и, может быть, название валюты — и больше ничего
 _EXACT = re.compile(r"(\d+)\s*(?:mdl|lei|leu|l|лей|леев|лея)?\.?", re.IGNORECASE)
 
@@ -29,7 +26,7 @@ def parse(raw) -> tuple[int | None, str]:
     text = " ".join(str(raw or "").split())
     if not text:
         return None, ""
-    m = _EXACT.fullmatch(_THOUSANDS.sub("", text))
+    m = _EXACT.fullmatch(eng.THOUSANDS.sub("", text))
     if m and int(m.group(1)) <= PRICE_MAX:
         return int(m.group(1)), ""
     return None, text

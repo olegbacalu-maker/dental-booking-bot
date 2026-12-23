@@ -2,7 +2,7 @@
 import json
 from datetime import date, datetime, timedelta
 
-from harness import TZ, Client, Clock, Result, Server, add_appt, appt_id, clinic_today
+from harness import TZ, Client, Clock, Result, Server, add_appt, appt_id, clinic_today, panel_live
 
 
 
@@ -261,6 +261,21 @@ def suite_presets(res: Result) -> None:
                   presets(c)["luna_trecuta"], ("2028-02-01", "2028-02-29"))
         res.ok("сегодня берётся у клиники", date(2028, 3, 5).isoformat()
                == presets(c)["azi"][0], presets(c)["azi"])
+
+
+def suite_price_text(res: Result) -> None:
+    """Цена, как её пишет клиника, — в «Estimat» той же суммой; диапазон — серединой."""
+    with Server() as s:
+        c = Client(s.url).login()
+        add_appt(c, clinic_today().isoformat(), "09:00", "Pret Unu", "069000041")
+        for text, want in (("1200 MDL", "1 200 MDL"), ("1 200 MDL", "1 200 MDL"), ("1.200", "1 200 MDL"),
+                           ("1\u00a0200 lei", "1 200 MDL"), ("1200,00", "1 200 MDL"), ("1200.50 MDL", "1 200 MDL"),
+                           ("1200–1800 MDL", "1 500 MDL"), ("1 200–1 800", "1 500 MDL"),
+                           ("500 MDL (60 min)", "500 MDL"), ("30 min - 500 MDL", "500 MDL"),
+                           ("de la 500", "500 MDL"), ("gratuit", "0 MDL"), ("", "0 MDL")):
+            r = c.post_json("/api/tarife", {"services": {"consult": {"price": text}}})
+            got = _j(c.get("/api/stats"))["data"]
+            res.check(f"цена «{text}»", (r.status, got["board"]["money"]["estimated"]), (200, want))
 
 
 def suite_switch(res: Result) -> None:

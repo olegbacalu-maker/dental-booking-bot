@@ -170,11 +170,19 @@ def _read_service_cats(cfg: dict) -> None:
         SERVICE_CATS.append({"id": cid, "name": name})
 
 
+# пробел, неразрывный пробел или точка между цифрами перед ровно тремя цифрами —
+# разделитель тысяч («1 200», «9.000»), а не граница двух чисел
+THOUSANDS = re.compile(r"(?<=\d)[ \u00a0\u202f.](?=\d{3}(?!\d))")
+# не деньги: пояснение в скобках, копейки, длительность, проценты
+_NOT_PRICE = re.compile(r"\([^)]*\)|(?<=\d)[.,]\d{1,2}(?!\d)|\d+\s*(?:%|(?:min|minute|ore|oră|ora|h|zile|luni|ani)\b)",
+                        re.IGNORECASE)
+
+
 def _price_avg(price) -> int:
     """Средняя цена услуги в MDL из строки прайса ('1200–1800 MDL' → 1500)."""
     if isinstance(price, dict):
         price = price.get("ro", "")
-    nums = [int(n) for n in re.findall(r"\d+", str(price))]
+    nums = [int(n) for n in re.findall(r"\d+", _NOT_PRICE.sub(" ", THOUSANDS.sub("", str(price))))]
     return int(sum(nums) / len(nums)) if nums else 0
 
 
