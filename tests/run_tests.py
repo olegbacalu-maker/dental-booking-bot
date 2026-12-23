@@ -305,6 +305,7 @@ SUITES = [
     ("Tauri: «мало SMS» по штукам — меню, экран и часы одним правилом", test_notices.suite_sms),
     ("Tauri: запуск вместе с Windows — галочка из реестра", test_notices.suite_autostart),
     ("Колокольчик: реестр поводов и две двери", test_notices_api.suite_registry),
+    ("Колокольчик: конец абонемента — день в заголовке", test_notices_api.suite_license_bell),
     ("Колокольчик: три роли, «прочитано» у каждого, 7 дней, 204", test_notices_api.suite_roles),
     ("Ce e nou: файл описаний и описание выпуска туда и обратно", test_noutati.suite_file),
     ("Ce e nou: описание выпуска — только простой текст", test_noutati.suite_parse),
