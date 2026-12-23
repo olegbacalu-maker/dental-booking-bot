@@ -259,6 +259,7 @@ SUITES = [
     ("Google врача: сверка — окно, разница по всей таблице, темп, отказы Google, пересборка, уход без права, "
      "архив", test_gcal_sync.suite),
     ("Google Calendar: загрузка файла, список, подсказки, меню", test_gcal.suite_load),
+    ("Google Calendar: второй файл не убирает события первого врача", test_gcal.suite_two_files),
     ("Google Calendar: перенос в журнал, «Leagă», «Nu muta», изменившееся", test_gcal.suite_move),
     ("Google Calendar: начало и длина окна — из конвертера", test_gcal.suite_round),
     ("Google Calendar: старт с шагом 5 минут", test_gcal.suite_after_grid),

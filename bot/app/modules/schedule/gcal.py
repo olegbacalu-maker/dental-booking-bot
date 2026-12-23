@@ -266,7 +266,16 @@ async def absorb(kind: str, name: str, items: list, present: set, *,
     olds = [r for r in await db.gcal_sources()
             if r["id"] in renamed and r["kind"] == kind and not ext_id and r["name"] not in names]
     for old in olds:
-        await db.gcal_source_merge(old["id"], sid)
+        # Переименованный календарь принёс свои события почти целиком, чужой — только общую встречу.
+        # Пропавшие не в счёт: их мог увести сюда прежний файл другого врача.
+        theirs = [r for r in await db.gcal_source_future(old["id"]) if r["gstatus"] != G_GONE]
+        shared = {r["id"] for r in theirs if r["ext_key"] in present}
+        if len(theirs) - len(shared) < max(1, len(shared)):
+            await db.gcal_source_merge(old["id"], sid)
+            continue
+        for rid, upd in updates:
+            if rid in shared:
+                upd["source_id"] = old["id"]
     for row in await db.gcal_source_future(sid):
         if row["ext_key"] in present or row["gstatus"] == G_GONE:
             continue

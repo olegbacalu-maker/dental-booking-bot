@@ -227,6 +227,39 @@ def suite_load(res: Result) -> None:
                    if x["title"].startswith("Balan")], ["gone"])
 
 
+def suite_two_files(res: Result) -> None:
+    """Два календаря врачей с одной общей встречей: файл второго не убирает события первого."""
+    def rusu(*uids):
+        return cal([ev(u, 3 + i, "09:00", 30, f"Rusu pacient {u}") for i, u in enumerate(uids)]
+                   + [ev("comun", 8, "13:00", 60, "Ședință comună")], "Dr. Rusu")
+    munt = cal([ev("m1", 3, "10:00", 30, "Munteanu pacient m1"), ev("comun", 8, "13:00", 60, "Ședință comună")],
+               "Dr. Munteanu")
+    with Server() as s:
+        c = Client(s.url).login()
+        def todo():
+            return sorted(x["title"] for x in rows(listing(c)))
+        everyone = ["Munteanu pacient m1", "Rusu pacient r1", "Rusu pacient r2", "Ședință comună"]
+        loaded(res, c, rusu("r1", "r2"), "календарь Rusu")
+        got = loaded(res, c, munt, "календарь Munteanu")
+        res.check("второй календарь никого не убрал", (got["gone"], todo()), (0, everyone))
+        res.check("источников два", sorted(x["name"] for x in listing(c)["sources"]), ["Dr. Munteanu", "Dr. Rusu"])
+        got = loaded(res, c, rusu("r1"), "календарь Rusu без r2")
+        res.check("пропало только событие самого Rusu", (got["gone"], todo()),
+                  (1, [x for x in everyone if x != "Rusu pacient r2"]))
+        # как оставляла 2.33.0: строки Rusu слиты в источник Munteanu и помечены пропавшими
+        con = sqlite3.connect(str(s.dir / "dental.db"))
+        con.execute("UPDATE gcal_events SET source_id = (SELECT id FROM gcal_sources WHERE name = 'Dr. Munteanu')")
+        con.execute("UPDATE gcal_events SET state = 'omis', why = 'gone', gstatus = 'gone' WHERE title LIKE 'Rusu%'")
+        con.commit()
+        con.close()
+        loaded(res, c, rusu("r1", "r2"), "Rusu заново")
+        res.check("файл Rusu ещё раз возвращает его события, Munteanu на месте", todo(), everyone)
+        loaded(res, c, munt, "Munteanu заново")
+        res.check("и следующий файл Munteanu их не забирает", todo(), everyone)
+
+
+
+
 def suite_move(res: Result) -> None:
     with Server() as s:
         c = Client(s.url).login()
