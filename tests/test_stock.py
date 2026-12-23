@@ -25,6 +25,7 @@ sys.path.insert(0, str(BOT))
 from app import db as appdb  # noqa: E402
 from app.core import stock as cs  # noqa: E402
 from app.core import stock_import as si  # noqa: E402
+from app.core import xlsx  # noqa: E402
 
 # суббота 14.11.2026: тестовый файл склада считает сроки «expiră» от этого дня
 AT = datetime(2026, 11, 14, 10, 0, tzinfo=TZ)
@@ -575,6 +576,29 @@ def suite_rights(res: Result) -> None:
 
 # ---------- импорт ----------
 
+def _import_prices(res: Result, c: Client) -> None:
+    """Цена текстом — по правилу денег, непонятная — строка с причиной; число и количества — как были."""
+    def check(prices: list, name: str = "p.xlsx", qty="1.800") -> list:
+        head = ["Denumire", "UM", "Stoc", "Preț"]
+        rows = [[f"Material {i}", "buc", qty, p] for i, p in enumerate(prices)]
+        blob = xlsx.book(head, rows) if name.endswith("xlsx") else "\n".join(
+            ";".join(str(x) for x in r) for r in (head, *rows)).encode()
+        return _j(_upload(c, "/api/stock/import/check", blob, name))["data"]["rows"]
+    typed = ["1.800", "1 800", "1\u00a0800", "1.800,50", "1 800,50", "1.234.567", "1'800", "12,50", "12.5", "1800", ",5"]
+    want = [180000, 180000, 180000, 180050, 180050, 123456700, 180000, 1250, 1250, 180000, 50]
+    rows = check(typed)
+    res.check("цена текстом: «1.800» — 1800 лей, «1.800,50» — с банями", [r.get("price_bani") for r in rows], want)
+    res.check("количество текстом «1.800» — по-прежнему 1,8", {r["qty_milli"] for r in rows}, {1800})
+    res.check("CSV — тем же правилом", [r.get("price_bani") for r in check(typed, "p.csv")], want)
+    vague = ["1,800", "12 50", "1.8000", "1800.500", "1.800.50", "0.800", "-5", "abc"]
+    rows = check(vague)
+    res.check("непонятная цена — строка с причиной, не догадка",
+              [(r["act"], r["err"], r["err_text"], r.get("price_bani")) for r in rows],
+              [("error", "price", "preț neclar — ex. 1800 sau 12,50", None)] * len(vague))
+    res.check("ячейка-число — как в файле: 1,125 не становится 1125",
+              [r.get("price_bani") for r in check([1.125, 1800, 12.3456, 0.8], qty=1.125)], [112.5, 180000, 1234.56, 80])
+
+
 def suite_import(res: Result) -> None:
     """Тестовый файл `stoc-catalog-si-rest.xlsx`: 54 новых, 1 повтор, 5 ошибок, 2 «похоже на…»;
     повторный файл — отказ; отмена — пока нет других движений."""
@@ -583,6 +607,7 @@ def suite_import(res: Result) -> None:
         c = Client(s.url).login()
         res.check("модель импорта: поля и потолки", (lambda d: (len(d["fields"]), d["limits"]["rows"], d["imports"]))(
             _get(c, "/api/stock/import")), (12, 2000, []))
+        _import_prices(res, c)
         r = _upload(c, "/api/stock/import/check", blob)
         d = _j(r)["data"]
         res.check("предпросмотр — сырые ячейки первых строк под шапкой",

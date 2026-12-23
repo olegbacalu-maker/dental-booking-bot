@@ -36,6 +36,10 @@ class Refuse(Exception):
         self.code = code
 
 
+class Num(str):
+    """Ячейка-число: те же цифры строкой; «1.125» отсюда — дробь, а набранное текстом бывает тысячей."""
+
+
 @dataclass
 class Sheet:
     name: str
@@ -319,9 +323,10 @@ def _cell(c, shared: list, fmt: _Formats, date1904: bool):
         elif s.isdigit() and int(s) in fmt.dates:
             val = _serial_moment(text, date1904) if fmt.moments else _serial_date(text, date1904)
         else:
-            val = _number(text)
+            val = Num(_number(text))
     if isinstance(val, str):
-        val = _clean(val.replace("_x000D_", ""))
+        num, val = isinstance(val, Num), _clean(val.replace("_x000D_", ""))
+        return Num(val) if num and val else val
     return val
 
 
