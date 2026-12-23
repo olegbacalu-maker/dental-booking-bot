@@ -1,5 +1,5 @@
 import { api, type ApiResult } from '../../../services/api'
-import type { TouchedBody } from '../../../utils/touched'
+import type { TouchedBody } from '../../../utils/draft'
 import type { ServiceOption } from './planService'
 import type { Sheet } from './print'
 

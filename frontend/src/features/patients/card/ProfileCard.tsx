@@ -6,7 +6,7 @@ import type { IconName } from '../../../components/icons'
 import { useFormTouched, type CardActions } from './actions'
 import { patientCard, type PatientCard, type ProfileForm } from './card'
 import { printHref } from './print'
-import { isTouched, overlay, rebase, staleOf, touch, touchedBody, UNTOUCHED, type Touched } from '../../../utils/touched'
+import { isTouched, overlay, rebase, staleOf, touch, touchedBody, UNTOUCHED, type Touched } from '../../../utils/draft'
 
 /* Правила (имя обязательно, дата не в будущем, IDNP из 13 цифр, чужой номер называется вслух) живут на сервере. */
 const T = {

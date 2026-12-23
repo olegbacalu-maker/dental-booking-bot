@@ -1,5 +1,5 @@
 import { api } from '../../services/api'
-import type { TouchedBody } from '../../utils/touched'
+import type { TouchedBody } from '../../utils/draft'
 import type { PlanFromTpl } from '../patients/card/card'
 import type { ServiceOption } from '../patients/card/planService'
 

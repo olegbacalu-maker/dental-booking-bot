@@ -4,7 +4,7 @@ import { Icon } from '../../../components/Icon'
 import type { CardActions } from './actions'
 import { patientCard, type Anamneza, type PatientCard } from './card'
 import { printHref } from './print'
-import { isTouched, overlay, rebase, staleOf, touch, touchedBody, UNTOUCHED, type Touched } from '../../../utils/touched'
+import { isTouched, overlay, rebase, staleOf, touch, touchedBody, UNTOUCHED, type Touched } from '../../../utils/draft'
 
 /* Свёрнутая секция показывает САМО содержимое: врач смотрит на неё перед анестезией и раскрывать не будет.
    Черновик — у экрана фиши: вкладки размонтируются, и галочки до «Salvează» пропадали бы молча. */

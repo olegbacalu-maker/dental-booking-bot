@@ -3,7 +3,7 @@ import type { OclSave } from '../../clinical/OcluziaRecord'
 import { Icon } from '../../../components/Icon'
 import type { CardActions } from './actions'
 import { patientCard, type Ocluzie, type PatientCard } from './card'
-import { isTouched, overlay, rebase, staleOf, touch, touchedBody, UNTOUCHED, type Touched } from '../../../utils/touched'
+import { isTouched, overlay, rebase, staleOf, touch, touchedBody, UNTOUCHED, type Touched } from '../../../utils/draft'
 
 /* Никаких норм: пусто = «не записано», а не «нет» и не «норма» — поэтому прикусы словами, а не галочкой.
    Черновик — у экрана фиши (`OcDraft`): вкладки размонтируются, и набранное пропадало бы. */

@@ -5,7 +5,7 @@ import { Icon } from '../../components/Icon'
 import { asApiError } from '../../services/api'
 import { mdl } from '../patients/card/card'
 import type { ApiError } from '../../types/api'
-import { staleOf } from '../../utils/touched'
+import { staleOf } from '../../utils/draft'
 import { visits, type VisitForm, type VisitPage } from './visits'
 
 /* Один дневник на два места; загрузка и запись — у владельца, черновик привязан к странице, с которой начат.

@@ -1,7 +1,7 @@
 import { AppLink } from '../../components/AppLink'
 import { Icon } from '../../components/Icon'
 import type { ApiError } from '../../types/api'
-import type { TouchedBody } from '../../utils/touched'
+import type { TouchedBody } from '../../utils/draft'
 import type { OdontogramOcluzie } from './chart'
 
 /* Прикус только для чтения: форме нужны словари фиши, а GET фиши — открытие («Fișa deschisă» по

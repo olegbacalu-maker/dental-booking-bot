@@ -1,5 +1,5 @@
 import { api } from '../../services/api'
-import type { TouchedBody } from '../../utils/touched'
+import type { TouchedBody } from '../../utils/draft'
 
 /* Формы ответов — bot/app/modules/patients/api.py (`_visit_payload`).
    Графы дневника и шаблоны-заготовки — тексты сервера; можно ли писать
