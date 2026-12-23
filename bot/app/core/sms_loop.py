@@ -325,14 +325,28 @@ def _gifts(raw) -> dict | None:
             "name_free_until": _utc(raw.get("name_free_until"))}
 
 
+def _when(raw) -> datetime | None:
+    """Время облака `…Z`; кривое — None."""
+    s = _utc(raw)
+    return datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) if s else None
+
+
+def _day(at: datetime | None) -> str:
+    """День в часах клиники готовой строкой: браузер дат не считает."""
+    return at.astimezone(eng.TZ).strftime("%d.%m.%Y") if at else ""
+
+
+def _sender_year(acc: dict) -> dict:
+    """Год имени отправителя: день конца и кончился ли он (имя у облака при этом остаётся `active`)."""
+    until, year = _when(acc.get("sender_until")), acc.get("name_year")
+    over = year == "over" or (not year and until is not None and until <= _now())
+    return {"sender_day": _day(until), "sender_over": over and acc.get("sender_state") == "active"}
+
+
 def _gifts_view(g: dict | None) -> dict | None:
-    """Подарки для экрана: день начисления — в часах клиники готовой строкой (браузер дат не считает)."""
     if not g:
         return None
-    at = g.get("bonus_at")
-    day = (datetime.strptime(at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-           .astimezone(eng.TZ).strftime("%d.%m.%Y")) if at else ""
-    return {"bonus_units": g.get("bonus_units") or 0, "bonus_day": day,
+    return {"bonus_units": g.get("bonus_units") or 0, "bonus_day": _day(_when(g.get("bonus_at"))),
             "name_free": bool(g.get("name_free_until"))}
 
 
@@ -544,6 +558,17 @@ async def _refresh_forecast(now: datetime, s: dict) -> None:
     _counts.update(await db.sms_counts(local.replace(hour=0, minute=0, second=0, microsecond=0)))
 
 
+async def recount(checked: bool = False) -> None:
+    """Прогноз и счётчики — к ответу команды экрана; `checked` — человек только что сверил счёт у сервера."""
+    now = _now()
+    await _refresh_forecast(now, settings())
+    if checked:
+        _last["at"] = now
+        # отказ связи прошлого прохода рядом со свежим часом сверки был бы неправдой
+        if _last["error"] in (wire.OFFLINE, wire.REFUSED):
+            _last["error"] = ""
+
+
 # ---------- проход ----------
 
 
@@ -558,17 +583,6 @@ async def tick() -> str:
         return "none"
     if _lock is None:
         _lock = asyncio.Lock()
-async def recount(checked: bool = False) -> None:
-    """Прогноз и счётчики — к ответу команды экрана; `checked` — человек только что сверил счёт у сервера."""
-    now = _now()
-    await _refresh_forecast(now, settings())
-    if checked:
-        _last["at"] = now
-        # отказ связи прошлого прохода рядом со свежим часом сверки был бы неправдой
-        if _last["error"] in (wire.OFFLINE, wire.REFUSED):
-            _last["error"] = ""
-
-
     async with _lock:
         base, token = t
         s = settings()
@@ -902,6 +916,7 @@ def screen() -> dict:
         "account": ({k: acc.get(k) for k in ("balance", "from", "sender", "sender_state", "sender_note",
                                             "sender_until", "packs", "name_price", "name_days", "daily_cap",
                                             "used_today", "notes", "name_year")}
+                     | _sender_year(acc)
                      # `gifts` — подарки Premium для «Starea pachetului»; None — облако их не шлёт
                      | {"gifts": _gifts_view(acc.get("gifts"))} if acc and offered() else None),
         "settings": s,

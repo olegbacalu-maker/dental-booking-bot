@@ -1402,7 +1402,7 @@ def suite_screen(res: Result) -> None:
 
 
 def suite_screen_fresh(res: Result) -> None:
-    """Ответ «Verifică acum» и сохранения несёт свежие прогноз и час сверки."""
+    """Ответ «Verifică acum» и сохранения несёт свежие прогноз и час сверки; год имени — день и «кончился»."""
     stand = Stand()
     d = pathlib.Path(tempfile.mkdtemp(prefix="dp_sms6_"))
     try:
@@ -1425,6 +1425,15 @@ def suite_screen_fresh(res: Result) -> None:
                 "on": True, "hours": 2, "variant": "standard"}}))["data"]
             res.check("включили второе напоминание — прогноз в ответе уже по нему",
                       (data["forecast"]["month"], data["forecast"]["parts"]), (6, {"day_before": 1, "same_day": 1}))
+            for until, year, want in (
+                    ("2027-10-31T22:30:00Z", "on", ("01.11.2027", False)),
+                    ("2026-10-31T22:30:00Z", "over", ("01.11.2026", True)),
+                    ("2026-10-31T22:30:00Z", None, ("01.11.2026", True)),      # облако без `name_year`
+                    ("2026-10-31T22:30:00Z", "free", ("01.11.2026", False)),
+                    ("позавчера", "on", ("", False))):
+                stand.account.update(sender="ZambetDent", sender_state="active", sender_until=until, name_year=year)
+                acc = refresh()["account"]
+                res.check(f"год имени до {until}, у облака «{year}»", (acc["sender_day"], acc["sender_over"]), want)
             stand.account_reply = (503, {"ok": False, "code": "x"})
             was = get()["last"]["when"]
             clock.set(_at(2026, 11, 6, 10, 20))

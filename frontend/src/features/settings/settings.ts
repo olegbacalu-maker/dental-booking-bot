@@ -607,6 +607,9 @@ export interface SmsAccount {
   sender_state: string
   sender_note: string
   sender_until: string
+  /** Конец оплаченного года имени — день в часах клиники; `sender_over` — год кончился, имя не действует. */
+  sender_day?: string
+  sender_over?: boolean
   packs: { units: number; price: number }[]
   name_price: number
   name_days: number
