@@ -22,6 +22,7 @@ TICK = 60.0                                  # секунд между прох�
 TICK_ENV = "DENTART_SMS_TICK_S"              # стенд: секунды вместо минуты
 ACCOUNT_EVERY = timedelta(minutes=10)        # счёт перечитывается не чаще
 STATUS_EVERY = timedelta(minutes=5)          # опрос доставки
+MOVED_WINDOW = timedelta(days=1)             # «mutată», не ушедшая за сутки, уже не новость
 STATUS_UNTIL = timedelta(hours=30)           # 24 ч попыток оператора плюс запас и сутки сервера
 HORIZON = timedelta(days=plan.SEND_DAY_BACK + 1)   # визиты, у которых окно может быть сегодня
 QUEUE_BATCH = 50                             # строк очереди за проход
@@ -80,6 +81,7 @@ _account_at: datetime | None = None
 _status_at: datetime | None = None
 _forecast: dict = {"visits": 0, "month": 0, "daily": 0.0, "parts": {}}
 _counts: dict = {"queued": 0, "today": 0, "delivered": 0, "failed": 0}   # цифры экрана, с тика
+moved_failed: set = set()                    # «mutată», которую сервер отверг навсегда: не повторять до перезапуска
 # последний проход: когда, чем кончился, последний отказ (код) — экрану и логу
 _last: dict = {"at": None, "outcome": "", "error": "", "sent": 0}
 # Эпизод «мало SMS»: когда остаток впервые опустился до порога ('' — выше).
@@ -382,12 +384,22 @@ def _stale(row: dict) -> bool:
     return row["idem"] != plan.idem(row["appt_id"], row["kind"], _starts_key(visit))
 
 
+def _moved_says(r: dict, ev: str, win: tuple, now: datetime) -> bool:
+    """День и час визита, вставшего на место по SMS, уже назвала (или вот-вот назовёт) «mutată» — напоминание лишнее."""
+    if r["moved_id"] is None or r["moved_sms"] in (db.SMS_UNDELIVERED, db.SMS_FAILED, db.SMS_EXPIRED):
+        return False
+    if r["moved_sms_at"] is None:
+        return r["moved_id"] not in moved_failed and now - r["settled_at"] < MOVED_WINDOW
+    at = r["moved_sms_at"].astimezone(eng.TZ)
+    return at >= win[0] or (ev == plan.DAY_BEFORE and at.date() == win[0].date())
+
+
 async def _enqueue_due(now: datetime, s: dict) -> int:
     """Визиты окна → строки очереди для событий, чьё окно наступило. Напоминанию
     накануне при ответе ссылкой (Premium) код нужен ДО постановки: текст
     собирается здесь. Нет кода — нет строки (визит ждёт следующего тика)."""
     horizon = now + HORIZON
-    rows = await db.sms_candidates(now, horizon)
+    rows = await db.sms_candidates(now, horizon, plan.MOVED_PREFIX)
     if not rows:
         return 0
     known = await db.sms_known_idems(now, horizon)
@@ -409,7 +421,7 @@ async def _enqueue_due(now: datetime, s: dict) -> int:
                 continue
             win = plan.window(ev, starts, created, hour=s[ev].get("hour", 10),
                               hours=s[ev].get("hours", 2), is_open=lambda d: bool(eng.hours_for(d)))
-            if win is None or not (win[0] <= local_now < win[1]):
+            if win is None or not (win[0] <= local_now < win[1]) or _moved_says(r, ev, win, now):
                 continue
             due.append((r, ev, number, starts, key, win))
     linked = [r for r, ev, *_ in due if ev == plan.LINK_EVENT]
@@ -786,8 +798,11 @@ async def send_moved(r: dict) -> str:
     text = plan.moved_text(r.get("lang") or "ro", clinic=eng.CLINIC_NAME, phone=eng.CLINIC_PHONE,
                            starts=starts, on_day=datetime.now(eng.TZ).date())
     label = f"{KIND_LABEL[plan.MOVED_KIND]} {starts.strftime('%d.%m %H:%M')}"
-    return await _send_one(r["patient_id"], plan.MOVED_KIND, r.get("phone") or "", text,
-                           plan.moved_idem(r["id"]), label)
+    got = await _send_one(r["patient_id"], plan.MOVED_KIND, r.get("phone") or "", text,
+                          plan.moved_idem(r["id"]), label)
+    if got == "fail":
+        moved_failed.add(r["id"])
+    return got
 
 
 async def _send_recall_auto(now: datetime) -> int:

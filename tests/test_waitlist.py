@@ -686,6 +686,64 @@ def _offer_sends(stand: OfferStand, oid: int) -> dict:
     return out
 
 
+def suite_sms_moved(res: Result) -> None:
+    """После «Vreau acest loc» — одна SMS «am mutat», без напоминания следом."""
+    stand = OfferStand()
+    d = pathlib.Path(tempfile.mkdtemp(prefix="dp_offer3_"))
+    env = {**ts.KEY_ENV, **ts.TICK, "DENTART_PLINK_TICK_S": "600", "DENTART_OFFER_TICK_S": "0.3"}
+    try:
+        cfg = json.loads((FIXTURES / "clinic_test.json").read_text(encoding="utf-8"))
+        cfg["sms"] = {**OFFER_SMS, "day_before": {"on": True, "hour": 10, "variant": "standard"},
+                      "same_day": {"on": True, "hours": 2, "variant": "standard"}}
+        (d / "clinic.json").write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
+        tp._license(d, {"url": stand.url, "token": ts.TOKEN}, {"sms_link": 400})
+        with Clock(T0) as clock, Server(dir_=d, env=env) as s:
+            c = Client(s.url).login()
+            who = {n: _book(c, _d(7), hh, n, ph, earlier=True) for n, hh, ph in (
+                ("Mut Unu", "10:00", "069320001"), ("Mut Doi", "11:00", "069320002"), ("Mut Trei", "12:00", "069320003"))}
+
+            def take(name: str, day: int, hh: str, sent_at: datetime, press_at: datetime) -> int:
+                """Место дня `day` освободили в `sent_at`, `name` нажимает «Vreau» в `press_at`."""
+                clock.set(sent_at)
+                x = _book(c, _d(day), hh, f"Elibereaza {day}", f"06932001{day}")
+                _status(c, x, "cancelled")
+                oid = ts._wait(lambda: next((q["id"] for q in _wl(c)["places"] if q["date"] == _d(day)), None))
+                c.post_json(f"/api/schedule/places/{oid}/send", {})
+                aid = who[name]
+                res.ok(f"{name}: SMS о месте ушла", ts._wait(lambda: aid in _offer_sends(stand, oid) and _wave(d, oid) == 1),
+                       repr(_offer_sends(stand, oid)))
+                code = ts._rows(d, "SELECT code FROM slot_invites WHERE offer_id = ? AND appt_id = ?", oid, aid)[0]["code"]
+                clock.set(press_at)
+                stand.answer(code, "want", press_at)
+                res.ok(f"{name}: запись на месте", ts._wait(lambda: _time_of(c, _d(day), aid) == hh))
+                return aid
+
+            def reminders(aid: int, kind: str) -> list:
+                return tp._sent_for(stand, aid, kind)
+
+            # ---- вторник: место на завтра, обе SMS могли бы уйти сразу ----
+            unu = take("Mut Unu", 1, "14:00", T0 + timedelta(minutes=5), T0 + timedelta(minutes=15))
+            res.ok("«am mutat» ушла", ts._wait(lambda: len(_moved_sends(stand)) == 1), repr(stand.sends))
+            time.sleep(1.5)
+            res.check("второй SMS о том же часе следом нет", reminders(unu, "day_before"), [])
+
+            # ---- среда: в день визита — как обычно; у Trei «am mutat» не дошла ----
+            clock.set(T0 + timedelta(days=1, hours=2, minutes=1))
+            res.ok("в день визита напоминание уходит", ts._wait(lambda: reminders(unu, "same_day")), repr(stand.sends[-2:]))
+            wed = T0 + timedelta(days=1, hours=3)
+            trei = take("Mut Trei", 2, "15:00", wed, wed + timedelta(minutes=10))
+            res.ok("«am mutat» — Trei", ts._wait(lambda: len(_moved_sends(stand)) == 2), repr(stand.sends))
+            row = ts._wait(lambda: next(iter(ts._rows(
+                d, "SELECT cloud_id FROM sms_log WHERE kind = 'changed' AND text LIKE '%03.12%'")), None))
+            stand.states[row["cloud_id"]] = "undelivered"
+            clock.set(wed + timedelta(minutes=30))
+            res.ok("«am mutat» не дошла — напоминание накануне уходит", ts._wait(lambda: reminders(trei, "day_before")),
+                   repr(ts._rows(d, "SELECT kind, state FROM sms_log")))
+    finally:
+        stand.close()
+        _rmtree_settled(d)
+
+
 def _wave(d: pathlib.Path, oid: int) -> int:
     """Номер волны места в базе: он ложится после последней SMS волны, а облако видит SMS раньше."""
     return ts._rows(d, "SELECT wave FROM slot_offers WHERE id = ?", oid)[0]["wave"]

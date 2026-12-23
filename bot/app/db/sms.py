@@ -16,12 +16,17 @@ SMS_STATES = (SMS_QUEUED, SMS_SENT, SMS_DELIVERED, SMS_UNDELIVERED, SMS_FAILED, 
 _SMS_REMINDED_SQL = "('sent','delivered')"
 
 
-async def sms_candidates(now: datetime, horizon: datetime) -> list:
-    """Визиты `confirmed` в окне с телефоном, без отказа от SMS и без «Nu pot veni»; годность номера решает вызывающий."""
+async def sms_candidates(now: datetime, horizon: datetime, moved_prefix: str) -> list:
+    """Визиты `confirmed` в окне с телефоном, без отказа от SMS и без «Nu pot veni»; `moved_id` — на этот час встал по SMS."""
     return await _fetch(
         f"""SELECT a.id, a.starts_at, a.created_at, a.patient_id,
-                  p.phone, p.lang, p.session_key
+                  p.phone, p.lang, p.session_key,
+                  w.id AS moved_id, w.settled_at, s.state AS moved_sms, s.created_at AS moved_sms_at
            FROM appointments a JOIN patients p ON p.id = a.patient_id
+                LEFT JOIN slot_invites w ON w.id = (
+                     SELECT MAX(i.id) FROM slot_invites i JOIN slot_offers o ON o.id = i.offer_id
+                      WHERE i.appt_id = a.id AND i.state = 'won' AND i.wave > 0 AND o.slot_at = a.starts_at)
+                LEFT JOIN sms_log s ON s.idem = ? || w.id
            WHERE a.status = 'confirmed' AND a.source <> 'note'
              AND COALESCE(a.sms_skip, 0) = 0
              AND a.starts_at > ? AND a.starts_at < ?
@@ -29,7 +34,7 @@ async def sms_candidates(now: datetime, horizon: datetime) -> list:
              AND COALESCE(p.archived, 0) = 0 AND COALESCE(p.sms_off, 0) = 0
              AND NOT {_CANT_SQL}
            ORDER BY a.starts_at, a.id""",
-        _iso(now), _iso(horizon))
+        moved_prefix, _iso(now), _iso(horizon))
 
 
 async def sms_known_idems(now: datetime, horizon: datetime) -> set:
