@@ -207,10 +207,17 @@ async def plan(rows: list) -> list[Pick]:
     out = []
     # пересечения внутри самой пачки: проба видит только журнал, а не соседние строки
     taken: dict = {}
+    # фиши, которые заведёт сама пачка: следующие строки решаются так, будто они уже есть
+    coming: dict = {}
     for v in rows:
         pk = _static(v, people, svc, drop)
         if pk is None:
             continue
+        if pk.pid in coming:
+            first = coming[pk.pid]
+            pk.pid, pk.fresh, pk.name, pk.phone = None, True, first.name, first.phone
+        elif pk.ok and pk.fresh:
+            coming[-pk.eid] = pk
         if pk.ok and (ex := (v["hint"] or {}).get("exists")):
             a = await db.appointment_brief(ex["appt_id"])
             if a is not None and a["patient_id"] == pk.pid and a["doctor_id"] == pk.doctor:
@@ -223,6 +230,8 @@ async def plan(rows: list) -> list[Pick]:
                 pk.stay(code)
             else:
                 _clash(pk, taken, svc)
+        if pk.ok and -pk.eid in coming:
+            people.add({"id": -pk.eid, "name": pk.name, "phone": pk.phone})
         out.append(pk)
     return out
 

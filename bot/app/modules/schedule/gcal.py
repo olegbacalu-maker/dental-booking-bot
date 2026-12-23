@@ -353,14 +353,17 @@ class _People:
         self.by_phone: dict = {}
         self.by_name: dict = {}
         for p in patients:
-            brief = {"id": p["id"], "name": p["name"] or "", "phone": p["phone"] or ""}
-            for k in db.gcal_phone_keys(p["phone"] or ""):
-                self.by_phone.setdefault(k, []).append(brief)
-                # Чужой номер разбор отдаёт с плюсом, в фише он бывает без.
-                self.by_phone.setdefault("+" + k.lstrip("+"), []).append(brief)
-            words = frozenset(gimport.fold(p["name"] or "").split())
-            if len(words) >= 2:
-                self.by_name.setdefault(words, []).append(brief)
+            self.add(p)
+
+    def add(self, p: dict) -> None:
+        brief = {"id": p["id"], "name": p["name"] or "", "phone": p["phone"] or ""}
+        for k in db.gcal_phone_keys(p["phone"] or ""):
+            self.by_phone.setdefault(k, []).append(brief)
+            # Чужой номер разбор отдаёт с плюсом, в фише он бывает без.
+            self.by_phone.setdefault("+" + k.lstrip("+"), []).append(brief)
+        words = frozenset(gimport.fold(p["name"] or "").split())
+        if len(words) >= 2:
+            self.by_name.setdefault(words, []).append(brief)
 
     def find(self, phones: tuple, name: str) -> list:
         out, seen = [], set()
