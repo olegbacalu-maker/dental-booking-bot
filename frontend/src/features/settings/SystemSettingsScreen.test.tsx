@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../../services/api'
 import { ApiError } from '../../types/api'
@@ -65,6 +65,14 @@ const T_OFF = { state: 'off', tone: 'warn', icon: 'excl', lead: 'Windows nu a pr
 const TEST_BTN = /Trimite o notificare de test/
 const WIN_BTN = /Deschide setările Windows/
 const systemGets = () => get.mock.calls.filter((c) => c[0] === '/settings/system').length
+
+/* Слушателей окна ставит пассивный эффект: строка уже на экране, а он ещё в очереди, и посланное раньше него
+   событие не слышит никто. `act` чужую очередь не сбрасывает — ждём саму подписку. Звать до открытия экрана. */
+function windowListeners() {
+  const add = vi.spyOn(window, 'addEventListener')
+  const has = (type: string) => add.mock.calls.some((c) => c[0] === type)
+  return { has, ready: (type: string) => waitFor(() => expect(has(type)).toBe(true)) }
+}
 
 const AUTO_LABEL = 'Pornește DentPilot odată cu Windows'
 const LAN_HINT = 'Accesul din rețea este pornit: fără această bifă, după repornirea calculatorului '
@@ -435,8 +443,10 @@ describe('SystemSettingsScreen: строка «Notificări Windows»', () => {
   it('вышли из полного экрана (окно сменило размер) — строка перечитана и сменилась', async () => {
     get.mockResolvedValueOnce(ok({ ...FRESH, notices: N_QUIET }))
     get.mockResolvedValueOnce(ok({ ...FRESH, notices: N_ON }))
+    const listeners = windowListeners()
     open(vi.fn(), 0, 0)
     await screen.findByText(N_QUIET.text)
+    await listeners.ready('resize')
     expect(systemGets()).toBe(1)
     fireEvent(window, new Event('resize'))
     expect(await screen.findByText(N_ON.text)).toBeTruthy()
@@ -446,12 +456,15 @@ describe('SystemSettingsScreen: строка «Notificări Windows»', () => {
   it('вернулись в окно программы (фокус) — состояние перечитано; без строки экран не перечитывает', async () => {
     get.mockResolvedValueOnce(ok({ ...FRESH, notices: N_ON }))
     get.mockResolvedValueOnce(ok({ ...FRESH, notices: N_OFF }))
+    const listeners = windowListeners()
     open(vi.fn(), 0, 0)
     await screen.findByText(N_ON.text)
+    await listeners.ready('focus')
     fireEvent(window, new Event('focus'))
     expect(await screen.findByText(N_OFF.text)).toBeTruthy()
     cleanup()
     get.mockReset()
+    vi.mocked(window.addEventListener).mockClear()
     get.mockResolvedValueOnce(ok(FRESH))
     open(vi.fn(), 0, 0)
     await screen.findByText('v1.28.0')
@@ -459,6 +472,8 @@ describe('SystemSettingsScreen: строка «Notificări Windows»', () => {
     fireEvent(window, new Event('resize'))
     await new Promise((r) => setTimeout(r, 30))
     expect(systemGets()).toBe(1)
+    /* событие могло опередить и лишнюю подписку — её не должно быть вовсе */
+    expect([listeners.has('focus'), listeners.has('resize')]).toEqual([false, false])
   })
 })
 
