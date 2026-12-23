@@ -529,7 +529,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
           note={gone ? T.gone : ''}
           back={`/admin?date=${d.date}`} busy={busy}
           onClose={() => setCard(null)}
-          onComment={(text) => act(() => dash.comment(d.date, cardL.shown!.id, text))}
+          onComment={(text, was, fail) => act(() => dash.comment(d.date, cardL.shown!.id, text, was), fail)}
           /* закрывает ли исход окно, решает оно само: после «Finalizat» остаётся */
           onStatus={(to, by) => act(() => dash.status(d.date, cardL.shown!.id, to, by))}
           wa={!gone}

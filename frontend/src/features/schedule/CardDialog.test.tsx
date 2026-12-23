@@ -66,7 +66,7 @@ interface ShowOpts {
   onService?: (sid: string, fail: (t: string) => void) => Promise<boolean>
   onDuration?: (minutes: number, fail: (t: string) => void) => Promise<boolean>
   onStatus?: (to: string) => Promise<boolean>
-  onComment?: (text: string) => Promise<boolean>
+  onComment?: (text: string, was?: string, fail?: (t: string) => void) => Promise<boolean>
   onCall?: (result: '' | 'ok' | 'noanswer') => Promise<boolean>
   onMove?: () => void
   onNext?: (ask: NextAsk) => void
@@ -95,6 +95,8 @@ const svcBtn = () => Array.from(document.querySelectorAll('dialog form.dp-card-s
 const svcCancel = () => Array.from(document.querySelectorAll('dialog form.dp-card-svc button'))
   .find((b) => b.textContent?.trim() === 'Renunță') as HTMLButtonElement
 const banner = () => q('dialog form[aria-label="Procedura"] .banner.err')?.textContent ?? ''
+const btn = (word: string) => Array.from(document.querySelectorAll('dialog button'))
+  .find((b) => b.textContent?.trim() === word) as HTMLButtonElement
 const area = () => q('dialog textarea') as HTMLTextAreaElement
 const saveBtn = () => Array.from(document.querySelectorAll('dialog .dp-card-cmt button'))
   .find((b) => b.textContent?.includes('Salvează comentariul')) as HTMLButtonElement | undefined
@@ -260,6 +262,57 @@ describe('окно визита: факты, ссылки, звонок, ком�
     answer = true
     await act(async () => { fireEvent.click(saveBtn() as HTMLButtonElement) })
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('набранный комментарий уходит вместе с исходом: текст с прежним значением, затем статус, окно закрыто', async () => {
+    const log: string[] = []
+    const onComment = vi.fn(async () => { log.push('comment'); return true })
+    const onStatus = vi.fn(async (to: string) => { log.push(to); return true })
+    show(card({ comment: 'vechi' }), { actions: MATRIX.confirmed, onComment, onStatus })
+    fireEvent.change(area(), { target: { value: 'alergie la latex' } })
+    await act(async () => { fireEvent.click(btn('A venit')) })
+    expect(log).toEqual(['comment', 'waiting'])
+    expect(onComment).toHaveBeenCalledWith('alergie la latex', 'vechi', expect.any(Function))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('отказ комментария исход не отменяет: статус ушёл, окно с текстом и словами отказа осталось', async () => {
+    const onComment = vi.fn(async (_t: string, _w?: string, fail?: (t: string) => void) => {
+      fail?.('Comentariul a fost schimbat'); return false
+    })
+    const onStatus = vi.fn(async () => true)
+    show(card({ comment: 'vechi' }), { actions: MATRIX.confirmed, onComment, onStatus })
+    fireEvent.change(area(), { target: { value: 'nou' } })
+    await act(async () => { fireEvent.click(btn('A venit')) })
+    expect(onStatus).toHaveBeenCalledWith('waiting', undefined)
+    expect(onClose).not.toHaveBeenCalled()
+    expect(area().value).toBe('nou')
+    expect(document.querySelector('.dp-card-cmt [role=alert]')?.textContent).toBe('Comentariul a fost schimbat')
+  })
+
+  it('отказ исхода комментарий не теряет: он записан, повторный щелчок его не шлёт второй раз', async () => {
+    const onComment = vi.fn(async () => true)
+    show(card({ comment: 'vechi' }), { actions: MATRIX.confirmed, onComment, onStatus: async () => false })
+    fireEvent.change(area(), { target: { value: 'nou' } })
+    await act(async () => { fireEvent.click(btn('A venit')) })
+    await act(async () => { fireEvent.click(btn('A venit')) })
+    expect(onComment).toHaveBeenCalledTimes(1)
+    expect(area().value).toBe('nou')
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('«Mută» с набранным комментарием сперва пишет его; отказ — остаёмся в окне', async () => {
+    let answer = false
+    const onComment = vi.fn(async () => answer)
+    const onMove = vi.fn()
+    show(card(), { onComment, onMove })
+    fireEvent.change(area(), { target: { value: 'nou' } })
+    await act(async () => { fireEvent.click(btn('Mută')) })
+    expect(onMove).not.toHaveBeenCalled()
+    answer = true
+    await act(async () => { fireEvent.click(btn('Mută')) })
+    expect(onMove).toHaveBeenCalledTimes(1)
+    expect(onComment).toHaveBeenCalledTimes(2)
   })
 
   it('приехавший комментарий пересевает ЧИСТОЕ поле (кнопки нет); тронутое остаётся с кнопкой', () => {
