@@ -1,5 +1,54 @@
 [
   {
+    "version": "2.33.0",
+    "date": "2026-12-23",
+    "main": "Lista «De mutat»: mutați o programare în altă zi fără să o pierdeți din vedere",
+    "items": [
+      {
+        "icon": "pin",
+        "title": "Mutarea în altă zi",
+        "text": "Clic dreapta › «Mută în altă zi»: programarea așteaptă în lista «De mutat», iar în ziua dorită o trageți pe grilă.",
+        "where": "/admin/all",
+        "perm": null
+      },
+      {
+        "icon": "clock",
+        "title": "Locul rămâne ocupat",
+        "text": "Până o puneți în ziua nouă, programarea stă palidă la ora ei: pacientul rămâne programat.",
+        "where": "/admin/all",
+        "perm": null
+      },
+      {
+        "icon": "chat",
+        "title": "Când dorește pacientul?",
+        "text": "Notați pe loc când dorește pacientul: textul rămâne în comentariul programării și se vede în listă.",
+        "where": "/admin/all",
+        "perm": null
+      },
+      {
+        "icon": "layers",
+        "title": "Copiază în altă zi",
+        "text": "«Copiază în altă zi» face o programare nouă pentru același pacient; cea veche rămâne neschimbată.",
+        "where": "/admin/all",
+        "perm": null
+      },
+      {
+        "icon": "users",
+        "title": "Multe de mutat",
+        "text": "«Toate (N)» arată lista pe zile sau pe medici, cu căutare după nume; un rând se trage direct pe grilă.",
+        "where": "/admin/all",
+        "perm": null
+      },
+      {
+        "icon": "check",
+        "title": "Mici reparații pe grilă",
+        "text": "Chenarul din coloana Control arată locul clicului, iar după o programare făcută din tastatură cursorul rămâne pe oră.",
+        "where": "/admin/all",
+        "perm": null
+      }
+    ]
+  },
+  {
     "version": "2.32.1",
     "date": "2026-12-20",
     "main": "Medicii pe rând cu săgeți, ora liberă, anunțul de întârziere și culori după stare",
