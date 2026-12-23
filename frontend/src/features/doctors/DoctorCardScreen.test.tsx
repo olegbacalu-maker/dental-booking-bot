@@ -375,7 +375,8 @@ describe('DoctorCardScreen', () => {
       post.mockResolvedValueOnce(ok({ ...CARD, name: 'Dr. Nou' }, 'ok_med', 'salvat'))
       fireEvent.click(screen.getByRole('button', { name: 'Salvează' }))
       await screen.findByText('salvat')
-      expect(unload()).toBe(false)
+      /* слушатель снимает пассивный эффект — позже, чем плашка появится на экране */
+      await waitFor(() => expect(unload()).toBe(false))
       fireEvent.click(screen.getByRole('link', { name: /Toți medicii/ }))
       expect(await screen.findByText('lista')).toBeTruthy()
       expect(sure).not.toHaveBeenCalled()
