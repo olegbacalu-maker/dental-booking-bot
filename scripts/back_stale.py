@@ -81,9 +81,10 @@ def run(home: pathlib.Path, label: str, new: pathlib.Path, lan: pathlib.Path) ->
     """Старая версия открывает адреса документом, новая — роутером; затем лист или лицензия и «назад»."""
     old = tree(home, f"old-{label}", ("app/version.py", 'APP_VERSION = "', f'APP_VERSION = "{OLD}" or "'),
                ("app/main.py", NO_STORE, API_ONLY), NO_LEAVE)
-    first, proc, bad = Server(bot=old, keep_dir=True), None, []
+    first = Server(bot=old, keep_dir=True)
     said: list[str] = []
-    profile = tempfile.mkdtemp(prefix="dp-edge-back-")
+    bad: list[str] = []
+    edges: list = []
 
     def again(bot: pathlib.Path) -> Server:
         s = Server(bot=bot, dir_=first.dir)
@@ -95,6 +96,15 @@ def run(home: pathlib.Path, label: str, new: pathlib.Path, lan: pathlib.Path) ->
         if got != want:
             bad.append(f"{what}: {got}, ждали {want}")
 
+    def browser() -> Page:
+        profile = tempfile.mkdtemp(prefix="dp-edge-back-")
+        proc, ws = start_edge(profile, port=None)
+        edges.append((proc, profile))
+        page = Page(CDP(ws), first.url)
+        for dom in ("Page", "Runtime", "Network"):
+            page.cdp.cmd(f"{dom}.enable")
+        return page
+
     def login() -> None:
         page.cdp.cmd("Network.setCookie", name="admin_auth", value=login_cookie(first.url), url=first.url + "/")
 
@@ -102,10 +112,7 @@ def run(home: pathlib.Path, label: str, new: pathlib.Path, lan: pathlib.Path) ->
         with first:
             pid = new_patient(Client(first.url).login(), "Proba Inapoi", "069000097")
             card = f"/admin/patient/{pid}"
-            proc, ws = start_edge(profile, port=None)
-            page = Page(CDP(ws), first.url)
-            for dom in ("Page", "Runtime", "Network"):
-                page.cdp.cmd(f"{dom}.enable")
+            page = browser()
             login()
             for path in (f"{card}?views=1", "/admin/settings"):
                 page.go(path)
@@ -125,8 +132,8 @@ def run(home: pathlib.Path, label: str, new: pathlib.Path, lan: pathlib.Path) ->
             expect("«назад» с листа печати", away_and_back(page, f"{card}/fisa043"), f"{ver} {card}?views=1")
             expect("память окна цела", page.js("localStorage.getItem('dp_stand')"), "lista")
         with again(lan):
-            login()
-            for _ in range(BACK_TRIES):
+            for left in reversed(range(BACK_TRIES)):
+                login()
                 page.go("/admin/settings/clinic")
                 wait(page, f"!!{FIELD}", "поле «Clinica»")
                 page.cdp.drain(0.5)
@@ -135,20 +142,22 @@ def run(home: pathlib.Path, label: str, new: pathlib.Path, lan: pathlib.Path) ->
                 page.cdp.events.clear()
                 seen, kept = away_and_back(page, "/admin/license"), page.js(f"({FIELD} || {{}}).value")
                 why = [] if kept == typed else lost_why(page.cdp.events)
-                # изредка документ не оживляет сам Edge; запрет хранения от страницы — это уже поломка, её не повторяем
-                if not why or any("NoStore" in w for w in why):
+                # изредка документы не оживляет сам Edge, и тогда весь свой запуск — повтор в новом;
+                # запрет хранения от страницы — уже поломка, её не повторяем
+                if not left or not why or any("NoStore" in w for w in why):
                     break
-                said.append(f"  повтор, документ не оживил сам Edge: {', '.join(why)}")
+                said.append(f"  повтор в новом Edge, прежний документ не оживил сам: {', '.join(why)}")
+                page = browser()
             expect("второй ПК: поле набрано", typed, "Netrimis")
             expect("второй ПК: «назад»", seen, f"{ver} /admin/settings/clinic")
             expect("второй ПК: набранное на месте", f"{kept} {why or ''}".strip(), "Netrimis")
     finally:
-        if proc:
+        for proc, profile in edges:
             proc.kill()
             with contextlib.suppress(subprocess.TimeoutExpired):       # под нагрузкой Edge гаснет дольше
                 proc.wait(20)
+            _rmtree_settled(pathlib.Path(profile))
         first.drop()
-        _rmtree_settled(pathlib.Path(profile))
     return said, bad
 
 
