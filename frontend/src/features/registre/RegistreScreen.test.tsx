@@ -57,6 +57,7 @@ function data(over: Partial<RegData> = {}): RegData {
       { id: 10, kind: 'room', name: 'Cabinet 2', nr: '', room: '', active: true, data: { every: 7 }, next: '12.11.2026', last: '10.11.2026', due: false, late: false, done_azi: true, done_ieri: false },
     ],
     waiting: [clean(), clean({ id: 7, room: 'Cabinet 2', doer: 'Director', legacy: true, actor: 'Director', actor_id: 'clinic' })],
+    bio_wait: [cycle({ id: 7, bio: 'wait' })],
     staff: [{ name: 'Ion Cebotari', func: 'îngrijitor', sup: false }, { name: 'Ana Rusu', func: 'asistentă medicală', sup: false },
       { name: 'Elena Ceban', func: 'asistentă-șefă', sup: true }],
     solutions: ['Septodor Forte 0,2 % · 60 min', 'Clorantoin 0,1 %'],
@@ -107,6 +108,11 @@ describe('RegistreScreen — «Azi»', () => {
     // проверка — окном выбора человека у любой учётки (одна учётка вносит обе подписи)
     expect((within(tile('data-sup', 7)).getByRole('button', { name: /Verifică/ }) as HTMLButtonElement).disabled).toBe(false)
     expect(tile('data-sup', 3).textContent).toContain('Ion Cebotari')
+    expect(tile('data-bio', 7)).toBeTruthy()
+    cleanup()
+    get.mockResolvedValue(ok(data({ month: '2026-12', rows: { '257': [], '502': [], '501': [] } })))
+    openScreen('/admin/registre', '/admin/registre', <RegistreScreen />, loadRegistre)
+    await screen.findByText(/Teste biologice în incubare/)
     expect(tile('data-bio', 7)).toBeTruthy()
     expect(document.querySelectorAll('.rg-feed-r')).toHaveLength(2)
     expect(screen.queryByText('Echipamente')).toBeNull()

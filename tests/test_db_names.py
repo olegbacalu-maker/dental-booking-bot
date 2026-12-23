@@ -40,7 +40,7 @@ SNAPSHOT = frozenset((
     "gcal_phone_keys", "gcal_ids_with_phone", "gcal_erase", "gcal_source_merge",
     # «Registre»: санитарные регистры, db/registre.py + SAN_DDL шага 9
     "SAN_DDL", "SAN_PEOPLE_DDL", "SAN_TABLES", "SAN_KINDS", "san_items", "san_item", "san_item_save", "san_insert",
-    "san_close", "san_delete", "san_row", "san_rows", "san_open", "san_fixed_ids", "san_lamp_minutes",
+    "san_close", "san_delete", "san_row", "san_rows", "san_open", "san_bio_wait", "san_fixed_ids", "san_lamp_minutes",
     "san_last_clean", "san_last_cycle",
     # заказы в лабораторию: db/lab.py + LAB_DDL шага 13
     "LAB_DDL", "LAB_OPEN", "LAB_CLOSED", "LAB_STATUSES", "labs_all", "lab_get", "lab_by_name", "lab_save",

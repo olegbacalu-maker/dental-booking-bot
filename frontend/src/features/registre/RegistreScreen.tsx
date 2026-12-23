@@ -175,7 +175,7 @@ function Empty({ can }: { can: boolean }) {
 function Azi({ d, now, busy, open, act, history }: {
   d: RegData; now: number; busy: boolean; open: (x: Dlg) => void; act: Act; history: (r: RegKey) => void
 }) {
-  const bioWait = d.rows['257'].filter((r) => r.bio === 'wait' && !r.fixed_by)
+  const bioWait = d.bio_wait
   return (
     <>
       <div className="fcard rg-head">

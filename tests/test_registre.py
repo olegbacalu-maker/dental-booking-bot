@@ -232,6 +232,26 @@ def _cycle(c: Client, clock: Clock, ster: int, at: datetime, bio: str) -> int:
     if r.msg != "ok_san_finish":
         raise AssertionError(f"цикл не закрыт: {r.status} {r.body[:200]}")
     return cid
+
+
+def suite_bio_wait(res: Result) -> None:
+    """Биотест ждёт результата в любом месяце, пока его не внесли, не исправили и не удалили."""
+    with Clock(AT) as clock, Server(env=NO_KEY) as s:
+        boss, ana, _ = _team(s)
+        ster = _catalog(boss)["ster"][0]["id"]
+        old = _cycle(ana, clock, ster, AT, "wait")
+        fixed = _cycle(ana, clock, ster, AT + timedelta(hours=1), "wait")
+        gone = _cycle(ana, clock, ster, AT + timedelta(hours=2), "wait")
+        ana.post_json(f"{API}/257/{fixed}/fix", {"why": "fără test biologic", "bio": ""})
+        boss.post_json(f"{API}/257/{gone}/delete", {})
+        clock.set(datetime(2026, 12, 1, 9, 0, tzinfo=TZ))
+        m = _model(ana)
+        res.check("1-е число: строк месяца нет, а тест прошлого месяца ждёт; исправленный и удалённый — нет",
+                  (m["rows"]["257"], [x["id"] for x in m.get("bio_wait", [])]), ([], [old]))
+        res.check("результат внесён", ana.post_json(f"{API}/257/{old}/bio", {"bio": "ok"}).msg, "ok_san_bio")
+        res.check("…и больше никто не ждёт", _model(ana).get("bio_wait"), [])
+
+
 def suite_bio_refix(res: Result) -> None:
     """Цикл с внесённым результатом исправлен на «Pus la incubare» — результат снова можно внести."""
     with Clock(AT) as clock, Server(env=NO_KEY) as s:
