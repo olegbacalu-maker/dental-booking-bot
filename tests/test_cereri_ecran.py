@@ -122,7 +122,9 @@ def suite_rights(res: Result) -> None:
         res.check("регистратура: пункт после «Programări», с числом новых", keys[1:4], [("prog", None), ("cer", 1), ("pat", None)])
         bell = _j(ana.get("/api/notices"))["data"]["cereri"]
         res.check("опрос несёт тот же пункт", (bell["item"]["key"], bell["item"]["count"]), ("cer", 1))
-        res.ok("страница открывается", 'data-screen="cereri"' in ana.get("/admin/cereri").body, "")
+        page = ana.get("/admin/cereri")
+        res.check("открытый раздел: страница есть, окно программы её не хранит",
+                  (page.status, 'data-screen="cereri"' in page.body, page.header("Cache-Control")), (200, True, "no-store"))
         res.check("перевод на этот компьютер — только директору",
                   [_j(c.get(API))["data"]["can_take"] for c in (boss, ana)], [True, False])
         res.check("отметка подписана вошедшей", (ana.post_json(f"{API}/{a}/mark", {"rev": 0, "state": "refuzat", "by": "Altul"}).msg,
