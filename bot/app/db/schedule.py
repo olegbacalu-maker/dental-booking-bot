@@ -332,6 +332,13 @@ async def doctor_future_count(doctor_key: str, doctor_name: str,
     ) or 0
 
 
+async def doctor_future_hold(doctor_key: str, now: datetime) -> bool:
+    """Есть ли у врача впереди бронь без пациента — отказ архивации называет её, а не визиты."""
+    return bool(await _fetchval(
+        f"SELECT COUNT(*) FROM appointments WHERE doctor_id = ? AND starts_at >= ? AND {_HOLD_LIVE}",
+        doctor_key, _iso(now)))
+
+
 async def control_future_count(doctor_key: str, now: datetime) -> int:
     """Живые записи впереди в дорожке Control — замок на снятие галочки: без неё легли бы поверх основных."""
     return await _fetchval(

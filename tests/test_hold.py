@@ -310,7 +310,7 @@ def _put(s: Server, day: str, time: str, dk: str = "d2", minutes: int = 45, rez:
         cur = con.execute(
             "INSERT INTO appointments(patient_id, service, doctor, starts_at, source, doctor_id, duration_min, created_at, "
             "rez_id, rez_by, rez_name) VALUES(NULL, '', ?, ?, 'note', ?, ?, ?, ?, 'u1', 'Ana Probă')",
-            ({"d2": "Dr. Activ Doi", "d3": "Dr. Activ Trei"}[dk], st.strftime("%Y-%m-%dT%H:%M:%SZ"), dk, minutes,
+            ({"d2": "Dr. Activ Doi", "d3": "Dr. Activ Trei", "d4": "Dr. Activ Patru"}[dk], st.strftime("%Y-%m-%dT%H:%M:%SZ"), dk, minutes,
              "2026-01-05T08:00:00Z", rez or f"rez-{day}-{time}-{dk}"))
         con.commit()
         return cur.lastrowid
@@ -462,6 +462,16 @@ def suite_commands(res: Result) -> None:
         r = c.post_json(url, {**_body(day, "10:00", "Hc Cinci", "022813007", hold=b4, duration="90"), "doctor": "d3"})
         res.check("врач с Control: отказ называет визит, а не саму заполняемую бронь",
                   (r.msg, json.loads(r.body)["data"]["who"]), ("conflict", "Hc Patru"))
+        arch = {"name": "Dr. Activ Patru", "status": "arhivat"}
+        b5 = _put(s, day, "10:00", "d4", rez="cmd-5")
+        r = c.post_json("/api/doctors/d4", arch)
+        res.check("врача с бронью в архив нельзя, и причина — бронь", (r.status, r.msg, json.loads(r.body)["text"]),
+                  (409, "arch_hold", "Medicul are ore rezervate de pe telefon — completați pacienții sau eliberați orele, "
+                                    "apoi arhivați-l"))
+        add_appt(c, day, "14:00", "Hc Sase", "022813008", "d4")
+        res.check("бронь и визит вместе — названа бронь", c.post_json("/api/doctors/d4", arch).msg, "arch_hold")
+        _cmd(c, b5, "status", {"to": "cancelled", "hold": True}, day)
+        res.check("бронь освобождена, визит остался — прежний отказ о визитах", c.post_json("/api/doctors/d4", arch).msg, "arch_busy")
         note = _note(c, day, "19:00", "Pauza")
         res.check("заметка стойки — прежние ответы", (_cmd(c, note, "status", {"to": "cancelled"}, day),
                                                      _cmd(c, note, "status", {"to": "confirmed"}, day)), ("", ""))

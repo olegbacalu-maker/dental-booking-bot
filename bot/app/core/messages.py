@@ -454,6 +454,8 @@ MSG_BANNER = {
                         "data\\dentpilot.log"),
     "arch_busy": ("err", "Medicul are programări viitoare — mutați-le la alt medic sau "
                          "alegeți «în concediu» în loc de arhivare"),
+    "arch_hold": ("err", "Medicul are ore rezervate de pe telefon — completați pacienții sau "
+                         "eliberați orele, apoi arhivați-l"),
     "last_med": ("err", "Trebuie să rămână cel puțin un medic activ"),
     "ok_anam": ("ok", "Anamneza a fost salvată"),
     "bad_anam": ("err", "Anamneza nu a fost salvată — bifați ce se potrivește "

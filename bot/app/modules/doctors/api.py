@@ -28,7 +28,7 @@ router = APIRouter()
 # не записался файл — 500. Тексты кодов — из MSG_BANNER.
 _HTTP = {"bad_med": 422, "bad_photo": 422, "bad_rooms": 422, "dup_med": 409, "last_med": 409,
          "par_busy": 409, "rooms_busy": 409,
-         "arch_busy": 409, "svc_empty": 409, "save_err": 500}
+         "arch_busy": 409, "arch_hold": 409, "svc_empty": 409, "save_err": 500}
 _OK = {"ok_med", "new_med", "ok_svc_med", "ok_photo", "ok_par_on", "ok_par_off", "ok_med_moved"}
 
 
