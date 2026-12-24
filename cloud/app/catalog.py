@@ -9,7 +9,7 @@ import unicodedata
 from datetime import datetime
 from urllib.parse import quote
 
-from . import archive, db, license, plink, revoke, terms
+from . import archive, db, license, plink, revoke, sms, terms
 
 # раздел закрыт до выпуска: условия о публикации карточки клиника ещё не приняла, а облако выкатывают раньше
 ON = False
@@ -214,3 +214,77 @@ def map_url(crd: dict) -> str:
     """Адрес карты собирает сервер из адреса клиники: своей ссылки клиника не вставляет."""
     return "https://www.google.com/maps/search/?api=1&query=" + quote(
         ", ".join(x for x in (crd["addr_ro"], crd["city"], "Moldova") if x), safe="")
+
+
+def tel(phone: str) -> str:
+    """Адрес звонка собирает сервер: цифры телефона клиники и первый «+»."""
+    return "tel:" + ("+" if phone.startswith("+") else "") + re.sub(r"[^0-9]", "", phone)
+
+
+# ---------- что видит пациент ----------
+
+
+def takes(con: sqlite3.Connection, clinic: sqlite3.Row, now: datetime) -> bool:
+    """Принимает ли клиника заявки пациентов: пока ни одна — ключа, которым заявку шифруют, ещё ни у кого нет."""
+    return False
+
+
+def _shown(con: sqlite3.Connection, row: sqlite3.Row, now: datetime) -> dict | None:
+    """Открытая часть карточки или None; остальные колонки (кто правил, причины отказа) наружу не идут."""
+    if hidden(con, row, now):
+        return None
+    crd = card(con, row["id"])
+    return {"code": row["code"], **{k: crd[k] for k in FIELDS}, "edited_at": crd["edited_at"],
+            "cereri": takes(con, row, now)}
+
+
+# код читается, а не выдаётся (`code`): просмотр в базу не пишет
+_ROWS = "SELECT c.*, x.code FROM clinics c JOIN card_codes x ON x.clinic_id=c.id"
+
+
+def fold(s: str) -> str:
+    """Имя для порядка по алфавиту: без регистра и диакритики, «Ș» рядом с «S»."""
+    return "".join(ch for ch in unicodedata.normalize("NFD", s) if not unicodedata.combining(ch)).casefold()
+
+
+def visible(con: sqlite3.Connection, now: datetime) -> list[dict]:
+    """Карточки каталога по алфавиту."""
+    found = [_shown(con, r, now) for r in con.execute(_ROWS).fetchall()]
+    return sorted((c for c in found if c), key=lambda c: (fold(c["name"]), c["code"]))
+
+
+def by_code(con: sqlite3.Connection, raw: str, now: datetime) -> dict | None:
+    """Карточка по коду с наклейки; скрытая клиника и свободный код — одно и то же None."""
+    row = con.execute(_ROWS + " WHERE x.code=?", (plink.norm(raw),)).fetchone()
+    return _shown(con, row, now) if row is not None else None
+
+
+def scan(con: sqlite3.Connection, raw: str, now: datetime) -> bool:
+    """Скан QR видимой клиники: +1 за месяц по Кишинёву, больше ничего."""
+    row = con.execute(_ROWS + " WHERE x.code=?", (plink.norm(raw),)).fetchone()
+    if row is None or hidden(con, row, now):
+        return False
+    con.execute("INSERT INTO qr_stats(clinic_id, month, scans) VALUES(?,?,1) "
+                "ON CONFLICT(clinic_id, month) DO UPDATE SET scans=scans+1", (row["id"], f"{sms.local(now):%Y-%m}"))
+    return True
+
+
+def opening(hours: list, now: datetime) -> tuple[bool, int, str] | None:
+    """Часы Кишинёва: (True, 0, до скольких) или (False, через сколько дней откроется, во сколько); None — часов нет."""
+    if not any(hours):
+        return None
+    at = sms.local(now)
+    today, clock = at.weekday(), f"{at:%H:%M}"
+    if hours[today] and hours[today][0] <= clock < hours[today][1]:
+        return True, 0, hours[today][1]
+    # восьмой день — тот же день недели: клиника, открытая раз в неделю, после закрытия ждёт следующего
+    ahead = next(n for n in range(8) if hours[(today + n) % 7] and (n or clock < hours[today][0]))
+    return False, ahead, hours[(today + ahead) % 7][0]
+
+
+def feed(cards: list[dict], now: datetime) -> dict:
+    """Ответ `/v1/catalog`: снимок для сайта, без тарифа, сроков, почты и IDNO."""
+    return {"v": 1, "at": now.strftime(db.TS), "clinics": [
+        {"code": c["code"], "name": c["name"], "city": c["city"], "sector": c["sector"],
+         "addr": {"ro": c["addr_ro"], "ru": c["addr_ru"]}, "phone": c["phone"], "langs": c["langs"],
+         "dirs": c["dirs"], "hours": c["hours"], "cereri": c["cereri"]} for c in cards]}

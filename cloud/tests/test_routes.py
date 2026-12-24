@@ -13,6 +13,13 @@ SNAPSHOT = [
     ("HEAD", "/openapi.json", "openapi"),
     ("GET", "/health", "health"),
     ("GET", "/robots.txt", "robots_txt"),
+    ("GET", "/app", "app_home"),
+    ("GET", "/app/clinici", "clinics"),
+    ("GET", "/c/{code}", "clinic"),
+    ("GET", "/v1/catalog", "feed"),
+    ("POST", "/app/api/scan", "scan"),
+    ("GET", "/app/pacient.css", "static"),
+    ("GET", "/app/pacient.js", "static"),
     ("GET", "/v1/license", "license_renew"),
     ("GET", "/v1/update", "update_api"),
     ("POST", "/v1/pay-link", "pay_link_api"),
@@ -142,6 +149,9 @@ SNAPSHOT = [
     ("GET", "/r/{code}", "link_page"),
     ("POST", "/r/{code}", "link_answer"),
     ("GET", "/og/confirm.png", "link_og"),
+    ("GET", "/app/proba", "proba_page"),
+    ("GET", "/app/proba/manifest.webmanifest", "proba_manifest"),
+    ("GET", "/app/proba/proba.js", "proba_script"),
 ]
 
 

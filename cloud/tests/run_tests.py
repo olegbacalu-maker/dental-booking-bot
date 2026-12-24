@@ -38,9 +38,11 @@ import test_mail_tx  # noqa: E402
 import test_modele  # noqa: E402
 import test_payments  # noqa: E402
 import test_plink  # noqa: E402
+import test_patient  # noqa: E402
 import test_paylink  # noqa: E402
 import test_update  # noqa: E402
 import test_pure  # noqa: E402
+import test_proba  # noqa: E402
 import test_push  # noqa: E402
 import test_pwa  # noqa: E402
 import test_qrsticker  # noqa: E402
@@ -310,6 +312,10 @@ SUITES = [
      test_modele.suite_cabinet),
     *test_plink.SUITES,
     *test_pwa.SUITES,
+    *test_patient.SUITES,
+    ("Проба телефона: без входа и базы, политика страницы, GET ничего не пишет", test_proba.suite_page),
+    ("Проба телефона: свой id и область, кабинет не задет", test_proba.suite_scope),
+    ("Проба телефона: скрипт в node — ключ, метка, подсказка, журнал, итог", test_proba.suite_script),
     ("Поисковики: noindex на каждом ответе, robots.txt обход не закрывает", test_robots.suite),
     ("Корень облака — кабинет клиники, админка только прямым адресом", test_robots.suite_root),
 ]
