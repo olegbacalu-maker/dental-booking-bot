@@ -39,6 +39,8 @@ h1{font-size:22px;margin:0 0 12px}
 section{background:#fff;border-radius:14px;padding:14px 16px;margin:0 0 12px}
 h2{font-size:16px;font-weight:600;color:#52616b;margin:0 0 4px}
 .big{font-size:26px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+main>section:first-of-type{position:sticky;top:0;border:2px solid #0b6f61}
+#next{font-size:20px;font-weight:600;line-height:1.35}
 .big[data-k=ok]{color:#0b6b3a}
 .big[data-k=no]{color:#a3401a}
 p{margin:6px 0 0;overflow-wrap:anywhere}
@@ -67,13 +69,14 @@ PAGE = (
     "<meta name='apple-mobile-web-app-title' content='Проба'>"
     f"<style>{_CSS}</style></head><body><main><h1>Проба телефона</h1>"
     "<noscript><section><div class='big'>Скрипты в браузере выключены: проба не работает</div></section></noscript>"
+    + _section("Что сделать сейчас / Ce faceți acum", "next")
     + _section("Где открыто", "place")
     + _section("Адрес", "url")
-    + _section("Метка", "mark", "<button type='button' id='mark-set'>Поставить метку</button>")
-    + _section("Ключ", "key", "<button type='button' id='key-make' hidden>Создать ключ</button>")
+    + _section("Метка", "mark", "<button type='button' id='mark-set'>Поставить метку / Pune semnul</button>")
+    + _section("Ключ", "key", "<button type='button' id='key-make' hidden>Создать ключ / Creează cheia</button>")
     + _section("Просьба не стирать память", "persist")
     + _section("Шифрование", "crypto")
-    + "<section><h2>Итог для отправки</h2><button type='button' id='copy' disabled>Скопировать всё</button>"
+    + "<section><h2>Итог для отправки</h2><button type='button' id='copy' disabled>Скопировать всё / Copiază tot</button>"
       "<p id='copy-said' role='status'></p>"
       "<textarea id='report' readonly aria-label='Итог текстом'></textarea></section>"
     + f"</main><script src='{SCRIPT_PATH}'></script></body></html>")

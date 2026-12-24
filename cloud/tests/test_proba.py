@@ -154,21 +154,27 @@ async function open(mem, url, opt) {
   const out = {};
   const a = phone();
   let p = await open(a, "/app/proba?c=TEST");
+  out.next = [p.text("next")];
   out.first = {place: p.big("place"), url: p.text("url"), mark: p.big("mark"), key: p.big("key"),
                make: p.node("key-make").hidden, persist: p.big("persist"), crypto: p.text("crypto")};
   await p.press("mark-set");
+  out.next.push(p.text("next"));
   await p.press("key-make");
+  out.next.push(p.text("next"));
   out.made = {mark: p.big("mark"), key: p.text("key"), make: p.node("key-make").hidden,
               extractable: ["sign", "dh"].map((k) => a.kv.get("key")[k].privateKey.extractable)};
   const at = a.kv.get("key").at;
   p = await open(a, "/app/proba?start=1", {icon: true});
   out.icon = {place: p.big("place"), url: p.text("url"), mark: p.big("mark"), key: p.big("key"), kept: a.kv.get("key").at === at};
   await p.press("mark-set");
+  out.next.push(p.text("next"));
+  p = await open(a, "/app/proba?start=1", {icon: true});
+  out.next.push(p.text("next"));
   await p.press("copy");
   out.both = {mark: p.big("mark"), said: p.node("copy-said").textContent, copied: a.copied};
   a.kv.delete("key");
   await p.back();
-  out.gone = {key: p.big("key"), make: p.node("key-make").hidden};
+  out.gone = {next: p.text("next"), key: p.big("key"), make: p.node("key-make").hidden};
   const b = phone();
   p = await open(b, "/app/proba", {icon: true});
   out.apart = {mark: p.big("mark"), key: p.big("key"), why: p.text("key")};
@@ -228,7 +234,18 @@ def suite_script(res: Result) -> None:
     lines = (b.get("copied") or "").split("\n")
     res.check("«Скопировать всё» — строка на каждый вопрос и браузер", [x.split(":")[0].split(",")[0] for x in lines],
               ["Проба DentPilot", "Где открыто", "Адрес", "Метка", "Ключ", "Просьба не стирать память", "Шифрование",
-               "Браузер"])
+               "Браузер", "Открытия"] + [x.split(":")[0].split(",")[0] for x in lines[9:]])
+    res.check("журнал хранит первый взгляд: вкладка без ключа, значок до нажатий, значок после перезапуска",
+              [re.sub(r"^\S+ \S+ ", "", x) for x in lines[9:]],
+              ["вкладка /app/proba?c=TEST, МЕТКИ НЕТ, КЛЮЧА НЕТ",
+               "значок /app/proba?start=1, ВИДНА, поставила: вкладка, КЛЮЧ ЦЕЛ",
+               "значок /app/proba?start=1, ВИДНА, поставила: вкладка и значок, КЛЮЧ ЦЕЛ"])
+    want = ("Поставить метку", "Создать ключ", "на главный экран", "Закройте", "Скопировать всё")
+    ro = ("Pune semnul", "Creează cheia", "ecranul principal", "Închideți", "Copiază tot")
+    res.check("подсказка ведёт по шагам до «Скопировать всё», на двух языках",
+              [w in n and r in n for w, r, n in zip(want, ro, out["next"], strict=True)], [True] * 5)
+    res.ok("ключ пропал — подсказка просит прислать итог, а не создать ключ заново",
+           "Скопировать всё" in out["gone"].pop("next"))
     res.check("ключ исчез, запись о нём осталась — «пропал», не «нет»", out["gone"], {"key": "КЛЮЧ ПРОПАЛ", "make": False})
     res.ok("нет и записи о ключе — страница не уверяет, что его не создавали: память могла исчезнуть целиком",
            "память стёрта целиком" in out["apart"]["why"], out["apart"]["why"])

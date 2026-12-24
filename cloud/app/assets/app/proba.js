@@ -7,6 +7,7 @@
   const opened = location.pathname + location.search;
   const params = new URLSearchParams(location.search);
   const lines = {};
+  const now = {mark: false, key: ""};
   let busy = false;
 
   const el = (id) => document.getElementById(id);
@@ -114,14 +115,15 @@
     const got = ["tab", "icon"].filter((p) => seen[p]).map((p) => WORD[p]);
     show("mark", "Метка", got.length ? "ВИДНА, поставила: " + got.join(" и ") : "МЕТКИ НЕТ", got.length ? "ok" : "no",
       said.join("; "));
+    now.mark = seen[place] > 0;
   }
 
   async function setMark() {
-    const now = Date.now();
+    const at = Date.now();
     for (const [, get, put] of STORES) {
       try {
         const v = (await get()) || {};
-        v[place] = now;
+        v[place] = at;
         await put(v);
       } catch (e) { /* отказ этой памяти покажет showMark */ }
     }
@@ -138,10 +140,10 @@
   async function makeKey() {
     const pair = await crypto.subtle.generateKey(SIGN, false, ["sign", "verify"]);
     const dh = await crypto.subtle.generateKey(DH, false, ["deriveBits"]);
-    const now = Date.now();
-    await dbPut("key", {sign: pair, dh: dh, at: now, place: place});
+    const at = Date.now();
+    await dbPut("key", {sign: pair, dh: dh, at: at, place: place});
     try {
-      localStorage.setItem(NAME + "_key", String(now));
+      localStorage.setItem(NAME + "_key", String(at));
     } catch (e) { /* без этой записи не отличить «пропал» от «не создавали» */ }
   }
 
@@ -168,6 +170,7 @@
       k = await dbGet("key");
     } catch (e) {
       button.hidden = true;
+      now.key = "bad";
       show("key", "Ключ", "НЕ ПРОВЕРИТЬ", "no", why(e));
       return;
     }
@@ -177,6 +180,7 @@
         was = Number(localStorage.getItem(NAME + "_key"));
       } catch (e) { /* память закрыта: останется «ключа нет» */ }
       button.hidden = false;
+      now.key = was ? "bad" : "none";
       show("key", "Ключ", was ? "КЛЮЧ ПРОПАЛ" : "КЛЮЧА НЕТ", "no", was ? "Был создан " + when(was) : "Следов нет: не создавали или память стёрта целиком");
       return;
     }
@@ -185,9 +189,11 @@
     try {
       const mark = await tryKey(k);
       button.hidden = true;
+      now.key = "ok";
       show("key", "Ключ", "КЛЮЧ ЦЕЛ", "ok", born + ". Отпечаток " + mark + ". Подпись и общий секрет сошлись, наружу не отдаётся");
     } catch (e) {
       button.hidden = false;
+      now.key = "bad";
       show("key", "Ключ", "КЛЮЧ НЕ РАБОТАЕТ", "no", born + ". " + why(e));
     }
   }
@@ -248,12 +254,52 @@
     show("crypto", "Шифрование", bad ? "НЕ ВСЁ УМЕЕТ" : "ВСЁ УМЕЕТ", bad ? "no" : "ok", said.join("; "));
   }
 
+  // ---------- журнал открытий и подсказка ----------
+
+  // первый взгляд значка пропал бы после нажатия кнопок, а посторонний человек присылает итог один раз
+  function journal() {
+    try {
+      const all = JSON.parse(localStorage.getItem(NAME + "_log")) || [];
+      all.push([place, when(Date.now()) + " " + WORD[place] + " " + opened + ", " + el("mark").textContent + ", " +
+        el("key").textContent]);
+      localStorage.setItem(NAME + "_log", JSON.stringify(all.slice(-20)));
+    } catch (e) { /* память закрыта: журнала не будет, остальное видно */ }
+  }
+
+  function log() {
+    try {
+      return JSON.parse(localStorage.getItem(NAME + "_log")) || [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  const NEXT = {
+    mark: ["Нажмите «Поставить метку».", "Apăsați „Pune semnul”."],
+    key: ["Нажмите «Создать ключ».", "Apăsați „Creează cheia”."],
+    icon: ["Добавьте страницу на главный экран. iPhone: «Поделиться», «На экран „Домой“», «Добавить». Android: меню " +
+      "браузера, «Добавить на главный экран». Потом откройте новый значок «Проба».",
+    "Adăugați pagina pe ecranul principal. iPhone: „Partajați”, „Adăugați la ecranul principal”, „Adăugați”. Android: " +
+      "meniul browserului, „Adăugați la ecranul principal”. Apoi deschideți pictograma nouă „Проба”."],
+    again: ["Закройте «Пробу» совсем: смахните её из списка открытых программ. Потом откройте значок ещё раз.",
+      "Închideți complet „Проба”: glisați-o din lista aplicațiilor deschise. Apoi deschideți pictograma din nou."],
+    send: ["Нажмите «Скопировать всё» и отправьте текст тому, кто прислал ссылку. Значок не удаляйте.",
+      "Apăsați „Copiază tot” și trimiteți textul celui care v-a trimis linkul. Nu ștergeți pictograma."],
+  };
+
+  function showNext() {
+    const step = now.key === "bad" ? "send" : !now.mark ? "mark" : now.key === "none" ? "key" : !icon ? "icon" :
+      log().filter((x) => x[0] === "icon").length < 2 ? "again" : "send";
+    el("next").textContent = NEXT[step][0];
+    el("next-more").textContent = NEXT[step][1];
+  }
+
   // ---------- итог ----------
 
   function report() {
     el("report").value = ["Проба DentPilot, " + when(Date.now())]
       .concat(["place", "url", "mark", "key", "persist", "crypto"].map((k) => lines[k]))
-      .concat(["Браузер: " + navigator.userAgent]).join("\n");
+      .concat(["Браузер: " + navigator.userAgent], ["Открытия:"], log().map((x) => x[1])).join("\n");
   }
 
   async function copy() {
@@ -267,8 +313,8 @@
       box.select();
       done = document.execCommand("copy");
     }
-    el("copy-said").textContent = done ? "Скопировано: вставьте в сообщение" :
-      "Не скопировалось: выделите текст ниже или пришлите снимок экрана";
+    el("copy-said").textContent = done ? "Скопировано, вставьте в сообщение. Copiat, lipiți în mesaj." :
+      "Не скопировалось, пришлите снимок экрана. Nu s-a copiat, trimiteți o captură de ecran.";
   }
 
   async function run(work) {
@@ -278,6 +324,7 @@
     try {
       await work();
     } finally {
+      showNext();
       report();
       for (const id of ["mark-set", "key-make", "copy"]) el(id).disabled = false;
       busy = false;
@@ -297,6 +344,7 @@
     try {
       await makeKey();
     } catch (e) {
+      now.key = "bad";
       show("key", "Ключ", "НЕ СОЗДАЛСЯ", "no", why(e));
       return;
     }
@@ -307,5 +355,8 @@
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") run(look);
   });
-  run(look);
+  run(async () => {
+    await look();
+    journal();
+  });
 })();
