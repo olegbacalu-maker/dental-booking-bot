@@ -87,7 +87,7 @@ def suite_quiet(res: Result) -> None:
         c = Client(s.url).login()
         res.check("пункты меню — прежние", [k for k, _ in _nav(c)],
                   ["dash", "prog", "pat", "lab", "rec", "reg", "stoc", "tarife", "med", "stat", "set"])
-        res.ok("в опросе колокольчика поля нет", "cereri" not in _j(c.get("/api/notices"))["data"], c.get("/api/notices").body[:300])
+        res.check("в ответе колокольчика — только прежние поля", list(_j(c.get("/api/notices"))["data"]), ["items", "unread", "empty", "foot"])
         r = c.get("/admin/cereri")
         res.check("адрес — как закрытый раздел", (r.status, r.msg), (303, "no_access"))
         d = _j(c.get(API))["data"]
@@ -101,9 +101,10 @@ def suite_rights(res: Result) -> None:
         boss.post("/admin/setup", pin1="1111", pin2="1111")
         for body in STAFF:
             boss.post_json("/api/settings/users", body)
+        med, ana, out = _login(s, "2222"), _login(s, "4444"), Client(s.url)
+        quiet = med.get("/api/notices").body
         a = put(s, 1)
         boss.get(API)
-        med, ana, out = _login(s, "2222"), _login(s, "4444"), Client(s.url)
         calls = {"список": lambda c: c.get(API), "отметка": lambda c: c.post_json(f"{API}/{a}/mark", {"rev": 0, "state": "sunat"}),
                  "открыть заново": lambda c: c.post_json(f"{API}/{a}/reopen", {"rev": 0}),
                  "окно записи": lambda c: c.get(f"/api/schedule/cerere/{a}"),
@@ -116,7 +117,7 @@ def suite_rights(res: Result) -> None:
                   (_sql(s, "SELECT state, rev FROM cereri"), _sql(s, "SELECT COUNT(*) FROM appointments")), ([("noua", 0)], [(0,)]))
         res.ok("врач: адрес закрыт", med.get("/admin/cereri").status in (303, 403), str(med.get("/admin/cereri").status))
         res.ok("врач: пункта нет", "cer" not in [k for k, _ in _nav(med)], repr(_nav(med)))
-        res.ok("врач: и в опросе нет", "cereri" not in _j(med.get("/api/notices"))["data"], "")
+        res.check("врач: ответ колокольчика тот же, что до заявок", med.get("/api/notices").body, quiet)
         keys = _nav(ana)
         res.check("регистратура: пункт после «Programări», с числом новых", keys[1:4], [("prog", None), ("cer", 1), ("pat", None)])
         bell = _j(ana.get("/api/notices"))["data"]["cereri"]
