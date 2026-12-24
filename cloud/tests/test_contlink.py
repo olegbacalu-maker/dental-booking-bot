@@ -30,6 +30,8 @@ ROUTES = {
     ("POST", "/cont/date"): "own", ("POST", "/cont/nota"): "own", ("GET", "/cont/plati/{number}.pdf"): "own",
     ("POST", "/cont/sms/nume"): "own", ("POST", "/cont/sms/cerere.pdf"): "own", ("POST", "/cont/sms/cerere"): "own",
     ("POST", "/cont/cod"): "own",
+    ("POST", "/cont/fisa"): "own",
+    ("GET", "/cont/qr.pdf"): "own", ("GET", "/cont/qr.png"): "own",
     # пакеты SMS из кабинета: остаток и пакет — своей клиники, и у филиала из кнопки тоже
     ("POST", "/cont/sms/nota"): "own",
     # гид «своё имя отправителя» (sms_guide.py): текст и цена прайса, данных клиники нет

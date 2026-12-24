@@ -17,6 +17,7 @@ import test_ads  # noqa: E402
 import test_branches  # noqa: E402
 import test_admin  # noqa: E402
 import test_archive  # noqa: E402
+import test_catalog  # noqa: E402
 import test_clinics  # noqa: E402
 import test_contlink  # noqa: E402
 import test_contract  # noqa: E402
@@ -37,12 +38,14 @@ import test_mail_tx  # noqa: E402
 import test_modele  # noqa: E402
 import test_payments  # noqa: E402
 import test_plink  # noqa: E402
+import test_patient  # noqa: E402
 import test_paylink  # noqa: E402
 import test_update  # noqa: E402
 import test_pure  # noqa: E402
 import test_proba  # noqa: E402
 import test_push  # noqa: E402
 import test_pwa  # noqa: E402
+import test_qrsticker  # noqa: E402
 import test_receipts  # noqa: E402
 import test_renew  # noqa: E402
 import test_robots  # noqa: E402
@@ -105,6 +108,22 @@ SUITES = [
     ("Сервер: клиники", test_clinics.suite),
     ("Сервер: карточка клиники — обзор и вкладки", test_clinics.suite_tabs),
     ("Сервер: разделы меню — вкладки, фильтры, счётчики шапки", test_clinics.suite_menu),
+    ("Каталог: шаг 29, код клиники, удаление клиники с карточкой", test_catalog.suite_schema),
+    ("Каталог: поля карточки — длины, телефон, часы, списки, адрес карты", test_catalog.suite_clean),
+    ("Каталог: почему карточка не видна — каждая причина и порядок", test_catalog.suite_hidden),
+    ("Каталог: одобрение, возврат, правка после одобрения", test_catalog.suite_review),
+    ("Каталог: карточка в кабинете и вкладка админки", test_catalog.suite_cabinet),
+    ("Каталог: акт условий при включении показа", test_catalog.suite_terms),
+    ("Каталог: чужая клиника и филиал", test_catalog.suite_foreign),
+    ("Каталог: раздел выключен — страницы прежние, запросы 404", test_catalog.suite_off),
+    ("Каталог: тексты и предпросмотр", test_catalog.suite_texts),
+    ("QR клиники: код прочитан из готовых PDF и PNG", test_qrsticker.suite_code),
+    ("QR клиники: размер листа, слова, длинные имена", test_qrsticker.suite_sheet),
+    ("QR клиники: блок кабинета, файлы, счёт сканов, скрытая карточка", test_qrsticker.suite_cabinet),
+    ("QR клиники: чужая клиника, филиал, кнопка программы", test_qrsticker.suite_foreign),
+    ("QR клиники: от наклейки до страницы и счёта сканов", test_qrsticker.suite_way),
+    ("QR клиники: приём заявок — один ответ для каталога, листа и кабинета", test_qrsticker.suite_takes),
+    ("QR клиники: раздел выключен — кабинет прежний, адреса 404", test_qrsticker.suite_off),
     ("Журнал словами: у каждого кода сервера есть слово и раздел", test_clinics.suite_audit_words),
     ("Сервер: выдача файла — проходит проверку движка", test_issue.suite_issue),
     ("Сервер: письмо с файлом", test_issue.suite_mail),
@@ -281,6 +300,7 @@ SUITES = [
     ("Акт акцепта условий: страница оплаты, кабинет, печатная страница акта", test_terms.suite_pay_and_cabinet),
     ("Акт акцепта условий: галочка перед нотой в кабинете — акт, один на ноту", test_terms.suite_cabinet_act),
     ("Акт акцепта условий: idem хешем (миграция 19), срок журнала", test_terms.suite_idem_and_audit),
+    ("Акт акцепта условий: пересборка таблицы на шаге 29, обрыв и повтор", test_terms.suite_rebuild),
     ("Документы в кабинете: версия из имени, письмо, вывоз — без сервера", test_contracts.suite_rules),
     ("Документы в кабинете: три PDF поставщика, экземпляр клиники, чужая клиника, админка, check",
      test_contracts.suite_cabinet),
@@ -294,6 +314,7 @@ SUITES = [
      test_modele.suite_cabinet),
     *test_plink.SUITES,
     *test_pwa.SUITES,
+    *test_patient.SUITES,
     ("Проба телефона: без входа и базы, политика страницы, GET ничего не пишет", test_proba.suite_page),
     ("Проба телефона: свой id и область, кабинет не задет", test_proba.suite_scope),
     ("Проба телефона: скрипт в node — ключ, метка, подсказка, журнал, итог", test_proba.suite_script),

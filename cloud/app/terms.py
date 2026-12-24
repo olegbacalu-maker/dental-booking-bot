@@ -17,13 +17,15 @@ CURRENT = "03.12.2026"                   # = license.TERMS_VERSION програ�
 # уведомление о новых условиях ждёт, пока хоть один компьютер клиники на таком (`jobs.terms_pass`). Новая
 # версия CURRENT без своей строки здесь красная (test_push.suite_events).
 PROGRAM_AFTER = {"03.12.2026": "2.27.1"}
-SRC_TRIAL, SRC_VERIFY, SRC_PAY, SRC_PROGRAM = "trial", "verify", "pay", "program"
-SOURCES = (SRC_TRIAL, SRC_VERIFY, SRC_PAY, SRC_PROGRAM)
+SRC_TRIAL, SRC_VERIFY, SRC_PAY, SRC_PROGRAM, SRC_CARD = "trial", "verify", "pay", "program", "card"
+SOURCES = (SRC_TRIAL, SRC_VERIFY, SRC_PAY, SRC_PROGRAM, SRC_CARD)
 SOURCE_RO = {SRC_TRIAL: "cererea de perioadă de probă, din program",
              SRC_VERIFY: "activarea programului pe un calculator nou",
-             SRC_PAY: "pagina de plată", SRC_PROGRAM: "din program, la actualizarea termenilor"}
+             SRC_PAY: "pagina de plată", SRC_PROGRAM: "din program, la actualizarea termenilor",
+             SRC_CARD: "contul clinicii, la afișarea în aplicație"}
 SOURCE_RU = {SRC_TRIAL: "заявка на пробный из программы", SRC_VERIFY: "активация кодом на новом ПК",
-             SRC_PAY: "страница оплаты", SRC_PROGRAM: "из программы (новая версия условий)"}
+             SRC_PAY: "страница оплаты", SRC_PROGRAM: "из программы (новая версия условий)",
+             SRC_CARD: "кабинет: показ клиники в приложении"}
 ACTOR_MAX = 60
 VERSION_RE = re.compile(r"^(\d{2})\.(\d{2})\.(\d{4})$")
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")

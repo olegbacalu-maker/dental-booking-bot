@@ -30,11 +30,12 @@ BLOCKERS = (
     ("sms_papers", "подписанные заявления на имя SMS", "clinic_id=?"),
 )
 # стирается при удалении — дети раньше родителя (foreign_keys=ON)
-CLEARED = ("push_out", "links", "link_stats", "link_clinics", "pay_links", "cont_links", "email_confirms",
+CLEARED = ("qr_stats", "clinic_cards", "push_out", "links", "link_stats", "link_clinics", "pay_links", "cont_links", "email_confirms",
            "activation_codes", "cabinet_codes", "devices", "account_clinics", "sms_ledger", "sms_accounts",
            "terms_acceptances", "issues", "subscriptions")
-# ссылки на клинику без удаления строки: учётная запись кабинета — человек, у неё снимается открытая клиника
-DETACHED = ("accounts",)
+# ссылки на клинику без удаления строки: учётная запись кабинета — человек, у неё снимается открытая клиника;
+# код карточки напечатан и остаётся занятым
+DETACHED = ("accounts", "card_codes")
 
 
 def is_archived(row: sqlite3.Row | None) -> bool:
@@ -115,6 +116,7 @@ def delete(con: sqlite3.Connection, clinic: sqlite3.Row, reason: str, word: str,
     # открытая клиника учётной записи — другая её клиника, если есть, иначе никакой (вход начнётся с регистрации)
     con.execute("UPDATE accounts SET clinic_id=(SELECT ac.clinic_id FROM account_clinics ac "
                 "WHERE ac.account_id=accounts.id ORDER BY ac.added_at LIMIT 1) WHERE clinic_id=?", (cid,))
+    con.execute("UPDATE card_codes SET clinic_id=NULL WHERE clinic_id=?", (cid,))
     con.execute("DELETE FROM clinics WHERE id=?", (cid,))
     db.audit(con, who, "clinic_deleted", cid,
              f"«{clinic['name']}», IDNO {clinic['idno'] or '—'}, заведена {clinic['created_at'][:10]}: {reason}"

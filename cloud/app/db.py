@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from . import config
 
 # новый шаг MIGRATIONS — только с подъёмом версии: цикл идёт до SCHEMA_VERSION и шаг за ней не исполнит
-SCHEMA_VERSION = 28
+SCHEMA_VERSION = 29
 TS = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -37,6 +37,29 @@ def _add_revoked(con: sqlite3.Connection) -> None:
                      ("revoked_reason", "TEXT NOT NULL DEFAULT ''"), ("revoked_seq", "INTEGER")):
         if col not in have:
             con.execute(f"ALTER TABLE clinics ADD COLUMN {col} {ddl}")
+
+
+def _acts_from_card(con: sqlite3.Connection) -> None:
+    """Шаг 29: `terms_acceptances.source` принимает и 'card'. CHECK в SQLite меняет только пересборка таблицы."""
+    made = con.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='terms_acceptances'").fetchone()[0]
+    if "'card'" in made:
+        return
+    # rowid копируется тоже: им `terms.of_clinic` различает акты одной секунды
+    cols = "rowid, id, clinic_id, version, actor, at, ip, device, app_version, source, terms_sha256"
+    con.execute("""CREATE TABLE terms_acceptances_new(
+            id TEXT PRIMARY KEY, clinic_id TEXT NOT NULL REFERENCES clinics(id),
+            version TEXT NOT NULL, actor TEXT NOT NULL DEFAULT '', at TEXT NOT NULL,
+            ip TEXT NOT NULL DEFAULT '', device TEXT NOT NULL DEFAULT '', app_version TEXT NOT NULL DEFAULT '',
+            source TEXT NOT NULL CHECK(source IN ('trial','verify','pay','program','card')),
+            terms_sha256 TEXT NOT NULL DEFAULT '')""")
+    con.execute(f"INSERT INTO terms_acceptances_new({cols}) SELECT {cols} FROM terms_acceptances ORDER BY rowid")
+    lost = con.execute(f"SELECT count(*) FROM (SELECT {cols} FROM terms_acceptances EXCEPT "
+                       f"SELECT {cols} FROM terms_acceptances_new)").fetchone()[0]
+    if lost:
+        raise RuntimeError(f"terms_acceptances: {lost} rows not copied")
+    con.execute("DROP TABLE terms_acceptances")
+    con.execute("ALTER TABLE terms_acceptances_new RENAME TO terms_acceptances")
+    con.execute("CREATE INDEX ix_terms_acceptances_clinic ON terms_acceptances(clinic_id, at)")
 
 
 def _add_archived(con: sqlite3.Connection) -> None:
@@ -394,6 +417,27 @@ MIGRATIONS = {
         """CREATE TABLE IF NOT EXISTS link_stats(
             clinic_id TEXT NOT NULL REFERENCES clinics(id), month TEXT NOT NULL, kind TEXT NOT NULL,
             state TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(clinic_id, month, kind, state))""",
+    ],
+    # Карточка клиники в каталоге (catalog.py). Код клиники напечатан на наклейке, поэтому `card_codes` живёт и после
+    # удаления клиники: строка держит код занятым, второй клинике он не достанется
+    29: [
+        """CREATE TABLE IF NOT EXISTS clinic_cards(
+            clinic_id TEXT PRIMARY KEY REFERENCES clinics(id),
+            name TEXT NOT NULL DEFAULT '', city TEXT NOT NULL DEFAULT '', sector TEXT NOT NULL DEFAULT '',
+            addr_ro TEXT NOT NULL DEFAULT '', addr_ru TEXT NOT NULL DEFAULT '', way TEXT NOT NULL DEFAULT '',
+            phone TEXT NOT NULL DEFAULT '', langs TEXT NOT NULL DEFAULT '[]', hours TEXT NOT NULL DEFAULT '[]',
+            dirs TEXT NOT NULL DEFAULT '[]',
+            shown INTEGER NOT NULL DEFAULT 0, shown_at TEXT, cereri_on INTEGER NOT NULL DEFAULT 0,
+            edited_at TEXT NOT NULL, edited_by TEXT NOT NULL DEFAULT '',
+            review TEXT NOT NULL DEFAULT 'new' CHECK(review IN ('new', 'ok', 'back', 'off')),
+            review_at TEXT, review_by TEXT NOT NULL DEFAULT '', review_reason TEXT NOT NULL DEFAULT '',
+            approved_at TEXT, changed INTEGER NOT NULL DEFAULT 0)""",
+        """CREATE TABLE IF NOT EXISTS card_codes(
+            code TEXT PRIMARY KEY, clinic_id TEXT UNIQUE REFERENCES clinics(id), created_at TEXT NOT NULL)""",
+        """CREATE TABLE IF NOT EXISTS qr_stats(
+            clinic_id TEXT NOT NULL REFERENCES clinics(id), month TEXT NOT NULL,
+            scans INTEGER NOT NULL DEFAULT 0, cereri INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(clinic_id, month))""",
+        _acts_from_card,
     ],
 }
 

@@ -1,9 +1,11 @@
 """Акт акцепта условий (terms.py): версия на троих, акты программы, оплаты и кабинета, хеш idem, срок журнала."""
 import json
+import pathlib
 import re
 import sqlite3
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timedelta, timezone
 
 from harness import CLOUD, ROOT, Client, Result, Server, cid_from
@@ -342,3 +344,100 @@ def suite_idem_and_audit(res: Result) -> None:
         p = subprocess.run([sys.executable, "-m", "app.jobs", "daily"], cwd=str(CLOUD), env=s.env,
                            capture_output=True, text=True, encoding="utf-8", timeout=90)
         res.ok("повтор: снимать нечего — итог без слова о журнале", "снято" not in p.stdout, p.stdout[-300:])
+
+
+class _Cut(sqlite3.Connection):
+    """Соединение, которое рвётся на команде номер `at` внутри шага пересборки."""
+    at, n = 0, 0
+
+    def execute(self, sql, *a):
+        if "terms_acceptances" in sql:
+            _Cut.n += 1
+            if _Cut.n == _Cut.at:
+                raise RuntimeError("cut")
+        return super().execute(sql, *a)
+
+
+def suite_rebuild(res: Result) -> None:
+    """Шаг 29 пересобирает `terms_acceptances`: акты — доказательства, ни один не теряется и не меняется."""
+    cols = "rowid, id, clinic_id, version, actor, at, ip, device, app_version, source, terms_sha256"
+    acts = [(3, "a_1", "c1", "27.10.2026", "Ion Rusu", "2026-10-29T12:00:00Z", "10.0.0.1", "d_1", "2.4.0", "trial", "a" * 64),
+            (5, "a_9", "c1", "03.12.2026", "", "2026-12-04T08:00:00Z", "", "", "", "pay", ""),
+            (6, "a_2", "c1", "03.12.2026", "Șef «Țurcan» 'x'", "2026-12-04T08:00:00Z", "::1", "d_2", "2.28.0", "verify", ""),
+            (9, "a_5", "c2", "03.12.2026", "Ana", "2026-12-05T08:00:00Z", "10.0.0.2", "d_3", "2.30.0", "program", "")]
+    real, path, last = sqlite3.connect, config.DB_PATH, db.SCHEMA_VERSION
+
+    def look() -> dict:
+        con = real(config.DB_PATH)
+        try:
+            return {"acts": con.execute(f"SELECT {cols} FROM terms_acceptances ORDER BY rowid").fetchall(),
+                    "index": [(r[1], [c[2] for c in con.execute(f"PRAGMA index_info({r[1]})")]) for r in
+                              con.execute("PRAGMA index_list(terms_acceptances)") if r[1].startswith("ix_")],
+                    "fk": [(r[2], r[3], r[4]) for r in con.execute("PRAGMA foreign_key_list(terms_acceptances)")],
+                    "columns": [tuple(r[1:]) for r in con.execute("PRAGMA table_info(terms_acceptances)")],
+                    "version": con.execute("SELECT value FROM schema_meta WHERE key='version'").fetchone()[0],
+                    "tables": sorted(r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'"))}
+        finally:
+            con.close()
+
+    def takes(source: str) -> bool:
+        con = real(config.DB_PATH)
+        try:
+            con.execute("INSERT INTO terms_acceptances(id, clinic_id, version, at, source) VALUES('x','c1','v','t',?)", (source,))
+            return True
+        except sqlite3.IntegrityError:
+            return False
+        finally:
+            con.close()
+
+    with tempfile.TemporaryDirectory(prefix="dp_acts_", ignore_cleanup_errors=True) as d:
+        try:
+            config.DB_PATH, db.SCHEMA_VERSION = pathlib.Path(d, "cloud.db"), 28
+            db.init()
+            con = real(config.DB_PATH)
+            con.executemany("INSERT INTO clinics(id, name, created_at) VALUES(?, 'C', '2026-01-01T00:00:00Z')", [("c1",), ("c2",)])
+            con.executemany(f"INSERT INTO terms_acceptances({cols}) VALUES({','.join('?' * 11)})", acts)
+            con.commit()
+            refs = [t for (t,) in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+                    if any(r[2] == "terms_acceptances" for r in con.execute(f"PRAGMA foreign_key_list({t})"))]
+            con.close()
+            old = look()
+            res.check("база шага 28: акты четырёх источников, источника card ещё нет",
+                      (old["version"], old["acts"], takes("card")), ("28", acts, False))
+            res.check("на таблицу актов никто не ссылается", refs, [])
+            db.SCHEMA_VERSION = 29
+            db.sqlite3.connect = lambda *a, **k: real(*a, **{**k, "factory": _Cut})
+            cuts, bad = 0, []
+            for at in range(1, 40):
+                _Cut.at, _Cut.n = at, 0
+                try:
+                    db.init()
+                    break
+                except RuntimeError:
+                    cuts += 1
+                    if look() != old:
+                        bad.append(at)
+            res.ok("обрыв на каждой команде пересборки: база прежняя до строки", cuts == 7 and not bad, repr((cuts, bad)))
+            db.sqlite3.connect = real
+            new = look()
+            res.check("после обрывов шаг прошёл: каждый акт прежний, с прежним rowid", (new["version"], new["acts"]), ("29", acts))
+            res.check("индекс, внешний ключ и колонки на месте",
+                      (new["index"], new["fk"], new["columns"]),
+                      ([("ix_terms_acceptances_clinic", ["clinic_id", "at"])], [("clinics", "clinic_id", "id")], old["columns"]))
+            res.check("новых таблиц — только три карточки", sorted(set(new["tables"]) - set(old["tables"])),
+                      ["card_codes", "clinic_cards", "qr_stats"])
+            res.check("источники: прежние и card приняты, чужой — нет", [takes(x) for x in (*terms.SOURCES, "alt")],
+                      [True] * 5 + [False])
+            con = real(config.DB_PATH, isolation_level=None)
+            con.execute("UPDATE schema_meta SET value='28' WHERE key='version'")
+            con.execute("INSERT INTO terms_acceptances(id, clinic_id, version, at, source) VALUES('a_c','c2','v','t','card')")
+            con.close()
+            mid = look()["acts"]
+            db.init()
+            res.check("повтор шага: акты прежние, вместе с card", (look()["acts"], len(mid)), (mid, 5))
+            con = real(config.DB_PATH)
+            res.check("связи базы целы", (con.execute("PRAGMA foreign_key_check").fetchall(),
+                                          con.execute("PRAGMA integrity_check").fetchone()[0]), ([], "ok"))
+            con.close()
+        finally:
+            db.sqlite3.connect, config.DB_PATH, db.SCHEMA_VERSION = real, path, last
