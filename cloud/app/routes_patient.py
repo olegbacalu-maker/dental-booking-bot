@@ -72,7 +72,7 @@ def _scan_limited(ip: str) -> bool:
     now = time.time()
     if now - _swept[0] > 60:
         for k in [k for k, v in list(_scans.items()) if now - v[-1] >= 3600]:
-            del _scans[k]
+            _scans.pop(k, None)
         _swept[0] = now
     stamps = [t for t in _scans.get(trial.bucket(ip), []) if now - t < 3600]
     if len(stamps) >= SCANS_PER_HOUR:

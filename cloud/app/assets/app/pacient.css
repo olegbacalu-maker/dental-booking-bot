@@ -71,6 +71,7 @@ h1{font-size:27px;line-height:1.2;margin:2px 0 4px;letter-spacing:-.02em}
 .city:focus-within,.fld:focus-within{border-color:var(--brand)}
 .chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:10px -16px 0;padding:4px 16px}
 .chips::-webkit-scrollbar{display:none}
+@media (hover:hover) and (pointer:fine){.chips{flex-wrap:wrap}}
 .chips .chip{flex:none;min-height:40px;font-size:14px;padding:6px 14px;background:#fff;cursor:pointer}
 .chips .chip.on{background:var(--brand)}
 .cnt{font-size:13.5px;color:var(--text3);margin:12px 2px 8px}

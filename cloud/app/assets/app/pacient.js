@@ -98,10 +98,12 @@
       draw();
     }
 
-    // приложение возвращают на экран через часы: «открыто сейчас» к тому времени неправда
+    // приложение возвращают на экран через часы: «открыто сейчас» к тому времени неправда. Перезагрузка — только после
+    // ответа сервера: без связи она сменила бы страницу с телефоном клиники на ошибку браузера
     document.addEventListener("visibilitychange", function () {
-      if (document.visibilityState === "visible" && Date.now() - born > 300000 && navigator.onLine && !(q && q.value)
-          && document.querySelector(".op")) location.reload();
+      if (document.visibilityState !== "visible" || Date.now() - born < 300000 || dir || (q && q.value)
+          || !document.querySelector(".op")) return;
+      fetch(location.pathname + location.search).then(function (r) { if (r.ok) location.reload(); }, function () {});
     });
 
     var app = false;

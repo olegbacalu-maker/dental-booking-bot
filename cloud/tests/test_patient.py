@@ -121,7 +121,7 @@ def _at(text: str) -> datetime:
 
 
 def suite_hours(res: Result) -> None:
-    """Часы Кишинёва: 24.12.2026 — четверг, зимой UTC+2."""
+    """Часы Кишинёва; первые дни набора — четверг, пятница и суббота, зимой UTC+2."""
     got = {t: catalog.opening(HOURS, _at(t)) for t in (
         "2026-12-24T06:59", "2026-12-24T07:00", "2026-12-24T16:59", "2026-12-24T17:00", "2026-12-25T18:00",
         "2026-12-26T12:00", "2026-12-24T22:30")}
@@ -225,9 +225,9 @@ def suite_pages(res: Result) -> None:
         ro, ru = _text(full.root), _text(full.root, "ru")
         res.ok("страница клиники: имя, адрес с городом, как пройти, направления, языки, телефон, дата правки",
                all(w in ro for w in ("Zâmbet Dent", "bd. Model 12, Chișinău", "Etajul 1, din curte", "Terapie", "Română · Русский",
-                                     "+373 00 000 012", "02.12.2026", "Deschis acum · până la 23:59")), ro)
+                                     "+373 00 000 012", "02.12.2026", "Luni00:00–23:59")), ro)
         res.ok("по-русски: русский адрес и направления", "бул. Модел, 12, Chișinău" in ru and "Терапия" in ru
-               and "Открыто сейчас · до 23:59" in ru and "bd. Model" not in ru, ru)
+               and "Понедельник00:00–23:59" in ru and "bd. Model" not in ru, ru)
         res.ok("вместо кнопки заявки — «sunați la clinică»", "Pentru programare, sunați la clinică." in ro
                and "/app/cerere" not in got["/c/AAAAAA"].body)
         calls = [n[1]["href"] for n in full.all if n[1].get("href", "").startswith("tel:")]
@@ -442,11 +442,12 @@ function open(tree, o) {
     addEventListener: (t, f) => { ev[t] = f; }, getElementById: (id) => root.walk().find((e) => e.a.id === id) || null,
     querySelector: (s) => root.querySelector(s), querySelectorAll: (s) => root.all(s)};
   const time = {now: 1000000};
-  new Function("document", "location", "localStorage", "sessionStorage", "history", "navigator", "matchMedia", "URLSearchParams", "Date", src)(
+  new Function("document", "location", "localStorage", "sessionStorage", "history", "navigator", "matchMedia", "URLSearchParams", "Date", "fetch", src)(
     doc, {hash: o.hash || "", pathname: "/x", search: "", reload: () => reloads.push(1)}, store(o.local), store(o.tab), {replaceState() {}},
-    {onLine: true, sendBeacon: (u, b) => { beacons.push(u + "?" + b); return true; },
+    {sendBeacon: (u, b) => { beacons.push(u + "?" + b); return true; },
      serviceWorker: {register: (u) => { sw.push(u); return Promise.resolve(); }}},
-    () => ({matches: !!o.app}), URLSearchParams, {now: () => time.now});
+    () => ({matches: !!o.app}), URLSearchParams, {now: () => time.now},
+    () => ({then: (ok, no) => o.down ? no() : ok({ok: true})}));
   const early = html.a["data-l"];
   ev.DOMContentLoaded();
   const id = (x) => doc.getElementById(x), word = (el) => el.all("." + html.a["data-l"])[0].textContent;
@@ -475,6 +476,8 @@ const S = {}, W = {};
 p = open(D.scan, {local: S, tab: W}); out.scan = p.beacons; out.mem = {...S}; out.sw = p.sw;
 out.rescan = open(D.scan, {local: S, tab: W}).beacons;
 p.time.now += 100000; p.ev.visibilitychange(); out.soon = p.reloads.length; p.time.now += 300000; p.ev.visibilitychange(); out.late = p.reloads.length;
+p = open(D.scan, {local: {}, tab: {}, down: true}); p.time.now += 400000; p.ev.visibilitychange(); out.down = p.reloads.length;
+p = open(D.list, {local: {}, tab: {}}); p.dir("chirurgie"); p.time.now += 400000; p.ev.visibilitychange(); out.busy = p.reloads.length;
 out.plain = open(D.clinic, {local: {}, tab: {}}).beacons;
 p = open(D.list, {local: S, tab: {}}); out.mine = p.root.all(".mine").map((e) => !e.hidden);
 p = open(D.scan, {local: {}, tab: {}, closed: true, app: true}); out.closed = {l: p.early, sent: p.beacons.length, sw: p.sw};
@@ -514,7 +517,8 @@ def suite_script(res: Result) -> None:
     res.check("скан уходит один раз за вкладку и без ?s=qr не уходит", (out["scan"], out["rescan"], out["plain"]),
               (["/app/api/scan?c=AAAAAA"], [], []))
     res.check("«Clinica dvs.» — последняя отсканированная", (out["mem"], out["mine"]), ({"dp-clinic": "AAAAAA"}, [False, False, True]))
-    res.check("вернулись через пять минут — свежие часы, раньше — нет", (out["soon"], out["late"]), (0, 1))
+    res.check("вернулись через пять минут — свежие часы; раньше, без связи и с отбором — страница на месте",
+              [out[k] for k in ("soon", "late", "down", "busy")], [0, 1, 0, 0])
     res.check("память телефона закрыта — страница работает; sw.js — только в окне приложения", (out["closed"], out["sw"]),
               ({"l": "ro", "sent": 1, "sw": ["/sw.js"]}, []))
 
