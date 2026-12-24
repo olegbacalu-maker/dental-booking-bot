@@ -81,14 +81,16 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     are acces la fișele, programările, documentele și tratamentele pacienților
     și nu le prelucrează. În sensul Legii nr. 195/2024, operator pentru datele
     pacienților este clinica, iar furnizorul nu este persoană împuternicită
-    de operator. Excepțiile sunt cinci, toate la inițiativa clinicii: Modulul
+    de operator. Excepțiile sunt șase, toate la inițiativa clinicii: Modulul
     SMS (punctul 4), doar pentru clinicile care îl folosesc; răspunsul
     pacientului prin link și SMS-urile despre locurile eliberate (punctele 5
     și 6), doar pentru clinicile cu DentPilot Premium care le pornesc;
     cererile de programare (punctul 7), doar pentru clinicile care le primesc,
     criptate; rezervările de pe telefonul clinicii (punctul 8, dacă versiunea
     instalată a programului o are), doar pentru clinicile care conectează
-    telefoane; și sesiunile de asistență la distanță cerute de
+    telefoane; răspunsul laboratorului prin link (punctul 9, dacă versiunea
+    instalată a programului o are), numai cu numărul comenzii;
+    și sesiunile de asistență la distanță cerute de
     clinică, prin aplicația „Asistență rapidă” din Windows: furnizorul vede
     ecranul clinicii doar în timpul sesiunii, cu acordul și în prezența
     reprezentantului ei, și nu copiază și nu păstrează date ale
@@ -97,7 +99,7 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     SMS, a răspunsului pacientului prin link, a SMS-urilor despre locurile
     eliberate și a stării cererilor de programare, iar dacă versiunea
     instalată a programului o are — și a orelor ocupate și a rezervărilor de
-    pe telefon, programul nu transmite
+    pe telefon și a codurilor pentru laborator, programul nu transmite
     furnizorului nicio informație despre pacienți, programări sau
     tratamente. Legăturile programului cu
     furnizorul sunt următoarele și numai acestea:
@@ -159,7 +161,12 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
         o are și doar dacă clinica conectează telefoane: programul preia
         rezervările criptate și trimite, criptate, răspunsurile și orele
         ocupate pe 14 zile, cu numele medicilor și fără pacienți; necriptat
-        pleacă numai dacă rezervarea a reușit.</li>
+        pleacă numai dacă rezervarea a reușit;</li>
+        <li>răspunsul laboratorului prin link — dacă versiunea instalată a
+        programului o are: pentru fiecare comandă trimisă programul cere un
+        cod aleatoriu și trimite numărul comenzii, termenul ei, momentul până
+        la care codul este valabil, denumirea și telefonul clinicii, apoi
+        preia răspunsurile.</li>
       </ul>
     Fișierul de licență conține doar denumirea clinicii, IDNO, tipul și
     termenul abonamentului.</li>
@@ -231,6 +238,13 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     accesului, tipul telefonului și browserul, cheia publică și datele
     conectării, nu și numele angajatului (Termeni și condiții, secțiunea
     23).</li>
+    <li><b>Răspunsul laboratorului prin link</b>, dacă versiunea instalată a
+    programului o are. Codul QR de pe fișa comenzii deschide o pagină a
+    furnizorului, pe care laboratorul anunță că lucrarea este gata sau
+    întârzie. Serverul păstrează codul, numărul și termenul comenzii,
+    denumirea și telefonul clinicii, răspunsul și momentul lui și le șterge la
+    3 zile după închiderea codului. Furnizorul nu primește numele pacientului,
+    medicul sau descrierea lucrării (Termeni și condiții, secțiunea 24).</li>
     <li><b>Datele contului clinicii.</b> Pentru datele contului clinicii —
     denumirea, IDNO, persoana de contact, e-mailul, telefonul, adresa,
     fișierele de licență emise, notele de plată și plățile — furnizorul este
@@ -239,7 +253,7 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     <a href="privacy.html">Politica de confidențialitate</a>.</li>
     <li><b>Copiile de rezervă.</b> Furnizorul nu deține copii ale evidenței
     clinicii; copiile de rezervă ale serverului lui pot conține datele de la
-    punctele 5–8, până când sunt înlocuite.
+    punctele 5–9, până când sunt înlocuite.
     Copiile de rezervă sunt făcute de clinică, cu instrumentele
     programului.</li>
     <li><b>Modificări.</b> Dacă faptele de mai sus se schimbă, furnizorul

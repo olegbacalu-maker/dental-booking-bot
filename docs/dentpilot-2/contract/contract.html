@@ -190,13 +190,15 @@ făcute de pe acel telefon, fără date ale pacienților.</p>
 <p class="cl"><b class="n">5.2.</b> Furnizorul nu are acces la datele
 pacienților, nu le primește și nu este persoană împuternicită în sensul
 Legii nr. 195/2024; operator pentru datele pacienților este clinica. Datele
-pacienților nu părăsesc calculatorul clinicii și nu ajung la furnizor, cu
-cinci excepții, toate la
+pacienților nu părăsesc calculatorul clinicii și nu ajung la furnizor, cu șase
+excepții, toate la
 inițiativa clinicii: memento-urile SMS (clauza 5.4), răspunsul pacientului
 prin link și SMS-urile despre locurile eliberate, dacă clinica le pornește
 (clauzele 5.9 și 5.10), cererile de programare trimise de pacienți din
 aplicație, dacă clinica le primește — criptate, astfel că serverul
-furnizorului nu poate citi datele stocate (clauza 5.11), sesiunile de asistență
+furnizorului nu poate citi datele stocate (clauza 5.11), răspunsul
+laboratorului prin link (clauza 5.13, dacă versiunea instalată a programului o
+are), la care furnizorul vede numai numărul comenzii, sesiunile de asistență
 la distanță (clauza 7) și, dacă clinica alege să arate în calendarele
 medicilor ei din Google inițialele ori numele pacienților, aceste date, pe
 care programul le trimite direct la Google, fără furnizor (clauza 5.8).</p>
@@ -208,7 +210,8 @@ e-mail, deschiderea paginii de plată și a contului clinicii, memento-urile
 SMS, răspunsul pacientului prin link (clauza 5.9), SMS-urile despre
 locurile eliberate (clauza 5.10), cererile de programare (clauza 5.11),
 rezervările de pe telefoanele clinicii și orele ocupate (clauza 5.12, dacă
-versiunea instalată a programului o are),
+versiunea instalată a programului o are), răspunsul laboratorului prin link
+(clauza 5.13, dacă versiunea instalată a programului o are),
 dacă clinica își conectează contul Google, citirea calendarului ei
 Google (clauza 5.7) și, dacă clinica conectează calendarele medicilor ei,
 scrierea programărilor în aceste calendare (clauza 5.8). Anexa 2 arată, pentru fiecare canal, când comunică programul, ce date
@@ -365,6 +368,19 @@ tipul telefonului și browserul, cheia lui publică, data conectării și a
 ultimei deschideri și, dacă este pornită, abonarea la notificări — nu numele,
 e-mailul sau numărul de telefon al angajatului. Pentru datele criptate
 furnizorul este persoană împuternicită a clinicii (Anexa 3).</p>
+<p class="cl"><b class="n">5.13.</b> <b>Răspunsul laboratorului prin link.</b>
+Această clauză se aplică funcției cu laboratorul dacă versiunea instalată a
+programului o are. Pe fișa comenzii la laborator programul poate tipări un cod
+QR spre o pagină a furnizorului (v.dentpilot.md), pe care laboratorul anunță
+„Este gata” sau „Întârzie”, cu data nouă (Anexa 1, secțiunea 24). Pentru
+fiecare comandă trimisă programul cere serverului un cod aleatoriu și îi
+trimite numărul comenzii, termenul ei, momentul până la care codul este
+valabil, denumirea și telefonul clinicii. Pagina arată numai clinica,
+telefonul ei și numărul comenzii. Furnizorul nu primește numele pacientului,
+medicul sau descrierea lucrării; legătura dintre numărul comenzii și pacient
+există numai în programul clinicii. Codul și răspunsurile se șterg de pe
+server la 3 zile după închiderea codului. Pentru aceste date furnizorul este
+persoană împuternicită a clinicii (Anexa 3).</p>
 
 <h2>6. Actualizări și suport</h2>
 <p class="cl"><b class="n">6.1.</b> Actualizările programului sunt incluse
@@ -507,7 +523,8 @@ valoare cât timp corespund documentului semnat de furnizor.</p>
   <li><b>Anexa 3</b> — Acordul privind prelucrarea datelor cu caracter
   personal (memento-urile SMS, răspunsul pacientului prin link, SMS-urile
   despre locurile eliberate, cererile de programare, rezervările de pe
-  telefonul clinicii (dacă versiunea instalată a programului o are)
+  telefonul clinicii (dacă versiunea instalată a programului o are), răspunsul
+  laboratorului prin link (dacă versiunea instalată a programului o are)
   și asistența la distanță).</li>
 </ul>
 

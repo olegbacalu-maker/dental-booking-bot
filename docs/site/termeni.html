@@ -70,7 +70,8 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   răspunsul pacientului prin link (secțiunea 19), locurile eliberate
   (secțiunea 20) și cererile de programare (secțiunea 22), iar dacă versiunea
   instalată a programului o are — și rezervarea de pe telefonul clinicii
-  (secțiunea 23), care au nevoie de internet și de serverul furnizorului,
+  (secțiunea 23) și răspunsul laboratorului prin link (secțiunea 24),
+  care au nevoie de internet și de serverul furnizorului,
   și conectarea la
   Google Calendar (secțiunea 17) și calendarele medicilor în Google
   (secțiunea 18), care au nevoie de internet și de Google.
@@ -129,9 +130,11 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     despre locurile eliberate și mutarea automată (secțiunea 20). Fișa în
     catalogul partenerilor și cererile de programare (secțiunile 21 și 22)
     există în toate variantele abonamentului. Dacă versiunea instalată a
-    programului o are, rezervarea de pe telefonul directorului (secțiunea 23)
-    există în toate variantele, iar cea de pe telefoanele recepției — numai în
-    DentPilot™ Plus, în DentPilot™ Premium și în perioada de probă.</li>
+    programului o are, răspunsul laboratorului prin link (secțiunea 24) există
+    în toate variantele. Dacă versiunea instalată a programului o are,
+    rezervarea de pe telefonul directorului (secțiunea 23) există în toate
+    variantele, iar cea de pe telefoanele recepției — numai în DentPilot™
+    Plus, în DentPilot™ Premium și în perioada de probă.</li>
     <li>Varianta o alege clinica la fiecare plată. Trecerea la DentPilot™ Plus
     sau la DentPilot™ Premium pornește modulul SMS imediat după confirmarea
     plății, iar conectarea la Google Calendar și, în DentPilot™ Premium,
@@ -253,7 +256,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     pentru cererile de programare, păstrate pe server criptate, astfel că
     serverul nu poate citi datele stocate (secțiunea 22); dacă versiunea
     instalată a programului o are, pentru rezervările de pe telefon și orele
-    ocupate, la fel de criptate (secțiunea 23).
+    ocupate, la fel de criptate (secțiunea 23); dacă versiunea instalată a
+    programului o are, pentru răspunsul laboratorului prin link, la care
+    furnizorul vede numai numărul comenzii (secțiunea 24).
     Evenimentele citite
     din Google Calendar al clinicii (secțiunea 17) rămân pe calculatorul
     clinicii; furnizorul nu le primește. Dacă clinica folosește calendarele
@@ -808,6 +813,28 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     răspunde de telefoanele conectate și scoate din program telefonul pierdut
     sau al unui angajat plecat; rezervările făcute rămân în jurnal. În regim
     de citire programul nu înscrie rezervări.</li>
+  </ol>
+
+  <h2>24. Răspunsul laboratorului prin link</h2>
+  <ol>
+    <li>Această secțiune se aplică numai dacă versiunea instalată a
+    programului are funcția; până atunci ea nu face parte din ceea ce plătește
+    clinica. Pe fișa comenzii la laborator programul poate tipări un cod QR
+    spre o pagină a furnizorului (v.dentpilot.md), pe care laboratorul anunță
+    „Este gata” sau „Întârzie”, cu data nouă. Funcția există în toate
+    variantele; laboratorul nu are nevoie de cont și nu plătește.</li>
+    <li>Răspunsul apare la comandă, în program, cât acesta rulează și are
+    internet; „Întârzie” nu schimbă termenul comenzii. Laboratorul poate
+    reveni asupra răspunsului cu „Am greșit”. Pagina nu verifică cine apasă:
+    răspunsul vine de la cine are fișa tipărită.</li>
+    <li>Serverul primește numărul comenzii, termenul ei, momentul până la care
+    codul este valabil, denumirea și telefonul clinicii și păstrează răspunsul
+    și momentul lui; el nu primește numele pacientului, medicul sau descrierea
+    lucrării. Codul se închide la primirea, anularea sau retrimiterea comenzii
+    ori singur, în cel mult 120 de zile de la emitere, și se șterge la 3 zile
+    după închidere.</li>
+    <li>Pentru aceste date clinica este operator, iar furnizorul — persoană
+    împuternicită (Anexa 3 la contract).</li>
   </ol>
 </div>
 <footer>© 2026 DentPilot™ · <a href="privacy.html">Politica de confidențialitate</a></footer>

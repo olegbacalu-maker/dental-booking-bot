@@ -137,6 +137,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   cererea se criptează în telefonul pacientului și trece prin serverul
   furnizorului, care nu poate citi datele stocate; pentru ea furnizorul este
   persoană împuternicită a clinicii (<a href="#cereri">punctul 7</a>).</p>
+  <p>Dacă versiunea instalată a programului o are, laboratorul poate răspunde
+  la o comandă a clinicii pe o pagină a furnizorului; serverul vede numărul
+  comenzii, nu și pacientul (<a href="#laborator">punctul 7</a>).</p>
 
   <h2>5. Datele contului clinicii</h2>
   <p>Dacă o clinică solicită perioada de probă din program (pagina de
@@ -188,9 +191,11 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     păstrate până la 3 zile după ora locului (după ștergerea lor rămân doar
     numerele lunare de mai sus, fără coduri, pe durata contractului), și a
     cererilor de programare din aplicație (punctul 7), criptate, păstrate cel
-    mult 14 zile, cu starea lor. În afara lor și a stării cererilor (dacă
-    versiunea instalată a programului o are, și a orelor ocupate și
-    rezervărilor de pe telefon, criptate), programul nu transmite
+    mult 14 zile, cu starea lor, iar dacă versiunea instalată a programului o
+    are — și a răspunsurilor de la laborator (punctul 7), numai cu numărul
+    comenzii. În afara lor și a stării cererilor (dacă versiunea instalată a
+    programului o are, și a orelor ocupate și rezervărilor de pe telefon,
+    criptate), programul nu transmite
     serverului nicio informație despre pacienți, programări sau tratamente;
     fișierul de licență conține doar denumirea clinicii, IDNO, tipul și
     termenul abonamentului.</li>
@@ -784,6 +789,13 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     <li><b>Unde:</b> pe serverul furnizorului, găzduit de Contabo GmbH
     (Germania) într-un centru de date din Uniunea Europeană.</li>
   </ul>
+  <p id="laborator"><b>Pentru laboratoare: codul de pe fișa comenzii.</b> La
+  clinicile al căror program are această funcție, codul QR de pe fișa comenzii
+  deschide o pagină (v.dentpilot.md) cu clinica, telefonul ei și numărul
+  comenzii. Când apăsați „Este gata” sau „Întârzie”, serverul păstrează
+  răspunsul, data nouă și momentul lui, iar în jurnalul tehnic — adresa IP.
+  Pagina nu cere cont, nu folosește cookie-uri și nu arată numele pacientului,
+  medicul sau lucrarea. Datele se șterg la 3 zile după închiderea codului.</p>
   <div class="en" lang="ru">
     <p><b>По-русски — для пациентов.</b> Некоторые клиники с DentPilot™
     Premium накануне визита присылают SMS-напоминание с короткой ссылкой

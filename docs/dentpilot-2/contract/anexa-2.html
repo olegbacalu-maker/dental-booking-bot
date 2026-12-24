@@ -60,9 +60,9 @@ următoarele, până la o anexă nouă), fiecare caz în care programul instalat
 la clinică comunică în afara calculatorului: când, ce date pleacă, ce
 păstrează serverul furnizorului (cloud.dentpilot.md) și ce terț le
 primește. Descrie și ce trimit serverului telefoanele pacienților, iar cu
-mențiunea de versiune — și telefoanele personalului clinicii. Rândurile și
-frazele cu mențiunea „dacă versiunea instalată a programului o are” se aplică
-de la versiunea care conține funcția.
+mențiunea de versiune — și telefoanele personalului clinicii și telefoanele
+laboratoarelor. Rândurile și frazele cu mențiunea „dacă versiunea instalată a
+programului o are” se aplică de la versiunea care conține funcția.
 În afara cazurilor de mai jos programul nu comunică cu nimeni.
 Furnizorul actualizează anexa odată cu Termenii și condițiile, dacă un
 flux se schimbă.</p>
@@ -81,7 +81,8 @@ flux se schimbă.</p>
   sau, dacă clinica și-a conectat contul Google, citite direct de la Google
   (punctul 3). Tot aici: cererile de programare primite din aplicație (cele
   închise se șterg după 30 de zile) și, dacă versiunea instalată a programului
-  o are, rezervările de pe telefon și lista telefoanelor conectate.</li>
+  o are, rezervările de pe telefon și lista telefoanelor conectate, legătura
+  dintre comenzile la laborator și codurile lor.</li>
   <li><b>Copiile de rezervă</b>: copia automată locală la pornire, copia
   manuală și exportul criptat — doar în dosare locale și pe suportul ales de
   clinică; programul nu încarcă nicio copie nicăieri.</li>
@@ -469,6 +470,32 @@ cea a serverului furnizorului.</p>
   <td>Contabo GmbH, care găzduiește serverul</td>
 </tr>
 <tr>
+  <td><b>Laboratorul: codul comenzii</b> (dacă versiunea instalată a
+  programului o are)</td>
+  <td>după trimiterea comenzii la laborator, la retrimitere și la „Cod nou”;
+  la primirea sau anularea comenzii — închiderea codului</td>
+  <td>numărul comenzii, termenul ei, momentul până la care codul este valabil,
+  denumirea și telefonul clinicii; identitatea tehnică. Cererea nu conține
+  pacientul, medicul sau descrierea lucrării</td>
+  <td>codul aleatoriu (10 caractere), datele din coloana alăturată și starea
+  codului — până la 3 zile după închidere; un cod neînchis se închide singur
+  în cel mult 120 de zile de la emitere și se șterge după încă 3 zile</td>
+  <td>Contabo GmbH, care găzduiește serverul</td>
+</tr>
+<tr>
+  <td><b>Laboratorul: pagina și răspunsurile</b> (v.dentpilot.md, dacă
+  versiunea instalată a programului o are)</td>
+  <td>când laboratorul deschide codul de pe fișa comenzii și apasă „Este
+  gata”, „Întârzie” sau „Am greșit”; programul preia periodic, cât rulează și
+  are internet</td>
+  <td>de pe pagină: răspunsul și, la întârziere, data nouă. Pagina arată
+  clinica, telefonul ei și numărul comenzii și nu folosește cookie-uri. Din
+  program — numărul ultimului răspuns preluat; identitatea tehnică</td>
+  <td>răspunsul, data și momentul lui, lângă cod; în jurnalul tehnic al
+  serverului — adresa IP</td>
+  <td>Contabo GmbH, care găzduiește serverul</td>
+</tr>
+<tr>
   <td><b>Google Calendar: conectarea contului Google al clinicii</b>
   (în DentPilot Plus, în DentPilot Premium și în perioada de probă, numai
   dacă clinica o pornește)</td>
@@ -604,7 +631,8 @@ cea a serverului furnizorului.</p>
   <li>În afara memento-urilor SMS, a răspunsului pacientului prin link, a
   SMS-urilor despre locurile eliberate și a calendarelor medicilor în Google,
   precum și a stării cererilor de programare și, dacă versiunea instalată a
-  programului o are, a orelor ocupate și a rezervărilor de pe telefon
+  programului o are, a orelor ocupate și a rezervărilor de pe telefon, a
+  codurilor pentru laborator
   (punctul 3), nicio cerere nu conține date
   ale pacienților, programări sau tratamente; fișierul de licență conține doar denumirea clinicii, IDNO,
   tipul și termenul abonamentului.</li>
@@ -680,24 +708,28 @@ de la primire, și numerele aleatorii ale dispozitivelor oprite, 90 de zile;
 pentru rezervări, dacă versiunea instalată a programului o are, — rezervările
 criptate, până la răspunsul programului, cel mult 3 zile, răspunsurile
 criptate, până le arată telefonul, cel mult 3 zile de la apariția lor, și
-orele ocupate criptate, cel mult 24 de ore fără confirmare;
-jurnalul operațiilor cu adresa IP la cererea de probă,
+orele ocupate criptate, cel mult 24 de ore fără confirmare; pentru laborator,
+dacă versiunea instalată a programului o are, — codurile, numărul și termenul
+comenzii, răspunsurile și momentul lor, până la 3 zile după închiderea
+codului; jurnalul operațiilor cu adresa IP la cererea de probă,
 la coduri, la schimbarea adresei de e-mail, la intrarea în cont din program
 (cu browserul) și la descărcarea programului; jurnalul e-mailurilor trimise
 clinicii. Copii de rezervă ale bazei serverului se fac zilnic, pe server și pe un
 calculator al furnizorului din Republica Moldova; ce s-a șters din bază rămâne
 în copii până când sunt înlocuite de altele mai noi, iar cererile criptate
 rămân criptate și acolo. După împlinirea termenului serverul șterge singur
-cererile (și, dacă versiunea instalată a programului o are, rezervările și
-orele ocupate) în cel mult o oră, iar codurile din linkurile trimise
-pacienților și textul notificărilor — în cel mult o zi. Datele se păstrează pe
+cererile (și, dacă versiunea instalată a programului o are, rezervările, orele
+ocupate și codurile pentru laborator) în cel mult o oră, iar codurile din
+linkurile trimise pacienților și textul notificărilor — în cel mult o zi.
+Datele se păstrează pe
 durata contractului, documentele de plată — pe termenul cerut de legislația
 contabilă; la cererea clinicii, după încetarea contractului, celelalte date
 ale contului se șterg.</p>
 <p>Terții: Contabo GmbH (infrastructura serverului, inclusiv codurile și răspunsurile
 de la răspunsul pacientului prin link și de la locurile eliberate, precum și
 cererile de programare, criptate, iar dacă versiunea instalată a programului o
-are — rezervările și orele ocupate, criptate) · Google, serviciul
+are — rezervările și orele ocupate, criptate, codurile și răspunsurile de la
+laborator) · Google, serviciul
 Gmail (e-mailurile către clinică și notificările interne ale furnizorului;
 Google OAuth numai la intrarea în cont din browser cu un cont Google) ·
 Rock Soft S.R.L. / SMS.MD (numărul și textul memento-urilor, cu linkul, dacă

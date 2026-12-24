@@ -101,8 +101,8 @@ def suite(res: Result) -> None:
            all(h in contract for h in ("## Суть по пунктам", "## Обещание ↔ программа", "## Вопросы юристу"))
            and "docs/site/termeni.html" in contract)
     heads = re.findall(r"<h2>(\d+)\. ", terms)
-    res.check("23 пунктов по порядку", heads, [str(i) for i in range(1, 24)])
-    res.ok("contract.md описывает каждый пункт", all(f"| {i} |" in contract for i in range(1, 24)))
+    res.check("24 пунктов по порядку", heads, [str(i) for i in range(1, 25)])
+    res.ok("contract.md описывает каждый пункт", all(f"| {i} |" in contract for i in range(1, 25)))
     # Модуль SMS и пакеты SMS — § 16: числа раздела — из config и правила сегментов сервера, не из теста;
     # цен на страницах нет — раздел отсылает к ноте.
     s16 = flat_terms.split("<h2>16. ", 1)[1].split("<h2>17. ", 1)[0] if "<h2>16. " in flat_terms else ""
@@ -234,9 +234,9 @@ def suite(res: Result) -> None:
            and "nu copiază" in c and "nu copiază" in dpa)
     res.ok("договор: Anexa 1 — условия по адресу страницы; Anexa 2 и 3 названы",
            "https://dentpilot.md/termeni.html" in c and "Anexa 2" in c and "Anexa 3" in c)
-    res.ok("DPA: предмет — номер и текст SMS, ответ по ссылке и сеанс помощи, «cinci și numai cinci»; медданных нет",
+    res.ok("DPA: предмет — номер и текст SMS, ответ по ссылке и сеанс помощи, «șase și numai șase»; медданных нет",
            "numărul de telefon mobil" in dpa and "textul memento-ului" in dpa
-           and "cinci și numai cinci" in dpa and "anamnez" not in dpa.lower())
+           and "șase și numai șase" in dpa and "anamnez" not in dpa.lower())
     res.ok("DPA, § 16, политика, декларация: субобработчик, «что остаётся» и 3 luni — одними словами",
            "Rock Soft S.R.L. (SMS.MD" in dpa and keep in dpa and "3 luni" in dpa and "3 luni" in s16)
     res.ok("DPA: зарубежные провайдеры — только данные учётной записи, поставщик там оператор",
@@ -474,7 +474,7 @@ def suite(res: Result) -> None:
            and "Programările scrise în Google nu ajung la furnizor" in flows)
     res.ok("договор: три варианта (кл. 1.3), три исключения (5.2), перечень 5.3 и кл. 5.8 — клиника оператор, "
            "поставщик не уполномоченное лицо",
-           "Programul se oferă în trei variante" in c and "cu cinci excepții" in c
+           "Programul se oferă în trei variante" in c and "cu șase excepții" in c
            and "scrierea programărilor în aceste calendare (clauza 5.8)" in c
            and "<b>Calendarele medicilor în Google.</b>" in c and "clinica răspunde ca operator" in c
            and c.count("nu este persoană împuternicită pentru aceste date") == 2)
@@ -485,7 +485,7 @@ def suite(res: Result) -> None:
            and "nimic în Google și nu trimite" not in s17 and "nimic în calendarul Google" not in flows
            and "never writes, changes or deletes anything in Google Calendar" not in flat_privacy)
     res.ok("DPA: календари врачей случаем обработки не стали; отправленное клиникой в Google — не предмет DPA",
-           "cinci și numai cinci" in dpa and "Google" not in dpa.split("cinci și numai cinci", 1)[1].split("</ul>", 1)[0]
+           "șase și numai șase" in dpa and "Google" not in dpa.split("șase și numai șase", 1)[1].split("</ul>", 1)[0]
            and "(contractul, clauza 5.8) nu trec prin furnizor" in dpa
            and "nu fac obiectul prezentului acord" in dpa
            and "datele pacienților nu părăsesc Republica Moldova" not in dpa)
@@ -583,7 +583,7 @@ def suite(res: Result) -> None:
            and "Contabo GmbH" in s19 and "Contabo GmbH" in decl
            and "textul (inclusiv linkul, dacă există)" in flows and "cu linkul" in flat_privacy)
     res.ok("число исключений в декларации и в договоре — по названным функциям",
-           "Excepțiile sunt cinci" in decl and "cu cinci excepții" in c)
+           "Excepțiile sunt șase" in decl and "cu șase excepții" in c)
     res.ok("волна 2а: политика не ссылается на § 19 условий (политика может выйти раньше условий)",
            "secțiunea 19" not in flat_privacy and "secțiunile 16, 18 și 19" not in flat_privacy)
     # Формула Premium — одна: сервер (ноты, квитанции, письма, кабинет), условия § 4.1 и FAQ программы
@@ -843,3 +843,18 @@ def suite_app_rezervari(res: Result) -> None:
               [k for k in ("договор", "Anexa 2", "DPA", "условия", "декларация", "политика")
                if not ("până îl arată telefonul, cel mult 3 zile de la apariția lui" in d[k]
                        and "cel mult 24 de ore fără o nouă confirmare de la program" in d[k])], [])
+
+
+def suite_app_laborator(res: Result) -> None:
+    """Ответ лаборатории по ссылке: кода ещё нет — оговорка, числа и «пациента на сервере нет»."""
+    d = _papers()
+    res.check("документы, лаборатория: до выхода — только с оговоркой о версии программы",
+              {k: b for k, t in d.items() if (b := _unversioned(t, r"[Ll]aborator"))}, {})
+    res.check("документы, лаборатория: названы в договоре, анексах, условиях, декларации и политике",
+              [k for k in SIX if not re.search(r"[Ll]aborator", d[k])], [])
+    where = {"договор": _part(d["договор"], "<b>Răspunsul laboratorului prin link.</b>", "</p>"),
+             "декларация": _part(d["декларация"], "<b>Răspunsul laboratorului prin link</b>", "</li>"),
+             "условия": _part(d["условия"], "Răspunsul laboratorului prin link</h2>", "</ol>")}
+    res.check("документы, лаборатория: сервер не получает пациента, врача и описания работы; стирание через 3 дня",
+              [k for k, t in where.items() if not ("numele pacientului, medicul sau descrierea lucrării" in t
+                                                   and "la 3 zile după închidere" in t)], [])
