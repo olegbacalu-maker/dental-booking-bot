@@ -13,7 +13,7 @@ from ...core.auth import PERM_DOCTORS, PERM_SETTINGS, local_only
 from ...core.layout import (HOUR_MAX, HOUR_MIN, STATUS_LABEL, _DOC_STATE_RO,
                             _doc_hours_text, _initials, msg_json)
 from ...core.messages import par_busy_text, rooms_busy_text
-from ...core.visits import (_doc_hue, all_status_actions,
+from ...core.visits import (_doc_hue, all_status_actions, hold_fields, hold_status, is_hold,
                             photo_url as _photo_url)
 from . import gcal_doctor
 from .routes import (MAX_PHOTO_MB, _DOC_STATE_HINT, _add_doctor, _delete_photo,
@@ -28,7 +28,7 @@ router = APIRouter()
 # не записался файл — 500. Тексты кодов — из MSG_BANNER.
 _HTTP = {"bad_med": 422, "bad_photo": 422, "bad_rooms": 422, "dup_med": 409, "last_med": 409,
          "par_busy": 409, "rooms_busy": 409,
-         "arch_busy": 409, "svc_empty": 409, "save_err": 500}
+         "arch_busy": 409, "arch_hold": 409, "svc_empty": 409, "save_err": 500}
 _OK = {"ok_med", "new_med", "ok_svc_med", "ok_photo", "ok_par_on", "ok_par_off", "ok_med_moved"}
 
 
@@ -68,10 +68,11 @@ def _today_rows(rows: list) -> list[dict]:
         "id": r["id"],
         "time": r["starts_at"].astimezone(eng.TZ).strftime("%H:%M"),
         "patient": r["name"] or "", "patient_id": r.get("patient_id"),
-        "phone": r["phone"] or "", "service": r["service"],
+        "phone": r["phone"] or "",
+        "service": "rezervat de pe telefon" if is_hold(r) else r["service"],
         "status": r["status"],
-        "status_label": STATUS_LABEL.get(r["status"], r["status"]),
-        "note": r["source"] == "note", "comment": r["comment"] or "",
+        "status_label": hold_status(r) if is_hold(r) else STATUS_LABEL.get(r["status"], r["status"]),
+        "note": r["source"] == "note", "comment": r["comment"] or "", **hold_fields(r),
     } for r in rows]
 
 

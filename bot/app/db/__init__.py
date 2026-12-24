@@ -18,7 +18,7 @@ from .slots import (
     _uq_statuses, _uq_matches, _UQ_RO, _uq_gone, uq_gone_ro, _RO_COUNT, uq_event_text,
     UQ_REPAIR_TEXT, UQ_CLEARED_TEXT, UQ_COMPLETE_TEXT, _uq_mark_rows, _uq_at_least,
     _apply_uq_indexes, _slot_guard_apply, _slot_guard_verdict, _slot_guard_clear,
-    _slot_guard_startup, _book, _book_locked, _patient_busy_at, _conflicts,
+    _slot_guard_startup, _book, _book_locked, HOLD_REFUSALS, _HOLD_LIVE, hold_row, _hold_refusal, _fill_hold, _patient_busy_at, _conflicts,
     _UQ_RETIRED, _UQ_WAS, _uq_stale, _retire_old_uq, _patient_busy, _doctor_overlaps,
     _lane, _room_label, _pick_room, room_busy, appt_room_busy, slot_probe,
     CONTROL_LANE, CONTROL_NAME, MAIN_NAME, _plan_now,
@@ -87,6 +87,7 @@ from .plans import (
 from .schedule import (
     backfill_ids, relink_doctor, seed, create_appointment, admin_add,
     add_visit_for_patient, add_note, _insert_note, busy_lanes, doctor_future_count, control_future_count, set_control_lane, busy_with,
+    add_hold, cancel_hold, doctor_future_hold, hold_in_way, _hold_known, _insert_hold, _HOLD_WHY,
     appt_patient_id, day_appointments, appointments_by_ids, past_by_status, appointment_days, day_patient_facts, day_patient_forms, appt_calls,
     _misses, patient_misses, CANCEL_PATIENT, CANCEL_CLINIC, CANCEL_BY, LATE_CANCEL,
     set_appt_call, set_comment, move_appointment, set_appt_service, set_appt_duration,
@@ -158,7 +159,7 @@ from .stock import (
 )
 from .schema import (
     SCHEMA_VERSION, OCLUZIE_DDL, RECALL_DDL, RECALL_IDX_DDL, SAN_DDL, SAN_PEOPLE_DDL, GCAL_DDL, LAB_DDL,
-    STOCK_DDL, GDOC_DDL,
+    STOCK_DDL, GDOC_DDL, REZ_DDL,
     MIGRATIONS, TEETH_HIST_STEP,
     SQLITE_CARD_SCHEMA, SQLITE_EXTRA_COLS, SQLITE_GCAL_COLS, SQLITE_PATIENT_COLS, SQLITE_SCHEMA,
     _schema_version, _set_schema_version, _teeth_hist_base, _migrate, _ADD_COLUMN, _already_added, _sqlite_driver, init,

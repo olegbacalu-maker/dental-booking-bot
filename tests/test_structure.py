@@ -301,7 +301,7 @@ _VISIT_BY_ID = {"app/core/book.py:book_visit", "app/modules/patients/routes.py:_
 _PIMPORT = ("app/modules/patients/pimport.py", "app/modules/patients/pimport_api.py")
 _APPT_WRITERS = {"admin_add", "create_appointment", "_book", "_book_locked", "add_visit_for_patient",
                  "add_note", "_insert_note", "set_status", "move_appointment", "_add_appt", "_book_appt",
-                 "_journal_add", "set_appt_room"}
+                 "_journal_add", "set_appt_room", "add_hold", "_insert_hold", "_fill_hold", "cancel_hold"}
 
 # Перенос из Google Calendar пачкой и автоматом (`modules/schedule/gcal_auto.py`).
 _GAUTO = "app/modules/schedule/gcal_auto.py"
@@ -601,6 +601,53 @@ def _imported(node: ast.AST) -> list[str]:
     if isinstance(node, ast.Import):
         return [a.name for a in node.names]
     return []
+
+
+_HOLD_AT = "app/core/visits.py"
+_HOLD_DB = ("app/db/slots.py", "app/db/schedule.py")
+# вызовы, которым бронь обязана не мешать самой себе: (файл, функция, кого зовёт)
+_HOLD_SELF = (("app/db/schedule.py", "create_appointment", "_conflicts"), ("app/db/slots.py", "_book_locked", "_patient_busy"),
+              ("app/db/slots.py", "_book_locked", "_pick_room"))
+
+
+def _hold_answer_bad(src: list) -> list[str]:
+    """`rez_id` читают только is_hold и двери базы: признак «note» без него — заметка стойки."""
+    bad, seen = [], False
+    for rel, tree in src:
+        for fn in _walk(tree):
+            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            words = {n.value for n in _walk(fn) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+            if rel == _HOLD_AT and fn.name == "is_hold":
+                seen = {"source", "note", "rez_id"} <= words
+            elif "rez_id" in words and rel not in _HOLD_DB:
+                bad.append(f"{rel}:{fn.name} решает о брони сам, мимо is_hold")
+    return bad if seen else [*bad, f"{_HOLD_AT}: is_hold не смотрит и source, и rez_id — якорь правила"]
+
+
+def _hold_fill_bad(by_path: dict) -> list[str]:
+    """UPDATE вписывания несёт условие живой брони, а проверки занятости исключают саму бронь."""
+    bad = []
+    slots = by_path.get(_HOLD_DB[0])
+    live = next((n.value.value for n in (slots.body if slots else []) if isinstance(n, ast.Assign)
+                 and any(isinstance(t, ast.Name) and t.id == "_HOLD_LIVE" for t in n.targets)
+                 and isinstance(n.value, ast.Constant)), "")
+    bad += [f"_HOLD_LIVE без условия {w}" for w in ("source = 'note'", "rez_id IS NOT NULL", "status = 'confirmed'")
+            if w not in live]
+    fill = next((n for n in (slots.body if slots else []) if isinstance(n, ast.AsyncFunctionDef)
+                 and n.name == "_fill_hold"), None)
+    if fill is None or not any(isinstance(n, ast.JoinedStr) and "UPDATE appointments" in ast.unparse(n)
+                               and "{_HOLD_LIVE}" in ast.unparse(n) for n in _walk(fill)):
+        bad.append("_fill_hold пишет без условия _HOLD_LIVE")
+    for rel, name, callee in _HOLD_SELF:
+        fn = next((n for n in (by_path[rel].body if rel in by_path else []) if isinstance(n, ast.AsyncFunctionDef)
+                   and n.name == name), None)
+        calls = [n for n in _walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                 and n.func.id == callee] if fn else []
+        if not calls or any(not any(k.arg == "exclude_id" and ast.unparse(k.value) == "hold" for k in n.keywords)
+                            for n in calls):
+            bad.append(f"{rel}:{name} зовёт {callee} без exclude_id=hold — бронь мешает своему же пациенту")
+    return bad
 
 
 def suite(res: Result) -> None:
@@ -3334,6 +3381,10 @@ def suite(res: Result) -> None:
                                    for n in day_tree.body):
         bad.append(f"{_DB_DAY} без add_visit_for_patient — якорь правила пропал")
     res.ok("визит фише по номеру — только через book_visit", not bad, "; ".join(bad))
+    bad = _hold_answer_bad(src)
+    res.ok("бронь ли это, отвечает один is_hold", not bad, "; ".join(bad))
+    bad = _hold_fill_bad(by_path)
+    res.ok("пациента вписывают в бронь под условием и мимо неё самой", not bad, "; ".join(bad))
 
     # Импорт с записями: в журнал — только через book; якоря — проба и запись в импорте, обе
     # функции в core/book.py (список включающий: пропавшее имя иначе выключило бы правило молча).
@@ -3884,6 +3935,90 @@ def suite(res: Result) -> None:
     # Знак Windows ушёл бы в системный шрифт; потолки — из noutati.py, права — PERMS, адреса — FLAG карты экранов.
     res.ok("«Ce e nou»: запись — простой текст, значок из _I, право из PERMS, адрес экрана из карты",
            not (bad := _news_problems(by_path)), "; ".join(bad))
+
+    # ---- шифрование приложения: бронь без ключа отправителя вскрылась бы у любого, кто знает открытый ключ ----
+    res.ok("приложение: бронь вскрывается только ключом телефона, ключ и содержимое не выходят в лог и текст ошибки",
+           not (bad := _app_key_problems(by_path)), "; ".join(bad))
+
+
+def _app_key_problems(by_path: dict) -> list[str]:
+    """Нарушения `core/app_key.py`: режим auth, единственная дверь к HPKE, молчание о ключе и содержимом."""
+    rel = "app/core/app_key.py"
+    tree = by_path.get(rel)
+    if tree is None:
+        return [f"{rel} не найден — якорь правила пропал"]
+    bad: list[str] = []
+    fns = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+
+    def calls(node, name: str) -> list:
+        return [c for c in _walk(node) if isinstance(c, ast.Call) and ast.unparse(c.func) == name]
+
+    # MappingProxyType: словарь правила подписи, который меняет соседний модуль, — та же дверь мимо
+    kinds = next((n.value.args[0] for n in tree.body if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "KINDS"
+                  and isinstance(n.value, ast.Call) and ast.unparse(n.value.func) == "MappingProxyType"
+                  and isinstance(n.value.args[0], ast.Dict)), None)
+    auth = {k.value: v.args[0].value for k, v in zip(kinds.keys, kinds.values, strict=True)} if kinds else {}
+    if auth != {"cerere": False, "rezervare": True, "raspuns": True, "ore": True}:
+        bad.append(f"KINDS: подпись отправителя {auth} — без неё только заявка пациента")
+    cipher = fns.get("_cipher")
+    news = calls(tree, "HPKE.new")
+    if cipher is None or len(news) != 1 or news != calls(cipher, "HPKE.new"):
+        bad.append("HPKE.new зовут не одним местом в _cipher")
+    elif "sender" not in {ast.unparse(k.value) for k in news[0].keywords if k.arg == "sender_key"}:
+        bad.append(f"{rel}:{news[0].lineno}: HPKE.new без sender_key=sender")
+    guard = [n for n in (cipher.body if cipher else []) if isinstance(n, ast.If) and isinstance(n.body[0], ast.Raise)
+             and ast.unparse(n.test) == "KINDS[kind].auth != (sender is not None)"]
+    if not guard:
+        bad.append("_cipher не сверяет ключ отправителя с видом посылки — без него библиотека молча берёт base")
+    opener = fns.get("_open")
+    passed = calls(opener, "_cipher") if opener else []
+    if len(passed) != 1 or [ast.unparse(a) for a in passed[0].args[:3]] != ["kind", "key.sk", "sender"]:
+        bad.append("_open не передаёт в _cipher вид и ключ отправителя как получила")
+    for fn in (cipher, opener):
+        if fn and any(isinstance(n, ast.Name) and n.id in ("sender", "kind") and isinstance(n.ctx, ast.Store)
+                      for n in _walk(fn)):
+            bad.append(f"{fn.name} переписывает вид или ключ отправителя")
+    rez = fns.get("open_rezervare")
+    if rez is None:
+        bad.append("open_rezervare не найдена — якорь правила пропал")
+    else:
+        need = {a.arg for a, d in zip(rez.args.kwonlyargs, rez.args.kw_defaults, strict=True) if d is None}
+        opened = calls(rez, "_open")
+        if "phone_pk" not in need or len(opened) != 1 or ast.unparse(opened[0].args[-1]) != "_public(phone_pk)":
+            bad.append(f"{rel}:{rez.lineno}: open_rezervare вскрывает без обязательного ключа телефона")
+
+    for n in _walk(tree):
+        if isinstance(n, (ast.Import, ast.ImportFrom)) and {"logging", "traceback"} & (
+                {a.name for a in n.names} | {getattr(n, "module", None)}):
+            bad.append(f"{rel}:{n.lineno}: лог в модуле ключа")
+        if isinstance(n, ast.Call) and ast.unparse(n.func) == "print":
+            bad.append(f"{rel}:{n.lineno}: print в модуле ключа")
+        if isinstance(n, ast.Raise) and isinstance(n.exc, ast.Call) and not all(
+                isinstance(a, ast.Constant) or ast.unparse(a) == "state" for a in n.exc.args):
+            bad.append(f"{rel}:{n.lineno}: в тексте ошибки не код, а значение")
+    holder = next((n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "ClinicKey"), None)
+    sk = [ast.unparse(n.value) for n in (holder.body if holder else [])
+          if isinstance(n, ast.AnnAssign) and ast.unparse(n.target) == "sk" and n.value]
+    if not sk or "repr=False" not in sk[0]:
+        bad.append("ClinicKey.sk попадает в repr — закрытый ключ ушёл бы в любой лог")
+
+    for path, other in by_path.items():
+        if path == rel:
+            continue
+        # под каким именем модуль ключа известен этому файлу: `from . import app_key as ak`
+        known = {"app_key"} | {a.asname for n in _walk(other) if isinstance(n, (ast.Import, ast.ImportFrom))
+                               for a in n.names if a.asname and a.name.split(".")[-1] == "app_key"}
+        for n in _walk(other):
+            names = {a.name for a in n.names} if isinstance(n, (ast.Import, ast.ImportFrom)) else set()
+            full = {f"{getattr(n, 'module', None) or ''}.{a}".lstrip(".") for a in names}
+            if any(f.startswith("Cryptodome.Protocol") for f in full):
+                bad.append(f"{path}:{n.lineno}: HPKE мимо core/app_key.py")
+            if isinstance(n, ast.ImportFrom) and (n.module or "").endswith("app_key") and any(
+                    a.startswith("_") for a in names):
+                bad.append(f"{path}:{n.lineno}: внутреннее имя app_key — дверь мимо проверки отправителя")
+            if isinstance(n, ast.Attribute) and n.attr.startswith("_") and ast.unparse(n.value).split(".")[-1] in known:
+                bad.append(f"{path}:{n.lineno}: app_key.{n.attr} — дверь мимо проверки отправителя")
+    return bad
 
 
 def _icon_names(tree: ast.Module | None) -> list[str]:

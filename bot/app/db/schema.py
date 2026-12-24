@@ -20,7 +20,7 @@ from .teeth import TEETH_HIST_SINCE
 
 # шаги применяются по одному и пишутся в schema_meta: по базе видно, докуда она домигрирована;
 # шаг без поднятия версии — мёртвый
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 
 
 # прикус: одна запись на пациента, графа раздела 4 формы 043/e; пусто — «не записано», не «норма».
@@ -430,6 +430,14 @@ GDOC_DDL = [
     "CREATE INDEX IF NOT EXISTS ix_gdoc_sent_start ON gdoc_sent(doctor_id, starts_at)",
 ]
 
+# бронь часа с телефона клиники: номер посылки, учётка и имя сотрудника на тот момент
+REZ_DDL = [
+    "ALTER TABLE appointments ADD COLUMN rez_id TEXT",
+    "ALTER TABLE appointments ADD COLUMN rez_by TEXT",
+    "ALTER TABLE appointments ADD COLUMN rez_name TEXT",
+    # имя без `uq_`: по нему сторож слотов узнаёт свои индексы
+    "CREATE UNIQUE INDEX IF NOT EXISTS ix_appt_rez ON appointments(rez_id) WHERE rez_id IS NOT NULL",
+]
 MIGRATIONS = {
     # 1: индексы под горячие пути — день, история пациента, свежие записи, карточка
     1: [
@@ -471,6 +479,8 @@ MIGRATIONS = {
     14: STOCK_DDL,
     # 15: отправленное в календари врачей
     15: GDOC_DDL,
+    # 16: колонки брони часа и уникальный номер посылки
+    16: REZ_DDL,
 }
 # строгий, в отличие от UQ_GUARD_STEP: меняет данные, недописанный снимок версию не пишет
 TEETH_HIST_STEP = 6
