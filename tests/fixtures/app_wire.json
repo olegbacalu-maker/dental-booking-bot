@@ -1,0 +1,858 @@
+{
+ "about": [
+  "Провод приложения: телефон (cloud/app/assets/app/*.js), программа (bot/app/core/app_*.py), облако. Стороны друг друга не импортируют, этот файл читают прогоны всех.",
+  "Ключи в keys — ПРОБНЫЕ, выведены из слова: ни у одной клиники таких нет, настоящий ключ сюда не класть. Люди и номера выдуманы.",
+  "parcels вскрываются в body; каждая из refuse обязана дать отказ с кодом code. me — чьим ключом вскрывают, from — открытый ключ отправителя.",
+  "rfc — RFC 9180, приложения A.3.1 (base) и A.3.3 (auth), первое сообщение, hex."
+ ],
+ "v": 1,
+ "patterns": {
+  "id": "^[A-Za-z0-9_-]{22}$",
+  "kid": "^k_[0-9a-f]{12}$",
+  "link_code": "^[0-9]{6}$"
+ },
+ "kinds": {
+  "cerere": {
+   "auth": false,
+   "step": 512,
+   "cap": 1536
+  },
+  "rezervare": {
+   "auth": true,
+   "step": 256,
+   "cap": 1024
+  },
+  "raspuns": {
+   "auth": true,
+   "step": 256,
+   "cap": 1024
+  },
+  "ore": {
+   "auth": true,
+   "step": 1,
+   "cap": 65536
+  }
+ },
+ "enc_len": 65,
+ "codes": {
+  "rez_state": [
+   "sending",
+   "unsent",
+   "unsure",
+   "wait",
+   "taken",
+   "booked",
+   "refused",
+   "dropped",
+   "late",
+   "cancel_wait",
+   "cancelled",
+   "filled",
+   "moved",
+   "freed",
+   "past"
+  ],
+  "rez_program": [
+   "busy",
+   "busy_none",
+   "past_hour",
+   "closed",
+   "no_doctor",
+   "bad_dur",
+   "too_many_holds",
+   "no_right",
+   "readonly",
+   "old_program",
+   "cancel_filled"
+  ],
+  "rez_server": [
+   "phone_off",
+   "rez_off",
+   "ios_off",
+   "rez_limit",
+   "license_off",
+   "key_changed",
+   "old_program",
+   "id_taken",
+   "already_taken",
+   "too_big",
+   "slow_down",
+   "unknown"
+  ],
+  "cerere_state": [
+   "sending",
+   "unsent",
+   "unsure",
+   "wait",
+   "open",
+   "booked",
+   "closed",
+   "unread",
+   "expired"
+  ],
+  "cerere_server": [
+   "cereri_off",
+   "one_a_day",
+   "day_limit",
+   "blocked",
+   "key_changed",
+   "form_old",
+   "too_big",
+   "slow_down",
+   "no_crypto",
+   "unknown"
+  ]
+ },
+ "keys": {
+  "proba": true,
+  "clinic": {
+   "d": "vS-g29XXC8h9w400Or9r3Ji5sqZBQj0tSCtekO7u9U4",
+   "pk": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+   "kid": "k_9eb2c87a6717"
+  },
+  "clinic2": {
+   "d": "B_LJQtF8EdBrEIxNQsuv6x0Fhl9o9XVcHQADyy0jCP4",
+   "pk": "BLxQYEH-jnYHbdRBGNyP3kUZqhtoTOCIRi64mLcsOlvJdD7bW8NGuRxB3UlAA33_aZeD9DOROe-zJjgFp0SfpIE",
+   "kid": "k_1fdb4f77dbe8"
+  },
+  "phone": {
+   "d": "IjCBT1-8mA7zYxP28tNGDZjvTpblVbVDr-_wTsp32CI",
+   "pk": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "kid": "k_f6845b7383a0"
+  },
+  "stranger": {
+   "d": "h_Tkq4B4Xbdd_sZm7lutXfwrKeKIuXNpGb8041bGuG0",
+   "pk": "BEQlZDgtOJcMtg709o8BuBgdhDw5ZtcP8wF3O8000PmLz-XN4kqDLhZ44ym5DwYwm4leczepbjHks9owxzsM6Zo",
+   "kid": "k_e4d8af51ccae"
+  }
+ },
+ "bind": [
+  {
+   "kind": "cerere",
+   "clinic": "c_0a1b2c3d4e5f",
+   "kid": "k_9eb2c87a6717",
+   "phone": "",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "info": "DentPilot cerere v1|c_0a1b2c3d4e5f|k_9eb2c87a6717",
+   "aad": "ReBwi6gSZYz2TywJDmfKRw"
+  },
+  {
+   "kind": "rezervare",
+   "clinic": "c_0a1b2c3d4e5f",
+   "kid": "k_9eb2c87a6717",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "info": "DentPilot rezervare v1|c_0a1b2c3d4e5f|k_9eb2c87a6717|t_1f2e3d4c5b6a",
+   "aad": "ReBwi6gSZYz2TywJDmfKRw"
+  },
+  {
+   "kind": "raspuns",
+   "clinic": "c_0a1b2c3d4e5f",
+   "kid": "k_9eb2c87a6717",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "info": "DentPilot raspuns v1|c_0a1b2c3d4e5f|k_9eb2c87a6717|t_1f2e3d4c5b6a",
+   "aad": "ReBwi6gSZYz2TywJDmfKRw"
+  },
+  {
+   "kind": "ore",
+   "clinic": "c_0a1b2c3d4e5f",
+   "kid": "k_9eb2c87a6717",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": 412,
+   "info": "DentPilot ore v1|c_0a1b2c3d4e5f|k_9eb2c87a6717|t_1f2e3d4c5b6a",
+   "aad": "412"
+  }
+ ],
+ "b64": {
+  "good": [
+   "",
+   "AA",
+   "-_8",
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  ],
+  "bad": [
+   "A",
+   "AA==",
+   "AB",
+   "A A",
+   "AA\n",
+   "+/8",
+   "AAé",
+   "AAAAA"
+  ],
+  "most": 65,
+  "over": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+ },
+ "link": {
+  "lid": "jdD1hE3O9sZTgQ4rfnfrpg",
+  "nc": "hS_BhGimx2-gY3ckjJYUPQ",
+  "nt": "tAG6Tp0u8nWm1g87a2gfFg",
+  "com": "qhXbTvDlFHrmPjbqFev6jArLZF6QykWkVX620CoL9FU",
+  "cod": "233810"
+ },
+ "rfc": {
+  "base": {
+   "info": "4f6465206f6e2061204772656369616e2055726e",
+   "aad": "436f756e742d30",
+   "pt": "4265617574792069732074727574682c20747275746820626561757479",
+   "skEm": "4995788ef4b9d6132b249ce59a77281493eb39af373d236a1fe415cb0c2d7beb",
+   "pkEm": "04a92719c6195d5085104f469a8b9814d5838ff72b60501e2c4466e5e67b325ac98536d7b61a1af4b78e5b7f951c0900be863c403ce65c9bfcb9382657222d18c4",
+   "skRm": "f3ce7fdae57e1a310d87f1ebbde6f328be0a99cdbcadf4d6589cf29de4b8ffd2",
+   "pkRm": "04fe8c19ce0905191ebc298a9245792531f26f0cece2460639e8bc39cb7f706a826a779b4cf969b8a0e539c7f62fb3d30ad6aa8f80e30f1d128aafd68a2ce72ea0",
+   "enc": "04a92719c6195d5085104f469a8b9814d5838ff72b60501e2c4466e5e67b325ac98536d7b61a1af4b78e5b7f951c0900be863c403ce65c9bfcb9382657222d18c4",
+   "ct": "5ad590bb8baa577f8619db35a36311226a896e7342a6d836d8b7bcd2f20b6c7f9076ac232e3ab2523f39513434"
+  },
+  "auth": {
+   "info": "4f6465206f6e2061204772656369616e2055726e",
+   "aad": "436f756e742d30",
+   "pt": "4265617574792069732074727574682c20747275746820626561757479",
+   "skEm": "6b8de0873aed0c1b2d09b8c7ed54cbf24fdf1dfc7a47fa501f918810642d7b91",
+   "pkEm": "042224f3ea800f7ec55c03f29fc9865f6ee27004f818fcbdc6dc68932c1e52e15b79e264a98f2c535ef06745f3d308624414153b22c7332bc1e691cb4af4d53454",
+   "skRm": "d929ab4be2e59f6954d6bedd93e638f02d4046cef21115b00cdda2acb2a4440e",
+   "pkRm": "04423e363e1cd54ce7b7573110ac121399acbc9ed815fae03b72ffbd4c18b01836835c5a09513f28fc971b7266cfde2e96afe84bb0f266920e82c4f53b36e1a78d",
+   "skSm": "1120ac99fb1fccc1e8230502d245719d1b217fe20505c7648795139d177f0de9",
+   "pkSm": "04a817a0902bf28e036d66add5d544cc3a0457eab150f104285df1e293b5c10eef8651213e43d9cd9086c80b309df22cf37609f58c1127f7607e85f210b2804f73",
+   "enc": "042224f3ea800f7ec55c03f29fc9865f6ee27004f818fcbdc6dc68932c1e52e15b79e264a98f2c535ef06745f3d308624414153b22c7332bc1e691cb4af4d53454",
+   "ct": "82ffc8c44760db691a07c5627e5fc2c08e7a86979ee79b494a17cc3405446ac2bdb8f265db4a099ed3289ffe19"
+  }
+ },
+ "parcels": [
+  {
+   "name": "заявка",
+   "kind": "cerere",
+   "me": "clinic",
+   "from": null,
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "",
+   "ref": "_o9MT-neeLxR_f0AqfQDSA",
+   "enc": "BACcq64AP3CIsAnWK2gqm6EeE-a6PnzFuDO_RBFGFgFMxUqoLxWnxcT3wSXCIeje1TqrJvC7BgKwYEw7NaODmXc",
+   "ct": "9oPpI763y2K3pmpKH6mwuQt9wn-dQGwvCdcA6PHnBYuzazXoHAZrUMO6gJ78f100QrZH_h2LOH8YGoFgx5fQdxs1V2sbzQblWoJKubAaP_CxgCexgOylaYo3e_omuiWY49DIhuwmdcNRT1I5NT_5TaPIucH7HKA8sfGY3DhAf6iwq0L9Pe9QyToHXD2eK9HAVVRNdb0rY_wozLWDCegFxNINFRMLBL-JtUYtpJNr_ANkAId-QtuheXLNV2249Cx1ugH_Q9Odr42PUC9cVOIKipzJXQ9-9bCYN2GNy9MZg1MA4yc4h9PzDA8wXU7T4M_MKHVRTYeEynGLsnUl2Z7NhtyLF2AZm9aEsxwKYZDZ7AdD02_hFPLcbNeo6AybCcOLEb3wyadUOMQDpa27Lg2whX8mibgXpU5WiC1s3eCbaGbu22CccpbxkBeSdORcsCrZ-8bllNmuW75EzH67Y_UsfHwEb6L5aK2nu54kQreFD0uy85VsMxLr6FnhcmOyDIpezZkVV7UghgJW5Sn5eAllEh0lz0067S7faTtJv-FrG1grFT52bjjG72Sez2vzpmvILQc8LSqCaSczeXSstfa_WO-Ontp2p3aATbitS6Jok2D_7y5wmrdfK5hwHQv4oB_W2zgf_ujjSOoWPGU0e40cphIM9x6u5DwyfW4IRmr5WU7Kg53wbMFwHLYgFmv5M5Jf",
+   "body": {
+    "v": 1,
+    "nume": "Pacient de Probă",
+    "tel": "+37360000000",
+    "zi": "2026-12-28",
+    "parte": "dimineata",
+    "motiv": "durere",
+    "a_mai_fost": false,
+    "acord": true,
+    "limba": "ro",
+    "t": "2026-12-24T08:00:00Z"
+   }
+  },
+  {
+   "name": "бронь",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BAK7ASVSEE61f1xtamlv_5maOcFHo2v00ay1wc3oqoeTBFPbwTYBVOL0PEIE0X7bgSa1R7Te_YZPdgtLsZrz0kA",
+   "ct": "22-EMpQw3yd4DrnRuQQ6GIx2fa2PVvdVS4vKOZrh0Aq3RfWSgKS-aSlf4QzYNKIF58o88I5xpmbyRau3vEaNWNNENcDOx21Zk794rcuUlqK9ABkci6CivniLm3yUw4eX7W-WQvHw8wfok0X4uf1BkscixnKDXVr7bvGCySdk2ZZRoVybI15fAHY5_7BBPoMu3NGeHyVOkAkqiD6EWKB-xY-MOJyMlmoQ6E7CbgBjRhpv86yOjEXjVKCP_ylL_OIgFAQFMfAG7-0UEsO9HrPjLbCiBdj7h4x8xji0PlAHiENbxeIkaqxR_rlMHPjc7SDfPl--1VWTaNavQPojyJ4TW1s6F_18D5R65iOzYywRZsA",
+   "body": {
+    "v": 1,
+    "op": "pune",
+    "med": "d3",
+    "zi": "2026-12-28",
+    "ora": "14:30",
+    "min": 45,
+    "t": "2026-12-24T08:00:00Z"
+   }
+  },
+  {
+   "name": "отмена",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "H1M-ZjZBLOMXpHbswXh1jA",
+   "enc": "BHy2qU4uc2spbjAea2LlYADW1GtVFTX6g95Aav0PNS0RoaTFiYt-Z5w2MtfYIGj13e36XPkKNTXnMG5xTHMtdJE",
+   "ct": "T9ApBSWCQ5kLmeSeirlGMDHURgZWKYwP0_msNBfsgb2z5eQH1eS7P3Q7ckYBMR1Px-vBaBiOX-DSZLOzdgyPcoZMV0b35XXw0Q4vOjXadN2SsAV3APvTSLinG70L8MDljpCyhjmUoz0LxofgxUmwcuOq48hPlr2P3kF0HRf8AK0X34N7puLW2ZUJPB_Lbu6Az7lLkqkJNLSSKsdHOUNhnTdT0ztmPSVs3KAStuCh3-a3lY5ChFb1xwbkVIkruvKp2pALC64BSfhp04DJSw-pXFyi5rsdINv00jzU5aMnGK46sntZfbRPjCzbfxQZ12GBxMyHmZI40MjQKtCroQ3AffVabOqO0kqS8BLgoeroO3k",
+   "body": {
+    "v": 1,
+    "op": "anuleaza",
+    "rez": "ReBwi6gSZYz2TywJDmfKRw",
+    "t": "2026-12-24T08:00:00Z"
+   }
+  },
+  {
+   "name": "ответ",
+   "kind": "raspuns",
+   "me": "phone",
+   "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BLar7WX3Aqf_kiiWO-NsGzYBO76DFF0-5kQqJ_XCRGN1DmC3dNhXIgzEOUu3-YwxStigiaej-L5AjK57azFXb0k",
+   "ct": "uyVvY47fgBR3OIYZbk85b4G_7W_i2T6lELtvBdLpYlaIzP5_c7MWsJPk71ZFoOStWRpTKM1aoAExyeY_ib10J6y5jcdRAH0W9FGqx-Tzb81lxYcCq8By7qXZkmFpqxOFl3gsuyeEOpYR1D5sWHXi7QZhbnoM9IN7Pk6QsAmiCEyAmjx6XcVlRtwIhgRzbb39d_97mPEva7LkX5vy9vuL5x2iFhtBr2IQ21N7sDECaR9pxgWpMOD4P5IpLvJqLNBuSTcnOSrA5fTdovp7Zk7iWw4h2_0Opohal9A0xFuBSNPST6cKrzGT2D5W3VQXCAW8lYlIih_db257iVpn9Y6ZUwrF3Jr5ey6xwAwyNT5S_VI",
+   "body": {
+    "v": 1,
+    "cod": "busy",
+    "med": "d3",
+    "zi": "2026-12-28",
+    "ora": "14:30",
+    "min": 45,
+    "alt": [
+     {
+      "med": "d3",
+      "zi": "2026-12-28",
+      "ora": "15:30"
+     }
+    ],
+    "t": "2026-12-24T08:00:00Z"
+   }
+  },
+  {
+   "name": "снимок",
+   "kind": "ore",
+   "me": "phone",
+   "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": 412,
+   "enc": "BKBOUfqn-Qgvpv79YYieLEUzrTx4vkC6Vsf0ao1r2ENjEN1sIetCGdr8Vn79gB0c1yqNvuiZ9V-3k6Fh9euwoHY",
+   "ct": "zLcKzRMB-ex01XatfLqEd42H7tga7q3FfkyA_5mIy_e12ujAjz1-pzqCszrxRETN_I-G5TS-ITn-Nc_m4fEo2BZlRdWMUGMoEOCD6URyCk4Za9xzjKLWIYlHLCVaOmsgH15dJVSaTVMQH2mKJhv_d6TRbJq_Wvh-b1QI5DpTJcPCpSelyZEBP4TCLdRRzgYfRyFwua89PJmEPBSeENXKU4hD4TSXs0Cih8dd193AkI2zDBq5fi6eD9-jfy_X2MVATNpW3EqtiP7b0umj0w",
+   "body": {
+    "v": 1,
+    "seq": 412,
+    "at": "2026-12-24T08:00:00Z",
+    "zi0": "2026-12-24",
+    "clin": "Clinica de Probă",
+    "tel": "+37322000000",
+    "med": [
+     [
+      "d3",
+      "Dr. Probă"
+     ]
+    ],
+    "z": [
+     [
+      [
+       [
+        108,
+        156,
+        168,
+        228
+       ],
+       [
+        114,
+        120
+       ]
+      ],
+      0
+     ]
+    ],
+    "ale": []
+   }
+  }
+ ],
+ "refuse": [
+  {
+   "name": "бронь: чужой отправитель",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": "BEQlZDgtOJcMtg709o8BuBgdhDw5ZtcP8wF3O8000PmLz-XN4kqDLhZ44ym5DwYwm4leczepbjHks9owxzsM6Zo",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BAK7ASVSEE61f1xtamlv_5maOcFHo2v00ay1wc3oqoeTBFPbwTYBVOL0PEIE0X7bgSa1R7Te_YZPdgtLsZrz0kA",
+   "ct": "22-EMpQw3yd4DrnRuQQ6GIx2fa2PVvdVS4vKOZrh0Aq3RfWSgKS-aSlf4QzYNKIF58o88I5xpmbyRau3vEaNWNNENcDOx21Zk794rcuUlqK9ABkci6CivniLm3yUw4eX7W-WQvHw8wfok0X4uf1BkscixnKDXVr7bvGCySdk2ZZRoVybI15fAHY5_7BBPoMu3NGeHyVOkAkqiD6EWKB-xY-MOJyMlmoQ6E7CbgBjRhpv86yOjEXjVKCP_ylL_OIgFAQFMfAG7-0UEsO9HrPjLbCiBdj7h4x8xji0PlAHiENbxeIkaqxR_rlMHPjc7SDfPl--1VWTaNavQPojyJ4TW1s6F_18D5R65iOzYywRZsA",
+   "code": "open"
+  },
+  {
+   "name": "бронь в режиме base: её запечатает кто угодно",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BCf0lgm3JMFyKE0KeY7KLAx7P-wHb7gmWaCou8Jidhn_kw_jl8Gl9Fd8V1jtKZRP5KmjTTjUJWoEs3nd6EinlEg",
+   "ct": "xZJym25ROv5G7snslIE0yXh6LHKdquNCpQj8fRdOitPB-IsOvRCS6BxxPzEmnKj8rbHImLH0NlrFXzr5UGUfNra7jJ5ZdWMUPIOwHfEkRJ9OlAbi4T7CbGKjthxz900Fyn9WuvEOZMJFsB895sPdB5P6Z7KyAR1_ycVSlfuiGD2GTu-IOz-_O5ct2buc6F_AKoCAQoCSupUu04D9mYi6WnXXbvl0JH6wj9ZxLM2HJV4YXa1LOOgWQ6aTx74H-Zh--eNfOXZWrn661EflR6QT8oiYF9gRtqm93sY0IGXdvwzZ6smOdyPU3Bx9udT8Zi80ikcz9uyyQBjDaHIyX1KFV7ZvJ83LC7qK5O3jPiR4HGc",
+   "code": "open"
+  },
+  {
+   "name": "бронь без ключа отправителя",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": null,
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BAK7ASVSEE61f1xtamlv_5maOcFHo2v00ay1wc3oqoeTBFPbwTYBVOL0PEIE0X7bgSa1R7Te_YZPdgtLsZrz0kA",
+   "ct": "22-EMpQw3yd4DrnRuQQ6GIx2fa2PVvdVS4vKOZrh0Aq3RfWSgKS-aSlf4QzYNKIF58o88I5xpmbyRau3vEaNWNNENcDOx21Zk794rcuUlqK9ABkci6CivniLm3yUw4eX7W-WQvHw8wfok0X4uf1BkscixnKDXVr7bvGCySdk2ZZRoVybI15fAHY5_7BBPoMu3NGeHyVOkAkqiD6EWKB-xY-MOJyMlmoQ6E7CbgBjRhpv86yOjEXjVKCP_ylL_OIgFAQFMfAG7-0UEsO9HrPjLbCiBdj7h4x8xji0PlAHiENbxeIkaqxR_rlMHPjc7SDfPl--1VWTaNavQPojyJ4TW1s6F_18D5R65iOzYywRZsA",
+   "code": "format"
+  },
+  {
+   "name": "бронь другой клиники",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "clinic": "c_ffffffffffff",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BAK7ASVSEE61f1xtamlv_5maOcFHo2v00ay1wc3oqoeTBFPbwTYBVOL0PEIE0X7bgSa1R7Te_YZPdgtLsZrz0kA",
+   "ct": "22-EMpQw3yd4DrnRuQQ6GIx2fa2PVvdVS4vKOZrh0Aq3RfWSgKS-aSlf4QzYNKIF58o88I5xpmbyRau3vEaNWNNENcDOx21Zk794rcuUlqK9ABkci6CivniLm3yUw4eX7W-WQvHw8wfok0X4uf1BkscixnKDXVr7bvGCySdk2ZZRoVybI15fAHY5_7BBPoMu3NGeHyVOkAkqiD6EWKB-xY-MOJyMlmoQ6E7CbgBjRhpv86yOjEXjVKCP_ylL_OIgFAQFMfAG7-0UEsO9HrPjLbCiBdj7h4x8xji0PlAHiENbxeIkaqxR_rlMHPjc7SDfPl--1VWTaNavQPojyJ4TW1s6F_18D5R65iOzYywRZsA",
+   "code": "open"
+  },
+  {
+   "name": "бронь с другого телефона",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_ffffffffffff",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BAK7ASVSEE61f1xtamlv_5maOcFHo2v00ay1wc3oqoeTBFPbwTYBVOL0PEIE0X7bgSa1R7Te_YZPdgtLsZrz0kA",
+   "ct": "22-EMpQw3yd4DrnRuQQ6GIx2fa2PVvdVS4vKOZrh0Aq3RfWSgKS-aSlf4QzYNKIF58o88I5xpmbyRau3vEaNWNNENcDOx21Zk794rcuUlqK9ABkci6CivniLm3yUw4eX7W-WQvHw8wfok0X4uf1BkscixnKDXVr7bvGCySdk2ZZRoVybI15fAHY5_7BBPoMu3NGeHyVOkAkqiD6EWKB-xY-MOJyMlmoQ6E7CbgBjRhpv86yOjEXjVKCP_ylL_OIgFAQFMfAG7-0UEsO9HrPjLbCiBdj7h4x8xji0PlAHiENbxeIkaqxR_rlMHPjc7SDfPl--1VWTaNavQPojyJ4TW1s6F_18D5R65iOzYywRZsA",
+   "code": "open"
+  },
+  {
+   "name": "бронь под чужим номером",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "VpcBae6ruJvvapRdGN8QaQ",
+   "enc": "BAK7ASVSEE61f1xtamlv_5maOcFHo2v00ay1wc3oqoeTBFPbwTYBVOL0PEIE0X7bgSa1R7Te_YZPdgtLsZrz0kA",
+   "ct": "22-EMpQw3yd4DrnRuQQ6GIx2fa2PVvdVS4vKOZrh0Aq3RfWSgKS-aSlf4QzYNKIF58o88I5xpmbyRau3vEaNWNNENcDOx21Zk794rcuUlqK9ABkci6CivniLm3yUw4eX7W-WQvHw8wfok0X4uf1BkscixnKDXVr7bvGCySdk2ZZRoVybI15fAHY5_7BBPoMu3NGeHyVOkAkqiD6EWKB-xY-MOJyMlmoQ6E7CbgBjRhpv86yOjEXjVKCP_ylL_OIgFAQFMfAG7-0UEsO9HrPjLbCiBdj7h4x8xji0PlAHiENbxeIkaqxR_rlMHPjc7SDfPl--1VWTaNavQPojyJ4TW1s6F_18D5R65iOzYywRZsA",
+   "code": "open"
+  },
+  {
+   "name": "бронь под прежним ключом клиники",
+   "kind": "rezervare",
+   "me": "clinic2",
+   "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BAK7ASVSEE61f1xtamlv_5maOcFHo2v00ay1wc3oqoeTBFPbwTYBVOL0PEIE0X7bgSa1R7Te_YZPdgtLsZrz0kA",
+   "ct": "22-EMpQw3yd4DrnRuQQ6GIx2fa2PVvdVS4vKOZrh0Aq3RfWSgKS-aSlf4QzYNKIF58o88I5xpmbyRau3vEaNWNNENcDOx21Zk794rcuUlqK9ABkci6CivniLm3yUw4eX7W-WQvHw8wfok0X4uf1BkscixnKDXVr7bvGCySdk2ZZRoVybI15fAHY5_7BBPoMu3NGeHyVOkAkqiD6EWKB-xY-MOJyMlmoQ6E7CbgBjRhpv86yOjEXjVKCP_ylL_OIgFAQFMfAG7-0UEsO9HrPjLbCiBdj7h4x8xji0PlAHiENbxeIkaqxR_rlMHPjc7SDfPl--1VWTaNavQPojyJ4TW1s6F_18D5R65iOzYywRZsA",
+   "code": "open"
+  },
+  {
+   "name": "отмена вместо брони: тот же номер",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BHy2qU4uc2spbjAea2LlYADW1GtVFTX6g95Aav0PNS0RoaTFiYt-Z5w2MtfYIGj13e36XPkKNTXnMG5xTHMtdJE",
+   "ct": "T9ApBSWCQ5kLmeSeirlGMDHURgZWKYwP0_msNBfsgb2z5eQH1eS7P3Q7ckYBMR1Px-vBaBiOX-DSZLOzdgyPcoZMV0b35XXw0Q4vOjXadN2SsAV3APvTSLinG70L8MDljpCyhjmUoz0LxofgxUmwcuOq48hPlr2P3kF0HRf8AK0X34N7puLW2ZUJPB_Lbu6Az7lLkqkJNLSSKsdHOUNhnTdT0ztmPSVs3KAStuCh3-a3lY5ChFb1xwbkVIkruvKp2pALC64BSfhp04DJSw-pXFyi5rsdINv00jzU5aMnGK46sntZfbRPjCzbfxQZ12GBxMyHmZI40MjQKtCroQ3AffVabOqO0kqS8BLgoeroO3k",
+   "code": "open"
+  },
+  {
+   "name": "бронь: шифровка тронута",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BAK7ASVSEE61f1xtamlv_5maOcFHo2v00ay1wc3oqoeTBFPbwTYBVOL0PEIE0X7bgSa1R7Te_YZPdgtLsZrz0kA",
+   "ct": "2m-EMpQw3yd4DrnRuQQ6GIx2fa2PVvdVS4vKOZrh0Aq3RfWSgKS-aSlf4QzYNKIF58o88I5xpmbyRau3vEaNWNNENcDOx21Zk794rcuUlqK9ABkci6CivniLm3yUw4eX7W-WQvHw8wfok0X4uf1BkscixnKDXVr7bvGCySdk2ZZRoVybI15fAHY5_7BBPoMu3NGeHyVOkAkqiD6EWKB-xY-MOJyMlmoQ6E7CbgBjRhpv86yOjEXjVKCP_ylL_OIgFAQFMfAG7-0UEsO9HrPjLbCiBdj7h4x8xji0PlAHiENbxeIkaqxR_rlMHPjc7SDfPl--1VWTaNavQPojyJ4TW1s6F_18D5R65iOzYywRZsA",
+   "code": "open"
+  },
+  {
+   "name": "бронь: только метка без содержимого",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BAK7ASVSEE61f1xtamlv_5maOcFHo2v00ay1wc3oqoeTBFPbwTYBVOL0PEIE0X7bgSa1R7Te_YZPdgtLsZrz0kA",
+   "ct": "AAAAAAAAAAAAAAAAAAAAAA",
+   "code": "open"
+  },
+  {
+   "name": "бронь: короче метки",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BAK7ASVSEE61f1xtamlv_5maOcFHo2v00ay1wc3oqoeTBFPbwTYBVOL0PEIE0X7bgSa1R7Te_YZPdgtLsZrz0kA",
+   "ct": "AAAAAAA",
+   "code": "open"
+  },
+  {
+   "name": "бронь: enc сжатой точкой",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "A7JDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGV",
+   "ct": "22-EMpQw3yd4DrnRuQQ6GIx2fa2PVvdVS4vKOZrh0Aq3RfWSgKS-aSlf4QzYNKIF58o88I5xpmbyRau3vEaNWNNENcDOx21Zk794rcuUlqK9ABkci6CivniLm3yUw4eX7W-WQvHw8wfok0X4uf1BkscixnKDXVr7bvGCySdk2ZZRoVybI15fAHY5_7BBPoMu3NGeHyVOkAkqiD6EWKB-xY-MOJyMlmoQ6E7CbgBjRhpv86yOjEXjVKCP_ylL_OIgFAQFMfAG7-0UEsO9HrPjLbCiBdj7h4x8xji0PlAHiENbxeIkaqxR_rlMHPjc7SDfPl--1VWTaNavQPojyJ4TW1s6F_18D5R65iOzYywRZsA",
+   "code": "key"
+  },
+  {
+   "name": "бронь: enc — нулевая точка",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "ct": "22-EMpQw3yd4DrnRuQQ6GIx2fa2PVvdVS4vKOZrh0Aq3RfWSgKS-aSlf4QzYNKIF58o88I5xpmbyRau3vEaNWNNENcDOx21Zk794rcuUlqK9ABkci6CivniLm3yUw4eX7W-WQvHw8wfok0X4uf1BkscixnKDXVr7bvGCySdk2ZZRoVybI15fAHY5_7BBPoMu3NGeHyVOkAkqiD6EWKB-xY-MOJyMlmoQ6E7CbgBjRhpv86yOjEXjVKCP_ylL_OIgFAQFMfAG7-0UEsO9HrPjLbCiBdj7h4x8xji0PlAHiENbxeIkaqxR_rlMHPjc7SDfPl--1VWTaNavQPojyJ4TW1s6F_18D5R65iOzYywRZsA",
+   "code": "key"
+  },
+  {
+   "name": "бронь: enc не на кривой",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BAK7ASVSEE61f1xtamlv_5maOcFHo2v00ay1wc3oqoeTBFPbwTYBVOL0PEIE0X7bgSa1R7Te_YZPdgtLsZrz0kE",
+   "ct": "22-EMpQw3yd4DrnRuQQ6GIx2fa2PVvdVS4vKOZrh0Aq3RfWSgKS-aSlf4QzYNKIF58o88I5xpmbyRau3vEaNWNNENcDOx21Zk794rcuUlqK9ABkci6CivniLm3yUw4eX7W-WQvHw8wfok0X4uf1BkscixnKDXVr7bvGCySdk2ZZRoVybI15fAHY5_7BBPoMu3NGeHyVOkAkqiD6EWKB-xY-MOJyMlmoQ6E7CbgBjRhpv86yOjEXjVKCP_ylL_OIgFAQFMfAG7-0UEsO9HrPjLbCiBdj7h4x8xji0PlAHiENbxeIkaqxR_rlMHPjc7SDfPl--1VWTaNavQPojyJ4TW1s6F_18D5R65iOzYywRZsA",
+   "code": "key"
+  },
+  {
+   "name": "бронь: отправитель — нулевая точка",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": "BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BAK7ASVSEE61f1xtamlv_5maOcFHo2v00ay1wc3oqoeTBFPbwTYBVOL0PEIE0X7bgSa1R7Te_YZPdgtLsZrz0kA",
+   "ct": "22-EMpQw3yd4DrnRuQQ6GIx2fa2PVvdVS4vKOZrh0Aq3RfWSgKS-aSlf4QzYNKIF58o88I5xpmbyRau3vEaNWNNENcDOx21Zk794rcuUlqK9ABkci6CivniLm3yUw4eX7W-WQvHw8wfok0X4uf1BkscixnKDXVr7bvGCySdk2ZZRoVybI15fAHY5_7BBPoMu3NGeHyVOkAkqiD6EWKB-xY-MOJyMlmoQ6E7CbgBjRhpv86yOjEXjVKCP_ylL_OIgFAQFMfAG7-0UEsO9HrPjLbCiBdj7h4x8xji0PlAHiENbxeIkaqxR_rlMHPjc7SDfPl--1VWTaNavQPojyJ4TW1s6F_18D5R65iOzYywRZsA",
+   "code": "key"
+  },
+  {
+   "name": "бронь: enc со знаком =",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BAK7ASVSEE61f1xtamlv_5maOcFHo2v00ay1wc3oqoeTBFPbwTYBVOL0PEIE0X7bgSa1R7Te_YZPdgtLsZrz0kA=",
+   "ct": "22-EMpQw3yd4DrnRuQQ6GIx2fa2PVvdVS4vKOZrh0Aq3RfWSgKS-aSlf4QzYNKIF58o88I5xpmbyRau3vEaNWNNENcDOx21Zk794rcuUlqK9ABkci6CivniLm3yUw4eX7W-WQvHw8wfok0X4uf1BkscixnKDXVr7bvGCySdk2ZZRoVybI15fAHY5_7BBPoMu3NGeHyVOkAkqiD6EWKB-xY-MOJyMlmoQ6E7CbgBjRhpv86yOjEXjVKCP_ylL_OIgFAQFMfAG7-0UEsO9HrPjLbCiBdj7h4x8xji0PlAHiENbxeIkaqxR_rlMHPjc7SDfPl--1VWTaNavQPojyJ4TW1s6F_18D5R65iOzYywRZsA",
+   "code": "format"
+  },
+  {
+   "name": "бронь: ct с лишним знаком",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BAK7ASVSEE61f1xtamlv_5maOcFHo2v00ay1wc3oqoeTBFPbwTYBVOL0PEIE0X7bgSa1R7Te_YZPdgtLsZrz0kA",
+   "ct": "22-EMpQw3yd4DrnRuQQ6GIx2fa2PVvdVS4vKOZrh0Aq3RfWSgKS-aSlf4QzYNKIF58o88I5xpmbyRau3vEaNWNNENcDOx21Zk794rcuUlqK9ABkci6CivniLm3yUw4eX7W-WQvHw8wfok0X4uf1BkscixnKDXVr7bvGCySdk2ZZRoVybI15fAHY5_7BBPoMu3NGeHyVOkAkqiD6EWKB-xY-MOJyMlmoQ6E7CbgBjRhpv86yOjEXjVKCP_ylL_OIgFAQFMfAG7-0UEsO9HrPjLbCiBdj7h4x8xji0PlAHiENbxeIkaqxR_rlMHPjc7SDfPl--1VWTaNavQPojyJ4TW1s6F_18D5R65iOzYywRZs+",
+   "code": "format"
+  },
+  {
+   "name": "бронь: ct больше предела",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BAK7ASVSEE61f1xtamlv_5maOcFHo2v00ay1wc3oqoeTBFPbwTYBVOL0PEIE0X7bgSa1R7Te_YZPdgtLsZrz0kA",
+   "ct": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "code": "format"
+  },
+  {
+   "name": "бронь: номер не по форме",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKR",
+   "enc": "BAK7ASVSEE61f1xtamlv_5maOcFHo2v00ay1wc3oqoeTBFPbwTYBVOL0PEIE0X7bgSa1R7Te_YZPdgtLsZrz0kA",
+   "ct": "22-EMpQw3yd4DrnRuQQ6GIx2fa2PVvdVS4vKOZrh0Aq3RfWSgKS-aSlf4QzYNKIF58o88I5xpmbyRau3vEaNWNNENcDOx21Zk794rcuUlqK9ABkci6CivniLm3yUw4eX7W-WQvHw8wfok0X4uf1BkscixnKDXVr7bvGCySdk2ZZRoVybI15fAHY5_7BBPoMu3NGeHyVOkAkqiD6EWKB-xY-MOJyMlmoQ6E7CbgBjRhpv86yOjEXjVKCP_ylL_OIgFAQFMfAG7-0UEsO9HrPjLbCiBdj7h4x8xji0PlAHiENbxeIkaqxR_rlMHPjc7SDfPl--1VWTaNavQPojyJ4TW1s6F_18D5R65iOzYywRZsA",
+   "code": "bind"
+  },
+  {
+   "name": "бронь: в номере клиники черта",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "clinic": "c_1|x",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BAK7ASVSEE61f1xtamlv_5maOcFHo2v00ay1wc3oqoeTBFPbwTYBVOL0PEIE0X7bgSa1R7Te_YZPdgtLsZrz0kA",
+   "ct": "22-EMpQw3yd4DrnRuQQ6GIx2fa2PVvdVS4vKOZrh0Aq3RfWSgKS-aSlf4QzYNKIF58o88I5xpmbyRau3vEaNWNNENcDOx21Zk794rcuUlqK9ABkci6CivniLm3yUw4eX7W-WQvHw8wfok0X4uf1BkscixnKDXVr7bvGCySdk2ZZRoVybI15fAHY5_7BBPoMu3NGeHyVOkAkqiD6EWKB-xY-MOJyMlmoQ6E7CbgBjRhpv86yOjEXjVKCP_ylL_OIgFAQFMfAG7-0UEsO9HrPjLbCiBdj7h4x8xji0PlAHiENbxeIkaqxR_rlMHPjc7SDfPl--1VWTaNavQPojyJ4TW1s6F_18D5R65iOzYywRZsA",
+   "code": "bind"
+  },
+  {
+   "name": "бронь: содержимое не JSON",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BP2HYaUf3MrqEdL3HVMcIfQAHy0ITZj43FvdTyIaDW9AJsnRByezBNgdic_tU0SItD_39KlNqLp2o3oxxh2s8I8",
+   "ct": "chj7CrHSmNZiI4RPBLBnnVsGN8ZKYQfqB06_KoHXaK_U1BmtRmlaYShhn-Bt8v4zoLarIbztMMgZpLbvYmGJN6Q4_73vpwNyVZ17zgg71roegALZL4YdtO0_gzkdIcDWBJ3Nn0TNnfT3T91s_t8krpM_F0z38g5SvgJJT1c7bGdr-UJbp2e1qnDT6CDqPKIh-WT1VcM5dhyFoFG4Ix8uz5IBUlXaO_GcDRlNmjI4PlBdnSbdIl9xNPmVMxIqqzz1_4cXjBAUTJUj30vL9noL0h8HBARImmnlXwe9o6MCNWy2y3omUhUzGJTZmFE5MjeMzpkRLmO6WW5Yh5lvxCMs9egeJZyjbYL_X0S-4FDJrP0",
+   "code": "json"
+  },
+  {
+   "name": "бронь: содержимое не объект",
+   "kind": "rezervare",
+   "me": "clinic",
+   "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BGE-QkmG4rFZU7bsIbx12OGZEwYku6_aaw1-QcD7bWo4g1aSC6CCsWYa42BivstsD8aLDDt1N1f5gJ-Iz-w58jI",
+   "ct": "qqZ5XdW9TImKKpDYOtTmxsskUvYqAK8TKf-CRKD8AcVg-Fj6xL03mQw_m67_IYvEvY4pU1C7j341o0X1vD5BEguwulAC6KKUpoTTpJAPqJvTBJlBCMZLiv76WUUu_eHVUEMqDLn7lK4CoA00XfJX7WPGvEyIBQdCdRM1JqQLmmaA-v7dRGTE8xychTvdGr4oKvLEjx9tbokZl2vamfIHOfMI9HDMGWHkGEV62IhDyd0G6IRPxZ14S1ZE_pHHH0NJiAxqzfnrydBgLnhp_24WHBRdTz30994gM5ac8-ZjS291hnzzpPBd1is5I5AM1Xw6I5P-slo8Zbc5D9uDqiGdbyQldQWOweDtp22wzUJRIV0",
+   "code": "json"
+  },
+  {
+   "name": "заявка с подписью отправителя",
+   "kind": "cerere",
+   "me": "clinic",
+   "from": null,
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "",
+   "ref": "_o9MT-neeLxR_f0AqfQDSA",
+   "enc": "BNFUi5GWnYbBqahuHUfrEc0NsXj7vDjXc_JwZZ06xfeqrV0r4lYfG9WL7kQBgiO5Hfqf7Gy4Dkzt8ZIXd9MpYaQ",
+   "ct": "-nVL5HtiJ1qgrUMRb9akF_ip75XNtThyhhy6_cDYvcWsqGOEueMHy9o2ssxG3Y_qiyRnI9BONZqXxx5jIisOEHNjljOfRTsVDlx6vcrLEgOhIzBq0VTyFvWOQA8WVCTFVwcUNqQ0ZFaIqAEGM_3q1FE-q--FXvxljmHn6V1HvcPuvdNOa9EyVakzcpFpNaGCXF3IVTJ-4Tj2p1RRrzpsI8sHKQXw-IqAkmPw6HjMbU78wMuhrMsMNd9CJ1Lw330HARW2K_UVpBoBYz9ok5DeXHFdhTIKL5tTBnE0yhz2it74AOIbYo9c0CHncqdfv2tdjc7CJxjZafc9Tn4bQZRqYLjN6Jfy6h91iq6ofwyWrSc",
+   "code": "open"
+  },
+  {
+   "name": "заявка: половина суррогатной пары",
+   "kind": "cerere",
+   "me": "clinic",
+   "from": null,
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "",
+   "ref": "_o9MT-neeLxR_f0AqfQDSA",
+   "enc": "BLJpJWI66KMoz5YveHQ_4XzF8OXN9q1mcyshQi9hvA7ZEz35qdreEvRLQcvjSfE00gDDkO-3ztkLc8n9-mHoddQ",
+   "ct": "yZgkwaQVE4A97zl6F6hbfaFODkz4ez6YKSk4RcQPgY0j0_NwAPSVzSn8icZqgXS7w18BcWPcWdvuo1hIF-vFab5gWKJIAPRkrule0pYvYNokGIfQrKlwQsxpRCzQ6mXenfXSCkUIXVu0DeVr_Je1d_PsG94-jnzHozzKV2U41ygtUhyWngm4zj0CT69xmRnQsShn45N_oV-wa-4Q8j4voErRbZeZ2dgiarhn9onKBusZ3MBGa_kTmrGHypxQnHTg5ERy8MQYz1DIF74BxC3-bvBTCOBQ_mky1QV0uIMmcwi8p8WKrYpWjjSVxQmN0-fJqF9tGtItMPG0urWhv5rGDwzRLRwhmb4eHM0MFqeAqVMSkgYCwHhPsnvuAXWBCQzuSOpRvkZGwx9tNZgvmm6uQDNP3ADzIJQS3r_DdfLZj-x5YgrTfcu__3jaJ5QzPHgBlb3xE8sLlCz0N5AuMeF4hmyo5D91gilCC-VPoG7Xq_VIJjWkxQfRzVNl340TGG87BoxTgRwhvBiHSh2y-ZgqniztHafhpfx-tSp5yq-M8D4lkXHvUGulul9FOUdzpgfi7aV8xj8V22aaYIDN7PdUKTbRMI5thv94ZTgQTo3rWF0_7FNuo1m0Rurl1sEU1ESDVPswvrW-Ss2yohc2IokXM5zjQyqmIJ0dDgiWcPwBkgibMoXqRV1fFSgeLdUkbkDc",
+   "code": "json"
+  },
+  {
+   "name": "заявка: глубокая вложенность",
+   "kind": "cerere",
+   "me": "clinic",
+   "from": null,
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "",
+   "ref": "_o9MT-neeLxR_f0AqfQDSA",
+   "enc": "BIELCV4hwJn0tqZ1DY4N5dLwQDW_VH5VMzTfRdu7x16fck4ydgZ9iomCv46odEeI2MbFKWvsWtoGfuEcy8fNJ7k",
+   "ct": "d56KWPF7wq9f68P1-EUN-JB32Tx4qH0NswBy-fN4lRSV8IBTzU0Mv_661fAX-8ZzUPvZEdQFFUSiXqti30zAsUpUZwrqBieh-CiUuA6oHlPj7f5oJGgYUUkWf3VEU5ANMMU5QjoJX54vezdmcHrv1GoZIaNF4yJGuYeFZPXXDv9LpMvlfg8zn_gF0Lpeu4ZuoJ3dMbBGQ4FQOREBK8dvv6gwnwfRTvPHgUtyHTZKm_YJ84x7hQ7UPKYRMKwJj5fCma3GV4Okjd831n71KBWATLL6qXilCsO0Sklw30rEFKZ8lzwp1a7RRpjIw6_Gp3PXJU7qaRkahtq1_iuGTHJaxdfHICEg9QPvO71fxaeMHjhYPrpR2Hbv-yUo_Ki1TfPtDPQRZrk9_mYkJ3xQszV9trCcHQp0Zf4998fq0YxgKNMbuGtzvsShVSAXTrFvyLrN9LNawoyxIeEV03Q1rl0xU1hcOdtfY72rHhvJj51PU2jmIluXaRWU50APjTI_9TyvfZfH7JCFD7aJ6ERmHHJmXlnDB87gdVnctRujYH8n-f5UI-CZf_dgxB0kGGzBIgBrc0eNBbaOObL2bA8syWQjE_1ZL4GLkYjBrXzyjXgfNtFWBXzBO-VULlHxz3MgPIkxtOa7Tu_la1f13h3RfP7GpuTN8dbqkyzJ7VanQJlVeLb_Z86qdrbvGDyE_70Mg9Ojmhua2xvl6p0oII22KslpCoootD_WnKygtoVQANr3L50IRqLyASKsNSVpalWSjXO3e07jQtX14hpcM9p5MKm7SIZKnHOYnJOe-YUjsykOTgGhgK8cypURM_9xk6OWazwn2fL5SRczQDXps6Qv1wGRfmoTROXNXxqi7Ad6j2X95S18T3kmk7QJIF8rkhmUgOJ9De8PvKVEo5OTpYgK8iks69uK-yXSNieizqh0v9_APuvhtBods19YsL1zP2frbeu2VHaBIrPcKZhd6_Y9VW2FxAXxLCy3Arpp3PBqYrpcJGxOwgYUUlAM0HwZWSJM9S_kcx2nHfp4IQ1tKSUOLAm72BSFDwMgrA_pMmDkGEmCdBmNmhjkUKtTtCjXRpTnL_QJ4Rd1RkHRWLR9j5DwVnQgJj1rCKU-8yHtV4B1Gm5ebYMn6_1iQSLjreQOyy005xcASltT8FpsHfnE85vm5z-ss59Y_qcMpI2dBu0EJu0hy2vf6Hs1wiwJBIGPX9sPJMsJFLyjaikVh9WQ4NFJhsc1rjFP2qC1NBkDPqpd3jb-qWFvr49PWEFL4cgcIoDEvlOdRJVDQ3VuihsPdTeB-_g9S4qEn6-Dxdb2R-b-u6jbPvZID89R_66SGeOHULdyYDCY1-XXJBjy0VbZf3QpET8WSK_0CjhqVkuU07ce1TsjE1RrE3QNQjtHJcWL9txjsLgcmy6-1g06egvFj-FfEo9wEE-Q668BPuruz5HlOL9tHy2u1wAuU-uAZ2kTz3qRBtELpagR4l3-OwlsHBgHCptS77h2DwIXSn7PHuIBS6BOxLKh6qN1oCwyNPCl945MU0RxhGacHS7LqH0O2ZBmhQzJ-UlnnpqKju7wMPujBha9Xbr7HFxdpsh7K9shA4-m5jCefLaaP5KeXxdQ8ZlcdRRupvLDCD_39rJkN_yjH-w2JHUicMDkFi96mKgQ15RTqBeTuuGyfskc1WFOe4uKrVaA5aFG8hu8bB4vEUkxljvbVSTquucjkFca4jpFLrlD3FzJjxA9eTUrBIPHzkD3oSXglCI-O4j50nQgzKDdY2AKkmhG9Y2RqbRLL0V5bQpOdPbP0gXJfCaZXhJMgwtjhqtp1Xst6hQ8VKed5v8kMbT6K_edyXqpZvix2lMZXWWRYQOsszurXo9zZB9o7CcV8hQcwWJcwyj80z4va4va5z1uvYXQMOAVRj9ASQuHMJD70gs2MbvZVD_w288GSkKhKBn1QGp4AxCReeUj_iagQVTwmnPG2bgUrgVpFzh66tWqIRoSjaSRGzK3rl_P5Dvy27X1NoUa7x8uibJnnr1NTA",
+   "code": "json"
+  },
+  {
+   "name": "заявка: NaN",
+   "kind": "cerere",
+   "me": "clinic",
+   "from": null,
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "",
+   "ref": "_o9MT-neeLxR_f0AqfQDSA",
+   "enc": "BN9X4XjJVI5TS1THOtegHw2Kb3xiOqHDMkamNpacvdxUVKSksJsiJ65RfNwgPfxp8kBDr8AtzM1b1bzj2vA5bA0",
+   "ct": "WbvJpU2iv4mY1mHMxtC9hagy5kPtQHEwwf8df19vKmHUHzXlSE-luWdfGkKwU1zJzxNECHdCb660q1oCJnx-dZVQrzPVEWW27a8guiccnNCrl_NcDrZnaItncARHfvFlf6u9RSYBPHaPPniYYKWMbvRu4bX819nfB8oeiwomAaalmuaPHfWRW4jIhsY4SswXiHW6cEknkpKJYHC3nYwPSEEbtQommpbhdrUzom9G-RFSQyrIIGo9Ebgy6El3rg3t6wghQU5XQlEHWo0e5HQQXYfrksF-FjpaKzs6cJYV79aKAduWRDCq6DmPo2Y3JRBxknro89JiH5ftHwMGQNvUVpSkCp5oqV7_jE0E7OmfXrrSc93j2wYf1ZoPIFjlsIywJZTF-zv6DQylsuzkrFPggxresoSWfp_BjAXuStk12aIow-PoV_I4GYa5hRdkb_Gx_9AYHubgXbSnRtDpvozRs48sMgzwUMF2BRGw_cbqkFENpCq83abczJvIA2Bp5_-1PmoOaZO8tXOKEEwY9VwhPAxfZpRbMwVB1mn0IJgRX9jH_bB-R4Lcm0OoeOYEC1_Ei105cHDdWpLu6lqPUxvrq7VyuzP2TplkBraFCGk0qs7AgP-Dnu1frk30Zi-vKcq1It2HD9zIjK1Wl8EIVFD6XvXec7jCKuOiEa8an2vI7rxww7_aw4Xq1G_-TX6zn0xU",
+   "code": "json"
+  },
+  {
+   "name": "заявка: бесконечность",
+   "kind": "cerere",
+   "me": "clinic",
+   "from": null,
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "",
+   "ref": "_o9MT-neeLxR_f0AqfQDSA",
+   "enc": "BDCXsJlrm76V6r8wQ6GfhWqYVnqpsAUzmer0jG7iCHbf7kwQ9Lm3tk18njwFt0pzts3-W7g-i1Yo4WgeId0Pv50",
+   "ct": "Eye4R_keRyr6w29pm46FMBr2Cz5Cb-EIF5mJ8u2mFD4zY7rfWZjKQ47z_15oUH1sHGmiHcsMWCwclbJjjpbIpv8ZMOVzVUmul0lA2phj6ETAc9a-m2b9wwqE5ZegAiYUA03nDYOdAQ5IVYxNwHy5fc79tTAVpUHk-mGty7n9YMjR_KHFE_HNwzVpOLfiRrUnpat5BxJLtOtzsdgWe6_i2lRLfNz8RKzwEvT0opt9QxFt41x6gSDvVBRsJxeJ0S16n4qGrU5zYWnPB07utkXwTwzp2qkGc2UBFB6reUt6IQlIHMhtu0oeYVHxwFnPTNA3WovfRldSTNvhr5tC8KkOGDm-Ug9vRLkyORX-BkNQrE-3nse063Z0EWnkXku5FYvF3JCILOt6iF0GmDIksHAeYvv-wkfcAdLDMvrxlq5A5PnFbTPylp8SPBdzhC6VQcH2oIt2B9BF2SV79D0Q83XH2K4QjJapvDs1exXYBaedh8xhq4Qs5RDYQJx5v0WQxvfr9PCQNFBahkQxZihB06OwiEzhTn87CsUtzeY-Cu3cCjdBMXTmfSe17gSPWPE16W8O9p04EaeicyskJAT_XfjPogTSr0blt_edA5BiomFPUtRDN3dauo45FZXgPDuS7aukit6pyneMR6W7fE5pWJdfSwACSw3vmR9Kl9iFQ8EgtCTpyl9zH36-jbPPCeeIWv2V",
+   "code": "json"
+  },
+  {
+   "name": "заявка под чужим номером",
+   "kind": "cerere",
+   "me": "clinic",
+   "from": null,
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "",
+   "ref": "VpcBae6ruJvvapRdGN8QaQ",
+   "enc": "BACcq64AP3CIsAnWK2gqm6EeE-a6PnzFuDO_RBFGFgFMxUqoLxWnxcT3wSXCIeje1TqrJvC7BgKwYEw7NaODmXc",
+   "ct": "9oPpI763y2K3pmpKH6mwuQt9wn-dQGwvCdcA6PHnBYuzazXoHAZrUMO6gJ78f100QrZH_h2LOH8YGoFgx5fQdxs1V2sbzQblWoJKubAaP_CxgCexgOylaYo3e_omuiWY49DIhuwmdcNRT1I5NT_5TaPIucH7HKA8sfGY3DhAf6iwq0L9Pe9QyToHXD2eK9HAVVRNdb0rY_wozLWDCegFxNINFRMLBL-JtUYtpJNr_ANkAId-QtuheXLNV2249Cx1ugH_Q9Odr42PUC9cVOIKipzJXQ9-9bCYN2GNy9MZg1MA4yc4h9PzDA8wXU7T4M_MKHVRTYeEynGLsnUl2Z7NhtyLF2AZm9aEsxwKYZDZ7AdD02_hFPLcbNeo6AybCcOLEb3wyadUOMQDpa27Lg2whX8mibgXpU5WiC1s3eCbaGbu22CccpbxkBeSdORcsCrZ-8bllNmuW75EzH67Y_UsfHwEb6L5aK2nu54kQreFD0uy85VsMxLr6FnhcmOyDIpezZkVV7UghgJW5Sn5eAllEh0lz0067S7faTtJv-FrG1grFT52bjjG72Sez2vzpmvILQc8LSqCaSczeXSstfa_WO-Ontp2p3aATbitS6Jok2D_7y5wmrdfK5hwHQv4oB_W2zgf_ujjSOoWPGU0e40cphIM9x6u5DwyfW4IRmr5WU7Kg53wbMFwHLYgFmv5M5Jf",
+   "code": "open"
+  },
+  {
+   "name": "бронь вместо заявки",
+   "kind": "cerere",
+   "me": "clinic",
+   "from": null,
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BAK7ASVSEE61f1xtamlv_5maOcFHo2v00ay1wc3oqoeTBFPbwTYBVOL0PEIE0X7bgSa1R7Te_YZPdgtLsZrz0kA",
+   "ct": "22-EMpQw3yd4DrnRuQQ6GIx2fa2PVvdVS4vKOZrh0Aq3RfWSgKS-aSlf4QzYNKIF58o88I5xpmbyRau3vEaNWNNENcDOx21Zk794rcuUlqK9ABkci6CivniLm3yUw4eX7W-WQvHw8wfok0X4uf1BkscixnKDXVr7bvGCySdk2ZZRoVybI15fAHY5_7BBPoMu3NGeHyVOkAkqiD6EWKB-xY-MOJyMlmoQ6E7CbgBjRhpv86yOjEXjVKCP_ylL_OIgFAQFMfAG7-0UEsO9HrPjLbCiBdj7h4x8xji0PlAHiENbxeIkaqxR_rlMHPjc7SDfPl--1VWTaNavQPojyJ4TW1s6F_18D5R65iOzYywRZsA",
+   "code": "open"
+  },
+  {
+   "name": "ответ от чужого ключа",
+   "kind": "raspuns",
+   "me": "phone",
+   "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BJ8S5u1kms1Pw1kCvwdVs9L45T-KpK6cKTxDOcIE2QvfZEZGQNjJEtwaJJsjQWL4nX6zTobg8Wpm1YiuH1UVzZU",
+   "ct": "wwfuU5odIdUjDVHfYZ43XcCeilV89VHOo_uhtOTUzeGiF8fSgCxkzkESwSP10oQ4n7IQA2BEcG6trgCD1VK6AUKSWRvTM2Y_1vFn0q08O4Z1WaCmdok5HbCz9ZtuKc2i3Fw6m9JMe7387Ey3ECyiRcFGizaIJbDsdlxqxsSYFQIr3igz3QdxmRqpr9LIMAhPV34pv4aE9JohAPmGDVLhuqJ6LBxxmTN4-6LF_46H3X_cMHVFqI5Ysy6wzOb9vc4dM81hWGfTLpbRfXI0d30Bi9XdUF3aPJDAAvnPCv2XJvh8-KmfmZQy5Nx1Q4e69PGGyZMSeS1evxOFX6C2CmggHv-TMrfoFEE1i0FfEesppHE",
+   "code": "open"
+  },
+  {
+   "name": "ответ: закреплён другой ключ клиники",
+   "kind": "raspuns",
+   "me": "phone",
+   "from": "BLxQYEH-jnYHbdRBGNyP3kUZqhtoTOCIRi64mLcsOlvJdD7bW8NGuRxB3UlAA33_aZeD9DOROe-zJjgFp0SfpIE",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BLar7WX3Aqf_kiiWO-NsGzYBO76DFF0-5kQqJ_XCRGN1DmC3dNhXIgzEOUu3-YwxStigiaej-L5AjK57azFXb0k",
+   "ct": "uyVvY47fgBR3OIYZbk85b4G_7W_i2T6lELtvBdLpYlaIzP5_c7MWsJPk71ZFoOStWRpTKM1aoAExyeY_ib10J6y5jcdRAH0W9FGqx-Tzb81lxYcCq8By7qXZkmFpqxOFl3gsuyeEOpYR1D5sWHXi7QZhbnoM9IN7Pk6QsAmiCEyAmjx6XcVlRtwIhgRzbb39d_97mPEva7LkX5vy9vuL5x2iFhtBr2IQ21N7sDECaR9pxgWpMOD4P5IpLvJqLNBuSTcnOSrA5fTdovp7Zk7iWw4h2_0Opohal9A0xFuBSNPST6cKrzGT2D5W3VQXCAW8lYlIih_db257iVpn9Y6ZUwrF3Jr5ey6xwAwyNT5S_VI",
+   "code": "open"
+  },
+  {
+   "name": "ответ без ключа клиники",
+   "kind": "raspuns",
+   "me": "phone",
+   "from": null,
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BLar7WX3Aqf_kiiWO-NsGzYBO76DFF0-5kQqJ_XCRGN1DmC3dNhXIgzEOUu3-YwxStigiaej-L5AjK57azFXb0k",
+   "ct": "uyVvY47fgBR3OIYZbk85b4G_7W_i2T6lELtvBdLpYlaIzP5_c7MWsJPk71ZFoOStWRpTKM1aoAExyeY_ib10J6y5jcdRAH0W9FGqx-Tzb81lxYcCq8By7qXZkmFpqxOFl3gsuyeEOpYR1D5sWHXi7QZhbnoM9IN7Pk6QsAmiCEyAmjx6XcVlRtwIhgRzbb39d_97mPEva7LkX5vy9vuL5x2iFhtBr2IQ21N7sDECaR9pxgWpMOD4P5IpLvJqLNBuSTcnOSrA5fTdovp7Zk7iWw4h2_0Opohal9A0xFuBSNPST6cKrzGT2D5W3VQXCAW8lYlIih_db257iVpn9Y6ZUwrF3Jr5ey6xwAwyNT5S_VI",
+   "code": "sender"
+  },
+  {
+   "name": "ответ на другую посылку",
+   "kind": "raspuns",
+   "me": "phone",
+   "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "VpcBae6ruJvvapRdGN8QaQ",
+   "enc": "BLar7WX3Aqf_kiiWO-NsGzYBO76DFF0-5kQqJ_XCRGN1DmC3dNhXIgzEOUu3-YwxStigiaej-L5AjK57azFXb0k",
+   "ct": "uyVvY47fgBR3OIYZbk85b4G_7W_i2T6lELtvBdLpYlaIzP5_c7MWsJPk71ZFoOStWRpTKM1aoAExyeY_ib10J6y5jcdRAH0W9FGqx-Tzb81lxYcCq8By7qXZkmFpqxOFl3gsuyeEOpYR1D5sWHXi7QZhbnoM9IN7Pk6QsAmiCEyAmjx6XcVlRtwIhgRzbb39d_97mPEva7LkX5vy9vuL5x2iFhtBr2IQ21N7sDECaR9pxgWpMOD4P5IpLvJqLNBuSTcnOSrA5fTdovp7Zk7iWw4h2_0Opohal9A0xFuBSNPST6cKrzGT2D5W3VQXCAW8lYlIih_db257iVpn9Y6ZUwrF3Jr5ey6xwAwyNT5S_VI",
+   "code": "open"
+  },
+  {
+   "name": "ответ другому телефону",
+   "kind": "raspuns",
+   "me": "phone",
+   "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_ffffffffffff",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BLar7WX3Aqf_kiiWO-NsGzYBO76DFF0-5kQqJ_XCRGN1DmC3dNhXIgzEOUu3-YwxStigiaej-L5AjK57azFXb0k",
+   "ct": "uyVvY47fgBR3OIYZbk85b4G_7W_i2T6lELtvBdLpYlaIzP5_c7MWsJPk71ZFoOStWRpTKM1aoAExyeY_ib10J6y5jcdRAH0W9FGqx-Tzb81lxYcCq8By7qXZkmFpqxOFl3gsuyeEOpYR1D5sWHXi7QZhbnoM9IN7Pk6QsAmiCEyAmjx6XcVlRtwIhgRzbb39d_97mPEva7LkX5vy9vuL5x2iFhtBr2IQ21N7sDECaR9pxgWpMOD4P5IpLvJqLNBuSTcnOSrA5fTdovp7Zk7iWw4h2_0Opohal9A0xFuBSNPST6cKrzGT2D5W3VQXCAW8lYlIih_db257iVpn9Y6ZUwrF3Jr5ey6xwAwyNT5S_VI",
+   "code": "open"
+  },
+  {
+   "name": "ответ: шифровка тронута",
+   "kind": "raspuns",
+   "me": "phone",
+   "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BLar7WX3Aqf_kiiWO-NsGzYBO76DFF0-5kQqJ_XCRGN1DmC3dNhXIgzEOUu3-YwxStigiaej-L5AjK57azFXb0k",
+   "ct": "uiVvY47fgBR3OIYZbk85b4G_7W_i2T6lELtvBdLpYlaIzP5_c7MWsJPk71ZFoOStWRpTKM1aoAExyeY_ib10J6y5jcdRAH0W9FGqx-Tzb81lxYcCq8By7qXZkmFpqxOFl3gsuyeEOpYR1D5sWHXi7QZhbnoM9IN7Pk6QsAmiCEyAmjx6XcVlRtwIhgRzbb39d_97mPEva7LkX5vy9vuL5x2iFhtBr2IQ21N7sDECaR9pxgWpMOD4P5IpLvJqLNBuSTcnOSrA5fTdovp7Zk7iWw4h2_0Opohal9A0xFuBSNPST6cKrzGT2D5W3VQXCAW8lYlIih_db257iVpn9Y6ZUwrF3Jr5ey6xwAwyNT5S_VI",
+   "code": "open"
+  },
+  {
+   "name": "ответ: enc — нулевая точка",
+   "kind": "raspuns",
+   "me": "phone",
+   "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "ct": "uyVvY47fgBR3OIYZbk85b4G_7W_i2T6lELtvBdLpYlaIzP5_c7MWsJPk71ZFoOStWRpTKM1aoAExyeY_ib10J6y5jcdRAH0W9FGqx-Tzb81lxYcCq8By7qXZkmFpqxOFl3gsuyeEOpYR1D5sWHXi7QZhbnoM9IN7Pk6QsAmiCEyAmjx6XcVlRtwIhgRzbb39d_97mPEva7LkX5vy9vuL5x2iFhtBr2IQ21N7sDECaR9pxgWpMOD4P5IpLvJqLNBuSTcnOSrA5fTdovp7Zk7iWw4h2_0Opohal9A0xFuBSNPST6cKrzGT2D5W3VQXCAW8lYlIih_db257iVpn9Y6ZUwrF3Jr5ey6xwAwyNT5S_VI",
+   "code": "key"
+  },
+  {
+   "name": "ответ: ct со знаком =",
+   "kind": "raspuns",
+   "me": "phone",
+   "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BLar7WX3Aqf_kiiWO-NsGzYBO76DFF0-5kQqJ_XCRGN1DmC3dNhXIgzEOUu3-YwxStigiaej-L5AjK57azFXb0k",
+   "ct": "uyVvY47fgBR3OIYZbk85b4G_7W_i2T6lELtvBdLpYlaIzP5_c7MWsJPk71ZFoOStWRpTKM1aoAExyeY_ib10J6y5jcdRAH0W9FGqx-Tzb81lxYcCq8By7qXZkmFpqxOFl3gsuyeEOpYR1D5sWHXi7QZhbnoM9IN7Pk6QsAmiCEyAmjx6XcVlRtwIhgRzbb39d_97mPEva7LkX5vy9vuL5x2iFhtBr2IQ21N7sDECaR9pxgWpMOD4P5IpLvJqLNBuSTcnOSrA5fTdovp7Zk7iWw4h2_0Opohal9A0xFuBSNPST6cKrzGT2D5W3VQXCAW8lYlIih_db257iVpn9Y6ZUwrF3Jr5ey6xwAwyNT5S_VI=",
+   "code": "format"
+  },
+  {
+   "name": "снимок вместо ответа",
+   "kind": "raspuns",
+   "me": "phone",
+   "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BKBOUfqn-Qgvpv79YYieLEUzrTx4vkC6Vsf0ao1r2ENjEN1sIetCGdr8Vn79gB0c1yqNvuiZ9V-3k6Fh9euwoHY",
+   "ct": "zLcKzRMB-ex01XatfLqEd42H7tga7q3FfkyA_5mIy_e12ujAjz1-pzqCszrxRETN_I-G5TS-ITn-Nc_m4fEo2BZlRdWMUGMoEOCD6URyCk4Za9xzjKLWIYlHLCVaOmsgH15dJVSaTVMQH2mKJhv_d6TRbJq_Wvh-b1QI5DpTJcPCpSelyZEBP4TCLdRRzgYfRyFwua89PJmEPBSeENXKU4hD4TSXs0Cih8dd193AkI2zDBq5fi6eD9-jfy_X2MVATNpW3EqtiP7b0umj0w",
+   "code": "open"
+  },
+  {
+   "name": "снимок под другим seq",
+   "kind": "ore",
+   "me": "phone",
+   "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": 411,
+   "enc": "BKBOUfqn-Qgvpv79YYieLEUzrTx4vkC6Vsf0ao1r2ENjEN1sIetCGdr8Vn79gB0c1yqNvuiZ9V-3k6Fh9euwoHY",
+   "ct": "zLcKzRMB-ex01XatfLqEd42H7tga7q3FfkyA_5mIy_e12ujAjz1-pzqCszrxRETN_I-G5TS-ITn-Nc_m4fEo2BZlRdWMUGMoEOCD6URyCk4Za9xzjKLWIYlHLCVaOmsgH15dJVSaTVMQH2mKJhv_d6TRbJq_Wvh-b1QI5DpTJcPCpSelyZEBP4TCLdRRzgYfRyFwua89PJmEPBSeENXKU4hD4TSXs0Cih8dd193AkI2zDBq5fi6eD9-jfy_X2MVATNpW3EqtiP7b0umj0w",
+   "code": "open"
+  },
+  {
+   "name": "снимок: seq строкой",
+   "kind": "ore",
+   "me": "phone",
+   "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "412",
+   "enc": "BKBOUfqn-Qgvpv79YYieLEUzrTx4vkC6Vsf0ao1r2ENjEN1sIetCGdr8Vn79gB0c1yqNvuiZ9V-3k6Fh9euwoHY",
+   "ct": "zLcKzRMB-ex01XatfLqEd42H7tga7q3FfkyA_5mIy_e12ujAjz1-pzqCszrxRETN_I-G5TS-ITn-Nc_m4fEo2BZlRdWMUGMoEOCD6URyCk4Za9xzjKLWIYlHLCVaOmsgH15dJVSaTVMQH2mKJhv_d6TRbJq_Wvh-b1QI5DpTJcPCpSelyZEBP4TCLdRRzgYfRyFwua89PJmEPBSeENXKU4hD4TSXs0Cih8dd193AkI2zDBq5fi6eD9-jfy_X2MVATNpW3EqtiP7b0umj0w",
+   "code": "bind"
+  },
+  {
+   "name": "ответ: метка BOM перед содержимым",
+   "kind": "raspuns",
+   "me": "phone",
+   "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": "ReBwi6gSZYz2TywJDmfKRw",
+   "enc": "BGUUG8qstkwE7QwpeLuLRQ_lx5slc1I53AQ4gjCmoYDO3mH7GFwa6ahV6FqzNnPU7c-hjPf6xcDWVj4I8TMj9UU",
+   "ct": "EnJe32f9-W02mUFyOaxGTnsJ93IpCuBznoxvquzEHHj-R56la6z2G-OyEpnRNaOzOEL1lULfDoQTsSMgDF3lXos9NZnbiaCBNtj2sMdVe_Z8eY0ctfnyOhGndCycvAtPiBu9Gr4_Mt9equJv9le0Bz7ch4kNmABJENepv49mf6PNLctmL5wR1IHKndycEvYczqAnu893NlvoncIuiTOokHOyf_4XmEiOOkkL2AJjBFipg8HFWaW6Zr2L_WPuiqPyNjv1Kgxd8AnxMJ7TO-NitmYq8a_FEhU_jMbsZHkaaZDTNiIg7GQF-5nmw8ZNL4ALwimidGUXNXIhF8mDUVVGkooaY19DaPmiEqEh0-n1YGY",
+   "code": "json"
+  },
+  {
+   "name": "снимок: seq больше точного числа",
+   "kind": "ore",
+   "me": "phone",
+   "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "ref": 9007199254740992,
+   "enc": "BKBOUfqn-Qgvpv79YYieLEUzrTx4vkC6Vsf0ao1r2ENjEN1sIetCGdr8Vn79gB0c1yqNvuiZ9V-3k6Fh9euwoHY",
+   "ct": "zLcKzRMB-ex01XatfLqEd42H7tga7q3FfkyA_5mIy_e12ujAjz1-pzqCszrxRETN_I-G5TS-ITn-Nc_m4fEo2BZlRdWMUGMoEOCD6URyCk4Za9xzjKLWIYlHLCVaOmsgH15dJVSaTVMQH2mKJhv_d6TRbJq_Wvh-b1QI5DpTJcPCpSelyZEBP4TCLdRRzgYfRyFwua89PJmEPBSeENXKU4hD4TSXs0Cih8dd193AkI2zDBq5fi6eD9-jfy_X2MVATNpW3EqtiP7b0umj0w",
+   "code": "bind"
+  }
+ ]
+}
