@@ -164,7 +164,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   coduri s-au încheiat cu fiecare răspuns sau rezultat (de exemplu „Vin” sau
   „mutat”), fără codurile înseși, fără zi și oră și fără date ale pacienților.
   Dacă clinica își completează fișa în catalogul partenerilor — și fișa, codul
-  QR și, pe luni, numărul de scanări ale codului și de cereri venite prin el.</p>
+  QR și, pe luni, numărul de scanări ale codului și de cereri venite prin el.
+  Dacă versiunea instalată a programului o are — și telefoanele conectate
+  pentru rezervări (mai jos).</p>
   <ul>
     <li><b>Scopul și temeiul:</b> emiterea și reînnoirea licenței, facturarea,
     notificările privind expirarea și notificările pe telefon pe care le
@@ -186,7 +188,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     păstrate până la 3 zile după ora locului (după ștergerea lor rămân doar
     numerele lunare de mai sus, fără coduri, pe durata contractului), și a
     cererilor de programare din aplicație (punctul 7), criptate, păstrate cel
-    mult 14 zile, cu starea lor. În afara lor și a stării cererilor, programul nu transmite
+    mult 14 zile, cu starea lor. În afara lor și a stării cererilor (dacă
+    versiunea instalată a programului o are, și a orelor ocupate și
+    rezervărilor de pe telefon, criptate), programul nu transmite
     serverului nicio informație despre pacienți, programări sau tratamente;
     fișierul de licență conține doar denumirea clinicii, IDNO, tipul și
     termenul abonamentului.</li>
@@ -247,7 +251,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     ce alegeți contul, primim de la Google identificatorul contului, adresa
     de e-mail confirmată de Google și numele; le păstrăm pentru a lega
     intrarea de datele clinicii. Parola nu ajunge la noi: nu există. Contul folosește
-    două cookie-uri strict necesare, fără urmărire: <code>dp_oauth</code>, pe
+    două cookie-uri strict necesare (dacă versiunea instalată a programului o
+    are, telefonul conectat pentru rezervări are încă unul, al conectării lui,
+    30 de zile de la ultima deschidere), fără urmărire: <code>dp_oauth</code>, pe
     durata autentificării Google (10 minute), și <code>dp_cont</code>, sesiunea
     contului, ținută și pe server (7 zile de la intrare sau până la ieșire; în
     aplicația de pe telefon — 30 de zile de la ultima deschidere, până la ieșire
@@ -305,7 +311,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     păstrează pe telefon. Pe telefonul pacientului aplicația ține minte și
     clinica, orașul și limba alese, un număr aleatoriu al dispozitivului și
     starea ultimelor cereri trimise (cel mult 10), fără nume, telefon sau
-    motiv.</li>
+    motiv. Pe telefonul conectat pentru rezervări, dacă versiunea instalată a
+    programului o are, rămân și cheia lui, lista rezervărilor făcute de pe el
+    și ultima copie a orelor ocupate, cel mult 3 zile.</li>
     <li><b>Fișa clinicii în catalog:</b> dacă clinica pornește afișarea, fișa
     ei — denumirea, orașul, sectorul, adresa și indicațiile de acces,
     telefonul, limbile, programul, direcțiile — este publică: o vede oricine,
@@ -313,6 +321,21 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     schimbat-o, codul QR al clinicii și, pe luni, numărul de scanări ale
     codului și de cereri venite prin el; vizitatorii nu se identifică. Butonul
     „Cum ajung” deschide Google Maps numai la apăsare.</li>
+    <li><b>Telefoanele pentru rezervări</b>, dacă versiunea instalată a
+    programului o are: directorul clinicii poate conecta, de pe calculatorul
+    clinicii, telefoane de pe care personalul rezervă o oră în jurnal, fără
+    pacient. Pentru fiecare telefon serverul păstrează clinica, tipul
+    accesului (director sau recepție), tipul telefonului și browserul, cheia
+    lui publică, data conectării și a ultimei deschideri și, dacă notificările
+    sunt pornite, abonarea lui — nu numele, e-mailul sau numărul de telefon al
+    angajatului. Rezervările, răspunsurile și orele ocupate ale medicilor sunt
+    criptate între telefon și calculatorul clinicii; serverul nu poate citi
+    datele stocate. Rezervarea se păstrează pe server până la răspunsul
+    programului, cel mult 3 zile, iar răspunsul — până îl arată telefonul, cel
+    mult 3 zile de la apariția lui (împreună cel mult 6 zile); orele ocupate —
+    cel mult 24 de ore fără o nouă confirmare de la program. Notificarea spune
+    numai dacă rezervarea a reușit, fără zi, oră și medic. Pentru aceste date
+    operator este clinica.</li>
     <li><b>Adresa IP:</b> serverul vede adresa IP de la care vine fiecare
     cerere. La trimiterea cererii de probă (din program, prin formular sau din
     cont), la activarea cu cod, la intrarea în cont și la descărcarea

@@ -59,7 +59,10 @@ furnizor</p>
 următoarele, până la o anexă nouă), fiecare caz în care programul instalat
 la clinică comunică în afara calculatorului: când, ce date pleacă, ce
 păstrează serverul furnizorului (cloud.dentpilot.md) și ce terț le
-primește. Descrie și ce trimit serverului telefoanele pacienților.
+primește. Descrie și ce trimit serverului telefoanele pacienților, iar cu
+mențiunea de versiune — și telefoanele personalului clinicii. Rândurile și
+frazele cu mențiunea „dacă versiunea instalată a programului o are” se aplică
+de la versiunea care conține funcția.
 În afara cazurilor de mai jos programul nu comunică cu nimeni.
 Furnizorul actualizează anexa odată cu Termenii și condițiile, dacă un
 flux se schimbă.</p>
@@ -77,7 +80,8 @@ flux se schimbă.</p>
   preluate din Google Calendar al clinicii, din fișierul exportat de clinică
   sau, dacă clinica și-a conectat contul Google, citite direct de la Google
   (punctul 3). Tot aici: cererile de programare primite din aplicație (cele
-  închise se șterg după 30 de zile).</li>
+  închise se șterg după 30 de zile) și, dacă versiunea instalată a programului
+  o are, rezervările de pe telefon și lista telefoanelor conectate.</li>
   <li><b>Copiile de rezervă</b>: copia automată locală la pornire, copia
   manuală și exportul criptat — doar în dosare locale și pe suportul ales de
   clinică; programul nu încarcă nicio copie nicăieri.</li>
@@ -89,15 +93,21 @@ flux se schimbă.</p>
   date, care nu intră în copiile de rezervă; dacă clinica a conectat
   calendarele medicilor — la fel, cheia de acces a fiecărui medic, cu adresa
   contului lui Google și identificatorul calendarului creat de program. Cheia
-  clinicii pentru cereri, criptată cu mijloacele Windows, stă într-un fișier
-  separat, care nu intră în copiile de rezervă; pe alt calculator se face o
-  cheie nouă.</li>
+  clinicii pentru cereri și rezervări, criptată cu mijloacele Windows, stă
+  într-un fișier separat, care nu intră în copiile de rezervă; pe alt
+  calculator se face o cheie nouă.</li>
   <li>Programul nu conține niciun mijloc de acces de la distanță și nu
   trimite furnizorului statistici de utilizare, conținutul ecranelor,
-  nume de pacienți, medici sau servicii.</li>
+  nume de pacienți sau de servicii. Numele medicilor pleacă numai în orele
+  ocupate pentru telefoanele clinicii, dacă versiunea instalată a programului
+  o are, criptate: serverul nu poate citi datele stocate (punctul 3).</li>
   <li>Pe telefonul pacientului care folosește aplicația rămân numai: clinica
   și orașul alese, limba, numărul aleatoriu al dispozitivului și starea
   ultimelor cereri trimise (cel mult 10), fără nume, telefon sau motiv.</li>
+  <li>Pe telefonul conectat pentru rezervări, dacă versiunea instalată a
+  programului o are: cheia lui, pe care browserul nu o poate exporta, lista
+  rezervărilor făcute de pe el și ultima copie a orelor ocupate, cel mult 3
+  zile.</li>
 </ul>
 
 <h2>2. Ce însoțește fiecare cerere către serverul furnizorului</h2>
@@ -358,9 +368,10 @@ cea a serverului furnizorului.</p>
 </tr>
 <tr>
   <td><b>Cererile de programare: cheia clinicii</b></td>
-  <td>la prima pornire a cererilor de programare; pe alt calculator — numai la
-  apăsarea butonului de către director; dacă fișierul cheii s-a pierdut pe
-  același calculator — singur, la următoarea pornire a programului</td>
+  <td>la prima pornire a cererilor de programare sau la conectarea primului
+  telefon; pe alt calculator — numai la apăsarea butonului de către director;
+  dacă fișierul cheii s-a pierdut pe același calculator — singur, la
+  următoarea pornire a programului</td>
   <td>cheia publică a clinicii și numărul ei; identitatea tehnică. Cheia care
   deschide cererile nu pleacă de pe calculator</td>
   <td>cheia publică, numărul ei și calculatorul care primește cererile</td>
@@ -412,6 +423,50 @@ cea a serverului furnizorului.</p>
   tehnic</td>
   <td>fișa este publică: o vede oricine, în aplicație și pe dentpilot.md;
   Google Maps — numai dacă vizitatorul apasă „Cum ajung”</td>
+</tr>
+<tr>
+  <td><b>Rezervarea de pe telefonul clinicii: conectarea telefonului</b> (dacă
+  versiunea instalată a programului o are)</td>
+  <td>la „Adaugă un telefon”, pe calculatorul pe care este instalat programul,
+  de către director; codul este valabil 10 minute și se folosește o singură
+  dată</td>
+  <td>tipul accesului (director sau recepție) și datele tehnice ale schimbului
+  de chei; directorul compară cele 6 cifre de pe calculator și de pe telefon.
+  Numele angajatului rămâne în program</td>
+  <td>clinica, tipul accesului, tipul telefonului și browserul, cheia publică
+  a telefonului, data conectării și a ultimei deschideri — până la
+  deconectare; intrarea expiră după 30 de zile fără deschidere</td>
+  <td>Contabo GmbH, care găzduiește serverul</td>
+</tr>
+<tr>
+  <td><b>Rezervarea de pe telefonul clinicii: rezervarea și anularea ei</b>
+  (dacă versiunea instalată a programului o are)</td>
+  <td>când angajatul apasă „Rezervă” sau anulează pe telefon; programul preia
+  periodic, cât rulează și are internet</td>
+  <td>de pe telefon: medicul, ziua, ora și durata, criptate; nu există câmp
+  pentru pacient. Din program: răspunsul criptat (rezervat sau motivul și cel
+  mult trei ore apropiate) și, necriptat, dacă rezervarea a reușit;
+  identitatea tehnică</td>
+  <td>rezervarea și răspunsul, criptate, pe care serverul nu le poate citi:
+  rezervarea — până la răspunsul programului, cel mult 3 zile, răspunsul —
+  până îl arată telefonul, cel mult 3 zile de la apariția lui; necriptat —
+  telefonul, momentul și dacă a reușit</td>
+  <td>serviciul de notificări al telefonului, dacă notificările sunt pornite:
+  numai că rezervarea a reușit, nu a reușit sau nu a ajuns, fără zi, oră și
+  medic</td>
+</tr>
+<tr>
+  <td><b>Rezervarea de pe telefonul clinicii: orele ocupate</b> (dacă
+  versiunea instalată a programului o are)</td>
+  <td>periodic și la deschiderea ecranului de rezervare, cât programul rulează
+  și există telefoane conectate și folosite în ultimele 7 zile</td>
+  <td>pentru fiecare telefon, criptat separat: medicii activi, orele lor de
+  primire și intervalele ocupate pe 14 zile, rezervările acelui telefon,
+  denumirea și telefonul clinicii. Fără pacienți, motive, servicii sau numărul
+  vizitelor</td>
+  <td>copia criptată, pe care serverul nu o poate citi — cel mult 24 de ore
+  fără o nouă confirmare de la program</td>
+  <td>Contabo GmbH, care găzduiește serverul</td>
 </tr>
 <tr>
   <td><b>Google Calendar: conectarea contului Google al clinicii</b>
@@ -548,7 +603,8 @@ cea a serverului furnizorului.</p>
   pacienților sau exporturile pe niciun server.</li>
   <li>În afara memento-urilor SMS, a răspunsului pacientului prin link, a
   SMS-urilor despre locurile eliberate și a calendarelor medicilor în Google,
-  precum și a stării cererilor de programare
+  precum și a stării cererilor de programare și, dacă versiunea instalată a
+  programului o are, a orelor ocupate și a rezervărilor de pe telefon
   (punctul 3), nicio cerere nu conține date
   ale pacienților, programări sau tratamente; fișierul de licență conține doar denumirea clinicii, IDNO,
   tipul și termenul abonamentului.</li>
@@ -577,6 +633,10 @@ cea a serverului furnizorului.</p>
   programare: ele se criptează în telefonul pacientului, iar cheia care le
   deschide rămâne pe calculatorul clinicii. Pagina din telefon care face
   criptarea este livrată de același server.</li>
+  <li>La fel, dacă versiunea instalată a programului o are, serverul nu poate
+  citi datele stocate ale rezervărilor de pe telefon și ale orelor ocupate. Pe
+  telefonul clinicii nu ajung niciodată numele pacienților, fișele, motivele
+  vizitelor sau sumele.</li>
 </ul>
 
 <h2>5. Serverul furnizorului: ce păstrează și cine îl deservește</h2>
@@ -592,7 +652,11 @@ la notificări (adresa la serviciul de notificări al browserului, cheile de
 criptare, notificările alese, data abonării și a ultimei livrări); textul
 notificărilor trimise, ora și răspunsul serviciului — cel mult 30 de zile;
 fișa clinicii din catalogul partenerilor, codul QR și, pe luni, numărul de
-scanări ale codului și de cereri venite prin el; calculatoarele pe care rulează programul
+scanări ale codului și de cereri venite prin el; dacă versiunea instalată a
+programului o are — telefoanele conectate pentru rezervări (clinica, tipul
+accesului — director sau recepție —, aceeași etichetă, cheia publică, data
+conectării și a ultimei deschideri, abonarea la notificări), fără numele,
+e-mailul sau numărul de telefon al angajatului; calculatoarele pe care rulează programul
 (identificatorul tehnic, versiunea, canalul, versiunea de Windows, data
 ultimei cereri); fișierele de licență emise; notele de plată, plățile și
 conturile de plată achitate; pentru modulul SMS — soldul, numele
@@ -613,6 +677,10 @@ programare — cheia publică a clinicii, cererile criptate, până când progra
 confirmă că le-a preluat, cel mult 14 zile, datele necriptate și starea lor,
 30 de zile după închidere, iar la cererile rămase deschise cel mult 90 de zile
 de la primire, și numerele aleatorii ale dispozitivelor oprite, 90 de zile;
+pentru rezervări, dacă versiunea instalată a programului o are, — rezervările
+criptate, până la răspunsul programului, cel mult 3 zile, răspunsurile
+criptate, până le arată telefonul, cel mult 3 zile de la apariția lor, și
+orele ocupate criptate, cel mult 24 de ore fără confirmare;
 jurnalul operațiilor cu adresa IP la cererea de probă,
 la coduri, la schimbarea adresei de e-mail, la intrarea în cont din program
 (cu browserul) și la descărcarea programului; jurnalul e-mailurilor trimise
@@ -620,14 +688,16 @@ clinicii. Copii de rezervă ale bazei serverului se fac zilnic, pe server și pe
 calculator al furnizorului din Republica Moldova; ce s-a șters din bază rămâne
 în copii până când sunt înlocuite de altele mai noi, iar cererile criptate
 rămân criptate și acolo. După împlinirea termenului serverul șterge singur
-cererile în cel mult o oră, iar codurile din linkurile trimise pacienților și
-textul notificărilor — în cel mult o zi. Datele se păstrează pe
+cererile (și, dacă versiunea instalată a programului o are, rezervările și
+orele ocupate) în cel mult o oră, iar codurile din linkurile trimise
+pacienților și textul notificărilor — în cel mult o zi. Datele se păstrează pe
 durata contractului, documentele de plată — pe termenul cerut de legislația
 contabilă; la cererea clinicii, după încetarea contractului, celelalte date
 ale contului se șterg.</p>
 <p>Terții: Contabo GmbH (infrastructura serverului, inclusiv codurile și răspunsurile
 de la răspunsul pacientului prin link și de la locurile eliberate, precum și
-cererile de programare, criptate) · Google, serviciul
+cererile de programare, criptate, iar dacă versiunea instalată a programului o
+are — rezervările și orele ocupate, criptate) · Google, serviciul
 Gmail (e-mailurile către clinică și notificările interne ale furnizorului;
 Google OAuth numai la intrarea în cont din browser cu un cont Google) ·
 Rock Soft S.R.L. / SMS.MD (numărul și textul memento-urilor, cu linkul, dacă

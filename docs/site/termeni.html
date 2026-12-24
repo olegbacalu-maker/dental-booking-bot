@@ -68,8 +68,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   <p>Programul rulează local, pe calculatorul clinicii, și nu depinde de
   internet în lucrul de zi cu zi; excepție fac modulul SMS (secțiunea 16),
   răspunsul pacientului prin link (secțiunea 19), locurile eliberate
-  (secțiunea 20) și cererile de programare (secțiunea 22),
-  care au nevoie de internet și de serverul furnizorului,
+  (secțiunea 20) și cererile de programare (secțiunea 22), iar dacă versiunea
+  instalată a programului o are — și rezervarea de pe telefonul clinicii
+  (secțiunea 23), care au nevoie de internet și de serverul furnizorului,
   și conectarea la
   Google Calendar (secțiunea 17) și calendarele medicilor în Google
   (secțiunea 18), care au nevoie de internet și de Google.
@@ -127,7 +128,10 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     numai în DentPilot™ Premium; tot numai în DentPilot™ Premium — SMS-urile
     despre locurile eliberate și mutarea automată (secțiunea 20). Fișa în
     catalogul partenerilor și cererile de programare (secțiunile 21 și 22)
-    există în toate variantele abonamentului.</li>
+    există în toate variantele abonamentului. Dacă versiunea instalată a
+    programului o are, rezervarea de pe telefonul directorului (secțiunea 23)
+    există în toate variantele, iar cea de pe telefoanele recepției — numai în
+    DentPilot™ Plus, în DentPilot™ Premium și în perioada de probă.</li>
     <li>Varianta o alege clinica la fiecare plată. Trecerea la DentPilot™ Plus
     sau la DentPilot™ Premium pornește modulul SMS imediat după confirmarea
     plății, iar conectarea la Google Calendar și, în DentPilot™ Premium,
@@ -142,7 +146,10 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     la sfârșitul perioadei în curs, apoi memento-urile pleacă fără link
     (secțiunea 19), iar SMS-urile despre locurile eliberate și mutarea
     automată funcționează până la sfârșitul perioadei în curs, apoi se opresc
-    (secțiunea 20).</li>
+    (secțiunea 20). La trecerea la DentPilot™ Basic telefoanele recepției
+    (dacă versiunea instalată a programului o are) nu mai pot rezerva după
+    sfârșitul perioadei în curs; rezervările deja înscrise rămân în jurnal
+    (secțiunea 23).</li>
     <li>Plata se face cu cardul sau prin transfer bancar. Plata cu cardul
     se face online, pe pagina de plată securizată a băncii maib
     (BC „MAIB” SA), la care clinica ajunge de pe pagina de plată
@@ -191,8 +198,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   copia de rezervă. Programul revine la lucru complet imediat după activarea
   unui fișier de licență nou. Furnizorul nu șterge, nu blochează și nu
   reține datele clinicii sub nicio formă. În regim de citire programul nu
-  preia cereri de programare, iar fișa clinicii din catalog este ascunsă
-  (secțiunile 21 și 22).</p>
+  preia cereri de programare și, dacă versiunea instalată a programului o are,
+  nu înscrie rezervări de pe telefon, iar fișa clinicii din catalog este
+  ascunsă (secțiunile 21–23).</p>
 
   <h2>7. Fișierul de licență</h2>
   <ol>
@@ -243,7 +251,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     codurile și răspunsurile de la răspunsul pacientului prin link și de la
     locurile eliberate, dacă clinica le folosește (secțiunile 19 și 20);
     pentru cererile de programare, păstrate pe server criptate, astfel că
-    serverul nu poate citi datele stocate (secțiunea 22).
+    serverul nu poate citi datele stocate (secțiunea 22); dacă versiunea
+    instalată a programului o are, pentru rezervările de pe telefon și orele
+    ocupate, la fel de criptate (secțiunea 23).
     Evenimentele citite
     din Google Calendar al clinicii (secțiunea 17) rămân pe calculatorul
     clinicii; furnizorul nu le primește. Dacă clinica folosește calendarele
@@ -274,11 +284,15 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   temporară a internetului sau a serverului de licențe nu afectează lucrul
   clinicii. Memento-urile SMS (secțiunea 16) pleacă doar cât programul are
   internet și serverul furnizorului răspunde; cele rămase se trimit când
-  legătura revine, dacă vizita nu a început. Cererile de programare și
+  legătura revine, dacă vizita nu a început. Cererile de programare,
+  rezervările de pe telefon (dacă versiunea instalată a programului o are) și
   răspunsurile prin link ajung în program numai cât calculatorul clinicii este
   pornit și are internet.</p>
   <p>Programul nu conține niciun mijloc de acces de la distanță, iar
-  furnizorul nu poate deschide o sesiune fără clinică. Instalarea,
+  furnizorul nu poate deschide o sesiune fără clinică. Rezervarea de pe
+  telefonul clinicii (secțiunea 23, dacă versiunea instalată a programului o
+  are) nu este acces de la distanță: programul primește o cerere criptată, o
+  verifică și o înscrie singur. Instalarea,
   actualizarea sau depanarea cu asistență la distanță se face prin aplicația
   „Asistență rapidă” (Quick Assist) din Windows, numai la cererea clinicii,
   cu acordul ei dat pentru fiecare sesiune (codul sesiunii îl introduce
@@ -760,6 +774,40 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     furnizorul poate opri temporar primirea cererilor, pentru toate clinicile
     sau pentru una singură. Informarea pentru pacienți — în <a
     href="privacy.html#cereri">Politica de confidențialitate</a>.</li>
+  </ol>
+
+  <h2>23. Rezervarea orei de pe telefonul clinicii</h2>
+  <ol>
+    <li>Această secțiune se aplică numai dacă versiunea instalată a
+    programului are funcția; până atunci ea nu face parte din ceea ce plătește
+    clinica. Un utilizator cu rolul Director poate conecta, din program, pe
+    calculatorul pe care este instalat programul, telefoane de pe care se
+    rezervă o oră în jurnal. Telefonul directorului — în toate variantele;
+    telefoanele recepției — în DentPilot™ Plus, în DentPilot™ Premium și în
+    perioada de probă. Câte telefoane se pot conecta în varianta clinicii
+    arată programul.</li>
+    <li>De pe telefon se rezervă și se anulează numai ore: pe telefon nu
+    există câmp pentru pacient, iar pacientul se adaugă în program. Telefonul
+    arată medicii, orele lor de primire și intervalele ocupate pe 14 zile,
+    fără pacienți, motive, sume sau numărul vizitelor.</li>
+    <li>Ora este rezervată numai când telefonul arată „Rezervat”: programul
+    verifică cererea după regulile jurnalului și o poate refuza. Cât
+    calculatorul clinicii este oprit sau fără internet, cererea așteaptă, cel
+    mult 3 zile; între timp ora poate fi ocupată de altcineva. Răspunsul
+    programului așteaptă pe server până îl arată telefonul, cel mult 3 zile de
+    la apariția lui. Orele ocupate se șterg de pe server după cel mult 24 de
+    ore fără o nouă confirmare de la program; telefonul arată de când sunt
+    orele afișate.</li>
+    <li>Rezervările, răspunsurile și orele ocupate sunt criptate între telefon
+    și calculatorul clinicii; serverul furnizorului nu poate citi datele
+    stocate. El vede clinica, telefonul (tipul accesului, tipul telefonului și
+    browserul, datele conectării și ale ultimei deschideri), momentele și dacă
+    rezervarea a reușit — nu și numele, e-mailul sau numărul de telefon al
+    angajatului.</li>
+    <li>Telefonul rămas nedeschis 30 de zile cere o nouă conectare. Clinica
+    răspunde de telefoanele conectate și scoate din program telefonul pierdut
+    sau al unui angajat plecat; rezervările făcute rămân în jurnal. În regim
+    de citire programul nu înscrie rezervări.</li>
   </ol>
 </div>
 <footer>© 2026 DentPilot™ · <a href="privacy.html">Politica de confidențialitate</a></footer>

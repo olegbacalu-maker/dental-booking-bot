@@ -27,6 +27,7 @@
  body:not(.offer) .offer-only{display:none}
  body.cereri .no-cereri{display:none}
  body:not(.cereri) .cereri-only{display:none}
+ body:not(.telefoane) .telefoane-only{display:none}
  @media print{.noprint{display:none}
    .fill{background:none;padding:0}
    .fill.empty{background:#FFF3B0}}
@@ -61,6 +62,9 @@ Activitatea 2 apar și ofertele de locuri și răspunsurile la ele</label>
 Clinica primește <b>cereri de programare</b> din aplicația DentPilot — în
 registru apare și activitatea «Cereri de programare»</label>
 
+<label class="smstoggle noprint"><input type="checkbox" id="telefoane-toggle">
+Clinica rezervă ore de pe <b>telefoane</b> (dacă versiunea instalată a programului o are) — în Activitatea 1 apar și telefoanele</label>
+
 <div class="note noprint">
 <b>Cum se folosește:</b> acesta este registrul activităților de prelucrare —
 documentul pe care îl cere autoritatea (CNPDCP) la un control. Completați
@@ -94,7 +98,9 @@ câmpurile galbene o singură dată și actualizați-l când se schimbă ceva
     class="gcal-only">; Google, furnizorul contului Google al medicului —
     pentru programările arătate medicului în Google Calendar: data, ora,
     cabinetul și <span class="fill">«inițialele și numărul fișei / numele și serviciul»</span>, trimise de
-    program direct la Google, fără furnizorul programului</span></td></tr>
+    program direct la Google, fără furnizorul programului</span><span
+    class="telefoane-only">; furnizorul programului DentPilot — orele ocupate
+    ale medicilor și rezervările, criptate, fără date ale pacienților</span></td></tr>
 <tr><th>Transfer în străinătate</th><td><span class="no-gcal">nu are loc</span><span
     class="gcal-only">datele arătate medicilor în Google Calendar ajung la
     Google, care le poate păstra pe servere din afara Republicii Moldova;
@@ -108,7 +114,9 @@ câmpurile galbene o singură dată și actualizați-l când se schimbă ceva
         ștergerea / anonimizarea la cerere<span class="gcal-only">; nivelul datelor
         arătate în Google Calendar îl alege directorul, iar alegerea se consemnează
         în jurnalul programului; telefoanele și conturile Google ale medicilor
-        sunt protejate cu parolă</span></td></tr>
+        sunt protejate cu parolă</span><span class="telefoane-only">; telefoanele
+        pentru rezervări le conectează directorul, au blocare de ecran și se
+        scot din program la pierdere sau la plecarea angajatului</span></td></tr>
 <tr><th>Sistem utilizat</th><td>DentPilot, instalat local; furnizor — Oleg Bacalu, antreprenor independent,
     IDNO 1026023148339 (dentpilot.md); condițiile — Contractul de licență DentPilot
     și Acordul privind prelucrarea datelor (contul clinicii, secțiunea „Documente”)</td></tr>
@@ -312,6 +320,18 @@ Actualizat ultima dată: <span class="fill">«zz.ll.aaaa»</span></p>
   function apply() {
     if (t.checked) { document.body.classList.add('cereri'); }
     else { document.body.classList.remove('cereri'); }
+  }
+  t.addEventListener('change', apply);
+  apply();
+})();
+</script>
+<script>
+(function () {
+  var t = document.getElementById('telefoane-toggle');
+  if (!t) return;
+  function apply() {
+    if (t.checked) { document.body.classList.add('telefoane'); }
+    else { document.body.classList.remove('telefoane'); }
   }
   t.addEventListener('change', apply);
   apply();

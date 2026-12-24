@@ -71,9 +71,13 @@ acestea rămân ale furnizorului.</p>
 DentPilot Basic, DentPilot Plus și DentPilot Premium —, descrise în Anexa 1
 (secțiunea 4) și în oferta publicată pe dentpilot.md; funcțiile care nu
 există în toate variantele (de exemplu modulul SMS, calendarele medicilor
-în Google, răspunsul pacientului prin link sau SMS-urile despre locurile
-eliberate) sunt enumerate în Anexa 1. Funcțiile disponibile depind de
-varianta aleasă la plată și de versiunea programului.</p>
+în Google, răspunsul pacientului prin link, SMS-urile despre locurile
+eliberate sau, dacă versiunea instalată a programului o are, rezervarea de pe
+telefoanele recepției) sunt enumerate în Anexa 1. Funcțiile disponibile depind de
+varianta aleasă la plată și de versiunea programului. O funcție descrisă în
+contract sau în anexe cu mențiunea „dacă versiunea instalată a programului o
+are” se aplică de la versiunea programului care o conține; până atunci ea nu
+face parte din ceea ce plătește clinica.</p>
 <p class="cl"><b class="n">1.4.</b> Termenii și condițiile publicate la
 https://dentpilot.md/termeni.html sunt Anexa 1 la prezentul contract și
 parte integrantă a lui, în versiunea acceptată de clinică; data acestei
@@ -138,8 +142,9 @@ datele nu se pierd și nu se blochează; fișele pacienților se pot consulta,
 documentele se pot tipări, arhiva se poate exporta, iar copia de rezervă
 rămâne disponibilă; programări noi și modificări nu se pot face, iar
 memento-urile SMS nu se trimit. Cererile de programare ale pacienților nu se
-preiau, iar fișa clinicii din catalogul partenerilor este ascunsă (Anexa 1,
-secțiunile 21 și 22). Programul revine la lucru complet imediat
+preiau, rezervările de pe telefon (dacă versiunea instalată a programului o
+are) nu se înscriu, iar fișa clinicii din catalogul partenerilor este ascunsă
+(Anexa 1, secțiunile 21–23). Programul revine la lucru complet imediat
 după activarea unui fișier de licență nou. Alte limitări ale programului în
 caz de neplată nu există.</p>
 <p class="cl"><b class="n">3.3.</b> Furnizorul nu șterge, nu blochează și
@@ -178,7 +183,10 @@ furnizorul nu deține copii ale datelor clinicii.</p>
 calculatoarele clinicii, și nu depinde de internet în lucrul de zi cu zi.
 Baza de date a clinicii — fișele pacienților, programările, documentele,
 odontogramele, anamnezele, jurnalele și copiile de rezervă — se păstrează
-exclusiv pe calculatoarele clinicii și pe suporturile alese de ea.</p>
+exclusiv pe calculatoarele clinicii și pe suporturile alese de ea. Pe
+telefoanele conectate pentru rezervări (clauza 5.12, dacă versiunea instalată
+a programului o are) se află numai o copie a orelor ocupate și rezervările
+făcute de pe acel telefon, fără date ale pacienților.</p>
 <p class="cl"><b class="n">5.2.</b> Furnizorul nu are acces la datele
 pacienților, nu le primește și nu este persoană împuternicită în sensul
 Legii nr. 195/2024; operator pentru datele pacienților este clinica. Datele
@@ -199,6 +207,8 @@ licenței, verificarea și descărcarea actualizărilor, confirmarea adresei de
 e-mail, deschiderea paginii de plată și a contului clinicii, memento-urile
 SMS, răspunsul pacientului prin link (clauza 5.9), SMS-urile despre
 locurile eliberate (clauza 5.10), cererile de programare (clauza 5.11),
+rezervările de pe telefoanele clinicii și orele ocupate (clauza 5.12, dacă
+versiunea instalată a programului o are),
 dacă clinica își conectează contul Google, citirea calendarului ei
 Google (clauza 5.7) și, dacă clinica conectează calendarele medicilor ei,
 scrierea programărilor în aceste calendare (clauza 5.8). Anexa 2 arată, pentru fiecare canal, când comunică programul, ce date
@@ -219,7 +229,8 @@ că programarea lui a fost mutată (clauza 5.10).</p>
 denumirea, IDNO, persoana de contact, e-mailul, telefonul, adresa,
 fișierele de licență emise, notele de plată și plățile, fișa clinicii din
 catalogul partenerilor (publică, dacă clinica o afișează), telefoanele pe care
-contul clinicii este deschis ca aplicație, precum și datele
+contul clinicii este deschis ca aplicație, telefoanele conectate pentru
+rezervări (dacă versiunea instalată a programului o are), precum și datele
 tehnice ale calculatoarelor pe care rulează programul (Anexa 2) —
 furnizorul este operator în nume propriu, în scopul executării prezentului
 contract, conform Politicii de confidențialitate
@@ -335,6 +346,25 @@ cerere ca falsă, serverul nu mai primește cereri pentru ea de pe acel
 dispozitiv timp de 90 de zile. Pentru aceste date furnizorul este persoană
 împuternicită a clinicii, în condițiile Anexei 1, secțiunea 22, și ale Anexei
 3.</p>
+<p class="cl"><b class="n">5.12.</b> <b>Rezervarea unei ore de pe telefonul
+clinicii.</b> Această clauză se aplică rezervării de pe telefon dacă versiunea
+instalată a programului o are. Directorul clinicii poate conecta, de pe
+calculatorul clinicii, telefoane ale personalului de pe care se rezervă o oră
+în jurnal, fără pacient (Anexa 1, secțiunea 23). Programul trimite fiecărui
+telefon conectat, prin serverul furnizorului, orele ocupate pe 14 zile:
+medicii, orele lor de primire și intervalele ocupate, fără pacienți, fără
+motive și fără numărul vizitelor. Rezervarea, anularea ei, răspunsul
+programului și orele ocupate sunt criptate între telefon și calculatorul
+clinicii, iar serverul furnizorului nu poate citi datele stocate. Rezervarea o
+verifică și o înscrie programul clinicii. Rezervarea se păstrează pe server
+până la răspunsul programului, cel mult 3 zile, iar răspunsul — până îl arată
+telefonul, cel mult 3 zile de la apariția lui (împreună cel mult 6 zile);
+orele ocupate — cel mult 24 de ore fără o nouă confirmare de la program.
+Despre telefon serverul știe clinica, tipul accesului (director sau recepție),
+tipul telefonului și browserul, cheia lui publică, data conectării și a
+ultimei deschideri și, dacă este pornită, abonarea la notificări — nu numele,
+e-mailul sau numărul de telefon al angajatului. Pentru datele criptate
+furnizorul este persoană împuternicită a clinicii (Anexa 3).</p>
 
 <h2>6. Actualizări și suport</h2>
 <p class="cl"><b class="n">6.1.</b> Actualizările programului sunt incluse
@@ -354,13 +384,18 @@ DentPilot Premium — și prin telefon. Programul nu depinde de disponibilitatea
 lipsa temporară a internetului sau a serverului nu afectează lucrul
 clinicii. Memento-urile SMS pleacă doar cât programul are internet și
 serverul furnizorului răspunde; cele rămase se trimit când legătura revine,
-dacă vizita nu a început. Cererile de programare și răspunsurile prin link
-ajung în program numai cât calculatorul clinicii este pornit și are internet.</p>
+dacă vizita nu a început. Cererile de programare, rezervările de pe telefon
+(dacă versiunea instalată a programului o are) și răspunsurile prin link ajung
+în program numai cât calculatorul clinicii este pornit și are internet.</p>
 
 <h2>7. Asistența la distanță</h2>
 <p class="cl"><b class="n">7.1.</b> Accesul furnizorului la calculatorul
 clinicii nu este implicit: programul nu conține niciun mijloc de acces de
-la distanță, iar furnizorul nu poate deschide o sesiune fără clinică.</p>
+la distanță, iar furnizorul nu poate deschide o sesiune fără clinică.
+Rezervarea de pe telefonul clinicii (clauza 5.12, dacă versiunea instalată a
+programului o are) nu este acces de la distanță: telefonul trimite o cerere
+criptată, pe care programul o verifică și o înscrie singur, iar pe telefon nu
+se văd fișele, numele pacienților sau ecranul programului.</p>
 <p class="cl"><b class="n">7.2.</b> Instalarea, actualizarea sau depanarea
 cu asistență la distanță se face prin aplicația „Asistență rapidă” (Quick
 Assist) din Windows, numai la cererea clinicii, cu acordul ei dat pentru
@@ -471,7 +506,9 @@ valoare cât timp corespund documentului semnat de furnizor.</p>
   <li><b>Anexa 2</b> — Fluxurile de date ale programului DentPilot.</li>
   <li><b>Anexa 3</b> — Acordul privind prelucrarea datelor cu caracter
   personal (memento-urile SMS, răspunsul pacientului prin link, SMS-urile
-  despre locurile eliberate, cererile de programare și asistența la distanță).</li>
+  despre locurile eliberate, cererile de programare, rezervările de pe
+  telefonul clinicii (dacă versiunea instalată a programului o are)
+  și asistența la distanță).</li>
 </ul>
 
 <div class="sign">

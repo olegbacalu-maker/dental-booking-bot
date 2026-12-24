@@ -59,7 +59,7 @@ clauza 11.1).</p>
 <h2>1. Obiectul și domeniul de aplicare</h2>
 <p class="cl"><b class="n">1.1.</b> Acordul se aplică numai operațiunilor în
 care furnizorul prelucrează date cu caracter personal în numele și la
-instrucțiunile clinicii. Acestea sunt patru și numai patru:</p>
+instrucțiunile clinicii. Acestea sunt cinci și numai cinci:</p>
 <ul>
   <li><b>memento-urile SMS</b> despre vizită și reamintirea controlului
   periodic din lista Rechemări (Termeni și condiții, secțiunea 16), precum
@@ -86,6 +86,11 @@ instrucțiunile clinicii. Acestea sunt patru și numai patru:</p>
   numai dacă clinica le primește: cererea criptată, astfel că serverul nu
   poate citi datele stocate, datele necriptate de la clauza 2.6 și starea
   cererii;</li>
+  <li><b>rezervările de pe telefoanele clinicii</b> (Termeni și condiții,
+  secțiunea 23; contractul, clauza 5.12), dacă versiunea instalată a
+  programului o are și numai dacă directorul conectează telefoane: rezervările
+  și orele ocupate trimise acestor telefoane, criptate, cu numele medicilor și
+  fără date ale pacienților;</li>
   <li><b>sesiunea de asistență la distanță</b> (contractul, clauza 7):
   datele pacienților vizibile pe ecranul clinicii în timpul unei sesiuni
   „Asistență rapidă” cerute de clinică.</li>
@@ -112,7 +117,9 @@ pentru răspunsul pacientului prin link — persoana care deschide linkul din
 SMS pe telefonul la care a ajuns memento-ul; pentru locurile eliberate —
 pacienții marcați „Vrea mai devreme” și persoana care deschide linkul din
 SMS-ul despre loc; pentru cererile de programare — persoana care trimite
-cererea și, dacă o trimite pentru altcineva, persoana numită în cerere.</p>
+cererea și, dacă o trimite pentru altcineva, persoana numită în cerere; dacă
+versiunea instalată a programului o are, pentru rezervările de pe telefon și
+orele ocupate — medicii și personalul clinicii.</p>
 <p class="cl"><b class="n">2.2.</b> Datele memento-urilor SMS: numărul de
 telefon mobil (număr din Republica Moldova), textul memento-ului —
 denumirea clinicii, ziua, data și ora vizitei și, la alegerea clinicii,
@@ -158,6 +165,13 @@ jurnalul tehnic al serverului — adresa IP. Cheia care deschide cererea se afl�
 numai pe calculatorul clinicii; furnizorul nu o are și serverul lui nu poate
 citi datele stocate. Pagina care face criptarea este livrată de serverul
 furnizorului.</p>
+<p class="cl"><b class="n">2.7.</b> Datele rezervărilor de pe telefon și ale
+orelor ocupate, dacă versiunea instalată a programului o are. Criptate între
+telefon și program: medicul, ziua, ora și durata rezervării, răspunsul
+programului și, pe 14 zile, medicii activi, orele lor de primire și
+intervalele ocupate, fără pacienți, motive sau servicii. Necriptate: clinica,
+telefonul (tipul accesului, tipul telefonului și browserul, cheia publică),
+momentele și dacă rezervarea a reușit.</p>
 
 <h2>3. Scopul, durata și instrucțiunile</h2>
 <p class="cl"><b class="n">3.1.</b> Memento-urile SMS se prelucrează numai
@@ -187,7 +201,9 @@ acceptat în program textul despre riscurile mutării automate (alegerea se
 consemnează în jurnalul programului: cine, când și ediția textului).
 Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit „Mută automat” și pacientul a cerut locul prin link.
 Pentru cererile de programare instrucțiunea este „Primiți cereri de
-programare”, pornită în contul clinicii.
+programare”, pornită în contul clinicii. Pentru rezervările de pe telefon și
+orele ocupate, dacă versiunea instalată a programului o are, instrucțiunea
+este conectarea telefonului de către director, în program.
 Sesiunea de asistență la distanță servește numai rezolvării problemei
 semnalate de clinică; cererea clinicii și acordul ei pentru sesiune sunt
 instrucțiunea.</p>
@@ -203,8 +219,13 @@ cererea criptată — până când programul confirmă că a preluat-o, cel mult
 zile, iar datele necriptate și starea ei — 30 de zile după închidere, iar ale
 unei cereri rămase deschise — cel mult 90 de zile de la primire; numărul
 aleatoriu al dispozitivului de pe care clinica a marcat o cerere ca falsă — 90
-de zile; datele expirate ale cererilor serverul le șterge singur în cel mult o
-oră după termen;
+de zile; dacă versiunea instalată a programului o are: rezervarea criptată —
+până la răspunsul programului, cel mult 3 zile, iar răspunsul criptat — până
+îl arată telefonul, cel mult 3 zile de la apariția lui; orele ocupate,
+criptate — cel mult 24 de ore fără o nouă confirmare de la program; telefonul
+conectat — până la deconectare; datele expirate ale cererilor, ale
+rezervărilor de pe telefon, ale orelor ocupate serverul le șterge singur în
+cel mult o oră după termen;
 codul, răspunsurile și celelalte date ale unui loc eliberat — până la 3 zile
 după ora locului, după care serverul le șterge automat;
 adresa IP și tipul browserului din jurnalul tehnic — cât se păstrează
@@ -223,16 +244,19 @@ persoane; celelalte persoane împuternicite sunt numai cele de la
 clauza 6.1.</p>
 <p class="cl"><b class="n">4.2.</b> Transmite numărul și textul SMS-urilor numai prin
 conexiune criptată și nu le păstrează pe serverul său; nu le scrie în
-jurnalele serverului. Păstrează cererile numai criptate, nu deține cheile care
-le deschid și nu încearcă să le obțină, nici prin pagina care face criptarea.</p>
+jurnalele serverului. Păstrează cererile (și, dacă versiunea instalată a
+programului o are, rezervările și orele ocupate) numai criptate, nu deține
+cheile care le deschid și nu încearcă să le obțină, nici prin pagina care face
+criptarea.</p>
 <p class="cl"><b class="n">4.3.</b> Menține serverul cloud.dentpilot.md
 sub administrarea sa, cu acces numai prin chei criptografice, cu jurnal al
 operațiilor și cu copii de rezervă zilnice ale bazei serverului, care nu
 conțin numere de telefon ale pacienților în formă citibilă și nici
 texte ale memento-urilor; ele pot conține
 codurile și răspunsurile linkurilor de răspuns și ale locurilor eliberate,
-precum și cererile, criptate, existente la data copiei; copiile vechi sunt
-înlocuite de cele noi.</p>
+precum și cererile (și, dacă versiunea instalată a programului o are,
+rezervările și orele ocupate), criptate, existente la data copiei; copiile
+vechi sunt înlocuite de cele noi.</p>
 <p class="cl"><b class="n">4.4.</b> În sesiunea de asistență la distanță
 respectă clauza 7 a contractului: lucrează numai cu acordul și în prezența
 reprezentantului clinicii, nu copiază, nu exportă, nu fotografiază și nu
@@ -257,7 +281,9 @@ ei. La oprirea răspunsului prin link ori a SMS-urilor despre locurile
 eliberate sau la ieșirea din DentPilot Premium nu se mai emit coduri noi,
 iar cele existente se șterg la termenul de la clauza 3.2. La oprirea cererilor
 de programare nu se mai primesc cereri noi, iar cele deja trimise ajung în
-program sau se șterg la termen.</p>
+program sau se șterg la termen. La deconectarea unui telefon (dacă versiunea
+instalată a programului o are) se șterg cheia lui, rezervările fără răspuns,
+răspunsurile și orele ocupate trimise lui.</p>
 <p class="cl"><b class="n">4.9.</b> Ca măsură de securitate, furnizorul
 poate opri temporar, pentru toate clinicile sau pentru o singură clinică,
 mutarea automată și SMS-urile despre locurile eliberate (Termeni și
@@ -270,13 +296,18 @@ programare; pacientul vede atunci telefonul clinicii.</p>
 <h2>5. Obligațiile clinicii</h2>
 <p class="cl"><b class="n">5.1.</b> Clinica informează pacienții despre
 memento-urile SMS și, dacă le folosește, despre răspunsul prin link, despre
-SMS-urile despre locurile eliberate și despre cererile de programare,
+SMS-urile despre locurile eliberate și despre cererile de programare, dacă a
+conectat telefoane pentru rezervări (dacă versiunea instalată a programului o
+are), își informează medicii și personalul despre orele trimise pe ele,
 stabilește temeiul legal și respectă refuzul
 pacientului: pacientului marcat în fișă ca refuzând memento-urile programul
 nu le trimite.</p>
 <p class="cl"><b class="n">5.2.</b> Clinica răspunde de exactitatea
 numerelor de telefon, de conturile și codurile PIN ale personalului, de
-securitatea calculatoarelor și de copiile de rezervă.</p>
+securitatea calculatoarelor și de copiile de rezervă. Clinica răspunde și de
+telefoanele pe care le conectează pentru rezervări (dacă versiunea instalată a
+programului o are): le dă numai personalului ei și deconectează din program
+telefonul pierdut sau al unui angajat plecat.</p>
 <p class="cl"><b class="n">5.3.</b> Clinica cere o sesiune de asistență la
 distanță numai printr-un reprezentant autorizat și închide, înainte de
 sesiune, fișele care nu au legătură cu problema semnalată, dacă este
@@ -289,13 +320,15 @@ pentru datele pacienților sunt: operatorul SMS <b>Rock Soft S.R.L.
 fiecărui memento (inclusiv linkul, dacă există), le păstrează pe servere din
 Republica Moldova timp de 3 luni și le șterge mai devreme la cerere; și, numai
 pentru datele răspunsului pacientului prin link, ale locurilor eliberate și
-ale cererilor de programare
+ale cererilor de programare, iar dacă versiunea instalată a programului o are
+— și ale rezervărilor de pe telefon,
 păstrate pe server (clauza 3.2), <b>Contabo GmbH</b> (Germania), care găzduiește serverul furnizorului
 într-un centru de date din Uniunea Europeană și furnizează doar
 infrastructura. Clinica autorizează aceste persoane împuternicite prin
 acceptarea contractului. Furnizorul anunță clinica cu 30 de zile înainte de
 a le schimba; clinica poate atunci opri memento-urile, răspunsul prin link,
-SMS-urile despre locurile eliberate sau cererile de programare
+SMS-urile despre locurile eliberate, cererile de programare sau, dacă
+versiunea instalată a programului o are, rezervările de pe telefon
 ori trece la DentPilot Basic.</p>
 <p class="cl"><b class="n">6.2.</b> Numărul și textul tranzitează serverul
 furnizorului (cloud.dentpilot.md), găzduit de Contabo GmbH (Germania) într-un
@@ -303,7 +336,8 @@ centru de date din Uniunea Europeană, fără a fi păstrate acolo; Contabo
 furnizează doar infrastructura serverului, nu prelucrează conținutul și este
 ținut de propriile condiții de protecție a datelor. Pe același server se
 păstrează, până la termenul de la clauza 3.2, datele răspunsului pacientului
-prin link, ale locurilor eliberate și ale cererilor de programare
+prin link, ale locurilor eliberate și ale cererilor de programare, iar dacă
+versiunea instalată a programului o are — și ale rezervărilor de pe telefon
 (clauza 1.1). În afara acestui tranzit și a acestor date
 furnizorul nu scoate date ale pacienților din Republica Moldova. Datele pe
 care clinica alege să le trimită ea însăși, direct din program, în Google
@@ -318,7 +352,8 @@ care furnizorul este operator în nume propriu. Ei nu primesc numere de
 telefon sau texte ale memento-urilor și nu sunt persoane împuternicite în
 sensul prezentului acord. Notificările pe telefon trec prin serviciul
 browserului telefonului (Google, Apple sau Mozilla), criptate cu cheile
-telefonului, fără numele, telefonul sau alte date ale pacientului.</p>
+telefonului, fără numele, telefonul sau alte date ale pacientului și fără ora
+rezervării.</p>
 
 <h2>7. Răspunderea și dispoziții finale</h2>
 <p class="cl"><b class="n">7.1.</b> Fiecare parte răspunde pentru

@@ -73,24 +73,31 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     <li><b>Unde se află datele pacienților.</b> Programul DentPilot rulează
     local, pe calculatoarele clinicii. Fișele pacienților, programările,
     documentele, jurnalele și copiile de rezervă se păstrează pe aceste
-    calculatoare și pe suporturile alese de clinică.</li>
+    calculatoare și pe suporturile alese de clinică. Pe telefoanele conectate
+    de clinică pentru rezervări (dacă versiunea instalată a programului o are)
+    se află numai o copie a orelor ocupate și rezervările făcute de pe ele,
+    fără date ale pacienților.</li>
     <li><b>Furnizorul nu are acces la fișele pacienților.</b> Furnizorul nu
     are acces la fișele, programările, documentele și tratamentele pacienților
     și nu le prelucrează. În sensul Legii nr. 195/2024, operator pentru datele
     pacienților este clinica, iar furnizorul nu este persoană împuternicită
-    de operator. Excepțiile sunt patru, toate la inițiativa clinicii: Modulul
+    de operator. Excepțiile sunt cinci, toate la inițiativa clinicii: Modulul
     SMS (punctul 4), doar pentru clinicile care îl folosesc; răspunsul
     pacientului prin link și SMS-urile despre locurile eliberate (punctele 5
     și 6), doar pentru clinicile cu DentPilot Premium care le pornesc;
     cererile de programare (punctul 7), doar pentru clinicile care le primesc,
-    criptate; și sesiunile de asistență la distanță cerute de
+    criptate; rezervările de pe telefonul clinicii (punctul 8, dacă versiunea
+    instalată a programului o are), doar pentru clinicile care conectează
+    telefoane; și sesiunile de asistență la distanță cerute de
     clinică, prin aplicația „Asistență rapidă” din Windows: furnizorul vede
     ecranul clinicii doar în timpul sesiunii, cu acordul și în prezența
     reprezentantului ei, și nu copiază și nu păstrează date ale
     pacienților.</li>
     <li><b>Ce primește furnizorul de la program.</b> În afara memento-urilor
     SMS, a răspunsului pacientului prin link, a SMS-urilor despre locurile
-    eliberate și a stării cererilor de programare, programul nu transmite
+    eliberate și a stării cererilor de programare, iar dacă versiunea
+    instalată a programului o are — și a orelor ocupate și a rezervărilor de
+    pe telefon, programul nu transmite
     furnizorului nicio informație despre pacienți, programări sau
     tratamente. Legăturile programului cu
     furnizorul sunt următoarele și numai acestea:
@@ -147,7 +154,12 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
         ajunge pe server;</li>
         <li>cererile de programare — doar dacă clinica le primește: programul
         trimite cheia publică a clinicii, preia de pe server cererile criptate
-        de telefoanele pacienților și îi trimite starea lor.</li>
+        de telefoanele pacienților și îi trimite starea lor;</li>
+        <li>rezervările de pe telefon — dacă versiunea instalată a programului
+        o are și doar dacă clinica conectează telefoane: programul preia
+        rezervările criptate și trimite, criptate, răspunsurile și orele
+        ocupate pe 14 zile, cu numele medicilor și fără pacienți; necriptat
+        pleacă numai dacă rezervarea a reușit.</li>
       </ul>
     Fișierul de licență conține doar denumirea clinicii, IDNO, tipul și
     termenul abonamentului.</li>
@@ -208,6 +220,17 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     Pentru aceste date furnizorul este persoană împuternicită a clinicii, în
     condițiile secțiunii 22 din <a href="termeni.html">Termeni și
     condiții</a>; serverul este găzduit de Contabo GmbH (Germania).</li>
+    <li><b>Rezervarea de pe telefonul clinicii</b>, dacă versiunea instalată a
+    programului o are. Rezervările, răspunsurile și orele ocupate sunt
+    criptate între telefon și calculatorul clinicii; serverul nu poate citi
+    datele stocate. Ele nu conțin date ale pacienților. Rezervarea se
+    păstrează pe server până la răspunsul programului, cel mult 3 zile, iar
+    răspunsul — până îl arată telefonul, cel mult 3 zile de la apariția lui
+    (împreună cel mult 6 zile); orele ocupate — cel mult 24 de ore fără o nouă
+    confirmare de la program. Despre telefon serverul știe clinica, tipul
+    accesului, tipul telefonului și browserul, cheia publică și datele
+    conectării, nu și numele angajatului (Termeni și condiții, secțiunea
+    23).</li>
     <li><b>Datele contului clinicii.</b> Pentru datele contului clinicii —
     denumirea, IDNO, persoana de contact, e-mailul, telefonul, adresa,
     fișierele de licență emise, notele de plată și plățile — furnizorul este
@@ -216,7 +239,7 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     <a href="privacy.html">Politica de confidențialitate</a>.</li>
     <li><b>Copiile de rezervă.</b> Furnizorul nu deține copii ale evidenței
     clinicii; copiile de rezervă ale serverului lui pot conține datele de la
-    punctele 5–7, până când sunt înlocuite.
+    punctele 5–8, până când sunt înlocuite.
     Copiile de rezervă sunt făcute de clinică, cu instrumentele
     programului.</li>
     <li><b>Modificări.</b> Dacă faptele de mai sus se schimbă, furnizorul
