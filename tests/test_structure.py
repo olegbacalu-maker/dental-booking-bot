@@ -3950,8 +3950,9 @@ _CERERI_BY = "(request_user() or {}).get('name', '')"
 
 def _cereri_screen_problems(by_path: dict) -> dict[str, list[str]]:
     """Экран заявок: врач не видит их ни одной дверью, визит создаётся под замком заявки, подпись — вошедшего."""
-    shut, lock, sign = [], [], []
+    shut, lock, sign, take = [], [], [], []
     out = {"маршруты заявок закрыты правом PERM_CERERI первой строкой": shut,
+           "кнопка перевода приёма видна там же, где откроется её маршрут": take,
            "визит из заявки создаётся только внутри cereri.booking": lock,
            "заявку подписывает вошедший, а не тело запроса": sign}
 
@@ -3972,6 +3973,9 @@ def _cereri_screen_problems(by_path: dict) -> dict[str, list[str]]:
                 body = fn.body[1:] if ast.get_docstring(fn) else fn.body
                 if not asks(body[0]):
                     shut.append(f"{rel}:{fn.lineno} {fn.name}()")
+            if "/api/settings/app-here" in paths and not (
+                    any("PERM_USERS" in map(ast.unparse, c.args) for c in calls(fn, "api_require")) and calls(fn, "local_only")):
+                take.append(f"{rel}:{fn.lineno} маршрут перевода спрашивает не то, что кнопка")
             # тело записи несёт заявку в общей двери журнала: право спрашивает ветка, а не маршрут
             for n in (x for x in _walk(fn) if isinstance(x, ast.If) and calls(ast.Module(body=x.body, type_ignores=[]), "_record_cerere")):
                 if not asks(n.body[0]):
@@ -3983,6 +3987,10 @@ def _cereri_screen_problems(by_path: dict) -> dict[str, list[str]]:
         for w in (n for n in _walk(tree) if isinstance(n, ast.AsyncWith)
                   and any(ast.unparse(getattr(i.context_expr, "func", i.context_expr)) == "cereri.booking" for i in n.items)):
             booked += len(calls(w, "_record")) == 1 and len(calls(w, "b.booked")) == 1
+    said = [ast.unparse(n.value) for n in _walk(by_path.get("app/modules/cereri/api.py") or ast.Module(body=[], type_ignores=[]))
+            if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "d['can_take']"]
+    if said != ["can(me, PERM_USERS) and client_is_local(request)"]:
+        take.append(f"can_take: {said}")
     if routes < 5:
         shut.append(f"маршрутов заявок {routes} — якорь правила пропал")
     if signed != 2:

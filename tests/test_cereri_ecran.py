@@ -1,17 +1,20 @@
 """«Cereri» на экране: права каждого адреса, пункт меню с числом, отметки, запись из заявки, клиника без раздела."""
 from __future__ import annotations
 
+import asyncio
 import json
+import os
 import pathlib
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 import test_sms as ts
-from harness import BOT, FIXTURES, TZ, Client, Clock, Result, Server, _rmtree_settled, add_appt, new_patient, shell_model
+from harness import BOT, FIXTURES, PYTHON, TZ, Client, Clock, Result, Server, _rmtree_settled, add_appt, new_patient, shell_model
 
 sys.path.insert(0, str(BOT))
 from app.db.conn import _iso  # noqa: E402
@@ -19,6 +22,7 @@ from app.db.conn import _iso  # noqa: E402
 AT = datetime(2026, 12, 21, 8, 0, tzinfo=TZ)
 AZI, ZI = "2026-12-21", "2026-12-23"
 NO_KEY = {"ADMIN_KEY": ""}
+DESK, SECOND = "127.0.0.1", "192.168.1.50"
 API, ADD = "/api/cereri", "/api/schedule/appointments?screen=new_appt"
 IMG = "<img src=x onerror=alert(1)>"
 STAFF = ({"uid": "d3", "name": "Dr. Activ Trei", "role": "medic", "doctor_id": "d3", "pin": "2222"},
@@ -267,3 +271,67 @@ def suite_locked(res: Result) -> None:
             res.check("заявка не тронута", _sql(s, "SELECT state, rev FROM cereri"), [("noua", 0)])
     finally:
         _rmtree_settled(d)
+
+
+def _worker_lan(tmpdir: str) -> None:
+    """Живое приложение как ASGI: сервер прогона слушает только 127.0.0.1, запрос из сети через него не предъявить."""
+    base = pathlib.Path(tmpdir)
+    os.environ.update({"CLINIC_CONFIG": str(base / "clinic.json"), "DATABASE_URL": f"sqlite:///{base / 'dental.db'}",
+                       "ADMIN_KEY": "", "DENTART_NO_RESTART": "1", "DENTART_UPDATE_CHECK": "off", "DENTART_LAN": "1"})
+    from app import db
+    from app.main import app
+
+    async def call(method: str, path: str, ip: str, body=None, cookie: str = "") -> tuple[dict, bytes]:
+        form = isinstance(body, str)
+        raw = body.encode() if form else json.dumps(body).encode() if body is not None else b""
+        kind = b"application/x-www-form-urlencoded" if form else b"application/json"
+        head, got = {}, []
+
+        async def receive():
+            return {"type": "http.request", "body": raw, "more_body": False}
+
+        async def send(msg):
+            head.update({k.decode().lower(): v.decode() for k, v in msg.get("headers", [])})
+            got.append(msg.get("body", b""))
+
+        await app({"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": method, "scheme": "http",
+                   "path": path, "raw_path": path.encode(), "query_string": b"", "root_path": "", "client": (ip, 40000),
+                   "server": ("127.0.0.1", 8088),
+                   "headers": [(b"host", b"127.0.0.1:8088"), (b"content-type", kind), (b"cookie", cookie.encode()),
+                               (b"content-length", str(len(raw)).encode())]}, receive, send)
+        return head, b"".join(got)
+
+    async def main() -> None:
+        async with app.router.lifespan_context(app):
+            try:
+                await call("POST", "/admin/setup", DESK, "pin1=246810&pin2=246810")
+                boss = (await call("POST", "/api/auth/login", DESK, {"pin": "246810", "uid": ""}))[0]["set-cookie"].split(";")[0]
+                await call("POST", "/api/settings/users", DESK, {**STAFF[1], "pin": "135791"}, boss)
+                ana = (await call("POST", "/api/auth/login", DESK, {"pin": "135791", "uid": "ana"}))[0]["set-cookie"].split(";")[0]
+                out = {who: {ip: json.loads((await call("GET", API, ip, cookie=jar))[1])["data"]["can_take"] for ip in (DESK, SECOND)}
+                       for who, jar in (("boss", boss), ("ana", ana))}
+            finally:
+                await db.close()
+        (base / "out.json").write_text(json.dumps(out), encoding="utf-8")
+
+    asyncio.run(main())
+
+
+def suite_lan(res: Result) -> None:
+    """Кнопка перевода приёма — там же, где сработает её маршрут: у директора за компьютером клиники."""
+    d = pathlib.Path(tempfile.mkdtemp(prefix="dp_cer_lan_"))
+    try:
+        shutil.copy(FIXTURES / "clinic_test.json", d / "clinic.json")
+        r = subprocess.run([str(PYTHON), str(pathlib.Path(__file__).resolve()), str(d)], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=120)
+        if not res.ok("список открылся обоим с обоих адресов", (d / "out.json").exists(), f"rc={r.returncode}: {(r.stderr or '')[-1500:]}"):
+            return
+        got = json.loads((d / "out.json").read_text(encoding="utf-8"))
+        res.check("директор: за компьютером клиники — да, из сети — нет", got["boss"], {DESK: True, SECOND: False})
+        res.check("регистратура: нет ни там, ни там", got["ana"], {DESK: False, SECOND: False})
+    finally:
+        _rmtree_settled(d)
+
+
+if __name__ == "__main__":
+    _worker_lan(sys.argv[1])

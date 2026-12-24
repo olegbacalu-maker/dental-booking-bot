@@ -636,6 +636,7 @@ SUITES = [
     ("Cereri: что предлагает окно записи", test_cereri_ecran.suite_preset),
     ("Cereri: полосы и память о разделе", test_cereri_ecran.suite_strips),
     ("Cereri: экран в режиме чтения", test_cereri_ecran.suite_locked),
+    ("Cereri: перевод приёма — с компьютера клиники, не из сети", test_cereri_ecran.suite_lan),
     ("Лоток «De mutat»: состояние визитов полки, права врача", test_tray.suite_state),
     ("Лоток «De mutat»: визит держит час, перенос на другой день, копия", test_tray.suite_hold),
     ("Лоток «De mutat»: режим чтения лицензии — видно, но не положить", test_tray.suite_readonly),
