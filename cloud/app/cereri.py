@@ -84,8 +84,8 @@ def early(body: dict | None, ip: str, now: datetime) -> tuple[int, dict] | None:
         return refuse("unknown")
     dev, ct = body.get("dev"), body.get("ct")
     # `web` — поле-ловушка: человек его не видит
-    if body.get("web") or not (isinstance(body.get("clinica"), str) and isinstance(dev, str) and _DEV.fullmatch(dev)
-                               and plicuri.id_ok(body.get("id")) and plicuri.kid_ok(body.get("kid"))):
+    if body.get("web") or not (isinstance(body.get("clinica"), str) and body["clinica"].isascii()
+                               and isinstance(dev, str) and _DEV.fullmatch(dev) and plicuri.id_ok(body.get("id")) and plicuri.kid_ok(body.get("kid"))):
         return refuse("unknown")
     if isinstance(ct, str) and len(ct) > (plicuri.CT_CAP[plicuri.CERERE] * 4 + 2) // 3:
         return refuse("too_big")
@@ -100,7 +100,7 @@ def submit(con: sqlite3.Connection, body: dict, ip: str, now: datetime) -> tuple
     to = target(con, body["clinica"], now)
     old = con.execute("SELECT * FROM app_in WHERE id=?", (id,)).fetchone()
     if old is not None:
-        return _again(con, old, to, dev, body)
+        return _again(con, old, to, dev, body, now)
     if to is None:
         return refuse("cereri_off")
     if con.execute("SELECT 1 FROM app_blocks WHERE clinic_id=? AND dev=? AND until>?",
@@ -130,13 +130,13 @@ def submit(con: sqlite3.Connection, body: dict, ip: str, now: datetime) -> tuple
     return 200, {"ok": True, "st": plicuri.WAIT}
 
 
-def _again(con: sqlite3.Connection, old: sqlite3.Row, to: dict | None, dev: str, body: dict) -> tuple[int, dict]:
-    """Повтор с тем же номером — та же заявка; человек мог поправить поля, пока программа её не забрала."""
+def _again(con: sqlite3.Connection, old: sqlite3.Row, to: dict | None, dev: str, body: dict, now: datetime) -> tuple[int, dict]:
+    """Повтор с тем же номером — та же заявка и её состояние; поля можно поправить, пока программа её не забрала."""
     if (old["dev"], old["kind"]) != (dev, plicuri.CERERE) or (to is not None and old["clinic_id"] != to["clinic"]):
         return refuse("unknown")
     if (to is not None and old["st"] == plicuri.WAIT and old["taken_at"] is None and old["kid"] == to["kid"] == body["kid"]):
         con.execute("UPDATE app_in SET enc=?, ct=? WHERE seq=?", (body["enc"], body["ct"], old["seq"]))
-    return 200, {"ok": True, "st": plicuri.WAIT}
+    return state(con, old["id"], now)
 
 
 def state(con: sqlite3.Connection, id: str, now: datetime) -> tuple[int, dict]:

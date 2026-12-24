@@ -229,13 +229,17 @@ def suite_limits(res: Result) -> None:
         res.check("повтор до забора обновляет содержимое", _take(con)["items"][0]["ct"], CT[:-4] + "AAAA")
         _send(con, good)
         res.check("повтор после забора содержимого не меняет", _take(con)["items"][0]["ct"], CT[:-4] + "AAAA")
+        _answer(con, 1, "unread")
+        res.check("повтор, когда клиника уже ответила, — её ответ, а не «отправлена»", _send(con, good), (200, "unread"))
+        con.execute("UPDATE app_in SET st='wait', enc=?, ct=?, answered_at=NULL WHERE id=?", (good["enc"], good["ct"], _id(1)))
         res.check("чужой номер другим устройством — отказ, заявка цела", (_send(con, {**good, "dev": _id(9)}), _st(con, 1, NOW)),
                   ((400, "unknown"), "wait"))
         res.check("вторая заявка в ту же клинику за сутки", _send(con, _body(code, 2)), (429, "one_a_day"))
         res.check("через сутки — можно", _send(con, _body(code, 2, form=cereri.mark(code, NOW + day)), NOW + day + timedelta(seconds=1)),
                   (200, "wait"))
         wrong = {"поле-ловушка": {"web": "x"}, "номер": {"id": "x"}, "устройство": {"dev": "x"}, "ключ": {"kid": "k_1"},
-                 "точка": {"enc": "AAAA"}, "шифровка": {"ct": "AAAA"}, "клиника": {"clinica": 5}}
+                 "точка": {"enc": "AAAA"}, "шифровка": {"ct": "AAAA"}, "клиника": {"clinica": 5},
+                 "битый знак": {"clinica": "\ud800ABCDE"}}
         res.check("посылка не того вида — отказ",
                   {k for k, v in wrong.items() if _send(con, _body(code, 3, 3, **v))[1] != "unknown"}, set())
         res.check("шифровка больше предела", _send(con, _body(code, 3, by=3, ct="A" * 2100)), (413, "too_big"))
@@ -658,6 +662,7 @@ p = await open({mem: {...mem}, replies: [no("gone", 404)]}); await tick(() => p.
 p = await open({mem: {...mem}, page: "off", replies: [{json: {ok: true, st: "open"}}]}); await wait(); out.off = {state: p.state(), noua: !!p.$("noua")};
 p = await open({replies: [{drop: true}, ok]}); p.fill(); const one = (await p.send())[0]; out.unsure = {word: p.word(), form: form(p), st: list(p)[0].st, name: p.$("nume").value};
 const two = (await p.send())[0]; out.retry = {same: one.body.id === two.body.id, state: p.state(), list: list(p).length};
+p = await open({replies: [{drop: true}, {json: {ok: true, st: "unread"}}]}); p.fill(); await p.send(); await p.send(); out.late = p.state();
 p = await open({mem: {"dp-cereri": JSON.stringify([{id: one.body.id, c: "ABCDEF", st: "unsure", at: Date.now()}])}, replies: [{json: {ok: true, st: "wait"}}, {json: {ok: true, st: "wait"}}]});
 await tick(() => p.state() === "wait"); out.arrived = p.state();
 p = await open({offline: true}); p.fill(); got = await p.send(); out.offline = {word: p.word(), sent: got.length, list: list(p).length};
@@ -730,6 +735,7 @@ def suite_script(res: Result) -> None:
     res.check("связь оборвалась: «неизвестно», поля целы, номер запомнен", out["unsure"],
               {"word": "unsure", "form": True, "st": "unsure", "name": " Ana  Exemplu "})
     res.check("повтор уходит с тем же номером", out["retry"], {"same": True, "state": "wait", "list": 1})
+    res.check("повтор: клиника уже ответила — показан её ответ", out["late"], "unread")
     res.check("страницу закрыли, а заявка дошла — видно состояние", out["arrived"], "wait")
     res.check("нет сети: ничего не ушло и не запомнилось", out["offline"], {"word": "unsent", "sent": 0, "list": 0})
     res.check("ошибка сервера — «неизвестно, дошла ли»", out["broken"], "unsure")

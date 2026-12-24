@@ -53,7 +53,7 @@
 .note a{color:var(--brand);font-weight:600;display:inline-block;padding:2px 0}
 
 .done{text-align:center;padding:10px 6px 4px}
-.done h1{font-size:26px;outline:none}
+.done h1{font-size:26px}#stare h1{outline:none}
 .done p{color:var(--text2)}
 .done .okc{width:64px;height:64px;border-radius:50%;background:var(--brand);color:#fff;display:flex;align-items:center;
  justify-content:center;margin:4px auto 12px}

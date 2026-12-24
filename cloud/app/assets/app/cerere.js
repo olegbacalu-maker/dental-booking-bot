@@ -172,12 +172,12 @@ async function submit(e) {
   const got = await send(body, rec.id, dev);
   sending(false);
   if (got.ok) {
-    rec.st = "wait";
+    rec.st = [...LIVE, ...SHUT].includes(got.st) ? got.st : "wait";
     save(rec);
     fill(body, $("tel").value.trim());
     show(rec, true);
     window.scrollTo(0, 0);
-    $("stare").querySelector("h1").focus();
+    all("#stare h1").find((h) => !h.hidden && !h.parentElement.hidden).focus();
     return;
   }
   // «неизвестно» помнит номер, прочие отказы — нет: заявки на сервере точно нет

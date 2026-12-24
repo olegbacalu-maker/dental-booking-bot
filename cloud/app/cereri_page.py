@@ -238,7 +238,7 @@ def _sent(crd: dict) -> str:
             + _row(views._ic("user", 20), "<span id='s-nume'></span>", "<span id='s-tel'></span>", " data-now"))
     return (f"<section id='stare' hidden><div class='done' data-st='wait open' hidden><p class='okc'>{_svg(_TICK, 34)}</p>"
             f"<h1 tabindex='-1'>{_say('sent')}</h1><p>{say('sent_t', {'clinica': crd['name']}, words=T)}</p></div>"
-            f"<h1 data-st='booked closed unread expired gone' hidden>{_say('state')}</h1>"
+            f"<h1 tabindex='-1' data-st='booked closed unread expired gone' hidden>{_say('state')}</h1>"
             f"<div class='card sum'>{rows}</div>"
             f"<div class='stline' role='status'><span>{_say('state')}</span>{chips}</div>{under}"
             f"<p class='silent' data-st='wait open' hidden>{silent}</p>"
