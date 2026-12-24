@@ -3936,6 +3936,90 @@ def suite(res: Result) -> None:
     res.ok("«Ce e nou»: запись — простой текст, значок из _I, право из PERMS, адрес экрана из карты",
            not (bad := _news_problems(by_path)), "; ".join(bad))
 
+    # ---- шифрование приложения: бронь без ключа отправителя вскрылась бы у любого, кто знает открытый ключ ----
+    res.ok("приложение: бронь вскрывается только ключом телефона, ключ и содержимое не выходят в лог и текст ошибки",
+           not (bad := _app_key_problems(by_path)), "; ".join(bad))
+
+
+def _app_key_problems(by_path: dict) -> list[str]:
+    """Нарушения `core/app_key.py`: режим auth, единственная дверь к HPKE, молчание о ключе и содержимом."""
+    rel = "app/core/app_key.py"
+    tree = by_path.get(rel)
+    if tree is None:
+        return [f"{rel} не найден — якорь правила пропал"]
+    bad: list[str] = []
+    fns = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+
+    def calls(node, name: str) -> list:
+        return [c for c in _walk(node) if isinstance(c, ast.Call) and ast.unparse(c.func) == name]
+
+    # MappingProxyType: словарь правила подписи, который меняет соседний модуль, — та же дверь мимо
+    kinds = next((n.value.args[0] for n in tree.body if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "KINDS"
+                  and isinstance(n.value, ast.Call) and ast.unparse(n.value.func) == "MappingProxyType"
+                  and isinstance(n.value.args[0], ast.Dict)), None)
+    auth = {k.value: v.args[0].value for k, v in zip(kinds.keys, kinds.values, strict=True)} if kinds else {}
+    if auth != {"cerere": False, "rezervare": True, "raspuns": True, "ore": True}:
+        bad.append(f"KINDS: подпись отправителя {auth} — без неё только заявка пациента")
+    cipher = fns.get("_cipher")
+    news = calls(tree, "HPKE.new")
+    if cipher is None or len(news) != 1 or news != calls(cipher, "HPKE.new"):
+        bad.append("HPKE.new зовут не одним местом в _cipher")
+    elif "sender" not in {ast.unparse(k.value) for k in news[0].keywords if k.arg == "sender_key"}:
+        bad.append(f"{rel}:{news[0].lineno}: HPKE.new без sender_key=sender")
+    guard = [n for n in (cipher.body if cipher else []) if isinstance(n, ast.If) and isinstance(n.body[0], ast.Raise)
+             and ast.unparse(n.test) == "KINDS[kind].auth != (sender is not None)"]
+    if not guard:
+        bad.append("_cipher не сверяет ключ отправителя с видом посылки — без него библиотека молча берёт base")
+    opener = fns.get("_open")
+    passed = calls(opener, "_cipher") if opener else []
+    if len(passed) != 1 or [ast.unparse(a) for a in passed[0].args[:3]] != ["kind", "key.sk", "sender"]:
+        bad.append("_open не передаёт в _cipher вид и ключ отправителя как получила")
+    for fn in (cipher, opener):
+        if fn and any(isinstance(n, ast.Name) and n.id in ("sender", "kind") and isinstance(n.ctx, ast.Store)
+                      for n in _walk(fn)):
+            bad.append(f"{fn.name} переписывает вид или ключ отправителя")
+    rez = fns.get("open_rezervare")
+    if rez is None:
+        bad.append("open_rezervare не найдена — якорь правила пропал")
+    else:
+        need = {a.arg for a, d in zip(rez.args.kwonlyargs, rez.args.kw_defaults, strict=True) if d is None}
+        opened = calls(rez, "_open")
+        if "phone_pk" not in need or len(opened) != 1 or ast.unparse(opened[0].args[-1]) != "_public(phone_pk)":
+            bad.append(f"{rel}:{rez.lineno}: open_rezervare вскрывает без обязательного ключа телефона")
+
+    for n in _walk(tree):
+        if isinstance(n, (ast.Import, ast.ImportFrom)) and {"logging", "traceback"} & (
+                {a.name for a in n.names} | {getattr(n, "module", None)}):
+            bad.append(f"{rel}:{n.lineno}: лог в модуле ключа")
+        if isinstance(n, ast.Call) and ast.unparse(n.func) == "print":
+            bad.append(f"{rel}:{n.lineno}: print в модуле ключа")
+        if isinstance(n, ast.Raise) and isinstance(n.exc, ast.Call) and not all(
+                isinstance(a, ast.Constant) or ast.unparse(a) == "state" for a in n.exc.args):
+            bad.append(f"{rel}:{n.lineno}: в тексте ошибки не код, а значение")
+    holder = next((n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "ClinicKey"), None)
+    sk = [ast.unparse(n.value) for n in (holder.body if holder else [])
+          if isinstance(n, ast.AnnAssign) and ast.unparse(n.target) == "sk" and n.value]
+    if not sk or "repr=False" not in sk[0]:
+        bad.append("ClinicKey.sk попадает в repr — закрытый ключ ушёл бы в любой лог")
+
+    for path, other in by_path.items():
+        if path == rel:
+            continue
+        # под каким именем модуль ключа известен этому файлу: `from . import app_key as ak`
+        known = {"app_key"} | {a.asname for n in _walk(other) if isinstance(n, (ast.Import, ast.ImportFrom))
+                               for a in n.names if a.asname and a.name.split(".")[-1] == "app_key"}
+        for n in _walk(other):
+            names = {a.name for a in n.names} if isinstance(n, (ast.Import, ast.ImportFrom)) else set()
+            full = {f"{getattr(n, 'module', None) or ''}.{a}".lstrip(".") for a in names}
+            if any(f.startswith("Cryptodome.Protocol") for f in full):
+                bad.append(f"{path}:{n.lineno}: HPKE мимо core/app_key.py")
+            if isinstance(n, ast.ImportFrom) and (n.module or "").endswith("app_key") and any(
+                    a.startswith("_") for a in names):
+                bad.append(f"{path}:{n.lineno}: внутреннее имя app_key — дверь мимо проверки отправителя")
+            if isinstance(n, ast.Attribute) and n.attr.startswith("_") and ast.unparse(n.value).split(".")[-1] in known:
+                bad.append(f"{path}:{n.lineno}: app_key.{n.attr} — дверь мимо проверки отправителя")
+    return bad
+
 
 def _icon_names(tree: ast.Module | None) -> list[str]:
     """Имена значков — ключи литерала `_I` в core/icons.py."""

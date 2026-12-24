@@ -75,6 +75,13 @@ from app import privileged  # noqa: E402 — предзагрузочный сл
 if (_code := privileged.handle_argv(sys.argv[1:], data_root, BASE)) is not None:
     raise SystemExit(_code)
 
+# проверка сборки: выходит до папки клиники, лога, базы и оболочки
+if sys.argv[1:] == ["--check-seal"]:
+    from app.core import app_key
+    _said = app_key.self_check()
+    print(_said)
+    raise SystemExit(0 if _said == "ok" else 1)
+
 
 def _internal_text() -> str:
     return ("DentPilot nu a putut porni din cauza unei erori interne.\n"
