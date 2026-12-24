@@ -642,6 +642,7 @@ async def _s_erase(w: World) -> None:
     pid, aid = await _visit(w, NAME, TEL, 9)
     mum, _ = await _visit(w, "Probă Mama", TEL, 10)
     alone, _ = await _visit(w, "Ion Singur", "069500500", 11)
+    other, _ = await _visit(w, "Vecin Strain", "069777777", 12)
     ids = {"визитом": w.put(1, _body(nume="Alt Nume", tel="069777777")), "по имени": w.put(2, _body(nume="Probă-Rară Stefan")),
            "мамина": w.put(3, _body(nume="Mama Proba")), "ничья": w.put(4, _body(nume="Copil Probă")),
            "одинокий": w.put(5, _body(nume="Как угодно", tel="+373 69 500 500"))}
@@ -650,6 +651,7 @@ async def _s_erase(w: World) -> None:
         await c.booked(pid, aid, "Ana")
     own = lambda p: w.db.cereri_of(p)  # noqa: E731
     w.check("чьи заявки", [[r["id"][-1] for r in await own(p)] for p in (pid, mum, alone)], [["1", "2"], ["3"], ["5"]])
+    w.check("записана визитом, а номер в ней чужой: владельцу номера не принадлежит", await own(other), [])
     from app.modules.patients import export
     data = await export.collect(pid)
     page = export.render_html(data)
@@ -674,6 +676,17 @@ async def _s_erase(w: World) -> None:
     await w.loop.tick()
     w.check("сервер подтвердил — следа нет", ([w.stand.st(ids[k]) for k in ("одинокий", "мамина")], await w.db.cereri_dropped(), await w.rows()),
             (["closed", "closed"], [], []))
+    una, _ = await _visit(w, "Ana Una", "069888888", 13)
+    doi, _ = await _visit(w, "Țurcanu Ion", "+373 69 888 888", 14)
+    w.put(6, _body(nume="ion TURCANU", tel="069888888"))
+    w.put(7, _body(nume="Ион Цуркану", tel="069888888"))
+    w.put(8, _body(nume="Nimeni Altul", tel="069888888"))
+    await w.loop.tick()
+    got = {p: [r["nume"] for r in (await export.collect(p))["cereri"]] for p in (una, doi)}
+    w.check("общий номер: имя без регистра, диакритики и порядка; кириллица не сводится; ничья — ни в чьей копии", (got[una], got[doi]),
+            ([], ["ion TURCANU"]))
+    await w.db.delete_patient_fully(doi)
+    w.check("и стирание берёт ровно то же", [r[0] for r in await w.rows()], ["7", "8"])
     from app.db import cereri as store
     read, (x, y) = store.cereri_dropped, (_id("X"), _id("Y"))
     await w.db.set_meta(w.db.CERERI_CLOSE_META, x)
