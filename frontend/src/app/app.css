@@ -4041,6 +4041,7 @@ button.drow-av:hover { box-shadow: 0 0 0 3px var(--teal-soft); }
 .dp-react-root .cer-row a.rc-pill { text-decoration: none; }
 .dp-react-root .rc-btn.cer-go { border-color: var(--teal-d); background: var(--teal-d); color: var(--on-teal-d); }
 .dp-react-root .rc-menu > button.cer-fals { margin-top: 4px; border-top: 1px solid var(--line2); border-radius: 0 0 var(--r-s) var(--r-s); background: var(--amber-soft); color: var(--amber-t); }
+.dp-react-root .cer-row .rc-menu.up { top: auto; bottom: calc(100% + 6px); }
 .dp-react-root.cer > .banner { margin-bottom: 0; }
 .dp-react-root .cer-strip { display: flex; align-items: center; gap: 10px; }
 .dp-react-root .cer-strip > span { flex: 1 1 auto; min-width: 0; }

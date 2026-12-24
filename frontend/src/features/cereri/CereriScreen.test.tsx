@@ -163,6 +163,16 @@ describe('отметки', () => {
     await waitFor(() => expect(rows()[0]!.dataset.state).toBe('sunat'))
   })
 
+  it('внизу экрана меню раскрывается вверх, а если и сверху тесно — вниз', async () => {
+    await open()
+    const at = vi.spyOn(Element.prototype, 'getBoundingClientRect')
+    for (const [top, up] of [[100, false], [window.innerHeight - 100, true]] as const) {
+      at.mockReturnValue(new DOMRect(0, top, 300, 250))
+      expect(menuOf().classList.contains('up')).toBe(up)
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    }
+  })
+
   it('меню с клавиатуры: стрелки по кругу, Esc возвращает фокус', async () => {
     await open()
     const box = menuOf()

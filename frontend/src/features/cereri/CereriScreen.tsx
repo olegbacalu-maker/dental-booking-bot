@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { useSearchParams } from 'react-router'
 import { AppLink } from '../../components/AppLink'
 import { ask } from '../../components/confirm'
@@ -259,6 +259,9 @@ const TONE: Record<Cerere['state'], string> = {
   noua: 'blue', sunat: 'green', nu_raspunde: 'amber', programat: 'green', refuzat: 'grey', fals: 'amber',
 }
 
+/** Запас у края: на узком экране там полоса меню программы. */
+const EDGE = 64
+
 function MarkMenu({ off, wrap, onMark, onClose }: {
   off: boolean
   /** Кнопка вместе с меню: нажатие на кнопку закрывает она сама, не «щелчок мимо». */
@@ -267,6 +270,12 @@ function MarkMenu({ off, wrap, onMark, onClose }: {
   onClose: () => void
 }) {
   const box = useRef<HTMLDivElement>(null)
+  /* прокрутка меню закрывает: пункт под краем экрана был бы недоступен, поэтому без места снизу оно встаёт вверх */
+  useLayoutEffect(() => {
+    const el = box.current
+    const at = el?.getBoundingClientRect()
+    if (el && at) el.classList.toggle('up', at.bottom > window.innerHeight - EDGE && at.top - at.height > EDGE)
+  }, [])
   useMenuDismiss(wrap, onClose, () => { onClose(); wrap.current?.querySelector('button')?.focus() })
   useEffect(() => { box.current?.querySelector('button')?.focus({ preventScroll: true }) }, [])
   const keys = (e: KeyboardEvent) => {
