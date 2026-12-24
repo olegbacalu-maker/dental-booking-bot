@@ -43,6 +43,7 @@ import test_update  # noqa: E402
 import test_pure  # noqa: E402
 import test_push  # noqa: E402
 import test_pwa  # noqa: E402
+import test_qrsticker  # noqa: E402
 import test_receipts  # noqa: E402
 import test_renew  # noqa: E402
 import test_robots  # noqa: E402
@@ -114,6 +115,11 @@ SUITES = [
     ("Каталог: чужая клиника и филиал", test_catalog.suite_foreign),
     ("Каталог: раздел выключен — страницы прежние, запросы 404", test_catalog.suite_off),
     ("Каталог: тексты и предпросмотр", test_catalog.suite_texts),
+    ("QR клиники: код прочитан из готовых PDF и PNG", test_qrsticker.suite_code),
+    ("QR клиники: размер листа, слова, длинные имена", test_qrsticker.suite_sheet),
+    ("QR клиники: блок кабинета, файлы, счёт сканов, скрытая карточка", test_qrsticker.suite_cabinet),
+    ("QR клиники: чужая клиника, филиал, кнопка программы", test_qrsticker.suite_foreign),
+    ("QR клиники: раздел выключен — кабинет прежний, адреса 404", test_qrsticker.suite_off),
     ("Журнал словами: у каждого кода сервера есть слово и раздел", test_clinics.suite_audit_words),
     ("Сервер: выдача файла — проходит проверку движка", test_issue.suite_issue),
     ("Сервер: письмо с файлом", test_issue.suite_mail),

@@ -2320,6 +2320,8 @@ _ICO = {
     "pin": "<path d='M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z'/><circle cx='12' cy='10' r='2.4'/>",
     "map": "<path d='M9 4.5 3.5 6.5v13l5.5-2 6 2 5.5-2v-13l-5.5 2-6-2z'/><path d='M9 4.5v13M15 6.5v13'/>",
     "call": "<path d='M6.6 3.8h2.6l1.4 4.1-2 1.3a12 12 0 0 0 6.2 6.2l1.3-2 4.1 1.4v2.6a2 2 0 0 1-2.1 2A16.3 16.3 0 0 1 4.6 5.9a2 2 0 0 1 2-2.1z'/>",
+    "qr": "<rect x='4' y='4' width='6' height='6' rx='1'/><rect x='14' y='4' width='6' height='6' rx='1'/>"
+          "<rect x='4' y='14' width='6' height='6' rx='1'/><path d='M14 14h2v2h-2zM18 18h2v2h-2zM14 18v2M18 14h2'/>",
     "globe": "<circle cx='12' cy='12' r='8.5'/><path d='M3.5 12h17M12 3.5c2.4 2.5 3.4 5.3 3.4 8.5s-1 6-3.4 8.5c-2.4-2.5-3.4-5.3-3.4-8.5s1-6 3.4-8.5z'/>",
     # кабинет на телефоне
     "phone": "<rect x='6.5' y='2.5' width='11' height='19' rx='2.4'/><path d='M10.5 18.5h3'/>",
@@ -4124,6 +4126,70 @@ def _cont_card(c, v: dict, st: str, q: str) -> str:
             f"<div class='kf-g'>{form}{_card_preview(crd)}</div><script>{_CARD_JS}</script></div>")
 
 
+_QR_CSS = """
+.qk{display:grid;grid-template-columns:200px minmax(0,1fr) 270px;gap:28px;align-items:start}
+.qk .im{border:1px solid var(--line);border-radius:14px;padding:4px;background:#fff}.qk .im img{display:block;width:100%;height:auto;image-rendering:pixelated}
+.qk .lbl{display:block;margin:0 0 6px;font-size:13.5px;font-weight:600}.qk fieldset{border:0;margin:0 0 16px;padding:0;min-width:0}
+.qk .btns{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 18px}.qk .btns button{display:inline-flex;align-items:center;justify-content:center;gap:10px;border-radius:10px;padding:12px 18px;font-size:15px;font-weight:600}.qk .warnbox{margin:0 0 16px}
+.qk .btns .png{background:#fff;color:var(--ink);border:1px solid #D8E2DF}.qk .btns .png:hover{background:var(--teal-soft);color:var(--teal-d);border-color:var(--teal)}
+.qk:has([value=card]:checked) .sheet.sheet.sheet{display:none}.qk .perks li{font-size:14px;margin:0 0 8px}
+.qk .seg label:has(input:focus-visible){outline:2px solid var(--teal-d);outline-offset:1px}
+.qn{border:1px solid var(--line);border-radius:14px;padding:16px}.qn h3{font-size:15px;margin:0}.qn .s{color:var(--muted);font-size:13px;margin:2px 0 12px}
+.qn .big{display:flex;gap:10px}.qn .big div{flex:1;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13.5px;color:var(--muted)}
+.qn .big b{display:block;font-size:26px;line-height:1.2;color:var(--teal-d)}.qn table{width:100%;margin:12px 0 0;font-size:14px}
+.qn th:not(:first-child),.qn td:not(:first-child){text-align:right}.qn .note{margin:12px 0 0;font-size:13px;color:var(--muted)}
+@media (max-width:1080px){.qk{grid-template-columns:200px minmax(0,1fr)}.qn{grid-column:1/-1}}
+@media (max-width:640px){.qk{grid-template-columns:minmax(0,1fr)}.qk .im{width:200px;margin:0 auto}.qk .btns button{width:100%}}
+"""
+
+
+def _qr_stats(qr: dict) -> str:
+    """Сканы за текущий месяц и прошлые; заявки — если клиника их принимает или уже получала."""
+    asks = qr["takes"] or any(r[2] for r in qr["stats"])
+    scans, cereri = next((r[1:] for r in qr["stats"] if r[0] == qr["month"]), (0, 0))
+    past = [r for r in qr["stats"] if r[0] < qr["month"]]
+    name = lambda ym: month_ro(datetime.strptime(ym, "%Y-%m"))  # noqa: E731
+    table = "" if not past else (
+        f"<table><tr><th>Luna</th><th>Scanări</th>{'<th>Cereri</th>' if asks else ''}</tr>"
+        + "".join(f"<tr><td>{name(m)}</td><td>{s}</td>{f'<td>{n}</td>' if asks else ''}</tr>" for m, s, n in past)
+        + "</table>")
+    return (f"<div class='qn'><h3>Cât lucrează codul</h3><p class='s'>{name(qr['month'])}, până azi</p>"
+            f"<div class='big'><div><b>{scans}</b>scanări</div>"
+            f"{f'<div><b>{cereri}</b>cereri după scanare</div>' if asks else ''}</div>{table}"
+            f"<p class='note'>Numărăm doar scanările și cererile. Nu identificăm cine a scanat.</p></div>")
+
+
+def _cont_qr(c, v: dict, qr: dict, st: str, multi: bool) -> str:
+    """Вкладка «Clinica»: код клиники — наклейка, PNG, советы и счёт сканов; скрытой карточке — причина вместо файлов."""
+    if v["why"] in ("archived", "revoked"):
+        return ""
+    sub = "duce la fișa clinicii: " + ("cerere de programare, " if qr["takes"] else "") + "telefon, adresă"
+    head = (f"<div class='card'><style>{_QR_CSS}</style>{_chead('qr', 'QR-ul clinicii', sub)}"
+            f"<p class='muted' style='margin:0 0 16px'>Codul rămâne același, chiar dacă schimbați numele sau adresa.</p>")
+    if v["why"]:
+        return f"{head}<div class='kf'>{_card_say(v, st)[1]}</div></div>"
+
+    def seg(name: str, title: str, items: tuple, cls: str = "") -> str:
+        return (f"<fieldset{cls}><legend class='lbl'>{title}</legend><div class='seg'>"
+                + "".join(f"<label><input type='radio' name='{name}' value='{k}'{'' if at else ' checked'}> {t}</label>"
+                          for at, (k, t) in enumerate(items)) + "</div></fieldset>")
+    cid = f"<input type='hidden' name='c' value='{esc(c['id'])}'>" if multi else ""
+    form = (f"<form method='get' action='/cont/qr.pdf'>{cid}"
+            + seg("f", "Format", (("a6", "A6 · recepție"), ("a5", "A5 · ușă, vitrină"), ("card", "Carte de vizită")))
+            + seg("limba", "Limba", (("ro", "Română"), ("ru", "Русский")), " class='sheet'")
+            + ("" if qr["takes"] else "<div class='warnbox sheet'>Autocolantul se descarcă fără rândul „Cereți o programare”: "
+                                      "clinica nu primește cereri acum.</div>")
+            + f"<p class='btns'><button class='primary sheet'>{_ic('download')} Descarcă PDF</button>"
+              f"<button class='png' formaction='/cont/qr.png'>{_ic('download')} Doar codul QR (PNG)</button></p></form>")
+    tips = _perks(["Recepție: A6 într-un suport — pacientul scanează cât așteaptă.",
+                   "Ușă sau vitrină: A5 la nivelul ochilor, lipit din interior, cu fața spre stradă.",
+                   "Cărți de vizită: același cod, de cel puțin 2 cm."]).removesuffix("</ul>")
+    tips += f"<li class='no'>{_ic('x', 18)}<span>Nu puneți codul pe fișa 043/e și nici pe acordul informat.</span></li></ul>"
+    src = "/cont/qr.png" + (f"?c={esc(c['id'])}" if multi else "")
+    return (f"{head}<div class='qk'><div class='im'><img src='{src}' width='1184' height='1184' alt='QR-ul clinicii'></div>"
+            f"<div>{form}{tips}</div>{_qr_stats(qr)}</div></div>")
+
+
 PHONE_ATTRS = " type='tel' inputmode='tel' pattern='[+]?[0-9 \\(\\)\\-]+'"
 
 
@@ -4161,7 +4227,7 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
               branch: bool = False, docs: list = (), docs_mine: list = (), docs_fragment: str = "",
               tab: str = "", modele_sms: bool = False, smsshop: dict | None = None,
               phone: dict | None = None, access: list = (), stats: dict | None = None, gone: str = "",
-              crd: dict | None = None) -> str:
+              crd: dict | None = None, qr: dict | None = None) -> str:
     """Дашборд клиники в кабинете по вкладкам; что видит вход кнопкой программы (`scoped`) — cloud-entry.md."""
     now = datetime.now(timezone.utc)
     st = license.state(_ts(sub["valid_until"]) if sub else None, sub["grace_days"] if sub else 0, now)
@@ -4274,7 +4340,7 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
         nav = _luna_nav(stats["sms"], c["id"], multi)
         month_cards = _cont_sms_month(stats["sms"], nav, stats.get("basic", False)) + _cont_links(stats, nav)
     panes = {"licenta": hero + f"<div class='grid2'>{devs}{acct}</div>" + access_card, "plati": pays,
-             "clinica": data + (_cont_card(c, crd, st, q) if crd is not None else "") + (_clinics_card(cab, c["id"], now) if multi else "") + branches,
+             "clinica": data + (_cont_card(c, crd, st, q) + _cont_qr(c, crd, qr, st, multi) if crd is not None else "") + (_clinics_card(cab, c["id"], now) if multi else "") + branches,
              "sms": shop_card + month_cards + sms_card,
              "documente": _cont_docs_body(c, list(docs), docs_mine, docs_fragment, q, modele_sms),
              "telefon": (_pwa_install() + _pwa_notif(phone["push"], q) + _pwa_phones(phone["phones"], q))

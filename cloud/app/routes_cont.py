@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 
 from . import (account, ads, auth, cabinet, catalog, config, contlink, contracts, db, download, emailconf, entry_text, fleet, jobs,
                maib, mail,
-               modele, payments, paylink, plink, push, pwa, receipts, revoke, sms, sms_guide, sms_paper, smsreport, terms, tiers,
+               modele, payments, paylink, plink, push, pwa, qrsticker, receipts, revoke, sms, sms_guide, sms_paper, smsreport, terms, tiers,
                trial, views, web)
 from . import login as elogin  # не `login`: так зовётся маршрут входа админки (routes_admin)
 
@@ -142,6 +142,7 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
                        "data_href": "#clinica" if mine_name else f"/cont?c={owner['id']}#clinica"}
         # вкладка «Documente»: экземпляры клиники и акты акцепта (terms.py)
         crd = catalog.view(con, cl, datetime.now(timezone.utc))
+        qr = qrsticker.view(con, cl["id"], datetime.now(timezone.utc), _takes()) if crd is not None else None
         docs_mine = contracts.of_clinic(con, cl["id"])
         docs_fragment = contracts.terms_fragment(con, cl, q)
         modele_sms = modele.sms_on(sa)
@@ -166,7 +167,7 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
                                         branch=branch,
                                         docs=contracts.statuses(), docs_mine=docs_mine, docs_fragment=docs_fragment,
                                         tab=tab, modele_sms=modele_sms, phone=phone, access=access, stats=stats,
-                                        gone=gone, crd=crd))
+                                        gone=gone, crd=crd, qr=qr))
     if ttl:
         _set_login(resp, acc["id"], acc["sid"], ttl)
     return resp
@@ -734,6 +735,41 @@ def _card_save(request: Request, data: dict, c: str) -> Response:
                              who=acc["email"])
         back = _cont_to(con, acc, cl["id"], code)
     return RedirectResponse(back, status_code=303)
+
+
+def _takes() -> bool:
+    """Принимает ли клиника заявки пациентов — одно место для наклейки и кабинета; приёма заявок ещё нет."""
+    return False
+
+
+def _qr_file(request: Request, c: str, size: str = "", lang: str = "") -> Response:
+    """Файл с кодом СВОЕЙ клиники: наклейка, без `size` — PNG одного кода; скрытой — назад в кабинет, там причина."""
+    if not catalog.ON or (size and (size not in qrsticker.SIZES or lang not in qrsticker.LANGS)):
+        return Response(status_code=404)
+    with db.connect(immediate=True) as con:
+        acc, cl = _cont_clinic(request, con, c)
+        if cl is None:
+            return _cont_deny(acc)
+        have = qrsticker.ready(con, cl, datetime.now(timezone.utc))
+        if have is None:
+            return RedirectResponse(_cont_to(con, acc, cl["id"]) + "#clinica", status_code=303)
+    crd, code = have
+    body = qrsticker.sticker(crd, code, size, lang, _takes()) if size else qrsticker.png(code)
+    return Response(body, media_type="application/pdf" if size else "image/png",
+                    headers={"Content-Disposition": f'attachment; filename="{qrsticker.filename(code, size, lang)}"',
+                             "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/cont/qr.pdf")
+def cont_qr_pdf(request: Request, c: str = "", f: str = "a6", limba: str = "ro") -> Response:
+    """Наклейка с QR клиники; у визитки листа нет — на ней стоит один код."""
+    return _qr_file(request, c, "" if f == "card" else f or "a6", limba)
+
+
+@router.get("/cont/qr.png")
+def cont_qr_png(request: Request, c: str = "") -> Response:
+    """PNG одного кода клиники."""
+    return _qr_file(request, c)
 
 
 @router.post("/cont/nota")

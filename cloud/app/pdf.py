@@ -236,11 +236,10 @@ def _rgb(c: tuple) -> str:
 
 
 class Document:
-    """Один лист A4. Координаты — в пунктах от ЛЕВОГО ВЕРХНЕГО угла (как в CSS),
-    в PDF переводятся при записи."""
+    """Один лист, по умолчанию A4; координаты — в пунктах от левого верхнего угла, ось вниз."""
 
-    def __init__(self, title: str, regular=None, bold=None):
-        self.w, self.h = A4
+    def __init__(self, title: str, regular=None, bold=None, size: tuple[float, float] = A4):
+        self.w, self.h = size
         self.title = title
         if regular is None:
             regular, bold = fonts()
@@ -302,6 +301,13 @@ class Document:
     def rect(self, x: float, y: float, w: float, h: float, color: tuple) -> None:
         self.ops.append(f"{_rgb(color)} rg {_n(x)} {_n(self.h - y - h)} {_n(w)} {_n(h)} re f")
 
+    def path(self, ops: str, x: float, y: float, k: float = 1, fill: tuple | None = None,
+             stroke: tuple | None = None, width: float = 1) -> None:
+        """Контур операторами PDF в своей сетке (ось вниз): левый верхний угол сетки — в (x, y), масштаб `k`."""
+        ink = (f"{_rgb(fill)} rg " if fill else "") + (f"{_rgb(stroke)} RG {_n(width)} w 1 J 1 j " if stroke else "")
+        self.ops.append(f"q {k:.5f} 0 0 {-k:.5f} {x:.4f} {self.h - y:.4f} cm {ink}{ops} "
+                        f"{'B' if fill and stroke else 'f' if fill else 'S'} Q")
+
     # ---------- запись ----------
 
     def add(self, head: bytes, stream: bytes | None = None) -> int:
@@ -328,7 +334,9 @@ class Document:
                          f"/Resources << /Font << {res} >> >> /Contents {cont} 0 R >>").encode("ascii"))
         pages = self.add(f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>".encode("ascii"))
         assert pages == pages_no
-        root = self.add(f"<< /Type /Catalog /Pages {pages} 0 R >>".encode("ascii"))
+        # просмотрщик по умолчанию подгоняет лист под принтер, а размер наклейки и кода задан в миллиметрах
+        scaling = "" if (self.w, self.h) == A4 else " /ViewerPreferences << /PrintScaling /None >>"
+        root = self.add(f"<< /Type /Catalog /Pages {pages} 0 R{scaling} >>".encode("ascii"))
         when = datetime.now(timezone.utc).strftime("D:%Y%m%d%H%M%SZ")
         title = "FEFF" + "".join(f"{b:02X}" for b in self.title.encode("utf-16-be"))
         info = self.add(f"<< /Title <{title}> /Producer (DentPilot Cloud) /CreationDate ({when}) >>"
