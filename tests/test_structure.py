@@ -300,7 +300,7 @@ _VISIT_BY_ID = {"app/core/book.py:book_visit", "app/modules/patients/routes.py:_
 # копия порядка проверок окна записи (сетка, часы, занятость, кабинет), которая разойдётся молча.
 _PIMPORT = ("app/modules/patients/pimport.py", "app/modules/patients/pimport_api.py")
 _APPT_WRITERS = {"admin_add", "create_appointment", "_book", "_book_locked", "add_visit_for_patient",
-                 "add_note", "_insert_note", "set_status", "move_appointment", "_add_appt", "_book_appt",
+                 "add_note", "_insert_note", "set_status", "move_appointment", "_book_appt", "_book_pick",
                  "_journal_add", "set_appt_room", "add_hold", "_insert_hold", "_fill_hold", "cancel_hold"}
 
 # Перенос из Google Calendar пачкой и автоматом (`modules/schedule/gcal_auto.py`).

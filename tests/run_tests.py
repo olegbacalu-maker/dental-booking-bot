@@ -109,6 +109,7 @@ import test_appt_pick  # noqa: E402
 import test_tray  # noqa: E402
 import test_hold  # noqa: E402
 import test_cereri  # noqa: E402
+import test_cereri_ecran  # noqa: E402
 import test_next_visit  # noqa: E402
 import test_late  # noqa: E402
 import test_page_cache  # noqa: E402
@@ -628,6 +629,13 @@ SUITES = [
     ("Cereri: стирание и выгрузка пациента, общий номер", test_cereri.suite_erase),
     ("Cereri: живая программа и тишина при прежнем сервере", test_cereri.suite_live),
     ("Cereri: шаг схемы 17", test_cereri.suite_step),
+    ("Cereri: клиника без раздела", test_cereri_ecran.suite_quiet),
+    ("Cereri: права каждого адреса, пункт меню", test_cereri_ecran.suite_rights),
+    ("Cereri: отметки с экрана, отпечаток опроса", test_cereri_ecran.suite_marks),
+    ("Cereri: запись из заявки дверью журнала", test_cereri_ecran.suite_booking),
+    ("Cereri: что предлагает окно записи", test_cereri_ecran.suite_preset),
+    ("Cereri: полосы и память о разделе", test_cereri_ecran.suite_strips),
+    ("Cereri: экран в режиме чтения", test_cereri_ecran.suite_locked),
     ("Лоток «De mutat»: состояние визитов полки, права врача", test_tray.suite_state),
     ("Лоток «De mutat»: визит держит час, перенос на другой день, копия", test_tray.suite_hold),
     ("Лоток «De mutat»: режим чтения лицензии — видно, но не положить", test_tray.suite_readonly),

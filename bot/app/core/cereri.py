@@ -23,12 +23,14 @@ MARKS = (db.CERERE_SUNAT, db.CERERE_NU_RASPUNDE, db.CERERE_REFUZAT, db.CERERE_FA
 PARTE = {"dimineata": "dimineața", "pranz": "la prânz", "dupa_amiaza": "după-amiaza", "oricand": "oricând"}
 MOTIV = {"consultatie": "Consultație", "durere": "Durere", "igienizare": "Igienizare", "control": "Control",
          "altceva": "Altceva"}
+# часы частей дня: их же обещает форма заявки на телефоне
+ORE = {"dimineata": (9, 12), "pranz": (12, 15), "dupa_amiaza": (15, 19)}
 STATE = {"noua": "nouă", "sunat": "am sunat", "nu_raspunde": "nu răspunde", "programat": "programat",
          "refuzat": "refuzat", "fals": "falsă"}
 
 # отметка, запись визитом и открытие заново идут по одному: иначе двое запишут одну заявку дважды
 _desk = asyncio.Lock()
-_counts: dict = {"noua": 0, "deschise": 0, "inchise": 0, "newest": None}
+_counts: dict = {"noua": 0, "deschise": 0, "inchise": 0, "newest": None, "stamp": ""}
 _run: dict = {"boot": None, "tidy": None}
 
 
@@ -101,8 +103,14 @@ async def refresh() -> None:
 
 
 def counts() -> dict:
-    """{noua, deschise, inchise, newest} последнего пересчёта."""
+    """{noua, deschise, inchise, newest, stamp} последнего пересчёта."""
     return dict(_counts)
+
+
+def stamp() -> str:
+    """Сменилась — открытому списку пора перечитаться: заявки или то, что сказал о них сервер."""
+    s = app_loop.status()
+    return f"{_counts['stamp']}|{s['known']:d}{s['on']:d}{s['elsewhere']:d}|{s['lost']}"
 
 
 def shown() -> bool:
@@ -122,15 +130,21 @@ def _iso(at: datetime | None) -> str | None:
     return at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if at else None
 
 
+def ore_text(parte: str) -> str:
+    h = ORE.get(parte)
+    return f"{h[0]:02d}–{h[1]:02d}" if h else ""
+
+
 def _view(r: dict, fise: list, n: int) -> dict:
     fost = r["a_mai_fost"]
     same = db.cerere_name(r["nume"])
     fise = sorted(fise, key=lambda p: db.cerere_name(p["name"] or "") != same)
     return {"id": r["id"], "rev": r["rev"], "nume": r["nume"], "tel": r["tel"], "zi": r["zi"],
-            "parte": r["parte"], "parte_text": PARTE.get(r["parte"], ""),
+            "parte": r["parte"], "parte_text": PARTE.get(r["parte"], ""), "ore": ore_text(r["parte"]),
             "motiv": r["motiv"], "motiv_text": MOTIV.get(r["motiv"], ""),
             "a_mai_fost": None if fost is None else bool(fost), "limba": r["limba"], "src": r["src"],
             "state": r["state"], "tries": r["tries"], "state_at": _iso(r["state_at"]), "at": _iso(r["at"]),
+            "state_text": STATE.get(r["state"], ""), "open": r["state"] in db.CERERE_OPEN,
             "closed_by": r["closed_by"], "appt_id": r["appt_id"], "repetata": n if n > 1 else 0,
             "in_fisa": [{"id": p["id"], "name": p["name"] or "", "file_no": (p["file_no"] or "").strip() or str(p["id"]),
                          "archived": bool(p["archived"])} for p in fise]}

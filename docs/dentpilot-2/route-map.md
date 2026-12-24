@@ -14,7 +14,7 @@
 ради роутера.
 
 
-Поверхностей **37**.
+Поверхностей **38**.
 
 
 | адрес FastAPI | маршрут React | экран | параметры узла | загрузчик |
@@ -22,6 +22,7 @@
 | `/admin` | `/admin` | `schedule_dash` | — | GET /api/schedule/live |
 | `/admin/all` | `/admin/all` | `schedule_all` | date, f? | GET /api/schedule/day |
 | `/admin/cabinet` | `/admin/cabinet` | `chair` | doctor? | GET /api/chair |
+| `/admin/cereri` | `/admin/cereri` | `cereri` | — | GET /api/cereri |
 | `/admin/google` | `/admin/google` | `gcal` | — | GET /api/gcal |
 | `/admin/lab` | `/admin/lab` | `lab` | f?, q?, lab? | GET /api/lab |
 | `/admin/locuri` | `/admin/locuri` | `schedule_places` | days?, doctor?, kind? | GET /api/schedule/places |
@@ -62,6 +63,7 @@
 - `/admin` — живой КАНАЛ, а не разовая загрузка: 204 «не менялось», отпечаток; день — из АДРЕСА (пусто — сегодня сервера), шапка — эхо канала
 - `/admin/all` — экран DayScreen, общий с днём врача
 - `/admin/cabinet` — экран «у кресла»: врач — из адреса или привязки учётки; опрос того же маршрута раз в 15 с (POLL_MS)
+- `/admin/cereri` — список перечитывается по отпечатку из опроса колокольчика
 - `/admin/lab` — фильтр, поиск и лаборатория — из адреса
 - `/admin/locuri` — отбор периода, врача и исхода — из адреса
 - `/admin/registre` — «Azi» и «Istoric» (v=istoric) — один экран; месяц истории — из адреса

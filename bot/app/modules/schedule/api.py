@@ -9,20 +9,22 @@ from ... import db
 from ... import engine as eng
 from ...core.api import (api_body, api_guard, api_own_appt, api_own_doctor, api_require,
                          live_envelope, live_reply)
-from ...core.auth import PERM_PLACES, PERM_SMS, remote_notice
+from ...core.auth import PERM_CERERI, PERM_PLACES, PERM_SMS, remote_notice, request_user
 from ...core.layout import msg_json, msg_view
+from ...core import cereri
 from ...core import lab as clab
 from ...core import license as lic
 from ...core.messages import busy_doctor_text, hold_busy_text, lab_move_text
 from ...core.visits import (_collect_cards, _parse_date, all_status_actions, hold_interval, mine, my_scope,
                             of_doctor, service_options, wa_late, wa_message)
+from . import cerere as pcerere
 from . import chair as pchair
 from . import day as pday
 from . import next_visit as pnext
 from . import offer as poffer
 from . import panel as ppanel
 from . import waitlist as pwait
-from .routes import (MOVE_OK, _AG_CLS, _add_appt, _book_pick, _add_note, _canvas_model, _chair_doctor,
+from .routes import (MOVE_OK, _AG_CLS, _book_appt, _book_pick, _add_note, _canvas_model, _chair_doctor,
                      _day_model, _move_appt, _notice, _panel_live, _patient_marks, _set_comment, _set_earlier,
                      _set_duration, _set_room, _set_service, _set_status,
                      _svc_colors, _tray_ids, _tray_state, _week_model)
@@ -33,10 +35,11 @@ router = APIRouter()
 # пустой код — удача: так отвечает смена статуса, у которой баннера нет
 _OK = {"", "ok", "ok_note", "part_note", "ok_comment", "ok_past",
        "ok_past_done", "ok_other", "ok_svc", "ok_dur", "ok_room", "room_busy",
-       "hold_freed", "hold_back", *MOVE_OK}
+       "hold_freed", "hold_back", cereri.BOOKED, *MOVE_OK}
 _CONFLICT = {"conflict", "dup", "bad_off", "mv_gone", "mv_closed", "past", "bad_step", "comment_stale",
              "svc_closed", "svc_doc", "dur_closed", "room_closed", "pick_gone",
              "hold_taken", "hold_gone", "hold_lost",
+             cereri.STALE, cereri.GONE,
              "wl_not", "wl_closed", "wl_past", "wl_taken", "wl_fit", "wl_dup", "wl_gone"}
 # какое поле формы подсветить при 422; отказ без поля оставляет его пустым
 _FIELD = {"bad": "time", "bad_time": "time", "outside": "time",
@@ -178,7 +181,7 @@ async def api_tray(request: Request, ids: str = Query("")):
 async def api_add(request: Request, date_q: str = Query("", alias="date"),
                   doctor: str = Query(""), f: str = Query(""),
                   screen: str = Query("")):
-    """Ручная запись {date, time, doctor, service, name, phone, nophone, birth, done?, sms?, duration?, room?, pid?, earlier?, hold?}."""
+    """Ручная запись {date, time, doctor, service, name, phone, nophone, birth, done?, sms?, duration?, room?, pid?, earlier?, hold?, cerere?}."""
     if (deny := api_guard(request)) is not None:
         return deny
     body = await api_body(request)
@@ -192,19 +195,12 @@ async def api_add(request: Request, date_q: str = Query("", alias="date"),
             return msg_json(False, "bad", status=422)
         if (deny := await api_own_appt(hold)) is not None:
             return deny
-    sms = body.get("sms")
-    if body.get("pid") is not None:
-        code = await _book_pick(body["pid"], _s(body, "date"), _s(body, "time"), _s(body, "doctor"),
-                                _s(body, "service"), sms if isinstance(sms, bool) else None,
-                                body.get("done") is True, _s(body, "duration"), _s(body, "room"),
-                                aearly=body.get("earlier") is True, hold=hold)
+    if "cerere" in body:
+        if (deny := api_require(request, PERM_CERERI)) is not None:
+            return deny
+        code = await _record_cerere(body, hold)
     else:
-        code = await _add_appt(_s(body, "date"), _s(body, "time"), _s(body, "doctor"),
-                               _s(body, "service"), _s(body, "name"), _s(body, "phone"),
-                               "1" if body.get("nophone") else "", _s(body, "birth"),
-                               sms if isinstance(sms, bool) else None,
-                               body.get("done") is True, _s(body, "duration"),
-                               aroom=_s(body, "room"), aearly=body.get("earlier") is True, hold=hold)
+        code, _ = await _record(body, hold)
     held = await _hold_in_way(body, hold) if code == "conflict" else ""
     if held and not eng.doctor_parallel(_s(body, "doctor")):
         return msg_json(False, code, field=_FIELD.get(code, ""), status=409, text=held)
@@ -216,6 +212,50 @@ async def api_add(request: Request, date_q: str = Query("", alias="date"),
             return msg_json(False, code, data=info, status=409,
                             text=held or busy_doctor_text(info["who"], info["from"], info["to"]))
     return await _done(code, _screen(date_q), doctor, f=f, screen=screen)
+
+
+@router.get("/api/schedule/cerere/{cid}")
+async def api_cerere(request: Request, cid: str):
+    """Окно записи из заявки: сама заявка, `preset` и фиши с её номером; закрытой или стёртой — отказ до окна."""
+    if (deny := api_require(request, PERM_CERERI)) is not None:
+        return deny
+    r = await cereri.una(cid)
+    if r is None or not r["open"]:
+        return msg_json(False, cereri.STALE if r else cereri.GONE, status=409)
+    people = await db.pick_rows([p["id"] for p in r["in_fisa"]])
+    return msg_json(True, data={"cerere": r, "preset": await pcerere.preset(r), "people": [_pick_view(p) for p in people]})
+
+
+async def _record(body: dict, hold: int | None) -> tuple[str, int | None]:
+    """Визит из тела окна записи: (код, id записи или None)."""
+    sms = body.get("sms")
+    if body.get("pid") is not None:
+        return await _book_pick(body["pid"], _s(body, "date"), _s(body, "time"), _s(body, "doctor"),
+                                _s(body, "service"), sms if isinstance(sms, bool) else None,
+                                body.get("done") is True, _s(body, "duration"), _s(body, "room"),
+                                aearly=body.get("earlier") is True, hold=hold)
+    return await _book_appt(_s(body, "date"), _s(body, "time"), _s(body, "doctor"),
+                            _s(body, "service"), _s(body, "name"), _s(body, "phone"),
+                            "1" if body.get("nophone") else "", _s(body, "birth"),
+                            sms if isinstance(sms, bool) else None,
+                            body.get("done") is True, _s(body, "duration"),
+                            aroom=_s(body, "room"), aearly=body.get("earlier") is True, hold=hold)
+
+
+async def _record_cerere(body: dict, hold: int | None) -> str:
+    """Визит из заявки пациента `cerere: {id, rev}`; любой отказ записи оставляет заявку открытой."""
+    c = body["cerere"]
+    if not isinstance(c, dict) or not isinstance(c.get("id"), str) or type(c.get("rev")) is not int:
+        return "bad"
+    async with cereri.booking(c["id"], c["rev"]) as b:
+        if b.code:
+            return b.code
+        code, appt_id = await _record(body, hold)
+        if appt_id is None:
+            return code
+        done = await b.booked(await db.appt_patient_id(appt_id), appt_id, (request_user() or {}).get("name", ""))
+    # предупреждение журнала важнее слова о заявке: час в прошлом или чужая фиша поправимы только сейчас
+    return done if code == "ok" else code
 
 
 def _asked(body: dict) -> tuple[datetime, int] | None:

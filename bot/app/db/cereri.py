@@ -82,12 +82,13 @@ async def cereri_rows(closed: bool) -> list:
 
 
 async def cereri_counts() -> dict:
-    """Числа вкладок и меню; `newest` — когда пришла последняя заявка, какой бы она ни стала."""
+    """Числа вкладок и меню; `newest` — когда пришла последняя заявка, какой бы она ни стала; `stamp` — менялось ли что-то."""
     r = (await _fetch(f"""SELECT COUNT(CASE WHEN state = 'noua' THEN 1 END) AS noua,
                                  COUNT(CASE WHEN state IN {_CERERE_OPEN_SQL} THEN 1 END) AS deschise,
                                  COUNT(CASE WHEN state NOT IN {_CERERE_OPEN_SQL} THEN 1 END) AS inchise,
-                                 MAX(created_at) AS last_at FROM cereri"""))[0]
-    return {"noua": r["noua"], "deschise": r["deschise"], "inchise": r["inchise"], "newest": r["last_at"]}
+                                 MAX(created_at) AS last_at, COUNT(*) AS n, COALESCE(SUM(rev), 0) AS revs FROM cereri"""))[0]
+    return {"noua": r["noua"], "deschise": r["deschise"], "inchise": r["inchise"], "newest": r["last_at"],
+            "stamp": f"{r['n']}.{r['revs']}.{r['last_at'].timestamp():.0f}" if r["last_at"] else ""}
 
 
 async def cereri_while_closed(boot: datetime) -> int:

@@ -20,7 +20,7 @@ FILES = (*BELOW, "layout")
 REBOUND_OK = {("license_pages", "LICENSE_TMPL")}
 
 SNAPSHOT = frozenset((
-    "_age", "ALERT_KINDS", "_asset", "data_folder", "dmy", "_doc_hours_text",
+    "_age", "ALERT_KINDS", "_asset", "cereri_item", "data_folder", "dmy", "_doc_hours_text",
     "_DOC_STATE_RO", "_DOW_FULL", "_DOW_ORDER", "FEEDBACK_EMAIL", "fonts_css",
     "HOUR_MAX", "HOUR_MIN", "_ic", "_initials", "license_cont_page", "license_page",
     "license_pay_page", "LIVE_STATUSES", "msg_json", "msg_state", "msg_text",
