@@ -4007,12 +4007,13 @@ _CERERI_WRITERS = {"cerere_add", "cerere_again", "cerere_set", "cerere_reopen", 
 
 def _cereri_problems(by_path: dict) -> dict[str, list[str]]:
     """Правила приёма заявок: имя, телефон и причина — чужие данные, а посылка на сервере живёт до первого ответа."""
-    said, rights, writer, order, moved, start = ([] for _ in range(6))
+    said, rights, writer, order, moved, fresh, start = ([] for _ in range(7))
     out = {"заявки: в лог уходят только слова, без содержимого и текста ошибок": said,
            "заявки видят директор и регистратура, врач — нет": rights,
            "таблицу заявок пишет db/cereri.py, зовёт писателей core/cereri.py": writer,
            "заявка сперва в базе, потом ответ серверу": order,
            "ключ приложения на другой компьютер переводит только нажатие": moved,
+           "новый компьютер узнаёт о разделе заявок из отказа «ключ на другом»": fresh,
            "приём заявок не стартует в режиме восстановления и при битом профиле": start}
     need = {*_CERERI_LOG, "app/core/auth.py", "app/main.py"}
     if gone := sorted(need - by_path.keys()):
@@ -4066,9 +4067,10 @@ def _cereri_problems(by_path: dict) -> dict[str, list[str]]:
                 writer.append(f"{rel}:{n.lineno} зовёт писателя заявок мимо core/cereri.py")
 
     loop, desk = fns("app/core/app_loop.py"), fns("app/core/cereri.py")
-    if not {"_pass", "_answers", "_announce", "take_over"} <= loop.keys() or "_take" not in desk:
+    if not {"_pass", "_answers", "_announce", "take_over", "_denied"} <= loop.keys() or "_take" not in desk:
         order.append("нет _pass, _answers или _take — якорь правила пропал")
         moved.append("нет _announce или take_over — якорь правила пропал")
+        fresh.append("нет _denied — якорь правила пропал")
         return out
     steps = [ast.unparse(c.func) for c in sorted(calls(loop["_pass"], "_items", "_work", "_answers"), key=lambda c: c.lineno)]
     if steps != ["_items", "_work", "_answers"]:
@@ -4091,6 +4093,14 @@ def _cereri_problems(by_path: dict) -> dict[str, list[str]]:
         moved.append("_announce получает перевод без имени довода")
     if calls(by_path["app/core/app_loop.py"], "take_over"):
         moved.append("цикл сам зовёт take_over")
+
+    if not calls(loop["_denied"], "_seen_put"):
+        fresh.append("_denied не запоминает раздел: кнопки перевода на новом компьютере не будет")
+    fresh += [f"{f} отдаёт отказ мимо _denied" for f in ("_announce", "_pass") if not calls(loop[f], "_denied")]
+    denied = [n for n in _walk(by_path["app/core/app_wire.py"]) if isinstance(n, ast.Return) and n.value is not None
+              and ast.unparse(n.value).startswith("(DENIED")]
+    if len(denied) != 1 or "'cereri'" not in ast.unparse(denied[0]):
+        fresh.append("провод не отдаёт cereri вместе с отказом")
 
     up = fns("app/main.py").get("startup") or next((f for f in fns("app/main.py").values() if calls(f, "app_loop.start_async")), None)
     go = calls(by_path["app/main.py"], "app_loop.start_async")
