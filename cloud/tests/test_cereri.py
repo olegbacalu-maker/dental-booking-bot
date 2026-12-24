@@ -14,6 +14,7 @@ sys.path.insert(0, str(CLOUD))
 from app import catalog, catalog_page, cereri, cereri_page, db, jobs, plicuri, push, views  # noqa: E402
 from test_branches import DIRECTOR, _enter, _register, _sql  # noqa: E402
 from test_catalog import FORM, HOURS, NOW, _clinic, _fields, _mem, _msg, _row, _switched_on  # noqa: E402
+from test_lock import _quiet, waits  # noqa: E402
 from test_patient import _Tree, _dump, _loose, _node, _on, _put, _text  # noqa: E402
 
 WIRE = json.loads((ROOT / "tests" / "fixtures" / "app_wire.json").read_text(encoding="utf-8"))
@@ -133,6 +134,10 @@ def suite_program(res: Result) -> None:
         res.check("забор с другого компьютера чужим ключом и без ключа — отказ",
                   [plicuri.take(con, c1, PC2, {"kid": k, "kinds": KINDS}, NOW, {})[1].get("code") for k in (K2["kid"], "")],
                   ["key_elsewhere"] * 2)
+        mode = {"visible": True, "on": True}
+        res.check("этот отказ говорит, открыт ли раздел, и ничего больше",
+                  plicuri.take(con, c1, PC2, {"kid": "", "kinds": KINDS}, NOW, mode),
+                  (409, {"ok": False, "code": "key_elsewhere", "text": plicuri.CODES["key_elsewhere"][1], "cereri": mode}))
         res.check("тот же компьютер, номер ключа серверу незнаком — объявить снова", _take(con, kid=K2["kid"])["code"], "bad_key")
         _send(con, _body(code, 1))
         _send(con, _body(code, 2, by=2))
@@ -419,6 +424,33 @@ def suite_server(res: Result) -> None:
 
 # политика конфиденциальности — на сайте: единственный внешний адрес страницы заявки
 LINK_OUT = ["a href=https://dentpilot.md/privacy.html#cereri"]
+
+
+def suite_lock(res: Result) -> None:
+    """Каждый из `/v1/app/*` при занятом замке записи ждёт соседа."""
+    with _switched_on() as env:
+        # сверка токена пишет флот и дождалась бы соседа сама: без неё виден замок самой работы
+        with open(f"{env['PYTHONPATH']}/sitecustomize.py", "a", encoding="utf-8") as f:
+            f.write("import app.db as d, app.routes_program as p\n"
+                    "def _read(request):\n"
+                    "    with d.connect() as con:\n"
+                    "        return con.execute(\"SELECT * FROM clinics WHERE id='c1'\").fetchone(), None\n"
+                    "p._sms_clinic = _read\n")
+        with Server(env=env) as s:
+            _open(s)
+            anon = Client(s.url)
+            key = {"kid": K1["kid"], "pk": K1["pk"], "kinds": KINDS}
+            _post(anon, "/v1/app/key", key, _prog())
+            _sql(s, "INSERT INTO app_in(id, clinic_id, kind, kid, dev, enc, ct, at) VALUES(?,'c1','cerere',?,?,?,?,?)",
+                 _id(1), K1["kid"], _id(1), ENC, CT, db.now_iso())
+            for op, body in (("take", {"kid": K1["kid"], "kinds": KINDS}), ("answer", {"items": [{"id": _id(1), "st": "open"}]}),
+                             ("block", {"id": _id(1)}), ("key", {**key, "kinds": KINDS[:1]})):
+                waits(res, s, f"/v1/app/{op}", lambda op=op, body=body: anon._do(
+                    f"/v1/app/{op}", json.dumps(body).encode(), {"Content-Type": "application/json", **_prog()}), 200)
+            res.check("и каждый записал своё", (_sql(s, "SELECT st, taken_at IS NOT NULL FROM app_in"),
+                                                _sql(s, "SELECT count(*) FROM app_blocks"), _sql(s, "SELECT kinds FROM app_keys")),
+                      ([("open", 1)], [(1,)], [("cerere",)]))
+            _quiet(res, s)
 
 
 def suite_off(res: Result) -> None:
@@ -760,6 +792,7 @@ SUITES = [
     ("Заявки: кто не принимает — один ответ", suite_closed),
     ("Заявки: уведомление «Cerere nouă» — без лица, раз в 10 минут", suite_push),
     ("Заявки: весь путь по сети, журнал и база без прочитанного", suite_server),
+    ("Заявки: занятый замок записи — провод ждёт соседа", suite_lock),
     ("Заявки: раздел выключен — адресов нет", suite_off),
     ("Заявки: переключатель кабинета, стоп-кран админки", suite_cabinet),
     ("Заявки: ежечасная чистка", suite_jobs),

@@ -197,7 +197,9 @@ def take(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dict, 
     cid = clinic["id"]
     key = con.execute("SELECT * FROM app_keys WHERE clinic_id=?", (cid,)).fetchone()
     if key is not None and key["kid"] != kid and key["device"] != device:
-        return answer("key_elsewhere")
+        # по этому полю новый компьютер узнаёт, что раздел открыт, и предлагает принимать заявки у себя
+        http, data = answer("key_elsewhere")
+        return http, {**data, "cereri": cereri}
     if kid and (key is None or key["kid"] != kid):
         return answer("bad_key")            # сервер этого ключа не знает: программа объявит его снова
     rows = []

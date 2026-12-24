@@ -1767,6 +1767,13 @@ MUTATIONS = [
      "    if s == \"qr\":\n        return RedirectResponse(\"/app\", status_code=303)\n"
      "    page = catalog_page.clinic(crd, now, s == \"qr\") if crd else catalog_page.gone()\n",
      ["test_patient.suite_pages"], "экрана /app на пути после скана нет"),
+    ("заявки: отказ «ключ на другом компьютере» молчит о разделе",
+     "app/plicuri.py", 'return http, {**data, "cereri": cereri}', "return http, data",
+     ["test_cereri.suite_program"], "говорит, открыт ли раздел"),
+    ("заявки: работа провода без замка записи",
+     "app/routes_program.py", "        with db.connect(immediate=True) as con:\n            now = datetime.now(timezone.utc).replace(microsecond=0)\n            return act(",
+     "        with db.connect() as con:\n            now = datetime.now(timezone.utc).replace(microsecond=0)\n            return act(",
+     ["test_cereri.suite_lock"], "/v1/app/key: при занятом замке записи ждёт соседа"),
     ("заявки: устройство без предела за сутки",
      "app/cereri.py", "if total >= PER_DAY:", "if False:",
      ["test_cereri.suite_limits"], "три клиники за сутки"),
