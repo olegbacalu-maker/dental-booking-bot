@@ -197,13 +197,13 @@ async def _items(items: list[dict], odd: list[dict], link: Link) -> list[dict]:
     return out
 
 
-async def _each(part: str, arg) -> None:
+async def _each(part: str, *args) -> None:
     """Позвать часть `part` каждого крючка; сломанный один не останавливает остальные."""
     for name, hook in _hooks.items():
         fn = getattr(hook, part)
         if fn is not None:
             try:
-                await fn(arg)
+                await fn(*args)
             except Exception as e:  # noqa: BLE001
                 log.warning("app: %s failed: %s", wire.word(name), type(e).__name__)
 
@@ -275,9 +275,7 @@ async def _pass() -> tuple[str, float]:
 async def tick() -> str:
     """Уборка и проход; исход пишется в лог, только когда сменился, а сервер без приложения — молча."""
     async with _lock:
-        for hook in _hooks.values():
-            if hook.tidy is not None:
-                await hook.tidy()
+        await _each("tidy")
         outcome, _run["wait"] = await _pass()
         if outcome != _run["outcome"]:
             if outcome not in (NONE, wire.ABSENT):

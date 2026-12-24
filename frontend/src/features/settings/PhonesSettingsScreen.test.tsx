@@ -197,6 +197,23 @@ describe('окно подключения', () => {
     expect(within(dlg).getByText('482 913')).toBeTruthy()
   })
 
+  it('пока «Da» в пути, окно не спрашивает и не говорит «истёк»', async () => {
+    const dlg = await openWindow()
+    windows = [COMPARE]
+    await poll()
+    const yes = await within(dlg).findByRole('button', { name: 'Da, sunt aceleași' })
+    let answer: (r: ApiResult<PhonesData>) => void = () => {}
+    post.mockReturnValueOnce(new Promise((res) => { answer = res }))
+    fireEvent.click(yes)
+    windows = [null]
+    await poll()
+    await poll()
+    expect(within(dlg).queryByText('Codul a expirat.')).toBeNull()
+    expect(within(dlg).getByText('482 913')).toBeTruthy()
+    await act(async () => { answer(ok({ ...DATA, phones: [ROW] }, 'phone_linked', 'Telefonul a fost legat')) })
+    expect(await screen.findByText('Telefonul a fost legat')).toBeTruthy()
+  })
+
   it('истёк или закрыт сервером: старого кода нет, есть новый', async () => {
     const dlg = await openWindow()
     windows = [null]

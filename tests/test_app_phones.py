@@ -391,6 +391,29 @@ async def _s_breaks(w: World) -> None:
     await w.loop.tick()
     w.check("экран закрыли: окна нет, код сожжён", (w.ap.window(), p.lid in w.stand.links, w.ap._pace()), (None, False, None))
 
+    p = await w.open()
+    w.stand.mode = "down"
+    pace = [w.ap._pace()]
+    shift[0] += w.ap.LEASE + 1
+    await w.loop.tick()
+    pace.append(w.ap._pace())
+    w.ap.window()
+    pace.append(w.ap._pace())
+    for _ in range(8):
+        shift[0] += 80
+        w.ap.window()
+    pace.append(w.ap._pace())
+    w.check("без связи частый такт кончается с окном и со сроком", pace, [2.0, None, 2.0, None])
+    w.stand.mode = "ok"
+    await w.loop.tick()
+
+    real, w.auth.rez_people = w.auth.rez_people, None
+    w.stand.calls.clear()
+    await w.ap.swept()
+    await w.loop.tick()
+    w.auth.rez_people = real
+    w.check("телефоны сломались: правка учёток не падает, заявки забираются", "take" in w.stand.ops(), True)
+
     p = await w.to_compare()
     for _ in range(8):
         shift[0] += 80

@@ -55,8 +55,9 @@ export function PhoneLinkDialog({ data, onDone, onClose, onSignedOut }: Props) {
 
   const id = win?.id
   const live = win?.state === 'code' || win?.state === 'compare'
+  /* пока решение едет на сервер, не спрашивать: окна там уже нет, и ответ читался бы как «код истёк» */
   useEffect(() => {
-    if (!id || !live) return
+    if (!id || !live || busy) return
     const ctl = new AbortController()
     let timer = 0
     const next = () => { timer = window.setTimeout(look, EVERY_MS) }
@@ -76,7 +77,7 @@ export function PhoneLinkDialog({ data, onDone, onClose, onSignedOut }: Props) {
       ctl.abort()
       window.clearTimeout(timer)
     }
-  }, [id, live, onSignedOut])
+  }, [id, live, busy, onSignedOut])
 
   const state = win?.state
   /* фокус на тексте, не на «Da»: Enter по привычке цифр не сравнивает */

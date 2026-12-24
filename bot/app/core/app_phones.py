@@ -341,7 +341,9 @@ def window() -> dict | None:
 
 
 def _pace() -> float | None:
-    return PACE if _pair is not None and _pair.state in LIVE else None
+    p, t = _pair, time.monotonic()
+    # срок и брошенное окно закрывает проход, а без связи он сюда не доходит
+    return PACE if p is not None and p.state in LIVE and t < p.ends and t - p.asked_at <= LEASE else None
 
 
 # ---------- телефоны на сервере и у нас ----------
@@ -407,7 +409,10 @@ async def sweep() -> None:
 
 async def swept() -> None:
     """`sweep` после правки учёток: сервер узнаёт сразу, если есть связь."""
-    await sweep()
+    try:
+        await sweep()
+    except Exception as e:  # noqa: BLE001 — учётка уже записана, а телефоны уберёт ближайший проход
+        log.warning("phones: sweep failed: %s", type(e).__name__)
     app_loop.wake()
 
 
