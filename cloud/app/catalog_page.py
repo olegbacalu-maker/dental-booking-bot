@@ -89,7 +89,7 @@ def both(ro: str, ru: str) -> str:
 
 
 def say(key: str, ro: dict | None = None, ru: dict | None = None) -> str:
-    a, b = T[key]
+    a, b = (t.replace(" {ora}", "\u00a0{ora}") for t in T[key])      # час не отрывается от «la» и «в» на узком экране
     return both(esc(a.format(**(ro or {}))), esc(b.format(**(ru or ro or {}))))
 
 

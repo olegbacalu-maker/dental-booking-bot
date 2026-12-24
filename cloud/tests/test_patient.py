@@ -87,7 +87,7 @@ class _Tree(HTMLParser):
 def _text(node, lang: str = "ro") -> str:
     """Что видно на одном языке: вторую половину и спрятанное пропускает."""
     if isinstance(node, str):
-        return node
+        return node.replace("\u00a0", " ")
     tag, attrs, kids = node
     if tag in ("script", "style", "title") or "hidden" in attrs or attrs.get("class") == {"ro": "ru", "ru": "ro"}[lang]:
         return ""
@@ -462,7 +462,7 @@ const out = {};
 const L = {}, T = {};
 let p = open(D.list, {local: L, tab: T});
 out.first = p.list();
-p.type("sTUDIO"); out.typed = p.list(); p.type("model zambet"); out.fold = p.list(); p.type("бул"); out.ruAddr = p.list();
+p.type("sTUDIO"); out.typed = p.list(); p.type("model ZÂMBET"); out.fold = p.list(); p.type("бул"); out.ruAddr = p.list();
 p.type("nimic"); out.miss = p.list(); p.type("");
 p.dir("chirurgie"); out.dir = p.list(); out.pressed = p.root.all("[data-dir]").filter((b) => b.a["aria-pressed"] === "true").map((b) => b.a["data-dir"]);
 p.dir(""); p.city("Bălți"); out.balti = p.list(); p.city("Soroca"); out.soroca = p.list();
