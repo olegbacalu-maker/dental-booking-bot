@@ -746,7 +746,7 @@ def _unversioned(text: str, mark: str) -> list:
 def suite_app_base(res: Result) -> None:
     """Приложение кабинета, счётчики ссылок и копии сервера: договор, Anexa 2, DPA и декларация говорят то же, что политика."""
     d = _papers()
-    who = " ".join(d["Anexa 2"].split())
+    who = d["Anexa 2"]
     owners = sorted(set(push.HOSTS.values()))
     res.ok("документы приложения: Anexa 2 называет службы push — владельцы из push.HOSTS",
            f"serviciul de notificări al browserului telefonului — {', '.join(owners[1::-1])} sau {owners[2]}" in who
@@ -806,6 +806,8 @@ def suite_app_cereri(res: Result) -> None:
            and "privacy.html#cereri" in (CLOUD / "app" / "cereri_page.py").read_text(encoding="utf-8"))
     res.ok("документы заявок: Anexa 2 — с версии, которая забирает заявки (views.CERERI_FROM)",
            f"({views.CERERI_FROM.rsplit('.', 1)[0]} și următoarele" in d["Anexa 2"], views.CERERI_FROM)
+    res.ok("документы заявок: Anexa 2 — программа спрашивает сервер и при выключенных заявках",
+           "și când clinica nu primește cereri, programul întreabă dacă ele au fost pornite" in d["Anexa 2"])
     script = (CLOUD / "app" / "assets" / "app" / "cerere.js").read_text(encoding="utf-8")
     last = (m := re.search(r"KEEP = (\d+)", script)) and m.group(1)
     res.check("документы заявок: сколько заявок помнит телефон — KEEP страницы заявки",
@@ -830,11 +832,11 @@ def suite_app_cereri(res: Result) -> None:
 
 def suite_app_rezervari(res: Result) -> None:
     """Бронь часа с телефона клиники: кода на сервере ещё нет, поэтому сторож держит оговорку и единые числа."""
-    d = _papers()
+    d, mark = _papers(), r"[Rr]ezerv\w+ (?:și orele ocupate |făcute |unei ore |orei )?de pe (?:telefon|acel telefon)|[Oo]relor? ocupate|telefoanele recepției"
     res.check("документы, бронь с телефона: до выхода — только с оговоркой о версии программы",
-              {k: b for k, t in d.items() if (b := _unversioned(t, r"[Rr]ezerv\w+ (?:și orele ocupate |făcute |unei ore |orei )?de pe (?:telefon|acel telefon)|[Oo]relor? ocupate|telefoanele recepției"))}, {})
+              {k: b for k, t in d.items() if (b := _unversioned(t, mark))}, {})
     res.check("документы, бронь с телефона: названы в договоре, анексах, условиях, декларации и политике",
-              [k for k in SIX if not re.search(r"[Rr]ezerv\w+ (?:și orele ocupate |făcute |unei ore |orei )?de pe (?:telefon|acel telefon)|[Oo]relor? ocupate|telefoanele recepției", d[k])], [])
+              [k for k in SIX if not re.search(mark, d[k])], [])
     clause = _part(d["договор"], "<b>Rezervarea unei ore de pe telefonul clinicii.</b>", "</p>")
     res.ok("документы, бронь с телефона: на телефоне нет пациента и доступа к программе",
            "fără pacienți, fără motive și fără numărul vizitelor" in clause
@@ -847,11 +849,11 @@ def suite_app_rezervari(res: Result) -> None:
 
 def suite_app_laborator(res: Result) -> None:
     """Ответ лаборатории по ссылке: кода ещё нет — оговорка, числа и «пациента на сервере нет»."""
-    d = _papers()
+    d, mark = _papers(), r"[Ll]aborator"
     res.check("документы, лаборатория: до выхода — только с оговоркой о версии программы",
-              {k: b for k, t in d.items() if (b := _unversioned(t, r"[Ll]aborator"))}, {})
+              {k: b for k, t in d.items() if (b := _unversioned(t, mark))}, {})
     res.check("документы, лаборатория: названы в договоре, анексах, условиях, декларации и политике",
-              [k for k in SIX if not re.search(r"[Ll]aborator", d[k])], [])
+              [k for k in SIX if not re.search(mark, d[k])], [])
     where = {"договор": _part(d["договор"], "<b>Răspunsul laboratorului prin link.</b>", "</p>"),
              "декларация": _part(d["декларация"], "<b>Răspunsul laboratorului prin link</b>", "</li>"),
              "условия": _part(d["условия"], "Răspunsul laboratorului prin link</h2>", "</ol>")}
@@ -862,11 +864,11 @@ def suite_app_laborator(res: Result) -> None:
 
 def suite_app_pagina(res: Result) -> None:
     """Страница визита с днём, часом и «Опаздываю»: у вышедшей страницы часа визита нет."""
-    d = _papers()
+    d, mark = _papers(), r"„Întârzii”|[Pp]agina extinsă|„Întârzie ~20|«Опаздываю»"
     res.check("документы, страница визита: до выхода — только с оговоркой о версии программы",
-              {k: b for k, t in d.items() if (b := _unversioned(t, r"„Întârzii”|[Pp]agina extinsă|„Întârzie ~20|«Опаздываю»"))}, {})
+              {k: b for k, t in d.items() if (b := _unversioned(t, mark))}, {})
     res.check("документы, страница визита: названы в договоре, анексах, условиях, декларации и политике",
-              [k for k in SIX if not re.search(r"„Întârzii”|[Pp]agina extinsă|„Întârzie ~20|«Опаздываю»", d[k])], [])
+              [k for k in SIX if not re.search(mark, d[k])], [])
     res.ok("документы, страница визита: у вышедшей страницы часа визита нет, у расширенной — есть",
            "fără ora vizitei și fără numele pacientului" in d["условия"]
            and "fără ora vizitei și fără numele pacientului" in d["Anexa 2"]
@@ -875,11 +877,11 @@ def suite_app_pagina(res: Result) -> None:
 
 def suite_app_ora(res: Result) -> None:
     """Выбор часа по ссылке: свободные часы сервер прочесть может, и документы это говорят."""
-    d = _papers()
+    d, mark = _papers(), r"(?<!la )[Oo]r[aă] aleas[aă]|trei ore libere|[Ll]inkul de control|linkul din reamintirea|altă oră pe pagină|ссылке на контроль|orele libere"
     res.check("документы, выбор часа: до выхода — только с оговоркой о версии программы",
-              {k: b for k, t in d.items() if (b := _unversioned(t, r"(?<!la )[Oo]r[aă] aleas[aă]|trei ore libere|[Ll]inkul de control|orele libere"))}, {})
+              {k: b for k, t in d.items() if (b := _unversioned(t, mark))}, {})
     res.check("документы, выбор часа: названы в договоре, анексах, условиях, декларации и политике",
-              [k for k in SIX if not re.search(r"(?<!la )[Oo]r[aă] aleas[aă]|trei ore libere|[Ll]inkul de control|orele libere", d[k])], [])
+              [k for k in SIX if not re.search(mark, d[k])], [])
     res.check("документы, выбор часа: часы не зашифрованы — сервер их прочесть может",
               [k for k in SIX if not re.search(r"nu sunt criptate[:;]? ?(?:și )?serverul le poate citi", d[k])], [])
     res.ok("документы, выбор часа: только Premium, выключено до галочки; в состав варианта до выхода не входит",
