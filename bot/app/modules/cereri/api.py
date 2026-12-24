@@ -7,7 +7,7 @@ from ... import engine as eng
 from ...core import cereri
 from ...core import license as lic
 from ...core.api import api_body, api_require
-from ...core.auth import PERM_CERERI, PERM_SETTINGS, can, request_user
+from ...core.auth import PERM_CERERI, PERM_USERS, can, client_is_local, request_user
 from ...core.layout import cereri_item, msg_json
 
 router = APIRouter()
@@ -23,7 +23,8 @@ async def api_cereri(request: Request, tab: str = Query("")):
     d = await cereri.lista(tab == "inchise")
     me = request_user()
     d["readonly"] = bool(lic.refuses("/api/cereri/mark", "POST"))
-    d["can_take"] = can(me, PERM_SETTINGS)
+    # те же условия, что у маршрута перевода: из сети он отказывает и директору
+    d["can_take"] = can(me, PERM_USERS) and client_is_local(request)
     d["tz"] = str(eng.TZ)
     item = cereri_item(me)
     d["menu"] = {"item": item, "stamp": cereri.stamp()} if item else None

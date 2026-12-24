@@ -638,6 +638,7 @@ SUITES = [
     ("Cereri: что предлагает окно записи", test_cereri_ecran.suite_preset),
     ("Cereri: полосы и память о разделе", test_cereri_ecran.suite_strips),
     ("Cereri: экран в режиме чтения", test_cereri_ecran.suite_locked),
+    ("Cereri: перевод приёма — с компьютера клиники, не из сети", test_cereri_ecran.suite_lan),
     ("Telefoane: формулы подключения — по общему образцу", test_app_phones.suite_wire),
     ("Telefoane: подключение целиком", test_app_phones.suite_link),
     ("Telefoane: сервер-обманщик", test_app_phones.suite_liar),
