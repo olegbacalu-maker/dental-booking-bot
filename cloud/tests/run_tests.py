@@ -296,6 +296,7 @@ SUITES = [
     ("Прод: проверка окружения", test_deploy.suite_check),
     ("Прод: файлы развёртывания согласованы", test_deploy.suite_files),
     ("Договор и сайт: страницы говорят то же, что сервер и письма", test_contract.suite),
+    ("Документы: приложение кабинета, счётчики, копии сервера", test_contract.suite_app_base),
     ("Акт акцепта условий: одна версия на троих, провод, compose", test_terms.suite_pure),
     ("Акт акцепта условий: заявка, код, /v1/terms/accept, заголовок, карточка", test_terms.suite_program),
     ("Акт акцепта условий: страница оплаты, кабинет, печатная страница акта", test_terms.suite_pay_and_cabinet),

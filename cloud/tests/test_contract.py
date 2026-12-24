@@ -708,3 +708,45 @@ def suite(res: Result) -> None:
            and "al SMS-urilor despre locurile eliberate și despre mutare" in flows)
     res.ok("выпуск В: политика не ссылается на § 20 условий (политика может выйти раньше условий)",
            "secțiunea 20" not in flat_privacy and "secțiunile 19 și 20" not in flat_privacy)
+
+
+def _papers() -> dict:
+    """Документы и образцы клиники одной строкой каждый: переносы внутри фраз не мешают сравнению."""
+    papers = ROOT / "docs" / "dentpilot-2" / "contract"
+    files = {"договор": papers / "contract.html", "Anexa 2": papers / "anexa-2.html", "DPA": papers / "dpa.html",
+             "условия": SITE / "termeni.html", "декларация": SITE / "declaratie-195.html",
+             "политика": SITE / "privacy.html",
+             **{n: CLOUD / "app" / "assets" / "modele" / f"{n}.html"
+                for n in ("informare-pacienti", "registru-prelucrare")}}
+    return {k: " ".join(p.read_text(encoding="utf-8").split()) for k, p in files.items()}
+
+
+def _part(text: str, start: str, stop: str) -> str:
+    """Кусок документа от `start` до `stop`; якоря нет — пусто, и проверка краснеет."""
+    return text.split(start, 1)[1].split(stop, 1)[0] if start in text else ""
+
+
+SIX = ("договор", "Anexa 2", "DPA", "условия", "декларация", "политика")
+
+
+def suite_app_base(res: Result) -> None:
+    """Приложение кабинета, счётчики ссылок и копии сервера: договор, Anexa 2, DPA и декларация говорят то же, что политика."""
+    d = _papers()
+    who = " ".join(d["Anexa 2"].split())
+    owners = sorted(set(push.HOSTS.values()))
+    res.ok("документы приложения: Anexa 2 называет службы push — владельцы из push.HOSTS",
+           f"serviciul de notificări al browserului telefonului — {', '.join(owners[1::-1])} sau {owners[2]}" in who
+           and len(owners) == 3, str(owners))
+    res.ok("документы приложения: текст уведомлений в Anexa 2 хранится push.KEEP_DAYS",
+           f"răspunsul serviciului — cel mult {push.KEEP_DAYS} de zile" in who, str(push.KEEP_DAYS))
+    kept = "precum și momentul trimiterii și al stării livrării și numele expeditorului"
+    res.check("документы приложения: что остаётся на сервере о SMS — одними словами",
+              [k for k in ("DPA", "условия", "декларация") if kept not in d[k]], [])
+    res.ok("документы приложения: месячные числа ответов — без кодов, дня и данных пациентов",
+           "numerele lunare ale răspunsurilor prin link" in who and "aceste numere nu conțin coduri" in d["DPA"])
+    res.ok("документы приложения: копии базы сервера — на сервере и у поставщика, стёртое живёт до замены копий",
+           "se fac zilnic, pe server și pe un calculator al furnizorului" in who
+           and "copiile vechi sunt înlocuite de cele noi" in d["DPA"]
+           and "copiile de rezervă ale serverului lui pot conține datele de la punctele" in d["декларация"])
+    res.ok("документы приложения: части других авторов — по их лицензиям",
+           "dacă licența unei componente dă drepturi mai largi, se aplică licența" in d["договор"])

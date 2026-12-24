@@ -150,7 +150,14 @@ reamintire pentru fiecare termen) și marcarea refuzului în fișa
 pacientului sunt instrucțiunile documentate ale clinicii.
 Pentru răspunsul pacientului prin link instrucțiunea este bifa prin care
 clinica îl pornește în program (Setări › SMS); răspunsul primit se arată
-numai în programul clinicii, ca mențiune în fereastra vizitei.
+numai în programul clinicii, ca mențiune în fereastra vizitei. Serverul adună,
+pe luna vizitei sau a locului, câte coduri s-au încheiat cu fiecare răspuns
+sau rezultat; aceste numere nu conțin coduri, ziua, ora sau date ale
+pacienților, iar furnizorul le folosește numai pentru funcționarea serviciului
+și pentru a arăta clinicii folosirea lui. Dacă pe un telefon cu contul
+clinicii sunt pornite notificările „SMS nelivrate”, serverul numără mesajele
+clinicii care nu au ajuns și trimite acelui telefon numai numărul lor, fără
+date ale pacienților.
 Pentru locurile eliberate instrucțiunile sunt bifa „SMS când se eliberează
 un loc (Vrea mai devreme)” din Setări › SMS, cu limitele alese acolo, și
 bifa „Vrea mai devreme” pusă de personal la programarea pacientului;
@@ -166,7 +173,9 @@ instrucțiunea.</p>
 modulul SMS este pornit, fiecare număr și text — doar pe durata transmiterii
 către operatorul SMS, după care nu se păstrează pe serverul furnizorului
 (rămân doar identificatorul mesajului, numărul de segmente, starea livrării
-și tipul mesajului: memento, reamintirea controlului periodic, loc eliberat, mutare sau mesaj de probă); codul, răspunsul și celelalte date ale linkului de răspuns — până
+și tipul mesajului: memento, reamintirea controlului periodic, loc eliberat, mutare sau mesaj de probă,
+precum și momentul trimiterii și al stării livrării și numele expeditorului);
+codul, răspunsul și celelalte date ale linkului de răspuns — până
 la 3 zile după începutul vizitei, după care serverul le șterge automat;
 codul, răspunsurile și celelalte date ale unui loc eliberat — până la 3 zile
 după ora locului, după care serverul le șterge automat;
@@ -192,7 +201,7 @@ sub administrarea sa, cu acces numai prin chei criptografice, cu jurnal al
 operațiilor și cu copii de rezervă zilnice ale bazei serverului, care nu
 conțin numere de telefon și texte ale memento-urilor; ele pot conține
 codurile și răspunsurile linkurilor de răspuns și ale locurilor eliberate
-existente la data copiei.</p>
+existente la data copiei; copiile vechi sunt înlocuite de cele noi.</p>
 <p class="cl"><b class="n">4.4.</b> În sesiunea de asistență la distanță
 respectă clauza 7 a contractului: lucrează numai cu acordul și în prezența
 reprezentantului clinicii, nu copiază, nu exportă, nu fotografiază și nu
@@ -269,7 +278,9 @@ către clinică și notificările interne ale furnizorului), GitHub, Inc.
 numai datele contului clinicii și datele tehnice descrise în Anexa 2, pentru
 care furnizorul este operator în nume propriu. Ei nu primesc numere de
 telefon sau texte ale memento-urilor și nu sunt persoane împuternicite în
-sensul prezentului acord.</p>
+sensul prezentului acord. Notificările pe telefon trec prin serviciul
+browserului telefonului (Google, Apple sau Mozilla), criptate cu cheile
+telefonului, fără numele, telefonul sau alte date ale pacientului.</p>
 
 <h2>7. Răspunderea și dispoziții finale</h2>
 <p class="cl"><b class="n">7.1.</b> Fiecare parte răspunde pentru

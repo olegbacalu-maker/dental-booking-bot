@@ -214,7 +214,8 @@ cea a serverului furnizorului.</p>
   eliberate”</td>
   <td><b>nu păstrează numărul și textul</b>; rămân doar identificatorul
   mesajului, numărul de segmente, starea livrării și tipul mesajului
-  (memento, reamintirea controlului periodic, loc eliberat, mutare sau mesaj de probă), plus numele expeditorului</td>
+  (memento, reamintirea controlului periodic, loc eliberat, mutare sau mesaj de probă), precum
+  și momentul trimiterii și al stării livrării și numele expeditorului</td>
   <td><b>Rock Soft S.R.L. (SMS.MD)</b>, Republica Moldova: numărul și
   textul (inclusiv linkul, dacă există); le păstrează 3 luni pe servere din
   Republica Moldova și le șterge mai devreme la cerere</td>
@@ -513,22 +514,35 @@ Contabo GmbH (Germania) într-un centru de date din Uniunea Europeană. El
 păstrează: datele contului clinicii (denumirea, IDNO, persoana de contact,
 e-mailul, telefonul, adresa, data confirmării adresei); conturile de intrare
 în contul clinicii (adresa de e-mail și, la intrarea cu Google, numele și
-identificatorul contului Google); calculatoarele pe care rulează programul
+identificatorul contului Google); telefoanele pe care contul clinicii este
+deschis ca aplicație (sesiunea, o etichetă cu tipul telefonului și browserul,
+data conectării și a ultimei deschideri) și, dacă sunt pornite, abonările lor
+la notificări (adresa la serviciul de notificări al browserului, cheile de
+criptare, notificările alese, data abonării și a ultimei livrări); textul
+notificărilor trimise, ora și răspunsul serviciului — cel mult 30 de zile;
+calculatoarele pe care rulează programul
 (identificatorul tehnic, versiunea, canalul, versiunea de Windows, data
 ultimei cereri); fișierele de licență emise; notele de plată, plățile și
 conturile de plată achitate; pentru modulul SMS — soldul, numele
 expeditorului, cererea semnată pentru numele propriu și evidența mesajelor
-fără număr și text; pentru răspunsul pacientului prin link — codurile, limba,
+fără număr și text (identificatorul, tipul, momentul trimiterii, numele
+expeditorului cu care a plecat, numărul de segmente, starea livrării și
+momentul ei); pentru răspunsul pacientului prin link — codurile, limba,
 momentul de valabilitate, răspunsurile și momentul lor, până la 3 zile după
 începutul vizitei, precum și denumirea și telefonul clinicii arătate pe
 pagină; pentru locurile eliberate — codurile, limba, ziua și ora locului,
 răspunsurile și momentul lor și rezultatul („mutat” sau „ocupat”), până la 3
 zile după ora locului, și indicația dacă furnizorul a oprit temporar
-SMS-urile despre locuri sau mutarea automată; jurnalul operațiilor cu adresa IP la cererea de probă,
+SMS-urile despre locuri sau mutarea automată; numerele lunare ale
+răspunsurilor prin link și ale locurilor eliberate (pe luna vizitei sau a
+locului, câte coduri s-au încheiat cu fiecare răspuns sau rezultat), fără
+coduri, fără zi și oră și fără date ale pacienților;
+jurnalul operațiilor cu adresa IP la cererea de probă,
 la coduri, la schimbarea adresei de e-mail, la intrarea în cont din program
 (cu browserul) și la descărcarea programului; jurnalul e-mailurilor trimise
-clinicii. Copii de rezervă ale bazei serverului se fac zilnic pe un
-calculator al furnizorului din Republica Moldova. Datele se păstrează pe
+clinicii. Copii de rezervă ale bazei serverului se fac zilnic, pe server și pe un
+calculator al furnizorului din Republica Moldova; ce s-a șters din bază rămâne
+în copii până când sunt înlocuite de altele mai noi. Datele se păstrează pe
 durata contractului, documentele de plată — pe termenul cerut de legislația
 contabilă; la cererea clinicii, după încetarea contractului, celelalte date
 ale contului se șterg.</p>
@@ -540,7 +554,10 @@ Rock Soft S.R.L. / SMS.MD (numărul și textul memento-urilor, cu linkul, dacă
 există, al SMS-urilor despre locurile eliberate și despre mutare; cererea pentru
 numele expeditorului) · maib (suma, descrierea plății cu denumirea
 clinicii, e-mailul, adresa IP a browserului — numai la plata online, pe
-pagina băncii) ·
+pagina băncii) · serviciul de notificări al browserului telefonului — Google,
+Apple sau Mozilla (numai dacă pe telefon sunt pornite notificările: mesajul
+pleacă criptat cu cheile telefonului și serviciul nu îl poate citi; vede
+adresa abonării, ora și mărimea mesajului) ·
 GitHub, Inc. (adresa IP a clinicii la descărcarea actualizărilor și, când
 serverul furnizorului nu răspunde, la verificarea lor).</p>
 <div class="tail">
