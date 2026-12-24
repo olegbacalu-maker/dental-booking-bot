@@ -89,6 +89,13 @@ MSG_BANNER = {
                        "alegeți alt medic sau readuceți-l din concediu în Medici"),
     "bad_time": ("err", f"Ora de început se alege din {eng.START_STEP} în "
                         f"{eng.START_STEP} minute (ex. 10:00, 10:05, 10:10)"),
+    "hold_freed": ("ok", "Ora a fost eliberată"),
+    "hold_back": ("ok", "Rezervarea a fost restabilită — ora este din nou ocupată"),
+    "hold_taken": ("err", "Rezervarea are deja pacient: a completat-o între timp altcineva. "
+                          "Nimic nu a fost salvat — reîmprospătați pagina"),
+    "hold_gone": ("err", "Rezervarea a fost eliberată între timp. Nimic nu a fost salvat — "
+                         "pentru a programa pacientul, folosiți „Programare nouă”"),
+    "hold_lost": ("err", "Rezervarea nu a fost restabilită: ora a fost ocupată între timp"),
     "ok_note": ("ok", "Notiță adăugată — ora este blocată"),
     "ok_move": ("ok", "Programare mutată"),
     "ok_move_past": ("warn", "Programare mutată — atenție: este pe o zi trecută. "
@@ -853,6 +860,12 @@ def lab_move_text(due: str, nr) -> str:
 def busy_doctor_text(who: str, start: str, end: str) -> str:
     """Отказ «врач занят» с тем, кто занимает (врач с колонкой Control)."""
     return f"Medicul are deja o programare {start}–{end}" + (f" ({who})" if who else "")
+
+
+def hold_busy_text(interval: str) -> str:
+    """Обычная запись на час брони — отказ называет бронь."""
+    return (f"Ora este rezervată de pe telefon ({interval}) — completați pacientul din rezervare "
+            "sau alegeți altă oră")
 
 
 def earlier_moved_text(was: str, by: str, at: str) -> str:

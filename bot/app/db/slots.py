@@ -7,8 +7,8 @@ import re
 from datetime import datetime
 
 from .. import db
-from .conn import _fetch, _iso, _utcnow_iso, del_meta, get_meta, log, set_meta
-from .events import _log_booking, EVENT_TEXT_MAX, log_clinic_event
+from .conn import _execute, _fetch, _iso, _utcnow_iso, del_meta, get_meta, log, set_meta
+from .events import _actor_now, _log_booking, EVENT_TEXT_MAX, log_clinic_event
 
 
 # Записи, которые занимают слот врача: 'waiting' (в приёмной) и 'arrived' (в кабинете) — человек
@@ -446,30 +446,57 @@ async def _slot_guard_startup() -> None:
 async def _book(pid: int, service: str, doctor: str, starts_at: datetime,
                 source: str, doctor_id: str | None, service_id: str | None,
                 duration_min: int, rooms: dict | None = None,
-                room: str | None = None) -> int | str | None:
-    """Вставка визита пациенту, который УЖЕ известен по id. Контракт возврата
-    тот же, что у create_appointment (id / None / 'dup')."""
+                room: str | None = None, hold: int | None = None) -> int | str | None:
+    """Визит пациенту, уже известному по id; ответы — как у create_appointment."""""
     async with _slot_lock():
         return await _book_locked(pid, service, doctor, starts_at, source,
                                   doctor_id, service_id, duration_min,
-                                  rooms=rooms, room=room)
+                                  rooms=rooms, room=room, hold=hold)
+
+
+# вписать пациента в бронь нельзя: её уже заполнили или сняли
+HOLD_REFUSALS = ("hold_taken", "hold_gone")
+_HOLD_LIVE = "source = 'note' AND rez_id IS NOT NULL AND status = 'confirmed'"
+
+
+async def hold_row(appt_id: int) -> dict | None:
+    """Строка журнала с полями брони; бронь ли это — `core.visits.is_hold`."""
+    rows = await _fetch(
+        """SELECT id, patient_id, doctor, doctor_id, starts_at, duration_min, status, source,
+                  room_id, cancel_by, rez_id, rez_by, rez_name
+           FROM appointments WHERE id = ?""", appt_id)
+    return rows[0] if rows else None
+
+
+async def _hold_refusal(appt_id: int) -> str:
+    """Почему в бронь уже не вписать пациента: код из HOLD_REFUSALS, «» — можно. Под _slot_lock."""
+    from ..core.visits import is_hold
+    r = await hold_row(appt_id)
+    if r and r["rez_id"] and r["source"] != "note":
+        return "hold_taken"
+    return "" if r and is_hold(r) and r["status"] == "confirmed" else "hold_gone"
 
 
 async def _book_locked(pid: int, service: str, doctor: str, starts_at: datetime,
                        source: str, doctor_id: str | None,
                        service_id: str | None,
                        duration_min: int, rooms: dict | None = None,
-                       room: str | None = None) -> int | str | None:
-    """Тело брони, только под _slot_lock: замок не реентерабелен, create_appointment берёт его раньше."""
+                       room: str | None = None, hold: int | None = None) -> int | str | None:
+    """Тело записи, только под _slot_lock (не реентерабелен); `hold` — бронь, в строку которой ложится визит."""""
+    if hold is not None and (code := await _hold_refusal(hold)):
+        return code
     # занятость пациента — заранее и первой: она точнее конфликта врача, а под замком надёжна, как индекс
-    if await _patient_busy(pid, doctor_id, doctor, starts_at, duration_min):
+    if await _patient_busy(pid, doctor_id, doctor, starts_at, duration_min, exclude_id=hold):
         return "dup"
     # интервальная проверка: uq-индексы ловят только одинаковые старты,
     # пересечение 10:00(60') с 10:30(60') обязано отсекаться здесь
     lane = await _pick_room(doctor_id, doctor, starts_at, duration_min,
-                            rooms, room)
+                            rooms, room, exclude_id=hold)
     if lane is None:
         return None
+    if hold is not None:
+        return await _fill_hold(hold, pid, service, doctor, starts_at, source, doctor_id,
+                                service_id, duration_min, rooms, lane)
     try:
         cur = await db._CONN.execute(
             """INSERT INTO appointments(patient_id, service, doctor, starts_at,
@@ -492,6 +519,31 @@ async def _book_locked(pid: int, service: str, doctor: str, starts_at: datetime,
         # «UNIQUE constraint failed: appointments.patient_id,
         # appointments.starts_at», имени индекса в нём НЕТ.
         return "dup" if "patient_id" in str(e) else None
+
+
+async def _fill_hold(hold: int, pid: int, service: str, doctor: str, starts_at: datetime,
+                     source: str, doctor_id: str | None, service_id: str | None,
+                     duration_min: int, rooms: dict | None, lane: str) -> int | str | None:
+    """Бронь становится визитом той же строкой: час ни на миг не свободен. Под _slot_lock."""
+    from ..core.visits import hold_place
+    try:
+        n = await _execute(
+            f"""UPDATE appointments SET patient_id = ?, service = ?, doctor = ?, starts_at = ?,
+                       source = ?, doctor_id = ?, service_id = ?, duration_min = ?, room_id = ?, room = ?
+                 WHERE id = ? AND {_HOLD_LIVE}""",
+            pid, service, doctor, _iso(starts_at), source, doctor_id, service_id, duration_min,
+            lane or None, _room_label(rooms, lane), hold)
+    except db._SQ.IntegrityError as e:
+        await db._CONN.rollback()
+        return "dup" if "patient_id" in str(e) else None
+    if not n:
+        return await _hold_refusal(hold) or "hold_gone"
+    await _log_booking(pid, service, doctor, starts_at, source,
+                       CONTROL_NAME if lane == CONTROL_LANE else "")
+    # без имени пациента: оно в летописи фиши
+    await log_clinic_event("rezervare", "Rezervare completată cu pacient: "
+                           + hold_place(doctor, starts_at, duration_min), _actor_now())
+    return hold
 
 
 async def _patient_busy_at(pid: int, starts_at: datetime,

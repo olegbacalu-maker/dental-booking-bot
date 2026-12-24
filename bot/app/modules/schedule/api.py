@@ -13,8 +13,8 @@ from ...core.auth import PERM_PLACES, PERM_SMS, remote_notice
 from ...core.layout import msg_json, msg_view
 from ...core import lab as clab
 from ...core import license as lic
-from ...core.messages import busy_doctor_text, lab_move_text
-from ...core.visits import (_collect_cards, _parse_date, all_status_actions, mine, my_scope,
+from ...core.messages import busy_doctor_text, hold_busy_text, lab_move_text
+from ...core.visits import (_collect_cards, _parse_date, all_status_actions, hold_interval, mine, my_scope,
                             of_doctor, service_options, wa_late, wa_message)
 from . import chair as pchair
 from . import day as pday
@@ -32,9 +32,11 @@ router = APIRouter()
 # коды удачи и спора — как у фиши пациента, чтобы клиент разбирал ответы одинаково;
 # пустой код — удача: так отвечает смена статуса, у которой баннера нет
 _OK = {"", "ok", "ok_note", "part_note", "ok_comment", "ok_past",
-       "ok_past_done", "ok_other", "ok_svc", "ok_dur", "ok_room", "room_busy", *MOVE_OK}
+       "ok_past_done", "ok_other", "ok_svc", "ok_dur", "ok_room", "room_busy",
+       "hold_freed", "hold_back", *MOVE_OK}
 _CONFLICT = {"conflict", "dup", "bad_off", "mv_gone", "mv_closed", "past", "bad_step", "comment_stale",
              "svc_closed", "svc_doc", "dur_closed", "room_closed", "pick_gone",
+             "hold_taken", "hold_gone", "hold_lost",
              "wl_not", "wl_closed", "wl_past", "wl_taken", "wl_fit", "wl_dup", "wl_gone"}
 # какое поле формы подсветить при 422; отказ без поля оставляет его пустым
 _FIELD = {"bad": "time", "bad_time": "time", "outside": "time",
@@ -176,7 +178,7 @@ async def api_tray(request: Request, ids: str = Query("")):
 async def api_add(request: Request, date_q: str = Query("", alias="date"),
                   doctor: str = Query(""), f: str = Query(""),
                   screen: str = Query("")):
-    """Ручная запись {date, time, doctor, service, name, phone, nophone, birth, done?, sms?, duration?, room?, pid?, earlier?}."""
+    """Ручная запись {date, time, doctor, service, name, phone, nophone, birth, done?, sms?, duration?, room?, pid?, earlier?, hold?}."""""
     if (deny := api_guard(request)) is not None:
         return deny
     body = await api_body(request)
@@ -184,40 +186,63 @@ async def api_add(request: Request, date_q: str = Query("", alias="date"),
         return msg_json(False, "bad", status=422)
     if (deny := api_own_doctor(_s(body, "doctor"))) is not None:
         return deny
+    hold = body.get("hold")
+    if hold is not None:
+        if not isinstance(hold, int) or isinstance(hold, bool):
+            return msg_json(False, "bad", status=422)
+        if (deny := await api_own_appt(hold)) is not None:
+            return deny
     sms = body.get("sms")
     if body.get("pid") is not None:
         code = await _book_pick(body["pid"], _s(body, "date"), _s(body, "time"), _s(body, "doctor"),
                                 _s(body, "service"), sms if isinstance(sms, bool) else None,
                                 body.get("done") is True, _s(body, "duration"), _s(body, "room"),
-                                aearly=body.get("earlier") is True)
+                                aearly=body.get("earlier") is True, hold=hold)
     else:
         code = await _add_appt(_s(body, "date"), _s(body, "time"), _s(body, "doctor"),
                                _s(body, "service"), _s(body, "name"), _s(body, "phone"),
                                "1" if body.get("nophone") else "", _s(body, "birth"),
                                sms if isinstance(sms, bool) else None,
                                body.get("done") is True, _s(body, "duration"),
-                               aroom=_s(body, "room"), aearly=body.get("earlier") is True)
+                               aroom=_s(body, "room"), aearly=body.get("earlier") is True, hold=hold)
+    held = await _hold_in_way(body, hold) if code == "conflict" else ""
+    if held and not eng.doctor_parallel(_s(body, "doctor")):
+        return msg_json(False, code, field=_FIELD.get(code, ""), status=409, text=held)
     if code == "conflict" and eng.doctor_parallel(_s(body, "doctor")):
         # врач с колонкой Control: отказ называет, кто занимает, и ближайшее
         # свободное время основной колонки — окно предлагает «ca control» или его
         info = await _busy_info(body)
         if info:
             return msg_json(False, code, data=info, status=409,
-                            text=busy_doctor_text(info["who"], info["from"], info["to"]))
+                            text=held or busy_doctor_text(info["who"], info["from"], info["to"]))
     return await _done(code, _screen(date_q), doctor, f=f, screen=screen)
 
 
-async def _busy_info(body: dict) -> dict | None:
-    """Кто занимает врача на присланный интервал и с какого времени свободно."""
+def _asked(body: dict) -> tuple[datetime, int] | None:
     try:
         d = date.fromisoformat(_s(body, "date"))
         hh, mm = _s(body, "time").split(":")
         dt = datetime(d.year, d.month, d.day, int(hh), int(mm), tzinfo=eng.TZ)
     except (ValueError, AttributeError):
         return None
-    dk = _s(body, "doctor")
     dur_s = _s(body, "duration")
-    dur = int(dur_s) if dur_s.isdigit() else eng.svc_duration(_s(body, "service"))
+    return dt, int(dur_s) if dur_s.isdigit() else eng.svc_duration(_s(body, "service"))
+
+
+async def _hold_in_way(body: dict, hold: int | None) -> str:
+    """Слова отказа, если час держит бронь (не та, что заполняют); «» — держит не бронь."""
+    asked = _asked(body)
+    r = await db.hold_in_way(_s(body, "doctor"), *asked, exclude_id=hold) if asked else None
+    return hold_busy_text(hold_interval(r["starts_at"], r["duration_min"])) if r else ""
+
+
+async def _busy_info(body: dict) -> dict | None:
+    """Кто занимает врача на присланный интервал и с какого времени свободно."""
+    asked = _asked(body)
+    if asked is None:
+        return None
+    dt, dur = asked
+    dk, d = _s(body, "doctor"), dt.date()
     rows = await db.busy_with(dk, dt, dur)
     if not rows:
         return None
@@ -520,7 +545,7 @@ async def api_status(request: Request, appt_id: int,
                      date_q: str = Query("", alias="date"),
                      doctor: str = Query(""), f: str = Query(""),
                      screen: str = Query("")):
-    """Исход визита {to, by?}: удача — пустым кодом; слово не из конвейера — 422, вкладка обязана услышать отказ."""
+    """Исход визита {to, by?, hold?}: удача — пустым кодом; слово не из конвейера — 422, вкладка обязана услышать отказ."""""
     if (deny := api_guard(request)) is not None:
         return deny
     if (deny := await api_own_appt(appt_id)) is not None:
@@ -528,7 +553,7 @@ async def api_status(request: Request, appt_id: int,
     body = await api_body(request)
     if body is None:
         return msg_json(False, "bad", status=422)
-    return await _done(await _set_status(appt_id, _s(body, "to"), _s(body, "by")),
+    return await _done(await _set_status(appt_id, _s(body, "to"), _s(body, "by"), body.get("hold") is True),
                        _screen(date_q), doctor, field="", f=f, screen=screen)
 
 

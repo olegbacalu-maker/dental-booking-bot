@@ -60,6 +60,9 @@ SNAPSHOT = frozenset((
     "STOCK_TC_MODES", "stock_tc_rows", "stock_tc_services", "stock_tc_put", "stock_tc_replace", "stock_plan_item",
     "stock_plan_finalized", "stock_moves_plan", "stock_plan_marked", "stock_plan_mark", "stock_plan_unmark",
     "stock_plan_consume",
+    # бронь часа с телефона: REZ_DDL шага 16, постановка, отмена и вписывание
+    "REZ_DDL", "HOLD_REFUSALS", "_HOLD_LIVE", "hold_row", "_hold_refusal", "_fill_hold", "add_hold", "cancel_hold",
+    "hold_in_way", "_hold_known", "_insert_hold", "_HOLD_WHY",
     # календари врачей в Google: db/gpush.py + GDOC_DDL шага 15
     "GDOC_DDL", "GDOC_STATUSES", "gdoc_desired", "gdoc_sent_rows", "gdoc_sent_put", "gdoc_sent_off",
     "gdoc_sent_stale", "gdoc_sent_prune", "gdoc_sent_forget",

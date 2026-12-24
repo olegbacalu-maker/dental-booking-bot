@@ -7,7 +7,7 @@ from ... import db
 from ... import engine as eng
 from ...core.labels import FILL_LEGEND
 from ...core.layout import LIVE_STATUSES, STATUS_LABEL, _initials
-from ...core.visits import _doc_hue, photo_url
+from ...core.visits import HOLD_WORD, _doc_hue, photo_url
 from . import day as pday
 
 
@@ -225,7 +225,11 @@ def blocks(rows: list, col_dk: str, base_min: int, cards, colors) -> list[dict]:
             col, of = place[r["id"]] if place else (j, n)
             v.update({"top": round(top, 3), "height": round(height, 3),
                       "col": col, "of": of})
-            if v["kind"] == "note":
+            if hold := v.get("hold"):
+                v["title"] = (f"Rezervat de pe telefon de {hold['by']}, fără pacient. "
+                              "Apăsați pentru a completa pacientul.")
+                v["label"] = f"{HOLD_WORD} · {hold['interval']}"
+            elif v["kind"] == "note":
                 # обе длины — данные: обрезок по мерке браузера при пересохранении через
                 # диалог укоротил бы текст в базе
                 v["title"] = r["service"][:80]

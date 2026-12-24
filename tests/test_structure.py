@@ -301,7 +301,7 @@ _VISIT_BY_ID = {"app/core/book.py:book_visit", "app/modules/patients/routes.py:_
 _PIMPORT = ("app/modules/patients/pimport.py", "app/modules/patients/pimport_api.py")
 _APPT_WRITERS = {"admin_add", "create_appointment", "_book", "_book_locked", "add_visit_for_patient",
                  "add_note", "_insert_note", "set_status", "move_appointment", "_add_appt", "_book_appt",
-                 "_journal_add", "set_appt_room"}
+                 "_journal_add", "set_appt_room", "add_hold", "_insert_hold", "_fill_hold", "cancel_hold"}
 
 # Перенос из Google Calendar пачкой и автоматом (`modules/schedule/gcal_auto.py`).
 _GAUTO = "app/modules/schedule/gcal_auto.py"
@@ -601,6 +601,53 @@ def _imported(node: ast.AST) -> list[str]:
     if isinstance(node, ast.Import):
         return [a.name for a in node.names]
     return []
+
+
+_HOLD_AT = "app/core/visits.py"
+_HOLD_DB = ("app/db/slots.py", "app/db/schedule.py")
+# вызовы, которым бронь обязана не мешать самой себе: (файл, функция, кого зовёт)
+_HOLD_SELF = (("app/db/schedule.py", "create_appointment", "_conflicts"), ("app/db/slots.py", "_book_locked", "_patient_busy"),
+              ("app/db/slots.py", "_book_locked", "_pick_room"))
+
+
+def _hold_answer_bad(src: list) -> list[str]:
+    """`rez_id` читают только is_hold и двери базы: признак «note» без него — заметка стойки."""
+    bad, seen = [], False
+    for rel, tree in src:
+        for fn in _walk(tree):
+            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            words = {n.value for n in _walk(fn) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+            if rel == _HOLD_AT and fn.name == "is_hold":
+                seen = {"source", "note", "rez_id"} <= words
+            elif "rez_id" in words and rel not in _HOLD_DB:
+                bad.append(f"{rel}:{fn.name} решает о брони сам, мимо is_hold")
+    return bad if seen else [*bad, f"{_HOLD_AT}: is_hold не смотрит и source, и rez_id — якорь правила"]
+
+
+def _hold_fill_bad(by_path: dict) -> list[str]:
+    """UPDATE вписывания несёт условие живой брони, а проверки занятости исключают саму бронь."""
+    bad = []
+    slots = by_path.get(_HOLD_DB[0])
+    live = next((n.value.value for n in (slots.body if slots else []) if isinstance(n, ast.Assign)
+                 and any(isinstance(t, ast.Name) and t.id == "_HOLD_LIVE" for t in n.targets)
+                 and isinstance(n.value, ast.Constant)), "")
+    bad += [f"_HOLD_LIVE без условия {w}" for w in ("source = 'note'", "rez_id IS NOT NULL", "status = 'confirmed'")
+            if w not in live]
+    fill = next((n for n in (slots.body if slots else []) if isinstance(n, ast.AsyncFunctionDef)
+                 and n.name == "_fill_hold"), None)
+    if fill is None or not any(isinstance(n, ast.JoinedStr) and "UPDATE appointments" in ast.unparse(n)
+                               and "{_HOLD_LIVE}" in ast.unparse(n) for n in _walk(fill)):
+        bad.append("_fill_hold пишет без условия _HOLD_LIVE")
+    for rel, name, callee in _HOLD_SELF:
+        fn = next((n for n in (by_path[rel].body if rel in by_path else []) if isinstance(n, ast.AsyncFunctionDef)
+                   and n.name == name), None)
+        calls = [n for n in _walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                 and n.func.id == callee] if fn else []
+        if not calls or any(not any(k.arg == "exclude_id" and ast.unparse(k.value) == "hold" for k in n.keywords)
+                            for n in calls):
+            bad.append(f"{rel}:{name} зовёт {callee} без exclude_id=hold — бронь мешает своему же пациенту")
+    return bad
 
 
 def suite(res: Result) -> None:
@@ -3334,6 +3381,10 @@ def suite(res: Result) -> None:
                                    for n in day_tree.body):
         bad.append(f"{_DB_DAY} без add_visit_for_patient — якорь правила пропал")
     res.ok("визит фише по номеру — только через book_visit", not bad, "; ".join(bad))
+    bad = _hold_answer_bad(src)
+    res.ok("бронь ли это, отвечает один is_hold", not bad, "; ".join(bad))
+    bad = _hold_fill_bad(by_path)
+    res.ok("пациента вписывают в бронь под условием и мимо неё самой", not bad, "; ".join(bad))
 
     # Импорт с записями: в журнал — только через book; якоря — проба и запись в импорте, обе
     # функции в core/book.py (список включающий: пропавшее имя иначе выключило бы правило молча).

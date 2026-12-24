@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 
 from ... import engine as eng
+from ...core.visits import HOLD_WORD, hold_fields, is_hold
 
 
 def monday_of(d: date) -> date:
@@ -74,7 +75,8 @@ def _item(r, colors) -> dict:
     hh = r["starts_at"].astimezone(eng.TZ).strftime("%H:%M")
     if is_note(r):
         # чип показывает обрезок, и имя это говорит; полного нет — у недели нет окна правки
-        return {"kind": "note", "time": hh, "text_cut": r["service"][:30]}
+        return {"kind": "note", "time": hh, "text_cut": HOLD_WORD if is_hold(r) else r["service"][:30],
+                **hold_fields(r)}
     bg, bar = colors(r)
     return {"kind": "appt", "id": r["id"], "time": hh,
             "name": r["name"] or "—", "service": r["service"],
