@@ -31,6 +31,7 @@ import test_lab_pages  # noqa: E402
 import test_stock  # noqa: E402
 import test_stock_tc  # noqa: E402
 import test_api  # noqa: E402
+import test_app_key  # noqa: E402
 import test_backup  # noqa: E402
 import test_booking  # noqa: E402
 import test_chair  # noqa: E402
@@ -106,6 +107,8 @@ import test_patient_card  # noqa: E402
 import test_patients_api  # noqa: E402
 import test_appt_pick  # noqa: E402
 import test_tray  # noqa: E402
+import test_hold  # noqa: E402
+import test_cereri  # noqa: E402
 import test_next_visit  # noqa: E402
 import test_late  # noqa: E402
 import test_page_cache  # noqa: E402
@@ -302,6 +305,11 @@ SUITES = [
     ("Ответ ссылкой из SMS: сервер молчит до 20:00 — Detaliat без ссылки; телефон, забор частями",
      test_plink.suite_late),
     ("SMS: пакет не предлагается, файл без renew", test_sms.suite_not_offered),
+    ("Приложение: шифрование — векторы RFC, образцы провода", test_app_key.suite_wire),
+    ("Приложение: шифрование — посылки в обе стороны", test_app_key.suite_cross),
+    ("Приложение: шифрование — отказы", test_app_key.suite_refuse),
+    ("Приложение: ключ клиники — файл, рождение, DPAPI", test_app_key.suite_key),
+    ("Приложение: проверка шифрования в сборке", test_app_key.suite_build),
     ("SMS: экран Setări › SMS, фиша, acord, баннер остатка", test_sms.suite_screen),
     ("SMS: свежие прогноз и час сверки в ответе, год имени", test_sms.suite_screen_fresh),
     ("SMS: галочка «SMS reminder» окна записи — пакет, право, sms_off", test_sms.suite_box),
@@ -602,6 +610,24 @@ SUITES = [
     ("Пациенты: поиск — номер в любом виде, слова, IDNP", test_patients_api.suite_search_forms),
     ("Запись: выбранная фиша — визит по номеру, отказы, права врача", test_appt_pick.suite_book),
     ("Запись: «Recenți» и совпадения номера и имени", test_appt_pick.suite_hints),
+    ("Час без пациента: перенос и возврат заметки стойки", test_hold.suite_note),
+    ("Бронь часа: правила базы, гонки, врач целиком", test_hold.suite_rules),
+    ("Бронь часа: экраны и слова", test_hold.suite_screens),
+    ("Бронь часа: команды журнала", test_hold.suite_commands),
+    ("Бронь часа: шаг схемы 16", test_hold.suite_step),
+    ("Cereri: провод и кривые посылки", test_cereri.suite_wire),
+    ("Cereri: сервер прежнего выпуска", test_cereri.suite_old),
+    ("Cereri: ключ рождается, когда заявки включили", test_cereri.suite_first),
+    ("Cereri: сперва база, потом ответ; обрывы и повторы", test_cereri.suite_order),
+    ("Cereri: кривая посылка соседних не держит", test_cereri.suite_bad),
+    ("Cereri: ключ на другом компьютере и потеря ключа", test_cereri.suite_key),
+    ("Cereri: режим чтения и оплата", test_cereri.suite_readonly),
+    ("Cereri: отметки стойки, гонки, «fals»", test_cereri.suite_marks),
+    ("Cereri: запись визитом", test_cereri.suite_booking),
+    ("Cereri: список, пометки, колокольчик по ролям, 30 дней", test_cereri.suite_list),
+    ("Cereri: стирание и выгрузка пациента, общий номер", test_cereri.suite_erase),
+    ("Cereri: живая программа и тишина при прежнем сервере", test_cereri.suite_live),
+    ("Cereri: шаг схемы 17", test_cereri.suite_step),
     ("Лоток «De mutat»: состояние визитов полки, права врача", test_tray.suite_state),
     ("Лоток «De mutat»: визит держит час, перенос на другой день, копия", test_tray.suite_hold),
     ("Лоток «De mutat»: режим чтения лицензии — видно, но не положить", test_tray.suite_readonly),

@@ -4,7 +4,9 @@ import json
 import pathlib
 import re
 import sqlite3
+import subprocess
 import sys
+import urllib.parse
 from datetime import datetime, timezone
 
 # консоль Windows в cp1251, а названия проверок румынские: без замены печать отчёта падала бы
@@ -13,7 +15,7 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from harness import Client  # noqa: E402
+from harness import Client, _listener_pids  # noqa: E402
 
 WALL, GRACE, PAGES = "wall", "grace", "pages"
 
@@ -36,6 +38,7 @@ def main(base: str, password: str, phase: str = PAGES, data_dir: str = "") -> in
     check("/health отвечает", bool(ver), f"код {r.status}")
 
     _static(c, check)
+    _seal(base, check)
     if phase == WALL:
         _wall(c, check, password, data_dir)
     else:
@@ -46,6 +49,41 @@ def main(base: str, password: str, phase: str = PAGES, data_dir: str = "") -> in
           f"{total} проверок красные)" if bad
           else f"\n   дымовой тест собранной программы{tag}: OK, версия {ver}")
     return 1 if bad else 0
+
+
+def _exe_of(base: str) -> str:
+    """Путь программы, отвечающей по адресу `base`; '' — не нашлась."""
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.QueryFullProcessImageNameW.argtypes = (wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+                                               ctypes.POINTER(wintypes.DWORD))
+    k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    for pid in _listener_pids(urllib.parse.urlsplit(base).port or 80):
+        h = k32.OpenProcess(0x1000, False, pid)         # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            continue
+        try:
+            buf, size = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+            if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+                return buf.value
+        finally:
+            k32.CloseHandle(h)
+    return ""
+
+
+def _seal(base: str, check) -> None:
+    """Шифрование приложения внутри сборки: вторым запуском того же exe. Судит код выхода: консоли у движка может не быть."""
+    exe, code, said = _exe_of(base), None, "exe движка не найден"
+    if exe.lower().endswith("dentpilot-engine.exe"):
+        try:
+            p = subprocess.run([exe, "--check-seal"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               stdin=subprocess.DEVNULL, timeout=60)
+            code, said = p.returncode, (p.stdout + p.stderr)[-400:]
+        except (OSError, subprocess.TimeoutExpired) as e:
+            said = repr(e)
+    check("шифрование приложения работает в сборке", code == 0, f"код {code}: {said}")
 
 
 def _static(c: Client, check) -> None:

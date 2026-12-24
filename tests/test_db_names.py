@@ -30,6 +30,14 @@ SNAPSHOT = frozenset((
     "_APPT_SIG", "_APPT_CHILDREN", "import_appt_mark", "import_appts", "import_appt_ids", "import_appt_drop",
     "import_set_notes", "import_visit_exists",
     "phone_key", "CREATED_EVENT",
+    # заявки пациентов из приложения: db/cereri.py
+    "CERERI_DDL", "CERERE_NOUA", "CERERE_SUNAT", "CERERE_NU_RASPUNDE", "CERERE_PROGRAMAT",
+    "CERERE_REFUZAT", "CERERE_FALS", "CERERE_OPEN", "CERERE_CLOSED", "_CERERE_OPEN_SQL",
+    "_CERERE_ST_SQL", "CERERE_GONE", "CERERI_CLOSE_META", "_CERERE_ID", "_CERERE_COLS", "cerere_add",
+    "cerere_again", "cerere_get", "cereri_rows", "cereri_counts", "cereri_while_closed",
+    "cereri_same_phone", "patients_by_phone_keys", "cerere_set", "cerere_reopen", "cerere_bind",
+    "cereri_owed", "cereri_settled", "cereri_dropped", "cereri_to_block", "cerere_blocked",
+    "cereri_prune", "cerere_name", "cereri_of", "_cereri_forget_sql", "cereri_forget",
     # Вкладка «Google Calendar»: db/gcal.py + GCAL_DDL
     "GCAL_DDL", "GCAL_NEW", "GCAL_MOVED", "GCAL_SKIPPED", "GCAL_UNPARSED", "GCAL_ERASED",
     "GCAL_STATES", "gcal_menu", "gcal_menu_refresh", "gcal_sources", "gcal_source_put",
@@ -60,6 +68,9 @@ SNAPSHOT = frozenset((
     "STOCK_TC_MODES", "stock_tc_rows", "stock_tc_services", "stock_tc_put", "stock_tc_replace", "stock_plan_item",
     "stock_plan_finalized", "stock_moves_plan", "stock_plan_marked", "stock_plan_mark", "stock_plan_unmark",
     "stock_plan_consume",
+    # бронь часа с телефона: REZ_DDL шага 16, постановка, отмена и вписывание
+    "REZ_DDL", "HOLD_REFUSALS", "_HOLD_LIVE", "hold_row", "_hold_refusal", "_fill_hold", "add_hold", "cancel_hold",
+    "doctor_future_hold", "hold_in_way", "_hold_known", "_insert_hold", "_HOLD_WHY",
     # календари врачей в Google: db/gpush.py + GDOC_DDL шага 15
     "GDOC_DDL", "GDOC_STATUSES", "gdoc_desired", "gdoc_sent_rows", "gdoc_sent_put", "gdoc_sent_off",
     "gdoc_sent_stale", "gdoc_sent_prune", "gdoc_sent_forget",

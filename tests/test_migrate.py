@@ -70,6 +70,9 @@ def _base_db(path: pathlib.Path) -> sqlite3.Connection:
     # отправленное в календари врачей — тоже только шагом; его читает сверка вскоре после старта
     for sql in appdb.GDOC_DDL:
         con.execute(sql)
+    # заявки пациентов — тоже только шагом; их читает стирание пациента
+    for sql in appdb.CERERI_DDL:
+        con.execute(sql)
     return con
 
 

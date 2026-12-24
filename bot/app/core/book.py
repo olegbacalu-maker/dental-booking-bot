@@ -106,7 +106,7 @@ async def probe(pid: int | None, doctor_id: str, start: datetime | None, service
 
 async def book_visit(pid: int, doctor_id: str, start: datetime | None, service_id: str, *,
                      minutes: int | None = None, room: str = "", done: bool = False,
-                     comment: str = "") -> Booked:
+                     comment: str = "", hold: int | None = None) -> Booked:
     """Визит фише `pid` (фиша обязана существовать — её находит или заводит зовущий).
 
     `start` — стенное время клиники с поясом (`wall`); `minutes` — длительность, выбранная не
@@ -123,9 +123,9 @@ async def book_visit(pid: int, doctor_id: str, start: datetime | None, service_i
     r = await db.add_visit_for_patient(pid, eng.SERVICES[service_id]["ro"], eng.DOCTORS[doctor_id],
                                        start, doctor_id=doctor_id, service_id=service_id,
                                        duration_min=dur, duration_set=minutes is not None,
-                                       rooms=plan, room=room or None)
+                                       rooms=plan, room=room or None, hold=hold)
     if not isinstance(r, int):
-        return Booked("dup" if r == "dup" else "conflict")
+        return Booked(r or "conflict")
     if comment:
         await db.set_comment(r, comment)
     if eng.is_past_day(start.date()):

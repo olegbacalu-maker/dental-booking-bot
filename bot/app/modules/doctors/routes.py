@@ -256,10 +256,7 @@ async def _save_doctor(dk: str, *, name: str, spec: str = "", room: str = "",
                        auto_color: bool = False, work_from: str = "",
                        work_to: str = "", status: str = "activ",
                        rooms: list | None = None, info: dict | None = None) -> str:
-    """Правила фиши врача (зовёт JSON API). Возвращает код ответа:
-    bad_med / dup_med / last_med / arch_busy / bad_rooms / rooms_busy / save_err /
-    ok_med / ok_med_moved. Часы приходят строками («» = как у клиники). Кабинеты —
-    `_pick_rooms`; при `rooms_busy` в `info` — какие записи и с кем легли бы внахлёст."""
+    """Правила фиши врача → код ответа; часы строками («» = как у клиники), при `rooms_busy` в `info` — записи внахлёст."""
     nm = name.strip()[:60]
     if not nm:
         return "bad_med"
@@ -273,8 +270,9 @@ async def _save_doctor(dk: str, *, name: str, spec: str = "", room: str = "",
     if st == "arhivat":
         # архив = «его больше нет в расписании»; с живыми будущими бронями это
         # тихо оставило бы пациентов без врача — только «в отпуске»
-        if await db.doctor_future_count(dk, eng.DOCTORS[dk], datetime.now(eng.TZ)):
-            return "arch_busy"
+        now = datetime.now(eng.TZ)
+        if await db.doctor_future_count(dk, eng.DOCTORS[dk], now):
+            return "arch_hold" if await db.doctor_future_hold(dk, now) else "arch_busy"
     wf = int(work_from) if work_from.isdecimal() and 0 <= int(work_from) <= 23 else None
     wt = int(work_to) if work_to.isdecimal() and 1 <= int(work_to) <= 24 else None
     if wf is not None and wt is not None and wf >= wt:

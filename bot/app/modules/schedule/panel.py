@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 
 from ... import engine as eng
 from ...core.layout import status_view
+from ...core.visits import HOLD_NAME, hold_fields, is_hold
 
 # класс бейджа приезжает аргументом из `routes._AG_CLS`, рядом с цветами: второй копии здесь не заводить
 
@@ -66,7 +67,24 @@ def agenda(d: date, rows: list, cards: dict | None, colors, ag_cls: dict,
             "in_at": (r["arrived_at"].astimezone(eng.TZ).strftime("%H:%M")
                       if r["status"] == "arrived" and r.get("arrived_at") else ""),
         })
-    return {"count": len(out), "today": d == now.date(), "items": out}
+    # отдельно от визитов: вкладки потока и кресло считают `items` пациентами
+    return {"count": len(out), "today": d == now.date(), "items": out, "holds": _agenda_holds(d, rows, now)}
+
+
+def _agenda_holds(d: date, rows: list, now: datetime) -> list[dict]:
+    """Брони дня без пациента строками повестки, вне её счётчика."""
+    out = []
+    for r in sorted((r for r in rows if r["status"] == "confirmed" and is_hold(r)),
+                    key=lambda r: r["starts_at"]):
+        st = r["starts_at"].astimezone(eng.TZ)
+        end = st + timedelta(minutes=int(r.get("duration_min") or 60))
+        out.append({"id": r["id"], "time": st.strftime("%H:%M"), "end": end.strftime("%H:%M"),
+                    "dur": int(r.get("duration_min") or 60), "name": HOLD_NAME,
+                    "state": agenda_state(d, st, int(r.get("duration_min") or 60), now),
+                    "doctor": r.get("doctor") or "", "doctor_id": r.get("doctor_id") or "",
+                    "start_ms": int(st.timestamp() * 1000), "end_ms": int(end.timestamp() * 1000),
+                    **hold_fields(r)})
+    return out
 
 
 # ---- загрузка кресел -------------------------------------------------------

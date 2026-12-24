@@ -89,6 +89,13 @@ MSG_BANNER = {
                        "alegeți alt medic sau readuceți-l din concediu în Medici"),
     "bad_time": ("err", f"Ora de început se alege din {eng.START_STEP} în "
                         f"{eng.START_STEP} minute (ex. 10:00, 10:05, 10:10)"),
+    "hold_freed": ("ok", "Ora a fost eliberată"),
+    "hold_back": ("ok", "Rezervarea a fost restabilită — ora este din nou ocupată"),
+    "hold_taken": ("err", "Rezervarea are deja pacient: a completat-o între timp altcineva. "
+                          "Nimic nu a fost salvat — reîmprospătați pagina"),
+    "hold_gone": ("err", "Rezervarea a fost eliberată între timp. Nimic nu a fost salvat — "
+                         "pentru a programa pacientul, folosiți „Programare nouă”"),
+    "hold_lost": ("err", "Rezervarea nu a fost restabilită: ora a fost ocupată între timp"),
     "ok_note": ("ok", "Notiță adăugată — ora este blocată"),
     "ok_move": ("ok", "Programare mutată"),
     "ok_move_past": ("warn", "Programare mutată — atenție: este pe o zi trecută. "
@@ -150,6 +157,14 @@ MSG_BANNER = {
     "svc_name": ("err", "Completați denumirea (RO) a serviciului — fără ea nu s-a salvat nimic"),
     # «Rechemări»: отметка обзвона (`/api/recall/mark`) и визит с бумаги
     "ok_recall": ("ok", "Marcaj salvat"),
+    # заявки пациентов из приложения и перевод их приёма на этот компьютер
+    "ok_cerere": ("ok", "Programare adăugată — cererea este închisă"),
+    "cerere_stale": ("err", "Cererea a fost schimbată între timp pe alt calculator. Nimic nu a fost salvat — "
+                            "verificați și marcați din nou."),
+    "cerere_gone": ("err", "Cererea nu mai există — reîmprospătați pagina"),
+    "app_here": ("ok", "Acest calculator primește acum cererile și rezervările. Legați din nou telefoanele."),
+    "app_key_fail": ("err", "Acest calculator nu a putut pregăti cheia pentru cereri. Reporniți programul și "
+                            "încercați din nou; dacă se repetă, scrieți-ne."),
     "bad_recall": ("err", "Marcajul nu a putut fi salvat — verificați data și încercați din nou"),
     "recall_gone": ("err", "Pacientul nu mai este în lista de rechemări — "
                            "reîmprospătați pagina"),
@@ -447,6 +462,8 @@ MSG_BANNER = {
                         "data\\dentpilot.log"),
     "arch_busy": ("err", "Medicul are programări viitoare — mutați-le la alt medic sau "
                          "alegeți «în concediu» în loc de arhivare"),
+    "arch_hold": ("err", "Medicul are ore rezervate de pe telefon — completați pacienții sau "
+                         "eliberați orele, apoi arhivați-l"),
     "last_med": ("err", "Trebuie să rămână cel puțin un medic activ"),
     "ok_anam": ("ok", "Anamneza a fost salvată"),
     "bad_anam": ("err", "Anamneza nu a fost salvată — bifați ce se potrivește "
@@ -853,6 +870,12 @@ def lab_move_text(due: str, nr) -> str:
 def busy_doctor_text(who: str, start: str, end: str) -> str:
     """Отказ «врач занят» с тем, кто занимает (врач с колонкой Control)."""
     return f"Medicul are deja o programare {start}–{end}" + (f" ({who})" if who else "")
+
+
+def hold_busy_text(interval: str) -> str:
+    """Обычная запись на час брони — отказ называет бронь."""
+    return (f"Ora este rezervată de pe telefon ({interval}) — completați pacientul din rezervare "
+            "sau alegeți altă oră")
 
 
 def earlier_moved_text(was: str, by: str, at: str) -> str:
