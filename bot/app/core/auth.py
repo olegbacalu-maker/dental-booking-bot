@@ -105,16 +105,19 @@ PERM_UPDATE = "update"
 # восстановление, сеть, лицензия, учётки и тревога `auth.json` — кто их получил, тот
 # снимает с себя след или выносит картотеку. Врачу — никогда.
 PERM_CLINIC = "clinic"
+# заявки пациентов из приложения: имя, телефон и причина тех, кого ещё нет в журнале; врачу нет
+PERM_CERERI = "cereri"
 
 PERMS = {
     ROLE_DIRECTOR: {PERM_MONEY, PERM_SETTINGS, PERM_USERS, PERM_DOCTORS, PERM_SMS,
                     PERM_SCHEDULE_ALL, PERM_RECALL, PERM_IMPORT, PERM_LABS, PERM_STOCK,
-                    PERM_TEMPLATES, PERM_PRICES, PERM_PLACES, PERM_UPDATE, PERM_CLINIC},
+                    PERM_TEMPLATES, PERM_PRICES, PERM_PLACES, PERM_UPDATE, PERM_CLINIC,
+                    PERM_CERERI},
     # Регистратуре каталог врачей НУЖЕН: отметить отпуск, сузить часы приёма,
     # поправить услуги — операционка стойки, иначе любой чих требует директора.
     # SMS — тоже стойка: согласие пациента спрашивает тот, кто его записывает.
     ROLE_RECEPTIE: {PERM_DOCTORS, PERM_SMS, PERM_SCHEDULE_ALL, PERM_RECALL, PERM_IMPORT,
-                    PERM_LABS, PERM_STOCK, PERM_TEMPLATES, PERM_PRICES, PERM_PLACES},
+                    PERM_LABS, PERM_STOCK, PERM_TEMPLATES, PERM_PRICES, PERM_PLACES, PERM_CERERI},
     # врачу каталога нет: из сети он открывал бы чужие карточки; SMS — дело стойки;
     # журнал — только свои визиты (`schedule_scope`)
     ROLE_MEDIC: set(),

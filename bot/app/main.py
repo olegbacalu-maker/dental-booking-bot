@@ -14,6 +14,7 @@ from .core import dbkey, demo, orders, pdf
 from .core import license as lic
 from .core import backup_loop
 from .core import notices
+from .core import app_loop, cereri
 from .core import plink_loop
 from .core import sms_loop as sms
 from .core.auth import client_is_local, current_user, host_allowed, request_user, set_request_user
@@ -229,6 +230,11 @@ async def startup() -> None:
     plink_loop.attach(apply=schedule_plink.apply, offer=schedule_offer.answer)
     await plink_loop.startup()
     plink_loop.start_async()
+    # Приложение: забор заявок пациентов; сервер без него отвечает 404 — раз в час и молча.
+    cereri.attach()
+    await cereri.startup()
+    await app_loop.startup()
+    app_loop.start_async()
     # Свободное место SMS-ом (Premium): свой таймер волн; без права и галочки проход пуст.
     schedule_offer.start_async()
     # копии картотеки по расписанию (локальная и внешняя раз в сутки); отчёт лаунчера о выполненном

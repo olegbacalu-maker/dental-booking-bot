@@ -13,13 +13,15 @@ from .. import db
 from .. import engine as eng
 from .. import sidecar
 from .. import update as upd
-from . import backup_loop, demo
+from . import backup_loop, cereri, demo
 from . import license as lic
 from . import noutati, noutati_seen
 from . import plink_loop
 from . import sms_loop
 from . import waitlist as cwait
-from .auth import PERM_SCHEDULE_ALL, PERM_SETTINGS, PERM_SMS, PERM_UPDATE, can, client_is_local, schedule_scope
+from .auth import (
+    PERM_CERERI, PERM_SCHEDULE_ALL, PERM_SETTINGS, PERM_SMS, PERM_UPDATE, can, client_is_local, schedule_scope,
+)
 
 log = logging.getLogger("notices")
 
@@ -412,6 +414,7 @@ EVENT_DAYS = timedelta(days=7)            # события держатся не
 READ_KEPT = timedelta(days=120)           # отметка «прочитано» старше — стирается при старте
 OPEN_BACKUP = "/admin/settings/backup"
 OPEN_GCAL = "/admin/google"
+OPEN_CERERI = "/admin/cereri"
 TELL = "Spuneți directorului"
 # Кнопка обновления в строке версии — тому, кому директор дал право обновлять, но не
 # весь экран «Stare sistem». Маршрут в `auth.LOCAL_ONLY`: с другого устройства кнопки нет.
@@ -428,7 +431,7 @@ class Cause:
     `open`, `act`, `at`) или None; `clock` — ИМЯ функции этого модуля для
     `/shell/notices` (пусто — у часов повода нет). `perm` — право из `PERMS`, без
     которого строки нет; None — любой вошедший. `what` — как повод назван в
-    подсказке пустого списка."""
+    подсказке пустого списка; `shown` — False: у клиники такого повода нет вовсе."""
     key: str
     icon: str
     tone: str
@@ -436,6 +439,7 @@ class Cause:
     what: str
     bell: Callable[[datetime], dict | None] | None = None
     clock: str = ""
+    shown: Callable[[], bool] | None = None
 
 
 @dataclass(frozen=True)
@@ -544,6 +548,17 @@ def _gcal_bell(now: datetime) -> dict | None:
             "open": OPEN_GCAL, "act": "Google Calendar", "at": _gcal_state["at"] or _since("gcal:reconnect", now)}
 
 
+def _cereri_bell(now: datetime) -> dict | None:
+    """Новые заявки одной строкой, без имён; `id` — по последней пришедшей: разобранная заявка строку не обновляет."""
+    c = cereri.counts()
+    n, at = c["noua"], c["newest"]
+    if not n or at is None:
+        return None
+    return {"id": f"cerere:{_stamp(at)}", "text": "Sunați pacientul și stabiliți ora.",
+            "title": "Cerere nouă de programare" if n == 1 else f"Cereri noi de programare: {n}",
+            "open": OPEN_CERERI, "act": "Deschide Cereri", "at": at}
+
+
 _WD = ("luni", "marți", "miercuri", "joi", "vineri", "sâmbătă", "duminică")
 
 
@@ -569,6 +584,7 @@ CAUSES = (
     Cause("test", "check", "", None, "", None, "test_item"),
     Cause("backup", "save", WARN, PERM_SETTINGS, "copiile de rezervă", _backup_bell),
     Cause("gcal", "cal", WARN, PERM_SCHEDULE_ALL, "Google Calendar", _gcal_bell),
+    Cause("cerere", "phone", BRAND, PERM_CERERI, "cererile de programare", _cereri_bell, shown=cereri.shown),
 )
 
 EVENTS = (
@@ -604,6 +620,10 @@ async def refresh(now: datetime | None = None) -> None:
             _events[ev.key] = await ev.fetch(at - EVENT_DAYS)
         except Exception as e:  # noqa: BLE001 — колокольчик программу не роняет
             log.warning("колокольчик: %s не прочитан: %r", ev.key, e)
+    try:
+        await cereri.refresh()
+    except Exception as e:  # noqa: BLE001
+        log.warning("колокольчик: заявки не прочитаны: %s", type(e).__name__)
     view, state = _gcal["view"], _gcal_state["state"]
     if view is not None:
         try:
@@ -645,7 +665,7 @@ def bell(me: dict | None, now: datetime | None = None, *, local: bool = True) ->
     read = db.notice_reads(str(me.get("id") or ""))
     rows, what = [], []
     for c, it in found:
-        if c.perm is not None and not can(me, c.perm):
+        if (c.perm is not None and not can(me, c.perm)) or (c.shown is not None and not c.shown()):
             continue
         what.append(c.what)
         if it is None:
