@@ -31,6 +31,8 @@ SNAPSHOT = frozenset((
     "import_set_notes", "import_visit_exists",
     "phone_key", "CREATED_EVENT",
     # заявки пациентов из приложения: db/cereri.py
+    "APP_PHONES_DDL", "_APP_PHONE_COLS", "app_phone_add", "app_phone_get", "app_phone_rows", "app_phone_off", "app_phone_told",
+    "app_phone_ok", "app_phone_used", "app_phones_prune",
     "CERERI_DDL", "CERERE_NOUA", "CERERE_SUNAT", "CERERE_NU_RASPUNDE", "CERERE_PROGRAMAT",
     "CERERE_REFUZAT", "CERERE_FALS", "CERERE_OPEN", "CERERE_CLOSED", "_CERERE_OPEN_SQL",
     "_CERERE_ST_SQL", "CERERE_GONE", "CERERI_CLOSE_META", "_CERERE_ID", "_CERERE_COLS", "cerere_add",

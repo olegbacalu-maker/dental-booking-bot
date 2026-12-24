@@ -53,7 +53,7 @@ REACT_SCREENS = frozenset({"cereri", "recall", "schedule_places", "settings_clin
                            "settings_hours", "settings_services", "settings_templates",
                            "settings_theme",
                            "settings_security", "settings_backup",
-                           "settings_crypt", "settings_system", "settings_sms", "stats",
+                           "settings_crypt", "settings_system", "settings_sms", "settings_phones", "stats",
                            "patients_search", "patient_card", "visit", "odontogram",
                            "perio", "schedule_week", "schedule_all",
                            "schedule_doctor",

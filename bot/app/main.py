@@ -14,7 +14,7 @@ from .core import dbkey, demo, orders, pdf
 from .core import license as lic
 from .core import backup_loop
 from .core import notices
-from .core import app_loop, cereri
+from .core import app_loop, app_phones, cereri
 from .core import plink_loop
 from .core import sms_loop as sms
 from .core.auth import client_is_local, current_user, host_allowed, request_user, set_request_user
@@ -44,6 +44,7 @@ from .modules.schedule import plink as schedule_plink
 from .modules.schedule import routes as schedule
 from .modules.settings import api as settings_api
 from .modules.settings import lan as settings_lan
+from .modules.settings import phones as settings_phones
 from .modules.settings import routes as settings
 from .modules.stats import api as stats_api
 from .modules.stats import routes as stats
@@ -78,6 +79,7 @@ app.include_router(doctors.router)
 app.include_router(doctors_api.router)    # JSON API раздела
 app.include_router(settings.router)
 app.include_router(settings_api.router)   # JSON API раздела
+app.include_router(settings_phones.router)
 app.include_router(stats.router)
 app.include_router(stats_api.router)      # JSON API раздела
 app.include_router(recall.router)         # «Rechemări»: экран списка отзыва
@@ -237,6 +239,8 @@ async def startup() -> None:
     # Приложение: забор заявок пациентов; сервер без него отвечает 404 — раз в час и молча.
     cereri.attach()
     await cereri.startup()
+    app_phones.attach()
+    await app_phones.startup()
     await app_loop.startup()
     app_loop.start_async()
     # Свободное место SMS-ом (Premium): свой таймер волн; без права и галочки проход пуст.

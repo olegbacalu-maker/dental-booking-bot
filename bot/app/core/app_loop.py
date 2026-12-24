@@ -53,6 +53,10 @@ class Hook:
     owed: Callable[[], Awaitable[list[dict]]] | None = None
     settled: Callable[[list[dict], set], Awaitable[None]] | None = None
     work: Callable[[Link], Awaitable[None]] | None = None
+    # ответ каждого удачного забора — и до рождения ключа, когда `work` не зовётся
+    seen: Callable[[dict], Awaitable[None]] | None = None
+    # пауза короче обычной, пока крючку есть чего ждать; None — обычная
+    pace: Callable[[], float | None] | None = None
     # идёт и без связи, и в режиме чтения
     tidy: Callable[[], Awaitable[None]] | None = None
 
@@ -129,6 +133,25 @@ async def _born(state: str) -> app_key.ClinicKey | None:
     return key
 
 
+async def ready() -> tuple[Link | None, str]:
+    """Связь для подключения телефона: (связь, "") или (None, код отказа). Ключа клиники ещё нет — рождается здесь."""
+    async with _lock:
+        t = target()
+        if t is None:
+            return None, lic.READONLY_CODE
+        try:
+            state, key = await asyncio.to_thread(app_key.read)
+        except OSError:
+            return None, "app_key_fail"
+        key = key or await _born(state)
+        if key is None:
+            return None, "app_key_fail"
+        outcome = await _announce(t, key)
+        if outcome != wire.OK:
+            return None, "app_elsewhere" if outcome == ELSEWHERE else "license_request_offline"
+        return Link(t[0], t[1], t[2], key, {}), ""
+
+
 async def take_over(actor: str) -> str:
     """Директор перевёл приём на этот компьютер: код ответа для экрана. Другой двери с `take_over` нет."""
     async with _lock:
@@ -174,13 +197,19 @@ async def _items(items: list[dict], odd: list[dict], link: Link) -> list[dict]:
     return out
 
 
-async def _work(link: Link) -> None:
+async def _each(part: str, *args) -> None:
+    """Позвать часть `part` каждого крючка; сломанный один не останавливает остальные."""
     for name, hook in _hooks.items():
-        if hook.work is not None:
+        fn = getattr(hook, part)
+        if fn is not None:
             try:
-                await hook.work(link)
+                await fn(*args)
             except Exception as e:  # noqa: BLE001
                 log.warning("app: %s failed: %s", wire.word(name), type(e).__name__)
+
+
+async def _work(link: Link) -> None:
+    await _each("work", link)
 
 
 async def _answers(direct: list[dict], link: Link) -> set:
@@ -223,6 +252,7 @@ async def _pass() -> tuple[str, float]:
         _run["elsewhere"] = False
         if body["cereri"] is not None:
             await _seen_put(body["cereri"])
+        await _each("seen", body)
         if key is None:
             # без ключа сервер посылок не даёт: ключ нужен, когда заявки включили или телефоны ждут новый
             if not (_seen["on"] or (state != app_key.ABSENT and body["phones"])):
@@ -245,9 +275,7 @@ async def _pass() -> tuple[str, float]:
 async def tick() -> str:
     """Уборка и проход; исход пишется в лог, только когда сменился, а сервер без приложения — молча."""
     async with _lock:
-        for hook in _hooks.values():
-            if hook.tidy is not None:
-                await hook.tidy()
+        await _each("tidy")
         outcome, _run["wait"] = await _pass()
         if outcome != _run["outcome"]:
             if outcome not in (NONE, wire.ABSENT):
@@ -311,7 +339,9 @@ def _pause() -> float:
         s = float(os.environ.get(TICK_ENV, "") or 0)
     except ValueError:
         s = 0
-    return s if s > 0 else _run["wait"]
+    if s > 0:
+        return s
+    return min([_run["wait"]] + [p for h in _hooks.values() if h.pace is not None and (p := h.pace()) is not None])
 
 
 async def _loop() -> None:

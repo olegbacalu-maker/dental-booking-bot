@@ -36,6 +36,7 @@ export const ROUTES = [
   { path: "/admin/settings/sms", screen: "settings_sms" },
   { path: "/admin/settings/stoc", screen: "settings_stock" },
   { path: "/admin/settings/system", screen: "settings_system" },
+  { path: "/admin/settings/telefoane", screen: "settings_phones" },
   { path: "/admin/settings/templates", screen: "settings_templates" },
   { path: "/admin/settings/theme", screen: "settings_theme" },
   { path: "/admin/visit/:appt_id", screen: "visit" },

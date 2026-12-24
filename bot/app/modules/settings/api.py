@@ -21,7 +21,7 @@ from ...core import sms_plan as splan
 from ...core import doctor_groups as dgroups
 from ...core import plan_tpl as ptpl
 from ...core import prices
-from ...core import clinic_log
+from ...core import app_phones, clinic_log
 from ...core import tarife as ctarife
 from ...core import visit_tpl as vtpl
 from ...core import waitlist as cwait
@@ -914,6 +914,7 @@ async def api_user_save(request: Request):
     for u in all_users():
         if u["id"] == s("uid").strip().lower() or u["id"] not in before:
             await _log_access(clinic_log.user_lines(before.get(u["id"]), u, pin))
+    await app_phones.swept()
     resp = msg_json(True, code, data={**await _security_data(request), "me": me})
     if pin and me and me == s("uid").strip().lower():
         return _set_auth_cookie(resp, find_user(me))
@@ -961,6 +962,7 @@ async def api_user_delete(request: Request, uid: str):
     if code != "ok_user_del":
         return msg_json(False, code, status=_USER_HTTP.get(code, 422))
     await _log_access(clinic_log.user_lines(gone, None))
+    await app_phones.swept()
     return msg_json(True, code, data=await _security_data(request))
 
 

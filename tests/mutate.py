@@ -1350,6 +1350,37 @@ MUTATIONS = [
      ("(request_user() or {}).get(\"name\", \"\")", "str(b.get(\"by\") or \"\")")),
     ("заявку подписывает вошедший", "app/modules/schedule/api.py",
      ("appt_id, (request_user() or {}).get(\"name\", \"\")", "appt_id, _s(body, \"by\")")),
+    # телефоны для броней
+    ("код, числа и ключи не выходят в лог", "app/core/app_phones.py", ('log.warning("phones: link stopped: %s", why)', 'log.warning("phones: %s", p.code)')),
+    ("код, числа и ключи не выходят в лог", "app/core/app_phones.py", ("@dataclass(repr=False)", "@dataclass")),
+    ("код, числа и ключи не выходят в лог", "app/core/app_phones.py", ('_drop(p, REFUSED, "step")', "_drop(p, REFUSED, p.pk)")),
+    ("код, числа и ключи не выходят в лог", "app/modules/settings/phones.py", "\ndef _mut(b):\n    print(b)\n"),
+    ("своё число одно и после обязательства", "app/core/app_phones.py",
+     ("if p.state == SENT and not p.nc_sent:", "if not p.nc_sent:")),
+    ("своё число одно и после обязательства", "app/core/app_phones.py",
+     ("p.nc = p.nc or secrets.token_bytes(NONCE)", "p.nc = secrets.token_bytes(NONCE)")),
+    ("своё число одно и после обязательства", "app/core/app_phones.py",
+     ("not hmac.compare_digest(commitment(p.lid, p.clinic_pk, p.pk, raw), p.com)", "not p.com")),
+    ("своё число одно и после обязательства", "app/core/app_phones.py",
+     "\nasync def _mut(link):\n    await db.app_phone_add('t', uid='', role='', name='', pk='', kid='', label='', by='')\n"),
+    ("своё число одно и после обязательства", "app/core/app_phones.py", "\ndef _mut(p, got):\n    p.pk = got['pk']\n"),
+    ("таблицу телефонов пишет db/app_phones.py", "app/db/app_phones.py", ("ON CONFLICT(id) DO NOTHING", "ON CONFLICT(id) DO UPDATE SET pk = excluded.pk")),
+    ("таблицу телефонов пишет db/app_phones.py", "app/db/app_phones.py",
+     "\nasync def _mut(i, k):\n    await _execute('UPDATE app_phones SET pk = ? WHERE id = ?', k, i)\n"),
+    ("таблицу телефонов пишет db/app_phones.py", "app/db/erasure.py", "\nasync def _mut():\n    await _execute('DELETE FROM app_phones')\n"),
+    ("таблицу телефонов пишет db/app_phones.py", "app/core/cereri.py", "\nasync def _mut(i):\n    await db.app_phone_off(i)\n"),
+    ("бронь с телефона — никогда не у врача", "app/core/auth.py", ("ROLE_MEDIC: set(),", "ROLE_MEDIC: {PERM_REZ},")),
+    ("бронь с телефона — никогда не у врача", "app/core/auth.py",
+     ("REZ_RECEPTIE: frozenset({ROLE_RECEPTIE})}", "REZ_RECEPTIE: frozenset({ROLE_RECEPTIE, ROLE_MEDIC})}")),
+    ("бронь с телефона — никогда не у врача", "app/core/auth.py", ("(UPD_KEY, CLINIC_KEY, REZ_KEY)", "(UPD_KEY, CLINIC_KEY)")),
+    ("каждый адрес — директору", "app/modules/settings/phones.py",
+     ('    if (deny := _closed(request)) is not None:\n        return deny\n    return msg_json(True, data=await _data(request))',
+      "    return msg_json(True, data=await _data(request))")),
+    ("каждый адрес — директору", "app/modules/settings/phones.py",
+     ('    if (deny := local_only(request, words="phone_local")) is not None:\n        return deny\n    if (deny := _closed(request)) is not None:\n'
+      '        return deny\n    code = await app_phones.remove', "    if (deny := _closed(request)) is not None:\n        return deny\n"
+      "    code = await app_phones.remove")),
+    ("каждый адрес — директору", "app/modules/settings/phones.py", ('"/api/settings/phones/rez-by"', '"/api/settings/telefoane/rez-by"')),
 ]
 
 # Законные правки, формат MUTATIONS: правило обязано остаться зелёным — красное на ровном
