@@ -8,10 +8,11 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from . import auth, db, download, emailconf, payments, plink, plink_page, robots, trial, views, web
+from . import auth, db, download, emailconf, payments, plink, plink_page, proba_page, robots, trial, views, web
 
 log = logging.getLogger("cloud")
 router = APIRouter()
+router.include_router(proba_page.router)
 
 
 @router.get("/robots.txt")
