@@ -14,7 +14,8 @@ from harness import CLOUD, Client, Result, Server
 
 sys.path.insert(0, str(CLOUD))
 from app import archive, catalog, db, terms, views  # noqa: E402
-from test_branches import BANK_ENV, DIRECTOR, MAIN, _add, _enter, _register, _sql  # noqa: E402
+from test_branches import BANK_ENV, DIRECTOR, MAIN, _add, _enter, _register, _sql, _token_of  # noqa: E402
+from test_contlink import _link, _open  # noqa: E402
 
 ENV = {**BANK_ENV, "DP_TRIAL_MODE": "auto"}
 NOW = datetime(2026, 12, 24, 10, 0, tzinfo=timezone.utc)
@@ -346,8 +347,9 @@ def suite_foreign(res: Result) -> None:
         other = _sql(s, "SELECT id FROM clinics WHERE name='Alta Clinica'")[0][0]
         a.post("/cont/fisa", **FORM)
         r = b.post(f"/cont/fisa?c={main}", **{**FORM, "name": "Hack"})
-        res.check("чужую карточку не изменить", (r.status, _sql(s, "SELECT clinic_id, name FROM clinic_cards")),
-                  (303, [(main, FORM["name"])]))
+        res.check("чужую карточку не изменить: отказ словами, запись прежняя",
+                  (r.status, _msg(r), _sql(s, "SELECT clinic_id, name FROM clinic_cards")),
+                  (303, "pick_clinic", [(main, FORM["name"])]))
         res.ok("чужую карточку не увидеть", FORM["way"] not in b.get(f"/cont?c={main}").body)
         _add(a, main)
         branch = _sql(s, "SELECT id FROM clinics WHERE name='Zambet Botanica'")[0][0]
@@ -359,6 +361,13 @@ def suite_foreign(res: Result) -> None:
                   (sorted(_sql(s, "SELECT clinic_id, name FROM clinic_cards")),
                    len(set(_sql(s, "SELECT code FROM card_codes"))), other in {x[0] for x in _sql(s, "SELECT clinic_id FROM card_codes")}),
                   (sorted([(main, FORM["name"]), (branch, "Botanica Dent")]), 2, False))
+        button = Client(s.url)
+        _open(button, _link(Client(s.url), _token_of(s, branch))[1])
+        r = button.post(f"/cont/fisa?c={main}", **{**FORM, "name": "Hack"})
+        own = button.post("/cont/fisa", **{**FORM, "name": "Botanica Nou"})
+        res.check("вход кнопкой программы филиала: карточка главной — отказ, своя сохраняется",
+                  (_msg(r), _msg(own), sorted(_sql(s, "SELECT clinic_id, name FROM clinic_cards"))),
+                  ("pick_clinic", catalog.SAVED, sorted([(main, FORM["name"]), (branch, "Botanica Nou")])))
         res.ok("форма филиала ведёт к филиалу", f"action='/cont/fisa?c={branch}'" in a.get(f"/cont?c={branch}").body)
 
 
