@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LiveResult } from '../../services/live'
-import { useCereriMenu } from '../cereri/live'
+import { cereriMenu, useCereriMenu } from '../cereri/live'
 import type { NoticeItem, NoticeList } from './notices'
 
 /* Колокольчик в шапке: число без сдвига соседей, панель — снимок открытия, новая строка
@@ -88,6 +88,17 @@ describe('колокольчик: пункт «Cereri»', () => {
     expect(seen).toEqual(['?', 2, null])
     bellTree.unmount()
     expect(seen).toEqual(['?', 2, null, '?'])
+  })
+
+  it('ответ, пришедший после выхода, пункта не возвращает', async () => {
+    let answer: (r: LiveResult<NoticeList>) => void = () => undefined
+    poll.mockReturnValue(new Promise((ok) => { answer = ok }))
+    const bellTree = mount()
+    bellTree.unmount()
+    const item = { key: 'cer', href: '/admin/cereri', icon: 'nav-cer', label: 'Cereri', count: 2 }
+    answer(fresh({ ...list([]), cereri: { item, stamp: 's1' } }))
+    await flush()
+    expect(cereriMenu()).toBeUndefined()
   })
 })
 

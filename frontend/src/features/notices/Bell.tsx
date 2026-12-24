@@ -49,6 +49,7 @@ export function Bell({ initial, tz }: Props) {
   const [shown, setShown] = useState<NoticeList | null>(null)
   const tag = useRef('')
   const busy = useRef(false)
+  const gone = useRef(false)
   const btn = useRef<HTMLButtonElement>(null)
   const pop = useRef<HTMLDivElement>(null)
   const isOpen = useRef(false)
@@ -58,6 +59,8 @@ export function Bell({ initial, tz }: Props) {
     busy.current = true
     try {
       const r = await pollNotices(tag.current)
+      // человек уже вышел: его пункт меню не должен достаться следующему
+      if (gone.current) return
       if (r.kind === 'ok' && r.poll.fresh && r.poll.data) {
         const d = r.poll.data
         tag.current = r.poll.tag
@@ -85,7 +88,10 @@ export function Bell({ initial, tz }: Props) {
   }, [poll])
 
   /* следующему вошедшему пункт скажет его документ, а не опрос прежнего */
-  useEffect(() => () => setCereriMenu(undefined), [])
+  useEffect(() => {
+    gone.current = false
+    return () => { gone.current = true; setCereriMenu(undefined) }
+  }, [])
 
   const close = useCallback(() => { isOpen.current = false; setOpen(false) }, [])
   const toggle = () => {

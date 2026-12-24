@@ -162,11 +162,13 @@ function NewApptWindow({ open, person, cid, onClose, onDone, onBooked, onStale, 
   }
   const c = req.cerere
   const one = c.in_fisa.length === 1 ? c.in_fisa[0] : undefined
+  /* номер дела — тот, что в списке заявок: без своего номера фишу называет её id */
+  const people = req.people.map((p) => ({ ...p, file_no: c.in_fisa.find((x) => x.id === p.id)?.file_no ?? p.file_no }))
   const want = [dayShort(c.zi), c.parte_text && c.ore ? `${c.parte_text} (${c.ore})` : c.parte_text].filter(Boolean).join(' · ')
   return <AddDialog open={open} form={got.form} date={got.date} of="" busy={busy} onClose={onClose} onAdd={add}
                     preset={{ ...req.preset, name: c.nume, phone: c.tel }}
                     person={one?.same && !one.archived ? req.people[0] : undefined}
-                    people={one ? undefined : req.people}
+                    people={one ? undefined : people}
                     band={want ? `${T.req} ${want}` : undefined}
                     about={one ? T.reqFile(one.name, one.file_no) : undefined} foot={T.reqFoot} />
 }

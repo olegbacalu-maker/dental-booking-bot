@@ -4459,6 +4459,10 @@ dialog.rg-dlg.wide.gcb-dlg { width: min(860px, calc(100vw - 48px)); }
   .dp-react-root .rc-menu { right: auto; left: 0; }
   .dp-react-root .rc-row.cer-row { grid-template-columns: 1fr; }
 }
+@media (min-width: 761px) and (max-width: 1040px) {
+  .dp-react-root .rc-row.cer-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dp-react-root .cer-row .rc-acts { grid-column: 1 / -1; }
+}
 
 /* ---- Прикус в 3D: плашка на сцене при «Ocluzie» (запись строкой сервера, ключ цветов обводки, «Editează») ----
    Сплошная, без размытия (test_structure); на узкой сцене плашка уже и строка записи в одну линию — не наезжает на зум. */

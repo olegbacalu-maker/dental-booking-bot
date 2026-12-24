@@ -300,7 +300,7 @@ describe('запись из заявки', () => {
     expect(body()).not.toHaveProperty('pid')
     cleanup()
     win = { ...win, cerere: row({ in_fisa: [ION, { ...ION, id: 8, file_no: '143', same: false }] }),
-      people: [PICK, { ...PICK, id: 8, name: 'Fiu Cerere', file_no: '143' }] }
+      people: [PICK, { ...PICK, id: 8, name: 'Fiu Cerere', file_no: '' }] }
     const two = await book()
     expect(two.querySelector('.dp-addperson.on')).toBeNull()
     fireEvent.click(within(two).getByRole('button', { name: /Fiu Cerere · dosar 143/, hidden: true }))
