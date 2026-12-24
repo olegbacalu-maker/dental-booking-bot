@@ -163,7 +163,14 @@ def _kinds(raw) -> list[str] | None:
     return [k for k in KINDS if k in raw]
 
 
-def put_key(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dict, now: datetime) -> tuple[int, dict]:
+def _elsewhere(cereri: dict) -> tuple[int, dict]:
+    """Ключ на другом компьютере: по `cereri` этот узнаёт, что раздел открыт, и предлагает принимать заявки у себя."""
+    http, data = answer("key_elsewhere")
+    return http, {**data, "cereri": cereri}
+
+
+def put_key(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dict, now: datetime,
+            cereri: dict) -> tuple[int, dict]:
     """Ключ клиники живёт на одном компьютере; переезд — только по `take_over`."""
     if _off(clinic):
         return answer("revoked")
@@ -173,7 +180,7 @@ def put_key(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dic
     cid = clinic["id"]
     old = con.execute("SELECT * FROM app_keys WHERE clinic_id=?", (cid,)).fetchone()
     if old is not None and old["kid"] != kid and old["device"] != device and body.get("take_over") is not True:
-        return answer("key_elsewhere")
+        return _elsewhere(cereri)
     if old is not None and old["device"] != device:
         db.audit(con, "program", KEY_MOVED, cid, f"{old['device'] or '—'} → {device or '—'}")
     if old is None or (old["kid"], old["kinds"], old["device"]) != (kid, " ".join(kinds), device):
@@ -197,9 +204,7 @@ def take(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dict, 
     cid = clinic["id"]
     key = con.execute("SELECT * FROM app_keys WHERE clinic_id=?", (cid,)).fetchone()
     if key is not None and key["kid"] != kid and key["device"] != device:
-        # по этому полю новый компьютер узнаёт, что раздел открыт, и предлагает принимать заявки у себя
-        http, data = answer("key_elsewhere")
-        return http, {**data, "cereri": cereri}
+        return _elsewhere(cereri)
     if kid and (key is None or key["kid"] != kid):
         return answer("bad_key")            # сервер этого ключа не знает: программа объявит его снова
     rows = []

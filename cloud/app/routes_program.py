@@ -357,7 +357,8 @@ async def _app(request: Request, act) -> Response:
 @router.post("/v1/app/key")
 async def app_key(request: Request) -> Response:
     """{kid, pk, kinds, take_over} → {lost}: сколько заявок осталось под прежним ключом."""
-    return await _app(request, plicuri.put_key)
+    return await _app(request, lambda con, c, device, body, now: plicuri.put_key(con, c, device, body, now,
+                                                                                 cereri.mode(con, c, now)))
 
 
 @router.post("/v1/app/take")

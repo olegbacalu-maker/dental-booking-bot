@@ -21,7 +21,7 @@ WIRE = json.loads((ROOT / "tests" / "fixtures" / "app_wire.json").read_text(enco
 K1, K2 = WIRE["keys"]["clinic"], WIRE["keys"]["clinic2"]
 ENC = K2["pk"]                  # любая точка кривой годится как эфемерный ключ
 CT = base64.urlsafe_b64encode(b"\x07" * 528).rstrip(b"=").decode()
-PC1, PC2 = "a" * 32, "b" * 32
+PC1, PC2 = "d_" + "a" * 12, "d_" + "b" * 12
 IP = "203.0.113.7"
 TRACE = ("Ana Exemplu", "+37300000081", "durere")
 KINDS = ["cerere", "rezervare"]
@@ -37,7 +37,7 @@ def _ready(con, cid: str = "c1", key: dict = K1, on: int = 1):
     catalog.save(con, cid, _fields(), True, "a@x.md")
     con.execute("UPDATE clinic_cards SET review='ok', cereri_on=? WHERE clinic_id=?", (on, cid))
     if key:
-        plicuri.put_key(con, _row(con, cid), PC1, {"kid": key["kid"], "pk": key["pk"], "kinds": KINDS}, NOW)
+        plicuri.put_key(con, _row(con, cid), PC1, {"kid": key["kid"], "pk": key["pk"], "kinds": KINDS}, NOW, {})
     return catalog.code(con, cid)
 
 
@@ -128,16 +128,17 @@ def suite_program(res: Result) -> None:
         code = _ready(con)
         c1 = _row(con)
         key1, key2 = ({"kid": k["kid"], "pk": k["pk"], "kinds": KINDS} for k in (K1, K2))
-        res.check("тот же ключ снова — ничего не потеряно", plicuri.put_key(con, c1, PC1, key1, NOW), (200, {"ok": True, "lost": 0}))
+        res.check("тот же ключ снова — ничего не потеряно", plicuri.put_key(con, c1, PC1, key1, NOW, {}), (200, {"ok": True, "lost": 0}))
         res.check("другой компьютер со своим ключом без «перенести» — отказ",
-                  plicuri.put_key(con, c1, PC2, key2, NOW)[1].get("code"), "key_elsewhere")
+                  plicuri.put_key(con, c1, PC2, key2, NOW, {})[1].get("code"), "key_elsewhere")
         res.check("забор с другого компьютера чужим ключом и без ключа — отказ",
                   [plicuri.take(con, c1, PC2, {"kid": k, "kinds": KINDS}, NOW, {})[1].get("code") for k in (K2["kid"], "")],
                   ["key_elsewhere"] * 2)
         mode = {"visible": True, "on": True}
-        res.check("этот отказ говорит, открыт ли раздел, и ничего больше",
-                  plicuri.take(con, c1, PC2, {"kid": "", "kinds": KINDS}, NOW, mode),
-                  (409, {"ok": False, "code": "key_elsewhere", "text": plicuri.CODES["key_elsewhere"][1], "cereri": mode}))
+        refusal = (409, {"ok": False, "code": "key_elsewhere", "text": plicuri.CODES["key_elsewhere"][1], "cereri": mode})
+        res.check("отказ забора говорит, открыт ли раздел, и ничего больше",
+                  plicuri.take(con, c1, PC2, {"kid": "", "kinds": KINDS}, NOW, mode), refusal)
+        res.check("отказ ключа говорит то же, что отказ забора", plicuri.put_key(con, c1, PC2, key2, NOW, mode), refusal)
         res.check("тот же компьютер, номер ключа серверу незнаком — объявить снова", _take(con, kid=K2["kid"])["code"], "bad_key")
         _send(con, _body(code, 1))
         _send(con, _body(code, 2, by=2))
@@ -159,16 +160,16 @@ def suite_program(res: Result) -> None:
                {"items": [{"id": _id(1), "st": "open"}] * 51}]
         res.check("ответ с чужим словом, номером или длиннее предела — весь мимо",
                   [plicuri.answers(con, c1, b, NOW)[1]["code"] for b in bad], ["bad_json"] * 4)
-        moved = plicuri.put_key(con, c1, PC2, {**key2, "take_over": True}, NOW)
+        moved = plicuri.put_key(con, c1, PC2, {**key2, "take_over": True}, NOW, {})
         res.check("переезд: ждавшая под прежним ключом заявка — «не прочитать», прочитанная цела",
                   (moved[1], _st(con, 1, NOW), _st(con, 2, NOW)), ({"ok": True, "lost": 1}, "open", "unread"))
         res.check("прежний компьютер после переезда — отказ, пока не решит человек",
-                  (_take(con)["code"], plicuri.put_key(con, c1, PC1, key1, NOW)[1]["code"]), ("key_elsewhere", "key_elsewhere"))
+                  (_take(con)["code"], plicuri.put_key(con, c1, PC1, key1, NOW, {})[1]["code"]), ("key_elsewhere", "key_elsewhere"))
         res.check("переезд виден в журнале", con.execute("SELECT count(*) FROM audit WHERE what='app_key'").fetchone()[0], 1)
         con.execute("UPDATE clinics SET archived_at='2026-12-01T00:00:00Z' WHERE id='c1'")
         arch = _row(con)
         res.check("архивная клиника: ни ключа, ни забора",
-                  [plicuri.put_key(con, arch, PC2, key2, NOW)[1]["code"],
+                  [plicuri.put_key(con, arch, PC2, key2, NOW, {})[1]["code"],
                    plicuri.take(con, arch, PC2, {"kid": "", "kinds": KINDS}, NOW, {})[1]["code"]], ["revoked"] * 2)
     with _mem() as con, _on():
         code = _ready(con)
@@ -382,6 +383,11 @@ def suite_server(res: Result) -> None:
                   [_post(anon, "/v1/app/take", {}, h)[0] for h in ({}, _prog(token="nu"))], [401, 401])
         res.check("программа объявила ключ", _post(anon, "/v1/app/key", {"kid": K1["kid"], "pk": K1["pk"], "kinds": KINDS}, _prog()),
                   (200, {"ok": True, "lost": 0}))
+        res.check("другой компьютер узнаёт об открытом разделе из любого отказа",
+                  [(st, d["code"], d.get("cereri")) for st, d in (
+                      _post(anon, f"/v1/app/{op}", {"kid": kid, "pk": K2["pk"], "kinds": KINDS}, _prog(device=PC2))
+                      for op, kid in (("key", K2["kid"]), ("take", "")))],
+                  [(409, "key_elsewhere", {"visible": True, "on": True})] * 2)
         r = anon.get("/app/cerere/abcdef?s=qr")
         body = next(n for n in _Tree(r.body).all if n[0] == "body")[1]
         res.check("страница: адресат шифровки и источник", (body["data-clinic"], body["data-kid"], body["data-pk"], body["data-src"]),
