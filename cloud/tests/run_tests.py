@@ -17,6 +17,7 @@ import test_ads  # noqa: E402
 import test_branches  # noqa: E402
 import test_admin  # noqa: E402
 import test_archive  # noqa: E402
+import test_catalog  # noqa: E402
 import test_clinics  # noqa: E402
 import test_contlink  # noqa: E402
 import test_contract  # noqa: E402
@@ -104,6 +105,14 @@ SUITES = [
     ("Сервер: клиники", test_clinics.suite),
     ("Сервер: карточка клиники — обзор и вкладки", test_clinics.suite_tabs),
     ("Сервер: разделы меню — вкладки, фильтры, счётчики шапки", test_clinics.suite_menu),
+    ("Каталог: шаг 29, код клиники, удаление клиники с карточкой", test_catalog.suite_schema),
+    ("Каталог: поля карточки — длины, телефон, часы, списки, адрес карты", test_catalog.suite_clean),
+    ("Каталог: почему карточка не видна — каждая причина и порядок", test_catalog.suite_hidden),
+    ("Каталог: одобрение, возврат, правка после одобрения", test_catalog.suite_review),
+    ("Каталог: карточка в кабинете и вкладка админки", test_catalog.suite_cabinet),
+    ("Каталог: чужая клиника и филиал", test_catalog.suite_foreign),
+    ("Каталог: раздел выключен — страницы прежние, запросы 404", test_catalog.suite_off),
+    ("Каталог: тексты и предпросмотр", test_catalog.suite_texts),
     ("Журнал словами: у каждого кода сервера есть слово и раздел", test_clinics.suite_audit_words),
     ("Сервер: выдача файла — проходит проверку движка", test_issue.suite_issue),
     ("Сервер: письмо с файлом", test_issue.suite_mail),

@@ -1422,6 +1422,86 @@ MUTATIONS = [
     ("описание выпуска: кривой текст роняет ответ",
      "app/updates.py", "    except UnicodeEncodeError:\n", "    except KeyError:\n",
      ["test_update.suite_notes"], "оборванный суррогат"),
+    # --- карточка клиники в каталоге (test_catalog) ---
+    ("каталог: раздел включён до выпуска",
+     "app/catalog.py", "ON = False\n", "ON = True\n",
+     ["test_catalog.suite_off"], "раздел выключен до выпуска"),
+    ("каталог: выключенный раздел рисует карточку",
+     "app/catalog.py", "    if not ON:\n        return None\n", "",
+     ["test_catalog.suite_off"], "байт в байт"),
+    ("каталог: выключенный раздел показывает ждущих в «Клиниках»",
+     "app/catalog.py", "    if not ON:\n        return []\n", "",
+     ["test_catalog.suite_off"], "байт в байт"),
+    ("каталог: выключенный раздел принимает карточку из кабинета",
+     "app/routes_cont.py", "    if not catalog.ON:\n        return Response(status_code=404)\n", "",
+     ["test_catalog.suite_off"], "запросы раздела — 404"),
+    ("каталог: выключенный раздел принимает решение админки",
+     "app/routes_admin.py", "    if not catalog.ON:\n        return Response(status_code=404)\n", "",
+     ["test_catalog.suite_off"], "запросы раздела — 404"),
+    ("каталог: пробный виден пациентам",
+     "app/catalog.py", '        return "trial"\n', "        pass\n",
+     ["test_catalog.suite_hidden"], "trial заслоняет прежние"),
+    ("каталог: отозванная раньше архивной",
+     "app/catalog.py", """    if archive.is_archived(clinic):
+        return "archived"
+    if revoke.is_revoked(clinic):
+        return "revoked"
+""", """    if revoke.is_revoked(clinic):
+        return "revoked"
+    if archive.is_archived(clinic):
+        return "archived"
+""",
+     ["test_catalog.suite_hidden"], "archived заслоняет прежние"),
+    ("каталог: режим чтения виден пациентам",
+     "app/catalog.py", 'not in ("active", "grace"):', 'not in ("active", "grace", "readonly"):',
+     ["test_catalog.suite_hidden"], "license заслоняет прежние"),
+    ("каталог: неодобренная видна",
+     "app/catalog.py", '        return "not_approved"\n', "        pass\n",
+     ["test_catalog.suite_hidden"], "not_approved заслоняет прежние"),
+    ("каталог: адрес не обязателен",
+     "app/catalog.py", 'REQUIRED = ("name", "city", "addr_ro", "phone")', 'REQUIRED = ("name", "city", "phone")',
+     ["test_catalog.suite_hidden"], "без поля addr_ro"),
+    ("каталог: правка после одобрения без метки",
+     "app/catalog.py", '"UPDATE clinic_cards SET changed=1 WHERE', '"UPDATE clinic_cards SET changed=0 WHERE',
+     ["test_catalog.suite_review"], "видна сразу, с меткой"),
+    ("каталог: одобрена правка, которой не видели",
+     "app/catalog.py", 'int(seen != crd["edited_at"])', "0",
+     ["test_catalog.suite_review"], "одобрена не та правка"),
+    ("каталог: возврат без причины",
+     "app/catalog.py", "    if not reason:\n        return NEED_REASON\n", "",
+     ["test_catalog.suite_review"], "вернуть без причины нельзя"),
+    ("каталог: занятый код достаётся второй клинике",
+     "app/archive.py", 'con.execute("UPDATE card_codes SET clinic_id=NULL WHERE clinic_id=?", (cid,))',
+     'con.execute("DELETE FROM card_codes WHERE clinic_id=?", (cid,))',
+     ["test_catalog.suite_schema"], "остаётся занятым"),
+    ("каталог: телефон с чужими знаками",
+     "app/catalog.py", "_PHONE.fullmatch(s) and ", "",
+     ["test_catalog.suite_clean"], "телефон: чужие знаки"),
+    ("каталог: закрытие раньше открытия",
+     "app/catalog.py", "_TIME.fullmatch(b) and a < b:", "_TIME.fullmatch(b):",
+     ["test_catalog.suite_clean"], "закрытие не позже открытия"),
+    ("каталог: невидимые знаки в полях",
+     "app/catalog.py", 'or not unicodedata.category(ch).startswith("C"))', "or True)",
+     ["test_catalog.suite_clean"], "невидимые знаки не проходят"),
+    ("каталог: адрес карты без кодирования",
+     "app/catalog.py", '"Moldova") if x), safe="")', '"Moldova") if x), safe="&=#")',
+     ["test_catalog.suite_clean"], "адрес карты — наш"),
+    ("каталог: карточка принимает чужой Origin",
+     "app/routes_cont.py", """        return Response(status_code=403)
+    form = await request.form(max_files=0, max_fields=60)
+""", """        pass
+    form = await request.form(max_files=0, max_fields=60)
+""",
+     ["test_catalog.suite_cabinet"], "чужой Origin"),
+    ("каталог: поле карточки в кабинете без экранирования",
+     "app/views.py", "<input name='{name}' value='{esc(crd[name])}' ", "<input name='{name}' value='{crd[name]}' ",
+     ["test_catalog.suite_cabinet"], "разметка в полях не исполняется"),
+    ("каталог: поле карточки в админке без экранирования",
+     "app/views.py", "<div class='v'>{esc(shown[k]) or '—'}</div>", "<div class='v'>{shown[k] or '—'}</div>",
+     ["test_catalog.suite_cabinet"], "разметка в полях не исполняется"),
+    ("каталог: причина возврата без экранирования",
+     "app/views.py", "{esc(crd['review_reason'].rstrip('. '))}", "{crd['review_reason'].rstrip('. ')}",
+     ["test_catalog.suite_cabinet"], "клиника видит причину"),
 ]
 
 RUNNER = ("import importlib, sys\n"

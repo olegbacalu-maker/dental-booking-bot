@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from . import config
 
 # новый шаг MIGRATIONS — только с подъёмом версии: цикл идёт до SCHEMA_VERSION и шаг за ней не исполнит
-SCHEMA_VERSION = 28
+SCHEMA_VERSION = 29
 TS = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -394,6 +394,26 @@ MIGRATIONS = {
         """CREATE TABLE IF NOT EXISTS link_stats(
             clinic_id TEXT NOT NULL REFERENCES clinics(id), month TEXT NOT NULL, kind TEXT NOT NULL,
             state TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(clinic_id, month, kind, state))""",
+    ],
+    # Карточка клиники в каталоге (catalog.py). Код клиники напечатан на наклейке, поэтому `card_codes` живёт и после
+    # удаления клиники: строка держит код занятым, второй клинике он не достанется
+    29: [
+        """CREATE TABLE IF NOT EXISTS clinic_cards(
+            clinic_id TEXT PRIMARY KEY REFERENCES clinics(id),
+            name TEXT NOT NULL DEFAULT '', city TEXT NOT NULL DEFAULT '', sector TEXT NOT NULL DEFAULT '',
+            addr_ro TEXT NOT NULL DEFAULT '', addr_ru TEXT NOT NULL DEFAULT '', way TEXT NOT NULL DEFAULT '',
+            phone TEXT NOT NULL DEFAULT '', langs TEXT NOT NULL DEFAULT '[]', hours TEXT NOT NULL DEFAULT '[]',
+            dirs TEXT NOT NULL DEFAULT '[]',
+            shown INTEGER NOT NULL DEFAULT 0, shown_at TEXT, cereri_on INTEGER NOT NULL DEFAULT 0,
+            edited_at TEXT NOT NULL, edited_by TEXT NOT NULL DEFAULT '',
+            review TEXT NOT NULL DEFAULT 'new' CHECK(review IN ('new', 'ok', 'back', 'off')),
+            review_at TEXT, review_by TEXT NOT NULL DEFAULT '', review_reason TEXT NOT NULL DEFAULT '',
+            approved_at TEXT, changed INTEGER NOT NULL DEFAULT 0)""",
+        """CREATE TABLE IF NOT EXISTS card_codes(
+            code TEXT PRIMARY KEY, clinic_id TEXT UNIQUE REFERENCES clinics(id), created_at TEXT NOT NULL)""",
+        """CREATE TABLE IF NOT EXISTS qr_stats(
+            clinic_id TEXT NOT NULL REFERENCES clinics(id), month TEXT NOT NULL,
+            scans INTEGER NOT NULL DEFAULT 0, cereri INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(clinic_id, month))""",
     ],
 }
 

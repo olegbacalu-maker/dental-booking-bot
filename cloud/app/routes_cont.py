@@ -9,7 +9,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import (account, ads, auth, cabinet, config, contlink, contracts, db, download, emailconf, entry_text, fleet, jobs,
+from . import (account, ads, auth, cabinet, catalog, config, contlink, contracts, db, download, emailconf, entry_text, fleet, jobs,
                maib, mail,
                modele, payments, paylink, plink, push, pwa, receipts, revoke, sms, sms_guide, sms_paper, smsreport, terms, tiers,
                trial, views, web)
@@ -141,6 +141,7 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
                        "clinic": owner, "shared": "" if mine_name else owner["name"],
                        "data_href": "#clinica" if mine_name else f"/cont?c={owner['id']}#clinica"}
         # вкладка «Documente»: экземпляры клиники и акты акцепта (terms.py)
+        crd = catalog.view(con, cl, datetime.now(timezone.utc))
         docs_mine = contracts.of_clinic(con, cl["id"])
         docs_fragment = contracts.terms_fragment(con, cl, q)
         modele_sms = modele.sms_on(sa)
@@ -165,7 +166,7 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
                                         branch=branch,
                                         docs=contracts.statuses(), docs_mine=docs_mine, docs_fragment=docs_fragment,
                                         tab=tab, modele_sms=modele_sms, phone=phone, access=access, stats=stats,
-                                        gone=gone))
+                                        gone=gone, crd=crd))
     if ttl:
         _set_login(resp, acc["id"], acc["sid"], ttl)
     return resp
@@ -700,6 +701,30 @@ def cont_edit(request: Request, name: str = Form(""), idno: str = Form(""), cont
                     (f["name"], f["idno"], f["contact_name"], f["phone"], f["address"], cl["id"]))
         db.audit(con, acc["email"], "clinic_edit", cl["id"], f"{f['name']} (din cont)")
         back = _cont_to(con, acc, cl["id"], "saved")
+    return RedirectResponse(back, status_code=303)
+
+
+@router.post("/cont/fisa")
+async def cont_card(request: Request, c: str = "") -> Response:
+    """Карточка клиники для каталога (catalog.py): поля и переключатель показа; черновик сохраняется и неполным."""
+    if not catalog.ON:
+        return Response(status_code=404)
+    if not auth.same_origin_post(request):
+        return Response(status_code=403)
+    form = await request.form(max_files=0, max_fields=60)
+    data = {k: str(form.get(k) or "") for k in ("name", "city", "sector", "addr_ro", "addr_ru", "way", "phone", "shown")}
+    data |= {k: [str(x) for x in form.getlist(k)] for k in ("langs", "dirs", "opens", "closes", "shut")}
+    return await run_in_threadpool(_card_save, request, data, c)
+
+
+def _card_save(request: Request, data: dict, c: str) -> Response:
+    f, code = catalog.clean(data)
+    with db.connect(immediate=True) as con:
+        acc, cl = _cont_clinic(request, con, c)
+        if cl is None:
+            return _cont_deny(acc)
+        code = code or catalog.save(con, cl["id"], f, data["shown"] == "1", acc["email"])
+        back = _cont_to(con, acc, cl["id"], code)
     return RedirectResponse(back, status_code=303)
 
 

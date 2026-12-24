@@ -7,9 +7,10 @@
 from __future__ import annotations
 
 import html
+import json
 from datetime import datetime, timedelta, timezone
 
-from . import ads, config, contracts, license, maib, mail, modele, push, pwa, renounce, sms, sms_guide, tiers, trial
+from . import ads, catalog, config, contracts, license, maib, mail, modele, push, pwa, renounce, sms, sms_guide, tiers, trial
 from . import entry_text as et
 from . import emailconf
 from . import payments as pay  # не `payments`: так зовётся параметр карточки клиники
@@ -24,6 +25,11 @@ MSG = {
     "sibling_no_cabinet": ("err", "В кабинет этой клиники ещё никто не входил — добавлять некуда"),
     "need_address": ("err", "Адрес обязателен: по нему клиники кабинета различают в списке"),
     "saved": ("ok", "Сохранено"),
+    # карточка клиники в каталоге (catalog.py)
+    "card_approved": ("ok", "Карточка одобрена: клиника видна в каталоге"),
+    "card_returned": ("ok", "Карточка возвращена: причина видна клинике в кабинете"),
+    "card_removed": ("ok", "Карточка снята с показа. QR клиники открывает страницу «недоступна»"),
+    "card_reason": ("err", "Впишите причину — клиника увидит её в кабинете"),
     # отзыв лицензии (revoke.py)
     "revoked": ("ok", "Лицензия отозвана: файл со сроком «сейчас» выдан — программа уйдёт в «только чтение» при "
                       "следующей связи (старт, раз в сутки, «Verifică acum»); SMS выключены сразу"),
@@ -390,7 +396,8 @@ RENOUNCED_TAG = "<span class='tag mute' title='письма и уведомле�
 
 
 def clinics_page(rows: list, user: str, msg: str = "", requests: list = (), state: str = "",
-                 pending: int = 0, names: int = 0, archived: list = (), lives: dict | None = None) -> str:
+                 pending: int = 0, names: int = 0, archived: list = (), lives: dict | None = None,
+                 cards: list = ()) -> str:
     """Клиники, заявки, архив [(клиника, что не даёт удалить, до какой даты работает программа)]; `lives` — то же «до»."""
     lives = lives or {}
     now = datetime.now(timezone.utc)
@@ -433,7 +440,7 @@ def clinics_page(rows: list, user: str, msg: str = "", requests: list = (), stat
     body = _tabbed([("list", f"Клиники <span class='c'>{len(rows)}</span>", table, 0),
                     ("requests", "Заявки на пробный", reqs, len(requests)),
                     ("archive", f"Архив <span class='c'>{len(archived)}</span>", _archive_pane(archived), 0)])
-    return page("Клиники", body, user, msg, pending=pending, active="clinics", names=names,
+    return page("Клиники", _cards_waiting(cards) + body, user, msg, pending=pending, active="clinics", names=names,
                 lead="Клиники, их файлы лицензии и заявки на пробный период.")
 
 
@@ -1321,6 +1328,9 @@ AUDIT_RU = {
     "email_code_bad": ("код подтверждения неверный", "prog"), "email_change": ("e-mail сменён из программы", "prog"),
     "email_reset": ("e-mail сменён — снова не подтверждён", "adm"),
     "terms_accept": ("условия приняты (акт)", "lic"),       # акт акцепта условий (terms.py)
+    # карточка клиники в каталоге (catalog.py)
+    "card_saved": ("карточка каталога сохранена", "cab"), "card_approved": ("карточка каталога одобрена", "adm"),
+    "card_returned": ("карточка каталога возвращена", "adm"), "card_removed": ("карточка каталога снята с показа", "adm"),
     # документы поставщика в кабинете (contracts.py)
     "doc_signed": ("экземпляр документа, подписанный клиникой", "lic"),
 }
@@ -1355,7 +1365,80 @@ def _todo_li(what: str, act: str = "") -> str:
     return f"<li><div class='what'>{what}</div>{acts}</li>"
 
 
-def _clinic_todo(c, sub, st: str, issues: list, payments: list, smsinfo: dict | None, now: datetime) -> list[str]:
+CARD_WHY_RU = {"archived": "в архиве", "revoked": "лицензия отозвана", "trial": "пробный период",
+               "license": "режим чтения", "off": "выключена клиникой"}
+
+
+def _card_wait_li(name: str, act: str) -> str:
+    return _todo_li(f"Карточка клиники «{esc(name)}» ждёт проверки", act)
+
+
+def _cards_waiting(cards: list) -> str:
+    """Список клиник: карточки каталога, ждущие проверки, — чтобы не искать их по клиникам."""
+    if not cards:
+        return ""
+    lis = "".join(_card_wait_li(name, f"<a href='/admin/clinics/{esc(cid)}#catalog'>Каталог</a>") for cid, name in cards)
+    return f"<div class='card alert'>{_chead('bell', 'Ждёт вас')}<ul class='todo'>{lis}</ul></div>"
+
+
+def _card_state_ru(v: dict, st: str) -> tuple[str, str]:
+    """(цвет, слова) состояния карточки в админке."""
+    crd, why = v["card"], v["why"]
+    if crd is None:
+        return "mute", "не заполнена"
+    if why in ("archived", "revoked"):
+        return "mute", f"скрыта: {CARD_WHY_RU[why]}"
+    if crd["review"] == catalog.BACK:
+        return "bad", f"возвращена: {crd['review_reason']}"
+    if crd["review"] == catalog.OFF:
+        return "bad", "скрыта: снята вами"
+    if not v["complete"]:
+        return "mute", "не заполнена"
+    if v["waits"]:
+        return "warn", "ждёт проверки"
+    if not why:
+        return "ok", f"показывается с {v['since'][:10]}"
+    return "mute", f"скрыта: {STATE_RU['none'][1] if why == 'license' and st == 'none' else CARD_WHY_RU[why]}"
+
+
+def _catalog_pane(c, v: dict, st: str) -> str:
+    """Вкладка «Каталог»: состояние карточки, её поля, «Одобрить», «Вернуть с причиной», «Снять с показа»."""
+    crd = v["card"]
+    cls, words = _card_state_ru(v, st)
+    tag = f"<span class='tag {cls}'>{esc(words)}</span>"
+    if crd is None:
+        return f"<div class='card'>{_chead('search', 'Каталог', '', tag)}</div>"
+    if crd["review"] == catalog.OK and crd["changed"]:
+        tag += " <span class='tag warn'>изменена после одобрения</span>"
+    if crd["review"] == catalog.OFF:
+        tag += f" <span class='muted'>{esc(crd['review_reason'])}</span>"
+    action = f"/admin/clinics/{esc(c['id'])}/card"
+    acts = ""
+    if v["complete"] and (crd["review"] != catalog.OK or crd["changed"]):
+        acts += (f"<form method='post' action='{action}'><input type='hidden' name='action' value='approve'>"
+                 f"<input type='hidden' name='seen' value='{esc(crd['edited_at'])}'>"
+                 f"<button class='primary'>Одобрить</button></form>")
+    if crd["review"] == catalog.OK or (crd["review"] == catalog.NEW and v["complete"]):
+        verb = "Снять с показа" if crd["review"] == catalog.OK else "Вернуть с причиной"
+        acts += _drop(verb, f"<form method='post' action='{action}'><input type='hidden' name='action' value='refuse'>"
+                            f"<label>Причина — клиника увидит её в кабинете, по-румынски<input name='reason' required "
+                            f"maxlength='{catalog.REASON_MAX}'></label>"
+                            f"<p style='margin:12px 0 0'><button class='primary'>{verb}</button></p></form>")
+    shown = {k: crd[k] for k in ("name", "city", "sector", "addr_ro", "addr_ru", "way", "phone")}
+    shown["langs"] = " · ".join(catalog.LANGS[k] for k in crd["langs"])
+    shown["dirs"] = " · ".join(catalog.DIRS[k] for k in crd["dirs"])
+    shown["hours"] = ("; ".join(f"{d} {'–'.join(h) if h else 'închis'}" for d, h in zip(catalog.DAYS, crd["hours"]))
+                      if any(crd["hours"]) else "")
+    rows = "".join(f"<div><label>{CARD_LABELS[k]}</label><div class='v'>{esc(shown[k]) or '—'}</div></div>"
+                   for k in CARD_LABELS)
+    link = (f"<a href='{esc(catalog.map_url(crd))}' target='_blank' rel='noopener noreferrer'>Google Maps</a>"
+            if crd["addr_ro"] else "")
+    return (f"<div class='card'>{_chead('search', 'Каталог', link, tag)}<div class='kv'>{rows}</div>"
+            + (f"<div class='acts' style='margin:16px 0 0'>{acts}</div>" if acts else "") + "</div>")
+
+
+def _clinic_todo(c, sub, st: str, issues: list, payments: list, smsinfo: dict | None, now: datetime,
+                 crd: dict | None = None) -> list[str]:
     """Обзор › «Ждёт вас»: то, что требует администратора или говорит, что что-то не так. Пусто — всё спокойно."""
     out = []
     pending = [p for p in payments if p["status"] == "pending"]
@@ -1404,6 +1487,8 @@ def _clinic_todo(c, sub, st: str, issues: list, payments: list, smsinfo: dict | 
                 and not smsinfo.get("name_from")):
             out.append(_todo_li(f"{name}: {YEAR_RU[sms.Y_UNPAID]} — одобренное без оплаты имя не работает",
                                 "<a href='#sms'>SMS</a>"))
+    if crd is not None and crd["waits"]:
+        out.append(_card_wait_li(crd["card"]["name"], "<a href='#catalog'>Каталог</a>"))
     if not c["email"]:
         out.append(_todo_li("У клиники нет e-mail: ноты и письма о лицензии некуда отправлять",
                             "<a href='#profile'>Вписать</a>"))
@@ -1760,13 +1845,13 @@ def clinic_page(c, sub, issues: list, audit: list, user: str, msg: str = "",
                 payments: list = (), pending: int = 0, reminders: list = (), accounts: list = (),
                 devices: list = (), smsinfo: dict | None = None, names: int = 0,
                 log: str = "", log_counts: dict | None = None, cabinet: list = (), active: int = 0,
-                terms_html: str = "", docs: list = ()) -> str:
+                terms_html: str = "", docs: list = (), crd: dict | None = None) -> str:
     """`terms_html` — акты акцепта под вкладкой «Лицензия»; `docs` — экземпляры, подписанные клиникой, там же."""
     now = datetime.now(timezone.utc)
     issues, payments, accounts, devices, audit = list(issues), list(payments), list(accounts), list(devices), list(audit)
     st = license.state(_ts(sub["valid_until"]) if sub else None, sub["grace_days"] if sub else 0, now)
     cid = esc(c["id"])
-    todo = _clinic_todo(c, sub, st, issues, payments, smsinfo, now)
+    todo = _clinic_todo(c, sub, st, issues, payments, smsinfo, now, crd)
     todo_html = (f"<div class='card alert'>{_chead('bell', 'Ждёт вас', 'ожидающие ноты, заявки и то, что не так')}"
                  f"<ul class='todo'>{''.join(todo)}</ul></div>" if todo
                  else "<div class='calm'>Ничего не ждёт: ожидающих нот, заявок и тревог нет</div>")
@@ -1818,7 +1903,12 @@ def clinic_page(c, sub, issues: list, audit: list, user: str, msg: str = "",
              "lic": _lic_pane(c, issues, devices) + terms_html + documents_block(c, list(docs)),
              "sms": sms_block(c, smsinfo, _module_word(sub, now)), "access": dev_html + acc_html,
              "profile": edit, "log": _log_pane(cid, audit, log, log_counts)}
-    body = _tabbed([(k, t, panes[k], count.get(k, 0)) for k, t in CLINIC_TABS])
+    tabs = CLINIC_TABS
+    if crd is not None:
+        panes["catalog"] = _catalog_pane(c, crd, st)
+        count["catalog"] = 1 if crd["waits"] else 0
+        tabs = (*CLINIC_TABS[:-1], ("catalog", "Каталог"), CLINIC_TABS[-1])
+    body = _tabbed([(k, t, panes[k], count.get(k, 0)) for k, t in tabs])
     plan_txt = (esc(sub["plan"]) + ("" if sub["plan"] == "trial" else " · " + esc(tiers.NAME[tiers.current(sub)]))
                 if sub else "без файла")
     arch = ""
@@ -1866,6 +1956,11 @@ CONT_MSG = {
                  "putut fi trimis pe e-mailul ei. Am notat cererea și vă răspundem pe e-mail.",
     "linked": "Contul Google a fost conectat la clinică.",
     "saved": "Datele clinicii au fost salvate.",
+    # fișa clinicii în aplicație (catalog.py)
+    "card_saved": "Fișa clinicii a fost salvată.",
+    "card_missing": "Completați numele, orașul, adresa și telefonul — fără ele fișa nu se afișează.",
+    "card_phone": "Verificați telefonul pentru pacienți: numai cifre, spații și semnul +.",
+    "card_hours": "Verificați programul: ora de închidere trebuie să fie după ora de deschidere.",
     "idno_taken": "Acest IDNO este deja înregistrat la altă clinică — scrieți-ne.",
     "note_created": "Nota de plată a fost creată: datele pentru plată sunt mai jos și pe e-mail.",
     "note_exists": "Aveți deja o notă de plată în așteptare — datele pentru plată sunt mai jos.",
@@ -1976,7 +2071,7 @@ CONT_MSG = {
 # вкладка «Abonament și plăți» отозванной клиники: ни формы ноты, ни карты (revoke.py)
 _CONT_REVOKED_PAY = ("<p class='lic' style='margin:0'>Licența clinicii a fost retrasă de DentPilot — plata abonamentului "
                      f"nu este disponibilă. Pentru detalii scrieți-ne la {esc(config.SUPPORT_EMAIL)}.</p>")
-_CONT_OK = {"logged_out", "phone_off", "access_removed", "push_on", "push_off", "push_saved", "push_test", "registered_issued", "registered_requested", "saved", "note_created", "note_exists",
+_CONT_OK = {"logged_out", "phone_off", "access_removed", "push_on", "push_off", "push_saved", "push_test", "registered_issued", "registered_requested", "saved", "card_saved", "note_created", "note_exists",
             "note_replaced", "card_paid", "clinic_added", "clinic_added_wait", "group_created",
             "group_replaced", "group_cancelled",
             "linked", "sms_requested", "sms_requested_data", "sms_paper_ok", "sms_paper_pay", "doc_ok", "sms_note_created", "sms_note_exists",
@@ -2219,6 +2314,12 @@ _ICO = {
     "bell": "<path d='M6 9a6 6 0 0 1 12 0v4l2 3H4l2-3z'/><path d='M10 20a2 2 0 0 0 4 0'/>",
     "clock": "<circle cx='12' cy='12' r='9'/><path d='M12 7v5l3 2'/>",
     "message": "<path d='M4 5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1z'/><path d='M8 10h8M8 13h5'/>",
+    # карточка клиники для пациентов
+    "search": "<circle cx='11' cy='11' r='6.5'/><path d='M20 20l-4.3-4.3'/>",
+    "pin": "<path d='M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z'/><circle cx='12' cy='10' r='2.4'/>",
+    "map": "<path d='M9 4.5 3.5 6.5v13l5.5-2 6 2 5.5-2v-13l-5.5 2-6-2z'/><path d='M9 4.5v13M15 6.5v13'/>",
+    "call": "<path d='M6.6 3.8h2.6l1.4 4.1-2 1.3a12 12 0 0 0 6.2 6.2l1.3-2 4.1 1.4v2.6a2 2 0 0 1-2.1 2A16.3 16.3 0 0 1 4.6 5.9a2 2 0 0 1 2-2.1z'/>",
+    "globe": "<circle cx='12' cy='12' r='8.5'/><path d='M3.5 12h17M12 3.5c2.4 2.5 3.4 5.3 3.4 8.5s-1 6-3.4 8.5c-2.4-2.5-3.4-5.3-3.4-8.5s1-6 3.4-8.5z'/>",
     # кабинет на телефоне
     "phone": "<rect x='6.5' y='2.5' width='11' height='19' rx='2.4'/><path d='M10.5 18.5h3'/>",
     "addsq": "<rect x='4' y='4' width='16' height='16' rx='4'/><path d='M12 8.5v7M8.5 12h7'/>",
@@ -3867,11 +3968,198 @@ def _cont_links(stats: dict, nav: str) -> str:
             f"<div class='linkm'>{body}</div><p class='note'>{LINKS_RO['foot']}</p>{nav}</div>")
 
 
+# ---------- карточка клиники в приложении для пациентов (catalog.py) ----------
+# стили и скрипт едут внутри самой карточки: пока раздел закрыт (catalog.ON), страницы кабинета прежние до байта
+CARD_LABELS = {"name": "Numele afișat", "city": "Orașul", "sector": "Sectorul sau zona", "addr_ro": "Adresa",
+               "addr_ru": "Adresa în rusă", "way": "Cum ajung: etaj, intrare, parcare",
+               "phone": "Telefonul pentru pacienți", "langs": "Limbi", "hours": "Program", "dirs": "Direcții"}
+_CARD_CSS = """
+.kf-g{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:28px;align-items:start}
+.kf .tg{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:14px;background:var(--teal-soft);border:1px solid #C9E8E1;margin:0;color:var(--ink);cursor:pointer}
+.kf .tg .t{flex:1;font-size:15px;font-weight:700}.kf .tg .st{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.kf .tg .tag{background:#fff;border:1px solid #C9E8E1}
+.kf .tg input{appearance:none;-webkit-appearance:none;flex:none;width:46px;height:26px;border-radius:13px;border:0;padding:0;background:#AEBBB7;position:relative;cursor:pointer;transition:background .15s}
+.kf .tg input:after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .15s}
+.kf .tg input:checked{background:var(--teal)}.kf .tg input:checked:after{left:23px}
+.kf .tg input:focus-visible{outline:2px solid var(--teal-d);outline-offset:2px}
+.kf .say{margin:10px 0 0;font-size:14px;color:var(--muted)}.kf .say.bad{color:#B91C1C}
+.kf .fr{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;margin-top:6px}.kf .full{grid-column:1/-1}
+.kf h3{font-size:14px;margin:20px 0 8px}
+.kf .cks{display:flex;flex-wrap:wrap;gap:4px 18px}.kf .cks label.chk{margin:4px 0}
+.kf .dirs{display:grid;grid-template-columns:repeat(3,1fr);gap:0 14px}.kf .dirs label.chk{margin:5px 0}
+.kf .wkg{display:grid;grid-template-columns:96px minmax(0,1fr) minmax(0,1fr) 84px;gap:6px 10px;align-items:center;font-size:14px}
+.kf .wkg input[type=time]{padding:7px 10px;font-size:14px;min-width:0}.kf .wkg label.chk{margin:0;font-size:13.5px;color:var(--muted);align-items:center}
+.kf .wkg label.chk input{margin:0}.kf .wkg .shut input[type=time]{opacity:.45}.kf .wkg .day{display:contents}
+.kpv h3{font-size:14px;margin:0 0 10px}
+.kpv .ph{border:9px solid #17191C;border-radius:38px;background:#F4F6F7;height:680px;overflow:auto;padding:14px 12px 22px;color:#16202A;font-size:14.5px;line-height:1.4;scrollbar-width:none}
+.kpv .ph::-webkit-scrollbar{display:none}
+.kpv .c{background:#fff;border:1px solid #DFE4E6;border-radius:18px;padding:15px;margin:0 0 11px;overflow-wrap:anywhere}
+.kpv .c h4{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:14.5px;font-weight:650;color:#4F5B66}.kpv .c h4 svg{color:var(--teal-d)}
+.kpv .h{text-align:center;padding:20px 14px 15px}
+.kpv .av{width:58px;height:58px;border-radius:17px;background:var(--teal-soft);color:var(--teal-d);font-size:20px;font-weight:800;display:flex;align-items:center;justify-content:center;margin:0 auto 10px}
+.kpv .nm{font-size:20.5px;font-weight:750;letter-spacing:-.02em;line-height:1.2}.kpv .sm{color:#4F5B66;font-size:14px}
+.kpv .pd{display:inline-block;margin-top:9px;padding:3px 11px;border-radius:999px;background:var(--teal-soft);color:var(--teal-d);font-size:12.5px;font-weight:700}
+.kpv .op{margin-top:8px;font-weight:600;color:var(--teal-d)}.kpv .op.off{color:#6B7780}
+.kpv .op:before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px}
+.kpv .b2{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}
+.kpv .b{display:flex;align-items:center;justify-content:center;gap:7px;min-height:42px;border:2px solid var(--teal-d);border-radius:13px;color:var(--teal-d);font-weight:650;font-size:14.5px;text-decoration:none;text-align:center;line-height:1.2;padding:4px 6px}
+.kpv .b svg{flex:none}.kpv .big{font-size:16px;font-weight:650}
+.kpv .wk div{display:flex;justify-content:space-between;padding:4px 0}.kpv .wk .td{font-weight:700;color:var(--teal-d)}
+.kpv .tg2{display:flex;flex-wrap:wrap;gap:6px}.kpv .tg2 span{border:1px solid #DFE4E6;border-radius:999px;padding:3px 10px;font-size:13px}
+.kpv .ft{text-align:center;color:#6B7780;font-size:12.5px;margin:12px 6px 0}.kpv [hidden]{display:none}
+@media (max-width:900px){.kf-g{grid-template-columns:1fr}.kpv{max-width:360px;margin:0 auto;width:100%}}
+@media (max-width:560px){.kf .fr{grid-template-columns:1fr}.kf .dirs{grid-template-columns:1fr 1fr}.kf .wkg{grid-template-columns:74px minmax(0,1fr) minmax(0,1fr) 74px;gap:6px}.kf .wkg input[type=time]{padding:7px 5px;font-size:13px}}
+"""
+# предпросмотр рисует один скрипт — и сохранённое, и набираемое; значения полей кладутся только textContent
+_CARD_JS = """(function(){var f=document.querySelector('form.kf'),p=document.querySelector('.kpv');if(!f||!p)return;
+var T=JSON.parse(p.getAttribute('data-t')),E=f.elements,A=[].slice;
+function el(k){return p.querySelector('[data-k="'+k+'"]')}
+function val(n){return E[n].value.replace(/\\s+/g,' ').trim()}
+function put(k,s){var e=el(k);e.textContent=s;e.hidden=!s}
+function sec(k,on){p.querySelector('[data-s="'+k+'"]').hidden=!on}
+function all(n){return A.call(f.querySelectorAll('[name="'+n+'"]'))}
+function on(n){return all(n).filter(function(x){return x.checked}).map(function(x){return x.parentNode.textContent.trim()})}
+function clock(){var o={};new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Chisinau',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+.formatToParts(new Date()).forEach(function(x){o[x.type]=x.value});
+return{d:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].indexOf(o.weekday),t:o.hour+':'+o.minute}}
+function week(){var a=all('opens'),b=all('closes'),s=all('shut');return a.map(function(x,i){var y=b[i],off=s[i].checked;
+x.closest('.day').classList.toggle('shut',off);
+y.setCustomValidity(!off&&(x.value||y.value)&&!(x.value&&y.value&&x.value<y.value)?T.hours:'');
+return off||!x.value||!y.value?null:[x.value,y.value]})}
+function draw(){var name=val('name'),w=name.split(' ').filter(function(x){return/^[\\p{L}\\d]/u.test(x)});
+put('av',w.length>1?(Array.from(w[0])[0]+Array.from(w[w.length-1])[0]).toUpperCase():Array.from(name).slice(0,2).join('').toUpperCase());
+put('nm',name);put('place',[val('sector'),val('city')].filter(Boolean).join(', '));
+var ad=val('addr_ro'),ph=val('phone'),n=ph.replace(/\\D/g,'').length;
+E.phone.setCustomValidity(ph&&(n<8||n>15)?T.phone:'');
+put('addr',ad?[ad,val('city')].filter(Boolean).join(', '):'');put('way',val('way'));put('phone',ph);
+sec('addr',ad);sec('phone',ph);el('go').hidden=!ad;el('call').hidden=!ph;el('b2').hidden=!ad&&!ph;
+var m=el('map');m.hidden=!m.getAttribute('href')||ad!==E.addr_ro.defaultValue||E.city.value!==m.getAttribute('data-city');
+var l=on('langs'),d=on('dirs');put('langs',l.join(' \\u00b7 '));sec('langs',l.length);sec('dirs',d.length);
+var box=el('dirs');box.textContent='';d.forEach(function(x){var s=document.createElement('span');s.textContent=x;box.appendChild(s)});
+var h=week(),known=h.some(Boolean),c=clock(),q=h[c.d],open=q&&q[0]<=c.t&&c.t<q[1],say='',from='';sec('hours',known);
+if(open)say=T.open.replace('{ora}',q[1]);
+else if(known)for(var j=0;j<8;j++){var i=(c.d+j)%7,r=h[i];if(r&&(j||c.t<r[0])){from=r[0];
+say=T.shut.replace('{zi}',j?j===1?T.tomorrow:T.days[i]:T.today).replace('{ora}',r[0]);break}}
+put('op',say);el('op').classList.toggle('off',!open);
+el('callt').textContent=from?T.callat.replace('{ora}',from):T.call;
+A.call(el('week').children).forEach(function(x,i){x.classList.toggle('td',i===c.d);
+x.children[0].textContent=T.cap[i]+(i===c.d?' \\u00b7 '+T.today:'');x.children[1].textContent=h[i]?h[i].join('\\u2013'):T.closed});
+if(E.terms)E.terms.required=E.shown.checked}
+f.addEventListener('input',draw);f.addEventListener('change',draw);
+f.addEventListener('reset',function(){setTimeout(draw)});draw()})();"""
+
+
+def _card_say(v: dict, st: str) -> tuple[str, str]:
+    """(метки у переключателя, строки под ним): что с карточкой сейчас. Отозванной и архивной — ничего."""
+    crd, why = v["card"], v["why"]
+    if why in ("archived", "revoked"):
+        return "", ""
+    tags, say = [], []
+    if crd is not None and crd["review"] in (catalog.BACK, catalog.OFF):
+        say.append(("bad", f"Fișa nu a fost aprobată: {esc(crd['review_reason'].rstrip('. '))}. Corectați și salvați — o verificăm "
+                           f"din nou."))
+    elif v["waits"]:
+        tags.append("așteaptă verificarea DentPilot")
+        say.append(("", "Verificăm fișa o singură dată, înainte de prima afișare. Până atunci pacienții nu o văd."))
+    elif crd is not None and crd["review"] == catalog.OK:
+        if not why:
+            tags.append(f"vizibilă din {_ro(v['since'])}")
+        tags.append("verificată de DentPilot")
+        if crd["shown"] and why == "license" and st == "readonly":
+            say.append(("", "Fișa este ascunsă: programul este în regim de citire. Reapare singură după plata "
+                            "abonamentului."))
+    if crd is not None and crd["shown"] and not v["complete"]:
+        say.append(("bad", CONT_MSG[catalog.MISSING]))
+    if why == "trial":
+        say.append(("", "În perioada de probă pregătiți fișa. Pacienții o văd după plata abonamentului."))
+    return ("".join(f"<span class='tag ok'>{t}</span>" for t in tags),
+            "".join(f"<p class='say {cls}'>{t}</p>" for cls, t in say))
+
+
+def _cont_card(c, v: dict, st: str, q: str) -> str:
+    """Вкладка «Clinica»: карточка клиники для пациентов — поля, состояние и предпросмотр телефона."""
+    crd = v["card"] or {"name": c["name"][:catalog.NAME_MAX], "city": "", "sector": "", "way": "", "phone": "",
+                        "addr_ro": "", "addr_ru": "", "langs": [], "dirs": [], "hours": [[]] * 7, "shown": 0}
+    # часы не указаны вовсе — «închis» не стоит ни у одного дня
+    known = any(crd["hours"])
+    tags, say = _card_say(v, st)
+
+    def field(name: str, cap: int, extra: str = "", note: str = "", cls: str = "") -> str:
+        return (f"<div{cls}><label>{CARD_LABELS[name]}{note}<input name='{name}' value='{esc(crd[name])}' "
+                f"maxlength='{cap}'{extra}></label></div>")
+
+    def checks(name: str, words: dict) -> str:
+        return "".join(f"<label class='chk'><input type='checkbox' name='{name}' value='{k}'"
+                       f"{' checked' if k in crd[name] else ''}><span>{t}</span></label>" for k, t in words.items())
+
+    cities = "".join(f"<option{' selected' if x == crd['city'] else ''}>{x}</option>" for x in catalog.CITIES)
+    days = "".join(
+        f"<div class='day'><span>{d.capitalize()}</span>"
+        + "".join(f"<input type='time' name='{n}' value='{h[i] if h else ''}' aria-label='{d.capitalize()}'>"
+                  for i, n in enumerate(("opens", "closes")))
+        + f"<label class='chk'><input type='checkbox' name='shut' value='{at}'{' checked' if known and not h else ''}>"
+          f"<span>închis</span></label></div>"
+        for at, (d, h) in enumerate(zip(catalog.DAYS, crd["hours"])))
+    form = (f"<form class='kf' method='post' action='/cont/fisa{q}'>"
+            f"<label class='tg'><span class='t'>Afișează clinica în aplicație<span class='st'>{tags}</span></span>"
+            f"<input type='checkbox' role='switch' name='shown' value='1'{' checked' if crd['shown'] else ''}></label>{say}"
+            f"<div class='fr'>{field('name', catalog.NAME_MAX, cls=' class=full')}"
+            f"<div><label>{CARD_LABELS['city']}<select name='city'><option value=''></option>{cities}</select></label></div>"
+            f"{field('sector', catalog.SECTOR_MAX)}{field('addr_ro', catalog.ADDR_MAX)}"
+            f"{field('addr_ru', catalog.ADDR_MAX, note=' (opțional)')}"
+            f"<div class='full'><label>{CARD_LABELS['way']}<input name='way' value='{esc(crd['way'])}' "
+            f"maxlength='{catalog.WAY_MAX}'></label><p class='hint'>Același text apare pe pagina vizitei din SMS.</p></div>"
+            f"{field('phone', catalog.PHONE_MAX, extra=PHONE_ATTRS)}"
+            f"<div><span class='lbl' style='margin:10px 0 5px'>{CARD_LABELS['langs']}</span>"
+            f"<div class='cks'>{checks('langs', catalog.LANGS)}</div></div></div>"
+            f"<h3>{CARD_LABELS['hours']}</h3><div class='wkg'>{days}</div>"
+            f"<h3>{CARD_LABELS['dirs']}</h3><div class='dirs'>{checks('dirs', catalog.DIRS)}</div>"
+            f"<div class='warnbox'>Datele de aici sunt publice, iar clinica răspunde de exactitatea lor. Nu scrieți nimic "
+            f"despre pacienți. Fără abonament activ, fișa se ascunde singură.</div>"
+            f"<p class='btns'><button class='primary'>Salvează</button><button type='reset'>Renunță</button></p></form>")
+    return (f"<div class='card'><style>{_CARD_CSS}</style>"
+            f"{_chead('search', 'Clinica în aplicația DentPilot', 'pacienții vă găsesc printre clinicile partenere — în aplicație și pe dentpilot.md')}"
+            f"<div class='kf-g'>{form}{_card_preview(crd)}</div><script>{_CARD_JS}</script></div>")
+
+
+PHONE_ATTRS = " type='tel' inputmode='tel' pattern='[+]?[0-9 \\(\\)\\-]+'"
+
+
+def _card_preview(crd: dict) -> str:
+    """Телефон пациента: пустые места, их заполняет _CARD_JS из полей формы. Ссылка карты — только у сохранённого адреса."""
+    words = {"open": "Deschis acum · până la {ora}", "shut": "Închis acum · se deschide {zi} la {ora}",
+             "call": "Sună", "callat": "Sună de la {ora}", "today": "azi", "tomorrow": "mâine", "closed": "închis",
+             "days": catalog.DAYS, "cap": [d.capitalize() for d in catalog.DAYS],
+             "phone": CONT_MSG[catalog.BAD_PHONE], "hours": CONT_MSG[catalog.BAD_HOURS]}
+    href = f" href='{esc(catalog.map_url(crd))}'" if crd["addr_ro"] else ""
+
+    def sec(key: str, icon: str, title: str, inner: str) -> str:
+        return f"<div class='c' data-s='{key}'><h4>{_ic(icon)}{title}</h4>{inner}</div>"
+
+    edited = f" · {_ro(crd['edited_at'])}" if "edited_at" in crd else ""
+    return (f"<div class='kpv' data-t='{esc(json.dumps(words, ensure_ascii=False))}'><h3>Așa o văd pacienții</h3><div class='ph' tabindex='0'>"
+            f"<div class='c h'><div class='av' data-k='av'></div><div class='nm' data-k='nm'></div>"
+            f"<div class='sm' data-k='place'></div><span class='pd'>Partener DentPilot</span><div class='op' data-k='op'></div>"
+            f"<p class='sm' style='margin:12px 0 0'>Pentru programare, sunați la clinică.</p>"
+            f"<div class='b2' data-k='b2'><span class='b' data-k='call'>{_ic('call')}<span data-k='callt'></span></span>"
+            f"<span class='b' data-k='go'>{_ic('pin')}Cum ajung</span></div></div>"
+            + sec("addr", "pin", "Adresa", f"<div class='big' data-k='addr'></div><div class='sm' data-k='way'></div>"
+                  f"<a class='b' style='margin-top:11px' data-k='map' data-city='{esc(crd['city'])}' target='_blank' "
+                  f"rel='noopener noreferrer'{href}>{_ic('map')}Deschide în Google Maps</a>")
+            + sec("hours", "clock", "Program", "<div class='wk' data-k='week'>" + "<div><span></span><span></span></div>" * 7
+                  + "</div>")
+            + sec("dirs", "list", "Direcții", "<div class='tg2' data-k='dirs'></div>")
+            + sec("langs", "globe", "Limbi", "<div data-k='langs'></div>")
+            + sec("phone", "call", "Telefon", "<div class='big' data-k='phone'></div>")
+            + f"<p class='ft'>Datele sunt completate și actualizate de clinică{edited}</p></div></div>")
+
+
 def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", devices: list = (),
               smsinfo: dict | None = None, cab: list = (), group=None, scoped: bool = False,
               branch: bool = False, docs: list = (), docs_mine: list = (), docs_fragment: str = "",
               tab: str = "", modele_sms: bool = False, smsshop: dict | None = None,
-              phone: dict | None = None, access: list = (), stats: dict | None = None, gone: str = "") -> str:
+              phone: dict | None = None, access: list = (), stats: dict | None = None, gone: str = "",
+              crd: dict | None = None) -> str:
     """Дашборд клиники в кабинете по вкладкам; что видит вход кнопкой программы (`scoped`) — cloud-entry.md."""
     now = datetime.now(timezone.utc)
     st = license.state(_ts(sub["valid_until"]) if sub else None, sub["grace_days"] if sub else 0, now)
@@ -3984,7 +4272,7 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
         nav = _luna_nav(stats["sms"], c["id"], multi)
         month_cards = _cont_sms_month(stats["sms"], nav, stats.get("basic", False)) + _cont_links(stats, nav)
     panes = {"licenta": hero + f"<div class='grid2'>{devs}{acct}</div>" + access_card, "plati": pays,
-             "clinica": data + (_clinics_card(cab, c["id"], now) if multi else "") + branches,
+             "clinica": data + (_cont_card(c, crd, st, q) if crd is not None else "") + (_clinics_card(cab, c["id"], now) if multi else "") + branches,
              "sms": shop_card + month_cards + sms_card,
              "documente": _cont_docs_body(c, list(docs), docs_mine, docs_fragment, q, modele_sms),
              "telefon": (_pwa_install() + _pwa_notif(phone["push"], q) + _pwa_phones(phone["phones"], q))
