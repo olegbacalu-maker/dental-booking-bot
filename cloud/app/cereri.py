@@ -171,8 +171,7 @@ def mode(con: sqlite3.Connection, clinic: sqlite3.Row, now: datetime) -> dict:
 
 
 def announce(con: sqlite3.Connection, clinic_id: str, now: datetime, late: bool = False) -> int:
-    """«Cerere nouă» телефонам кабинета, не чаще раза в PUSH_EVERY; ключ — номер последней названной заявки.
-    `late` — ежечасный проход: называет те, что пришли следом за уведомлением."""
+    """«Cerere nouă» телефонам кабинета, не чаще раза в PUSH_EVERY; `late` — ежечасный проход о пришедших следом."""
     last = con.execute("SELECT max(CAST(key AS INTEGER)) AS seq, max(created_at) AS at FROM push_out "
                        "WHERE clinic_id=? AND kind=?", (clinic_id, plicuri.CERERE)).fetchone()
     if last["at"] is None:

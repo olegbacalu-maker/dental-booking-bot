@@ -7,9 +7,10 @@
 @keyframes late{from{visibility:hidden}to{visibility:visible}}
 #fara p{margin-bottom:14px}
 
-.fs{border:0;margin:0;padding:0;min-width:0;position:relative}
+.fs{border:0;margin:20px 0 0;padding:0;min-width:0}
 .fh{display:block;padding:0;font-size:15.5px;font-weight:700;margin:20px 2px 8px}
-.side{position:absolute;right:2px;top:1px;font-size:13px;color:var(--text3)}
+.fs .fh{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px;width:100%;margin:0;padding:0 2px 8px}
+.side{margin-left:auto;font-size:13px;font-weight:400;color:var(--text3)}
 .pick{display:block;position:relative;cursor:pointer}
 .pick input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
 .pick>span{display:block;background:#fff;border:1.5px solid var(--line);border-radius:14px;font-weight:600}

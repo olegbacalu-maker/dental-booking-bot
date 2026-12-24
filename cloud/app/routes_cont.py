@@ -159,7 +159,7 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
                                                   (m["id"],)).fetchone()) for m in mine)
             phone = {"app": pwa.is_app(acc), "phones": pwa.phones(con, cl["id"], acc["sid"]),
                      "push": {"key": push.public_key(), "on": ps is not None, "sms": sms_any,
-                              "events": push.choices_of(ps["events"] if ps else push.DEFAULT),
+                              "events": push.choices_of(ps["events"] if ps else push.fresh()),
                               "test": push.last_test(con, ps["id"]) if ps else None}}
     # последний выпуск — из памяти или одним запросом к API; вне транзакции
     resp = HTMLResponse(views.cont_page(acc, cl, sub, issue, pays, download.latest(), msg, devices=devices,

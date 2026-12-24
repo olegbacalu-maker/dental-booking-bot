@@ -372,7 +372,7 @@ CHOICES = (
 )
 CHOICE = {c.key: c for g in CHOICES for c in g.choices}
 EVENTS = {e: c.key for c in CHOICE.values() for e in c.events}
-DEFAULT = " " + " ".join(c.key for c in CHOICE.values() if c.on) + " "
+DEFAULT = " " + " ".join(c.key for g in CHOICES for c in g.choices if c.on and not g.app) + " "
 TEST = "test"                   # проба по кнопке телефона: галочки не смотрит, уходит одному телефону
 TEST_TTL = 3600
 TEST_PER_HOUR = 5
@@ -389,6 +389,12 @@ NAME_MAX = 40
 
 def choices_of(events: str) -> set[str]:
     return {k for k in (events or "").split() if k in CHOICE}
+
+
+def fresh() -> str:
+    """Галочки нового телефона; раздел пациентов добавляет свою, только когда открыт."""
+    from . import catalog           # на уровне модуля замкнул бы круг
+    return events_text(choices_of(DEFAULT) | {c.key for g in CHOICES for c in g.choices if c.on and g.app and catalog.ON})
 
 
 def events_text(keys) -> str:
@@ -706,13 +712,13 @@ def subscribe(con: sqlite3.Connection, aid: str, sid: str, endpoint: str, p256dh
     if known is not None:
         con.execute("UPDATE push_subs SET account_id=?, session_id=?, p256dh=?, auth=?, label=?, seen_at=?, "
                     "events=? WHERE id=?", (aid, sid, p256dh, auth, label[:60], now,
-                                            known["events"] if mine else DEFAULT, known["id"]))
+                                            known["events"] if mine else fresh(), known["id"]))
     else:
         was = own(con, sid)
         con.execute("INSERT INTO push_subs(id, account_id, session_id, endpoint, p256dh, auth, label, events, "
                     "created_at, seen_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
                     (secrets.token_urlsafe(12), aid, sid, endpoint, p256dh, auth, label[:60],
-                     was["events"] if was is not None else DEFAULT, now, now))
+                     was["events"] if was is not None else fresh(), now, now))
     # у телефона одна подписка; сверх PHONES_MAX уходят самые давно не открытые
     con.execute("DELETE FROM push_subs WHERE session_id=? AND endpoint<>?", (sid, endpoint))
     con.execute("DELETE FROM push_subs WHERE id IN (SELECT id FROM push_subs WHERE account_id=? "

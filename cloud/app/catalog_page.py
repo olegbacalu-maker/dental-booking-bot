@@ -250,7 +250,7 @@ def _sec(icon: str, head: str, inner: str) -> str:
 
 def _ask(crd: dict, now: datetime, scanned: bool) -> tuple[str, str]:
     """Кнопка заявки: (в шапке клиники, отдельным блоком); закрытая сейчас клиника зовёт оставить заявку блоком."""
-    if not crd["cereri"]:
+    if not crd.get("cereri"):
         return f"<p class='hint'>{say('phone_only')}</p>{_buttons(crd, now, True)}", ""
     btn = (f"<a class='btn yes ask' href='/app/cerere/{esc(crd['code'])}{'?s=qr' if scanned else ''}'>"
            f"{views._ic('message', 21)}{say('ask')}</a>")
@@ -289,7 +289,7 @@ def clinic(crd: dict, now: datetime, scanned: bool) -> str:
             f"{_status(crd, now, True)}{ask}</section>{block}")
     foot = f"<p class='foot'>{say('data', {'data': mail.ro_date(crd['edited_at'])})}</p>"
     week = _week(crd["hours"], now)
-    css = f"<link rel='stylesheet' href='{asset_url(CERERE_CSS)}'>" if crd["cereri"] else ""
+    css = f"<link rel='stylesheet' href='{asset_url(CERERE_CSS)}'>" if crd.get("cereri") else ""
     if scanned:
         return _page(name, name, _logo(), f"<p class='scan'>{_QR}{say('scanned')}</p>{head}{week}{foot}",
                      "find", f" data-scan='{esc(crd['code'])}'", css)

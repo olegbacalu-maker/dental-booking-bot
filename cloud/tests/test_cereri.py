@@ -5,12 +5,13 @@ import logging
 import re
 import sqlite3
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 from harness import CLOUD, ROOT, Client, Result, Server, load_by_path
 
 sys.path.insert(0, str(CLOUD))
-from app import catalog, catalog_page, cereri, cereri_page, db, jobs, logmask, plicuri, push, views  # noqa: E402
+from app import catalog, catalog_page, cereri, cereri_page, db, jobs, plicuri, push, views  # noqa: E402
 from test_branches import DIRECTOR, _enter, _register, _sql  # noqa: E402
 from test_catalog import FORM, HOURS, NOW, _clinic, _fields, _mem, _msg, _row, _switched_on  # noqa: E402
 from test_patient import _Tree, _dump, _loose, _node, _on, _put, _text  # noqa: E402
@@ -128,7 +129,7 @@ def suite_program(res: Result) -> None:
         key1, key2 = ({"kid": k["kid"], "pk": k["pk"], "kinds": KINDS} for k in (K1, K2))
         res.check("тот же ключ снова — ничего не потеряно", plicuri.put_key(con, c1, PC1, key1, NOW), (200, {"ok": True, "lost": 0}))
         res.check("другой компьютер со своим ключом без «перенести» — отказ",
-                  plicuri.put_key(con, c1, PC2, key2, NOW)[1]["code"], "key_elsewhere")
+                  plicuri.put_key(con, c1, PC2, key2, NOW)[1].get("code"), "key_elsewhere")
         res.check("забор с другого компьютера чужим ключом и без ключа — отказ",
                   [plicuri.take(con, c1, PC2, {"kid": k, "kinds": KINDS}, NOW, {})[1].get("code") for k in (K2["kid"], "")],
                   ["key_elsewhere"] * 2)
@@ -381,9 +382,16 @@ def suite_server(res: Result) -> None:
         send = _body("ABCDEF", 1, form=body["data-form"], src="qr")
         res.check("заявка принята", _post(anon, "/app/api/cerere", send), (200, {"ok": True, "st": "wait"}))
         res.check("с чужого сайта — отказ", _post(anon, "/app/api/cerere", _body("ABCDEF", 2, by=2, form=body["data-form"]),
-                                                  {"Origin": "https://evil.example"})[1]["code"], "unknown")
+                                                  {"Origin": "https://evil.example"})[1].get("code"), "unknown")
         res.check("тело больше предела", _post(anon, "/app/api/cerere", b"{" + b" " * 9000), (413, {"ok": False, "code": "too_big"}))
         res.check("не JSON", _post(anon, "/app/api/cerere", b"\xff\x00")[1]["code"], "unknown")
+        with ThreadPoolExecutor(6) as pool:
+            same = list(pool.map(lambda _: _post(anon, "/app/api/cerere", _body("ABCDEF", 21, by=21, form=body["data-form"])), range(6)))
+            many = list(pool.map(lambda n: _post(anon, "/app/api/cerere", _body("ABCDEF", n, by=22, form=body["data-form"])), range(31, 37)))
+        res.check("шесть отправок разом: тот же номер — одна заявка, разные с одного телефона — тоже одна",
+                  (same, sorted(h for h, _ in many), _sql(s, "SELECT count(*) FROM app_in WHERE id<>?", _id(1))),
+                  ([(200, {"ok": True, "st": "wait"})] * 6, [200] + [429] * 5, [(2,)]))
+        _sql(s, "DELETE FROM app_in WHERE id<>?", _id(1))
         res.check("скан сосчитан заявкой", _sql(s, "SELECT scans, cereri FROM qr_stats"), [(0, 1)])
         res.check("состояние — ждёт", json.loads(anon.get(f"/app/api/cerere/{_id(1)}").body), {"ok": True, "st": "wait"})
         items = _post(anon, "/v1/app/take", {"kid": K1["kid"], "kinds": KINDS}, _prog())[1]["items"]
@@ -623,7 +631,7 @@ async function open(o) {
 const out = {}, ok = {json: {ok: true, st: "wait"}}, no = (code, status = 409, more = {}) => ({status, json: {ok: false, code, ...more}});
 const form = (p) => p.seen(p.$("forma")), list = (p) => JSON.parse(p.mem["dp-cereri"] || "[]");
 let p = await open({}), got;
-out.start = {form: form(p), fara: p.seen(p.$("fara"))};
+out.start = {form: form(p), fara: p.seen(p.$("fara")), shut: p.root.querySelectorAll("input[name=parte]").filter((e) => e.disabled).length};
 got = await p.send(); out.empty = {errors: p.errors(), focused, sent: got.length};
 p.fill({tel: "12", nume: "..."}); got = await p.send(); out.bad = {errors: p.errors(), sent: got.length};
 p.pick("zi"); out.parts = p.root.querySelectorAll("input[name=parte]").map((e) => [e.disabled, e.up.querySelector("[data-ore]").textContent]);
@@ -687,7 +695,8 @@ def suite_script(res: Result) -> None:
                            "in.json": json.dumps(data, ensure_ascii=False)})
     if out is None:
         return
-    res.check("форма открыта, слов «браузер не может» нет", out["start"], {"form": True, "fara": False})
+    res.check("форма открыта, слов «браузер не может» нет; дня ещё нет — ни одна часть дня не закрыта", out["start"],
+              {"form": True, "fara": False, "shut": 0})
     res.check("пустая форма: шесть подсказок у полей, взгляд на первое, ничего не ушло", out["empty"],
               {"errors": ["zi", "parte", "motiv", "nume", "tel", "acord"], "focused": "zi", "sent": 0})
     res.check("имя без букв и короткий номер — у своих полей", out["bad"], {"errors": ["nume", "tel"], "sent": 0})

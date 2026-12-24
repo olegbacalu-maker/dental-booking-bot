@@ -329,13 +329,11 @@ async def link_inbox(request: Request, after: int = 0) -> Response:
 
 
 # ---------- приложение: заявки пациентов (plicuri.py) ----------
-#
-# Тот же Bearer, что у /v1/sms/*. Пока раздел закрыт, адреса отвечают 404 без `code`: программа считает сервер прежним
-# и спрашивает раз в час.
 
 
 async def _app(request: Request, act) -> Response:
     """Общее у `/v1/app/*`: раздел открыт, токен признан, тело целиком — и одна транзакция на запрос."""
+    # 404 без `code` программа понимает как «сервер прежний» и спрашивает раз в час
     if not catalog.ON:
         raise HTTPException(404)
     c, deny = await run_in_threadpool(_sms_clinic, request)

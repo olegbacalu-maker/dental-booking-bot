@@ -175,7 +175,7 @@ def _err(name: str) -> str:
 
 def _set(name: str, cls: str, inner: str, side: str = "", err: bool = True) -> str:
     said = f" aria-describedby='e-{name}'" if err else ""
-    return (f"<fieldset class='fs' id='f-{name}'{said}><legend class='fh'>{_say(name)}</legend>{side}"
+    return (f"<fieldset class='fs' id='f-{name}'{said}><legend class='fh'>{_say(name)}{side}</legend>"
             f"<div class='{cls}'>{inner}</div>{_err(name) if err else ''}</fieldset>")
 
 
@@ -190,7 +190,7 @@ def _form(crd: dict, now: datetime) -> str:
     side = ""
     if shut:
         ro, ru = (", ".join(names[i] for i in shut) for names in (catalog.DAYS, WEEK_RU))
-        side = f"<p class='side'>{say('shut', {'zi': ro}, {'zi': ru}, words=T)}</p>"
+        side = f" <span class='side'>{say('shut', {'zi': ro}, {'zi': ru}, words=T)}</span>"
     parts = "".join(_radio("parte", k, f"{_say(k)}<small data-ore></small>") for k in PARTI)
     why = "".join(_radio("motiv", k, _say(k)) for k in MOTIVE)
     fost = _radio("fost", "da", _say("da")) + _radio("fost", "nu", _say("nu"), " checked")

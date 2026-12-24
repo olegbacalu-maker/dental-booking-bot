@@ -81,7 +81,7 @@ function mark(key, good) {
 }
 
 function partsOf() {
-  const spans = (chosen("zi")?.dataset.parti || "").split("|");
+  const day = chosen("zi"), spans = day ? day.dataset.parti.split("|") : [];
   all("input[name=parte]").forEach((el, i) => {
     const span = spans[i];
     el.disabled = span === "";
