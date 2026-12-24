@@ -206,8 +206,10 @@ class Booking:
     async def booked(self, pid: int, appt_id: int, by: str) -> str:
         """Визит создан: заявка — `programat`, в летописи фиши — строка от имени пациента."""
         r = self.cerere
-        if self.code or r is None or not await db.cerere_bind(r["id"], appt_id, by):
-            return GONE
+        if self.code or r is None:
+            return self.code or GONE
+        if not await db.cerere_bind(r["id"], appt_id, by):
+            return BOOKED                   # заявку стёрли, пока визит создавался: он стоит, отказ записал бы его дважды
         want = ", ".join(x for x in (dmy(r["zi"]), PARTE.get(r["parte"], "")) if x)
         await db.log_event(pid, "cerere", "Cerere de programare din aplicația DentPilot" + (f": {want}" if want else ""),
                            actor="pacient")

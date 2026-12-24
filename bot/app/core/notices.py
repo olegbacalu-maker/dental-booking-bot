@@ -431,7 +431,7 @@ class Cause:
     `open`, `act`, `at`) или None; `clock` — ИМЯ функции этого модуля для
     `/shell/notices` (пусто — у часов повода нет). `perm` — право из `PERMS`, без
     которого строки нет; None — любой вошедший. `what` — как повод назван в
-    подсказке пустого списка; `shown` — False: у клиники такого повода нет вовсе."""
+    подсказке пустого списка."""
     key: str
     icon: str
     tone: str
@@ -439,7 +439,7 @@ class Cause:
     what: str
     bell: Callable[[datetime], dict | None] | None = None
     clock: str = ""
-    shown: Callable[[], bool] | None = None
+    shown: Callable[[], bool] | None = None     # False — у клиники такого повода нет вовсе
 
 
 @dataclass(frozen=True)

@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from datetime import datetime
 
-from .conn import _execute, _fetch, _fetchval, _iso, _utcnow_iso, del_meta, get_meta, set_meta
+from .conn import _execute, _fetch, _fetchval, _iso, _utcnow_iso, get_meta
 from .patients import _fold
 
 CERERI_DDL = [
@@ -54,13 +54,14 @@ _CERERE_COLS = ("id, nume, tel, tel_key, zi, parte, motiv, a_mai_fost, limba, sr
 
 async def cerere_add(id: str, r: dict, tel_key: str, at: datetime) -> bool:
     """Записать забранную заявку; False — она уже есть или её стёрли вместе с пациентом."""
-    if id in await cereri_dropped():
-        return False
+    # одним запросом: стирание, вставшее между проверкой и вставкой, вернуло бы стёртого человека
     return await _execute(
         """INSERT INTO cereri(id, nume, tel, tel_key, zi, parte, motiv, a_mai_fost, limba, src, at, created_at)
-           VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING""",
+           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+           WHERE NOT EXISTS (SELECT 1 FROM schema_meta WHERE key = ? AND instr(',' || value || ',', ',' || ? || ',') > 0)
+           ON CONFLICT(id) DO NOTHING""",
         id, r["nume"], r["tel"], tel_key, r["zi"], r["parte"], r["motiv"], r["a_mai_fost"], r["limba"], r["src"],
-        _iso(at), _utcnow_iso()) > 0
+        _iso(at), _utcnow_iso(), CERERI_CLOSE_META, id) > 0
 
 
 async def cerere_again(id: str) -> None:
@@ -153,9 +154,8 @@ async def cerere_bind(id: str, appt_id: int, by: str) -> bool:
 
 
 async def cereri_owed() -> list[dict]:
-    """Ответы, которых сервер ещё не подтвердил: [{id, st}], давние первыми; стёртые заявки — `closed`.
-
-    «Fals» ждёт, пока сервер закроет устройство: после ответа он его уже не знает."""
+    """Ответы, которых сервер ещё не подтвердил: [{id, st}], давние первыми; стёртые заявки — `closed`."""
+    # «fals» ждёт, пока сервер закроет устройство: после ответа он его уже не знает
     rows = await _fetch(f"""SELECT id, {_CERERE_ST_SQL} AS st FROM cereri
                             WHERE sent <> '{CERERE_GONE}' AND sent <> {_CERERE_ST_SQL}
                               AND (state <> 'fals' OR blocked = 1) ORDER BY created_at, id""")
@@ -170,10 +170,11 @@ async def cereri_settled(done: list[dict], gone) -> None:
         await _execute("UPDATE cereri SET sent = ? WHERE id = ?", CERERE_GONE, i)
     # стёртую за время запроса сервер мог подтвердить открытой — её закрытие ещё впереди
     past = {a["id"] for a in done if a["st"] == "closed"} | set(gone)
-    have = await cereri_dropped()
-    left = [i for i in have if i not in past]
-    if left != have:
-        await (set_meta(CERERI_CLOSE_META, ",".join(left)) if left else del_meta(CERERI_CLOSE_META))
+    for i in past.intersection(await cereri_dropped()):
+        # правкой на месте: стирание могло дописать список уже после чтения
+        await _execute("""UPDATE schema_meta SET value = trim(replace(',' || value || ',', ',' || ? || ',', ','), ',')
+                          WHERE key = ?""", i, CERERI_CLOSE_META)
+    await _execute("DELETE FROM schema_meta WHERE key = ? AND value = ''", CERERI_CLOSE_META)
 
 
 async def cereri_dropped() -> list[str]:
@@ -204,9 +205,7 @@ def cerere_name(name: str) -> tuple:
 
 
 async def cereri_of(pid: int) -> list[dict]:
-    """Заявки пациента — один отбор на стирание и выгрузку: записанные его визитом и незаписанные с его номером.
-
-    Номер семьи общий: тогда незаписанная заявка принадлежит тому, чьё имя в ней стоит."""
+    """Заявки пациента — один отбор на стирание и выгрузку: записанные его визитом и незаписанные с его номером."""
     me = await _fetch("SELECT name, dp_phone(phone) AS tel_key FROM patients WHERE id = ?", pid)
     if not me:
         return []
@@ -216,6 +215,7 @@ async def cereri_of(pid: int) -> list[dict]:
                    (SELECT a.patient_id FROM appointments a WHERE a.id = cereri.appt_id) AS booked_pid
             FROM cereri WHERE appt_id IN (SELECT id FROM appointments WHERE patient_id = ?)
                OR (tel_key <> '' AND tel_key = ?) ORDER BY at, id""", pid, key)
+    # номер семьи общий: незаписанная заявка принадлежит тому, чьё имя в ней стоит
     shared = bool(key) and bool(await _fetchval(
         "SELECT 1 FROM patients WHERE id <> ? AND phone IS NOT NULL AND dp_phone(phone) = ? LIMIT 1", pid, key))
     mine = cerere_name(me[0]["name"] or "")
@@ -224,12 +224,11 @@ async def cereri_of(pid: int) -> list[dict]:
 
 
 def _cereri_forget_sql(rows: list[dict]) -> list[str]:
-    """Стирание текстом: его исполняет и скрипт, которому параметры недоступны; номера — только годного вида.
-
-    Номера незакрытых на сервере остаются списком: посылка, забранная ещё раз, вернула бы стёртого человека."""
+    """Стирание текстом: его исполняет и скрипт, которому параметры недоступны; номера — только годного вида."""
     ids = [r["id"] for r in rows if _CERERE_ID.fullmatch(r["id"])]
     if not ids:
         return []
+    # остаются списком: посылка, забранная ещё раз, вернула бы стёртого человека
     owed = [r["id"] for r in rows if r["id"] in ids and r["sent"] not in ("booked", "closed", CERERE_GONE)]
     keep = [f"""INSERT INTO schema_meta(key, value) VALUES('{CERERI_CLOSE_META}', '{",".join(owed)}')
                 ON CONFLICT(key) DO UPDATE SET value = value || ',' || excluded.value"""] if owed else []

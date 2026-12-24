@@ -46,17 +46,14 @@ class Link:
 
 @dataclass(frozen=True)
 class Hook:
-    """Что делает с посылками один вид.
-
-    `take(посылка, связь)` сперва пишет в базу, потом возвращает ответ серверу или None — ответит `owed`;
-    `bad(номер)` — ответ на посылку, которую не разобрать;
-    `owed()` — ответы, накопленные в базе; `settled(принятые, стёртые)` — сервер их подтвердил;
-    `work(связь)` — прочие запросы вида, раньше ответов; `tidy()` — уборка: она идёт и без связи, и в режиме чтения."""
+    """Что делает с посылками один вид: `take(посылка, связь)`, `bad(номер)`, `settled(принятые, стёртые)`, `work(связь)`."""
+    # сперва пишет в базу; None — ответ серверу уйдёт из `owed`
     take: Callable[[dict, Link], Awaitable[dict | None]] | None = None
     bad: Callable[[str], dict] | None = None
     owed: Callable[[], Awaitable[list[dict]]] | None = None
     settled: Callable[[list[dict], set], Awaitable[None]] | None = None
     work: Callable[[Link], Awaitable[None]] | None = None
+    # идёт и без связи, и в режиме чтения
     tidy: Callable[[], Awaitable[None]] | None = None
 
 
@@ -203,6 +200,11 @@ async def _answers(direct: list[dict], link: Link) -> set:
     return past
 
 
+def _far(outcome: str) -> float:
+    """Час — только серверу, который приложения ещё не знал: у знакомого 404 бывает на минуту выкладки."""
+    return FAR if outcome == wire.ABSENT and not _seen["known"] else IDLE
+
+
 async def _pass() -> tuple[str, float]:
     """Один проход: (исход, пауза до следующего)."""
     t = target()
@@ -213,11 +215,11 @@ async def _pass() -> tuple[str, float]:
     except OSError:
         return BUSY, TICK                   # файл занят: это не «ключа нет», новый рождать нельзя
     if key is not None and (why := await _announce(t, key)) != wire.OK:
-        return why, FAR if why == wire.ABSENT else IDLE
+        return why, _far(why)
     for _ in range(ROUNDS):
         outcome, body = await _net(wire.take, t[0], t[1], key.kid if key else "", kinds())
         if outcome != wire.OK:
-            return _denied(outcome, body), FAR if outcome == wire.ABSENT else IDLE
+            return _denied(outcome, body), _far(outcome)
         _run["elsewhere"] = False
         if body["cereri"] is not None:
             await _seen_put(body["cereri"])
@@ -297,8 +299,7 @@ def lost_n() -> int:
 
 
 def status() -> dict:
-    """Что знает программа о сервере: `known` — сервер умеет приложение (иначе на экранах ничего), `on` — заявки
-    включены, `works` — забор идёт, `elsewhere` — посылки получает другой компьютер, `lost` — сколько не прочесть."""
+    """Экранам: {known, visible, on, works, elsewhere, lost}; без `known` сервер приложения не умеет — не показывать ничего."""
     return {**_seen, "works": _run["outcome"] == WORKS, "elsewhere": _run["elsewhere"], "lost": lost_n()}
 
 

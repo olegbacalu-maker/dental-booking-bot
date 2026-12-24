@@ -157,9 +157,7 @@ def _phones(raw) -> list[dict]:
 
 
 def take(base: str, token: str, kid: str, kinds, **net) -> tuple[str, dict]:
-    """Забор: {items, odd, more, phones, rez, cereri}. Пустой `kid` — только `cereri` и `rez`, посылок нет.
-
-    `odd` — неподошедшие строки: чем, какой вид и номер, если он годен (на кривую посылку ещё можно ответить)."""
+    """Забор: {items, odd, more, phones, rez, cereri}. Пустой `kid` — посылок нет, `odd` — неподошедшие строки."""
     outcome, body = call(base, "take", token, {"kid": kid, "kinds": list(kinds)}, **net)
     if outcome != OK:
         return outcome, body
@@ -169,6 +167,7 @@ def take(base: str, token: str, kid: str, kinds, **net) -> tuple[str, dict]:
         good, why = _item(it, kinds)
         if good is None:
             odd.append({"why": why, "kind": word(it.get("kind")) if isinstance(it, dict) else "other",
+                        # с годным номером на кривую посылку ещё можно ответить
                         "id": it["id"] if why == "shape" and isinstance(it, dict) else ""})
         else:
             items.setdefault(good["id"], good)
@@ -253,9 +252,7 @@ def _zi(raw, now: datetime) -> str:
 
 
 def cerere(body: dict, now: datetime) -> tuple[dict | None, str]:
-    """Содержимое заявки → (поля, "") или (None, чем не годится).
-
-    Имя, телефон и согласие обязательны; незнакомый день, часть дня или причина — пусто: позвонить можно и без них."""
+    """Содержимое заявки → (поля, "") или (None, чем не годится); незнакомый день или причина — пусто."""
     if type(body.get("v")) is not int or body["v"] != V:
         return None, "v"
     if body.get("acord") is not True:

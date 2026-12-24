@@ -46,9 +46,7 @@ def _body(**kw) -> dict:
 
 
 class AppStand(ts.Stand):
-    """Стенд лицензий и `/v1/app/*` по § 1.2. `mode`: ok | old (404) | down; `answer_mode`: ok | down.
-
-    `me` — компьютер, за которым ключ; строка посылки живёт в `rows`, пока её не стёрли."""
+    """Стенд лицензий и `/v1/app/*` по § 1.2. `mode`: ok | old (404) | down; `answer_mode`: ok | down."""
 
     def __init__(self):
         super().__init__()
@@ -304,6 +302,10 @@ async def _s_old(w: World) -> None:
     w.stand.mode = "down"
     w.check("сервер лежит: пауза обычная, ключа нет", (await w.loop.tick(), w.loop._run["wait"], w.key_file.exists()),
             ("offline", 60.0, False))
+    w.stand.mode = "ok"
+    await w.loop.tick()
+    w.stand.mode = "old"
+    w.check("знакомый сервер на минуту ответил 404 — пауза обычная", (await w.loop.tick(), w.loop._run["wait"]), ("absent", 60.0))
 
 
 async def _s_first(w: World) -> None:
@@ -576,7 +578,13 @@ async def _s_booking(w: World) -> None:
             "Cerere de programare din aplicația DentPilot")
     async with w.cereri.booking(_id("Q"), 0) as c:
         w.check("стёртая", c.code, "cerere_gone")
+        w.check("запись без заявки — тот же отказ", await c.booked(pid, aid, "Ana"), "cerere_gone")
+    d = w.put(3)
     await w.loop.tick()
+    async with w.cereri.booking(d, 0) as c:
+        pid, aid = await _visit(w, "Pacient Nou", "069333444", 16)
+        await w.db._execute("DELETE FROM cereri WHERE id = ?", d)
+        w.check("заявку стёрли, пока визит создавался: визит стоит, это не отказ", await c.booked(pid, aid, "Ana"), "ok_cerere")
     w.check("серверу booked", [w.stand.st(i) for i in (a, b)], ["booked", "booked"])
 
 
@@ -666,6 +674,24 @@ async def _s_erase(w: World) -> None:
     await w.loop.tick()
     w.check("сервер подтвердил — следа нет", ([w.stand.st(ids[k]) for k in ("одинокий", "мамина")], await w.db.cereri_dropped(), await w.rows()),
             (["closed", "closed"], [], []))
+    from app.db import cereri as store
+    read, (x, y) = store.cereri_dropped, (_id("X"), _id("Y"))
+    await w.db.set_meta(w.db.CERERI_CLOSE_META, x)
+
+    async def late() -> list[str]:
+        have = await read()
+        await w.db.set_meta(w.db.CERERI_CLOSE_META, f"{x},{y}")
+        return have
+    store.cereri_dropped = late
+    try:
+        await w.db.cereri_settled([{"id": x, "st": "closed"}], set())
+        w.check("стёрли, пока сервер подтверждал: новый номер цел", await read(), [y])
+        store.cereri_dropped = lambda: asyncio.sleep(0, [])
+        r = {"nume": NAME, "tel": TEL, "zi": "", "parte": "", "motiv": "", "a_mai_fost": None, "limba": "ro", "src": ""}
+        w.check("вставка сама видит стёртую, соседнюю кладёт",
+                [await w.db.cerere_add(i, r, KEY, _now()) for i in (y, _id("Z"))], [False, True])
+    finally:
+        store.cereri_dropped = read
 
 
 SCENES = {"old": _s_old, "first": _s_first, "order": _s_order, "bad": _s_bad, "key": _s_key, "readonly": _s_readonly,
