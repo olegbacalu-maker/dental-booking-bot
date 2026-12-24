@@ -622,9 +622,16 @@ async def _s_old(w: World) -> None:
     await w.up()
 
 
+def _labels(w: World) -> None:
+    w.check("подпись телефона не несёт чужих шести цифр",
+            [w.ap._label(x) for x in ("Samsung SM-G998B · Android 13", "Samsung · 482 913", "Pixel 4-8-2-9-1-3", "\u0664\u0668\u0662\u0669\u0661\u0663", None)],
+            ["Samsung SM-G998B · Android 13", "Telefon", "Telefon", "Telefon", "Telefon"])
+
+
 async def _s_routes(w: World) -> None:
     """Каждый адрес: директор с компьютера клиники — да, из сети — L45, не директор — L47."""
     await w.staffed()
+    _labels(w)
     from app.core import messages
     from app.main import app
     boss, desk = (w.auth.find_user(i) for i in ("u1", "u2"))
@@ -650,7 +657,7 @@ async def _s_routes(w: World) -> None:
         await app({"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": method, "scheme": "http", "path": path,
                    "raw_path": path.encode(), "query_string": b"", "root_path": "", "headers": head, "client": (ip, 40000),
                    "server": ("127.0.0.1", 8088)}, receive, send)
-        env = json.loads(got["b"] or b"{}")
+        env = json.loads(got["b"] or b"{}") if path.startswith("/api/") else {}
         return got["st"], env.get("code"), env.get("text"), env.get("data")
     L45, L47 = (messages.MSG_BANNER[k][1] for k in ("phone_local", "phone_director"))
     closed = [("GET", "/api/settings/phones/link", None), ("POST", "/api/settings/phones/link", {"uid": "u1"}),
@@ -666,6 +673,19 @@ async def _s_routes(w: World) -> None:
     st, _c, _t, d = await call("GET", "/api/settings/phones", LAN, boss)
     w.check("список из сети: виден, с подсказкой", (st, d["remote"]["text"], d["phones"]), (200, L45, []))
     w.check("список не директору — нет", (await call("GET", "/api/settings/phones", DESK, desk))[::2], (403, L47))
+
+    page = "/admin/settings/telefoane"
+    w.check("страница: директору — да, регистратуре — нет", [(await call("GET", page, DESK, u))[0] for u in (boss, desk)], [200, 303])
+
+    async def named(who: dict) -> tuple:
+        tiles = [t["href"] for t in (await call("GET", "/api/settings/hub", DESK, who))[3]["tiles"]]
+        stays = (await call("GET", "/api/settings/security", DESK, boss))[3]["clinic_by"]["stays"]
+        faq = (await call("GET", "/api/settings/faq", DESK, boss))[3]["items"]
+        return page in tiles, "Telefoane pentru rezervări" in stays, any("telefoanele pentru rezervări" in i["answer"] for i in faq)
+    w.check("сервер с бронями: плитка, перечень и справка называют раздел", await named(boss), (True, True, True))
+    w.ap._rez["on"] = False
+    w.check("без броней: ни плитки, ни слова", await named(boss), (False, False, False))
+    w.ap._rez["on"] = True
 
     st, _c, _t, d = await call("GET", "/api/settings/phones", DESK, boss)
     w.check("приём здесь, слова тарифа приложены", (d["elsewhere"], d["staff_note"]), (None, messages.MSG_BANNER[w.ap.STAFF][1]))

@@ -30,7 +30,7 @@ from ...core import bitlocker, dbkey, demo, theme
 from ...core import recall as crecall
 from ...core import visit_tpl as vtpl
 from ...core import license as lic
-from ...core import backup_loop, sms_loop
+from ...core import app_phones, backup_loop, sms_loop
 from ...core.storage import _data_dir
 from ...core.tarife import WHERE_BOTH
 from ...core.visits import SVC_PALETTE
@@ -76,6 +76,7 @@ HUB_GROUP_OF = {"/admin/settings/system": "general", "/admin/license": "general"
                 "/admin/settings/theme": "general", "/admin/settings/hours": "programari",
                 "/admin/settings/services": "programari",
                 "/admin/settings/sms": "programari",
+                "/admin/settings/telefoane": "programari",
                 "/admin/google": "programari",
                 # каталог санитарных регистров 257/e, 502/e, 501/e
                 "/admin/settings/registre": "general",
@@ -96,6 +97,7 @@ HUB_LABEL = {"/admin/settings/system": "Stare sistem", "/admin/license": "Licen�
              "/admin/settings/registre": "Registre sanitare",
              "/admin/settings/lan": "Acces din rețea",
              "/admin/settings/sms": "SMS pentru pacienți", "/admin/google": "Google Calendar",
+             "/admin/settings/telefoane": "Telefoane pentru rezervări",
              "/admin/settings/crypt": "Criptarea evidenței",
              "/admin/settings/backup": "Copie de rezervă", "/admin/patients/import": "Import pacienți",
              "/admin/settings/security": "Securitate și utilizatori",
@@ -139,7 +141,9 @@ def clinic_grant() -> dict:
     прав: `opens` — откроется регистратуре, `stays` — останется у директора. Права,
     которые у регистратуры уже есть (шаблоны, Google, ссылки `HUB_LINKS`), не называются."""
     own = PERMS[ROLE_RECEPTIE]
-    perm = {h: HUB_TILE_PERM.get(h, PERM_SETTINGS) for h in HUB_LABEL if h not in HUB_LINKS}
+    # раздел телефонов называется, только когда его плитка есть
+    off = HUB_LINKS if app_phones.shown() else HUB_LINKS | {"/admin/settings/telefoane"}
+    perm = {h: HUB_TILE_PERM.get(h, PERM_SETTINGS) for h in HUB_LABEL if h not in off}
     return {"opens": [HUB_LABEL[h] for h in perm if perm[h] == PERM_CLINIC],
             "stays": [HUB_LABEL[h] for h in perm if perm[h] not in own and perm[h] != PERM_CLINIC]}
 
@@ -259,6 +263,9 @@ def _hub_tiles() -> list[dict]:
         tiles.append(tile("/admin/settings/sms", "chat", "v",
                           [{"icon": "check", "t": f"{int(acc.get('balance') or 0)} SMS rămase"}]
                           if sms_loop.active() else [{"icon": "ban", "t": "oprit", "tone": "amber"}]))
+    if app_phones.shown():
+        tiles.append(tile("/admin/settings/telefoane", "phone", "g",
+                          [{"t": "rezervă ore în jurnalul clinicii, fără numele pacientului"}]))
     # Пункт меню появляется только после загрузки календаря; плитка — вход до неё.
     gc = db.gcal_menu()
     tiles.append(tile("/admin/google", "cal", "b",
@@ -397,6 +404,13 @@ async def settings_security(request: Request, msg: str = ""):
         return RedirectResponse("/admin/settings", status_code=303)
     return _sec_react("settings_security", request.url.path,
                        "setări · securitate și utilizatori", msg)
+
+
+@router.get("/admin/settings/telefoane", response_class=HTMLResponse)
+async def settings_phones(request: Request, msg: str = ""):
+    if (deny := require(request, PERM_SETTINGS)) is not None:
+        return deny
+    return _sec_react("settings_phones", request.url.path, "setări · telefoane pentru rezervări", msg)
 
 
 @router.get("/admin/settings/faq", response_class=HTMLResponse)

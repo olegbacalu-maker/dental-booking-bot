@@ -262,7 +262,7 @@ _DIRECTOR_ONLY = ("/admin/settings/system", "/api/settings/system", "/api/settin
                   "/admin/settings/backup", "/api/settings/backup", "/admin/backup",
                   "/admin/settings/lan", "/api/settings/lan", "/admin/security",
                   "/api/settings/sms/order", "/api/settings/sms/sender", "/api/settings/sms/test",
-                  "/api/settings/phones", "/api/settings/app-here")
+                  "/admin/settings/telefoane", "/api/settings/phones", "/api/settings/app-here")
 _DIRECTOR_FNS = ("_offer_link",)
 
 # Кто зовёт `eng.save_config`, то есть переписывает `clinic.json` ЦЕЛИКОМ.

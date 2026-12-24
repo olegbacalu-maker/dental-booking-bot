@@ -218,6 +218,12 @@ def _bytes(raw, n: int) -> bytes:
     return out if len(out) == n else b""
 
 
+def _label(raw) -> str:
+    """Подпись телефона приходит с сервера и стоит рядом с шестью цифрами: чужие шесть цифр в ней спутали бы сверку."""
+    s = wire._line(raw, LABEL_MAX)
+    return s if s and sum(c.isnumeric() for c in s) < 6 else "Telefon"
+
+
 def _read(p: _Pair, got: dict, link: app_loop.Link) -> str:
     """Что прислал телефон → чем нарушен порядок, или пусто. Порядок держится здесь: серверу и экрану он не доверен."""
     pk, com, nt = got.get("pk"), got.get("com"), got.get("nt")
@@ -230,7 +236,7 @@ def _read(p: _Pair, got: dict, link: app_loop.Link) -> str:
             return "order"              # число раскрыто раньше, чем мы прислали своё
         if not _fits(link, pk) or not _bytes(com, 32):
             return "shape"
-        p.pk, p.com, p.label = pk, com, wire._line(got.get("label"), LABEL_MAX) or "Telefon"
+        p.pk, p.com, p.label = pk, com, _label(got.get("label"))
         p.state = SENT
         return ""
     if (pk, com) != (p.pk, p.com):

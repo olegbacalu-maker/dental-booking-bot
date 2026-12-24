@@ -5,7 +5,7 @@ import html
 
 from ... import engine as eng
 from ...core.layout import FEEDBACK_EMAIL, SECTION_TITLE, _ic, data_folder, msg_text
-from ...core import auth, autobackup, backup_loop, bitlocker, notices, recall, sms_plan, theme
+from ...core import app_phones, auth, autobackup, backup_loop, bitlocker, notices, recall, sms_plan, theme
 from ...core import backup as bkp
 from ...core import license as lic
 from .routes import CLINIC_BY_TITLE, clinic_grant
@@ -32,7 +32,8 @@ LOCAL_WORDS = (
     (("/api/settings/backup/restore/",), "restaurarea din copie"),
     (("/admin/settings/crypt/", "/api/settings/crypt/"),
      "criptarea și foaia ei de recuperare"),
-    (("/api/settings/users",), "utilizatorii"),
+    # телефон подключают к учётке; отдельным словом его называет local_only_words, когда раздел открыт
+    (("/api/settings/users", "/api/settings/phones/", "/api/settings/app-here"), "utilizatorii"),
     (("/admin/patients.xlsx", "/admin/export.xlsx"),
      "exporturile în Excel (lista pacienților, registrul)"),
     (("/api/pimport/",), "importul pacienților din fișier"),
@@ -50,8 +51,8 @@ LOCAL_WORDS = (
 
 def local_only_words() -> str:
     """Перечень «только с ПК программы» словами — из живого `auth.LOCAL_ONLY`."""
-    return ", ".join(word for heads, word in LOCAL_WORDS
-                     if any(r.startswith(heads) for r in auth.LOCAL_ONLY))
+    words = [word for heads, word in LOCAL_WORDS if any(r.startswith(heads) for r in auth.LOCAL_ONLY)]
+    return ", ".join(words + ["telefoanele pentru rezervări"] * app_phones.shown())
 
 
 def _said(code: str) -> str:

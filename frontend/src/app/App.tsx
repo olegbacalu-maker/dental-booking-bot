@@ -23,6 +23,7 @@ import { loadServicesSettings, ServicesSettingsScreen } from '../features/settin
 import { loadTemplatesSettings, TemplatesSettingsScreen } from '../features/settings/TemplatesSettingsScreen'
 import { loadSystemSettings, SystemSettingsScreen } from '../features/settings/SystemSettingsScreen'
 import { loadSettingsHub, SettingsHubScreen } from '../features/settings/SettingsHubScreen'
+import { loadPhonesSettings, PhonesSettingsScreen } from '../features/settings/PhonesSettingsScreen'
 import { loadSmsSettings, SmsSettingsScreen } from '../features/settings/SmsSettingsScreen'
 import { loadThemeSettings, ThemeSettingsScreen } from '../features/settings/ThemeSettingsScreen'
 import { loadStats, StatsScreen } from '../features/stats/StatsScreen'
@@ -81,6 +82,7 @@ export const SCREENS: Record<ScreenName, Draw> = {
   settings_crypt: () => <CryptSettingsScreen />,
   settings_system: () => <SystemSettingsScreen />,
   settings_sms: () => <SmsSettingsScreen />,
+  settings_phones: () => <PhonesSettingsScreen />,
   stats: () => <StatsScreen />,
   recall: () => <RecallScreen />,
   schedule_places: () => <PlacesScreen />,
@@ -133,6 +135,7 @@ const LOADS: Record<ScreenName, ScreenData> = {
   settings_security: loadSecuritySettings,
   settings_system: loadSystemSettings,
   settings_sms: loadSmsSettings,
+  settings_phones: loadPhonesSettings,
   settings_theme: loadThemeSettings,
   doctors_list: loadDoctorsList,
   doctor_card: loadDoctorCard,
