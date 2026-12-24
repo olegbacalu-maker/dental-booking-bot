@@ -1538,7 +1538,7 @@ MUTATIONS = [
      "app/qrsticker.py", 'URL = "https://v.dentpilot.md/c/"', 'URL = "https://v.dentpilot.md/k/"',
      ["test_qrsticker.suite_code"], "прочитан вечный адрес"),
     ("QR: поля вокруг кода уже стандарта",
-     "app/qrsticker.py", "QUIET = 4 ", "QUIET = 2 ",
+     "app/qrsticker.py", "QUIET = 4", "QUIET = 2",
      ["test_qrsticker.suite_code"], "набор упал"),
     ("QR: рисунок кода зеркальный",
      "app/qrsticker.py", "q.get_module(x, y) for x in side", "q.get_module(y, x) for x in side",
