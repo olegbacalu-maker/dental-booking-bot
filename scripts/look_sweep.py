@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import grid_seed  # noqa: E402
 import shot_base  # noqa: E402
 from harness import TZ, Client, Clock, Server, clinic_today  # noqa: E402
-from mount_sweep import PIN, fill, pin_cookie, preconditions, seed  # noqa: E402
+from mount_sweep import PIN, SCREEN_JS, fill, open_sections, other_screen, pin_cookie, preconditions, seed  # noqa: E402
 from odo_shots import CDP, Page, start_edge  # noqa: E402
 from parity_audit import audit  # noqa: E402
 
@@ -219,6 +219,7 @@ def _shoot(rows: list, out: pathlib.Path, styles: list[str], menu: str, font: st
     cfg.pop("ui", None)          # то, что клиника видит по умолчанию (см. mount_sweep)
     cfg.pop("_ui_comment", None)
     s1.clinic.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+    open_sections(s1.dir)
 
     profile = os.path.join(os.environ["TEMP"], "dp-edge-look-sweep")
     proc = None
@@ -261,6 +262,8 @@ def _shoot(rows: list, out: pathlib.Path, styles: list[str], menu: str, font: st
                             pin = pin_edge(cdp, pin, at)
                         page.go(url)
                         settle(page, keep=GRID_KEEP if clock else "")
+                        if other := other_screen(page.js(SCREEN_JS), row["screen"]):
+                            raise SystemExit(f"{url}: {other}")
                         if clock and not 0 <= page.js(f"Date.now() - {int(at.timestamp() * 1000)}") < DRIFT_MS:
                             raise SystemExit(f"{url}: часы страницы не на {at:%H:%M} или кадр дольше {DRIFT_MS} мс")
                         frame(page, sdir / f"{row['screen']}{suffix}.png", url,

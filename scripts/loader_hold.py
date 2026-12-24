@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from harness import Client, Server, clinic_today  # noqa: E402
-from mount_sweep import PIN, fill, pin_cookie, preconditions, seed  # noqa: E402
+from mount_sweep import PIN, SCREEN_JS, fill, open_sections, other_screen, pin_cookie, preconditions, seed  # noqa: E402
 from odo_shots import CDP, Page, start_edge  # noqa: E402
 import screen_map  # noqa: E402
 
@@ -53,8 +53,9 @@ STATE = """(() => {
     screen: !!r,
     busy: r ? r.getAttribute('aria-busy') : null,
     nodes: r ? r.querySelectorAll('*').length : 0,
+    name: %s,
   });
-})()"""
+})()""" % SCREEN_JS
 
 
 def font_wait() -> float:
@@ -101,7 +102,7 @@ def left(a: dict) -> bool:
     return a["screen"] and a["busy"] != "true"
 
 
-def hold_one(page: Page, cdp: CDP, path: str, ceil: float) -> dict:
+def hold_one(page: Page, cdp: CDP, path: str, ceil: float, want: str) -> dict:
     page.go(path)                 # load не ждёт fetch: документ загружен, API придержан
     held = paused(cdp)
     time.sleep(0.7)               # дать React отрисоваться с придержанным ответом
@@ -121,13 +122,15 @@ def hold_one(page: Page, cdp: CDP, path: str, ceil: float) -> dict:
     while time.monotonic() - t0 < max(waited + SETTLE_S, WATCH_S):   # и наблюдение после
         cdp.drain(POLL_S)
         late += release(cdp, t0)
-    return {"path": path, "held": [api(p) for p in held], "late": late, "during": during,
+    return {"path": path, "want": want, "held": [api(p) for p in held], "late": late, "during": during,
             "after": after, "waited": waited, "ceil": ceil, "errors": cdp.errors()}
 
 
 def verdict(r: dict) -> list[str]:
     d, a = r["during"], r["after"]
     bad = []
+    if r["want"] and (other := other_screen(a["name"], r["want"])):
+        bad.append(other)
     if not r["held"]:
         bad.append("ни один запрос /api/ не придержан — стенд ничего не проверил")
     if not (d["side"] and d["top"] and d["h1"]):
@@ -151,6 +154,8 @@ def report(results: list[dict]) -> int:
         print(f"    пока ждёт: {r['during']}")
         print(f"    отпущено:  {r['after']}  {'вышел' if left(r['after']) else 'НЕ вышел'}"
               f" за {r['waited']:.2f} с")
+        if not r["want"]:
+            print("    экран не сверяется: адреса нет в карте")
         if r["late"]:
             print(f"    позже:     {', '.join(r['late'])}")
         for b in bad:
@@ -199,6 +204,7 @@ def main(argv: list[str]) -> int:
     cfg.pop("ui", None)
     cfg.pop("_ui_comment", None)
     s1.clinic.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+    open_sections(s1.dir)
 
     profile = os.path.join(os.environ["TEMP"], "dp-edge-loader-hold")
     s2 = Server(dir_=s1.dir, env={"DENTART_ENV_FILE": str(s1.dir / "dental.env")})
@@ -215,15 +221,15 @@ def main(argv: list[str]) -> int:
             cdp.cmd("Fetch.enable", patterns=[REQUEST])
             page = Page(cdp, s2.url)
             page.size(*WIDE)
-            urls = [fill(path, ids) for path in paths]
-            results = [hold_one(page, cdp, u, ceil) for u in urls]
+            urls = [(fill(path, ids), screen_map.FLAG.get(path, "")) for path in paths]
+            results = [hold_one(page, cdp, u, ceil, s) for u, s in urls]
             if pair:
                 sid = cdp.cmd("Page.addScriptToEvaluateOnNewDocument", source=NO_FONT)["identifier"]
-                no_font = [hold_one(page, cdp, u, ceil) for u in urls]
+                no_font = [hold_one(page, cdp, u, ceil, s) for u, s in urls]
                 cdp.cmd("Page.removeScriptToEvaluateOnNewDocument", identifier=sid)
                 # красной половине хватит трёх адресов вразброс: потолок ждётся целиком
                 cdp.cmd("Fetch.enable", patterns=[REQUEST, RESPONSE])
-                no_answer = [hold_one(page, cdp, u, ceil) for u in urls[::max(1, len(urls) // 3)]]
+                no_answer = [hold_one(page, cdp, u, ceil, s) for u, s in urls[::max(1, len(urls) // 3)]]
     finally:
         if proc:
             proc.kill()
