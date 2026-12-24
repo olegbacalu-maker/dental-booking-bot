@@ -39,6 +39,29 @@ def _add_revoked(con: sqlite3.Connection) -> None:
             con.execute(f"ALTER TABLE clinics ADD COLUMN {col} {ddl}")
 
 
+def _acts_from_card(con: sqlite3.Connection) -> None:
+    """Шаг 29: `terms_acceptances.source` принимает и 'card'. CHECK в SQLite меняет только пересборка таблицы."""
+    made = con.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='terms_acceptances'").fetchone()[0]
+    if "'card'" in made:
+        return
+    # rowid копируется тоже: им `terms.of_clinic` различает акты одной секунды
+    cols = "rowid, id, clinic_id, version, actor, at, ip, device, app_version, source, terms_sha256"
+    con.execute("""CREATE TABLE terms_acceptances_new(
+            id TEXT PRIMARY KEY, clinic_id TEXT NOT NULL REFERENCES clinics(id),
+            version TEXT NOT NULL, actor TEXT NOT NULL DEFAULT '', at TEXT NOT NULL,
+            ip TEXT NOT NULL DEFAULT '', device TEXT NOT NULL DEFAULT '', app_version TEXT NOT NULL DEFAULT '',
+            source TEXT NOT NULL CHECK(source IN ('trial','verify','pay','program','card')),
+            terms_sha256 TEXT NOT NULL DEFAULT '')""")
+    con.execute(f"INSERT INTO terms_acceptances_new({cols}) SELECT {cols} FROM terms_acceptances ORDER BY rowid")
+    lost = con.execute(f"SELECT count(*) FROM (SELECT {cols} FROM terms_acceptances EXCEPT "
+                       f"SELECT {cols} FROM terms_acceptances_new)").fetchone()[0]
+    if lost:
+        raise RuntimeError(f"terms_acceptances: {lost} rows not copied")
+    con.execute("DROP TABLE terms_acceptances")
+    con.execute("ALTER TABLE terms_acceptances_new RENAME TO terms_acceptances")
+    con.execute("CREATE INDEX ix_terms_acceptances_clinic ON terms_acceptances(clinic_id, at)")
+
+
 def _add_archived(con: sqlite3.Connection) -> None:
     """Шаг 23: архив клиник (archive.py) — когда, кто, почему; функцией, как шаг 21."""
     have = {r[1] for r in con.execute("PRAGMA table_info(clinics)")}
@@ -414,6 +437,7 @@ MIGRATIONS = {
         """CREATE TABLE IF NOT EXISTS qr_stats(
             clinic_id TEXT NOT NULL REFERENCES clinics(id), month TEXT NOT NULL,
             scans INTEGER NOT NULL DEFAULT 0, cereri INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(clinic_id, month))""",
+        _acts_from_card,
     ],
 }
 

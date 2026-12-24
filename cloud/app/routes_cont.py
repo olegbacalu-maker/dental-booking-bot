@@ -712,7 +712,7 @@ async def cont_card(request: Request, c: str = "") -> Response:
     if not auth.same_origin_post(request):
         return Response(status_code=403)
     form = await request.form(max_files=0, max_fields=60)
-    data = {k: str(form.get(k) or "") for k in ("name", "city", "sector", "addr_ro", "addr_ru", "way", "phone", "shown")}
+    data = {k: str(form.get(k) or "") for k in ("name", "city", "sector", "addr_ro", "addr_ru", "way", "phone", "shown", "terms")}
     data |= {k: [str(x) for x in form.getlist(k)] for k in ("langs", "dirs", "opens", "closes", "shut")}
     return await run_in_threadpool(_card_save, request, data, c)
 
@@ -723,7 +723,15 @@ def _card_save(request: Request, data: dict, c: str) -> Response:
         acc, cl = _cont_clinic(request, con, c)
         if cl is None:
             return _cont_deny(acc)
-        code = code or catalog.save(con, cl["id"], f, data["shown"] == "1", acc["email"])
+        shown = data["shown"] == "1"
+        ask = shown and catalog.needs_terms(con, cl["id"])
+        if not code and ask and data["terms"] != "1":
+            code = catalog.NEED_TERMS
+        if not code:
+            code = catalog.save(con, cl["id"], f, shown, acc["email"])
+            if ask:
+                terms.record(con, cl["id"], terms.CURRENT, cl["contact_name"] or "", terms.SRC_CARD, web.ip(request),
+                             who=acc["email"])
         back = _cont_to(con, acc, cl["id"], code)
     return RedirectResponse(back, status_code=303)
 

@@ -9,7 +9,7 @@ import unicodedata
 from datetime import datetime
 from urllib.parse import quote
 
-from . import archive, db, license, plink, revoke
+from . import archive, db, license, plink, revoke, terms
 
 # раздел закрыт до выпуска: условия о публикации карточки клиника ещё не приняла, а облако выкатывают раньше
 ON = False
@@ -36,6 +36,7 @@ _TIME = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]")
 
 NEW, OK, BACK, OFF = "new", "ok", "back", "off"      # clinic_cards.review
 SAVED, MISSING, BAD_PHONE, BAD_HOURS = "card_saved", "card_missing", "card_phone", "card_hours"
+NEED_TERMS = "card_terms"
 APPROVED, RETURNED, REMOVED, NEED_REASON = "card_approved", "card_returned", "card_removed", "card_reason"
 
 
@@ -130,6 +131,13 @@ def save(con: sqlite3.Connection, clinic_id: str, f: dict, shown: bool, who: str
     return MISSING if shown and not complete(card(con, clinic_id)) else SAVED
 
 
+def needs_terms(con: sqlite3.Connection, clinic_id: str) -> bool:
+    """Просить ли галочку условий: показ ещё выключен, а действующей версии клиника не принимала."""
+    crd = card(con, clinic_id)
+    return not (crd and crd["shown"]) and (terms.version_key(terms.latest(con, clinic_id))
+                                           < terms.version_key(terms.CURRENT))
+
+
 def approve(con: sqlite3.Connection, clinic_id: str, seen: str, who: str) -> str:
     """Одобрить; `seen` — отметка правки на странице админа: карточка изменилась после неё — метка правки остаётся."""
     crd = card(con, clinic_id)
@@ -189,7 +197,7 @@ def view(con: sqlite3.Connection, clinic: sqlite3.Row, now: datetime) -> dict | 
     crd = card(con, clinic["id"])
     since = max(crd["approved_at"] or "", crd["shown_at"] or "") if crd else ""
     return {"card": crd, "why": hidden(con, clinic, now), "waits": waits(clinic, crd), "since": since,
-            "complete": complete(crd)}
+            "complete": complete(crd), "terms": needs_terms(con, clinic["id"])}
 
 
 def waiting(con: sqlite3.Connection) -> list:

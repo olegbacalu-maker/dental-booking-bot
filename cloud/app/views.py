@@ -1960,6 +1960,7 @@ CONT_MSG = {
     "card_saved": "Fișa clinicii a fost salvată.",
     "card_missing": "Completați numele, orașul, adresa și telefonul — fără ele fișa nu se afișează.",
     "card_phone": "Verificați telefonul pentru pacienți: numai cifre, spații și semnul +.",
+    "card_terms": "Pentru afișare bifați „Am citit și accept Termenii și condițiile”.",
     "card_hours": "Verificați programul: ora de închidere trebuie să fie după ora de deschidere.",
     "idno_taken": "Acest IDNO este deja înregistrat la altă clinică — scrieți-ne.",
     "note_created": "Nota de plată a fost creată: datele pentru plată sunt mai jos și pe e-mail.",
@@ -3982,7 +3983,7 @@ _CARD_CSS = """
 .kf .tg input:after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .15s}
 .kf .tg input:checked{background:var(--teal)}.kf .tg input:checked:after{left:23px}
 .kf .tg input:focus-visible{outline:2px solid var(--teal-d);outline-offset:2px}
-.kf .say{margin:10px 0 0;font-size:14px;color:var(--muted)}.kf .say.bad{color:#B91C1C}
+.kf .terms{border:0;margin:8px 0 0;padding:0}.kf .terms[hidden]{display:none}.kf .say{margin:10px 0 0;font-size:14px;color:var(--muted)}.kf .say.bad{color:#B91C1C}
 .kf .fr{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;margin-top:6px}.kf .full{grid-column:1/-1}
 .kf .fr input,.kf .fr select{margin-top:5px}.kf .cks input,.kf .dirs input,.kf .wkg input{accent-color:var(--teal)}
 .kf h3{font-size:14px;margin:20px 0 8px}
@@ -4045,7 +4046,7 @@ put('op',say);el('op').classList.toggle('off',!open);
 el('callt').textContent=from?T.callat.replace('{ora}',from):T.call;
 A.call(el('week').children).forEach(function(x,i){x.classList.toggle('td',i===c.d);
 x.children[0].textContent=T.cap[i]+(i===c.d?' \\u00b7 '+T.today:'');x.children[1].textContent=h[i]?h[i].join('\\u2013'):T.closed});
-if(E.terms)E.terms.required=E.shown.checked}
+if(E.terms){E.terms.required=E.shown.checked;f.querySelector('.terms').hidden=!E.shown.checked}}
 f.addEventListener('input',draw);f.addEventListener('change',draw);
 f.addEventListener('reset',function(){setTimeout(draw)});draw()})();"""
 
@@ -4057,8 +4058,8 @@ def _card_say(v: dict, st: str) -> tuple[str, str]:
         return "", ""
     tags, say = [], []
     if crd is not None and crd["review"] in (catalog.BACK, catalog.OFF):
-        say.append(("bad", f"Fișa nu a fost aprobată: {esc(crd['review_reason'].rstrip('. '))}. Corectați și salvați — o verificăm "
-                           f"din nou."))
+        what = "Fișa nu a fost aprobată" if crd["review"] == catalog.BACK else "Fișa a fost scoasă de la afișare"
+        say.append(("bad", f"{what}: {esc(crd['review_reason'].rstrip('. '))}. Corectați și salvați — o verificăm din nou."))
     elif v["waits"]:
         tags.append("așteaptă verificarea DentPilot")
         say.append(("", "Verificăm fișa o singură dată, înainte de prima afișare. Până atunci pacienții nu o văd."))
@@ -4103,7 +4104,7 @@ def _cont_card(c, v: dict, st: str, q: str) -> str:
         for at, (d, h) in enumerate(zip(catalog.DAYS, crd["hours"])))
     form = (f"<form class='kf' method='post' action='/cont/fisa{q}'>"
             f"<label class='tg'><span class='t'>Afișează clinica în aplicație<span class='st'>{tags}</span></span>"
-            f"<input type='checkbox' role='switch' name='shown' value='1'{' checked' if crd['shown'] else ''}></label>{say}"
+            f"<input type='checkbox' role='switch' name='shown' value='1'{' checked' if crd['shown'] else ''}></label>{say}{_terms_box() if v['terms'] else ''}"
             f"<div class='fr'>{field('name', catalog.NAME_MAX, cls=' class=full')}"
             f"<div><label>{CARD_LABELS['city']}<select name='city'><option value=''></option>{cities}</select></label></div>"
             f"{field('sector', catalog.SECTOR_MAX)}{field('addr_ro', catalog.ADDR_MAX)}"

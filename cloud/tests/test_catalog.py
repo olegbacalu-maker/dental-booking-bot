@@ -13,8 +13,8 @@ from datetime import datetime, timedelta, timezone
 from harness import CLOUD, Client, Result, Server
 
 sys.path.insert(0, str(CLOUD))
-from app import archive, catalog, db, views  # noqa: E402
-from test_branches import BANK_ENV, DIRECTOR, _add, _enter, _register, _sql  # noqa: E402
+from app import archive, catalog, db, terms, views  # noqa: E402
+from test_branches import BANK_ENV, DIRECTOR, MAIN, _add, _enter, _register, _sql  # noqa: E402
 
 ENV = {**BANK_ENV, "DP_TRIAL_MODE": "auto"}
 NOW = datetime(2026, 12, 24, 10, 0, tzinfo=timezone.utc)
@@ -22,7 +22,7 @@ HOURS = [["09:00", "19:00"]] * 5 + [["09:00", "14:00"], []]
 FORM = {"name": "Exemplu Dent", "city": "Chișinău", "sector": "Centru", "addr_ro": "bd. Model 12",
         "addr_ru": "бул. Модел, 12", "way": "Etajul 1", "phone": "+373 22 000 012", "langs": ["ro", "ru"],
         "dirs": ["terapie", "chirurgie"], "opens": [h[0] if h else "" for h in HOURS],
-        "closes": [h[1] if h else "" for h in HOURS], "shut": ["6"], "shown": "1"}
+        "closes": [h[1] if h else "" for h in HOURS], "shut": ["6"], "shown": "1", "terms": "1"}
 EVIL = "<script>alert(1)</script>'\"&"
 
 
@@ -211,6 +211,11 @@ def suite_review(res: Result) -> None:
         res.check("пересохранение без правки — журнал молчит", con.execute("SELECT count(*) FROM audit").fetchone()[0], n)
         res.check("снять с показа", (catalog.refuse(con, "c1", "Date vechi", "oleg"), crd()["review"],
                                      catalog.hidden(con, cl, NOW)), (catalog.REMOVED, "off", "not_approved"))
+        catalog.save(con, "c1", _fields(way="Etajul 5"), True, "a@x.md")
+        res.check("снятую одно сохранение на показ не возвращает", (catalog.hidden(con, cl, NOW), catalog.waits(cl, crd())),
+                  ("not_approved", True))
+        catalog.approve(con, "c1", crd()["edited_at"], "oleg")
+        res.check("снятую возвращает новое одобрение", catalog.hidden(con, cl, NOW), "")
         log = " ".join(r[0] or "" for r in con.execute("SELECT detail FROM audit WHERE what='card_saved'"))
         res.ok("журнал правки: названия полей, не значения", "way" in log and "Etajul" not in log and FORM["phone"] not in log, log)
 
@@ -281,7 +286,8 @@ def suite_cabinet(res: Result) -> None:
         _paid(s, cid)
         res.check("снять с показа", go(action="refuse", reason="Date vechi"), catalog.REMOVED)
         res.ok("снята: в админке «снята вами», у клиники причина", "снята вами" in admin.get(f"/admin/clinics/{cid}").body
-               and "Date vechi" in _pane(c.get("/cont").body, "clinica"))
+               and "Fișa a fost scoasă de la afișare: Date vechi. Corectați și salvați" in (
+                   body := _pane(c.get("/cont").body, "clinica")) and "nu a fost aprobată" not in body)
         _sql(s, "UPDATE clinics SET revoked_at='2026-12-20T00:00:00Z' WHERE id=?", cid)
         c.post("/cont/fisa", **FORM)
         res.ok("отозванная проверки не ждёт", "ждёт проверки" not in admin.get("/admin").body
@@ -299,6 +305,36 @@ def suite_cabinet(res: Result) -> None:
                all("alert(1)" in p for p in (pages[0], pages[2])) and not any("<script>alert" in p or "alert(1)</script>" in p
                                                                              for p in pages))
         res.ok("в журнале сервера ни трейсбека", "Traceback" not in s.log(), s.log()[-1500:])
+
+
+def suite_terms(res: Result) -> None:
+    """Акт условий при включении показа: только без действующей версии, один раз, источником card."""
+    box = "name='terms' value='1' required"
+    with _switched_on() as env, Server(env=env) as s:
+        c = _enter(s, DIRECTOR)
+        cid = _register(s, c)
+        acts = lambda: _sql(s, "SELECT version, actor, source, ip FROM terms_acceptances")  # noqa: E731
+        post = lambda **f: _msg(c.post("/cont/fisa", **{**FORM, "terms": "", **f}))  # noqa: E731
+        form = lambda: _pane(c.get("/cont").body, "clinica")  # noqa: E731
+        res.ok("версия не принята — галочка в форме карточки", box in form())
+        res.check("черновик без показа сохраняется без галочки, акта нет", (post(shown=""), acts()), (catalog.SAVED, []))
+        res.check("показ без галочки: отказ словами, показ выключен, акта нет",
+                  (post(), _sql(s, "SELECT shown FROM clinic_cards"), acts()), (catalog.NEED_TERMS, [(0,)], []))
+        res.check("плохой телефон с галочкой: отказ, акта нет", (post(phone="abc", terms="1"), acts()),
+                  (catalog.BAD_PHONE, []))
+        want = [(terms.CURRENT, MAIN["contact_name"], "card", "127.0.0.1")]
+        res.check("показ с галочкой — акт source=card", (post(terms="1"), acts()), (catalog.SAVED, want))
+        res.ok("принята — галочки больше нет", box not in form())
+        res.check("правка, выключение и новое включение второго акта не дают",
+                  (post(way="Etajul 3", terms="1"), post(shown=""), post(), acts()), (*[catalog.SAVED] * 3, want))
+        res.ok("акт виден клинике и админке своими словами",
+               terms.SOURCE_RO["card"] in c.get("/cont/acceptari").body
+               and terms.SOURCE_RU["card"] in Client(s.url).login().get(f"/admin/clinics/{cid}").body)
+        post(shown="")
+        _sql(s, "UPDATE terms_acceptances SET version='01.01.2020', source='trial'")
+        res.check("принята только прежняя версия — галочка снова нужна", (box in form(), post(), len(acts())),
+                  (True, catalog.NEED_TERMS, 1))
+        res.check("и новый акт — рядом с прежним", (post(terms="1"), [a[2] for a in acts()]), (catalog.SAVED, ["trial", "card"]))
 
 
 def suite_foreign(res: Result) -> None:
@@ -345,12 +381,14 @@ def suite_off(res: Result) -> None:
         res.check("выключен: запросы раздела — 404",
                   (c.post("/cont/fisa", **FORM).status, Client(s.url).post("/cont/fisa", **FORM).status,
                    admin.post(f"/admin/clinics/{cid}/card", action="approve").status), (404, 404, 404))
+        res.check("выключен: акта условий от карточки нет", _sql(s, "SELECT count(*) FROM terms_acceptances WHERE source='card'"),
+                  [(0,)])
         res.check("выключен: карточка не тронута", _sql(s, "SELECT name, review FROM clinic_cards"), [("Ascunsa", "new")])
 
 
 def suite_texts(res: Result) -> None:
     res.ok("у каждого ответа карточки есть слова", all(k in views.CONT_MSG for k in (
-        catalog.SAVED, catalog.MISSING, catalog.BAD_PHONE, catalog.BAD_HOURS)) and all(k in views.MSG for k in (
+        catalog.SAVED, catalog.MISSING, catalog.BAD_PHONE, catalog.BAD_HOURS, catalog.NEED_TERMS)) and all(k in views.MSG for k in (
             catalog.APPROVED, catalog.RETURNED, catalog.REMOVED, catalog.NEED_REASON)))
     res.ok("предпросмотр кладёт значения только текстом", "textContent" in views._CARD_JS and not any(
         w in views._CARD_JS for w in ("innerHTML", "insertAdjacent", "document.write", "outerHTML", "eval(")))
