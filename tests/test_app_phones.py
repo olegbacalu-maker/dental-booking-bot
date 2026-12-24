@@ -637,6 +637,7 @@ async def _s_routes(w: World) -> None:
     boss, desk = (w.auth.find_user(i) for i in ("u1", "u2"))
 
     heads: dict[str, dict] = {}
+    bodies: dict[str, bytes] = {}
 
     async def call(method: str, path: str, ip: str, who: dict | None, js: dict | None = None):
         from starlette.responses import Response
@@ -655,8 +656,10 @@ async def _s_routes(w: World) -> None:
             if m["type"] == "http.response.start":
                 got["st"] = m["status"]
                 heads[path] = dict(m["headers"])
+                bodies[path] = b""
             else:
                 got["b"] += m.get("body", b"")
+                bodies[path] = got["b"]
         await app({"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": method, "scheme": "http", "path": path,
                    "raw_path": path.encode(), "query_string": b"", "root_path": "", "headers": head, "client": (ip, 40000),
                    "server": ("127.0.0.1", 8088)}, receive, send)
@@ -681,7 +684,8 @@ async def _s_routes(w: World) -> None:
     w.check("страница: директору — да, регистратуре — нет", [(await call("GET", page, DESK, u))[0] for u in (boss, desk)], [200, 303])
 
     await call("GET", page, DESK, boss)
-    w.check("открытая страница в кэш браузера не ложится", heads[page].get(b"cache-control"), b"no-store")
+    w.check("открытая страница — React, в кэш браузера не ложится", (b'data-screen="settings_phones"' in bodies[page],
+            heads[page].get(b"cache-control")), (True, b"no-store"))
 
     async def named(who: dict) -> tuple:
         tiles = [t["href"] for t in (await call("GET", "/api/settings/hub", DESK, who))[3]["tiles"]]
