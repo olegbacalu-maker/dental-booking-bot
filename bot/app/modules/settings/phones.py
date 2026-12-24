@@ -8,7 +8,7 @@ from ...core import app_loop, app_phones, clinic_log
 from ...core.api import api_body, api_guard, api_require
 from ...core.auth import (PERM_USERS, REZ_LABEL, REZ_ROLES, _pin_rec, can, client_is_local, current_user, local_only,
                           remember_auth_file, rez_by, set_rez_by)
-from ...core.layout import msg_json, msg_view
+from ...core.layout import msg_json, msg_text, msg_view
 from ...core.messages import phone_limit_text
 
 # без prefix: карта экранов и сторож раскладки читают полный адрес из декоратора
@@ -23,9 +23,20 @@ def _not_director(request: Request):
     return None if can(current_user(request), PERM_USERS) else msg_json(False, "phone_director", status=403)
 
 
+def _window() -> dict | None:
+    """Окно для экрана; `notice` — почему встало, словами сервера."""
+    w = app_phones.window()
+    if w is None:
+        return None
+    offline = w.pop("offline")
+    code = app_phones.NO if w["state"] == app_phones.REFUSED else app_phones.OFFLINE if offline else ""
+    return {**w, "notice": msg_view(code) if code else None}
+
+
 async def _data(request: Request) -> dict:
-    mode = rez_by()
-    return {**await app_phones.data(),
+    mode, model = rez_by(), await app_phones.data()
+    return {**model, "elsewhere": msg_view("app_elsewhere") if model["elsewhere"] else None,
+            "staff_note": msg_text(app_phones.STAFF),
             "rez_by": {"title": REZ_BY_TITLE, "value": mode,
                        "options": [{"value": m, "label": REZ_LABEL[m]} for m in REZ_ROLES]},
             "remote": None if client_is_local(request) else msg_view("phone_local")}
@@ -54,7 +65,7 @@ async def api_phone_window(request: Request):
         return deny
     if (deny := _not_director(request)) is not None:
         return deny
-    return msg_json(True, data={"window": app_phones.window()})
+    return msg_json(True, data={"window": _window()})
 
 
 @router.post("/api/settings/phones/link")
@@ -70,7 +81,7 @@ async def api_phone_link(request: Request):
     code = await app_phones.start(uid) if isinstance(uid, str) else app_phones.GONE
     if code:
         return await _reply(request, code, False)
-    return msg_json(True, data={"window": app_phones.window()})
+    return msg_json(True, data={"window": _window()})
 
 
 @router.post("/api/settings/phones/link/end")

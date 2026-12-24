@@ -556,8 +556,14 @@ async def _s_plan(w: World) -> None:
     d = await w.ap.data()
     w.check("Basic: телефон регистратуры виден с причиной", ([p["state"] for p in d["phones"]], d["staff"], [x["open"] for x in d["people"]]),
             (["staff"], False, [True, False]))
+    w.stand.calls.clear()
     w.check("и новый ей не подключить — словами тарифа", (await w.ap.start("u2"), w.ap.window()), (w.ap.STAFF, None))
+    w.check("отказ тарифа — своими словами, сервер не спрошен", w.stand.ops(), [])
     w.check("число телефонов вышло", (await w.ap.start("u1"), w.ap.limit()), (w.ap.LIMIT, 1))
+    await w.down()
+    await w.up()
+    w.check("после перезапуска тариф помнит до первого ответа сервера", (w.ap._rez["on"], w.ap._rez["roles"], w.ap.limit()),
+            (True, ["director"], 1))
     w.stand.rez = {"on": False, "roles": [], "max": 0}
     await w.loop.tick()
     w.check("брони выключили: телефоны ещё есть — раздел виден", w.ap.shown(), True)
@@ -639,6 +645,7 @@ async def _s_routes(w: World) -> None:
     w.check("список не директору — нет", (await call("GET", "/api/settings/phones", DESK, desk))[::2], (403, L47))
 
     st, _c, _t, d = await call("GET", "/api/settings/phones", DESK, boss)
+    w.check("приём здесь, слова тарифа приложены", (d["elsewhere"], d["staff_note"]), (None, messages.MSG_BANNER[w.ap.STAFF][1]))
     w.check("модель экрана", (st, d["remote"], [p["name"] for p in d["people"]], d["rez_by"]["value"], [o["label"] for o in d["rez_by"]["options"]]),
             (200, None, ["Dir Popa", "Ana"], "receptie", ["Doar directorul", "Directorul și recepția"]))
     st, _c, _t, d = await call("POST", "/api/settings/phones/link", DESK, boss, {"uid": "u2"})
@@ -650,6 +657,14 @@ async def _s_routes(w: World) -> None:
     await w.loop.tick()
     win = (await call("GET", "/api/settings/phones/link", DESK, boss))[3]["window"]
     w.check("цифры в опросе окна", (win["cod"], win["state"]), (p.cod(), "compare"))
+    w.check("пока всё идёт — причины нет", win["notice"], None)
+    w.stand.mode = "down"
+    await w.loop.tick()
+    win = (await call("GET", "/api/settings/phones/link", DESK, boss))[3]["window"]
+    w.check("сети нет: окно живо, причина словами", (win["state"], win["notice"]["text"]),
+            ("compare", messages.MSG_BANNER["license_request_offline"][1]))
+    w.stand.mode = "ok"
+    await w.loop.tick()
     p.yes()
     w.check("кривое «Da» — отказ", [(await call("POST", "/api/settings/phones/link/end", DESK, boss, js))[1]
                                    for js in ({"id": win["id"], "yes": "true"}, {"id": win["id"]}, {"yes": True}, {})], [w.ap.GONE] * 4)

@@ -457,7 +457,10 @@ async def startup() -> None:
         roles = was.get("roles")
         _rez.update(on=was.get("on") is True, roles=[r for r in roles if isinstance(r, str)] if isinstance(roles, list) else [],
                     max=was["max"] if type(was.get("max")) is int else 0)
-    await _count()
+    try:
+        await _count()
+    except db._SQ.Error as e:       # без телефонов журнал работает, без старта — нет
+        log.warning("phones: table not read: %s", type(e).__name__)
 
 
 # ---------- кому можно бронировать ----------
