@@ -14,7 +14,7 @@
 ради роутера.
 
 
-Поверхностей **37**.
+Поверхностей **39**.
 
 
 | адрес FastAPI | маршрут React | экран | параметры узла | загрузчик |
@@ -22,6 +22,7 @@
 | `/admin` | `/admin` | `schedule_dash` | — | GET /api/schedule/live |
 | `/admin/all` | `/admin/all` | `schedule_all` | date, f? | GET /api/schedule/day |
 | `/admin/cabinet` | `/admin/cabinet` | `chair` | doctor? | GET /api/chair |
+| `/admin/cereri` | `/admin/cereri` | `cereri` | — | GET /api/cereri |
 | `/admin/google` | `/admin/google` | `gcal` | — | GET /api/gcal |
 | `/admin/lab` | `/admin/lab` | `lab` | f?, q?, lab? | GET /api/lab |
 | `/admin/locuri` | `/admin/locuri` | `schedule_places` | days?, doctor?, kind? | GET /api/schedule/places |
@@ -51,6 +52,7 @@
 | `/admin/settings/sms` | `/admin/settings/sms` | `settings_sms` | — | GET /api/settings/sms |
 | `/admin/settings/stoc` | `/admin/settings/stoc` | `settings_stock` | — | GET /api/settings/stock |
 | `/admin/settings/system` | `/admin/settings/system` | `settings_system` | — | GET /api/settings/system |
+| `/admin/settings/telefoane` | `/admin/settings/telefoane` | `settings_phones` | — | GET /api/settings/phones |
 | `/admin/settings/templates` | `/admin/settings/templates` | `settings_templates` | tab? | GET /api/settings/templates + GET /api/settings/plan-templates |
 | `/admin/settings/theme` | `/admin/settings/theme` | `settings_theme` | — | GET /api/settings/theme |
 | `/admin/visit/{appt_id}` | `/admin/visit/:appt_id` | `visit` | aid, back | GET /api/visits/{aid} |
@@ -62,6 +64,7 @@
 - `/admin` — живой КАНАЛ, а не разовая загрузка: 204 «не менялось», отпечаток; день — из АДРЕСА (пусто — сегодня сервера), шапка — эхо канала
 - `/admin/all` — экран DayScreen, общий с днём врача
 - `/admin/cabinet` — экран «у кресла»: врач — из адреса или привязки учётки; опрос того же маршрута раз в 15 с (POLL_MS)
+- `/admin/cereri` — список перечитывается по отпечатку из опроса колокольчика
 - `/admin/lab` — фильтр, поиск и лаборатория — из адреса
 - `/admin/locuri` — отбор периода, врача и исхода — из адреса
 - `/admin/registre` — «Azi» и «Istoric» (v=istoric) — один экран; месяц истории — из адреса
@@ -71,6 +74,7 @@
 - `/admin/doctor-card/{dk}` — ⛔ НЕ путать с /admin/doctor/{dk} — это день врача в журнале
 - `/admin/doctor/{dk}` — тот же DayScreen, отличается dk
 - `/admin/settings/clinic` — ⚠️ единственный экран НЕ на useLoad: свой useEffect
+- `/admin/settings/telefoane` — окно подключения опрашивает phones/link раз в секунду
 - `/admin/settings/templates` — обе вкладки одним ответом загрузчика; `?tab=plan` его не перезапускает
 - `/admin/visit/{appt_id}` — ⚠️ ключ узла `aid`, а параметр пути `appt_id` — имена РАЗНЫЕ
 

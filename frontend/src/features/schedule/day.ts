@@ -408,6 +408,8 @@ export interface NewAppt {
   pid?: number
   /** Галочка «Vrea mai devreme» — только поставленная; нет поля — без просьбы. */
   earlier?: boolean
+  /** Заявка пациента, из которой запись: удача закрывает её, отказ оставляет открытой. */
+  cerere?: { id: string; rev: number }
 }
 
 export interface NewNote {
@@ -431,8 +433,8 @@ export const day = {
       signal ? { signal } : {})),
 
   /** Форма окна вне журнала: даты никто не назвал, и день с непрошедшим часом выбирает сервер (`eng.open_day`). */
-  opening: (signal?: AbortSignal) =>
-    api.get<DayModel>('/schedule/day?screen=new_appt', signal ? { signal } : {}),
+  opening: (signal?: AbortSignal, date = '') =>
+    api.get<DayModel>(`/schedule/day?screen=new_appt${date ? `&date=${date}` : ''}`, signal ? { signal } : {}),
 
   add: (at: string, doctor: string, f: string, body: NewAppt) =>
     act(`/schedule/appointments${screen(at, doctor, f)}`, body),

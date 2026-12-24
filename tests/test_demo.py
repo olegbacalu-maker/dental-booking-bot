@@ -306,6 +306,18 @@ def suite_seed(res: Result) -> None:
                    not _recall_show_missing(rc["rows"]),
                    f"нет: {_recall_show_missing(rc['rows'])} · "
                    + str([(r["name"], r["booked"], r["mark"]) for r in rc["rows"]])[:300])
+            cer, shut = (_j(c.get(f"/api/cereri{q}"))["data"] for q in ("", "?tab=inchise"))
+            res.check("«Cereri» на засеве: четыре открытых в разных состояниях и закрытая",
+                      ([r["state"] for r in cer["rows"]], [r["state"] for r in shut["rows"]]),
+                      (["noua", "noua", "sunat", "nu_raspunde"], ["refuzat"]))
+            res.ok("«Cereri» на засеве: одна — из картотеки, две — с одного номера",
+                   [r["in_fisa"][0]["name"] for r in cer["rows"] if r["in_fisa"]] == ["Popescu Maria"]
+                   and sum(r["repetata"] == 2 for r in cer["rows"]) == 2,
+                   str([(r["nume"], r["repetata"], [p["name"] for p in r["in_fisa"]]) for r in cer["rows"]]))
+            res.check("«Cereri» на засеве: пункт меню с числом, полос нет",
+                      (cer["menu"]["item"]["count"], cer["closed_time"], cer["app"]["elsewhere"], cer["app"]["lost"]),
+                      (2, 0, False, 0))
+            res.check("демо: сервера заявок нет, на него не ходят", cer["app"]["works"], False)
             pats = _j(c.get("/api/patients?q=Popescu"))["data"]
             rows = pats.get("rows") or pats.get("patients") or pats.get("items") or []
             pid = next((r["id"] for r in rows if r.get("name") == "Popescu Maria"), None)

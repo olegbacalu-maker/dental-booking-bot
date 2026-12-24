@@ -75,6 +75,17 @@ from .waitlist import (
     invites_moved_unsent, _lab_waiting_of,
     invites_of_appt, invite_live_elsewhere, invites_of_offers, offers_on_hold, offer_ack_stats,
 )
+from .cereri import (
+    CERERI_DDL, CERERE_NOUA, CERERE_SUNAT, CERERE_NU_RASPUNDE, CERERE_PROGRAMAT, CERERE_REFUZAT, CERERE_FALS,
+    CERERE_OPEN, CERERE_CLOSED, _CERERE_OPEN_SQL, _CERERE_ST_SQL, CERERE_GONE, CERERI_CLOSE_META, _CERERE_ID, _CERERE_COLS, cerere_name,
+    cerere_add, cerere_again, cerere_get, cereri_rows, cereri_counts, cereri_while_closed, cereri_same_phone, patients_by_phone_keys,
+    cerere_set, cerere_reopen, cerere_bind, cereri_owed, cereri_settled, cereri_dropped, cereri_to_block, cerere_blocked,
+    cereri_prune, cereri_of, _cereri_forget_sql, cereri_forget,
+)
+from .app_phones import (
+    APP_PHONES_DDL, _APP_PHONE_COLS, app_phone_add, app_phone_get, app_phone_rows, app_phone_off, app_phone_told, app_phone_ok,
+    app_phone_used, app_phones_prune,
+)
 from .recall import (
     recall_done_last, recall_future, recall_marks, recall_contacts_since,
     recall_bookings_since, add_recall_mark, recall_auto_sent,

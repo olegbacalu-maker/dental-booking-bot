@@ -14,6 +14,7 @@ from .core import dbkey, demo, orders, pdf
 from .core import license as lic
 from .core import backup_loop
 from .core import notices
+from .core import app_loop, app_phones, cereri
 from .core import plink_loop
 from .core import sms_loop as sms
 from .core.auth import client_is_local, current_user, host_allowed, request_user, set_request_user
@@ -43,9 +44,12 @@ from .modules.schedule import plink as schedule_plink
 from .modules.schedule import routes as schedule
 from .modules.settings import api as settings_api
 from .modules.settings import lan as settings_lan
+from .modules.settings import phones as settings_phones
 from .modules.settings import routes as settings
 from .modules.stats import api as stats_api
 from .modules.stats import routes as stats
+from .modules.cereri import api as cereri_api
+from .modules.cereri import routes as cereri_pages
 from .modules.recall import api as recall_api
 from .modules.notices import api as notices_api
 from .modules.recall import routes as recall
@@ -75,10 +79,13 @@ app.include_router(doctors.router)
 app.include_router(doctors_api.router)    # JSON API раздела
 app.include_router(settings.router)
 app.include_router(settings_api.router)   # JSON API раздела
+app.include_router(settings_phones.router)
 app.include_router(stats.router)
 app.include_router(stats_api.router)      # JSON API раздела
 app.include_router(recall.router)         # «Rechemări»: экран списка отзыва
 app.include_router(recall_api.router)     # JSON API раздела
+app.include_router(cereri_pages.router)   # «Cereri»: заявки пациентов из приложения
+app.include_router(cereri_api.router)     # JSON API раздела
 app.include_router(notices_api.router)    # колокольчик в шапке: список уведомлений и «прочитано»
 app.include_router(registre.router)       # «Registre»: санитарные регистры 257/e, 502/e, 501/e
 app.include_router(registre_api.router)   # JSON API раздела и каталога
@@ -229,6 +236,13 @@ async def startup() -> None:
     plink_loop.attach(apply=schedule_plink.apply, offer=schedule_offer.answer)
     await plink_loop.startup()
     plink_loop.start_async()
+    # Приложение: забор заявок пациентов; сервер без него отвечает 404 — раз в час и молча.
+    cereri.attach()
+    await cereri.startup()
+    app_phones.attach()
+    await app_phones.startup()
+    await app_loop.startup()
+    app_loop.start_async()
     # Свободное место SMS-ом (Premium): свой таймер волн; без права и галочки проход пуст.
     schedule_offer.start_async()
     # копии картотеки по расписанию (локальная и внешняя раз в сутки); отчёт лаунчера о выполненном

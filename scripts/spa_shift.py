@@ -48,7 +48,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import screen_map  # noqa: E402
 from harness import Client, Server, clinic_today  # noqa: E402
-from mount_sweep import PIN, fill, pin_cookie, preconditions, seed  # noqa: E402
+from mount_sweep import PIN, fill, open_sections, pin_cookie, preconditions, seed  # noqa: E402
 from odo_shots import CDP, Page, start_edge  # noqa: E402
 
 SIZES = [(1366, 768), (1440, 900)]
@@ -215,11 +215,19 @@ def seed_registre(c: Client) -> None:
             raise SystemExit(f"запись {path}: {r.status} {r.body[:200]}")
 
 
+def landed_elsewhere(d: dict, kind: str, arg, at: str) -> bool:
+    """Замерен не тот экран: адрес не тот или документ сменился, и замер новой страницы пуст."""
+    return "trace" not in d or kind in ("menu", "pop") and at != arg.split("?")[0]
+
+
 def measure(cdp: CDP, page: Page, kind: str, arg, label: str, size: str) -> dict:
     if not page.js(f"window.__dp.go({json.dumps(kind)}, {json.dumps(arg)})"):
         return {"size": size, "what": label, "skip": True}
     time.sleep(SETTLE)
     d = json.loads(page.js("(window.__dp.on = false, JSON.stringify(window.__dp))"))
+    at = page.js("location.pathname")
+    if landed_elsewhere(d, kind, arg, at):
+        return {"size": size, "what": label, "gone": at, "errors": cdp.errors()}
     late = [s for s in d["shifts"] if d["first"] is not None and s["frame"] > d["first"] and not s["input"]]
     ms = json.loads(page.js(f"JSON.stringify([window.__dp.ms({json.dumps(d['first'])}), window.__dp.ms({json.dumps(d['ready'])})])"))
     return {"size": size, "what": label, "first": ms[0], "ready": ms[1], "busy": d["ready"] != d["first"], "late": late,
@@ -240,6 +248,7 @@ def run(out: pathlib.Path | None, only: str, port: int = PORT) -> int:
     cfg.pop("ui", None)
     cfg.pop("_ui_comment", None)
     s1.clinic.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+    open_sections(s1.dir)
 
     profile = os.path.join(os.environ["TEMP"], "dp-edge-spa-shift")
     s2 = Server(dir_=s1.dir, env={"DENTART_ENV_FILE": str(s1.dir / "dental.env")})
@@ -328,6 +337,11 @@ def run(out: pathlib.Path | None, only: str, port: int = PORT) -> int:
             done += 1
             red += 1
             print(f"RED {r['size']} {r['what']:<46} перехода нет: ссылки нет в меню оболочки")
+            continue
+        if "gone" in r:
+            done += 1
+            red += 1
+            print(f"RED {r['size']} {r['what']:<46} адрес увёл на другую страницу: {r['gone']}")
             continue
         done += 1
         busy = r["first"] is not None and r["busy"]

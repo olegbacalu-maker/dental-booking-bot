@@ -7,7 +7,7 @@ from harness import CLOUD, ROOT, Result
 ALLOWED = {"argparse", "base64", "calendar", "contextlib", "dataclasses", "datetime", "getpass", "hashlib",
            "hmac", "html", "ipaddress", "json", "logging", "os", "pathlib", "re", "secrets", "shutil", "smtplib",
            "socket", "sqlite3", "subprocess", "sys", "tempfile", "time", "email", "urllib", "fastapi",
-           "cryptography", "unicodedata", "io", "zipfile", "zlib", "struct", "contextvars", "__future__"}
+           "cryptography", "qrcodegen", "unicodedata", "io", "zipfile", "zlib", "struct", "contextvars", "__future__"}
 
 
 def suite(res: Result) -> None:
@@ -23,7 +23,7 @@ def suite(res: Result) -> None:
             for n in names:
                 if n.split(".")[0] not in ALLOWED:
                     bad.append(f"{f.name}: {n}")
-    res.check("cloud/app импортирует только stdlib, fastapi и cryptography", bad, [])
+    res.check("cloud/app импортирует только stdlib, fastapi, cryptography и qrcodegen", bad, [])
     res.ok("cloud/app не знает про bot/",
            not any("bot" in n or "engine" in n for n in bad))
     want = {}

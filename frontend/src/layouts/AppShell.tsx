@@ -8,6 +8,7 @@ import { AppLink, isPlainClick, useProseLinks } from '../components/AppLink'
 import { Icon, iconName, navIcon } from '../components/Icon'
 import { ServerToast } from '../components/ServerToast'
 import { Bell } from '../features/notices/Bell'
+import { navWith, useCereriMenu } from '../features/cereri/live'
 import { NewApptHost } from '../features/schedule/NewApptHost'
 import { defaultNavigate } from '../hooks/useLoad'
 import { asApiError } from '../services/api'
@@ -106,6 +107,7 @@ function Clock({ tz }: { tz: string }) {
 function Sidebar({ m, full }: { m: ShellModel; full: boolean }) {
   const { nav, clinic, runtime, frame } = m
   const [side, setSide] = useState(storedSide)
+  const cereri = useCereriMenu()
   const tight = useSyncExternalStore(onResize, tightWindow)
   const folded = side ? side === 'rail' : tight
   const flip = () => {
@@ -126,7 +128,7 @@ function Sidebar({ m, full }: { m: ShellModel; full: boolean }) {
       </div>
       <nav>
         {/* без подписи «Meniu»: пункты говорят сами */}
-        {nav.items.map((it) => <Item key={it.key} it={it} active={nav.active} />)}
+        {navWith(nav.items, cereri).map((it) => <Item key={it.key} it={it} active={nav.active} />)}
         {nav.sync.length > 0 && (
           <>
             <div className="sec">{T.sync}</div>

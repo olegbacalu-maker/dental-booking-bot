@@ -48,6 +48,9 @@ class Standard:
     def plain(self, s: str) -> str:
         return s.translate(_TRANSLIT)
 
+    def has(self, ch: str) -> bool:
+        return self.plain(ch).encode("cp1252", "ignore") != b""
+
     def width(self, s: str) -> float:
         return sum(self._w[ord(ch) - 32] if 32 <= ord(ch) <= 126 else 556 for ch in self.plain(s))
 
@@ -147,6 +150,9 @@ class TrueType:
     def _adv(self, gid: int) -> float:
         return self.adv[min(gid, len(self.adv) - 1)] * 1000.0 / self.upem
 
+    def has(self, ch: str) -> bool:
+        return ord(ch) in self.cmap
+
     def width(self, s: str) -> float:
         return sum(self._adv(self._gid(ch)) for ch in s)
 
@@ -236,11 +242,10 @@ def _rgb(c: tuple) -> str:
 
 
 class Document:
-    """Один лист A4. Координаты — в пунктах от ЛЕВОГО ВЕРХНЕГО угла (как в CSS),
-    в PDF переводятся при записи."""
+    """Один лист, по умолчанию A4; координаты — в пунктах от левого верхнего угла, ось вниз."""
 
-    def __init__(self, title: str, regular=None, bold=None):
-        self.w, self.h = A4
+    def __init__(self, title: str, regular=None, bold=None, size: tuple[float, float] = A4):
+        self.w, self.h = size
         self.title = title
         if regular is None:
             regular, bold = fonts()
@@ -255,6 +260,10 @@ class Document:
 
     def width(self, s: str, size: float, bold: bool = False) -> float:
         return self._font(bold)[1].width(s) * size / 1000.0
+
+    def known(self, s: str) -> str:
+        """Строка без знаков, которых нет в шрифтах листа: напечатались бы вопросительным знаком."""
+        return re.sub(" +", " ", "".join(ch for ch in s if all(f.has(ch) for f in self._fonts.values()))).strip(" ")
 
     def text(self, x: float, y: float, s: str, size: float = 10, bold: bool = False,
              color: tuple = (0, 0, 0), align: str = "left") -> float:
@@ -302,6 +311,13 @@ class Document:
     def rect(self, x: float, y: float, w: float, h: float, color: tuple) -> None:
         self.ops.append(f"{_rgb(color)} rg {_n(x)} {_n(self.h - y - h)} {_n(w)} {_n(h)} re f")
 
+    def path(self, ops: str, x: float, y: float, k: float = 1, fill: tuple | None = None,
+             stroke: tuple | None = None, width: float = 1) -> None:
+        """Контур операторами PDF в своей сетке (ось вниз): левый верхний угол сетки — в (x, y), масштаб `k`."""
+        ink = (f"{_rgb(fill)} rg " if fill else "") + (f"{_rgb(stroke)} RG {_n(width)} w 1 J 1 j " if stroke else "")
+        self.ops.append(f"q {k:.5f} 0 0 {-k:.5f} {x:.4f} {self.h - y:.4f} cm {ink}{ops} "
+                        f"{'B' if fill and stroke else 'f' if fill else 'S'} Q")
+
     # ---------- запись ----------
 
     def add(self, head: bytes, stream: bytes | None = None) -> int:
@@ -328,7 +344,9 @@ class Document:
                          f"/Resources << /Font << {res} >> >> /Contents {cont} 0 R >>").encode("ascii"))
         pages = self.add(f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>".encode("ascii"))
         assert pages == pages_no
-        root = self.add(f"<< /Type /Catalog /Pages {pages} 0 R >>".encode("ascii"))
+        # просмотрщик по умолчанию подгоняет лист под принтер, а размер наклейки и кода задан в миллиметрах
+        scaling = "" if (self.w, self.h) == A4 else " /ViewerPreferences << /PrintScaling /None >>"
+        root = self.add(f"<< /Type /Catalog /Pages {pages} 0 R{scaling} >>".encode("ascii"))
         when = datetime.now(timezone.utc).strftime("D:%Y%m%d%H%M%SZ")
         title = "FEFF" + "".join(f"{b:02X}" for b in self.title.encode("utf-16-be"))
         info = self.add(f"<< /Title <{title}> /Producer (DentPilot Cloud) /CreationDate ({when}) >>"

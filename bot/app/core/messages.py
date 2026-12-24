@@ -157,6 +157,25 @@ MSG_BANNER = {
     "svc_name": ("err", "Completați denumirea (RO) a serviciului — fără ea nu s-a salvat nimic"),
     # «Rechemări»: отметка обзвона (`/api/recall/mark`) и визит с бумаги
     "ok_recall": ("ok", "Marcaj salvat"),
+    # заявки пациентов из приложения и перевод их приёма на этот компьютер
+    "ok_cerere": ("ok", "Programare adăugată — cererea este închisă"),
+    "cerere_stale": ("err", "Cererea a fost schimbată între timp pe alt calculator. Nimic nu a fost salvat — "
+                            "verificați și marcați din nou."),
+    "cerere_gone": ("err", "Cererea nu mai există — reîmprospătați pagina"),
+    "app_here": ("ok", "Acest calculator primește acum cererile și rezervările. Legați din nou telefoanele."),
+    "app_elsewhere": ("warn", "Cererile și rezervările de pe telefon le primește alt calculator al clinicii."),
+    # телефоны для броней (`core/app_phones`)
+    "phone_linked": ("ok", "Telefonul a fost legat"),
+    "phone_out": ("ok", "Telefonul a fost scos — nu mai poate rezerva ore"),
+    "phone_refused": ("ok", "Legarea a fost refuzată — telefonul nu are acces"),
+    "phone_gone": ("err", "Cererea acestui telefon nu mai este activă — reîmprospătați pagina"),
+    "phone_local": ("err", "Telefoanele se leagă doar de pe calculatorul pe care este instalat DentPilot"),
+    "phone_director": ("err", "Telefoanele le leagă doar directorul"),
+    "phone_limit": ("err", "Abonamentul clinicii nu permite mai multe telefoane legate"),
+    "phone_staff": ("err", "Telefoanele recepției pot rezerva ore în DentPilot Plus și Premium. "
+                           "Telefonul directorului poate rezerva în orice abonament."),
+    "app_key_fail": ("err", "Acest calculator nu a putut pregăti cheia pentru cereri. Reporniți programul și "
+                            "încercați din nou; dacă se repetă, scrieți-ne."),
     "bad_recall": ("err", "Marcajul nu a putut fi salvat — verificați data și încercați din nou"),
     "recall_gone": ("err", "Pacientul nu mai este în lista de rechemări — "
                            "reîmprospătați pagina"),
@@ -868,6 +887,12 @@ def hold_busy_text(interval: str) -> str:
     """Обычная запись на час брони — отказ называет бронь."""
     return (f"Ora este rezervată de pe telefon ({interval}) — completați pacientul din rezervare "
             "sau alegeți altă oră")
+
+
+def phone_limit_text(n: int) -> str:
+    """Отказ подключить телефон сверх тарифа — с числом разрешённых."""
+    return (f"Abonamentul clinicii nu permite mai multe telefoane legate (acum: {n}) — scoateți unul, "
+            "apoi legați-l pe cel nou")
 
 
 def earlier_moved_text(was: str, by: str, at: str) -> str:

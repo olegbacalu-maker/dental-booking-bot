@@ -2,3 +2,4 @@ fastapi==0.141.0
 uvicorn==0.52.0
 python-multipart==0.0.34
 cryptography>=45,<47
+qrcodegen==1.8.0

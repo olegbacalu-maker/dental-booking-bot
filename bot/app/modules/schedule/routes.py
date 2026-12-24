@@ -532,35 +532,24 @@ async def _book_appt(adate: str, atime: str, adoctor: str, aservice: str,
     return msg, (r if isinstance(r, int) else None)
 
 
-async def _add_appt(adate: str, atime: str, adoctor: str, aservice: str,
-                    aname: str, aphone: str = "", anophone: str = "",
-                    abirth: str = "", asms: bool | None = None,
-                    adone: bool = False, adur: str = "",
-                    aroom: str = "", aearly: bool = False, hold: int | None = None) -> str:
-    """Ручная запись: только код ответа — то, что нужно маршруту журнала."""
-    return (await _book_appt(adate, atime, adoctor, aservice, aname, aphone, anophone,
-                             abirth, asms, adone, adur, aroom, aearly=aearly, hold=hold))[0]
-
-
-
 async def _book_pick(pid, adate: str, atime: str, adoctor: str, aservice: str,
                      asms: bool | None = None, adone: bool = False, adur: str = "",
-                     aroom: str = "", aearly: bool = False, hold: int | None = None) -> str:
+                     aroom: str = "", aearly: bool = False, hold: int | None = None) -> tuple[str, int | None]:
     """Запись окна журнала в ВЫБРАННУЮ фишу: повторного пациента не вписывают заново и не плодят
     двойника. Фиша известна по номеру — визит ставит `book.book_visit`, как перенос из Google;
     имя и телефон окна не читаются, и фиша не переписывается. Номер из тела — догадке не верим:
     не число, нет такой фиши, обезличенная — `pick_gone`, а не новая фиша по имени."""
     if not isinstance(pid, int) or isinstance(pid, bool):
-        return "pick_gone"
+        return "pick_gone", None
     p = await db.get_patient(pid)
     if p is None or str(p["session_key"] or "").startswith("anon:"):
-        return "pick_gone"
+        return "pick_gone", None
     try:
         d = date.fromisoformat(adate)
         hh, mm = atime.split(":")
         start = datetime(d.year, d.month, d.day, int(hh), int(mm), tzinfo=eng.TZ)
     except (ValueError, AttributeError):
-        return "bad"
+        return "bad", None
     # не число — заведомо недопустимая длина: `bad_dur` в своём месте порядка проверок
     minutes = (int(adur) if adur.isdigit() else 0) if adur else None
     b = await book.book_visit(pid, adoctor, start, aservice, minutes=minutes, room=aroom, done=adone,
@@ -569,7 +558,7 @@ async def _book_pick(pid, adate: str, atime: str, adoctor: str, aservice: str,
         await _apply_sms(b.appt_id, asms)
         if aearly:
             await _set_earlier(b.appt_id, True)
-    return b.code
+    return b.code, b.appt_id
 
 
 async def _set_earlier(appt_id: int, on: bool) -> str:

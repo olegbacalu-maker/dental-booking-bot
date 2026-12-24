@@ -34,6 +34,26 @@
   }
  },
  "enc_len": 65,
+ "cerere": {
+  "parte": [
+   "dimineata",
+   "pranz",
+   "dupa_amiaza",
+   "oricand"
+  ],
+  "motiv": [
+   "consultatie",
+   "durere",
+   "igienizare",
+   "control",
+   "altceva"
+  ],
+  "src": [
+   "app",
+   "qr",
+   "site"
+  ]
+ },
  "codes": {
   "rez_state": [
    "sending",
@@ -190,6 +210,13 @@
   "nt": "tAG6Tp0u8nWm1g87a2gfFg",
   "com": "qhXbTvDlFHrmPjbqFev6jArLZF6QykWkVX620CoL9FU",
   "cod": "233810"
+ },
+ "link_server": {
+  "step": ["wait", "sent", "nonce", "compare", "done", "refused"],
+  "code": "^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$",
+  "page": "/app/leaga#",
+  "ttl_s": 600,
+  "phone_state": ["on", "over", "off"]
  },
  "rfc": {
   "base": {

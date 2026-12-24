@@ -9,12 +9,21 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 
-from ...core import notices
+from ...core import cereri, notices
 from ...core.api import LIVE_TAG, api_body, api_guard, live_hash, live_reply
 from ...core.auth import client_is_local, request_user
-from ...core.layout import msg_json
+from ...core.layout import cereri_item, msg_json
 
 router = APIRouter()
+
+
+def _bell(request: Request) -> dict:
+    """Список вошедшего; `cereri` {item, stamp} — пункт меню тем же опросом. Нет пункта — нет и поля."""
+    me = request_user()
+    data = notices.bell(me, local=client_is_local(request))
+    if (item := cereri_item(me)) is not None:
+        data["cereri"] = {"item": item, "stamp": cereri.stamp()}
+    return data
 
 
 @router.get("/api/notices")
@@ -24,7 +33,7 @@ async def api_notices(request: Request):
     if (deny := api_guard(request)) is not None:
         return deny
     await notices.refresh()
-    return live_reply(request, notices.bell(request_user(), local=client_is_local(request)))
+    return live_reply(request, _bell(request))
 
 
 @router.post("/api/notices/read")
@@ -44,7 +53,7 @@ async def api_notices_read(request: Request):
     if every:
         ids = [x["id"] for x in notices.bell(me)["items"]]
     await notices.mark_read(me, ids[:200])
-    data = notices.bell(me, local=client_is_local(request))
+    data = _bell(request)
     out = msg_json(True, data=data)
     out.headers.update({LIVE_TAG: live_hash(data), "Cache-Control": "no-store"})
     return out

@@ -109,10 +109,11 @@ def _worker_pages(tmpdir: str) -> None:
     asyncio.run(main())
 
 
-# страницы, чьего состояния у обхода нет: предусловия «Rețea» и «Securitate», шифрование, раздвоение, снимок
-# пародонтограммы, установка PIN; «Восстановление» проверено отдельно. Экран сверх списка — сторож ослеп
-AWAY = {"/admin/migration", "/admin/patient/{pid}/parodontograma/print", "/admin/recover", "/admin/settings/crypt/sheet",
-        "/admin/settings/lan", "/admin/settings/security", "/admin/setup"}
+# чьего состояния у обхода нет: «Rețea», «Securitate», шифрование, раздвоение, снимок пародонтограммы, установка PIN;
+# «Восстановление» проверено ниже, «Cereri» — в `test_cereri_ecran`, телефоны — в `test_app_phones`. Экран сверх списка — сторож ослеп
+AWAY = {"/admin/cereri", "/admin/migration", "/admin/patient/{pid}/parodontograma/print", "/admin/recover",
+        "/admin/settings/crypt/sheet", "/admin/settings/lan", "/admin/settings/security", "/admin/settings/telefoane",
+        "/admin/setup"}
 OWN = {"/google/back", "/google/back/medic"}       # свой заголовок маршрута: на странице код входа Google
 
 

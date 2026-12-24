@@ -32,8 +32,9 @@ cloud.dentpilot.md {
 }
 
 # Короткий адрес ответа пациента из SMS (Premium, plink_page.py): v.dentpilot.md/K7Q2MX. DNS A — тот же сервер,
-# «DNS only». Здесь только страница кода (переписывается на /r/<код> приложения, ?l= сохраняется) и картинка
-# карточки превью; всё прочее — 404: кабинет, админка и API живут только на cloud.dentpilot.md.
+# «DNS only». Здесь только страница кода (переписывается на /r/<код> приложения, ?l= сохраняется), переход
+# на страницу клиники с наклейки и картинка карточки превью; всё прочее — 404: кабинет, админка и API живут только
+# на cloud.dentpilot.md.
 v.dentpilot.md {
 	encode gzip
 	header {
@@ -52,6 +53,11 @@ v.dentpilot.md {
 		}
 		rewrite * /r/{re.code.1}
 		reverse_proxy cloud:8090
+	}
+	# Код клиники напечатан на наклейке: адрес не снимать и не менять
+	@card path_regexp card ^/c/([A-Za-z0-9]{6})$
+	handle @card {
+		redir https://cloud.dentpilot.md/c/{re.card.1}?s=qr 302
 	}
 	handle /og/confirm.png {
 		reverse_proxy cloud:8090

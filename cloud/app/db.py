@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from . import config
 
 # новый шаг MIGRATIONS — только с подъёмом версии: цикл идёт до SCHEMA_VERSION и шаг за ней не исполнит
-SCHEMA_VERSION = 28
+SCHEMA_VERSION = 30
 TS = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -37,6 +37,29 @@ def _add_revoked(con: sqlite3.Connection) -> None:
                      ("revoked_reason", "TEXT NOT NULL DEFAULT ''"), ("revoked_seq", "INTEGER")):
         if col not in have:
             con.execute(f"ALTER TABLE clinics ADD COLUMN {col} {ddl}")
+
+
+def _acts_from_card(con: sqlite3.Connection) -> None:
+    """Шаг 29: `terms_acceptances.source` принимает и 'card'. CHECK в SQLite меняет только пересборка таблицы."""
+    made = con.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='terms_acceptances'").fetchone()[0]
+    if "'card'" in made:
+        return
+    # rowid копируется тоже: им `terms.of_clinic` различает акты одной секунды
+    cols = "rowid, id, clinic_id, version, actor, at, ip, device, app_version, source, terms_sha256"
+    con.execute("""CREATE TABLE terms_acceptances_new(
+            id TEXT PRIMARY KEY, clinic_id TEXT NOT NULL REFERENCES clinics(id),
+            version TEXT NOT NULL, actor TEXT NOT NULL DEFAULT '', at TEXT NOT NULL,
+            ip TEXT NOT NULL DEFAULT '', device TEXT NOT NULL DEFAULT '', app_version TEXT NOT NULL DEFAULT '',
+            source TEXT NOT NULL CHECK(source IN ('trial','verify','pay','program','card')),
+            terms_sha256 TEXT NOT NULL DEFAULT '')""")
+    con.execute(f"INSERT INTO terms_acceptances_new({cols}) SELECT {cols} FROM terms_acceptances ORDER BY rowid")
+    lost = con.execute(f"SELECT count(*) FROM (SELECT {cols} FROM terms_acceptances EXCEPT "
+                       f"SELECT {cols} FROM terms_acceptances_new)").fetchone()[0]
+    if lost:
+        raise RuntimeError(f"terms_acceptances: {lost} rows not copied")
+    con.execute("DROP TABLE terms_acceptances")
+    con.execute("ALTER TABLE terms_acceptances_new RENAME TO terms_acceptances")
+    con.execute("CREATE INDEX ix_terms_acceptances_clinic ON terms_acceptances(clinic_id, at)")
 
 
 def _add_archived(con: sqlite3.Connection) -> None:
@@ -68,6 +91,14 @@ def _add_offer(con: sqlite3.Connection) -> None:
     for col in ("offer_sms_off", "offer_auto_off"):
         if col not in have:
             con.execute(f"ALTER TABLE sms_accounts ADD COLUMN {col} TEXT")
+
+
+def _add_cereri(con: sqlite3.Connection) -> None:
+    """Шаг 30: отметки карточки — «галочка заявок добавлена подпискам» и свой стоп-кран."""
+    have = {r[1] for r in con.execute("PRAGMA table_info(clinic_cards)")}
+    for col in ("cereri_push_at", "cereri_stop_at"):
+        if col not in have:
+            con.execute(f"ALTER TABLE clinic_cards ADD COLUMN {col} TEXT")
 
 
 MIGRATIONS = {
@@ -394,6 +425,47 @@ MIGRATIONS = {
         """CREATE TABLE IF NOT EXISTS link_stats(
             clinic_id TEXT NOT NULL REFERENCES clinics(id), month TEXT NOT NULL, kind TEXT NOT NULL,
             state TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(clinic_id, month, kind, state))""",
+    ],
+    # Карточка клиники в каталоге (catalog.py). Код клиники напечатан на наклейке, поэтому `card_codes` живёт и после
+    # удаления клиники: строка держит код занятым, второй клинике он не достанется
+    29: [
+        """CREATE TABLE IF NOT EXISTS clinic_cards(
+            clinic_id TEXT PRIMARY KEY REFERENCES clinics(id),
+            name TEXT NOT NULL DEFAULT '', city TEXT NOT NULL DEFAULT '', sector TEXT NOT NULL DEFAULT '',
+            addr_ro TEXT NOT NULL DEFAULT '', addr_ru TEXT NOT NULL DEFAULT '', way TEXT NOT NULL DEFAULT '',
+            phone TEXT NOT NULL DEFAULT '', langs TEXT NOT NULL DEFAULT '[]', hours TEXT NOT NULL DEFAULT '[]',
+            dirs TEXT NOT NULL DEFAULT '[]',
+            shown INTEGER NOT NULL DEFAULT 0, shown_at TEXT, cereri_on INTEGER NOT NULL DEFAULT 0,
+            edited_at TEXT NOT NULL, edited_by TEXT NOT NULL DEFAULT '',
+            review TEXT NOT NULL DEFAULT 'new' CHECK(review IN ('new', 'ok', 'back', 'off')),
+            review_at TEXT, review_by TEXT NOT NULL DEFAULT '', review_reason TEXT NOT NULL DEFAULT '',
+            approved_at TEXT, changed INTEGER NOT NULL DEFAULT 0)""",
+        """CREATE TABLE IF NOT EXISTS card_codes(
+            code TEXT PRIMARY KEY, clinic_id TEXT UNIQUE REFERENCES clinics(id), created_at TEXT NOT NULL)""",
+        """CREATE TABLE IF NOT EXISTS qr_stats(
+            clinic_id TEXT NOT NULL REFERENCES clinics(id), month TEXT NOT NULL,
+            scans INTEGER NOT NULL DEFAULT 0, cereri INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(clinic_id, month))""",
+        _acts_from_card,
+    ],
+    # Посылки приложения (plicuri.py): сервер держит шифровку до ответа программы и состояние — имени, телефона и
+    # причины не видит. `seq` не повторяется и после чистки: по нему уведомление считает новые заявки
+    30: [
+        """CREATE TABLE IF NOT EXISTS app_keys(
+            clinic_id TEXT PRIMARY KEY REFERENCES clinics(id), kid TEXT NOT NULL, pk TEXT NOT NULL,
+            kinds TEXT NOT NULL DEFAULT '', device TEXT NOT NULL DEFAULT '', at TEXT NOT NULL)""",
+        """CREATE TABLE IF NOT EXISTS app_in(
+            seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+            clinic_id TEXT NOT NULL REFERENCES clinics(id), kind TEXT NOT NULL, v INTEGER NOT NULL DEFAULT 1,
+            kid TEXT NOT NULL, phone_id TEXT NOT NULL DEFAULT '', dev TEXT NOT NULL DEFAULT '',
+            src TEXT NOT NULL DEFAULT '', enc TEXT NOT NULL, ct TEXT NOT NULL, at TEXT NOT NULL, taken_at TEXT,
+            st TEXT NOT NULL DEFAULT 'wait', res TEXT NOT NULL DEFAULT '', a_enc TEXT NOT NULL DEFAULT '',
+            a_ct TEXT NOT NULL DEFAULT '', answered_at TEXT)""",
+        "CREATE INDEX IF NOT EXISTS ix_app_in_clinic ON app_in(clinic_id, kind, st)",
+        "CREATE INDEX IF NOT EXISTS ix_app_in_dev ON app_in(dev, at)",
+        """CREATE TABLE IF NOT EXISTS app_blocks(
+            clinic_id TEXT NOT NULL REFERENCES clinics(id), dev TEXT NOT NULL, until TEXT NOT NULL,
+            PRIMARY KEY(clinic_id, dev))""",
+        _add_cereri,
     ],
 }
 

@@ -336,6 +336,7 @@ class Group:
     choices: tuple[Choice, ...]
     sms: bool = False           # видна, только если пакет SMS предложен хоть одной клинике записи
     hint: str = ""              # для кого группа — строкой под заголовком
+    app: bool = False           # видна, только когда открыт раздел пациентов (catalog.ON)
 
 
 # Подписка хранит ключи галочек, а не событий: новое событие под прежней галочкой у старых
@@ -351,6 +352,9 @@ CHOICES = (
         Choice("sms_pack", "Pachetele de SMS", "pachet activat, au rămas puține SMS", ("sms_pack", "sms_low")),
         Choice("sms_name", "Numele de expeditor", "aprobat sau respins, anul numelui", ("sms_name", "sms_year")),
     ), sms=True),
+    Group("Programări", (
+        Choice("cereri", "Cereri noi", "un pacient a cerut o programare; fără nume", ("cerere",)),
+    ), app=True),
     Group("Contul clinicii", (
         Choice("device", "Calculator nou", "un calculator nou folosește licența", ("device",)),
         Choice("access", "Acces la cont", "o adresă nouă sau scoasă", ("access", "unlink")),
@@ -368,7 +372,7 @@ CHOICES = (
 )
 CHOICE = {c.key: c for g in CHOICES for c in g.choices}
 EVENTS = {e: c.key for c in CHOICE.values() for e in c.events}
-DEFAULT = " " + " ".join(c.key for c in CHOICE.values() if c.on) + " "
+DEFAULT = " " + " ".join(c.key for g in CHOICES for c in g.choices if c.on and not g.app) + " "
 TEST = "test"                   # проба по кнопке телефона: галочки не смотрит, уходит одному телефону
 TEST_TTL = 3600
 TEST_PER_HOUR = 5
@@ -385,6 +389,12 @@ NAME_MAX = 40
 
 def choices_of(events: str) -> set[str]:
     return {k for k in (events or "").split() if k in CHOICE}
+
+
+def fresh() -> str:
+    """Галочки нового телефона; раздел пациентов добавляет свою, только когда открыт."""
+    from . import catalog           # на уровне модуля замкнул бы круг
+    return events_text(choices_of(DEFAULT) | {c.key for g in CHOICES for c in g.choices if c.on and g.app and catalog.ON})
 
 
 def events_text(keys) -> str:
@@ -508,6 +518,8 @@ TEXTS = {
                  "Un calculator are DentPilot {o}; {r} a ieșit de {z}. Actualizați din program."),
     "outdated_n": ("Versiune veche a programului",
                    "{n} calculatoare au o versiune veche; {r} a ieșit de {z}. Actualizați din program."),
+    "cerere": ("Cerere nouă de programare", "Numele și telefonul sunt în programul clinicii, la „Cereri”."),
+    "cerere_n": ("Cereri noi de programare", "Cereri noi: {n}. Numele și telefoanele sunt în programul clinicii."),
 }
 _SLOT = re.compile(r"\{(\w*)\}")
 
@@ -700,13 +712,13 @@ def subscribe(con: sqlite3.Connection, aid: str, sid: str, endpoint: str, p256dh
     if known is not None:
         con.execute("UPDATE push_subs SET account_id=?, session_id=?, p256dh=?, auth=?, label=?, seen_at=?, "
                     "events=? WHERE id=?", (aid, sid, p256dh, auth, label[:60], now,
-                                            known["events"] if mine else DEFAULT, known["id"]))
+                                            known["events"] if mine else fresh(), known["id"]))
     else:
         was = own(con, sid)
         con.execute("INSERT INTO push_subs(id, account_id, session_id, endpoint, p256dh, auth, label, events, "
                     "created_at, seen_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
                     (secrets.token_urlsafe(12), aid, sid, endpoint, p256dh, auth, label[:60],
-                     was["events"] if was is not None else DEFAULT, now, now))
+                     was["events"] if was is not None else fresh(), now, now))
     # у телефона одна подписка; сверх PHONES_MAX уходят самые давно не открытые
     con.execute("DELETE FROM push_subs WHERE session_id=? AND endpoint<>?", (sid, endpoint))
     con.execute("DELETE FROM push_subs WHERE id IN (SELECT id FROM push_subs WHERE account_id=? "
@@ -729,6 +741,13 @@ def choose(con: sqlite3.Connection, sid: str, picked, shown) -> bool:
     con.execute("UPDATE push_subs SET events=? WHERE id=?",
                 (events_text(keep | ({k for k in picked if k in CHOICE} & shown)), sub["id"]))
     return True
+
+
+def add_choice(con: sqlite3.Connection, clinic_id: str, key: str) -> None:
+    """Включить галочку подпискам всех записей с входом в клинику."""
+    for r in con.execute("SELECT DISTINCT s.id, s.events FROM push_subs s JOIN account_clinics x "
+                         "ON x.account_id = s.account_id WHERE x.clinic_id=?", (clinic_id,)).fetchall():
+        con.execute("UPDATE push_subs SET events=? WHERE id=?", (events_text(choices_of(r["events"]) | {key}), r["id"]))
 
 
 def purge(con: sqlite3.Connection, now: datetime) -> int:

@@ -8,9 +8,9 @@ from datetime import datetime
 
 from .. import brand, db, paths
 from .. import engine as eng
-from . import notices, sms_loop
+from . import cereri, notices, sms_loop
 from . import theme
-from .auth import (HUB_PERMS, PERM_CLINIC, PERM_DOCTORS, PERM_LABS, PERM_MONEY, PERM_STOCK, PERM_RECALL, PERM_SCHEDULE_ALL,
+from .auth import (HUB_PERMS, PERM_CERERI, PERM_CLINIC, PERM_DOCTORS, PERM_LABS, PERM_MONEY, PERM_STOCK, PERM_RECALL, PERM_SCHEDULE_ALL,
                    PERM_PRICES, PERM_SETTINGS, PERM_SMS, PERM_TEMPLATES,
                    PIN_MAX, ROLE_LABEL, _pin_rec, can, request_user, schedule_scope)
 from .icons import _ic
@@ -27,7 +27,7 @@ from .license_pages import license_cont_page, license_page, license_pay_page
 
 __all__ = (
     "_age", "_asset", "_doc_hours_text", "_DOC_STATE_RO", "_DOW_FULL",
-    "_DOW_ORDER", "_ic", "_initials", "ALERT_KINDS", "data_folder",
+    "_DOW_ORDER", "_ic", "_initials", "ALERT_KINDS", "cereri_item", "data_folder",
     "dmy", "FEEDBACK_EMAIL", "fonts_css", "HOUR_MAX", "HOUR_MIN",
     "license_cont_page", "license_page", "license_pay_page", "LIVE_STATUSES", "msg_json",
     "msg_state", "msg_text", "msg_view", "react_shell", "SECTION_TITLE",
@@ -48,12 +48,12 @@ BACKUP_LINE_SCREENS = ("settings_system", "settings_backup")
 
 # ---- React-экраны ----
 # список реализованных поверхностей, а не механизм выката: флагов включения нет (react.md)
-REACT_SCREENS = frozenset({"recall", "schedule_places", "settings_clinic", "doctors_list", "doctor_card",
+REACT_SCREENS = frozenset({"cereri", "recall", "schedule_places", "settings_clinic", "doctors_list", "doctor_card",
                            "settings_hub", "settings_lan", "settings_faq",
                            "settings_hours", "settings_services", "settings_templates",
                            "settings_theme",
                            "settings_security", "settings_backup",
-                           "settings_crypt", "settings_system", "settings_sms", "stats",
+                           "settings_crypt", "settings_system", "settings_sms", "settings_phones", "stats",
                            "patients_search", "patient_card", "visit", "odontogram",
                            "perio", "schedule_week", "schedule_all",
                            "schedule_doctor",
@@ -112,6 +112,7 @@ document.documentElement.classList.add('anim');
 # ключи — значения `active`, страница вне меню получает имя программы
 SECTION_TITLE = {"dash": "Panoul principal", "prog": "Programări", "pat": "Pacienți",
                  "med": "Medici", "stat": "Statistici", "set": "Setări",
+                 "cer": "Cereri",
                  # список отзыва пациентов, сразу после «Pacienți»
                  "rec": "Rechemări",
                  # санитарные регистры — у всех вошедших
@@ -127,6 +128,13 @@ SECTION_TITLE = {"dash": "Panoul principal", "prog": "Programări", "pat": "Paci
 
 def section_title(active: str) -> str:
     return SECTION_TITLE.get(active, "DentPilot")
+
+
+def cereri_item(me: dict | None) -> dict | None:
+    """Пункт «Cereri» с числом новых — одна сборка на модель оболочки и опрос колокольчика; None — пункта нет."""
+    n = cereri.menu() if me is None or can(me, PERM_CERERI) else None
+    return None if n is None else {"key": "cer", "href": notices.OPEN_CERERI, "icon": "nav-cer",
+                                   "label": SECTION_TITLE["cer"], "count": n}
 
 
 def shell_model(active: str, sub: str, rail: bool = False,
@@ -161,6 +169,8 @@ def shell_model(active: str, sub: str, rail: bool = False,
     items = [{"key": "dash", "href": "/admin", "icon": "nav-dash", "label": SECTION_TITLE["dash"]},
              {"key": "prog", "href": "/admin/all", "icon": "nav-prog", "label": SECTION_TITLE["prog"]},
              {"key": "pat", "href": "/admin/search", "icon": "nav-pat", "label": SECTION_TITLE["pat"]}]
+    if (cer := cereri_item(me)) is not None:
+        items.insert(2, cer)
     # заказы технику ведут и врач, и стойка — пункт у всех вошедших
     items.append({"key": "lab", "href": "/admin/lab", "icon": "nav-lab", "label": SECTION_TITLE["lab"]})
     if show_recall:

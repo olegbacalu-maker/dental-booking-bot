@@ -15,11 +15,13 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 
 from app import engine as eng  # noqa: E402
 from app.core import auth  # noqa: E402
-from harness import (BOT, TZ, Client, Clock, Result, Server,  # noqa: E402
+from harness import (BOT, TZ, Client, Clock, Reply, Result, Server,  # noqa: E402
                      clinic_today)
 
 PIN = "43219876"
 MOUNT = 'data-screen="'
+# разделы, которых у новой клиники нет, пока сервер их не открыл: экран → куда уводит адрес
+CLOSED = {"cereri": "/admin?msg=no_access", "settings_phones": "/admin/settings"}
 
 
 def _fresh(dir_: pathlib.Path) -> None:
@@ -78,6 +80,19 @@ def _fill(path: str, ids: dict) -> str:
     return re.sub(r"\{(\w+)\}", lambda m: ids.get(m.group(1), ""), path)
 
 
+def _wrong(screen: str, path: str, got) -> str:
+    """Чем ответ экрана не тот, что положен новой клинике; пусто — тот."""
+    if screen in CLOSED:
+        said = (got.status, got.location)
+        return "" if said == (303, CLOSED[screen]) else f"{screen}: раздел не закрыт, {said} на {path}"
+    if got.status != 200:
+        return f"{screen}: HTTP {got.status} на {path}"
+    if f'{MOUNT}{screen}"' not in got.body:
+        m = re.search(r'data-screen="([^"]+)"', got.body)
+        return f"{screen}: отдана поверхность {m.group(1) if m else 'старая страница'}"
+    return ""
+
+
 def suite_fresh(res: Result) -> None:
     """Новая клиника видит React везде, где он реализован."""
     import parity_audit
@@ -87,6 +102,11 @@ def suite_fresh(res: Result) -> None:
     rows = [r for r in parity_audit.audit() if r["path"]]
     res.ok("аудит дал экраны", len(rows) >= 20,
            f"экранов {len(rows)} — список пуст, проверки ниже ничего не значат")
+    res.check("закрытые разделы — среди экранов аудита", set(CLOSED) - {r["screen"] for r in rows}, set())
+    # `tests/mutate.py` ломает только правила раскладки, поэтому открывшийся раздел подставляется здесь
+    fake = {s: [Reply(200, "", f'{MOUNT}{s}"'), Reply(303, "/admin/login", "")] for s in CLOSED}
+    res.check("открывшийся или ушедший не туда раздел — красно",
+              [s for s, answers in fake.items() for a in answers if not _wrong(s, "", a)], [])
 
     with tempfile.TemporaryDirectory(prefix="dp_fresh_") as td:
         dir_ = pathlib.Path(td)
@@ -103,18 +123,9 @@ def suite_fresh(res: Result) -> None:
                    bool(ids["pid"] and ids["appt_id"]),
                    f"запись на {day} 09:00 ответила {booked!r}")
 
-            bad = []
-            for r in rows:
-                path = _fill(r["path"], ids)
-                got = c.get(path)
-                if got.status != 200:
-                    bad.append(f"{r['screen']}: HTTP {got.status} на {path}")
-                elif f'{MOUNT}{r["screen"]}"' not in got.body:
-                    m = re.search(r'data-screen="([^"]+)"', got.body)
-                    bad.append(f"{r['screen']}: отдана поверхность "
-                               f"{m.group(1) if m else 'старая страница'}")
-            res.ok(f"все {len(rows)} реализованных поверхностей — React", not bad,
-                   "; ".join(bad[:6]))
+            bad = [w for r in rows if (w := _wrong(r["screen"], p := _fill(r["path"], ids), c.get(p)))]
+            res.ok(f"{len(rows) - len(CLOSED)} поверхностей — React, закрытые разделы ({len(CLOSED)}) уводят, куда положено",
+                   not bad, "; ".join(bad[:6]))
 
             # обратная половина, без которой первая ничего не стоит: экрана нет в React — страница
             # серверная; печатные и аварийные обязаны открываться без бандла

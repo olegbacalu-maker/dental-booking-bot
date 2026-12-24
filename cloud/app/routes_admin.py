@@ -9,8 +9,8 @@ from datetime import date, datetime, timedelta, timezone
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import (account, archive, auth, cabinet, config, contracts, db, download, fleet, jobs, license, offerstop, payments,
-               push, renounce, revoke, sms, sms_paper, sms_rule, smsmd, smsreport, terms, trial, views, web)
+from . import (account, archive, auth, cabinet, catalog, cereri, config, contracts, db, download, fleet, jobs, license, offerstop,
+               payments, plicuri, push, renounce, revoke, sms, sms_paper, sms_rule, smsmd, smsreport, terms, trial, views, web)
 
 log = logging.getLogger("cloud")
 router = APIRouter()
@@ -85,8 +85,11 @@ def clinics(request: Request, msg: str = "", state: str = "") -> Response:
         lives = {r["id"]: archive.live_until(con, r) for r in rows}
         archived = [(r, archive.blockers(con, r["id"]), archive.live_until(con, r))
                     for r in con.execute(_ARCHIVE_SQL).fetchall()]
+        cards = catalog.waiting(con)
+        board = cereri.board(con, datetime.now(timezone.utc))
     return HTMLResponse(views.clinics_page(rows, auth.current_user(request), msg, requests=requests, state=state,
-                                           pending=pending, names=names, archived=archived, lives=lives))
+                                           pending=pending, names=names, archived=archived, lives=lives,
+                                           cards=cards, cereri=board))
 
 
 @router.post("/admin/clinics/{cid}/archive")
@@ -211,11 +214,16 @@ def clinic_card(request: Request, cid: str, msg: str = "", log: str = "") -> Res
                for r in cabinet.of(con, cid) if r["id"] != cid]
         acts = terms.admin_fragment(terms.of_clinic(con, cid))        # акты акцепта условий
         docs = contracts.of_clinic(con, cid)
+        now = datetime.now(timezone.utc)
+        crd = catalog.view(con, c, now)
+        if crd is not None:
+            crd["cereri"] |= {"nums": cereri.numbers(con, now, cid), "moves": cereri.moves(con, cid, now)}
     return HTMLResponse(views.clinic_page(c, sub, issues, audit, auth.current_user(request), msg,
                                           payments=pays, pending=pending, reminders=rems, accounts=accounts,
                                           devices=devices, smsinfo=smsinfo, names=names,
                                           log=log if codes else "", log_counts=log_counts,
-                                          cabinet=cab, active=active.get(cid, 0), terms_html=acts, docs=docs))
+                                          cabinet=cab, active=active.get(cid, 0), terms_html=acts, docs=docs,
+                                          crd=crd))
 
 
 @router.post("/admin/clinics/{cid}/sibling")
@@ -523,6 +531,47 @@ def clinic_edit(request: Request, cid: str, name: str = Form(""), idno: str = Fo
                 db.audit(con, auth.current_user(request), "email_reset", cid,
                          f"{old['email']} → {email.strip() or '—'}")
     return RedirectResponse(f"/admin/clinics/{cid}?msg=saved", status_code=303)
+
+
+@router.post("/admin/clinics/{cid}/card")
+def clinic_catalog(request: Request, cid: str, action: str = Form(""), seen: str = Form(""),
+                   reason: str = Form("")) -> Response:
+    """Карточка каталога (catalog.py): «Одобрить», «Вернуть с причиной», «Снять с показа»."""
+    if (deny := web.guard(request)) is not None:
+        return deny
+    if not catalog.ON:
+        return Response(status_code=404)
+    if not auth.same_origin_post(request):
+        return Response(status_code=403)
+    who = auth.current_user(request)
+    with db.connect(immediate=True) as con:
+        if web.clinic(con, cid) is None or (crd := catalog.card(con, cid)) is None:
+            return Response(status_code=404)
+        if action == "approve" and catalog.complete(crd):
+            code = catalog.approve(con, cid, seen, who)
+        elif action == "refuse":
+            code = catalog.refuse(con, cid, reason, who)
+        else:
+            return Response(status_code=400)
+    return RedirectResponse(f"/admin/clinics/{cid}?msg={code}", status_code=303)
+
+
+@router.post("/admin/cereri")
+def cereri_stop(request: Request, action: str = Form(""), cid: str = Form("")) -> Response:
+    """Стоп-кран заявок: без `cid` — все клиники, с ним — одна; строка в журнале."""
+    if (deny := web.guard(request)) is not None:
+        return deny
+    if not catalog.ON:
+        return Response(status_code=404)
+    if not auth.same_origin_post(request):
+        return Response(status_code=403)
+    if action not in ("stop", "start"):
+        return Response(status_code=400)
+    with db.connect(immediate=True) as con:
+        if cid and (web.clinic(con, cid) is None or catalog.card(con, cid) is None):
+            return Response(status_code=404)
+        plicuri.set_stop(con, cid or None, action == "stop", auth.current_user(request))
+    return RedirectResponse(f"/admin/clinics/{cid}?msg=saved#catalog" if cid else "/admin?msg=saved", status_code=303)
 
 
 # ---------- выдача файла ----------

@@ -23,9 +23,11 @@ import { loadServicesSettings, ServicesSettingsScreen } from '../features/settin
 import { loadTemplatesSettings, TemplatesSettingsScreen } from '../features/settings/TemplatesSettingsScreen'
 import { loadSystemSettings, SystemSettingsScreen } from '../features/settings/SystemSettingsScreen'
 import { loadSettingsHub, SettingsHubScreen } from '../features/settings/SettingsHubScreen'
+import { loadPhonesSettings, PhonesSettingsScreen } from '../features/settings/PhonesSettingsScreen'
 import { loadSmsSettings, SmsSettingsScreen } from '../features/settings/SmsSettingsScreen'
 import { loadThemeSettings, ThemeSettingsScreen } from '../features/settings/ThemeSettingsScreen'
 import { loadStats, StatsScreen } from '../features/stats/StatsScreen'
+import { CereriScreen, loadCereri } from '../features/cereri/CereriScreen'
 import { loadRecall, RecallScreen } from '../features/recall/RecallScreen'
 import { loadPlaces, PlacesScreen } from '../features/schedule/PlacesScreen'
 import { GcalScreen, loadGcal } from '../features/gcal/GcalScreen'
@@ -81,7 +83,9 @@ export const SCREENS: Record<ScreenName, Draw> = {
   settings_crypt: () => <CryptSettingsScreen />,
   settings_system: () => <SystemSettingsScreen />,
   settings_sms: () => <SmsSettingsScreen />,
+  settings_phones: () => <PhonesSettingsScreen />,
   stats: () => <StatsScreen />,
+  cereri: () => <CereriScreen />,
   recall: () => <RecallScreen />,
   schedule_places: () => <PlacesScreen />,
   gcal: () => <GcalScreen />,
@@ -133,6 +137,7 @@ const LOADS: Record<ScreenName, ScreenData> = {
   settings_security: loadSecuritySettings,
   settings_system: loadSystemSettings,
   settings_sms: loadSmsSettings,
+  settings_phones: loadPhonesSettings,
   settings_theme: loadThemeSettings,
   doctors_list: loadDoctorsList,
   doctor_card: loadDoctorCard,
@@ -141,6 +146,7 @@ const LOADS: Record<ScreenName, ScreenData> = {
   schedule_all: loadDay,
   schedule_doctor: loadDay,
   stats: loadStats,
+  cereri: loadCereri,
   recall: loadRecall,
   schedule_places: loadPlaces,
   gcal: loadGcal,

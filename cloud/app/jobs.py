@@ -12,7 +12,7 @@ import sys
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 
-from . import (config, db, download, fleet, license, mail, maib, paylink, payments, plink, push, pwa, sms, smsmd,
+from . import (cereri, config, db, download, fleet, license, mail, maib, paylink, payments, plink, push, pwa, sms, smsmd,
                terms, tiers)
 
 log = logging.getLogger("cloud.jobs")
@@ -63,6 +63,7 @@ class Report:
     purged: int = 0                                                 # строк журнала старше срока снято
     links: int = 0                                                  # кодов ссылок ответа старше срока стёрто
     sessions: int = 0                                               # сессий кабинета с истёкшим сроком стёрто
+    cereri: int = 0                                                 # заявок пациентов старше срока стёрто
     push_old: int = 0                                               # строк очереди уведомлений старше срока стёрто
     push: str = ""                                                  # итог отправки уведомлений словами
     terms: int = 0                                                  # клиник уведомлено о новой версии условий
@@ -398,9 +399,16 @@ def _push(rep: Report) -> None:
 
 
 def cards(who: str = CARDS_WHO) -> Report:
-    """Ежечасный проход: только settle_cards моложе CARDS_HOURS; строки «прошёл» нет — оплата оставляет свои."""
+    """Ежечасный проход: settle_cards моложе CARDS_HOURS и сроки заявок; строки «прошёл» нет — оплата оставляет свои."""
     rep = Report(at=datetime.now(timezone.utc).strftime(db.TS))
     settle_cards(who, rep, timedelta(hours=CARDS_HOURS))
+    try:
+        with db.connect(immediate=True) as con:
+            rep.cereri = cereri.hourly(con, datetime.now(timezone.utc))
+    except Exception as e:  # noqa: BLE001 — чистка заявок не должна остановить уведомления об оплате
+        # без трассировки и текста: строка базы попала бы в журнал сервера
+        log.error("заявки: чистка не удалась (%s)", type(e).__name__)
+        rep.failed.append(("cereri", type(e).__name__))
     _push(rep)
     return rep
 
@@ -424,6 +432,8 @@ def main(argv=None) -> int:
             print(f"ошибка {cid}: {err}")
         if rep.push:
             print(f"уведомления: {rep.push}")
+        if rep.cereri:
+            print(f"заявки: стёрто по сроку {rep.cereri}")
         tail = (f"картой оплачено: {len(rep.cards)}, maib не ответил: {len(rep.skipped)}, ошибок: {len(rep.failed)}"
                 if maib.enabled() else "DP_MAIB_* пусты — карт нет, спрашивать некого")
         print(f"{rep.at}: {tail}")

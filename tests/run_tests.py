@@ -108,6 +108,9 @@ import test_patients_api  # noqa: E402
 import test_appt_pick  # noqa: E402
 import test_tray  # noqa: E402
 import test_hold  # noqa: E402
+import test_app_phones  # noqa: E402
+import test_cereri  # noqa: E402
+import test_cereri_ecran  # noqa: E402
 import test_next_visit  # noqa: E402
 import test_late  # noqa: E402
 import test_page_cache  # noqa: E402
@@ -614,6 +617,38 @@ SUITES = [
     ("Бронь часа: экраны и слова", test_hold.suite_screens),
     ("Бронь часа: команды журнала", test_hold.suite_commands),
     ("Бронь часа: шаг схемы 16", test_hold.suite_step),
+    ("Cereri: провод и кривые посылки", test_cereri.suite_wire),
+    ("Cereri: сервер прежнего выпуска", test_cereri.suite_old),
+    ("Cereri: ключ рождается, когда заявки включили", test_cereri.suite_first),
+    ("Cereri: сперва база, потом ответ; обрывы и повторы", test_cereri.suite_order),
+    ("Cereri: кривая посылка соседних не держит", test_cereri.suite_bad),
+    ("Cereri: ключ на другом компьютере и потеря ключа", test_cereri.suite_key),
+    ("Cereri: компьютер, который заявок ещё не принимал", test_cereri.suite_new_pc),
+    ("Cereri: режим чтения и оплата", test_cereri.suite_readonly),
+    ("Cereri: отметки стойки, гонки, «fals»", test_cereri.suite_marks),
+    ("Cereri: запись визитом", test_cereri.suite_booking),
+    ("Cereri: список, пометки, колокольчик по ролям, 30 дней", test_cereri.suite_list),
+    ("Cereri: стирание и выгрузка пациента, общий номер", test_cereri.suite_erase),
+    ("Cereri: живая программа и тишина при прежнем сервере", test_cereri.suite_live),
+    ("Cereri: шаг схемы 17", test_cereri.suite_step),
+    ("Cereri: клиника без раздела", test_cereri_ecran.suite_quiet),
+    ("Cereri: права каждого адреса, пункт меню", test_cereri_ecran.suite_rights),
+    ("Cereri: отметки с экрана, отпечаток опроса", test_cereri_ecran.suite_marks),
+    ("Cereri: запись из заявки дверью журнала", test_cereri_ecran.suite_booking),
+    ("Cereri: что предлагает окно записи", test_cereri_ecran.suite_preset),
+    ("Cereri: полосы и память о разделе", test_cereri_ecran.suite_strips),
+    ("Cereri: экран в режиме чтения", test_cereri_ecran.suite_locked),
+    ("Cereri: перевод приёма — с компьютера клиники, не из сети", test_cereri_ecran.suite_lan),
+    ("Telefoane: формулы подключения — по общему образцу", test_app_phones.suite_wire),
+    ("Telefoane: подключение целиком", test_app_phones.suite_link),
+    ("Telefoane: сервер-обманщик", test_app_phones.suite_liar),
+    ("Telefoane: обрывы, срок, перезапуск", test_app_phones.suite_breaks),
+    ("Telefoane: кому можно бронировать", test_app_phones.suite_rights),
+    ("Telefoane: тариф и другой компьютер", test_app_phones.suite_plan),
+    ("Telefoane: сервер без броней", test_app_phones.suite_old),
+    ("Telefoane: адреса — кто и откуда", test_app_phones.suite_routes),
+    ("Telefoane: живая программа", test_app_phones.suite_live),
+    ("Telefoane: шаг схемы 18", test_app_phones.suite_step),
     ("Лоток «De mutat»: состояние визитов полки, права врача", test_tray.suite_state),
     ("Лоток «De mutat»: визит держит час, перенос на другой день, копия", test_tray.suite_hold),
     ("Лоток «De mutat»: режим чтения лицензии — видно, но не положить", test_tray.suite_readonly),
