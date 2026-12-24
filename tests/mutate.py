@@ -1355,11 +1355,11 @@ MUTATIONS = [
      ("REZ_RECEPTIE: frozenset({ROLE_RECEPTIE})}", "REZ_RECEPTIE: frozenset({ROLE_RECEPTIE, ROLE_MEDIC})}")),
     ("бронь с телефона — никогда не у врача", "app/core/auth.py", ("(UPD_KEY, CLINIC_KEY, REZ_KEY)", "(UPD_KEY, CLINIC_KEY)")),
     ("каждый адрес — директору", "app/modules/settings/phones.py",
-     ('    if (deny := _not_director(request)) is not None:\n        return deny\n    return msg_json(True, data=await _data(request))',
+     ('    if (deny := _closed(request)) is not None:\n        return deny\n    return msg_json(True, data=await _data(request))',
       "    return msg_json(True, data=await _data(request))")),
     ("каждый адрес — директору", "app/modules/settings/phones.py",
-     ('    if (deny := local_only(request, words="phone_local")) is not None:\n        return deny\n    if (deny := _not_director(request)) is not None:\n'
-      '        return deny\n    code = await app_phones.remove', "    if (deny := _not_director(request)) is not None:\n        return deny\n"
+     ('    if (deny := local_only(request, words="phone_local")) is not None:\n        return deny\n    if (deny := _closed(request)) is not None:\n'
+      '        return deny\n    code = await app_phones.remove', "    if (deny := _closed(request)) is not None:\n        return deny\n"
       "    code = await app_phones.remove")),
     ("каждый адрес — директору", "app/modules/settings/phones.py", ('"/api/settings/phones/rez-by"', '"/api/settings/telefoane/rez-by"')),
 ]

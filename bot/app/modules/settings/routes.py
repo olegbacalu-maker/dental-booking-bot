@@ -410,6 +410,8 @@ async def settings_security(request: Request, msg: str = ""):
 async def settings_phones(request: Request, msg: str = ""):
     if (deny := require(request, PERM_SETTINGS)) is not None:
         return deny
+    if not app_phones.shown():
+        return RedirectResponse("/admin/settings", status_code=303)
     return _sec_react("settings_phones", request.url.path, "setări · telefoane pentru rezervări", msg)
 
 

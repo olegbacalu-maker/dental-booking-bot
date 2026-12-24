@@ -636,6 +636,8 @@ async def _s_routes(w: World) -> None:
     from app.main import app
     boss, desk = (w.auth.find_user(i) for i in ("u1", "u2"))
 
+    heads: dict[str, dict] = {}
+
     async def call(method: str, path: str, ip: str, who: dict | None, js: dict | None = None):
         from starlette.responses import Response
         body = json.dumps(js).encode() if js is not None else b""
@@ -652,6 +654,7 @@ async def _s_routes(w: World) -> None:
         async def send(m):
             if m["type"] == "http.response.start":
                 got["st"] = m["status"]
+                heads[path] = dict(m["headers"])
             else:
                 got["b"] += m.get("body", b"")
         await app({"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": method, "scheme": "http", "path": path,
@@ -677,14 +680,27 @@ async def _s_routes(w: World) -> None:
     page = "/admin/settings/telefoane"
     w.check("страница: директору — да, регистратуре — нет", [(await call("GET", page, DESK, u))[0] for u in (boss, desk)], [200, 303])
 
+    await call("GET", page, DESK, boss)
+    w.check("открытая страница в кэш браузера не ложится", heads[page].get(b"cache-control"), b"no-store")
+
     async def named(who: dict) -> tuple:
         tiles = [t["href"] for t in (await call("GET", "/api/settings/hub", DESK, who))[3]["tiles"]]
         stays = (await call("GET", "/api/settings/security", DESK, boss))[3]["clinic_by"]["stays"]
         faq = (await call("GET", "/api/settings/faq", DESK, boss))[3]["items"]
         return page in tiles, "Telefoane pentru rezervări" in stays, any("telefoanele pentru rezervări" in i["answer"] for i in faq)
     w.check("сервер с бронями: плитка, перечень и справка называют раздел", await named(boss), (True, True, True))
+    w.check("из сети страница открывается, подключить нельзя", ((await call("GET", page, LAN, boss))[0],
+            (await call("POST", "/api/settings/phones/link", LAN, boss, {"uid": "u1"}))[::2]), (200, (403, L45)))
+    every = [("GET", "/api/settings/phones", None), *closed]
+
+    async def doors() -> tuple:
+        return (await call("GET", page, DESK, boss))[0], [(await call(m, path, DESK, boss, js))[0] for m, path, js in every]
     w.ap._rez["on"] = False
     w.check("без броней: ни плитки, ни слова", await named(boss), (False, False, False))
+    w.check("без броней: закрыты и страница, и каждый адрес", await doors(), (303, [404] * len(every)))
+    w.check("без броней не директору — прежний отказ", (await call("GET", "/api/settings/phones", DESK, desk))[::2], (403, L47))
+    w.check("ни один закрытый адрес ничего не сделал", (w.stand.names(), w.auth.rez_by(), w.ap.window()), ([], "receptie", None))
+    w.check("перевод приёма открыт и без броней", (await call("POST", here, DESK, boss, {}))[:2], (200, "app_here"))
     w.ap._rez["on"] = True
 
     st, _c, _t, d = await call("GET", "/api/settings/phones", DESK, boss)
@@ -724,6 +740,18 @@ async def _s_routes(w: World) -> None:
     w.check("выбор — только из списка", (await call("POST", "/api/settings/phones/rez-by", DESK, boss, {"value": "medic"}))[:2], (422, "bad_set"))
     w.check("в летописи клиники", (await w.said())[-1], "Cine poate rezerva de pe telefon: Doar directorul")
     w.check("перевод приёма", (await call("POST", here, DESK, boss))[:2], (200, "app_here"))
+    w.stand.rez = {"on": True, "roles": ["director"], "max": 5}
+    await w.loop.tick()
+    left = await w.linked("u1")
+    w.stand.rez = {"on": False, "roles": [], "max": 0}
+    await w.loop.tick()
+    st, _c, _t, d = await call("GET", "/api/settings/phones", DESK, boss)
+    w.check("сервер брони закрыл, телефон остался: страница и список есть", ((await call("GET", page, DESK, boss))[0], st,
+            [p["id"] for p in d["phones"] if not p["off"]], await named(boss)), (200, 200, [left], (True, True, True)))
+    w.check("новый там не подключить", (await call("POST", "/api/settings/phones/link", DESK, boss, {"uid": "u1"}))[0], 503)
+    got = await call("POST", f"/api/settings/phones/{left}/off", DESK, boss)
+    w.check("убрать можно", (got[0], [x[1] for x in await w.phones()]), (200, [True, True]))
+    w.check("убрали последний — раздел закрылся", await doors(), (303, [404] * len(every)))
     w.stand.mode = "down"
     w.check("сервер не ответил", (await call("POST", here, DESK, boss))[:2], (503, "license_request_offline"))
 

@@ -110,9 +110,9 @@ def _worker_pages(tmpdir: str) -> None:
 
 
 # страницы, чьего состояния у обхода нет: предусловия «Rețea» и «Securitate», шифрование, раздвоение, снимок
-# пародонтограммы, установка PIN; «Восстановление» проверено отдельно. Экран сверх списка — сторож ослеп
+# пародонтограммы, установка PIN; «Восстановление» проверено отдельно, телефоны — в `test_app_phones`. Экран сверх списка — сторож ослеп
 AWAY = {"/admin/migration", "/admin/patient/{pid}/parodontograma/print", "/admin/recover", "/admin/settings/crypt/sheet",
-        "/admin/settings/lan", "/admin/settings/security", "/admin/setup"}
+        "/admin/settings/lan", "/admin/settings/security", "/admin/settings/telefoane", "/admin/setup"}
 OWN = {"/google/back", "/google/back/medic"}       # свой заголовок маршрута: на странице код входа Google
 
 

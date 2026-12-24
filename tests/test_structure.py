@@ -4150,8 +4150,8 @@ def _phones_problems(by_path: dict) -> dict[str, list[str]]:
         if "/api/settings/phones" not in path:
             continue
         n_routes += 1
-        if not calls(fn, "_not_director"):
-            routes.append(f"{path} не спрашивает директора")
+        if not calls(fn, "_closed"):
+            routes.append(f"{path} не спрашивает, директор ли это и открыт ли раздел")
         if path != "get /api/settings/phones" and not calls(fn, "local_only"):
             routes.append(f"{path} открыт из сети")
     if n_routes < 6:

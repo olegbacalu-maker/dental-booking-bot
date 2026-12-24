@@ -45,7 +45,7 @@
 | `GET /admin/settings/services` | HTML | 5 | admin, demo, pin, plan_tpl, settings_api | 1083 | settings_services |
 | `GET /admin/settings/sms` | HTML | 10 | doctor_rights, notices, sms | 505 | settings_sms |
 | `GET /admin/settings/system` | HTML | 7 | admin, backup, demo, notices, notices_api, pin, plan_tpl, settings_api, settings_stale, structure, update_server | 1689 | settings_system |
-| `GET /admin/settings/telefoane` | HTML | 4 | app_phones, structure | 154 | settings_phones |
+| `GET /admin/settings/telefoane` | HTML | 6 | app_phones, page_cache, structure | 164 | settings_phones |
 | `GET /admin/settings/templates` | HTML | 5 | plan_tpl, settings_api, visit_tpl | 386 | settings_templates |
 | `GET /admin/settings/theme` | HTML | 6 | demo, pin, plan_tpl, settings_api, theme | 916 | settings_theme |
 | `POST /admin/update/run` | HTML | 49 | demo, pin, settings_stale | 446 | — |

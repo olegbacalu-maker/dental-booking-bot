@@ -18,9 +18,11 @@ REZ_BY_TITLE = "Cine poate rezerva de pe telefon"
 _HTTP = {app_phones.OFFLINE: 503, "app_key_fail": 503}
 
 
-def _not_director(request: Request):
-    """Отказ словами раздела: учётки ведёт только директор, и право это не раздаётся."""
-    return None if can(current_user(request), PERM_USERS) else msg_json(False, "phone_director", status=403)
+def _closed(request: Request):
+    """Кому раздела нет: не директору — словами, директору без броней — как у выключенного раздела."""
+    if not can(current_user(request), PERM_USERS):
+        return msg_json(False, "phone_director", status=403)
+    return None if app_phones.shown() else msg_json(False, status=404)
 
 
 def _window() -> dict | None:
@@ -51,7 +53,7 @@ async def _reply(request: Request, code: str, ok: bool):
 async def api_phones(request: Request):
     if (deny := api_guard(request)) is not None:
         return deny
-    if (deny := _not_director(request)) is not None:
+    if (deny := _closed(request)) is not None:
         return deny
     return msg_json(True, data=await _data(request))
 
@@ -63,7 +65,7 @@ async def api_phone_window(request: Request):
         return deny
     if (deny := local_only(request, words="phone_local")) is not None:
         return deny
-    if (deny := _not_director(request)) is not None:
+    if (deny := _closed(request)) is not None:
         return deny
     return msg_json(True, data={"window": _window()})
 
@@ -75,7 +77,7 @@ async def api_phone_link(request: Request):
         return deny
     if (deny := local_only(request, words="phone_local")) is not None:
         return deny
-    if (deny := _not_director(request)) is not None:
+    if (deny := _closed(request)) is not None:
         return deny
     uid = (await api_body(request) or {}).get("uid")
     code = await app_phones.start(uid) if isinstance(uid, str) else app_phones.GONE
@@ -91,7 +93,7 @@ async def api_phone_link_end(request: Request):
         return deny
     if (deny := local_only(request, words="phone_local")) is not None:
         return deny
-    if (deny := _not_director(request)) is not None:
+    if (deny := _closed(request)) is not None:
         return deny
     body = await api_body(request) or {}
     if not isinstance(body.get("id"), str) or not isinstance(body.get("yes"), bool):
@@ -106,7 +108,7 @@ async def api_phone_off(request: Request, pid: str):
         return deny
     if (deny := local_only(request, words="phone_local")) is not None:
         return deny
-    if (deny := _not_director(request)) is not None:
+    if (deny := _closed(request)) is not None:
         return deny
     code = await app_phones.remove(pid, db._actor_now())
     return await _reply(request, code, code == app_phones.OUT)
@@ -119,7 +121,7 @@ async def api_phones_rez_by(request: Request):
         return deny
     if (deny := local_only(request, words="phone_local")) is not None:
         return deny
-    if (deny := _not_director(request)) is not None:
+    if (deny := _closed(request)) is not None:
         return deny
     if not _pin_rec():
         return msg_json(False, status=404)
