@@ -213,10 +213,13 @@ def suite_pages(res: Result) -> None:
                                                  r.headers.get("set-cookie"), r.headers.get("x-robots-tag"))
                    != (policy, "no-store", None, "noindex, nofollow")], [])
         res.check("ни строкового скрипта, ни стиля, ни чужого адреса", {p: _loose(r.body) for p, r in got.items() if _loose(r.body)}, {})
-        doors = _Tree(got["/app"].body)
-        res.check("две двери: каталог и вход в кабинет",
-                  [n[1]["href"] for n in doors.all if n[0] == "a" and n[1].get("class", "").startswith("btn")],
-                  ["/app/clinici", "/cont", "/cont?lang=ru"])
+        first = _Tree(got["/app"].body)
+        res.check("/app — для пациента: одна карточка, одна кнопка — каталог",
+                  ([n[1]["href"] for n in first.all if n[0] == "a" and n[1].get("class", "").startswith("btn")],
+                   sum(n[0] == "section" for n in first.all)), (["/app/clinici"], 1))
+        res.check("/app: клинике — строка-ссылка в кабинет, по-русски — в русский",
+                  [(n[1]["href"], _text(n)) for n in first.all if n[0] == "a" and n[1].get("href", "").startswith("/cont")],
+                  [("/cont", "Lucrez într-o clinică"), ("/cont?lang=ru", "Я работаю в клинике")])
         page = _Tree(got["/app/clinici"].body)
         res.check("каталог без скрипта: все видимые клиники по алфавиту, каждая ведёт на свою страницу",
                   [(n[1]["href"], _text(n)) for n in page.all if n[1].get("class") == "nm"],
@@ -236,6 +239,13 @@ def suite_pages(res: Result) -> None:
                "Codul QR al clinicii" in _text(scanned.root) and "data-scan='AAAAAA'" in got["/c/AAAAAA?s=qr"].body
                and "data-scan" not in got["/c/AAAAAA"].body and "QR" not in ro)
         res.check("код строчными буквами — та же клиника", got["/c/aaaaaa"].body, got["/c/AAAAAA"].body)
+
+        rule = re.search(r"redir https://cloud\.dentpilot\.md(/c/\S+) 302", (CLOUD / "deploy" / "Caddyfile").read_text(encoding="utf-8"))
+        landed = anon.get(rule.group(1).replace("{re.card.1}", "AAAAAA")) if rule else None
+        res.ok("наклейка: сразу страница клиники — экрана /app на пути после скана нет",
+               landed is not None and (landed.status, landed.location) == (200, "") and "data-scan='AAAAAA'" in landed.body
+               and "http-equiv" not in landed.body and not re.search(r"location(\.href)?\s*=[^=]|location\.(assign|replace)\(",
+                                                                    anon.get("/app/pacient.js").body), landed and landed.location)
 
         asked = [*hidden, "ZZZZZZ", "abc", "%3Cscript%3E", "A" * 3000]
         same = {(r.status, r.body, r.headers.get("cache-control"), r.headers.get("content-security-policy"))
@@ -539,7 +549,7 @@ def suite_caddy(res: Result) -> None:
 SUITES = [
     ("Пациент: часы клиники и слова о них", suite_hours),
     ("Пациент: телефон, инициалы, счёт, два языка", suite_words),
-    ("Пациент: двери, каталог, страница клиники, /v1/catalog, «недоступна»", suite_pages),
+    ("Пациент: экран /app, каталог, страница клиники, /v1/catalog, «недоступна»", suite_pages),
     ("Пациент: пустой каталог", suite_empty),
     ("Пациент: написанное клиникой — только текст", suite_evil),
     ("Пациент: счёт сканов", suite_scan),

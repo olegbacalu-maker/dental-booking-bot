@@ -1,4 +1,4 @@
-"""Открытые страницы для пациента: две двери `/app`, каталог, страница клиники и вид после сканирования QR."""
+"""Открытые страницы для пациента: экран `/app`, каталог, страница клиники и вид после сканирования QR."""
 # Обе версии, RO и RU, приходят в одной странице, и выбор языка остаётся в телефоне: серверу он не нужен. Без скрипта
 # язык переключает `:target`, каталог виден целиком. CSP запрещает строковые стили и скрипты — только файлы.
 from __future__ import annotations
@@ -28,9 +28,6 @@ T = {
                   "Выберите клинику и оставьте заявку на приём. Без регистрации и пароля."),
     "find": ("Găsește o clinică", "Найти клинику"),
     "staff": ("Lucrez într-o clinică", "Я работаю в клинике"),
-    "staff_t": ("Contul clinicii: licența, plățile, notificările și fișa clinicii.",
-                "Кабинет клиники: лицензия, оплаты, уведомления и карточка клиники."),
-    "enter": ("Intră în contul clinicii", "Войти в кабинет клиники"),
     "more": ("Mai mult", "Ещё"),
     "partners": ("Clinici partenere DentPilot", "Клиники-партнёры DentPilot"),
     "city": ("Orașul", "Город"),
@@ -144,19 +141,16 @@ def _logo() -> str:
     return f"<a class='home' href='/app'><span class='mk'>{views._MARK_COLOR}</span>{_WORDMARK}</a>"
 
 
-def doors() -> str:
-    def door(icon: str, head: str, text: str, button: str) -> str:
-        return f"<section class='card door'><span class='ico'>{views._ic(icon, 26)}</span><h2>{say(head)}</h2>" \
-               f"<p>{say(text)}</p>{button}</section>"
-
-    enter = both(*(f"<a class='btn' href='{href}'>{esc(word)}</a>"
-                   for href, word in zip(("/cont", "/cont?lang=ru"), T["enter"], strict=True)))
+def welcome() -> str:
+    """Экран `/app`: пациенту — каталог; клинике — строка-ссылка внизу, туда же встанет вход телефона клиники."""
+    staff = both(*(f"<a href='{href}'>{esc(word)}</a>"
+                   for href, word in zip(("/cont", "/cont?lang=ru"), T["staff"], strict=True)))
     # знак на странице второй раз: маски и заливки одинаковых id браузер взял бы у первого
     mark = re.sub(r'(id="|#)z([kst])\b', r"\1w\2", views._MARK_COLOR)
     inner = (f"<div class='wel'><span class='mk'>{mark}</span><h1>{_WORDMARK}</h1><p>{say('about')}</p></div>"
-             + door("user", "patient", "patient_t",
-                    f"<a class='btn yes' href='/app/clinici'>{views._ic('search', 21)}{say('find')}</a>")
-             + door("building", "staff", "staff_t", enter))
+             f"<section class='card door'><span class='ico'>{views._ic('user', 26)}</span><h2>{say('patient')}</h2>"
+             f"<p>{say('patient_t')}</p><a class='btn yes' href='/app/clinici'>{views._ic('search', 21)}{say('find')}</a></section>"
+             f"<div class='staff'><p>{staff}</p></div>")
     return _page("DentPilot", "DentPilot", _logo(), inner, "more")
 
 

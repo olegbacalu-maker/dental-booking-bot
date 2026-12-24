@@ -29,7 +29,7 @@ def _now() -> datetime:
 
 
 def _home(con: sqlite3.Connection, request: Request) -> str:
-    """Куда ведёт общий вход: кабинет, если он открыт на этом телефоне, иначе '' — две двери."""
+    """Куда ведёт общий вход: кабинет, если он открыт на этом телефоне, иначе '' — экран пациента."""
     got = auth.current_session(request)
     acc = pwa.session(con, *got) if got else contlink.session(con, request)
     return "/cont" if acc is not None else ""
@@ -41,7 +41,7 @@ def app_home(request: Request) -> Response:
         to = _home(con, request)
     if to:
         return RedirectResponse(to, status_code=303, headers={"Cache-Control": "no-store"})
-    return HTMLResponse(catalog_page.doors(), headers=catalog_page.HEADERS)
+    return HTMLResponse(catalog_page.welcome(), headers=catalog_page.HEADERS)
 
 
 @router.get("/app/clinici", response_class=HTMLResponse)
