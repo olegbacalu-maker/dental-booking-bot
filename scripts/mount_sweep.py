@@ -7,6 +7,7 @@ import json
 import os
 import pathlib
 import re
+import sqlite3
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -50,6 +51,15 @@ STATE_JS = """(() => {
     live_wrap: !!document.getElementById('live'),
   });
 })()""" % (json.dumps(STUB), json.dumps(UNKNOWN), json.dumps(OFFLINE))
+
+
+# экран, который выбрал сервер: увод на другую страницу сменит имя, и замер был бы чужим
+SCREEN_JS = "(document.getElementById('root') || {dataset: {}}).dataset.screen || ''"
+
+
+def other_screen(got: str, want: str) -> str:
+    """Словами, что открылся не тот экран; пусто — тот."""
+    return "" if got == want else f"сервер выбрал не тот экран: {got!r} вместо {want!r}"
 
 
 def preconditions(dir_: pathlib.Path) -> None:
@@ -114,6 +124,20 @@ def seed(c: Client, day: str) -> dict:
     return {"pid": str(rows[0]["id"]), "dk": "d2", "appt_id": str(today[0]["id"])}
 
 
+def open_sections(dir_: pathlib.Path) -> None:
+    """Разделы, закрытые до слова сервера («Cereri», «Telefoane»), открыты; звать между запусками программы."""
+    from app.core import app_loop, app_phones
+    said = {app_loop.META_SEEN: {"visible": True, "on": True},
+            app_phones.META_REZ: {"on": True, "roles": sorted(auth.ROLE_LABEL), "max": 10}}
+    con = sqlite3.connect(dir_ / "dental.db")
+    try:
+        con.executemany("INSERT OR REPLACE INTO schema_meta(key, value) VALUES(?, ?)",
+                        [(k, json.dumps(v)) for k, v in said.items()])
+        con.commit()
+    finally:
+        con.close()
+
+
 def fill(path: str, ids: dict) -> str:
     """`/admin/patient/{pid}` → реальный адрес. Незнакомый параметр — ошибка
     ГРОМКАЯ: молча подставленная пустая строка дала бы 404, и проход обвинил бы
@@ -164,6 +188,7 @@ def run(out: pathlib.Path, only: set[str] | None) -> int:
     cfg.pop("ui", None)
     cfg.pop("_ui_comment", None)
     s1.clinic.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+    open_sections(s1.dir)
 
     profile = os.path.join(os.environ["TEMP"], "dp-edge-mount-sweep")
     results, proc = [], None
@@ -195,8 +220,8 @@ def run(out: pathlib.Path, only: set[str] | None) -> int:
                     fails.append("HTTP: " + "; ".join(sorted(set(net))[:4]))
                 if not st["root"]:
                     fails.append("узла #root нет — сервер отдал старую страницу")
-                elif st["screen"] != name:
-                    fails.append(f"сервер выбрал не тот экран: {st['screen']!r}")
+                elif other := other_screen(st["screen"], name):
+                    fails.append(other)
                 if st["stub"]:
                     fails.append("бандл не выполнился: внутри узла заглушка")
                 if not st["react"]:

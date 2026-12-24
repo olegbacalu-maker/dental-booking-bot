@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import screen_map  # noqa: E402
 from harness import Client, Server, clinic_today  # noqa: E402
-from mount_sweep import PIN, fill, pin_cookie, preconditions, seed  # noqa: E402
+from mount_sweep import PIN, SCREEN_JS, fill, open_sections, other_screen, pin_cookie, preconditions, seed  # noqa: E402
 from odo_shots import CDP, Page, start_edge  # noqa: E402
 
 WIDE = (1500, 950)
@@ -76,6 +76,7 @@ def run(out: pathlib.Path | None) -> int:
     cfg.pop("ui", None)
     cfg.pop("_ui_comment", None)
     s1.clinic.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+    open_sections(s1.dir)
 
     profile = os.path.join(os.environ["TEMP"], "dp-edge-shift-sweep")
     s2 = Server(dir_=s1.dir, env={"DENTART_ENV_FILE": str(s1.dir / "dental.env")})
@@ -100,7 +101,7 @@ def run(out: pathlib.Path | None) -> int:
                 late = [s for s in d["shifts"] if content is not None and s["t"] > content + 40 and not s["input"]]
                 total = round(sum(s["v"] for s in late), 4)
                 rows.append({"screen": screen, "url": url, "content": content, "late": late, "total": total,
-                             "errors": cdp.errors()})
+                             "other": other_screen(page.js(SCREEN_JS), screen), "errors": cdp.errors()})
     finally:
         if proc:
             proc.kill()
@@ -108,10 +109,10 @@ def run(out: pathlib.Path | None) -> int:
 
     red = 0
     for r in rows:
-        bad = r["content"] is None or r["total"] >= LIMIT or bool(r["errors"])
+        bad = bool(r["other"]) or r["content"] is None or r["total"] >= LIMIT or bool(r["errors"])
         red += bad
         mark = "RED" if bad else "OK "
-        why = ("содержимого не дождались" if r["content"] is None else
+        why = (r["other"] if r["other"] else "содержимого не дождались" if r["content"] is None else
                f"сдвиг после кадра {r['total']}" if r["total"] >= LIMIT else "")
         print(f"{mark} {r['screen']:<18} {r['url']:<44} кадр {r['content']!s:>5} мс  сдвиг {r['total']:<7} {why}")
         for s in r["late"] if bad else []:
