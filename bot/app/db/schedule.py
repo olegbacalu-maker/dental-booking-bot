@@ -84,7 +84,7 @@ async def create_appointment(
     rooms: dict | None = None, room: str | None = None, origin: str = "appt",
     hold: int | None = None,
 ) -> int | str | None:
-    """id записи; None — интервал занят у врача; 'dup' — у пациента своя запись на это время; HOLD_REFUSALS."""""
+    """id записи; None — интервал занят у врача; 'dup' — у пациента своя запись на это время; HOLD_REFUSALS."""
     async with _slot_lock():
         # раньше фиши: отказ обещает, что ничего не сохранено
         if hold is not None and (code := await _hold_refusal(hold)):
@@ -198,7 +198,7 @@ async def _insert_note(doctor: str, starts_at: datetime, text: str,
 
 
 async def add_hold(rez_id: str, uid: str, name: str, doc: str, start: datetime, minutes: int) -> dict:
-    """Бронь часа с телефона клиники: `{code, hold, offers}`; права, лицензию и потолок броней проверяет зовущий."""""
+    """Бронь часа с телефона клиники: `{code, hold, offers}`; права, лицензию и потолок броней проверяет зовущий."""
     from .. import engine as eng
     from ..core.visits import hold_place
     start = start.astimezone(eng.TZ)
@@ -297,7 +297,7 @@ async def cancel_hold(rez_id: str, uid: str, name: str) -> tuple[str, dict | Non
 async def busy_lanes(doctor_key: str, doctor_name: str,
                      start: datetime, end: datetime,
                      rooms: tuple = (), whole: bool = False) -> list[list]:
-    """Занятые интервалы врача списком на каждый кабинет: старт свободен, пока свободен хоть один; `whole` — врач целиком."""""
+    """Занятые интервалы врача списком на каждый кабинет: старт свободен, пока свободен хоть один; `whole` — врач целиком."""
     rows = await _fetch(
         f"""SELECT starts_at, duration_min, room_id, source FROM appointments
            WHERE (doctor_id = ? OR (doctor_id IS NULL AND doctor = ?))
@@ -744,7 +744,7 @@ async def set_appt_duration(appt_id: int, minutes: int,
 async def set_status(appt_id: int, status: str,
                      rooms: dict | None = None, by: str | None = None, stamp: bool = False,
                      hold: bool = False) -> str:
-    """'' — получилось; 'conflict' — час занят у врача, 'dup' — у пациента; `by` — кто отменил, `stamp` — время «Finalizat», `hold` — меняют бронь."""""
+    """'' — получилось; 'conflict' — час занят у врача, 'dup' — у пациента; `by` — кто отменил, `stamp` — время «Finalizat», `hold` — меняют бронь."""
     from ..core.visits import hold_place, is_hold
     async with _slot_lock():
         rows = await _fetch(

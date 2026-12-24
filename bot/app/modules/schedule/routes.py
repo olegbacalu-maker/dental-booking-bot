@@ -806,7 +806,7 @@ async def _set_duration(appt_id: int, minutes: str) -> str:
 
 
 async def _set_status(appt_id: int, to: str, by: str = "", hold: bool = False) -> str:
-    """Смена исхода по ребру матрицы кнопок: «» — сделано (и повтор), иначе `bad`, `mv_gone`, `bad_step`, занятость или `hold_*`."""""
+    """Смена исхода по ребру матрицы кнопок: «» — сделано (и повтор), иначе `bad`, `mv_gone`, `bad_step`, занятость или `hold_*`."""
     if to not in {"waiting", "arrived", "done", "noshow", "cancelled", "confirmed"}:
         return "bad"
     # нет `by` — «не сообщали» (старая вкладка, заметка): отмена остаётся неизвестно чьей и в счёт не идёт

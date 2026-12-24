@@ -178,7 +178,7 @@ async def api_tray(request: Request, ids: str = Query("")):
 async def api_add(request: Request, date_q: str = Query("", alias="date"),
                   doctor: str = Query(""), f: str = Query(""),
                   screen: str = Query("")):
-    """Ручная запись {date, time, doctor, service, name, phone, nophone, birth, done?, sms?, duration?, room?, pid?, earlier?, hold?}."""""
+    """Ручная запись {date, time, doctor, service, name, phone, nophone, birth, done?, sms?, duration?, room?, pid?, earlier?, hold?}."""
     if (deny := api_guard(request)) is not None:
         return deny
     body = await api_body(request)
@@ -545,7 +545,7 @@ async def api_status(request: Request, appt_id: int,
                      date_q: str = Query("", alias="date"),
                      doctor: str = Query(""), f: str = Query(""),
                      screen: str = Query("")):
-    """Исход визита {to, by?, hold?}: удача — пустым кодом; слово не из конвейера — 422, вкладка обязана услышать отказ."""""
+    """Исход визита {to, by?, hold?}: удача — пустым кодом; слово не из конвейера — 422, вкладка обязана услышать отказ."""
     if (deny := api_guard(request)) is not None:
         return deny
     if (deny := await api_own_appt(appt_id)) is not None:

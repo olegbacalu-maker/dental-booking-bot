@@ -447,7 +447,7 @@ async def _book(pid: int, service: str, doctor: str, starts_at: datetime,
                 source: str, doctor_id: str | None, service_id: str | None,
                 duration_min: int, rooms: dict | None = None,
                 room: str | None = None, hold: int | None = None) -> int | str | None:
-    """Визит пациенту, уже известному по id; ответы — как у create_appointment."""""
+    """Визит пациенту, уже известному по id; ответы — как у create_appointment."""
     async with _slot_lock():
         return await _book_locked(pid, service, doctor, starts_at, source,
                                   doctor_id, service_id, duration_min,
@@ -482,7 +482,7 @@ async def _book_locked(pid: int, service: str, doctor: str, starts_at: datetime,
                        service_id: str | None,
                        duration_min: int, rooms: dict | None = None,
                        room: str | None = None, hold: int | None = None) -> int | str | None:
-    """Тело записи, только под _slot_lock (не реентерабелен); `hold` — бронь, в строку которой ложится визит."""""
+    """Тело записи, только под _slot_lock (не реентерабелен); `hold` — бронь, в строку которой ложится визит."""
     if hold is not None and (code := await _hold_refusal(hold)):
         return code
     # занятость пациента — заранее и первой: она точнее конфликта врача, а под замком надёжна, как индекс
