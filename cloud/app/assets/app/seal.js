@@ -16,6 +16,9 @@ export const KINDS = {
 };
 
 const utf8 = (s) => new TextEncoder().encode(s);
+// половина суррогатной пары (обрезанный эмодзи) становится знаком замены: иначе клиника посылку отвергнет
+const whole = (s) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(utf8(s));
+const isObject = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 const u16 = (n) => new Uint8Array([n >> 8, n & 255]);
 function cat(...parts) {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
@@ -123,8 +126,8 @@ async function sealKind(kind, { to, from, clinic, phone, id, body }) {
   // забытая пара отправителя дала бы режим base молча, а клиника такую бронь не вскроет
   if (KINDS[kind].auth !== !!from) throw new SealError("sender");
   const { step, cap } = KINDS[kind], kid = await kidOf(to);
-  // половина суррогатной пары (обрезанный эмодзи) клиникой отвергается
-  const text = utf8(JSON.stringify(body, (_k, v) => (typeof v === "string" && v.toWellFormed ? v.toWellFormed() : v)));
+  if (!isObject(body)) throw new SealError("json");
+  const text = utf8(JSON.stringify(body, (_k, v) => (typeof v === "string" ? whole(v) : v)));
   const plain = new Uint8Array(Math.ceil(text.length / step) * step).fill(32);
   plain.set(text);
   if (plain.length + TAG > cap) throw new SealError("size");
@@ -137,8 +140,8 @@ async function openKind(kind, { me, from, clinic, phone, ref, enc, ct }) {
   const bound = bind(kind, { clinic, kid: await kidOf(from), ref, phone });
   const plain = await hpkeOpen({ me, from, ...bound, enc, ct: unb64(ct, KINDS[kind].cap) });
   let body;
-  try { body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(plain)); } catch { throw new SealError("json"); }
-  if (body === null || typeof body !== "object" || Array.isArray(body)) throw new SealError("json");
+  try { body = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(plain)); } catch { throw new SealError("json"); }
+  if (!isObject(body)) throw new SealError("json");
   return body;
 }
 

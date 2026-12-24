@@ -1268,15 +1268,23 @@ MUTATIONS = [
     ("бронь вскрывается только ключом телефона", "app/core/plink.py", "\nfrom Cryptodome.Protocol import HPKE as _h\n"),
     ("бронь вскрывается только ключом телефона", "app/core/plink_loop.py",
      "\ndef _mut(app_key, k, b, e, c):\n    return app_key._open('cerere', k, b, e, c)\n"),
+    ("бронь вскрывается только ключом телефона", "app/core/plink_loop.py",
+     "\nfrom . import app_key as _ak\ndef _mut(k, b, e, c):\n    return _ak._open('cerere', k, b, e, c)\n"),
+    ("бронь вскрывается только ключом телефона", "app/core/plink.py", "\nfrom Cryptodome.Protocol.HPKE import new as _n\n"),
+    ("бронь вскрывается только ключом телефона", "app/core/app_key.py",
+     ("_cipher(kind, key.sk, sender, info, enc_raw)", '_cipher("cerere", key.sk, None, info, enc_raw)')),
+    ("бронь вскрывается только ключом телефона", "app/core/app_key.py",
+     ("    return HPKE.new(receiver_key=receiver", "    sender = None\n    return HPKE.new(receiver_key=receiver")),
     ("бронь вскрывается только ключом телефона", "app/core/plink_loop.py", "\nfrom .app_key import _open as _o\n"),
     ("ключ и содержимое не выходят в лог", "app/core/app_key.py", "\nimport logging\n"),
+    ("ключ и содержимое не выходят в лог", "app/core/app_key.py", "\nfrom logging import getLogger as _g\n"),
     ("ключ и содержимое не выходят в лог", "app/core/app_key.py",
      ('raise SealError("json") from None', "raise SealError(plain) from None")),
     ("ключ и содержимое не выходят в лог", "app/core/app_key.py",
      ("field(repr=False, compare=False)", "field(compare=False)")),
     # якоря: модуль или дверь брони переименованы — правило не зеленеет над пустотой
     ("бронь вскрывается только ключом телефона", "app/core/app_key.py", ("def open_rezervare(", "def open_booking(")),
-    ("бронь вскрывается только ключом телефона", "app/core/app_key.py", ("KINDS = {", "SORTS = {")),
+    ("бронь вскрывается только ключом телефона", "app/core/app_key.py", ("KINDS = Mapp", "SORTS = Mapp")),
 ]
 
 # Законные правки, формат MUTATIONS: правило обязано остаться зелёным — красное на ровном

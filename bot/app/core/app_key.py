@@ -7,8 +7,10 @@ import json
 import os
 import pathlib
 import re
+import secrets
 import threading
 from dataclasses import dataclass, field
+from types import MappingProxyType
 
 from .. import dpapi
 
@@ -35,8 +37,9 @@ class Kind:
     cap: int        # потолок шифровки с меткой, байт
 
 
-KINDS = {"cerere": Kind(False, 512, 1536), "rezervare": Kind(True, 256, 1024),
-         "raspuns": Kind(True, 256, 1024), "ore": Kind(True, 1, 64 * 1024)}
+KINDS = MappingProxyType({"cerere": Kind(False, 512, 1536), "rezervare": Kind(True, 256, 1024),
+                          "raspuns": Kind(True, 256, 1024), "ore": Kind(True, 1, 64 * 1024)})
+SEQ_MAX = 2 ** 53 - 1       # дальше телефон считает неточно
 
 _B64 = re.compile(r"[A-Za-z0-9_-]*")
 _NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -103,7 +106,7 @@ def bind(kind: str, clinic: str, kid: str, ref: str | int, phone: str = "") -> t
     if not (all(isinstance(p, str) and _NAME.fullmatch(p) for p in parts) and _KID.fullmatch(kid)):
         raise SealError("bind")
     if kind == "ore":
-        if type(ref) is not int or ref < 0:
+        if type(ref) is not int or not 0 <= ref <= SEQ_MAX:
             raise SealError("bind")
     elif not (isinstance(ref, str) and _ID.fullmatch(ref)):
         raise SealError("bind")
@@ -121,6 +124,16 @@ def _cipher(kind: str, receiver, sender, info: bytes, enc: bytes | None = None):
     return HPKE.new(receiver_key=receiver, enc=enc, sender_key=sender, info=info, aead_id=HPKE.AEAD.AES128_GCM)
 
 
+def _pack(body: dict) -> bytes:
+    """Содержимое в JSON; NaN, половина суррогатной пары и не объект — отказ: телефон или база на них падают."""
+    if not isinstance(body, dict):
+        raise SealError("json")
+    try:
+        return json.dumps(body, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+    except (ValueError, RecursionError):
+        raise SealError("json") from None
+
+
 def _open(kind: str, key: ClinicKey, bound: tuple[bytes, bytes], enc: str, ct: str, sender=None) -> dict:
     info, aad = bound
     raw = unb64(ct, KINDS[kind].cap)
@@ -133,19 +146,16 @@ def _open(kind: str, key: ClinicKey, bound: tuple[bytes, bytes], enc: str, ct: s
         raise SealError("open") from None
     try:
         body = json.loads(plain.decode("utf-8"))
-        # половина суррогатной пары проходит разбор и роняет запись в базу
-        json.dumps(body, ensure_ascii=False).encode("utf-8")
     except (ValueError, RecursionError):
         raise SealError("json") from None
-    if not isinstance(body, dict):
-        raise SealError("json")
+    _pack(body)
     return body
 
 
 def _seal(kind: str, key: ClinicKey, bound: tuple[bytes, bytes], body: dict, phone_pk: str) -> tuple[str, str]:
     info, aad = bound
     k = KINDS[kind]
-    plain = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    plain = _pack(body)
     plain += b" " * (-len(plain) % k.step)
     if len(plain) + TAG > k.cap:
         raise SealError("size")
@@ -241,8 +251,62 @@ def create(*, over_lost: bool = False) -> ClinicKey:
         key, stored = _from_secret(secret), dpapi.protect(secret)
         if stored is None or dpapi.unprotect(stored) != secret:
             raise KeyProblem("dpapi")
-        tmp = p.with_name(p.name + ".tmp")
-        tmp.write_text(json.dumps({"v": 1, "kid": key.kid, "pk": key.pk, "sk": stored}, indent=2) + "\n",
-                       encoding="utf-8")
-        os.replace(tmp, p)
+        tmp = p.with_name(f"{p.name}.{secrets.token_hex(4)}.tmp")
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(json.dumps({"v": 1, "kid": key.kid, "pk": key.pk, "sk": stored}, indent=2) + "\n")
+                f.flush()
+                os.fsync(f.fileno())        # без него обрыв питания оставляет на месте ключа пустой файл
+            os.replace(tmp, p)
+        finally:
+            tmp.unlink(missing_ok=True)
+        # второй процесс мог записать свой ключ следом: верен тот, что на диске
+        state, key = read()
+        if key is None:
+            raise KeyProblem(state)
         return key
+
+
+def self_check(wire: dict) -> tuple[int, list[str]]:
+    """Для собранного движка: (сколько проверено, что не сошлось) по образцам `app_wire.json`."""
+    done, bad = 0, []
+
+    def same(name: str, fn, want) -> None:
+        nonlocal done
+        done += 1
+        try:
+            got = fn()
+        except SealError as e:
+            got = str(e)
+        except Exception as e:  # noqa: BLE001 — недостающая часть сборки называется, а не роняет проверку
+            got = type(e).__name__
+        if got != want:
+            bad.append(name)
+
+    def key(name: str) -> ClinicKey:
+        return _from_secret(wire["keys"][name]["d"])
+
+    def rfc(kind: str, v: dict) -> str:
+        b = {k: bytes.fromhex(x) for k, x in v.items()}
+        sender = _public(b64(b["pkSm"])) if "pkSm" in b else None
+        return _cipher(kind, _from_secret(b64(b["skRm"])).sk, sender, b["info"], b["enc"]).unseal(b["ct"], b["aad"]).hex()
+
+    def parcel(p: dict) -> dict:
+        args = key(p["me"]), p["clinic"], p["ref"], p["enc"], p["ct"]
+        return open_cerere(*args) if p["kind"] == "cerere" else \
+            open_rezervare(*args, phone=p["phone"], phone_pk=p["from"])
+
+    def answer() -> dict:
+        ours, phone, ref = key("clinic"), key("phone"), "A" * 22
+        enc, ct = seal_raspuns(ours, "c_1", ref, {"cod": "ok"}, phone="t_1", phone_pk=phone.pk)
+        return _open("raspuns", phone, bind("raspuns", "c_1", ours.kid, ref, "t_1"), enc, ct, _public(ours.pk))
+
+    for kind, mode in (("cerere", "base"), ("rezervare", "auth")):
+        same(f"RFC 9180 {mode}", lambda k=kind, v=wire["rfc"][mode]: rfc(k, v), wire["rfc"][mode]["pt"])
+    for p in wire["parcels"] + wire["refuse"]:
+        if p["kind"] in ("cerere", "rezervare"):
+            same(p["name"], lambda p=p: parcel(p), p.get("code") or p["body"])
+    same("raspuns", answer, {"cod": "ok"})
+    stored = dpapi.protect("proba")
+    same("DPAPI", lambda: stored is not None and dpapi.unprotect(stored), "proba")
+    return done, bad

@@ -192,7 +192,8 @@ def suite_cross(res: Result) -> None:
                 ["rezervare", {**rez, "me": None, "id": ids[0], "body": {"v": 1}}],
                 ["cerere", {**to, "id": ids[0], "body": {"nume": "a\ud83d"}}],
                 ["cerere", {**to, "id": ids[0], "body": {"nume": "я" * 1000}}],
-                ["fresh", None]])
+                ["fresh", None], ["cerere", {**to, "id": ids[0], "body": None}], ["cerere", {**to, "id": ids[0], "body": []}]])
+    res.check("не объект seal.js не запечатывает", [r.get("code") for r in js[7:]], ["json", "json"])
     cer, pune, anu = (r.get("got") or {} for r in js[:3])
     res.check("номер ключа едет с посылкой телефона", {x.get("kid") for x in (cer, pune, anu)}, {key.kid})
     res.check("заявка: телефон → программа", ak.open_cerere(key, CLINIC, ids[0], cer["enc"], cer["ct"]), body)
@@ -221,6 +222,11 @@ def suite_cross(res: Result) -> None:
     res.check("ответ: программа → телефон", js[0].get("got"), ans)
     res.check("снимок часов: программа → телефон", js[1].get("got"), ore)
     res.check("ответ дополнен до шага", len(ak.unb64(a[1], 1024)) % 256, ak.TAG)
+    for label, body in (("NaN", {"z": float("nan")}), ("половину суррогатной пары", {"z": "a\ud83d"}), ("не объект", [1])):
+        res.check(f"{label} программа не запечатывает",
+                  _refused(lambda b=body: ak.seal_raspuns(key, CLINIC, ids[0], b, **who)), ("json", False))
+    res.check("номер снимка сверх точного числа телефона — отказ",
+              _refused(lambda: ak.seal_ore(key, CLINIC, 2 ** 53, {}, **who))[0], "bind")
     res.check("снимок больше предела: отказ, а не обрезка",
               _refused(lambda: ak.seal_ore(key, CLINIC, 8, {"z": "x" * 65536}, **who))[0], "size")
 
@@ -235,6 +241,13 @@ def suite_refuse(res: Result) -> None:
         res.check(f"{p['name']}: отказ, в ошибке только код", _refused(lambda p=p: _open(p)), (p["code"], False))
     for p, r in zip(theirs, _node([["open", p] for p in theirs]), strict=True):
         res.check(f"{p['name']} (seal.js)", (r.get("code"), r.get("text")), (p["code"],) * 2)
+    # та же проверка идёт в собранном движке: слепая, она зеленила бы любую сборку
+    done, bad = ak.self_check(WIRE)
+    res.check("проверка собранного движка сходится на исходниках", (done > 20, bad), (True, []))
+    broken = json.loads(json.dumps(WIRE))
+    for p in broken["parcels"]:
+        p["ct"] = p["ct"][:-2] + ("AA" if p["ct"][-2:] != "AA" else "BA")
+    res.check("проверка собранного движка видит порчу", ak.self_check(broken)[1], ["заявка", "бронь", "отмена"])
     # забытый ключ отправителя: библиотека перешла бы в base молча
     rez = next(p for p in WIRE["refuse"] if p["name"].startswith("бронь в режиме base"))
     key = _key("clinic")

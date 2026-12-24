@@ -3902,8 +3902,10 @@ def _app_key_problems(by_path: dict) -> list[str]:
     def calls(node, name: str) -> list:
         return [c for c in _walk(node) if isinstance(c, ast.Call) and ast.unparse(c.func) == name]
 
-    kinds = next((n.value for n in tree.body if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "KINDS"
-                  and isinstance(n.value, ast.Dict)), None)
+    # MappingProxyType: словарь правила подписи, который меняет соседний модуль, — та же дверь мимо
+    kinds = next((n.value.args[0] for n in tree.body if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "KINDS"
+                  and isinstance(n.value, ast.Call) and ast.unparse(n.value.func) == "MappingProxyType"
+                  and isinstance(n.value.args[0], ast.Dict)), None)
     auth = {k.value: v.args[0].value for k, v in zip(kinds.keys, kinds.values, strict=True)} if kinds else {}
     if auth != {"cerere": False, "rezervare": True, "raspuns": True, "ore": True}:
         bad.append(f"KINDS: подпись отправителя {auth} — без неё только заявка пациента")
@@ -3917,6 +3919,14 @@ def _app_key_problems(by_path: dict) -> list[str]:
              and ast.unparse(n.test) == "KINDS[kind].auth != (sender is not None)"]
     if not guard:
         bad.append("_cipher не сверяет ключ отправителя с видом посылки — без него библиотека молча берёт base")
+    opener = fns.get("_open")
+    passed = calls(opener, "_cipher") if opener else []
+    if len(passed) != 1 or [ast.unparse(a) for a in passed[0].args[:3]] != ["kind", "key.sk", "sender"]:
+        bad.append("_open не передаёт в _cipher вид и ключ отправителя как получила")
+    for fn in (cipher, opener):
+        if fn and any(isinstance(n, ast.Name) and n.id in ("sender", "kind") and isinstance(n.ctx, ast.Store)
+                      for n in _walk(fn)):
+            bad.append(f"{fn.name} переписывает вид или ключ отправителя")
     rez = fns.get("open_rezervare")
     if rez is None:
         bad.append("open_rezervare не найдена — якорь правила пропал")
@@ -3927,7 +3937,8 @@ def _app_key_problems(by_path: dict) -> list[str]:
             bad.append(f"{rel}:{rez.lineno}: open_rezervare вскрывает без обязательного ключа телефона")
 
     for n in _walk(tree):
-        if isinstance(n, (ast.Import, ast.ImportFrom)) and {"logging", "traceback"} & {a.name for a in n.names}:
+        if isinstance(n, (ast.Import, ast.ImportFrom)) and {"logging", "traceback"} & (
+                {a.name for a in n.names} | {getattr(n, "module", None)}):
             bad.append(f"{rel}:{n.lineno}: лог в модуле ключа")
         if isinstance(n, ast.Call) and ast.unparse(n.func) == "print":
             bad.append(f"{rel}:{n.lineno}: print в модуле ключа")
@@ -3943,14 +3954,18 @@ def _app_key_problems(by_path: dict) -> list[str]:
     for path, other in by_path.items():
         if path == rel:
             continue
+        # под каким именем модуль ключа известен этому файлу: `from . import app_key as ak`
+        known = {"app_key"} | {a.asname for n in _walk(other) if isinstance(n, (ast.Import, ast.ImportFrom))
+                               for a in n.names if a.asname and a.name.split(".")[-1] == "app_key"}
         for n in _walk(other):
             names = {a.name for a in n.names} if isinstance(n, (ast.Import, ast.ImportFrom)) else set()
-            if "HPKE" in names or "Cryptodome.Protocol.HPKE" in names:
+            full = {f"{getattr(n, 'module', None) or ''}.{a}".lstrip(".") for a in names}
+            if any(f.startswith("Cryptodome.Protocol") for f in full):
                 bad.append(f"{path}:{n.lineno}: HPKE мимо core/app_key.py")
             if isinstance(n, ast.ImportFrom) and (n.module or "").endswith("app_key") and any(
                     a.startswith("_") for a in names):
                 bad.append(f"{path}:{n.lineno}: внутреннее имя app_key — дверь мимо проверки отправителя")
-            if isinstance(n, ast.Attribute) and n.attr.startswith("_") and ast.unparse(n.value).endswith("app_key"):
+            if isinstance(n, ast.Attribute) and n.attr.startswith("_") and ast.unparse(n.value).split(".")[-1] in known:
                 bad.append(f"{path}:{n.lineno}: app_key.{n.attr} — дверь мимо проверки отправителя")
     return bad
 
