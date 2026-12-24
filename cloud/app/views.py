@@ -4127,8 +4127,8 @@ def _cont_card(c, v: dict, st: str, q: str) -> str:
 
 
 _QR_CSS = """
-.qk{display:grid;grid-template-columns:200px minmax(0,1fr) 270px;gap:28px;align-items:start}
-.qk .im{border:1px solid var(--line);border-radius:14px;padding:4px;background:#fff}.qk .im img{display:block;width:100%;height:auto;image-rendering:pixelated}
+.qk{display:grid;grid-template-columns:195px minmax(0,1fr) 270px;gap:28px;align-items:start}
+.qk .im{border:1px solid var(--line);border-radius:14px;padding:4px;background:#fff}.qk .im img{display:block;width:185px;height:185px;image-rendering:pixelated}
 .qk .lbl{display:block;margin:0 0 6px;font-size:13.5px;font-weight:600}.qk fieldset{border:0;margin:0 0 16px;padding:0;min-width:0}
 .qk .btns{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 18px}.qk .btns button{display:inline-flex;align-items:center;justify-content:center;gap:10px;border-radius:10px;padding:12px 18px;font-size:15px;font-weight:600}.qk .warnbox{margin:0 0 16px}
 .qk .btns .png{background:#fff;color:var(--ink);border:1px solid #D8E2DF}.qk .btns .png:hover{background:var(--teal-soft);color:var(--teal-d);border-color:var(--teal)}
@@ -4138,8 +4138,8 @@ _QR_CSS = """
 .qn .big{display:flex;gap:10px}.qn .big div{flex:1;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13.5px;color:var(--muted)}
 .qn .big b{display:block;font-size:26px;line-height:1.2;color:var(--teal-d)}.qn table{width:100%;margin:12px 0 0;font-size:14px}
 .qn th:not(:first-child),.qn td:not(:first-child){text-align:right}.qn .note{margin:12px 0 0;font-size:13px;color:var(--muted)}
-@media (max-width:1080px){.qk{grid-template-columns:200px minmax(0,1fr)}.qn{grid-column:1/-1}}
-@media (max-width:640px){.qk{grid-template-columns:minmax(0,1fr)}.qk .im{width:200px;margin:0 auto}.qk .btns button{width:100%}}
+@media (max-width:1080px){.qk{grid-template-columns:195px minmax(0,1fr)}.qn{grid-column:1/-1}}
+@media (max-width:640px){.qk{grid-template-columns:minmax(0,1fr)}.qk .im{width:195px;margin:0 auto}.qk .btns button{width:100%}}
 """
 
 

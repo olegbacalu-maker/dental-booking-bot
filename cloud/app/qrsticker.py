@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import sqlite3
 import struct
+import unicodedata
 import zlib
 from datetime import datetime
 
@@ -155,6 +156,8 @@ def sticker(crd: dict, code: str, size: str, lang: str, takes: bool) -> bytes:
     w, h = (v * MM for v in SIZES[size])
     k = SIZES[size][0] / SIZES["a6"][0]
     d = pdf.Document(f"QR {crd['name']} — {size.upper()}", size=(w, h))
+    # буква с отдельным знаком («s» и запятая) встала бы криво: pdf.py кладёт знаки подряд
+    crd = {f: d.known(unicodedata.normalize("NFC", crd[f])) for f in ("name", "sector", "addr_ro", "addr_ru", "phone")}
     # белое поле 5 мм: офисный принтер не печатает до края листа
     m, r, pad = 5 * MM, 10 * k, 15 * k
     x, inner = m + pad, w - 2 * (m + pad)

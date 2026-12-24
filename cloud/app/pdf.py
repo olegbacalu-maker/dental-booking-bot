@@ -48,6 +48,9 @@ class Standard:
     def plain(self, s: str) -> str:
         return s.translate(_TRANSLIT)
 
+    def has(self, ch: str) -> bool:
+        return self.plain(ch).encode("cp1252", "ignore") != b""
+
     def width(self, s: str) -> float:
         return sum(self._w[ord(ch) - 32] if 32 <= ord(ch) <= 126 else 556 for ch in self.plain(s))
 
@@ -146,6 +149,9 @@ class TrueType:
 
     def _adv(self, gid: int) -> float:
         return self.adv[min(gid, len(self.adv) - 1)] * 1000.0 / self.upem
+
+    def has(self, ch: str) -> bool:
+        return ord(ch) in self.cmap
 
     def width(self, s: str) -> float:
         return sum(self._adv(self._gid(ch)) for ch in s)
@@ -254,6 +260,10 @@ class Document:
 
     def width(self, s: str, size: float, bold: bool = False) -> float:
         return self._font(bold)[1].width(s) * size / 1000.0
+
+    def known(self, s: str) -> str:
+        """Строка без знаков, которых нет в шрифтах листа: напечатались бы вопросительным знаком."""
+        return re.sub(" +", " ", "".join(ch for ch in s if all(f.has(ch) for f in self._fonts.values()))).strip(" ")
 
     def text(self, x: float, y: float, s: str, size: float = 10, bold: bool = False,
              color: tuple = (0, 0, 0), align: str = "left") -> float:

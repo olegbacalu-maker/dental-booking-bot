@@ -2,6 +2,7 @@
 import re
 import struct
 import sys
+import unicodedata
 import zlib
 from datetime import datetime, timezone
 
@@ -129,6 +130,13 @@ def suite_sheet(res: Result) -> None:
     res.check("ru: адрес русский, румынского нет", _has(ru, CARD["addr_ru"], CARD["addr_ro"]), [CARD["addr_ro"]])
     res.check("ru: русского адреса нет — стоит румынский",
               _has(qrsticker.sticker({**CARD, "addr_ru": ""}, CODE, "a6", "ru", False), CARD["addr_ro"]), [])
+    apart = {f: unicodedata.normalize("NFD", v) for f, v in LONG.items()}
+    res.ok("буквы, набранные с отдельными знаками, печатаются слитными", apart != LONG and all(
+        _content(qrsticker.sticker(apart, CODE, "a6", g, False)) == _content(qrsticker.sticker(LONG, CODE, "a6", g, False))
+        for g in qrsticker.LANGS))
+    smile = {**CARD, "name": "Exemplu \U0001f9b7 Dent \U0001f601"}
+    res.check("эмодзи в имени: знака вопроса на листе нет", _content(qrsticker.sticker(smile, CODE, "a6", "ro", False)),
+              _content(qrsticker.sticker(CARD, CODE, "a6", "ro", False)))
     for what, card in (("длинная", LONG), ("без единого пробела", WIDE)):
         for (size, lang), b in _all(card, True).items():
             w, h = (v * qrsticker.MM for v in qrsticker.SIZES[size])
