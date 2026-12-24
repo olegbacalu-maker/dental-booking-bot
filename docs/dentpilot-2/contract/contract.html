@@ -137,7 +137,9 @@ citire și în ziua trecerii.</p>
 datele nu se pierd și nu se blochează; fișele pacienților se pot consulta,
 documentele se pot tipări, arhiva se poate exporta, iar copia de rezervă
 rămâne disponibilă; programări noi și modificări nu se pot face, iar
-memento-urile SMS nu se trimit. Programul revine la lucru complet imediat
+memento-urile SMS nu se trimit. Cererile de programare ale pacienților nu se
+preiau, iar fișa clinicii din catalogul partenerilor este ascunsă (Anexa 1,
+secțiunile 21 și 22). Programul revine la lucru complet imediat
 după activarea unui fișier de licență nou. Alte limitări ale programului în
 caz de neplată nu există.</p>
 <p class="cl"><b class="n">3.3.</b> Furnizorul nu șterge, nu blochează și
@@ -180,10 +182,13 @@ exclusiv pe calculatoarele clinicii și pe suporturile alese de ea.</p>
 <p class="cl"><b class="n">5.2.</b> Furnizorul nu are acces la datele
 pacienților, nu le primește și nu este persoană împuternicită în sensul
 Legii nr. 195/2024; operator pentru datele pacienților este clinica. Datele
-pacienților nu părăsesc calculatorul clinicii, cu patru excepții, toate la
+pacienților nu părăsesc calculatorul clinicii și nu ajung la furnizor, cu
+cinci excepții, toate la
 inițiativa clinicii: memento-urile SMS (clauza 5.4), răspunsul pacientului
 prin link și SMS-urile despre locurile eliberate, dacă clinica le pornește
-(clauzele 5.9 și 5.10), sesiunile de asistență
+(clauzele 5.9 și 5.10), cererile de programare trimise de pacienți din
+aplicație, dacă clinica le primește — criptate, astfel că serverul
+furnizorului nu poate citi datele stocate (clauza 5.11), sesiunile de asistență
 la distanță (clauza 7) și, dacă clinica alege să arate în calendarele
 medicilor ei din Google inițialele ori numele pacienților, aceste date, pe
 care programul le trimite direct la Google, fără furnizor (clauza 5.8).</p>
@@ -193,7 +198,8 @@ enumerate exhaustiv în Anexa 2: cererea de probă și activarea, verificarea
 licenței, verificarea și descărcarea actualizărilor, confirmarea adresei de
 e-mail, deschiderea paginii de plată și a contului clinicii, memento-urile
 SMS, răspunsul pacientului prin link (clauza 5.9), SMS-urile despre
-locurile eliberate (clauza 5.10), dacă clinica își conectează contul Google, citirea calendarului ei
+locurile eliberate (clauza 5.10), cererile de programare (clauza 5.11),
+dacă clinica își conectează contul Google, citirea calendarului ei
 Google (clauza 5.7) și, dacă clinica conectează calendarele medicilor ei,
 scrierea programărilor în aceste calendare (clauza 5.8). Anexa 2 arată, pentru fiecare canal, când comunică programul, ce date
 pleacă, ce păstrează serverul și ce terț le primește. Furnizorul nu declară
@@ -211,7 +217,8 @@ SMS și SMS-urile despre locurile eliberate și SMS-ul care anunță pacientul
 că programarea lui a fost mutată (clauza 5.10).</p>
 <p class="cl"><b class="n">5.5.</b> Pentru datele contului clinicii —
 denumirea, IDNO, persoana de contact, e-mailul, telefonul, adresa,
-fișierele de licență emise, notele de plată și plățile, telefoanele pe care
+fișierele de licență emise, notele de plată și plățile, fișa clinicii din
+catalogul partenerilor (publică, dacă clinica o afișează), telefoanele pe care
 contul clinicii este deschis ca aplicație, precum și datele
 tehnice ale calculatoarelor pe care rulează programul (Anexa 2) —
 furnizorul este operator în nume propriu, în scopul executării prezentului
@@ -309,6 +316,25 @@ Anexei 3. Răspunderea pentru programări, inclusiv pentru cele mutate de
 program, rămâne a clinicii, ca operator; furnizorul răspunde pentru
 funcționarea mutării automate conform descrierii din Anexa 1, secțiunea 20
 (clauza 8.1).</p>
+<p class="cl"><b class="n">5.11.</b> <b>Cererile de programare.</b> Dacă
+clinica pornește în contul clinicii „Primiți cereri de programare” (Anexa 1,
+secțiunea 22), pacientul poate trimite din aplicația DentPilot o cerere:
+numele și prenumele, telefonul, ziua și partea zilei dorite, motivul ales
+dintr-o listă, dacă a mai fost la clinică și acordul de a fi sunat. Cererea se
+criptează în telefonul pacientului cu cheia publică a clinicii; cheia care o
+deschide se află numai pe calculatorul clinicii, iar serverul furnizorului nu
+poate citi datele stocate. Pagina care face criptarea este livrată de serverul
+furnizorului. Programul preia cererea, o deschide și o arată în lista
+„Cereri”; cererea nu este încă o programare și nu ocupă nicio oră: clinica
+sună pacientul și stabilește ora. Serverul păstrează cererea criptată până
+când programul confirmă că a preluat-o, cel mult 14 zile, iar datele
+necriptate și starea ei (clinica, momentul, de unde a venit, un număr
+aleatoriu al dispozitivului) — 30 de zile după închidere, iar ale unei cereri
+rămase deschise — cel mult 90 de zile de la primire. Dacă clinica marchează o
+cerere ca falsă, serverul nu mai primește cereri pentru ea de pe acel
+dispozitiv timp de 90 de zile. Pentru aceste date furnizorul este persoană
+împuternicită a clinicii, în condițiile Anexei 1, secțiunea 22, și ale Anexei
+3.</p>
 
 <h2>6. Actualizări și suport</h2>
 <p class="cl"><b class="n">6.1.</b> Actualizările programului sunt incluse
@@ -328,7 +354,8 @@ DentPilot Premium — și prin telefon. Programul nu depinde de disponibilitatea
 lipsa temporară a internetului sau a serverului nu afectează lucrul
 clinicii. Memento-urile SMS pleacă doar cât programul are internet și
 serverul furnizorului răspunde; cele rămase se trimit când legătura revine,
-dacă vizita nu a început.</p>
+dacă vizita nu a început. Cererile de programare și răspunsurile prin link
+ajung în program numai cât calculatorul clinicii este pornit și are internet.</p>
 
 <h2>7. Asistența la distanță</h2>
 <p class="cl"><b class="n">7.1.</b> Accesul furnizorului la calculatorul
@@ -444,7 +471,7 @@ valoare cât timp corespund documentului semnat de furnizor.</p>
   <li><b>Anexa 2</b> — Fluxurile de date ale programului DentPilot.</li>
   <li><b>Anexa 3</b> — Acordul privind prelucrarea datelor cu caracter
   personal (memento-urile SMS, răspunsul pacientului prin link, SMS-urile
-  despre locurile eliberate și asistența la distanță).</li>
+  despre locurile eliberate, cererile de programare și asistența la distanță).</li>
 </ul>
 
 <div class="sign">

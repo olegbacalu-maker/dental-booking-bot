@@ -6,7 +6,8 @@ from urllib.parse import urlsplit
 from harness import CLOUD, ROOT, Result
 
 sys.path.insert(0, str(CLOUD))
-from app import auth, config, license, mail, payments, push, pwa, receipts, sms, sms_rule, tiers, trial, views  # noqa: E402
+from app import (  # noqa: E402
+    auth, config, license, mail, payments, plicuri, push, pwa, receipts, sms, sms_rule, tiers, trial, views)
 
 SITE = ROOT / "docs" / "site"
 
@@ -100,8 +101,8 @@ def suite(res: Result) -> None:
            all(h in contract for h in ("## Суть по пунктам", "## Обещание ↔ программа", "## Вопросы юристу"))
            and "docs/site/termeni.html" in contract)
     heads = re.findall(r"<h2>(\d+)\. ", terms)
-    res.check("20 пунктов по порядку", heads, [str(i) for i in range(1, 21)])
-    res.ok("contract.md описывает каждый пункт", all(f"| {i} |" in contract for i in range(1, 21)))
+    res.check("22 пунктов по порядку", heads, [str(i) for i in range(1, 23)])
+    res.ok("contract.md описывает каждый пункт", all(f"| {i} |" in contract for i in range(1, 23)))
     # Модуль SMS и пакеты SMS — § 16: числа раздела — из config и правила сегментов сервера, не из теста;
     # цен на страницах нет — раздел отсылает к ноте.
     s16 = flat_terms.split("<h2>16. ", 1)[1].split("<h2>17. ", 1)[0] if "<h2>16. " in flat_terms else ""
@@ -233,9 +234,9 @@ def suite(res: Result) -> None:
            and "nu copiază" in c and "nu copiază" in dpa)
     res.ok("договор: Anexa 1 — условия по адресу страницы; Anexa 2 и 3 названы",
            "https://dentpilot.md/termeni.html" in c and "Anexa 2" in c and "Anexa 3" in c)
-    res.ok("DPA: предмет — номер и текст SMS, ответ по ссылке и сеанс помощи, «trei și numai trei»; медданных нет",
+    res.ok("DPA: предмет — номер и текст SMS, ответ по ссылке и сеанс помощи, «patru și numai patru»; медданных нет",
            "numărul de telefon mobil" in dpa and "textul memento-ului" in dpa
-           and "trei și numai trei" in dpa and "anamnez" not in dpa.lower())
+           and "patru și numai patru" in dpa and "anamnez" not in dpa.lower())
     res.ok("DPA, § 16, политика, декларация: субобработчик, «что остаётся» и 3 luni — одними словами",
            "Rock Soft S.R.L. (SMS.MD" in dpa and keep in dpa and "3 luni" in dpa and "3 luni" in s16)
     res.ok("DPA: зарубежные провайдеры — только данные учётной записи, поставщик там оператор",
@@ -473,7 +474,7 @@ def suite(res: Result) -> None:
            and "Programările scrise în Google nu ajung la furnizor" in flows)
     res.ok("договор: три варианта (кл. 1.3), три исключения (5.2), перечень 5.3 и кл. 5.8 — клиника оператор, "
            "поставщик не уполномоченное лицо",
-           "Programul se oferă în trei variante" in c and "cu patru excepții" in c
+           "Programul se oferă în trei variante" in c and "cu cinci excepții" in c
            and "scrierea programărilor în aceste calendare (clauza 5.8)" in c
            and "<b>Calendarele medicilor în Google.</b>" in c and "clinica răspunde ca operator" in c
            and c.count("nu este persoană împuternicită pentru aceste date") == 2)
@@ -484,7 +485,7 @@ def suite(res: Result) -> None:
            and "nimic în Google și nu trimite" not in s17 and "nimic în calendarul Google" not in flows
            and "never writes, changes or deletes anything in Google Calendar" not in flat_privacy)
     res.ok("DPA: календари врачей случаем обработки не стали; отправленное клиникой в Google — не предмет DPA",
-           "trei și numai trei" in dpa and "Google" not in dpa.split("trei și numai trei", 1)[1].split("</ul>", 1)[0]
+           "patru și numai patru" in dpa and "Google" not in dpa.split("patru și numai patru", 1)[1].split("</ul>", 1)[0]
            and "(contractul, clauza 5.8) nu trec prin furnizor" in dpa
            and "nu fac obiectul prezentului acord" in dpa
            and "datele pacienților nu părăsesc Republica Moldova" not in dpa)
@@ -581,8 +582,8 @@ def suite(res: Result) -> None:
            "numai pentru datele răspunsului pacientului prin link" in dpa and "<b>Contabo GmbH</b>" in dpa
            and "Contabo GmbH" in s19 and "Contabo GmbH" in decl
            and "textul (inclusiv linkul, dacă există)" in flows and "cu linkul" in flat_privacy)
-    res.ok("волна 2а: декларация — три исключения; договор — четыре",
-           "Excepțiile sunt trei" in decl and "cu patru excepții" in c)
+    res.ok("число исключений в декларации и в договоре — по названным функциям",
+           "Excepțiile sunt patru" in decl and "cu cinci excepții" in c)
     res.ok("волна 2а: политика не ссылается на § 19 условий (политика может выйти раньше условий)",
            "secțiunea 19" not in flat_privacy and "secțiunile 16, 18 și 19" not in flat_privacy)
     # Формула Premium — одна: сервер (ноты, квитанции, письма, кабинет), условия § 4.1 и FAQ программы
@@ -608,7 +609,7 @@ def suite(res: Result) -> None:
 
     # SMS о свободном месте и автоперенос (Premium): каждый документ клиники говорит одно и то же — что сервер знает
     # (день и час места) и чего нет, срок стирания, кто включает автоперенос, стоп-кран, потолки SMS, кто отвечает.
-    s20 = flat_terms.split("<h2>20. ", 1)[1] if "<h2>20. " in flat_terms else ""
+    s20 = flat_terms.split("<h2>20. ", 1)[1].split("<h2>21. ", 1)[0] if "<h2>20. " in flat_terms else ""
     offer_docs = {"договор": c, "Anexa 2": flows, "DPA": dpa, "декларация": decl, "условия § 20": s20,
                   "политика": flat_privacy}
     res.ok("выпуск В: § 20 — Locurile eliberate; канал назван в договоре (5.10), Anexa 2 (три строки), DPA, "
@@ -703,7 +704,7 @@ def suite(res: Result) -> None:
            and "numai la programarea pentru care a venit SMS-ul" in flows
            and "nu vă mai trimite oferte pentru această programare" in flat_privacy)
     res.ok("выпуск В: Contabo — субобработчик и для данных места; SMS о месте и о переносе — через SMS.MD",
-           "numai pentru datele răspunsului pacientului prin link și ale locurilor eliberate" in dpa
+           "numai pentru datele răspunsului pacientului prin link, ale locurilor eliberate" in dpa
            and "Contabo GmbH" in s20 and decl.count("Contabo GmbH") >= 2
            and "al SMS-urilor despre locurile eliberate și despre mutare" in flows)
     res.ok("выпуск В: политика не ссылается на § 20 условий (политика может выйти раньше условий)",
@@ -750,3 +751,65 @@ def suite_app_base(res: Result) -> None:
            and "copiile de rezervă ale serverului lui pot conține datele de la punctele" in d["декларация"])
     res.ok("документы приложения: части других авторов — по их лицензиям",
            "dacă licența unei componente dă drepturi mai largi, se aplică licența" in d["договор"])
+
+
+def suite_app_cereri(res: Result) -> None:
+    """Карточка, QR и заявки: сроки и обещания документов — из кода сервера и программы."""
+    d = _papers()
+    cited = {
+        "договор": _part(d["договор"], "<b>Cererile de programare.</b>", "</p>"),
+        "DPA": _part(d["DPA"], "cererea criptată — până când programul", "codul, răspunsurile și celelalte"),
+        "условия": _part(d["условия"], "<h2>22. Cererile de programare</h2>", "</ol>"),
+        "декларация": _part(d["декларация"], "<b>Cererile de programare.</b>", "</li>"),
+        "политика": _part(d["политика"], 'id="cereri"', "</ul>"),
+        "политика RU": _part(d["политика"], 'id="cereri-ru"', "</p>"),
+        "реестр": _part(d["registru-prelucrare"], "Cereri de programare din aplicația DentPilot</h2>", "</table>"),
+        "информирование": _part(d["informare-pacienti"], "Cererea trimisă din aplicația DentPilot", "</span>")}
+    wait, opened, shut, block = (t.days for t in (plicuri.WAIT_FOR, plicuri.OPEN_FOR, plicuri.SHUT_FOR, plicuri.BLOCK_FOR))
+    said = {k: sorted(set(re.findall(r"(\d+) (?:de zile|zile|дней|дня)", re.sub(r"cel mult 3 zile|24 de ore", "", t))))
+            for k, t in cited.items()}
+    want = sorted({str(n) for n in (wait, opened, shut, block)})
+    res.check("документы заявок: сроки на сервере — plicuri.WAIT_FOR, SHUT_FOR, OPEN_FOR, BLOCK_FOR",
+              {k: v for k, v in said.items() if [x for x in want if x not in v]}, {})
+    res.check("документы заявок: шифровка, закрытая, открытая — каждому сроку своё слово",
+              [k for k, t in cited.items() if "RU" not in k
+               and not (re.search(rf"cel mult (?:după )?{wait} zile|după {wait} zile", t)
+                        and re.search(rf"{shut} de zile\s+după închidere", t)
+                        and re.search(rf"cel mult (?:la )?{opened} de zile\s+de la primire", t))], [])
+    program = (ROOT / "bot" / "app" / "core" / "cereri.py").read_text(encoding="utf-8")
+    keep = (m := re.search(r"^KEEP = timedelta\(days=(\d+)\)", program, re.M)) and m.group(1)
+    res.ok("документы заявок: в программе закрытые заявки живут core.cereri.KEEP",
+           f"În program cererile închise se șterg după {keep} de zile" in d["условия"]
+           and f"cele închise se șterg după {keep} de zile" in d["Anexa 2"], str(keep))
+    res.check("документы заявок: «сервер не может прочитать сохранённое» — в каждом документе",
+              [k for k in (*SIX, "informare-pacienti") if "nu poate citi datele stocate" not in cited.get(k, d[k])
+               and not (k == "DPA" and "serverul lui nu poate citi datele stocate" in d[k])], [])
+    res.check("документы заявок: «никто не может прочитать» не обещано нигде",
+              [k for k, t in d.items() if re.search(r"nimeni nu (?:le )?poate citi|никто не (?:с)?может прочитать", t, re.I)], [])
+    res.check("документы заявок: страницу, которая шифрует, присылает тот же сервер — сказано",
+              [k for k in SIX if not re.search(r"[Pp]agina (?:din telefon )?care face criptarea (?:este livrată|vine) de", d[k])], [])
+    res.ok("документы заявок: якорь #cereri, на который ссылается форма",
+           d["политика"].count('id="cereri"') == 1
+           and "privacy.html#cereri" in (CLOUD / "app" / "cereri_page.py").read_text(encoding="utf-8"))
+    res.ok("документы заявок: Anexa 2 — с версии, которая забирает заявки (views.CERERI_FROM)",
+           f"({views.CERERI_FROM.rsplit('.', 1)[0]} și următoarele" in d["Anexa 2"], views.CERERI_FROM)
+    script = (CLOUD / "app" / "assets" / "app" / "cerere.js").read_text(encoding="utf-8")
+    last = (m := re.search(r"KEEP = (\d+)", script)) and m.group(1)
+    res.check("документы заявок: сколько заявок помнит телефон — KEEP страницы заявки",
+              [k for k in ("Anexa 2", "политика") if f"ultimelor cereri trimise (cel mult {last})" not in d[k]], [])
+    res.ok("документы заявок: ключ клиники в копию не едет — сказано и так и есть",
+           "care nu intră în copiile de rezervă" in d["Anexa 2"]
+           and "app-key" not in (ROOT / "bot" / "app" / "core" / "backup.py").read_text(encoding="utf-8"))
+    s21 = _part(d["условия"], "<h2>21. ", "<h2>22. ")
+    res.ok("документы заявок: каталог — проверка до показа, без отзывов и цен, место не продаётся",
+           "verifică fișa înainte de prima afișare" in s21 and "locul în listă nu se cumpără" in s21
+           and "nu conține recenzii, note sau prețuri" in s21 and "fără a identifica vizitatorii" in s21)
+    res.check("документы заявок: образцы клиники — галочка cereri-toggle",
+              [k for k in ("informare-pacienti", "registru-prelucrare") if 'id="cereri-toggle"' not in d[k]
+               or "body:not(.cereri) .cereri-only{display:none}" not in d[k] or "classList.add('cereri')" not in d[k]], [])
+    sheet = " ".join(re.sub(r'"\s*\n\s*"', "", (ROOT / "bot" / "app" / "modules" / "patients" / "acord.py")
+                            .read_text(encoding="utf-8")).split())
+    res.check("документы заявок: лист на стойке — с модулем SMS и без него, на двух языках",
+              (sheet.count("ea a ajuns la clinică criptată"), sheet.count("она пришла в клинику зашифрованной")), (2, 2))
+    res.ok("документы заявок: политика не ссылается на новые разделы условий",
+           not re.search(r"secțiun(?:ea|ile) 2[1-9]", d["политика"]))

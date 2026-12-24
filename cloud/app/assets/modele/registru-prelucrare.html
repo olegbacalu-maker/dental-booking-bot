@@ -25,6 +25,8 @@
  body:not(.link) .link-only{display:none}
  body.link .no-link{display:none}
  body:not(.offer) .offer-only{display:none}
+ body.cereri .no-cereri{display:none}
+ body:not(.cereri) .cereri-only{display:none}
  @media print{.noprint{display:none}
    .fill{background:none;padding:0}
    .fill.empty{background:#FFF3B0}}
@@ -55,6 +57,9 @@ Clinica folosește <b>răspunsul pacientului prin link</b> din memento-ul SMS
 <label class="smstoggle noprint"><input type="checkbox" id="offer-toggle">
 Clinica trimite <b>SMS despre locurile eliberate</b> (DentPilot Premium) — în
 Activitatea 2 apar și ofertele de locuri și răspunsurile la ele</label>
+<label class="smstoggle noprint"><input type="checkbox" id="cereri-toggle">
+Clinica primește <b>cereri de programare</b> din aplicația DentPilot — în
+registru apare și activitatea «Cereri de programare»</label>
 
 <div class="note noprint">
 <b>Cum se folosește:</b> acesta este registrul activităților de prelucrare —
@@ -175,7 +180,39 @@ câmpurile galbene o singură dată și actualizați-l când se schimbă ceva
 </table>
 </div>
 
+<div class="cereri-only">
 <h2>Activitatea <span class="no-sms">2</span><span class="sms-only">3</span> —
+Cereri de programare din aplicația DentPilot</h2>
+<table>
+<tr><th>Scopul prelucrării</th><td>primirea cererii și stabilirea orei prin
+    telefon</td></tr>
+<tr><th>Categorii de persoane</th><td>cine trimite cererea și, dacă este altul,
+    pacientul numit în ea</td></tr>
+<tr><th>Categorii de date</th><td>numele și prenumele, telefonul, ziua și partea
+    zilei, motivul ales din listă (poate fi o dată despre sănătate), dacă a
+    mai fost la clinică, acordul de a fi sunat</td></tr>
+<tr><th>Temei</th><td>demersuri la solicitarea persoanei, înainte de încheierea
+    contractului de servicii medicale; pentru motiv — <span
+    class="fill">«stabilit de clinică»</span></td></tr>
+<tr><th>Destinatari (persoane împuternicite)</th><td>furnizorul programului
+    DentPilot — cererea criptată, pe care serverul nu o poate citi (Acordul
+    privind prelucrarea datelor — Anexa 3 la Contractul de licență); Contabo
+    GmbH, care găzduiește serverul</td></tr>
+<tr><th>Transfer în străinătate</th><td>serverul furnizorului este găzduit
+    într-un centru de date din Uniunea Europeană</td></tr>
+<tr><th>Termen de păstrare</th><td>pe server — până când programul confirmă că
+    a preluat cererea, cel mult 14 zile; starea ei — 30 de zile după
+    închidere, cel mult 90 de zile de la primire dacă rămâne deschisă; în
+    program — 30 de zile după închidere; datele trecute în fișă — ca la
+    Activitatea 1</td></tr>
+<tr><th>Măsuri de securitate</th><td>criptare în telefonul pacientului; cheia
+    care deschide cererea — numai pe calculatorul clinicii</td></tr>
+</table>
+</div>
+
+<h2>Activitatea <span class="no-cereri"><span class="no-sms">2</span><span
+class="sms-only">3</span></span><span class="cereri-only"><span
+class="no-sms">3</span><span class="sms-only">4</span></span> —
 <span class="fill">«alte prelucrări: video-supraveghere,
 contabilitate, site…»</span></h2>
 <table>
@@ -263,6 +300,18 @@ Actualizat ultima dată: <span class="fill">«zz.ll.aaaa»</span></p>
   function apply() {
     if (t.checked) { document.body.classList.add('offer'); }
     else { document.body.classList.remove('offer'); }
+  }
+  t.addEventListener('change', apply);
+  apply();
+})();
+</script>
+<script>
+(function () {
+  var t = document.getElementById('cereri-toggle');
+  if (!t) return;
+  function apply() {
+    if (t.checked) { document.body.classList.add('cereri'); }
+    else { document.body.classList.remove('cereri'); }
   }
   t.addEventListener('change', apply);
   apply();

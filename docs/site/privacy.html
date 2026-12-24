@@ -133,6 +133,10 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   fără numărul de telefon al pacientului (<a href="#pacienti">punctul
   7</a>). În rest, prin
   acest site nu se prelucrează date ale pacienților.</p>
+  <p>Dacă o clinică primește cereri de programare din aplicația DentPilot,
+  cererea se criptează în telefonul pacientului și trece prin serverul
+  furnizorului, care nu poate citi datele stocate; pentru ea furnizorul este
+  persoană împuternicită a clinicii (<a href="#cereri">punctul 7</a>).</p>
 
   <h2>5. Datele contului clinicii</h2>
   <p>Dacă o clinică solicită perioada de probă din program (pagina de
@@ -158,7 +162,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   Premium și numerele lunare de la răspunsul pacientului prin link și de la
   oferta unui loc eliberat (punctul 7): pe luna vizitei sau a locului, câte
   coduri s-au încheiat cu fiecare răspuns sau rezultat (de exemplu „Vin” sau
-  „mutat”), fără codurile înseși, fără zi și oră și fără date ale pacienților.</p>
+  „mutat”), fără codurile înseși, fără zi și oră și fără date ale pacienților.
+  Dacă clinica își completează fișa în catalogul partenerilor — și fișa, codul
+  QR și, pe luni, numărul de scanări ale codului și de cereri venite prin el.</p>
   <ul>
     <li><b>Scopul și temeiul:</b> emiterea și reînnoirea licenței, facturarea,
     notificările privind expirarea și notificările pe telefon pe care le
@@ -178,8 +184,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     link (punctul 7), păstrate până la 3 zile după începutul vizitei, și a
     codurilor și răspunsurilor de la oferta unui loc eliberat (punctul 7),
     păstrate până la 3 zile după ora locului (după ștergerea lor rămân doar
-    numerele lunare de mai sus, fără coduri, pe durata contractului). În afara
-    lor, programul nu transmite
+    numerele lunare de mai sus, fără coduri, pe durata contractului), și a
+    cererilor de programare din aplicație (punctul 7), criptate, păstrate cel
+    mult 14 zile, cu starea lor. În afara lor și a stării cererilor, programul nu transmite
     serverului nicio informație despre pacienți, programări sau tratamente;
     fișierul de licență conține doar denumirea clinicii, IDNO, tipul și
     termenul abonamentului.</li>
@@ -262,7 +269,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     descărcat.</li>
     <li><b>Aplicația pe telefon și notificările:</b> contul clinicii se poate
     pune pe ecranul telefonului ca aplicație (fără Google Play și fără App
-    Store). Aplicația este a adresei de e-mail cu care ați intrat în cont (cu
+    Store). Aceeași aplicație are o parte pentru pacienți, fără cont (<a
+    href="#cereri">punctul 7</a>); cele de mai jos sunt despre contul
+    clinicii. Aplicația este a adresei de e-mail cu care ați intrat în cont (cu
     Google sau cu codul pe e-mail); la intrarea din program, cu butonul
     „Deschide contul clinicii”, aplicația și notificările nu sunt disponibile.
     Pentru fiecare telefon pe care contul este deschis în aplicație, serverul
@@ -283,7 +292,8 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     telefonul nedeschis 30 de zile cere din nou intrarea, dar notificările
     vin în continuare. Notificările conțin doar denumirea clinicii (sau
     numele ei de expeditor SMS), evenimentul (de exemplu nota de plată,
-    termenul abonamentului, un calculator nou), o dată, un număr sau
+    termenul abonamentului, un calculator nou, o cerere nouă de programare),
+    o dată, un număr sau
     versiunea programului — fără
     date ale pacienților și fără sume, pentru că textul se vede și pe ecranul
     blocat; textul notificării, ora trimiterii și răspunsul serviciului se
@@ -292,14 +302,25 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     notificări; paginile contului nu încarcă nimic de la acest serviciu. Pe
     telefon aplicația păstrează doar pictograma de pe ecran și pagina „Fără
     internet”, pe care o arată când nu este internet; paginile contului nu se
-    păstrează pe telefon.</li>
+    păstrează pe telefon. Pe telefonul pacientului aplicația ține minte și
+    clinica, orașul și limba alese, un număr aleatoriu al dispozitivului și
+    starea ultimelor cereri trimise (cel mult 10), fără nume, telefon sau
+    motiv.</li>
+    <li><b>Fișa clinicii în catalog:</b> dacă clinica pornește afișarea, fișa
+    ei — denumirea, orașul, sectorul, adresa și indicațiile de acces,
+    telefonul, limbile, programul, direcțiile — este publică: o vede oricine,
+    în aplicație și pe dentpilot.md. Lângă ea păstrăm cine și când a
+    schimbat-o, codul QR al clinicii și, pe luni, numărul de scanări ale
+    codului și de cereri venite prin el; vizitatorii nu se identifică. Butonul
+    „Cum ajung” deschide Google Maps numai la apăsare.</li>
     <li><b>Adresa IP:</b> serverul vede adresa IP de la care vine fiecare
     cerere. La trimiterea cererii de probă (din program, prin formular sau din
     cont), la activarea cu cod, la intrarea în cont și la descărcarea
     programului ea se păstrează împreună cu cererea, pentru a limita
     abuzurile; în rest apare doar în jurnalele tehnice ale serverului, care se
     șterg automat.</li>
-    <li><b>Cine le vede:</b> doar furnizorul. Datele nu se transmit terților,
+    <li><b>Cine le vede:</b> doar furnizorul, cu excepția fișei din catalog,
+    care este publică dacă clinica o afișează. Datele nu se transmit terților,
     cu excepția furnizorului de găzduire a serverului (Contabo GmbH); a
     Google (Google Ads), numai cu acordul dvs. și numai faptul înregistrării
     clinicii, fără datele ei (mai sus); și a
@@ -706,6 +727,40 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     pagină sau spuneți-le la recepția clinicii; pacientului care a refuzat
     memento-urile programul nu trimite nici oferte.</li>
   </ul>
+  <p id="cereri"><b>Cererea de programare din aplicație.</b> În aplicația
+  DentPilot (cloud.dentpilot.md) puteți alege o clinică parteneră și îi puteți
+  trimite o cerere. Cererea nu este încă o programare: clinica vă sună și
+  stabiliți împreună ora.</p>
+  <ul>
+    <li><b>Cine răspunde de date:</b> operator este clinica aleasă, iar
+    furnizorul DentPilot — persoană împuternicită. Pentru ștergerea sau
+    corectarea datelor adresați-vă clinicii; dacă ne scrieți nouă, transmitem
+    cererea clinicii fără întârziere.</li>
+    <li><b>Ce trimiteți:</b> numele și prenumele, telefonul, ziua și partea
+    zilei, motivul ales din listă, dacă ați mai fost la clinică și acordul de
+    a fi sunat. Clinica folosește aceste date ca să răspundă la cererea dvs.
+    Motivul poate spune ceva despre sănătatea dvs. (de exemplu „Durere”); dacă
+    nu doriți asta, alegeți „Consultație” sau „Altceva”.</li>
+    <li><b>Cine poate citi cererea:</b> ea se criptează în telefonul dvs. și o
+    deschide programul clinicii; serverul DentPilot nu poate citi datele
+    stocate. Pagina care face criptarea vine de pe același server.</li>
+    <li><b>Ce vede serverul:</b> clinica, momentul, de unde ați ajuns la
+    formular, un număr aleatoriu al dispozitivului și starea cererii. Adresa
+    IP apare în jurnalele tehnice, care se șterg automat, și se ține pentru
+    scurt timp, de regulă cel mult o oră, în memoria serverului, ca să
+    oprească abuzurile, fără să fie scrisă în baza de date.</li>
+    <li><b>Cât timp:</b> cererea criptată — până când programul clinicii
+    confirmă că a preluat-o, cel mult 14 zile; starea ei, pe care o vedeți în
+    telefon, — 30 de zile după închidere, iar a unei cereri rămase deschise —
+    cel mult 90 de zile de la primire. Dacă clinica marchează cererea ca
+    falsă, de pe acel dispozitiv ea nu mai primește cereri timp de 90 de
+    zile.</li>
+    <li><b>Ce rămâne în telefon:</b> nu folosim cookie-uri pentru pacienți;
+    clinica aleasă și starea cererilor trimise se țin minte numai în telefonul
+    dvs., fără nume, telefon și motiv.</li>
+    <li><b>Unde:</b> pe serverul furnizorului, găzduit de Contabo GmbH
+    (Germania) într-un centru de date din Uniunea Europeană.</li>
+  </ul>
   <div class="en" lang="ru">
     <p><b>По-русски — для пациентов.</b> Некоторые клиники с DentPilot™
     Premium накануне визита присылают SMS-напоминание с короткой ссылкой
@@ -745,6 +800,29 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     остаётся как была, а программа ни одну запись не отменяет. Код и ответы
     удаляются с сервера через 3 дня после времени места; SMS.MD хранит текст
     SMS со ссылкой 3 месяца.</p>
+    <p id="cereri-ru"><b>Заявка на приём из приложения.</b> В приложении
+    DentPilot (cloud.dentpilot.md) можно выбрать клинику-партнёра и отправить
+    ей заявку. Оператор данных — выбранная клиника, поставщик DentPilot
+    обрабатывает заявку только от её имени. Вы отправляете имя и фамилию,
+    телефон, день и время дня, причину из списка, были ли вы в этой клинике и
+    согласие на звонок; клиника использует эти данные, чтобы ответить на вашу
+    заявку. Причина может говорить о здоровье (например «Боль»); если не
+    хотите этого, выберите «Консультация» или «Другое». Заявка шифруется в
+    вашем телефоне, открывает её программа клиники; сервер DentPilot не может
+    прочитать сохранённые данные. Страницу, которая шифрует, присылает тот же
+    сервер. Сервер видит клинику, время, откуда вы пришли, случайный номер
+    устройства и состояние заявки; адрес IP попадает в технические журналы,
+    которые удаляются автоматически, и недолго, обычно не больше часа,
+    держится в памяти сервера, а в базу не пишется. Зашифрованная заявка
+    хранится, пока программа клиники не подтвердит, что забрала её, но не
+    больше 14 дней; состояние — 30 дней после закрытия, а у оставшейся
+    открытой заявки — не больше 90 дней со дня приёма. Если клиника отметит
+    заявку как ложную, с этого устройства она 90 дней не принимает заявок.
+    Заявка — ещё не запись: клиника позвонит, и вы вместе выберете время.
+    Cookie для пациентов не используются; выбранная клиника и состояние
+    отправленных заявок хранятся только в вашем телефоне, без имени, телефона
+    и причины. С просьбами удалить или исправить данные обращайтесь в
+    клинику.</p>
   </div>
 
   <h2 id="demo">8. Versiunea demonstrativă online (demo.dentpilot.md)</h2>

@@ -67,8 +67,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   <h2>2. Cum funcționează programul</h2>
   <p>Programul rulează local, pe calculatorul clinicii, și nu depinde de
   internet în lucrul de zi cu zi; excepție fac modulul SMS (secțiunea 16),
-  răspunsul pacientului prin link (secțiunea 19) și locurile eliberate
-  (secțiunea 20), care au nevoie de internet și de serverul furnizorului,
+  răspunsul pacientului prin link (secțiunea 19), locurile eliberate
+  (secțiunea 20) și cererile de programare (secțiunea 22),
+  care au nevoie de internet și de serverul furnizorului,
   și conectarea la
   Google Calendar (secțiunea 17) și calendarele medicilor în Google
   (secțiunea 18), care au nevoie de internet și de Google.
@@ -101,7 +102,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   activează singur, imediat ce este aprobată. La expirarea ei programul
   funcționează complet încă 3 zile (perioada pentru abonare), apoi trece în
   regim de citire. Datele introduse în perioada de probă rămân în program și
-  sunt disponibile integral după activarea abonamentului.</p>
+  sunt disponibile integral după activarea abonamentului. În perioada de probă
+  fișa clinicii nu apare în catalogul partenerilor și clinica nu primește
+  cereri de programare (secțiunile 21 și 22).</p>
 
   <h2>4. Abonamentul, plata și livrarea</h2>
   <ol>
@@ -122,7 +125,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     DentPilot™ Premium și în perioada de probă; calendarele medicilor în
     Google (secțiunea 18) și răspunsul pacientului prin link (secțiunea 19) —
     numai în DentPilot™ Premium; tot numai în DentPilot™ Premium — SMS-urile
-    despre locurile eliberate și mutarea automată (secțiunea 20).</li>
+    despre locurile eliberate și mutarea automată (secțiunea 20). Fișa în
+    catalogul partenerilor și cererile de programare (secțiunile 21 și 22)
+    există în toate variantele abonamentului.</li>
     <li>Varianta o alege clinica la fiecare plată. Trecerea la DentPilot™ Plus
     sau la DentPilot™ Premium pornește modulul SMS imediat după confirmarea
     plății, iar conectarea la Google Calendar și, în DentPilot™ Premium,
@@ -185,7 +190,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   continuare fișele pacienților, tipărirea documentelor, exportul arhivei și
   copia de rezervă. Programul revine la lucru complet imediat după activarea
   unui fișier de licență nou. Furnizorul nu șterge, nu blochează și nu
-  reține datele clinicii sub nicio formă.</p>
+  reține datele clinicii sub nicio formă. În regim de citire programul nu
+  preia cereri de programare, iar fișa clinicii din catalog este ascunsă
+  (secțiunile 21 și 22).</p>
 
   <h2>7. Fișierul de licență</h2>
   <ol>
@@ -230,11 +237,13 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     <li>Datele pacienților rămân pe calculatorul clinicii. Furnizorul nu are
     acces la datele pacienților, nu le primește și nu este persoană
     împuternicită în sensul Legii nr. 195/2024; operator pentru datele
-    pacienților este clinica. Excepție: cât timp clinica folosește modulul
+    pacienților este clinica. Excepții: cât timp clinica folosește modulul
     SMS, pentru numerele de telefon și textele memento-urilor furnizorul este
     persoană împuternicită, în condițiile secțiunii 16; la fel, pentru
     codurile și răspunsurile de la răspunsul pacientului prin link și de la
-    locurile eliberate, dacă clinica le folosește (secțiunile 19 și 20).
+    locurile eliberate, dacă clinica le folosește (secțiunile 19 și 20);
+    pentru cererile de programare, păstrate pe server criptate, astfel că
+    serverul nu poate citi datele stocate (secțiunea 22).
     Evenimentele citite
     din Google Calendar al clinicii (secțiunea 17) rămân pe calculatorul
     clinicii; furnizorul nu le primește. Dacă clinica folosește calendarele
@@ -248,8 +257,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     care rulează programul — versiunea programului, canalul de actualizare,
     versiunea de Windows și un identificator tehnic al calculatorului, fără
     date ale pacienților) furnizorul este operator, în scopul executării
-    prezentului contract. La fel pentru telefoanele pe care contul clinicii
-    este deschis ca aplicație.
+    prezentului contract. La fel pentru fișa clinicii din catalogul
+    partenerilor, care este publică (secțiunea 21) și pentru telefoanele pe
+    care contul clinicii este deschis ca aplicație.
     Detalii — în <a href="privacy.html">Politica de confidențialitate</a>.</li>
     <li>Copiile de rezervă ale evidenței sunt făcute de clinică, cu
     instrumentele programului; furnizorul nu deține copii ale datelor
@@ -264,7 +274,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   temporară a internetului sau a serverului de licențe nu afectează lucrul
   clinicii. Memento-urile SMS (secțiunea 16) pleacă doar cât programul are
   internet și serverul furnizorului răspunde; cele rămase se trimit când
-  legătura revine, dacă vizita nu a început.</p>
+  legătura revine, dacă vizita nu a început. Cererile de programare și
+  răspunsurile prin link ajung în program numai cât calculatorul clinicii este
+  pornit și are internet.</p>
   <p>Programul nu conține niciun mijloc de acces de la distanță, iar
   furnizorul nu poate deschide o sesiune fără clinică. Instalarea,
   actualizarea sau depanarea cu asistență la distanță se face prin aplicația
@@ -686,6 +698,68 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     SMS-urile despre locuri și mutarea automată se opresc, iar locurile
     eliberate rămân la recepție. Clinica poate opri funcția oricând, din
     program.</li>
+  </ol>
+  <h2>21. Catalogul clinicilor partenere și codul QR</h2>
+  <ol>
+    <li>Clinica cu abonament activ sau în perioada de plată poate afișa în
+    aplicația DentPilot (cloud.dentpilot.md) și pe dentpilot.md o fișă
+    publică: denumirea, orașul, sectorul, adresa și indicațiile de acces,
+    telefonul, limbile, programul și direcțiile. Fișa o completează clinica,
+    în contul ei, și o pornește cu „Afișează clinica în aplicație”; afișarea
+    este gratuită, voluntară și oprită până o pornește clinica.</li>
+    <li>Furnizorul verifică fișa înainte de prima afișare și o poate ascunde,
+    cu motivul arătat clinicii, dacă datele nu sunt corecte sau încalcă legea.
+    Pentru corectitudinea fișei, inclusiv după modificările ulterioare,
+    răspunde clinica. Clinicile apar în ordine alfabetică; locul în listă nu
+    se cumpără, iar catalogul nu conține recenzii, note sau prețuri. Apariția
+    în catalog nu este o recomandare medicală a furnizorului.</li>
+    <li>Fiecare clinică are un cod QR care deschide fișa ei. Furnizorul
+    numără, pe luni, scanările codului și cererile venite prin el, fără a
+    identifica vizitatorii. Fișa se ascunde când clinica o oprește, în
+    perioada de probă, în regim de citire și la încetarea contractului; codul
+    QR tipărit deschide atunci o pagină care spune că fișa nu este
+    disponibilă.</li>
+  </ol>
+
+  <h2>22. Cererile de programare</h2>
+  <ol>
+    <li>Clinica a cărei fișă este afișată poate porni în contul ei „Primiți
+    cereri de programare”; funcția are nevoie de o versiune a programului care
+    preia cererile (o arată contul clinicii). Pacientul alege în aplicație
+    ziua, partea zilei și motivul, scrie numele și telefonul și este de acord
+    ca clinica să îl sune. Funcția există în toate variantele abonamentului și
+    este oprită până o pornește clinica.</li>
+    <li>Cererea nu este încă o programare: ea nu ocupă nicio oră și nu obligă
+    clinica să primească pacientul. Clinica sună pacientul și stabilește ora.
+    Aplicația nu este destinată urgențelor.</li>
+    <li>Cererea se criptează în telefonul pacientului cu cheia publică a
+    clinicii; cheia care o deschide se află numai pe calculatorul clinicii.
+    Serverul furnizorului nu poate citi datele stocate. El vede clinica,
+    momentul, de unde a venit cererea (catalog, cod QR, site), un număr
+    aleatoriu al dispozitivului și starea cererii, iar în jurnalul tehnic —
+    adresa IP. Pagina care face criptarea este livrată de serverul
+    furnizorului.</li>
+    <li>Programul preia cererile cât rulează și are internet și le arată în
+    lista „Cereri”. Când programul confirmă că a preluat cererea, ea se șterge
+    de pe server; o cerere nepreluată se șterge după 14 zile. Starea cererii
+    și datele ei necriptate se păstrează pe server 30 de zile după închidere,
+    iar ale unei cereri rămase deschise — cel mult 90 de zile de la primire.
+    În program cererile închise se șterg după 30 de zile; datele trecute în
+    fișa pacientului rămân în evidența clinicii.</li>
+    <li>Clinica poate marca o cerere ca falsă: de pe acel dispozitiv ea nu mai
+    primește cereri timp de 90 de zile. Marcarea nu afectează celelalte
+    clinici.</li>
+    <li>Dacă fișierul cu cheia clinicii se pierde sau cererile se mută pe alt
+    calculator, cererile trimise cu cheia veche și încă nepreluate nu mai pot
+    fi citite; furnizorul nu le poate recupera.</li>
+    <li>Pentru cereri clinica este operator, iar furnizorul — persoană
+    împuternicită, în condițiile Acordului privind prelucrarea datelor (Anexa
+    3 la contract); serverul este găzduit de Contabo GmbH (Germania), într-un
+    centru de date din Uniunea Europeană. Clinica informează pacienții despre
+    cereri (modelele din contul clinicii le numesc). Ca măsură de securitate
+    furnizorul poate opri temporar primirea cererilor, pentru toate clinicile
+    sau pentru una singură. Informarea pentru pacienți — în <a
+    href="privacy.html#cereri">Politica de confidențialitate</a>.</li>
   </ol>
 </div>
 <footer>© 2026 DentPilot™ · <a href="privacy.html">Politica de confidențialitate</a></footer>

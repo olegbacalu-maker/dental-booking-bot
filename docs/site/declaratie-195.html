@@ -78,17 +78,19 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     are acces la fișele, programările, documentele și tratamentele pacienților
     și nu le prelucrează. În sensul Legii nr. 195/2024, operator pentru datele
     pacienților este clinica, iar furnizorul nu este persoană împuternicită
-    de operator. Excepțiile sunt trei, toate la inițiativa clinicii: Modulul
+    de operator. Excepțiile sunt patru, toate la inițiativa clinicii: Modulul
     SMS (punctul 4), doar pentru clinicile care îl folosesc; răspunsul
     pacientului prin link și SMS-urile despre locurile eliberate (punctele 5
-    și 6), doar pentru clinicile cu DentPilot Premium care le pornesc; și sesiunile de asistență la distanță cerute de
+    și 6), doar pentru clinicile cu DentPilot Premium care le pornesc;
+    cererile de programare (punctul 7), doar pentru clinicile care le primesc,
+    criptate; și sesiunile de asistență la distanță cerute de
     clinică, prin aplicația „Asistență rapidă” din Windows: furnizorul vede
     ecranul clinicii doar în timpul sesiunii, cu acordul și în prezența
     reprezentantului ei, și nu copiază și nu păstrează date ale
     pacienților.</li>
     <li><b>Ce primește furnizorul de la program.</b> În afara memento-urilor
-    SMS, a răspunsului pacientului prin link și a SMS-urilor despre locurile
-    eliberate, programul nu transmite
+    SMS, a răspunsului pacientului prin link, a SMS-urilor despre locurile
+    eliberate și a stării cererilor de programare, programul nu transmite
     furnizorului nicio informație despre pacienți, programări sau
     tratamente. Legăturile programului cu
     furnizorul sunt următoarele și numai acestea:
@@ -142,7 +144,10 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
         ziua și ora locului, limba paginii, denumirea și telefonul clinicii,
         preia de pe server răspunsurile pacienților și îi trimite rezultatul
         („mutat” sau „ocupat”); ora la care pacientul este programat acum nu
-        ajunge pe server.</li>
+        ajunge pe server;</li>
+        <li>cererile de programare — doar dacă clinica le primește: programul
+        trimite cheia publică a clinicii, preia de pe server cererile criptate
+        de telefoanele pacienților și îi trimite starea lor.</li>
       </ul>
     Fișierul de licență conține doar denumirea clinicii, IDNO, tipul și
     termenul abonamentului.</li>
@@ -189,6 +194,20 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     furnizorul este persoană împuternicită a clinicii, în condițiile
     secțiunii 20 din <a href="termeni.html">Termeni și condiții</a>; serverul
     este găzduit de Contabo GmbH (Germania).</li>
+    <li><b>Cererile de programare.</b> Pacientul trimite cererea din aplicația
+    DentPilot; ea se criptează în telefonul lui cu cheia publică a clinicii,
+    iar cheia care o deschide se află numai pe calculatorul clinicii. Serverul
+    furnizorului nu poate citi datele stocate; el vede clinica, momentul, de
+    unde a venit cererea, un număr aleatoriu al dispozitivului și starea
+    cererii, iar în jurnalul tehnic — adresa IP. Cererea se șterge când
+    programul confirmă că a preluat-o, cel mult după 14 zile, datele
+    necriptate și starea ei — la 30 de zile după închidere, iar la o cerere
+    rămasă deschisă — cel mult la 90 de zile de la primire; numărul
+    dispozitivului de pe care clinica a marcat o cerere ca falsă — după 90 de
+    zile. Pagina care face criptarea este livrată de serverul furnizorului.
+    Pentru aceste date furnizorul este persoană împuternicită a clinicii, în
+    condițiile secțiunii 22 din <a href="termeni.html">Termeni și
+    condiții</a>; serverul este găzduit de Contabo GmbH (Germania).</li>
     <li><b>Datele contului clinicii.</b> Pentru datele contului clinicii —
     denumirea, IDNO, persoana de contact, e-mailul, telefonul, adresa,
     fișierele de licență emise, notele de plată și plățile — furnizorul este
@@ -197,7 +216,7 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     <a href="privacy.html">Politica de confidențialitate</a>.</li>
     <li><b>Copiile de rezervă.</b> Furnizorul nu deține copii ale evidenței
     clinicii; copiile de rezervă ale serverului lui pot conține datele de la
-    punctele 5–6, până când sunt înlocuite.
+    punctele 5–7, până când sunt înlocuite.
     Copiile de rezervă sunt făcute de clinică, cu instrumentele
     programului.</li>
     <li><b>Modificări.</b> Dacă faptele de mai sus se schimbă, furnizorul
