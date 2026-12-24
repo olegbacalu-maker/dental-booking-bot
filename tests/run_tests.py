@@ -307,6 +307,7 @@ SUITES = [
     ("Приложение: шифрование — посылки в обе стороны", test_app_key.suite_cross),
     ("Приложение: шифрование — отказы", test_app_key.suite_refuse),
     ("Приложение: ключ клиники — файл, рождение, DPAPI", test_app_key.suite_key),
+    ("Приложение: проверка шифрования в сборке", test_app_key.suite_build),
     ("SMS: экран Setări › SMS, фиша, acord, баннер остатка", test_sms.suite_screen),
     ("SMS: свежие прогноз и час сверки в ответе, год имени", test_sms.suite_screen_fresh),
     ("SMS: галочка «SMS reminder» окна записи — пакет, право, sms_off", test_sms.suite_box),

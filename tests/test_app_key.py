@@ -241,13 +241,6 @@ def suite_refuse(res: Result) -> None:
         res.check(f"{p['name']}: отказ, в ошибке только код", _refused(lambda p=p: _open(p)), (p["code"], False))
     for p, r in zip(theirs, _node([["open", p] for p in theirs]), strict=True):
         res.check(f"{p['name']} (seal.js)", (r.get("code"), r.get("text")), (p["code"],) * 2)
-    # та же проверка идёт в собранном движке: слепая, она зеленила бы любую сборку
-    done, bad = ak.self_check(WIRE)
-    res.check("проверка собранного движка сходится на исходниках", (done > 20, bad), (True, []))
-    broken = json.loads(json.dumps(WIRE))
-    for p in broken["parcels"]:
-        p["ct"] = p["ct"][:-2] + ("AA" if p["ct"][-2:] != "AA" else "BA")
-    res.check("проверка собранного движка видит порчу", ak.self_check(broken)[1], ["заявка", "бронь", "отмена"])
     # забытый ключ отправителя: библиотека перешла бы в base молча
     rez = next(p for p in WIRE["refuse"] if p["name"].startswith("бронь в режиме base"))
     key = _key("clinic")
@@ -349,4 +342,58 @@ def suite_key(res: Result) -> None:
     finally:
         ak._path, dpapi.unprotect, dpapi.protect = was, unprotect, protect
         logging.getLogger().removeHandler(log)
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+# запуск desktop.py как программы; довод 1 — правка до него, дальше — доводы самой программы
+_RUN = """
+import runpy, sys
+fix, sys.argv = sys.argv[1], ['desktop.py', *sys.argv[2:]]
+if fix:
+    from app.core import app_key as ak
+    exec(fix)
+try:
+    runpy.run_path('desktop.py', run_name='__main__')
+finally:
+    print('|', *sorted(m for m in ('app.core.app_key', 'app.db', 'app.engine', 'sqlite3') if m in sys.modules))
+"""
+
+
+def suite_build(res: Result) -> None:
+    """`--check-seal`: проверка сборки не касается клиники, видит порчу, прочие запуски не меняет."""
+    keys = ("info", "aad", "pt", "skRm", "pkSm", "skSm", "enc", "ct")
+    res.check("векторы программы — векторы образцов", ak.RFC,
+              {m: {k: v[k] for k in keys if k in v} for m, v in WIRE["rfc"].items()})
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="dp_seal_"))
+    env = {k: v for k, v in os.environ.items() if not k.startswith("DENTART_") and k not in ("CLINIC_CONFIG", "DATABASE_URL")}
+    env |= {"DENTART_DATA_DIR": str(tmp / "data"), "ProgramData": str(tmp / "pd"), "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+    (tmp / "data").mkdir()
+    (tmp / "pd").mkdir()
+
+    def run(*args: str, fix: str = "") -> tuple[int, str, str, str]:
+        p = subprocess.run([str(PYTHON), "-c", _RUN, fix, *args], cwd=BOT, env=env, capture_output=True, text=True,
+                           encoding="utf-8", stdin=subprocess.DEVNULL, timeout=60)
+        said, _, mods = p.stdout.rpartition("|")
+        return p.returncode, said.strip(), mods.strip(), p.stderr
+
+    try:
+        code, said, mods, err = run("--check-seal")
+        res.check("проверка сборки: ok, код 0", (code, said, err), (0, "ok", ""))
+        res.check("она не тянет ни базу, ни профиль клиники", mods, "app.core.app_key")
+        for step, fix in (("base", "ak.RFC['base']['ct'] = ak.RFC['base']['ct'][:-2] + '00'"),
+                          ("auth", "ak.RFC['auth']['pkSm'] = '04a92719c6195d5085104f469a8b9814d5838ff72b60501e2c4466'"
+                                   " 'e5e67b325ac98536d7b61a1af4b78e5b7f951c0900be863c403ce65c9bfcb9382657222d18c4'"),
+                          ("base", "ak.RFC['base']['pt'] = '00'"),
+                          ("base", "ak._ecc = lambda: 1 / 0"),
+                          ("seal", "ak.seal_raspuns = lambda *a, **k: 1 / 0")):
+            res.check(f"проверка сборки краснеет: {fix[:36]}…", run("--check-seal", fix=fix)[:2], (1, step))
+        plain = run()
+        res.ok("обычный запуск без оболочки — прежний отказ, модуля ключа не грузит",
+               plain[0] == 2 and not plain[1] and not plain[2] and "motorul programului" in plain[3], repr(plain))
+        for args in (("--check-seal", "x"), ("x", "--check-seal"), ("--check-seal", "--check-seal")):
+            res.check(f"не единственный довод {args} — обычный запуск", run(*args), plain)
+        priv = run("--privileged", "--check-seal")
+        res.ok("--privileged остаётся своей дверью", priv[0] == 2 and "отклонено" in priv[3] and not priv[2], repr(priv))
+        res.check("в папке данных и ProgramData ничего не появилось", [p.name for d in ("data", "pd") for p in (tmp / d).iterdir()], [])
+    finally:
         shutil.rmtree(tmp, ignore_errors=True)

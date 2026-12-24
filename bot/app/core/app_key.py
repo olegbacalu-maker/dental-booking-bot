@@ -267,46 +267,48 @@ def create(*, over_lost: bool = False) -> ClinicKey:
         return key
 
 
-def self_check(wire: dict) -> tuple[int, list[str]]:
-    """Для собранного движка: (сколько проверено, что не сошлось) по образцам `app_wire.json`."""
-    done, bad = 0, []
+# открытые векторы RFC 9180, приложения A.3.1 и A.3.3: по ним сборка проверяет себя сама
+RFC = {
+    "base": {
+        "info": "4f6465206f6e2061204772656369616e2055726e",
+        "aad": "436f756e742d30",
+        "pt": "4265617574792069732074727574682c20747275746820626561757479",
+        "skRm": "f3ce7fdae57e1a310d87f1ebbde6f328be0a99cdbcadf4d6589cf29de4b8ffd2",
+        "enc": "04a92719c6195d5085104f469a8b9814d5838ff72b60501e2c4466e5e67b325ac98536d7b61a1af4b78e5b7f"
+               "951c0900be863c403ce65c9bfcb9382657222d18c4",
+        "ct": "5ad590bb8baa577f8619db35a36311226a896e7342a6d836d8b7bcd2f20b6c7f9076ac232e3ab2523f395134"
+              "34",
+    },
+    "auth": {
+        "info": "4f6465206f6e2061204772656369616e2055726e",
+        "aad": "436f756e742d30",
+        "pt": "4265617574792069732074727574682c20747275746820626561757479",
+        "skRm": "d929ab4be2e59f6954d6bedd93e638f02d4046cef21115b00cdda2acb2a4440e",
+        "pkSm": "04a817a0902bf28e036d66add5d544cc3a0457eab150f104285df1e293b5c10eef8651213e43d9cd9086c80b"
+                "309df22cf37609f58c1127f7607e85f210b2804f73",
+        "skSm": "1120ac99fb1fccc1e8230502d245719d1b217fe20505c7648795139d177f0de9",
+        "enc": "042224f3ea800f7ec55c03f29fc9865f6ee27004f818fcbdc6dc68932c1e52e15b79e264a98f2c535ef06745"
+               "f3d308624414153b22c7332bc1e691cb4af4d53454",
+        "ct": "82ffc8c44760db691a07c5627e5fc2c08e7a86979ee79b494a17cc3405446ac2bdb8f265db4a099ed3289ffe"
+              "19",
+    },
+}
 
-    def same(name: str, fn, want) -> None:
-        nonlocal done
-        done += 1
-        try:
-            got = fn()
-        except SealError as e:
-            got = str(e)
-        except Exception as e:  # noqa: BLE001 — недостающая часть сборки называется, а не роняет проверку
-            got = type(e).__name__
-        if got != want:
-            bad.append(name)
 
-    def key(name: str) -> ClinicKey:
-        return _from_secret(wire["keys"][name]["d"])
-
-    def rfc(kind: str, v: dict) -> str:
-        b = {k: bytes.fromhex(x) for k, x in v.items()}
-        sender = _public(b64(b["pkSm"])) if "pkSm" in b else None
-        return _cipher(kind, _from_secret(b64(b["skRm"])).sk, sender, b["info"], b["enc"]).unseal(b["ct"], b["aad"]).hex()
-
-    def parcel(p: dict) -> dict:
-        args = key(p["me"]), p["clinic"], p["ref"], p["enc"], p["ct"]
-        return open_cerere(*args) if p["kind"] == "cerere" else \
-            open_rezervare(*args, phone=p["phone"], phone_pk=p["from"])
-
-    def answer() -> dict:
-        ours, phone, ref = key("clinic"), key("phone"), "A" * 22
-        enc, ct = seal_raspuns(ours, "c_1", ref, {"cod": "ok"}, phone="t_1", phone_pk=phone.pk)
-        return _open("raspuns", phone, bind("raspuns", "c_1", ours.kid, ref, "t_1"), enc, ct, _public(ours.pk))
-
-    for kind, mode in (("cerere", "base"), ("rezervare", "auth")):
-        same(f"RFC 9180 {mode}", lambda k=kind, v=wire["rfc"][mode]: rfc(k, v), wire["rfc"][mode]["pt"])
-    for p in wire["parcels"] + wire["refuse"]:
-        if p["kind"] in ("cerere", "rezervare"):
-            same(p["name"], lambda p=p: parcel(p), p.get("code") or p["body"])
-    same("raspuns", answer, {"cod": "ok"})
-    stored = dpapi.protect("proba")
-    same("DPAPI", lambda: stored is not None and dpapi.unprotect(stored), "proba")
-    return done, bad
+def self_check() -> str:
+    """Шифрование внутри собранного движка на векторах RFC: "ok" или имя упавшего шага. Ключа клиники не касается."""
+    step = "import"
+    try:
+        for step, kind in (("base", "cerere"), ("auth", "rezervare")):
+            v = {k: bytes.fromhex(x) for k, x in RFC[step].items()}
+            me = _from_secret(b64(v["skRm"]))
+            sender = _public(b64(v["pkSm"])) if "pkSm" in v else None
+            if _cipher(kind, me.sk, sender, v["info"], v["enc"]).unseal(v["ct"], v["aad"]) != v["pt"]:
+                return step
+        step = "seal"       # запечатывание берёт случайный ключ — часть библиотеки, которой вскрытие не касается
+        phone, ref = _from_secret(b64(v["skSm"])), "A" * 22
+        enc, ct = seal_raspuns(me, "c_1", ref, {"cod": "ok"}, phone="t_1", phone_pk=phone.pk)
+        back = _open("raspuns", phone, bind("raspuns", "c_1", me.kid, ref, "t_1"), enc, ct, _public(me.pk))
+        return "ok" if back == {"cod": "ok"} else step
+    except Exception:  # noqa: BLE001 — недостающая часть сборки называется шагом, а не роняет проверку
+        return step
