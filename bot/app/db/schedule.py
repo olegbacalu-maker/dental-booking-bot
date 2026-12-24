@@ -477,7 +477,7 @@ async def move_appointment(appt_id: int, doctor_id: str, doctor: str,
     async with _slot_lock():
         rows = await _fetch(
             """SELECT patient_id, duration_min, status, service, starts_at,
-                      doctor_id, room_id, earlier_at
+                      doctor_id, room_id, earlier_at, source
                FROM appointments WHERE id = ?""", appt_id)
         if not rows:
             return "gone"
@@ -492,8 +492,10 @@ async def move_appointment(appt_id: int, doctor_id: str, doctor: str,
         # основную полосу (или окно без «Control») — это выбор основной
         if stay == CONTROL_LANE:
             stay = None
-        lane = await _pick_room(doctor_id, doctor, starts_at, dur, rooms, room,
-                                prefer=stay, exclude_id=appt_id)
+        # заметка держит врача целиком, кабинета у неё нет — и присланный не пишем
+        note = r["source"] == "note"
+        lane = await _pick_room(doctor_id, doctor, starts_at, dur, rooms, None if note else room,
+                                prefer=stay, exclude_id=appt_id, note=note)
         if lane is None:
             return "conflict"
         if r["patient_id"] and await _patient_busy(
@@ -517,7 +519,9 @@ async def move_appointment(appt_id: int, doctor_id: str, doctor: str,
         if dur != was:
             rem_lite += f", duration_min = {int(dur)}, duration_set = 1"
         room_lite, room_args = "", ()
-        if rooms is not None:
+        if note:
+            room_lite = ", room_id = NULL, room = ''"
+        elif rooms is not None:
             room_lite = ", room_id = ?, room = ?"
             room_args = (lane or None, _room_label(rooms, lane))
         try:
@@ -612,7 +616,7 @@ async def set_status(appt_id: int, status: str,
     async with _slot_lock():
         rows = await _fetch(
             """SELECT patient_id, doctor, doctor_id, starts_at, duration_min,
-                      status, room_id
+                      status, room_id, source
                FROM appointments WHERE id = ?""", appt_id)
         r = rows[0] if rows else None
         if r and status in ACTIVE_STATUSES and r["status"] not in ACTIVE_STATUSES:
@@ -620,16 +624,17 @@ async def set_status(appt_id: int, status: str,
             # брони: uq-индексы ловят лишь совпадающие старты
             dur = int(r["duration_min"] or 60)
             # свой кабинет за это время могли занять — тогда в первый свободный
+            note = r["source"] == "note"
             lane = await _pick_room(r["doctor_id"], r["doctor"], r["starts_at"],
                                     dur, rooms, prefer=_own_room(r, rooms),
-                                    exclude_id=appt_id)
+                                    exclude_id=appt_id, note=note)
             if lane is None:
                 return "conflict"
             if r["patient_id"] and await _patient_busy(
                     r["patient_id"], r["doctor_id"], r["doctor"],
                     r["starts_at"], dur, exclude_id=appt_id):
                 return "dup"
-            if rooms is not None and lane != (r["room_id"] or ""):
+            if rooms is not None and not note and lane != (r["room_id"] or ""):
                 await _execute(
                     "UPDATE appointments SET room_id = ?, room = ? WHERE id = ?",
                     lane or None, _room_label(rooms, lane), appt_id)
