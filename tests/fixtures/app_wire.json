@@ -34,6 +34,26 @@
   }
  },
  "enc_len": 65,
+ "cerere": {
+  "parte": [
+   "dimineata",
+   "pranz",
+   "dupa_amiaza",
+   "oricand"
+  ],
+  "motiv": [
+   "consultatie",
+   "durere",
+   "igienizare",
+   "control",
+   "altceva"
+  ],
+  "src": [
+   "app",
+   "qr",
+   "site"
+  ]
+ },
  "codes": {
   "rez_state": [
    "sending",
