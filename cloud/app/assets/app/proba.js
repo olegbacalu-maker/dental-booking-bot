@@ -3,7 +3,6 @@
 
   const NAME = "dp_proba";
   const EC = "P-256";
-  const COOKIE_DAYS = 60;
   const opened = location.pathname + location.search;
   const params = new URLSearchParams(location.search);
   const lines = {};
@@ -71,32 +70,26 @@
   const place = icon ? "icon" : "tab";
   const WORD = {tab: "вкладка", icon: "значок"};
 
+  // окно Safari внутри другой программы и частное окно надёжно не отличить: о них страница не утверждает ничего
+  const ua = navigator.userAgent;
+  const apple = /iPhone|iPad|iPod/.test(ua);
+  const alien = apple && !icon && (!/Safari\//.test(ua) || /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|GSA\/|DuckDuckGo|YaBrowser/.test(ua));
+
   function showPlace() {
     show("place", "Где открыто", icon ? "ЗНАЧОК" : "ВКЛАДКА", "",
-      "display-mode: " + mode + ", navigator.standalone: " + String(navigator.standalone));
+      "display-mode: " + mode + ", navigator.standalone: " + String(navigator.standalone) + (alien ? ". Это не Safari" : ""));
     const c = params.get("c");
     show("url", "Адрес", opened, "",
       (c === null ? "Хвоста ?c= нет" : "Хвост ?c= есть: " + c) + ". " +
       (params.has("start") ? "Это адрес из манифеста" : "Это не адрес из манифеста"));
   }
 
-  // ---------- метка: по одной от вкладки и от значка, в трёх видах памяти ----------
-
-  function cookieGet() {
-    const hit = document.cookie.split("; ").find((x) => x.startsWith(NAME + "="));
-    return hit ? JSON.parse(decodeURIComponent(hit.slice(NAME.length + 1))) : null;
-  }
-
-  function cookiePut(value) {
-    document.cookie = NAME + "=" + encodeURIComponent(JSON.stringify(value)) + "; path=/app/proba; max-age=" +
-      COOKIE_DAYS * 86400 + "; samesite=lax" + (location.protocol === "https:" ? "; secure" : "");
-  }
+  // ---------- метка: по одной от вкладки и от значка, в двух видах памяти ----------
 
   const STORES = [
     ["localStorage", async () => JSON.parse(localStorage.getItem(NAME)),
       async (v) => localStorage.setItem(NAME, JSON.stringify(v))],
     ["IndexedDB", () => dbGet("mark"), (v) => dbPut("mark", v)],
-    ["cookie", async () => cookieGet(), async (v) => cookiePut(v)],
   ];
 
   async function showMark() {
@@ -275,6 +268,8 @@
   }
 
   const NEXT = {
+    safari: ["Это не Safari. Скопируйте адрес страницы и откройте его в Safari.",
+      "Acesta nu este Safari. Copiați adresa paginii și deschideți-o în Safari."],
     mark: ["Нажмите «Поставить метку».", "Apăsați „Pune semnul”."],
     key: ["Нажмите «Создать ключ».", "Apăsați „Creează cheia”."],
     icon: ["Добавьте страницу на главный экран. iPhone: «Поделиться», «На экран „Домой“», «Добавить». Android: меню " +
@@ -288,7 +283,7 @@
   };
 
   function showNext() {
-    const step = now.key === "bad" ? "send" : !now.mark ? "mark" : now.key === "none" ? "key" : !icon ? "icon" :
+    const step = alien ? "safari" : now.key === "bad" ? "send" : !now.mark ? "mark" : now.key === "none" ? "key" : !icon ? "icon" :
       log().filter((x) => x[0] === "icon").length < 2 ? "again" : "send";
     el("next").textContent = NEXT[step][0];
     el("next-more").textContent = NEXT[step][1];
@@ -314,7 +309,7 @@
       done = document.execCommand("copy");
     }
     el("copy-said").textContent = done ? "Скопировано, вставьте в сообщение. Copiat, lipiți în mesaj." :
-      "Не скопировалось, пришлите снимок экрана. Nu s-a copiat, trimiteți o captură de ecran.";
+      "Не скопировалось: выделите текст ниже и скопируйте. Nu s-a copiat: selectați textul de mai jos și copiați-l.";
   }
 
   async function run(work) {

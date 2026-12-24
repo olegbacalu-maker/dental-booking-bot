@@ -35,7 +35,13 @@ _CSS = """*{box-sizing:border-box}
 body{margin:0;padding:16px 16px 40px;font:18px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#17202a;
 background:#eef3f4}
 main{max-width:560px;margin:0 auto}
-h1{font-size:22px;margin:0 0 12px}
+h1{font-size:22px;line-height:1.25;margin:0 0 8px}
+header{margin:0 0 12px}
+main>p{margin:0 0 12px}
+summary{min-height:44px;padding:10px 0;font-weight:600}
+ol{margin:0;padding:0 0 0 24px}
+li{margin:0 0 10px}
+li p{margin:2px 0 0;color:#52616b}
 section{background:#fff;border-radius:14px;padding:14px 16px;margin:0 0 12px}
 h2{font-size:16px;font-weight:600;color:#52616b;margin:0 0 4px}
 .big{font-size:26px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
@@ -59,17 +65,43 @@ def _section(title: str, key: str, more: str = "") -> str:
             f"<p id='{key}-more'></p>{more}</section>")
 
 
+_ABOUT = ("Проверяем, как телефон хранит ключ приложения DentPilot. Страница не собирает ваши данные и ничего не "
+          "отправляет на сервер.",
+          "Verificăm cum păstrează telefonul cheia aplicației DentPilot. Pagina nu colectează datele dvs. și nu trimite "
+          "nimic la server.")
+
+_STEPS = (
+    ("Откройте ссылку в Safari (на Android — в Chrome), в обычном окне, не в частном.",
+     "Deschideți linkul în Safari (pe Android — în Chrome), într-o fereastră obișnuită, nu privată."),
+    ("Нажмите «Поставить метку» и «Создать ключ».", "Apăsați „Pune semnul” și „Creează cheia”."),
+    ("Добавьте страницу на главный экран и откройте её новым значком «Проба».",
+     "Adăugați pagina pe ecranul principal și deschideți-o cu pictograma nouă „Проба”."),
+    ("Просит поставить метку или создать ключ ещё раз — нажмите. Так и должно быть.",
+     "Dacă cere din nou semnul sau cheia — apăsați. Așa trebuie să fie."),
+    ("Закройте «Пробу» совсем и откройте значок снова.", "Închideți complet „Проба” și deschideți din nou pictograma."),
+    ("Нажмите «Скопировать всё» и пришлите текст в WhatsApp.", "Apăsați „Copiază tot” și trimiteți textul pe WhatsApp."),
+    ("Значок не удаляйте: откройте его завтра и через 8 дней и снова пришлите текст.",
+     "Nu ștergeți pictograma: deschideți-o mâine și peste 8 zile și trimiteți din nou textul."),
+)
+_TITLE = "Проверка телефона / Verificarea telefonului"
+
 PAGE = (
     "<!doctype html><html lang='ru'><head><meta charset='utf-8'>"
     "<meta name='viewport' content='width=device-width,initial-scale=1'>"
     "<meta name='robots' content='noindex,nofollow'><title>Проба DentPilot</title>"
+    f"<meta property='og:title' content='DentPilot: {_TITLE}'>"
+    f"<meta property='og:description' content='{_ABOUT[0]} {_ABOUT[1]}'>"
     f"<link rel='manifest' href='{MANIFEST_PATH}'><meta name='theme-color' content='{pwa.COLOR}'>"
     f"<link rel='icon' type='image/png' sizes='32x32' href='{pwa.ICON_PATH.format(key='32')}'>"
     f"<link rel='apple-touch-icon' href='{pwa.ICON_PATH.format(key='180')}'>"
     "<meta name='apple-mobile-web-app-title' content='Проба'>"
-    f"<style>{_CSS}</style></head><body><main><h1>Проба телефона</h1>"
+    f"<style>{_CSS}</style></head><body><main><h1>{_TITLE}</h1>"
+    f"<header><p>{_ABOUT[0]}</p><p lang='ro'>{_ABOUT[1]}</p></header>"
     "<noscript><section><div class='big'>Скрипты в браузере выключены: проба не работает</div></section></noscript>"
     + _section("Что сделать сейчас / Ce faceți acum", "next")
+    + "<section><details><summary>Все шаги / Toți pașii</summary><ol>"
+    + "".join(f"<li>{ru}<p lang='ro'>{ro}</p></li>" for ru, ro in _STEPS)
+    + "</ol></details></section><p>Ниже — строки для нас. / Mai jos sunt rânduri pentru noi.</p>"
     + _section("Где открыто", "place")
     + _section("Адрес", "url")
     + _section("Метка", "mark", "<button type='button' id='mark-set'>Поставить метку / Pune semnul</button>")

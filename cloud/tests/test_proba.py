@@ -71,6 +71,8 @@ def suite_page(res: Result) -> None:
         res.check("типы ответов", [got[p].headers.get("content-type", "").split(";")[0] for p in GETS[2:]],
                   ["text/html", "application/manifest+json", "text/javascript"])
         res.check("скрипт — тот, что в файле", got[proba_page.SCRIPT_PATH].body, SCRIPT.read_bytes().decode("utf-8"))
+        res.ok("посторонний видит, что это проверка и что данных она не собирает; то же — в превью ссылки",
+               all(page.body.count(t) == 2 for t in proba_page._ABOUT) and "property='og:title'" in page.body)
         others = [c.get("/cont/login"), c.get("/proba"), c.get("/aplicatie/fara-internet")]
         res.check("ссылок на пробу на страницах облака нет", [proba_page.PATH in r.body for r in others], [False] * 3)
         res.check("манифест кабинета прежний", json.loads(c.get(pwa.MANIFEST_PATH).body)["id"], "/cont")
@@ -93,12 +95,13 @@ def suite_scope(res: Result) -> None:
     res.check("модуль знает только pwa: ни базы, ни входа", names, {"pwa"})
     js = SCRIPT.read_text(encoding="utf-8")
     res.check("скрипт ничего не шлёт в сеть", sent(js), [])
-    res.check("пара: fetch и sendBeacon — красный", sent("fetch('/x'); navigator.sendBeacon('/y')"),
-              ["fetch(", "sendBeacon"])
+    res.check("пара: fetch, sendBeacon и cookie — красный",
+              sent("fetch('/x'); navigator.sendBeacon('/y'); document.cookie = 'a=1'"),
+              ["fetch(", "sendBeacon", "document.cookie"])
 
 
 def sent(js: str) -> list[str]:
-    return re.findall(r"\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|\bimport\(", js)
+    return re.findall(r"\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|\bimport\(|document\.cookie", js)
 
 
 # скрипт исполняется в node: шифрование настоящее, подставные — страница, память и база (хранит саму запись)
@@ -108,7 +111,7 @@ const src = fs.readFileSync(process.argv[2], "utf8");
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 function phone() {
-  return {kv: new Map(), local: new Map(), jar: ""};
+  return {kv: new Map(), local: new Map()};
 }
 
 async function open(mem, url, opt) {
@@ -118,8 +121,7 @@ async function open(mem, url, opt) {
     disabled: false, on: {}, addEventListener(t, f) { this.on[t] = f; }, focus() {}, select() {}});
   const on = {};
   const document = {getElementById: node, visibilityState: "visible", execCommand: () => false,
-    addEventListener: (t, f) => { on[t] = f; },
-    get cookie() { return mem.jar; }, set cookie(v) { mem.jar = v.split(";")[0]; }};
+    addEventListener: (t, f) => { on[t] = f; }};
   const later = (f) => setTimeout(f, 0);
   const indexedDB = {open: () => {
     const req = {result: {createObjectStore() {}, close() {}, transaction: () => {
@@ -134,7 +136,7 @@ async function open(mem, url, opt) {
   }};
   const localStorage = {getItem: (k) => (mem.local.has(k) ? mem.local.get(k) : null),
                         setItem: (k, v) => { mem.local.set(k, v); }};
-  const navigator = {standalone: opt.icon, userAgent: "UA-PROBA", clipboard: {writeText: async (t) => { mem.copied = t; }},
+  const navigator = {standalone: opt.icon, userAgent: opt.ua || "UA-PROBA", clipboard: {writeText: async (t) => { mem.copied = t; }},
     storage: opt.noPersist ? undefined : {persisted: async () => false, persist: async () => true}};
   const u = new URL("https://cloud.example" + url);
   const matchMedia = (q) => ({matches: q === "(display-mode: " + (opt.icon ? "standalone" : "browser") + ")"});
@@ -185,6 +187,13 @@ async function open(mem, url, opt) {
   out.swapped = p.text("key");
   p = await open(phone(), "/app/proba", {dbError: true, noPersist: true});
   out.nodb = {key: p.text("key"), make: p.node("key-make").hidden, mark: p.text("mark"), persist: p.big("persist")};
+  const os = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ";
+  out.apple = {};
+  for (const [name, ua, icon] of [["safari", "Version/18.6 Mobile/15E148 Safari/604.1"], ["view", "Mobile/15E148"],
+    ["chrome", "CriOS/140.0 Mobile/15E148 Safari/604.1"], ["icon", "Mobile/15E148", true]]) {
+    p = await open(phone(), "/app/proba", {ua: os + ua, icon: icon});
+    out.apple[name] = p.text("next").includes("Это не Safari") && p.text("place").includes("Это не Safari");
+  }
   console.log(JSON.stringify(out));
 })();
 """
@@ -257,6 +266,8 @@ def suite_script(res: Result) -> None:
     res.ok("база закрыта: «не проверить» словами, без кнопки, что затёрла бы ключ; остальное видно",
            n["key"].startswith("НЕ ПРОВЕРИТЬ") and n["make"] is True and "IndexedDB: ошибка" in n["mark"]
            and n["persist"] == "БРАУЗЕР НЕ УМЕЕТ", repr(n))
+    res.check("«это не Safari» — только у чужого браузера и встроенного окна, не у Safari и не у значка", out["apple"],
+              {"safari": False, "view": True, "chrome": True, "icon": False})
     _pairs(res, js)
 
 
