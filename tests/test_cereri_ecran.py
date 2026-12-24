@@ -210,7 +210,7 @@ def suite_booking(res: Result) -> None:
 
 
 def suite_preset(res: Result) -> None:
-    """Что окно предлагает: услуга по причине, день не в прошлом, часть дня; нет свободного часа — час не назван."""
+    """Что окно предлагает: услуга по причине, день не в прошлом, часть дня; свободного в ней нет — ближайший час дня."""
     with Clock(AT) as clock, Server() as s:
         c = Client(s.url).login()
 
@@ -223,7 +223,11 @@ def suite_preset(res: Result) -> None:
         res.check("дня нет — ближайший рабочий", preset(5, zi="")["date"], AZI)
         clock.set(AT.replace(hour=13))
         got = preset(6, zi=AZI)
-        res.check("утро сегодня уже прошло — часа нет, день прежний", (got["date"], got.get("time")), (AZI, None))
+        res.ok("утро сегодня уже прошло — ближайший к нему час того же дня",
+               got["date"] == AZI and "13:00" <= got["time"] < "14:00", repr(got))
+        clock.set(AT.replace(hour=22))
+        got = preset(7, zi=AZI)
+        res.check("день кончился — час не назван", (got["date"], got.get("time")), (AZI, None))
 
 
 def suite_strips(res: Result) -> None:

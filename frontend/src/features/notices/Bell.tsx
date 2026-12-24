@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { AppLink } from '../../components/AppLink'
 import { Icon, iconName } from '../../components/Icon'
 import { roCount } from '../../utils/plural'
+import { setCereriMenu } from '../cereri/live'
 import { NOTICES_MS, badge, markRead, pollNotices, when, type NoticeItem, type NoticeList } from './notices'
 
 /* Колокольчик в шапке: один список уведомлений внутри программы, «прочитано»
@@ -61,6 +62,7 @@ export function Bell({ initial, tz }: Props) {
         const d = r.poll.data
         tag.current = r.poll.tag
         setData(d)
+        setCereriMenu(d.cereri ?? null)
         /* панель открыли до первого ответа — снимком становится первый ответ */
         setShown((was) => (isOpen.current && was === null ? d : was))
       }
@@ -81,6 +83,9 @@ export function Bell({ initial, tz }: Props) {
       window.removeEventListener('focus', back)
     }
   }, [poll])
+
+  /* следующему вошедшему пункт скажет его документ, а не опрос прежнего */
+  useEffect(() => () => setCereriMenu(undefined), [])
 
   const close = useCallback(() => { isOpen.current = false; setOpen(false) }, [])
   const toggle = () => {

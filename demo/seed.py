@@ -44,6 +44,15 @@ PLAN_PROCS = [("Tratament endodontic", 1800, "d1"), ("Coroană zirconiu", 4500, 
               ("Coroană metalo-ceramică", 3200, "d4"), ("Implant dentar", 12000, "d2"),
               ("Obturație compozit", 1300, "d1"), ("Extracție molar", 900, "d2"),
               ("Igienizare profesională", 1100, "d3"), ("Albire dentară", 2500, "d3")]
+# Заявки из приложения: (фиша витрины или имя, телефон, часть дня, причина, «a mai fost», откуда, состояние,
+# попыток, минут назад). Два номера — одной семьи: так видно «repetată».
+CERERI = [
+    ("Popescu Maria", "+37369123456", "dimineata", "control", 1, "app", "noua", 0, 25),
+    ("Lungu Daniela", "+37368204517", "dupa_amiaza", "durere", 0, "qr", "noua", 0, 70),
+    ("Lungu Matei", "+37368204517", "dupa_amiaza", "consultatie", 0, "qr", "sunat", 0, 95),
+    ("Cojocaru Alina", "+37379331208", "oricand", "igienizare", None, "site", "nu_raspunde", 2, 60 * 26),
+    ("Vieru Constantin", "+37360774150", "pranz", "altceva", 0, "app", "refuzat", 0, 60 * 50),
+]
 TEETH_POOL = [11, 12, 14, 15, 16, 21, 24, 25, 26, 34, 35, 36, 37, 44, 45, 46, 47]
 FIRST = ["Maria", "Ion", "Ana", "Vasile", "Elena", "Mihai", "Natalia", "Andrei",
          "Olga", "Sergiu", "Irina", "Victor", "Tatiana", "Dumitru", "Cristina",
@@ -513,9 +522,22 @@ def seed(db_path, clinic_json, now: datetime | None = None) -> dict:
                   (aid, res, "Recepție", iso(at)))
         act(pid, "call", f"Confirmare telefonică ({at.strftime('%d.%m %H:%M')}): "
                          f"{'confirmat' if res == 'ok' else 'nu răspunde'}", at)
+
+    # --- «Cereri»: заявки из приложения; сервера у демо нет, раздел открывает отметка `app_seen` ---
+    c.execute("DELETE FROM cereri")
+    for i, (name, tel, parte, motiv, fost, src, state, tries, ago) in enumerate(CERERI):
+        at = now - timedelta(minutes=ago)
+        moved = None if state == "noua" else at + timedelta(minutes=15)
+        c.execute("INSERT INTO cereri(id, nume, tel, tel_key, zi, parte, motiv, a_mai_fost, src, state, tries, state_at, rev, "
+                  "at, created_at, shut_at, closed_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                  (f"demo{i:018d}", name, tel, "0" + tel[4:], nd.isoformat(), parte, motiv, fost, src, state, tries,
+                   iso(moved) if moved else None, int(moved is not None), iso(at), iso(at),
+                   iso(moved) if state == "refuzat" else None, "Recepție" if state == "refuzat" else ""))
+    c.execute("INSERT INTO schema_meta(key, value) VALUES('app_seen', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+              (json.dumps({"visible": True, "on": True}),))
     c.commit()
     counts = {"patients": len(pats), "appointments": n_appt, "payments": n_pay, "plan_items": n_plan,
-              "recall": n_recall,
+              "recall": n_recall, "cereri": len(CERERI),
               # для `seed_live`: разделы, которые сеются дверью программы, ссылаются на пациентов
               "showcase": {sp["name"]: pid for sp, pid in zip(SHOWCASE, show_ids)},
               "others": pats[len(show_ids):len(show_ids) + 30],

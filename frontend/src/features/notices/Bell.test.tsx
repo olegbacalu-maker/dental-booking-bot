@@ -1,7 +1,9 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useEffect } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LiveResult } from '../../services/live'
+import { useCereriMenu } from '../cereri/live'
 import type { NoticeItem, NoticeList } from './notices'
 
 /* Колокольчик в шапке: число без сдвига соседей, панель — снимок открытия, новая строка
@@ -65,6 +67,27 @@ describe('колокольчик: число', () => {
     const n = bell().querySelector('.dp-bell-n')
     expect(n?.textContent).toBe('9+')
     expect(n?.parentElement).toBe(bell())
+  })
+})
+
+describe('колокольчик: пункт «Cereri»', () => {
+  it('едет опросом: появился, стоит на 204, ушёл вместе с полем; с выходом человека забыт', async () => {
+    const seen: unknown[] = []
+    const Spy = () => { const m = useCereriMenu(); useEffect(() => { seen.push(m === undefined ? '?' : m && m.item.count) }, [m]); return null }
+    render(<Spy />)
+    const item = { key: 'cer', href: '/admin/cereri', icon: 'nav-cer', label: 'Cereri', count: 2 }
+    poll.mockResolvedValueOnce(fresh({ ...list([]), cereri: { item, stamp: 's1' } })).mockResolvedValueOnce(same())
+      .mockResolvedValueOnce(fresh(list([])))
+    const bellTree = mount()
+    await flush()
+    for (let i = 0; i < 2; i++) {
+      act(() => { window.dispatchEvent(new Event('focus')) })
+      await flush()
+    }
+    expect(poll).toHaveBeenCalledTimes(3)
+    expect(seen).toEqual(['?', 2, null])
+    bellTree.unmount()
+    expect(seen).toEqual(['?', 2, null, '?'])
   })
 })
 

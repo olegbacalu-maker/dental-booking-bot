@@ -147,7 +147,7 @@ def _view(r: dict, fise: list, n: int) -> dict:
             "state_text": STATE.get(r["state"], ""), "open": r["state"] in db.CERERE_OPEN,
             "closed_by": r["closed_by"], "appt_id": r["appt_id"], "repetata": n if n > 1 else 0,
             "in_fisa": [{"id": p["id"], "name": p["name"] or "", "file_no": (p["file_no"] or "").strip() or str(p["id"]),
-                         "archived": bool(p["archived"])} for p in fise]}
+                         "archived": bool(p["archived"]), "same": db.cerere_name(p["name"] or "") == same} for p in fise]}
 
 
 async def _views(rows: list) -> list[dict]:

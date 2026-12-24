@@ -1331,6 +1331,25 @@ MUTATIONS = [
     ("приём заявок не стартует в режиме восстановления", "app/main.py",
      ("    seed_rows = _seed_rows()\n", "    app_loop.start_async()\n    seed_rows = _seed_rows()\n")),
     ("приём заявок не стартует в режиме восстановления", "app/main.py", ("    app_loop.start_async()\n", "")),
+    # экран заявок
+    ("маршруты заявок закрыты правом", "app/modules/cereri/routes.py", ("require(request, PERM_CERERI)", "require(request)")),
+    ("маршруты заявок закрыты правом", "app/modules/cereri/api.py",
+     ("api_require(request, PERM_CERERI)) is not None:\n        return deny\n    d = ", "api_require(request, PERM_SETTINGS)) is not None:\n        return deny\n    d = ")),
+    ("маршруты заявок закрыты правом", "app/modules/cereri/api.py",
+     ("api_require(request, PERM_CERERI)) is not None:\n        return deny\n    b = ", "api_require(request)) is not None:\n        return deny\n    b = ")),
+    ("маршруты заявок закрыты правом", "app/modules/cereri/api.py",
+     ("api_require(request, PERM_CERERI)) is not None:\n        return deny\n    if (rev", "api_require(request)) is not None:\n        return deny\n    if (rev")),
+    ("маршруты заявок закрыты правом", "app/modules/schedule/api.py",
+     ("api_require(request, PERM_CERERI)) is not None:\n        return deny\n    r = await cereri.una", "api_guard(request)) is not None:\n        return deny\n    r = await cereri.una")),
+    ("маршруты заявок закрыты правом", "app/modules/schedule/api.py",
+     ("        if (deny := api_require(request, PERM_CERERI)) is not None:\n            return deny\n        code = await _record_cerere", "        code = await _record_cerere")),
+    ("визит из заявки создаётся только внутри", "app/modules/schedule/api.py",
+     ("    async with cereri.booking(c[\"id\"], c[\"rev\"]) as b:\n", "    await _record(body, hold)\n    async with cereri.booking(c[\"id\"], c[\"rev\"]) as b:\n")),
+    ("визит из заявки создаётся только внутри", "app/modules/schedule/api.py", ("    async with cereri.booking(", "    async with cereri.held(")),
+    ("заявку подписывает вошедший", "app/modules/cereri/api.py",
+     ("(request_user() or {}).get(\"name\", \"\")", "str(b.get(\"by\") or \"\")")),
+    ("заявку подписывает вошедший", "app/modules/schedule/api.py",
+     ("appt_id, (request_user() or {}).get(\"name\", \"\")", "appt_id, _s(body, \"by\")")),
 ]
 
 # Законные правки, формат MUTATIONS: правило обязано остаться зелёным — красное на ровном

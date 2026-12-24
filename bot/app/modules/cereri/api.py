@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Query, Request
 
+from ... import engine as eng
 from ...core import cereri
 from ...core import license as lic
 from ...core.api import api_body, api_require
@@ -23,6 +24,7 @@ async def api_cereri(request: Request, tab: str = Query("")):
     me = request_user()
     d["readonly"] = bool(lic.refuses("/api/cereri/mark", "POST"))
     d["can_take"] = can(me, PERM_SETTINGS)
+    d["tz"] = str(eng.TZ)
     item = cereri_item(me)
     d["menu"] = {"item": item, "stamp": cereri.stamp()} if item else None
     return msg_json(True, data=d)

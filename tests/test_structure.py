@@ -3941,8 +3941,57 @@ def suite(res: Result) -> None:
            not (bad := _app_key_problems(by_path)), "; ".join(bad))
 
     # ---- заявки пациентов из приложения ----
-    for label, bad in _cereri_problems(by_path).items():
+    for label, bad in {**_cereri_problems(by_path), **_cereri_screen_problems(by_path)}.items():
         res.ok(label, not bad, "; ".join(bad))
+
+
+_CERERI_BY = "(request_user() or {}).get('name', '')"
+
+
+def _cereri_screen_problems(by_path: dict) -> dict[str, list[str]]:
+    """Экран заявок: врач не видит их ни одной дверью, визит создаётся под замком заявки, подпись — вошедшего."""
+    shut, lock, sign = [], [], []
+    out = {"маршруты заявок закрыты правом PERM_CERERI первой строкой": shut,
+           "визит из заявки создаётся только внутри cereri.booking": lock,
+           "заявку подписывает вошедший, а не тело запроса": sign}
+
+    def calls(node, *names: str) -> list:
+        return [c for c in _walk(node) if isinstance(c, ast.Call) and ast.unparse(c.func) in names]
+
+    def asks(stmt) -> bool:
+        return (isinstance(stmt, ast.If) and isinstance(stmt.body[0], ast.Return)
+                and any(ast.unparse(c.args[-1]) == "PERM_CERERI" for c in calls(stmt.test, "require", "api_require") if c.args))
+
+    routes, signed, booked = 0, 0, 0
+    for rel, tree in by_path.items():
+        for fn in (n for n in _walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))):
+            paths = [d.args[0].value for d in fn.decorator_list if isinstance(d, ast.Call) and d.args
+                     and isinstance(d.args[0], ast.Constant) and isinstance(d.args[0].value, str)]
+            if any(re.search(r"/cerer[ei]\b", p) for p in paths):
+                routes += 1
+                body = fn.body[1:] if ast.get_docstring(fn) else fn.body
+                if not asks(body[0]):
+                    shut.append(f"{rel}:{fn.lineno} {fn.name}()")
+            # тело записи несёт заявку в общей двери журнала: право спрашивает ветка, а не маршрут
+            for n in (x for x in _walk(fn) if isinstance(x, ast.If) and calls(ast.Module(body=x.body, type_ignores=[]), "_record_cerere")):
+                if not asks(n.body[0]):
+                    shut.append(f"{rel}:{n.lineno} запись из заявки без права")
+        for c in calls(tree, "cereri.mark", "b.booked"):
+            signed += 1
+            if ast.unparse(c.args[-1]) != _CERERI_BY:
+                sign.append(f"{rel}:{c.lineno} подпись {ast.unparse(c.args[-1])}")
+        for w in (n for n in _walk(tree) if isinstance(n, ast.AsyncWith)
+                  and any(ast.unparse(getattr(i.context_expr, "func", i.context_expr)) == "cereri.booking" for i in n.items)):
+            booked += len(calls(w, "_record")) == 1 and len(calls(w, "b.booked")) == 1
+    if routes < 5:
+        shut.append(f"маршрутов заявок {routes} — якорь правила пропал")
+    if signed != 2:
+        sign.append(f"подписанных действий {signed}, ждали отметку и запись — якорь правила пропал")
+    api = by_path.get("app/modules/schedule/api.py")
+    door = next((n for n in api.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "_record_cerere"), None) if api else None
+    if door is None or booked != 1 or len(calls(door, "_record", "_book_appt", "_book_pick")) != 1:
+        lock.append("в _record_cerere визит создаётся не одним _record под замком booking")
+    return out
 
 
 _CERERI_LOG = ("app/core/app_loop.py", "app/core/cereri.py", "app/db/cereri.py", "app/core/app_wire.py")

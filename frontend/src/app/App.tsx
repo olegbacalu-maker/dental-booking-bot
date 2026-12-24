@@ -26,6 +26,7 @@ import { loadSettingsHub, SettingsHubScreen } from '../features/settings/Setting
 import { loadSmsSettings, SmsSettingsScreen } from '../features/settings/SmsSettingsScreen'
 import { loadThemeSettings, ThemeSettingsScreen } from '../features/settings/ThemeSettingsScreen'
 import { loadStats, StatsScreen } from '../features/stats/StatsScreen'
+import { CereriScreen, loadCereri } from '../features/cereri/CereriScreen'
 import { loadRecall, RecallScreen } from '../features/recall/RecallScreen'
 import { loadPlaces, PlacesScreen } from '../features/schedule/PlacesScreen'
 import { GcalScreen, loadGcal } from '../features/gcal/GcalScreen'
@@ -82,6 +83,7 @@ export const SCREENS: Record<ScreenName, Draw> = {
   settings_system: () => <SystemSettingsScreen />,
   settings_sms: () => <SmsSettingsScreen />,
   stats: () => <StatsScreen />,
+  cereri: () => <CereriScreen />,
   recall: () => <RecallScreen />,
   schedule_places: () => <PlacesScreen />,
   gcal: () => <GcalScreen />,
@@ -141,6 +143,7 @@ const LOADS: Record<ScreenName, ScreenData> = {
   schedule_all: loadDay,
   schedule_doctor: loadDay,
   stats: loadStats,
+  cereri: loadCereri,
   recall: loadRecall,
   schedule_places: loadPlaces,
   gcal: loadGcal,

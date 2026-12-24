@@ -10,6 +10,9 @@ from ...core.layout import react_shell, shell_model
 
 router = APIRouter()
 
+TITLE = "Cereri de programare"
+SUB = "Pacienții le trimit din aplicația DentPilot. Sunați, stabiliți ora, apoi apăsați „Programează”."
+
 
 @router.get("/admin/cereri", response_class=HTMLResponse)
 async def admin_cereri(request: Request):
@@ -17,4 +20,4 @@ async def admin_cereri(request: Request):
         return deny
     if not cereri.shown():
         return RedirectResponse("/admin?msg=no_access", status_code=303)
-    return react_shell("cereri", request.url.path, shell_model("cer", ""))
+    return react_shell("cereri", request.url.path, shell_model("cer", SUB, title=TITLE))
