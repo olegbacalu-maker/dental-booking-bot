@@ -163,6 +163,8 @@ MSG_BANNER = {
                             "verificați și marcați din nou."),
     "cerere_gone": ("err", "Cererea nu mai există — reîmprospătați pagina"),
     "app_here": ("ok", "Acest calculator primește acum cererile și rezervările. Legați din nou telefoanele."),
+    "app_key_fail": ("err", "Acest calculator nu a putut pregăti cheia pentru cereri. Reporniți programul și "
+                            "încercați din nou; dacă se repetă, scrieți-ne."),
     "bad_recall": ("err", "Marcajul nu a putut fi salvat — verificați data și încercați din nou"),
     "recall_gone": ("err", "Pacientul nu mai este în lista de rechemări — "
                            "reîmprospătați pagina"),
