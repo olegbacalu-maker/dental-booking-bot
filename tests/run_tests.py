@@ -107,6 +107,7 @@ import test_patient_card  # noqa: E402
 import test_patients_api  # noqa: E402
 import test_appt_pick  # noqa: E402
 import test_tray  # noqa: E402
+import test_hold  # noqa: E402
 import test_next_visit  # noqa: E402
 import test_late  # noqa: E402
 import test_page_cache  # noqa: E402
@@ -608,6 +609,11 @@ SUITES = [
     ("Пациенты: поиск — номер в любом виде, слова, IDNP", test_patients_api.suite_search_forms),
     ("Запись: выбранная фиша — визит по номеру, отказы, права врача", test_appt_pick.suite_book),
     ("Запись: «Recenți» и совпадения номера и имени", test_appt_pick.suite_hints),
+    ("Час без пациента: перенос и возврат заметки стойки", test_hold.suite_note),
+    ("Бронь часа: правила базы, гонки, врач целиком", test_hold.suite_rules),
+    ("Бронь часа: экраны и слова", test_hold.suite_screens),
+    ("Бронь часа: команды журнала", test_hold.suite_commands),
+    ("Бронь часа: шаг схемы 16", test_hold.suite_step),
     ("Лоток «De mutat»: состояние визитов полки, права врача", test_tray.suite_state),
     ("Лоток «De mutat»: визит держит час, перенос на другой день, копия", test_tray.suite_hold),
     ("Лоток «De mutat»: режим чтения лицензии — видно, но не положить", test_tray.suite_readonly),

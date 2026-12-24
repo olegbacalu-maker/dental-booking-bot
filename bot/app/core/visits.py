@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import pathlib
 import urllib.parse
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from .. import db
 from .. import engine as eng
@@ -63,6 +63,20 @@ _NOTE_BUTTONS = {
     "confirmed": (("cancelled", "b-cancel", "Șterge"),),
     "cancelled": (("confirmed", "b-reopen", "Restabilește"),),
 }
+# бронь часа — те же два ребра, что у заметки, своими словами
+_HOLD_BUTTONS = {
+    "confirmed": ("cancelled", "b-cancel", "Eliberează ora"),
+    "cancelled": ("confirmed", "b-reopen", "Restabilește"),
+}
+_ASK_HOLD = {
+    "cancelled": ("Eliberați ora {interval}? Rezervarea dispare din grila zilei, "
+                  "iar pe telefon apare „Eliberat la clinică”."),
+    "confirmed": "Restabiliți rezervarea?",
+}
+HOLD_NAME = "Rezervat, fără pacient"
+HOLD_TEXT = "Rezervat de pe telefon, fără pacient"
+HOLD_WORD = "Rezervat"
+_HOLD_STATUS = {"confirmed": HOLD_WORD.lower(), "cancelled": "eliberată"}
 # возврат спрашивают подтверждением: это отмена уже записанного факта, а не
 # следующий шаг приёма (так же ведёт себя «Redeschide» в плане лечения)
 _ASK_APPT = "Redeschideți programarea (înapoi la «programată»)?"
@@ -101,6 +115,38 @@ def all_status_actions(is_note: bool = False) -> dict:
             for st in (_NOTE_BUTTONS if is_note else _ACT_BUTTONS)}
 
 
+def is_hold(r) -> bool:
+    """Бронь часа с телефона, пациента ещё нет; вписан — это уже обычный визит."""
+    return r["source"] == "note" and bool(r.get("rez_id"))
+
+
+def hold_interval(starts_at: datetime, minutes) -> str:
+    st = starts_at.astimezone(eng.TZ)
+    return f"{st:%H:%M}–{st + timedelta(minutes=int(minutes or 60)):%H:%M}"
+
+
+def hold_place(doctor: str, starts_at: datetime, minutes) -> str:
+    """Врач, день и часы брони строкой летописи."""
+    return f"{doctor} · {starts_at.astimezone(eng.TZ):%d.%m.%Y} {hold_interval(starts_at, minutes)}"
+
+
+def hold_fields(r) -> dict:
+    """Ключ `hold` строки журнала: номер, кто забронировал, часы и кнопки со своими вопросами; не бронь — пусто."""
+    if not is_hold(r):
+        return {}
+    interval = hold_interval(r["starts_at"], r["duration_min"])
+    step = _HOLD_BUTTONS.get(r["status"])
+    return {"hold": {
+        "id": r["id"], "by": r["rez_name"] or "", "interval": interval,
+        "actions": [{"to": step[0], "cls": step[1], "label": step[2],
+                     "confirm": _ASK_HOLD[step[0]].format(interval=interval)}] if step else [],
+    }}
+
+
+def hold_status(r) -> str:
+    return _HOLD_STATUS.get(r["status"], r["status"])
+
+
 def list_rows(rows: list) -> list[dict]:
     """«Lista zilei» данными: в отличие от сетки — с отменёнными и заметками, врач — снимок имени из строки."""
     out = []
@@ -110,10 +156,13 @@ def list_rows(rows: list) -> list[dict]:
         # вид — с учётом звонка-подтверждения: «programată» до звонка,
         # «confirmată» после ✓; `status` остаётся кодом — по нему кнопки
         view, word = status_view(st, r.get("call_result"))
+        hold = is_hold(r)
+        if hold:
+            word = hold_status(r)
         out.append({
             "id": r["id"], "is_note": is_note,
             "time": r["starts_at"].astimezone(eng.TZ).strftime("%H:%M"),
-            "name": "" if is_note else (r["name"] or ""),
+            "name": HOLD_NAME if hold else "" if is_note else (r["name"] or ""),
             "age": None if is_note else _age(r.get("birth_year")),
             "phone": "" if is_note else (r["phone"] or ""),
             "service": r["service"] or "",
@@ -124,7 +173,7 @@ def list_rows(rows: list) -> list[dict]:
             "comment_cut": (r["comment"] or "")[:80],
             "doctor": r["doctor"] or "",
             "source": "note" if is_note else r["source"],
-            "source_label": "notiță" if is_note else (
+            "source_label": "de pe telefon" if hold else "notiță" if is_note else (
                 "bot" if r["source"] == "bot" else "manual"),
             "status": st, "status_view": view, "status_label": word,
             # «напомнили» — флаг бота у старых визитов или строка SMS; `reminded_sms` — каким
@@ -132,6 +181,7 @@ def list_rows(rows: list) -> list[dict]:
             "reminded": bool(r.get("reminded_day")) or bool(r.get("sms_sent")),
             "reminded_sms": bool(r.get("sms_sent")),
             "rec": bool(r.get("has_rec")),
+            **hold_fields(r),
         })
     return out
 

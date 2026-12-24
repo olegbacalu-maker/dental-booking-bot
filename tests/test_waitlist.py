@@ -16,6 +16,7 @@ import os
 import pathlib
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import time
 import zipfile
@@ -25,6 +26,10 @@ import test_plink as tp
 import test_sms as ts
 from harness import (BOT, FIXTURES, PYTHON, Client, Clock, Result, Server, TZ, _rmtree_settled, add_appt, appt_id,
                      day_model)
+
+if str(BOT) not in sys.path:
+    sys.path.insert(0, str(BOT))
+from app import db as appdb  # noqa: E402
 
 T0 = datetime(2026, 12, 1, 10, 0, tzinfo=TZ)
 NO_KEY = {"ADMIN_KEY": ""}
@@ -402,7 +407,7 @@ def suite_migrate(res: Result) -> None:
                 s2, "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'slot_%'")),
                 ["slot_invites", "slot_offers"])
             res.check("версия схемы не тронута", _rows(s2, "SELECT value FROM schema_meta WHERE key='version'"),
-                      [("15",)])
+                      [(str(appdb.SCHEMA_VERSION),)])
             for table, need in _SMS_COLS.items():
                 have = {r[1] for r in _rows(s2, f"PRAGMA table_info({table})")}
                 res.ok(f"{table}: поля SMS о месте добавлены прежней базе", set(need) <= have, f"{have}")

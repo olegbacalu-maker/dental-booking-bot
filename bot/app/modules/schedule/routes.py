@@ -20,7 +20,7 @@ from ...core import xlsx
 from ...core.layout import msg_view, react_shell, shell_model
 from ...core.risks import denied_since, merge as merge_risks
 from ...core.visits import (SVC_PALETTE, _collect_cards, _parse_date,
-                            all_status_actions, duration_refusal, earlier_able, mine, my_scope,
+                            all_status_actions, duration_refusal, earlier_able, is_hold, mine, my_scope,
                             of_doctor, room_fields, service_refusal, status_actions)
 from . import canvas as pcanvas
 from . import chair as pchair
@@ -157,7 +157,7 @@ async def admin_export_xlsx(
         dt = r["starts_at"].astimezone(eng.TZ)
         data.append([
             dt.date(), dt.strftime("%H:%M"),
-            r["name"] or ("— notiță —" if r["source"] == "note" else ""),
+            r["name"] or ("— rezervat de pe telefon —" if is_hold(r) else "— notiță —" if r["source"] == "note" else ""),
             int(r["birth_year"]) if r["birth_year"] else "",
             r["phone"] or "", r["service"], r["doctor"],
             "" if r["source"] == "note" else eng.room_name(eng.appt_room(r)),
@@ -455,7 +455,7 @@ async def _book_appt(adate: str, atime: str, adoctor: str, aservice: str,
                      abirth: str = "", asms: bool | None = None,
                      adone: bool = False, adur: str = "",
                      aroom: str = "", origin: str = "appt",
-                     aearly: bool = False) -> tuple[str, int | None]:
+                     aearly: bool = False, hold: int | None = None) -> tuple[str, int | None]:
     """Ручная запись (окно «Programare nouă», диалог часа панели): (код из `MSG_BANNER`, id записи или None)."""
     try:
         d = date.fromisoformat(adate)
@@ -507,8 +507,8 @@ async def _book_appt(adate: str, atime: str, adoctor: str, aservice: str,
                            birth_date=bdate,
                            doctor_id=adoctor, service_id=aservice,
                            duration_min=dur, duration_set=bool(adur),
-                           rooms=plan, room=aroom or None, origin=origin)
-    msg = "ok" if isinstance(r, int) else ("dup" if r == "dup" else "conflict")
+                           rooms=plan, room=aroom or None, origin=origin, hold=hold)
+    msg = "ok" if isinstance(r, int) else (r or "conflict")
     if isinstance(r, int) and not anophone:
         await _apply_sms(r, asms)
         if aearly:
@@ -536,16 +536,16 @@ async def _add_appt(adate: str, atime: str, adoctor: str, aservice: str,
                     aname: str, aphone: str = "", anophone: str = "",
                     abirth: str = "", asms: bool | None = None,
                     adone: bool = False, adur: str = "",
-                    aroom: str = "", aearly: bool = False) -> str:
+                    aroom: str = "", aearly: bool = False, hold: int | None = None) -> str:
     """Ручная запись: только код ответа — то, что нужно маршруту журнала."""
     return (await _book_appt(adate, atime, adoctor, aservice, aname, aphone, anophone,
-                             abirth, asms, adone, adur, aroom, aearly=aearly))[0]
+                             abirth, asms, adone, adur, aroom, aearly=aearly, hold=hold))[0]
 
 
 
 async def _book_pick(pid, adate: str, atime: str, adoctor: str, aservice: str,
                      asms: bool | None = None, adone: bool = False, adur: str = "",
-                     aroom: str = "", aearly: bool = False) -> str:
+                     aroom: str = "", aearly: bool = False, hold: int | None = None) -> str:
     """Запись окна журнала в ВЫБРАННУЮ фишу: повторного пациента не вписывают заново и не плодят
     двойника. Фиша известна по номеру — визит ставит `book.book_visit`, как перенос из Google;
     имя и телефон окна не читаются, и фиша не переписывается. Номер из тела — догадке не верим:
@@ -563,7 +563,8 @@ async def _book_pick(pid, adate: str, atime: str, adoctor: str, aservice: str,
         return "bad"
     # не число — заведомо недопустимая длина: `bad_dur` в своём месте порядка проверок
     minutes = (int(adur) if adur.isdigit() else 0) if adur else None
-    b = await book.book_visit(pid, adoctor, start, aservice, minutes=minutes, room=aroom, done=adone)
+    b = await book.book_visit(pid, adoctor, start, aservice, minutes=minutes, room=aroom, done=adone,
+                              hold=hold)
     if b.ok:
         await _apply_sms(b.appt_id, asms)
         if aearly:
@@ -804,8 +805,8 @@ async def _set_duration(appt_id: int, minutes: str) -> str:
             "closed": "dur_closed"}.get(code, code)
 
 
-async def _set_status(appt_id: int, to: str, by: str = "") -> str:
-    """Смена исхода по ребру матрицы кнопок: «» — сделано (и повтор), иначе `bad`, `mv_gone`, `bad_step` или занятость."""
+async def _set_status(appt_id: int, to: str, by: str = "", hold: bool = False) -> str:
+    """Смена исхода по ребру матрицы кнопок: «» — сделано (и повтор), иначе `bad`, `mv_gone`, `bad_step`, занятость или `hold_*`."""
     if to not in {"waiting", "arrived", "done", "noshow", "cancelled", "confirmed"}:
         return "bad"
     # нет `by` — «не сообщали» (старая вкладка, заметка): отмена остаётся неизвестно чьей и в счёт не идёт
@@ -814,8 +815,12 @@ async def _set_status(appt_id: int, to: str, by: str = "") -> str:
     cur = await db.appointment_brief(appt_id)
     if cur is None:
         return "mv_gone"
+    # без этого «Eliberează ora» старого экрана отменила бы визит уже вписанного пациента
+    if hold and cur["source"] != "note":
+        return "hold_taken"
     if cur["status"] == to:
         return ""
+    held = cur["source"] == "note" and is_hold(await db.hold_row(appt_id) or cur)
     # возврат в «programată» — из любого состояния: это исправление промаха, db.set_status стирает оба штампа
     # ожидания (иначе мусорная пара попала бы в среднее); кнопки живых состояний его не рисуют
     allowed = {a["to"] for a in status_actions(cur["status"], cur["source"] == "note")}
@@ -825,12 +830,15 @@ async def _set_status(appt_id: int, to: str, by: str = "") -> str:
     # есть запись на этот час» чинятся по-разному, и регистратуре нужно
     # знать, ЧТО именно занято (см. db.set_status)
     code = await db.set_status(appt_id, to, rooms=eng.room_plan(cur["doctor_id"]),
-                               by=(by or None) if to == "cancelled" and cur["source"] != "note" else None,
-                               stamp=True)
+                               by=(None if to != "cancelled" else db.CANCEL_CLINIC if held
+                                   else by or None if cur["source"] != "note" else None),
+                               stamp=True, hold=held)
     if not code:
         # отмена живого визита освобождает его время; «не пришёл» — нет (место в прошлом)
-        if to == "cancelled" and cur["status"] in db.ACTIVE_STATUSES and cur["source"] != "note":
+        if to == "cancelled" and cur["status"] in db.ACTIVE_STATUSES and (cur["source"] != "note" or held):
             await _freed(cur, "cancel")
-        return ""
+        return "" if not held else "hold_freed" if to == "cancelled" else "hold_back"
+    if held:
+        return code if code == "hold_taken" else "hold_lost"
     return code if code in {"conflict", "dup"} else "conflict"
 

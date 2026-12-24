@@ -655,13 +655,14 @@ def place_refusal(dk: str, start: datetime, minutes: int, *,
     return ""
 
 
-async def free_starts(doc_key: str, d: date, duration: int) -> list[datetime]:
+async def free_starts(doc_key: str, d: date, duration: int, whole: bool = False) -> list[datetime]:
+    """Свободные старты дня; `whole` — врач свободен целиком: во всех кабинетах и в Control."""
     now = datetime.now(TZ)
     day_start = datetime(d.year, d.month, d.day, 0, 0, tzinfo=TZ)
     day_end = day_start + timedelta(days=1)
     free: set[datetime] = set()
     lanes = await db.busy_lanes(doc_key, DOCTORS.get(doc_key, ""), day_start, day_end,
-                                doctor_rooms(doc_key))
+                                doctor_rooms(doc_key), whole=whole)
     step = timedelta(minutes=offer_step(duration))
     for w_start, w_end in _windows(doc_key, d):
         t_cur = w_start
@@ -671,6 +672,20 @@ async def free_starts(doc_key: str, d: date, duration: int) -> list[datetime]:
                 free.add(t_cur)
             t_cur += step
     return sorted(free)
+
+
+HOLD_OFFERS = 3
+
+
+async def hold_starts(doc_key: str, start: datetime, duration: int) -> list[datetime]:
+    """Часы взамен занятого: сперва тот же день по близости к `start`, потом следующие по порядку."""
+    out: list[datetime] = []
+    for i in range(FREE_DAYS):
+        free = await free_starts(doc_key, start.date() + timedelta(days=i), duration, whole=True)
+        out += free if i else sorted(free, key=lambda t: (abs(t - start), t))
+        if len(out) >= HOLD_OFFERS:
+            break
+    return out[:HOLD_OFFERS]
 
 
 def build_seed_rows() -> list[tuple]:
