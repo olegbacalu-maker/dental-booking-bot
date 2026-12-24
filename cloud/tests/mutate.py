@@ -190,9 +190,9 @@ MUTATIONS = [
      ["test_contract.suite"], "«не получает время визита» не сказано нигде"),
     ("волна 2а: Anexa 2 — снова безусловное «не переносит сама» у ответа по ссылке",
      "../docs/dentpilot-2/contract/anexa-2.html",
-     "Nu poate veni · SMS”).\n  Programul nu anulează nicio programare; o mută singur numai dacă directorul "
-     "clinicii a pornit „Mută automat” și pacientul a cerut locul prin link.</td>",
-     "Nu poate veni · SMS”); nu anulează și nu mută singur nicio programare</td>",
+     "Întârzie\n  ~20 min · SMS”).\n  Programul nu anulează nicio programare; o mută singur numai dacă "
+     "directorul clinicii a pornit „Mută automat” și pacientul a cerut locul prin link.",
+     "· SMS”); nu anulează și nu mută singur nicio programare. ",
      ["test_contract.suite"], "ответ — отметка, не отмена"),
     ("волна 2а: условия § 19 — функция включена сразу",
      "../docs/site/termeni.html",
@@ -1979,6 +1979,22 @@ MUTATIONS = [
      "numele pacientului,\nmedicul sau descrierea lucrării",
      "numele pacientului",
      ["test_contract.suite_app_laborator"], "сервер не получает пациента"),
+    # --- страница визита в документах (test_contract.suite_app_pagina) ---
+    ("документы, страница визита: договор описывает „Întârzii” без оговорки",
+     "../docs/dentpilot-2/contract/contract.html",
+     "extinsă, dacă versiunea instalată a programului o are, arată și ziua și ora\nvizitei",
+     "extinsă arată și ziua și ora vizitei",
+     ["test_contract.suite_app_pagina"], "страница визита: до выхода"),
+    ("документы, страница визита: русская часть без оговорки",
+     "../docs/site/privacy.html",
+     "В\n    некоторых клиниках, если в программе клиники есть эта функция, страница",
+     "Страница",
+     ["test_contract.suite_app_pagina"], "страница визита: до выхода"),
+    ("документы, страница визита: вышедшая страница „показывает час”",
+     "../docs/site/termeni.html",
+     "fără ora vizitei și\n    fără numele pacientului",
+     "fără numele pacientului",
+     ["test_contract.suite_app_pagina"], "у вышедшей страницы часа визита нет"),
 ]
 
 RUNNER = ("import importlib, sys\n"

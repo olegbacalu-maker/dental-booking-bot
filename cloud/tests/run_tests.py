@@ -300,6 +300,7 @@ SUITES = [
     ("Документы: карточка, QR и заявки — сроки из кода", test_contract.suite_app_cereri),
     ("Документы: бронь с телефона клиники — с оговоркой о версии", test_contract.suite_app_rezervari),
     ("Документы: ответ лаборатории — с оговоркой о версии", test_contract.suite_app_laborator),
+    ("Документы: страница визита — с оговоркой о версии", test_contract.suite_app_pagina),
     ("Акт акцепта условий: одна версия на троих, провод, compose", test_terms.suite_pure),
     ("Акт акцепта условий: заявка, код, /v1/terms/accept, заголовок, карточка", test_terms.suite_program),
     ("Акт акцепта условий: страница оплаты, кабинет, печатная страница акта", test_terms.suite_pay_and_cabinet),

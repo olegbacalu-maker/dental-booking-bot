@@ -580,7 +580,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     răspunsul pacientului prin link: memento-ul trimis cu o zi înainte de
     vizită (secțiunea 16, punctul 4) conține un link scurt spre o pagină a
     furnizorului (v.dentpilot.md), pe care pacientul apasă „Vin” sau „Nu pot
-    veni”. Funcția este oprită până o pornește clinica. În perioada de probă
+    veni”. Funcția este oprită până o pornește clinica. Pe pagina extinsă,
+    dacă versiunea instalată a programului o are, în ziua vizitei, până la ora
+    ei, pacientul poate apăsa și „Întârzii” (10, 20 sau 30 de minute). În perioada de probă
     și în DentPilot™ Plus funcția nu este inclusă.</li>
     <li>Textul cu link are întotdeauna 2 segmente (secțiunea 16, punctul 2):
     fiecare memento cu link consumă 2 SMS din pachet. Programul arată acest
@@ -588,7 +590,10 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     <li>Răspunsul apare în fereastra vizitei, în programul clinicii
     („Confirmat · SMS” sau „Nu poate veni · SMS”). Răspunsul este o
     mențiune, nu o anulare, iar dacă pacientul nu poate veni, recepția îl
-    sună. Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit „Mută automat” și pacientul a cerut locul prin link. Răspunsul
+    sună. „Întârzii” (dacă versiunea instalată a programului o are) apare ca
+    „Întârzie ~20 min · SMS”; el nu prelungește vizita și nu garantează că
+    pacientul va fi primit mai târziu.
+    Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit „Mută automat” și pacientul a cerut locul prin link. Răspunsul
     se înregistrează numai la apăsarea unui buton, nu la deschiderea paginii
     (aplicațiile de mesagerie pot deschide singure linkul pentru
     previzualizare). Pacientul își poate schimba răspunsul până la începutul
@@ -596,7 +601,10 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     vizita linkul nu mai primește răspunsuri. Linkul nu verifică cine îl
     apasă: răspunsul vine de pe telefonul la care a ajuns memento-ul.</li>
     <li>Pagina arată denumirea și telefonul clinicii, fără ora vizitei și
-    fără numele pacientului, și nu folosește cookie-uri. Pentru fiecare link
+    fără numele pacientului, și nu folosește cookie-uri. Pagina extinsă, dacă
+    versiunea instalată a programului o are, arată și ziua și ora vizitei și,
+    dacă clinica alege, adresa ei, cu un buton spre Google Maps, tot fără
+    numele pacientului, medic sau serviciu. Pentru fiecare link
     programul cere serverului furnizorului un cod aleatoriu și îi trimite
     momentul până la care linkul este valabil (începutul vizitei), limba
     paginii, denumirea clinicii, așa cum apare în SMS, și telefonul clinicii.

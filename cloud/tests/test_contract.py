@@ -858,3 +858,16 @@ def suite_app_laborator(res: Result) -> None:
     res.check("документы, лаборатория: сервер не получает пациента, врача и описания работы; стирание через 3 дня",
               [k for k, t in where.items() if not ("numele pacientului, medicul sau descrierea lucrării" in t
                                                    and "la 3 zile după închidere" in t)], [])
+
+
+def suite_app_pagina(res: Result) -> None:
+    """Страница визита с днём, часом и «Опаздываю»: у вышедшей страницы часа визита нет."""
+    d = _papers()
+    res.check("документы, страница визита: до выхода — только с оговоркой о версии программы",
+              {k: b for k, t in d.items() if (b := _unversioned(t, r"„Întârzii”|[Pp]agina extinsă|„Întârzie ~20|«Опаздываю»"))}, {})
+    res.check("документы, страница визита: названы в договоре, анексах, условиях, декларации и политике",
+              [k for k in SIX if not re.search(r"„Întârzii”|[Pp]agina extinsă|„Întârzie ~20|«Опаздываю»", d[k])], [])
+    res.ok("документы, страница визита: у вышедшей страницы часа визита нет, у расширенной — есть",
+           "fără ora vizitei și fără numele pacientului" in d["условия"]
+           and "fără ora vizitei și fără numele pacientului" in d["Anexa 2"]
+           and "arată și ziua și ora vizitei" in d["условия"] and "arată și ziua și ora vizitei" in d["Anexa 2"])
