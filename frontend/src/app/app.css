@@ -4033,6 +4033,23 @@ button.drow-av:hover { box-shadow: 0 0 0 3px var(--teal-soft); }
 .dp-react-root .rc-empty .rc-btn { margin-top: 6px; }
 .dp-react-root .rc-empty-ico { display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--r-pill);
   background: var(--teal-soft); color: var(--teal-d); }
+/* «Cereri» — те же строки, вкладки и меню, что у «Rechemări»; своё — колонки и полосы */
+.dp-react-root .rc-row.cer-row { grid-template-columns: minmax(170px, 1.1fr) minmax(170px, 1fr) minmax(190px, 1fr) auto; }
+.dp-react-root .cer-row .rc-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dp-react-root .cer-row .rc-pill { justify-self: start; align-self: flex-start; white-space: nowrap; }
+.dp-react-root .cer-row .cer-day::first-letter { text-transform: uppercase; }
+.dp-react-root .cer-row a.rc-pill { text-decoration: none; }
+.dp-react-root .rc-btn.cer-go { border-color: var(--teal-d); background: var(--teal-d); color: var(--on-teal-d); }
+.dp-react-root .rc-menu > button.cer-fals { margin-top: 4px; border-top: 1px solid var(--line2); border-radius: 0 0 var(--r-s) var(--r-s); background: var(--amber-soft); color: var(--amber-t); }
+.dp-react-root .cer-row .rc-menu.up { top: auto; bottom: calc(100% + 6px); }
+.dp-react-root.cer > .banner { margin-bottom: 0; }
+.dp-react-root .cer-strip { display: flex; align-items: center; gap: 10px; }
+.dp-react-root .cer-strip > span { flex: 1 1 auto; min-width: 0; }
+.dp-react-root .cer-info { padding: 8px 12px 8px 16px; border-radius: var(--r-ctl); background: var(--teal-soft); color: var(--teal-d); font-weight: 500; }
+.dp-react-root .cer-info svg { flex: none; width: 18px; height: 18px; }
+.dp-react-root .cer-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.dp-react-root .cer-notes .hint { display: flex; gap: 10px; margin: 0; padding: 12px 14px; border-radius: var(--r-card); background: var(--fill); }
+.dp-react-root .cer-notes svg { flex: none; width: 18px; height: 18px; color: var(--text3); }
 .rc-mail .rc-mail-b { display: flex; flex-direction: column; gap: 12px; padding: 14px 20px 20px; }
 .rc-mail .rc-mail-f { display: grid; grid-template-columns: 80px 1fr; gap: 6px 10px; margin: 0; font-size: var(--fs-body); }
 .rc-mail .rc-mail-f dt { color: var(--text2); }
@@ -4366,6 +4383,8 @@ dialog.rg-dlg.wide.gcb-dlg { width: min(860px, calc(100vw - 48px)); }
   background: var(--teal-soft); color: var(--teal-d); font-size: var(--fs-body); font-weight: 600;
   border-bottom: 1px solid var(--line); }
 .dp-when svg { flex: 0 0 auto; }
+.dp-when-req { min-height: 32px; background: var(--teal-soft); color: var(--teal-d); font-size: var(--fs-s); font-weight: 500; }
+.dp-when-req svg { color: var(--teal-d); }
 .dp-when[data-empty] { color: var(--text3); font-weight: 500; }
 .dp-addnote { padding: 8px 10px; border: 1px solid var(--line2); border-radius: var(--r-ctl); background: var(--fill); overflow-wrap: anywhere; }
 .dp-addpeople { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -4438,6 +4457,11 @@ dialog.rg-dlg.wide.gcb-dlg { width: min(860px, calc(100vw - 48px)); }
   .dp-react-root .rc-acts { justify-content: flex-start; flex-wrap: wrap; }
   .dp-react-root .rc-tools select { width: 100%; }
   .dp-react-root .rc-menu { right: auto; left: 0; }
+  .dp-react-root .rc-row.cer-row { grid-template-columns: 1fr; }
+}
+@media (min-width: 761px) and (max-width: 1040px) {
+  .dp-react-root .rc-row.cer-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dp-react-root .cer-row .rc-acts { grid-column: 1 / -1; }
 }
 
 /* ---- Прикус в 3D: плашка на сцене при «Ocluzie» (запись строкой сервера, ключ цветов обводки, «Editează») ----

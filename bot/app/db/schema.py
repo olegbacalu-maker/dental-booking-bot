@@ -14,13 +14,14 @@ from .pimport import IMPORT_DDL
 from .plink import PLINK_DDL
 from .notices import NOTICE_DDL
 from .waitlist import WAITLIST_DDL
+from .cereri import CERERI_DDL
 from .schedule import seed
 from .teeth import TEETH_HIST_SINCE
 
 
 # шаги применяются по одному и пишутся в schema_meta: по базе видно, докуда она домигрирована;
 # шаг без поднятия версии — мёртвый
-SCHEMA_VERSION = 16
+SCHEMA_VERSION = 17
 
 
 # прикус: одна запись на пациента, графа раздела 4 формы 043/e; пусто — «не записано», не «норма».
@@ -481,6 +482,8 @@ MIGRATIONS = {
     15: GDOC_DDL,
     # 16: колонки брони часа и уникальный номер посылки
     16: REZ_DDL,
+    # 17: заявки пациентов из приложения
+    17: CERERI_DDL,
 }
 # строгий, в отличие от UQ_GUARD_STEP: меняет данные, недописанный снимок версию не пишет
 TEETH_HIST_STEP = 6

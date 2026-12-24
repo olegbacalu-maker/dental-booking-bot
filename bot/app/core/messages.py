@@ -157,6 +157,14 @@ MSG_BANNER = {
     "svc_name": ("err", "Completați denumirea (RO) a serviciului — fără ea nu s-a salvat nimic"),
     # «Rechemări»: отметка обзвона (`/api/recall/mark`) и визит с бумаги
     "ok_recall": ("ok", "Marcaj salvat"),
+    # заявки пациентов из приложения и перевод их приёма на этот компьютер
+    "ok_cerere": ("ok", "Programare adăugată — cererea este închisă"),
+    "cerere_stale": ("err", "Cererea a fost schimbată între timp pe alt calculator. Nimic nu a fost salvat — "
+                            "verificați și marcați din nou."),
+    "cerere_gone": ("err", "Cererea nu mai există — reîmprospătați pagina"),
+    "app_here": ("ok", "Acest calculator primește acum cererile și rezervările. Legați din nou telefoanele."),
+    "app_key_fail": ("err", "Acest calculator nu a putut pregăti cheia pentru cereri. Reporniți programul și "
+                            "încercați din nou; dacă se repetă, scrieți-ne."),
     "bad_recall": ("err", "Marcajul nu a putut fi salvat — verificați data și încercați din nou"),
     "recall_gone": ("err", "Pacientul nu mai este în lista de rechemări — "
                            "reîmprospătați pagina"),

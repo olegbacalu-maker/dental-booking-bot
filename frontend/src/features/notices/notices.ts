@@ -8,6 +8,7 @@
  */
 import { api } from '../../services/api'
 import { pollLive, type LiveResult } from '../../services/live'
+import type { CereriMenu } from '../cereri/live'
 
 export interface NoticeItem {
   /** Детерминирован: тот же на каждом опросе, новый — когда повод надо показать снова. */
@@ -37,6 +38,8 @@ export interface NoticeList {
   empty: string
   /** Строка правила внизу панели. */
   foot: string
+  /** Пункт меню «Cereri» тем же опросом; нет поля — раздела нет. */
+  cereri?: CereriMenu
 }
 
 /** Опрос раз в минуту: состояние меняется редко, а живой журнал ходит своей дверью. */

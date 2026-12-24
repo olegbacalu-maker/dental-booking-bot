@@ -300,7 +300,7 @@ _VISIT_BY_ID = {"app/core/book.py:book_visit", "app/modules/patients/routes.py:_
 # копия порядка проверок окна записи (сетка, часы, занятость, кабинет), которая разойдётся молча.
 _PIMPORT = ("app/modules/patients/pimport.py", "app/modules/patients/pimport_api.py")
 _APPT_WRITERS = {"admin_add", "create_appointment", "_book", "_book_locked", "add_visit_for_patient",
-                 "add_note", "_insert_note", "set_status", "move_appointment", "_add_appt", "_book_appt",
+                 "add_note", "_insert_note", "set_status", "move_appointment", "_book_appt", "_book_pick",
                  "_journal_add", "set_appt_room", "add_hold", "_insert_hold", "_fill_hold", "cancel_hold"}
 
 # Перенос из Google Calendar пачкой и автоматом (`modules/schedule/gcal_auto.py`).
@@ -3939,6 +3939,160 @@ def suite(res: Result) -> None:
     # ---- шифрование приложения: бронь без ключа отправителя вскрылась бы у любого, кто знает открытый ключ ----
     res.ok("приложение: бронь вскрывается только ключом телефона, ключ и содержимое не выходят в лог и текст ошибки",
            not (bad := _app_key_problems(by_path)), "; ".join(bad))
+
+    # ---- заявки пациентов из приложения ----
+    for label, bad in {**_cereri_problems(by_path), **_cereri_screen_problems(by_path)}.items():
+        res.ok(label, not bad, "; ".join(bad))
+
+
+_CERERI_BY = "(request_user() or {}).get('name', '')"
+
+
+def _cereri_screen_problems(by_path: dict) -> dict[str, list[str]]:
+    """Экран заявок: врач не видит их ни одной дверью, визит создаётся под замком заявки, подпись — вошедшего."""
+    shut, lock, sign = [], [], []
+    out = {"маршруты заявок закрыты правом PERM_CERERI первой строкой": shut,
+           "визит из заявки создаётся только внутри cereri.booking": lock,
+           "заявку подписывает вошедший, а не тело запроса": sign}
+
+    def calls(node, *names: str) -> list:
+        return [c for c in _walk(node) if isinstance(c, ast.Call) and ast.unparse(c.func) in names]
+
+    def asks(stmt) -> bool:
+        return (isinstance(stmt, ast.If) and isinstance(stmt.body[0], ast.Return)
+                and any(ast.unparse(c.args[-1]) == "PERM_CERERI" for c in calls(stmt.test, "require", "api_require") if c.args))
+
+    routes, signed, booked = 0, 0, 0
+    for rel, tree in by_path.items():
+        for fn in (n for n in _walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))):
+            paths = [d.args[0].value for d in fn.decorator_list if isinstance(d, ast.Call) and d.args
+                     and isinstance(d.args[0], ast.Constant) and isinstance(d.args[0].value, str)]
+            if any(re.search(r"/cerer[ei]\b", p) for p in paths):
+                routes += 1
+                body = fn.body[1:] if ast.get_docstring(fn) else fn.body
+                if not asks(body[0]):
+                    shut.append(f"{rel}:{fn.lineno} {fn.name}()")
+            # тело записи несёт заявку в общей двери журнала: право спрашивает ветка, а не маршрут
+            for n in (x for x in _walk(fn) if isinstance(x, ast.If) and calls(ast.Module(body=x.body, type_ignores=[]), "_record_cerere")):
+                if not asks(n.body[0]):
+                    shut.append(f"{rel}:{n.lineno} запись из заявки без права")
+        for c in calls(tree, "cereri.mark", "b.booked"):
+            signed += 1
+            if ast.unparse(c.args[-1]) != _CERERI_BY:
+                sign.append(f"{rel}:{c.lineno} подпись {ast.unparse(c.args[-1])}")
+        for w in (n for n in _walk(tree) if isinstance(n, ast.AsyncWith)
+                  and any(ast.unparse(getattr(i.context_expr, "func", i.context_expr)) == "cereri.booking" for i in n.items)):
+            booked += len(calls(w, "_record")) == 1 and len(calls(w, "b.booked")) == 1
+    if routes < 5:
+        shut.append(f"маршрутов заявок {routes} — якорь правила пропал")
+    if signed != 2:
+        sign.append(f"подписанных действий {signed}, ждали отметку и запись — якорь правила пропал")
+    api = by_path.get("app/modules/schedule/api.py")
+    door = next((n for n in api.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "_record_cerere"), None) if api else None
+    if door is None or booked != 1 or len(calls(door, "_record", "_book_appt", "_book_pick")) != 1:
+        lock.append("в _record_cerere визит создаётся не одним _record под замком booking")
+    return out
+
+
+_CERERI_LOG = ("app/core/app_loop.py", "app/core/cereri.py", "app/db/cereri.py", "app/core/app_wire.py")
+_CERERI_LOG_OK = {"outcome", "o['why']", "o['kind']", "body['code']", "type(e).__name__"}
+_CERERI_WRITERS = {"cerere_add", "cerere_again", "cerere_set", "cerere_reopen", "cerere_bind", "cereri_settled",
+                   "cerere_blocked", "cereri_prune"}
+
+
+def _cereri_problems(by_path: dict) -> dict[str, list[str]]:
+    """Правила приёма заявок: имя, телефон и причина — чужие данные, а посылка на сервере живёт до первого ответа."""
+    said, rights, writer, order, moved, start = ([] for _ in range(6))
+    out = {"заявки: в лог уходят только слова, без содержимого и текста ошибок": said,
+           "заявки видят директор и регистратура, врач — нет": rights,
+           "таблицу заявок пишет db/cereri.py, зовёт писателей core/cereri.py": writer,
+           "заявка сперва в базе, потом ответ серверу": order,
+           "ключ приложения на другой компьютер переводит только нажатие": moved,
+           "приём заявок не стартует в режиме восстановления и при битом профиле": start}
+    need = {*_CERERI_LOG, "app/core/auth.py", "app/main.py"}
+    if gone := sorted(need - by_path.keys()):
+        for bad in out.values():
+            bad.append(f"{gone} не найдены — якорь правила пропал")
+        return out
+
+    def fns(rel: str) -> dict:
+        return {n.name: n for n in by_path[rel].body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+
+    def calls(node, *names: str) -> list:
+        return [c for c in _walk(node) if isinstance(c, ast.Call) and ast.unparse(c.func) in names]
+
+    seen = 0
+    for rel in _CERERI_LOG:
+        for n in _walk(by_path[rel]):
+            if isinstance(n, ast.Raise) and n.exc is not None:
+                said.append(f"{rel}:{n.lineno} своё исключение — его текст напечатал бы вызывающий")
+            if not isinstance(n, ast.Call):
+                continue
+            name = ast.unparse(n.func)
+            if name == "print" or name.startswith(("logging.", "traceback.")) and name != "logging.getLogger":
+                said.append(f"{rel}:{n.lineno} {name}")
+            if not name.startswith("log."):
+                continue
+            seen += 1
+            if not (n.args and isinstance(n.args[0], ast.Constant)) or name == "log.exception" or n.keywords:
+                said.append(f"{rel}:{n.lineno} строка лога не литерал или печатает исключение")
+            said += [f"{rel}:{n.lineno} в лог уходит {ast.unparse(a)}" for a in n.args[1:]
+                     if ast.unparse(a) not in _CERERI_LOG_OK
+                     and not (isinstance(a, ast.Call) and ast.unparse(a.func) in ("len", "wire.word"))]
+    if not seen:
+        said.append("строк лога не нашлось — якорь правила пропал")
+
+    table = next((n.value for n in by_path["app/core/auth.py"].body if isinstance(n, ast.Assign)
+                  and ast.unparse(n.targets[0]) == "PERMS" and isinstance(n.value, ast.Dict)), None)
+    have = {ast.unparse(k): "PERM_CERERI" in ast.unparse(v) for k, v in zip(table.keys, table.values, strict=True)} if table else {}
+    if have != {"ROLE_DIRECTOR": True, "ROLE_RECEPTIE": True, "ROLE_MEDIC": False}:
+        rights.append(f"PERM_CERERI по ролям: {have}")
+
+    own = {n for n in fns("app/db/cereri.py")}
+    if _CERERI_WRITERS - own:
+        writer.append(f"нет писателей {sorted(_CERERI_WRITERS - own)} — якорь правила пропал")
+    for rel, tree in by_path.items():
+        for n in _walk(tree):
+            if (rel != "app/db/cereri.py" and isinstance(n, ast.Constant) and isinstance(n.value, str)
+                    and re.search(r"(?i)\b(?:into|update|delete\s+from)\s+cereri\b", n.value)):
+                writer.append(f"{rel}:{n.lineno} пишет заявки своим SQL")
+            if (rel not in ("app/core/cereri.py", "app/db/__init__.py", "app/db/cereri.py")
+                    and isinstance(n, (ast.Attribute, ast.alias)) and (n.attr if isinstance(n, ast.Attribute) else n.name) in _CERERI_WRITERS):
+                writer.append(f"{rel}:{n.lineno} зовёт писателя заявок мимо core/cereri.py")
+
+    loop, desk = fns("app/core/app_loop.py"), fns("app/core/cereri.py")
+    if not {"_pass", "_answers", "_announce", "take_over"} <= loop.keys() or "_take" not in desk:
+        order.append("нет _pass, _answers или _take — якорь правила пропал")
+        moved.append("нет _announce или take_over — якорь правила пропал")
+        return out
+    steps = [ast.unparse(c.func) for c in sorted(calls(loop["_pass"], "_items", "_work", "_answers"), key=lambda c: c.lineno)]
+    if steps != ["_items", "_work", "_answers"]:
+        order.append(f"в проходе {steps}: запись, прочие запросы, ответы — в этом порядке")
+    for rel, tree in by_path.items():
+        sends = [n for n in _walk(tree) if isinstance(n, ast.Attribute) and ast.unparse(n) == "wire.answer"]
+        if len(sends) != (rel == "app/core/app_loop.py"):
+            order.append(f"{rel}: ответ серверу шлёт не одно место — _answers")
+    said_back = {ast.unparse(n.value) if n.value else "None" for n in _walk(desk["_take"]) if isinstance(n, ast.Return)}
+    if said_back != {"_bad(it['id'])", "None"} or not calls(desk["_take"], "db.cerere_add"):
+        order.append(f"_take отвечает сама: {sorted(said_back)} — принятую подтверждает база")
+
+    for rel, tree in by_path.items():
+        for n in _walk(tree):
+            if isinstance(n, ast.keyword) and n.arg == "take_over" and not (isinstance(n.value, ast.Constant) and n.value.value is False):
+                inside = rel == "app/core/app_loop.py" and any(n is k for k in _walk(loop["take_over"]))
+                if not inside:
+                    moved.append(f"{rel}:{n.value.lineno} перевод ключа мимо двери директора")
+    if any(len(c.args) > 2 for c in calls(by_path["app/core/app_loop.py"], "_announce")):
+        moved.append("_announce получает перевод без имени довода")
+    if calls(by_path["app/core/app_loop.py"], "take_over"):
+        moved.append("цикл сам зовёт take_over")
+
+    up = fns("app/main.py").get("startup") or next((f for f in fns("app/main.py").values() if calls(f, "app_loop.start_async")), None)
+    go = calls(by_path["app/main.py"], "app_loop.start_async")
+    stops = [n.lineno for n in _walk(up) if isinstance(n, ast.Return)] if up else []
+    if len(go) != 1 or len(stops) < 2 or go[0].lineno < max(stops):
+        start.append("app_loop.start_async стоит раньше ранних выходов старта")
+    return out
 
 
 def _app_key_problems(by_path: dict) -> list[str]:

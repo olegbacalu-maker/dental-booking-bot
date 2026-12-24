@@ -32,6 +32,7 @@ const T = {
   happenedHint: 'Pentru istoricul de pe hârtie: vizita contează pentru Rechemări de la această dată.',
   pickDoctor: 'Alegeți medicul…',
   people: 'Fișă existentă:',
+  dosar: 'dosar',
 } as const
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -65,9 +66,16 @@ interface Props {
   askDoctor?: boolean | undefined
   /** Фиша экрана под окном (окно шапки поверх фиши): первая строка «Recenți», не подстановка. */
   here?: number | undefined
+  /** Полоса под строкой времени: чего просил пациент. */
+  band?: string | undefined
+  /** Строка под полем имени; место занято, пока окно открыто, — выбор фиши его не меняет. */
+  about?: string | undefined
+  /** Строка под кнопкой записи. */
+  foot?: string | undefined
 }
 
-export interface AddPerson { id: number; name: string; phone: string }
+/** `file_no` — у фиш с одним номером телефона: различает их номер дела. */
+export interface AddPerson { id: number; name: string; phone: string; file_no?: string }
 
 export interface AddPreset {
   date?: string
@@ -88,7 +96,7 @@ interface Got {
 }
 
 export function AddDialog({
-  open, form, date, of, busy, onClose, onAdd, preset, title, note, person: known, people, askDoctor, here,
+  open, form, date, of, busy, onClose, onAdd, preset, title, note, person: known, people, askDoctor, here, band, about, foot,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const [at, setAt] = useState(preset?.date ?? date)
@@ -225,6 +233,7 @@ export function AddDialog({
       <p className="dp-when" data-empty={hour ? undefined : ''}>
         <Icon name="clock" /> <span>{whenLine(at, hour, minute, dur.bad ? 0 : dur.value)}</span>
       </p>
+      {band ? <p className="dp-when dp-when-req"><Icon name="tray" /> <span>{band}</span></p> : null}
       <form className="dlg-form dp-addform" onSubmit={submit}>
         {note ? <p className="hint dp-m0 dp-addnote">{note}</p> : null}
         <div className="dp-addrow">
@@ -263,12 +272,13 @@ export function AddDialog({
             {people.map((x) => (
               <button key={x.id} type="button" className={`dp-addperson${pid === x.id ? ' on' : ''}`}
                       aria-pressed={pid === x.id} onClick={() => pick.setPicked(pid === x.id ? null : personRow(x))}>
-                {x.name}{x.phone ? ` · ${x.phone}` : ''}
+                {x.name}{x.file_no ? ` · ${T.dosar} ${x.file_no}` : x.phone ? ` · ${x.phone}` : ''}
               </button>
             ))}
           </div>
         ) : null}
         <PatientName pick={pick} here={here} required onPhone={(p) => { if (!phone) setPhone(p) }} />
+        {about ? <p className="hint dp-m0">{about}</p> : null}
         <span className={`dp-pick${pick.phoneHit && !person ? ' has-pill' : ''}`}>
           <input value={person ? person.phone : noPhone ? '' : phone}
                  onChange={(e) => setPhone(e.target.value)} aria-label={T.phone}
@@ -316,6 +326,7 @@ export function AddDialog({
           ? <AsControl disabled={busy} onClick={() => { void submit(null, true) }}
               next={busyAt?.next ?? null} onNext={pickNext} /> : null}
         <button disabled={busy || pending || !times.length || dur.bad || noDoctor}>{T.go}</button>
+        {foot ? <p className="hint dp-m0">{foot}</p> : null}
       </form>
     </dialog>
   )

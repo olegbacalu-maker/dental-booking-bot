@@ -12,11 +12,12 @@ from datetime import date, datetime
 from ... import db
 from ... import engine as eng
 from ... import teeth_svg as tsvg
+from ...core import cereri as ccereri
 from ...core import lab as clab
 from ...core import stock as cstock
 from ...core import theme
 from ...core import recall as crecall
-from ...core.labels import CANCEL_BY_LABEL
+from ...core.labels import CANCEL_BY_LABEL, dmy
 from ...core.layout import ALERT_KINDS, SOURCE_LABEL, STATUS_LABEL
 from . import anamneza as panam
 from . import ocluzie as poccl
@@ -131,6 +132,8 @@ async def collect(pid: int) -> dict | None:
         # материалы со склада, списанные на пациента (лот импланта) — та же
         # таблица держит фишу от стирания; цены — расчёт клиники, не данные пациента
         "materiale": await cstock.export_rows(pid),
+        # заявки из приложения — тем же отбором, что стирает удаление
+        "cereri": ccereri.export_rows(await db.cereri_of(pid)),
         "consultatii": await db.patient_visit_records(pid),
         "plati": await db.payments(pid),
         "documente": await db.documents_with_paths(pid),
@@ -239,6 +242,13 @@ def render_html(data: dict) -> str:
         [[_dt(m["starts_key"]), _esc(_LINK_WORD.get(m["state"], m["state"])), _dt(m["created_at"]),
           _dt(m["answer_at"])]
          for m in data.get("raspunsuri_link", [])])
+    cereri = _table(
+        ["Primită", "Nume", "Telefon", "Ziua dorită", "Motiv", "Stare", "Închisă la"],
+        [[_dt(m["at"]), _esc(m["nume"]), _esc(m["tel"]),
+          _esc(", ".join(x for x in (dmy(m["zi"]), ccereri.PARTE.get(m["parte"], "")) if x)) or "—",
+          _esc(ccereri.MOTIV.get(m["motiv"], "")) or "—", _esc(ccereri.STATE.get(m["state"], m["state"])),
+          _dt(m["shut_at"])]
+         for m in data.get("cereri", [])])
     locuri = _table(
         ["Programarea de pe", "Locul eliberat", "Medic", "Rezultat", "Răspuns prin SMS", "Mutată de",
          "Când"],
@@ -455,6 +465,7 @@ def render_html(data: dict) -> str:
 <h2>Confirmări telefonice ({len(data.get('confirmari_telefonice', []))})</h2>{confirmari}
 <h2>Rechemări ({len(data.get('rechemari', []))})</h2>{rechemari}
 <h2>Răspunsuri prin link din SMS ({len(data.get('raspunsuri_link', []))})</h2>{raspunsuri}
+<h2>Cereri din aplicația DentPilot ({len(data.get('cereri', []))})</h2>{cereri}
 <h2>Mutări pe locuri eliberate ({len(data.get('locuri_eliberate', []))})</h2>{locuri}
 <h2>Atenționări medicale ({len(data['atentionari'])})</h2>{atentionari}
 <h2>Anamneză</h2>{anamneza}

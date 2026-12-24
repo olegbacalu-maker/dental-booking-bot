@@ -5,6 +5,7 @@ import os
 from datetime import datetime, timezone
 
 from .. import db
+from .cereri import _cereri_forget_sql, cereri_forget, cereri_of
 from .conn import _execute, _fetch, _fetchval, _iso, _utcnow_iso, log
 from .gcal import _gcal_erase_sql, gcal_erase, gcal_ids_with_phone, gcal_menu_refresh
 from .plink import _plink_forget_sql, plink_codes_of, plink_forget
@@ -86,6 +87,7 @@ async def delete_patient_fully(pid: int) -> None:
     # коды ответа ссылкой — в список закрытия на сервере тем же скриптом, что стирает строки:
     # страница пациента не должна жить до срока после стирания
     forget = _plink_forget_sql(await plink_codes_of(pid))
+    cereri = _cereri_forget_sql(await cereri_of(pid))
     gcal = [_gcal_erase_sql("appt_id IN (SELECT id FROM appointments "
                             f"WHERE patient_id = {pid})") + ";"]
     if loose:
@@ -93,6 +95,7 @@ async def delete_patient_fully(pid: int) -> None:
     script = "BEGIN IMMEDIATE;\n" + "\n".join(
         gcal
         + ([forget] if forget else [])
+        + [f"{sql};" for sql in cereri]
         + [f"DELETE FROM {t} WHERE {key} IN "
            f"(SELECT id FROM {parent} WHERE patient_id = {pid});"
            for t, key, parent in _PATIENT_GRAND_CHILDREN]
@@ -112,8 +115,9 @@ async def delete_patient_fully(pid: int) -> None:
 
 async def anonymize_patient(pid: int) -> None:
     """Обезличивание: стереть, КТО это, оставив, ЧТО лечили; дневник приёма — та запись, ради которой фиша хранится."""
-    # события с его номером — первыми: следующий шаг стирает телефон
+    # события и заявки с его номером — первыми: следующий шаг стирает телефон
     await gcal_erase(await gcal_ids_with_phone(await _patient_phone(pid)))
+    await cereri_forget(pid)
     # session_key UNIQUE NOT NULL, а прежний несёт телефон или tg-id — сам по себе личность
     await _execute(
         """UPDATE patients SET name = ?, phone = NULL, email = NULL,

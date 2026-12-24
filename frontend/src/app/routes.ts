@@ -6,6 +6,7 @@ export const ROUTES = [
   { path: "/admin", screen: "schedule_dash" },
   { path: "/admin/all", screen: "schedule_all" },
   { path: "/admin/cabinet", screen: "chair" },
+  { path: "/admin/cereri", screen: "cereri" },
   { path: "/admin/google", screen: "gcal" },
   { path: "/admin/lab", screen: "lab" },
   { path: "/admin/locuri", screen: "schedule_places" },
