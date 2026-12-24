@@ -28,7 +28,7 @@ import secrets
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
-from . import auth, db
+from . import auth, catalog, db
 
 APP_DAYS = 30
 APP_TTL = APP_DAYS * 24 * 3600
@@ -47,6 +47,7 @@ OFFLINE_PATH = "/aplicatie/fara-internet"
 MANIFEST_PATH = "/manifest.webmanifest"
 SW_PATH = "/sw.js"
 COLOR = "#0E9F8A"
+HOME = "/app"
 
 MANIFEST = {
     "id": "/cont",
@@ -68,11 +69,11 @@ MANIFEST = {
     ],
 }
 
-# Перехват — только навигации кабинета: при обрыве сети вместо ошибки браузера — своя страница из кэша.
+# Перехват — только навигации приложения (`_inside`): при обрыве сети вместо ошибки браузера — своя страница из кэша.
 # Ничего, кроме неё, в кэш не кладётся (см. шапку модуля).
 # Уведомление показывается ВСЕГДА и внутри waitUntil, даже из неразобранного тела: Chrome за push без показа
 # выводит своё «обновлено в фоне», Safari после трёх таких снимает подписку, а показ после конца события для
-# обоих — тоже «без показа». Нажатие ведёт только в кабинет этого сайта, что бы ни пришло в теле.
+# обоих — тоже «без показа». Нажатие ведёт только в приложение этого сайта, что бы ни пришло в теле.
 _SW = """const OFFLINE = "%(offline)s";
 const CACHE = "dp-offline-%(ver)s";
 const ICON = "%(icon)s";
@@ -93,16 +94,16 @@ self.addEventListener("fetch", (e) => {
   if (r.mode !== "navigate" || r.method !== "GET") return;
   const u = new URL(r.url);
   if (u.origin !== self.location.origin) return;
-  if (u.pathname !== "/cont" && !u.pathname.startsWith("/cont/")) return;
+  if (%(skip)s) return;
   e.respondWith(fetch(r).catch(() => caches.match(OFFLINE)));
 });
 
 function inside(to) {
   try {
     const u = new URL(to, self.location.origin);
-    if (u.origin === self.location.origin && (u.pathname === "/cont" || u.pathname.startsWith("/cont/"))) return u.href;
+    if (u.origin === self.location.origin && (%(own)s)) return u.href;
   } catch (err) { /* не адрес */ }
-  return new URL("/cont", self.location.origin).href;
+  return new URL("%(home)s", self.location.origin).href;
 }
 
 function text(v) {
@@ -135,14 +136,24 @@ self.addEventListener("notificationclick", (e) => {
 
 
 def manifest_json() -> str:
-    return json.dumps(MANIFEST, ensure_ascii=False, indent=1)
+    """`id` прежний и с общим входом `/app`: другой `id` — второе приложение на телефоне и потерянные уведомления."""
+    m = {**MANIFEST, "name": "DentPilot", "start_url": HOME} if catalog.ON else MANIFEST
+    return json.dumps(m, ensure_ascii=False, indent=1)
+
+
+def _inside() -> tuple[str, ...]:
+    """Разделы, чьи страницы открываются в окне приложения."""
+    return ("/cont", HOME) if catalog.ON else ("/cont",)
 
 
 def sw_js(offline_html: str) -> str:
     """Текст `sw.js`. Имя кэша — от страницы «нет сети»: правка страницы меняет байты `sw.js`, браузер ставит
     новый и забирает новую страницу, старый кэш снимается."""
     ver = hashlib.sha256(offline_html.encode("utf-8")).hexdigest()[:12]
-    return _SW % {"offline": OFFLINE_PATH, "ver": ver, "icon": ICON_PATH.format(key="192")}
+    return _SW % {
+        "offline": OFFLINE_PATH, "ver": ver, "icon": ICON_PATH.format(key="192"), "home": _inside()[-1],
+        "skip": " && ".join(f'u.pathname !== "{p}" && !u.pathname.startsWith("{p}/")' for p in _inside()),
+        "own": " || ".join(f'u.pathname === "{p}" || u.pathname.startsWith("{p}/")' for p in _inside())}
 
 
 def icon(key: str) -> bytes | None:
