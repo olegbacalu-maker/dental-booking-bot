@@ -211,6 +211,13 @@
   "com": "qhXbTvDlFHrmPjbqFev6jArLZF6QykWkVX620CoL9FU",
   "cod": "233810"
  },
+ "link_server": {
+  "step": ["wait", "sent", "nonce", "compare", "done", "refused"],
+  "code": "^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$",
+  "page": "/app/leaga#",
+  "ttl_s": 600,
+  "phone_state": ["on", "over", "off"]
+ },
  "rfc": {
   "base": {
    "info": "4f6465206f6e2061204772656369616e2055726e",

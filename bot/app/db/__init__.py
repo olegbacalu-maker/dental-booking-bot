@@ -82,6 +82,10 @@ from .cereri import (
     cerere_set, cerere_reopen, cerere_bind, cereri_owed, cereri_settled, cereri_dropped, cereri_to_block, cerere_blocked,
     cereri_prune, cereri_of, _cereri_forget_sql, cereri_forget,
 )
+from .app_phones import (
+    APP_PHONES_DDL, _APP_PHONE_COLS, app_phone_add, app_phone_get, app_phone_rows, app_phone_off, app_phone_told, app_phone_ok,
+    app_phone_used, app_phones_prune,
+)
 from .recall import (
     recall_done_last, recall_future, recall_marks, recall_contacts_since,
     recall_bookings_since, add_recall_mark, recall_auto_sent,

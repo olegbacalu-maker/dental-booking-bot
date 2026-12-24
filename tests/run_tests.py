@@ -108,6 +108,7 @@ import test_patients_api  # noqa: E402
 import test_appt_pick  # noqa: E402
 import test_tray  # noqa: E402
 import test_hold  # noqa: E402
+import test_app_phones  # noqa: E402
 import test_cereri  # noqa: E402
 import test_next_visit  # noqa: E402
 import test_late  # noqa: E402
@@ -628,6 +629,16 @@ SUITES = [
     ("Cereri: стирание и выгрузка пациента, общий номер", test_cereri.suite_erase),
     ("Cereri: живая программа и тишина при прежнем сервере", test_cereri.suite_live),
     ("Cereri: шаг схемы 17", test_cereri.suite_step),
+    ("Telefoane: формулы подключения — по общему образцу", test_app_phones.suite_wire),
+    ("Telefoane: подключение целиком", test_app_phones.suite_link),
+    ("Telefoane: сервер-обманщик", test_app_phones.suite_liar),
+    ("Telefoane: обрывы, срок, перезапуск", test_app_phones.suite_breaks),
+    ("Telefoane: кому можно бронировать", test_app_phones.suite_rights),
+    ("Telefoane: тариф и другой компьютер", test_app_phones.suite_plan),
+    ("Telefoane: сервер без броней", test_app_phones.suite_old),
+    ("Telefoane: адреса — кто и откуда", test_app_phones.suite_routes),
+    ("Telefoane: живая программа", test_app_phones.suite_live),
+    ("Telefoane: шаг схемы 18", test_app_phones.suite_step),
     ("Лоток «De mutat»: состояние визитов полки, права врача", test_tray.suite_state),
     ("Лоток «De mutat»: визит держит час, перенос на другой день, копия", test_tray.suite_hold),
     ("Лоток «De mutat»: режим чтения лицензии — видно, но не положить", test_tray.suite_readonly),
