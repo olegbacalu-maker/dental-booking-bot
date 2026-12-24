@@ -225,9 +225,12 @@ condițiile Anexei 1, secțiunea 16, și ale Anexei 3. Furnizorul transmite
 numărul și textul operatorului SMS Rock Soft S.R.L. (SMS.MD, Republica
 Moldova) și nu le păstrează pe serverul său. Dacă clinica folosește
 răspunsul pacientului prin link (clauza 5.9), textul memento-ului conține și
-linkul. În același fel, fără a le păstra, furnizorul transmite operatorului
+linkul; dacă versiunea instalată a programului o are și clinica alege asta,
+linkul apare și în reamintirea controlului periodic.
+În același fel, fără a le păstra, furnizorul transmite operatorului
 SMS și SMS-urile despre locurile eliberate și SMS-ul care anunță pacientul
-că programarea lui a fost mutată (clauza 5.10).</p>
+că programarea lui a fost mutată (clauza 5.10) și, dacă versiunea instalată a
+programului o are, SMS-ul care confirmă ora aleasă de pacient (clauza 5.9).</p>
 <p class="cl"><b class="n">5.5.</b> Pentru datele contului clinicii —
 denumirea, IDNO, persoana de contact, e-mailul, telefonul, adresa,
 fișierele de licență emise, notele de plată și plățile, fișa clinicii din
@@ -296,10 +299,23 @@ primește numele pacientului, medicul sau serviciul, iar codul nu este legat
 pe server de numărul de telefon: numărul și textul cu link trec prin server
 numai la trimiterea memento-ului și nu se păstrează (clauza 5.4); legătura
 dintre cod și pacient există numai în programul clinicii. Răspunsul ajunge
-în program ca mențiune în fereastra vizitei.
-Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit „Mută automat” și pacientul a cerut locul prin link.
+în program ca mențiune în fereastra vizitei. Ora aleasă de pacient: dacă
+versiunea instalată a programului o are și clinica pornește separat această
+funcție, pacientul care nu poate veni sau care este chemat la controlul
+periodic poate alege pe pagină una dintre cel mult trei ore libere (Anexa 1,
+secțiunea 25). Pentru aceasta programul trimite serverului, lângă cod, cel
+mult trei ore libere, fără medic și fără numele pacientului, iar serverul
+păstrează și ora aleasă, momentul alegerii și rezultatul; aceste ore nu sunt
+criptate și serverul le poate citi. Ora aleasă o confirmă recepția sau, dacă
+directorul clinicii a pornit separat înscrierea automată, o înscrie programul;
+pacientul primește un SMS numai după înscrierea în jurnal.
+Programul nu anulează nicio programare; o mută singur numai la cererea
+pacientului prin link și numai dacă directorul clinicii a pornit din program
+mutarea automată pentru acest caz.
 Codul, răspunsul și celelalte date ale
-linkului se șterg de pe server la 3 zile după începutul vizitei. Pentru
+linkului se șterg de pe server la 3 zile după începutul vizitei, iar la linkul
+din reamintirea controlului periodic, valabil 14 zile de la trimitere, — la 3
+zile după expirarea lui. Pentru
 aceste date furnizorul este persoană împuternicită a clinicii, în condițiile
 Anexei 1, secțiunea 19, și ale Anexei 3.</p>
 <p class="cl"><b class="n">5.10.</b> <b>Locurile eliberate.</b> Dacă
@@ -326,7 +342,9 @@ a pornit „Mută automat” după ce a citit și a acceptat în program textul
 despre riscurile mutării automate (alegerea se consemnează în jurnalul
 programului: cine, când și ediția textului), o mută programul, care îl
 anunță pe pacient prin SMS.
-Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit „Mută automat” și pacientul a cerut locul prin link.
+Programul nu anulează nicio programare; o mută singur numai la cererea
+pacientului prin link și numai dacă directorul clinicii a pornit din program
+mutarea automată pentru acest caz.
 Codul, răspunsurile și celelalte date ale linkului se șterg de pe server la
 3 zile după ora locului. Pentru aceste date furnizorul este persoană
 împuternicită a clinicii, în condițiile Anexei 1, secțiunea 20, și ale

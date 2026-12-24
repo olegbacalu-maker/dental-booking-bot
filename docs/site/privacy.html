@@ -696,7 +696,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   apăsa „Vin” sau „Nu pot veni”; răspunsul ajunge la recepția clinicii. La
   unele clinici, dacă programul clinicii are această funcție, pagina arată și
   ziua și ora vizitei și, dacă clinica alege, adresa ei, iar în ziua vizitei
-  puteți apăsa și „Întârzii”.</p>
+  puteți apăsa și „Întârzii”. Dacă nu puteți veni sau sunteți chemat la
+  controlul periodic, la unele clinici, dacă programul clinicii are această
+  funcție, puteți alege pe pagină una dintre cel mult trei ore libere.</p>
   <ul>
     <li><b>Cine răspunde de date:</b> operator este clinica dvs. — ea are
     datele programării și v-a trimis SMS-ul. Furnizorul DentPilot găzduiește
@@ -710,7 +712,11 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     Dacă pagina are butonul „Întârzii” (dacă programul clinicii are această
     funcție) — și minutele alese, iar dacă arată adresa — și adresa clinicii;
     la „Deschide în Google Maps” telefonul dvs. deschide harta la adresa
-    clinicii, fără codul din link.
+    clinicii, fără codul din link. Dacă puteți alege ora (dacă programul
+    clinicii are această funcție) — și orele libere arătate, ora aleasă,
+    momentul alegerii și rezultatul; aceste date nu sunt criptate și serverul
+    le poate citi, iar la linkul de control, valabil 14 zile de la trimitere,
+    felul codului spune că este vorba de un control.
     Momentul de valabilitate este începutul vizitei; în rest serverul nu
     cunoaște numele dvs., numărul de telefon, medicul sau serviciul, iar
     legătura dintre cod și programare există numai în programul clinicii. Ca la orice pagină web,
@@ -721,10 +727,14 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     <li><b>Ce nu se întâmplă:</b> pagina nu folosește cookie-uri și nu
     înregistrează nimic doar pentru că a fost deschisă — răspunsul se
     trimite numai la apăsarea unui buton. Răspunsul nu anulează programarea:
-    dacă nu puteți veni, clinica vă sună. Până la începutul vizitei vă puteți
+    dacă nu puteți veni, clinica vă sună sau, unde se poate, alegeți altă oră
+    pe pagină; ora este a dvs. numai după ce pagina spune că sunteți
+    programat. Până la începutul vizitei vă puteți
     schimba răspunsul.</li>
     <li><b>Cât timp:</b> codul și răspunsul se șterg de pe server la 3 zile
-    după începutul vizitei. Operatorul SMS al clinicii, Rock Soft S.R.L.
+    după începutul vizitei (la linkul de control, dacă programul clinicii are
+    această funcție, — la 3 zile după expirarea lui).
+    Operatorul SMS al clinicii, Rock Soft S.R.L.
     (SMS.MD), păstrează textul SMS-ului, cu linkul, timp de 3 luni, ca la
     orice memento.</li>
     <li><b>Unde:</b> pe serverul furnizorului, găzduit de Contabo GmbH
@@ -810,7 +820,11 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     «Приду» или «Не смогу прийти»; ответ получит регистратура клиники. В
     некоторых клиниках, если в программе клиники есть эта функция, страница
     показывает и день и час визита и, если клиника так выбрала, её адрес, а в
-    день визита можно нажать «Опаздываю».
+    день визита можно нажать «Опаздываю». В некоторых клиниках, если в
+    программе клиники есть эта функция, когда вы не можете прийти или вас
+    зовут на плановый контроль, на странице можно выбрать один из не более чем
+    трёх свободных часов; эти часы, ваш выбор, его время и итог не
+    зашифрованы, и сервер прочесть их может.
     Оператор данных — ваша клиника; поставщик DentPilot размещает страницу и
     обрабатывает ответ только от имени клиники. Сервер хранит код из ссылки
     (случайный, он вас не называет), язык страницы, срок действия ссылки, ваш
@@ -824,7 +838,8 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     не ставит cookie и ничего не записывает при одном открытии — ответ
     уходит только нажатием кнопки; ответ не отменяет запись, при «Не смогу
     прийти» клиника вам перезвонит. Код и ответ удаляются с сервера через 3
-    дня после начала визита; SMS.MD хранит текст SMS со ссылкой 3 месяца.
+    дня после начала визита (по ссылке на контроль, действующей 14 дней, —
+    через 3 дня после окончания её срока); SMS.MD хранит текст SMS со ссылкой 3 месяца.
     Сервер — у Contabo GmbH (Германия), в дата-центре в Евросоюзе. С вопросами
     и просьбами обращайтесь в клинику; если напишете нам, мы без промедления
     передадим просьбу клинике.</p>

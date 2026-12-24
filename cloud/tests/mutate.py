@@ -78,13 +78,16 @@ MUTATIONS = [
      ["test_contract.suite"], "выпуск В: § 20 — Locurile eliberate"),
     ("выпуск В: DPA 3.1 — фраза о переносе без условия",
      "../docs/dentpilot-2/contract/dpa.html",
-     "Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit „Mută "
-     "automat” și pacientul a cerut locul prin link.",
+     "Programul nu anulează nicio programare; o mută singur numai la cererea\npacientului prin link și "
+     "numai dacă directorul clinicii a pornit din program\nmutarea automată pentru acest caz.",
      "Programul nu anulează nicio programare.",
      ["test_contract.suite"], "выпуск В: условная фраза о переносе"),
     ("выпуск В: условия § 20 — фраза о переносе своими словами",
      "../docs/site/termeni.html",
-     "locul a fost ocupat. Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit „Mută automat” și pacientul a cerut locul prin link.</li>", "locul a fost ocupat. Programul mută singur programarea.</li>",
+     "locul a fost ocupat. Programul nu anulează nicio programare; o mută singur numai la\n    cererea "
+     "pacientului prin link și numai dacă directorul clinicii a pornit\n    din program mutarea automată "
+     "pentru acest caz.",
+     "locul a fost ocupat. Programul mută singur programarea.",
      ["test_contract.suite"], "выпуск В: условная фраза о переносе"),
     ("выпуск В: условия § 20 — другой срок стирания",
      "../docs/site/termeni.html",
@@ -190,9 +193,8 @@ MUTATIONS = [
      ["test_contract.suite"], "«не получает время визита» не сказано нигде"),
     ("волна 2а: Anexa 2 — снова безусловное «не переносит сама» у ответа по ссылке",
      "../docs/dentpilot-2/contract/anexa-2.html",
-     "Întârzie\n  ~20 min · SMS”).\n  Programul nu anulează nicio programare; o mută singur numai dacă "
-     "directorul clinicii a pornit „Mută automat” și pacientul a cerut locul prin link.",
-     "· SMS”); nu anulează și nu mută singur nicio programare. ",
+     "Întârzie\n  ~20 min · SMS”). Ora aleasă de pacient",
+     "· SMS”); nu anulează și nu mută singur nicio programare. Ora aleasă de pacient",
      ["test_contract.suite"], "ответ — отметка, не отмена"),
     ("волна 2а: условия § 19 — функция включена сразу",
      "../docs/site/termeni.html",
@@ -1995,6 +1997,22 @@ MUTATIONS = [
      "fără ora vizitei și\n    fără numele pacientului",
      "fără numele pacientului",
      ["test_contract.suite_app_pagina"], "у вышедшей страницы часа визита нет"),
+    # --- выбор часа в документах (test_contract.suite_app_ora) ---
+    ("документы, выбор часа: DPA молчит, что сервер часы прочесть может",
+     "../docs/dentpilot-2/contract/dpa.html",
+     "Aceste date nu sunt criptate: serverul le poate citi.",
+     "",
+     ["test_contract.suite_app_ora"], "часы не зашифрованы"),
+    ("документы, выбор часа: условия включают его всем",
+     "../docs/site/termeni.html",
+     "Funcția există numai în DentPilot™ Premium și este oprită până o\n    pornește clinica.",
+     "Funcția este pornită.",
+     ["test_contract.suite_app_ora"], "только Premium"),
+    ("документы, выбор часа: договор описывает его без оговорки",
+     "../docs/dentpilot-2/contract/contract.html",
+     "Ora aleasă de pacient: dacă\nversiunea instalată a programului o are și clinica",
+     "Ora aleasă de pacient: dacă clinica",
+     ["test_contract.suite_app_ora"], "выбор часа: до выхода"),
 ]
 
 RUNNER = ("import importlib, sys\n"

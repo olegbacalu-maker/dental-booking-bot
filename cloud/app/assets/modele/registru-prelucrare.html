@@ -28,6 +28,7 @@
  body.cereri .no-cereri{display:none}
  body:not(.cereri) .cereri-only{display:none}
  body:not(.telefoane) .telefoane-only{display:none}
+ body:not(.ora) .ora-only{display:none}
  @media print{.noprint{display:none}
    .fill{background:none;padding:0}
    .fill.empty{background:#FFF3B0}}
@@ -64,6 +65,11 @@ registru apare și activitatea «Cereri de programare»</label>
 
 <label class="smstoggle noprint"><input type="checkbox" id="telefoane-toggle">
 Clinica rezervă ore de pe <b>telefoane</b> (dacă versiunea instalată a programului o are) — în Activitatea 1 apar și telefoanele</label>
+
+<label class="smstoggle noprint"><input type="checkbox" id="ora-toggle">
+Pacientul poate <b>alege ora prin link</b> (DentPilot Premium,
+dacă versiunea instalată a programului o are) — în Activitatea 2 apar
+și orele alese</label>
 
 <div class="note noprint">
 <b>Cum se folosește:</b> acesta este registrul activităților de prelucrare —
@@ -154,7 +160,10 @@ câmpurile galbene o singură dată și actualizați-l când se schimbă ceva
     linkul), un cod aleatoriu, limba paginii, ziua și ora locului, răspunsul
     („vreau locul”, „nu” sau „nu mai doresc oferte”) și momentul lui,
     rezultatul («mutat» sau «ocupat»); SMS-ul despre mutare: denumirea
-    clinicii, ziua, data și ora noii programări, telefonul clinicii</span></td></tr>
+    clinicii, ziua, data și ora noii programări, telefonul clinicii</span><span
+    class="link-only ora-only">; ora aleasă prin link (dacă programul clinicii are această funcție): cel mult trei ore libere,
+    fără medic, ora aleasă, momentul alegerii și rezultatul; la controlul
+    periodic — și faptul că linkul este pentru control</span></td></tr>
 <tr><th>Temei</th><td>interesul legitim al clinicii (reducerea absențelor)</td></tr>
 <tr><th>Informarea persoanei</th><td>informarea afișată la recepție și
     formularul personal tipărit din program</td></tr>
@@ -180,7 +189,8 @@ câmpurile galbene o singură dată și actualizați-l când se schimbă ceva
     locului</span></td></tr>
 <tr><th>Termen de păstrare</th><td>la furnizor — nu se păstrează<span
     class="link-only"> (codul și răspunsul de la răspunsul prin link — până la
-    3 zile după începutul vizitei)</span><span class="offer-only"> (datele
+    3 zile după începutul vizitei; la linkul de control, dacă programul
+    clinicii are această funcție, — până la 3 zile după expirarea lui)</span><span class="offer-only"> (datele
     ofertei unui loc — până la 3 zile după ora locului)</span>; la SMS.MD — 3 luni; în program —
     starea memento-ului în fișă<span class="link-only"> și răspunsul în
     fereastra vizitei</span><span class="offer-only">, ofertele și mutările
@@ -336,6 +346,18 @@ Actualizat ultima dată: <span class="fill">«zz.ll.aaaa»</span></p>
   function apply() {
     if (t.checked) { document.body.classList.add('telefoane'); }
     else { document.body.classList.remove('telefoane'); }
+  }
+  t.addEventListener('change', apply);
+  apply();
+})();
+</script>
+<script>
+(function () {
+  var t = document.getElementById('ora-toggle');
+  if (!t) return;
+  function apply() {
+    if (t.checked) { document.body.classList.add('ora'); }
+    else { document.body.classList.remove('ora'); }
   }
   t.addEventListener('change', apply);
   apply();

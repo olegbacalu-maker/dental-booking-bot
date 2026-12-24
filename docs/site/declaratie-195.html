@@ -133,7 +133,8 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
         telefonul clinicii; la reamintirea controlului periodic, trimisă din
         lista Rechemări de personalul clinicii sau, dacă clinica a pornit
         trimiterea automată, de program, doar denumirea și telefonul
-        clinicii). Textul nu conține numele pacientului, medicul,
+        clinicii și, dacă versiunea instalată a programului o are, linkul).
+        Textul nu conține numele pacientului, medicul,
         serviciul sau alte informații despre tratament; dacă clinica a pornit
         răspunsul pacientului prin link, memento-ul trimis cu o zi înainte
         conține și linkul; la fel pleacă SMS-ul despre un loc eliberat
@@ -146,7 +147,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
         care linkul este valabil (începutul vizitei), limba paginii, denumirea
         și telefonul clinicii, iar apoi preia de pe server răspunsurile
         pacienților; la pagina extinsă, dacă versiunea instalată a programului
-        o are, trimite și dacă pagina arată adresa clinicii; la
+        o are, trimite și dacă pagina arată adresa clinicii; dacă versiunea
+        instalată a programului o are și clinica o pornește, trimite lângă cod
+        și cel mult trei ore libere, fără medic, iar apoi rezultatul; la
         mutarea sau anularea vizitei programul închide
         codul;</li>
         <li>locurile eliberate — doar în DentPilot Premium și doar dacă
@@ -188,15 +191,22 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     pagină a furnizorului (v.dentpilot.md), pe care pacientul apasă „Vin” sau
     „Nu pot veni”. Pagina extinsă, dacă versiunea instalată a programului o
     are, arată și ziua și ora vizitei și, dacă clinica alege, adresa ei, iar
-    în ziua vizitei pacientul poate apăsa și „Întârzii”.
+    în ziua vizitei pacientul poate apăsa și „Întârzii”. Dacă versiunea
+    instalată a programului o are și clinica o pornește, pacientul poate alege
+    pe pagină una dintre cel mult trei ore libere; aceste ore și alegerea lui
+    nu sunt criptate și serverul le poate citi.
     Serverul furnizorului păstrează codul, datele de la punctul 3,
     răspunsul și momentul lui, iar în jurnalul tehnic al serverului — adresa
     IP și tipul browserului telefonului. Furnizorul nu primește numele
     pacientului, medicul sau serviciul, iar codul nu este legat pe server de
     numărul de telefon; legătura dintre cod și pacient există numai în
     programul clinicii. Răspunsul este o mențiune în programul clinicii.
-    Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit „Mută automat” și pacientul a cerut locul prin link. Codul și
-    răspunsul se șterg de pe server la 3 zile după începutul vizitei. Pentru
+    Programul nu anulează nicio programare; o mută singur numai la cererea
+    pacientului prin link și numai dacă directorul clinicii a pornit din
+    program mutarea automată pentru acest caz. Codul și
+    răspunsul se șterg de pe server la 3 zile după începutul vizitei, iar la
+    linkul din reamintirea controlului periodic, valabil 14 zile, — la 3 zile
+    după expirarea lui. Pentru
     aceste date furnizorul este persoană împuternicită a clinicii, în
     condițiile secțiunii 19 din <a href="termeni.html">Termeni și
     condiții</a>; serverul este găzduit de Contabo GmbH (Germania), într-un
@@ -213,7 +223,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     acum nu ajunge pe server, iar codul nu este legat pe server de numărul de
     telefon. Programarea se mută pe loc numai la cererea pacientului prin
     link — de recepție sau, dacă directorul clinicii a pornit „Mută automat”,
-    de program. Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit „Mută automat” și pacientul a cerut locul prin link. Datele se
+    de program. Programul nu anulează nicio programare; o mută singur numai la
+    cererea pacientului prin link și numai dacă directorul clinicii a pornit
+    din program mutarea automată pentru acest caz. Datele se
     șterg de pe server la 3 zile după ora locului. Pentru aceste date
     furnizorul este persoană împuternicită a clinicii, în condițiile
     secțiunii 20 din <a href="termeni.html">Termeni și condiții</a>; serverul

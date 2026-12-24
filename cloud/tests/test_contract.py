@@ -101,8 +101,8 @@ def suite(res: Result) -> None:
            all(h in contract for h in ("## Суть по пунктам", "## Обещание ↔ программа", "## Вопросы юристу"))
            and "docs/site/termeni.html" in contract)
     heads = re.findall(r"<h2>(\d+)\. ", terms)
-    res.check("24 пунктов по порядку", heads, [str(i) for i in range(1, 25)])
-    res.ok("contract.md описывает каждый пункт", all(f"| {i} |" in contract for i in range(1, 25)))
+    res.check("25 пунктов по порядку", heads, [str(i) for i in range(1, 26)])
+    res.ok("contract.md описывает каждый пункт", all(f"| {i} |" in contract for i in range(1, 26)))
     # Модуль SMS и пакеты SMS — § 16: числа раздела — из config и правила сегментов сервера, не из теста;
     # цен на страницах нет — раздел отсылает к ноте.
     s16 = flat_terms.split("<h2>16. ", 1)[1].split("<h2>17. ", 1)[0] if "<h2>16. " in flat_terms else ""
@@ -556,8 +556,8 @@ def suite(res: Result) -> None:
            and all("(începutul vizitei" in t for t in (c, flows, dpa, decl, s19)))
     # Программа переносит запись сама только по «Mută automat» директора и просьбе пациента по ссылке:
     # фраза одна, дословно; безусловного «сама не переносит» не осталось нигде.
-    moves = ("Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit "
-             "„Mută automat” și pacientul a cerut locul prin link.")
+    moves = ("Programul nu anulează nicio programare; o mută singur numai la cererea pacientului prin link și numai "
+             "dacă directorul clinicii a pornit din program mutarea automată pentru acest caz.")
     res.ok("волна 2а: ответ — отметка, не отмена: программа сама не отменяет, переносит — только по «Mută automat»",
            all(moves in t for t in (c, flows, dpa, decl, s19))
            and not any("nu anulează și nu mută singur" in t for t in (*link_docs.values(), *modele.values(), acord))
@@ -871,3 +871,17 @@ def suite_app_pagina(res: Result) -> None:
            "fără ora vizitei și fără numele pacientului" in d["условия"]
            and "fără ora vizitei și fără numele pacientului" in d["Anexa 2"]
            and "arată și ziua și ora vizitei" in d["условия"] and "arată și ziua și ora vizitei" in d["Anexa 2"])
+
+
+def suite_app_ora(res: Result) -> None:
+    """Выбор часа по ссылке: свободные часы сервер прочесть может, и документы это говорят."""
+    d = _papers()
+    res.check("документы, выбор часа: до выхода — только с оговоркой о версии программы",
+              {k: b for k, t in d.items() if (b := _unversioned(t, r"(?<!la )[Oo]r[aă] aleas[aă]|trei ore libere|[Ll]inkul de control|orele libere"))}, {})
+    res.check("документы, выбор часа: названы в договоре, анексах, условиях, декларации и политике",
+              [k for k in SIX if not re.search(r"(?<!la )[Oo]r[aă] aleas[aă]|trei ore libere|[Ll]inkul de control|orele libere", d[k])], [])
+    res.check("документы, выбор часа: часы не зашифрованы — сервер их прочесть может",
+              [k for k in SIX if not re.search(r"nu sunt criptate[:;]? ?(?:și )?serverul le poate citi", d[k])], [])
+    res.ok("документы, выбор часа: только Premium, выключено до галочки; в состав варианта до выхода не входит",
+           "Funcția există numai în DentPilot™ Premium și este oprită până o pornește clinica" in d["условия"]
+           and "ora aleasă" not in tiers.WHAT[tiers.PREMIUM])

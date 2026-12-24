@@ -130,11 +130,14 @@ numărul comenzii, pe care îl poate lega de el doar clinica.</p>
 telefon mobil (număr din Republica Moldova), textul memento-ului —
 denumirea clinicii, ziua, data și ora vizitei și, la alegerea clinicii,
 telefonul clinicii, iar la reamintirea controlului periodic doar denumirea
-și telefonul clinicii — și identificatorul tehnic al mesajului. Textul nu
+și telefonul clinicii și, dacă versiunea instalată a programului o are și
+clinica alege asta, linkul — și identificatorul tehnic al mesajului. Textul nu
 conține numele pacientului, medicul, serviciul sau alte informații despre
 tratament; textele sunt alcătuite de furnizor, iar clinica alege dintre
 variantele propuse. SMS-ul despre un loc eliberat conține denumirea
-clinicii, ziua, data și ora locului și linkul; SMS-ul despre mutare —
+clinicii, ziua, data și ora locului și linkul; SMS-ul despre mutare și, dacă
+versiunea instalată a programului o are, SMS-ul care confirmă ora aleasă de
+pacient —
 denumirea clinicii, ziua, data și ora noii programări și telefonul
 clinicii.</p>
 <p class="cl"><b class="n">2.3.</b> Datele sesiunii de asistență la
@@ -162,7 +165,12 @@ l-a eliberat, iar ora la care pacientul este programat acum nu ajunge pe
 server. Legătura dintre cod și vizită există numai în programul
 clinicii. Pagina extinsă, dacă versiunea instalată a programului o are, arată
 și ziua și ora vizitei și, dacă clinica alege, adresa clinicii; în ziua
-vizitei pacientul poate anunța că întârzie (10, 20 sau 30 de minute).</p>
+vizitei pacientul poate anunța că întârzie (10, 20 sau 30 de minute). Dacă
+versiunea instalată a programului o are și clinica pornește ora aleasă de
+pacient, serverul primește și cel mult trei ore libere, fără medic, și
+păstrează ora aleasă, momentul alegerii și rezultatul; la linkul din
+reamintirea controlului periodic felul codului spune că este vorba de un
+control. Aceste date nu sunt criptate: serverul le poate citi.</p>
 <p class="cl"><b class="n">2.6.</b> Datele cererilor de programare. Criptate
 în telefonul pacientului, cu cheia publică a clinicii: numele și prenumele,
 telefonul, ziua și partea zilei, motivul ales din listă, dacă a mai fost la
@@ -206,7 +214,10 @@ pacienților, iar furnizorul le folosește numai pentru funcționarea serviciulu
 și pentru a arăta clinicii folosirea lui. Dacă pe un telefon cu contul
 clinicii sunt pornite notificările „SMS nelivrate”, serverul numără mesajele
 clinicii care nu au ajuns și trimite acelui telefon numai numărul lor, fără
-date ale pacienților.
+date ale pacienților. Pentru ora aleasă de pacient, dacă versiunea instalată a
+programului o are, instrucțiunea este bifa prin care clinica o pornește, iar
+pentru înscrierea ei de către program — alegerea separată a directorului
+clinicii.
 Pentru locurile eliberate instrucțiunile sunt bifa „SMS când se eliberează
 un loc (Vrea mai devreme)” din Setări › SMS, cu limitele alese acolo, și
 bifa „Vrea mai devreme” pusă de personal la programarea pacientului;
@@ -214,13 +225,15 @@ programarea o mută pe loc recepția, cu butonul „Mută”, sau programul, num
 dacă directorul clinicii a pornit „Mută automat”, după ce a citit și a
 acceptat în program textul despre riscurile mutării automate (alegerea se
 consemnează în jurnalul programului: cine, când și ediția textului).
-Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit „Mută automat” și pacientul a cerut locul prin link.
-Pentru cererile de programare instrucțiunea este „Primiți cereri de
-programare”, pornită în contul clinicii. Pentru rezervările de pe telefon și
-orele ocupate, dacă versiunea instalată a programului o are, instrucțiunea
-este conectarea telefonului de către director, în program. Pentru răspunsul
-laboratorului, dacă versiunea instalată a programului o are, instrucțiunea
-este trimiterea comenzii din program, cu codul tipărit pe fișa ei.
+Programul nu anulează nicio programare; o mută singur numai la cererea
+pacientului prin link și numai dacă directorul clinicii a pornit din program
+mutarea automată pentru acest caz. Pentru cererile de programare instrucțiunea
+este „Primiți cereri de programare”, pornită în contul clinicii. Pentru
+rezervările de pe telefon și orele ocupate, dacă versiunea instalată a
+programului o are, instrucțiunea este conectarea telefonului de către
+director, în program. Pentru răspunsul laboratorului, dacă versiunea instalată
+a programului o are, instrucțiunea este trimiterea comenzii din program, cu
+codul tipărit pe fișa ei.
 Sesiunea de asistență la distanță servește numai rezolvării problemei
 semnalate de clinică; cererea clinicii și acordul ei pentru sesiune sunt
 instrucțiunea.</p>
@@ -231,7 +244,9 @@ către operatorul SMS, după care nu se păstrează pe serverul furnizorului
 și tipul mesajului: memento, reamintirea controlului periodic, loc eliberat, mutare sau mesaj de probă,
 precum și momentul trimiterii și al stării livrării și numele expeditorului);
 codul, răspunsul și celelalte date ale linkului de răspuns — până
-la 3 zile după începutul vizitei, după care serverul le șterge automat;
+la 3 zile după începutul vizitei, iar la linkul din reamintirea controlului
+periodic, valabil 14 zile de la trimitere, până la 3 zile după expirarea lui,
+după care serverul le șterge automat;
 cererea criptată — până când programul confirmă că a preluat-o, cel mult 14
 zile, iar datele necriptate și starea ei — 30 de zile după închidere, iar ale
 unei cereri rămase deschise — cel mult 90 de zile de la primire; numărul
@@ -311,15 +326,17 @@ condiții, secțiunea 20). Cât durează oprirea, cererile pacienților ajung la
 recepție, ca fără „Mută automat”, iar locurile eliberate apar la recepție,
 fără SMS; memento-urile și SMS-ul care anunță o mutare deja făcută nu se
 opresc. În același fel furnizorul poate opri temporar primirea cererilor de
-programare; pacientul vede atunci telefonul clinicii.</p>
+programare; pacientul vede atunci telefonul clinicii. La fel poate opri, dacă
+versiunea instalată a programului o are, alegerea orei de către pacient.</p>
 
 <h2>5. Obligațiile clinicii</h2>
 <p class="cl"><b class="n">5.1.</b> Clinica informează pacienții despre
-memento-urile SMS și, dacă le folosește, despre răspunsul prin link, despre
-SMS-urile despre locurile eliberate și despre cererile de programare, dacă a
-conectat telefoane pentru rezervări (dacă versiunea instalată a programului o
-are), își informează medicii și personalul despre orele trimise pe ele,
-stabilește temeiul legal și respectă refuzul
+memento-urile SMS și, dacă le folosește, despre răspunsul prin link (dacă
+versiunea instalată a programului o are — inclusiv despre ora aleasă pe
+pagină), despre SMS-urile despre locurile eliberate și despre cererile de
+programare, dacă a conectat telefoane pentru rezervări (dacă versiunea
+instalată a programului o are), își informează medicii și personalul despre
+orele trimise pe ele, stabilește temeiul legal și respectă refuzul
 pacientului: pacientului marcat în fișă ca refuzând memento-urile programul
 nu le trimite.</p>
 <p class="cl"><b class="n">5.2.</b> Clinica răspunde de exactitatea

@@ -224,13 +224,15 @@ cea a serverului furnizorului.</p>
   <td>numărul de telefon mobil al pacientului, textul memento-ului
   (denumirea clinicii, ziua, data și ora vizitei, la alegerea clinicii
   telefonul clinicii; la reamintirea controlului periodic — doar denumirea
-  și telefonul clinicii; dacă clinica a pornit răspunsul pacientului prin
+  și telefonul clinicii și, dacă versiunea instalată a programului o are și
+  clinica alege asta, linkul; dacă clinica a pornit răspunsul pacientului prin
   link, memento-ul trimis cu o zi înainte conține și linkul), tipul
   memento-ului și identificatorul tehnic al mesajului. La fel pleacă
   SMS-ul despre un loc eliberat (denumirea clinicii, ziua, data și ora
   locului, linkul) și SMS-ul despre mutare (denumirea clinicii, ziua, data
   și ora noii programări, telefonul clinicii) — rândurile „Locurile
-  eliberate”</td>
+  eliberate”; dacă versiunea instalată a programului o are — și SMS-ul care
+  confirmă ora aleasă de pacient, cu aceleași date</td>
   <td><b>nu păstrează numărul și textul</b>; rămân doar identificatorul
   mesajului, numărul de segmente, starea livrării și tipul mesajului
   (memento, reamintirea controlului periodic, loc eliberat, mutare sau mesaj de probă), precum
@@ -271,14 +273,21 @@ cea a serverului furnizorului.</p>
   sau rusă) și momentul până la care linkul este valabil (începutul
   vizitei); denumirea clinicii, așa cum apare în SMS, și telefonul clinicii;
   la pagina extinsă, dacă versiunea instalată a programului o are, — și dacă
-  pagina arată butonul „Întârzii” și rândul „Cum ajung”; la
+  pagina arată butonul „Întârzii” și rândul „Cum ajung”; dacă versiunea
+  instalată a programului o are și clinica pornește ora aleasă de pacient —
+  cel mult trei ore libere lângă cod, fără medic, trimise din nou când se
+  schimbă, iar după înscriere rezultatul (mutată, înscrisă, ocupată); la
+  controlul periodic — și faptul că linkul este pentru control; la
   închidere — codurile închise; identitatea tehnică. Cererea nu conține
   numele pacientului, numărul lui de telefon, medicul sau serviciul</td>
   <td>codul aleatoriu (6 caractere), limba, momentul de valabilitate,
   starea codului (deschis, răspuns, închis), denumirea și telefonul
   clinicii; codul nu este legat pe server de numărul de telefon, iar
-  legătura dintre cod și pacient există numai în programul clinicii. Codul
-  și datele lui se șterg la 3 zile după începutul vizitei</td>
+  legătura dintre cod și pacient există numai în programul clinicii. Orele
+  libere și ora aleasă (dacă versiunea instalată a programului o are) nu sunt
+  criptate: serverul le poate citi. Codul
+  și datele lui se șterg la 3 zile după începutul vizitei; la linkul de
+  control, valabil 14 zile de la trimitere, — la 3 zile după expirarea lui</td>
   <td>nimeni</td>
 </tr>
 <tr>
@@ -287,17 +296,20 @@ cea a serverului furnizorului.</p>
   <td>când pacientul deschide linkul din SMS și apasă „Vin” sau „Nu pot
   veni”, iar pe pagina extinsă, dacă versiunea instalată a programului o are,
   în ziua vizitei, până la ora ei, și „Întârzii” (10, 20 sau 30 de minute);
-  până la începutul vizitei pacientul își poate schimba răspunsul</td>
+  dacă versiunea instalată a programului o are — și când alege una dintre
+  orele libere arătate; până la începutul vizitei pacientul își poate schimba răspunsul</td>
   <td>nimic din program: pagina o deschide telefonul pacientului. Ea arată
   denumirea și telefonul clinicii, fără ora vizitei și fără numele
   pacientului; pagina extinsă, dacă versiunea instalată a programului o are,
   arată și ziua și ora vizitei și, dacă clinica alege, adresa și indicațiile
   de acces din fișa clinicii, tot fără numele pacientului, medic sau serviciu;
-  deschiderea paginii nu înregistrează niciun răspuns — doar
+  dacă versiunea instalată a programului o are — arată și cel mult trei ore
+  libere; deschiderea paginii nu înregistrează niciun răspuns — doar
   apăsarea unui buton. Pagina nu folosește cookie-uri</td>
   <td>răspunsul („vin” sau „nu pot veni”, iar la pagina extinsă, dacă
   versiunea instalată a programului o are, și „întârzii”, cu numărul de
-  minute) și momentul lui, lângă cod; în
+  minute), ora aleasă, dacă versiunea instalată a programului o are,
+  și momentul lui, lângă cod; în
   jurnalul tehnic al serverului — adresa IP și tipul browserului
   telefonului (User-Agent), ca la orice pagină a serverului; pentru a opri
   încercările de ghicire a codurilor, adresa IP se ține și în memoria
@@ -321,8 +333,13 @@ cea a serverului furnizorului.</p>
   <td>nimeni. Programul leagă codul de vizită și arată răspunsul în
   fereastra vizitei („Confirmat · SMS” sau „Nu poate veni · SMS”, iar la
   pagina extinsă, dacă versiunea instalată a programului o are, și „Întârzie
-  ~20 min · SMS”).
-  Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit „Mută automat” și pacientul a cerut locul prin link.</td>
+  ~20 min · SMS”). Ora aleasă de pacient, dacă versiunea instalată a
+  programului o are, o confirmă recepția sau, dacă directorul clinicii a
+  pornit separat înscrierea automată, o înscrie programul, care îl anunță pe
+  pacient prin SMS.
+  Programul nu anulează nicio programare; o mută singur numai la cererea
+  pacientului prin link și numai dacă directorul clinicii a pornit din program
+  mutarea automată pentru acest caz.</td>
 </tr>
 <tr>
   <td><b>Locurile eliberate: codul</b> (numai în DentPilot Premium, numai
@@ -379,7 +396,9 @@ cea a serverului furnizorului.</p>
   „Mută”, sau, dacă directorul clinicii a pornit „Mută automat”, programul,
   care îl anunță pe pacient prin SMS. „Nu mai doresc oferte” scoate bifa
   „Vrea mai devreme” numai la programarea pentru care a venit SMS-ul.
-  Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit „Mută automat” și pacientul a cerut locul prin link.</td>
+  Programul nu anulează nicio programare; o mută singur numai la cererea
+  pacientului prin link și numai dacă directorul clinicii a pornit din program
+  mutarea automată pentru acest caz.</td>
 </tr>
 <tr>
   <td><b>Cererile de programare: cheia clinicii</b></td>
@@ -666,7 +685,11 @@ cea a serverului furnizorului.</p>
   Windows, la cererea și în prezența clinicii (contractul, clauza 7).</li>
   <li>Programul nu are bot Telegram și nu oferă programare online deschisă
   publicului: cererea trimisă din aplicație nu este o programare și nu ocupă
-  nicio oră, iar programările le introduce personalul clinicii; la cererea
+  nicio oră, iar programările le introduce personalul clinicii — dacă
+  versiunea instalată a programului o are și clinica o pornește, pacientul
+  care nu poate veni sau este chemat la control poate alege prin link una
+  dintre cel mult trei ore libere, iar programarea o confirmă recepția sau, la
+  alegerea directorului, programul; la cererea
   clinicii, programul le mută și singur din calendarul ei Google (Anexa 1,
   secțiunea 17). Prin linkul din SMS-ul despre un loc eliberat pacientul
   poate doar cere locul pentru programarea pe care o are deja (Anexa 1,
@@ -707,8 +730,11 @@ fără număr și text (identificatorul, tipul, momentul trimiterii, numele
 expeditorului cu care a plecat, numărul de segmente, starea livrării și
 momentul ei); pentru răspunsul pacientului prin link — codurile, limba,
 momentul de valabilitate, răspunsurile și momentul lor (la „Întârzii”, dacă
-versiunea instalată a programului o are, — și minutele), până la 3 zile după
-începutul vizitei, precum și denumirea și telefonul clinicii arătate pe
+versiunea instalată a programului o are, — și minutele), dacă versiunea
+instalată a programului o are — și orele libere, ora aleasă și rezultatul,
+până la 3 zile după
+începutul vizitei sau, la linkul de control, după expirarea lui,
+precum și denumirea și telefonul clinicii arătate pe
 pagină (la pagina extinsă — și adresa ei);
 pentru locurile eliberate — codurile, limba, ziua și ora locului,
 răspunsurile și momentul lor și rezultatul („mutat” sau „ocupat”), până la 3

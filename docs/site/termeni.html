@@ -252,13 +252,14 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     SMS, pentru numerele de telefon și textele memento-urilor furnizorul este
     persoană împuternicită, în condițiile secțiunii 16; la fel, pentru
     codurile și răspunsurile de la răspunsul pacientului prin link și de la
-    locurile eliberate, dacă clinica le folosește (secțiunile 19 și 20);
-    pentru cererile de programare, păstrate pe server criptate, astfel că
-    serverul nu poate citi datele stocate (secțiunea 22); dacă versiunea
-    instalată a programului o are, pentru rezervările de pe telefon și orele
-    ocupate, la fel de criptate (secțiunea 23); dacă versiunea instalată a
-    programului o are, pentru răspunsul laboratorului prin link, la care
-    furnizorul vede numai numărul comenzii (secțiunea 24).
+    locurile eliberate, dacă clinica le folosește (secțiunile 19 și 20), dacă
+    versiunea instalată a programului o are — inclusiv pentru ora aleasă de
+    pacient (secțiunea 25); pentru cererile de programare, păstrate pe server
+    criptate, astfel că serverul nu poate citi datele stocate (secțiunea 22);
+    dacă versiunea instalată a programului o are, pentru rezervările de pe
+    telefon și orele ocupate, la fel de criptate (secțiunea 23); dacă
+    versiunea instalată a programului o are, pentru răspunsul laboratorului
+    prin link, la care furnizorul vede numai numărul comenzii (secțiunea 24).
     Evenimentele citite
     din Google Calendar al clinicii (secțiunea 17) rămân pe calculatorul
     clinicii; furnizorul nu le primește. Dacă clinica folosește calendarele
@@ -400,7 +401,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     pacientului prin link, memento-ul trimis cu o zi înainte conține și
     linkul (secțiunea 19) — fără numele pacientului, medic, serviciu sau alte
     informații despre tratament. SMS-urile despre locurile eliberate și
-    SMS-ul care anunță o mutare sunt descrise în secțiunea 20. Clinica alege ce memento-uri se trimit: cu o zi
+    SMS-ul care anunță o mutare sunt descrise în secțiunea 20. SMS-ul care
+    confirmă ora aleasă de pacient, dacă versiunea instalată a programului o
+    are, este descris în secțiunea 25. Clinica alege ce memento-uri se trimit: cu o zi
     înainte (în ultima zi lucrătoare a clinicii dinaintea vizitei, la ora
     aleasă de clinică) și în ziua vizitei (cu 1, 2 sau 3 ore înainte).
     Dacă programarea se face după ora aleasă, memento-ul de cu o zi înainte
@@ -410,7 +413,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     apăsarea butonului „SMS” din lista Rechemări, sau, dacă clinica pornește
     trimiterea automată, programul — un număr limitat pe zi, în aceeași
     fereastră de ore; în ambele cazuri câte un singur mesaj pentru fiecare
-    termen. Textul ei conține doar denumirea și telefonul clinicii; butonul
+    termen. Textul ei conține doar denumirea și telefonul clinicii și, dacă
+    versiunea instalată a programului o are și clinica alege asta, linkul spre
+    orele libere (secțiunea 25); butonul
     și trimiterea automată se pornesc și se opresc din program (Setări ›
     SMS).
     Niciun mesaj nu pleacă înainte de ora 08:00 sau după ora 21:00. Modulul
@@ -592,8 +597,11 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     mențiune, nu o anulare, iar dacă pacientul nu poate veni, recepția îl
     sună. „Întârzii” (dacă versiunea instalată a programului o are) apare ca
     „Întârzie ~20 min · SMS”; el nu prelungește vizita și nu garantează că
-    pacientul va fi primit mai târziu.
-    Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit „Mută automat” și pacientul a cerut locul prin link. Răspunsul
+    pacientul va fi primit mai târziu. Alegerea altei ore pe pagină, dacă
+    versiunea instalată a programului o are, este descrisă în secțiunea 25.
+    Programul nu anulează nicio programare; o mută singur numai la
+    cererea pacientului prin link și numai dacă directorul clinicii a pornit
+    din program mutarea automată pentru acest caz. Răspunsul
     se înregistrează numai la apăsarea unui buton, nu la deschiderea paginii
     (aplicațiile de mesagerie pot deschide singure linkul pentru
     previzualizare). Pacientul își poate schimba răspunsul până la începutul
@@ -667,7 +675,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     clinicii (1 SMS din pachet în limba română, 2 în limba rusă); fiecare
     mutare făcută de program apare în „Mutări” din „Locuri eliberate”,
     marcată „automat”. Ceilalți pacienți care au cerut locul văd pe pagină că
-    locul a fost ocupat. Programul nu anulează nicio programare; o mută singur numai dacă directorul clinicii a pornit „Mută automat” și pacientul a cerut locul prin link.</li>
+    locul a fost ocupat. Programul nu anulează nicio programare; o mută singur numai la
+    cererea pacientului prin link și numai dacă directorul clinicii a pornit
+    din program mutarea automată pentru acest caz.</li>
     <li>„Mută automat” îl poate porni numai un utilizator cu rolul Director,
     din program (Setări › SMS), după ce citește textul afișat de program și
     bifează „Am citit și accept”; programul consemnează în jurnalul lui cine
@@ -843,6 +853,35 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     după închidere.</li>
     <li>Pentru aceste date clinica este operator, iar furnizorul — persoană
     împuternicită (Anexa 3 la contract).</li>
+  </ol>
+
+  <h2>25. Ora aleasă de pacient prin link</h2>
+  <ol>
+    <li>Această secțiune se aplică numai dacă versiunea instalată a
+    programului are funcția; până atunci ea nu face parte din ceea ce plătește
+    clinica. Funcția există numai în DentPilot™ Premium și este oprită până o
+    pornește clinica.</li>
+    <li>Pacientul care a răspuns „Nu pot veni” (secțiunea 19) sau care
+    primește reamintirea controlului periodic cu link vede pe pagină cel mult
+    trei ore libere, propuse de programul clinicii, și poate alege una.</li>
+    <li>Ora aleasă apare la recepție, care o confirmă. Dacă directorul
+    clinicii pornește separat înscrierea automată, după ce citește și acceptă
+    în program textul despre riscuri, programul o înscrie singur în jurnal.
+    Pagina spune „programat” numai după înscriere; dacă ora s-a ocupat între
+    timp, pacientul vede acest lucru și alege alta sau sună. După înscriere
+    pacientul primește un SMS de confirmare, care se consumă din pachet.</li>
+    <li>Pentru aceasta programul trimite serverului furnizorului, lângă cod,
+    cel mult trei ore libere, fără medic, iar serverul păstrează ora aleasă,
+    momentul alegerii și rezultatul. Aceste date nu sunt criptate și serverul
+    le poate citi; el nu primește numele pacientului, numărul lui de telefon,
+    medicul sau serviciul. La reamintirea controlului periodic linkul este
+    valabil 14 zile, iar felul codului spune că este vorba de un control.
+    Datele se șterg de pe server odată cu codul: la 3 zile după începutul
+    vizitei, iar la control — la 3 zile după expirarea linkului.</li>
+    <li>Linkul poate fi apăsat de altă persoană decât pacientul, care poate
+    astfel alege o oră. Pentru programări, inclusiv pentru cele înscrise de
+    program, răspunde clinica. Celelalte reguli din secțiunea 19 se aplică și
+    aici.</li>
   </ol>
 </div>
 <footer>© 2026 DentPilot™ · <a href="privacy.html">Politica de confidențialitate</a></footer>
