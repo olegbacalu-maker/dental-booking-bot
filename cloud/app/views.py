@@ -3984,8 +3984,9 @@ _CARD_CSS = """
 .kf .tg input:focus-visible{outline:2px solid var(--teal-d);outline-offset:2px}
 .kf .say{margin:10px 0 0;font-size:14px;color:var(--muted)}.kf .say.bad{color:#B91C1C}
 .kf .fr{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;margin-top:6px}.kf .full{grid-column:1/-1}
+.kf .fr input,.kf .fr select{margin-top:5px}.kf .cks input,.kf .dirs input,.kf .wkg input{accent-color:var(--teal)}
 .kf h3{font-size:14px;margin:20px 0 8px}
-.kf .cks{display:flex;flex-wrap:wrap;gap:4px 18px}.kf .cks label.chk{margin:4px 0}
+.kf .cks{display:flex;flex-wrap:wrap;gap:4px 18px}.kf .cks label.chk{margin:4px 0}.kf .cks label.chk input{margin-top:3px}
 .kf .dirs{display:grid;grid-template-columns:repeat(3,1fr);gap:0 14px}.kf .dirs label.chk{margin:5px 0}
 .kf .wkg{display:grid;grid-template-columns:96px minmax(0,1fr) minmax(0,1fr) 84px;gap:6px 10px;align-items:center;font-size:14px}
 .kf .wkg input[type=time]{padding:7px 10px;font-size:14px;min-width:0}.kf .wkg label.chk{margin:0;font-size:13.5px;color:var(--muted);align-items:center}
@@ -4008,7 +4009,7 @@ _CARD_CSS = """
 .kpv .tg2{display:flex;flex-wrap:wrap;gap:6px}.kpv .tg2 span{border:1px solid #DFE4E6;border-radius:999px;padding:3px 10px;font-size:13px}
 .kpv .ft{text-align:center;color:#6B7780;font-size:12.5px;margin:12px 6px 0}.kpv [hidden]{display:none}
 @media (max-width:900px){.kf-g{grid-template-columns:1fr}.kpv{max-width:360px;margin:0 auto;width:100%}}
-@media (max-width:560px){.kf .fr{grid-template-columns:1fr}.kf .dirs{grid-template-columns:1fr 1fr}.kf .wkg{grid-template-columns:74px minmax(0,1fr) minmax(0,1fr) 74px;gap:6px}.kf .wkg input[type=time]{padding:7px 5px;font-size:13px}}
+@media (max-width:560px){.kf .fr{grid-template-columns:1fr}.kf .dirs{grid-template-columns:1fr 1fr}.kf .wkg{grid-template-columns:74px minmax(0,1fr) minmax(0,1fr) 74px;gap:6px}.kf .wkg input[type=time]{padding:9px 6px;font-size:14px;text-align:center}.kf .wkg input::-webkit-calendar-picker-indicator{display:none}.kpv .b{font-size:13.5px;gap:5px;white-space:nowrap}}
 """
 # предпросмотр рисует один скрипт — и сохранённое, и набираемое; значения полей кладутся только textContent
 _CARD_JS = """(function(){var f=document.querySelector('form.kf'),p=document.querySelector('.kpv');if(!f||!p)return;
