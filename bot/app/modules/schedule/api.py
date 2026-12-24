@@ -188,7 +188,7 @@ async def api_add(request: Request, date_q: str = Query("", alias="date"),
         return deny
     hold = body.get("hold")
     if hold is not None:
-        if not isinstance(hold, int) or isinstance(hold, bool):
+        if not isinstance(hold, int) or isinstance(hold, bool) or not 0 < hold < 2**63:
             return msg_json(False, "bad", status=422)
         if (deny := await api_own_appt(hold)) is not None:
             return deny
@@ -211,7 +211,7 @@ async def api_add(request: Request, date_q: str = Query("", alias="date"),
     if code == "conflict" and eng.doctor_parallel(_s(body, "doctor")):
         # врач с колонкой Control: отказ называет, кто занимает, и ближайшее
         # свободное время основной колонки — окно предлагает «ca control» или его
-        info = await _busy_info(body)
+        info = await _busy_info(body, hold)
         if info:
             return msg_json(False, code, data=info, status=409,
                             text=held or busy_doctor_text(info["who"], info["from"], info["to"]))
@@ -236,14 +236,14 @@ async def _hold_in_way(body: dict, hold: int | None) -> str:
     return hold_busy_text(hold_interval(r["starts_at"], r["duration_min"])) if r else ""
 
 
-async def _busy_info(body: dict) -> dict | None:
+async def _busy_info(body: dict, hold: int | None = None) -> dict | None:
     """Кто занимает врача на присланный интервал и с какого времени свободно."""
     asked = _asked(body)
     if asked is None:
         return None
     dt, dur = asked
     dk, d = _s(body, "doctor"), dt.date()
-    rows = await db.busy_with(dk, dt, dur)
+    rows = [r for r in await db.busy_with(dk, dt, dur) if r["id"] != hold]
     if not rows:
         return None
     first = min(rows, key=lambda r: r["starts_at"])

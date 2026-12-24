@@ -311,7 +311,7 @@ def _put(s: Server, day: str, time: str, dk: str = "d2", minutes: int = 45, rez:
             "INSERT INTO appointments(patient_id, service, doctor, starts_at, source, doctor_id, duration_min, created_at, "
             "rez_id, rez_by, rez_name) VALUES(NULL, '', ?, ?, 'note', ?, ?, ?, ?, 'u1', 'Ana Probă')",
             ({"d2": "Dr. Activ Doi", "d3": "Dr. Activ Trei"}[dk], st.strftime("%Y-%m-%dT%H:%M:%SZ"), dk, minutes,
-             "2026-12-24T08:00:00Z", rez or f"rez-{day}-{time}-{dk}"))
+             "2026-01-05T08:00:00Z", rez or f"rez-{day}-{time}-{dk}"))
         con.commit()
         return cur.lastrowid
     finally:
@@ -399,10 +399,20 @@ def suite_commands(res: Result) -> None:
         res.check("час занят визитом — прежние слова", json.loads(r.body)["text"], "Intervalul este deja ocupat la acest medic")
         res.check("номер брони не числом — отказ", c.post_json(url, _body(day, "11:00", "Hc X", "022813009", hold="1")).status, 422)
 
+        res.check("номер брони вне чисел базы — отказ, не ошибка сервера",
+                  [c.post_json(url, _body(day, "11:00", "Hc X", "022813009", hold=x)).status for x in (10**30, 0, -1)],
+                  [422, 422, 422])
         r = c.post_json(url, _body(day, "11:00", "Hc Unu", "022813003", hold=aid))
         row = _row(c, day, aid)
         res.check("пациент вписан той же строкой, обычный визит", (r.msg, row["name"], row["is_note"], "hold" in row),
                   ("ok", "Hc Unu", False, False))
+        con = sqlite3.connect(str(s.dir / "dental.db"), timeout=10)
+        try:
+            made = con.execute("SELECT created_at FROM appointments WHERE id = ?", (aid,)).fetchone()[0]
+        finally:
+            con.close()
+        res.ok("время записи — вписывание, а не бронь: по нему SMS решает, поздно ли напоминать",
+               abs((datetime.now(timezone.utc) - datetime.fromisoformat(made.replace("Z", "+00:00"))).total_seconds()) < 300, made)
         pid = new_patient(c, "Hc Doi", "022813004")
         r = c.post_json(url, _body(day, "11:00", "", "", pid=pid, hold=aid))
         res.check("второй компьютер с выбранной фишей: hold_taken", (r.status, r.msg), (409, "hold_taken"))
@@ -446,6 +456,12 @@ def suite_commands(res: Result) -> None:
             f"Oră rezervată, eliberată la clinică: Dr. Activ Doi · {ro[0]} 17:00–17:45",
             f"Oră rezervată, eliberată la clinică: Dr. Activ Doi · {ro[0]} 17:00–17:45",
             f"Oră rezervată, mutată la clinică: Dr. Activ Doi · {ro[0]} 08:00–08:45 › Dr. Activ Trei · {ro[1]} 09:30–10:15"])
+        c.post_json("/api/doctors/d3/parallel", {"on": True})
+        b4 = _put(s, day, "10:00", "d3", rez="cmd-4")
+        add_appt(c, day, "11:00", "Hc Patru", "022813006", "d3")
+        r = c.post_json(url, {**_body(day, "10:00", "Hc Cinci", "022813007", hold=b4, duration="90"), "doctor": "d3"})
+        res.check("врач с Control: отказ называет визит, а не саму заполняемую бронь",
+                  (r.msg, json.loads(r.body)["data"]["who"]), ("conflict", "Hc Patru"))
         note = _note(c, day, "19:00", "Pauza")
         res.check("заметка стойки — прежние ответы", (_cmd(c, note, "status", {"to": "cancelled"}, day),
                                                      _cmd(c, note, "status", {"to": "confirmed"}, day)), ("", ""))

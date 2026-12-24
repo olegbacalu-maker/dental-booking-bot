@@ -527,12 +527,14 @@ async def _fill_hold(hold: int, pid: int, service: str, doctor: str, starts_at: 
     """Бронь становится визитом той же строкой: час ни на миг не свободен. Под _slot_lock."""
     from ..core.visits import hold_place
     try:
+        # created_at — время записи пациента, не брони: по нему SMS решает, поздно ли напоминать
         n = await _execute(
             f"""UPDATE appointments SET patient_id = ?, service = ?, doctor = ?, starts_at = ?,
-                       source = ?, doctor_id = ?, service_id = ?, duration_min = ?, room_id = ?, room = ?
+                       source = ?, doctor_id = ?, service_id = ?, duration_min = ?, room_id = ?, room = ?,
+                       created_at = ?
                  WHERE id = ? AND {_HOLD_LIVE}""",
             pid, service, doctor, _iso(starts_at), source, doctor_id, service_id, duration_min,
-            lane or None, _room_label(rooms, lane), hold)
+            lane or None, _room_label(rooms, lane), _utcnow_iso(), hold)
     except db._SQ.IntegrityError as e:
         await db._CONN.rollback()
         return "dup" if "patient_id" in str(e) else None
