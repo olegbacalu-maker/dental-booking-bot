@@ -1323,7 +1323,7 @@ MUTATIONS = [
     ("заявка сперва в базе, потом ответ", "app/core/cereri.py",
      "\nasync def _mut(link, i):\n    await link.call(wire.answer, [{'id': i, 'st': 'open'}])\n"),
     ("ключ приложения на другой компьютер", "app/core/app_loop.py",
-     ("(why := await _announce(t, key)) != wire.OK:\n        return why, FAR", "(why := await _announce(t, key, take_over=True)) != wire.OK:\n        return why, FAR")),
+     ("(why := await _announce(t, key)) != wire.OK:\n        return why, _far(why)", "(why := await _announce(t, key, take_over=True)) != wire.OK:\n        return why, _far(why)")),
     ("ключ приложения на другой компьютер", "app/core/app_loop.py",
      ("        outcome, _run[\"wait\"] = await _pass()\n", "        outcome, _run[\"wait\"] = await _pass()\n        await take_over('')\n")),
     ("ключ приложения на другой компьютер", "app/core/cereri.py",
