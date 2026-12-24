@@ -1575,9 +1575,12 @@ MUTATIONS = [
      ["test_qrsticker.suite_cabinet"], "код не выдаётся"),
     ("QR: блок скрытой клиники предлагает файлы",
      "app/views.py", """    if v["why"]:
-        return f"{head}<div class='kf'>""", """    if False:
-        return f"{head}<div class='kf'>""",
+        say = _card_say""", """    if False:
+        say = _card_say""",
      ["test_qrsticker.suite_cabinet"], "причина словами"),
+    ("QR: при выключенном показе блок молчит",
+     "app/views.py", """[1] or "<p class='say'>Codul se descarcă după ce fișa devine vizibilă.</p>\"""", "[1]",
+     ["test_qrsticker.suite_cabinet"], "показ выключен: причина словами"),
     ("QR: клинике без заявок обещают заявку",
      "app/views.py", '("cerere de programare, " if qr["takes"] else "")', '"cerere de programare, "',
      ["test_qrsticker.suite_cabinet"], "о заявке не обещано"),

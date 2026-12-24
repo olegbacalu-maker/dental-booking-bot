@@ -4167,7 +4167,8 @@ def _cont_qr(c, v: dict, qr: dict, st: str, multi: bool) -> str:
     head = (f"<div class='card'><style>{_QR_CSS}</style>{_chead('qr', 'QR-ul clinicii', sub)}"
             f"<p class='muted' style='margin:0 0 16px'>Codul rămâne același, chiar dacă schimbați numele sau adresa.</p>")
     if v["why"]:
-        return f"{head}<div class='kf'>{_card_say(v, st)[1]}</div></div>"
+        say = _card_say(v, st)[1] or "<p class='say'>Codul se descarcă după ce fișa devine vizibilă.</p>"
+        return f"{head}<div class='kf'>{say}</div></div>"
 
     def seg(name: str, title: str, items: tuple, cls: str = "") -> str:
         return (f"<fieldset{cls}><legend class='lbl'>{title}</legend><div class='seg'>"

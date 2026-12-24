@@ -186,6 +186,11 @@ def suite_cabinet(res: Result) -> None:
         back = [(303, "/cont#clinica")] * 2
         res.ok("пробный: причина вместо файлов", "În perioada de probă pregătiți fișa." in _block(c)
                and "/cont/qr." not in _block(c) and off() == back, str(off()))
+        soon = "Codul se descarcă după ce fișa devine vizibilă."
+        _paid(s, cid)
+        b = _block(c)
+        res.ok("оплачена, карточки ещё нет: сказано, когда появится код, файлов нет",
+               soon in b and "/cont/qr." not in b and off() == back, f"{off()} {b[:400]}")
         code = _visible(s, c, cid)
         b = _block(c)
         res.ok("видна: форматы, языки, обе кнопки, картинка кода", all(x in b for x in (
@@ -220,6 +225,7 @@ def suite_cabinet(res: Result) -> None:
         _sql(s, "UPDATE qr_stats SET cereri=5 WHERE month='2020-11'")
         res.ok("заявки уже были — их число видно", "<td>38</td><td>5</td>" in _block(c) and "<b>0</b>cereri după scanare" in _block(c))
         for what, sql, undo, words in (
+                ("показ выключен", "UPDATE clinic_cards SET shown=0", "UPDATE clinic_cards SET shown=1", soon),
                 ("ждёт проверки", "UPDATE clinic_cards SET review='new'", "UPDATE clinic_cards SET review='ok'",
                  "Verificăm fișa o singură dată"),
                 ("возвращена", "UPDATE clinic_cards SET review='back', review_reason='adresa'",
