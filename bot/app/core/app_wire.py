@@ -84,9 +84,16 @@ def _pack(payload: dict) -> bytes:
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
+def _cereri(raw) -> dict | None:
+    """Раздел заявок у клиники: {visible, on}; кривое поле — «сервер не сказал», а не «выключено»."""
+    if not isinstance(raw, dict) or not all(isinstance(raw.get(k), bool) for k in ("visible", "on")):
+        return None
+    return {k: raw[k] for k in ("visible", "on")}
+
+
 def call(base: str, op: str, token: str, payload: dict | None, timeout: float = TIMEOUT,
          agent: str = "DentPilot", extra: dict | None = None) -> tuple[str, dict]:
-    """Один запрос: (исход, тело). У DENIED в теле — `code` словом; тело без `ok: true` — OFFLINE."""
+    """Один запрос: (исход, тело). У DENIED в теле `code` словом и, если прислан, `cereri`; без `ok: true` — OFFLINE."""
     headers = {"Authorization": f"Bearer {token}", "Accept": "application/json", "User-Agent": agent, **(extra or {})}
     data = None
     if payload is not None:
@@ -108,7 +115,8 @@ def call(base: str, op: str, token: str, payload: dict | None, timeout: float = 
         if e.code in (401, 403) and code in ("token_missing", "token_unknown", None):
             return REFUSED, {}
         if e.code < 500 and code is not None:
-            return DENIED, {"code": word(code)}
+            cer = _cereri(body.get("cereri"))
+            return DENIED, {"code": word(code), **({"cereri": cer} if cer else {})}
         return OFFLINE, {}
     except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
         return OFFLINE, {}
@@ -173,12 +181,11 @@ def take(base: str, token: str, kid: str, kinds, **net) -> tuple[str, dict]:
             items.setdefault(good["id"], good)
     rez = body.get("rez") if isinstance(body.get("rez"), dict) else {}
     roles = rez.get("roles") if isinstance(rez.get("roles"), list) else []
-    cer = body.get("cereri") if isinstance(body.get("cereri"), dict) else None
     return OK, {"items": list(items.values()), "odd": odd, "more": body.get("more") is True,
                 "phones": _phones(body.get("phones")),
                 "rez": {"on": rez.get("on") is True, "roles": [r for r in roles[:10] if word(r) == r],
                         "max": _count(rez.get("max"))},
-                "cereri": None if cer is None else {"visible": cer.get("visible") is True, "on": cer.get("on") is True}}
+                "cereri": _cereri(body.get("cereri"))}
 
 
 def batches(answers: list[dict]) -> list[list[dict]]:

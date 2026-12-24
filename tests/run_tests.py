@@ -621,6 +621,7 @@ SUITES = [
     ("Cereri: сперва база, потом ответ; обрывы и повторы", test_cereri.suite_order),
     ("Cereri: кривая посылка соседних не держит", test_cereri.suite_bad),
     ("Cereri: ключ на другом компьютере и потеря ключа", test_cereri.suite_key),
+    ("Cereri: компьютер, который заявок ещё не принимал", test_cereri.suite_new_pc),
     ("Cereri: режим чтения и оплата", test_cereri.suite_readonly),
     ("Cereri: отметки стойки, гонки, «fals»", test_cereri.suite_marks),
     ("Cereri: запись визитом", test_cereri.suite_booking),

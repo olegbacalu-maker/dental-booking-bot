@@ -53,6 +53,7 @@ class AppStand(ts.Stand):
         self.mode, self.answer_mode, self.block_mode = "ok", "ok", "ok"
         self.cereri = {"visible": True, "on": True}
         self.key: dict = {}
+        self.elsewhere_extra: dict = {}         # сервер прежнего выпуска раздела в отказе не называет
         self.rows: dict[str, dict] = {}
         self.calls: list[tuple] = []
         self.answers: list[tuple] = []
@@ -93,9 +94,12 @@ class AppStand(ts.Stand):
     def ops(self) -> list[str]:
         return [op for op, _ in self.calls]
 
+    def elsewhere(self):
+        return 409, {"ok": False, "code": "key_elsewhere", "text": "", **self.elsewhere_extra}
+
     def op_key(self, b: dict, dev: str):
         if self.key and self.key["dev"] != dev and not b["take_over"]:
-            return 409, {"ok": False, "code": "key_elsewhere", "text": ""}
+            return self.elsewhere()
         lost = [r for r in self.rows.values() if r["st"] == "wait" and r["it"]["kid"] != b["kid"]]
         for r in lost:
             r["st"] = "unread"
@@ -104,7 +108,7 @@ class AppStand(ts.Stand):
 
     def op_take(self, b: dict, dev: str):
         if self.key and self.key["dev"] != dev:
-            return 409, {"ok": False, "code": "key_elsewhere", "text": ""}
+            return self.elsewhere()
         wait = [r["it"] for r in self.rows.values() if r["st"] == "wait"] if b["kid"] else []
         return 200, {"ok": True, "items": wait[:self.page], "more": len(wait) > self.page, "phones": self.phones,
                      "rez": {"on": False, "roles": [], "max": 0}, "cereri": self.cereri}
@@ -466,6 +470,49 @@ async def _s_key(w: World) -> None:
     w.check("ключ тот же", ((await w.loop.tick()), w.ak.read()[1].kid), ("ok", kid))
 
 
+async def _s_new_pc(w: World) -> None:
+    """Компьютер, который заявок ещё не принимал: раздел виден по отказу сервера, приём — только нажатием."""
+    other = {"kid": "k_aaaaaaaaaaaa", "pk": "x", "dev": "alt-pc", "kinds": ["cerere"]}
+    w.stand.key = dict(other)
+    await w.up()
+    look = lambda: (w.loop.status()["elsewhere"], w.loop.status()["known"], w.cereri.shown(), w.cereri.menu())  # noqa: E731
+    w.check("сервер раздела не назвал — показывать нечего", (await w.loop.tick(), look()), ("key_elsewhere", (True, False, False, None)))
+    for bad in ("da", {}, {"visible": "true", "on": True}, {"visible": True}):
+        w.stand.elsewhere_extra = {"cereri": bad}
+        await w.loop.tick()
+    w.check("кривое поле — как будто его нет", look(), (True, False, False, None))
+    w.stand.elsewhere_extra = {"cereri": {"visible": False, "on": False}}
+    await w.loop.tick()
+    w.check("раздел у клиники закрыт — не показан и здесь", look(), (True, True, False, None))
+    w.stand.elsewhere_extra = {"cereri": {"visible": True, "on": True}}
+    w.check("раздел открыт — виден и на новом компьютере", (await w.loop.tick(), look()), ("key_elsewhere", (True, True, True, 0)))
+    w.check("ключ не родился, приём не переведён", (w.key_file.exists(), w.stand.key, "key" in w.stand.ops()), (False, other, False))
+    w.stand.elsewhere_extra = {"cereri": {"visible": "нет"}}
+    await w.loop.tick()
+    w.check("кривое поле известного не стирает", look(), (True, True, True, 0))
+    w.stand.mode = "down"
+    await w.down()
+    await w.up()
+    await w.loop.tick()
+    w.check("раздел переживает перезапуск без связи", (w.loop.status()["known"], w.cereri.shown()), (True, True))
+    w.stand.mode = "ok"
+    w.check("перевод по нажатию", (await w.loop.take_over("Dir"), w.key_file.exists(), w.stand.key["dev"] != "alt-pc"),
+            ("app_here", True, True))
+    w.put(1)
+    w.check("приём пошёл сюда", (await w.loop.tick(), look(), [r[1] for r in await w.rows()]), ("ok", (False, True, True, 1), ["noua"]))
+
+    # база восстановлена из старой копии, ключ рядом цел: отказ приходит уже на объявление ключа
+    await w.db.set_meta(w.loop.META_SEEN, "")
+    await w.db._execute("DELETE FROM cereri")
+    w.stand.key = dict(other)
+    w.stand.elsewhere_extra = {"cereri": {"visible": True, "on": True}}
+    await w.down()
+    await w.up()
+    w.stand.calls.clear()
+    w.check("отказ на объявлении ключа тоже открывает раздел", (await w.loop.tick(), w.stand.ops(), look()),
+            ("key_elsewhere", ["key"], (True, True, True, 0)))
+
+
 async def _s_readonly(w: World) -> None:
     await w.ready()
     a = w.put(1)
@@ -707,7 +754,7 @@ async def _s_erase(w: World) -> None:
         store.cereri_dropped = read
 
 
-SCENES = {"old": _s_old, "first": _s_first, "order": _s_order, "bad": _s_bad, "key": _s_key, "readonly": _s_readonly,
+SCENES = {"old": _s_old, "first": _s_first, "order": _s_order, "bad": _s_bad, "key": _s_key, "new_pc": _s_new_pc, "readonly": _s_readonly,
           "marks": _s_marks, "booking": _s_booking, "list": _s_list, "erase": _s_erase}
 
 
@@ -750,8 +797,8 @@ def _scene(name: str):
 
 
 suite_old, suite_first, suite_order, suite_bad, suite_key = (_scene(n) for n in ("old", "first", "order", "bad", "key"))
-suite_readonly, suite_marks, suite_booking, suite_list, suite_erase = (
-    _scene(n) for n in ("readonly", "marks", "booking", "list", "erase"))
+suite_new_pc, suite_readonly, suite_marks, suite_booking, suite_list, suite_erase = (
+    _scene(n) for n in ("new_pc", "readonly", "marks", "booking", "list", "erase"))
 
 
 # ---------- живая программа ----------

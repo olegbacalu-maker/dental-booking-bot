@@ -103,19 +103,22 @@ async def _announce(t: tuple, key: app_key.ClinicKey, take_over: bool = False) -
         return wire.OK
     outcome, body = await _net(wire.key, t[0], t[1], key.kid, key.pk, kinds(), take_over)
     if outcome != wire.OK:
-        return _denied(outcome, body)
+        return await _denied(outcome, body)
     _run.update(told=told, elsewhere=False)
     if body["lost"]:
         await _lost_put(key.kid, body["lost"])
     return wire.OK
 
 
-def _denied(outcome: str, body: dict) -> str:
+async def _denied(outcome: str, body: dict) -> str:
     """Отказ сервера одним словом; ключ на другом компьютере запоминается для экрана."""
     code = body.get("code", "") if outcome == wire.DENIED else outcome
     if outcome == wire.DENIED:
         _run["told"] = None                 # сервер мог забыть ключ — в следующий раз объявим снова
         _run["elsewhere"] = code == ELSEWHERE
+        # удачного забора на этом компьютере могло не быть ни разу, а перевести приём директор может только из раздела
+        if code == ELSEWHERE and "cereri" in body:
+            await _seen_put(body["cereri"])
     return code
 
 
@@ -219,7 +222,7 @@ async def _pass() -> tuple[str, float]:
     for _ in range(ROUNDS):
         outcome, body = await _net(wire.take, t[0], t[1], key.kid if key else "", kinds())
         if outcome != wire.OK:
-            return _denied(outcome, body), _far(outcome)
+            return await _denied(outcome, body), _far(outcome)
         _run["elsewhere"] = False
         if body["cereri"] is not None:
             await _seen_put(body["cereri"])
