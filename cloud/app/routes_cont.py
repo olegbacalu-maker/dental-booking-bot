@@ -142,7 +142,7 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
                        "data_href": "#clinica" if mine_name else f"/cont?c={owner['id']}#clinica"}
         # вкладка «Documente»: экземпляры клиники и акты акцепта (terms.py)
         crd = catalog.view(con, cl, datetime.now(timezone.utc))
-        qr = qrsticker.view(con, cl["id"], datetime.now(timezone.utc), _takes()) if crd is not None else None
+        qr = qrsticker.view(con, cl, datetime.now(timezone.utc)) if crd is not None else None
         docs_mine = contracts.of_clinic(con, cl["id"])
         docs_fragment = contracts.terms_fragment(con, cl, q)
         modele_sms = modele.sms_on(sa)
@@ -737,11 +737,6 @@ def _card_save(request: Request, data: dict, c: str) -> Response:
     return RedirectResponse(back, status_code=303)
 
 
-def _takes() -> bool:
-    """Принимает ли клиника заявки пациентов — одно место для наклейки и кабинета; приёма заявок ещё нет."""
-    return False
-
-
 def _qr_file(request: Request, c: str, size: str = "", lang: str = "") -> Response:
     """Файл с кодом СВОЕЙ клиники: наклейка, без `size` — PNG одного кода; скрытой — назад в кабинет, там причина."""
     if not catalog.ON or (size and (size not in qrsticker.SIZES or lang not in qrsticker.LANGS)):
@@ -753,8 +748,8 @@ def _qr_file(request: Request, c: str, size: str = "", lang: str = "") -> Respon
         have = qrsticker.ready(con, cl, datetime.now(timezone.utc))
         if have is None:
             return RedirectResponse(_cont_to(con, acc, cl["id"]) + "#clinica", status_code=303)
-    crd, code = have
-    body = qrsticker.sticker(crd, code, size, lang, _takes()) if size else qrsticker.png(code)
+    crd, code, takes = have
+    body = qrsticker.sticker(crd, code, size, lang, takes) if size else qrsticker.png(code)
     return Response(body, media_type="application/pdf" if size else "image/png",
                     headers={"Content-Disposition": f'attachment; filename="{qrsticker.filename(code, size, lang)}"',
                              "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})

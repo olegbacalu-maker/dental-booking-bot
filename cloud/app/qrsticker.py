@@ -221,19 +221,19 @@ def sticker(crd: dict, code: str, size: str, lang: str, takes: bool) -> bytes:
     return d.build()
 
 
-def view(con: sqlite3.Connection, clinic_id: str, now: datetime, takes: bool) -> dict:
+def view(con: sqlite3.Connection, clinic: sqlite3.Row, now: datetime) -> dict:
     """Блок кабинета: принимает ли клиника заявки, месяц по Кишинёву и счётчики по месяцам, новые первыми."""
     rows = con.execute("SELECT month, scans, cereri FROM qr_stats WHERE clinic_id=? ORDER BY month DESC LIMIT ?",
-                       (clinic_id, MONTHS)).fetchall()
-    return {"takes": takes, "month": sms.local(now).strftime("%Y-%m"), "stats": [tuple(r) for r in rows]}
+                       (clinic["id"], MONTHS)).fetchall()
+    return {"takes": catalog.takes(con, clinic, now), "month": sms.local(now).strftime("%Y-%m"), "stats": [tuple(r) for r in rows]}
 
 
 def filename(code: str, size: str = "", lang: str = "") -> str:
     return "-".join(p for p in ("DentPilot-QR", code, size.upper(), lang) if p) + (".pdf" if size else ".png")
 
 
-def ready(con: sqlite3.Connection, clinic: sqlite3.Row, now: datetime) -> tuple[dict, str] | None:
-    """(карточка, код) для печати; None — карточка не видна пациентам: код открывал бы «недоступна»."""
+def ready(con: sqlite3.Connection, clinic: sqlite3.Row, now: datetime) -> tuple[dict, str, bool] | None:
+    """(карточка, код, принимает ли заявки) для печати; None — карточка не видна пациентам: код открывал бы «недоступна»."""
     if catalog.hidden(con, clinic, now):
         return None
-    return catalog.card(con, clinic["id"]), catalog.code(con, clinic["id"])
+    return catalog.card(con, clinic["id"]), catalog.code(con, clinic["id"]), catalog.takes(con, clinic, now)

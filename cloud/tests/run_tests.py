@@ -121,6 +121,8 @@ SUITES = [
     ("QR клиники: размер листа, слова, длинные имена", test_qrsticker.suite_sheet),
     ("QR клиники: блок кабинета, файлы, счёт сканов, скрытая карточка", test_qrsticker.suite_cabinet),
     ("QR клиники: чужая клиника, филиал, кнопка программы", test_qrsticker.suite_foreign),
+    ("QR клиники: от наклейки до страницы и счёта сканов", test_qrsticker.suite_way),
+    ("QR клиники: приём заявок — один ответ для каталога, листа и кабинета", test_qrsticker.suite_takes),
     ("QR клиники: раздел выключен — кабинет прежний, адреса 404", test_qrsticker.suite_off),
     ("Журнал словами: у каждого кода сервера есть слово и раздел", test_clinics.suite_audit_words),
     ("Сервер: выдача файла — проходит проверку движка", test_issue.suite_issue),

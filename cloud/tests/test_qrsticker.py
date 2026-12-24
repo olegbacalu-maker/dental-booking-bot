@@ -1,8 +1,11 @@
 """QR клиники (qrsticker.py): код из готовых PDF и PNG прочитан, лист в миллиметрах, кабинет, чужая клиника, выключатель."""
+import json
+import pathlib
 import re
 import struct
 import sys
 import unicodedata
+import urllib.parse
 import zlib
 from datetime import datetime, timezone
 
@@ -268,6 +271,55 @@ def suite_foreign(res: Result) -> None:
         _open(button, _link(Client(s.url), _token_of(s, branch))[1])
         res.check("вход кнопкой программы филиала: главной — отказ, своя — файл",
                   (_msg(button.get(pages[1])), button.get("/cont/qr.png").status), ("pick_clinic", 200))
+
+
+def suite_way(res: Result) -> None:
+    """От наклейки до счёта: код с листа, правило Caddy, страница, скан; адрес скана — из скрипта страницы."""
+    text = (CLOUD / "deploy" / "Caddyfile").read_text(encoding="utf-8").replace("\r\n", "\n")
+    block = text[text.index("\nv.dentpilot.md {"):]
+    rule = re.search(r"@card path_regexp card (\S+)\n\thandle @card \{\n\t\tredir (\S+) 302\n", block)
+    beacon = re.search(r'sendBeacon\("([^"]+)", new URLSearchParams\(\{ c: code \}\)',
+                       (CLOUD / "app/assets/app/pacient.js").read_text(encoding="utf-8"))
+    if not res.ok("правило Caddy и адрес скана нашлись", rule is not None and beacon is not None):
+        return
+    with _switched_on() as env, Server(env=env) as s:
+        c, anon = _enter(s, DIRECTOR), Client(s.url)
+        cid = _register(s, c)
+        _visible(s, c, cid)
+        _sql(s, "INSERT INTO clinics(id, name, created_at) VALUES('alta','Alta','2026-01-01T00:00:00Z')")
+        _sql(s, "INSERT INTO card_codes(code, clinic_id, created_at) VALUES('ABCDEF','alta','2026-01-01T00:00:00Z')")
+        for size, lang in (("a6", "ro"), ("a5", "ru")):
+            printed = urllib.parse.urlsplit(_read(_qr(_bytes(c, f"/cont/qr.pdf?f={size}&limba={lang}"))[0]))
+            hit = re.search(rule[1], printed.path)
+            to = urllib.parse.urlsplit(rule[2].replace("{re.card.1}", hit[1] if hit else "-"))
+            page = anon.get(f"{to.path}?{to.query}")
+            seen = re.search(r"data-scan='([^']*)'", page.body)
+            res.ok(f"{size} {lang}: адрес с наклейки ведёт на страницу этой клиники",
+                   (printed.netloc, to.netloc, to.query, page.status) == ("v.dentpilot.md", "cloud.dentpilot.md", "s=qr", 200)
+                   and FORM["name"] in page.body and FORM["addr_ro"] in page.body and seen is not None,
+                   f"{printed} {to} {page.status}")
+            was = re.findall(r"<b>(\d+)</b>scanări", _block(c))
+            r = anon.post(beacon[1], headers={"Origin": s.url}, c=seen[1] if seen else "")
+            res.check(f"{size} {lang}: скан прибавил один в блоке кабинета",
+                      (r.status, [int(n) + 1 for n in was]), (204, [int(n) for n in re.findall(r"<b>(\d+)</b>scanări", _block(c))]))
+        res.check("счёт — только у этой клиники", _sql(s, "SELECT clinic_id, scans FROM qr_stats"), [(cid, 2)])
+
+
+def suite_takes(res: Result) -> None:
+    """Приём заявок включён в одном месте: каталог, лист и кабинет отвечают одинаково."""
+    with _switched_on() as env:
+        for says in (False, True):
+            with pathlib.Path(env["PYTHONPATH"], "sitecustomize.py").open("a", encoding="utf-8") as f:
+                f.write(f"app.catalog.takes = lambda con, clinic, now: {says}\n")
+            with Server(env=env) as s:
+                c = _enter(s, DIRECTOR)
+                _visible(s, c, _register(s, c))
+                b = _block(c)
+                res.check(f"заявки {says}: каталог", [x["cereri"] for x in json.loads(c.get("/v1/catalog").body)["clinics"]], [says])
+                res.check(f"заявки {says}: строка о заявке на листе", _has(_bytes(c, "/cont/qr.pdf"), ASK[0]) == [], says)
+                res.check(f"заявки {says}: кабинет — обещание, предупреждение, счёт заявок",
+                          ("cerere de programare" in b, "Autocolantul se descarcă fără rândul" in b, "cereri după scanare" in b),
+                          (says, not says, says))
 
 
 def suite_off(res: Result) -> None:
