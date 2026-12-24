@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from . import config
 
 # новый шаг MIGRATIONS — только с подъёмом версии: цикл идёт до SCHEMA_VERSION и шаг за ней не исполнит
-SCHEMA_VERSION = 29
+SCHEMA_VERSION = 30
 TS = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -91,6 +91,14 @@ def _add_offer(con: sqlite3.Connection) -> None:
     for col in ("offer_sms_off", "offer_auto_off"):
         if col not in have:
             con.execute(f"ALTER TABLE sms_accounts ADD COLUMN {col} TEXT")
+
+
+def _add_cereri(con: sqlite3.Connection) -> None:
+    """Шаг 30: отметки карточки — «галочка заявок добавлена подпискам» и свой стоп-кран."""
+    have = {r[1] for r in con.execute("PRAGMA table_info(clinic_cards)")}
+    for col in ("cereri_push_at", "cereri_stop_at"):
+        if col not in have:
+            con.execute(f"ALTER TABLE clinic_cards ADD COLUMN {col} TEXT")
 
 
 MIGRATIONS = {
@@ -438,6 +446,26 @@ MIGRATIONS = {
             clinic_id TEXT NOT NULL REFERENCES clinics(id), month TEXT NOT NULL,
             scans INTEGER NOT NULL DEFAULT 0, cereri INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(clinic_id, month))""",
         _acts_from_card,
+    ],
+    # Посылки приложения (plicuri.py): сервер держит шифровку до ответа программы и состояние — имени, телефона и
+    # причины не видит. `seq` не повторяется и после чистки: по нему уведомление считает новые заявки
+    30: [
+        """CREATE TABLE IF NOT EXISTS app_keys(
+            clinic_id TEXT PRIMARY KEY REFERENCES clinics(id), kid TEXT NOT NULL, pk TEXT NOT NULL,
+            kinds TEXT NOT NULL DEFAULT '', device TEXT NOT NULL DEFAULT '', at TEXT NOT NULL)""",
+        """CREATE TABLE IF NOT EXISTS app_in(
+            seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+            clinic_id TEXT NOT NULL REFERENCES clinics(id), kind TEXT NOT NULL, v INTEGER NOT NULL DEFAULT 1,
+            kid TEXT NOT NULL, phone_id TEXT NOT NULL DEFAULT '', dev TEXT NOT NULL DEFAULT '',
+            src TEXT NOT NULL DEFAULT '', enc TEXT NOT NULL, ct TEXT NOT NULL, at TEXT NOT NULL, taken_at TEXT,
+            st TEXT NOT NULL DEFAULT 'wait', res TEXT NOT NULL DEFAULT '', a_enc TEXT NOT NULL DEFAULT '',
+            a_ct TEXT NOT NULL DEFAULT '', answered_at TEXT)""",
+        "CREATE INDEX IF NOT EXISTS ix_app_in_clinic ON app_in(clinic_id, kind, st)",
+        "CREATE INDEX IF NOT EXISTS ix_app_in_dev ON app_in(dev, at)",
+        """CREATE TABLE IF NOT EXISTS app_blocks(
+            clinic_id TEXT NOT NULL REFERENCES clinics(id), dev TEXT NOT NULL, until TEXT NOT NULL,
+            PRIMARY KEY(clinic_id, dev))""",
+        _add_cereri,
     ],
 }
 

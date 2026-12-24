@@ -11,8 +11,10 @@ from datetime import datetime
 from . import catalog, mail, plink_page, push, pwa, sms, views
 
 CSS_PATH, JS_PATH = "/app/pacient.css", "/app/pacient.js"
+CERERE_CSS, CERERE_JS, SEAL_JS = "/app/cerere.css", "/app/cerere.js", "/app/seal.js"
 ASSETS = pwa.ASSETS
-MEDIA = {CSS_PATH: "text/css; charset=utf-8", JS_PATH: "text/javascript; charset=utf-8"}
+MEDIA = {**dict.fromkeys((CSS_PATH, CERERE_CSS), "text/css; charset=utf-8"),
+         **dict.fromkeys((JS_PATH, CERERE_JS, SEAL_JS), "text/javascript; charset=utf-8")}
 HEADERS = {"Cache-Control": "no-store",
            "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
                                       "connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'self'; "
@@ -51,6 +53,11 @@ T = {
     "scanned": ("Codul QR al clinicii", "QR-код клиники"),
     "open_now": ("Deschis acum · până la {ora}", "Открыто сейчас · до {ora}"),
     "shut_now": ("Închis acum · se deschide {zi} la {ora}", "Сейчас закрыто · откроется {zi} в {ora}"),
+    "ask": ("Cere o programare", "Оставить заявку"),
+    "ask_t": ("Clinica vă sună și stabilește ora.", "Клиника позвонит и назначит время."),
+    "ask_shut": ("Închis acum — lăsați o cerere, vă sunăm", "Сейчас закрыто — оставьте заявку, мы позвоним"),
+    "ask_shut_t": ("Alegeți ziua și partea zilei. Clinica vă sună în programul de lucru.",
+                   "Выберите день и время дня. Клиника позвонит в часы работы."),
     "phone_only": ("Pentru programare, sunați la clinică.", "Чтобы записаться, позвоните в клинику."),
     "call": ("Sună", "Позвонить"),
     "call_at": ("Sună de la {ora}", "Звонки с {ora}"),
@@ -88,8 +95,8 @@ def both(ro: str, ru: str) -> str:
     return f"<span class='ro'>{ro}</span><span class='ru' lang='ru'>{ru}</span>"
 
 
-def say(key: str, ro: dict | None = None, ru: dict | None = None) -> str:
-    a, b = (t.replace(" {ora}", "\u00a0{ora}") for t in T[key])      # час не отрывается от «la» и «в» на узком экране
+def say(key: str, ro: dict | None = None, ru: dict | None = None, words: dict = T) -> str:
+    a, b = (t.replace(" {ora}", "\u00a0{ora}") for t in words[key])      # час не отрывается от «la» и «в» на узком экране
     return both(esc(a.format(**(ro or {}))), esc(b.format(**(ru or ro or {}))))
 
 
@@ -112,15 +119,19 @@ def asset(path: str) -> bytes:
     return (ASSETS / path.rsplit("/", 1)[1]).read_bytes()
 
 
-def _page(title: str, title_ru: str, bar: str, inner: str, tab: str = "", data: str = "") -> str:
+def asset_url(path: str) -> str:
+    return f"{path}?v={version(path)}"
+
+
+def _page(title: str, title_ru: str, bar: str, inner: str, tab: str = "", data: str = "", head: str = "") -> str:
     tabs = "".join(f"<a href='{href}'{' class=on' if key == tab else ''}><i>{views._ic(icon, 22)}</i>{say(word)}</a>"
                    for key, href, icon, word in (("find", "/app/clinici", "search", "find"),
                                                  ("more", "/app", "dots", "more")))
     return ("<!doctype html><html lang='ro'><head><meta charset='utf-8'>"
             "<meta name='viewport' content='width=device-width,initial-scale=1'>"
             f"<title data-ru='{esc(title_ru)}'>{esc(title)}</title>{views.PWA_HEAD}"
-            f"<link rel='stylesheet' href='{CSS_PATH}?v={version(CSS_PATH)}'>"
-            f"<script src='{JS_PATH}?v={version(JS_PATH)}'></script></head><body{data}><span id='ru'></span>"
+            f"<link rel='stylesheet' href='{asset_url(CSS_PATH)}'>"
+            f"<script src='{asset_url(JS_PATH)}'></script>{head}</head><body{data}><span id='ru'></span>"
             f"<header class='bar'>{bar}<span class='grow'></span><nav class='lang'>"
             "<a href='#ro' data-lang='ro' lang='ro'>RO</a><a href='#ru' data-lang='ru' lang='ru'>RU</a></nav></header>"
             f"<main class='pg'>{inner}</main><nav class='tabs'>{tabs}</nav></body></html>")
@@ -237,6 +248,19 @@ def _sec(icon: str, head: str, inner: str) -> str:
     return f"<section class='card sec'><h2>{views._ic(icon, 20)}{say(head)}</h2>{inner}</section>"
 
 
+def _ask(crd: dict, now: datetime, scanned: bool) -> tuple[str, str]:
+    """Кнопка заявки: (в шапке клиники, отдельным блоком); закрытая сейчас клиника зовёт оставить заявку блоком."""
+    if not crd["cereri"]:
+        return f"<p class='hint'>{say('phone_only')}</p>{_buttons(crd, now, True)}", ""
+    btn = (f"<a class='btn yes ask' href='/app/cerere/{esc(crd['code'])}{'?s=qr' if scanned else ''}'>"
+           f"{views._ic('message', 21)}{say('ask')}</a>")
+    got = catalog.opening(crd["hours"], now)
+    if got is None or got[0]:
+        return f"{btn}<p class='hint'>{say('ask_t')}</p>{_buttons(crd, now, True)}", ""
+    return "", (f"<section class='card shut'><h2>{views._ic('clock', 21)}<span>{say('ask_shut')}</span></h2>"
+                f"<p>{say('ask_shut_t')}</p>{btn}{_buttons(crd, now, True)}</section>")
+
+
 def _week(hours: list, now: datetime) -> str:
     """Часы недели; помечен сегодняшний день, а когда ждать до завтра — завтрашний."""
     if not any(hours):
@@ -258,15 +282,17 @@ def _week(hours: list, now: datetime) -> str:
 def clinic(crd: dict, now: datetime, scanned: bool) -> str:
     """Страница клиники; `scanned` — короткий вид после наклейки, он же сообщает о скане."""
     name, city = crd["name"], crd["city"]
+    ask, block = _ask(crd, now, scanned)
     place = _near(crd) if scanned else esc(", ".join(x for x in (crd["sector"], city) if x))
     head = (f"<section class='card hero'><span class='ava' aria-hidden='true'>{esc(initials(name))}</span><h1>{esc(name)}</h1>"
             f"<p class='ad'>{place}</p><p class='pd'>{views._ic('shield', 17)}{say('partner')}</p>"
-            f"{_status(crd, now, True)}<p class='hint'>{say('phone_only')}</p>{_buttons(crd, now, True)}</section>")
+            f"{_status(crd, now, True)}{ask}</section>{block}")
     foot = f"<p class='foot'>{say('data', {'data': mail.ro_date(crd['edited_at'])})}</p>"
     week = _week(crd["hours"], now)
+    css = f"<link rel='stylesheet' href='{asset_url(CERERE_CSS)}'>" if crd["cereri"] else ""
     if scanned:
         return _page(name, name, _logo(), f"<p class='scan'>{_QR}{say('scanned')}</p>{head}{week}{foot}",
-                     "find", f" data-scan='{esc(crd['code'])}'")
+                     "find", f" data-scan='{esc(crd['code'])}'", css)
     way = f"<p class='dir'>{esc(crd['way'])}</p>" if crd["way"] else ""
     body = _sec("pin", "addr", f"<p class='adr'>{_addr(crd, '{addr}, ' + city)}</p>{way}<a class='btn sm' "
                                f"href='{esc(catalog.map_url(crd))}' target='_blank' rel='noopener noreferrer'>"
@@ -277,7 +303,7 @@ def clinic(crd: dict, now: datetime, scanned: bool) -> str:
     if crd["langs"]:
         body += _sec("globe", "langs", f"<p>{' · '.join(catalog.LANGS[k] for k in crd['langs'])}</p>")
     body += _sec("call", "phone", f"<p class='adr'><a href='{esc(catalog.tel(crd['phone']))}'>{esc(crd['phone'])}</a></p>")
-    return _page(name, name, _logo(), head + body + foot, "find")
+    return _page(name, name, _logo(), head + body + foot, "find", head=css)
 
 
 def gone() -> str:

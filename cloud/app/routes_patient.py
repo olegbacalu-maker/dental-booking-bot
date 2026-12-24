@@ -1,4 +1,4 @@
-"""Адреса для пациента без входа: `/app`, каталог, `/c/<код>`, `/v1/catalog`, счёт сканов; закрыты, пока `catalog.ON` выключен."""
+"""Адреса для пациента без входа: `/app`, каталог, `/c/<код>`, заявка, `/v1/catalog`, счёт сканов; закрыты, пока `catalog.ON` выключен."""
 from __future__ import annotations
 
 import sqlite3
@@ -6,9 +6,10 @@ import time
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import auth, catalog, catalog_page, contlink, db, plink_page, pwa, trial, web
+from . import auth, catalog, catalog_page, cereri, cereri_page, contlink, db, plicuri, plink_page, pwa, trial, web
 
 SCANS_PER_HOUR = 30
 
@@ -91,8 +92,52 @@ def scan(request: Request, c: str = Form("")) -> Response:
     return Response(status_code=204)
 
 
+@router.get("/app/cerere/{code}", response_class=HTMLResponse)
+def cerere(code: str, s: str = "") -> Response:
+    now = _now()
+    with db.connect() as con:
+        crd = catalog.by_code(con, code, now)
+        to = cereri.target(con, code, now) if crd else None
+    page = (cereri_page.page(crd, to, cereri.mark(crd["code"], now), s if s in cereri.SRC else "", now) if crd
+            else catalog_page.gone())
+    return HTMLResponse(page, headers=catalog_page.HEADERS)
+
+
+def _json(got: tuple[int, dict]) -> Response:
+    return JSONResponse(got[1], status_code=got[0], headers={"Cache-Control": "no-store"})
+
+
+@router.post("/app/api/cerere")
+async def cerere_send(request: Request) -> Response:
+    """{clinica, dev, form, id, kid, enc, ct, src} → {st} или код отказа: слова к нему есть у страницы."""
+    if not auth.same_origin_post(request):
+        return _json(cereri.refuse("unknown"))
+    raw = await plicuri.read(request, cereri.BODY_MAX)
+    if raw is None:
+        return _json(cereri.refuse("too_big"))
+    return _json(await run_in_threadpool(_cerere_put, plicuri.body_of(raw), web.ip(request)))
+
+
+def _cerere_put(body: dict | None, ip: str) -> tuple[int, dict]:
+    now = _now().replace(microsecond=0)
+    no = cereri.early(body, ip, now)
+    if no is not None:
+        return no
+    with db.connect(immediate=True) as con:
+        return cereri.submit(con, body, ip, now)
+
+
+@router.get("/app/api/cerere/{id}")
+def cerere_state(id: str) -> Response:
+    with db.connect() as con:
+        return _json(cereri.state(con, id, _now()))
+
+
 @router.get(catalog_page.CSS_PATH)
 @router.get(catalog_page.JS_PATH)
+@router.get(catalog_page.CERERE_CSS)
+@router.get(catalog_page.CERERE_JS)
+@router.get(catalog_page.SEAL_JS)
 def static(request: Request) -> Response:
     """Адрес несёт отпечаток файла (`?v=`): правка меняет адрес, прежний можно хранить."""
     path = request.url.path

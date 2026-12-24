@@ -397,7 +397,7 @@ RENOUNCED_TAG = "<span class='tag mute' title='письма и уведомле�
 
 def clinics_page(rows: list, user: str, msg: str = "", requests: list = (), state: str = "",
                  pending: int = 0, names: int = 0, archived: list = (), lives: dict | None = None,
-                 cards: list = ()) -> str:
+                 cards: list = (), cereri: dict | None = None) -> str:
     """Клиники, заявки, архив [(клиника, что не даёт удалить, до какой даты работает программа)]; `lives` — то же «до»."""
     lives = lives or {}
     now = datetime.now(timezone.utc)
@@ -440,7 +440,7 @@ def clinics_page(rows: list, user: str, msg: str = "", requests: list = (), stat
     body = _tabbed([("list", f"Клиники <span class='c'>{len(rows)}</span>", table, 0),
                     ("requests", "Заявки на пробный", reqs, len(requests)),
                     ("archive", f"Архив <span class='c'>{len(archived)}</span>", _archive_pane(archived), 0)])
-    return page("Клиники", _cards_waiting(cards) + body, user, msg, pending=pending, active="clinics", names=names,
+    return page("Клиники", _cards_waiting(cards) + body + _cereri_board(cereri), user, msg, pending=pending, active="clinics", names=names,
                 lead="Клиники, их файлы лицензии и заявки на пробный период.")
 
 
@@ -1331,6 +1331,10 @@ AUDIT_RU = {
     # карточка клиники в каталоге (catalog.py)
     "card_saved": ("карточка каталога сохранена", "cab"), "card_approved": ("карточка каталога одобрена", "adm"),
     "card_returned": ("карточка каталога возвращена", "adm"), "card_removed": ("карточка каталога снята с показа", "adm"),
+    # заявки пациентов (cereri.py)
+    "cereri_on": ("заявки пациентов включены", "cab"), "cereri_off": ("заявки пациентов выключены", "cab"),
+    "cereri_stop": ("стоп-кран заявок: остановлено", "adm"), "cereri_start": ("стоп-кран заявок: включено", "adm"),
+    "app_key": ("ключ заявок сменил компьютер", "prog"),
     # документы поставщика в кабинете (contracts.py)
     "doc_signed": ("экземпляр документа, подписанный клиникой", "lic"),
 }
@@ -1367,6 +1371,10 @@ def _todo_li(what: str, act: str = "") -> str:
 
 CARD_WHY_RU = {"archived": "в архиве", "revoked": "лицензия отозвана", "trial": "пробный период",
                "license": "режим чтения", "off": "выключена клиникой"}
+
+
+CERERI_SILENT_DAYS = 2      # выходные: программа, выключенная на сутки, — ещё не тревога
+CERERI_MOVES = 2            # один переезд за неделю — новый компьютер, два — спор двух программ
 
 
 def _card_wait_li(name: str, act: str) -> str:
@@ -1434,7 +1442,52 @@ def _catalog_pane(c, v: dict, st: str) -> str:
     link = (f"<a href='{esc(catalog.map_url(crd))}' target='_blank' rel='noopener noreferrer'>Google Maps</a>"
             if crd["addr_ro"] else "")
     return (f"<div class='card'>{_chead('search', 'Каталог', link, tag)}<div class='kv'>{rows}</div>"
-            + (f"<div class='acts' style='margin:16px 0 0'>{acts}</div>" if acts else "") + "</div>")
+            + (f"<div class='acts' style='margin:16px 0 0'>{acts}</div>" if acts else "") + "</div>"
+            + _cereri_block(c["id"], v["cereri"]))
+
+
+def _cereri_stop_row(at: str | None, cid: str = "", common: str | None = None) -> str:
+    """Стоп-кран заявок: состояние и кнопка; `common` — общий кран, если строка в карточке клиники."""
+    state = "работает"
+    if at:
+        since = sms.local(datetime.strptime(at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc))
+        state = f"<span class='tag bad'>остановлено</span> <span class='muted'>с {since:%d.%m, %H:%M}</span>"
+    if common:
+        state = (f"<span class='tag bad'>остановлено для всех клиник</span> <a href='/admin'>Клиники</a> "
+                 f"<span class='muted'>· своё: {'остановлено' if at else 'работает'}</span>")
+    own = f"<input type='hidden' name='cid' value='{esc(cid)}'>" if cid else ""
+    return (f"<tr data-stop='cereri'><td>Стоп-кран заявок</td><td><div class='actions'>{state}"
+            f"<form method='post' action='/admin/cereri'>{own}<input type='hidden' name='action' "
+            f"value='{'start' if at else 'stop'}'><button>{'Включить' if at else 'Остановить'}</button></form></div></td></tr>")
+
+
+def _cereri_block(cid: str, v: dict) -> str:
+    """Заявки клиники в админке: только числа, тревоги и стоп-кран."""
+    n = (v["nums"] or [{"today": 0, "month": 0, "waits": 0, "days": 0}])[0]
+    warn = ""
+    if n["waits"] and n["days"] >= CERERI_SILENT_DAYS:
+        warn += f"<p class='warnbox'>Заявки ждут {n['days']} дней: программа клиники не выходит на связь</p>"
+    if v["moves"] >= CERERI_MOVES:
+        warn += "<p class='warnbox'>Ключ заявок меняет компьютер — похоже на две программы или две учётки Windows</p>"
+    tag = "<span class='tag ok'>включены</span>" if v["on"] else "<span class='tag mute'>выключены</span>"
+    if v["on"] and not v["key"]:
+        tag += " <span class='tag warn'>ключа программы нет</span>"
+    return (f"<div class='card{' alert' if v['own'] or v['common'] else ''}'>{_chead('inbox', 'Заявки', '', tag)}{warn}"
+            f"<p>Заявки: сегодня {n['today']}, за 30 дней {n['month']}, ждут программу {n['waits']}</p>"
+            f"<table class='set'>{_cereri_stop_row(v['own'], cid, v['common'])}</table></div>")
+
+
+def _cereri_board(b: dict | None) -> str:
+    """Список клиник: общий стоп-кран заявок и числа по клиникам; раздел закрыт — ничего."""
+    if b is None:
+        return ""
+    trs = "".join(f"<tr><td><a href='/admin/clinics/{esc(r['clinic_id'])}#catalog'>{esc(r['name'])}</a></td>"
+                  f"<td>{r['today']}</td><td>{r['month']}</td><td>{r['waits']}</td></tr>" for r in b["rows"])
+    table = (f"<table><tr><th>Клиника</th><th>Сегодня</th><th>За 30 дней</th><th>Ждут программу</th></tr>{trs}</table>"
+             if trs else "")
+    head = _chead("inbox", "Стоп-кран заявок — все клиники", "У клиники в кабинете: «oprite temporar de DentPilot»")
+    return (f"<div class='card{' alert' if b['stop'] else ''}'>{head}"
+            f"<table class='set'>{_cereri_stop_row(b['stop'])}</table>{table}</div>")
 
 
 def _clinic_todo(c, sub, st: str, issues: list, payments: list, smsinfo: dict | None, now: datetime,
@@ -1962,6 +2015,9 @@ CONT_MSG = {
     "card_phone": "Verificați telefonul pentru pacienți: numai cifre, spații și semnul +.",
     "card_terms": "Pentru afișare bifați „Am citit și accept Termenii și condițiile”.",
     "card_hours": "Verificați programul: ora de închidere trebuie să fie după ora de deschidere.",
+    "cereri_on": "Primiți cereri de programare. Verificați că recepția vede „Cereri” în program. Telefoanele cu "
+                 "notificări pornite vor anunța și cererile noi.",
+    "cereri_off": "Nu mai primiți cereri noi. Cele deja trimise ajung în program.",
     "idno_taken": "Acest IDNO este deja înregistrat la altă clinică — scrieți-ne.",
     "note_created": "Nota de plată a fost creată: datele pentru plată sunt mai jos și pe e-mail.",
     "note_exists": "Aveți deja o notă de plată în așteptare — datele pentru plată sunt mai jos.",
@@ -2072,7 +2128,7 @@ CONT_MSG = {
 # вкладка «Abonament și plăți» отозванной клиники: ни формы ноты, ни карты (revoke.py)
 _CONT_REVOKED_PAY = ("<p class='lic' style='margin:0'>Licența clinicii a fost retrasă de DentPilot — plata abonamentului "
                      f"nu este disponibilă. Pentru detalii scrieți-ne la {esc(config.SUPPORT_EMAIL)}.</p>")
-_CONT_OK = {"logged_out", "phone_off", "access_removed", "push_on", "push_off", "push_saved", "push_test", "registered_issued", "registered_requested", "saved", "card_saved", "note_created", "note_exists",
+_CONT_OK = {"logged_out", "phone_off", "access_removed", "push_on", "push_off", "push_saved", "push_test", "registered_issued", "registered_requested", "saved", "card_saved", "cereri_on", "cereri_off", "note_created", "note_exists",
             "note_replaced", "card_paid", "clinic_added", "clinic_added_wait", "group_created",
             "group_replaced", "group_cancelled",
             "linked", "sms_requested", "sms_requested_data", "sms_paper_ok", "sms_paper_pay", "doc_ok", "sms_note_created", "sms_note_exists",
@@ -3565,6 +3621,9 @@ PWA_T = {
     "dlg_own": "Deconectați acest telefon? Contul se închide aici, iar notificările nu mai vin. Pentru a reveni — "
                "intrați din nou.",
     "dlg_no": "Renunță",
+    "off_app": ("Nu aveți conexiune la internet. Verificați conexiunea și încercați din nou.",
+                "Нет подключения к интернету. Проверьте связь и попробуйте ещё раз."),
+    "off_app_btn": ("Încearcă din nou", "Повторить"),
     "off_title": "Fără internet",
     "off_text": "Contul clinicii se deschide doar cu internet: nota de plată și termenul licenței trebuie să fie la zi. "
                 "Verificați conexiunea și încercați din nou.",
@@ -3712,7 +3771,7 @@ def _pwa_notif(p: dict, q: str) -> str:
     back = f"/cont{q}{'&' if q else '?'}msg="
     groups = ""
     for g in push.CHOICES:
-        if g.sms and not p["sms"]:
+        if (g.sms and not p["sms"]) or (g.app and not catalog.ON):
             continue
         rows = "".join(f"<label class='chk'><input type='checkbox' name='ev' value='{c.key}'"
                        f"{' checked' if c.key in p['events'] else ''}><input type='hidden' name='shown' value='{c.key}'>"
@@ -3757,6 +3816,13 @@ def _pwa_dialog() -> str:
             f"<button type='button' data-dlg-close>{PWA_T['dlg_no']}</button></div></div></div>")
 
 
+_OFF_JS = """(function(){if(!/^\\/app(\\/|$)/.test(location.pathname))return;var l='ro';
+try{if(location.hash==='#ru'||localStorage.getItem('dp-lang')==='ru')l='ru'}catch(e){}
+document.documentElement.lang=l;var s=document.querySelector('.top .sub'),f=document.querySelector('.foot'),
+b=document.querySelector('.top .logo');if(s)s.hidden=true;if(f)f.hidden=true;if(b)b.href='/app';
+[].forEach.call(document.querySelectorAll('[data-off]'),function(x){x.hidden=x.getAttribute('data-off')!==l})})()"""
+
+
 def offline_page() -> str:
     """«Fără internet» — её отдаёт `sw.js`, когда сети нет; единственная страница в кэше телефона."""
     inner = (f"<div class='card narrow' style='text-align:center;padding:34px 24px'>"
@@ -3766,7 +3832,15 @@ def offline_page() -> str:
              f"<p style='margin:0 0 18px;font-size:15px;line-height:1.55'>{PWA_T['off_text']}</p>"
              f"<p style='margin:0'><button class='primary' onclick='location.reload()'>{PWA_T['off_btn']}</button></p>"
              f"<p class='muted' style='margin:14px 0 0;font-size:13px'>{PWA_T['off_small']}</p></div>")
-    return _cont_shell(PWA_T["off_title"], inner, plain=True)
+    if not catalog.ON:
+        return _cont_shell(PWA_T["off_title"], inner, plain=True)
+    # страница в кэше одна на кабинет и страницы пациента: чьи слова показать, видно только по адресу
+    own = "".join(f"<div class='card narrow' lang='{lang}' data-off='{lang}' hidden style='text-align:center;padding:34px 24px'>"
+                  f"<div style='color:var(--teal-d);margin:0 0 14px'>{_ic('wifi-off', 40)}</div>"
+                  f"<p style='margin:0 0 18px;font-size:16px;line-height:1.55'>{esc(text)}</p><p style='margin:0'>"
+                  f"<button class='primary' onclick='location.reload()'>{esc(btn)}</button></p></div>"
+                  for lang, text, btn in zip(("ro", "ru"), PWA_T["off_app"], PWA_T["off_app_btn"], strict=True))
+    return _cont_shell(PWA_T["off_title"], f"<div data-off='cont'>{inner}</div>{own}<script>{_OFF_JS}</script>", plain=True)
 
 
 def _cpick(cab: list, cur: str, now: datetime) -> str:
@@ -4014,6 +4088,7 @@ _CARD_CSS = """
 @media (max-width:900px){.kf-g{grid-template-columns:1fr}.kpv{max-width:360px;margin:0 auto;width:100%}}
 @media (max-width:560px){.kf .fr{grid-template-columns:1fr}.kf .dirs{grid-template-columns:1fr 1fr}.kf .wkg{grid-template-columns:74px minmax(0,1fr) minmax(0,1fr) 74px;gap:6px}.kf .wkg input[type=time]{padding:9px 6px;font-size:14px;text-align:center}.kf .wkg input::-webkit-calendar-picker-indicator{display:none}.kpv .b{font-size:13.5px;gap:5px;white-space:nowrap}}
 """
+CERERI_FROM = "2.34.0"      # с какой версии программа забирает заявки
 # предпросмотр рисует один скрипт — и сохранённое, и набираемое; значения полей кладутся только textContent
 _CARD_JS = """(function(){var f=document.querySelector('form.kf'),p=document.querySelector('.kpv');if(!f||!p)return;
 var T=JSON.parse(p.getAttribute('data-t')),E=f.elements,A=[].slice;
@@ -4044,6 +4119,7 @@ var h=week(),known=h.some(Boolean),c=clock(),q=h[c.d],open=q&&q[0]<=c.t&&c.t<q[1
 if(open)say=T.open.replace('{ora}',q[1]);
 else if(known)for(var j=0;j<8;j++){var i=(c.d+j)%7,r=h[i];if(r&&(j||c.t<r[0])){from=r[0];
 say=T.shut.replace('{zi}',j?j===1?T.tomorrow:T.days[i]:T.today).replace('{ora}',r[0]);break}}
+el('cere').hidden=!E.cereri.checked;el('sun').hidden=E.cereri.checked;
 put('op',say);el('op').classList.toggle('off',!open);
 el('callt').textContent=from?T.callat.replace('{ora}',from):T.call;
 A.call(el('week').children).forEach(function(x,i){x.classList.toggle('td',i===c.d);
@@ -4080,6 +4156,21 @@ def _card_say(v: dict, st: str) -> tuple[str, str]:
             "".join(f"<p class='say {cls}'>{t}</p>" for cls, t in say))
 
 
+def _cereri_toggle(v: dict) -> str:
+    """«Primiți cereri de programare» и строка о том, почему кнопки на карточке пока нет."""
+    note = ""
+    if v["on"] and (v["common"] or v["own"]):
+        note = "Cererile sunt oprite temporar de DentPilot. Pacienții văd telefonul clinicii."
+    elif v["on"] and not v["key"]:
+        note = (f"Butonul apare după ce programul clinicii se actualizează la versiunea {CERERI_FROM} și se conectează "
+                "la internet.")
+    return (f"<label class='tg' style='margin-top:12px'><span class='t'>Primiți cereri de programare</span>"
+            f"<input type='checkbox' role='switch' name='cereri' value='1'{' checked' if v['on'] else ''}></label>"
+            f"<input type='hidden' name='cereri_seen' value='1'>"
+            f"<p class='say'>Butonul „Cere o programare” apare pe fișă. Cererile vin criptate în program, la „Cereri”.</p>"
+            + (f"<p class='say bad'>{note}</p>" if note else ""))
+
+
 def _cont_card(c, v: dict, st: str, q: str) -> str:
     """Вкладка «Clinica»: карточка клиники для пациентов — поля, состояние и предпросмотр телефона."""
     crd = v["card"] or {"name": c["name"][:catalog.NAME_MAX], "city": "", "sector": "", "way": "", "phone": "",
@@ -4107,6 +4198,7 @@ def _cont_card(c, v: dict, st: str, q: str) -> str:
     form = (f"<form class='kf' method='post' action='/cont/fisa{q}'>"
             f"<label class='tg'><span class='t'>Afișează clinica în aplicație<span class='st'>{tags}</span></span>"
             f"<input type='checkbox' role='switch' name='shown' value='1'{' checked' if crd['shown'] else ''}></label>{say}{_terms_box() if v['terms'] else ''}"
+            f"{_cereri_toggle(v['cereri'])}"
             f"<div class='fr'>{field('name', catalog.NAME_MAX, cls=' class=full')}"
             f"<div><label>{CARD_LABELS['city']}<select name='city'><option value=''></option>{cities}</select></label></div>"
             f"{field('sector', catalog.SECTOR_MAX)}{field('addr_ro', catalog.ADDR_MAX)}"
@@ -4209,7 +4301,9 @@ def _card_preview(crd: dict) -> str:
     return (f"<div class='kpv' data-t='{esc(json.dumps(words, ensure_ascii=False))}'><h3>Așa o văd pacienții</h3><div class='ph' tabindex='0'>"
             f"<div class='c h'><div class='av' data-k='av'></div><div class='nm' data-k='nm'></div>"
             f"<div class='sm' data-k='place'></div><span class='pd'>Partener DentPilot</span><div class='op' data-k='op'></div>"
-            f"<p class='sm' style='margin:12px 0 0'>Pentru programare, sunați la clinică.</p>"
+            f"<p class='sm' style='margin:12px 0 0' data-k='sun'>Pentru programare, sunați la clinică.</p>"
+            f"<div data-k='cere' hidden><span class='b' style='margin-top:12px;background:var(--teal-d);color:#fff'>"
+            f"{_ic('message')}Cere o programare</span><p class='sm' style='margin:8px 0 0'>Clinica vă sună și stabilește ora.</p></div>"
             f"<div class='b2' data-k='b2'><span class='b' data-k='call'>{_ic('call')}<span data-k='callt'></span></span>"
             f"<span class='b' data-k='go'>{_ic('pin')}Cum ajung</span></div></div>"
             + sec("addr", "pin", "Adresa", f"<div class='big' data-k='addr'></div><div class='sm' data-k='way'></div>"

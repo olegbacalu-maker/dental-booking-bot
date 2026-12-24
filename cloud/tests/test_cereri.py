@@ -1,0 +1,753 @@
+"""Заявки пациентов в облаке: провод `/v1/app/*`, форма и состояние, пределы, сроки, уведомление, кабинет, стоп-кран."""
+import base64
+import json
+import logging
+import re
+import sqlite3
+import sys
+from datetime import datetime, timedelta, timezone
+
+from harness import CLOUD, ROOT, Client, Result, Server, load_by_path
+
+sys.path.insert(0, str(CLOUD))
+from app import catalog, catalog_page, cereri, cereri_page, db, jobs, logmask, plicuri, push, views  # noqa: E402
+from test_branches import DIRECTOR, _enter, _register, _sql  # noqa: E402
+from test_catalog import FORM, HOURS, NOW, _clinic, _fields, _mem, _msg, _row, _switched_on  # noqa: E402
+from test_patient import _Tree, _dump, _loose, _node, _on, _put, _text  # noqa: E402
+
+WIRE = json.loads((ROOT / "tests" / "fixtures" / "app_wire.json").read_text(encoding="utf-8"))
+K1, K2 = WIRE["keys"]["clinic"], WIRE["keys"]["clinic2"]
+ENC = K2["pk"]                  # любая точка кривой годится как эфемерный ключ
+CT = base64.urlsafe_b64encode(b"\x07" * 528).rstrip(b"=").decode()
+PC1, PC2 = "a" * 32, "b" * 32
+IP = "203.0.113.7"
+TRACE = ("Ana Exemplu", "+37300000081", "durere")
+KINDS = ["cerere", "rezervare"]
+
+
+def _id(n: int) -> str:
+    return f"{n:022d}"
+
+
+def _ready(con, cid: str = "c1", key: dict = K1, on: int = 1):
+    """Клиника, которая принимает заявки: карточка одобрена, приём включён, ключ объявлен → код."""
+    _clinic(con, cid, days=400)
+    catalog.save(con, cid, _fields(), True, "a@x.md")
+    con.execute("UPDATE clinic_cards SET review='ok', cereri_on=? WHERE clinic_id=?", (on, cid))
+    if key:
+        plicuri.put_key(con, _row(con, cid), PC1, {"kid": key["kid"], "pk": key["pk"], "kinds": KINDS}, NOW)
+    return catalog.code(con, cid)
+
+
+def _body(code: str, n: int = 1, by: int = 1, **over) -> dict:
+    return {"clinica": code, "dev": _id(by), "form": cereri.mark(code, NOW), "id": _id(n), "kid": K1["kid"], "enc": ENC,
+            "ct": CT, "src": "app", **over}
+
+
+def _fresh() -> None:
+    cereri._sent.clear()
+    cereri._tries.clear()
+
+
+def _send(con, body: dict, now=NOW, ip: str = IP) -> tuple:
+    http, got = cereri.early(body, ip, now) or cereri.submit(con, body, ip, now)
+    return http, got.get("st") or got["code"]
+
+
+def _st(con, n: int, now) -> str:
+    http, got = cereri.state(con, _id(n), now)
+    return got.get("st") or got["code"]
+
+
+def _take(con, now=NOW, kid: str = K1["kid"], device: str = PC1, cid: str = "c1") -> dict:
+    return plicuri.take(con, _row(con, cid), device, {"kid": kid, "kinds": KINDS}, now, cereri.mode(con, _row(con, cid), now))[1]
+
+
+def _answer(con, n: int, st: str, now=NOW, cid: str = "c1") -> dict:
+    return plicuri.answers(con, _row(con, cid), {"items": [{"id": _id(n), "st": st}]}, now)[1]
+
+
+def suite_wire(res: Result) -> None:
+    """Общий файл провода и сторона программы: числа, виды, коды и ключи содержимого — одни."""
+    aw = load_by_path("dp_app_wire", ROOT / "bot" / "app" / "core" / "app_wire.py")
+    res.check("пределы и виды — как у программы",
+              (plicuri.CT_CAP["cerere"], plicuri.ENC_LEN, plicuri.TAKE_MAX, plicuri.ANSWER_MAX, plicuri.BODY_MAX, plicuri.KINDS,
+               plicuri.ID_RE.pattern, plicuri.KID_RE.pattern, plicuri.ANSWERS),
+              (aw.CT_CAP["cerere"], aw.ENC_LEN, aw.TAKE_MAX, aw.ANSWER_MAX, aw.BODY_MAX, aw.KINDS, aw.ID_RE.pattern,
+               aw.KID_RE.pattern, aw.CERERE_ST))
+    res.check("предел шифровки — из общего файла", plicuri.CT_CAP["cerere"], WIRE["kinds"]["cerere"]["cap"])
+    res.check("ключи содержимого формы — из общего файла", (list(cereri_page.PARTI), list(cereri_page.MOTIVE), list(cereri.SRC)),
+              (WIRE["cerere"]["parte"], WIRE["cerere"]["motiv"], WIRE["cerere"]["src"]))
+    codes = set(WIRE["codes"]["cerere_server"])
+    res.check("отказы телефону — только из общего файла", set(cereri.HTTP) - codes - {"gone"}, set())
+    # остальные два человек не видит: телефон сам берёт новый ключ, а поля формы в предел влезают всегда
+    res.check("у каждого отказа есть слова на странице", codes - set(cereri_page.REFUSALS) - {"key_changed", "too_big"}, set())
+    res.check("у каждого состояния есть слова на странице",
+              set(WIRE["codes"]["cerere_state"]) - set(cereri_page.STATES) - set(cereri_page.REFUSALS), {"sending"})
+    res.ok("ключ: точка кривой и свой номер", plicuri.key_ok(K1["kid"], K1["pk"]))
+    off = base64.urlsafe_b64encode(b"\x04" + b"\x01" * 64).rstrip(b"=").decode()
+    res.check("ключ: чужой номер, точка вне кривой, не строка — отказ",
+              [plicuri.key_ok(K2["kid"], K1["pk"]), plicuri.key_ok(K1["kid"], off), plicuri.key_ok(None, None)], [False] * 3)
+    res.check("base64url: хорошее принимается, лишнее — нет",
+              ([plicuri.unb64(t, 65) is not None for t in WIRE["b64"]["good"] if t],
+               [plicuri.unb64(t, 65) for t in (*WIRE["b64"]["bad"], WIRE["b64"]["over"])]),
+              ([True] * sum(map(bool, WIRE["b64"]["good"])), [None] * (len(WIRE["b64"]["bad"]) + 1)))
+
+
+def suite_schema(res: Result) -> None:
+    with _mem(29) as con:
+        _clinic(con)
+        catalog.save(con, "c1", _fields(), True, "a@x.md")
+        db.MIGRATIONS[30][0], whole = "CREATE TABLE app_keys(", db.MIGRATIONS[30][0]
+        try:
+            db.apply_step(con, 30)
+            torn = False
+        except sqlite3.OperationalError:
+            torn = True
+        finally:
+            db.MIGRATIONS[30][0] = whole
+        con.execute("ALTER TABLE clinic_cards ADD COLUMN cereri_push_at TEXT")      # обрыв посреди шага
+        db.apply_step(con, 30)
+        db.apply_step(con, 30)
+        cols = {r[1] for r in con.execute("PRAGMA table_info(clinic_cards)")}
+        res.ok("шаг 30 после обрыва и повтора: таблицы и колонки на месте, карточка цела",
+               torn and {"cereri_push_at", "cereri_stop_at"} <= cols and catalog.card(con, "c1")["name"] == FORM["name"]
+               and all(con.execute(f"SELECT count(*) FROM {t}").fetchone()[0] == 0 for t in ("app_keys", "app_in", "app_blocks")))
+        # прежний код пишет поимённо: новые колонки ему не мешают
+        con.execute("INSERT INTO clinics(id, name, created_at) VALUES('c2', 'B', '2026-01-01T00:00:00Z')")
+        con.execute("INSERT INTO clinic_cards(clinic_id, edited_at, edited_by) VALUES('c2', '2026-01-01T00:00:00Z', 'a')")
+        res.ok("код прежнего выпуска на новой базе заводит карточку", catalog.card(con, "c2")["cereri_push_at"] is None)
+
+
+def suite_program(res: Result) -> None:
+    """Ключ, забор и ответы без сети: переезд, потеря, повторы, чужие заявки."""
+    _fresh()
+    with _mem() as con, _on():
+        code = _ready(con)
+        c1 = _row(con)
+        key1, key2 = ({"kid": k["kid"], "pk": k["pk"], "kinds": KINDS} for k in (K1, K2))
+        res.check("тот же ключ снова — ничего не потеряно", plicuri.put_key(con, c1, PC1, key1, NOW), (200, {"ok": True, "lost": 0}))
+        res.check("другой компьютер со своим ключом без «перенести» — отказ",
+                  plicuri.put_key(con, c1, PC2, key2, NOW)[1]["code"], "key_elsewhere")
+        res.check("забор с другого компьютера чужим ключом и без ключа — отказ",
+                  [plicuri.take(con, c1, PC2, {"kid": k, "kinds": KINDS}, NOW, {})[1].get("code") for k in (K2["kid"], "")],
+                  ["key_elsewhere"] * 2)
+        res.check("тот же компьютер, номер ключа серверу незнаком — объявить снова", _take(con, kid=K2["kid"])["code"], "bad_key")
+        _send(con, _body(code, 1))
+        _send(con, _body(code, 2, by=2))
+        got = _take(con)
+        res.check("забор: обе посылки по порядку, раздел открыт, броней нет",
+                  ([i["id"] for i in got["items"]], got["more"], got["cereri"], got["rez"], got["phones"]),
+                  ([_id(1), _id(2)], False, {"visible": True, "on": True}, {"on": False, "roles": [], "max": 0}, []))
+        res.check("в посылке программе — ни устройства, ни клиники", sorted(got["items"][0]),
+                  ["at", "ct", "enc", "id", "kid", "kind", "phone", "src", "v"])
+        res.check("без ответа та же посылка приходит снова", [i["id"] for i in _take(con)["items"]], [_id(1), _id(2)])
+        res.check("пустой ключ — только состояние раздела", [i for i in _take(con, kid="")["items"]], [])
+        res.check("ответ «прочитано»", (_answer(con, 1, "open"), _st(con, 1, NOW)), ({"ok": True, "done": [_id(1)], "gone": []}, "open"))
+        res.check("после ответа шифровки на сервере нет",
+                  tuple(con.execute("SELECT enc, ct FROM app_in WHERE id=?", (_id(1),)).fetchone()), ("", ""))
+        _clinic(con, "c2", days=400)
+        res.check("чужая клиника: заявки для неё нет, состояние прежнее",
+                  (_answer(con, 1, "closed", cid="c2")["gone"], _st(con, 1, NOW)), ([_id(1)], "open"))
+        bad = [{"items": [{"id": _id(1), "st": "wait"}]}, {"items": [{"id": "x", "st": "open"}]}, {"items": {}},
+               {"items": [{"id": _id(1), "st": "open"}] * 51}]
+        res.check("ответ с чужим словом, номером или длиннее предела — весь мимо",
+                  [plicuri.answers(con, c1, b, NOW)[1]["code"] for b in bad], ["bad_json"] * 4)
+        moved = plicuri.put_key(con, c1, PC2, {**key2, "take_over": True}, NOW)
+        res.check("переезд: ждавшая под прежним ключом заявка — «не прочитать», прочитанная цела",
+                  (moved[1], _st(con, 1, NOW), _st(con, 2, NOW)), ({"ok": True, "lost": 1}, "open", "unread"))
+        res.check("прежний компьютер после переезда — отказ, пока не решит человек",
+                  (_take(con)["code"], plicuri.put_key(con, c1, PC1, key1, NOW)[1]["code"]), ("key_elsewhere", "key_elsewhere"))
+        res.check("переезд виден в журнале", con.execute("SELECT count(*) FROM audit WHERE what='app_key'").fetchone()[0], 1)
+        con.execute("UPDATE clinics SET archived_at='2026-12-01T00:00:00Z' WHERE id='c1'")
+        arch = _row(con)
+        res.check("архивная клиника: ни ключа, ни забора",
+                  [plicuri.put_key(con, arch, PC2, key2, NOW)[1]["code"],
+                   plicuri.take(con, arch, PC2, {"kid": "", "kinds": KINDS}, NOW, {})[1]["code"]], ["revoked"] * 2)
+    with _mem() as con, _on():
+        code = _ready(con)
+        for n in range(1, 23):
+            con.execute("INSERT INTO app_in(id, clinic_id, kind, kid, enc, ct, at) VALUES(?,'c1','cerere',?,?,?,?)",
+                        (_id(n), K1["kid"], ENC, CT, NOW.strftime(db.TS)))
+        first, then = _take(con), _take(con)
+        res.check("двадцать за раз и знак «есть ещё»; непрочитанные не загораживают следующих",
+                  (len(first["items"]), first["more"], [i["id"] for i in then["items"]][:2]), (20, True, [_id(21), _id(22)]))
+
+
+def suite_terms(res: Result) -> None:
+    """Сроки: 14 дней до программы, 90 у открытой, 30 после итога — на границах, до чистки и после неё."""
+    day = timedelta(days=1)
+    for swept in (False, True):
+        _fresh()
+        when = "после чистки" if swept else "до чистки"
+        with _mem() as con, _on():
+            code = _ready(con)
+            for n in (1, 2, 3, 4):
+                _send(con, _body(code, n, by=n))
+            _answer(con, 2, "open")
+            _answer(con, 3, "open")
+
+            def at(n: int, days: float) -> str:
+                now = NOW + days * day
+                if swept:
+                    plicuri.purge(con, now)
+                return _st(con, n, now)
+
+            res.check(f"не забрана: 13 дней — ждёт, 14 — не дошла, 43 — ещё сказано, 44 — нет ({when})",
+                      [at(1, d) for d in (13.99, 14, 43.99, 44)], ["wait", "expired", "expired", "gone"])
+            _answer(con, 3, "closed", NOW + 80 * day)
+            res.check(f"открытая: 89 дней — open, 90 — gone ({when})", [at(2, d) for d in (89.99, 90)], ["open", "gone"])
+            res.check(f"закрытая на 80-й день видна до 110-го ({when})", [at(3, d) for d in (90, 109.99, 110)], ["closed", "closed", "gone"])
+            res.check(f"ответ и «fals» по стёртой — без ошибки и без повтора ({when})",
+                      (_answer(con, 2, "booked", NOW + 111 * day),
+                       plicuri.block(con, _row(con), {"id": _id(2)}, NOW + 111 * day),
+                       con.execute("SELECT count(*) FROM app_blocks").fetchone()[0]),
+                      ({"ok": True, "done": [], "gone": [_id(2)]}, (200, {"ok": True}), 0))
+            if swept:
+                res.check("после сроков в базе ни строки", con.execute("SELECT count(*) FROM app_in").fetchone()[0], 0)
+    with _mem() as con, _on():
+        _fresh()
+        code = _ready(con)
+        _send(con, _body(code, 1))
+        _answer(con, 1, "closed")
+        _answer(con, 1, "closed", NOW + 29 * day)
+        res.check("повтор того же ответа срок не продлевает", _st(con, 1, NOW + 30 * day), "gone")
+
+
+def suite_limits(res: Result) -> None:
+    """Против мусора: вид посылки, подпись формы, устройство, адрес, «fals»."""
+    _fresh()
+    day = timedelta(days=1)
+    with _mem() as con, _on():
+        code, other = _ready(con), _ready(con, "c2")
+        good = _body(code, 1)
+        res.check("годная заявка принята", _send(con, good), (200, "wait"))
+        res.check("тот же номер снова — та же заявка", (_send(con, good), con.execute("SELECT count(*) FROM app_in").fetchone()[0]),
+                  ((200, "wait"), 1))
+        _send(con, {**good, "ct": CT[:-4] + "AAAA"})
+        res.check("повтор до забора обновляет содержимое", _take(con)["items"][0]["ct"], CT[:-4] + "AAAA")
+        _send(con, good)
+        res.check("повтор после забора содержимого не меняет", _take(con)["items"][0]["ct"], CT[:-4] + "AAAA")
+        res.check("чужой номер другим устройством — отказ, заявка цела", (_send(con, {**good, "dev": _id(9)}), _st(con, 1, NOW)),
+                  ((400, "unknown"), "wait"))
+        res.check("вторая заявка в ту же клинику за сутки", _send(con, _body(code, 2)), (429, "one_a_day"))
+        res.check("через сутки — можно", _send(con, _body(code, 2, form=cereri.mark(code, NOW + day)), NOW + day + timedelta(seconds=1)),
+                  (200, "wait"))
+        wrong = {"поле-ловушка": {"web": "x"}, "номер": {"id": "x"}, "устройство": {"dev": "x"}, "ключ": {"kid": "k_1"},
+                 "точка": {"enc": "AAAA"}, "шифровка": {"ct": "AAAA"}, "клиника": {"clinica": 5}}
+        res.check("посылка не того вида — отказ",
+                  {k for k, v in wrong.items() if _send(con, _body(code, 3, 3, **v))[1] != "unknown"}, set())
+        res.check("шифровка больше предела", _send(con, _body(code, 3, by=3, ct="A" * 2100)), (413, "too_big"))
+        res.check("подпись: вчерашняя годится, позавчерашняя, чужой клиники и без неё — нет",
+                  [_send(con, _body(code, 30 + n, by=30 + n, form=f))[1] for n, f in enumerate(
+                      (cereri.mark(code, NOW - day), cereri.mark(code, NOW - 2 * day), cereri.mark(other, NOW), None))],
+                  ["wait", "form_old", "form_old", "form_old"])
+        res.check("прежний ключ — ответ с новым", cereri.submit(con, _body(code, 4, by=4, kid=K2["kid"]), IP, NOW)[1],
+                  {"ok": False, "code": "key_changed", "kid": K1["kid"], "pk": K1["pk"]})
+    _fresh()
+    with _mem() as con, _on():
+        codes = [_ready(con, f"c{n}") for n in (1, 2, 3, 4)]
+        res.check("устройство: три клиники за сутки, четвёртая — завтра",
+                  [_send(con, _body(c, n))[1] for n, c in enumerate(codes, 1)], ["wait", "wait", "wait", "day_limit"])
+        plicuri.answers(con, _row(con), {"items": [{"id": _id(1), "st": "unread"}]}, NOW)
+        res.check("не прочитанная клиникой предела не занимает", _send(con, _body(codes[0], 9))[1], "wait")
+        _answer(con, 9, "open")
+        plicuri.block(con, _row(con), {"id": _id(9)}, NOW)
+        res.check("«fals»: этой клинике нельзя 90 дней, другой — можно",
+                  [_send(con, _body(codes[n], 10 + n, form=cereri.mark(codes[n], NOW + d * day)), NOW + d * day)[1]
+                   for n, d in ((0, 89), (1, 89), (0, 91))], ["blocked", "wait", "wait"])
+    _fresh()
+    with _mem() as con, _on():
+        code = _ready(con)
+        got = [_send(con, _body(code, n, by=n))[1] for n in range(1, 12)]
+        res.check("с одного адреса — десять принятых в час, другой адрес не задет",
+                  (got, _send(con, _body(code, 20, by=20), ip="198.51.100.9")[1]), (["wait"] * 10 + ["slow_down"], "wait"))
+        many = [(cereri.early(None, "192.0.2.5", NOW) or (0, {}))[1]["code"] for _ in range(61)]
+        res.check("попыток с адреса — шестьдесят в час", (many.count("unknown"), many[-1]), (60, "slow_down"))
+    _fresh()
+
+
+def suite_closed(res: Result) -> None:
+    """Кто заявок не принимает: скрытая, выключенная, без ключа, на стоп-кране; каталог говорит то же."""
+    def look(con, code: str) -> tuple:
+        _fresh()
+        crd = catalog.by_code(con, code, NOW)
+        return crd["cereri"] if crd else None, _send(con, _body(code, 1))[1]
+
+    want = {"принимает": (True, "wait")}
+    got = {}
+    ways = {
+        "принимает": lambda con: None,
+        "приём выключен": lambda con: con.execute("UPDATE clinic_cards SET cereri_on=0"),
+        "ключа нет": lambda con: con.execute("DELETE FROM app_keys"),
+        "программа заявок не знает": lambda con: con.execute("UPDATE app_keys SET kinds='rezervare'"),
+        "общий стоп-кран": lambda con: plicuri.set_stop(con, None, True, "oleg"),
+        "стоп-кран клиники": lambda con: plicuri.set_stop(con, "c1", True, "oleg"),
+        "карточка скрыта": lambda con: con.execute("UPDATE clinic_cards SET shown=0"),
+        "режим чтения": lambda con: con.execute("UPDATE subscriptions SET valid_until='2026-01-01T00:00:00Z'"),
+        "в архиве": lambda con: con.execute("UPDATE clinics SET archived_at='2026-12-01T00:00:00Z'"),
+    }
+    for name, do in ways.items():
+        with _mem() as con, _on():
+            code = _ready(con)
+            do(con)
+            got[name] = look(con, code)
+            want.setdefault(name, (None if name in ("карточка скрыта", "режим чтения", "в архиве") else False, "cereri_off"))
+    res.check("заявку принимает только видимая клиника с ключом, включённым приёмом и без стоп-крана", got, want)
+    with _mem() as con, _on():
+        code = _ready(con)
+        _fresh()
+        res.check("свободный код клиники отвечает как скрытая", _send(con, _body("ZZZZZZ", 1))[1], "cereri_off")
+        _send(con, _body(code, 1))
+        plicuri.set_stop(con, None, True, "oleg")
+        first = plicuri.stops(con, "c1")[0]
+        plicuri.set_stop(con, None, True, "oleg")
+        res.ok("стоп-кран: повтор время не сдвигает", plicuri.stops(con, "c1")[0] == first)
+        res.check("стоп-кран: отправленное доезжает, состояние видно", (len(_take(con)["items"]), _st(con, 1, NOW)), (1, "wait"))
+        plicuri.set_stop(con, None, False, "oleg")
+        res.ok("стоп-кран снят — приём снова открыт", catalog.takes(con, _row(con), NOW))
+
+
+def _outbox(con, stamp: datetime | None = None) -> list:
+    """Тексты уведомлений; `stamp` — перенести последние на часы набора: очередь пишет своё «сейчас»."""
+    if stamp:
+        con.execute("UPDATE push_out SET created_at=? WHERE id=(SELECT max(id) FROM push_out)", (stamp.strftime(db.TS),))
+    return [json.loads(r["payload"])["notification"] for r in con.execute("SELECT payload FROM push_out ORDER BY id")]
+
+
+def suite_push(res: Result) -> None:
+    """«Cerere nouă»: в той же транзакции, не чаще раза в десять минут, без имён; остальное — ежечасно."""
+    minute = timedelta(minutes=1)
+    _fresh()
+    with _mem() as con, _on():
+        code = _ready(con)
+        con.execute("INSERT INTO accounts(id, provider, subject, email, created_at) VALUES('a1', 'email', 'd@x.md', 'd@x.md', '2026-01-01T00:00:00Z')")
+        con.execute("INSERT INTO account_clinics(account_id, clinic_id, added_at) VALUES('a1', 'c1', '2026-01-01T00:00:00Z')")
+        con.execute("INSERT INTO push_subs(id, account_id, endpoint, p256dh, auth, events, created_at, seen_at) "
+                    "VALUES('s1', 'a1', 'https://x', 'p', 'a', ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                    (push.events_text({"cereri"}),))
+        _send(con, _body(code, 1))
+        res.check("первая заявка — одно уведомление", len(_outbox(con, NOW)), 1)
+        for n, m in ((2, 1), (3, 9)):
+            _send(con, _body(code, n, by=n), NOW + m * minute)
+        res.check("ещё две за десять минут — молчок", len(_outbox(con)), 1)
+        cereri.hourly(con, NOW + 60 * minute)
+        said = _outbox(con, NOW + 60 * minute)
+        res.ok("ежечасный проход называет обе одним числом", len(said) == 2 and "2" in said[1]["title"] + said[1]["body"], said)
+        cereri.hourly(con, NOW + 120 * minute)
+        res.check("названное второй раз не называется", len(_outbox(con)), 2)
+        text = json.dumps(said, ensure_ascii=False)
+        res.ok("в тексте ни номера заявки, ни устройства; ведёт в кабинет",
+               not any(t in text for t in (_id(1), _id(2), CT[:20])) and all("/cont" in n["navigate"] for n in said), said)
+        con.execute("UPDATE push_subs SET events=?", (push.events_text({"plata"}),))
+        _send(con, _body(code, 4, by=4), NOW + 300 * minute)
+        res.check("галочки нет — уведомления нет", len(_outbox(con)), 2)
+
+
+# ---------- через сервер ----------
+
+
+def _post(c: Client, path: str, data, headers: dict | None = None) -> tuple:
+    r = c._do(path, data if isinstance(data, bytes) else json.dumps(data).encode(), {"Content-Type": "application/json", **(headers or {})})
+    return r.status, json.loads(r.body)
+
+
+def _prog(device: str = PC1, token: str = "tok-c1") -> dict:
+    return {"Authorization": f"Bearer {token}", "X-DentPilot-Device": device, "User-Agent": "DentPilot/2.34.0"}
+
+
+def _open(s: Server, cid: str = "c1", code: str = "ABCDEF") -> None:
+    _put(s, cid, code, cereri_on=1)
+    _sql(s, "UPDATE clinics SET renew_token=? WHERE id=?", f"tok-{cid}", cid)
+
+
+def suite_server(res: Result) -> None:
+    """Весь путь по сети: ключ, страница, заявка, забор, ответ, состояние; что видно в журнале и в базе."""
+    with _switched_on() as env, Server(env=env, log_level="info") as s:
+        _open(s)
+        anon = Client(s.url)
+        res.check("ключа нет — страница без формы, с телефоном",
+                  ("id='forma'" in (page := anon.get("/app/cerere/ABCDEF").body), "Sună" in page), (False, True))
+        res.check("провод без токена и с чужим — отказ",
+                  [_post(anon, "/v1/app/take", {}, h)[0] for h in ({}, _prog(token="nu"))], [401, 401])
+        res.check("программа объявила ключ", _post(anon, "/v1/app/key", {"kid": K1["kid"], "pk": K1["pk"], "kinds": KINDS}, _prog()),
+                  (200, {"ok": True, "lost": 0}))
+        r = anon.get("/app/cerere/abcdef?s=qr")
+        body = next(n for n in _Tree(r.body).all if n[0] == "body")[1]
+        res.check("страница: адресат шифровки и источник", (body["data-clinic"], body["data-kid"], body["data-pk"], body["data-src"]),
+                  ("c1", K1["kid"], K1["pk"], "qr"))
+        res.check("страница проходит свою политику: ни стиля, ни скрипта строкой", _loose(r.body), LINK_OUT)
+        res.ok("страница не хранится", "no-store" in r.headers.get("cache-control", ""), r.headers)
+        send = _body("ABCDEF", 1, form=body["data-form"], src="qr")
+        res.check("заявка принята", _post(anon, "/app/api/cerere", send), (200, {"ok": True, "st": "wait"}))
+        res.check("с чужого сайта — отказ", _post(anon, "/app/api/cerere", _body("ABCDEF", 2, by=2, form=body["data-form"]),
+                                                  {"Origin": "https://evil.example"})[1]["code"], "unknown")
+        res.check("тело больше предела", _post(anon, "/app/api/cerere", b"{" + b" " * 9000), (413, {"ok": False, "code": "too_big"}))
+        res.check("не JSON", _post(anon, "/app/api/cerere", b"\xff\x00")[1]["code"], "unknown")
+        res.check("скан сосчитан заявкой", _sql(s, "SELECT scans, cereri FROM qr_stats"), [(0, 1)])
+        res.check("состояние — ждёт", json.loads(anon.get(f"/app/api/cerere/{_id(1)}").body), {"ok": True, "st": "wait"})
+        items = _post(anon, "/v1/app/take", {"kid": K1["kid"], "kinds": KINDS}, _prog())[1]["items"]
+        res.check("программа забрала шифровку как есть", [(i["id"], i["enc"], i["ct"], i["src"]) for i in items], [(_id(1), ENC, CT, "qr")])
+        _post(anon, "/v1/app/answer", {"items": [{"id": _id(1), "st": "booked"}]}, _prog())
+        res.check("пациент видит итог", json.loads(anon.get(f"/app/api/cerere/{_id(1)}").body)["st"], "booked")
+        _sql(s, "UPDATE app_in SET answered_at='2026-01-01T00:00:00Z'")
+        same = {n: (r.status, r.body, r.headers.get("cache-control")) for n, r in {
+            "стёртый": anon.get(f"/app/api/cerere/{_id(1)}"), "свободный": anon.get(f"/app/api/cerere/{_id(5)}"),
+            "не номер": anon.get("/app/api/cerere/x")}.items()}
+        res.check("стёртый, свободный и негодный номер отвечают одинаково", (len(set(same.values())), same["стёртый"][0]), (1, 404))
+        res.check("«fals» по сети", _post(anon, "/v1/app/block", {"id": _id(1)}, _prog()), (200, {"ok": True}))
+        res.check("тело провода больше предела и не JSON",
+                  [_post(anon, "/v1/app/answer", b, _prog())[1]["code"] for b in (b"[" * 70000, b"nu")], ["too_big", "bad_json"])
+        log, dump = s.log(), _dump(s)
+        res.ok("журнал доступа пишется, номер заявки в нём закрыт",
+               "/app/api/cerere/<cod>" in log and _id(1) not in log and _id(5) not in log, log[-1500:])
+        res.ok("в журнале ни шифровки, ни устройства, ни ключа", not any(x in log for x in (CT[:24], send["dev"], K1["pk"][:24])))
+        res.ok("после ответа шифровки нет и в базе", CT[:24] not in dump)
+
+
+# политика конфиденциальности — на сайте: единственный внешний адрес страницы заявки
+LINK_OUT = ["a href=https://dentpilot.md/privacy.html#cereri"]
+
+
+def suite_off(res: Result) -> None:
+    """Раздел закрыт: адреса, как несуществующие; «нет сети», галочки и карточка — прежние."""
+    with Server() as s:
+        _open(s)
+        anon, admin = Client(s.url), Client(s.url).login()
+        nowhere, before = anon.get("/nu-exista"), _dump(s)
+        got = [anon.get(p) for p in ("/app/cerere/ABCDEF", f"/app/api/cerere/{_id(1)}", "/app/cerere.js", "/app/cerere.css", "/app/seal.js")]
+        got += [anon._do(f"/v1/app/{op}", b"{}", _prog()) for op in ("key", "take", "answer", "block")]
+        got.append(anon._do("/app/api/cerere", b"{}", {"Content-Type": "application/json"}))
+        res.check("выключен: адреса заявок отвечают как несуществующий", {(r.status, r.body) for r in got}, {(404, nowhere.body)})
+        res.ok("выключен: в базу ничего не пишется", _dump(s) == before)
+        res.ok("выключен: в админке ни крана, ни чисел", "Стоп-кран заявок" not in admin.get("/admin").body
+               and admin.post("/admin/cereri", action="stop").status == 404)
+    page = views.offline_page()
+    res.ok("выключен: «нет сети» — только слова кабинета", "data-off" not in page and views.PWA_T["off_app"][0] not in page)
+    with _on():
+        page = views.offline_page()
+        res.ok("включён: «нет сети» — и слова пациента, на двух языках",
+               all(t in page for t in (*views.PWA_T["off_app"], views.PWA_T["off_text"])))
+
+
+def suite_cabinet(res: Result) -> None:
+    """Переключатель кабинета, галочка уведомлений один раз, стоп-кран и числа админки."""
+    with _switched_on() as env, Server(env=env) as s:
+        c = _enter(s, DIRECTOR)
+        cid = _register(s, c)
+        _sql(s, "INSERT INTO push_subs(id, account_id, endpoint, p256dh, auth, events, created_at, seen_at) SELECT 's1', id, "
+                "'https://x', 'p', 'a', ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z' FROM accounts LIMIT 1",
+             push.events_text({"plata"}))
+        events = lambda: _sql(s, "SELECT events FROM push_subs")[0][0].split()     # noqa: E731
+        base = {**FORM, "cereri_seen": "1"}
+        r = c.post("/cont/fisa", **base, cereri="1")
+        res.check("включили: слова о «Cereri» и галочка у подписок", (_msg(r), "cereri" in events()), ("cereri_on", True))
+        page = c.get(r.location).body
+        res.ok("программа ещё старая — кабинет говорит, когда появится кнопка", views.CERERI_FROM in page
+               and views.CONT_MSG["cereri_on"] in page)
+        _sql(s, "UPDATE push_subs SET events=?", push.events_text({"plata"}))
+        res.check("выключили", _msg(c.post("/cont/fisa", **base)), "cereri_off")
+        c.post("/cont/fisa", **base, cereri="1")
+        res.ok("включили снова: снятую человеком галочку не возвращаем", "cereri" not in events())
+        res.check("страница без переключателя заявки не выключает",
+                  (_msg(c.post("/cont/fisa", **FORM)), _sql(s, "SELECT cereri_on FROM clinic_cards")), ("card_saved", [(1,)]))
+        admin = Client(s.url).login()
+        res.check("стоп-кран: без входа, с чужого сайта, чужое слово, чужая клиника",
+                  [Client(s.url).post("/admin/cereri", action="stop").status,
+                   admin.post("/admin/cereri", {"Origin": "https://evil.example"}, action="stop").status,
+                   admin.post("/admin/cereri", action="x").status, admin.post("/admin/cereri", action="stop", cid="nu").status],
+                  [303, 403, 400, 404])
+        res.check("отказы крана не сдвинули", _sql(s, "SELECT count(*) FROM offer_stops"), [(0,)])
+        admin.post("/admin/cereri", action="stop", cid=cid)
+        stop = "Cererile sunt oprite temporar de DentPilot"
+        res.ok("стоп-кран клиники: слова в кабинете", stop in c.get("/cont").body)
+        admin.post("/admin/cereri", action="start", cid=cid)
+        admin.post("/admin/cereri", action="stop")
+        res.ok("общий стоп-кран: слова в кабинете и в карточке клиники",
+               stop in c.get("/cont").body and "остановлено для всех клиник" in admin.get(f"/admin/clinics/{cid}").body)
+        admin.post("/admin/cereri", action="start")
+        res.ok("кран снят: слов нет", stop not in c.get("/cont").body)
+        now = datetime.now(timezone.utc)
+        for n, d in ((1, 0), (2, 3), (3, 40)):
+            _sql(s, "INSERT INTO app_in(id, clinic_id, kind, kid, enc, ct, at, dev) VALUES(?,?,'cerere',?,?,?,?,?)", _id(n), cid,
+                 K1["kid"], ENC, CT, (now - timedelta(days=d)).strftime(db.TS), _id(90 + n))
+        for a, b in (("x", "y"), ("y", "x")):
+            _sql(s, "INSERT INTO audit(at, who, what, clinic_id, detail) VALUES(?,'program','app_key',?,?)", now.strftime(db.TS), cid, f"{a} {b}")
+        page = admin.get(f"/admin/clinics/{cid}").body
+        res.ok("админка: числа и тревоги", "Заявки: сегодня 1, за 30 дней 2, ждут программу 2" in page
+               and "Заявки ждут 3 дней: программа клиники не выходит на связь" in page
+               and "Ключ заявок меняет компьютер" in page)
+        listing = admin.get("/admin").body
+        res.ok("список клиник: общий кран и числа за день", "Стоп-кран заявок — все клиники" in listing
+               and "<td>1</td><td>2</td><td>2</td>" in listing)
+        res.ok("в админке ни номера заявки, ни устройства, ни шифровки",
+               not any(x in page + listing for x in (_id(1), _id(91), CT[:24])))
+
+
+def suite_jobs(res: Result) -> None:
+    """Чистка едет ежечасной задачей; её сбой не останавливает остальное и не выносит текста ошибки."""
+    real, said = cereri.hourly, []
+
+    class Catch(logging.Handler):
+        def emit(self, record):
+            said.append(self.format(record))
+
+    def broken(_con, _now):
+        raise RuntimeError(" ".join(TRACE))
+
+    with _mem() as con:
+        class Same:
+            def __enter__(self):
+                return con
+
+            def __exit__(self, *_exc):
+                return False
+
+        connect, push_all, settle, h = db.connect, jobs._push, jobs.settle_cards, Catch()
+        db.connect, jobs._push, jobs.settle_cards = lambda **_kw: Same(), lambda rep: said.append("push"), lambda *a, **k: None
+        jobs.log.addHandler(h)
+        try:
+            _clinic(con)
+            con.execute("INSERT INTO app_in(id, clinic_id, kind, kid, enc, ct, at, st) VALUES(?,'c1','cerere','k','e','c',"
+                        "'2020-01-01T00:00:00Z','open')", (_id(1),))
+            rep = jobs.cards()
+            res.check("ежечасная задача стёрла заявку старше срока", (rep.cereri, rep.failed), (1, []))
+            cereri.hourly = broken
+            said.clear()
+            rep = jobs.cards()
+            res.ok("сбой чистки: уведомления ушли, задача говорит об ошибке, текста ошибки нет нигде",
+                   rep.failed == [("cereri", "RuntimeError")] and "push" in said and not any(t in " ".join(said) for t in TRACE), said)
+        finally:
+            db.connect, jobs._push, jobs.settle_cards, cereri.hourly = connect, push_all, settle, real
+            jobs.log.removeHandler(h)
+
+
+def suite_page(res: Result) -> None:
+    """Страница по часам клиники: плитки дней, части дня, два языка, кнопка на карточке."""
+    at = lambda t: datetime.fromisoformat(t).replace(tzinfo=timezone.utc)       # noqa: E731
+    got, shut = cereri_page.days(HOURS, at("2026-12-24T10:30"))
+    res.check("четверг, 12:30: сегодня без утра и с остатком дня, воскресенье закрыто",
+              ([f"{d['day']:%d}" for d in got], got[0]["parts"], got[2]["parts"], shut),
+              (["24", "25", "26", "28", "29"], ["", "13–15", "15–19", "13–19"], ["09–12", "12–14", "", "09–14"], [6]))
+    res.check("вечером, когда до закрытия меньше часа, — с завтрашнего дня",
+              f"{cereri_page.days(HOURS, at('2026-12-24T16:30'))[0][0]['day']:%d}", "25")
+    res.check("часы не указаны — пять дней подряд, без часов", (len(cereri_page.days([[]] * 7, at("2026-12-24T10:30"))[0]),
+                                                                  cereri_page.days([[]] * 7, at("2026-12-24T10:30"))[0][0]["parts"]), (5, ["*"] * 4))
+    with _mem() as con, _on():
+        code = _ready(con)
+        crd = catalog.by_code(con, code, NOW)
+        to = cereri.target(con, code, NOW)
+        page = cereri_page.page({**crd, "name": "<b>X</b>'\""}, to, "m", "", NOW)
+        res.ok("имя клиники на странице — текстом", "<b>X</b>'" not in page and "&lt;b&gt;X" in page)
+        tree = _Tree(cereri_page.page(crd, to, "m", "", NOW)).root
+        ro, ru = _text(tree, "ro"), _text(tree, "ru")
+        res.ok("на каждом языке — только свой", not re.search("[а-яё]", re.sub(r"\bRU\b|Русский", "", ro))
+               and not re.search("[ăâîșț]", ru.replace("Chișinău", "")), (ro[:300], ru[:300]))
+        now = at("2026-12-24T10:30")
+        plain, late = (catalog_page.clinic(crd, t, False) for t in (now, at("2026-12-24T20:00")))
+        res.ok("карточка: кнопка заявки; закрытой клинике — «оставьте заявку»",
+               f"/app/cerere/{code}" in plain and catalog_page.T["ask_t"][0] in plain and catalog_page.T["ask_shut"][0] in late)
+        none = catalog_page.clinic({**crd, "cereri": False}, now, False)
+        res.ok("заявок не принимает — кнопки нет", "/app/cerere/" not in none and catalog_page.T["phone_only"][0] in none)
+
+
+_RUN = r"""
+import fs from "node:fs";
+const D = JSON.parse(fs.readFileSync("in.json", "utf8"));
+const ATTR = /\[([\w-]+)(?:="?([^\]"]*)"?)?\]/g;
+class El {
+  constructor(n, up) {
+    [this.tag, this.a] = n; this.up = up; this.on = {};
+    this.kids = n[2].map((k) => typeof k === "string" ? k : new El(k, this));
+    this.checked = "checked" in this.a; this.disabled = false; this.value = this.a.value || ""; const el = this;
+    this.dataset = new Proxy({}, {get: (_, k) => el.a["data-" + k], set: (_, k, v) => { el.a["data-" + k] = String(v); return true; }});
+  }
+  get id() { return this.a.id || ""; } get name() { return this.a.name || ""; } get parentElement() { return this.up; }
+  setAttribute(k, v) { this.a[k] = String(v); }
+  get hidden() { return "hidden" in this.a; } set hidden(v) { if (v) this.a.hidden = ""; else delete this.a.hidden; }
+  get textContent() { return this.kids.map((k) => typeof k === "string" ? k : k.textContent).join(""); } set textContent(v) { this.kids = [v]; }
+  addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); }
+  walk() { return this.kids.flatMap((k) => typeof k === "string" ? [] : [k, ...k.walk()]); }
+  one(sel) {
+    let s = sel;
+    if (s.includes(":not(:disabled)")) { if (this.disabled) return false; s = s.replace(":not(:disabled)", ""); }
+    if (s.includes(":checked")) { if (!this.checked) return false; s = s.replace(":checked", ""); }
+    for (const [, k, v] of s.matchAll(ATTR)) if (!(k in this.a) || (v !== undefined && this.a[k] !== v)) return false;
+    s = s.replace(ATTR, "");
+    const m = /^(\w*)(?:#([\w-]+))?(?:\.([\w-]+))?$/.exec(s);
+    if (!m) throw new Error("selector " + sel);
+    return (!m[1] || m[1] === this.tag) && (!m[2] || m[2] === this.id) && (!m[3] || (this.a.class || "").split(" ").includes(m[3]));
+  }
+  querySelectorAll(sel) {
+    if (sel.startsWith(":scope > ")) return this.kids.filter((k) => typeof k !== "string" && k.one(sel.slice(9)));
+    const parts = sel.split(" ");
+    if (parts.length === 2) return this.querySelectorAll(parts[0]).flatMap((x) => x.querySelectorAll(parts[1]));
+    return this.walk().filter((k) => k.one(sel));
+  }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  focus() { focused = this.id || this.name || this.tag; } scrollIntoView() {}
+}
+let focused = "", n = 0;
+const wait = () => new Promise((r) => setTimeout(r, 25));
+const tick = async (ok) => { for (let i = 0; i < 80 && !ok(); i++) await wait(); };
+async function open(o) {
+  const root = new El(structuredClone(D[o.page || "form"]), null), html = root.querySelector("html"), body = root.querySelector("body"), ev = {};
+  body.dataset.seal = o.noSeal ? "./nu.mjs" : "./seal.mjs"; html.lang = o.lang || "ro"; focused = "";
+  const calls = [], mem = o.mem || {}, replies = o.replies || [];
+  const set = (k, v) => Object.defineProperty(globalThis, k, {value: v, configurable: true, writable: true});
+  set("document", {documentElement: html, body, visibilityState: "visible", addEventListener: (t, f) => { ev[t] = f; },
+    getElementById: (id) => root.walk().find((e) => e.id === id) || null,
+    querySelector: (s) => root.querySelector(s), querySelectorAll: (s) => root.querySelectorAll(s)});
+  set("localStorage", {getItem(k) { if (o.closed) throw new Error("closed"); return k in mem ? mem[k] : null; },
+                       setItem(k, v) { if (o.closed) throw new Error("closed"); mem[k] = v; }});
+  set("navigator", {onLine: !o.offline}); set("window", {scrollTo() {}});
+  set("fetch", async (url, q) => {
+    calls.push({url, body: q && q.body ? JSON.parse(q.body) : null});
+    const a = replies.shift() || {drop: true};
+    if (a.drop) throw new TypeError("network");
+    return {ok: (a.status || 200) < 400, status: a.status || 200, json: async () => a.json};
+  });
+  await import("./cerere.mjs?n=" + n++);
+  const $ = (id) => root.walk().find((e) => e.id === id), seen = (e) => { for (let x = e; x; x = x.up) if (x.hidden) return false; return true; };
+  const pick = (name, v) => { const all = root.querySelectorAll("input[name=" + name + "]"), el = all.find((x) => v === undefined ? !x.disabled : x.value === v);
+    all.forEach((x) => { x.checked = x === el; }); $("forma").on.change.forEach((f) => f({target: el})); };
+  await tick(() => !$("stare").hidden || ($("forma") && !$("forma").hidden) || (o.noSeal && ++o.spin > 8));
+  const p = {root, $, mem, calls, ev, pick, seen, html,
+    fill(v = {}) { pick("zi"); pick("parte", v.parte || "oricand"); pick("motiv", "durere"); $("nume").value = v.nume ?? " Ana  Exemplu "; $("tel").value = v.tel ?? "+373 00 000 081"; $("acord").checked = v.acord ?? true; },
+    async send() { const was = calls.length; $("forma").on.submit[0]({preventDefault() {}}); await tick(() => !$("trimite").disabled); return calls.slice(was); },
+    word: (l) => root.querySelectorAll("[data-cod]").filter(seen).map((e) => e.a["data-cod"]).join(),
+    state: () => root.querySelectorAll(".chip").filter((e) => seen(e) && e.a["data-st"]).map((e) => e.a["data-st"]).join(),
+    errors: () => root.querySelectorAll(".err").filter(seen).map((e) => e.id.slice(2))};
+  return p;
+}
+const out = {}, ok = {json: {ok: true, st: "wait"}}, no = (code, status = 409, more = {}) => ({status, json: {ok: false, code, ...more}});
+const form = (p) => p.seen(p.$("forma")), list = (p) => JSON.parse(p.mem["dp-cereri"] || "[]");
+let p = await open({}), got;
+out.start = {form: form(p), fara: p.seen(p.$("fara"))};
+got = await p.send(); out.empty = {errors: p.errors(), focused, sent: got.length};
+p.fill({tel: "12", nume: "..."}); got = await p.send(); out.bad = {errors: p.errors(), sent: got.length};
+p.pick("zi"); out.parts = p.root.querySelectorAll("input[name=parte]").map((e) => [e.disabled, e.up.querySelector("[data-ore]").textContent]);
+const K = D.keys, seal = await import("./seal.mjs");
+const sk = (k) => { const r = Buffer.from(k.pk, "base64url"), u = (b) => b.toString("base64url");
+  return crypto.subtle.importKey("jwk", {kty: "EC", crv: "P-256", x: u(r.subarray(1, 33)), y: u(r.subarray(33)), d: k.d}, {name: "ECDH", namedCurve: "P-256"}, false, ["deriveBits"]); };
+async function read(b, k) {
+  const {info, aad} = seal.bind("cerere", {clinic: "c1", kid: b.kid, ref: b.id});
+  const me = {sk: await sk(k), pk: k.pk};
+  return JSON.parse(new TextDecoder().decode(await seal.hpkeOpen({me, info, aad, enc: b.enc, ct: seal.unb64(b.ct, 1536)})));
+}
+p = await open({replies: [ok, {json: {ok: true, st: "open"}}]}); p.fill(); got = await p.send();
+const sent = got[0].body, raw = JSON.stringify(got[0]);
+out.sent = {n: got.length, url: got[0].url, keys: Object.keys(sent).sort(), body: await read(sent, K.clinic), leak: ["Ana", "00000081", "durere"].filter((x) => raw.includes(x)),
+  form: form(p), state: p.state(), done: p.seen(p.root.querySelector(".done")), nume: p.$("s-nume").textContent, tel: p.$("s-tel").textContent,
+  motiv: p.$("s-motiv").querySelector(".ro").textContent, zi: p.$("s-zi").querySelector(".ro").textContent, mem: {...p.mem}, id: sent.id, focused};
+p.ev.visibilitychange(); await tick(() => p.state() === "open"); out.asked = [p.state(), p.calls.at(-1).url];
+const mem = {...p.mem};
+p = await open({mem: {...mem}, replies: [{json: {ok: true, st: "booked"}}]}); await tick(() => p.state() === "booked");
+out.back = {state: p.state(), form: form(p), now: p.root.querySelectorAll("#stare [data-now]").some(p.seen), again: p.seen(p.$("noua")), st: list(p)[0].st};
+p = await open({mem: {...p.mem}}); await wait(); out.final = p.calls.length;
+p.$("noua").on.click[0]({}); out.renew = form(p);
+p = await open({mem: {...mem}, replies: [no("gone", 404)]}); await tick(() => p.state() === "gone"); out.gone = p.state();
+p = await open({mem: {...mem}, page: "off", replies: [{json: {ok: true, st: "open"}}]}); await wait(); out.off = {state: p.state(), noua: !!p.$("noua")};
+p = await open({replies: [{drop: true}, ok]}); p.fill(); const one = (await p.send())[0]; out.unsure = {word: p.word(), form: form(p), st: list(p)[0].st, name: p.$("nume").value};
+const two = (await p.send())[0]; out.retry = {same: one.body.id === two.body.id, state: p.state(), list: list(p).length};
+p = await open({mem: {"dp-cereri": JSON.stringify([{id: one.body.id, c: "ABCDEF", st: "unsure", at: Date.now()}])}, replies: [{json: {ok: true, st: "wait"}}, {json: {ok: true, st: "wait"}}]});
+await tick(() => p.state() === "wait"); out.arrived = p.state();
+p = await open({offline: true}); p.fill(); got = await p.send(); out.offline = {word: p.word(), sent: got.length, list: list(p).length};
+p = await open({replies: [{status: 502, json: {}}]}); p.fill(); await p.send(); out.broken = p.word();
+p = await open({replies: [no("key_changed", 409, {kid: K.clinic2.kid, pk: K.clinic2.pk}), ok]}); p.fill(); got = await p.send();
+out.key = {n: got.length, same: got[0].body.id === got[1].body.id, kid: got[1].body.kid, nume: (await read(got[1].body, K.clinic2)).nume, state: p.state()};
+p = await open({replies: [no("key_changed", 409, {kid: K.clinic2.kid, pk: K.clinic2.pk}), no("key_changed", 409, {kid: K.clinic.kid, pk: K.clinic.pk})]}); p.fill(); got = await p.send();
+out.jump = {n: got.length, word: p.word()};
+out.words = {};
+for (const c of D.codes) { p = await open({replies: [no(c, 429)]}); p.fill(); await p.send(); out.words[c] = [p.word(), form(p), list(p).length]; }
+p = await open({closed: true, replies: [ok]}); p.fill(); await p.send(); out.closed = p.state();
+p = await open({noSeal: true, spin: 0}); out.old = {form: form(p), fara: p.seen(p.$("fara"))};
+p = await open({replies: [ok], lang: "ru"}); p.fill({nume: "Ж".repeat(80), tel: "+" + "1".repeat(15)}); got = await p.send();
+out.big = {limba: (await read(got[0].body, K.clinic)).limba, nume: (await read(got[0].body, K.clinic)).nume.length, ct: Buffer.from(got[0].body.ct, "base64url").length};
+p = await open({}); p.fill(); p.$("web").value = "spam"; got = await p.send(); out.trap = got[0].body.web;
+console.log(JSON.stringify(out));
+process.exit(0);
+"""
+
+
+def suite_script(res: Result) -> None:
+    """`cerere.js` и `seal.js` исполняются в node на настоящей странице; посылку вскрывает ключ клиники."""
+    with _mem() as con, _on():
+        code = _ready(con)
+        con.execute("UPDATE card_codes SET code='ABCDEF' WHERE code=?", (code,))
+        crd, to = catalog.by_code(con, "ABCDEF", NOW), cereri.target(con, "ABCDEF", NOW)
+        now = datetime(2026, 12, 24, 10, 30, tzinfo=timezone.utc)
+        pages = {"form": cereri_page.page(crd, to, "semn", "qr", now),
+                 "off": cereri_page.page({**crd, "cereri": False}, None, "semn", "", now)}
+    asked = ["one_a_day", "day_limit", "blocked", "slow_down", "cereri_off", "form_old", "unknown", "too_big", "altceva"]
+    data = {**{k: _Tree(p).root for k, p in pages.items()}, "keys": WIRE["keys"], "codes": asked}
+    seal = catalog_page.asset(catalog_page.SEAL_JS).decode()
+    run = "import('./run.mjs').catch((e) => { console.log(e.stack); process.exit(1); });"
+    out = _node(res, run, {"run.mjs": _RUN, "cerere.mjs": catalog_page.asset(catalog_page.CERERE_JS).decode(), "seal.mjs": seal,
+                           "in.json": json.dumps(data, ensure_ascii=False)})
+    if out is None:
+        return
+    res.check("форма открыта, слов «браузер не может» нет", out["start"], {"form": True, "fara": False})
+    res.check("пустая форма: шесть подсказок у полей, взгляд на первое, ничего не ушло", out["empty"],
+              {"errors": ["zi", "parte", "motiv", "nume", "tel", "acord"], "focused": "zi", "sent": 0})
+    res.check("имя без букв и короткий номер — у своих полей", out["bad"], {"errors": ["nume", "tel"], "sent": 0})
+    res.check("части дня сегодня: прошедшая закрыта, у остальных — часы", out["parts"],
+              [[True, ""], [False, "13–15"], [False, "15–19"], [False, "13–19"]])
+    s = out["sent"]
+    body = dict(s["body"])
+    t = body.pop("t")
+    res.check("посылку вскрывает ключ клиники: содержимое — как в проводе", body,
+              {"v": 1, "nume": "Ana Exemplu", "tel": "+37300000081", "zi": "2026-12-24", "parte": "oricand", "motiv": "durere",
+               "a_mai_fost": False, "acord": True, "limba": "ro"})
+    res.ok("время заявки — от часов сервера", t.startswith("2026-12-24T10:3"), t)
+    aw = load_by_path("dp_app_wire", ROOT / "bot" / "app" / "core" / "app_wire.py")
+    res.check("программа такое содержимое принимает", aw.cerere(s["body"], NOW)[1], "")
+    res.check("наружу — только шифровка: ни имени, ни телефона, ни причины", (s["n"], s["url"], s["leak"], s["keys"]),
+              (1, "/app/api/cerere", [], ["clinica", "ct", "dev", "enc", "form", "id", "kid", "src"]))
+    res.check("«отправлено»: состояние, имя, телефон и причина на экране",
+              (s["form"], s["state"], s["done"], s["nume"], s["tel"], s["motiv"], s["focused"]),
+              (False, "wait", True, "Ana Exemplu", "+373 00 000 081", "Durere", "h1"))
+    res.ok("день и часть дня словами", s["zi"].startswith("Joi") and s["zi"].endswith("oricând"), s["zi"])
+    kept = json.loads(s["mem"]["dp-cereri"])
+    res.check("телефон помнит только номер, клинику, состояние и время", ([sorted(r) for r in kept], kept[0]["id"] == s["id"], sorted(s["mem"])),
+              ([["at", "c", "id", "st"]], True, ["dp-cereri", "dp-dev"]))
+    res.check("вернулся на экран — спросил состояние", out["asked"], ["open", f"/app/api/cerere/{s['id']}"])
+    res.check("открыл снова: состояние без имени и дня, можно отправить новую", out["back"],
+              {"state": "booked", "form": False, "now": False, "again": True, "st": "booked"})
+    res.check("после итога сервер больше не спрашивают", out["final"], 0)
+    res.check("«новая заявка» открывает форму", out["renew"], True)
+    res.check("на сервере стёрта — так и сказано", out["gone"], "gone")
+    res.check("клиника заявки выключила — состояние прежней видно, новой кнопки нет", out["off"], {"state": "open", "noua": False})
+    res.check("связь оборвалась: «неизвестно», поля целы, номер запомнен", out["unsure"],
+              {"word": "unsure", "form": True, "st": "unsure", "name": " Ana  Exemplu "})
+    res.check("повтор уходит с тем же номером", out["retry"], {"same": True, "state": "wait", "list": 1})
+    res.check("страницу закрыли, а заявка дошла — видно состояние", out["arrived"], "wait")
+    res.check("нет сети: ничего не ушло и не запомнилось", out["offline"], {"word": "unsent", "sent": 0, "list": 0})
+    res.check("ошибка сервера — «неизвестно, дошла ли»", out["broken"], "unsure")
+    res.check("ключ сменился: телефон сам шифрует заново, номер тот же", out["key"],
+              {"n": 2, "same": True, "kid": K2["kid"], "nume": "Ana Exemplu", "state": "wait"})
+    res.check("ключ сменился дважды — повтор один, дальше слова", out["jump"], {"n": 2, "word": "unknown"})
+    res.check("отказ — своими словами, форма на месте, номер не запомнен", out["words"],
+              {c: [c if c in cereri_page.REFUSALS else "unknown", True, 0] for c in asked})
+    res.check("закрытое хранилище телефона отправке не мешает", out["closed"], "wait")
+    res.check("браузер без шифрования: формы нет, слова и телефон — есть", out["old"], {"form": False, "fara": True})
+    res.ok("самое длинное имя кириллицей влезает в предел", out["big"]["limba"] == "ru" and out["big"]["nume"] == 80
+           and out["big"]["ct"] <= WIRE["kinds"]["cerere"]["cap"] - 512, out["big"])
+    res.check("поле-ловушка едет на сервер", out["trap"], "spam")
+
+
+SUITES = [
+    ("Заявки: провод — общий файл, программа и сервер говорят одно", suite_wire),
+    ("Заявки: шаг 30 — обрыв, повтор, база прежнего выпуска", suite_schema),
+    ("Заявки: ключ клиники, забор, ответы, переезд", suite_program),
+    ("Заявки: сроки 14, 30 и 90 дней на границах", suite_terms),
+    ("Заявки: пределы и повтор", suite_limits),
+    ("Заявки: кто не принимает — один ответ", suite_closed),
+    ("Заявки: уведомление «Cerere nouă» — без лица, раз в 10 минут", suite_push),
+    ("Заявки: весь путь по сети, журнал и база без прочитанного", suite_server),
+    ("Заявки: раздел выключен — адресов нет", suite_off),
+    ("Заявки: переключатель кабинета, стоп-кран админки", suite_cabinet),
+    ("Заявки: ежечасная чистка", suite_jobs),
+    ("Заявки: страница — слова, дни, часы", suite_page),
+    ("Заявки: скрипт страницы исполнен, посылка вскрыта", suite_script),
+]

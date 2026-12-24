@@ -9,7 +9,7 @@ import unicodedata
 from datetime import datetime
 from urllib.parse import quote
 
-from . import archive, db, license, plink, revoke, sms, terms
+from . import archive, db, license, plicuri, plink, revoke, sms, terms
 
 # раздел закрыт до выпуска: условия о публикации карточки клиника ещё не приняла, а облако выкатывают раньше
 ON = False
@@ -196,8 +196,11 @@ def view(con: sqlite3.Connection, clinic: sqlite3.Row, now: datetime) -> dict | 
         return None
     crd = card(con, clinic["id"])
     since = max(crd["approved_at"] or "", crd["shown_at"] or "") if crd else ""
+    common, own = plicuri.stops(con, clinic["id"])
     return {"card": crd, "why": hidden(con, clinic, now), "waits": waits(clinic, crd), "since": since,
-            "complete": complete(crd), "terms": needs_terms(con, clinic["id"])}
+            "complete": complete(crd), "terms": needs_terms(con, clinic["id"]),
+            "cereri": {"on": crd is not None and bool(crd["cereri_on"]), "key": plicuri.key_of(con, clinic["id"]) is not None,
+                       "common": common, "own": own}}
 
 
 def waiting(con: sqlite3.Connection) -> list:
@@ -225,8 +228,10 @@ def tel(phone: str) -> str:
 
 
 def takes(con: sqlite3.Connection, clinic: sqlite3.Row, now: datetime) -> bool:
-    """Принимает ли клиника заявки пациентов: пока ни одна — ключа, которым заявку шифруют, ещё ни у кого нет."""
-    return False
+    """Принимает ли клиника заявки: карточка видна, приём включён, программа объявила ключ, стоп-кран не стоит."""
+    if hidden(con, clinic, now) or not card(con, clinic["id"])["cereri_on"]:
+        return False
+    return plicuri.key_of(con, clinic["id"]) is not None and not any(plicuri.stops(con, clinic["id"]))
 
 
 def _shown(con: sqlite3.Connection, row: sqlite3.Row, now: datetime) -> dict | None:
@@ -253,15 +258,19 @@ def visible(con: sqlite3.Connection, now: datetime) -> list[dict]:
     return sorted((c for c in found if c), key=lambda c: (fold(c["name"]), c["code"]))
 
 
+def row_of(con: sqlite3.Connection, raw: str) -> sqlite3.Row | None:
+    return con.execute(_ROWS + " WHERE x.code=?", (plink.norm(raw),)).fetchone()
+
+
 def by_code(con: sqlite3.Connection, raw: str, now: datetime) -> dict | None:
     """Карточка по коду с наклейки; скрытая клиника и свободный код — одно и то же None."""
-    row = con.execute(_ROWS + " WHERE x.code=?", (plink.norm(raw),)).fetchone()
+    row = row_of(con, raw)
     return _shown(con, row, now) if row is not None else None
 
 
 def scan(con: sqlite3.Connection, raw: str, now: datetime) -> bool:
     """Скан QR видимой клиники: +1 за месяц по Кишинёву, больше ничего."""
-    row = con.execute(_ROWS + " WHERE x.code=?", (plink.norm(raw),)).fetchone()
+    row = row_of(con, raw)
     if row is None or hidden(con, row, now):
         return False
     con.execute("INSERT INTO qr_stats(clinic_id, month, scans) VALUES(?,?,1) "

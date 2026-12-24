@@ -336,6 +336,7 @@ class Group:
     choices: tuple[Choice, ...]
     sms: bool = False           # видна, только если пакет SMS предложен хоть одной клинике записи
     hint: str = ""              # для кого группа — строкой под заголовком
+    app: bool = False           # видна, только когда открыт раздел пациентов (catalog.ON)
 
 
 # Подписка хранит ключи галочек, а не событий: новое событие под прежней галочкой у старых
@@ -351,6 +352,9 @@ CHOICES = (
         Choice("sms_pack", "Pachetele de SMS", "pachet activat, au rămas puține SMS", ("sms_pack", "sms_low")),
         Choice("sms_name", "Numele de expeditor", "aprobat sau respins, anul numelui", ("sms_name", "sms_year")),
     ), sms=True),
+    Group("Programări", (
+        Choice("cereri", "Cereri noi", "un pacient a cerut o programare; fără nume", ("cerere",)),
+    ), app=True),
     Group("Contul clinicii", (
         Choice("device", "Calculator nou", "un calculator nou folosește licența", ("device",)),
         Choice("access", "Acces la cont", "o adresă nouă sau scoasă", ("access", "unlink")),
@@ -508,6 +512,8 @@ TEXTS = {
                  "Un calculator are DentPilot {o}; {r} a ieșit de {z}. Actualizați din program."),
     "outdated_n": ("Versiune veche a programului",
                    "{n} calculatoare au o versiune veche; {r} a ieșit de {z}. Actualizați din program."),
+    "cerere": ("Cerere nouă de programare", "Numele și telefonul sunt în programul clinicii, la „Cereri”."),
+    "cerere_n": ("Cereri noi de programare", "Cereri noi: {n}. Numele și telefoanele sunt în programul clinicii."),
 }
 _SLOT = re.compile(r"\{(\w*)\}")
 
@@ -729,6 +735,13 @@ def choose(con: sqlite3.Connection, sid: str, picked, shown) -> bool:
     con.execute("UPDATE push_subs SET events=? WHERE id=?",
                 (events_text(keep | ({k for k in picked if k in CHOICE} & shown)), sub["id"]))
     return True
+
+
+def add_choice(con: sqlite3.Connection, clinic_id: str, key: str) -> None:
+    """Включить галочку подпискам всех записей с входом в клинику."""
+    for r in con.execute("SELECT DISTINCT s.id, s.events FROM push_subs s JOIN account_clinics x "
+                         "ON x.account_id = s.account_id WHERE x.clinic_id=?", (clinic_id,)).fetchall():
+        con.execute("UPDATE push_subs SET events=? WHERE id=?", (events_text(choices_of(r["events"]) | {key}), r["id"]))
 
 
 def purge(con: sqlite3.Connection, now: datetime) -> int:
