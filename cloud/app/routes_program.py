@@ -6,12 +6,12 @@ import logging
 import secrets
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, BackgroundTasks, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
-from . import (account, config, contlink, db, emailconf, fleet, license, maib, mail, payments, paylink, plink, revoke,
-               sms, smsmd, terms, trial, updates, views, web)
+from . import (account, catalog, cereri, config, contlink, db, emailconf, fleet, license, maib, mail, payments, paylink,
+               plicuri, plink, revoke, sms, smsmd, terms, trial, updates, views, web)
 from . import login as elogin  # не `login`: так зовётся маршрут входа админки (routes_admin)
 
 log = logging.getLogger("cloud")
@@ -326,6 +326,57 @@ async def link_inbox(request: Request, after: int = 0) -> Response:
     if deny is not None:
         return deny
     return JSONResponse(await run_in_threadpool(_link_inbox, c["id"], after))
+
+
+# ---------- приложение: заявки пациентов (plicuri.py) ----------
+
+
+async def _app(request: Request, act) -> Response:
+    """Общее у `/v1/app/*`: раздел открыт, токен признан, тело целиком — и одна транзакция на запрос."""
+    # 404 без `code` программа понимает как «сервер прежний» и спрашивает раз в час
+    if not catalog.ON:
+        raise HTTPException(404)
+    c, deny = await run_in_threadpool(_sms_clinic, request)
+    if deny is not None:
+        return deny
+    raw = await plicuri.read(request, plicuri.BODY_MAX)
+    body = plicuri.body_of(raw) if raw is not None else None
+    if body is None:
+        status, data = plicuri.answer("too_big" if raw is None else "bad_json")
+        return JSONResponse(data, status_code=status)
+
+    def work() -> tuple[int, dict]:
+        with db.connect(immediate=True) as con:
+            now = datetime.now(timezone.utc).replace(microsecond=0)
+            return act(con, web.clinic(con, c["id"]), (fleet.from_request(request) or {}).get("id", ""), body, now)
+
+    status, data = await run_in_threadpool(work)
+    return JSONResponse(data, status_code=status)
+
+
+@router.post("/v1/app/key")
+async def app_key(request: Request) -> Response:
+    """{kid, pk, kinds, take_over} → {lost}: сколько заявок осталось под прежним ключом."""
+    return await _app(request, plicuri.put_key)
+
+
+@router.post("/v1/app/take")
+async def app_take(request: Request) -> Response:
+    """{kid, kinds} → посылки и состояние раздела; пустой `kid` — только состояние."""
+    return await _app(request, lambda con, c, device, body, now: plicuri.take(con, c, device, body, now,
+                                                                              cereri.mode(con, c, now)))
+
+
+@router.post("/v1/app/answer")
+async def app_answer(request: Request) -> Response:
+    """{items:[{id, st}]} → {done, gone}: `gone` — заявки уже нет, повторять не нужно."""
+    return await _app(request, lambda con, c, _device, body, now: plicuri.answers(con, c, body, now))
+
+
+@router.post("/v1/app/block")
+async def app_block(request: Request) -> Response:
+    """{id} — «fals»: с этого устройства клинике 90 дней не пишут."""
+    return await _app(request, lambda con, c, _device, body, now: plicuri.block(con, c, body, now))
 
 
 def _link_close(cid: str, codes: list[str]) -> dict:

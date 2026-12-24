@@ -56,9 +56,12 @@ h1{font-size:27px;line-height:1.2;margin:2px 0 4px;letter-spacing:-.02em}
 .wel{text-align:center;padding:14px 8px 20px;color:var(--text2)}
 .wel .mk svg{width:76px;margin:0 auto}
 .wel h1{margin:6px 0}.wel .wm{font-size:32px}
-.door+.door{margin-top:12px}
 .door h2{margin:10px 0 4px;font-size:20px;letter-spacing:-.01em}
 .door p{color:var(--text2);margin-bottom:14px}
+.door .btn{min-height:60px;font-size:19px}
+.staff{margin-top:22px;text-align:center}
+.staff a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;font-size:15px;color:var(--text2);
+ text-underline-offset:3px}
 .ico{width:46px;height:46px;border-radius:13px;background:var(--brand-soft);color:var(--brand);display:flex;
  align-items:center;justify-content:center}
 

@@ -30,8 +30,8 @@ BLOCKERS = (
     ("sms_papers", "подписанные заявления на имя SMS", "clinic_id=?"),
 )
 # стирается при удалении — дети раньше родителя (foreign_keys=ON)
-CLEARED = ("qr_stats", "clinic_cards", "push_out", "links", "link_stats", "link_clinics", "pay_links", "cont_links", "email_confirms",
-           "activation_codes", "cabinet_codes", "devices", "account_clinics", "sms_ledger", "sms_accounts",
+CLEARED = ("app_in", "app_blocks", "app_keys", "qr_stats", "clinic_cards", "push_out", "links", "link_stats", "link_clinics",
+           "pay_links", "cont_links", "email_confirms", "activation_codes", "cabinet_codes", "devices", "account_clinics", "sms_ledger", "sms_accounts",
            "terms_acceptances", "issues", "subscriptions")
 # ссылки на клинику без удаления строки: учётная запись кабинета — человек, у неё снимается открытая клиника;
 # код карточки напечатан и остаётся занятым

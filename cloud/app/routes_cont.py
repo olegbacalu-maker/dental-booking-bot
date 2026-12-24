@@ -9,7 +9,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import (account, ads, auth, cabinet, catalog, config, contlink, contracts, db, download, emailconf, entry_text, fleet, jobs,
+from . import (account, ads, auth, cabinet, catalog, cereri, config, contlink, contracts, db, download, emailconf, entry_text, fleet, jobs,
                maib, mail,
                modele, payments, paylink, plink, push, pwa, qrsticker, receipts, revoke, sms, sms_guide, sms_paper, smsreport, terms, tiers,
                trial, views, web)
@@ -159,7 +159,7 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
                                                   (m["id"],)).fetchone()) for m in mine)
             phone = {"app": pwa.is_app(acc), "phones": pwa.phones(con, cl["id"], acc["sid"]),
                      "push": {"key": push.public_key(), "on": ps is not None, "sms": sms_any,
-                              "events": push.choices_of(ps["events"] if ps else push.DEFAULT),
+                              "events": push.choices_of(ps["events"] if ps else push.fresh()),
                               "test": push.last_test(con, ps["id"]) if ps else None}}
     # последний выпуск — из памяти или одним запросом к API; вне транзакции
     resp = HTMLResponse(views.cont_page(acc, cl, sub, issue, pays, download.latest(), msg, devices=devices,
@@ -713,7 +713,8 @@ async def cont_card(request: Request, c: str = "") -> Response:
     if not auth.same_origin_post(request):
         return Response(status_code=403)
     form = await request.form(max_files=0, max_fields=60)
-    data = {k: str(form.get(k) or "") for k in ("name", "city", "sector", "addr_ro", "addr_ru", "way", "phone", "shown", "terms")}
+    data = {k: str(form.get(k) or "") for k in ("name", "city", "sector", "addr_ro", "addr_ru", "way", "phone", "shown", "terms",
+                                                     "cereri", "cereri_seen")}
     data |= {k: [str(x) for x in form.getlist(k)] for k in ("langs", "dirs", "opens", "closes", "shut")}
     return await run_in_threadpool(_card_save, request, data, c)
 
@@ -730,6 +731,10 @@ def _card_save(request: Request, data: dict, c: str) -> Response:
             code = catalog.NEED_TERMS
         if not code:
             code = catalog.save(con, cl["id"], f, shown, acc["email"])
+            # страница, открытая до появления переключателя, о заявках ничего не говорит
+            turned = cereri.switch(con, cl["id"], data["cereri"] == "1", acc["email"]) if data["cereri_seen"] else ""
+            if turned and code == catalog.SAVED:
+                code = turned
             if ask:
                 terms.record(con, cl["id"], terms.CURRENT, cl["contact_name"] or "", terms.SRC_CARD, web.ip(request),
                              who=acc["email"])

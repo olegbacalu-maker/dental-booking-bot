@@ -229,8 +229,9 @@ def suite_cabinet(res: Result) -> None:
         res.ok("пробный: карточка на вкладке «Clinica», подсказка про пробный, имя подставлено, телефон — нет",
                "Clinica în aplicația DentPilot" in body and "În perioada de probă pregătiți fișa." in body
                and "name='name' value='Clinica Zambet'" in body and "name='phone' value='' maxlength='24'" in body)
-        res.ok("того, чего ещё нет, на экране нет", not any(w in body for w in ("Primiți cereri", "Deschide în aplicație",
-                                                                                "Pagina pe dentpilot.md")))
+        res.ok("того, чего ещё нет, на экране нет", not any(w in body for w in ("Deschide în aplicație", "Pagina pe dentpilot.md")))
+        res.ok("раздел включён: переключатель «Primiți cereri de programare» на экране",
+               "Primiți cereri de programare" in body and "name='cereri'" in body)
         res.check("неполная — сохранена, баннер называет, чего нет",
                   _msg(c.post("/cont/fisa", **{**FORM, "phone": ""})), catalog.MISSING)
         r = c.post("/cont/fisa", **FORM)
@@ -387,6 +388,7 @@ def suite_off(res: Result) -> None:
         res.ok("выключен: с карточкой в базе кабинет и админка отвечают байт в байт как без неё", shots() == before)
         res.ok("выключен: ни слова о карточке", not any(w in p for p in before for w in (
             "Clinica în aplicația DentPilot", "/cont/fisa", "data-tab='catalog'", "kpv", "ждёт проверки")))
+        res.ok("выключен: переключателя заявок нет", not any(w in p for p in before for w in ("Primiți cereri", "name='cereri")))
         res.check("выключен: запросы раздела — 404",
                   (c.post("/cont/fisa", **FORM).status, Client(s.url).post("/cont/fisa", **FORM).status,
                    admin.post(f"/admin/clinics/{cid}/card", action="approve").status), (404, 404, 404))
