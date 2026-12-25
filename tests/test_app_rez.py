@@ -300,6 +300,10 @@ async def _s_refuse(w: World) -> None:
     await refused("телефон убран", "no_right", gone)
     w.check("от убранного телефона записи нет", await w.holds(f"rez_id = '{gone}'"), [])
 
+    kept, gone = other.ask(w.at(9, 15), med="d3"), other.ask(w.at(9, 16), med="d3")
+    await w.loop.tick()
+    undo = other.cancel(gone)
+    await w.loop.tick()
     w.expire(-20)
     await w.lic.refresh()
     w.check("программа в режиме чтения", w.lic.current().state, w.lic.st.READONLY)
@@ -310,6 +314,14 @@ async def _s_refuse(w: World) -> None:
     await refused("«только чтение»: отмена", "readonly", b, other, "quiet")
     w.check("заявки пациентов ждут, спрошены только брони",
             (w.stand.st(cer), [c[1]["kinds"] for c in w.stand.calls if c[0] == "take"], "key" in w.stand.ops()), ("wait", [["rezervare"]] * 2, False))
+    before = await w.holds()
+    for id in (kept, gone, undo):
+        w.stand.rows[id]["st"] = "wait"
+    late = other.cancel(kept)
+    w.check("ответ потерялся, и началось «только чтение»: повтор узнаёт, что бронь стоит, а отмена прошла",
+            [await w.answered(other, x) for x in (kept, gone, undo, late)],
+            [("ok", "booked"), ("quiet", "cancelled"), ("quiet", "cancelled"), ("quiet", "readonly")])
+    w.check("и в журнал ничего не записано", await w.holds(), before)
     w.expire(30)
     await w.lic.refresh()
     w.check("оплатили — бронь ставится", await w.answered(other, other.ask(w.at(9, 13), med="d3")), ("ok", "booked"))
@@ -518,6 +530,10 @@ async def _s_snap(w: World) -> None:
     with w.swap(phone_holds=lambda *a: asyncio.sleep(0, many)):
         own = await w.rez._own({"med": []}, "x", w.rez._now())
     w.check("не больше 50, живые не вытеснены", (len(own), sum(x[1] == "booked" for x in own)), (50, 20))
+    many = [{**r, "code": "filled" if i < 60 else "moved", "starts_at": w.at(1 + i // 10, 8)} for i, r in enumerate(many)]
+    with w.swap(phone_holds=lambda *a: asyncio.sleep(0, many)):
+        own = await w.rez._own({"med": []}, "x", w.rez._now())
+    w.check("дальняя живая бронь не вытеснена ближними с пациентом", (len(own), sum(x[1] == "moved" for x in own)), (50, 20))
     big = w.rez._fit({"z": [[[[84, 252], list(range(200))]] * 14] * 30, "med": []})
     w.check("больше 48 КБ — дни убраны с конца у всех врачей поровну", (w.rez._len(big) <= w.rez.JSON_MAX, len({len(z) for z in big["z"]}), 0 < len(big["z"][0]) < 14),
             (True, 1, True))

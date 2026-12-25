@@ -76,6 +76,22 @@ def _quietly(id: str, why: str) -> None:
         log.warning("rez: parcel left without an answer: %s", why)
 
 
+async def _mine(b: app_phones.Booker, now: datetime) -> list[dict]:
+    """Брони телефона, о которых ещё может прийти повтор посылки."""
+    return await db.phone_holds(b.id, now - OLD - timedelta(days=1), now)
+
+
+async def _shut(id: str, body: dict, b: app_phones.Booker) -> dict:
+    """Режим чтения: ничего не пишется, но повтор уже исполненной посылки узнаёт правду, а не отказ."""
+    cancel = body.get("op") == "anuleaza"
+    code = next((h["code"] for h in await _mine(b, _now()) if h["rez"] == (body.get("rez") if cancel else id)), None)
+    if cancel:
+        return {"cod": "cancelled" if code in ("cancelled", "freed") else "readonly"}
+    if code is None or (asked := _asked(body)) is None:
+        return {"cod": "readonly"}
+    return {"cod": "booked" if code in ("moved", "past") else code, **_hour(*asked), "min": body["min"], "alt": []}
+
+
 async def _place(id: str, body: dict, b: app_phones.Booker) -> dict:
     """Бронь: содержимое ответа."""
     asked = _asked(body)
@@ -84,7 +100,7 @@ async def _place(id: str, body: dict, b: app_phones.Booker) -> dict:
     med, start = asked
     echo = {**_hour(med, start), "min": body["min"]}
     now = _now()
-    mine = await db.phone_holds(b.id, now - OLD - timedelta(days=1), now)
+    mine = await _mine(b, now)
     if (sum(h["code"] in ("booked", "moved") for h in mine) >= MAX_HOLDS and all(h["rez"] != id for h in mine)):
         return {"cod": "too_many_holds", **echo}
     r = await db.add_hold(id, b.uid, b.name, med, start, body["min"], tel=b.id)
@@ -131,7 +147,7 @@ async def _take(it: dict, link: app_loop.Link) -> dict | None:
         return None
     cancel = body.get("op") == "anuleaza"
     if app_loop.target() is None:
-        said = {"cod": "readonly"}
+        said = await _shut(it["id"], body, b)
     elif b.code:
         said = {"cod": b.code}
     elif type(body.get("v")) is not int or body["v"] != wire.V or it["v"] != wire.V or body.get("op") not in ("pune", "anuleaza"):
@@ -162,11 +178,12 @@ async def _hours(now: datetime) -> dict:
 
 
 async def _own(hours: dict, phone: str, now: datetime) -> list:
-    """Брони одного телефона со вчерашнего дня; снятые уступают место живым."""
+    """Брони одного телефона со вчерашнего дня; не влезли все — первыми остаются живые, последними снятые."""
     day = now.astimezone(eng.TZ).date()
     keys = [m[0] for m in hours["med"]]
     rows = await db.phone_holds(phone, datetime.combine(day - timedelta(days=1), time(), eng.TZ), now)
-    rows = sorted(rows, key=lambda r: r["code"] in ("cancelled", "freed"))[:ALE_MAX]
+    rank = {"booked": 0, "moved": 0, "cancelled": 2, "freed": 2}
+    rows = sorted(rows, key=lambda r: rank.get(r["code"], 1))[:ALE_MAX]
     out = []
     for r in sorted(rows, key=lambda r: r["starts_at"]):
         at = r["starts_at"].astimezone(eng.TZ)
