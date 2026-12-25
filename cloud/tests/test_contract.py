@@ -539,7 +539,7 @@ def suite(res: Result) -> None:
     left["образцы"] = sorted({n for t in modele.values() for n in re.findall(r"(\d+) zile după (?:începutul )?vizit", t)})
     left["лист RO"] = re.findall(r"la (\d+) zile după vizită", acord)
     left["лист RU"] = re.findall(r"через (\d+) дн(?:я|ей) после визита", acord)
-    left["политика RU"] = re.findall(r"через (\d+) дн(?:я|ей) после начала визита", flat_privacy)
+    left["политика RU"] = sorted(set(re.findall(r"через (\d+) дн(?:я|ей) после начала визита", flat_privacy)))
     res.check(f"волна 2а: срок стирания кода и ответа — одно число во всех документах = {keep_src}",
               {k: v for k, v in left.items() if v != [str(keep_days)]}, {})
     # п. 6 декларации (места) повторяет эти слова — п. 5 сверяется сам, иначе его поломку прятал бы сосед
@@ -866,16 +866,53 @@ def suite_app_laborator(res: Result) -> None:
 
 
 def suite_app_pagina(res: Result) -> None:
-    """Страница визита с днём, часом и «Опаздываю»: у вышедшей страницы часа визита нет."""
-    d, mark = _papers(), r"„Întârzii”|[Pp]agina extinsă|„Întârzie ~20|«Опаздываю»"
-    res.check("документы, страница визита: до выхода — только с оговоркой о версии программы",
+    """«Vizitele mele» вместо отдельной страницы ответа: видят все, отвечает Premium, начало визита сервер прочесть может."""
+    d, mark = _papers(), (r"„Vizitele mele”|„Întârzii”|„Întârzie ~20|· pacient”|«Мои визиты»|"
+                          r"«Опаздываю»|180 de zile|180 дней")
+    res.check("документы, «Vizitele mele»: до выхода — только с оговоркой о версии программы",
               {k: b for k, t in d.items() if (b := _unversioned(t, mark))}, {})
-    res.check("документы, страница визита: названы в договоре, анексах, условиях, декларации и политике",
-              [k for k in SIX if not re.search(mark, d[k])], [])
-    res.ok("документы, страница визита: у вышедшей страницы часа визита нет, у расширенной — есть",
+    parts = {"договор": _part(d["договор"], "<b>Pagina „Vizitele mele”.</b>", "</p>"),
+             "Anexa 2": _part(d["Anexa 2"], "<b>Pagina „Vizitele mele”</b>", "</tr>"),
+             "DPA": _part(d["DPA"], '<b class="n">2.5.</b>', "</p>"),
+             "условия": _part(d["условия"], "<b>Pagina „Vizitele mele”.</b>", "</ol>"),
+             "декларация": _part(d["декларация"], "linkul deschide în locul ei pagina „Vizitele mele”", "</li>"),
+             "политика": _part(d["политика"], 'id="vizite"', "</ul>"),
+             "политика RU": _part(d["политика"], 'id="vizite-ru"', "</p>")}
+    ro = {k: t for k, t in parts.items() if k != "политика RU"}
+    res.check("документы, «Vizitele mele»: день и час визита названы прямо в каждом документе",
+              [k for k, t in parts.items() if not re.search(r"ziua și ora|день и час", t)], [])
+    res.check("документы, «Vizitele mele»: начало визита не зашифровано, сервер прочесть его может — сказано",
+              [k for k, t in parts.items()
+               if not re.search(r"nu (?:este|sunt) criptate?:? (?:și )?serverul (?:le|îl) poate citi|"
+                                r"не зашифрованы, и сервер прочесть их может", t)], [])
+    res.check("документы, «Vizitele mele»: «сервер не может прочитать» к визитам не применено",
+              [k for k, t in parts.items() if re.search(r"serverul (?:lui )?nu (?:le |îl )?poate citi|сервер не может прочитать", t)], [])
+    res.check("документы, «Vizitele mele»: отвечать — только Premium, с кануна визита",
+              [k for k, t in parts.items() if "Premium" not in t or not re.search(r"din ajunul vizitei|накануне визита", t)], [])
+    res.check("документы, «Vizitele mele»: видеть визиты — во всех вариантах",
+              [k for k in ("договор", "Anexa 2", "условия", "декларация") if "toate variantele" not in parts[k]]
+              + [k for k in ("DPA",) if "„Vizitele mele”, în toate variantele programului" not in d[k]], [])
+    res.check("документы, «Vizitele mele»: в телефоне — только по выбору пациента",
+              [k for k, t in parts.items() if not re.search(r"alege(?:ți)? singur|a ales singur|вы сами это выбрали", t)], [])
+    days = str(config.LINK_KEEP_DAYS)
+    terms = {**ro, "DPA": _part(d["DPA"], '<b class="n">3.2.</b>', "</p>"), "декларация": _part(d["декларация"], "<b>Răspunsul pacientului prin link.</b>", "</li>")}
+    res.check("документы, «Vizitele mele»: код — LINK_KEEP_DAYS после начала визита, номер телефона — 180 дней без визитов",
+              [k for k, t in terms.items() if f"la {days} zile după începutul vizitei" not in t or "180 de zile" not in t]
+              + ([] if f"через {days} дня после начала визита" in parts["политика RU"] and "180 дней" in parts["политика RU"]
+                 else ["политика RU"]), [])
+    moved = {k: parts[k] for k in ("договор", "Anexa 2", "условия", "политика", "политика RU")}
+    res.check("документы, «Vizitele mele»: после переноса — новый час, прежний ответ не действует",
+              [k for k, t in moved.items() if not re.search(r"ora nouă, iar răspunsul dat pentru ora veche nu mai este valabil|"
+                                                            r"новый час, а ответ на прежний час больше не действует", t)], [])
+    res.check("документы, «Vizitele mele»: прежней «pagina extinsă» не осталось",
+              [k for k, t in d.items() if re.search(r"[Pp]agin\w+ extins", t)], [])
+    res.ok("документы, «Vizitele mele»: пока её нет, у страницы ответа часа визита нет",
            "fără ora vizitei și fără numele pacientului" in d["условия"]
            and "fără ora vizitei și fără numele pacientului" in d["Anexa 2"]
-           and "arată și ziua și ora vizitei" in d["условия"] and "arată și ziua și ora vizitei" in d["Anexa 2"])
+           and "până atunci linkul deschide pagina descrisă la punctele 1–4" in d["условия"])
+    res.check("документы, «Vizitele mele»: образцы клиники — галочка vizite-toggle",
+              [k for k in ("informare-pacienti", "registru-prelucrare") if 'id="vizite-toggle"' not in d[k]
+               or "body:not(.vizite) .vizite-only{display:none}" not in d[k] or "classList.add('vizite')" not in d[k]], [])
 
 
 def suite_app_ora(res: Result) -> None:

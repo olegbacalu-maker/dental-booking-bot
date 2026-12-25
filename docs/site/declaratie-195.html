@@ -45,7 +45,7 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   .sub{margin-bottom:14pt}
   .sub,.to,.note{color:#000}
   .sign{margin-top:16pt;break-inside:avoid}
-  ol>li:nth-last-child(2){break-before:page}
+  ol>li:last-child{break-inside:avoid;break-after:avoid}
   .line{height:24pt}
   .note{margin-top:14pt;font-size:9pt}
   a{color:#000;text-decoration:none}
@@ -85,8 +85,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     de operator. Excepțiile sunt șase, toate la inițiativa clinicii: Modulul
     SMS (punctul 4), doar pentru clinicile care îl folosesc; răspunsul
     pacientului prin link și SMS-urile despre locurile eliberate (punctele 5
-    și 6), doar pentru clinicile cu DentPilot Premium care le pornesc;
-    cererile de programare (punctul 7), doar pentru clinicile care le primesc,
+    și 6), doar pentru clinicile cu DentPilot Premium care le pornesc, iar dacă
+    versiunea instalată a programului o are — și pagina „Vizitele mele”
+    (punctul 5), în toate variantele programului; cererile de programare (punctul 7), doar pentru clinicile care le primesc,
     criptate; rezervările de pe telefonul clinicii (punctul 8, dacă versiunea
     instalată a programului o are), doar pentru clinicile care conectează
     telefoane; răspunsul laboratorului prin link (punctul 9, dacă versiunea
@@ -98,8 +99,8 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     pacienților.</li>
     <li><b>Ce primește furnizorul de la program.</b> În afara memento-urilor
     SMS, a răspunsului pacientului prin link, a SMS-urilor despre locurile
-    eliberate și a stării cererilor de programare, iar dacă versiunea
-    instalată a programului o are — și a orelor ocupate și a rezervărilor de
+    eliberate și a stării cererilor de programare, iar dacă versiunea instalată a programului o are — și a vizitelor de pe
+    pagina „Vizitele mele”, a orelor ocupate și a rezervărilor de
     pe telefon și a codurilor pentru laborator, programul nu transmite
     furnizorului nicio informație despre pacienți, programări sau
     tratamente. Legăturile programului cu
@@ -137,8 +138,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
         clinicii și, dacă versiunea instalată a programului o are, linkul).
         Textul nu conține numele pacientului, medicul,
         serviciul sau alte informații despre tratament; dacă clinica a pornit
-        răspunsul pacientului prin link, memento-ul trimis cu o zi înainte
-        conține și linkul; la fel pleacă SMS-ul despre un loc eliberat
+        răspunsul pacientului prin link, memento-ul trimis cu o zi înainte conține și linkul (în DentPilot Plus
+        — dacă versiunea instalată a programului o are și clinica pornește
+        linkul spre „Vizitele mele”); la fel pleacă SMS-ul despre un loc eliberat
         (denumirea clinicii, ziua, data și ora locului, linkul) și SMS-ul
         despre mutare (denumirea clinicii, ziua, data și ora noii programări,
         telefonul clinicii);</li>
@@ -146,13 +148,17 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
         dacă clinica îl pornește: pentru fiecare link programul cere
         serverului furnizorului un cod aleatoriu și îi trimite momentul până la
         care linkul este valabil (începutul vizitei), limba paginii, denumirea
-        și telefonul clinicii, iar apoi preia de pe server răspunsurile
-        pacienților; la pagina extinsă, dacă versiunea instalată a programului
-        o are, trimite și dacă pagina arată adresa clinicii; dacă versiunea
+        și telefonul clinicii, iar apoi preia de pe server răspunsurile pacienților; dacă versiunea
         instalată a programului o are și clinica o pornește, trimite lângă cod
-        și cel mult trei ore libere, fără medic, iar apoi rezultatul; la
-        mutarea sau anularea vizitei programul închide
-        codul;</li>
+        și cel mult trei ore libere, fără medic, iar apoi rezultatul; la mutarea
+        sau anularea vizitei programul închide codul;</li>
+        <li>pagina „Vizitele mele” — dacă versiunea instalată a programului o are, în
+        toate variantele: pentru vizita arătată pacientului programul trimite
+        serverului furnizorului începutul vizitei (ziua și ora), limba paginii,
+        denumirea și telefonul clinicii, dacă pagina arată butoanele de răspuns
+        și adresa clinicii și, dacă pacientul a ales să păstreze vizitele pe
+        telefon, numărul aleatoriu al telefonului lui; la mutare trimite ora
+        nouă, la anulare închide codul;</li>
         <li>locurile eliberate — doar în DentPilot Premium și doar dacă
         clinica le pornește: pentru fiecare SMS despre un loc eliberat
         programul cere serverului furnizorului un cod aleatoriu și îi trimite
@@ -190,9 +196,16 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     Moldova.</li>
     <li><b>Răspunsul pacientului prin link.</b> Linkul din SMS deschide o
     pagină a furnizorului (v.dentpilot.md), pe care pacientul apasă „Vin” sau
-    „Nu pot veni”. Pagina extinsă, dacă versiunea instalată a programului o
-    are, arată și ziua și ora vizitei și, dacă clinica alege, adresa ei, iar
-    în ziua vizitei pacientul poate apăsa și „Întârzii”. Dacă versiunea
+    „Nu pot veni”. Dacă versiunea instalată a programului o are, linkul deschide în locul ei
+    pagina „Vizitele mele”, care există în toate variantele și arată ziua și
+    ora vizitei, denumirea și telefonul clinicii și, dacă clinica alege,
+    adresa ei; vizita ajunge acolo și din cererea înscrisă de clinică sau prin
+    codul QR arătat de recepție. Butoanele de răspuns, din ajunul vizitei, și
+    „Întârzii”, în ziua ei, există numai în DentPilot Premium. Vizitele se
+    păstrează pe telefon numai dacă pacientul alege singur acest lucru;
+    serverul păstrează atunci și un număr aleatoriu al telefonului, șters după
+    180 de zile fără nicio vizită. Începutul vizitei (ziua și ora) nu este
+    criptat și serverul îl poate citi. Dacă versiunea
     instalată a programului o are și clinica o pornește, pacientul poate alege
     pe pagină una dintre cel mult trei ore libere; aceste ore și alegerea lui
     nu sunt criptate și serverul le poate citi.

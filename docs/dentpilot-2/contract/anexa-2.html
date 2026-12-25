@@ -74,8 +74,9 @@ flux se schimbă.</p>
   anamnezele și fișele 043/e, planurile de tratament, plățile pacienților,
   jurnalul (cine ce a făcut), jurnalul local al memento-urilor SMS trimise
   (cu numărul și textul — doar pe calculatorul clinicii), legătura dintre
-  vizite și codurile linkurilor de răspuns, împreună cu răspunsurile
-  pacienților, ofertele locurilor eliberate, cu răspunsurile și mutările lor
+  vizite și codurile linkurilor de răspuns, împreună cu răspunsurile pacienților, dacă versiunea instalată a programului
+  o are — și numerele aleatorii ale telefoanelor pe care pacienții păstrează
+  „Vizitele mele”, ofertele locurilor eliberate, cu răspunsurile și mutările lor
   (lista „Mutări”), (punctul 3), și evenimentele
   preluate din Google Calendar al clinicii, din fișierul exportat de clinică
   sau, dacă clinica și-a conectat contul Google, citite direct de la Google
@@ -226,7 +227,9 @@ cea a serverului furnizorului.</p>
   telefonul clinicii; la reamintirea controlului periodic — doar denumirea
   și telefonul clinicii și, dacă versiunea instalată a programului o are și
   clinica alege asta, linkul; dacă clinica a pornit răspunsul pacientului prin
-  link, memento-ul trimis cu o zi înainte conține și linkul), tipul
+  link, memento-ul trimis cu o zi înainte conține și linkul; la fel în DentPilot
+  Plus, dacă versiunea instalată a programului o are și clinica pornește
+  linkul spre „Vizitele mele”), tipul
   memento-ului și identificatorul tehnic al mesajului. La fel pleacă
   SMS-ul despre un loc eliberat (denumirea clinicii, ziua, data și ora
   locului, linkul) și SMS-ul despre mutare (denumirea clinicii, ziua, data
@@ -272,8 +275,7 @@ cea a serverului furnizorului.</p>
   <td>numărul de coduri cerute, pentru fiecare cod — limba paginii (română
   sau rusă) și momentul până la care linkul este valabil (începutul
   vizitei); denumirea clinicii, așa cum apare în SMS, și telefonul clinicii;
-  la pagina extinsă, dacă versiunea instalată a programului o are, — și dacă
-  pagina arată butonul „Întârzii” și rândul „Cum ajung”; dacă versiunea
+  dacă versiunea
   instalată a programului o are și clinica pornește ora aleasă de pacient —
   cel mult trei ore libere lângă cod, fără medic, trimise din nou când se
   schimbă, iar după înscriere rezultatul (mutată, înscrisă, ocupată); la
@@ -294,22 +296,15 @@ cea a serverului furnizorului.</p>
 <tr>
   <td><b>Răspunsul pacientului prin link: pagina pacientului</b>
   (v.dentpilot.md)</td>
-  <td>când pacientul deschide linkul din SMS și apasă „Vin” sau „Nu pot
-  veni”, iar pe pagina extinsă, dacă versiunea instalată a programului o are,
-  în ziua vizitei, până la ora ei, și „Întârzii” (10, 20 sau 30 de minute);
-  dacă versiunea instalată a programului o are — și când alege una dintre
+  <td>când pacientul deschide linkul din SMS și apasă „Vin” sau „Nu pot veni”; dacă versiunea instalată a programului o are — și când alege una dintre
   orele libere arătate; până la începutul vizitei pacientul își poate schimba răspunsul</td>
   <td>nimic din program: pagina o deschide telefonul pacientului. Ea arată
-  denumirea și telefonul clinicii, fără ora vizitei și fără numele
-  pacientului; pagina extinsă, dacă versiunea instalată a programului o are,
-  arată și ziua și ora vizitei și, dacă clinica alege, adresa și indicațiile
-  de acces din fișa clinicii, tot fără numele pacientului, medic sau serviciu;
-  dacă versiunea instalată a programului o are — arată și cel mult trei ore
+  denumirea și telefonul clinicii, fără ora vizitei și fără numele pacientului; dacă versiunea instalată a programului o are,
+  linkul deschide în locul ei pagina „Vizitele mele” (rândul următor); dacă
+  versiunea instalată a programului o are — arată și cel mult trei ore
   libere; deschiderea paginii nu înregistrează niciun răspuns — doar
   apăsarea unui buton. Pagina nu folosește cookie-uri</td>
-  <td>răspunsul („vin” sau „nu pot veni”, iar la pagina extinsă, dacă
-  versiunea instalată a programului o are, și „întârzii”, cu numărul de
-  minute), ora aleasă, dacă versiunea instalată a programului o are,
+  <td>răspunsul („vin” sau „nu pot veni”), ora aleasă, dacă versiunea instalată a programului o are,
   și momentul lui, lângă cod; în
   jurnalul tehnic al serverului — adresa IP și tipul browserului
   telefonului (User-Agent), ca la orice pagină a serverului; pentru a opri
@@ -319,10 +314,45 @@ cea a serverului furnizorului.</p>
   <td>Contabo GmbH, care găzduiește serverul. SMS.MD are deja textul SMS cu
   linkul (rândul „Modulul SMS: memento-ul”). Aplicațiile de mesagerie ale
   pacientului pot deschide singure linkul ca să arate o previzualizare:
-  titlul și descrierea paginii nu conțin nici clinica, nici ora. Google Maps —
-  numai la pagina extinsă, dacă versiunea instalată a programului o are, și
-  numai dacă pacientul apasă „Deschide în Google Maps”: telefonul lui deschide
-  harta la adresa clinicii, fără cod și fără ora vizitei</td>
+  titlul și descrierea paginii nu conțin nici clinica, nici ora</td>
+</tr>
+<tr>
+  <td><b>Pagina „Vizitele mele”</b> (v.dentpilot.md, apoi
+  cloud.dentpilot.md; dacă versiunea instalată a programului o are; în
+  toate variantele programului)</td>
+  <td>când clinica înscrie o cerere trimisă din aplicație; când recepția
+  arată pacientului pe ecran codul QR al vizitei; înainte de memento-ul SMS cu
+  link (în DentPilot Premium, iar în DentPilot Plus — numai dacă clinica
+  pornește linkul); la fiecare vizită nouă a pacientului care a ales să
+  păstreze vizitele pe telefon; la mutarea vizitei — ora nouă, la anularea ei —
+  închiderea codului; când pacientul deschide pagina sau răspunde</td>
+  <td>din program, pentru fiecare vizită — limba paginii, începutul vizitei
+  (ziua și ora, care sunt și termenul codului), denumirea și telefonul
+  clinicii, dacă pagina arată butoanele de răspuns și „Cum ajung” și, dacă
+  pacientul păstrează vizitele, numărul aleatoriu al telefonului lui;
+  identitatea tehnică. Cererea nu conține numele pacientului, numărul lui de
+  telefon, medicul sau serviciul. De pe telefonul pacientului — alegerea de a
+  păstra vizitele și, numai în DentPilot Premium, din ajunul vizitei, răspunsul
+  „Vin” sau „Nu pot veni”, iar în ziua vizitei, până la ora ei, și „Întârzii”
+  (10, 20 sau 30 de minute). Pagina arată ziua și ora vizitei, denumirea și
+  telefonul clinicii și, dacă clinica alege, adresa și indicațiile de acces din
+  fișa ei; după mutare arată ora nouă, iar răspunsul dat pentru ora veche nu
+  mai este valabil. Vizitele păstrate stau în memoria browserului acelui
+  telefon, numai dacă pacientul a ales singur acest lucru</td>
+  <td>codul, limba, începutul vizitei, denumirea și telefonul clinicii,
+  răspunsul, cu minutele întârzierii, și momentul lui; ele se șterg la 3 zile
+  după începutul vizitei. Dacă pacientul păstrează vizitele — și numărul
+  aleatoriu al telefonului, care leagă între ele codurile vizitelor lui, fără
+  a spune al cui este; numărul se șterge după 180 de zile în care nu a avut
+  nicio vizită. Aceste date nu sunt criptate: serverul le poate citi. În
+  jurnalul tehnic și în memoria serverului — adresa IP, ca la pagina de
+  răspuns. Programul preia răspunsul și numărul telefonului și arată răspunsul
+  în fereastra vizitei („Confirmat · pacient”, „Nu poate veni · pacient”,
+  „Întârzie ~20 min”)</td>
+  <td>Contabo GmbH, care găzduiește serverul. Google Maps — numai dacă
+  pacientul apasă „Deschide în Google Maps”: telefonul lui deschide harta la
+  adresa clinicii, fără cod și fără ora vizitei. Previzualizarea linkului în
+  aplicațiile de mesagerie nu conține nici clinica, nici ora</td>
 </tr>
 <tr>
   <td><b>Răspunsul pacientului prin link: preluarea răspunsurilor</b></td>
@@ -332,9 +362,7 @@ cea a serverului furnizorului.</p>
   <td>nimic nou: serverul trimite programului răspunsurile noi (codul,
   răspunsul, momentul)</td>
   <td>nimeni. Programul leagă codul de vizită și arată răspunsul în
-  fereastra vizitei („Confirmat · SMS” sau „Nu poate veni · SMS”, iar la
-  pagina extinsă, dacă versiunea instalată a programului o are, și „Întârzie
-  ~20 min · SMS”). Ora aleasă de pacient, dacă versiunea instalată a
+  fereastra vizitei („Confirmat · SMS” sau „Nu poate veni · SMS”). Ora aleasă de pacient, dacă versiunea instalată a
   programului o are, o confirmă recepția sau, dacă directorul clinicii a
   pornit separat înscrierea automată, o înscrie programul, care îl anunță pe
   pacient prin SMS.
@@ -419,8 +447,10 @@ cea a serverului furnizorului.</p>
   și clinica primește cereri</td>
   <td>nimic din program: cererea o trimite telefonul pacientului. Criptate în
   telefon, cu cheia publică a clinicii: numele și prenumele, telefonul, ziua
-  și partea zilei, motivul ales din listă, dacă a mai fost la clinică, acordul
-  de a fi sunat, limba și momentul trimiterii. Necriptate: clinica, de unde a
+  și partea zilei, motivul ales din listă, dacă a mai fost la clinică, acordul de a fi sunat, limba și momentul trimiterii; dacă versiunea
+  instalată a programului o are și pacientul păstrează vizitele pe telefon —
+  și numărul aleatoriu al telefonului, pentru pagina „Vizitele mele”.
+  Necriptate: clinica, de unde a
   venit cererea (catalog, cod QR, site), un număr aleatoriu al dispozitivului
   și numărul cheii. Pagina nu folosește cookie-uri</td>
   <td>cererea criptată, pe care serverul nu o poate citi — până când programul
@@ -667,7 +697,8 @@ cea a serverului furnizorului.</p>
   <li>În afara memento-urilor SMS, a răspunsului pacientului prin link, a
   SMS-urilor despre locurile eliberate și a calendarelor medicilor în Google,
   precum și a stării cererilor de programare și, dacă versiunea instalată a
-  programului o are, a orelor ocupate și a rezervărilor de pe telefon, a
+  programului o are, a vizitelor de pe pagina „Vizitele mele”, a orelor
+  ocupate și a rezervărilor de pe telefon, a
   codurilor pentru laborator
   (punctul 3), nicio cerere nu conține date
   ale pacienților, programări sau tratamente; fișierul de licență conține doar denumirea clinicii, IDNO,
@@ -732,14 +763,15 @@ expeditorului, cererea semnată pentru numele propriu și evidența mesajelor
 fără număr și text (identificatorul, tipul, momentul trimiterii, numele
 expeditorului cu care a plecat, numărul de segmente, starea livrării și
 momentul ei); pentru răspunsul pacientului prin link — codurile, limba,
-momentul de valabilitate, răspunsurile și momentul lor (la „Întârzii”, dacă
-versiunea instalată a programului o are, — și minutele), dacă versiunea
-instalată a programului o are — și orele libere, ora aleasă și rezultatul,
+momentul de valabilitate, răspunsurile și momentul lor, dacă versiunea instalată a programului o are —
+și orele libere, ora aleasă și rezultatul,
 până la 3 zile după
 începutul vizitei sau, la linkul de control, după expirarea lui,
-precum și denumirea și telefonul clinicii arătate pe
-pagină (la pagina extinsă — și adresa ei);
-pentru locurile eliberate — codurile, limba, ziua și ora locului,
+precum și denumirea și telefonul clinicii arătate pe pagină; dacă versiunea instalată a programului o
+are, pentru pagina „Vizitele mele” — aceleași date, în toate variantele
+programului, cu minutele de la „Întârzii”, și numărul aleatoriu al telefonului
+pe care pacientul a ales să păstreze vizitele, până trec 180 de zile fără
+nicio vizită; pentru locurile eliberate — codurile, limba, ziua și ora locului,
 răspunsurile și momentul lor și rezultatul („mutat” sau „ocupat”), până la 3
 zile după ora locului, și indicația dacă furnizorul a oprit temporar
 SMS-urile despre locuri sau mutarea automată; numerele lunare ale
@@ -772,9 +804,9 @@ contabilă; la cererea clinicii, după încetarea contractului, celelalte date
 ale contului se șterg.</p>
 <p>Terții: Contabo GmbH (infrastructura serverului, inclusiv codurile și răspunsurile
 de la răspunsul pacientului prin link și de la locurile eliberate, precum și
-cererile de programare, criptate, iar dacă versiunea instalată a programului o
-are — rezervările și orele ocupate, criptate, codurile și răspunsurile de la
-laborator) · Google, serviciul
+cererile de programare, criptate, iar dacă versiunea instalată a programului o are — vizitele de pe pagina
+„Vizitele mele”, rezervările și orele ocupate, criptate, codurile și
+răspunsurile de la laborator) · Google, serviciul
 Gmail (e-mailurile către clinică și notificările interne ale furnizorului;
 Google OAuth numai la intrarea în cont din browser cu un cont Google) ·
 Rock Soft S.R.L. / SMS.MD (numărul și textul memento-urilor, cu linkul, dacă

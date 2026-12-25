@@ -192,9 +192,9 @@ pacienților, nu le primește și nu este persoană împuternicită în sensul
 Legii nr. 195/2024; operator pentru datele pacienților este clinica. Datele
 pacienților nu părăsesc calculatorul clinicii și nu ajung la furnizor, cu șase
 excepții, toate la
-inițiativa clinicii: memento-urile SMS (clauza 5.4), răspunsul pacientului
-prin link și SMS-urile despre locurile eliberate, dacă clinica le pornește
-(clauzele 5.9 și 5.10), cererile de programare trimise de pacienți din
+inițiativa clinicii: memento-urile SMS (clauza 5.4), răspunsul pacientului prin link (iar dacă versiunea instalată a programului o
+are — și pagina „Vizitele mele”) și SMS-urile despre locurile eliberate, dacă
+clinica le folosește (clauzele 5.9 și 5.10), cererile de programare trimise de pacienți din
 aplicație, dacă clinica le primește — criptate, astfel că serverul
 furnizorului nu poate citi datele stocate (clauza 5.11), răspunsul
 laboratorului prin link (clauza 5.13, dacă versiunea instalată a programului o
@@ -207,7 +207,8 @@ furnizorului (cloud.dentpilot.md) și cu alte servicii numai în cazurile
 enumerate exhaustiv în Anexa 2: cererea de probă și activarea, verificarea
 licenței, verificarea și descărcarea actualizărilor, confirmarea adresei de
 e-mail, deschiderea paginii de plată și a contului clinicii, memento-urile
-SMS, răspunsul pacientului prin link (clauza 5.9), SMS-urile despre
+SMS, răspunsul pacientului prin link și, dacă versiunea instalată a
+programului o are, pagina „Vizitele mele” (clauza 5.9), SMS-urile despre
 locurile eliberate (clauza 5.10), cererile de programare (clauza 5.11),
 rezervările de pe telefoanele clinicii și orele ocupate (clauza 5.12, dacă
 versiunea instalată a programului o are), răspunsul laboratorului prin link
@@ -226,7 +227,9 @@ numărul și textul operatorului SMS Rock Soft S.R.L. (SMS.MD, Republica
 Moldova) și nu le păstrează pe serverul său. Dacă clinica folosește
 răspunsul pacientului prin link (clauza 5.9), textul memento-ului conține și
 linkul; dacă versiunea instalată a programului o are și clinica alege asta,
-linkul apare și în reamintirea controlului periodic.
+linkul apare și în reamintirea controlului periodic, iar în DentPilot Plus —
+și în memento-ul trimis cu o zi înainte, spre pagina „Vizitele mele”, fără
+butoane de răspuns.
 În același fel, fără a le păstra, furnizorul transmite operatorului
 SMS și SMS-urile despre locurile eliberate și SMS-ul care anunță pacientul
 că programarea lui a fost mutată (clauza 5.10) și, dacă versiunea instalată a
@@ -284,11 +287,8 @@ Moldova. Clinica poate opri legătura oricând, din program („Deconectează”
 Dacă clinica, în DentPilot Premium, pornește din program răspunsul
 pacientului prin link (Anexa 1, secțiunea 19), memento-ul SMS trimis cu o zi
 înainte de vizită conține un link scurt spre o pagină a furnizorului
-(v.dentpilot.md), pe care pacientul apasă „Vin” sau „Nu pot veni”. Pagina
-extinsă, dacă versiunea instalată a programului o are, arată și ziua și ora
-vizitei și, dacă clinica alege, adresa clinicii, iar în ziua vizitei, până la
-ora ei, pacientul poate apăsa și „Întârzii” (10, 20 sau 30 de minute);
-serverul păstrează atunci lângă răspuns și minutele. Pentru
+(v.dentpilot.md), pe care pacientul apasă „Vin” sau „Nu pot veni”. Pagina „Vizitele mele”, dacă versiunea instalată a programului o are, este
+descrisă la sfârșitul acestei clauze. Pentru
 fiecare link programul cere serverului furnizorului un cod aleatoriu și îi
 trimite momentul până la care linkul este valabil (începutul vizitei), limba
 paginii, denumirea clinicii, așa cum apare în SMS, și telefonul clinicii.
@@ -315,9 +315,31 @@ mutarea automată pentru acest caz.
 Codul, răspunsul și celelalte date ale
 linkului se șterg de pe server la 3 zile după începutul vizitei, iar la linkul
 din reamintirea controlului periodic (dacă versiunea instalată a programului o
-are), valabil 14 zile de la trimitere, — la 3 zile după expirarea lui. Pentru
-aceste date furnizorul este persoană împuternicită a clinicii, în condițiile
+are), valabil 14 zile de la trimitere, — la 3 zile după expirarea lui. Pentru aceste date furnizorul este persoană împuternicită a clinicii, în condițiile
 Anexei 1, secțiunea 19, și ale Anexei 3.</p>
+<p class="cl"><b>Pagina „Vizitele mele”.</b> Dacă versiunea instalată a programului o are, linkul din
+SMS deschide, în locul paginii de mai sus, pagina „Vizitele mele” a furnizorului
+(v.dentpilot.md, apoi cloud.dentpilot.md), care există în toate variantele
+programului. Ea arată ziua și ora vizitei, denumirea și telefonul clinicii și,
+dacă clinica alege, adresa ei. Vizita ajunge pe pagină numai prin clinică: din
+cererea trimisă din aplicație și înscrisă de clinică, prin codul QR al vizitei,
+pe care recepția îl arată pacientului pe ecran, sau prin linkul din SMS.
+Butoanele „Vin” și „Nu pot veni” și, în ziua vizitei, până la ora ei,
+„Întârzii” (10, 20 sau 30 de minute) există numai în DentPilot Premium și apar
+din ajunul vizitei; în celelalte variante pacientul vede vizita și sună la
+clinică. După mutarea vizitei pagina arată ora nouă, iar răspunsul dat pentru
+ora veche nu mai este valabil. Vizitele se păstrează în memoria telefonului
+numai dacă pacientul alege singur acest lucru; atunci serverul păstrează și un
+număr aleatoriu al telefonului, care leagă între ele codurile vizitelor
+păstrate, iar programul ține acest număr la pacient și trimite prin el
+vizitele următoare. Începutul vizitei (ziua și ora), răspunsul și minutele
+întârzierii nu sunt criptate: serverul le poate citi. Prin această pagină
+furnizorul nu primește numele pacientului, numărul lui de telefon, medicul sau
+serviciul.
+Codul, începutul vizitei și răspunsul se șterg de pe server la 3 zile după
+începutul vizitei, iar numărul aleatoriu al telefonului — după 180 de zile în
+care nu a avut nicio vizită. Și pentru aceste date furnizorul este persoană
+împuternicită a clinicii (Anexa 3).</p>
 <p class="cl"><b class="n">5.10.</b> <b>Locurile eliberate.</b> Dacă
 clinica, în DentPilot Premium, pornește din program SMS-urile despre
 locurile eliberate (Anexa 1, secțiunea 20), când se eliberează un loc mai
@@ -356,7 +378,9 @@ funcționarea mutării automate conform descrierii din Anexa 1, secțiunea 20
 clinica pornește în contul clinicii „Primiți cereri de programare” (Anexa 1,
 secțiunea 22), pacientul poate trimite din aplicația DentPilot o cerere:
 numele și prenumele, telefonul, ziua și partea zilei dorite, motivul ales
-dintr-o listă, dacă a mai fost la clinică și acordul de a fi sunat. Cererea se
+dintr-o listă, dacă a mai fost la clinică și acordul de a fi sunat; dacă
+versiunea instalată a programului o are și pacientul păstrează vizitele pe
+telefon — și numărul aleatoriu al telefonului (clauza 5.9). Cererea se
 criptează în telefonul pacientului cu cheia publică a clinicii; cheia care o
 deschide se află numai pe calculatorul clinicii, iar serverul furnizorului nu
 poate citi datele stocate. Pagina care face criptarea este livrată de serverul
@@ -543,7 +567,8 @@ valoare cât timp corespund documentului semnat de furnizor.</p>
   în versiunea acceptată de clinică.</li>
   <li><b>Anexa 2</b> — Fluxurile de date ale programului DentPilot.</li>
   <li><b>Anexa 3</b> — Acordul privind prelucrarea datelor cu caracter
-  personal (memento-urile SMS, răspunsul pacientului prin link, SMS-urile
+  personal (memento-urile SMS, răspunsul pacientului prin link, pagina „Vizitele
+mele” (dacă versiunea instalată a programului o are), SMS-urile
   despre locurile eliberate, cererile de programare, rezervările de pe
   telefonul clinicii (dacă versiunea instalată a programului o are), răspunsul
   laboratorului prin link (dacă versiunea instalată a programului o are)

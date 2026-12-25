@@ -125,7 +125,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   folosește răspunsul pacientului prin link, pacientul răspunde pe o pagină
   a furnizorului (v.dentpilot.md), iar serverul furnizorului păstrează pentru
   scurt timp un cod aleatoriu și răspunsul, fără numele și fără numărul de
-  telefon al pacientului; pentru aceste date furnizorul este persoană
+  telefon al pacientului; dacă versiunea instalată a programului o are,
+  pacientul își vede vizitele, cu ziua și ora lor, pe pagina „Vizitele mele”,
+  în orice variantă a programului; pentru aceste date furnizorul este persoană
   împuternicită a clinicii (<a href="#pacienti">punctul 7</a>). La fel, dacă
   o astfel de clinică trimite SMS-uri despre locurile eliberate, pacientul
   cere locul pe o pagină a furnizorului, iar serverul păstrează pentru scurt
@@ -191,9 +193,10 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     păstrate până la 3 zile după ora locului (după ștergerea lor rămân doar
     numerele lunare de mai sus, fără coduri, pe durata contractului), și a
     cererilor de programare din aplicație (punctul 7), criptate, păstrate cel
-    mult 14 zile, cu starea lor, iar dacă versiunea instalată a programului o
-    are — și a răspunsurilor de la laborator (punctul 7), numai cu numărul
-    comenzii. În afara lor și a stării cererilor (dacă versiunea instalată a
+    mult 14 zile, cu starea lor, iar dacă versiunea instalată a programului o are — și a vizitelor de pe
+    pagina „Vizitele mele” (punctul 7), cu ziua și ora lor, păstrate până la 3
+    zile după începutul vizitei, și a răspunsurilor de la laborator (punctul
+    7), numai cu numărul comenzii. În afara lor și a stării cererilor (dacă versiunea instalată a
     programului o are, și a orelor ocupate și rezervărilor de pe telefon,
     criptate), programul nu transmite
     serverului nicio informație despre pacienți, programări sau tratamente;
@@ -693,10 +696,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   <p>Unele clinici care folosesc DentPilot™ Premium trimit, cu o zi înainte de
   vizită, un memento SMS cu un link scurt (de exemplu
   <code>v.dentpilot.md/K7Q2MX</code>). Linkul deschide o pagină pe care puteți
-  apăsa „Vin” sau „Nu pot veni”; răspunsul ajunge la recepția clinicii. La
-  unele clinici, dacă programul clinicii are această funcție, pagina arată și
-  ziua și ora vizitei și, dacă clinica alege, adresa ei, iar în ziua vizitei
-  puteți apăsa și „Întârzii”. Dacă nu puteți veni sau sunteți chemat la
+  apăsa „Vin” sau „Nu pot veni”; răspunsul ajunge la recepția clinicii. La unele clinici, dacă programul
+  clinicii are această funcție, linkul deschide pagina <a
+  href="#vizite">„Vizitele mele”</a>, descrisă mai jos. Dacă nu puteți veni sau sunteți chemat la
   controlul periodic, la unele clinici, dacă programul clinicii are această
   funcție, puteți alege pe pagină una dintre cel mult trei ore libere.</p>
   <ul>
@@ -709,10 +711,7 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     <li><b>Ce date se prelucrează:</b> codul din link (un șir aleatoriu care nu
     vă numește), limba paginii, momentul până la care linkul este valabil,
     răspunsul dvs. și momentul lui, precum și denumirea și telefonul clinicii.
-    Dacă pagina are butonul „Întârzii” (dacă programul clinicii are această
-    funcție) — și minutele alese, iar dacă arată adresa — și adresa clinicii;
-    la „Deschide în Google Maps” telefonul dvs. deschide harta la adresa
-    clinicii, fără codul din link. Dacă puteți alege ora (dacă programul
+    Dacă puteți alege ora (dacă programul
     clinicii are această funcție) — și orele libere arătate, ora aleasă,
     momentul alegerii și rezultatul; aceste date nu sunt criptate și serverul
     le poate citi, iar la linkul de control, valabil 14 zile de la trimitere,
@@ -742,6 +741,36 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     <li><b>Dacă nu doriți memento-uri:</b> spuneți-le la recepția clinicii;
     clinica marchează refuzul în fișă, iar programul nu vă mai trimite
     memento-uri, nici cu link.</li>
+  </ul>
+  <p id="vizite"><b>Pagina „Vizitele mele”.</b> La unele clinici, dacă programul clinicii are această funcție,
+  vă puteți vedea vizitele pe o pagină a furnizorului
+  DentPilot (v.dentpilot.md, apoi cloud.dentpilot.md): ziua și ora, denumirea
+  și telefonul clinicii și, dacă clinica alege, adresa ei. Vizita ajunge acolo
+  din cererea pe care ați trimis-o și pe care clinica a înscris-o, prin codul
+  QR pe care vi-l arată recepția sau prin linkul din SMS. La clinicile cu
+  DentPilot™ Premium puteți și răspunde, din ajunul vizitei, „Vin” sau „Nu pot
+  veni”, iar în ziua vizitei — „Întârzii”; la celelalte sunați la clinică.</p>
+  <ul>
+    <li><b>Ce date se prelucrează:</b> codul vizitei, limba paginii, ziua și ora
+    la care începe vizita, denumirea și telefonul clinicii, răspunsul dvs.,
+    minutele întârzierii și momentul lui. Aceste date nu sunt criptate: serverul
+    le poate citi. Pagina nu arată și serverul nu cunoaște numele dvs.,
+    medicul sau serviciul. Adresa IP — ca la pagina de răspuns de mai sus.
+    Operator este clinica dvs., furnizorul DentPilot — persoană împuternicită.</li>
+    <li><b>Păstrarea pe telefon:</b> vizitele rămân în memoria browserului numai
+    dacă alegeți singur să le păstrați. Atunci serverul ține și un număr
+    aleatoriu al telefonului, care leagă între ele codurile vizitelor dvs. și nu
+    vă numește, iar clinica îl păstrează în programul ei, ca vizitele noi să
+    apară singure. Cine folosește același telefon poate vedea vizitele păstrate
+    pe el. Le puteți șterge oricând, ștergând datele paginii din browser.</li>
+    <li><b>Dacă vizita se mută:</b> pagina arată ora nouă, iar răspunsul dat
+    pentru ora veche nu mai este valabil. „Nu pot veni” nu anulează programarea.</li>
+    <li><b>Cât timp</b> (dacă programul clinicii are această funcție)<b>:</b>
+    codul, ziua și ora vizitei și răspunsul se șterg de pe server la 3 zile
+    după începutul vizitei, iar numărul aleatoriu al telefonului — după 180 de
+    zile în care nu a avut nicio vizită.</li>
+    <li><b>Harta:</b> la „Deschide în Google Maps” telefonul dvs. deschide harta
+    la adresa clinicii, fără codul vizitei și fără ora ei.</li>
   </ul>
   <p id="oferta"><b>Oferta unui loc eliberat.</b> Dacă ați cerut la clinică
   un loc mai devreme, unele clinici care folosesc DentPilot™ Premium vă pot
@@ -817,10 +846,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     <p><b>По-русски — для пациентов.</b> Некоторые клиники с DentPilot™
     Premium накануне визита присылают SMS-напоминание с короткой ссылкой
     (например <code>v.dentpilot.md/K7Q2MX</code>). На странице можно нажать
-    «Приду» или «Не смогу прийти»; ответ получит регистратура клиники. В
-    некоторых клиниках, если в программе клиники есть эта функция, страница
-    показывает и день и час визита и, если клиника так выбрала, её адрес, а в
-    день визита можно нажать «Опаздываю». В некоторых клиниках, если в
+    «Приду» или «Не смогу прийти»; ответ получит регистратура клиники. В некоторых клиниках, если в программе
+    клиники есть эта функция, ссылка открывает страницу «Мои визиты», она
+    описана ниже. В некоторых клиниках, если в
     программе клиники есть эта функция, когда вы не можете прийти или вас
     зовут на плановый контроль, на странице можно выбрать один из не более чем
     трёх свободных часов; эти часы, ваш выбор, его время и итог не
@@ -844,6 +872,27 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     Сервер — у Contabo GmbH (Германия), в дата-центре в Евросоюзе. С вопросами
     и просьбами обращайтесь в клинику; если напишете нам, мы без промедления
     передадим просьбу клинике.</p>
+    <p id="vizite-ru"><b>Страница «Мои визиты».</b> В некоторых клиниках, если в
+    программе клиники есть эта функция, свои визиты можно видеть на странице
+    поставщика DentPilot (v.dentpilot.md, затем cloud.dentpilot.md): день и час,
+    название и телефон клиники и, если клиника так выбрала, её адрес. Визит
+    попадает туда из вашей заявки, по которой клиника вас записала, по коду QR,
+    который показала регистратура, или по ссылке из SMS. В клиниках с DentPilot™
+    Premium накануне визита там можно и ответить «Приду» или «Не смогу прийти»,
+    а в день визита — «Опаздываю»; в остальных — позвоните в клинику. Сервер
+    хранит код визита, язык страницы, день и час начала визита, название и
+    телефон клиники, ваш ответ, минуты опоздания и время ответа. Эти данные не
+    зашифрованы, и сервер прочесть их может. Вашего имени, врача и услуги сервер
+    не знает. В памяти телефона визиты остаются, только если вы сами это
+    выбрали; тогда сервер хранит и случайный номер телефона — он связывает коды
+    ваших визитов и вас не называет, — а клиника держит этот номер в своей
+    программе, чтобы новые визиты появлялись сами. Сохранённые визиты видны
+    каждому, кто пользуется этим телефоном; их можно удалить в любой момент,
+    стерев данные страницы в браузере. Если визит перенесли, страница показывает
+    новый час, а ответ на прежний час больше не действует. Код, день и час и
+    ответ удаляются с сервера через 3 дня после начала визита, а случайный номер
+    — после 180 дней без визитов. По кнопке «Открыть в Google Maps» телефон
+    откроет карту с адресом клиники, без кода и часа визита.</p>
     <p><b>Предложение освободившегося места.</b> Если вы просили в клинике
     место пораньше, некоторые клиники с DentPilot™ Premium могут прислать
     SMS со ссылкой, когда у вашего врача освободится место раньше. На

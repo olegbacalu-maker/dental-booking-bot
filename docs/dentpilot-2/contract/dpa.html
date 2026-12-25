@@ -74,7 +74,10 @@ instrucțiunile clinicii. Acestea sunt șase și numai șase:</p>
   a ști al cui pacient este), răspunsul pacientului
   („vin” sau „nu pot veni”) și momentul lui, păstrate pe serverul
   furnizorului, precum și adresa IP și tipul browserului telefonului de pe
-  care se deschide pagina, din jurnalul tehnic al serverului; în același
+  care se deschide pagina, din jurnalul tehnic al serverului; dacă versiunea instalată a programului o
+  are — și pagina „Vizitele mele”, în toate variantele programului: codul,
+  începutul vizitei (ziua și ora), răspunsul, dacă există, și, dacă pacientul
+  alege să păstreze vizitele, numărul aleatoriu al telefonului lui; în același
   fel, pentru <b>locurile eliberate</b> (Termeni și condiții, secțiunea 20;
   contractul, clauza 5.10), numai în DentPilot Premium și numai dacă clinica
   le pornește: codul linkului din SMS-ul despre loc, limba paginii, ziua și
@@ -118,7 +121,9 @@ cu o vizită programată sau cu o procedură finalizată căreia clinica i-a
 stabilit termen de control periodic (lista Rechemări) și, dacă numărul de
 telefon din fișă aparține reprezentantului pacientului, acel reprezentant;
 pentru răspunsul pacientului prin link — persoana care deschide linkul din
-SMS pe telefonul la care a ajuns memento-ul; pentru locurile eliberate —
+SMS pe telefonul la care a ajuns memento-ul; dacă versiunea instalată a
+programului o are, pentru pagina „Vizitele mele” — pacientul căruia clinica îi
+arată vizita; pentru locurile eliberate —
 pacienții marcați „Vrea mai devreme” și persoana care deschide linkul din
 SMS-ul despre loc; pentru cererile de programare — persoana care trimite
 cererea și, dacă o trimite pentru altcineva, persoana numită în cerere; dacă
@@ -131,7 +136,8 @@ telefon mobil (număr din Republica Moldova), textul memento-ului —
 denumirea clinicii, ziua, data și ora vizitei și, la alegerea clinicii,
 telefonul clinicii, iar la reamintirea controlului periodic doar denumirea
 și telefonul clinicii și, dacă versiunea instalată a programului o are și
-clinica alege asta, linkul — și identificatorul tehnic al mesajului. Textul nu
+clinica alege asta, linkul (în DentPilot Plus — și în memento-ul trimis cu o
+zi înainte, spre „Vizitele mele”) — și identificatorul tehnic al mesajului. Textul nu
 conține numele pacientului, medicul, serviciul sau alte informații despre
 tratament; textele sunt alcătuite de furnizor, iar clinica alege dintre
 variantele propuse. SMS-ul despre un loc eliberat conține denumirea
@@ -163,18 +169,24 @@ trec prin server numai la trimiterea SMS-ului, clauza 3.2). Pentru un loc
 eliberat serverul primește ziua și ora locului, fără numele pacientului care
 l-a eliberat, iar ora la care pacientul este programat acum nu ajunge pe
 server. Legătura dintre cod și vizită există numai în programul
-clinicii. Pagina extinsă, dacă versiunea instalată a programului o are, arată
-și ziua și ora vizitei și, dacă clinica alege, adresa clinicii; în ziua
-vizitei pacientul poate anunța că întârzie (10, 20 sau 30 de minute). Dacă
+clinicii. Pagina „Vizitele mele”, dacă versiunea instalată a programului o are, arată și
+ziua și ora vizitei și, dacă clinica alege, adresa clinicii; numai în
+DentPilot Premium pacientul poate răspunde pe ea, din ajunul vizitei, iar în
+ziua vizitei poate anunța că întârzie (10, 20 sau 30 de minute). Dacă
+pacientul alege singur să păstreze vizitele pe telefon, serverul primește și
+un număr aleatoriu al telefonului, care leagă între ele codurile vizitelor
+lui, fără a spune al cui este; programul ține acest număr la pacient. Dacă
 versiunea instalată a programului o are și clinica pornește ora aleasă de
 pacient, serverul primește și cel mult trei ore libere, fără medic, și
 păstrează ora aleasă, momentul alegerii și rezultatul; la linkul din
-reamintirea controlului periodic felul codului spune că este vorba de un
-control. Aceste date nu sunt criptate: serverul le poate citi.</p>
+reamintirea controlului periodic felul codului spune că este vorba de un control. Aceste date și începutul vizitei (ziua și ora) nu
+sunt criptate: serverul le poate citi.</p>
 <p class="cl"><b class="n">2.6.</b> Datele cererilor de programare. Criptate
 în telefonul pacientului, cu cheia publică a clinicii: numele și prenumele,
 telefonul, ziua și partea zilei, motivul ales din listă, dacă a mai fost la
-clinică, acordul de a fi sunat, limba și momentul trimiterii. Necriptate:
+clinică, acordul de a fi sunat, limba și momentul trimiterii; dacă versiunea
+instalată a programului o are și pacientul păstrează vizitele pe telefon — și
+numărul aleatoriu al telefonului (clauza 2.5). Necriptate:
 clinica, momentul primirii, de unde a venit cererea (catalog, cod QR, site),
 un număr aleatoriu al dispozitivului, numărul cheii și starea cererii; în
 jurnalul tehnic al serverului — adresa IP. Cheia care deschide cererea se află
@@ -227,7 +239,12 @@ acceptat în program textul despre riscurile mutării automate (alegerea se
 consemnează în jurnalul programului: cine, când și ediția textului).
 Programul nu anulează nicio programare; o mută singur numai la cererea
 pacientului prin link și numai dacă directorul clinicii a pornit din program
-mutarea automată pentru acest caz. Pentru cererile de programare instrucțiunea
+mutarea automată pentru acest caz. Pentru pagina „Vizitele mele”, dacă
+versiunea instalată a programului o are, instrucțiunea este înscrierea unei
+cereri trimise din aplicație, afișarea pentru pacient a codului QR al vizitei
+sau pornirea linkului în memento; vizitele următoare se trimit numai pentru
+pacientul care a ales să le păstreze pe telefon. Pentru cererile de programare
+instrucțiunea
 este „Primiți cereri de programare”, pornită în contul clinicii. Pentru
 rezervările de pe telefon și orele ocupate, dacă versiunea instalată a
 programului o are, instrucțiunea este conectarea telefonului de către
@@ -246,8 +263,11 @@ precum și momentul trimiterii și al stării livrării și numele expeditorului
 codul, răspunsul și celelalte date ale linkului de răspuns — până
 la 3 zile după începutul vizitei, iar la linkul din reamintirea controlului
 periodic (dacă versiunea instalată a programului o are), valabil 14 zile de la
-trimitere, până la 3 zile după expirarea lui, după care serverul le șterge automat;
-cererea criptată — până când programul confirmă că a preluat-o, cel mult 14
+trimitere, până la 3 zile după expirarea lui, după care serverul le șterge automat; dacă versiunea
+instalată a programului o are: codul, începutul vizitei și răspunsul de pe
+pagina „Vizitele mele” — tot până la 3 zile după începutul vizitei, iar
+numărul aleatoriu al telefonului pe care pacientul păstrează vizitele — până
+trec 180 de zile fără nicio vizită; cererea criptată — până când programul confirmă că a preluat-o, cel mult 14
 zile, iar datele necriptate și starea ei — 30 de zile după închidere, iar ale
 unei cereri rămase deschise — cel mult 90 de zile de la primire; numărul
 aleatoriu al dispozitivului de pe care clinica a marcat o cerere ca falsă — 90
@@ -313,8 +333,10 @@ la DentPilot Basic sau la încetarea contractului încetează prelucrarea;
 numere și texte de returnat sau de șters nu există (clauza 3.2), iar la
 cererea clinicii furnizorul cere operatorului SMS ștergerea mesajelor
 ei. La oprirea răspunsului prin link ori a SMS-urilor despre locurile
-eliberate sau la ieșirea din DentPilot Premium nu se mai emit coduri noi,
-iar cele existente se șterg la termenul de la clauza 3.2. La oprirea cererilor
+eliberate sau la ieșirea din DentPilot Premium nu se mai emit coduri noi, iar cele existente se șterg la termenul de la
+clauza 3.2; dacă versiunea instalată a programului o are, pagina „Vizitele
+mele” arată în continuare vizitele, în toate variantele programului, fără
+butoanele de răspuns. La oprirea cererilor
 de programare nu se mai primesc cereri noi, iar cele deja trimise ajung în
 program sau se șterg la termen. La deconectarea unui telefon (dacă versiunea
 instalată a programului o are) se șterg cheia lui, rezervările fără răspuns,
@@ -332,8 +354,7 @@ versiunea instalată a programului o are, alegerea orei de către pacient.</p>
 <h2>5. Obligațiile clinicii</h2>
 <p class="cl"><b class="n">5.1.</b> Clinica informează pacienții despre
 memento-urile SMS și, dacă le folosește, despre răspunsul prin link (dacă
-versiunea instalată a programului o are — inclusiv despre ora aleasă pe
-pagină), despre SMS-urile despre locurile eliberate și despre cererile de
+versiunea instalată a programului o are — inclusiv despre pagina „Vizitele mele” și despre ora aleasă pe pagină), despre SMS-urile despre locurile eliberate și despre cererile de
 programare, dacă a conectat telefoane pentru rezervări (dacă versiunea
 instalată a programului o are), își informează medicii și personalul despre
 orele trimise pe ele, stabilește temeiul legal și respectă refuzul
@@ -357,8 +378,8 @@ pentru datele pacienților sunt: operatorul SMS <b>Rock Soft S.R.L.
 fiecărui memento (inclusiv linkul, dacă există), le păstrează pe servere din
 Republica Moldova timp de 3 luni și le șterge mai devreme la cerere; și, numai
 pentru datele răspunsului pacientului prin link, ale locurilor eliberate și
-ale cererilor de programare, iar dacă versiunea instalată a programului o are
-— și ale rezervărilor de pe telefon și ale răspunsului laboratorului,
+ale cererilor de programare, iar dacă versiunea instalată a programului o are — și ale paginii „Vizitele
+mele”, ale rezervărilor de pe telefon și ale răspunsului laboratorului,
 păstrate pe server (clauza 3.2), <b>Contabo GmbH</b> (Germania), care găzduiește serverul furnizorului
 într-un centru de date din Uniunea Europeană și furnizează doar
 infrastructura. Clinica autorizează aceste persoane împuternicite prin
@@ -373,9 +394,9 @@ centru de date din Uniunea Europeană, fără a fi păstrate acolo; Contabo
 furnizează doar infrastructura serverului, nu prelucrează conținutul și este
 ținut de propriile condiții de protecție a datelor. Pe același server se
 păstrează, până la termenul de la clauza 3.2, datele răspunsului pacientului
-prin link, ale locurilor eliberate și ale cererilor de programare, iar dacă
-versiunea instalată a programului o are — și ale rezervărilor de pe telefon și
-ale răspunsului laboratorului (clauza 1.1). În afara acestui tranzit și a acestor date
+prin link, ale locurilor eliberate și ale cererilor de programare, iar dacă versiunea instalată a programului o are — și ale paginii „Vizitele
+mele”, ale rezervărilor de pe telefon și ale răspunsului laboratorului (clauza
+1.1). În afara acestui tranzit și a acestor date
 furnizorul nu scoate date ale pacienților din Republica Moldova. Datele pe
 care clinica alege să le trimită ea însăși, direct din program, în Google
 Calendar al medicilor ei (contractul, clauza 5.8) nu trec prin furnizor și

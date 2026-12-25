@@ -69,8 +69,8 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   internet în lucrul de zi cu zi; excepție fac modulul SMS (secțiunea 16),
   răspunsul pacientului prin link (secțiunea 19), locurile eliberate
   (secțiunea 20) și cererile de programare (secțiunea 22), iar dacă versiunea
-  instalată a programului o are — și rezervarea de pe telefonul clinicii
-  (secțiunea 23) și răspunsul laboratorului prin link (secțiunea 24),
+  instalată a programului o are — și pagina „Vizitele mele” (secțiunea 19), rezervarea de pe telefonul
+  clinicii (secțiunea 23) și răspunsul laboratorului prin link (secțiunea 24),
   care au nevoie de internet și de serverul furnizorului,
   și conectarea la
   Google Calendar (secțiunea 17) și calendarele medicilor în Google
@@ -128,8 +128,10 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     Google (secțiunea 18) și răspunsul pacientului prin link (secțiunea 19) —
     numai în DentPilot™ Premium; tot numai în DentPilot™ Premium — SMS-urile
     despre locurile eliberate și mutarea automată (secțiunea 20). Fișa în
-    catalogul partenerilor și cererile de programare (secțiunile 21 și 22)
-    există în toate variantele abonamentului. Dacă versiunea instalată a
+    catalogul partenerilor și cererile de programare (secțiunile 21 și 22) există în toate variantele abonamentului. Dacă
+    versiunea instalată a programului o are, pagina „Vizitele mele” (secțiunea
+    19) există în toate variantele: pacientul își vede vizitele și sună la
+    clinică; butoanele de răspuns rămân numai în DentPilot™ Premium. Dacă versiunea instalată a
     programului o are, răspunsul laboratorului prin link (secțiunea 24) există
     în toate variantele. Dacă versiunea instalată a programului o are,
     rezervarea de pe telefonul directorului (secțiunea 23) există în toate
@@ -146,8 +148,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     calendarele medicilor se actualizează până la sfârșitul perioadei în
     curs; apoi programul scoate din ele toate programările
     (secțiunea 18). La fel, răspunsul pacientului prin link funcționează până
-    la sfârșitul perioadei în curs, apoi memento-urile pleacă fără link
-    (secțiunea 19), iar SMS-urile despre locurile eliberate și mutarea
+    la sfârșitul perioadei în curs, apoi memento-urile pleacă fără link (secțiunea 19; dacă versiunea
+    instalată a programului o are, pagina „Vizitele mele” rămâne, fără
+    butoanele de răspuns), iar SMS-urile despre locurile eliberate și mutarea
     automată funcționează până la sfârșitul perioadei în curs, apoi se opresc
     (secțiunea 20). La trecerea la DentPilot™ Basic telefoanele recepției
     (dacă versiunea instalată a programului o are) nu mai pot rezerva după
@@ -253,8 +256,8 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     persoană împuternicită, în condițiile secțiunii 16; la fel, pentru
     codurile și răspunsurile de la răspunsul pacientului prin link și de la
     locurile eliberate, dacă clinica le folosește (secțiunile 19 și 20), dacă
-    versiunea instalată a programului o are — inclusiv pentru ora aleasă de
-    pacient (secțiunea 25); pentru cererile de programare, păstrate pe server
+    versiunea instalată a programului o are — inclusiv pentru pagina „Vizitele mele” (secțiunea 19) și pentru
+    ora aleasă de pacient (secțiunea 25); pentru cererile de programare, păstrate pe server
     criptate, astfel că serverul nu poate citi datele stocate (secțiunea 22);
     dacă versiunea instalată a programului o are, pentru rezervările de pe
     telefon și orele ocupate, la fel de criptate (secțiunea 23); dacă
@@ -398,8 +401,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     variantă proprie, în aceleași limite. Textele conțin doar denumirea
     clinicii, ziua, data și ora vizitei și, la alegerea clinicii, telefonul
     clinicii, iar în DentPilot™ Premium, dacă clinica pornește răspunsul
-    pacientului prin link, memento-ul trimis cu o zi înainte conține și
-    linkul (secțiunea 19) — fără numele pacientului, medic, serviciu sau alte
+    pacientului prin link, memento-ul trimis cu o zi înainte conține și linkul (secțiunea 19), iar în
+    DentPilot™ Plus — numai dacă versiunea instalată a programului o are și
+    clinica pornește linkul spre „Vizitele mele” — fără numele pacientului, medic, serviciu sau alte
     informații despre tratament. SMS-urile despre locurile eliberate și
     SMS-ul care anunță o mutare sunt descrise în secțiunea 20. SMS-ul care
     confirmă ora aleasă de pacient, dacă versiunea instalată a programului o
@@ -585,9 +589,7 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     răspunsul pacientului prin link: memento-ul trimis cu o zi înainte de
     vizită (secțiunea 16, punctul 4) conține un link scurt spre o pagină a
     furnizorului (v.dentpilot.md), pe care pacientul apasă „Vin” sau „Nu pot
-    veni”. Funcția este oprită până o pornește clinica. Pe pagina extinsă,
-    dacă versiunea instalată a programului o are, în ziua vizitei, până la ora
-    ei, pacientul poate apăsa și „Întârzii” (10, 20 sau 30 de minute). În perioada de probă
+    veni”. Funcția este oprită până o pornește clinica. În perioada de probă
     și în DentPilot™ Plus funcția nu este inclusă.</li>
     <li>Textul cu link are întotdeauna 2 segmente (secțiunea 16, punctul 2):
     fiecare memento cu link consumă 2 SMS din pachet. Programul arată acest
@@ -595,9 +597,7 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     <li>Răspunsul apare în fereastra vizitei, în programul clinicii
     („Confirmat · SMS” sau „Nu poate veni · SMS”). Răspunsul este o
     mențiune, nu o anulare, iar dacă pacientul nu poate veni, recepția îl
-    sună. „Întârzii” (dacă versiunea instalată a programului o are) apare ca
-    „Întârzie ~20 min · SMS”; el nu prelungește vizita și nu garantează că
-    pacientul va fi primit mai târziu. Alegerea altei ore pe pagină, dacă
+    sună. Alegerea altei ore pe pagină, dacă
     versiunea instalată a programului o are, este descrisă în secțiunea 25.
     Programul nu anulează nicio programare; o mută singur numai la
     cererea pacientului prin link și numai dacă directorul clinicii a pornit
@@ -609,10 +609,7 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     vizita linkul nu mai primește răspunsuri. Linkul nu verifică cine îl
     apasă: răspunsul vine de pe telefonul la care a ajuns memento-ul.</li>
     <li>Pagina arată denumirea și telefonul clinicii, fără ora vizitei și
-    fără numele pacientului, și nu folosește cookie-uri. Pagina extinsă, dacă
-    versiunea instalată a programului o are, arată și ziua și ora vizitei și,
-    dacă clinica alege, adresa ei, cu un buton spre Google Maps, tot fără
-    numele pacientului, medic sau serviciu. Pentru fiecare link
+    fără numele pacientului, și nu folosește cookie-uri. Pentru fiecare link
     programul cere serverului furnizorului un cod aleatoriu și îi trimite
     momentul până la care linkul este valabil (începutul vizitei), limba
     paginii, denumirea clinicii, așa cum apare în SMS, și telefonul clinicii.
@@ -640,6 +637,41 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     4, punctul 2) funcția lucrează până la sfârșitul perioadei în curs; apoi
     memento-urile pleacă fără link. Clinica poate opri funcția oricând, din
     program.</li>
+    <li><b>Pagina „Vizitele mele”.</b> Acest punct și punctul 8 se aplică dacă versiunea instalată a programului o are;
+    până atunci linkul deschide pagina descrisă la punctele 1–4. De la acea
+    versiune linkul din SMS deschide, în locul ei, pagina „Vizitele mele”
+    a furnizorului (v.dentpilot.md, apoi cloud.dentpilot.md), iar punctele 1–6
+    rămân valabile în tot ce nu este schimbat aici. Pagina există în toate
+    variantele abonamentului și arată ziua și ora vizitei, denumirea și
+    telefonul clinicii și, dacă clinica alege, adresa ei, cu un buton spre
+    Google Maps, fără numele pacientului, medic sau serviciu. Vizita ajunge pe
+    pagină din cererea înscrisă de clinică (secțiunea 22), prin codul QR al
+    vizitei, pe care recepția îl arată pacientului pe ecran, sau prin linkul
+    din SMS. Linkul din SMS există în DentPilot™ Premium, iar în DentPilot™
+    Plus — numai dacă clinica îl pornește; și acolo memento-ul are 2 segmente
+    (punctul 2). Butoanele de răspuns există numai în DentPilot™ Premium și
+    apar din ajunul vizitei, ca memento-ul trimis cu o zi înainte (secțiunea
+    16, punctul 4); în celelalte variante pacientul sună la clinică. În ziua
+    vizitei, până la ora ei, pacientul poate apăsa și „Întârzii” (10, 20 sau 30
+    de minute); aceasta nu prelungește vizita și nu garantează că pacientul va
+    fi primit mai târziu. În program răspunsul apare ca „Confirmat · pacient”,
+    „Nu poate veni · pacient” sau „Întârzie ~20 min”. După mutarea vizitei
+    pagina arată ora nouă, iar răspunsul dat pentru ora veche nu mai este
+    valabil; pacientul vede schimbarea numai când deschide pagina, de aceea
+    despre mutare îl anunță clinica.</li>
+    <li><b>Vizitele păstrate pe telefon</b> (dacă versiunea instalată a programului o are). Pagina
+    păstrează vizitele în memoria browserului numai dacă pacientul alege singur
+    acest lucru. Atunci serverul furnizorului păstrează și un număr aleatoriu
+    al telefonului, care leagă între ele codurile vizitelor lui, iar programul
+    ține acest număr la pacient și trimite prin el vizitele următoare. Începutul
+    vizitei (ziua și ora), răspunsul și minutele întârzierii nu sunt criptate:
+    serverul le poate citi; numele pacientului, medicul și serviciul nu ajung
+    pe server. Codul, începutul vizitei și răspunsul se șterg de pe server la 3
+    zile după începutul vizitei, iar numărul aleatoriu — după 180 de zile în
+    care nu a avut nicio vizită. Cine folosește același telefon poate vedea
+    vizitele păstrate pe el. La ieșirea din DentPilot™ Premium vizitele rămân
+    pe pagină, iar butoanele de răspuns dispar la sfârșitul perioadei în curs.
+    Punctul 5 se aplică și acestor date.</li>
   </ol>
 
   <h2>20. Locurile eliberate: oferta prin SMS și mutarea automată</h2>

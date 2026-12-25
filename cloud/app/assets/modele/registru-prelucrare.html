@@ -29,6 +29,7 @@
  body:not(.cereri) .cereri-only{display:none}
  body:not(.telefoane) .telefoane-only{display:none}
  body:not(.ora) .ora-only{display:none}
+ body:not(.vizite) .vizite-only{display:none}
  @media print{.noprint{display:none}
    .fill{background:none;padding:0}
    .fill.empty{background:#FFF3B0}}
@@ -71,6 +72,11 @@ Pacientul poate <b>alege ora prin link</b> (DentPilot Premium,
 dacă versiunea instalată a programului o are) — în Activitatea 2 apar
 și orele alese</label>
 
+<label class="smstoggle noprint"><input type="checkbox" id="vizite-toggle">
+Pacienții își văd vizitele pe pagina <b>„Vizitele mele”</b> (toate variantele,
+dacă versiunea instalată a programului o are) — în Activitatea 1 apar
+și datele acestei pagini</label>
+
 <div class="note noprint">
 <b>Cum se folosește:</b> acesta este registrul activităților de prelucrare —
 documentul pe care îl cere autoritatea (CNPDCP) la un control. Completați
@@ -106,16 +112,28 @@ câmpurile galbene o singură dată și actualizați-l când se schimbă ceva
     cabinetul și <span class="fill">«inițialele și numărul fișei / numele și serviciul»</span>, trimise de
     program direct la Google, fără furnizorul programului</span><span
     class="telefoane-only">; furnizorul programului DentPilot — orele ocupate
-    ale medicilor și rezervările, criptate, fără date ale pacienților</span>;
+    ale medicilor și rezervările, criptate, fără date ale pacienților</span><span
+    class="vizite-only">; furnizorul programului DentPilot — pentru pagina
+    „Vizitele mele” (dacă programul clinicii are această funcție): codul vizitei, ziua și
+    ora la care începe, răspunsul pacientului, cu minutele întârzierii, și, la
+    pacientul care păstrează vizitele pe telefon, un număr aleatoriu al
+    telefonului — necriptate, fără nume, medic sau serviciu</span>;
     <span class="fill">«laboratorul și, dacă versiunea instalată a programului o are,
     furnizorul programului — numărul comenzii și răspunsul laboratorului, fără
     numele pacientului pe server; dacă nu folosiți — ștergeți»</span></td></tr>
 <tr><th>Transfer în străinătate</th><td><span class="no-gcal">nu are loc</span><span
     class="gcal-only">datele arătate medicilor în Google Calendar ajung la
     Google, care le poate păstra pe servere din afara Republicii Moldova;
-    temeiul transferului: <span class="fill">«stabilit de clinică»</span></span></td></tr>
+    temeiul transferului: <span class="fill">«stabilit de clinică»</span></span><span
+    class="vizite-only">; datele paginii „Vizitele mele” (dacă programul clinicii are această funcție)
+    stau pe serverul furnizorului, la Contabo GmbH, în Uniunea
+    Europeană</span></td></tr>
 <tr><th>Termen de păstrare</th><td>conform normelor privind documentația
-    medicală; datele de contact fără tratament — până la cererea de ștergere</td></tr>
+    medicală; datele de contact fără tratament — până la cererea de ștergere<span
+    class="vizite-only">; pe serverul furnizorului, pentru pagina „Vizitele mele”
+    (dacă programul clinicii are această funcție) — codul, ziua, ora și răspunsul
+    până la 3 zile după începutul vizitei, numărul aleatoriu al telefonului —
+    până trec 180 de zile fără nicio vizită</span></td></tr>
 <tr><th>Măsuri de securitate</th>
     <td>program local (baza de date se află pe calculatorul clinicii); acces prin
         cod PIN cu limitarea încercărilor; jurnalul accesărilor la fișe;
@@ -152,8 +170,7 @@ câmpurile galbene o singură dată și actualizați-l când se schimbă ceva
     și telefonul clinicii. Fără nume, medic, serviciu sau alte date despre
     sănătate<span class="link-only">; răspunsul pacientului prin link: un
     cod aleatoriu, limba paginii, momentul până la care linkul este valabil
-    (începutul vizitei), răspunsul („vin” sau „nu pot veni”, iar dacă
-    programul clinicii are această funcție — și „întârzii”, cu minutele) și momentul lui;
+    (începutul vizitei), răspunsul („vin” sau „nu pot veni”) și momentul lui;
     în jurnalul tehnic al serverului furnizorului — adresa IP și tipul
     browserului telefonului</span><span class="offer-only">; oferta unui loc
     eliberat: textul SMS-ului (denumirea clinicii, ziua, data și ora locului,
@@ -358,6 +375,18 @@ Actualizat ultima dată: <span class="fill">«zz.ll.aaaa»</span></p>
   function apply() {
     if (t.checked) { document.body.classList.add('ora'); }
     else { document.body.classList.remove('ora'); }
+  }
+  t.addEventListener('change', apply);
+  apply();
+})();
+</script>
+<script>
+(function () {
+  var t = document.getElementById('vizite-toggle');
+  if (!t) return;
+  function apply() {
+    if (t.checked) { document.body.classList.add('vizite'); }
+    else { document.body.classList.remove('vizite'); }
   }
   t.addEventListener('change', apply);
   apply();
