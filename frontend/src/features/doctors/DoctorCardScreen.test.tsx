@@ -615,3 +615,15 @@ describe('DoctorCardScreen › Google', () => {
     expect((screen.getByRole('button', { name: 'Conectează Google' }) as HTMLButtonElement).disabled).toBe(true)
   })
 })
+
+it('бронь с телефона в списке дня: своя кнопка, команда с признаком брони', async () => {
+  const row = { ...CARD.today[1]!, id: 40, service: 'rezervat de pe telefon', status_label: 'rezervat',
+    hold: { id: 40, by: 'Ana Probă', interval: '10:00–10:45', at: '',
+      actions: [{ to: 'cancelled', cls: 'b-cancel', label: 'Eliberează ora', confirm: 'Eliberați ora?' }] } }
+  get.mockResolvedValue(ok({ ...CARD, today: [CARD.today[0]!, row] }))
+  post.mockResolvedValueOnce(ok(undefined))
+  vi.spyOn(window, 'confirm').mockReturnValueOnce(true)
+  open('d2')
+  fireEvent.click(await screen.findByRole('button', { name: 'Eliberează ora' }))
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments/40/status?screen=med', { to: 'cancelled', hold: true }))
+})

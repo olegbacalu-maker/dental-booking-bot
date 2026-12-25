@@ -125,9 +125,9 @@ export function DoctorCardScreen({ dk, navigate = defaultNavigate }: Props) {
   const said = useCallback((r: ApiResult<unknown>) => setToast({ tone: r.tone, text: r.text }), [])
 
   /** Команда состояния не возвращает — экран перечитывает себя; удача молчалива, ответ — сама строка. */
-  const onStatus = useCallback((id: number, to: string, by?: string) => {
+  const send = useCallback((call: Promise<ApiResult<undefined>>) => {
     setBusy(true)
-    doctors.status(id, to, by).then(
+    call.then(
       (r) => {
         if (r.text) said(r)
         setBusy(false)
@@ -139,6 +139,8 @@ export function DoctorCardScreen({ dk, navigate = defaultNavigate }: Props) {
       },
     )
   }, [fail, retry, said])
+  const onStatus = useCallback((id: number, to: string, by?: string) => send(doctors.status(id, to, by)), [send])
+  const onHold = useCallback((id: number, to: string) => send(doctors.hold(id, to)), [send])
 
   /* Команда блока: вид после неё — и в ответе-отказе (409), там сервер кладёт его тоже. */
   const gRun = useCallback(async (call: () => Promise<ApiResult<GdocReply>>) => {
@@ -263,7 +265,7 @@ export function DoctorCardScreen({ dk, navigate = defaultNavigate }: Props) {
         <div className="fcol-c">
           <DoctorWeek dk={dk} week={card.week} today={card.today}
             actions={card.actions} noteActions={card.note_actions}
-            busy={busy || reloading} onStatus={onStatus} />
+            busy={busy || reloading} onStatus={onStatus} onHold={onHold} />
         </div>
         <div className="fcol-r">
           <div className="fcard">

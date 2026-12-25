@@ -28,8 +28,8 @@ import { NextVisit } from './NextVisit'
 import { NoteDialog } from './NoteDialog'
 import { Reschedule } from './Reschedule'
 import { SlotDialog } from './SlotDialog'
-import { canvasAppt, canvasBlocks, canvasColName, canvasColOf, canvasDrag, canvasNote, canvasOpenHours, canvasOthers,
-  canvasRooms, canvasRoomsOf, controlSlot, type DashNote } from './dash'
+import { canvasAppt, canvasBlocks, canvasColName, canvasColOf, canvasDrag, canvasHold, canvasNote, holdOf, canvasOpenHours, canvasOthers,
+  canvasRooms, canvasRoomsOf, controlSlot, type DashNote, type HoldSlot } from './dash'
 import { useClockTick } from './dashFx'
 import { useLastShown, useLingering, useOpening } from '../../utils/motion'
 import { day, type DayColumn, type DayModel, type NewAppt } from './day'
@@ -91,6 +91,8 @@ const ADD_HASH = '#addform'
 /* Окно визита по адресу: `#vizita-<id>` — сюда ведёт строка колокольчика «Deschide vizita»
    (ответ пациента «Nu pot veni»). Окно — то же, что по щелчку; закрытие снимает якорь. */
 const VISIT_HASH = /^#vizita-(\d+)$/
+/* То же для брони без пациента: строка колокольчика «Deschide rezervarea». */
+const HOLD_HASH = /^#rezervare-(\d+)$/
 
 const ALL_DOCS: readonly string[] = []
 const NO_DOCS: readonly DayColumn[] = []
@@ -151,7 +153,11 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   const at = queryParam(q, 'date')
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState<ToastState | null>(null)
-  const [slot, setSlot] = useState<Slot | null>(null)
+  const [slot, setSlot] = useState<Slot | HoldSlot | null>(null)
+  const shutSlot = () => {
+    setSlot(null)
+    if (HOLD_HASH.test(loc.hash)) void to(`${loc.pathname}${loc.search}`, { replace: true })
+  }
   const [card, setCard] = useState<number | null>(null)
   /* закрыть окно визита — и снять якорь `#vizita-…`, если окно открыл он */
   const shutCard = () => {
@@ -238,9 +244,17 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   const asked = VISIT_HASH.exec(loc.hash)?.[1] ?? ''
   const hashCard = asked && state.status === 'ready' && state.data.cards[asked] ? Number(asked) : null
   const cardL = useLingering(card ?? hashCard)
+  const askedHold = Number(HOLD_HASH.exec(loc.hash)?.[1] ?? 0)
+  const dayCanvas = state.status === 'ready' ? state.data.canvas : null
+  /* снимком, как у щелчка: бронь, снятая с другого компьютера, не закрывает окно с набранным */
+  const [hashHold, setHashHold] = useState<HoldSlot | null>(null)
+  if ((hashHold?.hold.id ?? 0) !== askedHold) {
+    const h = askedHold ? canvasHold(dayCanvas, askedHold) : null
+    if (h || hashHold) setHashHold(h)
+  }
   const menuL = useLingering(menu)
   const noteL = useLingering(note)
-  const slotL = useLingering(slot)
+  const slotL = useLingering(slot ?? hashHold)
   const moveL = useLingering(move)
   const reschedL = useLingering(resched)
   const nextL = useLingering(nextAsk)
@@ -283,7 +297,8 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
     return () => window.removeEventListener(PICKED, reread)
   }, [])
   /* адрес открыл визит скрытого врача */
-  const asksFor = sees && !doctor && hashCard !== null ? canvasColOf(model?.canvas, hashCard)?.id ?? '' : ''
+  const asksId = hashCard ?? (hashHold ? askedHold : null)
+  const asksFor = sees && !doctor && asksId !== null ? canvasColOf(model?.canvas, asksId)?.id ?? '' : ''
   useEffect(() => { if (asksFor) showDoctor(asksFor, docs, groups) }, [asksFor, docs, groups])
   useEffect(() => () => {
     asking.current?.abort()
@@ -327,15 +342,19 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   const menuCard = menuL.leaving ? menuAt : menuL.shown !== null ? m.cards[String(menuL.shown.id)] : undefined
   const openMenu = (id: number, x: number, y: number) => setMenu({ id, x, y })
   const openNote = (id: number) => {
+    const h = canvasHold(m.canvas, id)
     const n = canvasNote(m.canvas, id)
-    if (n) setNote({ id, at: n })
+    if (h) setSlot(h)
+    else if (n) setNote({ id, at: n })
   }
   const foundNote = note === null ? null : canvasNote(m.canvas, note.id)
   const shownNote = foundNote ?? noteL.shown?.at ?? null
   const noteGone = note !== null && foundNote === null
   const listNode = (
     <DayList model={m} busy={busy} onCard={setCard} onCardMenu={openMenu} onAll={() => go(m.date, '')}
-             onStatus={(id, to, by) => { void act(() => day.status(at, doctor, tile, id, to, by)) }} />
+             onStatus={(id, to, by) => { void act(() => day.status(at, doctor, tile, id, to, by)) }}
+             onHold={openNote}
+             onHoldStatus={(id, to) => { void act(() => day.hold(at, doctor, tile, id, to)) }} />
   )
 
   /* сводка подзаголовка: записи — по списку без заметок и отменённых, загрузка — по канве; те же цифры,
@@ -577,13 +596,15 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
         : null}
 
       {slotL.shown && m.form
-        ? <SlotDialog key={`${slotL.shown.dk}|${slotL.shown.hour}|${slotL.shown.minute ?? ''}|${slotL.shown.room ?? ''}`} open={!slotL.leaving} slot={slotL.shown}
+        ? <SlotDialog key={`${slotL.shown.dk}|${slotL.shown.hour}|${slotL.shown.minute ?? ''}|${slotL.shown.room ?? ''}|${holdOf(slotL.shown)?.id ?? ''}`} open={!slotL.leaving} slot={slotL.shown}
                       date={m.date} form={m.form}
                       noteEnds={m.note_ends} busy={busy}
                       taken={canvasBlocks(m.canvas, slotL.shown.dk)}
                       rooms={canvasRooms(m.canvas, slotL.shown.dk)}
                       others={canvasOthers(m.canvas, slotL.shown.dk)}
-                      onClose={() => setSlot(null)}
+                      hold={holdOf(slotL.shown)}
+                      onFree={(id, to, fail) => act(() => day.hold(at, doctor, tile, id, to), fail)}
+                      onClose={shutSlot}
                       onAdd={book}
                       onNote={(b, fail) => act(() => day.note(at, doctor, tile, b), fail)} />
         : null}

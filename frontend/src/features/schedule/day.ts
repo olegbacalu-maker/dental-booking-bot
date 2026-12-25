@@ -42,8 +42,22 @@ export interface DayAppt {
   room?: string
 }
 
+/** Час, забронированный с телефона, пациента ещё нет (`core/visits.hold_fields`); вписан — это обычный визит. */
+export interface HoldView {
+  /** Номер строки: с ним уходит запись, занимающая этот час. */
+  id: number
+  by: string
+  /** «11:00–11:45». */
+  interval: string
+  /** Когда поставлена: «08.12, 14:26» в поясе клиники. */
+  at: string
+  /** Кнопка брони со своим вопросом: освободить или восстановить. */
+  actions: StatusAction[]
+}
+
 export interface DayNote {
   kind: 'note'
+  hold?: HoldView
   id: number
   time: string
   text: string
@@ -239,6 +253,7 @@ export interface DayForm {
 export interface DayListRow {
   id: number
   is_note: boolean
+  hold?: HoldView
   time: string
   name: string
   age: number | null
@@ -410,6 +425,8 @@ export interface NewAppt {
   earlier?: boolean
   /** Заявка пациента, из которой запись: удача закрывает её, отказ оставляет открытой. */
   cerere?: { id: string; rev: number }
+  /** Бронь, чей час занимает запись: вписали раньше или освободили — отказ, а не вторая запись. */
+  hold?: number
 }
 
 export interface NewNote {
@@ -457,6 +474,10 @@ export const day = {
 
   status: (at: string, doctor: string, f: string, id: number, to: string, by?: string) =>
     act(`/schedule/appointments/${id}/status${screen(at, doctor, f)}`, { to, ...(by ? { by } : {}) }),
+
+  /** Освободить или вернуть бронь: у часа, где уже есть пациент, сервер откажет, а не отменит визит. */
+  hold: (at: string, doctor: string, f: string, id: number, to: string) =>
+    act(`/schedule/appointments/${id}/status${screen(at, doctor, f)}`, { to, hold: true }),
 
   /** На какие услуги можно сменить процедуру (`visits.service_refusal`); правду при смене говорит POST под замком. */
   serviceOptions: (id: number, signal?: AbortSignal) =>

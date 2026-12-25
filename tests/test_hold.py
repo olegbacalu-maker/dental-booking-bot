@@ -353,7 +353,7 @@ def suite_screens(res: Result) -> None:
                   (row["is_note"], row["name"], row["source_label"], row["status_label"], row["phone"]),
                   (True, "Rezervat, fără pacient", "de pe telefon", "rezervat", ""))
         ask = ("Eliberați ora 11:00–11:45? Rezervarea dispare din grila zilei, iar pe telefon apare „Eliberat la clinică”.")
-        want = {"id": aid, "by": "Ana Probă", "interval": "11:00–11:45",
+        want = {"id": aid, "by": "Ana Probă", "interval": "11:00–11:45", "at": "05.01, 10:00",
                 "actions": [{"to": "cancelled", "cls": "b-cancel", "label": "Eliberează ora", "confirm": ask}]}
         res.check("признак брони: автор, часы, кнопка со своим вопросом", row["hold"], want)
         b = _block(m, aid)

@@ -1,6 +1,7 @@
 import type { ServerNotice } from '../../components/Notice'
 import { api } from '../../services/api'
 import type { DashMiniCal } from './dash'
+import type { HoldView } from './day'
 
 /* Неделю считает сервер. Дни — списком показанных (пустой закрытый день выпадает): раскладка по дню недели
    поставила бы данные под чужой день. Цвет — строкой `var(--…)`: зашитый хекс не следовал бы теме. */
@@ -20,6 +21,7 @@ export interface WeekItemAppt {
 
 export interface WeekItemNote {
   kind: 'note'
+  hold?: HoldView
   time: string
   /** Обрезок, 30 знаков: чип недели показывает начало заметки. Полного
    *  значения у недели нет — ни диалога, ни живого канала здесь тоже нет. */

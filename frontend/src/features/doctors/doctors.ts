@@ -1,5 +1,6 @@
 import type { Choice } from '../../components/confirm'
 import { api, type ApiResult } from '../../services/api'
+import type { HoldView } from '../schedule/day'
 import type { DoctorGroupsData } from '../settings/settings'
 import type { GdocList, GdocView } from './gdoc'
 
@@ -70,6 +71,7 @@ export interface TodayRow {
   status: string
   status_label: string
   note: boolean
+  hold?: HoldView
   comment: string
 }
 
@@ -159,4 +161,6 @@ export const doctors = {
   /** Маршрут журнала: у состояния визита один владелец; день журнала в ответе фише врача не нужен. */
   status: (id: number, to: string, by?: string): Promise<ApiResult<undefined>> =>
     api.post<undefined>(`/schedule/appointments/${id}/status?screen=med`, { to, ...(by ? { by } : {}) }),
+  hold: (id: number, to: string): Promise<ApiResult<undefined>> =>
+    api.post<undefined>(`/schedule/appointments/${id}/status?screen=med`, { to, hold: true }),
 }

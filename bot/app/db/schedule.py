@@ -404,7 +404,7 @@ async def day_appointments(day_start: datetime, day_end: datetime) -> list:
                   a.reminded_day, a.comment, a.waiting_at, a.arrived_at, a.done_at,
                   a.cancel_by, a.cancelled_at,
                   a.room_id, a.room, a.earlier_at, a.earlier_by, a.earlier_gone,
-                  a.rez_id, a.rez_name,
+                  a.rez_id, a.rez_name, a.created_at,
                   p.name, p.phone, p.birth_year,
                   (vr.id IS NOT NULL) AS has_rec, ac.result AS call_result,
                   ac.via AS call_via, ac.at AS call_at,

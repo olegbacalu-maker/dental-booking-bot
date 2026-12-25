@@ -11,7 +11,8 @@ import { MiniCal } from './MiniCal'
 import { PlacesSection } from './Earlier'
 import { freeSlots, freeStart } from './free'
 import { dm } from '../../utils/date'
-import type { DashActions, DashAgenda, DashCanvasModel, DashMiniCal } from './dash'
+import type { DashActions, DashAgenda, DashAgendaHold, DashAgendaItem, DashCanvasModel, DashMiniCal } from './dash'
+import { FILL, holdTip, holdWho } from './HoldTile'
 import type { CallResult, Desk } from './desk'
 import { CONTROL } from './move'
 
@@ -64,6 +65,8 @@ interface Props {
   waitTick: number
   busy: boolean
   onCard: (id: number) => void
+  /** Бронь без пациента: окно «Completează pacientul». */
+  onHold?: ((id: number) => void) | undefined
   /** Правая кнопка по строке повестки: то же меню, что у блока в сетке. */
   onCardMenu?: ((id: number, x: number, y: number) => void) | undefined
   /** Отметка звонка в «De confirmat» — команда панели. */
@@ -89,7 +92,7 @@ interface Props {
 }
 
 export function DashRail(
-  { minical, agenda, canvas, desk, date, waitTick, busy, onCard, onCardMenu, onCall, fresh,
+  { minical, agenda, canvas, desk, date, waitTick, busy, onCard, onHold, onCardMenu, onCall, fresh,
     moved = NO_MARKS, onFlow, actions, onSlot, onStatus, onPlaces, placesHash = '', placesAsk = 0 }: Props,
 ) {
   // поток — только у СЕГОДНЯ: в чужом дне «опаздывает» и «ждёт» не значат ничего
@@ -100,7 +103,7 @@ export function DashRail(
       <MiniCal cal={minical} />
       {/* под календарём, а не над ним: календарь регистратуре нужнее */}
       <PlacesSection earlier={desk.earlier} busy={busy} onDone={() => onPlaces?.()} hash={placesHash} ask={placesAsk} />
-      <Agenda agenda={agenda} date={date} waitTick={waitTick} onCard={onCard}
+      <Agenda agenda={agenda} date={date} waitTick={waitTick} onCard={onCard} onHold={onHold}
         onCardMenu={onCardMenu} fresh={fresh} moved={moved} flow={flow} labels={labels}
         busy={busy} onFlow={onFlow} />
       <FreeCard canvas={canvas} date={date} waitTick={waitTick}
@@ -119,9 +122,9 @@ const NO_MARKS: ReadonlySet<number> = new Set()
 /** Пустой день — ДРУГОЕ дерево, а не пустой список: без счётчика, без списка
  *  и без ссылки «смотреть все». */
 function Agenda(
-  { agenda, date, waitTick, onCard, onCardMenu, fresh, moved, flow, labels, busy, onFlow }: {
+  { agenda, date, waitTick, onCard, onHold, onCardMenu, fresh, moved, flow, labels, busy, onFlow }: {
     agenda: DashAgenda; date: string; waitTick: number
-    onCard: (id: number) => void; onCardMenu?: ((id: number, x: number, y: number) => void) | undefined
+    onCard: (id: number) => void; onHold?: ((id: number) => void) | undefined; onCardMenu?: ((id: number, x: number, y: number) => void) | undefined
     fresh: ReadonlySet<number>; moved: ReadonlySet<number>
     /** Вкладки потока над повесткой; null — чужой день, вкладок нет. */
     flow: Flow | null; labels: FlowLabels; busy: boolean; onFlow: (id: number, to: FlowTo) => void
@@ -130,7 +133,8 @@ function Agenda(
   const [tab, setTab] = useState<FlowTab>('all')
   const [compact, setCompact] = useState(storedCompact)
   const pick = (on: boolean): void => { setCompact(on); rememberCompact(on) }
-  if (!agenda.items.length) {
+  const holds = agenda.holds ?? []
+  if (!agenda.items.length && !holds.length) {
     return (
       <div className="agenda">
         <div className="ag-h"><b>{T.agenda}</b></div>
@@ -164,7 +168,8 @@ function Agenda(
         )}
         {/* `aria-hidden` — невидимый список и для читалки, и для запросов по роли */}
         <div className={`ag-l${t !== 'all' ? ' off' : ''}`} aria-hidden={t !== 'all' || undefined}>
-        {closedLast(agenda.items).map((it) => {
+        {withHolds(agenda.items, holds).map((it) => {
+          if ('hold' in it) return <HoldRow key={it.id} it={it} busy={busy} fresh={fresh.has(it.id)} onOpen={onHold} />
           const wait = it.wait_since ? waitLabel(it.wait_since, waitTick) : null
           /* кнопка следующего шага — только СЕГОДНЯ: в чужом дне «пришёл»
              не значит ничего, там исходы ставят из карточки визита */
@@ -232,6 +237,39 @@ function Agenda(
         <AppLink className="ag-all" href={`/admin/all?date=${date}`}>{T.all}</AppLink>
       </div>
     </Fold>
+  )
+}
+
+/** Бронь — на своём часу среди незакрытых визитов: закрытые стоят внизу. */
+function withHolds(items: DashAgendaItem[], holds: DashAgendaHold[]): (DashAgendaItem | OpenHold)[] {
+  if (!holds.length) return closedLast(items)
+  const open = holds.map((h): OpenHold => ({ ...h, status: 'confirmed' }))
+  return closedLast<DashAgendaItem | OpenHold>([...items, ...open].sort((a, b) => a.start_ms - b.start_ms))
+}
+
+type OpenHold = DashAgendaHold & { status: 'confirmed' }
+
+function HoldRow({ it, busy, fresh, onOpen }: {
+  it: DashAgendaHold; busy: boolean; fresh: boolean; onOpen: ((id: number) => void) | undefined
+}) {
+  const open = (el: Element) => { noteOrigin(el); onOpen?.(it.id) }
+  return (
+    <div className={`ag-i dp-aghold${fresh ? ' fresh' : ''}`} data-appt={it.id} title={holdTip(it.hold)}
+      onClick={(e) => open(e.currentTarget)}>
+      <div className="ag-r">
+        <span className="ag-t">{it.time}</span>
+        <div className="ag-b">
+          <b><Icon name="mobile" /> {it.name}</b>
+          <small>{it.doctor} · {holdWho(it.hold)}</small>
+        </div>
+      </div>
+      <div className="ag-acts">
+        <button type="button" className="savebtn ag-next" disabled={busy} aria-label={`${FILL}: ${it.time}`} title={FILL}
+          onClick={(e) => { e.stopPropagation(); open(e.currentTarget) }}>
+          <Icon name="user" /><span className="ag-lbl">{FILL}</span>
+        </button>
+      </div>
+    </div>
   )
 }
 

@@ -8,7 +8,7 @@ import { ApiError } from '../../types/api'
 import { AddDialog } from './AddDialog'
 import { ConfirmHost } from '../../components/ConfirmHost'
 import { DayScreen, loadDay, shortDay } from './DayScreen'
-import type { DashBlock, DashCanvasModel } from './dash'
+import type { DashBlock, DashCanvasModel, DashNote } from './dash'
 import type { DayForm, DayModel } from './day'
 
 /* Подмена слоя сети — ТОЛЬКО в этих проверках (§26). */
@@ -2319,5 +2319,59 @@ describe('лоток «De mutat»', () => {
     await waitFor(() => expect(document.querySelector('.toastbox')?.textContent).toContain('regim de citire'))
     await waitFor(() => expect(localStorage.getItem('dp_tray')).toBeNull())
     expect(cards()).toHaveLength(0)
+  })
+})
+
+describe('бронь с телефона без пациента', () => {
+  const hold = { id: 40, by: 'Ana Probă', interval: '11:15–12:00', at: '08.12, 14:26',
+  actions: [{ to: 'cancelled', cls: 'b-cancel', label: 'Eliberează ora', confirm: 'Eliberați ora?' }] }
+  const tile = { kind: 'note', id: 40, time: '11:15', min: 675, dur: 45, busy: true, movable: true, status: 'confirmed',
+    top: 2.25, height: 0.75, col: 0, of: 1, title: 'x', text: 'x', label: 'x', room_id: '', hold } as unknown as DashNote
+  const row = { ...MODEL.list[2]!, id: 40, time: '11:15', name: 'Rezervat, fără pacient', service: '', source_label: 'de pe telefon',
+    status_label: 'rezervat', hold }
+  const [c0, ...rest] = CANVAS.columns
+  const HELD: DayModel = { ...MODEL, list: [...MODEL.list, row],
+    canvas: { ...CANVAS, columns: [{ ...c0!, blocks: [...c0!.blocks, tile] }, ...rest] } }
+  const band = () => document.querySelector('dialog[open] .dp-holdband')
+  const shut = () => fireEvent.click(document.querySelector('dialog[open] button[aria-label="Închide"]') as HTMLElement)
+
+  it('плитка открывает окно с пациентом, а не заметку; строка списка — то же окно и своя кнопка', async () => {
+    get.mockResolvedValue(ok(HELD))
+    await show({ date: '2026-09-23' })
+    fireEvent.click(blk(40))
+    await waitFor(() => expect(band()?.textContent).toContain('Rezervat de pe telefon, fără pacient'))
+    shut()
+    const tr = Array.from(document.querySelectorAll('table.list tr')).find((x) => x.textContent?.includes('Rezervat, fără pacient'))!
+    expect(tr.textContent).toContain('de pe telefon')
+    expect(tr.textContent).not.toContain('Fără telefon')
+    fireEvent.click(tr.querySelector('a') as HTMLElement)
+    await waitFor(() => expect(band()).toBeTruthy())
+    shut()
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    post.mockResolvedValue(ok(MODEL))
+    fireEvent.click(tr.querySelector('form.act button') as HTMLElement)
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments/40/status?date=2026-09-23', { to: 'cancelled', hold: true }))
+    expect(ask).toHaveBeenCalledWith('Eliberați ora?')
+  })
+
+  it('#rezervare-<id> открывает окно; бронь сняли с другого компьютера — набранное и окно на месте', async () => {
+    get.mockResolvedValue(ok(HELD))
+    const { router } = await open('/admin/all?date=2026-09-23#rezervare-40')
+    await waitFor(() => expect(band()).toBeTruthy())
+    const name = document.querySelector('dialog[open] input[placeholder^="Nume"]') as HTMLInputElement
+    fireEvent.change(name, { target: { value: 'Ion Popa' } })
+    get.mockResolvedValue(ok(MODEL))
+    await act(async () => { await router.revalidate() })
+    await waitFor(() => expect(blk(40)).toBeNull())
+    expect(band()).toBeTruthy()
+    expect((document.querySelector('dialog[open] input[placeholder^="Nume"]') as HTMLInputElement).value).toBe('Ion Popa')
+    shut()
+    await waitFor(() => expect(router.state.location.hash).toBe(''))
+    expect(band()).toBeNull()
+  })
+
+  it('#rezervare-<id> брони, которой в дне уже нет, — окна нет', async () => {
+    await open('/admin/all?date=2026-09-23#rezervare-999')
+    expect(document.querySelector('dialog[open]')).toBeNull()
   })
 })
