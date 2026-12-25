@@ -4114,6 +4114,8 @@ def _cereri_problems(by_path: dict) -> dict[str, list[str]]:
 
     if not calls(loop["_denied"], "_seen_put"):
         fresh.append("_denied не запоминает раздел: кнопки перевода на новом компьютере не будет")
+    if [ast.unparse(c.args[0]) for c in calls(loop["_denied"], "_each") if c.args] != ["'seen'"]:
+        fresh.append("_denied не передаёт брони: при переводе о телефонах никто не скажет")
     fresh += [f"{f} отдаёт отказ мимо _denied" for f in ("_announce", "_pass") if not calls(loop[f], "_denied")]
     denied = [n for n in _walk(by_path["app/core/app_wire.py"]) if isinstance(n, ast.Return) and n.value is not None
               and ast.unparse(n.value).startswith("(DENIED")]

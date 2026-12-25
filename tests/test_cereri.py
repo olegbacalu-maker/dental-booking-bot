@@ -503,6 +503,16 @@ async def _s_new_pc(w: World) -> None:
     w.stand.elsewhere_extra = {"cereri": {"visible": "нет"}}
     await w.loop.tick()
     w.check("кривое поле известного не стирает", look(), (True, True, True, 0))
+    from app.core import app_phones
+    app_phones.attach()
+    was, base = app_phones.shown(), w.stand.elsewhere_extra
+    w.stand.elsewhere_extra = {**base, "rez": {"on": True, "roles": ["medic"], "max": 2}}
+    await w.loop.tick()
+    w.check("брони открыты: новый компьютер узнаёт о них из того же отказа", (was, app_phones.shown()), (False, True))
+    w.stand.elsewhere_extra = {**base, "rez": "да"}
+    await w.loop.tick()
+    w.check("кривое поле броней известного не стирает", app_phones.shown(), True)
+    w.stand.elsewhere_extra = base
     w.stand.mode = "down"
     await w.down()
     await w.up()

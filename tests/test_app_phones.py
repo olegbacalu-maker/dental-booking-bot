@@ -704,7 +704,7 @@ async def _s_routes(w: World) -> None:
     w.check("без броней: закрыты и страница, и каждый адрес", await doors(), (303, [404] * len(every)))
     w.check("без броней не директору — прежний отказ", (await call("GET", "/api/settings/phones", DESK, desk))[::2], (403, L47))
     w.check("ни один закрытый адрес ничего не сделал", (w.stand.names(), w.auth.rez_by(), w.ap.window()), ([], "receptie", None))
-    w.check("перевод приёма открыт и без броней", (await call("POST", here, DESK, boss, {}))[:2], (200, "app_here"))
+    w.check("перевод приёма открыт и без броней, слова — только о заявках", (await call("POST", here, DESK, boss, {}))[:2], (200, "cereri_here"))
     w.ap._rez["on"] = True
 
     st, _c, _t, d = await call("GET", "/api/settings/phones", DESK, boss)
