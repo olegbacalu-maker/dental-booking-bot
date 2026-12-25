@@ -154,7 +154,7 @@ def set_stop(con: sqlite3.Connection, clinic_id: str | None, on: bool, who: str)
     db.audit(con, who, "cereri_stop" if on else "cereri_start", clinic_id, "" if clinic_id else "все клиники")
 
 
-def off(clinic: sqlite3.Row) -> bool:
+def _off(clinic: sqlite3.Row) -> bool:
     return archive.is_archived(clinic) or revoke.is_revoked(clinic)
 
 
@@ -174,7 +174,7 @@ def _elsewhere(cereri: dict) -> tuple[int, dict]:
 def put_key(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dict, now: datetime,
             cereri: dict) -> tuple[int, dict]:
     """Ключ клиники живёт на одном компьютере; переезд — только по `take_over`."""
-    if off(clinic):
+    if _off(clinic):
         return answer("revoked")
     kid, pk, kinds = body.get("kid"), body.get("pk"), _kinds(body.get("kinds"))
     if kinds is None or not key_ok(kid, pk):
@@ -198,7 +198,7 @@ def put_key(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dic
 def take(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dict, now: datetime,
          cereri: dict) -> tuple[int, dict]:
     """Посылки программе; пока ответа нет, посылка приходит снова. `cereri` — включён ли раздел у клиники."""
-    if off(clinic):
+    if _off(clinic):
         return answer("revoked")
     kid, kinds = body.get("kid"), _kinds(body.get("kinds"))
     if kinds is None or not (kid == "" or kid_ok(kid)):

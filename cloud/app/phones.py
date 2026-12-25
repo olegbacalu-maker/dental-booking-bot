@@ -81,8 +81,12 @@ def _sub(con: sqlite3.Connection, clinic_id: str) -> sqlite3.Row | None:
     return con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (clinic_id,)).fetchone()
 
 
+def closed(clinic: sqlite3.Row) -> bool:
+    return archive.is_archived(clinic) or revoke.is_revoked(clinic)
+
+
 def licensed(con: sqlite3.Connection, clinic: sqlite3.Row, now: datetime) -> bool:
-    if archive.is_archived(clinic) or revoke.is_revoked(clinic):
+    if closed(clinic):
         return False
     sub = _sub(con, clinic["id"])
     return sub is not None and license.state(db.parse_ts(sub["valid_until"]), sub["grace_days"] or 0, now) in ("active", "grace")
@@ -132,7 +136,7 @@ def listed(con: sqlite3.Connection, clinic_id: str, kid: str, now: datetime) -> 
 
 
 def _key_problem(con: sqlite3.Connection, clinic: sqlite3.Row, kid) -> tuple[int, dict] | None:
-    if plicuri.off(clinic):
+    if closed(clinic):
         return plicuri.answer("revoked")
     key = plicuri.key_of(con, clinic["id"], None)
     return None if key is not None and key["kid"] == kid else plicuri.answer("bad_key")
@@ -438,7 +442,7 @@ def leave(con: sqlite3.Connection, secret: str, pid, now: datetime) -> tuple[int
 
 def snap_put(con: sqlite3.Connection, clinic: sqlite3.Row, body: dict, now: datetime) -> tuple[int, dict]:
     """Снимок программы для одного телефона или «не изменилось» (без шифровки): тогда только время."""
-    if plicuri.off(clinic):
+    if closed(clinic):
         return plicuri.answer("revoked")
     pid, seq, enc, ct = (body.get(k) for k in ("phone", "seq", "enc", "ct"))
     if not isinstance(pid, str) or type(seq) is not int or not 0 <= seq <= SEQ_MAX:
