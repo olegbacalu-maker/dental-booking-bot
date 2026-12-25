@@ -720,7 +720,7 @@ describe('окно записи «Programare nouă»', () => {
     fireEvent.change(field('Nume, telefon sau nr. fișei'), { target: { value: 'Vasile Lupu' } })
     fireEvent.change(field('Telefon'), { target: { value: '069112233' } })
     fireEvent.submit(addForm() as HTMLFormElement)
-    await waitFor(() => expect(addForm()?.querySelector('.banner.err')?.textContent)
+    await waitFor(() => expect(document.querySelector('dialog .dp-addgo .banner.err')?.textContent)
       .toBe('Intervalul este ocupat'))
     expect(document.querySelector('.toastbox')).toBeNull()
     expect(router.state.location.hash).toBe('#addform')
@@ -825,7 +825,7 @@ describe('окно записи «Programare nouă»', () => {
     const setDate = (v: string) => fireEvent.change(
       addForm()?.querySelector('input[type="date"]') as HTMLInputElement, { target: { value: v } })
     const hours = () => Array.from(sel(0).options).map((o) => o.value)
-    const goBtn = () => addForm()?.querySelector('button:not([type])') as HTMLButtonElement
+    const goBtn = () => document.querySelector('dialog .dp-addgo > button') as HTMLButtonElement
     const closedHint = () => addForm()?.querySelector('p.hint')?.textContent ?? ''
 
     beforeEach(() => { get.mockImplementation(dayByDate) })

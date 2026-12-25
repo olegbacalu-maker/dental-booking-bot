@@ -2919,7 +2919,7 @@ class Run:
                     day = seed.workday(after=15 + k).isoformat()
                     self.tap("document.querySelector('.ppanel [data-book]')", 0.9)
                     self.type_in("document.querySelector('dialog[open] input[type=date]')", day, 0.8)
-                    frames = self.tap("document.querySelector('dialog[open] .dp-addform > button:last-of-type')", 1.6,
+                    frames = self.tap("document.querySelector('dialog[open] .dp-addgo > button:last-of-type')", 1.6,
                                       place, scroll=False, before=True)["samples"]
                     rows = json.loads(self.client.get(f"/api/schedule/day?date={day}").body)["data"]["list"]
                     seed.ids += [int(x["id"]) for x in rows if str(x.get("name") or "").startswith(seed.own.prefix)]

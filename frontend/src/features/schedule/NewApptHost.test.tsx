@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter } from 'react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { App, appHydration, appRoutes, type MountNode } from '../../app/App'
@@ -320,6 +320,24 @@ describe('«Programare nouă» с фиши — окно на месте', () => 
     const toast = await waitFor(() => document.querySelector('.toastbox[data-kind=warn]') as HTMLElement)
     expect(toast.textContent).toContain('la fișa unui pacient')
     expect(screen.getByRole('link', { name: 'Vezi în jurnal ›' })).toBeTruthy()
+  })
+
+  it('низ окна не прокручивается с полями: кнопка вне формы записывает, слово отказа — рядом с ней', async () => {
+    await onFisa()
+    post.mockRejectedValue(new ApiError(
+      { kind: 'conflict', code: 'conflict', text: 'Intervalul este deja ocupat la acest medic' }, 'c'))
+    fireEvent.click(newBtn())
+    await waitFor(() => expect(addDialog()?.open).toBe(true))
+    const d = addDialog() as HTMLDialogElement
+    const go = within(d).getByRole('button', { name: 'Adaugă programarea' }) as HTMLButtonElement
+    expect(go.closest('form')).toBeNull()
+    expect(go.form).toBe(d.querySelector('form'))
+    fireEvent.change(d.querySelector('input[placeholder="Nume, telefon sau nr. fișei"]') as HTMLInputElement,
+      { target: { value: 'Maria Al Doilea' } })
+    fireEvent.change(d.querySelector('input[placeholder="Telefon"]') as HTMLInputElement, { target: { value: '069111222' } })
+    await act(async () => { fireEvent.click(go) })
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(d.querySelector('[role=alert]')?.parentElement).toBe(go.parentElement)
   })
 
   it('отказ — словом сервера В ОКНЕ: окно открыто, набранное цело, плашки нет', async () => {

@@ -4394,6 +4394,15 @@ dialog.rg-dlg.wide.gcb-dlg { width: min(860px, calc(100vw - 48px)); }
 .dp-req-visit a { color: inherit; font-weight: 600; white-space: nowrap; }
 .dp-when[data-empty] { color: var(--text3); font-weight: 500; }
 .dp-addnote { padding: 8px 10px; border: 1px solid var(--line2); border-radius: var(--r-ctl); background: var(--fill); overflow-wrap: anywhere; }
+/* Обёртка, а не сам dialog: его display принадлежит переходу закрытия. Потолок — тот же, что у <dialog> в браузере. */
+.dp-addbox { display: flex; flex-direction: column; max-height: calc(100dvh - 2em - 6px); timeline-scope: --dp-add; }
+.dp-addbox > *, .dp-addbox > .dp-addform > * { flex: none; }
+.dp-addbox > .dp-addform { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding-bottom: 3px; scroll-timeline: --dp-add block; }
+.dp-addbox > .dp-addgo { position: relative; padding-top: 6px; }
+/* линия над кнопкой — пока ниже есть непоказанные поля: без прокрутки шкала не идёт и линии нет */
+.dp-addgo::before { content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: var(--line); opacity: 0;
+  animation: dp-add-more linear; animation-timeline: --dp-add; }
+@keyframes dp-add-more { 0%, 95% { opacity: 1; } 100% { opacity: 0; } }
 .dp-addpeople { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .dp-addpeople .hint { margin: 0; }
 .dp-addperson { height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface);
