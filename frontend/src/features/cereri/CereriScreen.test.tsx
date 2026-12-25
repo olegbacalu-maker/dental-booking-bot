@@ -23,7 +23,7 @@ function row(over: Partial<Cerere> = {}): Cerere {
   return {
     id: 'A1', rev: 3, nume: 'Ion Cerere', tel: '+37369111222', zi: '2026-12-23', parte: 'dimineata', parte_text: 'dimineața',
     ore: '09–12', motiv_text: 'Consultație', a_mai_fost: false, src: 'app', state: 'noua', state_text: 'nouă', open: true,
-    tries: 0, state_at: null, at: AT, repetata: 0, in_fisa: [], ...over,
+    tries: 0, state_at: null, at: AT, repetata: 0, while_closed: false, in_fisa: [], ...over,
   }
 }
 const ION = { id: 7, name: 'Ion Cerere', file_no: '142', archived: false, same: true }
@@ -32,7 +32,7 @@ const item = (count: number) => ({ key: 'cer', href: '/admin/cereri', icon: 'nav
 function data(over: Partial<CereriData> = {}): CereriData {
   return {
     rows: [row()], noua: 1, deschise: 1, inchise: 4, closed_time: 0,
-    app: { known: true, on: true, elsewhere: false, lost: 0 }, readonly: false, can_take: false, tz: 'Europe/Chisinau',
+    app: { known: true, on: true, elsewhere: false, lost: 0 }, readonly: false, can_take: false, rez: false, tz: 'Europe/Chisinau',
     menu: { item: item(1), stamp: 's1' }, ...over,
   }
 }
@@ -49,7 +49,7 @@ let list: CereriData
 let win: CerereWindow | ApiError
 beforeEach(() => {
   list = data()
-  win = { cerere: row(), preset: { date: '2026-12-23', service: 'pain', doctor: 'd3', time: '10:00' }, people: [] }
+  win = { cerere: row(), preset: { date: '2026-12-23', service: 'pain', doctor: 'd3', time: '10:00' }, people: [], visit: null }
   get.mockImplementation((path: string) => {
     if (path.startsWith('/cereri')) return Promise.resolve(ok(list))
     if (path.startsWith('/schedule/cerere/')) return win instanceof ApiError ? Promise.reject(win) : Promise.resolve(ok(win))
@@ -74,6 +74,7 @@ const open = async (url = '/admin/cereri') => {
 }
 const leave = vi.fn()
 const rows = () => Array.from(document.querySelectorAll<HTMLElement>('.cer-row'))
+const rows0 = () => rows()[0]?.dataset.id
 const lists = () => get.mock.calls.filter(([p]) => String(p).startsWith('/cereri')).length
 const sent = (part: string) => post.mock.calls.filter(([p]) => String(p).includes(part))
 const menuOf = () => { fireEvent.click(screen.getByRole('button', { name: /Marchează/ })); return screen.getByRole('menu') }
@@ -89,9 +90,9 @@ describe('список', () => {
     const [a, b] = rows()
     expect(a!.textContent).toContain('miercuri, 23.12 · dimineața')
     expect(a!.textContent).toContain('09–12 · Consultație · a mai fost')
-    expect(a!.textContent).toContain('repetată: 3 cereri azi')
+    expect(a!.textContent).toContain('3 cereri azi de la acest număr')
     expect(a!.textContent).toContain('07:41 · de pe codul QR')
-    expect(within(a!).getByRole('link', { name: /în fișă · dosar 142/ }).getAttribute('href')).toBe('/admin/patient/7')
+    expect(within(a!).getByRole('link', { name: /are fișă · dosar 142/ }).getAttribute('href')).toBe('/admin/patient/7')
     expect(within(a!).getByRole('link', { name: /Sună/ }).getAttribute('href')).toBe('tel:+37369111222')
     expect(b!.textContent).toContain('pacient nou')
     expect(b!.textContent).toContain('nu răspunde ×2 · 10.12, 10:05')
@@ -130,6 +131,22 @@ describe('список', () => {
 })
 
 describe('отметки', () => {
+  it('фокус остаётся рядом: на той же строке, на вставшей на её место, на вкладке', async () => {
+    list = data({ rows: [row(), row({ id: 'A2' }), row({ id: 'A3' })] })
+    await open()
+    const pick = async (n: number, name: RegExp) => {
+      fireEvent.click(within(rows()[n]!).getByRole('button', { name: /Marchează/ }))
+      fireEvent.click(screen.getByRole('menuitem', { name }))
+      await act(async () => { await new Promise((r) => { setTimeout(r, 30) }) })
+      return document.activeElement!.closest<HTMLElement>('.cer-row')?.dataset.id ?? document.activeElement!.textContent
+    }
+    expect(await pick(1, /Am sunat/)).toBe('A2')
+    list = data({ rows: [row(), row({ id: 'A3' })] })
+    expect(await pick(1, /Pacientul a renunțat/)).toBe('A3')
+    list = data({ rows: [], deschise: 0 })
+    expect(await pick(1, /Pacientul a renunțat/)).toContain('Deschise')
+  })
+
   it('уходит с номером правки, который видел человек, и список перечитывается', async () => {
     await open()
     const n = lists()
@@ -196,7 +213,7 @@ describe('полосы', () => {
   it('режим чтения: сказано, и ничего не нажать, кроме звонка', async () => {
     list = data({ readonly: true })
     await open()
-    expect(document.querySelector('.banner.warn')!.textContent).toContain('regim de citire')
+    expect(document.querySelector('.banner.warn')!.textContent).toContain('în modul „doar citire”')
     for (const name of [/Programează/, /Marchează/]) expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(true)
     expect(screen.getByRole('link', { name: /Sună/ })).toBeTruthy()
   })
@@ -205,29 +222,47 @@ describe('полосы', () => {
     const app = { known: true, on: true, elsewhere: true, lost: 0 }
     list = data({ app })
     await open()
-    expect(document.body.textContent).toContain('le primește alt calculator')
+    expect(document.body.textContent).toContain('Cererile pacienților ajung acum pe alt calculator')
     expect(screen.queryByRole('button', { name: 'Acest calculator le primește' })).toBeNull()
     cleanup()
     list = data({ app, can_take: true })
     const said = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await open()
     fireEvent.click(screen.getByRole('button', { name: 'Acest calculator le primește' }))
-    await waitFor(() => expect(said).toHaveBeenCalled())
+    await waitFor(() => expect(said).toHaveBeenCalledWith('Primiți cererile pe acest calculator? Celălalt nu le va mai primi.'))
+    expect(document.body.textContent).not.toMatch(/rezerv|telefoanele/)
     expect(sent('app-here')).toEqual([])
     said.mockReturnValue(true)
     fireEvent.click(screen.getByRole('button', { name: 'Acest calculator le primește' }))
     await waitFor(() => expect(sent('app-here')).toEqual([['/settings/app-here', {}]]))
   })
 
-  it('непрочитанные и пришедшие до пуска — с числом', async () => {
-    list = data({ closed_time: 2, app: { known: true, on: true, elsewhere: false, lost: 3 } })
+  it('с телефонов ещё и бронируют: слова говорят и о бронях', async () => {
+    list = data({ app: { known: true, on: true, elsewhere: true, lost: 0 }, can_take: true, rez: true })
+    const said = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await open()
+    expect(document.body.textContent).toContain('Cererile și rezervările de pe telefon')
+    fireEvent.click(screen.getByRole('button', { name: 'Acest calculator le primește' }))
+    await waitFor(() => expect(said).toHaveBeenCalledWith(expect.stringContaining('telefoanele trebuie legate din nou')))
+  })
+
+  it('непрочитанные и пришедшие до пуска — с числом; «Vezi» ведёт к тем самым и с другой вкладки', async () => {
+    const rows = [row(), row({ id: 'A2', while_closed: true }), row({ id: 'A3', while_closed: true })]
+    list = data({ rows, closed_time: 2, app: { known: true, on: true, elsewhere: false, lost: 3 } })
     await open()
     expect(document.body.textContent).toContain('Cereri care nu pot fi citite: 3.')
-    expect(document.body.textContent).toContain('Cereri noi cât programul a fost închis: 2')
-    const into = vi.fn()
+    expect(document.body.textContent).toContain('Cereri primite cât timp programul a fost închis: 2')
+    const into = vi.fn(function (this: Element) { return (this as HTMLElement).dataset.id })
     Element.prototype.scrollIntoView = into
     fireEvent.click(screen.getByRole('button', { name: 'Vezi' }))
-    expect(into).toHaveBeenCalled()
+    expect(into.mock.results.map((x) => x.value as string)).toEqual(['A2'])
+    const waiting = list
+    list = data({ rows: [row({ id: 'B1', state: 'fals', open: false })], closed_time: 2 })
+    fireEvent.click(screen.getByRole('tab', { name: /Închise/ }))
+    await waitFor(() => expect(rows0()).toBe('B1'))
+    list = waiting
+    fireEvent.click(screen.getByRole('button', { name: 'Vezi' }))
+    await waitFor(() => expect(into.mock.results.map((x) => x.value as string)).toEqual(['A2', 'A2']))
   })
 })
 
@@ -271,7 +306,7 @@ describe('запись из заявки', () => {
       : ok({ rows: [], phone: null, name: [] })))
     const dlg = await book()
     expect(dlg.textContent).toContain('Din cerere: miercuri, 23.12 · dimineața (09–12)')
-    expect(dlg.textContent).toContain('cererea trece la „programat”.')
+    expect(dlg.textContent).toContain('După salvare, cererea se închide.')
     expect(get).toHaveBeenCalledWith('/schedule/day?screen=new_appt&date=2026-12-23', expect.anything())
     const n = lists()
     go(dlg)
@@ -324,6 +359,31 @@ describe('запись из заявки', () => {
     go(dlg)
     await waitFor(() => expect(sent('/schedule/appointments')).toHaveLength(2))
     expect(body()).toMatchObject({ phone: '068000999', cerere: { id: 'A1', rev: 4 } })
+  })
+
+  it('по заявке уже есть визит: сказано в окне со ссылкой, второй — только после вопроса', async () => {
+    const visit = { id: 5, text: 'Pentru această cerere există deja o programare: 23.12.2026, 09:00, Dr. Activ Doi.', href: '/admin/all?date=2026-12-23#vizita-5' }
+    win = { ...(win as CerereWindow), visit }
+    const other = { ...visit, id: 6, text: 'alta' }
+    post.mockImplementation((p: string, b?: { cerere?: { visit?: number } }) => {
+      if (!p.includes('/appointments')) return Promise.resolve(ok({ rows: [], phone: null, name: [] }))
+      const now = b?.cerere?.visit === 5 ? other : b?.cerere?.visit === 6 ? null : visit
+      if (!now) return Promise.resolve(ok(null, 'ok_cerere', 'gata'))
+      return Promise.reject(new ApiError({ kind: 'conflict', code: 'cerere_visit', text: now.text, data: { visit: now } }, now.text))
+    })
+    const said = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const dlg = await book()
+    expect(dlg.textContent).toContain(visit.text)
+    expect(within(dlg).getByRole('link', { name: /Vezi în jurnal/, hidden: true }).getAttribute('href')).toBe(visit.href)
+    go(dlg)
+    await waitFor(() => expect(said).toHaveBeenCalledWith(`${visit.text} Adăugați încă una?`))
+    expect(sent('/schedule/appointments')).toHaveLength(1)
+    expect(screen.queryByRole('dialog', { hidden: true })).not.toBeNull()
+    said.mockReturnValue(true)
+    go(dlg)
+    await waitFor(() => expect(sent('/schedule/appointments')).toHaveLength(4))
+    expect(sent('/schedule/appointments').map((x) => (x[1] as { cerere: { visit?: number } }).cerere.visit)).toEqual([undefined, undefined, 5, 6])
+    expect(said).toHaveBeenLastCalledWith('alta Adăugați încă una?')
   })
 
   it('закрыли окно, не записав: на сервер ничего не ушло', async () => {

@@ -100,8 +100,8 @@ REFUSALS = {
                "Заявка не отправлена: нет интернета. Попробуйте ещё раз — данные остались в форме."),
     "unsure": ("Nu știm dacă cererea a ajuns. Apăsați din nou „Trimite cererea”: clinica nu o primește de două ori.",
                "Неизвестно, дошла ли заявка. Нажмите «Отправить заявку» ещё раз: дважды она не придёт."),
-    "one_a_day": ("Ați trimis deja o cerere acestei clinici. Așteptați apelul sau sunați la clinică.",
-                  "Вы уже отправили заявку в эту клинику. Дождитесь звонка или позвоните сами."),
+    "one_a_day": ("Ați trimis deja o cerere acestei clinici în ultimele 24 de ore. Dacă nu v-a sunat nimeni, sunați la clinică.",
+                  "Вы уже отправили заявку в эту клинику за последние сутки. Если вам не позвонили — позвоните сами."),
     "blocked": ("Cererea nu s-a trimis. De aici nu se poate trimite acum o cerere acestei clinici. "
                 "Pentru programare, sunați la clinică.",
                 "Заявка не отправлена. Отсюда сейчас нельзя отправить заявку в эту клинику. "
@@ -193,7 +193,7 @@ def _form(crd: dict, now: datetime) -> str:
         side = f" <span class='side'>{say('shut', {'zi': ro}, {'zi': ru}, words=T)}</span>"
     parts = "".join(_radio("parte", k, f"{_say(k)}<small data-ore></small>") for k in PARTI)
     why = "".join(_radio("motiv", k, _say(k)) for k in MOTIVE)
-    fost = _radio("fost", "da", _say("da")) + _radio("fost", "nu", _say("nu"), " checked")
+    fost = _radio("fost", "da", _say("da")) + _radio("fost", "nu", _say("nu"))
     name = f"<b>{esc(crd['name'])}</b>"
     acord = both(*(esc(t).replace("{clinica}", name) for t in T["acord"]))
     privacy = (f"<a href='{esc(config.SITE_URL.rstrip('/'))}/privacy.html#cereri' target='_blank' rel='noopener'>"

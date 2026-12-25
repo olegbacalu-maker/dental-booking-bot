@@ -38,7 +38,7 @@ SNAPSHOT = frozenset((
     "_CERERE_ST_SQL", "CERERE_GONE", "CERERI_CLOSE_META", "_CERERE_ID", "_CERERE_COLS", "cerere_add",
     "cerere_again", "cerere_get", "cereri_rows", "cereri_counts", "cereri_while_closed",
     "cereri_same_phone", "patients_by_phone_keys", "cerere_set", "cerere_reopen", "cerere_bind",
-    "cereri_owed", "cereri_settled", "cereri_dropped", "cereri_to_block", "cerere_blocked",
+    "cereri_owed", "cereri_settled", "cereri_dropped", "cereri_to_block", "cerere_blocking", "cerere_blocked", "cerere_visit",
     "cereri_prune", "cerere_name", "cereri_of", "_cereri_forget_sql", "cereri_forget",
     # Вкладка «Google Calendar»: db/gcal.py + GCAL_DDL
     "GCAL_DDL", "GCAL_NEW", "GCAL_MOVED", "GCAL_SKIPPED", "GCAL_UNPARSED", "GCAL_ERASED",

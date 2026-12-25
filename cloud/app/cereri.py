@@ -108,10 +108,10 @@ def submit(con: sqlite3.Connection, body: dict, ip: str, now: datetime) -> tuple
         return refuse("blocked")
     if to["kid"] != kid:
         return refuse("key_changed", kid=to["kid"], pk=to["pk"])
-    # непрочитанную клиникой заявку пациента просят отправить заново: она предела не занимает
+    # непрочитанную просят отправить заново, по закрытой отказом клиника не позвонит: её предела они не занимают
     here, total = con.execute(
-        "SELECT count(CASE WHEN clinic_id=? THEN 1 END), count(*) FROM app_in WHERE dev=? AND kind=? AND at>? AND st<>?",
-        (to["clinic"], dev, plicuri.CERERE, (now - DAY).strftime(db.TS), plicuri.UNREAD)).fetchone()
+        "SELECT count(CASE WHEN clinic_id=? AND st<>? THEN 1 END), count(*) FROM app_in WHERE dev=? AND kind=? AND at>? AND st<>?",
+        (to["clinic"], plicuri.CLOSED, dev, plicuri.CERERE, (now - DAY).strftime(db.TS), plicuri.UNREAD)).fetchone()
     if here >= PER_CLINIC:
         return refuse("one_a_day")
     if total >= PER_DAY:

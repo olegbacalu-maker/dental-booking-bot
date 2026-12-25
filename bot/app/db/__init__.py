@@ -77,10 +77,11 @@ from .waitlist import (
 )
 from .cereri import (
     CERERI_DDL, CERERE_NOUA, CERERE_SUNAT, CERERE_NU_RASPUNDE, CERERE_PROGRAMAT, CERERE_REFUZAT, CERERE_FALS,
-    CERERE_OPEN, CERERE_CLOSED, _CERERE_OPEN_SQL, _CERERE_ST_SQL, CERERE_GONE, CERERI_CLOSE_META, _CERERE_ID, _CERERE_COLS, cerere_name,
+    CERERE_OPEN, CERERE_CLOSED, _CERERE_OPEN_SQL, _CERERE_ST_SQL, _CERERE_FREE, _CERERE_HELD,
+    _CERERE_LIFT, _CERERE_ASKED, CERERE_GONE, CERERI_CLOSE_META, _CERERE_ID, _CERERE_COLS, cerere_name,
     cerere_add, cerere_again, cerere_get, cereri_rows, cereri_counts, cereri_while_closed, cereri_same_phone, patients_by_phone_keys,
-    cerere_set, cerere_reopen, cerere_bind, cereri_owed, cereri_settled, cereri_dropped, cereri_to_block, cerere_blocked,
-    cereri_prune, cereri_of, _cereri_forget_sql, cereri_forget,
+    cerere_set, cerere_reopen, cerere_bind, cereri_owed, cereri_settled, cereri_dropped, cereri_to_block, cerere_blocking, cerere_blocked,
+    cereri_prune, cereri_of, cerere_visit, _cereri_forget_sql, cereri_forget,
 )
 from .app_phones import (
     APP_PHONES_DDL, _APP_PHONE_COLS, app_phone_add, app_phone_get, app_phone_rows, app_phone_off, app_phone_told, app_phone_ok,

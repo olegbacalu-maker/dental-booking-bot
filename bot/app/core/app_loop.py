@@ -123,6 +123,8 @@ async def _denied(outcome: str, body: dict) -> str:
         # удачного забора на этом компьютере могло не быть ни разу, а перевести приём директор может только из раздела
         if code == ELSEWHERE and "cereri" in body:
             await _seen_put(body["cereri"])
+        if code == ELSEWHERE and "rez" in body:
+            await _each("seen", {"rez": body["rez"]})
     return code
 
 
@@ -155,8 +157,8 @@ async def ready() -> tuple[Link | None, str]:
         return Link(t[0], t[1], t[2], key, {}), ""
 
 
-async def take_over(actor: str) -> str:
-    """Директор перевёл приём на этот компьютер: код ответа для экрана. Другой двери с `take_over` нет."""
+async def take_over(actor: str, phones: bool = True) -> str:
+    """Директор перевёл приём сюда: код ответа для экрана; `phones` — говорить ли о бронях. Другой двери с `take_over` нет."""
     async with _lock:
         t = target()
         if t is None:
@@ -172,9 +174,9 @@ async def take_over(actor: str) -> str:
         if outcome != wire.OK:
             return "license_request_offline"
         log.warning("app: clinic key moved to this computer")
-    await db.log_clinic_event("app", "Acest calculator primește acum cererile și rezervările", actor=actor)
+    await db.log_clinic_event("app", "Acest calculator primește acum cererile" + " și rezervările" * phones, actor=actor)
     wake()
-    return "app_here"
+    return "app_here" if phones else "cereri_here"
 
 
 # ---------- проход ----------

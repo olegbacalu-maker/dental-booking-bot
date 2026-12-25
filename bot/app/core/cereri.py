@@ -12,13 +12,15 @@ from .. import engine as eng
 from . import app_key, app_loop
 from . import app_wire as wire
 from .labels import dmy
+from .messages import cerere_visit_text
 
 log = logging.getLogger("cereri")
 
 KEEP = timedelta(days=30)               # закрытая заявка живёт в программе столько
 TIDY_EVERY = timedelta(hours=1)
 STALE, GONE, BAD = "cerere_stale", "cerere_gone", "bad"
-MARKED, BOOKED = "ok_recall", "ok_cerere"
+STALE_BOOK, VISIT = "cerere_stale_book", "cerere_visit"      # отказы окна записи
+MARKED, REOPENED, BOOKED = "ok_recall", "ok_cerere_open", "ok_cerere"
 MARKS = (db.CERERE_SUNAT, db.CERERE_NU_RASPUNDE, db.CERERE_REFUZAT, db.CERERE_FALS)
 PARTE = {"dimineata": "dimineața", "pranz": "la prânz", "dupa_amiaza": "după-amiaza", "oricand": "oricând"}
 MOTIV = {"consultatie": "Consultație", "durere": "Durere", "igienizare": "Igienizare", "control": "Control",
@@ -70,6 +72,7 @@ def _bad(id: str) -> dict:
 async def _work(link: app_loop.Link) -> None:
     """«Fals» закрывает устройство на сервере раньше ответа `closed`: потом сервер его уже не знает."""
     for id in await db.cereri_to_block():
+        await db.cerere_blocking(id)
         outcome, _ = await link.call(wire.block, id)
         if outcome not in (wire.OK, wire.DENIED):
             return
@@ -135,6 +138,12 @@ def ore_text(parte: str) -> str:
     return f"{h[0]:02d}–{h[1]:02d}" if h else ""
 
 
+def _while_closed(r: dict) -> bool:
+    """Одна из тех, что считает `db.cereri_while_closed`: к ним ведёт «Vezi»."""
+    boot = _run["boot"] and _run["boot"].replace(microsecond=0)
+    return bool(boot) and r["state"] == db.CERERE_NOUA and r["at"] < boot <= r["created_at"]
+
+
 def _view(r: dict, fise: list, n: int) -> dict:
     fost = r["a_mai_fost"]
     same = db.cerere_name(r["nume"])
@@ -145,7 +154,7 @@ def _view(r: dict, fise: list, n: int) -> dict:
             "a_mai_fost": None if fost is None else bool(fost), "limba": r["limba"], "src": r["src"],
             "state": r["state"], "tries": r["tries"], "state_at": _iso(r["state_at"]), "at": _iso(r["at"]),
             "state_text": STATE.get(r["state"], ""), "open": r["state"] in db.CERERE_OPEN,
-            "closed_by": r["closed_by"], "appt_id": r["appt_id"], "repetata": n if n > 1 else 0,
+            "closed_by": r["closed_by"], "appt_id": r["appt_id"], "while_closed": _while_closed(r), "repetata": n if n > 1 else 0,
             "in_fisa": [{"id": p["id"], "name": p["name"] or "", "file_no": (p["file_no"] or "").strip() or str(p["id"]),
                          "archived": bool(p["archived"]), "same": db.cerere_name(p["name"] or "") == same} for p in fise]}
 
@@ -169,6 +178,16 @@ async def una(id: str) -> dict | None:
     """Одна заявка тем же видом, что в списке: окну записи."""
     r = await db.cerere_get(id)
     return (await _views([r]))[0] if r else None
+
+
+async def visit(id: str) -> dict | None:
+    """Визит, уже стоящий по этой заявке: {id, text, href} — окну записи."""
+    v = await db.cerere_visit(id)
+    if v is None:
+        return None
+    at = v["starts_at"].astimezone(eng.TZ)
+    return {"id": v["id"], "text": cerere_visit_text(f"{at:%d.%m.%Y, %H:%M}", v["doctor"] or ""),
+            "href": f"/admin/all?date={at:%Y-%m-%d}#vizita-{v['id']}"}
 
 
 _EXPORT = ("id", "nume", "tel", "zi", "parte", "motiv", "a_mai_fost", "limba", "src", "state", "tries", "at", "shut_at")
@@ -208,7 +227,7 @@ async def reopen(id: str, rev: int) -> str:
         if not await db.cerere_reopen(id, rev):
             return await _refusal(id)
     await _after()
-    return MARKED
+    return REOPENED
 
 
 @dataclass
@@ -233,8 +252,8 @@ class Booking:
 
 @asynccontextmanager
 async def booking(id: str, rev: int):
-    """Держит заявку, пока создаётся визит: второй компьютер ждёт и получает `cerere_stale`."""
+    """Держит заявку, пока создаётся визит: второй компьютер ждёт и получает отказ."""
     async with _desk:
         r = await db.cerere_get(id)
-        code = GONE if r is None else STALE if r["rev"] != rev or r["state"] not in db.CERERE_OPEN else ""
+        code = GONE if r is None else STALE_BOOK if r["rev"] != rev or r["state"] not in db.CERERE_OPEN else ""
         yield Booking(code, r)

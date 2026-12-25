@@ -39,7 +39,7 @@ _OK = {"", "ok", "ok_note", "part_note", "ok_comment", "ok_past",
 _CONFLICT = {"conflict", "dup", "bad_off", "mv_gone", "mv_closed", "past", "bad_step", "comment_stale",
              "svc_closed", "svc_doc", "dur_closed", "room_closed", "pick_gone",
              "hold_taken", "hold_gone", "hold_lost",
-             cereri.STALE, cereri.GONE,
+             cereri.STALE_BOOK, cereri.GONE, cereri.VISIT,
              "wl_not", "wl_closed", "wl_past", "wl_taken", "wl_fit", "wl_dup", "wl_gone"}
 # какое поле формы подсветить при 422; отказ без поля оставляет его пустым
 _FIELD = {"bad": "time", "bad_time": "time", "outside": "time",
@@ -198,7 +198,9 @@ async def api_add(request: Request, date_q: str = Query("", alias="date"),
     if "cerere" in body:
         if (deny := api_require(request, PERM_CERERI)) is not None:
             return deny
-        code = await _record_cerere(body, hold)
+        code, stands = await _record_cerere(body, hold)
+        if stands:
+            return msg_json(False, code, data={"visit": stands}, status=409, text=stands["text"])
     else:
         code, _ = await _record(body, hold)
     held = await _hold_in_way(body, hold) if code == "conflict" else ""
@@ -216,14 +218,15 @@ async def api_add(request: Request, date_q: str = Query("", alias="date"),
 
 @router.get("/api/schedule/cerere/{cid}")
 async def api_cerere(request: Request, cid: str):
-    """Окно записи из заявки: сама заявка, `preset` и фиши с её номером; закрытой или стёртой — отказ до окна."""
+    """Окно записи из заявки: она сама, `preset`, фиши с её номером и уже стоящий `visit`; закрытой или стёртой — отказ до окна."""
     if (deny := api_require(request, PERM_CERERI)) is not None:
         return deny
     r = await cereri.una(cid)
     if r is None or not r["open"]:
-        return msg_json(False, cereri.STALE if r else cereri.GONE, status=409)
+        return msg_json(False, cereri.STALE_BOOK if r else cereri.GONE, status=409)
     people = await db.pick_rows([p["id"] for p in r["in_fisa"]])
-    return msg_json(True, data={"cerere": r, "preset": await pcerere.preset(r), "people": [_pick_view(p) for p in people]})
+    return msg_json(True, data={"cerere": r, "preset": await pcerere.preset(r), "people": [_pick_view(p) for p in people],
+                                "visit": await cereri.visit(cid)})
 
 
 async def _record(body: dict, hold: int | None) -> tuple[str, int | None]:
@@ -242,20 +245,23 @@ async def _record(body: dict, hold: int | None) -> tuple[str, int | None]:
                             aroom=_s(body, "room"), aearly=body.get("earlier") is True, hold=hold)
 
 
-async def _record_cerere(body: dict, hold: int | None) -> str:
-    """Визит из заявки пациента `cerere: {id, rev}`; любой отказ записи оставляет заявку открытой."""
+async def _record_cerere(body: dict, hold: int | None) -> tuple[str, dict | None]:
+    """Визит из заявки `cerere: {id, rev, visit?}`: (код, None) или (отказ, уже стоящий визит) — `visit` называет его согласием."""
     c = body["cerere"]
     if not isinstance(c, dict) or not isinstance(c.get("id"), str) or type(c.get("rev")) is not int:
-        return "bad"
+        return "bad", None
     async with cereri.booking(c["id"], c["rev"]) as b:
         if b.code:
-            return b.code
+            return b.code, None
+        stands = await cereri.visit(c["id"])
+        if stands and c.get("visit") != stands["id"]:
+            return cereri.VISIT, stands
         code, appt_id = await _record(body, hold)
         if appt_id is None:
-            return code
+            return code, None
         done = await b.booked(await db.appt_patient_id(appt_id), appt_id, (request_user() or {}).get("name", ""))
     # предупреждение журнала важнее слова о заявке: час в прошлом или чужая фиша поправимы только сейчас
-    return done if code == "ok" else code
+    return done if code == "ok" else code, None
 
 
 def _asked(body: dict) -> tuple[datetime, int] | None:

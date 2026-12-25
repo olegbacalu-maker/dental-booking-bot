@@ -58,6 +58,7 @@ class AppStand(ts.Stand):
         self.calls: list[tuple] = []
         self.answers: list[tuple] = []
         self.blocked: list[tuple] = []
+        self.held: set = set()
         self.page = 20
         self.phones: list[dict] = []
         stand, base_h = self, self.srv.RequestHandlerClass
@@ -121,6 +122,8 @@ class AppStand(ts.Stand):
             self.answers.append((a["id"], a["st"]))
             if a["id"] in self.rows:
                 self.rows[a["id"]]["st"] = a["st"]
+                if a["st"] == "open":
+                    self.held.discard(a["id"])
                 done.append(a["id"])
             else:
                 gone.append(a["id"])
@@ -130,6 +133,9 @@ class AppStand(ts.Stand):
         if self.block_mode == "down":
             return 503, None
         self.blocked.append((b["id"], self.st(b["id"])))
+        self.held.add(b["id"])
+        if self.block_mode == "lost":
+            return 503, None
         return 200, {"ok": True}
 
 
@@ -192,6 +198,10 @@ def suite_wire(res: Result) -> None:
                len(wire.cerere({**base, "nume": "Я" * 5000}, now)[0]["nume"])), ("Ana Maria", 80))
     res.check("телефон — только цифры и плюс",
               [wire.cerere({**base, "tel": t}, now)[0]["tel"] for t in ("+373 (60) 12-34-56", "060 123 456")], [TEL, KEY])
+    res.check("номер с невидимыми знаками, неразрывными пробелами и дефисами — тот же",
+              [wire.cerere({**base, "tel": t}, now)[0]["tel"] for t in ("\u202a+373 60 123 456\u202c", "060\u2011123\u2011456",
+                                                                       "060\u00a0123\u202f456", "\u2066060\u2212123\u2013456\u2069")],
+              [TEL, KEY, KEY, KEY])
     res.check("телефон чужими цифрами или с буквами — отказ",
               [wire.cerere({**base, "tel": t}, now)[1] for t in ("٠٦٠١٢٣٤٥٦", "060123456 <b>", "+" + "1" * 16)], ["tel"] * 3)
     parts = wire.batches([{"id": _id(i), "st": "open"} for i in range(120)])
@@ -439,6 +449,9 @@ async def _s_key(w: World) -> None:
     w.check("перевод без связи — отказ словом", await w.loop.take_over("Dir"), "license_request_offline")
     w.stand.mode = "ok"
     w.check("перевод по нажатию", (await w.loop.take_over("Dir"), w.stand.key["kid"]), ("app_here", mine["kid"]))
+    w.check("броней с телефонов нет — слова ответа и летописи только о заявках", (await w.loop.take_over("Dir", False),
+            await w.db._fetchval("SELECT text FROM activity WHERE kind = 'app' ORDER BY id DESC LIMIT 1")),
+            ("cereri_here", "Acest calculator primește acum cererile"))
     w.check("неприкаянные посчитаны, повтор число не удваивает",
             (w.loop.status()["lost"], await w.loop.take_over("Dir"), w.loop.status()["lost"]), (1, "app_here", 1))
     w.check("в летописи клиники — кто", await w.db._fetchval("SELECT actor FROM activity WHERE kind = 'app' LIMIT 1"), "Dir")
@@ -561,7 +574,7 @@ async def _s_marks(w: World) -> None:
     w.check("закрыта: кто, когда, серверу closed", (r["closed_by"], r["shut_at"] is not None, w.stand.answers), ("Ana", True, [(a, "closed")]))
     w.check("по закрытой отметка — отказ", await mark(a, 4, "sunat", "Ana"), "cerere_stale")
     w.check("открыта заново прежним состоянием", (await w.cereri.reopen(a, 4), {k: (await w.db.cerere_get(a))[k] for k in
-            ("state", "tries", "shut_at", "closed_by")}), ("ok_recall", {"state": "nu_raspunde", "tries": 2, "shut_at": None, "closed_by": ""}))
+            ("state", "tries", "shut_at", "closed_by")}), ("ok_cerere_open", {"state": "nu_raspunde", "tries": 2, "shut_at": None, "closed_by": ""}))
     w.check("открытую открыть нельзя", await w.cereri.reopen(a, 5), "cerere_stale")
     await w.loop.tick()
     w.check("серверу снова open", w.stand.st(a), "open")
@@ -575,6 +588,85 @@ async def _s_marks(w: World) -> None:
     await w.loop.tick()
     w.check("второй раз не закрывают", len(w.stand.blocked), 1)
     w.check("отметка между запросом и подтверждением уходит следом", await _late_mark(w, b), "closed")
+
+
+async def _s_unblock(w: World) -> None:
+    """«Fals» и «Redeschide»: запрет телефона снимается вместе с отметкой — при обрыве, без сети, после перезапуска."""
+    await w.ready()
+    a = w.put(1)
+    await w.loop.tick()
+
+    async def fals(id: str = a) -> str:
+        return await w.cereri.mark(id, await w.rev(id), "fals", "Ana")
+
+    async def reopen(id: str = a) -> str:
+        return await w.cereri.reopen(id, await w.rev(id))
+
+    async def look(id: str = a) -> tuple:
+        await w.loop.tick()
+        return id in w.stand.held, w.stand.st(id), await w.db._fetchval("SELECT blocked FROM cereri WHERE id = ?", id)
+    await fals()
+    w.check("запрет стоит", await look(), (True, "closed", 1))
+    await reopen()
+    w.check("открыли — снят", await look(), (False, "open", 0))
+    await w.loop.tick()
+    w.check("сам не возвращается", (await look(), len(w.stand.blocked)), ((False, "open", 0), 1))
+
+    await fals()
+    await reopen()
+    w.stand.answers.clear()
+    w.check("передумали до связи: серверу нечего говорить", (await look(), w.stand.answers, len(w.stand.blocked)), ((False, "open", 0), [], 1))
+
+    await fals()
+    w.stand.block_mode = "lost"
+    w.check("сервер запретил, а ответ потерялся", await look(), (True, "open", 3))
+    await reopen()
+    await fals()
+    await reopen()
+    w.check("открыли, снова отметили и снова открыли — снят и такой", await look(), (False, "open", 0))
+    w.stand.block_mode = "ok"
+
+    await fals()
+    await w.loop.tick()
+    w.stand.mode = "down"
+    await reopen()
+    w.check("без сети: ждёт", await look(), (True, "closed", 2))
+    await w.down()
+    await w.up()
+    w.stand.mode = "ok"
+    w.check("перезапуск, связь вернулась — снят", await look(), (False, "open", 0))
+
+    await fals()
+    await w.loop.tick()
+    await reopen()
+    await w.cereri.mark(a, await w.rev(a), "refuzat", "Ana")
+    await w.loop.tick()
+    w.check("открыли и закрыли отказом между проходами: запрет снят, итог — отказ", await look(), (False, "closed", 0))
+    await reopen()
+
+    await fals()
+    await w.loop.tick()
+    await reopen()
+    await fals()
+    w.check("снова «fals» до связи — запрет на месте", await look(), (True, "closed", 1))
+
+    call = w.loop.Link.call
+
+    async def slow(self, fn, *args):
+        """Стойка открывает заявку, пока запрос запрета в пути."""
+        got = await call(self, fn, *args)
+        if fn is w.loop.wire.block:
+            await reopen()
+        return got
+    await reopen()
+    await w.loop.tick()
+    await fals()
+    w.loop.Link.call = slow
+    try:
+        await w.loop.tick()
+    finally:
+        w.loop.Link.call = call
+    w.check("открыли, пока запрет был в пути: он не остался", await look(), (False, "open", 0))
 
 
 async def _late_mark(w: World, b: str) -> str:
@@ -608,7 +700,7 @@ async def _s_booking(w: World) -> None:
             pid, aid = await _visit(w, NAME, TEL, hour)
             return await c.booked(pid, aid, who), aid
     got = await asyncio.gather(book("Ana", 9), book("Ion", 11), w.cereri.mark(a, 0, "refuzat", "Ion"))
-    w.check("двое разом: визит один", [g if isinstance(g, str) else g[0] for g in got], ["ok_cerere", "cerere_stale", "cerere_stale"])
+    w.check("двое разом: визит один", [g if isinstance(g, str) else g[0] for g in got], ["ok_cerere", "cerere_stale_book", "cerere_stale"])
     r = await w.db.cerere_get(a)
     w.check("заявка записана визитом", (r["state"], r["closed_by"], r["appt_id"]), ("programat", "Ana", got[0][1]))
     ev = await w.db._fetch("SELECT actor, text FROM activity WHERE kind = 'cerere'")
@@ -632,6 +724,18 @@ async def _s_booking(w: World) -> None:
         pid, aid = await _visit(w, "Pacient Nou", "069333444", 16)
         await w.db._execute("DELETE FROM cereri WHERE id = ?", d)
         w.check("заявку стёрли, пока визит создавался: визит стоит, это не отказ", await c.booked(pid, aid, "Ana"), "ok_cerere")
+    vis = await w.cereri.visit(a)
+    w.check("визит по заявке назван днём, часом и врачом", (vis["id"], vis["text"].endswith("Dr. Test."), vis["href"].endswith(f"#vizita-{vis['id']}")),
+            (got[0][1], True, True))
+    w.check("открыта заново — о визите помнит, а записанной не считается", (await w.cereri.reopen(a, await w.rev(a)), (await w.cereri.visit(a))["id"],
+            (await w.db.cerere_get(a))["state"]), ("ok_cerere_open", got[0][1], "noua"))
+    for how, sql in {"отменён": "UPDATE appointments SET status = 'cancelled' WHERE id = ?", "удалён": "DELETE FROM appointments WHERE id = ?"}.items():
+        await w.db._execute(sql, got[0][1])
+        w.check(f"визит {how} — предупреждать не о чем", await w.cereri.visit(a), None)
+    async with w.cereri.booking(a, await w.rev(a)) as c:
+        pid, aid = await _visit(w, NAME, TEL, 10)
+        await c.booked(pid, aid, "Ana")
+    await w.loop.tick()
     w.check("серверу booked", [w.stand.st(i) for i in (a, b)], ["booked", "booked"])
 
 
@@ -755,7 +859,7 @@ async def _s_erase(w: World) -> None:
 
 
 SCENES = {"old": _s_old, "first": _s_first, "order": _s_order, "bad": _s_bad, "key": _s_key, "new_pc": _s_new_pc, "readonly": _s_readonly,
-          "marks": _s_marks, "booking": _s_booking, "list": _s_list, "erase": _s_erase}
+          "marks": _s_marks, "unblock": _s_unblock, "booking": _s_booking, "list": _s_list, "erase": _s_erase}
 
 
 def _worker(name: str, d: str) -> None:
@@ -797,8 +901,8 @@ def _scene(name: str):
 
 
 suite_old, suite_first, suite_order, suite_bad, suite_key = (_scene(n) for n in ("old", "first", "order", "bad", "key"))
-suite_new_pc, suite_readonly, suite_marks, suite_booking, suite_list, suite_erase = (
-    _scene(n) for n in ("new_pc", "readonly", "marks", "booking", "list", "erase"))
+suite_new_pc, suite_readonly, suite_marks, suite_unblock, suite_booking, suite_list, suite_erase = (
+    _scene(n) for n in ("new_pc", "readonly", "marks", "unblock", "booking", "list", "erase"))
 
 
 # ---------- живая программа ----------

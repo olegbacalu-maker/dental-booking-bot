@@ -4,13 +4,17 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 import re
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
 from cryptography.hazmat.primitives.asymmetric import ec
+from starlette.requests import ClientDisconnect
 
 from . import archive, db, revoke
+
+log = logging.getLogger("cloud.plicuri")
 
 CERERE, REZERVARE = "cerere", "rezervare"
 KINDS = (CERERE, REZERVARE)
@@ -24,8 +28,9 @@ KID_RE = re.compile(r"k_[0-9a-f]{12}")
 _B64 = re.compile(r"[A-Za-z0-9_-]+")
 
 WAIT, OPEN, BOOKED, CLOSED, UNREAD, EXPIRED = "wait", "open", "booked", "closed", "unread", "expired"
+FALS = "fals"                   # закрыта и держит запрет устройства; телефону и программе это `closed`
 ANSWERS = (OPEN, BOOKED, CLOSED, UNREAD)
-SHUT = (BOOKED, CLOSED, UNREAD, EXPIRED)
+SHUT = (BOOKED, CLOSED, UNREAD, EXPIRED, FALS)
 WAIT_FOR, OPEN_FOR, SHUT_FOR, BLOCK_FOR = (timedelta(days=n) for n in (14, 90, 30, 90))
 
 STOP = "cereri"                 # строка общего крана в `offer_stops`
@@ -107,7 +112,7 @@ def state(row: sqlite3.Row, now: datetime) -> str:
             return WAIT
         st, since = EXPIRED, since + WAIT_FOR
     else:
-        since = db.parse_ts(row["answered_at"])
+        st, since = CLOSED if st == FALS else st, db.parse_ts(row["answered_at"])
     return st if now - since < SHUT_FOR else ""
 
 
@@ -242,10 +247,19 @@ def answers(con: sqlite3.Connection, clinic: sqlite3.Row, body: dict, now: datet
             gone.append(a["id"])
             continue
         # повтор того же ответа срок не продлевает
-        if row["st"] != a["st"]:
+        if row["st"] != a["st"] and (row["st"], a["st"]) != (FALS, CLOSED):
             con.execute("UPDATE app_in SET st=?, enc='', ct='', answered_at=? WHERE seq=?", (a["st"], _ts(now), row["seq"]))
+            if row["st"] == FALS:
+                _unblock(con, row)
         done.append(a["id"])
     return 200, {"ok": True, "done": done, "gone": gone}
+
+
+def _unblock(con: sqlite3.Connection, row: sqlite3.Row) -> None:
+    """Отметку «fals» сняли: запрет устройства снимается, если на нём нет другой такой заявки этой клиники."""
+    con.execute("DELETE FROM app_blocks WHERE clinic_id=? AND dev=? AND NOT EXISTS(SELECT 1 FROM app_in n "
+                "WHERE n.clinic_id=app_blocks.clinic_id AND n.dev=app_blocks.dev AND n.st=?)",
+                (row["clinic_id"], row["dev"], FALS))
 
 
 def block(con: sqlite3.Connection, clinic: sqlite3.Row, body: dict, now: datetime) -> tuple[int, dict]:
@@ -257,16 +271,22 @@ def block(con: sqlite3.Connection, clinic: sqlite3.Row, body: dict, now: datetim
         con.execute("INSERT INTO app_blocks(clinic_id, dev, until) VALUES(?,?,?) "
                     "ON CONFLICT(clinic_id, dev) DO UPDATE SET until=excluded.until",
                     (clinic["id"], row["dev"], _ts(now + BLOCK_FOR)))
+        con.execute("UPDATE app_in SET st=?, enc='', ct='', answered_at=? WHERE seq=? AND st<>?",
+                    (FALS, _ts(now), row["seq"], FALS))
     return 200, {"ok": True}
 
 
 async def read(request, most: int) -> bytes | None:
-    """Тело запроса; больше `most` байт — None, а не обрезка."""
+    """Тело запроса; больше `most` байт — None, а не обрезка; связь оборвалась — пусто: обрезок не разбирается."""
     raw = b""
-    async for part in request.stream():
-        raw += part
-        if len(raw) > most:
-            return None
+    try:
+        async for part in request.stream():
+            raw += part
+            if len(raw) > most:
+                return None
+    except ClientDisconnect:
+        log.warning("body cut: %s", request.url.path)
+        return b""
     return raw
 
 

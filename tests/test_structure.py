@@ -3955,11 +3955,13 @@ _CERERI_BY = "(request_user() or {}).get('name', '')"
 
 def _cereri_screen_problems(by_path: dict) -> dict[str, list[str]]:
     """Экран заявок: врач не видит их ни одной дверью, визит создаётся под замком заявки, подпись — вошедшего."""
-    shut, lock, sign, take = [], [], [], []
+    shut, lock, sign, take, twice, words = ([] for _ in range(6))
     out = {"маршруты заявок закрыты правом PERM_CERERI первой строкой": shut,
            "кнопка перевода приёма видна там же, где откроется её маршрут": take,
            "визит из заявки создаётся только внутри cereri.booking": lock,
-           "заявку подписывает вошедший, а не тело запроса": sign}
+           "заявку подписывает вошедший, а не тело запроса": sign,
+           "второй визит по той же заявке — только с согласия": twice,
+           "слова о бронях при переводе приёма — только когда брони есть": words}
 
     def calls(node, *names: str) -> list:
         return [c for c in _walk(node) if isinstance(c, ast.Call) and ast.unparse(c.func) in names]
@@ -4004,25 +4006,33 @@ def _cereri_screen_problems(by_path: dict) -> dict[str, list[str]]:
     door = next((n for n in api.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "_record_cerere"), None) if api else None
     if door is None or booked != 1 or len(calls(door, "_record", "_book_appt", "_book_pick")) != 1:
         lock.append("в _record_cerere визит создаётся не одним _record под замком booking")
+    held = next((n for n in _walk(door) if isinstance(n, ast.AsyncWith)), None) if door else None
+    order = sorted((c.lineno, ast.unparse(c.func)) for c in calls(held, "cereri.visit", "_record")) if held else []
+    if [name for _, name in order] != ["cereri.visit", "_record"]:
+        twice.append(f"в _record_cerere под замком {order}: сперва вопрос о визите, потом запись")
+    said = [ast.unparse(c.args[-1]) for t in by_path.values() for c in calls(t, "app_loop.take_over")]
+    if said != ["app_phones.shown()"]:
+        words.append(f"take_over получает {said}")
     return out
 
 
 _CERERI_LOG = ("app/core/app_loop.py", "app/core/cereri.py", "app/db/cereri.py", "app/core/app_wire.py")
 _CERERI_LOG_OK = {"outcome", "o['why']", "o['kind']", "body['code']", "type(e).__name__"}
 _CERERI_WRITERS = {"cerere_add", "cerere_again", "cerere_set", "cerere_reopen", "cerere_bind", "cereri_settled",
-                   "cerere_blocked", "cereri_prune"}
+                   "cerere_blocking", "cerere_blocked", "cereri_prune"}
 
 
 def _cereri_problems(by_path: dict) -> dict[str, list[str]]:
     """Правила приёма заявок: имя, телефон и причина — чужие данные, а посылка на сервере живёт до первого ответа."""
-    said, rights, writer, order, moved, fresh, start = ([] for _ in range(7))
+    said, rights, writer, order, moved, fresh, start, asked = ([] for _ in range(8))
     out = {"заявки: в лог уходят только слова, без содержимого и текста ошибок": said,
            "заявки видят директор и регистратура, врач — нет": rights,
            "таблицу заявок пишет db/cereri.py, зовёт писателей core/cereri.py": writer,
            "заявка сперва в базе, потом ответ серверу": order,
            "ключ приложения на другой компьютер переводит только нажатие": moved,
            "новый компьютер узнаёт о разделе заявок из отказа «ключ на другом»": fresh,
-           "приём заявок не стартует в режиме восстановления и при битом профиле": start}
+           "приём заявок не стартует в режиме восстановления и при битом профиле": start,
+           "запрос запрета телефона записан в базу до отправки": asked}
     need = {*_CERERI_LOG, "app/core/auth.py", "app/main.py"}
     if gone := sorted(need - by_path.keys()):
         for bad in out.values():
@@ -4109,6 +4119,11 @@ def _cereri_problems(by_path: dict) -> dict[str, list[str]]:
               and ast.unparse(n.value).startswith("(DENIED")]
     if len(denied) != 1 or "'cereri'" not in ast.unparse(denied[0]):
         fresh.append("провод не отдаёт cereri вместе с отказом")
+
+    sent = sorted((n.lineno, n.attr) for n in _walk(desk.get("_work") or ast.Module(body=[], type_ignores=[]))
+                  if isinstance(n, ast.Attribute) and n.attr in ("cerere_blocking", "block", "cerere_blocked"))
+    if [name for _, name in sent] != ["cerere_blocking", "block", "cerere_blocked"]:
+        asked.append(f"в _work порядок {sent}: без отметки до отправки «Redeschide» не узнает о запрете")
 
     up = fns("app/main.py").get("startup") or next((f for f in fns("app/main.py").values() if calls(f, "app_loop.start_async")), None)
     go = calls(by_path["app/main.py"], "app_loop.start_async")
