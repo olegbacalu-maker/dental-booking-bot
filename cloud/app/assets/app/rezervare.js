@@ -682,7 +682,7 @@ function told(r) {
   if (st === "cancelled" || st === "dropped") return ["m", "x", T.T83, T[st === "dropped" ? "T84" : "T85"], [card(r)], [other]];
   if (st === "cancel_wait") return ["w", "clock", T.T86, T["T86/"], [card(r)], [callBtn()]];
   if (st === "late") return ["r", "x", T.T62, T.T63, [card(r)], [callBtn(), other]];
-  if (st === "lost") return ["w", "clock", T.T66, T.T61d, [card(r)], [callBtn()]];
+  if (st === "lost") return ["w", "clock", T.T66, "", [card(r)], [callBtn()]];
   const retry = h("button", { type: "button", class: "btn", id: "repeta", disabled: S.busy, onclick: () => again(r) }, S.busy ? T.T18 : T.T68);
   if (st === "unsure" || st === "cancel_unsure") return ["w", "clock", T.T66, T.T67, [card(r)], [retry, callBtn()]];
   if (st === "unsent") return ["r", "x", T.T64, T.T65, [card(r)], [retry, other]];

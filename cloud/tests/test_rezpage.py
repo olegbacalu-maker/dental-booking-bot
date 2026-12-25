@@ -238,7 +238,7 @@ await press("inapoi"); await press("rezerva"); out["неизвестная де�
 off = 60000; await tick(); const lost = [h2() === W.T64]; await press("repeta");
 out["не дошла — сказано, повтор прежним ящиком"] = [lost, JSON.stringify({ kid: srv.sent[0].kid, enc: srv.sent[0].enc, ct: srv.sent[0].ct }) === box, srv.sent.length];
 reset(); await open([pin("t1", "c1")]); document.getElementById("z-9").fire("click"); await idle(); net = "after"; await press("rezerva"); net = "ok"; srv.items = [];
-off = 4 * 864e5; await tick(); out["ответ на сервере уже стёрт"] = [Object.values(store.dump.rez)[0].st, has(W.T61d), !!document.getElementById("repeta")];
+off = 4 * 864e5; await tick(); out["ответ на сервере уже стёрт"] = [Object.values(store.dump.rez)[0].st, h2() === W.T66, has("Nu s-a"), has(W.T42), !!document.getElementById("repeta")];
 reset(); await open([pin("t1", "c1")]); document.getElementById("z-9").fire("click"); await idle(); await press("rezerva"); Object.assign(srv.items[0], { st: "late", taken: true }); srv.calls = [];
 await tick(); const mute = [Object.values(store.dump.rez)[0].st, has("Nu s-a rezervat nimic"), srv.calls.includes("/app/api/rez/seen")]; answer(srv.items[0].id, { cod: "booked" }); await tick();
 out["забрана и без ответа: неизвестно, поздний ответ верен"] = [...mute, h2() === W.T39];
@@ -303,7 +303,7 @@ _WANT = {
     "обрыв: повтор той же посылкой": [[True, False, False], 1, True, True],
     "неизвестная держит вторую": [True, 0, 1],
     "забрана и без ответа: неизвестно, поздний ответ верен": ["lost", False, False, True],
-    "ответ на сервере уже стёрт": ["lost", True, False],
+    "ответ на сервере уже стёрт": ["lost", True, False, True, False],
     "не дошла — сказано, повтор прежним ящиком": [[True], True, 1],
     "без сети": [True, True, 0],
     "двойное касание — одна": [1],
