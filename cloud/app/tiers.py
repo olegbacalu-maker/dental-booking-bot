@@ -21,6 +21,10 @@ GCAL_TIERS = frozenset({PLUS, PREMIUM})      # связь с аккаунтом 
 GDOC_TIERS = frozenset({PREMIUM})            # календари врачей в Google (право gcal_doctor)
 LINK_TIERS = frozenset({PREMIUM})            # ответ пациента ссылкой из SMS (право sms_link)
 GIFT_TIERS = frozenset({PREMIUM})            # 80 SMS при первой оплате и имя отправителя в годовом периоде
+REZ_TIERS = frozenset({BASIC, PLUS, PREMIUM})   # бронь часа с телефона директора
+REZ_STAFF_TIERS = frozenset({PLUS, PREMIUM})    # и с телефона регистратуры
+REZ_PHONES = {BASIC: 1, PLUS: 3, PREMIUM: 10}   # телефонов брони у клиники
+DIRECTOR, RECEPTIE = "director", "receptie"     # виды доступа телефона — слова ролей программы
 
 
 def list_price(tier: str) -> int:
@@ -109,6 +113,16 @@ def link_until(sub: sqlite3.Row | None, end: datetime, now: datetime) -> datetim
     """Дата права sms_link для файла до `end`: Premium — `end`; ушедшая с Premium — тот же остаток, что у
     календарей врачей (`gdoc_until`: конец периода, шедшего при уходе), не дальше `end`; остальные — None."""
     return _right(current(sub) in LINK_TIERS, gdoc_left(sub), end, now)
+
+
+def rez_roles(sub: sqlite3.Row | None) -> tuple[str, ...]:
+    """Кому вариант разрешает бронь с телефона; пусто — никому."""
+    tier = current(sub)
+    return (((DIRECTOR,) if tier in REZ_TIERS else ()) + ((RECEPTIE,) if tier in REZ_STAFF_TIERS else ()))
+
+
+def rez_phones(sub: sqlite3.Row | None) -> int:
+    return REZ_PHONES[current(sub)] if rez_roles(sub) else 0
 
 
 def label(tier: str | None) -> str:

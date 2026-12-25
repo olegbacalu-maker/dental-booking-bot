@@ -17,6 +17,8 @@ COOKIE = "dp_admin"
 SESSION_TTL = 12 * 3600
 ACCOUNT_COOKIE = "dp_cont"          # кабинет клиники: сессия учётной записи
 ACCOUNT_TTL = 7 * 24 * 3600         # неделя: директор заходит нечасто, а вход — лишний клик у Google
+PHONE_COOKIE = "dp_tel"             # телефон брони: одна кука на все его клиники, в кабинет не пускает
+PHONE_TTL = 30 * 24 * 3600
 OAUTH_COOKIE = "dp_oauth"           # на время входа через Google: state и nonce
 OAUTH_TTL = 600
 KDF_ITER = 600_000
@@ -133,6 +135,15 @@ def clinic_cookie(cid: str) -> str:
 
 def current_clinic_id(request: Request) -> str | None:
     return _read("clinic", request.cookies.get(ACCOUNT_COOKIE, ""))
+
+
+def phone_cookie(secret: str) -> str:
+    return _token("telefon", secret, PHONE_TTL)
+
+
+def phone_secret(request: Request) -> str:
+    """Секрет телефона брони из его куки или ''; жив ли телефон, решает строка `phones`."""
+    return _read("telefon", request.cookies.get(PHONE_COOKIE, "")) or ""
 
 
 def conv_cookie(aid: str, msg: str, ttl: int) -> str:

@@ -10,7 +10,7 @@ import html
 import json
 from datetime import datetime, timedelta, timezone
 
-from . import ads, catalog, config, contracts, license, maib, mail, modele, push, pwa, renounce, sms, sms_guide, tiers, trial
+from . import ads, catalog, config, contracts, license, maib, mail, modele, phones, push, pwa, renounce, sms, sms_guide, tiers, trial
 from . import entry_text as et
 from . import emailconf
 from . import payments as pay  # не `payments`: так зовётся параметр карточки клиники
@@ -1335,6 +1335,7 @@ AUDIT_RU = {
     "cereri_on": ("заявки пациентов включены", "cab"), "cereri_off": ("заявки пациентов выключены", "cab"),
     "cereri_stop": ("стоп-кран заявок: остановлено", "adm"), "cereri_start": ("стоп-кран заявок: включено", "adm"),
     "app_key": ("ключ заявок сменил компьютер", "prog"),
+    "rez_phone_on": ("телефон брони подключён", "prog"), "rez_phone_off": ("телефон брони отключён", "prog"),
     # документы поставщика в кабинете (contracts.py)
     "doc_signed": ("экземпляр документа, подписанный клиникой", "lic"),
 }
@@ -2486,7 +2487,7 @@ def _cont_shell(title: str, inner: str, acc=None, msg: str = "", lead: str = "",
             f"<meta name='robots' content='noindex'>{PWA_HEAD}"
             f"<title>{esc(title)} — DentPilot</title><style>{_CONT_CSS}{_PWA_CSS}{_STATS_CSS}</style>"
             f"<script>{_PWA_JS}</script></head>"
-            f"<body>{bar}<div class='wrap'>{head}{banner}{inner}{foot}</div><script>{_PWA_LATE_JS}</script></body></html>")
+            f"<body>{bar}<div class='wrap'>{head}{banner}{inner}{foot}</div><script>{_late_js()}</script></body></html>")
 
 
 def _days(lang: str) -> str:
@@ -3527,6 +3528,18 @@ _PWA_LATE_JS = (
     "document.addEventListener('visibilitychange',function(){if(document.hidden){hid=Date.now();return}"
     "if(hid&&!dirty&&Date.now()-hid>=60000)location.reload()})})();" + _PUSH_JS)
 
+# у кабинета и брони подписка браузера одна: пока она нужна брони, страница её не снимает
+_DROP = "function drop(cb){var done=false;"
+_DROP_KEEP = ("function drop(cb){var asked=false;function on(keep){if(!asked){asked=true;keep?cb():unsub(cb)}}"
+              "setTimeout(function(){on(true)},2000);fetch('/app/api/phone/keep',{credentials:'same-origin'})"
+              ".then(function(r){return r.json()}).then(function(k){on(k.keep===true)}).catch(function(){on(false)})}"
+              "function unsub(cb){var done=false;")
+
+
+def _late_js() -> str:
+    return _PWA_LATE_JS.replace(_DROP, _DROP_KEEP) if phones.ON else _PWA_LATE_JS
+
+
 _PWA_CSS = """
 .only,.oi-ios,.oi-android,.o-phone{display:none}
 html:not(.js-pwa) .o-desktop,html.pwa-desktop .o-desktop,html.pwa-phone.pwa-web.pwa-android .o-android,
@@ -3612,6 +3625,7 @@ PWA_T = {
     "phones_title": "Telefoane conectate",
     "phones_sub": "unde acest cont este deschis ca aplicație",
     "phones_here": "acest telefon",
+    "phones_rez": "pentru rezervări",
     "phones_row": "conectat la {} · ultima deschidere {}",
     "phones_off": "Deconectează",
     "phones_empty": "Niciun telefon conectat. Puneți DentPilot pe telefon — mai sus.",
@@ -3722,13 +3736,16 @@ def _pwa_phones(phones: list, q: str = "") -> str:
     бывает только в окне приложения на самом телефоне)."""
     rows = ""
     for p in phones:
-        tag = f"<span class='tag ok'>{PWA_T['phones_here']}</span>" if p["own"] else ""
+        rez = p.get("rez")          # подключён кодом с компьютера: почты у него нет, а вход в кабинет он не держит
+        tag = ((f"<span class='tag mute'>{PWA_T['phones_rez']}</span>" if rez else "")
+               + (f"<span class='tag ok'>{PWA_T['phones_here']}</span>" if p["own"] else ""))
+        mail = "" if rez else f"<div class='em'>{esc(p['email'])}</div>"
         rows += (f"<li><span class='pico'>{_ic('phone', 18)}</span><div><div class='nm'>{esc(p['label'])}{tag}</div>"
-                 f"<div class='em'>{esc(p['email'])}</div>"
+                 f"{mail}"
                  f"<div class='when'>{PWA_T['phones_row'].format(_ro(p['created_at']), _ro(p['seen_at']))} · "
                  f"{PWA_T['phones_push'][bool(p.get('push'))]}</div></div>"
                  f"<form method='post' action='/cont/telefon/{esc(p['key'])}/deconecteaza{q}' "
-                 f"data-phone='{esc(p['label'])}'{' data-own' if p['own'] else ''}>"
+                 f"data-phone='{esc(p['label'])}'{' data-own' if p['own'] and not rez else ''}>"
                  f"<button class='sm'>{PWA_T['phones_off']}</button></form></li>")
     body = f"<ul class='phones'>{rows}</ul>" if rows else f"<p class='muted' style='margin:0'>{PWA_T['phones_empty']}</p>"
     return (f"<div class='card'>{_chead('phone', PWA_T['phones_title'], PWA_T['phones_sub'])}{body}"
