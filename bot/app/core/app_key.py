@@ -38,7 +38,7 @@ class Kind:
 
 
 KINDS = MappingProxyType({"cerere": Kind(False, 512, 1536), "rezervare": Kind(True, 256, 1024),
-                          "raspuns": Kind(True, 256, 1024), "ore": Kind(True, 1, 64 * 1024)})
+                          "raspuns": Kind(True, 256, 1024), "ore": Kind(True, 1024, 64 * 1024)})
 SEQ_MAX = 2 ** 53 - 1       # дальше телефон считает неточно
 
 _B64 = re.compile(r"[A-Za-z0-9_-]*")

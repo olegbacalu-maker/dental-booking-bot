@@ -29,7 +29,7 @@
   },
   "ore": {
    "auth": true,
-   "step": 1,
+   "step": 1024,
    "cap": 65536
   }
  },
