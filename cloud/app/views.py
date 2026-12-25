@@ -2538,7 +2538,7 @@ def cont_login_page(msg: str = "", enabled: bool = True, values: dict | None = N
              f"<p class='fine'>{w['fine']}</p></div>")
     # баннер — над разворотом, в карточке формы, где глаз ищет ответ на свой клик
     form = (f"<div class='form'>{_cont_banner(msg, lang)}<h2>{w['form_h']}</h2>"
-            f"<p class='muted' style='margin:0'>{lead}</p>{entry}"
+            f"<p class='muted' style='margin:0'>{lead}</p>{entry}{_rez_entry(lang)}"
             f"<p class='muted'>{w['alt_q']} <a href='/proba'>{w['alt_a']}</a>{w['alt_tail']}</p>"
             f"<p class='muted' style='margin-bottom:0'>{w['pv']}"
             f"<a href='{esc(site)}/privacy.html'>{w['privacy']}</a>{w['pv_tail']}</p></div>")
@@ -3768,7 +3768,20 @@ def _pwa_phones(phones: list, q: str = "") -> str:
 _REZ_CSS = """
 .rez-tile{display:none;align-items:center;gap:12px;min-height:60px;background:var(--teal-d);color:#fff;border-radius:14px;padding:10px 16px;margin:0 0 16px;text-decoration:none}
 html.pwa-phone .rez-tile{display:flex}.rez-tile svg{flex:none}.rez-tile b{display:block;font-size:17px}.rez-tile span{font-size:14px;line-height:1.35}
-html.pwa-ios .rez-tile.no-ios{display:none}"""
+html.pwa-ios .rez-tile.no-ios,html.pwa-ios .rez-in.no-ios{display:none}
+.rez-in{border-top:1px solid var(--line);margin:18px 0 0;padding-top:8px}.rez-in a{display:inline-flex;align-items:center;min-height:44px}"""
+
+
+_REZ_IN = {et.RO: ("Telefon pentru rezervări?", "Leagă-l cu codul din program"), et.RU: ("", "У меня есть код с компьютера клиники")}
+
+
+def _rez_entry(lang: str) -> str:
+    """Под входом в кабинет: телефону брони кабинет не нужен, ему — ввод кода."""
+    if not phones.ON:
+        return ""
+    from . import rez_page       # rez_page берёт отсюда слова кабинета
+    ask, link = _REZ_IN[lang]
+    return f"<p class='rez-in{'' if phones.IOS_REZ else ' no-ios'}'>{ask} <a href='{rez_page.LEAGA}'>{link}</a></p>"
 
 
 def _rez_tile(rows: list) -> str:

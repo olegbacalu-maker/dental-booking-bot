@@ -63,10 +63,12 @@ def suite_home(res: Result) -> None:
         go = lambda cl: ((r := cl.get("/app")).status, r.location)      # noqa: E731
         res.check("/app: чужой — экран пациента, телефон брони — день врача, кабинет — кабинет",
                   (go(anon), go(tel), go(c)), ((200, ""), (303, rez_page.REZERVARE), (303, "/cont")))
-        foot = anon.get("/app").body.split("<div class='staff'>")[1].split("</div>")[0]
-        res.check("/app: код с компьютера — вторая мелкая строка под входом клиники", [(w in foot, foot.count("<p>")) for w in (
-            f"href='{rez_page.LEAGA}'", "Am un cod de la calculatorul clinicii", "У меня есть код с компьютера клиники")], [(True, 2)] * 3)
-        res.check("строка кода ничего на экране не сдвинула", anon.get("/app").body.replace(foot, foot.split("</p>")[0] + "</p>"), catalog_page.welcome())
+        res.ok("/app без кук о коде молчит и при открытых бронях", anon.get("/app").body == catalog_page.welcome() and rez_page.LEAGA not in catalog_page.welcome())
+        for lang, word in (("", "Leagă-l cu codul din program"), ("?lang=ru", "У меня есть код с компьютера клиники")):
+            login = anon.get("/cont/login" + lang).body
+            line = re.search(r"<p class='rez-in[^>]*>.*?</p>", login)
+            res.check(f"вход кабинета{lang}: код — одной строкой, ниже обоих входов", (login.count(rez_page.LEAGA), line is not None and word in line.group(0),
+                      max(login.find("/auth/google"), login.find("/cont/login/email")) < (line.start() if line else 0)), (1, True, True))
         tel.jar.set_cookie(next(k for k in c.jar if k.name == auth.ACCOUNT_COOKIE))
         res.check("кабинет и телефон брони вместе — кабинет", go(tel), (303, "/cont"))
         page = tel.get("/cont").body
@@ -76,9 +78,10 @@ def suite_home(res: Result) -> None:
         tel.jar.clear(domain="127.0.0.1", path="/", name=auth.ACCOUNT_COOKIE)
         res.check("отключённый телефон снова видит экран пациента", go(tel), (200, ""))
     with on():
-        res.ok("iPhone закрыт — плитка на нём скрыта", "no-ios" in views._rez_tile([]) and "html.pwa-ios .rez-tile.no-ios{display:none}" in views._REZ_CSS)
+        res.ok("iPhone закрыт — строка кода на нём скрыта", "no-ios" in views._rez_entry("ro") and "html.pwa-ios .rez-in.no-ios{display:none}" in views._REZ_CSS)
+        res.ok("iPhone закрыт — плитка на нём скрыта", "no-ios" in views._rez_tile([]) and "html.pwa-ios .rez-tile.no-ios," in views._REZ_CSS)
     with on(ios=True):
-        res.ok("iPhone открыт — плитка видна", "no-ios" not in views._rez_tile([]))
+        res.ok("iPhone открыт — плитка и строка кода видны", "no-ios" not in views._rez_tile([]) + views._rez_entry("ro"))
 
 
 def suite_off(res: Result) -> None:
@@ -90,6 +93,7 @@ def suite_off(res: Result) -> None:
         nowhere = anon.get("/nu-exista").body
         res.check("страниц и файлов нет", {p for p in (*PAGES, *rez_page.MEDIA) if ((r := anon.get(p)).status, r.body) != (404, nowhere)}, set())
         res.ok("/app — прежний экран", anon.get("/app").body == catalog_page.welcome() and rez_page.LEAGA not in catalog_page.welcome())
+        res.check("вход кабинета о коде не знает", [w for w in ("rez-in", rez_page.LEAGA, "codul din program") if w in anon.get("/cont/login").body], [])
         c = _enter(s, DIRECTOR)
         _register(s, c)
         body = c.get("/cont").body
@@ -391,6 +395,8 @@ const did = () => S.calls.map((c) => c[0].replace(wire.link.lid, "<lid>"));
 const m = await open(), l = { lid: wire.link.lid, pk: PK, pair: { pk: wire.keys.phone.pk }, nc: wire.link.nc, nt: wire.link.nt };
 out["обязательство и цифры — как у программы"] = [await m.promise(l) === wire.link.com, await m.digits(l)];
 out["без кода — поле"] = [text().includes(W.A7), did()];
+let went = 0; history.back = () => { went++; }; const step = async (from) => { document.referrer = from; await document.getElementById("inapoi").fire("click"); return [went, location.went]; };
+location.origin = "https://x"; out["назад: своя страница — к ней, чужая или никакой — на общий вход"] = [structuredClone(await step("https://x/cont/login")), structuredClone(await step("https://x.evil/")), structuredClone(await step(""))];
 let st = mem(); await open({}, "#ABCD1234", st);
 out["код из адреса: взят, стёрт, отправлен"] = [S.calls[0][1].code, history.log, did(), location.hash];
 S.step = "nonce"; S.nc = NC; await tick(); await tick();
@@ -401,6 +407,7 @@ await press(W["L7/"]); const wait = text().includes(W.L10); S.step = "done"; awa
 const row = st.dump.phones.t7; out["подключён: ключ закреплён"] = [wait, text().includes(W.L11), row.pk === PK, row.kid === KID, row.pair.sk.extractable, document.querySelector(".end a").a.href === page.rez + "#t7"];
 await open({ pk: wire.keys.clinic2.pk }, "#ABCD1234"); out["подменённый ключ — отказ"] = [text().includes(W.L12), did(), Object.keys(STORE.dump.links || {}).length];
 await open({}, "#ABCD1234"); S.step = "nonce"; S.nc = NC; await tick(); await tick(); S.nc = wire.link.nt; await tick(); out["число программы сменилось — отказ"] = [text().includes(W.L12)];
+await open({}, "#ABCD1234"); const hid = !document.getElementById("inapoi"); S.step = "gone"; await tick(); out["назад: во время попытки нет, после — есть"] = [hid, !!document.getElementById("inapoi")];
 st = mem(); await open({}, "#ABCD1234", st); S.step = "done"; await tick(); const early = [Object.keys(st.dump.phones || {}).length, text().includes(W.L12)];
 st = mem(); await open({}, "#ABCD1234", st); S.step = "nonce"; S.nc = NC; S.yes = true; await tick(); await tick(); early.push(!!document.querySelector(".code"), text().includes(W.L10)); S.step = "done"; await tick();
 out["«готово» и «да» от сервера без сверки цифр — ключ не закреплён"] = [...early, Object.keys(st.dump.phones || {}).length, text().includes(W.L12)];
@@ -421,6 +428,8 @@ console.log(JSON.stringify(out));
 _LINK_WANT = {
     "обязательство и цифры — как у программы": [True, LINK["link"]["cod"]],
     "без кода — поле": [True, []],
+    "назад: своя страница — к ней, чужая или никакой — на общий вход": [[1, []], [1, ["/app"]], [1, ["/app", "/app"]]],
+    "назад: во время попытки нет, после — есть": [True, True],
     "код из адреса: взят, стёрт, отправлен": ["ABCD1234", ["/app/pagina"], ["link/start", "link/key", "link/<lid>"], ""],
     "цифры — от своих ключей и чисел": [True, True, True],
     "до «да» телефона в памяти нет": [0],

@@ -43,7 +43,7 @@ def app_home(request: Request) -> Response:
         to = _home(con, request)
     if to:
         return RedirectResponse(to, status_code=303, headers={"Cache-Control": "no-store"})
-    return HTMLResponse(catalog_page.welcome(rez_page.LEAGA if phones.ON else ""), headers=catalog_page.HEADERS)
+    return HTMLResponse(catalog_page.welcome(), headers=catalog_page.HEADERS)
 
 
 @router.get("/app/clinici", response_class=HTMLResponse)

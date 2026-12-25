@@ -22,7 +22,11 @@ const me = () => ({ lid: link.lid, key: link.key });
 
 let link = null, said = "", timer = 0;
 
-const page = (...inner) => screen({ title: T.T74 }, h("main", { class: "pg" }, ...inner));
+/** Назад — на свою прошлую страницу; пришли по QR, её нет — на общий вход, он сам выберет экран. */
+const back = () => h("button", { type: "button", class: "b", id: "inapoi", "aria-label": "Înapoi",
+  onclick: () => (document.referrer.startsWith(location.origin + "/") ? history.back() : location.replace("/app")) }, icon("back", 24));
+// пока идёт попытка, уйти можно только отказом: он снимает её и на компьютере
+const page = (...inner) => screen({ title: T.T74, back: link ? null : back() }, h("main", { class: "pg" }, ...inner));
 const big = (kind, name) => h("div", { class: "big " + kind }, icon(name, 32));
 const end = (...inner) => h("div", { class: "end" }, ...inner);
 

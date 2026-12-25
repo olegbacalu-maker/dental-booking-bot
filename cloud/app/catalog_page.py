@@ -141,17 +141,16 @@ def _logo() -> str:
     return f"<a class='home' href='/app'><span class='mk'>{views._MARK_COLOR}</span>{_WORDMARK}</a>"
 
 
-def welcome(leaga: str = "") -> str:
-    """Экран `/app`: пациенту — каталог; клинике — строки-ссылки внизу; `leaga` — адрес ввода кода, пусто — строки нет."""
+def welcome() -> str:
+    """Экран `/app`: пациенту — каталог; клинике — строка-ссылка внизу, туда же встанет вход телефона клиники."""
     staff = both(*(f"<a href='{href}'>{esc(word)}</a>"
                    for href, word in zip(("/cont", "/cont?lang=ru"), T["staff"], strict=True)))
-    code = leaga and f"<p><a href='{esc(leaga)}'>{both('Am un cod de la calculatorul clinicii', 'У меня есть код с компьютера клиники')}</a></p>"
     # знак на странице второй раз: маски и заливки одинаковых id браузер взял бы у первого
     mark = re.sub(r'(id="|#)z([kst])\b', r"\1w\2", views._MARK_COLOR)
     inner = (f"<div class='wel'><span class='mk'>{mark}</span><h1>{_WORDMARK}</h1><p>{say('about')}</p></div>"
              f"<section class='card door'><span class='ico'>{views._ic('user', 26)}</span><h2>{say('patient')}</h2>"
              f"<p>{say('patient_t')}</p><a class='btn yes' href='/app/clinici'>{views._ic('search', 21)}{say('find')}</a></section>"
-             f"<div class='staff'><p>{staff}</p>{code}</div>")
+             f"<div class='staff'><p>{staff}</p></div>")
     return _page("DentPilot", "DentPilot", _logo(), inner, "more")
 
 
