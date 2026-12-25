@@ -564,7 +564,7 @@ def trial_page(msg: str = "", values: dict | None = None) -> str:
              f"se activează fără plată și fără obligații. Descărcați programul de pe "
              f"<a href='{esc(site)}/descarca.html'>dentpilot.md</a> și, la prima pornire, introduceți aceleași "
              f"date și codul pe care îl trimitem pe acest e-mail — așa se activează programul. "
-             f"Instalăm împreună, la telefon, dacă doriți. Datele pacienților rămân pe calculatorul clinicii.</p>"
+             f"Instalăm împreună, la telefon, dacă doriți. Fișele pacienților rămân pe calculatorul clinicii.</p>"
              f"{err}<form method='post' action='/proba'>"
              f"<label>Denumirea clinicii *</label><input name='name' value='{v['name']}' required maxlength='{trial.NAME_MAX}'>"
              f"<label>IDNO (13 cifre, opțional pentru probă)</label><input name='idno' value='{v['idno']}' maxlength='13' inputmode='numeric'>"

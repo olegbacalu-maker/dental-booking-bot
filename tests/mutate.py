@@ -388,6 +388,8 @@ MUTATIONS = [
     # заголовок обычной строкой вместо f-строки — дописыванием: нарушение и есть литерал
     ("_ic не остаётся текстом", "app/modules/qr/routes.py",
      "\n_MUT_RAW = \"<h2>{_ic('wifi')} Titlu</h2>\"\n"),
+    ("данные пациентов не уходят на сервер", "app/modules/settings/system.py",
+     ('Fișele "\n        "pacienților nu sunt', 'Datele "\n        "personale ale pacienților nu sunt')),
     # Ровно тот текст, что разошёлся с раскладкой и уехал клиникам: экран
     # обещает данные в папке программы, а программа пишет в другую.
     ("не обещает данные в папке программы", "app/modules/settings/faq.py",

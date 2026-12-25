@@ -25,7 +25,7 @@ DOCS = {
           "what": "ce date ajung la furnizor și în ce scop (Legea 195/2024), semnat de furnizor"},
     DECLARATION: {"title": "Declarația furnizorului (Legea 195/2024)", "env": "DECLARATION",
                   "file": "Declaratie-furnizor-DentPilot-Legea-195",
-                  "what": "datele pacienților rămân pe calculatorul clinicii, semnată de furnizor"},
+                  "what": "fișele pacienților rămân pe calculatorul clinicii, semnată de furnizor"},
 }
 UPLOAD_DOCS = (CONTRACT, DPA)        # что клиника может загрузить со своей подписью
 _DATE = (re.compile(r"(20\d{2})-(\d{2})-(\d{2})"), re.compile(r"(\d{2})\.(\d{2})\.(20\d{2})"),
