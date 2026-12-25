@@ -163,6 +163,11 @@ _GDOC_DOCS = ("docs/site/termeni.html", "docs/site/privacy.html", "docs/site/dec
               "docs/dentpilot-2/contract/dpa.html", "cloud/app/assets/modele/informare-pacienti.html",
               "cloud/app/assets/modele/registru-prelucrare.html")
 _FAQ = "app/modules/settings/faq.py"
+# номер SMS, ответы по ссылке и заявки через сервер проходят: на компьютере остаются карточки, а не «все данные»
+_ALL_DATA = re.compile(
+    r"\bdatele\s+(?:personale\s+(?:ale\s+)?)?pacienților\s+(?:nu\s+(?:sunt|se\s+transmit|ajung|pleacă|părăsesc)|rămân)"
+    r"|nu\s+transmite\s+nimănui\s+datele"
+    r"|данные\s+пациентов\s+(?:(?:никогда\s+)?не\s+(?:передаются|хранятся|попадают|уходят)|остаются)", re.I)
 _GDOC_TALKS = re.compile(r"calendar(?:ul|ele)\s+(?:Google\s+)?(?:al\s+|ale\s+)?medic(?:ului|ilor)", re.I)
 # Константу клиента Google PyInstaller кладёт в exe только по статическому импорту: импорт по строке
 # он не видит, и exe молча остался бы «не настроено» — дымовой тест exe этого не заметит.
@@ -1551,6 +1556,18 @@ def suite(res: Result) -> None:
            "с переезда в Program Files данные лежат не там (paths.data_root): "
            "где есть путь — layout.data_folder, где нет — «local, pe acest "
            "calculator»: " + ", ".join(bad))
+
+    old = ("Datele personale ale pacienților nu sunt transmise dezvoltatorului",
+           "DentPilot nu trimite mesaje prin internet și nu transmite nimănui datele pacienților",
+           "Персональные данные пациентов не передаются разработчику")
+    bad = [f"прежнюю фразу правило не узнаёт: {t}" for t in old if not _ALL_DATA.search(t)]
+    bad += [f"{rel}:{ln}" for rel, tree in src for ln, text in _ui_texts(tree) if _ALL_DATA.search(text)]
+    for f in sorted(FRONTEND.rglob("*.ts*")) if FRONTEND.exists() else []:
+        if ".test." not in f.name:
+            code = re.sub(r"'\s*\+\s*'", "", _client_code(f.read_text(encoding="utf-8")))
+            bad += [f"frontend/src/{f.relative_to(FRONTEND).as_posix()}: {m.group(0)}" for m in _ALL_DATA.finditer(code)]
+    res.ok("интерфейс не обещает, что данные пациентов не уходят на сервер", not bad,
+           "на компьютере остаются карточки — «Fișele pacienților»: " + ", ".join(bad))
 
     # ---- ответ на действие строит только core/messages ----
     # Правило ищет имя: после переименования словаря оно позеленело бы навсегда — поэтому сперва якорь.
