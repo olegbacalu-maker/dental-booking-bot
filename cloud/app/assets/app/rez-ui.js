@@ -1,6 +1,9 @@
 // Общее у страниц телефона брони: разметка только узлами, шапка, запрос к серверу, слова о дне и часе.
 const WAIT_MS = 20000, SVG = "http://www.w3.org/2000/svg", XLINK = "http://www.w3.org/1999/xlink";
 
+// знак U+2060 после дефиса: «s-a» не рвётся в конце строки
+const whole = (k) => typeof k === "string" ? k.replace(/(\p{L}-)(?=\p{L})/gu, "$1\u2060") : k;
+
 /** Элемент; null и false среди детей и атрибутов пропускаются, строки становятся текстом. */
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
@@ -9,7 +12,7 @@ export function h(tag, attrs = {}, ...kids) {
     if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else el.setAttribute(k, v === true ? "" : String(v));
   }
-  el.append(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false && k !== ""));
+  el.append(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false && k !== "").map(whole));
   return el;
 }
 

@@ -196,8 +196,8 @@ async function answers(items) {
     if (i && OPEN.includes(r.st)) {
       if (i.st === "answered") {
         const body = await open(i);
-        next = { ...(body ? heard(r, body) : { ...r, st: "lost", box: null }), nou: true };
-      } else if (i.taken) next = r.st === "lost" ? r : { ...r, st: "lost", box: null, nou: true };
+        next = { ...(body ? heard(r, body) : { ...r, st: "lost", dead: false, box: null }), nou: true };
+      } else if (i.taken) next = { ...r, st: "lost", taken: true, dead: true, box: null, nou: r.st !== "lost" || r.nou };
       else if (i.st === "late" || i.st === "dropped") next = { ...r, st: i.st, box: null, nou: r.st !== i.st };
       else next = { ...r, st: "wait", taken: r.taken || i.st === "taken", ...(ended(r) ? { dead: true } : {}) };
     } else if (!i && r.st === "unsure" && Date.now() - r.tried > LANDED) {
@@ -409,7 +409,7 @@ function menu() {
   const bell = !canPush() || !S.pushKey ? null : pushOn()
     ? [h("p", { class: "fine" }, T.notif_on), btn(T.notif_stop, act(pushStop), "w")]
     : btn(T.notif_btn, act(() => pushStart().catch(pushFail)), "w", "button", "bell");
-  const box = sheet(T.P8, bell, btn(T.A10, act(askLeave), "r"));
+  const box = sheet(T.P8, bell, h("a", { class: "btn w", href: D.leaga }, T.P9a), btn(T.A10, act(askLeave), "r"));
 }
 
 function askLeave() {
@@ -473,7 +473,7 @@ function head(title, home) {
 function reason(code) {
   const boss = cur()?.role === "director";
   const key = { past_hour: "T53", closed: "T54", no_doctor: "T55", no_right: "T60", old_program: "T61", bad_dur: "T61a", slow_down: "T61c", ios_off: "T61e",
-    rez_off: "A9", license_off: boss ? "T56" : "A8", readonly: boss ? "T56" : "A8", rez_limit: boss ? "T59" : "A9a", ...RELINK }[code];
+    rez_off: boss ? "A9b" : "A9", license_off: boss ? "T56" : "A8", readonly: boss ? "T56" : "A8", rez_limit: boss ? "T59" : "A9a", ...RELINK }[code];
   if (code === "too_many_holds") {
     const n = mine().filter((r) => ["booked", "moved", "cancel_wait"].includes(stateOf(r, now()))).length;
     return say(T.T61b, { n: ui.count(Math.max(n, 20)) });
@@ -665,6 +665,9 @@ function steps(r) {
 const again3 = (r) => h("div", {}, h("h3", {}, say(T.T47, { min: r.len })), r.alt.map((a) => h("div", { class: "op" }, h("div", {}, h("b", {}, ui.span(a.min, r.len)), h("span", {}, ui.long(a.zi, today()))),
   h("button", { type: "button", class: "btn", disabled: S.busy, "aria-label": `${T.T48} ${ui.span(a.min, r.len)}, ${ui.long(a.zi, today())}`, onclick: () => book(r.med, a.zi, a.min, r.len) }, T.T48))));
 
+/** Программа забрала посылку, а к сроку ответа на сервере всё нет. */
+const mute = (r, st) => st === "lost" && r.taken && r.dead;
+
 /** Экран одной брони по состоянию: [знак, заголовок, текст, середина, кнопки]. */
 function told(r) {
   const st = stateOf(r, now()), other = btn(T.T43, () => toDay(r), "w"), stop = btn(T.T80, () => askCancel(r), "r"), at = r.now || r;
@@ -682,7 +685,7 @@ function told(r) {
   if (st === "cancelled" || st === "dropped") return ["m", "x", T.T83, T[st === "dropped" ? "T84" : "T85"], [card(r)], [other]];
   if (st === "cancel_wait") return ["w", "clock", T.T86, T["T86/"], [card(r)], [callBtn()]];
   if (st === "late") return ["r", "x", T.T62, T.T63, [card(r)], [callBtn(), other]];
-  if (st === "lost") return ["w", "clock", T.T66, "", [card(r)], [callBtn()]];
+  if (st === "lost") return ["w", "clock", mute(r, st) ? T.T35 : T.T66, mute(r, st) ? T.T66a : "", [card(r)], [callBtn()]];
   const retry = h("button", { type: "button", class: "btn", id: "repeta", disabled: S.busy, onclick: () => again(r) }, S.busy ? T.T18 : T.T68);
   if (st === "unsure" || st === "cancel_unsure") return ["w", "clock", T.T66, T.T67, [card(r)], [retry, callBtn()]];
   if (st === "unsent") return ["r", "x", T.T64, T.T65, [card(r)], [retry, other]];
@@ -713,7 +716,7 @@ const TAG = { wait: ["w", "T93/wait"], taken: ["w", "T93/wait"], booked: ["g", "
   late: ["r", "T62"], lost: ["w", "T66"], unsure: ["w", "T66"], unsent: ["r", "T64"], cancelled: ["", "T83"], dropped: ["", "T83"], moved: ["", "T93/moved"], freed: ["", "T93/freed"], filled: ["g", "T93/filled"] };
 
 function row(r) {
-  const st = stateOf(r, now()), [kind, word] = TAG[st], gone = ["freed", "cancelled", "dropped", "moved"].includes(st), at = st === "moved" ? r : r.now || r, n = r.now || r;
+  const st = stateOf(r, now()), [kind, word] = mute(r, st) ? ["w", "T35"] : TAG[st], gone = ["freed", "cancelled", "dropped", "moved"].includes(st), at = st === "moved" ? r : r.now || r, n = r.now || r;
   const more = { filled: T.T95, freed: T.T96, cancel_wait: T.T86, moved: say(T.T97, { zi: ui.long(n.zi, today()), interval: ui.span(n.min, n.len), medic: n.doc }) }[st];
   return h("button", { type: "button", class: "rz" + (now() >= start(r) ? " old" : ""), id: "r-" + r.id, onclick: () => go({ v: "rez", id: r.id }) }, h("span", { class: "a" }, ui.long(at.zi, today()), h("span", { class: "tg " + kind }, T[word])),
     h("span", { class: "b" }, h(gone ? "s" : "span", { class: "nb" }, ui.span(at.min, at.len)), h("span", { class: "d" }, " · " + at.doc)), more && h("span", { class: "n" }, more));

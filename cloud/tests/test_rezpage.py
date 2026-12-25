@@ -189,7 +189,7 @@ async function open(pins, hash = "", keep = false) {
   M = await import(`./rezervare.mjs?${n}`);
   await idle();
 }
-const text = (s = "#app") => document.querySelector(s)?.textContent.replace(/\s+/g, " ").trim() || "";
+const raw = (s = "#app") => document.querySelector(s)?.textContent.replace(/\s+/g, " ").trim() || "", text = (s) => raw(s).replace(/\u2060/g, "");
 const press = async (word, box = "#app") => { const b = [...(document.querySelector(box)?.walk() || [])].filter((e) => ["button", "a"].includes(e.tag) && (e.a.id === word || e.textContent.trim() === word)).pop(); if (!b) return "нет кнопки"; await b.fire("click"); await idle(); return b.disabled ? "disabled" : ""; };
 const tick = async () => { const [id, [f]] = [...timers].at(-1); timers.delete(id); await f(); await idle(); };
 const has = (w) => text().includes(w);
@@ -240,10 +240,11 @@ out["не дошла — сказано, повтор прежним ящико�
 reset(); await open([pin("t1", "c1")]); document.getElementById("z-9").fire("click"); await idle(); net = "after"; await press("rezerva"); net = "ok"; srv.items = [];
 off = 4 * 864e5; await tick(); out["ответ на сервере уже стёрт"] = [Object.values(store.dump.rez)[0].st, h2() === W.T66, has("Nu s-a"), has(W.T42), !!document.getElementById("repeta")];
 reset(); await open([pin("t1", "c1")]); document.getElementById("z-9").fire("click"); await idle(); await press("rezerva"); Object.assign(srv.items[0], { st: "late", taken: true }); srv.calls = [];
-await tick(); const mute = [Object.values(store.dump.rez)[0].st, has("Nu s-a rezervat nimic"), srv.calls.includes("/app/api/rez/seen")]; answer(srv.items[0].id, { cod: "booked" }); await tick();
+await tick(); const mute = [Object.values(store.dump.rez)[0].st, h2() === W.T35, has(W.T66a), has("Nu s-a rezervat nimic"), srv.calls.includes("/app/api/rez/seen")]; await press("lista"); mute.push(has(W.T35), has(W.T66)); history.state = null; await press("inapoi"); await press("lista"); await document.querySelector(".rz").fire("click"); await idle(); answer(srv.items[0].id, { cod: "booked" }); await tick();
 out["забрана и без ответа: неизвестно, поздний ответ верен"] = [...mute, h2() === W.T39];
 reset(); await open([pin("t1", "c1")]); navigator.onLine = false; await press("rezerva"); navigator.onLine = true;
 out["без сети"] = [h2() === W.T64, has(W.T65), srv.sent.length];
+out["дефис внутри слова не рвётся"] = [raw().includes("s-\u2060a"), /\p{L}-\p{L}/u.test(raw()), /\d-\u2060|\u2060\d/.test(raw())];
 const two = [document.getElementById("repeta"), document.getElementById("repeta")]; await Promise.all(two.map((b) => b.fire("click"))); await idle();
 out["двойное касание — одна"] = [srv.sent.length];
 
@@ -265,6 +266,10 @@ out["ответ чужим ключом — не бронь"] = [h2() === W.T39,
 reset(); await open([{ ...pin("t1", "c1"), clinic: "c9" }]); out["строка другой клиники — не наша"] = [!!document.getElementById("rezerva"), has(W.T70)];
 reset(); await open([]); out["ключ стёрт из памяти"] = [has(W.T70), has(W.T72), !!document.getElementById("rezerva")];
 
+// меню
+reset(); await open([pin("t1", "c1")]); await press("meniu");
+out["ещё одна клиника — из меню"] = document.querySelectorAll("dialog a").map((a) => [a.textContent.trim() === W.P9a, a.a.href === page.leaga]);
+
 // две клиники
 reset(); srv.rows.push({ id: "t2", clinic: "c2", name: "Clinica c2", role: "receptie", kid: "kidK1", why: "", new: 0 }); srv.snap.t2 = ore({ med: [["d7", "Dr. Alt"]], z: [Array(14).fill(DAY)] });
 await open([pin("t1", "c1"), pin("t2", "c2")]); document.getElementById("z-2").fire("click"); await idle(); await press("rezerva"); await press("inapoi");
@@ -273,7 +278,7 @@ const b2 = [has("Dr. Unu"), has("Dr. Alt")]; await press("lista"); out["две �
 
 // почему нельзя
 const why = async (code, role) => { reset(); Object.assign(srv.rows[0], { why: code, role }); await open([pin("t1", "c1")]); return [!!document.getElementById("rezerva"), document.querySelectorAll(".grid").length]; };
-out["нельзя: кнопки нет"] = {}; for (const [c, r, w] of [["license_off", "director", "T56"], ["license_off", "receptie", "A8"], ["rez_off", "receptie", "A9"], ["rez_limit", "director", "T59"], ["rez_limit", "receptie", "A9a"], ["old_program", "director", "T61"], ["ios_off", "director", "T61e"]]) out["нельзя: кнопки нет"][c + " " + r] = [...await why(c, r), has(W[w])];
+out["нельзя: кнопки нет"] = {}; for (const [c, r, w] of [["license_off", "director", "T56"], ["license_off", "receptie", "A8"], ["rez_off", "receptie", "A9"], ["rez_off", "director", "A9b"], ["rez_limit", "director", "T59"], ["rez_limit", "receptie", "A9a"], ["old_program", "director", "T61"], ["ios_off", "director", "T61e"]]) out["нельзя: кнопки нет"][c + " " + r] = [...await why(c, r), has(W[w])];
 // возраст часов
 const age = async (h) => { reset(); srv.snap.t1.ok_at = iso(Date.now() - h * 36e5); await open([pin("t1", "c1")]); return [document.querySelectorAll(".grid").length, document.querySelectorAll(".band").length]; };
 out["возраст часов"] = [await age(0), await age(1), await age(48), await age(80)];
@@ -302,10 +307,11 @@ _WANT = {
     "забронировано": [True, True, True, True],
     "обрыв: повтор той же посылкой": [[True, False, False], 1, True, True],
     "неизвестная держит вторую": [True, 0, 1],
-    "забрана и без ответа: неизвестно, поздний ответ верен": ["lost", False, False, True],
+    "забрана и без ответа: неизвестно, поздний ответ верен": ["lost", True, True, False, False, True, False, True],
     "ответ на сервере уже стёрт": ["lost", True, False, True, False],
     "не дошла — сказано, повтор прежним ящиком": [[True], True, 1],
     "без сети": [True, True, 0],
+    "дефис внутри слова не рвётся": [True, False, False],
     "двойное касание — одна": [1],
     "передумал до забора": [True, True, 1],
     "отмена брони": [True, 2, True, True, True, True],
@@ -316,8 +322,9 @@ _WANT = {
     "ответ чужим ключом — не бронь": [False, True],
     "строка другой клиники — не наша": [False, True],
     "ключ стёрт из памяти": [True, True, False],
+    "ещё одна клиника — из меню": [[True, True]],
     "две клиники не смешиваются": [[True, False], [False, True], True],
-    "нельзя: кнопки нет": {"license_off director": [False, 0, True], "license_off receptie": [False, 0, True], "rez_off receptie": [False, 0, True], "rez_limit director": [False, 0, True],
+    "нельзя: кнопки нет": {"license_off director": [False, 0, True], "license_off receptie": [False, 0, True], "rez_off receptie": [False, 0, True], "rez_off director": [False, 0, True], "rez_limit director": [False, 0, True],
                            "rez_limit receptie": [False, 0, True], "old_program director": [False, 1, True], "ios_off director": [False, 1, True]},
     "возраст часов": [[1, 0], [1, 1], [1, 1], [0, 0]],
     "имя врача — текст": [True, 0],
@@ -363,7 +370,7 @@ globalThis.setTimeout = (f) => { timers.set(++tn, f); return tn; }; globalThis.c
 const agent = (ua, touch = 5, standalone = false) => Object.defineProperty(globalThis, "navigator", { value: { onLine: true, userAgent: ua, maxTouchPoints: touch, standalone }, configurable: true });
 agent("Android"); globalThis.SEAL = real;
 const PK = wire.keys.clinic.pk, KID = await real.kidOf(PK), NC = wire.link.nc;
-const text = () => document.querySelector("#app").textContent.replace(/\s+/g, " ").trim();
+const text = () => document.querySelector("#app").textContent.replace(/\u2060/g, "").replace(/\s+/g, " ").trim();
 const reply = (status, body) => ({ status, json: async () => body });
 globalThis.fetch = async (url, o) => {
   const p = url.replace("/app/api/", ""), b = o.body ? JSON.parse(o.body) : null;

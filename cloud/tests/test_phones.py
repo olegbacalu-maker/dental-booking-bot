@@ -461,11 +461,16 @@ def suite_cabinet(res: Result) -> None:
         _sql(s, "UPDATE clinics SET renew_token='tok-c1'")
         anon, tel = Client(s.url), Client(s.url)
         _post(anon, "/v1/app/key", {"kid": K1["kid"], "pk": K1["pk"], "kinds": KINDS}, _prog())
+        none = c.get("/cont").body
+        res.check("телефонов брони нет: сказано, где подключить; слова кабинета прежние",
+                  [views.PWA_T[k] in none for k in ("rez_empty", "phones_empty", "phones_foot")], [True] * 3)
         pid = link_http(anon, tel)
         page = c.get("/cont").body
+        ask = f"data-ask='{views.PWA_T['rez_dlg']}'"
+        res.check("телефон брони есть: свой вопрос у строки, «ни одного» нет", (page.count(ask), views.PWA_T["rez_empty"] in page), (1, False))
         row = re.search(r"<li>(?:(?!</li>).)*pentru rezervări.*?</li>", page, re.S)
         res.ok("строка с меткой, без почты и без «acest telefon»", row is not None and "class='em'" not in row.group(0)
-               and "Android · Chrome" in row.group(0) and "acest telefon" not in row.group(0), page[-2500:])
+               and "Android · Chrome" in row.group(0) and views.PWA_T["phones_here"] not in row.group(0).replace(ask, ""), page[-2500:])
         jar = lambda cl: {k.name for k in cl.jar}      # noqa: E731
         res.check("куки: у телефона только своя, у кабинета только своя", (jar(tel), jar(c)), ({auth.PHONE_COOKIE}, {auth.ACCOUNT_COOKIE}))
         value = next(k.value for k in tel.jar)
@@ -497,6 +502,7 @@ def suite_cabinet(res: Result) -> None:
         assert cid
     with on():
         late = views._late_js()
+    res.ok("вопрос строки телефона брони доходит до окна", "if(x.hasAttribute('data-ask'))d.querySelector('.q').textContent=" in late)
     out = _node(res, _KEEP_RUN, {"late.js": late})
     res.check("«Oprește» и «Ieșire»: нужную брони подписку не снимают, остальные — как раньше", out,
               {"нужна": [0, 1], "не нужна": [1, 1], "адреса нет": [1, 1]})

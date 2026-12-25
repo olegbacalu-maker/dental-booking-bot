@@ -3536,8 +3536,12 @@ _DROP_KEEP = ("function drop(cb){var asked=false;function on(keep){if(!asked){as
               "function unsub(cb){var done=false;")
 
 
+_ASK = "x.getAttribute('data-phone'));d.hidden=false"
+_ASK_REZ = "x.getAttribute('data-phone'));if(x.hasAttribute('data-ask'))d.querySelector('.q').textContent=x.getAttribute('data-ask');d.hidden=false"
+
+
 def _late_js() -> str:
-    return _PWA_LATE_JS.replace(_DROP, _DROP_KEEP) if phones.ON else _PWA_LATE_JS
+    return _PWA_LATE_JS.replace(_DROP, _DROP_KEEP).replace(_ASK, _ASK_REZ) if phones.ON else _PWA_LATE_JS
 
 
 _PWA_CSS = """
@@ -3629,6 +3633,8 @@ PWA_T = {
     "phones_row": "conectat la {} · ultima deschidere {}",
     "phones_off": "Deconectează",
     "phones_empty": "Niciun telefon conectat. Puneți DentPilot pe telefon — mai sus.",
+    "rez_empty": "Niciun telefon pentru rezervări. Se leagă din program: Setări › Telefoane pentru rezervări.",
+    "rez_dlg": "Deconectați acest telefon de la rezervări? Rezervările făcute rămân în jurnal.",
     "phones_foot": f"Pe telefon contul rămâne deschis {pwa.APP_DAYS} de zile de la ultima deschidere; apoi cere din "
                    f"nou intrarea. Ați pierdut telefonul? Deconectați-l de aici.",
     "dlg_other": "Deconectați telefonul „{}”? Contul se închide pe el, iar notificările nu mai vin acolo.",
@@ -3731,6 +3737,12 @@ def _pwa_strip() -> str:
             f"<button class='x' type='button' aria-label='Închide' data-strip-close>{_ic('x', 18)}</button></div>")
 
 
+def _rez_none(rows: list) -> str:
+    if not phones.ON or any(p.get("rez") for p in rows):
+        return ""
+    return f"<p class='muted' style='margin:12px 0 0'>{PWA_T['rez_empty']}</p>"
+
+
 def _pwa_phones(phones: list, q: str = "") -> str:
     """«Telefoane conectate»: телефоны всех входов клиники, с почтой входа. «acest telefon» — у своей строки (она
     бывает только в окне приложения на самом телефоне)."""
@@ -3739,16 +3751,17 @@ def _pwa_phones(phones: list, q: str = "") -> str:
         rez = p.get("rez")          # подключён кодом с компьютера: почты у него нет, а вход в кабинет он не держит
         tag = ((f"<span class='tag mute'>{PWA_T['phones_rez']}</span>" if rez else "")
                + (f"<span class='tag ok'>{PWA_T['phones_here']}</span>" if p["own"] else ""))
+        ask = f" data-ask='{esc(PWA_T['rez_dlg'])}'" if rez else ""
         mail = "" if rez else f"<div class='em'>{esc(p['email'])}</div>"
         rows += (f"<li><span class='pico'>{_ic('phone', 18)}</span><div><div class='nm'>{esc(p['label'])}{tag}</div>"
                  f"{mail}"
                  f"<div class='when'>{PWA_T['phones_row'].format(_ro(p['created_at']), _ro(p['seen_at']))} · "
                  f"{PWA_T['phones_push'][bool(p.get('push'))]}</div></div>"
                  f"<form method='post' action='/cont/telefon/{esc(p['key'])}/deconecteaza{q}' "
-                 f"data-phone='{esc(p['label'])}'{' data-own' if p['own'] and not rez else ''}>"
+                 f"data-phone='{esc(p['label'])}'{' data-own' if p['own'] and not rez else ''}{ask}>"
                  f"<button class='sm'>{PWA_T['phones_off']}</button></form></li>")
     body = f"<ul class='phones'>{rows}</ul>" if rows else f"<p class='muted' style='margin:0'>{PWA_T['phones_empty']}</p>"
-    return (f"<div class='card'>{_chead('phone', PWA_T['phones_title'], PWA_T['phones_sub'])}{body}"
+    return (f"<div class='card'>{_chead('phone', PWA_T['phones_title'], PWA_T['phones_sub'])}{body}{_rez_none(phones)}"
             f"<p class='note'>{PWA_T['phones_foot']}</p></div>")
 
 
