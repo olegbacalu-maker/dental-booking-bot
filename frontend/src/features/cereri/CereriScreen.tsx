@@ -18,10 +18,10 @@ import { cereriMenu, setCereriMenu, useCereriMenu } from './live'
 const T = {
   open: 'Deschise',
   closed: 'Închise',
-  closedHint: 'Programate, refuzate și false. Se șterg din program după 30 de zile.',
-  inFile: (n: string) => `în fișă · dosar ${n}`,
+  closedHint: 'Cereri programate, refuzate sau false. Se șterg din program după 30 de zile.',
+  inFile: (n: string) => `are fișă · dosar ${n}`,
   newOne: 'pacient nou',
-  again: (n: number) => `repetată: ${n} cereri azi`,
+  again: (n: number) => `${n} cereri azi de la acest număr`,
   been: 'a mai fost',
   first: 'prima dată',
   got: 'primită',
@@ -31,30 +31,34 @@ const T = {
   book: 'Programează',
   mark: 'Marchează',
   reopen: 'Redeschide cererea',
-  falsAsk: 'Marcați cererea ca falsă? 90 de zile, de pe acest telefon nu veți mai primi cereri.',
+  falsAsk: 'Marcați cererea ca falsă? De pe telefonul acestui pacient nu veți mai primi cereri timp de 90 de zile. '
+    + 'Dacă redeschideți cererea, telefonul poate trimite din nou.',
   emptyOpen: 'Nicio cerere deschisă. Cererile noi apar aici singure.',
   emptyOff: 'Clinica nu primește cereri. Directorul le pornește în contul clinicii, fila „Clinica”.',
   server: 'Serverul DentPilot nu poate citi cererile stocate. Programul le preia când pornește, apoi serverul le șterge. '
     + 'Cât calculatorul este închis, ele așteaptă pe server cel mult 14 zile.',
-  who: 'Cererile le văd recepția și directorul; medicii — nu.',
+  who: 'Cererile sunt vizibile pentru recepție și director, nu și pentru medici.',
   lost: (n: number) => `Cereri care nu pot fi citite: ${n}. Au fost trimise pentru calculatorul vechi. `
     + 'Pacienții văd că trebuie să sune la clinică; cererile noi vin normal.',
-  readonly: 'Programul este în regim de citire: cererile noi nu se preiau și așteaptă pe server cel mult 14 zile.',
-  while: (n: number) => `Cereri noi cât programul a fost închis: ${n}`,
+  readonly: 'Programul este în modul „doar citire”: cererile noi nu se preiau și așteaptă pe server cel mult 14 zile.',
+  while: (n: number) => `Cereri primite cât timp programul a fost închis: ${n}`,
   see: 'Vezi',
-  elsewhere: 'Cererile și rezervările de pe telefon le primește alt calculator al clinicii.',
+  elsewhere: 'Cererile pacienților ajung acum pe alt calculator al clinicii.',
+  hereAsk: 'Primiți cererile pe acest calculator? Celălalt nu le va mai primi.',
+  /* та же пара, когда с телефонов ещё и бронируют */
+  elsewhereRez: 'Cererile și rezervările de pe telefon le primește alt calculator al clinicii.',
   here: 'Acest calculator le primește',
-  hereAsk: 'Mutați aici primirea cererilor și a rezervărilor? Celălalt calculator nu le va mai primi, '
+  hereAskRez: 'Mutați aici primirea cererilor și a rezervărilor? Celălalt calculator nu le va mai primi, '
     + 'iar telefoanele trebuie legate din nou.',
   offline: 'Programul nu răspunde. Reîncercați.',
 } as const
 
 const MARKS: { state: CerereMark; icon: 'check' | 'phone-off' | 'close' | 'ban'; label: string; hint: string }[] = [
   { state: 'sunat', icon: 'check', label: 'Am sunat', hint: 'cererea rămâne deschisă' },
-  { state: 'nu_raspunde', icon: 'phone-off', label: 'Nu răspunde', hint: 'rămâne în listă' },
-  { state: 'refuzat', icon: 'close', label: 'Refuzat de pacient', hint: 'cererea se închide' },
+  { state: 'nu_raspunde', icon: 'phone-off', label: 'Nu răspunde', hint: 'cererea rămâne deschisă' },
+  { state: 'refuzat', icon: 'close', label: 'Pacientul a renunțat', hint: 'cererea se închide' },
   { state: 'fals', icon: 'ban', label: 'Cerere falsă',
-    hint: 'se închide, iar de pe acest telefon nu mai vin cereri 90 de zile' },
+    hint: 'se închide, iar de pe telefonul pacientului nu mai vin cereri 90 de zile' },
 ]
 
 export const loadCereri: RouteLoad<CereriData> = (signal, _params, q) =>
@@ -68,8 +72,12 @@ export function CereriScreen({ navigate = defaultNavigate }: { navigate?: (url: 
   const [busy, setBusy] = useState(false)
   const [booking, setBooking] = useState<string | null>(null)
   const [toast, setToast] = useState<ToastState | null>(null)
+  /* строка, у которой человек стоял: команда её убирает или меняет, и фокус упал бы в начало страницы */
+  const [back, setBack] = useState<{ id: string; at: number } | null>(null)
   const live = useCereriMenu()
   const list = useRef<HTMLDivElement>(null)
+  const toAway = useRef(false)
+  const root = useRef<HTMLElement>(null)
   /* ответ прежней вкладки или прежнего запроса свежий список не затирает */
   const turn = useRef(0)
 
@@ -96,6 +104,23 @@ export function CereriScreen({ navigate = defaultNavigate }: { navigate?: (url: 
     if (data && said && said !== data.menu?.stamp && !menu && !busy) void reload()
   }, [stamp, data, menu, busy, reload])
 
+  useEffect(() => {
+    if (!back || (document.activeElement && document.activeElement !== document.body)) return
+    const rows = Array.from(list.current?.querySelectorAll<HTMLElement>('.cer-row') ?? [])
+    const row = rows.find((x) => x.dataset.id === back.id) ?? rows[Math.min(back.at, rows.length - 1)]
+    const to = row?.querySelector<HTMLElement>('.rc-acts .pri, .rc-acts button')
+      ?? root.current?.querySelector<HTMLElement>('.rc-tab.on')
+    to?.focus({ preventScroll: true })
+  }, [back])
+  const showAway = () => {
+    toAway.current = false
+    list.current?.querySelector('[data-away]')?.scrollIntoView({ block: 'center' })
+  }
+  /* «Vezi» с вкладки «Închise»: сперва приедет список открытых, потом есть к чему вести */
+  useEffect(() => {
+    if (toAway.current && !closed) showAway()
+  }, [closed, data])
+
   const closeToast = useCallback(() => setToast(null), [])
   const closeBooking = useCallback(() => setBooking(null), [])
 
@@ -107,7 +132,9 @@ export function CereriScreen({ navigate = defaultNavigate }: { navigate?: (url: 
   const d = data
 
   /* отказ «заявку уже отметили» значит, что строка устарела: список перечитывается и после отказа */
-  async function run(what: () => Promise<ApiResult<unknown>>) {
+  const place = (id: string) => ({ id, at: d.rows.findIndex((x) => x.id === id) })
+  async function run(what: () => Promise<ApiResult<unknown>>, r?: Cerere) {
+    const stood = r && place(r.id)
     setBusy(true)
     try {
       const r = await what()
@@ -121,34 +148,36 @@ export function CereriScreen({ navigate = defaultNavigate }: { navigate?: (url: 
       setMenu(null)
     }
     await reload()
+    if (stood) setBack(stood)
   }
 
   async function mark(r: Cerere, s: (typeof MARKS)[number]) {
     if (s.state === 'fals') {
       setMenu(null)
-      if (!await ask({ text: T.falsAsk, ok: s.label, danger: true })) return
+      if (!await ask({ text: T.falsAsk, ok: s.label, danger: true })) return setBack(place(r.id))
     }
-    await run(() => cereriApi.mark(r, s.state))
+    await run(() => cereriApi.mark(r, s.state), r)
   }
 
   async function takeOver() {
-    if (await ask({ text: T.hereAsk, ok: T.here })) await run(() => cereriApi.takeOver())
+    if (await ask({ text: d.rez ? T.hereAskRez : T.hereAsk, ok: T.here })) await run(() => cereriApi.takeOver())
   }
 
   const pickTab = (k: boolean) => {
     setMenu(null)
     if (k !== closed) setQ(k ? { tab: 'inchise' } : {}, { replace: true })
   }
-  const toFirstNew = () => {
-    if (closed) pickTab(false)
-    else list.current?.querySelector('[data-state="noua"]')?.scrollIntoView({ block: 'center' })
+  const toFirstAway = () => {
+    if (!closed) return showAway()
+    toAway.current = true
+    pickTab(false)
   }
 
   return (
-    <section className="dp-react-root rc cer">
+    <section className="dp-react-root rc cer" ref={root}>
       {d.readonly && <div className="banner warn">{T.readonly}</div>}
       {d.app.known && d.app.elsewhere && (
-        <div className="banner warn cer-strip"><span>{T.elsewhere}</span>
+        <div className="banner warn cer-strip"><span>{d.rez ? T.elsewhereRez : T.elsewhere}</span>
           {d.can_take && <button type="button" className="rc-btn" disabled={busy || d.readonly}
             onClick={() => { void takeOver() }}>{T.here}</button>}
         </div>
@@ -156,7 +185,7 @@ export function CereriScreen({ navigate = defaultNavigate }: { navigate?: (url: 
       {d.app.known && d.app.lost > 0 && <div className="banner warn">{T.lost(d.app.lost)}</div>}
       {d.closed_time > 0 && (
         <div className="cer-strip cer-info"><Icon name="tray" /><span>{T.while(d.closed_time)}</span>
-          <button type="button" className="rc-btn" onClick={toFirstNew}>{T.see}</button></div>
+          <button type="button" className="rc-btn" onClick={toFirstAway}>{T.see}</button></div>
       )}
       <div className="fcard rc-head">
         <div className="rc-tabs" role="tablist">
@@ -181,7 +210,7 @@ export function CereriScreen({ navigate = defaultNavigate }: { navigate?: (url: 
             <Row key={r.id} r={r} tz={d.tz} off={busy || d.readonly} menu={menu === r.id}
               onMenu={(on) => setMenu(on ? r.id : null)} onMark={(s) => { void mark(r, s) }}
               onBook={() => { setMenu(null); setBooking(r.id) }}
-              onReopen={() => { void run(() => cereriApi.reopen(r)) }} />
+              onReopen={() => { void run(() => cereriApi.reopen(r), r) }} />
           ))}
         </div>
       )}
@@ -190,7 +219,10 @@ export function CereriScreen({ navigate = defaultNavigate }: { navigate?: (url: 
         <p className="hint"><Icon name="user" /><span>{T.who}</span></p>
       </div>
       <NewApptHost open={booking !== null} cerere={booking} onClose={closeBooking} navigate={navigate}
-        onBooked={() => { void reload() }} onStale={() => { void reload() }} />
+        onBooked={() => {
+          const stood = booking ? place(booking) : null
+          void reload().then(() => setBack(stood))
+        }} onStale={() => { void reload() }} />
       {toast && <Toast {...toast} onClose={closeToast} />}
     </section>
   )
@@ -212,7 +244,7 @@ function Row({ r, tz, off, menu, onMenu, onMark, onBook, onReopen }: RowProps) {
   const mk = useRef<HTMLSpanElement>(null)
   const fost = r.a_mai_fost === null ? '' : r.a_mai_fost ? T.been : T.first
   return (
-    <div className="rc-row cer-row" data-id={r.id} data-state={r.state}>
+    <div className="rc-row cer-row" data-id={r.id} data-state={r.state} data-away={r.while_closed || undefined}>
       <div className="rc-who">
         <b title={r.nume}>{r.nume}</b>
         <small className="num">{r.tel}</small>

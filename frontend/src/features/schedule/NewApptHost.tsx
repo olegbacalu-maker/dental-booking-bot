@@ -4,7 +4,9 @@ import { useLingering } from '../../utils/motion'
 import { Toast, type ToastState } from '../../components/Toast'
 import { defaultNavigate } from '../../hooks/useLoad'
 import { asApiError, loginUrl } from '../../services/api'
-import { cereriApi, type CerereWindow } from '../cereri/cereri'
+import { AppLink } from '../../components/AppLink'
+import { ask } from '../../components/confirm'
+import { cereriApi, type CerereVisit, type CerereWindow } from '../cereri/cereri'
 import { AddDialog } from './AddDialog'
 import { day, type DayForm, type NewAppt } from './day'
 import { showDoctor } from './docPick'
@@ -19,10 +21,18 @@ const T = {
   offline: 'Programul nu răspunde. Reîncercați.',
   req: 'Din cerere:',
   reqFile: (name: string, n: string) => `Telefonul din cerere este deja în fișa: ${name} · dosar ${n}`,
-  reqFoot: 'După salvare, cererea trece la „programat”.',
+  moreAsk: (text: string) => `${text} Adăugați încă una?`,
+  more: 'Adaugă încă una',
+  reqFoot: 'După salvare, cererea se închide.',
 } as const
 
 const ANYONE = 'anyone'
+
+/** Отказ «по этой заявке визит уже есть» — сам визит; прочее — `null`. */
+function stands(e: unknown): CerereVisit | null {
+  const f = asApiError(e).failure
+  return f.kind === 'conflict' && f.code === 'cerere_visit' ? (f.data as { visit?: CerereVisit } | undefined)?.visit ?? null : null
+}
 type Who = PickRow | string
 
 interface Props {
@@ -127,10 +137,25 @@ function NewApptWindow({ open, person, cid, onClose, onDone, onBooked, onStale, 
     return () => ctl.abort()
   }, [cid, onClose, onDone, navigate])
 
+  /** Запись из заявки; визит по ней уже стоит — вопрос с его днём и часом, `null` — человек передумал. */
+  const fromRequest = async (body: NewAppt) => {
+    let visit: CerereVisit | null = null
+    for (;;) {
+      try {
+        return await day.record({ ...body, cerere: { id: cid, rev, ...(visit ? { visit: visit.id } : {}) } })
+      } catch (e) {
+        visit = stands(e)
+        if (!visit) throw e
+        if (!await ask({ text: T.moreAsk(visit.text), ok: T.more })) return null
+      }
+    }
+  }
+
   const add = async (body: NewAppt, fail: (text: string, code?: string, data?: unknown) => void): Promise<boolean> => {
     setBusy(true)
     try {
-      const r = await day.record(cid ? { ...body, cerere: { id: cid, rev } } : body)
+      const r = cid ? await fromRequest(body) : await day.record(body)
+      if (!r) return false
       /* слово и тон — сервера: `ok_past` и `ok_other` предупреждают и висят */
       onDone({ tone: r.tone, text: r.text, link: { href: `/admin/all?date=${body.date}`, label: T.see,
         onOpen: () => showDoctor(body.doctor, got?.form.doctors ?? []) } })
@@ -169,6 +194,8 @@ function NewApptWindow({ open, person, cid, onClose, onDone, onBooked, onStale, 
                     preset={{ ...req.preset, name: c.nume, phone: c.tel }}
                     person={one?.same && !one.archived ? req.people[0] : undefined}
                     people={one ? undefined : people}
+                    note={req.visit ? <span className="dp-req-visit">{req.visit.text}{' '}
+                      <AppLink href={req.visit.href}>{T.see}</AppLink></span> : undefined}
                     band={want ? `${T.req} ${want}` : undefined}
                     about={one ? T.reqFile(one.name, one.file_no) : undefined} foot={T.reqFoot} />
 }

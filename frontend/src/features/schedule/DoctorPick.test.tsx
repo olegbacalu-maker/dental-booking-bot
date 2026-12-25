@@ -437,7 +437,7 @@ describe('запись скрытому врачу', () => {
     post.mockRejectedValue(new ApiError({ kind: 'conflict', code: 'busy', text: 'Ora este ocupată' }, 'c'))
     await open(`/admin/all?date=${DAY}#addform`)
     await fill()
-    await waitFor(() => expect(addForm()?.textContent).toContain('Ora este ocupată'))
+    await waitFor(() => expect(document.querySelector('dialog .dp-addgo')?.textContent).toContain('Ora este ocupată'))
     expect(cols()).toEqual(['d2', 'd3'])
   })
 

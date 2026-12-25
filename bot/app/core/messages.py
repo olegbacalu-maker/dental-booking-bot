@@ -161,8 +161,13 @@ MSG_BANNER = {
     "ok_cerere": ("ok", "Programare adăugată — cererea este închisă"),
     "cerere_stale": ("err", "Cererea a fost schimbată între timp pe alt calculator. Nimic nu a fost salvat — "
                             "verificați și marcați din nou."),
+    "cerere_stale_book": ("err", "Cererea a fost schimbată între timp pe alt calculator. Nimic nu a fost salvat — "
+                                 "verificați cererea și programați din nou."),
+    "cerere_visit": ("err", "Pentru această cerere există deja o programare."),
+    "ok_cerere_open": ("ok", "Cererea este din nou deschisă"),
     "cerere_gone": ("err", "Cererea nu mai există — reîmprospătați pagina"),
     "app_here": ("ok", "Acest calculator primește acum cererile și rezervările. Legați din nou telefoanele."),
+    "cereri_here": ("ok", "Acest calculator primește acum cererile."),
     "app_elsewhere": ("warn", "Cererile și rezervările de pe telefon le primește alt calculator al clinicii."),
     # телефоны для броней (`core/app_phones`)
     "phone_linked": ("ok", "Telefonul a fost legat"),
@@ -855,6 +860,11 @@ def msg_json(ok: bool, code: str = "", *, data=None, field: str = "",
 
 def _progr(n: int) -> str:
     return "o programare viitoare" if n == 1 else f"{n} programări viitoare"
+
+
+def cerere_visit_text(when: str, doctor: str) -> str:
+    """Визит по этой заявке уже стоит: день, час и врач."""
+    return f"Pentru această cerere există deja o programare: {', '.join(x for x in (when, doctor) if x)}."
 
 
 def rooms_busy_text(rooms: list, clash: list) -> str:

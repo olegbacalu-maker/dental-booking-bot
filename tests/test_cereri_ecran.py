@@ -160,7 +160,7 @@ def suite_marks(res: Result) -> None:
                            "rev больше целого базы": {"rev": 2 ** 70, "state": "sunat"}}.items():
             res.check(f"{name} — 422", [c.post_json(f"{API}/{a}/{x}", body).status for x in ("mark", "reopen")], [422, 422])
         res.check("открыта заново — с прежним состоянием", (c.post_json(f"{API}/{a}/reopen", {"rev": 3}).msg, _row(c, a)["state"]),
-                  ("ok_recall", "nu_raspunde"))
+                  ("ok_cerere_open", "nu_raspunde"))
         stamps.append(_j(c.get(API))["data"]["menu"]["stamp"])
         res.check("отпечаток: сдвинулся на каждой перемене, стоит на отказах", len(set(stamps) - {None}), 5)
         two = [_j(c.get("/api/notices"))["data"] for _ in range(2)]
@@ -193,7 +193,7 @@ def suite_booking(res: Result) -> None:
         for name, bad_c in {"не объект": "x", "rev true": {"id": a, "rev": True}, "без id": {"rev": 0}, "null": None}.items():
             r = c.post_json(ADD, {**_visit(a, 0, time="11:00"), "cerere": bad_c})
             res.check(f"cerere {name} — 422, визита нет", (r.status, r.msg), (422, "bad"))
-        res.check("устаревшая строка — отказ", (lambda r: (r.status, r.msg))(book(rev=5, time="11:00")), (409, "cerere_stale"))
+        res.check("устаревшая строка — отказ", (lambda r: (r.status, r.msg))(book(rev=5, time="11:00")), (409, "cerere_stale_book"))
         res.check("в журнале только сосед", _sql(s, "SELECT COUNT(*) FROM appointments"), [(1,)])
         r = book(pid=pid, name="", phone="", time="11:00")
         aid = _sql(s, "SELECT id FROM appointments WHERE patient_id = ?", pid)
@@ -202,14 +202,31 @@ def suite_booking(res: Result) -> None:
         res.check("в летописи фиши — строка от пациента",
                   _sql(s, "SELECT COUNT(*) FROM activity WHERE patient_id = ? AND actor = 'pacient' AND kind = 'cerere'", pid), [(1,)])
         res.check("закрытую не открыть окном и не записать", (c.get(f"/api/schedule/cerere/{a}").msg, book(rev=1, time="12:00").msg),
-                  ("cerere_stale", "cerere_stale"))
+                  ("cerere_stale_book", "cerere_stale_book"))
         res.check("стёртой нет", c.get(f"/api/schedule/cerere/{_id('Z')}").msg, "cerere_gone")
         b = put(s, 2, nume="Nou Pacient", tel="+37368000111")
         with ThreadPoolExecutor(2) as ex:
             two = list(ex.map(lambda t: Client(s.url).login().post_json(ADD, _visit(b, 0, time=t, name="Nou Pacient", phone="068000111")).msg,
                               ("14:00", "15:00")))
-        res.check("двое разом: записал один", sorted(two), ["cerere_stale", "ok_cerere"])
+        res.check("двое разом: записал один", sorted(two), ["cerere_stale_book", "ok_cerere"])
         res.check("и визит один", _sql(s, "SELECT COUNT(*) FROM appointments a JOIN patients p ON p.id = a.patient_id WHERE p.name = 'Nou Pacient'"), [(1,)])
+        other = Client(s.url).login()
+        c.post_json(f"{API}/{a}/reopen", {"rev": _row(c, a, "?tab=inchise")["rev"]})
+        rev, first = _row(c, a)["rev"], aid[0][0]
+        many = lambda: _sql(s, "SELECT COUNT(*) FROM appointments WHERE patient_id = ?", pid)[0][0]  # noqa: E731
+        words = f"Pentru această cerere există deja o programare: {ZI[8:]}.{ZI[5:7]}.{ZI[:4]}, 11:00, Dr. Activ Doi."
+        stands = {"id": first, "text": words, "href": f"/admin/all?date={ZI}#vizita-{first}"}
+        res.check("открыта заново: окно говорит, что визит по ней уже стоит", _j(c.get(f"/api/schedule/cerere/{a}"))["data"]["visit"], stands)
+        for name, given in {"без согласия": {}, "согласие не на тот": {"visit": first + 1}, "согласие без номера": {"visit": True}}.items():
+            r = other.post_json(ADD, {**_visit(a, rev, pid=pid, time="15:00"), "cerere": {"id": a, "rev": rev, **given}})
+            res.check(f"второй визит {name} — отказ с первым", (r.status, r.msg, _j(r)["text"], _j(r)["data"], many()),
+                      (409, "cerere_visit", words, {"visit": stands}, 1))
+        r = c.post_json(ADD, {**_visit(a, rev, pid=pid, time="16:00"), "cerere": {"id": a, "rev": rev, "visit": first}})
+        res.check("с согласием на этот самый — записан", (r.status, r.msg, many()), (200, "ok_cerere", 2))
+        _sql(s, "UPDATE appointments SET status = 'cancelled' WHERE patient_id = ?", pid)
+        c.post_json(f"{API}/{a}/reopen", {"rev": rev + 1})
+        res.check("визиты отменены — окно молчит, запись идёт сразу", (_j(c.get(f"/api/schedule/cerere/{a}"))["data"]["visit"],
+                  c.post_json(ADD, _visit(a, rev + 2, pid=pid, time="16:00")).msg), (None, "ok_cerere"))
         d = put(s, 3, nume="Trecut Test", tel="+37368000222")
         r = c.post_json(ADD, _visit(d, 0, date="2026-12-18", name="Trecut Test", phone="068000222"))
         res.check("прошедший день: предупреждение журнала важнее, заявка закрыта", (r.msg, _row(c, d)), ("ok_past", {}))
@@ -250,7 +267,11 @@ def suite_strips(res: Result) -> None:
             res.check("заявки выключены в кабинете", (d["app"]["known"], d["app"]["on"], d["rows"], d["readonly"]), (True, False, [], False))
             boot = datetime.now(timezone.utc)
             put(t, 1, at=_iso(AT - timedelta(hours=9)), created_at=_iso(max(boot, AT) + timedelta(days=400)))
-            res.check("пришла, пока было закрыто", _j(c.get(API))["data"]["closed_time"], 1)
+            put(t, 2, at=_iso(max(boot, AT) + timedelta(days=399)), created_at=_iso(max(boot, AT) + timedelta(days=400)))
+            d = _j(c.get(API))["data"]
+            res.check("пришла, пока было закрыто: число и сама строка", (d["closed_time"], {r["id"]: r["while_closed"] for r in d["rows"]}),
+                      (1, {_id(1): True, _id(2): False}))
+            res.check("броней с телефонов нет — экран о них не говорит", d["rez"], False)
     finally:
         s.drop()
 

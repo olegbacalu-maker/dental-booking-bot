@@ -143,5 +143,6 @@ async def api_app_here(request: Request):
         return deny
     if (deny := local_only(request)) is not None:
         return deny
-    code = await app_loop.take_over(db._actor_now())
-    return msg_json(code == "app_here", code, status=200 if code == "app_here" else _HTTP.get(code, 409))
+    code = await app_loop.take_over(db._actor_now(), app_phones.shown())
+    ok = code in ("app_here", "cereri_here")
+    return msg_json(ok, code, status=200 if ok else _HTTP.get(code, 409))

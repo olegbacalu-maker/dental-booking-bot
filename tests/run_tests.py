@@ -626,6 +626,7 @@ SUITES = [
     ("Cereri: компьютер, который заявок ещё не принимал", test_cereri.suite_new_pc),
     ("Cereri: режим чтения и оплата", test_cereri.suite_readonly),
     ("Cereri: отметки стойки, гонки, «fals»", test_cereri.suite_marks),
+    ("Cereri: «Redeschide» снимает запрет телефона", test_cereri.suite_unblock),
     ("Cereri: запись визитом", test_cereri.suite_booking),
     ("Cereri: список, пометки, колокольчик по ролям, 30 дней", test_cereri.suite_list),
     ("Cereri: стирание и выгрузка пациента, общий номер", test_cereri.suite_erase),

@@ -6,7 +6,7 @@ from harness import CLOUD, ROOT, Result
 
 ALLOWED = {"argparse", "base64", "calendar", "contextlib", "dataclasses", "datetime", "getpass", "hashlib",
            "hmac", "html", "ipaddress", "json", "logging", "os", "pathlib", "re", "secrets", "shutil", "smtplib",
-           "socket", "sqlite3", "subprocess", "sys", "tempfile", "time", "email", "urllib", "fastapi",
+           "socket", "sqlite3", "subprocess", "sys", "tempfile", "time", "email", "urllib", "fastapi", "starlette",
            "cryptography", "qrcodegen", "unicodedata", "io", "zipfile", "zlib", "struct", "contextvars", "__future__"}
 
 

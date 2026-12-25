@@ -26,6 +26,8 @@ export interface Cerere {
   at: string | null
   /** Сколько заявок с этого номера сегодня; 0 — одна. */
   repetata: number
+  /** Одна из тех, что пришли при закрытой программе и ещё не тронуты. */
+  while_closed: boolean
   in_fisa: { id: number; name: string; file_no: string; archived: boolean; same: boolean }[]
 }
 
@@ -43,6 +45,8 @@ export interface CereriData {
   app: { known: boolean; on: boolean; elsewhere: boolean; lost: number }
   readonly: boolean
   can_take: boolean
+  /** С телефонов ещё и бронируют: слова о переводе приёма говорят и об этом. */
+  rez: boolean
   tz: string
   menu: CereriMenu | null
 }
@@ -52,6 +56,14 @@ export interface CerereWindow {
   cerere: Cerere
   preset: { date: string; service: string; doctor?: string; time?: string }
   people: PickRow[]
+  visit: CerereVisit | null
+}
+
+/** Визит, уже стоящий по этой заявке; `text` — слова сервера: день, час, врач. */
+export interface CerereVisit {
+  id: number
+  text: string
+  href: string
 }
 
 export const cereriApi = {
