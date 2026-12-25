@@ -767,9 +767,12 @@ def resync(con: sqlite3.Connection, aid: str, sid: str, endpoint: str, p256dh: s
         subscribe(con, aid, sid, endpoint, p256dh, auth, sub["label"], auto=True)
 
 
-def shared(con: sqlite3.Connection, endpoint: str) -> bool:
-    """Нужна ли эта подписка браузера кабинету."""
-    return bool(endpoint) and con.execute("SELECT 1 FROM push_subs WHERE endpoint=?", (endpoint,)).fetchone() is not None
+def shared(con: sqlite3.Connection, endpoint: str, session: tuple[str, str] | None) -> bool:
+    """Нужна ли подписка этого браузера кабинету: по её адресу или по сессии кабинета рядом."""
+    # бронь, где уведомлений не включали, адреса не знает, а страница снимает подписку браузера, одну на двоих
+    sub = own(con, session[1]) if session else None
+    return (sub is not None and sub["account_id"] == session[0]
+            or bool(endpoint) and con.execute("SELECT 1 FROM push_subs WHERE endpoint=?", (endpoint,)).fetchone() is not None)
 
 
 def stop(con: sqlite3.Connection, sid: str) -> int:
@@ -881,7 +884,6 @@ def flush(ids=None) -> Flushed:
                 con.execute("UPDATE push_subs SET ok_at=?, fails=0 WHERE id=?", (stamp, r["sub_id"]))
                 out.sent += 1
             elif rep.kind == "gone":
-                con.execute("DELETE FROM push_subs WHERE id=?", (r["sub_id"],))
                 _forget(con, r["endpoint"])
                 out.gone += 1
             elif rep.kind == "retry":

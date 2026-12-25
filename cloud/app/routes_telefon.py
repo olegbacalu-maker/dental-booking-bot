@@ -162,8 +162,10 @@ async def tel_push(request: Request) -> Response:
 @router.post("/app/api/phone/push/off")
 async def tel_push_off(request: Request) -> Response:
     """→ {keep}: подписка браузера ещё нужна кабинету, снимать её нельзя."""
+    session = auth.current_session(request)
+
     def act(con, _body, secret, now):
-        keep = push.shared(con, phones.endpoint(con, secret, now))
+        keep = push.shared(con, phones.endpoint(con, secret, now), session)
         phones.unsubscribe(con, secret)
         return 200, {"ok": True, "keep": keep}
     return _json(await _run(request, act))
@@ -172,10 +174,12 @@ async def tel_push_off(request: Request) -> Response:
 @router.post("/app/api/phone/off")
 async def tel_off(request: Request) -> Response:
     """{phone} → {left, keep}: отключить этот телефон от клиники; программа узнает на ближайшем заборе."""
+    session = auth.current_session(request)
+
     def act(con, body, secret, now):
         at = phones.endpoint(con, secret, now)
         status, data = phones.leave(con, secret, body.get("phone"), now)
-        return status, data if status != 200 else {**data, "keep": push.shared(con, at) or phones.subscribed(con, secret, now)}
+        return status, data if status != 200 else {**data, "keep": push.shared(con, at, session) or phones.subscribed(con, secret, now)}
     got = await _run(request, act)
     resp = _json(got)
     if got[1].get("left") == 0:

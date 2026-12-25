@@ -475,11 +475,23 @@ def suite_cabinet(res: Result) -> None:
         res.check("кука кабинета не бронирует — ни своим именем, ни чужим",
                   [json.loads(Client(s.url).get("/app/api/rez", {"Cookie": f"{n}={acc}"}).body)["code"] for n in (auth.ACCOUNT_COOKIE, auth.PHONE_COOKIE)],
                   ["phone_off"] * 2)
+        second = Client(s.url)
+        link_http(anon, second)
+        both = lambda v: {"Cookie": f"{auth.PHONE_COOKIE}={v}; {auth.ACCOUNT_COOKIE}={acc}"}      # noqa: E731
+        ask = lambda path, v: _post(Client(s.url), f"/app/api/phone/{path}", {}, both(v))[1]["keep"]      # noqa: E731
+        lone = ask("push/off", value)
+        _sql(s, "INSERT INTO push_subs(id, account_id, session_id, endpoint, p256dh, auth, events, created_at, seen_at) SELECT 'p1', account_id, id, "
+                "'https://fcm.googleapis.com/fcm/send/x', 'p', 'a', '', created_at, created_at FROM cont_sessions")
+        res.check("бронь без уведомлений подписку, нужную кабинету, снимать не велит", (lone, ask("push/off", value), ask("off", next(k.value for k in second.jar))),
+                  (False, True, True))
+        odd = anon._do("/v1/app/phone/off", b'{"id":"\\ud800"}', _prog())
+        res.check("номер телефона с оборванным знаком — отказ, а не сбой", odd.status, 400)
         res.check("чужой телефон кабинет не отключит", c.post("/cont/telefon/t_0000000000000000/deconecteaza").status, 404)
         r = c.post(f"/cont/telefon/{pid}/deconecteaza")
         res.check("«Deconectează»: телефон отключён, кабинет открыт", (r.status, r.location, json.loads(tel.get("/app/api/rez").body)["code"], c.get("/cont").status),
                   (303, "/cont?msg=phone_off#telefon", "phone_off", 200))
-        res.check("программа узнаёт об этом забором", _post(anon, "/v1/app/take", {"kid": K1["kid"], "kinds": KINDS}, _prog())[1]["phones"],
+        told = _post(anon, "/v1/app/take", {"kid": K1["kid"], "kinds": KINDS}, _prog())[1]["phones"]
+        res.check("программа узнаёт об этом забором", [p for p in told if p["id"] == pid],
                   [{"id": pid, "state": "off", "want": False}])
         res.ok("скрипт страницы спрашивает, нужна ли подписка брони", "/app/api/phone/keep" in c.get("/cont").body)
         assert cid

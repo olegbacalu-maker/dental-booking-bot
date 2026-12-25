@@ -252,7 +252,7 @@ def drop(con: sqlite3.Connection, row: sqlite3.Row, now: datetime, who: str) -> 
 def phone_off(con: sqlite3.Connection, clinic: sqlite3.Row, body: dict, now: datetime) -> tuple[int, dict]:
     """Программа отключает телефон; повтор, чужой и неизвестный номер — тот же успех."""
     pid = body.get("id")
-    if not isinstance(pid, str):
+    if not isinstance(pid, str) or not pid.isascii():
         return plicuri.answer("bad_json")
     row = con.execute("SELECT * FROM phones WHERE id=? AND clinic_id=?", (pid, clinic["id"])).fetchone()
     if row is not None:
