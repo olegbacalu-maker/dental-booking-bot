@@ -1,4 +1,5 @@
 """Договор и сайт (docs/site/) говорят то же, что сервер и письма: числа и фразы — из кода сервера, не из теста."""
+import ast
 import re
 import sys
 from urllib.parse import urlsplit
@@ -7,7 +8,7 @@ from harness import CLOUD, ROOT, Result
 
 sys.path.insert(0, str(CLOUD))
 from app import (  # noqa: E402
-    auth, config, license, mail, payments, plicuri, push, pwa, receipts, sms, sms_rule, tiers, trial, views)
+    auth, config, contracts, entry_text, license, mail, payments, plicuri, push, pwa, receipts, sms, sms_rule, tiers, trial, views)
 
 SITE = ROOT / "docs" / "site"
 
@@ -940,3 +941,48 @@ def suite_app_ora(res: Result) -> None:
     res.ok("документы, выбор часа: только Premium, выключено до галочки; в состав варианта до выхода не входит",
            "Funcția există numai în DentPilot™ Premium și este oprită până o pornește clinica" in d["условия"]
            and "ora aleasă" not in tiers.WHAT[tiers.PREMIUM])
+
+
+# «данные пациентов» целиком: заявка, бронь и номер SMS через сервер проходят, на компьютере остаются карточки
+_ALL_DATA = re.compile(
+    r"\bdatele (?:personale ale )?pacienților (?:nu |rămân|stau|se păstrează)|pacien[^.]{0,60}niciodată|"
+    r"niciodată[^.]{0,60}pacien|данные пациентов[^.]{0,40}(?:никогда|не |остаются|хранятся)|"
+    r"никогда[^.]{0,60}пациент", re.I)
+
+
+def _said(path) -> list[str]:
+    """Строки исходника без docstring: склеенные литералы и f-строки — одной фразой."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    skip = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr)}
+    out = []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.JoinedStr):
+            skip.update(id(v) for v in n.values)
+            out.append("".join(v.value if isinstance(v, ast.Constant) else "…" for v in n.values))
+        elif isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in skip:
+            out.append(n.value)
+    return [" ".join(s.split()) for s in out]
+
+
+def suite_cloud_words(res: Result) -> None:
+    """Страницы и письма облака обещают то же, что декларация: на компьютере остаются карточки пациентов."""
+    ro, ru = "Fișele pacienților rămân pe calculatorul clinicii", "Карточки пациентов остаются на компьютере клиники"
+    letter = {p: mail.license_letter("C", "2026-12-29T21:00:00Z", p)[1] for p in ("trial", "standard")}
+    places = {
+        "вход RO": ro in views.cont_login_page(lang=entry_text.RO),
+        "вход RU": ru in views.cont_login_page(lang=entry_text.RU),
+        "форма пробного": ro in views.trial_page(),
+        "письмо о лицензии": all(f"{ro}; noi nu avem acces la ele." in b for b in letter.values()),
+        "раздел документов": ro.lower() in contracts.DOCS[contracts.DECLARATION]["what"].lower()}
+    res.check("слова облака: вход, форма пробного, письмо и раздел документов говорят о карточках пациентов",
+              [k for k, ok in places.items() if not ok], [])
+    old = ("Datele pacienților nu ajung aici niciodată: ele rămân pe calculatorul clinicii.",
+           "Данные пациентов сюда никогда не попадают: они остаются на компьютере клиники.",
+           "Datele pacienților rămân pe calculatorul clinicii; noi nu avem acces la ele.")
+    code = sorted((CLOUD / "app").glob("**/*.py"))
+    pages = [p for p in sorted((CLOUD / "app").glob("**/*")) if p.suffix in (".html", ".js")]
+    res.ok("слова облака: исходники нашлись, прежние фразы сторож узнаёт",
+           len(code) > 40 and len(pages) > 3 and all(_ALL_DATA.search(s) for s in old), f"{len(code)}, {len(pages)}")
+    said = {p: _said(p) for p in code} | {p: [" ".join(p.read_text(encoding="utf-8").split())] for p in pages}
+    res.check("слова облака: нигде не обещано, что на сервер не попадает ничего о пациентах",
+              [f"{p.name}: {m.group(0)}" for p, texts in said.items() for s in texts if (m := _ALL_DATA.search(s))], [])

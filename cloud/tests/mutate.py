@@ -2127,6 +2127,25 @@ MUTATIONS = [
      "Ora aleasă de pacient: dacă\nversiunea instalată a programului o are și clinica",
      "Ora aleasă de pacient: dacă clinica",
      ["test_contract.suite_app_ora"], "выбор часа: до выхода"),
+    # --- слова облака о карточках пациентов (test_contract.suite_cloud_words) ---
+    ("слова облака: вход снова обещает «никогда»",
+     "app/entry_text.py", "Fișele pacienților rămân pe calculatorul clinicii.",
+     "Datele pacienților nu ajung aici niciodată: ele rămân pe calculatorul clinicii.",
+     ["test_contract.suite_cloud_words"], "нигде не обещано"),
+    ("слова облака: русский вход без карточек",
+     "app/entry_text.py", "Карточки пациентов остаются на компьютере клиники.", "Всё остаётся в клинике.",
+     ["test_contract.suite_cloud_words"], "говорят о карточках"),
+    ("слова облака: письмо о лицензии — снова «данные»",
+     "app/mail.py", "Fișele pacienților rămân pe calculatorul clinicii; noi",
+     "Datele pacienților rămân pe calculatorul clinicii; noi",
+     ["test_contract.suite_cloud_words"], "нигде не обещано"),
+    ("слова облака: форма пробного — снова «данные»",
+     "app/views.py", "Fișele pacienților rămân pe calculatorul clinicii.</p>",
+     "Datele pacienților rămân pe calculatorul clinicii.</p>",
+     ["test_contract.suite_cloud_words"], "нигде не обещано"),
+    ("слова облака: описание декларации — снова «данные»",
+     "app/contracts.py", "fișele pacienților rămân", "datele pacienților rămân",
+     ["test_contract.suite_cloud_words"], "нигде не обещано"),
 ]
 
 RUNNER = ("import importlib, sys\n"

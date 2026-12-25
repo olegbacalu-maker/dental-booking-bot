@@ -616,7 +616,7 @@ def license_letter(clinic: str, valid_until: str, plan: str, renew: bool = False
             f"Pe un calculator nou, la prima pornire, introduceți datele clinicii: primiți un cod pe "
             f"acest e-mail și programul se activează.\n\n"
             f"Licența este emisă pentru clinica dumneavoastră și nu se transmite altora. "
-            f"Datele pacienților rămân pe calculatorul clinicii; noi nu avem acces la ele."
+            f"Fișele pacienților rămân pe calculatorul clinicii; noi nu avem acces la ele."
             + (f" {DECLARATION_NOTE}" if declaration else "") + "\n\n"
             + (f"{note}\n\n" if (note := documents_note()) else "")
             + f"{FOOTER}")
