@@ -5,9 +5,9 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
-from . import auth, config, db, phones, plicuri, push, rezervari, trial, web
+from . import auth, catalog_page, config, contlink, db, phones, plicuri, push, pwa, rez_page, rezervari, trial, web
 
 LINK_PER_HOUR = 120             # запросов подключения с одного адреса: без куки каждый берёт замок записи
 _links: dict[str, list[float]] = {}
@@ -49,6 +49,39 @@ async def _run(request: Request, act, anon: bool = False) -> tuple[int, dict]:
         with db.connect(immediate=True) as con:
             return act(con, body, secret, _now())
     return await run_in_threadpool(work)
+
+
+# ---------- страницы ----------
+
+
+def _html(page: str) -> Response:
+    return HTMLResponse(page, headers=rez_page.HEADERS)
+
+
+@router.get(rez_page.LEAGA, response_class=HTMLResponse)
+def leaga_page() -> Response:
+    return _html(rez_page.leaga())
+
+
+@router.get(rez_page.REZERVARE, response_class=HTMLResponse)
+def rez_home(request: Request) -> Response:
+    """Одна страница всем: чей телефон и подключён ли он, скрипт спрашивает сам."""
+    got = auth.current_session(request)
+    with db.connect() as con:
+        acc = pwa.session(con, *got) if got else contlink.session(con, request)
+    return _html(rez_page.rezervare(acc is not None))
+
+
+@router.get(rez_page.CSS_PATH)
+@router.get(rez_page.STORE_JS)
+@router.get(rez_page.UI_JS)
+@router.get(rez_page.LEAGA_JS)
+@router.get(rez_page.REZ_JS)
+def rez_static(request: Request) -> Response:
+    """Адрес несёт отпечаток файла, прежний можно хранить."""
+    path = request.url.path
+    return Response(catalog_page.asset(path), media_type=rez_page.MEDIA[path],
+                    headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 # ---------- подключение ----------
