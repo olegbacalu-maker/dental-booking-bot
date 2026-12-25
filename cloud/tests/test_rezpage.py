@@ -401,6 +401,11 @@ await press(W["L7/"]); const wait = text().includes(W.L10); S.step = "done"; awa
 const row = st.dump.phones.t7; out["подключён: ключ закреплён"] = [wait, text().includes(W.L11), row.pk === PK, row.kid === KID, row.pair.sk.extractable, document.querySelector(".end a").a.href === page.rez + "#t7"];
 await open({ pk: wire.keys.clinic2.pk }, "#ABCD1234"); out["подменённый ключ — отказ"] = [text().includes(W.L12), did(), Object.keys(STORE.dump.links || {}).length];
 await open({}, "#ABCD1234"); S.step = "nonce"; S.nc = NC; await tick(); await tick(); S.nc = wire.link.nt; await tick(); out["число программы сменилось — отказ"] = [text().includes(W.L12)];
+st = mem(); await open({}, "#ABCD1234", st); S.step = "done"; await tick(); const early = [Object.keys(st.dump.phones || {}).length, text().includes(W.L12)];
+st = mem(); await open({}, "#ABCD1234", st); S.step = "nonce"; S.nc = NC; S.yes = true; await tick(); await tick(); early.push(!!document.querySelector(".code"), text().includes(W.L10)); S.step = "done"; await tick();
+out["«готово» и «да» от сервера без сверки цифр — ключ не закреплён"] = [...early, Object.keys(st.dump.phones || {}).length, text().includes(W.L12)];
+st = mem(); await open({}, "#ABCD1234", st); S.step = "nonce"; S.nc = NC; await tick(); await tick(); await press(W["L7/"]); await open({ step: "compare", nc: NC, yes: true }, "", st); const kept = text().includes(W.L10); S.step = "done"; await tick();
+out["«да» переживает перезагрузку"] = [kept, Object.keys(st.dump.phones || {}).length];
 await open({}, "#ABCD1234"); S.step = "nonce"; S.nc = NC; await tick(); await tick(); await press(W.L7); out["цифры разные — отказ обоим"] = [text().includes(W.L12), S.calls.at(-1)[1].yes];
 await open({ start: "bad_code" }, "#ABCD1234"); out["неверный код"] = [text().includes(W.L4), document.getElementById("cod").value];
 await open({}, "#ABCD1234"); S.step = "gone"; await tick(); out["срок вышел"] = [text().includes(W.L13)];
@@ -422,6 +427,8 @@ _LINK_WANT = {
     "подключён: ключ закреплён": [True, True, True, True, False, True],
     "подменённый ключ — отказ": [True, ["link/start"], 0],
     "число программы сменилось — отказ": [True],
+    "«готово» и «да» от сервера без сверки цифр — ключ не закреплён": [0, True, True, False, 0, True],
+    "«да» переживает перезагрузку": [True, 1],
     "цифры разные — отказ обоим": [True, False],
     "неверный код": [True, "ABCD1234"],
     "срок вышел": [True],

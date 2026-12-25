@@ -68,7 +68,9 @@ async function step() {
   const got = await call(l.lid, null, l.key);
   if (left() || got.code) return got.code;
   if (got.step === "refused") return "refused";
-  if (got.step === "done") return finish(got);
+  if (l.nc && got.nc !== l.nc) return "refused";      // число программы сменилось: цифры уже показаны по прежнему
+  // ключ закрепляет только человек, сверивший цифры здесь: слово сервера «готово» его не заменяет
+  if (got.step === "done") return l.yes && l.nc ? finish(got) : "refused";
   if (got.nc && !l.nc) {
     l.nc = got.nc;
     await db.put("links", l);
@@ -78,8 +80,7 @@ async function step() {
     const open = await call("open", { lid: l.lid, key: l.key, nt: l.nt });
     if (left() || open.code) return open.code;
   }
-  if (l.nc && got.nc !== l.nc) return "refused";      // число программы сменилось: цифры уже показаны по прежнему
-  if (l.nc && said === "") got.yes ? confirmed() : await compare();
+  if (l.nc && said === "") got.yes && l.yes ? confirmed() : await compare();
   return "";
 }
 
@@ -104,7 +105,10 @@ async function compare() {
 
 async function answer(yes) {
   document.querySelectorAll(".two button").forEach((b) => { b.disabled = true; });
-  const got = await call("yes", { ...me(), yes });
+  const who = me();
+  link.yes = yes;
+  await db.put("links", link).catch(() => {});
+  const got = await call("yes", { ...who, yes });
   if (!yes) return refused();
   if (got.code === "unsure" || got.code === "unsent") {
     document.querySelectorAll(".two button").forEach((b) => { b.disabled = false; });
