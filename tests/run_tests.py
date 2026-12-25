@@ -616,6 +616,7 @@ SUITES = [
     ("Бронь часа: правила базы, гонки, врач целиком", test_hold.suite_rules),
     ("Бронь часа: экраны и слова", test_hold.suite_screens),
     ("Бронь часа: команды журнала", test_hold.suite_commands),
+    ("Бронь часа: колокольчик", test_hold.suite_bell),
     ("Бронь часа: шаг схемы 16", test_hold.suite_step),
     ("Cereri: провод и кривые посылки", test_cereri.suite_wire),
     ("Cereri: сервер прежнего выпуска", test_cereri.suite_old),

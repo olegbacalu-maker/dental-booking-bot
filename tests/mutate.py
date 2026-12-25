@@ -49,6 +49,8 @@ MUTATIONS = [
      "\ndef _mut(r):\n    return bool(r.get('rez_id'))\n"),
     ("бронь ли это, отвечает один is_hold", "app/core/visits.py",
      ('    return r["source"] == "note" and bool(r.get("rez_id"))', '    return bool(r.get("rez_id"))')),
+    ("брони колокольчика режет журнал вошедшего", "app/core/notices.py",
+     ("_hold_rows([r for r in _holds[\"rows\"] if mine(r, scope)], at)", "_hold_rows(_holds[\"rows\"], at)")),
     ("пациента вписывают в бронь под условием", "app/db/slots.py",
      (" WHERE id = ? AND {_HOLD_LIVE}", " WHERE id = ?")),
     ("пациента вписывают в бронь под условием", "app/db/slots.py",

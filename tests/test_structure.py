@@ -135,7 +135,7 @@ _GSYNC = "app/modules/doctors/gcal_sync.py"
 _PLINK_WRITER = "app/modules/schedule/plink.py"
 # Колокольчик: поводы у часов — закрытый список функций `core/notices.py`.
 _NOTICES = "app/core/notices.py"
-_CLOCK_OK = frozenset({"update_item", "license_item", "sms_item", "cant_item", "want_item", "test_item"})
+_CLOCK_OK = frozenset({"update_item", "license_item", "sms_item", "cant_item", "want_item", "hold_item", "test_item"})
 # «Vrea mai devreme»: двери «место освободилось», модуль переноса по месту и запрещённое ему у db
 _WL_ROUTES = "app/modules/schedule/routes.py"
 _WL_MODULE = "app/modules/schedule/waitlist.py"
@@ -624,6 +624,16 @@ def _hold_answer_bad(src: list) -> list[str]:
             elif "rez_id" in words and rel not in _HOLD_DB:
                 bad.append(f"{rel}:{fn.name} решает о брони сам, мимо is_hold")
     return bad if seen else [*bad, f"{_HOLD_AT}: is_hold не смотрит и source, и rez_id — якорь правила"]
+
+
+def _hold_bell_bad(by_path: dict) -> list[str]:
+    """Каждая выдача броней колокольчика прошла через `mine` вошедшего."""
+    tree = by_path.get("app/core/notices.py")
+    calls = [n for n in _walk(tree) if isinstance(n, ast.Call) and ast.unparse(n.func) == "_hold_rows"] if tree else []
+    if not calls:
+        return ["app/core/notices.py не зовёт _hold_rows — якорь правила пропал"]
+    return [f"строка {n.lineno}: _hold_rows без отбора mine(r, scope)" for n in calls
+            if "if mine(r, scope)" not in ast.unparse(n.args[0])]
 
 
 def _hold_fill_bad(by_path: dict) -> list[str]:
@@ -3384,6 +3394,8 @@ def suite(res: Result) -> None:
     res.ok("визит фише по номеру — только через book_visit", not bad, "; ".join(bad))
     bad = _hold_answer_bad(src)
     res.ok("бронь ли это, отвечает один is_hold", not bad, "; ".join(bad))
+    bad = _hold_bell_bad(by_path)
+    res.ok("брони колокольчика режет журнал вошедшего", not bad, "; ".join(bad))
     bad = _hold_fill_bad(by_path)
     res.ok("пациента вписывают в бронь под условием и мимо неё самой", not bad, "; ".join(bad))
 

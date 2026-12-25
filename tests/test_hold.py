@@ -1,6 +1,7 @@
 """Час врача без пациента: заметка стойки не ложится поверх визита, бронь часа ставится, снимается и получает пациента."""
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import os
@@ -475,6 +476,117 @@ def suite_commands(res: Result) -> None:
         note = _note(c, day, "19:00", "Pauza")
         res.check("заметка стойки — прежние ответы", (_cmd(c, note, "status", {"to": "cancelled"}, day),
                                                      _cmd(c, note, "status", {"to": "confirmed"}, day)), ("", ""))
+
+
+def _hold_items(d: dict) -> list[tuple]:
+    return [(x["title"], x["text"], x["open"], x["act"], x["tone"]) for x in d["items"] if x["id"].startswith("hold")]
+
+
+def _watch_once(notices, rows: list) -> frozenset:
+    """Один круг сторожа часов; отдаёт набор `id`, который он посчитал."""
+    async def fetch() -> list:
+        return rows
+
+    async def run() -> None:
+        notices._wake = asyncio.Event()
+        task = asyncio.create_task(notices._watch(60))
+        await asyncio.sleep(0.05)
+        task.cancel()
+
+    keep = (notices._wake, notices._told, dict(notices._holds), appdb.notice_holds, appdb._CONN)
+    try:
+        notices._holds.update(rows=[], top=None)
+        appdb.notice_holds, appdb._CONN = fetch, object()
+        asyncio.run(run())
+        return notices._told
+    finally:
+        notices._wake, notices._told, holds, appdb.notice_holds, appdb._CONN = keep
+        notices._holds.update(holds)
+
+
+def suite_bell(res: Result) -> None:
+    """Колокольчик: брони без пациента и прошедшие — по строке на вид; каждому — брони его журнала."""
+    from app.core import notices    # не вверху: рабочему процессу наборов движок нужен после своего профиля
+    with Server() as s:
+        c = Client(s.url).login()
+
+        def bell() -> dict:
+            return json.loads(c.get("/api/notices").body)["data"]
+
+        day = _d(2)
+        _note(c, day, "16:00", "Pauza")
+        d = bell()
+        res.ok("без броней ни строки, ни слова в подсказке", not _hold_items(d) and "rezervăr" not in d["empty"] + d["foot"],
+               d["empty"])
+        a = _put(s, day, "11:00")
+        when = datetime.fromisoformat(day)
+        wd = ("luni", "marți", "miercuri", "joi", "vineri", "sâmbătă", "duminică")
+        word = f"{wd[when.weekday()]} {when:%d.%m}, 11:00 · Dr. Activ Doi. "
+        go = f"/admin/all?date={day}#rezervare-{a}"
+        res.check("одна бронь", _hold_items(bell()), [
+            ("Rezervare fără pacient", word + "Completați pacientul sau eliberați ora.", go, "Deschide rezervarea", "brand")])
+        _put(s, day, "12:00", "d3")
+        res.check("две — числом, в тексте ближайшая", [(x[0], x[2]) for x in _hold_items(bell())],
+                  [("Rezervări fără pacient: 2", go)])
+        old = _d(-1)
+        p = _put(s, old, "10:00")
+        got = _hold_items(bell())
+        d = bell()
+        res.ok("с бронями подсказки их называют", all("rezervările fără pacient" in d[k] for k in ("empty", "foot")), str(d))
+        res.check("час прошёл — своя строка, в числе остальных её нет", sorted((x[0], x[2], x[4]) for x in got),
+                  sorted([("Rezervări fără pacient: 2", go, "brand"),
+                          ("Rezervare fără pacient", f"/admin/all?date={old}#rezervare-{p}", "warn")]))
+        res.ok("…и её слова", any(x[1].endswith("Ora a trecut fără pacient.") for x in got), str(got))
+        res.check("второй опрос — то же тело", bell(), bell())
+        for x, at in ((a, day), (p, old)):
+            _cmd(c, x, "status", {"to": "cancelled", "hold": True}, at)
+        res.check("освобождённые ушли, чужая осталась", [x[0] for x in _hold_items(bell())], ["Rezervare fără pacient"])
+
+    now = datetime.now(timezone.utc)
+    keep = dict(notices._holds)
+    notices._holds["top"] = None
+    try:
+        notices._holds["rows"] = [
+            {"id": i, "starts_at": now + timedelta(days=1), "duration_min": 30, "doctor": n, "doctor_id": dk, "at": now}
+            for i, (dk, n) in enumerate(notices.eng.DOCTORS.items(), 1)]
+        it = notices.hold_item(now)
+        res.check("у часов Windows — без имени, часа и врача", it, {
+            "id": f"rezervare:{now:%Y%m%dT%H%M%S}Z", "title": "Oră rezervată de pe telefon",
+            "body": "Completați pacientul în Panoul principal.", "open": "/admin"})
+        res.check("…час прошёл — часы молчат", notices.hold_item(now + timedelta(days=2)), None)
+        first = next(iter(notices.eng.DOCTORS))
+        med = _hold_items(notices.bell({"id": "m", "role": "medic", "doctor_id": first}))
+        res.check("врачу — только своя бронь", [(x[0], x[2].rsplit("-", 1)[1]) for x in med], [("Rezervare fără pacient", "1")])
+        res.check("учётке врача без привязки — ничего", _hold_items(notices.bell({"id": "x", "role": "medic"})), [])
+        desk = {"id": "r-read", "role": "receptie"}
+        two = [{**notices._holds["rows"][0], "id": 1, "at": now - timedelta(minutes=5)}, {**notices._holds["rows"][0], "id": 2}]
+        notices._holds["rows"] = two
+        late = next(x["id"] for x in notices.bell(desk)["items"] if x["id"].startswith("holds_open"))
+        appdb._READS["r-read"] = {late: now}
+        notices._holds["rows"] = two[:1]
+        res.check("прочитал позднюю, её разобрали — прежняя не новость",
+                  [x["unread"] for x in notices.bell(desk)["items"] if x["id"].startswith("holds_open")], [False])
+        notices._holds["rows"] = [{**two[0], "id": 3, "at": now + timedelta(minutes=5)}]
+        res.check("…а новая бронь — новость",
+                  [x["unread"] for x in notices.bell(desk)["items"] if x["id"].startswith("holds_open")], [True])
+        appdb._READS.pop("r-read")
+        pair = [{**two[0], "id": 4}, {**two[0], "id": 5, "at": now}]
+        heard = _watch_once(notices, pair)
+        res.check("две брони за один круг — одно уведомление", len([i for i in heard if i.startswith("rezervare:")]), 1)
+        notices._holds.update(rows=pair[:1], top=now)
+        res.check("…позднюю разобрали — часы о прежней второй раз не говорят", notices.hold_item(now), None)
+        notices._holds["top"] = None
+        res.ok("сторож часов читает брони сам, без опроса колокольчика", any(i.startswith("rezervare:") for i in heard), str(heard))
+        notices._holds["rows"] = [
+            {"id": i, "starts_at": now + timedelta(days=1), "duration_min": 30, "doctor": n, "doctor_id": dk, "at": now}
+            for i, (dk, n) in enumerate(notices.eng.DOCTORS.items(), 1)]
+        res.check("регистратуре — все", [x[0] for x in _hold_items(notices.bell({"id": "r", "role": "receptie"}))],
+                  [f"Rezervări fără pacient: {len(notices.eng.DOCTORS)}"])
+    finally:
+        notices._holds.update(keep)
+    demo = {p.name: p.read_text(encoding="utf-8") for p in (BOT.parent / "demo").glob("*.py")}
+    res.ok("засев демо сайта броней не ставит", "seed.py" in demo
+           and not [n for n, t in demo.items() if "add_hold" in t or "rez_id" in t], str(sorted(demo)))
 
 
 # ---- шаг схемы ----
