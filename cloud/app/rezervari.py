@@ -180,7 +180,7 @@ def take(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dict, 
 def answers(con: sqlite3.Connection, clinic: sqlite3.Row, body: dict, now: datetime) -> tuple[int, dict]:
     """Ответы программы вперемешку: `res` — брони, `st` — заявки пациентов."""
     items = body.get("items")
-    ours = [a for a in items if isinstance(a, dict) and "res" in a] if isinstance(items, list) else []
+    ours = [a for a in items if isinstance(a, dict) and "res" in a] if phones.ON and isinstance(items, list) else []
     if not ours:
         return plicuri.answers(con, clinic, body, now)
     if len(items) > plicuri.ANSWER_MAX or not all(

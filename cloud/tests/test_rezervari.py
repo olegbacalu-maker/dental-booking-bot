@@ -8,10 +8,10 @@ from datetime import datetime, timedelta, timezone
 from harness import CLOUD, Client, Result, Server
 
 sys.path.insert(0, str(CLOUD))
-from app import config, jobs, phones, push, rezervari  # noqa: E402
+from app import config, jobs, phones, plicuri, push, rezervari  # noqa: E402
 from test_branches import _sql  # noqa: E402
-from test_catalog import NOW, _mem, _row  # noqa: E402
-from test_cereri import CT, ENC, K1, K2, KINDS, PC1, _id, _open, _post, _prog  # noqa: E402
+from test_catalog import NOW, _mem, _row, _switched_on  # noqa: E402
+from test_cereri import CT, ENC, K1, K2, KINDS, PC1, PC2, _id, _open, _post, _prog  # noqa: E402
 from test_lock import _quiet, waits  # noqa: E402
 from test_patient import _dump  # noqa: E402
 from test_phones import b64, code_of, link, link_http, on, ready, switched, take  # noqa: E402
@@ -270,6 +270,76 @@ def _tel(c: Client, path: str, body: dict, **h) -> tuple:
     return _post(c, "/app/api/" + path, body, h)
 
 
+def _seed(s: Server, now: datetime) -> str:
+    """Очередь заявок: просроченная, под чужим ключом, уже забранная и двадцать две новых → время заявок."""
+    at = (now - 5 * DAY).strftime("%Y-%m-%dT%H:%M:%SZ")       # срок брони уже вышел бы, срок заявки — нет
+    for n in range(1, 26):
+        _sql(s, "INSERT INTO app_in(id, clinic_id, kind, kid, dev, enc, ct, at, taken_at) VALUES(?,'c1','cerere',?,?,?,?,?,?)", _id(n),
+             K2["kid"] if n == 2 else K1["kid"], _id(1), ENC, CT, (now - 15 * DAY).strftime("%Y-%m-%dT%H:%M:%SZ") if n == 1 else at, at if n == 3 else None)
+    return at
+
+
+def _talk(s: Server) -> list:
+    """Разговор программы о заявках → [(код ответа, тело как пришло)]."""
+    js = {"Content-Type": "application/json"}
+    say = lambda op, body, **h: (lambda r: (r.status, r.body))(Client(s.url)._do(f"/v1/app/{op}", json.dumps(body).encode(), {**js, **_prog(**h)}))      # noqa: E731
+    mine, far = ({"kid": k["kid"], "pk": k["pk"], "kinds": KINDS} for k in (K1, K2))
+    ask = {"kid": K1["kid"], "kinds": KINDS}
+    return [say("take", ask), say("take", ask), say("take", {**ask, "kinds": ["cerere"]}), say("take", {**ask, "kid": ""}),
+            say("answer", {"items": [{"id": _id(4), "st": "open"}, {"id": _id(5), "st": "booked"}, {"id": _id(77), "st": "closed"}]}),
+            say("answer", {"items": [{"id": _id(4), "st": "wait"}]}), say("answer", {"items": {}}), say("block", {"id": _id(6)}),
+            say("take", {**ask, "kid": K2["kid"]}), say("take", {**ask, "kid": ""}, device=PC2), say("key", far, device=PC2), say("key", mine),
+            say("key", {**far, "take_over": True}, device=PC2)]
+
+
+def _said(at: str, rez: dict) -> list:
+    """Тот же разговор, как его ведёт сервер без броней; `rez` — что сказано о бронях."""
+    text = lambda d: json.dumps(d, ensure_ascii=False, separators=(",", ":"))      # noqa: E731
+    mode = {"visible": True, "on": True}
+    item = lambda n: {"id": _id(n), "kind": "cerere", "v": 1, "kid": K1["kid"], "enc": ENC, "ct": CT, "phone": "", "at": at, "src": ""}      # noqa: E731
+    got = lambda more, *ns: (200, text({"ok": True, "more": more, "phones": [], "rez": rez, "cereri": mode, "items": [item(n) for n in ns]}))      # noqa: E731
+    no = lambda http, code, **extra: (http, text({"ok": False, "code": code, "text": plicuri.CODES[code][1], **extra}))      # noqa: E731
+    first = (3, *range(4, 23))
+    return [got(True, *range(4, 24)), got(True, 24, 25, *first[:18]), got(True, *first), got(False),
+            (200, text({"ok": True, "done": [_id(4), _id(5)], "gone": [_id(77)]})), no(400, "bad_json"), no(400, "bad_json"), (200, '{"ok":true}'),
+            no(400, "bad_key"), no(409, "key_elsewhere", cereri=mode), no(409, "key_elsewhere", cereri=mode), (200, '{"ok":true,"lost":1}'),
+            (200, '{"ok":true,"lost":21}')]
+
+
+def suite_cereri(res: Result) -> None:
+    """Заявкам пациентов брони не мешают: ответы программе — байт в байт прежние, открыты брони или нет."""
+    key = {"kid": K1["kid"], "pk": K1["pk"], "kinds": KINDS}
+    now = datetime.now(timezone.utc)
+    with _switched_on() as env, Server(env=env) as s:
+        _open(s)
+        _post(Client(s.url), "/v1/app/key", key, _prog())
+        at = _seed(s, now)
+        res.check("брони закрыты: разговор о заявках прежний", _talk(s), _said(at, {"on": False, "roles": [], "max": 0}))
+        _sql(s, "UPDATE app_in SET kid=?", K2["kid"])
+        got = _post(Client(s.url), "/v1/app/answer", {"items": [{"id": _id(9), "st": "open", "res": "ok"}]}, _prog(PC2))
+        res.check("брони закрыты: ответа на бронь сервер не знает, лишнее поле заявке не мешает", got, (200, {"ok": True, "done": [_id(9)], "gone": []}))
+    with switched() as env, Server(env=env) as s:
+        _open(s)
+        _post(Client(s.url), "/v1/app/key", key, _prog())
+        at = _seed(s, now)
+        res.check("брони открыты: иначе сказано только о бронях", _talk(s), _said(at, {"on": True, "roles": ["director", "receptie"], "max": 3}))
+    with _mem() as con, on():
+        ready(con)
+        _, phone = link(con)
+        for n in range(1, 31):
+            if n % 3:
+                con.execute("INSERT INTO app_in(id, clinic_id, kind, kid, enc, ct, at) VALUES(?,'c1','cerere',?,?,?,?)", (_id(n), K1["kid"], ENC, CT, phones.ts(NOW)))
+            else:
+                send(con, phone, n)
+        order = [[i["id"] for i in take(con)["items"] if i["kind"] == "cerere"] for _ in range(2)]
+        res.check("брони в той же очереди порядок заявок не меняют", order, [[_id(n) for n in range(1, 21) if n % 3], [_id(n) for n in (22, 23, 25, 26, 28, 29, 1, 2, 4, 5)]])
+        there = len(take(con)["phones"])
+        phones.ON = False
+        got = take(con)
+        phones.ON = True
+        res.check("закрыли после подключений: программе о телефонах ни слова, телефон цел", (there, got["phones"], got["rez"]["on"], len(take(con)["phones"])), (1, [], False, 1))
+
+
 def suite_server(res: Result) -> None:
     """Весь путь по сети двумя двойниками; что пишут GET, что видно в журнале, на `/health` и в базе; уведомление уходит."""
     stand = Stand()
@@ -401,5 +471,6 @@ SUITES = [
     ("Брони: уведомления", suite_push),
     ("Брони: чистка по часам", suite_jobs),
     ("Брони: замок записи", suite_lock),
+    ("Брони: заявки пациентов — прежние", suite_cereri),
     ("Брони: весь путь по сети", suite_server),
 ]

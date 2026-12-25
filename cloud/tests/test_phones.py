@@ -14,7 +14,7 @@ from pathlib import Path
 from harness import CLOUD, ROOT, Client, Result, Server, load_by_path
 
 sys.path.insert(0, str(CLOUD))
-from app import archive, auth, catalog, db, logmask, phones, plicuri, rezervari, tiers, views  # noqa: E402
+from app import archive, auth, catalog, db, phones, plicuri, rezervari, tiers, views  # noqa: E402
 from test_branches import DIRECTOR, _enter, _register, _sql  # noqa: E402
 from test_catalog import ENV, NOW, _clinic, _mem, _row  # noqa: E402
 from test_cereri import CT, ENC, K1, K2, KINDS, PC1, WIRE, _open, _post, _prog  # noqa: E402
@@ -521,8 +521,24 @@ def link_http(prog: Client, tel: Client, role: str = "director", h: dict | None 
 
 
 def suite_mask(res: Result) -> None:
-    lines = [f"GET {p}{SHAPE['lid']} HTTP/1.1" for p in ("/app/api/link/", "/v1/app/link/")]
-    res.check("номер попытки в журнал доступа не попадает", [SHAPE["lid"] in logmask.mask(x) for x in lines], [False, False])
+    """Настоящий журнал доступа: подключение не оставляет в нём ни номера, ни кода, ни секрета попытки; прежние метки целы."""
+    with switched() as env, Server(env=env, log_level="info") as s:
+        _open(s)
+        _sql(s, "UPDATE subscriptions SET tier='premium'")
+        prog, tel = Client(s.url), Client(s.url)
+        _post(prog, "/v1/app/key", {"kid": K1["kid"], "pk": K1["pk"], "kinds": KINDS}, _prog())
+        n = _post(prog, "/v1/app/link/new", {"kid": K1["kid"], "role": "director"}, _prog())[1]
+        t = _post(tel, "/app/api/link/start", {"code": n["code"], "touch": 5}, {"User-Agent": ANDROID})[1]
+        seen = [prog.get(f"/v1/app/link/{n['lid']}", _prog()).status, tel.get(f"/app/api/link/{t['lid']}", {"X-Link-Key": t["key"]}).status]
+        old = {"/r/": "KODKOD", "/app/api/cerere/": "z" * 22, "/v1/smsmd/dlr/": "taina-sms"}
+        for path, secret in old.items():
+            tel.get(path + secret)
+        rows = [x for x in s.log().splitlines() if "HTTP/1.1" in x]
+    lines = {p: [x for x in rows if f" {p}<" in x or f'"GET {p}<' in x] for p in ("/v1/app/link/", "/app/api/link/", *old)}
+    res.check("якорь: оба вопроса о попытке отвечены, строка каждого адреса в журнале есть", (seen, [bool(x) for x in lines.values()]), ([200, 200], [True] * 5))
+    res.check("номера попытки в журнале нет", [x for x in rows if n["lid"] in x or t["lid"] in x], [])
+    res.check("кода и секрета попытки в журнале нет", [x for x in rows if n["code"] in x or t["key"] in x], [])
+    res.check("прежние секреты закрыты, как были", [p for p, secret in old.items() if any(secret in x for x in rows)], [])
 
 
 SUITES = [
