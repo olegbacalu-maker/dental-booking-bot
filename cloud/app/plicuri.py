@@ -14,7 +14,8 @@ from . import archive, db, revoke
 
 CERERE, REZERVARE = "cerere", "rezervare"
 KINDS = (CERERE, REZERVARE)
-CT_CAP = {CERERE: 1536}         # виды, которые сервер принимает от телефонов; байт шифровки с меткой
+RASPUNS, ORE = "raspuns", "ore"         # шифрует программа, вскрывает телефон брони
+CT_CAP = {CERERE: 1536, REZERVARE: 1024, RASPUNS: 1024, ORE: 65536}     # байт шифровки с меткой
 ENC_LEN = 65
 TAG_LEN = 16
 BODY_MAX = 64 * 1024
@@ -27,6 +28,7 @@ WAIT, OPEN, BOOKED, CLOSED, UNREAD, EXPIRED = "wait", "open", "booked", "closed"
 ANSWERS = (OPEN, BOOKED, CLOSED, UNREAD)
 SHUT = (BOOKED, CLOSED, UNREAD, EXPIRED)
 WAIT_FOR, OPEN_FOR, SHUT_FOR, BLOCK_FOR = (timedelta(days=n) for n in (14, 90, 30, 90))
+REZ_FOR = timedelta(days=3)     # бронь ждёт программу и ответ — показа на телефоне
 
 STOP = "cereri"                 # строка общего крана в `offer_stops`
 KEY_MOVED = "app_key"           # строка журнала: ключ заявок сменил компьютер
@@ -126,10 +128,10 @@ def purge(con: sqlite3.Connection, now: datetime) -> int:
 # ---------- программа ----------
 
 
-def key_of(con: sqlite3.Connection, clinic_id: str, kind: str = CERERE) -> sqlite3.Row | None:
-    """Ключ, которым сейчас шифруют посылки этого вида."""
+def key_of(con: sqlite3.Connection, clinic_id: str, kind: str | None = CERERE) -> sqlite3.Row | None:
+    """Ключ, которым сейчас шифруют посылки этого вида; `kind=None` — ключ клиники, что бы программа ни понимала."""
     row = con.execute("SELECT * FROM app_keys WHERE clinic_id=?", (clinic_id,)).fetchone()
-    return row if row is not None and kind in row["kinds"].split() else None
+    return row if row is not None and (kind is None or kind in row["kinds"].split()) else None
 
 
 def stops(con: sqlite3.Connection, clinic_id: str) -> tuple[str | None, str | None]:
@@ -152,7 +154,7 @@ def set_stop(con: sqlite3.Connection, clinic_id: str | None, on: bool, who: str)
     db.audit(con, who, "cereri_stop" if on else "cereri_start", clinic_id, "" if clinic_id else "все клиники")
 
 
-def _off(clinic: sqlite3.Row) -> bool:
+def off(clinic: sqlite3.Row) -> bool:
     return archive.is_archived(clinic) or revoke.is_revoked(clinic)
 
 
@@ -172,7 +174,7 @@ def _elsewhere(cereri: dict) -> tuple[int, dict]:
 def put_key(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dict, now: datetime,
             cereri: dict) -> tuple[int, dict]:
     """Ключ клиники живёт на одном компьютере; переезд — только по `take_over`."""
-    if _off(clinic):
+    if off(clinic):
         return answer("revoked")
     kid, pk, kinds = body.get("kid"), body.get("pk"), _kinds(body.get("kinds"))
     if kinds is None or not key_ok(kid, pk):
@@ -196,7 +198,7 @@ def put_key(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dic
 def take(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dict, now: datetime,
          cereri: dict) -> tuple[int, dict]:
     """Посылки программе; пока ответа нет, посылка приходит снова. `cereri` — включён ли раздел у клиники."""
-    if _off(clinic):
+    if off(clinic):
         return answer("revoked")
     kid, kinds = body.get("kid"), _kinds(body.get("kinds"))
     if kinds is None or not (kid == "" or kid_ok(kid)):
@@ -209,10 +211,13 @@ def take(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dict, 
         return answer("bad_key")            # сервер этого ключа не знает: программа объявит его снова
     rows = []
     if kid and kinds:
-        # не прочитанная программой посылка не должна загородить собой следующие
+        # не прочитанная программой посылка не должна загородить собой следующие; но отмена не обгоняет свою бронь
         rows = con.execute(f"SELECT * FROM app_in WHERE clinic_id=? AND kind IN ({','.join('?' * len(kinds))}) AND st=? "
-                           "AND kid=? AND at>? ORDER BY taken_at IS NOT NULL, seq LIMIT ?",
-                           (cid, *kinds, WAIT, kid, _ts(now - WAIT_FOR), TAKE_MAX + 1)).fetchall()
+                           "AND kid=? AND at>CASE kind WHEN ? THEN ? ELSE ? END ORDER BY taken_at IS NOT NULL AND NOT (kind=? AND EXISTS(SELECT 1 FROM app_in n "
+                           "WHERE n.phone_id=app_in.phone_id AND n.kind=app_in.kind AND n.st=app_in.st AND n.taken_at IS NULL "
+                           "AND n.seq>app_in.seq)), seq LIMIT ?",
+                           (cid, *kinds, WAIT, kid, REZERVARE, _ts(now - REZ_FOR), _ts(now - WAIT_FOR), REZERVARE,
+                            TAKE_MAX + 1)).fetchall()
     more, rows = len(rows) > TAKE_MAX, rows[:TAKE_MAX]
     fresh = [(_ts(now), r["seq"]) for r in rows if r["taken_at"] is None]
     if fresh:
