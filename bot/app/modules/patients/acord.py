@@ -6,7 +6,7 @@ from datetime import datetime
 from urllib.parse import quote
 
 from ... import engine as eng
-from ...core import sms_loop, theme
+from ...core import cereri, sms_loop, theme
 from ...core.layout import _ic, dmy
 
 _CSS = """
@@ -76,10 +76,7 @@ _T = {
         "h_store": "3. Unde se păstrează și cui se pot transmite",
         "store": ("Fișele electronice se păstrează <b>local, pe calculatorul "
                   "clinicii</b> (programul DentPilot) și nu sunt transmise "
-                  "dezvoltatorului programului. Dacă ați trimis o cerere din "
-                  "aplicația DentPilot, ea a ajuns la clinică criptată: serverul "
-                  "dezvoltatorului nu poate citi cererile stocate. "
-                  "Datele pot fi transmise doar "
+                  "dezvoltatorului programului. {cerere}Datele pot fi transmise doar "
                   "instituțiilor abilitate, la cererea legală a acestora, sau "
                   "altei instituții medicale, la solicitarea dvs. Documentația "
                   "medicală se păstrează pe durata prevăzută de legislație."),
@@ -136,10 +133,7 @@ _T = {
         "h_store": "3. Где хранятся и кому могут быть переданы",
         "store": ("Электронные карты хранятся <b>локально, на компьютере "
                   "клиники</b> (программа DentPilot) и не передаются "
-                  "разработчику программы. Если вы отправили заявку из приложения "
-                  "DentPilot, она пришла в клинику зашифрованной: сервер "
-                  "разработчика не может прочитать сохранённые заявки. "
-                  "Данные могут быть переданы только "
+                  "разработчику программы. {cerere}Данные могут быть переданы только "
                   "уполномоченным органам по их законному запросу либо другому "
                   "медицинскому учреждению по вашей просьбе. Медицинская "
                   "документация хранится в течение срока, установленного "
@@ -202,10 +196,7 @@ _T_SMS = {
                   "doar un cod aleatoriu, ziua și ora locului și răspunsul, fără nume "
                   "și fără numărul de telefon, și le șterge la 3 zile după ora "
                   "locului; programarea se mută pe acel loc numai dacă îl cereți prin "
-                  "link. "
-                  "Dacă ați trimis o cerere din aplicația DentPilot, ea a ajuns la "
-                  "clinică criptată: serverul dezvoltatorului nu poate citi "
-                  "cererile stocate. "
+                  "link. {cerere}"
                   "Datele pot fi transmise "
                   "doar instituțiilor abilitate, la cererea legală a acestora, sau "
                   "altei instituții medicale, la solicitarea dvs. Documentația "
@@ -233,10 +224,7 @@ _T_SMS = {
                   "который хранит только случайный код, день и час места и ответ, "
                   "без имени и номера телефона, и удаляет их через 3 дня после "
                   "времени места; запись переносится на это место, только если вы "
-                  "попросите его по ссылке. "
-                  "Если вы отправили заявку из приложения DentPilot, она пришла в "
-                  "клинику зашифрованной: сервер разработчика не может прочитать "
-                  "сохранённые заявки. "
+                  "попросите его по ссылке. {cerere}"
                   "Данные могут быть переданы только "
                   "уполномоченным органам по их законному запросу либо другому "
                   "медицинскому учреждению по вашей просьбе. Медицинская "
@@ -245,13 +233,24 @@ _T_SMS = {
     },
 }
 
+# место в `store` — {cerere}: без раздела заявок лист об их приложении молчит
+_T_CERERE = {
+    "ro": ("Dacă ați trimis o cerere din aplicația DentPilot, ea a ajuns la "
+           "clinică criptată: serverul dezvoltatorului nu poate citi "
+           "cererile stocate. "),
+    "ru": ("Если вы отправили заявку из приложения DentPilot, она пришла в "
+           "клинику зашифрованной: сервер разработчика не может прочитать "
+           "сохранённые заявки. "),
+}
+
 
 def texts(lang: str) -> dict:
-    """Словарь листа по состоянию SMS-пакета — одно место на страницу и проверки."""
+    """Словарь листа по состоянию SMS-пакета и раздела заявок — одно место на страницу и проверки."""
     lang = lang if lang in LANGS else "ro"
     t = dict(_T[lang])
     if sms_loop.active():
         t.update(_T_SMS[lang])
+    t["store"] = t["store"].replace("{cerere}", _T_CERERE[lang] if cereri.shown() else "")
     return t
 
 

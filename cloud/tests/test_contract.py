@@ -825,7 +825,10 @@ def suite_app_cereri(res: Result) -> None:
     sheet = " ".join(re.sub(r'"\s*\n\s*"', "", (ROOT / "bot" / "app" / "modules" / "patients" / "acord.py")
                             .read_text(encoding="utf-8")).split())
     res.check("документы заявок: лист на стойке — с модулем SMS и без него, на двух языках",
-              (sheet.count("ea a ajuns la clinică criptată"), sheet.count("она пришла в клинику зашифрованной")), (2, 2))
+              (sheet.count("ea a ajuns la clinică criptată"), sheet.count("она пришла в клинику зашифрованной"),
+               sheet.count("{cerere}Datele pot fi transmise"), sheet.count("{cerere}Данные могут быть переданы")), (1, 1, 2, 2))
+    res.ok("документы заявок: лист на стойке говорит о них, только когда раздел у клиники есть",
+           '.replace("{cerere}", _T_CERERE[lang] if cereri.shown() else "")' in sheet)
     res.ok("документы заявок: политика не ссылается на новые разделы условий",
            not re.search(r"secțiun(?:ea|ile) 2[1-9]", d["политика"]))
 
