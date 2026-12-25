@@ -325,26 +325,30 @@ cea a serverului furnizorului.</p>
   link (în DentPilot Premium, iar în DentPilot Plus — numai dacă clinica
   pornește linkul); la fiecare vizită nouă a pacientului care a ales să
   păstreze vizitele pe telefon; la mutarea vizitei — ora nouă, la anularea ei —
-  închiderea codului; când pacientul deschide pagina sau răspunde</td>
+  închiderea codului; când pacientul deschide pagina, răspunde sau renunță la
+  păstrarea vizitelor. Clinica poate opri pagina, în orice variantă, cu o bifă din setările programului:
+  vizite noi nu se mai trimit</td>
   <td>din program, pentru fiecare vizită — limba paginii, începutul vizitei
   (ziua și ora, care sunt și termenul codului), denumirea și telefonul
   clinicii, dacă pagina arată butoanele de răspuns și „Cum ajung” și, dacă
   pacientul păstrează vizitele, numărul aleatoriu al telefonului lui;
   identitatea tehnică. Cererea nu conține numele pacientului, numărul lui de
   telefon, medicul sau serviciul. De pe telefonul pacientului — alegerea de a
-  păstra vizitele și, numai în DentPilot Premium, din ajunul vizitei, răspunsul
+  păstra vizitele și, numai în DentPilot Premium, din ajunul vizitei sau odată cu memento-ul SMS, dacă acesta a plecat mai devreme, răspunsul
   „Vin” sau „Nu pot veni”, iar în ziua vizitei, până la ora ei, și „Întârzii”
   (10, 20 sau 30 de minute). Pagina arată ziua și ora vizitei, denumirea și
   telefonul clinicii și, dacă clinica alege, adresa și indicațiile de acces din
   fișa ei; după mutare arată ora nouă, iar răspunsul dat pentru ora veche nu
   mai este valabil. Vizitele păstrate stau în memoria browserului acelui
-  telefon, numai dacă pacientul a ales singur acest lucru</td>
+  telefon, numai dacă pacientul a ales singur acest lucru; o vizită trecută se
+  mai vede acolo 3 zile după începutul ei</td>
   <td>codul, limba, începutul vizitei, denumirea și telefonul clinicii,
   răspunsul, cu minutele întârzierii, și momentul lui; ele se șterg la 3 zile
   după începutul vizitei. Dacă pacientul păstrează vizitele — și numărul
   aleatoriu al telefonului, care leagă între ele codurile vizitelor lui, fără
   a spune al cui este; numărul se șterge după 180 de zile în care nu a avut
-  nicio vizită. Aceste date nu sunt criptate: serverul le poate citi. În
+  nicio vizită sau imediat, când pacientul renunță la păstrare cu butonul de pe
+  pagină. Aceste date nu sunt criptate: serverul le poate citi. În
   jurnalul tehnic și în memoria serverului — adresa IP, ca la pagina de
   răspuns. Programul preia răspunsul și numărul telefonului și arată răspunsul
   în fereastra vizitei („Confirmat · pacient”, „Nu poate veni · pacient”,
@@ -771,7 +775,7 @@ precum și denumirea și telefonul clinicii arătate pe pagină; dacă versiunea
 are, pentru pagina „Vizitele mele” — aceleași date, în toate variantele
 programului, cu minutele de la „Întârzii”, și numărul aleatoriu al telefonului
 pe care pacientul a ales să păstreze vizitele, până trec 180 de zile fără
-nicio vizită; pentru locurile eliberate — codurile, limba, ziua și ora locului,
+nicio vizită sau până când pacientul renunță la păstrare; pentru locurile eliberate — codurile, limba, ziua și ora locului,
 răspunsurile și momentul lor și rezultatul („mutat” sau „ocupat”), până la 3
 zile după ora locului, și indicația dacă furnizorul a oprit temporar
 SMS-urile despre locuri sau mutarea automată; numerele lunare ale

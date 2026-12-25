@@ -326,19 +326,26 @@ cererea trimisă din aplicație și înscrisă de clinică, prin codul QR al viz
 pe care recepția îl arată pacientului pe ecran, sau prin linkul din SMS.
 Butoanele „Vin” și „Nu pot veni” și, în ziua vizitei, până la ora ei,
 „Întârzii” (10, 20 sau 30 de minute) există numai în DentPilot Premium și apar
-din ajunul vizitei; în celelalte variante pacientul vede vizita și sună la
+din ajunul vizitei sau odată cu memento-ul SMS, dacă acesta a plecat mai devreme; în celelalte
+variante pacientul vede vizita și sună la
 clinică. După mutarea vizitei pagina arată ora nouă, iar răspunsul dat pentru
 ora veche nu mai este valabil. Vizitele se păstrează în memoria telefonului
 numai dacă pacientul alege singur acest lucru; atunci serverul păstrează și un
 număr aleatoriu al telefonului, care leagă între ele codurile vizitelor
 păstrate, iar programul ține acest număr la pacient și trimite prin el
-vizitele următoare. Începutul vizitei (ziua și ora), răspunsul și minutele
+vizitele următoare. O vizită trecută se mai vede pe telefon 3 zile după începutul
+ei. Pacientul poate renunța oricând la păstrare, cu un buton de pe pagină: vizitele
+dispar din telefon, iar numărul se șterge imediat de pe server.
+Începutul vizitei (ziua și ora), răspunsul și minutele
 întârzierii nu sunt criptate: serverul le poate citi. Prin această pagină
 furnizorul nu primește numele pacientului, numărul lui de telefon, medicul sau
 serviciul.
 Codul, începutul vizitei și răspunsul se șterg de pe server la 3 zile după
 începutul vizitei, iar numărul aleatoriu al telefonului — după 180 de zile în
-care nu a avut nicio vizită. Și pentru aceste date furnizorul este persoană
+care nu a avut nicio vizită sau imediat, dacă pacientul renunță la păstrare.
+Clinica poate opri oricând pagina, în orice variantă a programului, cu o bifă din setările programului;
+programul nu mai trimite atunci vizite spre ea, iar datele deja trimise se
+șterg la termenele de mai sus. Și pentru aceste date furnizorul este persoană
 împuternicită a clinicii (Anexa 3).</p>
 <p class="cl"><b class="n">5.10.</b> <b>Locurile eliberate.</b> Dacă
 clinica, în DentPilot Premium, pornește din program SMS-urile despre

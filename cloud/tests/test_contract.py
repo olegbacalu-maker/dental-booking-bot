@@ -887,8 +887,10 @@ def suite_app_pagina(res: Result) -> None:
                                 r"не зашифрованы, и сервер прочесть их может", t)], [])
     res.check("документы, «Vizitele mele»: «сервер не может прочитать» к визитам не применено",
               [k for k, t in parts.items() if re.search(r"serverul (?:lui )?nu (?:le |îl )?poate citi|сервер не может прочитать", t)], [])
-    res.check("документы, «Vizitele mele»: отвечать — только Premium, с кануна визита",
-              [k for k, t in parts.items() if "Premium" not in t or not re.search(r"din ajunul vizitei|накануне визита", t)], [])
+    res.check("документы, «Vizitele mele»: отвечать — только Premium, с кануна визита или вместе с более ранним SMS",
+              [k for k, t in parts.items() if "Premium" not in t or not re.search(
+                  r"din ajunul vizitei sau odată cu memento-ul SMS, dacă acesta a plecat mai devreme|"
+                  r"накануне визита или вместе с SMS-напоминанием, если оно пришло раньше", t)], [])
     res.check("документы, «Vizitele mele»: видеть визиты — во всех вариантах",
               [k for k in ("договор", "Anexa 2", "условия", "декларация") if "toate variantele" not in parts[k]]
               + [k for k in ("DPA",) if "„Vizitele mele”, în toate variantele programului" not in d[k]], [])
@@ -900,6 +902,17 @@ def suite_app_pagina(res: Result) -> None:
               [k for k, t in terms.items() if f"la {days} zile după începutul vizitei" not in t or "180 de zile" not in t]
               + ([] if f"через {days} дня после начала визита" in parts["политика RU"] and "180 дней" in parts["политика RU"]
                  else ["политика RU"]), [])
+    res.check("документы, «Vizitele mele»: прошедший визит виден в телефоне LINK_KEEP_DAYS, как код",
+              [k for k, t in {**parts, "informare-pacienti": d["informare-pacienti"]}.items() if not re.search(
+                  rf"mai (?:vede|văd)(?: pe telefon| acolo)? {days} zile după începutul|виден ещё {days} дня после его начала", t)], [])
+    res.check("документы, «Vizitele mele»: отказ от хранения — кнопкой на странице, номер стирается сразу",
+              [k for k, t in {**parts, "informare-pacienti": d["informare-pacienti"]}.items() if not re.search(
+                  r"(?:buton(?:ul)? de pe pagină.{0,70}imediat de pe server|imediat,.{0,60}butonul de pe pagină)|"
+                  r"кнопкой на странице: .{0,60}сразу удалится с сервера", t)]
+              + [k for k in ("DPA", "registru-prelucrare") if "sau până când pacientul renunță la păstrare" not in d[k]], [])
+    res.check("документы, «Vizitele mele»: клиника любого варианта выключает страницу галочкой в программе",
+              [k for k in SIX if "cu o bifă din setările programului" not in d[k]]
+              + ([] if "отключить страницу галочкой в настройках программы" in parts["политика RU"] else ["политика RU"]), [])
     moved = {k: parts[k] for k in ("договор", "Anexa 2", "условия", "политика", "политика RU")}
     res.check("документы, «Vizitele mele»: после переноса — новый час, прежний ответ не действует",
               [k for k, t in moved.items() if not re.search(r"ora nouă, iar răspunsul dat pentru ora veche nu mai este valabil|"

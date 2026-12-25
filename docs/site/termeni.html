@@ -650,7 +650,7 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     din SMS. Linkul din SMS există în DentPilot™ Premium, iar în DentPilot™
     Plus — numai dacă clinica îl pornește; și acolo memento-ul are 2 segmente
     (punctul 2). Butoanele de răspuns există numai în DentPilot™ Premium și
-    apar din ajunul vizitei, ca memento-ul trimis cu o zi înainte (secțiunea
+    apar din ajunul vizitei sau odată cu memento-ul SMS, dacă acesta a plecat mai devreme (secțiunea
     16, punctul 4); în celelalte variante pacientul sună la clinică. În ziua
     vizitei, până la ora ei, pacientul poate apăsa și „Întârzii” (10, 20 sau 30
     de minute); aceasta nu prelungește vizita și nu garantează că pacientul va
@@ -658,17 +658,23 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     „Nu poate veni · pacient” sau „Întârzie ~20 min”. După mutarea vizitei
     pagina arată ora nouă, iar răspunsul dat pentru ora veche nu mai este
     valabil; pacientul vede schimbarea numai când deschide pagina, de aceea
-    despre mutare îl anunță clinica.</li>
+    despre mutare îl anunță clinica. Clinica poate opri pagina oricând, în orice
+    variantă, cu o bifă din setările programului; vizite noi nu se mai trimit
+    atunci, iar datele deja trimise se șterg la termenele de la punctul 8.</li>
     <li><b>Vizitele păstrate pe telefon</b> (dacă versiunea instalată a programului o are). Pagina
     păstrează vizitele în memoria browserului numai dacă pacientul alege singur
     acest lucru. Atunci serverul furnizorului păstrează și un număr aleatoriu
     al telefonului, care leagă între ele codurile vizitelor lui, iar programul
-    ține acest număr la pacient și trimite prin el vizitele următoare. Începutul
+    ține acest număr la pacient și trimite prin el vizitele următoare. O vizită
+    trecută se mai vede pe telefon 3 zile după începutul ei. Pacientul poate
+    renunța oricând la păstrare: cu butonul de pe pagină vizitele dispar din
+    telefon, iar numărul se șterge imediat de pe server; dacă șterge numai datele
+    paginii din browser, numărul rămâne pe server până la termenul de mai jos. Începutul
     vizitei (ziua și ora), răspunsul și minutele întârzierii nu sunt criptate:
     serverul le poate citi; numele pacientului, medicul și serviciul nu ajung
     pe server. Codul, începutul vizitei și răspunsul se șterg de pe server la 3
     zile după începutul vizitei, iar numărul aleatoriu — după 180 de zile în
-    care nu a avut nicio vizită. Cine folosește același telefon poate vedea
+    care nu a avut nicio vizită sau imediat, cu butonul de mai sus. Cine folosește același telefon poate vedea
     vizitele păstrate pe el. La ieșirea din DentPilot™ Premium vizitele rămân
     pe pagină, iar butoanele de răspuns dispar la sfârșitul perioadei în curs.
     Punctul 5 se aplică și acestor date.</li>

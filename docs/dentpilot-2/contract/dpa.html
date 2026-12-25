@@ -36,7 +36,7 @@ li{margin:0 0 4px}
   .wrap{max-width:none;padding:0}
   h1{font-size:15pt}
   h2{font-size:11.5pt;margin-top:12pt;page-break-after:avoid}
-  .sign{page-break-inside:avoid}
+  .sign,.end{page-break-inside:avoid}
 }
 </style>
 </head>
@@ -171,11 +171,13 @@ l-a eliberat, iar ora la care pacientul este programat acum nu ajunge pe
 server. Legătura dintre cod și vizită există numai în programul
 clinicii. Pagina „Vizitele mele”, dacă versiunea instalată a programului o are, arată și
 ziua și ora vizitei și, dacă clinica alege, adresa clinicii; numai în
-DentPilot Premium pacientul poate răspunde pe ea, din ajunul vizitei, iar în
+DentPilot Premium pacientul poate răspunde pe ea, din ajunul vizitei sau odată cu memento-ul SMS, dacă acesta a plecat mai devreme, iar în
 ziua vizitei poate anunța că întârzie (10, 20 sau 30 de minute). Dacă
 pacientul alege singur să păstreze vizitele pe telefon, serverul primește și
 un număr aleatoriu al telefonului, care leagă între ele codurile vizitelor
-lui, fără a spune al cui este; programul ține acest număr la pacient. Dacă
+lui, fără a spune al cui este; programul ține acest număr la pacient. O vizită trecută se mai vede pe telefon
+3 zile după începutul ei. Pacientul poate renunța oricând la păstrare, cu un buton
+de pe pagină, iar numărul se șterge imediat de pe server. Dacă
 versiunea instalată a programului o are și clinica pornește ora aleasă de
 pacient, serverul primește și cel mult trei ore libere, fără medic, și
 păstrează ora aleasă, momentul alegerii și rezultatul; la linkul din
@@ -243,7 +245,8 @@ mutarea automată pentru acest caz. Pentru pagina „Vizitele mele”, dacă
 versiunea instalată a programului o are, instrucțiunea este înscrierea unei
 cereri trimise din aplicație, afișarea pentru pacient a codului QR al vizitei
 sau pornirea linkului în memento; vizitele următoare se trimit numai pentru
-pacientul care a ales să le păstreze pe telefon. Pentru cererile de programare
+pacientul care a ales să le păstreze pe telefon, iar clinica poate opri pagina
+oricând, în orice variantă, cu o bifă din setările programului. Pentru cererile de programare
 instrucțiunea
 este „Primiți cereri de programare”, pornită în contul clinicii. Pentru
 rezervările de pe telefon și orele ocupate, dacă versiunea instalată a
@@ -267,7 +270,7 @@ trimitere, până la 3 zile după expirarea lui, după care serverul le șterge 
 instalată a programului o are: codul, începutul vizitei și răspunsul de pe
 pagina „Vizitele mele” — tot până la 3 zile după începutul vizitei, iar
 numărul aleatoriu al telefonului pe care pacientul păstrează vizitele — până
-trec 180 de zile fără nicio vizită; cererea criptată — până când programul confirmă că a preluat-o, cel mult 14
+trec 180 de zile fără nicio vizită sau până când pacientul renunță la păstrare; cererea criptată — până când programul confirmă că a preluat-o, cel mult 14
 zile, iar datele necriptate și starea ei — 30 de zile după închidere, iar ale
 unei cereri rămase deschise — cel mult 90 de zile de la primire; numărul
 aleatoriu al dispozitivului de pe care clinica a marcat o cerere ca falsă — 90
@@ -336,7 +339,8 @@ ei. La oprirea răspunsului prin link ori a SMS-urilor despre locurile
 eliberate sau la ieșirea din DentPilot Premium nu se mai emit coduri noi, iar cele existente se șterg la termenul de la
 clauza 3.2; dacă versiunea instalată a programului o are, pagina „Vizitele
 mele” arată în continuare vizitele, în toate variantele programului, fără
-butoanele de răspuns. La oprirea cererilor
+butoanele de răspuns, iar dacă clinica oprește chiar pagina, vizite noi nu se
+mai trimit și datele deja trimise se șterg la termenul de la clauza 3.2. La oprirea cererilor
 de programare nu se mai primesc cereri noi, iar cele deja trimise ajung în
 program sau se șterg la termen. La deconectarea unui telefon (dacă versiunea
 instalată a programului o are) se șterg cheia lui, rezervările fără răspuns,
@@ -422,6 +426,7 @@ permise de lege.</p>
 contradicție cu contractul, prevalează prezentul acord; secțiunea 16 din
 Termeni și condiții rămâne aplicabilă în tot ce nu este reglementat
 aici.</p>
+<div class="end">
 <p class="cl"><b class="n">7.3.</b> Acordul se încheie odată cu contractul
 (prin acceptarea Termenilor și condițiilor), pe durata lui, și este guvernat
 de legislația Republicii Moldova. Textul este semnat în prealabil de furnizor
@@ -442,6 +447,7 @@ anunță ca la clauza 10.2 din contract.</p>
     <p>Clinica (operator): identificată în actul de acceptare din contul
     clinicii; semnătura ei este opțională.</p>
   </div>
+</div>
 </div>
 
 </div>
