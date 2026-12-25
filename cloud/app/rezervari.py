@@ -134,7 +134,8 @@ def view(con: sqlite3.Connection, secret: str, pid: str, have: int, now: datetim
         "push": bool(row["endpoint"]),
         "ore": ({"seq": snap["seq"], "ok_at": snap["ok_at"],
                  **({"enc": snap["enc"], "ct": snap["ct"]} if snap["seq"] != have else {})} if snap is not None else None),
-        "items": [{"id": r["id"], "st": st, "at": r["at"], **({"enc": r["a_enc"], "ct": r["a_ct"]} if st == ANSWERED else {})}
+        "items": [{"id": r["id"], "st": st, "at": r["at"], **({"enc": r["a_enc"], "ct": r["a_ct"]} if st == ANSWERED else {}),
+                   **({"taken": True} if st == LATE and r["taken_at"] else {})}
                   for r, st in items]}
     return 200, out
 

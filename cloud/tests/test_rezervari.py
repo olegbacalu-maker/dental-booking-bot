@@ -188,6 +188,8 @@ def suite_terms(res: Result) -> None:
                 return states(con, s, now)
             res.check(f"{when}: до трёх дней", at(3 * DAY - TICK), {_id(1): "taken", _id(2): "answered", _id(3): "wait"})
             res.check(f"{when}: ровно три дня", (at(3 * DAY), ids(take(con, NOW + 3 * DAY))), ({_id(1): "late", _id(2): "answered", _id(3): "late"}, []))
+            res.check(f"{when}: срок вышел — телефон знает, какую программа забирала",
+                      {i["id"]: i.get("taken", False) for i in view(con, s, NOW + 3 * DAY)["cur"]["items"]}, {_id(1): True, _id(2): False, _id(3): False})
             res.check(f"{when}: ответ показан три дня", [_id(2) in at(4 * DAY - TICK), _id(2) in at(4 * DAY)], [True, False])
             res.check(f"{when}: опоздавший ответ о забранной нужен, о незабранной быть не может",
                       (answer(con, 1, now=NOW + 4 * DAY)["done"], answer(con, 3, now=NOW + 4 * DAY)["gone"]), ([_id(1)], [_id(3)]))

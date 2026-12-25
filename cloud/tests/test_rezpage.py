@@ -63,6 +63,10 @@ def suite_home(res: Result) -> None:
         go = lambda cl: ((r := cl.get("/app")).status, r.location)      # noqa: E731
         res.check("/app: чужой — экран пациента, телефон брони — день врача, кабинет — кабинет",
                   (go(anon), go(tel), go(c)), ((200, ""), (303, rez_page.REZERVARE), (303, "/cont")))
+        foot = anon.get("/app").body.split("<div class='staff'>")[1].split("</div>")[0]
+        res.check("/app: код с компьютера — вторая мелкая строка под входом клиники", [(w in foot, foot.count("<p>")) for w in (
+            f"href='{rez_page.LEAGA}'", "Am un cod de la calculatorul clinicii", "У меня есть код с компьютера клиники")], [(True, 2)] * 3)
+        res.check("строка кода ничего на экране не сдвинула", anon.get("/app").body.replace(foot, foot.split("</p>")[0] + "</p>"), catalog_page.welcome())
         tel.jar.set_cookie(next(k for k in c.jar if k.name == auth.ACCOUNT_COOKIE))
         res.check("кабинет и телефон брони вместе — кабинет", go(tel), (303, "/cont"))
         page = tel.get("/cont").body
@@ -154,7 +158,7 @@ const DAY = [[96, 216], [120, 132]];
 const ore = (over = {}) => ({ v: 1, seq: 1, at: iso(), zi0: zi(0), clin: "x", tel: "+373 22 00 00 00", med: [["d1", "Dr. Unu"], ["d2", "Dr. Doi"]], z: [Array(14).fill(DAY), Array(14).fill(0)], ale: [], ...over });
 const pin = (id, clinic, k = "K1") => ({ id, clinic, name: "Clinica " + clinic, kid: "kid" + k, pk: k, pair: { pk: "P", sk: 1 } });
 let srv;
-const reset = () => { srv = { rows: [{ id: "t1", clinic: "c1", name: "Clinica c1", role: "director", kid: "kidK1", why: "", new: 0 }], snap: { t1: ore() }, from: "K1", items: [], sent: [], calls: [], seen: 0, seenAt: () => iso(), refuse: "" }; net = "ok"; off = 0; };
+const reset = () => { off = 0; srv = { rows: [{ id: "t1", clinic: "c1", name: "Clinica c1", role: "director", kid: "kidK1", why: "", new: 0 }], snap: { t1: ore() }, from: "K1", items: [], sent: [], calls: [], seen: 0, seenAt: () => iso(), refuse: "" }; net = "ok"; };
 const reply = (status, body) => ({ status, json: async () => body });
 globalThis.fetch = async (url, o) => {
   const u = new URL(url, "http://x"), b = o.body ? JSON.parse(o.body) : null;
@@ -235,6 +239,9 @@ off = 60000; await tick(); const lost = [h2() === W.T64]; await press("repeta");
 out["не дошла — сказано, повтор прежним ящиком"] = [lost, JSON.stringify({ kid: srv.sent[0].kid, enc: srv.sent[0].enc, ct: srv.sent[0].ct }) === box, srv.sent.length];
 reset(); await open([pin("t1", "c1")]); document.getElementById("z-9").fire("click"); await idle(); net = "after"; await press("rezerva"); net = "ok"; srv.items = [];
 off = 4 * 864e5; await tick(); out["ответ на сервере уже стёрт"] = [Object.values(store.dump.rez)[0].st, has(W.T61d), !!document.getElementById("repeta")];
+reset(); await open([pin("t1", "c1")]); document.getElementById("z-9").fire("click"); await idle(); await press("rezerva"); Object.assign(srv.items[0], { st: "late", taken: true }); srv.calls = [];
+await tick(); const mute = [Object.values(store.dump.rez)[0].st, has("Nu s-a rezervat nimic"), srv.calls.includes("/app/api/rez/seen")]; answer(srv.items[0].id, { cod: "booked" }); await tick();
+out["забрана и без ответа: неизвестно, поздний ответ верен"] = [...mute, h2() === W.T39];
 reset(); await open([pin("t1", "c1")]); navigator.onLine = false; await press("rezerva"); navigator.onLine = true;
 out["без сети"] = [h2() === W.T64, has(W.T65), srv.sent.length];
 const two = [document.getElementById("repeta"), document.getElementById("repeta")]; await Promise.all(two.map((b) => b.fire("click"))); await idle();
@@ -295,6 +302,7 @@ _WANT = {
     "забронировано": [True, True, True, True],
     "обрыв: повтор той же посылкой": [[True, False, False], 1, True, True],
     "неизвестная держит вторую": [True, 0, 1],
+    "забрана и без ответа: неизвестно, поздний ответ верен": ["lost", False, False, True],
     "ответ на сервере уже стёрт": ["lost", True, False],
     "не дошла — сказано, повтор прежним ящиком": [[True], True, 1],
     "без сети": [True, True, 0],

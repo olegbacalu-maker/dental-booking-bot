@@ -188,7 +188,8 @@ async function hours(ore) {
 async function answers(items) {
   const p = pin(), shown = [];
   const open = (i) => seal.openRaspuns({ me: p.pair, from: p.pk, clinic: p.clinic, phone: p.id, id: i.id, enc: i.enc, ct: i.ct }).catch(() => null);
-  const settled = (i) => ["answered", "dropped", "late"].includes(i.st);
+  // забранная без ответа могла встать в журнал: это не исход, и поздний ответ на неё ещё возможен
+  const settled = (i) => ["answered", "dropped", "late"].includes(i.st) && !i.taken;
   for (const r of mine()) {
     const i = items.find((x) => x.id === r.id), c = r.cancel?.id && items.find((x) => x.id === r.cancel.id);
     let next = r;
@@ -196,7 +197,8 @@ async function answers(items) {
       if (i.st === "answered") {
         const body = await open(i);
         next = { ...(body ? heard(r, body) : { ...r, st: "lost", box: null }), nou: true };
-      } else if (i.st === "late" || i.st === "dropped") next = { ...r, st: i.st, box: null, nou: r.st !== i.st };
+      } else if (i.taken) next = r.st === "lost" ? r : { ...r, st: "lost", box: null, nou: true };
+      else if (i.st === "late" || i.st === "dropped") next = { ...r, st: i.st, box: null, nou: r.st !== i.st };
       else next = { ...r, st: "wait", taken: r.taken || i.st === "taken", ...(ended(r) ? { dead: true } : {}) };
     } else if (!i && r.st === "unsure" && Date.now() - r.tried > LANDED) {
       // ответ сервер хранит три дня: позже пустое место уже не значит «не дошло»
