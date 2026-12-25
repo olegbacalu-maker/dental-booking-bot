@@ -156,6 +156,12 @@ def _tel(con: sqlite3.Connection, clinic_id: str) -> str:
 # ---------- программа ----------
 
 
+def _elsewhere(con: sqlite3.Connection, clinic: sqlite3.Row, data: dict, now: datetime) -> None:
+    """Отказ новому компьютеру говорит и о бронях: иначе у клиники без видимых заявок негде нажать «перенести»."""
+    if phones.ON and data.get("code") == "key_elsewhere":
+        data["rez"] = phones.mode(con, clinic, now)
+
+
 def put_key(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dict, now: datetime, cereri: dict) -> tuple[int, dict]:
     """`plicuri.put_key`; с новым ключом телефоны прежнего ждут подключения заново, их посылки никто не прочтёт."""
     got = plicuri.put_key(con, clinic, device, body, now, cereri)
@@ -164,6 +170,7 @@ def put_key(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dic
         for r in con.execute("SELECT * FROM app_in WHERE clinic_id=? AND kind=? AND st=? AND kid<>?",
                              (clinic["id"], plicuri.REZERVARE, WAIT, body["kid"])).fetchall():
             _late(con, r, now)
+    _elsewhere(con, clinic, got[1], now)
     return got
 
 
@@ -174,6 +181,7 @@ def take(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dict, 
         key = plicuri.key_of(con, clinic["id"], None)
         data["rez"] = phones.mode(con, clinic, now)
         data["phones"] = phones.listed(con, clinic["id"], key["kid"], now) if key is not None else []
+    _elsewhere(con, clinic, data, now)
     return status, data
 
 

@@ -296,13 +296,14 @@ def _said(at: str, rez: dict) -> list:
     """Тот же разговор, как его ведёт сервер без броней; `rez` — что сказано о бронях."""
     text = lambda d: json.dumps(d, ensure_ascii=False, separators=(",", ":"))      # noqa: E731
     mode = {"visible": True, "on": True}
+    away = {"cereri": mode, **({"rez": rez} if rez["on"] else {})}
     item = lambda n: {"id": _id(n), "kind": "cerere", "v": 1, "kid": K1["kid"], "enc": ENC, "ct": CT, "phone": "", "at": at, "src": ""}      # noqa: E731
     got = lambda more, *ns: (200, text({"ok": True, "more": more, "phones": [], "rez": rez, "cereri": mode, "items": [item(n) for n in ns]}))      # noqa: E731
     no = lambda http, code, **extra: (http, text({"ok": False, "code": code, "text": plicuri.CODES[code][1], **extra}))      # noqa: E731
     first = (3, *range(4, 23))
     return [got(True, *range(4, 24)), got(True, 24, 25, *first[:18]), got(True, *first), got(False),
             (200, text({"ok": True, "done": [_id(4), _id(5)], "gone": [_id(77)]})), no(400, "bad_json"), no(400, "bad_json"), (200, '{"ok":true}'),
-            no(400, "bad_key"), no(409, "key_elsewhere", cereri=mode), no(409, "key_elsewhere", cereri=mode), (200, '{"ok":true,"lost":1}'),
+            no(400, "bad_key"), no(409, "key_elsewhere", **away), no(409, "key_elsewhere", **away), (200, '{"ok":true,"lost":1}'),
             (200, '{"ok":true,"lost":21}')]
 
 
@@ -323,6 +324,13 @@ def suite_cereri(res: Result) -> None:
         _post(Client(s.url), "/v1/app/key", key, _prog())
         at = _seed(s, now)
         res.check("брони открыты: иначе сказано только о бронях", _talk(s), _said(at, {"on": True, "roles": ["director", "receptie"], "max": 3}))
+    with _mem() as con, on(cereri=False):
+        ready(con, tier="basic")
+        far = {"kid": K2["kid"], "pk": K2["pk"], "kinds": KINDS}
+        ask = lambda: [f(con, _row(con), PC2, far, NOW, {})[1].get("rez") for f in (rezervari.take, rezervari.put_key)]      # noqa: E731
+        open_, _ = ask(), con.execute("UPDATE subscriptions SET valid_until='2026-01-01T00:00:00Z'")
+        res.check("отказ новому компьютеру о бронях говорит то же, что забор: вариант клиники, без лицензии — нет", (open_, ask()),
+                  ([{"on": True, "roles": ["director"], "max": 1}] * 2, [{"on": False, "roles": [], "max": 0}] * 2))
     with _mem() as con, on():
         ready(con)
         _, phone = link(con)
