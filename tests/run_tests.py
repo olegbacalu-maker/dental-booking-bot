@@ -109,6 +109,7 @@ import test_appt_pick  # noqa: E402
 import test_tray  # noqa: E402
 import test_hold  # noqa: E402
 import test_app_phones  # noqa: E402
+import test_app_rez  # noqa: E402
 import test_cereri  # noqa: E402
 import test_cereri_ecran  # noqa: E402
 import test_next_visit  # noqa: E402
@@ -650,6 +651,15 @@ SUITES = [
     ("Telefoane: адреса — кто и откуда", test_app_phones.suite_routes),
     ("Telefoane: живая программа", test_app_phones.suite_live),
     ("Telefoane: шаг схемы 18", test_app_phones.suite_step),
+    ("Rezervări: бронь и отмена с телефона", test_app_rez.suite_place),
+    ("Rezervări: каждый отказ своим кодом", test_app_rez.suite_refuse),
+    ("Rezervări: повтор и обрыв на каждом шаге", test_app_rez.suite_breaks),
+    ("Rezervări: гонки за один час", test_app_rez.suite_race),
+    ("Rezervări: предложенные часы — ровно принимаемые", test_app_rez.suite_hours),
+    ("Rezervări: снимок занятых часов", test_app_rez.suite_snap),
+    ("Rezervări: тишина без телефонов, ничего открытого", test_app_rez.suite_quiet),
+    ("Rezervări: второй компьютер", test_app_rez.suite_new_pc),
+    ("Rezervări: живая программа без телефонов", test_app_rez.suite_live),
     ("Лоток «De mutat»: состояние визитов полки, права врача", test_tray.suite_state),
     ("Лоток «De mutat»: визит держит час, перенос на другой день, копия", test_tray.suite_hold),
     ("Лоток «De mutat»: режим чтения лицензии — видно, но не положить", test_tray.suite_readonly),

@@ -93,7 +93,7 @@ def _cereri(raw) -> dict | None:
 
 def call(base: str, op: str, token: str, payload: dict | None, timeout: float = TIMEOUT,
          agent: str = "DentPilot", extra: dict | None = None) -> tuple[str, dict]:
-    """Один запрос: (исход, тело). У DENIED в теле `code` словом и, если прислан, `cereri`; без `ok: true` — OFFLINE."""
+    """Один запрос: (исход, тело). У DENIED в теле `code` словом и, если присланы, `cereri` и `rez`; без `ok: true` — OFFLINE."""
     headers = {"Authorization": f"Bearer {token}", "Accept": "application/json", "User-Agent": agent, **(extra or {})}
     data = None
     if payload is not None:
@@ -116,7 +116,9 @@ def call(base: str, op: str, token: str, payload: dict | None, timeout: float = 
             return REFUSED, {}
         if e.code < 500 and code is not None:
             cer = _cereri(body.get("cereri"))
-            return DENIED, {"code": word(code), **({"cereri": cer} if cer else {})}
+            rez = {"rez": _rez(body["rez"])} if isinstance(body.get("rez"), dict) else {}
+            seq = {"seq": body["seq"]} if type(body.get("seq")) is int else {}
+            return DENIED, {"code": word(code), **({"cereri": cer} if cer else {}), **rez, **seq}
         return OFFLINE, {}
     except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
         return OFFLINE, {}
@@ -124,6 +126,12 @@ def call(base: str, op: str, token: str, payload: dict | None, timeout: float = 
 
 def _count(raw) -> int:
     return raw if type(raw) is int and 0 <= raw <= 1_000_000 else 0
+
+
+def _rez(raw) -> dict:
+    rez = raw if isinstance(raw, dict) else {}
+    roles = rez.get("roles") if isinstance(rez.get("roles"), list) else []
+    return {"on": rez.get("on") is True, "roles": [r for r in roles[:10] if word(r) == r], "max": _count(rez.get("max"))}
 
 
 def key(base: str, token: str, kid: str, pk: str, kinds, take_over: bool = False, **net) -> tuple[str, dict]:
@@ -179,12 +187,8 @@ def take(base: str, token: str, kid: str, kinds, **net) -> tuple[str, dict]:
                         "id": it["id"] if why == "shape" and isinstance(it, dict) else ""})
         else:
             items.setdefault(good["id"], good)
-    rez = body.get("rez") if isinstance(body.get("rez"), dict) else {}
-    roles = rez.get("roles") if isinstance(rez.get("roles"), list) else []
     return OK, {"items": list(items.values()), "odd": odd, "more": body.get("more") is True,
-                "phones": _phones(body.get("phones")),
-                "rez": {"on": rez.get("on") is True, "roles": [r for r in roles[:10] if word(r) == r],
-                        "max": _count(rez.get("max"))},
+                "phones": _phones(body.get("phones")), "rez": _rez(body.get("rez")),
                 "cereri": _cereri(body.get("cereri"))}
 
 
