@@ -2,14 +2,17 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import json
 import os
 import pathlib
 import secrets
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
+import zipfile
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 
@@ -17,7 +20,7 @@ import test_app_phones as tph
 import test_cereri as tc
 import test_plink as tp
 import test_sms as ts
-from harness import BOT, FIXTURES, PYTHON, Client, Result, Server, _rmtree_settled
+from harness import BOT, FIXTURES, PYTHON, Client, Result, Server, _rmtree_settled, add_appt, appt_id, clinic_today
 
 KEYS = tc.FIX["keys"]
 CODES = set(tc.FIX["codes"]["rez_program"])
@@ -587,8 +590,26 @@ async def _s_new_pc(w: World) -> None:
     w.check("кривое поле известного не стирает", (await w.loop.tick(), w.ap.shown()), ("key_elsewhere", True))
 
 
+async def _s_old(w: World) -> None:
+    """Бронь, у которой телефон не записан: отмену, счёт и снимок не ломает."""
+    await w.staffed()
+    h = await w.hand()
+    ids = [_new_id() for _ in range(10)]
+    for i, id in enumerate(ids):
+        await w.db.add_hold(id, "u1", "Dir Popa", "d3", w.at(3 + i // 5, 9 + i % 5), 30, tel=h.pid)
+    await w.db._execute("UPDATE appointments SET rez_tel = NULL, rez_was = NULL WHERE rez_id IS NOT NULL")
+    w.check("телефону её не снять: чужая", await w.answered(h, h.cancel(ids[0])), ("quiet", "no_right"))
+    w.check("в потолок броней телефона не идёт", await w.answered(h, h.ask(w.at(5, 10), med="d3")), ("ok", "booked"))
+    w.stand.want.add(h.pid)
+    await w.loop.tick()
+    ore = h.ore()[0]
+    w.check("в своих бронях её нет, час занят", (len(ore["ale"]), ore["z"][[m[0] for m in ore["med"]].index("d3")][3][1][:2]), (1, [108, 114]))
+    row = (await w.db._fetch("SELECT id FROM appointments WHERE rez_id = ?", ids[1]))[0]["id"]
+    w.check("клиника снимает как обычно", await w.db.set_status(row, "cancelled", by=w.db.CANCEL_CLINIC, hold=True), "")
+
+
 SCENES = {"place": _s_place, "refuse": _s_refuse, "breaks": _s_breaks, "race": _s_race, "hours": _s_hours, "snap": _s_snap, "quiet": _s_quiet,
-          "new_pc": _s_new_pc}
+          "new_pc": _s_new_pc, "old": _s_old}
 
 
 def _worker(name: str, d: str) -> None:
@@ -630,7 +651,65 @@ def _scene(name: str):
 
 
 suite_place, suite_refuse, suite_breaks, suite_race = (_scene(n) for n in ("place", "refuse", "breaks", "race"))
-suite_hours, suite_snap, suite_quiet, suite_new_pc = (_scene(n) for n in ("hours", "snap", "quiet", "new_pc"))
+suite_hours, suite_snap, suite_quiet, suite_new_pc, suite_old = (_scene(n) for n in ("hours", "snap", "quiet", "new_pc", "old"))
+
+
+def suite_cols(res: Result) -> None:
+    """Колонки брони без шага схемы: база без них, обрыв между двумя, повтор; наружу они не выходят."""
+    d = pathlib.Path(tempfile.mkdtemp(prefix="dp_rez_cols_"))
+    f, day = d / "dental.db", (clinic_today() + timedelta(days=1)).isoformat()
+    cols = ("rez_tel", "rez_was")
+
+    def sql(*steps: str) -> list:
+        con = sqlite3.connect(str(f))
+        try:
+            got = [con.execute(q).fetchall() for q in steps]
+            con.commit()
+            return got[-1]
+        finally:
+            con.close()
+
+    def seen() -> tuple:
+        have = [r[1] for r in sql("PRAGMA table_info(appointments)") if r[1] in cols]
+        return sorted(have), sql("SELECT COUNT(*) FROM appointments")[0][0], sql("SELECT value FROM schema_meta WHERE key = 'version'")[0][0]
+
+    def start() -> tuple:
+        with Server(dir_=d):
+            pass
+        return seen()
+    try:
+        with Server(dir_=d) as s:
+            c = Client(s.url).login()
+            res.check("якорь: две записи стоят", [add_appt(c, day, t, "Ana Proba", "022815001").msg for t in ("09:00", "11:00")], ["ok", "ok"])
+        whole = seen()
+        res.check("якорь: колонки есть", whole[:2], (sorted(cols), 2))
+        for label, gone in (("база схемы 18 без обеих колонок", cols), ("обрыв между двумя колонками", cols[1:])):
+            sql(*(f"ALTER TABLE appointments DROP COLUMN {x}" for x in gone))
+            res.check(f"якорь: {label}", seen()[0], sorted(set(cols) - set(gone)))
+            res.check(f"{label}: поднялась, строки целы, и второй раз тоже", (start(), start()), (whole, whole))
+        # одна строка — визит вписанного пациента, другая — бронь
+        sql("UPDATE appointments SET rez_id = 'rez-' || id, rez_by = 'u1', rez_name = 'Dir Popa', rez_tel = 'TAINATEL', rez_was = 'TAINAWAS'",
+            "UPDATE appointments SET source = 'note', patient_id = NULL, service = '' WHERE id = (SELECT MAX(id) FROM appointments)")
+        with Server(dir_=d) as s:
+            c = Client(s.url).login()
+            pid = sql("SELECT patient_id FROM appointments WHERE patient_id IS NOT NULL")[0][0]
+            aid = appt_id(c, day, "Ana Proba")
+            pages = [f"/api/schedule/{x}?date={day}" for x in ("day", "live", "canvas", "week", "tray", "places")]
+            pages += [f"/api/visits/{aid}", f"/api/patients/{pid}", f"/api/patients/{pid}/activity", "/api/notices", "/api/stats", "/api/doctors/d2",
+                      "/api/chair"]
+            got = {p: c.get(p) for p in pages}
+            res.check("якорь: адреса живые", {p: r.status for p, r in got.items() if r.status != 200}, {})
+            res.check("якорь: день показывает и визит, и бронь", [x in got[pages[0]].body for x in ("Ana Proba", '"hold"')], [True, True])
+            res.check("ответы экранам колонок не несут", [p for p, r in got.items() if "TAINA" in r.body or any(x in r.body for x in cols)], [])
+            for p in (f"/admin/patient/{pid}/export", "/admin/export.xlsx", "/admin/patients.xlsx"):
+                raw = c.get(p).raw
+                files = [z.read(n) for z in [zipfile.ZipFile(io.BytesIO(raw))] for n in z.namelist()]
+                res.check(f"выгрузка {p.split('/')[-1]}: файлы есть, колонок нет",
+                          (bool(files), [x for x in (b"TAINA", *(k.encode() for k in cols)) if any(x in t for t in files)]), (True, []))
+            log = s.log_text()
+        res.check("и лог тоже", [x for x in ("TAINA", *cols) if x in log], [])
+    finally:
+        _rmtree_settled(d)
 
 
 def suite_live(res: Result) -> None:

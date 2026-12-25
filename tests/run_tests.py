@@ -660,6 +660,8 @@ SUITES = [
     ("Rezervări: тишина без телефонов, ничего открытого", test_app_rez.suite_quiet),
     ("Rezervări: второй компьютер", test_app_rez.suite_new_pc),
     ("Rezervări: живая программа без телефонов", test_app_rez.suite_live),
+    ("Rezervări: бронь без записанного телефона", test_app_rez.suite_old),
+    ("Rezervări: две колонки без шага схемы", test_app_rez.suite_cols),
     ("Лоток «De mutat»: состояние визитов полки, права врача", test_tray.suite_state),
     ("Лоток «De mutat»: визит держит час, перенос на другой день, копия", test_tray.suite_hold),
     ("Лоток «De mutat»: режим чтения лицензии — видно, но не положить", test_tray.suite_readonly),
