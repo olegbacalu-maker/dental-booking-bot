@@ -25,6 +25,11 @@
  body:not(.link) .link-only{display:none}
  body.link .no-link{display:none}
  body:not(.offer) .offer-only{display:none}
+ body.cereri .no-cereri{display:none}
+ body:not(.cereri) .cereri-only{display:none}
+ body:not(.telefoane) .telefoane-only{display:none}
+ body:not(.ora) .ora-only{display:none}
+ body:not(.vizite) .vizite-only{display:none}
  @media print{.noprint{display:none}
    .fill{background:none;padding:0}
    .fill.empty{background:#FFF3B0}}
@@ -55,6 +60,22 @@ Clinica folosește <b>răspunsul pacientului prin link</b> din memento-ul SMS
 <label class="smstoggle noprint"><input type="checkbox" id="offer-toggle">
 Clinica trimite <b>SMS despre locurile eliberate</b> (DentPilot Premium) — în
 Activitatea 2 apar și ofertele de locuri și răspunsurile la ele</label>
+<label class="smstoggle noprint"><input type="checkbox" id="cereri-toggle">
+Clinica primește <b>cereri de programare</b> din aplicația DentPilot — în
+registru apare și activitatea «Cereri de programare»</label>
+
+<label class="smstoggle noprint"><input type="checkbox" id="telefoane-toggle">
+Clinica rezervă ore de pe <b>telefoane</b> (dacă versiunea instalată a programului o are) — în Activitatea 1 apar și telefoanele</label>
+
+<label class="smstoggle noprint"><input type="checkbox" id="ora-toggle">
+Pacientul poate <b>alege ora prin link</b> (DentPilot Premium,
+dacă versiunea instalată a programului o are) — în Activitatea 2 apar
+și orele alese</label>
+
+<label class="smstoggle noprint"><input type="checkbox" id="vizite-toggle">
+Pacienții își văd vizitele pe pagina <b>„Vizitele mele”</b> (toate variantele,
+dacă versiunea instalată a programului o are) — în Activitatea 1 apar
+și datele acestei pagini</label>
 
 <div class="note noprint">
 <b>Cum se folosește:</b> acesta este registrul activităților de prelucrare —
@@ -89,13 +110,31 @@ câmpurile galbene o singură dată și actualizați-l când se schimbă ceva
     class="gcal-only">; Google, furnizorul contului Google al medicului —
     pentru programările arătate medicului în Google Calendar: data, ora,
     cabinetul și <span class="fill">«inițialele și numărul fișei / numele și serviciul»</span>, trimise de
-    program direct la Google, fără furnizorul programului</span></td></tr>
+    program direct la Google, fără furnizorul programului</span><span
+    class="telefoane-only">; furnizorul programului DentPilot — orele ocupate
+    ale medicilor și rezervările, criptate, fără date ale pacienților</span><span
+    class="vizite-only">; furnizorul programului DentPilot — pentru pagina
+    „Vizitele mele” (dacă programul clinicii are această funcție): codul vizitei, ziua și
+    ora la care începe, răspunsul pacientului, cu minutele întârzierii, și, la
+    pacientul care păstrează vizitele pe telefon, un număr aleatoriu al
+    telefonului — necriptate, fără nume, medic sau serviciu</span>;
+    <span class="fill">«laboratorul și, dacă versiunea instalată a programului o are,
+    furnizorul programului — numărul comenzii și răspunsul laboratorului, fără
+    numele pacientului pe server; dacă nu folosiți — ștergeți»</span></td></tr>
 <tr><th>Transfer în străinătate</th><td><span class="no-gcal">nu are loc</span><span
     class="gcal-only">datele arătate medicilor în Google Calendar ajung la
     Google, care le poate păstra pe servere din afara Republicii Moldova;
-    temeiul transferului: <span class="fill">«stabilit de clinică»</span></span></td></tr>
+    temeiul transferului: <span class="fill">«stabilit de clinică»</span></span><span
+    class="vizite-only">; datele paginii „Vizitele mele” (dacă programul clinicii are această funcție)
+    stau pe serverul furnizorului, la Contabo GmbH, în Uniunea
+    Europeană</span></td></tr>
 <tr><th>Termen de păstrare</th><td>conform normelor privind documentația
-    medicală; datele de contact fără tratament — până la cererea de ștergere</td></tr>
+    medicală; datele de contact fără tratament — până la cererea de ștergere<span
+    class="vizite-only">; pe serverul furnizorului, pentru pagina „Vizitele mele”
+    (dacă programul clinicii are această funcție) — codul, ziua, ora și răspunsul
+    până la 3 zile după începutul vizitei, numărul aleatoriu al telefonului —
+    până trec 180 de zile fără nicio vizită sau până când pacientul renunță la
+    păstrare cu butonul de pe pagină</span></td></tr>
 <tr><th>Măsuri de securitate</th>
     <td>program local (baza de date se află pe calculatorul clinicii); acces prin
         cod PIN cu limitarea încercărilor; jurnalul accesărilor la fișe;
@@ -103,7 +142,9 @@ câmpurile galbene o singură dată și actualizați-l când se schimbă ceva
         ștergerea / anonimizarea la cerere<span class="gcal-only">; nivelul datelor
         arătate în Google Calendar îl alege directorul, iar alegerea se consemnează
         în jurnalul programului; telefoanele și conturile Google ale medicilor
-        sunt protejate cu parolă</span></td></tr>
+        sunt protejate cu parolă</span><span class="telefoane-only">; telefoanele
+        pentru rezervări le conectează directorul, au blocare de ecran și se
+        scot din program la pierdere sau la plecarea angajatului</span></td></tr>
 <tr><th>Sistem utilizat</th><td>DentPilot, instalat local; furnizor — Oleg Bacalu, antreprenor independent,
     IDNO 1026023148339 (dentpilot.md); condițiile — Contractul de licență DentPilot
     și Acordul privind prelucrarea datelor (contul clinicii, secțiunea „Documente”)</td></tr>
@@ -137,7 +178,10 @@ câmpurile galbene o singură dată și actualizați-l când se schimbă ceva
     linkul), un cod aleatoriu, limba paginii, ziua și ora locului, răspunsul
     („vreau locul”, „nu” sau „nu mai doresc oferte”) și momentul lui,
     rezultatul («mutat» sau «ocupat»); SMS-ul despre mutare: denumirea
-    clinicii, ziua, data și ora noii programări, telefonul clinicii</span></td></tr>
+    clinicii, ziua, data și ora noii programări, telefonul clinicii</span><span
+    class="link-only ora-only">; ora aleasă prin link (dacă programul clinicii are această funcție): cel mult trei ore libere,
+    fără medic, ora aleasă, momentul alegerii și rezultatul; la controlul
+    periodic — și faptul că linkul este pentru control</span></td></tr>
 <tr><th>Temei</th><td>interesul legitim al clinicii (reducerea absențelor)</td></tr>
 <tr><th>Informarea persoanei</th><td>informarea afișată la recepție și
     formularul personal tipărit din program</td></tr>
@@ -163,7 +207,8 @@ câmpurile galbene o singură dată și actualizați-l când se schimbă ceva
     locului</span></td></tr>
 <tr><th>Termen de păstrare</th><td>la furnizor — nu se păstrează<span
     class="link-only"> (codul și răspunsul de la răspunsul prin link — până la
-    3 zile după începutul vizitei)</span><span class="offer-only"> (datele
+    3 zile după începutul vizitei; la linkul de control, dacă programul
+    clinicii are această funcție, — până la 3 zile după expirarea lui)</span><span class="offer-only"> (datele
     ofertei unui loc — până la 3 zile după ora locului)</span>; la SMS.MD — 3 luni; în program —
     starea memento-ului în fișă<span class="link-only"> și răspunsul în
     fereastra vizitei</span><span class="offer-only">, ofertele și mutările
@@ -175,7 +220,39 @@ câmpurile galbene o singură dată și actualizați-l când se schimbă ceva
 </table>
 </div>
 
+<div class="cereri-only">
 <h2>Activitatea <span class="no-sms">2</span><span class="sms-only">3</span> —
+Cereri de programare din aplicația DentPilot</h2>
+<table>
+<tr><th>Scopul prelucrării</th><td>primirea cererii și stabilirea orei prin
+    telefon</td></tr>
+<tr><th>Categorii de persoane</th><td>cine trimite cererea și, dacă este altul,
+    pacientul numit în ea</td></tr>
+<tr><th>Categorii de date</th><td>numele și prenumele, telefonul, ziua și partea
+    zilei, motivul ales din listă (poate fi o dată despre sănătate), dacă a
+    mai fost la clinică, acordul de a fi sunat</td></tr>
+<tr><th>Temei</th><td>demersuri la solicitarea persoanei, înainte de încheierea
+    contractului de servicii medicale; pentru motiv — <span
+    class="fill">«stabilit de clinică»</span></td></tr>
+<tr><th>Destinatari (persoane împuternicite)</th><td>furnizorul programului
+    DentPilot — cererea criptată, pe care serverul nu o poate citi (Acordul
+    privind prelucrarea datelor — Anexa 3 la Contractul de licență); Contabo
+    GmbH, care găzduiește serverul</td></tr>
+<tr><th>Transfer în străinătate</th><td>serverul furnizorului este găzduit
+    într-un centru de date din Uniunea Europeană</td></tr>
+<tr><th>Termen de păstrare</th><td>pe server — până când programul confirmă că
+    a preluat cererea, cel mult 14 zile; starea ei — 30 de zile după
+    închidere, cel mult 90 de zile de la primire dacă rămâne deschisă; în
+    program — 30 de zile după închidere; datele trecute în fișă — ca la
+    Activitatea 1</td></tr>
+<tr><th>Măsuri de securitate</th><td>criptare în telefonul pacientului; cheia
+    care deschide cererea — numai pe calculatorul clinicii</td></tr>
+</table>
+</div>
+
+<h2>Activitatea <span class="no-cereri"><span class="no-sms">2</span><span
+class="sms-only">3</span></span><span class="cereri-only"><span
+class="no-sms">3</span><span class="sms-only">4</span></span> —
 <span class="fill">«alte prelucrări: video-supraveghere,
 contabilitate, site…»</span></h2>
 <table>
@@ -263,6 +340,54 @@ Actualizat ultima dată: <span class="fill">«zz.ll.aaaa»</span></p>
   function apply() {
     if (t.checked) { document.body.classList.add('offer'); }
     else { document.body.classList.remove('offer'); }
+  }
+  t.addEventListener('change', apply);
+  apply();
+})();
+</script>
+<script>
+(function () {
+  var t = document.getElementById('cereri-toggle');
+  if (!t) return;
+  function apply() {
+    if (t.checked) { document.body.classList.add('cereri'); }
+    else { document.body.classList.remove('cereri'); }
+  }
+  t.addEventListener('change', apply);
+  apply();
+})();
+</script>
+<script>
+(function () {
+  var t = document.getElementById('telefoane-toggle');
+  if (!t) return;
+  function apply() {
+    if (t.checked) { document.body.classList.add('telefoane'); }
+    else { document.body.classList.remove('telefoane'); }
+  }
+  t.addEventListener('change', apply);
+  apply();
+})();
+</script>
+<script>
+(function () {
+  var t = document.getElementById('ora-toggle');
+  if (!t) return;
+  function apply() {
+    if (t.checked) { document.body.classList.add('ora'); }
+    else { document.body.classList.remove('ora'); }
+  }
+  t.addEventListener('change', apply);
+  apply();
+})();
+</script>
+<script>
+(function () {
+  var t = document.getElementById('vizite-toggle');
+  if (!t) return;
+  function apply() {
+    if (t.checked) { document.body.classList.add('vizite'); }
+    else { document.body.classList.remove('vizite'); }
   }
   t.addEventListener('change', apply);
   apply();

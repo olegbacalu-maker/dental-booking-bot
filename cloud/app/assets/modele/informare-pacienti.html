@@ -25,6 +25,9 @@
  body:not(.link) .link-only{display:none}
  body.link .no-link{display:none}
  body:not(.offer) .offer-only{display:none}
+ body:not(.cereri) .cereri-only{display:none}
+ body:not(.ora) .ora-only{display:none}
+ body:not(.vizite) .vizite-only{display:none}
  @media print{.noprint{display:none}
    .fill{background:none;padding:0}
    .fill.empty{background:#FFF3B0}}
@@ -57,6 +60,19 @@ când pacientul răspunde</label>
 Clinica trimite <b>SMS despre locurile eliberate</b> pacienților care au cerut
 un loc mai devreme (DentPilot Premium) — informarea spune și ce primește
 furnizorul programului când pacientul cere locul</label>
+<label class="smstoggle noprint"><input type="checkbox" id="cereri-toggle">
+Clinica primește <b>cereri de programare</b> din aplicația DentPilot —
+informarea spune și ce ajunge la furnizorul programului</label>
+
+<label class="smstoggle noprint"><input type="checkbox" id="ora-toggle">
+Pacientul poate <b>alege ora prin link</b> (DentPilot Premium,
+dacă versiunea instalată a programului o are) — informarea spune și
+ce ore vede serverul</label>
+
+<label class="smstoggle noprint"><input type="checkbox" id="vizite-toggle">
+Pacienții își văd vizitele pe pagina <b>„Vizitele mele”</b> (toate variantele,
+dacă versiunea instalată a programului o are) — informarea spune și
+ce vede serverul</label>
 
 <div class="note noprint">
 <b>Cum se folosește:</b> completați câmpurile galbene, tipăriți și afișați la
@@ -90,6 +106,16 @@ răspunsul dvs. („vin” sau „nu pot veni”) și momentul lui.</li>
 <li class="sms-only offer-only"><b>oferta unui loc eliberat:</b> ziua și ora
 locului oferit, răspunsul dvs. („vreau locul”, „nu” sau „nu mai doresc
 oferte”) și momentul lui.</li>
+<li class="cereri-only"><b>cererea de programare din aplicație:</b> numele și
+prenumele, telefonul, ziua și partea zilei, motivul ales din listă, dacă ați
+mai fost la clinică, acordul de a fi sunat.</li>
+<li class="sms-only link-only ora-only"><b>ora aleasă prin link</b>, dacă
+programul clinicii are această funcție: orele libere arătate, ora aleasă și
+momentul alegerii.</li>
+<li class="vizite-only"><b>pagina „Vizitele mele”</b>, dacă programul clinicii are această funcție:
+ziua și ora vizitei, răspunsul dvs. („vin”, „nu pot veni” sau „întârzii”),
+dacă îl dați, și, dacă alegeți să păstrați vizitele pe telefon, un număr
+aleatoriu al telefonului.</li>
 </ul>
 
 <h2>3. În ce scop și în ce temei</h2>
@@ -105,11 +131,14 @@ periodic (telefon<span class="no-sms"> sau e-mail</span><span class="sms-only">,
 cerut-o la clinică — interesul legitim al clinicii de a folosi locurile
 eliberate și interesul dvs. de a veni mai devreme; puteți renunța oricând
 („Nu mai doresc oferte”).</li>
+<li class="cereri-only">răspunsul la cererea de programare trimisă din
+aplicație — la solicitarea dvs., înainte de încheierea contractului de
+servicii medicale; vă sunăm numai cu acordul dat în formular.</li>
 </ul>
 
 <h2>4. Unde se păstrează datele</h2>
 <p>Fișele electronice sunt păstrate <b>local, pe calculatorul clinicii</b>, în
-programul DentPilot. <span class="no-sms">Datele <b>nu sunt transmise</b>
+programul DentPilot. <span class="no-sms">Fișele <b>nu sunt transmise</b>
 dezvoltatorului programului și nu sunt stocate pe serverele acestuia.</span><span
 class="sms-only">Fișele <b>nu sunt transmise</b> dezvoltatorului programului și
 nu sunt stocate pe serverele acestuia. Pentru memento-urile SMS se transmit
@@ -135,7 +164,25 @@ numește, ziua și ora locului, răspunsurile dvs. și momentul lor — fără n
 număr de telefon, medic, serviciu și fără ora la care sunteți programat acum —
 și le șterge la 3 zile după ora locului. Programarea se mută pe locul eliberat
 numai dacă cereți locul prin link: o mută recepția sau, dacă clinica a pornit
-mutarea automată, programul, care vă anunță prin SMS.</span> Accesul la program este
+mutarea automată, programul, care vă anunță prin SMS.</span><span
+class="cereri-only"> Cererea trimisă din aplicația DentPilot se criptează în
+telefonul dvs. și o deschide numai programul clinicii: serverul
+dezvoltatorului nu poate citi datele stocate; le păstrează până când programul
+nostru confirmă că le-a preluat, cel mult 14 zile, iar starea lor, fără nume și
+telefon, — 30 de zile după închidere, cel mult 90 de zile de la primire dacă
+rămân deschise.</span><span class="sms-only link-only ora-only"> Dacă
+alegeți ora prin link (dacă programul clinicii are această funcție), serverul păstrează lângă cod, necriptat, cel mult trei
+ore libere, ora aleasă și rezultatul, fără nume, telefon și medic, și le șterge
+odată cu codul (la linkul de control — la 3 zile după expirarea
+lui).</span><span class="vizite-only"> Pe pagina „Vizitele mele” (dacă programul clinicii are această funcție)
+vedeți ziua și ora vizitei și telefonul clinicii.
+Serverul dezvoltatorului păstrează pentru ea codul vizitei, ziua și ora la care
+începe și răspunsul dvs., cu minutele întârzierii, necriptate, fără nume, medic
+sau serviciu, și le șterge la 3 zile după începutul vizitei. Vizitele rămân în
+memoria telefonului numai dacă alegeți singur acest lucru, iar cele trecute se
+mai văd 3 zile după începutul lor; atunci serverul ține și un număr aleatoriu al
+telefonului, șters după 180 de zile fără nicio vizită sau imediat, dacă renunțați
+la păstrare cu butonul de pe pagină, iar clinica îl păstrează în programul ei.</span> Accesul la program este
 protejat prin cod PIN; purtătorul de date este protejat prin criptare la
 nivelul sistemului de operare.</p>
 
@@ -153,6 +200,14 @@ Uniunea Europeană.</span>
 date prin linkul din oferta unui loc eliberat ajung la dezvoltatorul
 programului DentPilot, care le prelucrează doar în numele clinicii, pe același
 server.</span>
+<span class="cereri-only">Cererea de programare trece, criptată, prin serverul
+dezvoltatorului programului DentPilot, care o păstrează doar în numele
+clinicii, pe un server găzduit de Contabo GmbH într-un centru de date din
+Uniunea Europeană.</span>
+<span class="vizite-only">Datele paginii „Vizitele mele” (dacă programul clinicii are această funcție)
+ajung la dezvoltatorul programului DentPilot, care le
+prelucrează doar în numele clinicii, pe un server găzduit de Contabo GmbH
+într-un centru de date din Uniunea Europeană.</span>
 <span class="gcal-only">Pentru ca medicul să își vadă programările în telefon,
 clinica trimite în contul lui Google (Google Calendar) data și ora vizitei,
 cabinetul și <span class="fill">«inițialele și numărul fișei / numele și serviciul»</span> —
@@ -162,7 +217,9 @@ contul medicului, inclusiv pe servere din afara Republicii Moldova.</span></p>
 <h2>6. Cât timp păstrăm datele</h2>
 <p>Documentația medicală — pe durata prevăzută de legislația privind
 documentația medicală. Datele de contact ale persoanelor care nu au ajuns la
-tratament — până la solicitarea ștergerii.</p>
+tratament — până la solicitarea ștergerii.<span class="cereri-only"> Cererile
+închise din aplicație — 30 de zile; datele trecute în fișă — ca restul
+fișei.</span></p>
 
 <h2>7. Drepturile dvs.</h2>
 <ul>
@@ -259,6 +316,42 @@ o lună de la primirea cererii.</p>
   function apply() {
     if (t.checked) { document.body.classList.add('offer'); }
     else { document.body.classList.remove('offer'); }
+  }
+  t.addEventListener('change', apply);
+  apply();
+})();
+</script>
+<script>
+(function () {
+  var t = document.getElementById('cereri-toggle');
+  if (!t) return;
+  function apply() {
+    if (t.checked) { document.body.classList.add('cereri'); }
+    else { document.body.classList.remove('cereri'); }
+  }
+  t.addEventListener('change', apply);
+  apply();
+})();
+</script>
+<script>
+(function () {
+  var t = document.getElementById('ora-toggle');
+  if (!t) return;
+  function apply() {
+    if (t.checked) { document.body.classList.add('ora'); }
+    else { document.body.classList.remove('ora'); }
+  }
+  t.addEventListener('change', apply);
+  apply();
+})();
+</script>
+<script>
+(function () {
+  var t = document.getElementById('vizite-toggle');
+  if (!t) return;
+  function apply() {
+    if (t.checked) { document.body.classList.add('vizite'); }
+    else { document.body.classList.remove('vizite'); }
   }
   t.addEventListener('change', apply);
   apply();

@@ -483,6 +483,7 @@ def suite_sign_late_pdf(res: Result) -> None:
 def suite_sign_sheets(res: Result) -> None:
     """Листы в режиме подписи (без сервера): картинка вместо линии, A4;
     без подписи — прежний лист; разбор тела — по белому списку."""
+    from app.core import app_loop, cereri
     from app.modules.patients import acord as pacord
     from app.modules.patients import anamneza as panam
     from app.modules.patients import plan_acord as pplan
@@ -511,6 +512,26 @@ def suite_sign_sheets(res: Result) -> None:
                and "Ana &lt;i&gt;X&lt;/i&gt;" in signed and "<i>X</i>" not in signed, name)
     two = pplan.render(p, plan, "", "ro", sign=sign).count("class='sig'")
     res.check("plan-acord: подпись представителя и врача (без блока отказа — две)", two, 2)
+    keep = pacord.sms_loop.active, dict(app_loop._seen), dict(cereri._counts)
+    try:
+        for lang, sms, said in (("ro", False, "aplicația DentPilot"), ("ro", True, "aplicația DentPilot"),
+                                ("ru", False, "приложения DentPilot"), ("ru", True, "приложения DentPilot")):
+            pacord.sms_loop.active = lambda on=sms: on
+            sheets = {}
+            for state, visible, waiting in (("закрыт", False, 0), ("открыт", True, 0), ("закрыт, заявка ждёт", False, 1)):
+                app_loop._seen.update(known=True, visible=visible)
+                cereri._counts["deschise"] = waiting
+                sheets[state] = pacord.render(p, lang)
+            shut, said_text = sheets["закрыт"], pacord._T_CERERE[lang]
+            name = f"acord ({lang}, {'с SMS' if sms else 'без SMS'})"
+            res.ok(f"{name}: раздел заявок закрыт — о приложении ни слова", said not in shut and "{cerere}" not in shut, name)
+            res.check(f"{name}: раздел открыт или заявка ждёт — та же бумага и одна фраза",
+                      [(t.count(said_text), t.replace(said_text, "") == shut) for k, t in sheets.items() if k != "закрыт"],
+                      [(1, True), (1, True)])
+    finally:
+        pacord.sms_loop.active = keep[0]
+        app_loop._seen.update(keep[1])
+        cereri._counts.update(keep[2])
     acc = pacord.render(p, "ro", sign={**sign, "consents": {"mkt": True, "photo": False}})
     res.check("acord: DA маркетинга и NU фото закрашены, остальные пусты",
               acc.count("chk on"), 2)
