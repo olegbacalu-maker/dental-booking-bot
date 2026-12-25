@@ -57,27 +57,29 @@ async function start(code) {
   await poll();
 }
 
-/** Один проход: каждый шаг можно повторить, сервер принимает только прежние значения. */
+/** Один проход: каждый шаг можно повторить, сервер принимает только прежние значения. Опоздавший ответ прежней попытки новую не трогает. */
 async function step() {
-  if (!link.sent) {
-    const got = await call("key", { ...me(), pk: link.pair.pk, com: await promise(link) });
-    if (got.code) return got.code;
-    link.sent = true;
+  const l = link, left = () => link !== l;
+  if (!l.sent) {
+    const got = await call("key", { lid: l.lid, key: l.key, pk: l.pair.pk, com: await promise(l) });
+    if (left() || got.code) return got.code;
+    l.sent = true;
   }
-  const got = await call(link.lid, null, link.key);
-  if (got.code) return got.code;
+  const got = await call(l.lid, null, l.key);
+  if (left() || got.code) return got.code;
   if (got.step === "refused") return "refused";
   if (got.step === "done") return finish(got);
-  if (got.nc && !link.nc) {
-    link.nc = got.nc;
-    await db.put("links", link);
+  if (got.nc && !l.nc) {
+    l.nc = got.nc;
+    await db.put("links", l);
+    if (left()) return "";
   }
-  if (link.nc && got.step === "nonce") {
-    const open = await call("open", { ...me(), nt: link.nt });
-    if (open.code) return open.code;
+  if (l.nc && got.step === "nonce") {
+    const open = await call("open", { lid: l.lid, key: l.key, nt: l.nt });
+    if (left() || open.code) return open.code;
   }
-  if (link.nc && got.nc !== link.nc) return "refused";      // число программы сменилось: цифры уже показаны по прежнему
-  if (link.nc && said === "") got.yes ? confirmed() : await compare();
+  if (l.nc && got.nc !== l.nc) return "refused";      // число программы сменилось: цифры уже показаны по прежнему
+  if (l.nc && said === "") got.yes ? confirmed() : await compare();
   return "";
 }
 

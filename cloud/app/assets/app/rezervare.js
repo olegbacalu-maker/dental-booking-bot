@@ -59,7 +59,7 @@ export function settle(r, snap) {
     if (!said) return r;
     const name = snap.med[doc]?.[1] || "";
     const other = zi !== r.zi || min !== r.min || (name && name !== r.doc);
-    return { ...r, st: said, t: at, now: other ? { zi, min, len: len * STEP, doc: name || r.doc } : null, box: null,
+    return { ...r, st: said, t: at, din: r.st === said ? r.din || r.t : at, now: other ? { zi, min, len: len * STEP, doc: name || r.doc } : null, box: null,
       cancel: ["freed", "cancelled"].includes(said) ? null : r.cancel };
   }
   if (!row && STANDS.includes(r.st) && at > r.t && snap.ale.length < ALE_MAX
@@ -67,14 +67,14 @@ export function settle(r, snap) {
   return r;
 }
 
-/** Состояние для экрана на эту минуту. */
+/** Состояние для экрана на эту минуту. «Не дошло» — только со слов сервера после срока (`dead`): сам телефон этого не знает. */
 export function stateOf(r, now) {
   if (r.cancel && STANDS.concat("wait").includes(r.st)) {
     if (r.cancel.st === "wait") return "cancel_wait";
     if (r.cancel.st === "unsure") return "cancel_unsure";
   }
   const over = now >= start(r);
-  if (r.st === "wait" && (over || now >= r.at + WAIT_FOR)) return r.taken ? "lost" : "late";
+  if (r.st === "wait" && (over || now >= r.at + WAIT_FOR)) return !r.taken && r.dead ? "late" : "lost";
   if (r.st === "wait") return r.taken ? "taken" : "wait";
   if (r.st === "late" && r.taken) return "lost";
   return STANDS.includes(r.st) && over ? "past" : r.st;
@@ -107,6 +107,7 @@ const cur = () => S.list.find((p) => p.id === S.cur) || null;
 const pin = () => cur()?.pin || null;
 const today = () => ui.local(now()).zi;
 const mine = () => S.recs.filter((r) => r.phone === S.cur);
+const ended = (r) => now() >= Math.min(start(r), r.at + WAIT_FOR);
 /** Записи о бронях меняет одно действие за раз: опрос и отправка идут вперемешку. */
 const inTurn = (act) => { const p = queue.then(act); queue = p.catch(() => {}); return p; };
 
@@ -196,8 +197,11 @@ async function answers(items) {
         const body = await open(i);
         next = { ...(body ? heard(r, body) : { ...r, st: "lost", box: null }), nou: true };
       } else if (i.st === "late" || i.st === "dropped") next = { ...r, st: i.st, box: null, nou: r.st !== i.st };
-      else next = { ...r, st: "wait", taken: r.taken || i.st === "taken" };
-    } else if (!i && r.st === "unsure" && Date.now() - r.tried > LANDED) next = { ...r, st: "unsent" };
+      else next = { ...r, st: "wait", taken: r.taken || i.st === "taken", ...(ended(r) ? { dead: true } : {}) };
+    } else if (!i && r.st === "unsure" && Date.now() - r.tried > LANDED) {
+      // ответ сервер хранит три дня: позже пустое место уже не значит «не дошло»
+      next = Date.now() - r.tried < WAIT_FOR ? { ...r, st: "unsent" } : { ...r, st: "lost", box: null };
+    }
     if (c && c.st === "answered") {
       const body = await open(c);
       next = { ...(body ? heardCancel(next, body) : { ...next, cancel: { st: "refused", code: "unknown" } }), nou: true };
@@ -220,7 +224,7 @@ async function tick() {
     draw();
     await request("/app/api/rez/look", { phone: S.cur });
   }
-  await sync();
+  await sync().catch(() => {});       // сбой записи в память не должен останавливать опрос
   if (now() - looked > SLOW_MS + FAST_MS) S.upd = false;
   draw();
   clearTimeout(timer);
@@ -667,7 +671,7 @@ function told(r) {
     const end = when(Math.min(start(r), r.at + WAIT_FOR));
     return ["w", "clock", T.T31, [h("b", {}, T.T32), " " + T["T32/"]], [card(r), steps(r), h("p", { class: "fine" }, say(T.T38, end)), pushAsk()], [callBtn(), stop]];
   }
-  if (st === "booked") return ["g", "check", T.T39, say(T.T40, when(r.t)), [no, card(r), h("div", { class: "card warn" }, icon("user"), h("p", {}, h("b", {}, T.T41), " " + T["T41/"])), pushAsk()],
+  if (st === "booked") return ["g", "check", T.T39, say(T.T40, when(r.din || r.t)), [no, card(r), h("div", { class: "card warn" }, icon("user"), h("p", {}, h("b", {}, T.T41), " " + T["T41/"])), pushAsk()],
     [callBtn(""), other, stop, h("p", { class: "fine" }, T.T44)]];
   if (st === "moved") return ["m", "clock", T["T93/moved"], say(T.T97, { zi: ui.long(at.zi, today()), interval: ui.span(at.min, at.len), medic: at.doc }), [no, card(r)], [callBtn(), stop]];
   if (st === "past") return ["m", "clock", T.T39, "", [card(r)], [other]];

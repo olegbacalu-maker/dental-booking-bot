@@ -203,8 +203,9 @@ const st = (r, s) => { const x = M.settle(r, s); return [x.st, x.now ? [x.now.zi
 out["часы клиники о броне"] = { "перенесли": st(R, S([["r1", "moved", 3, 1, 144, 9]])), "вписали": st(R, S([["r1", "filled", 2, 0, 120, 6]])), "прежний снимок молчит": st(R, S([["r1", "freed", 2, 0, 120, 6]], T0 - 6e4)),
   "нет строки": st(R, S([])), "нет строки, снимок старше": st(R, S([], T0 - 6e4)), "обрезано на 50": st(R, S(Array.from({ length: 50 }, (_, i) => ["x" + i, "booked", 0, 0, 100, 3]))),
   "давно прошла": st({ ...R, zi: "2027-01-02" }, S([])), "ждёт, а в часах уже есть": st({ ...R, st: "wait", t: undefined }, S([["r1", "booked", 2, 0, 120, 6]])), "чужое слово": st(R, S([["r1", "altceva", 2, 0, 120, 6]])) };
+{ const a = M.settle({ ...R, st: "wait" }, S([["r1", "booked", 2, 0, 120, 6]])), b = M.settle(a, S([["r1", "booked", 2, 0, 120, 6]], T0 + 6e5)); out["с какого часа держится"] = [a.din - T0, b.din - T0, b.t - T0]; }
 const H = 36e5, so = (r, now) => M.stateOf({ ...R, ...r }, now);
-out["состояние на минуту"] = [so({ st: "wait" }, T0 + H), so({ st: "wait", at: T0 - 72 * H }, T0), so({ st: "wait" }, T0 + 50 * H), so({ st: "wait", taken: true }, T0 + 50 * H), so({}, T0 + 50 * H), so({ cancel: { st: "wait" } }, T0), so({ st: "filled", cancel: { st: "wait" } }, T0)];
+out["состояние на минуту"] = [so({ st: "wait" }, T0 + H), so({ st: "wait", at: T0 - 72 * H }, T0), so({ st: "wait" }, T0 + 50 * H), so({ st: "wait", dead: true }, T0 + 50 * H), so({ st: "wait", dead: true, taken: true }, T0 + 50 * H), so({}, T0 + 50 * H), so({ cancel: { st: "wait" } }, T0), so({ st: "filled", cancel: { st: "wait" } }, T0)];
 const hd = (b) => { const x = M.heard({ ...R, st: "wait" }, b); return [x.st, x.code || "", (x.alt || []).length]; };
 out["ответ программы"] = [hd({ cod: "booked", t: iso() }), hd({ cod: "busy", alt: [{ zi: "2027-01-06", ora: "09:00" }, { zi: "x", ora: "09:00" }, null] }), hd({ cod: "busy" }), hd({ cod: "busy", alt: "x" }), hd({ cod: "closed" }), hd({})];
 
@@ -232,6 +233,8 @@ const box = JSON.stringify(Object.values(store.dump.rez)[0].box);
 await press("inapoi"); await press("rezerva"); out["неизвестная держит вторую"] = [h2() === W.T66, srv.sent.length, Object.keys(store.dump.rez).length];
 off = 60000; await tick(); const lost = [h2() === W.T64]; await press("repeta");
 out["не дошла — сказано, повтор прежним ящиком"] = [lost, JSON.stringify({ kid: srv.sent[0].kid, enc: srv.sent[0].enc, ct: srv.sent[0].ct }) === box, srv.sent.length];
+reset(); await open([pin("t1", "c1")]); document.getElementById("z-9").fire("click"); await idle(); net = "after"; await press("rezerva"); net = "ok"; srv.items = [];
+off = 4 * 864e5; await tick(); out["ответ на сервере уже стёрт"] = [Object.values(store.dump.rez)[0].st, has(W.T61d), !!document.getElementById("repeta")];
 reset(); await open([pin("t1", "c1")]); navigator.onLine = false; await press("rezerva"); navigator.onLine = true;
 out["без сети"] = [h2() === W.T64, has(W.T65), srv.sent.length];
 const two = [document.getElementById("repeta"), document.getElementById("repeta")]; await Promise.all(two.map((b) => b.fire("click"))); await idle();
@@ -282,7 +285,8 @@ _WANT = {
         "перенесли": ["moved", ["2027-01-07", 720, 45, "Dr. Doi"]], "вписали": ["filled", None], "прежний снимок молчит": ["booked", None],
         "нет строки": ["freed", None], "нет строки, снимок старше": ["booked", None], "обрезано на 50": ["booked", None], "давно прошла": ["booked", None],
         "ждёт, а в часах уже есть": ["booked", None], "чужое слово": ["booked", None]},
-    "состояние на минуту": ["wait", "late", "late", "lost", "past", "cancel_wait", "filled"],
+    "с какого часа держится": [6e4, 6e4, 6e5],
+    "состояние на минуту": ["wait", "lost", "lost", "late", "lost", "past", "cancel_wait", "filled"],
     "ответ программы": [["booked", "", 0], ["refused", "busy", 1], ["refused", "busy_none", 0], ["refused", "busy_none", 0], ["refused", "closed", 0], ["refused", "undefined", 0]],
     "день": [True, True, ["/app/pagina"], 14, 1],
     "посылка": [["ct", "enc", "id", "kid", "phone"], "K1", ["med", "min", "op", "ora", "t", "v", "zi"], True, "08:00", 30, ["/app/pagina"]],
@@ -291,6 +295,7 @@ _WANT = {
     "забронировано": [True, True, True, True],
     "обрыв: повтор той же посылкой": [[True, False, False], 1, True, True],
     "неизвестная держит вторую": [True, 0, 1],
+    "ответ на сервере уже стёрт": ["lost", True, False],
     "не дошла — сказано, повтор прежним ящиком": [[True], True, 1],
     "без сети": [True, True, 0],
     "двойное касание — одна": [1],
