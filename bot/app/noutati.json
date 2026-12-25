@@ -1,5 +1,26 @@
 [
   {
+    "version": "2.34.0",
+    "date": "2026-12-26",
+    "main": "Două reparații în «Programări»: mutarea notiței și fereastra «Programare nouă»",
+    "items": [
+      {
+        "icon": "note",
+        "title": "Notița nu mai acoperă o programare",
+        "text": "Mutați sau restabiliți o notiță pe ora unei programări: programul refuză și când medicul are două cabinete.",
+        "where": "/admin/all",
+        "perm": null
+      },
+      {
+        "icon": "check",
+        "title": "Butonul rămâne la vedere",
+        "text": "În «Programare nouă» se derulează doar câmpurile: «Adaugă programarea» și motivul refuzului rămân pe ecran.",
+        "where": "/admin/all",
+        "perm": null
+      }
+    ]
+  },
+  {
     "version": "2.33.1",
     "date": "2026-12-24",
     "main": "Îmbunătățiri tehnice pentru o funcționare mai bună a programului",
