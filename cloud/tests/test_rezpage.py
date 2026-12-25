@@ -64,7 +64,7 @@ def suite_home(res: Result) -> None:
         res.check("/app: чужой — экран пациента, телефон брони — день врача, кабинет — кабинет",
                   (go(anon), go(tel), go(c)), ((200, ""), (303, rez_page.REZERVARE), (303, "/cont")))
         res.ok("/app без кук о коде молчит и при открытых бронях", anon.get("/app").body == catalog_page.welcome() and rez_page.LEAGA not in catalog_page.welcome())
-        for lang, word in (("", "Leagă-l cu codul din program"), ("?lang=ru", "У меня есть код с компьютера клиники")):
+        for lang, word in (("", "Leagă-l cu codul din program"), ("?lang=ru", "Подключите его кодом из программы")):
             login = anon.get("/cont/login" + lang).body
             line = re.search(r"<p class='rez-in[^>]*>.*?</p>", login)
             res.check(f"вход кабинета{lang}: код — одной строкой, ниже обоих входов", (login.count(rez_page.LEAGA), line is not None and word in line.group(0),

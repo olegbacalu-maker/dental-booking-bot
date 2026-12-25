@@ -3772,7 +3772,7 @@ html.pwa-ios .rez-tile.no-ios,html.pwa-ios .rez-in.no-ios{display:none}
 .rez-in{border-top:1px solid var(--line);margin:18px 0 0;padding-top:8px}.rez-in a{display:inline-flex;align-items:center;min-height:44px}"""
 
 
-_REZ_IN = {et.RO: ("Telefon pentru rezervări?", "Leagă-l cu codul din program"), et.RU: ("", "У меня есть код с компьютера клиники")}
+_REZ_IN = {et.RO: ("Telefon pentru rezervări?", "Leagă-l cu codul din program"), et.RU: ("Телефон для брони?", "Подключите его кодом из программы")}
 
 
 def _rez_entry(lang: str) -> str:
