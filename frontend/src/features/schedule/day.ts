@@ -408,8 +408,9 @@ export interface NewAppt {
   pid?: number
   /** Галочка «Vrea mai devreme» — только поставленная; нет поля — без просьбы. */
   earlier?: boolean
-  /** Заявка пациента, из которой запись: удача закрывает её, отказ оставляет открытой. */
-  cerere?: { id: string; rev: number }
+  /** Заявка пациента, из которой запись: удача закрывает её, отказ оставляет открытой.
+   *  `visit` — человек согласился на ещё один при этом, уже стоящем. */
+  cerere?: { id: string; rev: number; visit?: number }
 }
 
 export interface NewNote {

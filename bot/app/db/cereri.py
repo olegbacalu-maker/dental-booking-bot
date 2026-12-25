@@ -46,6 +46,8 @@ _CERERE_OPEN_SQL = "('noua','sunat','nu_raspunde')"
 # что должен знать сервер о заявке в этом состоянии; `sent` — что он уже подтвердил
 _CERERE_ST_SQL = "CASE state WHEN 'programat' THEN 'booked' WHEN 'refuzat' THEN 'closed' WHEN 'fals' THEN 'closed' ELSE 'open' END"
 CERERE_GONE = "gone"                    # сервер строку стёр: слать ему больше нечего
+# `blocked`: запрет телефона не просили · сервер подтвердил · пора снять · запрос ушёл, ответа ещё нет
+_CERERE_FREE, _CERERE_HELD, _CERERE_LIFT, _CERERE_ASKED = 0, 1, 2, 3
 CERERI_CLOSE_META = "cereri_close"      # номера стёртых заявок, пока сервер не подтвердил закрытие
 _CERERE_ID = re.compile(r"[A-Za-z0-9_-]{22}")
 _CERERE_COLS = ("id, nume, tel, tel_key, zi, parte, motiv, a_mai_fost, limba, src, state, tries, state_at, was, "
@@ -128,16 +130,17 @@ async def cerere_set(id: str, rev: int, state: str, by: str) -> bool:
             state, now, int(state == CERERE_NU_RASPUNDE), id, rev) > 0
     return await _execute(
         f"""UPDATE cereri SET was = state, was_at = state_at, state = ?, state_at = ?, shut_at = ?, closed_by = ?,
-                   rev = rev + 1
+                   blocked = CASE WHEN ? = 'fals' AND blocked <> {_CERERE_FREE} THEN {_CERERE_ASKED} ELSE blocked END, rev = rev + 1
             WHERE id = ? AND rev = ? AND state IN {_CERERE_OPEN_SQL}""",
-        state, now, now, by, id, rev) > 0
+        state, now, now, by, state, id, rev) > 0
 
 
 async def cerere_reopen(id: str, rev: int) -> bool:
-    """Открыть заново — с тем состоянием, что было до закрытия."""
+    """Открыть заново — с прежним состоянием; запрет телефона, даже неподтверждённый, — снять, визит помнится."""
     return await _execute(
         f"""UPDATE cereri SET state = CASE WHEN was = '' THEN 'noua' ELSE was END, state_at = was_at, was = '',
-                   was_at = NULL, shut_at = NULL, closed_by = '', appt_id = NULL, rev = rev + 1
+                   was_at = NULL, shut_at = NULL, closed_by = '',
+                   blocked = CASE WHEN blocked = {_CERERE_FREE} THEN {_CERERE_FREE} ELSE {_CERERE_LIFT} END, rev = rev + 1
             WHERE id = ? AND rev = ? AND state NOT IN {_CERERE_OPEN_SQL}""", id, rev) > 0
 
 
@@ -151,22 +154,31 @@ async def cerere_bind(id: str, appt_id: int, by: str) -> bool:
             WHERE id = ? AND state <> 'programat'""", now, now, by, appt_id, id) > 0
 
 
+async def cerere_visit(id: str) -> dict | None:
+    """Визит, уже записанный по этой заявке: {id, starts_at, doctor}; отменённый и стёртый — не в счёт."""
+    rows = await _fetch("""SELECT a.id, a.starts_at, a.doctor FROM cereri c JOIN appointments a ON a.id = c.appt_id
+                           WHERE c.id = ? AND a.status <> 'cancelled'""", id)
+    return rows[0] if rows else None
+
+
 # ---------- что должен узнать сервер ----------
 
 
 async def cereri_owed() -> list[dict]:
     """Ответы, которых сервер ещё не подтвердил: [{id, st}], давние первыми; стёртые заявки — `closed`."""
     # «fals» ждёт, пока сервер закроет устройство: после ответа он его уже не знает
-    rows = await _fetch(f"""SELECT id, {_CERERE_ST_SQL} AS st FROM cereri
-                            WHERE sent <> '{CERERE_GONE}' AND sent <> {_CERERE_ST_SQL}
-                              AND (state <> 'fals' OR blocked = 1) ORDER BY created_at, id""")
+    # запрет сервер снимает по `open`: этот ответ уходит, даже если заявку с тех пор закрыли иначе
+    rows = await _fetch(f"""SELECT id, CASE WHEN blocked = {_CERERE_LIFT} THEN 'open' ELSE {_CERERE_ST_SQL} END AS st FROM cereri
+                            WHERE sent <> '{CERERE_GONE}' AND (blocked = {_CERERE_LIFT} OR (sent <> {_CERERE_ST_SQL}
+                              AND (state <> 'fals' OR blocked = {_CERERE_HELD}))) ORDER BY created_at, id""")
     return [{"id": r["id"], "st": r["st"]} for r in rows] + [{"id": i, "st": "closed"} for i in await cereri_dropped()]
 
 
 async def cereri_settled(done: list[dict], gone) -> None:
     """Сервер принял ответы `done`; `gone` — строк у него уже нет. Состояние, сменённое за время запроса, уйдёт следом."""
     for a in done:
-        await _execute("UPDATE cereri SET sent = ? WHERE id = ?", a["st"], a["id"])
+        await _execute(f"""UPDATE cereri SET sent = ?, blocked = CASE WHEN blocked = {_CERERE_LIFT} AND ? = 'open' THEN {_CERERE_FREE}
+                                  ELSE blocked END WHERE id = ?""", a["st"], a["st"], a["id"])
     for i in gone:
         await _execute("UPDATE cereri SET sent = ? WHERE id = ?", CERERE_GONE, i)
     # стёртую за время запроса сервер мог подтвердить открытой — её закрытие ещё впереди
@@ -185,11 +197,16 @@ async def cereri_dropped() -> list[str]:
 async def cereri_to_block() -> list[str]:
     """«Fals», о которых сервер ещё не знает: устройство надо закрыть."""
     return [r["id"] for r in await _fetch(
-        "SELECT id FROM cereri WHERE state = 'fals' AND blocked = 0 ORDER BY shut_at, id")]
+        f"SELECT id FROM cereri WHERE state = 'fals' AND blocked IN ({_CERERE_FREE}, {_CERERE_ASKED}) ORDER BY shut_at, id")]
+
+
+async def cerere_blocking(id: str) -> None:
+    """Запрос запрета уходит: с этой минуты сервер мог его поставить, и «Redeschide» обязан его снять."""
+    await _execute(f"UPDATE cereri SET blocked = {_CERERE_ASKED} WHERE id = ? AND state = 'fals' AND blocked = {_CERERE_FREE}", id)
 
 
 async def cerere_blocked(id: str) -> None:
-    await _execute("UPDATE cereri SET blocked = 1 WHERE id = ?", id)
+    await _execute(f"UPDATE cereri SET blocked = {_CERERE_HELD} WHERE id = ? AND state = 'fals' AND blocked = {_CERERE_ASKED}", id)
 
 
 # ---------- сроки, стирание, выгрузка ----------
@@ -213,8 +230,8 @@ async def cereri_of(pid: int) -> list[dict]:
     key = me[0]["tel_key"] or ""
     rows = await _fetch(
         f"""SELECT {_CERERE_COLS}, sent,
-                   (SELECT a.patient_id FROM appointments a WHERE a.id = cereri.appt_id) AS booked_pid
-            FROM cereri WHERE appt_id IN (SELECT id FROM appointments WHERE patient_id = ?)
+                   (SELECT a.patient_id FROM appointments a WHERE a.id = cereri.appt_id AND cereri.state = 'programat') AS booked_pid
+            FROM cereri WHERE (state = 'programat' AND appt_id IN (SELECT id FROM appointments WHERE patient_id = ?))
                OR (tel_key <> '' AND tel_key = ?) ORDER BY at, id""", pid, key)
     # номер семьи общий: незаписанная заявка принадлежит тому, чьё имя в ней стоит
     shared = bool(key) and bool(await _fetchval(

@@ -4167,8 +4167,8 @@ def _cereri_toggle(v: dict) -> str:
     return (f"<label class='tg' style='margin-top:12px'><span class='t'>Primiți cereri de programare</span>"
             f"<input type='checkbox' role='switch' name='cereri' value='1'{' checked' if v['on'] else ''}></label>"
             f"<input type='hidden' name='cereri_seen' value='1'>"
-            f"<p class='say'>Butonul „Cere o programare” apare pe fișă. Cererile vin criptate în program, la „Cereri”.</p>"
-            + (f"<p class='say bad'>{note}</p>" if note else ""))
+            + (f"<p class='say bad'>{note}</p>" if note else
+               "<p class='say'>Butonul „Cere o programare” apare pe fișă. Cererile vin criptate în program, la „Cereri”.</p>"))
 
 
 def _cont_card(c, v: dict, st: str, q: str) -> str:

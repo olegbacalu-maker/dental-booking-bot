@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Icon } from '../../components/Icon'
 import { hideDialog, showDialog } from '../patients/card/dialog'
 import { day, svcLabel, type DayForm, type NewAppt } from './day'
@@ -99,6 +99,7 @@ export function AddDialog({
   open, form, date, of, busy, onClose, onAdd, preset, title, note, person: known, people, askDoctor, here, band, about, foot,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
+  const formId = useId()
   const [at, setAt] = useState(preset?.date ?? date)
   const seedTime = preset?.time ?? form.time
   const [got, setGot] = useState<Got | null>(null)
@@ -226,108 +227,113 @@ export function AddDialog({
 
   return (
     <dialog ref={ref} onClose={onClose} className="dp-adddlg">
-      <div className="dlg-head">
-        <span><Icon name="plus" /> {title ?? T.title}</span>
-        <button type="button" onClick={onClose} aria-label={T.close}><Icon name="close" /></button>
-      </div>
-      <p className="dp-when" data-empty={hour ? undefined : ''}>
-        <Icon name="clock" /> <span>{whenLine(at, hour, minute, dur.bad ? 0 : dur.value)}</span>
-      </p>
-      {band ? <p className="dp-when dp-when-req"><Icon name="tray" /> <span>{band}</span></p> : null}
-      <form className="dlg-form dp-addform" onSubmit={submit}>
-        {note ? <p className="hint dp-m0 dp-addnote">{note}</p> : null}
-        <div className="dp-addrow">
-          <label className="dlab">{T.date}
-            <input type="date" value={at} onChange={(e) => setAt(e.target.value)} required />
-          </label>
-          <HourSelect hours={times} value={hour} onPick={setTimePick} />
+      <div className="dp-addbox">
+        <div className="dlg-head">
+          <span><Icon name="plus" /> {title ?? T.title}</span>
+          <button type="button" onClick={onClose} aria-label={T.close}><Icon name="close" /></button>
         </div>
-        {times.length
-          ? <MinPick hh={hh} value={minute} step={f.step ?? 5} onPick={setMinute} />
-          : null}
-        {/* пустой список значит одно: у клиники в этот день нет часов
-            (`form_spec` подменяет пустое окно врача часами клиники) */}
-        {sure && !times.length ? <p className="hint dp-m0">{T.closed}</p> : null}
-        {f.doctors.length === 1
-          ? <b className="dp-adddoc">{f.doctors[0]?.name}</b>
-          : (
-            <select value={noDoctor ? '' : doctor} onChange={(e) => setDoctorPick(e.target.value)}
-                    aria-label={T.doctor} required={noDoctor}>
-              {noDoctor ? <option value="">{T.pickDoctor}</option> : null}
-              {f.doctors.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-            </select>
-          )}
-        <div className="dp-addrow dp-svcrow">
-          <select value={service} onChange={(e) => setService(e.target.value)}
-                  aria-label={T.service}>
-            {form.services.map((x) => <option key={x.id} value={x.id}>{svcLabel(x)}</option>)}
-          </select>
-          <DurSelect box={dur} />
-        </div>
-        {rooms.length > 1
-          ? <RoomSelect rooms={rooms} value={room} onPick={pickRoom} auto /> : null}
-        {people?.length ? (
-          <div className="dp-addpeople">
-            <span className="hint">{T.people}</span>
-            {people.map((x) => (
-              <button key={x.id} type="button" className={`dp-addperson${pid === x.id ? ' on' : ''}`}
-                      aria-pressed={pid === x.id} onClick={() => pick.setPicked(pid === x.id ? null : personRow(x))}>
-                {x.name}{x.file_no ? ` · ${T.dosar} ${x.file_no}` : x.phone ? ` · ${x.phone}` : ''}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        <PatientName pick={pick} here={here} required onPhone={(p) => { if (!phone) setPhone(p) }} />
-        {about ? <p className="hint dp-m0">{about}</p> : null}
-        <span className={`dp-pick${pick.phoneHit && !person ? ' has-pill' : ''}`}>
-          <input value={person ? person.phone : noPhone ? '' : phone}
-                 onChange={(e) => setPhone(e.target.value)} aria-label={T.phone}
-                 placeholder={T.phone} required={!noPhone && !person} disabled={noPhone || !!person} />
-          <PhoneHit pick={pick} />
-        </span>
-        <div className="dp-addrow">
-          <label className="nophone">
-            <input type="checkbox" checked={noPhone} disabled={!!person}
-                   onChange={(e) => setNoPhone(e.target.checked)} /> {T.noPhone}
-          </label>
-          <SmsCheck box={sms} />
-          <EarlierCheck checked={early} disabled={person ? !person.phone : noPhone} onChange={setEarly} />
-        </div>
-        {/* дата рождения уже в выбранной фише: поле прячется, но место держит, и в его клетке встаёт счёт
-            неявок и поздних отмен — окно не прыгает */}
-        <div className="dp-addslot">
-          <label className={`dlab${person ? ' dp-pick-off' : ''}`} aria-hidden={person ? true : undefined}>{T.birth}
-            <input type="date" value={birth} max={form.birth_max}
-                   onChange={(e) => setBirth(e.target.value)} />
-          </label>
-          {markRows.length ? (
-            <ul className="dp-addmarks">
-              {markRows.map((m) => (
-                <li key={m.key} className={m.cls} title={m.title}>
-                  <Icon name={m.icon} /><span>{m.end ? m.full.slice(0, -m.end.length) : m.full}</span>
-                  {m.end ? <span className="dp-mk-end">{m.end}</span> : null}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-        {past && (
-          <div className="dp-past">
-            <span className="dp-past-w"><Icon name="clock" /> {T.pastWarn}</span>
-            <label className="nophone">
-              <input type="checkbox" checked={happened} onChange={(e) => setHappened(e.target.checked)} /> <b>{T.happened}</b>
+        <p className="dp-when" data-empty={hour ? undefined : ''}>
+          <Icon name="clock" /> <span>{whenLine(at, hour, minute, dur.bad ? 0 : dur.value)}</span>
+        </p>
+        {band ? <p className="dp-when dp-when-req"><Icon name="tray" /> <span>{band}</span></p> : null}
+        <form id={formId} className="dlg-form dp-addform" onSubmit={submit}>
+          {note ? <p className="hint dp-m0 dp-addnote">{note}</p> : null}
+          <div className="dp-addrow">
+            <label className="dlab">{T.date}
+              <input type="date" value={at} onChange={(e) => setAt(e.target.value)} required />
             </label>
-            <small className="hint">{T.happenedHint}</small>
+            <HourSelect hours={times} value={hour} onPick={setTimePick} />
           </div>
-        )}
-        {fail ? <div className="banner err" role="alert">{fail}</div> : null}
-        {/* отказ «врач занят» у врача с Control — та же запись в полосу, явным нажатием */}
-        {fail && failCode === 'conflict' && parallel && room !== CONTROL
-          ? <AsControl disabled={busy} onClick={() => { void submit(null, true) }}
-              next={busyAt?.next ?? null} onNext={pickNext} /> : null}
-        <button disabled={busy || pending || !times.length || dur.bad || noDoctor}>{T.go}</button>
-        {foot ? <p className="hint dp-m0">{foot}</p> : null}
-      </form>
+          {times.length
+            ? <MinPick hh={hh} value={minute} step={f.step ?? 5} onPick={setMinute} />
+            : null}
+          {/* пустой список значит одно: у клиники в этот день нет часов
+              (`form_spec` подменяет пустое окно врача часами клиники) */}
+          {sure && !times.length ? <p className="hint dp-m0">{T.closed}</p> : null}
+          {f.doctors.length === 1
+            ? <b className="dp-adddoc">{f.doctors[0]?.name}</b>
+            : (
+              <select value={noDoctor ? '' : doctor} onChange={(e) => setDoctorPick(e.target.value)}
+                      aria-label={T.doctor} required={noDoctor}>
+                {noDoctor ? <option value="">{T.pickDoctor}</option> : null}
+                {f.doctors.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            )}
+          <div className="dp-addrow dp-svcrow">
+            <select value={service} onChange={(e) => setService(e.target.value)}
+                    aria-label={T.service}>
+              {form.services.map((x) => <option key={x.id} value={x.id}>{svcLabel(x)}</option>)}
+            </select>
+            <DurSelect box={dur} />
+          </div>
+          {rooms.length > 1
+            ? <RoomSelect rooms={rooms} value={room} onPick={pickRoom} auto /> : null}
+          {people?.length ? (
+            <div className="dp-addpeople">
+              <span className="hint">{T.people}</span>
+              {people.map((x) => (
+                <button key={x.id} type="button" className={`dp-addperson${pid === x.id ? ' on' : ''}`}
+                        aria-pressed={pid === x.id} onClick={() => pick.setPicked(pid === x.id ? null : personRow(x))}>
+                  {x.name}{x.file_no ? ` · ${T.dosar} ${x.file_no}` : x.phone ? ` · ${x.phone}` : ''}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <PatientName pick={pick} here={here} required onPhone={(p) => { if (!phone) setPhone(p) }} />
+          {about ? <p className="hint dp-m0">{about}</p> : null}
+          <span className={`dp-pick${pick.phoneHit && !person ? ' has-pill' : ''}`}>
+            <input value={person ? person.phone : noPhone ? '' : phone}
+                   onChange={(e) => setPhone(e.target.value)} aria-label={T.phone}
+                   placeholder={T.phone} required={!noPhone && !person} disabled={noPhone || !!person} />
+            <PhoneHit pick={pick} />
+          </span>
+          <div className="dp-addrow">
+            <label className="nophone">
+              <input type="checkbox" checked={noPhone} disabled={!!person}
+                     onChange={(e) => setNoPhone(e.target.checked)} /> {T.noPhone}
+            </label>
+            <SmsCheck box={sms} />
+            <EarlierCheck checked={early} disabled={person ? !person.phone : noPhone} onChange={setEarly} />
+          </div>
+          {/* дата рождения уже в выбранной фише: поле прячется, но место держит, и в его клетке встаёт счёт
+              неявок и поздних отмен — окно не прыгает */}
+          <div className="dp-addslot">
+            <label className={`dlab${person ? ' dp-pick-off' : ''}`} aria-hidden={person ? true : undefined}>{T.birth}
+              <input type="date" value={birth} max={form.birth_max}
+                     onChange={(e) => setBirth(e.target.value)} />
+            </label>
+            {markRows.length ? (
+              <ul className="dp-addmarks">
+                {markRows.map((m) => (
+                  <li key={m.key} className={m.cls} title={m.title}>
+                    <Icon name={m.icon} /><span>{m.end ? m.full.slice(0, -m.end.length) : m.full}</span>
+                    {m.end ? <span className="dp-mk-end">{m.end}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+          {past && (
+            <div className="dp-past">
+              <span className="dp-past-w"><Icon name="clock" /> {T.pastWarn}</span>
+              <label className="nophone">
+                <input type="checkbox" checked={happened} onChange={(e) => setHappened(e.target.checked)} /> <b>{T.happened}</b>
+              </label>
+              <small className="hint">{T.happenedHint}</small>
+            </div>
+          )}
+        </form>
+        {/* вне формы: поля прокручиваются, а кнопка и слово отказа видны на любой высоте экрана */}
+        <div className="dlg-form dp-addgo">
+          {fail ? <div className="banner err" role="alert">{fail}</div> : null}
+          {/* отказ «врач занят» у врача с Control — та же запись в полосу, явным нажатием */}
+          {fail && failCode === 'conflict' && parallel && room !== CONTROL
+            ? <AsControl disabled={busy} onClick={() => { void submit(null, true) }}
+                next={busyAt?.next ?? null} onNext={pickNext} /> : null}
+          <button form={formId} disabled={busy || pending || !times.length || dur.bad || noDoctor}>{T.go}</button>
+          {foot ? <p className="hint dp-m0">{foot}</p> : null}
+        </div>
+      </div>
     </dialog>
   )
 }

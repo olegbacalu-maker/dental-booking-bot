@@ -4,6 +4,8 @@ const $ = (id) => document.getElementById(id);
 const all = (sel, root = document) => [...root.querySelectorAll(sel)];
 const data = document.body.dataset;
 const LIST = "dp-cereri", DEV = "dp-dev", KEEP = 10, DAY = 86400000, WAIT_MS = 20000, POLL_MS = 30000;
+// отказы, до которых сервер сверил номер заявки: такой у него нет
+const UNKNOWN_ID = ["cereri_off", "blocked", "one_a_day", "day_limit"];
 const LIVE = ["wait", "open"], SHUT = ["booked", "closed", "unread", "expired", "gone"];
 const LOCALE = { ro: "ro-RO", ru: "ru-RU" };
 
@@ -34,7 +36,8 @@ function show(rec, filled) {
   all("#stare [data-st]").forEach((el) => { el.hidden = !el.dataset.st.split(" ").includes(st); });
   // после перезагрузки день, причина и имя уже неизвестны: телефон их не хранит
   if (filled !== undefined) all("#stare [data-now]").forEach((el) => { el.hidden = !filled; });
-  if ($("noua")) $("noua").hidden = !seal || !(SHUT.includes(st) || Date.now() - rec.at > DAY);
+  // записанную предел «одна в сутки» считает: кнопка раньше срока привела бы к отказу
+  if ($("noua")) $("noua").hidden = !seal || !((SHUT.includes(st) && st !== "booked") || Date.now() - rec.at > DAY);
   clearTimeout(timer);
   if (LIVE.includes(st)) timer = setTimeout(ask, POLL_MS);
 }
@@ -62,9 +65,9 @@ async function ask() {
 const chosen = (name) => document.querySelector(`input[name=${name}]:checked`);
 const digits = (s) => s.replace(/\D/g, "");
 
-/** Номер одной строкой: «+» впереди и цифры; "" — это не телефон. */
+/** Номер одной строкой: «+» впереди и цифры; "" — это не телефон. Невидимые знаки — то же правило, что `app_wire._tel`. */
 function phone(raw) {
-  const s = raw.trim(), n = digits(s);
+  const s = raw.replace(/\p{Cf}/gu, "").replace(/\p{Zs}/gu, " ").replace(/[\p{Pd}\u2212]/gu, "-").trim(), n = digits(s);
   return /^[0-9 +()./-]+$/.test(s) && n.length >= 8 && n.length <= 15 ? (s.startsWith("+") ? "+" : "") + n : "";
 }
 const name = (raw) => raw.replace(/[\p{C}\s]+/gu, " ").trim();
@@ -159,14 +162,15 @@ async function submit(e) {
   sending(true);
   const body = {
     v: 1, nume: name($("nume").value), tel: phone($("tel").value), zi: chosen("zi").value, parte: chosen("parte").value,
-    motiv: chosen("motiv").value, a_mai_fost: chosen("fost").value === "da", acord: true,
+    motiv: chosen("motiv").value, a_mai_fost: chosen("fost") ? chosen("fost").value === "da" : null, acord: true,
     limba: document.documentElement.lang === "ru" ? "ru" : "ro", t: new Date(Number(data.now) + performance.now()).toISOString().slice(0, 19) + "Z",
   };
   let dev = get(DEV);
   if (!/^[A-Za-z0-9_-]{22}$/.test(dev || "")) put(DEV, dev = seal.newId());
   // номер запоминается до отправки: оборвалась связь — повтор уйдёт с ним же, и клиника получит одну заявку
   const was = last();
-  const rec = was && was.st === "unsure" && Date.now() - was.at < DAY ? was
+  const again = !!was && was.st === "unsure" && Date.now() - was.at < DAY;
+  const rec = again ? was
     : { id: seal.newId(), c: data.clinica, st: "unsure", at: Date.now() };
   save(rec);
   const got = await send(body, rec.id, dev);
@@ -180,9 +184,9 @@ async function submit(e) {
     all("#stare h1").find((h) => !h.hidden && !h.parentElement.hidden).focus();
     return;
   }
-  // «неизвестно» помнит номер, прочие отказы — нет: заявки на сервере точно нет
-  if (got.code !== "unsure") drop(rec.id);
-  refuse(got.code);
+  // прежняя попытка с этим номером могла дойти: забыть его можно, только если сервер его сверил
+  if (got.code !== "unsure" && (!again || UNKNOWN_ID.includes(got.code))) drop(rec.id);
+  refuse(again && got.code === "unsent" ? "unsure" : got.code);
 }
 
 function form() {

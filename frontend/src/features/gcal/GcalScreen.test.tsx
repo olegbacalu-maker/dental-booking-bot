@@ -106,7 +106,7 @@ const rowEl = (id: number) => document.querySelector(`.gc-row[data-id="${id}"]`)
 const dialogForm = () => document.querySelector('.dp-addform') as HTMLFormElement | null
 const field = (ph: string) => dialogForm()?.querySelector(`input[placeholder="${ph}"]`) as HTMLInputElement
 const doctorSel = () => dialogForm()?.querySelector('select[aria-label="Medic"]') as HTMLSelectElement
-const goBtn = () => dialogForm()?.querySelector('button:not([type="button"])') as HTMLButtonElement
+const goBtn = () => document.querySelector('.dp-addgo > button') as HTMLButtonElement
 
 async function openMove(id: number) {
   fireEvent.click(within(rowEl(id)).getByRole('button', { name: /Mută în jurnal/ }))
@@ -363,7 +363,7 @@ describe('GcalScreen: перенос окном записи', () => {
     fireEvent.click(dialogForm()?.querySelector('.nophone input') as HTMLElement)
     post.mockRejectedValue(new ApiError({ kind: 'conflict', code: 'conflict', text: 'Interval ocupat' }, 'x'))
     fireEvent.submit(dialogForm() as HTMLFormElement)
-    await waitFor(() => expect(dialogForm()?.querySelector('.banner.err')?.textContent).toBe('Interval ocupat'))
+    await waitFor(() => expect(document.querySelector('.dp-addgo .banner.err')?.textContent).toBe('Interval ocupat'))
     expect(rowEl(5).querySelector('.gc-state')?.textContent).toBe('nemutat')
     expect(document.querySelector('.toastbox')).toBeNull()
   })
@@ -391,7 +391,7 @@ describe('GcalScreen: перенос окном записи', () => {
     post.mockRejectedValue(new ApiError({ kind: 'conflict', code: 'gc_moved', text: 'Evenimentul este deja mutat în jurnal' }, 'x'))
     get.mockClear()
     fireEvent.submit(dialogForm() as HTMLFormElement)
-    await waitFor(() => expect(dialogForm()?.querySelector('.banner.err')?.textContent)
+    await waitFor(() => expect(document.querySelector('.dp-addgo .banner.err')?.textContent)
       .toBe('Evenimentul este deja mutat în jurnal'))
     await waitFor(() => expect(get).toHaveBeenCalledWith('/gcal', {}))
   })
