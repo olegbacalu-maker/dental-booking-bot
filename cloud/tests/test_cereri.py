@@ -776,7 +776,7 @@ async function open(o) {
   set("localStorage", {getItem(k) { if (o.closed) throw new Error("closed"); return k in mem ? mem[k] : null; },
                        setItem(k, v) { if (o.closed) throw new Error("closed"); mem[k] = v; }});
   set("navigator", {onLine: !o.offline}); const win = {}; depth = 0;
-  set("window", {scrollTo() {}, addEventListener: (t, f) => { win[t] = f; }});
+  const kept = []; set("window", {dp: {keep: (c, n) => kept.push([c, n])}, scrollTo() {}, addEventListener: (t, f) => { win[t] = f; }});
   set("history", {pushState() { depth++; }, back() { later(() => { depth--; win.popstate({}); }); }});
   set("fetch", async (url, q) => {
     calls.push({url, body: q && q.body ? JSON.parse(q.body) : null});
@@ -797,7 +797,7 @@ async function open(o) {
     now: () => [!!$("foaie").open, depth, $("departe").value, root.querySelectorAll(".alta-n").filter((e) => !e.hidden).map((e) => e.querySelector(".ro").textContent).join()],
     tiles: () => root.querySelectorAll("input[name=zi]").filter((e) => e.checked).map((e) => e.value).join(),
     parts: () => root.querySelectorAll("input[name=parte]").map((e) => (e.disabled ? "-" : e.checked ? "+" : "") + e.up.querySelector("[data-ore]").textContent)};
-  const p = {root, $, mem, calls, ev, pick, seen, html, cal,
+  const p = {root, $, mem, kept, calls, ev, pick, seen, html, cal,
     fill(v = {}) { if (v.fost) pick("fost", v.fost); pick("zi"); pick("parte", v.parte || "oricand"); pick("motiv", "durere"); $("nume").value = v.nume ?? " Ana  Exemplu "; $("tel").value = v.tel ?? "+373 00 000 081"; $("acord").checked = v.acord ?? true; },
     async send() { const was = calls.length; $("forma").on.submit[0]({preventDefault() {}}); await tick(() => !$("trimite").disabled); return calls.slice(was); },
     word: (l) => root.querySelectorAll("[data-cod]").filter(seen).map((e) => e.a["data-cod"]).join(),
@@ -822,7 +822,7 @@ async function read(b, k) {
 }
 p = await open({replies: [ok, {json: {ok: true, st: "open"}}]}); p.fill(); got = await p.send();
 const sent = got[0].body, raw = JSON.stringify(got[0]);
-out.sent = {n: got.length, url: got[0].url, keys: Object.keys(sent).sort(), body: await read(sent, K.clinic), leak: ["Ana", "00000081", "durere"].filter((x) => raw.includes(x)),
+out.sent = {kept: p.kept, n: got.length, url: got[0].url, keys: Object.keys(sent).sort(), body: await read(sent, K.clinic), leak: ["Ana", "00000081", "durere"].filter((x) => raw.includes(x)),
   form: form(p), state: p.state(), done: p.seen(p.root.querySelector(".done")), nume: p.$("s-nume").textContent, tel: p.$("s-tel").textContent,
   motiv: p.$("s-motiv").querySelector(".ro").textContent, zi: p.$("s-zi").querySelector(".ro").textContent, mem: {...p.mem}, id: sent.id, focused};
 p.ev.visibilitychange(); await tick(() => p.state() === "open"); out.asked = [p.state(), p.calls.at(-1).url];
@@ -881,6 +881,11 @@ p = await open({mem: {...mem}, page: "off", replies: [{json: {ok: true, st: "ope
 p = await open({replies: [{drop: true}, ok]}); p.fill(); const one = (await p.send())[0]; out.unsure = {word: p.word(), form: form(p), st: list(p)[0].st, name: p.$("nume").value};
 const two = (await p.send())[0]; out.retry = {same: one.body.id === two.body.id, state: p.state(), list: list(p).length};
 p = await open({replies: [{drop: true}, {json: {ok: true, st: "unread"}}]}); p.fill(); await p.send(); await p.send(); out.late = p.state();
+out.redo = [];
+for (const st of ["wait", "open"]) {
+  p = await open({replies: [{drop: true}, {json: {ok: true, st}}]}); p.fill({parte: "pranz"}); await p.send(); p.pick("parte", "oricand"); await p.send();
+  out.redo.push(list(p)[0].parte);
+}
 out.lost = [];
 p = await open({replies: [{drop: true}, no("slow_down", 429), ok]}); p.fill(); const first = (await p.send())[0].body.id; out.lost.push(p.word());
 navigator.onLine = false; await p.send(); out.lost.push(p.word()); navigator.onLine = true; await p.send(); out.lost.push(p.word());
@@ -892,7 +897,7 @@ out.fost = [];
 for (const fost of ["da", "nu", ""]) { p = await open({replies: [ok]}); p.fill({fost}); got = await p.send();
   out.fost.push([(await read(got[0].body, K.clinic)).a_mai_fost, p.root.querySelectorAll("[data-fost]").filter(p.seen).map((e) => e.a["data-fost"]).join()]); }
 p = await open({mem: {"dp-cereri": JSON.stringify([{id: one.body.id, c: "ABCDEF", st: "unsure", at: Date.now()}])}, replies: [{json: {ok: true, st: "wait"}}, {json: {ok: true, st: "wait"}}]});
-await tick(() => p.state() === "wait"); out.arrived = p.state();
+await tick(() => p.state() === "wait"); out.arrived = p.state(); out.arrivedKept = p.kept.length;
 p = await open({offline: true}); p.fill(); got = await p.send(); out.offline = {word: p.word(), sent: got.length, list: list(p).length};
 p = await open({replies: [{status: 502, json: {}}]}); p.fill(); await p.send(); out.broken = p.word();
 p = await open({replies: [no("key_changed", 409, {kid: K.clinic2.kid, pk: K.clinic2.pk}), ok]}); p.fill(); got = await p.send();
@@ -955,8 +960,10 @@ def suite_script(res: Result) -> None:
               (False, "wait", True, "Ana Exemplu", "+373 00 000 081", "Durere", "h1"))
     res.ok("день и часть дня словами", s["zi"].startswith("Joi") and s["zi"].endswith("oricând"), s["zi"])
     kept = json.loads(s["mem"]["dp-cereri"])
-    res.check("телефон помнит только номер, клинику, состояние и время", ([sorted(r) for r in kept], kept[0]["id"] == s["id"], sorted(s["mem"])),
-              ([["at", "c", "id", "st"]], True, ["dp-cereri", "dp-dev"]))
+    res.check("телефон помнит только номер, клинику, состояние, время, день и часть дня", ([sorted(r) for r in kept], kept[0]["id"] == s["id"], sorted(s["mem"])),
+              ([["at", "c", "id", "parte", "st", "zi"]], True, ["dp-cereri", "dp-dev"]))
+    res.check("заявка отправлена — клиника в «Clinica mea»; день и часть дня — из неё", (s["kept"], kept[0]["zi"], kept[0]["parte"]),
+              ([["ABCDEF", FORM["name"]]], "2026-12-24", "oricand"))
     f, none = out["far"], [False, 0, "", "Altă zi"]
     res.check("«Altă zi»: лист открыт на первом свободном дне, в истории — шаг «назад»", (f["idle"], f["open"]),
               (none, [True, 1, "", "Altă zi", "2026-12-24", "0"]))
@@ -1005,7 +1012,8 @@ def suite_script(res: Result) -> None:
               {"word": "unsure", "form": True, "st": "unsure", "name": " Ana  Exemplu "})
     res.check("повтор уходит с тем же номером", out["retry"], {"same": True, "state": "wait", "list": 1})
     res.check("повтор: клиника уже ответила — показан её ответ", out["late"], "unread")
-    res.check("страницу закрыли, а заявка дошла — видно состояние", out["arrived"], "wait")
+    res.check("повтор с другой частью дня: в памяти то, что у клиники, — новое, пока она заявку не открыла", out["redo"], ["oricand", "pranz"])
+    res.check("страницу закрыли, а заявка дошла — видно состояние, клиника в телефоне", (out["arrived"], out["arrivedKept"]), ("wait", 1))
     res.check("нет сети: ничего не ушло и не запомнилось", out["offline"], {"word": "unsent", "sent": 0, "list": 0})
     res.check("ошибка сервера — «неизвестно, дошла ли»", out["broken"], "unsure")
     res.check("ключ сменился: телефон сам шифрует заново, номер тот же", out["key"],

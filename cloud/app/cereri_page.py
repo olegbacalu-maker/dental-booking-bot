@@ -348,13 +348,13 @@ def page(crd: dict, to: dict | None, mark: str, src: str, now: datetime) -> str:
     if to:
         body = (f"<div class='card late' id='fara'><p>{both(*map(esc, _NO_CRYPTO))}</p>{call}</div>" + _form(crd, now))
         data = "".join(f" data-{k}='{esc(v)}'" for k, v in (
-            ("clinica", crd["code"]), ("clinic", to["clinic"]), ("kid", to["kid"]), ("pk", to["pk"]), ("form", mark), ("src", src),
+            ("clinica", crd["code"]), ("nume", crd["name"]), ("clinic", to["clinic"]), ("kid", to["kid"]), ("pk", to["pk"]), ("form", mark), ("src", src),
             # время заявки — от часов сервера: телефон со сбитой датой отправил бы «старую», программа её отвергнет
             ("now", str(int(now.timestamp() * 1000))),
             ("seal", asset_url(SEAL_JS))))
     else:
         body = f"<div class='card' id='fara'><p>{say('phone_only')}</p>{call}</div>"
-        data = f" data-clinica='{esc(crd['code'])}'"
+        data = f" data-clinica='{esc(crd['code'])}' data-nume='{esc(crd['name'])}'"
     return _page(T["title"][0], T["title"][1], bar, f"<div id='cap'>{head}</div>{body}{_sent(crd)}", "find", data,
                  f"<link rel='stylesheet' href='{asset_url(CERERE_CSS)}'>"
                  f"<script type='module' src='{asset_url(CERERE_JS)}'></script>")

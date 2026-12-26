@@ -99,6 +99,10 @@ h1{font-size:27px;line-height:1.2;margin:2px 0 4px;letter-spacing:-.02em}
  background:var(--brand-soft);color:var(--brand);font-size:13px;font-weight:700}
 .hero .op{margin-top:8px;font-size:15px}
 .hint{margin-top:14px;color:var(--text2);font-size:15px}
+.pastr{display:flex;justify-content:center;margin-top:12px}
+.pastr button,.pastr a{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:0;background:none;
+ font:inherit;font-size:15.5px;font-weight:600;color:var(--brand);cursor:pointer;text-decoration:none}
+.pastr span{text-decoration:underline;text-underline-offset:3px}
 .sec{margin-top:12px}
 .sec h2{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:16px;color:var(--text2);font-weight:650}
 .sec h2 svg{color:var(--brand)}
@@ -111,7 +115,7 @@ h1{font-size:27px;line-height:1.2;margin:2px 0 4px;letter-spacing:-.02em}
 .wk .near td{font-weight:700;color:var(--brand)}.wk .off td+td{color:var(--text3)}
 
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#fff;border-top:1px solid var(--line);display:grid;
- grid-template-columns:1fr 1fr;padding:8px 6px calc(10px + env(safe-area-inset-bottom,0px))}
+ grid-template-columns:repeat(3,1fr);padding:8px 6px calc(10px + env(safe-area-inset-bottom,0px))}
 .tabs a{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:600;color:var(--text3);
  text-decoration:none}
 .tabs i{display:flex;width:56px;height:30px;border-radius:15px;align-items:center;justify-content:center}

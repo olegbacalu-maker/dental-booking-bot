@@ -36,6 +36,7 @@ import test_jobs  # noqa: E402
 import test_lock  # noqa: E402
 import test_maib  # noqa: E402
 import test_mail_tx  # noqa: E402
+import test_mea  # noqa: E402
 import test_modele  # noqa: E402
 import test_payments  # noqa: E402
 import test_plink  # noqa: E402
@@ -324,6 +325,7 @@ SUITES = [
     *test_pwa.SUITES,
     *test_patient.SUITES,
     *test_cereri.SUITES,
+    *test_mea.SUITES,
     ("Проба телефона: без входа и базы, политика страницы, GET ничего не пишет", test_proba.suite_page),
     ("Проба телефона: свой id и область, кабинет не задет", test_proba.suite_scope),
     ("Проба телефона: скрипт в node — ключ, метка, подсказка, журнал, итог", test_proba.suite_script),
