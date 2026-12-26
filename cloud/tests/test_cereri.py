@@ -659,6 +659,10 @@ def suite_jobs(res: Result) -> None:
             jobs.log.removeHandler(h)
 
 
+def _walk(node) -> list:
+    return [] if isinstance(node, str) else [node, *(x for k in node[2] for x in _walk(k))]
+
+
 def suite_page(res: Result) -> None:
     """Страница по часам клиники: плитки дней, части дня, два языка, кнопка на карточке."""
     at = lambda t: datetime.fromisoformat(t).replace(tzinfo=timezone.utc)       # noqa: E731
@@ -670,6 +674,32 @@ def suite_page(res: Result) -> None:
               f"{cereri_page.days(HOURS, at('2026-12-24T16:30'))[0][0]['day']:%d}", "25")
     res.check("часы не указаны — пять дней подряд, без часов", (len(cereri_page.days([[]] * 7, at("2026-12-24T10:30"))[0]),
                                                                   cereri_page.days([[]] * 7, at("2026-12-24T10:30"))[0][0]["parts"]), (5, ["*"] * 4))
+    ends = lambda t, h=HOURS: [f"{d['day']}" for d in cereri_page.span(h, at(t))][::len(cereri_page.span(h, at(t))) - 1]      # noqa: E731
+    res.check("календарь: два месяца, конец короткого месяца, високосный год", [ends(t) for t in ("2027-01-11T10:00", "2026-12-31T10:00", "2027-12-30T10:00")],
+              [["2027-01-11", "2027-03-11"], ["2026-12-31", "2027-02-28"], ["2027-12-30", "2028-02-29"]])
+    res.check("«сегодня» — по Кишинёву, не по UTC", (ends("2026-12-31T21:59")[0], ends("2026-12-31T22:00")), ("2026-12-31", ["2027-01-01", "2027-03-01"]))
+
+    def sheet(hours, t):
+        page_ = _Tree(cereri_page._calendar(hours, at(t))).root
+        cells = {x[1]["data-zi"]: x[1] for x in _walk(page_) if x[1].get("data-zi")}
+        return page_, cells
+    leaf, cells = sheet(HOURS, "2026-12-24T16:30")
+    res.check("плитки и календарь — одни часы", [cells[f"{d['day']}"].get("data-parti") for d in cereri_page.days(HOURS, at("2026-12-24T16:30"))[0]],
+              ["|".join(d["parts"]) for d in cereri_page.days(HOURS, at("2026-12-24T16:30"))[0]])
+    res.check("закрыты: сегодня без часов — без зачёркивания, воскресенья — зачёркнуты",
+              (cells["2026-12-24"], {k for k, a in cells.items() if a.get("class") == "off"} == {k for k in cells if datetime.fromisoformat(k).weekday() == 6},
+               sum("data-parti" in a for a in cells.values())),
+              ({"type": "button", "tabindex": "-1", "data-zi": "2026-12-24", "aria-disabled": "true"}, True, len(cells) - 1 - 9))
+    res.check("число стоит под своим днём недели", {datetime.fromisoformat(x[1]["data-zi"]).weekday() - i for tr in _walk(leaf) if tr[0] == "tr"
+                                                    for i, td in enumerate(tr[2]) for x in _walk(td) if x[1].get("data-zi")}, {0})
+    res.check("у месяцев одна высота листа", {sum(x[0] == "tr" for x in _walk(t)) for t in _walk(sheet(HOURS, "2027-01-11T10:00")[0]) if t[0] == "table"}, {6})
+    said = lambda hours, l: _text(next(x for x in _walk(sheet(hours, "2027-01-11T10:00")[0]) if x[1].get("id") == "foaie-d"), l).strip()    # noqa: E731, E741
+    res.check("причина и предел — словами", [said(h, l) for h in (HOURS, [*HOURS[:5], [], []], [[]] * 7) for l in ("ro", "ru")],                # noqa: E741
+              ["Duminica clinica este închisă. Puteți alege o zi până la 11 martie.", "По воскресеньям клиника закрыта. Можно выбрать день до 11 марта включительно.",
+               "Sâmbăta și duminica clinica este închisă. Puteți alege o zi până la 11 martie.",
+               "По субботам и воскресеньям клиника закрыта. Можно выбрать день до 11 марта включительно.",
+               "Puteți alege o zi până la 11 martie.", "Можно выбрать день до 11 марта включительно."])
+    res.check("часов нет — открыты все дни", {a.get("data-parti") for a in sheet([[]] * 7, "2026-12-24T10:30")[1].values()}, {"*|*|*|*"})
     with _mem() as con, _on():
         code = _ready(con)
         crd = catalog.by_code(con, code, NOW)
@@ -700,7 +730,14 @@ class El {
     this.dataset = new Proxy({}, {get: (_, k) => el.a["data-" + k], set: (_, k, v) => { el.a["data-" + k] = String(v); return true; }});
   }
   get id() { return this.a.id || ""; } get name() { return this.a.name || ""; } get parentElement() { return this.up; }
-  setAttribute(k, v) { this.a[k] = String(v); }
+  setAttribute(k, v) { this.a[k] = String(v); } getAttribute(k) { return this.a[k] ?? null; }
+  get tabIndex() { return Number(this.a.tabindex); } set tabIndex(v) { this.a.tabindex = String(v); }
+  get classList() { const el = this, has = (c) => (el.a.class || "").split(" ").includes(c);
+    return {contains: has, toggle(c, on) { el.a.class = (el.a.class || "").split(" ").filter((x) => x && x !== c).concat(on ? [c] : []).join(" "); }}; }
+  closest(sel) { for (let x = this; x; x = x.up) if (x.one(sel)) return x; return null; }
+  get cellIndex() { return this.up.kids.indexOf(this); }
+  get showModal() { return this.tag === "dialog" && !noDialog ? () => { this.open = true; } : undefined; }
+  close() { if (this.open) { this.open = false; later(() => (this.on.close || []).forEach((f) => f())); } }
   get hidden() { return "hidden" in this.a; } set hidden(v) { if (v) this.a.hidden = ""; else delete this.a.hidden; }
   get textContent() { return this.kids.map((k) => typeof k === "string" ? k : k.textContent).join(""); } set textContent(v) { this.kids = [v]; }
   addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); }
@@ -722,9 +759,9 @@ class El {
     return this.walk().filter((k) => k.one(sel));
   }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
-  focus() { focused = this.id || this.name || this.tag; } scrollIntoView() {}
+  focus() { focused = this.a["data-zi"] || this.id || this.name || this.tag; } scrollIntoView() {}
 }
-let focused = "", n = 0, polls = 0;
+let focused = "", n = 0, polls = 0, noDialog = false, depth = 0;
 const later = globalThis.setTimeout; globalThis.setTimeout = (f, ms) => { if (ms === 30000) polls++; return later(f, ms); };
 const wait = () => new Promise((r) => setTimeout(r, 25));
 const tick = async (ok) => { for (let i = 0; i < 80 && !ok(); i++) await wait(); };
@@ -738,7 +775,9 @@ async function open(o) {
     querySelector: (s) => root.querySelector(s), querySelectorAll: (s) => root.querySelectorAll(s)});
   set("localStorage", {getItem(k) { if (o.closed) throw new Error("closed"); return k in mem ? mem[k] : null; },
                        setItem(k, v) { if (o.closed) throw new Error("closed"); mem[k] = v; }});
-  set("navigator", {onLine: !o.offline}); set("window", {scrollTo() {}});
+  set("navigator", {onLine: !o.offline}); const win = {}; depth = 0;
+  set("window", {scrollTo() {}, addEventListener: (t, f) => { win[t] = f; }});
+  set("history", {pushState() { depth++; }, back() { later(() => { depth--; win.popstate({}); }); }});
   set("fetch", async (url, q) => {
     calls.push({url, body: q && q.body ? JSON.parse(q.body) : null});
     const a = replies.shift() || {drop: true};
@@ -751,7 +790,14 @@ async function open(o) {
   const pick = (name, v) => { const all = root.querySelectorAll("input[name=" + name + "]"), el = all.find((x) => v === undefined ? !x.disabled : x.value === v);
     all.forEach((x) => { x.checked = x === el; }); $("forma").on.change.forEach((f) => f({target: el})); };
   await tick(() => !$("stare").hidden || ($("forma") && !$("forma").hidden) || (o.noSeal && ++o.spin > 8));
-  const p = {root, $, mem, calls, ev, pick, seen, html,
+  const day = (iso) => root.querySelector(`#foaie [data-zi="${iso}"]`), on = (id, t, e) => $(id).on[t].forEach((f) => f(e));
+  const cal = {day, open: () => on("alta", "click", {}), tap: async (b) => { on("foaie", "click", {target: b}); await wait(); },
+    key: (key) => { on("foaie", "keydown", {key, target: day(focused), preventDefault() {}}); return focused; }, step: (id) => on(id, "click", {}),
+    month: () => root.querySelectorAll("#foaie table").filter((e) => !e.hidden).map((e) => e.a["data-luna"]).join(),
+    now: () => [!!$("foaie").open, depth, $("departe").value, root.querySelectorAll(".alta-n").filter((e) => !e.hidden).map((e) => e.querySelector(".ro").textContent).join()],
+    tiles: () => root.querySelectorAll("input[name=zi]").filter((e) => e.checked).map((e) => e.value).join(),
+    parts: () => root.querySelectorAll("input[name=parte]").map((e) => (e.disabled ? "-" : e.checked ? "+" : "") + e.up.querySelector("[data-ore]").textContent)};
+  const p = {root, $, mem, calls, ev, pick, seen, html, cal,
     fill(v = {}) { if (v.fost) pick("fost", v.fost); pick("zi"); pick("parte", v.parte || "oricand"); pick("motiv", "durere"); $("nume").value = v.nume ?? " Ana  Exemplu "; $("tel").value = v.tel ?? "+373 00 000 081"; $("acord").checked = v.acord ?? true; },
     async send() { const was = calls.length; $("forma").on.submit[0]({preventDefault() {}}); await tick(() => !$("trimite").disabled); return calls.slice(was); },
     word: (l) => root.querySelectorAll("[data-cod]").filter(seen).map((e) => e.a["data-cod"]).join(),
@@ -806,6 +852,26 @@ p.ev.visibilitychange(); await p.$("noua").on.click[0]({}); p.fill(); got = awai
 out.race = [p.state(), list(p).at(-1).id === got[0].body.id, list(p).length];
 out.proba = [["form", {}], ["wait", {mem: had([sent.id, "wait"]), replies: [st("wait")]}]];
 for (const row of out.proba) { p = await open(row[1]); await wait(); row[1] = [p.root.querySelectorAll(".beta").filter(p.seen).length, p.root.querySelectorAll(".proba").filter(p.seen).length, p.root.querySelectorAll(".silent").filter(p.seen).length]; }
+const far = out.far = {};
+p = await open({replies: [ok]}); far.idle = p.cal.now(); p.cal.open(); far.open = [...p.cal.now(), focused, p.cal.month()];
+await p.cal.tap(p.cal.day("2026-12-27")); far.shut = p.cal.now();
+far.keys = ["ArrowLeft", "ArrowRight", "ArrowDown", "End", "Home", "PageDown", "PageDown", "PageDown", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowUp"].map(p.cal.key);
+far.tab = p.root.querySelectorAll("#foaie [data-zi]").filter((e) => e.tabIndex === 0).map((e) => e.a["data-zi"]).join(); far.month = p.cal.month();
+p.fill({parte: "dupa_amiaza"}); far.name = p.cal.day("2027-02-14").a["aria-label"];
+await p.cal.tap(p.cal.day("2027-02-11")); far.took = [...p.cal.now(), p.cal.tiles(), p.cal.parts(), p.seen(p.$("scos"))];
+p.cal.open(); far.again = [focused, p.cal.month(), p.root.querySelectorAll("#foaie [aria-selected=true]").length];
+await p.cal.tap(p.cal.day("2027-02-13")); far.lost = [p.cal.parts(), p.seen(p.$("scos"))];
+await p.send(); far.nopart = [p.errors(), p.seen(p.$("scos")), p.calls.length];
+p.pick("parte", "dimineata"); got = await p.send(); far.sent = [(await read(got[0].body, K.clinic)).zi, p.$("s-zi").querySelector(".ro").textContent];
+p = await open({}); p.fill(); p.cal.open(); history.back(); await wait(); far.phone = [...p.cal.now(), form(p), p.cal.tiles()];
+p.cal.open(); p.cal.step("inchide"); await wait(); far.x = p.cal.now(); p.cal.open(); await p.cal.tap(p.$("foaie")); far.aside = p.cal.now();
+p.cal.open(); await p.cal.tap(p.cal.day("2026-12-26")); far.tile = [...p.cal.now(), p.cal.tiles()];
+p.cal.open(); await p.cal.tap(p.cal.day("2027-01-04")); far.over = [p.cal.now()[2], p.cal.tiles()]; p.pick("zi", "2026-12-25"); far.tileback = [...p.cal.now(), p.cal.tiles()];
+p.cal.open(); p.cal.step("luna-inainte"); p.cal.step("luna-inainte"); far.end = [p.cal.month(), p.$("luna-inainte").disabled, focused]; p.cal.step("luna-inapoi"); far.prev = [p.cal.month(), p.$("luna-inainte").disabled];
+const clock = Date.now; far.night = [];
+for (const h of [11.4, 11.6, 35.6]) { p = await open({}); p.fill(); Date.now = () => clock() + h * 3600000; await p.send(); p.cal.open(); Date.now = clock;
+  far.night.push([p.errors().join(), p.cal.tiles(), focused, p.root.querySelectorAll("input[name=zi]").filter((e) => e.disabled).length]); }
+noDialog = true; p = await open({replies: [ok]}); p.fill(); await p.send(); far.old = [p.$("alta").hidden, p.state()]; noDialog = false;
 out.noua = {};
 for (const [st, ago] of [["booked", 0], ["booked", 90000000], ["closed", 0], ["unread", 0], ["open", 0]]) {
   p = await open({mem: {"dp-cereri": JSON.stringify([{id: sent.id, c: "ABCDEF", st, at: Date.now() - ago}])}, replies: [{json: {ok: true, st}}]});
@@ -891,6 +957,29 @@ def suite_script(res: Result) -> None:
     kept = json.loads(s["mem"]["dp-cereri"])
     res.check("телефон помнит только номер, клинику, состояние и время", ([sorted(r) for r in kept], kept[0]["id"] == s["id"], sorted(s["mem"])),
               ([["at", "c", "id", "st"]], True, ["dp-cereri", "dp-dev"]))
+    f, none = out["far"], [False, 0, "", "Altă zi"]
+    res.check("«Altă zi»: лист открыт на первом свободном дне, в истории — шаг «назад»", (f["idle"], f["open"]),
+              (none, [True, 1, "", "Altă zi", "2026-12-24", "0"]))
+    res.check("закрытый день не выбирается, лист остаётся; причина — и в имени дня", (f["shut"], f["name"]),
+              ([True, 1, "", "Altă zi"], "duminică, 14 februarie, închis"))
+    res.check("стрелки, Home, End и страницы: через год и до предела, не дальше", f["keys"],
+              ["2026-12-24", "2026-12-25", "2027-01-01", "2027-01-03", "2026-12-28", "2027-01-28", "2027-02-24", "2027-02-24", "2027-02-24",
+               "2027-02-24", "2027-02-24", "2027-02-17"])
+    res.check("в очереди Tab — один день, месяц — его", (f["tab"], f["month"]), ("2027-02-17", "2"))
+    res.check("выбранный день — на кнопке, плитка снята, части — по его часам", f["took"],
+              [False, 0, "2027-02-11", "joi, 11 februarie", "", ["09–12", "12–15", "+15–19", "09–19"], False])
+    res.check("«Schimbă»: лист открыт на выбранном", f["again"], ["2027-02-11", "2", 1])
+    res.check("части в новом дне нет — снята с подсказкой", f["lost"], [["09–12", "12–14", "-", "09–14"], True])
+    res.check("отправка без части — одни слова, не двое", f["nopart"], [["parte"], False, 0])
+    res.check("далёкий день уехал в посылке и назван на экране", f["sent"], ["2027-02-13", "Sâmbătă, 13 februarie · dimineața"])
+    res.check("«назад» телефона закрывает лист, форма и плитка целы", f["phone"], [*none, True, "2026-12-24"])
+    res.check("крестик и затемнение закрывают лист и убирают свой шаг истории", (f["x"], f["aside"]), (none, none))
+    res.check("ближний день из календаря — его плитка", f["tile"], [*none, "2026-12-26"])
+    res.check("выбран один день: календарь снимает плитку, плитка — календарь", (f["over"], f["tileback"]), (["2027-01-04", ""], [*none, "2026-12-25"]))
+    res.check("месяцы листаются до края и назад", (f["end"], f["prev"]), (["2", True, "2027-02-01"], ["1", False]))
+    res.check("полночь клиники прошла — вчера не выбрать ни плиткой, ни в календаре", f["night"],
+              [["", "2026-12-24", "2026-12-24", 0], ["zi", "", "2026-12-25", 1], ["zi", "", "2026-12-26", 2]])
+    res.check("браузер без листа — кнопки нет, плитки работают", f["old"], [True, "wait"])
     res.check("вернулся на экран — спросил состояние", out["asked"], ["open", f"/app/api/cerere/{s['id']}"])
     res.check("открыл снова: состояние без имени и дня; записан — новой сегодня не предлагают", out["back"],
               {"state": "booked", "form": False, "now": False, "again": False, "st": "booked"})
