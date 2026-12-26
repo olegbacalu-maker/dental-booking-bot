@@ -34,7 +34,7 @@ TERMS_CODE = "license_terms"               # импорт без галочки 
 # actualizare» страницы. `test_structure` сверяет оба значения с
 # docs/site/termeni.html — поменялись условия, меняется и дата здесь.
 TERMS_URL = "https://dentpilot.md/termeni.html"
-TERMS_VERSION = "03.12.2026"        # новая дата — клиника принимает условия заново (баннер повторного акцепта)
+TERMS_VERSION = "27.12.2026"        # новая дата — клиника принимает условия заново (баннер повторного акцепта)
 # сервер заявки на пробный: боевой адрес — здесь (сверяет cloud/tests/test_renew.py);
 # окружение — только для стенда, https или loopback, как renew.url
 SERVER_URL = "https://cloud.dentpilot.md"

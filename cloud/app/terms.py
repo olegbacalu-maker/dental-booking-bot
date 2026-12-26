@@ -12,11 +12,11 @@ from . import config, db
 API_ACCEPT = "/v1/terms/accept"          # повторное принятие из программы (Bearer — токен файла)
 H_TERMS = "X-DentPilot-Terms"            # заголовок ответа /v1/license: последняя принятая версия
 PAGE = "/cont/acceptari"                 # кабинет: список актов; /<id> — печатная страница акта
-CURRENT = "03.12.2026"                   # = license.TERMS_VERSION программы = termeni.html (test_terms)
+CURRENT = "27.12.2026"                   # = license.TERMS_VERSION программы = termeni.html (test_terms)
 # Последний выпуск программы БЕЗ этой версии условий: баннер «acceptați» есть только у выпусков новее, и
 # уведомление о новых условиях ждёт, пока хоть один компьютер клиники на таком (`jobs.terms_pass`). Новая
 # версия CURRENT без своей строки здесь красная (test_push.suite_events).
-PROGRAM_AFTER = {"03.12.2026": "2.27.1"}
+PROGRAM_AFTER = {"03.12.2026": "2.27.1", "27.12.2026": "2.34.0"}
 SRC_TRIAL, SRC_VERIFY, SRC_PAY, SRC_PROGRAM, SRC_CARD = "trial", "verify", "pay", "program", "card"
 SOURCES = (SRC_TRIAL, SRC_VERIFY, SRC_PAY, SRC_PROGRAM, SRC_CARD)
 SOURCE_RO = {SRC_TRIAL: "cererea de perioadă de probă, din program",

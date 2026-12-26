@@ -17,16 +17,16 @@ MODELE = {
     "informare": {"file": "informare-pacienti.html", "title": "Informarea pacienților",
                   "what": "se afișează la recepție; aceleași temeiuri ca formularul personal «Informare și acord» "
                           "din program",
-                  "version": "03.12.2026"},
+                  "version": "27.12.2026"},
     "registru": {"file": "registru-prelucrare.html", "title": "Registrul activităților de prelucrare",
                  "what": "documentul pe care îl cere CNPDCP la un control; se actualizează când se schimbă ceva",
-                 "version": "03.12.2026"},
+                 "version": "27.12.2026"},
     "bitlocker": {"file": "bitlocker.html", "title": "Criptarea calculatorului (BitLocker)",
                   "what": "instrucțiune de 10 minute și actul de confirmare, de semnat",
                   "version": "31.10.2026"},
     "verificare": {"file": "lista-verificare.html", "title": "Lista de verificare — Legea 195",
                    "what": "ce trebuie să aibă clinica: hârtiile, criptarea, copiile de rezervă; de bifat pe hârtie",
-                   "version": "31.10.2026"},
+                   "version": "27.12.2026"},
 }
 FIELDS = ("name", "idno", "address", "phone")      # колонки clinics, которые лист знает по `data-k`
 _FILL = re.compile(r'(<span class="fill" data-k="(' + "|".join(FIELDS) + r')">)«[^<]*»(</span>)')
