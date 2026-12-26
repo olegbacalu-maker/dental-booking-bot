@@ -84,6 +84,7 @@ _T = {
         "rights": ("Aveți dreptul la <b>acces</b> și la o copie completă a "
                    "datelor, la <b>rectificare</b>, la <b>ștergere</b> (în "
                    "măsura în care păstrarea nu este o obligație legală), la "
+                   "<b>restricționare</b>, la <b>portabilitate</b>, la "
                    "<b>opoziție</b> față de remindere, precum și dreptul de a "
                    "depune <b>plângere</b> la CNPDCP (datepersonale.md). "
                    "Adresați-vă la recepție — răspundem în cel mult o lună."),
@@ -142,6 +143,7 @@ _T = {
         "rights": ("Вы имеете право на <b>доступ</b> и полную копию данных, на "
                    "<b>исправление</b>, на <b>удаление</b> (в той мере, в "
                    "какой хранение не является обязанностью по закону), на "
+                   "<b>ограничение обработки</b>, на <b>перенос данных</b>, на "
                    "<b>возражение</b> против напоминаний, а также право подать "
                    "<b>жалобу</b> в CNPDCP (datepersonale.md). Обратитесь на "
                    "стойку — отвечаем не позднее одного месяца."),
