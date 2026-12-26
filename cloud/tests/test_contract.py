@@ -889,6 +889,16 @@ def suite_app_law(res: Result) -> None:
     res.ok("документы, закон 195: чьи данные, если заявку послал другой, и что видит сервер — информирование и реестр",
            "avem aceste date de la acea persoană" in paper
            and all("un număr aleatoriu al dispozitivului" in t for t in (paper, reg)))
+    moved = _part(_part(reg, "Cereri de programare din aplicația DentPilot</h2>", "</table>"), "Transfer în străinătate", "</tr>")
+    res.ok("документы, закон 195: реестр называет государство и откуда оно известно (art. 30 (1) e)",
+           "Uniunea Europeană; centru de date Contabo France SAS, Lauterbourg, Franța, conform Anexei 3" in moved
+           and "«" not in moved, moved)
+    res.check("документы, закон 195: город и страна сервера — только в реестре, «данные не покинут ЕС» не обещано",
+              [k for k, t in d.items() if (k != "registru-prelucrare" and re.search(r"Lauterbourg|Franța|Франци", t))
+               or re.search(r"nu (?:părăsesc|ies|vor ieși|pleacă)[^.]{0,40}Uniun|(?:numai|doar|exclusiv) în Uniunea", t)], [])
+    res.check("документы, закон 195: у Contabo GmbH названа страна фирмы — DPA, политика, информирование",
+              [k for k in ("DPA", "политика", "informare-pacienti")
+               if not re.search(r"Contabo GmbH(?:</b>)? \(Germania\)[^.]{0,60}centru de date din Uniunea Europeană", d[k])], [])
     res.ok("документы, закон 195: реестр — статья и контакты оператора",
            "conform art. 30 din Legea nr. 195/2024" in reg and "art. corespunzător" not in reg
            and all(f'data-k="{f}"' in reg for f in ("name", "idno", "address", "phone")))
