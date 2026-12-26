@@ -395,8 +395,9 @@ furnizorului. Programul preia cererea, o deschide și o arată în lista
 „Cereri”; cererea nu este încă o programare și nu ocupă nicio oră: clinica
 sună pacientul și stabilește ora. Serverul păstrează cererea criptată până
 când programul confirmă că a preluat-o, cel mult 14 zile, iar datele
-necriptate și starea ei (clinica, momentul, de unde a venit, un număr
-aleatoriu al dispozitivului) — 30 de zile după închidere, iar ale unei cereri
+necriptate și starea ei (numărul aleatoriu al cererii, clinica, momentele
+primirii, preluării și schimbării stării, de unde a venit, un număr aleatoriu
+al dispozitivului și numărul cheii) — 30 de zile după închidere, iar ale unei cereri
 rămase deschise — cel mult 90 de zile de la primire. Dacă clinica marchează o
 cerere ca falsă, serverul nu mai primește cereri pentru ea de pe acel
 dispozitiv timp de 90 de zile. Pentru aceste date furnizorul este persoană

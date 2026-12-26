@@ -1,6 +1,7 @@
 """Договор и сайт (docs/site/) говорят то же, что сервер и письма: числа и фразы — из кода сервера, не из теста."""
 import ast
 import re
+import sqlite3
 import sys
 from urllib.parse import urlsplit
 
@@ -8,7 +9,7 @@ from harness import CLOUD, ROOT, Result
 
 sys.path.insert(0, str(CLOUD))
 from app import (  # noqa: E402
-    auth, config, contracts, entry_text, license, mail, payments, plicuri, push, pwa, receipts, sms, sms_rule, tiers, trial, views)
+    auth, config, contracts, db, entry_text, license, mail, payments, plicuri, push, pwa, receipts, sms, sms_rule, tiers, trial, views)
 
 SITE = ROOT / "docs" / "site"
 
@@ -779,6 +780,28 @@ KEPT_FIELDS = {"c": ("și clinica, numărul aleatoriu", "— клиника, с�
                "at": ("momentul trimiterii", "время отправки"), "st": ("și starea ultimelor", "и состояние")}
 
 
+# открытое поле заявки на сервере → слова о нём по-румынски и по-русски
+SEEN = {"id": (r"numărul aleatoriu al cererii", r"случайный номер заявки"), "clinic_id": (r"\bclinica\b", r"клинику"),
+        "at": (r"primirii", r"время получения"), "taken_at": (r"preluării", r"передачи её программе"),
+        "answered_at": (r"schimbării stării", r"смены состояния"), "src": (r"de unde a(?:ți ajuns| venit)", r"откуда вы пришли"),
+        "dev": (r"un număr aleatoriu al dispozitivului", r"случайный номер устройства"),
+        "kid": (r"numărul cheii", r"номер ключа"), "st": (r"\bstarea (?:cererii|ei)\b", r"состояние заявки")}
+# шифровка, вид, версия и порядок строки; остальное заполняют только брони
+UNNAMED = {"enc", "ct", "kind", "v", "seq", "phone_id", "res", "a_enc", "a_ct"}
+SENT = {"clinica": "clinic_id", "dev": "dev", "id": "id", "src": "src", "...box": "kid",
+        "form": "marcajul tehnic al formularului, care nu se păstrează", "web": "поле-ловушка, у человека пустое"}
+
+
+def _columns(table: str) -> list:
+    """Столбцы таблицы сервера после всех шагов схемы."""
+    con = sqlite3.connect(":memory:")
+    for sql in (s for step in db.MIGRATIONS.values() for s in step if isinstance(s, str) and f"EXISTS {table}(" in s):
+        con.execute(sql)
+    got = [r[1] for r in con.execute(f"PRAGMA table_info({table})")]
+    con.close()
+    return got
+
+
 def _phone_keeps(scripts) -> tuple[list, list]:
     """Ключи, которые скрипты пациента пишут в память телефона, и поля записи о заявке; неразобранное имя остаётся как есть."""
     keys, fields = set(), set()
@@ -861,6 +884,30 @@ def suite_app_cereri(res: Result) -> None:
     words = [w for m in (KEPT_KEYS, KEPT_FIELDS) for w in m.values()]
     res.check("документы заявок: что хранит телефон, названо в каждом документе",
               [f"{k}: {w}" for k, t in mine.items() for ro, ru in words for w in [ru if "RU" in k else ro] if w not in t], [])
+    res.check("документы заявок: открытые поля заявки на сервере — все описаны, лишних в списке нет",
+              sorted(_columns("app_in")), sorted(UNNAMED | set(SEEN)))
+    res.check("документы заявок: о запрещённом устройстве сервер держит клинику, номер и срок",
+              _columns("app_blocks"), ["clinic_id", "dev", "until"])
+    sent = re.search(r"await post\(\{ (.*?) \}\)", scripts["cerere.js"]).group(1)
+    res.check("документы заявок: поля запроса с телефона — все описаны, лишних в списке нет",
+              sorted(p.split(":")[0].strip() for p in sent.split(",")), sorted(SENT))
+    sees = {"договор": _part(cited["договор"], "datele necriptate și", ")"),
+            "DPA": _part(_part(d["DPA"], "Datele cererilor de programare.", "</p>"), "Necriptate:", "; în jurnalul"),
+            "условия": _part(cited["условия"], "El vede ", ", iar în jurnalul"),
+            "декларация": _part(cited["декларация"], "el vede ", ", iar în jurnalul"),
+            "политика": _part(cited["политика"], "Ce vede serverul:", "Adresa IP"),
+            "политика RU": _part(cited["политика RU"], "Сервер видит", "; адрес IP"),
+            "Anexa 2": _part(_part(d["Anexa 2"], "trimiterea de către pacient</b>", "</tr>"), "Necriptate:", "30 de zile"),
+            "реестр": _part(cited["реестр"], "necriptate, pe server", "; în jurnalul"),
+            "информирование": _part(d["informare-pacienti"], "Serverul mai vede", "jurnalul tehnic")}
+    res.check("документы заявок: что видит сервер, названо в каждом документе",
+              [f"{k}: {f}" for k, t in sees.items() for f, w in SEEN.items() if not re.search(w["RU" in k], t)], [])
+    res.check("документы заявок: срок открытых полей — тот же, что у состояния, и назван в каждом документе",
+              [k for k, t in cited.items()
+               if not re.search(r"Starea cererii și datele ei necriptate|(?:datele\s+(?:necriptate|pe care le vede\s+serverul)|данные, которые видит сервер,) (?:și|и) (?:starea|состояние)", t)], [])
+    res.ok("документы заявок: Anexa 2 — отметка формы, ответ программы и вопрос телефона идут с номером заявки",
+           all(w in d["Anexa 2"] for w in (SENT["form"], "numărul aleatoriu și starea fiecărei cereri",
+                                           "numărul aleatoriu al cererii marcate", "telefonul o cere după numărul aleatoriu al cererii")))
     res.ok("документы заявок: ключ клиники в копию не едет — сказано и так и есть",
            "care nu intră în copiile de rezervă" in d["Anexa 2"]
            and "app-key" not in (ROOT / "bot" / "app" / "core" / "backup.py").read_text(encoding="utf-8"))

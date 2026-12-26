@@ -829,14 +829,17 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     <li><b>Cine poate citi cererea:</b> ea se criptează în telefonul dvs. și o
     deschide programul clinicii; serverul DentPilot nu poate citi datele
     stocate. Pagina care face criptarea vine de pe același server.</li>
-    <li><b>Ce vede serverul:</b> clinica, momentul, de unde ați ajuns la
-    formular, un număr aleatoriu al dispozitivului și starea cererii. Adresa
+    <li><b>Ce vede serverul:</b> numărul aleatoriu al cererii, clinica,
+    momentele primirii, preluării și schimbării stării, de unde ați ajuns la
+    formular, un număr aleatoriu al dispozitivului, numărul cheii de criptare
+    și starea cererii. Adresa
     IP apare în jurnalele tehnice, care se șterg automat, și se ține pentru
     scurt timp, de regulă cel mult o oră, în memoria serverului, ca să
     oprească abuzurile, fără să fie scrisă în baza de date.</li>
     <li><b>Cât timp:</b> cererea criptată — până când programul clinicii
-    confirmă că a preluat-o, cel mult 14 zile; starea ei, pe care o vedeți în
-    telefon, — 30 de zile după închidere, iar a unei cereri rămase deschise —
+    confirmă că a preluat-o, cel mult 14 zile; datele pe care le vede
+    serverul și starea ei, pe care o vedeți în telefon, — 30 de zile după
+    închidere, iar ale unei cereri rămase deschise —
     cel mult 90 de zile de la primire. Dacă clinica marchează cererea ca
     falsă, de pe acel dispozitiv ea nu mai primește cereri timp de 90 de
     zile. Ce s-a șters din baza serverului rămâne în copiile ei de rezervă
@@ -959,12 +962,13 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     хотите этого, выберите «Консультация» или «Другое». Заявка шифруется в
     вашем телефоне, открывает её программа клиники; сервер DentPilot не может
     прочитать сохранённые данные. Страницу, которая шифрует, присылает тот же
-    сервер. Сервер видит клинику, время, откуда вы пришли, случайный номер
-    устройства и состояние заявки; адрес IP попадает в технические журналы,
+    сервер. Сервер видит случайный номер заявки, клинику, время получения
+    заявки, передачи её программе и смены состояния, откуда вы пришли, случайный номер
+    устройства, номер ключа шифрования и состояние заявки; адрес IP попадает в технические журналы,
     которые удаляются автоматически, и недолго, обычно не больше часа,
     держится в памяти сервера, а в базу не пишется. Зашифрованная заявка
     хранится, пока программа клиники не подтвердит, что забрала её, но не
-    больше 14 дней; состояние — 30 дней после закрытия, а у оставшейся
+    больше 14 дней; данные, которые видит сервер, и состояние — 30 дней после закрытия, а у оставшейся
     открытой заявки — не больше 90 дней со дня приёма. Если клиника отметит
     заявку как ложную, с этого устройства она 90 дней не принимает заявок.
     Заявка — ещё не запись: клиника позвонит, и вы вместе выберете время.
