@@ -847,8 +847,11 @@ def suite_app_law(res: Result) -> None:
     res.check("документы, закон 195: DPA — обязательные слова art. 28 (3) в своих пунктах",
               [f"{n}: {w}" for n, words in must.items() for w in words if w not in clause[n]], [])
     res.ok("документы, закон 195: DPA — субобработчик по договору с теми же обязанностями, отвечает поставщик (art. 28 (4))",
-           "un contract scris cu aceleași obligații" in _part(dpa, '<b class="n">6.1.</b>', "</p>")
-           and "rămâne pe deplin răspunzător" in dpa and "propriile condiții de protecție" not in dpa)
+           "un contract scris de prelucrare a datelor, cu aceleași obligații" in (six := _part(dpa, '<b class="n">6.1.</b>', "</p>"))
+           and "rămâne pe deplin răspunzător" in six and "propriile condiții de protecție" not in dpa)
+    res.ok("документы, закон 195: DPA не обещает о хостинге больше, чем его договор — доступ и проверка",
+           "nu prelucrează conținutul" not in dpa and "nu folosește datele în scop propriu" in dpa
+           and "se face prin furnizor, în condițiile contractului lui cu fiecare" in six)
     ro, ru = _part(d["политика"], 'id="cereri"', "</ul>"), _part(d["политика"], 'id="cereri-ru"', "</p>")
     paper, reg = d["informare-pacienti"], d["registru-prelucrare"]
     rights = ("acces", "rectificare", "ștergere", "restricționare", "opoziție", "portabilitate", "plângere")
