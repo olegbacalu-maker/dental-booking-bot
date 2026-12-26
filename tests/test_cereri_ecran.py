@@ -129,6 +129,9 @@ def suite_rights(res: Result) -> None:
         page = ana.get("/admin/cereri")
         res.check("открытый раздел: страница есть, окно программы её не хранит",
                   (page.status, 'data-screen="cereri"' in page.body, page.header("Cache-Control")), (200, True, "no-store"))
+        frame = shell_model(page.body)["frame"]
+        res.check("у заголовка метка, в подписи — что раздел на пробе",
+                  (frame["tag"], "în perioada de probă" in frame["sub"]), ("Beta", True))
         res.check("перевод на этот компьютер — только директору",
                   [_j(c.get(API))["data"]["can_take"] for c in (boss, ana)], [True, False])
         res.check("отметка подписана вошедшей", (ana.post_json(f"{API}/{a}/mark", {"rev": 0, "state": "refuzat", "by": "Altul"}).msg,
