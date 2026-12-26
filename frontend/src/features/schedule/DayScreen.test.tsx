@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { act } from 'react'
+import { useParams } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../../services/api'
 import { allowMotion } from '../../test/motion'
@@ -1447,6 +1448,25 @@ describe('список дня', () => {
     await waitFor(() => expect(screen.getByText('Programarea s-a schimbat')).toBeTruthy())
     await waitFor(() => expect(list()[0]?.textContent).toContain('11:40'))
     expect(get.mock.calls.length).toBe(before + 1)
+  })
+
+  it('перечитанный день, опоздавший к переходу на другого врача того же дня, его день не подменяет', async () => {
+    post.mockRejectedValueOnce(new ApiError({ kind: 'conflict', code: 'appt_stale', text: 'Programarea s-a schimbat' }, 'c'))
+    const Day = () => <DayScreen doctor={useParams().dk ?? ''} navigate={() => {}} />
+    const { router } = openScreen('/admin/doctor/:dk', '/admin/doctor/d2', <Day />, loadDay)
+    await waitFor(() => expect(canvasShown()).toBe(true))
+    const named = (name: string) => ({ ...MODEL, list: MODEL.list.map((r) => (r.id === 1 ? { ...r, name } : r)) })
+    let late: (v: ApiResult<DayModel>) => void = () => undefined
+    get.mockImplementation((url: string) => (String(url).includes('doctor=d3')
+      ? Promise.resolve(ok(named('Al treilea')))
+      : new Promise<ApiResult<DayModel>>((done) => { late = done })))
+    const before = get.mock.calls.length
+    fireEvent.submit(list()[0]?.querySelector('form.act') as HTMLFormElement)
+    await waitFor(() => expect(get.mock.calls.length).toBe(before + 1))
+    await act(async () => { await router.navigate(`/admin/doctor/d3?date=${MODEL.date}`) })
+    await waitFor(() => expect(list()[0]?.textContent).toContain('Al treilea'))
+    await act(async () => { late(ok(named('Al doilea'))) })
+    expect(list()[0]?.textContent).toContain('Al treilea')
   })
 
   it('кнопка строки шлёт статус этой записи', async () => {

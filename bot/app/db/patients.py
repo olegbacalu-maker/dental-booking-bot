@@ -20,6 +20,11 @@ def is_erased(p) -> bool:
     return str((p or {}).get("session_key") or "").startswith(ERASED_KEY)
 
 
+async def kept_text(pid: int | None, text: str) -> str:
+    """Свободный текст рядом с пациентом: у обезличенного не хранится — в нём вернулось бы имя."""
+    return "" if text and pid is not None and is_erased(await get_patient(pid)) else text
+
+
 async def patients_total() -> int:
     """Пуста ли картотека — вопрос лицензии; не `patients_count`: то имя у счётчика отфильтрованного списка."""
     n = await _fetchval("SELECT count(*) FROM patients")
@@ -311,5 +316,6 @@ async def delete_alert(alert_id: int, pid: int) -> bool:
         "DELETE FROM patient_alerts WHERE id = ? AND patient_id = ?", alert_id, pid)
     if n != 1:
         return False
-    await log_event(pid, "alert_del", f"Atenționare ștearsă: {rows[0]['text']}")
+    text = await kept_text(pid, rows[0]["text"])
+    await log_event(pid, "alert_del", "Atenționare ștearsă" + (f": {text}" if text else ""))
     return True

@@ -928,7 +928,8 @@ async def step(me, oid: int, body: dict) -> None:
         raise LabError("lab_step", status=409)
     actor, aid = _who(me)
     on = _on_date(body, o)
-    await _commit(o, evs, [{"kind": to, "on_date": on.isoformat(), "note": _text(body, "note", WHY_MAX),
+    await _commit(o, evs, [{"kind": to, "on_date": on.isoformat(),
+                            "note": await db.kept_text(o["patient_id"], _text(body, "note", WHY_MAX)),
                             "actor": actor, "actor_id": aid}])
     await _log_step(o, LAB_STATUS_LABEL[to], actor)
 
@@ -960,7 +961,8 @@ async def _resend(me, oid: int, body: dict, kind: str) -> None:
     if due < sent:
         raise LabError("lab_bad", "due_on")
     actor, aid = _who(me)
-    ev.update(on_date=sent.isoformat(), due_on=due.isoformat(), note=note, actor=actor, actor_id=aid)
+    ev.update(on_date=sent.isoformat(), due_on=due.isoformat(), note=await db.kept_text(o["patient_id"], note),
+              actor=actor, actor_id=aid)
     await _commit(o, evs, [ev])
     word = LAB_EVENT_LABEL[kind] + (f" ({LAB_CAUSE[ev['cause']].lower()})" if kind == "refacere" else "")
     await _log_step(o, word, actor)
@@ -995,7 +997,8 @@ async def cancel(me, oid: int, body: dict) -> None:
     if not why:
         raise LabError("lab_bad", "why")
     actor, aid = _who(me)
-    await _commit(o, evs, [{"kind": "anulat", "on_date": today().isoformat(), "note": why,
+    await _commit(o, evs, [{"kind": "anulat", "on_date": today().isoformat(),
+                            "note": await db.kept_text(o["patient_id"], why),
                             "actor": actor, "actor_id": aid}])
     await _log_step(o, "anulată", actor)
 

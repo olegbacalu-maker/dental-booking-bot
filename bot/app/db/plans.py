@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from .conn import _execute, _fetch, _fetchval, _utcnow_iso
 from .events import log_event
+from .patients import kept_text
 
 
 # ---------- рабочие списки регистратуры на главной (schedule/desk) ----------
@@ -179,6 +180,6 @@ async def delete_plan_item(item_id: int, pid: int) -> bool:
         "DELETE FROM plan_items WHERE id = ? AND patient_id = ?", item_id, pid)
     if n != 1:
         return False
-    await log_event(pid, "plan_del", f"Plan: - {rows[0]['procedure']}",
+    await log_event(pid, "plan_del", f"Plan: - {await kept_text(pid, rows[0]['procedure'])}",
                     tooth=rows[0]["tooth"])
     return True

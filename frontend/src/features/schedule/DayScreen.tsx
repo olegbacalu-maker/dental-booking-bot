@@ -183,7 +183,11 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   const fullWide = useFullWide()
 
   const shownDay = useRef('')
-  useEffect(() => { shownDay.current = state.status === 'ready' ? state.data.date : '' })
+  const shownDoc = useRef(doctor)
+  useEffect(() => {
+    shownDay.current = state.status === 'ready' ? state.data.date : ''
+    shownDoc.current = doctor
+  })
   /* Одно действие на все формы и диалоги: удача подменяет день и показывает
      плашку сервера, отказ — только плашку. Возвращает «получилось ли», чтобы
      диалог закрывался лишь на удаче. */
@@ -206,7 +210,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
         const code = 'code' in err.failure ? err.failure.code : ''
         /* отказ дня не несёт, а своего опроса у экрана нет: без перечитывания кнопка отказывала бы и дальше */
         if (code === STALE) {
-          day.get(at, doctor, f0).then((r) => { if (r.data.date === shownDay.current) replace(r.data) }, () => { /* останется прежний день */ })
+          day.get(at, doctor, f0).then((r) => { if (r.data.date === shownDay.current && shownDoc.current === doctor) replace(r.data) }, () => { /* останется прежний день */ })
         }
         if (fail) fail(text, code,
           'data' in err.failure ? err.failure.data : undefined)

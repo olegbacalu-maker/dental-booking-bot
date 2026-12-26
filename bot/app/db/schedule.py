@@ -631,6 +631,9 @@ async def move_appointment(appt_id: int, doctor_id: str, doctor: str,
         if appt_changed(r, was):
             there = (r["starts_at"] == starts_at and r["doctor_id"] == doctor_id and dur == old
                      and (not room or _lane(r["room_id"], own) == room))
+            if there and won:
+                # визит уже на месте желающего: без отметки пациент о новом часе не узнал бы
+                await _script(invite_won_sql(won, appt_id, r["patient_id"], was["starts_at"]))
             return "same" if there else "stale"
         stay = _lane(r["room_id"], own) if r["doctor_id"] == doctor_id else None
         # из Control запись без явного выбора уходит в основную дорожку: перенос на

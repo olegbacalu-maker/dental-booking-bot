@@ -779,12 +779,12 @@ from datetime import datetime, timedelta
 sys.path.insert(0, %r)
 from app import db
 from app import engine as eng
-from app.modules.schedule import waitlist
+from app.modules.schedule import routes, waitlist
 
 
 async def main():
     await db.init()
-    aid, how = %d, %r
+    aid, how, ahead = %d, %r, %r
     a = await db.earlier_appt(aid)
     slot = datetime.fromisoformat(%r)
     oid = await db.offer_add("d2", eng.DOCTORS["d2"], None, slot, 30, "cancel")
@@ -799,12 +799,21 @@ async def main():
                     seen.append([r["starts_at"] == slot, r["moved_id"] is not None])
 
     task = asyncio.create_task(loop())
+    if ahead:
+        # стойка перетащила визит на то же место между чтением и замком
+        real = routes._move_appt
+
+        async def late(*args, **kw):
+            await db.move_appointment(aid, "d2", eng.DOCTORS["d2"], slot)
+            return await real(*args, **kw)
+
+        routes._move_appt = late
     code = await waitlist.move(oid, aid, how)
     done = True
     await task
     row = (await db.invites_of(oid))[0]
     print(json.dumps({"code": code, "seen": seen, "n": len(await db.invites_of(oid)), "same": row["id"] == inv,
-                      "state": row["state"], "how": row["moved_how"], "from": row["moved_from"].isoformat()}))
+                      "state": row["state"], "how": row["moved_how"], "from": (row["moved_from"] or slot).isoformat()}))
     await db.close()
 
 asyncio.run(main())
@@ -816,16 +825,21 @@ def suite_move_atomic(res: Result) -> None:
     with Clock(T0) as clock, Server() as s:
         c = Client(s.url).login()
         aid = _book(c, _d(7), "10:00", "Un Pas", "069370001", earlier=True)
+        two = _book(c, _d(8), "10:00", "Doi Deodata", "069370003", earlier=True)
         _book(c, _d(2), "09:00", "Alt Pacient", "069370002")
         slot = datetime.combine(T0.date() + timedelta(days=1), T0.timetz()).replace(hour=14, minute=0)
         env = {**os.environ, "DATABASE_URL": f"sqlite:///{s.dir / 'dental.db'}", "CLINIC_CONFIG": str(s.clinic),
                **clock.env()}
-        p = subprocess.run([str(PYTHON), "-c", _ATOMIC_CODE % (str(BOT), aid, "auto", slot.isoformat(),
-                                                               T0.isoformat())], cwd=str(BOT),
-                           text=True, capture_output=True, env=env, encoding="utf-8")
-        if p.returncode:
-            raise AssertionError(p.stderr[-600:])
-        got = json.loads(p.stdout.strip().splitlines()[-1])
+
+        def run(appt: int, at: datetime, ahead: bool) -> dict:
+            p = subprocess.run([str(PYTHON), "-c", _ATOMIC_CODE % (str(BOT), appt, "auto", ahead, at.isoformat(),
+                                                                   T0.isoformat())], cwd=str(BOT),
+                               text=True, capture_output=True, env=env, encoding="utf-8", timeout=60)
+            if p.returncode:
+                raise AssertionError(p.stderr[-600:])
+            return json.loads(p.stdout.strip().splitlines()[-1])
+
+        got = run(aid, slot, False)
         res.check("перенос прошёл, приглашение то же и одно", (got["code"], got["n"], got["same"], got["state"], got["how"]),
                   ("ok_wl_move", 1, True, "won", "auto"))
         res.check("«откуда» — прежний час визита", datetime.fromisoformat(got["from"]).astimezone(TZ).strftime("%H:%M"),
@@ -833,6 +847,10 @@ def suite_move_atomic(res: Result) -> None:
         res.ok("якорь: рассылка видела визит и до переноса, и после",
                [False, False] in got["seen"] and [True, True] in got["seen"], repr(got["seen"][:6]))
         res.check("новый час без отметки места рассылка не видела ни разу", got["seen"].count([True, False]), 0)
+        got = run(two, slot + timedelta(hours=1), True)
+        res.check("стойка успела раньше — «занял место» всё равно записано, и «откуда» прежнее",
+                  (got["code"], got["state"], datetime.fromisoformat(got["from"]).astimezone(TZ).date()),
+                  ("ok_wl_move", "won", date.fromisoformat(_d(8))))
 
 
 def _wave(d: pathlib.Path, oid: int) -> int:

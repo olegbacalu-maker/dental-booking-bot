@@ -757,7 +757,7 @@ async def undo_move(me, mid: int, body: dict) -> None:
         "kind": "corectie", "item_id": m["item_id"], "item_name": m["item_name"], "qty_milli": -m["qty_milli"],
         "cost_bani": None if m["cost_bani"] is None else -m["cost_bani"], "lot": m["lot"], "expiry": m["expiry"],
         "patient_id": m["patient_id"], "appointment_id": m["appointment_id"], "reason": "anulare",
-        "note": "", "fixes": mid, "why": why, "actor": actor, "actor_id": aid})
+        "note": "", "fixes": mid, "why": await db.kept_text(m["patient_id"], why), "actor": actor, "actor_id": aid})
     if m["patient_id"] is not None:
         await db.log_event(m["patient_id"], "stock", _short(f"Material anulat: {m['item_name']}"), actor=actor)
 

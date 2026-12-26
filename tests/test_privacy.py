@@ -485,6 +485,21 @@ def suite_erased_closed(res: Result) -> None:
         res.check("якорь: живому пациенту каждая дверь пишет", refused, [])
 
         pid, doors = person("Popescu Ion", "022778802", "11:00")
+        oid = db_("SELECT id FROM lab_orders WHERE patient_id = ?", int(pid))[0][0]
+        done = []
+        for proc in ("Obturație", "Detartraj"):
+            c.post_json(f"/api/patients/{pid}/plan", {"procedure": proc, "tooth": "", "price": "1"})
+            done.append(db_("SELECT max(id) FROM plan_items")[0][0])
+            for to in ("in_lucru", "finalizat"):
+                c.post_json(f"/api/patients/{pid}/plan/{done[-1]}/status", {"to": to})
+        lines = {"lines": [{"item_id": stock[0][0], "qty_milli": 1000, "lot": _BACK}]}
+        c.post_json(f"/api/stock/plan/{done[0]}/consume", {"lines": [{**lines["lines"][0], "lot": "L1"}]})
+        c.post_json("/api/stock/out", {"item_id": stock[0][0], "qty_milli": 1000, "reason": "pacient", "pid": int(pid)})
+        c.post_json(f"/api/patients/{pid}/alerts", {"kind": "allergy", "text": _BACK})
+        alert = db_("SELECT id FROM patient_alerts WHERE patient_id = ?", int(pid))[0][0]
+        spent = db_("SELECT id FROM stock_moves WHERE patient_id = ? AND source = 'manual'", int(pid))
+        res.check("якорь: списания и предупреждение до стирания заведены", (len(spent), db_(
+            "SELECT count(*) FROM stock_moves WHERE plan_item_id = ?", done[0])[0][0]), (1, 1))
         res.check("якорь: пациент обезличен", c.post_json(f"/api/patients/{pid}/erase", {"confirm": "STERG"}).msg, "ok_anon")
         before = db_("SELECT name, phone, session_key, archived, notes FROM patients WHERE id = ?", int(pid))
         for word, url, body in doors:
@@ -493,6 +508,21 @@ def suite_erased_closed(res: Result) -> None:
         r = c.post_file(f"/api/patients/{pid}/documents", "file", f"{_BACK}.png", b"\x89PNG\r\n\x1a\n" + b"x" * 64,
                         category="radiografie")
         res.check("обезличенному отказ: документ", (r.status, r.msg), (409, "pat_erased"))
+        r = c.post_json(f"/api/stock/plan/{done[1]}/consume", lines)
+        res.check("обезличенному отказ: материалы по карте", (r.status, r.msg), (409, "pat_erased"))
+        # заказ и склад живут дальше: шаг проходит, а его текст не хранится
+        for word, url, body in (
+                ("заказ получен", f"/api/lab/order/{oid}/step", {"to": "primit", "note": _BACK}),
+                ("переделка", f"/api/lab/order/{oid}/refacere", {"cause": "alta", "payer": "laborator", "note": _BACK}),
+                ("заказ отменён", f"/api/lab/order/{oid}/cancel", {"why": _BACK}),
+                ("расход отменён", f"/api/stock/move/{spent[0][0]}/undo", {"why": _BACK}),
+                ("материалы по карте возвращены", f"/api/stock/plan/{done[0]}/undo", {"why": _BACK}),
+                ("предупреждение убрано", f"/api/patients/{pid}/alerts/{alert}/delete", {})):
+            r = c.post_json(url, body)
+            res.check(f"обезличенный: {word}", (r.status, r.msg), (200, r.msg))
+        res.check("текст шагов не сохранён", [q for q in (
+            "SELECT note FROM lab_events", "SELECT note || why || lot FROM stock_moves WHERE patient_id = " + pid)
+            if any(_BACK in (x[0] or "") for x in db_(q))], [])
         res.check("фиша осталась обезличенной",
                   db_("SELECT name, phone, session_key, archived, notes FROM patients WHERE id = ?", int(pid)), before)
         res.check("ни строки летописи с именем", db_("SELECT text FROM activity WHERE patient_id = ? AND text LIKE ?",
