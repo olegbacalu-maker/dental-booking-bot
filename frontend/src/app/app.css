@@ -2034,6 +2034,7 @@ dialog.dp-nou.all { width: min(920px, calc(100vw - 40px)); }
   color: var(--teal-d); font-size: var(--fs-xs); font-weight: 600;
 }
 .dp-nou-side button.on .dp-nou-tag { background: var(--surface); }
+h1 > .dp-nou-tag { flex: none; line-height: 1.6; letter-spacing: 0; }
 .dp-nou-pane { min-width: 0; padding: 16px 18px; overflow-y: auto; }
 .dp-nou-pane h3 { margin: 0; font-size: var(--fs-l); color: var(--text); }
 .dp-nou-date { margin: 2px 0 16px; font-size: var(--fs-s); color: var(--text3); }

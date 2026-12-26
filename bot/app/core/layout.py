@@ -139,7 +139,7 @@ def cereri_item(me: dict | None) -> dict | None:
 
 def shell_model(active: str, sub: str, rail: bool = False,
                 msg: str = "",
-                crumbs: list | None = None, title: str = "") -> dict:
+                crumbs: list | None = None, title: str = "", tag: str = "") -> dict:
     """Модель каркаса для React; права едут готовыми ответами (`can.*`), а не таблицей — клиент их не вычисляет."""
     # скрытый пункт меню — удобство, не защита: отказ даёт маршрут, адрес набирают руками
     me = request_user()
@@ -250,7 +250,7 @@ def shell_model(active: str, sub: str, rail: bool = False,
         # `/api/notices`. Не в `signals`: там только полосы, и клиент рисует их все.
         "notices_unread": notices.unread(me),
         # `title` — страница с собственным именем (фиша — имя пациента); пустой — имя раздела
-        "frame": {"title": title or section_title(active), "sub": sub, "rail": rail,
+        "frame": {"title": title or section_title(active), "tag": tag, "sub": sub, "rail": rail,
                   "msg": msg_banner(msg) if msg else "",
                   # навигация раздела — структурой, не разметкой: условие «когда показывать»
                   # остаётся на сервере, React только рисует

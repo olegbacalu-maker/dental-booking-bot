@@ -164,7 +164,7 @@ describe('отметки', () => {
     const said = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await open()
     fireEvent.click(within(menuOf()).getByRole('menuitem', { name: /Cerere falsă/ }))
-    await waitFor(() => expect(said).toHaveBeenCalledWith(expect.stringContaining('Marcați cererea ca falsă?')))
+    await waitFor(() => expect(said).toHaveBeenCalledWith(expect.stringMatching(/^Marcați cererea ca falsă\?.* abia la 24 de ore după aceasta\.$/)))
     expect(sent('/mark')).toEqual([])
     said.mockReturnValue(true)
     fireEvent.click(within(menuOf()).getByRole('menuitem', { name: /Cerere falsă/ }))

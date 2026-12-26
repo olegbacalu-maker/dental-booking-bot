@@ -89,6 +89,7 @@ async def collect(pid: int) -> dict | None:
     teeth = await db.teeth_map(pid)
     appts = await db.patient_appointments(pid, _ALL)
     calls = await db.appt_calls([a["id"] for a in appts])
+    asked = ccereri.export_rows(await db.cereri_of(pid))
     return {
         "generat_la": datetime.now(eng.TZ).isoformat(timespec="seconds"),
         # кто оператор данных — первое, что должно быть видно в копии
@@ -132,8 +133,8 @@ async def collect(pid: int) -> dict | None:
         # материалы со склада, списанные на пациента (лот импланта) — та же
         # таблица держит фишу от стирания; цены — расчёт клиники, не данные пациента
         "materiale": await cstock.export_rows(pid),
-        # заявки из приложения — тем же отбором, что стирает удаление
-        "cereri": ccereri.export_rows(await db.cereri_of(pid)),
+        # заявки из приложения — тем же отбором, что стирает удаление; у клиники без раздела о нём ни слова
+        **({"cereri": asked} if asked or ccereri.shown() else {}),
         "consultatii": await db.patient_visit_records(pid),
         "plati": await db.payments(pid),
         "documente": await db.documents_with_paths(pid),
@@ -249,6 +250,10 @@ def render_html(data: dict) -> str:
           _esc(ccereri.MOTIV.get(m["motiv"], "")) or "—", _esc(ccereri.STATE.get(m["state"], m["state"])),
           _dt(m["shut_at"])]
          for m in data.get("cereri", [])])
+    if "cereri" in data:
+        cereri = f"<h2>Cereri din aplicația DentPilot ({len(data['cereri'])})</h2>{cereri}\n"
+    else:
+        cereri = ""
     locuri = _table(
         ["Programarea de pe", "Locul eliberat", "Medic", "Rezultat", "Răspuns prin SMS", "Mutată de",
          "Când"],
@@ -465,8 +470,7 @@ def render_html(data: dict) -> str:
 <h2>Confirmări telefonice ({len(data.get('confirmari_telefonice', []))})</h2>{confirmari}
 <h2>Rechemări ({len(data.get('rechemari', []))})</h2>{rechemari}
 <h2>Răspunsuri prin link din SMS ({len(data.get('raspunsuri_link', []))})</h2>{raspunsuri}
-<h2>Cereri din aplicația DentPilot ({len(data.get('cereri', []))})</h2>{cereri}
-<h2>Mutări pe locuri eliberate ({len(data.get('locuri_eliberate', []))})</h2>{locuri}
+{cereri}<h2>Mutări pe locuri eliberate ({len(data.get('locuri_eliberate', []))})</h2>{locuri}
 <h2>Atenționări medicale ({len(data['atentionari'])})</h2>{atentionari}
 <h2>Anamneză</h2>{anamneza}
 <h2>Ocluzia</h2>{ocluzie}

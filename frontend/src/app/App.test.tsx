@@ -212,6 +212,12 @@ describe('переход без перезагрузки', () => {
     expect(fetchDoc).not.toHaveBeenCalled()
   })
 
+  it('метка у заголовка — из модели и с первого кадра', () => {
+    get.mockReturnValue(new Promise(() => {}))
+    open('/admin/settings', node('settings_hub', {}, { ...SHELL, frame: { ...SHELL.frame, tag: 'Beta' } }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Setări Beta' })).toBeTruthy()
+  })
+
   it('другой путь: оболочка та же (узлы не пересозданы), модель — из документа нового адреса', async () => {
     get.mockImplementation(hubWaitsDoctorsFail)
     fetchDoc.mockResolvedValue({ kind: 'page', node: node('doctors_list', {}, SHELL_MED) })
