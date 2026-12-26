@@ -767,6 +767,32 @@ def suite_app_base(res: Result) -> None:
            "dacă licența unei componente dă drepturi mai largi, se aplică licența" in d["договор"])
 
 
+# ключ или поле в памяти телефона пациента → слова о нём по-румынски и по-русски
+KEPT_KEYS = {"dp-cereri": ("ultimelor cereri trimise", "у последних отправленных заявок"),
+             "dp-city": ("orașul", "город"), "dp-lang": ("limba alese", "язык"),
+             "dp-clinic": ("clinica al cărei cod QR a fost scanat", "клиника, чей QR-код отсканирован"),
+             "dp-dev": ("un număr aleatoriu al dispozitivului", "случайный номер устройства"),
+             "dp-scan-": ("până la închiderea filei — și faptul că scanarea a fost numărată",
+                          "до закрытия вкладки — и то, что сканирование сосчитано")}
+KEPT_FIELDS = {"c": ("și clinica, numărul aleatoriu", "— клиника, случайный номер"),
+               "id": ("numărul aleatoriu, momentul", "случайный номер, время"),
+               "at": ("momentul trimiterii", "время отправки"), "st": ("și starea ultimelor", "и состояние")}
+
+
+def _phone_keeps(scripts) -> tuple[list, list]:
+    """Ключи, которые скрипты пациента пишут в память телефона, и поля записи о заявке; неразобранное имя остаётся как есть."""
+    keys, fields = set(), set()
+    for text in scripts:
+        const = dict(re.findall(r'\b([A-Z][A-Z_]*) = "([^"]*)"', text))
+        for arg in re.findall(r"(?:\bput|\.setItem)\(\s*([^,]+?)\s*,", text):
+            if arg != "key":
+                keys.add(const.get(arg) or (m := re.match(r'"([^"]*)"', arg)) and m.group(1) or arg)
+        for body in re.findall(r"\{ (id: [^{}]*?at: [^{}]*?) \}", text):
+            fields |= set(re.findall(r"(?:^|, )(\w+)(?=:|,|$)", body))
+        fields |= set(re.findall(r"\b(?:rec|was|top|r)\.(\w+) = ", text))
+    return sorted(keys), sorted(fields)
+
+
 def suite_app_cereri(res: Result) -> None:
     """Карточка, QR и заявки: сроки и обещания документов — из кода сервера и программы."""
     d = _papers()
@@ -811,21 +837,30 @@ def suite_app_cereri(res: Result) -> None:
            "și când clinica nu primește cereri, programul întreabă dacă ele au fost pornite" in d["Anexa 2"])
     script = (CLOUD / "app" / "assets" / "app" / "cerere.js").read_text(encoding="utf-8")
     last = (m := re.search(r"KEEP = (\d+)", script)) and m.group(1)
-    res.check("документы заявок: сколько заявок помнит телефон — KEEP страницы заявки",
-              [k for k in ("Anexa 2", "политика") if f"ultimelor cereri trimise (cel mult {last})" not in d[k]], [])
     mine = {"Anexa 2": _part(d["Anexa 2"], "Pe telefonul pacientului care folosește", "</li>"),
             "политика § 5": _part(d["политика"], "Pe telefonul pacientului aplicația ține minte", "Pe telefonul conectat"),
             "политика": _part(d["политика"], "Ce rămâne în telefon:", "</li>")}
-    said = ("Dacă aplicația are ecranul „Clinica mea”, pe telefon rămân și clinicile (una sau mai multe), iar la fiecare "
-            "cerere — ziua și partea zilei cerute; le vede oricine folosește același telefon.",
+    said = ("Dacă aplicația are ecranul „Clinica mea”, pe telefon rămân și codul și denumirea clinicilor (una sau mai "
+            "multe), iar la fiecare cerere — ziua și partea zilei cerute; le vede oricine folosește același telefon.",
             "cu butonul „Scoate clinica de pe telefon”; cererea rămâne la clinică.",
             "Serverul nu primește prin acest ecran date noi despre")
     res.check("документы заявок: «Clinica mea» — память телефона, общий телефон и кнопка одними словами",
               [f"{k}: {w[:40]}" for k, t in mine.items() for w in said if w not in t], [])
     res.ok("документы заявок: «Clinica mea» по-русски — то же",
-           all(w in cited["политика RU"] for w in ("Если в приложении есть экран «Моя клиника»", "день и время дня, которые вы просили",
+           all(w in cited["политика RU"] for w in ("Если в приложении есть экран «Моя клиника»", "код и название клиник", "день и время дня, которые вы просили",
                                                    "любой, кто пользуется этим телефоном", "«Убрать клинику с телефона»",
                                                    "Новых данных о вас сервер через этот экран не получает")))
+    mine["политика RU"] = cited["политика RU"]
+    res.check("документы заявок: сколько заявок помнит телефон — KEEP страницы заявки, в каждом месте",
+              [k for k, t in mine.items() if f"ultimelor cereri trimise (cel mult {last})" not in t
+               and f"у последних отправленных заявок (не больше {last})" not in t], [])
+    scripts = {f: (CLOUD / "app" / "assets" / "app" / f).read_text(encoding="utf-8") for f in ("cerere.js", "pacient.js")}
+    keys, fields = _phone_keeps(scripts.values())
+    res.check("документы заявок: ключи памяти телефона в скриптах — все описаны, лишних в списке нет", keys, sorted(KEPT_KEYS))
+    res.check("документы заявок: поля записи о заявке в телефоне — все описаны, лишних в списке нет", fields, sorted(KEPT_FIELDS))
+    words = [w for m in (KEPT_KEYS, KEPT_FIELDS) for w in m.values()]
+    res.check("документы заявок: что хранит телефон, названо в каждом документе",
+              [f"{k}: {w}" for k, t in mine.items() for ro, ru in words for w in [ru if "RU" in k else ro] if w not in t], [])
     res.ok("документы заявок: ключ клиники в копию не едет — сказано и так и есть",
            "care nu intră în copiile de rezervă" in d["Anexa 2"]
            and "app-key" not in (ROOT / "bot" / "app" / "core" / "backup.py").read_text(encoding="utf-8"))

@@ -317,10 +317,12 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     telefon aplicația păstrează doar pictograma de pe ecran și pagina „Fără
     internet”, pe care o arată când nu este internet; paginile contului nu se
     păstrează pe telefon. Pe telefonul pacientului aplicația ține minte și
-    clinica, orașul și limba alese, un număr aleatoriu al dispozitivului și
-    starea ultimelor cereri trimise (cel mult 10), fără nume, telefon sau
-    motiv. Dacă aplicația are ecranul „Clinica mea”, pe telefon rămân și
-    clinicile (una sau mai multe), iar la fiecare cerere — ziua și partea zilei
+    orașul și limba alese, clinica al cărei cod QR a fost scanat, un număr
+    aleatoriu al dispozitivului și clinica, numărul aleatoriu, momentul
+    trimiterii și starea ultimelor cereri trimise (cel mult 10), fără nume,
+    telefon sau motiv; până la închiderea filei — și faptul că scanarea a fost
+    numărată. Dacă aplicația are ecranul „Clinica mea”, pe telefon rămân și
+    codul și denumirea clinicilor (una sau mai multe), iar la fiecare cerere — ziua și partea zilei
     cerute; le vede oricine folosește același telefon. Pacientul le scoate cu
     butonul „Scoate clinica de pe telefon”; cererea rămâne la clinică. Serverul
     nu primește prin acest ecran date noi despre pacient. Pe telefonul conectat pentru rezervări, dacă versiunea instalată a
@@ -853,9 +855,12 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     opoziție și portabilitate — le exercitați la clinică — și plângere la
     CNPDCP (<a href="https://datepersonale.md" target="_blank" rel="noopener">datepersonale.md</a>).</li>
     <li><b>Ce rămâne în telefon:</b> nu folosim cookie-uri pentru pacienți;
-    clinica aleasă și starea cererilor trimise se țin minte numai în telefonul
-    dvs., fără nume, telefon și motiv. Dacă aplicația are ecranul „Clinica
-    mea”, pe telefon rămân și clinicile (una sau mai multe), iar la fiecare
+    în telefonul dvs. rămân numai: orașul și limba alese, clinica al cărei cod
+    QR a fost scanat, un număr aleatoriu al dispozitivului și clinica, numărul
+    aleatoriu, momentul trimiterii și starea ultimelor cereri trimise (cel mult
+    10), fără nume, telefon sau motiv; până la închiderea filei — și faptul că
+    scanarea a fost numărată. Dacă aplicația are ecranul „Clinica mea”, pe
+    telefon rămân și codul și denumirea clinicilor (una sau mai multe), iar la fiecare
     cerere — ziua și partea zilei cerute; le vede oricine folosește același
     telefon. Le scoateți cu butonul „Scoate clinica de pe telefon”; cererea
     rămâne la clinică. Serverul nu primește prin acest ecran date noi despre
@@ -963,10 +968,13 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     открытой заявки — не больше 90 дней со дня приёма. Если клиника отметит
     заявку как ложную, с этого устройства она 90 дней не принимает заявок.
     Заявка — ещё не запись: клиника позвонит, и вы вместе выберете время.
-    Cookie для пациентов не используются; выбранная клиника и состояние
-    отправленных заявок хранятся только в вашем телефоне, без имени, телефона
-    и причины. Если в приложении есть экран «Моя клиника», в телефоне остаются
-    и клиники (одна или несколько), а у каждой заявки — день и время дня,
+    Cookie для пациентов не используются; в вашем телефоне остаются только
+    выбранные город и язык, клиника, чей QR-код отсканирован, случайный номер
+    устройства, а у последних отправленных заявок (не больше 10) — клиника,
+    случайный номер, время отправки и состояние, без имени, телефона и причины;
+    до закрытия вкладки — и то, что сканирование сосчитано. Если в приложении
+    есть экран «Моя клиника», в телефоне остаются и код и название клиник (одной
+    или нескольких), а у каждой заявки — день и время дня,
     которые вы просили; их увидит любой, кто пользуется этим телефоном.
     Убрать их можно кнопкой «Убрать клинику с телефона»; заявка у клиники
     остаётся. Новых данных о вас сервер через этот экран не получает. Сервер поставщика размещён у Contabo GmbH (Германия), в
