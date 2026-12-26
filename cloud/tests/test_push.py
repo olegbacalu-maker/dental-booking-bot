@@ -1209,7 +1209,7 @@ def suite_events(res: Result) -> None:
                    terms.CURRENT in terms.PROGRAM_AFTER, repr(terms.PROGRAM_AFTER))
             now = datetime.now(timezone.utc)
             with cdb.connect(immediate=True) as con:
-                con.execute("UPDATE devices SET version='2.27.1'")
+                con.execute("UPDATE devices SET version=?", (terms.PROGRAM_AFTER[terms.CURRENT],))
             res.check("12 компьютеры клиники на выпуске без новых условий — уведомления нет",
                       (jobs.terms_pass(now), _count("terms")), (0, {}))
             with cdb.connect(immediate=True) as con:
@@ -1234,6 +1234,7 @@ def suite_events(res: Result) -> None:
             # «Tehnice» выключены с начала — у этого телефона включены руками
             with cdb.connect(immediate=True) as con:
                 con.execute("UPDATE push_subs SET events=? WHERE id='s_on'", (push.events_text(push.CHOICE),))
+                con.execute("UPDATE devices SET version='2.27.1' WHERE id=?", (DEV_NEW,))
             now = datetime.now(timezone.utc)
             rel = _release("2.28.0", now, 15)
             jobs.tech_pass(now, rel)
