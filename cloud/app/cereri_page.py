@@ -2,13 +2,15 @@
 # имя, телефон и причину сервер не получает: форма никуда не отправляется, поля читает и шифрует `cerere.js`
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from calendar import monthrange
+from datetime import date, datetime, timedelta
 
 from . import catalog, config, sms, views
 from .catalog_page import CERERE_CSS, CERERE_JS, SEAL_JS, _near, _page, asset_url, both, esc, initials, say
 
 DAYS = 5                        # плиток с открытыми днями
-AHEAD = 14                      # дальше этого открытый день не ищем
+AHEAD = 14                      # дальше этого открытый день для плитки не ищем
+FAR = 2                         # месяцев вперёд в календаре «Altă zi»
 NOON, AFTER = "12:00", "15:00"
 PARTI = ("dimineata", "pranz", "dupa_amiaza", "oricand")        # ключи содержимого заявки — app_wire.json
 MOTIVE = ("consultatie", "durere", "igienizare", "control", "altceva")
@@ -17,13 +19,29 @@ SHORT = (("Lu", "Ma", "Mi", "Jo", "Vi", "Sâ", "Du"), ("Пн", "Вт", "Ср", "
 MONTHS = (("ian.", "feb.", "mart.", "apr.", "mai", "iun.", "iul.", "aug.", "sept.", "oct.", "nov.", "dec."),
           ("янв.", "фев.", "мар.", "апр.", "мая", "июн.", "июл.", "авг.", "сен.", "окт.", "ноя.", "дек."))
 WEEK_RU = ("понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье")
+# «по воскресеньям закрыто»: день недели и месяц в падеже этой фразы
+ON_DAYS = (("lunea", "marțea", "miercurea", "joia", "vinerea", "sâmbăta", "duminica"),
+           ("понедельникам", "вторникам", "средам", "четвергам", "пятницам", "субботам", "воскресеньям"))
+OF_MONTH_RU = ("января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря")
 
 T = {
     "title": ("Cere o programare", "Заявка на приём"),
     "lead": ("Alegeți ziua și partea zilei. Ora exactă o stabilește clinica la telefon.",
              "Выберите день и время дня. Точное время клиника назначит по телефону."),
+    "proba": ("Funcție nouă, în perioada de probă. Dacă nu vă sună nimeni, sunați la clinică.",
+              "Новая функция, на пробном периоде. Если вам не позвонили, позвоните в клинику."),
     "zi": ("Ziua", "День"),
     "shut": ("{zi} — închis", "{zi} — закрыто"),
+    "alta": ("Altă zi", "Другой день"),
+    "schimba": ("Schimbă", "Изменить"),
+    "inchide": ("Închide", "Закрыть"),
+    "inapoi": ("Luna precedentă", "Предыдущий месяц"),
+    "inainte": ("Luna următoare", "Следующий месяц"),
+    "inchis": ("închis", "закрыто"),
+    "inchisa": ("{zile} clinica este închisă.", "По {zile} клиника закрыта."),
+    "pana": ("Puteți alege o zi până la {data}.", "Можно выбрать день до {data} включительно."),
+    "scos": ("Partea zilei aleasă mai înainte nu este disponibilă în această zi. Alegeți alta.",
+             "Выбранного раньше времени в этот день нет. Выберите другое."),
     "parte": ("Partea zilei", "Время дня"),
     "dimineata": ("Dimineața", "Утром"),
     "pranz": ("La prânz", "Днём"),
@@ -122,6 +140,7 @@ _LOCK = "<rect x='5' y='10.5' width='14' height='10' rx='2.2'/><path d='M8.5 10.
 _PLANE = "<path d='M20.5 3.5 10 14'/><path d='M20.5 3.5 14 20.5l-4-6.5-6.5-4z'/>"
 _TICK = "<path d='M20 6 9 17l-5-5'/>"
 _BACK = "<path d='M15 5l-7 7 7 7'/>"
+_NEXT = "<path d='M9 5l7 7-7 7'/>"
 
 
 def _svg(path: str, size: int = 20) -> str:
@@ -144,25 +163,38 @@ def _parts(opens: str, closes: str, after: str = "") -> list[str]:
     return [_hm(a, b) if a < b else "" for a, b in spans]
 
 
-def days(hours: list, now: datetime) -> tuple[list[dict], list[int]]:
-    """(ближайшие открытые дни, дни недели, закрытые между ними); часы не указаны — дни подряд, часов у частей нет."""
-    at, out, shut = sms.local(now), [], []
-    for n in range(AHEAD):
-        day = at.date() + timedelta(days=n)
+def until(day: date) -> date:
+    """Последний день календаря: то же число через `FAR` месяцев, а где его нет — конец того месяца."""
+    y, m = divmod(day.year * 12 + day.month - 1 + FAR, 12)
+    return date(y, m + 1, min(day.day, monthrange(y, m + 1)[1]))
+
+
+def span(hours: list, now: datetime) -> list[dict]:
+    """Дни от сегодня до предела: `parts` пуст — клиника закрыта, без последней части — часы этого дня прошли."""
+    at, out = sms.local(now), []
+    day, end = at.date(), until(at.date())
+    while day <= end:
+        parts = ["*"] * 4               # часы не указаны
         if any(hours):
-            span = hours[day.weekday()]
+            open_ = hours[day.weekday()]
             # у начатого дня остались только следующие часы: заявку на прошедшее утро клиника не выполнит
-            parts = _parts(*span, f"{at.hour + 1:02d}:00" if not n else "") if span else []
-            if not span:
-                shut.append(day.weekday())
-            if not span or not parts[3]:
-                continue
-        else:
-            parts = ["*"] * 4
+            parts = _parts(*open_, f"{at.hour + 1:02d}:00" if day == at.date() else "") if open_ else []
         out.append({"day": day, "parts": parts})
-        if len(out) == DAYS:
-            break
-    return out, sorted(set(shut))
+        day += timedelta(days=1)
+    return out
+
+
+def days(hours: list, now: datetime) -> tuple[list[dict], list[int]]:
+    """(ближайшие открытые дни, дни недели, закрытые между ними)."""
+    out, shut = [], set()
+    for d in span(hours, now)[:AHEAD]:
+        if not d["parts"]:
+            shut.add(d["day"].weekday())
+        elif d["parts"][3]:
+            out.append(d)
+            if len(out) == DAYS:
+                break
+    return out, sorted(shut)
 
 
 def _radio(name: str, value: str, inner: str, attrs: str = "") -> str:
@@ -173,10 +205,62 @@ def _err(name: str) -> str:
     return f"<p class='err' id='e-{name}' hidden>{_say('e_' + name)}</p>"
 
 
-def _set(name: str, cls: str, inner: str, side: str = "", err: bool = True) -> str:
+def _set(name: str, cls: str, inner: str, side: str = "", err: bool = True, under: str = "") -> str:
     said = f" aria-describedby='e-{name}'" if err else ""
     return (f"<fieldset class='fs' id='f-{name}'{said}><legend class='fh'>{_say(name)}{side}</legend>"
-            f"<div class='{cls}'>{inner}</div>{_err(name) if err else ''}</fieldset>")
+            f"<div class='{cls}'>{inner}</div>{under}{_err(name) if err else ''}</fieldset>")
+
+
+def _label(key: str) -> str:
+    """Имя кнопки без слов на ней; на языке страницы его ставит `pacient.js`."""
+    ro, ru = map(esc, T[key])
+    return f" aria-label='{ro}' data-label-ro='{ro}' data-label-ru='{ru}'"
+
+
+def _joined(words: list[str], last: str) -> str:
+    return last.join(x for x in (", ".join(words[:-1]), words[-1]) if x)
+
+
+def _calendar(hours: list, now: datetime) -> str:
+    """Лист «Altă zi»: дни до предела — кнопки с часами частей дня, закрытые не выбираются; водит им `cerere.js`."""
+    known = {d["day"]: d for d in span(hours, now)}
+    first, end = min(known), max(known)
+    months = sorted({(d.year, d.month) for d in known})
+    names, tables = "", ""
+    # высота листа у месяцев одна: иначе стрелка месяца уходила бы из-под пальца
+    tall = max((date(y, m, 1).weekday() + monthrange(y, m)[1] + 6) // 7 for y, m in months)
+    for i, (y, m) in enumerate(months):
+        names += (f"<b id='luna-{i}' data-luna='{i}'{' hidden' if i else ''}>"
+                  f"{both(f'{views.LUNI[m - 1]} {y}', f'{views._MONTHS_RU[m - 1]} {y}')}</b>")
+        cells = ["<td></td>"] * date(y, m, 1).weekday()
+        for n in range(1, monthrange(y, m)[1] + 1):
+            d = known.get(date(y, m, n))
+            if d is None:
+                cells.append(f"<td><span>{n}</span></td>")
+                continue
+            ok = d["parts"] and d["parts"][3]
+            state = f" data-parti='{'|'.join(d['parts'])}'" if ok else " aria-disabled='true'" + ("" if d["parts"] else " class='off'")
+            cells.append(f"<td><button type='button' tabindex='-1' data-zi='{d['day']}'{state}>{n}</button></td>")
+        cells += ["<td></td>"] * (tall * 7 - len(cells))
+        rows = "".join(f"<tr>{''.join(cells[k:k + 7])}</tr>" for k in range(0, len(cells), 7))
+        head = "".join(f"<th scope='col'>{both(a, b)}</th>" for a, b in zip(*SHORT, strict=True))
+        tables += (f"<table role='grid' aria-labelledby='luna-{i}' data-luna='{i}'{' hidden' if i else ''}>"
+                   f"<thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table>")
+    shut = [k for k in range(7) if any(hours) and not hours[k]]
+    why = [T["pana"][lng].format(data=f"{end.day} {names_[end.month - 1]}") for lng, names_ in enumerate((views.LUNI, OF_MONTH_RU))]
+    if shut:
+        for lng, last in enumerate((" și ", " и ")):
+            said = T["inchisa"][lng].format(zile=_joined([ON_DAYS[lng][k] for k in shut], last))
+            why[lng] = f"{said[0].upper()}{said[1:]} {why[lng]}"
+    night = int(sms.day_start(first + timedelta(days=1)).timestamp() * 1000)
+    closed = both(*map(esc, T["inchis"]))
+    return (f"<dialog id='foaie' class='foaie' aria-labelledby='foaie-t' aria-describedby='foaie-d' data-noapte='{night}'>"
+            f"<div class='fo'><div class='fo-h'><h2 id='foaie-t'>{_say('alta')}</h2>"
+            f"<button type='button' class='sq x' id='inchide'{_label('inchide')}>{views._ic('x', 24)}</button></div>"
+            f"<div class='fo-m'><button type='button' class='sq' id='luna-inapoi'{_label('inapoi')}>{_svg(_BACK)}</button>"
+            f"<div role='status'>{names}</div>"
+            f"<button type='button' class='sq' id='luna-inainte'{_label('inainte')}>{_svg(_NEXT)}</button></div>"
+            f"{tables}<p id='foaie-d'>{both(*map(esc, why))}</p><span id='inchis' hidden>{closed}</span></div></dialog>")
 
 
 def _form(crd: dict, now: datetime) -> str:
@@ -191,6 +275,11 @@ def _form(crd: dict, now: datetime) -> str:
     if shut:
         ro, ru = (", ".join(names[i] for i in shut) for names in (catalog.DAYS, WEEK_RU))
         side = f" <span class='side'>{say('shut', {'zi': ro}, {'zi': ru}, words=T)}</span>"
+    # выбранный в календаре день лежит в скрытом поле: скрытая радиокнопка отняла бы у плиток клавишу Tab
+    far = (f"<button type='button' class='alta' id='alta' aria-haspopup='dialog'>{_svg(_CAL)}"
+           f"<span class='alta-n'>{_say('alta')}</span><span class='alta-n' id='alta-zi' hidden>{both('<i data-ro></i>', '<i data-ru></i>')}</span>"
+           f"<em hidden>{_say('schimba')}</em>{_svg(_NEXT)}</button><input type='hidden' id='departe'>")
+    gone = f"<div role='status'><p class='under' id='scos' hidden>{_say('scos')}</p></div>"
     parts = "".join(_radio("parte", k, f"{_say(k)}<small data-ore></small>") for k in PARTI)
     why = "".join(_radio("motiv", k, _say(k)) for k in MOTIVE)
     fost = _radio("fost", "da", _say("da")) + _radio("fost", "nu", _say("nu"))
@@ -199,8 +288,9 @@ def _form(crd: dict, now: datetime) -> str:
     privacy = (f"<a href='{esc(config.SITE_URL.rstrip('/'))}/privacy.html#cereri' target='_blank' rel='noopener'>"
                f"{_say('privacy')}</a>")
     refusals = "".join(f"<span data-cod='{k}' hidden>{both(esc(ro), esc(ru))}</span>" for k, (ro, ru) in REFUSALS.items())
-    return (f"<form id='forma' novalidate hidden><h1>{_say('title')}</h1><p class='lead'>{_say('lead')}</p>"
-            + _set("zi", "days", tiles, side) + _set("parte", "part", parts) + _set("motiv", "pills", why)
+    return (f"<form id='forma' novalidate hidden><h1>{_say('title')} <span class='beta'>Beta</span></h1><p class='lead'>{_say('lead')}</p>"
+            f"<p class='proba'>{_say('proba')}</p>"
+            + _set("zi", "days", tiles, side, under=far) + _set("parte", "part", parts, under=gone) + _set("motiv", "pills", why)
             + _set("fost", "yn", fost, err=False)
             + f"<label class='fh' for='nume'>{_say('nume')}</label><input class='inp' id='nume' name='nume' type='text' "
               f"autocomplete='name' maxlength='{NAME_MAX}' aria-describedby='e-nume'>{_err('nume')}"
@@ -214,7 +304,7 @@ def _form(crd: dict, now: datetime) -> str:
               f"<div class='refuz' id='refuz' role='alert' hidden>{refusals}</div>"
               f"<button class='btn yes send' id='trimite'>{_svg(_PLANE)}<span>{_say('send')}</span>"
               f"<span hidden>{_say('sending')}</span></button></form>"
-              f"<div class='note' id='secret' hidden>{_svg(_LOCK)}<p>{_say('secret')} {privacy}</p></div>")
+              f"<div class='note' id='secret' hidden>{_svg(_LOCK)}<p>{_say('secret')} {privacy}</p></div>{_calendar(crd['hours'], now)}")
 
 
 def _row(icon: str, head: str, under: str, attrs: str = "") -> str:
