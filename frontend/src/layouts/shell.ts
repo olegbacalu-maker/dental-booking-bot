@@ -58,6 +58,8 @@ export interface ShellModel {
   frame: {
     /** Заголовок страницы — имя раздела по активному пункту меню: «Pacienți», «Setări». */
     title: string
+    /** Метка у заголовка («Beta»), пусто — нет. */
+    tag?: string
     sub: string
     /** Навигация раздела, пусто — крошки нет; форма та же, что у `nav.items`: одно понятие — одна форма. */
     crumbs: NavItem[]

@@ -32,7 +32,7 @@ const T = {
   mark: 'Marchează',
   reopen: 'Redeschide cererea',
   falsAsk: 'Marcați cererea ca falsă? De pe telefonul acestui pacient nu veți mai primi cereri timp de 90 de zile. '
-    + 'Dacă redeschideți cererea, telefonul poate trimite din nou.',
+    + 'Dacă redeschideți cererea, blocarea se ridică, dar pacientul poate trimite una nouă abia la 24 de ore după aceasta.',
   emptyOpen: 'Nicio cerere deschisă. Cererile noi apar aici singure.',
   emptyOff: 'Clinica nu primește cereri. Directorul le pornește în contul clinicii, fila „Clinica”.',
   server: 'Serverul DentPilot nu poate citi cererile stocate. Programul le preia când pornește, apoi serverul le șterge. '

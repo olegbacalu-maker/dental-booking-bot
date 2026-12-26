@@ -50,7 +50,7 @@ CERERI = [
     ("Popescu Maria", "+37369123456", "dimineata", "control", 1, "app", "noua", 0, 25),
     ("Lungu Daniela", "+37368204517", "dupa_amiaza", "durere", 0, "qr", "noua", 0, 70),
     ("Lungu Matei", "+37368204517", "dupa_amiaza", "consultatie", 0, "qr", "sunat", 0, 95),
-    ("Cojocaru Alina", "+37379331208", "oricand", "igienizare", None, "site", "nu_raspunde", 2, 60 * 26),
+    ("Cojocaru Alina", "+37379331208", "oricand", "igienizare", None, "app", "nu_raspunde", 2, 60 * 26),
     ("Vieru Constantin", "+37360774150", "pranz", "altceva", 0, "app", "refuzat", 0, 60 * 50),
 ]
 TEETH_POOL = [11, 12, 14, 15, 16, 21, 24, 25, 26, 34, 35, 36, 37, 44, 45, 46, 47]

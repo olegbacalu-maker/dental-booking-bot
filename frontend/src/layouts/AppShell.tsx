@@ -311,7 +311,7 @@ export function AppShell({ m, children }: { m: ShellModel; children: React.React
         <Topbar m={m} onNew={openAdd} full={full} />
         <div className="content">
           {/* заголовок — имя раздела из модели: текст меняется, узел тот же */}
-          <h1>{m.frame.title}</h1>
+          <h1>{m.frame.title}{m.frame.tag ? <> <span className="dp-nou-tag">{m.frame.tag}</span></> : null}</h1>
           {/* пустой не рисуется: у панели дня подпись печатает сам экран, сервер отдаёт пустую строку */}
           {m.frame.sub && <div className="sub">{m.frame.sub}</div>}
           {[sig.demo, sig.license, sig.tamper, sig.split, sig.slot, sig.setup, sig.backup].map((s, i) =>

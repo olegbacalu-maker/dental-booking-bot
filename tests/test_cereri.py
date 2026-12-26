@@ -867,6 +867,19 @@ async def _s_erase(w: World) -> None:
     finally:
         store.cereri_dropped = read
 
+    async def copy(p: int) -> tuple[bool, bool]:
+        d = await export.collect(p)
+        return "cereri" in d, "Cereri din aplicația" in export.render_html(d)
+    await w.db._execute("DELETE FROM cereri")
+    c = w.put(9, _body(nume="Ana Una", tel="069888888"))
+    await w.loop.tick()
+    w.check("раздел есть: рубрика в копии и у того, кто заявок не слал", (await copy(una), await copy(other)), ((True, True), (True, True)))
+    await w.cereri.mark(c, 0, "refuzat", "Ana")
+    w.stand.cereri = {"visible": False, "on": False}
+    await w.loop.tick()
+    w.check("раздела нет: рубрика и ключ — только у того, чьи заявки лежат", (w.cereri.shown(), await copy(una), await copy(other)),
+            (False, (True, True), (False, False)))
+
 
 SCENES = {"old": _s_old, "first": _s_first, "order": _s_order, "bad": _s_bad, "key": _s_key, "new_pc": _s_new_pc, "readonly": _s_readonly,
           "marks": _s_marks, "unblock": _s_unblock, "booking": _s_booking, "list": _s_list, "erase": _s_erase}
