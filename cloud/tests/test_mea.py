@@ -40,6 +40,8 @@ def suite_page(res: Result) -> None:
                   [(k[1]["href"], k[1].get("class", ""), _text(k)) for k in tabs[2]],
                   [("/app/mea", "on", "Clinica mea"), ("/app/clinici", "", "Găsește o clinică"), ("/app?mai=1", "", "Mai mult")])
         res.check("уводит с /app только сам вход, не «Mai mult»", ("/app/mea.js" in app.body, "/app/mea.js" in stay.body), (True, False))
+        res.ok("вопрос «убрать» честен: номер устройства остаётся",
+               "Numărul aleatoriu al dispozitivului rămâne" in r.body and "Случайный номер устройства остаётся" in r.body)
         res.ok("просмотр ничего не пишет в базу", _dump(s) == before)
     page = _Tree(mea_page.page(CARDS, NOW))
     hours = [_text(n[2][0]) for n in page.all if n[0] == "details" and not n[1].pop("hidden")]

@@ -27,9 +27,9 @@ T = {
     "out": ("Scoate clinica de pe telefon", "Убрать клинику с телефона"),
     "out_q": ("Scoateți {nume}?", "Убрать {nume}?"),
     "out_t": ("Clinica și cererile trimise ei dispar de pe acest telefon. Cererea rămâne la clinică: dacă nu mai aveți nevoie "
-              "de ea, sunați.",
+              "de ea, sunați. Numărul aleatoriu al dispozitivului rămâne, pentru limita de cereri.",
               "Клиника и отправленные ей заявки исчезнут с этого телефона. Сама заявка останется в клинике: если она больше "
-              "не нужна, позвоните."),
+              "не нужна, позвоните. Случайный номер устройства остаётся: по нему считается предел заявок."),
     "out_e": ("Clinica dispare de pe acest telefon. O puteți păstra din nou de pe pagina ei.",
               "Клиника исчезнет с этого телефона. Сохранить её снова можно на её странице."),
     "out_yes": ("Scoate de pe telefon", "Убрать с телефона"),
