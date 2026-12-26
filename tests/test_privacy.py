@@ -626,6 +626,88 @@ def suite_erased_robots(res: Result) -> None:
         res.ok("тот же человек с тем же номером — новая фиша", _pid(c, phone) != pid)
 
 
+_RACE_CODE = """
+import asyncio, json, sys
+from datetime import datetime, timedelta, timezone
+sys.path.insert(0, %r)
+from app import db
+from app.core import sms as wire, sms_loop
+
+
+async def main():
+    await db.init()
+    (first, a1), (second, a2) = %s
+    now, out, sent = datetime.now(timezone.utc), {}, []
+    loop = asyncio.get_running_loop()
+    eid = await db.perio_new(second)
+
+    def send(base, token, phone, text, kind, idem, *a, **kw):
+        # обоих стирают, пока уходит первая SMS прохода
+        if not sent:
+            for pid in (first, second):
+                asyncio.run_coroutine_threadsafe(db.anonymize_patient(pid), loop).result(20)
+        sent.append(phone)
+        return wire.OK, {"id": 7, "segments": 1}
+
+    wire.send = send
+    sms_loop.target = lambda: ("http://x", "t")
+    sms_loop.recall_on = lambda: True
+    sms_loop.plan.awake = lambda *a: True
+    for pid, aid, phone in ((first, a1, "37322778911"), (second, a2, "37322778912")):
+        start = sms_loop._starts_key((await db.appointment_brief(aid))["starts_at"])
+        key = sms_loop.plan.idem(aid, "day_before", start)
+        await db.sms_enqueue(aid, pid, "day_before", phone, "Popescu", 1, key, now + timedelta(days=1))
+    out["queued"] = len(await db.sms_queue())
+    await sms_loop._send_queued("http://x", "t", now)
+    out["one"] = await sms_loop._send_one(second, "offer", "022778912", "Popescu", "k-1", "Loc")
+    out["recall"] = (await sms_loop.send_recall(second, "consult", a2, "022778912", "ro", "Consult"))[0] == wire.OK
+    out["sent"] = sent
+    out["late"] = [await db.set_tooth(second, 12, "carie", "Popescu"), await db.set_teeth(second, [
+                       {"tooth": 13, "state": "carie", "note": "Popescu", "doctor": "", "surfaces": None, "sfmap": None,
+                        "state0": None, "marks": None,
+                        "base": {"state": "ok", "sfst": {}, "marks": [], "doctor": "", "note": ""}}]),
+                   await db.add_bridge(second, [(24, "stalp"), (25, "corp"), (26, "stalp")], "Popescu"),
+                   await db.perio_save(second, eid, [], set(), note="Popescu"),
+                   await db.add_document(second, "popescu.pdf", "x", 1, "application/pdf"),
+                   await db.plink_add("cod00001", "confirm", a2, second, "x", now)]
+    print(json.dumps(out, default=str))
+
+
+async def run():
+    try:
+        await main()
+    finally:
+        await db.close()
+
+asyncio.run(run())
+"""
+
+
+def suite_erased_race(res: Result) -> None:
+    """Начатое до стирания: SMS прохода не уходит, зуб, мост, осмотр, файл и ссылка в фишу не ложатся."""
+    with Server() as s:
+        c = Client(s.url).login()
+        who = []
+        for name, phone, hh in (("Popescu Ion", "022778911", "11:00"), ("Popescu Ana", "022778912", "12:00")):
+            add_appt(c, _d(3), hh, name, phone)
+            who.append((int(_pid(c, phone)), appt_id(c, _d(3), name)))
+        p = subprocess.run([str(PYTHON), "-c", _RACE_CODE % (str(BOT), who)], cwd=str(BOT), text=True,
+                           capture_output=True, encoding="utf-8", timeout=60,
+                           env={**os.environ, "DATABASE_URL": f"sqlite:///{s.dir / 'dental.db'}", "CLINIC_CONFIG": str(s.clinic)})
+        if p.returncode:
+            raise AssertionError(p.stderr[-500:])
+        got = json.loads(p.stdout.strip().splitlines()[-1])
+        if not res.check("якорь: в очереди были обе SMS", got["queued"], 2):
+            return
+        res.check("после стирания ушла только та, что уже была в пути", got["sent"], ["37322778911"])
+        res.check("предложение места и рехемарь — отказ до отправки", (got["one"], got["recall"]), ("fail", False))
+        res.check("зуб, зубы пачкой, мост, осмотр, файл, ссылка — отказ", got["late"],
+                  [False, "erased", "erased", None, False, False])
+        for t in ("teeth", "bridges", "documents", "sms_links", "sms_log", "activity"):
+            res.check(f"в {t} ничего не вернулось",
+                      _db_rows(s, f"SELECT * FROM {t} WHERE patient_id IN (?, ?)", *(pid for pid, _ in who)), [])
+
+
 def _db_rows(s: Server, sql: str, *args) -> list:
     con = sqlite3.connect(str(s.dir / "dental.db"), timeout=5)
     try:

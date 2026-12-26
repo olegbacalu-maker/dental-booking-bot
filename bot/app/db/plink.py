@@ -5,6 +5,7 @@ import re
 from datetime import datetime
 
 from .conn import _execute, _fetch, _fetchval, _iso, _utcnow_iso
+from .patients import ERASED_SQL
 
 PLINK_DDL = """
 CREATE TABLE IF NOT EXISTS sms_links(
@@ -69,10 +70,11 @@ async def plink_no_at(appt_id: int) -> datetime | None:
 async def plink_add(code: str, kind: str, appt_id: int, patient_id: int, starts_key: str,
                     until_at: datetime) -> bool:
     n = await _execute(
-        """INSERT OR IGNORE INTO sms_links(code, kind, appt_id, patient_id, starts_key, state,
-                                          until_at, created_at)
-           VALUES(?, ?, ?, ?, ?, 'open', ?, ?)""",
-        code, kind, appt_id, patient_id, starts_key, _iso(until_at), _utcnow_iso())
+        f"""INSERT OR IGNORE INTO sms_links(code, kind, appt_id, patient_id, starts_key, state,
+                                           until_at, created_at)
+           SELECT ?, ?, ?, ?, ?, 'open', ?, ?
+            WHERE EXISTS(SELECT 1 FROM patients WHERE id = ? AND NOT {ERASED_SQL})""",
+        code, kind, appt_id, patient_id, starts_key, _iso(until_at), _utcnow_iso(), patient_id)
     return n > 0
 
 

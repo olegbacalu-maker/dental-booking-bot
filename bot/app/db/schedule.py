@@ -583,7 +583,7 @@ async def set_appt_call(aid: int, result: str, via: str = "", actor: str | None 
 
 async def set_comment(appt_id: int, text: str, was: str | None = None) -> str:
     """Комментарий записи: '' — записан; stale — в базе уже не `was`, с которого правили; erased — пациент обезличен."""
-    # условия — в самом UPDATE: стирание идёт без замка брони, и проверка отдельным чтением пропустила бы его
+    # условия — в самом UPDATE: комментарий пишут без замка, и между чтением и записью фишу могли бы обезличить
     n = await _execute(
         f"""UPDATE appointments SET comment = ? WHERE id = ? AND (? IS NULL OR COALESCE(comment, '') = ?)
              AND (patient_id IS NULL OR patient_id NOT IN (SELECT id FROM patients WHERE {ERASED_SQL}))""",

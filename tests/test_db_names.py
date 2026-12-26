@@ -97,7 +97,7 @@ SNAPSHOT = frozenset((
     "fold", "get_document", "get_meta", "get_patient", "get_payment", "init",
     "_insert_note", "_iso", "last_events", "log", "_log_booking", "_BOOKER", "booked_by", "log_clinic_event",
     "log_event", "manual_key", "MKT_EVENT", "MKT_SOURCES", "manual_patient_sms_off", "_migrate", "MIGRATIONS",
-    "move_appointment", "appt_changed", "DAY_STATUSES", "_CHANGED", "_OF_ERASED", "_NOT_ERASED", "ocluzie", "OCLUZIE_DDL", "OCLUZIE_FIELDS", "_OLD_ACT_SQL",
+    "move_appointment", "appt_changed", "DAY_STATUSES", "_CHANGED", "_OF_ERASED", "_NOT_ERASED", "patient_gone", "ocluzie", "OCLUZIE_DDL", "OCLUZIE_FIELDS", "_OLD_ACT_SQL",
     "_parse_dt", "past_by_status", "patient_activity", "patient_alerts", "patient_appointments",
     "_patient_busy_at", "_PATIENT_CHILD_TABLES", "PATIENT_FIELDS", "patient_finance",
     "_PATIENT_GRAND_CHILDREN", "patient_id_by_key", "_patient_ids_by_digits",

@@ -3983,7 +3983,9 @@ _ERASED_ASKS = frozenset({
     ("app/core/lab.py", "_resend"), ("app/core/lab.py", "cancel"), ("app/core/stock.py", "take_out"),
     ("app/core/stock.py", "undo_move"), ("app/core/stock_tc.py", "consume"), ("app/core/stock_tc.py", "undo"),
     ("app/modules/schedule/gcal.py", "_move_one"), ("app/modules/schedule/gcal.py", "_link_one"),
-    ("app/modules/schedule/routes.py", "_book_pick"), ("app/modules/patients/routes.py", "_store_bytes")})
+    ("app/modules/schedule/routes.py", "_book_pick"), ("app/core/sms_loop.py", "_send_one"),
+    ("app/core/sms_loop.py", "send_recall"), ("app/db/docs.py", "add_document"), ("app/db/perio.py", "perio_save"),
+    ("app/db/teeth.py", "set_tooth"), ("app/db/teeth.py", "set_teeth"), ("app/db/teeth.py", "add_bridge")})
 # Здесь только слова программы либо уже спросил зовущий.
 _ERASED_QUIET = frozenset({
     ("app/core/cereri.py", "booked"), ("app/core/lab.py", "_log_step"), ("app/core/lab.py", "sheet_data"),
@@ -3994,7 +3996,7 @@ _ERASED_QUIET = frozenset({
     ("app/modules/schedule/routes.py", "_apply_sms")})
 # Запись в саму фишу: условие в запросе; прочие — не о личности, за дверью с проверкой или только что заведённой.
 _ERASED_SQL_IN = frozenset({"_book_locked", "update_patient", "fill_patient_blanks", "set_comment", "admin_add",
-                             "set_birth_year"})
+                             "set_birth_year", "plink_add"})
 _PATIENT_SET_FREE = frozenset({
     "_anonymize", "set_archived", "rename_primary_doctor", "set_primary_doctor", "set_mkt",
     "import_set_notes", "import_mark", "set_patient_lang", "set_sms_off"})
@@ -4007,7 +4009,7 @@ def _erased_doors(by_path: dict) -> list[str]:
         for f in _walk(tree):
             if not isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
-            key, asks = (rel, f.name), bool({"is_erased", "kept_text"} & _calls(f))
+            key, asks = (rel, f.name), bool({"is_erased", "kept_text", "patient_gone"} & _calls(f))
             if key in _ERASED_ASKS or key in _ERASED_QUIET:
                 seen.add(key)
             if key in _ERASED_ASKS and not asks:

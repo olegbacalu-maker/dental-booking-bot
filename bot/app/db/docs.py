@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from .conn import _execute, _fetch, _utcnow_iso
 from .events import log_event
+from .patients import patient_gone
+from .slots import _slot_lock
 
 
 async def documents(pid: int) -> list:
@@ -24,13 +26,18 @@ async def documents_with_paths(pid: int) -> list:
 
 
 async def add_document(pid: int, filename: str, stored_path: str,
-                       size: int, mime: str, category: str = "alt") -> None:
-    await _execute(
-        """INSERT INTO documents(patient_id, filename, stored_path, size, mime,
-                                 category, uploaded_at) VALUES(?, ?, ?, ?, ?, ?, ?)""",
-        pid, filename, stored_path, size, mime, category, _utcnow_iso(),
-    )
-    await log_event(pid, "doc_add", f"Document încărcat: {filename}")
+                       size: int, mime: str, category: str = "alt") -> bool:
+    """False — фишу обезличили, пока файл принимали: имя файла вернулось бы строкой; файл снимает вызывающий."""
+    async with _slot_lock():
+        if await patient_gone(pid):
+            return False
+        await _execute(
+            """INSERT INTO documents(patient_id, filename, stored_path, size, mime,
+                                     category, uploaded_at) VALUES(?, ?, ?, ?, ?, ?, ?)""",
+            pid, filename, stored_path, size, mime, category, _utcnow_iso(),
+        )
+        await log_event(pid, "doc_add", f"Document încărcat: {filename}")
+    return True
 
 
 async def get_document(doc_id: int) -> dict | None:

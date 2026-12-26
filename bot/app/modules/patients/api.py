@@ -927,6 +927,9 @@ async def api_scan_page(request: Request, pid: int):
         return deny
     try:
         data, dpi = await asyncio.to_thread(pscan.acquire)
+        deny, p = await _writable(pid)       # лист шёл до полминуты: фишу могли обезличить
+        if deny is not None:
+            return deny
         previews = await asyncio.to_thread(pscan.add_page, pid, data, dpi)
     except pscan.ScanError as e:
         return msg_json(False, e.code, status=409 if e.code == "scan_none" else 503)
@@ -1158,7 +1161,7 @@ async def _odo_reply(pid: int, code: str, *, ok: set, field: str = "",
     фишу: она едет в режиме ЕГО ленты и без записи о просмотре, как у
     `_card_reply`."""
     if code not in ok:
-        return msg_json(False, code, field=field, status=409 if code in conflict else 422)
+        return msg_json(False, code, field=field, status=409 if code in conflict | {"pat_erased"} else 422)
     p = await db.get_patient(pid)
     if not p:
         return msg_json(False, status=404)
@@ -1263,6 +1266,8 @@ async def api_teeth_save(request: Request, pid: int):
     if items is None:
         return msg_json(False, "bad_card", field=bad, status=422)
     n = await db.set_teeth(pid, items)
+    if n == "erased":
+        return msg_json(False, "pat_erased", status=409)
     if n is not None:
         return msg_json(False, "odo_conflict", field=str(n), status=409,
                         text=msg_text("odo_conflict").format(n=n))
@@ -1482,7 +1487,7 @@ async def api_perio_save(request: Request, pid: int, eid: int):
                              _perio_field(body, "note"),
                              _perio_field(body, "rev") or "")
     if not code.startswith("ok"):
-        return msg_json(False, code, status=404)
+        return msg_json(False, code, status=409 if code == "pat_erased" else 404)
     return msg_json(True, code, data=await _perio_model(pid, p, str(eid)))
 
 

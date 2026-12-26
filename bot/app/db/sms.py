@@ -61,23 +61,23 @@ async def sms_enqueue(appt_id: int, patient_id: int, kind: str, phone: str, text
     return n > 0
 
 
-async def sms_queue(limit: int = 50) -> list:
-    """Очередь на отправку — с визитом и пациентом, какими они стали к моменту отправки, а не постановки."""
+async def sms_queue(limit: int = 50, only: int | None = None) -> list:
+    """Очередь на отправку (`only` — одна её строка) — с визитом и пациентом, какими они стали к моменту отправки, а не постановки."""
     return await _fetch(
         f"""SELECT s.*, a.status AS appt_status, a.starts_at AS visit_at, {_CANT_SQL} AS cant,
                   COALESCE(p.sms_off, 0) AS sms_off, COALESCE(p.archived, 0) AS archived
            FROM sms_log s JOIN appointments a ON a.id = s.appt_id
                 JOIN patients p ON p.id = s.patient_id
-           WHERE s.state = ? ORDER BY s.created_at, s.id LIMIT ?""",
-        SMS_QUEUED, limit)
+           WHERE s.state = ? AND (? IS NULL OR s.id = ?) ORDER BY s.created_at, s.id LIMIT ?""",
+        SMS_QUEUED, only, only, limit)
 
 
-async def sms_set(sms_id: int, **cols) -> None:
-    """Обновить строку: состояние, id сервера, ошибка; `state_at` — при смене состояния."""
+async def sms_set(sms_id: int, **cols) -> bool:
+    """Обновить строку: состояние, id сервера, ошибка; `state_at` — при смене состояния. False — строки нет."""
     if "state" in cols:
         cols.setdefault("state_at", _utcnow_iso())
     sets = ", ".join(f"{k} = ?" for k in cols)
-    await _execute(f"UPDATE sms_log SET {sets} WHERE id = ?", *cols.values(), sms_id)
+    return await _execute(f"UPDATE sms_log SET {sets} WHERE id = ?", *cols.values(), sms_id) > 0
 
 
 async def sms_delete(sms_id: int) -> None:

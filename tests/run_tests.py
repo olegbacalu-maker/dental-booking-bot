@@ -818,6 +818,7 @@ SUITES = [
     ("Закон 195: кто отменил визит — в выгрузке, стирание убирает", test_privacy.suite_cancel_marks),
     ("Закон 195: обезличенной фише не дописывают", test_privacy.suite_erased_closed),
     ("Закон 195: двери без человека обезличенную фишу не пишут", test_privacy.suite_erased_robots),
+    ("Закон 195: начатое до стирания в фишу не ложится", test_privacy.suite_erased_race),
     ("Закон 195: стирание по маркеру", test_privacy.suite_erase_marker),
     ("Закон 195: маркер и полное удаление",
      test_privacy.suite_erase_marker_delete),

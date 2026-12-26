@@ -496,7 +496,11 @@ async def _send_queued(base: str, token: str, now: datetime) -> int:
     """Проход по очереди. Возвращает число принятых сервером. Отказ уровня
     клиники или тишина сервера прерывают проход: следующий тик попробует снова."""
     sent = 0
-    for r in await db.sms_queue(QUEUE_BATCH):
+    for q in await db.sms_queue(QUEUE_BATCH):
+        # проход длится десятки запросов: визит могли отменить, а пациента стереть, пока уходили прежние SMS
+        r = next(iter(await db.sms_queue(1, only=q["id"])), None)
+        if r is None:
+            continue
         if r["until_at"] <= now:
             continue                        # истечёт следующим проходом _expire
         if r["appt_status"] != "confirmed" or r["sms_off"] or r["archived"] or r["cant"] or _stale(r):
@@ -506,19 +510,20 @@ async def _send_queued(base: str, token: str, now: datetime) -> int:
                                                 r["kind"], r["idem"], wire.TIMEOUT, _agent(),
                                                 lic.identity())
         if outcome == wire.OK:
-            await db.sms_set(r["id"], state=db.SMS_SENT, cloud_id=int(body.get("id") or 0) or None,
-                             error="", segments=int(body.get("segments") or r["segments"]))
+            kept = await db.sms_set(r["id"], state=db.SMS_SENT, cloud_id=int(body.get("id") or 0) or None,
+                                    error="", segments=int(body.get("segments") or r["segments"]))
             if _account is not None and isinstance(body.get("balance"), int):
                 _account["balance"] = body["balance"]
-            await _log(r, db.SMS_SENT)
+            if kept:
+                await _log(r, db.SMS_SENT)
             log.info("sms: sent row=%s cloud=%s", r["id"], body.get("id"))
             sent += 1
             continue
         if outcome == wire.DENIED:
             code = str(body.get("code") or "sms_refused")
             if code in ROW_FINAL:
-                await db.sms_set(r["id"], state=db.SMS_FAILED, error=code[:80])
-                await _log(r, db.SMS_FAILED, code)
+                if await db.sms_set(r["id"], state=db.SMS_FAILED, error=code[:80]):
+                    await _log(r, db.SMS_FAILED, code)
                 log.warning("sms: row=%s failed: %s", r["id"], code)
                 continue
             await db.sms_set(r["id"], error=code[:80])
@@ -553,8 +558,8 @@ async def _poll_status(base: str, token: str, now: datetime) -> None:
         new = CLOUD_FINAL.get((it or {}).get("state"))
         if new is None:
             continue
-        await db.sms_set(r["id"], state=new, error=str(it.get("error") or "")[:80])
-        await _log(r, new, "" if new == db.SMS_DELIVERED else str(it.get("error") or ""))
+        if await db.sms_set(r["id"], state=new, error=str(it.get("error") or "")[:80]):
+            await _log(r, new, "" if new == db.SMS_DELIVERED else str(it.get("error") or ""))
 
 
 async def _refresh_forecast(now: datetime, s: dict) -> None:
@@ -734,6 +739,9 @@ async def send_recall(patient_id: int, service_id: str, cycle_appt_id: int, phon
     key = plan.recall_idem(patient_id, service_id, cycle_appt_id)
     if await db.sms_by_idem(key) is not None:
         return wire.DENIED, {"code": RECALL_DUP}
+    # список собран раньше: пока уходили прежние SMS, фишу могли стереть
+    if await db.patient_gone(patient_id):
+        return wire.DENIED, {"code": RECALL_BAD_PHONE}
     text, segs = recall_preview(lang)
     outcome, body = await asyncio.to_thread(wire.send, t[0], t[1], number, text, plan.RECALL, key,
                                             wire.TIMEOUT, _agent(), lic.identity())
@@ -778,7 +786,7 @@ async def _send_one(patient_id: int, kind: str, phone_raw: str, text: str, key: 
     if t is None:
         return "offline"
     number, why = rule.phone(phone_raw)
-    if why or await db.sms_by_idem(key) is not None:
+    if why or await db.sms_by_idem(key) is not None or await db.patient_gone(patient_id):
         return "fail"
     segs = rule.parts(text)[2]
     outcome, body = await asyncio.to_thread(wire.send, t[0], t[1], number, text, kind, key,

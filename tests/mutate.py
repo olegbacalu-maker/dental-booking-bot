@@ -1431,6 +1431,11 @@ MUTATIONS = [
      "\nasync def _mut(sql):\n    await db._CONN.executescript(sql)\n"),
     ("двери вне фиши спрашивают базу", "app/db/patients.py",
      ('birth_year = ? WHERE id = ? AND NOT {ERASED_SQL}"', 'birth_year = ? WHERE id = ?"')),
+    # Сохранение, ждавшее замка стирания, и SMS из уже прочитанной очереди вернули бы стёртое.
+    ("двери вне фиши спрашивают базу", "app/db/docs.py", ("if await patient_gone(pid):", "if False:")),
+    ("двери вне фиши спрашивают базу", "app/core/sms_loop.py",
+     ("is not None or await db.patient_gone(patient_id):", "is not None:")),
+    ("двери вне фиши спрашивают базу", "app/db/plink.py", (" AND NOT {ERASED_SQL}", "")),
     ("исход дня — не раньше дня визита", "app/modules/schedule/routes.py", ("day_end=day_end,", "")),
     ("исход дня — не раньше дня визита", "app/db/schedule.py", ("status in DAY_STATUSES and", "status in ('done',) and")),
     ("экраны журнала шлют «было»", "_frontend/features/schedule/chair.ts", ("{ to, was }", "{ to }")),

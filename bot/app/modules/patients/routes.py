@@ -29,6 +29,7 @@ from . import odontogram as podo
 from . import perio as pperio
 from . import plan_acord as pplan
 from . import profile_rules as prules
+from . import scan as pscan
 from . import sign as psign
 from . import visit as pvisit
 from ...core import forms, plan_tpl, prices, shellopen, stock_tc, xlsx
@@ -322,7 +323,7 @@ async def _add_bridge(pid: int, teeth, material: str, material_alt: str,
     # подписывает летопись сама (ACTOR_HOOK). Пусто — честнее, чем не тот.
     doc = doctor.strip() if doctor.strip() in set(eng.DOCTORS.values()) else ""
     r = await db.add_bridge(pid, norm, mat, doc)
-    return "dup_punte" if r == "dup" else "ok_punte"
+    return {"dup": "dup_punte", "erased": "pat_erased"}.get(r, "ok_punte")
 
 
 async def _del_bridge(pid: int, bid: int) -> str:
@@ -384,9 +385,10 @@ async def _save_perio(pid: int, exam: str, parsed: list, covers: set,
         return "bad_perio"
     # отпечаток — слово, а не замок: снят до записи и вне замка, одновременных сохранений не заметит
     merged = bool(rev) and rev != pperio.rev(cur, await db.perio_rows(cur["id"]))
-    await db.perio_save(pid, cur["id"], pperio.chart_norm(parsed), covers,
-                        doctor=_perio_doctor(doctor, cur.get("doctor") or ""),
-                        note=None if note is None else note.strip()[:200])
+    if await db.perio_save(pid, cur["id"], pperio.chart_norm(parsed), covers,
+                           doctor=_perio_doctor(doctor, cur.get("doctor") or ""),
+                           note=None if note is None else note.strip()[:200]) is None:
+        return "pat_erased"
     return "ok_perio_merged" if merged else "ok_perio"
 
 
@@ -466,8 +468,7 @@ async def _save_tooth(pid: int, tooth: int, state: str, note: str, doctor: str, 
     a = _tooth_args(tooth, state, note, doctor, sf=sf, sfmap=sfmap, state0=state0, marks=marks)
     if a is None:
         return "bad_card"
-    await db.set_tooth(pid, **a)
-    return "ok_card"
+    return "ok_card" if await db.set_tooth(pid, **a) else "pat_erased"
 
 
 def _tooth_args(tooth: int, state: str, note: str, doctor: str, *,
@@ -778,7 +779,9 @@ async def _store_doc(pid: int, file: UploadFile, category: str) -> str:
     if size == 0:
         stored.unlink(missing_ok=True)
         return "bad_doc"
-    await db.add_document(pid, orig, str(stored), size, file.content_type or "", category)
+    if not await db.add_document(pid, orig, str(stored), size, file.content_type or "", category):
+        stored.unlink(missing_ok=True)
+        return "pat_erased"
     return "ok_doc"
 
 
@@ -799,11 +802,9 @@ async def _store_bytes(pid: int, filename: str, data: bytes, mime: str,
     except OSError:
         stored.unlink(missing_ok=True)
         return "bad_doc"
-    # лист печатался и сканировался секунды: фишу за это время могли обезличить
-    if db.is_erased(await db.get_patient(pid)):
+    if not await db.add_document(pid, name, str(stored), len(data), mime, category):
         stored.unlink(missing_ok=True)
         return "pat_erased"
-    await db.add_document(pid, name, str(stored), len(data), mime, category)
     return "ok_doc"
 
 
@@ -963,8 +964,10 @@ async def _erase(pid: int, confirm: str) -> str:
             _thumb_path(d["stored_path"]).unlink(missing_ok=True)
         shutil.rmtree(_files_dir(pid), ignore_errors=True)
         await db.delete_patient_fully(pid)
+        pscan.cancel(pid)
         return "ok_del"
     await db.anonymize_patient(pid)
+    pscan.cancel(pid)
     # событие — в летопись, которая у обезличенного остаётся: проверяющему
     # видно, что стирание состоялось и когда
     await db.log_event(pid, "erase", "Date personale șterse (anonimizare)")

@@ -20,6 +20,11 @@ def is_erased(p) -> bool:
     return str((p or {}).get("session_key") or "").startswith(ERASED_KEY)
 
 
+async def patient_gone(pid: int) -> bool:
+    p = await get_patient(pid)
+    return p is None or is_erased(p)
+
+
 async def kept_text(pid: int | None, text: str) -> str:
     """Свободный текст рядом с пациентом: у обезличенного не хранится — в нём вернулось бы имя."""
     return "" if text and pid is not None and is_erased(await get_patient(pid)) else text
