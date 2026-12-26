@@ -4214,7 +4214,7 @@ def _cont_card(c, v: dict, st: str, q: str) -> str:
             f"despre pacienți. Fără abonament activ, fișa se ascunde singură.</div>"
             f"<p class='btns'><button class='primary'>Salvează</button><button type='reset'>Renunță</button></p></form>")
     return (f"<div class='card'><style>{_CARD_CSS}</style>"
-            f"{_chead('search', 'Clinica în aplicația DentPilot', 'pacienții vă găsesc printre clinicile partenere — în aplicație și pe dentpilot.md')}"
+            f"{_chead('search', 'Clinica în aplicația DentPilot', 'pacienții vă găsesc printre clinicile partenere din aplicație')}"
             f"<div class='kf-g'>{form}{_card_preview(crd)}</div><script>{_CARD_JS}</script></div>")
 
 

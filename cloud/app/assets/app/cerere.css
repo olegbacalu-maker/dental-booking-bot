@@ -6,6 +6,9 @@
 .late{animation:late 0s 3s both}
 @keyframes late{from{visibility:hidden}to{visibility:visible}}
 #fara p{margin-bottom:14px}
+.beta{display:inline-block;vertical-align:middle;padding:2px 9px;border-radius:999px;background:var(--brand-soft);color:var(--brand);
+ font-size:12.5px;font-weight:700;line-height:1.4;letter-spacing:0}
+.proba{margin:-6px 0 0;font-size:14px;color:var(--text3)}
 
 .fs{border:0;margin:20px 0 0;padding:0;min-width:0}
 .fh{display:block;padding:0;font-size:15.5px;font-weight:700;margin:20px 2px 8px}
@@ -23,6 +26,33 @@
 .days b{display:block;font-size:21px;margin:2px 0 1px}
 .days small{display:block;font-size:11.5px}
 .days small:first-child{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+.alta{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;margin-top:8px;padding:6px 14px;background:#fff;
+ border:1.5px solid var(--line);border-radius:14px;font:inherit;font-weight:600;color:var(--text);text-align:left;cursor:pointer}
+.alta svg:first-child{color:var(--brand)}.alta svg:last-child{color:var(--text3)}.alta-n{flex:1}.alta i{font-style:normal}
+.alta em{font-style:normal;font-size:14px;text-decoration:underline;text-underline-offset:3px}
+.alta.on{border-color:var(--brand);background:var(--brand-soft);color:var(--brand)}.alta.on svg:last-child{display:none}
+html:has(.foaie[open]){overflow:hidden}
+.foaie{margin:auto auto 0;width:100%;max-width:560px;max-height:100%;padding:0;border:0;border-radius:22px 22px 0 0;background:#fff;
+ color:var(--text);overscroll-behavior:contain}
+.foaie:not([open]){display:none}
+.foaie::backdrop{background:rgba(15,32,40,.45)}
+.fo{padding:10px 18px calc(22px + env(safe-area-inset-bottom,0px))}
+.fo::before{content:"";display:block;width:40px;height:4px;border-radius:4px;background:var(--line);margin:0 auto 6px}
+.fo-h,.fo-m{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.fo-h h2{margin:0;font-size:21px;letter-spacing:-.01em}
+.fo-m{font-size:17px;text-align:center}
+.sq{flex:none;width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;border:1.5px solid var(--line);
+ border-radius:12px;background:#fff;color:var(--brand);cursor:pointer}
+.sq:disabled{color:#B9C4C9;cursor:default}.sq.x{border-color:transparent;color:var(--text3);margin-right:-10px}
+.foaie table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:3px;text-align:center}
+.foaie th{padding:4px 0;font-size:12px;color:var(--text3)}
+.foaie td{padding:0;height:44px;font-size:16.5px}
+.foaie td span{color:#8A979E}
+.foaie td button{width:100%;height:44px;padding:0;border:0;border-radius:12px;background:none;font:inherit;font-weight:600;
+ color:var(--text);cursor:pointer}
+.foaie td [aria-disabled]{font-weight:400;color:#8A979E;cursor:default}.foaie td .off{text-decoration:line-through}
+.foaie td .on{background:var(--brand);color:#fff}
+#foaie-d{margin-top:8px;font-size:14.5px;color:var(--text2)}
 .part{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .part .pick,.part .pick>span{height:100%}
 .part .pick>span{padding:9px 13px;line-height:1.3}

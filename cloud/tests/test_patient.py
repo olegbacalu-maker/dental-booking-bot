@@ -8,6 +8,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
@@ -291,6 +292,24 @@ def suite_evil(res: Result) -> None:
         res.ok("и видно буквами", all("<script>alert(1)</script>'\"&" in _text(_Tree(b).root) for b in pages.values()))
 
 
+def suite_log(res: Result) -> None:
+    """Кто какую клинику открывал, по журналам не видно: код клиники закрыт меткой, скан считается без журнала."""
+    with _switched_on() as env, Server(env=env, log_level="info") as s:
+        _put(s, "c1", "AAAAAA", name="Clinica Jurnal", cereri_on=1)
+        c = Client(s.url)
+        for path in ("/c/AAAAAA", "/c/AAAAAA?s=qr", "/c/ZZZZZZ", "/app/cerere/AAAAAA?s=qr", "/app/cerere/ZZZZZZ", "/app/clinici"):
+            c.get(path)
+        c.post("/app/api/scan", headers={"Origin": s.url}, c="AAAAAA")
+        time.sleep(0.3)                  # журнал доступа пишется после ответа
+        seen = re.findall(r'"(?:GET|POST) (\S+) HTTP', log := s.log())
+        res.check("журнал доступа: страницы пациента — с меткой вместо кода", [p for p in seen if p.startswith(("/c/", "/app/"))],
+                  ["/c/<cod>", "/c/<cod>?s=qr", "/c/<cod>", "/app/cerere/<cod>?s=qr", "/app/cerere/<cod>", "/app/clinici", "/app/api/scan"])
+        res.ok("кода клиники в журнале нет ни в одной строке", "AAAAAA" not in log and "ZZZZZZ" not in log, log[-800:])
+        res.check("скан посчитан и под меткой", _sql(s, "SELECT clinic_id, scans FROM qr_stats"), [("c1", 1)])
+    caddy = (CLOUD / "deploy" / "Caddyfile").read_text(encoding="utf-8")
+    res.check("Caddy журнала доступа не ведёт", re.findall(r"^\s*log\b.*", caddy, re.M), [])
+
+
 def suite_scan(res: Result) -> None:
     with _switched_on() as env, Server(env=env) as s:
         _put(s, "c1", "AAAAAA")
@@ -552,6 +571,7 @@ SUITES = [
     ("Пациент: экран /app, каталог, страница клиники, /v1/catalog, «недоступна»", suite_pages),
     ("Пациент: пустой каталог", suite_empty),
     ("Пациент: написанное клиникой — только текст", suite_evil),
+    ("Пациент: код клиники мимо журнала доступа", suite_log),
     ("Пациент: счёт сканов", suite_scan),
     ("Пациент: общий вход /app и манифест", suite_entry),
     ("Пациент: раздел выключен — прежние ответы байт в байт", suite_off),
