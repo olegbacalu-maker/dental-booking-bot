@@ -16,7 +16,7 @@ from html.parser import HTMLParser
 from harness import CLOUD, Client, Result, Server
 
 sys.path.insert(0, str(CLOUD))
-from app import catalog, catalog_page, db, pwa, views  # noqa: E402
+from app import catalog, catalog_page, db, logmask, pwa, views  # noqa: E402
 from test_branches import DIRECTOR, _enter, _register, _sql, _token_of  # noqa: E402
 from test_catalog import ENV, EVIL, FORM, HOURS, _switched_on  # noqa: E402
 from test_contlink import _link, _open  # noqa: E402
@@ -307,7 +307,19 @@ def suite_log(res: Result) -> None:
         res.ok("кода клиники в журнале нет ни в одной строке", "AAAAAA" not in log and "ZZZZZZ" not in log, log[-800:])
         res.check("скан посчитан и под меткой", _sql(s, "SELECT clinic_id, scans FROM qr_stats"), [("c1", 1)])
     caddy = (CLOUD / "deploy" / "Caddyfile").read_text(encoding="utf-8")
-    res.check("Caddy журнала доступа не ведёт", re.findall(r"^\s*log\b.*", caddy, re.M), [])
+    head, sites = caddy.replace("\r\n", "\n").split("\ncloud.dentpilot.md {\n", 1)
+    res.check("Caddy журнала доступа не ведёт", re.findall(r"^\s*log\b.*", sites, re.M), [])
+    rule = re.search(r'^\t\t\trequest>uri regexp "(.+)" "(.+)"$', head, re.M)
+    res.ok("журнал ошибок Caddy: правило для адреса есть", rule)
+    put = re.sub(r"\$\{(\d)\}", r"\\g<\1>", rule[2]) if rule else ""
+    seen = lambda path: re.sub(rule[1], put, path) if rule else path  # noqa: E731
+    known = [p for rx in (logmask._LINK, logmask._DLR) for p in re.match(r"\((.+?)\)", rx.pattern)[1].split("|")]
+    res.check("журнал ошибок Caddy: каждый адрес, закрытый у uvicorn, закрыт и здесь",
+              [seen(p + "K7Q2MX?l=ru") for p in known], [p + "<cod>?l=ru" for p in known])
+    res.check("журнал ошибок Caddy: короткий адрес из SMS закрыт, прочие видны",
+              [seen(p) for p in ("/K7Q2MX", "/k7q2mx?l=ru", "/og/confirm.png", "/cont?x=1", "/app/clinici", "/app/api/cerere")],
+              ["/<cod>", "/<cod>?l=ru", "/og/confirm.png", "/cont?x=1", "/app/clinici", "/app/api/cerere"])
+    res.ok("журнал ошибок Caddy: адреса прошлой страницы нет", "\n\t\t\trequest>headers>Referer delete\n" in head)
 
 
 def suite_scan(res: Result) -> None:
