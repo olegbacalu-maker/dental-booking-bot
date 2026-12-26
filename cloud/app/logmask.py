@@ -11,7 +11,7 @@ LABEL = "<секрет>"
 CODE_LABEL = "<cod>"
 # всё до следующего «/», «?», пробела или кавычки — путь в строке журнала стоит в кавычках
 _DLR = re.compile(r"(/v1/smsmd/dlr/)[^/?\s\"]+")
-_LINK = re.compile(r"(/r/|/c/|/app/cerere/|/app/api/cerere/)[^/?\s\"]+")
+_LINK = re.compile(r"(/r/|/app/api/cerere/)[^/?\s\"]+")
 
 
 def mask(text: str) -> str:
