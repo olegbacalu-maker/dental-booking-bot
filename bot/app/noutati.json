@@ -1,8 +1,8 @@
 [
   {
-    "version": "2.34.0",
-    "date": "2026-12-26",
-    "main": "Două reparații în «Programări»: mutarea notiței și fereastra «Programare nouă»",
+    "version": "2.34.1",
+    "date": "2026-12-27",
+    "main": "Reparații în «Programări» și pregătirea secțiunii noi «Cereri»",
     "items": [
       {
         "icon": "note",
@@ -17,6 +17,13 @@
         "text": "În «Programare nouă» se derulează doar câmpurile: «Adaugă programarea» și motivul refuzului rămân pe ecran.",
         "where": "/admin/all",
         "perm": null
+      },
+      {
+        "icon": "phone",
+        "title": "«Cereri» de la pacienți (Beta)",
+        "text": "Vor veni din aplicația DentPilot. Secțiunea apare în meniu după lansare, dacă afișați clinica în aplicație.",
+        "where": "/admin/cereri",
+        "perm": "cereri"
       }
     ]
   },
