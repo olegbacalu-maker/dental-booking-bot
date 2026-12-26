@@ -755,6 +755,83 @@ def suite_status_edges(res: Result) -> None:
         res.check("заметка → confirmed (Restabilește): ребро есть", to(nid, "confirmed"), (200, ""))
 
 
+def suite_was(res: Result) -> None:
+    """Два компьютера: перенос и смена состояния по старому экрану (`was`) чужой правки не перебивают."""
+    with Server() as s:
+        c = Client(s.url).login()
+        day, nxt = ((clinic_today() + timedelta(days=n)).isoformat() for n in (2, 3))
+        for hh, nm in (("09:00", "Was Unu"), ("10:00", "Was Doi"), ("11:00", "Was Trei")):
+            add_appt(c, day, hh, nm, "0698" + hh.replace(":", ""), duration=30)
+        a1, a2, a3 = (appt_id(c, day, nm) for nm in ("Was Unu", "Was Doi", "Was Trei"))
+        pid = day_model(c, day)["cards"][str(a1)]["pid"]
+
+        def move(aid: int, d: str, hh: str, was=None, doctor: str = "d2"):
+            r = c.post_json(f"/api/schedule/appointments/{aid}/move?screen=panel&date={day}",
+                            {"date": d, "time": hh, "doctor": doctor, **({"was": was} if was else {})})
+            return r.status, _j(r)["code"]
+
+        def to(aid: int, st: str, was=None, **extra):
+            r = c.post_json(f"/api/schedule/appointments/{aid}/status?screen=panel",
+                            {"to": st, **extra, **({"was": was} if was else {})})
+            return r.status, _j(r)["code"]
+
+        def at(aid: int) -> tuple | None:
+            return next(((d, r["time"], r["status"]) for d in (day, nxt) for r in day_model(c, d)["list"]
+                         if r["id"] == aid), None)
+
+        def moves() -> int:
+            return sum(a["text"].startswith("Vizită mutată") for a in
+                       _j(c.get(f"/api/patients/{pid}"))["data"]["activity"]["items"])
+
+        nine = {"date": day, "time": "09:00", "doctor": "d2"}
+        res.check("перенос со свежего экрана — без вопросов", move(a1, day, "12:00", nine), (200, "ok_move"))
+        res.check("старый экран: тот же визит в другой час — 409", move(a1, day, "13:00", nine), (409, "appt_stale"))
+        res.check("чужой перенос цел", at(a1), (day, "12:00", "confirmed"))
+        n = moves()
+        res.check("старый экран переносит туда же, где визит уже стоит, — тихая удача",
+                  (move(a1, day, "12:00", nine), moves() - n), ((200, "ok_move"), 0))
+        res.check("сменился только врач — тоже спор",
+                  move(a1, day, "14:00", {"date": day, "time": "12:00", "doctor": "d3"}), (409, "appt_stale"))
+        res.check("без «было» — как у старой вкладки", move(a1, day, "09:00"), (200, "ok_move"))
+        res.check("«было» не разобрать — как без него", move(a1, day, "09:30", {"date": "x", "time": 7}), (200, "ok_move"))
+        res.check("«было» не словарь — как без него", move(a1, day, "09:00", "09:30"), (200, "ok_move"))
+
+        ten = {"date": day, "time": "10:00", "status": "confirmed"}
+        res.check("состояние со свежего экрана", to(a2, "waiting", ten), (200, ""))
+        res.check("второй компьютер жмёт то же — тихая удача", to(a2, "waiting", ten), (200, ""))
+        res.check("второй компьютер отменяет по старому экрану — 409", to(a2, "cancelled", ten, by="pacient"),
+                  (409, "appt_stale"))
+        res.check("«Redeschide» по старому экрану — тоже спор, хотя вернуть можно из любого состояния",
+                  to(a2, "confirmed", {**ten, "status": "done"}), (409, "appt_stale"))
+        res.check("состояние цело", at(a2), (day, "10:00", "waiting"))
+        res.check("визит перенесли на другой день — исход по старому дню не ставится",
+                  (move(a3, nxt, "11:00"), to(a3, "cancelled", {"date": day, "time": "11:00", "status": "confirmed"}), at(a3)),
+                  ((200, "ok_move"), (409, "appt_stale"), (nxt, "11:00", "confirmed")))
+        res.check("без «было» — по ребру, как раньше", to(a2, "arrived"), (200, ""))
+
+
+def suite_call_moved(res: Result) -> None:
+    """Отметка звонка — про день и час: сменились — снимается, сменился врач или длительность — остаётся."""
+    with Server() as s:
+        c = Client(s.url).login()
+        day, nxt = ((clinic_today() + timedelta(days=n)).isoformat() for n in (2, 3))
+        add_appt(c, day, "09:00", "Sunat Mutat", "069850001", duration=30)
+        aid = appt_id(c, day, "Sunat Mutat")
+        n = 0
+        for mark in ("ok", "noanswer"):
+            for what, body, left in (
+                    ("другой врач", {"date": day, "time": "09:00", "doctor": "d3"}, mark),
+                    ("другой час", {"date": day, "time": "10:00", "doctor": "d3"}, ""),
+                    ("другой день", {"date": nxt, "time": "10:00", "doctor": "d3"}, ""),
+                    ("обратно", {"date": day, "time": "09:00", "doctor": "d2"}, "")):
+                c.post_json(f"/api/schedule/desk/call/{aid}", {"result": mark})
+                r = c.post_json(f"/api/schedule/appointments/{aid}/move?screen=panel", body)
+                got = day_model(c, body["date"])["cards"][str(aid)]["call"]
+                n += r.msg == "ok_move"
+                res.check(f"{mark}, {what}", got or "", left)
+        res.check("якорь: все переносы прошли", n, 8)
+
+
 def suite_service(res: Result) -> None:
     """Смена процедуры у стоящей записи; засев: d2 — consult (60), pain (60), long (120), не hygiene; 7–21."""
     with Server() as s:

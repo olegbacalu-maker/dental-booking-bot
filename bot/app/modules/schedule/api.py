@@ -1,7 +1,7 @@
 """JSON API журнала: неделя, день и его действия, живой канал панели, кресло; правил здесь нет — их зовут из `routes.py`."""
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 from fastapi import APIRouter, Query, Request
 
@@ -36,7 +36,7 @@ router = APIRouter()
 _OK = {"", "ok", "ok_note", "part_note", "ok_comment", "ok_past",
        "ok_past_done", "ok_other", "ok_svc", "ok_dur", "ok_room", "room_busy",
        "hold_freed", "hold_back", cereri.BOOKED, *MOVE_OK}
-_CONFLICT = {"conflict", "dup", "bad_off", "mv_gone", "mv_closed", "past", "bad_step", "comment_stale",
+_CONFLICT = {"conflict", "dup", "bad_off", "mv_gone", "mv_closed", "past", "bad_step", "comment_stale", "appt_stale", "pat_erased",
              "svc_closed", "svc_doc", "dur_closed", "room_closed", "pick_gone",
              "hold_taken", "hold_gone", "hold_lost",
              cereri.STALE_BOOK, cereri.GONE, cereri.VISIT,
@@ -56,6 +56,20 @@ _NO_STATE = {"panel", "med", "new_appt"}
 def _s(body: dict | None, key: str) -> str:
     v = (body or {}).get(key)
     return "" if v is None else str(v)
+
+
+def _was(body: dict) -> dict | None:
+    """`was: {date, time, doctor?, status?}` — каким визит стоял на экране; нет или не разобрать — сверять не с чем."""
+    raw = body.get("was")
+    if not isinstance(raw, dict):
+        return None
+    out = {k: v for k, v in (("doctor_id", _s(raw, "doctor")), ("status", _s(raw, "status"))) if v}
+    try:
+        out["starts_at"] = datetime.combine(date.fromisoformat(_s(raw, "date")),
+                                            time.fromisoformat(_s(raw, "time")).replace(tzinfo=eng.TZ))
+    except ValueError:
+        pass
+    return out
 
 
 def _screen(date_q: str) -> date:
@@ -591,7 +605,7 @@ async def api_status(request: Request, appt_id: int,
                      date_q: str = Query("", alias="date"),
                      doctor: str = Query(""), f: str = Query(""),
                      screen: str = Query("")):
-    """Исход визита {to, by?, hold?}: удача — пустым кодом; слово не из конвейера — 422, вкладка обязана услышать отказ."""
+    """Исход визита {to, by?, hold?, was?}: удача — пустым кодом; слово не из конвейера — 422, вкладка обязана услышать отказ."""
     if (deny := api_guard(request)) is not None:
         return deny
     if (deny := await api_own_appt(appt_id)) is not None:
@@ -599,7 +613,8 @@ async def api_status(request: Request, appt_id: int,
     body = await api_body(request)
     if body is None:
         return msg_json(False, "bad", status=422)
-    return await _done(await _set_status(appt_id, _s(body, "to"), _s(body, "by"), body.get("hold") is True),
+    return await _done(await _set_status(appt_id, _s(body, "to"), _s(body, "by"), body.get("hold") is True,
+                                         was=_was(body)),
                        _screen(date_q), doctor, field="", f=f, screen=screen)
 
 
@@ -608,7 +623,7 @@ async def api_move(request: Request, appt_id: int,
                    date_q: str = Query("", alias="date"),
                    doctor: str = Query(""), f: str = Query(""),
                    screen: str = Query("")):
-    """Перенос {date, time, doctor, room?} — один маршрут у перетаскивания и «Mută»; проверки все на сервере."""
+    """Перенос {date, time, doctor, room?, was?} — один маршрут у перетаскивания и «Mută»; проверки все на сервере."""
     if (deny := api_guard(request)) is not None:
         return deny
     # свой ли визит — и к своему ли врачу: обе двери правила
@@ -620,7 +635,7 @@ async def api_move(request: Request, appt_id: int,
     if (deny := api_own_doctor(_s(body, "doctor"))) is not None:
         return deny
     code = await _move_appt(appt_id, _s(body, "date"), _s(body, "time"),
-                            _s(body, "doctor"), _s(body, "room"), warn_past=True)
+                            _s(body, "doctor"), _s(body, "room"), warn_past=True, was=_was(body))
     text = ""
     if code == "ok_move_lab" and (a := await db.appointment_brief(appt_id)):
         # тот же ответ `move_vine`, что выбрал код, — уже по визиту на новом месте

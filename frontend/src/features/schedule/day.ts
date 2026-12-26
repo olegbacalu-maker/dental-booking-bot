@@ -4,6 +4,7 @@ import type { ServerNotice } from '../../components/Notice'
 import { api, type ApiResult } from '../../services/api'
 import type { DashCanvasModel, DashMiniCal } from './dash'
 import type { CallMark, CallResult } from './desk'
+import { withWas, type Was } from './was'
 
 /* Сетка дня: колонки, часы, исход ячейки и цвет считает сервер. Колонки — список, ячейка ссылается на позицию:
    врачей бывает ноль, один или все, а выключенный остаётся колонкой, пока у него есть записи. */
@@ -456,8 +457,10 @@ export const day = {
   comment: (at: string, doctor: string, f: string, id: number, comment: string, was?: string) =>
     act(`/schedule/appointments/${id}/comment${screen(at, doctor, f)}`, was === undefined ? { comment } : { comment, was }),
 
-  status: (at: string, doctor: string, f: string, id: number, to: string, by?: string) =>
-    act(`/schedule/appointments/${id}/status${screen(at, doctor, f)}`, { to, ...(by ? { by } : {}) }),
+  /** `was` — каким визит стоял на экране: в базе он уже другой — отказ `appt_stale`, чужая правка цела. */
+  status: (at: string, doctor: string, f: string, id: number, to: string, by?: string, was?: Was) =>
+    withWas(id, was, (w) =>
+      act(`/schedule/appointments/${id}/status${screen(at, doctor, f)}`, { to, ...(by ? { by } : {}), ...w })),
 
   /** На какие услуги можно сменить процедуру (`visits.service_refusal`); правду при смене говорит POST под замком. */
   serviceOptions: (id: number, signal?: AbortSignal) =>
@@ -477,8 +480,8 @@ export const day = {
     act(`/schedule/appointments/${id}/room${screen(at, doctor, f)}`, { room }),
 
   move: (at: string, doctor: string, f: string, id: number,
-         body: { date: string; time: string; doctor: string; room?: string }) =>
-    act(`/schedule/appointments/${id}/move${screen(at, doctor, f)}`, body),
+         body: { date: string; time: string; doctor: string; room?: string }, was?: Was) =>
+    withWas(id, was, (w) => act(`/schedule/appointments/${id}/move${screen(at, doctor, f)}`, { ...body, ...w })),
 
   /** Отметка звонка из окна и меню — маршрут «De confirmat» главной; дню журнала он отвечает свежим днём. */
   call: (at: string, doctor: string, f: string, id: number, result: CallResult) =>

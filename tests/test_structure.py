@@ -3966,6 +3966,63 @@ def suite(res: Result) -> None:
     for label, bad in _phones_problems(by_path).items():
         res.ok(label, not bad, "; ".join(bad))
 
+    # ---- перенос и статус визита, запись в стёртую фишу ----
+    for label, bad in _touch_problems(by_path).items():
+        res.ok(label, not bad, "; ".join(bad))
+
+
+_PAT_API = "app/modules/patients/api.py"
+# POST фиши, которым обезличенный пациент не помеха: стирают, удаляют, отменяют или ничего не пишут о нём.
+_ERASED_FREE = frozenset({
+    "api_patient_erase", "api_patient_alert_del", "api_patient_plan_save_template", "api_patient_plan_del",
+    "api_patient_pay_del", "api_patient_doc_del", "api_scan_cancel", "api_odontogram_preview", "api_bridge_del",
+    "api_perio_del"})
+
+
+def _touch_problems(by_path: dict) -> dict[str, list[str]]:
+    """Место и «занял место» одной записью; «было» доходит до базы; стёртой фише не дописывают."""
+    def fns(rel: str) -> dict:
+        return {n.name: n for n in _walk(by_path[rel]) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+                } if rel in by_path else {}
+
+    def keys(fn, name: str) -> list[set]:
+        return [{k.arg for k in c.keywords if not (isinstance(k.value, ast.Constant) and k.value.value is None)}
+                for c in _walk(fn) if isinstance(c, ast.Call)
+                and (c.func.attr if isinstance(c.func, ast.Attribute) else getattr(c.func, "id", "")) == name]
+
+    one, seen, erased = [], [], []
+    wl, rt, api, pat = fns(_WL_MODULE), fns(_WL_ROUTES), fns("app/modules/schedule/api.py"), fns(_PAT_API)
+    # отметку, поставленную после переноса, рассылка между двумя записями не увидит и пошлёт напоминание
+    for where, table, fn, call, need in (
+            (one, wl, "move", "_move_appt", "won"), (one, rt, "_move_appt", "move_appointment", "won"),
+            (seen, wl, "move", "_move_appt", "was"), (seen, rt, "_move_appt", "move_appointment", "was"),
+            (seen, rt, "_set_status", "set_status", "was"),
+            (seen, api, "api_move", "_move_appt", "was"), (seen, api, "api_status", "_set_status", "was")):
+        got = keys(table[fn], call) if fn in table else []
+        if not got:
+            where.append(f"{fn}: нет вызова {call} — якорь правила пропал")
+        elif not all(need in k for k in got):
+            where.append(f"{fn} зовёт {call} без {need}=")
+    makers = {f"{rel}: {f.name}" for rel, tree in by_path.items() for f in _walk(tree)
+              if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)) and "invite_won_sql" in _calls(f)}
+    if makers != {"app/db/schedule.py: move_appointment"}:
+        one.append(f"invite_won_sql зовёт не один move_appointment: {sorted(makers)}")
+
+    doors = {}
+    for name, fn in pat.items():
+        for d in fn.decorator_list:
+            if isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute) and d.func.attr == "post" and d.args \
+                    and str(getattr(d.args[0], "value", "")).startswith("/api/patients/{pid}/"):
+                doors[name] = fn
+    if len(doors) < 20 or "_writable" not in pat:
+        erased.append("двери фиши или _writable не найдены — якорь правила пропал")
+    erased += [f"{n}: из списка _ERASED_FREE, а такой двери нет" for n in sorted(_ERASED_FREE - set(doors))]
+    erased += [f"{n} пишет в фишу без _writable" for n, fn in sorted(doors.items())
+               if n not in _ERASED_FREE and "_writable" not in _calls(fn)]
+    return {"перенос на место и «занял место» — одной записью в базе": one,
+            "перенос и статус визита несут «было» до базы": seen,
+            "обезличенной фише не дописывают: каждая дверь через _writable": erased}
+
 
 _CERERI_BY = "(request_user() or {}).get('name', '')"
 

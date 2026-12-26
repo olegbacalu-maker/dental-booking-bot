@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from .conn import (
     DATABASE_URL, log, _iso, _utcnow_iso, _parse_dt, _DT_COLS, _rowdict, _fetch, _fetchval,
-    _execute, get_meta, set_meta, del_meta,
+    _execute, _script, _sql_text, get_meta, set_meta, del_meta,
 )
 from .events import (
     _actor_now, EVENT_TEXT_MAX, log_event, log_clinic_event, _log_booking, _BOOKER, booked_by,
@@ -29,7 +29,7 @@ from .patients import (
     _fold, fold, patient_appointments, PATIENT_FIELDS, get_patient, update_patient,
     set_primary_doctor, rename_primary_doctor, set_birth_year, patient_alerts, add_alert, delete_alert,
     MKT_SOURCES, MKT_EVENT, set_mkt, phone_key, CREATED_EVENT,
-    pick_rows, patients_named, recent_booked,
+    pick_rows, patients_named, recent_booked, ERASED_KEY, ERASED_SQL, is_erased,
 )
 from .pimport import (
     IMPORT_DDL, IMPORT_FILL, import_index, import_open, import_get, import_list, import_count,
@@ -71,7 +71,7 @@ from .waitlist import (
     lab_waiting,
     INVITE_SENT, INVITE_WANT, INVITE_NO, INVITE_STATES, INVITE_LIVE, _INVITE_LIVE_SQL, LOST_WHY,
     _LOST_BY_CLOSE, OFFER_HOLDS, _INVITE_COLS, offer_mark, _invites_lose, invite_get, invite_by_code,
-    invite_live, invites_of, invite_answer, invite_won, invites_lose_appt, offer_sms_since, invited_since,
+    invite_live, invites_of, invite_answer, invite_won_sql, _starts_key, invites_lose_appt, offer_sms_since, invited_since,
     invites_moved_unsent, _lab_waiting_of,
     invites_of_appt, invite_live_elsewhere, invites_of_offers, offers_on_hold, offer_ack_stats,
 )
@@ -103,7 +103,7 @@ from .schedule import (
     appt_patient_id, day_appointments, appointments_by_ids, past_by_status, appointment_days, day_patient_facts, day_patient_forms, appt_calls,
     _misses, patient_misses, CANCEL_PATIENT, CANCEL_CLINIC, CANCEL_BY, LATE_CANCEL,
     set_appt_call, set_comment, move_appointment, set_appt_service, set_appt_duration,
-    set_status, set_appt_room, change_doctor_rooms, _rooms_plan, _sql_text, _own_room,
+    set_status, set_appt_room, change_doctor_rooms, _rooms_plan, _own_room, appt_changed,
 )
 from .teeth import (
     TEETH_HIST_SINCE, teeth_map, teeth_hist_since, teeth_map_at, teeth_history_rows,

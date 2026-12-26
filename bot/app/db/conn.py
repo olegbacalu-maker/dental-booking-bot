@@ -69,6 +69,20 @@ async def _execute(sql: str, *args) -> int:
     return n
 
 
+def _sql_text(v) -> str:
+    """Литерал для `executescript`: параметров он не берёт."""
+    return "NULL" if v is None else "'" + str(v).replace("'", "''") + "'"
+
+
+async def _script(sql: list[str]) -> None:
+    """Все команды или ни одной: `_execute` подтверждает каждую, и между двумя вклинивается чужая корутина."""
+    try:
+        await db._CONN.executescript("\n".join(["BEGIN IMMEDIATE;", *sql, "COMMIT;"]))
+    except Exception:
+        await db._CONN.rollback()
+        raise
+
+
 # Служебные пары ключ-значение ЖИВУТ В schema_meta намеренно: таблица есть у
 # каждой клиники с первой версии, значит новой миграции не нужно. Ключи не
 # пересекаются с 'version' — он занят номером схемы.

@@ -991,7 +991,7 @@ describe('карточка визита', () => {
       .toEqual(['/admin/patient/7/odontograma', '/admin/patient/7'])
     fireEvent.click(Array.from(menu.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Finalizat') as HTMLButtonElement)
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status?date=2026-09-23', { to: 'done' }))
+      '/schedule/appointments/1/status?date=2026-09-23', { to: 'done', was: { date: '2026-09-23', time: '09:00', status: 'confirmed' } }))
     await waitFor(() => expect(document.querySelector('.dp-cmenu')).toBeNull())
   })
 
@@ -1058,7 +1058,7 @@ describe('карточка визита', () => {
       .find((b) => b.textContent?.trim() === 'Anulează') as HTMLButtonElement)
     fireEvent.click(await screen.findByRole('button', { name: 'A anulat clinica' }))
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status?date=2026-09-23', { to: 'cancelled', by: 'clinica' }))
+      '/schedule/appointments/1/status?date=2026-09-23', { to: 'cancelled', by: 'clinica', was: { date: '2026-09-23', time: '09:00', status: 'confirmed' } }))
   })
 
   it('возврат закрытой записи спрашивает подтверждение', async () => {
@@ -1170,7 +1170,7 @@ describe('«Mută» окна визита: перенос на другой де
     fireEvent.click(document.querySelectorAll('dialog .dp-minpick .mp')[6] as HTMLElement)
     fireEvent.click(yes())
     await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments/1/move',
-      { date: NEXT_DAY, time: '09:30', doctor: 'd2' }))
+      { date: NEXT_DAY, time: '09:30', doctor: 'd2', was: { date: '2026-09-23', time: '09:00', doctor: 'd2' } }))
     await waitFor(() => expect(document.querySelector('dialog')).toBeNull())
     const toast = document.querySelector('.toastbox') as HTMLElement
     expect(toast.textContent).toContain('Programare mutată')
@@ -1358,7 +1358,7 @@ describe('перетаскивание', () => {
     await waitFor(() => expect(document.querySelector('.mv-rows')).toBeTruthy())
     fireEvent.click(document.querySelectorAll('.mv-act button')[1] as HTMLElement)
     await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments/1/move',
-      { date: '2026-09-23', time: '10:00', doctor: 'd2' }))
+      { date: '2026-09-23', time: '10:00', doctor: 'd2', was: { date: '2026-09-23', time: '09:00', doctor: 'd2' } }))
   })
 
   it('заметка стойки занимает свой час: перенос на 10:30 предупреждает и заперт', async () => {
@@ -1438,12 +1438,23 @@ describe('список дня', () => {
     expect(list()[2]?.querySelector('.plink')).toBeNull()
   })
 
+  it('визит изменили с другого компьютера: слово сервера и свежий день — у экрана дня своего опроса нет', async () => {
+    post.mockRejectedValueOnce(new ApiError({ kind: 'conflict', code: 'appt_stale', text: 'Programarea s-a schimbat' }, 'c'))
+    await show()
+    const before = get.mock.calls.length
+    get.mockResolvedValue(ok({ ...MODEL, list: MODEL.list.map((r) => (r.id === 1 ? { ...r, time: '11:40' } : r)) }))
+    fireEvent.submit(list()[0]?.querySelector('form.act') as HTMLFormElement)
+    await waitFor(() => expect(screen.getByText('Programarea s-a schimbat')).toBeTruthy())
+    await waitFor(() => expect(list()[0]?.textContent).toContain('11:40'))
+    expect(get.mock.calls.length).toBe(before + 1)
+  })
+
   it('кнопка строки шлёт статус этой записи', async () => {
     post.mockResolvedValue(ok(MODEL))
     await show()
     fireEvent.submit(list()[0]?.querySelector('form.act') as HTMLFormElement)
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status', { to: 'waiting' }))
+      '/schedule/appointments/1/status', { to: 'waiting', was: { date: '2026-09-23', time: '09:00', status: 'confirmed' } }))
   })
 
   /* У визита — ОДНА кнопка, следующий шаг (первое действие матрицы сервера), остальное — в «⋯»,
@@ -1463,7 +1474,7 @@ describe('список дня', () => {
     fireEvent.click(Array.from(menu.querySelectorAll('button'))
       .find((b) => b.textContent?.trim() === 'Finalizat') as HTMLButtonElement)
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status', { to: 'done' }))
+      '/schedule/appointments/1/status', { to: 'done', was: { date: '2026-09-23', time: '09:00', status: 'confirmed' } }))
   })
 
   it('у заметки «⋯» нет — её единственная кнопка и так на месте', async () => {
@@ -1660,7 +1671,7 @@ describe('адрес дня', () => {
     const { router } = await open('/admin/all?date=2026-09-23&f=bogus')
     fireEvent.submit(document.querySelector('table.list form.act') as HTMLFormElement)
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status?date=2026-09-23', { to: 'waiting' }))
+      '/schedule/appointments/1/status?date=2026-09-23', { to: 'waiting', was: { date: '2026-09-23', time: '09:00', status: 'confirmed' } }))
     nav(PREV)
     await waitFor(() => expect(addr(router)).toBe('/admin/all?date=2026-09-22'))
   })
@@ -1671,7 +1682,7 @@ describe('адрес дня', () => {
     await show({ f: 'noshow' })
     fireEvent.submit(document.querySelector('table.list form.act') as HTMLFormElement)
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status?f=noshow', { to: 'waiting' }))
+      '/schedule/appointments/1/status?f=noshow', { to: 'waiting', was: { date: '2026-09-23', time: '09:00', status: 'confirmed' } }))
   })
 
   /* Своя копия даты, засеянная первой загрузкой, слала бы действие в день,
@@ -1687,7 +1698,7 @@ describe('адрес дня', () => {
     expect(addr(router)).toBe('/admin/all?date=2026-09-22')
     fireEvent.submit(document.querySelector('table.list form.act') as HTMLFormElement)
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status?date=2026-09-22', { to: 'waiting' }))
+      '/schedule/appointments/1/status?date=2026-09-22', { to: 'waiting', was: { date: '2026-09-22', time: '09:00', status: 'confirmed' } }))
   })
 
   it('пока новый день грузится, на экране прежний, а не загрузка', async () => {
@@ -1893,7 +1904,7 @@ describe('окно визита: остаётся после «Finalizat», сл
     await waitFor(() => expect(inCard('Finalizat')).toBeTruthy())
     fireEvent.click(inCard('Finalizat'))
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status?date=2026-09-23', { to: 'done' }))
+      '/schedule/appointments/1/status?date=2026-09-23', { to: 'done', was: { date: '2026-09-23', time: '09:00', status: 'confirmed' } }))
     await waitFor(() => expect(document.querySelector('dialog .dp-card-done')?.textContent?.trim())
       .toBe('Vizită finalizată.'))
     expect(document.querySelector('dialog[open] .dlg-head span')?.textContent).toBe('09:00 — Ion Popa')
@@ -1924,7 +1935,7 @@ describe('окно визита: остаётся после «Finalizat», сл
     await waitFor(() => expect(inCard('A venit')).toBeTruthy())
     fireEvent.click(inCard('A venit'))
     await waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
-    expect(post).toHaveBeenCalledWith('/schedule/appointments/1/status?date=2026-09-23', { to: 'waiting' })
+    expect(post).toHaveBeenCalledWith('/schedule/appointments/1/status?date=2026-09-23', { to: 'waiting', was: { date: '2026-09-23', time: '09:00', status: 'confirmed' } })
   })
 
   it('будущая запись с пациентом: чип «Copiază pentru WhatsApp» рядом с «Mută», текст спрошен при открытии', async () => {
@@ -2164,7 +2175,7 @@ describe('лоток «De mutat»', () => {
       'Rusu Maria', 'marți, 22.09 · 10:00 · Dr. Activ Doi', 'miercuri, 23.09 · 10:00 · Dr. Activ Doi'])
     fireEvent.click(yes())
     await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments/55/move?date=2026-09-23',
-      { date: '2026-09-23', time: '10:00', doctor: 'd2' }))
+      { date: '2026-09-23', time: '10:00', doctor: 'd2', was: { date: '2026-09-22', time: '10:00', doctor: 'd2' } }))
     await waitFor(() => expect(localStorage.getItem('dp_tray')).toBeNull())
     expect(document.querySelector('.dp-tray')).toBeNull()
     expect(localStorage.getItem('dp_tray_open')).toBeNull()

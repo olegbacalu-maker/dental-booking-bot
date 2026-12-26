@@ -1,4 +1,5 @@
 import type { DayItem } from './day'
+import type { Was } from './was'
 
 /* Правила перетаскивания — без единого узла DOM. Поля `min`, `dur`, `busy`, `movable` несущие: без `dur`
    пересечение считалось бы по часу, без `busy` мешали бы завершённые, без `movable` тащилась бы закрытая. */
@@ -90,6 +91,11 @@ export function dragOf(item: DayItem, dk: string): Drag | null {
     nm: item.kind === 'note' ? item.text : item.name,
     ...(item.kind === 'appt' && item.room_id ? { room: item.room_id } : {}),
   }
+}
+
+/** Место «откуда» — для «было» переноса; `day` — день экрана, у карточки лотка день свой. */
+export function fromOf(d: Drag, day: string): Was {
+  return { date: d.date || day, time: hhmm(d.min), ...(d.dk ? { doctor: d.dk } : {}) }
 }
 
 /** Своё же место: сервер такой перенос принял бы и записал в летопись — охрана здесь; другая дорожка — уже перенос. */

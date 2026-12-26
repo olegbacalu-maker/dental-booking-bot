@@ -124,7 +124,8 @@ async def _save_profile(pid: int, prev: dict, get) -> str:
         bd_year = parsed.year
     if data.get("idnp") and not prules.idnp_shape(data["idnp"]):
         return "bad_idnp"
-    await db.update_patient(pid, data)
+    if not await db.update_patient(pid, data):
+        return "pat_erased"
     if bd_year:
         # возраст в поиске/сетке/книге Excel считается по birth_year — держим в синке
         await db.set_birth_year(pid, bd_year)
@@ -798,6 +799,10 @@ async def _store_bytes(pid: int, filename: str, data: bytes, mime: str,
     except OSError:
         stored.unlink(missing_ok=True)
         return "bad_doc"
+    # лист печатался и сканировался секунды: фишу за это время могли обезличить
+    if db.is_erased(await db.get_patient(pid)):
+        stored.unlink(missing_ok=True)
+        return "pat_erased"
     await db.add_document(pid, name, str(stored), len(data), mime, category)
     return "ok_doc"
 

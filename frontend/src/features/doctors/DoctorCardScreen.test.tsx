@@ -242,6 +242,17 @@ describe('DoctorCardScreen', () => {
     expect(screen.getAllByRole('button', { name: 'A venit' })).toHaveLength(1)
   })
 
+  it('визит уже другой: слово сервера, и карточка перечитана', async () => {
+    get.mockResolvedValueOnce(ok(CARD))
+    post.mockRejectedValueOnce(new ApiError({ kind: 'conflict', code: 'appt_stale', text: 'Programarea s-a schimbat' }, 'c'))
+    get.mockResolvedValueOnce(ok({ ...CARD, today: [{ ...CARD.today[0]!, status: 'waiting', status_label: 'în așteptare' }, CARD.today[1]!] }))
+    open('d2')
+    await screen.findByText('Chirurgie')
+    fireEvent.click(screen.getByRole('button', { name: 'A venit' }))
+    expect(await screen.findByText('în așteptare')).toBeTruthy()
+    expect(screen.getByText('Programarea s-a schimbat')).toBeTruthy()
+  })
+
   it('исход уходит ЖУРНАЛЬНЫМ маршрутом и экран перечитывает себя', async () => {
     get.mockResolvedValueOnce(ok(CARD))
     post.mockResolvedValueOnce(ok(undefined))
@@ -256,7 +267,7 @@ describe('DoctorCardScreen', () => {
     /* Адрес чужой намеренно: менять состояние визита умеет одно место.
        `screen=med` просит НЕ присылать день журнала — у фиши своя модель. */
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/7/status?screen=med', { to: 'waiting' }))
+      '/schedule/appointments/7/status?screen=med', { to: 'waiting', was: { date: '2026-09-17', time: '09:00', status: 'confirmed' } }))
     expect(await screen.findByText('în așteptare')).toBeTruthy()
     expect(get).toHaveBeenCalledTimes(2)
   })
@@ -273,7 +284,7 @@ describe('DoctorCardScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Anulează' }))
     fireEvent.click(await screen.findByRole('button', { name: 'A anulat pacientul' }))
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/7/status?screen=med', { to: 'cancelled', by: 'pacient' }))
+      '/schedule/appointments/7/status?screen=med', { to: 'cancelled', by: 'pacient', was: { date: '2026-09-17', time: '09:00', status: 'confirmed' } }))
   })
 
   it('возврат закрытой записи спрашивают; отказ не шлёт ничего', async () => {

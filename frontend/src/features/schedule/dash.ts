@@ -12,6 +12,7 @@ import type { CallMark, CallResult, Desk } from './desk'
 import { CONTROL, dragOf, type Drag, type Occupies, type Room } from './move'
 import type { Slot, SlotFormView } from './slot'
 import type { FillKey } from './tileFill'
+import { withWas, type Was } from './was'
 
 /** Полоска «закрыто» вместо срезанных крайних часов. */
 export interface DashBand {
@@ -340,6 +341,14 @@ export function canvasNote(c: DashCanvasModel | null | undefined, id: number): D
   return b && b.kind === 'note' ? b : null
 }
 
+/** Каким экран показывает визит, заметку или строку прошлых дней — для «было» команды. */
+export function seenOf(d: DashModel, id: number): Was | undefined {
+  const b = canvasBlock(d.canvas, id)
+  if (b) return { date: d.date, time: b.time, status: b.status }
+  const past = d.desk.unclosed.items.find((x) => x.id === id)
+  return past && { date: past.iso, time: past.time, status: past.status }
+}
+
 /** Адрес канала (без `/api`); `date` — день адреса как есть: подставленный день держал бы ночную вкладку во вчера. */
 export function livePath(date: string): string {
   return `/schedule/live?screen=panel${date ? `&date=${encodeURIComponent(date)}` : ''}`
@@ -354,15 +363,16 @@ export const dash = {
     api.post<void>(`/schedule/notes${cmdQuery(date)}`, body),
   /* тело переноса — как у дня, с датой: перенос бывает и на другой день, а маршрут один */
   move: (date: string, id: number,
-    body: { date: string; time: string; doctor: string; room?: string }) =>
-    api.post<void>(`/schedule/appointments/${id}/move${cmdQuery(date)}`, body),
+    body: { date: string; time: string; doctor: string; room?: string }, was?: Was) =>
+    withWas(id, was, (w) => api.post<void>(`/schedule/appointments/${id}/move${cmdQuery(date)}`, { ...body, ...w })),
   room: (date: string, id: number, room: string) =>
     api.post<void>(`/schedule/appointments/${id}/room${cmdQuery(date)}`, { room }),
   comment: (date: string, id: number, text: string, was?: string) =>
     api.post<void>(`/schedule/appointments/${id}/comment${cmdQuery(date)}`,
       was === undefined ? { comment: text } : { comment: text, was }),
-  status: (date: string, id: number, to: string, by?: string) =>
-    api.post<void>(`/schedule/appointments/${id}/status${cmdQuery(date)}`, { to, ...(by ? { by } : {}) }),
+  status: (date: string, id: number, to: string, by?: string, was?: Was) =>
+    withWas(id, was, (w) =>
+      api.post<void>(`/schedule/appointments/${id}/status${cmdQuery(date)}`, { to, ...(by ? { by } : {}), ...w })),
   /* смена процедуры: команда без состояния, как статус — длительность и подпись приезжают каналом */
   service: (date: string, id: number, serviceId: string) =>
     api.post<void>(`/schedule/appointments/${id}/service${cmdQuery(date)}`,

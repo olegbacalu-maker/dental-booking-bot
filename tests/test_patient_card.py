@@ -764,7 +764,8 @@ def suite_actions(res: Result) -> None:
         res.check("чужой Origin — 403",
                   c.post_json(f"/api/patients/{pid}/alerts", {"kind": "info", "text": "x"},
                               headers={"Origin": "http://evil.example"}).status, 403)
-        res.check("не JSON — 422", c.post(f"/api/patients/{pid}/profile", name="X").status, 422)
+        c.post_json("/api/patients", {"name": "Nu Json", "phone": "069555224"})
+        res.check("не JSON — 422", c.post(f"/api/patients/{_pid(c, '069555224')}/profile", name="X").status, 422)
 
     # право удалять платёж — только у директора (ветка PIN-файла, как у клиники)
     s = Server(env={"ADMIN_KEY": ""})

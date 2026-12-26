@@ -1399,6 +1399,22 @@ MUTATIONS = [
       '        return deny\n    code = await app_phones.remove', "    if (deny := _closed(request)) is not None:\n        return deny\n"
       "    code = await app_phones.remove")),
     ("каждый адрес — директору", "app/modules/settings/phones.py", ('"/api/settings/phones/rez-by"', '"/api/settings/telefoane/rez-by"')),
+    # Отметка места после переноса — рассылка между двумя записями шлёт напоминание о часе, который назовёт «mutată».
+    ("«занял место» — одной записью", "app/modules/schedule/waitlist.py", ('won={"offer": offer_id', 'done={"offer": offer_id')),
+    ("«занял место» — одной записью", "app/modules/schedule/routes.py", ("minutes=minutes, won=won,", "minutes=minutes, won=None,")),
+    ("«занял место» — одной записью", "app/modules/schedule/offer.py",
+     "\nasync def _mut(won, a):\n    await db._script(db.invite_won_sql(won, a['id'], a['patient_id'], a['starts_at']))\n"),
+    # Дверь, потерявшая «было», молча перебивает правку другого компьютера.
+    ("несут «было» до базы", "app/modules/schedule/api.py", ("warn_past=True, was=_was(body))", "warn_past=True)")),
+    ("несут «было» до базы", "app/modules/schedule/routes.py",
+     ('was={**(was or {}), "status": cur["status"]})', "was=None)")),
+    ("несут «было» до базы", "app/modules/schedule/waitlist.py",
+     ('was={"starts_at": a["starts_at"], "doctor_id": a["doctor_id"]},', "")),
+    # Новая дверь фиши и прежняя, вернувшаяся к `_owned`: обе вернули бы имя стёртому пациенту.
+    ("обезличенной фише не дописывают", "app/modules/patients/api.py",
+     "\n@router.post('/api/patients/{pid}/mut')\nasync def api_mut(request: Request, pid: int):\n    return await _owned(pid)\n"),
+    ("обезличенной фише не дописывают", "app/modules/patients/api.py",
+     ("async def _writable(pid: int):", "async def _writeable(pid: int):")),
 ]
 
 # Законные правки, формат MUTATIONS: правило обязано остаться зелёным — красное на ровном

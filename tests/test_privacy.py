@@ -422,6 +422,98 @@ def suite_erase_marker_delete(res: Result) -> None:
         _rmtree_settled(work)
 
 
+_BACK = "Popescu Revenit"
+
+
+def _doors(pid: str, aid: int, tid: int, item: int, exam: int, lab: int, oid: int, stock: int) -> list:
+    """Двери, которые пишут в визит и фишу пациента: (слово, адрес, тело) — текст всюду `_BACK`."""
+    card, appt = f"/api/patients/{pid}", f"/api/schedule/appointments/{aid}"
+    tooth = {"state": "carie", "note": _BACK, "doctor": "d2", "surfaces": []}
+    return [
+        ("комментарий визита", f"{appt}/comment", {"comment": _BACK}),
+        ("дневник визита", f"/api/visits/{tid}", {"acuze": _BACK, "done": []}),
+        ("предупреждение", f"{card}/alerts", {"kind": "allergy", "text": _BACK}),
+        ("анамнез", f"{card}/anamneza", {"flags": [], "alergii": _BACK}),
+        ("прикус", f"{card}/ocluzie", {"angle_dr": "I"}),
+        ("позиция плана", f"{card}/plan", {"procedure": _BACK, "tooth": "12", "price": "1"}),
+        ("правка плана", f"{card}/plan/{item}/edit", {"procedure": _BACK}),
+        ("отказ от плана", f"{card}/plan/{item}/status", {"to": "refuzat", "motiv": _BACK}),
+        ("платёж", f"{card}/payments", {"amount": "5", "method": "numerar", "note": _BACK}),
+        ("зуб", f"{card}/teeth/12", tooth),
+        ("мост", f"{card}/bridges", {"teeth": [[47, "stalp"], [46, "corp"], [45, "stalp"]], "material_alt": _BACK,
+                                     "material": _BACK, "doctor": "d2"}),
+        ("лист пародонта", f"{card}/perio/exams", {}),
+        ("пародонт", f"{card}/perio/{exam}", {"teeth": {}, "note": _BACK, "doctor": ""}),
+        ("заказ в лабораторию", "/api/lab/order", {"pid": int(pid), "lab_id": lab, "doctor_id": "d2", "note": _BACK,
+                                                 "items": [{"work": "Coroană", "teeth": [26]}]}),
+        ("правка заказа", f"/api/lab/order/{oid}", {"note": _BACK}),
+        ("расход материала", "/api/stock/out", {"item_id": stock, "qty_milli": 1000, "reason": "pacient",
+                                               "pid": int(pid), "note": _BACK}),
+        ("запись из фиши", f"{card}/appoint", {"date": _d(3), "time": "10:00", "doctor": "d2", "service": "consult"}),
+        ("медик курант", f"{card}/doctor", {"doctor": "Dr. Activ Doi"}),
+        ("маркетинг", f"{card}/mkt", {"ok": True}),
+        ("без SMS", f"{card}/sms-off", {"on": True}),
+        ("из архива", f"{card}/archive", {"on": False}),
+        ("профиль", f"{card}/profile", {"name": _BACK, "phone": "022778899", "notes": _BACK}),
+    ]
+
+
+def suite_erased_closed(res: Result) -> None:
+    """Обезличенной фише не дописывают ничего: имя, стёртое по закону 195, вернулось бы текстом."""
+    with Server() as s:
+        c = Client(s.url).login()
+        db_ = lambda sql, *a: _db_rows(s, sql, *a)  # noqa: E731
+        lab = json.loads(c.post_json("/api/settings/lab/item", {"name": "Lab Test"}).body)["data"]["id"]
+        c.post_json("/api/stock/item", {"name": "Ac", "unit": "buc", "category": "alt"})
+        stock = db_("SELECT id FROM stock_items")
+        if not res.ok("якорь: материал склада заведён", len(stock) == 1, repr(stock)):
+            return
+
+        def person(name: str, phone: str, hh: str) -> tuple[str, list]:
+            add_appt(c, _d(-1), hh, name, phone)
+            aid = appt_id(c, _d(-1), name)
+            pid = _pid(c, phone)
+            c.post_json(f"/api/patients/{pid}/plan", {"procedure": "Plombă", "tooth": "11", "price": "100"})
+            c.post_json(f"/api/patients/{pid}/perio/exams", {})
+            c.post_json("/api/lab/order", {"pid": int(pid), "lab_id": lab, "doctor_id": "d2",
+                                           "items": [{"work": "Coroană", "teeth": [26]}]})
+            one = lambda t: db_(f"SELECT id FROM {t} WHERE patient_id = ? ORDER BY id", int(pid))[0][0]  # noqa: E731
+            return pid, _doors(pid, aid, aid, one("plan_items"), one("perio_exams"), lab, one("lab_orders"), stock[0][0])
+
+        live, doors = person("Pacient Viu", "022778801", "09:00")
+        refused = [(w, r.status, r.msg) for w, url, body in doors if (r := c.post_json(url, body)).status != 200]
+        res.check("якорь: живому пациенту каждая дверь пишет", refused, [])
+
+        pid, doors = person("Popescu Ion", "022778802", "11:00")
+        res.check("якорь: пациент обезличен", c.post_json(f"/api/patients/{pid}/erase", {"confirm": "STERG"}).msg, "ok_anon")
+        before = db_("SELECT name, phone, session_key, archived, notes FROM patients WHERE id = ?", int(pid))
+        for word, url, body in doors:
+            r = c.post_json(url, body)
+            res.check(f"обезличенному отказ: {word}", (r.status, r.msg), (409, "pat_erased"))
+        r = c.post_file(f"/api/patients/{pid}/documents", "file", f"{_BACK}.png", b"\x89PNG\r\n\x1a\n" + b"x" * 64,
+                        category="radiografie")
+        res.check("обезличенному отказ: документ", (r.status, r.msg), (409, "pat_erased"))
+        res.check("фиша осталась обезличенной",
+                  db_("SELECT name, phone, session_key, archived, notes FROM patients WHERE id = ?", int(pid)), before)
+        res.check("ни строки летописи с именем", db_("SELECT text FROM activity WHERE patient_id = ? AND text LIKE ?",
+                                                     int(pid), f"%{_BACK}%"), [])
+        visit = json.loads(c.get(doors[1][1]).body)["data"]
+        res.check("страница визита открыта только на чтение и говорит почему",
+                  (visit["editable"], "au fost șterse" in visit["note"]), (False, True))
+        item = db_("SELECT id FROM plan_items WHERE patient_id = ?", int(pid))[0][0]
+        res.ok("убрать лишнее и выгрузить копию можно",
+               c.post_json(f"/api/patients/{pid}/plan/{item}/delete", {}).status == 200
+               and c.get(f"/admin/patient/{pid}/export").raw[:2] == b"PK", "удаление или выгрузка закрыты")
+
+
+def _db_rows(s: Server, sql: str, *args) -> list:
+    con = sqlite3.connect(str(s.dir / "dental.db"), timeout=5)
+    try:
+        return con.execute(sql, args).fetchall()
+    finally:
+        con.close()
+
+
 def suite_erase_call_marks(res: Result) -> None:
     """Отметка звонка-подтверждения (`appt_calls`, «De confirmat — sunați»)
     висит на ЗАПИСИ, а не на пациенте: общий шаблон «WHERE patient_id» её не

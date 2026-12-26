@@ -707,8 +707,10 @@ async def take_out(me, body: dict) -> dict:
         if body.get("pid") is None:
             raise StockError("stock_bad", "pid")
         pid = _int(body["pid"], 1, 2 ** 62, "pid")
-        if not await db.get_patient(pid):
+        if not (p := await db.get_patient(pid)):
             raise StockError("stock_patient_gone", "pid", 404)
+        if db.is_erased(p):
+            raise StockError("pat_erased", "pid", 409)
         if body.get("appointment_id") is not None:
             appt = _int(body["appointment_id"], 1, 2 ** 62, "appointment_id")
             if await db.lab_appt_patient(appt) != pid:

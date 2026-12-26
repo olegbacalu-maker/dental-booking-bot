@@ -112,6 +112,7 @@ MSG_BANNER = {
     # смотрела на устаревшую карточку — соседняя уже отметила исход
     "bad_step": ("err", "Starea programării s-a schimbat între timp — "
                         "reîmprospătați pagina și alegeți din nou"),
+    "appt_stale": ("err", "Programarea s-a schimbat între timp — verificați ziua, ora și starea"),
     # текст говорит, что делать: иначе регистратура прочтёт «добавлено», а визит
     # останется в чужой карточке
     "ok_other": ("warn", "Programare adăugată — dar la fișa unui pacient care "
@@ -557,6 +558,7 @@ MSG_BANNER = {
     "gc_moved": ("err", "Evenimentul este deja mutat în jurnal"),
     "gc_patient": ("err", "Fișa aleasă nu mai există — alegeți alt pacient"),
     # окно записи журнала с выбранной фишей (`schedule/routes._book_pick`)
+    "pat_erased": ("err", "Datele acestui pacient au fost șterse — în fișă nu se mai poate scrie"),
     "pick_gone": ("err", "Fișa aleasă nu mai există — alegeți alt pacient"),
     "gc_appt": ("err", "Programarea aleasă nu mai există în jurnal"),
     "gc_no_text": ("err", "Textul evenimentului a fost șters la termen — nu mai poate fi readus în listă"),
