@@ -865,6 +865,9 @@ def suite_log(res: Result) -> None:
     документы называют в журнале только IP и браузер), IP промахов — только в памяти процесса, не в базе."""
     res.check("маска: код в пути страницы", logmask.mask('1.2.3.4:0 - "GET /r/K7Q2MX?l=ru HTTP/1.1" 200'),
               '1.2.3.4:0 - "GET /r/<cod>?l=ru HTTP/1.1" 200')
+    res.check("маска: код клиники на страницах пациента — кто какую смотрел, журнал не помнит",
+              logmask.mask("/c/AAAAAA?s=qr /app/cerere/AAAAAA /app/clinici /app/cerere.js"),
+              "/c/<cod>?s=qr /app/cerere/<cod> /app/clinici /app/cerere.js")
     res.check("маска: секрет уведомлений по-прежнему", logmask.mask("/v1/smsmd/dlr/abc"), "/v1/smsmd/dlr/<секрет>")
     res.check("маска: чужие пути не трогает", logmask.mask("/v1/link/inbox?after=3 /og/confirm.png /robots.txt"),
               "/v1/link/inbox?after=3 /og/confirm.png /robots.txt")
