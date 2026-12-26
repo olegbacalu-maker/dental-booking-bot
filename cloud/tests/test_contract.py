@@ -834,6 +834,52 @@ def suite_app_cereri(res: Result) -> None:
            not re.search(r"secțiun(?:ea|ile) 2[1-9]", d["политика"]))
 
 
+def suite_app_law(res: Result) -> None:
+    """Слова, без которых Закон 195/2024 договор с обработчиком (art. 28) и информирование (art. 13) не признаёт."""
+    d = _papers()
+    dpa = d["DPA"]
+    clause = {n: _part(dpa, f'<b class="n">{n}.</b>', "</p>") for n in ("3.4", "4.1", "4.2", "4.5", "4.7", "4.8")}
+    must = {"3.4": ["informează clinica imediat"],
+            "4.1": ["înainte de prelucrare, cu excepția", "clauzele 6.1 și 6.2", "în scris, la confidențialitate"],
+            "4.2": ["cerute de art. 32"], "4.5": ["art. 32–36", "evaluarea impactului și consultarea prealabilă"],
+            "4.7": ["audituri și inspecții", "auditor mandatat de ea"],
+            "4.8": ["să le șteargă de pe server", "înlocuite de altele mai noi"]}
+    res.check("документы, закон 195: DPA — обязательные слова art. 28 (3) в своих пунктах",
+              [f"{n}: {w}" for n, words in must.items() for w in words if w not in clause[n]], [])
+    ro, ru = _part(d["политика"], 'id="cereri"', "</ul>"), _part(d["политика"], 'id="cereri-ru"', "</p>")
+    paper, reg = d["informare-pacienti"], d["registru-prelucrare"]
+    rights = ("acces", "rectificare", "ștergere", "restricționare", "opoziție", "portabilitate", "plângere")
+    rights_ru = ("доступ", "исправление", "удаление", "ограничение обработки", "возражение", "перенос данных", "жалоба")
+    seven = _part(paper, "<h2>7. Drepturile dvs.</h2>", 'class="sign"')
+    nine = _part(d["политика"], "<h2>9. Drepturile dvs.</h2>", "</p>")
+    res.check("документы, закон 195: права пациента названы все — политика RO и RU, § 9, информирование",
+              {"политика": [r for r in rights if r not in ro], "политика RU": [r for r in rights_ru if r not in ru],
+               "§ 9": [r for r in rights if r not in nine], "информирование": [r for r in rights if r not in seven]},
+              {"политика": [], "политика RU": [], "§ 9": [], "информирование": []})
+    res.ok("документы, закон 195: согласие на звонок можно отозвать, заявка не обязательна — RO, RU, информирование",
+           "îl puteți retrage oricând" in ro and "Nu sunteți obligat" in ro and "можно отозвать в любой момент" in ru
+           and "вы не обязаны" in ru and "retragerea acordului de a fi sunat" in seven and "nu este obligatorie" in seven)
+    res.ok("документы, закон 195: основание заявки и причины о здоровье — политика, информирование, реестр",
+           "la solicitarea dvs., înainte de încheierea contractului" in ro and "до заключения договора" in ru
+           and "îl stabilește clinica" in ro and "определяет клиника" in ru
+           and all(re.search(r'<span class="fill(?: long)?">[^«<]*art\. 9 alin\. \(2\) lit\. h\)', t) for t in (paper, reg)))
+    kept = "copii{} de rezervă până când sunt înlocuite de altele mai noi, iar cererile criptate rămân criptate și acolo"
+    res.check("документы, закон 195: стёртое живёт в копиях сервера — одними словами",
+              [k for k, t in (("политика", ro), ("информирование", paper), ("реестр", reg))
+               if kept.format("le ei") not in t] + ([] if "пока их не заменят более новые" in ru else ["политика RU"]), [])
+    res.ok("документы, закон 195: чьи данные, если заявку послал другой, и что видит сервер — информирование и реестр",
+           "avem aceste date de la acea persoană" in paper
+           and all("un număr aleatoriu al dispozitivului" in t for t in (paper, reg)))
+    res.ok("документы, закон 195: реестр — статья и контакты оператора",
+           "conform art. 30 din Legea nr. 195/2024" in reg and "art. corespunzător" not in reg
+           and all(f'data-k="{f}"' in reg for f in ("name", "idno", "address", "phone")))
+    sheet = " ".join(re.sub(r'"\s*\n\s*"', "", (ROOT / "bot" / "app" / "modules" / "patients" / "acord.py")
+                            .read_text(encoding="utf-8")).split())
+    res.check("документы, закон 195: лист на стойке называет те же права на двух языках",
+              [w for w in ("<b>restricționare</b>", "<b>portabilitate</b>", "<b>ограничение обработки</b>",
+                           "<b>перенос данных</b>") if sheet.count(w) != 1], [])
+
+
 def suite_app_rezervari(res: Result) -> None:
     """Бронь часа с телефона клиники: кода на сервере ещё нет, поэтому сторож держит оговорку и единые числа."""
     d, mark = _papers(), r"[Rr]ezerv\w+ (?:și orele ocupate |făcute |unei ore |orei )?de pe (?:telefon|acel telefon)|[Oo]relor? ocupate|telefoanele recepției"
