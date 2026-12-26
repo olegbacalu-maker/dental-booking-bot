@@ -457,10 +457,10 @@ export const day = {
   comment: (at: string, doctor: string, f: string, id: number, comment: string, was?: string) =>
     act(`/schedule/appointments/${id}/comment${screen(at, doctor, f)}`, was === undefined ? { comment } : { comment, was }),
 
-  /** `was` — каким визит стоял на экране: в базе он уже другой — отказ `appt_stale`, чужая правка цела. */
-  status: (at: string, doctor: string, f: string, id: number, to: string, by?: string, was?: Was) =>
-    withWas(id, was, (w) =>
-      act(`/schedule/appointments/${id}/status${screen(at, doctor, f)}`, { to, ...(by ? { by } : {}), ...w })),
+  /** `seen` — каким визит стоял на экране: в базе он уже другой — отказ, чужая правка цела. */
+  status: (at: string, doctor: string, f: string, id: number, to: string, by: string | undefined, seen: Was) =>
+    withWas(id, seen, { status: to }, (was) =>
+      act(`/schedule/appointments/${id}/status${screen(at, doctor, f)}`, { to, ...(by ? { by } : {}), was })),
 
   /** На какие услуги можно сменить процедуру (`visits.service_refusal`); правду при смене говорит POST под замком. */
   serviceOptions: (id: number, signal?: AbortSignal) =>
@@ -480,8 +480,9 @@ export const day = {
     act(`/schedule/appointments/${id}/room${screen(at, doctor, f)}`, { room }),
 
   move: (at: string, doctor: string, f: string, id: number,
-         body: { date: string; time: string; doctor: string; room?: string }, was?: Was) =>
-    withWas(id, was, (w) => act(`/schedule/appointments/${id}/move${screen(at, doctor, f)}`, { ...body, ...w })),
+         body: { date: string; time: string; doctor: string; room?: string }, seen: Was) =>
+    withWas(id, seen, { date: body.date, time: body.time, doctor: body.doctor }, (was) =>
+      act(`/schedule/appointments/${id}/move${screen(at, doctor, f)}`, { ...body, was })),
 
   /** Отметка звонка из окна и меню — маршрут «De confirmat» главной; дню журнала он отвечает свежим днём. */
   call: (at: string, doctor: string, f: string, id: number, result: CallResult) =>

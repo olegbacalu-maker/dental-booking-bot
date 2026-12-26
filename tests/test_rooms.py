@@ -19,8 +19,8 @@ import zipfile
 from datetime import datetime, timedelta, timezone
 
 from harness import (BOT, FIXTURES, PYTHON, TZ, Client, Result, Server, _rmtree_settled,
-                     add_appt, appt_id, clinic_today, day_model, new_patient, panel_live,
-                     set_rooms)
+                     add_appt, appt_id, clinic_today, day_model, new_patient, old_status,
+                     panel_live, set_rooms)
 
 
 def _d(offset: int) -> str:
@@ -431,7 +431,7 @@ def suite_lanes(res: Result) -> None:
         # завершённая и новая запись на один час делят первый кабинет; второму это ширину не режет
         day2 = _d(2)
         _add(c, day2, "10:00", "Lat Vechi", "022730011", room=r1)
-        _post(c, _blocks(c, day2)["Lat Vechi"]["id"], "status", {"to": "done"}, day2)
+        old_status(s, _blocks(c, day2)["Lat Vechi"]["id"], "done")
         _add(c, day2, "10:00", "Lat Nou", "022730012", room=r1)
         _add(c, day2, "10:15", "Lat Alaturi", "022730013", room=r2, duration=15)
         b = _blocks(c, day2)
@@ -771,7 +771,7 @@ def suite_control_lane(res: Result) -> None:
         day3 = _d(3)
         c.post_json("/api/doctors/d4/parallel", {"on": True})
         _add(c, day3, "09:15", "Nota Lipsa", "022750016", "d4", duration=60)
-        res.check("неявка", _post(c, appt_id(c, day3, "Nota Lipsa"), "status", {"to": "noshow"}, day3), "")
+        old_status(s, appt_id(c, day3, "Nota Lipsa"), "noshow")
         note = c.post_json(f"/api/schedule/notes?date={day3}",
                            {"date": day3, "time": "09:00", "doctor": "d4", "text": "Sterilizare"})
 

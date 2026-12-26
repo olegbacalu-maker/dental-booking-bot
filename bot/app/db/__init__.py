@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from .conn import (
     DATABASE_URL, log, _iso, _utcnow_iso, _parse_dt, _DT_COLS, _rowdict, _fetch, _fetchval,
-    _execute, _script, _sql_text, get_meta, set_meta, del_meta,
+    _execute, _script, get_meta, set_meta, del_meta,
 )
 from .events import (
     _actor_now, EVENT_TEXT_MAX, log_event, log_clinic_event, _log_booking, _BOOKER, booked_by,
@@ -45,7 +45,7 @@ from .plist import (
 )
 from .sms import (
     SMS_QUEUED, SMS_SENT, SMS_DELIVERED, SMS_UNDELIVERED, SMS_FAILED, SMS_EXPIRED,
-    SMS_STATES, _SMS_REMINDED_SQL, sms_candidates, sms_known_idems, sms_enqueue, sms_queue,
+    SMS_STATES, _SMS_REMINDED_SQL, _NOT_ERASED, sms_candidates, sms_known_idems, sms_enqueue, sms_queue,
     sms_set, sms_delete, sms_drop_kind, sms_overdue, sms_pending, sms_rows, sms_by_idem,
     sms_log_sent, sms_states_of, sms_states_by_kind, sms_counts, sms_visits_month,
     SMS_OFF_EVENT, set_sms_off, manual_patient_sms_off,
@@ -103,7 +103,7 @@ from .schedule import (
     appt_patient_id, day_appointments, appointments_by_ids, past_by_status, appointment_days, day_patient_facts, day_patient_forms, appt_calls,
     _misses, patient_misses, CANCEL_PATIENT, CANCEL_CLINIC, CANCEL_BY, LATE_CANCEL,
     set_appt_call, set_comment, move_appointment, set_appt_service, set_appt_duration,
-    set_status, set_appt_room, change_doctor_rooms, _rooms_plan, _own_room, appt_changed,
+    set_status, set_appt_room, change_doctor_rooms, _rooms_plan, _own_room, appt_changed, DAY_STATUSES, _CHANGED, _OF_ERASED,
 )
 from .teeth import (
     TEETH_HIST_SINCE, teeth_map, teeth_hist_since, teeth_map_at, teeth_history_rows,
@@ -140,7 +140,7 @@ from .gpush import (
 )
 from .erasure import (
     erasure_kind, _PATIENT_CHILD_TABLES, _PATIENT_GRAND_CHILDREN, _patient_phone, delete_patient_fully,
-    anonymize_patient,
+    anonymize_patient, _anonymize,
 )
 from .registre import (
     SAN_TABLES, SAN_KINDS, san_items, san_item, _san_insert_id, san_item_save, san_insert, san_close,

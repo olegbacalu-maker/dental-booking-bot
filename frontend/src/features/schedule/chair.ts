@@ -55,6 +55,6 @@ export const chair = {
     api.get<ChairData>(`/chair${query(doctor)}`, signal ? { signal } : {}),
   /** Исход визита — тот же маршрут, что у журнала; ответ экрану не нужен:
       следом он перечитывает кресло. */
-  status: (id: number, to: string, was?: Was) =>
-    withWas(id, was, (w) => api.post<unknown>(`/schedule/appointments/${id}/status`, { to, ...w })),
+  status: (id: number, to: string, seen: Was) =>
+    withWas(id, seen, { status: to }, (was) => api.post<unknown>(`/schedule/appointments/${id}/status`, { to, was })),
 }

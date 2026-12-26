@@ -9,7 +9,7 @@ import { Toast, type ToastState } from '../../components/Toast'
 import { defaultNavigate } from '../../hooks/useLoad'
 import { useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
 import { useUnsavedPage } from '../../hooks/useUnsavedPage'
-import { STALE } from '../schedule/was'
+import { isStale } from '../schedule/was'
 import { asApiError, type ApiResult } from '../../services/api'
 import { DoctorGoogle } from './DoctorGoogle'
 import { DoctorPhoto } from './DoctorPhoto'
@@ -130,7 +130,7 @@ export function DoctorCardScreen({ dk, navigate = defaultNavigate }: Props) {
     const first = latest.current?.week[0]
     const row = latest.current?.today.find((r) => r.id === id)
     setBusy(true)
-    doctors.status(id, to, by, row && first ? { date: first.date, time: row.time, status: row.status } : undefined).then(
+    doctors.status(id, to, by, { date: first?.date ?? '', time: row?.time ?? '', doctor: dk, status: row?.status ?? '' }).then(
       (r) => {
         if (r.text) said(r)
         setBusy(false)
@@ -140,10 +140,10 @@ export function DoctorCardScreen({ dk, navigate = defaultNavigate }: Props) {
         setBusy(false)
         fail(e)
         const { failure } = asApiError(e)
-        if ('code' in failure && failure.code === STALE) retry()
+        if ('code' in failure && isStale(failure.code)) retry()
       },
     )
-  }, [fail, retry, said])
+  }, [dk, fail, retry, said])
 
   /* Команда блока: вид после неё — и в ответе-отказе (409), там сервер кладёт его тоже. */
   const gRun = useCallback(async (call: () => Promise<ApiResult<GdocReply>>) => {

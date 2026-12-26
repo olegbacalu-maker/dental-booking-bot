@@ -902,8 +902,6 @@ print("@@" + json.dumps({{"views": sorted(views), "stages": FILL_OF_VIEW}}))
 
 def suite_tile_stage(res: Result) -> None:
     """Стадия плитки «După stare»: ключ блока канвы и строки дня — по слову статуса и звонку; легенда — словами сервера."""
-    from datetime import timedelta
-
     from harness import add_appt, appt_id, clinic_today, day_model, panel_live
 
     p = subprocess.run([str(PYTHON), "-c", _STAGES.format(bot=str(BOT))], capture_output=True, text=True,
@@ -917,10 +915,7 @@ def suite_tile_stage(res: Result) -> None:
     res.check("«nu răspunde» и «nu poate veni» — одна стадия «требует звонка»",
               (got["stages"]["noanswer"], got["stages"]["cant"]), ("pb", "pb"))
 
-    day = clinic_today() + timedelta(days=1)
-    while day.weekday() >= 5:
-        day += timedelta(days=1)
-    day = day.isoformat()
+    day = clinic_today().isoformat()
     # имя, врач, час, шаги статуса по рёбрам матрицы, отметка звонка стойкой, ожидаемая стадия
     plan = [("Stadiu Nesunat", "d2", "10:00", (), "", "nec"),
             ("Stadiu Nuraspunde", "d2", "11:00", (), "noanswer", "pb"),

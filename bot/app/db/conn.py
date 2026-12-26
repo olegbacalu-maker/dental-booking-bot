@@ -69,18 +69,26 @@ async def _execute(sql: str, *args) -> int:
     return n
 
 
-def _sql_text(v) -> str:
-    """Литерал для `executescript`: параметров он не берёт."""
-    return "NULL" if v is None else "'" + str(v).replace("'", "''") + "'"
+async def _script(sql: list[tuple]) -> None:
+    """Команды `(sql, параметры)` — все или ни одной и одним обращением к потоку базы: между двумя чужая корутина не встанет."""
+    con = db._CONN
 
+    def run() -> None:
+        raw = con._conn
+        # точка сохранения вложена в уже открытую транзакцию, BEGIN и executescript её бы оборвали
+        raw.execute("SAVEPOINT dp_script")
+        try:
+            for cmd, args in sql:
+                raw.execute(cmd, args)
+            raw.execute("RELEASE dp_script")
+        except Exception:
+            if raw.in_transaction:
+                raw.execute("ROLLBACK TO dp_script")
+                raw.execute("RELEASE dp_script")
+            raise
 
-async def _script(sql: list[str]) -> None:
-    """Все команды или ни одной: `_execute` подтверждает каждую, и между двумя вклинивается чужая корутина."""
-    try:
-        await db._CONN.executescript("\n".join(["BEGIN IMMEDIATE;", *sql, "COMMIT;"]))
-    except Exception:
-        await db._CONN.rollback()
-        raise
+    await con._execute(run)
+    await con.commit()
 
 
 # Служебные пары ключ-значение ЖИВУТ В schema_meta намеренно: таблица есть у

@@ -106,7 +106,7 @@ describe('ChairScreen', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'În cabinet' }))
     post.mockResolvedValueOnce(ok({}))
     get.mockResolvedValueOnce(ok(base({ chair: item(3, 'Bogdan Doi', 'arrived', '10:00') })))
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments/3/status', { to: 'arrived', was: { date: '2026-09-28', time: '10:00', status: 'waiting' } }))
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments/3/status', { to: 'arrived', was: { date: '2026-09-28', time: '10:00', doctor: 'd2', status: 'waiting' } }))
     expect(await screen.findByText('odontograma 103')).toBeTruthy()
   })
 

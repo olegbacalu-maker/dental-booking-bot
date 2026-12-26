@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from .. import db
-from .conn import _execute, _fetch, _fetchval, _iso, _sql_text, _utcnow_iso
+from .conn import _execute, _fetch, _fetchval, _iso, _utcnow_iso
 from .events import _actor_now
 
 WAITLIST_DDL = """
@@ -247,21 +247,20 @@ async def invite_answer(invite_id: int, state: str, seq: int, at: datetime) -> b
         state, int(seq), _iso(at), invite_id, int(seq)) > 0
 
 
-def invite_won_sql(won: dict, appt_id: int, patient_id: int, moved_from: datetime) -> list[str]:
-    """«Запись заняла место» для скрипта переноса; `won` — {offer, invite | None, how, by}."""
+def invite_won_sql(won: dict, appt_id: int, patient_id: int, moved_from: datetime) -> list[tuple]:
+    """«Запись заняла место» командами для `_script` переноса; `won` — {offer, invite | None, how, by}."""
     now, was = _utcnow_iso(), _iso(moved_from)
-    mark = (f"state = '{INVITE_WON}', moved_how = {_sql_text(won['how'])}, moved_by = {_sql_text(won['by'])}, "
-            f"moved_from = {_sql_text(was)}, settled_at = {_sql_text(now)}")
-    offer = int(won["offer"])
     return [
-        f"UPDATE slot_invites SET {mark} WHERE id = {int(won['invite'] or 0)} AND state IN {_INVITE_LIVE_SQL};",
+        (f"""UPDATE slot_invites SET state = ?, moved_how = ?, moved_by = ?, moved_from = ?, settled_at = ?
+              WHERE id = ? AND state IN {_INVITE_LIVE_SQL}""",
+         (INVITE_WON, won["how"], won["by"], was, now, won["invite"] or 0)),
         # приглашения не было или оно уже закрыто — перенос всё равно остаётся строкой места
-        "INSERT INTO slot_invites(offer_id, appt_id, patient_id, starts_key, state, moved_how, moved_by, "
-        "moved_from, settled_at, created_at) "
-        f"SELECT {offer}, {int(appt_id)}, {int(patient_id)}, {_sql_text(_starts_key(moved_from))}, '{INVITE_WON}', "
-        f"{_sql_text(won['how'])}, {_sql_text(won['by'])}, {_sql_text(was)}, {_sql_text(now)}, {_sql_text(now)} "
-        f"WHERE NOT EXISTS (SELECT 1 FROM slot_invites WHERE offer_id = {offer} AND appt_id = {int(appt_id)} "
-        f"AND state = '{INVITE_WON}');"]
+        ("""INSERT INTO slot_invites(offer_id, appt_id, patient_id, starts_key, state, moved_how, moved_by,
+                                     moved_from, settled_at, created_at)
+            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+             WHERE NOT EXISTS (SELECT 1 FROM slot_invites WHERE offer_id = ? AND appt_id = ? AND state = ?)""",
+         (won["offer"], appt_id, patient_id, _starts_key(moved_from), INVITE_WON, won["how"], won["by"],
+          was, now, now, won["offer"], appt_id, INVITE_WON))]
 
 
 async def invites_lose_appt(appt_id: int, why: str) -> list[str]:

@@ -6,17 +6,19 @@
 """
 import io
 import json
+import os
 import re
 import pathlib
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import time
 import zipfile
 from datetime import timedelta
 
-from harness import (BOT, Client, Result, Server, _rmtree_settled, add_appt, appt_id,
-                     clinic_today, day_model, pid_by_phone)
+from harness import (BOT, PYTHON, Client, Result, Server, _rmtree_settled, add_appt, appt_id,
+                     clinic_today, day_model, old_status, pid_by_phone)
 
 
 def _d(offset: int) -> str:
@@ -536,6 +538,94 @@ def suite_erased_closed(res: Result) -> None:
                and c.get(f"/admin/patient/{pid}/export").raw[:2] == b"PK", "удаление или выгрузка закрыты")
 
 
+_ROBOTS_CODE = """
+import asyncio, json, sys
+from datetime import datetime, timedelta, timezone
+sys.path.insert(0, %r)
+from app import db
+from app import engine as eng
+from app.core import book
+from app.modules.patients import pimport
+from app.modules.schedule import plink, waitlist
+from app.core import plink_loop
+
+
+async def main():
+    await db.init()
+    pid, past, ahead = %d, %d, %d
+    start = book.wall(datetime.now(eng.TZ).date() + timedelta(days=2), datetime(2000, 1, 1, 13).time())
+    out = {}
+    out["import_visit"] = (await book.book_visit(pid, "d2", start, "consult", comment="Popescu Ion")).code
+    rec = {"match": {"id": pid}, "idnp": "2000000000001", "email": "ion@popescu.md", "birth_date": "1980-01-02"}
+    out["import_fill"] = await pimport.fill(rec)
+    plink_loop.allowed = lambda: True
+    a = await db.appointment_brief(past)
+    at = datetime.now(timezone.utc)
+    out["links"] = len(await db._fetch("SELECT 1 FROM sms_links WHERE patient_id = ?", pid))
+    out["answer"] = await plink.apply({"appt_id": ahead, "starts_key": plink_loop.starts_key(
+        (await db.appointment_brief(ahead))["starts_at"])}, "yes", at)
+    oid = await db.offer_add("d2", eng.DOCTORS["d2"], None, start, 30, "cancel")
+    out["auto_move"] = await waitlist.move(oid, ahead, "auto")
+    await db.set_birth_year(pid, 1980)
+    out["sms"] = [await db.sms_log_sent(pid, "recall", "37322778902", "Popescu Ion", 1, "late-recall", 7),
+                  await db.sms_enqueue(past, pid, "day", "37322778902", "Popescu Ion", 1, "late-day", at),
+                  len(await db._fetch("SELECT 1 FROM sms_log WHERE patient_id = ?", pid))]
+    out["phone"] = (await db.patients_by_phone_keys([db.phone_key("022778902")]), await db._patient_ids_by_digits("022778902"))
+    out["pick"] = [r["id"] for r in await db.pick_rows([pid])]
+    out["google"] = [r["id"] for r in await db._fetch("SELECT id FROM patients WHERE archived = 0") if r["id"] == pid]
+    print(json.dumps(out, default=str))
+    await db.close()
+
+asyncio.run(main())
+"""
+
+
+def suite_erased_robots(res: Result) -> None:
+    """Двери без человека: импорт, Google, ответ ссылкой, заявка и автоперенос стёртую фишу не пишут и не находят."""
+    with Server() as s:
+        c = Client(s.url).login()
+        phone = "022778902"
+        add_appt(c, _d(-1), "11:00", "Popescu Ion", phone)
+        add_appt(c, _d(5), "11:00", "Popescu Ion", phone)
+        pid = _pid(c, phone)
+        past, ahead = appt_id(c, _d(-1), "Popescu Ion"), appt_id(c, _d(5), "Popescu Ion")
+        c.post_json(f"/api/patients/{pid}/teeth/11", {"state": "carie", "note": "", "doctor": "d2", "surfaces": []})
+        if not res.check("якорь: пациент обезличен", c.post_json(f"/api/patients/{pid}/erase", {"confirm": "STERG"}).msg,
+                         "ok_anon"):
+            return
+        look = lambda: [_db_rows(s, q, int(pid)) for q in (  # noqa: E731
+            "SELECT * FROM patients WHERE id = ?", "SELECT * FROM appointments WHERE patient_id = ? ORDER BY id",
+            "SELECT * FROM activity WHERE patient_id = ?",
+            "SELECT * FROM appt_calls WHERE appointment_id IN (SELECT id FROM appointments WHERE patient_id = ?)")]
+        before = look()
+        p = subprocess.run([str(PYTHON), "-c", _ROBOTS_CODE % (str(BOT), int(pid), past, ahead)], cwd=str(BOT), text=True,
+                           capture_output=True, encoding="utf-8", timeout=60,
+                           env={**os.environ, "DATABASE_URL": f"sqlite:///{s.dir / 'dental.db'}", "CLINIC_CONFIG": str(s.clinic)})
+        if p.returncode:
+            raise AssertionError(p.stderr[-600:])
+        got = json.loads(p.stdout.strip().splitlines()[-1])
+        res.check("импорт и Google: визит в стёртую фишу не ставится", got["import_visit"], "pick_gone")
+        res.check("импорт: пустые поля не дописываются", got["import_fill"], False)
+        res.check("ответ ссылкой: кодов нет, поздний ответ не применяется", (got["links"], got["answer"]), (0, False))
+        res.ok("автоперенос: отказ", got["auto_move"] != "ok_wl_move", repr(got["auto_move"]))
+        res.check("по прежнему номеру, в окне записи и у Google её нет", (got["phone"], got["pick"], got["google"]),
+                  ([{}, []], [], []))
+        res.check("SMS, ушедшая во время стирания, номера не возвращает", got["sms"], [None, False, 0])
+        res.check("фиша, визиты, летопись и отметки звонка те же", look(), before)
+        cmd = lambda aid, what, body: c.post_json(f"/api/schedule/appointments/{aid}/{what}", body)  # noqa: E731
+        r = cmd(ahead, "status", {"to": "confirmed"})
+        res.check("отменённый стиранием будущий визит не возвращают", (r.status, r.msg), (409, "pat_erased"))
+        r = cmd(past, "move", {"date": _d(6), "time": "15:00", "doctor": "d2"})
+        res.check("прошлый визит на будущий день не переносят", (r.status, r.msg), (409, "pat_erased"))
+        res.check("визиты те же", look()[1], before[1])
+        r = cmd(past, "status", {"to": "cancelled", "by": "pacient"})
+        res.check("исход прошлого визита правят, но не «отменил пациент»", (r.status, _db_rows(
+            s, "SELECT status, cancel_by FROM appointments WHERE id = ?", past)), (200, [("cancelled", "clinica")]))
+        res.check("и возвращают", cmd(past, "status", {"to": "confirmed"}).status, 200)
+        add_appt(c, _d(6), "11:00", "Popescu Ion", phone)
+        res.ok("тот же человек с тем же номером — новая фиша", _pid(c, phone) != pid)
+
+
 def _db_rows(s: Server, sql: str, *args) -> list:
     con = sqlite3.connect(str(s.dir / "dental.db"), timeout=5)
     try:
@@ -1019,7 +1109,7 @@ def suite_export_words(res: Result) -> None:
                    f"колонка осталась машинной: {code!r}")
 
         aid = appt_id(c, _d(1))
-        c.post_json(f"/api/schedule/appointments/{aid}/status", {"to": "noshow"})
+        old_status(s, aid, "noshow")
         page = _html_of(c, pid)
         res.ok("и «неявка» названа словом журнала",
                "<td>nu a venit</td>" in page and "<td>noshow</td>" not in page,

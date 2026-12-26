@@ -158,7 +158,7 @@ export const doctors = {
   deletePhoto: (dk: string): Promise<ApiResult<{ photo: string }>> =>
     api.post<{ photo: string }>(`/doctors/${encodeURIComponent(dk)}/photo/delete`, {}),
   /** Маршрут журнала: у состояния визита один владелец; день журнала в ответе фише врача не нужен. */
-  status: (id: number, to: string, by?: string, was?: Was): Promise<ApiResult<undefined>> =>
-    withWas(id, was, (w) =>
-      api.post<undefined>(`/schedule/appointments/${id}/status?screen=med`, { to, ...(by ? { by } : {}), ...w })),
+  status: (id: number, to: string, by: string | undefined, seen: Was): Promise<ApiResult<undefined>> =>
+    withWas(id, seen, { status: to }, (was) =>
+      api.post<undefined>(`/schedule/appointments/${id}/status?screen=med`, { to, ...(by ? { by } : {}), was })),
 }

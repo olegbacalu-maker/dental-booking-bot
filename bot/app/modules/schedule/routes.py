@@ -670,6 +670,10 @@ async def _set_comment(appt_id: int, comment: str, was: str | None = None) -> st
     return {"": "ok_comment", "stale": "comment_stale", "erased": "pat_erased"}[code]
 
 
+# визит уже не такой, каким его видели (`db.appt_changed`): стойке слово одно, телефону важно, чем именно
+_STALE = {"erased": "pat_erased", "stale": "appt_stale", "moved": "appt_moved", "cancelled": "appt_cancelled", "came": "appt_came"}
+
+
 async def _move_appt(appt_id: int, mdate: str, mtime: str, mdoctor: str,
                      mroom: str = "", keep_sms_skip: bool = False,
                      warn_past: bool = False, chain: int | None = None, minutes: int | None = None,
@@ -722,8 +726,7 @@ async def _move_appt(appt_id: int, mdate: str, mtime: str, mdoctor: str,
         return "ok_move_lab"
     if not code and await db.appt_room_busy(appt_id, plan):
         return "room_busy"
-    return {"": "ok_move", "gone": "mv_gone", "stale": "appt_stale",
-            "closed": "mv_closed"}.get(code, code)
+    return {"": "ok_move", "gone": "mv_gone", "closed": "mv_closed", **_STALE}.get(code, code)
 
 
 async def _freed(cur: dict, cause: str, chain: int | None = None) -> None:
@@ -799,7 +802,7 @@ async def _set_duration(appt_id: int, minutes: str) -> str:
 
 
 async def _set_status(appt_id: int, to: str, by: str = "", hold: bool = False, was: dict | None = None) -> str:
-    """Смена исхода по ребру матрицы кнопок: «» — сделано (и повтор), `appt_stale` — визит уже не такой, как в `was`."""
+    """Смена исхода по ребру матрицы кнопок: «» — сделано (и повтор); визит уже не такой, как в `was`, — код из `_STALE`."""
     if to not in {"waiting", "arrived", "done", "noshow", "cancelled", "confirmed"}:
         return "bad"
     # нет `by` — «не сообщали» (старая вкладка, заметка): отмена остаётся неизвестно чьей и в счёт не идёт
@@ -814,8 +817,9 @@ async def _set_status(appt_id: int, to: str, by: str = "", hold: bool = False, w
     if cur["status"] == to:
         return ""
     held = cur["source"] == "note" and is_hold(await db.hold_row(appt_id) or cur)
-    if db.appt_changed(cur, was):
-        return "appt_stale"
+    said = {**_STALE, "closed": "appt_closed", "future": "appt_future"}
+    if changed := db.appt_changed(cur, was, to):
+        return said[changed]
     # возврат в «programată» — из любого состояния: это исправление промаха, db.set_status стирает оба штампа
     # ожидания (иначе мусорная пара попала бы в среднее); кнопки живых состояний его не рисуют
     allowed = {a["to"] for a in status_actions(cur["status"], cur["source"] == "note")}
@@ -824,7 +828,8 @@ async def _set_status(appt_id: int, to: str, by: str = "", hold: bool = False, w
     # код отказа, а не «не получилось»: «занято у медика» и «у пациента уже
     # есть запись на этот час» чинятся по-разному, и регистратуре нужно
     # знать, ЧТО именно занято (см. db.set_status)
-    code = await db.set_status(appt_id, to, rooms=eng.room_plan(cur["doctor_id"]),
+    day_end = datetime.combine(datetime.now(eng.TZ).date() + timedelta(days=1), datetime.min.time(), tzinfo=eng.TZ)
+    code = await db.set_status(appt_id, to, rooms=eng.room_plan(cur["doctor_id"]), day_end=day_end,
                                by=(None if to != "cancelled" else db.CANCEL_CLINIC if held
                                    else by or None if cur["source"] != "note" else None),
                                stamp=True, hold=held,
@@ -832,8 +837,8 @@ async def _set_status(appt_id: int, to: str, by: str = "", hold: bool = False, w
                                was={**(was or {}), "status": cur["status"]})
     if code == "same":
         return ""
-    if code == "stale":
-        return "appt_stale"
+    if code in said:
+        return said[code]
     if not code:
         # отмена живого визита освобождает его время; «не пришёл» — нет (место в прошлом)
         if to == "cancelled" and cur["status"] in db.ACTIVE_STATUSES and (cur["source"] != "note" or held):

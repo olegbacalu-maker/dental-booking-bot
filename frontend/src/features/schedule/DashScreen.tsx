@@ -41,7 +41,7 @@ import { useLastShown, useLingering, useOpening } from '../../utils/motion'
 import { fromOf, hhmm, sameSlot, type Drag, type Target } from './move'
 import { T as TRAY, TrayChip, TrayShelf, useTrayDock } from './TrayShelf'
 import { itemOf, keyOf, useTray, type TrayItem } from './tray'
-import { STALE } from './was'
+import { isStale } from './was'
 
 /** Панель дня (`/admin`) — единственный живой экран: о бронях второго места узнаёт сам (`useLive`), команды без состояния. */
 const T = {
@@ -454,7 +454,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
     const fail = (text: string, code?: string) => {
       setToast({ tone: 'err', text })
       if (key && (code === 'mv_gone' || code === 'mv_closed' || code === 'pick_gone')) tray.remove(key)
-      if (code === STALE) tray.again()
+      if (isStale(code)) tray.again()
     }
     const run = what.copy && item
       ? () => dash.add(d.date, { ...where, service: svc ?? item.sid, name: '', phone: '', nophone: false, birth: '',

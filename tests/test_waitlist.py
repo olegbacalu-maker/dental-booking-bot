@@ -853,6 +853,90 @@ def suite_move_atomic(res: Result) -> None:
                   ("ok_wl_move", "won", date.fromisoformat(_d(8))))
 
 
+_NESTED_CODE = """
+import asyncio, json, sqlite3, sys
+from datetime import datetime
+sys.path.insert(0, %r)
+from app import db
+from app import engine as eng
+from app.modules.schedule import routes
+
+
+class Outer:
+    # соединение, у которого транзакцию ведёт вызывающий: подтверждать её двери не вправе
+    def __init__(self, con):
+        self.con = con
+
+    async def commit(self):
+        pass
+
+    def __getattr__(self, name):
+        return getattr(self.con, name)
+
+
+async def main():
+    await db.init()
+    aid, two, slot, busy = %d, %d, datetime.fromisoformat(%r), datetime.fromisoformat(%r)
+    a = await db.earlier_appt(aid)
+    oid = await db.offer_add("d2", eng.DOCTORS["d2"], None, slot, 30, "cancel")
+    await db.set_appt_call(aid, "ok")
+    con = db._CONN
+    look = sqlite3.connect(%r)
+
+    def row():
+        return look.execute("SELECT starts_at, status, (SELECT COUNT(*) FROM appt_calls), (SELECT COUNT(*) FROM slot_invites), "
+                            "(SELECT COUNT(*) FROM activity) FROM appointments WHERE id = ?", (aid,)).fetchone()
+
+    before = row()
+    await con.execute("BEGIN IMMEDIATE")
+    db._CONN = Outer(con)
+    won = {"offer": oid, "invite": None, "how": "auto", "by": "x"}
+    at = slot.astimezone(eng.TZ)
+    codes = [await routes._move_appt(aid, at.date().isoformat(), at.strftime("%%H:%%M"), "d2", won=won)]
+    inside, alive = row(), con.in_transaction
+    codes.append(await routes._set_status(aid, "cancelled", by="clinica"))
+    db._CONN = con
+    await con.rollback()
+    after = row()
+
+    # место занято на уровне индекса: ни одной строки рядом с отказом
+    async def free(*a, **kw):
+        return ""
+
+    db.schedule._pick_room = free
+    codes.append(await db.move_appointment(two, "d2", eng.DOCTORS["d2"], busy, won=won))
+    left = look.execute("SELECT COUNT(*) FROM slot_invites").fetchone()[0]
+    print(json.dumps({"codes": codes, "inside": inside == before, "alive": alive, "after": after == before, "left": left}))
+    look.close()
+    await db.close()
+
+asyncio.run(main())
+"""
+
+
+def suite_move_nested(res: Result) -> None:
+    """Перенос и статус внутри чужой транзакции её не подтверждают; отказ базы не оставляет половины записанного."""
+    with Clock(T0) as clock, Server() as s:
+        c = Client(s.url).login()
+        aid = _book(c, _d(7), "10:00", "In Tranzactie", "069370011", earlier=True)
+        two = _book(c, _d(8), "10:00", "Loc Ocupat", "069370012")
+        _book(c, _d(2), "09:00", "Sta Deja", "069370013")
+        slot = datetime.combine(T0.date() + timedelta(days=1), T0.timetz()).replace(hour=14, minute=0)
+        busy = datetime.combine(date.fromisoformat(_d(2)), T0.timetz()).replace(hour=9, minute=0)
+        env = {**os.environ, "DATABASE_URL": f"sqlite:///{s.dir / 'dental.db'}", "CLINIC_CONFIG": str(s.clinic),
+               **clock.env()}
+        p = subprocess.run([str(PYTHON), "-c", _NESTED_CODE % (str(BOT), aid, two, slot.isoformat(), busy.isoformat(),
+                                                               str(s.dir / "dental.db"))], cwd=str(BOT),
+                           text=True, capture_output=True, env=env, encoding="utf-8", timeout=60)
+        if p.returncode:
+            raise AssertionError(p.stderr[-600:])
+        got = json.loads(p.stdout.strip().splitlines()[-1])
+        res.check("перенос и отмена прошли, занятый час — отказ", got["codes"], ["ok_move", "", "conflict"])
+        res.check("транзакция вызывающего открыта, снаружи её правок не видно", (got["alive"], got["inside"]), (True, True))
+        res.check("вызывающий откатил — не осталось ничего", got["after"], True)
+        res.check("отказ базы: «занял место» без переноса не записано", got["left"], 0)
+
+
 def _wave(d: pathlib.Path, oid: int) -> int:
     """Номер волны места в базе: он ложится после последней SMS волны, а облако видит SMS раньше."""
     return ts._rows(d, "SELECT wave FROM slot_offers WHERE id = ?", oid)[0]["wave"]

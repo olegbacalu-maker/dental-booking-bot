@@ -11,7 +11,7 @@ from .gcal import _gcal_erase_sql, gcal_erase, gcal_ids_with_phone, gcal_menu_re
 from .patients import ERASED_KEY
 from .plink import _plink_forget_sql, plink_codes_of, plink_forget
 from .schedule import CANCEL_CLINIC
-from .slots import _ACT_SQL
+from .slots import _ACT_SQL, _slot_lock
 from .waitlist import waitlist_forget
 
 
@@ -116,6 +116,12 @@ async def delete_patient_fully(pid: int) -> None:
 
 async def anonymize_patient(pid: int) -> None:
     """Обезличивание: стереть, КТО это, оставив, ЧТО лечили; дневник приёма — та запись, ради которой фиша хранится."""
+    # под замком: запись, начатая до стирания, легла бы после отмены его будущих визитов
+    async with _slot_lock():
+        await _anonymize(pid)
+
+
+async def _anonymize(pid: int) -> None:
     # события и заявки с его номером — первыми: следующий шаг стирает телефон
     await gcal_erase(await gcal_ids_with_phone(await _patient_phone(pid)))
     await cereri_forget(pid)

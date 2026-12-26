@@ -5,7 +5,7 @@ import json
 from datetime import datetime, timedelta, timezone
 
 from .. import db
-from .conn import _execute, _fetch, _fetchval, _iso, _script, _sql_text, _utcnow_iso, log
+from .conn import _execute, _fetch, _fetchval, _iso, _script, _utcnow_iso, log
 from .events import _actor_now, log_clinic_event, log_event
 from .slots import (
     _ACT_SQL, _book, _book_locked, _conflicts, _hold_refusal, _lane, _patient_busy,
@@ -135,7 +135,7 @@ async def admin_add(
             rooms=rooms, room=room, origin=origin, hold=hold,
         )
         pid = await patient_id_by_key(key)
-    if r in HOLD_REFUSALS:
+    if r in HOLD_REFUSALS or r == "pick_gone":
         return r
     # дату пишем и при отказе — пациент тот же; но не поверх чужой: на семейном номере визит ребёнка уходит
     # родителю, и его дату затёрла бы детская — принимает карточка без даты или с совпавшим именем
@@ -144,7 +144,7 @@ async def admin_add(
     if pid is not None:
         if birth_date and (same_person or not has_bd):
             await _execute(
-                "UPDATE patients SET birth_date = ?, birth_year = ? WHERE id = ?",
+                f"UPDATE patients SET birth_date = ?, birth_year = ? WHERE id = ? AND NOT {ERASED_SQL}",
                 birth_date, birth_year, pid)
         elif birth_year and len(ids) == 1:
             await set_birth_year(pid, birth_year)
@@ -160,7 +160,7 @@ async def add_visit_for_patient(
     duration_min: int = 60, duration_set: bool = False,
     rooms: dict | None = None, room: str | None = None, hold: int | None = None,
 ) -> int | str | None:
-    """Запись из фиши по id пациента: склейка по телефону увела бы визит двойнику или соседу по семейному номеру."""
+    """Запись по id пациента (`pick_gone` — фиша обезличена): склейка по телефону увела бы визит двойнику или соседу по семейному номеру."""
     r = await _book(pid, service, doctor, starts_at, "manual",
                     doctor_id, service_id, duration_min,
                     rooms=rooms, room=room, hold=hold)
@@ -597,13 +597,29 @@ async def set_comment(appt_id: int, text: str, was: str | None = None) -> str:
     return "" if not r else "erased" if r[0]["erased"] else "stale"
 
 
-def appt_changed(r, was: dict | None) -> bool:
-    """Визит уже не такой, каким его видели; сверяется только названное: `starts_at`, `doctor_id`, `status`."""
+# визит обезличенного пациента
+_OF_ERASED = f"EXISTS(SELECT 1 FROM patients WHERE patients.id = appointments.patient_id AND {ERASED_SQL})"
+
+# чем визит стал, пока его правили по старому экрану; вернули в «programată» — общее `stale`
+_CHANGED = {"cancelled": "cancelled", "waiting": "came", "arrived": "came", "done": "closed", "noshow": "closed"}
+# исход дня: визиту будущего дня его не ставят
+DAY_STATUSES = ("waiting", "arrived", "done", "noshow")
+
+
+def appt_changed(r, was: dict | None, to: str | None = None) -> str:
+    """Чем визит уже не такой, каким его видели: '', moved, cancelled, came, closed, stale; `to` — статус, который ставят."""
     was = was or {}
+    if was.get("status") and r["status"] != was["status"]:
+        return _CHANGED.get(r["status"], "stale")
+    # пришёл и закончил — правда при любом часе; отменяют и отмечают неявку именно тому часу и врачу
+    if to is not None and to not in ("cancelled", "noshow"):
+        return ""
     # экран знает минуту, а старт из файла или календаря бывает с секундами
     at, seen = r["starts_at"].replace(second=0, microsecond=0), was.get("starts_at")
-    return (seen is not None and at != seen.replace(second=0, microsecond=0)
-            or any((r[k] or "") != was[k] for k in ("doctor_id", "status") if was.get(k)))
+    if seen is not None and at != seen.replace(second=0, microsecond=0) or (
+            was.get("doctor_id") and r["doctor_id"] and r["doctor_id"] != was["doctor_id"]):
+        return "moved"
+    return ""
 
 
 async def move_appointment(appt_id: int, doctor_id: str, doctor: str,
@@ -612,30 +628,37 @@ async def move_appointment(appt_id: int, doctor_id: str, doctor: str,
                            room: str | None = None, keep_sms_skip: bool = False,
                            minutes: int | None = None, was: dict | None = None,
                            won: dict | None = None) -> str:
-    """Перенос; `was` — каким визит видели, `won` — место желающего: '' или conflict, dup, gone, closed, stale, same."""
+    """Перенос; `was` — каким визит видели, `won` — место желающего: '' или conflict, dup, gone, closed, erased, same, код `appt_changed`."""
     from ..core.visits import hold_place, is_hold
     # `when` — новый старт строкой в часах клиники, для летописи: db пояса не знает
     async with _slot_lock():
         rows = await _fetch(
-            """SELECT patient_id, duration_min, status, service, starts_at,
-                      doctor, doctor_id, room_id, earlier_at, source, rez_id
+            f"""SELECT patient_id, duration_min, status, service, starts_at,
+                      doctor, doctor_id, room_id, earlier_at, source, rez_id, {_OF_ERASED} AS erased
                FROM appointments WHERE id = ?""", appt_id)
         if not rows:
             return "gone"
         r = rows[0]
+        if r["erased"]:
+            return "erased"
+        changed = appt_changed(r, was)
         if r["status"] not in ACTIVE_STATUSES:
-            return "closed"
+            return changed if changed == "cancelled" else "closed"
         old = int(r["duration_min"] or 60)
         dur = minutes or old
         own = tuple((rooms or {}).get("own") or ())
-        if appt_changed(r, was):
-            there = (r["starts_at"] == starts_at and r["doctor_id"] == doctor_id and dur == old
-                     and (not room or _lane(r["room_id"], own) == room))
-            if there and won:
+        lane = _lane(r["room_id"], own)
+        # уже стоит, где просят: второй раз не пишем ни строки, даже если видели его иначе; без выбора
+        # кабинета перенос уводит из Control, и там это не «уже стоит»
+        if (r["starts_at"] == starts_at and r["doctor_id"] == doctor_id and dur == old
+                and (r["source"] == "note" or (lane == room if room else lane != CONTROL_LANE))):
+            if changed and won:
                 # визит уже на месте желающего: без отметки пациент о новом часе не узнал бы
                 await _script(invite_won_sql(won, appt_id, r["patient_id"], was["starts_at"]))
-            return "same" if there else "stale"
-        stay = _lane(r["room_id"], own) if r["doctor_id"] == doctor_id else None
+            return "same"
+        if changed:
+            return changed
+        stay = lane if r["doctor_id"] == doctor_id else None
         # из Control запись без явного выбора уходит в основную дорожку: перенос на
         # основную полосу (или окно без «Control») — это выбор основной
         if stay == CONTROL_LANE:
@@ -672,11 +695,11 @@ async def move_appointment(appt_id: int, doctor_id: str, doctor: str,
             sets.update(room_id=None, room="")
         elif rooms is not None:
             sets.update(room_id=lane or None, room=_room_label(rooms, lane))
-        cols = ", ".join(f"{k} = {_sql_text(v)}" for k, v in sets.items())
-        sql = [f"UPDATE appointments SET {cols} WHERE id = {int(appt_id)};"]
+        sql = [(f"UPDATE appointments SET {', '.join(f'{k} = ?' for k in sets)} WHERE id = ?", (*sets.values(), appt_id))]
+        asked = (await appt_calls([appt_id])).get(appt_id) if moved else None
         if moved:
             # отметка звонка — ответ про прежний час; за новый его ещё не спрашивали
-            sql.append(f"DELETE FROM appt_calls WHERE appointment_id = {int(appt_id)};")
+            sql.append(("DELETE FROM appt_calls WHERE appointment_id = ?", (appt_id,)))
         if won:
             # тем же шагом: рассылка между двумя увидела бы новый час без «места» и послала бы напоминание
             sql += invite_won_sql(won, appt_id, r["patient_id"], r["starts_at"])
@@ -689,6 +712,8 @@ async def move_appointment(appt_id: int, doctor_id: str, doctor: str,
         if r["patient_id"]:
             await log_event(r["patient_id"], "appt_move",
                             f"Vizită mutată: {when} · {doctor} — {r['service']}")
+            if asked and asked["result"] == "ok" and not won:
+                await log_event(r["patient_id"], "call", "Confirmarea nu mai e valabilă: vizita a fost mutată")
             if dur != old:
                 await log_event(r["patient_id"], "appt_duration",
                                 f"Durata schimbată: {old} › {dur} min — {r['service']}")
@@ -767,19 +792,29 @@ async def set_appt_duration(appt_id: int, minutes: int,
 
 async def set_status(appt_id: int, status: str,
                      rooms: dict | None = None, by: str | None = None, stamp: bool = False,
-                     hold: bool = False, was: dict | None = None) -> str:
-    """'' — получилось; conflict — занят врач, dup — пациент, stale — визит не такой, как в `was`, same — уже в этом статусе."""
+                     hold: bool = False, was: dict | None = None, day_end: datetime | None = None) -> str:
+    """'' — получилось; conflict — занят врач, dup — пациент, same — уже так, erased, future — не раньше `day_end`, код `appt_changed`."""
     from ..core.visits import hold_place, is_hold
     async with _slot_lock():
         rows = await _fetch(
-            """SELECT patient_id, doctor, doctor_id, starts_at, duration_min,
-                      status, room_id, source, rez_id
+            f"""SELECT patient_id, doctor, doctor_id, starts_at, duration_min,
+                      status, room_id, source, rez_id, {_OF_ERASED} AS erased
                FROM appointments WHERE id = ?""", appt_id)
         r = rows[0] if rows else None
+        if r and r["erased"]:
+            # исход прошлого визита правят, но будущий обезличенному не возвращают, а «кто отменил» — о человеке
+            if status in ACTIVE_STATUSES and r["starts_at"] > datetime.now(timezone.utc):
+                return "erased"
+            by = CANCEL_CLINIC if by else by
         if hold and r and r["source"] != "note":
             return "hold_taken"
-        if r and appt_changed(r, was):
-            return "same" if r["status"] == status else "stale"
+        if r and r["status"] == status:
+            return "same"
+        if r and (changed := appt_changed(r, was, status)):
+            return changed
+        # под замком: визит могли перенести на завтра, пока его отмечали
+        if r and day_end is not None and status in DAY_STATUSES and r["starts_at"] >= day_end:
+            return "future"
         if r and status in ACTIVE_STATUSES and r["status"] not in ACTIVE_STATUSES:
             # возврат в активный статус = та же пара проверок, что при новой
             # брони: uq-индексы ловят лишь совпадающие старты
@@ -912,14 +947,12 @@ async def change_doctor_rooms(doctor_id: str, was: tuple, ids: tuple, labels: di
         sql = []
         if ids and ids != was:
             keep = was[0] if was else ids[0]
-            sql.append(
-                f"UPDATE OR IGNORE appointments SET room_id = {_sql_text(keep)}, "
-                f"room = {_sql_text(labels.get(keep, ''))} WHERE doctor_id = {_sql_text(doctor_id)} "
-                "AND room_id IS NULL AND source != 'note';")
+            sql.append(("""UPDATE OR IGNORE appointments SET room_id = ?, room = ?
+                            WHERE doctor_id = ? AND room_id IS NULL AND source != 'note'""",
+                        (keep, labels.get(keep, ""), doctor_id)))
         for aid, target in plan["moves"]:
-            sql.append(
-                f"UPDATE appointments SET room_id = {_sql_text(target or None)}, "
-                f"room = {_sql_text(labels.get(target, '') if target else '')} WHERE id = {int(aid)};")
+            sql.append(("UPDATE appointments SET room_id = ?, room = ? WHERE id = ?",
+                        (target or None, labels.get(target, "") if target else "", aid)))
         if save():
             return {**plan, "code": "save_err"}
         if sql:

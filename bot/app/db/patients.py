@@ -288,7 +288,7 @@ async def set_birth_year(pid: int, year: int | None) -> None:
     """Синк года из birth_date: возраст в поиске/сетке считается по birth_year.
     None стирает год — так очищенная дата рождения забирает с собой и возраст."""
     await _execute(
-        "UPDATE patients SET birth_year = ? WHERE id = ?",
+        f"UPDATE patients SET birth_year = ? WHERE id = ? AND NOT {ERASED_SQL}",
         year, pid,
     )
 

@@ -14,7 +14,7 @@ from ...core.layout import msg_json, msg_view
 from ...core import cereri
 from ...core import lab as clab
 from ...core import license as lic
-from ...core.messages import busy_doctor_text, hold_busy_text, lab_move_text
+from ...core.messages import appt_future_text, busy_doctor_text, hold_busy_text, lab_move_text
 from ...core.visits import (_collect_cards, _parse_date, all_status_actions, hold_interval, mine, my_scope,
                             of_doctor, service_options, wa_late, wa_message)
 from . import cerere as pcerere
@@ -36,7 +36,8 @@ router = APIRouter()
 _OK = {"", "ok", "ok_note", "part_note", "ok_comment", "ok_past",
        "ok_past_done", "ok_other", "ok_svc", "ok_dur", "ok_room", "room_busy",
        "hold_freed", "hold_back", cereri.BOOKED, *MOVE_OK}
-_CONFLICT = {"conflict", "dup", "bad_off", "mv_gone", "mv_closed", "past", "bad_step", "comment_stale", "appt_stale", "pat_erased",
+_CONFLICT = {"conflict", "dup", "bad_off", "mv_gone", "mv_closed", "past", "bad_step", "comment_stale", "pat_erased",
+             "appt_stale", "appt_moved", "appt_cancelled", "appt_came", "appt_closed", "appt_future",
              "svc_closed", "svc_doc", "dur_closed", "room_closed", "pick_gone",
              "hold_taken", "hold_gone", "hold_lost",
              cereri.STALE_BOOK, cereri.GONE, cereri.VISIT,
@@ -80,9 +81,9 @@ def _screen(date_q: str) -> date:
 
 async def _done(code: str, d: date, doctor: str, field: str | None = None,
                 f: str = "", screen: str = "", text: str = ""):
-    """Ответ действия: отказ — кодом без данных, удача — свежим днём экрана в его отборе (`f`); `text` — слово удачи."""
+    """Ответ действия: отказ — кодом без данных, удача — свежим днём экрана в его отборе (`f`); `text` — слово вместо общего."""
     if code not in _OK:
-        return msg_json(False, code,
+        return msg_json(False, code, text=text,
                         field=_FIELD.get(code, "") if field is None else field,
                         status=409 if code in _CONFLICT else 422)
     if screen in _NO_STATE:
@@ -613,9 +614,11 @@ async def api_status(request: Request, appt_id: int,
     body = await api_body(request)
     if body is None:
         return msg_json(False, "bad", status=422)
-    return await _done(await _set_status(appt_id, _s(body, "to"), _s(body, "by"), body.get("hold") is True,
-                                         was=_was(body)),
-                       _screen(date_q), doctor, field="", f=f, screen=screen)
+    code = await _set_status(appt_id, _s(body, "to"), _s(body, "by"), body.get("hold") is True, was=_was(body))
+    text = ""
+    if code == "appt_future" and (a := await db.appointment_brief(appt_id)):
+        text = appt_future_text(f"{a['starts_at'].astimezone(eng.TZ):%d.%m.%Y}")
+    return await _done(code, _screen(date_q), doctor, field="", f=f, screen=screen, text=text)
 
 
 @router.post("/api/schedule/appointments/{appt_id}/move")

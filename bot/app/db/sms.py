@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from .conn import _execute, _fetch, _fetchval, _iso, _utcnow_iso
-from .patients import _patient_ids_by_digits, manual_key, patient_id_by_key
+from .patients import ERASED_SQL, _patient_ids_by_digits, manual_key, patient_id_by_key
 from .plink import _CANT_SQL
 
 
@@ -45,15 +45,19 @@ async def sms_known_idems(now: datetime, horizon: datetime) -> set:
     return {r["idem"] for r in rows}
 
 
+# пока SMS уходила, пациента могли обезличить: номер и текст вернулись бы после стирания
+_NOT_ERASED = f"NOT EXISTS(SELECT 1 FROM patients WHERE id = ? AND {ERASED_SQL})"
+
+
 async def sms_enqueue(appt_id: int, patient_id: int, kind: str, phone: str, text: str,
                       segments: int, idem: str, until_at: datetime) -> bool:
     """Поставить напоминание в очередь; повтор ключа — молча нет (второй проход цикла строку не удвоит)."""
     n = await _execute(
-        """INSERT OR IGNORE INTO sms_log(appt_id, patient_id, kind, phone, text, segments,
+        f"""INSERT OR IGNORE INTO sms_log(appt_id, patient_id, kind, phone, text, segments,
                                        idem, state, until_at, created_at, state_at)
-           VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE {_NOT_ERASED}""",
         appt_id, patient_id, kind, phone, text, segments, idem, SMS_QUEUED,
-        _iso(until_at), _utcnow_iso(), _utcnow_iso())
+        _iso(until_at), _utcnow_iso(), _utcnow_iso(), patient_id)
     return n > 0
 
 
@@ -118,13 +122,13 @@ async def sms_by_idem(idem: str) -> dict | None:
 
 async def sms_log_sent(patient_id: int, kind: str, phone: str, text: str, segments: int,
                        idem: str, cloud_id: int | None) -> int | None:
-    """SMS, ушедшая мимо очереди: строка сразу `sent`, без визита (колокольчик её не видит); повтор ключа — None."""
+    """SMS, ушедшая мимо очереди: строка сразу `sent`, без визита (колокольчик её не видит); повтор ключа и обезличенный — None."""
     now = _utcnow_iso()
     n = await _execute(
-        """INSERT OR IGNORE INTO sms_log(appt_id, patient_id, kind, phone, text, segments,
+        f"""INSERT OR IGNORE INTO sms_log(appt_id, patient_id, kind, phone, text, segments,
                                        idem, cloud_id, state, until_at, created_at, state_at)
-           VALUES(NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        patient_id, kind, phone, text, segments, idem, cloud_id, SMS_SENT, now, now, now)
+           SELECT NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE {_NOT_ERASED}""",
+        patient_id, kind, phone, text, segments, idem, cloud_id, SMS_SENT, now, now, now, patient_id)
     if n <= 0:
         return None
     rows = await _fetch("SELECT id FROM sms_log WHERE idem = ?", idem)

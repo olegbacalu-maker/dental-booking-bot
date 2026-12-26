@@ -267,7 +267,7 @@ describe('DoctorCardScreen', () => {
     /* Адрес чужой намеренно: менять состояние визита умеет одно место.
        `screen=med` просит НЕ присылать день журнала — у фиши своя модель. */
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/7/status?screen=med', { to: 'waiting', was: { date: '2026-09-17', time: '09:00', status: 'confirmed' } }))
+      '/schedule/appointments/7/status?screen=med', { to: 'waiting', was: { date: '2026-09-17', time: '09:00', doctor: 'd2', status: 'confirmed' } }))
     expect(await screen.findByText('în așteptare')).toBeTruthy()
     expect(get).toHaveBeenCalledTimes(2)
   })
@@ -284,7 +284,7 @@ describe('DoctorCardScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Anulează' }))
     fireEvent.click(await screen.findByRole('button', { name: 'A anulat pacientul' }))
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/7/status?screen=med', { to: 'cancelled', by: 'pacient', was: { date: '2026-09-17', time: '09:00', status: 'confirmed' } }))
+      '/schedule/appointments/7/status?screen=med', { to: 'cancelled', by: 'pacient', was: { date: '2026-09-17', time: '09:00', doctor: 'd2', status: 'confirmed' } }))
   })
 
   it('возврат закрытой записи спрашивают; отказ не шлёт ничего', async () => {

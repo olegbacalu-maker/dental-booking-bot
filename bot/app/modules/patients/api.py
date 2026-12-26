@@ -206,7 +206,7 @@ async def api_patient_new(request: Request):
 
 # 422 — отказ проверки, 409 — спор с состоянием; удаление чужого или выдуманного id — 404 без фиши, не тихий
 # успех: фиша едет только ответом на действие со строкой летописи, иначе её читали бы мимо журнала доступа
-_CONFLICT = {"pat_erased", "bad_pdel", "bad_pedit", "bad_off", "past", "dup", "conflict",
+_CONFLICT = {"pat_erased", "bad_pdel", "bad_pedit", "bad_off", "past", "dup", "conflict", "pick_gone",
              "bad_sign_plan", "bad_sign_anam", "tpl_changed"}
 _GONE = {"alert_gone", "plan_gone", "doc_gone", "pay_gone", "tpl_gone"}
 _OK = {"", "ok", "ok_card", "ok_stock_tc_auto", "ok_stock_tc_back", "ok_stock_tc_kept", "ok_stock_tc_pending", "ok_tel_dup", "ok_arh", "ok_unarh", "ok_anam", "ok_occl",

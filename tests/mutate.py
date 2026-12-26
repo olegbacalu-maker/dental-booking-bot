@@ -1415,6 +1415,27 @@ MUTATIONS = [
      "\n@router.post('/api/patients/{pid}/mut')\nasync def api_mut(request: Request, pid: int):\n    return await _owned(pid)\n"),
     ("обезличенной фише не дописывают", "app/modules/patients/api.py",
      ("async def _writable(pid: int):", "async def _writeable(pid: int):")),
+    # Импорт, Google и окно записи сводятся к одной двери базы; новая дверь заказа или склада без вопроса — та же дыра.
+    ("двери вне фиши спрашивают базу", "app/db/slots.py",
+     ('f"SELECT 1 FROM patients WHERE id = ? AND {ERASED_SQL}"', '"SELECT 1 FROM patients WHERE id = ? AND 0"')),
+    ("двери вне фиши спрашивают базу", "app/db/pimport.py", (" AND NOT {ERASED_SQL}", "")),
+    ("двери вне фиши спрашивают базу", "app/db/pimport.py",
+     "\nasync def _mut(pid, v):\n    await _execute('UPDATE patients SET notes = ? WHERE id = ?', v, pid)\n"),
+    ("двери вне фиши спрашивают базу", "app/core/lab.py",
+     "\nasync def _mut(pid, body):\n    await db.log_event(pid, 'lab', body['note'])\n"),
+    ("двери вне фиши спрашивают базу", "app/modules/schedule/gcal.py",
+     ('    if db.is_erased(await db.get_patient(a["patient_id"])):\n        return "gc_patient"\n', "")),
+    # Своя транзакция на соединении журнала подтвердила бы чужую, внутри которой зовут перенос.
+    ("внутри чужой транзакции", "app/db/conn.py", ('raw.execute("SAVEPOINT dp_script")', 'raw.execute("BEGIN IMMEDIATE")')),
+    ("внутри чужой транзакции", "app/db/schedule.py",
+     "\nasync def _mut(sql):\n    await db._CONN.executescript(sql)\n"),
+    ("двери вне фиши спрашивают базу", "app/db/patients.py",
+     ('birth_year = ? WHERE id = ? AND NOT {ERASED_SQL}"', 'birth_year = ? WHERE id = ?"')),
+    ("исход дня — не раньше дня визита", "app/modules/schedule/routes.py", ("day_end=day_end,", "")),
+    ("исход дня — не раньше дня визита", "app/db/schedule.py", ("status in DAY_STATUSES and", "status in ('done',) and")),
+    ("экраны журнала шлют «было»", "_frontend/features/schedule/chair.ts", ("{ to, was }", "{ to }")),
+    ("экраны журнала шлют «было»", "_frontend/features/schedule/dash.ts",
+     ("{ ...body, was })),", "{ ...body })),")),
 ]
 
 # Законные правки, формат MUTATIONS: правило обязано остаться зелёным — красное на ровном

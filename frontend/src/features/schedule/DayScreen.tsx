@@ -40,7 +40,7 @@ import type { Slot } from './slot'
 import { fromOf, hhmm, sameSlot, type Drag, type Target } from './move'
 import { T as TRAY, TrayChip, TrayShelf, useTrayDock } from './TrayShelf'
 import { itemOf, keyOf, useTray, type TrayItem } from './tray'
-import { STALE, type Was } from './was'
+import { isStale, type Was } from './was'
 
 /* День журнала «Programări»: общий день и день одного врача — один экран, та же канва, что у главной. Экран
    не живой: свежесть даёт переход по дате и ответ действия — каждый POST возвращает свежий день. */
@@ -209,7 +209,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
         const text = err.text || T.offline
         const code = 'code' in err.failure ? err.failure.code : ''
         /* отказ дня не несёт, а своего опроса у экрана нет: без перечитывания кнопка отказывала бы и дальше */
-        if (code === STALE) {
+        if (isStale(code)) {
           day.get(at, doctor, f0).then((r) => { if (r.data.date === shownDay.current && shownDoc.current === doctor) replace(r.data) }, () => { /* останется прежний день */ })
         }
         if (fail) fail(text, code,
@@ -344,9 +344,10 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   const foundNote = note === null ? null : canvasNote(m.canvas, note.id)
   const shownNote = foundNote ?? noteL.shown?.at ?? null
   const noteGone = note !== null && foundNote === null
-  const seen = (id: number): Was | undefined => {
+  const seen = (id: number): Was => {
     const v = m.cards[String(id)] ?? m.list.find((r) => r.id === id) ?? canvasNote(m.canvas, id)
-    return v ? { date: m.date, time: v.time, status: v.status } : undefined
+    const dk = canvasColOf(m.canvas, id)?.id
+    return { date: m.date, time: v?.time ?? '', ...(dk ? { doctor: dk } : {}), status: v?.status ?? '' }
   }
   const listNode = (
     <DayList model={m} busy={busy} onCard={setCard} onCardMenu={openMenu} onAll={() => go(m.date, '')}
@@ -418,7 +419,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
     const fail = (text: string, code?: string) => {
       setToast({ tone: 'err', text })
       if (key && (code === 'mv_gone' || code === 'mv_closed' || code === 'pick_gone')) tray.remove(key)
-      if (code === STALE) tray.again()
+      if (isStale(code)) tray.again()
     }
     const run = d.copy && item
       ? () => day.add(at, doctor, tile, { ...where, service: svc ?? item.sid, name: '', phone: '', nophone: false, birth: '',

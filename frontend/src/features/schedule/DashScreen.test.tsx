@@ -262,7 +262,7 @@ describe('панель дня — экран целиком', () => {
     await waitFor(() => expect(f.mock.calls.some((c) => String(c[0]).includes('/status'))).toBe(true))
     const call = f.mock.calls.find((c) => String(c[0]).includes('/status'))!
     expect(String(call[0])).toBe(`/api/schedule/appointments/1/status?screen=panel&date=${TODAY}`)
-    expect(bodyOf(call)).toEqual({ to: 'waiting', was: { date: TODAY, time: '09:00', status: 'confirmed' } })
+    expect(bodyOf(call)).toEqual({ to: 'waiting', was: { date: TODAY, time: '09:00', doctor: 'd2', status: 'confirmed' } })
     await waitFor(() => expect(String(f.mock.calls[f.mock.calls.length - 1]![0])).toContain('/schedule/live'))
   })
 
@@ -1082,7 +1082,7 @@ describe('диалог заметки стойки', () => {
     await waitFor(() => expect(f.mock.calls.some((c) => String(c[0]).includes('/status'))).toBe(true))
     const call = f.mock.calls.find((c) => String(c[0]).includes('/status'))!
     expect(String(call[0])).toBe(`/api/schedule/appointments/1/status?screen=panel&date=${TODAY}`)
-    expect(bodyOf(call)).toEqual({ to: 'waiting', was: { date: TODAY, time: '09:00', status: 'confirmed' } })
+    expect(bodyOf(call)).toEqual({ to: 'waiting', was: { date: TODAY, time: '09:00', doctor: 'd2', status: 'confirmed' } })
     await waitFor(() => expect(document.querySelector('.dp-cmenu')).toBeNull())
   })
 
@@ -1111,7 +1111,7 @@ describe('диалог заметки стойки', () => {
     fireEvent.click(cancelBtn())
     await waitFor(() => expect(f.mock.calls.some((c) => String(c[0]).includes('/status'))).toBe(true))
     expect(ask).toHaveBeenCalledTimes(2)
-    expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/status'))!)).toEqual({ to: 'cancelled', was: { date: TODAY, time: '09:00', status: 'confirmed' } })
+    expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/status'))!)).toEqual({ to: 'cancelled', was: { date: TODAY, time: '09:00', doctor: 'd2', status: 'confirmed' } })
     ask.mockRestore()
   })
 
@@ -1147,7 +1147,7 @@ describe('диалог заметки стойки', () => {
     await waitFor(() => expect(ask().open).toBe(true))
     fireEvent.click(screen.getByRole('button', { name: 'A anulat pacientul' }))
     await waitFor(() => expect(f.mock.calls.some((c) => String(c[0]).includes('/status'))).toBe(true))
-    expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/status'))!)).toEqual({ to: 'cancelled', by: 'pacient', was: { date: TODAY, time: '09:00', status: 'confirmed' } })
+    expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/status'))!)).toEqual({ to: 'cancelled', by: 'pacient', was: { date: TODAY, time: '09:00', doctor: 'd2', status: 'confirmed' } })
   })
 
   it('правая кнопка по строке повестки — то же меню; Esc закрывает без запроса', async () => {
@@ -1215,7 +1215,7 @@ describe('диалог заметки стойки', () => {
     const call = f.mock.calls.find((c) => String(c[0]).includes('/status'))!
     expect(String(call[0]))
       .toBe(`/api/schedule/appointments/7/status?screen=panel&date=${TODAY}`)
-    expect(bodyOf(call)).toEqual({ to: 'cancelled', was: { date: TODAY, time: '10:00', status: 'confirmed' } })
+    expect(bodyOf(call)).toEqual({ to: 'cancelled', was: { date: TODAY, time: '10:00', doctor: 'd2', status: 'confirmed' } })
     expect(ask).not.toHaveBeenCalled()
     expect(String(f.mock.calls[f.mock.calls.length - 1]![0])).toContain('/schedule/live')
     ask.mockRestore()
@@ -1945,7 +1945,7 @@ describe('окно визита: остаётся после «Finalizat», сл
     await waitFor(() => expect(inCard('A venit')).toBeTruthy())
     fireEvent.click(inCard('A venit'))
     await waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
-    expect(bodyOf(called(f, '/status')[0]!)).toEqual({ to: 'waiting', was: { date: TODAY, time: '09:00', status: 'confirmed' } })
+    expect(bodyOf(called(f, '/status')[0]!)).toEqual({ to: 'waiting', was: { date: TODAY, time: '09:00', doctor: 'd2', status: 'confirmed' } })
   })
 
   it('будущая запись с пациентом: чип «Copiază pentru WhatsApp» — текст спрошен при открытии окна, не каналом', async () => {
@@ -2149,12 +2149,12 @@ describe('лоток «De mutat» на главной', () => {
 })
 
 describe('seenOf: каким экран показывает визит', () => {
-  it('визит дня — с днём экрана, строка прошлых дней — со своим днём, незнакомый — ничего', () => {
+  it('визит дня — с днём экрана, строка прошлых дней — со своим днём, незнакомый — пустое «было», сервер его не сверяет', () => {
     const m = model()
     m.desk = { ...m.desk, unclosed: { n: 1, items: [{ id: 90, pid: 4, date: '12.09', iso: '2026-09-12', time: '11:15', name: 'X',
       phone: '', doctor: 'Dr. Ion', status: 'arrived', status_label: '' }] } }
-    expect(seenOf(m, 1)).toEqual({ date: TODAY, time: '09:00', status: 'confirmed' })
+    expect(seenOf(m, 1)).toEqual({ date: TODAY, time: '09:00', doctor: 'd2', status: 'confirmed' })
     expect(seenOf(m, 90)).toEqual({ date: '2026-09-12', time: '11:15', status: 'arrived' })
-    expect(seenOf(m, 12345)).toBeUndefined()
+    expect(seenOf(m, 12345)).toEqual({ date: TODAY, time: '', status: '' })
   })
 })

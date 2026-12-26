@@ -992,7 +992,7 @@ describe('карточка визита', () => {
       .toEqual(['/admin/patient/7/odontograma', '/admin/patient/7'])
     fireEvent.click(Array.from(menu.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Finalizat') as HTMLButtonElement)
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status?date=2026-09-23', { to: 'done', was: { date: '2026-09-23', time: '09:00', status: 'confirmed' } }))
+      '/schedule/appointments/1/status?date=2026-09-23', { to: 'done', was: { date: '2026-09-23', time: '09:00', doctor: 'd2', status: 'confirmed' } }))
     await waitFor(() => expect(document.querySelector('.dp-cmenu')).toBeNull())
   })
 
@@ -1059,7 +1059,7 @@ describe('карточка визита', () => {
       .find((b) => b.textContent?.trim() === 'Anulează') as HTMLButtonElement)
     fireEvent.click(await screen.findByRole('button', { name: 'A anulat clinica' }))
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status?date=2026-09-23', { to: 'cancelled', by: 'clinica', was: { date: '2026-09-23', time: '09:00', status: 'confirmed' } }))
+      '/schedule/appointments/1/status?date=2026-09-23', { to: 'cancelled', by: 'clinica', was: { date: '2026-09-23', time: '09:00', doctor: 'd2', status: 'confirmed' } }))
   })
 
   it('возврат закрытой записи спрашивает подтверждение', async () => {
@@ -1474,7 +1474,7 @@ describe('список дня', () => {
     await show()
     fireEvent.submit(list()[0]?.querySelector('form.act') as HTMLFormElement)
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status', { to: 'waiting', was: { date: '2026-09-23', time: '09:00', status: 'confirmed' } }))
+      '/schedule/appointments/1/status', { to: 'waiting', was: { date: '2026-09-23', time: '09:00', doctor: 'd2', status: 'confirmed' } }))
   })
 
   /* У визита — ОДНА кнопка, следующий шаг (первое действие матрицы сервера), остальное — в «⋯»,
@@ -1494,7 +1494,7 @@ describe('список дня', () => {
     fireEvent.click(Array.from(menu.querySelectorAll('button'))
       .find((b) => b.textContent?.trim() === 'Finalizat') as HTMLButtonElement)
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status', { to: 'done', was: { date: '2026-09-23', time: '09:00', status: 'confirmed' } }))
+      '/schedule/appointments/1/status', { to: 'done', was: { date: '2026-09-23', time: '09:00', doctor: 'd2', status: 'confirmed' } }))
   })
 
   it('у заметки «⋯» нет — её единственная кнопка и так на месте', async () => {
@@ -1691,7 +1691,7 @@ describe('адрес дня', () => {
     const { router } = await open('/admin/all?date=2026-09-23&f=bogus')
     fireEvent.submit(document.querySelector('table.list form.act') as HTMLFormElement)
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status?date=2026-09-23', { to: 'waiting', was: { date: '2026-09-23', time: '09:00', status: 'confirmed' } }))
+      '/schedule/appointments/1/status?date=2026-09-23', { to: 'waiting', was: { date: '2026-09-23', time: '09:00', doctor: 'd2', status: 'confirmed' } }))
     nav(PREV)
     await waitFor(() => expect(addr(router)).toBe('/admin/all?date=2026-09-22'))
   })
@@ -1702,7 +1702,7 @@ describe('адрес дня', () => {
     await show({ f: 'noshow' })
     fireEvent.submit(document.querySelector('table.list form.act') as HTMLFormElement)
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status?f=noshow', { to: 'waiting', was: { date: '2026-09-23', time: '09:00', status: 'confirmed' } }))
+      '/schedule/appointments/1/status?f=noshow', { to: 'waiting', was: { date: '2026-09-23', time: '09:00', doctor: 'd2', status: 'confirmed' } }))
   })
 
   /* Своя копия даты, засеянная первой загрузкой, слала бы действие в день,
@@ -1718,7 +1718,7 @@ describe('адрес дня', () => {
     expect(addr(router)).toBe('/admin/all?date=2026-09-22')
     fireEvent.submit(document.querySelector('table.list form.act') as HTMLFormElement)
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status?date=2026-09-22', { to: 'waiting', was: { date: '2026-09-22', time: '09:00', status: 'confirmed' } }))
+      '/schedule/appointments/1/status?date=2026-09-22', { to: 'waiting', was: { date: '2026-09-22', time: '09:00', doctor: 'd2', status: 'confirmed' } }))
   })
 
   it('пока новый день грузится, на экране прежний, а не загрузка', async () => {
@@ -1924,7 +1924,7 @@ describe('окно визита: остаётся после «Finalizat», сл
     await waitFor(() => expect(inCard('Finalizat')).toBeTruthy())
     fireEvent.click(inCard('Finalizat'))
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status?date=2026-09-23', { to: 'done', was: { date: '2026-09-23', time: '09:00', status: 'confirmed' } }))
+      '/schedule/appointments/1/status?date=2026-09-23', { to: 'done', was: { date: '2026-09-23', time: '09:00', doctor: 'd2', status: 'confirmed' } }))
     await waitFor(() => expect(document.querySelector('dialog .dp-card-done')?.textContent?.trim())
       .toBe('Vizită finalizată.'))
     expect(document.querySelector('dialog[open] .dlg-head span')?.textContent).toBe('09:00 — Ion Popa')
@@ -1955,7 +1955,7 @@ describe('окно визита: остаётся после «Finalizat», сл
     await waitFor(() => expect(inCard('A venit')).toBeTruthy())
     fireEvent.click(inCard('A venit'))
     await waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
-    expect(post).toHaveBeenCalledWith('/schedule/appointments/1/status?date=2026-09-23', { to: 'waiting', was: { date: '2026-09-23', time: '09:00', status: 'confirmed' } })
+    expect(post).toHaveBeenCalledWith('/schedule/appointments/1/status?date=2026-09-23', { to: 'waiting', was: { date: '2026-09-23', time: '09:00', doctor: 'd2', status: 'confirmed' } })
   })
 
   it('будущая запись с пациентом: чип «Copiază pentru WhatsApp» рядом с «Mută», текст спрошен при открытии', async () => {

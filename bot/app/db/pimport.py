@@ -5,7 +5,7 @@ from __future__ import annotations
 from .. import db
 from .conn import _execute, _fetch, _iso, _utcnow_iso
 from .events import _actor_now
-from .patients import PATIENT_FIELDS
+from .patients import ERASED_SQL, PATIENT_FIELDS
 
 # В записи об импорте нет данных пациентов: только счётчики и имя файла.
 IMPORT_DDL = """
@@ -173,7 +173,7 @@ async def fill_patient_blanks(pid: int, data: dict) -> list[str]:
         if not v or f not in PATIENT_FIELDS:
             continue
         n = await _execute(
-            f"UPDATE patients SET {f} = ? WHERE id = ? AND ({f} IS NULL OR {f} = '')",
+            f"UPDATE patients SET {f} = ? WHERE id = ? AND ({f} IS NULL OR {f} = '') AND NOT {ERASED_SQL}",
             v, pid)
         if n:
             done.append(f)
