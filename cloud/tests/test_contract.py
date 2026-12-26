@@ -813,6 +813,19 @@ def suite_app_cereri(res: Result) -> None:
     last = (m := re.search(r"KEEP = (\d+)", script)) and m.group(1)
     res.check("документы заявок: сколько заявок помнит телефон — KEEP страницы заявки",
               [k for k in ("Anexa 2", "политика") if f"ultimelor cereri trimise (cel mult {last})" not in d[k]], [])
+    mine = {"Anexa 2": _part(d["Anexa 2"], "Pe telefonul pacientului care folosește", "</li>"),
+            "политика § 5": _part(d["политика"], "Pe telefonul pacientului aplicația ține minte", "Pe telefonul conectat"),
+            "политика": _part(d["политика"], "Ce rămâne în telefon:", "</li>")}
+    said = ("Dacă aplicația are ecranul „Clinica mea”, pe telefon rămân și clinicile (una sau mai multe), iar la fiecare "
+            "cerere — ziua și partea zilei cerute; le vede oricine folosește același telefon.",
+            "cu butonul „Scoate clinica de pe telefon”; cererea rămâne la clinică.",
+            "Serverul nu primește prin acest ecran date noi despre")
+    res.check("документы заявок: «Clinica mea» — память телефона, общий телефон и кнопка одними словами",
+              [f"{k}: {w[:40]}" for k, t in mine.items() for w in said if w not in t], [])
+    res.ok("документы заявок: «Clinica mea» по-русски — то же",
+           all(w in cited["политика RU"] for w in ("Если в приложении есть экран «Моя клиника»", "день и время дня, которые вы просили",
+                                                   "любой, кто пользуется этим телефоном", "«Убрать клинику с телефона»",
+                                                   "Новых данных о вас сервер через этот экран не получает")))
     res.ok("документы заявок: ключ клиники в копию не едет — сказано и так и есть",
            "care nu intră în copiile de rezervă" in d["Anexa 2"]
            and "app-key" not in (ROOT / "bot" / "app" / "core" / "backup.py").read_text(encoding="utf-8"))
