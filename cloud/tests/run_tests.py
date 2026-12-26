@@ -298,6 +298,7 @@ SUITES = [
     ("Договор и сайт: страницы говорят то же, что сервер и письма", test_contract.suite),
     ("Документы: приложение кабинета, счётчики, копии сервера", test_contract.suite_app_base),
     ("Документы: карточка, QR и заявки — сроки из кода", test_contract.suite_app_cereri),
+    ("Документы: обязательные слова Закона 195/2024", test_contract.suite_app_law),
     ("Документы: бронь с телефона клиники — с оговоркой о версии", test_contract.suite_app_rezervari),
     ("Документы: ответ лаборатории — с оговоркой о версии", test_contract.suite_app_laborator),
     ("Документы: «Vizitele mele» — с оговоркой о версии", test_contract.suite_app_pagina),

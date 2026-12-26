@@ -1,6 +1,7 @@
 """Договор и сайт (docs/site/) говорят то же, что сервер и письма: числа и фразы — из кода сервера, не из теста."""
 import ast
 import re
+import sqlite3
 import sys
 from urllib.parse import urlsplit
 
@@ -8,7 +9,7 @@ from harness import CLOUD, ROOT, Result
 
 sys.path.insert(0, str(CLOUD))
 from app import (  # noqa: E402
-    auth, config, contracts, entry_text, license, mail, payments, plicuri, push, pwa, receipts, sms, sms_rule, tiers, trial, views)
+    auth, config, contracts, db, entry_text, license, mail, payments, plicuri, push, pwa, receipts, sms, sms_rule, tiers, trial, views)
 
 SITE = ROOT / "docs" / "site"
 
@@ -767,6 +768,54 @@ def suite_app_base(res: Result) -> None:
            "dacă licența unei componente dă drepturi mai largi, se aplică licența" in d["договор"])
 
 
+# ключ или поле в памяти телефона пациента → слова о нём по-румынски и по-русски
+KEPT_KEYS = {"dp-cereri": ("ultimelor cereri trimise", "у последних отправленных заявок"),
+             "dp-city": ("orașul", "город"), "dp-lang": ("limba alese", "язык"),
+             "dp-clinic": ("clinica al cărei cod QR a fost scanat", "клиника, чей QR-код отсканирован"),
+             "dp-dev": ("un număr aleatoriu al dispozitivului", "случайный номер устройства"),
+             "dp-scan-": ("până la închiderea filei — și faptul că scanarea a fost numărată",
+                          "до закрытия вкладки — и то, что сканирование сосчитано")}
+KEPT_FIELDS = {"c": ("și clinica, numărul aleatoriu", "— клиника, случайный номер"),
+               "id": ("numărul aleatoriu, momentul", "случайный номер, время"),
+               "at": ("momentul trimiterii", "время отправки"), "st": ("și starea ultimelor", "и состояние")}
+
+
+# открытое поле заявки на сервере → слова о нём по-румынски и по-русски
+SEEN = {"id": (r"numărul aleatoriu al cererii", r"случайный номер заявки"), "clinic_id": (r"\bclinica\b", r"клинику"),
+        "at": (r"primirii", r"время получения"), "taken_at": (r"preluării", r"передачи её программе"),
+        "answered_at": (r"schimbării stării", r"смены состояния"), "src": (r"de unde a(?:ți ajuns| venit)", r"откуда вы пришли"),
+        "dev": (r"un număr aleatoriu al dispozitivului", r"случайный номер устройства"),
+        "kid": (r"numărul cheii", r"номер ключа"), "st": (r"\bstarea (?:cererii|ei)\b", r"состояние заявки")}
+# шифровка, вид, версия и порядок строки; остальное заполняют только брони
+UNNAMED = {"enc", "ct", "kind", "v", "seq", "phone_id", "res", "a_enc", "a_ct"}
+SENT = {"clinica": "clinic_id", "dev": "dev", "id": "id", "src": "src", "...box": "kid",
+        "form": "marcajul tehnic al formularului, care nu se păstrează", "web": "поле-ловушка, у человека пустое"}
+
+
+def _columns(table: str) -> list:
+    """Столбцы таблицы сервера после всех шагов схемы."""
+    con = sqlite3.connect(":memory:")
+    for sql in (s for step in db.MIGRATIONS.values() for s in step if isinstance(s, str) and f"EXISTS {table}(" in s):
+        con.execute(sql)
+    got = [r[1] for r in con.execute(f"PRAGMA table_info({table})")]
+    con.close()
+    return got
+
+
+def _phone_keeps(scripts) -> tuple[list, list]:
+    """Ключи, которые скрипты пациента пишут в память телефона, и поля записи о заявке; неразобранное имя остаётся как есть."""
+    keys, fields = set(), set()
+    for text in scripts:
+        const = dict(re.findall(r'\b([A-Z][A-Z_]*) = "([^"]*)"', text))
+        for arg in re.findall(r"(?:\bput|\.setItem)\(\s*([^,]+?)\s*,", text):
+            if arg != "key":
+                keys.add(const.get(arg) or (m := re.match(r'"([^"]*)"', arg)) and m.group(1) or arg)
+        for body in re.findall(r"\{ (id: [^{}]*?at: [^{}]*?) \}", text):
+            fields |= set(re.findall(r"(?:^|, )(\w+)(?=:|,|$)", body))
+        fields |= set(re.findall(r"\b(?:rec|was|top|r)\.(\w+) = ", text))
+    return sorted(keys), sorted(fields)
+
+
 def suite_app_cereri(res: Result) -> None:
     """Карточка, QR и заявки: сроки и обещания документов — из кода сервера и программы."""
     d = _papers()
@@ -811,12 +860,68 @@ def suite_app_cereri(res: Result) -> None:
            "și când clinica nu primește cereri, programul întreabă dacă ele au fost pornite" in d["Anexa 2"])
     script = (CLOUD / "app" / "assets" / "app" / "cerere.js").read_text(encoding="utf-8")
     last = (m := re.search(r"KEEP = (\d+)", script)) and m.group(1)
-    res.check("документы заявок: сколько заявок помнит телефон — KEEP страницы заявки",
-              [k for k in ("Anexa 2", "политика") if f"ultimelor cereri trimise (cel mult {last})" not in d[k]], [])
+    mine = {"Anexa 2": _part(d["Anexa 2"], "Pe telefonul pacientului care folosește", "</li>"),
+            "политика § 5": _part(d["политика"], "Pe telefonul pacientului aplicația ține minte", "Pe telefonul conectat"),
+            "политика": _part(d["политика"], "Ce rămâne în telefon:", "</li>")}
+    said = ("Dacă aplicația are ecranul „Clinica mea”, pe telefon rămân și codul și denumirea clinicilor (una sau mai "
+            "multe), iar la fiecare cerere — ziua și partea zilei cerute; le vede oricine folosește același telefon.",
+            "cu butonul „Scoate clinica de pe telefon”; cererea rămâne la clinică.",
+            "Serverul nu primește prin acest ecran date noi despre")
+    res.check("документы заявок: «Clinica mea» — память телефона, общий телефон и кнопка одними словами",
+              [f"{k}: {w[:40]}" for k, t in mine.items() for w in said if w not in t], [])
+    res.ok("документы заявок: «Clinica mea» по-русски — то же",
+           all(w in cited["политика RU"] for w in ("Если в приложении есть экран «Моя клиника»", "код и название клиник", "день и время дня, которые вы просили",
+                                                   "любой, кто пользуется этим телефоном", "«Убрать клинику с телефона»",
+                                                   "Новых данных о вас сервер через этот экран не получает")))
+    mine["политика RU"] = cited["политика RU"]
+    res.check("документы заявок: сколько заявок помнит телефон — KEEP страницы заявки, в каждом месте",
+              [k for k, t in mine.items() if f"ultimelor cereri trimise (cel mult {last})" not in t
+               and f"у последних отправленных заявок (не больше {last})" not in t], [])
+    scripts = {f: (CLOUD / "app" / "assets" / "app" / f).read_text(encoding="utf-8") for f in ("cerere.js", "pacient.js")}
+    keys, fields = _phone_keeps(scripts.values())
+    res.check("документы заявок: ключи памяти телефона в скриптах — все описаны, лишних в списке нет", keys, sorted(KEPT_KEYS))
+    res.check("документы заявок: поля записи о заявке в телефоне — все описаны, лишних в списке нет", fields, sorted(KEPT_FIELDS))
+    words = [w for m in (KEPT_KEYS, KEPT_FIELDS) for w in m.values()]
+    res.check("документы заявок: что хранит телефон, названо в каждом документе",
+              [f"{k}: {w}" for k, t in mine.items() for ro, ru in words for w in [ru if "RU" in k else ro] if w not in t], [])
+    res.check("документы заявок: открытые поля заявки на сервере — все описаны, лишних в списке нет",
+              sorted(_columns("app_in")), sorted(UNNAMED | set(SEEN)))
+    res.check("документы заявок: о запрещённом устройстве сервер держит клинику, номер и срок",
+              _columns("app_blocks"), ["clinic_id", "dev", "until"])
+    sent = re.search(r"await post\(\{ (.*?) \}\)", scripts["cerere.js"]).group(1)
+    res.check("документы заявок: поля запроса с телефона — все описаны, лишних в списке нет",
+              sorted(p.split(":")[0].strip() for p in sent.split(",")), sorted(SENT))
+    sees = {"договор": _part(cited["договор"], "datele necriptate și", ")"),
+            "DPA": _part(_part(d["DPA"], "Datele cererilor de programare.", "</p>"), "Necriptate:", "; în jurnalul"),
+            "условия": _part(cited["условия"], "El vede ", ", iar în jurnalul"),
+            "декларация": _part(cited["декларация"], "el vede ", ", iar în jurnalul"),
+            "политика": _part(cited["политика"], "Ce vede serverul:", "Adresa IP"),
+            "политика RU": _part(cited["политика RU"], "Сервер видит", "; адрес IP"),
+            "Anexa 2": _part(_part(d["Anexa 2"], "trimiterea de către pacient</b>", "</tr>"), "Necriptate:", "30 de zile"),
+            "реестр": _part(cited["реестр"], "necriptate, pe server", "; în jurnalul"),
+            "информирование": _part(d["informare-pacienti"], "Serverul mai vede", "jurnalul tehnic")}
+    res.check("документы заявок: что видит сервер, названо в каждом документе",
+              [f"{k}: {f}" for k, t in sees.items() for f, w in SEEN.items() if not re.search(w["RU" in k], t)], [])
+    res.check("документы заявок: срок открытых полей — тот же, что у состояния, и назван в каждом документе",
+              [k for k, t in cited.items()
+               if not re.search(r"Starea cererii și datele ei necriptate|(?:datele\s+(?:necriptate|pe care le vede\s+serverul)|данные, которые видит сервер,) (?:și|и) (?:starea|состояние)", t)], [])
+    res.ok("документы заявок: Anexa 2 — отметка формы, ответ программы и вопрос телефона идут с номером заявки",
+           all(w in d["Anexa 2"] for w in (SENT["form"], "numărul aleatoriu și starea fiecărei cereri",
+                                           "numărul aleatoriu al cererii marcate", "telefonul o cere după numărul aleatoriu al cererii")))
     res.ok("документы заявок: ключ клиники в копию не едет — сказано и так и есть",
            "care nu intră în copiile de rezervă" in d["Anexa 2"]
            and "app-key" not in (ROOT / "bot" / "app" / "core" / "backup.py").read_text(encoding="utf-8"))
     s21 = _part(d["условия"], "<h2>21. ", "<h2>22. ")
+    shown = {"условия": s21, "политика": _part(d["политика"], "Fișa clinicii în catalog:", "</li>"),
+             "Anexa 2": _part(d["Anexa 2"], "fișa este publică: o vede oricine", "</td>")}
+    res.check("документы заявок: карточку показывает приложение, каталога на dentpilot.md нет",
+              [k for k, t in shown.items() if "aplicația DentPilot (cloud.dentpilot.md)" not in t or "pe dentpilot.md" in t], [])
+    pages = [" ".join((SITE / f).read_text(encoding="utf-8").split()) for f in ("descarca.html", "descarca-ru.html")]
+    res.ok("«Descarcă» RO и RU: заявки на сервере зашифрованы, срок plicuri.WAIT_FOR, что шлёт и забирает программа",
+           f"până le preia programul, cel mult {wait} zile. Serverul nu poate citi cererile stocate." in pages[0]
+           and "cheia publică a clinicii și starea cererilor și preia cererile criptate" in pages[0]
+           and f"не дольше {wait} дней. Сервер не может прочитать сохранённые заявки." in pages[1]
+           and "открытый ключ клиники и состояние заявок и забирает заявки" in pages[1])
     res.ok("документы заявок: каталог — проверка до показа, без отзывов и цен, место не продаётся",
            "verifică fișa înainte de prima afișare" in s21 and "locul în listă nu se cumpără" in s21
            and "nu conține recenzii, note sau prețuri" in s21 and "fără a identifica vizitatorii" in s21)
@@ -832,6 +937,68 @@ def suite_app_cereri(res: Result) -> None:
            '.replace("{cerere}", _T_CERERE[lang] if cereri.shown() else "")' in sheet)
     res.ok("документы заявок: политика не ссылается на новые разделы условий",
            not re.search(r"secțiun(?:ea|ile) 2[1-9]", d["политика"]))
+
+
+def suite_app_law(res: Result) -> None:
+    """Слова, без которых Закон 195/2024 договор с обработчиком (art. 28) и информирование (art. 13) не признаёт."""
+    d = _papers()
+    dpa = d["DPA"]
+    clause = {n: _part(dpa, f'<b class="n">{n}.</b>', "</p>") for n in ("3.4", "4.1", "4.2", "4.5", "4.7", "4.8")}
+    must = {"3.4": ["informează clinica imediat"],
+            "4.1": ["înainte de prelucrare, cu excepția", "clauzele 6.1 și 6.2", "în scris, la confidențialitate"],
+            "4.2": ["cerute de art. 32"], "4.5": ["art. 32–36", "evaluarea impactului și consultarea prealabilă"],
+            "4.7": ["audituri și inspecții", "auditor mandatat de ea"],
+            "4.8": ["să le șteargă de pe server", "înlocuite de altele mai noi"]}
+    res.check("документы, закон 195: DPA — обязательные слова art. 28 (3) в своих пунктах",
+              [f"{n}: {w}" for n, words in must.items() for w in words if w not in clause[n]], [])
+    res.ok("документы, закон 195: DPA — субобработчик по договору с теми же обязанностями, отвечает поставщик (art. 28 (4))",
+           "un contract scris de prelucrare a datelor, cu aceleași obligații" in (six := _part(dpa, '<b class="n">6.1.</b>', "</p>"))
+           and "rămâne pe deplin răspunzător" in six and "propriile condiții de protecție" not in dpa)
+    res.ok("документы, закон 195: DPA не обещает о хостинге больше, чем его договор — доступ и проверка",
+           "nu prelucrează conținutul" not in dpa and "nu folosește datele în scop propriu" in dpa
+           and "se face prin furnizor, în condițiile contractului lui cu fiecare" in six)
+    ro, ru = _part(d["политика"], 'id="cereri"', "</ul>"), _part(d["политика"], 'id="cereri-ru"', "</p>")
+    paper, reg = d["informare-pacienti"], d["registru-prelucrare"]
+    rights = ("acces", "rectificare", "ștergere", "restricționare", "opoziție", "portabilitate", "plângere")
+    rights_ru = ("доступ", "исправление", "удаление", "ограничение обработки", "возражение", "перенос данных", "жалоба")
+    seven = _part(paper, "<h2>7. Drepturile dvs.</h2>", 'class="sign"')
+    nine = _part(d["политика"], "<h2>9. Drepturile dvs.</h2>", "</p>")
+    res.check("документы, закон 195: права пациента названы все — политика RO и RU, § 9, информирование",
+              {"политика": [r for r in rights if r not in ro], "политика RU": [r for r in rights_ru if r not in ru],
+               "§ 9": [r for r in rights if r not in nine], "информирование": [r for r in rights if r not in seven]},
+              {"политика": [], "политика RU": [], "§ 9": [], "информирование": []})
+    res.ok("документы, закон 195: согласие на звонок можно отозвать, заявка не обязательна — RO, RU, информирование",
+           "îl puteți retrage oricând" in ro and "Nu sunteți obligat" in ro and "можно отозвать в любой момент" in ru
+           and "вы не обязаны" in ru and "retragerea acordului de a fi sunat" in seven and "nu este obligatorie" in seven)
+    res.ok("документы, закон 195: основание заявки и причины о здоровье — политика, информирование, реестр",
+           "la solicitarea dvs., înainte de încheierea contractului" in ro and "до заключения договора" in ru
+           and "îl stabilește clinica" in ro and "определяет клиника" in ru
+           and all(re.search(r'<span class="fill(?: long)?">[^«<]*art\. 9 alin\. \(2\) lit\. h\)', t) for t in (paper, reg)))
+    kept = "copii{} de rezervă până când sunt înlocuite de altele mai noi, iar cererile criptate rămân criptate și acolo"
+    res.check("документы, закон 195: стёртое живёт в копиях сервера — одними словами",
+              [k for k, t in (("политика", ro), ("информирование", paper), ("реестр", reg))
+               if kept.format("le ei") not in t] + ([] if "пока их не заменят более новые" in ru else ["политика RU"]), [])
+    res.ok("документы, закон 195: чьи данные, если заявку послал другой, и что видит сервер — информирование и реестр",
+           "avem aceste date de la acea persoană" in paper
+           and all("un număr aleatoriu al dispozitivului" in t for t in (paper, reg)))
+    moved = _part(_part(reg, "Cereri de programare din aplicația DentPilot</h2>", "</table>"), "Transfer în străinătate", "</tr>")
+    res.ok("документы, закон 195: реестр называет государство и откуда оно известно (art. 30 (1) e)",
+           "Uniunea Europeană; centru de date Contabo France SAS, Lauterbourg, Franța, conform Anexei 3" in moved
+           and "«" not in moved, moved)
+    res.check("документы, закон 195: город и страна сервера — только в реестре, «данные не покинут ЕС» не обещано",
+              [k for k, t in d.items() if (k != "registru-prelucrare" and re.search(r"Lauterbourg|Franța|Франци", t))
+               or re.search(r"nu (?:părăsesc|ies|vor ieși|pleacă)[^.]{0,40}Uniun|(?:numai|doar|exclusiv) în Uniunea", t)], [])
+    res.check("документы, закон 195: у Contabo GmbH названа страна фирмы — DPA, политика, информирование",
+              [k for k in ("DPA", "политика", "informare-pacienti")
+               if not re.search(r"Contabo GmbH(?:</b>)? \(Germania\)[^.]{0,60}centru de date din Uniunea Europeană", d[k])], [])
+    res.ok("документы, закон 195: реестр — статья и контакты оператора",
+           "conform art. 30 din Legea nr. 195/2024" in reg and "art. corespunzător" not in reg
+           and all(f'data-k="{f}"' in reg for f in ("name", "idno", "address", "phone")))
+    sheet = " ".join(re.sub(r'"\s*\n\s*"', "", (ROOT / "bot" / "app" / "modules" / "patients" / "acord.py")
+                            .read_text(encoding="utf-8")).split())
+    res.check("документы, закон 195: лист на стойке называет те же права на двух языках",
+              [w for w in ("<b>restricționare</b>", "<b>portabilitate</b>", "<b>ограничение обработки</b>",
+                           "<b>перенос данных</b>") if sheet.count(w) != 1], [])
 
 
 def suite_app_rezervari(res: Result) -> None:

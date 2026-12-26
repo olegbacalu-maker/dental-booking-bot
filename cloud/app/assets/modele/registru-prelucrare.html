@@ -86,9 +86,12 @@ câmpurile galbene o singură dată și actualizați-l când se schimbă ceva
 </div>
 
 <h1>Registrul activităților de prelucrare a datelor cu caracter personal</h1>
-<p class="sub">art. corespunzător din Legea nr. 195/2024 · Operator:
+<p class="sub">conform art. 30 din Legea nr. 195/2024 · Operator:
 <span class="fill" data-k="name">«denumirea clinicii»</span>, IDNO
-<span class="fill" data-k="idno">«IDNO»</span></p>
+<span class="fill" data-k="idno">«IDNO»</span>,
+<span class="fill" data-k="address">«adresa completă»</span>, telefon
+<span class="fill" data-k="phone">«telefon»</span>, e-mail
+<span class="fill">«e-mail»</span></p>
 
 <h2>Activitatea 1 — Evidența pacienților și a tratamentelor (DentPilot)</h2>
 <table>
@@ -230,21 +233,30 @@ Cereri de programare din aplicația DentPilot</h2>
     pacientul numit în ea</td></tr>
 <tr><th>Categorii de date</th><td>numele și prenumele, telefonul, ziua și partea
     zilei, motivul ales din listă (poate fi o dată despre sănătate), dacă a
-    mai fost la clinică, acordul de a fi sunat</td></tr>
+    mai fost la clinică, acordul de a fi sunat; necriptate, pe server —
+    numărul aleatoriu al cererii, clinica, momentele primirii, preluării și
+    schimbării stării, de unde a venit cererea, un număr aleatoriu al
+    dispozitivului, numărul cheii și starea cererii; în jurnalul tehnic al serverului — adresa IP</td></tr>
 <tr><th>Temei</th><td>demersuri la solicitarea persoanei, înainte de încheierea
-    contractului de servicii medicale; pentru motiv — <span
-    class="fill">«stabilit de clinică»</span></td></tr>
+    contractului de servicii medicale; pentru motivul care spune ceva despre
+    sănătate — <span class="fill">asistență stomatologică, sub obligația
+    secretului profesional (art. 9 alin. (2) lit. h) și alin. (3) din Legea nr.
+    195/2024)</span></td></tr>
 <tr><th>Destinatari (persoane împuternicite)</th><td>furnizorul programului
     DentPilot — cererea criptată, pe care serverul nu o poate citi (Acordul
     privind prelucrarea datelor — Anexa 3 la Contractul de licență); Contabo
     GmbH, care găzduiește serverul</td></tr>
-<tr><th>Transfer în străinătate</th><td>serverul furnizorului este găzduit
-    într-un centru de date din Uniunea Europeană</td></tr>
+<tr><th>Transfer în străinătate</th><td>serverul furnizorului este găzduit de
+    Contabo GmbH (Germania) în Uniunea Europeană; centru de date Contabo France
+    SAS, Lauterbourg, Franța, conform Anexei 3 la acordul furnizorului cu
+    Contabo din 26.12.2026</td></tr>
 <tr><th>Termen de păstrare</th><td>pe server — până când programul confirmă că
-    a preluat cererea, cel mult 14 zile; starea ei — 30 de zile după
+    a preluat cererea, cel mult 14 zile; datele necriptate și starea ei — 30 de zile după
     închidere, cel mult 90 de zile de la primire dacă rămâne deschisă; în
-    program — 30 de zile după închidere; datele trecute în fișă — ca la
-    Activitatea 1</td></tr>
+    program — cât este deschisă și 30 de zile după închidere; datele trecute în
+    fișă — ca la Activitatea 1; ce s-a șters din baza serverului rămâne în
+    copiile ei de rezervă până când sunt înlocuite de altele mai noi, iar
+    cererile criptate rămân criptate și acolo</td></tr>
 <tr><th>Măsuri de securitate</th><td>criptare în telefonul pacientului; cheia
     care deschide cererea — numai pe calculatorul clinicii</td></tr>
 </table>

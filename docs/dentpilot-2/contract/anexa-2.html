@@ -103,9 +103,17 @@ flux se schimbă.</p>
   nume de pacienți sau de servicii. Numele medicilor pleacă numai în orele
   ocupate pentru telefoanele clinicii, dacă versiunea instalată a programului
   o are, criptate: serverul nu poate citi datele stocate (punctul 3).</li>
-  <li>Pe telefonul pacientului care folosește aplicația rămân numai: clinica
-  și orașul alese, limba, numărul aleatoriu al dispozitivului și starea
-  ultimelor cereri trimise (cel mult 10), fără nume, telefon sau motiv.</li>
+  <li>Pe telefonul pacientului care folosește aplicația rămân numai: orașul și
+  limba alese, clinica al cărei cod QR a fost scanat, un număr aleatoriu al
+  dispozitivului și clinica, numărul aleatoriu, momentul trimiterii și starea
+  ultimelor cereri trimise (cel mult 10), fără nume, telefon sau motiv; până la
+  închiderea filei — și faptul că scanarea a fost numărată; dacă aplicația este
+  pusă pe ecranul telefonului — și pagina „Fără internet”. Dacă
+  aplicația are ecranul „Clinica mea”, pe telefon rămân și codul și denumirea
+  clinicilor (una sau mai multe), iar la fiecare cerere — ziua și partea zilei cerute; le vede
+  oricine folosește același telefon. Pacientul le scoate cu butonul „Scoate
+  clinica de pe telefon”; cererea rămâne la clinică. Serverul nu primește prin
+  acest ecran date noi despre pacient.</li>
   <li>Pe telefonul conectat pentru rezervări, dacă versiunea instalată a
   programului o are: cheia lui, pe care browserul nu o poate exporta, lista
   rezervărilor făcute de pe el și ultima copie a orelor ocupate, cel mult 3
@@ -454,12 +462,12 @@ cea a serverului furnizorului.</p>
   și partea zilei, motivul ales din listă, dacă a mai fost la clinică, acordul de a fi sunat, limba și momentul trimiterii; dacă versiunea
   instalată a programului o are și pacientul păstrează vizitele pe telefon —
   și numărul aleatoriu al telefonului, pentru pagina „Vizitele mele”.
-  Necriptate: clinica, de unde a
-  venit cererea (catalog, cod QR, site), un număr aleatoriu al dispozitivului
-  și numărul cheii. Pagina nu folosește cookie-uri</td>
+  Necriptate: numărul aleatoriu al cererii, clinica, de unde a
+  venit cererea (catalog, cod QR, site), un număr aleatoriu al dispozitivului,
+  numărul cheii și marcajul tehnic al formularului, care nu se păstrează. Pagina nu folosește cookie-uri</td>
   <td>cererea criptată, pe care serverul nu o poate citi — până când programul
-  confirmă că a preluat-o, cel mult 14 zile; datele necriptate, momentul
-  primirii și starea cererii — 30 de zile după închidere, iar ale unei cereri
+  confirmă că a preluat-o, cel mult 14 zile; datele necriptate, momentele
+  primirii, preluării și schimbării stării și starea cererii — 30 de zile după închidere, iar ale unei cereri
   rămase deschise — cel mult 90 de zile de la primire; în jurnalul tehnic al
   serverului — adresa IP; pentru limitarea abuzurilor, adresa IP se ține și în
   memoria serverului, de regulă cel mult o oră, fără a fi scrisă în baza de
@@ -474,10 +482,12 @@ cea a serverului furnizorului.</p>
   și când clinica nu primește cereri, programul întreabă dacă ele au fost
   pornite</td>
   <td>la întrebare — identitatea tehnică și numărul cheii, dacă există; după
-  preluare — starea fiecărei cereri (primită, programată, închisă, nu poate fi
-  citită); la „Cerere falsă” — cererea marcată; identitatea tehnică. Ora
+  preluare — numărul aleatoriu și starea fiecărei cereri (primită, programată,
+  închisă, nu poate fi citită); la „Cerere falsă” — numărul aleatoriu al
+  cererii marcate; identitatea tehnică. Ora
   stabilită, numele și telefonul nu pleacă</td>
-  <td>starea, pe care pacientul o vede în telefonul lui; la confirmarea
+  <td>starea, pe care pacientul o vede în telefonul lui (telefonul o cere după
+  numărul aleatoriu al cererii); la confirmarea
   preluării cererea criptată se șterge. La „Cerere falsă” — numărul aleatoriu
   al dispozitivului, 90 de zile: de pe el clinica nu mai primește cereri</td>
   <td>nimeni</td>
@@ -492,7 +502,8 @@ cea a serverului furnizorului.</p>
   QR și, pe luni, numărul de scanări ale codului și de cereri venite prin el;
   vizitatorii nu se identifică, iar adresa IP apare numai în jurnalul
   tehnic</td>
-  <td>fișa este publică: o vede oricine, în aplicație și pe dentpilot.md;
+  <td>fișa este publică: o vede oricine, în aplicația DentPilot
+  (cloud.dentpilot.md);
   Google Maps — numai dacă vizitatorul apasă „Cum ajung”</td>
 </tr>
 <tr>
