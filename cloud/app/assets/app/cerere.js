@@ -3,7 +3,7 @@
 const $ = (id) => document.getElementById(id);
 const all = (sel, root = document) => [...root.querySelectorAll(sel)];
 const data = document.body.dataset;
-const LIST = "dp-cereri", DEV = "dp-dev", KEEP = 10, DAY = 86400000, WAIT_MS = 20000, POLL_MS = 30000;
+const LIST = "dp-cereri", DEV = "dp-dev", KEEP = 10, DAY = 86400000, WAIT_MS = 20000, ASK_MS = 8000, POLL_MS = 30000;
 // отказы, до которых сервер сверил номер заявки: такой у него нет
 const UNKNOWN_ID = ["cereri_off", "blocked", "one_a_day", "day_limit"];
 const LIVE = ["wait", "open"], SHUT = ["booked", "closed", "unread", "expired", "gone"];
@@ -19,7 +19,8 @@ function list() {
     return Array.isArray(got) ? got.filter((r) => r && typeof r.id === "string" && typeof r.c === "string") : [];
   } catch { return []; }
 }
-const last = () => list().filter((r) => r.c === data.clinica).pop() || null;
+const mine = () => list().filter((r) => r.c === data.clinica);
+const last = () => mine().pop() || null;
 function save(rec) { put(LIST, JSON.stringify([...list().filter((r) => r.id !== rec.id), rec].slice(-KEEP))); }
 const drop = (id) => put(LIST, JSON.stringify(list().filter((r) => r.id !== id)));
 
@@ -44,20 +45,33 @@ function show(rec, filled) {
 
 /** Состояние с сервера: "" — ответа нет, показанное остаётся. */
 async function stateOf(id) {
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), ASK_MS);
   try {
-    const r = await fetch("/app/api/cerere/" + id, { cache: "no-store" });
+    const r = await fetch("/app/api/cerere/" + id, { cache: "no-store", signal: stop.signal });
     const got = await r.json();
     return r.ok && [...LIVE, ...SHUT].includes(got.st) ? got.st : r.status === 404 && got.code === "gone" ? "gone" : "";
-  } catch { return ""; }
+  } catch { return ""; } finally { clearTimeout(t); }
 }
 
+/** Закрытую клиника может открыть снова: о ней спрашивают при открытии страницы и возвращении, о живой — ещё и по часам. */
 async function ask() {
   const rec = last();
-  if (busy || !rec || !LIVE.includes(rec.st)) return;
+  if (busy || !rec || $("stare").hidden) return;
   if (document.visibilityState === "hidden") return;        // на экран вернут — спросит visibilitychange
-  const st = await stateOf(rec.id);
-  if (st) { rec.st = st; save(rec); }
-  if (!busy && !$("stare").hidden && last()?.id === rec.id) show(rec);
+  const still = () => !busy && last()?.id === rec.id;       // пока ждали ответа, могла уйти новая заявка
+  const st = rec.st === "gone" ? "" : await stateOf(rec.id);
+  if (!still()) return;
+  // сервер стёр закрытую по сроку: чем она кончилась, телефон знает точнее
+  if (st && (st !== "gone" || LIVE.includes(rec.st))) { rec.st = st; save(rec); }
+  let top = rec;
+  if (SHUT.includes(rec.st)) {
+    for (const r of mine().filter((r) => r.id !== rec.id && Date.now() - r.at < DAY)) {
+      const was = await stateOf(r.id);
+      if (!still()) return;
+      if ([...LIVE, "booked"].includes(was)) { top = r; r.st = was; save(r); break; }
+    }
+  }
+  if (!$("stare").hidden) show(top, top === rec ? undefined : false);
 }
 
 // ---------- форма ----------
@@ -217,7 +231,13 @@ async function start() {
   $("fara").hidden = true;
   if (!rec) form();
   partsOf();
-  $("noua").addEventListener("click", () => { form(); window.scrollTo(0, 0); });
+  $("noua").addEventListener("click", async () => {
+    $("noua").disabled = true;
+    await ask();                // клиника могла открыть прежнюю снова: тогда новую сервер не примет
+    $("noua").disabled = false;
+    if (!$("noua").hidden) form();
+    window.scrollTo(0, 0);
+  });
   $("forma").addEventListener("submit", submit);
   $("forma").addEventListener("change", (e) => {
     if (e.target.name === "zi") partsOf();

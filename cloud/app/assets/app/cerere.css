@@ -6,6 +6,9 @@
 .late{animation:late 0s 3s both}
 @keyframes late{from{visibility:hidden}to{visibility:visible}}
 #fara p{margin-bottom:14px}
+.beta{display:inline-block;vertical-align:middle;padding:2px 9px;border-radius:999px;background:var(--brand-soft);color:var(--brand);
+ font-size:12.5px;font-weight:700;line-height:1.4;letter-spacing:0}
+.proba{margin:-6px 0 0;font-size:14px;color:var(--text3)}
 
 .fs{border:0;margin:20px 0 0;padding:0;min-width:0}
 .fh{display:block;padding:0;font-size:15.5px;font-weight:700;margin:20px 2px 8px}

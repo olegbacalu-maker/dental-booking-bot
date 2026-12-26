@@ -327,6 +327,13 @@ def suite_unblock(res: Result) -> None:
         res.check("сняли и вторую — запрета нет", held(con), 0)
     _fresh()
     with _mem() as con, _on():
+        code = _ready(con)
+        _send(con, _body(code, 1))
+        seen = [(_answer(con, 1, st)["done"], _st(con, 1, NOW))[1] for st in ("closed", "open")]
+        res.check("обычный отказ, потом открыли снова: телефон это узнаёт, вторую за сутки сервер не берёт",
+                  (seen, _send(con, _body(code, 2))[1]), (["closed", "open"], "one_a_day"))
+    _fresh()
+    with _mem() as con, _on():
         codes = _ready(con), _ready(con, "c2")
         for n, (cid, c) in enumerate(zip(("c1", "c2"), codes, strict=True), 1):
             _send(con, _body(c, n))
@@ -717,7 +724,8 @@ class El {
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
   focus() { focused = this.id || this.name || this.tag; } scrollIntoView() {}
 }
-let focused = "", n = 0;
+let focused = "", n = 0, polls = 0;
+const later = globalThis.setTimeout; globalThis.setTimeout = (f, ms) => { if (ms === 30000) polls++; return later(f, ms); };
 const wait = () => new Promise((r) => setTimeout(r, 25));
 const tick = async (ok) => { for (let i = 0; i < 80 && !ok(); i++) await wait(); };
 async function open(o) {
@@ -734,6 +742,7 @@ async function open(o) {
   set("fetch", async (url, q) => {
     calls.push({url, body: q && q.body ? JSON.parse(q.body) : null});
     const a = replies.shift() || {drop: true};
+    if (a.hold) await a.hold;
     if (a.drop) throw new TypeError("network");
     return {ok: (a.status || 200) < 400, status: a.status || 200, json: async () => a.json};
   });
@@ -774,12 +783,33 @@ p.ev.visibilitychange(); await tick(() => p.state() === "open"); out.asked = [p.
 const mem = {...p.mem};
 p = await open({mem: {...mem}, replies: [{json: {ok: true, st: "booked"}}]}); await tick(() => p.state() === "booked");
 out.back = {state: p.state(), form: form(p), now: p.root.querySelectorAll("#stare [data-now]").some(p.seen), again: p.seen(p.$("noua")), st: list(p)[0].st};
-p = await open({mem: {...p.mem}}); await wait(); out.final = p.calls.length;
+const st = (st) => ({json: {ok: true, st}}), had = (...all) => ({"dp-cereri": JSON.stringify(all.map(([id, st, ago]) => ({id, c: "ABCDEF", st, at: Date.now() - (ago || 0)})))});
+const view = (p) => [p.state(), form(p), p.seen(p.$("noua"))], back = async (p, ok) => { p.ev.visibilitychange(); await tick(ok); await wait(); };
+out.reopen = {};
+for (const was of ["closed", "booked", "unread", "expired"]) { p = await open({mem: had([sent.id, was]), replies: [st("open")]}); await tick(() => p.state() === "open");
+  out.reopen[was] = [...view(p), p.seen(p.root.querySelector(".done")), list(p)[0].st, p.calls.length]; }
+polls = 0; p = await open({mem: had([sent.id, "closed"]), replies: [st("closed"), st("closed"), st("open")]}); await wait();
+await back(p, () => p.calls.length === 2); out.quiet = [p.calls.length, polls, ...view(p)];
+await back(p, () => p.state() === "open"); out.back2 = [p.calls.length, polls, ...view(p)];
+out.kept = [];
+for (const was of ["closed", "booked"]) { p = await open({mem: had([sent.id, was]), replies: [no("gone", 404)]}); await wait(); out.kept.push(p.state(), list(p)[0].st); }
+p = await open({mem: had([sent.id, "gone"])}); await wait(); out.final = p.calls.length;
+out.click = {};
+for (const [k, a] of [["open", st("open")], ["closed", st("closed")], ["drop", {drop: true}]]) { p = await open({mem: had([sent.id, "closed"]), replies: [st("closed"), a]}); await wait();
+  await p.$("noua").on.click[0]({}); out.click[k] = [p.state(), form(p), p.$("noua").disabled]; }
+p = await open({mem: had(["A".repeat(22), "closed", 7200000], ["B".repeat(22), "closed", 3600000]), replies: [st("closed"), st("open")]}); await tick(() => p.state() === "open");
+out.older = [...view(p), list(p).at(-1).id[0], p.calls.length];
+p = await open({mem: had(["A".repeat(22), "closed", 90000000], ["B".repeat(22), "closed"]), replies: [st("closed")]}); await wait(); out.old_day = p.calls.length;
+let free; const hold = new Promise((r) => { free = r; });
+p = await open({mem: had([sent.id, "closed"]), replies: [st("closed"), {hold, ...st("open")}, st("closed"), ok]}); await wait();
+p.ev.visibilitychange(); await p.$("noua").on.click[0]({}); p.fill(); got = await p.send(); free(); await wait(); await wait();
+out.race = [p.state(), list(p).at(-1).id === got[0].body.id, list(p).length];
+out.proba = [["form", {}], ["wait", {mem: had([sent.id, "wait"]), replies: [st("wait")]}]];
+for (const row of out.proba) { p = await open(row[1]); await wait(); row[1] = [p.root.querySelectorAll(".beta").filter(p.seen).length, p.root.querySelectorAll(".proba").filter(p.seen).length, p.root.querySelectorAll(".silent").filter(p.seen).length]; }
 out.noua = {};
 for (const [st, ago] of [["booked", 0], ["booked", 90000000], ["closed", 0], ["unread", 0], ["open", 0]]) {
   p = await open({mem: {"dp-cereri": JSON.stringify([{id: sent.id, c: "ABCDEF", st, at: Date.now() - ago}])}, replies: [{json: {ok: true, st}}]});
   out.noua[st + (ago ? "+1" : "")] = p.seen(p.$("noua")); }
-p.$("noua").on.click[0]({}); out.renew = form(p);
 p = await open({mem: {...mem}, replies: [no("gone", 404)]}); await tick(() => p.state() === "gone"); out.gone = p.state();
 p = await open({mem: {...mem}, page: "off", replies: [{json: {ok: true, st: "open"}}]}); await wait(); out.off = {state: p.state(), noua: !!p.$("noua")};
 p = await open({replies: [{drop: true}, ok]}); p.fill(); const one = (await p.send())[0]; out.unsure = {word: p.word(), form: form(p), st: list(p)[0].st, name: p.$("nume").value};
@@ -868,8 +898,18 @@ def suite_script(res: Result) -> None:
               {"booked": False, "booked+1": True, "closed": True, "unread": True, "open": False})
     res.check("ответ потерян: номер переживает отказы без сверки, слова не врут; сверенный отказ его забывает", out["lost"],
               ["unsure", "unsure", "slow_down", True, "wait", 1, "one_a_day", 0])
-    res.check("после итога сервер больше не спрашивают", out["final"], 0)
-    res.check("«новая заявка» открывает форму", out["renew"], True)
+    res.check("клиника открыла снова — при открытии страницы заявка опять отправлена, новой не предлагают", out["reopen"],
+              {k: ["open", False, False, True, "open", 1] for k in ("closed", "booked", "unread", "expired")})
+    res.check("закрытую спрашивают раз при открытии и раз при возвращении, по часам — нет", out["quiet"], [2, 0, "closed", False, True])
+    res.check("вернулся на страницу, а клиника открыла снова — видно, дальше как живая", out["back2"], [3, 1, "open", False, False])
+    res.check("сервер стёр закрытую по сроку — итог на телефоне прежний", out["kept"], ["closed", "closed", "booked", "booked"])
+    res.check("о стёртой сервер больше не спрашивают", out["final"], 0)
+    res.check("«новая заявка» сперва сверяется: открыта снова — её состояние, иначе форма", out["click"],
+              {"open": ["open", False, False], "closed": ["", True, False], "drop": ["", True, False]})
+    res.check("снова открыли прежнюю из двух за сутки — показана она", out["older"], ["open", False, False, "A", 2])
+    res.check("заявку старше суток не спрашивают", out["old_day"], 1)
+    res.check("ответ о прежней опоздал — новая заявка остаётся на экране и в памяти", out["race"], ["wait", True, 2])
+    res.check("«Beta» и слова о пробе — у формы; рядом с «Nu v-a sunat» их нет", out["proba"], [["form", [1, 1, 0]], ["wait", [0, 0, 1]]])
     res.check("на сервере стёрта — так и сказано", out["gone"], "gone")
     res.check("клиника заявки выключила — состояние прежней видно, новой кнопки нет", out["off"], {"state": "open", "noua": False})
     res.check("связь оборвалась: «неизвестно», поля целы, номер запомнен", out["unsure"],

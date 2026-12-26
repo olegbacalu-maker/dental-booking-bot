@@ -22,6 +22,8 @@ T = {
     "title": ("Cere o programare", "Заявка на приём"),
     "lead": ("Alegeți ziua și partea zilei. Ora exactă o stabilește clinica la telefon.",
              "Выберите день и время дня. Точное время клиника назначит по телефону."),
+    "proba": ("Funcție nouă, în perioada de probă. Dacă nu vă sună nimeni, sunați la clinică.",
+              "Новая функция, на пробном периоде. Если вам не позвонили, позвоните в клинику."),
     "zi": ("Ziua", "День"),
     "shut": ("{zi} — închis", "{zi} — закрыто"),
     "parte": ("Partea zilei", "Время дня"),
@@ -199,7 +201,8 @@ def _form(crd: dict, now: datetime) -> str:
     privacy = (f"<a href='{esc(config.SITE_URL.rstrip('/'))}/privacy.html#cereri' target='_blank' rel='noopener'>"
                f"{_say('privacy')}</a>")
     refusals = "".join(f"<span data-cod='{k}' hidden>{both(esc(ro), esc(ru))}</span>" for k, (ro, ru) in REFUSALS.items())
-    return (f"<form id='forma' novalidate hidden><h1>{_say('title')}</h1><p class='lead'>{_say('lead')}</p>"
+    return (f"<form id='forma' novalidate hidden><h1>{_say('title')} <span class='beta'>Beta</span></h1><p class='lead'>{_say('lead')}</p>"
+            f"<p class='proba'>{_say('proba')}</p>"
             + _set("zi", "days", tiles, side) + _set("parte", "part", parts) + _set("motiv", "pills", why)
             + _set("fost", "yn", fost, err=False)
             + f"<label class='fh' for='nume'>{_say('nume')}</label><input class='inp' id='nume' name='nume' type='text' "
