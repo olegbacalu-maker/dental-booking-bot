@@ -830,6 +830,16 @@ def suite_app_cereri(res: Result) -> None:
            "care nu intră în copiile de rezervă" in d["Anexa 2"]
            and "app-key" not in (ROOT / "bot" / "app" / "core" / "backup.py").read_text(encoding="utf-8"))
     s21 = _part(d["условия"], "<h2>21. ", "<h2>22. ")
+    shown = {"условия": s21, "политика": _part(d["политика"], "Fișa clinicii în catalog:", "</li>"),
+             "Anexa 2": _part(d["Anexa 2"], "fișa este publică: o vede oricine", "</td>")}
+    res.check("документы заявок: карточку показывает приложение, каталога на dentpilot.md нет",
+              [k for k, t in shown.items() if "aplicația DentPilot (cloud.dentpilot.md)" not in t or "pe dentpilot.md" in t], [])
+    pages = [" ".join((SITE / f).read_text(encoding="utf-8").split()) for f in ("descarca.html", "descarca-ru.html")]
+    res.ok("«Descarcă» RO и RU: заявки на сервере зашифрованы, срок plicuri.WAIT_FOR, что шлёт и забирает программа",
+           f"până le preia programul, cel mult {wait} zile. Serverul nu poate citi cererile stocate." in pages[0]
+           and "cheia publică a clinicii și starea cererilor și preia cererile criptate" in pages[0]
+           and f"не дольше {wait} дней. Сервер не может прочитать сохранённые заявки." in pages[1]
+           and "открытый ключ клиники и состояние заявок и забирает заявки" in pages[1])
     res.ok("документы заявок: каталог — проверка до показа, без отзывов и цен, место не продаётся",
            "verifică fișa înainte de prima afișare" in s21 and "locul în listă nu se cumpără" in s21
            and "nu conține recenzii, note sau prețuri" in s21 and "fără a identifica vizitatorii" in s21)
