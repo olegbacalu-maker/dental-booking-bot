@@ -127,7 +127,7 @@ def _save(**new) -> dict:
     return d
 
 
-def _new_root(kid: str, old: dict | None) -> None:
+def _new_root(kid: str, old: dict | None, tot: bool) -> None:
     """Новый корень: все ключи и номера карточек другие. Счётчик, поколения и списки прежнего файла не теряются."""
     global _st, _root, _last
     p = _path()
@@ -140,7 +140,7 @@ def _new_root(kid: str, old: dict | None) -> None:
         raise KeyProblem("dpapi")
     marks = [_bare(x) for x in was["nedus"]]
     d = {"v": 1, "kid": kid, "r": stored, **was, "g": {}, "g0": _next(max([was["g0"], *was["g"].values()])),
-         "gen": _next(was["gen"]), "nedus": [*marks, *([_mark(marks, tot=True)] if old else [])]}
+         "gen": _next(was["gen"]), "nedus": [*marks, *([_mark(marks, tot=True)] if tot else [])]}
     app_key.save(p, d)
     _st, _root, _last = d, root, max(_last, d["n"])
     _keys.clear()
@@ -148,7 +148,8 @@ def _new_root(kid: str, old: dict | None) -> None:
 
 def _next(was: int) -> int:
     """Следующее поколение. Потерянный файл держат часы, отставшие часы — `gen` сервера: новое всегда больше виденного телефоном."""
-    n = max(was + 1, _ms() // 1000, (_gen_srv or 0) + 1)
+    clock = _ms() // 1000
+    n = max(was + 1, clock if clock <= GEN_FAR else 0, (_gen_srv or 0) + 1)
     if n > app_key.SEQ_MAX:
         raise KeyProblem("gen")
     return n
@@ -169,14 +170,17 @@ def creeaza(kid: str) -> None:
         _kid, state = kid, _load()
         if state == READY and _st["kid"] == kid:
             return
-        _new_root(kid, _st if state == READY else _read()[1])
+        _new_root(kid, _st if state == READY else _read()[1], state != ABSENT)
 
 
-def potriveste(kid: str) -> None:
-    """Ключ клиники сменился — копия под ним начинается с нового корня; копию не заводили — ничего."""
+def potriveste(kid: str) -> str:
+    """Ключ клиники сменился — копия под ним начинается с нового корня; копию не заводили — ничего. Отдаёт, чем был негоден файл."""
     with _lock:
-        if _load() != ABSENT:
-            creeaza(kid)
+        state = _load()
+        if state == ABSENT:
+            return ""
+        creeaza(kid)
+        return "" if state == READY else state
 
 
 def pornita() -> bool:
@@ -303,8 +307,9 @@ def intors() -> bool:
 
 def _fresh() -> dict:
     st = _need()
-    if intors():
-        raise KeyProblem(STALE)     # остальные ключи откаченного файла знает уволенный
+    # ключи откаченного файла и записанной, но не доведённой смены знает уволенный
+    if intors() or any(x.get("scris") for x in st["nedus"]):
+        raise KeyProblem(STALE)
     return st
 
 
@@ -312,10 +317,12 @@ def gen_server(n: int) -> str:
     """`gen` из забора, до любой смены: "" — сошлось и записанные отключения доведены до новых ключей, иначе STALE или FALS."""
     global _gen_srv
     with _lock:
-        if type(n) is not int or not 0 <= n <= GEN_FAR:
+        state = _load()
+        # свой `gen` мог уйти за предел вслед за сервером, который соврал однажды: свой же ответ не ложь
+        if type(n) is not int or not 0 <= n <= max(GEN_FAR, _st["gen"] if state == READY else 0):
             return FALS
         _gen_srv = n
-        if _load() != READY:
+        if state != READY:
             return ""
         if intors():
             return STALE
@@ -359,7 +366,7 @@ def cheile_noi() -> int:
     """«Schimbă cheile»: новый корень, все поколения и `gen` больше прежних и больше серверного."""
     with _lock:
         st = _need()
-        _new_root(st["kid"], st)
+        _new_root(st["kid"], st, True)
         return gen()
 
 
