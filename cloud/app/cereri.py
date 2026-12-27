@@ -151,7 +151,7 @@ def state(con: sqlite3.Connection, id: str, now: datetime) -> tuple[int, dict]:
 
 
 def switch(con: sqlite3.Connection, clinic_id: str, on: bool, who: str) -> str:
-    """Переключатель кабинета → код сообщения; '' — ничего не изменилось. Галочка уведомлений — только в первый раз."""
+    """Переключатель кабинета → код сообщения; '' — сказать нечего. Галочка уведомлений — только в первый раз."""
     crd = catalog.card(con, clinic_id)
     if crd is None or bool(crd["cereri_on"]) == on:
         return ""
@@ -161,7 +161,8 @@ def switch(con: sqlite3.Connection, clinic_id: str, on: bool, who: str) -> str:
         con.execute("UPDATE clinic_cards SET cereri_push_at=? WHERE clinic_id=?", (db.now_iso(), clinic_id))
     code = SWITCHED[on]
     db.audit(con, who, code, clinic_id, "")
-    return code
+    # без ключа программа прежняя: экрана «Cereri», который просит проверить сообщение, в ней нет
+    return code if not on or plicuri.key_of(con, clinic_id) is not None else ""
 
 
 def mode(con: sqlite3.Connection, clinic: sqlite3.Row, now: datetime) -> dict:

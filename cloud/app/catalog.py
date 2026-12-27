@@ -11,8 +11,8 @@ from urllib.parse import quote
 
 from . import archive, db, license, plicuri, plink, revoke, sms, terms
 
-# раздел закрыт до выпуска: условия о публикации карточки клиника ещё не приняла, а облако выкатывают раньше
-ON = False
+# False закрывает раздел целиком: адреса — 404, кабинет, админка и манифест — как без него; данные остаются
+ON = True
 
 NAME_MAX, SECTOR_MAX, ADDR_MAX, WAY_MAX, PHONE_MAX, REASON_MAX = 80, 60, 140, 200, 24, 300
 DAYS = ("luni", "marți", "miercuri", "joi", "vineri", "sâmbătă", "duminică")

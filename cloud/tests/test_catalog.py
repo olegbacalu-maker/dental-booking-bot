@@ -28,11 +28,11 @@ EVIL = "<script>alert(1)</script>'\"&"
 
 
 @contextmanager
-def _switched_on():
-    """Окружение сервера, в котором раздел включён: константа модуля, а не переменная продукта."""
+def _switched(on: bool):
+    """Окружение сервера, в котором раздел открыт или закрыт: константа модуля, а не переменная продукта."""
     with tempfile.TemporaryDirectory(prefix="dp_card_on_") as d:
         pathlib.Path(d, "sitecustomize.py").write_text(
-            f"import sys\nsys.path.insert(0, {str(CLOUD)!r})\nimport app.catalog\napp.catalog.ON = True\n",
+            f"import sys\nsys.path.insert(0, {str(CLOUD)!r})\nimport app.catalog\napp.catalog.ON = {on}\n",
             encoding="utf-8")
         yield {**ENV, "PYTHONPATH": d}
 
@@ -222,7 +222,7 @@ def suite_review(res: Result) -> None:
 
 
 def suite_cabinet(res: Result) -> None:
-    with _switched_on() as env, Server(env=env) as s:
+    with _switched(True) as env, Server(env=env) as s:
         c = _enter(s, DIRECTOR)
         cid = _register(s, c)
         body = _pane(c.get("/cont").body, "clinica")
@@ -312,7 +312,7 @@ def suite_cabinet(res: Result) -> None:
 def suite_terms(res: Result) -> None:
     """Акт условий при включении показа: только без действующей версии, один раз, источником card."""
     box = "name='terms' value='1' required"
-    with _switched_on() as env, Server(env=env) as s:
+    with _switched(True) as env, Server(env=env) as s:
         c = _enter(s, DIRECTOR)
         cid = _register(s, c)
         acts = lambda: _sql(s, "SELECT version, actor, source, ip FROM terms_acceptances")  # noqa: E731
@@ -340,7 +340,7 @@ def suite_terms(res: Result) -> None:
 
 
 def suite_foreign(res: Result) -> None:
-    with _switched_on() as env, Server(env=env) as s:
+    with _switched(True) as env, Server(env=env) as s:
         a, b = _enter(s, DIRECTOR), _enter(s, "altul@example.md")
         main = _register(s, a)
         b.post("/cont/inregistrare", name="Alta Clinica", idno="1002600000803", contact_name="Ana", phone="022000000",
@@ -373,8 +373,8 @@ def suite_foreign(res: Result) -> None:
 
 
 def suite_off(res: Result) -> None:
-    res.check("раздел выключен до выпуска", catalog.ON, False)
-    with Server(env=ENV) as s:
+    res.check("раздел открыт", catalog.ON, True)
+    with _switched(False) as env, Server(env=env) as s:
         c, admin = _enter(s, DIRECTOR), Client(s.url).login()
         cid = _register(s, c)
         urls = ("/cont", "/cont?msg=saved"), ("/admin", f"/admin/clinics/{cid}")

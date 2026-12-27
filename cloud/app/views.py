@@ -4088,7 +4088,7 @@ _CARD_CSS = """
 @media (max-width:900px){.kf-g{grid-template-columns:1fr}.kpv{max-width:360px;margin:0 auto;width:100%}}
 @media (max-width:560px){.kf .fr{grid-template-columns:1fr}.kf .dirs{grid-template-columns:1fr 1fr}.kf .wkg{grid-template-columns:74px minmax(0,1fr) minmax(0,1fr) 74px;gap:6px}.kf .wkg input[type=time]{padding:9px 6px;font-size:14px;text-align:center}.kf .wkg input::-webkit-calendar-picker-indicator{display:none}.kpv .b{font-size:13.5px;gap:5px;white-space:nowrap}}
 """
-CERERI_FROM = "2.34.0"      # с какой версии программа забирает заявки
+CERERI_FROM = "2.34.1"      # с какой версии программа забирает заявки
 # предпросмотр рисует один скрипт — и сохранённое, и набираемое; значения полей кладутся только textContent
 _CARD_JS = """(function(){var f=document.querySelector('form.kf'),p=document.querySelector('.kpv');if(!f||!p)return;
 var T=JSON.parse(p.getAttribute('data-t')),E=f.elements,A=[].slice;
@@ -4158,16 +4158,16 @@ def _card_say(v: dict, st: str) -> tuple[str, str]:
 
 def _cereri_toggle(v: dict) -> str:
     """«Primiți cereri de programare» и строка о том, почему кнопки на карточке пока нет."""
-    note = ""
+    note, cls = "", " bad" if v["on"] else ""
     if v["on"] and (v["common"] or v["own"]):
         note = "Cererile sunt oprite temporar de DentPilot. Pacienții văd telefonul clinicii."
-    elif v["on"] and not v["key"]:
+    elif not v["key"]:
         note = (f"Butonul apare după ce programul clinicii se actualizează la versiunea {CERERI_FROM} și se conectează "
                 "la internet.")
     return (f"<label class='tg' style='margin-top:12px'><span class='t'>Primiți cereri de programare</span>"
             f"<input type='checkbox' role='switch' name='cereri' value='1'{' checked' if v['on'] else ''}></label>"
             f"<input type='hidden' name='cereri_seen' value='1'>"
-            + (f"<p class='say bad'>{note}</p>" if note else
+            + (f"<p class='say{cls}'>{note}</p>" if note else
                "<p class='say'>Butonul „Cere o programare” apare pe fișă. Cererile vin criptate în program, la „Cereri”.</p>"))
 
 
@@ -4204,7 +4204,7 @@ def _cont_card(c, v: dict, st: str, q: str) -> str:
             f"{field('sector', catalog.SECTOR_MAX)}{field('addr_ro', catalog.ADDR_MAX)}"
             f"{field('addr_ru', catalog.ADDR_MAX, note=' (opțional)')}"
             f"<div class='full'><label>{CARD_LABELS['way']}<input name='way' value='{esc(crd['way'])}' "
-            f"maxlength='{catalog.WAY_MAX}'></label><p class='hint'>Același text apare pe pagina vizitei din SMS.</p></div>"
+            f"maxlength='{catalog.WAY_MAX}'></label></div>"
             f"{field('phone', catalog.PHONE_MAX, extra=PHONE_ATTRS)}"
             f"<div><span class='lbl' style='margin:10px 0 5px'>{CARD_LABELS['langs']}</span>"
             f"<div class='cks'>{checks('langs', catalog.LANGS)}</div></div></div>"

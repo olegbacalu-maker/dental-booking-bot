@@ -42,7 +42,9 @@ from app import account, archive, download, fleet, jobs, payments, sms, smsmd, t
 from app import views  # noqa: E402 — карточка «Notificări» без сервера (suite_tech)
 from app import tools  # noqa: E402 — команда vapid и строки check без подпроцесса (suite_tools)
 from test_branches import DIRECTOR, _enter, _register, _sql, _token_of  # noqa: E402
+from test_catalog import _switched  # noqa: E402
 from test_contlink import _link, _open  # noqa: E402
+from test_patient import _on  # noqa: E402
 from test_pwa import ANDROID, ENV, IPHONE, OTHER_MAIL, _aid, _mark, _sid  # noqa: E402
 
 # RFC 8291 Appendix A: ключи, соль, секрет и ожидаемое тело (заголовок + шифротекст)
@@ -545,7 +547,7 @@ def suite_outbox(res: Result) -> None:
                           "alt": _here(con, "a_alt", "s_alt", stand, "alt")}
             res.ok("исходники нашлись: две подписки заведены, галочки по умолчанию",
                    all(p[2] for p in phones.values())
-                   and _row("SELECT count(*) FROM push_subs WHERE events=?", push.DEFAULT) == (2,))
+                   and _row("SELECT count(*) FROM push_subs WHERE events=?", push.fresh()) == (2,))
 
             n1 = _q("c_main", "invoice", "p_1", "plati")
             n2 = _q("c_main", "invoice", "p_1", "plati")
@@ -704,7 +706,11 @@ def suite_subscribe_rules(res: Result) -> None:
     stand = Stand()
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="dp_push_"))
     try:
-        with _base(tmp / "cloud.db"):
+        with _on(False):
+            res.check("раздел пациентов закрыт — своей галочки новому телефону не даёт", push.fresh(), push.DEFAULT)
+        with _base(tmp / "cloud.db"), _on():
+            res.check("раздел открыт — новому телефону добавлена одна галочка «Cereri noi»",
+                      push.choices_of(push.fresh()) - push.choices_of(push.DEFAULT), {"cereri"})
             _fixture()
             with cdb.connect(immediate=True) as con:
                 res.check("сверка без подписки у сессии — не заводит",
@@ -713,11 +719,11 @@ def suite_subscribe_rules(res: Result) -> None:
                 ep = sub["endpoint"]
                 on = push.subscribe(con, "a_dir", "s_1", ep, sub["p256dh"], sub["auth"], "Android · Chrome",
                                     auto=False)
-                res.ok("нажатие — заводит, галочки по умолчанию", on and _own(con, "s_1", "events") == push.DEFAULT)
+                res.ok("нажатие — заводит, галочки по умолчанию", on and _own(con, "s_1", "events") == push.fresh())
                 push.choose(con, "s_1", ["invoice"], ["invoice", "term", "paid"])
                 res.check("⛔ галочки: меняются только показанные (скрытая группа SMS осталась)",
                           push.choices_of(_own(con, "s_1", "events")),
-                          {"invoice", "sms_pack", "sms_name", "device", "access", "license"})
+                          {"invoice", "cereri", "sms_pack", "sms_name", "device", "access", "license"})
                 res.ok("сверка с тем же адресом — обновляет ключи, галочки те же",
                        push.subscribe(con, "a_dir", "s_1", ep, sub["p256dh"], sub["auth"], "x", auto=True)
                        and " term " not in (_own(con, "s_1", "events") or " term "))
@@ -740,7 +746,7 @@ def suite_subscribe_rules(res: Result) -> None:
                            push.own(con, "s_2")), (False, None))
                 res.ok("нажатие снова — заводит с галочками по умолчанию",
                        push.subscribe(con, "a_dir", "s_2", ep, sub2["p256dh"], sub2["auth"], "x", auto=False)
-                       and _own(con, "s_2", "events") == push.DEFAULT)
+                       and _own(con, "s_2", "events") == push.fresh())
                 res.ok("нажатие другой записи на том же телефоне — адрес её, галочки по умолчанию",
                        push.subscribe(con, "a_alt", "s_9", ep, sub2["p256dh"], sub2["auth"], "x", auto=False)
                        and _own(con, "s_9", "account_id") == "a_alt" and push.own(con, "s_2") is None)
@@ -791,7 +797,7 @@ def suite_subscribe(res: Result) -> None:
     stand = Stand()
     private, public = push.generate()
     try:
-        with Server(env={**ENV, "DP_VAPID_PRIVATE": private, "DP_PUSH_STAND": stand.url}) as s:
+        with _on(), _switched(True) as env, Server(env={**env, "DP_VAPID_PRIVATE": private, "DP_PUSH_STAND": stand.url}) as s:
             pc = _enter(s, DIRECTOR)
             _register(s, pc)
             droid = _enter(s, DIRECTOR)
@@ -822,7 +828,7 @@ def suite_subscribe(res: Result) -> None:
                       (200, {"on": True}))
             res.check("строка: сессия телефона, подпись, галочки по умолчанию",
                       _sql(s, "SELECT session_id, label, events FROM push_subs"),
-                      [(_sid(droid), "Android · Chrome", push.DEFAULT)])
+                      [(_sid(droid), "Android · Chrome", push.fresh())])
 
             page = droid.get("/cont").body
             res.ok("карточка: открытый ключ сервера и «подписан» для скрипта",
@@ -845,11 +851,11 @@ def suite_subscribe(res: Result) -> None:
                       "/cont?msg=push_saved#telefon")
             res.check("⛔ меняются только показанные: срок и оплата выключены, скрытая группа SMS осталась",
                       push.choices_of(_sql(s, "SELECT events FROM push_subs")[0][0]),
-                      {"invoice", "sms_pack", "sms_name", "device", "access", "license"})
+                      {"invoice", "cereri", "sms_pack", "sms_name", "device", "access", "license"})
             droid.post("/cont/telefon/notificari", ev=["silent"], shown=["silent", "outdated"])
             res.check("«Tehnice» включается формой; скрытая «SMS nelivrate» и прочие галочки — как были",
                       push.choices_of(_sql(s, "SELECT events FROM push_subs")[0][0]),
-                      {"invoice", "sms_pack", "sms_name", "device", "access", "license", "silent"})
+                      {"invoice", "cereri", "sms_pack", "sms_name", "device", "access", "license", "silent"})
             res.check("ПК без подписки — «nu sunt pornite», ничего не меняется",
                       pc.post("/cont/telefon/notificari", ev=["term"], shown=["term"]).location,
                       "/cont?msg=push_none#telefon")
@@ -867,7 +873,7 @@ def suite_subscribe(res: Result) -> None:
                    sum(w.endswith("notificări oprite") for w in whens) == 2, repr(whens))
             r = _push_post(droid, _sub_json(sub))
             res.check("нажатие снова — 200, галочки по умолчанию",
-                      (r.status, _sql(s, "SELECT events FROM push_subs")), (200, [(push.DEFAULT,)]))
+                      (r.status, _sql(s, "SELECT events FROM push_subs")), (200, [(push.fresh(),)]))
             res.check("«Ieșire» на телефоне стирает его подписку", (droid.post("/cont/iesire").status, rows()), (303, 0))
         with Server(env=ENV) as s:
             pc = _enter(s, DIRECTOR)

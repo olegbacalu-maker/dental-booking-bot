@@ -14,8 +14,8 @@ from harness import CLOUD, ROOT, Client, Result, Server, load_by_path
 
 sys.path.insert(0, str(CLOUD))
 from app import catalog, catalog_page, cereri, cereri_page, db, jobs, plicuri, push, views  # noqa: E402
-from test_branches import DIRECTOR, _enter, _register, _sql  # noqa: E402
-from test_catalog import FORM, HOURS, NOW, _clinic, _fields, _mem, _msg, _row, _switched_on  # noqa: E402
+from test_branches import DIRECTOR, _enter, _register, _sql, _token_of  # noqa: E402
+from test_catalog import FORM, HOURS, NOW, _clinic, _fields, _mem, _msg, _row, _switched  # noqa: E402
 from test_lock import _quiet, waits  # noqa: E402
 from test_patient import _Tree, _dump, _loose, _node, _on, _put, _text  # noqa: E402
 
@@ -438,7 +438,7 @@ def _post(c: Client, path: str, data, headers: dict | None = None) -> tuple:
 
 
 def _prog(device: str = PC1, token: str = "tok-c1") -> dict:
-    return {"Authorization": f"Bearer {token}", "X-DentPilot-Device": device, "User-Agent": "DentPilot/2.34.0"}
+    return {"Authorization": f"Bearer {token}", "X-DentPilot-Device": device, "User-Agent": "DentPilot/2.34.1"}
 
 
 def _open(s: Server, cid: str = "c1", code: str = "ABCDEF") -> None:
@@ -457,7 +457,7 @@ def _cut(s: Server, path: str) -> None:
 
 def suite_server(res: Result) -> None:
     """Весь путь по сети: ключ, страница, заявка, забор, ответ, состояние; что видно в журнале и в базе."""
-    with _switched_on() as env, Server(env=env, log_level="info") as s:
+    with _switched(True) as env, Server(env=env, log_level="info") as s:
         _open(s)
         anon = Client(s.url)
         res.check("ключа нет — страница без формы, с телефоном",
@@ -521,7 +521,7 @@ LINK_OUT = ["a href=https://dentpilot.md/privacy.html#cereri"]
 
 def suite_lock(res: Result) -> None:
     """Каждый из `/v1/app/*` при занятом замке записи ждёт соседа."""
-    with _switched_on() as env:
+    with _switched(True) as env:
         # сверка токена пишет флот и дождалась бы соседа сама: без неё виден замок самой работы
         with open(f"{env['PYTHONPATH']}/sitecustomize.py", "a", encoding="utf-8") as f:
             f.write("import app.db as d, app.routes_program as p\n"
@@ -548,7 +548,7 @@ def suite_lock(res: Result) -> None:
 
 def suite_off(res: Result) -> None:
     """Раздел закрыт: адреса, как несуществующие; «нет сети», галочки и карточка — прежние."""
-    with Server() as s:
+    with _switched(False) as env, Server(env=env) as s:
         _open(s)
         anon, admin = Client(s.url), Client(s.url).login()
         nowhere, before = anon.get("/nu-exista"), _dump(s)
@@ -559,7 +559,8 @@ def suite_off(res: Result) -> None:
         res.ok("выключен: в базу ничего не пишется", _dump(s) == before)
         res.ok("выключен: в админке ни крана, ни чисел", "Стоп-кран заявок" not in admin.get("/admin").body
                and admin.post("/admin/cereri", action="stop").status == 404)
-    page = views.offline_page()
+    with _on(False):
+        page = views.offline_page()
     res.ok("выключен: «нет сети» — только слова кабинета", "data-off" not in page and views.PWA_T["off_app"][0] not in page)
     with _on():
         page = views.offline_page()
@@ -569,22 +570,26 @@ def suite_off(res: Result) -> None:
 
 def suite_cabinet(res: Result) -> None:
     """Переключатель кабинета, галочка уведомлений один раз, стоп-кран и числа админки."""
-    with _switched_on() as env, Server(env=env) as s:
+    with _switched(True) as env, Server(env=env) as s:
         c = _enter(s, DIRECTOR)
         cid = _register(s, c)
+        page = c.get("/cont").body
+        res.ok("заявки ещё не включены, программа старая: сперва версия, а не «vin în program»",
+               views.CERERI_FROM in page and "Cererile vin criptate în program" not in page)
         _sql(s, "INSERT INTO push_subs(id, account_id, endpoint, p256dh, auth, events, created_at, seen_at) SELECT 's1', id, "
                 "'https://x', 'p', 'a', ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z' FROM accounts LIMIT 1",
              push.events_text({"plata"}))
         events = lambda: _sql(s, "SELECT events FROM push_subs")[0][0].split()     # noqa: E731
         base = {**FORM, "cereri_seen": "1"}
         r = c.post("/cont/fisa", **base, cereri="1")
-        res.check("включили: слова о «Cereri» и галочка у подписок", (_msg(r), "cereri" in events()), ("cereri_on", True))
+        res.check("включили при старой программе: «сохранено» и галочка у подписок", (_msg(r), "cereri" in events()), ("card_saved", True))
         page = c.get(r.location).body
         res.ok("программа ещё старая — кабинет говорит, когда появится кнопка", views.CERERI_FROM in page
-               and views.CONT_MSG["cereri_on"] in page)
+               and views.CONT_MSG["cereri_on"] not in page)
+        _post(Client(s.url), "/v1/app/key", {"kid": K1["kid"], "pk": K1["pk"], "kinds": KINDS}, _prog(token=_token_of(s, cid)))
         _sql(s, "UPDATE push_subs SET events=?", push.events_text({"plata"}))
         res.check("выключили", _msg(c.post("/cont/fisa", **base)), "cereri_off")
-        c.post("/cont/fisa", **base, cereri="1")
+        res.check("программа объявила ключ — слова о «Cereri»", _msg(c.post("/cont/fisa", **base, cereri="1")), "cereri_on")
         res.ok("включили снова: снятую человеком галочку не возвращаем", "cereri" not in events())
         res.check("страница без переключателя заявки не выключает",
                   (_msg(c.post("/cont/fisa", **FORM)), _sql(s, "SELECT cereri_on FROM clinic_cards")), ("card_saved", [(1,)]))

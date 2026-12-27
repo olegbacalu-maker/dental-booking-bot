@@ -14,7 +14,7 @@ from harness import CLOUD, Client, Result, Server
 sys.path.insert(0, str(CLOUD))
 from app import catalog, pdf, qrsticker, sms  # noqa: E402
 from test_branches import DIRECTOR, _add, _enter, _register, _sql, _token_of  # noqa: E402
-from test_catalog import ENV, FORM, _msg, _paid, _pane, _switched_on  # noqa: E402
+from test_catalog import FORM, _msg, _paid, _pane, _switched  # noqa: E402
 from test_contlink import _link, _open  # noqa: E402
 from test_receipts import _content, _xref_ok  # noqa: E402
 from test_sms_paper import _has  # noqa: E402
@@ -181,7 +181,7 @@ def _block(c: Client, q: str = "") -> str:
 
 
 def suite_cabinet(res: Result) -> None:
-    with _switched_on() as env, Server(env=env) as s:
+    with _switched(True) as env, Server(env=env) as s:
         c = _enter(s, DIRECTOR)
         cid = _register(s, c)
         files = ("/cont/qr.pdf", "/cont/qr.png")
@@ -250,7 +250,7 @@ def suite_cabinet(res: Result) -> None:
 
 def suite_foreign(res: Result) -> None:
     """Код и наклейка — только своей клиники: чужой кабинет, без входа, филиал, вход кнопкой программы."""
-    with _switched_on() as env, Server(env=env) as s:
+    with _switched(True) as env, Server(env=env) as s:
         a, b = _enter(s, DIRECTOR), _enter(s, "altul@example.md")
         main = _register(s, a)
         b.post("/cont/inregistrare", name="Alta Clinica", idno="1002600000803", contact_name="Ana", phone="022000000", consent="1")
@@ -282,7 +282,7 @@ def suite_way(res: Result) -> None:
                        (CLOUD / "app/assets/app/pacient.js").read_text(encoding="utf-8"))
     if not res.ok("правило Caddy и адрес скана нашлись", rule is not None and beacon is not None):
         return
-    with _switched_on() as env, Server(env=env) as s:
+    with _switched(True) as env, Server(env=env) as s:
         c, anon = _enter(s, DIRECTOR), Client(s.url)
         cid = _register(s, c)
         _visible(s, c, cid)
@@ -307,7 +307,7 @@ def suite_way(res: Result) -> None:
 
 def suite_takes(res: Result) -> None:
     """Приём заявок включён в одном месте: каталог, лист и кабинет отвечают одинаково."""
-    with _switched_on() as env:
+    with _switched(True) as env:
         for says in (False, True):
             with pathlib.Path(env["PYTHONPATH"], "sitecustomize.py").open("a", encoding="utf-8") as f:
                 f.write(f"app.catalog.takes = lambda con, clinic, now: {says}\n")
@@ -323,7 +323,7 @@ def suite_takes(res: Result) -> None:
 
 
 def suite_off(res: Result) -> None:
-    with Server(env=ENV) as s:
+    with _switched(False) as env, Server(env=env) as s:
         c = _enter(s, DIRECTOR)
         cid = _register(s, c)
         c.get("/cont")

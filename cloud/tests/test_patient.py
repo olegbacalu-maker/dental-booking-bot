@@ -18,7 +18,7 @@ from harness import CLOUD, Client, Result, Server
 sys.path.insert(0, str(CLOUD))
 from app import catalog, catalog_page, db, logmask, pwa, views  # noqa: E402
 from test_branches import DIRECTOR, _enter, _register, _sql, _token_of  # noqa: E402
-from test_catalog import ENV, EVIL, FORM, HOURS, _switched_on  # noqa: E402
+from test_catalog import EVIL, FORM, HOURS, _switched  # noqa: E402
 from test_contlink import _link, _open  # noqa: E402
 
 UTC = timezone.utc
@@ -109,12 +109,12 @@ def _loose(page: str) -> list[str]:
 
 
 @contextmanager
-def _on():
-    catalog.ON = True
+def _on(on: bool = True):
+    was, catalog.ON = catalog.ON, on
     try:
         yield
     finally:
-        catalog.ON = False
+        catalog.ON = was
 
 
 def _at(text: str) -> datetime:
@@ -180,7 +180,7 @@ def suite_words(res: Result) -> None:
 
 
 def suite_pages(res: Result) -> None:
-    with _switched_on() as env, Server(env=env) as s:
+    with _switched(True) as env, Server(env=env) as s:
         _put(s, "c1", "AAAAAA", name="Zâmbet Dent", hours=ALWAYS, langs=["ro", "ru"], addr_ru="бул. Модел, 12",
              way="Etajul 1, din curte")
         _put(s, "c2", "BBBBBB", name="Șarm Dental", city="Bălți")
@@ -268,7 +268,7 @@ def suite_pages(res: Result) -> None:
 
 
 def suite_empty(res: Result) -> None:
-    with _switched_on() as env, Server(env=env) as s:
+    with _switched(True) as env, Server(env=env) as s:
         r = Client(s.url).get("/app/clinici")
         text = _text(_Tree(r.body).root)
         res.ok("пустой каталог открывается: словами, без счёта", r.status == 200 and "În Chișinău nu sunt încă clinici partenere." in text
@@ -278,7 +278,7 @@ def suite_empty(res: Result) -> None:
 
 def suite_evil(res: Result) -> None:
     """Написанное клиникой — текст: ни тега, ни атрибута, ни своего адреса."""
-    with _switched_on() as env, Server(env=env) as s:
+    with _switched(True) as env, Server(env=env) as s:
         evil = EVIL + " onclick=x {addr}{ora}"
         _put(s, "c1", "AAAAAA", **{k: evil for k in ("name", "sector", "addr_ro", "addr_ru", "way", "city")},
              phone="+373 00 000 012'\"><b>")
@@ -294,7 +294,7 @@ def suite_evil(res: Result) -> None:
 
 def suite_log(res: Result) -> None:
     """Кто какую клинику открывал, по журналам не видно: код клиники закрыт меткой, скан считается без журнала."""
-    with _switched_on() as env, Server(env=env, log_level="info") as s:
+    with _switched(True) as env, Server(env=env, log_level="info") as s:
         _put(s, "c1", "AAAAAA", name="Clinica Jurnal", cereri_on=1)
         c = Client(s.url)
         for path in ("/c/AAAAAA", "/c/AAAAAA?s=qr", "/c/ZZZZZZ", "/app/cerere/AAAAAA?s=qr", "/app/cerere/ZZZZZZ", "/app/clinici"):
@@ -323,7 +323,7 @@ def suite_log(res: Result) -> None:
 
 
 def suite_scan(res: Result) -> None:
-    with _switched_on() as env, Server(env=env) as s:
+    with _switched(True) as env, Server(env=env) as s:
         _put(s, "c1", "AAAAAA")
         _put(s, "c2", "BBBBBB", shown=0)
         c, ours = Client(s.url), {"Origin": s.url}
@@ -357,7 +357,7 @@ def suite_scan(res: Result) -> None:
 
 def suite_entry(res: Result) -> None:
     """Общий вход: открытый кабинет — туда, остальным — двери."""
-    with _switched_on() as env, Server(env=env) as s:
+    with _switched(True) as env, Server(env=env) as s:
         c = _enter(s, DIRECTOR)
         cid = _register(s, c)
         button = Client(s.url)
@@ -376,7 +376,7 @@ def suite_entry(res: Result) -> None:
 
 
 def suite_off(res: Result) -> None:
-    with Server(env=ENV) as s:
+    with _switched(False) as env, _on(False), Server(env=env) as s:
         _put(s, "c1", "ABCDEF")
         before, anon = _dump(s), Client(s.url)
         nowhere = anon.get("/nu-exista")
@@ -387,7 +387,8 @@ def suite_off(res: Result) -> None:
         res.check("выключен: манифест байт в байт прежний", hashlib.sha256(anon.get("/manifest.webmanifest").body.encode()).hexdigest(),
                   OLD_MANIFEST)
         res.check("выключен: sw.js сервера — от прежнего текста", anon.get("/sw.js").body, pwa.sw_js(views.offline_page()))
-    res.check("выключен: sw.js байт в байт прежний", hashlib.sha256(pwa.sw_js("x").encode()).hexdigest(), OLD_SW)
+    with _on(False):
+        res.check("выключен: sw.js байт в байт прежний", hashlib.sha256(pwa.sw_js("x").encode()).hexdigest(), OLD_SW)
 
 
 def _node(res: Result, code: str, files: dict[str, str]) -> dict | None:

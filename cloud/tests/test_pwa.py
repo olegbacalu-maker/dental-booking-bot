@@ -26,7 +26,9 @@ sys.path.insert(0, str(CLOUD))
 from app import db as cdb  # noqa: E402
 from app import pwa, views  # noqa: E402
 from test_branches import BANK_ENV, DIRECTOR, _enter, _register, _sql, _token_of  # noqa: E402
+from test_catalog import _switched  # noqa: E402
 from test_contlink import _link, _open  # noqa: E402
+from test_patient import _on  # noqa: E402
 
 ENV = {**BANK_ENV, "DP_TRIAL_MODE": "auto"}
 COOKIE = "dp_cont"
@@ -177,7 +179,7 @@ def suite_icons(res: Result) -> None:
 
 def suite_manifest(res: Result) -> None:
     """Манифест, значки, «нет сети» — без входа; значки только по словарю."""
-    with Server(env=ENV) as s:
+    with _switched(True) as env, Server(env=env) as s:
         anon = Client(s.url)
         r = anon.get("/manifest.webmanifest")
         m = json.loads(r.body) if r.status == 200 else {}
@@ -186,9 +188,9 @@ def suite_manifest(res: Result) -> None:
                f"{r.status} {r.headers.get('content-type')}")
         res.check("поля манифеста",
                   {k: m.get(k) for k in ("id", "start_url", "scope", "display", "lang", "short_name")},
-                  {"id": "/cont", "start_url": "/cont", "scope": "/", "display": "standalone", "lang": "ro",
+                  {"id": "/cont", "start_url": "/app", "scope": "/", "display": "standalone", "lang": "ro",
                    "short_name": "DentPilot"})
-        res.check("имя приложения", m.get("name"), "DentPilot — contul clinicii")
+        res.check("имя приложения", m.get("name"), "DentPilot")
         got = []
         for ic in m.get("icons", []):
             with anon.opener.open(s.url + ic["src"], timeout=30) as f:
@@ -210,17 +212,18 @@ def suite_manifest(res: Result) -> None:
 
 
 def suite_sw(res: Result) -> None:
-    """`sw.js`: без кэша браузера, перехват только навигаций /cont, в кэше — одна «нет сети»."""
-    sw = pwa.sw_js(views.offline_page())
+    """`sw.js`: без кэша браузера, перехват только навигаций /cont и /app, в кэше — одна «нет сети»."""
+    with _on():
+        sw = pwa.sw_js(views.offline_page())
     calls = re.findall(r"\.(add|addAll|put)\(([^)]*)\)", sw)
     res.ok("исходники нашлись: в sw.js есть обработчики install, activate и fetch",
            all(f'addEventListener("{e}"' in sw for e in ("install", "activate", "fetch")))
     res.check("⛔ в кэш кладётся ОДНО — страница «нет сети» (ноты и формы оплаты в кэш не попадают)",
               calls, [("add", "OFFLINE")])
     res.check("адрес «нет сети»", re.search(r'const OFFLINE = "([^"]+)"', sw).group(1), pwa.OFFLINE_PATH)
-    res.check("из адресов в sw.js — только «нет сети», кабинет и значок уведомления",
+    res.check("из адресов в sw.js — только «нет сети», кабинет, общий вход и значок уведомления",
               sorted(set(re.findall(r'"(/[^"]*)"', sw))),
-              sorted({pwa.OFFLINE_PATH, "/cont", "/cont/", pwa.ICON_PATH.format(key="192")}))
+              sorted({pwa.OFFLINE_PATH, "/cont", "/cont/", "/app", "/app/", pwa.ICON_PATH.format(key="192")}))
     res.ok("перехват — только навигации GET", 'r.mode !== "navigate" || r.method !== "GET"' in sw)
     res.ok("правка «нет сети» меняет имя кэша (браузер ставит новую службу)",
            pwa.sw_js("a") != pwa.sw_js("b") and pwa.sw_js("a") == pwa.sw_js("a"))
@@ -228,7 +231,7 @@ def suite_sw(res: Result) -> None:
            all(f'addEventListener("{e}"' in sw for e in ("push", "notificationclick"))
            and 'const FALLBACK = "' in sw)
     _sw_events(res, sw)
-    with Server(env=ENV) as s:
+    with _switched(True) as env, Server(env=env) as s:
         r = Client(s.url).get("/sw.js")
         res.ok("/sw.js без входа: text/javascript, Cache-Control: no-cache",
                r.status == 200 and r.headers.get("content-type", "").startswith("text/javascript")
@@ -345,15 +348,15 @@ def _sw_events(res: Result, sw: str) -> None:
                      "to": origin + "/cont?c=c1#plati"}]))
     res.ok("⛔ push: показ внутри waitUntil (служба не засыпает до показа)",
            full["waits"] == 1 and full["inWait"], repr(full))
-    for key, label in (("notjson", "тело не JSON"), ("empty", "тела нет"), ("nonote", "без notification"),
-                       ("badtitle", "заголовок не строка")):
+    for key, label, to in (("notjson", "тело не JSON", "/app"), ("empty", "тела нет", "/app"),
+                           ("nonote", "без notification", "/app"), ("badtitle", "заголовок не строка", "/cont")):
         got = out[key]
-        res.ok(f"⛔ push, {label}: всё равно показ, запасной текст, переход в кабинет",
+        res.ok(f"push, {label}: всё равно показ, запасной текст, переход {to}",
                got["error"] == "" and got["inWait"] and len(got["shows"]) == 1
-               and got["shows"][0]["title"] == fallback and got["shows"][0]["to"] == origin + "/cont"
+               and got["shows"][0]["title"] == fallback and got["shows"][0]["to"] == origin + to
                and isinstance(got["shows"][0]["body"], str), repr(got))
-    res.check("⛔ push: переход на чужой адрес, вне /cont, javascript: и http — в кабинет",
-              out["away"], {k: [origin + "/cont"] for k in out["away"]})
+    res.check("push: переход на чужой адрес, вне /cont, javascript: и http — на общий вход",
+              out["away"], {k: [origin + "/app"] for k in out["away"]})
     res.ok("нажатие без окна: открыть кабинет по адресу уведомления, внутри waitUntil",
            out["clickNone"]["opened"] == [origin + "/cont#plati"] and out["clickNone"]["waits"] == 1,
            repr(out["clickNone"]))
@@ -363,8 +366,8 @@ def _sw_events(res: Result, sw: str) -> None:
     res.ok("нажатие при окне кабинета: то же окно, переход по адресу уведомления",
            out["clickOwnTo"] == [origin + "/cont?c=c2#licenta"] and out["clickOwn"]["opened"] == [],
            repr(out))
-    res.ok("⛔ нажатие: чужой адрес в данных уведомления — всё равно кабинет",
-           out["clickEvilTo"] == [origin + "/cont"], repr(out["clickEvilTo"]))
+    res.ok("нажатие: чужой адрес в данных уведомления — общий вход",
+           out["clickEvilTo"] == [origin + "/app"], repr(out["clickEvilTo"]))
 
 
 def suite_head(res: Result) -> None:
