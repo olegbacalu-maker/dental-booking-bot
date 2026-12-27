@@ -4160,7 +4160,7 @@ _CARD_LOG_OK = {"vid", "item[1]", "r['code']", "type(e).__name__", "wire.word(co
 
 def _copie_problems(by_path: dict) -> dict[str, list[str]]:
     """Копия для телефонов: пропущенная пометка или рано снятая — телефон молча показывает старое."""
-    marks, repl, receipt, private, seen, empty, hook, said = ([] for _ in range(8))
+    marks, repl, receipt, private, seen, empty, hook, said, screen = ([] for _ in range(9))
     out = {"копия: таблица, которую читает карточка, имеет три триггера": marks,
            "копия: `INSERT OR REPLACE` в таблицу карточки нельзя": repl,
            "копия: пометка снимается только по квитанции": receipt,
@@ -4168,7 +4168,8 @@ def _copie_problems(by_path: dict) -> dict[str, list[str]]:
            "копия: правку замечают за две секунды, а не обычным проходом": seen,
            "копия: день без визитов стирается и из оглавления уходит": empty,
            "копия: триггеры сняты до шагов схемы, ставит их только включённая копия": hook,
-           "копия: в лог уходят вид и слово, без имени и предмета": said}
+           "копия: в лог уходят вид и слово, без имени и предмета": said,
+           "копия: состояние для экрана — снимком, откат ключей — своим словом": screen}
     sources = sorted(r for r in by_path if r.startswith(_CARDS))
     if gone := sorted({_COPIE_DB, _COPIE, "app/db/schema.py", "app/engine.py", _CARDS + ".py"} - by_path.keys()):
         for bad in out.values():
@@ -4215,8 +4216,8 @@ def _copie_problems(by_path: dict) -> dict[str, list[str]]:
         repl.append("COPY_MARKS не найден — якорь правила пропал")
 
     f = fns(_COPIE)
-    if need := sorted({"_post", "_release", "_gather", "_watch", "_settle", "porneste", "_done"} - f.keys()):
-        for bad in (receipt, seen, empty, hook):
+    if need := sorted({"_post", "_release", "_gather", "_watch", "_settle", "porneste", "_done", "_gen", "_send", "_work", "status"} - f.keys()):
+        for bad in (receipt, seen, empty, hook, screen):
             bad.append(f"{_COPIE}: нет {need} — якорь правила пропал")
         return out
     post = f["_post"]
@@ -4240,10 +4241,9 @@ def _copie_problems(by_path: dict) -> dict[str, list[str]]:
         seen.append("_watch не смотрит на пометки или не будит цикл")
     seen += [f"{n} не запускает задачу _watch" for n in ("porneste", "_settle") if not calls(f[n], "_watching")]
     save = fns("app/engine.py").get("save_config")
-    order = [ast.unparse(s) for s in _walk(save) if isinstance(s, (ast.AugAssign, ast.Expr))] if save else []
-    order = [s for s in order if s.startswith(("CLINIC_REV", "apply_config"))]
-    if order != ["CLINIC_REV += 1", "apply_config(cfg)", "CLINIC_REV += 1"]:
-        seen.append(f"save_config: {order} — правку профиля копия не заметит или соберёт наполовину")
+    order = [ast.unparse(s) for s in save.body if "CLINIC_REV +=" in ast.unparse(s) or "apply_config" in ast.unparse(s)] if save else []
+    if order != ["CLINIC_REV += 1", "try:\n    apply_config(cfg)\nfinally:\n    CLINIC_REV += 1"]:
+        seen.append(f"save_config: {order} — правку профиля копия не заметит, соберёт наполовину или встанет")
 
     zi = fns(_CARDS + ".py").get("_zi")
     if zi is None or not ast.unparse(zi.body[-1]).endswith("if viz else None"):
@@ -4259,6 +4259,15 @@ def _copie_problems(by_path: dict) -> dict[str, list[str]]:
     guarded = [c for n in _walk(f["_settle"]) if isinstance(n, ast.If) and ast.unparse(n.test) == "on" for c in calls(ast.Module(n.body, []), "db.copy_hook")]
     if len(puts) != 2 or len(guarded) != 1 or len(calls(f["porneste"], "db.copy_hook")) != 1:
         hook.append("copy_hook зовут не только `porneste` и старт с включённой копией")
+
+    uses = [n for n in _walk(f["status"]) if isinstance(n, ast.Name) and n.id in ("_queue", "_bad", "_sent")]
+    whole = [a for c in _walk(f["status"]) if isinstance(c, ast.Call) and ast.unparse(c.func) in ("list", "set", "len") for a in c.args]
+    screen += [f"status читает живой {n.id}" for n in uses if n not in whole]
+    if not {"_queue", "_bad"} <= {ast.unparse(a) for a in whole}:
+        screen.append("status не берёт снимок очереди и несобранного")
+    if not calls(f["_gen"], "app_keys.intors") or "asyncio.to_thread(_gen)" not in ast.unparse(f["_send"]) \
+            or "app_keys.STALE if str(e) == app_keys.STALE else KEY_FAIL" not in ast.unparse(f["_work"]):
+        screen.append("откат файла ключей экран покажет общей ошибкой")
 
     logs = 0
     for rel in (*sources, _COPIE, _COPIE_DB):

@@ -549,16 +549,47 @@ async def _s_keys(w: World) -> None:
     await w.drain()
     w.check("новое имя клиники дошло", w.body("fise", "clinica")["nume"], "Clinica Nouă")
     w.check("дни не пересылались", [len(p["cards"]) for p in w.stand.puts[n:]], [1, 0])
+    real = w.eng.apply_config
+
+    def boom(_cfg):
+        raise ValueError("proba")
+
+    w.eng.apply_config = boom
+    try:
+        w.eng.save_config(dict(w.eng.CONFIG))
+        w.check("якорь: применение профиля сорвалось", False, True)
+    except ValueError:
+        pass
+    finally:
+        w.eng.apply_config = real
+    await w.appt("Proba Doi", 2)
+    await w.drain()
+    w.check("профиль не применился — копия не встала", (w.eng.CLINIC_REV % 2, w.names(2)), (0, ["Proba Doi"]))
+
+    ids, image, file = set(w.stand.lay), (w.d / "app-copy.json").read_bytes(), w.d / "app-copy.json"
     w.keys.revoke("", "t_1", w.keys.nume_chei())
     await w.drain()
-    w.check("у всех карточек новый номер", (len(set(w.stand.lay) - ids), w.names(1)), (2, ["Proba Unu"]))
+    w.check("у всех карточек новый номер", (len(set(w.stand.lay) - ids), w.names(1)), (3, ["Proba Unu"]))
     w.check("`gen` назван", w.stand.puts[-1]["gen"], w.keys.gen())
+
+    await w.down()
+    file.write_bytes(image)
+    n = len(w.stand.puts)
+    await w.up()
+    await w.loop.tick()
+    w.check("файл ключей откатили — своё слово экрану, карточки не едут",
+            (w.copy.status()["stare"], w.copy.status()["on"], len(w.stand.puts), len(await w.triggers())), ("stale_g", True, n, 31))
+    ids = set(w.stand.lay)
+    w.keys.cheile_noi()
+    await w.drain()
+    w.check("ключи сменили — копия пошла", (w.copy.status()["stare"], len(set(w.stand.lay) - ids), w.names(1)), ("la_zi", 3, ["Proba Unu"]))
+
     ids, n = set(w.stand.lay), len(w.stand.states)
     w.check("приём переведён", await w.loop.take_over("Dir Popa"), "app_here")
     await w.drain()
     w.check("новому ключу копию начали заново, она не выключилась", (w.stand.states[n][0], w.stand.states[-1][0], w.keys.pornita()),
             ("prima", "la_zi", True))
-    w.check("карточки уехали под новыми ключами", (len(set(w.stand.lay) - ids), w.names(1)), (2, ["Proba Unu"]))
+    w.check("карточки уехали под новыми ключами", (len(set(w.stand.lay) - ids), w.names(1)), (3, ["Proba Unu"]))
 
 
 SCENES = {"off": _s_off, "flow": _s_flow, "day": _s_day, "receipt": _s_receipt, "broken": _s_broken, "switch": _s_switch,

@@ -216,9 +216,15 @@ async def _begin(link: app_loop.Link) -> bool:
     return True
 
 
+def _gen() -> int:
+    if app_keys.intors():
+        raise KeyProblem(app_keys.STALE)
+    return app_keys.gen()
+
+
 async def _send(link: app_loop.Link) -> None:
     _run["go"] = False
-    keys = (link.key.kid, await asyncio.to_thread(app_keys.gen))
+    keys = (link.key.kid, await asyncio.to_thread(_gen))
     if _run["keys"] != keys:
         # ключи сменились: у каждой карточки другой номер, и отправленное раньше — не она
         _sent.clear()
@@ -257,10 +263,12 @@ async def _work(link: app_loop.Link) -> None:
                 await _send(link)
             elif _run["owe"]:
                 await _erase(link)
-        except KeyProblem:
-            if _run["why"] != KEY_FAIL:
-                log.warning("copy: keys not ready")
-            _run.update(why=KEY_FAIL, go=False)
+        except KeyProblem as e:
+            # откат файла лечит только смена ключей: экрану он нужен отдельным словом
+            code = app_keys.STALE if str(e) == app_keys.STALE else KEY_FAIL
+            if _run["why"] != code:
+                log.warning("copy: %s", wire.word(code))
+            _run.update(why=code, go=False)
 
 
 # ---------- кто замечает правку ----------
@@ -391,6 +399,8 @@ def attach() -> None:
 def status() -> dict:
     """Экрану: `stare` — состояние или код отказа, `n` из `total` — карточек на сервере, `nu_s_au_strans` — что не собралось."""
     on = bool(_run["on"])
+    # `_gather` в своём потоке меняет оба набора: обход живого оборвался бы ошибкой
+    queue, bad = set(_queue), list(_bad)
     stare = _run["why"] or _run["stare"] or LA_ZI if on else SE_STERGE if _run["owe"] else OPRITA
-    return {"on": on, "stare": stare, "n": len(_sent), "total": len(_sent.keys() | _queue | _bad.keys()), "at": _run["at"],
-            "nu_s_au_strans": sorted(f"{vid}|{predmet}" for _k, vid, predmet in _bad)}
+    return {"on": on, "stare": stare, "n": len(_sent), "total": len(queue.union(list(_sent), bad)), "at": _run["at"],
+            "nu_s_au_strans": sorted(f"{vid}|{predmet}" for _k, vid, predmet in bad)}

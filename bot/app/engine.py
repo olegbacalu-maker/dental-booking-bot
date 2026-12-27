@@ -423,8 +423,10 @@ def save_config(cfg: dict) -> str | None:
         return f"nu pot scrie {path}: {e}"
     # карточки телефона собираются в другом потоке: сборка, попавшая на смену профиля, видит разное число
     CLINIC_REV += 1
-    apply_config(cfg)
-    CLINIC_REV += 1
+    try:
+        apply_config(cfg)
+    finally:
+        CLINIC_REV += 1     # осталось бы нечётным — копия ждала бы конца правки вечно
     return None
 
 
