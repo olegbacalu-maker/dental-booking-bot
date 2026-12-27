@@ -49,7 +49,7 @@ WHY = {
     "refused": "licența nu a fost recunoscută de server",
     "sms_balance": "pachetul SMS s-a terminat",
     "sms_cap": "limita zilnică de SMS a fost atinsă",
-    "sms_basic": "modulul SMS este oprit (face parte din DentPilot Plus)",
+    "sms_basic": "modulul SMS este oprit (face parte din DentPilot Plus și Premium)",
     "sms_off": "modulul SMS este oprit",
     "sms_not_offered": "modulul SMS nu este disponibil",
     "sms_unconfigured": "modulul SMS nu este disponibil pe server",

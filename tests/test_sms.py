@@ -1374,7 +1374,7 @@ def suite_screen(res: Result) -> None:
                            f"причина {'называет' if plus else 'не называет'} Plus",
                            data["offered"] and not data["enabled"] and data["blocked"] == code
                            and data["why"].startswith("modulul SMS este oprit")
-                           and ("DentPilot Plus" in data["why"]) == plus, repr(data)[:400])
+                           and ("DentPilot Plus și Premium" in data["why"]) == plus, repr(data)[:400])
                 src = (BOT / "app" / "core" / "labels.py").read_text(encoding="utf-8")
                 want = {k: re.search(rf'^{n} = "([^"]+)"', src, re.M).group(1)
                         for k, n in (("phone", "SUPPORT_PHONE"), ("email", "FEEDBACK_EMAIL"))}
