@@ -1198,13 +1198,13 @@ def suite_copie_plata(res: Result) -> None:
     """Оплата копии в приложении: дни — константы сервера, у пробного и оплаченного они разные."""
     papers = ROOT / "docs" / "dentpilot-2" / "contract"
     act, deal = _flat(papers / "acord-copie-server.html"), _flat(papers / "contract.html")
-    at = {n: _part(act, f'<b class="n">{n}.</b>', "</p>") for n in ("10.3", "10.6", "10.7", "10.8", "10.9")}
+    at = {n: _part(act, f'<b class="n">{n}.</b>', "</p>") for n in ("10.3", "10.6", "10.7", "10.8", "10.9", "13.3")}
 
     def num(text: str, pattern: str):
         m = re.search(pattern, text)
         return int(m.group(1)) if m else None
 
-    if not res.check("копия, оплата: пункты 10.3 и 10.6–10.9 на месте", [n for n, t in at.items() if not t], []):
+    if not res.check("копия, оплата: пункты 10.3, 10.6–10.9 и 13.3 на месте", [n for n, t in at.items() if not t], []):
         return
     res.check("копия, оплата: после пробного телефоны открывают копию TRIAL_GRACE_DAYS",
               num(at["10.9"], r"telefoanele mai deschid copia (\d+) zile"), license.TRIAL_GRACE_DAYS)
@@ -1217,8 +1217,20 @@ def suite_copie_plata(res: Result) -> None:
     res.check("копия, оплата: копия стирается через одни и те же дни после пробного и после оплаченного",
               num(at["10.9"], r"după încă (\d+) de zile copia se șterge"),
               num(at["10.3"], r"după încă (\d+) de zile copia se șterge"))
-    res.ok("копия, оплата: возврат за оставшиеся дни — закрыл поставщик или уход по 7.4 и 13.3",
-           "închisă de furnizor sau clinica o oprește în temeiul clauzei 7.4 ori 13.3, furnizorul restituie" in at["10.7"])
+    res.ok("копия, оплата: п. 10.3 с оговоркой о пробном — у него свои дни, п. 10.9",
+           at["10.3"].strip().startswith("Cu excepția clauzei 10.9, dacă opțiunea nu este plătită"))
+    res.ok("копия, оплата: возврат за оставшиеся дни — причина не в клинике или уход по 7.4 и 13.3",
+           "închide opțiunea dintr-un motiv care nu ține de clinică sau clinica o oprește în condițiile clauzei 7.4 "
+           "ori 13.3, furnizorul restituie" in at["10.7"])
+    res.ok("копия, оплата: договор прекратил поставщик — по п. 9.3 договора, а он обещает возврат",
+           "La încetarea contractului de către furnizor se aplică clauza 9.3 din contract." in at["10.7"]
+           and "restituirea sumei aferente perioadei plătite" in _part(deal, '<b class="n">9.3.</b>', "</p>"))
+    res.ok("копия, оплата: отказ от новой версии даёт возврат до дня из письма, срок — в п. 13.3",
+           "înainte de data de la care urmează să se aplice, numită în anunț" in at["13.3"]
+           and "dacă o oprește înainte de data din anunț, are dreptul la restituirea prevăzută la clauza 10.7" in at["13.3"])
+    res.ok("копия, оплата: п. 10.6–10.9 действуют и при выключенной опции",
+           "Clauzele 10.6–10.9 se aplică și în afara acestui timp" in act
+           and "până la sfârșitul perioadei plătite și până la stingerea obligațiilor" in act)
     res.check("копия, оплата: цены в приложении нет", re.findall(r"\d+\s*(?:de )?(?:lei|MDL)\b", act, re.I), [])
 
 
