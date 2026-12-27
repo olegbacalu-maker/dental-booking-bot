@@ -196,7 +196,7 @@ async def api_tray(request: Request, ids: str = Query("")):
 async def api_add(request: Request, date_q: str = Query("", alias="date"),
                   doctor: str = Query(""), f: str = Query(""),
                   screen: str = Query("")):
-    """Ручная запись {date, time, doctor, service, name, phone, nophone, birth, done?, sms?, duration?, room?, pid?, earlier?, hold?, cerere?}."""
+    """Ручная запись {date, time, doctor, service, name, phone, nophone, birth, done?, sms?, duration?, room?, pid?, earlier?, hold?, was?, cerere?}."""
     if (deny := api_guard(request)) is not None:
         return deny
     body = await api_body(request)
@@ -245,19 +245,19 @@ async def api_cerere(request: Request, cid: str):
 
 
 async def _record(body: dict, hold: int | None) -> tuple[str, int | None]:
-    """Визит из тела окна записи: (код, id записи или None)."""
-    sms = body.get("sms")
+    """Визит из тела окна записи: (код, id записи или None); `was` — какой стояла бронь `hold`."""
+    sms, was = body.get("sms"), _was(body)
     if body.get("pid") is not None:
         return await _book_pick(body["pid"], _s(body, "date"), _s(body, "time"), _s(body, "doctor"),
                                 _s(body, "service"), sms if isinstance(sms, bool) else None,
                                 body.get("done") is True, _s(body, "duration"), _s(body, "room"),
-                                aearly=body.get("earlier") is True, hold=hold)
+                                aearly=body.get("earlier") is True, hold=hold, was=was)
     return await _book_appt(_s(body, "date"), _s(body, "time"), _s(body, "doctor"),
                             _s(body, "service"), _s(body, "name"), _s(body, "phone"),
                             "1" if body.get("nophone") else "", _s(body, "birth"),
                             sms if isinstance(sms, bool) else None,
                             body.get("done") is True, _s(body, "duration"),
-                            aroom=_s(body, "room"), aearly=body.get("earlier") is True, hold=hold)
+                            aroom=_s(body, "room"), aearly=body.get("earlier") is True, hold=hold, was=was)
 
 
 async def _record_cerere(body: dict, hold: int | None) -> tuple[str, dict | None]:

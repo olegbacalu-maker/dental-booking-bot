@@ -462,6 +462,33 @@ def suite_commands(res: Result) -> None:
                   (_cmd(c, b3, "status", old, day), _at(c, to, b3)), ("appt_moved", ("09:30", "confirmed")))
         res.check("вписанный пациент важнее «было»: слово то же, что и без него",
                   _cmd(c, aid, "status", {**old, "was": {**old["was"], "time": "11:00"}}, day), "hold_taken")
+        def fills(name: str, phone: str, was: str = "", time: str = "08:30", **kw) -> str:
+            seen = {"was": {"date": day, "time": was, "doctor": "d2", "status": "confirmed"}} if was else {}
+            return c.post_json(url, _body(day, time, name, phone, hold=b6, **seen, **kw)).msg
+
+        def cards() -> int:
+            con = sqlite3.connect(str(s.dir / "dental.db"), timeout=10)
+            try:
+                return con.execute("SELECT count(*) FROM patients").fetchone()[0]
+            finally:
+                con.close()
+
+        b6 = _put(s, day, "08:30", rez="cmd-6")
+        _cmd(c, b6, "move", {"date": to, "time": "12:00", "doctor": "d2"}, day)
+        n0 = cards()
+        res.check("вписать по старому окну в перенесённую бронь: отказ новому и выбранной фише, перенос цел, фиш не прибавилось",
+                  (fills("Hc Sapte", "022813010", "08:30"), fills("", "", "08:30", pid=pid), _at(c, to, b6), _row(c, to, b6).get("is_note"),
+                   cards() - n0), ("appt_moved", "appt_moved", ("12:00", "confirmed"), True, 0))
+        _cmd(c, b6, "move", {"date": day, "time": "08:30", "doctor": "d3"}, to)
+        res.check("тот же час у другого врача — тоже отказ", fills("Hc Sapte", "022813010", "08:30"), "appt_moved")
+        _cmd(c, b6, "move", {"date": day, "time": "08:30", "doctor": "d2"}, day)
+        res.check("бронь на месте, минуту сменили в самом окне — вписан",
+                  (fills("Hc Sapte", "022813010", "08:30", time="08:35"), _at(c, day, b6)), ("ok", ("08:35", "confirmed")))
+        res.check("вписанный пациент сильнее «было» и здесь", fills("Hc Opt", "022813011", "09:00"), "hold_taken")
+        b6 = _put(s, to, "15:00", rez="cmd-7")
+        _cmd(c, b6, "move", {"date": day, "time": "12:30", "doctor": "d2"}, to)
+        res.check("«было» не прислали (старая вкладка) — как прежде",
+                  (fills("Hc Opt", "022813011", time="12:45"), _at(c, day, b6)), ("ok", ("12:45", "confirmed")))
         c.post_json("/api/doctors/d3/parallel", {"on": True})
         b4 = _put(s, day, "10:00", "d3", rez="cmd-4")
         add_appt(c, day, "11:00", "Hc Patru", "022813006", "d3")

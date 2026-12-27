@@ -3,7 +3,7 @@ import { Icon } from '../../components/Icon'
 import { useDialogFromOrigin } from '../patients/card/dialog'
 import { focusHour } from './dashFx'
 import { whenAct } from '../../components/confirm'
-import type { HoldSlot } from './dash'
+import { holdWas, type HoldSlot } from './dash'
 import { svcLabel, type NewAppt, type NewNote } from './day'
 import { DurSelect, useDurPick } from './DurPick'
 import { MinPick } from './MinPick'
@@ -155,7 +155,7 @@ export function SlotDialog({ open, slot, date, form, noteEnds, taken, rooms = NO
     const durField = asControl && !dur.field.duration ? { duration: CONTROL_DUR } : dur.field
     const earlyField = early && !who.nophone ? { earlier: true } : {}
     const ok = await onAdd({ date, time: atime, doctor: slot.dk, service, ...who, birth, ...sms.field, ...earlyField, ...durField,
-      ...(lane ? { room: lane } : {}), ...(hold ? { hold: hold.id } : {}) }, failWith)
+      ...(lane ? { room: lane } : {}), ...(hold ? { hold: hold.id, was: holdWas(date, slot) } : {}) }, failWith)
     settled.current = ok && !!hold
     if (ok) onClose()
   }

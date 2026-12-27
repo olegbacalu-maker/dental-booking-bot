@@ -82,12 +82,12 @@ async def create_appointment(
     doctor_id: str | None = None, service_id: str | None = None,
     duration_min: int = 60,
     rooms: dict | None = None, room: str | None = None, origin: str = "appt",
-    hold: int | None = None,
+    hold: int | None = None, was: dict | None = None,
 ) -> int | str | None:
     """id записи; None — интервал занят у врача; 'dup' — у пациента своя запись на это время; HOLD_REFUSALS."""
     async with _slot_lock():
         # раньше фиши: отказ обещает, что ничего не сохранено
-        if hold is not None and (code := await _hold_refusal(hold)):
+        if hold is not None and (code := await _hold_refusal(hold, was)):
             return code
         if await patient_id_by_key(session_key) is None:
             # нового не заводим, пока слот не подтверждён: иначе отказ оставил бы карточку-сироту;
@@ -99,7 +99,7 @@ async def create_appointment(
                                     origin=origin)
         return await _book_locked(pid, service, doctor, starts_at, source,
                                   doctor_id, service_id, duration_min,
-                                  rooms=rooms, room=room, hold=hold)
+                                  rooms=rooms, room=room, hold=hold, was=was)
 
 
 async def admin_add(
@@ -108,7 +108,7 @@ async def admin_add(
     doctor_id: str | None = None, service_id: str | None = None,
     duration_min: int = 60, duration_set: bool = False,
     rooms: dict | None = None, room: str | None = None, origin: str = "appt",
-    hold: int | None = None,
+    hold: int | None = None, was: dict | None = None,
 ) -> int | str | None:
     """Ручная запись из журнала; пациент — по телефону; `duration_set` — длительность выбрана руками."""
     digits = "".join(ch for ch in phone if ch.isdigit())
@@ -126,13 +126,13 @@ async def admin_add(
             has_bd = bool(rows_p[0]["birth_date"])
         r = await _book(pid, service, doctor, starts_at, "manual",
                         doctor_id, service_id, duration_min,
-                        rooms=rooms, room=room, hold=hold)
+                        rooms=rooms, room=room, hold=hold, was=was)
     else:
         r = await create_appointment(
             key, name, phone, "ro", service, doctor, starts_at,
             source="manual", birth_year=birth_year,
             doctor_id=doctor_id, service_id=service_id, duration_min=duration_min,
-            rooms=rooms, room=room, origin=origin, hold=hold,
+            rooms=rooms, room=room, origin=origin, hold=hold, was=was,
         )
         pid = await patient_id_by_key(key)
     if r in HOLD_REFUSALS or r == "pick_gone":
@@ -158,12 +158,12 @@ async def add_visit_for_patient(
     pid: int, service: str, doctor: str, starts_at: datetime,
     doctor_id: str | None = None, service_id: str | None = None,
     duration_min: int = 60, duration_set: bool = False,
-    rooms: dict | None = None, room: str | None = None, hold: int | None = None,
+    rooms: dict | None = None, room: str | None = None, hold: int | None = None, was: dict | None = None,
 ) -> int | str | None:
     """Запись по id пациента (`pick_gone` — фиша обезличена): склейка по телефону увела бы визит двойнику или соседу по семейному номеру."""
     r = await _book(pid, service, doctor, starts_at, "manual",
                     doctor_id, service_id, duration_min,
-                    rooms=rooms, room=room, hold=hold)
+                    rooms=rooms, room=room, hold=hold, was=was)
     if duration_set and isinstance(r, int):
         await _execute("UPDATE appointments SET duration_set = 1 WHERE id = ?", r)
     return r
