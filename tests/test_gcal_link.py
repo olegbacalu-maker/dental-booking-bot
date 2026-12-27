@@ -179,12 +179,12 @@ def suite_basic(res: Result) -> None:
         with Server(dir_=d, env=env(g, client)) as s:
             c = Client(s.url).login()
             b = google(c) or {}
-            res.check("Basic: состояние и строка — «face parte din DentPilot Plus»",
+            res.check("Basic: состояние и строка — «face parte din DentPilot Plus și Premium»",
                       (b.get("state"), (b.get("why") or {}).get("text"), b.get("connected")),
-                      ("plus", "Conectarea la contul Google face parte din DentPilot Plus", False))
+                      ("plus", "Conectarea la contul Google face parte din DentPilot Plus și Premium", False))
             res.check("Basic: путь назад — фраза и ссылка на страницу лицензии",
                       ((b.get("words") or {}).get("plus_lead"), b.get("plus")),
-                      ("O porniți plătind varianta Plus în", {"href": "/admin/license", "label": "Setări › Licența"}))
+                      ("O porniți plătind varianta Plus sau Premium în", {"href": "/admin/license", "label": "Setări › Licența"}))
             res.check("Basic: кнопок нет", b.get("can"),
                       {"connect": False, "calendar": False, "check": False, "disconnect": False})
             r = c.post_json("/api/gcal/google/connect", {})
@@ -430,7 +430,7 @@ def _basic_pause(res: Result, g: tg.Google, client: pathlib.Path, d: pathlib.Pat
                    {"connect": False, "calendar": False, "check": False, "disconnect": True}))
         res.check("Plus → Basic: вторая строка — связь вернётся после оплаты без входа",
                   (b.get("why") or {}).get("detail"),
-                  "Contul rămâne conectat — după plata Plus programările vin din nou, fără o nouă conectare")
+                  "Contul rămâne conectat — după plata variantei Plus sau Premium programările vin din nou, fără o nouă conectare")
         before = event_reads(g)
         time.sleep(3.5)
         res.check("Basic: опрос не ходит в Google, хотя тик — секунда", event_reads(g), before)

@@ -69,8 +69,8 @@ WORDS = {
     "disconnect_ask": "Deconectați contul Google? Programul cere Google să retragă accesul și șterge "
                       "legătura de pe acest calculator. Evenimentele aduse rămân în listă.",
     "disconnect_ok": "Deconectează",
-    # путь Basic к Plus: фраза, а ссылкой — только сам путь (`PLUS`)
-    "plus_lead": "O porniți plătind varianta Plus în",
+    # путь с Basic к Plus или Premium: фраза, а ссылкой — только сам путь (`PLUS`)
+    "plus_lead": "O porniți plătind varianta Plus sau Premium în",
     # перед ссылкой `PRIVACY`: адрес на экране — ссылка, в тексте `notice` он не повторяется
     "details": "Detalii:",
 }
@@ -90,8 +90,8 @@ NOTICE = (
 # Вторая строка состояния (`why.detail`) — что делать; первая — слово словаря (`why.text`).
 DETAIL = {
     "gc_g_plus": "În DentPilot Basic calendarul se încarcă din fișierul exportat din Google.",
-    "gc_g_plus_off": "Contul rămâne conectat — după plata Plus programările vin din nou, fără o nouă "
-                     "conectare",
+    "gc_g_plus_off": "Contul rămâne conectat — după plata variantei Plus sau Premium programările vin "
+                     "din nou, fără o nouă conectare",
     "gc_g_readonly": "Evenimentele aduse rămân în listă; după reînnoirea licenței verificarea pornește "
                      "singură.",
     "gc_g_paused": "Evenimentele care sunt încă în Google revin la următoarea verificare; „Verifică acum” "

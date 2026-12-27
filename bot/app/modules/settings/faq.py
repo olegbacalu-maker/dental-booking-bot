@@ -179,7 +179,7 @@ def _term(p: str, end: str) -> str:
         f"sus). Ce ați introdus în perioada de probă rămâne în program.{end}"
         f"{p}Perioada de probă include modulul SMS. Dacă alegeți apoi "
         f"<b>DentPilot Basic</b>, modulul SMS se oprește la sfârșitul ei; cu "
-        f"<b>DentPilot Plus</b> lucrează mai departe.{end}")
+        f"<b>DentPilot Plus</b> sau <b>Premium</b> lucrează mai departe.{end}")
 
 
 def entries() -> list[dict]:
@@ -556,7 +556,7 @@ def entries() -> list[dict]:
            f"buton DentPilot nu trimite nimic singur: mesajul pleacă din "
            f"programul dvs. de e-mail, când îl trimiteți. Medicii "
            f"nu văd lista — doar rândul din fișă.{end}"
-           f"{p}Cu modulul SMS (DentPilot Plus și luna de probă) rândul are și "
+           f"{p}Cu modulul SMS (DentPilot Plus, Premium și luna de probă) rândul are și "
            f"butonul <b>SMS</b>: trimite pacientului o singură reamintire a "
            f"controlului periodic pentru termenul curent — textul conține doar "
            f"denumirea și telefonul clinicii, fără serviciu sau prețuri — și "
