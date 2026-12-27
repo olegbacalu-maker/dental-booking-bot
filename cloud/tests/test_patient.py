@@ -199,7 +199,9 @@ def suite_words(res: Result) -> None:
 
 
 def suite_pages(res: Result) -> None:
-    with _switched(True) as env, Server(env=env) as s:
+    # понедельник этой недели, не дата: сроки лицензий в `_put` считаются от настоящего «сейчас»
+    today = datetime.now(UTC).replace(hour=10, minute=0, second=0, microsecond=0)
+    with _switched(True, today - timedelta(days=today.weekday())) as env, Server(env=env) as s:
         _put(s, "c1", "AAAAAA", name="Zâmbet Dent", hours=ALWAYS, langs=["ro", "ru"], addr_ru="бул. Модел, 12",
              way="Etajul 1, din curte")
         _put(s, "c2", "BBBBBB", name="Șarm Dental", city="Bălți")
@@ -248,9 +250,9 @@ def suite_pages(res: Result) -> None:
         ro, ru = _text(full.root), _text(full.root, "ru")
         res.ok("страница клиники: имя, адрес с городом, как пройти, направления, языки, телефон, дата правки",
                all(w in ro for w in ("Zâmbet Dent", "bd. Model 12, Chișinău", "Etajul 1, din curte", "Terapie", "Română · Русский",
-                                     "+373 00 000 012", "02.12.2026", "Luni00:00–23:59")), ro)
+                                     "+373 00 000 012", "02.12.2026", "Luni · azi00:00–23:59", "Marți00:00–23:59")), ro)
         res.ok("по-русски: русский адрес и направления", "бул. Модел, 12, Chișinău" in ru and "Терапия" in ru
-               and "Понедельник00:00–23:59" in ru and "bd. Model" not in ru, ru)
+               and "Понедельник · сегодня00:00–23:59" in ru and "Вторник00:00–23:59" in ru and "bd. Model" not in ru, ru)
         res.ok("вместо кнопки заявки — «sunați la clinică»", "Pentru programare, sunați la clinică." in ro
                and "/app/cerere" not in got["/c/AAAAAA"].body)
         calls = [n[1]["href"] for n in full.all if n[1].get("href", "").startswith("tel:")]

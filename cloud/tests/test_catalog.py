@@ -28,11 +28,13 @@ EVIL = "<script>alert(1)</script>'\"&"
 
 
 @contextmanager
-def _switched(on: bool):
-    """Окружение сервера, в котором раздел открыт или закрыт: константа модуля, а не переменная продукта."""
+def _switched(on: bool, now: datetime | None = None):
+    """Окружение сервера, в котором раздел открыт или закрыт; `now` останавливает часы страниц пациента."""
+    clock = (f"import datetime\nimport app.routes_patient\n"
+             f"app.routes_patient._now = lambda: datetime.datetime.fromisoformat({now.isoformat()!r})\n") if now else ""
     with tempfile.TemporaryDirectory(prefix="dp_card_on_") as d:
         pathlib.Path(d, "sitecustomize.py").write_text(
-            f"import sys\nsys.path.insert(0, {str(CLOUD)!r})\nimport app.catalog\napp.catalog.ON = {on}\n",
+            f"import sys\nsys.path.insert(0, {str(CLOUD)!r})\nimport app.catalog\napp.catalog.ON = {on}\n{clock}",
             encoding="utf-8")
         yield {**ENV, "PYTHONPATH": d}
 
