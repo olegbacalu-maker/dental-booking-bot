@@ -2074,8 +2074,8 @@ CONT_MSG = {
     "sms_need_idno": "Pentru nota de plată completați mai întâi IDNO-ul clinicii (13 cifre), în datele clinicii.",
     "sms_unconfigured": "Modulul SMS nu este disponibil încă pe server.",
     "sms_off": "Modulul SMS este oprit. Pentru reluare, contactați-ne.",
-    "sms_basic": "Modulul SMS face parte din DentPilot Plus: îl porniți plătind varianta Plus, în fila „Abonament "
-                 "și plăți”. SMS-urile rămase nu se pierd.",
+    "sms_basic": "Modulul SMS face parte din DentPilot Plus și Premium: îl porniți plătind varianta Plus sau Premium, în "
+                 "fila „Abonament și plăți”. SMS-urile rămase nu se pierd.",
     "sms_plan": "Pachetele SMS se cumpără cu abonament activ — prelungiți mai întâi abonamentul, în fila "
                 "„Abonament și plăți”.",
     "sms_paper_state": "Cererea se descarcă și se încarcă doar pentru un nume cerut și încă nedepus la SMS.MD.",
@@ -4088,7 +4088,7 @@ _CARD_CSS = """
 @media (max-width:900px){.kf-g{grid-template-columns:1fr}.kpv{max-width:360px;margin:0 auto;width:100%}}
 @media (max-width:560px){.kf .fr{grid-template-columns:1fr}.kf .dirs{grid-template-columns:1fr 1fr}.kf .wkg{grid-template-columns:74px minmax(0,1fr) minmax(0,1fr) 74px;gap:6px}.kf .wkg input[type=time]{padding:9px 6px;font-size:14px;text-align:center}.kf .wkg input::-webkit-calendar-picker-indicator{display:none}.kpv .b{font-size:13.5px;gap:5px;white-space:nowrap}}
 """
-CERERI_FROM = "2.34.1"      # с какой версии программа забирает заявки
+CERERI_FROM = "2.34.2"      # с какой версии программа забирает заявки
 # предпросмотр рисует один скрипт — и сохранённое, и набираемое; значения полей кладутся только textContent
 _CARD_JS = """(function(){var f=document.querySelector('form.kf'),p=document.querySelector('.kpv');if(!f||!p)return;
 var T=JSON.parse(p.getAttribute('data-t')),E=f.elements,A=[].slice;

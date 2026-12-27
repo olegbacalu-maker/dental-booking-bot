@@ -55,7 +55,8 @@ def suite_page(res: Result) -> None:
 _MEA = _RUN.split("let focused")[0].replace('import fs from "node:fs";', 'import fs from "node:fs"; process.env.TZ = "Europe/Chisinau";') + r"""
 let focused = "", depth = 0;
 const later = globalThis.setTimeout, src = ["pacient.js", "mea.js"].map((f) => fs.readFileSync(f, "utf8"));
-const wait = () => new Promise((r) => later(r, 5));
+let chain = 0; const soon = (f) => { chain++; later(() => { chain--; f(); }); };
+const wait = async () => { do await new Promise((r) => later(r, 5)); while (chain); };
 let noDialog = false;
 Object.assign(El.prototype, {
   removeAttribute(k) { delete this.a[k]; },
@@ -80,7 +81,7 @@ async function open(mem, o = {}) {
     getElementById: (id) => root.walk().find((e) => e.id === id) || null, querySelector: (s) => root.querySelector(s), querySelectorAll: (s) => root.querySelectorAll(s)};
   const env = {document: doc, location: {hash: "", pathname: o.path || "/app/mea", search: "", reload() {}, replace: (u) => gone.push(u)},
     localStorage: store(mem), sessionStorage: store(tab), window, Date: Clock, matchMedia: () => ({matches: false}),
-    history: {replaceState() {}, pushState() { depth++; }, back() { later(() => { depth--; win.popstate({}); }); }},
+    history: {replaceState() {}, pushState() { depth++; }, back() { soon(() => { depth--; win.popstate({}); }); }},
     navigator: {maxTouchPoints: 5, standalone: o.standalone}, confirm: () => true,
     fetch: async (u) => { asked.push(u.split("/").pop()); const st = (o.st || {})[asked.at(-1)]; if (o.during) o.during(mem);
       if (!st) throw new TypeError("network"); return {ok: st !== "gone", status: st === "gone" ? 404 : 200, json: async () => st === "gone" ? {code: "gone"} : {st}}; }};

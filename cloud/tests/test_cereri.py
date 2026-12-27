@@ -742,7 +742,7 @@ class El {
   closest(sel) { for (let x = this; x; x = x.up) if (x.one(sel)) return x; return null; }
   get cellIndex() { return this.up.kids.indexOf(this); }
   get showModal() { return this.tag === "dialog" && !noDialog ? () => { this.open = true; } : undefined; }
-  close() { if (this.open) { this.open = false; later(() => (this.on.close || []).forEach((f) => f())); } }
+  close() { if (this.open) { this.open = false; soon(() => (this.on.close || []).forEach((f) => f())); } }
   get hidden() { return "hidden" in this.a; } set hidden(v) { if (v) this.a.hidden = ""; else delete this.a.hidden; }
   get textContent() { return this.kids.map((k) => typeof k === "string" ? k : k.textContent).join(""); } set textContent(v) { this.kids = [v]; }
   addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); }
@@ -768,7 +768,9 @@ class El {
 }
 let focused = "", n = 0, polls = 0, noDialog = false, depth = 0;
 const later = globalThis.setTimeout; globalThis.setTimeout = (f, ms) => { if (ms === 30000) polls++; return later(f, ms); };
-const wait = () => new Promise((r) => setTimeout(r, 25));
+// закрытие листа и «назад» идут цепочкой: занятая машина исполнила бы ожидание раньше её второго шага
+let chain = 0; const soon = (f) => { chain++; later(() => { chain--; f(); }); };
+const wait = async () => { do await new Promise((r) => setTimeout(r, 25)); while (chain); };
 const tick = async (ok) => { for (let i = 0; i < 80 && !ok(); i++) await wait(); };
 async function open(o) {
   const root = new El(structuredClone(D[o.page || "form"]), null), html = root.querySelector("html"), body = root.querySelector("body"), ev = {};
@@ -782,7 +784,7 @@ async function open(o) {
                        setItem(k, v) { if (o.closed) throw new Error("closed"); mem[k] = v; }});
   set("navigator", {onLine: !o.offline}); const win = {}; depth = 0;
   const kept = []; set("window", {dp: {keep: (c, n) => kept.push([c, n])}, scrollTo() {}, addEventListener: (t, f) => { win[t] = f; }});
-  set("history", {pushState() { depth++; }, back() { later(() => { depth--; win.popstate({}); }); }});
+  set("history", {pushState() { depth++; }, back() { soon(() => { depth--; win.popstate({}); }); }});
   set("fetch", async (url, q) => {
     calls.push({url, body: q && q.body ? JSON.parse(q.body) : null});
     const a = replies.shift() || {drop: true};
