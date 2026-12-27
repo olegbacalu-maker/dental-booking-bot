@@ -18,7 +18,8 @@ NAME = "app-copy.json"
 FISE, CONT, BANI, CERERI, ZI = "fise", "cont", "bani", "cereri", "zi:"
 V = 1                               # версия формы карточки
 BLOCK = 1000                        # номера берутся порцией: запись файла на каждую карточку была бы медленной
-GEN_FAR = 2 ** 40                   # больше честный сервер не назовёт: принятое закрыло бы копию навсегда
+GEN_FAR = 4_000_000_000             # секунды 2096 года; честный сервер больше не назовёт, а принятое закрыло бы копию навсегда
+STALE, FALS = "stale_g", "gen_fals"
 STERS_DAYS = 30
 
 _FRESH: dict = {"on": False, "gen": 0, "g0": 0, "g": {}, "n": 0, "oprit": {"tel": [], "om": []}, "nedus": [],
@@ -29,6 +30,7 @@ _st: dict | None = None             # файл, каким его прочли �
 _root = b""
 _kid = ""                           # ключ клиники, под которым программа работает сейчас
 _last = 0                           # последний выданный номер
+_gen_srv: int | None = None         # `gen` из последнего забора; None — после запуска забора ещё не было
 _keys: dict[tuple, app_key.CardKey] = {}
 
 
@@ -60,7 +62,8 @@ def _good(d: dict) -> bool:
     return (all(num(d.get(k)) for k in ("gen", "g0", "n", "porunca")) and all(isinstance(d.get(k), bool) for k in ("on", "again"))
             and isinstance(d.get("kid"), str) and isinstance(d.get("g"), dict) and all(num(x) for x in d["g"].values())
             and isinstance(oprit, dict) and all(isinstance(oprit.get(k), list) for k in ("tel", "om"))
-            and isinstance(d.get("nedus"), list) and all(isinstance(x, dict) and num(x.get("i")) for x in d["nedus"])
+            and isinstance(d.get("nedus"), list) and all(isinstance(x, dict) and num(x.get("i"))
+                                                              and isinstance(x.get("chei", []), list) for x in d["nedus"])
             and isinstance(d.get("sters"), dict) and all(num(x) for x in d["sters"].values()))
 
 
@@ -124,7 +127,7 @@ def _save(**new) -> dict:
     return d
 
 
-def _new_root(kid: str, old: dict | None, gen: int = 0) -> None:
+def _new_root(kid: str, old: dict | None) -> None:
     """Новый корень: все ключи и номера карточек другие. Счётчик, поколения и списки прежнего файла не теряются."""
     global _st, _root, _last
     p = _path()
@@ -135,16 +138,17 @@ def _new_root(kid: str, old: dict | None, gen: int = 0) -> None:
     stored = dpapi.protect(app_key.b64(root))
     if stored is None or dpapi.unprotect(stored) != app_key.b64(root):
         raise KeyProblem("dpapi")
+    marks = [_bare(x) for x in was["nedus"]]
     d = {"v": 1, "kid": kid, "r": stored, **was, "g": {}, "g0": _next(max([was["g0"], *was["g"].values()])),
-         "gen": _next(max(was["gen"], gen)), "nedus": [*was["nedus"], *([_mark(was["nedus"], tot=True)] if old else [])]}
+         "gen": _next(was["gen"]), "nedus": [*marks, *([_mark(marks, tot=True)] if old else [])]}
     app_key.save(p, d)
     _st, _root, _last = d, root, max(_last, d["n"])
     _keys.clear()
 
 
 def _next(was: int) -> int:
-    """Следующее поколение. От часов, а не от единицы: файл потерян — новое всё равно больше виденного телефоном и сервером."""
-    n = max(was + 1, _ms() // 1000)
+    """Следующее поколение. Потерянный файл держат часы, отставшие часы — `gen` сервера: новое всегда больше виденного телефоном."""
+    n = max(was + 1, _ms() // 1000, (_gen_srv or 0) + 1)
     if n > app_key.SEQ_MAX:
         raise KeyProblem("gen")
     return n
@@ -152,6 +156,10 @@ def _next(was: int) -> int:
 
 def _mark(nedus: list, **what) -> dict:
     return {"i": max([x["i"] for x in nedus], default=0) + 1, **what}
+
+
+def _bare(mark: dict) -> dict:
+    return {k: v for k, v in mark.items() if k != "scris"}
 
 
 def creeaza(kid: str) -> None:
@@ -258,6 +266,7 @@ def fp_of(vid: str, body: dict) -> str:
 def seal_card(imya: str, vid: str, predmet: str, body: dict) -> dict:
     """Карточка для `copy/put`: {id, t, g, s, iv, ct, fp}; шапку `h` ставит здесь."""
     with _lock:     # корень, сменившийся посередине, дал бы номер прежнего ключа с отпечатком нового
+        _fresh()
         full = {**body, "h": {**_head(vid), "n": urm_n(), "at": _ms()}}
         return {**app_key.seal_card(_key(imya), _clinic(), vid, predmet, full), "fp": fp_of(vid, body)}
 
@@ -265,7 +274,7 @@ def seal_card(imya: str, vid: str, predmet: str, body: dict) -> dict:
 def seal_chei(om: str, tel: str, tel_pk: str, imena: list[str]) -> dict:
     """Связка ключей телефону: {tel, seq, s, enc, ct}. Отключённому не запечатывается, что бы ни говорила база."""
     with _lock:
-        st, key = _need(), app_key.read()[1]
+        st, key = _fresh(), app_key.read()[1]
         if key is None or key.kid != st["kid"]:
             raise KeyProblem("kid")
         if oprit(om, tel):
@@ -286,6 +295,41 @@ def gen() -> int:
         return _need()["gen"]
 
 
+def intors() -> bool:
+    """Файл ключей откатили: сервер помнит `gen` больше. Лечит только `cheile_noi`."""
+    with _lock:
+        return _load() == READY and _gen_srv is not None and _st["gen"] < _gen_srv
+
+
+def _fresh() -> dict:
+    st = _need()
+    if intors():
+        raise KeyProblem(STALE)     # остальные ключи откаченного файла знает уволенный
+    return st
+
+
+def gen_server(n: int) -> str:
+    """`gen` из забора, до любой смены: "" — сошлось и записанные отключения доведены до новых ключей, иначе STALE или FALS."""
+    global _gen_srv
+    with _lock:
+        if type(n) is not int or not 0 <= n <= GEN_FAR:
+            return FALS
+        _gen_srv = n
+        if _load() != READY:
+            return ""
+        if intors():
+            return STALE
+        late = sorted({name for x in _st["nedus"] if x.get("scris") for name in x["chei"]})
+        if any(x.get("scris") for x in _st["nedus"]):
+            _save(**_newer(_st, late), nedus=[_bare(x) for x in _st["nedus"]])
+        return ""
+
+
+def _newer(st: dict, names: list[str]) -> dict:
+    """Поля файла с новым поколением `names`."""
+    return {"g": {**st["g"], **{n: _next(_g(st, n)) for n in names}}, "gen": _next(st["gen"])} if names else {}
+
+
 def oprit(om: str, tel: str) -> bool:
     """Отключён ли человек или телефон: список в файле, база из старой копии его не оживит."""
     with _lock:
@@ -294,7 +338,7 @@ def oprit(om: str, tel: str) -> bool:
 
 
 def revoke(om: str, tel: str, imena: list[str]) -> int:
-    """Одной записью: отключённый, новые поколения `imena`, пометка «не доведено»; отдаёт `gen`."""
+    """Одной записью: отключённый, новые поколения `imena`, пометка «не доведено»; отдаёт `gen`, а 0 — только записано."""
     # с `tel` отключён телефон, без него — человек; оба пустые — прав стало меньше, отключать некого
     with _lock:
         st = _need()
@@ -304,22 +348,23 @@ def revoke(om: str, tel: str, imena: list[str]) -> int:
             off[what].append(who)
         names = sorted(set(imena))
         mark = _mark(st["nedus"], om=om, tel=tel, chei=names)
-        return _save(oprit=off, g={**st["g"], **{n: _next(_g(st, n)) for n in names}},
-                     gen=_next(st["gen"]) if names else st["gen"], nedus=[*st["nedus"], mark])["gen"]
+        # часы подняли бы `gen` откаченного файла выше серверного, и откат уже ничто бы не выдало
+        if _gen_srv is None or intors():
+            _save(oprit=off, nedus=[*st["nedus"], {**mark, "scris": True}])
+            return 0
+        return _save(oprit=off, **_newer(st, names), nedus=[*st["nedus"], mark])["gen"]
 
 
-def schimba(gen_server: int = 0) -> int:
-    """«Schimbă cheile»: новый корень, все поколения больше прежних, `gen` больше названного сервером."""
+def cheile_noi() -> int:
+    """«Schimbă cheile»: новый корень, все поколения и `gen` больше прежних и больше серверного."""
     with _lock:
         st = _need()
-        if type(gen_server) is not int or not 0 <= gen_server <= GEN_FAR:
-            raise KeyProblem("gen")
-        _new_root(st["kid"], st, gen_server)
+        _new_root(st["kid"], st)
         return gen()
 
 
 def nedus() -> list[dict]:
-    """Недоведённые смены: {i, om, tel, chei} или {i, tot}; старт программы продолжает их со второго шага."""
+    """Недоведённые смены: {i, om, tel, chei} или {i, tot}. Со `scris` — ключи ещё прежние: ждут забора или `cheile_noi`."""
     with _lock:
         return copy.deepcopy(_st["nedus"]) if _load() == READY else []
 

@@ -204,7 +204,8 @@ def _copie(raw) -> dict | None:
     fise = raw.get("fise") if isinstance(raw.get("fise"), list) else []
     la = raw.get("peste_la")
     return {"on": raw["on"], "stare": word(raw.get("stare")), "acord": raw.get("acord") is True,
-            **{k: _nat(raw.get(k)) for k in ("max", "oameni", "cur", "gen")}, "epoca": _epoca(raw.get("epoca")),
+            **{k: _nat(raw.get(k)) for k in ("max", "oameni", "cur")},
+            "gen": raw["gen"] if type(raw.get("gen")) is int else -1, "epoca": _epoca(raw.get("epoca")),
             "peste_la": la if isinstance(la, str) and _ZI.fullmatch(la[:10]) else None,
             "fise": [{"om": f["om"], "n": _nat(f.get("n"))} for f in fise[:PHONES_MAX]
                      if isinstance(f, dict) and isinstance(f.get("om"), str) and _NAME.fullmatch(f["om"])]}

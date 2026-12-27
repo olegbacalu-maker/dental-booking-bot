@@ -94,6 +94,19 @@ export async function rewrap({ old, now, clinic, phone, wd }) {
   return wrap("raw", d, await wrapKeyOf(now.halfKey, now.secret, who, "wrapKey"), "D", who);
 }
 
+/** Запись телефона под его ключом. `store` и `key` — где она лежит: на чужом месте не откроется. */
+export async function sealRow(d, { store, key, clinic, phone }, body) {
+  const iv = random(IV), aad = parti(PIN, store, key, clinic, phone);
+  return { iv: b64(iv), ct: b64(new Uint8Array(await S.encrypt(gcm(iv, aad), d, te.encode(JSON.stringify(body))))) };
+}
+
+export async function openRow(d, { store, key, clinic, phone }, row) {
+  try {
+    const raw = await S.decrypt(gcm(exact(row.iv, IV), parti(PIN, store, key, clinic, phone)), d, unb64(row.ct, RAW_CAP));
+    return JSON.parse(new TextDecoder().decode(raw));
+  } catch { throw new SealError("open"); }
+}
+
 // ---------- ключи прав ----------
 
 /** Ключ права из связки: `kc` вскрывает карточки, `ki` считает номера, `t` — метка для сервера. */
