@@ -14,7 +14,7 @@ from pathlib import Path
 from harness import CLOUD, ROOT, Client, Result, Server, load_by_path
 
 sys.path.insert(0, str(CLOUD))
-from app import archive, auth, catalog, db, phones, plicuri, rezervari, tiers, views  # noqa: E402
+from app import archive, auth, catalog, db, logmask, phones, plicuri, rezervari, tiers, views  # noqa: E402
 from test_branches import DIRECTOR, _enter, _register, _sql  # noqa: E402
 from test_catalog import ENV, NOW, _clinic, _mem, _row  # noqa: E402
 from test_cereri import CT, ENC, K1, K2, KINDS, PC1, WIRE, _open, _post, _prog  # noqa: E402
@@ -545,6 +545,19 @@ def suite_mask(res: Result) -> None:
     res.check("номера попытки в журнале нет", [x for x in rows if n["lid"] in x or t["lid"] in x], [])
     res.check("кода и секрета попытки в журнале нет", [x for x in rows if n["code"] in x or t["key"] in x], [])
     res.check("прежние секреты закрыты, как были", [p for p, secret in old.items() if any(secret in x for x in rows)], [])
+    head = (CLOUD / "deploy" / "Caddyfile").read_text(encoding="utf-8").split("\ncloud.dentpilot.md {\n", 1)[0]
+    rule = re.search(r'^\t\t\trequest>uri regexp "(.+)" "(.+)"$', head, re.M)
+    put = re.sub(r"\$\{(\d)\}", r"\\g<\1>", rule[2])
+    masks = {"uvicorn": logmask.mask, "Caddy": lambda path: re.sub(rule[1], put, path)}
+    lid, tails = SHAPE["lid"], ("", "/", "/x", "?l=ru", "/x?a=1&b=2")
+    paths = [(p, tail) for p in ("/app/api/link/", "/v1/app/link/") for tail in tails]
+    near = ["/app/api/link", "/v1/app/link", "/app/api/rez", "/app/api/rez/look", "/app/api/phone/off", "/v1/app/phone/off",
+            "/v1/app/take", "/v1/link/inbox?after=3", "/app/leaga", "/app/rezervare?z=1"]
+    for name, mask in masks.items():
+        res.check(f"{name}: номер подключения скрыт и с хвостом, и с параметрами", [mask(p + lid + tail) for p, tail in paths],
+                  [p + "<cod>" + tail for p, tail in paths])
+        res.check(f"{name}: соседние адреса видны целиком", [mask(p) for p in near], near)
+    res.ok("Caddy: секрета подключения из заголовка в журнале нет", "\n\t\t\trequest>headers>X-Link-Key delete\n" in head)
 
 
 SUITES = [
