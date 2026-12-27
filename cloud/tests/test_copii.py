@@ -17,7 +17,7 @@ sys.path.insert(0, str(CLOUD))
 from app import archive, config, copii, db, depozit, jobs, logmask, phones, routes_copie  # noqa: E402
 from test_branches import _sql  # noqa: E402
 from test_catalog import ENV, NOW, _mem, _row  # noqa: E402
-from test_cereri import K1, K2, KINDS, PC1, PC2, _id, _open, _post, _prog  # noqa: E402
+from test_cereri import K1, K2, KINDS, PC1, PC2, WIRE, _id, _open, _post, _prog  # noqa: E402
 from test_depozit import T1, T2, T3, folder  # noqa: E402
 from test_patient import _dump  # noqa: E402
 from test_phones import b64, code_of, link, link_http, on, ready, switched, take  # noqa: E402
@@ -116,7 +116,8 @@ def suite_pachet(res: Result) -> None:
               {"id": "x", "t": "abc", "g": -1, "s": 2 ** 40, "iv": b64(b"1" * 11), "fp": "", "ct": b64(b"1" * 16)}.items()},
               dict.fromkeys(("id", "t", "g", "s", "iv", "fp", "ct"), "bad_json/1"))
     res.check("не то вместо числа и строки", [bad(g=True), bad(g="1"), bad(ct=None), bad(ct=b64(b"1" * 40) + "=")], ["bad_json/1"] * 4)
-    res.check("предел карточки — 64 КиБ вместе с меткой", (copii.pachet(body(card(1, b"\x01" * 65536)))[0]["refuz"], bad(ct=b64(b"1" * 65537))), ([], "too_big/1"))
+    res.check("предел шифровки — 256 КиБ вместе с меткой", (copii.pachet(body(card(1, b"\x01" * 262144)))[0]["refuz"], bad(ct=b64(b"1" * 262145))), ([], "too_big/1"))
+    res.check("номер поколения — секунды 2027 года и дальше, но не что угодно", [len(copii.pachet(body(card(1, g=g)))[0]["cards"]) for g in (1_800_000_000, 4_000_000_000, 4_000_000_001)], [1, 1, 0])
     many = [card(n) for n in range(201)]
     res.check("больше двухсот карточек и двух тысяч стираний — отказ всей пачке",
               [code_of(copii.pachet(b)[1]) for b in (body(*many), body(*many[:200], puls=many[200:]), body(drop=range(2001)))], ["too_big"] * 3)
@@ -126,6 +127,33 @@ def suite_pachet(res: Result) -> None:
     res.check("места нет ни одной — отказ пачке, хоть одна легла — квитанция",
               [(s, d.get("code"), d["refuz"]) for s, d in (copii.chitanta({"refuz": []}, got), copii.chitanta({"refuz": []}, {**got, "done": [_id(2)]}))],
               [(413, "quota", [{"id": _id(1), "code": "quota"}]), (200, None, [{"id": _id(1), "code": "quota"}])])
+
+
+def suite_wire(res: Result) -> None:
+    """Общие образцы: настоящие карточки и пачка программы проходят сервер байт в байт; ответы — с теми же полями."""
+    cards = {c["card"]["id"]: c["card"] for c in WIRE["mea"]["carduri"]}
+    if not res.ok("якорь: карточки всех ступеней в образцах есть", len(cards) > 10 and max(len(c["ct"]) for c in cards.values()) > 5000):
+        return
+    ask, reply = WIRE["mea"]["wire"]["put"]
+    with _mem() as con, on(), folder():
+        ready(con)
+        loc = depozit.new_loc()
+        pack = copii.pachet(ask)[0]
+        got = depozit.put(loc, pack["drop"], pack["cards"], "", 0, copii.COPY_MAX)
+        said = copii.chitanta(pack, got)[1]
+        res.check("пачка образца принята целиком", (pack["refuz"], sorted(got["done"])), ([], sorted([c["id"] for c in ask["cards"] + ask["puls"]] + ask["del"])))
+        res.check("ответ на пачку — с полями образца, с `epoca`", (set(said), bool(said.get("epoca"))), (set(reply), True))
+        loc = depozit.new_loc()
+        pack = copii.pachet({**ask, "cards": list(cards.values()), "puls": [], "del": []})[0]
+        depozit.put(loc, [], pack["cards"], "", 0, copii.COPY_MAX)
+        back = copii.raspuns(depozit.get(loc, dict.fromkeys(cards), {c["t"] for c in cards.values()}, copii.REPLY_MAX))[1]
+        res.check("карточка туда и обратно — байт в байт, без `fp`", {c["id"]: {k: v for k, v in c.items() if k != "rev"} for c in back["cards"]},
+                  {i: {k: v for k, v in c.items() if k != "fp"} for i, c in cards.items()})
+        asked, reply = WIRE["mea"]["wire"]["get"]
+        res.check("запрос и ответ телефону — с полями образца", (copii.cerut(asked), set(back), set(back["cards"][0])),
+                  ({asked["want"][0]: None, asked["have"][0][0]: asked["have"][0][1]}, set(reply), set(reply["cards"][0])))
+        stare(con)
+        res.check("поле `copie` — с полями образца", set(take(con)["copie"]), set(WIRE["mea"]["wire"]["take_copie"]))
 
 
 def suite_primit(res: Result) -> None:
@@ -277,7 +305,7 @@ def suite_server(res: Result) -> None:
     """Весь путь по сети: карточка байт в байт, чужая клиника, стирание, журнал."""
     with switched(more=MARKS) as env, Server(env=env, log_level="info") as s:
         prog, t1, t2, h2, a, b = _start(s)
-        blobs = {1: bytes(range(256)) * 9, 2: b"\x02" * 17, 3: b"\x03" * 65536}
+        blobs = {1: bytes(range(256)) * 9, 2: b"\x02" * 17, 3: b"\x03" * 262144}
         cards = [card(n, ct, T2 if n == 2 else T1) for n, ct in blobs.items()]
         st, got = _post(prog, "/v1/app/copy/put", body(*cards, card(4, t=T3), puls=[card(9)]), _prog())
         res.check("пачка принята", (st, got.get("done"), got.get("refuz"), got.get("cur"), len(got.get("epoca", ""))),
@@ -398,6 +426,7 @@ SUITES = [
     ("Копия: право программы", suite_voie),
     ("Копия: поле `copie`", suite_take),
     ("Копия: разбор пачки", suite_pachet),
+    ("Копия: общие образцы", suite_wire),
     ("Копия: итог пачки", suite_primit),
     ("Копия: телефон", suite_telefon),
     ("Копия: квота", suite_rate),
