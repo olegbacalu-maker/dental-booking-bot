@@ -30,6 +30,9 @@ SNAPSHOT = frozenset((
     "_APPT_SIG", "_APPT_CHILDREN", "import_appt_mark", "import_appts", "import_appt_ids", "import_appt_drop",
     "import_set_notes", "import_visit_exists",
     "phone_key", "CREATED_EVENT",
+    # копия для телефонов сотрудников: db/copie.py
+    "COPIE_DDL", "_COPY_DAY", "COPY_MARKS", "COPY_OPS", "COPY_ALL", "COPY_MAX", "COPY_HERE", "_COPY_HAS", "copy_triggers",
+    "_copy_drops", "copy_unhook", "copy_hook", "copy_forget", "copy_seq", "copy_get", "copy_set", "copy_release", "reader", "copy_marks",
     # заявки пациентов из приложения: db/cereri.py
     "APP_PHONES_DDL", "_APP_PHONE_COLS", "app_phone_add", "app_phone_get", "app_phone_rows", "app_phone_off", "app_phone_told",
     "app_phone_ok", "app_phone_used", "app_phone_snap", "app_phone_snapped", "app_phones_prune",

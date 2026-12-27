@@ -32,6 +32,7 @@ import test_stock  # noqa: E402
 import test_stock_tc  # noqa: E402
 import test_api  # noqa: E402
 import test_app_key  # noqa: E402
+import test_app_keys  # noqa: E402
 import test_backup  # noqa: E402
 import test_booking  # noqa: E402
 import test_chair  # noqa: E402
@@ -112,6 +113,7 @@ import test_tray  # noqa: E402
 import test_hold  # noqa: E402
 import test_app_phones  # noqa: E402
 import test_app_rez  # noqa: E402
+import test_copie  # noqa: E402
 import test_cereri  # noqa: E402
 import test_cereri_ecran  # noqa: E402
 import test_next_visit  # noqa: E402
@@ -314,6 +316,9 @@ SUITES = [
     ("Приложение: шифрование — посылки в обе стороны", test_app_key.suite_cross),
     ("Приложение: шифрование — отказы", test_app_key.suite_refuse),
     ("Приложение: ключ клиники — файл, рождение, DPAPI", test_app_key.suite_key),
+    ("Приложение: поручения и ответы на них", test_app_key.suite_orders),
+    ("Приложение: карточки копии — образцы, отказы, пределы", test_app_key.suite_cards),
+    *test_app_keys.SUITES,
     ("Приложение: проверка шифрования в сборке", test_app_key.suite_build),
     ("SMS: экран Setări › SMS, фиша, acord, баннер остатка", test_sms.suite_screen),
     ("SMS: свежие прогноз и час сверки в ответе, год имени", test_sms.suite_screen_fresh),
@@ -655,6 +660,18 @@ SUITES = [
     ("Telefoane: адреса — кто и откуда", test_app_phones.suite_routes),
     ("Telefoane: живая программа", test_app_phones.suite_live),
     ("Telefoane: шаг схемы 18", test_app_phones.suite_step),
+    ("Copia: не включена — ни триггеров, ни запросов", test_copie.suite_off),
+    ("Copia: карточки дня и клиники, содержимое и оглавление", test_copie.suite_flow),
+    ("Copia: день опустел, перенос, отмена", test_copie.suite_day),
+    ("Copia: пометка живёт до квитанции", test_copie.suite_receipt),
+    ("Copia: несобранная карточка соседних не держит", test_copie.suite_broken),
+    ("Copia: включить, выключить, отказы сервера", test_copie.suite_switch),
+    ("Copia: пометки — каждая таблица и действие", test_copie.suite_marks),
+    ("Copia: правку замечают сами", test_copie.suite_watch),
+    ("Copia: смена ключей и профиля", test_copie.suite_keys),
+    ("Copia: живая программа — за 5 секунд", test_copie.suite_live),
+    ("Copia: живая программа на зашифрованной картотеке", test_copie.suite_live_crypt),
+    ("Copia: шаг схемы 20", test_copie.suite_step),
     ("Rezervări: бронь и отмена с телефона", test_app_rez.suite_place),
     ("Rezervări: каждый отказ своим кодом", test_app_rez.suite_refuse),
     ("Rezervări: повтор и обрыв на каждом шаге", test_app_rez.suite_breaks),
