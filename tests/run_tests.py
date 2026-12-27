@@ -40,6 +40,8 @@ import test_db_names  # noqa: E402
 import test_layout_names  # noqa: E402
 import test_foreign  # noqa: E402
 import test_dbcrypt  # noqa: E402
+import test_db_conn  # noqa: E402
+import test_tel_key  # noqa: E402
 import test_orders  # noqa: E402
 import test_demo  # noqa: E402
 import test_desk  # noqa: E402
@@ -880,6 +882,8 @@ SUITES = [
     ("Миграции базы: колонка «когда закрыли» без шага, повторный старт", test_migrate.suite_done_col),
     ("Миграции базы: шаг отправленного в календари врачей на зашифрованной картотеке",
      test_migrate.suite_gdoc_retry_crypt),
+    ("Миграции базы: шаг 19 — номер фиши, обрыв перед каждым оператором", test_migrate.suite_tel_step),
+    ("Миграции базы: обрыв шага 19 на зашифрованной картотеке", test_migrate.suite_tel_step_crypt),
     ("Летопись: backfill в часах клиники", test_migrate.suite_backfill_tz),
     ("Шифрование базы: код восстановления", test_dbcrypt.suite_key),
     ("Шифрование базы: переезд", test_dbcrypt.suite_convert),
@@ -888,6 +892,11 @@ SUITES = [
     ("Шифрование базы: выключение и копии", test_dbcrypt.suite_off_backups),
     ("Шифрование базы: заказ по галочке", test_dbcrypt.suite_confirm),
     ("Шифрование базы: восстановление по листу", test_dbcrypt.suite_recover),
+    ("Шифрование базы: номер фиши через переезд, копию, архив и обратно", test_dbcrypt.suite_tel_key),
+    ("Второе соединение: действия стойки не отказывают", test_db_conn.suite_beside),
+    ("Второе соединение: одно задание, откат своего, чужая транзакция", test_db_conn.suite_jobs),
+    ("Номер фиши: все двери, поиск равен прежнему", test_tel_key.suite_rule),
+    ("Номер фиши: старт чинит ключи и триггеры, верное не трогает", test_tel_key.suite_start),
     ("Бэкап: отказ экспорта и инструкции db.key", test_dbcrypt.suite_export_err),
     ("Заказы лаунчеру: шифрование и расшифровка — чужой нет, свой да", test_orders.suite_crypt),
     ("Заказы лаунчеру: восстановление — чужой, подменённый, повторный нет, свой да",

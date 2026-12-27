@@ -3984,6 +3984,10 @@ def suite(res: Result) -> None:
     for label, bad in {**_touch_problems(by_path), **_order_problems(by_path)}.items():
         res.ok(label, not bad, "; ".join(bad))
 
+    # ---- второе соединение рядом с картотекой ----
+    for label, bad in _conn_problems(by_path).items():
+        res.ok(label, not bad, "; ".join(bad))
+
 
 _PAT_API = "app/modules/patients/api.py"
 # POST фиши, которым обезличенный пациент не помеха: стирают, удаляют, отменяют или ничего не пишут о нём.
@@ -4134,6 +4138,38 @@ def _order_problems(by_path: dict) -> dict[str, list[str]]:
         screens.append(f"команд переноса и статуса найдено {found} — якорь правила пропал")
     return {"перенос и статус работают внутри чужой транзакции": own, "исход дня — не раньше дня визита": day,
             "экраны журнала шлют «было» с каждой командой": screens}
+
+
+_OWN_FN_INDEX = re.compile(r"\bINDEX\b[^;]*\bdp_\w+\s*\(", re.I)
+
+
+def _conn_problems(by_path: dict) -> dict[str, list[str]]:
+    """Открытый между заданиями курсор держит прежний снимок базы: после чужой фиксации запись стойки отказала бы."""
+    rel = "app/db/conn.py"
+    fns = {n.name: n for n in _walk(by_path[rel]) if isinstance(n, ast.AsyncFunctionDef)} if rel in by_path else {}
+    whole = []
+    for name in ("_fetch", "_fetchval", "_execute", "_insert"):
+        if name not in fns:
+            whole.append(f"{rel}: {name} не найден — якорь правила пропал")
+        elif [ast.unparse(n.value.func) for n in _walk(fns[name]) if isinstance(n, ast.Await)
+              and isinstance(n.value, ast.Call)] != ["_run"]:
+            whole.append(f"{rel}: {name} обращается к базе не одним _run")
+    if "_run" in fns and [ast.unparse(n.value)[:22] for n in _walk(fns["_run"]) if isinstance(n, ast.Await)] \
+            != ["con._execute(_job, con"]:
+        whole.append(f"{rel}: _run — не одно задание _job")
+
+    reads, index = [], []
+    for r, tree in by_path.items():
+        for n in _walk(tree):
+            if r.startswith("app/db/") and r != rel and isinstance(n, ast.Attribute) \
+                    and n.attr in ("fetchone", "fetchall", "fetchmany"):
+                reads.append(f"{r}:{n.lineno} {n.attr}")
+            text = n.value if isinstance(n, ast.Constant) and isinstance(n.value, str) else "".join(
+                str(v.value) if isinstance(v, ast.Constant) else "?" for v in n.values) if isinstance(n, ast.JoinedStr) else ""
+            if _OWN_FN_INDEX.search(text):
+                index.append(f"{r}:{n.lineno} индекс по своей функции — копия зашифрованной базы упадёт")
+    return {"запрос и выборка — одно задание потока базы": whole, "курсор читает только conn.py": reads,
+            "в индексах нет своих функций базы": index}
 
 
 _CERERI_BY = "(request_user() or {}).get('name', '')"

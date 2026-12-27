@@ -1443,6 +1443,17 @@ MUTATIONS = [
     ("экраны журнала шлют «было»", "_frontend/features/schedule/chair.ts", ("{ to, was }", "{ to }")),
     ("экраны журнала шлют «было»", "_frontend/features/schedule/dash.ts",
      ("{ ...body, was })),", "{ ...body })),")),
+    # Второе соединение рядом с картотекой: курсор между заданиями и индекс, которого не прочтёт копия.
+    ("одно задание потока базы", "app/db/conn.py",
+     ("    return [_rowdict(r) for r in await _run(sql, args, lambda cur: cur.fetchall(), commit=False)]",
+      "    cur = await db._CONN.execute(sql, args)\n    return [_rowdict(r) for r in await cur.fetchall()]")),
+    ("одно задание потока базы", "app/db/conn.py",
+     ("async def _run(", "async def _run(sql, args, take, commit=True):\n    return await db._CONN.execute(sql, args)\n\n\nasync def _run_old(")),
+    ("курсор читает только conn.py", "app/db/stock.py",
+     ('            if (await _fetch(_TC_LIVE, plan_item_id))[0]["n"]:',
+      '            if (await (await db._CONN.execute(_TC_LIVE, (plan_item_id,))).fetchone())[0]:')),
+    ("в индексах нет своих функций базы", "app/db/schema.py",
+     ("ix_patients_tel ON patients(tel_key)", "ix_patients_tel ON patients(dp_phone(phone))")),
     # брони с телефона
     ("ключ и номер телефона — из своей таблицы", "app/core/app_rez.py",
      ('it["ct"], phone=b.id, phone_pk=b.pk)', 'it["ct"], phone=b.id, phone_pk=it["pk"])')),

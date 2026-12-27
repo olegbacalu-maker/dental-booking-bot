@@ -441,8 +441,7 @@ REZ_DDL = [
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_appt_rez ON appointments(rez_id) WHERE rez_id IS NOT NULL",
 ]
 
-# номер в виде `phone_key`, ищет по нему индекс. Не индекс по `dp_phone(phone)`: копию зашифрованной базы
-# снимает соединение без наших функций и упала бы на нём
+# не индекс по `dp_phone(phone)`: копию зашифрованной базы снимает соединение без наших функций
 TEL_KEY_DDL = ["ALTER TABLE patients ADD COLUMN tel_key TEXT",
                "CREATE INDEX IF NOT EXISTS ix_patients_tel ON patients(tel_key)"]
 # пустой номер — NULL: с '' все фиши без телефона совпали бы между собой
@@ -501,7 +500,6 @@ MIGRATIONS = {
     17: CERERI_DDL,
     # 18: телефоны клиники, с которых бронируют часы
     18: APP_PHONES_DDL,
-    # 19: номер пациента в сравнимом виде; триггеры и заполнение — `_tel_keys`, при каждом старте
     19: TEL_KEY_DDL,
 }
 # строгий, в отличие от UQ_GUARD_STEP: меняет данные, недописанный снимок версию не пишет
