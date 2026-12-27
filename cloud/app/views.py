@@ -3772,6 +3772,7 @@ html.pwa-ios .rez-tile.no-ios,html.pwa-ios .rez-in.no-ios{display:none}
 .rez-in{border-top:1px solid var(--line);margin:18px 0 0;padding-top:8px}.rez-in a{display:inline-flex;align-items:center;min-height:44px}"""
 
 
+# rez_page берёт отсюда слова кабинета, поэтому импорт его — внутри функций
 _REZ_IN = {et.RO: ("Telefon pentru rezervări?", "Leagă-l cu codul din program"), et.RU: ("Телефон для брони?", "Подключите его кодом из программы")}
 
 
@@ -3779,7 +3780,7 @@ def _rez_entry(lang: str) -> str:
     """Под входом в кабинет: телефону брони кабинет не нужен, ему — ввод кода."""
     if not phones.ON:
         return ""
-    from . import rez_page       # rez_page берёт отсюда слова кабинета
+    from . import rez_page
     ask, link = _REZ_IN[lang]
     return f"<p class='rez-in{'' if phones.IOS_REZ else ' no-ios'}'>{ask} <a href='{rez_page.LEAGA}'>{link}</a></p>"
 
@@ -3788,7 +3789,7 @@ def _rez_tile(rows: list) -> str:
     """Дверь к броням с телефона: подключённый открывает день этой клиники, прочий — ввод кода."""
     if not phones.ON:
         return ""
-    from . import rez_page       # rez_page берёт отсюда слова кабинета
+    from . import rez_page
     key = next((p["key"] for p in rows if p.get("rez") and p["own"]), "")
     href = f"{rez_page.REZERVARE}#{esc(key)}" if key else rez_page.LEAGA
     say = f"<b>{rez_page.T['T1']}</b>" + ("" if key else rez_page.T["T2"])
