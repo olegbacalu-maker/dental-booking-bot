@@ -1194,6 +1194,30 @@ def suite_copie(res: Result) -> None:
               {k: b for k, t in {**d, "приложение": act}.items() if (b := [r for r in TOO_MUCH if re.search(r, t, re.I)])}, {})
 
 
+def suite_copie_anexe(res: Result) -> None:
+    """Копия на сервере в Anexa 2 и DPA: общие документы отсылают к отдельному соглашению."""
+    d = _papers()
+    flows, dpa = d["Anexa 2"], d["DPA"]
+    res.check("копия, Anexa 2 и DPA: опция названа только с оговоркой о версии программы",
+              {k: b for k in ("Anexa 2", "DPA") if (b := _unversioned(d[k], COPIE))}, {})
+    never = _part(flows, "<h2>4. Ce nu se întâmplă niciodată</h2>", "<ul>")
+    res.ok("копия, Anexa 2 § 4: «никогда» начинается с отсылки к отдельному соглашению",
+           "acceptat separat Acordul privind copia pe serverul DentPilot" in never and "se aplică întocmai" in never)
+    res.check("копия, Anexa 2 § 3: три строки канала",
+              [r for r in ("trimiterea copiei", "telefoanele personalului", "modificările scrise pe telefon")
+               if f"<b>Copia pe serverul DentPilot: {r}</b>" not in flows], [])
+    res.ok("копия, Anexa 2 § 1 и § 4: «копий никуда» — о резервных; «имён нет» — о телефоне только для брони",
+           "nicio copie de rezervă nicăieri" in flows
+           and "telefonul conectat numai pentru rezervări nu ajung numele pacienților" in flows)
+    res.check("копия, Anexa 2 и DPA: адрес телефонов сотрудников и строго необходимая кука",
+              [k for k in ("Anexa 2", "DPA") if not ("zi.dentpilot.md" in d[k] and "cookie strict necesar" in d[k])], [])
+    res.ok("копия, DPA: случаев шесть, копия — по отдельному соглашению; вывоз назван",
+           "nu este printre ele și se face numai în baza unui acord separat" in _part(dpa, '<b class="n">1.1.</b>', "</p>")
+           and "copiei criptate din acordul separat" in _part(dpa, '<b class="n">6.2.</b>', "</p>"))
+    res.check("копия, Anexa 2 и DPA: лишнего не обещано",
+              {k: b for k in ("Anexa 2", "DPA") if (b := [r for r in TOO_MUCH if re.search(r, d[k], re.I)])}, {})
+
+
 _ALL_DATA = re.compile(
     r"\bdatele (?:personale ale )?pacienților (?:nu |rămân|stau|se păstrează)|pacien[^.]{0,60}niciodată|"
     r"niciodată[^.]{0,60}pacien|данные пациентов[^.]{0,40}(?:никогда|не |остаются|хранятся)|"

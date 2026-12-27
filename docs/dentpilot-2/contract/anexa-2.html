@@ -86,7 +86,9 @@ flux se schimbă.</p>
   dintre comenzile la laborator și codurile lor.</li>
   <li><b>Copiile de rezervă</b>: copia automată locală la pornire, copia
   manuală și exportul criptat — doar în dosare locale și pe suportul ales de
-  clinică; programul nu încarcă nicio copie nicăieri.</li>
+  clinică; programul nu încarcă nicio copie de rezervă nicăieri. Copia criptată
+  de la punctul 3, pentru clinica ce a acceptat separat acordul despre ea, nu
+  este o copie de rezervă.</li>
   <li><b>Utilizatorii și codurile PIN</b>, setările clinicii (denumire,
   logo, culori, program de lucru, medici, servicii), fișierul de licență,
   identificatorul tehnic al calculatorului, jurnalul tehnic al programului;
@@ -97,12 +99,16 @@ flux se schimbă.</p>
   contului lui Google și identificatorul calendarului creat de program. Cheia
   clinicii pentru cereri și rezervări, criptată cu mijloacele Windows, stă
   într-un fișier separat, care nu intră în copiile de rezervă; pe alt
-  calculator se face o cheie nouă.</li>
+  calculator se face o cheie nouă. La fel, dacă versiunea instalată a
+  programului are opțiunea „Copia pe serverul DentPilot” — cheile ei.</li>
   <li>Programul nu conține niciun mijloc de acces de la distanță și nu
   trimite furnizorului statistici de utilizare, conținutul ecranelor,
   nume de pacienți sau de servicii. Numele medicilor pleacă numai în orele
   ocupate pentru telefoanele clinicii, dacă versiunea instalată a programului
-  o are, criptate: serverul nu poate citi datele stocate (punctul 3).</li>
+  o are, criptate: serverul nu poate citi datele stocate (punctul 3). La
+  clinica ce a acceptat separat acordul privind copia pe serverul DentPilot
+  numele pacienților, ale medicilor și ale serviciilor pleacă și în copia
+  criptată (punctul 3).</li>
   <li>Pe telefonul pacientului care folosește aplicația rămân numai: orașul și
   limba alese, clinica al cărei cod QR a fost scanat, un număr aleatoriu al
   dispozitivului și clinica, numărul aleatoriu, momentul trimiterii și starea
@@ -114,10 +120,17 @@ flux se schimbă.</p>
   oricine folosește același telefon. Pacientul le scoate cu butonul „Scoate
   clinica de pe telefon”; cererea rămâne la clinică. Serverul nu primește prin
   acest ecran date noi despre pacient.</li>
-  <li>Pe telefonul conectat pentru rezervări, dacă versiunea instalată a
+  <li>Pe telefonul conectat numai pentru rezervări, dacă versiunea instalată a
   programului o are: cheia lui, pe care browserul nu o poate exporta, lista
   rezervărilor făcute de pe el și ultima copie a orelor ocupate, cel mult 3
   zile.</li>
+  <li>Pe telefonul conectat la opțiunea „Copia pe serverul DentPilot”, dacă
+  versiunea instalată a programului o are și clinica a acceptat separat
+  acordul despre ea: partea copiei la care telefonul are dreptul, modificările
+  scrise pe el și cheile lui, criptate; se deschid cu un cod PIN sau, dacă
+  angajatul alege, cu deblocarea telefonului. Scoaterea pictogramei de pe
+  ecran nu este de ajuns pentru a le șterge: telefonul se oprește din program,
+  iar datele se șterg când el se conectează la internet.</li>
 </ul>
 
 <h2>2. Ce însoțește fiecare cerere către serverul furnizorului</h2>
@@ -551,6 +564,58 @@ cea a serverului furnizorului.</p>
   <td>Contabo GmbH, care găzduiește serverul</td>
 </tr>
 <tr>
+  <td><b>Copia pe serverul DentPilot: trimiterea copiei</b> (numai după
+  acordul separat al clinicii, dacă versiunea instalată a programului o
+  are)</td>
+  <td>după ce directorul pornește opțiunea și apoi la fiecare schimbare, cât
+  programul rulează și are internet</td>
+  <td>criptate pe calculatorul clinicii: programările și fișele pacienților,
+  în forma pregătită pentru telefon, cu datele despre sănătate, plățile,
+  cererile de programare, medicii și serviciile. Fără IDNP, adresă,
+  radiografii, fotografii și documente. Necriptate: numerele aleatorii,
+  mărimea și ordinea părților criptate; identitatea tehnică</td>
+  <td>copia criptată, pe un server separat; serverul nu poate citi datele
+  stocate. Numai ultima formă a fiecărei părți, cât timp opțiunea este
+  pornită; copia nu intră în copiile de rezervă ale serverului</td>
+  <td>Contabo GmbH, care găzduiește serverul</td>
+</tr>
+<tr>
+  <td><b>Copia pe serverul DentPilot: telefoanele personalului</b>
+  (zi.dentpilot.md, dacă versiunea instalată a programului o are; numai după
+  acordul separat)</td>
+  <td>la conectarea telefonului de către director, pe calculatorul clinicii,
+  și de câte ori angajatul deschide aplicația</td>
+  <td>din program: un număr aleatoriu al persoanei, cheile ei, criptate pentru
+  telefonul ei, și câte fișe poate descărca telefonul într-o zi; numele
+  angajatului rămâne în program. De pe telefon: datele tehnice ale schimbului
+  de chei și ce părți ale copiei cere. Adresa folosește un cookie strict
+  necesar, <code>__Host-dp_tel</code>, care recunoaște telefonul 30 de zile de
+  la ultima deschidere</td>
+  <td>clinica, numărul aleatoriu al persoanei, tipul telefonului și browserul,
+  cheia publică, data conectării și a ultimei deschideri, dacă are cod PIN și
+  câte încercări greșite au fost, partea de cheie ținută pe server, abonarea
+  la notificări, ce părți a descărcat și când; după oprire — numai datele
+  conectării, fără chei, cel mult 12 luni după ce programul a confirmat
+  oprirea; în jurnalul tehnic — adresa IP</td>
+  <td>Contabo GmbH, care găzduiește serverul; serviciul de notificări al
+  telefonului, dacă notificările sunt pornite, fără date ale pacientului</td>
+</tr>
+<tr>
+  <td><b>Copia pe serverul DentPilot: modificările scrise pe
+  telefon</b> (dacă versiunea instalată a programului o are, numai după acordul
+  separat)</td>
+  <td>când angajatul scrie pe telefon; programul le preia periodic, cât
+  rulează și are internet</td>
+  <td>de pe telefon, criptate: programarea nouă, mutarea, anularea, starea
+  vizitei, notița, răspunsurile și însemnarea despre fișa deschisă. Din
+  program: răspunsul criptat și, necriptat, dacă modificarea a fost înscrisă;
+  identitatea tehnică</td>
+  <td>modificarea și răspunsul, criptate, — cel mult 14 zile, iar în copiile
+  de rezervă ale serverului — încă cel mult 30 de zile; necriptat — telefonul,
+  ordinea, ora, mărimea și dacă a fost înscrisă</td>
+  <td>Contabo GmbH, care găzduiește serverul</td>
+</tr>
+<tr>
   <td><b>Laboratorul: codul comenzii</b> (dacă versiunea instalată a
   programului o are)</td>
   <td>după trimiterea comenzii la laborator, la retrimitere și la „Cod nou”;
@@ -706,6 +771,11 @@ cea a serverului furnizorului.</p>
 </table>
 
 <h2>4. Ce nu se întâmplă niciodată</h2>
+<p>Pentru clinica ce a acceptat separat Acordul privind copia pe serverul
+DentPilot (dacă versiunea instalată a programului are această opțiune), copia
+criptată a programărilor și a fișelor și telefoanele care o deschid urmează
+acel acord. În rest, și pentru toate celelalte clinici, cele de mai jos se
+aplică întocmai:</p>
 <ul>
   <li>Programul nu încarcă baza de date, copiile de rezervă, documentele
   pacienților sau exporturile pe niciun server.</li>
@@ -749,8 +819,8 @@ cea a serverului furnizorului.</p>
   criptarea este livrată de același server.</li>
   <li>La fel, dacă versiunea instalată a programului o are, serverul nu poate
   citi datele stocate ale rezervărilor de pe telefon și ale orelor ocupate. Pe
-  telefonul clinicii nu ajung niciodată numele pacienților, fișele, motivele
-  vizitelor sau sumele.</li>
+  telefonul conectat numai pentru rezervări nu ajung numele pacienților,
+  fișele, motivele vizitelor sau sumele.</li>
 </ul>
 
 <h2>5. Serverul furnizorului: ce păstrează și cine îl deservește</h2>
@@ -770,7 +840,9 @@ scanări ale codului și de cereri venite prin el; dacă versiunea instalată a
 programului o are — telefoanele conectate pentru rezervări (clinica, tipul
 accesului — director sau recepție —, aceeași etichetă, cheia publică, data
 conectării și a ultimei deschideri, abonarea la notificări), fără numele,
-e-mailul sau numărul de telefon al angajatului; calculatoarele pe care rulează programul
+e-mailul sau numărul de telefon al angajatului; la clinica ce a acceptat
+separat acordul privind copia pe serverul DentPilot — copia criptată,
+telefoanele și modificările de la punctul 3; calculatoarele pe care rulează programul
 (identificatorul tehnic, versiunea, canalul, versiunea de Windows, data
 ultimei cereri); fișierele de licență emise; notele de plată, plățile și
 conturile de plată achitate; pentru modulul SMS — soldul, numele
@@ -813,6 +885,11 @@ rămân criptate și acolo. După împlinirea termenului serverul șterge singur
 cererile (și, dacă versiunea instalată a programului o are, rezervările, orele
 ocupate și codurile pentru laborator) în cel mult o oră, iar codurile din
 linkurile trimise pacienților și textul notificărilor — în cel mult o zi.
+Dacă versiunea instalată a programului o are, telefoanele personalului
+deschid adresa zi.dentpilot.md, care duce la același server, iar copia criptată
+a programărilor și a fișelor, numai după acordul separat al clinicii, stă pe un
+server separat, administrat tot de furnizor și găzduit tot de Contabo GmbH
+(Germania) într-un centru de date din Uniunea Europeană.
 Datele se păstrează pe
 durata contractului, documentele de plată — pe termenul cerut de legislația
 contabilă; la cererea clinicii, după încetarea contractului, celelalte date
@@ -821,7 +898,8 @@ ale contului se șterg.</p>
 de la răspunsul pacientului prin link și de la locurile eliberate, precum și
 cererile de programare, criptate, iar dacă versiunea instalată a programului o are — vizitele de pe pagina
 „Vizitele mele”, rezervările și orele ocupate, criptate, codurile și
-răspunsurile de la laborator) · Google, serviciul
+răspunsurile de la laborator; la clinica ce a acceptat separat acordul privind
+copia pe serverul DentPilot — și copia criptată) · Google, serviciul
 Gmail (e-mailurile către clinică și notificările interne ale furnizorului;
 Google OAuth numai la intrarea în cont din browser cu un cont Google) ·
 Rock Soft S.R.L. / SMS.MD (numărul și textul memento-urilor, cu linkul, dacă
