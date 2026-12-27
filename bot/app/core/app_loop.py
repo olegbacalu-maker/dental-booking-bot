@@ -135,10 +135,11 @@ async def _born(state: str, anew: bool = False) -> app_key.ClinicKey | None:
     """Новый ключ клиники; прежний, который на этом компьютере не прочесть, заменяется, а с `anew` — и годный."""
     try:
         key = await asyncio.to_thread(app_key.create, over_lost=state != app_key.ABSENT, anew=anew)
-        await asyncio.to_thread(app_keys.potriveste, key.kid)
     except (app_key.KeyProblem, OSError):
         return None
     log.warning("app: new clinic key, previous one: %s", wire.word(state))
+    # занятый файл копии приёму заявок не помеха: корень досменит ближайший проход
+    await _copy_keys(None, key)
     return key
 
 
@@ -269,14 +270,15 @@ async def _late() -> None:
 
 async def _copy_keys(copie: dict | None, key: app_key.ClinicKey | None) -> None:
     """До крючков: поколение сервера сравнить с файлом ключей копии, а корень прежнего ключа клиники сменить."""
-    why = ""
-    try:
-        if copie is not None:
-            why = await asyncio.to_thread(app_keys.gen_server, copie["gen"])
-        if key is not None:
-            await asyncio.to_thread(app_keys.potriveste, key.kid)
-    except (app_key.KeyProblem, OSError):
-        why = "copy_keys"
+    async def say(fn, arg) -> str:
+        try:
+            return await asyncio.to_thread(fn, arg)
+        except (app_key.KeyProblem, OSError):
+            return "copy_keys"
+    # порознь: пока корень прежний, `gen_server` отказывает, а сменить корень может только `potriveste`
+    why = await say(app_keys.gen_server, copie["gen"]) if copie is not None else ""
+    lost = await say(app_keys.potriveste, key.kid) if key is not None else ""
+    why = why or lost
     if why and why != _run["copy"]:
         log.warning("app: %s", wire.word(why))
     _run["copy"] = why

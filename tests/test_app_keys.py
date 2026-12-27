@@ -176,6 +176,10 @@ async def _s_file(w: World) -> None:
             (now["r"] != held["r"], now["oprit"], now["on"], now["n"] >= held["n"], now["gen"] > held["gen"], now["g0"] > held["g"]["fise"]),
             (True, held["oprit"], True, True, True, True))
     w.check("новый корень назван недоведённой сменой", w.k.nedus()[-1].get("tot"), True)
+    w.file.write_text("{", encoding="utf-8")
+    w.fresh()
+    w.check("файл не разобрать: слово для лога, новый корень и пометка о полной смене",
+            (w.k.potriveste(w.key.kid), w.k.potriveste(w.key.kid), w.k.nedus()), ("damaged", "", [{"i": 1, "tot": True}]))
 
     protect, dpapi.protect = dpapi.protect, lambda s: None
     try:
@@ -358,6 +362,14 @@ async def _s_gen(w: World) -> None:
     w.ok("и `gen` из-за него не прыгает", before < w.k.revoke("o_z", "", ["fise"]) <= 1_800_003_100)
     w.fresh()
     w.check("одно выдуманное после запуска — всё равно что забора не было", (w.k.gen_server(2 ** 53 - 1), w.k.revoke("o_y", "", ["fise"])), ("gen_fals", 0))
+    seals = (lambda: w.k.seal_card("fise", "clinica", "", {}), lambda: w.k.seal_chei("o", "t_nou", PK, ["fise"]))
+    w.check("сервер не даёт сменить ключи уволенного — ими и не запечатывают", [w.refused(f) for f in seals], ["stale_g"] * 2)
+    w.k.cheile_noi()
+    w.check("«Schimbă cheile» работает и при таком сервере", [w.refused(f) for f in seals], ["принято"] * 2)
+    far = 4_000_000_000
+    w.check("сервер соврал ровно предел — смена уходит за него, и свой ответ остаётся своим",
+            (w.k.gen_server(far), w.k.cheile_noi(), w.k.gen_server(far + 1), w.k.gen_server(far + 2), w.k.revoke("o_w", "", ["fise"])),
+            ("stale_g", far + 1, "", "gen_fals", far + 2))
 
 
 async def _s_clocks(w: World) -> None:
@@ -388,6 +400,9 @@ async def _s_clocks(w: World) -> None:
             (ahead + 1, ahead + 1, n + 1))
     w.fresh()
     w.check("и после перезапуска не падает", (w.k.gen_server(ahead + 1), w.k.gen(), w.k.urm_n() > n + 1), ("", ahead + 1, True))
+    w.clock(4_070_908_800_000)
+    w.check("часы в 2099 году — `gen` остаётся таким, какому поверят в следующем заборе",
+            (w.k.revoke("o_ion", "", ["fise"]), w.k.gen_server(w.k.gen()), w.k.revoke("o_dan", "", ["fise"])), (ahead + 2, "", ahead + 3))
 
 
 async def _s_move(w: World) -> None:
@@ -417,6 +432,24 @@ async def _s_move(w: World) -> None:
     w.stand.key = {}
     await w.loop.tick()
     w.check("первый же проход досменил корень", (w.disk()["kid"], w.disk()["r"] != before["r"]), (w.stand.key["kid"], True))
+
+    save = w.ak.save
+
+    def busy(p, d) -> None:
+        if p.name == w.k.NAME:
+            raise PermissionError
+        save(p, d)
+    w.fresh()
+    w.k.revoke("o_dan", "", ["cont"])
+    w.stand.key = {**w.stand.key, "kid": "k_bbbbbbbbbbbb", "dev": "alt-pc"}
+    w.ak.save, before = busy, w.disk()
+    try:
+        w.check("файл копии занят — приём всё равно переведён", (await w.loop.take_over("Dir"), w.disk() == before), ("app_here", True))
+    finally:
+        w.ak.save = save
+    await w.loop.tick()
+    w.check("освободился — первый же проход сменил корень, записанное отключение доведено",
+            (w.disk()["kid"], w.disk()["r"] != before["r"], [x for x in w.k.nedus() if "scris" in x]), (w.stand.key["kid"], True, []))
 
     calls: list = []
     w.loop.attach("proba", w.loop.Hook(seen=_seen(w, calls)))
