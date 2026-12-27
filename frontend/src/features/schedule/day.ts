@@ -45,12 +45,9 @@ export interface DayAppt {
 
 /** Час, забронированный с телефона, пациента ещё нет (`core/visits.hold_fields`); вписан — это обычный визит. */
 export interface HoldView {
-  /** Номер строки: с ним уходит запись, занимающая этот час. */
   id: number
   by: string
-  /** «11:00–11:45». */
   interval: string
-  /** Когда поставлена: «08.12, 14:26» в поясе клиники. */
   at: string
   /** Кнопка брони со своим вопросом: освободить или восстановить. */
   actions: StatusAction[]
@@ -479,7 +476,7 @@ export const day = {
     withWas(id, seen, { status: to }, (was) =>
       act(`/schedule/appointments/${id}/status${screen(at, doctor, f)}`, { to, ...(by ? { by } : {}), was })),
 
-  /** Освободить или вернуть бронь: у часа, где уже есть пациент, сервер откажет, а не отменит визит. */
+  /** `hold: true` — у часа, где уже есть пациент, сервер откажет, а не отменит визит. */
   hold: (at: string, doctor: string, f: string, id: number, to: string, seen: Was) =>
     withWas(id, seen, { status: to }, (was) =>
       act(`/schedule/appointments/${id}/status${screen(at, doctor, f)}`, { to, hold: true, was })),
