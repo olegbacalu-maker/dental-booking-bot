@@ -36,9 +36,12 @@ def _home(con: sqlite3.Connection, request: Request) -> str:
 
 
 @router.get("/app", response_class=HTMLResponse)
-def app_home(request: Request) -> Response:
-    with db.connect() as con:
-        to = _home(con, request)
+def app_home(request: Request, mai: str = "") -> Response:
+    """Со значка вошедшего ведёт в кабинет; `mai` — нажатие на страницах пациента, оно показывает двери всем."""
+    to = ""
+    if not mai:
+        with db.connect() as con:
+            to = _home(con, request)
     if to:
         return RedirectResponse(to, status_code=303, headers={"Cache-Control": "no-store"})
     return HTMLResponse(catalog_page.welcome(), headers=catalog_page.HEADERS)

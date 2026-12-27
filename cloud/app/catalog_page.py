@@ -123,7 +123,7 @@ def asset_url(path: str) -> str:
 def _page(title: str, title_ru: str, bar: str, inner: str, tab: str = "", data: str = "", head: str = "") -> str:
     tabs = "".join(f"<a href='{href}'{' class=on' if key == tab else ''}><i>{views._ic(icon, 22)}</i>{say(word)}</a>"
                    for key, href, icon, word in (("find", "/app/clinici", "search", "find"),
-                                                 ("more", "/app", "dots", "more")))
+                                                 ("more", pwa.DOORS, "dots", "more")))
     return ("<!doctype html><html lang='ro'><head><meta charset='utf-8'>"
             "<meta name='viewport' content='width=device-width,initial-scale=1'>"
             f"<title data-ru='{esc(title_ru)}'>{esc(title)}</title>{views.PWA_HEAD}"
@@ -138,7 +138,7 @@ _WORDMARK = "<span class='wm'><span class='d'>Dent</span><span class='p'>Pilot</
 
 
 def _logo() -> str:
-    return f"<a class='home' href='/app'><span class='mk'>{views._MARK_COLOR}</span>{_WORDMARK}</a>"
+    return f"<a class='home' href='{pwa.DOORS}'><span class='mk'>{views._MARK_COLOR}</span>{_WORDMARK}</a>"
 
 
 def welcome() -> str:

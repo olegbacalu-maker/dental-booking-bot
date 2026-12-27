@@ -375,6 +375,34 @@ def suite_entry(res: Result) -> None:
         res.ok("/sw.js знает /app", 'startsWith("/app/")' in c.get("/sw.js").body)
 
 
+def suite_doors(res: Result) -> None:
+    """Вошедший в кабинет ходит по страницам пациента: в кабинет ведёт только «Lucrez într-o clinică»."""
+    with _switched(True) as env, Server(env=env) as s:
+        _put(s, "c1", "AAAAAA")
+        c = _enter(s, DIRECTOR)
+        cid = _register(s, c)
+        button = Client(s.url)
+        _open(button, _link(Client(s.url), _token_of(s, cid))[1])
+        before = _dump(s)
+        for who, cl in (("своей почтой", c), ("кнопкой программы", button)):
+            queue, seen, away = ["/app/clinici", "/c/AAAAAA?s=qr", "/app/cerere/AAAAAA", "/c/ZZZZZZ"], {}, {}
+            while queue:
+                at = queue.pop()
+                r = seen[at] = cl.get(at)
+                links = {n[1]["href"] for n in _Tree(r.body).all if n[0] == "a" and n[1].get("href", "").startswith("/")}
+                away |= {at: r.location or r.status} if r.status != 200 else {}
+                queue += [x for x in links if not x.startswith("/cont") and x not in seen and x not in queue]
+            res.check(f"вход {who}: ни одна ссылка страниц пациента не уводит в кабинет", away, {})
+            res.ok(f"вход {who}: «Mai mult» и логотип — экран с дверями", pwa.DOORS in seen
+                   and seen[pwa.DOORS].body == Client(s.url).get(pwa.DOORS).body and "Lucrez într-o clinică" in seen[pwa.DOORS].body)
+            res.check(f"вход {who}: «Lucrez într-o clinică» — кабинет без нового входа",
+                      [(r.status, "/cont/iesire" in r.body) for r in (cl.get("/cont"), cl.get("/cont?lang=ru"))], [(200, True)] * 2)
+            res.check(f"вход {who}: со значка — снова кабинет", cl.get("/app").location, "/cont")
+        res.ok("обход страниц пациента ничего не пишет", _dump(s) == before)
+    with _on():
+        res.ok("«нет сети» на странице пациента: логотип — тоже двери", f"b.href='{pwa.DOORS}'" in views.offline_page())
+
+
 def suite_off(res: Result) -> None:
     with _switched(False) as env, _on(False), Server(env=env) as s:
         _put(s, "c1", "ABCDEF")
@@ -415,7 +443,7 @@ const caches = {match: (p) => Promise.resolve(p)};
 new Function("self", "caches", "fetch", src)(self, caches, () => Promise.reject(new Error("offline")));
 (async () => {
   const taken = {}, to = {};
-  for (const p of ["/cont", "/cont/sms", "/app", "/app/clinici", "/appx", "/contx", "/c/ABCDEF", "/admin", "/"]) {
+  for (const p of ["/cont", "/cont/sms", "/app", "/app/clinici", "/app?mai=1", "/appx", "/contx", "/c/ABCDEF", "/admin", "/"]) {
     let got = null;
     on.fetch({request: {mode: "navigate", method: "GET", url: O + p}, respondWith: (r) => { got = r; }});
     taken[p] = got && await got;
@@ -437,7 +465,7 @@ def suite_sw(res: Result) -> None:
         return
     off = pwa.OFFLINE_PATH
     res.check("без сети: своя страница у /cont и /app, остальное не перехвачено", out["taken"],
-              {"/cont": off, "/cont/sms": off, "/app": off, "/app/clinici": off, "/appx": None, "/contx": None,
+              {"/cont": off, "/cont/sms": off, "/app": off, "/app/clinici": off, "/app?mai=1": off, "/appx": None, "/contx": None,
                "/c/ABCDEF": None, "/admin": None, "/": None})
     res.check("уведомление ведёт на прежний адрес кабинета и на /app, чужое — на общий вход", out["to"],
               {"/cont?c=c1#plati": "/cont?c=c1#plati", "/app/rezervare": "/app/rezervare", "/app": "/app", "/appx": "/app",
@@ -587,6 +615,7 @@ SUITES = [
     ("Пациент: код клиники мимо журнала доступа", suite_log),
     ("Пациент: счёт сканов", suite_scan),
     ("Пациент: общий вход /app и манифест", suite_entry),
+    ("Пациент: двери у вошедшего в кабинет", suite_doors),
     ("Пациент: раздел выключен — прежние ответы байт в байт", suite_off),
     ("Пациент: sw.js с общим входом, исполнением", suite_sw),
     ("Пациент: скрипт страницы, исполнением", suite_script),

@@ -3819,8 +3819,8 @@ def _pwa_dialog() -> str:
 _OFF_JS = """(function(){if(!/^\\/app(\\/|$)/.test(location.pathname))return;var l='ro';
 try{if(location.hash==='#ru'||localStorage.getItem('dp-lang')==='ru')l='ru'}catch(e){}
 document.documentElement.lang=l;var s=document.querySelector('.top .sub'),f=document.querySelector('.foot'),
-b=document.querySelector('.top .logo');if(s)s.hidden=true;if(f)f.hidden=true;if(b)b.href='/app';
-[].forEach.call(document.querySelectorAll('[data-off]'),function(x){x.hidden=x.getAttribute('data-off')!==l})})()"""
+b=document.querySelector('.top .logo');if(s)s.hidden=true;if(f)f.hidden=true;if(b)b.href='%s';
+[].forEach.call(document.querySelectorAll('[data-off]'),function(x){x.hidden=x.getAttribute('data-off')!==l})})()""" % pwa.DOORS
 
 
 def offline_page() -> str:
@@ -4162,8 +4162,8 @@ def _cereri_toggle(v: dict) -> str:
     if v["on"] and (v["common"] or v["own"]):
         note = "Cererile sunt oprite temporar de DentPilot. Pacienții văd telefonul clinicii."
     elif not v["key"]:
-        note = (f"Butonul apare după ce programul clinicii se actualizează la versiunea {CERERI_FROM} și se conectează "
-                "la internet.")
+        note = (f"Pacienții văd butonul după ce programul clinicii se actualizează la versiunea {CERERI_FROM} și se "
+                "conectează la internet.")
     return (f"<label class='tg' style='margin-top:12px'><span class='t'>Primiți cereri de programare</span>"
             f"<input type='checkbox' role='switch' name='cereri' value='1'{' checked' if v['on'] else ''}></label>"
             f"<input type='hidden' name='cereri_seen' value='1'>"

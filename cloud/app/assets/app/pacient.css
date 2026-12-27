@@ -78,7 +78,7 @@ h1{font-size:27px;line-height:1.2;margin:2px 0 4px;letter-spacing:-.02em}
 .chips .chip{flex:none;min-height:40px;font-size:14px;padding:6px 14px;background:#fff;cursor:pointer}
 .chips .chip.on{background:var(--brand)}
 .cnt{font-size:13.5px;color:var(--text3);margin:12px 2px 8px}
-.list{list-style:none;margin:0;padding:0}
+.list{list-style:none;margin:0;padding:0}.list~.empty{margin-top:14px}
 .cc{position:relative;padding:14px;margin-bottom:10px}
 .top{display:flex;align-items:flex-start;gap:12px}
 .who{flex:1;min-width:0}
