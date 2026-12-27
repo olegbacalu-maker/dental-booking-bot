@@ -405,7 +405,9 @@ async def _s_move(w: World) -> None:
     w.check("ключ клиники третий, корень новый, копия включена, отключённый не ожил",
             (len({a, "k_bbbbbbbbbbbb", third}), w.disk()["kid"], w.disk()["r"] != root, w.k.metka("fise") != tag, w.k.pornita(), w.k.oprit("", PHONE)),
             (3, third, True, True, True, True))
-    w.check("повторный перевод — снова новая пара", (await w.loop.take_over("Dir"), w.stand.key["kid"] != third), ("app_here", True))
+    root = w.disk()["r"]
+    w.check("приём уже здесь — повтор ни ключа, ни корня не меняет", (await w.loop.take_over("Dir"), w.stand.key["kid"], w.disk()["r"]),
+            ("app_here", third, root))
 
     before = w.disk()
     w.ak.create(anew=True)
