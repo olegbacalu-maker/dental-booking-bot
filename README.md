@@ -9,7 +9,7 @@ from the card.
 One codebase, run two ways: a **desktop app** (`DentPilot.exe`, SQLite in the clinic's
 own data folder, one clinic, one Windows machine — other workstations open the same journal
 over the clinic's network) and the same engine as a **server** (Docker, SQLite in a volume,
-sign-in by `ADMIN_KEY`) — which is what the live demo runs. A PostgreSQL edition existed
+sign-in by `ADMIN_KEY`) — which is what the public demo ran. A PostgreSQL edition existed
 until October 2026 and was removed unused; the last code with it is the tag
 `archive/pg-edition`. The desktop edition is the one clinics actually install. It runs on a monthly or
 yearly licence kept by a small separate service ([`cloud/`](cloud/README.md)) that knows
@@ -638,15 +638,7 @@ repository read-write. Reset to a fresh demo dataset:
 
 ## Live demo (demo.dentpilot.md)
 
-The "Try the demo" button on the website opens the *real* desktop edition (SQLite) behind a
-small gate: every visitor gets a private copy of a fictional clinic, seeded from "today",
-for thirty minutes, out of a pool of twelve. A copy goes only to a browser tab's own
-navigation, so link previews and crawlers do not burn the pool. The program runs with
-`DENTART_DEMO=1` (`bot/app/core/demo.py`): one
-flag, one list of closed routes (update, database key, backup/restore, PIN and users,
-LAN, licence) that closes pages, JSON and the settings tiles alike, and a banner on
-every screen. The gate, the seed and the image live in [`demo/`](demo/README.md), outside
-`bot/`, so none of it ships to clinics.
+The public demo was switched off on 27 December 2026; its gate, seed and image stay in [`demo/`](demo/README.md).
 
 ## Data and privacy
 
