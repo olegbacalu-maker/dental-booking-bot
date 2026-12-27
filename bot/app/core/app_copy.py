@@ -11,7 +11,7 @@ from .. import engine as eng
 from . import app_cards as cards
 from . import app_keys, app_loop
 from . import app_wire as wire
-from .app_key import KeyProblem, SealError
+from .app_key import ABSENT, KeyProblem, SealError
 
 log = logging.getLogger("app_copy")
 
@@ -25,10 +25,11 @@ PULS = 300.0
 LATER = 3600.0                      # отказ, который сам не пройдёт, и карточка, которая не собралась
 STARE = "stare"                     # copy_state: PRIMA, пока первая отправка не дошла до конца
 KID = "kid"                         # copy_state: ключ клиники, под которым копия на сервере начата
+PIERDUT = "chei_pierdute"            # copy_state: файл ключей не прочёлся, его «включена» верить нельзя
 PRIMA, LA_ZI, SE_STERGE, OPRITA = "prima", "la_zi", "se_sterge", "oprita"
 PORNITA, STERGE, KEY_FAIL, OFFLINE = "copie_pornita", "copie_se_sterge", "app_key_fail", "license_request_offline"
 
-# on: None — файл ключей был занят, спросить ещё раз; owe — сервер ещё не знает, что копию выключили
+# on: None — файл ключей занят или испорчен, спросить ещё раз; owe — сервер ещё не знает, что копию выключили
 _run: dict = {"on": False, "owe": False, "stare": "", "why": "", "until": 0.0, "puls": 0.0, "due": False, "go": False, "at": None,
               "read": 0, "seen": None, "keys": None}
 _queue: set = set()                 # карточки, которые ждут сборки
@@ -281,6 +282,9 @@ async def _send(link: app_loop.Link) -> None:
 
 async def _erase(link: app_loop.Link) -> None:
     """Копию выключили — сервер стирает свою; не ответил — спросить следующим проходом."""
+    # заведённый заново файл приносит прежнее «включена», и следующий старт включил бы копию сам
+    if await asyncio.to_thread(app_keys.pornita):
+        await asyncio.to_thread(app_keys.pune_pornita, False)
     outcome, body = await link.call(wire.copy_stare, link.key.kid, SE_STERGE)
     if outcome == wire.OK or outcome == wire.DENIED and body["code"] == "opt_off":
         await db.copy_forget(here=False)
@@ -395,7 +399,12 @@ async def opreste(actor: str) -> str:
                 app_loop.wake()
             return STERGE
         try:
-            await _off(here=True)
+            if _run["on"] is None and _run["why"]:
+                # признак записать некуда: файл заведёт заново проход, а выключить просят сейчас
+                await db.copy_forget(here=True)
+                _reset(on=False, owe=True, stare="")
+            else:
+                await _off(here=True)
         except (KeyProblem, OSError):
             return KEY_FAIL
     await db.log_clinic_event("app", "Copia pe server a fost oprită", actor=actor)
@@ -406,13 +415,19 @@ async def opreste(actor: str) -> str:
 async def _settle() -> None:
     """Включена ли копия по файлу ключей; включена — триггеры на место и всё пересобрать."""
     here = await db.copy_get(db.COPY_HERE) is not None
+    stare = await db.copy_get(STARE) or "" if here else ""
+    lost = bool(here and await db.copy_get(PIERDUT))
 
-    def ask() -> tuple[bool, bool]:
+    def ask() -> tuple[bool | None, bool]:
         on = app_keys.pornita()
         try:
             app_keys.gen()
-        except KeyProblem:
-            return on, False        # файл не прочёлся — это не «выключили», стирать копию на сервере нельзя
+        except KeyProblem as e:
+            # не прочёлся — это не «выключили», стирать копию на сервере нельзя; решит проход, когда файл заведут заново
+            return on or (None if here and str(e) != ABSENT else False), False
+        if lost and stare and not on:
+            app_keys.pune_pornita(True)     # файл завели заново, и «включена» в нём пропала; база помнит
+            on = True
         return on, not on and here
 
     try:
@@ -420,7 +435,14 @@ async def _settle() -> None:
     except OSError:
         _run["on"] = None
         return
-    _reset(on=on, owe=owe, stare=await db.copy_get(STARE) or "" if on else "")
+    if on is None:
+        if not lost:
+            await db.copy_set(PIERDUT, "1")
+        if _run["why"] != KEY_FAIL:
+            log.warning("copy: %s", wire.word(KEY_FAIL))
+    elif lost:
+        await db.copy_set(PIERDUT, "")
+    _reset(on=on, owe=owe, stare=stare if on else "", why=KEY_FAIL if on is None else "")
     if on:
         await db.copy_hook()
     _watching(on)
@@ -441,7 +463,7 @@ def attach() -> None:
 
 def status() -> dict:
     """Экрану: `stare` — состояние или код отказа, `n` из `total` — карточек на сервере, `nu_s_au_strans` — что не собралось: карточка или пометка."""
-    on = bool(_run["on"])
+    on = bool(_run["on"] or _run["on"] is None and _run["why"])
     # `_gather` в своём потоке меняет оба набора: обход живого оборвался бы ошибкой
     queue, bad = set(_queue), list(_bad)
     stare = _run["why"] or _run["stare"] or LA_ZI if on else SE_STERGE if _run["owe"] else OPRITA

@@ -669,6 +669,7 @@ SUITES = [
     ("Copia: пометки — каждая таблица и действие", test_copie.suite_marks),
     ("Copia: правку замечают сами", test_copie.suite_watch),
     ("Copia: смена ключей и профиля", test_copie.suite_keys),
+    ("Copia: файл ключей испорчен", test_copie.suite_damaged),
     ("Copia: живая программа — за 5 секунд", test_copie.suite_live),
     ("Copia: живая программа на зашифрованной картотеке", test_copie.suite_live_crypt),
     ("Copia: шаг схемы 20", test_copie.suite_step),

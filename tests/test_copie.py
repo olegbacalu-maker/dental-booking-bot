@@ -535,6 +535,57 @@ async def _s_switch(w: World) -> None:
     w.check("файл ключей пропал, включили снова — прежних карточек нет", (len(ids), len(w.stand.lay), ids & set(w.stand.lay)), (3, 3, set()))
 
 
+async def _s_damaged(w: World) -> None:
+    """Файл ключей испорчен: включённая копия остаётся включённой, выключенная — выключенной."""
+    file = w.d / "app-copy.json"
+
+    async def spoil(how) -> None:
+        await w.down()
+        how()
+        await w.up()
+
+    def alien() -> None:
+        file.write_text(json.dumps({**json.loads(file.read_text(encoding="utf-8")), "r": "dpapi:AAAA"}), encoding="utf-8")
+
+    await w.up()
+    await w.appt("Proba Unu", 1)
+    await w.on()
+    w.check("якорь: копия на сервере", (w.names(1), w.copy.status()["stare"]), (["Proba Unu"], "la_zi"))
+    n = len(w.stand.states)
+    await spoil(lambda: file.write_text("{", encoding="utf-8"))
+    w.check("до прохода экран говорит о ключах, а не «выключена»", (w.copy.status()["on"], w.copy.status()["stare"]), (True, "app_key_fail"))
+    await w.appt("Proba Doi", 2)
+    await w.drain()
+    w.check("файл заведён заново — копия включена и едет", (w.keys.pornita(), w.names(1), w.names(2), len(await w.triggers()), w.copy.status()["stare"]),
+            (True, ["Proba Unu"], ["Proba Doi"], 31, "la_zi"))
+    await w.down()
+    await w.up()
+    await w.drain()
+    w.check("и после перезапуска сервер стереть не просили", ([s for s, *_ in w.stand.states[n:] if s == "se_sterge"], w.names(2), w.keys.pornita()),
+            ([], ["Proba Doi"], True))
+
+    await spoil(alien)
+    await w.drain()
+    w.check("чужой Windows — то же", (w.keys.pornita(), w.names(2), w.copy.status()["stare"]), (True, ["Proba Doi"], "la_zi"))
+
+    await spoil(alien)
+    w.check("«выключить» при испорченном файле", (await w.copy.opreste("Dir Popa"), w.copy.status()["stare"]), ("copie_se_sterge", "se_sterge"))
+    await w.loop.tick()
+    w.check("сервер стёр", (w.stand.lay, w.keys.pornita(), await w.triggers()), ({}, False, []))
+    await w.down()
+    await w.up()
+    w.check("после перезапуска сама не включилась", (w.keys.pornita(), await w.triggers(), w.copy.status()["stare"]), (False, [], "oprita"))
+
+    await w.copy.porneste("Dir Popa")
+    await w.drain()
+    w.stand.stare_mode = "down"
+    await w.copy.opreste("Dir Popa")
+    await spoil(lambda: file.write_text("{", encoding="utf-8"))
+    w.stand.stare_mode = "ok"
+    await w.loop.tick()
+    w.check("выключена до порчи — сервер стёр, копия не ожила", (w.stand.lay, w.keys.pornita(), w.copy.status()["stare"]), ({}, False, "oprita"))
+
+
 async def _s_marks(w: World) -> None:
     """Каждая таблица, каждое действие: пометка стоит и у прежнего, и у нового хозяина строки."""
     await w.up()
@@ -706,7 +757,7 @@ async def _s_keys(w: World) -> None:
 
 
 SCENES = {"off": _s_off, "flow": _s_flow, "day": _s_day, "receipt": _s_receipt, "broken": _s_broken, "switch": _s_switch,
-          "marks": _s_marks, "watch": _s_watch, "keys": _s_keys}
+          "marks": _s_marks, "watch": _s_watch, "keys": _s_keys, "damaged": _s_damaged}
 
 
 def _env(base: pathlib.Path) -> dict:
@@ -775,7 +826,7 @@ def _scene(name: str):
 
 
 suite_off, suite_flow, suite_day, suite_receipt, suite_broken = (_scene(n) for n in ("off", "flow", "day", "receipt", "broken"))
-suite_switch, suite_marks, suite_watch, suite_keys = (_scene(n) for n in ("switch", "marks", "watch", "keys"))
+suite_switch, suite_marks, suite_watch, suite_keys, suite_damaged = (_scene(n) for n in ("switch", "marks", "watch", "keys", "damaged"))
 
 
 # ---------- живая программа ----------
