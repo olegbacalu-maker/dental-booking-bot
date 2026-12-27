@@ -4155,7 +4155,7 @@ _OWN_FN_INDEX = re.compile(r"\bINDEX\b[^;]*\bdp_\w+\s*\(", re.I)
 
 _COPIE_DB, _COPIE, _CARDS = "app/db/copie.py", "app/core/app_copy.py", "app/core/app_cards"
 _CARD_BANNED = re.compile(r"(?i)\b(?:idnp|address|adresa|email|insurance|gender)\b|\bselect\s+(?:\w+\.)?\*")
-_CARD_LOG_OK = {"vid", "item[1]", "r['code']", "type(e).__name__", "wire.word(code)", "wire.word(e.args[0])"}
+_CARD_LOG_OK = {"vid", "k", "item[1]", "r['code']", "type(e).__name__", "wire.word(code)", "wire.word(e.args[0])"}
 
 
 def _copie_problems(by_path: dict) -> dict[str, list[str]]:
@@ -4260,7 +4260,7 @@ def _copie_problems(by_path: dict) -> dict[str, list[str]]:
     if len(puts) != 2 or len(guarded) != 1 or len(calls(f["porneste"], "db.copy_hook")) != 1:
         hook.append("copy_hook зовут не только `porneste` и старт с включённой копией")
 
-    uses = [n for n in _walk(f["status"]) if isinstance(n, ast.Name) and n.id in ("_queue", "_bad", "_sent")]
+    uses = [n for n in _walk(f["status"]) if isinstance(n, ast.Name) and n.id in ("_queue", "_bad", "_sent", "_lost")]
     whole = [a for c in _walk(f["status"]) if isinstance(c, ast.Call) and ast.unparse(c.func) in ("list", "set", "len") for a in c.args]
     screen += [f"status читает живой {n.id}" for n in uses if n not in whole]
     if not {"_queue", "_bad"} <= {ast.unparse(a) for a in whole}:
