@@ -42,6 +42,14 @@ def stare(con, want: str = "prima", cid: str = "c1", kid: str = K1["kid"], now=N
     return got[1].get("code") or got[1]["stare"]
 
 
+def gone(act):
+    """Ответ двери об удалённой клинике; упала — имя ошибки, чтобы покраснела проверка, а не весь набор."""
+    try:
+        return act()
+    except TypeError as e:
+        return type(e).__name__
+
+
 def voie(con, cid: str = "c1", kid=K1["kid"], gen=1, now=NOW) -> str:
     row, no = copii.voie(con, _row(con, cid), kid, now, gen)
     return no[1]["code"] if no else row["stare"]
@@ -71,7 +79,7 @@ def suite_voie(res: Result) -> None:
         ready(con)
         ready(con, "c2", key=K2)
         res.check("копию не включали — опции нет", (voie(con), stare(con, "la_zi")), ("opt_off", "opt_off"))
-        res.check("клинику удалили, пока ехала пачка: как чужой токен", [copii.voie(con, None, K1["kid"], NOW, 1)[1], copii.stare(con, None, {"kid": K1["kid"], "stare": "prima"}, NOW)],
+        res.check("клинику удалили, пока ехала пачка: как чужой токен", [gone(lambda: copii.voie(con, None, K1["kid"], NOW, 1)[1]), gone(lambda: copii.stare(con, None, {"kid": K1["kid"], "stare": "prima"}, NOW))],
                   [(401, {"ok": False, "code": "token_unknown"})] * 2)
         res.check("включили: первая отправка", (stare(con), voie(con)), ("prima", "prima"))
         res.check("кривой ключ, чужой ключ, клиника без копии", [voie(con, kid=None), voie(con, kid="k_x"), voie(con, kid=K2["kid"]), voie(con, "c2", K2["kid"])],
