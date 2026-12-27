@@ -4155,7 +4155,7 @@ _OWN_FN_INDEX = re.compile(r"\bINDEX\b[^;]*\bdp_\w+\s*\(", re.I)
 
 _COPIE_DB, _COPIE, _CARDS = "app/db/copie.py", "app/core/app_copy.py", "app/core/app_cards"
 _CARD_BANNED = re.compile(r"(?i)\b(?:idnp|address|adresa|email|insurance|gender)\b|\bselect\s+(?:\w+\.)?\*")
-_CARD_LOG_OK = {"vid", "item[1]", "r['code']", "type(e).__name__", "wire.word(code)"}
+_CARD_LOG_OK = {"vid", "item[1]", "r['code']", "type(e).__name__", "wire.word(code)", "wire.word(e.args[0])"}
 
 
 def _copie_problems(by_path: dict) -> dict[str, list[str]]:

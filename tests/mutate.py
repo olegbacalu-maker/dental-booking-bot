@@ -1467,6 +1467,7 @@ MUTATIONS = [
      ('log.warning("copy: card refused: %s %s", item[1], r["code"])', 'log.warning("copy: card refused: %s %s", item, r["code"])')),
     ("в лог уходят вид и слово", "app/core/app_cards.py",
      '\n\ndef _mut(row):\n    print(row)\n'),
+    ("в лог уходят вид и слово", "app/core/app_copy.py", ("vid, wire.word(e.args[0]))", "vid, body)")),
     # Отметка места после переноса — рассылка между двумя записями шлёт напоминание о часе, который назовёт «mutată».
     ("«занял место» — одной записью", "app/modules/schedule/waitlist.py", ('won={"offer": offer_id', 'done={"offer": offer_id')),
     ("«занял место» — одной записью", "app/modules/schedule/routes.py", ("minutes=minutes, won=won,", "minutes=minutes, won=None,")),

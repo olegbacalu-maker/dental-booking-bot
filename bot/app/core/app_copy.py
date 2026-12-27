@@ -11,7 +11,7 @@ from .. import engine as eng
 from . import app_cards as cards
 from . import app_keys, app_loop
 from . import app_wire as wire
-from .app_key import KeyProblem
+from .app_key import KeyProblem, SealError
 
 log = logging.getLogger("app_copy")
 
@@ -102,6 +102,9 @@ def _gather() -> Batch:
                     size += len(card["ct"])
             except KeyProblem:
                 raise
+            except SealError as e:
+                log.warning("copy: card not sealed: %s %s", vid, wire.word(e.args[0]))
+                failed.add(item)
             except Exception as e:  # noqa: BLE001 — одна испорченная карточка не держит остальные
                 log.warning("copy: card not built: %s %s", vid, type(e).__name__)
                 failed.add(item)

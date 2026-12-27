@@ -5,6 +5,7 @@ import asyncio
 import json
 import os
 import pathlib
+import secrets
 import sqlite3
 import subprocess
 import sys
@@ -337,7 +338,7 @@ async def _s_broken(w: World) -> None:
     """Один день не собирается: остальные ушли, готовность он не держит, в логе ни имени, ни даты."""
     await w.up()
     await w.appt("Proba Unu", 1)
-    await w.appt("Proba Doi", 2)
+    two = await w.appt("Proba Doi", 2)
     good, bad = w.cards.KINDS["zi"], w.day(1)
 
     def build(con, imya, predmet):
@@ -362,6 +363,19 @@ async def _s_broken(w: World) -> None:
         w.copy._bad[it] = 0.0
     await w.drain()
     w.check("починилась — ушла, пометка снята", (w.names(1), await w.dirty()), (["Proba Unu"], []))
+
+    # знаки случайные, чтобы не сжались: шифровка больше 64 КиБ
+    w.cards.kind("zi", lambda *a: {**good.build(*a), "x": secrets.token_hex(70_000)}, good.tables, good.plan, good.rank)
+    try:
+        await w.db._execute("UPDATE appointments SET comment = 'x' WHERE id = ?", two)
+        n = len(w.stand.puts)
+        await w.drain()
+        w.check("больше предела — не отправлена, на сервере прежняя", ([c for p in w.stand.puts[n:] for c in p["cards"]], w.names(2)),
+                ([], ["Proba Doi"]))
+        w.check("сказано кодом, пометка стоит", ([x for x in w.log.said if x.startswith("copy")][-1], bool(await w.dirty()),
+                                                 w.copy.status()["nu_s_au_strans"]), ("copy: card not sealed: zi size", True, [f"zi|{w.day(2)}"]))
+    finally:
+        w.cards.KINDS["zi"] = good
 
 
 async def _s_switch(w: World) -> None:
