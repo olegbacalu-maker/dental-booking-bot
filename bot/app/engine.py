@@ -60,6 +60,8 @@ def _load_config() -> dict:
 
 # все производные конфига заполняет apply_config() — hot-reload без рестарта
 CONFIG: dict = {}
+# растёт с каждой записью профиля: копия для телефона узнаёт по нему, что карточки пора собрать заново
+CLINIC_REV = 0
 CLINIC_NAME = ""
 CLINIC_PHONE = ""
 # Юрлицо подписываемых бумаг (acord 195, шапка 043/e, acord informat); пусто — на листах
@@ -399,6 +401,7 @@ def config_path() -> pathlib.Path:
 
 def save_config(cfg: dict) -> str | None:
     """Пишет профиль атомарно (tmp + os.replace, прежний — в .bak) и применяет на лету; текст ошибки или None."""
+    global CLINIC_REV
     p = config_path()
     path = str(p)
     tmp = p.with_name(p.name + ".tmp")
@@ -418,7 +421,10 @@ def save_config(cfg: dict) -> str | None:
     except OSError as e:
         pathlib.Path(tmp).unlink(missing_ok=True)
         return f"nu pot scrie {path}: {e}"
+    # карточки телефона собираются в другом потоке: сборка, попавшая на смену профиля, видит разное число
+    CLINIC_REV += 1
     apply_config(cfg)
+    CLINIC_REV += 1
     return None
 
 
@@ -538,6 +544,33 @@ def _windows(dk: str, d: date) -> list[tuple[datetime, datetime]]:
             out.append((_dt(max(bt, f)), _dt(to)))
         return out
     return [(_dt(f), _dt(to))]
+
+
+ORAR_DAYS = 120         # на сколько дней вперёд телефону называют исключения из недели
+
+
+def orar_view(today: date) -> dict[str, dict]:
+    """Часы врачей для телефона, минуты дня: `s` — семь дней с понедельника, `ex` — даты, где окна другие."""
+    out = {}
+    for dk in DOCTORS:
+        days = {}
+        for n in range(ORAR_DAYS):
+            d = today + timedelta(days=n)
+            # выключенному врачу записать нельзя — как в `doctor_hours`
+            on = DOCTOR_META[dk]["active"]
+            days[d] = [[a.hour * 60 + a.minute, b.hour * 60 + b.minute] for a, b in (_windows(dk, d) if on else ())]
+        week = []
+        for wd in range(7):
+            same = [w for d, w in days.items() if d.weekday() == wd]
+            week.append(max(same, key=same.count))
+        ex = {d.isoformat(): w for d, w in days.items() if w != week[d.weekday()]}
+        out[dk] = {"s": week, **({"ex": ex} if ex else {})}
+    return out
+
+
+def locale_view() -> dict[str, str]:
+    """Страна клиники — одно место в коде."""
+    return {"tara": "MD", "valuta": "MDL", "prefix": "373", "fus": TZ.key}
 
 
 def _overlaps(start: datetime, dur: int,
