@@ -1474,7 +1474,7 @@ MUTATIONS = [
      ["test_catalog.suite_pause_cabinet"], "день отрезками"),
     ("пациент: в перерыв открыто",
      "app/catalog.py", "bits(hours[today]) if a <= clock < b",
-     "[(hours[today][0], hours[today][-1])] if a <= clock < b",
+     "zip(hours[today][:1], hours[today][-1:]) if a <= clock < b",
      ["test_patient.suite_lunch"], "закрыто с первой минуты"),
     ("пациент: в перерыв — слова закрытия, а не перерыва",
      "app/catalog_page.py", "elif catalog.paused(crd[\"hours\"], now):",
