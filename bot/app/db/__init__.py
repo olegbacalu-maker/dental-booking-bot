@@ -172,7 +172,7 @@ from .stock import (
 )
 from .schema import (
     SCHEMA_VERSION, OCLUZIE_DDL, RECALL_DDL, RECALL_IDX_DDL, SAN_DDL, SAN_PEOPLE_DDL, GCAL_DDL, LAB_DDL,
-    STOCK_DDL, GDOC_DDL, REZ_DDL, TEL_KEY_DDL, TEL_KEY_FILL, TEL_KEY_TRIGGERS, _tel_keys,
+    STOCK_DDL, GDOC_DDL, REZ_DDL, TEL_KEY_DDL, TEL_KEY_FILL, TEL_KEY_TRIGGERS, _bad_text, _tel_keys,
     MIGRATIONS, TEETH_HIST_STEP,
     SQLITE_CARD_SCHEMA, SQLITE_EXTRA_COLS, SQLITE_GCAL_COLS, SQLITE_PATIENT_COLS, SQLITE_SCHEMA,
     _schema_version, _set_schema_version, _teeth_hist_base, _migrate, _ADD_COLUMN, _already_added, _sqlite_driver, init,

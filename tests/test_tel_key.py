@@ -125,6 +125,15 @@ async def _start(db, eng, base: pathlib.Path) -> dict:
         await db._execute("INSERT INTO patients(session_key, name, phone, created_at) VALUES(?, 'N', '22778902', 'x')", name)
         await db._execute("UPDATE patients SET phone = '+373 79 000 222' WHERE id = 2")
         out[name] = [now[1], now[2] == clean[2], await _wrong(db)]
+
+    for q in ("DROP TRIGGER tr_patients_tel_ins", "UPDATE patients SET tel_key = NULL",
+              "INSERT INTO patients(session_key, name, phone, created_at) VALUES('bad', 'N', CAST(x'30ff31' AS TEXT), 'x')"):
+        await db._execute(q)
+    await again()
+    empty = await db._fetchval("SELECT tel_key IS NULL FROM patients WHERE session_key = 'bad'")
+    await db._execute("DELETE FROM patients WHERE session_key = 'bad'")
+    now = await mark()
+    out["номер одной фиши испорчен"] = [now[1], now[2] == clean[2], [] if empty else ["ключ у испорченной"]]
     return out
 
 

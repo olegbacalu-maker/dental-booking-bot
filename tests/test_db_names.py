@@ -151,7 +151,7 @@ SNAPSHOT = frozenset((
     "sms_rows", "SMS_SENT", "sms_set", "SMS_STATES", "sms_states_by_kind", "sms_states_of",
     "SMS_UNDELIVERED", "sms_visits_month", "_SQ", "SQLITE_CARD_SCHEMA",
     "_sqlite_driver", "SQLITE_EXTRA_COLS", "SQLITE_GCAL_COLS", "SQLITE_PATIENT_COLS", "SQLITE_SCHEMA",
-    "_teeth_hist_base", "TEETH_HIST_SINCE", "teeth_hist_since", "TEETH_HIST_STEP", "TEL_KEY_DDL", "TEL_KEY_FILL", "TEL_KEY_TRIGGERS", "_tel_keys",
+    "_teeth_hist_base", "TEETH_HIST_SINCE", "teeth_hist_since", "TEETH_HIST_STEP", "TEL_KEY_DDL", "TEL_KEY_FILL", "TEL_KEY_TRIGGERS", "_bad_text", "_tel_keys",
     "teeth_history_rows", "teeth_map", "teeth_map_at", "tooth_activity", "_tooth_next",
     "tooth_records_since", "update_patient", "_upsert_patient", "_uq_at_least",
     "UQ_BROKEN", "UQ_CLEARED_TEXT", "UQ_COMPLETE_TEXT", "uq_event_text", "_uq_gone",

@@ -931,13 +931,30 @@ def _already_added(sql: str, err: BaseException) -> bool:
 
 
 async def _tel_keys() -> None:
-    """Триггеры номера и пересчёт разошедшихся `tel_key` — одной транзакцией, при каждом старте."""
+    """Триггеры номера и пересчёт разошедшихся `tel_key` — при каждом старте."""
     # в шаге схемы нельзя: обрыв после записи версии оставил бы фиши без номера навсегда
     have = {r["name"]: r["sql"] for r in await _fetch(
         "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'patients'")}
     steps = [(sql, ()) for name, ddl in TEL_KEY_TRIGGERS.items() if have.get(name) != ddl
              for sql in (f"DROP TRIGGER IF EXISTS {name}", ddl)]
-    await _script([*steps, (TEL_KEY_FILL, ())])
+    await _script(steps)
+    try:
+        await _execute(TEL_KEY_FILL)
+    except db._SQ.OperationalError as e:
+        if not _bad_text(e):
+            raise
+        # испорченный текст одной фиши не должен останавливать программу: считаем по одной
+        for r in await _fetch("SELECT id FROM patients"):
+            try:
+                await _execute(f"{TEL_KEY_FILL} AND id = ?", r["id"])
+            except db._SQ.OperationalError as err:
+                if not _bad_text(err):
+                    raise
+                log.error("patient %s: phone is unreadable, not found by phone", r["id"])
+
+
+def _bad_text(err: BaseException) -> bool:
+    return "user-defined function" in str(err)
 
 
 async def _migrate() -> None:
