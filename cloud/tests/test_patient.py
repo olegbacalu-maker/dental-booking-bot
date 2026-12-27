@@ -28,7 +28,7 @@ ALWAYS = [["00:00", "23:59"]] * 7
 # сняты с прежнего кода опытом: манифест и sw.js(«x») до общего входа
 OLD_MANIFEST = "9ead89ea297c4396cc92d6031cf6111364ccd9524a54b12e970dc8f8deb6c619"
 OLD_SW = "0a46ca2f93cd9d05d20fff32b51558c227aea333f7004e617a30fe3a7a4df21e"
-PAGES = ("/app", "/app/clinici", "/c/ABCDEF", "/c/ABCDEF?s=qr", "/v1/catalog", "/app/pacient.css", "/app/pacient.js")
+PAGES = ("/app", "/app?mai=1", "/app/mea", "/app/mea.css", "/app/mea.js", "/app/clinici", "/c/ABCDEF", "/c/ABCDEF?s=qr", "/v1/catalog", "/app/pacient.css", "/app/pacient.js")
 
 
 def _put(s: Server, cid: str, code: str, plan: str = "standard", days: int = 200, **over) -> None:
@@ -205,7 +205,7 @@ def suite_pages(res: Result) -> None:
                     "addr": {"ro": "bd. Model 12", "ru": "бул. Модел, 12"}, "phone": "+373 00 000 012",
                     "langs": ["ro", "ru"], "dirs": ["terapie"], "hours": ALWAYS, "cereri": False}))
 
-        got = {p: anon.get(p) for p in ("/app", "/app/clinici", "/c/AAAAAA", "/c/AAAAAA?s=qr", "/c/aaaaaa", "/c/ZZZZZZ")}
+        got = {p: anon.get(p) for p in ("/app", "/app/clinici", "/app/mea", "/c/AAAAAA", "/c/AAAAAA?s=qr", "/c/aaaaaa", "/c/ZZZZZZ")}
         res.check("страницы открываются без входа", {p: r.status for p, r in got.items()}, dict.fromkeys(got, 200))
         policy = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
                   "manifest-src 'self'; worker-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
@@ -290,6 +290,12 @@ def suite_evil(res: Result) -> None:
                not any(n[0] == "b" for b in pages.values() for n in _Tree(b).all)
                and all(sum(n[0] == "script" for n in _Tree(b).all) == 1 for b in pages.values()))
         res.ok("и видно буквами", all("<script>alert(1)</script>'\"&" in _text(_Tree(b).root) for b in pages.values()))
+        page = anon.get("/app/mea").body
+        nodes = _Tree(page).all
+        res.check("«Clinica mea»: текст клиники — текст и в разметке, и в атрибуте для скрипта",
+                  (_loose(page), sum(n[0] == "script" for n in nodes), [n[1]["data-nume"] for n in nodes if "data-nume" in n[1]],
+                   [n[2] for n in nodes if n[1].get("class") == "nm" and n[2] and isinstance(n[2][0], str)]),
+                  ([], 2, [evil], [[evil]]))
 
 
 def suite_log(res: Result) -> None:
@@ -474,6 +480,7 @@ def suite_sw(res: Result) -> None:
 
 # страница сервера, разобранная в дерево, и её же скрипт: браузера в прогоне нет
 _DOM = r"""
+let focused = "";
 const fs = require("fs"), src = fs.readFileSync("pacient.js", "utf8"), D = JSON.parse(fs.readFileSync("in.json", "utf8"));
 class El {
   constructor(n, up) {
@@ -491,6 +498,7 @@ class El {
   get textContent() { return this.kids.map((k) => typeof k === "string" ? k : k.textContent).join(""); }
   set textContent(v) { this.kids = [v]; }
   addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); }
+  focus() { focused = this.a.id; }
   fire(t) { let stopped = false; (this.on[t] || []).forEach((f) => f({preventDefault() { stopped = true; }})); return stopped; }
   walk() { return this.kids.flatMap((k) => typeof k === "string" ? [] : [k, ...k.walk()]); }
   is(sel) {
@@ -507,17 +515,17 @@ class El {
 function open(tree, o) {
   const root = new El(tree, null), html = root.querySelector("html"), ev = {}, beacons = [], sw = [], reloads = [];
   const store = (m) => ({getItem(k) { if (o.closed) throw new Error("closed"); return k in m ? m[k] : null; },
-                         setItem(k, v) { if (o.closed) throw new Error("closed"); m[k] = v; }});
+                         removeItem(k) { delete m[k]; }, setItem(k, v) { if (o.closed) throw new Error("closed"); m[k] = v; }});
   const doc = {documentElement: html, body: root.querySelector("body"), visibilityState: "visible",
     addEventListener: (t, f) => { ev[t] = f; }, getElementById: (id) => root.walk().find((e) => e.a.id === id) || null,
     querySelector: (s) => root.querySelector(s), querySelectorAll: (s) => root.all(s)};
   const time = {now: 1000000};
-  new Function("document", "location", "localStorage", "sessionStorage", "history", "navigator", "matchMedia", "URLSearchParams", "Date", "fetch", src)(
+  new Function("document", "location", "localStorage", "sessionStorage", "history", "navigator", "matchMedia", "URLSearchParams", "Date", "fetch", "window", src)(
     doc, {hash: o.hash || "", pathname: "/x", search: "", reload: () => reloads.push(1)}, store(o.local), store(o.tab), {replaceState() {}},
     {sendBeacon: (u, b) => { beacons.push(u + "?" + b); return true; },
      serviceWorker: {register: (u) => { sw.push(u); return Promise.resolve(); }}},
     () => ({matches: !!o.app}), URLSearchParams, {now: () => time.now},
-    () => ({then: (ok, no) => o.down ? no() : ok({ok: true})}));
+    () => ({then: (ok, no) => o.down ? no() : ok({ok: true})}), {addEventListener: (t, f) => { ev[t] = f; }});
   const early = html.a["data-l"];
   ev.DOMContentLoaded();
   const id = (x) => doc.getElementById(x), word = (el) => el.all("." + html.a["data-l"])[0].textContent;
@@ -548,7 +556,13 @@ out.rescan = open(D.scan, {local: S, tab: W}).beacons;
 p.time.now += 100000; p.ev.visibilitychange(); out.soon = p.reloads.length; p.time.now += 300000; p.ev.visibilitychange(); out.late = p.reloads.length;
 p = open(D.scan, {local: {}, tab: {}, down: true}); p.time.now += 400000; p.ev.visibilitychange(); out.down = p.reloads.length;
 p = open(D.list, {local: {}, tab: {}}); p.dir("chirurgie"); p.time.now += 400000; p.ev.visibilitychange(); out.busy = p.reloads.length;
-out.plain = open(D.clinic, {local: {}, tab: {}}).beacons;
+const K = {"dp-clinic": "BBBBBB", "dp-cereri": JSON.stringify([{id: "x", c: "CCCCCC", st: "open"}, {id: "y", c: "DDDDDD", st: "unsure"}])};
+const keep = (p) => ["pastr", "pastreaza", "pastrata"].map((x) => !p.id(x).hidden), codes = (m) => JSON.parse(m["dp-clinici"] || "null");
+p = open(D.clinic, {local: K, tab: {}}); out.plain = p.beacons; out.idle = [keep(p), codes(K)];
+p.id("pastreaza").fire("click"); out.pressed2 = [keep(p), codes(K), "dp-clinic" in K, focused];
+out.kept2 = keep(open(D.clinic, {local: K, tab: {}})); K["dp-clinici"] = "[]"; p.ev.pageshow({}); out.dropped = keep(p);
+out.noStore = keep(open(D.clinic, {local: {}, tab: {}, closed: true})); out.scanKeep = keep(open(D.scan, {local: {}, tab: {}}));
+const G = {}, N = {}; open(D.scan, {local: G, tab: N}); G["dp-clinici"] = "[]"; out.backToScan = [keep(open(D.scan, {local: G, tab: N})), codes(G)];
 p = open(D.list, {local: S, tab: {}}); out.mine = p.root.all(".mine").map((e) => !e.hidden);
 p = open(D.scan, {local: {}, tab: {}, closed: true, app: true}); out.closed = {l: p.early, sent: p.beacons.length, sw: p.sw};
 console.log(JSON.stringify(out));
@@ -586,7 +600,17 @@ def suite_script(res: Result) -> None:
     res.check("незнакомый город из памяти — первый; #ru открывает по-русски", (out["badCity"], out["hash"]), ("Chișinău", "ru"))
     res.check("скан уходит один раз за вкладку и без ?s=qr не уходит", (out["scan"], out["rescan"], out["plain"]),
               (["/app/api/scan?c=AAAAAA"], [], []))
-    res.check("«Clinica dvs.» — последняя отсканированная", (out["mem"], out["mine"]), ({"dp-clinic": "AAAAAA"}, [False, False, True]))
+    res.check("скан: клиника в телефоне, в каталоге — «Clinica dvs.», на странице — ссылка на «Clinica mea»",
+              (out["mem"], out["mine"], out["scanKeep"]),
+              ({"dp-lang": "ro", "dp-clinici": '[{"c":"AAAAAA","n":"Zâmbet Dent"}]'}, [False, False, True], [True, False, True]))
+    z = {"c": "AAAAAA", "n": "Zâmbet Dent"}
+    res.check("просто открытая из каталога в телефон не попадает: есть кнопка", out["idle"], [[True, True, False], None])
+    res.check("кнопка: клиника первой, прежняя отсканированная и клиника заявки — за ней, не дошедшая — нет", out["pressed2"],
+              [[True, False, True], [z, {"c": "BBBBBB", "n": ""}, {"c": "CCCCCC", "n": ""}], False, "pastrata"])
+    res.check("клинику убрали и «назад» на страницу после скана — она не вернулась", out["backToScan"], [[True, True, False], []])
+    res.check("вернулись на страницу: сохранена — ссылка, убрана — снова кнопка", (out["kept2"], out["dropped"]),
+              ([True, False, True], [True, True, False]))
+    res.check("телефон не запоминает — кнопка не обещает", out["noStore"][0], False)
     res.check("вернулись через пять минут — свежие часы; раньше, без связи и с отбором — страница на месте",
               [out[k] for k in ("soon", "late", "down", "busy")], [0, 1, 0, 0])
     res.check("память телефона закрыта — страница работает; sw.js — только в окне приложения", (out["closed"], out["sw"]),
