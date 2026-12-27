@@ -154,10 +154,13 @@ def sterge(con: sqlite3.Connection, clinic_id: str) -> bool:
 
 
 def curata() -> int:
-    """Стереть файлы погашенных копий и те, которых не называет ни одна строка; звать вне транзакции → сколько."""
+    """Стереть файлы погашенных копий, копий прежнего ключа и тех, кого не называет ни одна строка; звать вне транзакции → сколько."""
     # папка читается раньше базы: имя попадает в строку до того, как появляется файл
     there = depozit.files()
-    with db.connect() as con:
+    with db.connect(immediate=True) as con:
+        # приём перевели на другой компьютер: прежнюю копию не прочтёт никто, а вернись её ключ — она ожила бы
+        con.execute("UPDATE copii SET stare=? WHERE loc<>'' AND EXISTS(SELECT 1 FROM app_keys k WHERE k.clinic_id=copii.clinic_id "
+                    "AND k.kid<>copii.kid)", (SE_STERGE,))
         named = {r["loc"]: r["stare"] for r in con.execute("SELECT loc, stare FROM copii WHERE loc<>''")}
     gone = []
     for loc in sorted(there - set(named) | {loc for loc, st in named.items() if st == SE_STERGE}):
@@ -172,6 +175,11 @@ def curata() -> int:
                             "gata_at=NULL WHERE loc=? AND stare=?", [(OPRITA, loc, SE_STERGE) for loc in gone])
         db.checkpoint()
     return len(gone)
+
+
+def alt_loc(con: sqlite3.Connection, clinic_id: str, loc: str) -> None:
+    """Файл `loc` испорчен: копия продолжится в новом, а этот станет ничьим, и его сотрёт `curata`."""
+    con.execute("UPDATE copii SET loc=? WHERE clinic_id=? AND loc=? AND stare<>?", (depozit.new_loc(), clinic_id, loc, SE_STERGE))
 
 
 def acum(con: sqlite3.Connection, clinic_id: str) -> str:
@@ -269,6 +277,9 @@ def telefon(con: sqlite3.Connection, secret: str, tel: str, now: datetime) -> tu
     if left := wait(_asks, phone["id"], ASKS, MINUTE):
         return None, None, refuse("slow_down", peste=left)
     why = phones.problem(con, phone, now)
+    # «программа старая» мешает только брони, а `problem` называет её раньше закрытого iPhone
+    if why == "old_program" and phone["label"] in phones.IOS and not phones.IOS_REZ:
+        why = "ios_off"
     if why := _WHY.get(why, why):
         return None, None, refuse(why)
     row = _row(con, phone["clinic_id"])

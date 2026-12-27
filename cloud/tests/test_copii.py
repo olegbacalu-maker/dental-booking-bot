@@ -192,6 +192,12 @@ def suite_telefon(res: Result) -> None:
         res.check("чужой телефон, чужая кука, без куки, кривой номер — одно и то же", [tel(con, mine, b), tel(con, far, a), tel(con, "", a), tel(con, mine, ""), tel(con, mine, "t_" + "0" * 16), tel(con, mine, a + "\n")],
                   ["phone_lipsa"] * 6)
         res.check("прав у людей ещё нет — ни одной метки", copii.metki(con.execute("SELECT * FROM phones").fetchone()), frozenset())
+        con.execute("UPDATE app_keys SET kinds='cerere' WHERE clinic_id='c1'")
+        old = tel(con, mine, a)
+        con.execute("UPDATE phones SET label=? WHERE id=?", (sorted(phones.IOS)[0], a))
+        res.check("программа без броней: Android читает, закрытый iPhone — нет", (old, phones.IOS_REZ, tel(con, mine, a)), ("prima", False, "ios_off"))
+        con.execute("UPDATE phones SET label='Android' WHERE id=?", (a,))
+        con.execute("UPDATE app_keys SET kinds=? WHERE clinic_id='c1'", (" ".join(KINDS),))
         was, seen = phones.problem, []
         try:
             for reason in ("license_off", "key_changed", "rez_off", "rez_limit", "old_program", "ios_off"):
@@ -367,9 +373,51 @@ def suite_server(res: Result) -> None:
         res.check("номера телефона в журнале нет", [x for x in s.log().splitlines() if a in x or b in x], [])
         res.ok("в логе сервера нет трейсбека", "Traceback" not in s.log(), s.log()[-1500:])
     head = (CLOUD / "deploy" / "Caddyfile").read_text(encoding="utf-8")
-    res.ok("Caddy: параметры `/app/api/*` закрыты и в журнале ошибок", '|^(/app/api/[a-z/]+[?]).+" "${1}${2}${4}<cod>${3}"' in head)
-    res.check("маска: параметры закрыты, адрес виден", [logmask.mask(x) for x in ('"GET /app/api/rez?tel=t_1 HTTP/1.1"', "/app/api/rez", "/app/clinici?q=a")],
-              ['"GET /app/api/rez?<cod> HTTP/1.1"', "/app/api/rez", "/app/clinici?q=a"])
+    res.ok("Caddy: параметры `/app/api/*` закрыты и в журнале ошибок", '|^(/app/api/[^?]+[?]).+" "${1}${2}${4}<cod>${3}"' in head)
+    res.check("маска: параметры закрыты, адрес виден", [logmask.mask(x) for x in ('"GET /app/api/rez?tel=t_1 HTTP/1.1"', "/app/api/rez", "/app/clinici?q=a", "/app/api/Rez-2/x_1?tel=t_1")],
+              ['"GET /app/api/rez?<cod> HTTP/1.1"', "/app/api/rez", "/app/clinici?q=a", "/app/api/Rez-2/x_1?<cod>"])
+
+
+def suite_cheie(res: Result) -> None:
+    """Приём перевели на другой компьютер: копию прежнего ключа не прочтёт никто, и она стёрта."""
+    with base(), on():
+        with db.connect(immediate=True) as con:
+            ready(con)
+            ready(con, "c2", key=K2)
+            stare(con)
+            stare(con, cid="c2", kid=K2["kid"])
+            loc, near = (con.execute("SELECT loc FROM copii WHERE clinic_id=?", (c,)).fetchone()[0] for c in ("c1", "c2"))
+        for x in (loc, near):
+            depozit.put(x, [], [(depozit.CARD, _id(1), T1, 1, 0, b"1" * 12, b"2" * 40, "fp")], NEW, 10 ** 6)
+        res.check("якорь: ключи на месте — стирать нечего", (copii.curata(), depozit.files()), (0, {loc, near}))
+        with db.connect(immediate=True) as con:
+            con.execute("UPDATE app_keys SET kid='k_000000000000' WHERE clinic_id='c1'")
+        res.check("копия прежнего ключа стёрта, соседняя цела", (copii.curata(), depozit.files()), (1, {near}))
+        with db.connect(immediate=True) as con:
+            con.execute("UPDATE app_keys SET kid=? WHERE clinic_id='c1'", (K1["kid"],))
+            res.check("прежний ключ вернулся: копия не ожила", (copii.acum(con, "c1"), voie(con)), ("oprita", "opt_off"))
+
+
+def suite_stricat(res: Result) -> None:
+    """Файл испорчен: копия продолжается под новым именем, телефон тем временем ничего не стирает."""
+    with switched(more=MARKS) as env, Server(env=env) as s:
+        prog, t1, _, _, a, _ = _start(s)
+        put = lambda *c: _post(prog, "/v1/app/copy/put", body(*c), _prog())      # noqa: E731
+        get = lambda: _post(t1, "/app/api/copy/get", {"tel": a, "want": [_id(1)]})      # noqa: E731
+        where = lambda: _sql(s, "SELECT loc FROM copii WHERE clinic_id='c1'")[0][0]      # noqa: E731
+        was = put(card(1))[1]["epoca"]
+        _post(prog, "/v1/app/copy/stare", {"kid": K1["kid"], "stare": "la_zi", "n": 1, "total": 1}, _prog())
+        loc, box = where(), s.dir / "depozit"
+        for tail in ("-wal", "-shm"):
+            (box / f"{loc}.db{tail}").unlink(missing_ok=True)
+        (box / f"{loc}.db").write_bytes(b"nu este o baza de date " * 400)
+        off = (503, {"ok": False, "code": "depozit_off"})
+        res.check("испорчен: читать и писать нельзя", (get(), put(card(2))), (off, off))
+        res.check("испорченный файл: у копии новое имя, прежнего нет", (where() != loc, [p.name for p in box.glob(f"{loc}*")]), (True, []))
+        res.check("телефон до новой пачки не стирает", (get(), _cur(t1, a)[1]["epoca"] == was), (off, True))
+        st, got = put(card(2))
+        res.check("следующая пачка — в новый файл, и копия «догоняет»", (st, got["done"], got["epoca"] != was, _cur(t1, a)[1]["stare"], get()[1]["gone"]),
+                  (200, [_id(2)], True, "ramane", []))
 
 
 def suite_atarna(res: Result) -> None:
@@ -501,6 +549,8 @@ SUITES = [
     ("Копия: квота", suite_rate),
     ("Копия: уборка", suite_curata),
     ("Копия: весь путь по сети", suite_server),
+    ("Копия: приём перевели, прежняя стёрта", suite_cheie),
+    ("Копия: испорченный файл", suite_stricat),
     ("Копия: хранилище висит", suite_atarna),
     ("Копия: предел вызовов", suite_pool),
     ("Копия: по одной пачке", suite_alone),

@@ -13,7 +13,7 @@ CODE_LABEL = "<cod>"
 _DLR = re.compile(r"(/v1/smsmd/dlr/)[^/?\s\"]+")
 _LINK = re.compile(r"(/r/|/c/|/app/cerere/|/app/api/cerere/|/app/api/link/|/v1/app/link/)[^/?\s\"]+")
 # номер телефона сотрудника едет параметром: закрыты все параметры `/app/api/*`
-_ARGS = re.compile(r"(/app/api/[a-z/]+\?)[^\s\"]+")
+_ARGS = re.compile(r"(/app/api/[^?\s\"]+\?)[^\s\"]+")
 
 
 def mask(text: str) -> str:

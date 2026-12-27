@@ -180,7 +180,7 @@ def suite_erase(res: Result) -> None:
 
 
 def suite_sbor(res: Result) -> None:
-    """Сбой: занятый файл отвечает отказом за отведённое время, испорченный уступает новому."""
+    """Сбой: занятый файл отвечает отказом за отведённое время, испорченный назван своим словом."""
     with folder() as box:
         loc, near = depozit.new_loc(), depozit.new_loc()
         mine, other = known(put(loc, row(1))), known(put(near, row(1)))
@@ -203,8 +203,8 @@ def suite_sbor(res: Result) -> None:
         for tail in depozit.TAILS:
             (box / f"{loc}.db{tail}").unlink(missing_ok=True)
         (box / f"{loc}.db").write_bytes(b"nu este o baza de date" * 400)
-        res.check("испорченный файл: чтение — сбой, файл цел", (why(get, loc, 1, seen=mine), (box / f"{loc}.db").exists()), ("Oprit", True))
-        res.check("испорченный файл: запись — сбой, следующая начинает новый", (why(put, loc, row(1)), put(loc, row(1))["cur"]), ("Oprit", 1))
+        res.check("испорченный файл назван своим словом и лежит, пока у копии нет нового имени", ([why(get, loc, 1, seen=mine), why(put, loc, row(1))], (box / f"{loc}.db").exists()),
+                  (["Stricat"] * 2, True))
         with sqlite3.connect(box / f"{near}.db") as con:
             con.execute("UPDATE meta SET v=2 WHERE k='V'")
         con.close()

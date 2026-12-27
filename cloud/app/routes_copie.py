@@ -106,7 +106,16 @@ async def _write(cid: str, kid, pack: dict) -> tuple[int, dict]:
     row, no = await run_in_threadpool(before)
     if no is not None:
         return no
-    got = await _ask(depozit.put, row["loc"], pack["drop"], pack["cards"], copii.stiut(row), copii.COPY_MAX)
+    def move() -> None:
+        with db.connect(immediate=True) as con:
+            copii.alt_loc(con, cid, row["loc"])
+
+    try:
+        got = await _ask(depozit.put, row["loc"], pack["drop"], pack["cards"], copii.stiut(row), copii.COPY_MAX)
+    except depozit.Stricat:
+        await run_in_threadpool(move)
+        await _sweep()
+        raise
 
     def after() -> bool:
         with db.connect(immediate=True) as con:

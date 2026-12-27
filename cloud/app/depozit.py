@@ -41,6 +41,10 @@ class Lipsa(Oprit):
     """Файла клиники нет: ещё не писали, потерян или стёрт."""
 
 
+class Stricat(Oprit):
+    """Файл испорчен и не лечится: копии нужен новый, под новым именем."""
+
+
 def new_loc() -> str:
     return f"{SERVER}-{secrets.token_hex(16)}"
 
@@ -54,7 +58,7 @@ def _path(loc: str):
 @contextlib.contextmanager
 def _file(loc: str, make: bool = False):
     """Соединение с файлом клиники; любой сбой диска или SQLite и слишком долгая работа — `Oprit`."""
-    path, con, broken = _path(loc), None, False
+    path, con = _path(loc), None
     try:
         if make:
             path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -71,15 +75,12 @@ def _file(loc: str, make: bool = False):
             raise Lipsa("empty")
         yield con
     except (sqlite3.Error, OSError) as e:
-        broken = make and (getattr(e, "sqlite_errorcode", None) or 0) & 0xFF in _BROKEN
+        broken = (getattr(e, "sqlite_errorcode", None) or 0) & 0xFF in _BROKEN
         log.error("depozit: %s", type(e).__name__)
-        raise Oprit(type(e).__name__) from e
+        raise (Stricat if broken else Oprit)(type(e).__name__) from e
     finally:
         if con is not None:
             con.close()
-        if broken:
-            # испорченный файл не лечится, а программа пришлёт копию заново в новый
-            erase(loc)
 
 
 def _meta(con: sqlite3.Connection) -> dict:
