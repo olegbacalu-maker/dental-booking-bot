@@ -118,7 +118,7 @@ describe('окно записи: час, который никто не назв
   it('день пришёл ответом команды — возраст считается и от него', async () => {
     vi.spyOn(api, 'post').mockResolvedValue({
       data: { date: DAY, form: formAt('09:10:00', { got: 0 }) }, code: '', text: '', tone: 'ok' })
-    const { data } = await day.status(DAY, '', '', 1, 'done')
+    const { data } = await day.status(DAY, '', '', 1, 'done', undefined, { date: DAY, time: '09:00' })
     vi.setSystemTime(new Date('2020-01-01T04:00:00Z'))
     show(data.form as DayForm)
     expect(shown()).toBe('11:00')

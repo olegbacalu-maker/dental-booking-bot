@@ -157,6 +157,10 @@ async def _invites_lose(where: str, why: str) -> list[str]:
     return [r["code"] for r in rows if r["code"]]
 
 
+def _starts_key(at: datetime) -> str:
+    return at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 async def invite_add(offer_id: int, appt_id: int, patient_id: int, starts_at: datetime,
                      state: str, *, moved_how: str = "", moved_by: str = "",
                      moved_from: datetime | None = None, lost_why: str = "",
@@ -170,7 +174,7 @@ async def invite_add(offer_id: int, appt_id: int, patient_id: int, starts_at: da
                                     moved_by, moved_from, settled_at, lost_why, created_at, wave, code)
            VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (offer_id, appt_id, patient_id,
-         starts_at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), state, moved_how,
+         _starts_key(starts_at), state, moved_how,
          moved_by, _iso(moved_from) if moved_from else None,
          None if state == INVITE_SENT else now, lost_why, now, int(wave), code))
     await db._CONN.commit()
@@ -243,13 +247,20 @@ async def invite_answer(invite_id: int, state: str, seq: int, at: datetime) -> b
         state, int(seq), _iso(at), invite_id, int(seq)) > 0
 
 
-async def invite_won(invite_id: int, how: str, by: str, moved_from: datetime) -> bool:
-    """Живое приглашение → `won`: запись перенесена на место."""
-    now = _utcnow_iso()
-    return await _execute(
-        f"""UPDATE slot_invites SET state = ?, moved_how = ?, moved_by = ?, moved_from = ?, settled_at = ?
-             WHERE id = ? AND state IN {_INVITE_LIVE_SQL}""",
-        INVITE_WON, how, by, _iso(moved_from), now, invite_id) > 0
+def invite_won_sql(won: dict, appt_id: int, patient_id: int, moved_from: datetime) -> list[tuple]:
+    """«Запись заняла место» командами для `_script` переноса; `won` — {offer, invite | None, how, by}."""
+    now, was = _utcnow_iso(), _iso(moved_from)
+    return [
+        (f"""UPDATE slot_invites SET state = ?, moved_how = ?, moved_by = ?, moved_from = ?, settled_at = ?
+              WHERE id = ? AND state IN {_INVITE_LIVE_SQL}""",
+         (INVITE_WON, won["how"], won["by"], was, now, won["invite"] or 0)),
+        # приглашения не было или оно уже закрыто — перенос всё равно остаётся строкой места
+        ("""INSERT INTO slot_invites(offer_id, appt_id, patient_id, starts_key, state, moved_how, moved_by,
+                                     moved_from, settled_at, created_at)
+            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+             WHERE NOT EXISTS (SELECT 1 FROM slot_invites WHERE offer_id = ? AND appt_id = ? AND state = ?)""",
+         (won["offer"], appt_id, patient_id, _starts_key(moved_from), INVITE_WON, won["how"], won["by"],
+          was, now, now, won["offer"], appt_id, INVITE_WON))]
 
 
 async def invites_lose_appt(appt_id: int, why: str) -> list[str]:

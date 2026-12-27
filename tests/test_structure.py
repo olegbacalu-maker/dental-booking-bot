@@ -3966,6 +3966,161 @@ def suite(res: Result) -> None:
     for label, bad in _phones_problems(by_path).items():
         res.ok(label, not bad, "; ".join(bad))
 
+    # ---- перенос и статус визита, запись в стёртую фишу ----
+    for label, bad in {**_touch_problems(by_path), **_order_problems(by_path)}.items():
+        res.ok(label, not bad, "; ".join(bad))
+
+
+_PAT_API = "app/modules/patients/api.py"
+# POST фиши, которым обезличенный пациент не помеха: стирают, удаляют, отменяют или ничего не пишут о нём.
+_ERASED_FREE = frozenset({
+    "api_patient_erase", "api_patient_alert_del", "api_patient_plan_save_template", "api_patient_plan_del",
+    "api_patient_pay_del", "api_patient_doc_del", "api_scan_cancel", "api_odontogram_preview", "api_bridge_del",
+    "api_perio_del"})
+# Двери вне фиши, что пишут о пациенте текст человека или файла: спрашивают, обезличен ли он.
+_ERASED_ASKS = frozenset({
+    ("app/core/lab.py", "create"), ("app/core/lab.py", "edit"), ("app/core/lab.py", "step"),
+    ("app/core/lab.py", "_resend"), ("app/core/lab.py", "cancel"), ("app/core/stock.py", "take_out"),
+    ("app/core/stock.py", "undo_move"), ("app/core/stock_tc.py", "consume"), ("app/core/stock_tc.py", "undo"),
+    ("app/modules/schedule/gcal.py", "_move_one"), ("app/modules/schedule/gcal.py", "_link_one"),
+    ("app/modules/schedule/routes.py", "_book_pick"), ("app/core/sms_loop.py", "_send_one"),
+    ("app/core/sms_loop.py", "send_recall"), ("app/db/docs.py", "add_document"), ("app/db/perio.py", "perio_save"),
+    ("app/db/teeth.py", "set_tooth"), ("app/db/teeth.py", "set_teeth"), ("app/db/teeth.py", "add_bridge")})
+# Здесь только слова программы либо уже спросил зовущий.
+_ERASED_QUIET = frozenset({
+    ("app/core/cereri.py", "booked"), ("app/core/lab.py", "_log_step"), ("app/core/lab.py", "sheet_data"),
+    ("app/core/sms_loop.py", "_log"), ("app/core/stock.py", "_out"), ("app/core/stock_tc.py", "_write"),
+    ("app/modules/recall/api.py", "api_recall_mark"), ("app/modules/schedule/api.py", "api_desk_call"),
+    ("app/modules/schedule/offer.py", "_stop"), ("app/modules/schedule/offer.py", "after_move"),
+    ("app/modules/schedule/plink.py", "apply"), ("app/modules/schedule/routes.py", "_set_earlier"),
+    ("app/modules/schedule/routes.py", "_apply_sms")})
+# Запись в саму фишу: условие в запросе; прочие — не о личности, за дверью с проверкой или только что заведённой.
+_ERASED_SQL_IN = frozenset({"_book_locked", "update_patient", "fill_patient_blanks", "set_comment", "admin_add",
+                             "set_birth_year", "plink_add"})
+_PATIENT_SET_FREE = frozenset({
+    "_anonymize", "set_archived", "rename_primary_doctor", "set_primary_doctor", "set_mkt",
+    "import_set_notes", "import_mark", "set_patient_lang", "set_sms_off"})
+
+
+def _erased_doors(by_path: dict) -> list[str]:
+    """Двери вне фиши: новая, что пишет о пациенте, обязана спросить `is_erased` / `kept_text` / `ERASED_SQL`."""
+    bad, seen, sets = [], set(), {}
+    for rel, tree in by_path.items():
+        for f in _walk(tree):
+            if not isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            key, asks = (rel, f.name), bool({"is_erased", "kept_text", "patient_gone"} & _calls(f))
+            if key in _ERASED_ASKS or key in _ERASED_QUIET:
+                seen.add(key)
+            if key in _ERASED_ASKS and not asks:
+                bad.append(f"{rel}: {f.name} пишет о пациенте, не спросив, обезличен ли он")
+            if rel.startswith("app/db/"):
+                texts = [n.value for n in _walk(f) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+                if f.name in _ERASED_SQL_IN or any("UPDATE patients SET" in t for t in texts):
+                    sets[f.name] = any(isinstance(n, ast.FormattedValue) and getattr(n.value, "id", "") == "ERASED_SQL"
+                                       for n in _walk(f))
+            elif not rel.startswith("app/modules/patients/") and "log_event" in _calls(f) \
+                    and not asks and key not in _ERASED_QUIET:
+                bad.append(f"{rel}: {f.name} пишет в летопись пациента — новая дверь без проверки")
+    bad += [f"{rel}: {name} — в списке, а такой двери нет" for rel, name in sorted((_ERASED_ASKS | _ERASED_QUIET) - seen)]
+    bad += [f"app/db: {n} — в списке, а такой функции нет" for n in sorted((_ERASED_SQL_IN | _PATIENT_SET_FREE) - set(sets))]
+    return bad + [f"app/db: {n} пишет в фишу без условия ERASED_SQL" for n, ok in sorted(sets.items())
+                  if not ok and n not in _PATIENT_SET_FREE]
+
+
+def _touch_problems(by_path: dict) -> dict[str, list[str]]:
+    """Место и «занял место» одной записью; «было» доходит до базы; стёртой фише не дописывают."""
+    def fns(rel: str) -> dict:
+        return {n.name: n for n in _walk(by_path[rel]) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+                } if rel in by_path else {}
+
+    def keys(fn, name: str) -> list[set]:
+        return [{k.arg for k in c.keywords if not (isinstance(k.value, ast.Constant) and k.value.value is None)}
+                for c in _walk(fn) if isinstance(c, ast.Call)
+                and (c.func.attr if isinstance(c.func, ast.Attribute) else getattr(c.func, "id", "")) == name]
+
+    one, seen, erased = [], [], []
+    wl, rt, api, pat = fns(_WL_MODULE), fns(_WL_ROUTES), fns("app/modules/schedule/api.py"), fns(_PAT_API)
+    # отметку, поставленную после переноса, рассылка между двумя записями не увидит и пошлёт напоминание
+    for where, table, fn, call, need in (
+            (one, wl, "move", "_move_appt", "won"), (one, rt, "_move_appt", "move_appointment", "won"),
+            (seen, wl, "move", "_move_appt", "was"), (seen, rt, "_move_appt", "move_appointment", "was"),
+            (seen, rt, "_set_status", "set_status", "was"),
+            (seen, api, "api_move", "_move_appt", "was"), (seen, api, "api_status", "_set_status", "was")):
+        got = keys(table[fn], call) if fn in table else []
+        if not got:
+            where.append(f"{fn}: нет вызова {call} — якорь правила пропал")
+        elif not all(need in k for k in got):
+            where.append(f"{fn} зовёт {call} без {need}=")
+    makers = {f"{rel}: {f.name}" for rel, tree in by_path.items() for f in _walk(tree)
+              if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)) and "invite_won_sql" in _calls(f)}
+    if makers != {"app/db/schedule.py: move_appointment"}:
+        one.append(f"invite_won_sql зовёт не один move_appointment: {sorted(makers)}")
+
+    doors = {}
+    for name, fn in pat.items():
+        for d in fn.decorator_list:
+            if isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute) and d.func.attr == "post" and d.args \
+                    and str(getattr(d.args[0], "value", "")).startswith("/api/patients/{pid}/"):
+                doors[name] = fn
+    if len(doors) < 20 or "_writable" not in pat:
+        erased.append("двери фиши или _writable не найдены — якорь правила пропал")
+    erased += [f"{n}: из списка _ERASED_FREE, а такой двери нет" for n in sorted(_ERASED_FREE - set(doors))]
+    erased += [f"{n} пишет в фишу без _writable" for n, fn in sorted(doors.items())
+               if n not in _ERASED_FREE and "_writable" not in _calls(fn)]
+    return {"перенос на место и «занял место» — одной записью в базе": one,
+            "перенос и статус визита несут «было» до базы": seen,
+            "обезличенной фише не дописывают: каждая дверь через _writable": erased,
+            "обезличенной фише не дописывают: двери вне фиши спрашивают базу": _erased_doors(by_path)}
+
+
+_APPT_POST = re.compile(r"/schedule/appointments/\$\{\w+\}/(?:status|move)\b.*$", re.M)
+
+
+def _order_problems(by_path: dict) -> dict[str, list[str]]:
+    """Перенос и статус зовут внутри чужой транзакции; исход дня ждёт дня визита; экраны шлют «было» всегда."""
+    def nodes(rel: str) -> tuple:
+        return _walk(by_path[rel]) if rel in by_path else ()
+
+    def fn(rel: str, name: str):
+        return next((n for n in nodes(rel) if isinstance(n, ast.AsyncFunctionDef) and n.name == name), None)
+
+    own = []
+    for rel in ("app/db/conn.py", "app/db/schedule.py", "app/db/slots.py", "app/db/waitlist.py"):
+        if rel not in by_path:
+            own.append(f"{rel} не найден — якорь правила пропал")
+        for n in nodes(rel):
+            if isinstance(n, ast.Attribute) and n.attr == "executescript" \
+                    or isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value.startswith("BEGIN"):
+                own.append(f"{rel}:{n.lineno} открывает свою транзакцию")
+    script = fn("app/db/conn.py", "_script")
+    if script is None or not any(isinstance(n, ast.Constant) and str(n.value).startswith("SAVEPOINT") for n in _walk(script)):
+        own.append("app/db/conn.py: _script не ставит точку сохранения")
+
+    day = []
+    route, base = fn("app/modules/schedule/routes.py", "_set_status"), fn("app/db/schedule.py", "set_status")
+    if route is None or not any(isinstance(n, ast.keyword) and n.arg == "day_end" for n in _walk(route)):
+        day.append("_set_status не передаёт day_end")
+    if base is None or not any(isinstance(n, ast.Name) and n.id == "DAY_STATUSES" for n in _walk(base)):
+        day.append("db.set_status не сверяет DAY_STATUSES")
+    words = [ast.literal_eval(n.value) for n in nodes("app/db/schedule.py") if isinstance(n, ast.Assign)
+             and getattr(n.targets[0], "id", "") == "DAY_STATUSES"]
+    if words != [("waiting", "arrived", "done", "noshow")]:
+        day.append(f"DAY_STATUSES — не четыре исхода дня: {words}")
+
+    screens, found = [], 0
+    for f in sorted(FRONTEND.rglob("*.ts*")):
+        if ".test." in f.name:
+            continue
+        for m in _APPT_POST.finditer(f.read_text(encoding="utf-8")):
+            found += 1
+            if not re.search(r"\bwas \}", m.group(0)):
+                screens.append(f"{f.name}: {m.group(0)[:80]}")
+    if found < 6:
+        screens.append(f"команд переноса и статуса найдено {found} — якорь правила пропал")
+    return {"перенос и статус работают внутри чужой транзакции": own, "исход дня — не раньше дня визита": day,
+            "экраны журнала шлют «было» с каждой командой": screens}
+
 
 _CERERI_BY = "(request_user() or {}).get('name', '')"
 

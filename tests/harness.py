@@ -1083,6 +1083,16 @@ def appt_id(c: Client, day: str, name: str = "") -> int:
     return int(rows[0]["id"])
 
 
+def old_status(s: Server, aid: int, to: str) -> None:
+    """Состояние визита прямо в базе: исход у будущего дня, поставленный до запрета, — дверь его уже не примет."""
+    con = sqlite3.connect(str(s.dir / "dental.db"), timeout=5)
+    try:
+        con.execute("UPDATE appointments SET status = ? WHERE id = ?", (to, int(aid)))
+        con.commit()
+    finally:
+        con.close()
+
+
 _BOT_PATIENT_CODE = """
 import asyncio, sys
 from datetime import datetime

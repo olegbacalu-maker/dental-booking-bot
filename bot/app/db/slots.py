@@ -9,6 +9,7 @@ from datetime import datetime
 from .. import db
 from .conn import _execute, _fetch, _iso, _utcnow_iso, del_meta, get_meta, log, set_meta
 from .events import _actor_now, _log_booking, EVENT_TEXT_MAX, log_clinic_event
+from .patients import ERASED_SQL
 
 
 # Записи, которые занимают слот врача: 'waiting' (в приёмной) и 'arrived' (в кабинете) — человек
@@ -485,6 +486,9 @@ async def _book_locked(pid: int, service: str, doctor: str, starts_at: datetime,
     """Тело записи, только под _slot_lock (не реентерабелен); `hold` — бронь, в строку которой ложится визит."""
     if hold is not None and (code := await _hold_refusal(hold)):
         return code
+    # окно записи, импорт и Google приносят номер фиши, найденный раньше: её могли успеть обезличить
+    if await _fetch(f"SELECT 1 FROM patients WHERE id = ? AND {ERASED_SQL}", pid):
+        return "pick_gone"
     # занятость пациента — заранее и первой: она точнее конфликта врача, а под замком надёжна, как индекс
     if await _patient_busy(pid, doctor_id, doctor, starts_at, duration_min, exclude_id=hold):
         return "dup"

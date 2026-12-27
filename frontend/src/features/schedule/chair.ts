@@ -1,6 +1,7 @@
 import type { ServerNotice } from '../../components/Notice'
 import { api, type ApiResult } from '../../services/api'
 import type { StatusAction } from './day'
+import { withWas, type Was } from './was'
 
 /* Экран «у кресла» ничего не решает сам: кто в кресле, кто не завершён, очередь и кнопки статуса —
    ответ сервера (`api_chair`, правило — `schedule/chair.py`). */
@@ -54,6 +55,6 @@ export const chair = {
     api.get<ChairData>(`/chair${query(doctor)}`, signal ? { signal } : {}),
   /** Исход визита — тот же маршрут, что у журнала; ответ экрану не нужен:
       следом он перечитывает кресло. */
-  status: (id: number, to: string) =>
-    api.post<unknown>(`/schedule/appointments/${id}/status`, { to }),
+  status: (id: number, to: string, seen: Was) =>
+    withWas(id, seen, { status: to }, (was) => api.post<unknown>(`/schedule/appointments/${id}/status`, { to, was })),
 }

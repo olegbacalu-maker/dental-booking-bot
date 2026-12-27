@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from .. import db
 from .conn import _fetch, _iso, _parse_dt, _utcnow_iso, get_meta, log
 from .events import log_event
+from .patients import patient_gone
 from .slots import _slot_lock
 
 
@@ -79,12 +80,11 @@ async def bridges_at(pid: int, before: datetime) -> list:
 async def set_tooth(pid: int, tooth: int, state: str, note: str,
                     doctor: str = "", surfaces: str | None = None,
                     sfmap: dict | None = None, state0: str | None = None,
-                    marks: list | None = None) -> None:
-    """Запись одного зуба (`POST /api/patients/{pid}/teeth/{n}`). Что ляжет в
-    строку и в летопись, решает `_tooth_next`; замок — тот же, что у записи
-    пачкой (`set_teeth`): иначе одиночная запись вклинилась бы между её
-    сверкой и записью, и пачка молча переписала бы чужое."""
+                    marks: list | None = None) -> bool:
+    """Запись одного зуба под замком пачки (`set_teeth`); False — фишу обезличили, пока запись его ждала."""
     async with _slot_lock():
+        if await patient_gone(pid):
+            return False
         rows = await _fetch(
             """SELECT state, note, doctor, surfaces, surface_states, marks FROM teeth
                WHERE patient_id = ? AND tooth = ?""", pid, tooth)
@@ -92,7 +92,8 @@ async def set_tooth(pid: int, tooth: int, state: str, note: str,
                                surfaces, sfmap, state0, marks)
         await _put_tooth(pid, tooth, row, _utcnow_iso())
         await db._CONN.commit()
-    await log_event(pid, "tooth", txt, tooth=tooth)
+        await log_event(pid, "tooth", txt, tooth=tooth)
+    return True
 
 
 async def _put_tooth(pid: int, tooth: int, row: dict | None, at: str) -> None:
@@ -121,11 +122,13 @@ async def _put_tooth(pid: int, tooth: int, row: dict | None, at: str) -> None:
          row["surface_states"], row["marks"], at))
 
 
-async def set_teeth(pid: int, items: list[dict]) -> int | None:
-    """Запись зубов пачкой: None — записаны все; номер — зуб, изменившийся после `base`, и не записано ничего."""
+async def set_teeth(pid: int, items: list[dict]) -> int | str | None:
+    """Запись зубов пачкой: None — записаны все; 'erased' — фишу обезличили; номер — зуб, изменившийся после `base`, и не записано ничего."""
     from ..teeth_svg import tooth_fields
     nums = [it["tooth"] for it in items]
     async with _slot_lock():
+        if await patient_gone(pid):
+            return "erased"
         rows = await _fetch(
             f"""SELECT tooth, state, note, doctor, surfaces, surface_states, marks
                 FROM teeth WHERE patient_id = ? AND tooth IN ({','.join('?' * len(nums))})""",
@@ -275,12 +278,14 @@ def _bridge_words(teeth: list, material: str) -> str:
 
 async def add_bridge(pid: int, teeth: list, material: str,
                      doctor: str = "") -> int | str | None:
-    """id — записан; 'dup' — зуб уже в другом мосту; `teeth` уже нормализован (`odontogram.bridge_norm`)."""
+    """id — записан; 'dup' — зуб уже в другом мосту; 'erased' — фишу обезличили; `teeth` уже нормализован (`odontogram.bridge_norm`)."""
     from ..teeth_svg import pack_bridge, parse_bridge
     mine = {n for n, _r in teeth}
     # «зуб в одном мосту» держит только проверка+вставка (зубы — строкой, индекса нет):
     # без замка два сохранения оба увидели бы «свободно»
     async with _slot_lock():
+        if await patient_gone(pid):
+            return "erased"
         for row in await bridges(pid):
             if mine & {n for n, _r in parse_bridge(row["teeth"])}:
                 return "dup"
@@ -292,10 +297,10 @@ async def add_bridge(pid: int, teeth: list, material: str,
         await db._CONN.commit()
         new_id = cur.lastrowid
         await cur.close()
-    txt = _bridge_words(teeth, material)
-    if doctor:
-        txt += f" · {doctor}"
-    await log_event(pid, "bridge", txt)
+        txt = _bridge_words(teeth, material)
+        if doctor:
+            txt += f" · {doctor}"
+        await log_event(pid, "bridge", txt)
     return new_id
 
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from .conn import _execute, _fetch, _fetchval, _iso, _utcnow_iso
-from .patients import _patient_ids_by_digits, manual_key, patient_id_by_key
+from .patients import ERASED_SQL, _patient_ids_by_digits, manual_key, patient_id_by_key
 from .plink import _CANT_SQL
 
 
@@ -45,35 +45,39 @@ async def sms_known_idems(now: datetime, horizon: datetime) -> set:
     return {r["idem"] for r in rows}
 
 
+# пока SMS уходила, пациента могли обезличить: номер и текст вернулись бы после стирания
+_NOT_ERASED = f"NOT EXISTS(SELECT 1 FROM patients WHERE id = ? AND {ERASED_SQL})"
+
+
 async def sms_enqueue(appt_id: int, patient_id: int, kind: str, phone: str, text: str,
                       segments: int, idem: str, until_at: datetime) -> bool:
     """Поставить напоминание в очередь; повтор ключа — молча нет (второй проход цикла строку не удвоит)."""
     n = await _execute(
-        """INSERT OR IGNORE INTO sms_log(appt_id, patient_id, kind, phone, text, segments,
+        f"""INSERT OR IGNORE INTO sms_log(appt_id, patient_id, kind, phone, text, segments,
                                        idem, state, until_at, created_at, state_at)
-           VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE {_NOT_ERASED}""",
         appt_id, patient_id, kind, phone, text, segments, idem, SMS_QUEUED,
-        _iso(until_at), _utcnow_iso(), _utcnow_iso())
+        _iso(until_at), _utcnow_iso(), _utcnow_iso(), patient_id)
     return n > 0
 
 
-async def sms_queue(limit: int = 50) -> list:
-    """Очередь на отправку — с визитом и пациентом, какими они стали к моменту отправки, а не постановки."""
+async def sms_queue(limit: int = 50, only: int | None = None) -> list:
+    """Очередь на отправку (`only` — одна её строка) — с визитом и пациентом, какими они стали к моменту отправки, а не постановки."""
     return await _fetch(
         f"""SELECT s.*, a.status AS appt_status, a.starts_at AS visit_at, {_CANT_SQL} AS cant,
                   COALESCE(p.sms_off, 0) AS sms_off, COALESCE(p.archived, 0) AS archived
            FROM sms_log s JOIN appointments a ON a.id = s.appt_id
                 JOIN patients p ON p.id = s.patient_id
-           WHERE s.state = ? ORDER BY s.created_at, s.id LIMIT ?""",
-        SMS_QUEUED, limit)
+           WHERE s.state = ? AND (? IS NULL OR s.id = ?) ORDER BY s.created_at, s.id LIMIT ?""",
+        SMS_QUEUED, only, only, limit)
 
 
-async def sms_set(sms_id: int, **cols) -> None:
-    """Обновить строку: состояние, id сервера, ошибка; `state_at` — при смене состояния."""
+async def sms_set(sms_id: int, **cols) -> bool:
+    """Обновить строку: состояние, id сервера, ошибка; `state_at` — при смене состояния. False — строки нет."""
     if "state" in cols:
         cols.setdefault("state_at", _utcnow_iso())
     sets = ", ".join(f"{k} = ?" for k in cols)
-    await _execute(f"UPDATE sms_log SET {sets} WHERE id = ?", *cols.values(), sms_id)
+    return await _execute(f"UPDATE sms_log SET {sets} WHERE id = ?", *cols.values(), sms_id) > 0
 
 
 async def sms_delete(sms_id: int) -> None:
@@ -118,13 +122,13 @@ async def sms_by_idem(idem: str) -> dict | None:
 
 async def sms_log_sent(patient_id: int, kind: str, phone: str, text: str, segments: int,
                        idem: str, cloud_id: int | None) -> int | None:
-    """SMS, ушедшая мимо очереди: строка сразу `sent`, без визита (колокольчик её не видит); повтор ключа — None."""
+    """SMS, ушедшая мимо очереди: строка сразу `sent`, без визита (колокольчик её не видит); повтор ключа и обезличенный — None."""
     now = _utcnow_iso()
     n = await _execute(
-        """INSERT OR IGNORE INTO sms_log(appt_id, patient_id, kind, phone, text, segments,
+        f"""INSERT OR IGNORE INTO sms_log(appt_id, patient_id, kind, phone, text, segments,
                                        idem, cloud_id, state, until_at, created_at, state_at)
-           VALUES(NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        patient_id, kind, phone, text, segments, idem, cloud_id, SMS_SENT, now, now, now)
+           SELECT NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE {_NOT_ERASED}""",
+        patient_id, kind, phone, text, segments, idem, cloud_id, SMS_SENT, now, now, now, patient_id)
     if n <= 0:
         return None
     rows = await _fetch("SELECT id FROM sms_log WHERE idem = ?", idem)

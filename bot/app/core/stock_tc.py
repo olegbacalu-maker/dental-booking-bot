@@ -190,6 +190,8 @@ async def consume(me, plan_item_id: int, body: dict) -> dict:
     p = await _plan(plan_item_id)
     if p["status"] != "finalizat":
         raise cs.StockError("stock_tc_open", status=409)
+    if db.is_erased(await db.get_patient(p["patient_id"])):
+        raise cs.StockError("pat_erased", status=409)
     raw = body.get("lines")
     if not isinstance(raw, list) or len(raw) > LINES_MAX:
         raise cs.StockError("stock_bad", "lines")
@@ -257,6 +259,7 @@ async def undo(me, plan_item_id: int, why: str = "") -> int:
     if not live:
         return 0
     actor, aid = cs.who(me)
+    why = await db.kept_text(p["patient_id"], why)
     rev = [{"kind": "corectie", "item_id": m["item_id"], "item_name": m["item_name"], "qty_milli": -m["qty_milli"],
             "cost_bani": None if m["cost_bani"] is None else -m["cost_bani"], "lot": m["lot"], "expiry": m["expiry"],
             "patient_id": m["patient_id"], "appointment_id": m["appointment_id"], "plan_item_id": m["plan_item_id"],

@@ -1399,6 +1399,48 @@ MUTATIONS = [
       '        return deny\n    code = await app_phones.remove', "    if (deny := _closed(request)) is not None:\n        return deny\n"
       "    code = await app_phones.remove")),
     ("каждый адрес — директору", "app/modules/settings/phones.py", ('"/api/settings/phones/rez-by"', '"/api/settings/telefoane/rez-by"')),
+    # Отметка места после переноса — рассылка между двумя записями шлёт напоминание о часе, который назовёт «mutată».
+    ("«занял место» — одной записью", "app/modules/schedule/waitlist.py", ('won={"offer": offer_id', 'done={"offer": offer_id')),
+    ("«занял место» — одной записью", "app/modules/schedule/routes.py", ("minutes=minutes, won=won,", "minutes=minutes, won=None,")),
+    ("«занял место» — одной записью", "app/modules/schedule/offer.py",
+     "\nasync def _mut(won, a):\n    await db._script(db.invite_won_sql(won, a['id'], a['patient_id'], a['starts_at']))\n"),
+    # Дверь, потерявшая «было», молча перебивает правку другого компьютера.
+    ("несут «было» до базы", "app/modules/schedule/api.py", ("warn_past=True, was=_was(body))", "warn_past=True)")),
+    ("несут «было» до базы", "app/modules/schedule/routes.py",
+     ('was={**(was or {}), "status": cur["status"]})', "was=None)")),
+    ("несут «было» до базы", "app/modules/schedule/waitlist.py",
+     ('was={"starts_at": a["starts_at"], "doctor_id": a["doctor_id"]},', "")),
+    # Новая дверь фиши и прежняя, вернувшаяся к `_owned`: обе вернули бы имя стёртому пациенту.
+    ("обезличенной фише не дописывают", "app/modules/patients/api.py",
+     "\n@router.post('/api/patients/{pid}/mut')\nasync def api_mut(request: Request, pid: int):\n    return await _owned(pid)\n"),
+    ("обезличенной фише не дописывают", "app/modules/patients/api.py",
+     ("async def _writable(pid: int):", "async def _writeable(pid: int):")),
+    # Импорт, Google и окно записи сводятся к одной двери базы; новая дверь заказа или склада без вопроса — та же дыра.
+    ("двери вне фиши спрашивают базу", "app/db/slots.py",
+     ('f"SELECT 1 FROM patients WHERE id = ? AND {ERASED_SQL}"', '"SELECT 1 FROM patients WHERE id = ? AND 0"')),
+    ("двери вне фиши спрашивают базу", "app/db/pimport.py", (" AND NOT {ERASED_SQL}", "")),
+    ("двери вне фиши спрашивают базу", "app/db/pimport.py",
+     "\nasync def _mut(pid, v):\n    await _execute('UPDATE patients SET notes = ? WHERE id = ?', v, pid)\n"),
+    ("двери вне фиши спрашивают базу", "app/core/lab.py",
+     "\nasync def _mut(pid, body):\n    await db.log_event(pid, 'lab', body['note'])\n"),
+    ("двери вне фиши спрашивают базу", "app/modules/schedule/gcal.py",
+     ('    if db.is_erased(await db.get_patient(a["patient_id"])):\n        return "gc_patient"\n', "")),
+    # Своя транзакция на соединении журнала подтвердила бы чужую, внутри которой зовут перенос.
+    ("внутри чужой транзакции", "app/db/conn.py", ('raw.execute("SAVEPOINT dp_script")', 'raw.execute("BEGIN IMMEDIATE")')),
+    ("внутри чужой транзакции", "app/db/schedule.py",
+     "\nasync def _mut(sql):\n    await db._CONN.executescript(sql)\n"),
+    ("двери вне фиши спрашивают базу", "app/db/patients.py",
+     ('birth_year = ? WHERE id = ? AND NOT {ERASED_SQL}"', 'birth_year = ? WHERE id = ?"')),
+    # Сохранение, ждавшее замка стирания, и SMS из уже прочитанной очереди вернули бы стёртое.
+    ("двери вне фиши спрашивают базу", "app/db/docs.py", ("if await patient_gone(pid):", "if False:")),
+    ("двери вне фиши спрашивают базу", "app/core/sms_loop.py",
+     ("is not None or await db.patient_gone(patient_id):", "is not None:")),
+    ("двери вне фиши спрашивают базу", "app/db/plink.py", (" AND NOT {ERASED_SQL}", "")),
+    ("исход дня — не раньше дня визита", "app/modules/schedule/routes.py", ("day_end=day_end,", "")),
+    ("исход дня — не раньше дня визита", "app/db/schedule.py", ("status in DAY_STATUSES and", "status in ('done',) and")),
+    ("экраны журнала шлют «было»", "_frontend/features/schedule/chair.ts", ("{ to, was }", "{ to }")),
+    ("экраны журнала шлют «было»", "_frontend/features/schedule/dash.ts",
+     ("{ ...body, was })),", "{ ...body })),")),
 ]
 
 # Законные правки, формат MUTATIONS: правило обязано остаться зелёным — красное на ровном

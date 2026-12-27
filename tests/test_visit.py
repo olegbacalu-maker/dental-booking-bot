@@ -258,11 +258,11 @@ def suite_043(res: Result) -> None:
     """Печатная «Fișa 043/e»: титул, одонтограмма, план, дневник, следы."""
     with Server() as s:
         c = Client(s.url).login()
-        c.post_json("/api/schedule/appointments", {"date": _d(1), "time": "09:00",
+        c.post_json("/api/schedule/appointments", {"date": _d(0), "time": "09:00",
                                                   "doctor": "d2", "service": "consult",
                                                   "name": "Fisa Print", "phone": "022777888"})
         pid = _pid(c, "022777888")
-        aid = _aid(c, _d(1))
+        aid = _aid(c, _d(0))
         c.post_json(f"/api/patients/{pid}/profile", {"name": "Fisa Print",
                                                     "phone": "022777888",
                                                     "idnp": "2001100223344",
@@ -309,7 +309,7 @@ def suite_043(res: Result) -> None:
                page.count("Carie profundă 26") >= 2,
                "титульный «Diagnostic» пуст при заполненном дневнике")
         # время в базе UTC: дневник обязан печатать час клиники
-        want = _d(1).split("-")
+        want = _d(0).split("-")
         want = f"{want[2]}.{want[1]}.{want[0]} 09:00"
         res.ok("час дневника — местный, не UTC", want in page,
                f"нет строки {want!r}")

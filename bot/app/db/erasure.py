@@ -8,9 +8,10 @@ from .. import db
 from .cereri import _cereri_forget_sql, cereri_forget, cereri_of
 from .conn import _execute, _fetch, _fetchval, _iso, _utcnow_iso, log
 from .gcal import _gcal_erase_sql, gcal_erase, gcal_ids_with_phone, gcal_menu_refresh
+from .patients import ERASED_KEY
 from .plink import _plink_forget_sql, plink_codes_of, plink_forget
 from .schedule import CANCEL_CLINIC
-from .slots import _ACT_SQL
+from .slots import _ACT_SQL, _slot_lock
 from .waitlist import waitlist_forget
 
 
@@ -115,6 +116,12 @@ async def delete_patient_fully(pid: int) -> None:
 
 async def anonymize_patient(pid: int) -> None:
     """Обезличивание: стереть, КТО это, оставив, ЧТО лечили; дневник приёма — та запись, ради которой фиша хранится."""
+    # под замком: запись, начатая до стирания, легла бы после отмены его будущих визитов
+    async with _slot_lock():
+        await _anonymize(pid)
+
+
+async def _anonymize(pid: int) -> None:
     # события и заявки с его номером — первыми: следующий шаг стирает телефон
     await gcal_erase(await gcal_ids_with_phone(await _patient_phone(pid)))
     await cereri_forget(pid)
@@ -125,7 +132,7 @@ async def anonymize_patient(pid: int) -> None:
              address = NULL, insurance = NULL, notes = NULL,
              mkt_ok = NULL, mkt_at = NULL, mkt_src = NULL,
              session_key = ?, archived = 1 WHERE id = ?""",
-        f"Pacient anonimizat #{pid}", f"anon:{pid}", pid)
+        f"Pacient anonimizat #{pid}", f"{ERASED_KEY}{pid}", pid)
     # платежи остаются (касса под номером фиши); заметки платежей и визитов — свободный текст
     # рецепции («сестра Иона Попеску»), то есть личность
     await _execute("UPDATE payments SET note = '' WHERE patient_id = ?", pid)

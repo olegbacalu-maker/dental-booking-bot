@@ -193,16 +193,16 @@ async def move(offer_id: int, appt_id: int, how: str = db.MOVED_DESK) -> str:
     # пока запись переезжает, её начало уже не то, что у кода: уборка закрыла бы код победителя
     held = await db.plink_hold(link) if link else None
     t = o["slot_at"].astimezone(eng.TZ)
+    by = db._actor_now()
     code = await routes._move_appt(appt_id, t.date().isoformat(), t.strftime("%H:%M"),
-                                   o["doctor_id"], chain=offer_id)
+                                   o["doctor_id"], chain=offer_id,
+                                   was={"starts_at": a["starts_at"], "doctor_id": a["doctor_id"]},
+                                   won={"offer": offer_id, "invite": inv["id"] if inv else None,
+                                        "how": how, "by": by})
     if code not in routes.MOVE_OK:
         if held:
             await db.plink_unhold(link, held)
         return _MOVE_REFUSAL.get(code, "wl_gone")
-    by = db._actor_now()
-    if inv is None or not await db.invite_won(inv["id"], how, by, a["starts_at"]):
-        await db.invite_add(offer_id, appt_id, a["patient_id"], a["starts_at"], db.INVITE_WON,
-                            moved_how=how, moved_by=by, moved_from=a["starts_at"])
     if held:
         await db.plink_result([link], db.LINK_MOVED)
     await db.offer_close(offer_id, db.OFFER_FILLED, by=by, n_want=n_want)
