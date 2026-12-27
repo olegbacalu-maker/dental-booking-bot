@@ -264,13 +264,6 @@ header{position:sticky;top:0;z-index:30;background:rgba(246,248,247,.92);backdro
 .ptrial p{margin:6px 0 0;font-size:16px;color:var(--text-2)}
 .ptrial .go{display:flex;flex-direction:column;align-items:center;gap:8px}
 .ptrial .fine{margin:0;font-size:15px}
-.demo-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:40px 64px;align-items:center}
-.demo-grid .lead{margin-top:22px}
-.aside{padding:32px;border-radius:26px;background:#fff;border:1px solid var(--line)}
-.aside .tt{display:flex;align-items:center;gap:12px;font-family:var(--disp);font-size:24px;font-weight:600;color:var(--deep)}
-.aside .tt svg{flex:none;color:var(--accent)}
-.aside p{margin:12px 0 22px;font-size:16px;color:var(--text-2)}
-.aside .note{margin:12px 0 0;font-size:15px;color:var(--text-2)}
 .faq-grid{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:40px 64px;align-items:start}
 .faq-grid .lead{margin-top:20px}
 .callme{display:inline-flex;align-items:center;gap:8px;margin-top:24px;font-size:18px;font-weight:600;color:var(--accent-d);text-decoration:underline;text-underline-offset:4px}
@@ -336,7 +329,7 @@ footer{padding:48px 0 32px;background:var(--bg)}
 @media (max-width:1020px){
 .nav,.hdr-cta,.mega{display:none}.mobmenu{display:inline-flex}
 .sec{padding:80px 0}.hero{padding:56px 0 0}
-.hero-top,.head2,.two,.phead,.demo-grid,.faq-grid{grid-template-columns:minmax(0,1fr)}
+.hero-top,.head2,.two,.phead,.faq-grid{grid-template-columns:minmax(0,1fr)}
 .head2{margin-bottom:40px}
 .feat4,.feat4.n5,.steps4,.det,.req .det{grid-template-columns:repeat(2,minmax(0,1fr))}
 .feat4.n5>:last-child:nth-child(odd){grid-column:1/-1}
@@ -368,7 +361,7 @@ footer{padding:48px 0 32px;background:var(--bg)}
 .sms{grid-template-columns:minmax(0,1fr);padding:22px}
 .r{grid-template-columns:minmax(0,1fr)}
 .item{grid-template-columns:36px minmax(0,1fr)}.item .ic{display:none}
-.doccard,.scheme,.aside,.form{padding:22px}
+.doccard,.scheme,.form{padding:22px}
 .pricepanel{padding:22px 10px;border-radius:24px}
 .phead,.ptrial{padding:0 12px}
 .phead .seg{max-width:none}
@@ -402,7 +395,6 @@ footer{padding:48px 0 32px;background:var(--bg)}
 .amdm small{display:block;margin-top:1px;font-size:13px}
 .amdm>svg:last-child{flex:none;margin-left:auto;color:var(--accent)}
 .faq button{scroll-margin-top:84px}
-.democard .dlim{max-width:640px;font-size:15px;color:#fff}
 .hero{padding:48px 0 0}
 .hero h1{font-size:clamp(36px,3.9vw,54px);margin-top:18px}
 .hero-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px 48px;align-items:center}
@@ -492,12 +484,16 @@ footer{padding:48px 0 32px;background:var(--bg)}
 .law4 h3{margin:10px 0 6px;font-size:18px;font-weight:600;color:#fff}
 .law4 p{margin:0;font-size:15.5px;line-height:1.55;color:var(--on-deep)}
 .duo{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:16px}
-.democard{display:flex;flex-direction:column;align-items:flex-start;gap:14px;padding:36px;border-radius:24px;background:var(--accent);color:#fff;scroll-margin-top:72px}
-.democard .eb{color:#d4f1f2}
-.democard .h2{margin:0;color:#fff;font-size:clamp(28px,3vw,40px)}
-.democard p{margin:0;font-size:16px;color:#e3f5f6}
-.democard .btn{background:#fff;border-color:#fff;color:var(--deep)}
-.democard .btn:hover{background:var(--accent-softer)}
+.luna{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:14px;padding:36px;border-radius:24px;background:var(--accent);color:#fff;scroll-margin-top:72px}
+.luna #demonstratie{position:absolute;top:0;scroll-margin-top:72px}
+.luna .eb{color:#fff}
+.luna .h2{margin:0;color:#fff;font-size:clamp(28px,3vw,40px)}
+.luna p{margin:0;font-size:17px;line-height:1.6;color:#fff}
+.luna .lmeta{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px}
+.luna .lmeta span{display:inline-flex;align-items:center;gap:7px}
+.luna .lmeta svg{flex:none}
+.luna .btn{background:#fff;border-color:#fff;color:var(--deep)}
+.luna .btn:hover{background:var(--accent-softer)}
 .helpbox{display:grid;gap:10px;align-content:start;padding:30px;border-radius:24px;background:#fff;border:1px solid var(--line)}
 .helpbox a{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 18px;border-radius:14px;border:1px solid var(--line);font-weight:600;color:var(--deep)}
 .helpbox a small{display:block;margin-top:2px;font-size:15px;font-weight:500;color:var(--text-2)}
@@ -633,8 +629,6 @@ footer{padding:48px 0 32px;background:var(--bg)}
 .offer>svg,.offer .go{display:none}
 .offer:after{content:'';flex:none;width:8px;height:8px;border-right:2px solid var(--accent);border-top:2px solid var(--accent);transform:rotate(45deg);margin-right:4px}
 .hero-grid .row .btn{width:100%;min-height:52px}
-.hero-grid .row .demobtn{order:-1;background:var(--accent);border-color:var(--accent);color:#fff}
-.hero-grid .row .dlbtn{background:#fff;border-color:var(--line);color:var(--text);font-size:16px}
 .hmeta{font-size:14px}
 .hero .tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
 .proof,.flow,.law4,.mig,.bento{grid-template-columns:minmax(0,1fr)}
@@ -643,7 +637,8 @@ footer{padding:48px 0 32px;background:var(--bg)}
 .ls{grid-template-columns:minmax(0,1fr);gap:10px}
 .ls .ar{transform:rotate(90deg)}
 .bx.w3{grid-column:span 1}
-.democard,.helpbox{padding:24px}
+.luna,.helpbox{padding:24px}
+.luna .btn,.luna .row{width:100%}
 .tcap{flex-direction:column;align-items:flex-start}
 .phone{width:270px}.phone .scr{height:500px}.phone.lock .scr{min-height:0}.phone .lk .tm{font-size:54px}
 .lvls .g{grid-template-columns:minmax(0,1fr)}
@@ -733,7 +728,6 @@ a.dlc:hover{background:var(--accent-softer)}
       <a href="descarca.html">Descarcă</a>
       <a href="https://cloud.dentpilot.md/cont">Logare / Înregistrare</a>
       <div class="social" role="group" aria-label="Rețele sociale"><a href="https://www.facebook.com/profile.php?id=61595243975922" target="_blank" rel="noopener" aria-label="DentPilot pe Facebook (se deschide într-o filă nouă)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 2h-3a5 5 0 00-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 011-1h3z"/></svg>Facebook</a><a href="https://www.instagram.com/dentpilot.md/" target="_blank" rel="noopener" aria-label="DentPilot pe Instagram (se deschide într-o filă nouă)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10a4 4 0 014 4v10a4 4 0 01-4 4H7a4 4 0 01-4-4V7a4 4 0 014-4zM12 16a4 4 0 100-8 4 4 0 000 8zM17.5 6.5h.01"/></svg>Instagram</a></div>
-      <a class="btn" href="https://demo.dentpilot.md/" target="_blank" rel="noopener">Demo online, fără instalare</a>
       <a class="btn pri" href="/#contact">Solicită o prezentare</a>
     </div>
   </div>
@@ -745,12 +739,12 @@ a.dlc:hover{background:var(--accent-softer)}
     <div class="eb"><span>Descărcare · Windows</span></div>
     <h1>Descărcați DentPilot™<br><span class="acc">și încercați o lună gratuit.</span></h1>
     <p class="lead">Instalați programul pe computerul clinicii. Luna de probă pornește din program, la prima deschidere.</p>
-    <div class="pc go"><a class="btn pri big" href="https://cloud.dentpilot.md/descarca"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M4 17v2a1 1 0 001 1h14a1 1 0 001-1v-2"/></svg>Descarcă DentPilot™</a><a class="btn" href="https://demo.dentpilot.md/" target="_blank" rel="noopener">Demo fără instalare<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></a></div>
+    <div class="pc go"><a class="btn pri big" href="https://cloud.dentpilot.md/descarca"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M4 17v2a1 1 0 001 1h14a1 1 0 001-1v-2"/></svg>Descarcă DentPilot™</a><a class="btn" href="/#contact">Solicită o prezentare</a></div>
     <div class="dlph">
       <div class="box"><b>DentPilot se instalează pe un computer cu Windows</b><p>Trimiteți-vă linkul și deschideți-l la clinică.</p>
         <a class="btn pri" href="https://wa.me/?text=Descarc%C4%83%20DentPilot%E2%84%A2%20pe%20computerul%20clinicii%3A%20https%3A//dentpilot.md/descarca.html" target="_blank" rel="noopener"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 20.5L4.64 16.25A8.5 8.5 0 1 1 7.75 19.36z"/><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2" transform="translate(12 12) scale(.48) translate(-11.5 -12.5)" fill="currentColor" stroke="none"/></svg>Trimite pe WhatsApp</a>
         <a class="btn" href="mailto:?subject=DentPilot&amp;body=Descarc%C4%83%20DentPilot%E2%84%A2%20pe%20computerul%20clinicii%3A%20https%3A//dentpilot.md/descarca.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3zM3 7l9 6 9-6"/></svg>Trimite pe e-mail</a></div>
-      <a class="btn" href="https://demo.dentpilot.md/" target="_blank" rel="noopener">Demo fără instalare<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></a>
+      <a class="btn" href="/#contact">Solicită o prezentare</a>
       <a class="any" href="https://cloud.dentpilot.md/descarca">Descarcă totuși aici</a>
     </div>
     <div class="dlfacts"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v12H3zM8 21h8M12 17v4"/></svg>Windows 10 / 11, 64 de biți · circa 30 MB</span><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3zM3 10h18"/></svg>Fără card</span><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M4 17v2a1 1 0 001 1h14a1 1 0 001-1v-2"/></svg>Fără înregistrare pe site</span></div>
