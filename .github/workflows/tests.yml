@@ -265,7 +265,7 @@ jobs:
     runs-on: ubuntu-latest
     # Установка, прогон сервера и мутация идут друг за другом: предел работы обязан быть
     # больше прогона сервера плюс предела мутации, иначе он срежет мутацию раньше её собственного.
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: cloud
@@ -295,5 +295,5 @@ jobs:
         if: ${{ !cancelled() }}
         # Время растёт с числом пар (каждая — свой прогон набора в копии дерева); лимит —
         # запас вдвое к нынешнему времени шага.
-        timeout-minutes: 20
+        timeout-minutes: 40
         run: python tests/mutate.py
