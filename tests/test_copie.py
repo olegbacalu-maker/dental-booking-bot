@@ -365,24 +365,36 @@ async def _s_broken(w: World) -> None:
     w.check("починилась — ушла, пометка снята", (w.names(1), await w.dirty()), (["Proba Unu"], []))
 
     calls: list = []
+    pid = await w.db._fetchval("SELECT patient_id FROM appointments WHERE id = ?", two)
 
     def torn(con, k, v):
         calls.append(k)
-        if len(calls) == 2:
-            raise OSError("proba")
+        if k == "p" and v == str(pid):
+            raise ValueError("Proba Rupt")
         return good.plan(con, k, v)
 
-    pid = await w.db._fetchval("SELECT patient_id FROM appointments WHERE id = ?", two)
     w.cards.kind("zi", good.build, good.tables, torn, good.rank)
+    n = len(w.log.said)
     try:
         await w.db._execute("UPDATE patients SET name = 'Proba Rupt' WHERE id = ?", pid)
         await w.appt("Proba Trei", 3)
-        await w.loop.tick()
-        w.check("якорь: разбор пометок сорвался на второй", (len(calls), w.names(2)), (2, ["Proba Doi"]))
         await w.drain()
-        w.check("сорванный разбор пометок не потерял ни одной", (w.names(2), w.names(3), await w.dirty()), (["Proba Rupt"], ["Proba Trei"], []))
+        w.check("якорь: у больной пометки плана нет", (calls.count("p") > 0, w.names(2)), (True, ["Proba Doi"]))
+        w.check("обычная правка доехала", w.names(3), ["Proba Trei"])
+        w.check("больная пометка ждёт в базе и видна экрану", (await w.dirty(), w.copy.status()["stare"], w.copy.status()["nu_s_au_strans"]),
+                ([("p", str(pid))], "la_zi", [f"p|{pid}"]))
+        calls.clear()
+        await w.loop.tick()
+        w.check("до срока её не пробуют", calls, [])
+        w.copy._lost["p", str(pid)] = (w.copy._lost["p", str(pid)][0], 0.0)
+        await w.loop.tick()
+        w.check("в срок пробуют, и снова ждёт", (calls, await w.dirty()), (["p"], [("p", str(pid))]))
+        w.check("в логе одна строка: вид и тип ошибки", [x for x in w.log.said[n:] if x.startswith("copy")], ["copy: mark not planned: p ValueError"])
     finally:
         w.cards.KINDS["zi"] = good
+    w.copy._lost["p", str(pid)] = (w.copy._lost["p", str(pid)][0], 0.0)
+    await w.drain()
+    w.check("вылечилась — уехала, пометка снята", (w.names(2), await w.dirty(), w.copy.status()["nu_s_au_strans"]), (["Proba Rupt"], [], []))
     await w.db._execute("UPDATE patients SET name = 'Proba Doi' WHERE id = ?", pid)
     await w.drain()
 
@@ -403,6 +415,24 @@ async def _s_broken(w: World) -> None:
         w.check("профиль сменился во время разбора — опустевший день стёрт", (calls, w.zi(3), await w.dirty()), (["a"], None, []))
     finally:
         w.cards.KINDS["zi"] = good
+
+    def blind(con, k, v):
+        if k == w.cards.PROFIL:
+            raise ValueError("proba")
+        return good.plan(con, k, v)
+
+    w.cards.kind("zi", good.build, good.tables, blind, good.rank)
+    try:
+        w.eng.CLINIC_REV += 2
+        w.copy._run.update(stare="prima", puls=-w.copy.PULS)     # оглавление — сразу
+        await w.drain()
+        w.check("план всей копии сорвался — «готово» не говорится", (w.copy.status()["stare"], w.stand.states[-1][0], w.body("zi:d2", "puls")["gata"]),
+                ("prima", "prima", False))
+    finally:
+        w.cards.KINDS["zi"] = good
+    w.copy._lost[w.cards.PROFIL, ""] = ([], 0.0)
+    await w.drain()
+    w.check("план удался — готова", (w.copy.status()["stare"], w.copy._lost), ("la_zi", {}))
 
     # знаки случайные, чтобы не сжались: шифровка больше 64 КиБ
     w.cards.kind("zi", lambda *a: {**good.build(*a), "x": secrets.token_hex(70_000)}, good.tables, good.plan, good.rank)

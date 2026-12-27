@@ -35,6 +35,7 @@ _queue: set = set()                 # карточки, которые ждут 
 _wait: list[tuple[list[int], set]] = []     # номера пометок и их карточки без квитанции
 _sent: dict = {}                    # принято сервером в этом запуске: карточка → (номер сборки, отпечаток)
 _bad: dict = {}                     # не собрались или не приняты: карточка → когда пробовать снова
+_lost: dict = {}                    # пометки, чей план сорвался: (пометка, значение) → (номера, когда пробовать снова)
 _task: asyncio.Task | None = None
 _desk = asyncio.Lock()              # берётся после замка `app_loop`, не наоборот
 
@@ -52,6 +53,7 @@ def _reset(**new) -> None:
     _wait.clear()
     _sent.clear()
     _bad.clear()
+    _lost.clear()
     _run.update({"why": "", "until": 0.0, "puls": 0.0, "due": False, "go": False, "read": 0, "seen": None, "keys": None, **new})
 
 
@@ -68,16 +70,29 @@ def _marks(con, now: tuple) -> bool:
     read = max([_run["read"], *(i for ids in fresh.values() for i in ids)])
     if _run["seen"] != now:
         fresh[(cards.PROFIL, "")] = []
-    plans = []
+    clock = time.monotonic()
+    for mark, (ids, at) in _lost.items():
+        if at <= clock or mark in fresh:
+            fresh[mark] = ids + fresh.get(mark, [])
+    plans, lost = [], {}
     for (k, v), ids in fresh.items():
-        items = cards.plan(con, k, v)
+        try:
+            items = cards.plan(con, k, v)
+        except Exception as e:  # noqa: BLE001 — одна больная пометка не держит остальные
+            if (k, v) not in _lost:
+                log.warning("copy: mark not planned: %s %s", k, type(e).__name__)
+            lost[k, v] = ids, clock + app_loop.IDLE
+            continue
         if k in (db.COPY_ALL, cards.PROFIL):
             items |= _sent.keys()       # отправленное, которого больше нет, план не назовёт
         plans.append((ids, items))
     if _moved(now[0]):
         return False
-    # прочитанными пометки становятся разом: сорвался план одной — вернутся все
+    # прочитаны они только теперь: сорвись проход раньше, следующий возьмёт их снова
     _run.update(read=read, seen=now)
+    for mark in fresh:
+        _lost.pop(mark, None)
+    _lost.update(lost)
     for ids, items in plans:
         _queue.update(items)
         for it in items:
@@ -130,6 +145,11 @@ def _gather() -> Batch:
     _queue.difference_update(failed)
     _done(same)
     return out
+
+
+def _behind() -> bool:
+    """Есть что отправлять; без плана всей копии её полнота неизвестна."""
+    return bool(_queue) or any(k in (db.COPY_ALL, cards.PROFIL) for k, _v in list(_lost))
 
 
 def _done(items) -> None:
@@ -190,7 +210,7 @@ async def _puls(link: app_loop.Link) -> None:
     rows: dict[str, list] = {n: [] for n in (cards.FISE, *(cards.ZI + d for d in eng.DOCTORS))}
     for (imya, vid, predmet), (n, _fp) in _sent.items():
         rows.setdefault(imya, []).append((vid, predmet, n))
-    at, gata = time.time_ns() // 1_000_000, not _queue
+    at, gata = time.time_ns() // 1_000_000, not _behind()
 
     def seal() -> tuple[int, list[dict]]:
         return app_keys.gen(), [app_keys.seal_card(k, "puls", "", cards.puls(at, gata, r)) for k, r in rows.items()]
@@ -206,7 +226,7 @@ async def _puls(link: app_loop.Link) -> None:
 async def _tell(link: app_loop.Link) -> None:
     """Первая отправка: сколько уже на сервере, а в конце — «готово»."""
     s = status()
-    word = PRIMA if _queue else LA_ZI
+    word = PRIMA if _behind() else LA_ZI
     outcome, body = await link.call(wire.copy_stare, link.key.kid, word, s["n"], s["total"])
     if outcome != wire.OK:
         await _refused(outcome, body)
@@ -420,10 +440,10 @@ def attach() -> None:
 
 
 def status() -> dict:
-    """Экрану: `stare` — состояние или код отказа, `n` из `total` — карточек на сервере, `nu_s_au_strans` — что не собралось."""
+    """Экрану: `stare` — состояние или код отказа, `n` из `total` — карточек на сервере, `nu_s_au_strans` — что не собралось: карточка или пометка."""
     on = bool(_run["on"])
     # `_gather` в своём потоке меняет оба набора: обход живого оборвался бы ошибкой
     queue, bad = set(_queue), list(_bad)
     stare = _run["why"] or _run["stare"] or LA_ZI if on else SE_STERGE if _run["owe"] else OPRITA
     return {"on": on, "stare": stare, "n": len(_sent), "total": len(queue.union(list(_sent), bad)), "at": _run["at"],
-            "nu_s_au_strans": sorted(f"{vid}|{predmet}" for _k, vid, predmet in bad)}
+            "nu_s_au_strans": sorted([*(f"{vid}|{predmet}" for _k, vid, predmet in bad), *(f"{k}|{v}" for k, v in list(_lost))])}

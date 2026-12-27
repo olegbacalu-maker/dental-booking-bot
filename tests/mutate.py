@@ -1453,7 +1453,7 @@ MUTATIONS = [
      ('    CLINIC_REV += 1\n    try:\n        apply_config(cfg)\n', '    try:\n        apply_config(cfg)\n')),
     ("правку замечают за две секунды", "app/engine.py",
      ('    try:\n        apply_config(cfg)\n    finally:\n        CLINIC_REV += 1 ', '    apply_config(cfg)\n    CLINIC_REV += 1 ')),
-    ("откат ключей — своим словом", "app/core/app_copy.py", ("in bad)}", "in _bad)}")),
+    ("откат ключей — своим словом", "app/core/app_copy.py", ("predmet in bad)", "predmet in _bad)")),
     ("откат ключей — своим словом", "app/core/app_copy.py", ("queue, bad = set(_queue), list(_bad)", "queue, bad = _queue, list(_bad)")),
     ("откат ключей — своим словом", "app/core/app_copy.py",
      ("code = app_keys.STALE if str(e) == app_keys.STALE else KEY_FAIL", "code = KEY_FAIL")),
