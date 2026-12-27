@@ -72,8 +72,8 @@ class CopyStand(tap.PhoneStand):
 
     def copy_put(self, b: dict):
         self.puts.append(b)
-        if self.put_mode == "down":
-            return 503, None
+        if self.put_mode in ("down", "absent"):
+            return 503 if self.put_mode == "down" else 404, None
         if b["kid"] not in self.open:
             return self._no(403, "opt_off")
         if self.put_mode not in ("ok", "lost"):
@@ -364,6 +364,46 @@ async def _s_broken(w: World) -> None:
     await w.drain()
     w.check("починилась — ушла, пометка снята", (w.names(1), await w.dirty()), (["Proba Unu"], []))
 
+    calls: list = []
+
+    def torn(con, k, v):
+        calls.append(k)
+        if len(calls) == 2:
+            raise OSError("proba")
+        return good.plan(con, k, v)
+
+    pid = await w.db._fetchval("SELECT patient_id FROM appointments WHERE id = ?", two)
+    w.cards.kind("zi", good.build, good.tables, torn, good.rank)
+    try:
+        await w.db._execute("UPDATE patients SET name = 'Proba Rupt' WHERE id = ?", pid)
+        await w.appt("Proba Trei", 3)
+        await w.loop.tick()
+        w.check("якорь: разбор пометок сорвался на второй", (len(calls), w.names(2)), (2, ["Proba Doi"]))
+        await w.drain()
+        w.check("сорванный разбор пометок не потерял ни одной", (w.names(2), w.names(3), await w.dirty()), (["Proba Rupt"], ["Proba Trei"], []))
+    finally:
+        w.cards.KINDS["zi"] = good
+    await w.db._execute("UPDATE patients SET name = 'Proba Doi' WHERE id = ?", pid)
+    await w.drain()
+
+    def half(con, k, v):
+        if k != "a" or calls:
+            return good.plan(con, k, v)
+        calls.append(k)
+        w.eng.CLINIC_REV += 2           # профиль сохранили, пока план смотрел на пустой список врачей
+        return []
+
+    w.cards.kind("zi", good.build, good.tables, half, good.rank)
+    calls.clear()
+    try:
+        await w.db._execute("DELETE FROM appointments WHERE starts_at LIKE ?", w.day(3) + "%")
+        w.copy._sent.clear()            # как после перезапуска: что лежит на сервере, программа не помнит
+        await w.drain()
+        await w.drain()
+        w.check("профиль сменился во время разбора — опустевший день стёрт", (calls, w.zi(3), await w.dirty()), (["a"], None, []))
+    finally:
+        w.cards.KINDS["zi"] = good
+
     # знаки случайные, чтобы не сжались: шифровка больше 64 КиБ
     w.cards.kind("zi", lambda *a: {**good.build(*a), "x": secrets.token_hex(70_000)}, good.tables, good.plan, good.rank)
     try:
@@ -426,6 +466,43 @@ async def _s_switch(w: World) -> None:
     w.check("опции нет — выключена", (await w.triggers(), await w.dirty(), w.keys.pornita(), w.copy.status()["stare"]), ([], [], False, "oprita"))
     said = [r["text"] for r in await w.db._fetch("SELECT text FROM activity WHERE kind = 'app' AND text LIKE 'Copia pe server%' ORDER BY id")]
     w.check("летопись", said, ["Copia pe server a fost pornită", "Copia pe server a fost oprită"] * 2)
+
+    w.stand.put_mode = "ok"
+    await w.copy.porneste("Dir Popa")
+    await w.drain()
+    w.check("якорь: копия снова на сервере", (w.names(1), w.names(2)), (["Proba Unu"], ["Proba Doi"]))
+    w.stand.put_mode = "absent"
+    await w.appt("Proba Trei", 3)
+    await w.loop.tick()
+    left = w.copy._run["until"] - time.monotonic()
+    w.check("404 на минуту выкладки — пауза минута, не час", (w.copy.status()["stare"], 0 < left <= 60), ("absent", True))
+    w.stand.put_mode, w.stand.stare_mode = "ok", "down"
+    await w.copy.opreste("Dir Popa")
+    await w.db._execute("DELETE FROM appointments WHERE starts_at LIKE ?", w.day(2) + "%")
+    w.check("прежняя копия не стёрта — новая не начинается", (await w.copy.porneste("Dir Popa"), w.keys.pornita()), ("license_request_offline", False))
+    w.stand.stare_mode = "ok"
+    w.check("включена снова", await w.copy.porneste("Dir Popa"), "copie_pornita")
+    await w.drain()
+    w.check("стёртое, пока копия была выключена, на сервере не осталось", (w.names(1), w.zi(2), len(w.stand.lay)), (["Proba Unu"], None, 3))
+
+    await w.down()
+    (w.d / "app-copy.json").unlink()
+    await w.up()
+    await w.loop.tick()
+    w.check("файл ключей пропал — само ничего не стирается", (w.copy.status()["stare"], len(w.stand.lay)), ("oprita", 3))
+    await w.copy.opreste("Dir Popa")
+    await w.loop.tick()
+    w.check("а нажали «выключить» — сервер стёр", (w.copy.status()["stare"], w.stand.lay), ("oprita", {}))
+
+    await w.copy.porneste("Dir Popa")
+    await w.drain()
+    ids = set(w.stand.lay)
+    await w.down()
+    (w.d / "app-copy.json").unlink()
+    await w.up()
+    await w.copy.porneste("Dir Popa")
+    await w.drain()
+    w.check("файл ключей пропал, включили снова — прежних карточек нет", (len(ids), len(w.stand.lay), ids & set(w.stand.lay)), (3, 3, set()))
 
 
 async def _s_marks(w: World) -> None:
@@ -731,17 +808,28 @@ def suite_live_crypt(res: Result) -> None:
     _live(res, "зашифрованная база", True)
 
 
-def suite_step(res: Result) -> None:
-    """Шаг 20: база шага 19 с триггерами копии; старт снимает их до шагов, повтор ничего не меняет."""
+def _step(res: Result, crypt: bool) -> None:
     sys.path.insert(0, str(BOT))
     from app import db as appdb
+    from app.core import dbkey
     step = next(k for k, v in appdb.MIGRATIONS.items() if v is appdb.COPIE_DDL)
     res.check("шаг 20 исполняется", (step, step <= appdb.SCHEMA_VERSION), (20, True))
     work = pathlib.Path(tempfile.mkdtemp(prefix="dp_mig_copie_"))
-    f = work / "dental.db"
+    f, key = work / "dental.db", dbkey.generate() if crypt else None
+    if crypt and not res.ok("ключ базы сохранён", dbkey.store(key, work), "не Windows или DPAPI отказал"):
+        _rmtree_settled(work)
+        return
+
+    def base():
+        if not crypt:
+            return sqlite3.connect(str(f))
+        import sqlcipher3.dbapi2 as sqlcipher
+        con = sqlcipher.connect(str(f))
+        con.execute(f"PRAGMA key = {dbkey.pragma_value(key)}")
+        return con
 
     def run(*sql: str) -> tuple:
-        con = sqlite3.connect(str(f))
+        con = base()
         try:
             for q in sql:
                 con.execute(q)
@@ -750,7 +838,7 @@ def suite_step(res: Result) -> None:
             con.close()
         with Server(dir_=work):
             pass
-        con = sqlite3.connect(str(f))
+        con = base()
         try:
             names = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE name LIKE 'copy_%'")}
             return con.execute("SELECT value FROM schema_meta WHERE key = 'version'").fetchone()[0], sorted(names)
@@ -765,6 +853,7 @@ def suite_step(res: Result) -> None:
             pass
         res.check("чистая база: таблицы есть, триггеров нет", run(), want)
         res.check("база шага 19", run("DROP TABLE copy_dirty", "DROP TABLE copy_state", back), want)
+        res.check("оборван между таблицами: первая есть, второй нет", run("DROP TABLE copy_state", back), want)
         res.check("таблицы есть, версия не дописана", run(back), want)
         # фиша без ключа номера: заполнение шага 19 правит patients, и ловушка сработала бы
         res.check("триггеры сняты до шагов", run(
@@ -772,8 +861,20 @@ def suite_step(res: Result) -> None:
             "INSERT INTO patients(session_key, name, phone, created_at) VALUES('proba:x', 'Proba X', '069100200', '2026-12-01T08:00:00+00:00')",
             trap, "UPDATE schema_meta SET value = '18' WHERE key = 'version'"), want)
         res.check("копия выключена, а триггеры в базе — сняты", run(*appdb.copy_triggers().values()), want)
+        res.check("второй старт на той же базе", run(), want)
+        res.ok("база того вида, что проверяли", f.read_bytes().startswith(b"SQLite format 3") is not crypt)
     finally:
         _rmtree_settled(work)
+
+
+def suite_step(res: Result) -> None:
+    """Шаг 20: база шага 19, оборванный шаг, база с триггерами копии; старт снимает их до шагов, повтор ничего не меняет."""
+    _step(res, False)
+
+
+def suite_step_crypt(res: Result) -> None:
+    """Шаг 20 на зашифрованной картотеке: те же случаи, у sqlcipher3 свои исключения."""
+    _step(res, True)
 
 
 if __name__ == "__main__":

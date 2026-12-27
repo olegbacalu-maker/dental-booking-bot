@@ -58,22 +58,33 @@ def _reset(**new) -> None:
 # ---------- сборка, в потоке ----------
 
 
-def _marks(con, now: tuple) -> None:
-    """Новые пометки — в очередь; сменился профиль или день — собрать заново всё, что от них зависит."""
+def _moved(rev: int) -> bool:
+    return bool(rev % 2) or rev != eng.CLINIC_REV
+
+
+def _marks(con, now: tuple) -> bool:
+    """Новые пометки — в очередь; сменился профиль или день — собрать заново всё, что от них зависит. False — профиль меняют, пометки ждут."""
     fresh = db.copy_marks(con, _run["read"])
-    _run["read"] = max([_run["read"], *(i for ids in fresh.values() for i in ids)])
+    read = max([_run["read"], *(i for ids in fresh.values() for i in ids)])
     if _run["seen"] != now:
         fresh[(cards.PROFIL, "")] = []
-        _run["seen"] = now
+    plans = []
     for (k, v), ids in fresh.items():
         items = cards.plan(con, k, v)
         if k in (db.COPY_ALL, cards.PROFIL):
             items |= _sent.keys()       # отправленное, которого больше нет, план не назовёт
+        plans.append((ids, items))
+    if _moved(now[0]):
+        return False
+    # прочитанными пометки становятся разом: сорвался план одной — вернутся все
+    _run.update(read=read, seen=now)
+    for ids, items in plans:
         _queue.update(items)
         for it in items:
             _bad.pop(it, None)
         if ids:
             _wait.append((ids, set(items)))
+    return True
 
 
 def _gather() -> Batch:
@@ -84,7 +95,8 @@ def _gather() -> Batch:
         del _bad[it]
         _queue.add(it)
     with db.reader() as con:
-        _marks(con, (rev, cards.today()))
+        if not _marks(con, (rev, cards.today())):
+            return Batch()
         # номер взят до сборки: у всех карточек пачки он больше, у всех прежних — меньше
         n = app_keys.urm_n() if _queue else 0
         for item in sorted(_queue, key=cards.rank):
@@ -110,7 +122,7 @@ def _gather() -> Batch:
                 failed.add(item)
             if len(out.cards) + len(out.gone) >= wire.CARD_MAX or size >= BYTES:
                 break
-    if rev % 2 or rev != eng.CLINIC_REV:
+    if _moved(rev):
         # профиль меняли во время сборки: в карточках могла оказаться половина прежнего
         _run["seen"] = None
         return Batch()
@@ -169,7 +181,8 @@ async def _refused(outcome: str, body: dict) -> None:
         await _off(here=False)
         await db.log_clinic_event("app", "Copia pe server a fost oprită")
     elif outcome in (wire.DENIED, wire.ABSENT):
-        _run["until"] = time.monotonic() + LATER
+        # 404 без кода у знакомого сервера бывает на минуту выкладки
+        _run["until"] = time.monotonic() + (LATER if outcome == wire.DENIED else app_loop.IDLE)
 
 
 async def _puls(link: app_loop.Link) -> None:
@@ -327,6 +340,12 @@ async def porneste(actor: str) -> str:
             return PORNITA
         try:
             await asyncio.to_thread(app_keys.creeaza, link.key.kid)
+            if await db.copy_get(db.COPY_HERE) is not None:
+                # «prima» оставила бы прежнюю копию как есть, вместе с теми, кого за это время стёрли
+                _run["owe"] = True
+                await _erase(link)
+                if _run["owe"]:
+                    return OFFLINE
             # сервер спрашивают до первой пометки: без опции или согласия копия не включается
             outcome, body = await link.call(wire.copy_stare, link.key.kid, PRIMA)
             if outcome != wire.OK:
@@ -350,6 +369,10 @@ async def opreste(actor: str) -> str:
     """Выключить копию и стереть её на сервере; связи нет — сотрётся, когда появится."""
     async with _desk:
         if _run["on"] is False:
+            # файл ключей пропал, и старт решил «выключена», а копия на сервере лежит
+            if not _run["owe"] and await db.copy_get(db.COPY_HERE) is not None:
+                _run["owe"] = True
+                app_loop.wake()
             return STERGE
         try:
             await _off(here=True)

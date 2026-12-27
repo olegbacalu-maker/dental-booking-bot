@@ -672,6 +672,7 @@ SUITES = [
     ("Copia: живая программа — за 5 секунд", test_copie.suite_live),
     ("Copia: живая программа на зашифрованной картотеке", test_copie.suite_live_crypt),
     ("Copia: шаг схемы 20", test_copie.suite_step),
+    ("Copia: шаг схемы 20 на зашифрованной картотеке", test_copie.suite_step_crypt),
     ("Rezervări: бронь и отмена с телефона", test_app_rez.suite_place),
     ("Rezervări: каждый отказ своим кодом", test_app_rez.suite_refuse),
     ("Rezervări: повтор и обрыв на каждом шаге", test_app_rez.suite_breaks),
