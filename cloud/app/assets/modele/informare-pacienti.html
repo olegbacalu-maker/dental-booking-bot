@@ -29,6 +29,8 @@
  body:not(.cereri) .cereri-only{display:none}
  body:not(.ora) .ora-only{display:none}
  body:not(.vizite) .vizite-only{display:none}
+ body:not(.copie) .copie-only{display:none}
+ body.copie .no-copie{display:none}
  @media print{body{line-height:1.45}.noprint{display:none}
    .fill{background:none;padding:0}
    .fill.empty{background:#FFF3B0}}
@@ -74,6 +76,12 @@ ce ore vede serverul</label>
 Pacienții își văd vizitele pe pagina <b>„Vizitele mele”</b> (toate variantele,
 dacă versiunea instalată a programului o are) — informarea spune și
 ce vede serverul</label>
+
+<label class="smstoggle noprint"><input type="checkbox" id="copie-toggle">
+Clinica folosește opțiunea <b>„Copia pe serverul DentPilot”</b> pentru
+telefoanele personalului (dacă versiunea instalată a programului o are și
+clinica a acceptat separat acordul despre ea) — informarea
+spune și ce se păstrează pe serverul dezvoltatorului</label>
 
 <div class="note noprint">
 <b>Cum se folosește:</b> completați câmpurile galbene, tipăriți și afișați la
@@ -147,11 +155,17 @@ Legea nr. 195/2024)</span>.</li>
 
 <h2>4. Unde se păstrează datele</h2>
 <p>Fișele electronice sunt păstrate <b>local, pe calculatorul clinicii</b>, în
-programul DentPilot. <span class="no-sms">Fișele <b>nu sunt transmise</b>
+programul DentPilot. <span class="no-copie">Fișele <b>nu sunt transmise</b>
 dezvoltatorului programului și nu sunt stocate pe serverele acestuia.</span><span
-class="sms-only">Fișele <b>nu sunt transmise</b> dezvoltatorului programului și
-nu sunt stocate pe serverele acestuia. Pentru memento-urile SMS se transmit
-doar numărul de telefon și textul mesajului (data și ora vizitei sau, la
+class="copie-only">O copie criptată a programărilor, a fișelor, a plăților și a
+cererilor de programare, pentru telefoanele personalului clinicii (dacă programul
+clinicii are această funcție), se păstrează pe serverul dezvoltatorului programului
+(Oleg Bacalu, antreprenor independent), găzduit de Contabo GmbH (Germania)
+într-un centru de date din Uniunea Europeană. Copia se criptează pe calculatorul
+clinicii, iar serverul nu poate citi datele stocate. Ea se șterge după ce
+clinica oprește această opțiune.</span><span
+class="sms-only"> Pentru memento-urile SMS se transmit doar numărul de telefon
+și textul mesajului (data și ora vizitei sau, la
 reamintirea controlului periodic, denumirea și telefonul clinicii): prin
 serverul dezvoltatorului,
 care nu le păstrează, către operatorul SMS Rock Soft S.R.L. (SMS.MD), care le
@@ -198,6 +212,10 @@ nivelul sistemului de operare.</p>
 <h2>5. Cui putem transmite datele</h2>
 <p>Datele pot fi transmise instituțiilor abilitate, la cererea legală a
 acestora, și altor instituții medicale, la solicitarea dvs. (transfer al fișei).
+<span class="copie-only">Copia criptată a programărilor și a fișelor, cu datele
+despre sănătate, o păstrează, doar în numele clinicii, dezvoltatorul
+programului DentPilot și Contabo GmbH, care găzduiește serverul; ei nu au cheile
+copiei.</span>
 <span class="sms-only">Pentru memento-urile SMS, numărul de telefon și textul mesajului (data și ora
 vizitei sau, la reamintirea controlului periodic, denumirea și telefonul clinicii) ajung la dezvoltatorul programului DentPilot și la operatorul
 SMS.MD, care le prelucrează doar în numele clinicii.</span>
@@ -226,7 +244,11 @@ contul medicului, inclusiv pe servere din afara Republicii Moldova.</span></p>
 <h2>6. Cât timp păstrăm datele</h2>
 <p>Documentația medicală — pe durata prevăzută de legislația privind
 documentația medicală. Datele de contact ale persoanelor care nu au ajuns la
-tratament — până la solicitarea ștergerii.<span class="cereri-only"> Cererile
+tratament — până la solicitarea ștergerii.<span class="copie-only"> Copia
+criptată de pe serverul dezvoltatorului — cât timp clinica folosește această
+opțiune; modificările scrise de personal pe telefon — criptate, cel mult 14
+zile, iar în copiile de rezervă ale serverului — încă cel mult 30 de
+zile.</span><span class="cereri-only"> Cererile
 din aplicație — cât sunt deschise și 30 de zile după închidere; datele trecute
 în fișă — ca restul fișei. Ce s-a șters din baza serverului dezvoltatorului
 rămâne în copiile ei de rezervă până când sunt înlocuite de altele mai noi, iar
@@ -370,6 +392,18 @@ nu se poate trimite.</p>
   function apply() {
     if (t.checked) { document.body.classList.add('vizite'); }
     else { document.body.classList.remove('vizite'); }
+  }
+  t.addEventListener('change', apply);
+  apply();
+})();
+</script>
+<script>
+(function () {
+  var t = document.getElementById('copie-toggle');
+  if (!t) return;
+  function apply() {
+    if (t.checked) { document.body.classList.add('copie'); }
+    else { document.body.classList.remove('copie'); }
   }
   t.addEventListener('change', apply);
   apply();

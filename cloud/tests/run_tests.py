@@ -303,6 +303,7 @@ SUITES = [
     ("Документы: ответ лаборатории — с оговоркой о версии", test_contract.suite_app_laborator),
     ("Документы: «Vizitele mele» — с оговоркой о версии", test_contract.suite_app_pagina),
     ("Документы: выбор часа — с оговоркой о версии", test_contract.suite_app_ora),
+    ("Документы: копия на сервере — приложение, политика, декларация, образцы", test_contract.suite_copie),
     ("Слова облака: на компьютере клиники остаются карточки пациентов", test_contract.suite_cloud_words),
     ("Акт акцепта условий: одна версия на троих, провод, compose", test_terms.suite_pure),
     ("Акт акцепта условий: заявка, код, /v1/terms/accept, заголовок, карточка", test_terms.suite_program),

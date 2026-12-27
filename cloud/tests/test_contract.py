@@ -1110,7 +1110,90 @@ def suite_app_ora(res: Result) -> None:
            and "ora aleasă" not in tiers.WHAT[tiers.PREMIUM])
 
 
-# «данные пациентов» целиком: заявка, бронь и номер SMS через сервер проходят, на компьютере остаются карточки
+COPIE = r"[Cc]opi[ea] pe serverul DentPilot"
+# чего об устройстве обещать нельзя: страница телефона приходит с того же сервера, а место данных выбирает хостер
+TOO_MUCH = (r"nimeni nu (?:le |o )?(?:poate|va putea) (?:citi|vedea)", r"nu (?:o |le )?poate citi niciodată",
+            r"nu (?:părăsesc|părăsește|ies|iese|pleacă)[^.]{0,40}Uniun", r"(?:numai|doar|exclusiv) în Uniunea",
+            r"(?:ștergerea|scoaterea) pictogramei[^.]{0,30} șterge (?:toate )?datele", r"никто не (?:может|сможет) прочитать",
+            r"complet (?:sigur|securizat)")
+
+
+def _flat(path) -> str:
+    return " ".join(path.read_text(encoding="utf-8").split())
+
+
+def suite_copie(res: Result) -> None:
+    """Копия на сервере: приложение к договору, политика, декларация, страницы скачивания, образцы клиники."""
+    papers, models = ROOT / "docs" / "dentpilot-2" / "contract", CLOUD / "app" / "assets" / "modele"
+    act = _flat(papers / "acord-copie-server.html") if (papers / "acord-copie-server.html").is_file() else ""
+    if not res.ok("копия: приложение к договору на месте", "ACORD" in act and "13.4." in act):
+        return
+    clause = {n: _part(act, f'<b class="n">{n}.</b>', "</p>") for n in re.findall(r'<b class="n">(\d+\.\d+)\.</b>', act)}
+    res.ok("копия: дата приложения — пустое место, до подписи её нет",
+           act.count("____________") == 2 and not re.search(r"\d\d\.\d\d\.20\d\d", act)
+           and "PROIECT" not in act and not re.search(r"[А-Яа-яЁё]", act))
+    must = {"1.2": ["persoană împuternicită"], "3.1": ["numai la instrucțiunile documentate"],
+            "3.3": ["o informează imediat"], "4.1": ["în scris, la confidențialitate"],
+            "7.1": ["Contabo GmbH"], "7.2": ["cu aceleași obligații", "pe deplin răspunzător"],
+            "7.3": ["art. 44 alin. (2)"], "7.4": ["cel puțin 30 de zile înainte", "se poate opune"],
+            "8.1": ["fără întârziere nejustificată"], "9.2": ["art. 32–36", "evaluare a impactului"],
+            "10.2": ["între ștergere și returnare"], "11.1": ["audituri și inspecții", "auditor mandatat"]}
+    res.check("копия: приложение — обязательные слова art. 28 в своих пунктах",
+              [f"{n}: {w}" for n, words in must.items() for w in words if w not in clause.get(n, "")], [])
+    res.ok("копия: приложение отступает от договора, условий, Anexa 2 и DPA только для копии и её телефонов",
+           all(w in clause["1.3"] for w in ("Contractul de licență", "Anexa 3", "Termenilor și condițiilor", "Anexei 2",
+                                            "numai pentru copie", "pentru clinica fără opțiune se aplică întocmai")))
+    res.ok("копия: «хранится зашифрованной» — и тут же, что страницу телефона даёт тот же поставщик",
+           "Copia se păstrează criptată." in clause["5.1"] and "nu poate citi copia stocată" in clause["6.2"]
+           and "livrată de același furnizor" in clause["6.2"] and "ar putea ajunge la datele" in clause["6.2"])
+    res.ok("копия: принимается отдельно от условий, без этого опция не включается",
+           "nu se acceptă odată cu Termenii și condițiile" in clause["13.2"] and "nu se poate porni" in clause["13.2"])
+    d = {**_papers(), "Descarcă": _flat(SITE / "descarca.html"), "Descarcă RU": _flat(SITE / "descarca-ru.html"),
+         "lista": _flat(models / "lista-verificare.html")}
+    said = {"политика": ("acceptat separat acordul", "Serverul nu poate citi datele stocate"),
+            "декларация": ("acceptat separat acordul", "serverul nu poate citi datele stocate"),
+            "Descarcă": ("acceptă separat acordul", "serverul nu poate citi datele stocate"),
+            "Descarcă RU": ("отдельно приняла соглашение", "прочитать сохранённые данные сервер не может")}
+    res.check("копия: политика, декларация и Descarcă RO/RU — после отдельного соглашения, сервер хранимое не читает",
+              [f"{k}: {w}" for k, words in said.items() for w in words if w not in d[k]], [])
+    res.check("копия: до выхода опция названа только с оговоркой о версии программы",
+              {k: b for k in ("политика", "декларация", "Descarcă", "informare-pacienti", "registru-prelucrare")
+               if (b := _unversioned(d[k], COPIE))}, {})
+    pol = _part(d["политика"], '<li id="copia">', "</li>")
+    res.ok("копия: политика — адрес телефонов, его кука и сроки 14 дней, 30 дней, 12 месяцев",
+           all(w in pol for w in ("zi.dentpilot.md", "<code>__Host-dp_tel</code>", "strict necesar", "cel mult 14 zile",
+                                  "încă cel mult 30 de zile", "cel mult 12 luni", "scoaterea pictogramei")))
+    # номер пункта считается по списку: вставка пункта выше сдвинула бы ссылки молча
+    body, depth, tops = d["декларация"], 0, []
+    for m in re.finditer(r"<(/?)(ol|ul|li)\b[^>]*>", body[body.find("<ol"):]):
+        if m[2] != "li":
+            depth += -1 if m[1] else 1
+        elif not m[1] and depth == 1:
+            tops.append(body[body.find("<ol") + m.end():][:60])
+    at = next((i for i, t in enumerate(tops, 1) if t.startswith("<b>Copia pe serverul DentPilot")), 0)
+    res.ok("копия: декларация — пункт о копии, ссылки на его номер, седьмое исключение",
+           at > 0 and body.count(f"punctul {at})") >= 3 and "a șaptea excepție" in body, str(at))
+    res.check("копия: образцы — галочка со своим классом, тексты «без копии» скрываются",
+              [k for k in ("informare-pacienti", "registru-prelucrare")
+               if not ('id="copie-toggle"' in d[k] and "getElementById('copie-toggle')" in d[k]
+                       and "body:not(.copie) .copie-only{display:none}" in d[k]
+                       and "body.copie .no-copie{display:none}" in d[k])], [])
+    paper, reg = d["informare-pacienti"], d["registru-prelucrare"]
+    res.ok("копия: информирование — «карты не передаются» только без копии, с ней названы хранящий и хостер",
+           paper.count("Fișele <b>nu sunt transmise</b>") == 1
+           and '<span class="no-copie">Fișele <b>nu sunt transmise</b>' in paper
+           and "o păstrează, doar în numele clinicii, dezvoltatorul programului DentPilot și Contabo GmbH" in paper)
+    res.ok("копия: реестр — «nu are loc» только без копии; получатель, срок и журнал с телефона",
+           '<span class="no-copie"><span class="no-gcal">nu are loc</span></span>' in reg
+           and "art. 44 alin. (2) din Legea nr. 195/2024" in reg and "și de pe telefon" in reg
+           and "cu chei pe care furnizorul nu le are" in reg)
+    res.ok("копия: список проверки — информирование, реестр, оценка воздействия, блокировка экрана",
+           all(w in _part(d["lista"], "<b>Copia pe serverul DentPilot</b>", "</label>")
+               for w in ("retipărite", "evaluarea impactului", "blocarea ecranului")))
+    res.check("копия: лишнего не обещано — «никто не прочтёт», «данные не покинут ЕС», «значок стирает данные»",
+              {k: b for k, t in {**d, "приложение": act}.items() if (b := [r for r in TOO_MUCH if re.search(r, t, re.I)])}, {})
+
+
 _ALL_DATA = re.compile(
     r"\bdatele (?:personale ale )?pacienților (?:nu |rămân|stau|se păstrează)|pacien[^.]{0,60}niciodată|"
     r"niciodată[^.]{0,60}pacien|данные пациентов[^.]{0,40}(?:никогда|не |остаются|хранятся)|"
