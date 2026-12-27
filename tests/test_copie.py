@@ -584,8 +584,14 @@ async def _s_keys(w: World) -> None:
     await w.drain()
     w.check("ключи сменили — копия пошла", (w.copy.status()["stare"], len(set(w.stand.lay) - ids), w.names(1)), ("la_zi", 3, ["Proba Unu"]))
 
+    n = len(w.stand.states)
+    w.check("перевод, когда приём уже здесь", await w.loop.take_over("Dir Popa"), "app_here")
+    await w.drain()
+    w.check("копию заново не начинали", len(w.stand.states), n)
+
+    w.stand.key.update(kid="k_bbbbbbbbbbbb", dev="alt-pc")
     ids, n = set(w.stand.lay), len(w.stand.states)
-    w.check("приём переведён", await w.loop.take_over("Dir Popa"), "app_here")
+    w.check("приём переведён с другого компьютера", await w.loop.take_over("Dir Popa"), "app_here")
     await w.drain()
     w.check("новому ключу копию начали заново, она не выключилась", (w.stand.states[n][0], w.stand.states[-1][0], w.keys.pornita()),
             ("prima", "la_zi", True))
