@@ -1218,6 +1218,29 @@ def suite_copie_anexe(res: Result) -> None:
               {k: b for k in ("Anexa 2", "DPA") if (b := [r for r in TOO_MUCH if re.search(r, d[k], re.I)])}, {})
 
 
+def suite_copie_evaluare(res: Result) -> None:
+    """Образец «оценка воздействия»: что видит сервер и чего не исключить — словами приложения, выводы — за клиникой."""
+    paper = CLOUD / "app" / "assets" / "modele" / "evaluare-impact.html"
+    if not res.ok("копия, оценка воздействия: образец на месте", paper.is_file()):
+        return
+    page = _flat(paper)
+    risks = _part(page, "<h2>5. Riscurile: cine ce poate citi</h2>", "</table>")
+    res.check("копия, оценка воздействия: риски, которые устройство не снимает, названы",
+              [r for r in ("schimbă pagina de pe telefon", "în același timp datele serverului și telefonul",
+                           "Telefon furat cu aplicația deschisă", "Angajat care a plecat", "Furnizorul și Contabo")
+               if r not in risks], [])
+    res.ok("копия, оценка воздействия: вывод и основание — жёлтые поля клиники, не наши слова",
+           all(f'<span class="fill">«{w}»</span>' in page
+               for w in ("scăzut / mediu / ridicat", "pornește / nu pornește", "confirmați sau completați")))
+    act = _part(page, '<div class="act-only">', "</ol>")
+    res.ok("копия, оценка воздействия: акт «не нужна» — Приказ № 27/2022 и причина словами клиники",
+           "Ordinul CNPDCP nr. 27/2022" in act and act.count('class="fill"') >= 4
+           and "body.act .no-act{display:none}" in page and "getElementById('act-toggle')" in page)
+    res.check("копия, оценка воздействия: лишнего не обещано, площадка не названа",
+              [r for r in (*TOO_MUCH, "Lauterbourg", "Franța") if re.search(r, page, re.I)], [])
+
+
+# «данные пациентов» целиком: заявка, бронь и номер SMS через сервер проходят, на компьютере остаются карточки
 _ALL_DATA = re.compile(
     r"\bdatele (?:personale ale )?pacienților (?:nu |rămân|stau|se păstrează)|pacien[^.]{0,60}niciodată|"
     r"niciodată[^.]{0,60}pacien|данные пациентов[^.]{0,40}(?:никогда|не |остаются|хранятся)|"

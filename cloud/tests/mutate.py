@@ -2529,6 +2529,23 @@ MUTATIONS = [
      "pe un server separat; serverul nu poate citi datele\n  stocate",
      "pe un server separat; nimeni nu poate citi datele",
      ["test_contract.suite_copie_anexe"], "копия, Anexa 2 и DPA: лишнего"),
+    # --- копия на сервере: образец оценки воздействия (test_contract.suite_copie_evaluare) ---
+    ("копия на сервере: оценка воздействия молчит о подменённой странице",
+     "app/assets/modele/evaluare-impact.html",
+     "pune stăpânire pe server și schimbă pagina de pe telefon", "pune stăpânire pe server",
+     ["test_contract.suite_copie_evaluare"], "риски, которые устройство не снимает"),
+    ("копия на сервере: оценка воздействия — риск уже решён за клинику",
+     "app/assets/modele/evaluare-impact.html",
+     "«scăzut / mediu / ridicat»", "scăzut",
+     ["test_contract.suite_copie_evaluare"], "жёлтые поля клиники"),
+    ("копия на сервере: оценка воздействия — акт без ссылки на приказ",
+     "app/assets/modele/evaluare-impact.html",
+     "Lista aprobată prin Ordinul CNPDCP nr. 27/2022", "Lista Centrului",
+     ["test_contract.suite_copie_evaluare"], "Приказ № 27/2022"),
+    ("копия на сервере: оценка воздействия обещает «никто не прочтёт»",
+     "app/assets/modele/evaluare-impact.html",
+     "conținutul părții\nrămâne criptat", "nimeni nu poate citi\nconținutul",
+     ["test_contract.suite_copie_evaluare"], "лишнего не обещано, площадка"),
 ]
 
 RUNNER = ("import importlib, sys\n"
