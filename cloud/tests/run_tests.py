@@ -305,6 +305,7 @@ SUITES = [
     ("Документы: выбор часа — с оговоркой о версии", test_contract.suite_app_ora),
     ("Документы: копия на сервере — приложение, политика, декларация, образцы", test_contract.suite_copie),
     ("Документы: копия на сервере — Anexa 2 и DPA", test_contract.suite_copie_anexe),
+    ("Документы: копия на сервере — оплата в приложении", test_contract.suite_copie_plata),
     ("Документы: копия на сервере — образец оценки воздействия", test_contract.suite_copie_evaluare),
     ("Слова облака: на компьютере клиники остаются карточки пациентов", test_contract.suite_cloud_words),
     ("Акт акцепта условий: одна версия на троих, провод, compose", test_terms.suite_pure),

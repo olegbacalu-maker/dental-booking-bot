@@ -9,7 +9,7 @@ from harness import CLOUD, ROOT, Result
 
 sys.path.insert(0, str(CLOUD))
 from app import (  # noqa: E402
-    auth, config, contracts, db, entry_text, license, mail, payments, plicuri, push, pwa, receipts, sms, sms_rule, tiers, trial, views)
+    auth, config, contracts, db, entry_text, jobs, license, mail, payments, plicuri, push, pwa, receipts, sms, sms_rule, tiers, trial, views)
 
 SITE = ROOT / "docs" / "site"
 
@@ -1192,6 +1192,34 @@ def suite_copie(res: Result) -> None:
                for w in ("retipărite", "evaluarea impactului", "blocarea ecranului")))
     res.check("копия: лишнего не обещано — «никто не прочтёт», «данные не покинут ЕС», «значок стирает данные»",
               {k: b for k, t in {**d, "приложение": act}.items() if (b := [r for r in TOO_MUCH if re.search(r, t, re.I)])}, {})
+
+
+def suite_copie_plata(res: Result) -> None:
+    """Оплата копии в приложении: дни — константы сервера, у пробного и оплаченного они разные."""
+    papers = ROOT / "docs" / "dentpilot-2" / "contract"
+    act, deal = _flat(papers / "acord-copie-server.html"), _flat(papers / "contract.html")
+    at = {n: _part(act, f'<b class="n">{n}.</b>', "</p>") for n in ("10.3", "10.6", "10.7", "10.8", "10.9")}
+
+    def num(text: str, pattern: str):
+        m = re.search(pattern, text)
+        return int(m.group(1)) if m else None
+
+    if not res.check("копия, оплата: пункты 10.3 и 10.6–10.9 на месте", [n for n, t in at.items() if not t], []):
+        return
+    res.check("копия, оплата: после пробного телефоны открывают копию TRIAL_GRACE_DAYS",
+              num(at["10.9"], r"telefoanele mai deschid copia (\d+) zile"), license.TRIAL_GRACE_DAYS)
+    res.check("копия, оплата: после оплаченного — льгота абонемента GRACE_DAYS, ссылкой на п. 3.1 договора",
+              ("aceeași perioadă de plată ca la abonament (contractul, clauza 3.1)" in at["10.3"],
+               num(_part(deal, '<b class="n">3.1.</b>', "</p>"), r"încă (\d+) zile \(perioada de plată\)")),
+              (True, license.GRACE_DAYS))
+    res.check("копия, оплата: остаток даром — в окне ноты продления, INVOICE_DAYS",
+              num(at["10.6"], r"au rămas cel mult (\d+) zile"), jobs.INVOICE_DAYS)
+    res.check("копия, оплата: копия стирается через одни и те же дни после пробного и после оплаченного",
+              num(at["10.9"], r"după încă (\d+) de zile copia se șterge"),
+              num(at["10.3"], r"după încă (\d+) de zile copia se șterge"))
+    res.ok("копия, оплата: возврат за оставшиеся дни — закрыл поставщик или уход по 7.4 и 13.3",
+           "închisă de furnizor sau clinica o oprește în temeiul clauzei 7.4 ori 13.3, furnizorul restituie" in at["10.7"])
+    res.check("копия, оплата: цены в приложении нет", re.findall(r"\d+\s*(?:de )?(?:lei|MDL)\b", act, re.I), [])
 
 
 def suite_copie_anexe(res: Result) -> None:
