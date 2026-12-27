@@ -881,5 +881,2535 @@
    "ct": "zLcKzRMB-ex01XatfLqEd42H7tga7q3FfkyA_5mIy_e12ujAjz1-pzqCszrxRETN_I-G5TS-ITn-Nc_m4fEo2BZlRdWMUGMoEOCD6URyCk4Za9xzjKLWIYlHLCVaOmsgH15dJVSaTVMQH2mKJhv_d6TRbJq_Wvh-b1QI5DpTJcPCpSelyZEBP4TCLdRRzgYfRyFwua89PJmEPBSeENXKU4hD4TSXs0Cih8dd193AkI2zDBq5fi6eD9-jfy_X2MVATNpW3EqtiP7b0umj0w",
    "code": "bind"
   }
- ]
+ ],
+ "mea": {
+  "about": [
+   "«Ziua mea»: телефон сотрудника. Двоичное — base64url без «=». Все ключи здесь ПРОБНЫЕ, выведены из слова; люди и номера выдуманы.",
+   "parti: каждая часть в UTF-8, впереди её длина двумя байтами, старший первым; числа — десятичной строкой. HKDF — SHA-256, пустая соль.",
+   "carduri: card — как в copy/put; n и g называют ключ из drept; body — содержимое вместе с шапкой h. Телефону карточка едет без fp, с rev.",
+   "refuz: карточку открывают ключом (n, g), спросив vid и predmet; обязана дать отказ code. parcels и refuse — как в разделах выше; у посылки seen — наибольший виденный номер связки.",
+   "wire — тела запросов и ответов § 3 буквально; номера и шифровки в них из carduri и parcels."
+  ],
+  "s": 1,
+  "kinds": {
+   "chei": {
+    "auth": true,
+    "step": 256,
+    "cap": 16384
+   },
+   "porunca": {
+    "auth": true,
+    "step": 512,
+    "cap": 4096
+   },
+   "rasp": {
+    "auth": true,
+    "step": 512,
+    "cap": 4096
+   }
+  },
+  "parti": [
+   {
+    "parts": [],
+    "out": ""
+   },
+   {
+    "parts": [
+     ""
+    ],
+    "out": "AAA"
+   },
+   {
+    "parts": [
+     "a",
+     "bc"
+    ],
+    "out": "AAFhAAJiYw"
+   },
+   {
+    "parts": [
+     "ab",
+     "c"
+    ],
+    "out": "AAJhYgABYw"
+   },
+   {
+    "parts": [
+     "DentPilot card v1",
+     "Țîrdea 🦷",
+     1800000000
+    ],
+    "out": "ABFEZW50UGlsb3QgY2FyZCB2MQANyJrDrnJkZWEg8J-mtwAKMTgwMDAwMDAwMA"
+   },
+   {
+    "parts": [
+     "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ],
+    "out": "ASx4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHg"
+   }
+  ],
+  "root": {
+   "r": "ARL4S2ApmKzcs2n-KWqZWe87E7cQgTA6PU-kr9bowkg",
+   "clinic": "c_0a1b2c3d4e5f",
+   "kid": "k_9eb2c87a6717",
+   "kf": "a0xKoOBk5uhNTya3Z8POLG2wX4pa_cuKroKoqnzBhkQ"
+  },
+  "drept": [
+   {
+    "n": "fise",
+    "g": 1800000000,
+    "k": "1L6LH4qLoTD4jKqS_yLTKA",
+    "kc": "5Kky9Lw1LVbU43dcS7gTcw",
+    "ki": "aadiTJgftLEnFItAC391RdFedBexcigC850FylRhZvE",
+    "t": "cKQjQ-CV"
+   },
+   {
+    "n": "zi:ana",
+    "g": 1800000000,
+    "k": "UQ-RXFCFCH5GOrI12UQwgg",
+    "kc": "7DRkGJ7WdvRGMbqmskDDCw",
+    "ki": "CEodFL7kstqBsFRfH1wPUw0X1ZrFSKxfs_Q8DszUpeQ",
+    "t": "85UIVHDq"
+   },
+   {
+    "n": "zi:ana",
+    "g": 1800000777,
+    "k": "vHtCGqzFccqDHQEIzZtjkA",
+    "kc": "mnIsjPA3BQB4mRV59aqkxQ",
+    "ki": "KOBSr9fTW3IRr-wlsvjhambGGnlQBxWYr8sKg7WT0fQ",
+    "t": "GVEj4hJi"
+   },
+   {
+    "n": "zi:ion",
+    "g": 1800000000,
+    "k": "ZEXwSU99TFvtKZ8n5Lah4w",
+    "kc": "OemIEjH5J5rXhMAhrr2FAQ",
+    "ki": "F3dRHVmIHeRN1l92iyIp2_oQcYu6CsXXhZbgWG3o12U",
+    "t": "GnRGsPg2"
+   },
+   {
+    "n": "cont",
+    "g": 1800000000,
+    "k": "B9UwqZFETW5n4Sbbhu2Dig",
+    "kc": "8tojIFzLanlntyojoIHVtg",
+    "ki": "ZjN2vaIQNKzozUF5jRjDMtCSHEu3-geAyE_F93ystow",
+    "t": "ys-le3w7"
+   },
+   {
+    "n": "bani",
+    "g": 1800000000,
+    "k": "1hHezhhjETMg6oxLRZ5FvQ",
+    "kc": "VTDb3-Z0rdchYTkWJpsVcg",
+    "ki": "fZl_CVBB1O3uR5e8DL4EjDJ-4clRv08jbveqRfN3ous",
+    "t": "ZpwT4hgb"
+   },
+   {
+    "n": "cereri",
+    "g": 1800000000,
+    "k": "6hCzcr96AVt_envaHpT8fQ",
+    "kc": "cjMZJ2UVWA3oIooTXBOl0w",
+    "ki": "YLyMshPHsA87Hzjetzcd3H3TUvz6zqzW6heiOqgY-w0",
+    "t": "hyj0CJpS"
+   },
+   {
+    "n": "zi:a|b",
+    "g": 1800000000,
+    "k": "O6bqt_DVmmJdCstdI1ayvw",
+    "kc": "tKa3dw5BLkTKkmy4atic_A",
+    "ki": "aCEDRIiXBsqb0MWXY4Dkfm_0Zudelh96KYXJctwiuJk",
+    "t": "Xdm6Iut-"
+   },
+   {
+    "n": "fise",
+    "g": 1,
+    "k": "uuqsixFkz80_5AsF1iGqXg",
+    "kc": "I_ZbBF_yq8KHmnMae1heug",
+    "ki": "GzV-kI3uyjxHrAQyD-ECx0Km0djE6mH2WIBKWqXG4Wk",
+    "t": "MdRQkQ0y"
+   }
+  ],
+  "card": {
+   "step": {
+    "idx": 4096,
+    "*": 512
+   },
+   "cap": 262144,
+   "raw_cap": 1048576,
+   "iv": 12,
+   "id": "^[A-Za-z0-9_-]{22}$",
+   "t": "^[A-Za-z0-9_-]{8}$"
+  },
+  "aad": {
+   "clinic": "c_0a1b2c3d4e5f",
+   "id": "o_YtP1jvGaZvaqSsuJA1pA",
+   "t": "85UIVHDq",
+   "g": 1800000000,
+   "s": 1,
+   "out": "ABFEZW50UGlsb3QgY2FyZCB2MQAOY18wYTFiMmMzZDRlNWYAFm9fWXRQMWp2R2FadmFxU3N1SkExcEEACDg1VUlWSERxAAoxODAwMDAwMDAwAAEx"
+  },
+  "numere": [
+   {
+    "n": "fise",
+    "g": 1800000000,
+    "vid": "clinica",
+    "predmet": "",
+    "stroka": "clinica|",
+    "id": "ARZu_pTYN8xTINhy0fSlPw"
+   },
+   {
+    "n": "zi:ana",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "stroka": "zi|2027-01-15",
+    "id": "o_YtP1jvGaZvaqSsuJA1pA"
+   },
+   {
+    "n": "zi:ion",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-16",
+    "stroka": "zi|2027-01-16",
+    "id": "pGkES7WUTNgsGZQMFInXEA"
+   },
+   {
+    "n": "fise",
+    "g": 1800000000,
+    "vid": "idx",
+    "predmet": "",
+    "stroka": "idx|",
+    "id": "2-iap-xHg7Bt7BEArXldwA"
+   },
+   {
+    "n": "fise",
+    "g": 1800000000,
+    "vid": "idx",
+    "predmet": "1800000000100|0",
+    "stroka": "idx|1800000000100|0",
+    "id": "1XcB6rH-97RroVSEGBXp0A"
+   },
+   {
+    "n": "fise",
+    "g": 1800000000,
+    "vid": "idx",
+    "predmet": "1800000000100|+0",
+    "stroka": "idx|1800000000100|+0",
+    "id": "KfblSdS08xqVvuyMFXMfRw"
+   },
+   {
+    "n": "fise",
+    "g": 1800000000,
+    "vid": "fisa",
+    "predmet": "204",
+    "stroka": "fisa|204",
+    "id": "TSBzPNH9QzdMFbQkUTCl_A"
+   },
+   {
+    "n": "cont",
+    "g": 1800000000,
+    "vid": "cont",
+    "predmet": "204",
+    "stroka": "cont|204",
+    "id": "7XLtdSbvb9_ErGfrUg8A4g"
+   },
+   {
+    "n": "bani",
+    "g": 1800000000,
+    "vid": "bani",
+    "predmet": "2027-01-15",
+    "stroka": "bani|2027-01-15",
+    "id": "de9dfXYJirtpYdxAtGBlvg"
+   },
+   {
+    "n": "cereri",
+    "g": 1800000000,
+    "vid": "cereri",
+    "predmet": "",
+    "stroka": "cereri|",
+    "id": "hLMbQqGmj26xMrlFyypPMQ"
+   },
+   {
+    "n": "fise",
+    "g": 1800000000,
+    "vid": "puls",
+    "predmet": "",
+    "stroka": "puls|",
+    "id": "re6RPCfU4fBsOovwnEfLjQ"
+   },
+   {
+    "n": "zi:ana",
+    "g": 1800000000,
+    "vid": "puls",
+    "predmet": "",
+    "stroka": "puls|",
+    "id": "H1x0aTfVg0LMMDT7rSZsIg"
+   },
+   {
+    "n": "zi:ion",
+    "g": 1800000000,
+    "vid": "puls",
+    "predmet": "",
+    "stroka": "puls|",
+    "id": "-9pi4_fcHVnkK8jed510mg"
+   },
+   {
+    "n": "cont",
+    "g": 1800000000,
+    "vid": "puls",
+    "predmet": "",
+    "stroka": "puls|",
+    "id": "l0VUBO_53QhDAjUyIjakNQ"
+   },
+   {
+    "n": "bani",
+    "g": 1800000000,
+    "vid": "puls",
+    "predmet": "",
+    "stroka": "puls|",
+    "id": "TCDQcKIlkZr0U24k63Ac_w"
+   },
+   {
+    "n": "cereri",
+    "g": 1800000000,
+    "vid": "puls",
+    "predmet": "",
+    "stroka": "puls|",
+    "id": "ZPtIykxSTN9RuEwcz1mJzA"
+   },
+   {
+    "n": "zi:a|b",
+    "g": 1800000000,
+    "vid": "puls",
+    "predmet": "",
+    "stroka": "puls|",
+    "id": "Xlt9s9yx7qYeM04IUb9X-Q"
+   },
+   {
+    "n": "zi:ana",
+    "g": 1800000777,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "stroka": "zi|2027-01-15",
+    "id": "254yIijdquopcHPgDEdS4g"
+   }
+  ],
+  "amprente": [
+   {
+    "name": "clinica|",
+    "vid": "clinica",
+    "body": {
+     "h": {
+      "v": 1,
+      "k": "clinica",
+      "n": 1800000000201,
+      "at": 1800000000000
+     },
+     "nume": "Clinica de Probă",
+     "tel": "+37322000000",
+     "tara": "MD",
+     "valuta": "MDL",
+     "prefix": "373",
+     "fus": "Europe/Chisinau",
+     "med": [
+      {
+       "id": "ana",
+       "nume": "Dr. Ana Probă",
+       "scurt": "Ana P.",
+       "activ": true,
+       "cab": [
+        "1"
+       ],
+       "gr": ""
+      }
+     ],
+     "serv": [
+      {
+       "id": "consultatie",
+       "nume": "Consultație",
+       "dur": 30,
+       "med": [
+        "ana"
+       ]
+      }
+     ],
+     "pas": 5,
+     "oferta": 15
+    },
+    "json": "{\"fus\":\"Europe/Chisinau\",\"h\":{\"k\":\"clinica\",\"v\":1},\"med\":[{\"activ\":true,\"cab\":[\"1\"],\"gr\":\"\",\"id\":\"ana\",\"nume\":\"Dr. Ana Probă\",\"scurt\":\"Ana P.\"}],\"nume\":\"Clinica de Probă\",\"oferta\":15,\"pas\":5,\"prefix\":\"373\",\"serv\":[{\"dur\":30,\"id\":\"consultatie\",\"med\":[\"ana\"],\"nume\":\"Consultație\"}],\"tara\":\"MD\",\"tel\":\"+37322000000\",\"valuta\":\"MDL\"}",
+    "fp": "nqNK9G3UE4xFwzQNUzplNA"
+   },
+   {
+    "name": "zi|2027-01-15",
+    "vid": "zi",
+    "body": {
+     "h": {
+      "v": 1,
+      "k": "zi",
+      "n": 1800000000202,
+      "at": 1800000000000
+     },
+     "zi": "2027-01-15",
+     "med": "ana",
+     "viz": [
+      {
+       "id": 512,
+       "c": "77aa01fe",
+       "m": 600,
+       "d": 30,
+       "s": "consultatie",
+       "sn": "Consultație",
+       "st": "confirmed",
+       "cab": "1",
+       "nota": "Пациент просит перенести: болит зуб 36 после пломбы, просит позвонить вечером. Пациент просит перенести: болит зуб 36 после пломбы, просит позвонить вечером. Пациент просит перенести: болит зуб 36 после пломбы, просит позвонить вечером. Пациент просит перенести: болит зуб 36 после пломбы, просит поз",
+       "p": {
+        "id": 204,
+        "c": "9f3a11c0",
+        "n": "Proba Unu",
+        "t": "+37360000001",
+        "dn": "1990-05-02",
+        "al": [
+         {
+          "ton": "red",
+          "text": "Alergie la penicilină"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "json": "{\"h\":{\"k\":\"zi\",\"v\":1},\"med\":\"ana\",\"viz\":[{\"c\":\"77aa01fe\",\"cab\":\"1\",\"d\":30,\"id\":512,\"m\":600,\"nota\":\"Пациент просит перенести: болит зуб 36 после пломбы, просит позвонить вечером. Пациент просит перенести: болит зуб 36 после пломбы, просит позвонить вечером. Пациент просит перенести: болит зуб 36 после пломбы, просит позвонить вечером. Пациент просит перенести: болит зуб 36 после пломбы, просит поз\",\"p\":{\"al\":[{\"text\":\"Alergie la penicilină\",\"ton\":\"red\"}],\"c\":\"9f3a11c0\",\"dn\":\"1990-05-02\",\"id\":204,\"n\":\"Proba Unu\",\"t\":\"+37360000001\"},\"s\":\"consultatie\",\"sn\":\"Consultație\",\"st\":\"confirmed\"}],\"zi\":\"2027-01-15\"}",
+    "fp": "rg7E9IsoHBNrW9fEhU4piQ"
+   },
+   {
+    "name": "fisa|204",
+    "vid": "fisa",
+    "body": {
+     "h": {
+      "v": 1,
+      "k": "fisa",
+      "n": 1800000000207,
+      "at": 1800000000000
+     },
+     "id": 204,
+     "c": "9f3a11c0",
+     "n": "Proba Unu",
+     "t": "+37360000001",
+     "dn": "1990-05-02",
+     "nr": "12",
+     "al": [
+      {
+       "ton": "red",
+       "text": "Alergie la penicilină"
+      }
+     ],
+     "plan": [
+      {
+       "id": 0,
+       "z": 11,
+       "ce": "Obturație 5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+       "st": "de_facut"
+      },
+      {
+       "id": 1,
+       "z": 12,
+       "ce": "Obturație 6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+       "st": "de_facut"
+      },
+      {
+       "id": 2,
+       "z": 13,
+       "ce": "Obturație d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+       "st": "de_facut"
+      },
+      {
+       "id": 3,
+       "z": 14,
+       "ce": "Obturație 4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+       "st": "de_facut"
+      },
+      {
+       "id": 4,
+       "z": 15,
+       "ce": "Obturație 4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
+       "st": "de_facut"
+      },
+      {
+       "id": 5,
+       "z": 16,
+       "ce": "Obturație ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d",
+       "st": "de_facut"
+      },
+      {
+       "id": 6,
+       "z": 17,
+       "ce": "Obturație e7f6c011776e8db7cd330b54174fd76f7d0216b612387a5ffcfb81e6f0919683",
+       "st": "de_facut"
+      },
+      {
+       "id": 7,
+       "z": 18,
+       "ce": "Obturație 7902699be42c8a8e46fbbb4501726517e86b22c56a189f7625a6da49081b2451",
+       "st": "de_facut"
+      },
+      {
+       "id": 8,
+       "z": 19,
+       "ce": "Obturație 2c624232cdd221771294dfbb310aca000a0df6ac8b66b696d90ef06fdefb64a3",
+       "st": "de_facut"
+      },
+      {
+       "id": 9,
+       "z": 20,
+       "ce": "Obturație 19581e27de7ced00ff1ce50b2047e7a567c76b1cbaebabe5ef03f7c3017bb5b7",
+       "st": "de_facut"
+      },
+      {
+       "id": 10,
+       "z": 21,
+       "ce": "Obturație 4a44dc15364204a80fe80e9039455cc1608281820fe2b24f1e5233ade6af1dd5",
+       "st": "de_facut"
+      },
+      {
+       "id": 11,
+       "z": 22,
+       "ce": "Obturație 4fc82b26aecb47d2868c4efbe3581732a3e7cbcc6c2efb32062c08170a05eeb8",
+       "st": "de_facut"
+      }
+     ],
+     "cont": true
+    },
+    "json": "{\"al\":[{\"text\":\"Alergie la penicilină\",\"ton\":\"red\"}],\"c\":\"9f3a11c0\",\"cont\":true,\"dn\":\"1990-05-02\",\"h\":{\"k\":\"fisa\",\"v\":1},\"id\":204,\"n\":\"Proba Unu\",\"nr\":\"12\",\"plan\":[{\"ce\":\"Obturație 5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9\",\"id\":0,\"st\":\"de_facut\",\"z\":11},{\"ce\":\"Obturație 6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b\",\"id\":1,\"st\":\"de_facut\",\"z\":12},{\"ce\":\"Obturație d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35\",\"id\":2,\"st\":\"de_facut\",\"z\":13},{\"ce\":\"Obturație 4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce\",\"id\":3,\"st\":\"de_facut\",\"z\":14},{\"ce\":\"Obturație 4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a\",\"id\":4,\"st\":\"de_facut\",\"z\":15},{\"ce\":\"Obturație ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d\",\"id\":5,\"st\":\"de_facut\",\"z\":16},{\"ce\":\"Obturație e7f6c011776e8db7cd330b54174fd76f7d0216b612387a5ffcfb81e6f0919683\",\"id\":6,\"st\":\"de_facut\",\"z\":17},{\"ce\":\"Obturație 7902699be42c8a8e46fbbb4501726517e86b22c56a189f7625a6da49081b2451\",\"id\":7,\"st\":\"de_facut\",\"z\":18},{\"ce\":\"Obturație 2c624232cdd221771294dfbb310aca000a0df6ac8b66b696d90ef06fdefb64a3\",\"id\":8,\"st\":\"de_facut\",\"z\":19},{\"ce\":\"Obturație 19581e27de7ced00ff1ce50b2047e7a567c76b1cbaebabe5ef03f7c3017bb5b7\",\"id\":9,\"st\":\"de_facut\",\"z\":20},{\"ce\":\"Obturație 4a44dc15364204a80fe80e9039455cc1608281820fe2b24f1e5233ade6af1dd5\",\"id\":10,\"st\":\"de_facut\",\"z\":21},{\"ce\":\"Obturație 4fc82b26aecb47d2868c4efbe3581732a3e7cbcc6c2efb32062c08170a05eeb8\",\"id\":11,\"st\":\"de_facut\",\"z\":22}],\"t\":\"+37360000001\"}",
+    "fp": "ZwHBzfz1TBuAaV0MRpcZ1A"
+   },
+   {
+    "name": "puls fise",
+    "vid": "puls",
+    "body": {
+     "h": {
+      "v": 1,
+      "k": "puls",
+      "n": 1800000000211,
+      "at": 1800000000000
+     },
+     "at": 1800000000000,
+     "gata": true,
+     "r": [
+      [
+       "clinica|",
+       1800000000201
+      ],
+      [
+       "idx|",
+       1800000000204
+      ],
+      [
+       "fisa|204",
+       1800000000207
+      ]
+     ]
+    },
+    "json": "{\"at\":1800000000000,\"gata\":true,\"h\":{\"k\":\"puls\",\"v\":1},\"r\":[[\"clinica|\",1800000000201],[\"idx|\",1800000000204],[\"fisa|204\",1800000000207]]}",
+    "fp": "O77zgyCciXb_sFu-669s8g"
+   }
+  ],
+  "carduri": [
+   {
+    "name": "clinica|",
+    "n": "fise",
+    "vid": "clinica",
+    "predmet": "",
+    "card": {
+     "id": "ARZu_pTYN8xTINhy0fSlPw",
+     "t": "cKQjQ-CV",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "NJ7zC9WqiXztJGPI",
+     "ct": "6Xwp_oV1m8WnwsLLeinwc-V2OiHN24Vb-y5eph2nYs329Qqdm76fPsMqlHfilcQTirN4X8LgUl3UXKW1FiT0QwsFNoZ-kJPoeZl3eMja0E0wP9havKQSo-4VF9UsPI1Z8yDrDp7DmTn5E2JfhuIdqRx4E4PlW-na412ViXipXl4D44leG_HhFF0Ug6ybw1-Gw338T7vFDb6zO1x6RGdFPsQKbA8CBY5DWUu74Og93zgVulOb6KYbud6lj2QCnR66nKf4oFZPumUwUloyvq5wPCIF3fUOTAnhfQWM4dphAx2r8d5miZ6YB8ICdHvvtrd7O7eubCrlWiNK3Ydt2La5jhbBXzfRFwmcPfHDmDHoYCI6OkxA4EiJDAUmqVMmcKYMRQBztU9ig7J1Z8JlKUtCPFrZiKy65jNCVyO4H0GiqCmt8bDZeBWfITXKjjJrhrsZT9Rmlmu8_EOJaQ67UaTNdX814LIp1_fTvX5x4YuSA8y2vmiiT2ZeZ00Q1UgL_tasq60W7sPIJY5LyB6oNMUyZ0T3kcGL5fENrpB--URV07QY_5OIXNlFZjbh54hf-gsxOJ5fmbtan97gshNE7jBThROHB6ty1eS2Qa2aXKvOTNTAjcywLjVG7rVRGS44ZcdkG4nTHcZsit5x7r6zv9bKp34p5qGhoHuKEZvrNxFz90Axk8n9w9s5wMLf8mtLWFwv",
+     "fp": "nqNK9G3UE4xFwzQNUzplNA"
+    },
+    "body": {
+     "h": {
+      "v": 1,
+      "k": "clinica",
+      "n": 1800000000201,
+      "at": 1800000000000
+     },
+     "nume": "Clinica de Probă",
+     "tel": "+37322000000",
+     "tara": "MD",
+     "valuta": "MDL",
+     "prefix": "373",
+     "fus": "Europe/Chisinau",
+     "med": [
+      {
+       "id": "ana",
+       "nume": "Dr. Ana Probă",
+       "scurt": "Ana P.",
+       "activ": true,
+       "cab": [
+        "1"
+       ],
+       "gr": ""
+      }
+     ],
+     "serv": [
+      {
+       "id": "consultatie",
+       "nume": "Consultație",
+       "dur": 30,
+       "med": [
+        "ana"
+       ]
+      }
+     ],
+     "pas": 5,
+     "oferta": 15
+    }
+   },
+   {
+    "name": "zi|2027-01-15",
+    "n": "zi:ana",
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "G5hx04aLMPeJQ5P_",
+     "ct": "BhrrX4DzFGEGP_nFv40DDFuaGF2mMoXaQH6FY3soM_GZRGDQM2iLtyfEewDNmSpjQs1hebvFZ2OKjeZslLu8FPV7n0R35jdegjnjz3kXG3daYt6skF50wMs370E40m6WewbrSgVqnRgxdR26HQsIlc2HGpBN-OIYHMNUJVS4hJMNQlDNN-lSqTZ7dLcsfQju7qT4e0WtPdYvH5vZffAvodyR2Y4tyme5PrNcHEwLDjapeimSEurCSejbE7rqfgHKoLCwIrQAjvnEniOoT_XP37FiqpQ7SIsCOGHtN3LcrtWdzrXZm3kAQYvbpsCA6e-sSq5UWY75acUFSydYLTtXava-qs1ZOxPfB_dZ8ZRggBawzfyFk7KbYSkcd8kkQiVRN_VF2cPfhwoITTvvAr801mbVzCT6ek93kM0eQlE-kgTSlN8x3uiNcn5KbnsE_q0JWCR2JFXWVPbCGDDA7Ekh_RZL87N8KZAw31T4xsp3aGRTLUv8Gx2gJm7H8wZLKYv2gALyMS0AwwkP6_aB_YLkiurRlDjT1BmnX_gPzSDZzHXl72S-YOeiD_UOQWTXIPY4T4ThKF2w0V_t5okEZaJEPEPvqo12cxIEqMcVmv04fIzqNHo3LiVqfbhKFGiTebvYyb68Bw5mYLcw6tEOvOTVstgQRl8YER5HoN_eluk3CvLNG31ZtgMZdC53j740gUjq",
+     "fp": "rg7E9IsoHBNrW9fEhU4piQ"
+    },
+    "body": {
+     "h": {
+      "v": 1,
+      "k": "zi",
+      "n": 1800000000202,
+      "at": 1800000000000
+     },
+     "zi": "2027-01-15",
+     "med": "ana",
+     "viz": [
+      {
+       "id": 512,
+       "c": "77aa01fe",
+       "m": 600,
+       "d": 30,
+       "s": "consultatie",
+       "sn": "Consultație",
+       "st": "confirmed",
+       "cab": "1",
+       "nota": "Пациент просит перенести: болит зуб 36 после пломбы, просит позвонить вечером. Пациент просит перенести: болит зуб 36 после пломбы, просит позвонить вечером. Пациент просит перенести: болит зуб 36 после пломбы, просит позвонить вечером. Пациент просит перенести: болит зуб 36 после пломбы, просит поз",
+       "p": {
+        "id": 204,
+        "c": "9f3a11c0",
+        "n": "Proba Unu",
+        "t": "+37360000001",
+        "dn": "1990-05-02",
+        "al": [
+         {
+          "ton": "red",
+          "text": "Alergie la penicilină"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "zi|2027-01-16",
+    "n": "zi:ion",
+    "vid": "zi",
+    "predmet": "2027-01-16",
+    "card": {
+     "id": "pGkES7WUTNgsGZQMFInXEA",
+     "t": "GnRGsPg2",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "qYiID79_unTfgaYh",
+     "ct": "9vEFBmp3bl4ntH2t3OoALvRUqMGwClBUeoqJcVEo8TitqLkxCNV6BSed54s-BvP0NSta1MZTrhKeT9gWiCgP-uG0N_5hAJ1NyoovRFZT7ST4fXWSNriiQFhiwVaz2NxVSwLXozAfonmntSLhEnwycahlTYN8QFbauHcdHWkDJdKHzFSmSHfttqFoLg-KKBB7sTw8doHCXlewl8ARlo8Z6sCbq4zZ8vzZLc43sXfA-vWI8cdcB-sLnI2elnwiomsJDMMzWzpLzG6neJC5Ha0QeoGpax-Cm35UD1PjCDjPc74YOKwU7wkachx3tS_iuIEiLJIkwC_TcnZFe4bXWIg_gyqcd0tgeFeCDgjIB1JsOMPn05lvqE3RBNTuiftbJh2R3XeYKe33YTbrO76VWzd7Y218FefN8QAPPHJq9_wCdsaXkAvAQMWOthdR9T7t5AD79GfX8x86U2MWu8U8eLn5RrnbTYTJ9LLE70kjYASwKKZbQrNoR4mb4Tj9REwdaKF2pevrVKdg-zmLCCt2GNDbk195D_wbvPNS6_Z5xM7x34zJGzwwLeDV8XBGxOqf1sRvAUvipvDKjtMdFuNEO_35gPTmPz1ucTjdGLjDdRVPzRq7ujot8lPcY4TSaCIVaHS-MgbwIcVGkFGN-hapF7EqVfshLtRNIgWkoT2aD_JSBlgMNZRXOG1vs6UaYRwvVwc7",
+     "fp": "0-h01wlcDL3w3oPx-8n78w"
+    },
+    "body": {
+     "h": {
+      "v": 1,
+      "k": "zi",
+      "n": 1800000000203,
+      "at": 1800000000000
+     },
+     "zi": "2027-01-16",
+     "med": "ion",
+     "viz": [
+      {
+       "id": 513,
+       "c": "0c11d2e3",
+       "m": 540,
+       "d": 60,
+       "sn": "Control",
+       "st": "waiting"
+      }
+     ]
+    }
+   },
+   {
+    "name": "idx|",
+    "n": "fise",
+    "vid": "idx",
+    "predmet": "",
+    "card": {
+     "id": "2-iap-xHg7Bt7BEArXldwA",
+     "t": "cKQjQ-CV",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "tkSKvdsLzRCyDfx1",
+     "ct": "CtlvjUZs9Fc0B-aaxzG7X2Yg8b3PTxrJSzZeT25k0D60DAbIRbljtWaKWSpydC-9z0RMJyXzDKFT4s-t85Jmy1WOW_Gkw5q2jeeMgYY9xgQMHU2KGHfmABrvKRv49k4iCaq5OxNFtfe6fQf6hKV0SH9Omd5R5gNT-eYF5QyCzlnjI12MRJhjnybARAIVxLfJQQ3y4PvmNuR2zYDSG2i3RKovc08pcoAs-ewQcAG1SnQ3seIbiMkBv7Jfp9SEb81E7Wk53S07ez30rUdwH-XY18NjWa9HFIShRd-VnMoWSwa541lfQMSZurGpqV_fCaeR8qcDrjCvsILxJP8MFGFPQ_hKR-rSDxEMPAo2bB2pPTNrKy58eGeEujeHVSYyTRtk4lm8g-QwuOu2Ppt7OiZc5Aqt7BnOnzQFVTEyFAI3pzKH9p38pwX-DaBrM13H8p8w3rFDK6t7GSzDYKGaK3dRhzdtxK49Oug7zQaPpqgK9dPNXT8jUsE_5H_5kEZpK0ROuAzLiM87OFqZUXbIMSckXdJ_S_sA58fAONe9_WuQTaXmpDBn8Y4Pjth5y4EuXWEEw40WGjJNH3fQzcWbDBB6MXPi_-Wy9z5DFFBofOaJSWkQDvgjasn1WmO4dd166_MB_oVQoFoZG42ElnfexOWdhyyXGTfDKQsobTqwRga6fFnIF4Gb5cN8ZfFdbCgLhSN0562l0nNJBIy2oo0eDUN_nni9FfNS8rKbD9NEJWX-_RCQaizEXUbnsLoSXKDRhn30A1h6fKv2fuLXyaXxiw9iiooHczHs986ry9zoNJJPpQTvc3eXSzEyrzVew3BnsByqn4aQkBR2HkjArgSLNKPd_FL3wTRBvPBmyE3OZGP_pLAbVDa1WV8EWAxtdPlmhYWepkcngULB2sSujjcZg3mJ8zmDsEQQB3W6QDsklmMoYUUjNtFbCDhV01sXrhZgN3IBdb40Sg1RyIr1Vv97_HzboBQdc5oezSpB5nw2DBhFsUwHFmYCs8o-TSC-V6zXA2UwzzUS4N9TVOGf0jC6Prs4GTX3d3wtM9Y-9xyZfuRjBJhi9-VXPEmeJNEdrKVKnM6l1zoTh5I1R88eOoyQt4mxP7VJVkJhtSFxAV84Rnl1ro3kZthfzXAdqzGgGnwly_dORmnzca-aXK4vd31E8UpMva8VADEigrsDs5uwhapPYs-u40MJJFwEMs1uukcXj7yqcqFWGSzgepN6UJqY7TRte1-JQcR5rxlAR9EEdgKpnHca8sWHLVv1tI_VB9cMdE8gwklj2q4MseGJgHSRFJCnCniBzZSpVzN1UjjpOY3YkHll4j6Et5JEo0mbQz1IZulMPhFY_m4nYsAJtTAHqGUKcCWEH8oK2uupVDq7USrvF6WQsfxyNggG_aNl4CQO48c4w6Zf3Hn4MGmx6mk6rfTH56jI-H6QSZnUZZ9CqVG_dtIryojxEbludgVqxXJUJME4ePFsMtKFdjywBl2zvTIfthFP9Cd44PuRvGj7FoXZ2EpgRiLGwyXindcroD0a6XPqzHa57XFezNWRMQYgP-lTc0QGdXpHNlhc-pxveOHfPd2eWptryQbpKEh-lDiD7zQqUWCssaVr9W_t7h31anCPsdFEhMMAemhWZAyCwBG4jdjds5c5S9_kolP1spmgFfrHrVUFVUOih1Szffkhn3OUlfMWOLAdDIOFzgQsYSlt_chFZGN6MMw2rK9iATbGI1LFEcbMcqc3Tu6Ix95NRU7LgfhiMp87wlz1PkrWzbnVhwQIIiOhHf6f3Q5IoZJbpTcYui6s7pSYAjbo6wreSiPH4de3iq-omOmY5zikdwVa146gwwHJ_f2Oxc9Sm_OOXbKsGUAUWmdXBFsVZrUMn8ZzJBo8Lwu-QdOwsgsEL-NQ33Os0FYHBxhr-oJTnKMb1Qhws04zqGzdrBbPZC-n575tAC8pHI6sdK0DEqjrgEo7rpkdQU5jAW4WnG4xYsNXrKlRPuvQf13gFpsYM0UcbdRDqLRYMMS9urDKEURm8_nXc10aM0lV_5Vk7e8ssfnz9nyvBBBaytWDUyiRwyq32NTbUkmmBR-cWPxZiO1RuwxX9lrsxn-LvImEYfN77pJzTl9333VcpcrilbuRu_p2lKIIJ3rAIt_IP7Om3pHKbwsMFr35Oi239vTnOqOsEzf_wsj_Q4fgNN4TRQbABCNG-CYH8-ShrGSjKVYMxulFTtm4Af9xx51UHO9GPO_n9GFiR5P52mmKf2n57H4S-clZPOzmed34_bbtU27XRXq7Q98Pb_ykcV2vp5s_vNI5mg8df-ygYevQBOk8uXCsBH9p_Y1ZifeQuyk6tMXe6aYmFWff8r9InR4ZRKSfrBrSZzTF9qMO80fM-jPV8VLinKalXVV6Tgqr5qyOoMg-6Np6Uei8T_c1__DSHeL0eWrQQNNPbcq8RdwUbAJNZzNzbizXBJ8LurKMgmmBkMczqUEhxXBxq5RE8tFWRH5MGoe81PBeV1cuPXpYxuWwgwJtVVE2Nr_HNAL4EC5dVtiXbGOm4cHn_wz-zDpGIuyJ1n591qh6C8Dl4Taa2L47CEkylhy1h9RtNAV1hXjMsnDcOtJEqXptTwf0hyqD6WHy4K1SDDsk1QsTinwBoCnsPzSJgdNHqK4Ac4v5kfub2jecp26YY7jCuqHe3YJma7Mml5kZqBwvwFrdqAyGdSVx0EwH5UgA6JJ_Y5F0tokAXaNfjIioGfhgLAC3rTH4nGlKu7sn1hT2G4Ezcwcx2izMbBakuBP1iNCeB40G00B6kSHy0kykKu78KI-EhUVh4rd2id1T7xrIhEVhpaeJJOp29G0muMi5hDoCafkBz-_ZTlIlJlRXviKalVw2ojo6lCIBu5ZArJ7AojhTOUnowBKIhR4tjikqsM6od2-EYiTdvHVaVCcSHsL5SbIQXo0feZggvvnjLME7UJfvzpDIw-pH6MPuAxAlsEcwjPmAsKdRUATx4X5ntzSq8p2N4PEzzzcrPuk6n39H4SIOuqpmCxfbLjjR7cefkHmGgehtFmLG_-5gjak4e53ZGRfzed8_gcF_rfhYD5cIhlDt-E5QULk2mkYKEcKcNTs149ShRlKdesa14GlQC-gIQ3DDAUPlsyi1kUIp-IE4uCGmtkNByP2RW640gy54zPnA6sA3PKI9uCRvC9lkPn1oQY1gD-5GB3yGUH7gL0MLOj0ITVseK54GFjP0VXddqT8xRZ7rXFbrvQKe1mp5EsNd9TRjB4rjkuA6TIq-6PgpyqMduOE1PNx2gSeR1bBa4bWI76iGPAuIsQ9Hl6lp8s6ccmBvnP9MC2tV3682Cq0G-8peDy5cN7n-m8o_hEGmJTy4m7Ifgipqem1wD-d-SL1fig2C72Nxr8paXljicQ33M8LRHEk43oMslebSHbU7CoZ5HpSPWUulW2MLpe8Mm8-M0yyBIuy8yZhQI4lw6ope-sdrC94QWhiZe-794xYNbP93Dz5FOyW7CvBivTOiffSnpkogiQsXS0fLouD-qQy2Pmk20QZD3kYFJnZ4hgMNGHVBXo5-cPayMo0JiF6w5Kd1Mt5OU9LfXNiKy8XmG0yydnKwoz5_qgdDciIcwql7EhllUbJLQiIUu2GQQR-7TvIFDpoeIOB2JEhETyvjg4C2jGo3rfgsVPb4fYk7kQkiZz8IBk8w3vDHzF8jaVhpT_iXZ52BXAvEkHXK9blL0CspORM5XPg58UffdsCwgl6DJsunJHrx_8WrKXnYSDwkKJmxplzKuLc4R2COejOOFXmmqoTFENMQ6oxbDs0j8KYQJD6G9Yj1aoKv7-_zXE7IAOxYcNJ2QXoJyN96eliEuV5LnMp8toHbx-jjugKh8cWpbeCl5oTmONfhfG49xFID4bXH6XEjpw3--AoSsb4P8YJQSybgWSmyiEUhpHghFvOaTkZslWpBSgjpHTLXFsNmPHxzbPrzaDQJI5ZkhLUgcEHtpbsCMPVwGMi4Fm7uM9fa3sZuaN181mG87QZiBDqIQ21wEOFz76IWnMputVEL2woEz2ymb116LUykuULyUcjbDTA2lre6HhbZGshssC7lhW06LP9zAU6y-czVecLqrp74a6iFPlhIk46g0WVBAJx6r46yIiSHEza1wUpUvhhX0QHHPP-tp0OfV2sc1cSleXAG8qjSL4OiebSpMw3l8cagj70C1h6cXxU-6MAcu2z44QZqwHvUwruxmqdqnRzC5zslMLgN6pBT_l7vDxDTn0VZ4RQlOY4cwztQ4Wu9Cd6fqFg_2Goni3AJhQsOGEdzrx7vgRbM-k6eQcaS5Cu8qaKysyTl0NXPRAb8Jm43fMSk-YbwUCoEWPN6OnQUWt4kn4K-_8ytqHLwX3vbrBBxwZTaRBLQYhY7ZR2sR6H2qYxEemUv_7qHqz71A1RoeFNNO7e25irjtThnSM4X7HWRK_sGS0lSIjxftsWtt3i7m6lmPjW3PeR2cDJZaDGU9xQLLUkKApFED-QWr8NTonnKBvXqncyInCWq_N93gqDoshL6yBlI_0TGu5k-6jnd5w0kgZvlZj0Z7XVBGErq-3JCefgr5-yqHafRxcL8KTFXKf6pLO1D10siRweUu4PBI4FT5AHgEg6OF_e40FCE7-vpKTmZnUHxlrE6UPieuRZISit4NpTAGvPp6VGyiPW1Nxy_-mjvrjuDD91n8vOP1OOVG1fPRYEuJTVWLLeclBa7-YaUqtaxJJehYGTIsN2M1LJv_FHigfdeS3u9PQ-Ifn6Jw3q1urC_a97d5iZW6d_5GyCmk5-Ky6e_ZzPmbW7oaEremCHd62iYmF8LIEv0MdKmAxQVzHOo8WHd24RWnK55cY5aQ7kmtfbYavIwWDF2JUyG6H2gI74-4GBaYpNpo0yinVVI1Pr8RswuD7aHSiRGn7hPzs7-WjQcitZ08EekhjpCvc3phrJ1veWJgjGZ89kHI9_g2VG0sUiCALdrt9yDJah_1m7ifLiFW4nYUU9Wy4rSIkh1_7IBaBdjr6W0RMyXLwodQgyu7ESQWuL-T9kybQPj9SDI4LeO9I0t-RwodJdrQeVuM1OmF-FltCtcoRTuhKkGVMu3PDLdiePwm_Wc8beGlk_vZCRirTq3yOiqs5JDi87M9VwEPAR6sxHOK_TlTqvDQzVLkFOBLuo8H3naiAwuPfChvk9GcdIXcyY-X02HCnSuYGMFchjKUruNY3COUIuPirdfTiUapgBQNWR-V110IASvrK0b8pjzAeeJArKOzOcbER9-E94OuuFMhYHTcDDDri-iOcV4wYRNgLofYsu7HG9yp2conKfYd5Hkjz2QiJ-b4IVkAvSnPTBoBMSKFke1esMyzwrGPz3MpXkRF8NoAdp_dv-yvR_9Ge6J9MuvXVFnbNzoNyINFf-E1TvlDAMNdLlO0BURSLhjULI1zLCtLI-CgaKnc5wGXglwRVFxTXJ275tHcWRCIdy7hYJtVLAtF7JUTROuOLtLSgYQNqB4fZfbc8U",
+     "fp": "-fTbZEncmGLYBWmbX0t5TQ"
+    },
+    "body": {
+     "h": {
+      "v": 1,
+      "k": "idx",
+      "n": 1800000000204,
+      "at": 1800000000000
+     },
+     "baza": 1800000000100,
+     "n": 1,
+     "urm": 1,
+     "total": 2
+    }
+   },
+   {
+    "name": "idx|1800000000100|0",
+    "n": "fise",
+    "vid": "idx",
+    "predmet": "1800000000100|0",
+    "card": {
+     "id": "1XcB6rH-97RroVSEGBXp0A",
+     "t": "cKQjQ-CV",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "h_-cwXpMbEkj7cEz",
+     "ct": "5m5B50QcKUjliULXKR9TgK-WrgUGEthcg8zFbCJXOd3UIqTSZ_ePVjkOf6RPuFydkGSvq8efM-LSz1L-zjmqtn_2-eLgHwyAJwNn4tENzKctia5YgDm2CXMgMTLVQ9niBNjn_nh9Fjn4MScUxt0dWIdeCzHXBBBDrNe2JHqmxxUzc_KhcQ4baNkHnsdV5xPuG89FV5vHzVuqQ_6S_XNA1GuMt31vyZDqZn0g-A-7eYVV3dpyqjAVuqrg5tmsl5flwDjTBWaKMAFfpj2pzoXKz0daNyydg5FK5Av743kSJiRndGyqc4A8yLS_QOaIuyIeQTNLuEjVhRNUn6r5ezxPluL-FqwW2GUXvcofgYti2obWAYydC4T3EeIE3xhsUfijVa8bQn5CCCX95CuJXgHjWficEJ4xDI3mmn2LZLbGGv5WXfzXXiXWTwS3x86TOqFNweeiLMhc25gfO79w9AMvis_8q6EzdCTdwJRLEuGl_wangolm8H_2J1mEDgjbbC0Vxyd5uCa8YPUHQvlXYBai8T0O2P0kPfzi-UeayZrPHI7_ofCSwhmX8VrVYHcmKp18A1991LTr1DhPo25E9eeRYgM3zph9XCQdGUPOcc6nRoW1V015xqZwGSqMrqPkoDh77xQdETi7xJHhjyHt55WeHPSBgnIuqh-nLmIgCAypPWy4YvkRXh4woi-SwzDGGrSYv2gt8UHNvQE6lCYydTSZJzW12MJ-UUupOAP8-lI-LtNgUy_HdIrEOq7fXPcI_oOeQbaoveEljIutX9wlBY6lv0XZ0bzfOK8RDD8VaJdETLgKR6Za6luAJ_tgRxY1-QO3ogv9v3LiqFqr923bxIwnOr3TY4p7eTJ0oyMA3b6VgV5oC6Gt4POBIWBwL_P65PBG8Z-1HAEtbWO52RNrHUO7fqDgNnelJ0-NISNZCUrQ9WaPsVIwMFTTxRibaoAJryK9Y9rfGSuXS-Fs1vKgr2-L76fVAakdXbkySQr_Y3r055-f9vvB25hUDc3vfv7_havvqSP0sAb5FhFXUcfDn77a9M0Ipz-L3OrJ29GDpAlyfvjZjr7CVWSuc2084PVBSG-C8gYsySBG5kMfsnAFbBvJlbPyVR4u9lvxFVWThKrFTqvbOYE-Xrmu6zt6kTh-U1ytRTGOgGAphqMGGELuTOKtNcLykvd36P_k42D-YjdxQKLRu8LkO3VE65fee7qLJjvyFzDJUq5udJ0iE98x6eV1inwOI96RT6kH1ty3UAaGk9L0fZ4c_zMBkN71k8oKQVfm_VuzAF8UvXUwbcKsdZERaMnqJ65QnIIln-mE1ErDyP02UKzvwZd_mJm5VtKdC_DkAlZ0i7VgrPX9rfVXkZ7Bu_wemU37YLDxmqS55qrFrIJMzFvAWX0YxJr7t4_qX3-Bd7aIn3cQ34CDo5BJ4d59AaKFZKTDB2IPLbQmgmARL_eQOm2OeCUhUwrxnYcOhziVGMT0DRTE-g0COyXojsqPfep4LcnbXcAU5sC3TugUlnXuwyN0Hb9YGmuMWbJR0MTdEvTzMO2bu_XC5iE0kBCzhw269mhdL6CmJZacCcZzdT81w-Cj2r0-YuJJfohAIocZun6qDmjAmKJBlEg6uYmQn8VepP6Ogbgt0mlPCSjhdFhLzOlpL7kZxrcAvAiqlsc48-yCyq3_dm7PoUxUxBmsRhWI5dMyAAo8jajO8lz9FLjujvY7vgViCBxCIxJ9Iz9WimS-TbxSk_YrrRHrwCbWeYxk7_nsEf2Dl8Ux3gQ3nhBqo8E0ZitcqnViI6vOF449wLda6GDKjaIjFr08KYU5aRA9xHW50Uu_MSM1c2-Uoput23X4TJ_QVg2lhu6qQ5XFLz8oWRRZ5mMlf4BIcctiHzAiZxtiDTzjheez1lWv_0iYUi8b6c4-jqmz2j91q6vKIeC21jw4EiAI9hFTnrbEEpWpmUelXokJjApkbYUmFVvtT32TH86CcKjsePRIJjeMyC9ATxJ0EYRmx-25lW_apEgO03K0SbBbX9dKbb9cfYhdgQokEH81sXZ4EHy1cvNcKC7k9iWQe4G39xp3E_Dw2c25XDn_VZbQbNqA8CsSCJWXorkCDAIyKWkK9nHV569UTRQXfD-m-QjYvQJApU-3dIzneVnQSsaLcUKB03MmEXScRqSA6cq73kwIJc0s0sUO98ggKcACOFjHVsD-60HFoJ6L4GXv0VlkgUf-6sFjzAQBUaeSN9WH5Qas305dW6e4B2E9gacbLRHxIWB7H6CNNo23HcoYFe6dQ9fEKjxQjL6KgrWmCrp78gDeT-PkK6gzW1VbDtvxDPG4cZuClKvd629u5meplbSz_maWfLW64IxGg6l1eJh8WC0IZbUdTJTM3_25vhBrrUkck-f7OhfRXlLQmZjUhhOxsKc0kSxabziZisrgM5UzkmlEpyx4BrSM7jHROiRn1hDrtx31mLztgDq5crjhpyIkgqlhtemhNTLTa5Ydx4JM-V-XYs_U7qPhi7cN-lP10Pgqrp5ADB35v5WJBhfboa_-5bJ-dhjLXNsGwTC406LakNU_VJtE7l-f9_qhrdbRaNERhrqYu4HIQvOFfW7GY4CA0yzRom3Vy6gHyf_zgtK_C7WUhfnqo65jmugYonK3T-LdjmU8GaZ6re2ak9Pup4ZAaI1HfOG2-lUrY4IH3lqSfsnza9GxPdNm1HoKw6hkAqF_sA-d4wzYI9M-dH-evjS4BaP-tTXsVkrC8fi1j_J4af5ySzmZbyO3WfrxmZaSGdaeYDUurVqcQ68Jlgi214Dqf3BoCnTzPfrdkPA5cf9rjW0-37rwIyYeuc4-sY8lYsFW01Z-jR-Nl0gDUZ2ruLXaHEgyJhZkBjEzA0Lihs7Y66vGCZIEb_dHnRy4s29brkpT1_GDI--3Dk5EaCdLKQbwni_cjvr_FYtIzPCC0-px6RTXJR5gjOZU1afvXC9KX5yjLM20oHQoZmBqP42L14vihZUT2sfGIO4jJBaAASyhU0e82fvxm8QNcl0Hyuh0NRE6Vz-mKcPQx0t55BmvHAhaXJNPgmQdZATWLlOtQHYkCWrD819JDQ1olz8KdqFGB_2PTThP9VkFMRyRnkHBmvGQ42klP_XhGIuLP4XUfdHaWHBDA_ReGGRZ4MC8rawFTMwof1YlErQVzsANdqsxiAyV1sOUEULP9Y_V8KAGIznsbFrWE51L8kRXdctSH050ydYcKluai9oi0A4wFIe5ENsm90K1MSPeBFgm54dYL3M-DLe6b-2vMvl1GQ9dknsE3UMvS4vJHzL_GAyN2LEIOgMVAz6B2eUCmU9kv-dSNya2awGbwZuTzHC3tKN4kH9wIjJbMWdDq1QrKyZZNSrGeK_SToAf-EwCQ19WyX-FEEuLXeMwz6wS_4SFwri-Kt1Kph8TPE4knfPUyDUauSxaTz5CB-DeoDm8YUbJ5uUX1iXjxzjczkHWy74wVnwlE9W7gZOpbm4cTg1siBkw-KH5dz6qhFOmjjdg-_iX2rcWqOG5uT1QKt1piynQBtWEeK_y2wrGRducM5BlcmdNSvwZcOtXNIeFin3zIvCy8oJ_Wo3tJS1VR8weqOMPi4n1b2c2M_Huo4l1JnAn7r-yCbtWN-1lGq2o5HuttXFHFi-vuCK3TuqLXEKLapVgEB45Hw_yfHLr6LEb_b5LBuzGIsu0Rcy8pHuoOXfC_t_pmXMqSZ04JGY_-1fvxzdb4ZS21RhwrtsHa6ZRefFTo5HW-lDqosIdnuax9cE8IQNBpDm6XQw7JMoU5VlpesvdLxfruLxkCNIgiZxRa6z3p3pQGCJEoVnxtbA_KaCOJRT3Zl5KPivNc-udak48XfNp9DCEZkVF5IZvpln7Rkq-Pn4VheDF9qp0okVSWjF9UJRKk1sDq7hFNtRiqNim41sxSrIYZ-ud02iS2dfVlyTL5jLR5DuqVgtLw4uGloXO6E533LlebrJ9rOSmVoNqlhnhCQGi7gDtLezDMxB7mPXQkFiwLyWcp_3ztn754zr1ldQX5G6UTljixreKsYv59NcJzn0Fbc0BAfLiOei5w2tRAzLgttlNsrB-ggMRekvf06bMMWwWlAJ97gwh3p9r8n4i3GC2Yd8EALqZtm4KJVYu9STrVAGNyYL5LcEGtIRVNR-YcAEOKfijkLNsV4y5oQC5D-zkZwAY_t1ps4IWRbnRICztUS3UDbgfzzKsa0w9xeZrSOFi0kLy2suhheeOAmQTWukTgjRfwzrrO95mwjKqnb5d4dXEqg7rOw1m0ajC5NHAuBxeEU7RX7jzQn_47nApHL-GFTvMWNHmgxpZETd9TlaPYNAGyprlwOJX0bMNP8qZrDaCuhEzr71p9SWX9GJWXraOIt5BE1hi1cJV0N0jGakZpjRCo73X6wYSArWpEbLrBDkIn5VQ8hupDgWDo7D4WfxrsnaJlaDnCEO-qoSPWHZxfv6x2EkdjtHqfPRWfHkrR2FuP7E55E9B14g0izfL_c3g9O5qEeuAmWsgi6D7veNoRwgJpTThs50GiSeXj0PzHHai4rLd8_qKHD8nH5WdFNr5i5g3fum_kIeUu--WJrxo0kveroZ_a30uR2qfGgFfEIYd5BYOjjKN8Fuk_uuhjgosWe081ouFFxeFFTCILI3owq8LcIrWebAwikI9I_N_3BQXXSIYLw4Ejk1zrt92YmsAdzWR0TyzlOLtECymK_CT6GFAoYBREA3umZGNyG-R7kxDofMQ87ZQQH0W1ICGZQZb0OKVoxmYgjqhoP-P6E0U23kIFj3YxwLyV4BXcgSskWq_PGRhpHdzDnfO4TM2klxvEz4UGWnJGBAZ2tm8Yrbouz9jWwwJStiemjL2iiVnwfSqB_4sDFwp3dcikNysd7LsRX0yaU-aNZQLCFcW0emhyQ-LtWFIeV9vtQpRdLyGaaOVWcM3rpy44CptKdc_1geT1Rl39Ul1PsSGl91WI7JHZihNaL9fp-78CM8k7g5BbzyqO7nmD7afevZnES4Wnr_dFnBH_X5uQMhISU_sjF11Oed5VFN7ybGzXMNStdx0nFQ7ShNKBe4ER88q6TUcTHozXhyRM9qyBU-v8FxeEVzvQvPeb4e94_BJ0k7EuodLUBX9TBg8nqduYX15-sSHVgIQf7qJ7JjBTCT6T3Vn-e78C68nvUl08T3vG8aF2iypdv1ky1oPGd1KZGZvAH7fNR8o2hwE9kN-jtRYLd0Q6YTOg7REugnBKTibBeWYzrvrVx9Prwibr4q17W4JL4mRD8S1o0E6TCLd5edeVU7b1LOjZ6rYtHi6Ss_qPLTQIxnexeAaXS2IjdW9nEuxcDA5EY9lxELiWczhDAqhtYpJjttLWn7nYvvy5Gp52YvNjKDDQrXuKAVNWPinopWuwDA2qQy2d1J8AdDa4XAsL3B84JiQuSsc6PjgIS_fal6woEFGHS_42CG2_HpLpgO8GmeHjSmGiZywueERlp9EScBWJ4BRiTIn0nsLA8khwxj8_No",
+     "fp": "AvzuLLNy7H3VGL4qk_zeIg"
+    },
+    "body": {
+     "h": {
+      "v": 1,
+      "k": "idx",
+      "n": 1800000000205,
+      "at": 1800000000000
+     },
+     "rand": [
+      [
+       204,
+       "9f3a11c0",
+       "Proba Unu",
+       "+37360000001",
+       "1990-05-02",
+       "12",
+       0
+      ],
+      [
+       205,
+       "aa00bb11",
+       "Проба Два",
+       "+37360000002",
+       "1985",
+       "",
+       0
+      ]
+     ]
+    }
+   },
+   {
+    "name": "idx|1800000000100|+0",
+    "n": "fise",
+    "vid": "idx",
+    "predmet": "1800000000100|+0",
+    "card": {
+     "id": "KfblSdS08xqVvuyMFXMfRw",
+     "t": "cKQjQ-CV",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "TLQqs0hIAxcFtXGE",
+     "ct": "rlgODQXUPbOvp-oJtAHL_JjcXZNgrOaZlgYZajJ3IJ9Dy9UVHtpW_aUy7PLeKX_H73bBAGWYTMK6j8-TuZIl-EOOxaHhEYJ0Rzb2YAUpnvyLePnO9z5KfzDJ5RqZr3vm1Eu9MbhlrOWQ7P9JUjikJBoS5ZBKUZhPZ2NjbayQ1JbRQTENJ10v6XMb3u0TrAzTmHAS-mWTzyPpBHUHzkJJBoUwMCvD00lZuY_9_zTALzXumtwVojbemhaY6kBrrUBbmNV-i26jZMIST1J0nly6AjSTEX0jwqG-F6jaufHJrHMjR5LQg_NlAaJdega20ZfN8a3DAefMO3Npl0qgWBiVin7Tdj5VaYLBQosOrU_1VIFWtS8eFmHYJo2g_JtgIg81PTo4Gx70lVdO1j80W8QUu-LX8j0IR39PN7hoxpVSV_KkRgX_HuN2mkvYVzopUZtpDoIyyVHS-vV_nG24hxu8PHC3fiMPhYWOxMJIRXBTBeAH2ZRCo_UMLdjVHGFIKooNA4v6Pu9-UszAB6teti1UHHE-sigOBiHWjBWNWhNXC2vQx2dwgJKqqCpVvEnQ-aX03CnxGuH8M-2cAq3HPvzabL0e3d1hz_z7EY4V1G7RT_DUV65BsLkSMyLaYsIENnvzMd8TDyYiBTPD0XOujVyH7CO4e6o8-K56mXZh9yCet1liVQxtlk3n4nZB9sFtfP8aAw5QKwkrzEyy239Q1MFU7Cq3Cyb1jM7m0eVimhJy03-JRALIV2ZQc2kWBbSl6S0bPmZjeAVVpYQrbBdWTlW2fnzQHpR_-wj_bhPDO-h3zYiVN0HFH3WDCKHC3UpH0vA3HVZwHRSHTRVkpDG4R5a8RELV_m4zEW762nrMjTtXqSZn005JD1Mzio-aDffy6_poBPBiizbF5yseuCU2-HOThgF9WkMpYIhWhS897x6M_AMDcEbkQxtEFHCQgqmLNbmDBQEKWt35H9DL7mhk7i4JB8-MCcmOamji4__vfPNOg-DxxehwXGZViAsHZRqXAvGU6VqeLYMB8P59e9kdcC_Y0PIHi_Mf85JRY1gPii_qTxeodF-Vl3cuPiO0fpeKUyzl7prSHsYdh_4pNYXNGzTHMuHkv8U8xyj3c7DC0R3IeExdY_oToXyx8ckLdN0fcOWjFUgtWI9LUdwls5pQj8HiQG0Z7QSYhC_WCyi2_WvADyHGDx3FWrA-3UowICAinfyqgwaOKrS7UBZc5Kr9Knk0BTfC_v6yDEWSQyZ49TeFMXiA-qjYy2EhhXWtKkN9r_54cxmxJ3nsyqkarMiOLOLrCzJgbZo9wCToWsOEVkv6icVFT5_BJrAn4ZEy6mvypAvW82oujRLg82NAu6DkaD1Ve8eos6VjWRHHe7B8-wf-SIyaWhkfgE099ssGSLML2oLV4keqkUe6XBqa3q9Sb9yZ2aLvGQC_RmXQe2aFNHAm-6W6jenSJNivD05i-Bk1B9rZSCEr94KM12CNpsSGkkvUEoHkz2mCUhLYSGCUG7QRygilOdzQHItgmfBSGY2qlf62l4CRdX0hgCTUG8J_1fvgsMBr9r3GsrZFi97Jjf3S1t0rKcXoZr0NbQzUwZhPAsJJSc8-xpO4XR0L7I0mr28RLE70uiva2UKa9pQ9K6jqsxjOXzcDc9raV4r6xreD5vObfZHVo1rDXVf7XPzvhfuLNeN4U7r7opcaMP5LGb8uqKn0x3AgI1sOkB6kaixdsEam8ta2ATTQzhoi3F7JWPQTXGP323_-V_y7CcXKFXUuE7OTBxhh06YRrFJstgFlC50ffDhbbD8mr3PjPnDDVeTIOAcJa4FuxjdTGnLuYrynBOwuAfnD5kZpK43QYa_Wiu23NOvmJagh5Pp8zHGTBPZuQv22DzWWoyGR-GtMztU5hY0t-Dpt8ZpK-cISISYAYeIkz2wfYOETEHJ2JLTBb7EmZ9tjvFKyoHa9vJSsQtA8fEGPO0vNm9U-h84aLUiH2trC7f5eMXrifwjKkHhkrSxw-okTmC-ExcKKVgtctofFOYEth1NgX5Zawsl61s0LwRawKl50zMMiYM9BZU-jKT8_Zr2OOmwUG31OzlQej6BnP6ksDHBVNoHJUbQ8NKLJPjghsKPS0NFJsr8dFXx3wMx53p2TroZta19fVzs5bNvLLbTdtLJV5txmMS98FiM68qUdLBtpa0EOCq99ZM5gFRL9pD3HaGSGLsm5lhYiuOtiCntF51wqD09Ll7heKliPf3qxhZnAK6IDD1tWSN3iRyZsoslWjy1F0pE9OQttyZG3hvPX78I1JucVSww2ZWuFIx5pOba42qyxiLsrY2HGFqObdj1JRan2Z42czInS8qwnH9qcmeZgsWLuhOa_DB93EnbZC2al_fGZNNycE8tBI6oRT_3_NugRZIW6oBrQwSqtfVpXZuWtnN3eQPSZ6OacxZaskzcacyt1J4ioaYfjdi4m9Y9hyMKHGCFYH5FxrxK77ki1AtLr76flCdjMI08LFxP6nY6Dyl8ayctsYP-oZdHufwXfuvwS6lsT9-RbQTu8AllWXd4Zjgyi3mI1yrUMIldbsmpizrrYiR0-OdPdvYJzMZNSiPA-nUwZJR5fNiSNJEHfhzXBZ-G-0YJGXLXzoESC8dhwp_aCSt09yfs8JIK0Xdjtm3VMAcnMZ55ema1_NGovHhLAYiImEWtsdJWCYkeW1E5IeWWLmz4FMIAwtbd1QKAhzlbNuvD6dvGa9ZEKVW9srRcWJ57SfaAco2Iue_Ip8CgCOK0uCLJ5PNoE1IMTtqHJ0ZQveKijUrDjPLOjynvnt3DcqRtHB1DXCNfCiBDw7GvffxM6ykJZemvX7229E9SXvKNGQLkGyVBqzGB8mbXA3WPayYVsUkLtfCC7CbXnC-FMSyoX7RUWhMhsmz6uXQHEA5n8i4W8M-kMNLb5X6PJT9Ua4MeYkw8rq0fRd58a8k-PaMWsHz_M81CiWFHW7RFo51e7PlOa0rdgXqiTzGm8MW47hpK1vh2Joha1bzhccsP9qQOr-vWX1zQACw0iv44X9HDQpled9aSXXBBiQ-P89kUJ8cm_Q2u1RKEHdMtvoV7RCQhj0XQj0k8pf_LnPfH3c2BfdREFOf2V9gxWFSycxDsWlyhXytJotQHmk_1AjxvuHMRTzb6arJElkiuy6oCxJWZL0X7g-THuPuEmZVOoBjINkktX3HS5K3eLCfyC_3PqbTSnzOPfV7J3mVQJEkioOswNpzq_5Xkg2Zxw2SYOHGfQB7IZVQuU_M3Q4RbvFqPLttJz0xVhG_rXzPBVa-PXXBbPL8kbrBeSbrXDCJao6ihO48zQCuI6E26yT3EfeGHzUa7pKwlXNahqRsDf4wCUhAhxieAAh8Dy2F61izkL2ZrBkreeOkYzLyoCOAi0vJ1ZgLAd0uYs-h3HHq5bt3pru-4s2YsfcaDYYcq984K-PHLijwtwrrVqWiNQrOw9BHZsBAF1JX1Hw2LdZVrGCxlFY2FI3nxCSGH184kK3KeKOhnT6mDn5qUzgikZxT-SrUpKlL7ZGWA8MPlLHEaPtkgTh3g-o3UNggpekj_aG5SPq7MIwiLLxomRVckYOjmbtvOhvyNWbp5ekD3cabMZXHu-JycPY-u7d4N1sk1EdMHMWVAUV7_XzEmlYPSN6u8OxqjQExLrVF4rCV7Tk1EYk_lleXb1-RmADgYX5-pozTTgJOSvpSX_wdNo7fUH-KVHBhUd5Blir58WuFHj75fgvRLJrwWWs7a3PpTZxiN6IqJ_pocV0Mo8Copi7MIa4y5ThVMsIad6nYoitgeyNgqZegJ2ZMq17ULAbYvIlY1chwqLcvqUWM5srToQSbPHXgmTKZ8vR2Rd1Hyh-UUhcpv-uKnDe3WQqzwnR3Z7OvWUJlb7W9MRFwgd1KvZygT6NNYSLh_DnGVYjXGS-Yvipmv6giI4PdltcXb4tiXWfQJO_nfbMgCJWXPHbWNri71foCTtNNKuerVKCrmPkEmQI1OCLJz6PmgmC8Ik8ucmyPJ58QC1heETgA-6JwrFs23yy8qxNyAgGdLLGWVWII2nUpmO8jX6PFsaL0lojqL-8-W_zoLjtNgXpX-hFvXgXGLfxsnmCtAv6cKtdstRkJmK8Q8y4zxhdWWugVIzHB15HYszQGsiff4bW94evz8E2b6j-Fo3koptlckniq9p4vucS8nziBq_ulH47VlkjaasDEmchOFbLhdiLcegPpT810R6fh3IRfVY7gigoQEJze-1E2upOWDyDcqmEwKFxln6w7dQRQIwIOPJ1jgKACrbA93Z2cx1OG73lLhYJt_8_VNmg8KjXd_ov10nnGjEWpKiF6OG089dgvheaFb9WHpxPQNHOwm0MqqLLF4jypk7MCNvNG9nikT7Kki4AqF7YDxTyjc6Or-3qqzuBc1QkMB1fSdg84A5DCu1rUdoxTCUawwieo07quOmp6Nqk74fdPEcR0mGrMa5ngHfAsuK_8auQDlJvQX_2oNQqorrJagX5702HMLwIM9rfJ8q7AIwKat97HtYHSzn4FgjasdC8e-UhYUVRVVeUJ4bRsPFUyz1BoDXlMTfvn2bsFUG0I95RVNyuj7mVH1EIlKiJs29tHDies5wJ4qDcl4XjuldEwVJ-WL6ECQedCs5zmckaalgEzglyh17G1EGuF7kfuY4oHch8RgH1ei3QIUg9ftJ1yCxz5SuTfN3poLx_ozDODS7x73ft5BJOq3v8c4SiYvUY1BgaI68Dtw3cFSqg1pPzWVP2OUUePauOOhhI-Nn5_xYHZDQ3XzAHDhQej_d0s16NMCcJWGEXItM0LncWKr-vX5uhVSlwvx7hf9YOI5D_Ykh7Ci9VBxEtXDg2JCsLURM0Kzq64fdWp4ijBtPgvTt05F8Eh56nF1U6XVDY9WlRhDtVKnv4qUVS9VK0p7RWtbCMnRpu6DKpfsOpfOcUgfgJD7Un8adFBpY3k0r-i-ROqS6SSctWX7Iuiw84LtImb0uy91v8iqvHSHo6ost33FI21HcFIdiKl_8HSK8v8cKG3RUgkQVr2hLXrOhokpw6-XAvZsZOpgLyw8bbSZkcGBmL8wQQ5oTHgv7ORdOb2yuxIzBhsfAtfc5_OZd9ux42U6DLiKHL0aaHT0q92FH4EM59fNO84CGa5drIIO4FbX5s85guUV2ph1WO2XlRFFDGFI0Gk4Ix1I22g2vJP86LVokWE8CYRNzu_ugDR9z2hlNoqJpi7sfiAwi_V4LzDzNCsA4ZQSTZgTjZr4iHmT8v1yFI5fBVUSHaoMnlSEK22L6Jelwf4tjZOP83hDFpgf7mWKU4lWG_EgMbnn07mw4oendJy28A52vQ_eFqg6KRR7PxdorGo1jNVbM1EjywaZcuCliIPxS13XHaEF4RAFREsqN673CeusxsdpchFSkPPuEiKm-NLNLyLgrduZF1b2BrPF_33Hq562HGNYoeFBMfcsASMWv3YKy8Balhu9APaKDbXkY7gIlRBEUAlo",
+     "fp": "-1QR4iPWrp4TIjkECKYFDw"
+    },
+    "body": {
+     "h": {
+      "v": 1,
+      "k": "idx",
+      "n": 1800000000206,
+      "at": 1800000000000
+     },
+     "rand": [
+      [
+       205,
+       "aa00bb11",
+       "Проба Два-Три",
+       "+37360000002",
+       "1985",
+       "",
+       0
+      ]
+     ],
+     "sters": [
+      199
+     ]
+    }
+   },
+   {
+    "name": "fisa|204",
+    "n": "fise",
+    "vid": "fisa",
+    "predmet": "204",
+    "card": {
+     "id": "TSBzPNH9QzdMFbQkUTCl_A",
+     "t": "cKQjQ-CV",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "Hyn_C8NabVee0b_e",
+     "ct": "ccBJrzUfczIWMRmF3zVraRF6E5s58vudd04T5xTTwuEUaxflavBnj76ercR0u_ih_THxK39sFM5rs8Ry3DeBEQC-qLXtpqTTJGpvBbl2La53Qs4LHj-cnxAUILsbnTMvlsDHeHegFLzIhNZaCroeXKeX2s84Uvl0SJsYEUDsTFW-IrxOU2mEmNTpt1HTe2V1rV2c78J6f45GHUd8EJJCJ3BV5da8AaHZsZvdzxMCyy9ilMI5F56dlwOkHx5ufemBV_ra1PNMJWbyNvbdNMa1Qh1V2Chh96YBuGyef5YtCOcg_h_yo7_wz1rDgeWVm_Gmwcph07I1mMACyO1-C9EJvalSY6vEk5PBhj1c5cYVJ8RaN20W-Xuacz1YkKTBsb8v6VurD4bVzP6PJxDXd0K5ayo6r02Fpj6xKZ1APZFScXAg0ElKk7qtYQxx3aSfjcF1En0_6oDNsTfu8PuKN0WYtmTq86LBhYrF50WcrsSj_2ee9sFA47wo7cWzBtewWCtn5qMmmtwoFLAH6PfwV4wJbNbkFz5LYHtieGtVzax2WJvJOLkXJLtFFUoAxFQdpCDLhoNSMxS8A1_PROJMsfJThKgJOKFNm72ZHQ0IVf7CMF1CgeVkleME2YOI8jzMKjL3CYxsBmeT9WQYBeE1SRuOLLI160-_0QzoJsY96y3cc17-zxFjblloqqnBiRw_YfT-e2Lxx_6TMZGgsHfsffoCiNBhYzEhRXamX3Zob3i_wrrdqQmz1ZDSYp5gLGqXa2PwwgcC8ruExE_pf87URKr4zKUOU_aVw7fCF0cBOQlKGwsDKmZ9IIJUyuNPSjY8X_BfkPdQ5G7WPHWJNlNLNpoMgtyGBbTW-h6JSIGNetHYJAtJlOtQ8rs8HDmk7TRRheKQnYKxhWij98i3kce7krJrKCIrRL-i9hYziVt_HVrtYeF8aE11bAk2gfH4WV990eIGMykLbiRipXrBvhg2dfdpfpTE5eSi5wiHGjZR2xZyAT1LzfPSLAev61hYi4212W6ZpJy2ZWtI0G2skPOkvgVpaAMH_GQpD3ZhWpgDK-4dTprrz284RwdvAmfTPLTPC_6yayFq53x_H7RIp5gvNDfTUBvjVQ8VDHhofNRu5_3kDx0keu_krzsoRzm-i250z-Dz3o7qiqMHkdHLoBnVL3ZAuLFLMifl1SePnxfg4WAFnHJooOZ6DFuJFwsEX_7XClnmoQDvugOOZBCGlF7S2wHmXucsyo0OLE-rCSCf0UFFOwVnborPyt6Y4y9mI40eJXVZyQIx_QmUfMQsod8JoR3jzQ4Hlo5STfTsQUBt81GcM01v6GlcZmsArp5M3SDxb9Jq1OYXYiN4d2zvGCVcUB5PmV0ruVbT2UuowwsbrHarNZQ",
+     "fp": "ZwHBzfz1TBuAaV0MRpcZ1A"
+    },
+    "body": {
+     "h": {
+      "v": 1,
+      "k": "fisa",
+      "n": 1800000000207,
+      "at": 1800000000000
+     },
+     "id": 204,
+     "c": "9f3a11c0",
+     "n": "Proba Unu",
+     "t": "+37360000001",
+     "dn": "1990-05-02",
+     "nr": "12",
+     "al": [
+      {
+       "ton": "red",
+       "text": "Alergie la penicilină"
+      }
+     ],
+     "plan": [
+      {
+       "id": 0,
+       "z": 11,
+       "ce": "Obturație 5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+       "st": "de_facut"
+      },
+      {
+       "id": 1,
+       "z": 12,
+       "ce": "Obturație 6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+       "st": "de_facut"
+      },
+      {
+       "id": 2,
+       "z": 13,
+       "ce": "Obturație d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+       "st": "de_facut"
+      },
+      {
+       "id": 3,
+       "z": 14,
+       "ce": "Obturație 4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+       "st": "de_facut"
+      },
+      {
+       "id": 4,
+       "z": 15,
+       "ce": "Obturație 4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
+       "st": "de_facut"
+      },
+      {
+       "id": 5,
+       "z": 16,
+       "ce": "Obturație ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d",
+       "st": "de_facut"
+      },
+      {
+       "id": 6,
+       "z": 17,
+       "ce": "Obturație e7f6c011776e8db7cd330b54174fd76f7d0216b612387a5ffcfb81e6f0919683",
+       "st": "de_facut"
+      },
+      {
+       "id": 7,
+       "z": 18,
+       "ce": "Obturație 7902699be42c8a8e46fbbb4501726517e86b22c56a189f7625a6da49081b2451",
+       "st": "de_facut"
+      },
+      {
+       "id": 8,
+       "z": 19,
+       "ce": "Obturație 2c624232cdd221771294dfbb310aca000a0df6ac8b66b696d90ef06fdefb64a3",
+       "st": "de_facut"
+      },
+      {
+       "id": 9,
+       "z": 20,
+       "ce": "Obturație 19581e27de7ced00ff1ce50b2047e7a567c76b1cbaebabe5ef03f7c3017bb5b7",
+       "st": "de_facut"
+      },
+      {
+       "id": 10,
+       "z": 21,
+       "ce": "Obturație 4a44dc15364204a80fe80e9039455cc1608281820fe2b24f1e5233ade6af1dd5",
+       "st": "de_facut"
+      },
+      {
+       "id": 11,
+       "z": 22,
+       "ce": "Obturație 4fc82b26aecb47d2868c4efbe3581732a3e7cbcc6c2efb32062c08170a05eeb8",
+       "st": "de_facut"
+      }
+     ],
+     "cont": true
+    }
+   },
+   {
+    "name": "cont|204",
+    "n": "cont",
+    "vid": "cont",
+    "predmet": "204",
+    "card": {
+     "id": "7XLtdSbvb9_ErGfrUg8A4g",
+     "t": "ys-le3w7",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "NgGOKSUyfM7Bu4w9",
+     "ct": "mCRg3--hQsUWYNbAL9Bmg-HUM1Zy3ciuMfml1wxz4TTd8ITojf6EAdFXpyQ8A4Xv7ZCTQoNCU7e5CZC7wNvzsf9iZZC-HEkjHFuJmKBOE8bzxbUybqNEFPaSFOCVQFN84cTI8fPhW-UpgleTO3VFJWrdRt0B_hfwCPDztOewMLDoP-YobMurEJ2fe1mcwi_U9c0Em-AcuTYZn8NoaMXW8YeGeffUN4is1AA_Is_2zjsainkRWRIGkrax_LbE1LBd1ooMjFFrLJMSIHfYFkitQD4EahT-s8qiemp_DTHBvJJR3OTxS_Ul5dl0kL0iXhcp5b3ubDDY9uFLSg70W5bPcIXFvO2YqAnzETO2E6CClOy0asTnSi991ckptgllqklAx-NmtVe71klDsK9GaalJarQrAsqDVtcVjRCmQoBggqWDwOghr-KvEeOuCxyc4Dd1ID4q2ohx4lP_vli8ygmJEPvx_jfQpjSWImlLGdMJxuWW747GhhLaeYWEPg9Vmb7Wqgkg4K084cGjumX7C636G-ZfIDJrsA5HxI4nPkw6VqlhiyaRKZa6UYfySk7-WGHR4DN7dnYIZ1xehiXLcCL7VxHsSm4jNAYdmmp8tYdfB53kx5Igve6wSJr4B6tzSqU_wxHV8xpwmi23r5r6398JfNSMPqDjPIKgv30wzaIcctzyXpPLxBeWAKj2JHleUg-5",
+     "fp": "phCiQoPLhQm3NUBW_5nW0w"
+    },
+    "body": {
+     "h": {
+      "v": 1,
+      "k": "cont",
+      "n": 1800000000208,
+      "at": 1800000000000
+     },
+     "id": 204,
+     "datorie": 1500,
+     "plati": [
+      {
+       "la": "2026-12-20",
+       "suma": 500,
+       "met": "card"
+      }
+     ],
+     "pret": [
+      {
+       "id": 1,
+       "pret": 2000
+      }
+     ]
+    }
+   },
+   {
+    "name": "bani|2027-01-15",
+    "n": "bani",
+    "vid": "bani",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "de9dfXYJirtpYdxAtGBlvg",
+     "t": "ZpwT4hgb",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "vCQyoQ4SFBLGkRSb",
+     "ct": "wimjz44Cr6wqsbxhi_ehRFMQn0L-RfL0PiRnD2BcchKOUSWhd9i_HmE_V3g-n4pMyP4AYSx6BxJKU4lyrJbJcqJXDeXu7-RLadxB5Fpd-9SRp2_v32pObHQVxOWtvxO1hlUgRsGh9R8dnuMGEsSg3xI9TFNYgpUZIEJbIussq2Ve-fjD-4SZ0qQWfckKGgXghgKXNB9MCtmpQW7qn5ljN_X91yAV_sna1J_G9auirFG4b8TI9NqKU6vmgpLkVVV5ml6qgsJ5GKSRZefbp_Jp-Tv7atsx-Zaox2cah1QQkVaX03p3dk3omUyh8q-EwoWIY5eenR0dTDCBuj51I3SWxvWf6v3XtLzpwCR5OP06SFSyJECkOn86sAXskDrObphn59ASI_0NQdGDLfIAijvrFA7i9qpUokQI2cNFvtHdw4e2JVf-do0MmLHed0mRm8AGpVfXO4IjLn7JFDvudRjZ_k7EmqAs4RPXgD1ju5P5DHYbNhY8ALfAXhMKl4bTklJl3dewwI3L6l7xX3VEDXtmjcrqBHpth4RMtaLnErCEI7hoPYyUMDBrV1EhIl2JM56vcYlTOQ3EkdqOolcnko4E6mEYBs3XabZSBsD9_NlLDEXhtLj8zp8JkNClJv3ntuPdwKLwVnOrn_AV13fuYOrsvQkNrICQoIvLurcsHD1EjG0jLFKaDdhP057f4TFfjYYm",
+     "fp": "FykrK4owqcsc98oNFiDtlw"
+    },
+    "body": {
+     "h": {
+      "v": 1,
+      "k": "bani",
+      "n": 1800000000209,
+      "at": 1800000000000
+     },
+     "zi": "2027-01-15",
+     "total": 500,
+     "met": {
+      "card": 500
+     },
+     "n": 1
+    }
+   },
+   {
+    "name": "cereri|",
+    "n": "cereri",
+    "vid": "cereri",
+    "predmet": "",
+    "card": {
+     "id": "hLMbQqGmj26xMrlFyypPMQ",
+     "t": "hyj0CJpS",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "3WfRvQ_bH2CnMRy-",
+     "ct": "Np68EMqIzmdlREyvkjPGm1Cn1cTiYapoQFnHH6ItihWYST21q-r-GgAnQDdGzWS4I_V8fiP_XfkZ5NwpusVC7_gS02CmbJf9o-2CzGgkU3OAu0dprXKRX8FdCsFjdsDBhdPG8JMYQhViQ9CPRTSYD_AlQksVCIPCdkSrzf26eT7-9E3EEGJsEd_h1UzHYa73jQMOsdqx1pr0thQINb_e5UxO7q6bVIg-jCj5LEFqq9oVG6AhFE17KJ9pOpb8P22E4husQ2A5-xhUbAWYA9hKSFCXREYd4Ou6q8YSq9_GA06zqn3fOgAe1p9g8S4xr1rbT5Yi8_89QCMdj7xA7MqivWLt0d2HYPZnZu2YkVal2Wh0S748AgQAEstiGEeB0Ph1Rawms-OdhQRVRaamu5PfKFwbimxlTcFGr2qwoAZPxWobDKvHHrsgORwxUoloOmhQ_LHZJ0woQ_PclR5687v1k3DK-NkvkFkQ9SmjCD62ZE1-9DJRx9ti1uo0mhvkj-aupo7_YYDvsROKMWAlnsCawKjuahGRJyfyyJCk8MmudNRmBds1vaHliazu3cXqAZDaNYbTS4zapmZCUOQyHPdJCICLnI1wPmhFksTBDhYp9l-8GJ_O2RKGpgSbUN42aE5SaV-ELDivfC6r82vNXUDgekctTyFVUl0rC8FO9h3gzHqM0Fye0BwKGvViwu-IAoHz",
+     "fp": "6_Et6OqXQOzAdnV3xGGffQ"
+    },
+    "body": {
+     "h": {
+      "v": 1,
+      "k": "cereri",
+      "n": 1800000000210,
+      "at": 1800000000000
+     },
+     "rand": [
+      {
+       "id": "VcYI3a5vTzO1DSsCLJdjDw",
+       "rev": 2,
+       "nume": "Proba Trei",
+       "tel": "+37360000003",
+       "zi": "2027-01-18",
+       "parte": "pranz",
+       "motiv": "durere",
+       "limba": "ru",
+       "at": 1800000000000,
+       "st": "noua",
+       "incercari": 0,
+       "fise": []
+      }
+     ]
+    }
+   },
+   {
+    "name": "puls fise",
+    "n": "fise",
+    "vid": "puls",
+    "predmet": "",
+    "card": {
+     "id": "re6RPCfU4fBsOovwnEfLjQ",
+     "t": "cKQjQ-CV",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "exiyRoLnM9O8AsTe",
+     "ct": "v1MpD5-LWGW0jzPlJrs60G_iwgxxSlYjq0KgVoABCdsU5QJcpcX-Kop0wB9S2ECmIpQ2GoEsIK_VvEyGTgjxDCuK9qKTKZMxAclTPNNMSwJ9gccSqkpsH84Bj0PSvNjrxxmX_vcVcjAdXdYGRsK79srULt8eQTZa3wYdN7ggFXbSqZdSvqmYKnhCW6rAZtFNIAdWkD4Q1I5QnWCpPHOVdSJ9dcvQiJ8aGbJCxtz_bx2XHzMMIp3a5RzYOKeY-Qvj_surTZYb1sQkBx5xzHYeos_2x9CkF4bsuUdGT9b0_kiUQkWE0c6cqloT8xYpOcfhnNBMHsdOTjuDDpZPgeQK-EPvBQAG0pMVOFW3-8dkUwSgWZiNSwEpwEJJYi78StFqXfoMZbn57qXpI5H_6yOzgWPv0wYSUZh3ReLXeqj-OX-RFGrqi32EeJF0FaSO2P_1k1tzuhmI-vXi6lYKW_Panr-TJEjQv16NGu6QdV_F-qsjhsy9EFRAeRTQYXQF_6W6_dToOoK50k678KHtzR_KXTXlQLRQ1-LwX0VgDxldzWO0PqaQpa0ipCdGIBYvf3tDsORYAYmWCf4e7HJl2hsfKCHoyZeMvXucn6dDMl5zm966pq0xZcLkYQich0GTzY6xGc5lhRaxPIDbC4cFR8d7BtTkyx0UZw2kER4xEAq9XXjwFvMA4kYDnPk3hcbDffde",
+     "fp": "O77zgyCciXb_sFu-669s8g"
+    },
+    "body": {
+     "h": {
+      "v": 1,
+      "k": "puls",
+      "n": 1800000000211,
+      "at": 1800000000000
+     },
+     "at": 1800000000000,
+     "gata": true,
+     "r": [
+      [
+       "clinica|",
+       1800000000201
+      ],
+      [
+       "idx|",
+       1800000000204
+      ],
+      [
+       "fisa|204",
+       1800000000207
+      ]
+     ]
+    }
+   },
+   {
+    "name": "puls zi:ana",
+    "n": "zi:ana",
+    "vid": "puls",
+    "predmet": "",
+    "card": {
+     "id": "H1x0aTfVg0LMMDT7rSZsIg",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "SfPvT_Sn87Gl0L1A",
+     "ct": "e7bsXqHCl2lSAp-5IrpAinlzuV4EdaGlyTLnjyVmbIUfOz_aM-cq9NBPJW1T9lk54IshC8lsfle0b6u8TYbENmZ9JS-fslNNxPZsd9GRmEZ0gkhy_ve8F-LZF44VQJaOhmf8V8f0Qnq1ZfQPPsNWoAtihO8Xy10khlKLTjiD2WkLVDBz85bD_4CGFmmr_BJG7QIXit5MLxyK4GGSKc5E0O6dNLGKAPsUx_OvjUWDZmvsYnCjeiFRo2YCjuSz_hIsau-I5ZYyfuwLjRZxpnQ7esuR93wWlzFuF0EkrsT6G_O2cx2bkKT-MrlikR8LD7Zp45th_SeZjf8t08IAuvF-IKHP46B_DPozBNfc6E-d3jXVyPTuV3dOWxNiR34nc7FZXF28oZdEEKNz-Iz9be30Fbd8BBfa_WKFZM_SkeIapPnGAQHZlZ4N_-rjo0d7Rr4Fx6GHKB1fZ892HspU7ERY63mNU6HXdA6KBV3I2mUi8BkbehIwDeRFlWWQ1_TPIStkV-vUVCVXqttpP_6SLcEvZOeb34Q6NOIFUBzRiFsYn72jClmGk7M1hcY1toBvav7-O18rFAxTs3bLpDHqnlEp6V08c0GJ-PDYugj_QbOoHjPDqxxm2uKD9SbSvIgHiNRAEC7E0oNH2bRMwoe5QZqJEFomoiPrI4_CDlI8AkG1t0hpMfWVZEIOD-RPU8GVbAj0",
+     "fp": "sOYzijqPaCWTNOe4VrlpcQ"
+    },
+    "body": {
+     "h": {
+      "v": 1,
+      "k": "puls",
+      "n": 1800000000212,
+      "at": 1800000000000
+     },
+     "at": 1800000000000,
+     "gata": true,
+     "r": [
+      [
+       "zi|2027-01-15",
+       1800000000202
+      ]
+     ]
+    }
+   },
+   {
+    "name": "puls cont",
+    "n": "cont",
+    "vid": "puls",
+    "predmet": "",
+    "card": {
+     "id": "l0VUBO_53QhDAjUyIjakNQ",
+     "t": "ys-le3w7",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "87KwrcTfP7s4h2sX",
+     "ct": "4IVt0c6gIbhm7jg8GJ5RxkVPOg9kTYq2cRsSKj7N5UnGc-aOX2dvTwORiPSN6GcEo5qBRYqKJKagsqKUBOzP6VA9dfuMB9R-oA5w2dLoEZBnAm0OoP4krOmg6f0pgbjvTSmdnfmO9spyaJ-IUHFbvpVtVmtyxA82Xe_dsjEPR1AmzrXZBcwaGxbqL9x-9WmnMITjpX2n-zQU9jRF9HhXYqwmUvM2MPLA1esPQARZe0_zLt8aSsLzJb7NzLmUdRqo-v4bOkzKNYGNgaYjDRYZBtwuZ4nARb2nOo5mrHrcAIabFNeO9QYSBtRCgqStIlYkHzz4rXjyDtqfAPNilz4wNAwylwLS-zMFO-OmQ6IZi8A_WBaKfPUHgNnUMg2FtKxcU_0qKOArL_eXqEJ7qR0ZpZO-lwRzwTmUUKefPU6MtAK7knogQAkQMVLzGKEFAtKrXhrUoeKwKLH74yjVTDndDVCT8W0hx4Kk6pL_fsLkbUmyW7UM8NXbuvQwJ5CC380bs9B0oUvgKpPGO8kzPoVORqcl2e3LFieUP8BHP5I51tDylYJ7LkMbfHIF1oyHkj_bKjJzOL1-P_1EsJmOa0YUMiqqsqhocNQwaJsAf2WtjbkuJ90BuqRAQoT4XJ86BrTeje6BapYSvzIFGfdNDd7-WOOktZm4bE9iNd9L30ThIxEnFrAtRNg5cctnRLAtAN9Q",
+     "fp": "9rrmZoCraqapJo2Wux-lGw"
+    },
+    "body": {
+     "h": {
+      "v": 1,
+      "k": "puls",
+      "n": 1800000000213,
+      "at": 1800000000000
+     },
+     "at": 1800000000000,
+     "gata": true,
+     "r": [
+      [
+       "cont|204",
+       1800000000208
+      ]
+     ]
+    }
+   },
+   {
+    "name": "puls bani",
+    "n": "bani",
+    "vid": "puls",
+    "predmet": "",
+    "card": {
+     "id": "TCDQcKIlkZr0U24k63Ac_w",
+     "t": "ZpwT4hgb",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "J6x1lYFCmqtg_3Zi",
+     "ct": "ARHGwvvtsCMEzGQUKfNLtuREQijlhqLZF-JUC2Ui6f3aoRsYlgo_KxU7Oj_3SwCBbEEfs8FqXepbuy3LmpqUs1OKE5mOjSfgRWMHYkyPf1yU-mC1vHW17fq0_k3-96aEq-NQwipfBDjX5nbp4nbKJQTr1dDadBTfE7iZid3g2A9-QLOwRBTf72mV_ytJMsUpChiGnpbLGgYC9ClVgajlTyHwdLkdsuYTKdcTkvV3A6tzwFfiiuTm-Si19azdOVKhV5EvSiQ7nVQp-U1mBCSvck7UbC3DSfhsG1DCyOGXC2wIkGe9KtEUB29lRRSCq5vW1WodTMol-f4yvOcLSr2YkFF6aVvubzh6QfQfEJEWVCYoAamLv1B3gjHmC2cOfhMXedDoR_uKBB6mXmS6HrCaSIWtocqanTvq6P-iNwJX__1f4lnqPtagGvKYkhfMSUvf78u0cgxVoXTOqoZKJomlf0AAN9qBtKLjBrISooveJ0ykgkv4V5VEBGzHEEUTyCLMh6oJGzFF3RjuzFMHtVY3mthiirUUTVyHLW4yoJU2fLFW-zkWRXeyB4ql8v8l8MTNJdrxsDn9TbHtVE5pbXhN9Wl-U3-R5ssJuy5giwhbBTUQilJPT6r8QMI00WhDE81LQqUJKchRwo8J7m9meY3F-UnqbTEX81rwvv9cBPDW8G6hhSzbcieRjGK8nPNYPfX6",
+     "fp": "3m-dS68Sh9Gq9xicfvASHQ"
+    },
+    "body": {
+     "h": {
+      "v": 1,
+      "k": "puls",
+      "n": 1800000000214,
+      "at": 1800000000000
+     },
+     "at": 1800000000000,
+     "gata": true,
+     "r": [
+      [
+       "bani|2027-01-15",
+       1800000000209
+      ]
+     ]
+    }
+   },
+   {
+    "name": "puls cereri",
+    "n": "cereri",
+    "vid": "puls",
+    "predmet": "",
+    "card": {
+     "id": "ZPtIykxSTN9RuEwcz1mJzA",
+     "t": "hyj0CJpS",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "yJnlIe8w2Sq43vMd",
+     "ct": "6gj8j4yQ9D3aH5H7nEKN4TptT02TmOuEOWOI2x_WXo5hF4vEq6bn6CDvrcCNHoYbLyNZHFpA6YMf7BOt9bT1WRW_Lcv38M6NSE5f8H0DdEESw-GDXQdRGZECfBKOnJlTECG3a987I9ZKyz_ouL_OSs0eqmKmpDg4-30aNx4LrVZkFv_R49DrxTvIWoGDrtEwB_fC9D9JDlPFf3tLNReVa9-AJy8M8ro0hsAiXrBquIbUNS-caiD_DAwIEA5UYJVA7QsrRD-1Hnmo5KyRletl6jhih7fAkcW3o-2dyg8ZbDhIHOpPuNfYVXONF_X-vzNJ4EuU0h2mJW-cbPOaTPjaC-IqmEyytBp90L5bQQbdXTHpWoOIr4OLTBncNGaPwivYfVJkbj5nY6l1_MCZGW8Bx-1QLMnR_nKi-CcDU1AXBaFchJuECA_yVxAkZCDbmqMANtfZxoesLEw5sPCFZlUebAGbXFwr5gO85Pq8uYMb3B6_UsgWo6SeIvDFDyIvccWmGqVfZqqJLCf_oijncLemBgETN1JaBshmsY-2mFqU7JIojxWqEMfeFahoORGxqcgZTadeG5SwfRGhRB_LXzPJZA-o_5h1vJm-noOZ6N5F5gJoMB-trwr110s0_SV6-GOqevU5pdrSMZ-8ea55ctm7Ls4zdtQZd3XCVqTQL3ACQ7dnAtZ5Lh69k3LQypKH6aZS",
+     "fp": "2XzPYjZgjuhRvq1ehvjeEg"
+    },
+    "body": {
+     "h": {
+      "v": 1,
+      "k": "puls",
+      "n": 1800000000215,
+      "at": 1800000000000
+     },
+     "at": 1800000000000,
+     "gata": true,
+     "r": [
+      [
+       "cereri|",
+       1800000000210
+      ]
+     ]
+    }
+   },
+   {
+    "name": "zi|2027-01-15, новое поколение",
+    "n": "zi:ana",
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "254yIijdquopcHPgDEdS4g",
+     "t": "GVEj4hJi",
+     "g": 1800000777,
+     "s": 1,
+     "iv": "m3OGCSn5e7g2UcK0",
+     "ct": "GTkcopSzdVs5Y_cx0BgZ2pwTFTx7QmqKWHsUeqLQNPo-3AIdrmAyzoFcQ72h4eYRVKtacnKF5jXUh5XyoW0snExfodQzpbLjMVE72M-wZ1oWnQh-Zlum71Fyhf-aKxof0V9ET3UWeKpTTcJGSn2LnMY5ktxr1znvNZ6pw5fUbQucJX0Al-To7K_sHz6kenJp-JkFhndXI3JFRcenmyDiORucWXH8rI_y5FfRfECwRFqxxspXGlVAMAFduFZJjmUG5pd7twxcQJMgW7BkWXoFFMbv2Ep8NynTYzpzhjDjFZExb5aGQluw0AhsCWyQjXzwWbjrI4eE3C0el2BFXKKU_xejExsxZ19sgAvdYviH-Z7Swe7urzomXqGSFBGCNfj9qJK-9FGA8KfffxrUm4m4CxDvRTlE94_Zx4IiZO7hzr4PRgGmUMmWm5fgOwKWj596jYXvB7CkQed31Y2omzcplpQam6ozkBBT64Yxu5GG_JizHw4t64X8uHH3SlqE-fRK9piU4CFj7-BZLWurYZglZ6iByDIg-sPAmp_KBW_13BLveeBSOSgVGc4AScWkX-WtnrVb1gl_x2Usg5tewt6weBg3GraqvZa4SGTTf-Cck9YepKVVqCwS1_JxaUNLpYxvJwViM3rIyB6ebRPRKKl0MARVg6tAPTVWsc0g1bDp8auOISfYptjtHke7Yw6x1P8O",
+     "fp": "rg7E9IsoHBNrW9fEhU4piQ"
+    },
+    "body": {
+     "h": {
+      "v": 1,
+      "k": "zi",
+      "n": 1800000000216,
+      "at": 1800000000000
+     },
+     "zi": "2027-01-15",
+     "med": "ana",
+     "viz": [
+      {
+       "id": 512,
+       "c": "77aa01fe",
+       "m": 600,
+       "d": 30,
+       "s": "consultatie",
+       "sn": "Consultație",
+       "st": "confirmed",
+       "cab": "1",
+       "nota": "Пациент просит перенести: болит зуб 36 после пломбы, просит позвонить вечером. Пациент просит перенести: болит зуб 36 после пломбы, просит позвонить вечером. Пациент просит перенести: болит зуб 36 после пломбы, просит позвонить вечером. Пациент просит перенести: болит зуб 36 после пломбы, просит поз",
+       "p": {
+        "id": 204,
+        "c": "9f3a11c0",
+        "n": "Proba Unu",
+        "t": "+37360000001",
+        "dn": "1990-05-02",
+        "al": [
+         {
+          "ton": "red",
+          "text": "Alergie la penicilină"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "refuz": [
+   {
+    "name": "ключ другой клиники",
+    "code": "open",
+    "clinic": "c_ffffffffffff",
+    "n": "zi:ana",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "G5hx04aLMPeJQ5P_",
+     "ct": "BhrrX4DzFGEGP_nFv40DDFuaGF2mMoXaQH6FY3soM_GZRGDQM2iLtyfEewDNmSpjQs1hebvFZ2OKjeZslLu8FPV7n0R35jdegjnjz3kXG3daYt6skF50wMs370E40m6WewbrSgVqnRgxdR26HQsIlc2HGpBN-OIYHMNUJVS4hJMNQlDNN-lSqTZ7dLcsfQju7qT4e0WtPdYvH5vZffAvodyR2Y4tyme5PrNcHEwLDjapeimSEurCSejbE7rqfgHKoLCwIrQAjvnEniOoT_XP37FiqpQ7SIsCOGHtN3LcrtWdzrXZm3kAQYvbpsCA6e-sSq5UWY75acUFSydYLTtXava-qs1ZOxPfB_dZ8ZRggBawzfyFk7KbYSkcd8kkQiVRN_VF2cPfhwoITTvvAr801mbVzCT6ek93kM0eQlE-kgTSlN8x3uiNcn5KbnsE_q0JWCR2JFXWVPbCGDDA7Ekh_RZL87N8KZAw31T4xsp3aGRTLUv8Gx2gJm7H8wZLKYv2gALyMS0AwwkP6_aB_YLkiurRlDjT1BmnX_gPzSDZzHXl72S-YOeiD_UOQWTXIPY4T4ThKF2w0V_t5okEZaJEPEPvqo12cxIEqMcVmv04fIzqNHo3LiVqfbhKFGiTebvYyb68Bw5mYLcw6tEOvOTVstgQRl8YER5HoN_eluk3CvLNG31ZtgMZdC53j740gUjq",
+     "fp": "rg7E9IsoHBNrW9fEhU4piQ"
+    }
+   },
+   {
+    "name": "карточка другого дня вместо спрошенного",
+    "code": "id",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "zi:ana",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-16",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "G5hx04aLMPeJQ5P_",
+     "ct": "BhrrX4DzFGEGP_nFv40DDFuaGF2mMoXaQH6FY3soM_GZRGDQM2iLtyfEewDNmSpjQs1hebvFZ2OKjeZslLu8FPV7n0R35jdegjnjz3kXG3daYt6skF50wMs370E40m6WewbrSgVqnRgxdR26HQsIlc2HGpBN-OIYHMNUJVS4hJMNQlDNN-lSqTZ7dLcsfQju7qT4e0WtPdYvH5vZffAvodyR2Y4tyme5PrNcHEwLDjapeimSEurCSejbE7rqfgHKoLCwIrQAjvnEniOoT_XP37FiqpQ7SIsCOGHtN3LcrtWdzrXZm3kAQYvbpsCA6e-sSq5UWY75acUFSydYLTtXava-qs1ZOxPfB_dZ8ZRggBawzfyFk7KbYSkcd8kkQiVRN_VF2cPfhwoITTvvAr801mbVzCT6ek93kM0eQlE-kgTSlN8x3uiNcn5KbnsE_q0JWCR2JFXWVPbCGDDA7Ekh_RZL87N8KZAw31T4xsp3aGRTLUv8Gx2gJm7H8wZLKYv2gALyMS0AwwkP6_aB_YLkiurRlDjT1BmnX_gPzSDZzHXl72S-YOeiD_UOQWTXIPY4T4ThKF2w0V_t5okEZaJEPEPvqo12cxIEqMcVmv04fIzqNHo3LiVqfbhKFGiTebvYyb68Bw5mYLcw6tEOvOTVstgQRl8YER5HoN_eluk3CvLNG31ZtgMZdC53j740gUjq",
+     "fp": "rg7E9IsoHBNrW9fEhU4piQ"
+    }
+   },
+   {
+    "name": "чужая карточка под спрошенным номером",
+    "code": "open",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "zi:ana",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-16",
+    "card": {
+     "id": "6-pyruf-K6CmIaWgZoaVzQ",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "G5hx04aLMPeJQ5P_",
+     "ct": "BhrrX4DzFGEGP_nFv40DDFuaGF2mMoXaQH6FY3soM_GZRGDQM2iLtyfEewDNmSpjQs1hebvFZ2OKjeZslLu8FPV7n0R35jdegjnjz3kXG3daYt6skF50wMs370E40m6WewbrSgVqnRgxdR26HQsIlc2HGpBN-OIYHMNUJVS4hJMNQlDNN-lSqTZ7dLcsfQju7qT4e0WtPdYvH5vZffAvodyR2Y4tyme5PrNcHEwLDjapeimSEurCSejbE7rqfgHKoLCwIrQAjvnEniOoT_XP37FiqpQ7SIsCOGHtN3LcrtWdzrXZm3kAQYvbpsCA6e-sSq5UWY75acUFSydYLTtXava-qs1ZOxPfB_dZ8ZRggBawzfyFk7KbYSkcd8kkQiVRN_VF2cPfhwoITTvvAr801mbVzCT6ek93kM0eQlE-kgTSlN8x3uiNcn5KbnsE_q0JWCR2JFXWVPbCGDDA7Ekh_RZL87N8KZAw31T4xsp3aGRTLUv8Gx2gJm7H8wZLKYv2gALyMS0AwwkP6_aB_YLkiurRlDjT1BmnX_gPzSDZzHXl72S-YOeiD_UOQWTXIPY4T4ThKF2w0V_t5okEZaJEPEPvqo12cxIEqMcVmv04fIzqNHo3LiVqfbhKFGiTebvYyb68Bw5mYLcw6tEOvOTVstgQRl8YER5HoN_eluk3CvLNG31ZtgMZdC53j740gUjq",
+     "fp": "rg7E9IsoHBNrW9fEhU4piQ"
+    }
+   },
+   {
+    "name": "вид подменён: день вместо фиши",
+    "code": "id",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "zi:ana",
+    "g": 1800000000,
+    "vid": "fisa",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "G5hx04aLMPeJQ5P_",
+     "ct": "BhrrX4DzFGEGP_nFv40DDFuaGF2mMoXaQH6FY3soM_GZRGDQM2iLtyfEewDNmSpjQs1hebvFZ2OKjeZslLu8FPV7n0R35jdegjnjz3kXG3daYt6skF50wMs370E40m6WewbrSgVqnRgxdR26HQsIlc2HGpBN-OIYHMNUJVS4hJMNQlDNN-lSqTZ7dLcsfQju7qT4e0WtPdYvH5vZffAvodyR2Y4tyme5PrNcHEwLDjapeimSEurCSejbE7rqfgHKoLCwIrQAjvnEniOoT_XP37FiqpQ7SIsCOGHtN3LcrtWdzrXZm3kAQYvbpsCA6e-sSq5UWY75acUFSydYLTtXava-qs1ZOxPfB_dZ8ZRggBawzfyFk7KbYSkcd8kkQiVRN_VF2cPfhwoITTvvAr801mbVzCT6ek93kM0eQlE-kgTSlN8x3uiNcn5KbnsE_q0JWCR2JFXWVPbCGDDA7Ekh_RZL87N8KZAw31T4xsp3aGRTLUv8Gx2gJm7H8wZLKYv2gALyMS0AwwkP6_aB_YLkiurRlDjT1BmnX_gPzSDZzHXl72S-YOeiD_UOQWTXIPY4T4ThKF2w0V_t5okEZaJEPEPvqo12cxIEqMcVmv04fIzqNHo3LiVqfbhKFGiTebvYyb68Bw5mYLcw6tEOvOTVstgQRl8YER5HoN_eluk3CvLNG31ZtgMZdC53j740gUjq",
+     "fp": "rg7E9IsoHBNrW9fEhU4piQ"
+    }
+   },
+   {
+    "name": "другое поколение в поле g",
+    "code": "cheie",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "zi:ana",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000777,
+     "s": 1,
+     "iv": "G5hx04aLMPeJQ5P_",
+     "ct": "BhrrX4DzFGEGP_nFv40DDFuaGF2mMoXaQH6FY3soM_GZRGDQM2iLtyfEewDNmSpjQs1hebvFZ2OKjeZslLu8FPV7n0R35jdegjnjz3kXG3daYt6skF50wMs370E40m6WewbrSgVqnRgxdR26HQsIlc2HGpBN-OIYHMNUJVS4hJMNQlDNN-lSqTZ7dLcsfQju7qT4e0WtPdYvH5vZffAvodyR2Y4tyme5PrNcHEwLDjapeimSEurCSejbE7rqfgHKoLCwIrQAjvnEniOoT_XP37FiqpQ7SIsCOGHtN3LcrtWdzrXZm3kAQYvbpsCA6e-sSq5UWY75acUFSydYLTtXava-qs1ZOxPfB_dZ8ZRggBawzfyFk7KbYSkcd8kkQiVRN_VF2cPfhwoITTvvAr801mbVzCT6ek93kM0eQlE-kgTSlN8x3uiNcn5KbnsE_q0JWCR2JFXWVPbCGDDA7Ekh_RZL87N8KZAw31T4xsp3aGRTLUv8Gx2gJm7H8wZLKYv2gALyMS0AwwkP6_aB_YLkiurRlDjT1BmnX_gPzSDZzHXl72S-YOeiD_UOQWTXIPY4T4ThKF2w0V_t5okEZaJEPEPvqo12cxIEqMcVmv04fIzqNHo3LiVqfbhKFGiTebvYyb68Bw5mYLcw6tEOvOTVstgQRl8YER5HoN_eluk3CvLNG31ZtgMZdC53j740gUjq",
+     "fp": "rg7E9IsoHBNrW9fEhU4piQ"
+    }
+   },
+   {
+    "name": "другое поколение ключа",
+    "code": "cheie",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "zi:ana",
+    "g": 1800000777,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "G5hx04aLMPeJQ5P_",
+     "ct": "BhrrX4DzFGEGP_nFv40DDFuaGF2mMoXaQH6FY3soM_GZRGDQM2iLtyfEewDNmSpjQs1hebvFZ2OKjeZslLu8FPV7n0R35jdegjnjz3kXG3daYt6skF50wMs370E40m6WewbrSgVqnRgxdR26HQsIlc2HGpBN-OIYHMNUJVS4hJMNQlDNN-lSqTZ7dLcsfQju7qT4e0WtPdYvH5vZffAvodyR2Y4tyme5PrNcHEwLDjapeimSEurCSejbE7rqfgHKoLCwIrQAjvnEniOoT_XP37FiqpQ7SIsCOGHtN3LcrtWdzrXZm3kAQYvbpsCA6e-sSq5UWY75acUFSydYLTtXava-qs1ZOxPfB_dZ8ZRggBawzfyFk7KbYSkcd8kkQiVRN_VF2cPfhwoITTvvAr801mbVzCT6ek93kM0eQlE-kgTSlN8x3uiNcn5KbnsE_q0JWCR2JFXWVPbCGDDA7Ekh_RZL87N8KZAw31T4xsp3aGRTLUv8Gx2gJm7H8wZLKYv2gALyMS0AwwkP6_aB_YLkiurRlDjT1BmnX_gPzSDZzHXl72S-YOeiD_UOQWTXIPY4T4ThKF2w0V_t5okEZaJEPEPvqo12cxIEqMcVmv04fIzqNHo3LiVqfbhKFGiTebvYyb68Bw5mYLcw6tEOvOTVstgQRl8YER5HoN_eluk3CvLNG31ZtgMZdC53j740gUjq",
+     "fp": "rg7E9IsoHBNrW9fEhU4piQ"
+    }
+   },
+   {
+    "name": "ключ другого врача",
+    "code": "cheie",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "zi:ion",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "G5hx04aLMPeJQ5P_",
+     "ct": "BhrrX4DzFGEGP_nFv40DDFuaGF2mMoXaQH6FY3soM_GZRGDQM2iLtyfEewDNmSpjQs1hebvFZ2OKjeZslLu8FPV7n0R35jdegjnjz3kXG3daYt6skF50wMs370E40m6WewbrSgVqnRgxdR26HQsIlc2HGpBN-OIYHMNUJVS4hJMNQlDNN-lSqTZ7dLcsfQju7qT4e0WtPdYvH5vZffAvodyR2Y4tyme5PrNcHEwLDjapeimSEurCSejbE7rqfgHKoLCwIrQAjvnEniOoT_XP37FiqpQ7SIsCOGHtN3LcrtWdzrXZm3kAQYvbpsCA6e-sSq5UWY75acUFSydYLTtXava-qs1ZOxPfB_dZ8ZRggBawzfyFk7KbYSkcd8kkQiVRN_VF2cPfhwoITTvvAr801mbVzCT6ek93kM0eQlE-kgTSlN8x3uiNcn5KbnsE_q0JWCR2JFXWVPbCGDDA7Ekh_RZL87N8KZAw31T4xsp3aGRTLUv8Gx2gJm7H8wZLKYv2gALyMS0AwwkP6_aB_YLkiurRlDjT1BmnX_gPzSDZzHXl72S-YOeiD_UOQWTXIPY4T4ThKF2w0V_t5okEZaJEPEPvqo12cxIEqMcVmv04fIzqNHo3LiVqfbhKFGiTebvYyb68Bw5mYLcw6tEOvOTVstgQRl8YER5HoN_eluk3CvLNG31ZtgMZdC53j740gUjq",
+     "fp": "rg7E9IsoHBNrW9fEhU4piQ"
+    }
+   },
+   {
+    "name": "ключ картотеки вместо ключа дня",
+    "code": "cheie",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "fise",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "G5hx04aLMPeJQ5P_",
+     "ct": "BhrrX4DzFGEGP_nFv40DDFuaGF2mMoXaQH6FY3soM_GZRGDQM2iLtyfEewDNmSpjQs1hebvFZ2OKjeZslLu8FPV7n0R35jdegjnjz3kXG3daYt6skF50wMs370E40m6WewbrSgVqnRgxdR26HQsIlc2HGpBN-OIYHMNUJVS4hJMNQlDNN-lSqTZ7dLcsfQju7qT4e0WtPdYvH5vZffAvodyR2Y4tyme5PrNcHEwLDjapeimSEurCSejbE7rqfgHKoLCwIrQAjvnEniOoT_XP37FiqpQ7SIsCOGHtN3LcrtWdzrXZm3kAQYvbpsCA6e-sSq5UWY75acUFSydYLTtXava-qs1ZOxPfB_dZ8ZRggBawzfyFk7KbYSkcd8kkQiVRN_VF2cPfhwoITTvvAr801mbVzCT6ek93kM0eQlE-kgTSlN8x3uiNcn5KbnsE_q0JWCR2JFXWVPbCGDDA7Ekh_RZL87N8KZAw31T4xsp3aGRTLUv8Gx2gJm7H8wZLKYv2gALyMS0AwwkP6_aB_YLkiurRlDjT1BmnX_gPzSDZzHXl72S-YOeiD_UOQWTXIPY4T4ThKF2w0V_t5okEZaJEPEPvqo12cxIEqMcVmv04fIzqNHo3LiVqfbhKFGiTebvYyb68Bw5mYLcw6tEOvOTVstgQRl8YER5HoN_eluk3CvLNG31ZtgMZdC53j740gUjq",
+     "fp": "rg7E9IsoHBNrW9fEhU4piQ"
+    }
+   },
+   {
+    "name": "ключ картотеки: метка переписана на свою",
+    "code": "id",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "fise",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "cKQjQ-CV",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "G5hx04aLMPeJQ5P_",
+     "ct": "BhrrX4DzFGEGP_nFv40DDFuaGF2mMoXaQH6FY3soM_GZRGDQM2iLtyfEewDNmSpjQs1hebvFZ2OKjeZslLu8FPV7n0R35jdegjnjz3kXG3daYt6skF50wMs370E40m6WewbrSgVqnRgxdR26HQsIlc2HGpBN-OIYHMNUJVS4hJMNQlDNN-lSqTZ7dLcsfQju7qT4e0WtPdYvH5vZffAvodyR2Y4tyme5PrNcHEwLDjapeimSEurCSejbE7rqfgHKoLCwIrQAjvnEniOoT_XP37FiqpQ7SIsCOGHtN3LcrtWdzrXZm3kAQYvbpsCA6e-sSq5UWY75acUFSydYLTtXava-qs1ZOxPfB_dZ8ZRggBawzfyFk7KbYSkcd8kkQiVRN_VF2cPfhwoITTvvAr801mbVzCT6ek93kM0eQlE-kgTSlN8x3uiNcn5KbnsE_q0JWCR2JFXWVPbCGDDA7Ekh_RZL87N8KZAw31T4xsp3aGRTLUv8Gx2gJm7H8wZLKYv2gALyMS0AwwkP6_aB_YLkiurRlDjT1BmnX_gPzSDZzHXl72S-YOeiD_UOQWTXIPY4T4ThKF2w0V_t5okEZaJEPEPvqo12cxIEqMcVmv04fIzqNHo3LiVqfbhKFGiTebvYyb68Bw5mYLcw6tEOvOTVstgQRl8YER5HoN_eluk3CvLNG31ZtgMZdC53j740gUjq",
+     "fp": "rg7E9IsoHBNrW9fEhU4piQ"
+    }
+   },
+   {
+    "name": "ключ картотеки не открывает деньги",
+    "code": "cheie",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "fise",
+    "g": 1800000000,
+    "vid": "cont",
+    "predmet": "204",
+    "card": {
+     "id": "7XLtdSbvb9_ErGfrUg8A4g",
+     "t": "ys-le3w7",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "NgGOKSUyfM7Bu4w9",
+     "ct": "mCRg3--hQsUWYNbAL9Bmg-HUM1Zy3ciuMfml1wxz4TTd8ITojf6EAdFXpyQ8A4Xv7ZCTQoNCU7e5CZC7wNvzsf9iZZC-HEkjHFuJmKBOE8bzxbUybqNEFPaSFOCVQFN84cTI8fPhW-UpgleTO3VFJWrdRt0B_hfwCPDztOewMLDoP-YobMurEJ2fe1mcwi_U9c0Em-AcuTYZn8NoaMXW8YeGeffUN4is1AA_Is_2zjsainkRWRIGkrax_LbE1LBd1ooMjFFrLJMSIHfYFkitQD4EahT-s8qiemp_DTHBvJJR3OTxS_Ul5dl0kL0iXhcp5b3ubDDY9uFLSg70W5bPcIXFvO2YqAnzETO2E6CClOy0asTnSi991ckptgllqklAx-NmtVe71klDsK9GaalJarQrAsqDVtcVjRCmQoBggqWDwOghr-KvEeOuCxyc4Dd1ID4q2ohx4lP_vli8ygmJEPvx_jfQpjSWImlLGdMJxuWW747GhhLaeYWEPg9Vmb7Wqgkg4K084cGjumX7C636G-ZfIDJrsA5HxI4nPkw6VqlhiyaRKZa6UYfySk7-WGHR4DN7dnYIZ1xehiXLcCL7VxHsSm4jNAYdmmp8tYdfB53kx5Igve6wSJr4B6tzSqU_wxHV8xpwmi23r5r6398JfNSMPqDjPIKgv30wzaIcctzyXpPLxBeWAKj2JHleUg-5",
+     "fp": "phCiQoPLhQm3NUBW_5nW0w"
+    }
+   },
+   {
+    "name": "ключ картотеки не открывает кассу",
+    "code": "cheie",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "fise",
+    "g": 1800000000,
+    "vid": "bani",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "de9dfXYJirtpYdxAtGBlvg",
+     "t": "ZpwT4hgb",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "vCQyoQ4SFBLGkRSb",
+     "ct": "wimjz44Cr6wqsbxhi_ehRFMQn0L-RfL0PiRnD2BcchKOUSWhd9i_HmE_V3g-n4pMyP4AYSx6BxJKU4lyrJbJcqJXDeXu7-RLadxB5Fpd-9SRp2_v32pObHQVxOWtvxO1hlUgRsGh9R8dnuMGEsSg3xI9TFNYgpUZIEJbIussq2Ve-fjD-4SZ0qQWfckKGgXghgKXNB9MCtmpQW7qn5ljN_X91yAV_sna1J_G9auirFG4b8TI9NqKU6vmgpLkVVV5ml6qgsJ5GKSRZefbp_Jp-Tv7atsx-Zaox2cah1QQkVaX03p3dk3omUyh8q-EwoWIY5eenR0dTDCBuj51I3SWxvWf6v3XtLzpwCR5OP06SFSyJECkOn86sAXskDrObphn59ASI_0NQdGDLfIAijvrFA7i9qpUokQI2cNFvtHdw4e2JVf-do0MmLHed0mRm8AGpVfXO4IjLn7JFDvudRjZ_k7EmqAs4RPXgD1ju5P5DHYbNhY8ALfAXhMKl4bTklJl3dewwI3L6l7xX3VEDXtmjcrqBHpth4RMtaLnErCEI7hoPYyUMDBrV1EhIl2JM56vcYlTOQ3EkdqOolcnko4E6mEYBs3XabZSBsD9_NlLDEXhtLj8zp8JkNClJv3ntuPdwKLwVnOrn_AV13fuYOrsvQkNrICQoIvLurcsHD1EjG0jLFKaDdhP057f4TFfjYYm",
+     "fp": "FykrK4owqcsc98oNFiDtlw"
+    }
+   },
+   {
+    "name": "набор шифров, которого нет",
+    "code": "s",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "zi:ana",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 2,
+     "iv": "G5hx04aLMPeJQ5P_",
+     "ct": "BhrrX4DzFGEGP_nFv40DDFuaGF2mMoXaQH6FY3soM_GZRGDQM2iLtyfEewDNmSpjQs1hebvFZ2OKjeZslLu8FPV7n0R35jdegjnjz3kXG3daYt6skF50wMs370E40m6WewbrSgVqnRgxdR26HQsIlc2HGpBN-OIYHMNUJVS4hJMNQlDNN-lSqTZ7dLcsfQju7qT4e0WtPdYvH5vZffAvodyR2Y4tyme5PrNcHEwLDjapeimSEurCSejbE7rqfgHKoLCwIrQAjvnEniOoT_XP37FiqpQ7SIsCOGHtN3LcrtWdzrXZm3kAQYvbpsCA6e-sSq5UWY75acUFSydYLTtXava-qs1ZOxPfB_dZ8ZRggBawzfyFk7KbYSkcd8kkQiVRN_VF2cPfhwoITTvvAr801mbVzCT6ek93kM0eQlE-kgTSlN8x3uiNcn5KbnsE_q0JWCR2JFXWVPbCGDDA7Ekh_RZL87N8KZAw31T4xsp3aGRTLUv8Gx2gJm7H8wZLKYv2gALyMS0AwwkP6_aB_YLkiurRlDjT1BmnX_gPzSDZzHXl72S-YOeiD_UOQWTXIPY4T4ThKF2w0V_t5okEZaJEPEPvqo12cxIEqMcVmv04fIzqNHo3LiVqfbhKFGiTebvYyb68Bw5mYLcw6tEOvOTVstgQRl8YER5HoN_eluk3CvLNG31ZtgMZdC53j740gUjq",
+     "fp": "rg7E9IsoHBNrW9fEhU4piQ"
+    }
+   },
+   {
+    "name": "лишний байт",
+    "code": "open",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "zi:ana",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "G5hx04aLMPeJQ5P_",
+     "ct": "BhrrX4DzFGEGP_nFv40DDFuaGF2mMoXaQH6FY3soM_GZRGDQM2iLtyfEewDNmSpjQs1hebvFZ2OKjeZslLu8FPV7n0R35jdegjnjz3kXG3daYt6skF50wMs370E40m6WewbrSgVqnRgxdR26HQsIlc2HGpBN-OIYHMNUJVS4hJMNQlDNN-lSqTZ7dLcsfQju7qT4e0WtPdYvH5vZffAvodyR2Y4tyme5PrNcHEwLDjapeimSEurCSejbE7rqfgHKoLCwIrQAjvnEniOoT_XP37FiqpQ7SIsCOGHtN3LcrtWdzrXZm3kAQYvbpsCA6e-sSq5UWY75acUFSydYLTtXava-qs1ZOxPfB_dZ8ZRggBawzfyFk7KbYSkcd8kkQiVRN_VF2cPfhwoITTvvAr801mbVzCT6ek93kM0eQlE-kgTSlN8x3uiNcn5KbnsE_q0JWCR2JFXWVPbCGDDA7Ekh_RZL87N8KZAw31T4xsp3aGRTLUv8Gx2gJm7H8wZLKYv2gALyMS0AwwkP6_aB_YLkiurRlDjT1BmnX_gPzSDZzHXl72S-YOeiD_UOQWTXIPY4T4ThKF2w0V_t5okEZaJEPEPvqo12cxIEqMcVmv04fIzqNHo3LiVqfbhKFGiTebvYyb68Bw5mYLcw6tEOvOTVstgQRl8YER5HoN_eluk3CvLNG31ZtgMZdC53j740gUjqAA",
+     "fp": "rg7E9IsoHBNrW9fEhU4piQ"
+    }
+   },
+   {
+    "name": "байт тронут",
+    "code": "open",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "zi:ana",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "G5hx04aLMPeJQ5P_",
+     "ct": "BxrrX4DzFGEGP_nFv40DDFuaGF2mMoXaQH6FY3soM_GZRGDQM2iLtyfEewDNmSpjQs1hebvFZ2OKjeZslLu8FPV7n0R35jdegjnjz3kXG3daYt6skF50wMs370E40m6WewbrSgVqnRgxdR26HQsIlc2HGpBN-OIYHMNUJVS4hJMNQlDNN-lSqTZ7dLcsfQju7qT4e0WtPdYvH5vZffAvodyR2Y4tyme5PrNcHEwLDjapeimSEurCSejbE7rqfgHKoLCwIrQAjvnEniOoT_XP37FiqpQ7SIsCOGHtN3LcrtWdzrXZm3kAQYvbpsCA6e-sSq5UWY75acUFSydYLTtXava-qs1ZOxPfB_dZ8ZRggBawzfyFk7KbYSkcd8kkQiVRN_VF2cPfhwoITTvvAr801mbVzCT6ek93kM0eQlE-kgTSlN8x3uiNcn5KbnsE_q0JWCR2JFXWVPbCGDDA7Ekh_RZL87N8KZAw31T4xsp3aGRTLUv8Gx2gJm7H8wZLKYv2gALyMS0AwwkP6_aB_YLkiurRlDjT1BmnX_gPzSDZzHXl72S-YOeiD_UOQWTXIPY4T4ThKF2w0V_t5okEZaJEPEPvqo12cxIEqMcVmv04fIzqNHo3LiVqfbhKFGiTebvYyb68Bw5mYLcw6tEOvOTVstgQRl8YER5HoN_eluk3CvLNG31ZtgMZdC53j740gUjq",
+     "fp": "rg7E9IsoHBNrW9fEhU4piQ"
+    }
+   },
+   {
+    "name": "nonce тронут",
+    "code": "open",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "zi:ana",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "Gphx04aLMPeJQ5P_",
+     "ct": "BhrrX4DzFGEGP_nFv40DDFuaGF2mMoXaQH6FY3soM_GZRGDQM2iLtyfEewDNmSpjQs1hebvFZ2OKjeZslLu8FPV7n0R35jdegjnjz3kXG3daYt6skF50wMs370E40m6WewbrSgVqnRgxdR26HQsIlc2HGpBN-OIYHMNUJVS4hJMNQlDNN-lSqTZ7dLcsfQju7qT4e0WtPdYvH5vZffAvodyR2Y4tyme5PrNcHEwLDjapeimSEurCSejbE7rqfgHKoLCwIrQAjvnEniOoT_XP37FiqpQ7SIsCOGHtN3LcrtWdzrXZm3kAQYvbpsCA6e-sSq5UWY75acUFSydYLTtXava-qs1ZOxPfB_dZ8ZRggBawzfyFk7KbYSkcd8kkQiVRN_VF2cPfhwoITTvvAr801mbVzCT6ek93kM0eQlE-kgTSlN8x3uiNcn5KbnsE_q0JWCR2JFXWVPbCGDDA7Ekh_RZL87N8KZAw31T4xsp3aGRTLUv8Gx2gJm7H8wZLKYv2gALyMS0AwwkP6_aB_YLkiurRlDjT1BmnX_gPzSDZzHXl72S-YOeiD_UOQWTXIPY4T4ThKF2w0V_t5okEZaJEPEPvqo12cxIEqMcVmv04fIzqNHo3LiVqfbhKFGiTebvYyb68Bw5mYLcw6tEOvOTVstgQRl8YER5HoN_eluk3CvLNG31ZtgMZdC53j740gUjq",
+     "fp": "rg7E9IsoHBNrW9fEhU4piQ"
+    }
+   },
+   {
+    "name": "nonce короче 12 байт",
+    "code": "format",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "zi:ana",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "AAAAAAAAAAAAAAA",
+     "ct": "BhrrX4DzFGEGP_nFv40DDFuaGF2mMoXaQH6FY3soM_GZRGDQM2iLtyfEewDNmSpjQs1hebvFZ2OKjeZslLu8FPV7n0R35jdegjnjz3kXG3daYt6skF50wMs370E40m6WewbrSgVqnRgxdR26HQsIlc2HGpBN-OIYHMNUJVS4hJMNQlDNN-lSqTZ7dLcsfQju7qT4e0WtPdYvH5vZffAvodyR2Y4tyme5PrNcHEwLDjapeimSEurCSejbE7rqfgHKoLCwIrQAjvnEniOoT_XP37FiqpQ7SIsCOGHtN3LcrtWdzrXZm3kAQYvbpsCA6e-sSq5UWY75acUFSydYLTtXava-qs1ZOxPfB_dZ8ZRggBawzfyFk7KbYSkcd8kkQiVRN_VF2cPfhwoITTvvAr801mbVzCT6ek93kM0eQlE-kgTSlN8x3uiNcn5KbnsE_q0JWCR2JFXWVPbCGDDA7Ekh_RZL87N8KZAw31T4xsp3aGRTLUv8Gx2gJm7H8wZLKYv2gALyMS0AwwkP6_aB_YLkiurRlDjT1BmnX_gPzSDZzHXl72S-YOeiD_UOQWTXIPY4T4ThKF2w0V_t5okEZaJEPEPvqo12cxIEqMcVmv04fIzqNHo3LiVqfbhKFGiTebvYyb68Bw5mYLcw6tEOvOTVstgQRl8YER5HoN_eluk3CvLNG31ZtgMZdC53j740gUjq",
+     "fp": "rg7E9IsoHBNrW9fEhU4piQ"
+    }
+   },
+   {
+    "name": "шифровка со знаком =",
+    "code": "format",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "zi:ana",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "G5hx04aLMPeJQ5P_",
+     "ct": "BhrrX4DzFGEGP_nFv40DDFuaGF2mMoXaQH6FY3soM_GZRGDQM2iLtyfEewDNmSpjQs1hebvFZ2OKjeZslLu8FPV7n0R35jdegjnjz3kXG3daYt6skF50wMs370E40m6WewbrSgVqnRgxdR26HQsIlc2HGpBN-OIYHMNUJVS4hJMNQlDNN-lSqTZ7dLcsfQju7qT4e0WtPdYvH5vZffAvodyR2Y4tyme5PrNcHEwLDjapeimSEurCSejbE7rqfgHKoLCwIrQAjvnEniOoT_XP37FiqpQ7SIsCOGHtN3LcrtWdzrXZm3kAQYvbpsCA6e-sSq5UWY75acUFSydYLTtXava-qs1ZOxPfB_dZ8ZRggBawzfyFk7KbYSkcd8kkQiVRN_VF2cPfhwoITTvvAr801mbVzCT6ek93kM0eQlE-kgTSlN8x3uiNcn5KbnsE_q0JWCR2JFXWVPbCGDDA7Ekh_RZL87N8KZAw31T4xsp3aGRTLUv8Gx2gJm7H8wZLKYv2gALyMS0AwwkP6_aB_YLkiurRlDjT1BmnX_gPzSDZzHXl72S-YOeiD_UOQWTXIPY4T4ThKF2w0V_t5okEZaJEPEPvqo12cxIEqMcVmv04fIzqNHo3LiVqfbhKFGiTebvYyb68Bw5mYLcw6tEOvOTVstgQRl8YER5HoN_eluk3CvLNG31ZtgMZdC53j740gUjq=",
+     "fp": "rg7E9IsoHBNrW9fEhU4piQ"
+    }
+   },
+   {
+    "name": "короче метки",
+    "code": "open",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "zi:ana",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "G5hx04aLMPeJQ5P_",
+     "ct": "AAAAAAA",
+     "fp": "rg7E9IsoHBNrW9fEhU4piQ"
+    }
+   },
+   {
+    "name": "без длины впереди: zlib и нули",
+    "code": "size",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "zi:ana",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "PFx5hdOzMF-WnjxJ",
+     "ct": "crq7nkNEinbvTkj0yvhxuGliOXWV80b-ddfnjsa7io1KZNFQ_TsC9JBD9CMZS96QGNnz4Xg2K6YYTjXJOshxSfRFmf5xYoVJ_POZ3Wh5jzH3-G9N95jr9v3NQtqslKKw2oT_NzG79gh1-pJ1myTC9sb97WsQAmjpleLBOMoNEseJ5J09Vg2FRwQcDxyq46yLF5Gs4U_3TUkP_rUG7FBLHwepwAu2BEdrwhHJNaS7IzvSLs2zndcLvSOYx3vmVYWeFqRZGnRK95ywK0K36JTCOV1kZJ-m1hNxd1t7k3g1T3huoZBgoAWDlSl0jyrdRlPNzkdzRRE60_f39K4GOCv5VZu3kcP9YZ5bwUrk_K2B_QXsprne_kv_lh4JMFD5oJPSCMflpBLL6QGXOb-dIK4c8PTjACexxKXsbXZMSvlhZLT9DMkRw2t8xrlhaEnZseTMtPtbpVVwfq4qJgf7Nb1jCRfm1V1yneJAft4qjwaVuvQDfz4XdZGn0FkgjXoaaXQvvKm_251vAtQpsUxQR8jPji6pwjm4ztzqAFvwR0uzQJjvw7Zo2MdfI_Me_t3EetXbtXakteizYA46wR3V_iaXWRYum60e6x3EfCazP9hbdp2tbwUpf6HrXw3XGmSjf0WxGpXyT318MHDfVAig4GdRfrr1srdwIpJL6R1zqlw9lyny8kDniAG7Qw_YurrUqGgV",
+     "fp": "AAAAAAAAAAAAAAAAAAAAAA"
+    }
+   },
+   {
+    "name": "длина больше содержимого",
+    "code": "size",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "zi:ana",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "CVNx6PThGmRFcFko",
+     "ct": "eBbw5EI2s8RwCswMDX4FJPDF_gESC8n6vykneMcbDcaugV_3RtiygUL_lk8Kf_KXC3zKm83hm6XAjxVXskRl0yRhKChABOK0J551QyD2lC5nHORsh1c6NX8zJE3LiWImrEmJ-VdDtRyhr4VD6N7l3WqcU5YQEZguUuI6ZrKODs-kiIBY3KCIxokGSuEPN4C0-sCNKN4KqASbdiGGn5M04cmyrlViJ5tOSi5aFArUVPV_0lkhu6ud20BkxXbAU_-jEyk3rMvJEBD54ugNh-tRxLlaxcKIl5UBgNIgw4wZKE7lR7VEPNvY4F09HC-o8CWRkBUQUHdyMdVTSPjnJ9BobVnlAr2MRYAd5fQnFqkJnKz26sS9qBxVehgSez3HqieI6JXEGc2aHz9OMXi4ZgyPalAB5eaRyLyUMDwso_MHHaED8u078YqGD_ZuyiiOv6gjgVnlGVQ2ypVS4hGDqWTZ849GpqmBkk7LDhNqvRRN0ZHGrFR0Dp_o6QVKzBZE7s88rUNInxKgsKLEEDs0pXWYRliqfwci0KIQBNtpr8O8ftXvE4E1aRas7UlDwjnUvcc9YYtUIwn26UrhTuHsuHBj82n35tpOKp5_bYYE4mzwptD3MerwP4SHVmJChbgMw9fflVwIZxnTbv-Pu0mC521lu1Kcxvog3mVh6dYmgj4Qlw4pAKuXCYcROTiqkqtV3AV3",
+     "fp": "AAAAAAAAAAAAAAAAAAAAAA"
+    }
+   },
+   {
+    "name": "длина на байт меньше: сжатое обрезано",
+    "code": "zip",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "zi:ana",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "we5a1QBWZ3QK0HXG",
+     "ct": "l4-whfP0uoruE_EEFnc-hCl0YhWtFxxuiA6GJfhZZOrZ0BYgU_VYuCm9fDOH4xdk22YKrh6dF6igNBfFmSC7p5sCC0vAwOuzb-WAmZopObEVG1ApOQHTtO8KeP_-BWBSbIkz0k9WDOrORsaPNH6UQzRkc6krQZiQArMkgjgyWMHjfAXcsqWl9OjU_eO92t5_gqMYong1FflrySjADgYSyLhK5o6GJuP180LWPbVbFsz8bCgZwFjGWPJPiZsleHzLUxudntasslnjRxHN8dhlMPWDPmT7iEG8c312IVX8JVgjxkrgigqjez5Z-OC8XxSZY5prEMnEtBHYsLbyEtL1j6GiKKH4TTAVBU0E7O8I0Qoee3FtSZOTRUyEFVartQGcL8CnVGNGCcnBlMC931nxK2A6omyNxqAAJuT5J-OYb0SWBY3rUn5pVTNZLif2KtROP21CBu-DJBGQtVuaK7hwUNJ9JWEcxpXsNjkPoqewJPkD6g3JlsUZKDJ6eFFPhWK7MKxkLqi0Hn1wXsTWjgYL1mZxRfVTtj77UzO0VHFSGL-F5VOplfYt_z23jbci7k_w8GGHgSyQpxlb83mmF3aZ9R194TXF33x9VDE47asr20kRoCBM7daIyh-Upm3NkLF-rcFi0gyyOkJc7Qrm5kVxq0DTg2r5P_jWRNDLKCzAyHH736XfdRn8ieN5x8TMgoeg",
+     "fp": "AAAAAAAAAAAAAAAAAAAAAA"
+    }
+   },
+   {
+    "name": "длина на байт больше: за сжатым хвост",
+    "code": "zip",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "zi:ana",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "Pv6jOGHWgj6iM-lm",
+     "ct": "lcr0UWzxDbAizfG0LvlJNTjm9_AyppzdlbdKssTip6iGNQYhdK7eXhFgFeiPsJBwnUnEVMArjqoxBouPWgZ9YZyfxVCCjt_dwpg-iIONPEQvByxuifq2oZNMfGxC_wdmiuiu6GDPUr8_WhYmOGXfQf4qA7gV3QWL0gph8qHkAAlg00S4-LoLF-oIKoq4NCtcUiwCka18KK5_TXQ7Jo_OpRN2ecrPiXUE2s1JrD2sRqNVL13ridhMjsi1Ugo1fKwSjOMXH6PsjJjdU-nGpkYcDX_I0qLIQgmgbVE4Dzls6utsi-zOc90NCxM7ksdeLZZi68Pg0qDu-PzTWwrohoCZ4C-ODvXLyx7BM3jkHTM3twaFUnbTemes9adSWzi3ht0bUeD1n_ns3U1aCiFNKJJwl0xKJB_HpR5xBiSWT41lyQGaXFN71Fv3UqZdiIW-9fl54aCUni5DxI4GbB5eJYJlvMYoc6rdXLF8x5jqodtmlGr5vorKunG36jXvTB1lh4CoNu4omn3AaRxejYq6V3RquOi8A9KqFlsSNk2KGq2LFdAX2zt33L3lKqkImgP0dG08NJYFqp_hJrWedvqTxUeGNjhxI_mefY6aclJB_IgnywJ8MkgVsB5Ldk7vw7wIDryB5S1bhXHISpJm17ZpjYyAHarudlgp4teqyqG689ECkWhkhWbbXtsC3mmLgeb6xnZU",
+     "fp": "AAAAAAAAAAAAAAAAAAAAAA"
+    }
+   },
+   {
+    "name": "внутри не объект",
+    "code": "json",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "zi:ana",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "8tm1NKB9rX2lzdPJ",
+     "ct": "Y1UOdtWTJ2nFPIqyS7MZ6oHiZLwk1Twj_3PpIrqA4zQXPZg_UtA9XwY08NZo3oRWUw0YxuTUi5DlO189JE4smFRI1FBPTh7NBq6RI_ryfr8uRfINP3TKq0QMjmt2pCJZdZzbQpcjMFbF_j-7uzorB-NzYFyQ-8EWC2eVtJuSH0dQ7H_yvtsWe3VvGcewTUOG7VCtjdUrb1rfKAqt_MPUknisUSr5ticvV2UB3wRTXXQPCSypHDIIDecJghurBlGMW7THpSEbSuytXBU_fmYdcBOhC6yjfK4xa8Tju9nLm_Os6YBK5DyZSZp7rlgWdrvGviI9JPwgFYIrQeK2uOtQ0CVzdVvcoG44K99Niai8_4ug9-lkQ20h7ikC4dNDa5TJ2zHIVnHBW_wDvE4GPtph73MdSUUXLt7ymWyRnyLKGdW9Pw_y6TtlUiPOEedCzF40Xt95BS-x3zq1JXaMqIKGW95uAlmcPPLvT6iLlaFjeaiFMZJ7bZxmjYQBAtwO31o65w5lHrd9odbY8dT4Qz_E0hdkZl11JSM3oGVlPKAYfAVzNKdI8-5uMsQF7aAvD2yGnXg8QdFVkKL7FJY52I-2lYX-mbzC_Qnbd65HNuZg6WyIxETwSAZnVay_wQDOyPxPub4XuSlCku8q4KqC5rofcx6kdpyWaQw0Pv-phzlZuBV6bWDrZw6mEststwUJk_ir",
+     "fp": "AAAAAAAAAAAAAAAAAAAAAA"
+    }
+   },
+   {
+    "name": "внутри карточка другого вида",
+    "code": "json",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "zi:ana",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "Di38cCTyRsRg1zg4",
+     "ct": "AUPCQIV_hd5vDKFcaYJzOPOqaM6wAzjHbFtijlGII8S4iz6V_Oq4DskX8mfeJ3T46fmyMFOzVIpH9V77JF2vWoTyqQkaOmqazVDyWpvSVoYuT_PtmFJkXnotnaXX6lUQ2zembxcPOyOldaHKjMYNw6WQJqGV3RBRWXRqkI1EUUVVWEHsVfCQIuAoob67zcWV3b2yXGtYAZQyN3kjq9sp_OpDwKQ5U0D4EYEQhAefkWJp0zmIfGVdwwK-JjcjPf4DwHFZKosikeC8jHRGvcaufRJVTVYpttLSCftXuUpMi-jbRTZGA4krWjVWHjCBe5oX0gXYtt2pJWNMPACtAf9fWQvxfP7iJ8ipxKYtdmqJH801zvpWWUuOsMPODDfANa0hBvk8e7jrrSVF21m66gFDHgVXmOz2SAQw1PdMPy5H5NgJgesDW4V-Ew2Pv1ep7JvFYwWzebRH1ga95I_5_jpqwlEkeg_dwlL5ASweQ86-KifssUjMaHjazavWWVJReN7_iDIPEqjWAKnaWsUxjnfOjXa1GXHboQsCtv27GHWIr9uSMgnoBB1o3ntIuv91Ls0jhFAqnKi5NapnKDIbUDTZZVtFkCWvp8S29F90KaaxnrC43fwxOxLbI4GvQz96bnG6EG4ceikI4BOlMZQtuFTrhu72s5d3pAmjfcHYn_CZxYChlOe0_eg_gZClLq0BV6xn31gESkU6AgcSqFaeI59UhMGy7Fh5RpeMpDxLz3TMIYyqUcQhWaAfnMYNoqUSUxWYiHxT5x0971SQg2raVQvRJKXAbWN6fpOJ6ORGsPDvZZKIA6Wzu5OYBZwyhwmjPc06SH9-a7cKyhpubr7xDjD4B94zG_1DqvKyL2_nKcd2eRNqHSJ8G4I4jfWX7PJRXWQblAnNmH8aALcfK3u-InYznaGlcKdJqwGrQX5ERLo6USNywbaaVzG6otCOl1w4tdAT1CiI059ehhqQk8kM5AtocWGKck7dF-6Cm_fGXkE-aQn5XvKWdDO8jS2_BFVAqE07DhDXyiNqCcAQddo2u8JKeqtuotgK7xCo9E3WrAR5MjvFTO0TTUdeL6JsztETTZbHR2SFr7abOOXJf_SySpCNARwdEPrIvLDfGG3zltmLUNsKEPu620ErEe9qOn_aNLCQB_qVpwiSwqTnzC5YYjW9hRGapMTr20Vbm_WONDzAfFTtW3bM2jnc_g345vGyyWsJ2y0tIz8M4H2A_Lvxzzf63MIaupQ1Ovj-wIkZfwrxvcAU_ABXyyK9eWtndmaFLsiJMT4PxVK3znFx3TwImtGNMrOdBLtdIaOkE8s4D4CcTIHgO4_eRt_3SBKn_gOaLNMW2GgnxoL5vX-6lRKlT88m2KeXUOcJNAFgx_NzdUOIfRg",
+     "fp": "AAAAAAAAAAAAAAAAAAAAAA"
+    }
+   },
+   {
+    "name": "внутри нет шапки",
+    "code": "json",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "zi:ana",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "nzzm-wt_BUvbRfsB",
+     "ct": "mf7C5aESHV3mGUh9BLEUdxBjHe8cx3ZAth82SMkOsg2xYCEElxT-hGsGXuNS-kU6--rTZ2zoZASMMAbZftltFLw1ODL_mygsdc1Haf5hxXrY54yudwpjf-4fhZVqLuryh4j_eWNB1JkvC1Tq1lc5RyLtT4PQI8DVMWpRQXgEYfpDt15ol_-BST4JbvjRCsTgvUe5UhgOLEfBkKaIuXNHwTrUQrbAzWd7UzxOiJtpAAKtWYZepe1czF41Y1BFIOx8Jw3bmMiDBNynHfod8DD4SAvGqnAbw4E7kOYXdU2TMRBwcvVh13vn-AridJZULadnofD8dRPlfSyTMVklUOXpZd2nXdNHgkpkwNELfS_xeywN1YNfEaAfdEmsgYkwPutBt0kakTRtam_5RCSwJFTez11rP96ZpAeEIk1WpvJO6cOQUzozkj80rimzKNbMIC75Ss9Zh8q6iAwAGSqPaeLKGCxvDKa95X8f6V8KbO5QMCPHvfRa06_iULNR2q9i_V0jfcEDmn3ww9TcGGqRgsmzFrfrKYZW-NCnJ5tOVOZNjDxCDie2yKBiQr1rFPCaKHQXVK1U8oCHe0J0FWavxEevZOBtFu7ypPywAriv5jelPQUlAhb2ehxSOfmcRHhbFX3qpoWmbXx-rop3rr5VXDTCdLDBjW4-dw9sgToF3S4eYdA-xhv5_GNKzTh818Se_2z6",
+     "fp": "AAAAAAAAAAAAAAAAAAAAAA"
+    }
+   },
+   {
+    "name": "разжимается больше предела",
+    "code": "zip",
+    "clinic": "c_0a1b2c3d4e5f",
+    "n": "zi:ana",
+    "g": 1800000000,
+    "vid": "zi",
+    "predmet": "2027-01-15",
+    "card": {
+     "id": "o_YtP1jvGaZvaqSsuJA1pA",
+     "t": "85UIVHDq",
+     "g": 1800000000,
+     "s": 1,
+     "iv": "eWDOFm7qs4UNKMtD",
+     "ct": "V-bjdjlk-q-ghWDrPu3Qop81z2_GwY3FkDIAkDooPopYufXFczyOfEFa_63AFUlxpnp-90sn129ChbNK2eUhRWpJLWGlPxEy5OrWNYCFG6rjIxDOtMIb5dMUPc2xENtJj87a39Li1FWi9IoLSivZBNt_LDcuwBKZA6J-O33A4umH3A0Mnj1hM0ZYRu8GfkAZfixtd9JrwIBmjcEed7GDymUrk627DBdX2jev-6YVnGG9B7ku1kLQeRHJ6FXosf4IobJE4_2yVvMIU8FTToBebpNu76OZeQUGBLILShVHOOphE9D6HrnLG_INEPWT195ZsKpyS7kNyK3bKXc3-2kw831ift0zkQNprx7P9WvgHKvNTEFv-y38OthuV5IT6xmQ2Yfo8BCpFr-6Ufm8Ddn2wteCt3B3Dj-Jw8G9nBMnr9VFeEUxL7xJ0yi2R9fafVdm6GgyLoBJNV5N7JSArjVCelZHFlxZ4czWD-LAWkn0CWxpjXdVtzmGWKPpCvFq_RqwpIAWRElyE4Dz9g0i3g7Oc1DbCGv8aD2gdPU2-DGKBrrIpzfKOP0kgGptNc_LCHGcFzXjKLLY37e3trPyU7t2L6blLYBTB3YU_bvokB9n4lWSFeUT3uN9ohykX8sDsAvnKH0jr4wYJGJFICTyxEMr-MTxuMryj33giqzVVkHXv3KbRn90PhAm3IGbWfrLj-UV68lfgnNOTOp9MrIZpMIioMMoLNEkjj_Rz1jHgzVC15sXan2KoDSpJno5PkNpn5-RMsmfj-QykOqmnZchctK0xmHAZEsMZRp_3WJvos5LEp9UeOI3hBYk_hlDX7UJKXz-KYG4PSu3QviJ5iw-3vgVL342nNx9uZKhqR4G-2GQVbx5aZvDX9ufMh48bAFR8hGx1r8MElvqjA10nT22N5zEom534F71tXPKxc43V4cnGd1fFqBR9M87k5e3R44rGLLKfJsuUbALbE4Jz4K7csS4009dIFWzfNB7qLc1BvrHRaoQBnRWBIqZ-2kkoVVE3Y8oDuVuFivwX1otzQ9fMjxI8S8j-k54qCAe-kDdXhgWJhprv45TSibe8K4AKNsdHhFrrwkH4Fc5gjiw62Y0lABvWUgDISmhbMSExrA72461u_x4Du8MdaOPRedLb-ySw9NLIrm94AOSZB2mUA3BxPeVTKoLKNER99yox9KLWGwESsuhJA0Hr7z0pm4p-9DA6ljCv1WPFhjFsRN5lP2m3H8y5NKXPupS7tisMrR88zCLM225tyuBLqdqYy_fFrqc6AO4ek8gc4b01xCHI2NrCYic6khAh-RyBvL5BXJEZhr9Kj-Je2MmZS41KIVO1pF2EAHGqkZmFZiOKZeXS6VvDEwMjakShCQ6z7x8i9fcyODs9QE7m4Y_i_S_3ilb_onoYlNqtf3jV0zyZTarFJ8pDCz7gJsXL1dR514HltihGYE35Yg0pVHkL48k-_dH9K45c54mfkdgUSHiScDgtE8hpev7COpOthwXnNM1yRCgOHwRURe-LE7G7bEkN2IfKrBPKKoNHwZTywGUI4x68hI3bd9oRHIsLb_33wSIwuCFRV9wst42XGJcyqm84-leg4qmetzOqxpV_UhpeCc4Ec5hYKU8k3QVGOLwshBvuIc6f8jAHtLmEoCZJmIxRBgrYQDc3XC49yHTGycC-x-TvSmyqFq9eGsjuBXCq543CCZNMPFLFPOM-HBfmWDBhozJq4DoGMGD2LgMSVA_da3TFkSIpfAUzPXdUbuRbPEMsXFZaURVyjpe7LnqKLF0aUsOLMz41jKXQ6eWdtPKx98oCEPgNDGaTGfT9Fjykts0cMDkawba8BPIaIeS9slo-JcYAvftR5z28Wl8NBChZXx1xGAOBE76ed2MQxKxrIbc5LOoCxuYQp7FNfaQuldB4BtHk8WCMZ_6NYmAA20Y0a5c_f-bFzN6mVVT_HD8XUR2Wwint3IDr5ZvEWFcQy6rvpSN7__dUqKc_XCHtxFw-kHGkMUxMPa0JvT88ZsY2fG-ybSFE8UmV8-3WRW6SqjCyzTcrDKyj9_xRmojSY_1OUxyPvWUqORh9JnmI18vQ6BVn9bbmZIwV1LhGSLDSQ-bUNAR4Hfv1YmN9y5MbR-wQFnlrzPI3zgjXoKfnm7uGsIQ9uOxn6kv8-oX9egCeGG9y1TOkGoUYsS1C6yHKGzMOHkoeLQUccSpaPMzwid02NFRCk9flOfevSNGk5O6PfkmxOIofydJxCS0k95dDVPHPEgz4DTq5O-fmZSvWUm2WmS1wQIUXuRPW4lRBhUqxYqkcaFZ4PIYxrwny4p9V7teAnBKxFndFHqHg4uIvxhlaN_v1CHEnPAAOVp1ZtQvYUyBtQ_UFTyBq52ORhbumlCn-r0qBTwjXHELA5M0oJqEBKoBVPAnkqPjbVShVgZm8SMEt5hYn7bhHq8z1-b9-AlJNYBt4oXANFysXzHWx6xcEmPTzdWMibYX9UGoEQCpyZZA4aYC9e0vpiZTKiXrmQAGvhikwXMuhGiju6JR7nFBPimbY_0ZwGPYZetk9YqfS4GftLBV2kgVrH-c4dyfixMAcR4gs38sVlTO2mnkiy8Cbf4Y2XZTdMvm4e4nL7pRd-EJiABe3-IRNzudeeR5wOAxrM97DuxBzWKT7W72I15-jZs4SOmgkSeq8AqyCG8QynrCZnofWHO4b3JFOfiUNm0plYftJe41HWFZTI94VLVPfEH154aizupHUAbLo_yjNsJsMdFP8qXnYeOMjhkCmRmjwIdf8GPIvbEnS1plC1S8bnBl4wK5FnwHCmW62hPPZJ-pyhQq9ozXNN_WG95ZbxSmpESPSrOP2UUCMe4p9zKGZhp2WnfhtiEdM5n1iv_zFGHv1LqM8flVLjsf9xZ-3C9Z7f1TMCUBSIYbkI_a4zAXJJEhNEXfuU_pciQdCQo7WuyFI8WrmqG6WfeHS1aMUVPQcHePTQkhKVnFAJj6zmjhPVoU86RCRN0K1CtmqxNqDIoPt-cFsrJLZo6XBAZ5BmoWUgnat8OeHTTiTnEOvoZ1ICByXc1ro38v_oyPRqfE8zsx8ozAXSb3Xxu6J8WQkUQaX_U6odV4_75Sln92WQKbhKDIGeNx7lYgPU9C4Tye1iLPpVX4SCeno101SJJbjo9Wium7bSOLyhPDXhhI0WnDnfHrKT4EqeGCKTZ2Ev8BltQc36qO4QnHHYNy6Qy9rOYHksqB9MTce-Ba-olm-AyMsygH5MJQCURWjtSAmEraAxfmlOIcSbVR2raNZcY2Jv2YRttLrgTDZMewWxRtuow32a7RvTRt36uZDgTaQw1ofubpt5dttR6R0dLmlDtBYeGgh8g1gHXeywf3ftBp4isIanr0XnplNCivBeBjWgvij8yJACu-8e8GD5BfBXDp0hr3zOmgbwJE9o8hx8dWkxYrdie-tEq_aq8xoyQ",
+     "fp": "AAAAAAAAAAAAAAAAAAAAAA"
+    }
+   }
+  ],
+  "parcels": [
+   {
+    "name": "chei: врач",
+    "kind": "chei",
+    "me": "phone",
+    "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": 1800000000321,
+    "s": 1,
+    "enc": "BONEyaXBVlrYnIwFx9_WnXHijlqD1MY0zCkewwQb8dEQsNTReXjGV-GQMZ4a5oHq7a-7ZWwyncv-KsmChv_enR4",
+    "ct": "rGgFxUtVn0a6peVdG_moxGuL8eRnguokKLu6oh7FnisHds4MT1KOgIBNkuT2sui2PamAzZCGqYaYb5I8UFev2EWzx2Hb2Y2zbvLckJa4sdUck1wp9IV2hmpgLSY9x6lCRIt0vs-EHb8ndRuO7Moi2Tn-USUluf0Ozqq8i_uuSZxZFEHt9wxCIR-IVC1yuv4iq8llUtnCE4deLRqmZBo_dhzy131HI-bO99Mdwvj33L4tPbcRU8U5KZn4brsEO9ZXBANNjEU0DPftbKmWhajYMcYSrBA69iZOvEmt3KVf3HpWb-S1WYufjf79hkutkoGxHyAN14xCRWqtZDzvkSGaOkQ7yJNQLm0wTfbaVOCDBzM",
+    "body": {
+     "v": 1,
+     "om": "o_Ab3dEf6hIj9k",
+     "chei": [
+      {
+       "n": "fise",
+       "g": 1800000000,
+       "k": "1L6LH4qLoTD4jKqS_yLTKA"
+      },
+      {
+       "n": "zi:ana",
+       "g": 1800000000,
+       "k": "UQ-RXFCFCH5GOrI12UQwgg"
+      }
+     ]
+    }
+   },
+   {
+    "name": "chei: у врача новое поколение дня",
+    "kind": "chei",
+    "me": "phone",
+    "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": 1800000000322,
+    "s": 1,
+    "enc": "BBPSP0tyFCwFXUpiHZ4ZTABWh5rm5pYkhxJRE9mePSxMuovKRcgEaPhQmbLFj7xVf2HvZ0Smg1SLDrKOSwxCIQQ",
+    "ct": "ltYjX8Gy-Vf_RHLFmJQSuu2mKfZe4KDc0fgE6MVtF-nVcSxEyCY-DXBQ8ApQ7qv6De1uneLFYd9ZWdEDG97wbvwA5qdAJlIjNZOW3tMPNRKRmlcWVprsX48McXmoSWwgFZDiQdZPqixdGXznVPDnNhrPQIabvWwMaN2ND9RNbBGUhvJn-RFbwftD7oo7rEPOHtnI79qTeWcmyozGpZoGxVEAO6IN_bDSoK7h3Td7T1LrI1ucOStnAhJ26QBVntwH13rrVzdWFP3Z-xfV5uI9JktNVabgDvnzaA2cxOT0YFpTTQUop-2k5rkOK_PG1vEicSiMCQ2weustGkyd7NYvgfMdczeNR3KKD5Z9eA_lZHQ",
+    "body": {
+     "v": 1,
+     "om": "o_Ab3dEf6hIj9k",
+     "chei": [
+      {
+       "n": "fise",
+       "g": 1800000000,
+       "k": "1L6LH4qLoTD4jKqS_yLTKA"
+      },
+      {
+       "n": "zi:ana",
+       "g": 1800000777,
+       "k": "vHtCGqzFccqDHQEIzZtjkA"
+      }
+     ]
+    }
+   },
+   {
+    "name": "chei: директор",
+    "kind": "chei",
+    "me": "phone",
+    "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": 1800000000323,
+    "s": 1,
+    "enc": "BCXPL8Q1s9xtotoBvnDHULwq3C3bNIn7A-Ic-JWJgBC-jVhbGEEqw4vtbFkUV9unuTy5UTXGhNqV228JUeETXWk",
+    "ct": "UbF3w6XhHyblBzc_biz-jJYvi85_XrNfVntwvhGg7ZFfxqR0GJhoF_4WxUGhwEVxfU5YWMqefVYxwvTIOEd7HaH1U3jPySP8yCYCjIfNyRTCXSwMqhGFgwMAKT0ZBfgOJGNWo-wxMn9IUSKj0xTwNSelS4u380G1P5Ok7JnOzIAMVTJYrsGx6q6IO9c7qIYbt8m9oXyUJOqvarncTD8eQgKpDAlF9omGzYIXEIlOKlTx-MEbo02xSweLlyO1s5EElPkbBef9vhkoKgnDj-deDo-09bcYz-_CtXYQrYcBnV-nlWuNX0N2hhaF9tfn-K4STsno9GngwSh3-EtMX3IlWq1e89fH-qyQ-qom8FcwSxFbWSY3dj6Z4INgfLPpQRWOV8BXjGI3pSlnv8Cp0TiwBMwYhtfLBqiCVRqyiHJzo2g9ckvhU_EVriH3Ji-yGoKMtRk1sHqFWHmYBesn2m80JNBPVvjb8643hEtgEo-SGFRGSpav_lA2crRDSo2u8LizKrDrKV3D87qff1L1g9tRL11BSU2b_n9c-Z3cFYAzQzxT8B9UYtbVD1CQXUGa7t4rE8MDClUqGdPEjLghO9InZFb8nnR76UUIRrjoJ0qkOEQNtlBSs2o50X5lkN8VNwxwv1b5Gt_C09wRltN9gt05OTpUqNXZBJOW3GUf7Dw12pOnKR3ydSWr98jQrY8Xy8bg",
+    "body": {
+     "v": 1,
+     "om": "o_Zz9yXx8wVv7u",
+     "chei": [
+      {
+       "n": "fise",
+       "g": 1800000000,
+       "k": "1L6LH4qLoTD4jKqS_yLTKA"
+      },
+      {
+       "n": "zi:ana",
+       "g": 1800000000,
+       "k": "UQ-RXFCFCH5GOrI12UQwgg"
+      },
+      {
+       "n": "zi:ion",
+       "g": 1800000000,
+       "k": "ZEXwSU99TFvtKZ8n5Lah4w"
+      },
+      {
+       "n": "zi:a|b",
+       "g": 1800000000,
+       "k": "O6bqt_DVmmJdCstdI1ayvw"
+      },
+      {
+       "n": "cont",
+       "g": 1800000000,
+       "k": "B9UwqZFETW5n4Sbbhu2Dig"
+      },
+      {
+       "n": "bani",
+       "g": 1800000000,
+       "k": "1hHezhhjETMg6oxLRZ5FvQ"
+      },
+      {
+       "n": "cereri",
+       "g": 1800000000,
+       "k": "6hCzcr96AVt_envaHpT8fQ"
+      }
+     ]
+    }
+   },
+   {
+    "name": "porunca: programeaza",
+    "kind": "porunca",
+    "me": "clinic",
+    "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": "-gbBnzmNb_4zMCY8vqeIAw",
+    "s": 1,
+    "enc": "BD1dRzr2J1f2IOTBWNbFiIG0VqXpPnKpVgg7BL28AnuKQ31mQYBR0a1-iLq5N37NghY1tiB6jF9zb0E8xvK20kk",
+    "ct": "v-BahhKpDfdH-JiBJL-uTFF_UL6qO_eePCBvf1-TsXLeWc2kcXCLHRHD7L9xMdHT18sQkDt_Sny4lVFQBrQZkXOi0moyNMktGyU6bIDv5urqZyydw47oQm9S8uKwEwWx090jcmOyZSE3BNpdJJisLYwdPy1c-c0Jj-RGZrT7oat2WhEtaemL_X-Bpb-5-hjYYwu_-RjMPE_5IP7AOtedCtTmdS0SILBp5Zvqv_4h3xx-l6ZRZr1TWEGSMD34GTvYZmuGE5vaXuNTupRvwmocd7r1IszTFvSrngmF2gMHpMrB1xNVxJc1LaGKogqNhqdY_2jFXEsrA3lFtPxB3i0cPyN1bMsJsU_-suAmcjgaZh8dHPkG7j9cs3BFO637FCg8pBsgH-nUdwj0gym8lImH7GPtrlOlTzqGaXOWwEdFUxmV7ZokcD830Sjxvjt1eQbCV0Xilw-lMt4MlylOcdbZByvxnPv81VZaHnCar6ngEaBc7vHSHcznRESdyPxLJg8jcjD2XrV_1DhsOLXvAesOeD5-OhinkHExSyXZ5MzeZplKmTG_Cq38srnSB0JkY5_nQUKGkWkgTUGVKBFszXyFqgUebmJxYLtrPcuy32n4ULilqYml6DO8ARPIhaG6uGIxXFBz5eZXCwZ0174rnt4IoyXH-gLqhbsuCXEl2dBvCUdLWqsRQ53RUTZiCf8Fi-iF",
+    "body": {
+     "v": 1,
+     "op": "programeaza",
+     "nr": 14,
+     "prec": "8Kqs6mgiBvBf_waP9OlghQ",
+     "ora": 1800000000000,
+     "ob": {
+      "pac": {
+       "id": 204,
+       "c": "9f3a11c0"
+      }
+     },
+     "nou": {
+      "la": "2027-01-15T10:30",
+      "med": "ana",
+      "serv": "consultatie",
+      "dur": 30,
+      "nota": "durere 36",
+      "sms": true
+     }
+    }
+   },
+   {
+    "name": "porunca: nota 300 знаков кириллицей с полным «было»",
+    "kind": "porunca",
+    "me": "clinic",
+    "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": "OZLPTPo7Uf9uZoIj-FCNwQ",
+    "s": 1,
+    "enc": "BJk9Inph6aFt7bAus_vnyuylsfaGXTO-sFO4uY21EEizlwT95gX6PtsaWZq7-aNHds9lDBDf0BLzdAFsQAdW8aQ",
+    "ct": "2l45RNmDADswLqNSGWe6yCL2dF3-Oxg0mr-S6jMisGUH6lt_yv1_cZN3mUROVkr2yuzZQagt6XfgMLgUXo3gSh63okAmCFpXU6TvtuKO7QZ7pB-V7Nk5j2maU8KwtXuAxIzgw4etUOZfGiRs6ZReOJHV1Zt1aM510YzaRgJuFRHusPNohOad-gcm3fmeX2KAKuYmx3MBB1e58dFVBDC_f6qLlnjCfIjXWglxm5eMeEzhD9lR_0XzUbgr4SW6ASI9UYTkQejUZJsrTDR7HUicx5h25m38I8gCIvO8a0uJqn7NoayphDVYxuKg9vXDdvqSgiFtH2zW221TlIsrGJgzuhn2OepZAGtR3YR31s4wquhpsc9J0_F7xiLUgHjy4RxosaU13gQtxPnX-8M5tI7pKrxFrlFUWcBrq4DssrDZPLeDbj3CJcpzjxB_TLEKF_3EB9YX6zLpYvECoqf9QhQVRDWuHhprvvaKVIXLGkE_kHp4p9j40qUE4c6RpptvKKDF-nVtXIMGdf-1w5-xi9uu2kpwhzGpprvV7fxbipa-6qXo4KO6vx-kYGBEtGKnD0O5U4RtydoS0f1xTNCoZJ0yxjBSorhn8QIJ2WtagjJk4qDzVjlu18sSi1XKycTwfw_kNiMJWuS3sjYHBJhJ-C2p4OtwW9bgpqoXFItAUGzHzqcB0SRAxCwxpiWaa5Pd6hdBQ9ob5zQeirPwSnI-59L2GoezjAEcUV4d4rcYdHXMBD3GO4e1nglGXxLYlE47wduafovOeKX-YzJPsnVZlrxQuS2ZQ2QDQzG04aMpRnBuCNqN8xsnSYUBWtKvdMhs4Vff5CNwjkaNA1M6_TuTu7ZNYALIawrMl7vYMQ7ivQ7fj-xhDB7LoYfq9o9uG--gf8wN2jKe1012RxPODzg_kU9pgpNe_bc4XS5L8G3uKIu86-oA07OnRRlfmikCQSJFeQLCBhmCJXCbpGrXOvc_NEANZSWBxRQVwF147kVnQ7Yijju2KFYjKYUl0wG2QiDdgQZT-qXHuJa526EiIlM8fBKQvo5-wjNU17VgQ96ndqZNk70-kaWB0VcC_7AKF7x8SDyGKRTwYlgOzAvV84WIqMglgXCjt68XSNiaMU_mb_lxMPYNDzZICzKk6WCT1QOdJfxT3yRw_AGL_SkzssULr7vCLSHc0cEOVXCoacz-fcq8i2efpTws-YhnyYd2dg-d03dOrLiR72oG296vEveNtZsbWiNY2L5u0chtF8JEoxkQ8NvGCkyMaw4RC2VbAGtUtrcbmqa4gzOKY9SopL3rZD8w0tddC5QIW1P0UyZEiszYoIt9mS2FHuYCpfmZWTkYzn_B8eI4X4wV9Jb85k1ghzKJCGyj1D0BitNVUIrpW0-BftIw8JiyXa1MFuBN8it3S-jWe5dZ375zvq-Vu3UbaJJMvHn3Rk2e5KvlXQ9knfXkFOgrS3Q6Y3kjubfFvz83fi-j1KWuaNTIkU2v9hZ5f9Hi8sBMqGpaHEFPEkQgei03CyLoVUF-fXKCxaadf1V4GqA7cd-3wzBbxvTUOXdK8iHeaLbNXwVrr3thcpwXu0HuSOL6d-kFQ1wHRtHZoqCgYe-0IflFCRBj7AaB-Y6VnrjaCRrdli4hQ0UJ2f-VfDDA-DrL4jLtoILlJIbeHjzyQN37XoagekRanWt2KddwqPCN5eR_9_LZz054WJCn914IYs3qFlaDMAyVdLeFLQNVif4uIX5fwquXIJ0dqvJvoC_B6QN8KklvGJiLgF0UrUaW3bvhgYQMJ9HPkIZOLmxtKcQbsw3J4N1OC-QwOayymPnrIfwIRlSc7z9bFtvsXKIYb3P8xXE53FOs8wf9af0Ka7iBVZbir2rpdWyQzecCZrOaJAS8qLuyO1eSpbKlz6ILvevUgtBC9_Ty3LmoUnKmuDRi4-YOErYxNqs1rZXn77siBxh6D9dzSk_WPBJzxPaCFwJq-z3aJViYvIiC1vTe5HNG5Hx2u9dW07aKCb8XrwlBUV-AK1DJ4YPUeVLj_3ADwAjXknUsIkB2yAnUbbzxfyId9-hwHECBrqWSlppjNF3BSg",
+    "body": {
+     "v": 1,
+     "op": "programeaza",
+     "nr": 15,
+     "prec": "-gbBnzmNb_4zMCY8vqeIAw",
+     "ora": 1800000000000,
+     "ob": {
+      "nou_pac": {
+       "nume": "Проба Кириллическая-Длиннофамильная",
+       "tel": "+37360000001",
+       "dn": "1990-05-02"
+      },
+      "cer": {
+       "id": "VcYI3a5vTzO1DSsCLJdjDw",
+       "rev": 2
+      }
+     },
+     "era": {
+      "la": "2027-01-15T10:00",
+      "med": "ana",
+      "serv": "consultatie",
+      "dur": 30,
+      "nota": "5e884898da280471",
+      "suna": "noanswer"
+     },
+     "nou": {
+      "la": "2027-01-15T11:30",
+      "med": "ana",
+      "serv": "consultatie",
+      "dur": 45,
+      "nota": "Пациент просит перенести: болит зуб 36 после пломбы, просит позвонить вечером. Пациент просит перенести: болит зуб 36 после пломбы, просит позвонить вечером. Пациент просит перенести: болит зуб 36 после пломбы, просит позвонить вечером. Пациент просит перенести: болит зуб 36 после пломбы, просит поз",
+      "sms": false
+     },
+     "in_loc": "KwrR4Eygd4Y6oiMrvt0yZQ"
+    }
+   },
+   {
+    "name": "porunca: renunta",
+    "kind": "porunca",
+    "me": "clinic",
+    "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": "1eudJvClO3VJwt8ldjYmuw",
+    "s": 1,
+    "enc": "BJS-3GqSV7gwkV4owFACAQTZEp-odMFfA4CtY-wWM2scuiYjcIA_8B_WotiG4Tdgx4VdlQv89tGj3Xc1RD5K3Wc",
+    "ct": "jAEbXIpq1o0aCGdOHzIs28Ua3aAloYoEQXNaLxq98zMHA5qNOSAneDdPMHziIrz1dDcKfOKgV53SQOAofTtn5aNmF8eIH10LclAC5hk0h-z6EoFPqNP-KqLSxAfmO57zog7-a90fHkTEN4fhIFhI6xmuLtlb71X2emNi9yVmBFHN0n_ljGnAcKFN5BlFH3e3yrxpyoIC8Ki1ZtqjuJ2rdhfmmiOr3txnUHKrSg0N20vlqJQqWXnlILZY9SJftHr2gQ6kKpWiD4RBc2WlH4FPTVV_70P8CPI6OTZcUMmhG3lpnAWLZ-_WhJOBUj71vDNpWjGKEYvuXHKEIueWEqsPX9GlPb6wcqLvRCkm7e5KFlBov_TAZTp9Va3V_QJZMWdLONisYBHKSwHQmw0jJygH5-GRyorhYQ9YruAIkWNG2DIop4TTBtpHQkUi4t0Iml2-lpODoE4ojLnKWUsD50uGm5URRSl2W-wPT9MHRKrZgFvu1bnPdAToHELOBJhC7JRlkt2A7XXRsp-NT5ai9_FQRoU7arHrF15vpfDoo64lYsJXxplieaAntN6PRvjYDWQAyeVnvyaB0R0v08jl3XAk32E8LRJ4SvVS0tlX6fxsj-9htAL96tBb2Z0liby4S1FmVt8QINkvoy9YNcX-lus948hubLtAQI9dgptIKYGok48M88xE-1pkr8VAxHVPFKE7",
+    "body": {
+     "v": 1,
+     "op": "renunta",
+     "nr": 16,
+     "prec": "OZLPTPo7Uf9uZoIj-FCNwQ",
+     "ora": 1800000000000,
+     "ob": {
+      "por": "-gbBnzmNb_4zMCY8vqeIAw"
+     }
+    }
+   },
+   {
+    "name": "rasp: ok",
+    "kind": "rasp",
+    "me": "phone",
+    "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": "-gbBnzmNb_4zMCY8vqeIAw",
+    "s": 1,
+    "enc": "BLQ-OeBTePVX1hHTmaBpVFaM0zGTJ2cTOggH5KILbPNNqB867pxapylL5pqQ5785fljPhJG8enRAA1MHXUXtkIA",
+    "ct": "LIJH01o9VWvj0TIRdcw3A9OVmdCyC0qNsvXZDtwHJKu1kHaJCeohMQvoXFxYlbdoa58J9l4H9b4ZYj-aPjUwnBPzDlgtrQnDH2itdBaaTwH2HwzgLvO7I-brCq7-Ygjnjlsb6cX8iGNzAnhfZLZRmgV1wbKf8i14-YeCx7loLlnxJnd35sFtiUPmrnKsuQ6SMNHkFWTJLA83fgsYtjsFJmTqUpTXS3GkKaPRxz7ixi5nn6FoVInyIL7kAQMU0TAC9Z8ElM0Qtm8DYnrIAslXoQsXXL26iL_OW4EK7lv-36LkVnUxcxsdQKiaYZ9iwibqwySUSbAHYzCu9n5N1HjSul_OMon9jjKLphLcJn5Wz8xs548GqsJU2NCyzkXFLG9GJglZNfRPf4__mmvloP_a8o70f2tZKVnw-b8M-aoDDOjw0kTl7p7SvyXj014iPL_5K1A59kbIxvLnC5np5aYykdg1X1c7y_ZzfwTILaNnVPVB8RBLGaxTJ7UG_RHqYvbYeEeAoeZ9VRPE7JVYuGifX-yGCfXOPQ0_6Ea-bi8quN8etdjRDJB5uqXBQO5sFnoFk_p2NzOxrJNbwM8So5KR2tEF1e2EeJ_Aljse6FA_cBRQKOmUyaWZp4kjp-BnaxNryufzWhaRWX4zZdVSPfEY22B7toigRyREx_eQRf4aS9W09RHaIKfVTlrJyKhjw_wh",
+    "body": {
+     "v": 1,
+     "n": 1800000000123,
+     "id": "-gbBnzmNb_4zMCY8vqeIAw",
+     "cod": "ok",
+     "viz": {
+      "id": 530,
+      "c": "0c11d2e3"
+     },
+     "cabinet": true
+    }
+   },
+   {
+    "name": "rasp: ocupat",
+    "kind": "rasp",
+    "me": "phone",
+    "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": "OZLPTPo7Uf9uZoIj-FCNwQ",
+    "s": 1,
+    "enc": "BMrFrMqWWQPk3n6UhZFaEnPZQTHKBOFU-0LTm8CcxsWrsgoFZIEFo3GfOITlKMQ-wyPDNyY8sGLvWkzy9FjWf8I",
+    "ct": "hGRE50bJ-X3617qV-SDm2FSBVgzWfJmMqwzufNWVyRKBmuFldqW9N4uq5W7NqpFvSfNQSpsyuG6mO4etr712OiwLCJjsZ9dAXgq48NbkFHXkB0HtJT8zibXtov6bqRHUMpA3RllAgzyjJknXPIOqEKPFmOJIBhkNY7D-amQvxFtrT643-CmQrlsMZ3a1MPdFzNLWcRXFdPszjhGfgo4MEPmde0IhFPMFSkIA0ofNeSkcOXdz40eq3toX9wvwYp7Nw8WM9eEhOkOJly8FkE6EzRiZ95yE-InrJGPx6BEPPArWOoM5_VCBzAbknIO7qrlIyZkIDMYPPVPZZ0HhT_C83MEl_Ob4PyhUy19nnpmJIdHeJOr9iSwnbKTy8ez7vP5OXQ5TqS9PiXiUpXQz6dosHS6CjUUyZg9zNALhxmzVdkDdCcFDwspK6mHhbj8BurVpF2D8llnQYDbF58_cHgy_J9dB8F91PfFIl77HcZkjQA4_hR8kTmXRZNUe7OvMRRNhYMEoGp1lav0yy3iHDXcjoVY3pC7jNvohtch0-PybHOZXtnUQ8tFVW103uqmpRgOOSvL9LWntI1fkAEJSE-ZWFuLIwz7Id4TL-jE0boKbWiFu-PnNJYnxWrMhHHuHsWsEAYn9Gu11Qgcny6--DqaIAOFXpo2T-TSzRfWcGJkmxNd6emI4Ka2OX8KyW1RcU44T",
+    "body": {
+     "v": 1,
+     "n": 1800000000124,
+     "id": "OZLPTPo7Uf9uZoIj-FCNwQ",
+     "cod": "ocupat",
+     "ore": [
+      {
+       "la": "2027-01-15T11:30",
+       "med": "ana"
+      }
+     ]
+    }
+   }
+  ],
+  "refuse": [
+   {
+    "name": "связка чужому телефону",
+    "kind": "chei",
+    "me": "stranger",
+    "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": 1800000000321,
+    "s": 1,
+    "enc": "BONEyaXBVlrYnIwFx9_WnXHijlqD1MY0zCkewwQb8dEQsNTReXjGV-GQMZ4a5oHq7a-7ZWwyncv-KsmChv_enR4",
+    "ct": "rGgFxUtVn0a6peVdG_moxGuL8eRnguokKLu6oh7FnisHds4MT1KOgIBNkuT2sui2PamAzZCGqYaYb5I8UFev2EWzx2Hb2Y2zbvLckJa4sdUck1wp9IV2hmpgLSY9x6lCRIt0vs-EHb8ndRuO7Moi2Tn-USUluf0Ozqq8i_uuSZxZFEHt9wxCIR-IVC1yuv4iq8llUtnCE4deLRqmZBo_dhzy131HI-bO99Mdwvj33L4tPbcRU8U5KZn4brsEO9ZXBANNjEU0DPftbKmWhajYMcYSrBA69iZOvEmt3KVf3HpWb-S1WYufjf79hkutkoGxHyAN14xCRWqtZDzvkSGaOkQ7yJNQLm0wTfbaVOCDBzM",
+    "code": "open"
+   },
+   {
+    "name": "связка: другой номер телефона",
+    "kind": "chei",
+    "me": "phone",
+    "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_ffffffffffff",
+    "ref": 1800000000321,
+    "s": 1,
+    "enc": "BONEyaXBVlrYnIwFx9_WnXHijlqD1MY0zCkewwQb8dEQsNTReXjGV-GQMZ4a5oHq7a-7ZWwyncv-KsmChv_enR4",
+    "ct": "rGgFxUtVn0a6peVdG_moxGuL8eRnguokKLu6oh7FnisHds4MT1KOgIBNkuT2sui2PamAzZCGqYaYb5I8UFev2EWzx2Hb2Y2zbvLckJa4sdUck1wp9IV2hmpgLSY9x6lCRIt0vs-EHb8ndRuO7Moi2Tn-USUluf0Ozqq8i_uuSZxZFEHt9wxCIR-IVC1yuv4iq8llUtnCE4deLRqmZBo_dhzy131HI-bO99Mdwvj33L4tPbcRU8U5KZn4brsEO9ZXBANNjEU0DPftbKmWhajYMcYSrBA69iZOvEmt3KVf3HpWb-S1WYufjf79hkutkoGxHyAN14xCRWqtZDzvkSGaOkQ7yJNQLm0wTfbaVOCDBzM",
+    "code": "open"
+   },
+   {
+    "name": "связка другой клиники",
+    "kind": "chei",
+    "me": "phone",
+    "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+    "clinic": "c_ffffffffffff",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": 1800000000321,
+    "s": 1,
+    "enc": "BONEyaXBVlrYnIwFx9_WnXHijlqD1MY0zCkewwQb8dEQsNTReXjGV-GQMZ4a5oHq7a-7ZWwyncv-KsmChv_enR4",
+    "ct": "rGgFxUtVn0a6peVdG_moxGuL8eRnguokKLu6oh7FnisHds4MT1KOgIBNkuT2sui2PamAzZCGqYaYb5I8UFev2EWzx2Hb2Y2zbvLckJa4sdUck1wp9IV2hmpgLSY9x6lCRIt0vs-EHb8ndRuO7Moi2Tn-USUluf0Ozqq8i_uuSZxZFEHt9wxCIR-IVC1yuv4iq8llUtnCE4deLRqmZBo_dhzy131HI-bO99Mdwvj33L4tPbcRU8U5KZn4brsEO9ZXBANNjEU0DPftbKmWhajYMcYSrBA69iZOvEmt3KVf3HpWb-S1WYufjf79hkutkoGxHyAN14xCRWqtZDzvkSGaOkQ7yJNQLm0wTfbaVOCDBzM",
+    "code": "open"
+   },
+   {
+    "name": "связка: номер переписан сервером",
+    "kind": "chei",
+    "me": "phone",
+    "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": 1800000000326,
+    "s": 1,
+    "enc": "BONEyaXBVlrYnIwFx9_WnXHijlqD1MY0zCkewwQb8dEQsNTReXjGV-GQMZ4a5oHq7a-7ZWwyncv-KsmChv_enR4",
+    "ct": "rGgFxUtVn0a6peVdG_moxGuL8eRnguokKLu6oh7FnisHds4MT1KOgIBNkuT2sui2PamAzZCGqYaYb5I8UFev2EWzx2Hb2Y2zbvLckJa4sdUck1wp9IV2hmpgLSY9x6lCRIt0vs-EHb8ndRuO7Moi2Tn-USUluf0Ozqq8i_uuSZxZFEHt9wxCIR-IVC1yuv4iq8llUtnCE4deLRqmZBo_dhzy131HI-bO99Mdwvj33L4tPbcRU8U5KZn4brsEO9ZXBANNjEU0DPftbKmWhajYMcYSrBA69iZOvEmt3KVf3HpWb-S1WYufjf79hkutkoGxHyAN14xCRWqtZDzvkSGaOkQ7yJNQLm0wTfbaVOCDBzM",
+    "code": "open"
+   },
+   {
+    "name": "связка с прежним номером",
+    "kind": "chei",
+    "me": "phone",
+    "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": 1800000000321,
+    "s": 1,
+    "enc": "BONEyaXBVlrYnIwFx9_WnXHijlqD1MY0zCkewwQb8dEQsNTReXjGV-GQMZ4a5oHq7a-7ZWwyncv-KsmChv_enR4",
+    "ct": "rGgFxUtVn0a6peVdG_moxGuL8eRnguokKLu6oh7FnisHds4MT1KOgIBNkuT2sui2PamAzZCGqYaYb5I8UFev2EWzx2Hb2Y2zbvLckJa4sdUck1wp9IV2hmpgLSY9x6lCRIt0vs-EHb8ndRuO7Moi2Tn-USUluf0Ozqq8i_uuSZxZFEHt9wxCIR-IVC1yuv4iq8llUtnCE4deLRqmZBo_dhzy131HI-bO99Mdwvj33L4tPbcRU8U5KZn4brsEO9ZXBANNjEU0DPftbKmWhajYMcYSrBA69iZOvEmt3KVf3HpWb-S1WYufjf79hkutkoGxHyAN14xCRWqtZDzvkSGaOkQ7yJNQLm0wTfbaVOCDBzM",
+    "code": "seq",
+    "seen": 1800000000321
+   },
+   {
+    "name": "связка старше виденной",
+    "kind": "chei",
+    "me": "phone",
+    "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": 1800000000321,
+    "s": 1,
+    "enc": "BONEyaXBVlrYnIwFx9_WnXHijlqD1MY0zCkewwQb8dEQsNTReXjGV-GQMZ4a5oHq7a-7ZWwyncv-KsmChv_enR4",
+    "ct": "rGgFxUtVn0a6peVdG_moxGuL8eRnguokKLu6oh7FnisHds4MT1KOgIBNkuT2sui2PamAzZCGqYaYb5I8UFev2EWzx2Hb2Y2zbvLckJa4sdUck1wp9IV2hmpgLSY9x6lCRIt0vs-EHb8ndRuO7Moi2Tn-USUluf0Ozqq8i_uuSZxZFEHt9wxCIR-IVC1yuv4iq8llUtnCE4deLRqmZBo_dhzy131HI-bO99Mdwvj33L4tPbcRU8U5KZn4brsEO9ZXBANNjEU0DPftbKmWhajYMcYSrBA69iZOvEmt3KVf3HpWb-S1WYufjf79hkutkoGxHyAN14xCRWqtZDzvkSGaOkQ7yJNQLm0wTfbaVOCDBzM",
+    "code": "seq",
+    "seen": 1800000000322
+   },
+   {
+    "name": "связка: лишний байт",
+    "kind": "chei",
+    "me": "phone",
+    "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": 1800000000321,
+    "s": 1,
+    "enc": "BONEyaXBVlrYnIwFx9_WnXHijlqD1MY0zCkewwQb8dEQsNTReXjGV-GQMZ4a5oHq7a-7ZWwyncv-KsmChv_enR4",
+    "ct": "rGgFxUtVn0a6peVdG_moxGuL8eRnguokKLu6oh7FnisHds4MT1KOgIBNkuT2sui2PamAzZCGqYaYb5I8UFev2EWzx2Hb2Y2zbvLckJa4sdUck1wp9IV2hmpgLSY9x6lCRIt0vs-EHb8ndRuO7Moi2Tn-USUluf0Ozqq8i_uuSZxZFEHt9wxCIR-IVC1yuv4iq8llUtnCE4deLRqmZBo_dhzy131HI-bO99Mdwvj33L4tPbcRU8U5KZn4brsEO9ZXBANNjEU0DPftbKmWhajYMcYSrBA69iZOvEmt3KVf3HpWb-S1WYufjf79hkutkoGxHyAN14xCRWqtZDzvkSGaOkQ7yJNQLm0wTfbaVOCDBzMA",
+    "code": "open"
+   },
+   {
+    "name": "связка от чужого ключа",
+    "kind": "chei",
+    "me": "phone",
+    "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": 1800000000321,
+    "s": 1,
+    "enc": "BN8GiFLNxtjr8ZCEzyqzh9UWLCKpKEto5Ev1tUC3Ti9kQ5rJL7eeAfcSzyBhr14pF7P2FTSpah5zpA2SxlCSxOg",
+    "ct": "nR4fJJiGhJ1MeBwRzhks6m-oQGGdmhwKfdGMzTXkHOiEvqpIZ4FJWrOUoNT9QQBRpj4zFzClmsmtPsA17-kjlqv_5UgxEmgcBfAwYWFoI-S6L2wwLgPp_rlpJs98TDk1jLNU7fhdgREZqUEwbdKyzQWK4AykyRcygIEQLHF9AuJpvg4XlEmXewsGgHIRaBA76TMMAk7J2EHzte7dl__Udviuh94oKgj-pC_6gSl2cJMtOuR-5mWqb86ZTbIA4bMvPfcdXwFhlIEJmuohp1yRxwxtQd_fLeUJJRFFoixvMGx2XgwrjYbWElb-M1NjvOl34m2volqtnBhv4N7qDRwU-ZsNWE0E8jqaxd7rWfKzUxM",
+    "code": "open"
+   },
+   {
+    "name": "связка: закреплён другой ключ клиники",
+    "kind": "chei",
+    "me": "phone",
+    "from": "BLxQYEH-jnYHbdRBGNyP3kUZqhtoTOCIRi64mLcsOlvJdD7bW8NGuRxB3UlAA33_aZeD9DOROe-zJjgFp0SfpIE",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": 1800000000321,
+    "s": 1,
+    "enc": "BONEyaXBVlrYnIwFx9_WnXHijlqD1MY0zCkewwQb8dEQsNTReXjGV-GQMZ4a5oHq7a-7ZWwyncv-KsmChv_enR4",
+    "ct": "rGgFxUtVn0a6peVdG_moxGuL8eRnguokKLu6oh7FnisHds4MT1KOgIBNkuT2sui2PamAzZCGqYaYb5I8UFev2EWzx2Hb2Y2zbvLckJa4sdUck1wp9IV2hmpgLSY9x6lCRIt0vs-EHb8ndRuO7Moi2Tn-USUluf0Ozqq8i_uuSZxZFEHt9wxCIR-IVC1yuv4iq8llUtnCE4deLRqmZBo_dhzy131HI-bO99Mdwvj33L4tPbcRU8U5KZn4brsEO9ZXBANNjEU0DPftbKmWhajYMcYSrBA69iZOvEmt3KVf3HpWb-S1WYufjf79hkutkoGxHyAN14xCRWqtZDzvkSGaOkQ7yJNQLm0wTfbaVOCDBzM",
+    "code": "open"
+   },
+   {
+    "name": "ответ вместо связки",
+    "kind": "chei",
+    "me": "phone",
+    "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": 1800000000321,
+    "s": 1,
+    "enc": "BLQ-OeBTePVX1hHTmaBpVFaM0zGTJ2cTOggH5KILbPNNqB867pxapylL5pqQ5785fljPhJG8enRAA1MHXUXtkIA",
+    "ct": "LIJH01o9VWvj0TIRdcw3A9OVmdCyC0qNsvXZDtwHJKu1kHaJCeohMQvoXFxYlbdoa58J9l4H9b4ZYj-aPjUwnBPzDlgtrQnDH2itdBaaTwH2HwzgLvO7I-brCq7-Ygjnjlsb6cX8iGNzAnhfZLZRmgV1wbKf8i14-YeCx7loLlnxJnd35sFtiUPmrnKsuQ6SMNHkFWTJLA83fgsYtjsFJmTqUpTXS3GkKaPRxz7ixi5nn6FoVInyIL7kAQMU0TAC9Z8ElM0Qtm8DYnrIAslXoQsXXL26iL_OW4EK7lv-36LkVnUxcxsdQKiaYZ9iwibqwySUSbAHYzCu9n5N1HjSul_OMon9jjKLphLcJn5Wz8xs548GqsJU2NCyzkXFLG9GJglZNfRPf4__mmvloP_a8o70f2tZKVnw-b8M-aoDDOjw0kTl7p7SvyXj014iPL_5K1A59kbIxvLnC5np5aYykdg1X1c7y_ZzfwTILaNnVPVB8RBLGaxTJ7UG_RHqYvbYeEeAoeZ9VRPE7JVYuGifX-yGCfXOPQ0_6Ea-bi8quN8etdjRDJB5uqXBQO5sFnoFk_p2NzOxrJNbwM8So5KR2tEF1e2EeJ_Aljse6FA_cBRQKOmUyaWZp4kjp-BnaxNryufzWhaRWX4zZdVSPfEY22B7toigRyREx_eQRf4aS9W09RHaIKfVTlrJyKhjw_wh",
+    "code": "open"
+   },
+   {
+    "name": "связка: набор шифров, которого нет",
+    "kind": "chei",
+    "me": "phone",
+    "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": 1800000000321,
+    "s": 2,
+    "enc": "BONEyaXBVlrYnIwFx9_WnXHijlqD1MY0zCkewwQb8dEQsNTReXjGV-GQMZ4a5oHq7a-7ZWwyncv-KsmChv_enR4",
+    "ct": "rGgFxUtVn0a6peVdG_moxGuL8eRnguokKLu6oh7FnisHds4MT1KOgIBNkuT2sui2PamAzZCGqYaYb5I8UFev2EWzx2Hb2Y2zbvLckJa4sdUck1wp9IV2hmpgLSY9x6lCRIt0vs-EHb8ndRuO7Moi2Tn-USUluf0Ozqq8i_uuSZxZFEHt9wxCIR-IVC1yuv4iq8llUtnCE4deLRqmZBo_dhzy131HI-bO99Mdwvj33L4tPbcRU8U5KZn4brsEO9ZXBANNjEU0DPftbKmWhajYMcYSrBA69iZOvEmt3KVf3HpWb-S1WYufjf79hkutkoGxHyAN14xCRWqtZDzvkSGaOkQ7yJNQLm0wTfbaVOCDBzM",
+    "code": "s"
+   },
+   {
+    "name": "поручение: чужой отправитель",
+    "kind": "porunca",
+    "me": "clinic",
+    "from": "BEQlZDgtOJcMtg709o8BuBgdhDw5ZtcP8wF3O8000PmLz-XN4kqDLhZ44ym5DwYwm4leczepbjHks9owxzsM6Zo",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": "-gbBnzmNb_4zMCY8vqeIAw",
+    "s": 1,
+    "enc": "BD1dRzr2J1f2IOTBWNbFiIG0VqXpPnKpVgg7BL28AnuKQ31mQYBR0a1-iLq5N37NghY1tiB6jF9zb0E8xvK20kk",
+    "ct": "v-BahhKpDfdH-JiBJL-uTFF_UL6qO_eePCBvf1-TsXLeWc2kcXCLHRHD7L9xMdHT18sQkDt_Sny4lVFQBrQZkXOi0moyNMktGyU6bIDv5urqZyydw47oQm9S8uKwEwWx090jcmOyZSE3BNpdJJisLYwdPy1c-c0Jj-RGZrT7oat2WhEtaemL_X-Bpb-5-hjYYwu_-RjMPE_5IP7AOtedCtTmdS0SILBp5Zvqv_4h3xx-l6ZRZr1TWEGSMD34GTvYZmuGE5vaXuNTupRvwmocd7r1IszTFvSrngmF2gMHpMrB1xNVxJc1LaGKogqNhqdY_2jFXEsrA3lFtPxB3i0cPyN1bMsJsU_-suAmcjgaZh8dHPkG7j9cs3BFO637FCg8pBsgH-nUdwj0gym8lImH7GPtrlOlTzqGaXOWwEdFUxmV7ZokcD830Sjxvjt1eQbCV0Xilw-lMt4MlylOcdbZByvxnPv81VZaHnCar6ngEaBc7vHSHcznRESdyPxLJg8jcjD2XrV_1DhsOLXvAesOeD5-OhinkHExSyXZ5MzeZplKmTG_Cq38srnSB0JkY5_nQUKGkWkgTUGVKBFszXyFqgUebmJxYLtrPcuy32n4ULilqYml6DO8ARPIhaG6uGIxXFBz5eZXCwZ0174rnt4IoyXH-gLqhbsuCXEl2dBvCUdLWqsRQ53RUTZiCf8Fi-iF",
+    "code": "open"
+   },
+   {
+    "name": "поручение в режиме base",
+    "kind": "porunca",
+    "me": "clinic",
+    "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": "-gbBnzmNb_4zMCY8vqeIAw",
+    "s": 1,
+    "enc": "BMbpALqZlXr_cwUlqNpVs6YnogVvYbUr7ASYMb0qA7wXKna4hKnwrW6fEqJR4PRg9GkQ3CByANGzlhx73iQ608U",
+    "ct": "F9qQMcCSXJ22UhfyZYedOFsaGYHSOtBK0ni6MjTj4zYw2SeJ0NDZijMEH9KqbLXKxQiVu6CXwX7mWKBYkSb8UkeN40KYhpwCpkBtO_48J0Ov1Mo4LO2VLy8F00Vx48RDh7rrVYBM6Kr65bZMntZYpJ4rZFs3lsutxtEUfnH3jE2io4m_jn9SPakPYK2rTCn-56p1K4LJxUEqzj-7cJjOobo7lJgpZxw6WEs0QHxALV_d3Tl0phMg5rb51fv3D8Ovwpd9Ta_IkokdZsznwzA_SxTPGCJZSMilfxuv41eT3KRX6ATtJ4Cl43FFuB-vfJ3T4s8fCE53mw_gtid0V2QQUIbkMWGcUnpr2JalOATAxrAmJFBYd4T6K-4J5xpXHIA4Q0K0dR1JgZn1A3injk9xC9TFcU9X9f4rYs2qXxNcqhTuRWUtOxXZC2O59pBSaINDYIYyjDY5QOLQAmCfSHpFdCiet9fk-8PfOL2jIrh3yOqre-F_598YE1JUEYe26SAPXC44pKGUHox-539DmcpHg47yk0foP6CUUF6O3efYxG44AJ_BOk-k7kStxP_dYRBIb45Pc7sLSePDctjHO4ygTfLxqoVplZ-f-G65Z7YRQrbo57PkiGeyQvRNX4AiV-EWUYnQ5qzw-4LbP-3qLe3YOyk1bG36KZ6XB0ZtRiiAXjhYWSaaGmrgYVqJ-K6qDzRB",
+    "code": "open"
+   },
+   {
+    "name": "поручение другой клиники",
+    "kind": "porunca",
+    "me": "clinic",
+    "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+    "clinic": "c_ffffffffffff",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": "-gbBnzmNb_4zMCY8vqeIAw",
+    "s": 1,
+    "enc": "BD1dRzr2J1f2IOTBWNbFiIG0VqXpPnKpVgg7BL28AnuKQ31mQYBR0a1-iLq5N37NghY1tiB6jF9zb0E8xvK20kk",
+    "ct": "v-BahhKpDfdH-JiBJL-uTFF_UL6qO_eePCBvf1-TsXLeWc2kcXCLHRHD7L9xMdHT18sQkDt_Sny4lVFQBrQZkXOi0moyNMktGyU6bIDv5urqZyydw47oQm9S8uKwEwWx090jcmOyZSE3BNpdJJisLYwdPy1c-c0Jj-RGZrT7oat2WhEtaemL_X-Bpb-5-hjYYwu_-RjMPE_5IP7AOtedCtTmdS0SILBp5Zvqv_4h3xx-l6ZRZr1TWEGSMD34GTvYZmuGE5vaXuNTupRvwmocd7r1IszTFvSrngmF2gMHpMrB1xNVxJc1LaGKogqNhqdY_2jFXEsrA3lFtPxB3i0cPyN1bMsJsU_-suAmcjgaZh8dHPkG7j9cs3BFO637FCg8pBsgH-nUdwj0gym8lImH7GPtrlOlTzqGaXOWwEdFUxmV7ZokcD830Sjxvjt1eQbCV0Xilw-lMt4MlylOcdbZByvxnPv81VZaHnCar6ngEaBc7vHSHcznRESdyPxLJg8jcjD2XrV_1DhsOLXvAesOeD5-OhinkHExSyXZ5MzeZplKmTG_Cq38srnSB0JkY5_nQUKGkWkgTUGVKBFszXyFqgUebmJxYLtrPcuy32n4ULilqYml6DO8ARPIhaG6uGIxXFBz5eZXCwZ0174rnt4IoyXH-gLqhbsuCXEl2dBvCUdLWqsRQ53RUTZiCf8Fi-iF",
+    "code": "open"
+   },
+   {
+    "name": "поручение с другого телефона",
+    "kind": "porunca",
+    "me": "clinic",
+    "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_ffffffffffff",
+    "ref": "-gbBnzmNb_4zMCY8vqeIAw",
+    "s": 1,
+    "enc": "BD1dRzr2J1f2IOTBWNbFiIG0VqXpPnKpVgg7BL28AnuKQ31mQYBR0a1-iLq5N37NghY1tiB6jF9zb0E8xvK20kk",
+    "ct": "v-BahhKpDfdH-JiBJL-uTFF_UL6qO_eePCBvf1-TsXLeWc2kcXCLHRHD7L9xMdHT18sQkDt_Sny4lVFQBrQZkXOi0moyNMktGyU6bIDv5urqZyydw47oQm9S8uKwEwWx090jcmOyZSE3BNpdJJisLYwdPy1c-c0Jj-RGZrT7oat2WhEtaemL_X-Bpb-5-hjYYwu_-RjMPE_5IP7AOtedCtTmdS0SILBp5Zvqv_4h3xx-l6ZRZr1TWEGSMD34GTvYZmuGE5vaXuNTupRvwmocd7r1IszTFvSrngmF2gMHpMrB1xNVxJc1LaGKogqNhqdY_2jFXEsrA3lFtPxB3i0cPyN1bMsJsU_-suAmcjgaZh8dHPkG7j9cs3BFO637FCg8pBsgH-nUdwj0gym8lImH7GPtrlOlTzqGaXOWwEdFUxmV7ZokcD830Sjxvjt1eQbCV0Xilw-lMt4MlylOcdbZByvxnPv81VZaHnCar6ngEaBc7vHSHcznRESdyPxLJg8jcjD2XrV_1DhsOLXvAesOeD5-OhinkHExSyXZ5MzeZplKmTG_Cq38srnSB0JkY5_nQUKGkWkgTUGVKBFszXyFqgUebmJxYLtrPcuy32n4ULilqYml6DO8ARPIhaG6uGIxXFBz5eZXCwZ0174rnt4IoyXH-gLqhbsuCXEl2dBvCUdLWqsRQ53RUTZiCf8Fi-iF",
+    "code": "open"
+   },
+   {
+    "name": "поручение под чужим номером",
+    "kind": "porunca",
+    "me": "clinic",
+    "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": "OZLPTPo7Uf9uZoIj-FCNwQ",
+    "s": 1,
+    "enc": "BD1dRzr2J1f2IOTBWNbFiIG0VqXpPnKpVgg7BL28AnuKQ31mQYBR0a1-iLq5N37NghY1tiB6jF9zb0E8xvK20kk",
+    "ct": "v-BahhKpDfdH-JiBJL-uTFF_UL6qO_eePCBvf1-TsXLeWc2kcXCLHRHD7L9xMdHT18sQkDt_Sny4lVFQBrQZkXOi0moyNMktGyU6bIDv5urqZyydw47oQm9S8uKwEwWx090jcmOyZSE3BNpdJJisLYwdPy1c-c0Jj-RGZrT7oat2WhEtaemL_X-Bpb-5-hjYYwu_-RjMPE_5IP7AOtedCtTmdS0SILBp5Zvqv_4h3xx-l6ZRZr1TWEGSMD34GTvYZmuGE5vaXuNTupRvwmocd7r1IszTFvSrngmF2gMHpMrB1xNVxJc1LaGKogqNhqdY_2jFXEsrA3lFtPxB3i0cPyN1bMsJsU_-suAmcjgaZh8dHPkG7j9cs3BFO637FCg8pBsgH-nUdwj0gym8lImH7GPtrlOlTzqGaXOWwEdFUxmV7ZokcD830Sjxvjt1eQbCV0Xilw-lMt4MlylOcdbZByvxnPv81VZaHnCar6ngEaBc7vHSHcznRESdyPxLJg8jcjD2XrV_1DhsOLXvAesOeD5-OhinkHExSyXZ5MzeZplKmTG_Cq38srnSB0JkY5_nQUKGkWkgTUGVKBFszXyFqgUebmJxYLtrPcuy32n4ULilqYml6DO8ARPIhaG6uGIxXFBz5eZXCwZ0174rnt4IoyXH-gLqhbsuCXEl2dBvCUdLWqsRQ53RUTZiCf8Fi-iF",
+    "code": "open"
+   },
+   {
+    "name": "поручение под прежним ключом клиники",
+    "kind": "porunca",
+    "me": "clinic2",
+    "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": "-gbBnzmNb_4zMCY8vqeIAw",
+    "s": 1,
+    "enc": "BD1dRzr2J1f2IOTBWNbFiIG0VqXpPnKpVgg7BL28AnuKQ31mQYBR0a1-iLq5N37NghY1tiB6jF9zb0E8xvK20kk",
+    "ct": "v-BahhKpDfdH-JiBJL-uTFF_UL6qO_eePCBvf1-TsXLeWc2kcXCLHRHD7L9xMdHT18sQkDt_Sny4lVFQBrQZkXOi0moyNMktGyU6bIDv5urqZyydw47oQm9S8uKwEwWx090jcmOyZSE3BNpdJJisLYwdPy1c-c0Jj-RGZrT7oat2WhEtaemL_X-Bpb-5-hjYYwu_-RjMPE_5IP7AOtedCtTmdS0SILBp5Zvqv_4h3xx-l6ZRZr1TWEGSMD34GTvYZmuGE5vaXuNTupRvwmocd7r1IszTFvSrngmF2gMHpMrB1xNVxJc1LaGKogqNhqdY_2jFXEsrA3lFtPxB3i0cPyN1bMsJsU_-suAmcjgaZh8dHPkG7j9cs3BFO637FCg8pBsgH-nUdwj0gym8lImH7GPtrlOlTzqGaXOWwEdFUxmV7ZokcD830Sjxvjt1eQbCV0Xilw-lMt4MlylOcdbZByvxnPv81VZaHnCar6ngEaBc7vHSHcznRESdyPxLJg8jcjD2XrV_1DhsOLXvAesOeD5-OhinkHExSyXZ5MzeZplKmTG_Cq38srnSB0JkY5_nQUKGkWkgTUGVKBFszXyFqgUebmJxYLtrPcuy32n4ULilqYml6DO8ARPIhaG6uGIxXFBz5eZXCwZ0174rnt4IoyXH-gLqhbsuCXEl2dBvCUdLWqsRQ53RUTZiCf8Fi-iF",
+    "code": "open"
+   },
+   {
+    "name": "поручение: лишний байт",
+    "kind": "porunca",
+    "me": "clinic",
+    "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": "-gbBnzmNb_4zMCY8vqeIAw",
+    "s": 1,
+    "enc": "BD1dRzr2J1f2IOTBWNbFiIG0VqXpPnKpVgg7BL28AnuKQ31mQYBR0a1-iLq5N37NghY1tiB6jF9zb0E8xvK20kk",
+    "ct": "v-BahhKpDfdH-JiBJL-uTFF_UL6qO_eePCBvf1-TsXLeWc2kcXCLHRHD7L9xMdHT18sQkDt_Sny4lVFQBrQZkXOi0moyNMktGyU6bIDv5urqZyydw47oQm9S8uKwEwWx090jcmOyZSE3BNpdJJisLYwdPy1c-c0Jj-RGZrT7oat2WhEtaemL_X-Bpb-5-hjYYwu_-RjMPE_5IP7AOtedCtTmdS0SILBp5Zvqv_4h3xx-l6ZRZr1TWEGSMD34GTvYZmuGE5vaXuNTupRvwmocd7r1IszTFvSrngmF2gMHpMrB1xNVxJc1LaGKogqNhqdY_2jFXEsrA3lFtPxB3i0cPyN1bMsJsU_-suAmcjgaZh8dHPkG7j9cs3BFO637FCg8pBsgH-nUdwj0gym8lImH7GPtrlOlTzqGaXOWwEdFUxmV7ZokcD830Sjxvjt1eQbCV0Xilw-lMt4MlylOcdbZByvxnPv81VZaHnCar6ngEaBc7vHSHcznRESdyPxLJg8jcjD2XrV_1DhsOLXvAesOeD5-OhinkHExSyXZ5MzeZplKmTG_Cq38srnSB0JkY5_nQUKGkWkgTUGVKBFszXyFqgUebmJxYLtrPcuy32n4ULilqYml6DO8ARPIhaG6uGIxXFBz5eZXCwZ0174rnt4IoyXH-gLqhbsuCXEl2dBvCUdLWqsRQ53RUTZiCf8Fi-iFAA",
+    "code": "open"
+   },
+   {
+    "name": "поручение больше предела",
+    "kind": "porunca",
+    "me": "clinic",
+    "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": "-gbBnzmNb_4zMCY8vqeIAw",
+    "s": 1,
+    "enc": "BD1dRzr2J1f2IOTBWNbFiIG0VqXpPnKpVgg7BL28AnuKQ31mQYBR0a1-iLq5N37NghY1tiB6jF9zb0E8xvK20kk",
+    "ct": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "code": "format"
+   },
+   {
+    "name": "поручение: набор шифров, которого нет",
+    "kind": "porunca",
+    "me": "clinic",
+    "from": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": "-gbBnzmNb_4zMCY8vqeIAw",
+    "s": 2,
+    "enc": "BD1dRzr2J1f2IOTBWNbFiIG0VqXpPnKpVgg7BL28AnuKQ31mQYBR0a1-iLq5N37NghY1tiB6jF9zb0E8xvK20kk",
+    "ct": "v-BahhKpDfdH-JiBJL-uTFF_UL6qO_eePCBvf1-TsXLeWc2kcXCLHRHD7L9xMdHT18sQkDt_Sny4lVFQBrQZkXOi0moyNMktGyU6bIDv5urqZyydw47oQm9S8uKwEwWx090jcmOyZSE3BNpdJJisLYwdPy1c-c0Jj-RGZrT7oat2WhEtaemL_X-Bpb-5-hjYYwu_-RjMPE_5IP7AOtedCtTmdS0SILBp5Zvqv_4h3xx-l6ZRZr1TWEGSMD34GTvYZmuGE5vaXuNTupRvwmocd7r1IszTFvSrngmF2gMHpMrB1xNVxJc1LaGKogqNhqdY_2jFXEsrA3lFtPxB3i0cPyN1bMsJsU_-suAmcjgaZh8dHPkG7j9cs3BFO637FCg8pBsgH-nUdwj0gym8lImH7GPtrlOlTzqGaXOWwEdFUxmV7ZokcD830Sjxvjt1eQbCV0Xilw-lMt4MlylOcdbZByvxnPv81VZaHnCar6ngEaBc7vHSHcznRESdyPxLJg8jcjD2XrV_1DhsOLXvAesOeD5-OhinkHExSyXZ5MzeZplKmTG_Cq38srnSB0JkY5_nQUKGkWkgTUGVKBFszXyFqgUebmJxYLtrPcuy32n4ULilqYml6DO8ARPIhaG6uGIxXFBz5eZXCwZ0174rnt4IoyXH-gLqhbsuCXEl2dBvCUdLWqsRQ53RUTZiCf8Fi-iF",
+    "code": "s"
+   },
+   {
+    "name": "ответ на другое поручение",
+    "kind": "rasp",
+    "me": "phone",
+    "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": "OZLPTPo7Uf9uZoIj-FCNwQ",
+    "s": 1,
+    "enc": "BLQ-OeBTePVX1hHTmaBpVFaM0zGTJ2cTOggH5KILbPNNqB867pxapylL5pqQ5785fljPhJG8enRAA1MHXUXtkIA",
+    "ct": "LIJH01o9VWvj0TIRdcw3A9OVmdCyC0qNsvXZDtwHJKu1kHaJCeohMQvoXFxYlbdoa58J9l4H9b4ZYj-aPjUwnBPzDlgtrQnDH2itdBaaTwH2HwzgLvO7I-brCq7-Ygjnjlsb6cX8iGNzAnhfZLZRmgV1wbKf8i14-YeCx7loLlnxJnd35sFtiUPmrnKsuQ6SMNHkFWTJLA83fgsYtjsFJmTqUpTXS3GkKaPRxz7ixi5nn6FoVInyIL7kAQMU0TAC9Z8ElM0Qtm8DYnrIAslXoQsXXL26iL_OW4EK7lv-36LkVnUxcxsdQKiaYZ9iwibqwySUSbAHYzCu9n5N1HjSul_OMon9jjKLphLcJn5Wz8xs548GqsJU2NCyzkXFLG9GJglZNfRPf4__mmvloP_a8o70f2tZKVnw-b8M-aoDDOjw0kTl7p7SvyXj014iPL_5K1A59kbIxvLnC5np5aYykdg1X1c7y_ZzfwTILaNnVPVB8RBLGaxTJ7UG_RHqYvbYeEeAoeZ9VRPE7JVYuGifX-yGCfXOPQ0_6Ea-bi8quN8etdjRDJB5uqXBQO5sFnoFk_p2NzOxrJNbwM8So5KR2tEF1e2EeJ_Aljse6FA_cBRQKOmUyaWZp4kjp-BnaxNryufzWhaRWX4zZdVSPfEY22B7toigRyREx_eQRf4aS9W09RHaIKfVTlrJyKhjw_wh",
+    "code": "open"
+   },
+   {
+    "name": "ответ другому телефону",
+    "kind": "rasp",
+    "me": "phone",
+    "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_ffffffffffff",
+    "ref": "-gbBnzmNb_4zMCY8vqeIAw",
+    "s": 1,
+    "enc": "BLQ-OeBTePVX1hHTmaBpVFaM0zGTJ2cTOggH5KILbPNNqB867pxapylL5pqQ5785fljPhJG8enRAA1MHXUXtkIA",
+    "ct": "LIJH01o9VWvj0TIRdcw3A9OVmdCyC0qNsvXZDtwHJKu1kHaJCeohMQvoXFxYlbdoa58J9l4H9b4ZYj-aPjUwnBPzDlgtrQnDH2itdBaaTwH2HwzgLvO7I-brCq7-Ygjnjlsb6cX8iGNzAnhfZLZRmgV1wbKf8i14-YeCx7loLlnxJnd35sFtiUPmrnKsuQ6SMNHkFWTJLA83fgsYtjsFJmTqUpTXS3GkKaPRxz7ixi5nn6FoVInyIL7kAQMU0TAC9Z8ElM0Qtm8DYnrIAslXoQsXXL26iL_OW4EK7lv-36LkVnUxcxsdQKiaYZ9iwibqwySUSbAHYzCu9n5N1HjSul_OMon9jjKLphLcJn5Wz8xs548GqsJU2NCyzkXFLG9GJglZNfRPf4__mmvloP_a8o70f2tZKVnw-b8M-aoDDOjw0kTl7p7SvyXj014iPL_5K1A59kbIxvLnC5np5aYykdg1X1c7y_ZzfwTILaNnVPVB8RBLGaxTJ7UG_RHqYvbYeEeAoeZ9VRPE7JVYuGifX-yGCfXOPQ0_6Ea-bi8quN8etdjRDJB5uqXBQO5sFnoFk_p2NzOxrJNbwM8So5KR2tEF1e2EeJ_Aljse6FA_cBRQKOmUyaWZp4kjp-BnaxNryufzWhaRWX4zZdVSPfEY22B7toigRyREx_eQRf4aS9W09RHaIKfVTlrJyKhjw_wh",
+    "code": "open"
+   },
+   {
+    "name": "ответ: лишний байт",
+    "kind": "rasp",
+    "me": "phone",
+    "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": "-gbBnzmNb_4zMCY8vqeIAw",
+    "s": 1,
+    "enc": "BLQ-OeBTePVX1hHTmaBpVFaM0zGTJ2cTOggH5KILbPNNqB867pxapylL5pqQ5785fljPhJG8enRAA1MHXUXtkIA",
+    "ct": "LIJH01o9VWvj0TIRdcw3A9OVmdCyC0qNsvXZDtwHJKu1kHaJCeohMQvoXFxYlbdoa58J9l4H9b4ZYj-aPjUwnBPzDlgtrQnDH2itdBaaTwH2HwzgLvO7I-brCq7-Ygjnjlsb6cX8iGNzAnhfZLZRmgV1wbKf8i14-YeCx7loLlnxJnd35sFtiUPmrnKsuQ6SMNHkFWTJLA83fgsYtjsFJmTqUpTXS3GkKaPRxz7ixi5nn6FoVInyIL7kAQMU0TAC9Z8ElM0Qtm8DYnrIAslXoQsXXL26iL_OW4EK7lv-36LkVnUxcxsdQKiaYZ9iwibqwySUSbAHYzCu9n5N1HjSul_OMon9jjKLphLcJn5Wz8xs548GqsJU2NCyzkXFLG9GJglZNfRPf4__mmvloP_a8o70f2tZKVnw-b8M-aoDDOjw0kTl7p7SvyXj014iPL_5K1A59kbIxvLnC5np5aYykdg1X1c7y_ZzfwTILaNnVPVB8RBLGaxTJ7UG_RHqYvbYeEeAoeZ9VRPE7JVYuGifX-yGCfXOPQ0_6Ea-bi8quN8etdjRDJB5uqXBQO5sFnoFk_p2NzOxrJNbwM8So5KR2tEF1e2EeJ_Aljse6FA_cBRQKOmUyaWZp4kjp-BnaxNryufzWhaRWX4zZdVSPfEY22B7toigRyREx_eQRf4aS9W09RHaIKfVTlrJyKhjw_whAA",
+    "code": "open"
+   },
+   {
+    "name": "ответ от чужого ключа",
+    "kind": "rasp",
+    "me": "phone",
+    "from": "BJfS9hYPcYg7vvU2KcKspbAH2GZSi3q9CoDJYKlpXCCak7QQEc__d-uKGG3YuNX40yn24eZU9_UDvmLGEFREWYg",
+    "clinic": "c_0a1b2c3d4e5f",
+    "phone": "t_1f2e3d4c5b6a",
+    "ref": "-gbBnzmNb_4zMCY8vqeIAw",
+    "s": 1,
+    "enc": "BM6ebl6YzrjpQSk2bx-1NgW0gwLWzNJH3Ha3naIJitqqhH7ulYeWoOhEhtObzW5_8vW1dbf2H73KyQ-M6sALnvg",
+    "ct": "qOR16HEJru6h2GmlaN9BerJPW5IwWjw1mbHMyafEjfNmQLgo6FlEoSSIEtTsPt_mCe2AzfFqJ3yMvTFYcNIjRQiYpnVLrkNabIAq3JhnlLJF0hZr1DOusLdfCBsuwnqYhIGYox2zp-sXXkKn0HGv5JYCUJtc0sFNy-DhVtoK7kJZK-qRsPkmzkTBtcyDpK3gwd6hVRP4QYc47ZVUyiq1nkeKSh55JFPK4ePh64KDuX10Sgfi54fiFlerd0Ri4qrZ0n4q58JOSzBPBUqDDekKfficuZWq036RJn7g3TXD4qMOIg9UFT43RGpBWxFTIDiZs0vE8QmGFLxRdYpsO1Z80Q3uDRHnbbVihiX_CPsN_zDm6IVDE1kqc7_8BpP1eUaBQsU-3spEhLZDxuySN1anJJAuWDzDrg8_zXoKcIwug2JV8hWHcn12Smvyv36_0Q4oIcApwkq7T0joQAP4EJsKw11GwLwfYrkPw1LLnVdcswuJDo8xbmbdfzIasKgBSzFAhc0YqRPuDj4x0bssLZpAf03e9OW2QdzVTdEyBe_rEwhmK8lYDiQzWpXg6kGvVO0CqALAIm4LCUAOvt2LHF_J7zrGFspFUH_dSlD-oVzvAp7Nq4rc-_fApF7p7Psispsav9mfhyY4ZDxYuJfKUCbL5zko5UvKqKl8MLZSn-n8GT7--nY-qp1NuhQuojTHqlLr",
+    "code": "open"
+   }
+  ],
+  "pin": {
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "pin": "402917",
+   "salt": "uKYb3koHZGQbPTSGMHyJEA",
+   "iter": 600000,
+   "p": "gRjSBeT8pB7Qygmo9hes4J1kkECKDB-F7fcVkqe8tpc",
+   "dovada": "2LoOaHQgkgw-Z2JEBMlGHSsw1AywQ6ottObyf5_EvxU",
+   "server": "6d02d7111bfd7788050388830cd968d22c0ca93877ed644224bf5be165d08865",
+   "half": "uoBZ0QCjsyqoHDd5wW6fLUfEOtcpYQUrgukOkQPS1kY",
+   "w": "ygOrHGprRzMpRqvBNG8AYw",
+   "d": "IFeA0TXApr9D_a-_-ahHVQ",
+   "wd": {
+    "iv": "p6KATLw8Upoa_N1I",
+    "ct": "tZ1iuTZQL_HhMifOC8B9q9hfjGQXhe8mHMw5LMKj_LA"
+   },
+   "wsk": {
+    "iv": "Luw1r6XH5wWVo6C6",
+    "ct": "O2K76T0nSZxQDI9l-ndMrRzI8KBF6BCMTJ6RBsMJRn7qLl5-lW-mhNkFMD0KrrbBQPRkw_BlEadIKumLPyGIeuLyYGbL-LfFH8BvbvuI7UrRpcnMO-0JbySV66ZwHonKrfHoMOQaY55BZUfNKFxw2dDeRAB3T-VILjlqOBUo-dWXqvGxGX_P65emQ-rQKNg68j3OPa2Lr7WTfg"
+   },
+   "pk": "BLJDmgqdPTrhWOwmQf5IllSTQggzhIQG5dhUiuyyCrGVr_6Io2-c51uvZm7jrRItuFrhhDjR3dT4WaNemloNvAs",
+   "sk_pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgIjCBT1-8mA7zYxP28tNGDZjvTpblVbVDr-_wTsp32CKhRANCAASyQ5oKnT064VjsJkH-SJZUk0IIM4SEBuXYVIrssgqxla_-iKNvnOdbr2Zu460SLbha4YQ40d3U-FmjXppaDbwL"
+  },
+  "deget": {
+   "clinic": "c_0a1b2c3d4e5f",
+   "phone": "t_1f2e3d4c5b6a",
+   "f": "bEM0RfTeyxvUBNfFBcN5QndfT5922VeFtXIuT6HK3r4",
+   "dovada": "nxA9HuWHnEzHyKrqp-HMXLFoNhH7qYAmmAnmeyIRCKM",
+   "half": "zAqVVFlJTYTxTDJYkv7U9gsA0CyTD1xoN_WGXCPqd0c",
+   "w": "daiExk814tkvsvNWGflLtw",
+   "d": "IFeA0TXApr9D_a-_-ahHVQ",
+   "wd": {
+    "iv": "nMJeo2T6oIpczLT4",
+    "ct": "I-wbBAziSrGSkfu-PxclDzZdQvoNGROVAiqRa7ebL_A"
+   }
+  },
+  "wire": {
+   "put": [
+    {
+     "kid": "k_9eb2c87a6717",
+     "gen": 1800000000,
+     "cards": [
+      {
+       "id": "o_YtP1jvGaZvaqSsuJA1pA",
+       "t": "85UIVHDq",
+       "g": 1800000000,
+       "s": 1,
+       "iv": "G5hx04aLMPeJQ5P_",
+       "ct": "BhrrX4DzFGEGP_nFv40DDFuaGF2mMoXaQH6FY3soM_GZRGDQM2iLtyfEewDNmSpjQs1hebvFZ2OKjeZslLu8FPV7n0R35jdegjnjz3kXG3daYt6skF50wMs370E40m6WewbrSgVqnRgxdR26HQsIlc2HGpBN-OIYHMNUJVS4hJMNQlDNN-lSqTZ7dLcsfQju7qT4e0WtPdYvH5vZffAvodyR2Y4tyme5PrNcHEwLDjapeimSEurCSejbE7rqfgHKoLCwIrQAjvnEniOoT_XP37FiqpQ7SIsCOGHtN3LcrtWdzrXZm3kAQYvbpsCA6e-sSq5UWY75acUFSydYLTtXava-qs1ZOxPfB_dZ8ZRggBawzfyFk7KbYSkcd8kkQiVRN_VF2cPfhwoITTvvAr801mbVzCT6ek93kM0eQlE-kgTSlN8x3uiNcn5KbnsE_q0JWCR2JFXWVPbCGDDA7Ekh_RZL87N8KZAw31T4xsp3aGRTLUv8Gx2gJm7H8wZLKYv2gALyMS0AwwkP6_aB_YLkiurRlDjT1BmnX_gPzSDZzHXl72S-YOeiD_UOQWTXIPY4T4ThKF2w0V_t5okEZaJEPEPvqo12cxIEqMcVmv04fIzqNHo3LiVqfbhKFGiTebvYyb68Bw5mYLcw6tEOvOTVstgQRl8YER5HoN_eluk3CvLNG31ZtgMZdC53j740gUjq",
+       "fp": "rg7E9IsoHBNrW9fEhU4piQ"
+      },
+      {
+       "id": "TSBzPNH9QzdMFbQkUTCl_A",
+       "t": "cKQjQ-CV",
+       "g": 1800000000,
+       "s": 1,
+       "iv": "Hyn_C8NabVee0b_e",
+       "ct": "ccBJrzUfczIWMRmF3zVraRF6E5s58vudd04T5xTTwuEUaxflavBnj76ercR0u_ih_THxK39sFM5rs8Ry3DeBEQC-qLXtpqTTJGpvBbl2La53Qs4LHj-cnxAUILsbnTMvlsDHeHegFLzIhNZaCroeXKeX2s84Uvl0SJsYEUDsTFW-IrxOU2mEmNTpt1HTe2V1rV2c78J6f45GHUd8EJJCJ3BV5da8AaHZsZvdzxMCyy9ilMI5F56dlwOkHx5ufemBV_ra1PNMJWbyNvbdNMa1Qh1V2Chh96YBuGyef5YtCOcg_h_yo7_wz1rDgeWVm_Gmwcph07I1mMACyO1-C9EJvalSY6vEk5PBhj1c5cYVJ8RaN20W-Xuacz1YkKTBsb8v6VurD4bVzP6PJxDXd0K5ayo6r02Fpj6xKZ1APZFScXAg0ElKk7qtYQxx3aSfjcF1En0_6oDNsTfu8PuKN0WYtmTq86LBhYrF50WcrsSj_2ee9sFA47wo7cWzBtewWCtn5qMmmtwoFLAH6PfwV4wJbNbkFz5LYHtieGtVzax2WJvJOLkXJLtFFUoAxFQdpCDLhoNSMxS8A1_PROJMsfJThKgJOKFNm72ZHQ0IVf7CMF1CgeVkleME2YOI8jzMKjL3CYxsBmeT9WQYBeE1SRuOLLI160-_0QzoJsY96y3cc17-zxFjblloqqnBiRw_YfT-e2Lxx_6TMZGgsHfsffoCiNBhYzEhRXamX3Zob3i_wrrdqQmz1ZDSYp5gLGqXa2PwwgcC8ruExE_pf87URKr4zKUOU_aVw7fCF0cBOQlKGwsDKmZ9IIJUyuNPSjY8X_BfkPdQ5G7WPHWJNlNLNpoMgtyGBbTW-h6JSIGNetHYJAtJlOtQ8rs8HDmk7TRRheKQnYKxhWij98i3kce7krJrKCIrRL-i9hYziVt_HVrtYeF8aE11bAk2gfH4WV990eIGMykLbiRipXrBvhg2dfdpfpTE5eSi5wiHGjZR2xZyAT1LzfPSLAev61hYi4212W6ZpJy2ZWtI0G2skPOkvgVpaAMH_GQpD3ZhWpgDK-4dTprrz284RwdvAmfTPLTPC_6yayFq53x_H7RIp5gvNDfTUBvjVQ8VDHhofNRu5_3kDx0keu_krzsoRzm-i250z-Dz3o7qiqMHkdHLoBnVL3ZAuLFLMifl1SePnxfg4WAFnHJooOZ6DFuJFwsEX_7XClnmoQDvugOOZBCGlF7S2wHmXucsyo0OLE-rCSCf0UFFOwVnborPyt6Y4y9mI40eJXVZyQIx_QmUfMQsod8JoR3jzQ4Hlo5STfTsQUBt81GcM01v6GlcZmsArp5M3SDxb9Jq1OYXYiN4d2zvGCVcUB5PmV0ruVbT2UuowwsbrHarNZQ",
+       "fp": "ZwHBzfz1TBuAaV0MRpcZ1A"
+      }
+     ],
+     "del": [
+      "zugk2EC72u6SZduRYMrd6Q"
+     ],
+     "puls": [
+      {
+       "id": "H1x0aTfVg0LMMDT7rSZsIg",
+       "t": "85UIVHDq",
+       "g": 1800000000,
+       "s": 1,
+       "iv": "SfPvT_Sn87Gl0L1A",
+       "ct": "e7bsXqHCl2lSAp-5IrpAinlzuV4EdaGlyTLnjyVmbIUfOz_aM-cq9NBPJW1T9lk54IshC8lsfle0b6u8TYbENmZ9JS-fslNNxPZsd9GRmEZ0gkhy_ve8F-LZF44VQJaOhmf8V8f0Qnq1ZfQPPsNWoAtihO8Xy10khlKLTjiD2WkLVDBz85bD_4CGFmmr_BJG7QIXit5MLxyK4GGSKc5E0O6dNLGKAPsUx_OvjUWDZmvsYnCjeiFRo2YCjuSz_hIsau-I5ZYyfuwLjRZxpnQ7esuR93wWlzFuF0EkrsT6G_O2cx2bkKT-MrlikR8LD7Zp45th_SeZjf8t08IAuvF-IKHP46B_DPozBNfc6E-d3jXVyPTuV3dOWxNiR34nc7FZXF28oZdEEKNz-Iz9be30Fbd8BBfa_WKFZM_SkeIapPnGAQHZlZ4N_-rjo0d7Rr4Fx6GHKB1fZ892HspU7ERY63mNU6HXdA6KBV3I2mUi8BkbehIwDeRFlWWQ1_TPIStkV-vUVCVXqttpP_6SLcEvZOeb34Q6NOIFUBzRiFsYn72jClmGk7M1hcY1toBvav7-O18rFAxTs3bLpDHqnlEp6V08c0GJ-PDYugj_QbOoHjPDqxxm2uKD9SbSvIgHiNRAEC7E0oNH2bRMwoe5QZqJEFomoiPrI4_CDlI8AkG1t0hpMfWVZEIOD-RPU8GVbAj0",
+       "fp": "sOYzijqPaCWTNOe4VrlpcQ"
+      }
+     ]
+    },
+    {
+     "ok": true,
+     "done": [
+      "o_YtP1jvGaZvaqSsuJA1pA",
+      "TSBzPNH9QzdMFbQkUTCl_A",
+      "zugk2EC72u6SZduRYMrd6Q",
+      "H1x0aTfVg0LMMDT7rSZsIg"
+     ],
+     "refuz": [],
+     "cur": 7,
+     "epoca": "e_proba"
+    }
+   ],
+   "list": [
+    {
+     "kid": "k_9eb2c87a6717",
+     "dupa": ""
+    },
+    {
+     "ok": true,
+     "rand": [
+      [
+       "o_YtP1jvGaZvaqSsuJA1pA",
+       "rg7E9IsoHBNrW9fEhU4piQ",
+       1800000000
+      ]
+     ],
+     "urm": ""
+    }
+   ],
+   "stare": [
+    {
+     "kid": "k_9eb2c87a6717",
+     "stare": "prima",
+     "n": 1,
+     "total": 20
+    },
+    {
+     "ok": true,
+     "stare": "prima"
+    }
+   ],
+   "people": [
+    {
+     "kid": "k_9eb2c87a6717",
+     "gen": 1800000000,
+     "v": {
+      "clinica": 1,
+      "zi": 1,
+      "idx": 1,
+      "fisa": 1,
+      "cont": 1,
+      "bani": 1,
+      "cereri": 1,
+      "puls": 1
+     },
+     "oameni": [
+      {
+       "om": "o_Ab3dEf6hIj9k",
+       "t": [
+        "cKQjQ-CV",
+        "85UIVHDq"
+       ],
+       "tel": [
+        "t_1f2e3d4c5b6a"
+       ],
+       "ramane": true,
+       "lim": 900
+      }
+     ],
+     "chei": [
+      {
+       "tel": "t_1f2e3d4c5b6a",
+       "seq": 1800000000321,
+       "s": 1,
+       "enc": "BONEyaXBVlrYnIwFx9_WnXHijlqD1MY0zCkewwQb8dEQsNTReXjGV-GQMZ4a5oHq7a-7ZWwyncv-KsmChv_enR4",
+       "ct": "rGgFxUtVn0a6peVdG_moxGuL8eRnguokKLu6oh7FnisHds4MT1KOgIBNkuT2sui2PamAzZCGqYaYb5I8UFev2EWzx2Hb2Y2zbvLckJa4sdUck1wp9IV2hmpgLSY9x6lCRIt0vs-EHb8ndRuO7Moi2Tn-USUluf0Ozqq8i_uuSZxZFEHt9wxCIR-IVC1yuv4iq8llUtnCE4deLRqmZBo_dhzy131HI-bO99Mdwvj33L4tPbcRU8U5KZn4brsEO9ZXBANNjEU0DPftbKmWhajYMcYSrBA69iZOvEmt3KVf3HpWb-S1WYufjf79hkutkoGxHyAN14xCRWqtZDzvkSGaOkQ7yJNQLm0wTfbaVOCDBzM"
+      }
+     ]
+    },
+    {
+     "ok": true,
+     "max": 3,
+     "peste": [],
+     "peste_la": null
+    }
+   ],
+   "again": [
+    {
+     "kid": "k_9eb2c87a6717",
+     "am": [
+      "-gbBnzmNb_4zMCY8vqeIAw"
+     ],
+     "gata": true
+    },
+    {
+     "ok": true,
+     "n": 1
+    }
+   ],
+   "sterge": [
+    {
+     "kid": "k_9eb2c87a6717",
+     "am": [
+      "-gbBnzmNb_4zMCY8vqeIAw"
+     ]
+    },
+    {
+     "ok": true,
+     "done": [
+      "-gbBnzmNb_4zMCY8vqeIAw"
+     ]
+    }
+   ],
+   "take_copie": {
+    "on": true,
+    "stare": "la_zi",
+    "max": 3,
+    "oameni": 1,
+    "acord": true,
+    "cur": 7,
+    "epoca": "e_proba",
+    "gen": 1800000000,
+    "peste_la": null,
+    "fise": [
+     {
+      "om": "o_Ab3dEf6hIj9k",
+      "n": 900
+     }
+    ]
+   },
+   "take_porunca": {
+    "kind": "porunca",
+    "id": "-gbBnzmNb_4zMCY8vqeIAw",
+    "tel": "t_1f2e3d4c5b6a",
+    "kid": "k_9eb2c87a6717",
+    "fel": "p",
+    "at": "2027-01-15T08:00:00Z",
+    "varsta": 12,
+    "s": 1,
+    "enc": "BD1dRzr2J1f2IOTBWNbFiIG0VqXpPnKpVgg7BL28AnuKQ31mQYBR0a1-iLq5N37NghY1tiB6jF9zb0E8xvK20kk",
+    "ct": "v-BahhKpDfdH-JiBJL-uTFF_UL6qO_eePCBvf1-TsXLeWc2kcXCLHRHD7L9xMdHT18sQkDt_Sny4lVFQBrQZkXOi0moyNMktGyU6bIDv5urqZyydw47oQm9S8uKwEwWx090jcmOyZSE3BNpdJJisLYwdPy1c-c0Jj-RGZrT7oat2WhEtaemL_X-Bpb-5-hjYYwu_-RjMPE_5IP7AOtedCtTmdS0SILBp5Zvqv_4h3xx-l6ZRZr1TWEGSMD34GTvYZmuGE5vaXuNTupRvwmocd7r1IszTFvSrngmF2gMHpMrB1xNVxJc1LaGKogqNhqdY_2jFXEsrA3lFtPxB3i0cPyN1bMsJsU_-suAmcjgaZh8dHPkG7j9cs3BFO637FCg8pBsgH-nUdwj0gym8lImH7GPtrlOlTzqGaXOWwEdFUxmV7ZokcD830Sjxvjt1eQbCV0Xilw-lMt4MlylOcdbZByvxnPv81VZaHnCar6ngEaBc7vHSHcznRESdyPxLJg8jcjD2XrV_1DhsOLXvAesOeD5-OhinkHExSyXZ5MzeZplKmTG_Cq38srnSB0JkY5_nQUKGkWkgTUGVKBFszXyFqgUebmJxYLtrPcuy32n4ULilqYml6DO8ARPIhaG6uGIxXFBz5eZXCwZ0174rnt4IoyXH-gLqhbsuCXEl2dBvCUdLWqsRQ53RUTZiCf8Fi-iF",
+    "oprit": false
+   },
+   "take_phone": {
+    "id": "t_1f2e3d4c5b6a",
+    "state": "off",
+    "want": false,
+    "why": "pin"
+   },
+   "answer_rasp": {
+    "id": "-gbBnzmNb_4zMCY8vqeIAw",
+    "s": 1,
+    "enc": "BLQ-OeBTePVX1hHTmaBpVFaM0zGTJ2cTOggH5KILbPNNqB867pxapylL5pqQ5785fljPhJG8enRAA1MHXUXtkIA",
+    "ct": "LIJH01o9VWvj0TIRdcw3A9OVmdCyC0qNsvXZDtwHJKu1kHaJCeohMQvoXFxYlbdoa58J9l4H9b4ZYj-aPjUwnBPzDlgtrQnDH2itdBaaTwH2HwzgLvO7I-brCq7-Ygjnjlsb6cX8iGNzAnhfZLZRmgV1wbKf8i14-YeCx7loLlnxJnd35sFtiUPmrnKsuQ6SMNHkFWTJLA83fgsYtjsFJmTqUpTXS3GkKaPRxz7ixi5nn6FoVInyIL7kAQMU0TAC9Z8ElM0Qtm8DYnrIAslXoQsXXL26iL_OW4EK7lv-36LkVnUxcxsdQKiaYZ9iwibqwySUSbAHYzCu9n5N1HjSul_OMon9jjKLphLcJn5Wz8xs548GqsJU2NCyzkXFLG9GJglZNfRPf4__mmvloP_a8o70f2tZKVnw-b8M-aoDDOjw0kTl7p7SvyXj014iPL_5K1A59kbIxvLnC5np5aYykdg1X1c7y_ZzfwTILaNnVPVB8RBLGaxTJ7UG_RHqYvbYeEeAoeZ9VRPE7JVYuGifX-yGCfXOPQ0_6Ea-bi8quN8etdjRDJB5uqXBQO5sFnoFk_p2NzOxrJNbwM8So5KR2tEF1e2EeJ_Aljse6FA_cBRQKOmUyaWZp4kjp-BnaxNryufzWhaRWX4zZdVSPfEY22B7toigRyREx_eQRf4aS9W09RHaIKfVTlrJyKhjw_wh"
+   },
+   "get": [
+    {
+     "tel": "t_1f2e3d4c5b6a",
+     "have": [
+      [
+       "o_YtP1jvGaZvaqSsuJA1pA",
+       3
+      ]
+     ],
+     "want": [
+      "TSBzPNH9QzdMFbQkUTCl_A"
+     ]
+    },
+    {
+     "ok": true,
+     "cards": [
+      {
+       "id": "TSBzPNH9QzdMFbQkUTCl_A",
+       "t": "cKQjQ-CV",
+       "g": 1800000000,
+       "s": 1,
+       "iv": "Hyn_C8NabVee0b_e",
+       "ct": "ccBJrzUfczIWMRmF3zVraRF6E5s58vudd04T5xTTwuEUaxflavBnj76ercR0u_ih_THxK39sFM5rs8Ry3DeBEQC-qLXtpqTTJGpvBbl2La53Qs4LHj-cnxAUILsbnTMvlsDHeHegFLzIhNZaCroeXKeX2s84Uvl0SJsYEUDsTFW-IrxOU2mEmNTpt1HTe2V1rV2c78J6f45GHUd8EJJCJ3BV5da8AaHZsZvdzxMCyy9ilMI5F56dlwOkHx5ufemBV_ra1PNMJWbyNvbdNMa1Qh1V2Chh96YBuGyef5YtCOcg_h_yo7_wz1rDgeWVm_Gmwcph07I1mMACyO1-C9EJvalSY6vEk5PBhj1c5cYVJ8RaN20W-Xuacz1YkKTBsb8v6VurD4bVzP6PJxDXd0K5ayo6r02Fpj6xKZ1APZFScXAg0ElKk7qtYQxx3aSfjcF1En0_6oDNsTfu8PuKN0WYtmTq86LBhYrF50WcrsSj_2ee9sFA47wo7cWzBtewWCtn5qMmmtwoFLAH6PfwV4wJbNbkFz5LYHtieGtVzax2WJvJOLkXJLtFFUoAxFQdpCDLhoNSMxS8A1_PROJMsfJThKgJOKFNm72ZHQ0IVf7CMF1CgeVkleME2YOI8jzMKjL3CYxsBmeT9WQYBeE1SRuOLLI160-_0QzoJsY96y3cc17-zxFjblloqqnBiRw_YfT-e2Lxx_6TMZGgsHfsffoCiNBhYzEhRXamX3Zob3i_wrrdqQmz1ZDSYp5gLGqXa2PwwgcC8ruExE_pf87URKr4zKUOU_aVw7fCF0cBOQlKGwsDKmZ9IIJUyuNPSjY8X_BfkPdQ5G7WPHWJNlNLNpoMgtyGBbTW-h6JSIGNetHYJAtJlOtQ8rs8HDmk7TRRheKQnYKxhWij98i3kce7krJrKCIrRL-i9hYziVt_HVrtYeF8aE11bAk2gfH4WV990eIGMykLbiRipXrBvhg2dfdpfpTE5eSi5wiHGjZR2xZyAT1LzfPSLAev61hYi4212W6ZpJy2ZWtI0G2skPOkvgVpaAMH_GQpD3ZhWpgDK-4dTprrz284RwdvAmfTPLTPC_6yayFq53x_H7RIp5gvNDfTUBvjVQ8VDHhofNRu5_3kDx0keu_krzsoRzm-i250z-Dz3o7qiqMHkdHLoBnVL3ZAuLFLMifl1SePnxfg4WAFnHJooOZ6DFuJFwsEX_7XClnmoQDvugOOZBCGlF7S2wHmXucsyo0OLE-rCSCf0UFFOwVnborPyt6Y4y9mI40eJXVZyQIx_QmUfMQsod8JoR3jzQ4Hlo5STfTsQUBt81GcM01v6GlcZmsArp5M3SDxb9Jq1OYXYiN4d2zvGCVcUB5PmV0ruVbT2UuowwsbrHarNZQ",
+       "rev": 4
+      }
+     ],
+     "gone": [],
+     "cur": 7,
+     "rest": false
+    }
+   ],
+   "half_set": [
+    {
+     "tel": "t_1f2e3d4c5b6a",
+     "ce": "pin",
+     "dovada": "2LoOaHQgkgw-Z2JEBMlGHSsw1AywQ6ottObyf5_EvxU"
+    },
+    {
+     "ok": true,
+     "s": "uoBZ0QCjsyqoHDd5wW6fLUfEOtcpYQUrgukOkQPS1kY"
+    }
+   ]
+  }
+ }
 }
