@@ -1,8 +1,7 @@
 """Пародонтограмма: осмотры и точки."""
 from __future__ import annotations
 
-from .. import db
-from .conn import _execute, _fetch, _fetchval, _utcnow_iso
+from .conn import _execute, _fetch, _fetchval, _insert, _utcnow_iso
 from .events import log_event
 from .patients import patient_gone
 from .slots import _slot_lock
@@ -39,14 +38,10 @@ async def perio_rows(eid: int) -> list:
 async def perio_new(pid: int, doctor: str = "", note: str = "") -> int:
     """Новый (пустой) осмотр. Летопись пишется при СОХРАНЕНИИ измерений, а не
     здесь: пустой осмотр — это ещё не находка, а открытый лист."""
-    cur = await db._CONN.execute(
+    return await _insert(
         """INSERT INTO perio_exams(patient_id, doctor, note, created_at)
            VALUES(?, ?, ?, ?)""",
-        (pid, doctor, note, _utcnow_iso()))
-    await db._CONN.commit()
-    new_id = cur.lastrowid
-    await cur.close()
-    return int(new_id)
+        pid, doctor, note, _utcnow_iso())
 
 
 async def perio_save(pid: int, eid: int, rows: list, covers: set,

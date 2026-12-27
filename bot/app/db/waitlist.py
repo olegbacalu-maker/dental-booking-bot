@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from .. import db
-from .conn import _execute, _fetch, _fetchval, _iso, _utcnow_iso
+from .conn import _execute, _fetch, _fetchval, _insert, _iso, _utcnow_iso
 from .events import _actor_now
 
 WAITLIST_DDL = """
@@ -89,14 +89,12 @@ async def offer_add(doctor_id: str, doctor: str, room_id: str | None, slot_at: d
     if parent_id is not None:
         depth = int(await _fetchval("SELECT depth FROM slot_offers WHERE id = ?", parent_id) or 0) + 1
     now = _utcnow_iso()
-    cur = await db._CONN.execute(
+    return await _insert(
         """INSERT INTO slot_offers(doctor_id, doctor, room_id, slot_at, slot_min, cause, appt_id,
                                    parent_id, depth, state, created_at, state_at)
            VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (doctor_id, doctor, room_id or None, _iso(slot_at), int(minutes), cause, appt_id,
-         parent_id, depth, OFFER_OPEN, now, now))
-    await db._CONN.commit()
-    return int(cur.lastrowid)
+        doctor_id, doctor, room_id or None, _iso(slot_at), int(minutes), cause, appt_id,
+        parent_id, depth, OFFER_OPEN, now, now)
 
 
 async def offer_get(offer_id: int) -> dict | None:
@@ -169,16 +167,14 @@ async def invite_add(offer_id: int, appt_id: int, patient_id: int, starts_at: da
     if state not in (INVITE_SENT, INVITE_WON, INVITE_LOST):
         raise ValueError(state)
     now = _utcnow_iso()
-    cur = await db._CONN.execute(
+    return await _insert(
         """INSERT INTO slot_invites(offer_id, appt_id, patient_id, starts_key, state, moved_how,
                                     moved_by, moved_from, settled_at, lost_why, created_at, wave, code)
            VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (offer_id, appt_id, patient_id,
-         _starts_key(starts_at), state, moved_how,
-         moved_by, _iso(moved_from) if moved_from else None,
-         None if state == INVITE_SENT else now, lost_why, now, int(wave), code))
-    await db._CONN.commit()
-    return int(cur.lastrowid)
+        offer_id, appt_id, patient_id,
+        _starts_key(starts_at), state, moved_how,
+        moved_by, _iso(moved_from) if moved_from else None,
+        None if state == INVITE_SENT else now, lost_why, now, int(wave), code)
 
 
 async def invite_get(invite_id: int) -> dict | None:

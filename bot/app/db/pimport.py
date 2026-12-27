@@ -2,8 +2,7 @@
 поиска дублей. Строки самого файла в базе не лежат."""
 from __future__ import annotations
 
-from .. import db
-from .conn import _execute, _fetch, _iso, _utcnow_iso
+from .conn import _execute, _fetch, _insert, _iso, _utcnow_iso
 from .events import _actor_now
 from .patients import ERASED_SQL, PATIENT_FIELDS
 
@@ -35,13 +34,9 @@ async def import_index() -> list[dict]:
 
 
 async def import_open(file_name: str, rows: int) -> int:
-    cur = await db._CONN.execute(
+    return await _insert(
         "INSERT INTO patient_imports(at, actor, file_name, rows) VALUES(?, ?, ?, ?)",
-        (_utcnow_iso(), _actor_now(), file_name[:200], int(rows)))
-    await db._CONN.commit()
-    iid = cur.lastrowid
-    await cur.close()
-    return int(iid)
+        _utcnow_iso(), _actor_now(), file_name[:200], int(rows))
 
 
 async def import_get(iid: int) -> dict | None:

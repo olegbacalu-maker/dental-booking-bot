@@ -78,7 +78,7 @@ SNAPSHOT = frozenset((
     "gdoc_sent_stale", "gdoc_sent_prune", "gdoc_sent_forget",
     # кабинет у записи: занятость по кабинетам врача, индексы с кабинетом в ключе
     "appt_room_busy", "_doctor_overlaps", "_lane", "_own_room", "_patient_busy", "_pick_room",
-    "_retire_old_uq", "room_busy", "_room_label", "set_appt_room", "change_doctor_rooms", "_rooms_plan", "_script", "slot_probe", "_UQ_RETIRED",
+    "_retire_old_uq", "room_busy", "_room_label", "set_appt_room", "change_doctor_rooms", "_rooms_plan", "_script", "_insert", "_job", "_run", "slot_probe", "_UQ_RETIRED",
     "CONTROL_LANE", "CONTROL_NAME", "MAIN_NAME", "_plan_now", "control_future_count", "set_control_lane", "busy_with",
     "UQ_ROOM_STEP", "_uq_stale", "_UQ_WAS",
     "_ACT_SQL", "ACTIVE_STATUSES", "ACTOR_HOOK", "_actor_now", "add_alert",
@@ -151,7 +151,7 @@ SNAPSHOT = frozenset((
     "sms_rows", "SMS_SENT", "sms_set", "SMS_STATES", "sms_states_by_kind", "sms_states_of",
     "SMS_UNDELIVERED", "sms_visits_month", "_SQ", "SQLITE_CARD_SCHEMA",
     "_sqlite_driver", "SQLITE_EXTRA_COLS", "SQLITE_GCAL_COLS", "SQLITE_PATIENT_COLS", "SQLITE_SCHEMA",
-    "_teeth_hist_base", "TEETH_HIST_SINCE", "teeth_hist_since", "TEETH_HIST_STEP",
+    "_teeth_hist_base", "TEETH_HIST_SINCE", "teeth_hist_since", "TEETH_HIST_STEP", "TEL_KEY_DDL", "TEL_KEY_FILL", "TEL_KEY_TRIGGERS", "_tel_keys",
     "teeth_history_rows", "teeth_map", "teeth_map_at", "tooth_activity", "_tooth_next",
     "tooth_records_since", "update_patient", "_upsert_patient", "_uq_at_least",
     "UQ_BROKEN", "UQ_CLEARED_TEXT", "UQ_COMPLETE_TEXT", "uq_event_text", "_uq_gone",

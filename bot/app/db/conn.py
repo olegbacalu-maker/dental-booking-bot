@@ -46,27 +46,50 @@ def _rowdict(row) -> dict:
 
 # ---------- низкоуровневые помощники ----------
 
+def _job(raw, sql: str, args, take, commit: bool):
+    """Тело одного задания потока базы: запрос, выборка `take`, закрытие курсора, подтверждение."""
+    # незакрытый курсор держит старый снимок: после чужого подтверждения запись падала бы
+    # SQLITE_BUSY_SNAPSHOT сразу, без ожидания
+    outer = raw.in_transaction
+    try:
+        cur = raw.execute(sql, args)
+        try:
+            out = take(cur)
+        finally:
+            cur.close()
+        if commit:
+            raw.commit()
+        return out
+    except Exception:
+        # отказ вставки оставляет открытой транзакцию, начатую ради неё; в чужой — чужая работа
+        if not outer and raw.in_transaction:
+            raw.rollback()
+        raise
+
+
+async def _run(sql: str, args, take, commit: bool = True):
+    con = db._CONN
+    # `own_tx` — транзакцию ведёт вызывающий: подтверждать её запрос не вправе
+    return await con._execute(_job, con._conn, sql, args, take, commit and not getattr(con, "own_tx", False))
+
+
 async def _fetch(sql: str, *args) -> list[dict]:
-    cur = await db._CONN.execute(sql, args)
-    rows = await cur.fetchall()
-    await cur.close()
-    return [_rowdict(r) for r in rows]
+    """Строки; открытую транзакцию не подтверждает."""
+    return [_rowdict(r) for r in await _run(sql, args, lambda cur: cur.fetchall(), commit=False)]
 
 
 async def _fetchval(sql: str, *args):
-    cur = await db._CONN.execute(sql, args)
-    row = await cur.fetchone()
-    await cur.close()
-    await db._CONN.commit()
+    row = await _run(sql, args, lambda cur: cur.fetchone())
     return row[0] if row else None
 
 
 async def _execute(sql: str, *args) -> int:
-    cur = await db._CONN.execute(sql, args)
-    await db._CONN.commit()
-    n = cur.rowcount
-    await cur.close()
-    return n
+    return await _run(sql, args, lambda cur: cur.rowcount)
+
+
+async def _insert(sql: str, *args) -> int:
+    """Вставка с номером новой строки: `MAX(id)` вторым запросом вернул бы и чужую."""
+    return await _run(sql, args, lambda cur: cur.lastrowid)
 
 
 async def _script(sql: list[tuple]) -> None:

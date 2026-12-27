@@ -73,6 +73,9 @@ def _base_db(path: pathlib.Path) -> sqlite3.Connection:
     # заявки пациентов — тоже только шагом; их читает стирание пациента
     for sql in appdb.CERERI_DDL:
         con.execute(sql)
+    # номер пациента для поиска — тоже только шагом; его заполняет и ведёт каждый старт
+    for sql in appdb.TEL_KEY_DDL:
+        con.execute(sql)
     return con
 
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 from .. import db
-from .conn import _execute, _fetchval, _utcnow_iso, log
+from .conn import _execute, _fetch, _fetchval, _script, _utcnow_iso, log
 from .events import _backfill_activity
 from .slots import (
     _slot_guard_apply, _slot_guard_startup, UQ_GUARD_STEP, UQ_ROOM_STEP,
@@ -22,7 +22,7 @@ from .teeth import TEETH_HIST_SINCE
 
 # шаги применяются по одному и пишутся в schema_meta: по базе видно, докуда она домигрирована;
 # шаг без поднятия версии — мёртвый
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 19
 
 
 # прикус: одна запись на пациента, графа раздела 4 формы 043/e; пусто — «не записано», не «норма».
@@ -440,6 +440,20 @@ REZ_DDL = [
     # имя без `uq_`: по нему сторож слотов узнаёт свои индексы
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_appt_rez ON appointments(rez_id) WHERE rez_id IS NOT NULL",
 ]
+
+# номер в виде `phone_key`, ищет по нему индекс. Не индекс по `dp_phone(phone)`: копию зашифрованной базы
+# снимает соединение без наших функций и упала бы на нём
+TEL_KEY_DDL = ["ALTER TABLE patients ADD COLUMN tel_key TEXT",
+               "CREATE INDEX IF NOT EXISTS ix_patients_tel ON patients(tel_key)"]
+# пустой номер — NULL: с '' все фиши без телефона совпали бы между собой
+TEL_KEY_FILL = ("UPDATE patients SET tel_key = NULLIF(dp_phone(phone), '') "
+                "WHERE tel_key IS NOT NULLIF(dp_phone(phone), '')")
+TEL_KEY_TRIGGERS = {name: f"""CREATE TRIGGER {name} AFTER {event} ON patients
+WHEN NEW.tel_key IS NOT NULLIF(dp_phone(NEW.phone), '')
+BEGIN UPDATE patients SET tel_key = NULLIF(dp_phone(NEW.phone), '') WHERE id = NEW.id; END"""
+                    for name, event in (("tr_patients_tel_ins", "INSERT"), ("tr_patients_tel_upd", "UPDATE OF phone"))}
+
+
 MIGRATIONS = {
     # 1: индексы под горячие пути — день, история пациента, свежие записи, карточка
     1: [
@@ -487,6 +501,8 @@ MIGRATIONS = {
     17: CERERI_DDL,
     # 18: телефоны клиники, с которых бронируют часы
     18: APP_PHONES_DDL,
+    # 19: номер пациента в сравнимом виде; триггеры и заполнение — `_tel_keys`, при каждом старте
+    19: TEL_KEY_DDL,
 }
 # строгий, в отличие от UQ_GUARD_STEP: меняет данные, недописанный снимок версию не пишет
 TEETH_HIST_STEP = 6
@@ -916,6 +932,16 @@ def _already_added(sql: str, err: BaseException) -> bool:
     return bool(_ADD_COLUMN.match(sql)) and "duplicate column" in str(err).lower()
 
 
+async def _tel_keys() -> None:
+    """Триггеры номера и пересчёт разошедшихся `tel_key` — одной транзакцией, при каждом старте."""
+    # в шаге схемы нельзя: обрыв после записи версии оставил бы фиши без номера навсегда
+    have = {r["name"]: r["sql"] for r in await _fetch(
+        "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'patients'")}
+    steps = [(sql, ()) for name, ddl in TEL_KEY_TRIGGERS.items() if have.get(name) != ddl
+             for sql in (f"DROP TRIGGER IF EXISTS {name}", ddl)]
+    await _script([*steps, (TEL_KEY_FILL, ())])
+
+
 async def _migrate() -> None:
     """Пошаговые миграции: каждый шаг применяется один раз и фиксируется."""
     have = await _schema_version()
@@ -1029,6 +1055,7 @@ async def init(seed_rows: list | None = None) -> None:
             if "duplicate column" not in str(e).lower():
                 raise
     await db._CONN.commit()
+    await _tel_keys()
     await _slot_guard_startup()
     await _backfill_activity()
     await seed(seed_rows)
