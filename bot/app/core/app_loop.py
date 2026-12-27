@@ -168,14 +168,20 @@ async def take_over(actor: str, phones: bool = True) -> str:
         if t is None:
             return lic.READONLY_CODE
         try:
-            state, _ = await asyncio.to_thread(app_key.read)
+            state, key = await asyncio.to_thread(app_key.read)
         except OSError:
             return "app_key_fail"
-        # всегда новая пара: с лежащей ожили бы прежние ключи копии и телефоны, которых за это время не отключали
-        key = await _born(state, anew=True)
-        if key is None:
-            return "app_key_fail"
-        outcome = await _announce(t, key, take_over=True)
+        outcome = ELSEWHERE
+        if key is not None:
+            # приём уже здесь — нажали дважды или ответ потерялся: новая пара стёрла бы ждущие заявки
+            _run["told"] = None
+            outcome = await _announce(t, key)
+        if outcome == ELSEWHERE:
+            # всегда новая пара: с лежащей ожили бы прежние ключи копии и телефоны, которых за это время не отключали
+            key = await _born(state, anew=True)
+            if key is None:
+                return "app_key_fail"
+            outcome = await _announce(t, key, take_over=True)
         if outcome != wire.OK:
             return "license_request_offline"
         log.warning("app: clinic key moved to this computer")
