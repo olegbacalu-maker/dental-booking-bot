@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from . import sms, views
-from .catalog_page import (_QR, CERERE_CSS, MEA_CSS, MEA_JS, _buttons, _logo, _near, _page, _status, _table, asset_url, both,
-                           esc, initials, say)
+from . import catalog, sms, views
+from .catalog_page import (_QR, _INSTALL, CERERE_CSS, MEA_CSS, MEA_JS, _buttons, _logo, _near, _page, _status, _table, asset_url, both,
+                           esc, initials, install, say)
 from .cereri_page import _NOT_YET, PARTI, STATES, _label, _svg
 from .cereri_page import T as CERERE
 
@@ -43,15 +43,24 @@ T = {
     "ios_q": ("Ați trimis o cerere din Safari?", "Отправляли заявку из Safari?"),
     "ios_t": ("Pictograma de pe ecran nu o vede. Deschideți din nou pagina în Safari sau sunați la clinică.",
               "Значок на экране её не видит. Откройте страницу снова в Safari или позвоните в клинику."),
-    "safari": ("Pe iPhone, browserul poate uita clinica după șapte zile în care nu deschideți pagina. Pictograma pusă pe ecranul "
-               "principal nu are această limită, dar pornește goală: găsiți clinica încă o dată în ea.",
-               "На iPhone браузер может забыть клинику, если не открывать страницу семь дней. У значка на экране «Домой» такого "
-               "предела нет, но сначала он пуст: найдите в нём клинику ещё раз."),
+    "pune": ("Clinica și cererile, la o atingere. Fără magazin de aplicații.", "Клиника и заявки — в одно касание. Без магазина приложений."),
+    "iphone": ("Puneți DentPilot pe ecranul principal", "Добавьте DentPilot на экран «Домой»"),
+    "uita": ("Browserul poate uita clinica după șapte zile în care nu deschideți pagina.",
+             "Браузер может забыть клинику, если не открывать страницу семь дней."),
+    "pas1": ("În Safari, apăsați {b}. Dacă nu se vede, deschideți întâi meniul paginii.",
+             "В Safari нажмите {b}. Если кнопки не видно, сначала откройте меню страницы."),
+    "pas2": ("Alegeți {b}.", "Выберите {b}."),
+    "gol": ("Pictograma pornește goală: alegeți clinica încă o dată în ea. Cererile deja trimise rămân în browser.",
+            "Значок сначала пуст: выберите в нём клинику ещё раз. Уже отправленные заявки останутся в браузере."),
 }
 UNSURE = (("Nu știm dacă a ajuns", "Неизвестно, дошла ли"),
           ("Trimiteți-o din nou: clinica nu o primește de două ori.", "Отправьте её ещё раз: дважды она не придёт."))
 # подпись под остальными состояниями повторила бы плашку
 _UNDER = {"wait open": _NOT_YET, "unread": STATES["unread"][1], "expired": STATES["expired"][1], "unsure": UNSURE[1]}
+# названия кнопок — как в руководстве Apple на каждом языке
+_STEPS = (("pas1", "<path d='M12 3v12M8 7l4-4 4 4M7 11H5v10h14V11h-2'/>", ("<b>Partajați</b>", "<b>Поделиться</b>")),
+          ("pas2", "<rect x='4' y='4' width='16' height='16' rx='4'/><path d='M12 8.5v7M8.5 12h7'/>",
+           ("<b>Adăugați la ecranul principal</b>, apoi <b>Adăugați</b>", "<b>На экран «Домой»</b>, затем <b>Добавить</b>")))
 _BIN = "<path d='M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13'/>"
 _DOWN = "<path d='M6 9l6 6 6-6'/>"
 _FILL = "<i data-ro></i>", "<i data-ru></i>"
@@ -86,7 +95,7 @@ def _hours(crd: dict, now: datetime) -> str:
     if not table:
         return ""
     today = crd["hours"][sms.local(now).weekday()]
-    head = _say("today", ore="–".join(today)) if today else _say("shut")
+    head = _say("today", ore=catalog.day_text(today)) if today else _say("shut")
     return (f"<details class='card ph' data-cod='{esc(crd['code'])}' hidden><summary>{views._ic('clock', 20)}"
             f"<span><b>{head}</b> · {_say('hours')}</span>{_svg(_DOWN)}</summary>{table}</details>")
 
@@ -113,6 +122,14 @@ def _sheet() -> str:
             f"<button type='button' class='btn gr' id='nu'>{_say('out_no')}</button></div></dialog>")
 
 
+def _iphone() -> str:
+    """Шаги для iPhone: своей кнопки установки у него нет; показывает `mea.js` во вкладке браузера."""
+    steps = "".join(f"<li>{_svg(icon)}<span>{both(*(esc(t).replace('{b}', b) for t, b in zip(T[key], names, strict=True)))}</span></li>"
+                    for key, icon, names in _STEPS)
+    return (f"<section class='card ins' id='safari' hidden><i>{_INSTALL}</i><div><h2>{_say('iphone')}</h2><p>{_say('uita')}</p>"
+            f"<ol>{steps}</ol><p class='gol'>{_say('gol')}</p></div></section>")
+
+
 def page(cards: list[dict], now: datetime) -> str:
     find = f"<a class='btn yes' href='/app/clinici'>{views._ic('search', 21)}{say('find')}</a>"
     empty = (f"<div id='gol'><section class='card emp'><span class='ico'>{views._ic('building', 26)}</span><h2>{_say('empty')}</h2>"
@@ -125,8 +142,8 @@ def page(cards: list[dict], now: datetime) -> str:
              f"{''.join(_clinic(c, now) for c in cards)}{lost}{empty}"
              f"<section id='cereri' hidden><h2 class='sc'>{_say('reqs')}</h2><div id='lista'></div></section>"
              f"{''.join(_hours(c, now) for c in cards)}"
-             f"<button type='button' class='rm' id='scoate' hidden>{_svg(_BIN, 19)}<span>{_say('out')}</span></button>"
-             f"<p class='note' id='safari' hidden>{views._ic('phone', 20)}<span>{_say('safari')}</span></p>{_request()}{_sheet()}")
+             f"<div id='pune' hidden>{install(_say('pune'))}</div>{_iphone()}"
+             f"<button type='button' class='rm' id='scoate' hidden>{_svg(_BIN, 19)}<span>{_say('out')}</span></button>{_request()}{_sheet()}")
     return _page(T["title"][0], T["title"][1], _logo(), inner, "my",
                  head=f"<link rel='stylesheet' href='{asset_url(CERERE_CSS)}'><link rel='stylesheet' href='{asset_url(MEA_CSS)}'>"
                       f"<script src='{asset_url(MEA_JS)}'></script>")

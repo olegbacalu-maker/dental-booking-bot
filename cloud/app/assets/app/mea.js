@@ -87,6 +87,7 @@
       return el;
     }));
     $("scoate").hidden = !shown;
+    $("pune").hidden = !shown;
     const onIphone = navigator.maxTouchPoints > 1;
     $("qr").hidden = navigator.standalone === true;     // камера открывает Safari, а у значка память своя
     $("ios").hidden = navigator.standalone !== true;

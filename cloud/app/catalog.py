@@ -27,9 +27,9 @@ CITIES = ("Chișinău", "Bălți", "Anenii Noi", "Basarabeasca", "Briceni", "Cah
           "Florești", "Glodeni", "Hîncești", "Ialoveni", "Leova", "Nisporeni", "Ocnița", "Orhei", "Rezina", "Rîșcani",
           "Sîngerei", "Soroca", "Strășeni", "Șoldănești", "Ștefan Vodă", "Taraclia", "Telenești", "Ungheni",
           "Vulcănești")
-FIELDS = ("name", "city", "sector", "addr_ro", "addr_ru", "way", "phone", "langs", "hours", "dirs")
+FIELDS = ("name", "city", "sector", "addr_ro", "addr_ru", "way", "phone", "langs", "hours", "pauza", "dirs")
 REQUIRED = ("name", "city", "addr_ro", "phone")
-_LISTS = ("langs", "hours", "dirs")
+_LISTS = ("langs", "hours", "pauza", "dirs")
 _MAX = {"name": NAME_MAX, "sector": SECTOR_MAX, "addr_ro": ADDR_MAX, "addr_ru": ADDR_MAX, "way": WAY_MAX}
 _PHONE = re.compile(r"\+?[0-9 ()\-]+")
 _TIME = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]")
@@ -37,6 +37,8 @@ _TIME = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]")
 NEW, OK, BACK, OFF = "new", "ok", "back", "off"      # clinic_cards.review
 SAVED, MISSING, BAD_PHONE, BAD_HOURS = "card_saved", "card_missing", "card_phone", "card_hours"
 NEED_TERMS = "card_terms"
+# к двум последним дописан номер дня: отказ называет день, а в адрес уходит только код
+BAD_PAUSE, PAUSE_DAYS, PAUSE_OUT, PAUSE_TWICE = "card_pauza", "card_pauza_zile", "card_pauza_out_", "card_pauza_2x_"
 APPROVED, RETURNED, REMOVED, NEED_REASON = "card_approved", "card_returned", "card_removed", "card_reason"
 
 
@@ -70,6 +72,27 @@ def clean_hours(opens, closes, shut) -> list | None:
     return out
 
 
+def clean_pauses(starts, ends, picked, shut, hours: list) -> tuple[list, str]:
+    """Перерыв каждого дня (`["13:00", "14:00"]` или `[]`) и код отказа; `picked` — «строка:день» отмеченных кнопок."""
+    out = [[] for _ in range(7)]
+    for n in range(max(len(starts), len(ends))):
+        a, b = ((v[n] or "").strip() if n < len(v) else "" for v in (starts, ends))
+        days = [i for i in range(7) if f"{n}:{i}" in picked and str(i) not in shut]
+        if not (a or b or days):
+            continue
+        if not (_TIME.fullmatch(a) and _TIME.fullmatch(b) and a < b):
+            return out, BAD_PAUSE
+        if not days:
+            return out, PAUSE_DAYS
+        for i in days:
+            if out[i]:
+                return out, f"{PAUSE_TWICE}{i}"
+            if not (hours[i] and hours[i][0] < a and b < hours[i][1]):
+                return out, f"{PAUSE_OUT}{i}"
+            out[i] = [a, b]
+    return out, ""
+
+
 def clean(form: dict) -> tuple[dict, str]:
     """Поля карточки из формы и код отказа ('' — годятся); списки — только из известных значений, в своём порядке."""
     f = {k: clean_text(form.get(k), n) for k, n in _MAX.items()}
@@ -79,14 +102,35 @@ def clean(form: dict) -> tuple[dict, str]:
     phone = clean_phone(form.get("phone"))
     hours = clean_hours(form.get("opens") or (), form.get("closes") or (), form.get("shut") or ())
     f["phone"], f["hours"] = phone or "", hours or [[]] * 7
-    return f, BAD_PHONE if phone is None else BAD_HOURS if hours is None else ""
+    if phone is None or hours is None:
+        return f, BAD_PHONE if phone is None else BAD_HOURS
+    starts, ends = form.get("pauza_de") or (), form.get("pauza_la") or ()
+    # страница, открытая до появления перерыва, о нём молчит — это не «стереть»
+    f["pauza"], wrong = clean_pauses(starts, ends, form.get("pauza_zi") or (), form.get("shut") or (), hours) if starts else (None, "")
+    return f, wrong
 
 
 def card(con: sqlite3.Connection, clinic_id: str) -> dict | None:
     row = con.execute("SELECT * FROM clinic_cards WHERE clinic_id=?", (clinic_id,)).fetchone()
     if row is None:
         return None
-    return {**dict(row), **{k: json.loads(row[k]) for k in _LISTS}}
+    crd = {**dict(row), **{k: json.loads(row[k]) for k in _LISTS}}
+    return {**crd, "pauza": crd["pauza"] or [[]] * 7}
+
+
+def week(crd: dict) -> list:
+    """Семь дней отрезками подряд: `["09:00", "13:00", "14:00", "18:00"]`; перерыв вне часов дня не в счёт."""
+    pauses = crd.get("pauza") or [[]] * 7
+    return [[d[0], *p, d[1]] if d and p and d[0] < p[0] < p[1] < d[1] else d for d, p in zip(crd["hours"], pauses)]
+
+
+def bits(day: list) -> list:
+    """Рабочие отрезки дня из `week`: пары «с — до»."""
+    return list(zip(day[::2], day[1::2], strict=True))
+
+
+def day_text(day: list) -> str:
+    return ", ".join("–".join(b) for b in bits(day))
 
 
 def complete(crd: dict | None) -> bool:
@@ -112,6 +156,8 @@ def save(con: sqlite3.Connection, clinic_id: str, f: dict, shown: bool, who: str
         con.execute("INSERT INTO clinic_cards(clinic_id, edited_at, edited_by) VALUES(?,?,?)", (clinic_id, now, who))
         code(con, clinic_id)
         old = card(con, clinic_id)
+    if f.get("pauza") is None:
+        f = {**f, "pauza": old["pauza"]}
     edited = [k for k in FIELDS if f[k] != old[k]]
     if edited:
         con.execute(f"UPDATE clinic_cards SET {', '.join(k + '=?' for k in FIELDS)}, edited_at=?, edited_by=? "
@@ -239,7 +285,7 @@ def _shown(con: sqlite3.Connection, row: sqlite3.Row, now: datetime) -> dict | N
     if hidden(con, row, now):
         return None
     crd = card(con, row["id"])
-    return {"code": row["code"], **{k: crd[k] for k in FIELDS}, "edited_at": crd["edited_at"],
+    return {"code": row["code"], **{k: crd[k] for k in FIELDS if k != "pauza"}, "hours": week(crd), "edited_at": crd["edited_at"],
             "cereri": takes(con, row, now)}
 
 
@@ -284,11 +330,18 @@ def opening(hours: list, now: datetime) -> tuple[bool, int, str] | None:
         return None
     at = sms.local(now)
     today, clock = at.weekday(), f"{at:%H:%M}"
-    if hours[today] and hours[today][0] <= clock < hours[today][1]:
-        return True, 0, hours[today][1]
+    till = next((b for a, b in bits(hours[today]) if a <= clock < b), "")
+    if till:
+        return True, 0, till
     # восьмой день — тот же день недели: клиника, открытая раз в неделю, после закрытия ждёт следующего
-    ahead = next(n for n in range(8) if hours[(today + n) % 7] and (n or clock < hours[today][0]))
-    return False, ahead, hours[(today + ahead) % 7][0]
+    return next((False, n, a) for n in range(8) for a, _ in bits(hours[(today + n) % 7]) if n or clock < a)
+
+
+def paused(hours: list, now: datetime) -> bool:
+    """Закрыто сейчас перерывом: сегодня уже открывались и ещё откроются."""
+    at = sms.local(now)
+    day, clock = hours[at.weekday()] if any(hours) else [], f"{at:%H:%M}"
+    return len(day) > 2 and day[1] <= clock < day[2]
 
 
 def feed(cards: list[dict], now: datetime) -> dict:
@@ -296,4 +349,5 @@ def feed(cards: list[dict], now: datetime) -> dict:
     return {"v": 1, "at": now.strftime(db.TS), "clinics": [
         {"code": c["code"], "name": c["name"], "city": c["city"], "sector": c["sector"],
          "addr": {"ro": c["addr_ro"], "ru": c["addr_ru"]}, "phone": c["phone"], "langs": c["langs"],
-         "dirs": c["dirs"], "hours": c["hours"], "cereri": c["cereri"]} for c in cards]}
+         "dirs": c["dirs"], "hours": [d[:1] + d[-1:] for d in c["hours"]], "pauza": [d[1:-1] for d in c["hours"]],
+         "cereri": c["cereri"]} for c in cards]}

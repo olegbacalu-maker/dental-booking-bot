@@ -161,6 +161,25 @@ def suite_hours(res: Result) -> None:
            "Sună de la 09:00" in call("2026-12-24T20:00") and "Sună de la" not in call("2026-12-24T10:00"))
 
 
+def suite_lunch(res: Result) -> None:
+    """Перерыв на страницах пациента; первый день набора — четверг, зимой UTC+2."""
+    lunch = [["09:00", "13:00", "14:00", "19:00"]] * 5 + [["09:00", "14:00"], []]
+    got = [(catalog.opening(lunch, _at(f"2026-12-{t}")), catalog.paused(lunch, _at(f"2026-12-{t}"))) for t in (
+        "24T10:59", "24T11:00", "24T11:59", "24T12:00", "24T17:00", "24T06:00", "26T12:30", "27T10:00")]
+    res.check("перерыв: закрыто с первой минуты до последней, до него и после — часы своего отрезка", got, [
+        ((True, 0, "13:00"), False), ((False, 0, "14:00"), True), ((False, 0, "14:00"), True), ((True, 0, "19:00"), False),
+        ((False, 1, "09:00"), False), ((False, 0, "09:00"), False), ((False, 2, "09:00"), False), ((False, 1, "09:00"), False)])
+    base = {"code": "ABCDEF", **{k: FORM.get(k, "") for k in catalog.FIELDS}, "hours": lunch, "edited_at": "2026-12-02T10:00:00Z", "cereri": True}
+    page = _Tree(catalog_page.clinic(base, _at("2026-12-24T11:30"), True)).root
+    ro, ru = _text(page, "ro"), _text(page, "ru")
+    res.ok("в перерыв: слово «перерыв», час и звонок с этого часа, на двух языках",
+           all(w in ro.replace("\xa0", " ") for w in ("Închis acum · pauză până la 14:00", "Sună de la 14:00", "Joi · azi09:00–13:00, 14:00–19:00"))
+           and all(w in ru.replace("\xa0", " ") for w in ("Сейчас закрыто · перерыв до 14:00", "Звонки с 14:00")), ro + ru)
+    res.ok("в списке — то же короче", "Închis · pauză până la 14:00" in _text(_Tree(catalog_page.listing([base], _at("2026-12-24T11:30"))).root).replace("\xa0", " "))
+    res.check("/v1/catalog: часы прежнего вида, перерыв рядом", [catalog.feed([base], _at("2026-12-24T11:30"))["clinics"][0][k][4:] for k in ("hours", "pauza")],
+              [[["09:00", "19:00"], ["09:00", "14:00"], []], [["13:00", "14:00"], [], []]])
+
+
 def suite_words(res: Result) -> None:
     res.check("телефон в адресе звонка: цифры и первый плюс",
               [catalog.tel(p) for p in ("+373 (69) 00-00-12", "022 000 012", "0+22 000 012")],
@@ -200,10 +219,10 @@ def suite_pages(res: Result) -> None:
         res.check("/v1/catalog: ровно поля спецификации",
                   (sorted(data), sorted({k for c in data["clinics"] for k in c}), data["clinics"][-1]),
                   (["at", "clinics", "v"],
-                   ["addr", "cereri", "city", "code", "dirs", "hours", "langs", "name", "phone", "sector"],
+                   ["addr", "cereri", "city", "code", "dirs", "hours", "langs", "name", "pauza", "phone", "sector"],
                    {"code": "AAAAAA", "name": "Zâmbet Dent", "city": "Chișinău", "sector": "Centru",
                     "addr": {"ro": "bd. Model 12", "ru": "бул. Модел, 12"}, "phone": "+373 00 000 012",
-                    "langs": ["ro", "ru"], "dirs": ["terapie"], "hours": ALWAYS, "cereri": False}))
+                    "langs": ["ro", "ru"], "dirs": ["terapie"], "hours": ALWAYS, "pauza": [[]] * 7, "cereri": False}))
 
         got = {p: anon.get(p) for p in ("/app", "/app/clinici", "/app/mea", "/c/AAAAAA", "/c/AAAAAA?s=qr", "/c/aaaaaa", "/c/ZZZZZZ")}
         res.check("страницы открываются без входа", {p: r.status for p, r in got.items()}, dict.fromkeys(got, 200))
@@ -523,10 +542,12 @@ function open(tree, o) {
   new Function("document", "location", "localStorage", "sessionStorage", "history", "navigator", "matchMedia", "URLSearchParams", "Date", "fetch", "window", src)(
     doc, {hash: o.hash || "", pathname: "/x", search: "", reload: () => reloads.push(1)}, store(o.local), store(o.tab), {replaceState() {}},
     {sendBeacon: (u, b) => { beacons.push(u + "?" + b); return true; },
+     userAgent: o.ua || "Mozilla/5.0 (Linux; Android 14)", standalone: o.standalone, maxTouchPoints: 5,
      serviceWorker: {register: (u) => { sw.push(u); return Promise.resolve(); }}},
     () => ({matches: !!o.app}), URLSearchParams, {now: () => time.now},
     () => ({then: (ok, no) => o.down ? no() : ok({ok: true})}), {addEventListener: (t, f) => { ev[t] = f; }});
   const early = html.a["data-l"];
+  if (o.early) ev.beforeinstallprompt(o.early);
   ev.DOMContentLoaded();
   const id = (x) => doc.getElementById(x), word = (el) => el.all("." + html.a["data-l"])[0].textContent;
   return {root, html, id, ev, beacons, sw, reloads, time, early,
@@ -565,6 +586,14 @@ out.noStore = keep(open(D.clinic, {local: {}, tab: {}, closed: true})); out.scan
 const G = {}, N = {}; open(D.scan, {local: G, tab: N}); G["dp-clinici"] = "[]"; out.backToScan = [keep(open(D.scan, {local: G, tab: N})), codes(G)];
 p = open(D.list, {local: S, tab: {}}); out.mine = p.root.all(".mine").map((e) => !e.hidden);
 p = open(D.scan, {local: {}, tab: {}, closed: true, app: true}); out.closed = {l: p.early, sent: p.beacons.length, sw: p.sw};
+const ask = () => { const e = {held: 0, shown: 0, preventDefault() { e.held++; }, prompt() { e.shown++; }}; return e; };
+const box = (p) => !p.root.querySelector("[data-pune]").hidden, note = (o) => !open(D.sent, {local: {}, tab: {}, ...o}).root.querySelector("[data-iphone]").hidden;
+p = open(D.sent, {local: {}, tab: {}}); out.pune = [box(p)]; let e = ask(); p.ev.beforeinstallprompt(e); out.pune.push(box(p), e.held);
+p.root.querySelector("[data-pune]").querySelector("button").fire("click"); out.pune.push(e.shown, box(p));
+e = ask(); p.ev.beforeinstallprompt(e); out.pune.push(box(p)); p.ev.appinstalled({}); out.pune.push(box(p), e.shown);
+e = ask(); out.early2 = [box(open(D.sent, {local: {}, tab: {}, early: e})), e.held];
+out.quiet = [{app: true}, {ua: "Mozilla/5.0 (Windows NT 10.0)"}].map((o) => { e = ask(); return [box(open(D.sent, {local: {}, tab: {}, early: e, ...o})), e.held]; });
+out.iphone = [note({standalone: false}), note({standalone: true}), note({})];
 console.log(JSON.stringify(out));
 """
 
@@ -577,7 +606,8 @@ def suite_script(res: Result) -> None:
              {**base, "code": "CCCCCC", "name": "Studio Exemplu", "dirs": ["chirurgie"], "addr_ro": "str. Probă 3"},
              {**base, "code": "AAAAAA", "name": "Zâmbet Dent", "addr_ru": "бул. Модел, 12"}]
     trees = {"list": catalog_page.listing(cards, now), "scan": catalog_page.clinic(cards[2], now, True),
-             "clinic": catalog_page.clinic(cards[2], now, False)}
+             "clinic": catalog_page.clinic(cards[2], now, False),
+             "sent": f"<html><head><title>x</title></head><body>{catalog_page.install('x')}<p data-iphone hidden></p></body></html>"}
     out = _node(res, _DOM, {"pacient.js": catalog_page.asset(catalog_page.JS_PATH).decode(),
                             "in.json": json.dumps({k: _Tree(v).root for k, v in trees.items()})})
     if out is None:
@@ -617,6 +647,13 @@ def suite_script(res: Result) -> None:
               ({"l": "ro", "sent": 1, "sw": ["/sw.js"]}, []))
 
 
+    res.check("установка: карточка появляется с готовностью браузера, окно — раз на событие, после установки её нет", out["pune"],
+              [False, True, 1, 1, False, True, False, 0])
+    res.check("установка: событие раньше разметки не теряется", out["early2"], [True, 1])
+    res.check("установка: в самом значке и на компьютере — ни карточки, ни вмешательства", out["quiet"], [[False, 0], [False, 0]])
+    res.check("iPhone: строка «состояние здесь» — только во вкладке браузера", out["iphone"], [True, False, False])
+
+
 def suite_caddy(res: Result) -> None:
     text = (CLOUD / "deploy" / "Caddyfile").read_text(encoding="utf-8").replace("\r\n", "\n")
     short = text[text.index("\nv.dentpilot.md {"):]
@@ -632,6 +669,7 @@ def suite_caddy(res: Result) -> None:
 
 SUITES = [
     ("Пациент: часы клиники и слова о них", suite_hours),
+    ("Пациент: перерыв дня", suite_lunch),
     ("Пациент: телефон, инициалы, счёт, два языка", suite_words),
     ("Пациент: экран /app, каталог, страница клиники, /v1/catalog, «недоступна»", suite_pages),
     ("Пациент: пустой каталог", suite_empty),

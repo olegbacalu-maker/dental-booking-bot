@@ -49,6 +49,20 @@
   html.setAttribute("data-l", lang);
   html.lang = lang;
 
+  var app = false, offer = null;
+  try { app = matchMedia("(display-mode: standalone)").matches; } catch (e) { /* старый браузер */ }
+  function propose() {
+    [].forEach.call(document.querySelectorAll("[data-pune]"), function (el) { el.hidden = !offer; });
+  }
+  // событие приходит, только когда браузер готов поставить значок, и порой раньше разметки
+  window.addEventListener("beforeinstallprompt", function (e) {
+    if (app || !/Android/.test(navigator.userAgent)) return;
+    e.preventDefault();
+    offer = e;
+    propose();
+  });
+  window.addEventListener("appinstalled", function () { offer = null; propose(); });
+
   document.addEventListener("DOMContentLoaded", function () {
     var $ = function (id) { return document.getElementById(id); };
     var all = function (sel) { return [].slice.call(document.querySelectorAll(sel)); };
@@ -163,8 +177,19 @@
       fetch(location.pathname + location.search).then(function (r) { if (r.ok) location.reload(); }, function () {});
     });
 
-    var app = false;
-    try { app = matchMedia("(display-mode: standalone)").matches; } catch (e) { /* старый браузер */ }
+    all("[data-pune]").forEach(function (el) {
+      el.querySelector("button").addEventListener("click", function () {
+        var e = offer;
+        // второй раз то же событие окна не покажет
+        offer = null;
+        propose();
+        if (e) e.prompt();
+      });
+    });
+    propose();
+    // `standalone` есть только у браузеров Apple; у значка он true, и память там своя
+    all("[data-iphone]").forEach(function (el) { el.hidden = navigator.standalone !== false || !(navigator.maxTouchPoints > 1); });
+
     if (app && navigator.serviceWorker) navigator.serviceWorker.register("/sw.js").catch(function () { /* без «нет сети» */ });
   });
 })();

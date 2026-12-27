@@ -43,6 +43,7 @@ T = {
     "mine": ("Clinica dvs.", "Ваша клиника"),
     "open": ("Deschis · până la {ora}", "Открыто · до {ora}"),
     "shut_today": ("Închis · se deschide la {ora}", "Закрыто · откроется в {ora}"),
+    "break": ("Închis · pauză până la {ora}", "Закрыто · перерыв до {ora}"),
     "shut": ("Închis · se deschide {zi} la {ora}", "Закрыто · откроется {zi} в {ora}"),
     "fair": ("Aici sunt doar clinicile care lucrează cu DentPilot și au ales să apară. Locul în listă nu se cumpără.",
              "Здесь только клиники, которые работают с DentPilot и сами решили появиться. Место в списке не продаётся."),
@@ -54,6 +55,7 @@ T = {
     "scanned": ("Codul QR al clinicii", "QR-код клиники"),
     "open_now": ("Deschis acum · până la {ora}", "Открыто сейчас · до {ora}"),
     "shut_now": ("Închis acum · se deschide {zi} la {ora}", "Сейчас закрыто · откроется {zi} в {ora}"),
+    "break_now": ("Închis acum · pauză până la {ora}", "Сейчас закрыто · перерыв до {ora}"),
     "ask": ("Cere o programare", "Оставить заявку"),
     "ask_t": ("Clinica vă sună și stabilește ora.", "Клиника позвонит и назначит время."),
     "ask_shut": ("Închis acum — lăsați o cerere, vă sunăm", "Сейчас закрыто — оставьте заявку, мы позвоним"),
@@ -74,6 +76,8 @@ T = {
     "closed": ("închis", "закрыто"),
     "data": ("Datele sunt completate și actualizate de clinică · {data}",
              "Сведения заполняет и обновляет клиника · {data}"),
+    "pune": ("Puneți DentPilot pe ecranul telefonului", "Добавьте DentPilot на экран телефона"),
+    "pune_b": ("Adaugă pe ecran", "Добавить на экран"),
     "gone": ("Fișa clinicii nu este disponibilă acum. Pentru programare, sunați la clinică.",
              "Карточка клиники сейчас недоступна. Чтобы записаться, позвоните в клинику."),
 }
@@ -89,6 +93,10 @@ _QR = ("<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='curr
        "<path d='M14 14h2v2M20 14v2M14 20h2M20 19v1h-1'/></svg>")
 _TICK = ("<svg width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' "
          "stroke-linejoin='round' stroke-linecap='round' aria-hidden='true'><path d='M20 6 9 17l-5-5'/></svg>")
+
+_INSTALL = ("<svg width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' "
+            "stroke-linejoin='round' aria-hidden='true'><rect x='6' y='2.5' width='12' height='19' rx='3'/>"
+            "<path d='M12 8v6M9.5 11.5 12 14l2.5-2.5'/></svg>")
 
 esc = html.escape
 
@@ -106,6 +114,12 @@ def say(key: str, ro: dict | None = None, ru: dict | None = None, words: dict = 
 def _attrs(name: str, key: str) -> str:
     """Слова, которые подставляет скрипт: в атрибутах на обоих языках."""
     return f" data-{name}-ro='{esc(T[key][0])}' data-{name}-ru='{esc(T[key][1])}'"
+
+
+def install(why: str) -> str:
+    """Предложение поставить значок; открывает его `pacient.js`, когда браузер Android сам готов установить."""
+    return (f"<section class='card ins' data-pune hidden><i>{_INSTALL}</i><div><h2>{say('pune')}</h2><p>{why}</p>"
+            f"<button type='button' class='btn sm'>{say('pune_b')}</button></div></section>")
 
 
 def initials(name: str) -> str:
@@ -170,6 +184,8 @@ def _status(crd: dict, now: datetime, wide: bool) -> str:
     is_open, ahead, ora = got
     if is_open:
         text = say("open_now" if wide else "open", {"ora": ora})
+    elif catalog.paused(crd["hours"], now):
+        text = say("break_now" if wide else "break", {"ora": ora})
     elif not ahead and not wide:
         text = say("shut_today", {"ora": ora})
     else:
@@ -263,6 +279,11 @@ def _ask(crd: dict, now: datetime, scanned: bool) -> tuple[str, str]:
                 f"<p>{say('ask_shut_t')}</p>{btn}{_buttons(crd, now, True)}</section>")
 
 
+def _day(day: list) -> str:
+    """Часы дня; на узком экране строка рвётся между отрезками, а не внутри."""
+    return ", ".join(f"<span class='nb'>{'–'.join(b)}</span>" for b in catalog.bits(day)) if len(day) > 2 else "–".join(day)
+
+
 def _table(hours: list, now: datetime) -> str:
     """Часы недели; помечен сегодняшний день, а когда ждать до завтра — завтрашний."""
     if not any(hours):
@@ -277,7 +298,7 @@ def _table(hours: list, now: datetime) -> str:
             ro, ru = f"{ro} · {T[word][0]}", f"{ru} · {T[word][1]}"
         cls = " ".join(x for x in ("near" if i == mark else "", "" if day else "off") if x)
         rows += (f"<tr{f' class="{cls}"' if cls else ''}><td>{both(ro, ru)}</td>"
-                 f"<td>{'–'.join(day) if day else say('closed')}</td></tr>")
+                 f"<td>{_day(day) if day else say('closed')}</td></tr>")
     return f"<table class='wk'>{rows}</table>"
 
 

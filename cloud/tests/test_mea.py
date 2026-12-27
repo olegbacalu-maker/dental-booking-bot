@@ -184,6 +184,9 @@ def suite_script(res: Result) -> None:
     res.check("за полночь «mâine» становится «azi», а «azi» — «ieri»", (out["night"], out["after"]),
               (["trimisă azi, 23:00", "Primită de clinică · așteptați apelul", "Cererea nu este încă o programare. O cerere nouă — de mâine, 23:00."],
                ["trimisă ieri, 23:00", "Primită de clinică · așteptați apelul", "Cererea nu este încă o programare. O cerere nouă — de azi, 23:00."]))
+    page = mea_page.page([{**CARDS[0], "hours": [["09:00", "13:00", "14:00", "19:00"]] * 7}], NOW)
+    res.check("часы с перерывом: «сегодня» и вся неделя", (page.count("Azi 09:00–13:00, 14:00–19:00"),
+              page.count("<span class='nb'>09:00–13:00</span>, <span class='nb'>14:00–19:00</span>")), (1, 7))
     res.check("телефон без листов: вопрос — окном браузера", out["oldPhone"], ["ZZZZZZ:Fosta Dent"])
 
 

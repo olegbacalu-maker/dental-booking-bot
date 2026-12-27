@@ -712,10 +712,10 @@ async def cont_card(request: Request, c: str = "") -> Response:
         return Response(status_code=404)
     if not auth.same_origin_post(request):
         return Response(status_code=403)
-    form = await request.form(max_files=0, max_fields=60)
+    form = await request.form(max_files=0, max_fields=120)
     data = {k: str(form.get(k) or "") for k in ("name", "city", "sector", "addr_ro", "addr_ru", "way", "phone", "shown", "terms",
                                                      "cereri", "cereri_seen")}
-    data |= {k: [str(x) for x in form.getlist(k)] for k in ("langs", "dirs", "opens", "closes", "shut")}
+    data |= {k: [str(x) for x in form.getlist(k)] for k in ("langs", "dirs", "opens", "closes", "shut", "pauza_de", "pauza_la", "pauza_zi")}
     return await run_in_threadpool(_card_save, request, data, c)
 
 

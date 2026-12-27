@@ -102,6 +102,7 @@ def suite_wire(res: Result) -> None:
 def suite_schema(res: Result) -> None:
     with _mem(29) as con:
         _clinic(con)
+        db.apply_step(con, 31)
         catalog.save(con, "c1", _fields(), True, "a@x.md")
         db.MIGRATIONS[30][0], whole = "CREATE TABLE app_keys(", db.MIGRATIONS[30][0]
         try:
@@ -679,6 +680,13 @@ def suite_page(res: Result) -> None:
               f"{cereri_page.days(HOURS, at('2026-12-24T16:30'))[0][0]['day']:%d}", "25")
     res.check("часы не указаны — пять дней подряд, без часов", (len(cereri_page.days([[]] * 7, at("2026-12-24T10:30"))[0]),
                                                                   cereri_page.days([[]] * 7, at("2026-12-24T10:30"))[0][0]["parts"]), (5, ["*"] * 4))
+    lunch = [["09:00", *p, "19:00"] for p in (["11:00", "11:30"], ["12:00", "15:00"], ["11:00", "15:30"], ["13:00", "14:00"], ["13:00", "14:00"])] + [["09:00", "14:00"], []]
+    res.check("перерыв: часть дня целиком в нём недоступна, остальные — без его часов",
+              [cereri_page._parts(d) for d in (lunch[1], lunch[2], lunch[3])],
+              [["09–12", "", "15–19", "09–12, 15–19"], ["09–11", "", "15:30–19", "09–11, 15:30–19"],
+               ["09–12", "12–13, 14–15", "15–19", "09–13, 14–19"]])
+    res.check("сегодня перед самым перерывом — остаток дня после него", cereri_page.days(lunch, at("2026-12-24T10:30"))[0][0]["parts"],
+              ["", "14–15", "15–19", "14–19"])
     ends = lambda t, h=HOURS: [f"{d['day']}" for d in cereri_page.span(h, at(t))][::len(cereri_page.span(h, at(t))) - 1]      # noqa: E731
     res.check("календарь: два месяца, конец короткого месяца, високосный год", [ends(t) for t in ("2027-01-11T10:00", "2026-12-31T10:00", "2027-12-30T10:00")],
               [["2027-01-11", "2027-03-11"], ["2026-12-31", "2027-02-28"], ["2027-12-30", "2028-02-29"]])
