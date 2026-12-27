@@ -4,7 +4,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime, timedelta
 
-from . import catalog, db, fleet, phones, plicuri, push
+from . import catalog, copii, db, fleet, phones, plicuri, push
 
 # состояния для телефона: посылка на сервере, у программы, с ответом, отозвана телефоном, срок вышел
 WAIT, TAKEN, ANSWERED, DROPPED, LATE = plicuri.WAIT, "taken", "answered", "dropped", "late"
@@ -182,6 +182,7 @@ def take(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dict, 
         key = plicuri.key_of(con, clinic["id"], None)
         data["rez"] = phones.mode(con, clinic, now)
         data["phones"] = phones.listed(con, clinic["id"], key["kid"], now) if key is not None else []
+        data["copie"] = copii.fata(con, clinic, now)
     _elsewhere(con, clinic, data, now)
     return status, data
 

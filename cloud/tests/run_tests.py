@@ -13,12 +13,15 @@ sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import test_account  # noqa: E402
+import test_adresa  # noqa: E402
 import test_ads  # noqa: E402
 import test_branches  # noqa: E402
 import test_admin  # noqa: E402
 import test_archive  # noqa: E402
 import test_catalog  # noqa: E402
 import test_cereri  # noqa: E402
+import test_copii  # noqa: E402
+import test_depozit  # noqa: E402
 import test_phones  # noqa: E402
 import test_rezervari  # noqa: E402
 import test_rezpage  # noqa: E402
@@ -331,6 +334,9 @@ SUITES = [
     *test_phones.SUITES,
     *test_rezervari.SUITES,
     *test_rezpage.SUITES,
+    *test_depozit.SUITES,
+    *test_copii.SUITES,
+    *test_adresa.SUITES,
     ("Проба телефона: без входа и базы, политика страницы, GET ничего не пишет", test_proba.suite_page),
     ("Проба телефона: свой id и область, кабинет не задет", test_proba.suite_scope),
     ("Проба телефона: скрипт в node — ключ, метка, подсказка, журнал, итог", test_proba.suite_script),

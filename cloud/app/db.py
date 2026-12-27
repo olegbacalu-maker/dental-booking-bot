@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import sqlite3
 from datetime import datetime, timezone
 
 from . import config
 
 # новый шаг MIGRATIONS — только с подъёмом версии: цикл идёт до SCHEMA_VERSION и шаг за ней не исполнит
-SCHEMA_VERSION = 31
+SCHEMA_VERSION = 32
 TS = "%Y-%m-%dT%H:%M:%SZ"
+log = logging.getLogger("cloud.db")
 
 
 def _hash_idem(con: sqlite3.Connection) -> None:
@@ -494,6 +496,15 @@ MIGRATIONS = {
             tries INTEGER NOT NULL DEFAULT 0, result TEXT, UNIQUE(phone_id, kind, key))""",
         "CREATE INDEX IF NOT EXISTS ix_app_in_phone ON app_in(phone_id, at)",
     ],
+    # Копия клиники для телефонов (copii.py): где файл шифровок, состояние и счётчики; сами карточки — в depozit.py.
+    32: [
+        """CREATE TABLE IF NOT EXISTS copii(
+            clinic_id TEXT PRIMARY KEY REFERENCES clinics(id), loc TEXT NOT NULL DEFAULT '', kid TEXT NOT NULL,
+            gen INTEGER NOT NULL DEFAULT 0, v TEXT NOT NULL DEFAULT '{}', stare TEXT NOT NULL,
+            n INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0,
+            cur INTEGER NOT NULL DEFAULT 0, epoca TEXT NOT NULL DEFAULT '', puls INTEGER NOT NULL DEFAULT 0,
+            put_at TEXT, gata_at TEXT)""",
+    ],
 }
 
 
@@ -510,15 +521,30 @@ def parse_ts(s: str | None) -> datetime | None:
         return None
 
 
+class Con(sqlite3.Connection):
+    """Соединение запроса и то, что он просил сделать после COMMIT."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.after: list = []
+
+
+def after_commit(con: sqlite3.Connection, act) -> None:
+    """Исполнить `act()` вне транзакции, когда она закоммитится; откат — не исполнять. Сбой `act` запроса не роняет."""
+    if isinstance(con, Con):
+        con.after.append(act)
+
+
 @contextlib.contextmanager
 def connect(immediate: bool = False):
     """`immediate` — транзакция сразу берёт замок записи: для маршрута, который
     сперва читает, потом пишет по прочитанному (форма пробного — «уже есть?» →
     INSERT); две такие заявки одновременно иначе упирались бы в «database is
     locked» вместо того, чтобы вторая дождалась первой и увидела её строку."""
-    con = sqlite3.connect(config.DB_PATH, isolation_level=None, timeout=10)
+    con = sqlite3.connect(config.DB_PATH, isolation_level=None, timeout=10, factory=Con)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")
+    con.execute("PRAGMA secure_delete=ON")      # свойство соединения, а не файла: иначе стёртая строка лежит в свободной странице
     try:
         con.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
         yield con
@@ -526,6 +552,20 @@ def connect(immediate: bool = False):
     except BaseException:
         con.execute("ROLLBACK")
         raise
+    finally:
+        con.close()
+    for act in con.after:
+        try:
+            act()
+        except Exception as e:  # noqa: BLE001 — запись уже закоммичена, ответ запроса прежний
+            log.error("after commit: %s", type(e).__name__)
+
+
+def checkpoint() -> None:
+    """Перенести журнал WAL в базу и обрезать его: стёртое не должно дожидаться там следующей записи."""
+    con = sqlite3.connect(config.DB_PATH, isolation_level=None, timeout=2)
+    try:
+        con.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
     finally:
         con.close()
 

@@ -293,6 +293,8 @@ def suite_files(res: Result) -> None:
     uploads = _app_uploads()
     named, rest = _caddy_limits(caddy)
     res.ok("маршруты загрузки файла в исходниках нашлись", len(uploads) >= 2, str(uploads))
+    res.check("Caddyfile: у пачки шифровок предел тела — ровно тот, что читает приложение",
+              named.pop("/v1/app/copy/put", None), importlib.import_module("app.copii").PUT_BODY)
     res.check("Caddyfile: свой предел тела ровно у маршрутов загрузки файла", sorted(named), sorted(uploads))
     low = {path: (named.get(path), need) for path, need in uploads.items() if (named.get(path) or 0) < need}
     res.ok("Caddyfile: предел тела у загрузки не ниже того, что дочитывает приложение", not low, str(low))
