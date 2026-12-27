@@ -4079,12 +4079,17 @@ _APPT_POST = re.compile(r"/schedule/appointments/\$\{\w+\}/(?:status|move)\b.*$"
 
 def _order_problems(by_path: dict) -> dict[str, list[str]]:
     """Перенос и статус зовут внутри чужой транзакции; исход дня ждёт дня визита; экраны шлют «было» всегда."""
+    def nodes(rel: str) -> tuple:
+        return _walk(by_path[rel]) if rel in by_path else ()
+
     def fn(rel: str, name: str):
-        return next((n for n in _walk(by_path[rel]) if isinstance(n, ast.AsyncFunctionDef) and n.name == name), None)
+        return next((n for n in nodes(rel) if isinstance(n, ast.AsyncFunctionDef) and n.name == name), None)
 
     own = []
     for rel in ("app/db/conn.py", "app/db/schedule.py", "app/db/slots.py", "app/db/waitlist.py"):
-        for n in _walk(by_path[rel]):
+        if rel not in by_path:
+            own.append(f"{rel} не найден — якорь правила пропал")
+        for n in nodes(rel):
             if isinstance(n, ast.Attribute) and n.attr == "executescript" \
                     or isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value.startswith("BEGIN"):
                 own.append(f"{rel}:{n.lineno} открывает свою транзакцию")
@@ -4098,7 +4103,7 @@ def _order_problems(by_path: dict) -> dict[str, list[str]]:
         day.append("_set_status не передаёт day_end")
     if base is None or not any(isinstance(n, ast.Name) and n.id == "DAY_STATUSES" for n in _walk(base)):
         day.append("db.set_status не сверяет DAY_STATUSES")
-    words = [ast.literal_eval(n.value) for n in _walk(by_path["app/db/schedule.py"]) if isinstance(n, ast.Assign)
+    words = [ast.literal_eval(n.value) for n in nodes("app/db/schedule.py") if isinstance(n, ast.Assign)
              and getattr(n.targets[0], "id", "") == "DAY_STATUSES"]
     if words != [("waiting", "arrived", "done", "noshow")]:
         day.append(f"DAY_STATUSES — не четыре исхода дня: {words}")
