@@ -13,6 +13,7 @@ export const ICONS = {
   "search": "<circle cx='11' cy='11' r='7'/><path d='m20 20-3.6-3.6'/>",
   "more": "<circle cx='5.5' cy='12' r='1.4' fill='currentColor'/><circle cx='12' cy='12' r='1.4' fill='currentColor'/><circle cx='18.5' cy='12' r='1.4' fill='currentColor'/>",
   "phone": "<path d='M6.5 3.5h3l1.5 4-2 1.2a12 12 0 0 0 5.3 5.3l1.2-2 4 1.5v3a1.5 1.5 0 0 1-1.7 1.5C10.6 17.4 6.6 13.4 5 5.2A1.5 1.5 0 0 1 6.5 3.5z'/>",
+  "mobile": "<rect x='7' y='3' width='10' height='18' rx='2.5'/><path d='M10.8 17.8h2.4'/>",
   "phone-off": "<path d='M6.5 3.5h3l1.5 4-2 1.2a12 12 0 0 0 5.3 5.3l1.2-2 4 1.5v3a1.5 1.5 0 0 1-1.7 1.5C10.6 17.4 6.6 13.4 5 5.2A1.5 1.5 0 0 1 6.5 3.5z'/><path d='M4.5 19.5 19.5 4.5'/>",
   "mail": "<rect x='3' y='5.5' width='18' height='13' rx='2.5'/><path d='m3.8 7 8.2 6 8.2-6'/>",
   "pin": "<path d='M12 21s7-6.3 7-11a7 7 0 1 0-14 0c0 4.7 7 11 7 11z'/><circle cx='12' cy='10' r='2.6'/>",

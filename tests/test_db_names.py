@@ -32,7 +32,7 @@ SNAPSHOT = frozenset((
     "phone_key", "CREATED_EVENT",
     # заявки пациентов из приложения: db/cereri.py
     "APP_PHONES_DDL", "_APP_PHONE_COLS", "app_phone_add", "app_phone_get", "app_phone_rows", "app_phone_off", "app_phone_told",
-    "app_phone_ok", "app_phone_used", "app_phones_prune",
+    "app_phone_ok", "app_phone_used", "app_phone_snap", "app_phone_snapped", "app_phones_prune",
     "CERERI_DDL", "CERERE_NOUA", "CERERE_SUNAT", "CERERE_NU_RASPUNDE", "CERERE_PROGRAMAT",
     "CERERE_REFUZAT", "CERERE_FALS", "CERERE_OPEN", "CERERE_CLOSED", "_CERERE_OPEN_SQL",
     "_CERERE_ST_SQL", "CERERE_GONE", "CERERI_CLOSE_META", "_CERERE_ID", "_CERERE_COLS", "cerere_add",
@@ -71,7 +71,7 @@ SNAPSHOT = frozenset((
     "stock_plan_finalized", "stock_moves_plan", "stock_plan_marked", "stock_plan_mark", "stock_plan_unmark",
     "stock_plan_consume",
     # бронь часа с телефона: REZ_DDL шага 16, постановка, отмена и вписывание
-    "REZ_DDL", "HOLD_REFUSALS", "_HOLD_LIVE", "hold_row", "_hold_refusal", "_fill_hold", "add_hold", "cancel_hold",
+    "REZ_DDL", "HOLD_REFUSALS", "_HOLD_LIVE", "hold_row", "_hold_refusal", "_fill_hold", "add_hold", "cancel_hold", "_hold_code", "_hold_was", "phone_holds", "busy_spans",
     "doctor_future_hold", "hold_in_way", "_hold_known", "_insert_hold", "_HOLD_WHY",
     # календари врачей в Google: db/gpush.py + GDOC_DDL шага 15
     "GDOC_DDL", "GDOC_STATUSES", "gdoc_desired", "gdoc_sent_rows", "gdoc_sent_put", "gdoc_sent_off",
@@ -135,6 +135,7 @@ SNAPSHOT = frozenset((
     "CANCEL_PATIENT", "CANCEL_CLINIC", "CANCEL_BY", "LATE_CANCEL", "_misses", "patient_misses",
     # колокольчик в шапке: отметки «прочитано» и ответы пациентов
     "NOTICE_DDL", "_READS", "notice_reads_load", "notice_reads", "notice_read_mark", "notice_cant_answers",
+    "notice_holds",
     # «Vrea mai devreme»: места, которые освободились, и переносы на них
     "WAITLIST_DDL", "OFFER_OPEN", "OFFER_FILLED", "OFFER_TAKEN", "OFFER_PASSED", "OFFER_DROPPED", "OFFER_STATES",
     "OFFER_CAUSES", "INVITE_WON", "INVITE_LOST", "MOVED_DESK", "MOVED_AUTO", "WAITLIST_KEEP_DAYS", "_OFFER_COLS",

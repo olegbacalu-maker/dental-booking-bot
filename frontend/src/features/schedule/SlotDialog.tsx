@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Icon } from '../../components/Icon'
 import { useDialogFromOrigin } from '../patients/card/dialog'
 import { focusHour } from './dashFx'
+import { whenAct } from '../../components/confirm'
+import type { HoldSlot } from './dash'
 import { svcLabel, type NewAppt, type NewNote } from './day'
 import { DurSelect, useDurPick } from './DurPick'
 import { MinPick } from './MinPick'
@@ -28,6 +30,9 @@ const T = {
   until: 'până la ora',
   goNote: 'Salvează notița (blochează orele)',
   close: 'Închide',
+  held: 'Rezervat de pe telefon, fără pacient',
+  keep: (by: string, at: string) =>
+    `${[by, at].filter(Boolean).join(' · ')}. Ora este păstrată — completați pacientul și salvați.`,
   noStart: (hh: string, dur: number) =>
     `Medicul nu are niciun început liber în ora ${hh}:00 pentru ${dur} min.`,
   noStartRoom: (hh: string, dur: number) =>
@@ -53,6 +58,10 @@ interface Props {
   onClose: () => void
   onAdd: (body: NewAppt, fail: Fail) => Promise<boolean>
   onNote: (body: NewNote, fail: Fail) => Promise<boolean>
+  /** Окно открыто на брони с телефона: запись займёт её час, заметки здесь нет. */
+  hold?: HoldSlot['hold'] | undefined
+  /** Кнопка брони: освободить час. */
+  onFree?: ((id: number, to: string, fail: Fail) => Promise<boolean>) | undefined
 }
 
 const NO_ROOMS: readonly Room[] = []
@@ -70,7 +79,7 @@ function keyboardOpener(): HTMLElement | null {
 }
 
 export function SlotDialog({ open, slot, date, form, noteEnds, taken, rooms = NO_ROOMS,
-  others = NO_BLOCKS, busy, onClose, onAdd, onNote }: Props) {
+  others = NO_BLOCKS, busy, onClose, onAdd, onNote, hold, onFree }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const [back] = useState(keyboardOpener)
   const [tab, setTab] = useState<'a' | 'n'>('a')
@@ -79,7 +88,8 @@ export function SlotDialog({ open, slot, date, form, noteEnds, taken, rooms = NO
   const [service, setService] = useState(form.services[0]?.id ?? '')
   /* щелчок по полосе Control — окно сразу с короткой длительностью */
   const dur = useDurPick(form.services, service, form,
-    slot.room === CONTROL ? CONTROL_DUR : undefined)
+    hold?.dur ?? (slot.room === CONTROL ? CONTROL_DUR : undefined))
+  const self = hold?.id ?? -1
   const hh = slot.hour.split(':')[0] ?? ''
   const step = form.step ?? 5
   /* с длиной не по правилу считать нечего — меряем кратчайшим визитом */
@@ -90,7 +100,7 @@ export function SlotDialog({ open, slot, date, form, noteEnds, taken, rooms = NO
   const ctl = hasControl(rooms)
   /* без выбора — только основные дорожки: в Control сервер сам не кладёт */
   const scope = roomPick ? [laneOf(taken, roomPick)] : lanesOf(taken, mainLanes(rooms))
-  const off = takenMinutes(scope, Number(hh), span, step)
+  const off = takenMinutes(scope, Number(hh), span, step, self)
   const firstFree = hourMinutes(step).find((m) => !off.has(m))
   const none = firstFree === undefined
   /* Минута щелчка держится, даже когда услуга по умолчанию в неё не влезает: окно
@@ -116,17 +126,23 @@ export function SlotDialog({ open, slot, date, form, noteEnds, taken, rooms = NO
 
   const { atime, ntime, ends } = slotTimes(slot.hour, minute, noteEnds)
   const start = Number(hh) * 60 + minute
-  const room = roomPick || freeRoom(taken, mainLanes(rooms), start, span, -1) || rooms[0]?.id || ''
+  const room = roomPick || freeRoom(taken, mainLanes(rooms), start, span, self) || rooms[0]?.id || ''
   const shared = !none && !tight && roomShared(others, room, start, span)
 
   useDialogFromOrigin(ref, open)
   /* Кнопка записи на время запроса выключена, и браузер уводит с неё фокус в документ: закрытое окно его уже не
      возвращает. Пришедшему с клавиатуры фокус возвращается на час, с которого он открыл окно. */
+  const settled = useRef(false)
   useEffect(() => {
-    if (open || !back?.isConnected) return
+    if (open || !back) return
+    /* плитку брони новая канва снимет вместе с фокусом: он уходит на её час */
+    const cell = settled.current
+      ? document.querySelector<HTMLElement>(`.gcol[data-dk="${CSS.escape(slot.dk)}"] .gcell[data-h="${Number(hh)}"]`) : null
+    if (cell) { focusHour(cell); return }
+    if (!back.isConnected) return
     const a = document.activeElement
     if (!a || a === document.body) focusHour(back)
-  }, [open, back])
+  }, [open, back, slot.dk, hh])
 
   const failWith: Fail = (text, code) => { setFail(text); setFailCode(code ?? '') }
 
@@ -139,7 +155,8 @@ export function SlotDialog({ open, slot, date, form, noteEnds, taken, rooms = NO
     const durField = asControl && !dur.field.duration ? { duration: CONTROL_DUR } : dur.field
     const earlyField = early && !who.nophone ? { earlier: true } : {}
     const ok = await onAdd({ date, time: atime, doctor: slot.dk, service, ...who, birth, ...sms.field, ...earlyField, ...durField,
-      ...(lane ? { room: lane } : {}) }, failWith)
+      ...(lane ? { room: lane } : {}), ...(hold ? { hold: hold.id } : {}) }, failWith)
+    settled.current = ok && !!hold
     if (ok) onClose()
   }
 
@@ -158,6 +175,13 @@ export function SlotDialog({ open, slot, date, form, noteEnds, taken, rooms = NO
     if (ok) onClose()
   }
 
+  async function free(to: string) {
+    if (!hold || !onFree) return
+    failWith('')
+    settled.current = await onFree(hold.id, to, failWith)
+    if (settled.current) onClose()
+  }
+
   const pick = (m: number) => { setMinute(m); setAimed(false); setFail(''); setFailCode('') }
   const warn = fail || (tight ? T.noFit(atime, span)
     : none ? (roomPick ? T.noStartRoom : T.noStart)(hh, span) : '')
@@ -172,14 +196,22 @@ export function SlotDialog({ open, slot, date, form, noteEnds, taken, rooms = NO
       {tab === 'a' ? (
         <p className="dp-when"><Icon name="clock" /> <span>{whenLine(date, slot.hour, minute, dur.bad ? 0 : dur.value)}</span></p>
       ) : null}
+      {hold ? null : (
       <div className="dlg-tabs">
         <button type="button" className={`tabbtn${tab === 'a' ? ' on' : ''}`}
                 onClick={() => setTab('a')}><Icon name="user" /> {T.appt}</button>
         <button type="button" className={`tabbtn${tab === 'n' ? ' on' : ''}`}
                 onClick={() => setTab('n')}><Icon name="note" /> {T.note}</button>
       </div>
+      )}
       {tab === 'a' ? (
         <form className="dlg-form" onSubmit={submitAppt}>
+          {hold ? (
+            <div className="dp-holdband">
+              <Icon name="mobile" />
+              <span><b>{T.held}</b><small>{T.keep(hold.by, hold.at)}</small></span>
+            </div>
+          ) : null}
           <MinPick hh={hh} value={minute} step={step} taken={off} onPick={pick} />
           <div className="dp-addrow dp-svcrow">
             <select value={service} onChange={(e) => setService(e.target.value)}
@@ -215,6 +247,14 @@ export function SlotDialog({ open, slot, date, form, noteEnds, taken, rooms = NO
                 onClick={() => { void submitAppt(null, true) }} /> : null}
           {shared && !warn ? <div className="banner warn" role="status">{sharedWarn(rooms, room)}</div> : null}
           <button disabled={busy || none || tight || dur.bad}>{T.go}</button>
+          {hold?.actions.length ? (
+            <div className="dp-card-neg dp-holdfree">
+              {hold.actions.map((a) => (
+                <button key={a.to} type="button" className={`dp-card-quiet ${a.cls}`} disabled={busy}
+                        onClick={() => { void whenAct(a, (to) => { void free(to) }) }}>{a.label}</button>
+              ))}
+            </div>
+          ) : null}
         </form>
       ) : (
         <form className="dlg-form" onSubmit={submitNote}>

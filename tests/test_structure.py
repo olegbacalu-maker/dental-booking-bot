@@ -135,7 +135,7 @@ _GSYNC = "app/modules/doctors/gcal_sync.py"
 _PLINK_WRITER = "app/modules/schedule/plink.py"
 # Колокольчик: поводы у часов — закрытый список функций `core/notices.py`.
 _NOTICES = "app/core/notices.py"
-_CLOCK_OK = frozenset({"update_item", "license_item", "sms_item", "cant_item", "want_item", "test_item"})
+_CLOCK_OK = frozenset({"update_item", "license_item", "sms_item", "cant_item", "want_item", "hold_item", "test_item"})
 # «Vrea mai devreme»: двери «место освободилось», модуль переноса по месту и запрещённое ему у db
 _WL_ROUTES = "app/modules/schedule/routes.py"
 _WL_MODULE = "app/modules/schedule/waitlist.py"
@@ -629,6 +629,16 @@ def _hold_answer_bad(src: list) -> list[str]:
             elif "rez_id" in words and rel not in _HOLD_DB:
                 bad.append(f"{rel}:{fn.name} решает о брони сам, мимо is_hold")
     return bad if seen else [*bad, f"{_HOLD_AT}: is_hold не смотрит и source, и rez_id — якорь правила"]
+
+
+def _hold_bell_bad(by_path: dict) -> list[str]:
+    """Каждая выдача броней колокольчика прошла через `mine` вошедшего."""
+    tree = by_path.get("app/core/notices.py")
+    calls = [n for n in _walk(tree) if isinstance(n, ast.Call) and ast.unparse(n.func) == "_hold_rows"] if tree else []
+    if not calls:
+        return ["app/core/notices.py не зовёт _hold_rows — якорь правила пропал"]
+    return [f"строка {n.lineno}: _hold_rows без отбора mine(r, scope)" for n in calls
+            if "if mine(r, scope)" not in ast.unparse(n.args[0])]
 
 
 def _hold_fill_bad(by_path: dict) -> list[str]:
@@ -3401,6 +3411,8 @@ def suite(res: Result) -> None:
     res.ok("визит фише по номеру — только через book_visit", not bad, "; ".join(bad))
     bad = _hold_answer_bad(src)
     res.ok("бронь ли это, отвечает один is_hold", not bad, "; ".join(bad))
+    bad = _hold_bell_bad(by_path)
+    res.ok("брони колокольчика режет журнал вошедшего", not bad, "; ".join(bad))
     bad = _hold_fill_bad(by_path)
     res.ok("пациента вписывают в бронь под условием и мимо неё самой", not bad, "; ".join(bad))
 
@@ -3801,7 +3813,7 @@ def suite(res: Result) -> None:
             calls = _calls(f)
             if "_freed" in calls and not (rel == _WL_ROUTES and f.name in _WL_FREED_DOORS):
                 bad.append(f"{rel}: {f.name} зовёт _freed")
-            if "freed" in calls and rel != _WL_CORE and not (rel == _WL_ROUTES and f.name == "_freed"):
+            if "freed" in calls and rel != _WL_CORE and (rel, f.name) not in ((_WL_ROUTES, "_freed"), (_REZ, "_cancel")):
                 bad.append(f"{rel}: {f.name} зовёт freed мимо routes._freed")
     res.ok("место освобождают только отмена и перенос", not bad, "; ".join(bad))
 
@@ -3964,6 +3976,8 @@ def suite(res: Result) -> None:
 
     # ---- телефоны для броней ----
     for label, bad in _phones_problems(by_path).items():
+        res.ok(label, not bad, "; ".join(bad))
+    for label, bad in _rez_problems(by_path).items():
         res.ok(label, not bad, "; ".join(bad))
 
     # ---- перенос и статус визита, запись в стёртую фишу ----
@@ -4412,6 +4426,90 @@ def _phones_problems(by_path: dict) -> dict[str, list[str]]:
             routes.append(f"{path} открыт из сети")
     if n_routes < 6:
         routes.append(f"адресов найдено {n_routes} — якорь правила пропал")
+    return out
+
+
+_REZ, _LOOP = "app/core/app_rez.py", "app/core/app_loop.py"
+_REZ_SEALS = {"open_rezervare", "seal_raspuns", "seal_ore"}
+
+
+def _rez_problems(by_path: dict) -> dict[str, list[str]]:
+    """Брони с телефона: чья посылка, решает своя таблица; содержимое не выходит из программы открытым."""
+    keys, said, order, late = ([] for _ in range(4))
+    out = {"брони телефона: ключ и номер телефона — из своей таблицы, не из конверта": keys,
+           "брони телефона: в лог уходят только слова": said,
+           "брони телефона: сперва журнал, потом ответ, и дверь одна": order,
+           "режим чтения: забираются только брони, ключ не рождается и не объявляется": late}
+    if gone := sorted({_REZ, _LOOP, "app/main.py"} - by_path.keys()):
+        for bad in out.values():
+            bad.append(f"{gone} не найдены — якорь правила пропал")
+        return out
+
+    def fns(rel: str) -> dict:
+        return {n.name: n for n in by_path[rel].body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+
+    def calls(node, *names: str) -> list:
+        return [c for c in _walk(node) if isinstance(c, ast.Call) and ast.unparse(c.func) in names]
+    mine, loop = fns(_REZ), fns(_LOOP)
+
+    used = set()
+    for rel, tree in by_path.items():
+        for n in _walk(tree):
+            if isinstance(n, ast.Attribute) and n.attr in _REZ_SEALS and rel != _REZ and (rel, n.attr) != (_PHONES, "seal_ore"):
+                keys.append(f"{rel}:{n.lineno} {n.attr} мимо core/app_rez.py")
+            if rel == _REZ and isinstance(n, ast.Call) and ast.unparse(n.func).startswith("app_key.") and n.func.attr in _REZ_SEALS:
+                used.add(n.func.attr)
+                if {k.arg: ast.unparse(k.value) for k in n.keywords} != {"phone": "b.id", "phone_pk": "b.pk"}:
+                    keys.append(f"{rel}:{n.lineno} ключ или номер телефона не из booker")
+    if used != _REZ_SEALS:
+        keys.append(f"якорь пропал: {sorted(_REZ_SEALS - used)}")
+    for name, f in mine.items():
+        given = {a.arg: ast.unparse(a.annotation) if a.annotation else "" for a in f.args.args}
+        if given.get("b", "app_phones.Booker") != "app_phones.Booker":
+            keys.append(f"{name}: b — не Booker")
+        for n in _walk(f):
+            if isinstance(n, ast.Name) and n.id == "b" and isinstance(n.ctx, ast.Store) and not any(
+                    isinstance(a, ast.Assign) and n in a.targets and isinstance(a.value, ast.Await)
+                    and calls(a.value, "app_phones.booker") for a in _walk(f)):
+                keys.append(f"{name}:{n.lineno} b — не ответ booker")
+
+    seen = 0
+    for n in _walk(by_path[_REZ]):
+        name = ast.unparse(n.func) if isinstance(n, ast.Call) else ""
+        if isinstance(n, ast.Raise) or name == "print" or name.startswith(("logging.", "traceback.")) and name != "logging.getLogger":
+            said.append(f"{_REZ}:{n.lineno} исключение или печать — их текст ушёл бы в лог")
+        if name.startswith("log."):
+            seen += 1
+            if (name == "log.exception" or n.keywords or not (n.args and isinstance(n.args[0], ast.Constant))
+                    or {ast.unparse(a) for a in n.args[1:]} - {"why", "type(e).__name__"}):
+                said.append(f"{_REZ}:{n.lineno} в лог уходит не слово")
+        if name == "_quietly" and not isinstance(n.args[1], ast.Constant):
+            said.append(f"{_REZ}:{n.lineno} причина — не слово")
+    if not seen or not calls(by_path[_REZ], "_quietly"):
+        said.append("строк лога не нашлось — якорь правила пропал")
+
+    for door, home in (("db.add_hold", "_place"), ("db.cancel_hold", "_cancel")):
+        every = [(rel, c) for rel, t in by_path.items() for c in calls(t, door)]
+        if len(every) != 1 or home not in mine or every[0][1] not in calls(mine[home], door):
+            order.append(f"{door} зовут не из одного места — {home}")
+        elif "tel=b.id" not in ast.unparse(every[0][1]):
+            order.append(f"{door} без номера телефона")
+    steps = [ast.unparse(c.func) for c in sorted(calls(mine.get("_take") or ast.Pass(), "app_phones.booker", "app_key.open_rezervare", "app_loop.target",
+                                                       "_place", "app_key.seal_raspuns"), key=lambda c: c.lineno)]
+    if steps != ["app_phones.booker", "app_key.open_rezervare", "app_loop.target", "_place", "app_key.seal_raspuns"]:
+        order.append(f"в _take порядок {steps}")
+    start = sorted(calls(by_path["app/main.py"], "app_rez.attach", "app_loop.start_async"), key=lambda c: c.lineno)
+    if [ast.unparse(c.func) for c in start] != ["app_rez.attach", "app_loop.start_async"]:
+        order.append("крючок броней вешают не до запуска цикла")
+
+    wide = [c for t in by_path.values() for c in _walk(t) if isinstance(c, ast.Call) and ast.unparse(c.func).split(".")[-1] == "target"
+            and (c.args or c.keywords)]
+    if "_late" not in loop or len(wide) != 1 or wide[0] not in list(_walk(loop["_late"])):
+        late.append("target(late=True) зовут не из одного места — _late")
+    elif calls(loop["_late"], "_announce", "_born", "_work", "_each", "app_key.create"):
+        late.append("_late объявляет ключ или делает лишнее")
+    elif "owed=False" not in ast.unparse(loop["_late"]):
+        late.append("_late отправляет и накопленное")
     return out
 
 

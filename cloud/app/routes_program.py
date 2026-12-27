@@ -11,7 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
 from . import (account, catalog, cereri, config, contlink, db, emailconf, fleet, license, maib, mail, payments, paylink,
-               plicuri, plink, revoke, sms, smsmd, terms, trial, updates, views, web)
+               phones, plicuri, plink, revoke, rezervari, sms, smsmd, terms, trial, updates, views, web)
 from . import login as elogin  # не `login`: так зовётся маршрут входа админки (routes_admin)
 
 log = logging.getLogger("cloud")
@@ -331,15 +331,20 @@ async def link_inbox(request: Request, after: int = 0) -> Response:
 # ---------- приложение: заявки пациентов (plicuri.py) ----------
 
 
-async def _app(request: Request, act) -> Response:
+def _cereri(con, c, now: datetime) -> dict:
+    """Раздел заявок для программы; пока он закрыт, а брони уже открыты, — «нет раздела», как у прежней клиники."""
+    return cereri.mode(con, c, now) if catalog.ON else {"visible": False, "on": False}
+
+
+async def _app(request: Request, act, most: int = plicuri.BODY_MAX, rez: bool = False) -> Response:
     """Общее у `/v1/app/*`: раздел открыт, токен признан, тело целиком — и одна транзакция на запрос."""
     # 404 без `code` программа понимает как «сервер прежний» и спрашивает раз в час
-    if not catalog.ON:
+    if not (phones.ON if rez else catalog.ON or phones.ON):
         raise HTTPException(404)
     c, deny = await run_in_threadpool(_sms_clinic, request)
     if deny is not None:
         return deny
-    raw = await plicuri.read(request, plicuri.BODY_MAX)
+    raw = await plicuri.read(request, most)
     body = plicuri.body_of(raw) if raw is not None else None
     if body is None:
         status, data = plicuri.answer("too_big" if raw is None else "bad_json")
@@ -357,27 +362,73 @@ async def _app(request: Request, act) -> Response:
 @router.post("/v1/app/key")
 async def app_key(request: Request) -> Response:
     """{kid, pk, kinds, take_over} → {lost}: сколько заявок осталось под прежним ключом."""
-    return await _app(request, lambda con, c, device, body, now: plicuri.put_key(con, c, device, body, now,
-                                                                                 cereri.mode(con, c, now)))
+    return await _app(request, lambda con, c, device, body, now: rezervari.put_key(con, c, device, body, now,
+                                                                                   _cereri(con, c, now)))
 
 
 @router.post("/v1/app/take")
 async def app_take(request: Request) -> Response:
     """{kid, kinds} → посылки и состояние раздела; пустой `kid` — только состояние."""
-    return await _app(request, lambda con, c, device, body, now: plicuri.take(con, c, device, body, now,
-                                                                              cereri.mode(con, c, now)))
+    return await _app(request, lambda con, c, device, body, now: rezervari.take(con, c, device, body, now,
+                                                                                _cereri(con, c, now)))
 
 
 @router.post("/v1/app/answer")
 async def app_answer(request: Request) -> Response:
-    """{items:[{id, st}]} → {done, gone}: `gone` — заявки уже нет, повторять не нужно."""
-    return await _app(request, lambda con, c, _device, body, now: plicuri.answers(con, c, body, now))
+    """{items:[{id, st} | {id, res, enc, ct}]} → {done, gone}: `gone` — посылки уже нет, повторять не нужно."""
+    return await _app(request, lambda con, c, _device, body, now: rezervari.answers(con, c, body, now))
 
 
 @router.post("/v1/app/block")
 async def app_block(request: Request) -> Response:
     """{id} — «fals»: с этого устройства клинике 90 дней не пишут."""
     return await _app(request, lambda con, c, _device, body, now: plicuri.block(con, c, body, now))
+
+
+# ---------- приложение: телефоны брони (phones.py) ----------
+
+
+@router.post("/v1/app/snap")
+async def app_snap(request: Request) -> Response:
+    """{phone, seq, enc, ct} — часы для одного телефона; без шифровки — «не изменилось»."""
+    return await _app(request, lambda con, c, _device, body, now: phones.snap_put(con, c, body, now), phones.SNAP_BODY, rez=True)
+
+
+@router.post("/v1/app/link/new")
+async def app_link_new(request: Request) -> Response:
+    """{kid, role} → {lid, code, url, until, ios}: код подключения одного телефона."""
+    return await _app(request, lambda con, c, _device, body, now: phones.link_new(con, c, body, now), rez=True)
+
+
+@router.post("/v1/app/link/step")
+async def app_link_step(request: Request) -> Response:
+    """{lid, nc}: число программы — после обязательства телефона."""
+    return await _app(request, lambda con, c, _device, body, now: phones.link_step(con, c, body, now), rez=True)
+
+
+@router.post("/v1/app/link/end")
+async def app_link_end(request: Request) -> Response:
+    """{lid, yes} → {phone}: решение директора."""
+    return await _app(request, lambda con, c, _device, body, now: phones.link_end(con, c, body, now), rez=True)
+
+
+@router.get("/v1/app/link/{lid}")
+def app_link_look(request: Request, lid: str) -> Response:
+    """→ {step, label, pk, com, nt}: что уже прислал телефон. Не пишет ничего."""
+    if not phones.ON:
+        raise HTTPException(404)
+    c, deny = _sms_clinic(request)
+    if deny is not None:
+        return deny
+    with db.connect() as con:
+        status, data = phones.link_look(con, web.clinic(con, c["id"]), lid, datetime.now(timezone.utc))
+    return JSONResponse(data, status_code=status)
+
+
+@router.post("/v1/app/phone/off")
+async def app_phone_off(request: Request) -> Response:
+    """{id}: программа отключает телефон; повтор — тот же успех."""
+    return await _app(request, lambda con, c, _device, body, now: phones.phone_off(con, c, body, now), rez=True)
 
 
 def _link_close(cid: str, codes: list[str]) -> dict:

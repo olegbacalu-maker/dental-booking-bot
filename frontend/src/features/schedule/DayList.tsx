@@ -2,6 +2,7 @@ import { Icon } from '../../components/Icon'
 import { AppLink } from '../../components/AppLink'
 import { whenAct } from '../../components/confirm'
 import type { DayListRow, DayModel, StatusAction } from './day'
+import { holdTip } from './HoldTile'
 
 /* «Lista zilei» — не сетка: здесь и отменённые записи, и заметки стойки (убрать и вернуть — только отсюда);
    кнопки — с сервера. Строка печатает обрезок комментария, правят полный — в окне визита. */
@@ -28,11 +29,14 @@ interface Props {
   onCard: (id: number) => void
   onCardMenu?: ((id: number, x: number, y: number) => void) | undefined
   onStatus: (id: number, to: string, by?: string) => void
+  /** Бронь с телефона: окно «Completează pacientul» и её кнопка. */
+  onHold: (id: number) => void
+  onHoldStatus: (id: number, to: string) => void
   /** Выйти из отбора плитки. */
   onAll: () => void
 }
 
-export function DayList({ model, busy, onCard, onCardMenu, onStatus, onAll }: Props) {
+export function DayList({ model, busy, onCard, onCardMenu, onStatus, onHold, onHoldStatus, onAll }: Props) {
   const f = model.filter
   const title = f
     ? `${f.label} — ${model.date.split('-').reverse().join('.')}`
@@ -64,9 +68,10 @@ export function DayList({ model, busy, onCard, onCardMenu, onStatus, onAll }: Pr
                 <tr><td colSpan={head.length} className="dp-empty">{T.empty}</td></tr>
               ) : model.list.map((row) => (
                 <Row key={row.id} row={row} busy={busy}
-                     actions={(row.is_note ? model.note_actions : model.actions)[row.status] ?? []}
+                     actions={row.hold ? row.hold.actions : (row.is_note ? model.note_actions : model.actions)[row.status] ?? []}
                      clickable={!row.is_note && !!model.cards[String(row.id)]}
-                     onCard={onCard} onCardMenu={onCardMenu} onStatus={onStatus} />
+                     onCard={onCard} onCardMenu={onCardMenu} onHold={onHold}
+                     onStatus={row.hold ? onHoldStatus : onStatus} />
               ))}
             </tbody>
           </table>
@@ -83,10 +88,11 @@ interface RowProps {
   busy: boolean
   onCard: (id: number) => void
   onCardMenu?: ((id: number, x: number, y: number) => void) | undefined
+  onHold: (id: number) => void
   onStatus: (id: number, to: string, by?: string) => void
 }
 
-function Row({ row, actions, clickable, busy, onCard, onCardMenu, onStatus }: RowProps) {
+function Row({ row, actions, clickable, busy, onCard, onCardMenu, onHold, onStatus }: RowProps) {
   /* У визита с карточкой — следующий шаг и «⋯»; у заметки (и у строки без
      карточки, которой быть не должно) — её кнопки как есть: у заметки их одна. */
   const compact = clickable && !!onCardMenu
@@ -99,13 +105,17 @@ function Row({ row, actions, clickable, busy, onCard, onCardMenu, onStatus }: Ro
           <AppLink className="plink" href="#addform"
              onClick={(e) => { e.preventDefault(); onCard(row.id) }}
              onContextMenu={(e) => { e.preventDefault(); onCardMenu?.(row.id, e.clientX, e.clientY) }}>{row.name}</AppLink>
+        ) : row.hold && row.status === 'confirmed' ? (
+          <AppLink className="plink" href="#addform" title={holdTip(row.hold)}
+             onClick={(e) => { e.preventDefault(); onHold(row.id) }}>{row.name}</AppLink>
         ) : row.name}
         {row.age ? <small className="dp-age"> {row.age} {T.years}</small> : null}
       </td>
-      <td className="dp-dl-phone">{row.phone || <i className="dp-nophone">{T.noPhone}</i>}</td>
+      <td className="dp-dl-phone">{row.phone || (row.hold ? null : <i className="dp-nophone">{T.noPhone}</i>)}</td>
       <td>
         <span className="dp-dl-svc">
-          {row.is_note ? <Icon name="note" /> : null}
+          {row.is_note ? <Icon name={row.hold ? 'mobile' : 'note'} /> : null}
+          {row.hold ? row.source_label : null}
           {row.urgent ? <span className="chip urg"><Icon name="excl" />{T.urgent}</span> : null}
           {row.service}
         </span>

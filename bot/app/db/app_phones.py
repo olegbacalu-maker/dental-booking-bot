@@ -68,6 +68,17 @@ async def app_phone_used(id: str) -> None:
     await _execute("UPDATE app_phones SET used_at = ? WHERE id = ?", _utcnow_iso(), id)
 
 
+async def app_phone_snap(id: str) -> dict:
+    """Последний принятый сервером снимок часов: {seq, fp}."""
+    rows = await _fetch("SELECT snap_seq AS seq, snap_fp AS fp FROM app_phones WHERE id = ?", id)
+    return rows[0] if rows else {"seq": 0, "fp": ""}
+
+
+async def app_phone_snapped(id: str, seq: int, fp: str) -> None:
+    """Сервер принял снимок `seq`: содержимое телефону не посылают снова, пока отпечаток тот же."""
+    await _execute("UPDATE app_phones SET snap_seq = ?, snap_fp = ?, snap_at = ? WHERE id = ?", seq, fp, _utcnow_iso(), id)
+
+
 async def app_phones_prune(before: datetime) -> int:
     """Убранные раньше `before`, о которых сервер уже знает, стираются."""
     return await _execute("DELETE FROM app_phones WHERE off_at < ? AND off_sent = 1", _iso(before))

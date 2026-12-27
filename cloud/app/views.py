@@ -10,7 +10,7 @@ import html
 import json
 from datetime import datetime, timedelta, timezone
 
-from . import ads, catalog, config, contracts, license, maib, mail, modele, push, pwa, renounce, sms, sms_guide, tiers, trial
+from . import ads, catalog, config, contracts, license, maib, mail, modele, phones, push, pwa, renounce, sms, sms_guide, tiers, trial
 from . import entry_text as et
 from . import emailconf
 from . import payments as pay  # не `payments`: так зовётся параметр карточки клиники
@@ -1335,6 +1335,7 @@ AUDIT_RU = {
     "cereri_on": ("заявки пациентов включены", "cab"), "cereri_off": ("заявки пациентов выключены", "cab"),
     "cereri_stop": ("стоп-кран заявок: остановлено", "adm"), "cereri_start": ("стоп-кран заявок: включено", "adm"),
     "app_key": ("ключ заявок сменил компьютер", "prog"),
+    "rez_phone_on": ("телефон брони подключён", "prog"), "rez_phone_off": ("телефон брони отключён", "prog"),
     # документы поставщика в кабинете (contracts.py)
     "doc_signed": ("экземпляр документа, подписанный клиникой", "lic"),
 }
@@ -2484,9 +2485,9 @@ def _cont_shell(title: str, inner: str, acc=None, msg: str = "", lead: str = "",
     return (f"<!doctype html><html lang='{lang}'{attrs}><head><meta charset='utf-8'>"
             f"<meta name='viewport' content='width=device-width, initial-scale=1, viewport-fit=cover'>"
             f"<meta name='robots' content='noindex'>{PWA_HEAD}"
-            f"<title>{esc(title)} — DentPilot</title><style>{_CONT_CSS}{_PWA_CSS}{_STATS_CSS}</style>"
+            f"<title>{esc(title)} — DentPilot</title><style>{_CONT_CSS}{_PWA_CSS}{_STATS_CSS}{_REZ_CSS if phones.ON else ''}</style>"
             f"<script>{_PWA_JS}</script></head>"
-            f"<body>{bar}<div class='wrap'>{head}{banner}{inner}{foot}</div><script>{_PWA_LATE_JS}</script></body></html>")
+            f"<body>{bar}<div class='wrap'>{head}{banner}{inner}{foot}</div><script>{_late_js()}</script></body></html>")
 
 
 def _days(lang: str) -> str:
@@ -2537,7 +2538,7 @@ def cont_login_page(msg: str = "", enabled: bool = True, values: dict | None = N
              f"<p class='fine'>{w['fine']}</p></div>")
     # баннер — над разворотом, в карточке формы, где глаз ищет ответ на свой клик
     form = (f"<div class='form'>{_cont_banner(msg, lang)}<h2>{w['form_h']}</h2>"
-            f"<p class='muted' style='margin:0'>{lead}</p>{entry}"
+            f"<p class='muted' style='margin:0'>{lead}</p>{entry}{_rez_entry(lang)}"
             f"<p class='muted'>{w['alt_q']} <a href='/proba'>{w['alt_a']}</a>{w['alt_tail']}</p>"
             f"<p class='muted' style='margin-bottom:0'>{w['pv']}"
             f"<a href='{esc(site)}/privacy.html'>{w['privacy']}</a>{w['pv_tail']}</p></div>")
@@ -3527,6 +3528,22 @@ _PWA_LATE_JS = (
     "document.addEventListener('visibilitychange',function(){if(document.hidden){hid=Date.now();return}"
     "if(hid&&!dirty&&Date.now()-hid>=60000)location.reload()})})();" + _PUSH_JS)
 
+# у кабинета и брони подписка браузера одна: пока она нужна брони, страница её не снимает
+_DROP = "function drop(cb){var done=false;"
+_DROP_KEEP = ("function drop(cb){var asked=false;function on(keep){if(!asked){asked=true;keep?cb():unsub(cb)}}"
+              "setTimeout(function(){on(true)},2000);fetch('/app/api/phone/keep',{credentials:'same-origin'})"
+              ".then(function(r){return r.json()}).then(function(k){on(k.keep===true)}).catch(function(){on(false)})}"
+              "function unsub(cb){var done=false;")
+
+
+_ASK = "x.getAttribute('data-phone'));d.hidden=false"
+_ASK_REZ = "x.getAttribute('data-phone'));if(x.hasAttribute('data-ask'))d.querySelector('.q').textContent=x.getAttribute('data-ask');d.hidden=false"
+
+
+def _late_js() -> str:
+    return _PWA_LATE_JS.replace(_DROP, _DROP_KEEP).replace(_ASK, _ASK_REZ) if phones.ON else _PWA_LATE_JS
+
+
 _PWA_CSS = """
 .only,.oi-ios,.oi-android,.o-phone{display:none}
 html:not(.js-pwa) .o-desktop,html.pwa-desktop .o-desktop,html.pwa-phone.pwa-web.pwa-android .o-android,
@@ -3612,9 +3629,12 @@ PWA_T = {
     "phones_title": "Telefoane conectate",
     "phones_sub": "unde acest cont este deschis ca aplicație",
     "phones_here": "acest telefon",
+    "phones_rez": "pentru rezervări",
     "phones_row": "conectat la {} · ultima deschidere {}",
     "phones_off": "Deconectează",
     "phones_empty": "Niciun telefon conectat. Puneți DentPilot pe telefon — mai sus.",
+    "rez_empty": "Niciun telefon pentru rezervări. Se leagă din program: Setări › Telefoane pentru rezervări.",
+    "rez_dlg": "Deconectați acest telefon de la rezervări? Rezervările făcute rămân în jurnal.",
     "phones_foot": f"Pe telefon contul rămâne deschis {pwa.APP_DAYS} de zile de la ultima deschidere; apoi cere din "
                    f"nou intrarea. Ați pierdut telefonul? Deconectați-l de aici.",
     "dlg_other": "Deconectați telefonul „{}”? Contul se închide pe el, iar notificările nu mai vin acolo.",
@@ -3717,22 +3737,63 @@ def _pwa_strip() -> str:
             f"<button class='x' type='button' aria-label='Închide' data-strip-close>{_ic('x', 18)}</button></div>")
 
 
+def _rez_none(rows: list) -> str:
+    if not phones.ON or any(p.get("rez") for p in rows):
+        return ""
+    return f"<p class='muted' style='margin:12px 0 0'>{PWA_T['rez_empty']}</p>"
+
+
 def _pwa_phones(phones: list, q: str = "") -> str:
     """«Telefoane conectate»: телефоны всех входов клиники, с почтой входа. «acest telefon» — у своей строки (она
     бывает только в окне приложения на самом телефоне)."""
     rows = ""
     for p in phones:
-        tag = f"<span class='tag ok'>{PWA_T['phones_here']}</span>" if p["own"] else ""
+        rez = p.get("rez")          # подключён кодом с компьютера: почты у него нет, а вход в кабинет он не держит
+        tag = ((f"<span class='tag mute'>{PWA_T['phones_rez']}</span>" if rez else "")
+               + (f"<span class='tag ok'>{PWA_T['phones_here']}</span>" if p["own"] else ""))
+        ask = f" data-ask='{esc(PWA_T['rez_dlg'])}'" if rez else ""
+        mail = "" if rez else f"<div class='em'>{esc(p['email'])}</div>"
         rows += (f"<li><span class='pico'>{_ic('phone', 18)}</span><div><div class='nm'>{esc(p['label'])}{tag}</div>"
-                 f"<div class='em'>{esc(p['email'])}</div>"
+                 f"{mail}"
                  f"<div class='when'>{PWA_T['phones_row'].format(_ro(p['created_at']), _ro(p['seen_at']))} · "
                  f"{PWA_T['phones_push'][bool(p.get('push'))]}</div></div>"
                  f"<form method='post' action='/cont/telefon/{esc(p['key'])}/deconecteaza{q}' "
-                 f"data-phone='{esc(p['label'])}'{' data-own' if p['own'] else ''}>"
+                 f"data-phone='{esc(p['label'])}'{' data-own' if p['own'] and not rez else ''}{ask}>"
                  f"<button class='sm'>{PWA_T['phones_off']}</button></form></li>")
     body = f"<ul class='phones'>{rows}</ul>" if rows else f"<p class='muted' style='margin:0'>{PWA_T['phones_empty']}</p>"
-    return (f"<div class='card'>{_chead('phone', PWA_T['phones_title'], PWA_T['phones_sub'])}{body}"
+    return (f"<div class='card'>{_chead('phone', PWA_T['phones_title'], PWA_T['phones_sub'])}{body}{_rez_none(phones)}"
             f"<p class='note'>{PWA_T['phones_foot']}</p></div>")
+
+
+_REZ_CSS = """
+.rez-tile{display:none;align-items:center;gap:12px;min-height:60px;background:var(--teal-d);color:#fff;border-radius:14px;padding:10px 16px;margin:0 0 16px;text-decoration:none}
+html.pwa-phone .rez-tile{display:flex}.rez-tile svg{flex:none}.rez-tile b{display:block;font-size:17px}.rez-tile span{font-size:14px;line-height:1.35}
+html.pwa-ios .rez-tile.no-ios,html.pwa-ios .rez-in.no-ios{display:none}
+.rez-in{border-top:1px solid var(--line);margin:18px 0 0;padding-top:8px}.rez-in a{display:inline-flex;align-items:center;min-height:44px}"""
+
+
+_REZ_IN = {et.RO: ("Telefon pentru rezervări?", "Leagă-l cu codul din program"), et.RU: ("Телефон для брони?", "Подключите его кодом из программы")}
+
+
+def _rez_entry(lang: str) -> str:
+    """Под входом в кабинет: телефону брони кабинет не нужен, ему — ввод кода."""
+    if not phones.ON:
+        return ""
+    from . import rez_page       # rez_page берёт отсюда слова кабинета
+    ask, link = _REZ_IN[lang]
+    return f"<p class='rez-in{'' if phones.IOS_REZ else ' no-ios'}'>{ask} <a href='{rez_page.LEAGA}'>{link}</a></p>"
+
+
+def _rez_tile(rows: list) -> str:
+    """Дверь к броням с телефона: подключённый открывает день этой клиники, прочий — ввод кода."""
+    if not phones.ON:
+        return ""
+    from . import rez_page       # rez_page берёт отсюда слова кабинета
+    key = next((p["key"] for p in rows if p.get("rez") and p["own"]), "")
+    href = f"{rez_page.REZERVARE}#{esc(key)}" if key else rez_page.LEAGA
+    say = f"<b>{rez_page.T['T1']}</b>" + ("" if key else rez_page.T["T2"])
+    return (f"<a class='rez-tile{'' if phones.IOS_REZ else ' no-ios'}' href='{href}'>{_ic('phone', 24)}"
+            f"<span>{say}</span></a>")
 
 
 def _cont_access(rows: list, me: str, q: str) -> str:
@@ -4465,7 +4526,7 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
     # число на значке приложения — то же «ждёт вас», что у вкладок
     attrs = f" data-app='{1 if phone['app'] else 0}' data-badge='{sum(counts.values())}'"
     dialogs = _pwa_dialog() + (_access_dialog() if access_card else "")
-    return _cont_shell(c["name"], top + _pwa_strip() + summary + inner + dialogs, acc, msg, eyebrow=eyebrow,
+    return _cont_shell(c["name"], top + _pwa_strip() + summary + _rez_tile(phone["phones"]) + inner + dialogs, acc, msg, eyebrow=eyebrow,
                        attrs=attrs, said=said)
 
 

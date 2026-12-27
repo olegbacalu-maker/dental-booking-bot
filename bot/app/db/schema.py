@@ -778,6 +778,9 @@ SQLITE_EXTRA_COLS = [
     ("patient_imports", "visits_past INTEGER NOT NULL DEFAULT 0"),
     ("patient_imports", "visits_skipped INTEGER NOT NULL DEFAULT 0"),
     ("patient_imports", "visits_removed INTEGER NOT NULL DEFAULT 0"),
+    # бронь часа: телефон, с которого поставлена, и «врач час», куда её ставили сначала — по нему видно перенос
+    ("appointments", "rez_tel TEXT"),
+    ("appointments", "rez_was TEXT"),
     # «Vrea mai devreme»: когда поставили (по нему очередь на место; NULL — не стоит) и кто;
     # `earlier_gone` — как галочка снялась сама при переносе раньше (JSON: с какого начала,
     # кто и когда), чтобы окно визита сказало это словом. Отмена и завершение галочку не

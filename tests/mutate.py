@@ -49,6 +49,8 @@ MUTATIONS = [
      "\ndef _mut(r):\n    return bool(r.get('rez_id'))\n"),
     ("бронь ли это, отвечает один is_hold", "app/core/visits.py",
      ('    return r["source"] == "note" and bool(r.get("rez_id"))', '    return bool(r.get("rez_id"))')),
+    ("брони колокольчика режет журнал вошедшего", "app/core/notices.py",
+     ("_hold_rows([r for r in _holds[\"rows\"] if mine(r, scope)], at)", "_hold_rows(_holds[\"rows\"], at)")),
     ("пациента вписывают в бронь под условием", "app/db/slots.py",
      (" WHERE id = ? AND {_HOLD_LIVE}", " WHERE id = ?")),
     ("пациента вписывают в бронь под условием", "app/db/slots.py",
@@ -1441,6 +1443,24 @@ MUTATIONS = [
     ("экраны журнала шлют «было»", "_frontend/features/schedule/chair.ts", ("{ to, was }", "{ to }")),
     ("экраны журнала шлют «было»", "_frontend/features/schedule/dash.ts",
      ("{ ...body, was })),", "{ ...body })),")),
+    # брони с телефона
+    ("ключ и номер телефона — из своей таблицы", "app/core/app_rez.py",
+     ('it["ct"], phone=b.id, phone_pk=b.pk)', 'it["ct"], phone=b.id, phone_pk=it["pk"])')),
+    ("ключ и номер телефона — из своей таблицы", "app/core/app_rez.py",
+     ('it["ct"], phone=b.id, phone_pk=b.pk)', 'it["ct"], phone=it["phone"], phone_pk=b.pk)')),
+    ("ключ и номер телефона — из своей таблицы", "app/core/app_rez.py",
+     ('    b = await app_phones.booker(it["phone"], it["kid"])\n', '    b = app_phones.Booker(it["phone"], it["pk"], "", "", "", "")\n')),
+    ("ключ и номер телефона — из своей таблицы", "app/core/cereri.py", "\ndef _mut(k, it):\n    return app_key.open_rezervare(k, '', it)\n"),
+    ("брони телефона: в лог уходят только слова", "app/core/app_rez.py", ('_quietly(it["id"], "old")', '_quietly(it["id"], str(body))')),
+    ("брони телефона: в лог уходят только слова", "app/core/app_rez.py",
+     ('log.warning("rez: follow-up failed: %s", type(e).__name__)', 'log.warning("rez: follow-up failed: %s", e)')),
+    ("брони телефона: в лог уходят только слова", "app/core/app_rez.py", "\ndef _mut(b):\n    raise ValueError(b)\n"),
+    ("сперва журнал, потом ответ, и дверь одна", "app/core/cereri.py", "\nasync def _mut(i):\n    await db.add_hold(i, '', '', '', None, 0)\n"),
+    ("сперва журнал, потом ответ, и дверь одна", "app/core/app_rez.py", ('b.name, tel=b.id)', 'b.name)')),
+    ("сперва журнал, потом ответ, и дверь одна", "app/core/app_rez.py", ("    if app_loop.target() is None:\n", "    if False:\n")),
+    ("сперва журнал, потом ответ, и дверь одна", "app/main.py", ("    app_rez.attach()\n", "")),
+    ("режим чтения: забираются только брони", "app/core/app_loop.py", ("    t = target()\n    if t is None:\n        await _late()", "    t = target(late=True)\n    if t is None:\n        await _late()")),
+    ("режим чтения: забираются только брони", "app/core/app_loop.py", ("link, owed=False)", "link)")),
 ]
 
 # Законные правки, формат MUTATIONS: правило обязано остаться зелёным — красное на ровном
