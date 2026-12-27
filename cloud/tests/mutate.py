@@ -2818,7 +2818,7 @@ MUTATIONS = [
      "app/copii.py", 'if why == "old_program" and', "if not why and",
      ["test_copii.suite_telefon"], "закрытый iPhone"),
     ("копия: параметры закрыты только у нынешних адресов",
-     "app/logmask.py", '(/app/api/[^?\\s\\"]+\\?)', "(/app/api/[a-z/]+\\?)",
+     "app/logmask.py", '(?!link/|cerere/)[^?\\s\\"]+\\?)', "[a-z/]+\\?)",
      ["test_copii.suite_server"], "маска: параметры закрыты"),
     ("копия: квоту считают неузнанному",
      "app/copii.py", "    if phone is None:\n", "    if wait(_asks, secret, ASKS, MINUTE) or phone is None:\n",
