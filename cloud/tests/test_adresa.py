@@ -17,6 +17,7 @@ from test_routes import SNAPSHOT  # noqa: E402
 ZI, CLOUD_HOST, SHORT = "zi.dentpilot.md", "cloud.dentpilot.md", "v.dentpilot.md"
 TEL = {"/app/leaga", "/app/rezervare", "/app/rezervare.css", "/app/store.js", "/app/rez-ui.js", "/app/leaga.js", "/app/rezervare.js"}
 TEL_API = ("/app/api/link/", "/app/api/phone/", "/app/api/copy/", "/app/api/rez")
+PACIENT = {"/app/cerere.js", "/app/cerere.css", "/app/pacient.js", "/app/pacient.css", "/app/proba.js"}
 BOTH = {"/app/seal.js", "/aplicatie/icon-{key}.png"}
 
 
@@ -41,6 +42,11 @@ def suite_lists(res: Result) -> None:
     res.ok("якорь: маршруты телефона в снимке есть", TEL <= phone and len(phone) > 20, str(len(phone)))
     res.check("на адресе телефона открыты только его страницы и двери", {p for p in _paths() if adresa.open_at(ZI, _real(p))}, phone | BOTH)
     res.check("на `cloud` телефона нет, остальное на месте", {p for p in _paths() if not adresa.open_at(CLOUD_HOST, _real(p))}, phone)
+    own = {f"/app/{p.name}" for p in (CLOUD / "app" / "assets" / "app").iterdir() if p.suffix in (".js", ".css")} - PACIENT
+    res.ok("якорь: скрипты телефона в папке есть", TEL - {"/app/leaga", "/app/rezervare"} <= own, str(sorted(own)))
+    res.check("скрипт из папки — либо пациента, либо открыт на адресе телефона", [p for p in sorted(own) if not adresa.open_at(ZI, p)], [])
+    keys = [f"/app/{n}.js" for n in ("inel", "pin", "cards", "porunci", "liber")]
+    res.check("скрипты ключей и карточек: на адресе телефона открыты, на `cloud` закрыты", [(adresa.open_at(ZI, p), adresa.open_at(CLOUD_HOST, p)) for p in keys], [(True, False)] * 5)
     new = ["/", "/app", "/app/nou", "/app/zi/x", "/app/api/nou", "/app/api/scan", "/app/api/copy2/cur", "/nou", "/cont", "/admin", "/health", "/v1/app/copy/put", "/app/tel.js.map", "//app/zi"]
     res.check("новый маршрут на адресе телефона закрыт", [p for p in new if adresa.open_at(ZI, p)], [])
     res.check("хост: регистр, порт, точка в конце — тот же адрес", [adresa.open_at(h, "/cont") for h in (ZI.upper(), ZI + ":443", ZI + ".")], [False] * 3)

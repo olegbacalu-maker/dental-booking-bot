@@ -182,8 +182,6 @@ async def copy_stare(request: Request) -> Response:
 async def copy_cur(request: Request, tel: str = "") -> Response:
     """→ {cur, puls, chei, epoca, prog_at, stare, v} — всегда с телом: час связи программы нужен и без изменений."""
     secret = auth.phone_secret(request)
-    if secret and (left := copii.slow_ask(secret)):
-        return _json(copii.refuse("slow_down", peste=left))
 
     def look() -> tuple[int, dict]:
         with db.connect() as con:
@@ -195,8 +193,6 @@ async def copy_cur(request: Request, tel: str = "") -> Response:
 async def copy_get(request: Request) -> Response:
     """{tel, have:[[id, rev]], want:[id]} → {cards, gone, cur, rest}: чужое и несуществующее — одно и то же `gone`."""
     secret = auth.phone_secret(request)
-    if secret and (left := copii.slow_ask(secret)):
-        return _json(copii.refuse("slow_down", peste=left))
     raw = await plicuri.read(request, copii.GET_BODY)
     if raw is None:
         return _json(copii.refuse("too_big"))

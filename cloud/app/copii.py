@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-import hashlib
 import json
 import logging
 import re
@@ -58,10 +57,6 @@ def wait(hits: dict[str, list[float]], key: str, most: int, window: int) -> int:
 
 def slow_put(clinic_id: str) -> int:
     return wait(_puts, clinic_id, PUTS, HOUR)
-
-
-def slow_ask(secret: str) -> int:
-    return wait(_asks, hashlib.sha256(secret.encode("utf-8")).hexdigest(), ASKS, MINUTE)
 
 
 # ---------- право и состояние ----------
@@ -270,6 +265,9 @@ def telefon(con: sqlite3.Connection, secret: str, tel: str, now: datetime) -> tu
     phone = phones.pick(phones.mine(con, secret, now), tel)
     if phone is None:
         return None, None, refuse("phone_lipsa")
+    # считается узнанный телефон: по присланному снаружи список рос бы от чужих запросов
+    if left := wait(_asks, phone["id"], ASKS, MINUTE):
+        return None, None, refuse("slow_down", peste=left)
     why = phones.problem(con, phone, now)
     if why := _WHY.get(why, why):
         return None, None, refuse(why)

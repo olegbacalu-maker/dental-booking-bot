@@ -221,6 +221,18 @@ def suite_rate(res: Result) -> None:
     res.ok("третий из двух ждёт, сосед — нет", got[:2] == [0, 0] and 1 <= got[2] <= 61 and copii.wait(hits, "b", 2, 60) == 0, str(got))
     hits["a"] = [time.time() - 61] * 2
     res.check("окно прошло — снова можно", copii.wait(hits, "a", 2, 60), 0)
+    with _mem() as con, on():
+        ready(con)
+        a, mine = link(con)
+        b, near = link(con)
+        stare(con)
+        copii._asks.clear()
+        res.check("якорь: чужие куки — «такого телефона нет»", {tel(con, f"strain{n}", a) for n in range(5)}, {"phone_lipsa"})
+        res.check("чужая кука в счёт не идёт и места не занимает", set(copii._asks), set())
+        got = [tel(con, mine, a) for _ in range(copii.ASKS + 1)]
+        res.check("узнанному телефону — шестьдесят в минуту", (copii.ASKS, set(got[:-1]), got[-1]), (60, {"prima"}, "slow_down"))
+        res.check("ждать велено сколько, соседний телефон не ждёт", (0 < copii.telefon(con, mine, a, NOW)[2][1].get("peste", 0) <= 61, tel(con, near, b)), (True, "prima"))
+        copii._asks.clear()
 
 
 def suite_curata(res: Result) -> None:
