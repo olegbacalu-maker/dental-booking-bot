@@ -37,9 +37,10 @@ import { groupOf, members, NO_GROUPS, orAll, pickCanvas, PICKED, pickOf, pickRow
   showDoctor, useEditsGroups, useSeesAll } from './docPick'
 import { DoctorPick } from './DoctorPick'
 import type { Slot } from './slot'
-import { hhmm, sameSlot, type Drag, type Target } from './move'
+import { fromOf, hhmm, sameSlot, type Drag, type Target } from './move'
 import { T as TRAY, TrayChip, TrayShelf, useTrayDock } from './TrayShelf'
 import { itemOf, keyOf, useTray, type TrayItem } from './tray'
+import { isStale, type Was } from './was'
 
 /* День журнала «Programări»: общий день и день одного врача — один экран, та же канва, что у главной. Экран
    не живой: свежесть даёт переход по дате и ответ действия — каждый POST возвращает свежий день. */
@@ -182,10 +183,15 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   const fullWide = useFullWide()
 
   const shownDay = useRef('')
-  useEffect(() => { shownDay.current = state.status === 'ready' ? state.data.date : '' })
+  const shownDoc = useRef(doctor)
+  useEffect(() => {
+    shownDay.current = state.status === 'ready' ? state.data.date : ''
+    shownDoc.current = doctor
+  })
   /* Одно действие на все формы и диалоги: удача подменяет день и показывает
      плашку сервера, отказ — только плашку. Возвращает «получилось ли», чтобы
      диалог закрывался лишь на удаче. */
+  const f0 = state.status === 'ready' ? state.data.filter?.key ?? '' : ''
   const act = useCallback(async (run: () => Promise<ApiResult<DayModel>>,
     fail?: (text: string, code?: string, data?: unknown) => void): Promise<boolean> => {
     setBusy(true)
@@ -201,7 +207,12 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
          модальным окном не видна (top layer), слово отказа печатает оно само */
       if (!leaveIfSignedOut(err)) {
         const text = err.text || T.offline
-        if (fail) fail(text, 'code' in err.failure ? err.failure.code : '',
+        const code = 'code' in err.failure ? err.failure.code : ''
+        /* отказ дня не несёт, а своего опроса у экрана нет: без перечитывания кнопка отказывала бы и дальше */
+        if (isStale(code)) {
+          day.get(at, doctor, f0).then((r) => { if (r.data.date === shownDay.current && shownDoc.current === doctor) replace(r.data) }, () => { /* останется прежний день */ })
+        }
+        if (fail) fail(text, code,
           'data' in err.failure ? err.failure.data : undefined)
         else setToast({ tone: 'err', text })
       }
@@ -209,7 +220,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
     } finally {
       setBusy(false)
     }
-  }, [replace, leaveIfSignedOut])
+  }, [replace, leaveIfSignedOut, at, doctor, f0])
 
   const sees = useSeesAll()
   const shown = state.status === 'ready' ? state.data.date : ''
@@ -333,9 +344,14 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
   const foundNote = note === null ? null : canvasNote(m.canvas, note.id)
   const shownNote = foundNote ?? noteL.shown?.at ?? null
   const noteGone = note !== null && foundNote === null
+  const seen = (id: number): Was => {
+    const v = m.cards[String(id)] ?? m.list.find((r) => r.id === id) ?? canvasNote(m.canvas, id)
+    const dk = canvasColOf(m.canvas, id)?.id
+    return { date: m.date, time: v?.time ?? '', ...(dk ? { doctor: dk } : {}), status: v?.status ?? '' }
+  }
   const listNode = (
     <DayList model={m} busy={busy} onCard={setCard} onCardMenu={openMenu} onAll={() => go(m.date, '')}
-             onStatus={(id, to, by) => { void act(() => day.status(at, doctor, tile, id, to, by)) }} />
+             onStatus={(id, to, by) => { void act(() => day.status(at, doctor, tile, id, to, by, seen(id))) }} />
   )
 
   /* сводка подзаголовка: записи — по списку без заметок и отменённых, загрузка — по канве; те же цифры,
@@ -403,11 +419,12 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
     const fail = (text: string, code?: string) => {
       setToast({ tone: 'err', text })
       if (key && (code === 'mv_gone' || code === 'mv_closed' || code === 'pick_gone')) tray.remove(key)
+      if (isStale(code)) tray.again()
     }
     const run = d.copy && item
       ? () => day.add(at, doctor, tile, { ...where, service: svc ?? item.sid, name: '', phone: '', nophone: false, birth: '',
         duration: d.dur, ...(item.pid !== null ? { pid: item.pid } : {}) })
-      : () => day.move(at, doctor, tile, d.id, where)
+      : () => day.move(at, doctor, tile, d.id, where, fromOf(d, m.date))
     void act(run, fail).then((ok) => {
       if (!ok || !key) return
       tray.remove(key)
@@ -592,7 +609,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
         ? <CardMenu at={menuL.shown} card={menuCard} actions={m.actions[menuCard.status] ?? []}
                     busy={busy} onClose={closeMenu} leaving={menuL.leaving}
                     onStatus={async (to, by) => {
-                      const ok = await act(() => day.status(at, doctor, tile, menuL.shown!.id, to, by))
+                      const ok = await act(() => day.status(at, doctor, tile, menuL.shown!.id, to, by, seen(menuL.shown!.id)))
                       if (ok) setMenu(null)
                       return ok
                     }}
@@ -619,7 +636,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                       onComment={(text, was, fail) =>
                         act(() => day.comment(at, doctor, tile, cardL.shown!, text, was), fail)}
                       /* закрывает ли исход окно, решает оно само: после «Finalizat» остаётся */
-                      onStatus={(to, by) => act(() => day.status(at, doctor, tile, cardL.shown!, to, by))}
+                      onStatus={(to, by) => act(() => day.status(at, doctor, tile, cardL.shown!, to, by, seen(cardL.shown!)))}
                       wa
                       onNext={(ask) => { shutCard(); setNextAsk(ask) }}
                       /* будущая запись пациента: на этом дне — её окно сразу, иначе общий
@@ -653,7 +670,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                       gone={noteGone ? T.noteGone : ''}
                       busy={busy} onClose={() => setNote(null)}
                       onStatus={async (to) => {
-                        const ok = await act(() => day.status(at, doctor, tile, noteL.shown!.id, to))
+                        const ok = await act(() => day.status(at, doctor, tile, noteL.shown!.id, to, undefined, seen(noteL.shown!.id)))
                         if (ok) setNote(null)
                         return ok
                       }} />
@@ -677,7 +694,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                         if (d.date) place(d, t, min, room, item, svc)
                         else {
                           void act(() => day.move(at, doctor, tile, d.id,
-                            { date: m.date, time: hhmm(min), doctor: t.dk, ...(room ? { room } : {}) }))
+                            { date: m.date, time: hhmm(min), doctor: t.dk, ...(room ? { room } : {}) }, fromOf(d, m.date)))
                         }
                       }} />
         : null}
@@ -687,7 +704,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                       canvas={m.canvas} step={m.form?.step} today={m.form?.birth_max ?? ''} busy={busy}
                       onClose={() => setResched(null)}
                       onMove={async (body, fail) => {
-                        const ok = await act(() => day.move(at, doctor, tile, reschedL.shown!.id, body), fail)
+                        const ok = await act(() => day.move(at, doctor, tile, reschedL.shown!.id, body, fromOf(reschedL.shown!, m.date)), fail)
                         if (ok) placed(body.doctor, body.date)
                         return ok
                       }} />

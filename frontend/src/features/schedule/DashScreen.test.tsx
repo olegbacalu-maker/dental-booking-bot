@@ -9,7 +9,7 @@ import { clinicNow } from './dashFx'
 import { allowMotion } from '../../test/motion'
 import { ConfirmHost } from '../../components/ConfirmHost'
 import { Bell } from '../notices/Bell'
-import type { DashAppt, DashModel } from './dash'
+import { seenOf, type DashAppt, type DashModel } from './dash'
 
 /* Панель дня целиком: ОДИН конверт кормит пять блоков, и экран живой.
    Фикстуры ТОЛЬКО этих проверок. */
@@ -262,7 +262,7 @@ describe('панель дня — экран целиком', () => {
     await waitFor(() => expect(f.mock.calls.some((c) => String(c[0]).includes('/status'))).toBe(true))
     const call = f.mock.calls.find((c) => String(c[0]).includes('/status'))!
     expect(String(call[0])).toBe(`/api/schedule/appointments/1/status?screen=panel&date=${TODAY}`)
-    expect(bodyOf(call)).toEqual({ to: 'waiting' })
+    expect(bodyOf(call)).toEqual({ to: 'waiting', was: { date: TODAY, time: '09:00', doctor: 'd2', status: 'confirmed' } })
     await waitFor(() => expect(String(f.mock.calls[f.mock.calls.length - 1]![0])).toContain('/schedule/live'))
   })
 
@@ -1082,7 +1082,7 @@ describe('диалог заметки стойки', () => {
     await waitFor(() => expect(f.mock.calls.some((c) => String(c[0]).includes('/status'))).toBe(true))
     const call = f.mock.calls.find((c) => String(c[0]).includes('/status'))!
     expect(String(call[0])).toBe(`/api/schedule/appointments/1/status?screen=panel&date=${TODAY}`)
-    expect(bodyOf(call)).toEqual({ to: 'waiting' })
+    expect(bodyOf(call)).toEqual({ to: 'waiting', was: { date: TODAY, time: '09:00', doctor: 'd2', status: 'confirmed' } })
     await waitFor(() => expect(document.querySelector('.dp-cmenu')).toBeNull())
   })
 
@@ -1111,7 +1111,7 @@ describe('диалог заметки стойки', () => {
     fireEvent.click(cancelBtn())
     await waitFor(() => expect(f.mock.calls.some((c) => String(c[0]).includes('/status'))).toBe(true))
     expect(ask).toHaveBeenCalledTimes(2)
-    expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/status'))!)).toEqual({ to: 'cancelled' })
+    expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/status'))!)).toEqual({ to: 'cancelled', was: { date: TODAY, time: '09:00', doctor: 'd2', status: 'confirmed' } })
     ask.mockRestore()
   })
 
@@ -1147,7 +1147,7 @@ describe('диалог заметки стойки', () => {
     await waitFor(() => expect(ask().open).toBe(true))
     fireEvent.click(screen.getByRole('button', { name: 'A anulat pacientul' }))
     await waitFor(() => expect(f.mock.calls.some((c) => String(c[0]).includes('/status'))).toBe(true))
-    expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/status'))!)).toEqual({ to: 'cancelled', by: 'pacient' })
+    expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/status'))!)).toEqual({ to: 'cancelled', by: 'pacient', was: { date: TODAY, time: '09:00', doctor: 'd2', status: 'confirmed' } })
   })
 
   it('правая кнопка по строке повестки — то же меню; Esc закрывает без запроса', async () => {
@@ -1215,7 +1215,7 @@ describe('диалог заметки стойки', () => {
     const call = f.mock.calls.find((c) => String(c[0]).includes('/status'))!
     expect(String(call[0]))
       .toBe(`/api/schedule/appointments/7/status?screen=panel&date=${TODAY}`)
-    expect(bodyOf(call)).toEqual({ to: 'cancelled' })
+    expect(bodyOf(call)).toEqual({ to: 'cancelled', was: { date: TODAY, time: '10:00', doctor: 'd2', status: 'confirmed' } })
     expect(ask).not.toHaveBeenCalled()
     expect(String(f.mock.calls[f.mock.calls.length - 1]![0])).toContain('/schedule/live')
     ask.mockRestore()
@@ -1279,7 +1279,7 @@ describe('перенос перетаскиванием', () => {
     const call = f.mock.calls.find((c) => String(c[0]).includes('/move'))!
     expect(String(call[0]))
       .toBe(`/api/schedule/appointments/1/move?screen=panel&date=${TODAY}`)
-    expect(bodyOf(call)).toEqual({ date: TODAY, time: '10:30', doctor: 'd2' })
+    expect(bodyOf(call)).toEqual({ date: TODAY, time: '10:30', doctor: 'd2', was: { date: TODAY, time: '09:00', doctor: 'd2' } })
     expect(String(f.mock.calls[f.mock.calls.length - 1]![0])).toContain('/schedule/live')
   })
 
@@ -1311,7 +1311,7 @@ describe('перенос перетаскиванием', () => {
     await waitFor(() => expect(
       f.mock.calls.some((c) => String(c[0]).includes('/move'))).toBe(true))
     expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/move'))!))
-      .toEqual({ date: TODAY, time: '09:05', doctor: 'd2' })
+      .toEqual({ date: TODAY, time: '09:05', doctor: 'd2', was: { date: TODAY, time: '09:00', doctor: 'd2' } })
   })
 
   it('минуту доводят в окне: бросок дал 10:30, выбрали :05 — уходит 10:05', async () => {
@@ -1333,7 +1333,7 @@ describe('перенос перетаскиванием', () => {
     await waitFor(() => expect(
       f.mock.calls.some((c) => String(c[0]).includes('/move'))).toBe(true))
     expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/move'))!))
-      .toEqual({ date: TODAY, time: '10:05', doctor: 'd2' })
+      .toEqual({ date: TODAY, time: '10:05', doctor: 'd2', was: { date: TODAY, time: '09:00', doctor: 'd2' } })
   })
 
   it('бросок на СВОЁ ЖЕ место — не перенос: ни диалога, ни запроса', async () => {
@@ -1427,7 +1427,7 @@ describe('«Mută» окна визита: перенос на другой де
     await waitFor(() => expect(f.mock.calls.some((c) => String(c[0]).includes('/move'))).toBe(true))
     const call = f.mock.calls.find((c) => String(c[0]).includes('/move'))!
     expect(String(call[0])).toBe(`/api/schedule/appointments/1/move?screen=panel&date=${TODAY}`)
-    expect(bodyOf(call)).toEqual({ date: NEXT_DAY, time: '09:00', doctor: 'd2' })
+    expect(bodyOf(call)).toEqual({ date: NEXT_DAY, time: '09:00', doctor: 'd2', was: { date: TODAY, time: '09:00', doctor: 'd2' } })
     await waitFor(() => expect(document.querySelector('dialog')).toBeNull())
     expect(String(f.mock.calls[f.mock.calls.length - 1]![0])).toContain('/schedule/live')
     const toast = document.querySelector('.toastbox') as HTMLElement
@@ -1945,7 +1945,7 @@ describe('окно визита: остаётся после «Finalizat», сл
     await waitFor(() => expect(inCard('A venit')).toBeTruthy())
     fireEvent.click(inCard('A venit'))
     await waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
-    expect(bodyOf(called(f, '/status')[0]!)).toEqual({ to: 'waiting' })
+    expect(bodyOf(called(f, '/status')[0]!)).toEqual({ to: 'waiting', was: { date: TODAY, time: '09:00', doctor: 'd2', status: 'confirmed' } })
   })
 
   it('будущая запись с пациентом: чип «Copiază pentru WhatsApp» — текст спрошен при открытии окна, не каналом', async () => {
@@ -2118,8 +2118,43 @@ describe('лоток «De mutat» на главной', () => {
     expect(document.querySelectorAll('dialog .mv-rows b')[1]?.textContent).toContain('10:00 · Dr. Ion')
     fireEvent.click(document.querySelectorAll('dialog .mv-act button')[1] as HTMLElement)
     await waitFor(() => expect(urls(f, '/move')).toEqual([`/api/schedule/appointments/55/move?screen=panel&date=${TODAY}`]))
-    expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/move')))).toEqual({ date: TODAY, time: '10:00', doctor: 'd2' })
+    expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/move')))).toEqual({ date: TODAY, time: '10:00', doctor: 'd2',
+      was: { date: shift(TODAY, -1), time: '10:00', doctor: 'd2' } })
     await waitFor(() => expect(localStorage.getItem('dp_tray')).toBeNull())
     expect(document.querySelector('.dp-tray')).toBeNull()
+  })
+
+  it('визит карточки изменили с другого компьютера: слово сервера, карточка на полке, лоток спрошен заново', async () => {
+    localStorage.setItem('dp_tray', JSON.stringify([HELD]))
+    localStorage.setItem('dp_tray_open', '1')
+    /* канал после отказа молчит (204): день экрана не менялся, менялся визит другого дня */
+    let lives = 0
+    const f = net((u) => {
+      if (u.includes('/move')) return cmdReply('appt_stale', 'Programarea s-a schimbat', 409)
+      if (!u.includes('/schedule/live') || lives++ === 0) return null
+      return new Response(null, { status: 204, headers: { 'X-DP-V': '1.27.0' } })
+    })
+    await show()
+    await waitFor(() => expect(document.querySelectorAll('.dp-tray-card')).toHaveLength(1))
+    stubRects()
+    fireEvent.dragStart(document.querySelector('.dp-tray-card') as HTMLElement)
+    drop(141)
+    await waitFor(() => expect(document.querySelector('dialog .mv-rows')).toBeTruthy())
+    const before = urls(f, '/schedule/tray').length
+    fireEvent.click(document.querySelectorAll('dialog .mv-act button')[1] as HTMLElement)
+    await waitFor(() => expect(document.querySelector('.toastbox')?.textContent).toContain('Programarea s-a schimbat'))
+    await waitFor(() => expect(urls(f, '/schedule/tray').length).toBeGreaterThan(before))
+    expect(JSON.parse(localStorage.getItem('dp_tray')!)).toHaveLength(1)
+  })
+})
+
+describe('seenOf: каким экран показывает визит', () => {
+  it('визит дня — с днём экрана, строка прошлых дней — со своим днём, незнакомый — пустое «было», сервер его не сверяет', () => {
+    const m = model()
+    m.desk = { ...m.desk, unclosed: { n: 1, items: [{ id: 90, pid: 4, date: '12.09', iso: '2026-09-12', time: '11:15', name: 'X',
+      phone: '', doctor: 'Dr. Ion', status: 'arrived', status_label: '' }] } }
+    expect(seenOf(m, 1)).toEqual({ date: TODAY, time: '09:00', doctor: 'd2', status: 'confirmed' })
+    expect(seenOf(m, 90)).toEqual({ date: '2026-09-12', time: '11:15', status: 'arrived' })
+    expect(seenOf(m, 12345)).toEqual({ date: TODAY, time: '', status: '' })
   })
 })

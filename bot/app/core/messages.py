@@ -112,6 +112,10 @@ MSG_BANNER = {
     # смотрела на устаревшую карточку — соседняя уже отметила исход
     "bad_step": ("err", "Starea programării s-a schimbat între timp — "
                         "reîmprospătați pagina și alegeți din nou"),
+    **dict.fromkeys(("appt_stale", "appt_moved", "appt_cancelled", "appt_came", "appt_closed"),
+                    ("err", "Programarea s-a schimbat între timp — verificați ziua, ora și starea")),
+    # дату визита называет маршрут — `appt_future_text`
+    "appt_future": ("err", "Vizita este în altă zi — dacă pacientul a venit azi, mutați-o mai întâi pe azi"),
     # текст говорит, что делать: иначе регистратура прочтёт «добавлено», а визит
     # останется в чужой карточке
     "ok_other": ("warn", "Programare adăugată — dar la fișa unui pacient care "
@@ -557,6 +561,8 @@ MSG_BANNER = {
     "gc_moved": ("err", "Evenimentul este deja mutat în jurnal"),
     "gc_patient": ("err", "Fișa aleasă nu mai există — alegeți alt pacient"),
     # окно записи журнала с выбранной фишей (`schedule/routes._book_pick`)
+    "pat_erased": ("err", "Datele acestui pacient au fost șterse — în fișă nu se mai poate scrie. "
+                          "Dacă pacientul revine, creați o fișă nouă."),
     "pick_gone": ("err", "Fișa aleasă nu mai există — alegeți alt pacient"),
     "gc_appt": ("err", "Programarea aleasă nu mai există în jurnal"),
     "gc_no_text": ("err", "Textul evenimentului a fost șters la termen — nu mai poate fi readus în listă"),
@@ -880,6 +886,11 @@ def par_busy_text(n: int) -> str:
     return (f"În coloana Control este {_progr(n)} — mutați-o întâi în coloana principală sau la alt medic"
             if n == 1 else
             f"În coloana Control sunt {_progr(n)} — mutați-le întâi în coloana principală sau la alt medic")
+
+
+def appt_future_text(day: str) -> str:
+    """Отказ в исходе визиту будущего дня; `day` — его дата словами."""
+    return f"Vizita este pe {day} — dacă pacientul a venit azi, mutați-o mai întâi pe azi"
 
 
 def lab_move_text(due: str, nr) -> str:

@@ -225,7 +225,7 @@ def suite_slot(res: Result) -> None:
 
 def suite_card(res: Result) -> None:
     """Полезная нагрузка карточки и набор кнопок по статусу."""
-    day = (clinic_today() + timedelta(days=3)).isoformat()
+    day = clinic_today().isoformat()
     with Server() as s:
         c = Client(s.url).login()
         ids = _seed(c, day)
@@ -322,16 +322,13 @@ def suite_move(res: Result) -> None:
                   (note["text"], note["busy"], note["movable"]),
                   ("Livrare materiale", True, True))
         aid = appt_id(c, day, long_name)
-        res.check("БРОСОК НА СВОЁ МЕСТО сервер принимает как обычный перенос",
+        res.check("бросок на своё место — тихая удача",
                   c.post_json(f"/api/schedule/appointments/{aid}/move",
                               {"date": day, "time": "09:00", "doctor": "d2"}).msg, "ok_move")
         pid = pid_by_phone(c, "069152152")
         feed = json.loads(c.get(f"/api/patients/{pid}").body)["data"]["activity"]["items"]
-        res.ok("и пишет это в летопись пациента — значит охрана «туда же» "
-               "обязана стоять в браузере",
-               any("Vizită mutată" in x["text"] for x in feed),
-               "перенос в себя не оставил следа — правило браузера стало "
-               "необязательным, и его можно потерять незаметно")
+        res.ok("и строки о переносе в летописи нет: визит уже там",
+               not any("Vizită mutată" in x["text"] for x in feed), str([x["text"] for x in feed]))
 
 
 # ------------------------------------------------------- список дня

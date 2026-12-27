@@ -50,7 +50,7 @@ OPEN_AGENDA = "try { localStorage.setItem('dp_fold:agenda', '1') } catch (e) {}"
 INSTR = r"""(() => {
   if (window.__mc) return 1;
   const M = window.__mc = { frames: [], samples: [], muts: [], res: [], shifts: [], runs: [], ends: [], waapi: [], img: null,
-    on: false, sample: null };
+    on: false, sample: null, cut: -1 };
   const sel = (n) => {
     if (!n) return 'null';
     if (n.nodeType === 3) return '#text<' + (n.parentElement ? sel(n.parentElement) : '') + '>';
@@ -62,7 +62,11 @@ INSTR = r"""(() => {
     return s.slice(0, 80);
   };
   M.reset = () => { M.frames = []; M.samples = []; M.muts = []; M.res = []; M.shifts = []; M.runs = []; M.ends = [];
-    M.waapi = []; M.on = true; };
+    M.waapi = []; M.cut = -1; M.on = true; };
+  // съёмка включается раньше, чем приходит щелчок: `cut` — сколько кадров успело до него
+  const hit = (e) => { if (M.on && e.isTrusted && M.cut < 0) M.cut = M.samples.length; };
+  window.addEventListener('click', hit, true);
+  window.addEventListener('contextmenu', hit, true);
   // Web Animations блоков визита (метка `tile`): у них нет событий запуска — считаем вызовы
   const animate = Element.prototype.animate;
   Element.prototype.animate = function (frames, opts) {
@@ -426,9 +430,9 @@ class Run:
         time.sleep(1.2)
 
     def tap(self, finder: str, wait: float, sample: str = "", button: str = "left", *, scroll: bool = True,
-            before: bool = False) -> dict:
-        """Настоящий щелчок по центру элемента; всё, что случилось за `wait` секунд. `scroll=False` — без
-        прокрутки к элементу: там, где мерят место на экране, прокрутка стенда сама сдвинула бы страницу."""
+            before: bool = False, after: bool = False) -> dict:
+        """Настоящий щелчок и всё за `wait` секунд; `after=True` — кадры только после него (не дошёл — кадров нет)."""
+        # где мерят место на экране, прокрутка стенда сама сдвинула бы страницу: там `scroll=False`
         if scroll:
             self.js(f"(() => {{ const el = {finder}; if (el) el.scrollIntoView({{block: 'center'}}); }})()")
         time.sleep(0.3)
@@ -442,12 +446,15 @@ class Run:
         m("Input.dispatchMouseEvent", type="mousePressed", x=x, y=y, button=button, clickCount=1)
         m("Input.dispatchMouseEvent", type="mouseReleased", x=x, y=y, button=button, clickCount=1)
         self.cdp.drain(wait)
-        return self.take()
+        d = self.take()
+        if after:
+            d["samples"] = d["samples"][d["cut"]:] if d["cut"] >= 0 else []
+        return d
 
     def take(self) -> dict:
         return json.loads(self.js("(() => { __mc.on = false; return JSON.stringify({samples: __mc.samples,"
                                   " muts: __mc.muts, res: __mc.res, shifts: __mc.shifts, runs: __mc.runs, ends: __mc.ends,"
-                                  " waapi: __mc.waapi,"
+                                  " waapi: __mc.waapi, cut: __mc.cut,"
                                   " frames: __mc.frames.length}) })()"))
 
     def esc(self) -> None:
@@ -3242,7 +3249,8 @@ class Run:
                 # 2. ступени задержки: задето разное число людей — высота окна и списка та же
                 by = {}
                 for m in (10, 60, 10, 60):
-                    got = [s for s in self.tap(step.format(dlg=dlg, m=m), 0.5, box, scroll=False)["samples"] if s]
+                    d = self.tap(step.format(dlg=dlg, m=m), 0.5, box, scroll=False, after=True)
+                    got = [s for s in d["samples"] if s]
                     by.setdefault(m, set()).update(s[6] for s in got)
                     seen += got
                 self.ok(len(by.get(10, ())) == 1 and len(by.get(60, ())) == 1 and by[10] != by[60],

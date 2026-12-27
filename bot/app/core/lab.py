@@ -766,8 +766,11 @@ def _short(s: str, n: int = 70) -> str:
 async def create(me, body: dict) -> tuple[int, int]:
     pid = body.get("pid")
     pid = _int(pid, 1, 10**12, "pid") if pid not in (None, "") else None
-    if not pid or not await db.get_patient(pid):
+    p = await db.get_patient(pid) if pid else None
+    if not p:
         raise LabError("lab_bad", "pid")
+    if db.is_erased(p):
+        raise LabError("pat_erased", "pid", 409)
     lab, new_name = await _lab_in(body, me, required=True)
     dk = _doctor_in(body)
     td = today()
@@ -834,6 +837,8 @@ async def edit(me, oid: int, body: dict) -> None:
     if o["status"] in db.LAB_CLOSED:
         raise LabError("lab_closed", status=409)
     pid = o["patient_id"]
+    if db.is_erased(await db.get_patient(pid)):
+        raise LabError("pat_erased", status=409)
     actor, aid = _who(me)
     money = _money(me)
     head, new, plain = {}, [], False
@@ -923,7 +928,8 @@ async def step(me, oid: int, body: dict) -> None:
         raise LabError("lab_step", status=409)
     actor, aid = _who(me)
     on = _on_date(body, o)
-    await _commit(o, evs, [{"kind": to, "on_date": on.isoformat(), "note": _text(body, "note", WHY_MAX),
+    await _commit(o, evs, [{"kind": to, "on_date": on.isoformat(),
+                            "note": await db.kept_text(o["patient_id"], _text(body, "note", WHY_MAX)),
                             "actor": actor, "actor_id": aid}])
     await _log_step(o, LAB_STATUS_LABEL[to], actor)
 
@@ -955,7 +961,8 @@ async def _resend(me, oid: int, body: dict, kind: str) -> None:
     if due < sent:
         raise LabError("lab_bad", "due_on")
     actor, aid = _who(me)
-    ev.update(on_date=sent.isoformat(), due_on=due.isoformat(), note=note, actor=actor, actor_id=aid)
+    ev.update(on_date=sent.isoformat(), due_on=due.isoformat(), note=await db.kept_text(o["patient_id"], note),
+              actor=actor, actor_id=aid)
     await _commit(o, evs, [ev])
     word = LAB_EVENT_LABEL[kind] + (f" ({LAB_CAUSE[ev['cause']].lower()})" if kind == "refacere" else "")
     await _log_step(o, word, actor)
@@ -990,7 +997,8 @@ async def cancel(me, oid: int, body: dict) -> None:
     if not why:
         raise LabError("lab_bad", "why")
     actor, aid = _who(me)
-    await _commit(o, evs, [{"kind": "anulat", "on_date": today().isoformat(), "note": why,
+    await _commit(o, evs, [{"kind": "anulat", "on_date": today().isoformat(),
+                            "note": await db.kept_text(o["patient_id"], why),
                             "actor": actor, "actor_id": aid}])
     await _log_step(o, "anulată", actor)
 

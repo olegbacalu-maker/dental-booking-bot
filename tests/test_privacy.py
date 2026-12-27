@@ -6,17 +6,19 @@
 """
 import io
 import json
+import os
 import re
 import pathlib
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import time
 import zipfile
 from datetime import timedelta
 
-from harness import (BOT, Client, Result, Server, _rmtree_settled, add_appt, appt_id,
-                     clinic_today, day_model, pid_by_phone)
+from harness import (BOT, PYTHON, Client, Result, Server, _rmtree_settled, add_appt, appt_id,
+                     clinic_today, day_model, old_status, pid_by_phone)
 
 
 def _d(offset: int) -> str:
@@ -420,6 +422,298 @@ def suite_erase_marker_delete(res: Result) -> None:
                not found, f"уцелевшие следы: {found}")
     finally:
         _rmtree_settled(work)
+
+
+_BACK = "Popescu Revenit"
+
+
+def _doors(pid: str, aid: int, tid: int, item: int, exam: int, lab: int, oid: int, stock: int) -> list:
+    """Двери, которые пишут в визит и фишу пациента: (слово, адрес, тело) — текст всюду `_BACK`."""
+    card, appt = f"/api/patients/{pid}", f"/api/schedule/appointments/{aid}"
+    tooth = {"state": "carie", "note": _BACK, "doctor": "d2", "surfaces": []}
+    return [
+        ("комментарий визита", f"{appt}/comment", {"comment": _BACK}),
+        ("дневник визита", f"/api/visits/{tid}", {"acuze": _BACK, "done": []}),
+        ("предупреждение", f"{card}/alerts", {"kind": "allergy", "text": _BACK}),
+        ("анамнез", f"{card}/anamneza", {"flags": [], "alergii": _BACK}),
+        ("прикус", f"{card}/ocluzie", {"angle_dr": "I"}),
+        ("позиция плана", f"{card}/plan", {"procedure": _BACK, "tooth": "12", "price": "1"}),
+        ("правка плана", f"{card}/plan/{item}/edit", {"procedure": _BACK}),
+        ("отказ от плана", f"{card}/plan/{item}/status", {"to": "refuzat", "motiv": _BACK}),
+        ("платёж", f"{card}/payments", {"amount": "5", "method": "numerar", "note": _BACK}),
+        ("зуб", f"{card}/teeth/12", tooth),
+        ("мост", f"{card}/bridges", {"teeth": [[47, "stalp"], [46, "corp"], [45, "stalp"]], "material_alt": _BACK,
+                                     "material": _BACK, "doctor": "d2"}),
+        ("лист пародонта", f"{card}/perio/exams", {}),
+        ("пародонт", f"{card}/perio/{exam}", {"teeth": {}, "note": _BACK, "doctor": ""}),
+        ("заказ в лабораторию", "/api/lab/order", {"pid": int(pid), "lab_id": lab, "doctor_id": "d2", "note": _BACK,
+                                                 "items": [{"work": "Coroană", "teeth": [26]}]}),
+        ("правка заказа", f"/api/lab/order/{oid}", {"note": _BACK}),
+        ("расход материала", "/api/stock/out", {"item_id": stock, "qty_milli": 1000, "reason": "pacient",
+                                               "pid": int(pid), "note": _BACK}),
+        ("запись из фиши", f"{card}/appoint", {"date": _d(3), "time": "10:00", "doctor": "d2", "service": "consult"}),
+        ("медик курант", f"{card}/doctor", {"doctor": "Dr. Activ Doi"}),
+        ("маркетинг", f"{card}/mkt", {"ok": True}),
+        ("без SMS", f"{card}/sms-off", {"on": True}),
+        ("из архива", f"{card}/archive", {"on": False}),
+        ("профиль", f"{card}/profile", {"name": _BACK, "phone": "022778899", "notes": _BACK}),
+    ]
+
+
+def suite_erased_closed(res: Result) -> None:
+    """Обезличенной фише не дописывают ничего: имя, стёртое по закону 195, вернулось бы текстом."""
+    with Server() as s:
+        c = Client(s.url).login()
+        db_ = lambda sql, *a: _db_rows(s, sql, *a)  # noqa: E731
+        lab = json.loads(c.post_json("/api/settings/lab/item", {"name": "Lab Test"}).body)["data"]["id"]
+        c.post_json("/api/stock/item", {"name": "Ac", "unit": "buc", "category": "alt"})
+        stock = db_("SELECT id FROM stock_items")
+        if not res.ok("якорь: материал склада заведён", len(stock) == 1, repr(stock)):
+            return
+
+        def person(name: str, phone: str, hh: str) -> tuple[str, list]:
+            add_appt(c, _d(-1), hh, name, phone)
+            aid = appt_id(c, _d(-1), name)
+            pid = _pid(c, phone)
+            c.post_json(f"/api/patients/{pid}/plan", {"procedure": "Plombă", "tooth": "11", "price": "100"})
+            c.post_json(f"/api/patients/{pid}/perio/exams", {})
+            c.post_json("/api/lab/order", {"pid": int(pid), "lab_id": lab, "doctor_id": "d2",
+                                           "items": [{"work": "Coroană", "teeth": [26]}]})
+            one = lambda t: db_(f"SELECT id FROM {t} WHERE patient_id = ? ORDER BY id", int(pid))[0][0]  # noqa: E731
+            return pid, _doors(pid, aid, aid, one("plan_items"), one("perio_exams"), lab, one("lab_orders"), stock[0][0])
+
+        live, doors = person("Pacient Viu", "022778801", "09:00")
+        refused = [(w, r.status, r.msg) for w, url, body in doors if (r := c.post_json(url, body)).status != 200]
+        res.check("якорь: живому пациенту каждая дверь пишет", refused, [])
+
+        pid, doors = person("Popescu Ion", "022778802", "11:00")
+        oid = db_("SELECT id FROM lab_orders WHERE patient_id = ?", int(pid))[0][0]
+        done = []
+        for proc in ("Obturație", "Detartraj"):
+            c.post_json(f"/api/patients/{pid}/plan", {"procedure": proc, "tooth": "", "price": "1"})
+            done.append(db_("SELECT max(id) FROM plan_items")[0][0])
+            for to in ("in_lucru", "finalizat"):
+                c.post_json(f"/api/patients/{pid}/plan/{done[-1]}/status", {"to": to})
+        lines = {"lines": [{"item_id": stock[0][0], "qty_milli": 1000, "lot": _BACK}]}
+        c.post_json(f"/api/stock/plan/{done[0]}/consume", {"lines": [{**lines["lines"][0], "lot": "L1"}]})
+        c.post_json("/api/stock/out", {"item_id": stock[0][0], "qty_milli": 1000, "reason": "pacient", "pid": int(pid)})
+        c.post_json(f"/api/patients/{pid}/alerts", {"kind": "allergy", "text": _BACK})
+        alert = db_("SELECT id FROM patient_alerts WHERE patient_id = ?", int(pid))[0][0]
+        spent = db_("SELECT id FROM stock_moves WHERE patient_id = ? AND source = 'manual'", int(pid))
+        res.check("якорь: списания и предупреждение до стирания заведены", (len(spent), db_(
+            "SELECT count(*) FROM stock_moves WHERE plan_item_id = ?", done[0])[0][0]), (1, 1))
+        res.check("якорь: пациент обезличен", c.post_json(f"/api/patients/{pid}/erase", {"confirm": "STERG"}).msg, "ok_anon")
+        before = db_("SELECT name, phone, session_key, archived, notes FROM patients WHERE id = ?", int(pid))
+        for word, url, body in doors:
+            r = c.post_json(url, body)
+            res.check(f"обезличенному отказ: {word}", (r.status, r.msg), (409, "pat_erased"))
+        r = c.post_file(f"/api/patients/{pid}/documents", "file", f"{_BACK}.png", b"\x89PNG\r\n\x1a\n" + b"x" * 64,
+                        category="radiografie")
+        res.check("обезличенному отказ: документ", (r.status, r.msg), (409, "pat_erased"))
+        r = c.post_json(f"/api/stock/plan/{done[1]}/consume", lines)
+        res.check("обезличенному отказ: материалы по карте", (r.status, r.msg), (409, "pat_erased"))
+        # заказ и склад живут дальше: шаг проходит, а его текст не хранится
+        for word, url, body in (
+                ("заказ получен", f"/api/lab/order/{oid}/step", {"to": "primit", "note": _BACK}),
+                ("переделка", f"/api/lab/order/{oid}/refacere", {"cause": "alta", "payer": "laborator", "note": _BACK}),
+                ("заказ отменён", f"/api/lab/order/{oid}/cancel", {"why": _BACK}),
+                ("расход отменён", f"/api/stock/move/{spent[0][0]}/undo", {"why": _BACK}),
+                ("материалы по карте возвращены", f"/api/stock/plan/{done[0]}/undo", {"why": _BACK}),
+                ("предупреждение убрано", f"/api/patients/{pid}/alerts/{alert}/delete", {})):
+            r = c.post_json(url, body)
+            res.check(f"обезличенный: {word}", (r.status, r.msg), (200, r.msg))
+        res.check("текст шагов не сохранён", [q for q in (
+            "SELECT note FROM lab_events", "SELECT note || why || lot FROM stock_moves WHERE patient_id = " + pid)
+            if any(_BACK in (x[0] or "") for x in db_(q))], [])
+        res.check("фиша осталась обезличенной",
+                  db_("SELECT name, phone, session_key, archived, notes FROM patients WHERE id = ?", int(pid)), before)
+        res.check("ни строки летописи с именем", db_("SELECT text FROM activity WHERE patient_id = ? AND text LIKE ?",
+                                                     int(pid), f"%{_BACK}%"), [])
+        visit = json.loads(c.get(doors[1][1]).body)["data"]
+        res.check("страница визита открыта только на чтение и говорит почему",
+                  (visit["editable"], "au fost șterse" in visit["note"]), (False, True))
+        item = db_("SELECT id FROM plan_items WHERE patient_id = ?", int(pid))[0][0]
+        res.ok("убрать лишнее и выгрузить копию можно",
+               c.post_json(f"/api/patients/{pid}/plan/{item}/delete", {}).status == 200
+               and c.get(f"/admin/patient/{pid}/export").raw[:2] == b"PK", "удаление или выгрузка закрыты")
+
+
+_ROBOTS_CODE = """
+import asyncio, json, sys
+from datetime import datetime, timedelta, timezone
+sys.path.insert(0, %r)
+from app import db
+from app import engine as eng
+from app.core import book
+from app.modules.patients import pimport
+from app.modules.schedule import plink, waitlist
+from app.core import plink_loop
+
+
+async def main():
+    await db.init()
+    pid, past, ahead = %d, %d, %d
+    start = book.wall(datetime.now(eng.TZ).date() + timedelta(days=2), datetime(2000, 1, 1, 13).time())
+    out = {}
+    out["import_visit"] = (await book.book_visit(pid, "d2", start, "consult", comment="Popescu Ion")).code
+    rec = {"match": {"id": pid}, "idnp": "2000000000001", "email": "ion@popescu.md", "birth_date": "1980-01-02"}
+    out["import_fill"] = await pimport.fill(rec)
+    plink_loop.allowed = lambda: True
+    a = await db.appointment_brief(past)
+    at = datetime.now(timezone.utc)
+    out["links"] = len(await db._fetch("SELECT 1 FROM sms_links WHERE patient_id = ?", pid))
+    out["answer"] = await plink.apply({"appt_id": ahead, "starts_key": plink_loop.starts_key(
+        (await db.appointment_brief(ahead))["starts_at"])}, "yes", at)
+    oid = await db.offer_add("d2", eng.DOCTORS["d2"], None, start, 30, "cancel")
+    out["auto_move"] = await waitlist.move(oid, ahead, "auto")
+    await db.set_birth_year(pid, 1980)
+    out["sms"] = [await db.sms_log_sent(pid, "recall", "37322778902", "Popescu Ion", 1, "late-recall", 7),
+                  await db.sms_enqueue(past, pid, "day", "37322778902", "Popescu Ion", 1, "late-day", at),
+                  len(await db._fetch("SELECT 1 FROM sms_log WHERE patient_id = ?", pid))]
+    out["phone"] = (await db.patients_by_phone_keys([db.phone_key("022778902")]), await db._patient_ids_by_digits("022778902"))
+    out["pick"] = [r["id"] for r in await db.pick_rows([pid])]
+    out["google"] = [r["id"] for r in await db._fetch("SELECT id FROM patients WHERE archived = 0") if r["id"] == pid]
+    print(json.dumps(out, default=str))
+    await db.close()
+
+asyncio.run(main())
+"""
+
+
+def suite_erased_robots(res: Result) -> None:
+    """Двери без человека: импорт, Google, ответ ссылкой, заявка и автоперенос стёртую фишу не пишут и не находят."""
+    with Server() as s:
+        c = Client(s.url).login()
+        phone = "022778902"
+        add_appt(c, _d(-1), "11:00", "Popescu Ion", phone)
+        add_appt(c, _d(5), "11:00", "Popescu Ion", phone)
+        pid = _pid(c, phone)
+        past, ahead = appt_id(c, _d(-1), "Popescu Ion"), appt_id(c, _d(5), "Popescu Ion")
+        c.post_json(f"/api/patients/{pid}/teeth/11", {"state": "carie", "note": "", "doctor": "d2", "surfaces": []})
+        if not res.check("якорь: пациент обезличен", c.post_json(f"/api/patients/{pid}/erase", {"confirm": "STERG"}).msg,
+                         "ok_anon"):
+            return
+        look = lambda: [_db_rows(s, q, int(pid)) for q in (  # noqa: E731
+            "SELECT * FROM patients WHERE id = ?", "SELECT * FROM appointments WHERE patient_id = ? ORDER BY id",
+            "SELECT * FROM activity WHERE patient_id = ?",
+            "SELECT * FROM appt_calls WHERE appointment_id IN (SELECT id FROM appointments WHERE patient_id = ?)")]
+        before = look()
+        p = subprocess.run([str(PYTHON), "-c", _ROBOTS_CODE % (str(BOT), int(pid), past, ahead)], cwd=str(BOT), text=True,
+                           capture_output=True, encoding="utf-8", timeout=60,
+                           env={**os.environ, "DATABASE_URL": f"sqlite:///{s.dir / 'dental.db'}", "CLINIC_CONFIG": str(s.clinic)})
+        if p.returncode:
+            raise AssertionError(p.stderr[-600:])
+        got = json.loads(p.stdout.strip().splitlines()[-1])
+        res.check("импорт и Google: визит в стёртую фишу не ставится", got["import_visit"], "pick_gone")
+        res.check("импорт: пустые поля не дописываются", got["import_fill"], False)
+        res.check("ответ ссылкой: кодов нет, поздний ответ не применяется", (got["links"], got["answer"]), (0, False))
+        res.ok("автоперенос: отказ", got["auto_move"] != "ok_wl_move", repr(got["auto_move"]))
+        res.check("по прежнему номеру, в окне записи и у Google её нет", (got["phone"], got["pick"], got["google"]),
+                  ([{}, []], [], []))
+        res.check("SMS, ушедшая во время стирания, номера не возвращает", got["sms"], [None, False, 0])
+        res.check("фиша, визиты, летопись и отметки звонка те же", look(), before)
+        cmd = lambda aid, what, body: c.post_json(f"/api/schedule/appointments/{aid}/{what}", body)  # noqa: E731
+        r = cmd(ahead, "status", {"to": "confirmed"})
+        res.check("отменённый стиранием будущий визит не возвращают", (r.status, r.msg), (409, "pat_erased"))
+        r = cmd(past, "move", {"date": _d(6), "time": "15:00", "doctor": "d2"})
+        res.check("прошлый визит на будущий день не переносят", (r.status, r.msg), (409, "pat_erased"))
+        res.check("визиты те же", look()[1], before[1])
+        r = cmd(past, "status", {"to": "cancelled", "by": "pacient"})
+        res.check("исход прошлого визита правят, но не «отменил пациент»", (r.status, _db_rows(
+            s, "SELECT status, cancel_by FROM appointments WHERE id = ?", past)), (200, [("cancelled", "clinica")]))
+        res.check("и возвращают", cmd(past, "status", {"to": "confirmed"}).status, 200)
+        add_appt(c, _d(6), "11:00", "Popescu Ion", phone)
+        res.ok("тот же человек с тем же номером — новая фиша", _pid(c, phone) != pid)
+
+
+_RACE_CODE = """
+import asyncio, json, sys
+from datetime import datetime, timedelta, timezone
+sys.path.insert(0, %r)
+from app import db
+from app.core import sms as wire, sms_loop
+
+
+async def main():
+    await db.init()
+    (first, a1), (second, a2) = %s
+    now, out, sent = datetime.now(timezone.utc), {}, []
+    loop = asyncio.get_running_loop()
+    eid = await db.perio_new(second)
+
+    def send(base, token, phone, text, kind, idem, *a, **kw):
+        # обоих стирают, пока уходит первая SMS прохода
+        if not sent:
+            for pid in (first, second):
+                asyncio.run_coroutine_threadsafe(db.anonymize_patient(pid), loop).result(20)
+        sent.append(phone)
+        return wire.OK, {"id": 7, "segments": 1}
+
+    wire.send = send
+    sms_loop.target = lambda: ("http://x", "t")
+    sms_loop.recall_on = lambda: True
+    sms_loop.plan.awake = lambda *a: True
+    for pid, aid, phone in ((first, a1, "37322778911"), (second, a2, "37322778912")):
+        start = sms_loop._starts_key((await db.appointment_brief(aid))["starts_at"])
+        key = sms_loop.plan.idem(aid, "day_before", start)
+        await db.sms_enqueue(aid, pid, "day_before", phone, "Popescu", 1, key, now + timedelta(days=1))
+    out["queued"] = len(await db.sms_queue())
+    await sms_loop._send_queued("http://x", "t", now)
+    out["one"] = await sms_loop._send_one(second, "offer", "022778912", "Popescu", "k-1", "Loc")
+    out["recall"] = (await sms_loop.send_recall(second, "consult", a2, "022778912", "ro", "Consult"))[0] == wire.OK
+    out["sent"] = sent
+    out["late"] = [await db.set_tooth(second, 12, "carie", "Popescu"), await db.set_teeth(second, [
+                       {"tooth": 13, "state": "carie", "note": "Popescu", "doctor": "", "surfaces": None, "sfmap": None,
+                        "state0": None, "marks": None,
+                        "base": {"state": "ok", "sfst": {}, "marks": [], "doctor": "", "note": ""}}]),
+                   await db.add_bridge(second, [(24, "stalp"), (25, "corp"), (26, "stalp")], "Popescu"),
+                   await db.perio_save(second, eid, [], set(), note="Popescu"),
+                   await db.add_document(second, "popescu.pdf", "x", 1, "application/pdf"),
+                   await db.plink_add("cod00001", "confirm", a2, second, "x", now)]
+    print(json.dumps(out, default=str))
+
+
+async def run():
+    try:
+        await main()
+    finally:
+        await db.close()
+
+asyncio.run(run())
+"""
+
+
+def suite_erased_race(res: Result) -> None:
+    """Начатое до стирания: SMS прохода не уходит, зуб, мост, осмотр, файл и ссылка в фишу не ложатся."""
+    with Server() as s:
+        c = Client(s.url).login()
+        who = []
+        for name, phone, hh in (("Popescu Ion", "022778911", "11:00"), ("Popescu Ana", "022778912", "12:00")):
+            add_appt(c, _d(3), hh, name, phone)
+            who.append((int(_pid(c, phone)), appt_id(c, _d(3), name)))
+        p = subprocess.run([str(PYTHON), "-c", _RACE_CODE % (str(BOT), who)], cwd=str(BOT), text=True,
+                           capture_output=True, encoding="utf-8", timeout=60,
+                           env={**os.environ, "DATABASE_URL": f"sqlite:///{s.dir / 'dental.db'}", "CLINIC_CONFIG": str(s.clinic)})
+        if p.returncode:
+            raise AssertionError(p.stderr[-500:])
+        got = json.loads(p.stdout.strip().splitlines()[-1])
+        if not res.check("якорь: в очереди были обе SMS", got["queued"], 2):
+            return
+        res.check("после стирания ушла только та, что уже была в пути", got["sent"], ["37322778911"])
+        res.check("предложение места и рехемарь — отказ до отправки", (got["one"], got["recall"]), ("fail", False))
+        res.check("зуб, зубы пачкой, мост, осмотр, файл, ссылка — отказ", got["late"],
+                  [False, "erased", "erased", None, False, False])
+        for t in ("teeth", "bridges", "documents", "sms_links", "sms_log", "activity"):
+            res.check(f"в {t} ничего не вернулось",
+                      _db_rows(s, f"SELECT * FROM {t} WHERE patient_id IN (?, ?)", *(pid for pid, _ in who)), [])
+
+
+def _db_rows(s: Server, sql: str, *args) -> list:
+    con = sqlite3.connect(str(s.dir / "dental.db"), timeout=5)
+    try:
+        return con.execute(sql, args).fetchall()
+    finally:
+        con.close()
 
 
 def suite_erase_call_marks(res: Result) -> None:
@@ -897,7 +1191,7 @@ def suite_export_words(res: Result) -> None:
                    f"колонка осталась машинной: {code!r}")
 
         aid = appt_id(c, _d(1))
-        c.post_json(f"/api/schedule/appointments/{aid}/status", {"to": "noshow"})
+        old_status(s, aid, "noshow")
         page = _html_of(c, pid)
         res.ok("и «неявка» названа словом журнала",
                "<td>nu a venit</td>" in page and "<td>noshow</td>" not in page,

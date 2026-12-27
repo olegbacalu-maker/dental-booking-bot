@@ -268,6 +268,8 @@ export interface Tray {
   clear: () => void
   /** Комментарий сохранён: карточка показывает его, не дожидаясь ответа о состоянии. */
   note: (id: number, comment: string) => void
+  /** Спросить сервер заново: визит карточки изменили с другого компьютера. */
+  again: () => void
 }
 
 /** `stamp` — данные экрана: сменились — состояние спрашивается заново; `bounce` — слово о визите, положенном до того,
@@ -276,6 +278,7 @@ export function useTray(stamp: unknown, bounce?: (text: string) => void): Tray {
   const [refs, setRefs] = useState(readTray)
   const [info, setInfo] = useState(NO_INFO)
   const [locked, setLocked] = useState('')
+  const [asked, setAsked] = useState(0)
   const fresh = useRef<Set<string>>(new Set())
   const say = useRef(bounce)
   useEffect(() => { say.current = bounce })
@@ -295,8 +298,7 @@ export function useTray(stamp: unknown, bounce?: (text: string) => void): Tray {
   useEffect(() => {
     if (!ids) return
     const ctl = new AbortController()
-    const asked = ids.split(',').map(Number)
-    trayApi.state(asked, ctl.signal).then((r) => {
+    trayApi.state(ids.split(',').map(Number), ctl.signal).then((r) => {
       /* не названный сервером визит — чужой вошедшему: в памяти лежит, на полке его нет */
       setInfo(new Map(r.data.items.map((x) => [x.id, infoOf(x)])))
       setLocked(r.data.locked ?? '')
@@ -310,7 +312,7 @@ export function useTray(stamp: unknown, bounce?: (text: string) => void): Tray {
       if (!same(was, next)) writeTray(next)
     }).catch(() => { /* нет ответа — лоток остаётся как был; о сети говорит сам экран */ })
     return () => ctl.abort()
-  }, [ids, stamp])
+  }, [ids, stamp, asked])
 
   const items = useMemo(() => refs.flatMap((r) => {
     const i = info.get(r.id)
@@ -340,6 +342,8 @@ export function useTray(stamp: unknown, bounce?: (text: string) => void): Tray {
     setInfo((m) => { const i = m.get(id); return i ? new Map(m).set(id, { ...i, comment }) : m })
   }, [])
 
-  return useMemo(() => ({ items, held, locked, put: putIt, remove, clear, note }),
-    [items, held, locked, putIt, remove, clear, note])
+  const again = useCallback(() => setAsked((n) => n + 1), [])
+
+  return useMemo(() => ({ items, held, locked, put: putIt, remove, clear, note, again }),
+    [items, held, locked, putIt, remove, clear, note, again])
 }

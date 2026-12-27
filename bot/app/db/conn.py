@@ -69,6 +69,28 @@ async def _execute(sql: str, *args) -> int:
     return n
 
 
+async def _script(sql: list[tuple]) -> None:
+    """Команды `(sql, параметры)` — все или ни одной и одним обращением к потоку базы: между двумя чужая корутина не встанет."""
+    con = db._CONN
+
+    def run() -> None:
+        raw = con._conn
+        # точка сохранения вложена в уже открытую транзакцию, BEGIN и executescript её бы оборвали
+        raw.execute("SAVEPOINT dp_script")
+        try:
+            for cmd, args in sql:
+                raw.execute(cmd, args)
+            raw.execute("RELEASE dp_script")
+        except Exception:
+            if raw.in_transaction:
+                raw.execute("ROLLBACK TO dp_script")
+                raw.execute("RELEASE dp_script")
+            raise
+
+    await con._execute(run)
+    await con.commit()
+
+
 # Служебные пары ключ-значение ЖИВУТ В schema_meta намеренно: таблица есть у
 # каждой клиники с первой версии, значит новой миграции не нужно. Ключи не
 # пересекаются с 'version' — он занят номером схемы.
