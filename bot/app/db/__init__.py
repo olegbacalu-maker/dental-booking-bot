@@ -170,6 +170,10 @@ from .stock import (
     stock_plan_item, stock_plan_finalized, stock_moves_plan, stock_plan_marked, stock_plan_mark,
     stock_plan_unmark, stock_plan_consume,
 )
+from .copie import (
+    COPIE_DDL, _COPY_DAY, COPY_MARKS, COPY_OPS, COPY_ALL, COPY_MAX, COPY_HERE, _COPY_HAS, copy_triggers, _copy_drops,
+    copy_unhook, copy_hook, copy_forget, copy_seq, copy_get, copy_set, copy_release, reader, copy_marks,
+)
 from .schema import (
     SCHEMA_VERSION, OCLUZIE_DDL, RECALL_DDL, RECALL_IDX_DDL, SAN_DDL, SAN_PEOPLE_DDL, GCAL_DDL, LAB_DDL,
     STOCK_DDL, GDOC_DDL, REZ_DDL, TEL_KEY_DDL, TEL_KEY_FILL, TEL_KEY_TRIGGERS, _bad_text, _tel_keys,
