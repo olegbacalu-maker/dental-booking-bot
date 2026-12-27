@@ -23,6 +23,7 @@ from test_patient import _dump  # noqa: E402
 from test_phones import b64, code_of, link, link_http, on, ready, switched, take  # noqa: E402
 
 IV = b64(bytes(range(12)))
+NEW = ("", 0, 0)                 # облако о файле ещё ничего не помнит
 KEY = {"kid": K1["kid"], "pk": K1["pk"], "kinds": KINDS}
 # сервер стенда отдаёт телефону карточки двух меток: прав у людей ещё нет, и без этого ответ пуст всегда
 MARKS = f"import app.copii, app.depozit\napp.copii.metki = lambda phone: frozenset([{T1!r}, {T2!r}])\n"
@@ -70,6 +71,8 @@ def suite_voie(res: Result) -> None:
         ready(con)
         ready(con, "c2", key=K2)
         res.check("копию не включали — опции нет", (voie(con), stare(con, "la_zi")), ("opt_off", "opt_off"))
+        res.check("клинику удалили, пока ехала пачка: как чужой токен", [copii.voie(con, None, K1["kid"], NOW, 1)[1], copii.stare(con, None, {"kid": K1["kid"], "stare": "prima"}, NOW)],
+                  [(401, {"ok": False, "code": "token_unknown"})] * 2)
         res.check("включили: первая отправка", (stare(con), voie(con)), ("prima", "prima"))
         res.check("кривой ключ, чужой ключ, клиника без копии", [voie(con, kid=None), voie(con, kid="k_x"), voie(con, kid=K2["kid"]), voie(con, "c2", K2["kid"])],
                   ["bad_json", "bad_json", "key_elsewhere", "opt_off"])
@@ -139,14 +142,14 @@ def suite_wire(res: Result) -> None:
         ready(con)
         loc = depozit.new_loc()
         pack = copii.pachet(ask)[0]
-        got = depozit.put(loc, pack["drop"], pack["cards"], "", 0, copii.COPY_MAX)
+        got = depozit.put(loc, pack["drop"], pack["cards"], NEW, copii.COPY_MAX)
         said = copii.chitanta(pack, got)[1]
         res.check("пачка образца принята целиком", (pack["refuz"], sorted(got["done"])), ([], sorted([c["id"] for c in ask["cards"] + ask["puls"]] + ask["del"])))
         res.check("ответ на пачку — с полями образца, с `epoca`", (set(said), bool(said.get("epoca"))), (set(reply), True))
         loc = depozit.new_loc()
         pack = copii.pachet({**ask, "cards": list(cards.values()), "puls": [], "del": []})[0]
-        depozit.put(loc, [], pack["cards"], "", 0, copii.COPY_MAX)
-        back = copii.raspuns(depozit.get(loc, dict.fromkeys(cards), {c["t"] for c in cards.values()}, copii.REPLY_MAX))[1]
+        got = depozit.put(loc, [], pack["cards"], NEW, copii.COPY_MAX)
+        back = copii.raspuns(depozit.get(loc, dict.fromkeys(cards), {c["t"] for c in cards.values()}, copii.stiut(got), copii.REPLY_MAX), "la_zi")[1]
         res.check("карточка туда и обратно — байт в байт, без `fp`", {c["id"]: {k: v for k, v in c.items() if k != "rev"} for c in back["cards"]},
                   {i: {k: v for k, v in c.items() if k != "fp"} for i, c in cards.items()})
         asked, reply = WIRE["mea"]["wire"]["get"]
@@ -231,7 +234,7 @@ def suite_curata(res: Result) -> None:
             stare(con, cid="c2", kid=K2["kid"])
             loc, near = (con.execute("SELECT loc FROM copii WHERE clinic_id=?", (c,)).fetchone()[0] for c in ("c1", "c2"))
         for x in (loc, near):
-            depozit.put(x, [], [(depozit.CARD, _id(1), T1, 1, 0, b"1" * 12, b"2" * 40, "fp")], "", 0, 10 ** 6)
+            depozit.put(x, [], [(depozit.CARD, _id(1), T1, 1, 0, b"1" * 12, b"2" * 40, "fp")], NEW, 10 ** 6)
         lost = depozit.new_loc()
         (box / f"{lost}.db-wal").write_bytes(b"x")
         with db.connect() as con:
@@ -313,7 +316,10 @@ def suite_server(res: Result) -> None:
         st, back = _post(t1, "/app/api/copy/get", {"tel": a, "have": [], "want": [_id(n) for n in (1, 2, 3, 4, 9, 50)]})
         res.check("телефон получил те же байты; своих полей хранилища не видит", (st, {c["id"]: {k: v for k, v in c.items() if k != "rev"} for c in back["cards"]}),
                   (200, {c["id"]: {k: v for k, v in c.items() if k != "fp"} for c in [*cards, card(9)]}))
-        res.check("чужая метка и несуществующая — одинаково", (back["gone"], back["cur"], back["rest"]), ([_id(4), _id(50)], 4, False))
+        res.check("первая отправка не кончилась: о пропавших ни слова", (back["gone"], back["cur"], back["rest"]), ([], 4, False))
+        done = [_post(prog, "/v1/app/copy/stare", {"kid": K1["kid"], "stare": "la_zi", "n": 1, "total": 1}, h)[1].get("stare") for h in (_prog(), h2)]
+        back = _post(t1, "/app/api/copy/get", {"tel": a, "want": [_id(4), _id(50)]})[1]
+        res.check("чужая метка и несуществующая — одинаково", (done, back["gone"], back["cards"]), (["la_zi"] * 2, [_id(4), _id(50)], []))
         st, near = _post(prog, "/v1/app/copy/put", body(card(1, b"\x08" * 30)), h2)
         res.check("соседняя клиника с тем же ключом пишет в свой файл", (st, near["cur"], len(list((s.dir / "depozit").glob("*.db")))), (200, 1, 2))
         res.check("соседний телефон чужих карточек не достаёт", [(x["cards"][0]["ct"] if x.get("cards") else "", x.get("gone")) for x in
@@ -330,11 +336,11 @@ def suite_server(res: Result) -> None:
         res.check("список программе", (st, listed), (200, {"ok": True, "rand": [[c["id"], c["fp"], 1] for c in (card(4), card(9))], "urm": ""}))
         got = _post(prog, "/v1/app/copy/put", body(drop=(2,), puls=[card(9, b"\x07" * 50)]), _prog())[1]
         st, seen = _cur(t1, a)
-        res.check("телефон видит новый счётчик и пульс", (st, got["cur"], seen["cur"], seen["puls"], seen["stare"], bool(seen["prog_at"])), (200, 5, 5, 2, "prima", True))
+        res.check("телефон видит новый счётчик и пульс", (st, got["cur"], seen["cur"], seen["puls"], seen["stare"], bool(seen["prog_at"])), (200, 5, 5, 2, "la_zi", True))
         r = t1.get(f"/app/api/copy/cur?tel={a}")
         res.check("ответ телефону нигде не остаётся", r.headers.get("cache-control"), "no-store")
         res.check("`take` несёт копию", {k: v for k, v in _post(prog, "/v1/app/take", {"kid": K1["kid"], "kinds": KINDS}, _prog())[1]["copie"].items() if k in ("on", "stare", "cur", "gen")},
-                  {"on": True, "stare": "prima", "cur": 5, "gen": 1})
+                  {"on": True, "stare": "la_zi", "cur": 5, "gen": 1})
         dump = _dump(s)
         res.ok("в `cloud.db` ни шифровки, ни номера карточки", _id(1) not in dump and all(x["ct"][:60] not in dump for x in cards))
         loc = _sql(s, "SELECT loc FROM copii WHERE clinic_id='c1'")[0][0]
@@ -360,6 +366,7 @@ def suite_atarna(res: Result) -> None:
         prog, t1, t2, h2, a, b = _start(s)
         _post(prog, "/v1/app/copy/put", body(card(1)), _prog())
         _post(prog, "/v1/app/copy/put", body(card(1)), h2)
+        _post(prog, "/v1/app/copy/stare", {"kid": K1["kid"], "stare": "la_zi", "n": 1, "total": 1}, _prog())
         loc = _sql(s, "SELECT loc FROM copii WHERE clinic_id='c1'")[0][0]
         con, got = sqlite3.connect(s.dir / "depozit" / f"{loc}.db", isolation_level=None, check_same_thread=False), []
         ask = lambda: got.append(_post(t1, "/app/api/copy/get", {"tel": a, "want": [_id(1)]}))      # noqa: E731
@@ -381,6 +388,15 @@ def suite_atarna(res: Result) -> None:
             res.check("хранилище висит: карточки — `depozit_off`", {(st, d.get("code")) for st, d in got}, {(503, "depozit_off")})
             res.check("хранилище висит: пачка и список — `depozit_off`", [_post(prog, p, x, _prog()) for p, x in
                       (("/v1/app/copy/put", body(card(2))), ("/v1/app/copy/list", {"kid": K1["kid"]}))], [(503, {"ok": False, "code": "depozit_off"})] * 2)
+            slow = threading.Thread(target=lambda: _post(Client(s.url), "/v1/app/copy/put", body(card(2)), _prog()))
+            slow.start()
+            time.sleep(0.5)
+            at = time.monotonic()
+            second = _post(prog, "/v1/app/copy/put", body(drop=(1,)), _prog())
+            took = time.monotonic() - at
+            res.ok("якорь: первая пачка ещё висит", slow.is_alive())
+            slow.join(30)
+            res.check("пока одна пачка пишется, следующая не ждёт рядом с ней", (second, took < 1.5), ((503, {"ok": False, "code": "depozit_off"}), True))
             res.check("соседняя клиника работает", _post(t2, "/app/api/copy/get", {"tel": b, "want": [_id(1)]})[0], 200)
         finally:
             con.close()
@@ -406,6 +422,47 @@ def suite_pool(res: Result) -> None:
         return out
     res.ok("предел меньше пула потоков", 0 < routes_copie.BUSY_MAX < 40, str(routes_copie.BUSY_MAX))
     res.check("лишний вызов — отказ сразу, свободному место есть, сбой место возвращает", asyncio.run(go()), ["Oprit", "ok", 0])
+
+
+def suite_alone(res: Result) -> None:
+    """Пачки одной клиники — по одной; уборка, которой помешала база, ответа не роняет."""
+    async def go() -> list:
+        out, gate = [], asyncio.Event()
+
+        async def hold():
+            await gate.wait()
+            return "first"
+
+        async def quick():
+            return "ok"
+
+        async def ask(cid, act):
+            try:
+                out.append(await routes_copie._alone(cid, act))
+            except depozit.Oprit:
+                out.append("Oprit")
+        first = asyncio.create_task(ask("c1", hold))
+        await asyncio.sleep(0)
+        await ask("c1", quick)
+        await ask("c2", quick)
+        gate.set()
+        await first
+        await ask("c1", quick)
+        return out
+    res.check("вторая пачка той же клиники — отказ, соседняя идёт, после первой место есть", asyncio.run(go()), ["Oprit", "ok", "first", "ok"])
+    was = copii.curata
+
+    def locked():
+        raise sqlite3.OperationalError("database is locked")
+    copii.curata = locked
+    try:
+        asyncio.run(routes_copie._sweep())
+        got = "ok"
+    except sqlite3.Error as e:
+        got = str(e)
+    finally:
+        copii.curata = was
+    res.check("уборке помешала база: доделает задача, ответ прежний", got, "ok")
 
 
 def suite_off(res: Result) -> None:
@@ -434,6 +491,7 @@ SUITES = [
     ("Копия: весь путь по сети", suite_server),
     ("Копия: хранилище висит", suite_atarna),
     ("Копия: предел вызовов", suite_pool),
+    ("Копия: по одной пачке", suite_alone),
     ("Копия: выключено", suite_off),
 ]
 

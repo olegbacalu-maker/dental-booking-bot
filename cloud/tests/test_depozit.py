@@ -36,12 +36,22 @@ def row(n: int, ct: bytes = b"\x01" * 40, t: str = T1, fel: str = depozit.CARD, 
     return fel, _id(n), t, g, 0, IV, ct, fp or f"fp{n}-{ct[:4].hex()}"
 
 
-def put(loc: str, *cards, drop=(), epoca: str = "", cur: int = 0, most: int = BIG) -> dict:
-    return depozit.put(loc, [_id(n) for n in drop], list(cards), epoca, cur, most)
+def put(loc: str, *cards, drop=(), seen: tuple = ("", 0, 0), most: int = BIG) -> dict:
+    return depozit.put(loc, [_id(n) for n in drop], list(cards), seen, most)
 
 
-def get(loc: str, *ns, have=None, marks=(T1, T2), most: int = BIG) -> dict:
-    return depozit.get(loc, {**{_id(n): None for n in ns}, **{_id(n): r for n, r in (have or {}).items()}}, frozenset(marks), most)
+def known(got: dict) -> tuple:
+    return got["epoca"], got["cur"], got["puls"]
+
+
+def now(loc: str) -> tuple:
+    """Что облако помнит, когда всё в порядке: то, что стоит в файле."""
+    with depozit._file(loc) as con:
+        return known(depozit._meta(con))
+
+
+def get(loc: str, *ns, have=None, marks=(T1, T2), seen=None, most: int = BIG) -> dict:
+    return depozit.get(loc, {**{_id(n): None for n in ns}, **{_id(n): r for n, r in (have or {}).items()}}, frozenset(marks), seen or now(loc), most)
 
 
 def revs(got: dict) -> dict:
@@ -107,16 +117,25 @@ def suite_epoca(res: Result) -> None:
         loc = depozit.new_loc()
         a = put(loc, row(1), row(2))
         depozit.erase(loc)
-        b = put(loc, row(1), epoca=a["epoca"], cur=a["cur"])
+        b = put(loc, row(1), seen=known(a))
+        res.check("файл новый, а облако помнит прежний: сбой, а не «карточки стёрты»", (why(get, loc, 2, seen=known(a)), why(get, loc, 2, seen=known(b))), ("Oprit", "ok"))
         res.check("новый файл: новая `epoca`, счётчик с начала", (a["epoca"] != b["epoca"], len(b["epoca"]), b["cur"]), (True, 32, 1))
         shutil.copyfile(box / f"{loc}.db", box / "keep")
-        far = put(loc, row(2), row(3), row(4), epoca=b["epoca"], cur=1)
+        far = put(loc, row(2), row(3), row(4), seen=known(b))
         depozit.erase(loc)
         shutil.copyfile(box / "keep", box / f"{loc}.db")
         res.check("якорь: файл вернули, в нём прежний счётчик", get(loc, 1)["cur"], 1)
-        c = put(loc, row(5), epoca=far["epoca"], cur=far["cur"])
+        res.check("откатанный файл не читается: карточек, принятых после снимка, в нём нет", why(get, loc, 2, seen=known(far)), "Oprit")
+        c = put(loc, row(5), seen=known(far))
         res.check("откатанный файл: новая `epoca`, счётчик дальше розданного", (c["epoca"] not in (a["epoca"], b["epoca"]), c["cur"]), (True, far["cur"] + 1))
-        res.check("прочитать файл, которого нет, — сбой, а не «карточки стёрты»", why(get, depozit.new_loc(), 1), "Lipsa")
+        shutil.copyfile(box / f"{loc}.db", box / "keep")
+        far = put(loc, row(9, fel=depozit.PULS), seen=known(c))
+        depozit.erase(loc)
+        shutil.copyfile(box / "keep", box / f"{loc}.db")
+        res.check("откат, который задел один пульс, тоже виден", why(get, loc, 1, seen=known(far)), "Oprit")
+        d = put(loc, row(9, b"\x07" * 30, fel=depozit.PULS), seen=known(far))
+        res.check("и пульс получает нерозданную `rev`", (d["epoca"] != c["epoca"], d["cur"], d["puls"]), (True, c["cur"], far["puls"] + 1))
+        res.check("прочитать файл, которого нет, — сбой, а не «карточки стёрты»", why(get, depozit.new_loc(), 1, seen=("", 0, 0)), "Lipsa")
 
 
 def suite_quota(res: Result) -> None:
@@ -148,6 +167,12 @@ def suite_erase(res: Result) -> None:
         depozit.erase(loc)
         res.check("клиника стёрта: ни файла, ни -wal, ни -shm; соседняя цела", sorted({p.name.split(".")[0] for p in box.iterdir()}), [near])
         res.check("стереть ещё раз — уже сделано", why(depozit.erase, loc), "ok")
+        was, Path.exists = Path.exists, lambda self, **_: True
+        try:
+            got = why(get, loc, 1, seen=("", 0, 0))
+        finally:
+            Path.exists = was
+        res.check("стёрли, пока телефон читал: сбой, и пустого файла не осталось", (got, depozit.files()), ("Oprit", {near}))
         (box / f"{loc}.db-wal").write_bytes(b"x")
         (box / "strain.db").write_bytes(b"x")
         res.check("обрывок без файла виден уборке, чужое имя — нет", depozit.files(), {loc, near})
@@ -158,14 +183,13 @@ def suite_sbor(res: Result) -> None:
     """Сбой: занятый файл отвечает отказом за отведённое время, испорченный уступает новому."""
     with folder() as box:
         loc, near = depozit.new_loc(), depozit.new_loc()
-        put(loc, row(1))
-        put(near, row(1))
+        mine, other = known(put(loc, row(1))), known(put(near, row(1)))
         con = sqlite3.connect(box / f"{loc}.db", isolation_level=None)
         try:
             con.execute("PRAGMA locking_mode=EXCLUSIVE")
             con.execute("BEGIN EXCLUSIVE")
             at = time.monotonic()
-            got = [why(put, loc, row(2)), why(get, loc, 1), why(depozit.rows, loc, "", 5)]
+            got = [why(put, loc, row(2)), why(get, loc, 1, seen=mine), why(depozit.rows, loc, "", 5)]
             took = time.monotonic() - at
             res.check("файл занят: сбой у каждого вызова, соседний файл отвечает", (got, why(get, near, 1)), (["Oprit"] * 3, "ok"))
             res.ok("файл занят: ждёт не дольше отведённого", took < 3 * depozit.WAIT + 5, f"{took:.1f} с")
@@ -179,12 +203,12 @@ def suite_sbor(res: Result) -> None:
         for tail in depozit.TAILS:
             (box / f"{loc}.db{tail}").unlink(missing_ok=True)
         (box / f"{loc}.db").write_bytes(b"nu este o baza de date" * 400)
-        res.check("испорченный файл: чтение — сбой, файл цел", (why(get, loc, 1), (box / f"{loc}.db").exists()), ("Oprit", True))
+        res.check("испорченный файл: чтение — сбой, файл цел", (why(get, loc, 1, seen=mine), (box / f"{loc}.db").exists()), ("Oprit", True))
         res.check("испорченный файл: запись — сбой, следующая начинает новый", (why(put, loc, row(1)), put(loc, row(1))["cur"]), ("Oprit", 1))
         with sqlite3.connect(box / f"{near}.db") as con:
             con.execute("UPDATE meta SET v=2 WHERE k='V'")
         con.close()
-        res.check("файл новее сервера не читается и не стирается", (why(put, near, row(1)), why(get, near, 1), (box / f"{near}.db").exists()), ("Oprit", "Oprit", True))
+        res.check("файл новее сервера не читается и не стирается", (why(put, near, row(1)), why(get, near, 1, seen=other), (box / f"{near}.db").exists()), ("Oprit", "Oprit", True))
 
 
 READS = {"json", "base64", "hashlib", "hmac", "zlib", "cryptography", "plicuri", "push", "copii"}

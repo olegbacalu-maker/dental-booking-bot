@@ -60,7 +60,8 @@ def _file(loc: str, make: bool = False):
             path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         elif not path.exists():
             raise Lipsa("file")
-        con = sqlite3.connect(path, isolation_level=None, timeout=WAIT)
+        # обычное открытие завело бы пустой файл на месте только что стёртого
+        con = sqlite3.connect(f"{path.absolute().as_uri()}?mode={'rwc' if make else 'rw'}", uri=True, isolation_level=None, timeout=WAIT)
         con.row_factory = sqlite3.Row
         until = time.monotonic() + WORK
         con.set_progress_handler(lambda: time.monotonic() > until, 1000)
@@ -88,6 +89,12 @@ def _meta(con: sqlite3.Connection) -> dict:
     return m
 
 
+def _behind(m: dict, seen: tuple[str, int, int]) -> bool:
+    """Файл вернули из снимка диска: он тот же, а счётчики меньше тех, что помнит облако."""
+    epoca, cur, puls = seen
+    return m["epoca"] == epoca and (m["cur"] < cur or m["puls"] < puls)
+
+
 def _start(con: sqlite3.Connection) -> None:
     for sql in _TABLES:
         con.execute(sql)
@@ -96,15 +103,15 @@ def _start(con: sqlite3.Connection) -> None:
                         [("V", V), ("epoca", secrets.token_hex(16)), ("cur", 0), ("puls", 0), ("bytes", 0)])
 
 
-def put(loc: str, drop: list[str], cards: list[tuple], epoca: str, cur: int, most: int) -> dict:
-    """Одна пачка одной транзакцией; `cards` — (fel, id, t, g, s, iv, ct, fp), `epoca` и `cur` — что помнит облако."""
+def put(loc: str, drop: list[str], cards: list[tuple], seen: tuple[str, int, int], most: int) -> dict:
+    """Одна пачка одной транзакцией; `cards` — (fel, id, t, g, s, iv, ct, fp), `seen` — (epoca, cur, puls), как помнит облако."""
     done, full, alien, wiped = [], [], [], False
     with _file(loc, make=True) as con:
         con.execute("BEGIN IMMEDIATE")
         _start(con)
         m = _meta(con)
-        if m["epoca"] == epoca and m["cur"] < cur:      # файл вернули из снимка диска: прежние `rev` уже розданы
-            m.update(epoca=secrets.token_hex(16), cur=cur)
+        if _behind(m, seen):                            # прежние `rev` уже розданы
+            m.update(epoca=secrets.token_hex(16), cur=max(m["cur"], seen[1]), puls=max(m["puls"], seen[2]))
         for id in drop:
             old = con.execute("SELECT fel, length(ct) AS n FROM carduri WHERE id=?", (id,)).fetchone()
             if old is not None:
@@ -140,12 +147,16 @@ def put(loc: str, drop: list[str], cards: list[tuple], epoca: str, cur: int, mos
     return {"done": done, "full": full, "alien": alien, **{k: m[k] for k in ("epoca", "cur", "puls", "bytes")}}
 
 
-def get(loc: str, asked: dict[str, int | None], marks, most: int) -> dict:
+def get(loc: str, asked: dict[str, int | None], marks, seen: tuple[str, int, int], most: int) -> dict:
     """Карточки из `asked` ({номер: `rev`, который уже есть}) с метками `marks`; прочие номера — `gone`, чьи бы они ни были."""
     cards, gone, size, rest = [], [], 0, False
     with _file(loc) as con:
         con.execute("BEGIN")
-        cur = _meta(con)["cur"]
+        m = _meta(con)
+        # по `gone` телефон стирает, а в новом или откатанном файле нет карточек, которые у клиники есть
+        if m["epoca"] != seen[0] or _behind(m, seen):
+            log.error("depozit: not the file cloud.db remembers")
+            raise Oprit("epoca")
         for id, rev in asked.items():
             row = con.execute("SELECT * FROM carduri WHERE id=?", (id,)).fetchone()
             if row is None or row["t"] not in marks:
@@ -158,7 +169,7 @@ def get(loc: str, asked: dict[str, int | None], marks, most: int) -> dict:
                 rest = True
                 break
             cards.append(dict(row))
-    return {"cards": cards, "gone": gone, "cur": cur, "rest": rest}
+    return {"cards": cards, "gone": gone, "cur": m["cur"], "rest": rest}
 
 
 def rows(loc: str, after: str, most: int) -> tuple[list[tuple], str]:

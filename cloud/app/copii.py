@@ -94,8 +94,10 @@ def fata(con: sqlite3.Connection, clinic: sqlite3.Row, now: datetime) -> dict:
     return {**permis(con, clinic, now), **seen, "oameni": 0, "peste_la": None, "fise": []}
 
 
-def _owner(con: sqlite3.Connection, clinic: sqlite3.Row, kid) -> tuple[int, dict] | None:
-    """Говорит ли это тот компьютер, чей ключ признан."""
+def _owner(con: sqlite3.Connection, clinic: sqlite3.Row | None, kid) -> tuple[int, dict] | None:
+    """Говорит ли это тот компьютер, чей ключ признан; клинику могли удалить, пока ехало тело запроса."""
+    if clinic is None:
+        return 401, {"ok": False, "code": "token_unknown"}
     if not plicuri.kid_ok(kid):
         return plicuri.answer("bad_json")
     key = plicuri.key_of(con, clinic["id"], None)
@@ -112,7 +114,7 @@ def _right(con: sqlite3.Connection, clinic: sqlite3.Row, now: datetime) -> tuple
     return None if permis(con, clinic, now)["on"] else refuse("opt_off")
 
 
-def voie(con: sqlite3.Connection, clinic: sqlite3.Row, kid, now: datetime, gen: int | None = None) -> tuple[sqlite3.Row | None, tuple[int, dict] | None]:
+def voie(con: sqlite3.Connection, clinic: sqlite3.Row | None, kid, now: datetime, gen: int | None = None) -> tuple[sqlite3.Row | None, tuple[int, dict] | None]:
     """(строка копии, None), если программе можно к её карточкам, иначе (None, отказ)."""
     if (no := _owner(con, clinic, kid) or _right(con, clinic, now)) is not None:
         return None, no
@@ -125,7 +127,7 @@ def voie(con: sqlite3.Connection, clinic: sqlite3.Row, kid, now: datetime, gen: 
     return row, None
 
 
-def stare(con: sqlite3.Connection, clinic: sqlite3.Row, body: dict, now: datetime) -> tuple[int, dict]:
+def stare(con: sqlite3.Connection, clinic: sqlite3.Row | None, body: dict, now: datetime) -> tuple[int, dict]:
     """{kid, stare, n, total} → {stare}: `prima` заводит копию, `se_sterge` её гасит; файл стирает `curata` после COMMIT."""
     want, n, total = body.get("stare"), body.get("n", 0), body.get("total", 0)
     if want not in (*LIVE, SE_STERGE) or not _int(n) or not _int(total):
@@ -230,6 +232,11 @@ def pachet(body: dict) -> tuple[dict | None, tuple[int, dict] | None]:
     return {"gen": body["gen"], "drop": drop, "cards": good, "refuz": refuz}, None
 
 
+def stiut(row: sqlite3.Row) -> tuple[str, int, int]:
+    """Что облако помнит о файле: по этому хранилище узнаёт подменённый и откатанный."""
+    return row["epoca"], row["cur"], row["puls"]
+
+
 def primit(con: sqlite3.Connection, clinic_id: str, loc: str, gen: int, got: dict, now: datetime) -> bool:
     """Записать итог пачки; False — копию за это время погасили, и файл `loc` больше ничей."""
     # новый файл пуст, а `gone` у готовой копии велит телефону стирать: до сверки она не «готова»
@@ -292,6 +299,7 @@ def cerut(body: dict) -> dict[str, int | None] | None:
     return {**dict.fromkeys(want), **{id: rev for id, rev in have}}
 
 
-def raspuns(got: dict) -> tuple[int, dict]:
+def raspuns(got: dict, stare: str) -> tuple[int, dict]:
+    """`gone` — только у готовой копии: пока она едет, «нет» значит «ещё не дошла», а телефон по `gone` стирает."""
     cards = [{**{k: c[k] for k in ("id", "t", "g", "s", "rev")}, "iv": _b64(c["iv"]), "ct": _b64(c["ct"])} for c in got["cards"]]
-    return 200, {"ok": True, "cards": cards, "gone": got["gone"], "cur": got["cur"], "rest": got["rest"]}
+    return 200, {"ok": True, "cards": cards, "gone": got["gone"] if stare == LA_ZI else [], "cur": got["cur"], "rest": got["rest"]}

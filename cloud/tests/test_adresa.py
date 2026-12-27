@@ -46,6 +46,7 @@ def suite_lists(res: Result) -> None:
     res.check("хост: регистр, порт, точка в конце — тот же адрес", [adresa.open_at(h, "/cont") for h in (ZI.upper(), ZI + ":443", ZI + ".")], [False] * 3)
     res.check("непонятный хост — как `cloud`, без телефона", [(adresa.open_at(h, "/cont"), adresa.open_at(h, "/app/api/copy/cur")) for h in ("", SHORT, "zi.dentpilot.md.evil.md", "[", "10.0.0.5", "zi.dentpilot.md@x")],
               [(True, False)] * 6)
+    res.check("перевод строки в конце адреса ворот не обходит", [adresa.open_at(h, p + "\n") for h in (ZI, CLOUD_HOST) for p in ("/app/rezervare", "/app/api/rez", "/app/api/copy/cur")], [False] * 6)
     res.check("свой компьютер видит всё", [adresa.open_at(h, p) for h in ("127.0.0.1:8000", "localhost") for p in ("/cont", "/app/api/copy/cur")], [True] * 4)
 
 

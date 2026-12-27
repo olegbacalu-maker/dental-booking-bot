@@ -42,6 +42,8 @@ def _where(raw: str) -> tuple[bool, bool]:
 
 def open_at(raw_host: str, path: str) -> bool:
     """Есть ли такой адрес на этом хосте."""
+    if "\n" in path:            # `$` в шаблоне маршрута пропускает перевод строки в конце, а списки ниже — нет
+        return False
     tel, local = _where(raw_host)
     if local or _BOTH.fullmatch(path):
         return True

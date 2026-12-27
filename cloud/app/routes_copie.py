@@ -1,6 +1,7 @@
 """Двери копии: `/v1/app/copy/*` программе по токену, `/app/api/copy/*` телефону по куке; закрыты, пока `phones.ON` выключен."""
 from __future__ import annotations
 
+import sqlite3
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -11,6 +12,7 @@ from . import auth, copii, db, depozit, fleet, phones, plicuri, web
 
 BUSY_MAX = 12                   # вызовов хранилища разом: повисшее не займёт весь пул потоков, и `take` ответит
 _busy = 0
+_writes: set[str] = set()     # клиники, чья пачка сейчас пишется
 
 
 def _on() -> None:
@@ -40,6 +42,17 @@ async def _ask(act, *args):
         return await run_in_threadpool(act, *args)
     finally:
         _busy -= 1
+
+
+async def _alone(cid: str, act, *args):
+    """Пачки клиники — по одной: повисшая после следующей вернула бы стёртую карточку."""
+    if cid in _writes:
+        raise depozit.Oprit("busy")
+    _writes.add(cid)
+    try:
+        return await act(*args)
+    finally:
+        _writes.discard(cid)
 
 
 # ---------- программа ----------
@@ -79,18 +92,21 @@ async def copy_put(request: Request) -> Response:
     pack, no = await run_in_threadpool(copii.pachet, body)
     if no is not None:
         return _json(no)
+    try:
+        return _json(await _alone(cid, _write, cid, body.get("kid"), pack))
+    except depozit.Oprit:
+        return _json(copii.refuse("depozit_off"))
 
+
+async def _write(cid: str, kid, pack: dict) -> tuple[int, dict]:
     def before():
         with db.connect(immediate=True) as con:
-            return copii.voie(con, web.clinic(con, cid), body.get("kid"), _now(), pack["gen"])
+            return copii.voie(con, web.clinic(con, cid), kid, _now(), pack["gen"])
 
     row, no = await run_in_threadpool(before)
     if no is not None:
-        return _json(no)
-    try:
-        got = await _ask(depozit.put, row["loc"], pack["drop"], pack["cards"], row["epoca"], row["cur"], copii.COPY_MAX)
-    except depozit.Oprit:
-        return _json(copii.refuse("depozit_off"))
+        return no
+    got = await _ask(depozit.put, row["loc"], pack["drop"], pack["cards"], copii.stiut(row), copii.COPY_MAX)
 
     def after() -> bool:
         with db.connect(immediate=True) as con:
@@ -98,14 +114,14 @@ async def copy_put(request: Request) -> Response:
 
     if not await run_in_threadpool(after):
         await _sweep()
-        return _json(copii.refuse("opt_off"))
-    return _json(copii.chitanta(pack, got))
+        return copii.refuse("opt_off")
+    return copii.chitanta(pack, got)
 
 
 async def _sweep() -> None:
     try:
         await _ask(copii.curata)
-    except depozit.Oprit:
+    except (depozit.Oprit, sqlite3.Error):
         pass                    # доберёт ежечасная задача
 
 
@@ -192,13 +208,13 @@ async def copy_get(request: Request) -> Response:
     def look():
         with db.connect() as con:
             phone, row, no = copii.telefon(con, secret, tel, _now())
-            return (copii.metki(phone), row["loc"], None) if no is None else (None, "", no)
+            return (copii.metki(phone), row, None) if no is None else (None, None, no)
 
-    marks, loc, no = await run_in_threadpool(look)
+    marks, row, no = await run_in_threadpool(look)
     if no is not None:
         return _json(no)
     try:
-        got = await _ask(depozit.get, loc, asked, marks, copii.REPLY_MAX)
+        got = await _ask(depozit.get, row["loc"], asked, marks, copii.stiut(row), copii.REPLY_MAX)
     except depozit.Oprit:
         return _json(copii.refuse("depozit_off"))
-    return _json(await run_in_threadpool(copii.raspuns, got))
+    return _json(await run_in_threadpool(copii.raspuns, got, row["stare"]))
