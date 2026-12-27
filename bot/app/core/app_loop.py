@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 from .. import db
 from .. import engine as eng
-from . import app_key
+from . import app_key, app_keys
 from . import app_wire as wire
 from . import license as lic
 from . import rsa_verify
@@ -131,10 +131,11 @@ async def _denied(outcome: str, body: dict) -> str:
     return code
 
 
-async def _born(state: str) -> app_key.ClinicKey | None:
-    """Новый ключ клиники; прежний, который на этом компьютере не прочесть, заменяется."""
+async def _born(state: str, anew: bool = False) -> app_key.ClinicKey | None:
+    """Новый ключ клиники; прежний, который на этом компьютере не прочесть, заменяется, а с `anew` — и годный."""
     try:
-        key = await asyncio.to_thread(app_key.create, over_lost=state != app_key.ABSENT)
+        key = await asyncio.to_thread(app_key.create, over_lost=state != app_key.ABSENT, anew=anew)
+        await asyncio.to_thread(app_keys.potriveste, key.kid)
     except (app_key.KeyProblem, OSError):
         return None
     log.warning("app: new clinic key, previous one: %s", wire.word(state))
@@ -167,10 +168,11 @@ async def take_over(actor: str, phones: bool = True) -> str:
         if t is None:
             return lic.READONLY_CODE
         try:
-            state, key = await asyncio.to_thread(app_key.read)
+            state, _ = await asyncio.to_thread(app_key.read)
         except OSError:
             return "app_key_fail"
-        key = key or await _born(state)
+        # всегда новая пара: с лежащей ожили бы прежние ключи копии и телефоны, которых за это время не отключали
+        key = await _born(state, anew=True)
         if key is None:
             return "app_key_fail"
         outcome = await _announce(t, key, take_over=True)
@@ -269,6 +271,12 @@ async def _pass() -> tuple[str, float]:
         state, key = await asyncio.to_thread(app_key.read)
     except OSError:
         return BUSY, TICK                   # файл занят: это не «ключа нет», новый рождать нельзя
+    if key is not None:
+        try:
+            # программа упала между сменой ключа клиники и ключей копии — досменить до первого запроса
+            await asyncio.to_thread(app_keys.potriveste, key.kid)
+        except (app_key.KeyProblem, OSError):
+            log.warning("app: copy keys not ready")
     if key is not None and (why := await _announce(t, key)) != wire.OK:
         return why, _far(why)
     for _ in range(ROUNDS):
