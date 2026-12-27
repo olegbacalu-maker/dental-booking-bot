@@ -360,6 +360,36 @@ async def _s_gen(w: World) -> None:
     w.check("одно выдуманное после запуска — всё равно что забора не было", (w.k.gen_server(2 ** 53 - 1), w.k.revoke("o_y", "", ["fise"])), ("gen_fals", 0))
 
 
+async def _s_clocks(w: World) -> None:
+    """Часы на год назад при потерянном файле и на год вперёд с поправкой: `gen`, поколения и номера не падают."""
+    await w.up()
+    now, year = 1_800_000_000, 31_536_000
+    w.key = w.ak.create()
+
+    def back(server: int | None) -> None:
+        w.file.unlink(missing_ok=True)
+        w.fresh()
+        w.clock((now - year) * 1000)
+        if server is not None:
+            w.check("файла нет — сравнивать нечего", w.k.gen_server(server), "")
+        w.k.creeaza(w.key.kid)
+    back(now)
+    w.check("часы на год назад, файл потерян, сервер помнит больше — новое выше серверного", (w.k.gen(), w.disk()["g0"]), (now + 1,) * 2)
+    w.check("и следующий забор его принимает", (w.k.gen_server(now), w.k.intors()), ("", False))
+    back(None)
+    w.check("файл родился раньше забора — забор это выдал", (w.k.gen(), w.k.gen_server(now)), (now - year, "stale_g"))
+    w.check("«Schimbă cheile» лечит", (w.k.cheile_noi(), w.disk()["g0"], w.k.gen_server(now)), (now + 1, now + 1, ""))
+
+    w.clock((now + year) * 1000)
+    ahead, n = w.k.cheile_noi(), w.k.urm_n()
+    w.check("часы на год вперёд — счёт ушёл с ними", (ahead, w.k.gen_server(ahead)), (now + year, ""))
+    w.clock((now + 100) * 1000)
+    w.check("часы поправили — смена продолжает счёт", (w.k.revoke("o_ana", "", ["fise"]), w.disk()["g"]["fise"], w.k.urm_n()),
+            (ahead + 1, ahead + 1, n + 1))
+    w.fresh()
+    w.check("и после перезапуска не падает", (w.k.gen_server(ahead + 1), w.k.gen(), w.k.urm_n() > n + 1), ("", ahead + 1, True))
+
+
 async def _s_move(w: World) -> None:
     """Перевод приёма А → Б → А — третий ключ клиники и новый корень; цикл сравнивает поколение до крючков."""
     await w.ready()
@@ -433,7 +463,7 @@ async def _s_orders(w: World) -> None:
 
 
 SCENES = {"rights": _s_rights, "file": _s_file, "number": _s_number, "cards": _s_cards, "revoke": _s_revoke, "gen": _s_gen,
-          "move": _s_move, "orders": _s_orders}
+          "clocks": _s_clocks, "move": _s_move, "orders": _s_orders}
 
 
 def _worker(name: str, d: str) -> None:
@@ -547,7 +577,8 @@ NAME = tc.NAME
 SUITES = [("Ключи копии: кому какой ключ", _scene("rights")), ("Ключи копии: файл — DPAPI, занят, испорчен", _scene("file")),
           ("Ключи копии: номер n — часы назад, файл из образа, обрыв", _scene("number")),
           ("Ключи копии: врач открывает только своё", _scene("cards")), ("Ключи копии: отключение и обрыв на каждом шаге", _scene("revoke")),
-          ("Ключи копии: поколение, откат файла, сервер врёт", _scene("gen")), ("Ключи копии: перевод приёма А — Б — А", _scene("move")),
+          ("Ключи копии: поколение, откат файла, сервер врёт", _scene("gen")), ("Ключи копии: часы на год назад и вперёд", _scene("clocks")),
+          ("Ключи копии: перевод приёма А — Б — А", _scene("move")),
           ("Ключи копии: стёртые поручения и возврат базы", _scene("orders")), ("Ключи копии: провод по образцам", suite_wire)]
 
 

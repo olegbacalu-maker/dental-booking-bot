@@ -120,6 +120,9 @@ const place = { ...who, store: "porunci", key: "ID1" }, body = { nota: "Паци
 out.row = row; out.rowBack = await k.openRow(a.d, place, row);
 out.rowElse = []; for (const x of [{ key: "ID2" }, { store: "vazut" }, { phone: "t_altul" }, { clinic: "c_alta" }]) out.rowElse.push(await code(() => k.openRow(a.d, { ...place, ...x }, row)));
 out.rowIv = (await k.sealRow(a.d, place, body)).iv !== row.iv;
+const rows = mea.randuri, there = { clinic: rows.clinic, phone: rows.phone };
+out.rows = []; for (const x of rows.bune) out.rows.push(await k.openRow(a.d, { ...there, store: x.store, key: x.key }, x.row));
+out.rowsBad = []; for (const x of rows.refuz) out.rowsBad.push(await code(() => k.openRow(a.d, x, x.row)));
 """)
     res.check("секрет PIN и число шагов", (got.get("p"), got.get("iter")), (PIN["p"], PIN["iter"]))
     res.check("доказательства PIN и пальца", got.get("dovada"), [PIN["dovada"], FINGER["dovada"]])
@@ -132,6 +135,10 @@ out.rowIv = (await k.sealRow(a.d, place, body)).iv !== row.iv;
     res.check("неверным прежним PIN не сменить", got.get("rewrapWrong"), "open")
     res.check("рождение: ключ пережил обёртку, на диск идут только обёртки", got.get("born"), [True, False, ["wd", "wsk"], False, True])
 
+    rows = MEA["randuri"]
+    res.check("записи образца открыты", got.get("rows"), [x["body"] for x in rows["bune"]])
+    for x, r in zip(rows["refuz"], got.get("rowsBad") or [None] * len(rows["refuz"]), strict=True):
+        res.check(f"{x['name']}: отказ", r, x["code"])
     row = got.get("row") or {"iv": "", "ct": ""}
 
     def opened(key: str) -> str:
