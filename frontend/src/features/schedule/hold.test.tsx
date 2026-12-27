@@ -82,7 +82,16 @@ describe('окно «Completează pacientul»', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it.each(['hold_taken', 'hold_gone'])('отказ %s: слова сервера в окне, набранное цело', async (code) => {
+  it('«было» — час и врач открытого окна, даже когда минуту в окне сменили', async () => {
+    const { onAdd } = show()
+    fill()
+    fireEvent.click([...document.querySelectorAll<HTMLButtonElement>('dialog form button[type="button"]')].find((b) => b.textContent === ':10')!)
+    await act(async () => { fireEvent.click(go()) })
+    expect(onAdd.mock.calls[0]?.[0]).toMatchObject({ time: '11:10', hold: 40,
+      was: { date: '2026-12-08', time: '11:15', doctor: 'd2', status: 'confirmed' } })
+  })
+
+  it.each(['hold_taken', 'hold_gone', 'appt_moved'])('отказ %s: слова сервера в окне, набранное цело', async (code) => {
     show(vi.fn(async (_b: unknown, f: Fail) => { f(`cuvinte ${code}`, code); return false }))
     fill()
     await act(async () => { fireEvent.click(go()) })
@@ -146,6 +155,7 @@ it('окно без брони — прежнее: вкладки на мест�
   await act(async () => { fireEvent.click(go()) })
   expect(onAdd).toHaveBeenCalledTimes(1)
   expect(onAdd.mock.calls[0]?.[0]).not.toHaveProperty('hold')
+  expect(onAdd.mock.calls[0]?.[0]).not.toHaveProperty('was')
   expect(onAdd.mock.calls[0]?.[0]).not.toHaveProperty('duration')
 })
 

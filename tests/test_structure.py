@@ -642,7 +642,7 @@ def _hold_bell_bad(by_path: dict) -> list[str]:
 
 
 def _hold_fill_bad(by_path: dict) -> list[str]:
-    """UPDATE вписывания несёт условие живой брони, а проверки занятости исключают саму бронь."""
+    """UPDATE вписывания несёт условие живой брони, проверки занятости исключают саму бронь, «было» сверяют под замком."""
     bad = []
     slots = by_path.get(_HOLD_DB[0])
     live = next((n.value.value for n in (slots.body if slots else []) if isinstance(n, ast.Assign)
@@ -663,6 +663,12 @@ def _hold_fill_bad(by_path: dict) -> list[str]:
         if not calls or any(not any(k.arg == "exclude_id" and ast.unparse(k.value) == "hold" for k in n.keywords)
                             for n in calls):
             bad.append(f"{rel}:{name} зовёт {callee} без exclude_id=hold — бронь мешает своему же пациенту")
+    said = {(rel, fn.name): [ast.unparse(n) for n in _walk(fn) if isinstance(n, ast.Call)]
+            for rel in _HOLD_DB for fn in (by_path[rel].body if rel in by_path else []) if isinstance(fn, ast.AsyncFunctionDef)}
+    if "db.appt_changed(r, was)" not in said.get((_HOLD_DB[0], "_hold_refusal"), []):
+        bad.append("_hold_refusal не сверяет «было» — перенос брони с другого компьютера пропадёт молча")
+    bad += [f"{rel}:{name} зовёт _hold_refusal без «было»" for rel, name in ((_HOLD_DB[0], "_book_locked"), (_HOLD_DB[1], "create_appointment"))
+            if "_hold_refusal(hold, was)" not in said.get((rel, name), [])]
     return bad
 
 
