@@ -6,7 +6,7 @@
 	# а Referer несёт адрес страницы. Адреса — те же, что в app/logmask.py, и короткий v.dentpilot.md/<код>
 	log default {
 		format filter {
-			request>uri regexp "^(/r/|/c/|/app/cerere/|/app/api/cerere/|/v1/smsmd/dlr/)[^/?]+|^(/)[A-Za-z0-9]{6}([?]|$)" "${1}${2}<cod>${3}"
+			request>uri regexp "^(/r/|/c/|/app/cerere/|/app/api/cerere/|/app/api/link/|/v1/app/link/|/v1/smsmd/dlr/)[^/?]+|^(/)[A-Za-z0-9]{6}([?]|$)" "${1}${2}<cod>${3}"
 			request>headers>Referer delete
 		}
 	}
