@@ -320,7 +320,7 @@ async def _s_gen(w: World) -> None:
     image, tag, gen = w.file.read_bytes(), w.k.metka("fise"), w.k.gen()
     w.check("первое поколение — от часов", (w.disk()["g0"], gen), (1_800_000_000, 1_800_000_000))
     w.check("до первого забора смена только записана",
-            (w.k.revoke("o_ana", PHONE, ["fise"]), w.k.gen(), w.k.metka("fise"), w.k.oprit("o_ana", PHONE), w.k.nedus()[0]["scris"]),
+            (w.k.revoke("o_ana", PHONE, ["fise"]), w.k.gen(), w.k.metka("fise"), w.k.oprit("o_ana", PHONE), w.k.nedus()[0].get("scris")),
             (0, gen, tag, True, True))
     w.fresh()
     w.check("пережила перезапуск", (w.k.gen(), w.k.oprit("", PHONE), len(w.k.nedus())), (gen, True, 1))
@@ -334,10 +334,10 @@ async def _s_gen(w: World) -> None:
     w.file.write_bytes(image)
     w.fresh()
     w.check("файл откатили — сервер это выдал", (w.k.gen_server(now), w.k.intors()), ("stale_g", True))
+    seals = (lambda: w.k.seal_card("fise", "clinica", "", {}), lambda: w.k.seal_chei("o", "t_nou", PK, ["fise"]))
+    w.check("ключами откаченного файла не запечатывают", ([w.refused(f) for f in seals], w.k.nedus()), (["stale_g"] * 2, []))
     w.check("частичная смена отказана, номер отключённого записан",
             (w.k.revoke("o_ion", "t_ion", ["cont"]), w.k.gen(), w.k.metka("fise"), w.k.oprit("", "t_ion")), (0, gen, tag, True))
-    w.check("ключами откаченного файла не запечатывают",
-            [w.refused(f) for f in (lambda: w.k.seal_card("fise", "clinica", "", {}), lambda: w.k.seal_chei("o", "t_nou", PK, ["fise"]))], ["stale_g"] * 2)
     w.check("следующий забор — то же слово", w.k.gen_server(now), "stale_g")
     tags = {n: w.k.metka(n) for n in w.k.nume_chei()}
     new = w.k.cheile_noi()
@@ -362,7 +362,6 @@ async def _s_gen(w: World) -> None:
     w.ok("и `gen` из-за него не прыгает", before < w.k.revoke("o_z", "", ["fise"]) <= 1_800_003_100)
     w.fresh()
     w.check("одно выдуманное после запуска — всё равно что забора не было", (w.k.gen_server(2 ** 53 - 1), w.k.revoke("o_y", "", ["fise"])), ("gen_fals", 0))
-    seals = (lambda: w.k.seal_card("fise", "clinica", "", {}), lambda: w.k.seal_chei("o", "t_nou", PK, ["fise"]))
     w.check("сервер не даёт сменить ключи уволенного — ими и не запечатывают", [w.refused(f) for f in seals], ["stale_g"] * 2)
     w.k.cheile_noi()
     w.check("«Schimbă cheile» работает и при таком сервере", [w.refused(f) for f in seals], ["принято"] * 2)
@@ -444,9 +443,12 @@ async def _s_move(w: World) -> None:
     w.stand.key = {**w.stand.key, "kid": "k_bbbbbbbbbbbb", "dev": "alt-pc"}
     w.ak.save, before = busy, w.disk()
     try:
-        w.check("файл копии занят — приём всё равно переведён", (await w.loop.take_over("Dir"), w.disk() == before), ("app_here", True))
+        moved = await w.loop.take_over("Dir")
+    except OSError:
+        moved = "OSError"
     finally:
         w.ak.save = save
+    w.check("файл копии занят — приём всё равно переведён", (moved, w.disk() == before), ("app_here", True))
     await w.loop.tick()
     w.check("освободился — первый же проход сменил корень, записанное отключение доведено",
             (w.disk()["kid"], w.disk()["r"] != before["r"], [x for x in w.k.nedus() if "scris" in x]), (w.stand.key["kid"], True, []))
