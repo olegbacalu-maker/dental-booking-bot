@@ -46,6 +46,7 @@ def card_body(d: pathlib.Path, clinic: str, card: dict, imya: str, vid: str, pre
 
 class CopyStand(tap.PhoneStand):
     """Двойник хранилища: `put_mode` — ok | lost (записал, не ответил) | down | код отказа; `take_n` — столько ещё принять, дальше ничего."""
+    # как настоящее: стирает раньше, чем кладёт, а повтор с тем же отпечатком принимает, но не записывает
 
     def __init__(self):
         super().__init__()
@@ -56,12 +57,13 @@ class CopyStand(tap.PhoneStand):
         self.puts: list[dict] = []
         self.states: list[tuple] = []
         self.open: set[str] = set()             # ключи клиники, чья копия начата словом «prima»
-        self.gen = 0
+        self.gen, self.page, self.lists = 0, 1500, 0
+        self.stare, self.epoca, self.cur = "", "e1", 0
         stand, base_h = self, self.srv.RequestHandlerClass
 
         class H(base_h):
             def do_POST(self):
-                deep = {"/v1/app/copy/put": stand.copy_put, "/v1/app/copy/stare": stand.copy_stare}.get(self.path)
+                deep = {"/v1/app/copy/put": stand.copy_put, "/v1/app/copy/stare": stand.copy_stare, "/v1/app/copy/list": stand.copy_list}.get(self.path)
                 if deep is None:
                     super().do_POST()
                     return
@@ -79,25 +81,43 @@ class CopyStand(tap.PhoneStand):
         if self.put_mode not in ("ok", "lost"):
             return self._no(403, self.put_mode)
         self.gen = b["gen"]
-        ids = [c["id"] for c in b["cards"]] + b["del"]
+        ids = list(dict.fromkeys([c["id"] for c in b["cards"]] + b["del"]))
         taken = [i for i in ids if i not in self.refuz][:self.take_n]
         self.take_n = None if self.take_n is None else self.take_n - len(taken)
-        for c in b["cards"]:
-            if c["id"] in taken:
-                self.lay[c["id"]], self.at[c["id"]] = c, time.time()
         for i in b["del"]:
             if i in taken:
-                self.lay.pop(i, None)
+                self.cur += self.lay.pop(i, None) is not None
+                self.pulses.pop(i, None)
+        for c in b["cards"]:
+            old = self.lay.get(c["id"])
+            if c["id"] in taken and (old is None or (old["fp"], old["g"]) != (c["fp"], c["g"])):
+                self.lay[c["id"]], self.at[c["id"]] = c, time.time()
+                self.cur += 1
         for c in b["puls"]:
             self.pulses[c["id"]] = c
         if self.put_mode == "lost":
             return 503, None
-        return 200, {"ok": True, "done": taken + [c["id"] for c in b["puls"]], "cur": len(self.puts), "epoca": "e1",
+        return 200, {"ok": True, "done": taken + [c["id"] for c in b["puls"]], "cur": self.cur, "epoca": self.epoca,
                      "refuz": [{"id": i, "code": "size"} for i in ids if i in self.refuz]}
+
+    def copy_list(self, b: dict):
+        if b["kid"] not in self.open:
+            return self._no(403, "opt_off")
+        self.lists += 1
+        rows = sorted([c["id"], c["fp"], c["g"]] for c in (*self.lay.values(), *self.pulses.values()) if c["id"] > b["dupa"])
+        return 200, {"ok": True, "rand": rows[:self.page], "urm": rows[self.page - 1][0] if len(rows) > self.page else ""}
+
+    def lose(self, epoca: str) -> None:
+        """Файл копии пропал, и хранилище завело новый, пустой."""
+        self.lay.clear()
+        self.pulses.clear()
+        self.epoca, self.cur, self.stare = epoca, 0, "ramane"
 
     def op_take(self, b: dict, dev: str):
         st, body = super().op_take(b, dev)
-        return st, {**body, "copie": {"on": True, "stare": "la_zi", "acord": True, "gen": self.gen}} if st == 200 else body
+        live = b.get("kid") in self.open
+        return st, {**body, "copie": {"on": True, "stare": self.stare if live else "oprita", "acord": True, "gen": self.gen,
+                                      "cur": self.cur if live else 0, "epoca": self.epoca if live else ""}} if st == 200 else body
 
     def copy_stare(self, b: dict):
         if self.stare_mode == "down":
@@ -105,6 +125,7 @@ class CopyStand(tap.PhoneStand):
         if self.stare_mode != "ok":
             return self._no(403, self.stare_mode)
         self.states.append((b["stare"], b["n"], b["total"]))
+        self.stare = b["stare"]
         if b["stare"] == "prima":
             self.open.add(b["kid"])
         if b["stare"] == "se_sterge":
@@ -143,13 +164,15 @@ class World(tc.World):
         self.check("включилась", await self.copy.porneste("Dir Popa"), "copie_pornita")
         await self.drain()
 
-    async def drain(self) -> None:
-        """Проходы до тишины, но не больше двадцати."""
-        for _ in range(20):
+    async def drain(self, most: int = 60) -> None:
+        """Проходы до тишины: очередь пуста и сверка кончилась."""
+        for _ in range(most):
             await self.loop.tick()
-            if not self.copy._run["go"]:
+            while self.copy._walk and not self.copy._steps.done():
+                await asyncio.sleep(0.01)
+            if not self.copy._run["go"] and not self.copy._aud["st"]:
                 return
-        raise AssertionError("копия не догнала за двадцать проходов")
+        raise AssertionError(f"копия не догнала за {most} проходов")
 
     async def triggers(self) -> list[str]:
         return [r["name"] for r in await self.db._fetch("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'copy_%'")]
@@ -165,6 +188,16 @@ class World(tc.World):
             raise AssertionError(f"визит не записан: {got!r}")
         return got
 
+    async def patient(self, name: str, days: int = 1) -> int:
+        """Новая фиша с визитом в первый свободный час этого дня; отдаёт номер фиши."""
+        for hour in range(6, 23):
+            try:
+                aid = await self.appt(name, days, hour)
+            except AssertionError:
+                continue
+            return await self.db._fetchval("SELECT patient_id FROM appointments WHERE id = ?", aid)
+        raise AssertionError("в дне не осталось свободного часа")
+
     def day(self, days: int) -> str:
         return (self.cards.today() + timedelta(days=days)).isoformat()
 
@@ -174,6 +207,54 @@ class World(tc.World):
     def body(self, imya: str, vid: str, predmet: str = "") -> dict | None:
         where = self.stand.pulses if vid == "puls" else self.stand.lay
         return next((b for c in where.values() if (b := card_body(self.d, self.clinic, c, imya, vid, predmet)) is not None), None)
+
+    def fise(self) -> dict[str, dict]:
+        """Фиши на сервере по имени пациента."""
+        got = [self.body("fise", "fisa", str(p)) for p in range(1, 60)]
+        return {b["n"]: b for b in got if b}
+
+    def cauta(self) -> list[list] | None:
+        """Указатель, как его собирает телефон; None — головы нет или она называет часть, которой на сервере нет."""
+        head, rows = self.body("fise", "idx"), {}
+        if head is None:
+            return None
+        for part in [*(f"{head['baza']}|{i}" for i in range(head["n"])), *(f"{head['baza']}|+{j}" for j in range(head["urm"]))]:
+            if (b := self.body("fise", "idx", part)) is None:
+                return None
+            rows |= {r[0]: r for r in b["rand"]}
+        return [rows[k] for k in sorted(rows)]
+
+    def card(self, imya: str, vid: str, predmet: str = "") -> dict | None:
+        """Открытая карточка по её номеру: быстрее, чем примерять ключ ко всем."""
+        i = self.keys.id_of(imya, vid, predmet)
+        c = (self.stand.pulses if vid == "puls" else self.stand.lay).get(i)
+        return c and card_body(self.d, self.clinic, c, imya, vid, predmet)
+
+    async def diverg(self) -> list[str]:
+        """Чем сервер расходится с картотекой, и что телефон счёл бы потерянным. Пусто — сошлось."""
+        from app.core.app_cards_fisa import HEAD, index
+        want, out = {}, []
+        with self.db.reader() as con:
+            for it in self.cards.plan(con, "*", "") - {HEAD}:
+                if body := self.cards.build(con, it):
+                    want[self.keys.id_of(*it)] = "|".join(it), self.keys.fp_of(it[1], body)
+        have = {i: c["fp"] for i, c in self.stand.lay.items()}
+        parts = {self.keys.id_of(*HEAD[:2], p) for p in index.predmete()}
+        out += [f"нет {n}" if i not in have else f"старая {n}" for i, (n, fp) in want.items() if have.get(i) != fp]
+        out += [f"лишняя {i}" for i in have.keys() - want.keys() - parts]
+        rows = await self.db._fetch("SELECT id, name, phone FROM patients WHERE session_key NOT LIKE 'anon:%' ORDER BY id")
+        if [[r["id"], r["name"], r["phone"] or None] for r in rows] != [[r[0], r[2], r[3]] for r in self.cauta() or []]:
+            out.append("указатель")
+        named = set()
+        for k in self.keys.nume_chei():
+            puls = self.card(k, "puls") or {"r": [], "gata": None}
+            for name, n in puls["r"]:
+                c = self.card(k, *name.split("|", 1))
+                named.add(self.keys.id_of(k, *name.split("|", 1)))
+                if c is None or c["h"]["n"] < n:
+                    out.append(f"оглавление {k} {name}")
+        out += [f"не названа {n}" for i, (n, _fp) in want.items() if n.split("|")[1] in ("clinica", "zi", "bani") and i not in named]
+        return sorted(out)
 
     def names(self, days: int, dk: str = "d2") -> list[str]:
         return [v["p"]["n"] for v in (self.zi(days, dk) or {"viz": []})["viz"]]
@@ -205,10 +286,10 @@ async def _s_flow(w: World) -> None:
     w.check("триггеры: по три на таблицу и предел", sorted(await w.triggers()),
             sorted([f"copy_{t}_{op}" for t in TABLES for op in ("ins", "upd", "del")] + ["copy_dirty_cap"]))
     await w.drain()
-    w.check("сперва «prima», в конце «la_zi»", (w.stand.states[0][0], w.stand.states[-1]), ("prima", ("la_zi", 2, 2)))
+    w.check("сперва «prima», в конце «la_zi»", (w.stand.states[0][0], w.stand.states[-1]), ("prima", ("la_zi", 5, 5)))
     w.check("пометок не осталось", await w.dirty(), [])
     st = w.copy.status()
-    w.check("экрану", (st["on"], st["stare"], st["n"], st["total"], st["at"] is not None), (True, "la_zi", 2, 2, True))
+    w.check("экрану", (st["on"], st["stare"], st["n"], st["total"], st["at"] is not None), (True, "la_zi", 5, 5, True))
 
     zi = w.zi(1)
     v = zi["viz"][0]
@@ -232,7 +313,7 @@ async def _s_flow(w: World) -> None:
 
     p2, pf = w.body("zi:d2", "puls"), w.body("fise", "puls")
     w.check("оглавление врача", (p2["gata"], [r[0] for r in p2["r"]]), (True, [f"zi|{w.day(1)}"]))
-    w.check("оглавление клиники", [r[0] for r in pf["r"]], ["clinica|"])
+    w.check("оглавление клиники: фиш первой отправки в нём нет", [r[0] for r in pf["r"]], ["clinica|", "idx|"])
     w.check("номер в оглавлении не больше номера карточки", 0 < p2["r"][0][1] <= zi["h"]["n"], True)
     w.check("у врача без визитов оглавление пустое", w.body("zi:d3", "puls")["r"], [])
     w.check("оглавления — отдельной последней посылкой", [(len(p["cards"]), bool(p["puls"])) for p in w.stand.puts][-1], (0, True))
@@ -353,7 +434,7 @@ async def _s_broken(w: World) -> None:
         await w.drain()
         s = w.copy.status()
         w.check("второй день ушёл, первый — нет", (w.zi(1), w.names(2)), (None, ["Proba Doi"]))
-        w.check("готова, несобранное названо", (s["stare"], s["n"], s["total"], s["nu_s_au_strans"]), ("la_zi", 2, 3, [f"zi|{bad}"]))
+        w.check("готова, несобранное названо", (s["stare"], s["n"], s["total"], s["nu_s_au_strans"]), ("la_zi", 6, 7, [f"zi|{bad}"]))
         w.check("пометка стоит", await w.dirty(), [("*", "")])
         w.check("оглавление её не называет", [r[0] for r in w.body("zi:d2", "puls")["r"]], [f"zi|{w.day(2)}"])
         said = [x for x in w.log.said if x.startswith("copy")]
@@ -410,7 +491,7 @@ async def _s_broken(w: World) -> None:
     calls.clear()
     try:
         await w.db._execute("DELETE FROM appointments WHERE starts_at LIKE ?", w.day(3) + "%")
-        w.copy._sent.clear()            # как после перезапуска: что лежит на сервере, программа не помнит
+        w.copy._forget()                # как после перезапуска: что лежит на сервере, программа не помнит
         await w.drain()
         await w.drain()
         w.check("профиль сменился во время разбора — опустевший день стёрт", (calls, w.zi(3), await w.dirty()), (["a"], None, []))
@@ -460,7 +541,7 @@ async def _s_switch(w: World) -> None:
     w.stand.stare_mode = "ok"
     await w.copy.porneste("Dir Popa")
     await w.drain()
-    w.check("якорь: копия на сервере", len(w.stand.lay), 2)
+    w.check("якорь: копия на сервере", len(w.stand.lay), 5)
     w.check("задача, которая замечает правку, запущена", w.copy._task is not None and not w.copy._task.done(), True)
     w.check("второе нажатие — то же слово, без новой отправки", (await w.copy.porneste("Dir Popa"), w.copy.status()["stare"]),
             ("copie_pornita", "la_zi"))
@@ -469,7 +550,7 @@ async def _s_switch(w: World) -> None:
     w.check("выключена без связи", await w.copy.opreste("Dir Popa"), "copie_se_sterge")
     w.check("триггеров и пометок нет сразу", (await w.triggers(), await w.dirty(), w.copy._task), ([], [], None))
     await w.loop.tick()
-    w.check("сервер ещё не знает", (len(w.stand.lay), w.copy.status()["stare"]), (2, "se_sterge"))
+    w.check("сервер ещё не знает", (len(w.stand.lay), w.copy.status()["stare"]), (5, "se_sterge"))
     await w.down()
     w.stand.stare_mode = "ok"
     await w.up()
@@ -492,14 +573,15 @@ async def _s_switch(w: World) -> None:
     n = len(w.stand.puts)
     await w.loop.tick()
     w.check("и до срока не стучится", len(w.stand.puts), n)
-    w.stand.put_mode = "opt_off"
+    w.stand.put_mode = w.stand.stare_mode = "opt_off"
     w.copy._run["until"] = 0.0
+    await w.loop.tick()
     await w.loop.tick()
     w.check("опции нет — выключена", (await w.triggers(), await w.dirty(), w.keys.pornita(), w.copy.status()["stare"]), ([], [], False, "oprita"))
     said = [r["text"] for r in await w.db._fetch("SELECT text FROM activity WHERE kind = 'app' AND text LIKE 'Copia pe server%' ORDER BY id")]
     w.check("летопись", said, ["Copia pe server a fost pornită", "Copia pe server a fost oprită"] * 2)
 
-    w.stand.put_mode = "ok"
+    w.stand.put_mode = w.stand.stare_mode = "ok"
     await w.copy.porneste("Dir Popa")
     await w.drain()
     w.check("якорь: копия снова на сервере", (w.names(1), w.names(2)), (["Proba Unu"], ["Proba Doi"]))
@@ -515,13 +597,13 @@ async def _s_switch(w: World) -> None:
     w.stand.stare_mode = "ok"
     w.check("включена снова", await w.copy.porneste("Dir Popa"), "copie_pornita")
     await w.drain()
-    w.check("стёртое, пока копия была выключена, на сервере не осталось", (w.names(1), w.zi(2), len(w.stand.lay)), (["Proba Unu"], None, 3))
+    w.check("стёртое, пока копия была выключена, на сервере не осталось", (w.names(1), w.zi(2), len(w.stand.lay)), (["Proba Unu"], None, 8))
 
     await w.down()
     (w.d / "app-copy.json").unlink()
     await w.up()
     await w.loop.tick()
-    w.check("файл ключей пропал — само ничего не стирается", (w.copy.status()["stare"], len(w.stand.lay)), ("oprita", 3))
+    w.check("файл ключей пропал — само ничего не стирается", (w.copy.status()["stare"], len(w.stand.lay)), ("oprita", 8))
     await w.copy.opreste("Dir Popa")
     await w.loop.tick()
     w.check("а нажали «выключить» — сервер стёр", (w.copy.status()["stare"], w.stand.lay), ("oprita", {}))
@@ -534,7 +616,7 @@ async def _s_switch(w: World) -> None:
     await w.up()
     await w.copy.porneste("Dir Popa")
     await w.drain()
-    w.check("файл ключей пропал, включили снова — прежних карточек нет", (len(ids), len(w.stand.lay), ids & set(w.stand.lay)), (3, 3, set()))
+    w.check("файл ключей пропал, включили снова — прежних карточек нет", (len(ids), len(w.stand.lay), ids & set(w.stand.lay)), (8, 8, set()))
 
 
 async def _s_damaged(w: World) -> None:
@@ -731,7 +813,7 @@ async def _s_keys(w: World) -> None:
     ids, image, file = set(w.stand.lay), (w.d / "app-copy.json").read_bytes(), w.d / "app-copy.json"
     w.keys.revoke("", "t_1", w.keys.nume_chei())
     await w.drain()
-    w.check("у всех карточек новый номер", (len(set(w.stand.lay) - ids), w.names(1)), (3, ["Proba Unu"]))
+    w.check("у всех карточек новый номер, прежние стёрты", (len(set(w.stand.lay) - ids), len(ids & set(w.stand.lay)), w.names(1)), (7, 0, ["Proba Unu"]))
     w.check("`gen` назван", w.stand.puts[-1]["gen"], w.keys.gen())
 
     w.stand.gen += 100
@@ -752,7 +834,7 @@ async def _s_keys(w: World) -> None:
     ids = set(w.stand.lay)
     w.keys.cheile_noi()
     await w.drain()
-    w.check("ключи сменили — копия пошла", (w.copy.status()["stare"], len(set(w.stand.lay) - ids), w.names(1)), ("la_zi", 3, ["Proba Unu"]))
+    w.check("ключи сменили — копия пошла", (w.copy.status()["stare"], len(set(w.stand.lay) - ids), w.names(1)), ("la_zi", 7, ["Proba Unu"]))
 
     n = len(w.stand.states)
     w.check("перевод, когда приём уже здесь", await w.loop.take_over("Dir Popa"), "app_here")
@@ -765,7 +847,7 @@ async def _s_keys(w: World) -> None:
     await w.drain()
     w.check("новому ключу копию начали заново, она не выключилась", (w.stand.states[n][0], w.stand.states[-1][0], w.keys.pornita()),
             ("prima", "la_zi", True))
-    w.check("карточки уехали под новыми ключами", (len(set(w.stand.lay) - ids), w.names(1)), (3, ["Proba Unu"]))
+    w.check("карточки уехали под новыми ключами", (len(set(w.stand.lay) - ids), w.names(1)), (7, ["Proba Unu"]))
 
     # часы второго компьютера спешат на сутки: корень, рождённый при переводе, отстаёт от сервера
     ahead = w.stand.gen = w.keys.gen() + 86400
@@ -776,12 +858,12 @@ async def _s_keys(w: World) -> None:
     w.check("корень родился ещё раз — на экране «готово», а не «файл откатили»", (w.copy.status()["stare"], w.keys.intors()), ("la_zi", False))
     w.check("переслано всё и под поколением новее серверного",
             (len(set(w.stand.lay) - ids), w.names(1), w.names(2), min(p["gen"] for p in w.stand.puts[n:]) > ahead),
-            (3, ["Proba Unu"], ["Proba Doi"], True))
-    w.check("копию начали один раз", [s for s, *_ in w.stand.states[m:]].count("prima"), 1)
+            (7, ["Proba Unu"], ["Proba Doi"], True))
+    w.check("копию начали один раз", w.stand.states[m:].count(("prima", 0, 0)), 1)
     n = len(w.stand.puts)
     await w.appt("Proba Trei", 3)
     await w.drain()
-    w.check("следующая правка едет одна", ([len(p["cards"]) for p in w.stand.puts[n:]], w.names(3)), ([1, 0], ["Proba Trei"]))
+    w.check("следующая правка едет одна: день, фиша, дописка, голова", ([len(p["cards"]) for p in w.stand.puts[n:]], w.names(3)), ([3, 1, 0], ["Proba Trei"]))
 
 
 SCENES = {"off": _s_off, "flow": _s_flow, "day": _s_day, "receipt": _s_receipt, "broken": _s_broken, "switch": _s_switch,
@@ -793,7 +875,7 @@ def _env(base: pathlib.Path) -> dict:
             "ADMIN_KEY": "", "DENTART_NO_RESTART": "1", "DENTART_UPDATE_CHECK": "off", **ts.KEY_ENV}
 
 
-def _worker(name: str, d: str) -> None:
+def _worker(name: str, d: str, scenes: dict | None = None) -> None:
     base = pathlib.Path(d)
     if name != "enable":
         ts._clinic_weekdays(base)
@@ -806,7 +888,7 @@ def _worker(name: str, d: str) -> None:
 
     async def go() -> None:
         try:
-            await SCENES[name](w)
+            await (scenes or SCENES)[name](w)
         finally:
             await w.down()
     try:
@@ -832,24 +914,24 @@ async def _enable() -> None:
     await db.close()
 
 
-def _run(name: str, d: pathlib.Path) -> tuple[list, subprocess.CompletedProcess]:
-    p = subprocess.run([str(PYTHON), str(pathlib.Path(__file__).resolve()), "worker", name, str(d)], capture_output=True,
-                       text=True, encoding="utf-8", errors="replace", timeout=180, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+def _run(name: str, d: pathlib.Path, file: str = __file__) -> tuple[list, subprocess.CompletedProcess]:
+    p = subprocess.run([str(PYTHON), str(pathlib.Path(file).resolve()), "worker", name, str(d)], capture_output=True,
+                       text=True, encoding="utf-8", errors="replace", timeout=300, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
     line = next((x for x in p.stdout.splitlines() if x.startswith("RESULT ")), "RESULT []")
     return json.loads(line[7:]), p
 
 
-def _scene(name: str):
+def _scene(name: str, scenes: dict | None = None, file: str = __file__):
     def suite(res: Result) -> None:
         d = pathlib.Path(tempfile.mkdtemp(prefix="dp_copie_"))
         try:
-            out, p = _run(name, d)
+            out, p = _run(name, d, file)
             for label, ok, detail in out:
                 res.ok(label, ok, detail)
             res.ok(f"сцена дошла до конца ({len(out)})", p.returncode == 0 and bool(out), p.stderr[-2500:])
         finally:
             _rmtree_settled(d)
-    suite.__doc__ = SCENES[name].__doc__
+    suite.__doc__ = (scenes or SCENES)[name].__doc__
     return suite
 
 

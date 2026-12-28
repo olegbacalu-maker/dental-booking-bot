@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from .conn import _execute, _fetch, _fetchval, _iso, _utcnow_iso
+from .conn import _execute, _fetch, _iso, _utcnow_iso
 from .events import _actor_now, log_event
 
 
@@ -66,16 +66,16 @@ async def delete_payment(pay_id: int, pid: int) -> bool:
     return True
 
 
+# тот же текст на своём соединении исполняет карточка телефона: второй запрос разошёлся бы с фишей молча
+FINANCE_SQL = ("SELECT (SELECT COALESCE(SUM(price_mdl), 0) FROM plan_items WHERE patient_id = ?1 AND status = 'finalizat') AS charged, "
+               "(SELECT COALESCE(SUM(amount_mdl), 0) FROM payments WHERE patient_id = ?1) AS paid")
+
+
 async def patient_finance(pid: int) -> dict:
     """Начислено (завершённые позиции плана с ценой) и оплачено. Долг считает
     вызывающий: charged − paid; минус = аванс."""
-    charged = await _fetchval(
-        """SELECT COALESCE(SUM(price_mdl), 0) FROM plan_items
-           WHERE patient_id = ? AND status = 'finalizat'""", pid)
-    paid = await _fetchval(
-        "SELECT COALESCE(SUM(amount_mdl), 0) FROM payments WHERE patient_id = ?",
-        pid)
-    return {"charged": int(charged or 0), "paid": int(paid or 0)}
+    r = (await _fetch(FINANCE_SQL, pid))[0]
+    return {"charged": int(r["charged"] or 0), "paid": int(r["paid"] or 0)}
 
 
 async def payments_range(start: datetime, end: datetime) -> list:

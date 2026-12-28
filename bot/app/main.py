@@ -330,7 +330,8 @@ STOP_TASKS_S = 3.0
 
 @app.on_event("shutdown")
 async def shutdown() -> None:
-    """Остановка: сперва фоновые задачи старта, потом база — с открытым соединением aiosqlite процесс не выйдет."""
+    """Остановка: последняя отправка телефонам, фоновые задачи старта, потом база — с открытым соединением aiosqlite процесс не выйдет."""
+    await app_copy.inchide()
     mine = asyncio.current_task()
     bg = [t for t in asyncio.all_tasks() if t is not mine and t not in _BEFORE_START]
     for t in bg:

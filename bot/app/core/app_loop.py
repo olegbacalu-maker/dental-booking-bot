@@ -95,8 +95,8 @@ def target(late: bool = False) -> tuple[str, str, str] | None:
     return (base, t[1], s.claim.clinic_id) if base and rsa_verify.renew_url_ok(base) else None
 
 
-async def _net(fn, base: str, token: str, *args, **kw) -> tuple[str, dict]:
-    return await asyncio.to_thread(fn, base, token, *args, timeout=wire.TIMEOUT, agent=f"DentPilot/{eng.APP_VERSION}",
+async def _net(fn, base: str, token: str, *args, timeout: float = wire.TIMEOUT, **kw) -> tuple[str, dict]:
+    return await asyncio.to_thread(fn, base, token, *args, timeout=timeout, agent=f"DentPilot/{eng.APP_VERSION}",
                                    extra=lic.identity(), **kw)
 
 

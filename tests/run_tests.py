@@ -111,9 +111,12 @@ import test_patients_api  # noqa: E402
 import test_appt_pick  # noqa: E402
 import test_tray  # noqa: E402
 import test_hold  # noqa: E402
+import test_app_people  # noqa: E402
 import test_app_phones  # noqa: E402
 import test_app_rez  # noqa: E402
 import test_copie  # noqa: E402
+import test_copie_fisa  # noqa: E402
+import test_copie_trimite  # noqa: E402
 import test_cereri  # noqa: E402
 import test_cereri_ecran  # noqa: E402
 import test_next_visit  # noqa: E402
@@ -660,6 +663,20 @@ SUITES = [
     ("Telefoane: адреса — кто и откуда", test_app_phones.suite_routes),
     ("Telefoane: живая программа", test_app_phones.suite_live),
     ("Telefoane: шаг схемы 18", test_app_phones.suite_step),
+    ("Люди с телефоном: каждому — ровно его ключи, серверу — ничего о человеке", test_app_people.suite_share),
+    ("Люди с телефоном: пациенты его дней считаются из журнала", test_app_people.suite_count),
+    ("Люди с телефоном: роль сменили — связка без лишнего ключа", test_app_people.suite_role),
+    ("Люди с телефоном: «Oprește» и база из старой копии", test_app_people.suite_off),
+    ("Люди с телефоном: «Oprește» оборвалось на каждом шаге", test_app_people.suite_cut),
+    ("Люди с телефоном: stale_g — ждать", test_app_people.suite_wait),
+    ("Люди с телефоном: отключил сервер: причина и смена ключей", test_app_people.suite_server),
+    ("Люди с телефоном: «Oprește toate» с обрывом", test_app_people.suite_all),
+    ("Люди с телефоном: список не гасит подключаемый телефон", test_app_people.suite_window),
+    ("Люди с телефоном: файл ключей пропал или испорчен", test_app_people.suite_lost),
+    ("Люди с телефоном: модель экрана, выбор, предел дня, адрес QR", test_app_people.suite_screen),
+    ("Люди с телефоном: человек потерял право", test_app_people.suite_stop),
+    ("Люди с телефоном: шаг схемы людей", test_app_people.suite_step),
+    ("Люди с телефоном: живая программа без телефонов", test_app_people.suite_quiet),
     ("Copia: не включена — ни триггеров, ни запросов", test_copie.suite_off),
     ("Copia: карточки дня и клиники, содержимое и оглавление", test_copie.suite_flow),
     ("Copia: день опустел, перенос, отмена", test_copie.suite_day),
@@ -672,6 +689,19 @@ SUITES = [
     ("Copia: файл ключей испорчен", test_copie.suite_damaged),
     ("Copia: живая программа — за 5 секунд", test_copie.suite_live),
     ("Copia: живая программа на зашифрованной картотеке", test_copie.suite_live_crypt),
+    ("Copia: фиша, деньги, касса дня", test_copie_fisa.suite_fisa),
+    ("Copia: фиша больше предела", test_copie_fisa.suite_mare),
+    ("Copia: указатель и дописки", test_copie_fisa.suite_idx),
+    ("Copia: одна фиша не собирается", test_copie_fisa.suite_stricat),
+    ("Copia: убита посреди отправки 25 раз", test_copie_trimite.suite_rupt),
+    ("Copia: картотеку вернули из старой копии", test_copie_trimite.suite_copie_veche),
+    ("Copia: сервер потерял файл или откатился", test_copie_trimite.suite_server),
+    ("Copia: старые дни, поколения и корни", test_copie_trimite.suite_vechi),
+    ("Copia: сверка со списком сервера", test_copie_trimite.suite_verif),
+    ("Copia: последняя отправка при остановке", test_copie_trimite.suite_oprire),
+    ("Copia: оглавление не будит зря, пропажу видно без списка", test_copie_trimite.suite_puls),
+    ("Copia: сервер отвечает без конца", test_copie_trimite.suite_strain),
+    ("Copia: закрытие программы не ждёт сеть", test_restart.suite_oprire),
     ("Copia: шаг схемы 20", test_copie.suite_step),
     ("Copia: шаг схемы 20 на зашифрованной картотеке", test_copie.suite_step_crypt),
     ("Rezervări: бронь и отмена с телефона", test_app_rez.suite_place),

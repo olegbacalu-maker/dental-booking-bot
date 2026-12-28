@@ -128,7 +128,7 @@ from .docs import (
 )
 from .finance import (
     payments_day, PAY_METHODS, payments, add_payment, get_payment, delete_payment,
-    patient_finance, payments_range,
+    FINANCE_SQL, patient_finance, payments_range,
 )
 from .gcal import (
     GCAL_NEW, GCAL_MOVED, GCAL_SKIPPED, GCAL_UNPARSED, GCAL_ERASED, GCAL_STATES, _GCAL_COLS,
@@ -176,7 +176,7 @@ from .stock import (
 )
 from .copie import (
     COPIE_DDL, _COPY_DAY, COPY_MARKS, COPY_OPS, COPY_ALL, COPY_MAX, COPY_HERE, _COPY_HAS, copy_triggers, _copy_drops,
-    copy_unhook, copy_hook, copy_forget, copy_seq, copy_get, copy_set, copy_release, reader, copy_marks,
+    copy_unhook, copy_hook, copy_forget, copy_seq, copy_get, copy_set, copy_rows, copy_put, copy_release, reader, copy_marks,
 )
 from .schema import (
     SCHEMA_VERSION, OCLUZIE_DDL, RECALL_DDL, RECALL_IDX_DDL, SAN_DDL, SAN_PEOPLE_DDL, GCAL_DDL, LAB_DDL,
