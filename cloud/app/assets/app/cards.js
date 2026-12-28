@@ -179,7 +179,6 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
     const was = pulses.get(s.name);
     if (was && newer(was, { g, n: body.h.n })) return;
     pulses.set(s.name, { g, n: body.h.n, at: body.at, gata: body.gata === true, r: new Map(body.r || []) });
-    if (body.gata === true) ready.set(s.name, body.at);
   }
 
   async function takePortion(cards) {
@@ -196,9 +195,8 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
     }
     if (!put.length) return [];
     for (const [s, c, , body] of fresh) if (s.vid === "puls") notePulse(s, c.g, body);
-    const rows = fresh.some(([s]) => s.vid === "puls") ? [await sealed("gata", Object.fromEntries(ready))] : [];
     alive();
-    await db.save({ cards: put, rows });
+    await db.save({ cards: put });
     for (const [s, c, next, body] of fresh) {
       disk.set(c.id, { t: c.t, g: c.g, rev: c.rev });
       vers.set(c.id, next);
@@ -290,6 +288,12 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
     return first || { ok: true, data: {} };
   }
 
+  /** Час копии двигается, когда приехало всё, что пульс назвал: до того на экране ещё прежнее. */
+  async function settle() {
+    for (const [name, x] of pulses) if (x.gata) ready.set(name, x.at);
+    await db.put("rows", await sealed("gata", Object.fromEntries(ready)));
+  }
+
   /** Стереть то, что телефону держать незачем. */
   async function tidy() {
     const keep = new Set();
@@ -374,6 +378,7 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
     if (was.epoca !== c.epoca || c.cur < was.cur) for (const [id, x] of disk) disk.set(id, { ...x, rev: null });
     const got = await series(!files);
     if (!got.ok) return refused(got);
+    await settle();
     if (!files) await tidy();
     // `cur` — из первого ответа серии: что изменилось, пока её дочитывали, приедет в следующий раз
     const sync1 = { cur: files ? c.cur : got.data.cur ?? c.cur, puls: c.puls, epoca: c.epoca, stare: c.stare, chei: bundle.seq, day, kept: [...kept] };
@@ -429,6 +434,6 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
   }
 
   return { load, sync: () => inTurn(() => { alive(); return sync(); }), card: open, line, close, find: (q, n) => idx.find(q, n), patient: (id) => idx.get(id),
-    recent: () => opened.map(([id]) => idx.get(id)).filter(Boolean), size: () => idx.size(), clinic: () => clinic, names: () => Object.keys(keys),
+    recent: () => opened.map(([id]) => idx.get(id)).filter(Boolean), size: () => idx.size(), whole: () => !!loaded, clinic: () => clinic, names: () => Object.keys(keys),
     om: () => bundle?.body.om || "", nume: () => bundle?.body.nume || "", state: st, FIRST };
 }
