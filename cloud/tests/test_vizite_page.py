@@ -132,7 +132,10 @@ def suite_page(res: Result) -> None:
     res.check("кода нет: ни клиники, ни кнопок, ни скрипта визитов", (_press(_Tree(dead).root), "tel:" in dead, "vizite.js" in dead, [x for x in _loose(dead) if "?l=" not in x]),
               ([], False, False, []))
     res.ok("кода нет — слова прежней страницы", "Linkul nu mai este valabil" in dead and "Ссылка больше не действует" in dead)
-    res.check("слишком много попыток — так и сказано", ["Prea multe încercări" in vizite_page.dead("ro", x) for x in (False, True)], [False, True])
+    many = vizite_page.dead("ro", True)
+    res.check("предел попыток: «позже или позвоните», о самой ссылке — ни слова ни в одном языке",
+              ("Încercați din nou peste o oră sau sunați la clinică." in many, "Попробуйте через час или позвоните в клинику." in many,
+               re.findall(r"linkul|ссылк|valabil|expirat|istek|истёк", _text(_Tree(many).root), re.I), "Prea multe" in dead), (True, True, [], False))
     bare = _page(STATES["early"], crd=None)
     res.check("клиники нет в каталоге: визит и звонок есть, карточки и заявки нет",
               ("tel:+37300000012" in bare, "card cl" in bare, "/app/cerere/" in bare), (True, False, False))
@@ -225,6 +228,9 @@ out.booked = [await reqs([D.states.early], "booked"), await reqs([D.states.past]
 p = await open(mem([D.states.early], asked("booked")), {post: down}); await p.click("scoate"); out.named = [p.seen(p.$("cu")), p.seen(p.$("fara"))]; depth = 0;
 p = await open(mem([D.states.early]), {post: server({})}); out.forgot = [kept(p), vis(p).length, p.seen(p.$("vizite"))];
 p = await open(mem([D.states.early], {"dp-clinici": J([{c: "BBBBBB", n: ""}, {c: "AAAAAA", n: ""}])}), {post: down}); out.other = [vis(p).length, p.seen(p.$("vizite")), p.card()];
+p = await open(mem([{...D.states.moved, w: D.second.start}, D.second]), {post: server({[NR]: [D.second]})}); await p.click("scoate"); depth = 0;
+out.away = [kept(p), vis(p).length, vis(p)[0].show().includes("27.01"), /anulat|mutat/.test(p.$("viz").show())];
+p = await open(mem([D.states.moved]), {post: server({[NR]: []})}); out.away.push(vis(p).length, p.seen(p.$("nup")), /anulat|mutat/.test(p.$("vizite").show()));
 p = await open(mem([]), {post: down}); out.empty = [vis(p).length, p.seen(p.$("nup")), p.$("vizite").classList.contains("on")];
 out.junk = [];
 for (const bad of D.junk) { p = await open({"dp-clinici": J([{c: "AAAAAA", n: ""}]), "dp-vizite": bad}, {post: server({[NR]: [null, 5, {cod: "x"}, {...D.states.early, start: "ieri"}, {...D.states.early, cod: "../x"}]})}); out.junk.push([p.card(), vis(p).length]); }
@@ -293,6 +299,8 @@ def suite_script(res: Result) -> None:
     res.check("записанная заявка не повторяет будущий визит; прошёл или визитов нет — видна; живая видна всегда", out["booked"], [0, 1, 1, 1])
     res.check("«Scoate clinica»: спрятанная за визитом заявка тоже названа — она сотрётся", out["named"], [True, False])
     res.check("сервер номера не знает — телефон его забыл, раздела нет", out["forgot"], [[], 0, False])
+    res.check("визит ушёл на другой телефон: исчез молча — ни «отменён», ни «перенесён», остальные на месте, номер цел",
+              out["away"], [[["n", "AAAAAA", 1]], 1, True, False, 0, True, False])
     res.check("визиты — только показанной клиники", out["other"], [0, False, "BBBBBB"])
     res.check("визитов ещё нет — есть только «больше не хранить»", out["empty"], [0, True, False])
     res.check("мусор в памяти и в ответе страницу не ломает", out["junk"], [["AAAAAA", 0]] * len(junk))

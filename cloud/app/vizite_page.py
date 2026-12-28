@@ -50,6 +50,8 @@ T = {
     "net": ("Nu este internet.", "Нет интернета."),
     "sters": ("Nu am șters nimic, încercați din nou.", "Ничего не стёрто, попробуйте ещё раз."),
     "iar": ("Încercați din nou.", "Попробуйте ещё раз."),
+    "lim": ("Prea multe încercări", "Слишком много попыток"),
+    "lim_t": ("Încercați din nou peste o oră sau sunați la clinică.", "Попробуйте через час или позвоните в клинику."),
     "sms": ("Aveți un SMS de la clinică?", "Есть SMS от клиники?"),
     "sms_t": ("Scrieți cele 6 semne de la sfârșitul linkului", "Введите 6 знаков в конце ссылки"),
     "sms_b": ("Arată vizita", "Показать визит"),
@@ -265,8 +267,8 @@ def closed(view: dict, lang: str, *, crd: dict | None = None, now: datetime | No
 
 
 def dead(lang: str, limited: bool = False) -> str:
-    """Кода нет: ни клиники, ни часа, слова прежней страницы ответа; `limited` — слишком много попыток."""
-    sub = "lim_sub" if limited else "x_sub"
+    """Кода нет: ни клиники, ни часа, слова прежней страницы ответа; `limited` — предел адреса: сама ссылка может быть живой."""
     ro, ru = plink_page.W["ro"], plink_page.W["ru"]
-    return _html(lang, f"<h1>{both(esc(ro['x_h']), esc(ru['x_h']))}</h1><p class='card empty'>{both(esc(ro[sub]), esc(ru[sub]))}</p>",
+    head, sub = (T["lim"], T["lim_t"]) if limited else ((ro["x_h"], ru["x_h"]), (ro["x_sub"], ru["x_sub"]))
+    return _html(lang, f"<h1>{both(*map(esc, head))}</h1><p class='card empty'>{both(*map(esc, sub))}</p>",
                  script=False)
