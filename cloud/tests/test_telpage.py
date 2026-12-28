@@ -56,6 +56,8 @@ def suite_pages(res: Result) -> None:
     res.check("ни одной разметки из строк", [p for p, t in js.items() if re.search(r"innerHTML|outerHTML|insertAdjacent|document\.write|eval\(|new Function", t)], [])
     res.check("в адрес страницы и в историю пациент не попадает", {m for t in js.values() for m in re.findall(r"(?:push|replace)State\(([^;]*?)\);", t)},
               {'null, "", location.pathname', 'null, "", D.home', 'null, ""'})
+    res.check("в адресах запросов — только номер телефона и номер ключей", {m for t in js.values() for m in re.findall(r"\b(?:ask|api|request)\((?!\"[^\"]*\"[,)])([`\"][^,;]*)", t)},
+              {"`chei?tel=${encodeURIComponent(p.id)}&have=${seen}`)", '"copy/cur?tel=" + encodeURIComponent(p.id))', '"link/" + path', '"/app/api/" + path', '"porunci-" + p.id'})
     res.check("в журнал браузера — только имя ошибки", {m for t in js.values() for m in re.findall(r"console\.\w+\(([^;]*?)\);", t)}, {"e.name", 'e.name, e.code || ""'})
     res.check("открытое в память браузера не пишет никто, кроме store.js", [p for p, t in js.items() if re.search(r"localStorage|sessionStorage|indexedDB|caches\b|document\.cookie", t)], ["/app/store.js"])
 
@@ -366,7 +368,7 @@ await compared(); const shown = document.querySelector(".code").textContent.repl
 out["цифры — от своих ключей и чисел"] = [shown === await m.digits(mine), key.com === await m.promise(mine)];
 await press(W["L7/2"]); const wait = text().includes(W.L10); S.step = "done"; await tick(); const legat = text().includes(W.L11); await press(W["L3/2"]);
 out["подключён: ключ клиники закреплён, пара отдана в память, на диске пусто"] = [wait, legat, S.got.pk === PK, S.got.kid === KID, S.got.pair.pk === key.pk, lay()];
-await open({ pk: wire.keys.clinic2.pk }, "#ABCD1234"); out["подменённый ключ — отказ"] = [text().includes(W.L12), did()];
+await open({ pk: wire.keys.clinic2.pk }, "#ABCD1234"); for (let i = 0; i < 400 && !text().includes(W.L12); i++) await new Promise((r) => later(r, 5)); out["подменённый ключ — отказ"] = [text().includes(W.L12), did()];
 await open({}, "#ABCD1234"); await compared(); S.nc = wire.link.nt; await tick(); out["число программы сменилось — отказ"] = [text().includes(W.L12)];
 await open({ known: true }, "#ABCD1234"); await settled(); const hid = !document.getElementById("inapoi"); S.step = "gone"; await tick(); const back = !!document.getElementById("inapoi"); await open(); out["назад: во время попытки и у первой клиники нет, после — есть"] = [hid, back, !document.getElementById("inapoi")];
 await open({}, "#ABCD1234"); await settled(); S.step = "done"; await tick(); const early = [!!S.got, text().includes(W.L12)];
@@ -717,7 +719,7 @@ S["подключение, PIN, поиск"] = async () => {
   out["до PIN ключ телефона на диск не ложится"] = [phones().length, idb.text().includes("privat"), idb.text().includes("BEGIN")];
   await pin("111111"); await says(W.P5); await pin("654321"); await says(W.P5); await pin("402917"); await says(W.P3); await pin("402918"); await says(W.P4);
   out["слабый и несовпавший PIN до сервера не доходят"] = [sent("half/set").length, phones().length];
-  await pin("402917"); await pin("402917"); await working(); await run; await synced();
+  await pin("402917"); await pin("402917"); await working(); await run; await synced(); await until(() => "tel" in phones()[0], "строка телефона");
   const p = phones()[0], all = idb.text(), net = JSON.stringify(N.log);
   out["на диске: ни PIN, ни ключа, ни имён; закрытого ключа открытым нет"] = [["402917", "Ștefan", "Vera", "zi:ana", N.by.AAAA1111.keys.fise.k].filter((w) => all.includes(w)), Object.keys(p).sort().join(" ")];
   out["в сеть не ушли ни PIN, ни обёртки, ни соль"] = ["402917", p.wd.ct, p.wsk.ct, p.salt].filter((w) => net.includes(w));
@@ -847,6 +849,7 @@ S["поиск открыт раньше карточки клиники"] = asyn
   out["карточка клиники приехала — телефоны в открытом поиске по-местному"] = [was.includes("+373"), text().includes("+373")];
 };
 for (const [name, f] of Object.entries(S)) { try { await f(); } catch (e) { patience = 60; out["СЦЕНАРИЙ " + name] = [String(e.stack).slice(0, 1500)]; } }
+{ const { h } = await import("./tel-ui.mjs?cratima"), t = h("p", {}, "Nu s-a salvat, 10-12 ian.").textContent; out["дефис внутри слова строку не рвёт, между цифрами — рвёт"] = t.replace(/\u2060/g, "|"); }
 out["ни на одном экране нет false, undefined, null и пустых скобок"] = [...dirty];
 process.stdout.write(JSON.stringify(out)); process.exit(0);
 """
@@ -896,6 +899,7 @@ _APP_WANT = {
     "строка не записалась — телефон снят и у клиники": [1, 0, 0],
     "строка поиска ломается только после точки-разделителя": [['0600_00_002_·', 'n._1990_·', 'dosar_101']],
     "карточка клиники приехала — телефоны в открытом поиске по-местному": [True, False],
+    "дефис внутри слова строку не рвёт, между цифрами — рвёт": "Nu s-|a salvat, 10-12 ian.",
     "ни на одном экране нет false, undefined, null и пустых скобок": [],
 }
 
