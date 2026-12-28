@@ -847,9 +847,9 @@ S["поиск открыт раньше карточки клиники"] = asyn
   c.hide.clear(); c.pulse("fise"); let k = 0; await until(() => (k++ % 50 || (on.online || []).forEach((f) => f()), /0\d{3} \d\d \d{3}/.test(text())), "телефон по-местному");
   out["строка поиска ломается только после точки-разделителя"] = [...app().walk()].filter((e) => e.tag === "span" && e.textContent.includes("dosar")).map((e) => e.textContent.split(" ").map((x) => x.replace(/\u00a0/g, "_")));
   out["карточка клиники приехала — телефоны в открытом поиске по-местному"] = [was.includes("+373"), text().includes("+373")];
+  const { h } = await import("./tel-ui.mjs?cratima"), t = h("p", {}, "Nu s-a salvat, 10-12 ian.").textContent; out["дефис внутри слова строку не рвёт, между цифрами — рвёт"] = t.replace(/\u2060/g, "|");
 };
 for (const [name, f] of Object.entries(S)) { try { await f(); } catch (e) { patience = 60; out["СЦЕНАРИЙ " + name] = [String(e.stack).slice(0, 1500)]; } }
-{ const { h } = await import("./tel-ui.mjs?cratima"), t = h("p", {}, "Nu s-a salvat, 10-12 ian.").textContent; out["дефис внутри слова строку не рвёт, между цифрами — рвёт"] = t.replace(/\u2060/g, "|"); }
 out["ни на одном экране нет false, undefined, null и пустых скобок"] = [...dirty];
 process.stdout.write(JSON.stringify(out)); process.exit(0);
 """

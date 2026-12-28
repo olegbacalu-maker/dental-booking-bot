@@ -228,6 +228,7 @@ S["ответы"] = async () => {
 S["отказ сервера"] = async () => {
   const w = await lume(), a = await w.q.pune(nou()), b = await w.q.pune(nou("11:00")); w.n.code = (path, body) => (body.id === a.id ? "too_big" : ""); await w.q.bate(); out["поручение не взяли никогда — сказано, следующее ушло"] = [w.st(a.id), w.st(b.id)];
   const c = await w.q.pune(nou("12:00")); w.n.code = "opt_off"; const r = await w.q.bate(); w.n.code = ""; const mid = w.st(c.id); await w.q.bate(); out["опция выключена — ждёт на телефоне, потом уходит само"] = [r.code, mid, w.st(c.id)];
+  const d = await w.q.pune(nou("13:00")), sentD = () => w.n.trimise().filter((x) => x.id === d.id); w.n.code = "key_changed"; const k = await w.q.bate(); await w.q.bate(); out["ключ клиники сменился — поручение ждёт, другим ключом не закрыто"] = [k.code, w.st(d.id), w.n.rows.has(d.id), new Set(sentD().map((x) => x.ct)).size];
 };
 S["закрыть и повторить"] = async () => {
   const w = await lume(), a = await w.q.pune(nou()); await w.q.bate(); await w.n.ia(); await w.n.spune(a.id, { cod: "ocupat", ore: [{ la: "2027-01-15T11:30", med: "ana" }] }); await w.q.bate(); const n0 = w.q.deschise();
@@ -304,6 +305,7 @@ _QUEUE_WANT = {
     "срок вышел: программа не забирала и забирала — разное": [{"k": "tarziu", "luat": False}, {"k": "tarziu", "luat": True}],
     "поручение не взяли никогда — сказано, следующее ушло": ["nu_a_intrat:too_big", "trimis"],
     "опция выключена — ждёт на телефоне, потом уходит само": ["opt_off", "in_telefon", "trimis"],
+    "ключ клиники сменился — поручение ждёт, другим ключом не закрыто": ["key_changed", "in_telefon", False, 1],
     "другой час — новое поручение называет прежнее, вопрос закрыт": [1, True, True, "2027-01-15T11:30", 0, 2],
     "«Renunță» под отказом — закрыто и в клинике, один раз": ["gata", True, {"gata": "ramane"}, 0, 1],
     "о заметке в клинике не спрашивают — закрыто только на телефоне": [0, 0],
@@ -436,6 +438,10 @@ S["без сети"] = async () => {
   await press(W["Z1/4"]); await press(W.M2); await says(W.M4.split("}")[1].trim().slice(0, 12)); out["без сети: ждёт на телефоне, отозвать можно, стереть — предупредят о потере"] = [off, text().includes(W.M4.replace("{n}", "1").slice(0, 12))]; await press(W["Z14/3"]); await press(W["M1/2"]); out["состояние сказано"] = [text().includes(W.S2)];
   nav.onLine = true; N.down = false; await beat(); await arrived(c, 1); await says(W["S2/2"]); out["сеть вернулась — ушло само"] = [sentN(c)]; out["на диске поручение только шифровкой"] = [idb.text().includes("Patru"), idb.text().includes("60000079")];
 };
+S["отмена без сети"] = async () => {
+  const c = await clin({ zi: { ana: { [MAI]: [VIZ(5, 600)] } } }); await openViz(MAI, 5); nav.onLine = false; N.down = true; await press(W["V3/4"]); await says(W.V9); await press(W.V10); await idle(20); await openViz(MAI, 5); const t = text();
+  out["отмена без сети: визит стоит и ждёт, отменённым не назван"] = [t.includes("Vizita"), t.includes(W["st/cancelled"]), has(W["V3/4"]), has(W["Z14/3"]), sentN(c)]; nav.onLine = true; N.down = false; await beat(); const b = await one(c, 1); out["сеть вернулась — отмена ушла сама"] = b.op;
+};
 S["старая программа"] = async () => {
   const c = await clin({ zi: { ana: { [MAI]: [VIZ(5, 600)] } } }); c.told = { v: { zi: 1 } }; await beat(); await openViz(MAI, 5, W["V3/2"]); const acts = [has(W["V3/3"]), has(W["V3/4"]), has(W.V4)]; await press(W["Z1/3"]); out["программа поручений не понимает — кнопок нет, сказано обновить"] = [...acts, text().includes(W.Z11), has(W.F6)];
 };
@@ -472,6 +478,8 @@ _SCREEN_WANT = {
     "перенесли и в клинике — показаны оба часа": [True, True, True],
     "«Cere iar» несёт новое «было» и называет прежнее": [{"la": "MÂINET12:00", "med": "ana"}, {"la": "MÂINET10:30", "med": "ana"}, True],
     "отмену переспрашивают: кто отменил": [0, True, True],
+    "отмена без сети: визит стоит и ждёт, отменённым не назван": [True, False, False, True, 0],
+    "сеть вернулась — отмена ушла сама": "anuleaza",
     "отмена: тело — образец": [True, {"cine": "pacient"}, {"la": "MÂINET10:00", "med": "ana"}],
     "«Renunță» просит программу, а не убирает само": ["renunta", True, True],
     "заметка: первая — «прежней не было»": [True, {"nota": ""}, {"nota": "aduce radiografia"}],
