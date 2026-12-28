@@ -2590,7 +2590,7 @@ MUTATIONS = [
      "app/views.py", '    if not phones.ON:\n        return ""\n    from . import rez_page\n    ask',
      "    from . import rez_page\n    ask", ["test_rezpage.suite_off"], "вход кабинета о коде не знает"),
     ("страницы брони: код снова на первом экране пациента",
-     "app/routes_patient.py", "HTMLResponse(catalog_page.welcome(),", "HTMLResponse(catalog_page.welcome() + rez_page.LEAGA,",
+     "app/routes_patient.py", "HTMLResponse(catalog_page.welcome(bool(mai)),", "HTMLResponse(catalog_page.welcome(bool(mai)) + rez_page.LEAGA,",
      ["test_rezpage.suite_home"], "о коде молчит"),
     ("страницы брони: «назад» с чужой страницы уводит из приложения",
      "app/assets/app/leaga.js", 'document.referrer.startsWith(location.origin + "/")', "true",
@@ -2623,7 +2623,7 @@ MUTATIONS = [
     # --- телефоны брони (test_phones) ---
     ("брони: таблицы телефонов стоят занятым шагом 31",
      "app/db.py", "    32: [\n", "    32: [],\n    31: [_add_pauza,\n",
-     ["test_phones.suite_step"], "следующий старт ставит телефоны"),
+     ["test_phones.suite_step"], "телефонов ещё нет"),
     ("брони: раздел выключен, а адреса телефона отвечают",
      "app/routes_telefon.py", "    if not phones.ON:\n", "    if False:\n",
      ["test_phones.suite_off"], "адреса отвечают как несуществующий"),
