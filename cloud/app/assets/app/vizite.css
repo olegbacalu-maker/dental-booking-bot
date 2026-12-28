@@ -23,7 +23,7 @@
 .int .min{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
 .int .btn{min-height:46px;font-size:16px;font-family:inherit;border-color:var(--line);background:#fff;color:var(--text);padding:6px 4px}
 .mut{display:flex;gap:10px;margin-top:12px;padding:10px 14px;border-radius:14px;background:var(--warn-soft);color:var(--warn-t);font-size:15px;line-height:1.4}
-.mut b{display:block;font-weight:700}.mut s{text-decoration-thickness:1.5px}.mut+.zi{margin-top:8px}
+.mut b{display:block;font-weight:700}.mut s{text-decoration-thickness:1.5px}.mut:not([hidden])+.zi{margin-top:8px}
 .urm{display:flex;align-items:center;gap:12px;min-height:66px;margin-top:8px;padding:9px 16px 9px 12px;color:var(--text);text-decoration:none}
 .urm .d{flex:none;width:46px;height:46px;border-radius:12px;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05}
 .urm .d b{font-size:19px}.urm .d small{font-size:11.5px;font-weight:700;text-transform:uppercase;color:var(--text2)}
@@ -39,6 +39,7 @@
 #vizite.on~section[data-cod] .op{margin:0}
 #vizite.on~section[data-cod] .ask{background:#fff;color:var(--brand)}
 #vizite:not(.on) .sc{display:none}#vizite.on{margin-bottom:12px}
+#foaie-vd{margin:0 0 14px;font-size:15.5px;color:var(--text2)}
 .nemers{margin:8px 0;font-size:15px;color:var(--bad)}.nemers:not(:has(>span:not([hidden]))){display:none}
-.cod{margin-bottom:12px}.cod label b,.cod label span{display:block}.cod label>span{font-size:15px;color:var(--text2)}
-.cod .inp{flex:1 1 0;min-width:0;text-transform:uppercase;letter-spacing:.12em}.cod .btn{flex:0 0 auto}
+.cod{margin-bottom:12px}.cod label>b,.cod label>span{display:block}.cod label>span{font-size:15px;color:var(--text2)}
+.cod .inp{flex:1 1 0;min-width:0;text-transform:uppercase;letter-spacing:.12em}.cod .btn{flex:0 0 auto;font-family:inherit;font-size:16.5px}
