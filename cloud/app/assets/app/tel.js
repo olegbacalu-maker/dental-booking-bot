@@ -1,7 +1,7 @@
 // Приложение сотрудника: вход и замок, шапка с часом копии, нижняя панель, реестр экранов, «Pacienți» и «Mai mult».
 const D = document.body.dataset, T = JSON.parse(D.t);
-const [db, ui, cards, { marks }, pin, leaga] = await Promise.all([D.store, D.ui, D.cards, D.cauta, D.pin, D.leaga].map((x) => import(x)));
-const { h, icon, btn, link, big, end, warn, screen, tile, api, say, local, hm, long, short, cap, many, phone, back } = ui;
+const [db, ui, cards, pin, leaga] = await Promise.all([D.store, D.ui, D.cards, D.pin, D.leaga].map((x) => import(x)));
+const { h, icon, btn, link, big, end, warn, screen, tile, api, say, local, hm, long, short, cap, many, back } = ui;
 const DAY_SCREENS = Object.fromEntries(await Promise.all(["zi", "fisa", "scrie", "cer"].map(async (k) => [k, await import(D[k])])));
 
 const POLL = 20000, IDLE = 5 * 60000, AWAY = 60000, WATCH = 5000;
@@ -236,7 +236,7 @@ function fresh(what) {
 
 // ---------- экраны ----------
 
-const SCREENS = { ...DAY_SCREENS, pacienti: { mount: patients }, mai: { mount: more } };
+const SCREENS = { ...DAY_SCREENS, pacienti: { mount: (box, c) => { head({ title: T["Z1/2"], sub: ses.copy.clinic()?.nume || ses.p.name }); return DAY_SCREENS.fisa.pacienti(box, c); } }, mai: { mount: more } };
 
 /** Экран: `export function mount(root, ctx)` → ничего или {update(предметы), close()}. В адрес и в историю браузера номер пациента не попадает. */
 function go(name, arg = null, replace = false) {
@@ -273,39 +273,11 @@ function goBack() {
 const ctx = (arg) => {
   const s = ses, live = () => { if (ses !== s) throw new cards.Closed(); };
   return { t: T, arg, card: async (...a) => { const got = await s.copy.card(...a); live(); return got; }, find: s.copy.find, patient: s.copy.patient,
+    // `whole` — сколько фиш в собранном указателе; null, пока он не собран
+    recent: s.copy.recent, whole: () => (s.copy.whole() ? s.copy.size() : null), line: s.copy.line,
     // запись с телефона появится следующей волной: поручения сюда ещё не принимаются
     send: async () => ({ ok: false, code: "unknown" }), vazut: () => {}, get me() { return me(); }, get clinic() { return s.copy.clinic(); }, today, word: words, head, go, back: () => history.back() };
 };
-
-function patients(box, c) {
-  head({ title: T["Z1/2"], sub: ses.copy.clinic()?.nume || ses.p.name });
-  const s = ses, prefix = () => s.copy.clinic()?.prefix || "", list = h("div", { class: "found", "aria-live": "polite" });
-  const inp = h("input", { id: "cauta", type: "search", autocomplete: "off", autocorrect: "off", spellcheck: "false", enterkeyhint: "search", "aria-label": T.F1, placeholder: T.F1, value: s.query || "" });
-  const clear = h("button", { type: "button", class: "b", "aria-label": T["Z14/5"], onclick: () => { inp.value = ""; show(); inp.focus(); } }, icon("x", 20));
-  const row = (r, text) => h("article", { class: "pr" + (r.arh ? " arh" : "") }, tile(r.n),
-    h("button", { type: "button", class: "m", onclick: () => go("fisa", r.id) }, h("b", {}, marks(r.n, text).map(([part, hit]) => (hit ? h("mark", {}, part) : part))),
-      h("span", {}, [phone(r.t, prefix()), r.dn && say(T.an, { n: r.dn.slice(0, 4) }), r.nr && say(T.dosar, { n: r.nr }), r.arh && T.F8].filter(Boolean).map((x) => x.replaceAll(" ", "\u00a0")).join(" ·\u00a0"))),
-    r.t && h("a", { class: "cl", href: "tel:" + r.t, "aria-label": T["V3"] }, icon("call", 21)));
-  const at = () => { const l = s.copy.line(), t = l.at && local(l.at, zone()); return t ? (t.zi === today() ? hm(t.min) : `${short(t.zi, today())}, ${hm(t.min)}`) : ""; };
-  function show() {
-    const text = s.query = inp.value.trim(), n = s.copy.size();
-    clear.hidden = !text;
-    // указатель ещё едет: «не найдено» сейчас было бы неправдой
-    if (!s.copy.whole()) return list.replaceChildren(h("p", { class: "cnt" }, prepares(s.copy.state)));
-    if (!text) {
-      const last = s.copy.recent();
-      return list.replaceChildren(...[last.length > 0 && h("p", { class: "cnt" }, T.F2), ...last.slice(0, 20).map((r) => row(r, ""))].filter(Boolean));
-    }
-    const got = s.copy.find(text), fresh1 = btn(got.n ? T.F6 : say(T["F6/2"], { nume: text }), () => go("scrie", { nume: text }), got.n ? "w" : "", "button", "plus");
-    const foot = at() && h("p", { class: "fine" }, say(T.F5, { n: many(n), ora: at() }));
-    if (!got.n) return list.replaceChildren(...[h("div", { class: "card gol" }, icon("search", 28), h("b", {}, T.F4), h("p", {}, T["F4/2"])), fresh1, h("p", { class: "fine" }, T.F7), foot].filter(Boolean));
-    list.replaceChildren(...[h("p", { class: "cnt" }, got.n === 1 ? T["F3/2"] : say(T.F3, { n: many(got.n) })), ...got.rows.map((r) => row(r, text)), fresh1, foot].filter(Boolean));
-  }
-  inp.addEventListener("input", show);
-  box.append(h("div", { class: "fld" }, icon("search", 20), inp, clear), list);
-  show();
-  return { update: (what) => { if (what.some((x) => ["idx", "clinica"].includes(x.vid))) show(); } };
-}
 
 function more(box, c) {
   head({ title: T["Z1/4"], sub: ses.copy.clinic()?.nume || ses.p.name });

@@ -5,8 +5,8 @@ export const plain = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, 
 const digits = (s) => String(s ?? "").replace(/\D/g, "");
 const words = (s) => plain(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
-/** Строка указателя → то, что нужно экрану. */
-const card = ([id, c, n, t = "", dn = "", nr = "", arh = 0]) => ({ id, c, n, t, dn, nr, arh: !!arh });
+/** Строка указателя → то, что нужно экрану: пустое приходит как null, один год рождения — числом. */
+const card = ([id, c, n, t, dn, nr, arh]) => ({ id, c, n: n ?? "", t: t ?? "", dn: String(dn ?? ""), nr: nr ?? "", arh: !!arh });
 
 /** `prefix` — код страны из карточки клиники: человек набирает номер с нуля, а лежит он с кодом. */
 export function index(prefix = "") {
@@ -33,16 +33,16 @@ export function index(prefix = "") {
     return ask.every((a) => a.length > 2 && x.w.some((w) => w.includes(a))) ? 1 : 0;
   }
 
-  /** Найденное → {n: сколько всего, rows: первые `most`}. */
-  function find(text, most = 50) {
+  /** Найденное → {n: сколько всего, rows: первые `most`}. `first` — номера недавних: среди одинаково подходящих они выше. */
+  function find(text, { most = 50, first = [] } = {}) {
     const ask = words(text), typed = plain(text).trim(), number = /^[\d\s+()./-]+$/.test(typed) ? digits(typed) : "";
     if (!ask.length) return { n: 0, rows: [] };
-    const got = [];
+    const got = [], place = new Map(first.map((id, i) => [id, i - first.length]));
     for (const x of rows.values()) {
       const f = fits(x, ask, typed, number);
-      if (f) got.push([f - (x.r[6] ? 10 : 0), x]);
+      if (f) got.push([f - (x.r[6] ? 10 : 0), x, place.get(x.r[0]) || 0]);
     }
-    got.sort((a, b) => b[0] - a[0] || (a[1].by < b[1].by ? -1 : 1));
+    got.sort((a, b) => b[0] - a[0] || a[2] - b[2] || (a[1].by < b[1].by ? -1 : a[1].by > b[1].by ? 1 : a[1].r[0] - b[1].r[0]));
     return { n: got.length, rows: got.slice(0, most).map(([, x]) => card(x.r)) };
   }
 
