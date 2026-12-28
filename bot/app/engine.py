@@ -655,14 +655,9 @@ def place_refusal(dk: str, start: datetime, minutes: int, *,
     return ""
 
 
-async def free_starts(doc_key: str, d: date, duration: int, whole: bool = False) -> list[datetime]:
-    """Свободные старты дня; `whole` — врач свободен целиком: во всех кабинетах и в Control."""
-    now = datetime.now(TZ)
-    day_start = datetime(d.year, d.month, d.day, 0, 0, tzinfo=TZ)
-    day_end = day_start + timedelta(days=1)
+def _free_in(doc_key: str, d: date, duration: int, lanes: list[list], now: datetime) -> list[datetime]:
+    """Старты дня, свободные хоть в одной из дорожек `lanes`."""
     free: set[datetime] = set()
-    lanes = await db.busy_lanes(doc_key, DOCTORS.get(doc_key, ""), day_start, day_end,
-                                doctor_rooms(doc_key), whole=whole)
     step = timedelta(minutes=offer_step(duration))
     for w_start, w_end in _windows(doc_key, d):
         t_cur = w_start
@@ -674,18 +669,54 @@ async def free_starts(doc_key: str, d: date, duration: int, whole: bool = False)
     return sorted(free)
 
 
+async def free_days(doc_key: str, d: date, days: int, duration: int, whole: bool = False) -> dict[date, list[datetime]]:
+    """Свободные старты врача по дням, начиная с `d`; занятое — одной выборкой на все дни."""
+    start = datetime(d.year, d.month, d.day, tzinfo=TZ)
+    lanes = await db.busy_lanes(doc_key, DOCTORS.get(doc_key, ""), start, start + timedelta(days=days),
+                                doctor_rooms(doc_key), whole=whole)
+    now = datetime.now(TZ)
+    return {day: _free_in(doc_key, day, duration, lanes, now) for day in (d + timedelta(days=i) for i in range(days))}
+
+
+async def free_starts(doc_key: str, d: date, duration: int, whole: bool = False) -> list[datetime]:
+    """Свободные старты дня; `whole` — врач свободен целиком: во всех кабинетах и в Control."""
+    return (await free_days(doc_key, d, 1, duration, whole))[d]
+
+
 HOLD_OFFERS = 3
 
 
 async def hold_starts(doc_key: str, start: datetime, duration: int) -> list[datetime]:
     """Часы взамен занятого: сперва тот же день по близости к `start`, потом следующие по порядку."""
-    out: list[datetime] = []
-    for i in range(FREE_DAYS):
-        free = await free_starts(doc_key, start.date() + timedelta(days=i), duration, whole=True)
-        out += free if i else sorted(free, key=lambda t: (abs(t - start), t))
-        if len(out) >= HOLD_OFFERS:
-            break
-    return out[:HOLD_OFFERS]
+    days = await free_days(doc_key, start.date(), FREE_DAYS, duration, whole=True)
+    near = sorted(days.pop(start.date()), key=lambda t: (abs(t - start), t))
+    return [*near, *(t for free in days.values() for t in free)][:HOLD_OFFERS]
+
+
+BUSY_GAP = 10       # просвет короче стольких минут на снимке занят
+
+
+def day_units(doc_key: str, d: date, busy: list[tuple[datetime, int]]) -> list | int:
+    """День врача отрезками по `START_STEP` от полуночи: [приёмные часы, занятое] парами, 0 — не работает; занятое слито."""
+    wins = _windows(doc_key, d)
+    if not wins:
+        return 0
+    zero = datetime(d.year, d.month, d.day)
+
+    def minute(t: datetime) -> int:
+        return int((t.astimezone(TZ).replace(tzinfo=None) - zero).total_seconds()) // 60
+
+    work = [x for w in wins for x in (minute(w[0]) // START_STEP, minute(w[1]) // START_STEP)]
+    out: list[int] = []
+    for t, dur in sorted(busy):
+        a, b = max(minute(t) // START_STEP, work[0]), min(-(-(minute(t) + dur) // START_STEP), work[-1])
+        if a >= b:
+            continue
+        if out and (a - out[-1]) * START_STEP < BUSY_GAP:
+            out[-1] = max(out[-1], b)
+        else:
+            out += [a, b]
+    return [work, out]
 
 
 def build_seed_rows() -> list[tuple]:

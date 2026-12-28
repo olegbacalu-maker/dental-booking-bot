@@ -208,6 +208,8 @@ def _seed_patient(root: pathlib.Path) -> bool:
     try:
         con = sqlite3.connect(str(db), timeout=15)
         try:
+            # триггер номера зовёт функцию программы; сам номер посчитает следующий старт exe
+            con.create_function("dp_phone", 1, lambda _phone: None, deterministic=True)
             con.execute(
                 "INSERT INTO patients(session_key, name, phone, lang, created_at) VALUES(?, ?, ?, ?, ?)",
                 ("smoke-exe-grace", "Pacient Smoke", "069000000", "ro",

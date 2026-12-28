@@ -136,8 +136,10 @@ def hold_fields(r) -> dict:
         return {}
     interval = hold_interval(r["starts_at"], r["duration_min"])
     step = _HOLD_BUTTONS.get(r["status"])
+    put = r.get("created_at")
     return {"hold": {
         "id": r["id"], "by": r["rez_name"] or "", "interval": interval,
+        "at": f"{put.astimezone(eng.TZ):%d.%m, %H:%M}" if put else "",
         "actions": [{"to": step[0], "cls": step[1], "label": step[2],
                      "confirm": _ASK_HOLD[step[0]].format(interval=interval)}] if step else [],
     }}

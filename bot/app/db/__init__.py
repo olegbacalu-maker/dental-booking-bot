@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from .conn import (
     DATABASE_URL, log, _iso, _utcnow_iso, _parse_dt, _DT_COLS, _rowdict, _fetch, _fetchval,
-    _execute, _script, get_meta, set_meta, del_meta,
+    _execute, _insert, _job, _run, _script, get_meta, set_meta, del_meta,
 )
 from .events import (
     _actor_now, EVENT_TEXT_MAX, log_event, log_clinic_event, _log_booking, _BOOKER, booked_by,
@@ -61,6 +61,7 @@ from .plink import (
 )
 from .notices import (
     NOTICE_DDL, _READS, notice_reads_load, notice_reads, notice_read_mark, notice_cant_answers,
+    notice_holds,
 )
 from .waitlist import (
     WAITLIST_DDL, OFFER_OPEN, OFFER_FILLED, OFFER_TAKEN, OFFER_PASSED, OFFER_DROPPED, OFFER_STATES,
@@ -85,7 +86,7 @@ from .cereri import (
 )
 from .app_phones import (
     APP_PHONES_DDL, _APP_PHONE_COLS, app_phone_add, app_phone_get, app_phone_rows, app_phone_off, app_phone_told, app_phone_ok,
-    app_phone_used, app_phones_prune,
+    app_phone_used, app_phone_snap, app_phone_snapped, app_phones_prune,
 )
 from .recall import (
     recall_done_last, recall_future, recall_marks, recall_contacts_since,
@@ -99,7 +100,7 @@ from .plans import (
 from .schedule import (
     backfill_ids, relink_doctor, seed, create_appointment, admin_add,
     add_visit_for_patient, add_note, _insert_note, busy_lanes, doctor_future_count, control_future_count, set_control_lane, busy_with,
-    add_hold, cancel_hold, doctor_future_hold, hold_in_way, _hold_known, _insert_hold, _HOLD_WHY,
+    add_hold, cancel_hold, phone_holds, busy_spans, _hold_code, _hold_was, doctor_future_hold, hold_in_way, _hold_known, _insert_hold, _HOLD_WHY,
     appt_patient_id, day_appointments, appointments_by_ids, past_by_status, appointment_days, day_patient_facts, day_patient_forms, appt_calls,
     _misses, patient_misses, CANCEL_PATIENT, CANCEL_CLINIC, CANCEL_BY, LATE_CANCEL,
     set_appt_call, set_comment, move_appointment, set_appt_service, set_appt_duration,
@@ -143,7 +144,7 @@ from .erasure import (
     anonymize_patient, _anonymize,
 )
 from .registre import (
-    SAN_TABLES, SAN_KINDS, san_items, san_item, _san_insert_id, san_item_save, san_insert, san_close,
+    SAN_TABLES, SAN_KINDS, san_items, san_item, san_item_save, san_insert, san_close,
     san_delete, san_row, san_rows, san_open, san_bio_wait, san_fixed_ids, san_lamp_minutes, san_last_clean,
     san_last_cycle, _san_fixed, _SAN_COLS, _SAN_CLOSE, _SAN_WHEN, _san_table,
 )
@@ -171,7 +172,7 @@ from .stock import (
 )
 from .schema import (
     SCHEMA_VERSION, OCLUZIE_DDL, RECALL_DDL, RECALL_IDX_DDL, SAN_DDL, SAN_PEOPLE_DDL, GCAL_DDL, LAB_DDL,
-    STOCK_DDL, GDOC_DDL, REZ_DDL,
+    STOCK_DDL, GDOC_DDL, REZ_DDL, TEL_KEY_DDL, TEL_KEY_FILL, TEL_KEY_TRIGGERS, _bad_text, _tel_keys,
     MIGRATIONS, TEETH_HIST_STEP,
     SQLITE_CARD_SCHEMA, SQLITE_EXTRA_COLS, SQLITE_GCAL_COLS, SQLITE_PATIENT_COLS, SQLITE_SCHEMA,
     _schema_version, _set_schema_version, _teeth_hist_base, _migrate, _ADD_COLUMN, _already_added, _sqlite_driver, init,

@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from .. import db
-from .conn import _fetch, _iso, _parse_dt, _utcnow_iso, get_meta, log
+from .conn import _fetch, _insert, _iso, _parse_dt, _utcnow_iso, get_meta, log
 from .events import log_event
 from .patients import patient_gone
 from .slots import _slot_lock
@@ -290,13 +290,10 @@ async def add_bridge(pid: int, teeth: list, material: str,
             if mine & {n for n, _r in parse_bridge(row["teeth"])}:
                 return "dup"
         packed = pack_bridge(teeth)
-        cur = await db._CONN.execute(
+        new_id = await _insert(
             """INSERT INTO bridges(patient_id, teeth, material, doctor,
                                    created_at) VALUES(?, ?, ?, ?, ?)""",
-            (pid, packed, material, doctor, _utcnow_iso()))
-        await db._CONN.commit()
-        new_id = cur.lastrowid
-        await cur.close()
+            pid, packed, material, doctor, _utcnow_iso())
         txt = _bridge_words(teeth, material)
         if doctor:
             txt += f" · {doctor}"

@@ -16,6 +16,7 @@ import test_gapi as tg
 from harness import Client, Result, Server, TZ, _rmtree_settled, clinic_today, new_patient
 from test_gcal import _day, cal, ev, listing, rows, sql, upload
 from test_gcal_link import CAL, MAIN, client_file, env, google, login, put_license, wait_until
+from app.db import phone_key
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "bot" / "app" / "modules" / "schedule" / "gcal_auto.py"
 
@@ -96,6 +97,7 @@ def actors(s: Server, name: str, kinds: tuple = ("created", "appt_new")) -> set:
 
 def write(s: Server, query: str, *args) -> None:
     con = sqlite3.connect(str(s.dir / "dental.db"), timeout=5)
+    con.create_function("dp_phone", 1, phone_key, deterministic=True)
     try:
         con.execute(query, args)
         con.commit()

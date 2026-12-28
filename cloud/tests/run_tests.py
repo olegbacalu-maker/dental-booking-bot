@@ -19,6 +19,9 @@ import test_admin  # noqa: E402
 import test_archive  # noqa: E402
 import test_catalog  # noqa: E402
 import test_cereri  # noqa: E402
+import test_phones  # noqa: E402
+import test_rezervari  # noqa: E402
+import test_rezpage  # noqa: E402
 import test_clinics  # noqa: E402
 import test_contlink  # noqa: E402
 import test_contract  # noqa: E402
@@ -328,6 +331,9 @@ SUITES = [
     *test_pwa.SUITES,
     *test_patient.SUITES,
     *test_cereri.SUITES,
+    *test_phones.SUITES,
+    *test_rezervari.SUITES,
+    *test_rezpage.SUITES,
     *test_mea.SUITES,
     ("Проба телефона: без входа и базы, политика страницы, GET ничего не пишет", test_proba.suite_page),
     ("Проба телефона: свой id и область, кабинет не задет", test_proba.suite_scope),

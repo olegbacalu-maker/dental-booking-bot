@@ -64,26 +64,20 @@ async def _upsert_patient(session_key: str, name: str, phone: str,
                           origin: str = "appt", origin_arg: str = "") -> int:
     existed = await _fetchval(
         "SELECT id FROM patients WHERE session_key = ?", session_key)
-    # Пустой телефон — NULL, и нормализация именно ЗДЕСЬ, в единственной точке
-    # записи: строка '' прошла бы фильтр phone IS NOT NULL и совпала бы по
-    # цифрам с любым другим безтелефонным (см. _patient_ids_by_digits)
+    # пустой телефон — NULL: выборки «с телефоном» спрашивают phone IS NOT NULL
     phone = phone or None
-    await db._CONN.execute(
+    await _execute(
         """INSERT INTO patients(session_key, name, phone, lang, birth_year, created_at)
            VALUES(?, ?, ?, ?, ?, ?)
            ON CONFLICT(session_key) DO UPDATE
              SET name = excluded.name, phone = excluded.phone, lang = excluded.lang,
                  birth_year = COALESCE(excluded.birth_year, patients.birth_year)""",
-        (session_key, name, phone, lang, birth_year, _utcnow_iso()),
+        session_key, name, phone, lang, birth_year, _utcnow_iso(),
     )
-    await db._CONN.commit()
-    cur = await db._CONN.execute(
-        "SELECT id FROM patients WHERE session_key = ?", (session_key,))
-    row = await cur.fetchone()
-    await cur.close()
+    pid = (await _fetch("SELECT id FROM patients WHERE session_key = ?", session_key))[0]["id"]
     if existed is None and origin in CREATED_EVENT:
-        await log_event(row[0], "created", CREATED_EVENT[origin].format(origin_arg))
-    return row[0]
+        await log_event(pid, "created", CREATED_EVENT[origin].format(origin_arg))
+    return pid
 
 
 def manual_key(digits: str) -> str:
@@ -96,12 +90,9 @@ def manual_key(digits: str) -> str:
 async def _patient_ids_by_digits(digits: str) -> list[int]:
     """Пациенты с тем же номером по цифрам, как бы ни были заведены; семья делит номер — решает вызывающий."""
     want = phone_key(digits)
-    # одна строка с phone='' — и по пустым цифрам совпали бы все безтелефонные
     if not want:
         return []
-    rows = await _fetch(
-        "SELECT id, phone FROM patients WHERE phone IS NOT NULL")
-    return [r["id"] for r in rows if phone_key(r["phone"]) == want]
+    return [r["id"] for r in await _fetch("SELECT id FROM patients WHERE tel_key = ? ORDER BY id", want)]
 
 
 async def patient_name_by_phone(phone: str) -> str | None:
