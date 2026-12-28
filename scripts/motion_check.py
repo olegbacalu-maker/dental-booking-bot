@@ -1442,7 +1442,7 @@ class Run:
                 "«Nu pot veni»: плашка висит и через 9 с")
         word = self.js(f"(() => {{ const w = document.querySelector('.gappt[data-appt=\"{no}\"] .stat');"
                        " return w ? w.className + '|' + w.textContent : ''; })()")
-        self.ok(word == "stat s-cant|nu poate veni", f"«Nu pot veni»: слово на блоке цветом предупреждения ({word!r})")
+        self.ok(word == "stat said s-cant|nu poate veni · pacient", f"«Nu pot veni»: слово на блоке цветом предупреждения ({word!r})")
         self.home()
         self.js("__mc.sample = null; __mc.reset(); 1")
         first = self.js("(() => { const r = document.querySelector('[data-fold=\"desk:confirm_today\"] .dk-row');"
