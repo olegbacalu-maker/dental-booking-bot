@@ -174,3 +174,15 @@ describe('лоток «De mutat» и неделя', () => {
     expect(JSON.parse(localStorage.getItem('dp_tray')!)).toHaveLength(2)
   })
 })
+
+it('бронь с телефона в неделе: слово и кто поставил, видом не заметка', async () => {
+  const days = MODEL.days.map((d, i) => (i === 1 ? { ...d, items: [...d.items, { kind: 'note' as const, time: '15:00',
+    text_cut: 'Rezervat', hold: { id: 40, by: 'Ana Probă', interval: '15:00–15:45', at: '', actions: [] } }] } : d))
+  get.mockResolvedValue({ data: { ...MODEL, days }, code: '', text: '', tone: 'ok' })
+  await show()
+  const chip = document.querySelector('.wchip.dp-whold')
+  expect(chip?.textContent).toContain('15:00')
+  expect(chip?.textContent).toContain('Rezervat')
+  expect(chip?.getAttribute('title')).toContain('Ana Probă, de pe telefon')
+  expect(document.querySelectorAll('.wchip.dp-wnote')).toHaveLength(1)
+})

@@ -410,11 +410,11 @@ async def stock_doc_undo(doc_id: int, moves: list, *, by: str, why: str,
             await db._CONN.execute("UPDATE stock_items SET deleted_at = ?, deleted_by = ? WHERE id = ?",
                                    (now, by, iid))
         for sid in suppliers:
-            cur = await db._CONN.execute(
+            free = await _fetch(
                 """SELECT 1 FROM stock_suppliers WHERE id = ? AND import_doc = ?
                    AND NOT EXISTS (SELECT 1 FROM stock_items WHERE supplier_id = ? AND deleted_at IS NULL)
-                   AND NOT EXISTS (SELECT 1 FROM stock_docs WHERE supplier_id = ?)""", (sid, doc_id, sid, sid))
-            if await cur.fetchone() is None:
+                   AND NOT EXISTS (SELECT 1 FROM stock_docs WHERE supplier_id = ?)""", sid, doc_id, sid, sid)
+            if not free:
                 continue
             await db._CONN.execute("UPDATE stock_items SET supplier_id = NULL WHERE supplier_id = ?", (sid,))
             await db._CONN.execute("DELETE FROM stock_suppliers WHERE id = ?", (sid,))
@@ -501,7 +501,7 @@ async def stock_last_counts() -> dict[int, str]:
 
 STOCK_TC_MODES = ("fara", "confirmare", "automat")
 # живое движение по техкарте: consum позиции, не погашенный отменой
-_TC_LIVE = """SELECT COUNT(*) FROM stock_moves m WHERE m.plan_item_id = ? AND m.source = 'tehcard'
+_TC_LIVE = """SELECT COUNT(*) AS n FROM stock_moves m WHERE m.plan_item_id = ? AND m.source = 'tehcard'
               AND m.kind = 'consum' AND NOT EXISTS (SELECT 1 FROM stock_moves f WHERE f.fixes = m.id
               AND f.reason IN ('anulare', 'storno', 'import_anulat'))"""
 
@@ -536,16 +536,13 @@ async def stock_tc_replace(old: int, new: int) -> int:
     """Материал `old` → `new` во всех техкартах; где `new` уже есть — количества
     складываются. → сколько услуг тронуто."""
     async def work():
-        cur = await db._CONN.execute("SELECT id, service_id, qty_milli FROM service_materials WHERE item_id = ?",
-                                     (old,))
-        rows = await cur.fetchall()
+        rows = await _fetch("SELECT id, service_id, qty_milli FROM service_materials WHERE item_id = ?", old)
         for r in rows:
-            cur = await db._CONN.execute("SELECT id FROM service_materials WHERE service_id = ? AND item_id = ?",
-                                         (r["service_id"], new))
-            have = await cur.fetchone()
+            have = await _fetch("SELECT id FROM service_materials WHERE service_id = ? AND item_id = ?",
+                                r["service_id"], new)
             if have:
                 await db._CONN.execute("UPDATE service_materials SET qty_milli = qty_milli + ?, updated_at = ? "
-                                       "WHERE id = ?", (r["qty_milli"], _utcnow_iso(), have["id"]))
+                                       "WHERE id = ?", (r["qty_milli"], _utcnow_iso(), have[0]["id"]))
                 await db._CONN.execute("DELETE FROM service_materials WHERE id = ?", (r["id"],))
             else:
                 await db._CONN.execute("UPDATE service_materials SET item_id = ?, updated_at = ? WHERE id = ?",
@@ -593,8 +590,7 @@ async def stock_plan_consume(plan_item_id: int, moves: list, *, reverse: bool = 
 
     async def work():
         if not reverse:
-            cur = await db._CONN.execute(_TC_LIVE, (plan_item_id,))
-            if (await cur.fetchone())[0]:
+            if (await _fetch(_TC_LIVE, plan_item_id))[0]["n"]:
                 return False
             await db._CONN.execute("DELETE FROM stock_plan_marks WHERE plan_item_id = ?", (plan_item_id,))
         for m in moves:

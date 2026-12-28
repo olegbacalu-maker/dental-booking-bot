@@ -125,6 +125,16 @@ def want_item(now: datetime | None = None) -> dict | None:
     return plink_loop.want_item()
 
 
+def hold_item(now: datetime | None = None) -> dict | None:
+    """Час, забронированный с телефона, — без имени, часа и врача; `id` — по последней броне, у которой час не прошёл."""
+    at = _clock(now)
+    came = [r["at"] for r in _holds["rows"] if _hold_end(r) > at]
+    if came and _holds["top"] and max(came) < _holds["top"]:
+        return None                       # позднюю разобрали: об оставшихся часы уже говорили вместе с ней
+    return {"id": f"rezervare:{_stamp(max(came))}", "title": "Oră rezervată de pe telefon",
+            "body": "Completați pacientul în Panoul principal.", "open": "/admin"} if came else None
+
+
 def items(now: datetime | None = None) -> dict:
     """Ответ `GET /shell/notices` — только поводы реестра с `clock`, в порядке
     реестра. `now` — для прогона, как у `update_item`."""
@@ -161,6 +171,8 @@ def announce(now: datetime | None = None) -> bool:
 
 async def _watch(every: float) -> None:
     while True:
+        # окно свёрнуто — колокольчик не опрашивает, а бронь с телефона нужна у часов как раз тогда
+        await _read_holds()
         # снять флаг и посчитать набор — без `await` между ними: крючок проверки
         # версии, пришедший позже, останется взведённым до следующего круга
         _wake.clear()
@@ -422,6 +434,7 @@ RUN = {"label": "Actualizează acum", "action": "/admin/update/run"}
 RUN_HERE = "Doar pe calculatorul programului"
 FOOT_CLOCK = ("Lângă ceas apar doar versiunea, licența, SMS-urile pe terminate, „Nu pot veni” și cererile "
               "de loc — fără nume de pacienți.")
+FOOT_CLOCK_HOLD = FOOT_CLOCK.replace("„Nu pot veni” și cererile de loc", "„Nu pot veni”, cererile de loc și rezervările fără pacient")
 FOOT_READ = "«Citit» este al fiecărui om: colegii își văd lista lor."
 
 
@@ -463,6 +476,7 @@ class Event:
 
 _seen: dict = {}                          # id состояния -> когда программа его впервые увидела
 _events: dict = {}                        # ключ события -> строки последнего `refresh`
+_holds: dict = {"rows": [], "top": None}  # живые брони без пациента и время самой поздней из виденных
 _gcal: dict = {"view": None}              # крючок вкладки Google (`attach`): core модулей не знает
 _gcal_state: dict = {"state": "", "at": None}
 
@@ -569,6 +583,28 @@ def _cant_words(r: dict) -> tuple[str, str]:
             f"Vizita de {_WD[at.weekday()]} {at:%d.%m}, {at:%H:%M}{who} — a răspuns prin SMS.")
 
 
+def _hold_end(r: dict) -> datetime:
+    return r["starts_at"] + timedelta(minutes=r["duration_min"])
+
+
+def _hold_rows(rows: list, now: datetime) -> list[tuple[str, dict]]:
+    """Брони без пациента двумя строками: час впереди и час прошёл; `id` — по последней, разобранная строку не обновляет."""
+    out = []
+    for key, got, tail in (("holds_open", [r for r in rows if _hold_end(r) > now], "Completați pacientul sau eliberați ora."),
+                           ("hold_past", [r for r in rows if _hold_end(r) <= now], "Ora a trecut fără pacient.")):
+        if not got:
+            continue
+        first = min(got, key=lambda r: (r["starts_at"], r["id"]))
+        at = max(r["at"] if key == "holds_open" else _hold_end(r) for r in got)
+        start = first["starts_at"].astimezone(eng.TZ)
+        out.append((key, {
+            "id": f"{key}:{_stamp(at)}", "at": at,
+            "title": "Rezervare fără pacient" if len(got) == 1 else f"Rezervări fără pacient: {len(got)}",
+            "text": f"{_WD[start.weekday()]} {start:%d.%m}, {start:%H:%M} · {first['doctor']}. {tail}",
+            "open": f"/admin/all?date={start:%Y-%m-%d}#rezervare-{first['id']}", "act": "Deschide rezervarea"}))
+    return out
+
+
 def _cant_open(r: dict) -> str:
     return f"/admin/all?date={r['starts_at'].astimezone(eng.TZ):%Y-%m-%d}#vizita-{r['id']}"
 
@@ -581,6 +617,7 @@ CAUSES = (
     Cause("sms", "chat", WARN, PERM_SMS, "SMS-urile pe terminate", _sms_bell, "sms_item"),
     Cause("plink", "phone-off", WARN, None, "", None, "cant_item"),
     Cause("plink_want", "chat", BRAND, None, "", None, "want_item"),
+    Cause("hold", "mobile", BRAND, None, "", None, "hold_item"),
     Cause("test", "check", "", None, "", None, "test_item"),
     Cause("backup", "save", WARN, PERM_SETTINGS, "copiile de rezervă", _backup_bell),
     Cause("gcal", "cal", WARN, PERM_SCHEDULE_ALL, "Google Calendar", _gcal_bell),
@@ -610,6 +647,16 @@ class _Here:
     headers: dict = {}
 
 
+async def _read_holds() -> None:
+    if db._CONN is None:                  # восстановление: базы ещё нет
+        return
+    try:
+        _holds["rows"] = await db.notice_holds()
+        _holds["top"] = max((t for t in (_holds["top"], *(r["at"] for r in _holds["rows"])) if t), default=None)
+    except Exception as e:  # noqa: BLE001
+        log.warning("колокольчик: брони не прочитаны: %s", type(e).__name__)
+
+
 async def refresh(now: datetime | None = None) -> None:
     """Перечитать то, что живёт не в памяти: события из базы и связь с Google.
     Зовут опрос колокольчика и старт; число в модели оболочки берёт последний
@@ -620,6 +667,7 @@ async def refresh(now: datetime | None = None) -> None:
             _events[ev.key] = await ev.fetch(at - EVENT_DAYS)
         except Exception as e:  # noqa: BLE001 — колокольчик программу не роняет
             log.warning("колокольчик: %s не прочитан: %r", ev.key, e)
+    await _read_holds()
     try:
         await cereri.refresh()
     except Exception as e:  # noqa: BLE001
@@ -696,10 +744,18 @@ def bell(me: dict | None, now: datetime | None = None, *, local: bool = True) ->
             rows.append(_row(EVENT, ev.icon, ev.tone,
                              {"id": f"{ev.key}:{r['id']}:{_stamp(r['at'])}", "title": title, "text": text,
                               "open": ev.open(r), "act": ev.act, "at": r["at"]}, read))
+    if _holds["rows"]:
+        from .visits import mine            # отложенный, как выше
+        scope = schedule_scope(me, eng.DOCTORS)
+        what.append("rezervările fără pacient")
+        # разобрали последнюю бронь — `id` откатился на прежнюю: прочитавшему позднюю она не новость
+        rows += [_row(STATE, "mobile", WARN if key == "hold_past" else BRAND, it,
+                      read | {it["id"]} if any(x.startswith(f"{key}:") and x > it["id"] for x in read) else read)
+                 for key, it in _hold_rows([r for r in _holds["rows"] if mine(r, scope)], at)]
     rows.sort(key=lambda x: x["id"])
     rows.sort(key=lambda x: x["at"], reverse=True)
     rows.sort(key=lambda x: not x["unread"])
-    foot = f"{FOOT_CLOCK} {FOOT_READ}" if can(me, PERM_SETTINGS) else FOOT_READ
+    foot = f"{FOOT_CLOCK_HOLD if _holds['rows'] else FOOT_CLOCK} {FOOT_READ}" if can(me, PERM_SETTINGS) else FOOT_READ
     return {"items": rows, "unread": sum(1 for x in rows if x["unread"]),
             "empty": f"Aici apar {_join([w for w in what if w])}.", "foot": foot}
 

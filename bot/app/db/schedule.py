@@ -82,12 +82,12 @@ async def create_appointment(
     doctor_id: str | None = None, service_id: str | None = None,
     duration_min: int = 60,
     rooms: dict | None = None, room: str | None = None, origin: str = "appt",
-    hold: int | None = None,
+    hold: int | None = None, was: dict | None = None,
 ) -> int | str | None:
     """id записи; None — интервал занят у врача; 'dup' — у пациента своя запись на это время; HOLD_REFUSALS."""
     async with _slot_lock():
         # раньше фиши: отказ обещает, что ничего не сохранено
-        if hold is not None and (code := await _hold_refusal(hold)):
+        if hold is not None and (code := await _hold_refusal(hold, was)):
             return code
         if await patient_id_by_key(session_key) is None:
             # нового не заводим, пока слот не подтверждён: иначе отказ оставил бы карточку-сироту;
@@ -99,7 +99,7 @@ async def create_appointment(
                                     origin=origin)
         return await _book_locked(pid, service, doctor, starts_at, source,
                                   doctor_id, service_id, duration_min,
-                                  rooms=rooms, room=room, hold=hold)
+                                  rooms=rooms, room=room, hold=hold, was=was)
 
 
 async def admin_add(
@@ -108,7 +108,7 @@ async def admin_add(
     doctor_id: str | None = None, service_id: str | None = None,
     duration_min: int = 60, duration_set: bool = False,
     rooms: dict | None = None, room: str | None = None, origin: str = "appt",
-    hold: int | None = None,
+    hold: int | None = None, was: dict | None = None,
 ) -> int | str | None:
     """Ручная запись из журнала; пациент — по телефону; `duration_set` — длительность выбрана руками."""
     digits = "".join(ch for ch in phone if ch.isdigit())
@@ -126,13 +126,13 @@ async def admin_add(
             has_bd = bool(rows_p[0]["birth_date"])
         r = await _book(pid, service, doctor, starts_at, "manual",
                         doctor_id, service_id, duration_min,
-                        rooms=rooms, room=room, hold=hold)
+                        rooms=rooms, room=room, hold=hold, was=was)
     else:
         r = await create_appointment(
             key, name, phone, "ro", service, doctor, starts_at,
             source="manual", birth_year=birth_year,
             doctor_id=doctor_id, service_id=service_id, duration_min=duration_min,
-            rooms=rooms, room=room, origin=origin, hold=hold,
+            rooms=rooms, room=room, origin=origin, hold=hold, was=was,
         )
         pid = await patient_id_by_key(key)
     if r in HOLD_REFUSALS or r == "pick_gone":
@@ -158,12 +158,12 @@ async def add_visit_for_patient(
     pid: int, service: str, doctor: str, starts_at: datetime,
     doctor_id: str | None = None, service_id: str | None = None,
     duration_min: int = 60, duration_set: bool = False,
-    rooms: dict | None = None, room: str | None = None, hold: int | None = None,
+    rooms: dict | None = None, room: str | None = None, hold: int | None = None, was: dict | None = None,
 ) -> int | str | None:
     """Запись по id пациента (`pick_gone` — фиша обезличена): склейка по телефону увела бы визит двойнику или соседу по семейному номеру."""
     r = await _book(pid, service, doctor, starts_at, "manual",
                     doctor_id, service_id, duration_min,
-                    rooms=rooms, room=room, hold=hold)
+                    rooms=rooms, room=room, hold=hold, was=was)
     if duration_set and isinstance(r, int):
         await _execute("UPDATE appointments SET duration_set = 1 WHERE id = ?", r)
     return r
@@ -197,12 +197,12 @@ async def _insert_note(doctor: str, starts_at: datetime, text: str,
         return None
 
 
-async def add_hold(rez_id: str, uid: str, name: str, doc: str, start: datetime, minutes: int) -> dict:
+async def add_hold(rez_id: str, uid: str, name: str, doc: str, start: datetime, minutes: int, tel: str = "") -> dict:
     """Бронь часа с телефона клиники: `{code, hold, offers}`; права, лицензию и потолок броней проверяет зовущий."""
     from .. import engine as eng
     from ..core.visits import hold_place
     start = start.astimezone(eng.TZ)
-    if (known := await _hold_known(rez_id, uid)) is not None:
+    if (known := await _hold_known(rez_id, uid, tel)) is not None:
         return known
     code, hold = "", None
     if eng.is_past(start):
@@ -217,9 +217,9 @@ async def add_hold(rez_id: str, uid: str, name: str, doc: str, start: datetime, 
     if not code:
         async with _slot_lock():
             # та же посылка могла пройти, пока эта ждала замка
-            if (known := await _hold_known(rez_id, uid)) is not None:
+            if (known := await _hold_known(rez_id, uid, tel)) is not None:
                 return known
-            hold = await _insert_hold(rez_id, uid, name, doc, doctor, start, minutes)
+            hold = await _insert_hold(rez_id, uid, name, doc, doctor, start, minutes, tel)
             code = "booked" if hold is not None else "busy"
     actor, place = f"{name} · telefon", hold_place(doctor, start, minutes)
     if code == "booked":
@@ -237,35 +237,57 @@ _HOLD_WHY = {"busy": "ora ocupată", "past_hour": "ora a trecut", "closed": "în
              "no_doctor": "medicul nu primește"}
 
 
-async def _hold_known(rez_id: str, uid: str) -> dict | None:
+def _hold_code(r: dict) -> str:
+    """Что стало с бронью — словом для телефона."""
+    if r["source"] != "note":
+        return "filled"
+    if r["status"] == "confirmed":
+        return "booked"
+    return "freed" if r["cancel_by"] == CANCEL_CLINIC else "cancelled"
+
+
+async def _hold_known(rez_id: str, uid: str, tel: str = "") -> dict | None:
     """Ответ по строке, которую эта посылка уже поставила; None — посылка новая."""
     rows = await _fetch(
-        "SELECT id, source, status, cancel_by, rez_by FROM appointments WHERE rez_id = ?", rez_id)
+        "SELECT id, source, status, cancel_by, rez_by, rez_tel FROM appointments WHERE rez_id = ?", rez_id)
     if not rows:
         return None
     r = rows[0]
-    if r["rez_by"] != uid:
+    if (r["rez_by"], r["rez_tel"]) != (uid, tel):
         return {"code": "no_right", "hold": None, "offers": []}
-    if r["source"] != "note":
-        code = "filled"
-    elif r["status"] == "confirmed":
-        code = "booked"
-    else:
-        code = "freed" if r["cancel_by"] == CANCEL_CLINIC else "cancelled"
-    return {"code": code, "hold": r["id"], "offers": []}
+    return {"code": _hold_code(r), "hold": r["id"], "offers": []}
+
+
+def _hold_was(doc: str | None, start: datetime) -> str:
+    return f"{doc} {_iso(start)}"
+
+
+async def phone_holds(tel: str, since: datetime, now: datetime) -> list[dict]:
+    """Брони одного телефона с `since`: {rez, code, doctor_id, starts_at, duration_min}; к словам ответа — `moved` и `past`."""
+    out = []
+    for r in await _fetch(
+            """SELECT rez_id AS rez, doctor_id, starts_at, duration_min, status, source, cancel_by, rez_was
+               FROM appointments WHERE rez_id IS NOT NULL AND rez_tel = ? AND starts_at >= ? ORDER BY starts_at, id""",
+            tel, _iso(since)):
+        code = _hold_code(r)
+        if code == "booked":
+            code = ("past" if r["starts_at"] <= now
+                    else "moved" if r["rez_was"] != _hold_was(r["doctor_id"], r["starts_at"]) else code)
+        out.append({k: r[k] for k in ("rez", "doctor_id", "starts_at", "duration_min")} | {"code": code})
+    return out
 
 
 async def _insert_hold(rez_id: str, uid: str, name: str, doc: str, doctor: str,
-                       start: datetime, minutes: int) -> int | None:
+                       start: datetime, minutes: int, tel: str) -> int | None:
     """Строка брони под _slot_lock; None — час занят. Держит врача целиком, как заметка."""
     if await _conflicts(doc, doctor, start, minutes, note=True):
         return None
     try:
         cur = await db._CONN.execute(
             """INSERT INTO appointments(patient_id, service, doctor, starts_at, source, doctor_id,
-                                        duration_min, created_at, rez_id, rez_by, rez_name)
-               VALUES(NULL, '', ?, ?, 'note', ?, ?, ?, ?, ?, ?)""",
-            (doctor, _iso(start), doc, minutes, _utcnow_iso(), rez_id, uid, name))
+                                        duration_min, created_at, rez_id, rez_by, rez_name, rez_tel, rez_was)
+               VALUES(NULL, '', ?, ?, 'note', ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (doctor, _iso(start), doc, minutes, _utcnow_iso(), rez_id, uid, name, tel, _hold_was(doc, start)))
         await db._CONN.commit()
         hold = cur.lastrowid
         await cur.close()
@@ -275,11 +297,11 @@ async def _insert_hold(rez_id: str, uid: str, name: str, doc: str, doctor: str,
         return None
 
 
-async def cancel_hold(rez_id: str, uid: str, name: str) -> tuple[str, dict | None]:
-    """Отмена брони с телефона: (код, снятая сейчас строка или None). Тот ли это телефон, проверяет зовущий."""
+async def cancel_hold(rez_id: str, uid: str, name: str, tel: str = "") -> tuple[str, dict | None]:
+    """Отмена брони с того же телефона: (код, снятая сейчас строка или None)."""
     from ..core.visits import hold_place
     async with _slot_lock():
-        known = await _hold_known(rez_id, uid)
+        known = await _hold_known(rez_id, uid, tel)
         if known is None:
             return "cancelled", None
         if known["code"] != "booked":
@@ -294,10 +316,25 @@ async def cancel_hold(rez_id: str, uid: str, name: str) -> tuple[str, dict | Non
     return "cancelled", r
 
 
+async def busy_spans(doctors: dict[str, str], start: datetime, end: datetime) -> dict[str, list]:
+    """Когда каждый из врачей занят, одной выборкой: {ключ: [(начало, минуты)]} — визиты, заметки, брони и Control."""
+    out: dict[str, list] = {k: [] for k in doctors}
+    by_name = {name: k for k, name in doctors.items()}
+    for r in await _fetch(
+            f"""SELECT doctor_id, doctor, starts_at, duration_min FROM appointments
+               WHERE status IN {_ACT_SQL} AND starts_at >= ? AND starts_at < ?""", _iso(start), _iso(end)):
+        key = by_name.get(r["doctor"]) if r["doctor_id"] is None else r["doctor_id"]
+        if key in out:
+            out[key].append((r["starts_at"], int(r["duration_min"] or 60)))
+    return out
+
+
 async def busy_lanes(doctor_key: str, doctor_name: str,
                      start: datetime, end: datetime,
                      rooms: tuple = (), whole: bool = False) -> list[list]:
     """Занятые интервалы врача списком на каждый кабинет: старт свободен, пока свободен хоть один; `whole` — врач целиком."""
+    if whole:
+        return [(await busy_spans({doctor_key: doctor_name}, start, end))[doctor_key]]
     rows = await _fetch(
         f"""SELECT starts_at, duration_min, room_id, source FROM appointments
            WHERE (doctor_id = ? OR (doctor_id IS NULL AND doctor = ?))
@@ -305,8 +342,6 @@ async def busy_lanes(doctor_key: str, doctor_name: str,
              AND starts_at >= ? AND starts_at < ?""",
         doctor_key, doctor_name, _iso(start), _iso(end),
     )
-    if whole:
-        return [[(r["starts_at"], int(r["duration_min"] or 60)) for r in rows]]
     own = tuple(rooms or ())
     lanes: dict[str, list] = {rid: [] for rid in (own or ("",))}
     for r in rows:
@@ -404,7 +439,7 @@ async def day_appointments(day_start: datetime, day_end: datetime) -> list:
                   a.reminded_day, a.comment, a.waiting_at, a.arrived_at, a.done_at,
                   a.cancel_by, a.cancelled_at,
                   a.room_id, a.room, a.earlier_at, a.earlier_by, a.earlier_gone,
-                  a.rez_id, a.rez_name,
+                  a.rez_id, a.rez_name, a.created_at,
                   p.name, p.phone, p.birth_year,
                   (vr.id IS NOT NULL) AS has_rec, ac.result AS call_result,
                   ac.via AS call_via, ac.at AS call_at,

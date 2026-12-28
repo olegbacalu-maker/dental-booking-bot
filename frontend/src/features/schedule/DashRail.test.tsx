@@ -768,3 +768,36 @@ describe('стойка: «Nefinalizate» и «Anulate fără reprogramare»', ()
     expect(within(sec).queryByRole('link', { name: 'Sună: Anulat' })).toBeNull()
   })
 })
+
+describe('повестка: бронь с телефона', () => {
+  const held = (id: number, time: string, start_ms: number) => ({ id, time, end: '12:00', dur: 45, name: 'Rezervat, fără pacient',
+    state: 'future' as const, doctor: 'Dr. Ion', doctor_id: 'd2', start_ms, end_ms: start_ms + 1,
+    hold: { id, by: 'Ana Probă', interval: '', at: '', actions: [] } })
+  const times = () => Array.from(document.querySelectorAll('.ag-t')).map((t) => t.textContent)
+
+  it('на своём часу среди незакрытых, вне счётчика и вкладок', () => {
+    const items = [item({ id: 1, start_ms: 10 }), item({ id: 2, time: '11:00', start_ms: 30 }),
+      item({ id: 3, time: '08:00', start_ms: 5, status: 'done' })]
+    show({ agenda: { count: 3, today: true, items, holds: [held(40, '10:15', 20), held(41, '13:00', 40)] } })
+    expect(times()).toEqual(['09:00', '10:15', '11:00', '13:00', '08:00'])
+    expect(document.querySelector('.ag-h span')?.textContent).toBe('3 programări')
+    expect(document.querySelector('.fl-tab.on b')?.textContent).toBe('3')
+    expect(document.querySelector('.dp-aghold')?.textContent).toContain('Ana Probă, de pe telefon')
+  })
+
+  it('без броней — та же разметка, что у ответа прежнего сервера без `holds`', () => {
+    const agenda = { count: 1, today: true, items: [item({ id: 1, start_ms: 10 })] }
+    show({ agenda })
+    const was = document.querySelector('.agenda')?.innerHTML
+    cleanup()
+    show({ agenda: { ...agenda, holds: [] } })
+    expect(document.querySelector('.agenda')?.innerHTML).toBe(was)
+    expect(document.querySelector('.dp-aghold')).toBeNull()
+  })
+
+  it('визитов нет, бронь есть — строка, а не «— nicio programare —»', () => {
+    show({ agenda: { count: 0, today: true, items: [], holds: [held(40, '10:15', 20)] } })
+    expect(times()).toEqual(['10:15'])
+    expect(document.querySelector('.agenda .hint')).toBeNull()
+  })
+})

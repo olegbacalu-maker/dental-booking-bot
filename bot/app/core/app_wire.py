@@ -117,7 +117,8 @@ def call(base: str, op: str, token: str, payload: dict | None, timeout: float = 
         if e.code < 500 and code is not None:
             cer = _cereri(body.get("cereri"))
             rez = {"rez": _rez(body["rez"])} if isinstance(body.get("rez"), dict) else {}
-            return DENIED, {"code": word(code), **({"cereri": cer} if cer else {}), **rez}
+            seq = {"seq": body["seq"]} if type(body.get("seq")) is int else {}
+            return DENIED, {"code": word(code), **({"cereri": cer} if cer else {}), **rez, **seq}
         return OFFLINE, {}
     except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
         return OFFLINE, {}

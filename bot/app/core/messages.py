@@ -181,8 +181,7 @@ MSG_BANNER = {
     "phone_local": ("err", "Telefoanele se leagă doar de pe calculatorul pe care este instalat DentPilot"),
     "phone_director": ("err", "Telefoanele le leagă doar directorul"),
     "phone_limit": ("err", "Abonamentul clinicii nu permite mai multe telefoane legate"),
-    "phone_staff": ("err", "Telefoanele recepției pot rezerva ore în DentPilot Plus și Premium. "
-                           "Telefonul directorului poate rezerva în orice abonament."),
+    "phone_staff": ("err", "Telefoanele recepției nu pot rezerva ore acum. Telefonul directorului poate."),
     "app_key_fail": ("err", "Acest calculator nu a putut pregăti cheia pentru cereri. Reporniți programul și "
                             "încercați din nou; dacă se repetă, scrieți-ne."),
     "bad_recall": ("err", "Marcajul nu a putut fi salvat — verificați data și încercați din nou"),

@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from .conn import _execute, _fetch, _iso
+from .slots import _HOLD_LIVE
 
 NOTICE_DDL = """
 CREATE TABLE IF NOT EXISTS notice_reads(
@@ -58,3 +59,10 @@ async def notice_cant_answers(since: datetime) -> list:
             WHERE ac.via = 'sms' AND ac.result = 'cant' AND ac.at > ?
             ORDER BY ac.at DESC, a.id DESC""",
         _iso(since))
+
+
+async def notice_holds() -> list:
+    """Брони с телефона, которым не вписали пациента: стоят, пока не впишут или не освободят."""
+    return await _fetch(
+        f"""SELECT id, starts_at, duration_min, doctor, doctor_id, created_at AS at
+              FROM appointments WHERE {_HOLD_LIVE} ORDER BY starts_at, id""")

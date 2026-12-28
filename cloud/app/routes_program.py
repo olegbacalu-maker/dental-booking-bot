@@ -11,7 +11,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
 from . import (account, catalog, cereri, config, contlink, db, emailconf, fleet, license, maib, mail, payments, paylink,
-               plicuri, plink, revoke, sms, smsmd, terms, trial, updates, views, web)
+               phones, plicuri, plink, revoke, rezervari, sms, smsmd, terms, trial, updates, views, vizite,
+               web)
 from . import login as elogin  # не `login`: так зовётся маршрут входа админки (routes_admin)
 
 log = logging.getLogger("cloud")
@@ -110,6 +111,7 @@ def cont_link_api(request: Request) -> Response:
 # ни одна строка ниже не пишет их в лог или базу.
 
 SMS_BODY_MAX = 8 * 1024
+LINK_BODY_MAX = 64 * 1024        # 200 визитов с часом и номером — около 30 КБ
 
 
 def _sms_clinic(request: Request):
@@ -125,9 +127,9 @@ def _sms_clinic(request: Request):
     return c, None
 
 
-async def _sms_body(request: Request) -> dict | None:
+async def _sms_body(request: Request, most: int = SMS_BODY_MAX) -> dict | None:
     try:
-        body = json.loads((await request.body())[:SMS_BODY_MAX] or b"{}")
+        body = json.loads((await request.body())[:most] or b"{}")
     except ValueError:
         return None
     return body if isinstance(body, dict) else None
@@ -284,8 +286,21 @@ def _link_answer(code: str, **extra) -> Response:
     return JSONResponse(data, status_code=status)
 
 
+def _visits_new(cid: str, body: dict, now: datetime) -> Response:
+    f = vizite.clean_new(body, now)
+    with db.connect(immediate=True) as con:
+        if vizite.refused(con, cid, now):
+            return _link_answer("link_plan", text=vizite.DEAD)
+        if f is None:
+            return _link_answer("link_bad")
+        why, got = vizite.issue(con, cid, f, now)
+    return _link_answer(why) if why else JSONResponse({"ok": True, "host": config.LINK_HOST, **got})
+
+
 def _link_new(cid: str, body: dict) -> Response:
     now = datetime.now(timezone.utc).replace(microsecond=0)
+    if plink.kind_of(body) == plink.VISIT:
+        return _visits_new(cid, body, now)
     with db.connect(immediate=True) as con:
         why = plink.refused(con, cid, now, plink.kind_of(body))
         if why:
@@ -301,13 +316,11 @@ def _link_new(cid: str, body: dict) -> Response:
 
 @router.post("/v1/link/new")
 async def link_new(request: Request) -> Response:
-    """{kind:"confirm"|"offer", until, slot (только offer), langs:[…], label, phone} → {host, codes} — коды по
-    порядку языков. Подпись и телефон — КЛИНИКИ (страница называет клинику теми же словами, что SMS, и даёт кнопку
-    звонка). Код места при стоп-кране «SMS despre locuri» — 423 link_stop."""
+    """{kind:"confirm"|"offer", until, slot, langs, label, phone} или {kind:"visit", label, phone, items} → {host, codes}."""
     c, deny = await run_in_threadpool(_sms_clinic, request)
     if deny is not None:
         return deny
-    body = await _sms_body(request)
+    body = await _sms_body(request, LINK_BODY_MAX)
     if body is None:
         return _link_answer("bad_json")
     return await run_in_threadpool(_link_new, c["id"], body)
@@ -331,15 +344,20 @@ async def link_inbox(request: Request, after: int = 0) -> Response:
 # ---------- приложение: заявки пациентов (plicuri.py) ----------
 
 
-async def _app(request: Request, act) -> Response:
+def _cereri(con, c, now: datetime) -> dict:
+    """Раздел заявок для программы; пока он закрыт, а брони уже открыты, — «нет раздела», как у прежней клиники."""
+    return cereri.mode(con, c, now) if catalog.ON else {"visible": False, "on": False}
+
+
+async def _app(request: Request, act, most: int = plicuri.BODY_MAX, rez: bool = False) -> Response:
     """Общее у `/v1/app/*`: раздел открыт, токен признан, тело целиком — и одна транзакция на запрос."""
     # 404 без `code` программа понимает как «сервер прежний» и спрашивает раз в час
-    if not catalog.ON:
+    if not (phones.ON if rez else catalog.ON or phones.ON):
         raise HTTPException(404)
     c, deny = await run_in_threadpool(_sms_clinic, request)
     if deny is not None:
         return deny
-    raw = await plicuri.read(request, plicuri.BODY_MAX)
+    raw = await plicuri.read(request, most)
     body = plicuri.body_of(raw) if raw is not None else None
     if body is None:
         status, data = plicuri.answer("too_big" if raw is None else "bad_json")
@@ -357,21 +375,21 @@ async def _app(request: Request, act) -> Response:
 @router.post("/v1/app/key")
 async def app_key(request: Request) -> Response:
     """{kid, pk, kinds, take_over} → {lost}: сколько заявок осталось под прежним ключом."""
-    return await _app(request, lambda con, c, device, body, now: plicuri.put_key(con, c, device, body, now,
-                                                                                 cereri.mode(con, c, now)))
+    return await _app(request, lambda con, c, device, body, now: rezervari.put_key(con, c, device, body, now,
+                                                                                   _cereri(con, c, now)))
 
 
 @router.post("/v1/app/take")
 async def app_take(request: Request) -> Response:
     """{kid, kinds} → посылки и состояние раздела; пустой `kid` — только состояние."""
-    return await _app(request, lambda con, c, device, body, now: plicuri.take(con, c, device, body, now,
-                                                                              cereri.mode(con, c, now)))
+    return await _app(request, lambda con, c, device, body, now: rezervari.take(con, c, device, body, now,
+                                                                                _cereri(con, c, now)))
 
 
 @router.post("/v1/app/answer")
 async def app_answer(request: Request) -> Response:
-    """{items:[{id, st}]} → {done, gone}: `gone` — заявки уже нет, повторять не нужно."""
-    return await _app(request, lambda con, c, _device, body, now: plicuri.answers(con, c, body, now))
+    """{items:[{id, st} | {id, res, enc, ct}]} → {done, gone}: `gone` — посылки уже нет, повторять не нужно."""
+    return await _app(request, lambda con, c, _device, body, now: rezervari.answers(con, c, body, now))
 
 
 @router.post("/v1/app/block")
@@ -380,24 +398,93 @@ async def app_block(request: Request) -> Response:
     return await _app(request, lambda con, c, _device, body, now: plicuri.block(con, c, body, now))
 
 
-def _link_close(cid: str, codes: list[str]) -> dict:
+# ---------- приложение: телефоны брони (phones.py) ----------
+
+
+@router.post("/v1/app/snap")
+async def app_snap(request: Request) -> Response:
+    """{phone, seq, enc, ct} — часы для одного телефона; без шифровки — «не изменилось»."""
+    return await _app(request, lambda con, c, _device, body, now: phones.snap_put(con, c, body, now), phones.SNAP_BODY, rez=True)
+
+
+@router.post("/v1/app/link/new")
+async def app_link_new(request: Request) -> Response:
+    """{kid, role} → {lid, code, url, until, ios}: код подключения одного телефона."""
+    return await _app(request, lambda con, c, _device, body, now: phones.link_new(con, c, body, now), rez=True)
+
+
+@router.post("/v1/app/link/step")
+async def app_link_step(request: Request) -> Response:
+    """{lid, nc}: число программы — после обязательства телефона."""
+    return await _app(request, lambda con, c, _device, body, now: phones.link_step(con, c, body, now), rez=True)
+
+
+@router.post("/v1/app/link/end")
+async def app_link_end(request: Request) -> Response:
+    """{lid, yes} → {phone}: решение директора."""
+    return await _app(request, lambda con, c, _device, body, now: phones.link_end(con, c, body, now), rez=True)
+
+
+@router.get("/v1/app/link/{lid}")
+def app_link_look(request: Request, lid: str) -> Response:
+    """→ {step, label, pk, com, nt}: что уже прислал телефон. Не пишет ничего."""
+    if not phones.ON:
+        raise HTTPException(404)
+    c, deny = _sms_clinic(request)
+    if deny is not None:
+        return deny
+    with db.connect() as con:
+        status, data = phones.link_look(con, web.clinic(con, c["id"]), lid, datetime.now(timezone.utc))
+    return JSONResponse(data, status_code=status)
+
+
+@router.post("/v1/app/phone/off")
+async def app_phone_off(request: Request) -> Response:
+    """{id}: программа отключает телефон; повтор — тот же успех."""
+    return await _app(request, lambda con, c, _device, body, now: phones.phone_off(con, c, body, now), rez=True)
+
+
+def _link_set(cid: str, items: list[dict], now: datetime) -> dict:
     with db.connect(immediate=True) as con:
+        return {"ok": True, **vizite.put(con, cid, items, now)}
+
+
+@router.post("/v1/link/set")
+async def link_set(request: Request) -> Response:
+    """{items:[{code, until, ask_at, way, nr}]} → {done, gone, nr_gone}; права не спрашивает: верный час нужен на любом тарифе."""
+    c, deny = await run_in_threadpool(_sms_clinic, request)
+    if deny is not None:
+        return deny
+    body = await _sms_body(request, LINK_BODY_MAX)
+    if body is None:
+        return _link_answer("bad_json")
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    items = vizite.clean_set(body, now)
+    if items is None:
+        return _link_answer("link_bad")
+    return JSONResponse(await run_in_threadpool(_link_set, c["id"], items, now))
+
+
+def _link_close(cid: str, codes: list[str], nrs: list[str]) -> dict:
+    with db.connect(immediate=True) as con:
+        if nrs:
+            vizite.drop(con, nrs, cid)
         return {"ok": True, "closed": plink.close(con, cid, codes)}
 
 
 @router.post("/v1/link/close")
 async def link_close(request: Request) -> Response:
-    """{codes:[… до 200]} — визит перенесён, отменён, «Fără SMS», пациент стёрт: страница скажет «изменено»."""
+    """{codes:[…], nr:[…]} — визит отменён, пациент стёрт; `nr` — номера телефонов стёртого пациента."""
     c, deny = await run_in_threadpool(_sms_clinic, request)
     if deny is not None:
         return deny
-    body = await _sms_body(request)
+    body = await _sms_body(request, LINK_BODY_MAX)
     if body is None:
         return _link_answer("bad_json")
-    codes = plink.clean_codes(body.get("codes"))
-    if codes is None:
+    codes, nrs = plink.clean_codes(body.get("codes")), vizite.clean_nr(body.get("nr"), vizite.ITEMS_MAX)
+    if codes is None or nrs is None:
         return _link_answer("link_bad")
-    return JSONResponse(await run_in_threadpool(_link_close, c["id"], codes))
+    return JSONResponse(await run_in_threadpool(_link_close, c["id"], codes, nrs))
 
 
 def _link_result(cid: str, items: list) -> dict:

@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from . import config
 
 # новый шаг MIGRATIONS — только с подъёмом версии: цикл идёт до SCHEMA_VERSION и шаг за ней не исполнит
-SCHEMA_VERSION = 31
+SCHEMA_VERSION = 33
 TS = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -105,6 +105,16 @@ def _add_pauza(con: sqlite3.Connection) -> None:
     """Шаг 31: перерыв дня — своей колонкой: внутри `hours` прежний код отвечал бы 500 на странице заявки."""
     if "pauza" not in {r[1] for r in con.execute("PRAGMA table_info(clinic_cards)")}:
         con.execute("ALTER TABLE clinic_cards ADD COLUMN pauza TEXT NOT NULL DEFAULT '[]'")
+
+
+def _add_vizite(con: sqlite3.Connection) -> None:
+    """Шаг 33: у кода `visit` — когда включён вопрос, «Cum ajung», минуты опоздания, номер телефона и меняли ли начало."""
+    have = {r[1] for r in con.execute("PRAGMA table_info(links)")}
+    for col, ddl in (("ask_at", "TEXT NOT NULL DEFAULT ''"), ("way", "INTEGER NOT NULL DEFAULT 0"),
+                     ("late", "INTEGER NOT NULL DEFAULT 0"), ("nr", "TEXT NOT NULL DEFAULT ''"),
+                     ("moved", "INTEGER NOT NULL DEFAULT 0")):
+        if col not in have:
+            con.execute(f"ALTER TABLE links ADD COLUMN {col} {ddl}")
 
 
 MIGRATIONS = {
@@ -474,6 +484,42 @@ MIGRATIONS = {
         _add_cereri,
     ],
     31: [_add_pauza],
+    # Телефоны брони: имени и почты у строки нет, секрет куки и код подключения — только хешем.
+    32: [
+        """CREATE TABLE IF NOT EXISTS phones(
+            id TEXT PRIMARY KEY, clinic_id TEXT NOT NULL REFERENCES clinics(id), secret_hash TEXT NOT NULL,
+            role TEXT NOT NULL, label TEXT NOT NULL DEFAULT '', kid TEXT NOT NULL, pk TEXT NOT NULL,
+            created_at TEXT NOT NULL, seen_at TEXT NOT NULL, look_at TEXT, off_at TEXT, endpoint TEXT, p256dh TEXT,
+            auth TEXT, ok_at TEXT, fails INTEGER NOT NULL DEFAULT 0)""",
+        "CREATE INDEX IF NOT EXISTS ix_phones_clinic ON phones(clinic_id, off_at)",
+        "CREATE INDEX IF NOT EXISTS ix_phones_secret ON phones(secret_hash)",
+        """CREATE TABLE IF NOT EXISTS phone_links(
+            lid TEXT PRIMARY KEY, clinic_id TEXT NOT NULL REFERENCES clinics(id), code_hash TEXT NOT NULL,
+            role TEXT NOT NULL, kid TEXT NOT NULL, key_hash TEXT NOT NULL DEFAULT '',
+            cookie_hash TEXT NOT NULL DEFAULT '', label TEXT NOT NULL DEFAULT '', step TEXT NOT NULL,
+            pk TEXT NOT NULL DEFAULT '', com TEXT NOT NULL DEFAULT '', nc TEXT NOT NULL DEFAULT '',
+            nt TEXT NOT NULL DEFAULT '', yes_phone INTEGER NOT NULL DEFAULT 0, phone_id TEXT NOT NULL DEFAULT '',
+            until TEXT NOT NULL)""",
+        """CREATE TABLE IF NOT EXISTS phone_snaps(
+            phone_id TEXT PRIMARY KEY REFERENCES phones(id) ON DELETE CASCADE,
+            clinic_id TEXT NOT NULL REFERENCES clinics(id), seq INTEGER NOT NULL, enc TEXT NOT NULL, ct TEXT NOT NULL,
+            ok_at TEXT NOT NULL)""",
+        """CREATE TABLE IF NOT EXISTS phone_out(
+            id INTEGER PRIMARY KEY, phone_id TEXT NOT NULL REFERENCES phones(id) ON DELETE CASCADE,
+            clinic_id TEXT NOT NULL REFERENCES clinics(id), kind TEXT NOT NULL, key TEXT NOT NULL,
+            payload TEXT NOT NULL, created_at TEXT NOT NULL, claimed_at TEXT, sent_at TEXT,
+            tries INTEGER NOT NULL DEFAULT 0, result TEXT, UNIQUE(phone_id, kind, key))""",
+        "CREATE INDEX IF NOT EXISTS ix_app_in_phone ON app_in(phone_id, at)",
+    ],
+    # Визиты на телефоне пациента (vizite.py): номер телефона случайный и свой у каждой клиники, имени у него нет.
+    33: [
+        _add_vizite,
+        """CREATE TABLE IF NOT EXISTS link_phones(
+            nr TEXT PRIMARY KEY, clinic_id TEXT NOT NULL REFERENCES clinics(id), at TEXT NOT NULL,
+            last_at TEXT NOT NULL)""",
+        "CREATE INDEX IF NOT EXISTS ix_link_phones_clinic ON link_phones(clinic_id, at)",
+        "CREATE INDEX IF NOT EXISTS ix_links_nr ON links(nr) WHERE nr<>''",
+    ],
 }
 
 

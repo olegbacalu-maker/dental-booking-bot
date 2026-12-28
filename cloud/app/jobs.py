@@ -12,8 +12,8 @@ import sys
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 
-from . import (cereri, config, db, download, fleet, license, mail, maib, paylink, payments, plink, push, pwa, sms, smsmd,
-               terms, tiers)
+from . import (cereri, config, db, download, fleet, license, mail, maib, paylink, payments, plink, push, pwa, rezervari, sms, smsmd,
+               terms, tiers, vizite)
 
 log = logging.getLogger("cloud.jobs")
 
@@ -63,7 +63,7 @@ class Report:
     purged: int = 0                                                 # строк журнала старше срока снято
     links: int = 0                                                  # кодов ссылок ответа старше срока стёрто
     sessions: int = 0                                               # сессий кабинета с истёкшим сроком стёрто
-    cereri: int = 0                                                 # заявок пациентов старше срока стёрто
+    cereri: int = 0                                                 # посылок и телефонов брони старше срока стёрто
     push_old: int = 0                                               # строк очереди уведомлений старше срока стёрто
     push: str = ""                                                  # итог отправки уведомлений словами
     terms: int = 0                                                  # клиник уведомлено о новой версии условий
@@ -346,6 +346,7 @@ def daily(now: datetime | None = None, send=mail.send, who: str = WHO) -> Report
     try:
         with db.connect(immediate=True) as con:
             rep.purged = purge_audit(con, now)
+            vizite.purge(con, now)
             rep.links = plink.purge(con, now)       # коды ответа пациента: через LINK_KEEP_DAYS после визита
             rep.sessions = pwa.purge(con, now)      # сессии кабинета с истёкшим сроком: кука без строки не пускает
             rep.push_old = push.purge(con, now)
@@ -409,6 +410,12 @@ def cards(who: str = CARDS_WHO) -> Report:
         # без трассировки и текста: строка базы попала бы в журнал сервера
         log.error("заявки: чистка не удалась (%s)", type(e).__name__)
         rep.failed.append(("cereri", type(e).__name__))
+    try:
+        with db.connect(immediate=True) as con:
+            rep.cereri += rezervari.purge(con, datetime.now(timezone.utc))
+    except Exception as e:  # noqa: BLE001 — чистка броней не должна остановить уведомления об оплате
+        log.error("брони: чистка не удалась (%s)", type(e).__name__)
+        rep.failed.append(("rezervari", type(e).__name__))
     _push(rep)
     return rep
 

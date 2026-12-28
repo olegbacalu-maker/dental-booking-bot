@@ -14,7 +14,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "bot"))
 
 from app.core import dbkey, orders  # noqa: E402
 
-from harness import FIXTURES, Client, Result, Server, _rmtree_settled  # noqa: E402
+from harness import FIXTURES, Client, Result, Server, _rmtree_settled, new_patient  # noqa: E402
 
 MARK = "Ionescu-Test-Criptare"
 
@@ -487,3 +487,76 @@ def suite_export_err(res: Result) -> None:
                    f"остались: {sorted(after - before)}")
     finally:
         _rmtree_settled(tmp)
+
+
+# ---------- 9. номер фиши (триггеры со своей функцией) через весь круг шифрования ----------
+
+def _tel_state(path: pathlib.Path, key: bytes | None) -> list:
+    """Номера, индекс и триггеры базы глазами соединения БЕЗ функций программы — так её читают копия и переезд."""
+    import sqlcipher3.dbapi2 as sq
+    con = sq.connect(str(path))
+    try:
+        if key is not None:
+            con.execute(f"PRAGMA key = {dbkey.pragma_value(key)}")
+        return [[tuple(r) for r in con.execute("SELECT phone, tel_key FROM patients ORDER BY id")],
+                [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE name LIKE '%patients_tel%' ORDER BY name")],
+                [r[0] for r in con.execute("PRAGMA integrity_check")]]
+    finally:
+        con.close()
+
+
+def suite_tel_key(res: Result) -> None:
+    """Картотека с номером в колонке: включили шифрование, сняли копию и архив, восстановили, выключили."""
+    from app.core import autobackup, restore
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="dbcrypt_tel_"))
+    other = pathlib.Path(tempfile.mkdtemp(prefix="dbcrypt_tel2_"))
+    parts = ["ix_patients_tel", "tr_patients_tel_ins", "tr_patients_tel_upd"]
+    rows = [("+373 69 100 200", "069100200"), (None, None)]
+
+    def same(folder: pathlib.Path) -> int:
+        """Живая программа по этой папке: номер другой записью находит прежнюю фишу."""
+        with Server(dir_=folder) as s:
+            r = Client(s.url).login().post_json("/api/patients", {"name": "Alt Nume", "phone": "0037369100200"})
+            return json.loads(r.body)["data"]["id"]
+    try:
+        shutil.copy(FIXTURES / "clinic_test.json", tmp / "clinic.json")
+        with Server(dir_=tmp) as s:
+            c = Client(s.url).login()
+            pid = new_patient(c, "Rusu Ana", "+373 69 100 200")
+            new_patient(c, "Ceban Ion")
+        db = tmp / "dental.db"
+        copy = autobackup.make_backup(tmp)
+        res.check("копия открытой базы", _tel_state(copy, None), [rows, parts, ["ok"]])
+
+        key = dbkey.generate()
+        dbkey.request_encrypt(tmp, key)
+        res.ok("шифрование включено", (dbkey.apply_pending(tmp) or "").startswith("encrypted"), "переезд не прошёл")
+        res.check("после переезда под ключ", _tel_state(db, key), [rows, parts, ["ok"]])
+        res.check("зашифрованная: номер находит ту же фишу", same(tmp), pid)
+        copy = autobackup.make_backup(tmp)
+        res.check("копия зашифрованной базы", _tel_state(copy, key), [rows, parts, ["ok"]])
+
+        with Server(dir_=tmp) as s:
+            (other / "arhiva.zip").write_bytes(
+                Client(s.url).login().post("/admin/backup/export", parola="parola-foarte-buna").raw)
+
+        restore.stage_archive(other, other / "arhiva.zip", "parola-foarte-buna")
+        restore.request(other)
+        res.ok("архив зашифрованной восстановлен в пустую папку",
+               (restore.apply_pending(other, other) or "").startswith("restored"), "заказ не исполнен")
+        res.check("восстановленная из архива", _tel_state(other / "dental.db", None), [rows, parts, ["ok"]])
+        res.check("восстановленная: номер находит ту же фишу", same(other), pid)
+
+        restore.stage_local(tmp, copy.name, key)
+        restore.request(tmp)
+        res.ok("копия возвращена на место зашифрованной",
+               (restore.apply_pending(tmp, tmp) or "").startswith("restored"), "заказ не исполнен")
+        res.check("после возврата копии", _tel_state(db, key), [rows, parts, ["ok"]])
+
+        dbkey.request_decrypt(tmp)
+        res.check("шифрование выключено", dbkey.apply_pending(tmp), "decrypted")
+        res.check("после возврата", _tel_state(db, None), [rows, parts, ["ok"]])
+        res.check("расшифрованная: номер находит ту же фишу", same(tmp), pid)
+    finally:
+        _rmtree_settled(tmp)
+        _rmtree_settled(other)

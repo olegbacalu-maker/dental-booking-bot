@@ -455,7 +455,8 @@ async def _book_appt(adate: str, atime: str, adoctor: str, aservice: str,
                      abirth: str = "", asms: bool | None = None,
                      adone: bool = False, adur: str = "",
                      aroom: str = "", origin: str = "appt",
-                     aearly: bool = False, hold: int | None = None) -> tuple[str, int | None]:
+                     aearly: bool = False, hold: int | None = None,
+                     was: dict | None = None) -> tuple[str, int | None]:
     """Ручная запись (окно «Programare nouă», диалог часа панели): (код из `MSG_BANNER`, id записи или None)."""
     try:
         d = date.fromisoformat(adate)
@@ -507,7 +508,7 @@ async def _book_appt(adate: str, atime: str, adoctor: str, aservice: str,
                            birth_date=bdate,
                            doctor_id=adoctor, service_id=aservice,
                            duration_min=dur, duration_set=bool(adur),
-                           rooms=plan, room=aroom or None, origin=origin, hold=hold)
+                           rooms=plan, room=aroom or None, origin=origin, hold=hold, was=was)
     msg = "ok" if isinstance(r, int) else (r or "conflict")
     if isinstance(r, int) and not anophone:
         await _apply_sms(r, asms)
@@ -534,7 +535,8 @@ async def _book_appt(adate: str, atime: str, adoctor: str, aservice: str,
 
 async def _book_pick(pid, adate: str, atime: str, adoctor: str, aservice: str,
                      asms: bool | None = None, adone: bool = False, adur: str = "",
-                     aroom: str = "", aearly: bool = False, hold: int | None = None) -> tuple[str, int | None]:
+                     aroom: str = "", aearly: bool = False, hold: int | None = None,
+                     was: dict | None = None) -> tuple[str, int | None]:
     """Запись окна журнала в ВЫБРАННУЮ фишу: повторного пациента не вписывают заново и не плодят
     двойника. Фиша известна по номеру — визит ставит `book.book_visit`, как перенос из Google;
     имя и телефон окна не читаются, и фиша не переписывается. Номер из тела — догадке не верим:
@@ -553,7 +555,7 @@ async def _book_pick(pid, adate: str, atime: str, adoctor: str, aservice: str,
     # не число — заведомо недопустимая длина: `bad_dur` в своём месте порядка проверок
     minutes = (int(adur) if adur.isdigit() else 0) if adur else None
     b = await book.book_visit(pid, adoctor, start, aservice, minutes=minutes, room=aroom, done=adone,
-                              hold=hold)
+                              hold=hold, was=was)
     if b.ok:
         await _apply_sms(b.appt_id, asms)
         if aearly:

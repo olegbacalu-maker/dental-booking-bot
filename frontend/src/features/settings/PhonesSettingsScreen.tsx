@@ -19,15 +19,14 @@ const T = {
   used: 'ultima rezervare: {d}',
   only: 'doar rezervări',
   over: 'nu poate rezerva: abonamentul permite mai puține telefoane',
-  staff: 'nu poate rezerva: disponibil în Plus și Premium',
+  staff: 'nu poate rezerva acum',
   offWait: 'scos · se oprește pe server când revine internetul',
   off: 'scos la {d}',
   relink: 'trebuie legat din nou',
   remove: 'Scoate telefonul',
   removeAsk: 'Scoateți telefonul „{t}”? Nu va mai putea rezerva ore. Rezervările făcute rămân în jurnal.',
   lost: 'Ați pierdut telefonul? Scoateți-l de aici și deconectați-l și din contul clinicii, fila „Telefon”.',
-  staffGone: 'Telefoanele recepției nu mai pot rezerva ore: această funcție face parte din DentPilot Plus și Premium. '
-    + 'Rezervările făcute rămân în jurnal.',
+  staffGone: 'Telefoanele recepției nu mai pot rezerva ore. Rezervările făcute rămân în jurnal.',
   here: 'Acest calculator le primește',
   hereAsk: 'Mutați aici primirea cererilor și a rezervărilor? Celălalt calculator nu le va mai primi, '
     + 'iar telefoanele trebuie legate din nou.',

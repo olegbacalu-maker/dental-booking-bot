@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 
 from . import (account, ads, auth, cabinet, catalog, cereri, config, contlink, contracts, db, download, emailconf, entry_text, fleet, jobs,
                maib, mail,
-               modele, payments, paylink, plink, push, pwa, qrsticker, receipts, revoke, sms, sms_guide, sms_paper, smsreport, terms, tiers,
+               modele, payments, paylink, phones, plink, push, pwa, qrsticker, receipts, revoke, sms, sms_guide, sms_paper, smsreport, terms, tiers,
                trial, views, web)
 from . import login as elogin  # не `login`: так зовётся маршрут входа админки (routes_admin)
 
@@ -157,7 +157,8 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
             # группа SMS в галочках — если пакет предложен хоть одной клинике записи: галочки одни на все её клиники
             sms_any = any(sms.offered(con.execute("SELECT * FROM sms_accounts WHERE clinic_id=?",
                                                   (m["id"],)).fetchone()) for m in mine)
-            phone = {"app": pwa.is_app(acc), "phones": pwa.phones(con, cl["id"], acc["sid"]),
+            phone = {"app": pwa.is_app(acc), "phones": pwa.phones(con, cl["id"], acc["sid"])
+                     + phones.cabinet(con, cl["id"], auth.phone_secret(request), datetime.now(timezone.utc)),
                      "push": {"key": push.public_key(), "on": ps is not None, "sms": sms_any,
                               "events": push.choices_of(ps["events"] if ps else push.fresh()),
                               "test": push.last_test(con, ps["id"]) if ps else None}}
@@ -410,6 +411,8 @@ def cont_phone_off(request: Request, key: str, c: str = "") -> Response:
         if cl is None:
             return _cont_deny(acc)
         sid = pwa.disconnect(con, cl["id"], key[:40])
+        if sid is None and phones.disconnect(con, cl["id"], key[:40], acc["email"], datetime.now(timezone.utc)):
+            sid = ""
         back = _cont_to(con, acc, cl["id"], "phone_off") + "#telefon"
     if sid is None:
         return Response(status_code=404)
@@ -487,11 +490,8 @@ def _full_known(request: Request) -> bool:
 
 
 def _push_save(request: Request, data: dict) -> Response:
-    endpoint, keys = data.get("endpoint"), data.get("keys")
-    keys = keys if isinstance(keys, dict) else {}
-    p256dh, secret = keys.get("p256dh"), keys.get("auth")
-    if not (isinstance(endpoint, str) and isinstance(p256dh, str) and isinstance(secret, str)
-            and push.allowed(endpoint) and push.keys_ok(p256dh, secret)):
+    sub = push.fields(data)
+    if sub is None:
         return JSONResponse({"on": False}, status_code=400)
     with db.connect(immediate=True) as con:
         acc = _current_account(con, request)
@@ -502,8 +502,10 @@ def _push_save(request: Request, data: dict) -> Response:
         if not push.enabled():
             return JSONResponse({"on": False}, status_code=409)
         row = con.execute("SELECT label FROM cont_sessions WHERE id=?", (acc["sid"],)).fetchone()
-        on = push.subscribe(con, acc["id"], acc["sid"], endpoint, p256dh, secret, row["label"] if row else "",
-                            auto=data.get("auto") is True)
+        on = push.subscribe(con, acc["id"], acc["sid"], *sub, row["label"] if row else "", auto=data.get("auto") is True)
+        if phones.ON:
+            # подписка браузера у кабинета и брони одна: новый адрес нужен обоим
+            phones.subscribe(con, auth.phone_secret(request), *sub, datetime.now(timezone.utc), known=True)
     return JSONResponse({"on": on}, status_code=200 if on else 404)
 
 

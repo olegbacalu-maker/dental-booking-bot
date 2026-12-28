@@ -499,6 +499,20 @@ async def booker(id: str, kid: str) -> Booker | None:
     return Booker(r["id"], r["pk"], r["uid"], who["name"] if who else r["name"], r["role"], code)
 
 
+async def used(id: str) -> None:
+    """С телефона поставлена бронь."""
+    await db.app_phone_used(id)
+
+
+async def snap(id: str) -> dict:
+    """Последний снимок часов, который сервер принял для телефона: {seq, fp}."""
+    return await db.app_phone_snap(id)
+
+
+async def snapped(id: str, seq: int, fp: str) -> None:
+    await db.app_phone_snapped(id, seq, fp)
+
+
 # ---------- экрану ----------
 
 

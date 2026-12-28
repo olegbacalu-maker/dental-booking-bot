@@ -8,7 +8,8 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from . import auth, db, download, emailconf, payments, plink, plink_page, proba_page, robots, trial, views, web
+from . import (auth, config, db, download, emailconf, payments, plink, plink_page, proba_page, robots, trial, views,
+               vizite, web)
 
 log = logging.getLogger("cloud")
 router = APIRouter()
@@ -108,25 +109,34 @@ def _page(body: str, status: int = 200) -> Response:
 
 def _dead(request: Request, lang: str) -> Response:
     """Кода нет (промах): безликая 404, сверх предела промахов с адреса — 429."""
-    ip, ua = web.ip(request), request.headers.get("user-agent", "")
-    if plink_page.miss_limited(ip, ua):
+    if plink_page.missed(web.ip(request), request.headers.get("user-agent", "")):
         return _page(plink_page.dead(lang, limited=True), 429)
-    plink_page.note_miss(ip, ua)
     return _page(plink_page.dead(lang), 404)
+
+
+def _visit(row, status: int) -> Response:
+    """Визит живёт на странице пациента: короткий адрес только ведёт на неё."""
+    return RedirectResponse(f"{config.BASE_URL}{vizite.PAGE}/{row['code']}", status_code=status,
+                            headers={"Cache-Control": "no-store"})
 
 
 @router.get(plink_page.PATH + "/{code}", response_class=HTMLResponse)
 def link_page(request: Request, code: str, l: str = "") -> Response:  # noqa: E741 — имя параметра в адресе
     """Страница по ссылке из SMS; ничего не пишет — её открывают роботы превью раньше человека."""
+    if plink_page.blocked(web.ip(request)):
+        return _page(plink_page.dead(l, limited=True), 429)
     now = datetime.now(timezone.utc)
     with db.connect() as con:
         row = plink.lookup(con, plink.norm(code))
+        can = row is not None and plink.allowed(con, row, now)
     if row is None:
         return _dead(request, l)
+    if row["kind"] == plink.VISIT:
+        return _visit(row, 302)
     lang = plink_page.lang_of(l, row)
     if not plink.alive(row, now):
         return _page(plink_page.dead(lang), 404)
-    return _page(plink_page.render(row, lang, now))
+    return _page(plink_page.render(row, lang, now, can=can))
 
 
 @router.post(plink_page.PATH + "/{code}", response_class=HTMLResponse)
@@ -137,24 +147,28 @@ def link_answer(request: Request, code: str, a: str = Form(""), t: str = Form(""
     ответ не записан."""
     if not auth.same_origin_post(request):
         return Response(status_code=403)
-    if plink_page.post_limited(web.ip(request)):
+    if plink_page.blocked(web.ip(request)) or plink_page.post_limited(web.ip(request)):
         return _page(plink_page.dead(l, limited=True), 429)
     now = datetime.now(timezone.utc)
     code = plink.norm(code)
     with db.connect() as con:
         row = plink.lookup(con, code)
+        can = row is not None and plink.allowed(con, row, now)
     if row is None:
         return _dead(request, l)
+    if row["kind"] == plink.VISIT:
+        return _visit(row, 303)
     lang = plink_page.lang_of(l, row)
     if not plink.alive(row, now):
         return _page(plink_page.dead(lang), 404)
     if not plink_page.mark_ok(code, t, now):
-        return _page(plink_page.render(row, lang, now), 403)
+        return _page(plink_page.render(row, lang, now, can=can), 403)
     with db.connect(immediate=True) as con:
         row, _ = plink.respond(con, code, a, now)
+        can = row is not None and plink.allowed(con, row, now)
     if row is None:                              # стёрт между чтением и записью (уборка задачей)
         return _page(plink_page.dead(lang), 404)
-    return _page(plink_page.render(row, lang, now, just=row["state"] == a))
+    return _page(plink_page.render(row, lang, now, just=can and row["state"] == a, can=can))
 
 
 @router.get(plink_page.OG_PATH)
