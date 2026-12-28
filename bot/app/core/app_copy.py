@@ -438,8 +438,9 @@ async def _settle() -> None:
     if on is None:
         if not lost:
             await db.copy_set(PIERDUT, "1")
-        if _run["why"] != KEY_FAIL:
-            log.warning("copy: %s", wire.word(KEY_FAIL))
+        code = KEY_FAIL
+        if _run["why"] != code:
+            log.warning("copy: %s", wire.word(code))
     elif lost:
         await db.copy_set(PIERDUT, "")
     _reset(on=on, owe=owe, stare=stare if on else "", why=KEY_FAIL if on is None else "")

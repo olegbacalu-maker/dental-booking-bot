@@ -278,10 +278,11 @@ async def _s_day(w: World) -> None:
     await w.up()
     await w.drain()
     w.check("день опустел перед самым выключением — после старта стёрт", w.zi(2), None)
-    old = await w.appt("Proba Trei", -20)
+    old, n = await w.appt("Proba Trei", -20), len(w.stand.puts)
     await w.db._execute("UPDATE appointments SET starts_at = ? WHERE id = ?", f"{w.day(-40)}T09:00:00+00:00", old)
     await w.drain()
-    w.check("старше месяца телефону не едет", w.zi(-40), None)
+    w.check("старше месяца телефону не едет, и стирать просят один прежний день",
+            (w.zi(-40), sum(len(p["del"]) for p in w.stand.puts[n:])), (None, 1))
 
 
 async def _s_receipt(w: World) -> None:
@@ -460,6 +461,7 @@ async def _s_switch(w: World) -> None:
     await w.copy.porneste("Dir Popa")
     await w.drain()
     w.check("якорь: копия на сервере", len(w.stand.lay), 2)
+    w.check("задача, которая замечает правку, запущена", w.copy._task is not None and not w.copy._task.done(), True)
     w.check("второе нажатие — то же слово, без новой отправки", (await w.copy.porneste("Dir Popa"), w.copy.status()["stare"]),
             ("copie_pornita", "la_zi"))
 
@@ -593,7 +595,9 @@ async def _s_marks(w: World) -> None:
     row = {i: (await w.db._fetch("SELECT patient_id AS p, starts_at || '|' || doctor_id AS d FROM appointments WHERE id = ?", i))[0]
            for i in (a1, a2)}
     p1, p2, d1, d2 = row[a1]["p"], row[a2]["p"], row[a1]["d"], row[a2]["d"]
+    await w.db._execute("INSERT INTO copy_dirty(k, v) VALUES('p', '1')")
     await w.db.copy_hook()
+    w.check("триггеры поставлены — помечено всё, прежняя пометка цела", await w.dirty(), [("p", "1"), ("*", "")])
     got: dict = {}
 
     async def did(table: str, op: str, sql: str, *args) -> None:
@@ -729,6 +733,14 @@ async def _s_keys(w: World) -> None:
     await w.drain()
     w.check("у всех карточек новый номер", (len(set(w.stand.lay) - ids), w.names(1)), (3, ["Proba Unu"]))
     w.check("`gen` назван", w.stand.puts[-1]["gen"], w.keys.gen())
+
+    w.stand.gen += 100
+    n = len(w.stand.puts)
+    await w.loop.tick()
+    w.check("сервер ушёл вперёд при работающей программе — видно без единой правки", (w.copy.status()["stare"], len(w.stand.puts)), ("stale_g", n))
+    w.stand.gen -= 100
+    await w.loop.tick()
+    w.check("сошлось — слово снято", w.copy.status()["stare"], "la_zi")
 
     await w.down()
     file.write_bytes(image)
@@ -941,6 +953,8 @@ def _step(res: Result, crypt: bool) -> None:
             "DROP TRIGGER tr_patients_tel_ins",
             "INSERT INTO patients(session_key, name, phone, created_at) VALUES('proba:x', 'Proba X', '069100200', '2026-12-01T08:00:00+00:00')",
             trap, "UPDATE schema_meta SET value = '18' WHERE key = 'version'"), want)
+        res.check("триггеры сняты до шага, который правит их таблицу", run(
+            trap.replace("patients", "teeth"), "UPDATE schema_meta SET value = '4' WHERE key = 'version'"), want)
         res.check("копия выключена, а триггеры в базе — сняты", run(*appdb.copy_triggers().values()), want)
         res.check("второй старт на той же базе", run(), want)
         res.ok("база того вида, что проверяли", f.read_bytes().startswith(b"SQLite format 3") is not crypt)
