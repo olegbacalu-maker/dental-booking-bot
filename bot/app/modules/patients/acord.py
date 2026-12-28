@@ -6,7 +6,7 @@ from datetime import datetime
 from urllib.parse import quote
 
 from ... import engine as eng
-from ...core import cereri, sms_loop, theme
+from ...core import app_copy, cereri, sms_loop, theme
 from ...core.layout import _ic, dmy
 
 _CSS = """
@@ -74,9 +74,7 @@ _T = {
                 "periodic (telefon sau e-mail) — <b>interesul legitim</b> "
                 "al clinicii; puteți renunța oricând, la recepție."),
         "h_store": "3. Unde se păstrează și cui se pot transmite",
-        "store": ("Fișele electronice se păstrează <b>local, pe calculatorul "
-                  "clinicii</b> (programul DentPilot) și nu sunt transmise "
-                  "dezvoltatorului programului. {cerere}Datele pot fi transmise doar "
+        "store": ("{unde} {cerere}{rest} doar "
                   "instituțiilor abilitate, la cererea legală a acestora, sau "
                   "altei instituții medicale, la solicitarea dvs. Documentația "
                   "medicală se păstrează pe durata prevăzută de legislație."),
@@ -132,9 +130,7 @@ _T = {
                 "(по телефону или e-mail) — <b>законный интерес</b> "
                 "клиники; вы можете отказаться в любой момент на стойке."),
         "h_store": "3. Где хранятся и кому могут быть переданы",
-        "store": ("Электронные карты хранятся <b>локально, на компьютере "
-                  "клиники</b> (программа DentPilot) и не передаются "
-                  "разработчику программы. {cerere}Данные могут быть переданы только "
+        "store": ("{unde} {cerere}{rest} переданы только "
                   "уполномоченным органам по их законному запросу либо другому "
                   "медицинскому учреждению по вашей просьбе. Медицинская "
                   "документация хранится в течение срока, установленного "
@@ -179,9 +175,7 @@ _T_SMS = {
         "li4": ("remindere despre vizita programată (prin SMS) și reamintirea "
                 "controlului periodic (telefon, e-mail sau SMS) — <b>interesul legitim</b> "
                 "al clinicii; puteți renunța oricând, la recepție."),
-        "store": ("Fișele electronice se păstrează <b>local, pe calculatorul "
-                  "clinicii</b> (programul DentPilot) și nu sunt transmise "
-                  "dezvoltatorului programului. Pentru memento-urile SMS se transmit "
+        "store": ("{unde} Pentru memento-urile SMS se transmit "
                   "doar numărul de telefon și textul mesajului (data și ora vizitei sau, "
                   "la reamintirea controlului periodic, denumirea și telefonul "
                   "clinicii), prin serverul "
@@ -199,7 +193,7 @@ _T_SMS = {
                   "și fără numărul de telefon, și le șterge la 3 zile după ora "
                   "locului; programarea se mută pe acel loc numai dacă îl cereți prin "
                   "link. {cerere}"
-                  "Datele pot fi transmise "
+                  "{rest} "
                   "doar instituțiilor abilitate, la cererea legală a acestora, sau "
                   "altei instituții medicale, la solicitarea dvs. Documentația "
                   "medicală se păstrează pe durata prevăzută de legislație."),
@@ -208,9 +202,7 @@ _T_SMS = {
         "li4": ("напоминания о назначенном визите (по SMS) и о плановом контроле "
                 "(по телефону, e-mail или SMS) — <b>законный интерес</b> "
                 "клиники; вы можете отказаться в любой момент на стойке."),
-        "store": ("Электронные карты хранятся <b>локально, на компьютере "
-                  "клиники</b> (программа DentPilot) и не передаются "
-                  "разработчику программы. Для SMS-напоминаний передаются только "
+        "store": ("{unde} Для SMS-напоминаний передаются только "
                   "номер телефона и текст сообщения (дата и время визита или, при "
                   "напоминании о плановом контроле, название и телефон клиники) — "
                   "через сервер разработчика "
@@ -227,7 +219,7 @@ _T_SMS = {
                   "без имени и номера телефона, и удаляет их через 3 дня после "
                   "времени места; запись переносится на это место, только если вы "
                   "попросите его по ссылке. {cerere}"
-                  "Данные могут быть переданы только "
+                  "{rest} переданы только "
                   "уполномоченным органам по их законному запросу либо другому "
                   "медицинскому учреждению по вашей просьбе. Медицинская "
                   "документация хранится в течение срока, установленного "
@@ -246,13 +238,36 @@ _T_CERERE = {
 }
 
 
+# где лежат фиши: (копии на сервере нет, копия там лежит) — места {unde} и {rest} в `store`
+_T_UNDE = {
+    "ro": ("Fișele electronice se păstrează <b>local, pe calculatorul "
+           "clinicii</b> (programul DentPilot) și nu sunt transmise "
+           "dezvoltatorului programului.",
+           "Fișele electronice se păstrează pe calculatorul clinicii (programul DentPilot). O copie criptată a "
+           "programărilor și a fișelor, pentru telefoanele personalului, se păstrează pe serverul dezvoltatorului "
+           "programului (Oleg Bacalu, antreprenor independent), găzduit de Contabo GmbH într-un centru de date din "
+           "Uniunea Europeană; serverul nu poate citi copia stocată."),
+    "ru": ("Электронные карты хранятся <b>локально, на компьютере "
+           "клиники</b> (программа DentPilot) и не передаются "
+           "разработчику программы.",
+           "Электронные карты хранятся на компьютере клиники (программа DentPilot). Зашифрованная копия записей и "
+           "карт — для телефонов сотрудников — хранится на сервере разработчика программы (Oleg Bacalu, antreprenor "
+           "independent), который размещён у Contabo GmbH в центре данных в Европейском союзе; прочитать хранимую "
+           "копию сервер не может."),
+}
+_T_REST = {"ro": ("Datele pot fi transmise", "În rest, datele pot fi transmise"),
+           "ru": ("Данные могут быть", "В остальном данные могут быть")}
+
+
 def texts(lang: str) -> dict:
-    """Словарь листа по состоянию SMS-пакета и раздела заявок — одно место на страницу и проверки."""
+    """Словарь листа по состоянию SMS-пакета, раздела заявок и копии на сервере — одно место на страницу и проверки."""
     lang = lang if lang in LANGS else "ro"
     t = dict(_T[lang])
     if sms_loop.active():
         t.update(_T_SMS[lang])
-    t["store"] = t["store"].replace("{cerere}", _T_CERERE[lang] if cereri.shown() else "")
+    copy = app_copy.la_server()
+    t["store"] = (t["store"].replace("{unde}", _T_UNDE[lang][copy]).replace("{rest}", _T_REST[lang][copy])
+                  .replace("{cerere}", _T_CERERE[lang] if cereri.shown() else ""))
     return t
 
 

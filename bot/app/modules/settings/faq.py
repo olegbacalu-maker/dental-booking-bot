@@ -5,7 +5,7 @@ import html
 
 from ... import engine as eng
 from ...core.layout import FEEDBACK_EMAIL, SECTION_TITLE, _ic, data_folder, msg_text
-from ...core import app_phones, auth, autobackup, backup_loop, bitlocker, notices, recall, sms_plan, theme
+from ...core import app_copy, app_phones, auth, autobackup, backup_loop, bitlocker, notices, recall, sms_plan, theme
 from ...core import backup as bkp
 from ...core import license as lic
 from .routes import CLINIC_BY_TITLE, clinic_grant
@@ -52,7 +52,15 @@ LOCAL_WORDS = (
 def local_only_words() -> str:
     """Перечень «только с ПК программы» словами — из живого `auth.LOCAL_ONLY`."""
     words = [word for heads, word in LOCAL_WORDS if any(r.startswith(heads) for r in auth.LOCAL_ONLY)]
-    return ", ".join(words + ["telefoanele pentru rezervări"] * app_phones.shown())
+    return ", ".join(words + ["accesul de pe telefon"] * app_phones.shown())
+
+
+def _where() -> str:
+    """Где лежит картотека: пока копии на сервере нет, ответ о ней молчит."""
+    if not app_copy.la_server():
+        return "Evidența stă <b>pe acest calculator</b>: fișele pacienților nu ajung pe serverele noastre."
+    return ("Evidența stă <b>pe acest calculator</b>. Pe serverul nostru ajunge o copie criptată a programărilor și a fișelor "
+            "numai dacă directorul a activat <b>Copia pe serverul DentPilot</b>, pentru telefoanele personalului.")
 
 
 def _said(code: str) -> str:
@@ -813,8 +821,7 @@ def entries() -> list[dict]:
            f"semnăturii rămâne în program. Formularul se poate semna și pe "
            f"ecran: butonul <b>«Semnează»</b> din fila <b>«Documente»</b> a "
            f"fișei — documentul semnat se salvează în fișă ca PDF.{end}"
-           f"{p}Evidența stă <b>pe acest calculator</b>: fișele pacienților nu "
-           f"ajung pe serverele noastre. Copia din folderul ales — de exemplu un "
+           f"{p}{_where()} Copia din folderul ales — de exemplu un "
            f"folder cloud — pleacă doar criptată, cu parola clinicii.{end}"
            f"{p}<b>Declarația furnizorului</b>, contractul și acordul de "
            f"prelucrare, semnate de DentPilot, și <b>modelele pentru "

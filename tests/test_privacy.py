@@ -963,6 +963,70 @@ def suite_acord(res: Result) -> None:
                "кривой IDNO записался")
 
 
+_WORDS_CODE = """
+import sqlite3, sys, json
+sys.path.insert(0, sys.argv[1])
+from app import paths
+from app.core import sms_loop
+from app.modules.doctors import gcal_doctor
+from app.modules.patients import acord
+from app.modules.settings import faq, system
+out = {}
+con = sqlite3.connect(paths.db_file())
+con.execute('CREATE TABLE copy_state(key TEXT PRIMARY KEY, value TEXT)')
+con.execute('CREATE TABLE IF NOT EXISTS schema_meta(key TEXT PRIMARY KEY, value TEXT)')
+for stare, step in (('oprita', ''), ('lies', "INSERT INTO copy_state VALUES('la_server', '1')"), ('unreadable', 'DROP TABLE copy_state')):
+    con.execute(step)
+    con.commit()
+    said = {}
+    for sms in (False, True):
+        sms_loop.active = lambda on=sms: on
+        said.update({f'{lang}{int(sms)}': acord.texts(lang)['store'] for lang in ('ro', 'ru')})
+    said['faq'] = ' '.join(i['answer'] for i in faq.entries())
+    said['sistem'] = system.privacy_html()
+    out[stare] = said
+print('RESULT ' + json.dumps(out))
+"""
+# прежние слова листа, байт в байт, и слова, которые согласованы для клиники с копией
+_LOCAL = {
+    "ro": "Fișele electronice se păstrează <b>local, pe calculatorul clinicii</b> (programul DentPilot) și nu sunt transmise dezvoltatorului programului. ",
+    "ru": "Электронные карты хранятся <b>локально, на компьютере клиники</b> (программа DentPilot) и не передаются разработчику программы. "}
+_REST = {"ro": ("Datele pot fi transmise doar instituțiilor abilitate", "În rest, datele pot fi transmise doar instituțiilor abilitate"),
+         "ru": ("Данные могут быть переданы только уполномоченным", "В остальном данные могут быть переданы только уполномоченным")}
+_ON_SERVER = {
+    "ro": "Fișele electronice se păstrează pe calculatorul clinicii (programul DentPilot). O copie criptată a programărilor și a fișelor, pentru "
+          "telefoanele personalului, se păstrează pe serverul dezvoltatorului programului (Oleg Bacalu, antreprenor independent), găzduit de "
+          "Contabo GmbH într-un centru de date din Uniunea Europeană; serverul nu poate citi copia stocată. ",
+    "ru": "Электронные карты хранятся на компьютере клиники (программа DentPilot). Зашифрованная копия записей и карт — для телефонов "
+          "сотрудников — хранится на сервере разработчика программы (Oleg Bacalu, antreprenor independent), который размещён у Contabo GmbH "
+          "в центре данных в Европейском союзе; прочитать хранимую копию сервер не может. "}
+
+
+def suite_copy_words(res: Result) -> None:
+    """Копии на сервере нет — слова прежние байт в байт; лежит (и пока база не ответила) — лист, справка и «Stare sistem» её называют."""
+    with tempfile.TemporaryDirectory() as d:
+        p = subprocess.run([str(PYTHON), "-c", _WORDS_CODE, str(BOT)], cwd=str(BOT), text=True, encoding="utf-8", capture_output=True, timeout=120,
+                           env={**os.environ, "PYTHONIOENCODING": "utf-8", "DATABASE_URL": f"sqlite:///{pathlib.Path(d) / 'x.db'}",
+                                "DENTART_DATA_DIR": d})
+    line = next((x for x in p.stdout.splitlines() if x.startswith("RESULT ")), "")
+    if not res.ok("якорь: слова собраны", bool(line), p.stderr[-1500:]):
+        return
+    said = json.loads(line[7:])
+    for stare, words in said.items():
+        off = stare == "oprita"
+        for key in ("ro0", "ro1", "ru0", "ru1"):
+            lang, text = key[:2], words[key]
+            here, there = _LOCAL[lang], _ON_SERVER[lang]
+            res.check(f"{stare}, лист {key}: где лежат фиши", (text.startswith(here if off else there), (there if off else here) in text), (True, False))
+            res.check(f"{stare}, лист {key}: кому передаются", (_REST[lang][0 if off else 1] in text, "{" in text), (True, False))
+        res.check(f"{stare}, справка", ("fișele pacienților nu ajung pe serverele noastre" in words["faq"], "Copia pe serverul DentPilot" in words["faq"]),
+                  (off, not off))
+        res.check(f"{stare}, «Stare sistem»", tuple(x in words["sistem"] for x in ("nu sunt stocate pe serverele acestuia", "не хранятся на его серверах",
+                  "Copia pe serverul DentPilot este activată", "Копия на сервере DentPilot включена")), (off, off, not off, not off))
+    every = " ".join(t for w in said.values() for t in w.values()).lower()
+    res.check("лишнего не обещаем", [x for x in ("niciodată nu", "никогда не проч", "nu părăsesc ue", "не покинут ес", "nu poate citi nimeni") if x in every], [])
+
+
 def suite_backup(res: Result) -> None:
     """Зашифрованный бэкап клиники: полнота и круг «закрыл-открыл».
 
