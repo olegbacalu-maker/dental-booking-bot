@@ -6,6 +6,7 @@ const LEAST = 15;                           // просвет короче — �
 const FOLD_FROM = 4;                        // меньше визитов сворачивать незачем
 const BACK = 31, AHEAD = 120;               // дни полосы: сколько программа отдаёт назад и на сколько вперёд называет часы
 const HOUR = 48, COLORS = 10, SHOWN = 27;   // точек в часе; цветов врачей; минут, которые занимает самый короткий блок сетки
+const LABEL = 25;                           // окно ниже — слово в него не влезает
 const TICK = 15000, SLOWLY = 20, CONTROL = "~control";   // шаг часов экрана; через сколько шагов снова спросить после отказа сервера
 const SOON = ["se_pregateste", "lipsa", "neprimit"], PICKING = 30000;   // день ещё едет; сколько не трогаем открытый список врачей
 const ACTIVE = ["confirmed", "waiting", "arrived"], CLOSED = ["done", "noshow"];
@@ -306,10 +307,10 @@ export function mount(root, ctx) {
     const col = (d) => {
       const at = lanes(d.rows.map(({ v }) => v)), shut = [];
       if (d.wins) { let a = from * 60; for (const [x1, y1] of [...d.wins, [to * 60, to * 60]]) { if (x1 > a) shut.push(put(h("i", { class: "nu" }), a, x1 + 2.5)); a = Math.max(a, y1); } }
-      return h("div", { class: "gc " + color(d), "data-m": d.id }, shut, d.free.map(([a, b]) => put(h("div", { class: "gl" }, h("small", {}, t.D3.split(" · ")[0])), a, b)), d.rows.map((it) => cell(it, at.get(it.v))));
+      return h("div", { class: "gc " + color(d), "data-m": d.id }, shut, d.free.map(([a, b]) => put(h("div", { class: "gl" }, b - a >= LABEL && h("small", {}, t.D3.split(" · ")[0])), a, b)), d.rows.map((it) => cell(it, at.get(it.v))));
     };
     const cols = docs.map(col), high = (to - from) * HOUR, body = h("div", { class: "gb", tabindex: "0", role: "group", "aria-label": t["D2/3"] },
-      h("div", { class: "hh" }, Array.from({ length: to - from }, (_, i) => h("span", {}, (from + i) + ":00")), now !== null && now >= from * 60 && now < to * 60 && nowAt(h("em", {}, hm(now)))), cols);
+      h("div", { class: "hh" }, Array.from({ length: to - from }, (_, i) => h("span", {}, now !== null && now - (from + i) * 60 > -10 && now - (from + i) * 60 < 37 ? "" : (from + i) + ":00")), now !== null && now >= from * 60 && now < to * 60 && nowAt(h("em", {}, hm(now)))), cols);
     function nowAt(el) { el.style.top = px(now) + "px"; return el; }
     if (now !== null && now >= from * 60 && now < to * 60) for (const c of cols) c.append(nowAt(h("u")));
     for (const c of cols) c.style.height = high + "px";

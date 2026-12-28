@@ -3134,6 +3134,10 @@ MUTATIONS = [
      "app/assets/app/zi.js", '    if ((wait && (slowly || SOON.includes(wait))) ||',
      '    if (',
      ["test_ziua.suite"], "визит открылся сам"),
+    ("день телефона: час просвечивает из-под «сейчас»",
+     "app/assets/app/zi.js", "now - (from + i) * 60 < 37",
+     "now - (from + i) * 60 < -9",
+     ["test_ziua.suite"], "час под «сейчас»"),
     # --- телефоны брони (test_phones) ---
     ("люди: копия стоит занятым шагом 32",
      "app/db.py", "    33: [\n", "    33: [],\n    32: [\n",

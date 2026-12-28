@@ -89,6 +89,7 @@ const folds = (s) => s.all("summary").map((e) => clean(e.textContent)), pills = 
   out["три вида — один набор визитов"] = [full.length, list.join() === full.join(), seen.sort().join() === full.join(), grid.join() === full.join()];
   out["«Medic»: счёт у каждого врача"] = by;
   out["сетка: «сейчас» — минута клиники, а не пояса телефона"] = [clean(s.root.querySelector("em").textContent), s.root.querySelector("em").style.top];
+  out["сетка: час под «сейчас» не просвечивает, в узком окне слова нет"] = [s.root.querySelector(".hh").querySelectorAll("span").slice(0, 4).map((e) => clean(e.textContent)), s.all(".gl").map((e) => [parseInt(e.style.height, 10) >= 18, clean(e.textContent)].join()).filter((x, i, l) => l.indexOf(x) === i).sort()];
   out["сетка: место и высота визита"] = (() => { const e = s.all(".gv").find((x) => x.a["aria-label"].includes("Alina")); return [e.style.top, e.style.height, clean(e.textContent), e.a["aria-label"]]; })();
   out["вид запомнен"] = s.prefs.vedere; s.off();
   const again = await start({ prefs: { vedere: "grila" } }); out["открыли снова — тот же вид"] = [again.all(".grila").length, clean(again.head().right[0].querySelectorAll("button").find((b) => b.a["aria-pressed"] === "true").textContent)]; again.off();
@@ -217,6 +218,7 @@ _WANT = {
     "«Medic»: счёт у каждого врача": {"ana": [5, "5 vizite · 1 finalizată"], "ion": [9, "9 vizite · 2 finalizate"], "vera": [8, "8 vizite · 3 finalizate"]},
     "сетка: «сейчас» — минута клиники, а не пояса телефона": ["10:20", "112px"],
     "сетка: место и высота визита": ["312px", "58px", "A. Schiță Proteză", "14:30, Alina Schiță, Proteză, programată, Dr. Ion Model"],
+    "сетка: час под «сейчас» не просвечивает, в узком окне слова нет": [["8:00", "9:00", "", "11:00"], ["false,", "true,Liber"]],
     "вид запомнен": "grila",
     "открыли снова — тот же вид": [1, "Grilă"],
     "«Întârzie» с пятой минуты, только сегодня и только у ждущего записи": [False, True, True, False, False, False, True],

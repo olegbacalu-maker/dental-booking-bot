@@ -47,7 +47,7 @@
 .hh em{position:absolute;left:0;right:0;margin-top:-9px;padding:0 0 0 4px;background:var(--card);color:var(--bad);font-style:normal;font-weight:700;font-size:.78rem;line-height:18px}
 .gc{flex:0 0 var(--w);min-width:0;position:relative;border-left:1px solid var(--line);scroll-snap-align:start;background:repeating-linear-gradient(transparent 0 47px,#E6EBED 47px 48px)}
 .gc u{position:absolute;left:0;right:0;height:2px;background:var(--bad);pointer-events:none}.gc .nu{position:absolute;left:0;right:0;background:#DDE4E7;opacity:.55}
-.gl{position:absolute;left:2px;right:2px;border:1.5px dashed #9CCFC5;border-radius:7px;color:var(--brand);overflow:hidden;padding:0 5px}.gl small{font-size:.72rem;font-weight:650}
+.gl{position:absolute;left:2px;right:2px;border:1.5px dashed #9CCFC5;border-radius:7px;color:var(--brand);overflow:hidden;padding:0 5px}.gl small{display:block;font-size:.72rem;font-weight:650;line-height:1.2}
 .gv{position:absolute;left:2px;right:2px;border:0;border-left:4px solid var(--brand);border-radius:7px;background:#DDF1EC;color:var(--text);padding:1px 2px 1px 4px;text-align:left;overflow:hidden;
  display:flex;flex-direction:column;justify-content:flex-start;font-size:.78rem;line-height:1.25}
 .gv b{display:flex;align-items:center;gap:3px;min-width:0;max-width:100%;font-weight:650}.gv :is(b span,small){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.gv small{max-width:100%;font-size:.75rem}
