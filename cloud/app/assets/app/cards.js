@@ -109,7 +109,7 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
 
   /** Карточка с диска; не открылась — просим её заново. */
   async function read(id) {
-    const c = await db.get("cards", id), s = subjects.get(id), key = (keys[s.name] || []).find((k) => k.t === c?.t && k.g === c?.g);
+    const c = await db.get("cards", id), s = subjects.get(id), key = (keys[s?.name] || []).find((k) => k.t === c?.t && k.g === c?.g);
     if (!c || !key) return null;
     try {
       const body = await openCard(key, { clinic: p.clinic, vid: s.vid, predmet: s.pr, card: c });

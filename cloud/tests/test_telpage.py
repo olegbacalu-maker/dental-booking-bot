@@ -368,7 +368,7 @@ const gets = (c) => c.calls.filter(([p]) => p === "copy/get").length;
   c.hide.clear(); await t.sync(); const first1 = (await t.card("zi", DAY, "ana")).cod;
   c.put("zi:ana", "zi", DAY, { zi: DAY, med: "ana", viz: [] }); c.hide.add(numar(c.keys["zi:ana"], "zi", DAY)); c.pulse("zi:ana"); await t.sync();
   const kept = await t.card("zi", DAY, "ana"); if (!kept.body) console.error("kept", kept.cod, first1);
-  out["сервер потерял новую — держим свою и говорим"] = [kept.cod, kept.body.viz.length];
+  out["сервер потерял новую — держим свою и говорим"] = [kept.cod, kept.body?.viz.length];
   c.hide.clear(); c.gone("zi:ana", "zi", DAY); c.r["zi:ana"].delete("zi|" + DAY); c.pulse("zi:ana"); await t.sync();
   out["пульс больше не называет — стёрта"] = [(await t.card("zi", DAY, "ana")).cod, cards(c).some((x) => x.id === numar(c.keys["zi:ana"], "zi", DAY))];
 }
@@ -385,13 +385,13 @@ const gets = (c) => c.calls.filter(([p]) => p === "copy/get").length;
 // ---------- поколения ключа ----------
 {
   const c = fresh("gen"), t = tel(c); await t.load(); await t.sync();
-  const was = c.keys["zi:ana"]; c.keys = { ...c.keys, "zi:ana": key("zi:ana", 2) }; c.bundle(); c.pulse("zi:ana", false); await t.sync();
+  const was = c.keys["zi:ana"]; c.keys = { ...c.keys, "zi:ana": key("zi:ana", 2) }; c.bundle(); c.r["zi:ana"] = new Map(); c.pulse("zi:ana", false); await t.sync();
   out["новое поколение ещё едет — день открыт прежним ключом"] = [(await t.card("zi", DAY, "ana")).body?.viz.length, cards(c).some((x) => x.t === was.t)];
   c.put("zi:ana", "zi", DAY, { zi: DAY, med: "ana", viz: [] }); c.pulse("zi:ana"); await t.sync();
   const D1 = { store: "chei", key: c.phone, clinic: c.id, phone: c.phone }, row = await inel.openRow(D, D1, idb.rows(db(c), "rows").find((x) => x.k === "chei"));
   out["доехало — прежнего ключа и его карточек нет"] = [row.was.length, cards(c).some((x) => x.t === was.t), (await t.card("zi", DAY, "ana")).body.viz.length];
-  c.grant(["fise"], 1); await t.sync();
-  out["право сняли — его карточки ушли"] = [(await t.card("zi", DAY, "ana")).cod, cards(c).every((x) => x.t === c.keys.fise.t), t.names()];
+  c.grant(["fise"], 1); c.code["copy/get"] = "slow_down"; await t.sync(); const cut = cards(c).every((x) => x.t === c.keys.fise.t); delete c.code["copy/get"]; await t.sync();
+  out["право сняли — его карточки ушли сразу, до догона"] = [cut, (await t.card("zi", DAY, "ana")).cod, cards(c).every((x) => x.t === c.keys.fise.t), t.names()];
 }
 // ---------- обрыв посреди догона ----------
 {
@@ -452,14 +452,18 @@ const gets = (c) => c.calls.filter(([p]) => p === "copy/get").length;
   day = "2027-03-20"; await t.sync();
   out["день сменился — старый день стёрт"] = [cards(c).some((x) => x.id === numar(c.keys["zi:ana"], "zi", DAY)), cards(c).some((x) => x.id === numar(c.keys["zi:ana"], "zi", "2027-03-01"))]; day = DAY;
 }
+{
+  const c = fresh("maine"), t = tel(c); await t.load(); await t.sync(); t.close(); day = "2027-03-20"; const t1 = tel(c); await t1.load(); const r = await t1.sync().catch((e) => e.name);
+  out["открыли через два месяца — догон прошёл, старый день стёрт"] = [r.ok, t1.size(), cards(c).some((x) => x.id === numar(c.keys["zi:ana"], "zi", DAY))]; day = DAY;
+}
 // ---------- предел дня, смена ключей и обрыв: указатель и час ----------
 const nina = (c) => { c.put("fise", "idx", "", { baza: 7, n: 1, urm: 1, total: 4 }); c.put("fise", "idx", "7|+0", { rand: [[9, "z", "Nina Adăugată", "", "", "", 0]] }); c.pulse("fise"); };
 {
   const c = fresh("plafon"), t = tel(c); await t.load(); await t.sync(); const was = c.now;
   c.lim = true; c.now += 60000; nina(c); c.pulse("zi:ana"); const r = await t.sync(), n = gets(c); c.now += 60000; await t.sync();
   out["предел дня: указатель не доехал — час прежний, второй раз не просим"] = [r.ok, t.find("nina").n, t.line().at === was, t.limited(), gets(c) - n];
-  c.now += 20 * 60000; const late = t.line().cod; c.lim = false; c.now += 50 * 60000; c.pulses(); await t.sync();
-  out["предел снят — через час всё доехало"] = [late, t.find("nina").n, t.line().cod, t.limited()];
+  c.now += 20 * 60000; const late = t.line().cod; c.lim = false; c.now += 50 * 60000; await t.sync(); const came = t.find("nina").n; c.pulses(); await t.sync();
+  out["предел снят — через час всё доехало"] = [late, came, t.line().cod, t.limited()];
 }
 {
   const c = fresh("schimb"), t = tel(c); await t.load(); await t.sync(); t.close();
@@ -478,7 +482,7 @@ const nina = (c) => { c.put("fise", "idx", "", { baza: 7, n: 1, urm: 1, total: 4
 {
   const c = fresh("ascunse"), t = tel(c); await t.load(); await t.sync(); c.keys = { ...c.keys, fise: key("fise", 2) }; c.bundle(); c.r.fise = new Map(); const part = numar(c.keys.fise, "idx", "8|0"), one = numar(c.keys.fise, "fisa", "1");
   c.put("fise", "clinica", "", { nume: "Clinica de Probă", prefix: "373", med: [] }); c.put("fise", "idx", "", { baza: 8, n: 1, urm: 0, total: 3 }); c.put("fise", "idx", "8|0", { rand: c.rand }); c.put("fise", "fisa", "1", { id: 1, n: "Proba" }); c.r.fise.delete("fisa|1"); c.pulse("fise");
-  c.hide.add(part); await t.sync(); t.close(); const t1 = tel(c); await t1.load(); const idx = [t1.whole(), t1.size()];
+  c.hide.add(part); c.hide.add(one); await t.sync(); t.close(); const t1 = tel(c); await t1.load(); const idx = [t1.whole(), t1.size()];
   c.hide.clear(); c.hide.add(one); c.pulse("fise"); await t1.sync(); const { cod, body } = await t1.card("fisa", 1); c.hide.clear(); c.pulse("fise"); await t1.sync();
   out["новое поколение доехало не всё — прежнее на месте"] = [...idx, cod, !!body, cards(c).filter((x) => x.g === 1).every((x) => x.t === c.keys["zi:ana"].t)];
 }
@@ -522,7 +526,7 @@ _CARDS_WANT = {
     "чужая карточка под этим номером не принята": [0],
     "новое поколение ещё едет — день открыт прежним ключом": [1, True],
     "доехало — прежнего ключа и его карточек нет": [0, False, 0],
-    "право сняли — его карточки ушли": ['drept', True, ['fise']],
+    "право сняли — его карточки ушли сразу, до догона": [True, 'drept', True, ['fise']],
     "обрыв на «есть ещё»: отметки нет, потом доехало всё": [True, 0, 0, 12000, 1],
     "одна запись — не больше двухсот карточек, между ними кадр": [True, 200, True, True, 200],
     "дневной предел: фиша отвечает словом, копия жива": ['prea_multe_fise', '', True],
@@ -534,6 +538,7 @@ _CARDS_WANT = {
     "спрятанная страница догоняет до конца": [True, 3],
     "деньги — к фише дня; дальние дни не держим, но открываем": [True, False, ''],
     "день сменился — старый день стёрт": [False, False],
+    "открыли через два месяца — догон прошёл, старый день стёрт": [True, 3, False],
     "предел дня: указатель не доехал — час прежний, второй раз не просим": [True, 0, True, True, 0],
     "предел снят — через час всё доехало": ['ora', 1, 'proaspat', False],
     "ключи и основа сменились, связь оборвалась — ищем по прежней, потом по новой": [True, 3, 3, True],
@@ -586,7 +591,8 @@ const world = () => { N = { by: {}, phones: {}, log: [], link: null }; ahead = m
 // ---------- открыть приложение ----------
 const on = {}; let timers = [], doc, m = 0;
 const app = () => document.querySelector("#app"), text = () => app().textContent.replace(/\u2060/g, "").replace(/\s+/g, " ").trim();
-const until = async (what, why = "") => { for (let i = 0; i < 1500; i++) { const v = what(); if (v) return v; await new Promise((r) => real.set(r, 4)); } throw new Error("не дождались: " + (why || what) + "\nна экране: " + text().slice(0, 700)); };
+let patience = 1500;                                     // сцена уже упала — остальных ждём меньше: набор обязан успеть назвать красное
+const until = async (what, why = "") => { for (let i = 0; i < patience; i++) { const v = what(); if (v) return v; await new Promise((r) => real.set(r, 4)); } throw new Error("не дождались: " + (why || what) + "\nна экране: " + text().slice(0, 700)); };
 const says = (w) => until(() => text().includes(w), w);
 async function open(path = "/app/zi", hash = "", more = {}) {
   timers.forEach((t) => real.clearI(t)); timers = [];
@@ -740,7 +746,7 @@ S["память и значок"] = async () => {
   world(); await place("c1", "Clinica Unu", "AAAA1111"); const run = linkIt("AAAA1111"); await pin("402917"); const st = idb.disk.get("dentpilot-rez").get("phones"), put = st.rows.set.bind(st.rows); st.rows.set = () => { throw new Error("quota"); }; await pin("402917"); await says(W.L14); st.rows.set = put; void run;
   out["строка не записалась — телефон снят и у клиники"] = [sent("phone/off").length, Object.keys(N.phones).length, phones().length];
 };
-for (const [name, f] of Object.entries(S)) { try { await f(); } catch (e) { out["СЦЕНАРИЙ " + name] = [String(e.stack).slice(0, 1500)]; } }
+for (const [name, f] of Object.entries(S)) { try { await f(); } catch (e) { patience = 60; out["СЦЕНАРИЙ " + name] = [String(e.stack).slice(0, 1500)]; } }
 process.stdout.write(JSON.stringify(out)); process.exit(0);
 """
 
