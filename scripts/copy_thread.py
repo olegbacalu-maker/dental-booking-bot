@@ -16,6 +16,7 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 LIMIT = 5.0                         # секунд от ответа журнала до открытой карточки
 CLINIC, TEL, OM, SECRET = "c_0123456789ab", "t_00000000000000a1", "o_AAAAAAAAAAAA", "test-secret"
+DIRECTOR = "135790"
 REAL_APP, REAL_CLOUD = ROOT / "bot" / "app" / "core" / "app_copy.py", ROOT / "cloud" / "app" / "copii.py"
 
 
@@ -212,7 +213,7 @@ class Thread:
                 if "got" in body and good(body["got"]):
                     return c, time.monotonic() - since
                 self.why = f"телефон: {body.get('code', 'открыта, но содержимое прежнее')}"
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(0.5)        # чаще сервер отвечает «помедленнее»
         return None, spent
 
     def open(self, key: dict, day: str, card: dict) -> dict:
@@ -234,6 +235,7 @@ class Thread:
         kid, pk = app_key.read()[1].kid, tk.KEYS["phone"]["pk"]
         names = ["fise", f"zi:{ours}"]
         # сперва в программе: телефон, которого у неё нет, она на сервере отключает
+        auth.save_user("u0", name="Sef", role="director", pin=DIRECTOR)
         auth.save_user("u1", name="Stand", role="medic", doctor_id=ours, pin="246810")
         await db.app_people_add(OM, "u1")
         await db.app_phone_add(TEL, uid="u1", role="medic", name="Stand", pk=pk, kid=kid, label="Stand", by="Stand", om=OM)
@@ -247,7 +249,7 @@ class Thread:
         fise, *self.mine = await asyncio.to_thread(bundle, names)
         foreign = (await asyncio.to_thread(bundle, [f"zi:{other}"]))[0]
 
-        c = await asyncio.to_thread(Client(f"http://127.0.0.1:{self.port}").login)
+        c = await asyncio.to_thread(Client(f"http://127.0.0.1:{self.port}").login, DIRECTOR)
         r = await asyncio.to_thread(add_appt, c, self.day, "10:00", "Proba Unu", "+37360000001", ours)
         self.ok("запись в журнале", r.msg.startswith("ok"), f"{r.status} {r.msg}")
         id = app_keys.id_of(f"zi:{ours}", "zi", self.day)
