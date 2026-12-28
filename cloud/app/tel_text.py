@@ -276,4 +276,5 @@ T = {
     "por/inchis": "Rezolvat la clinică",
     "por/telefon": "Rezolvat de pe telefon",
     "dosar": "dosar {n}",
+    "an": "n. {n}",
 }

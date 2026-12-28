@@ -281,7 +281,7 @@ function patients(box, c) {
   const clear = h("button", { type: "button", class: "b", "aria-label": T["Z14/5"], onclick: () => { inp.value = ""; show(); inp.focus(); } }, icon("x", 20));
   const row = (r, text) => h("article", { class: "pr" + (r.arh ? " arh" : "") }, tile(r.n),
     h("button", { type: "button", class: "m", onclick: () => go("fisa", r.id) }, h("b", {}, marks(r.n, text).map(([part, hit]) => (hit ? h("mark", {}, part) : part))),
-      h("span", {}, [phone(r.t, prefix), r.dn && r.dn.slice(0, 4), r.nr && say(T.dosar, { n: r.nr }), r.arh && T.F8].filter(Boolean).join(" · "))),
+      h("span", {}, [phone(r.t, prefix), r.dn && say(T.an, { n: r.dn.slice(0, 4) }), r.nr && say(T.dosar, { n: r.nr }), r.arh && T.F8].filter(Boolean).join(" · "))),
     r.t && h("a", { class: "cl", href: "tel:" + r.t, "aria-label": T["V3"] }, icon("call", 21)));
   const at = () => { const l = s.copy.line(), t = l.at && local(l.at, zone()); return t ? (t.zi === today() ? hm(t.min) : `${short(t.zi, today())}, ${hm(t.min)}`) : ""; };
   function show() {
@@ -295,7 +295,7 @@ function patients(box, c) {
     }
     const got = s.copy.find(text), fresh1 = btn(got.n ? T.F6 : say(T["F6/2"], { nume: text }), () => go("scrie", { nume: text }), got.n ? "w" : "", "button", "plus");
     const foot = at() && h("p", { class: "fine" }, say(T.F5, { n: many(n), ora: at() }));
-    if (!got.n) return list.replaceChildren(...[h("div", { class: "card gol" }, h("b", {}, T.F4), h("p", {}, T["F4/2"])), fresh1, h("p", { class: "fine" }, T.F7), foot].filter(Boolean));
+    if (!got.n) return list.replaceChildren(...[h("div", { class: "card gol" }, icon("search", 28), h("b", {}, T.F4), h("p", {}, T["F4/2"])), fresh1, h("p", { class: "fine" }, T.F7), foot].filter(Boolean));
     list.replaceChildren(...[h("p", { class: "cnt" }, got.n === 1 ? T["F3/2"] : say(T.F3, { n: many(got.n) })), ...got.rows.map((r) => row(r, text)), fresh1, foot].filter(Boolean));
   }
   inp.addEventListener("input", show);
@@ -320,12 +320,12 @@ function more(box, c) {
     mount();
   };
   const fingers = h("li");
-  box.append(h("ul", { class: "menu" },
+  box.append(...[h("ul", { class: "menu" },
     c.me.drept.includes("cereri") && DAY_SCREENS.cer.ready && item("inbox", T.M1, () => go("cer")),
     item("key", T["M1/4"], () => turn(pin.change)), fingers,
     item("lock", T["M1/6"], lock)),
   c.me.drept.includes("bani") && h("ul", { class: "menu" }, h("li", {}, h("a", { href: D.cont, target: "_blank", rel: "noopener" }, icon("building", 22), h("span", { class: "m" }, h("b", {}, T.M12), h("small", {}, T["M12/2"])), icon("go", 18)))),
-  h("ul", { class: "menu" }, item("trash", T.M2, () => erase(box), "", "r")), h("p", { class: "fine" }, T.M5));
+  h("ul", { class: "menu" }, item("trash", T.M2, () => erase(box), "", "r")), h("p", { class: "fine" }, T.M5)].filter(Boolean));
   pin.canFinger(s.p).then((yes) => yes && fingers.replaceWith(h("li", {}, h("button", { type: "button", role: "switch", "aria-checked": String(pin.hasFinger(s.p)), onclick: () => turn(pin.switchFinger) },
     icon("finger", 22), h("span", { class: "m" }, h("b", {}, T["M1/5"])), h("i", { class: "tgl" })))));
 }

@@ -81,7 +81,7 @@ div.pad{display:grid;grid-template-columns:repeat(3,76px);gap:10px 22px;justify-
 .pr .m b,.pr .m span{display:block}.pr .m b{font-size:1.03rem;color:var(--text)}.pr mark{background:#FCEBB6;color:inherit;border-radius:3px}
 .pr.arh .ava{background:var(--bg);color:var(--text3)}
 .cl{width:46px;height:46px;border-radius:14px;border:1.5px solid var(--line);color:var(--brand);display:flex;align-items:center;justify-content:center;flex:none}
-.gol{text-align:center;margin:12px 0}.gol p{color:var(--text2);font-size:.94rem}.found .btn{margin-top:12px}.found .fine{margin-top:10px;text-align:center}
+.gol{text-align:center;margin:12px 0}.gol svg{display:block;margin:6px auto 8px;color:var(--text3)}.gol p{color:var(--text2);font-size:.94rem}.found .btn{margin-top:12px}.found .fine{margin-top:10px;text-align:center}
 
 .menu{background:var(--card);border:1px solid var(--line);border-radius:16px;margin:8px 0 14px;overflow:hidden}.menu li+li{border-top:1px solid var(--line)}
 .menu li:empty{display:none}.menu button,.menu a{width:100%;min-height:56px;display:flex;align-items:center;gap:12px;padding:8px 14px;background:none;border:0;text-align:left;text-decoration:none;color:var(--text)}

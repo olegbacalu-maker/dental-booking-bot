@@ -590,7 +590,7 @@ const world = () => { N = { by: {}, phones: {}, log: [], link: null }; ahead = m
 
 // ---------- открыть приложение ----------
 const on = {}; let timers = [], doc, m = 0;
-const app = () => document.querySelector("#app"), text = () => app().textContent.replace(/\u2060/g, "").replace(/\s+/g, " ").trim();
+const app = () => document.querySelector("#app"), dirty = new Set(), text = () => { const t = app().textContent.replace(/\u2060/g, "").replace(/\s+/g, " ").trim(), bad = t.match(/.{0,30}(false|undefined|null|NaN|\[object|\{\w+\}).{0,20}/); if (bad) dirty.add(bad[0]); return t; };
 let patience = 1500;                                     // сцена уже упала — остальных ждём меньше: набор обязан успеть назвать красное
 const until = async (what, why = "") => { for (let i = 0; i < patience; i++) { const v = what(); if (v) return v; await new Promise((r) => real.set(r, 4)); } throw new Error("не дождались: " + (why || what) + "\nна экране: " + text().slice(0, 700)); };
 const says = (w) => until(() => text().includes(w), w);
@@ -697,7 +697,7 @@ S["две клиники"] = async () => {
   world(); await place("c1", "Clinica Unu", "AAAA1111"); await place("c2", "Clinica Doi", "BBBB2222", (c) => { const day = new Date(c.now).toISOString().slice(0, 10); c.put("fise", "idx", "7|0", { rand: [[1, "a", "Alta Persoana", "", "", "", 0]] }); c.pulse("fise"); void day; });
   await first(); await first("BBBB2222", "135790"); const seen = [(await find1("alta")).includes("Persoana"), (await find1("vera")).includes("Exemplu")];
   const r = open(); await says(W.M11); await press("CU Clinica Unu").catch(() => press("Clinica Unu")); await typed("402917"); await r; out["две клиники друг друга не видят, у каждой свой PIN"] = [...seen, (await find1("alta")).includes("Persoana"), (await find1("vera")).includes("Exemplu")];
-  await press(W["Z1/4"]); await press(W.M2); await says(W.M3); N.answer = { "phone/off": "depozit_off" }; await press(W.M2); await until(() => phones().length === 1); out["стёрли одну при молчащем сервере — вторая цела"] = [phones()[0].clinic, [...idb.disk.keys()].filter((x) => x.includes("zi-")).length, location.went.at(-1)]; delete N.answer;
+  await press(W["Z1/4"]); await says(W.M2); await press(W.M2); await says(W.M3); N.answer = { "phone/off": "depozit_off" }; await press(W.M2); await until(() => phones().length === 1); out["стёрли одну при молчащем сервере — вторая цела"] = [phones()[0].clinic, [...idb.disk.keys()].filter((x) => x.includes("zi-")).length, location.went.at(-1)]; delete N.answer;
 };
 S["отказы сервера"] = async () => {
   const codes = {}; world(); await place("c1", "Clinica Unu", "AAAA1111"); await first(); const save = structuredClone([...idb.disk].map(([n, s]) => [n, [...s].map(([k, v]) => [k, v.key, [...v.rows]])]));
@@ -747,6 +747,7 @@ S["память и значок"] = async () => {
   out["строка не записалась — телефон снят и у клиники"] = [sent("phone/off").length, Object.keys(N.phones).length, phones().length];
 };
 for (const [name, f] of Object.entries(S)) { try { await f(); } catch (e) { patience = 60; out["СЦЕНАРИЙ " + name] = [String(e.stack).slice(0, 1500)]; } }
+out["ни на одном экране нет false, undefined, null и пустых скобок"] = [...dirty];
 process.stdout.write(JSON.stringify(out)); process.exit(0);
 """
 
@@ -792,6 +793,7 @@ _APP_WANT = {
     "без файла пальца всё работает, переключателя нет": [True, True],
     "хранить просим только из значка; отказ ничего не ломает": [0, ['persist'], True],
     "строка не записалась — телефон снят и у клиники": [1, 0, 0],
+    "ни на одном экране нет false, undefined, null и пустых скобок": [],
 }
 
 
