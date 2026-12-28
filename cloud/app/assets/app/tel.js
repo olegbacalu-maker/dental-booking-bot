@@ -281,7 +281,7 @@ function patients(box, c) {
   const clear = h("button", { type: "button", class: "b", "aria-label": T["Z14/5"], onclick: () => { inp.value = ""; show(); inp.focus(); } }, icon("x", 20));
   const row = (r, text) => h("article", { class: "pr" + (r.arh ? " arh" : "") }, tile(r.n),
     h("button", { type: "button", class: "m", onclick: () => go("fisa", r.id) }, h("b", {}, marks(r.n, text).map(([part, hit]) => (hit ? h("mark", {}, part) : part))),
-      h("span", {}, [phone(r.t, prefix()), r.dn && say(T.an, { n: r.dn.slice(0, 4) }), r.nr && say(T.dosar, { n: r.nr }), r.arh && T.F8].filter(Boolean).map((x) => x.replaceAll(" ", "\u00a0")).join(" · "))),
+      h("span", {}, [phone(r.t, prefix()), r.dn && say(T.an, { n: r.dn.slice(0, 4) }), r.nr && say(T.dosar, { n: r.nr }), r.arh && T.F8].filter(Boolean).map((x) => x.replaceAll(" ", "\u00a0")).join(" ·\u00a0"))),
     r.t && h("a", { class: "cl", href: "tel:" + r.t, "aria-label": T["V3"] }, icon("call", 21)));
   const at = () => { const l = s.copy.line(), t = l.at && local(l.at, zone()); return t ? (t.zi === today() ? hm(t.min) : `${short(t.zi, today())}, ${hm(t.min)}`) : ""; };
   function show() {

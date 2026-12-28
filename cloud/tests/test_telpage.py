@@ -749,6 +749,7 @@ S["память и значок"] = async () => {
 S["поиск открыт раньше карточки клиники"] = async () => {
   world(); const c = await place("c1", "Clinica Unu", "AAAA1111"), id = numar(c.keys.fise, "clinica", ""); c.hide.add(id); const run = linkIt("AAAA1111"); await pin("402917"); await pin("402917"); await working(); await run; await find1("vera"); await says("Vera"); const was = await find1("vera");
   c.hide.clear(); c.pulse("fise"); let k = 0; await until(() => (k++ % 50 || (on.online || []).forEach((f) => f()), /0\d{3} \d\d \d{3}/.test(text())), "телефон по-местному");
+  out["строка поиска ломается только перед точкой-разделителем"] = [...app().walk()].filter((e) => e.tag === "span" && e.textContent.includes("dosar")).map((e) => e.textContent.split(" ").map((x) => x.replace(/\u00a0/g, "_")));
   out["карточка клиники приехала — телефоны в открытом поиске по-местному"] = [was.includes("+373"), text().includes("+373")];
 };
 for (const [name, f] of Object.entries(S)) { try { await f(); } catch (e) { patience = 60; out["СЦЕНАРИЙ " + name] = [String(e.stack).slice(0, 1500)]; } }
@@ -798,6 +799,7 @@ _APP_WANT = {
     "без файла пальца всё работает, переключателя нет": [True, True],
     "хранить просим только из значка; отказ ничего не ломает": [0, ['persist'], True],
     "строка не записалась — телефон снят и у клиники": [1, 0, 0],
+    "строка поиска ломается только перед точкой-разделителем": [['0600_00_002', '·_n._1990', '·_dosar_101']],
     "карточка клиники приехала — телефоны в открытом поиске по-местному": [True, False],
     "ни на одном экране нет false, undefined, null и пустых скобок": [],
 }
