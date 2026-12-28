@@ -563,7 +563,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
           })}
           onCall={(result) => act(() => dash.call(d.date, cardL.shown!.id, result))}
           onEarlier={(on) => act(() => dash.earlier(d.date, cardL.shown!.id, on))}
-          onLateSeen={() => act(() => dash.lateSeen(d.date, cardL.shown!.id))}
+          onLateSeen={(m) => act(() => dash.lateSeen(d.date, cardL.shown!.id, m))}
           /* смена процедуры — команда без состояния: подпись и длительность приезжают каналом */
           onService={(sid, fail) => act(() => dash.service(d.date, cardL.shown!.id, sid), fail)}
           /* длительность — так же: команда, новая длительность едет каналом */
@@ -660,7 +660,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
       {toast && <Toast {...toast} onClose={() => setToast(null)} />}
       {/* после плашки действия: стопка ответов встаёт над ней (`.toastbox ~ .dp-ans`) */}
       <AnswerToasts plates={plates} onOpen={openAnswer} onPlace={openPlace} onGone={dropPlate}
-        onSeen={(a) => { void act(() => dash.lateSeen(d.date, a.id)) }} />
+        onSeen={(a, m) => { void act(() => dash.lateSeen(d.date, a.id, m)) }} />
     </section>
   )
 }

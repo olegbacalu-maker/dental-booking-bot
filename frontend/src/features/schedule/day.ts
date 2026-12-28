@@ -509,9 +509,9 @@ export const day = {
   /** Отметка звонка из окна и меню — маршрут «De confirmat» главной; дню журнала он отвечает свежим днём. */
   call: (at: string, doctor: string, f: string, id: number, result: CallResult) =>
     act(`/schedule/desk/call/${id}${screen(at, doctor, f)}`, { result }),
-  /** Крестик «Am văzut» на опоздании, о котором предупредил пациент. */
-  lateSeen: (at: string, doctor: string, f: string, id: number) =>
-    act(`/schedule/appointments/${id}/late/seen${screen(at, doctor, f)}`, {}),
+  /** Крестик «Am văzut» — на минутах с экрана (`dash.lateSeen`). */
+  lateSeen: (at: string, doctor: string, f: string, id: number, minutes: number) =>
+    act(`/schedule/appointments/${id}/late/seen${screen(at, doctor, f)}`, { minutes }),
   earlier: (at: string, doctor: string, f: string, id: number, on: boolean) =>
     act(`/schedule/appointments/${id}/earlier${screen(at, doctor, f)}`, { on }),
 }

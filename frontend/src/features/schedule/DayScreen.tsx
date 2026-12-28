@@ -670,7 +670,7 @@ export function DayScreen({ doctor = '', navigate = defaultNavigate }: Props) {
                       }}
                       onCall={(result) => act(() => day.call(at, doctor, tile, cardL.shown!, result))}
                       onEarlier={(on) => act(() => day.earlier(at, doctor, tile, cardL.shown!, on))}
-                      onLateSeen={() => act(() => day.lateSeen(at, doctor, tile, cardL.shown!))}
+                      onLateSeen={(m) => act(() => day.lateSeen(at, doctor, tile, cardL.shown!, m))}
                       onService={(sid, fail) =>
                         act(() => day.service(at, doctor, tile, cardL.shown!, sid), fail)}
                       onDuration={(min, fail) =>

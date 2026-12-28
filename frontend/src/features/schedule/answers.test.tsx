@@ -99,7 +99,7 @@ describe('AnswerToasts: вид A и таймер', () => {
     fireEvent.click(document.querySelector('[data-appt="2"] .t-x')!)
     expect(onSeen).not.toHaveBeenCalled()
     fireEvent.click(row.querySelector('[aria-label="Am văzut"]')!)
-    expect(onSeen).toHaveBeenCalledWith(late)
+    expect(onSeen).toHaveBeenCalledWith(late, 20)
     expect(onGone).toHaveBeenCalledTimes(2)
   })
 

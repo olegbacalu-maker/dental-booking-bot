@@ -843,8 +843,8 @@ async def _v_eve(w: VWorld) -> None:
     ev = [r["text"] for r in await w.db._fetch("SELECT text FROM activity WHERE kind = 'call' ORDER BY id")]
     w.check("летопись: два ответа; выбор хранить визиты на телефоне — не ответ", ev,
             ["Răspunsul pacientului (09.11 12:00): confirmat", "Răspunsul pacientului (09.11 12:00): confirmat, întârzie 20 min"])
-    w.check("крестик стойки", (await w.db.visit_late_shut(aid), await w.db.visit_late_open([aid]), await w.db.visit_late_shut(aid)),
-            (True, {}, False))
+    w.check("крестик стойки", (await w.db.visit_late_shut(aid, 10), await w.db.visit_late_shut(aid, 20), await w.db.visit_late_open([aid]),
+                               await w.db.visit_late_shut(aid, 20)), (False, True, {}, False))
     w.stand.v_press(code, "yes", 0)
     await w.link_tick()
     w.check("«Ajung la timp» — минут нет", await w.db._fetchval("SELECT COUNT(*) FROM visit_late"), 0)

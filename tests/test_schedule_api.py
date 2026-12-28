@@ -925,19 +925,26 @@ def suite_late_said(res: Result) -> None:
         res.check("плашки: опоздание с минутами — и поверх звонка стойки, по времени нажатия",
                   [(a["id"], a["late"]) for a in got], [(lupu, 10), (popa, 30), (rusu, 20)])
 
-        def shut(who: Client, aid: int, q: str = "screen=panel&"):
-            return who.post_json(f"/api/schedule/appointments/{aid}/late/seen?{q}date={day}", {})
+        def shut(who: Client, aid: int, minutes: object = 20, q: str = "screen=panel&"):
+            return who.post_json(f"/api/schedule/appointments/{aid}/late/seen?{q}date={day}", {} if minutes is None else {"minutes": minutes})
 
         med = Client(s.url)
         med.post("/admin/login", password="3333", next="/admin")
         res.check("врач чужое опоздание не закрывает", (shut(med, rusu).status, seen()["стойка"].get(rusu)), (403, 20))
         res.check("без входа — 401", shut(Client(s.url), rusu).status, 401)
-        r = shut(c, rusu)
+        res.check("минут нет или они кривые — 422, ничего не закрыто",
+                  ([shut(c, rusu, m).status for m in (None, "20", True, 0, -5, 20.5)], seen()["стойка"].get(rusu)), ([422] * 6, 20))
+        # на экране ещё «~20», а пациент уже назвал 30
+        said_late(s, rusu, 30, clinic_now())
+        r = shut(c, rusu, 20)
+        res.check("крестик на прежних минутах — обычный ответ, новые минуты стоят везде",
+                  (r.status, _j(r)["ok"], seen()), (200, True, at({rusu: 30, lupu: 10, popa: 30})))
+        r = shut(c, rusu, 30)
         res.check("крестик главной — без состояния", (r.status, "data" in _j(r)), (200, False))
         res.check("закрыто всюду, час и отметка прежние", (seen(), day_model(c, day)["cards"][str(rusu)]["call"]), (at({lupu: 10, popa: 30}), "ok"))
-        r = shut(c, lupu, "")
+        r = shut(c, lupu, 10, "")
         res.check("крестик «Programări» — свежим днём", "late" in _j(r)["data"]["cards"][str(lupu)], False)
-        res.check("второе место закрывает то же — не ошибка", shut(c, lupu).status, 200)
+        res.check("второе место закрывает то же — не ошибка", shut(c, lupu, 10).status, 200)
         c.post_json(f"/api/schedule/appointments/{popa}/move?screen=panel", {"date": day, "time": "17:00", "doctor": "d2"})
         res.check("перенос: предупреждение было о прежнем часе", seen(), at({}))
         said_late(s, rusu, 30, clinic_now())

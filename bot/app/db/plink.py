@@ -485,9 +485,10 @@ async def visit_late_open(appt_ids: list[int]) -> dict:
     return {r["appt_id"]: {"minutes": r["minutes"], "at": r["at"]} for r in rows}
 
 
-async def visit_late_shut(appt_id: int) -> bool:
-    """Крестик стойки на «Întârzie»; False — закрывать нечего."""
-    return await _execute("UPDATE visit_late SET shut_at = ? WHERE appt_id = ? AND shut_at IS NULL", _utcnow_iso(), appt_id) > 0
+async def visit_late_shut(appt_id: int, minutes: int) -> bool:
+    """Крестик стойки на «Întârzie» с минутами, что были на экране; False — закрывать нечего или пациент уже назвал другие."""
+    return await _execute("UPDATE visit_late SET shut_at = ? WHERE appt_id = ? AND minutes = ? AND shut_at IS NULL",
+                          _utcnow_iso(), appt_id, minutes) > 0
 
 
 # ---------- выгрузка и стирание ----------

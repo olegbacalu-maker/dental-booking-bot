@@ -588,8 +588,10 @@ MUTATIONS = [
     ("команда к визиту журнала спрашивает", "app/modules/schedule/api.py",
      ("    if (deny := await api_own_appt(aid)) is not None:\n"
       "        return deny\n"
-      "    await db.visit_late_shut(aid)\n",
-      "    await db.visit_late_shut(aid)\n")),
+      "    body = await api_body(request)\n"
+      "    minutes = ",
+      "    body = await api_body(request)\n"
+      "    minutes = ")),
     # у часов опоздание с именем: повод пошёл за строками в базу сам
     ("у часов — только поводы из закрытого списка", "app/core/notices.py",
      ('    came = [t for t, _ in _lates["rows"] if at - t < LATE_WINDOW]\n',

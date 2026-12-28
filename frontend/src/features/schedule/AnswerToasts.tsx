@@ -23,7 +23,7 @@ interface Props {
   /** Нажатие на плашку о месте: «vrea locul» — раздел мест, «mutată automat» — окно визита. */
   onPlace?: (p: PlacePlate) => void
   /** Крестик на «Întârzie» — это «Am văzut»: опоздание закрывается и в журнале. */
-  onSeen?: (a: DeskAnswer) => void
+  onSeen?: (a: DeskAnswer, minutes: number) => void
   /** Плашка ушла: сама («Vin» через `ANSWER_MS`) или крестиком. */
   onGone: (key: string) => void
 }
@@ -87,9 +87,9 @@ function Toast({ plate, onOpen, onPlace, onSeen, onGone }: {
     else onOpen(plate.a)
     leave()
   }
-  const late = !isPlacePlate(plate) && Boolean(plate.a.late)
+  const late = isPlacePlate(plate) ? 0 : plate.a.late ?? 0
   const shut = () => {
-    if (!isPlacePlate(plate) && late) onSeen?.(plate.a)
+    if (!isPlacePlate(plate) && late) onSeen?.(plate.a, late)
     leave()
   }
   /* гаснет обёртка, не плашка: у `.toastbox .banner` въезд — анимация с заполнением, и переход

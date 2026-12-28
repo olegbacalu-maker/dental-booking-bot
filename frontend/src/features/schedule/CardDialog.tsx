@@ -121,8 +121,8 @@ interface Props {
   onCall?: (result: CallResult) => Promise<boolean>
   /** Переключатель «Vrea mai devreme», когда сервер положил `card.earlier`; окно остаётся открытым. */
   onEarlier?: (on: boolean) => Promise<boolean>
-  /** Крестик «Am văzut» на опоздании, о котором предупредил пациент. */
-  onLateSeen?: () => Promise<boolean>
+  /** Крестик «Am văzut» на опоздании, о котором предупредил пациент; минуты — те, что показаны. */
+  onLateSeen?: (minutes: number) => Promise<boolean>
   /** Смена процедуры: список окно спрашивает само при `service_edit`; `true` — сменено, отказ — словом в окне. */
   onService?: (serviceId: string, fail: (text: string) => void) => Promise<boolean>
   /** Длительность руками — по тому же `service_edit` и ответу `GET …/service`; отказ (сосед, закрыт) — словом в окне. */
@@ -398,6 +398,7 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
   }
 
   const { steps, neg, reopen } = splitActions(actions)
+  const late = card.late
   const [first, ...rest] = steps
   /* Исход закрывает окно, кроме «Finalizat»: после него окно остаётся и
      предлагает следующий визит. Отказ оставляет окно как было. */
@@ -680,14 +681,14 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
               ) : null}
             </div>
           )}
-          {card.late && !note ? (
+          {late && !note ? (
             <div className="dp-card-cant late" role="status">
               <Icon name="clock" />
-              <b>{CALL_WORDS.late.replace('{n}', String(card.late.min))}</b>
-              <span>{CALL_WORDS.lateWhen.replace('{at}', card.late.at).replace('{time}', card.time)}</span>
+              <b>{CALL_WORDS.late.replace('{n}', String(late.min))}</b>
+              <span>{CALL_WORDS.lateWhen.replace('{at}', late.at).replace('{time}', card.time)}</span>
               {onLateSeen && (
                 <button type="button" className="dp-card-seen" title={CALL_WORDS.lateSeen} aria-label={CALL_WORDS.lateSeen}
-                  disabled={busy} onClick={() => { void onLateSeen() }}><Icon name="close" /></button>
+                  disabled={busy} onClick={() => { void onLateSeen(late.min) }}><Icon name="close" /></button>
               )}
             </div>
           ) : null}

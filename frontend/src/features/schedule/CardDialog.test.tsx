@@ -68,7 +68,7 @@ interface ShowOpts {
   onStatus?: (to: string) => Promise<boolean>
   onComment?: (text: string, was?: string, fail?: (t: string) => void) => Promise<boolean>
   onCall?: (result: '' | 'ok' | 'noanswer') => Promise<boolean>
-  onLateSeen?: () => Promise<boolean>
+  onLateSeen?: (minutes: number) => Promise<boolean>
   onMove?: () => void
   onNext?: (ask: NextAsk) => void
   busy?: boolean
@@ -388,7 +388,7 @@ describe('окно визита: факты, ссылки, звонок, ком�
   })
 
   it('«Întârzie»: полоса с минутами, часом нажатия и прежним часом визита; крестик «Am văzut» зовёт команду, окно стоит', async () => {
-    const onLateSeen = vi.fn(async () => true)
+    const onLateSeen = vi.fn<(minutes: number) => Promise<boolean>>(async () => true)
     const late = { min: 20, at: '12.01, 13:38' }
     show(card({ time: '14:00', callable: true, call: 'ok', call_via: 'sms', call_at: '12.01, 13:38', late }), { onCall: ok, onLateSeen })
     const bar = q('dialog .dp-card-cant.late') as HTMLElement
@@ -396,7 +396,7 @@ describe('окно визита: факты, ссылки, звонок, ком�
     expect(bar.querySelector('span')!.textContent)
       .toBe('Pacientul a apăsat „Întârzii” · 12.01, 13:38. Ora vizitei rămâne 14:00.')
     await act(async () => { fireEvent.click(bar.querySelector('[aria-label="Am văzut"]') as HTMLButtonElement) })
-    expect(onLateSeen).toHaveBeenCalledTimes(1)
+    expect(onLateSeen.mock.calls).toEqual([[20]])
     expect(onClose).not.toHaveBeenCalled()
     cleanup()
     // визит уже не отметить звонком, а предупреждение стоит

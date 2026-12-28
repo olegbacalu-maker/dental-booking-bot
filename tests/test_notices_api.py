@@ -158,7 +158,7 @@ def suite_late(res: Result) -> None:
                   [("Maria Rusu întârzie ~10 min", f"Vizita de miercuri 13.01, 12:00 · {D3} — a anunțat pacientul."),
                    ("Ion Popa întârzie ~20 min", f"Vizita de miercuri 13.01, 11:00 · {D2} — a anunțat pacientul.")])
         res.check("врачу — только свой", [t for t, _ in late(med)], ["Ion Popa întârzie ~20 min"])
-        boss.post_json(f"/api/schedule/appointments/{other}/late/seen?screen=panel", {})
+        boss.post_json(f"/api/schedule/appointments/{other}/late/seen?screen=panel", {"minutes": 10})
         res.check("закрыли последнего: строка ушла, о первом часы второй раз не говорят",
                   ([t for t, _ in late(boss)], clocks()), (["Ion Popa întârzie ~20 min"], []))
         boss.post_json(f"/api/schedule/appointments/{own}/move?screen=panel", {"date": day, "time": "15:00", "doctor": "d2"})

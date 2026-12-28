@@ -125,12 +125,16 @@ async def api_late_seen(request: Request, aid: int,
                         date_q: str = Query("", alias="date"),
                         doctor: str = Query(""), f: str = Query(""),
                         screen: str = Query("")):
-    """Крестик «Am văzut» на опоздании; второе место, закрывшее то же, — не ошибка."""
+    """Крестик «Am văzut» на опоздании {minutes — что было на экране}; уже закрыто или названо другое — не ошибка."""
     if (deny := api_guard(request)) is not None:
         return deny
     if (deny := await api_own_appt(aid)) is not None:
         return deny
-    await db.visit_late_shut(aid)
+    body = await api_body(request)
+    minutes = body.get("minutes") if isinstance(body, dict) else None
+    if type(minutes) is not int or minutes <= 0:
+        return msg_json(False, "bad", field="minutes", status=422)
+    await db.visit_late_shut(aid, minutes)
     return await _done("", _screen(date_q), doctor, field="", f=f, screen=screen)
 
 

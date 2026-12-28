@@ -433,9 +433,9 @@ export const dash = {
   /* отметка звонка («De confirmat»): как статус — команда без состояния, экран спрашивает канал */
   call: (date: string, id: number, result: CallResult) =>
     api.post<void>(`/schedule/desk/call/${id}${cmdQuery(date)}`, { result }),
-  /* крестик «Am văzut» на опоздании, о котором предупредил пациент */
-  lateSeen: (date: string, id: number) =>
-    api.post<void>(`/schedule/appointments/${id}/late/seen${cmdQuery(date)}`, {}),
+  /* крестик «Am văzut»: минуты с экрана — пациент мог уже назвать другие, их стойка не видела */
+  lateSeen: (date: string, id: number, minutes: number) =>
+    api.post<void>(`/schedule/appointments/${id}/late/seen${cmdQuery(date)}`, { minutes }),
   /* «Vrea mai devreme» окна визита — как отметка звонка: команда, состояние едет каналом */
   earlier: (date: string, id: number, on: boolean) =>
     api.post<void>(`/schedule/appointments/${id}/earlier${cmdQuery(date)}`, { on }),

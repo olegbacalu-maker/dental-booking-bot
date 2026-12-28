@@ -1708,6 +1708,7 @@ describe('Premium 2а: ответ пациента ссылкой на глав�
       ? reply(200, { ok: true, code: '', tone: 'ok', text: '' }) : reply(200, late(false), { 'X-DP-Hash': 'h3' }))
     fireEvent.click(document.querySelector('.dp-ans [aria-label="Am văzut"]') as HTMLElement)
     await waitFor(() => expect(f.mock.calls.some(([u]) => String(u).includes('/schedule/appointments/1/late/seen?screen=panel'))).toBe(true))
+    expect(JSON.parse(String(f.mock.calls.find(([u]) => String(u).includes('/late/seen'))![1]!.body))).toEqual({ minutes: 20 })
     await waitFor(() => expect(document.querySelector('.gridbody [data-appt="1"] .stat')?.textContent).toBe('confirmat · pacient'))
     await vi.advanceTimersByTimeAsync(1_000)
     expect(plates()).toEqual([])
