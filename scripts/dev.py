@@ -4,6 +4,8 @@ r"""Рутина разработки одной командой. Звать ч
                           кусок имени набора); --retry-failed — один повтор упавших
     .\dev mutate [-j N]   проверка сторожей test_structure на слом, частями разом
                           (-j 1 — по очереди)
+    .\dev cloud [-j N] [фильтр]  прогон облака частями разом, его окружением (cloud\.venv)
+    .\dev cloud-mutate [-j N]  мутационные пары облака, частями разом
     .\dev up [порт]       песочница из исходников на своей базе (по умолчанию 8099)
     .\dev check           готов ли к релизу: дерево, пуш, версия, тег
     .\dev bench [фильтр]  стенды в живом Edge: переходы, сдвиги, ожидание, F5, монтаж, права,
@@ -30,6 +32,7 @@ r"""Рутина разработки одной командой. Звать ч
                           ворота по порядку под замком, между шагами пропуская ждущих;
                           таблица — там же, report.md;
                           --resume [--from шаг], --again, --skip a,b, --name N;
+                          -j N — частей у мутаций и прогонов (программа и облако);
                           --keep-going — после красного шага гнать остальные; --again --affected —
                           после починки в ветке повторить только задетое (строка «повтор задетого»);
                           --no-stands "причина" — без стендов экрана, если правка их не задевает;
@@ -796,11 +799,12 @@ def _parse_jobs(argv: list) -> tuple[int | None, list]:
     return int(jobs), rest
 
 
-def _list_suites(argv: list, *flags: str) -> list[str] | None:
-    """Имена наборов, которые выберет run_tests.py с этими аргументами."""
-    r = subprocess.run([str(PYTHON), str(TESTS / "run_tests.py"), "--list", *flags, *argv],
-                       cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8",
-                       errors="replace", env=child_env())
+def _list_suites(argv: list, *flags: str, part: "type[_Part] | None" = None) -> list[str] | None:
+    """Имена наборов (у мутации — ключи), которые выберет скрипт частей с этими аргументами."""
+    part = part or _Part
+    r = subprocess.run([*part.command(), "--list", *flags, *argv],
+                       cwd=str(part.cwd), capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", env=part.env())
     if r.returncode != 0:
         print((r.stdout + r.stderr).strip())
         return None
@@ -832,6 +836,15 @@ class _Part:
     """Одна часть: свой процесс, свой лог, свой отчёт, свой TEMP."""
 
     script = "run_tests.py"
+    cwd = ROOT
+
+    @classmethod
+    def command(cls) -> list[str]:
+        return [str(PYTHON), str(TESTS / cls.script)]
+
+    @classmethod
+    def env(cls) -> dict:
+        return child_env()
 
     def __init__(self, label: str, args: list, run_dir: pathlib.Path, tag: str):
         self.label = label
@@ -840,15 +853,15 @@ class _Part:
         tmp = run_dir / f"{tag}-tmp"
         tmp.mkdir()
         self.tmp = tmp
-        env = child_env()
+        env = self.env()
         for key in ("TEMP", "TMP", "TMPDIR"):
             env[key] = str(tmp)
         self._out = self.log.open("wb")
         self.t0 = time.monotonic()
         self.secs = 0.0
         self.proc = subprocess.Popen(
-            [str(PYTHON), str(TESTS / self.script), *args, "--report", str(self.report)],
-            cwd=str(ROOT), env=env, stdout=self._out, stderr=subprocess.STDOUT)
+            [*self.command(), *args, "--report", str(self.report)],
+            cwd=str(self.cwd), env=env, stdout=self._out, stderr=subprocess.STDOUT)
 
     def done(self) -> bool:
         if self.proc.poll() is None:
@@ -1096,6 +1109,7 @@ def cmd_mutate(argv: list) -> int:
 
 class _MutPart(_Part):
     script = "mutate.py"
+    whole = ""          # приписка к итогу всей мутации: `_land_whole` узнаёт полную мутацию программы по её отсутствию
 
     def line(self) -> str:
         r = self.result()
@@ -1106,34 +1120,26 @@ class _MutPart(_Part):
         return f"{self.label}: {mark}, прогонов {len(r['ran'])} за {self.secs:.0f} с"
 
 
-def _list_mutations() -> list[str] | None:
-    """Ключи всех прогонов мутации (`M<i>`, `L<i>`) — что сводка обязана увидеть."""
-    r = subprocess.run([str(PYTHON), str(TESTS / "mutate.py"), "--list"],
-                       cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8",
-                       errors="replace", env=child_env())
-    if r.returncode != 0:
-        print((r.stdout + r.stderr).strip())
-        return None
-    import json
-    return json.loads(r.stdout.strip().splitlines()[-1])
-
-
-def run_mutate_parts(jobs: int, keys: list[str] | None = None) -> int:
+def run_mutate_parts(jobs: int, keys: list[str] | None = None, part: type[_Part] = _MutPart,
+                     kind: str = "dev-mutate") -> int:
     """Мутация частями разом. Красная, если красна любая часть, упала без
     отчёта или если хоть одна мутация не прошла ни в одной части или прошла
     дважды (сверка по `mutate.py --list`)."""
-    every = _list_mutations()
+    every = _list_suites([], part=part)
     if every is None:
+        return 2
+    if unknown := sorted(set(keys or ()) - set(every)):
+        print(f"--keys: нет прогонов {', '.join(unknown)}")
         return 2
     expected = every if keys is None else [k for k in every if k in set(keys)]
     pick = [] if keys is None else ["--keys", ",".join(expected)]
     n = max(1, min(jobs, len(expected)))
-    run_dir = _runs_dir("dev-mutate")
+    run_dir = _runs_dir(kind)
     print(f"Мутация: {len(expected)} прогонов из {len(every)} в {n} частях разом. Логи: {run_dir}\n")
     t0 = time.monotonic()
     parts: list = []
     try:
-        parts = [_MutPart(f"часть {k}/{n}", [*pick, "--part", f"{k}/{n}"], run_dir, f"part{k}")
+        parts = [part(f"часть {k}/{n}", [*pick, "--part", f"{k}/{n}"], run_dir, f"part{k}")
                  for k in range(1, n + 1)]
         _wait(parts)
     except KeyboardInterrupt:
@@ -1142,7 +1148,8 @@ def run_mutate_parts(jobs: int, keys: list[str] | None = None) -> int:
         print("\nПрервано.")
         return 130
     return _mutate_summary(parts, expected, time.monotonic() - t0,
-                           "" if keys is None else f" (по тронутому: {len(expected)} из {len(every)})")
+                           part.whole.format(n=len(expected)) if keys is None else
+                           f" (по тронутому: {len(expected)} из {len(every)})")
 
 
 def _mutate_summary(parts: list, expected: list[str], wall: float, chosen: str = "") -> int:
@@ -1188,6 +1195,90 @@ def _mutate_summary(parts: list, expected: list[str], wall: float, chosen: str =
           f"за {wall:.0f} с (по очереди было бы около {work:.0f} с)")
     print(f"все сторожа краснеют{chosen}" if not bad else f"красных частей и пропусков: {bad}{chosen}")
     return 1 if bad else 0
+
+
+# ---------- cloud ----------
+
+
+class _CloudPart(_Part):
+    """Часть прогона облака: своё окружение и папка запуска, остальное — как у программы."""
+
+    python = PYTHON
+    cwd = ROOT / "cloud"
+
+    @classmethod
+    def command(cls) -> list[str]:
+        return [str(cls.python), str(cls.cwd / "tests" / cls.script)]
+
+    @classmethod
+    def env(cls) -> dict:
+        return child_env({**os.environ, "PYTHONUTF8": "1"})
+
+
+class _CloudMutPart(_CloudPart, _MutPart):
+    script = "mutate.py"
+    whole = " (пар: {n})"
+
+
+def run_cloud_parts(jobs: int, argv: list) -> int:
+    """Прогон облака частями разом; красный — по правилам `_summary`: часть, пропажа или повтор набора."""
+    expected = _list_suites(argv, part=_CloudPart)
+    if expected is None:
+        return 2
+    if not expected:
+        print(f"Нет наборов облака по фильтру {argv!r}.")
+        return 2
+    n = max(1, min(jobs, len(expected)))
+    run_dir = _runs_dir("dev-cloud")
+    print(f"Наборов облака {len(expected)} в {n} частях разом. Логи: {run_dir}\n")
+    t0 = time.monotonic()
+    parts: list = []
+    try:
+        for k in range(1, n + 1):
+            parts.append(_CloudPart(f"часть {k}/{n}", ["--part", f"{k}/{n}", *argv], run_dir, f"part{k}"))
+        _wait(parts)
+    except KeyboardInterrupt:
+        for p in parts:
+            p.kill()
+        print("\nПрервано.")
+        return 130
+    return _summary(parts, expected, time.monotonic() - t0)
+
+
+def _cloud_command(name: str, argv: list, python: pathlib.Path | None, script: str, parts) -> int:
+    """Общее `cloud` и `cloud-mutate`: ключи `test`, окружение облака, замок; `-j 1` — одним процессом."""
+    nowait, argv = _pop_flag(argv, "--no-wait")
+    try:
+        jobs, argv = _parse_jobs(argv)
+    except ValueError as e:
+        print(e)
+        return 2
+    py = python or cloud_python(ROOT)
+    if py is None:
+        print(cloud_env_missing())
+        return 2
+    _CloudPart.python = py
+    jobs = default_jobs() if jobs is None else jobs
+    alone = jobs == 1 or any(a in ("--part", "--list", "--report") for a in argv)
+    what = " ".join([name, "-j", str(jobs), *map(str, argv)])
+    return heavy_run(what, not nowait, lambda: run([py, _CloudPart.cwd / "tests" / script, *argv], cwd=_CloudPart.cwd)
+                     if alone else parts(jobs, argv))
+
+
+def cmd_cloud(argv: list, python: pathlib.Path | None = None) -> int:
+    """`cloud [-j N] [фильтр]` — прогон облака частями разом, под замком; `-j 1` — по-старому, одним процессом."""
+    return _cloud_command("cloud", argv, python, "run_tests.py", run_cloud_parts)
+
+
+def cmd_cloud_mutate(argv: list, python: pathlib.Path | None = None) -> int:
+    """`cloud-mutate [-j N] [--keys M1,…]` — пары облака частями разом, под замком; `-j 1` — одним процессом."""
+    def parts(jobs: int, rest: list) -> int:
+        keys, rest = _pop_opt(rest, "--keys")
+        if rest:
+            print(f"cloud-mutate: не знаю {' '.join(rest)}")
+            return 2
+        return run_mutate_parts(jobs, keys.split(",") if keys is not None else None, _CloudMutPart, "dev-cloud-mutate")
+    return _cloud_command("cloud-mutate", argv, python, "mutate.py", parts)
 
 
 # ---------- ci-mutate ----------
@@ -1701,6 +1792,11 @@ def _log_tail(log: pathlib.Path) -> str:
     return ([r for r in rows if r] or ["(пусто)"])[-1][:140]
 
 
+def cloud_env_missing() -> str:
+    return (f"нет окружения облака {main_repo() / 'cloud' / '.venv'}: в cloud\\ — "
+            f"py -3.13 -m venv .venv и .venv\\Scripts\\python.exe -m pip install -r requirements.txt")
+
+
 def _land_stands(ranges: list[str], cwd: pathlib.Path | None, no_stands: str | None,
                  prose: bool = False) -> bool:
     """Идти ли посадке. С `--no-stands` — нет, если правка задевает то, что видят стенды
@@ -1919,7 +2015,8 @@ def _run_logged(cmd: list, cwd: pathlib.Path, log: pathlib.Path, env: dict | Non
 
 def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path,
                 branches: list | tuple = (), stands: list | None = None, full: bool = True,
-                day: str = LAND_DAY, mutate_from: str | None = None, mutated_at: str | None = None) -> list:
+                day: str = LAND_DAY, mutate_from: str | None = None, mutated_at: str | None = None,
+                jobs: int | None = None) -> list:
     """Ворота посадки: (ключ, функция(log) -> (ок | None — пропуск, итог)); `stands` — выбор стендов (None — все)."""
     py = wt / ".venv-desktop" / "Scripts" / "python.exe"
     if not py.is_file():
@@ -1927,6 +2024,7 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path,
     devpy = wt / "scripts" / "dev.py"
     node, npm = shutil.which("node"), shutil.which("npm")
     front = wt / "frontend"
+    many = ["-j", str(jobs)] if jobs else []
 
     def wtgit(*args: str) -> str:
         return _git_in(wt, *args).stdout.strip()
@@ -1988,7 +2086,7 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path,
         since = [] if full or not knows('_pop_opt(argv, "--since")') else ["--since", base]
         if mutate_from and knows('_pop_opt(argv, "--changed")'):
             since = ["--changed", mutate_from]
-        ok, why = sh([py, devpy, "mutate", *since])(log)
+        ok, why = sh([py, devpy, "mutate", *many, *since])(log)
         if ok:
             mutated["at"] = head()
         return ok, why
@@ -2001,7 +2099,7 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path,
         if mutated.get("at") == head():
             env["DP_MUTATION_DONE"] = mutated["at"]
         retry = ["--retry-failed"] if knows("--retry-failed") else []
-        return sh([py, devpy, "test", *retry], env=env)(log)
+        return sh([py, devpy, "test", *many, *retry], env=env)(log)
 
     def cargo(log: pathlib.Path):
         if not wtgit("diff", "--name-only", f"{base}..HEAD", "--", "shell/"):
@@ -2027,7 +2125,7 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path,
         ok, why = sh([uvx, f"ruff@{ver}", "check", *files], env=env)(log)
         return ok, f"ruff {ver}, {len(files)} файлов: {why}"
 
-    def cloud(script: str, said):
+    def cloud(command: str, script: str, said):
         # У облака свой прогон и своя мутация: прогон движка их не видит, а мутация облака находит
         # проверку по куску её подписи, и переименованная подпись иначе краснеет только в CI.
         def gate(log: pathlib.Path):
@@ -2035,10 +2133,11 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path,
                 return None, "cloud/ не тронут"
             cpy = cloud_python(wt)
             if cpy is None:
-                return False, (f"нет окружения облака {main_repo() / 'cloud' / '.venv'}: в cloud\\ — "
-                               f"py -3.13 -m venv .venv и .venv\\Scripts\\python.exe -m pip install "
-                               f"-r requirements.txt")
-            code = _run_logged([cpy, script], wt / "cloud", log, {**os.environ, "PYTHONUTF8": "1"})
+                return False, cloud_env_missing()
+            if knows("def cmd_cloud("):
+                code = _run_logged([py, devpy, command, *many], wt, log)
+            else:
+                code = _run_logged([cpy, script], wt / "cloud", log, {**os.environ, "PYTHONUTF8": "1"})
             return code == 0, said(log) if code == 0 else f"код {code}: {said(log)}"
         return gate
 
@@ -2102,9 +2201,9 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path,
         ("build", build),
         ("cargo", cargo),
         ("ruff", ruff),
-        ("cloud", cloud("tests/run_tests.py", _log_verdict)),
+        ("cloud", cloud("cloud", "tests/run_tests.py", _log_verdict)),
         # итог мутации — её последняя строка: строки пар тоже похожи на итог («красных 3»)
-        ("cloud-mutate", cloud("tests/mutate.py", _log_tail)),
+        ("cloud-mutate", cloud("cloud-mutate", "tests/mutate.py", _log_tail)),
         ("motion", motion),
         ("bench", bench),
     ]
@@ -2306,7 +2405,7 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
          skip: set | None = None, start: str | None = None, evening: str = LAND_EVENING,
          wait: bool = True, gates: list | None = None, stop_before: str | None = None,
          no_stands: str | None = None, full: bool = False, day: str = LAND_DAY, affected: bool = False,
-         keep_going: bool = False) -> int:
+         keep_going: bool = False, jobs: int | None = None) -> int:
     skip = skip or set()
     t_start = time.strftime("%H:%M %d.%m")
     rows: list = []
@@ -2336,7 +2435,7 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
 
     keep = ((f' --no-stands "{no_stands}"' if no_stands else "") + (" --full" if full else "")
             + (f" --day {day}" if day != LAND_DAY else "") + (f" --evening {evening}" if evening != LAND_EVENING else "")
-            + (" --keep-going" if keep_going else ""))
+            + (" --keep-going" if keep_going else "") + (f" -j {jobs}" if jobs else ""))
 
     def again_cmd(key: str) -> str:
         # продолжение без тех же ключей погнало бы не тот набор стендов
@@ -2376,7 +2475,7 @@ def land(branches: list, name: str, *, again: bool = False, resume: bool = False
     cover = None if cover is not None and set(cover) >= set(bench_names) else cover
     if gates is None:
         gates = _land_gates(wt, base, evening, home, branches, gate_stands, full, day,
-                            plan["mutate_from"] if plan else None, plan["mutated_at"] if plan else None)
+                            plan["mutate_from"] if plan else None, plan["mutated_at"] if plan else None, jobs)
     keys = [k for k, _ in gates]
     for opt, key in (("--from", start), ("--stop-before", stop_before)):
         if key and key not in keys:
@@ -2529,6 +2628,7 @@ def cmd_land(argv: list) -> int:
     и прогнать ворота. `--name N` (по умолчанию — хвост первой ветки), `--again` —
     пересвести существующую, `--resume [--from шаг]` — ворота на том, что уже сведено
     (`--name`, если посадок несколько), `--skip a,b`,
+    `-j N` (частей у мутаций и прогонов программы и облака; без ключа — `default_jobs()`),
     `--stop-before шаг` (пауза: код 5), `--day ЧЧ:ММ` (`now` — настоящий час; по умолчанию `LAND_DAY`),
     `--evening ЧЧ:ММ`, `--no-wait`, `--keep-going` — после красного шага гнать остальные (стенды — если
     сборка зелёная), `--again --affected` — после починки в ветке свести заново и повторить только шаги,
@@ -2563,6 +2663,11 @@ def cmd_land(argv: list) -> int:
     affected, argv = _pop_flag(argv, "--affected")
     keep_going, argv = _pop_flag(argv, "--keep-going")
     stop_before, argv = _pop_opt(argv, "--stop-before")
+    try:
+        jobs, argv = _parse_jobs(argv)
+    except ValueError as e:
+        print(e)
+        return 2
     for bad_hour in (motion_hour_error(day), motion_hour_error(evening, "--evening")):
         if bad_hour:
             print(bad_hour)
@@ -2603,7 +2708,8 @@ def cmd_land(argv: list) -> int:
         return 2
     return land(argv, name, again=again, resume=resume, skip=skip_set, start=start,
                 evening=evening or LAND_EVENING, wait=not nowait, stop_before=stop_before,
-                no_stands=no_stands, full=full, day=day or LAND_DAY, affected=affected, keep_going=keep_going)
+                no_stands=no_stands, full=full, day=day or LAND_DAY, affected=affected, keep_going=keep_going,
+                jobs=jobs)
 
 
 # ---------- ci ----------
@@ -4759,7 +4865,7 @@ COMMANDS = {"test": cmd_test, "mutate": cmd_mutate, "up": cmd_up,
             "vitest": cmd_vitest, "motion": cmd_motion, "comments": cmd_comments,
             "port": cmd_port, "wt": cmd_wt, "land": cmd_land, "full": cmd_full,
             "ci": cmd_ci, "heavy": cmd_heavy, "ci-mutate": cmd_ci_mutate, "same": cmd_same,
-            "licenses": cmd_licenses}
+            "licenses": cmd_licenses, "cloud": cmd_cloud, "cloud-mutate": cmd_cloud_mutate}
 
 
 def main(argv: list) -> int:

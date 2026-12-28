@@ -13,6 +13,7 @@ import http.cookiejar
 import json
 import os
 import pathlib
+import secrets
 import shutil
 import socket
 import subprocess
@@ -41,12 +42,63 @@ from app.auth import make_hash  # noqa: E402
 ADMIN_HASH = make_hash(ADMIN_PASS, iters=1000)
 
 
+# Части прогона идут разом, поэтому номер бронируется, как в `tests/harness.py` движка: диапазон ниже
+# динамических портов Windows и мьютекс с тем же именем — прогон движка рядом того же номера не возьмёт.
+PORT_LO, PORT_HI = 20000, 47000
+_LEASES: dict[int, object] = {}
+_port_next = secrets.randbelow(PORT_HI - PORT_LO)
+
+
+def _lease(port: int):
+    """Бронь номера на машине: дескриптор или None (держит другой процесс); умер владелец — бронь снята."""
+    if os.name != "nt":
+        return True
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateMutexW.restype = wintypes.HANDLE
+    k32.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    h = k32.CreateMutexW(None, False, f"Local\\DentPilotTestPort-{port}")
+    if h and ctypes.get_last_error() == 183:    # ERROR_ALREADY_EXISTS
+        k32.CloseHandle(h)
+        return None
+    return h or None
+
+
+def release_port(port: int) -> None:
+    h = _LEASES.pop(port, None)
+    if h is not None and os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.WinDLL("kernel32")
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
+        k32.CloseHandle(h)
+
+
+def _bind_free(port: int) -> bool:
+    with socket.socket() as s:
+        try:
+            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            s.bind(("127.0.0.1", port))
+            return True
+        except OSError:
+            return False
+
+
 def free_port() -> int:
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
+    """Свободный порт, забронированный за этим процессом до `release_port`; по кругу — погашенный не вернётся сразу."""
+    global _port_next
+    for _ in range(PORT_HI - PORT_LO):
+        port, _port_next = PORT_LO + _port_next, (_port_next + 1) % (PORT_HI - PORT_LO)
+        if port in _LEASES or (h := _lease(port)) is None:
+            continue
+        _LEASES[port] = h
+        if _bind_free(port):
+            return port
+        release_port(port)
+    raise RuntimeError(f"нет свободного порта в {PORT_LO}–{PORT_HI}")
 
 
 def _health(port: int, deadline: float) -> bool:
@@ -123,6 +175,7 @@ class Server:
                 self.proc.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
+        release_port(self.port)
         self._log.close()
         for _ in range(10):
             try:
@@ -199,24 +252,32 @@ class Result:
         return False
 
 
-def run(suites: list) -> int:
+def run(suites: list, report: str | None = None) -> int:
+    """Код выхода; `report` — путь JSON-отчёта той же формы, что у движка: по нему части сводит `scripts/dev.py`."""
     res = Result()
     t0 = time.time()
+    rows = []
     for name, fn in suites:
         print(f"\n=== {name} ===")
-        before = len(res.passed) + len(res.failed)
+        before, red, t_suite = len(res.passed) + len(res.failed), len(res.failed), time.time()
         try:
             fn(res)
         except Exception as e:  # noqa: BLE001 — падение набора не должно съесть отчёт
             tb = traceback.extract_tb(e.__traceback__)
             where = f" — {pathlib.Path(tb[-1].filename).name}:{tb[-1].lineno}" if tb else ""
             res.failed.append((f"{name}: набор упал", repr(e) + where))
-        print(f"    проверок: {len(res.passed) + len(res.failed) - before}")
+        rows.append({"name": name, "checks": len(res.passed) + len(res.failed) - before,
+                     "secs": round(time.time() - t_suite, 1), "red": len(res.failed) - red})
+        print(f"    проверок: {rows[-1]['checks']} · {rows[-1]['secs']} с")
     print("\n" + "=" * 60)
     for label, why in res.failed:
         print(f"  ✗ {label}: {why}")
     total = len(res.passed) + len(res.failed)
     print(f"\n{len(res.passed)}/{total} прошло за {time.time() - t0:.1f} с")
+    if report:
+        pathlib.Path(report).write_text(json.dumps(
+            {"passed": len(res.passed), "total": total, "secs": round(time.time() - t0, 1),
+             "failed": res.failed, "suites": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
     return 1 if res.failed else 0
 
 

@@ -1,10 +1,4 @@
-"""Прогон тестов сервера лицензий.
-
-    cd cloud && python tests/run_tests.py
-
-Каждый набор поднимает СВОЙ сервер на свободном порту со своей базой.
-Код выхода 1 при любой неудаче.
-"""
+"""Прогон сервера лицензий: `cd cloud && python tests/run_tests.py [-j N | --part k/N] [--list] [фильтр]`."""
 import pathlib
 import sys
 
@@ -65,6 +59,7 @@ import test_tiers  # noqa: E402
 import test_trial  # noqa: E402
 import test_tx  # noqa: E402
 from harness import run  # noqa: E402
+from parts import main  # noqa: E402
 
 SUITES = [
     ("Сервер: без импортов движка, одни версии", test_pure.suite),
@@ -333,4 +328,4 @@ SUITES = [
 ]
 
 if __name__ == "__main__":
-    sys.exit(run(SUITES))
+    sys.exit(main(SUITES, run, sys.argv[1:]))

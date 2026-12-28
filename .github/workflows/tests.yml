@@ -259,13 +259,19 @@ jobs:
   # Ubuntu, а не Windows: серверу жить на VPS, и ничего родного Windows в нём
   # нет. Ключ выдачи в прогоне — тестовый из tests/fixtures/license/, тот же,
   # что знают тесты движка: выданный файл обязан пройти проверку движка.
+  # Частями, как движок: каждая работа гонит свою долю наборов и свою долю мутационных пар.
+  # Список `part` — ровно 1..N подряд: пропуск молча выкинул бы часть наборов. Держит «Рутина: облако частями».
   cloud:
-    name: Облако (сервер лицензий)
+    name: Облако (сервер лицензий) ${{ matrix.part }}/${{ strategy.job-total }}
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     # Установка, прогон сервера и мутация идут друг за другом: предел работы обязан быть
     # больше прогона сервера плюс предела мутации, иначе он срежет мутацию раньше её собственного.
-    timeout-minutes: 60
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     defaults:
       run:
         working-directory: cloud
@@ -286,7 +292,7 @@ jobs:
         run: python -m pip install --require-hashes --no-deps -r requirements.lock
 
       - name: Прогон сервера
-        run: python tests/run_tests.py
+        run: python tests/run_tests.py --part ${{ matrix.part }}/${{ strategy.job-total }}
 
       # Пары «слом → красная проверка» облака (cloud/tests/mutate.py): поведение в копии
       # дерева, каждая пара требует красной ИМЕННО своей проверки. Как у движка — и после
@@ -295,5 +301,5 @@ jobs:
         if: ${{ !cancelled() }}
         # Время растёт с числом пар (каждая — свой прогон набора в копии дерева); лимит —
         # запас вдвое к нынешнему времени шага.
-        timeout-minutes: 40
-        run: python tests/mutate.py
+        timeout-minutes: 20
+        run: python tests/mutate.py --part ${{ matrix.part }}/${{ strategy.job-total }}
